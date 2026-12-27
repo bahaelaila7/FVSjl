@@ -724,6 +724,7 @@ function inventory_stats(s::StandState)
         push!(species, (sp, tottr[sp] / grospc, totba[sp] / grospc, totcf[sp] / grospc, totbf[sp] / grospc,
                         totbio[sp] / grospc, totcarb[sp] / grospc))
     end
+    mr_stats_species!(s, species, iptinv)
     met && (species = [(r[1], _stats_metric(1, r[2]), _stats_metric(4, r[3]), _stats_metric(2, r[4]), _stats_metric(3, r[5]),
                         0f0, 0f0) for r in species])
     yr = Int(s.control.cycle_year[1])                            # IYEAR = IY(1)
@@ -741,6 +742,7 @@ function inventory_stats(s::StandState)
             sm += st; smsq += st * st
         end
         if !(sm > 0f0)
+            mr_stats_row!(s, k, sm, sm)
             col == 2 && return nothing                             # stats.f:241-243 BA sum ≤ 0 ⇒ RETURN (no DB rows)
         else
             xbar = sm / pif
@@ -759,6 +761,7 @@ function inventory_stats(s::StandState)
             end
             idist[1, k] = xbar; idist[2, k] = sd; idist[3, k] = cv; idist[4, k] = fipt
             idist[5, k] = ul; idist[6, k] = uu; idist[7, k] = sep; idist[8, k] = seu
+            mr_stats_row!(s, k, xbar, sd, cv, iptinv, ul, uu, sep, seu)
         end
         col == 2 && (siglevel = (1f0 - c.stats_alpha) * 100f0)     # stats.f:263 SIGLEVEL after the BA block
     end

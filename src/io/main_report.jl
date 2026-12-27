@@ -414,7 +414,39 @@ function mr_inventory!(s, year::Int, ifint::Int)
     m.before = (d[1], d[2], d[3], _mr_avh(s, ind), d[5])
     mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
+    pop!(m.e, :fortyp, false) && ffmt(m.out, "(/' ********   WARNING, INITIAL USER INPUT FOREST TYPE DOES NOT MATCH FOREST TYPE CALCULATED BY MODEL')")      # fortyp.f:1146-1153, from DISPLY
     mr_op_inventory!(s)
+    m.e[:displayed] = true; pop!(m.e, :fmcba, false) && mr_fmcba_warn!(s)
+    return
+end
+
+# STATS (base/stats.f:139-190, metric/base/stats.f:120-176): the species rows, then the heading of the rows for the sample points.
+function mr_stats_species!(s, species, npt::Int)
+    m = _mrep(s); m === nothing && return
+    io = m.out; met = _metric_variant(s.variant)
+    ffmt(io, "(/)"); ffmt(io, "(T9,'GENERAL SPECIES SUMMARY FOR THE CRUISE (PER " * (met ? "HECTARE" : "ACRE") * ")')")
+    met ? ffmt(io, "(/2X,'SPECIES',T18,'NMV (CU M)',T31,'GTV (CU M)',T52,'TREES',T61,'BASAL AREA',/,'" * "-"^73 * "')") :
+          ffmt(io, "(/2X,'SPECIES',T23,'TREES',T35,'BASAL AREA',T52,'CUBIC FEET',T69,'BOARD FEET',T86,'ABOVE GROUND BIOMASS',T113,'ABOVE GROUND CARBON'/,'" * "-"^131 * "')")
+    for (sp, tpa, ba, cf, bf, bio, carb) in species
+        nm = (rpad(strip(s.coef.code_alpha[sp]), 4), _nsp2(s, sp))
+        # NMV is TOTBF taken as cubic feet, where FVS_Stats_Species gets TOTBF*0.
+        met ? ffmt(io, "(1X,A4,'=',A4,T18,F10.1,T31,F10.1,T47,F10.1,T61,F10.1)", nm..., bf * FT3PACRE_TO_M3PHA, cf * FT3PACRE_TO_M3PHA, tpa / ACRE_TO_HA, ba * FT2PACRE_TO_M2PHA) :
+              ffmt(io, "(1X,A4,'=',A4,T18,F10.1,T35,F10.1,T52,F10.1,T68,F10.1,T96,F10.1,T122,F10.1)", nm..., tpa, ba, cf, bf, bio, carb)
+    end
+    if npt <= 1
+        ffmt(io, "(' DISTRIBUTION OF ATTRIBUTES AMONG SAMPLE POINTS',' CANNOT BE COMPUTED WITH ONE SAMPLE POINT.'/)")
+        return
+    end
+    ffmt(io, "(//T19,'DISTRIBUTION OF STAND ATTRIBUTES AMONG SAMPLE',' POINTS'/)")
+    ffmt(io, "(T31,'STANDARD  COEFF OF SAMPLE',T67,I4,'%',T83,'SAMPLING ERROR IN')", unsafe_trunc(Int32, 100f0 - 100f0 * s.control.stats_alpha + 0.5f0))
+    ffmt(io, "('" * (met ? " " : "") * "CHARACTERISTIC',T25,'MEAN DEVIATION VARIATION   SIZE','     CONFIDENCE  LIMITS    PERCENT     UNITS',/," *
+             "'----------------',3X,'---------',1X,'---------',1X,'---------',1X,'------',1X,'----------------------',4X,'-----------------')")
+    return
+end
+function mr_stats_row!(s, k::Int, v...)                                   # a characteristic without a sum gets two values only
+    m = _mrep(s); m === nothing && return
+    met = _metric_variant(s.variant)
+    ffmt(m.out, (met ? "(A16" : "(A19") * ",T19,3(1X,F9.2),1X,I6,1X,F9.2,4X,F9.2,4X,F6.1,1X,F10.1)", rpad((met ? STATS_LABELS_METRIC : STATS_LABELS)[k], met ? 16 : 19), v...)
     return
 end
 
@@ -426,6 +458,7 @@ function mr_cycle!(s, year::Int, ifint::Int, ioage::Int)
         mr_ontcur!(s, ind); mr_volcur!(s, ind); mr_extree!(s)
         mr_display!(s, year, ifint, ioage)
     end
+    mr_fiavbc_warn!(s)
     mr_op_cycle_end!(s, Int(s.control.cycle))
     return
 end
@@ -463,13 +496,23 @@ function mr_final!(s, ioage::Int)
     mr_prtexm!(s)
     mr_sumout!(s)
     mr_oplist!(s, false)
+    mr_fiavbc_warn!(s)
     mr_tables!(s)
     return
 end
 
+# sn/morts.f:669-677 (canada/on/morts.f: one column further right)
+mr_msb_eff!(s, eff::Float32, temeff::Float32, b::String) =
+    rpt(s, "(/,2('" * b * "***************'/),'" * b * "WARNING: FOR ALTERNATE MORTALITY, MORTALITY EFFICIENCY OF ',F8.4,' IS TOO LOW TO REACH THE ADDITIONAL MORTALITY LEVEL. '," *
+           "/," * string(9 + length(b)) * "X,'MORTALITY EFFICIENCY RESET TO ',F8.4,' FOR FURTHER PROCESSING.',/2('" * b * "***************'/),/)", eff, temeff)
+
+# DBSCARBBIOSUMRY at the end of every DISPLY but the inventory's (disply.f:428): VBCSUMDB without FIAVBC
+mr_fiavbc_warn!(s) = (_mrep(s) !== nothing && s.control.fvb.sumdb != 0 && !s.control.fia_nvb) && _errgro_report(s, 52, 0, 0, 0)
+
 # fire/{v}/fmcba.f: a stand without basal area in the first year gets a default cover type.
 function mr_fmcba_warn!(s)
     m = _mrep(s); m === nothing && return
+    haskey(m.e, :displayed) || (m.e[:fmcba] = true; return)               # SVSTART (fvs.f:343) and FMMAIN come after the inventory's DISPLY
     v = s.variant
     east = v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast || v isa Ontario      # ON links ls/fmcba.f
     cov = v isa SoutheastAlaska ? "WESTERN HEMLOCK" : (v isa Southern || v isa CentralStates) ? "RED OAK" : (v isa LakeStates || v isa Ontario) ? "RED PINE" :
@@ -618,9 +661,15 @@ _op_event_group(o::OpCom, g::Int) = something(findfirst(x -> x[1] == g, o.ievact
 
 # CUTS (cuts.f:397-429): the IACT row of each engine activity, matched code by code in date order.
 _op_cut_code(ic::Integer) = ic == 1 ? 222 : ic < 200 ? 220 + Int(ic) : Int(ic)
+# CUTS's entry (cuts.f:403-423), also in a cycle without cuts: the last MINHARV, then MISCPF
+function mr_op_cuts_entry!(s)
+    _mrep(s) === nothing && return
+    yr = Int(current_cycle_year(s)); n = op_find!(s, 200); n > 0 && op_done!(s, n, yr)
+    _op_mist(s) && op_done_all!(s, yr, 2002)
+    return
+end
 function mr_cuts_open!(s, acts, yr::Integer)
     o = _opcom(s); o === nothing && return Int[]
-    n = op_find!(s, 200); n > 0 && op_done!(s, n, yr)                     # MINHARV: the last one only
     op_find!(s, 201, 202, 203, 206, (222:237)..., 248)
     idx = zeros(Int, length(acts)); seen = Dict{Int,Int}()
     for (i, a) in enumerate(acts)
@@ -652,7 +701,7 @@ function mr_cuts_cancel!(s, ops::Vector{Int})
 end
 
 # EVTSTV (evtstv.f:576-645): the k-th COMPUTE definition of the engine is done (its first parameter becomes the value) or deleted.
-function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32)
+function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32; fm::Bool = false)
     m = _mrep(s); m === nothing && return
     o = m.op; n = op_find!(s, code); n == 0 && return
     i = 1
@@ -663,7 +712,7 @@ function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32)
     end
     yr == 0 && (op_del!(s, i); return)
     code == 33 && (o.parms[o.iact[o.iptodo[i], 2]] = v)
-    op_done!(s, i, yr)
+    op_done!(s, i, yr; rank = fm ? 99 : s.control.ev_phase == Int32(2) ? 50 : 10)          # EVMON(1), EVMON(2) or FMMAIN's EVTSTV(IYR)
     return
 end
 # DGDRIV, HTGF, REGENT, GRINCR's FIXDG / FIXHTG, MORTS and FFERT (grincr.f:440-575): every request of the cycle is used.
@@ -678,8 +727,18 @@ end
 # CROWN (each activity in its own year) and CWIDTH at the end of GRADD
 function mr_op_crown!(s)
     _mrep(s) === nothing && return
-    for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
+    t = s.trees; live = t.n > 0 && any(i -> t.tpa[i] > 0f0, 1:t.n)         # crown.f returns first when ITRN = 0 or TPROB ≤ 0
+    live && for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
     op_done_all!(s, Int(current_cycle_year(s)), 90)
+    return
+end
+# The dwarf mistletoe model (mistoe/): misdgf.f / mishgf.f at the first tree of DGDRIV / HTGF, then mistoe.f → misinf.f → mismrt.f
+# (nothing without trees, mistoe.f ITRN = 0). `mr_op_mist!` runs before the growth.
+_op_mist(s) = _mrep(s) !== nothing && _dm_report_variant(s.variant)
+function mr_op_mist!(s)
+    (_op_mist(s) && s.trees.n > 0) || return
+    yr = Int(current_cycle_year(s))
+    for c in (2005, 2004, 2001, 2006, 2003); op_done_all!(s, yr, c); end
     return
 end
 # COMCUP (comcup.f:75-132): the last COMPRESS counts, when it asks for fewer records than there are
@@ -749,6 +808,8 @@ function mr_op_inventory!(s)
     if s.control.crn_lstart_pass && s.trees.n > 0
         for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
     end
+    # MISPRT's MISMRT(.FALSE.) (fvs.f:337, ICYC = 0): the MISTMORT cards of cycle 1 are done in IY(0), which is ITRN in COMMON /CONTRL/
+    (_op_mist(s) && any(i -> s.trees.dmr[i] > 0, 1:s.trees.n)) && op_done_all!(s, s.trees.n, 2003)
     mr_op_lists!(s, 1, 1; lstart = true)
     return
 end

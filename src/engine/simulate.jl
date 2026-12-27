@@ -46,7 +46,7 @@ function setup_growth!(s::StandState)
     setup_volume_equations!(s)           # VOLEQDEF — per-species NVEL equation ids
     isempty(s.control.sp_bf_vol_eq) && (s.control.sp_bf_vol_eq = copy(s.species.vol_eq)) # VEQNNB = default
     apply_voleqnum_overrides!(s)         # VOLEQNUM — user cubic / board equation numbers
-    fiavbc_sitset!(s)                    # FIAVBC: NVB_REGION_CHECK + NVBEQDEF (sitset.f, METHC 10) — no-op otherwise
+    rpt_quiet(() -> fiavbc_sitset!(s), s)     # FIAVBC: NVB_REGION_CHECK + NVBEQDEF (sitset.f, METHC 10) — no-op otherwise
     compute_forest_type!(s)              # FORTYP — needed by dgf!'s forest-type term
     s.plot.inv_forest_type = s.plot.forest_type   # fortyp.f:1166 IF(ICYC.EQ.0) IIFORTP=IFORTP — the inventory forest type
     compute_density!(s)
@@ -1445,7 +1445,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     dftm_predict!(s)
     ins = insect_go!(s, fint)              # MPBGO, DFBGO, BWEGO (grincr.f:413-426)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
-    mr_op_growth!(s)
+    mr_op_growth!(s); mr_op_mist!(s)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
     # IE cycle-1 WK1 dub (dgdriv.f:755-795 LSTART "DUB IN DBH INCREMENT FOR TREES ON WHICH IT WAS NOT
     # MEASURED"): the calibration pass sets DG(I) per dgdriv.f:774-795, and that value becomes cycle-1 WK1

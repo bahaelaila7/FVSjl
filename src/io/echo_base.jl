@@ -653,7 +653,7 @@ fndkey_miss!(s, rec, kr) = (rpt(s, "(/1X,'''',A8,''' :KEYWORD SPECIFIED')", _a8(
 
 # READCORD, READCORH, READCORR (opts 54, 67, 73): 5670 (NSP(I,1)(1:2),COR(I),I=1,MAXSP)
 _echo_corr(s, l::Int, vals) = rpt_on(s) ?
-    (ke(s, l); ke(s, 5670, [(first(s.species.alpha[i], 2), Float32(vals[i])) for i in 1:nspecies(s.variant)]); nothing) : nothing
+    (ke(s, l); ke(s, 5670, [(_cnsp(s, i), Float32(vals[i])) for i in 1:nspecies(s.variant)]); nothing) : nothing
 
 function _echo_treedata(s, rec, istdat)                                  # opt 4
     c = EchoCard(s, rec); c(1410, c.kw, istdat)
@@ -712,7 +712,9 @@ function _echo_agplabel(s, set, kode::Int, open::Bool)
     return
 end
 function rpt_lbdset(s)
-    k = s.control; (k.lbsets && k.stand_labels === nothing) || return
+    k = s.control; k.lbsets || return
+    told(j) = j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
+    k.stand_labels === nothing || return told(count(g -> g === nothing || isempty(g), k.ag_groups))        # an SPLABEL card: LENSLS ≥ 0
     set = String[]; j = 0
     for g in k.ag_groups                                                 # LENAGL/AGLSET of every activity group
         g === nothing && (j += 1; continue)
@@ -726,8 +728,7 @@ function rpt_lbdset(s)
     isempty(set) && return
     ke(s, "(/'SPLABEL',T12,'STAND POLICY LABEL SET: ')")
     _echo_pieces((f, t) -> ke(s, f, t), "(T12,A)", join(set, ", "))
-    j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
-    return
+    return told(j)
 end
 
 function _echo_open(s, rec, is0::Int, name)                              # opt 84: KEYOPN (base/keyopn.f)
@@ -841,7 +842,7 @@ end
 const _CR_MODTYP = ("SOUTHWEST MIXED CONIFERS  ", "SOUTHWEST PONDEROSA PINE  ", "BLACK HILLS PONDEROSA PINE", "SPRUCE-FIR                ", "LODGEPOLE PINE            ")
 function rpt_sitset_model(s)
     v = s.variant; (v isa Union{CentralRockies,Olympic} && rpt_on(s)) || return
-    m = Int(s.plot.model_type); cr = v isa CentralRockies
+    cr = v isa CentralRockies; m = Int(cr ? s.plot.model_type : s.control.org_imodty)          # OP: ORGINFO only (initre.f:3548 MODTYPE sets IMODTY for CR alone)
     lab(k) = cr ? _CR_MODTYP[k] : k == 3 ? "STAND MANAGEMENT COOP     " : "NORTHWEST OREGON          "
     rpt(s, "(/'MODTYPE    KEYWORD NOW BEING PROCESSED')")
     if cr ? 1 <= m <= 5 : 2 <= m <= 3
@@ -1053,7 +1054,7 @@ function rpt_dbs_card(s, r, k)
         ke(s, "(/A8,A)", w, r.present[1] && a1 == 2f0 ? "   SUMMARY VERSION 2 STATISTICS SENT TO DATABASE." : "   SUMMARY STATISTICS SENT TO DATABASE.")
     elseif k == "COMPUTDB"
         i = a1 > 0f0 ? 2 : 1
-        ke(s, "(/A8,'   COMPUTE VARIABLES SENT TO SPECIFIED DATABASE.'/T12,'ADD NEW VARIABLES TO EXISTING TABLE: ',A/T12,'INCLUDE VARIABLES STARTING WITH UNDERSCORE: ',A)", w, rpad(yn(i), 3), yn(3 - i))
+        ke(s, "(/A8,'   COMPUTE VARIABLES SENT TO SPECIFIED DATABASE.'/T12,'ADD NEW VARIABLES TO EXISTING TABLE: ',A/T12,'INCLUDE VARIABLES STARTING WITH UNDERSCORE: ',A)", w, rpad(yn(i), 3), rpad(yn(3 - i), 3))
     elseif k == "TREELIDB"
         ke(s, "(/A8,'   TREE INFORMATION FROM OUTPUT SENT ','TO SPECIFIED DATABASE.'/T12,A,A/T12,A,A)", w, _DBS_TX, rpad(yn(max(a(a1), 1)), 3), _DBS_SC, sc)
     elseif k == "CUTLIDB"

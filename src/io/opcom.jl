@@ -196,6 +196,30 @@ function op_add!(s, idt::Integer, iactk::Integer, istus::Integer, prms = ())
     return
 end
 
+"OPCOPY (opadd.f): every activity `iactk` dated `y1` that is not deleted is copied, not done, to `y2`; then OPINCR."
+function op_copy!(s, iactk::Integer, y1::Integer, y2::Integer)
+    o = _opcom(s); o === nothing && return
+    for ii in 1:o.imgl-1
+        i = Int(o.iopsrt[ii])
+        (Int(o.iact[i, 1]) == iactk && Int(o.idate[i]) == y1 && o.iact[i, 4] >= 0) || continue
+        k = o.imgl
+        o.iopsrt[k] = k; o.idate[k] = y2; o.iseq[k] = k; o.phase[k] = (Int32(0), Int32(0))
+        for c in 1:5; o.iact[k, c] = o.iact[i, c]; end
+        o.iact[k, 4] = 0; o.imgl += 1
+    end
+    op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
+    return
+end
+"OPREDT (opadd.f): the activities `iactk` dated `y1` and not yet done get the date `y2`; then OPINCR."
+function op_redt!(s, iactk::Integer, y1::Integer, y2::Integer)
+    o = _opcom(s); o === nothing && return
+    for i in 1:o.imgl-1
+        (Int(o.idate[i]) == y1 && Int(o.iact[i, 1]) == iactk && o.iact[i, 4] == 0) && (o.idate[i] = y2)
+    end
+    op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
+    return
+end
+
 "OPSCHD (opadd.f): event group `g` (its number in the keyword file) has happened in year `idt`. Returns the number scheduled."
 function op_schd!(s, idt::Integer, g::Integer)
     o = _opcom(s); (o === nothing || !(1 <= g <= length(o.ievact))) && return 0
@@ -245,7 +269,7 @@ op_get(s, i::Integer) = (o = _opcom(s); k = Int(o.iptodo[i]);
 # FVS stamps an activity with a running number (ISEQDN) when it is done, and activities of one year are listed in that order. The
 # engine reaches some consumers in another order than FVS within a cycle, so the place of the consumer in FVS's cycle counts first.
 const _OP_RANK = Dict{Int,Int32}(
-    120 => 1, 445 => 2, 2430 => 3, 2431 => 3, 2401 => 4, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2606 => 12,   # GRINCR … EVMON, ECSTATUS
+    120 => 1, 445 => 2, 2430 => 3, 2431 => 3, 2401 => 4, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12,   # GRINCR … EVMON, ECSTATUS
     2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 249 => 24, 199 => 25, 198 => 25, 250 => 55, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, DGDRIV
     92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
     2001 => 80, 2006 => 81, 2003 => 82, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
@@ -254,15 +278,15 @@ const _OP_RANK = Dict{Int,Int32}(
     110 => 110, 111 => 110, 215 => 111, 216 => 111, 900 => 112, 2802 => 113, 432 => 114, 95 => 115, 440 => 115, 442 => 115, 450 => 116,
     427 => 117, 428 => 117, 429 => 117, 491 => 118, 493 => 119, 430 => 120, 431 => 120, 81 => 125, 90 => 126,                 # ESNUTR, ESTAB, CROWN, CWIDTH
     443 => 130, 2007 => 131, 80 => 132, 204 => 133)                                                                           # FVS after GRADD
-function _op_mark!(o::OpCom, k::Int, idt::Integer)
+function _op_mark!(o::OpCom, k::Int, idt::Integer, rank::Integer = -1)
     o.iseqdn += 1; o.iseq[k] = o.iseqdn; c = Int(o.iact[k, 1])
-    o.phase[k] = (o.cyc, get(_OP_RANK, c, 200 <= c < 249 ? Int32(23) : Int32(40)))
+    o.phase[k] = (o.cyc, rank >= 0 ? Int32(rank) : get(_OP_RANK, c, 200 <= c < 249 ? Int32(23) : Int32(40)))
     o.iact[k, 4] = idt == 0 ? 1 : idt
     return
 end
-function op_done!(s, i::Integer, idt::Integer)
+function op_done!(s, i::Integer, idt::Integer; rank::Integer = -1)
     o = _opcom(s); (o === nothing || i > o.ktodo) && return
-    _op_mark!(o, Int(o.iptodo[i]), idt)
+    _op_mark!(o, Int(o.iptodo[i]), idt, rank)
     return
 end
 op_del!(s, i::Integer) = (o = _opcom(s); (o === nothing || i > o.ktodo) || (o.iact[Int(o.iptodo[i]), 4] = -1); nothing)

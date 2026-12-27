@@ -249,6 +249,13 @@ function _errgro_report(s::StandState, n::Int, irecnt::Integer, irec1::Integer, 
     return
 end
 
+"`f()` without its lines in the main report (they are written elsewhere, where FVS has them)."
+function rpt_quiet(f, s::StandState)
+    x = s.control.ev_x; m = x.mrep; x.mrep = nothing
+    try; f(); finally; x.mrep = m; end
+    return
+end
+
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
     # the ICCODE update precedes errgro.f:9000 (DBSERROR / fvsSetRtnCode), so it happens even after a fatal
     1 <= ierrn <= length(ERRGRO_SEVERITY) && rcdset!(s, ERRGRO_SEVERITY[ierrn])

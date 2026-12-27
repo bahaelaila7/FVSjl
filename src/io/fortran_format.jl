@@ -189,6 +189,7 @@ function _fmt_edit!(s::FmtState, it::FmtItem)
     elseif it.kind == 'E'; _fmt_e(x, it.w, it.d, s.scale)
     elseif it.kind == 'G'; _fmt_g(x, it.w, it.d, s.scale)
     else; lpad((x::Bool) ? "T" : "F", max(it.w, 1)); end
+    while length(s.line.b) < s.line.pos; push!(s.line.b, UInt8(' ')); end      # a transfer, also of length 0, writes the skipped blanks
     _fmt_put!(s.line, t)
     while length(s.line.b) < s.line.pos; push!(s.line.b, UInt8(' ')); end      # an empty text too writes out the skipped columns
     return
