@@ -717,7 +717,7 @@ function rpt_lbdset(s)
     k.stand_labels === nothing || return told(count(g -> g === nothing || isempty(g), k.ag_groups))        # an SPLABEL card: LENSLS ≥ 0
     set = String[]; j = 0
     for g in k.ag_groups                                                 # LENAGL/AGLSET of every activity group
-        g === nothing && (j += 1; continue)
+        g === nothing && continue
         add = [x for x in g if !(x in set)]
         if length(join(vcat(set, add), ", ")) > 250
             rpt(s, "(/'********   ERROR:  DEFAULT STAND LABEL ','SET IS TOO LONG.  THE FOLLOWING ACTIVITY GROUP ','IS NOT INCLUDED.'/'ACTIVITY LABEL:  ',A)", join(g, ", "))

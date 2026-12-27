@@ -696,12 +696,12 @@ function _fiavbc_woodland_volinit(eq::AbstractString, iregn::Int, d::Float32, h:
     d < 1f0 && return (false, 0f0, 0f0, 0f0)                          # volinit.f:168-171 DBHOB<1 .AND. DRCOB<1 ⇒ ERRFLAG 3
     if eq[1] == 'R'
         mtopp == 0f0 && (mtopp = 6f0)
-        eq[4:6] == "CHO" || error("FIAVBC: woodland FIA equation $eq (FIAVOLUME $(eq[4:6])) is not ported")
+        eq[4:6] == "CHO" || error("FIAVBC: no woodland FIA equation has the number $eq")
         r = _fiavbc_chojnacky15_30(eq, d > 0f0 ? d : 0f0, h, mtopp)   # IF(DRCOB.EQ.0.AND.DBHOB.GT.0) DRCOB = DBHOB
         r === nothing && return (false, 0f0, 0f0, 0f0)
         return (true, r[1], r[2], 0f0)
     end
-    eq[4:6] == "DVE" || error("FIAVBC: woodland equation $eq is not ported")
+    eq[4:6] == "DVE" || error("FIAVBC: no woodland equation has the number $eq")
     if eq[1] == '2'                                                   # R2OLDV (r2oldv.f:38-46)
         (d <= 0f0 || h <= 0f0) && return (false, 0f0, 0f0, 0f0)
         v = cr_dve_vol(eq, d, h; fclass = stems)
@@ -713,7 +713,7 @@ function _fiavbc_woodland_volinit(eq::AbstractString, iregn::Int, d::Float32, h:
         (d <= 0f0 || h <= 0f0) && return (false, 0f0, 0f0, 0f0)
         v1 = r4d2h_vol1(eq, d, h; mstem = stems == 1 ? 1 : 0); v4 = v1; v7 = 0f0
     else
-        error("FIAVBC: woodland equation $eq is not ported")
+        error("FIAVBC: no woodland equation has the number $eq")
     end
     v7 < 0f0 && (v7 = 0f0)
     (iregn == 2 && mtopp == 0.1f0 && v1 > 0f0) && (v4 = v1)
@@ -857,7 +857,7 @@ function _fiavbc_cruise_eq!(drybio::AbstractVector{Float32}, eq::AbstractString,
                             mtopp::Float32, mtops::Float32, stump::Float32, prod::AbstractString, brkht::Float32,
                             live::Char, cr::Float32, cull::Float32, decaycd::Int, ifc::Int, ctype::Char, prov::Int)
     fill!(drybio, 0f0)
-    fia == 478 || error("FIAVBC: cruise equation $eq for species $fia is not ported")
+    fia == 478 || error("FIAVBC: cruise equation $eq for species $fia, which so/sitset.f:347 sets for 478 only")
     ok, v1, v4, v7 = _fiavbc_woodland_volinit(eq, iregn, d, h, mtopp, prod, ifc)
     ok || return (0f0, 0f0, 0f0)                                      # volinit.f:836 IF(ERRFLAG.GT.0) RETURN
     p10 = prov ÷ 10 * 10                                              # NVB_DefaultEq (nsvb.f:1392-1450)

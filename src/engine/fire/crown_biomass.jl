@@ -136,11 +136,8 @@ bole-tip cone/frustum weights are scaled by `SG/P2T` (≈×2000) while the sub-b
 height cylinder is added as a RAW volume (no `SG/P2T`) — a known FMCROWE
 inconsistency — so the returned values are in FFE-internal units, not literal tons.
 
-⚠ **Not yet end-to-end validated.** Crown biomass feeds canopy bulk density (FMCBA →
-crown fire) and does not appear in the `.sum`, so its magnitude can only be confirmed
-against live Fortran once the fire-behavior chunks (F5/F6) are in. The function is
-included but **not yet called** in the cycle; the structural tests pin the component
-split, size-class ordering, and species-form selection, not absolute bit-exactness.
+Crown biomass feeds canopy bulk density, the fuel pools and the carbon reports; the fire and carbon tests compare those
+with the reference programs.
 """
 function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::Integer;
                        hp::Float32 = -1f0)::NTuple{6,Float32}

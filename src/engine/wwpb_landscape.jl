@@ -1,19 +1,7 @@
 # =============================================================================
-# Westwide Pine Beetle (WWPB) — LANDSCAPE model (synthetic PPE harness).
-# =============================================================================
-# USER-approved 2026-08-21 (see memory fvsjl-wwpb-ppe-oracle-absent): build an
-# end-to-end WWPB outbreak in FVSjl. The beetle KERNELS below are ported
-# bit-exact from the pristine wwpb/*.f (ground truth, driver-golden-validated);
-# only the absent outer orchestration (PPMAIN/ALSTD2/SPLAEX/GPGET) is faithfully
-# reconstructed. Full architecture + plan: scratchpad/wwpb/HARNESS_PORT_PLAN.md.
-#
-# This file builds up the landscape state + kernels chunk-by-chunk. It is
-# ADDITIVE and INERT (no simulate.jl seam) until the harness is wired — a stand
-# projects byte-identically until then (gate: multicycle 339/11).
-#
-# CHUNK 1-2 (this commit): BMDBHC (DBH→size-class), the per-stand landscape
-# state, and BMSDIT (the FVS→BM tree bridge — bins the FVSjl treelist into the
-# NSCL size-class × host/nonhost table). Float32 throughout (WWPB's Fortran REAL).
+# wwpb_landscape.jl — the Westwide Pine Beetle model: the state of one stand (BMCOM) and the routines that work on it (wwpb/bmdbhc.f
+# bmsdit.f bmdam.f bmmort.f bmcgrf.f bmcbkp.f bmcspt.f bmcnum.f bmatct.f bmcbet.f bmistd.f). The landscape driver (bmdrv.f and the
+# keywords of BMPPIN) is in wwpb_ppe_drv.jl.
 # =============================================================================
 
 const WWPB_NSCL = 10                       # BMPRM NSCL — number of DBH size classes
@@ -42,14 +30,6 @@ end
 # ISPFLL — standing-dead falldown-rate class (1=fast,2=med,3=slow) per species.
 # From bmblkd*.f. IE/N-Rockies 11-sp order (WP L DF GF WH C LP S AF PP OTH):
 const WWPB_ISPFLL_NI = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2]
-
-# HSPEC natural host designations (bmblkd*.f commented defaults, set live by the
-# HOST keyword): MPB(1)+Ips(3) host = LP (sp7 in the IE list); WPB(2) host = PP
-# (sp10). Represented as FVS species *codes* so it is variant-list-independent;
-# the bridge maps the stand's species index → code to test host membership.
-# Natural pine hosts by 2-letter alpha code: LP lodgepole, PP ponderosa.
-const WWPB_HOST_MPB_ALPHA = ("LP",)          # PBSPEC 1 (MPB) + 3 (Ips)
-const WWPB_HOST_WPB_ALPHA = ("PP",)          # PBSPEC 2 (WPB)
 
 # -----------------------------------------------------------------------------
 # WwpbStand — the per-stand BM landscape state (BMCOM, one stand). Size-class ×
@@ -163,29 +143,14 @@ function WwpbStand()
 end
 
 # -----------------------------------------------------------------------------
-# host designation: is FVS species index `sp` a host for beetle `pbspec`?
-# Natural defaults keyed on the species' 2-letter alpha code (LP/PP). `alpha`
-# is the per-species code vector (coef.code2-style, 2-char upper).
-# -----------------------------------------------------------------------------
-@inline function wwpb_is_host(pbspec::Integer, sp_alpha::AbstractString)::Bool
-    a = uppercase(strip(sp_alpha))
-    mpb = a in WWPB_HOST_MPB_ALPHA
-    wpb = a in WWPB_HOST_WPB_ALPHA
-    (pbspec == 1 || pbspec == 4) && mpb && return true   # MPB host
-    (pbspec == 2 || pbspec == 4) && wpb && return true   # WPB host
-    (pbspec == 3) && mpb && return true                  # Ips host (= LP)
-    return false
-end
-
-# -----------------------------------------------------------------------------
 # bmsdit! (bmsdit.f) — FVS→BM tree BRIDGE. Bins the FVSjl treelist into the
 # size-class × host/nonhost table, sets ISPH/IQPTYP, averages HTS/CRS/HGS/TVOL.
-# `sp_alpha(sp)` returns the 2-letter species code for host testing; `ispfll`
+# `hostf(sp)`: is the species a host (HSPEC, PBSPEC); `ispfll`
 # is the falldown-rate map (defaults WWPB_ISPFLL_NI). Faithful to bmsdit.f DO-20.
 # -----------------------------------------------------------------------------
-function bmsdit!(st::WwpbStand, t, w::WwpbState, sp_alpha::Function;
+function bmsdit!(st::WwpbStand, t, w::WwpbState, hostf::Function;
                  ispfll::Vector{Int32}=WWPB_ISPFLL_NI, habtyp::Integer=0, slope::Real=0.0,
-                 order=nothing, is_host=nothing, lbmdam=nothing, micyc::Integer=0)
+                 order=nothing, lbmdam=nothing, micyc::Integer=0)
     pbspec = Int(w.pbspec)
     upsiz  = w.upsiz
     st.habtyp = Int32(habtyp)
@@ -204,7 +169,6 @@ function bmsdit!(st::WwpbStand, t, w::WwpbState, sp_alpha::Function;
     # Tree order: `order` = FVS's species-major ISCT/IND1 sequence (every record, PROB 0 included);
     # default = treelist order, live records only.
     idx = order === nothing ? (i for i in 1:t.n if t.tpa[i] > 0.0f0) : order
-    hostf = is_host === nothing ? (sp -> wwpb_is_host(pbspec, sp_alpha(sp))) : is_host
     @inbounds for i in idx
         sp = Int(t.species[i])
         d  = t.dbh[i]
@@ -658,51 +622,9 @@ function bmcnum!(st::WwpbStand, w::WwpbState, coeffs;
     return st
 end
 
-# -----------------------------------------------------------------------------
-# bmatct_single! (bmatct.f, single-stand OUTOFF degenerate case) — the landscape
-# BKP redistribution collapses to a self-allocation: with one stockable stand and
-# the Outside World off, the between-stand SCORE cancels (PROP=1) and CAREA
-# cancels (NEWBKP=CAREA·BKP then /CAREA), leaving the "how much BKP makes it into
-# the stand" saturation:
-#   BKP = TFOOD·(1 − exp(−ALPHA·BKP/(TFOOD+1e-6))),  ALPHA from drought SDD.
-# Faithful to bmatct.f lines 707-746 for BMSTND=1, OUTOFF=T (verified vs
-# driver_bmatct.f with SPLAAR/SPLALO/SPLADS/GPGET2 stubbed). The exp routes
-# through glibc. The full multi-stand spatial dispersal (SPLADS distances, the
-# Outside-World immigration BKPIN) is a later chunk — moot at MXSTND=1/OUTOFF.
-# -----------------------------------------------------------------------------
-function bmatct_single!(st::WwpbStand, w::WwpbState; sdd::Float32=0.0f0, ipson::Bool=false)
-    pbspec = Int(w.pbspec)
-    alpha = sdd < 0.0f0 ? (0.365f0 - 0.178f0 * sdd) : (0.365f0 - 0.034f0 * sdd)
-    alpha > 0.90f0 && (alpha = 0.90f0)
-    alpha < 0.01f0 && (alpha = 0.01f0)
-    if pbspec != 3
-        nb1 = st.bkp                       # NEWBKP(1) = self BKP (PROP=1, CAREA cancels)
-        nb2 = ipson ? st.bkpips : 0.0f0    # NEWBKP(2) accumulated only when Ips is a DV
-        if nb1 > 0.0f0 && st.tfood[1] > 0.0f0
-            st.bkp = st.tfood[1] * (1.0f0 - _wwpb_expf(-(alpha * nb1 / (st.tfood[1] + 1.0f-6))))
-        else
-            st.bkp = 0.0f0
-        end
-        if nb2 > 0.0f0
-            st.bkpips = st.tfood[2] * (1.0f0 - _wwpb_expf(-(alpha * nb2 / (st.tfood[2] + 1.0f-6))))
-        else
-            st.bkpips = 0.0f0
-        end
-    else
-        nb1 = st.bkpips
-        if nb1 > 0.0f0
-            st.bkpips = st.tfood[1] * (1.0f0 - _wwpb_expf(-(alpha * nb1 / (st.tfood[1] + 1.0f-6))))
-        else
-            st.bkpips = 0.0f0
-        end
-    end
-    return st
-end
-
 # =============================================================================
 # MULTI-STAND landscape dispersal (bmatct.f full, MXSTND>1) — the interstand
-# spatial BKP redistribution. This is the piece that COLLAPSES to bmatct_single!
-# when BMSTND=1 & OUTOFF=T (SCORE self-cancels ⇒ PROP=1). Faithful line-by-line
+# spatial BKP redistribution. Faithful line-by-line
 # translation of wwpb/bmatct.f, validated BIT-EXACT vs the gfortran-16 driver
 # golden scratchpad/wwpb/driver_bmatct_multi.f (4-stand landscape, OW-off /
 # OW-floating / OW-fixed-constant). Transcendentals route through glibc
@@ -1452,230 +1374,4 @@ function bmistd!(st::WwpbStand, w::WwpbState, coeffs; sarea::Float32)
         st.sdwp[k, j, 1] += st.pbkill[isiz] * st.tvol[isiz, 1]
     end
     return st
-end
-
-# -----------------------------------------------------------------------------
-# bmkill! (bmkill.f) — the BM→FVS mortality HANDBACK. For each FVS tree record,
-# convert the beetle-model per-size-class kill ledger (TPBK) + initial TPA (OTPA)
-# into a per-record mortality and reconcile with the existing FVS mortality WK2:
-#   MFAST/MSLOW/MBTL = min(TPBK(K,type,{1,2,3})/OTPA(K,type), 1)·PROB;  MSUM=sum;
-#   if MSUM>MPRG(=WK2): if MFAST+MBTL<MPRG → MSLOW−=(MSUM−MPRG) else MPRG=MFAST+
-#   MBTL; else the FVS-only excess goes to dead wood (not the tree mortality).
-#   WK2 = MPRG, bounded PROB−WK2 ≥ 1e-6. Faithful to bmkill.f (the SVS/sanitation/
-#   dead-wood-pool bookkeeping — LOKS/BTKL/SDWP DO-200 — is deferred; it does not
-#   change the returned WK2 tree mortality). `wk2` is modified in place.
-# -----------------------------------------------------------------------------
-function bmkill!(st::WwpbStand, w::WwpbState, t, wk2::Vector{Float32}, sp_alpha::Function)
-    pbspec = Int(w.pbspec)
-    upsiz = w.upsiz
-    @inbounds for i in 1:t.n
-        t.tpa[i] > 0.0f0 || continue
-        sp = Int(t.species[i])
-        k = wwpb_dbh_class(upsiz, t.dbh[i])
-        lx = wwpb_is_host(pbspec, sp_alpha(sp))
-        ty = lx ? 1 : 2
-        x = st.otpa[k, ty] > 1.0f-9 ? (1.0f0 / st.otpa[k, ty]) : 1.0f9
-        mfast = min(st.tpbk[k, ty, 1] * x, 1.0f0) * t.tpa[i]
-        mslow = min(st.tpbk[k, ty, 2] * x, 1.0f0) * t.tpa[i]
-        mbtl  = min(st.tpbk[k, ty, 3] * x, 1.0f0) * t.tpa[i]
-        msum = mfast + mslow + mbtl
-        mprg = wk2[i]
-        if msum > mprg
-            if (mfast + mbtl) < mprg
-                mslow -= (msum - mprg)
-            else
-                mprg = mfast + mbtl
-            end
-        end
-        wk2[i] = mprg
-        (t.tpa[i] - wk2[i]) < 1.0f-6 && (wk2[i] = t.tpa[i] - 1.0f-6)
-    end
-    return wk2
-end
-
-# -----------------------------------------------------------------------------
-# wwpb_outbreak_cycle! — the reconstructed single-stand orchestration (the
-# PPMAIN/BMDRV outer loop, USER-approved; source ABSENT so this is faithful
-# translation, not bit-exact). Runs one FVS cycle's outbreak: load the FVS
-# treelist into the BM size-class table (bmsdit!), then the per-year loop over
-# [iyr1, iyr2] of the bit-exact beetle kernels, then leave the accumulated TPBK
-# ledger for bmkill!. MINIMAL outbreak (no fire/wind/lightning/management/other-
-# agent keywords): the stressor models default neutral — RVDSC=1 (bmdrgt.f:132,
-# "drought model not run"), SDD=0, all others 0 — so the per-year chain is
-# bmcgrf→bmcbkp→bmcnum→bmatct_single→bmistd→bmmort(slow). The outbreak must be
-# SEEDED: BKP starts at 0, so the first year's bmcbkp needs a nonzero PBKILL
-# (inventory beetle-damage, bmsdit.f MICYC==2 LBMDAM) or Outside-World BKPIN
-# (deferred). `seed_pbkill` supplies that initial per-size-class beetle-killed
-# proportion. Deterministic given the BMRANN seed in `w`.
-# -----------------------------------------------------------------------------
-function wwpb_outbreak_cycle!(st::WwpbStand, w::WwpbState, coeffs, t, sp_alpha::Function;
-                              sarea::Float32, iyr1::Int, iyr2::Int, ipson::Bool=false,
-                              seed_pbkill::Union{Nothing,Vector{Float32}}=nothing,
-                              habtyp::Integer=0, slope::Real=0.0)
-    bmsdit!(st, t, w, sp_alpha; habtyp=habtyp, slope=slope)
-    fill!(st.rvdsc, 1.0f0)                      # drought model not run ⇒ RVDSC=1 (neutral)
-    seed_pbkill !== nothing && (st.pbkill .= seed_pbkill)   # inventory-damage seed
-    oldgrf = zeros(Float32, WWPB_NSCL)
-    @inbounds for _iyr in iyr1:iyr2
-        bmcgrf!(st, w, oldgrf)
-        bmcbkp!(st, w, coeffs; ipson=ipson)
-        bmcnum!(st, w, coeffs; ipson=ipson)
-        bmatct_single!(st, w; sdd=0.0f0, ipson=ipson)
-        bmistd!(st, w, coeffs; sarea=sarea)
-        bmmort!(st, true)                        # slow pass: PBKILL→TREE decrement + TPBK ledger
-    end
-    return st
-end
-
-# -----------------------------------------------------------------------------
-# bmdrv_multi! (bmdrv.f, MXSTND>1) — the interstand master driver loop. Faithful
-# to bmdrv.f's two-phase per-year structure, but with the bit-exact multi-stand
-# BMATCT hoisted to the landscape level (that is the whole point of mode-2): all
-# stands run phase-1 {BMCGRF/BMCBKP/BMCNUM} first, THEN one landscape BMATCT
-# redistributes BKP across neighbors, THEN all stands run phase-2 {BMISTD/BMMORT}
-# on the redistributed BKP. Minimal-outbreak chain (drought/fire/wind/management
-# neutral, as in wwpb_outbreak_cycle!): the omitted BMDRGT/BMLITE/BMFIRE/BMOBB/
-# BMDFOL/BMQMRT/BMMORT(fast) default to no-op when their keywords are absent.
-# Stands must be pre-loaded (bmsdit!) with rvdsc=1 and any inventory seed. At
-# MXSTND=1 / OUTOFF=T this collapses to wwpb_outbreak_cycle! (bmatct_multi!→
-# bmatct_single! degeneracy) — verified by test. No BMDRV Fortran oracle exists
-# (FVSppe links the exbm.f BMDRV stub); this composes driver-golden-validated
-# kernels, and the multi-stand BMATCT is itself golden-validated.
-# -----------------------------------------------------------------------------
-function bmdrv_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbState, coeffs;
-                      area::Vector{Float32}, iyr1::Int, iyr2::Int, ipson::Bool=false,
-                      usera::NTuple{3,Float32}=(1.0f0,1.0f0,1.0f0),
-                      selfa::NTuple{3,Float32}=(1.0f0,1.0f0,1.0f0),
-                      userc::NTuple{3,Float32}=(100.0f0,100.0f0,100.0f0),
-                      urmax::NTuple{3,Float32}=(15.0f0,15.0f0,15.0f0),
-                      outoff::Bool=true, ufloat::Float32=-1.0f0, sdd::Float32=0.0f0,
-                      rvod::Float32=1.0f0, stocko::Float32=1.0f0,
-                      lbad::Bool=false, ibadbb::Int=1,
-                      badrep::NTuple{3,Float32}=(1.0f0,1.0f0,1.0f0))
-    oldgrf = zeros(Float32, WWPB_NSCL)
-    @inbounds for _iyr in iyr1:iyr2
-        # phase 1: per-stand GRF / BKP / attractiveness numerator (bmdrv.f DO 40)
-        for i in eachindex(stands)
-            ls.stock[i] || continue
-            bmcgrf!(stands[i], w, oldgrf)
-            bmcbkp!(stands[i], w, coeffs; ipson=ipson)
-            bmcnum!(stands[i], w, coeffs; ipson=ipson, usera=usera)
-        end
-        # landscape BKP redistribution (bmdrv.f: CALL BMATCT(IYR))
-        bmatct_multi!(ls, stands, w; usera=usera, selfa=selfa, userc=userc, urmax=urmax,
-                      outoff=outoff, ufloat=ufloat, sdd=sdd, rvod=rvod, stocko=stocko,
-                      lbad=lbad, ibadbb=ibadbb, badrep=badrep, ipson=ipson, msba=coeffs.msba)
-        # phase 2: per-stand within-stand dynamics + beetle-kill (bmdrv.f DO 45)
-        for i in eachindex(stands)
-            ls.stock[i] || continue
-            bmistd!(stands[i], w, coeffs; sarea=area[i])
-            bmmort!(stands[i], true)
-        end
-    end
-    return ls
-end
-
-# -----------------------------------------------------------------------------
-# wwpb_main_report (bmout.f MAINOUT DO-20 + IPS-slash loop) — aggregate the
-# end-of-cycle WwpbStand into the FVS_BM_Main "MAINOUT" stand-summary variables
-# that DBSBMMAIN serializes (dbs/dbsbmmain.f). Returns a NamedTuple keyed by the
-# FVS_BM_Main column names. Deterministic given the stand state; the arithmetic
-# is BIT-EXACT vs gfortran-16 bmout.f (scratchpad/wwpb/bmdbs/golden_bmmain.f) on
-# a controlled state. Sanitation columns (BA_San_Remv … VolRemSalv) are 0 unless
-# a WWPB SANITIZE/SALVAGE keyword ran — those are BMPPIN (PPE-only) keywords, unreachable in the current FVS
-# builds (no PPE driver; single-stand links base/exbm.f) and not ported — matching the oracle, which also emits 0
-# there absent a sanitation cut. The outbreak
-# STATE feeding this is jl's reconstructed single-stand harness (cornered, like
-# every wwpb_apply! kill), so run_keyfile FVS_BM_Main rows are cornered; the
-# aggregation + serialization themselves are transcription-golden.
-# -----------------------------------------------------------------------------
-function wwpb_main_report(st::WwpbStand, coeffs)
-    msba = coeffs.msba
-    bak_yr = 0.0f0; tpa_yr = 0.0f0; tpak_yr = 0.0f0
-    vol_yr = 0.0f0; volh_yr = 0.0f0; volk_yr = 0.0f0
-    ba_sp = 0.0f0; spcl_tpa = 0.0f0
-    # per-size-class vectors (bmout.f TREEOUT/VOLOUT), consumed by FVS_BM_Tree/FVS_BM_Vol
-    tpa_sc = zeros(Float32, WWPB_NSCL); host_sc = zeros(Float32, WWPB_NSCL)
-    tkld_sc = zeros(Float32, WWPB_NSCL); spcl_sc = zeros(Float32, WWPB_NSCL)
-    tvol_sc = zeros(Float32, WWPB_NSCL); hvol_sc = zeros(Float32, WWPB_NSCL)
-    volk_sc = zeros(Float32, WWPB_NSCL)
-    @inbounds for i in 1:WWPB_NSCL
-        tpakll = st.pbkill[i] + st.allkll[i]
-        prophkld = st.tree[i, 1] > 1.0f-6 ? tpakll / st.tree[i, 1] : 0.0f0
-        tpa_sc[i]  = st.tree[i, 1] + st.tree[i, 2]
-        host_sc[i] = st.tree[i, 1]
-        tkld_sc[i] = tpakll
-        spcl_sc[i] = st.spclt[i, 1] * st.tree[i, 1]
-        tvol_sc[i] = st.tvol[i, 1] * st.tree[i, 1] + st.tvol[i, 2] * st.tree[i, 2]
-        hvol_sc[i] = st.tvol[i, 1] * st.tree[i, 1]
-        volk_sc[i] = tpakll * st.tvol[i, 1]
-        bak_yr  += st.bah[i] * prophkld
-        tpa_yr  += tpa_sc[i]
-        tpak_yr += tpakll
-        vol_yr  += tvol_sc[i]
-        volh_yr += hvol_sc[i]
-        volk_yr += volk_sc[i]
-        ba_sp   += st.tree[i, 1] * msba[i] * st.spclt[i, 1]
-        spcl_tpa += spcl_sc[i]
-    end
-    ips_slsh = 0.0f0
-    @inbounds for j in 1:size(st.dwphos, 1), k in 1:size(st.dwphos, 2)
-        ips_slsh += st.dwphos[j, k]
-    end
-    return (PreDispBKP = st.oldbkp, PostDispBKP = st.bkp, StandRV = st.grfstd,
-            StandBA = st.bastd, BAH = st.bah[WWPB_NSCL+1], BA_BtlKld = bak_yr,
-            TPA = tpa_yr, TPAH = st.tree[WWPB_NSCL+1, 1], TPA_BtlKld = tpak_yr,
-            StandVol = vol_yr, VolHost = volh_yr, VolBtlKld = volk_yr,
-            BA_Special = ba_sp, Ips_Slash = ips_slsh, SpclTPA = spcl_tpa,
-            BA_San_Remv = 0.0f0, BKP_San_Remv = 0.0f0, TPA_SanRemvLv = 0.0f0,
-            TPA_SanRemLvDd = 0.0f0, VolRemSan = 0.0f0, VolRemSalv = 0.0f0,
-            tpa_sc = tpa_sc, host_sc = host_sc, tkld_sc = tkld_sc, spcl_sc = spcl_sc,
-            tvol_sc = tvol_sc, hvol_sc = hvol_sc, volk_sc = volk_sc,
-            # FVS_BM_BKP (bmout.f BKPOUT pass-through): kernel-output BKP state. The
-            # landscape-dispersal terms (SELFBKP/TO_LS/FRM_LS/IN_OW/OUT2OW/PER_SURV) come
-            # from the source-absent PPMAIN orchestrator ⇒ 0 in the single-stand harness.
-            bkp_strp = st.final[1], bkp_strp_sc = st.final[2],
-            bkp_dvrv = copy(st.dvrv), bkp_fastk = copy(st.fastk))
-end
-
-# -----------------------------------------------------------------------------
-# wwpb_apply! — the simulate.jl seam. If a DISPERSE outbreak is active, run one
-# cycle's single-stand outbreak on the cycle-start stand and reconcile the beetle
-# kills with the FVS mortality already applied (mpb_cup!-style), then write the
-# combined mortality back to the treelist. Inert unless w.outbreak (a DISPERSE
-# keyword was read). The composed outbreak is faithful-reconstruction (the outer
-# harness source is absent); every kernel it calls is bit-exact. Called pre-
-# tripling from simulate.jl, like the other insect seams.
-# -----------------------------------------------------------------------------
-function wwpb_apply!(s, old_tpa::Vector{Float32}, fint::Real)
-    w = s.wwpb::WwpbState
-    (w.outbreak && Int(w.iyr1) > 0) || return s
-    t = s.trees
-    t.n > 0 || return s
-    coeffs = wwpb_init_coeffs(w.upsiz)
-    st = WwpbStand()
-    code = coefficients(s.variant).code_alpha   # host species by the built-in code, not a SPCODES relabel
-    spα(sp::Int) = (1 <= sp <= length(code)) ? code[sp] : ""
-    sarea = s.plot.gross_space > 0.0f0 ? s.plot.gross_space : 1.0f0
-    seed = zeros(Float32, WWPB_NSCL)
-    sc = Int(w.seed_class)
-    (1 <= sc <= WWPB_NSCL) && (seed[sc] = w.seed_tpa)
-    # the beetle model works on the cycle-start stand; save the FVS mortality
-    # already applied, restore cycle-start TPA for the outbreak + bmkill PROB.
-    fvs_mort = Float32[old_tpa[i] - t.tpa[i] for i in 1:t.n]
-    @inbounds for i in 1:t.n; t.tpa[i] = old_tpa[i]; end
-    wwpb_outbreak_cycle!(st, w, coeffs, t, spα; sarea = sarea,
-                         iyr1 = Int(w.iyr1), iyr2 = Int(w.iyr2), seed_pbkill = seed)
-    # PPBMMAIN/PPBMTREE/PPBMVOL: accumulate the per-cycle report (holds the stand summary + per-class
-    # vectors) for FVS_BM_Main/Tree/Vol (written at finalize).
-    if s.control.dbs_bm_main || s.control.dbs_bm_tree || s.control.dbs_bm_vol || s.control.dbs_bm_bkp
-        yr = current_cycle_year(s)
-        push!(w.main_rows, (yr, wwpb_main_report(st, coeffs)))
-    end
-    wk2 = copy(fvs_mort)
-    bmkill!(st, w, t, wk2, spα)                     # PROB = t.tpa (= old_tpa now)
-    @inbounds for i in 1:t.n
-        t.tpa[i] = max(old_tpa[i] - wk2[i], 0.0f0)  # reconciled FVS+beetle mortality
-    end
-    return s
 end

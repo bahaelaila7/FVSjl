@@ -140,11 +140,11 @@ end
 
 function write_sum_header(io::IO, nperiods::Integer, stand_id::AbstractString,
                           mgmt_id::AbstractString, sample_wt::Real, variant::AbstractString,
-                          date::AbstractString, time::AbstractString, nplots::Integer)
+                          date::AbstractString, time::AbstractString, nplots::Integer; cisn::AbstractString = "           ")
     # sumout.f FORMAT 2 ('-999',I5,1X,A26,1X,A4,E15.7,5(1X,A),I3): the I5/I3 overflow to asterisks like the row fields
     @printf(io, "-999%s %-26s %-4s%s %-2s %-10s %-8s %-10s %-11s%s\n",
         _fi(nperiods, 5), stand_id, mgmt_id, _fortran_e15_7(Float32(sample_wt)), variant, date, time,
-        "          ", "           ", _fi(nplots, 3))
+        "          ", cisn, _fi(nplots, 3))
     return io
 end
 
@@ -207,7 +207,35 @@ function _vol_prob_roundtrip!(s::StandState, cycle0::Bool)
     return s
 end
 
-function write_sum_file(io::IO, s::StandState; period::Int = 5,
+"""
+    SumRun
+
+One stand's projection as `write_sum_file` runs it, split so that it can be advanced one cycle at a time: `sum_begin`
+(everything before fvs.f's cycle loop), then `sum_step!(run, c)` for c = 0…ncyc (the start-of-cycle row of cycle c+1 and, for
+c < ncyc, that cycle's TREGRO). `kw` holds what the loop only reads, the other fields what one cycle hands to the next.
+Nothing is suspended between two steps, so a `SumRun` can be copied (the PPE replicates stands in mid-run, HVREPS / PPEVMI) or
+written to a file (PPE PAUSE) together with its StandState.
+"""
+mutable struct SumRun{I<:IO,K<:NamedTuple}
+    io::I
+    s::StandState
+    kw::K
+    snaginit_pending::Bool
+    maiflg::Bool
+    newstd::Bool
+    agelst::Int
+    totrem::Float32
+    cc_prev::Bool
+    prev_increment::Float32
+    prev_rem_scuft::Int
+    s2b::Any
+    s2a::Any
+    s2pend::Any
+    s2acc::Tuple{Float32,Float32}
+    s2tr::Vector{Float32}
+end
+
+function sum_begin(io::IO, s::StandState; period::Int = 5,
                         stand_id::AbstractString = "", mgmt_id::AbstractString = "NONE",
                         sample_wt = nothing, variant::AbstractString = "SN",
                         date::AbstractString = "", time::AbstractString = "", header::Bool = true,
@@ -226,9 +254,6 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         summary2_collect::Union{Nothing,Vector} = nothing,
                         wwpb_barrier = nothing, dbs_out = nothing)
     build_cycle_schedule!(s)                 # ensure the IY boundary-year array is current (idempotent)
-    # Accretion/mortality (IOSUM 15/16): disply.f stores INT(OACC(7)/GROSPC+0.5) — grow_cycle! returns the
-    # imperial per-area values; the metric variants convert in `metric_sumout` (sumout.f INT(IOSUM·FT3pACRtoM3pHA)).
-    _acc_mort(x) = trunc(Int, x + 0.5f0)
     met = _metric_variant(s.variant)
     ncyc = Int(s.control.ncycle_eff)         # rows = ncyc + 1 (inventory + each cycle, post-CYCLEAT)
     ncyc < 1 && (ncyc = Int(s.control.ncycle))
@@ -307,7 +332,8 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     # fallback can't fire (points_inv 0), sample_weight stays 0; emit the 1.0 default so the
     # header matches FVS.
     sw <= 0f0 && (sw = 1f0)
-    if header
+    tmoth = s.dftm isa DftmState && s.dftm.active       # it may change the number of cycles: write_sum_file writes the header last
+    if header && !tmoth
         write_sum_header(io, ncyc + 1, stand_id, mgmt_id, sw, variant, date, time, Int(s.plot.pi))
     end
     # MAI (evtstv.f:348-440 per cycle, disply.f:391 final row) — FVS's state machine, not a plain (merch+removed)/age:
@@ -318,497 +344,568 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     maiflg = false; newstd = false; agelst = 0; totrem = 0f0
     cc_prev = false        # the last growing cycle's after-treatment values show a clearcut (evtstv.f:426-427)
     prev_increment = 0f0   # IOSUM(9) of the most recent growing cycle
-    di(x) = trunc(Int, x + 0.5)
     prev_rem_scuft = 0                          # last growing cycle's sawlog-cubic removal (IOSUM(22) carry)
     # DBSSUMRY2 (disply.f:427 / metric disply.f:574): the before-thin (grincr.f:243-296) and after-thin (grincr.f:318-333)
     # densities of each cycle, the cycle's OACC/OMORT, and the running removal sums TRTPA… (disply.f:346-352).
     s2_on = summary2_collect !== nothing
     s2b = nothing; s2a = nothing; s2pend = nothing; s2acc = (0f0, 0f0)
     s2tr = zeros(Float32, 5)
-    for c in 0:ncyc
-        # The inventory row / cycle-0 TreeList read the density CRATET's final DENSE left (cratet.f:578, over CRATET's
-        # IND — IND1-seeded RDPSRT(.FALSE.), or the :257 identity RDPSRT(.TRUE.) with dead records), the same state the
-        # first grow_cycle! rebuilds before DGDRIV. The setup pass used a fresh sort, so equal-DBH trees swapped their
-        # PCT/PTBAL (MEASURED FVSem_g16 196420598020004 2012: 33 BAPctile/PtBAL cells permuted among tied records).
-        c == 0 && compute_density!(s; cratet_ind = _fvs_ind_lifecycle(s.variant))
-        compute_forest_type!(s)
-        last = c == ncyc
-        update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
-        per = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
-        # main columns reflect the start-of-cycle (pre-thin) stand.
-        # MAI terminal-row quirk (evtstv.f:414 + disply.f:392): intermediate rows accumulate
-        # removed merch with a one-cycle lag, but the FINAL row's MAI is loaded from the
-        # un-incremented TOTREM — i.e. it EXCLUDES the last growing cycle's removal.
-        age_c = _summary_age(s); mai_zero = false; zero_c = -1
-        if c == 0                                                   # evtstv.f:356-377 (ICYC=1)
-            if age_c <= 0
-                mai_zero = true
-                stand_tpa(s) == 0f0 ? (newstd = true) : (maiflg = true)
+    kw = (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on, tmoth, sw)
+    return SumRun(io, s, kw, snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr)
+end
+
+"""
+    sum_step!(run, c; wwpb_barrier) -> Bool
+
+Cycle `c` of the stand (0 = the inventory row): see `SumRun`. `false` when a fatal error ended the projection.
+"""
+function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
+    io = run.io; s = run.s
+    (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on, tmoth) = run.kw
+    (; snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr) = run
+    # Accretion/mortality (IOSUM 15/16): disply.f stores INT(OACC(7)/GROSPC+0.5) — grow_cycle! returns the
+    # imperial per-area values; the metric variants convert in `metric_sumout` (sumout.f INT(IOSUM·FT3pACRtoM3pHA)).
+    _acc_mort(x) = trunc(Int, x + 0.5f0)
+    di(x) = trunc(Int, x + 0.5)
+    # The inventory row / cycle-0 TreeList read the density CRATET's final DENSE left (cratet.f:578, over CRATET's
+    # IND — IND1-seeded RDPSRT(.FALSE.), or the :257 identity RDPSRT(.TRUE.) with dead records), the same state the
+    # first grow_cycle! rebuilds before DGDRIV. The setup pass used a fresh sort, so equal-DBH trees swapped their
+    # PCT/PTBAL (MEASURED FVSem_g16 196420598020004 2012: 33 BAPctile/PtBAL cells permuted among tied records).
+    c == 0 && compute_density!(s; cratet_ind = _fvs_ind_lifecycle(s.variant))
+    compute_forest_type!(s)
+    last = c == ncyc
+    update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
+    per::Int = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
+    # main columns reflect the start-of-cycle (pre-thin) stand.
+    # MAI terminal-row quirk (evtstv.f:414 + disply.f:392): intermediate rows accumulate
+    # removed merch with a one-cycle lag, but the FINAL row's MAI is loaded from the
+    # un-incremented TOTREM — i.e. it EXCLUDES the last growing cycle's removal.
+    age_c = _summary_age(s); mai_zero = false; zero_c = -1
+    if c == 0                                                   # evtstv.f:356-377 (ICYC=1)
+        if age_c <= 0
+            mai_zero = true
+            stand_tpa(s) == 0f0 ? (newstd = true) : (maiflg = true)
+        end
+    elseif !last                                                # evtstv.f:384-400
+        zero_c = age_c - cycle_period_at(s.control, c - 1)
+        age_c < agelst && (totrem = 0f0)
+        if zero_c == 0 || (maiflg && !newstd)
+            mai_zero = true
+            newstd || (maiflg = true)
+        elseif age_c > agelst
+            totrem += prev_increment
+        end
+    else                                                        # disply.f:391 (IOSUM(2)=AGE)
+        mai_zero = maiflg || age_c <= 0
+    end
+    r = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0,
+                    final_row = last, mai_zero = mai_zero)
+    s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
+    s.control.ev_row = r
+    # COVER (report-only): the inventory CVBROW + CVCNOP (fvs.f:298-314), then each cycle end's CVCNOP (gradd.f:261; its
+    # CVBROW ran in grow_cycle! before ESNUTR). FINT as CVCBMS sees it: at the inventory still the GROWTH/DG_MEASURE
+    # period (initre.f:831, dbsstandin.f:701; default grinit.f), later the grown cycle's length (grincr.f:65-66).
+    if c == 0 && s.cover !== nothing && s.cover.active
+        _density_report!(s)
+        cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
+        cover_cvcnop!(s.cover, s, inventory_fint(s))
+    end
+    c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
+    # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
+    # computed for this row (ISZCL/ISTCL; the metric build also binds the current IFORTP) — before this cycle's EVMON.
+    if s2_on && s2pend !== nothing
+        append!(summary2_collect, summary2_rows(s2pend..., r.sizecls, r.stockcls, r.fortype; met = met,
+                                                east = s.variant isa Ontario, g = g))
+        s2pend = nothing
+    end
+    if c > 0 && !last                                           # evtstv.f:426-434
+        cc_prev && (newstd = true; totrem = 0f0)
+        zero_c == 0 && stand_tpa(s) == 0f0 && (newstd = true)
+    end
+    last || (agelst = age_c)
+    _vol_prob_roundtrip!(s, c == 0)   # fvs.f:221/269 (cycle 0) / gradd.f:303/350: per-tree V·PROB ... /PROB
+    # per-cycle hook (DBS TreeList): the start-of-cycle (pre-thin) tree list at year r.year.
+    # `c` is the cycle index (0 = inventory) — dbstrls.f emits input dead records only at cycle 0.
+    # dbstrls.f binds PrdLen = IFINT: at the end of FVS cycle ICYC (year IY(ICYC+1) = jl cycle c's start) that is
+    # the FINT of the cycle just grown (jl c−1) — so the terminal list reports the last cycle's length, not the
+    # .sum final row's 0; the inventory list (c=0, before any growth) carries the first cycle's FINT.
+    cycle_hook === nothing || cycle_hook(s, r.year, c == 0 ? per : cycle_period_at(s.control, c - 1), c)
+    s.control.fvb.trldb != 0 && fiavbc_trl_capture!(s, r.year, c)   # fvs.f:339/423 DBS_FIAVBC_TRLS after PRTRLS(1)
+    # Test-only observer (tiered suite bit-identity snapshots, test/harness/tiered/snapshot.jl): a callback in the
+    # CURRENT TASK's local storage sees the same start-of-cycle state. Task-local ⇒ safe when stands run on
+    # parallel tasks; absent ⇒ one Dict lookup per summary row, no effect on the simulation.
+    let snap = get(task_local_storage(), :fvsjl_snapshot_hook, nothing)
+        snap === nothing || snap(s, r.year, c)
+    end
+    if c > 0 && s.cover !== nothing && s.cover.active                    # COVER's CVCNOP of the cycle end (gradd.f:261)
+        compute_density!(s)
+        cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1))
+    end
+    # FFE Stand Carbon Report row (FMCRBOUT, fmmain.f:206) — sampled at the FVS phase: AFTER FMBURN
+    # (fire kill + snag booking + consumption) but BEFORE UPDATE grows the stand. For a non-fire cycle
+    # that phase equals the cycle-top, pre-growth stand (sampled here). For a SIMFIRE cycle the row
+    # must be POST-fire, so defer it to grow_cycle!'s `carbon_hook` (fired right after the fire, on the
+    # post-fire cycle-start-size stand) — else the fire's snag/AGL/Released effects surface one row late.
+    # Carbon-Released-from-Fire: 0 unless a SIMFIRE burned in r.year (fmburn! records it in burn_reports);
+    # convert tons-C/ac → the report units (same factor as stand_carbon_report's pools, carbon.jl).
+    _carb_push(st; vtrip::Bool = false) = begin
+        mr_snag_id!(st)
+        rel = 0f0; tcon = 0f0
+        if st.fire !== nothing
+            @inbounds for br in st.fire.burn_reports
+                br.year == Int(r.year) && (rel = br.released; tcon = get(br, :totcon, 0f0)::Float32)
             end
-        elseif !last                                                # evtstv.f:384-400
-            zero_c = age_c - cycle_period_at(s.control, c - 1)
-            age_c < agelst && (totrem = 0f0)
-            if zero_c == 0 || (maiflg && !newstd)
-                mai_zero = true
-                newstd || (maiflg = true)
-            elseif age_c > agelst
-                totrem += prev_increment
+        end
+        # PILEBURN (fmtret.f → FMCONS BTYPE=1) adds to the same BURNED(3,·) the fire's consumption goes to; FMDOUT/FMCRBOUT read the sums
+        # (BIOCON(1) = litter+duff, BIOCON(2) = TOTCON − BIOCON(1), V(11) = BIOCON(1)·.37 + BIOCON(2)·.50) and BURNED(3,·) is zeroed after.
+        if st.fire !== nothing
+            pb = st.fire.user.pburned
+            if any(!iszero, pb)
+                b1 = pb[10] + pb[11]; tp = 0f0
+                for j in 1:11; tp = tp + pb[j]; end
+                rel = rel + (b1 * 0.37f0 + (tp - b1) * 0.50f0); tcon = tcon + tp
+                fill!(pb, 0f0)
             end
-        else                                                        # disply.f:391 (IOSUM(2)=AGE)
-            mai_zero = maiflg || age_c <= 0
         end
-        r = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0,
-                        final_row = last, mai_zero = mai_zero)
-        s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
-        s.control.ev_row = r
-        # COVER (report-only): the inventory CVBROW + CVCNOP (fvs.f:298-314), then each cycle end's CVCNOP (gradd.f:261; its
-        # CVBROW ran in grow_cycle! before ESNUTR). FINT as CVCBMS sees it: at the inventory still the GROWTH/DG_MEASURE
-        # period (initre.f:831, dbsstandin.f:701; default grinit.f), later the grown cycle's length (grincr.f:65-66).
-        if c == 0 && s.cover !== nothing && s.cover.active
-            _density_report!(s)
-            cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
-            cover_cvcnop!(s.cover, s, inventory_fint(s))
+        uf = st.control.carbon_units == 1 ? 0.90718f0 / 0.4046945f0 :     # METRIC.F77 TItoTM / ACRtoHA
+             st.control.carbon_units == 2 ? 0.90718f0 : 1f0
+        # FVS_Fuels Consumed = NINT(TOTCON) of the fire burned in this FMDOUT year (fmdout.f:269/403)
+        fl = merge(ffe_fuel_loadings(st; vtrip = vtrip), (consumed = tcon,))
+        # FMDOUT TONREM = TONRMS+TONRMH+TONRMC → Biomass_Removed; BIOREM(1) += TONRMS+TONRMC, BIOREM(2) = TONREM;
+        # TONRMS/H/C zeroed (fmdout.f:274-291). FMCRBOUT V(10) = BIOREM(1) (Jenkins) or BIOREM(2) (FFE), ×0.5 and the
+        # ICMETRC unit factor like every pool, then BIOREM zeroed (fmcrbout.f:136-141, :156-171, :198-199).
+        crb = stand_carbon_report(st; vtrip = vtrip); v10 = 0f0
+        if st.fire !== nothing
+            fs = st.fire
+            tonrem = (fs.tonrms + fs.tonrmh) + fs.tonrmc
+            fs.biorem1 = (fs.biorem1 + fs.tonrms) + fs.tonrmc
+            fl = merge(fl, (removed = tonrem,))
+            v10 = (st.control.carbon_method == 1 ? fs.biorem1 : tonrem) * 0.50f0
+            v10 = st.control.carbon_units == 1 ? v10 * _TITOTM / _ACRTOHA :
+                  st.control.carbon_units == 2 ? v10 * _TITOTM : v10
+            fs.tonrms = 0f0; fs.tonrmh = 0f0; fs.tonrmc = 0f0; fs.biorem1 = 0f0
         end
-        c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
-        # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
-        # computed for this row (ISZCL/ISTCL; the metric build also binds the current IFORTP) — before this cycle's EVMON.
-        if s2_on && s2pend !== nothing
-            append!(summary2_collect, summary2_rows(s2pend..., r.sizecls, r.stockcls, r.fortype; met = met,
-                                                    east = s.variant isa Ontario, g = g))
-            s2pend = nothing
+        crb = merge(crb, (removed = v10,))
+        push!(carbon_collect, (r.year, crb, fl,
+                               snag_summary(st), ffe_down_wood(st),
+                               # fmcrbout.f:166-171 V(11)*TItoTM/ACRtoHA, evaluated left to right (not ×(TItoTM/ACRtoHA))
+                               st.control.carbon_units == 1 ? (rel * 0.90718f0) / 0.4046945f0 : rel * uf,
+                               snagout_window!(st) ? snag_detail(st) : nothing))   # fmsout.f:93 RETURN outside the window
+    end
+    # A SIMFIRE cycle: the fire (inside grow_cycle!'s mortality_and_fire!) must consume + snag the
+    # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
+    # to grow_cycle! (run post-fire, FVS FMBURN→annual-loop order). The carbon row is likewise deferred
+    # to the post-fire `carbon_hook`. (`fire_cycle` adds the carbon-report gate.)
+    # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT, fvs.f:337/410 — before the next EVMON): the START-OF-CYCLE stand state; the DM
+    # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
+    # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
+    if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
+        _density_report!(s)
+        nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
+        # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
+        # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
+        perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
+        rep = mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)
+        dm_collect === nothing || push!(dm_collect, (Int(r.year), rep))
+        mr_mistletoe!(s, Int(r.year), rep, dm_top4; lstart = c == 0)
+    end
+    # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
+    # the new site, BAMAX and SDImax.
+    if !last
+        ev_opeval!(s, :grincr)
+        apply_setsite!(s)
+    end
+    # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
+    # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
+    # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
+    c == 0 && mr_strclass_head!(s)
+    if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
+        _density_report!(s)
+        rep = structure_report(s)
+        strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 0, rep))
+        mr_strclass!(s, Int(r.year), 0, rep)
+    end
+    # Everything FVS has written since the previous cycle's FMMAIN EVTSTV(IYR) (fmmain.f:220) is in the database before
+    # this cycle's EVMON(1,1) runs its dated SQLOUT/SQLIN: MISPRT/RDPR/PRTRLS(1)+FIAVBC (fvs.f:337-339/410-423), the
+    # previous GRADD's CLAUESTB/ESNUTR/ECCALC (gradd.f:223-239), DISPLY's DBSCARBBIOSUMRY (disply.f:428) and the
+    # grincr.f:251 SSTAGE row above (io/dbs_output.jl `_DBS_PRE_EVMON1`).
+    dbs_write!(dbs_out, _DBS_PRE_EVMON1)
+    # EVMON phase 1 (grincr.f:270) ahead of this cycle's activity queries: an IF/THEN event that fires now schedules its
+    # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
+    # call it too; it runs once per cycle).
+    last || (ppe_hook!(s, 0); evmon!(s); ppe_hook!(s, 1))
+    fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
+    fire_cycle = carbon_on && fire_this_cycle
+    # FFE reports (FMMAIN, gradd.f:118): FMCBA → FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT run inside GRADD, AFTER this
+    # cycle's CUTS (grincr.f:292 → cuts.f:1823 FMSCUT slash + YARDLOSS snags), so a thinned cycle reports the POST-
+    # cut stand and the one-time dead-fuel load (fmcba.f:457) reads the post-cut FMTBA/PERCOV. Growing cycles run
+    # this right after cuts! below; the final (post-projection) row keeps the cycle-top call (no cut happens).
+    # `seam=true`: called from grow_cycle!'s FMMAIN seam (gradd.f:118) on FMMAIN's own tree list — after REGENT's direct
+    # small-tree DBH/ICR and, in a tripling cycle, on the TRIPLEd records — so no virtual tripling and no DENSE (FVS's
+    # BA/plot statistics at FMMAIN are still the post-CUTS DENSE's, grincr.f:311).
+    # the report-time FFE COMMON for the event monitor's FMMAIN pass (FMCRBOUT CARBVAL, FMCHRVOUT, CWD, FLIVE)
+    _ev_snap = function (st; vtrip::Bool = false)
+        ce = (carbon_collect !== nothing && !isempty(carbon_collect) && carbon_collect[end][1] == r.year) ?
+             carbon_collect[end] : nothing
+        hrv = :CARBSTAT in st.control.ev_x.uses ? harvested_carbon_report(st, r.year, _fm_ichabt(st)) : nothing
+        ev_fm_snap!(st, ce === nothing ? nothing : ce[2], ce === nothing ? 0f0 : Float32(ce[6]), hrv; vtrip = vtrip)
+    end
+    _ffe_reports! = function (; seam::Bool = false)
+    # FMMAIN (and its FMCRBOUT/FMDOUT/FMSSUM reports) runs once per projection CYCLE (fvs.f cycle loop), never
+    # for the post-projection final row — live FVS_Carbon/Fuels/SnagSum carry NUMCYCLE rows, no final year.
+    if carbon_on && !fire_cycle && !last
+        seam || _density_report!(s)
+        _vt = !seam && _fm_will_triple(s)
+        fmcba!(s; vtrip = _vt)       # FMCBA's TBA/TOTCRA walk the tripled FMPROB list too (fmcba.f:189-203)
+        _carb_push(s; vtrip = _vt)   # FMMAIN runs on the tripled list in a tripling cycle
+    end
+    # FVS_PotFire / PotFire_East (FMPOFL, fmmain.f:194): once per FMMAIN year (never the post-projection row), on the
+    # year-start FMCBA state. A SIMFIRE cycle reports the POST-fire stand (FMPOFL follows FMBURN) — deferred to the
+    # grow_cycle! hook below, like the carbon report.
+    if potfire_collect !== nothing && s.fire !== nothing && s.fire.active && !last && !fire_this_cycle
+        seam || _density_report!(s)
+        _vtp = !seam && _fm_will_triple(s)     # FMMAIN's FMCBA/FMPOCR run on the TRIPLEd list in a tripling cycle (fmcba.f:189-203)
+        fmcba!(s; load_dead = (s.variant isa CentralRockies) ? s.fire.fuels_init : true, vtrip = _vtp)
+        pfr = fmpofl_report(s, Int(r.year); cyclen = per, seam = false, vtrip = _vtp)   # FMEFF/FMPTRH at the FMMAIN seam below
+        # FMPOFL's fatal FMGFMV (fmmain.f:196-198): FMSOUT/FMSSUM (and FMPOCR's profile, below) already wrote this year
+        s.control.fatal && s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year); s.control.fatal_snags = true)
+        pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
+    elseif s.fire !== nothing && s.fire.active && !last && !fire_this_cycle && fmshrub_variant(s.variant)
+        # No PotFire report: FVS still runs FMBURN → FMCFMD3 → FMCFMD → FMSHRUB every FMMAIN (fmburn.f:246), which advances
+        # the NC/WS/CA/OC shrub-delay state (LPRV89/PRV8/PRV9/FM89YR/LATSHRB). Make the same FMCBA + selection here.
+        seam || _density_report!(s)
+        fmcba!(s; vtrip = !seam && _fm_will_triple(s))
+        select_fuel_models(s, fuel_moisture(1, s.variant); year = Int(r.year), shrub_phase = 1)
+    end
+    # FVS_CanProfile (fmpocr.f mode 2, fmmain.f:188): the PRE-growth (cycle-start inventory) canopy crown-fuel
+    # profile — reported alongside FMPOFL, BEFORE this cycle's growth (distinct from the post-growth carbon path).
+    # FMPOCR(ICALL=2) is an FMMAIN call: every cycle START, never the terminal projection row (live FVS_CanProfile has no row for it)
+    # A SIMFIRE cycle reports the POST-fire profile (FMPOCR follows FMBURN in FMMAIN, fire-killed FMPROB and the scorch-shortened FMICR):
+    # deferred to the post-fire hook below, like the carbon / PotFire reports.
+    if canprof_collect !== nothing && s.fire !== nothing && s.fire.active && !last && !fire_this_cycle
+        seam || _density_report!(s)
+        push!(canprof_collect, (Int(r.year), canopy_crfill(s)))
+    end
+    ev_ffe && !last && !fire_this_cycle && !s.control.fatal && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
+    end
+    last && _ffe_reports!()
+    if !last
+        # RDMN1(2) (fvs.f:346, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1,
+        # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
+        s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
+        # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
+        hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
+        (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
+        (ffe_on && !hvproj) && ffe_snapshot_hpct!(s)
+        (ffe_on && !hvproj) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
+        (ffe_on && !hvproj) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
+        # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
+        # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
+        # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
+        # FVS_CutList: arm the per-record cut sink for this (real) thin, then stash + disarm.
+        cutlist_collect === nothing || (s.control.cutlist_capture = Any[])
+        atrtlist_collect === nothing || (s.control.atrtlist_capture = Any[])
+        econ_cycle_start!(s)   # ECON ECSETP/ECSTATUS(…,0) precede CUTS (grincr.f:273) — ECHARV needs the start year
+        latch_itrn_grincr!(s)   # grincr.f:74 LTRIP reads ITRN before CUTS TREDELs the zero-PROB records
+        # grincr.f:291 OLDTPA=TPROB just before CUTS: the last DENSE's IND1-order Σ PROB (dense.f:182), which
+        # disply.f:317-318 prints as a CUT row's start TPA (IOSUM(3)=INT(OLDTPA/GROSPC+.5) when ONTREM(7)>0) in place
+        # of gradd.f:289's PCTILE total. MEASURED FVSsn_up 253447536010854 THINBBA 2014: PCTILE 4699.5005 ⇒ 4700 at
+        # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
+        oldtpa = 0f0
+        @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
+        s2_on && (s2b = summary2_before(s, oldtpa))
+        mr_before!(s, oldtpa)
+        # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
+        # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
+        root_disease_mn2!(s, Float32(per))
+        s.control.ev_x.ppe === nothing || ppe_again!(s, 1, Float32(per), ffe_on)
+        wwpb_barrier isa PPEWwpbSeam && wwpb_barrier.phase1(s)   # PPE: phase-1 GETSTD of the SVS common
+        s.cover === nothing || cover_grincr!(s.cover, s)
+        svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
+        rem = cuts!(s; fint = Float32(per))
+        if cutlist_collect !== nothing
+            push!(cutlist_collect, (r.year, per, s.control.cutlist_capture))
+            s.control.cutlist_capture = nothing
         end
-        if c > 0 && !last                                           # evtstv.f:426-434
-            cc_prev && (newstd = true; totrem = 0f0)
-            zero_c == 0 && stand_tpa(s) == 0f0 && (newstd = true)
+        if atrtlist_collect !== nothing
+            push!(atrtlist_collect, (r.year, per, s.control.atrtlist_capture))
+            s.control.atrtlist_capture = nothing
         end
-        last || (agelst = age_c)
-        _vol_prob_roundtrip!(s, c == 0)   # fvs.f:221/269 (cycle 0) / gradd.f:303/350: per-tree V·PROB ... /PROB
-        # per-cycle hook (DBS TreeList): the start-of-cycle (pre-thin) tree list at year r.year.
-        # `c` is the cycle index (0 = inventory) — dbstrls.f emits input dead records only at cycle 0.
-        # dbstrls.f binds PrdLen = IFINT: at the end of FVS cycle ICYC (year IY(ICYC+1) = jl cycle c's start) that is
-        # the FINT of the cycle just grown (jl c−1) — so the terminal list reports the last cycle's length, not the
-        # .sum final row's 0; the inventory list (c=0, before any growth) carries the first cycle's FINT.
-        cycle_hook === nothing || cycle_hook(s, r.year, c == 0 ? per : cycle_period_at(s.control, c - 1), c)
-        s.control.fvb.trldb != 0 && fiavbc_trl_capture!(s, r.year, c)   # fvs.f:339/423 DBS_FIAVBC_TRLS after PRTRLS(1)
-        # Test-only observer (tiered suite bit-identity snapshots, test/harness/tiered/snapshot.jl): a callback in the
-        # CURRENT TASK's local storage sees the same start-of-cycle state. Task-local ⇒ safe when stands run on
-        # parallel tasks; absent ⇒ one Dict lookup per summary row, no effect on the simulation.
-        let snap = get(task_local_storage(), :fvsjl_snapshot_hook, nothing)
-            snap === nothing || snap(s, r.year, c)
-        end
-        if c > 0 && s.cover !== nothing && s.cover.active                    # COVER's CVCNOP of the cycle end (gradd.f:261)
-            compute_density!(s)
-            cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1))
-        end
-        # FFE Stand Carbon Report row (FMCRBOUT, fmmain.f:206) — sampled at the FVS phase: AFTER FMBURN
-        # (fire kill + snag booking + consumption) but BEFORE UPDATE grows the stand. For a non-fire cycle
-        # that phase equals the cycle-top, pre-growth stand (sampled here). For a SIMFIRE cycle the row
-        # must be POST-fire, so defer it to grow_cycle!'s `carbon_hook` (fired right after the fire, on the
-        # post-fire cycle-start-size stand) — else the fire's snag/AGL/Released effects surface one row late.
-        # Carbon-Released-from-Fire: 0 unless a SIMFIRE burned in r.year (fmburn! records it in burn_reports);
-        # convert tons-C/ac → the report units (same factor as stand_carbon_report's pools, carbon.jl).
-        _carb_push(st; vtrip::Bool = false) = begin
-            mr_snag_id!(st)
-            rel = 0f0; tcon = 0f0
-            if st.fire !== nothing
-                @inbounds for br in st.fire.burn_reports
-                    br.year == Int(r.year) && (rel = br.released; tcon = get(br, :totcon, 0f0)::Float32)
-                end
-            end
-            # PILEBURN (fmtret.f → FMCONS BTYPE=1) adds to the same BURNED(3,·) the fire's consumption goes to; FMDOUT/FMCRBOUT read the sums
-            # (BIOCON(1) = litter+duff, BIOCON(2) = TOTCON − BIOCON(1), V(11) = BIOCON(1)·.37 + BIOCON(2)·.50) and BURNED(3,·) is zeroed after.
-            if st.fire !== nothing
-                pb = st.fire.user.pburned
-                if any(!iszero, pb)
-                    b1 = pb[10] + pb[11]; tp = 0f0
-                    for j in 1:11; tp = tp + pb[j]; end
-                    rel = rel + (b1 * 0.37f0 + (tp - b1) * 0.50f0); tcon = tcon + tp
-                    fill!(pb, 0f0)
-                end
-            end
-            uf = st.control.carbon_units == 1 ? 0.90718f0 / 0.4046945f0 :     # METRIC.F77 TItoTM / ACRtoHA
-                 st.control.carbon_units == 2 ? 0.90718f0 : 1f0
-            # FVS_Fuels Consumed = NINT(TOTCON) of the fire burned in this FMDOUT year (fmdout.f:269/403)
-            fl = merge(ffe_fuel_loadings(st; vtrip = vtrip), (consumed = tcon,))
-            # FMDOUT TONREM = TONRMS+TONRMH+TONRMC → Biomass_Removed; BIOREM(1) += TONRMS+TONRMC, BIOREM(2) = TONREM;
-            # TONRMS/H/C zeroed (fmdout.f:274-291). FMCRBOUT V(10) = BIOREM(1) (Jenkins) or BIOREM(2) (FFE), ×0.5 and the
-            # ICMETRC unit factor like every pool, then BIOREM zeroed (fmcrbout.f:136-141, :156-171, :198-199).
-            crb = stand_carbon_report(st; vtrip = vtrip); v10 = 0f0
-            if st.fire !== nothing
-                fs = st.fire
-                tonrem = (fs.tonrms + fs.tonrmh) + fs.tonrmc
-                fs.biorem1 = (fs.biorem1 + fs.tonrms) + fs.tonrmc
-                fl = merge(fl, (removed = tonrem,))
-                v10 = (st.control.carbon_method == 1 ? fs.biorem1 : tonrem) * 0.50f0
-                v10 = st.control.carbon_units == 1 ? v10 * _TITOTM / _ACRTOHA :
-                      st.control.carbon_units == 2 ? v10 * _TITOTM : v10
-                fs.tonrms = 0f0; fs.tonrmh = 0f0; fs.tonrmc = 0f0; fs.biorem1 = 0f0
-            end
-            crb = merge(crb, (removed = v10,))
-            push!(carbon_collect, (r.year, crb, fl,
-                                   snag_summary(st), ffe_down_wood(st),
-                                   # fmcrbout.f:166-171 V(11)*TItoTM/ACRtoHA, evaluated left to right (not ×(TItoTM/ACRtoHA))
-                                   st.control.carbon_units == 1 ? (rel * 0.90718f0) / 0.4046945f0 : rel * uf,
-                                   snagout_window!(st) ? snag_detail(st) : nothing))   # fmsout.f:93 RETURN outside the window
-        end
-        # A SIMFIRE cycle: the fire (inside grow_cycle!'s mortality_and_fire!) must consume + snag the
-        # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
-        # to grow_cycle! (run post-fire, FVS FMBURN→annual-loop order). The carbon row is likewise deferred
-        # to the post-fire `carbon_hook`. (`fire_cycle` adds the carbon-report gate.)
-        # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT, fvs.f:337/410 — before the next EVMON): the START-OF-CYCLE stand state; the DM
-        # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
-        # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
-        if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
-            _density_report!(s)
-            nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
-            # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
-            # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
-            perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
-            rep = mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)
-            dm_collect === nothing || push!(dm_collect, (Int(r.year), rep))
-            mr_mistletoe!(s, Int(r.year), rep, dm_top4; lstart = c == 0)
-        end
-        # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
-        # the new site, BAMAX and SDImax.
-        if !last
-            ev_opeval!(s, :grincr)
-            apply_setsite!(s)
-        end
-        # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
-        # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
-        # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
-        c == 0 && mr_strclass_head!(s)
+        update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
+        # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
         if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
             _density_report!(s)
-            rep = structure_report(s)
-            strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 0, rep))
-            mr_strclass!(s, Int(r.year), 0, rep)
+            rep = structure_report(s; after_cuts = true)
+            strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 1, rep))
+            mr_strclass!(s, Int(r.year), 1, rep)
         end
-        # Everything FVS has written since the previous cycle's FMMAIN EVTSTV(IYR) (fmmain.f:220) is in the database before
-        # this cycle's EVMON(1,1) runs its dated SQLOUT/SQLIN: MISPRT/RDPR/PRTRLS(1)+FIAVBC (fvs.f:337-339/410-423), the
-        # previous GRADD's CLAUESTB/ESNUTR/ECCALC (gradd.f:223-239), DISPLY's DBSCARBBIOSUMRY (disply.f:428) and the
-        # grincr.f:251 SSTAGE row above (io/dbs_output.jl `_DBS_PRE_EVMON1`).
-        dbs_write!(dbs_out, _DBS_PRE_EVMON1)
-        # EVMON phase 1 (grincr.f:270) ahead of this cycle's activity queries: an IF/THEN event that fires now schedules its
-        # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
-        # call it too; it runs once per cycle).
-        last || evmon!(s)
-        fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
-        fire_cycle = carbon_on && fire_this_cycle
-        # FFE reports (FMMAIN, gradd.f:118): FMCBA → FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT run inside GRADD, AFTER this
-        # cycle's CUTS (grincr.f:292 → cuts.f:1823 FMSCUT slash + YARDLOSS snags), so a thinned cycle reports the POST-
-        # cut stand and the one-time dead-fuel load (fmcba.f:457) reads the post-cut FMTBA/PERCOV. Growing cycles run
-        # this right after cuts! below; the final (post-projection) row keeps the cycle-top call (no cut happens).
-        # `seam=true`: called from grow_cycle!'s FMMAIN seam (gradd.f:118) on FMMAIN's own tree list — after REGENT's direct
-        # small-tree DBH/ICR and, in a tripling cycle, on the TRIPLEd records — so no virtual tripling and no DENSE (FVS's
-        # BA/plot statistics at FMMAIN are still the post-CUTS DENSE's, grincr.f:311).
-        # the report-time FFE COMMON for the event monitor's FMMAIN pass (FMCRBOUT CARBVAL, FMCHRVOUT, CWD, FLIVE)
-        _ev_snap = function (st; vtrip::Bool = false)
-            ce = (carbon_collect !== nothing && !isempty(carbon_collect) && carbon_collect[end][1] == r.year) ?
-                 carbon_collect[end] : nothing
-            hrv = :CARBSTAT in st.control.ev_x.uses ? harvested_carbon_report(st, r.year, _fm_ichabt(st)) : nothing
-            ev_fm_snap!(st, ce === nothing ? nothing : ce[2], ce === nothing ? 0f0 : Float32(ce[6]), hrv; vtrip = vtrip)
+        if rem.tpa > 0f0
+            s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
+            # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
+            compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
+                                              !s.density.ind_resorted))
+            (s.cover !== nothing && s.cover.active) && cover_post_thin!(s.cover, s, rem.cuft, Float32(per))
+            r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
+            r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
+            r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)
+            # metric vols.f never loads MCFV (see summary_row), so cuts.f's CMCUT = Σ PREM·MCFV stays 0 and
+            # OMCREM(7)/OSCREM(7) are never accumulated (cuts.f:1779-1783): removed merch/sawlog cubic are 0.
+            met && (r.rem_mcuft = 0; r.rem_scuft = 0)
+            r.rem_bdft = di(rem.bdft / g)
+            r.at_ba = di(stand_ba(s) / g);  r.at_sdi = di(stand_sdi(s) / g)
+            r.at_ccf = di(stand_ccf(s) / g); r.at_topht = di(s.plot.avg_height)      # ATAVH: DENSE's, on its IND
+            r.at_qmd = Float64(stand_qmd(s))   # QDBHAT=ATAVD (REAL): FVS_Summary binds it whole; the .sum prints F5.1
+            # TOTREM: evtstv.f:414 (CASE DEFAULT — every variant; the eastern CASE is commented out) accumulates
+            # the INTEGER IOSUM(9,ICYC-1)=INT(OMCREM(7)/GROSPC+0.5) (disply.f:341), and BCYMAI=(TOTREM+CURVOL)/AGE.
+            # The per-acre float removal agreed at the .sum's F5.1 but not in FVS_Summary's REAL MAI (MEASURED
+            # FVSem_g16 196378260020004 thinbba 2032: live 10.668750 = 1707/160, jl 10.670339 = 1707.25/160).
+            prev_increment = Float32(r.rem_mcuft)
+            # evtstv.f:506-529 TSTV2(5)=BA, (6)=RELDEN, (14)=SDI after treatment all 0 with trees removed
+            cc_prev = stand_ba(s) == 0f0 && stand_ccf(s) == 0f0 && stand_sdi(s) == 0f0
+        else
+            prev_increment = 0f0   # this growing cycle had no removal
+            cc_prev = false
         end
-        _ffe_reports! = function (; seam::Bool = false)
-        # FMMAIN (and its FMCRBOUT/FMDOUT/FMSSUM reports) runs once per projection CYCLE (fvs.f cycle loop), never
-        # for the post-projection final row — live FVS_Carbon/Fuels/SnagSum carry NUMCYCLE rows, no final year.
-        if carbon_on && !fire_cycle && !last
-            seam || _density_report!(s)
-            _vt = !seam && _fm_will_triple(s)
-            fmcba!(s; vtrip = _vt)       # FMCBA's TBA/TOTCRA walk the tripled FMPROB list too (fmcba.f:189-203)
-            _carb_push(s; vtrip = _vt)   # FMMAIN runs on the tripled list in a tripling cycle
+        s2_on && (s2a = summary2_after(s, rem, s2b))
+        mr_after!(s, Float32(rem.tpa))
+        # CUTS's PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1738-1741) and the post-cut SSTAGE (grincr.f:355) are
+        # written before EVMON(2,1) (io/dbs_output.jl `_DBS_PRE_EVMON2`).
+        dbs_write!(dbs_out, _DBS_PRE_EVMON2)
+        # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
+        evmon2!(s, rem)
+        ppe_hook!(s, 2)
+        s.control.ev_x.ppe === nothing || ppe_again!(s, 2, Float32(per), ffe_on)
+        if tmoth                                                    # DFTMGO (grincr.f:415)
+            dftm_go!(s)
+            ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
+            fire_this_cycle = _ffe_kill_due(s) && per > 1; fire_cycle = carbon_on && fire_this_cycle
         end
-        # FVS_PotFire / PotFire_East (FMPOFL, fmmain.f:194): once per FMMAIN year (never the post-projection row), on the
-        # year-start FMCBA state. A SIMFIRE cycle reports the POST-fire stand (FMPOFL follows FMBURN) — deferred to the
-        # grow_cycle! hook below, like the carbon report.
-        if potfire_collect !== nothing && s.fire !== nothing && s.fire.active && !last && !fire_this_cycle
-            seam || _density_report!(s)
-            _vtp = !seam && _fm_will_triple(s)     # FMMAIN's FMCBA/FMPOCR run on the TRIPLEd list in a tripling cycle (fmcba.f:189-203)
-            fmcba!(s; load_dead = (s.variant isa CentralRockies) ? s.fire.fuels_init : true, vtrip = _vtp)
-            pfr = fmpofl_report(s, Int(r.year); cyclen = per, seam = false, vtrip = _vtp)   # FMEFF/FMPTRH at the FMMAIN seam below
-            # FMPOFL's fatal FMGFMV (fmmain.f:196-198): FMSOUT/FMSSUM (and FMPOCR's profile, below) already wrote this year
-            s.control.fatal && s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year); s.control.fatal_snags = true)
-            pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
-        elseif s.fire !== nothing && s.fire.active && !last && !fire_this_cycle && fmshrub_variant(s.variant)
-            # No PotFire report: FVS still runs FMBURN → FMCFMD3 → FMCFMD → FMSHRUB every FMMAIN (fmburn.f:246), which advances
-            # the NC/WS/CA/OC shrub-delay state (LPRV89/PRV8/PRV9/FM89YR/LATSHRB). Make the same FMCBA + selection here.
-            seam || _density_report!(s)
-            fmcba!(s; vtrip = !seam && _fm_will_triple(s))
-            select_fuel_models(s, fuel_moisture(1, s.variant); year = Int(r.year), shrub_phase = 1)
+        s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
+        # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
+        # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and
+        # DUBSCR crown, and in a tripling cycle TRIPLE (grincr.f:543) has split the records. A non-fire cycle's whole
+        # FMMAIN pass — FMCBA (TBA/COVTYP/PRCL/the one-time dead-fuel load), the FMPOCR/FMPOFL/FMDOUT/FMCRBOUT reports,
+        # SNAGINIT and the annual FMSNAG/FMCWD/FMCADD loop — therefore runs at grow_cycle!'s FMMAIN seam (`ffe_pass`),
+        # on that list. (MEASURED FVSie_g16 11855985010690 2006: sp-9 TBA 21.4268 live from the grown seedlings' DBH vs
+        # 21.4036 from the start-of-cycle DBH ⇒ PRCL ⇒ initial dead fuels 1 ULP, drifting every later fuel/carbon row.)
+        # A SIMFIRE cycle keeps its post-fire hooks (carbon_hook/fuel_period inside mortality_and_fire!).
+        fire_this_cycle && _ffe_reports!()
+        # SNAGINIT is processed at the top of FMSNAG (fmsnag.f:88-100), i.e. inside the annual loop that follows the
+        # reports, so its snags first surface in the NEXT cycle's report.
+        if snaginit_pending && fire_this_cycle
+            ffe_add_snaginit!(s); snaginit_pending = false
         end
-        # FVS_CanProfile (fmpocr.f mode 2, fmmain.f:188): the PRE-growth (cycle-start inventory) canopy crown-fuel
-        # profile — reported alongside FMPOFL, BEFORE this cycle's growth (distinct from the post-growth carbon path).
-        # FMPOCR(ICALL=2) is an FMMAIN call: every cycle START, never the terminal projection row (live FVS_CanProfile has no row for it)
-        # A SIMFIRE cycle reports the POST-fire profile (FMPOCR follows FMBURN in FMMAIN, fire-killed FMPROB and the scorch-shortened FMICR):
-        # deferred to the post-fire hook below, like the carbon / PotFire reports.
-        if canprof_collect !== nothing && s.fire !== nothing && s.fire.active && !last && !fire_this_cycle
-            seam || _density_report!(s)
-            push!(canprof_collect, (Int(r.year), canopy_crfill(s)))
-        end
-        ev_ffe && !last && !fire_this_cycle && !s.control.fatal && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
-        end
-        last && _ffe_reports!()
-        if !last
-            # RDMN1(2) (fvs.f:346, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1,
-            # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
-            s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
-            # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
-            ffe_on && ffe_snapshot_hpct!(s)
-            ffe_on && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
-            ffe_on && ffe_fmcrow!(s)                # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
-            # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
-            # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
-            # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
-            # FVS_CutList: arm the per-record cut sink for this (real) thin, then stash + disarm.
-            cutlist_collect === nothing || (s.control.cutlist_capture = Any[])
-            atrtlist_collect === nothing || (s.control.atrtlist_capture = Any[])
-            econ_cycle_start!(s)   # ECON ECSETP/ECSTATUS(…,0) precede CUTS (grincr.f:273) — ECHARV needs the start year
-            latch_itrn_grincr!(s)   # grincr.f:74 LTRIP reads ITRN before CUTS TREDELs the zero-PROB records
-            # grincr.f:291 OLDTPA=TPROB just before CUTS: the last DENSE's IND1-order Σ PROB (dense.f:182), which
-            # disply.f:317-318 prints as a CUT row's start TPA (IOSUM(3)=INT(OLDTPA/GROSPC+.5) when ONTREM(7)>0) in place
-            # of gradd.f:289's PCTILE total. MEASURED FVSsn_up 253447536010854 THINBBA 2014: PCTILE 4699.5005 ⇒ 4700 at
-            # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
-            oldtpa = 0f0
-            @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
-            s2_on && (s2b = summary2_before(s, oldtpa))
-            mr_before!(s, oldtpa)
-            # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
-            # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
-            root_disease_mn2!(s, Float32(per))
-            wwpb_barrier isa PPEWwpbSeam && wwpb_barrier.phase1(s)   # PPE: phase-1 GETSTD of the SVS common
-            s.cover === nothing || cover_grincr!(s.cover, s)
-            svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
-            rem = cuts!(s; fint = Float32(per))
-            if cutlist_collect !== nothing
-                push!(cutlist_collect, (r.year, per, s.control.cutlist_capture))
-                s.control.cutlist_capture = nothing
-            end
-            if atrtlist_collect !== nothing
-                push!(atrtlist_collect, (r.year, per, s.control.atrtlist_capture))
-                s.control.atrtlist_capture = nothing
-            end
-            update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
-            # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
-            if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
-                _density_report!(s)
-                rep = structure_report(s; after_cuts = true)
-                strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 1, rep))
-                mr_strclass!(s, Int(r.year), 1, rep)
-            end
-            if rem.tpa > 0f0
-                s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
-                # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
-                compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
-                                                  !s.density.ind_resorted))
-                (s.cover !== nothing && s.cover.active) && cover_post_thin!(s.cover, s, rem.cuft, Float32(per))
-                r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
-                r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
-                r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)
-                # metric vols.f never loads MCFV (see summary_row), so cuts.f's CMCUT = Σ PREM·MCFV stays 0 and
-                # OMCREM(7)/OSCREM(7) are never accumulated (cuts.f:1779-1783): removed merch/sawlog cubic are 0.
-                met && (r.rem_mcuft = 0; r.rem_scuft = 0)
-                r.rem_bdft = di(rem.bdft / g)
-                r.at_ba = di(stand_ba(s) / g);  r.at_sdi = di(stand_sdi(s) / g)
-                r.at_ccf = di(stand_ccf(s) / g); r.at_topht = di(s.plot.avg_height)      # ATAVH: DENSE's, on its IND
-                r.at_qmd = Float64(stand_qmd(s))   # QDBHAT=ATAVD (REAL): FVS_Summary binds it whole; the .sum prints F5.1
-                # TOTREM: evtstv.f:414 (CASE DEFAULT — every variant; the eastern CASE is commented out) accumulates
-                # the INTEGER IOSUM(9,ICYC-1)=INT(OMCREM(7)/GROSPC+0.5) (disply.f:341), and BCYMAI=(TOTREM+CURVOL)/AGE.
-                # The per-acre float removal agreed at the .sum's F5.1 but not in FVS_Summary's REAL MAI (MEASURED
-                # FVSem_g16 196378260020004 thinbba 2032: live 10.668750 = 1707/160, jl 10.670339 = 1707.25/160).
-                prev_increment = Float32(r.rem_mcuft)
-                # evtstv.f:506-529 TSTV2(5)=BA, (6)=RELDEN, (14)=SDI after treatment all 0 with trees removed
-                cc_prev = stand_ba(s) == 0f0 && stand_ccf(s) == 0f0 && stand_sdi(s) == 0f0
+        # FVS_Hrv_Carbon: collect AFTER this cycle's cut so year r.year's harvest is booked (KYR=1),
+        # matching FMCHRVOUT. Habitat default 1 (SC); SE (2) applies to specific national forest codes.
+        # FFE annual fuel loop BEFORE growth (report→fuel→grow). FVS interleaves the annual fuel steps
+        # with FMBURN, so a fire fires on the cycle-start + fire-year's single annual step — NOT the
+        # period-end fuel. When a SIMFIRE burns this cycle, split the loop: advance 1 year, stash the
+        # (SMALL,LARGE) the fire burns on, then advance the rest. Non-fire cycles run the full loop once.
+        seam_fuel = false
+        r6_defer_fuel = false
+        if ffe_on
+            # FMMAIN runs FMBURN (the fire, fmmain.f:170) BEFORE the annual fuel loop (FMSNAG/FMCWD/
+            # FMCADD, fmmain.f:228), so the fire samples the START-OF-CYCLE down wood. Stash (SMALL,LARGE)
+            # for the fire basis here. For a fire cycle the annual loop is DEFERRED into grow_cycle!
+            # (run post-fire); non-fire cycles advance the pools the full period now (report→fuel→grow).
+            # A fire in the FIRST FFE cycle burns before any ffe_fuel_update! loaded the dead-fuel pools: the
+            # initial load is FMMAIN's own FMCBA (fmmain.f:80), on the list FMMAIN sees (post-TRIPLE, after REGENT's
+            # small-tree DBH), which `fmburn!`'s FMCBA makes at the burn seam — it re-stashes (SMALL,LARGE) there.
+            fire_this_cycle && (s.fire.fire_smlg = _small_large_fuel(s.fire))
+            # Defer the VERY FIRST (init-year) dead-fuel load into grow_cycle! post-cuts! (FVS loads FMCBA
+            # after the cut phase). Later cycles (already init) run the annual loop pre-grow as before.
+            # CR-ONLY: the eastern (SN/NE/CS/LS) FFE + its PotFIRE/carbon reports are separately validated and
+            # their init-year has no thin (pre==post), so keep their pre-grow load path untouched (doctrine #5).
+            if fire_this_cycle
+            elseif r6_ffe_code(s.variant) !== :none && s.fire.fuels_init
+                # R6 variants (BM/EC/SO/PN/OP/WC): FMSNAG's FMR6HTLS height-loss draws start from the main RNG
+                # state at FMMAIN (gradd.f:118, after this cycle's DGDRIV/REGENT/MORTS/TRIPLE/MISTOE draws) and are
+                # rolled back each year (fmsnag.f:113-116/290-293). Pre-grow, jl held the PREVIOUS cycle's FMMAIN
+                # state (live BM 22960873010497 cycle-3 draws showed up in jl's cycle 4). Run the annual loop at the
+                # FMMAIN point inside grow_cycle! (mortality_and_fire!'s post_fire seam), like a fire cycle.
+                r6_defer_fuel = true
             else
-                prev_increment = 0f0   # this growing cycle had no removal
-                cc_prev = false
+                # FMMAIN's annual loop (fmmain.f:228), after its reports, at the FMMAIN seam (`ffe_pass` below) — which
+                # also covers CR's first (dead-fuel-loading) FMCBA after the cut phase.
+                seam_fuel = true
             end
-            s2_on && (s2a = summary2_after(s, rem, s2b))
-            mr_after!(s, Float32(rem.tpa))
-            # CUTS's PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1738-1741) and the post-cut SSTAGE (grincr.f:355) are
-            # written before EVMON(2,1) (io/dbs_output.jl `_DBS_PRE_EVMON2`).
-            dbs_write!(dbs_out, _DBS_PRE_EVMON2)
-            # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
-            evmon2!(s, rem)
-            s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
-            # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
-            # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and
-            # DUBSCR crown, and in a tripling cycle TRIPLE (grincr.f:543) has split the records. A non-fire cycle's whole
-            # FMMAIN pass — FMCBA (TBA/COVTYP/PRCL/the one-time dead-fuel load), the FMPOCR/FMPOFL/FMDOUT/FMCRBOUT reports,
-            # SNAGINIT and the annual FMSNAG/FMCWD/FMCADD loop — therefore runs at grow_cycle!'s FMMAIN seam (`ffe_pass`),
-            # on that list. (MEASURED FVSie_g16 11855985010690 2006: sp-9 TBA 21.4268 live from the grown seedlings' DBH vs
-            # 21.4036 from the start-of-cycle DBH ⇒ PRCL ⇒ initial dead fuels 1 ULP, drifting every later fuel/carbon row.)
-            # A SIMFIRE cycle keeps its post-fire hooks (carbon_hook/fuel_period inside mortality_and_fire!).
-            fire_this_cycle && _ffe_reports!()
-            # SNAGINIT is processed at the top of FMSNAG (fmsnag.f:88-100), i.e. inside the annual loop that follows the
-            # reports, so its snags first surface in the NEXT cycle's report.
-            if snaginit_pending && fire_this_cycle
-                ffe_add_snaginit!(s); snaginit_pending = false
-            end
-            # FVS_Hrv_Carbon: collect AFTER this cycle's cut so year r.year's harvest is booked (KYR=1),
-            # matching FMCHRVOUT. Habitat default 1 (SC); SE (2) applies to specific national forest codes.
-            # FFE annual fuel loop BEFORE growth (report→fuel→grow). FVS interleaves the annual fuel steps
-            # with FMBURN, so a fire fires on the cycle-start + fire-year's single annual step — NOT the
-            # period-end fuel. When a SIMFIRE burns this cycle, split the loop: advance 1 year, stash the
-            # (SMALL,LARGE) the fire burns on, then advance the rest. Non-fire cycles run the full loop once.
-            seam_fuel = false
-            r6_defer_fuel = false
-            if ffe_on
-                # FMMAIN runs FMBURN (the fire, fmmain.f:170) BEFORE the annual fuel loop (FMSNAG/FMCWD/
-                # FMCADD, fmmain.f:228), so the fire samples the START-OF-CYCLE down wood. Stash (SMALL,LARGE)
-                # for the fire basis here. For a fire cycle the annual loop is DEFERRED into grow_cycle!
-                # (run post-fire); non-fire cycles advance the pools the full period now (report→fuel→grow).
-                # A fire in the FIRST FFE cycle burns before any ffe_fuel_update! loaded the dead-fuel pools: the
-                # initial load is FMMAIN's own FMCBA (fmmain.f:80), on the list FMMAIN sees (post-TRIPLE, after REGENT's
-                # small-tree DBH), which `fmburn!`'s FMCBA makes at the burn seam — it re-stashes (SMALL,LARGE) there.
-                fire_this_cycle && (s.fire.fire_smlg = _small_large_fuel(s.fire))
-                # Defer the VERY FIRST (init-year) dead-fuel load into grow_cycle! post-cuts! (FVS loads FMCBA
-                # after the cut phase). Later cycles (already init) run the annual loop pre-grow as before.
-                # CR-ONLY: the eastern (SN/NE/CS/LS) FFE + its PotFIRE/carbon reports are separately validated and
-                # their init-year has no thin (pre==post), so keep their pre-grow load path untouched (doctrine #5).
-                if fire_this_cycle
-                elseif r6_ffe_code(s.variant) !== :none && s.fire.fuels_init
-                    # R6 variants (BM/EC/SO/PN/OP/WC): FMSNAG's FMR6HTLS height-loss draws start from the main RNG
-                    # state at FMMAIN (gradd.f:118, after this cycle's DGDRIV/REGENT/MORTS/TRIPLE/MISTOE draws) and are
-                    # rolled back each year (fmsnag.f:113-116/290-293). Pre-grow, jl held the PREVIOUS cycle's FMMAIN
-                    # state (live BM 22960873010497 cycle-3 draws showed up in jl's cycle 4). Run the annual loop at the
-                    # FMMAIN point inside grow_cycle! (mortality_and_fire!'s post_fire seam), like a fire cycle.
-                    r6_defer_fuel = true
-                else
-                    # FMMAIN's annual loop (fmmain.f:228), after its reports, at the FMMAIN seam (`ffe_pass` below) — which
-                    # also covers CR's first (dead-fuel-loading) FMCBA after the cut phase.
-                    seam_fuel = true
-                end
-            end
-            # FMMAIN (fmmain.f:139-206): FMCBA runs once at the year start. The only re-run is sn/fmburn.f:586-589 (the same
-            # line in the CS/LS/NE builds, gated `VARACD .EQ. 'SN'`): once BURNYR=IYR, SN calls FMCBA again BEFORE FMEFF kills
-            # (pre-fire FMPROB), which changes only the eco-unit FULIV2 shrub age — applied at the burn by fmburn!'s
-            # ffe_live_fuel_override — and leaves FMBURN's pre-kill PERCOV/COVTYP for FMCRBOUT and FMPOFL. A post-kill re-run
-            # here re-typed the stand on the SURVIVORS (MEASURED FVSsn_g16 216786838010854 SIMFIRE 2009 Shrub_Herb 0.02 live
-            # vs 0.175: the fire-thinned hardwood/pine read as pine/hardwood). EM's fire-year FLIVE is likewise the pre-fire
-            # load (live 196378260020004 2022 Shrub_Herb 0.263; a post-fire FMCBA gave 0.392).
-            pf_fire = potfire_collect !== nothing && fire_this_cycle && s.fire !== nothing && s.fire.active
-            cp_fire = canprof_collect !== nothing && fire_this_cycle && s.fire !== nothing && s.fire.active
-            ffe_act = s.fire !== nothing && s.fire.active
-            # FMMAIN's close (fmmain.f:206-220), once per FFE cycle: FMCHRVOUT's harvested-products row (after CUTS and FMSALV,
-            # which have both run by now — a salvage books its FATE inside grow_cycle! before the FMMAIN seam), then the year's
-            # FFE tables are in the database (`_DBS_FMMAIN`: FMBURN/FMSOUT/FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT/FMCHRVOUT,
-            # fmmain.f:170-210) before EVTSTV(IYR) (fmmain.f:220) runs the year's still-pending COMPUTE/SQLOUT/SQLIN — every
-            # FMMAIN, whether or not an FFE event-monitor function is used (a SQLOUT that failed to PREPARE in both EVMON
-            # phases is retried here: MEASURED FVSsn_up, a 1972 SELECT on FVS_Carbon sees the 1972 row).
-            fm_end = function (st, pfr)
-                hrvcarbon_collect === nothing || st.fire === nothing || !st.fire.active ||
-                    push!(hrvcarbon_collect, (r.year, harvested_carbon_report(st, r.year, _fm_ichabt(st))))
-                dbs_write!(dbs_out, _DBS_FMMAIN)
-                (ev_ffe && pfr !== nothing) ? ev_fmmain!(st, Int(r.year), pfr) : ev_fmmain_pass!(st, Int(r.year))
-                nothing
-            end
-            chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
-                        st.control.fatal && return nothing           # FMBURN's fatal: nothing more is written this year
-                        (fire_cycle || pf_fire || cp_fire) && compute_density!(st)
-                        fire_cycle && _carb_push(st)
-                        cp_fire && push!(canprof_collect, (Int(r.year), canopy_crfill(st; fmicr = st.fire.fmicr)))
-                        pfr = nothing
-                        if pf_fire                                   # FMPOFL after FMBURN (fmmain.f:177-194)
-                            pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
-                            pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
-                            (ev_ffe && pfr !== nothing) && _ev_snap(st)
-                        elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant)
-                            # the post-burn FMCFMD3 (fmmain.f:189-190) still calls FMSHRUB without a PotFire report
-                            select_fuel_models(st, fuel_moisture(1, st.variant); fire_basis = true, year = Int(r.year),
-                                               shrub_phase = 2)
-                        end
-                        fm_end(st, pfr)
-                    end) : nothing
-            # PotFire tree-list half (FMEFF ICALL=1 + FMPOFL_FMPTRH) at the FMMAIN seam of a non-fire cycle: FVS's FMMAIN
-            # RNG state and TRIPLEd record list; the fire behaviour was sampled on the year-start fuels in _ffe_reports!.
-            # (The year's row is pushed by `ffe_pass` at the FMMAIN seam, before this sampler runs.) Then FMMAIN's close.
-            mhook = (ffe_act && !fire_this_cycle) ?
-                    ((st, stash) -> begin
-                        pfr = nothing
-                        if potfire_collect !== nothing && !isempty(potfire_collect) && potfire_collect[end][1] == r.year
-                            y, row, c1 = potfire_collect[end]
-                            potfire_collect[end] = (y, _pofl_with_fmmain_trees(() -> fmpofl_fmmain(st, row), st, stash), c1)
-                            pfr = potfire_collect[end][2]
-                        end
-                        fm_end(st, pfr)
-                    end) : nothing
-            # The non-fire FMMAIN pass at grow_cycle!'s FMMAIN seam (gradd.f:118, see above): on the TRIPLEd list when the
-            # cycle triples (a scratch copy, as for FMPTRH), else on the stand's own records.
-            ffe_pass = (fire_this_cycle || !(seam_fuel || snaginit_pending || (carbon_on && !fire_cycle) ||
-                                             potfire_collect !== nothing || canprof_collect !== nothing)) ? nothing :
-                ((st, stash) -> _pofl_with_fmmain_trees(st, stash) do
-                    _ffe_reports!(; seam = true)
-                    if snaginit_pending
-                        ffe_add_snaginit!(st); snaginit_pending = false
+        end
+        # FMMAIN (fmmain.f:139-206): FMCBA runs once at the year start. The only re-run is sn/fmburn.f:586-589 (the same
+        # line in the CS/LS/NE builds, gated `VARACD .EQ. 'SN'`): once BURNYR=IYR, SN calls FMCBA again BEFORE FMEFF kills
+        # (pre-fire FMPROB), which changes only the eco-unit FULIV2 shrub age — applied at the burn by fmburn!'s
+        # ffe_live_fuel_override — and leaves FMBURN's pre-kill PERCOV/COVTYP for FMCRBOUT and FMPOFL. A post-kill re-run
+        # here re-typed the stand on the SURVIVORS (MEASURED FVSsn_g16 216786838010854 SIMFIRE 2009 Shrub_Herb 0.02 live
+        # vs 0.175: the fire-thinned hardwood/pine read as pine/hardwood). EM's fire-year FLIVE is likewise the pre-fire
+        # load (live 196378260020004 2022 Shrub_Herb 0.263; a post-fire FMCBA gave 0.392).
+        pf_fire = potfire_collect !== nothing && fire_this_cycle && s.fire !== nothing && s.fire.active
+        cp_fire = canprof_collect !== nothing && fire_this_cycle && s.fire !== nothing && s.fire.active
+        ffe_act = s.fire !== nothing && s.fire.active
+        # FMMAIN's close (fmmain.f:206-220), once per FFE cycle: FMCHRVOUT's harvested-products row (after CUTS and FMSALV,
+        # which have both run by now — a salvage books its FATE inside grow_cycle! before the FMMAIN seam), then the year's
+        # FFE tables are in the database (`_DBS_FMMAIN`: FMBURN/FMSOUT/FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT/FMCHRVOUT,
+        # fmmain.f:170-210) before EVTSTV(IYR) (fmmain.f:220) runs the year's still-pending COMPUTE/SQLOUT/SQLIN — every
+        # FMMAIN, whether or not an FFE event-monitor function is used (a SQLOUT that failed to PREPARE in both EVMON
+        # phases is retried here: MEASURED FVSsn_up, a 1972 SELECT on FVS_Carbon sees the 1972 row).
+        fm_end = function (st, pfr)
+            hrvcarbon_collect === nothing || st.fire === nothing || !st.fire.active ||
+                push!(hrvcarbon_collect, (r.year, harvested_carbon_report(st, r.year, _fm_ichabt(st))))
+            dbs_write!(dbs_out, _DBS_FMMAIN)
+            (ev_ffe && pfr !== nothing) ? ev_fmmain!(st, Int(r.year), pfr) : ev_fmmain_pass!(st, Int(r.year))
+            nothing
+        end
+        chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
+                    st.control.fatal && return nothing           # FMBURN's fatal: nothing more is written this year
+                    (fire_cycle || pf_fire || cp_fire) && compute_density!(st)
+                    fire_cycle && _carb_push(st)
+                    cp_fire && push!(canprof_collect, (Int(r.year), canopy_crfill(st; fmicr = st.fire.fmicr)))
+                    pfr = nothing
+                    if pf_fire                                   # FMPOFL after FMBURN (fmmain.f:177-194)
+                        pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
+                        pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
+                        (ev_ffe && pfr !== nothing) && _ev_snap(st)
+                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant)
+                        # the post-burn FMCFMD3 (fmmain.f:189-190) still calls FMSHRUB without a PotFire report
+                        select_fuel_models(st, fuel_moisture(1, st.variant); fire_basis = true, year = Int(r.year),
+                                           shrub_phase = 2)
                     end
-                    seam_fuel && ffe_fuel_update!(st, per)
-                    nothing
-                end)
-            gr = grow_cycle!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
-                             fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
-                             wwpb_barrier = wwpb_barrier)   # advances cycle (PPE mode-2 LIVE seam)
-            if s.control.fatal
-                # A fatal ERRGRO inside this cycle's FMMAIN (errgro_fatal!): TREGRO → fvs.f:387-388 RETURN. The projection ends
-                # here — no further report rows, no summary row (the .sum and FVS_Summary are written only at the end).
-                s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year))
-                break
-            end
-            mr_cycle!(s, Int(r.year) + per, per, Int(r.age))             # EXTREE, DISPLY (fvs.f:398-405)
-            r.accretion = _acc_mort(gr.accretion)
-            r.mortality = _acc_mort(gr.mortality)
-            if s2_on                                   # disply.f:346-352 TRTPA… += ONTREM(7)… (IKNT ≤ NCYC)
-                s2tr .+= s2a.rem
-                s2acc = (Float32(gr.accretion), Float32(gr.mortality))
-                s2pend = (r, s2b, s2a, s2acc[1], s2acc[2], copy(s2tr), false)
-            end
-            # PPE BMPPIN: BMKILL (phase 2, before GRADD) adds the cycle's WWPB sanitation/salvage volume to OCVREM(7)
-            # left to right (bmkill.f:318, after CUTS' own total), and LDSUM(2) books IOSUM(8,ICYC) =
-            # OCVREM(7)/GROSPC+.5 (ldsum.f:181) whether or not trees were cut (ONTREM(7) stays 0, so no other column moves)
-            if wwpb_barrier isa PPEWwpbSeam
-                cv = wwpb_barrier.cvrem()
-                cv === nothing || (r.rem_cuft = di(((Float32(rem.cuft) + cv[1]) + cv[2]) / g))
-            end
-            # DBS FVS_Compute (dbscmpu.f): a row only for a year in which a COMPUTE activity (33) was accomplished —
-            # in EVMON phase 1 or 2, or FMMAIN's EVTSTV(IYR) pass — holding the values computed then.
-            if compute_collect !== nothing
-                cpsnap = snapshot_compute!(s, r.year, c)
-                isempty(cpsnap) || push!(compute_collect, (r.year, cpsnap))
-            end
-            # Climate-FVS report (clauestb.f/DBSCLSUM): collected POST-growth, labeled with the cycle-START year,
-            # viability sampled at report_year+fint/2 — the offset FVS uses (see climate_report). c.spmort1/2 were
-            # just populated by grow_cycle!'s apply_climate_mort!.
-            if (climate_collect !== nothing || mr_climrept(s)) && s.climate !== nothing && s.climate.active
-                rep = something(s.climate.pending_report, climate_report(s; report_year = Int(r.year), fint = per))
-                climate_collect === nothing || push!(climate_collect, (Int(r.year), _clim_db_rows!(s.climate, rep)))
-                mr_climate!(s, Int(r.year), rep)
-            end
-            if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
-                compute_crown_lift!(s, per); snapshot_ffe_oldcrown!(s)   # OLDCRW from last FMSDIT's CROWNW
-                ffe_snapshot_hpct!(s)                   # then FMCROW (fmsdit.f:128) re-ranks the grown stand
-            end
+                    fm_end(st, pfr)
+                end) : nothing
+        # PotFire tree-list half (FMEFF ICALL=1 + FMPOFL_FMPTRH) at the FMMAIN seam of a non-fire cycle: FVS's FMMAIN
+        # RNG state and TRIPLEd record list; the fire behaviour was sampled on the year-start fuels in _ffe_reports!.
+        # (The year's row is pushed by `ffe_pass` at the FMMAIN seam, before this sampler runs.) Then FMMAIN's close.
+        mhook = (ffe_act && !fire_this_cycle) ?
+                ((st, stash) -> begin
+                    pfr = nothing
+                    if potfire_collect !== nothing && !isempty(potfire_collect) && potfire_collect[end][1] == r.year
+                        y, row, c1 = potfire_collect[end]
+                        potfire_collect[end] = (y, _pofl_with_fmmain_trees(() -> fmpofl_fmmain(st, row), st, stash), c1)
+                        pfr = potfire_collect[end][2]
+                    end
+                    fm_end(st, pfr)
+                end) : nothing
+        # The non-fire FMMAIN pass at grow_cycle!'s FMMAIN seam (gradd.f:118, see above): on the TRIPLEd list when the
+        # cycle triples (a scratch copy, as for FMPTRH), else on the stand's own records.
+        ffe_pass = (fire_this_cycle || !(seam_fuel || snaginit_pending || (carbon_on && !fire_cycle) ||
+                                         potfire_collect !== nothing || canprof_collect !== nothing)) ? nothing :
+            ((st, stash) -> _pofl_with_fmmain_trees(st, stash) do
+                _ffe_reports!(; seam = true)
+                if snaginit_pending
+                    ffe_add_snaginit!(st); snaginit_pending = false
+                end
+                seam_fuel && ffe_fuel_update!(st, per)
+                nothing
+            end)
+        gr = grow_cycle!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
+                         fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
+                         wwpb_barrier = wwpb_barrier)   # advances cycle (PPE mode-2 LIVE seam)
+        if s.control.fatal
+            # A fatal ERRGRO inside this cycle's FMMAIN (errgro_fatal!): TREGRO → fvs.f:387-388 RETURN. The projection ends
+            # here — no further report rows, no summary row (the .sum and FVS_Summary are written only at the end).
+            s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year))
+            return false
         end
-        # (FMCHRVOUT runs only inside FMMAIN's cycle loop, so no FVS_Hrv_Carbon row for the terminal .sum year —
-        #  live Hrv_Carbon has exactly the FVS_Carbon years in all 96 tiered fixtures.)
-        # disply.f:382-387 zeroes the FINAL row's removal columns IOSUM(7..10) (and 14..16) but NOT IOSUM(22), the
-        # later-added sawlog-cubic removal (disply.f:342 INT(OSCREM(7)/GROSPC+.5)); CUTS zeroes OSCREM only at its
-        # own entry (cuts.f:323-329) and fvs.f:432 resets only ONTREM(7) ⇒ the final row carries the LAST growing
-        # cycle's sawlog removal (live econ_strtecon 2005: SCuFt removed 23 = the 2000 thin's).
-        last ? (r.rem_scuft = prev_rem_scuft) : (prev_rem_scuft = r.rem_scuft)
-        # metric/vbase/sumout.f: BC/ON print (and hand DBSSUMRY) the per-ha metric conversion of the IOSUM row.
-        last && s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, false, true)    # final DISPLY (ICYC > NCYC)
-        rout = met ? metric_sumout(r) : r
-        write_sum_row(io, rout; metric = met)
-        _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
-        last && mr_final!(s, Int(r.age))
-        # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
-        # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).
-        if s2_on && last && !s.control.fatal
-            fb = summary2_final(s, s2b)
-            append!(summary2_collect, summary2_rows(r, fb, nothing, s2acc[1], s2acc[2], copy(s2tr), true,
-                                                    r.sizecls, r.stockcls, r.fortype; met = met,
-                                                    east = s.variant isa Ontario, g = g))
+        mr_cycle!(s, Int(r.year) + per, per, Int(r.age))             # EXTREE, DISPLY (fvs.f:398-405)
+        r.accretion = _acc_mort(gr.accretion)
+        r.mortality = _acc_mort(gr.mortality)
+        if s2_on                                   # disply.f:346-352 TRTPA… += ONTREM(7)… (IKNT ≤ NCYC)
+            s2tr .+= s2a.rem
+            s2acc = (Float32(gr.accretion), Float32(gr.mortality))
+            s2pend = (r, s2b, s2a, s2acc[1], s2acc[2], copy(s2tr), false)
         end
-        collect_rows === nothing || push!(collect_rows, rout)
+        # PPE BMPPIN: BMKILL (phase 2, before GRADD) adds the cycle's WWPB sanitation/salvage volume to OCVREM(7)
+        # left to right (bmkill.f:318, after CUTS' own total), and LDSUM(2) books IOSUM(8,ICYC) =
+        # OCVREM(7)/GROSPC+.5 (ldsum.f:181) whether or not trees were cut (ONTREM(7) stays 0, so no other column moves)
+        if wwpb_barrier isa PPEWwpbSeam
+            cv = wwpb_barrier.cvrem()
+            cv === nothing || (r.rem_cuft = di(((Float32(rem.cuft) + cv[1]) + cv[2]) / g))
+        end
+        # DBS FVS_Compute (dbscmpu.f): a row only for a year in which a COMPUTE activity (33) was accomplished —
+        # in EVMON phase 1 or 2, or FMMAIN's EVTSTV(IYR) pass — holding the values computed then.
+        if compute_collect !== nothing
+            cpsnap = snapshot_compute!(s, r.year, c)
+            isempty(cpsnap) || push!(compute_collect, (r.year, cpsnap))
+        end
+        # Climate-FVS report (clauestb.f/DBSCLSUM): collected POST-growth, labeled with the cycle-START year,
+        # viability sampled at report_year+fint/2 — the offset FVS uses (see climate_report). c.spmort1/2 were
+        # just populated by grow_cycle!'s apply_climate_mort!.
+        if (climate_collect !== nothing || mr_climrept(s)) && s.climate !== nothing && s.climate.active
+            rep = something(s.climate.pending_report, climate_report(s; report_year = Int(r.year), fint = per))
+            climate_collect === nothing || push!(climate_collect, (Int(r.year), _clim_db_rows!(s.climate, rep)))
+            mr_climate!(s, Int(r.year), rep)
+        end
+        if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
+            # FMSDIT runs in the cycle that follows: CYCLEN = IY(ICYC+1)-IY(ICYC) is that cycle's length (fmsdit.f:77)
+            compute_crown_lift!(s, c + 1 < ncyc ? cycle_period_at(s.control, c + 1) : per); snapshot_ffe_oldcrown!(s)
+            ffe_snapshot_hpct!(s)                   # then FMCROW (fmsdit.f:128) re-ranks the grown stand
+        end
+    end
+    # (FMCHRVOUT runs only inside FMMAIN's cycle loop, so no FVS_Hrv_Carbon row for the terminal .sum year —
+    #  live Hrv_Carbon has exactly the FVS_Carbon years in all 96 tiered fixtures.)
+    # disply.f:382-387 zeroes the FINAL row's removal columns IOSUM(7..10) (and 14..16) but NOT IOSUM(22), the
+    # later-added sawlog-cubic removal (disply.f:342 INT(OSCREM(7)/GROSPC+.5)); CUTS zeroes OSCREM only at its
+    # own entry (cuts.f:323-329) and fvs.f:432 resets only ONTREM(7) ⇒ the final row carries the LAST growing
+    # cycle's sawlog removal (live econ_strtecon 2005: SCuFt removed 23 = the 2000 thin's).
+    last ? (r.rem_scuft = prev_rem_scuft) : (prev_rem_scuft = r.rem_scuft)
+    # metric/vbase/sumout.f: BC/ON print (and hand DBSSUMRY) the per-ha metric conversion of the IOSUM row.
+    last && s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, false, true)    # final DISPLY (ICYC > NCYC)
+    rout = met ? metric_sumout(r) : r
+    write_sum_row(io, rout; metric = met)
+    _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
+    last && mr_final!(s, Int(r.age))
+    # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
+    # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).
+    if s2_on && last && !s.control.fatal
+        fb = summary2_final(s, s2b)
+        append!(summary2_collect, summary2_rows(r, fb, nothing, s2acc[1], s2acc[2], copy(s2tr), true,
+                                                r.sizecls, r.stockcls, r.fortype; met = met,
+                                                east = s.variant isa Ontario, g = g))
+    end
+    collect_rows === nothing || push!(collect_rows, rout)
+    run.snaginit_pending = snaginit_pending
+    run.maiflg = maiflg
+    run.newstd = newstd
+    run.agelst = agelst
+    run.totrem = totrem
+    run.cc_prev = cc_prev
+    run.prev_increment = prev_increment
+    run.prev_rem_scuft = prev_rem_scuft
+    run.s2b = s2b
+    run.s2a = s2a
+    run.s2pend = s2pend
+    run.s2acc = s2acc
+    run.s2tr = s2tr
+    return true
+end
+
+function write_sum_file(io::IO, s::StandState; period::Int = 5,
+                        stand_id::AbstractString = "", mgmt_id::AbstractString = "NONE",
+                        sample_wt = nothing, variant::AbstractString = "SN",
+                        date::AbstractString = "", time::AbstractString = "", header::Bool = true,
+                        collect_rows::Union{Nothing,Vector} = nothing, cycle_hook = nothing,
+                        compute_collect::Union{Nothing,Vector} = nothing,
+                        cutlist_collect::Union{Nothing,Vector} = nothing,
+                        atrtlist_collect::Union{Nothing,Vector} = nothing,
+                        carbon_collect::Union{Nothing,Vector} = nothing,
+                        potfire_collect::Union{Nothing,Vector} = nothing,
+                        hrvcarbon_collect::Union{Nothing,Vector} = nothing,
+                        climate_collect::Union{Nothing,Vector} = nothing,
+                        canprof_collect::Union{Nothing,Vector} = nothing,
+                        strclass_collect::Union{Nothing,Vector} = nothing,
+                        dm_collect::Union{Nothing,Vector} = nothing,
+                        dm_top4::Vector{Int} = Int[],
+                        summary2_collect::Union{Nothing,Vector} = nothing,
+                        wwpb_barrier = nothing, dbs_out = nothing)
+    out = s.dftm isa DftmState && s.dftm.active && header ? IOBuffer() : io
+    run = sum_begin(out, s; period, stand_id, mgmt_id, sample_wt, variant, date, time, header, collect_rows, cycle_hook,
+                    compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect,
+                    climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out)
+    c = 0
+    while c <= run.kw.ncyc
+        sum_step!(run, c; wwpb_barrier) || break
+        c += 1
+    end
+    if out !== io
+        write_sum_header(io, run.kw.ncyc + 1, stand_id, mgmt_id, run.kw.sw, variant, date, time, Int(s.plot.pi)); write(io, take!(out))
     end
     return io
 end

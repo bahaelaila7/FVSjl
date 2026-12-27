@@ -1,11 +1,12 @@
 # WWPB BMDRV routines driven by the PPE master keyfile (src/engine/wwpb_ppe_drv.jl) — STATE INJECTION vs
 # the live FVSppbmp oracle. Each fixtures/wwpb_ppin/drv/<case>.<ROUTINE>.dump holds the BMCOM state of
 # every stand before (PRE) and after (PST) each call of ROUTINE in the bmdrv.f year loop (oracle build:
-# drv/make_goldens.py). The test reads the case's master keyfile with ppe_read_master (so the GP option
+# drv/make_goldens.py). The test reads the case's master keyfile with ppe_beetle_keys (ppe_land_tools.jl) (so the GP option
 # lists are jl's own), runs the jl routine on each PRE state — carrying the routine's SAVEd locals, the GP
 # lists and DENS across calls exactly as the Fortran does — and requires the PST state bit-for-bit.
 using Test
 using FVSjl
+isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_tools.jl"))
 
 const _DRV = joinpath(@__DIR__, "..", "fixtures", "wwpb_ppin", "drv")
 
@@ -119,7 +120,7 @@ _gbits(g) = (g[1], g[2], reinterpret.(UInt32, Float32[g[3:end]...])...)
 
 # Replays one dump; returns (ncalls, nmoved, mismatches::Vector{String}).
 function _drv_replay(case, routine; fn = _DRV_FN[routine], control::Bool = false, drop = (), tweak = nothing)
-    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key"))
+    m = ppe_beetle_keys(joinpath(_DRV, "$case.key"))
     p = m.wwpb
     # control: the same run without the routine's keyword (its GP lists dropped)
     control && filter!(l -> l.actk != _DRV_ACTK[routine], p.gp.lists)
@@ -266,7 +267,7 @@ end
 
 function _sdit_replay(case; damage = true)
     recs, tre = _sdit_blocks(joinpath(_DRV, "$case.BMSDIT.dump"))
-    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
+    m = ppe_beetle_keys(joinpath(_DRV, "$case.key")); p = m.wwpb
     c = FVSjl.WwpbPpeCtx(p; miy = [1990, 2000, 2010, 2020], sarea = Float32[40, 40])
     FVSjl._wwpb_w!(c)
     n = 0; bad = String[]; moved = 0
@@ -284,8 +285,8 @@ function _sdit_replay(case; damage = true)
             ((pb == 1 || pb == 4) && h[1] == 1) || ((pb == 2 || pb == 4) && h[2] == 1) || (pb == 3 && h[3] == 1)
         end
         micyc, slope, kodtyp = tr["K"]
-        FVSjl.bmsdit!(st, t, c.w, sp -> ""; ispfll = p.ispfll, habtyp = kodtyp, slope = slope, order = 1:t.n,
-                      is_host = is_host, lbmdam = damage ? Bool[x.lbm for x in T] : nothing, micyc = micyc)
+        FVSjl.bmsdit!(st, t, c.w, is_host; ispfll = p.ispfll, habtyp = kodtyp, slope = slope, order = 1:t.n,
+                      lbmdam = damage ? Bool[x.lbm for x in T] : nothing, micyc = micyc)
         n += 1
         d = _drv_diff(st, pst)
         (st.habtyp, st.isph[1], st.isph[2], st.slp) == pst["F"] || push!(d, "F")
@@ -301,7 +302,7 @@ end
     @test !isempty(_drv_replay("d_bkpk", "BMCBKP"; tweak = p -> filter!(l -> !(l.actk == 317 && l.prms[2] == 3f0), p.gp.lists))[3])
     @test !isempty(_drv_replay("d_ow", "BMATCT"; drop = (310,))[3])            # OWVALUES
     @test !isempty(_drv_replay("d_ow", "BMATCT"; drop = (311,))[3])            # OWIPSDV
-    q = FVSjl.ppe_read_master(joinpath(_DRV, "d_bkpk.key")).wwpb             # FVS defaults (no OWTYPE)
+    q = ppe_beetle_keys(joinpath(_DRV, "d_bkpk.key")).wwpb             # FVS defaults (no OWTYPE)
     @test !isempty(_drv_replay("d_ow", "BMATCT"; tweak = p -> (p.outoff = q.outoff; p.ufloat = q.ufloat; p.stocko = q.stocko))[3])
 end
 
@@ -329,7 +330,7 @@ end
 # ---- BMOUT: the .bml (landscape, yearly) / .bmc (per stand, per master cycle) files, byte-exact -----------
 function _bmout_replay(case; lpy = nothing, cyc = nothing)
     recs = _drv_records(joinpath(_DRV, "$case.BMOUT.dump"))
-    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
+    m = ppe_beetle_keys(joinpath(_DRV, "$case.key")); p = m.wwpb
     lpy === nothing || (p.lbmlpy = lpy); cyc === nothing || (p.lbmcyc = cyc)
     area = Dict(strip(l.id) => l.area for l in m.locs)
     sarea = Float32[area[strip(x)] for x in m.stand_ids]
@@ -382,7 +383,7 @@ end
 # the previous year left and is compared bit-for-bit with the oracle's PRE-BMPHER dump of that year. The
 # .bml/.bmc output files written over the whole run must equal the oracle's byte for byte.
 function _year_replay(case; drop = (), tweak = nothing)
-    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
+    m = ppe_beetle_keys(joinpath(_DRV, "$case.key")); p = m.wwpb
     filter!(l -> !(l.actk in drop), p.gp.lists)
     tweak === nothing || tweak(p)
     recs = _drv_records(joinpath(_DRV, "$case.BMPHER.dump"))
@@ -493,7 +494,7 @@ function _kill_replay(case; tweak = nothing, noloks::Bool = false, nodw::Bool = 
     recs = _drv_records(joinpath(_DRV, "$case.BMKILL.dump"))
     blk = _kill_blocks(joinpath(_DRV, "$case.BMKILL.dump"))
     btk = _btkl_blocks(joinpath(_DRV, "$case.BMKILL.dump"))
-    m = FVSjl.ppe_read_master(joinpath(_DRV, "$case.key")); p = m.wwpb
+    m = ppe_beetle_keys(joinpath(_DRV, "$case.key")); p = m.wwpb
     tweak === nothing || tweak(p)
     nstd = maximum(r["istd"] for r in recs)
     c = FVSjl.WwpbPpeCtx(p; miy = [1990, 2000, 2010, 2020], sarea = fill(40f0, nstd))

@@ -1,68 +1,14 @@
 # =============================================================================
-# Westwide Pine Beetle (WWPB) model — wwpb/*.f  (internal prefix "bm")
-# =============================================================================
-# Fourth port of the FVS insect/pathogen event-extension family (after DFB,
-# DFTM, WPBR). WWPB is the "Westwide Pine Beetle" bark-beetle model — Mountain
-# Pine Beetle (MPB) / Western Pine Beetle (WPB) / Ips on lodgepole (sp 7) and
-# ponderosa (sp 10) pine.
+# wwpb.jl — the Westwide Pine Beetle model (wwpb/*.f, prefix "bm"), stand part: the keyword block BMIN (bmin.f), the random numbers
+# (bmrann.f) and the defaults (bminit.f, bmblkd*.f).
 #
-# ARCHITECTURE — CRITICAL, and UNLIKE the prior three:
-# ----------------------------------------------------------------------------
-# DFB/DFTM/WPBR are stand/tree-level extensions: a single keyword block
-# activates them and a per-cycle seam (called from grincr/gradd) applies their
-# mortality to the single-stand treelist. WWPB is NOT stand-level — it is a
-# *landscape* Parallel-Processing-Extension (PPE) model. Its outbreak runs over
-# MANY stands with spatial location/area data and beetle dispersal *between*
-# stands. Its structure (per the pristine wwpb/*.f):
+# The beetles (mountain pine beetle, western pine beetle, Ips) live on a landscape: they run only under the Parallel Processing Extension.
+#   BMIN    one stand's block; it only asks for output tables (MAINOUT, TREEOUT, BKPOUT, VOLOUT).
+#   BMPPIN  the landscape's block among the PPE master keywords (wwpb_ppin.jl); DISPERSE there starts the outbreak.
+#   BMDRV, BMKILL  the yearly model and its mortality (wwpb_ppe_drv.jl), called by the landscape run (ppe_interact.jl).
+# No program of single stands links the model, so an ordinary run rejects BMIN (io/errgro.jl).
 #
-#   * Two independent keyword entry points:
-#       - BMIN   (wwpb/bmin.f)   — the STAND-level keyword block, keywds.f
-#                 OPTION 126 (base/keywds.f TABLE(126)='BMIN'; initre.f
-#                 `CALL BMIN(LKECHO)`). Its TABLE has ONLY output-scheduling
-#                 keywords: MAINOUT/TREEOUT/BKPOUT/VOLOUT/END. Each opens a
-#                 .bmm/.bmt/.bmb/.bmv report file and schedules an OPNEW output
-#                 activity (MYACT 2701..2704). It does NOT activate the outbreak.
-#       - BMPPIN (wwpb/bmppin.f) — the PPE-LANDSCAPE keyword block, read from
-#                 PPIN (the parallel-processing input driver). 40 keywords; the
-#                 activation keyword is DISPERSE (GPNEW activity 301 → outbreak
-#                 start year IBMYR1 + duration → IBMYR2). Beetle species host
-#                 designations (HOST/PBSPEC), pheromone/salvage/sanitation mgmt,
-#                 RANNSEED reseed, etc. all live here.
-#   * Driver BMDRV (wwpb/bmdrv.f) — called from ALSTD2 (the PPE all-stands
-#                 annual driver). Runs only `IF (LBMSPR .AND. IBMYR1 .GT. 0)`.
-#                 LBMSPR ("spread mode on") is set true in bmsetp.f only when
-#                 SPLAEX/SPLAAR supply per-stand spatial location + area.
-#   * Mortality hand-back BMKILL (wwpb/bmkill.f) — from PPMAIN (not BMDRV):
-#                 converts the accumulated TPBK ledger to per-record FVS
-#                 mortality WK2(I). This is the single quantity fed to growth.
-#   * RNG BMRANN (wwpb/bmrann.f) — the model's own MINSTD LCG (see below).
-#
-# BUILD REALITY (measured): every one of the 24 FVS*_buildDir variants links the
-# NO-OP stub base/exbm.f (its entries BMIN/BMDRV/BMSETP/BMPPIN/BMKILL/… all
-# RETURN or emit "**NO BM"). NO sourceList references wwpb/*.f, and the PPE
-# framework (PPIN/PPMAIN/ALSTD1/ALSTD2/SPLAEX/GPGET/GPNEW; PPEPRM.F77 lives only
-# under archive/PPEcommons/) is ABSENT from the tree. Consequently the beetle
-# *outbreak* is unreachable via any shipped or straightforwardly-relinkable
-# single-stand run — a full WWPB port would first have to port/stub the entire
-# PPE spatial multi-stand harness. This is a materially larger undertaking than
-# DFB/DFTM/WPBR and is deferred; see the handoff in scratchpad/wwpb/GOLDENS.md.
-#
-# THIS PORT (beachhead — the reachable BMIN block + the RNG, INERT seam):
-#   * `kw_wwpbin!`  — faithful BMIN block reader (MAINOUT/TREEOUT/BKPOUT/VOLOUT/
-#                     END) → `s.wwpb` (WwpbState). FVSjl runs no PPE loop and
-#                     emits no .bm* files, so scheduling these output activities
-#                     is faithfully INERT: a stand with a BMIN block projects
-#                     BYTE-IDENTICALLY to one without (matching the fact that even
-#                     the relinked model needs spatial data + the PPE driver to
-#                     do anything). No per-cycle engine seam is wired.
-#   * `wwpb_rand!` / `wwpb_seed!` — the BMRANN LCG + BMRNSD reseed (bit-exact;
-#                     golden-validated against pristine wwpb/bmrann.f via
-#                     scratchpad/wwpb/driver_bmrann.f). NEVER FFI'd.
-#   * `wwpb_defaults!` — BMINIT/BLOCK-DATA defaults (seed 55329, host size-class
-#                     breakpoints UPSIZ, beetle-species selector PBSPEC).
-#
-# Float32 discipline: WWPB's Fortran is REAL (Float32). Every ported arithmetic
-# result and coefficient array is Float32 to stay bit-identical to the model.
+# Every real number is Float32, as in the Fortran.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -93,9 +39,7 @@ const WWPB_MYACT_VOLOUT  = Int32(2704)
 One scheduled WWPB stand-level output request (bmin.f MAINOUT/TREEOUT/BKPOUT/
 VOLOUT). `myact` is the OPNEW activity code (2701..2704); `idt` the start
 date/cycle (field 1, default 1); `nyears` the number of years to print (PRMS(1),
-default 100); `incr` the year increment (PRMS(2), default 5). In FVSjl these are
-recorded faithfully but never fire — no PPE output loop exists — so they are
-inert w.r.t. the projection and the .sum.
+default 100); `incr` the year increment (PRMS(2), default 5). A landscape run prints them (bmout.f).
 """
 struct WwpbOutReq
     myact::Int32
@@ -107,15 +51,8 @@ end
 """
     WwpbState
 
-Westwide Pine Beetle model state. Populated by `kw_wwpbin!` (the reachable BMIN
-stand-level output block) and seeded with the BLOCK-DATA/BMINIT defaults by
-`wwpb_defaults!`. `active` mirrors "a BMIN keyword block was read". No per-cycle
-engine seam is wired (the outbreak lives in the absent PPE landscape driver), so
-a stand carrying a WwpbState projects byte-identically to one without.
-
-Fields beyond the BMIN outputs (`pbspec`, `upsiz`, `iscmin`, the RNG) are the
-deterministic setup a future full port builds on; they are defaults here and are
-not yet consumed by any seam.
+What `kw_wwpbin!` reads from a stand's BMIN block, and the BMINIT defaults with the state of the beetle's random numbers, which a
+landscape run uses for its one beetle model.
 """
 mutable struct WwpbState <: AbstractWwpbState
     active::Bool                       # a BMIN block was read (engine seam gate)
@@ -132,13 +69,6 @@ mutable struct WwpbState <: AbstractWwpbState
     # --- BMRANN LCG state (COMMON /BMRNCM/) ---
     rng_s0::Float64                    # BMS0 — current generator state (double, exact mod)
     rng_ss::Float32                    # BMSS — the reseed default (BMRNSD LSET=false resets to it)
-    # --- outbreak activation (DISPERSE, the reconstructed BMPPIN seam) ---
-    outbreak::Bool                     # DISPERSE seen → run the per-cycle outbreak (bmdrv/PPMAIN)
-    iyr1::Int32                        # IBMYR1 — outbreak start year (0 = inactive, bmdrv.f:35 gate)
-    iyr2::Int32                        # IBMYR2 — outbreak end year (= IBMYR1 + duration − 1)
-    seed_class::Int32                  # synthetic inventory-damage seed: size class (BKP starts at 0)
-    seed_tpa::Float32                  # synthetic inventory-damage seed: TPA beetle-killed (kick-off)
-    main_rows::Vector{Any}             # PPBMMAIN accumulator: (year, wwpb_main_report) per outbreak cycle
 end
 
 """
@@ -158,8 +88,6 @@ function wwpb_defaults!(variant)
         Int32(1),                               # pbspec (MPB)
         copy(WWPB_UPSIZ_DEFAULT), copy(WWPB_ISCMIN_DEFAULT),   # upsiz, iscmin
         Float64(WWPB_DEFAULT_SEED), WWPB_DEFAULT_SEED,         # rng_s0, rng_ss
-        false, Int32(0), Int32(0), Int32(3), 0.0f0,           # outbreak, iyr1, iyr2, seed_class, seed_tpa
-        Any[],                                                # main_rows (PPBMMAIN)
     )
 end
 
@@ -219,11 +147,7 @@ Each output keyword takes 3 optional fields: field1 = start date/cycle `IDT`
 (default 1); field2 = number of years `PRMS(1)` (default 100); field3 = year
 increment `PRMS(2)` (default 5) — exactly as bmin.f reads them (INT-truncated).
 
-FVSjl runs no PPE landscape loop and opens no .bm* files, so recording these
-requests is faithfully INERT: a stand carrying a WwpbState projects
-byte-identically to one without. (Even the relinked Fortran model produces no
-output for these unless the absent PPE spatial driver runs — see the module
-header.) No per-cycle engine seam is wired.
+A landscape run looks for these activities each master cycle (`ppe_bmsdit!`, `bmout!`).
 """
 function kw_wwpbin!(s::StandState, rec, kr::KeywordReader)
     s.wwpb === nothing && (s.wwpb = wwpb_defaults!(s.variant))
@@ -235,7 +159,10 @@ function kw_wwpbin!(s::StandState, rec, kr::KeywordReader)
         (r.status == KW_EOF || r.status == KW_STOP) && break
         k = strip(r.name)
         isempty(k) && continue
+        o = findfirst(==(k), ("MAINOUT", "TREEOUT", "BKPOUT", "VOLOUT"))
+        o === nothing || _wwpb_bmin_echo(s, String(k), o, _wwpb_outreq(Int32(2700 + o), r))
         if k == "END"                       # option 5 — end of block
+            ke(s, "(/1X,A8,'   END OF SINGLE-STAND WWPB OPTIONS.')", "END     ")
             break
         elseif k == "MAINOUT"               # option 1
             w.lbmain = true
@@ -249,24 +176,24 @@ function kw_wwpbin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "VOLOUT"                # option 4
             w.lbmvol = true
             push!(w.outreqs, _wwpb_outreq(WWPB_MYACT_VOLOUT, r))
-        elseif k == "DISPERSE"              # activate the outbreak (reconstructed BMPPIN DISPERSE, GPNEW 301)
-            # field1 = start year IBMYR1 (default 0 = this cycle); field2 = duration years
-            # (→ IBMYR2 = IBMYR1 + dur − 1); field3 = seed size class; field4 = seed TPA
-            # (the synthetic inventory-damage kick-off, since BKP starts at 0 and FVSjl
-            # has no PPE Outside-World immigration).
-            w.outbreak = true
-            iyr1 = r.present[1] ? Int32(trunc(Int, r.values[1])) : Int32(1)
-            dur  = r.present[2] ? Int32(trunc(Int, r.values[2])) : Int32(1)
-            w.iyr1 = iyr1
-            w.iyr2 = iyr1 + max(dur, Int32(1)) - Int32(1)
-            r.present[3] && (w.seed_class = Int32(clamp(trunc(Int, r.values[3]), 1, WWPB_NSCL)))
-            r.present[4] && (w.seed_tpa = Float32(r.values[4]))
         else
             # options 6..10 are blank placeholders in bmin.f (GOTO 10); any other
-            # token is an unrecognized WWPB sub-keyword (FVS ERRGRO warns, skips).
+            # token is an unrecognized WWPB sub-keyword.
+            errgro!(s, 1; irecnt = kr.record_count)
         end
     end
     return nothing
+end
+
+# The echo of bmin.f and the option's activity (OPNEW), which BMSDIT looks for each cycle of a landscape run. bmin.f prints the unit number
+# before BMINIT has set it (0); this is the number BMINIT gives.
+function _wwpb_bmin_echo(s, k::String, o::Int, q::WwpbOutReq)
+    f = String(s.control.keyword_file) * (".bmm", ".bmt", ".bmb", ".bmv")[o]; u = (26, 27, 28, 30)[o]
+    w = ("*MAIN*", "*DETAILED TREE*", "*DETAILED BKP*", "*DETAILED VOLUME*")[o]
+    ke(s, "(/1X,A8,'   THE WWPB MODEL " * w * " OUTPUT FILE: ',A,'(UNIT REFERENCE #: ',I3,')'/T13,'WILL BEGIN',' PRINTING IN DATE/CYCLE ',I4,', FOR ',I4," *
+          "' YEARS USING ',I2,' YEAR INCREMENTS.')", rpad(k, 8), rpad(basename(f), 250), u, Int(q.idt), Int(q.nyears), Int(q.incr))
+    op_new!(s, q.idt, q.myact, Float32[q.nyears, q.incr])
+    return
 end
 
 # bmin.f field decode: IDT=INT(ARRAY(1)) def 1; PRMS(1)=INT(ARRAY(2)) def 100;

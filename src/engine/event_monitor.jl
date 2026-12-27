@@ -25,35 +25,12 @@ struct EvTime <: EvNode; args::Vector{EvNode}; end                # TIME(v0,y1,v
 struct EvCall <: EvNode; name::Symbol; args::Vector{EvNode}; end
 struct EvSql <: EvNode; act::Int32; sql::String; end                # a scheduled SQLIN (101) / SQLOUT (102) — dbsevm.f, run by EVTSTV   # functions of several arguments (algevl.f 300-410, evldx.f)
 
-"""
-PPE MXHRVP landscape/policy variables an ALGEVL harvest expression (TARGET/PRIORITY/
-CREDIT) can read — the PTSTV1(1..9) before-thin landscape aggregates plus the settable
-SELECTED test var (PPHVCM/PPEXCM; hvaloc.f:212-223). Zero-initialized, mirroring the
-Fortran's zeroed PTSTV1; `nothing` on an EventCtx ⇒ these variables read as 0.0.
-"""
-Base.@kwdef struct HarvestVars
-    avbtpa::Float32   = 0f0    # PTSTV1(1) AVBTPA   average before-thin trees/acre
-    avbtcuft::Float32 = 0f0    # PTSTV1(2) AVBTCUFT average before-thin total cubic volume
-    avbmcuft::Float32 = 0f0    # PTSTV1(3) AVBMCUFT average before-thin merch cubic volume
-    avbbdft::Float32  = 0f0    # PTSTV1(4) AVBBDFT  average before-thin board-foot volume
-    avbba::Float32    = 0f0    # PTSTV1(5) AVBBA    average before-thin basal area
-    avbacc::Float32   = 0f0    # PTSTV1(6) AVBACC   last-cycle accretion (cuft/acre/yr)
-    avbmort::Float32  = 0f0    # PTSTV1(7) AVBMORT  last-cycle mortality  (cuft/acre/yr)
-    totalwt::Float32  = 0f0    # PTSTV1(8) TOTALWT  Σ area over reporting stands
-    oldtarg::Float32  = 0f0    # PTSTV1(9) OLDTARG  last master-cycle harvest target
-    selected::Float32 = 0f0    # SELECTED (EVSET4 code 9): 1 if the stand is (trial-)selected
-    msperiod::Float32 = 0f0    # PTSTV1(10) MSPERIOD master-cycle period length (ppldx.f 7010)
-end
-
 "Per-cycle context the condition reads (extend as variables are needed)."
 struct EventCtx
     cycle::Int        # FVS CYCLE: 1-based cycle index
     year::Int         # calendar year of this cycle
     state             # StandState, for stand variables (BBA/SDI/TPA/…)
-    harvest           # ::Union{Nothing,HarvestVars} — PPE MXHRVP policy vars (nothing = off)
 end
-# 3-arg form (the common case): no PPE harvest variables.
-EventCtx(cycle::Integer, year::Integer, state) = EventCtx(Int(cycle), Int(year), state, nothing)
 
 # True when the IF condition contains a comparison / logical operator (EQ NE GT GE LT LE AND OR) — the operators whose ALGEVL result the
 # canada/on (metric) build reports as an error (FVS21; MEASURED FVSon_tiered kwcov_on eventmon: every IF with a comparison, `(CYCLE EQ 2)`,
@@ -398,7 +375,7 @@ end
 function _ev_register_unknown!(s, n::EvNode)
     if n isa EvVar
         nm = n.name
-        (nm in _EV_KNOWN_NAMES || nm in s.control.compute_names || _ev_alpha_const(nm, s) !== nothing) ||
+        (nm in _EV_KNOWN_NAMES || (s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, nm)) || nm in s.control.compute_names || _ev_alpha_const(nm, s) !== nothing) ||
             push!(s.control.compute_names, nm)
     elseif n isa EvCall || n isa EvTime
         for a in n.args; _ev_register_unknown!(s, a); end
@@ -465,6 +442,9 @@ function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
         (!isempty(cv) && haskey(cv, name)) && return cv[name]
         # a COMPUTE variable whose activity has not run yet is UNDEFINED (evtstv.f: its LREG status) — NaN here
         name in ctx.state.control.compute_names && return NaN32
+        if ctx.state.control.ev_x.ppe !== nothing                               # a stand of a landscape run
+            pv = ppe_ldx(name, ctx.state); pv === nothing || return pv
+        end
     end
     tv = _ev_table(name, ctx)
     tv === nothing || return tv
@@ -476,7 +456,7 @@ function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
     (name == "NO" || name == "ALL") ? 0f0 :    # constant 0.0 (evtstv.f:82,281, code 112)
     name == "YES" ? 1f0 :                       # constant 1.0 (evtstv.f:81, code 111)
     name == "BBA"  ? stand_ba(ctx.state) / ctx.state.plot.gross_space :
-    name == "BSDI" ? _event_bsdi(ctx.state) :                       # SDIBC (Reineke SDI, evtstv.f:116)
+    name == "BSDI" ? stand_sdi_reineke(ctx.state) :                 # SDIBC (Reineke SDI, evtstv.f:116)
     name == "LOCCODE" ? Float32(stand_kodfor(ctx.state)) :          # evtstv.f TSTV1(60)=KODFOR (code 160, FVS 60c3adeb)
     # SILVAH (NE only; 0 elsewhere): BRDEN2 = TSTV1(18) = RDCLS2(0,0.,999.,1,CRD,0)/GROSPC — the before-cut SILVAH
     # relative density over PROB (evtstv.f:294-295, code 118); SILVAHFT = TSTV1(48) = ISILFT from SILFTY
@@ -490,23 +470,9 @@ function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
     # the fixed inventory age, so add (current year − inventory year), exactly as the .sum age does
     # (summary.jl). Was the bare `stand_age` — it omitted the elapsed term (a GAP; untested keyword path).
     name == "AGE"  ? Float32(Int(ctx.state.plot.stand_age) + (ctx.year - Int(ctx.state.control.cycle_year[1]))) :
-    # --- PPE MXHRVP multistand-policy variables (hvaloc.f:212-223 PTSTV1 + SELECTED) ---
-    # Resolved from ctx.harvest; 0.0 when no harvest context (matching zeroed PTSTV1).
-    name == "AVBTPA"   ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbtpa)   :
-    name == "AVBTCUFT" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbtcuft) :
-    name == "AVBMCUFT" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbmcuft) :
-    name == "AVBBDFT"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbbdft)  :
-    name == "AVBBA"    ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbba)     :
-    name == "AVBACC"   ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbacc)    :
-    name == "AVBMORT"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbmort)   :
-    name == "TOTALWT"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.totalwt)   :
-    name == "OLDTARG"  ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.oldtarg)   :
-    name == "SELECTED" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.selected)  :
-    # AVACC/AVMORT/MSPERIOD (algkey.f 7006/7007/7010): PPE's PTSTV1 (ppldx.f); without PPE, EVLDX loads them as constants
-    # PARMS(INSTR−1000) (evldx.f:47-52) — an unused PARMS slot, 0 — just like AVBTPA…OLDTARG above.
-    name == "AVACC"    ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbacc)    :
-    name == "AVMORT"   ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.avbmort)   :
-    name == "MSPERIOD" ? (ctx.harvest === nothing ? 0f0 : ctx.harvest.msperiod)  :
+    # PPE's variables (algkey.f 7001-7010, TSTV4 9): `ppe_ldx` above answers in a landscape run. Without PPE, EVLDX loads them as constants
+    # PARMS(INSTR-1000) (evldx.f:47-52), an unused PARMS slot, 0.
+    (name in _EV_PPE7 || name == "SELECTED" || name == "AVBACC" || name == "AVBMORT") ? 0f0 :
     # TM%STND/TM%DF/TM%GF (TSTV4 1-3): no routine EVSET4s them (the DFTM model never registers its defoliation), so
     # LTSTV4 stays .FALSE. ⇒ undefined (evldx.f:65).
     (name == "TM%STND" || name == "TM%DF" || name == "TM%GF") ? NaN32 :
@@ -2090,26 +2056,6 @@ _ev_wk2(s::StandState, i::Int) = (w = s.control.ev_x.wk2cut; w === nothing ? s.t
 # 3 board, 4 sawlog), carried with the record through TRIPLE/TREDEL; 0 for a record established since.
 _ev_pvol(ex, i::Int, k::Int) = i <= length(ex.pvol) ? ex.pvol[i][k] : 0f0
 
-# BSDI = SDIBC (evtstv.f:116) = the before-cut REINEKE stand density index — the
-# `SDIC = SPROB·A + B·SDSQ` Taylor form (sdical.f:281-327, via SDICLS). This is a DIFFERENT
-# SDI from the reported `.sum` column (SDIBC2 = Zeide summation) AND the mortality SDImax —
-# FVS keeps all three. The event monitor reports SDIBC RAW (NOT divided by GROSPC, unlike
-# BBA/TPA — evtstv.f:285 has no /GROSPC), so `t.tpa` is used directly (already gross-scaled).
-# (Earlier this returned the BA — a copy-paste bug from BBA.)
-function _event_bsdi(s::StandState)::Float32
-    t = s.trees
-    sprob = 0f0; sdsq = 0f0
-    @inbounds for i in 1:t.n
-        sprob += t.tpa[i]; sdsq += fpow(t.dbh[i], 2f0) * t.tpa[i]   # sdical.f:275 (DBH(I)**2.0)*TPACRE = powf
-    end
-    sprob <= 0f0 && return 0f0
-    mdsq = sdsq / sprob
-    # sdical.f:281-282: 10.0**(-1.605) is folded at compile time (correctly rounded); (SDSQ/SPROB)**(…) is a runtime powf.
-    a = 10f0^(-1.605f0) * (1f0 - 1.605f0 / 2f0) * fpow(mdsq, 1.605f0 / 2f0)
-    b = 10f0^(-1.605f0) * (1.605f0 / 2f0) * fpow(mdsq, 1.605f0 / 2f0 - 1f0)
-    return sprob * a + b * sdsq
-end
-
 # One-argument intrinsics (algkey.f opcodes 22-34) and the functions of several arguments (opcodes 101NN-135NN; NN = the
 # argument count ALGCMP counts). RANN (opcode 900) is a variable: a fresh draw each time it is loaded.
 const _EV_FUN = Dict("SQRT"=>:SQRT, "EXP"=>:EXP, "ALOG"=>:ALOG, "ALOG10"=>:ALOG10, "FRAC"=>:FRAC, "INT"=>:INT,
@@ -2360,7 +2306,7 @@ function evmon!(s::StandState)
     mr_op_cycle!(s)                                     # OPCSET (grincr.f:73): the report's activity store
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
-    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts)) && (mr_op_setsite!(s); return)   # LEVUSE
+    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing) && (mr_op_setsite!(s); return)   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)
@@ -2485,7 +2431,7 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
     elseif tag === :simfire                               # fmburn.f:285-291 SWIND, INT, INT, NINT, PSBURN, NINT
         fc = unsafe_trunc(Int32, p(2))
         fs = s.fire; k = _simfire_slot(fs, seq)
-        fyear = k !== nothing ? Int(fs.fire_schedule[k][1]) : (1 <= idt <= MAXCYC) ? Int(cycle_year_at(c, idt - 1)) : Int(idt)
+        fyear = k !== nothing ? Int(fs.fire_schedule[k][1]) : (1 <= idt <= MAXCYC) ? Int(expn_year(c, idt)) : Int(idt)
         ev = (Float32(fyear), p(1), Float32((Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)),
               Float32(unsafe_trunc(Int32, p(3))), Float32(round(Int32, p(4), RoundNearestTiesAway)),
               p(5), Float32(round(Int32, p(6), RoundNearestTiesAway)))
@@ -2528,6 +2474,7 @@ end
 # whose condition is defined and true is posted and its first activity group scheduled; after any scheduling EVTSTV(1)
 # re-evaluates the still-undone COMPUTEs and the armed events are tested again.
 function _ev_run!(s::StandState, fvscyc::Int, yr::Int)
+    s.control.ev_x.ppe === nothing || return _ppe_ev_run!(s, fvscyc, yr)
     conds = s.control.conditionals
     ctx = EventCtx(fvscyc, yr, s)
     _ev_computes!(s, ctx, fvscyc, yr)
@@ -2583,10 +2530,11 @@ end
 _ev_true(x::Float32) = !isnan(x) && x != 0f0
 
 # OPSCHD (opadd.f) for one fired event: its activities go to their normal stores dated IY(ICYC) + delay.
-function _ev_schedule!(s::StandState, c, yr::Int)
+_ev_schedule!(s::StandState, c, yr::Int) = _ev_schedule!(s, c.acts, c.items, yr)
+function _ev_schedule!(s::StandState, acts::Vector{ScheduledActivity}, items, yr::Int)
     n = 0
     ce = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1))
-    for a in c.acts
+    for a in acts
         # SETSITE (120) is processed at the top of GRINCR (grincr.f:92 OPFIND), ahead of this EVMON: one dated inside the
         # current cycle is never accomplished (OPFIND searches only the current cycle's bucket; the cycle is past it).
         (a.icflag == Int32(120) && yr + Int(a.year) < ce) && continue
@@ -2596,7 +2544,7 @@ function _ev_schedule!(s::StandState, c, yr::Int)
         push!(s.control.schedule, ScheduledActivity(Int32(yr) + a.year, a.icflag, p, a.aux))
         n += 1
     end
-    for (k, x) in c.items
+    for (k, x) in items
         _ev_put!(s, k, x, Int32(yr)); n += 1
     end
     return n

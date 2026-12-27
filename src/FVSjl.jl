@@ -30,6 +30,7 @@ module FVSjl
 using Printf
 using SQLite
 using DBInterface
+using Serialization
 
 # --- core (order matters: parameters → rng/units/trees → variant → state) ----
 include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
@@ -94,7 +95,7 @@ include("variants/britishcolumbia/species.jl")          # BC species block-data 
 include("variants/britishcolumbia/becset.jl")           # BC BEC-zone parse (habtyp) + sitset BAMAX table — chunk 2
 include("variants/britishcolumbia/site_index.jl")       # BC site/habitat (chunk 2): KODTYP→ITYPE + Stage SDImax
 include("variants/britishcolumbia/dg_coefficients.jl")  # BC V3 DG coeffs (ZNKONST/SSKONST) + matcher/DDS/bark — chunk 3
-include("variants/britishcolumbia/diameter_growth.jl")  # BC large-tree DDS hooks (bc_dgcons! + dgf!) — chunk 3 (not yet in simulate dispatch)
+include("variants/britishcolumbia/diameter_growth.jl")  # BC large-tree DDS hooks (bc_dgcons! + dgf!)
 include("variants/britishcolumbia/v2_sei.jl")           # BC V2 SEI recalibration (becset.f LLTDGOK/SEICON/V2SEICOR/JBECY/ITYPE)
 include("variants/britishcolumbia/v2_diameter_growth.jl") # BC V2-regime large-tree DDS formula (ESSF/MS/PP) — chunk 2b (task #133)
 include("variants/britishcolumbia/height_growth_coefficients.jl") # BC V3 HTG coeffs (LTHG/LTSP) + bc_v3_htg — chunk 4
@@ -106,7 +107,7 @@ include("variants/britishcolumbia/regent.jl")                   # BC small_tree_
 include("variants/britishcolumbia/mortality.jl")                # BC mortality!(::BritishColumbia): V3 FMRT tabular + LMRT logistic — chunk 7
 include("variants/britishcolumbia/volume.jl")                   # BC total cubic volume (Kozak taper: CFVOL→MIN→LOG) — chunk 8
 include("variants/britishcolumbia/newspred_shd.jl")             # BC NEWSPRED Shd1/ShdPtr encoded trajectory table (#196 C4)
-include("variants/britishcolumbia/newspred.jl")                 # BC NEWSPRED/NISI spatial dwarf-mistletoe (#196) — C1 state+consts (not yet engine-wired)
+include("variants/britishcolumbia/newspred.jl")                 # BC NEWSPRED/NISI spatial dwarf-mistletoe (#196)
 include("variants/britishcolumbia/crown_width.jl")           # BC FVS_TreeList crown width (national cwcalc.f BCMAP dispatch)
 include("variants/centralidaho/centralidaho.jl")     # CI singleton + registration (MAXSP 19) — chunk 0 scaffold
 include("variants/centralidaho/species.jl")          # CI species block-data init (ci/blkdat.f + grinit.f) — chunk 1
@@ -379,19 +380,17 @@ include("engine/dftm.jl")                 # Douglas-fir Tussock Moth (DFTM) — 
 include("engine/wpbr.jl")                 # White Pine Blister Rust (WPBR) — chunk 0: keyword reader + BRANN RNG + defaults (inert seam)
 include("engine/lpmpb.jl")                # Mountain Pine Beetle (LPMPB) — keyword reader + deterministic Cole rate-of-loss core (bit-exact) + gated mortality seam
 include("engine/lpmpb_lpopdy.jl")         # LPMPB LPOPDY population-dynamics path (GARBEL/SURFCE/MPBMOD epidemic) — deterministic, dump-replay validated
-include("engine/wsbwe.jl")                # Western Spruce Budworm (WSBWE) — beachhead: BWERAN RNG (bit-exact) + WSBW keyword reader (inert; defoliation effect seam deferred)
+include("engine/wsbwe.jl")                # Western Spruce Budworm: keywords (BWEIN), DEFOL, the damage model (BWECUP)
 include("engine/insects.jl")               # the GRINCR (outbreak decision) and GRADD (damage) stages of the insect models
-include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr) — beachhead: CVCW crown-area dump-replay bit-exact; report path deferred (report-only, no RNG, INERT)
-include("engine/wwpb.jl")                 # Westwide Pine Beetle (WWPB) — beachhead: BMIN output-block reader + BMRANN RNG + defaults (inert; PPE outbreak driver absent)
-include("engine/wwpb_landscape.jl")       # WWPB landscape model (synthetic PPE harness, USER-approved): BMDBHC + WwpbStand state + BMSDIT FVS→BM bridge (additive/inert until seam)
-include("engine/ppe_landscape.jl")        # PPE (Parallel Processing Extension) multi-stand landscape — faithful port of the PPMAIN mode-1 master-cycle control structure (recovered source); C11SRT stand order + HXINDX neighbors wired, area-weighted PPEXCM PTSTV1(1..9) aggregates over run_keyfile stands (additive/inert)
-include("engine/ppe_sort.jl")             # PPE PPBASE C11SRT/C26SRT/CH8SRT character index QuickerSort (bit-exact vs gfortran-16 golden; master all-stand ordering) — recovered source, additive/inert
-include("engine/ppe_search.jl")           # PPE PPBASE C26BSR/CH8BSR/SPBSRX keyed binary search over the sort index (bit-exact) — additive/inert
+include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr): report-only, no RNG
+include("engine/wwpb.jl")                # Westwide Pine Beetle: the BMIN block, random numbers, defaults
+include("engine/wwpb_landscape.jl")      # Westwide Pine Beetle: the state of a stand and the routines that work on it
+include("engine/ppe_sort.jl")            # PPE: C11SRT, C26SRT, CH8SRT
+include("engine/ppe_search.jl")          # PPE: C26BSR, CH8BSR, SPBSRX
 include("engine/wwpb_ppin.jl")            # WWPB multi-stand option processor (wwpb/bmppin.f) + PPE GP option lists (ppbase gp*.f); live oracle FVSppbmp (test/fixtures/wwpb_ppin)
-include("engine/ppe_master.jl")           # PPE master keyfile reader (ppbase/ppin.f subset: ADDSTAND/AREALOCS/BMPPIN/PROJECT)
 include("engine/wwpb_ppe_drv.jl")         # WWPB BMDRV routines consuming the BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt/bmpher/bmaph/bmpstc/bmdrgt/bmavg/bmagdw)
-include("engine/ppe_hxindx.jl")           # PPE PPBASE HXINDX hexagonal-grid neighbor indexing (inter-stand spread core; Float32-sqrt bit-exact) — additive/inert
-include("engine/ppe_add1.jl")             # PPE PPBASE ADD1 internal-stand-number digit increment (bit-exact) — additive/inert
+include("engine/ppe_hxindx.jl")          # PPE: HXINDX, the neighbours on a hexagonal grid
+include("engine/ppe_add1.jl")            # PPE: ADD1, the next internal stand number
 include("engine/climate.jl")
 include("io/fia_database.jl")            # DATABASE/DSNIN input: FIA "FVS-ready" SQLite → stand
 include("io/fia_translate.jl")           # raw FIADB (PLOT/COND/TREE/…) → FVS-ready records
@@ -425,7 +424,7 @@ include("engine/standstats.jl")
 include("engine/event_monitor.jl")
 include("engine/ev_habtype.jl")           # HABTYPE = ICL5 (evtstv.f:310)
 include("engine/cuts.jl")
-include("engine/ppe_harvest.jl")          # PPE MXHRVP multistand harvest scheduling (hv*.f): hvsel!/hvccut deterministic kernels bit-exact vs gfortran-16 driver-goldens + eval_policy_expr (ALGCMP/ALGEVL over PPE PTSTV1 vars, reuses event_monitor); additive/inert until the master-cycle seam
+include("engine/ppe_harvest.jl")         # PPE: HVSEL, HVCCUT, SPCNTG and label sets
 include("engine/quickersort.jl")        # RDPSRT/IQRSRT (Scowen 1965) — faithful sorts for COMPRESS
 include("engine/compress.jl")            # COMPRESS (act 250) — PC-score tree-record clustering
 include("engine/structure_stage.jl")    # SSTAGE — stand structural-stage class (1-6)
@@ -498,6 +497,10 @@ include("io/report_tables.jl")
 include("io/report_fire.jl")
 include("io/report_mistletoe.jl")
 include("io/report_econ.jl")
+include("io/report_blister.jl")
+include("io/report_dftm.jl")
+include("io/report_insects.jl")
+include("io/report_rootdis.jl")
 include("io/echo_extensions.jl")
 include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
@@ -507,6 +510,16 @@ include("engine/svs.jl")                 # SVS (Stand Visualization System) data
 include("variants/psigsq.jl")           # dgdriv.f PSIGSQ per variant (needs every variant type)
 include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant (needs every variant type)
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
+include("engine/ppe_density.jl")       # PPE: NBDENEFF, the density of the neighbouring stands in growth and regeneration
+include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
+include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
+include("engine/ppe_events.jl")        # PPE: events with several activity groups
+include("engine/ppe_external.jl")      # PPE: selection by external programs, OPRDAT
+include("engine/ppe_interact.jl")      # PPE: mode 2 (interstand control, pine beetle), option templates
+include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
+include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
+include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file
+include("io/ppe_keywords.jl")          # PPE: master keywords (ppin.f)
 
 # --- more engine, extensions, cli are added in later chunks -----------------
 # include("engine/...")    # C2–C5
@@ -523,7 +536,7 @@ export read_tree_records, read_trees_csv, write_trees_csv, convert_tre_to_csv, T
 export read_keyword_records, read_keywords_yaml, write_keywords_yaml, convert_key_to_yaml, read_keyfile_records
 export write_keyfile, write_tree_file, convert_yaml_to_key, convert_csv_to_tre, translate_io
 export write_sum_csv, SUM_CSV_HEADER, yaml_variant_code, yaml_output_format
-export initialize, initialize!, each_stand, run_keyfile, process_keywords!, load_trees!, strip_key_ext
+export run_landscape, run_landscape_files, run_keyfile, process_keywords!, load_trees!, strip_key_ext
 export dgcons!, dgf!, notre!, stand_tpa, stand_ba, stand_qmd, stand_sdi, stand_ccf, stand_top_height
 
 end # module FVSjl

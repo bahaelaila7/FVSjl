@@ -29,21 +29,18 @@ using FVSjl
     include("unit/test_dfb.jl")            # DFB: DFBIND/DFBDBH/DFBER/DFBPRB + DFBRAN/BACHLO/DFBMOD/DFBMRT bit-exact vs relinked FVSie_dfb g16 + gated DFBDRV mortality seam
     include("unit/test_dftm.jl")           # DFTM chunk 0: TMRANN RNG + TMOTPR + dftmin.f keyword reader bit-exact vs pristine dftm/*.f + INERT seam
     include("unit/test_wpbr.jl")           # WPBR chunk 0: BRANN RNG + brin.f keyword reader + BRINIT defaults bit-exact vs pristine wpbr/*.f + INERT seam
-    include("unit/test_wwpb.jl")           # WWPB beachhead: BMRANN RNG + bmin.f BMIN output-block reader + BMINIT defaults bit-exact vs pristine wwpb/*.f + INERT seam (PPE outbreak driver absent)
-    include("unit/test_insects_disabled.jl") # DFTM/BMIN/POPDYN/GENDEFOL raise FVS11 and do nothing by default; with_disabled_insects runs the ported code
-    include("unit/test_ppe_landscape.jl")  # PPE: reconstructed area-weighted landscape harness (PPEXCM PTSTV1) — behavior-faithful (source absent), self-consistent area-weighting over validated per-stand run_keyfile + INERT seam
+    include("unit/test_wwpb.jl") # WWPB: BMIN block, BMRANN, defaults and the routines of one stand, against small Fortran drivers
+    include("unit/test_insects_disabled.jl") # BMIN and the models a variant never had raise FVS11 and change nothing
     include("unit/test_wwpb_ppin.jl")      # WWPB multi-stand option processor (wwpb/bmppin.f, all 40 options) + PPE GP option lists: parse state == live FVSppbmp_dmp BMPPIN dump byte-for-byte (10 master keyfiles)
     include("unit/test_wwpb_ppe_drv.jl")   # WWPB BMDRV routines consuming BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt + bmpher/bmaph/bmpstc/bmdrgt/bmavg; QWINDTH/LIGHTN/OTHERBB/QDEFOL/QMORT/RPHERO/APHERO/SPRAY/VARYRAIN/WETSCORE): STATE INJECTION vs live FVSppbmp_sdmp, every call bit-exact + moves vs no-keyword control
-    include("unit/test_wwpb_bmatct_multi.jl") # WWPB mode-2 multi-stand landscape dispersal (bmatct.f/bmdrv.f MXSTND>1): bmatct_multi! SCORE/PROP interstand redistribution + Outside-World BKPIN/BKPOUT bit-exact vs gfortran-16 driver golden (3 OW regimes); bmdrv_multi! collapses to single-stand at MXSTND=1
-    include("unit/test_ppe_composite_oracle.jl") # PPE CMADDS/CMPRT2 composite-yield aggregation — oracle-baked (historical FVSppe EC 4-stand run): _ppe_aggregate reproduces the COMPOSITE YIELD STATISTICS table bit-exact (area-weighted TREES/vol, area·period-weighted ACC/MOR)
-    include("unit/test_ppe_landscape_live.jl") # PPE mode-2 LIVE interstand-beetle coupling (ppe_run_landscape_live!): the master-cycle lockstep barrier (cooperative Task+Channel rendezvous at the WWPB seam) runs ONE bmdrv_multi! dispersal across placed neighbors in-flight. EQUIVALENCE: standalone-decisions == in-flight kills bit-exact + independent replay of the fixed decisions == LIVE .sum byte-identical (plumbing adds zero divergence); COLLAPSE: MXSTND=1 == single-stand run_keyfile DISPERSE byte-identical; USE-CASE: outbreak seeded in one stand disperses to its adjacent neighbor (mortality > isolation, monotone with seed) while a far stand is unaffected
-    include("integration/test_ppe_harvest.jl") # PPE MXHRVP multistand harvest scheduling — HVSEL (hvsel.f) greedy priority-ranked target-constrained stand selection bit-exact vs gfortran-16 driver-golden over the historical FVSppe objects (8 branch cases + 200-case fuzz); + HVCCUT, evmon PPE policy-vars, LBMEMR/LBUNIN label-set; additive/inert until the master-cycle seam
-    include("integration/test_ppe_harvest_e2e.jl") # PPE MXHRVP END-TO-END: ppe_run_landscape_harvest! (hvaloc.f coordinator) vs the proven FVSppe oracle golden (msp landscape) — SELECT outcomes + cyc0 numerics BIT-EXACT (BBA 77.39206==0.7739E+02, SELECTED 232.18, 23.2%); cyc1+ CREDIT residual cornered to the EC-variant before-thin-BA growth straddle (inherited by CREDIT=BBA, not a MXHRVP defect)
-    include("integration/test_ppe_harvest_diff.jl") # PPE MXHRVP DIFFERENTIAL end-to-end (msp_diff.key CREDIT=SELECTED*BBA, TARGET=150): HVYLDS(sel)=BBA != HVTHIN(not)=0 drives a SUBSET selection (1 full + 1 partial status-4/HVPART + 1 not) filling to target — vs the FVSppe oracle. cyc0 HVPART=0.938 BIT-EXACT (==93.8%); cyc1+ HVPART cornered to the EC growth straddle; the full/partial/not assignment cornered to the RDPSRT unstable-sort tie-break on equal priorities (#206-class)
-    include("integration/test_ppe_harvest_composite.jl") # PPE MXHRVP chunk-F composite-MATERIALIZATION (the harvest EFFECT): the AGPLABEL-gated THINBTA fires on selected stands, the post-harvest COMPOSITE (_ppe_aggregate) reflects the removals vs the FVSppe golden msp_thin — post-thin TPA BIT-EXACT every cycle (536→36→35→35, harvest genuinely materialized), cyc0 volumes ~bit-exact, cyc1+ volumes cornered to the EC post-thin-regrowth growth straddle (#207). [THINBTA verdict: the earlier "over-thin" was a keyfile column-misalignment artifact; FVSjl THINBTA is correct]
+    include("unit/test_wwpb_bmatct_multi.jl") # WWPB: bmatct.f, the dispersal between stands, against a Fortran driver
+    include("unit/test_ppe_composite_oracle.jl") # PPE: composite yield table (cmadds.f, cmprt2.f) from the stand tables of 2014
+    include("integration/test_ppe_harvest.jl") # PPE: hvsel.f against a Fortran driver; HVCCUT, label sets, RDACCESS records
     include("integration/test_ppe_harvest_lhvmxc.jl") # PPE MXHRVP LHVMXC max-contiguous-clearcut: SPCNTG contiguous-acreage bit-exact vs gfortran-16 driver-golden (spcntg.f + stubbed SPLAAR/SPNBBD) + hvsel! contiguous-acre veto
     include("integration/test_ppe_harvest_ihvext.jl") # PPE MXHRVP IHVEXT=1 external-selection rule (hvsel.f:167-175: skip priority<=0, EXACT off) bit-exact vs gfortran-16 driver-golden
-    include("integration/test_ppe_harvest_ihvext_bridge.jl") # PPE MXHRVP IHVEXT external-I/O bridge: PPE_FFERdAccess.txt read-back (ppe_read_rdaccess) bit-exact vs sprdrd.f/sprdis.f driver-golden + coordinator priority-override
+    include("integration/test_ppe_landscape_runs.jl") # PPE: run_landscape on 28 master keyword files (every master keyword), report line by line vs the EC program of 2014; neighbour density in KT/SO/IE/BM/CI; external selection; stands split by events with root disease and fire
+    include("integration/test_ppe_beetle_runs.jl")    # PPE: run_landscape with the Westwide Pine Beetle in BM: .bml/.bmc/summary/SVS of drv/ and the BMIN tables, text and DATABASE, vs FVSppbmp
+    include("integration/test_ppe_landscape_dbs.jl")  # PPE: DATABASE tables of a one-stand landscape run == those of run_keyfile; a split stand under one case
     include("unit/test_climate_spcalib.jl") # Climate-FVS SPCALIB first-cycle presence-calibration (clmorts.f chunk C): PP ViabMort series bit-exact vs oracle FVS_Climate (present low-viability species no longer over-die early)
     include("unit/test_climate_dbs.jl")     # FVS_Climate DBS table (dbsclsum.f, CLIMREDB): climate_report + write_dbs_climate! — Viability/ViabMort bit-exact vs FVSie_clean, BA/TPA/etc cornered on the OLDRN straddle
     include("unit/test_clim_iet_multistand.jl")   # clim_iet 4-stand keyfile vs live: MGMTID, cuts.f:1532 trivial-remainder cut, esplt2.f IPTIDS nonstockable point
@@ -58,7 +55,6 @@ using FVSjl
     include("integration/test_cwcalc_bafloor.jl")   # vie/cwcalc.f BAREA floor (BA<=1 => 1) in the CR/CA crown-width kernels: sparse stand + post-fire dead records vs FVScr_up (TreeList SHA-256)
     include("integration/test_cr_r2woodland.jl")    # r2oldv.f `(…)**3.` = powf(X,3.0) in the CR/EM region-2 woodland volumes: Black Hills forest 207 vs FVScr_up (TreeList/Summary SHA-256)
     include("integration/test_em_metric.jl")        # metric/base/evldx.f (ON/BC): slot conversions, literal-constant IRC=2, metric function bounds/results, FFE FIRE vars + stale RFINAL vs FVS{on,bc,ls}_up
-    include("unit/test_bm_dbs.jl")          # FVS_BM_Main DBS table (dbsbmmain.f, PPBMMAIN): wwpb_main_report + write_dbs_bm_main! — aggregation bit-exact vs bmout.f gfortran-16 golden (WWPB reconstruction bar; no live oracle)
     include("unit/test_rd_dbs.jl")          # FVS_RD_Sum DBS table (dbsrd.f DBSRD1, RDSUM+RRDOUT): rd_sum_report (rdpr.f aggregation) — LIVE-oracle vs FVSkt_clean, ALL 20 cols (Ave_Pct_Root_Inf=PRINF + New_Inf_Prp_Ins/Exp/Tot=CORINF/EXPINF) BIT-EXACT at inventory+first projected cycle, cornered later (#206 WRD growth+spread straddle)
     include("unit/test_rd_det_dbs.jl")      # FVS_RD_Det DBS table (dbsrd.f DBSRD2, RDDETAIL+RRDOUT): rd_det_report (rddout.f RDPSRT→PCTILE→RDDST per-species percentile DBH) — LIVE-oracle vs FVSkt_clean, 1990 inventory row BIT-EXACT (102/102) + aggregates cornered (#206 WRD growth straddle; DBH-percentile cols amplify it)
     include("unit/test_canprofile_dbs.jl")  # FVS_CanProfile DBS table (dbsfmcanpr.f, CANFPROF): canopy_crfill + write_dbs_canprofile! — cyc0 profile bit-exact vs FVScr_clean (PRE-growth collection), multi-cycle cornered
@@ -117,7 +113,6 @@ using FVSjl
     include("unit/test_lpopdy_chain.jl")   # LPMPB LPOPDY: BETIN/GARBEL/SURFCE/MPBMOD epidemic chain bit-exact vs FVSie_lpmpb (golden fixtures)
     include("unit/test_lpmpb_damage.jl")   # LPMPB INVMORT: treelist MPB damage-code GREINF, cycle-1 mortality delta vs FVSie_lpmpb
     include("unit/test_wsbwe.jl")          # WSBWE beachhead: BWERAN RNG seed 55329 bit-exact vs pristine wsbwe/bweran.f + WSBW keyword reader (keywds.f opt 8) + INERT seam
-    include("unit/test_wsbwe_gendefol.jl") # WSBWE GENDEFOL/BUDLITE: ported bwelit.f core (wsbwe_bwelit!) dump-replay bit-exact vs FVSem_wsbwe on the synthetic-weather harness (1990 pulse / 1991 tail / 1992 crash)
     include("unit/test_em_regent_dk.jl")   # EM regent: CRVAR/UTVAR small-tree height→diameter DK model (inverse-Wykoff HD) — dense aspen/cottonwood under-growth fix
     include("unit/test_kt_ktt01_live.jl")   # KT ktt01 every .sum row == live FVSkt (height dub, REGENT, crown, KTFCTR)
     include("unit/test_vol_start_bark.jl")  # vols.f:150-151 start-of-cycle BARK for merch tops (CR PP 300FW2W122 + UT 402MATW122 FIA stands vs live, every .sum column exact)
@@ -173,6 +168,7 @@ using FVSjl
     include("unit/test_bc_db_live.jl")               # BC DATABASE stand (SkyRanch-Control) vs live: metric BAF/INV_PLOT_SIZE/BRK_DBH, raw TREE_COUNT, IPTINV=IPTKNT
     include("unit/test_timeint5_live.jl")            # TIMEINT 5 in YR=10 variants (PN/EC/WC/BM/CI) vs live: gradd.f DG rescale after GRINCR
     include("unit/test_west_estab_live.jl")          # western PLANT establishment (SO/WS/CA/NC) vs live: tables, ESSUBH, ESGENT
+    include("integration/test_plant_midcycle.jl")    # planting inside a 10-year cycle, every variant vs live
     include("unit/test_west_smhtgf_live.jl")         # CA/WS SMHTGF in expf/logf/powf + statement order vs live
     include("unit/test_kt_grinit_defaults.jl")       # KT grinit.f SLOPE 30% / ASPECT 45° defaults (FIA stands without them)
     include("unit/test_west_sprout_live.jl")         # PN/WC/CA/WS/AK ESUCKR sprout tables vs live (was KeyError :essprt_fsp)
@@ -350,9 +346,12 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwfin_misc.jl")   # FFE/ESTAB/DM keywords outside their block ⇒ FVS01 (sn_offblk) + HABTYP FVS14/FVS03 order (ca/nc/so/oc/ws/bc) vs FVS{v}_up
     include("integration/test_growth_periods.jl")  # GROWTH measurement types/periods on an inventory with dead trees (IDG 0 with FINT 7 / FINTM 5, IDG 2), all 24 variants vs live: .sum + SHA-256 of every output table
     include("integration/test_insects.jl")  # DFB / MPB / WSBW DEFOL outbreaks (11 western variants) vs FVS with the insect models linked: .sum + SHA-256 of every output table
+    include("integration/test_insects_repaired.jl")  # tussock moth, beetle POPDYN, budworm GENDEFOL and SETPRBIO vs FVS with docs/patches/insects_*.patch: reports, text files and tables
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
     include("integration/test_brust.jl")        # BRUST (white pine blister rust) options in IE / CR / SO vs the wpbr-linked strict oracle
+    include("integration/test_whole_runs.jl")  # main report and tables of 33 runs vs FVS{v}_up: when FVS updates what it keeps between routines; RDTOUT; SCFV left over
+    include("integration/test_brust_reports.jl")  # its text reports: BROUT, BRTLST, BRCLST, CANFMT
     include("integration/test_cfim.jl")         # USECFIM / CFIMCALC: the CFIM driver bit for bit, BC / ON tables, wet fires
     include("integration/test_fires.jl")        # several SIMFIREs, PILEBURN + SIMFIRE, FUELMODL / DEFULMOD records vs FVS{v}_up
     include("integration/test_errgro_fatal.jl")  # fatal ERRGRO(.FALSE.,n) stops the run: FVS02/04/10/13/38/39 (sn/ie/bc) vs FVS{v}_up

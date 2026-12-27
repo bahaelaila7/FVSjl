@@ -345,6 +345,10 @@ end
 #   ie/vols.f:351-363         D < BFMIND .OR. D ≤ BFTOPD ⇒ BFV = 0 (GO TO 150: no BFTOPK, no board defect)
 #   ie/cftopk.f / base/bftopk.f  CFTOPK on STMP/TOPD, BFTOPK on BFSTMP/BFTOPD.
 @inline west_bf_ok(c, sp::Integer, d::Float32) = !(d < c.sp_bf_dbhmin[sp] || d <= c.sp_bf_topd[sp])
+# … but with SCFV(I) > 0 the record goes to label 100 with the cubic NATCRS call's BBFV, set for D ≥ BFMIND only: record `i` of a
+# stand after a FIAVBC one (`left_saw`, _compute_volumes_all!). FIAVBC itself: _fiavbc_override!.
+@inline west_bf_ok(c, sp::Integer, d::Float32, i::Integer) = west_bf_ok(c, sp, d) ||
+    (i <= length(c.fvb.left_saw) && c.fvb.left_saw[i] > 0f0 && d >= c.sp_bf_dbhmin[sp])
 
 """
     west_fw2_natcrs(eq, d, h, c, sp, htb; bark, iregn, board_cor, merch_opt, lbf, lft) -> (tcf, mcf, bf, htcf, htbf)
@@ -1251,13 +1255,14 @@ function _compute_volumes_all!(s::StandState)
     t = s.trees; m = t.n + t.ndead
     scfv = west && !(s.variant isa Ontario || s.variant isa BritishColumbia) && any(!iszero, view(t.saw_cuft_vol, 1:m)) ?
            t.saw_cuft_vol[1:m] : nothing
+    scfv === nothing || (s.control.fvb.left_saw = scfv)
     r = _compute_volumes_kernel!(s)
     west && natcrs_any(s) && natcrs_west!(s, econ_log_capture(s))      # METHB 9 (nvel_natcrs.jl)
     if lvw
         legacy_vols_west!(s)
         legacy_vols_econ!(s, econ_log_capture(s))
     end
-    scfv === nothing || copyto!(t.saw_cuft_vol, scfv)
+    scfv === nothing || (copyto!(t.saw_cuft_vol, scfv); s.control.fvb.left_saw = Float32[])
     # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
     # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
     # OC/OP under ORGVOLS: the LORGVOLS branch jumps past the defect block and the DEFECT repack (organon/vols.f:236).

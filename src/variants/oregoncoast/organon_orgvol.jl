@@ -10,8 +10,8 @@
 #                            SWO_/NWO_TAPER
 # VERSION = IMODTY: OC 1 (SWO, oc/grinit.f:250; ORGINFO forces 1), OP 2 (NWO) unless ORGINFO set 3 (SMC, which shares
 # the NWO volume equations — voleqns.f CASE(2,3)); op/sitset.f:60-70. An OC INPFILE header stores its model type unchecked
-# (org_intree.f:136): 2/3 = the NWO equations, above 4 = 1 (orgvol.f:31). VERSION 4 (RAP: RAP_*, RA_SCRIB, TAPER_RA), reached
-# only that way, is not ported. LOG_TABLE (orgvol.f:252) and woodqual.f/woodq2.f are not
+# (org_intree.f:136): 2/3 = the NWO equations, 4 = red alder plantations (RAP_*, RA_SCRIB, RA_MH, TAPER_RA: reached only that
+# way; op/sitset.f makes it 2 in OP), above 4 = 1 (orgvol.f:31). LOG_TABLE (orgvol.f:252) and woodqual.f/woodq2.f are not
 # called on this path.
 #
 # The cedar CCFV EXP underflow (fvs-20) needs no guard here: Julia does not trap, and 1−EXP(<−87) is exactly 1.
@@ -25,6 +25,7 @@ _orgv_tab(s::AbstractString, nr::Int, nc::Int) = reshape(parse.(Float32, split(s
 # organon/orgvol.f:166-176 SCODE1 (SWO, 19) / SCODE2 (NWO+SMC, 11)
 const _ORGV_SCODE1 = (202, 15, 17, 122, 117, 81, 263, 242, 231, 361, 431, 631, 805, 312, 815, 818, 351, 492, 920)
 const _ORGV_SCODE2 = (202, 17, 263, 242, 231, 361, 312, 815, 351, 492, 920)
+const _ORGV_SCODE3 = (351, 202, 263, 242, 312, 492, 920)                   # RAP
 
 # voleqns.f SWO_DIB BTPAR(18,3) / NWO_DIB BTPAR(11,3) — bark thickness
 const _SWO_BTPAR = _orgv_tab("""
@@ -38,6 +39,11 @@ const _NWO_BTPAR = _orgv_tab("""
  0.971330 0.92162494 0.933707 0.9497 0.97 0.96317 0.97059 0.878457 0.947 0.94448 0.94448
  0.966365 1.0 1.0 1.0 1.0 1.0 0.993585 1.02393 1.0 0.987517 0.987517
  0.0 -0.03415396 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0""", 11, 3)
+
+const _RAP_BTPAR = _orgv_tab("""
+ 0.947 0.971330 0.933707 0.9497 0.97059 0.94448 0.94448
+ 1.0 0.966365 1.0 1.0 0.993585 0.987517 0.987517
+ 0.0 0.0 0.0 0.0 0.0 0.0 0.0""", 7, 3)                                     # RAP_DIB has no crown term
 
 # voleqns.f SWO_DIB1FT SDPAR(18,5) / NWO_DIB1FT SDPAR(11,5) — stump (1-ft) diameter
 const _SWO_SDPAR = _orgv_tab("""
@@ -54,6 +60,13 @@ const _NWO_SDPAR = _orgv_tab("""
  0.133648456 0.120814754 0.0 0.216216295 0.216216295 0.0 0.0 0.0 0.0 0.0 0.0
  3.67532829 1.0 1.0 7.00446878 7.00446878 1.0 1.0 1.0 1.0 1.0 1.0
  1.0213663112 1.097851010 1.0 1.0560026859 1.0560026859 1.0 1.0 1.0 1.0 1.0 1.0""", 11, 5)
+
+const _RAP_SDPAR = _orgv_tab("""
+ 0.0 0.149809111 0.0 0.451569966 0.0 0.0 0.0
+ 1.0 0.900790279 0.989819 0.831752493 1.0 1.0 1.0
+ 0.0 0.133648456 0.0 0.216216295 0.0 0.0 0.0
+ 1.0 3.67532829 1.0 7.00446878 1.0 1.0 1.0
+ 1.0 1.0213663112 1.0 1.0560026859 1.0 1.0 1.0""", 7, 5)
 
 # voleqns.f SWO_CCFV CCVPAR(8,8)+CMVPAR(8,6) / NWO_CCFV CCVPAR(5,8)+CMVPAR(5,6) — conifer cubic volume
 const _SWO_CCVPAR = _orgv_tab("""
@@ -89,6 +102,16 @@ const _NWO_CMVPAR = _orgv_tab("""
  3.0 1.0 0.0 2.0 2.0
  1.0 1.0 0.0 1.0 1.0""", 5, 6)
 
+# RAP_CCFV CCVPAR(3,8), CMVPAR(3,6): rows DF, WH, RC. sic: voleqns.f:526-539 index them with SPGRP (2, 3, 4), not with the
+# ISPGRP = SPGRP-1 it computes: Douglas-fir gets the hemlock row, hemlock the redcedar row, and redcedar reads past the rows, which
+# stops FVS (a negative number to a power; FVS_SOURCE_BUGS.md). Redcedar gets its own row here.
+const _RAP_CCVPAR = _orgv_tab("""
+ 1.24485628 1.168 0.90763281  0.346490193 0.265430 0.34284673  -0.56574969 0.0 -0.63865388  0.632239239 0.0 1.5857204
+ -0.152406551 0.0 0.0  4.55802463 1.0 1.0  -0.051186711 0.0 0.0  1.0 0.0 1.0""", 3, 8)
+const _RAP_CMVPAR = _orgv_tab("""
+ -3.39101798 0.930057 -3.75729892  0.918583494 3.74152 1.23328561  1.3330217 0.0 1.17859869  -0.935974246 0.0 -0.45135743
+ 3.0 1.0 2.0  1.0 0.0 1.0""", 3, 6)
+
 # voleqns.f SWO_HCFV HCVPAR(10,2)+HMVPAR(10,3) / NWO_HCFV HCVPAR(6,2)+HMVPAR(6,3) — hardwood cubic volume
 const _SWO_HCVPAR = _orgv_tab("""
  0.09515994 0.04969879 0.06345756 0.06345756 0.06345756 0.06345756 0.06345756 0.04969879 0.04969879 0.04969879
@@ -106,6 +129,9 @@ const _NWO_HMVPAR = _orgv_tab("""
  2.951 2.348 3.642 3.465 3.642 3.642
  -2.512 -2.276 -3.406 -3.269 -3.406 -3.406""", 6, 3)
 
+const _RAP_HCVPAR = _orgv_tab("0.06345756 0.04969879 0.04969879 0.00208240 0.00247940 0.00247940", 3, 2)
+const _RAP_HMVPAR = _orgv_tab("-0.4270 -0.3741 -0.3741 2.348 3.642 3.642 -2.276 -3.406 -3.406", 3, 3)
+
 # voleqns.f SWO_TAPER TPAR(8,5) (A3 = TPAR/100) / NWO_TAPER TPAR(5,5) — conifer taper
 const _SWO_TPAR = _orgv_tab("""
  -0.55029801 -0.342017552 -0.595823501 -0.6 -0.596278066 -0.55029801 -0.596278066 -0.596278066
@@ -119,6 +145,10 @@ const _NWO_TPAR = _orgv_tab("""
  -6.13100423 -4.33569876 -6.13100423 -6.85768402 -6.85768402
  0.35697451 0.672963393 0.35697451 0.134178717 0.134178717
  0.5 0.33 0.5 0.71 0.71""", 5, 5)
+
+const _RAP_TPAR = _orgv_tab("""
+ -0.55029801 -0.55029801 -0.596278066  -0.69479837 -0.69479837 -0.83987883  -6.13100423 -6.13100423 -6.85768402
+ 0.35697451 0.35697451 0.134178717  0.5 0.5 0.71""", 3, 5)
 
 # voleqns.f LOGVOL SVTBL(80) / SVTBL16(6) / SVTBL32(6) — Scribner board feet per foot of log by small-end DIB
 const _ORGV_SVTBL = parse.(Float32, split("""
@@ -139,6 +169,9 @@ function orgv_spgroup(vers::Int, spp::Integer)
     elseif vers == 2 || vers == 3
         j = findfirst(==(spp), _ORGV_SCODE2)
         return j === nothing ? -9999 : j
+    elseif vers == 4
+        j = findfirst(==(spp), _ORGV_SCODE3)
+        return j === nothing ? -9999 : j
     end
     return -9999
 end
@@ -147,6 +180,8 @@ end
 @inline function _orgv_dib(vers::Int, g::Int, dbh::Float32, cr::Float32)
     if vers == 1
         e1 = _SWO_BTPAR[g, 1]; e2 = _SWO_BTPAR[g, 2]; e3 = _SWO_BTPAR[g, 3]
+    elseif vers == 4                                # RAP_DIB (:118-136)
+        return _RAP_BTPAR[g, 1] * fpow(dbh, _RAP_BTPAR[g, 2])
     elseif g == 1                                   # NWO_DIB:115-118 DF
         e1 = 0.903563f0; e2 = 0.989388f0; e3 = 0f0
     else
@@ -157,7 +192,7 @@ end
 
 # voleqns.f SWO_DIB1FT (:144-191) / NWO_DIB1FT (:193-232): DIB1FT = G0 + G1·EXP(G2·CR^G3)·DBH^G4
 @inline function _orgv_dib1ft(vers::Int, g::Int, dbh::Float32, cr::Float32)
-    p = vers == 1 ? _SWO_SDPAR : _NWO_SDPAR
+    p = vers == 1 ? _SWO_SDPAR : vers == 4 ? _RAP_SDPAR : _NWO_SDPAR
     return p[g, 1] + p[g, 2] * fexp(p[g, 3] * fpow(cr, p[g, 4])) * fpow(dbh, p[g, 5])
 end
 
@@ -171,7 +206,9 @@ end
 # voleqns.f SWO_CCFV (:272-368) / NWO_CCFV (:370-460): conifer cubic volume above + below breast height.
 function _orgv_ccfv(vers::Int, g::Int, dbh::Float32, ht::Float32, cr::Float32, dib::Float32, dib1ft::Float32,
                     cftd::Float32, cfsh::Float32)
-    cm = vers == 1 ? _SWO_CMVPAR : _NWO_CMVPAR; cc = vers == 1 ? _SWO_CCVPAR : _NWO_CCVPAR
+    cm = vers == 1 ? _SWO_CMVPAR : vers == 4 ? _RAP_CMVPAR : _NWO_CMVPAR
+    cc = vers == 1 ? _SWO_CCVPAR : vers == 4 ? _RAP_CCVPAR : _NWO_CCVPAR
+    vers == 4 && (g = min(g, 3))                                     # see _RAP_CCVPAR
     a1 = cm[g, 1]; a2 = cm[g, 2]; a3 = cm[g, 3]; a4 = cm[g, 4]; a5 = cm[g, 5]; eqno1 = cm[g, 6]
     b1 = cc[g, 1] / 1000f0; b2 = cc[g, 2]; b3 = cc[g, 3]; b4 = cc[g, 4]; b5 = cc[g, 5]; b6 = cc[g, 6]; b7 = cc[g, 7]
     eqno2 = cc[g, 8]
@@ -204,8 +241,10 @@ end
 function _orgv_hcfv(vers::Int, g::Int, dbh::Float32, ht::Float32, dib::Float32, dib1ft::Float32,
                     cftd::Float32, cfsh::Float32)
     pi = 3.14159265f0
-    k = vers == 1 ? g - 8 : g - 5                                    # INDSPG = SPGRP−8 (SWO) / −5 (NWO)
-    hm = vers == 1 ? _SWO_HMVPAR : _NWO_HMVPAR; hc = vers == 1 ? _SWO_HCVPAR : _NWO_HCVPAR
+    vers == 4 && g == 1 && return 0.04969879f0 + 0.00247940f0 * fpowi(dbh, 2) * ht      # RAP red alder: total volume, whatever the top (:752-756)
+    k = vers == 1 ? g - 8 : vers == 4 ? g - 4 : g - 5                # INDSPG = SPGRP−8 (SWO) / −4 (RAP) / −5 (NWO)
+    hm = vers == 1 ? _SWO_HMVPAR : vers == 4 ? _RAP_HMVPAR : _NWO_HMVPAR
+    hc = vers == 1 ? _SWO_HCVPAR : vers == 4 ? _RAP_HCVPAR : _NWO_HCVPAR
     a1 = hm[k, 1]; a2 = hm[k, 2]; a3 = hm[k, 3]; b0 = hc[k, 1]; b1 = hc[k, 2]
     cvts = b0 + b1 * fpowi(dbh, 2) * ht
     cvm = cvts * (1f0 + a1 * fpow(cftd, a2) * fpow(dbh, a3))
@@ -218,7 +257,7 @@ function _orgv_hcfv(vers::Int, g::Int, dbh::Float32, ht::Float32, dib::Float32, 
     return valu < 0f0 ? 0f0 : valu
 end
 
-"voleqns.f:4-55 CF: the tree's OSU cubic volume to top DIB `cftd` above stump `cfsh` (VERSION 1 SWO, 2/3 NWO)."
+"voleqns.f:4-55 CF: the tree's OSU cubic volume to top DIB `cftd` above stump `cfsh` (VERSION 1 SWO, 2/3 NWO, 4 RAP)."
 function orgv_cf(vers::Int, spp::Integer, g::Int, dbh::Float32, ht::Float32, cr::Float32, cftd::Float32,
                  cfsh::Float32)
     dib = _orgv_dib(vers, g, dbh, cr)
@@ -241,15 +280,56 @@ end
     c = pp2 * i2 * (fpowi(rh, 2) + i1 * (jp1 * wlt * (2f0 * rh - wlt + wlt * jp2) - fpowi(rh, 2)))
     di = pdib * (a + b + c)
     (n == 1 || n == 4) && return di, 0f0
+    return di, _orgv_svlog(di, d, tll, logll)
+end
+# The Scribner table of LOGVOL (:998-1015) and RA_LOGVOL: a log of small-end diameter `di`, EX = 1.
+function _orgv_svlog(di::Float32, d::Float32, tll::Float32, logll::Int)::Float32
     len = (d < 1f0 || d > 1f0) ? trunc(Int, tll) : logll            # :998-1002
     dii = trunc(Int, di)
-    v = if 6 <= dii <= 11
-        16 <= len <= 31 ? _ORGV_SVTBL16[dii - 5] * Float32(len) :
-        32 <= len <= 40 ? _ORGV_SVTBL32[dii - 5] * Float32(len) : _ORGV_SVTBL[dii] * Float32(len)
-    else
-        _ORGV_SVTBL[dii] * Float32(len)
+    if 6 <= dii <= 11
+        return 16 <= len <= 31 ? _ORGV_SVTBL16[dii - 5] * Float32(len) :
+               32 <= len <= 40 ? _ORGV_SVTBL32[dii - 5] * Float32(len) : _ORGV_SVTBL[dii] * Float32(len)
     end
-    return di, v * 1f0                                               # (SVTBL·FLOAT(LEN))·EX, EX = 1
+    return _ORGV_SVTBL[dii] * Float32(len)
+end
+
+# voleqns.f TAPER_RA: red alder's inside-bark diameter at height `hi`
+function _orgv_taper_ra(dbh::Float32, ht::Float32, cr::Float32, hi::Float32)::Float32
+    d140 = 0.000585f0 + 0.997212f0 * dbh
+    z = hi / ht; p = 4.5f0 / ht
+    x = (1f0 - fpow(z, 0.5f0)) / (1f0 - fpow(p, 0.5f0))
+    c = 0.2623f0 * (1.364409f0 * fpow(d140, 0.3333333f0) * fexp(-18.7695f0 * z) +
+                    fexp(3.1931f0 * fpow(cr, 0.1631f0) * fpow(d140 / ht, 0.4180f0) * z))
+    return 0.9113f0 * fpow(d140, 1.0160f0) * fpow(x, c)
+end
+# voleqns.f RA_MH: the height, in steps of 0.1 ft from the top, where the diameter first reaches `td`
+function _orgv_ra_mh(dbh::Float32, ht::Float32, cr::Float32, td::Float32)::Float32
+    td <= 0f0 && return ht
+    _orgv_taper_ra(dbh, ht, cr, 0f0) <= td && return 0f0
+    for i in 1:(trunc(Int, round(10f0 * ht, RoundNearestTiesAway)) - 1)
+        hi = ht - 0.1f0 * Float32(i)
+        _orgv_taper_ra(dbh, ht, cr, hi) >= td && return hi
+    end
+    return 0f0
+end
+# voleqns.f RA_SCRIB: Scribner board feet of a red alder
+function _orgv_ra_scrib(logll::Int, logtd::Float32, logsh::Float32, logta::Float32, logml::Float32, dob::Float32, ht::Float32, cr::Float32)::Float32
+    mh = _orgv_ra_mh(dob, ht, cr, logtd)
+    (mh == 0f0 || mh <= logsh) && return 0f0
+    fll = Float32(logll); valu = 0f0
+    nw = max(trunc(Int, (mh - logsh) / (fll + logta)), 0)
+    tll = mh - logsh - Float32(nw) * (fll + logta)
+    h = logsh
+    for _ in 1:nw
+        h = h + fll + logta
+        valu += _orgv_svlog(_orgv_taper_ra(dob, ht, cr, h), 1f0, tll, logll)
+    end
+    if tll >= logml + logta
+        tll = Float32(trunc(Int, tll - logta)) + logta
+        h += tll
+        valu += _orgv_svlog(_orgv_taper_ra(dob, ht, cr, h), tll / fll, tll, logll)
+    end
+    return max(valu, 0f0)
 end
 
 """
@@ -262,6 +342,7 @@ reaches `logtd`, plus a top log of ≥ `logml`+trim. Carries the fvs-17 EXP-unde
 function orgv_scrib(vers::Int, spp::Integer, g::Int, logll::Int, logtd::Float32, logsh::Float32, logta::Float32,
                     logml::Float32, dob::Float32, ht::Float32, cr::Float32)
     d = 0f0; tll = 0f0; valu = 0f0
+    (vers == 4 && spp == 351) && return _orgv_ra_scrib(logll, logtd, logsh, logta, logml, dob, ht, cr)
     spp > 300 && return 0f0                                          # :829
     hcb = (1f0 - cr) * ht
     habh = ht - 4.5f0
@@ -269,6 +350,8 @@ function orgv_scrib(vers::Int, spp::Integer, g::Int, logll::Int, logtd::Float32,
         pdib = _orgv_dib(1, g, dob, cr)
         aa1 = _SWO_TPAR[g, 1]; aa2 = _SWO_TPAR[g, 2]; a3 = _SWO_TPAR[g, 3] / 100f0; a4 = _SWO_TPAR[g, 4]
         alp = _SWO_TPAR[g, 5]
+    elseif vers == 4                                                 # RAP_DIB + RAP_TAPER (A3 as NWO)
+        pdib = _orgv_dib(4, g, dob, cr); aa1, aa2, a3, a4, alp = ntuple(j -> _RAP_TPAR[g-1, j], 5)
     else                                                             # NWO_DIB + NWO_TAPER
         pdib = _orgv_dib(vers, g, dob, cr)
         aa1 = _NWO_TPAR[g, 1]; aa2 = _NWO_TPAR[g, 2]; a3 = _NWO_TPAR[g, 3]; a4 = _NWO_TPAR[g, 4]
@@ -389,7 +472,6 @@ function compute_volumes_orgvols!(s::StandState)
     c = s.control; t = s.trees
     op = s.variant isa Olympic
     vers = op ? op_organon_version(s) : max(Int(c.org_imodty), 1)    # IMODTY: op/sitset.f:60-70; oc/grinit.f:250 (0 here = 1)
-    vers == 4 && error("ORGVOLS with ORGANON INPFILE model type 4 (RAP volume equations) is not ported in FVSjl")
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)          # vols.f:85-90 HT2TD = 0
     byp = s.fire === nothing ? Int32[] : s.fire.crown_bypass
     pre = (!op && s.calib.oc_cr0_cycle == c.cycle) ? s.calib.oc_cr0 : Int32[]

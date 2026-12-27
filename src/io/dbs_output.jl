@@ -1033,9 +1033,7 @@ CREATE TABLE IF NOT EXISTS FVS_BM_Main(
     write_dbs_bm_main!(dbpath, caseid, standid, rows) -> dbpath
 
 Write the WWPB per-year MAINOUT stand-summary to `FVS_BM_Main` (dbs/dbsbmmain.f, PPBMMAIN keyword). `rows`
-is the `(year, report)` collection where `report` is a `wwpb_main_report` NamedTuple. All 20 model columns
-are doubles; the aggregation is transcription-golden vs bmout.f (the outbreak state feeding it is jl's
-reconstructed harness, so values are cornered per the WWPB bar).
+is the `(year, report)` collection where `report` is the NamedTuple that `bmout!` makes. All 20 model columns are doubles.
 """
 function write_dbs_bm_main!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector)
@@ -1076,7 +1074,7 @@ const _FVS_BM_VOL_CREATE = string("CREATE TABLE IF NOT EXISTS FVS_BM_Vol(",
     write_dbs_bm_tree!(dbpath, caseid, standid, rows) -> dbpath
 
 Write the WWPB TREEOUT per-size-class detail to `FVS_BM_Tree` (dbs/dbsbmtree.f, PPBMTREE). `rows` is the
-`(year, report)` collection (`report` = a `wwpb_main_report`). Groups TPA_SC/HOST/TKLD/SPCL from the
+`(year, report)` collection of `bmout!`. Groups TPA_SC/HOST/TKLD/SPCL from the
 per-class report vectors; SAN (sanitation) is 0 absent a harvest keyword.
 """
 function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
@@ -1094,7 +1092,7 @@ function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
             for v in r.host_sc; push!(vals, Float64(v)); end
             for v in r.tkld_sc; push!(vals, Float64(v)); end
             for v in r.spcl_sc; push!(vals, Float64(v)); end
-            append!(vals, san)
+            append!(vals, Float64.(get(r, :san_sc, san)))
             DBInterface.execute(stmt, vals)
         end
     finally
@@ -1157,7 +1155,7 @@ function write_dbs_bm_bkp!(dbpath::AbstractString, caseid::AbstractString,
         for (yr, r) in rows
             vals = Any[caseid, standid, Int(yr),
                 Float64(r.PreDispBKP), Float64(r.PostDispBKP),  # OLDBKP, NEWBKP
-                0.0, 0.0, 0.0, 0.0, 0.0, 0.0,                   # SELFBKP,TO_LS,FRM_LS,IN_OW,OUT2OW,PER_SURV (landscape)
+                Float64.(get(r, :flux, (0, 0, 0, 0, 0, 0)))..., # SELFBKP,TO_LS,FRM_LS,IN_OW,OUT2OW,PER_SURV (landscape)
                 Float64(r.bkp_strp), Float64(r.bkp_strp_sc),    # STRPBKP, STRP_SC (FINAL 1/2)
                 0.0, Float64(r.StandRV)]                        # REMBKP (no harvest), RV (=GRFSTD)
             for i in 1:9; push!(vals, Float64(r.bkp_dvrv[i])); end
@@ -1684,8 +1682,7 @@ function write_dbs_hrvcarbon!(dbpath, caseid::AbstractString, standid::AbstractS
     return dbpath
 end
 
-# FVS_TreeList schema (dbstrls.f). The columns FVSjl fills directly; the few not yet
-# computed (TreeVal/SSCD/PtIndex/MortPA/MistCD/MDefect/BDefect/EstHt/ActPt) are nullable.
+# FVS_TreeList schema (dbstrls.f).
 const _FVS_TREELIST_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_TreeList(
   CaseID text not null, StandID text not null, Year int, PrdLen int, TreeId text,
@@ -2500,8 +2497,9 @@ _listact_ncyc(c::Control) = Int(c.ncycle_eff > 0 ? c.ncycle_eff : c.ncycle)
 # OPEXPN STEP01: a date in 1..MAXCYC is a cycle number ⇒ IY(date) (only if IY(date) is defined, i.e.
 # date ≤ NCYC+1; otherwise the raw number stays and is treated as a year).
 function _listact_year(c::Control, idt::Integer)
-    (1 <= idt <= MAXCYC && idt <= _listact_ncyc(c) + 1) || return Int(idt)
-    return Int(cycle_year_at(c, Int(idt) - 1))
+    n = isempty(c.iy_expn) ? _listact_ncyc(c) : Int(c.iy_expn[end])
+    (1 <= idt <= MAXCYC && idt <= n + 1) || return Int(idt)
+    return Int(expn_year(c, idt))
 end
 
 # OPCYCL: the 1-based cycle an activity dated `yr` belongs to = the first cycle with yr < IY(i+1); 0 if past the end.
@@ -2530,19 +2528,23 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     isempty(c.list_acts) && return out
     code = _PRTRLS_ACT[iwho]
     nall = count(a -> a.idt == 0, c.list_acts)
-    todo = Tuple{Int,Int,Int}[]                       # (date year, seq, index) — OPFIND order
+    todo = NTuple{4,Int}[]                            # (date year, seq, index, cycle of the done mark) — OPFIND order
     kall = 0
     for (k, a) in enumerate(c.list_acts)
         a.idt == 0 && (kall += 1)
         a.code == code || continue
-        (k, icyc) in c.list_done && continue
         if a.idt == 0
-            # all-cycle copy: dated IY(icyc), sequence after every original (appended by OPEXPN)
-            push!(todo, (Int(cycle_year_at(c, icyc - 1)), length(c.list_acts) + (icyc - 1) * nall + kall, k))
+            # all-cycle copy: dated IY(q), sequence after every original (appended by OPEXPN); q is `icyc` unless the run has
+            # changed its cycles since (an inserted cycle has no copy)
+            for q in (isempty(c.iy_expn) ? (icyc:icyc) : (1:Int(c.iy_expn[end])))
+                yr = Int(expn_year(c, q))
+                (isempty(c.iy_expn) || _listact_cycle(c, yr) == icyc) || continue
+                (k, q) in c.list_done || push!(todo, (yr, length(c.list_acts) + (q - 1) * nall + kall, k, q))
+            end
         else
             yr = _listact_year(c, a.idt)
             _listact_cycle(c, yr) == icyc || continue
-            push!(todo, (yr, Int(a.seq), k))
+            (k, icyc) in c.list_done || push!(todo, (yr, Int(a.seq), k, icyc))
         end
     end
     isempty(todo) && return out
@@ -2550,7 +2552,7 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     ntodo = length(todo)
     tem = zeros(Float32, 6)
     dup = zeros(Float32, 5, 5); numreq = 0
-    for (itodo, (_, _, k)) in enumerate(todo)
+    for (itodo, (_, _, k, q)) in enumerate(todo)
         a = c.list_acts[k]
         nprms = length(a.params)
         for j in 1:min(nprms, 6)
@@ -2569,10 +2571,10 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
         end
         if lstart                                     # prtrls.f:160-162
             (nprms >= 3 && tem[3] == 1f0) && continue
-            (nprms >= 3 && tem[3] == 2f0) && push!(c.list_done, (k, icyc))
+            (nprms >= 3 && tem[3] == 2f0) && push!(c.list_done, (k, q))
         else                                          # prtrls.f:164-173
             (nprms >= 3 && tem[3] == 2f0) && continue
-            push!(c.list_done, (k, icyc))
+            push!(c.list_done, (k, q))
         end
         push!(out, copy(tem))
         # prtrls.f:176-192: a database-only list flag (ITREELIST/ICUTLIST/IATRTLIST = 2) makes the matching DBS writer
@@ -2656,7 +2658,7 @@ const _DBS_FMMAIN     = (:error, :burn, :snagdet, :snagsum, :canprofile, :potfir
 # The stand-end order (the order the tables are first created when nothing was due earlier).
 const _DBS_ALL = (:error, :fiavbc_trl, :fiavbc_sum, :fiavbc_cut, :fiavbc_atr, :summary2, :summary, :treelist, :cutlist,
                   :atrtlist,
-                  :climate, :canprofile, :strclass, :dm, :bm, :rd_sum, :rd_beetle, :rd_det, :calibstats, :stats, :regen,
+                  :climate, :canprofile, :strclass, :dm, :rd_sum, :rd_beetle, :rd_det, :calibstats, :stats, :regen,
                   :fuels, :carbon, :snagsum, :snagdet, :dwdvol, :dwdcov, :burn, :potfire, :hrvcarbon, :compute,
                   :econ_sum, :econ_harv)
 
@@ -2751,15 +2753,6 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
             c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend; metric = met)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
         end
         _dbs_mark!(o, k, o.dm)
-    elseif k === :bm                                      # FVS_BM_Main/Tree/Vol/BKP (WWPB bmout.f) — written at the stand end
-        final || return
-        if s.wwpb !== nothing && !isempty((s.wwpb::WwpbState).main_rows)
-            bm_rows = (s.wwpb::WwpbState).main_rows
-            c.dbs_bm_main && write_dbs_bm_main!(p, id, sid, bm_rows)
-            c.dbs_bm_tree && write_dbs_bm_tree!(p, id, sid, bm_rows)
-            c.dbs_bm_vol && write_dbs_bm_vol!(p, id, sid, bm_rows)
-            c.dbs_bm_bkp && write_dbs_bm_bkp!(p, id, sid, bm_rows)
-        end
     elseif k in (:rd_sum, :rd_beetle, :rd_det)            # DBSRD1 (rdpr.f:255-269) / DBSRD3 (rdbout.f:298, RDTREG) / DBSRD2 (rddout.f:351)
         rd = s.root_disease
         rd === nothing && return

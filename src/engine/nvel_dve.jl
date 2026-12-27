@@ -55,7 +55,7 @@ function nvel_dve(eq::AbstractString, d::Float32, h::Float32; board::Bool = fals
     elseif c1 == 'A'
         return nvel_r10d2h(eq, d, h, mtopp, board)
     end
-    error("NVEL direct volume estimator $eq is not ported")
+    error("no NVEL direct volume estimator has the number $eq (VOLEQNUM accepts none: nvel_voleq_valid.jl)")
 end
 
 # dvest.f:142 `VOL(2) = ANINT(VOL(2))` — half away from zero.

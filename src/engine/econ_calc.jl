@@ -296,7 +296,7 @@ end
 # ---------------------------------------------------------------------------------------------
 
 "OPEXPN date resolution: a date in 1..MAXCYC is a cycle number ⇒ IY(date)."
-_ec_date(s, d::Integer) = (1 <= d <= MAXCYC) ? Int(cycle_year_at(s.control, d - 1)) : Int(d)
+_ec_date(s, d::Integer) = (1 <= d <= MAXCYC) ? Int(expn_year(s.control, d)) : Int(d)
 
 "OPCYCL: the cycle index (1-based ICYC) an activity dated `yr` is assigned to (first cycle with yr < IY(ICYC+1))."
 function _ec_cycle_of(s, yr::Int)

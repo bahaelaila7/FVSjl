@@ -1,0 +1,37 @@
+--- a/organon/voleqns.f	2026-12-27 17:49:06.374787844 +0000
++++ b/organon/voleqns.f	2026-12-27 17:49:06.404747068 +0000
+@@ -504,20 +504,20 @@
+      6  1.0        , 0.0     ,  1.0       /  !  DF,WH,RC
+ C
+       ISPGRP=SPGRP-1
+-      A1=CMVPAR(SPGRP,1)
+-      A2=CMVPAR(SPGRP,2)
+-      A3=CMVPAR(SPGRP,3)
+-      A4=CMVPAR(SPGRP,4)
+-      A5=CMVPAR(SPGRP,5)
+-      EQNO1=CMVPAR(SPGRP,6)
+-      B1=CCVPAR(SPGRP,1)/1000.0
+-      B2=CCVPAR(SPGRP,2)
+-      B3=CCVPAR(SPGRP,3)
+-      B4=CCVPAR(SPGRP,4)
+-      B5=CCVPAR(SPGRP,5)
+-      B6=CCVPAR(SPGRP,6)
+-      B7=CCVPAR(SPGRP,7)
+-      EQNO2=CCVPAR(SPGRP,8)
++      A1=CMVPAR(ISPGRP,1)
++      A2=CMVPAR(ISPGRP,2)
++      A3=CMVPAR(ISPGRP,3)
++      A4=CMVPAR(ISPGRP,4)
++      A5=CMVPAR(ISPGRP,5)
++      EQNO1=CMVPAR(ISPGRP,6)
++      B1=CCVPAR(ISPGRP,1)/1000.0
++      B2=CCVPAR(ISPGRP,2)
++      B3=CCVPAR(ISPGRP,3)
++      B4=CCVPAR(ISPGRP,4)
++      B5=CCVPAR(ISPGRP,5)
++      B6=CCVPAR(ISPGRP,6)
++      B7=CCVPAR(ISPGRP,7)
++      EQNO2=CCVPAR(ISPGRP,8)
+       VABH=0.0
+       VBBH=0.0
+       PI=3.14159265

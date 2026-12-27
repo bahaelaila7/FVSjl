@@ -2,8 +2,8 @@
 # oracle dumps in test/fixtures/lpopdy/ (FVSie_lpmpb, lp_popdy stand). Validates BETIN, GARBEL,
 # SURFCE, and the MPBMOD epidemic (total kill) — the engine-ported functions reproduce the oracle.
 
-using Test
-using FVSjl: mpb_betin, mpb_garbel, mpb_surflp, mpb_mpbmod
+using Test, FVSjl
+using FVSjl: mpb_betin, garbel!, mpb_surflp, mpb_mod!, mpb_defaults!
 
 const _FX = joinpath(@__DIR__, "..", "fixtures", "lpopdy")
 _h2d(s) = reinterpret(Float64, parse(UInt64, s, base=16))
@@ -32,7 +32,8 @@ _fhex(x::Float32) = uppercase(string(reinterpret(UInt32, x), base=16, pad=8))
     end
     @test length(DBH) == 18
 
-    mp1, mp2, ipt, clsprob, avgdbh, avgxpt = mpb_garbel(DBH, XPT, PROB, 10)
+    ipt = collect(1:18)
+    clsprob, avgdbh, avgxpt, mp1, mp2 = garbel!(ipt, PROB, (DBH, XPT), (1f0, 4f0), 10, 0.5f0)
 
     # --- GARBEL (garbel.txt: CLS c mp1 mp2 probhex ; MEM c ipt) ---
     @testset "GARBEL classifier" begin
@@ -68,7 +69,10 @@ _fhex(x::Float32) = uppercase(string(reinterpret(UInt32, x), base=16, pad=8))
         end
         surf = Float32[mpb_surflp(avgdbh[c]) for c in 1:length(mp1)]
         trees0 = copy(clsprob)
-        surv = mpb_mpbmod(trees0, surf, avgdbh, avgxpt, P["TA"], P["EFELEV"], P["EFLAT"])
+        m = mpb_defaults!(); m.kw.tafac = P["TA"]; push!(m.kw.on, 28)      # the threshold as AGGTHRES gives it
+        elev = (2.62f0 - P["EFELEV"]) / 2.70f-2; m.forlat = (4.667f0 - P["EFLAT"]) / 8.333f-2
+        @test FVSjl.mpb_efelev(elev) == P["EFELEV"] && FVSjl.mpb_eflat(m.forlat) == P["EFLAT"]
+        surv, _ = mpb_mod!(nothing, m, trees0, surf, avgdbh, avgxpt; elev = elev)
         # per-class survivors CLASS(I,IMPROB) after the epidemic — BIT-EXACT vs oracle CLPOP
         orc = Float32[]
         for ln in eachline(joinpath(_FX, "mortality.txt"))

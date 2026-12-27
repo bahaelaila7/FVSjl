@@ -3,6 +3,10 @@
 # fvsjl-run.jl — run an FVS stand and write its summary.
 #
 #   julia --project bin/fvsjl-run.jl <key.{key,yaml}> [--variant XX] [--output sum|csv|out] [-o out]
+#   julia --project bin/fvsjl-run.jl --landscape <master.key> --variant XX
+#
+# `--landscape` runs a master keyword file (many stands together: ADDSTAND, PROJECT, YIELDS; docs/KEYWORDS.md, "Landscape runs") and
+# writes <stem>.out, <stem>.sum and the other files the keywords ask for next to it.
 #
 # Output goes to stdout (or a file with -o). Two run-level choices, because a legacy
 # `.key`/`.tre` carries neither:
@@ -18,7 +22,7 @@
 using FVSjl
 
 function main(args)
-    pos = String[]; variant = nothing; output = nothing; outfile = nothing
+    pos = String[]; variant = nothing; output = nothing; outfile = nothing; land = false
     i = 1
     while i <= length(args)
         a = args[i]
@@ -26,6 +30,8 @@ function main(args)
             variant = variant_from_code(args[i+1]); i += 2
         elseif a in ("--output", "-f")
             output = Symbol(lowercase(args[i+1])); i += 2
+        elseif a == "--landscape"
+            land = true; i += 1
         elseif a == "-o"
             outfile = args[i+1]; i += 2
         elseif startswith(a, "--variant=")
@@ -42,6 +48,13 @@ function main(args)
     end
     key = pos[1]
     isfile(key) || (println(stderr, "error: no such file: $key"); return 1)
+    if land
+        try
+            return run_landscape_files(key; variant = variant)
+        catch e
+            println(stderr, "error: ", sprint(showerror, e)); return 1
+        end
+    end
     local txt
     try
         txt = run_keyfile(key; variant = variant, output = output)

@@ -1,8 +1,6 @@
 # =============================================================================
 # Douglas-fir Beetle (DFB) impact model — dfb/*.f
 # =============================================================================
-# PILOT port of the FVS insect/pathogen event-extension family (roadmap item 2).
-#
 # FVS structure (dfb/, 29 Fortran files):
 #   * DFBINT  (dfbint.f)  — one-time init of the DFBCOM defaults + RNG seed
 #                           (called from INITRE); ported here as `dfb_defaults!`.
@@ -35,22 +33,7 @@
 #                           BM, CI, CR, EC, IE, PN, TT, UT (+ generic dfblkd.f).
 #                           Every other variant links the base/exdfb.f NO-OP stub.
 #
-# SCOPE (complete): the keyword reader + the deterministic routines + the full mortality path
-# (DFBRAN/BACHLO/DFBMOD/DFBMRT) + all outbreak-activation modes — MANSTART/MANSCHED, RANSTART
-# (stochastic stand inclusion), RANSCHED (DFBSCH auto-scheduler), CUROUTBK (LINPRG in-progress
-# outbreak + DFBINV), and DFBWIN (windthrow). Every numeric path is validated BIT-EXACT (Float32)
-# by dump-replay against a relinked FVSie_dfb g16 oracle (scratchpad/dfb; instrumented .sum
-# byte-identical to the clean relink first), plus a PN variant-sweep smoke A/B. The end-to-end
-# .sum-DELTA is CORNERED by the documented IE growth straddle (the DFB math is exact on equal
-# inputs; the absolute BADF9/BA9/PCT/HT the modes read scale with the straddling cyc-1 growth).
-#
-# DETERMINISTIC vs STOCHASTIC split:
-#   DETERMINISTIC (dump-replay bit-exact): DFBIND, DFBDBH(START), DFBER(BA9, BADF9, A45DBH, PBADF4,
-#       LMIN), DFBPRB(PROTBK), the MANSTART/MANSCHED gate, DFBSCH's schedule, DFBWIN's windthrow
-#       kill, and the CUROUTBK user-PREKLL branch.
-#   STOCHASTIC (DFBRAN realization, .sum-DELTA straddle): the RANSTART inclusion draw (DFBGO,
-#       precedes BACHLO), the DFKILL magnitude (DFBMOD via BACHLO→DFBRAN), the CUROUTBK BACHLO
-#       branch, and RANSCHED's regional scheduling draws (seeded at ORSEED, not +1128).
+# Compared with the program built from today's dfb/ (test/fixtures/insects/build_reference.sh); see docs/FVS_SOURCE_BUGS.md, "Insect models".
 #
 # Float32 discipline: DFB's Fortran is REAL (Float32). Every arithmetic result
 # here is Float32 so the port is bit-identical to the oracle. The 0.005454154
@@ -63,6 +46,17 @@ const DFB_BAF = 0.005454154f0   # basal-area factor: BA = DFB_BAF·DBH²·TPA (d
 # IYOUT. Identical across every DFB-linked variant (a model constant, not variant data). Used by the
 # CUROUTBK/LINPRG in-progress-outbreak branch of DFBMOD (1-based; IYOUT ∈ 1..4).
 const DFB_PERDD = (0.30f0, 0.80f0, 0.95f0, 1.00f0)
+
+"What DFB and LPMPB keep for their text reports (DFBCOM and MPBCOM: PRBDFB/PRBMPB, WORKIN, IDFBYR, LXNOTE) and the reports so far."
+Base.@kwdef mutable struct InsectRpt
+    io::IOBuffer = IOBuffer()                      # JODFB / JOMPB: a scratch unit copied to the main report at the end
+    xio::Union{Nothing,IOBuffer} = nothing         # JODFBX / JOMPBX: the file of DFBECHO / MPBECHO
+    xpath::String = ""
+    note::Bool = false                             # LXNOTE: this model's first heading carries the note on combined models
+    prob::Vector{Float32} = zeros(Float32, MAXCYC)
+    work::Vector{Bool} = fill(false, MAXCYC + 1)
+    year::Vector{Int} = zeros(Int, MAXCYC)         # IDFBYR
+end
 
 """
     DfbState
@@ -112,6 +106,7 @@ mutable struct DfbState <: AbstractDfbState
     # DFBCSD) that FVS applies once before the cycle loop. On the MANSTART/MANSCHED path DFBMOD's
     # BACHLO is the only DFBRAN consumer, so lazy-seeding at first draw is stream-identical.
     rng_s0::Float64
+    out::InsectRpt
 end
 
 """
@@ -152,6 +147,7 @@ function dfb_defaults!()
         Int[],          # scheduled_cycles (RANSCHED)
         false,          # scheduled
         NaN,            # rng_s0 (DFBRAN S0) — lazy-seeded to ORSEED+1128 on first draw
+        InsectRpt(),
     )
 end
 
@@ -365,22 +361,29 @@ end
 
 FVS `DFBMRT`: for every Douglas-fir record (`dfidx`, IND1 order) of 9" and more (DFBIND class ≥ 5), `TAMORT = DFKILL·(D·P/SUMDBH)`
 (default) or `DFKILL·BA/BADF9` (MORTDIS), at most `P`. `WK2 = WK2 + TAMORT` after a windthrow (`OKILL > 0`), else `max(WK2, TAMORT)`,
-then at most `PROB`. SUMDBH accumulates in IND1 order.
+then at most `PROB`. SUMDBH accumulates in IND1 order. `tot` (LIVEDF, DEADDF, CFTVOL by class) is filled for the report.
 """
 function dfb_mrt!(wk2::AbstractVector{Float32}, prob::AbstractVector{Float32}, dbh::AbstractVector{Float32},
-                  dfidx::AbstractVector{<:Integer}, dfkill::Float32, badf9::Float32, lbamod::Bool, okill::Float32)
+                  dfidx::AbstractVector{<:Integer}, dfkill::Float32, badf9::Float32, lbamod::Bool, okill::Float32;
+                  tot::Union{Nothing,Matrix{Float32}} = nothing, cfv::AbstractVector{Float32} = dbh)
     sumdbh = 0.0f0
     if !lbamod
         @inbounds for j in dfidx
             dbh[j] >= 9.0f0 && (sumdbh += prob[j] * dbh[j])
         end
     end
+    tot === nothing || (tot[:, 1] = dfb_dbh_start(view(dbh, dfidx), view(prob, dfidx)))   # DFBDBH: LIVEDF starts as START
     @inbounds for j in dfidx
         p = prob[j]; dd = dbh[j]
         tamort = 0.0f0
         if dfb_ind(dd) >= 5
             tamort = lbamod ? dfkill * (DFB_BAF * dd * dd * p) / badf9 : dfkill * (dd * p / sumdbh)
             tamort > p && (tamort = p)
+        end
+        if tot !== nothing
+            k = dfb_ind(dd)
+            tot[k, 1] = tot[k, 1] - tamort; tot[k, 2] = tot[k, 2] + tamort
+            tot[k, 3] = tot[k, 3] + tamort * cfv[j]
         end
         if okill > 0.0f0
             wk2[j] = wk2[j] + tamort
@@ -482,8 +485,8 @@ function dfb_win_kernel!(order::AbstractVector{<:Integer}, isct::AbstractMatrix{
     end
     telig = 0.0f0
     @inbounds for sp in 1:maxsp; telig += eligbl[sp]; end
-    df9kil = 0.0f0
-    telig >= thresh || return (df9kil, telig)
+    df9kil = 0.0f0; totkll = 0.0f0
+    telig >= thresh || return (df9kil, telig, totkll)
     @inbounds for sp in 1:maxsp                       # DO 600
         eligbl[sp] > 0.0f0 || continue
         prp = (crash * eligbl[sp] * (DFB_WINSUC[ifvssp[sp]] / (totsuc / spcnum))) / eligbl[sp]
@@ -494,9 +497,10 @@ function dfb_win_kernel!(order::AbstractVector{<:Integer}, isct::AbstractMatrix{
             wk2[i] = wk2[i] + prob[i] * prp
             prob[i] - wk2[i] < 1.0f-6 && (wk2[i] = prob[i] - 1.0f-6)
             (sp == idfspc && dbh[i] >= 9.0f0) && (df9kil = df9kil + wk2[i])
+            totkll = totkll + wk2[i]
         end
     end
-    return (df9kil, telig)
+    return (df9kil, telig, totkll)
 end
 
 """
@@ -522,26 +526,32 @@ function dfb_win!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
     (idfspc == 0 || ifvssp === nothing) && return nothing      # no DFB block data for this variant
     t = s.trees
     crash, thresh = d.windthr[k][2], d.windthr[k][3]
-    df9kil, telig = dfb_win_kernel!(s.scratch.idx1, c.sp_count_tab, t.dbh, t.height, prob, t.crown_ratio, wk2, ifvssp,
+    df9kil, telig, totkll = dfb_win_kernel!(s.scratch.idx1, c.sp_count_tab, t.dbh, t.height, prob, t.crown_ratio, wk2, ifvssp,
                                     80.0f0, d.mwinht, crash, thresh, idfspc)
     if telig >= thresh
+        op_done!(s, op_find!(s, 2210), cycle_year_at(c, cyc))
         if df9kil >= 1.0f0
-            !d.go && dfb_outbreak_due(d, s) && (d.go = true)
+            if !d.go && dfb_outbreak_due(d, s)
+                d.go = true; d.out.work[cyc+1] = true
+                dfb_acts_done!(s, cycle_year_at(c, cyc))
+            end
             d.go && (d.okill = df9kil)
         end
+        dfb_win_report!(s, d, cyc + 1, totkll, df9kil)
     else
         iy0 = Int(cycle_year_at(c, cyc)); iy1 = Int32(cycle_year_at(c, cyc + 1))
         @inbounds for i in eachindex(d.windthr)
             a = d.windthr[i]
             dfb_activity_due((a[1],), s) && dfb_activity_year(a[1], s) == iy0 && (d.windthr[i] = (iy1, a[2], a[3]))
         end
+        op_redt!(s, 2210, iy0, iy1); op_incr!(s, _op_iy(s), cyc + 1, _op_ncyc(s))
     end
     return nothing
 end
 
 # OPCYCL: an activity date below 1000 is a cycle number.
 dfb_activity_year(idt::Integer, s::StandState)::Int =
-    idt >= 1000 ? Int(idt) : Int(cycle_year_at(s.control, max(Int(idt), 1) - 1))
+    idt >= 1000 ? Int(idt) : Int(expn_year(s.control, max(Int(idt), 1)))
 
 """
     dfb_activity_due(years, s) -> Bool
@@ -558,8 +568,7 @@ function dfb_activity_due(years, s::StandState)::Bool
     ce = cycle_year_at(s.control, cyc0 + 1); ce <= cs && (ce = cs + 1)
     @inbounds for m in years
         mi = Int(m)
-        mi == 0 && return true
-        (0 < mi < 1000) && mi == fvscyc && return true
+        mi < 1000 && opexpn_due(s.control, mi, cs, ce, fvscyc) && return true
         (mi >= 1000) && (cs <= mi < ce) && return true
     end
     return false
@@ -593,7 +602,7 @@ end
 "The walk itself: the outbreak cycles, and whether DFBSCH gave up because the event probability is too small (its message)."
 function dfb_sch_cycles(d::DfbState, c)::Tuple{Vector{Int},Bool}
     cyc = Int[]
-    ncyc = Int(c.ncycle); ncyc < 1 && (ncyc = 1)
+    ncyc = max(Int(c.ncycle_eff), 1)
     iy(k) = Int(cycle_year_at(c, k - 1))            # IY(k), 1-based Fortran subscript
     invyr  = iy(1)
     ifinyr = iy(ncyc) + 10
@@ -620,11 +629,11 @@ function dfb_sch_cycles(d::DfbState, c)::Tuple{Vector{Int},Bool}
         next < invyr && (next = invyr)
         iprev = next
         i = i1                                        # find enclosing cycle: first IY(I) > NEXT
-        while i <= ncyc && iy(i) <= next
+        while i <= ncyc + 1 && iy(i) <= next      # IY goes on past the last cycle (fvs.f:110-114)
             i += 1
         end
         iyi = i - 1
-        push!(cyc, iyi)               # OPNEW(2208) at IY(IYI) ⇒ regional outbreak in cycle IYI
+        iyi <= ncyc && push!(cyc, iyi)   # OPNEW(2208) at IY(IYI) ⇒ regional outbreak in cycle IYI (after the last cycle: never due)
         i1 = iyi
         iyi >= ncyc && return cyc, false
     end
@@ -715,13 +724,21 @@ function dfb_go!(s::StandState)
     dfidx = insect_sp_records(s, idfspc)
     r = dfb_er(view(t.dbh, 1:t.n), view(t.tpa, 1:t.n), t.dbh[dfidx], t.tpa[dfidx], s.plot.basal_area)
     d.badf9 = r.badf9; d.ba9 = r.ba9
-    (dfb_outbreak_due(d, s) && r.lmin) || return nothing
-    if d.ismeth == 1
-        d.go = true
-    else
-        protbk = d.lepi ? d.epiprb : dfb_prb(r.a45dbh, r.pbadf4, r.badf9, r.ba9)
-        d.go = dfb_rand!(d) < protbk
-    end
+    icyc = Int(s.control.cycle) + 1; yr = cycle_year_at(s.control, icyc - 1)
+    protbk = d.lepi ? d.epiprb : dfb_prb(r.a45dbh, r.pbadf4, r.badf9, r.ba9)
+    d.out.prob[icyc] = protbk; d.out.work[icyc] = false
+    dfb_outbreak_due(d, s) || return nothing
+    d.out.year[icyc] = yr
+    r.lmin || return nothing
+    d.go = d.ismeth == 1 || dfb_rand!(d) < protbk
+    d.go && (d.out.work[icyc] = true; dfb_acts_done!(s, yr))
+    return nothing
+end
+
+"OPDONE of the regional outbreak found (dfbgo.f, dfbwin.f): RANSCHED's 2208, else MANSCHED's 2209; the last one found."
+function dfb_acts_done!(s::StandState, year::Integer)
+    n = op_find!(s, 2208); n == 0 && (n = op_find!(s, 2209))
+    n == 0 || op_done!(s, n, year)
     return nothing
 end
 
@@ -734,7 +751,10 @@ function dfb_drv!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
     d = s.dfb::DfbState
     numyrs = min(Int(d.ilenth), round(Int, fint), 10)          # dfbmod.f: min(ILENTH, IFINT), at most 10
     dfkill = dfb_mod(d, d.badf9, d.ba9, numyrs, Int(s.control.cycle) + 1)
-    dfb_mrt!(wk2, prob, s.trees.dbh, insect_sp_records(s, dfb_idfspc(s.variant)), dfkill, d.badf9, d.lbamod, d.okill)
+    df = insect_sp_records(s, dfb_idfspc(s.variant))
+    tot = rpt_on(s) || d.out.xio !== nothing ? zeros(Float32, 20, 3) : nothing
+    dfb_mrt!(wk2, prob, s.trees.dbh, df, dfkill, d.badf9, d.lbamod, d.okill; tot = tot, cfv = s.trees.cuft_vol)
+    tot === nothing || isempty(df) || dfb_table!(s, d, prob, dfkill, tot)
     d.okill = 0.0f0
     return nothing
 end
@@ -758,6 +778,7 @@ Every record is echoed in the main report as DFBIN writes it, and MANSCHED/WINDT
 function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
     s.dfb === nothing && (s.dfb = dfb_defaults!())
     d = s.dfb
+    d.out.note = !kr.insect_note; kr.insect_note = true            # dfbin.f:113 TXNOTE
     b = s.variant isa BritishColumbia ? :dfbin_m : :dfbin          # metric/dfb/dfbin.f
     metric = b === :dfbin_m
     while true
@@ -785,8 +806,9 @@ function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
             end
         elseif n == 3                                              # DEBUG
             xe(s, b, 1310, nm); d.debug = true
-        elseif n == 4                                              # DFBECHO: a file-name record (the file itself is not written)
+        elseif n == 4                                              # DFBECHO: a file-name record
             f = eof(kr.io) ? "" : readline(kr.io)
+            d.out.xio = IOBuffer(); d.out.xpath = isempty(strip(f)) ? "DFBOUT" : String(strip(f))
             xe(s, b, 1430, nm, rpad(isempty(strip(f)) ? "DFBOUT" : f, 80)[1:80])
         elseif n == 5                                              # MANSTART
             d.ismeth = Int32(1); xe(s, b, 1510, nm)

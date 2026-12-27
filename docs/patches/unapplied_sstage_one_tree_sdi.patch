@@ -1,0 +1,15 @@
+diff --git a/base/sstage.f b/base/sstage.f
+index 11f64bb..aba33f3 100644
+--- a/base/sstage.f
++++ b/base/sstage.f
+@@ -249,7 +249,9 @@ C        NOTE:  0.785398 = PI/4
+             TMPSCL = 1
+          ELSEIF (DBH(I).LT. TMPSAW) THEN
+             TMPSCL = 2
+-            IF (SDIAC .LT. .01*TMPPCT*XBAMAX)
++            XSDI = SDIAC
++            IF (IBA .EQ. 1) XSDI = SDIBC
++            IF (XSDI .LT. .01*TMPPCT*XBAMAX)
+      >         TMPSCL = 1
+          ELSE
+             TMPSCL = 5

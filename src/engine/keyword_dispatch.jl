@@ -129,6 +129,7 @@ function kw_timeint!(s::StandState, rec::KeywordRecord)
     if cyc <= 0
         s.control.year = len                                      # all cycles (uniform period): DO 1230 also overwrites the
         fill!(s.control.cycle_lengths, Int32(0))                  # lengths that earlier cards gave to single cycles
+        s.control.ev_x.timeint_all = true
     else
         idx = Int(cyc) + 1
         idx > MAXCY1 && (kerr!(s, 4); return)                        # initre.f:570-573
@@ -149,8 +150,8 @@ function kw_cycleat!(s::StandState, rec::KeywordRecord)
 end
 
 # STRCLASS (ksstag.f): activate the stand structural-stage classification (SSTAGE) + optionally
-# override its thresholds. Field 1 = print code (0 = compute but don't print, else print — we always
-# compute; the per-cycle `.out` report is Chunk D-report, deferred). Fields 2-7 override
+# override its thresholds. Field 1 = print code (0 = compute but don't print, else print; the
+# table of the main report is mr_strclass_head! and what follows it in io/report_tables.jl). Fields 2-7 override
 # GAPPCT/SSDBH/SAWDBH/CCMIN/TPAMIN/PCTSMX. The class is then available as the event-monitor
 # variables BSCLASS/ASCLASS (structural class), BSTRDBH/ASTRDBH (uppermost-stratum DBH),
 # BCANCOV/ACANCOV (canopy cover).
@@ -215,11 +216,8 @@ end
 # used by the LSTART calibration — field 1 = IDG (diameter data type: 0 none/increment, 1/3 = the DG
 # field is past DBH → PDBH, 2 = increment), 2 = FINT (DG measurement period), 3 = IHTG (height data
 # type), 4 = FINTH (HTG period), 5 = FINTM (mortality period). Defaults IDG/IHTG=0, periods=5 — which
-# is FVSjl's current bit-exact behaviour (the DG field is the increment over 5 yr). The captured
-# params are stored; the IDG=1/3 past-DBH interpretation + non-default FINT scaling are the WK3
-# past-DBH calibration chunk (intree.f:531-537 / dgdriv.f:330) — they CHANGE the calibration, so they
-# are deferred until validated against a purpose-built past-DBH / non-5-yr-FINT scenario (the WK3
-# residual area, sp33/65), not wired blind.
+# reads the DG field as the increment over 5 years. IDG 1/3 (past DBH, intree.f:531-537) and the other FINT values
+# enter through the tree reader and the LSTART calibration (dgdriv.f:330).
 function kw_growth!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
     pr[1] && (s.control.growth_idg = nint(v[1]))
@@ -952,6 +950,11 @@ function apply_label_sets!(s::StandState)
     end
     sl === nothing && return
     rpt_on(s) && (_mrep(s).e[:events] = copy(c.conditionals); _mrep(s).e[:slset] = sl)
+    if c.ev_x.ppe !== nothing                       # PPE: EVMON tests the labels each time, and a stand's set can change
+        c.stand_labels = sl
+        for cd in c.conditionals, l in cd.legs; (l.label === nothing || isempty(l.label)) && (l.label = copy(sl)); end
+        return
+    end
     filter!(c.conditionals) do cd
         ag = (cd.aglabel === nothing || isempty(cd.aglabel)) ? sl : cd.aglabel
         any(in(sl), ag)
@@ -1770,10 +1773,10 @@ function setsite_window(s::StandState)
     # SETSITE silently no-op'd on NE/CS/LS). Boundary dates (SN 5-yr, D==cs) are unchanged ⇒ SN bit-exact. The
     # `cs ≤ D < ce` window fires exactly ONCE (next cycle cs'=ce ⇒ D<cs' fails), matching a one-shot site change.
     ce = cycle_year_at(s.control, Int(s.control.cycle) + 1); ce <= yr && (ce = yr + 1)
-    return (yr, fvscyc, ce)
+    return (yr, fvscyc, ce, s.control)
 end
-setsite_due(a::ScheduledActivity, (yr, fvscyc, ce)) =
-    a.icflag == Int32(120) && (ay = Int(a.year); (0 < ay < 1000) ? (ay == fvscyc) : (yr <= ay < ce || (ay < yr && fvscyc == 1)))
+setsite_due(a::ScheduledActivity, (yr, fvscyc, ce, c)) =
+    a.icflag == Int32(120) && (ay = Int(a.year); (0 < ay < 1000) ? opexpn_due(c, ay, yr, ce, fvscyc) : (yr <= ay < ce || (ay < yr && fvscyc == 1)))
 
 """
     apply_setsite!(s) -> Bool
@@ -2102,7 +2105,7 @@ function active_fmort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
         m.kind === :fmort || continue
         my = Int(m.year)
         # OPNEW IDT ≤ MAXCYC ⇒ that cycle's start year; IDT ≤ 0 ⇒ a copy in every cycle dated IY(ICYC) (opexpn.f:50-100)
-        d = my <= 0 ? cs : (0 < my < 1000) ? cycle_year_at(c, my - 1) : my
+        d = my <= 0 ? (opexpn_due(c, 0, cs, ce, cyc + 1) ? cs : typemin(Int)) : (0 < my < 1000) ? expn_year(c, my) : my
         opcycl_hit(c, d, cs, ce) || continue
         (m.species == 0 || m.species == sp) || continue               # fmmain.f:84 IDSP ≠ 0 .AND. ISP(I) ≠ IDSP: no SPGROUP
         (m.d1 <= dbh < m.d2) || continue
@@ -2226,9 +2229,10 @@ function crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = fa
                 (m.kind === :crn && sp_field_matches(c, m.species, sp)) || continue
                 my = Int(m.year)
                 key = if my <= 0
+                    opexpn_due(c, 0, cycle_year_at(c, q), cycle_year_at(c, q + 1), q + 1) || continue
                     (cycle_year_at(c, q), 1, k)
                 else
-                    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my
+                    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? expn_year(c, my) : my
                     _mults_cycle(c, d) == q || continue
                     (d, 0, k)
                 end
@@ -2968,8 +2972,12 @@ const _NOT_DUE = (-1, typemin(Int), 0, 0)
 # When card `k`, dated `my`, was applied last as seen from the 0-based cycle `qc`: (cycle, date, every-cycle copy, input order);
 # `_NOT_DUE` if not yet.
 function _mults_key(c::Control, my::Int, k::Int, qc::Int)::NTuple{4,Int}
-    my <= 0 && return (qc, cycle_year_at(c, qc), 1, k)                       # every-cycle copy (opexpn.f:93-100)
-    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? cycle_year_at(c, my - 1) : my   # opexpn.f:49-51
+    if my <= 0                                                              # every-cycle copy (opexpn.f:93-100)
+        isempty(c.iy_expn) && return (qc, cycle_year_at(c, qc), 1, k)
+        d = 0; for i in 1:Int(c.iy_expn[end]); c.iy_expn[i] < cycle_year_at(c, qc + 1) && (d = Int(c.iy_expn[i])); end
+        return (_mults_cycle(c, d), d, 1, k)
+    end
+    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? expn_year(c, my) : my   # opexpn.f:49-51
     ac = _mults_cycle(c, d)
     return ac > qc ? _NOT_DUE : (ac, d, 0, k)
 end
@@ -2988,7 +2996,7 @@ end
 # 0-based cycle whose [IY(I), IY(I+1)) holds `yr` (opcycl.f); a year before IY(2) is cycle 0, one at/after the last
 # boundary IY(NCYC+1) is NCYC (never run).
 function _mults_cycle(c::Control, yr::Int)
-    n = max(Int(c.ncycle), 1)
+    n = max(Int(c.ncycle_eff), Int(c.ncycle), 1)
     k = 0
     while k < n && yr >= cycle_year_at(c, k + 1)
         k += 1
@@ -3774,7 +3782,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.control.dbs_regrepts = true  # dbsin.f:848-854 opt 39: IREG1..IREG5 = 1 (FVS_Regen_Ingrow = IREG5)
         elseif k == "MISRPTS"
             s.control.dbs_mistoe = true    # dbsin.f opt 18: IDM1/IDM2/IDM3 ⇒ FVS_DM_* summary tables
-        elseif haskey(_DBS_WWPB, k) && !s.control.insects_all
+        elseif haskey(_DBS_WWPB, k) && !s.control.insects_all && !(ppe_link(s) !== nothing && wwpb_ppe_linked(s.variant))
             errgro!(s, 11)                 # dbsin.f:570-576 BMLNKD false (base/exbm.f)
         elseif k == "PPBMMAIN"
             s.control.dbs_bm_main = true   # dbsin.f opt 19: IBMMAIN ⇒ FVS_BM_Main WWPB MAINOUT table
@@ -4137,10 +4145,15 @@ end
 # cycle, dated IY(ICYC) and sequenced after the originals of that date (MEASURED FVSie_up SIMFIRE 0.0: 2007, 2017, 2027).
 function opexpn_fire!(s::StandState)
     fs = s.fire
-    (fs === nothing || !any(e -> e[1] <= 0f0 && !isnan(e[2]), fs.fire_schedule)) && return
+    fs === nothing && return
+    for (i, e) in enumerate(fs.fire_schedule)              # a cycle number becomes that cycle's year (opexpn.f:40-44)
+        1f0 <= e[1] <= MAXCYC && (fs.fire_schedule[i] = (Float32(cycle_year_at(s.control, Int(e[1]) - 1)), e[2], e[3], e[4], e[5], e[6], e[7]))
+    end
+    _fire_sync!(fs)
+    any(e -> e[1] <= 0f0 && !isnan(e[2]), fs.fire_schedule) || return
     every = [e for e in fs.fire_schedule if e[1] <= 0f0 && !isnan(e[2])]
     filter!(e -> !(e[1] <= 0f0 && !isnan(e[2])), fs.fire_schedule)
-    for ic in 0:(Int(s.control.ncycle) - 1), e in every
+    for ic in 0:(Int(s.control.ncycle_eff) - 1), e in every
         push!(fs.fire_schedule, (Float32(cycle_year_at(s.control, ic)), e[2], e[3], e[4], e[5], e[6], e[7]))
     end
     _fire_sync!(fs)
@@ -4161,8 +4174,34 @@ function opexpn_estab!(s::StandState)
     sort!(every)
     orig = [sched[i] for (_, i) in every]
     deleteat!(sched, sort!([i for (_, i) in every]))
-    for ic in 0:(Int(s.control.ncycle) - 1), a in orig
+    for ic in 0:(Int(s.control.ncycle_eff) - 1), a in orig
         push!(sched, ScheduledActivity(Int32(cycle_year_at(s.control, ic)), a.icflag, a.params, a.aux))
+    end
+    return
+end
+
+# … and the same for the (date, code, parameters) lists of the blister rust and root disease models: a date ≤ 0 becomes one
+# activity per cycle, dated IY(ICYC), after every dated one.
+function opexpn_acts!(s::StandState, acts::Vector, done::Vector{Bool})
+    every = sort!([(Int(a[1]), i) for (i, a) in enumerate(acts) if a[1] <= 0])
+    isempty(every) && return
+    orig = [acts[i] for (_, i) in every]
+    deleteat!(acts, sort!([i for (_, i) in every]))
+    for ic in 0:(Int(s.control.ncycle_eff) - 1), a in orig
+        push!(acts, (Int(cycle_year_at(s.control, ic)), a[2], a[3]))
+    end
+    resize!(done, length(acts)); fill!(done, false)
+    return
+end
+
+# ECON's SPECCST and SPECRVN may be undated too (STRTECON and PRETEND are not: ecin.f takes MAX(1, date)).
+function opexpn_econ!(s::StandState)
+    c = s.econ === nothing ? nothing : s.econ.calc
+    (c === nothing || all(e -> e.date > 0, c.events)) && return
+    every = sort([e for e in c.events if e.date <= 0]; by = e -> (e.date, e.seq))
+    filter!(e -> e.date > 0, c.events); n = maximum(e -> Int(e.seq), every; init = 0) + length(c.events) + length(every)
+    for ic in 0:(Int(s.control.ncycle_eff) - 1), e in every
+        push!(c.events, EconEvent(e.code, Int32(cycle_year_at(s.control, ic)), Int32(n += 1), e.params, Int32(0)))
     end
     return
 end
@@ -4170,7 +4209,7 @@ end
 # Order the scheduled SIMFIREs and keep the scalars in sync with the earliest pending fire for any legacy single-fire read
 # (an empty schedule clears fire_year — e.g. once an IF block took the only SIMFIRE as an event activity).
 function _fire_sync!(fs)
-    sort!(fs.fire_schedule; by = first)
+    any(e -> 1f0 <= e[1] <= MAXCYC, fs.fire_schedule) || sort!(fs.fire_schedule; by = first)     # (cycle numbers: opexpn_fire! first)
     if isempty(fs.fire_schedule)
         fs.fire_year = Int32(0)
     else
@@ -4305,7 +4344,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             idt = r.present[1] ? _ifix(v[1]) : 1
             # FVS IDT cycle numbers are 1-based; jl `cycle_year_at` is 0-based ⇒ cycle IDT → index IDT-1.
             # Between a THEN and its ENDIF the field is the delay after the event (OPNEW under LOPEVN — no OPEXPN conversion).
-            fyear = (1 <= idt <= MAXCYC && !s.control.lopevn) ? Int(cycle_year_at(s.control, idt - 1)) : idt
+            fyear = idt                                    # (opexpn_fire! turns a cycle number into its year)
             # Resolve each condition with the FVS default (fmin.f:325-330 PRMS preset), overridden when present.
             # metric builds (BC/ON link metric/fire/base/fmin.f:334-336): the wind field is km/h (PRMS(1)=ARRAY(2)·KMtoMI)
             # and the temperature °C (PRMS(3)=ARRAY(4)·CtoF1+CtoF2); the blank-field presets stay 20 mi/h / 70 °F.
@@ -4906,13 +4945,14 @@ end
 # `X =` followed by `5` defines X = 5, and a record with neither '=' nor '&' before any name is skipped. > MXEXPR = 2000
 # characters ⇒ FVS05 and the assignment is dropped.
 const _ALGEXP_CHRSPCL = "^!\"#%&'()*+,-./:;<=>?@[\\]^`{|}~"
-function _algexp!(s::StandState, kr::KeywordReader)
+function _algexp!(s::StandState, kr::KeywordReader; first_record::Union{Nothing,Ref{String}} = nothing)
     cleft = Char[]; lclft = 0; cex = Char[]
     while true
         eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return (:eof, "", ""))   # algexp.f:175-178 (fatal)
         r = collect(read_raw_line!(kr))
         rec = length(r) >= 250 ? r[1:250] : vcat(r, fill(' ', 250 - length(r)))
         lst = something(findlast(!=(' '), rec), 1)                        # RECORD(1:ISTLNB(RECORD))
+        first_record === nothing || (first_record[] = String(rec))        # the last record read (hvin.f takes MSPLABEL from it)
         (isempty(cex) && (rec[1] == '*' || rec[1] == '!')) && (rpt(s, "(T12,A)", String(rec[1:lst])); continue)
         iamp = 0; iequ = 0
         for i in 1:250
@@ -4972,7 +5012,7 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         k === :expr || break
         # EVUSRV (evusrv.f:66-77): an assigned name ALGKEY already knows — a keyword variable/function, a species,
         # SPGROUP or PTGROUP name — is reserved ⇒ FVS15, the expression is ignored.
-        if name in _EV_KNOWN_NAMES || _ev_alpha_const(name, s) !== nothing
+        if name in _EV_KNOWN_NAMES || _ev_alpha_const(name, s) !== nothing || (s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, name))
             errgro!(s, 15); continue
         end
         String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # EVMKV(CLEFT) → CTSTV5 order
@@ -4998,6 +5038,7 @@ mutable struct EvOpen
     sink_items::Vector{Pair{Symbol,Any}}
     nlegs::Int                                    # ILGNUM (0 until THEN)
     leg_labels::Vector{Union{Nothing,Vector{String}}}   # LENAGL(IEVA) = -1 until an AGPLABEL (opinit.f:40)
+    legs::Vector{EvLeg}                           # the groups in order (their labels are filled in by EVEND)
 end
 
 """
@@ -5039,7 +5080,8 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     irc > 0 ? (_algcmp_rpt(s, irc); errgro!(s, 12)) : (ast = _ev_resolve_consts(s, ast))
     op_if!(s)
     acts = ScheduledActivity[]; items = Pair{Symbol,Any}[]
-    s.control.ev_open = EvOpen(cond, irc > 0 ? nothing : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing])
+    s.control.ev_open = EvOpen(cond, irc > 0 ? nothing : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing],
+                                  [EvLeg(acts, items, nothing, nothing)])
     s.control.lopevn = true
     return
 end
@@ -5064,7 +5106,10 @@ function _ev_leg!(s::StandState, ev, rec::KeywordRecord, kr::KeywordReader)
     op_then!(s)
     ke(s, "(/A8,'   ACTIVITIES WHICH FOLLOW WILL NOT BE ','SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE ','LOGICAL EXPRESSION IS TRUE).')", _a8(rec.name))
     if rec.parms_field <= 0
-        rec.present[1] && ke(s, "(T12,'BRANCH WEIGHT MULTIPLIER = ',F12.5)", rec.values[1])
+        if rec.present[1]
+            ke(s, "(T12,'BRANCH WEIGHT MULTIPLIER = ',F12.5)", rec.values[1])
+            ev.legs[end].weight = rec.values[1]
+        end
         return
     end
     txt = uppercase(join(rpad.(first.(rec.fields[rec.parms_field:min(7, length(rec.fields))], 10), 10)))
@@ -5082,9 +5127,9 @@ function _ev_leg!(s::StandState, ev, rec::KeywordRecord, kr::KeywordReader)
         rpt(s, "(T12,A)", String(r))
         amp || break
     end
-    _, irc, leaves = ev_compile(rstrip(String(cx)))
+    ast, irc, leaves = ev_compile(rstrip(String(cx)))
     for l in leaves; _ev_register_unknown!(s, l); end
-    irc > 0 && (_algcmp_rpt(s, irc); errgro!(s, 12))
+    irc > 0 ? (_algcmp_rpt(s, irc); errgro!(s, 12)) : (ev.legs[end].weight = _ev_resolve_consts(s, ast))
     return
 end
 
@@ -5095,7 +5140,8 @@ function _ev_alsotry!(s::StandState, kr::KeywordReader, rec::KeywordRecord)
     ev = s.control.ev_open
     (ev === nothing || ev.nlegs <= 0) && (kerr!(s, 16; irecnt = kr.record_count); return)
     push!(ev.leg_labels, nothing)
-    ev.sink_acts = ScheduledActivity[]; ev.sink_items = Pair{Symbol,Any}[]   # a discarded alternative group
+    ev.sink_acts = ScheduledActivity[]; ev.sink_items = Pair{Symbol,Any}[]   # an alternative group: only PPE schedules it
+    push!(ev.legs, EvLeg(ev.sink_acts, ev.sink_items, nothing, nothing))
     _ev_leg!(s, ev, rec, kr)
     return
 end
@@ -5120,8 +5166,9 @@ function _ev_close!(s::StandState, kwd::AbstractString = "")
         op_endif!(s); ke(s, "(/A8,'   ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.')", _a8(kwd))
     end
     ev.ast === nothing && return                        # the condition did not compile (FVS12 at the IF)
+    for (l, g) in zip(ev.legs, ev.leg_labels); l.label = g; end
     push!(s.control.conditionals,
-          ConditionalActivity(ev.ast, ev.acts, ev.cond, ev.leg_labels[1], ev.items, ev.iwait, Int32(-1)))
+          ConditionalActivity(ev.ast, ev.acts, ev.cond, ev.leg_labels[1], ev.items, ev.iwait, Int32(-1), ev.legs))
     return
 end
 
@@ -5253,8 +5300,7 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
     if kw == "SIMFIRE"
         # The SIMFIRE activity exists (dated) from now on — the cycle's fire bookkeeping sees it before FMBURN's OPGET
         # evaluates its PRMS: a placeholder (NaN wind, the PARMS sequence number) that `_parms_store!` fills.
-        fyear = (1 <= idt <= MAXCYC && !s.control.lopevn) ? Int(cycle_year_at(s.control, idt - 1)) : Int(idt)
-        push!(s.fire.fire_schedule, (Float32(fyear), NaN32, Float32(s.control.acts.seq), 0f0, 0f0, 0f0, 0f0))
+        push!(s.fire.fire_schedule, (Float32(idt), NaN32, Float32(s.control.acts.seq), 0f0, 0f0, 0f0, 0f0))
         _fire_sync!(s.fire)
     end
     return
@@ -5468,10 +5514,10 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "MORTMSB";  kw_mortmsb!(s, rec)       # alternate "mature-stand breakup" mortality (msbmrt.f)
     elseif kw == "RDIN" && rd_extension_linked(s.variant); kw_rdin!(s, rec, kr)   # Western Root Disease (WRD) block (RRTYPE/RRINIT/SAREA/… → s.root_disease); exrd.f-stub builds fall through
     elseif kw == "DFB";      kw_dfbin!(s, rec, kr)     # Douglas-fir Beetle block (keywds.f opt 100; MANSTART/MANSCHED/OLENGTH/EXYRMORT/… → s.dfb + gated DFBDRV mortality seam)
-    elseif kw == "DFTM";     kw_dftmin!(s, rec, kr)    # Douglas-fir Tussock Moth block (keywds.f opt 7; REPORT/NUMCLASS/MANSTART/RANSCHED/PROBMETH/… → s.dftm; rejected with FVS11 as live does, except in with_disabled_insects)
+    elseif kw == "DFTM";     kw_dftmin!(s, rec, kr)    # Douglas-fir Tussock Moth block (keywds.f opt 7; REPORT/NUMCLASS/MANSTART/RANSCHED/PROBMETH/… → s.dftm)
     elseif kw == "BRUST";    kw_brin!(s, rec, kr)      # White Pine Blister Rust block (keywds.f opt 75; PRUNE/EXCISE/RUSTINDX/BRSEED/CANKDATA/… → s.wpbr; wpbr.jl)
     elseif kw == "MPB";      kw_mpbin!(s, rec, kr)      # Mountain Pine Beetle block (keywds.f 'MPB'; MPBSTART/POPDYN/INITMORT/QVALUES/… → s.mpb + gated Cole rate-of-loss mortality seam)
-    elseif kw == "WSBW";     kw_wsbwe!(s, rec, kr)      # Western Spruce Budworm block (keywds.f opt 8 'WSBW'; DEFOL/GENDEFOL/OBSCHED/DAMAGE/… → s.wsbwe; GENDEFOL and SETPRBIO rejected)
+    elseif kw == "WSBW";     kw_wsbwe!(s, rec, kr)      # Western Spruce Budworm block (keywds.f opt 8 'WSBW'; DEFOL/GENDEFOL/OBSCHED/DAMAGE/… → s.wsbwe)
     elseif kw == "COVER";    kw_coverin!(s, rec, kr)    # COVER understory/canopy-cover block (keywds.f opt 46 → CVIN; CANOPY/SHRUBS/COVER/… → s.cover; REPORT-ONLY, INERT for growth/mort)
     elseif kw == "BMIN";     kw_wwpbin!(s, rec, kr)     # Westwide Pine Beetle stand-level block (keywds.f opt 126; MAINOUT/TREEOUT/BKPOUT/VOLOUT/END → s.wwpb; rejected with FVS11, except in with_disabled_insects)
     elseif kw == "MISTOE";   kw_mistoe!(s, rec); s.control.dm_block_open = true  # BC NEWSPRED/NISI dwarf-mistletoe (#196): activate DM extension

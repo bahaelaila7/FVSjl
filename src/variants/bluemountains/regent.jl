@@ -140,6 +140,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
     ab = BM_RG_AB
     pctred = ab[1] + xd*(ab[2] + xd*(ab[3] + xd*(ab[4] + xd*(ab[5] + xd*ab[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    nbf = ppe_regt_pol(s, avh, ab, relden)                # PPE NBDENEFF, bm/regent.f:352 (2014)
     # TRIPLING (bm/regent.f:288 label 2 … :634-637 `L=L+1; K=ITRN+2*I-2+L; GO TO 2`): on a tripling cycle each
     # small-tree record is grown THREE times — central (L=0), upper copy (L=1, K=ITRN+2I-1 → stash U) and lower
     # copy (L=2, K=ITRN+2I → stash L) — and every pass re-enters label 2, so each draws its OWN ZZRAN (label 3,
@@ -201,7 +202,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
                     (zzran <= 0.5f0 && zzran >= -2.0f0) && break
                 end
             end
-            htgr = (htgr0 + zzran * 0.1f0) * xrhgro * scale   # bm/regent.f:359 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE — NO floor on HTGR here:
+            htgr = (htgr0 + zzran * 0.1f0) * xrhgro * scale * nbf   # bm/regent.f:359 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE — NO floor on HTGR here:
             # FVS floors only the BLENDED HTG(K) (:375-376). A pre-blend HTGR≥0.1 floor over-grew suppressed small
             # trees in the XMIN..XMAX blend band (302098779489998 GF D2.1: live HTGR −0.007 ⇒ HTG 0.1194; jl 0.2211).
             # HTG(K) of a copy = HTGF's TEMHTG capped against the copy's future slot (htgf_triple_cap!)
@@ -343,6 +344,7 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     ab = BM_RG_AB
     pctred = ab[1] + xd*(ab[2] + xd*(ab[3] + xd*(ab[4] + xd*(ab[5] + xd*ab[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    nbf = ppe_regt_pol(s, avht, ab, ccf)                  # PPE NBDENEFF
     newidx = sort(collect((nstart+1):t.n); by = i -> (Int(t.species[i]), i))   # SPESRT species-then-record
     @inbounds for i in newidx
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -386,7 +388,7 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             end
         end
         xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s))   # regent.f:168,225 XRHGRO (REGHMULT)
-        htgr = (htgr + zzran * 0.1f0) * xrhgro * bscale  # regent.f:359 ·XRHGRO·SCALE; birth-cycle subperiod
+        htgr = (htgr + zzran * 0.1f0) * xrhgro * bscale * nbf  # regent.f:359 ·XRHGRO·SCALE; birth-cycle subperiod
         htg = htgr; htg < 0.1f0 && (htg = 0.1f0)          # regent.f:369 LESTB ⇒ XWT=0; :376 HTG<.1 ⇒ .1
         hk = h + htg
         t.ht_growth[i] = htg                          # REGENT(LESTB) leaves HT; bm/esgent.f adds HTG·WK4 below

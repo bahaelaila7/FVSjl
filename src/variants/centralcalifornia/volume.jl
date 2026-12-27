@@ -133,7 +133,7 @@ function compute_volumes_ca!(s::StandState)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
-        bfok = west_bf_ok(c, sp, d)                     # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                     # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bf = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
         # vols.f CFTOPK/BFTOPK broken-top trim — was missing on CA (R6 DF trc49 D15.9: jl 53.8 vs live 40.2 cuft).
         tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, merch; sc = s.scratch)

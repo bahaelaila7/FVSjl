@@ -307,7 +307,7 @@ function ak_esxcsh(sp::Int, xsite::Float32)::Float32
 end
 
 
-_ak_act_date(s::StandState, a) = (0 < Int(a.year) < 1000) ? Int(cycle_year_at(s.control, Int(a.year) - 1)) : Int(a.year)
+_ak_act_date(s::StandState, a) = (0 < Int(a.year) < 1000) ? Int(expn_year(s.control, a.year)) : Int(a.year)
 # OPFIND "this cycle": dates in [IY(ICYC), IY(ICYC+1)); cycle 1 also collects any earlier (pre-inventory) date.
 @inline _ak_in_cycle(d::Integer, icyc::Integer, year::Integer, next_year::Integer) =
     (icyc == 1 ? d < next_year : year <= d < next_year)
@@ -430,7 +430,7 @@ function _ak_dense_stats(s::StandState, st, nofspe::Int)
             xm > 0f0 && (prda[ip] += (pr * fpow(d / 10f0, 1.605f0) * pi_f / gross) / xm)
         end
     end
-    return baaa, ptpaa, prda, pccf, over
+    return ppe_baaa!(s, baaa), ptpaa, prda, ppe_pccf!(s, pccf), over
 end
 
 """
@@ -1121,6 +1121,6 @@ function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::
     t.iestat[n] = iestat
     t.tree_id[n] = Int32(AK_ES_IDCMP1 + itmp + n)
     t.sort_key[n] = Float64(n)
-    t.history[n] = Int32(0); t.cut_code[n] = Int32(0)
+    t.history[n] = Int32(0); t.cut_code[n] = t.stale_cut[n]
     return n
 end

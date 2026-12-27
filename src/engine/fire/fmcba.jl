@@ -366,7 +366,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # the dead pool is reused by the first-year dead-fuel block below.
     so_ini = nothing
     if s.variant isa SouthCentralOregon
-        _cls = Int(structure_class(s).class)               # FMSSTAGE IFMST
+        _cls = Int(structure_class(s; ffe = true).class)               # FMSSTAGE IFMST
         _issx = _cls; _logmod = 1
         if _issx == 0
             _issx = 1; _logmod = 2                          # bare/unclassified ⇒ SI + regenerated logging model

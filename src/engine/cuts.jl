@@ -162,6 +162,10 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
         @inbounds for i in 1:n; t.tpa[i] <= 1f-10 && (any = true; break); end
         if any && n <= length(d.point_bal)
             copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
+            if s.control.cycle > 0                           # the sums over the shorter list would round differently
+                point_density!(s)
+                d.dense_stale = vcat(Float32[stand_ba(s), stand_top_height(s), stand_qmd(s), stand_ccf(s), stand_tprob(s)], d.point_ba, d.point_ccf, d.point_tpa)
+            end
         end
     end
     svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)
@@ -170,6 +174,9 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     r = tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
     _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
     t.n < n0 && mr_ifst!(s)                                  # cuts.f:276
+    if save_ptbal && d.ptbal_stale_n > 0 && t.n < n0
+        resize!(d.pct_stale, t.n); copyto!(d.pct_stale, 1, t.crown_ratio, 1, t.n)
+    end
     t.n < n0 && (d.ind_resorted = true)                      # cuts.f:301-302 IND re-sort after an IVAC>0 TREDEL
     return r
 end
@@ -250,8 +257,8 @@ function _yardloss_in_force!(s::StandState, acts, im::Integer, yr::Int32)
 end
 
 # ICFLAGs of the cut METHODS cuts! applies (cuts.f GO TO (150,200,…) dispatch): THINAUTO 1, BTA/ATA/BBA/ABA 3-6, THINPRSC 7,
-# THINDBH 8, THINSDI 10, THINCC 11, THINHT 12, THINMIST 13, THINRDEN 14, THINPT 15, THINRDSL 16, THINQFA 17.
-const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1),
+# THINDBH 8, xSALVAGE 9 (works as THINPRSC; the tussock moth schedules it), THINSDI 10, THINCC 11, THINHT 12, THINMIST 13, THINRDEN 14, THINPT 15, THINRDSL 16, THINQFA 17.
+const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(9), Int32(10), Int32(12), Int32(14), Int32(1),
                            Int32(11), Int32(17), Int32(15), Int32(16), Int32(13))
 
 function cuts!(s::StandState; fint::Float32 = 5f0)
@@ -389,11 +396,11 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     fvscyc = Int(s.control.cycle) + 1
     acts = ScheduledActivity[a for a in sched
                              if opcycl_hit(s.control, a.year, yr, ce) || (a.icflag == Int32(1) && (a.year < 1000 ? fvscyc >= a.year : a.year < ce)) ||
-                                (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
+                                (0 < Int(a.year) < 1000 && opexpn_due(s.control, Int(a.year), yr, ce, fvscyc))]
     # opexpn.f:50-100: a base activity dated ≤ 0 (a non-blank 0 date field) is copied into EVERY cycle, dated IY(ICYC) and
     # sequenced after every original (ISEQ = its copy slot) — MEASURED FVSie_up THINBBA 0.0: thinned 2007 and 2017.
     for a in sched
-        (Int(a.year) <= 0 && a.icflag != Int32(1)) &&      # (THINAUTO's recurring clause already has it)
+        (Int(a.year) <= 0 && a.icflag != Int32(1) && opexpn_due(s.control, 0, yr, ce, fvscyc)) &&      # (THINAUTO's recurring clause already has it)
             push!(acts, ScheduledActivity(yr, a.icflag, a.params, a.aux))
     end
     # cuts.f:392-398 + :1850: any other cut method due this cycle (activities 223-237) sets LNOAUT, which suppresses THINAUTO.
@@ -515,7 +522,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true; icut = unsafe_trunc(Int32, act.params[6]))   # cuts.f:791, :797
         # each method makes its trial cut (DO 1100) on the WK4 the previous ones left; nothing is removed until DO 1700
         (ic == Int32(8) || ic == Int32(12)) ? _thindbh!(s, act) : # DBH-class / HT-class residual
-            ic == Int32(7)  ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
+            (ic == Int32(7) || ic == Int32(9)) ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
             ic == Int32(10) ? _thin_sdi!(s, act) :                     # THINSDI (Zeide target SDI)
             ic == Int32(14) ? _thin_rden!(s, act) :                    # THINRDEN (Curtis RD)
             ic == Int32(16) ? _thin_rdsl!(s, act) :                    # THINRDSL (SILVAH RD, NE only)
@@ -561,7 +568,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
         (s.svs === nothing || !tcut_pos) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
-        rem = _cuts_pctile_removals!(s)             # ONTREM(7)/OCVREM(7)/OMCREM(7)/OSCREM(7)/OBFREM(7) (cuts.f:1772-1786)
+        # cuts.f:1535: with TCUT ≤ 0 CUTS leaves before PCTILE and DIST (a DIST would use up IFST = 1 and take its sample
+        # trees from a removal of zero)
+        tcut_pos && (rem = _cuts_pctile_removals!(s))   # ONTREM(7)/OCVREM(7)/OMCREM(7)/OSCREM(7)/OBFREM(7) (cuts.f:1772-1786)
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
             n0 = s.trees.n
@@ -606,7 +615,7 @@ end
 
 # SPECPREF (cuts.f label_1200): set the per-species cut preference IORDER (added to
 # the RDPSRT priority, so a higher value ⇒ that species is removed first). params[1]
-# = species (>0 single, 0 all, <0 group via SPGROUP — group path pending), params[2]
+# = species (>0 single, 0 all, <0 SPGROUP group), params[2]
 # = preference value.
 function _apply_specpref!(s::StandState, act::ScheduledActivity)
     isp = unsafe_trunc(Int, act.params[1]); pref = unsafe_trunc(Int32, act.params[2])   # IFIX / INT

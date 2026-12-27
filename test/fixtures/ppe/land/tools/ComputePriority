@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+# reads PPE_FFESelData.txt; the priority of a stand is its potential for torching: top height minus crown base height, plus load
+import csv,shutil,glob
+r=list(csv.reader(open('PPE_FFESelData.txt'),skipinitialspace=True)); seen={}
+shutil.copy('PPE_FFESelData.txt','sel_%d.txt'%len(glob.glob('sel_*.txt')))
+for x in r[1:]:
+    if x[2]=='1' and x[0] not in seen: seen[x[0]]=float(x[6])-float(x[3])+float(x[17])
+open('PPE_FFERdAccess.txt','w').write(''.join('%-26s   %10.2f\n'%(k,v) for k,v in seen.items() if k!='STAND2')+'-999\n')

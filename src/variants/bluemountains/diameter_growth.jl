@@ -81,6 +81,7 @@ function dgf!(s::StandState, ::BlueMountains)
     ba = p.basal_area
     alba = ba > 0f0 ? flog(ba) : 0f0                              # dgf.f:370 ALOG(BA)
     rmai = bm_rmai(p)                                           # maical.f RMAI=ADJMAI(ISPNUM(ISISP),SITEAR(ISISP),10) ≤128 (CRATET) — WP(sp1) DDSL term (dgf.f:417)
+    nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -145,6 +146,10 @@ function dgf!(s::StandState, ::BlueMountains)
             dds = conspp + BM_DGLD[sp] * ald + cr * (BM_DGCR[sp] + cr * BM_DGCRSQ[sp]) +
                   c.dg_dsq[sp] * d * d + BM_DGDBAL[sp] * bal / flog(d + 1f0) +
                   BM_DGPCCF[sp] * pccf + BM_DGLBA[sp] * flog(ba) + BM_DGBAL[sp] * bal + BM_DGBA[sp] * ba
+        end
+        if nb !== nothing
+            sp == 6 && dds < -9.21f0 && (dds = -9.21f0)
+            dds += nb[i]
         end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds

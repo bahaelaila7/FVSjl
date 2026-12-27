@@ -12,15 +12,9 @@
 #   * rd_active                      (rd/rdatv.f gate  L = RRTINV .OR. RRMAN)
 #   * root_disease_setup! / _mn2! / _treg!  — the fvs.f/grincr.f/gradd.f engine seams,
 #                                     wired GATED + INERT (early-return unless active);
-#                                     the per-cycle MORTALITY body is Chunk 0 (pending).
-#
-# NOT in this file (Chunk 0 and later — deliberately deferred, see the port report):
-#   * rdblk1.f host-species coefficient tables (HABFAC/PKILLS/PNINF/PCOLO/DECFN/…)
-#   * rdsetp/rdinoc/rdarea/rdinf/rdmort/rdend/rdgrow mortality + growth-loss bodies
-#   * the RD RNG (rdrani/rdrann/rdranp) + random center placement (rdcloc)
-# These require a bit-exact FVS growth baseline for validation, which the KT engine
-# does not yet provide for the reference stand (a cornered growth straddle exceeds
-# the RD mortality signal). See docs and the port report for the measured boundary.
+#                                     the cycle work is in the rd_* functions further down.
+#   * the rdblk1.f tables, the RD random numbers (rdrani/rdrann/rdranp), the center, spread, infection, mortality and
+#     growth routines (rdsetp, rdcloc, rdinoc, rdarea, rdinf, rdmort, rdend, rdgrow, ...) and the reports.
 #
 # All references are to /workspace/ForestVegetationSimulator/rd/.
 
@@ -356,8 +350,8 @@ const _RD_TYPE_CHAR = ("P", "S", "A", "W") # CHTYPE (rd/rdpr.f DATA CHTYPE/'P','
 # The same call writes RDPR's general-report summary table (rdpr.f:111-139 head at ISTEP 1 + GETID(IDRDOUT(1)); FORMAT
 # 2098 rows for a diseased type, 2199 when the area just vanished, a 130-dash line after the types when one 2098 row was
 # written and MINRR ≠ MAXRR), RDDOUT's detail table first when RRDOUT is on (rdpr.f:107), and with RRECHO a FORMAT 4099
-# record per type to unit IRGEN(2). (rdpr.f:134-137's combined-pest LXNOTE note needs an MPB/DFB keyword block in the same
-# run, whose own .out tables FVSjl does not write: not ported.)
+# record per type to unit IRGEN(2). (rdpr.f:134-137 never prints its note on combined pest models: only mpbin.f and
+# dfbin.f call TXNOTE, each for its own LXNOTE; RDCOM's is never set.)
 function rd_pr!(rd::RootDiseaseState, s::StandState, yr::Integer, iage::Integer)
     d = rd.driver::RDDriver
     lm = _rd_lmtric(s)
@@ -1634,9 +1628,8 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
                 xe(s, :rdin, 1921, r.name, rd.ircomp)
             end
         elseif k == "RSEED"                 # rd/rdin.f option 25 — reseed the RD RNG
-            # ARRAY(1)==0 ⇒ GETSED clock-seed (non-deterministic; out of scope).
-            if r.present[1] && r.values[1] != 0.0f0
-                rd.dseed = Float64(r.values[1])
+            if r.present[1]                 # rdin.f:2130-2131: 0 asks GETSED for a seed from the clock
+                rd.dseed = Float64(r.values[1] == 0f0 ? getsed() : r.values[1])
                 rd_rani!(rd, rd.dseed)      # RDMN1(1) reseeds from DSEED after parse
             end
             xe(s, :rdin, 2501, r.name, Float32(rd.dseed))
@@ -2766,12 +2759,8 @@ end
 # SArea 100; the instrumented .sum stayed byte-identical to FVSkt_clean). Driving the
 # kernel with the oracle's dumped entry state reproduces every exit value bit-exact.
 #
-# SCOPE BOUNDARY (see the port report): this is the mortality KERNEL. The ENTRY state
-# it consumes is produced upstream by the full RDCNTL spread chain (RDINSD inside-patch
-# aging into slot IT=ISTEP,IP=1 + RDINF new-infection into slot IT=ISTEP,IP=2, driven
-# by RDSPRD/RDAREA center growth), and the RRKILL it produces is applied to the .sum by
-# RDEND/RDGROW downstream — those remain later sub-chunks. RDSTP/RDSSIZ stump-list
-# bookkeeping (feeds next cycle's RDSHRK, not the RRKILL signal) is likewise deferred.
+# This is the mortality kernel. The state it reads comes from RDCNTL (RDINSD inside-patch aging into slot IT=ISTEP,IP=1
+# + RDINF new infection into slot IT=ISTEP,IP=2, driven by RDSPRD/RDAREA); RDEND/RDGROW apply its RRKILL.
 # -----------------------------------------------------------------------------
 
 # rd/rdinit.f spore-model per-disease defaults (no spore centers in the turnkey path,
@@ -4891,7 +4880,7 @@ function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::
         _rd_cent!(rd, d, irrsp, 1.0f0)
         rd_area!(rd, false)
     end
-    op_add!(s, trunc(Int, rd.agecur), 2402, trunc(Int, rd.agecur), (1f0, 3f0, 4f0); rank = 100)      # :304-308 PINSET, NNCENT, IRGEN(1) (rdinit.f)
+    op_add!(s, trunc(Int, rd.agecur), 2402, trunc(Int, rd.agecur), (1f0, 3f0, 4f0))      # :304-308 PINSET, NNCENT, IRGEN(1) (rdinit.f)
     if rd.inflag == 3                                                # :416-427
         rd.inflag = Int32(1)
         irg = icyc + 4
@@ -5425,11 +5414,13 @@ function root_disease_setup!(s::StandState)
     # inventory .sum row and tree list (fvs.f:340 PRTRLS(1)), so jl defers it to the first cycle start (rd_mn1_compress!).
     if !rd.rrtinv && s.trees.n > RD_IRRTRE && sum(rd.parea) != 0f0
         rd.setp_deferred = true
+        mr_rdtout!(s)                               # rdmn1.f:80 (RDMN1(1), before RDSETP)
         return nothing
     end
     # RDSETP → RDCLOC/RDAREA (center placement) + RDIPRP + per-record PROBI/PROBIU/
     # FPROB/PROPI + RDINOC(true) — the initial-infection state (LSTART, ISTEP=1).
     rd_setp!(rd, s)
+    mr_rdtout!(s)                                   # rdmn1.f:80: before RDSETP, which writes nothing and leaves RDDAM's and STREAD's lists
     rd.driver = rd_build_driver!(rd, s.trees.n)     # 3-D PROBI/PROPI + stump lists
     rd.icyc = Int32(0)
     # rdmn1.f:31-37 RRTREIN: RDSETP ran at RDMN1(1); RDMN1(2) then COMPRS(IRCOMP, 0.5) when ITRN > IRCOMP (RDCMPR merges

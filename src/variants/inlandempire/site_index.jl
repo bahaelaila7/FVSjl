@@ -7,9 +7,8 @@
 #   SITEAR (per-sp) -> p.sp_site_index   (ie/sitset.f: MAPSIT(ITYPE,sp) default when 0)
 # Also sets IGL (geo-location) -> p.geo_location and the SDImax defaults (BAMAXA/SDIDEF).
 #
-# habtyp NUMERIC path only (STDINFO habitat code): the PVREF plant-association-reference
-# crosswalk + HBDECD Region-6 plant-community decode are deferred (fire only for CPVREF /
-# R6 inputs). Validated: kod=570 -> ITYPE=17, forest 118 -> IFOR=11 (live FVSie iet01).
+# This is habtyp's numeric path (STDINFO habitat code); the PVREF crosswalk and the HBDECD decode of plant-community
+# codes are in the shared habitat readers. Validated: kod=570 -> ITYPE=17, forest 118 -> IFOR=11 (live FVSie iet01).
 # =============================================================================
 
 # ie/habtyp.f + ie/blkdat.f JTYPE(95): habitat-code brackets (identical to KT_JTYPE).

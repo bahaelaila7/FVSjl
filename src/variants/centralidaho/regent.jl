@@ -247,7 +247,9 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
                 sp == 14 && (vigor = 1.0f0 - (1.0f0 - vigor) / 3.0f0)
                 htgrl = pothtg * pctred * vigor * con
             end
-            h2 = civar ? h1 + htgrl * scale * xrhgro * con :
+            nbx = civar ? ppe_regt_ci(s, sp == 9 ? ptbaa : ba, tbal, relht * CI_RG_HTBA[sp], sp == 9 ? CI_RG_PTBA[sp] : CI_RG_STBA[sp],
+                                      CI_RG_PBAL[sp] + CI_RG_BAL[sp]) : 0f0      # PPE NBDENEFF, ci/regent.f:728-744 (2014)
+            h2 = civar ? h1 + htgrl * scale * xrhgro * con + nbx :
                  ttvar ? h1 + htgrl * scale * xrhgro * con * wk4(i) : h1 + htgrl * scale * xrhgro
             wk3[i] = h2
             # UPDATE DENSITY FOR NEXT SUBCYCLE (:717-781)

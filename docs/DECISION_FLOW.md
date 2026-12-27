@@ -97,5 +97,5 @@ To test a branch: find the keyword that switches it on, make a small case with i
 
 - FVS's main text report (`.out`, routines such as `GENPRT`, `DISPLY`, `PRTRLS`) is not written yet, except for the carbon, cover and
   root disease tables that `run_keyfile(…; output = :out)` returns. It is planned in phase 4 ([ROADMAP.md](ROADMAP.md)).
-- The insect models that FVSjl rejects, as live FVS does: `DFTM`, `BMIN`, and `POPDYN`, `GENDEFOL`, `SETPRBIO`.
-- Landscape runs (PPE) have their own loop over stands, in `src/engine/ppe_landscape.jl`.
+- The westwide pine beetle (`BMIN`), which runs only in landscape runs; elsewhere FVSjl rejects it as live FVS does.
+- Landscape runs (PPE) have their own loop over stands, in `src/engine/ppe_run.jl`.

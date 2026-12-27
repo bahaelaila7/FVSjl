@@ -43,34 +43,33 @@ ext_stub_keywords(::BritishColumbia) = ("COVER", "ECON", "FERTILIZ")
 ext_stub_keywords(::Union{CentralCalifornia,OregonCoast,Olympic}) = ("RDIN",)
 ext_stub_keywords(::AbstractVariant) = ()
 
-# Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs the ones whose FVS code was found correct
-# (DFB, BRUST, MPB rate-of-loss, WSBW DEFOL) in the variants FVS last linked them in (`linked_insects`) and follows live's rejection
-# (FVS11, block unread) elsewhere, and for
-# those that are defective or untested in FVS: DFTM (Douglas-fir tussock moth), BMIN (Westwide Pine Beetle; exbm.f BMIN itself
-# stops live, it writes to an unopened unit), and the options POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW; bwesit.f:60 takes SETPRBIO's
-# 2-year and remaining values for the 1- and 2-year ones and the remaining one from whatever WK3(6) holds).
-# docs/FVS_SOURCE_BUGS.md "Insect models". The ported code stays reachable through `with_disabled_insects`.
-disabled_insect_keywords(s) = s.control.insects_all ? () : ("DFTM", "BMIN")
+# Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs the models in the variants FVS last linked them in
+# (`linked_insects`), DFTM, POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW) with the repairs of docs/patches/insects_*.patch, and follows live's rejection (FVS11,
+# block unread) elsewhere and for BMIN (Westwide Pine Beetle), which needs the landscape module and whose stub (exbm.f) stops live.
+# docs/FVS_SOURCE_BUGS.md "Insect models".
+# In a landscape run BMIN is read in a variant that had a program with the beetle, and DFTM is rejected: every program of 2014 linked its stub.
+disabled_insect_keywords(s) = s.control.insects_all ? () : s.control.ev_x.ppe === nothing ? ("BMIN",) :
+    wwpb_ppe_linked(s.variant) ? ("DFTM",) : ("DFTM", "BMIN")
 
 # The insect and rust models by variant, from the last programs that had them: the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC
 # the 2012 FVSbcc list. The other variants never had one: their host-species maps do not exist in FVS.
-linked_insects(::Union{BlueMountains,CentralIdaho,EastCascades,Teton}) = ("DFB", "MPB", "WSBW")
-linked_insects(::InlandEmpire)       = ("DFB", "MPB", "BRUST")
-linked_insects(::Utah)               = ("DFB", "MPB")
+linked_insects(::Union{BlueMountains,EastCascades,Teton}) = ("DFB", "MPB", "WSBW", "DFTM")
+linked_insects(::CentralIdaho)       = ("DFB", "MPB", "WSBW")
+linked_insects(::InlandEmpire)       = ("DFB", "MPB", "BRUST", "DFTM")
+linked_insects(::Utah)               = ("DFB", "MPB", "DFTM")
 linked_insects(::PacificNorthwest)   = ("DFB",)
 linked_insects(::CentralRockies)     = ("MPB", "BRUST")
-linked_insects(::EasternMontana)     = ("MPB", "WSBW")
+linked_insects(::EasternMontana)     = ("MPB", "WSBW", "DFTM")
 linked_insects(::Kootenai)           = ("MPB",)
-linked_insects(::SouthCentralOregon) = ("MPB", "WSBW", "BRUST")
+linked_insects(::SouthCentralOregon) = ("MPB", "WSBW", "BRUST", "DFTM")
 linked_insects(::BritishColumbia)    = ("DFB", "WSBW")
 linked_insects(::AbstractVariant)    = ()
-unlinked_insect(s, kw) = kw in ("DFB", "MPB", "BRUST", "WSBW") && !s.control.insects_all && !(kw in linked_insects(s.variant))
+unlinked_insect(s, kw) = kw in ("DFB", "MPB", "BRUST", "WSBW", "DFTM") && !s.control.insects_all && !(kw in linked_insects(s.variant))
 
 """
     with_disabled_insects(f)
 
-Run `f()` with the insect models that FVSjl rejects by default (DFTM, BMIN, MPB POPDYN, WSBW GENDEFOL and SETPRBIO) switched on, for tests of the
-ported code. Applies to every stand the current task reads inside `f`.
+Run `f()` with BMIN and every insect model in every variant switched on, for the landscape module and tests of the ported code. Applies to every stand the current task reads inside `f`.
 """
 with_disabled_insects(f) = task_local_storage(f, :fvsjl_disabled_insects, true)
 

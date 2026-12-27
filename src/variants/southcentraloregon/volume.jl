@@ -114,7 +114,7 @@ function compute_volumes_so!(s::StandState)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
-        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bf = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
         # vols.f CFTOPK/BFTOPK: a broken/killed top's NORMHT volume is trimmed back to the break (was missing ⇒
         # every top-killed SO tree kept its full-height volume; measured vs FVSso_g16 treelist, DF trc49 13.3→13.1).

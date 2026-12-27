@@ -26,7 +26,7 @@ def names(met):
     kt=lambda p,n='TABLE': data(p,n)
     return {2:kt('base/keywds.f'),3:kt(e+'estb/esin.f'),4:kt('dftm/dftmin.f'),5:kt('lpmpb/mpbin.f'),6:kt('covr/cvin.f'),
       7:kt(e+'dbsqlite/dbsin.f','TABLEME'),8:kt(('metric/clim/clin.f' if met else 'clim/base/clin.f')),10:kt('wpbr/brin.f'),
-      11:kt('metric/newmist/misin.f' if met else 'mistoe/misin.f'),13:kt('dfb/dfbin.f'),12:kt('wsbwe/bwebk.f'),14:kt('wwpb/bmppin.f'),15:kt(e+'rd/rdin.f'),16:kt(('metric/fire/base/fmin.f' if met else 'fire/base/fmin.f')),
+      11:kt('metric/newmist/misin.f' if met else 'mistoe/misin.f'),13:kt('dfb/dfbin.f'),12:kt('wsbwe/bwebk.f'),14:kt('wwpb/bmin.f'),15:kt(e+'rd/rdin.f'),16:kt(('metric/fire/base/fmin.f' if met else 'fire/base/fmin.f')),
       17:['PRETEND ','SEVSTART','SPECCST ','SPECRVN ','STRTECON']}
 TAB2=['CMPU','BASE','ESTB','DFTM','MPB ','COVR','DBS ','CLIM','    ','RUST','MIST','WSBE','DFB ','WPBM','RDIS','FIRE','ECON']
 GO=[42,42,43,44,45,46,47,48,49,52,53,54,55,56,57,58,59]

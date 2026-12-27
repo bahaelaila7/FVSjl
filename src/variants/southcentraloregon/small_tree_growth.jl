@@ -210,6 +210,7 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
     pctred = SO_RG_AB[1] + xden*(SO_RG_AB[2] + xden*(SO_RG_AB[3] + xden*(SO_RG_AB[4] +
              xden*(SO_RG_AB[5] + xden*SO_RG_AB[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    nbf = ppe_regt_pol(s, avh, SO_RG_AB, relden)          # PPE NBDENEFF, so/regent.f:399 (2014)
     trip = stash !== nothing && !isempty(stash.dgU)
     yr_now = current_cycle_year(s)                         # so/regent.f MULTS(3/6, IY(ICYC))
     # so/regent.f:232-269 is SPECIES-MAJOR (DO 30 ISPC … I=IND1(I3)); the per-tree ZZRAN draw must follow it.
@@ -266,7 +267,7 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
                     (zzran <= 0.5f0 && zzran >= -2.0f0) && break
                 end
             end
-            htgr = (htgr0 + zzran*0.1f0) * xrhgro * scale
+            htgr = (htgr0 + zzran*0.1f0) * xrhgro * scale * nbf
             # --- blend small & large tree HTG ---
             htg = htgr*(1f0 - xwt) + xwt*lthg
             htg < 0.1f0 && (htg = 0.1f0)
@@ -387,6 +388,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
     pctred = SO_RG_AB[1] + xden*(SO_RG_AB[2] + xden*(SO_RG_AB[3] + xden*(SO_RG_AB[4] +
              xden*(SO_RG_AB[5] + xden*SO_RG_AB[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    nbf = ppe_regt_pol(s, avht, SO_RG_AB, ccf)            # PPE NBDENEFF, so/regent.f:399 (2014)
     ifor = Int(p.forest_idx); dgsd = s.control.dg_sd
     yr_now = current_cycle_year(s)
     newidx = sort(collect((nstart + 1):t.n); by = i -> (Int(t.species[i]), i))   # esgent.f:49 SPESRT → IND1
@@ -443,7 +445,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
                     (zzran <= 0.5f0 && zzran >= -2.0f0) && break
                 end
             end
-            htgr = (htgr + zzran*0.1f0) * xrhgro * scale
+            htgr = (htgr + zzran*0.1f0) * xrhgro * scale * nbf
             htg = htgr; htg < 0.1f0 && (htg = 0.1f0)             # XWT=0 under LESTB (:394)
             cap = s.control.sp_size_cap[sp, 4]
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))

@@ -503,7 +503,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
                        spflg::Bool = true, ht1prd::Float32 = 0f0, ht2prd::Float32 = 0f0, clk::Bool = true)::Vector{Float32}
     # `clk` = false: VOLEQ(4:6) is not 'CLK' (ON, a DVEE number): mrules.f's default log rules. `spflg` = SPFLG of a prod-'01' call, `ht1prd`/`ht2prd` = merch heights given on entry (canada/on/varvol.f's second call).
     # `bftot`: vol[14] ← the separate board call's own TVOL(1) (NATCRS's BFMAX, fvsvol.f:484): the total cubic from BFSTMP
-    # (r9clark.f:222-228), not from the cubic call's STMP/SCFSTMP. (R9CLARK's own VOL(14), the stump volume, is not ported.)
+    # (r9clark.f:222-228), not from the cubic call's STMP/SCFSTMP. (R9CLARK's own VOL(14), the stump volume, is left out: fvsvol.f reads TVOL(1), (2), (4), (7) and (10) only.)
     # `log_ft3`/`log_bf` ← ECVOL (LOGDIA(I+1,1), LOGVOL(4|1,I)) of the cubic call / board call (`_r9_ecvol_logs!`).
     # `hts` (optional 3-slot buffer) ← [HT1PRD, HT2PRD, board HT1PRD] as r9clark.f returns them: HT1PRD = sawHt and
     # HT2PRD = plpHt after the MERCHL+TRIM+STUMP zeroing (r9clark.f:260-262, 320-322; HT1PRD stays 0 for prod '02'),

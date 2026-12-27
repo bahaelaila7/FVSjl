@@ -1,0 +1,156 @@
+# Landscape runs (run_landscape) against the reports of the reference programs, line by line.
+#
+# test/fixtures/ppe/land: <case>.key, and <case>.ref = the report that the landscape program of 2014 writes for it (make_goldens.py).
+# The stands grow alike in both, but FVS has changed since 2014 in things that are not part of PPE; `ppe_norm` takes them out of both reports:
+# version headings, volume equations and volumes, the wording of the SDI lines, the KEYDMP format. What is still different is listed per case.
+using Test, FVSjl
+isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_tools.jl"))
+
+@testset "PPE landscape runs, East Cascades" begin
+    # same report
+    # p1-p4 multistand policies: exact and inexact targets, two policies on overlapping sets, hierarchy, alternatives by label
+    # p6 GP lists; p7 MXCLRCUT, DEFCCUT, AREALOCS, NEIGHBOR; p8 RDACCESS, CMUNIT, NBDENEFF, management ids
+    # p9 a target of the landscape's own averages (AVBTPA, AVBBA, TOTALWT, MSPERIOD); m1-m3 three equal stands: m1 a clear cut of all, m2 the
+    # order of a tie and a split stand, m2 and m3 a credit that depends on SELECTED, m3 activities with AGPLABEL
+    # q2 output selection and grouping, labels and weights; q3 replications, automatic ids; q4 templates; q5 INTERACT, CYCLEAT
+    # q8 PAUSE; q8b RESTORE of that run; q10 events with branches in both phases
+    # t2 WSBWALL; t3 OPEN, ADDFILE
+    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "t2", "t3")
+        a, b = ppe_land_pair(c)
+        @test length(a) == length(b)
+        @test ppe_land_diff(a, b) == []
+    end
+    # p5: the weight of a branch by an expression. FVS keeps the expression of the stand before (IEVACT(,6) is never reset, evtact.f), so
+    # a weight of 200 appears where none was given, and the composite (total weight 204) follows (docs/FVS_SOURCE_BUGS.md).
+    a, b = ppe_land_pair("p5")
+    @test length(a) == length(b)
+    d = ppe_land_diff(a, b)
+    @test length(d) == PPE_P5_LINES && all(x -> occursin("0.2000000E+03", x[2]) || (startswith(x[2], "CMP") && occursin(" 204 ", x[2])), d)
+    # q1: a policy on volumes: the numbers that come from volumes differ, the order of the report does not
+    a, b = ppe_land_pair("q1")
+    @test length(a) == length(b)
+    vol(x) = [occursin(r"CUFT|BDFT", l) ? "" : occursin(r"^ {8,12}\d0 ", l) ? join(split(l)[3:end], ' ') : l for l in x]      # sample trees: the label is a volume class
+    @test ppe_words.(vol(a)) == ppe_words.(vol(b))
+    # t1: SYSTEM, CVOUTPUT, ENDFILE, CLOSE, PPSINIT and the NO... cards. FVS has changed crown widths since 2014 (today's program gives
+    # FVSjl's cover, areas and volumes for this stand), so the cover table's numbers are left out
+    a, b = ppe_land_pair("t1")
+    cov(x) = [startswith(l, "ROW ") && length(split(l)) == 8 ? join(split(l)[[1:4; 6:8]], ' ') : replace(l, "CLOSURE" => "COVER", r" +" => " ")
+              for l in x if !occursin(r"^ +(COVER|AREA|VOLUME) +\d", l)]
+    @test length(a) == length(b) && cov(a) == cov(b)
+    # CVNOHEAD's records with the inventory weight of the stand at the end (PPISN); without cover and crown areas
+    nh(p) = [l[1:85] * l[91:107] * l[126:end] for l in readlines(p)]
+    @test nh(joinpath(PPE_LAND.dir["t1"], "f31")) == nh(joinpath(PPE_LAND.fix, "t1.f31"))
+end
+
+@testset "PPE: FVS's own example ECPP.KEY" begin
+    # x: ADDSTAND, PROJECT, YIELDS; a thinned stand, a shelterwood and a planted stand. The planted stand is today's program's for all 15
+    # cycles; that program moved by about 1% from 2014 after the fourth cycle, and the composites follow.
+    f(x, k) = filter(l -> startswith(l, k), x)
+    a, b = ppe_land_pair("x")
+    @test length(f(b, "ACT ")) > 30 && f(a, "ACT ") == f(b, "ACT ")
+    for k in ("ROW ", "CMP"), (x, y) in zip(f(a, k), f(b, k))
+        x == y && continue
+        p, q = split(x), split(y)
+        @test length(p) == length(q) && parse(Int, p[2]) >= 2030
+        @test all(((u, v),) -> u == v || abs(parse(Float64, u) - parse(Float64, v)) <= 4, zip(p, q))
+    end
+    @test length(f(a, "ROW ")) == length(f(b, "ROW ")) && length(f(a, "CMP")) == length(f(b, "CMP"))
+    @test count(f(a, "ROW ") .!= f(b, "ROW ")) <= 12
+end
+
+@testset "PPE external selection (fire potential to a program, choice and activities back)" begin
+    # q6: a program gives the priorities; q7: another one also sends activities back, among them a fire in 2005, whose mortality FVS has
+    # changed since 2014: the stands with it are compared up to there
+    f(x) = filter(l -> startswith(l, "ROW ") || startswith(l, "CMP") || startswith(l, "ACT "), x)
+    a, b = ppe_land_pair("q6")
+    @test length(f(a)) == 51 && f(a) == f(b)
+    a, b = ppe_land_pair("q7")
+    late(l) = occursin(r"^(ROW|CMP) 20[123]0", l)
+    @test f(a)[.!late.(f(a))] == f(b)[.!late.(f(b))]
+    @test count(f(a) .!= f(b)) == 12 && all(((x, y),) -> x == y || late(x), zip(f(a), f(b)))
+    d = PPE_LAND.dir["q7"]; g = PPE_LAND.fix
+    @test read(joinpath(d, "PPE_MoreActivities.txt"), String) == read(joinpath(g, "q7.PPE_MoreActivities.txt"), String)
+    for i in 0:3
+        @test read(joinpath(d, "act_$i.txt"), String) == read(joinpath(g, "q7.act_$i.txt"), String)
+        # PPE_FFESelData.txt: the same stands, years and selection codes in the same order
+        x, y = (split.(readlines(p), ',') for p in (joinpath(d, "sel_$i.txt"), joinpath(g, "q7.sel_$i.txt")))
+        @test length(x) == length(y) && all(((p, q),) -> length(p) == length(q) && strip.(p[1:3]) == strip.(q[1:3]), zip(x, y))
+        # Before the first choice the stands are equal too: top height, basal area and volume killed, habitat, forest type, trees removed,
+        # fire flags are equal; the fuel loads differ by at most 5 %, crown base by 1 ft, cover by 3 %, bulk density by 12 % (the fire model
+        # changed after 2014; today's program gives FVSjl's values for STAND1). Fuel models and weights changed and are not compared.
+        i == 0 || continue
+        v(l) = parse.(Float64, l)
+        for (p, q) in zip(x[2:end], y[2:end])
+            @test v(p[[7:9; 22:26]]) == v(q[[7:9; 22:26]])
+            @test all(isapprox.(v(p[18:21]), v(q[18:21]); rtol = 0.05, atol = 0.011))
+            @test abs(v(p[4:4])[1] - v(q[4:4])[1]) <= 1 && isapprox(v(p[5:5])[1], v(q[5:5])[1]; rtol = 0.12) && abs(v(p[6:6])[1] - v(q[6:6])[1]) <= 3
+        end
+    end
+end
+
+@testset "PPE: stands that events split, with root disease and with fire" begin
+    # r1, r2: branches of phase 1 and phase 2; a new stand goes through RDMN2, RDTRP and FMSDIT a second time (grincr.f:206-215, 400)
+    a, b = ppe_land_pair("r1")
+    f(x) = filter(l -> startswith(l, "ROW ") || startswith(l, "CMP"), x)
+    @test f(a) == f(b)
+    # RDPR's table without its year (2014 took it from the root disease step counter) and without the two volume columns
+    pr(x) = [(t = split(l[findfirst("   A   3 ", l)[1]:end]); join(t[[1:7; 9:11; 13:end]], ' ')) for l in x if occursin(r"^ *-?\d+ +-?\d+ +A   3 ", l)]
+    @test length(pr(a)) == 12 && pr(a) == pr(b)
+    det(x) = [l for l in x if occursin(r"^ +(DF|GF|ES|LP|AF|WL|PP|WP) +\d+\.\d ", l)]
+    @test !isempty(det(a)) && det(a) == det(b)
+    a, b = ppe_land_pair("r2")
+    @test length(f(a)) == length(f(b))
+    d = [(split(x), split(y)) for (x, y) in zip(f(a), f(b)) if x != y]           # one row: 57 trees cut where FVSjl has 56 (fire mortality)
+    @test length(d) == 1 && findall(d[1][1] .!= d[1][2]) == [10]
+    ys(x) = [split(l)[1] for l in x if occursin(r"^\d{4} +\d+\.\d\d +\d+\.\d ", l)]                 # the years of the fuels report, stand by stand
+    @test length(ys(a)) == 11 && ys(a) == ys(b)
+    # litter, which the fuels take over from the crowns after each branch (ppe_again!: 4.94 and 0.00 without it); FVS changed the rest since
+    lit(x) = [parse(Float64, split(l)[2]) for l in x if occursin(r"^\d{4} +\d+\.\d\d +\d+\.\d ", l)]
+    @test all(abs.(lit(a) .- lit(b)) .<= 0.021)
+end
+
+@testset "PPE density of the neighbours in the variants that had it" begin
+    # PPDGF and PPREGT change the growth in KT, SO, IE, BM and CI (nowhere else). Half-acre hexagons, one policy that leaves stands of very
+    # different height: without NBDENEFF 26 to 138 lines of these reports are other. The program of 2014 prints the Reineke index
+    # where FVS now prints Zeide's, so the two index columns are left out; the volumes of the mistletoe table are too, and its dead basal area (3 and 4 in one row of BM, all else equal).
+    num(l) = (f = split(l); length(f) == 16 ? join(f[[1:5; 7:11; 13:16]], ' ') : length(f) == 18 ? join(f[[1:5; 7:8; 10; 13; 15; 17:18]], ' ') : l)
+    for (v, tre) in (("KT", "ktpp.tre"), ("SO", "sopp.tre"), ("IE", "iepp.tre"), ("BM", "bmpp.tre"))
+        a, b = ppe_land_pair("v_$(lowercase(v))_n"; variant = variant_from_code(v), tre = tre)
+        f(x) = [num(l) for l in x if startswith(l, "ROW 2")]
+        @test length(f(a)) >= 20 && f(a) == f(b)
+        g(x) = [l for l in x if occursin(r"  YES   |SELECTED RESOURCE", l)]
+        @test !isempty(g(a)) && g(a) == g(b)
+    end
+end
+
+@testset "PPDGF and PPREGT of CI, call by call" begin
+    # CI stands grow differently now than in 2014 (other mortality), so its two routines are compared alone: the calls the program of 2014 made
+    s = StandState(CentralIdaho()); h(x) = reinterpret(Float32, parse(UInt32, x; base = 16)); t = s.trees; t.n = 1
+    n = [0, 0]
+    for l in eachline(joinpath(PPE_LAND.fix, "ci_neighbours.txt"))
+        f = split(l)
+        if f[1] == "D"
+            d, pct, pba, ba, rd, x, pb, pc = h.(f[3:10])
+            t.species[1] = parse(Int, f[2]); t.dbh[1] = d; t.crown_ratio[1] = pct; t.plot_id[1] = 1
+            s.density.point_ba = Float32[pba]; s.plot.basal_area = ba; s.plot.relative_density = rd; s.control.ev_x.ppe_dens = (pb, pc)
+            @test FVSjl.ppe_dds(s, s.variant)[1] == x; n[1] += 1
+        elseif f[1] == "R"
+            bao, balo, brht, bsba, bbal, pb, x = h.(f[2:8]); s.control.ev_x.ppe_dens = (pb, 0f0)
+            @test FVSjl.ppe_regt_ci(s, bao, balo, brht, bsba, bbal) == x; n[2] += 1
+        end
+    end
+    @test n == [160, 11]
+end
+
+@testset "PPE: the landscape averages a policy reads, against the stands' own tables" begin
+    # PTSTV1(1:8) (hvaloc.f:212-223) of the last master cycle, 2020: weighted means of the stands' summary lines (whole numbers, so within 0.5).
+    # The volumes differ from those of 2014, so there is no reference report for a target made of them.
+    P = FVSjl.run_landscape(joinpath(PPE_LAND.dir["p1"], "e.key"); variant = EastCascades()).run
+    w = [FVSjl.ppweig(P, i) for i in eachindex(P.st)]; rows = [Dict(r.year => r for r in FVSjl._mrep(t.s).sumrows) for t in P.st]
+    m(f, y) = sum(w[i] * f(rows[i][y]) for i in eachindex(w)) / sum(w)
+    @test P.miy[P.mncyc] == 2020 && P.ptstv1[8] ≈ sum(w)
+    for (k, f, y) in ((1, r -> r.tpa, 2020), (2, r -> r.cuft, 2020), (3, r -> r.mcuft, 2020), (4, r -> r.bdft, 2020), (5, r -> r.ba, 2020),
+                      (6, r -> r.accretion, 2010), (7, r -> r.mortality, 2010))
+        @test abs(P.ptstv1[k] - m(f, y)) <= 0.51 && P.ptstv1[k] > 0
+    end
+end

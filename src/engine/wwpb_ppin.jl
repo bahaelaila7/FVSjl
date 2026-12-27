@@ -182,19 +182,23 @@ end
 _pad26(s::AbstractString) = rpad(first(s, 26), 26)
 
 """
-    wwpb_ppe_init(maxsp) -> WwpbPpe
+    wwpb_ppe_init(v::AbstractVariant) -> WwpbPpe
 
-BLOCK DATA bmblkdbm.f (the FVSppbmp link: Blue Mountains, MAXSP=18 — no default hosts; HSPEC is
-set only by BMPARM) followed by BMINIT (bminit.f:57-206, called from BMPPIN on its first call).
+BLOCK DATA bmblkd<var>.f (no default hosts; HSPEC is set only by BMPARM) followed by BMINIT (bminit.f:57-206, called
+from BMPPIN on its first call). The seven files differ only in ISPFLL, the snag fall class of each species, and only the
+variants that have one were ever linked with the beetle (`wwpb_ppe_linked`). They were written for the species lists of their
+time: CR's has 24 values, NC's 11 and CA's 49, and NI's 11 species are the first of today's IE. A species without a value
+gets class 2 (medium), the class of every species for which the files name no rate of its own.
 """
-function wwpb_ppe_init(maxsp::Integer = 18)
-    maxsp == 18 || error("WWPB PPE: only the FVSppbmp (Blue Mountains, MAXSP=18) BLOCK DATA is ported")
+function wwpb_ppe_init(v::AbstractVariant)
+    fall = _wwpb_ispfll(v); maxsp = nspecies(v)
+    fall === nothing && error("WWPB PPE: no BLOCK DATA for variant $(variant_code(v))")
     upsiz = Int32[3, 6, 9, 12, 15, 18, 21, 25, 30, 50]          # bmblkdbm.f:74
     wpsiz = Int32[10, 20, 60]                                    # bmblkdbm.f:78
     p = WwpbPpe(Int(maxsp),
         true, Int32(1), Int32(2), false, Int32(2), Int32(5),     # LBMINT NBGEN NIBGEN IPSON IPSMIN IPSMAX
         0.9f0, zeros(Int32, 3, maxsp), Int32(0),                 # PFSLSH HSPEC IBADBB
-        upsiz, wpsiz, Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2, 2, 3, 3, 2, 2, 3, 2],   # bmblkdbm.f:84 ISPFLL
+        upsiz, wpsiz, Int32[get(fall, i, 2) for i in 1:maxsp],   # bmblkdbm.f:84 ISPFLL
         Float32[0.2, 0.1, 0.05], Int32[3, 3, 2], Int32(0),       # FALLRT ISCMIN PBSPEC (bmblkdbm.f DATA PBSPEC commented out ⇒ 0 until BMPARM)
         55329.0, 55329.0f0,                                      # BMS0 BMSS
         zeros(Float32, WWPB_NSCL), zeros(Float32, WWPB_NSCL), zeros(Float32, 3, WWPB_NSCL),
@@ -213,6 +217,18 @@ function wwpb_ppe_init(maxsp::Integer = 18)
         WwpbGP())
     return p
 end
+
+# DATA ISPFLL of bmblkd{bm,ca,cr,nc,ni,so,wc}.f: 1 slow, 2 medium, 3 fast.
+_wwpb_ispfll(::BlueMountains) = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2, 2, 3, 3, 2, 2, 3, 2]
+_wwpb_ispfll(::CentralCalifornia) = Int32[2, 3, 2, 3, 3, 3, 3, 2, 2, 2, 2, fill(2, 9)..., 3, 3, 3, 3, fill(2, 25)...]
+_wwpb_ispfll(::CentralRockies) = Int32[2, 2, 2, 2, 2, 1, 2, 1, 1, 2, 2, 2, fill(2, 12)...]
+_wwpb_ispfll(::Klamath) = Int32[3, 2, 3, 3, 2, 3, 2, 2, 3, 2, 2]
+_wwpb_ispfll(::InlandEmpire) = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2]
+_wwpb_ispfll(::SouthCentralOregon) = Int32[2, 2, 3, 3, 2, 3, 2, 3, 3, 2, 3, 3, 3, 3, 3, 2, 3, 3, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2]
+_wwpb_ispfll(::WestCascades) = Int32[3, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 2, 2, 2]
+_wwpb_ispfll(::AbstractVariant) = nothing
+"Was a landscape program with the pine beetle ever made for the variant (FVSppbmp, FVSppcap, FVSppcrp, FVSppncp, FVSppnip, FVSppsop, FVSppwcp)?"
+wwpb_ppe_linked(v::AbstractVariant) = _wwpb_ispfll(v) !== nothing
 
 # BMINIT (bminit.f:57-206). Float32 arithmetic in Fortran statement order.
 function wwpb_bminit!(p::WwpbPpe)
@@ -295,10 +311,10 @@ _wwpb_col(line::AbstractString, c1::Int, w::Int) = rpad(line, c1 + w - 1)[c1:c1+
 
 # List-directed READ(IUNIT,*) of one CHARACTER*26 item. Returns (status, value): :value, or
 # :null (a leading ',' or '/' — the variable is left unchanged), or :eof. Empty records are skipped.
-function _wwpb_ld_char!(kr::KeywordReader)
+function _wwpb_ld_char!(next::Function)
     while true
-        eof(kr.io) && return (:eof, "")
-        line = readline(kr.io); kr.record_count += 1
+        line = next()
+        line === nothing && return (:eof, "")
         t = lstrip(line)
         isempty(t) && continue                                   # a blank record supplies no value
         c = t[1]
@@ -321,29 +337,36 @@ function _wwpb_ld_char!(kr::KeywordReader)
     end
 end
 
-# A supplemental record from the keyword unit (the only IUNIT jl supports: IREAD, the PPE master
-# keyfile, as every fixture). Returns nothing at EOF (the READ's END= branch).
-function _wwpb_next_line!(kr::KeywordReader)
-    eof(kr.io) && return nothing
-    kr.record_count += 1
-    return readline(kr.io)
+"""
+What BMPPIN needs from the landscape program around it: `w(format, items…)` prints to JOPPRT, `dmp(record)` is KEYDMP, `err(n, record)` ERRGRO (.TRUE.,n),
+`unit(n)` the lines of another unit (a function that gives the next one, or nothing) and `stem` the keyword file's name without its extension.
+"""
+Base.@kwdef struct WwpbPpinIO
+    w::Function = (f, a...) -> nothing
+    dmp::Function = r -> nothing
+    err::Function = (n, r) -> nothing
+    unit::Function = n -> (() -> nothing)
+    stem::String = ""
 end
+_wwpb_lines(kr::KeywordReader, io::WwpbPpinIO, u::Integer) = u == kr.iread ? (() -> eof(kr.io) ? nothing : readline(kr.io)) : io.unit(Int(u))
 
 # A stand-id list (RPHERO/APHERO/SALVAGE/SANITIZE/SLASHMGT): '*' skip, '-999' end, C26BSR lookup
 # against the sorted STDIDS, keep the found positions (bmppin.f:3520-3530 and its siblings).
-function _wwpb_stand_list!(p::WwpbPpe, kr::KeywordReader, stdids::Vector{String}, iord::Vector{Int};
+# IRECNT counts neither the comments nor the end record.
+function _wwpb_stand_list!(p::WwpbPpe, kr::KeywordReader, io::WwpbPpinIO, u::Integer, stdids::Vector{String}, iord::Vector{Int};
                           spray::Bool = false)
-    lst = Int32[]
+    lst = Int32[]; next = _wwpb_lines(kr, io, u)
     while true
-        st, v = _wwpb_ld_char!(kr)
+        st, v = _wwpb_ld_char!(next)
         st === :eof && break
         # SPRAY (bmppin.f:1724): the token goes to KEYWRD; SUPLRECS (tested below) stays stale.
         st === :value && !spray && (p.suplrecs = v)
         p.suplrecs[1] == '*' && continue
         occursin("-999", p.suplrecs) && break
+        u == kr.iread && (kr.record_count += 1)
         ip = isempty(stdids) ? 0 : ppe_c26bsr(stdids, iord, p.suplrecs)
-        if ip > 0
-            length(lst) < WWPB_MXSTND && push!(lst, Int32(ip))
+        if ip > 0 && length(lst) < WWPB_MXSTND
+            push!(lst, Int32(ip)); io.w("(T13,'STAND ID: ',A26,'   position ',I4)", p.suplrecs, ip)
         end
     end
     return lst
@@ -363,6 +386,8 @@ function _wwpb_set_hspec!(p::WwpbPpe, i::Integer, j::Integer, v::Integer)
     return p
 end
 
+_wwpb_hspec(p::WwpbPpe, i::Integer, j::Integer) = (k = Int(i) + 3 * (Int(j) - 1); k <= 3 * p.maxsp ? p.hspec[k] : p.ibadbb)
+
 # size class of a DBH for the "first class whose upper bound UPSIZ >= dbh" searches (OTHERBB,
 # QMORT, QDEFOL, SANITIZE): stop on the first hit; NSCL when none.
 const WWPB_PPIN_TABLE = ("DISPERSE","RVDENSE","BMTOTALS","BMDETAIL","DEBUG","NODEBUG","RANNSEED",
@@ -381,53 +406,82 @@ keyfile) through END, updating `p` and its GP option store. `stdids` are the 26-
 stands ADDSTANDed so far (NOSTND = length) — RPHERO/APHERO/SPRAY/SALVAGE/SANITIZE/SLASHMGT need
 them (bmppin.f "Keyword MUST follow inventory"). BMINIT runs on the first call (LBMINT).
 """
-function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = String[])
+function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = String[], io::WwpbPpinIO = WwpbPpinIO())
     p.lbmint && wwpb_bminit!(p)                                  # bmppin.f:150
     nostnd = length(stdids)
     sids = [_pad26(s) for s in stdids]
     srt() = (iord = collect(1:nostnd); nostnd > 0 && ppe_index_qsort!(iord, sids; lseq = true); iord)
-    pr = p.prms
+    pr = p.prms; w = io.w
+    # GPNEW or GPADD failed: KEYDMP and the option's own message
+    bad(r, k, t) = (io.dmp(r); w("(/1X,A8,'" * t * "')", k); nothing)
+    land(r, k, idt, actk, prms; t = " Unable to set options") = (_wwpb_gp_landscape!(p, idt, actk, prms) > 0 ? (bad(r, k, t); false) : true)
+    late(k, t = "Keyword MUST follow inventory.") = (w("(/1X,A8,' Stands not yet read; '," * "'" * t * "')", k); nothing)
+    function area(r, k, idt, actk, n, lst)
+        kode = gp_add!(p.gp, idt, actk, pr[1:n], lst)
+        (kode === nothing || kode == 0) ? gp_clos!(p.gp, actk) : bad(r, k, " No room to set option.")
+        return
+    end
     while true
         r = read_keyword!(kr)
-        r.status == KW_EOF && error("WWPB BMPPIN: end of file inside a BMPPIN block (ERRGRO 2)")
+        p.lbmdeb && io.dmp(r)
+        r.status == KW_EOF && (io.err(2, r); error("WWPB BMPPIN: end of file inside a BMPPIN block (ERRGRO 2)"))
         r.status == KW_STOP && error("WWPB BMPPIN: STOP inside a BMPPIN block")
         k = strip(r.name)
-        isempty(k) && continue                                   # KODE=1 column-1 blank: ERRGRO 6
+        isempty(k) && (io.err(6, r); continue)                      # KODE=1 column-1 blank: ERRGRO 6
         number = findfirst(==(k), WWPB_PPIN_TABLE)
-        number === nothing && continue                           # FNDKEY miss: ERRGRO(.TRUE.,1)
-        lnb = r.present; a = r.values
+        number === nothing && (io.err(1, r); continue)              # FNDKEY miss: ERRGRO(.TRUE.,1)
+        lnb = r.present; a = r.values; K = rpad(k, 8)
         if k == "BMTOTALS"                                       # opt 3 → BMOUT with both fields blank
-            lnb = falses(length(lnb)); k = "BMOUT"
+            w("(/1X,A8,'   WWPB KEYWORD BMTOTALS IS NO LONGER SUPPORTED.'/,T13,'Keyword BMTOTALS has been replaced by keyword \"BMOUT\";'," *
+              "' PLEASE REVISE YOUR KEYWORD SETS.'//,T13,'! * !   THIS PROGRAM WILL REDIRECT YOUR BMTOTALS OUTPUT '," *
+              "'REQUEST TO KEYWORD BMOUT (see below).      ! * !')", K)
+            lnb = falses(length(lnb)); k = "BMOUT"; K = rpad(k, 8)
         end
         if k == "DISPERSE"                                       # opt 1 (bmppin.f:181-195)
             i = lnb[1] ? _ifix(a[1]) : 1
             a2 = lnb[2] ? a[2] : 50.0f0
-            gp_new!(p.gp, i, 301, Float32[a2])
+            gp_new!(p.gp, i, 301, Float32[a2]) > 0 ? io.dmp(r) :
+                w("(/1X,A8,'   ALL STANDS WILL BE INVOLVED IN ','THE WWPB DISPERSAL AREA.'/T13,'SIMULATION IS SCHEDULED'," *
+                  "' TO START IN ',I4,' WITH A MAXIMUM DURATION OF ',I4,' YEARS.')", K, i, _ifix(a2))
         elseif k == "RVDENSE"                                    # opt 2
             p.lcdens = false
-        elseif k == "BMDETAIL" || k == "BMDVOUT"                 # opts 4/10: obsolete (warning only)
+            w("(/1X,A8,'    STAND DENSITY WILL NOT AFFECT THE RATING ','VALUE OF TREES')", K)
+        elseif k == "BMDETAIL"                                   # opts 4/10: obsolete (warning only)
+            w("(/1X,A8,'   WWPB MODEL KEYWORD BMDETAIL IS NOW OBSOLETE!',/T12,' Detailed output may be obtained via new * STAND-LEVEL *'," *
+              "' WWPB Model keywords: MAINOUT, TREEOUT, BKPOUT, &',' VOLOUT,',/T13,'which, if used, must be attached between'," *
+              "' a \"BMIN\" & \"END\" set of keywords,',/T12,' AND must be attached to each stand for which output ',' is desired.',/T13," *
+              "'(i.e. between each stand`s pair of','\"ADDSTAND\" & \"PROCESS\" keywords.)')", K)
+        elseif k == "BMDVOUT"
+            w("(/1X,A8,'   WWPB MODEL KEYWORD BMDVOUT IS NOW OBSOLETE!',/T12,' Driving variable output may be obtained via a new'," *
+              "' *STAND-LEVEL* WWPB Model keyword: BKPOUT,'/T12,' which, if used, must be attached between a \"BMIN\" & \"END\"'," *
+              "' set of keywords,'/T13,'AND must be attached to each',' stand for which output is desired.',/T12,'(i.e. between'," *
+              "' each stand`s pair of \"ADDSTAND\" & \"PROCESS\" keywords.)')", K)
         elseif k == "DEBUG"
-            p.lbmdeb = true
+            p.lbmdeb = true; w("(/1X,A8)", K)
         elseif k == "NODEBUG"
-            p.lbmdeb = false
+            p.lbmdeb = false; w("(/1X,A8)", K)
         elseif k == "RANNSEED"                                   # opt 7 → BMRNSD (bmrann.f:40-52)
+            seed = a[1]
             if lnb[1]
-                seed = a[1]
                 rem(seed, 2.0f0) == 0.0f0 && (seed += 1.0f0)
                 p.rng_ss = seed; p.rng_s0 = Float64(seed)
             else
-                p.rng_s0 = Float64(p.rng_ss)
+                seed = p.rng_ss; p.rng_s0 = Float64(p.rng_ss)
             end
+            w("(/1X,A8,'   RANDOM SEED IS:',F10.0)", K, seed)               # BMRNSD changes ARRAY(1) itself
         elseif k == "END"
+            w("(/1X,A8,'   END OF MULTI-STAND WWPB OPTIONS.')", K)
             break
         elseif k == "NOTOTAL"                                    # opt 9
             p.lbmvol = false
+            w("(/1X,A8,'    WWPB MAIN OUTPUT FILE WILL NOT BE WRITTEN.')", K)
         elseif k == "BMHIST"                                     # opt 11 (bmppin.f:396-459)
             bspec = Int(p.pbspec)
             lnb[2] && (bspec = _ifix(a[2]))
-            p.bmcnt = 0
+            p.bmcnt = 0; u = lnb[1] ? _ifix(a[1]) : kr.iread; next = _wwpb_lines(kr, io, u)
+            w("(/1X,A8,'   BEETLE-KILLED TREES WILL BE READ FROM ','DATA REFERENCE NUMBER',I4,' FOR BEETLE SPECIES ',I3)", K, u, bspec)
             while true
-                line = _wwpb_next_line!(kr)
+                line = next()
                 line === nothing && break
                 sup = _wwpb_col(line, 1, 26)
                 histsz = Int(_wwpb_fnum(_wwpb_col(line, 31, 10), 0; integer = true))
@@ -437,7 +491,9 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
                 occursin("-999", sup) && break
                 p.bmcnt += 1
                 if p.bmcnt > WWPB_MXSTND
-                    p.bmcnt = WWPB_MXSTND; continue
+                    p.bmcnt = WWPB_MXSTND; u == kr.iread && (kr.record_count += 1)
+                    w("(/T13,'MAX STANDS EXCEEDED; DATA ','IGNORED: ',A26,4X,I4,F6.2)", sup, histsz, histnum)
+                    continue
                 end
                 p.bmstds[p.bmcnt] = sup
                 if 1 <= histsz <= WWPB_NSCL
@@ -448,6 +504,8 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
                     _wwpb_set_bmini!(p, p.bmcnt, bspec, 2, -999.0f0)
                 end
             end
+            u == kr.iread && (kr.record_count += p.bmcnt + 1)
+            w("(/T13,'RECORDS PROCESSED= ',I4)", p.bmcnt)
         elseif k == "BMPARM"                                     # opt 12 (bmppin.f:463-501)
             lnb[1] && (p.pbspec = Int32(_ifix(a[1])))
             p.pbspec <= 1 && (p.pbspec = 1)
@@ -461,6 +519,10 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
                 lnb[i] && _wwpb_set_hspec!(p, p.pbspec, _ifix(a[i]), 1)
             end
             (p.ipson && p.pbspec == 3) && (p.ipson = false)
+            w("(/1X,A8,'   BEETLE SPECIES CODE IS:',I3,'     NUMBER OF GENERATIONS IS:',I3)", K, p.pbspec, p.nbgen)
+            for i in 1:p.maxsp
+                _wwpb_hspec(p, p.pbspec, i) == 1 && w("('            HOST TREE SPECIES WILL BE:',I4)", i)
+            end
         elseif k == "VARYRAIN"                                   # opt 13 (bmppin.f:505-567)
             idt = lnb[1] ? _ifix(a[1]) : 1
             pr[1] = lnb[2] ? a[2] : 0.0f0
@@ -474,7 +536,15 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             pr[4] = lnb[5] ? a[5] : 0.0f0
             pr[5] = lnb[6] ? a[6] : -1.0f0
             pr[6] = lnb[7] ? a[7] : 0.0f0
-            _wwpb_gp_landscape!(p, idt, 309, pr[1:6])
+            if land(r, K, idt, 309, pr[1:6])
+                if pr[1] == -1f0
+                    w("(/1X,A8,'   CLIMATIC ACTIVITY WILL BE TURNED OFF ','IN DATE/CYCLE ',I4)", K, idt)
+                else
+                    w("(/1X,A8,'   SPECIFIED CLIMATIC ACTIVITY WILL BEGIN ','IN DATE/CYCLE ',I4,' AND REMAIN ACTIVE UNTIL TURNED OFF')", K, idt)
+                    w(pr[1] == 0f0 ? "(12X,'CLIMATIC ACTIVITY WILL BE RANDOM WITH SD=',F7.3)" : "(12X,'THE CHANGE IN CLIMATIC ACTIVITY WILL BE ',F7.3)", pr[2])
+                    w("(12X,'THE COEFFICIENTS OF INFLUENCE ARE: DBH= ',F5.2,' ELEVATION= ',F5.2,' SDI= ',F5.2,' OTHER= ',F5.2)", pr[3:6]...)
+                end
+            end
         elseif k == "ATTRACT"                                    # opt 14 (bmppin.f:571-648)
             ibsp = Int(p.pbspec)
             lnb[1] && (ibsp = trunc(Int, a[1]))
@@ -490,14 +560,20 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             end
             lnb[3] && (p.usera[ibsp] = a[3])
             lnb[4] && (p.userc[ibsp] = max(1.0f-5, a[4]))
+            ddwtm = p.userc[ibsp]
             p.userc[ibsp] = p.userc[ibsp] * p.userc[ibsp] * 259.0f0 * 10000.0f0
             lnb[5] && (p.selfa[ibsp] = max(1.0f-5, a[5]))
             lnb[6] && (p.urmax[ibsp] = a[6])
             p.urmax[ibsp] = max(p.urmax[ibsp], 0.1f0)
+            w("(/1X,A8,'   FOR BEETLE SPECIES TYPE ',I4,'  MINIMUM ATTRACTIVE DIAMETER WILL BE ',I4,' INCHES;','  SPECIAL TREE MULTIPLIER IS ',F6.3,/T13," *
+              "'DISTANCE WILL BE MEASURED IN METERS TIMES ',F8.4,' AND \"N\" WILL BE ',F8.4,' SQUARE METERS.',/T13," *
+              "'BEETLES CAN \"SEE\" OR TRAVEL ',F7.1,' MILES (RMAX).')", K, ibsp, p.iscmin[ibsp] == 1 ? 0 : p.upsiz[p.iscmin[ibsp]-1], p.usera[ibsp],
+              ddwtm, p.selfa[ibsp], p.urmax[ibsp])
         elseif k == "WETSCORE"                                   # opt 15 (bmppin.f:652-717; patched ARRAY(1))
-            p.wtcnt = 0; empty!(p.wtstds); empty!(p.wtsc)
+            p.wtcnt = 0; empty!(p.wtstds); empty!(p.wtsc); u = lnb[1] ? _ifix(a[1]) : kr.iread; next = _wwpb_lines(kr, io, u)
+            w("(/1X,A8,'   SITE WETNESS INDICES WILL BE ','READ FROM DATA REFERENCE NUMBER ',I4)", K, u)
             while true
-                line = _wwpb_next_line!(kr)
+                line = next()
                 line === nothing && break
                 sup = _wwpb_col(line, 1, 26)
                 v = Float32(_wwpb_fnum(_wwpb_col(line, 31, 10), 3))
@@ -506,10 +582,14 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
                 occursin("-999", sup) && break
                 p.wtcnt += 1
                 if p.wtcnt > WWPB_MXSTND
-                    p.wtcnt = WWPB_MXSTND; continue
+                    p.wtcnt = WWPB_MXSTND; u == kr.iread && (kr.record_count += 1)
+                    w("(/T13,'MAX STANDS EXCEEDED; DATA ','IGNORED: ',A26,2X,7F9.2)", sup, v, a[2:7]...)
+                    continue
                 end
                 push!(p.wtstds, sup); push!(p.wtsc, v)
             end
+            u == kr.iread && (kr.record_count += p.wtcnt + 1)
+            w("(/T13,'RECORDS PROCESSED= ',I4)", p.wtcnt)
         elseif k == "REPRODN"                                    # opt 16 (bmppin.f:721-760)
             ibsp = Int(p.pbspec)
             lnb[1] && (ibsp = trunc(Int, a[1]))
@@ -518,6 +598,7 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             lnb[4] && (p.dbhmax = a[4])
             p.rslope = (p.repmax - 1.0f0) / (p.dbhmax - p.replac)
             b = 1.0f0 - (p.replac * p.rslope)
+            (ibsp == 0 && !lnb[1]) && (ibsp = 1)                    # see _wwpb_species!
             1 <= ibsp <= 3 || error("WWPB REPRODN: beetle type $ibsp writes INC outside INC(3,NSCL) (FVS out-of-bounds)")
             low = Int32(0)
             for i in 1:WWPB_NSCL
@@ -526,6 +607,8 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
                 p.inc[ibsp, i] = dbhmid < p.dbhmax ? (p.rslope * dbhmid) + b : p.repmax
                 p.inc[ibsp, i] < 0.01f0 && (p.inc[ibsp, i] = 0.01f0)
             end
+            w("(/1X,A8,'   FOR BEETLE TYPE ',I4,' REPRODUCTION WILL ','OCCUR WITH BMULT=1 AT DBH=',F6.2,/T13,'SLOPE=',F6.3," *
+              "' AND MAXIMUM AT BMULT=',F5.2,' AND DBH=',F6.2)", K, ibsp, p.replac, p.rslope, p.repmax, p.dbhmax)
         elseif k == "BKPKILL"                                    # opt 17 (bmppin.f:764-807)
             idt = lnb[1] ? _ifix(a[1]) : 1
             pr[1] = 1.0f0; pr[2] = Float32(p.pbspec)
@@ -534,12 +617,16 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             pr[4] = 0.035f0
             lnb[2] && (pr[1] = a[2]); lnb[3] && (pr[2] = a[3])
             lnb[4] && (pr[3] = a[4]); lnb[5] && (pr[4] = a[5])
-            _wwpb_gp_landscape!(p, idt, 317, pr[1:4])
+            land(r, K, idt, 317, pr[1:4]) &&
+                w("(/1X,A8,'   IN YEAR/CYCLE ',I4,' FOR ',I4,' YEARS',' AND FOR BEETLE TYPE ',I4,' REPRODUCTION WILL BE ',F6.3,' OR (IF TYPE 4)',F6.3)",
+                  K, idt, _ifix(pr[1]), _ifix(pr[2]), pr[3], pr[4])
         elseif k == "LIGHTN"                                     # opt 18 (bmppin.f:811-848)
             idt = lnb[1] ? _ifix(a[1]) : 1
             pr[1] = 1.0f0; pr[2] = p.dens
             lnb[2] && (pr[2] = max(0.0f0, a[2]))
-            _wwpb_gp_landscape!(p, idt, 306, pr[1:2])
+            land(r, K, idt, 306, pr[1:2]) &&
+                w("(/1X,A8,'   LIGHTNING STRIKE DENSITY WILL CHANGE IN ','DATE/CYCLE ',I4,' END AFTER ',I4,' YEARS,',/T13," *
+                  "'AND HAVE A STRIKE DENSITY OF ',F8.5,' TREES/ACRE.')", K, idt, _ifix(pr[1]), pr[2])
         elseif k == "IPSDV"                                      # opt 19 (bmppin.f:852-899)
             p.pbspec != 3 && (p.ipson = true)
             if lnb[1]
@@ -562,23 +649,31 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             end
             lnb[3] && (p.nibgen = Int32(_ifix(a[3])))
             lnb[4] && (p.pfslsh = a[4])
+            p.ipson && w("(/1X,A8,'   IPS IS A DRIVING VARIABLE',I5)", K)
+            w("(/1X,A8,'   MINIMUM SIZE CLASS IPS ATTACKS WILL BE',I5,'   MAXIMUM SIZE CLASS IPS CAN KILL WILL BE',I5," *
+              "'   NUMBER OF IPS GENERATIONS WILL BE',I5,'   PROPORTION OF SLASH TO FILL FIRST IS ',F4.2)", K, p.ipsmin, p.ipsmax, p.nibgen, p.pfslsh)
         elseif k == "QWINDTH"                                    # opt 20 (bmppin.f:903-937)
             idt = lnb[1] ? _ifix(a[1]) : 1
             pr[1] = WWPB_DEFYRS; pr[2] = 8.0f0; pr[3] = p.wthrsh; pr[4] = p.crash
             lnb[2] && (pr[1] = a[2]); lnb[3] && (pr[2] = a[3])
             lnb[4] && (pr[3] = a[4]); lnb[5] && (pr[4] = a[5])
             pr[4] = min(pr[4], 1.0f0)
-            _wwpb_gp_landscape!(p, idt, 305, pr[1:3])            # NPARMS=3: PRMS(4) is not stored
+            land(r, K, idt, 305, pr[1:3]) &&                     # NPARMS=3: PRMS(4) is not stored
+                w("(/1X,A8,'   Landscape windthrow to be attempted ','beginning in date/cycle:',I4,' and lasting',F4.0,' years.',/T13," *
+                  "'Minimum height to be thrown:',F6.1,' feet. Minimum number of eligible stems/acre:',F6.0,/T13,'Proportion to throw: ',F4.2)",
+                  K, idt, pr[1:4]...)
         elseif k == "QRROT"                                      # opt 21
             lnb[1] && (p.bmrrsr = a[1])
             p.bmrrsr < 0.0f0 && (p.bmrrsr = 0.0f0)
             p.bmrrsr > 1.0f0 && (p.bmrrsr = 1.0f0)
             p.bmrrsr > 0 && (p.lrron = true)
+            w("(/1X,A8,'   QUICK ROOT DISEASE: ANNUAL SPREAD RATE','(0-1) FOR TREES INFECTED AT INVENTORY WILL BE',F4.2)", K, p.bmrrsr)
         elseif k == "QSRUST"                                     # opt 22
             lnb[1] && (p.bmsrsr = a[1])
             p.bmsrsr < 0.0f0 && (p.bmsrsr = 0.0f0)
             p.bmsrsr > 1.0f0 && (p.bmsrsr = 1.0f0)
             p.bmsrsr > 0 && (p.lsron = true)
+            w("(/1X,A8,'   QUICK STEM RUST: ANNUAL SPREAD RATE','(0-1) FOR TREES INFECTED AT INVENTORY WILL BE',F4.2)", K, p.bmsrsr)
         elseif k == "OTHERBB"                                    # opt 23 (bmppin.f:980-1036)
             idt = lnb[1] ? trunc(Int, a[1]) : 1
             pr[1] = WWPB_DEFYRS; pr[2] = 4.0f0; pr[3] = 10.0f0; pr[4] = 0.75f0; pr[5] = 0.7f0
@@ -593,7 +688,9 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
                 p.temp <= p.upsiz[isiz] && (pr[2] = isiz)
             end
             pr[2] == 0.0f0 && (pr[2] = WWPB_NSCL)
-            _wwpb_gp_landscape!(p, idt, 323, pr[1:6])            # NPARMS=6: PRMS(6) is the stale value
+            land(r, K, idt, 323, pr[1:6]) &&                     # NPARMS=6: PRMS(6) is the stale value
+                w("(/1X,A8,'   OTHER BARK BEETLES TO BE ATTEMPTED IN DATE','/CYCLE=',I5,' AND LASTING',I4,' YEARS; MIN SIZE CLASS=',F4.0,/T13," *
+                  "'MINIMUM ELIGIBLE STEMS FOR EVENT= ',F7.1,' STEMS/ACRE; ','ATTACK RATE= ',F5.3,/T13,'MAXIMUM RV= ',F4.2)", K, idt, _ifix(pr[1]), pr[2:5]...)
         elseif k == "QMORT"                                      # opt 24 (bmppin.f:1040-1096)
             idt = lnb[1] ? trunc(Int, a[1]) : 1
             pr[1] = WWPB_DEFYRS; pr[2] = 2.0f0; pr[3] = 0.0f0; pr[4] = 0.0f0; pr[5] = 0.5f0
@@ -602,28 +699,32 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             lnb[4] && (p.temp = a[4]); lnb[5] && (p.temp1 = a[5]); lnb[6] && (pr[5] = a[6])
             pr[6] = pr[1]
             _wwpb_minmax_classes!(pr, 3, 4, p.temp, p.temp1, p.upsiz)
-            _wwpb_gp_landscape!(p, idt, 307, pr[1:6])
+            land(r, K, idt, 307, pr[1:6]; t = "WARNING: Unable to set options") &&
+                w("(/1X,A8,'   Extra mortality to start in date/cycle ',I5,' and will last ',F4.0,' years;  Species =',F3.0,';  Min siz class=',F4.0,/T13," *
+                  "'Max size class= ',F4.0,' Total mortality= ',F5.2)", K, idt, pr[1:5]...)
         elseif k == "RPHERO" || k == "APHERO"                    # opts 25/26 (bmppin.f:1100-1240)
             actk = k == "RPHERO" ? 302 : 303
             if k == "APHERO"
-                nostnd == 0 && continue                          # "Stands not yet read" (before IDT)
+                nostnd == 0 && (late(K); continue)               # "Stands not yet read" (before IDT)
             end
             idt = lnb[1] ? _ifix(a[1]) : 1
             pr[1] = lnb[3] ? a[3] : 75.0f0
             pr[1] = min(pr[1], 100.0f0); pr[1] = max(pr[1], 0.0f0)
-            nostnd <= 0 && continue
-            lst = _wwpb_stand_list!(p, kr, sids, srt())
-            kode = gp_add!(p.gp, idt, actk, pr[1:1], lst)
-            (kode === nothing || kode == 0) && gp_clos!(p.gp, actk)
+            nostnd <= 0 && (late(K, "Keyword MUST follow inventory"); continue)
+            u = lnb[2] ? _ifix(a[2]) : kr.iread
+            w("(/1X,A8,'   " * (k == "RPHERO" ? "REPELLING" : "ATTRACTING") * " pheromone applied in year ',I5,'; with efficiency =',F5.2," *
+              "'%. Stands read from logical ','unit ',I4)", K, idt, pr[1], u)
+            area(r, K, idt, actk, 1, _wwpb_stand_list!(p, kr, io, u, sids, srt()))
         elseif k == "SPRAY"                                      # opt 27 (bmppin.f:1244-1305)
-            nostnd == 0 && continue
+            nostnd == 0 && (late(K); continue)
             idt = lnb[1] ? _ifix(a[1]) : 1
             lnb[3] && (pr[1] = a[3])
-            lst = _wwpb_stand_list!(p, kr, sids, srt(); spray = true)
-            kode = gp_add!(p.gp, idt, 304, pr[1:1], lst)
-            (kode === nothing || kode == 0) && gp_clos!(p.gp, 304)
+            u = lnb[2] ? _ifix(a[2]) : kr.iread
+            w("(/1X,A8,'   Pesticide will be applied in date/cycle ',I5,'  Prop of trees in stand sprayed =',F4.2,/T13,'Stands read from'," *
+              "' logical unit ',I4)", K, idt, pr[1], u)
+            area(r, K, idt, 304, 1, _wwpb_stand_list!(p, kr, io, u, sids, srt(); spray = true))
         elseif k == "SALVAGE"                                    # opt 28 (bmppin.f:1309-1444)
-            nostnd == 0 && continue
+            nostnd == 0 && (late(K); continue)
             idt = 1
             p.temp = 10.0f0; p.temp1 = 60.0f0; p.temp2 = 2.0f0; pr[4] = 10.0f0; pr[5] = 0.8f0
             lnb[1] && (idt = trunc(Int, a[1]))
@@ -642,11 +743,11 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             pr[2] == 0.0f0 && (pr[2] = WWPB_MXDWHZ + 1)
             pr[3] = p.temp2 < 1.0f0 ? 1.0f0 : p.temp2 < 2.0f0 ? 2.0f0 : p.temp2 < 5.0f0 ? 3.0f0 :
                     p.temp2 < 10.0f0 ? 4.0f0 : 5.0f0
-            lst = _wwpb_stand_list!(p, kr, sids, srt())
-            kode = gp_add!(p.gp, idt, 318, pr[1:5], lst)
-            (kode === nothing || kode == 0) && gp_clos!(p.gp, 318)
+            w("(/1X,A8,'   SALVAGE WILL OCCUR IN',I5,' MINIMUM DBH FOR SALVAGE=',F6.2,' MAXIMUM DBH=',F6.2,T13,'MAX AGE FOR SALVAGE= ',F8.2," *
+              "/T13,'MIN VOL. FOR SALVAGE=',F8.0,' EFFICIENCY =',F4.2)", K, idt, p.temp, p.temp1, p.temp2, pr[4], pr[5])
+            area(r, K, idt, 318, 5, _wwpb_stand_list!(p, kr, io, lnb[2] ? _ifix(a[2]) : kr.iread, sids, srt()))
         elseif k == "SANITIZE"                                   # opt 29 (bmppin.f:1448-1600)
-            nostnd == 0 && continue
+            nostnd == 0 && (late(K); continue)
             idt = 1
             p.temp = 6.0f0; p.temp1 = 999.0f0; pr[3] = 0.0f0; pr[4] = 10.0f0; pr[5] = 0.95f0
             lnb[1] && (idt = trunc(Int, a[1]))
@@ -656,35 +757,51 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             p.temp <= 3.0f0 && (pr[1] = 1.0f0)
             p.temp1 <= 3.0f0 && (pr[2] = 1.0f0)
             _wwpb_minmax_classes!(pr, 1, 2, p.temp, p.temp1, p.upsiz)
-            lst = _wwpb_stand_list!(p, kr, sids, srt())
-            kode = gp_add!(p.gp, idt, 308, pr[1:5], lst)
-            (kode === nothing || kode == 0) && gp_clos!(p.gp, 308)
+            w("(/1X,A8,' SANITATION WILL OCCUR AT ',I5,' MINIMUM DBH FOR SANITATION= ',F6.2,' MAXIMUM DBH= ',F6.2,' MAX. RV TO REMOVE= ',F5.2," *
+              "/T13,'MIN VOL. FOR SANITATION=',F8.0,' EFFICIENCY =',F4.2)", K, idt, p.temp, p.temp1, pr[3:5]...)
+            area(r, K, idt, 308, 5, _wwpb_stand_list!(p, kr, io, lnb[2] ? _ifix(a[2]) : kr.iread, sids, srt()))
         elseif k == "OWVALUES"                                   # opt 30 (bmppin.f:1604-1648)
             pr[1:6] .= -1.0f0
             idt = lnb[1] ? _ifix(a[1]) : 1
             for j in 2:7
                 lnb[j] && (pr[j-1] = a[j])
             end
-            _wwpb_gp_landscape!(p, idt, 310, pr[1:6])
+            land(r, K, idt, 310, pr[1:6]; t = "WARNING: Unable to set options") &&
+                w("(/1X,A8,'   Outside world parameters will change in ',I5,' BKP outside= ',F6.2,' sqft/acre.',/T13,'BA host= ',F7.2," *
+                  "' sqft/acre; Special trees: BA= ',F7.2,' sqft/acre and density= ',F7.2,/T13,'trees/acre. Total BA= ',F7.2," *
+                  "' sqft/acre; Rating value= ',F5.2,/T13,'NOTE: ','-1 means that landscape average or previous year value used')", K, idt, pr[1:6]...)
         elseif k == "OWTYPE"                                     # opt 31 (bmppin.f:1652-1683)
             (lnb[1] && _ifix(a[1]) == 0) && (p.outoff = true)
             lnb[2] && (p.ufloat = Float32(_ifix(a[2])))
             lnb[3] && (p.stocko = 100.0f0 - a[3])
             p.stocko < 1.0f0 && (p.stocko = 1.0f0)
-            p.outoff || (p.stocko = p.stocko / 100.0f0)
+            if p.outoff
+                w("(/1X,A8,'   The outside world is NOT being simulated.')", K)
+            else
+                w("(/1X,A8,'   Outside world values are always " * (p.ufloat == -1f0 ? "the ','average of the landscape." : "','constant (users can change them).") *
+                  "  The outside is ',F4.0,'% stockable.')", K, p.stocko)
+                p.stocko = p.stocko / 100.0f0
+            end
         elseif k == "OWIPSDV"                                    # opt 32 (bmppin.f:1687-1730)
             pr[1:4] .= -1.0f0
             idt = lnb[1] ? _ifix(a[1]) : 1
             for j in 2:5
                 lnb[j] && (pr[j-1] = a[j])
             end
-            _wwpb_gp_landscape!(p, idt, 311, pr[1:4])
+            if land(r, K, idt, 311, pr[1:4]; t = "WARNING: Unable to set options")
+                w("(/1X,A8,'   Ips outside world parameters will change in ',I5,' BKP outside= ',F6.2,' sqft/acre; BA host= ',F7.2,' sqft/acre;',/T13," *
+                  "'Special trees: BA= ',F7.2,' sqft/acre and density= ',F7.2,' trees/acre.',/T13,'NOTE: '," *
+                  "'-1 means that landscape average or previous year value used')", K, idt, pr[1:4]...)
+                p.ipson || w("(/1X,A8,'   WARNING: Ips may not be on as a driving ','variable. Requested options will not be used.')", K)
+            end
         elseif k == "QFIRE"                                      # opt 33 (bmppin.f:1734-1764)
             pr[1] = WWPB_DEFYRS; pr[2] = 3.0f0
             idt = lnb[1] ? _ifix(a[1]) : 1
             lnb[2] && (pr[1] = a[2]); lnb[3] && (pr[2] = a[3])
             pr[2] = min(pr[2], 4.0f0); pr[2] = max(pr[2], 1.0f0)
-            _wwpb_gp_landscape!(p, idt, 313, pr[1:2])
+            land(r, K, idt, 313, pr[1:2]; t = "WARNING: Unable to set options") &&
+                w("(/1X,A8,'   Fire will be active in year/cycle ',I5,' with a period of ',I4,' years, using fuel ',' moisture type ',I4)",
+                  K, idt, _ifix(pr[1]), _ifix(pr[2]))
         elseif k == "QDEFOL"                                     # opt 34 (bmppin.f:1768-1822)
             pr[1] = WWPB_DEFYRS; pr[2] = 0.25f0; pr[3] = 0.0f0; pr[4] = 0.0f0
             p.temp = 8.0f0; p.temp1 = 30.0f0
@@ -693,38 +810,55 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             pr[2] = min(pr[2], 1.0f0); pr[2] = max(pr[2], 0.0f0)
             lnb[4] && (p.temp = a[4]); lnb[5] && (p.temp1 = a[5])
             _wwpb_minmax_classes!(pr, 3, 4, p.temp, p.temp1, p.upsiz)
-            _wwpb_gp_landscape!(p, idt, 314, pr[1:4])
+            land(r, K, idt, 314, pr[1:4]; t = "WARNING: Unable to set options") &&
+                w("(/1X,A8,'   DEFOLIATORS WILL BE ACTIVE IN YEAR/CYCLE',I5,' FOR ',I4,' YEARS.',F6.2,' PROPORTION OF HOST TREES BETWEEN '/T13," *
+                  "'SIZE CLASS',I3,' AND',I3,' ARE MORE THAN 70% AFFECTED.')", K, idt, _ifix(pr[1]), pr[2], _ifix(pr[3]), _ifix(pr[4]))
         elseif k == "SLASHMGT"                                   # opt 35 (bmppin.f:1826-1890)
-            nostnd == 0 && continue
+            nostnd == 0 && (late(K); continue)
             pr[1] = 0.0f0; pr[2] = 0.8f0
             idt = lnb[1] ? _ifix(a[1]) : 1
             lnb[3] && (pr[1] = a[3]); lnb[4] && (pr[2] = a[4])
             pr[1] = min(pr[1], 1.0f0); pr[1] = max(pr[1], 0.0f0)
             pr[2] = min(pr[2], 1.0f0); pr[2] = max(pr[2], 0.0f0)
-            lst = _wwpb_stand_list!(p, kr, sids, srt())
-            kode = gp_add!(p.gp, idt, 315, pr[1:2], lst)
-            (kode === nothing || kode == 0) && gp_clos!(p.gp, 315)
+            u = lnb[2] ? _ifix(a[2]) : kr.iread
+            w("(/1X,A8,'    Fresh slash to be removed in year',I5,'; Prop slash < 3 in diam. to remove =',F5.3,/T13,'Prop. >= 3in diam. =',F5.3," *
+              "' Stands read from logical ','unit ',I4)", K, idt, pr[1], pr[2], u)
+            area(r, K, idt, 315, 2, _wwpb_stand_list!(p, kr, io, u, sids, srt()))
         elseif k == "NONSTOCK"                                   # opt 36 (bmppin.f:1894-1925)
-            p.nsstnd = 0; empty!(p.nsstds)
+            p.nsstnd = 0; empty!(p.nsstds); u = lnb[1] ? _ifix(a[1]) : kr.iread; next = _wwpb_lines(kr, io, u)
+            w("(/1X,A8,' Nonstockable stands read from logical unit ',I4)", K, u)
             while true
-                st, v = _wwpb_ld_char!(kr)
+                st, v = _wwpb_ld_char!(next)
                 st === :eof && break
                 st === :value && (p.suplrecs = v)
                 p.suplrecs[1] == '*' && continue
+                u == kr.iread && (kr.record_count += 1)
                 occursin("-999", p.suplrecs) && break
                 p.nsstnd += 1
-                p.nsstnd <= WWPB_MXSTND && push!(p.nsstds, p.suplrecs)
+                p.nsstnd <= WWPB_MXSTND && (push!(p.nsstds, p.suplrecs); w("(T13,'NONSTOCKABLE STAND ID: ',A26)", p.suplrecs))
             end
         elseif k == "BMDAMAGE"                                   # opt 37
             p.linvon = true
             lnb[1] && (p.dedyrs = Int32(max(0, trunc(Int, a[1]))))
+            w("(/1X,A8,' Inventoried beetle attacks (bole only) will',' be included when',/T13,'inventory is within ',I4," *
+              "' years of the first master cycle year.')", K, p.dedyrs)
         elseif k == "BMFDBK"                                     # opt 38
             p.tfdbk = 50.0f0; p.lfdbk = true
             lnb[1] && (p.tfdbk = a[1])
+            w("(/1X,A8,'   NEGATIVE FEEDBACK INITIALIZED:')", K)
+            w("('               Mean stand-level BKP to trigger feedback =',F7.3)", p.tfdbk)
         elseif k == "COMMENT"                                    # opt 39 (KEYRDR consumes COMMENT..END)
         elseif k == "BMOUT"                                      # opt 40 (bmppin.f:2120-2160)
-            (!lnb[1] || a[1] == 0.0f0) && (p.lbmcyc = true)
-            (!lnb[2] || a[2] == 0.0f0) && (p.lbmlpy = true)
+            if !lnb[1] || a[1] == 0.0f0
+                p.lbmcyc = true
+                w("(/1X,A8,'   WWPB MODEL \"CYCLE\" OUTPUT DATA WILL BE ','WRITTEN AT CYCLE BOUNDARIES TO FILE: ',A,/T12,' (DATA SET REFERENCE NUMBER:',I4,')')",
+                  K, rpad(io.stem * ".bmc", 250), 25)
+            end
+            if !lnb[2] || a[2] == 0.0f0
+                p.lbmlpy = true
+                w("(/1X,A8,'   WWPB MODEL LANDSCAPE AVERAGE OUTPUT ','STATISTICS WILL BE WRITTEN ANNUALLY TO FILE: ',A,/T12,' (DATA SET REFERENCE NUMBER:',I4,')')",
+                  K, rpad(io.stem * ".bml", 250), 29)
+            end
         end
     end
     return p

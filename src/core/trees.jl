@@ -186,6 +186,9 @@ mutable struct TreeList
     # reports the hole's flag, and a cohort record booked in a reused slot reports the flag its old occupant left.
     # Never copied by copy_tree!. (The per-record `lbirth` is kept for the input-dead records, intree.f:564.)
     slot_lbirth::Vector{Bool}
+    # Per-SLOT shadow of KUTKOD above ITRN: ESTAB and ESUCKR never set the THINPRSC code, so a new record has the code that
+    # the slot's last occupant (TREMOV's swap, tremov.f:72/102/179; INTREE; an earlier stand) left there.
+    stale_cut::Vector{Int32}
 end
 
 function TreeList(maxtre::Int = MAXTRE)
@@ -227,6 +230,7 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, 6, maxtre),              # stale_fvb6
         zeros(Float32, maxtre),                 # stale_saw
         zeros(Bool, maxtre),                    # slot_lbirth
+        zeros(Int32, maxtre),                   # stale_cut
     )
 end
 
@@ -337,7 +341,7 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
     @inbounds begin
         t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
         t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]; t.stale_dbh[k] = t.dbh[src]
-        t.stale_wk1[k] = t.wk1[src]; t.stale_saw[k] = t.saw_cuft_vol[src]
+        t.stale_wk1[k] = t.wk1[src]; t.stale_saw[k] = t.saw_cuft_vol[src]; t.stale_cut[k] = t.cut_code[src]
         t.stale_ht2bf[k] = t.merch_top_bf[src]; t.stale_ht2cf[k] = t.merch_top_cf[src]
         t.stale_fvb6[1, k] = t.foliage_bio[src];  t.stale_fvb6[2, k] = t.abvgrd_carb[src]
         t.stale_fvb6[3, k] = t.merch_carb[src];   t.stale_fvb6[4, k] = t.cubsaw_carb[src]
@@ -359,7 +363,7 @@ test (HT), so/smhtgf.f:234 (PCT), fmcba's DBH(14), western VOLS (SCFV).
 """
 function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)
     n = prev.n; lo = t.n + 1
-    keep = own_tail && lo <= length(t.stale_ht) ? (t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo]) : nothing
+    keep = own_tail && lo <= length(t.stale_ht) ? (t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo], t.stale_cut[lo]) : nothing
     for (d, live, old) in ((t.stale_ht, prev.height, prev.stale_ht), (t.stale_htg, prev.ht_growth, prev.stale_htg),
                            (t.stale_pct, prev.crown_ratio, prev.stale_pct), (t.stale_wk1, prev.wk1, prev.stale_wk1),
                            (t.stale_dbh, prev.dbh, prev.stale_dbh), (t.stale_ht2bf, prev.merch_top_bf, prev.stale_ht2bf),
@@ -369,6 +373,8 @@ function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)
     end
     copyto!(t.stale_icr, 1, prev.stale_icr, 1, min(length(t.stale_icr), length(prev.stale_icr)))
     copyto!(t.stale_icr, 1, prev.crown_pct, 1, min(n, length(t.stale_icr)))
+    copyto!(t.stale_cut, 1, prev.stale_cut, 1, min(length(t.stale_cut), length(prev.stale_cut)))
+    copyto!(t.stale_cut, 1, prev.cut_code, 1, min(n, length(t.stale_cut)))
     f6 = (prev.foliage_bio, prev.abvgrd_carb, prev.merch_carb, prev.cubsaw_carb, prev.foliage_carb, prev.carbon_frac)
     @inbounds for k in 1:min(size(t.stale_fvb6, 2), size(prev.stale_fvb6, 2)), j in 1:6
         t.stale_fvb6[j, k] = k <= n ? f6[j][k] : prev.stale_fvb6[j, k]
@@ -382,7 +388,7 @@ function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)
     @inbounds for k in 1:prev.ndead; t.stale_saw[top - k] = prev.saw_cuft_vol[n + k]; end
     copyto!(t.saw_cuft_vol, 1, t.stale_saw, 1, t.n)
     @inbounds for k in 1:t.ndead; t.saw_cuft_vol[t.n + k] = t.stale_saw[top - k]; end
-    keep === nothing || ((t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo]) = keep)
+    keep === nothing || ((t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo], t.stale_cut[lo]) = keep)
     return t
 end
 

@@ -42,7 +42,7 @@ cover type + live fuels and load the initial dead fuels once (`fmcba!`), then ru
 loop `nyrs` times — decay (`fmcwd!`) + litterfall and woody breakage (`fmcadd_*`). The tree crowns
 are held at the cycle's start (their end-of-previous-cycle state, as FVS records them). No-op unless
 FFE is active. This is what makes the Stand Carbon Report's dead/down-wood/floor pools evolve across
-grown cycles (validated bit-exact on carbon_jenkins). Snag-debris falldown (CWD2B) is still pending.
+grown cycles. Falling snag debris (CWD2B) is added by the snag code.
 """
 const _FM_CRDCAY = 0.0425f0   # dead coarse-root decay rate per year (fminit.f:918)
 
@@ -339,7 +339,7 @@ The crown-lift term reads the CURRENT FMPROB and OLDCRW each year, so a fire's k
 (fmeff.f:498-503) shrink it at once — jl added a cycle-start total (MEASURED FVSie_g16 4769882010690 SIMFIRE 2014
 FMCADD: hard <0.25" +0.0183 live vs +0.0398 jl).
 """
-function fmcadd!(s::StandState; vtrip::Bool = false)
+function fmcadd!(s::StandState; vtrip::Bool = false, nyrs::Int = 1)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
     t = s.trees; coef = s.coef
@@ -364,7 +364,7 @@ function fmcadd!(s::StandState; vtrip::Bool = false)
     c2 = fs.cwd2b
     @inbounds for dkcl in 1:4
         for sz in 0:5
-            down = c2[dkcl, sz + 1, 1]                 # PDOWN·CWD2B(DKCL,SIZE,1)/NYRS, NYRS=1 in the annual loop
+            down = c2[dkcl, sz + 1, 1] / nyrs          # PDOWN·CWD2B(DKCL,SIZE,1)/NYRS, NYRS=1 in the annual loop (not in PPE's trials)
             down > 0f0 && (cwd[sz == 0 ? 10 : sz, 2, dkcl] += down / 2000f0)
         end
     end
