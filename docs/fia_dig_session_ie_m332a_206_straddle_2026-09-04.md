@@ -1,5 +1,7 @@
 # IE FIA RE-SWEEP dig session — M332A/M332B (Idaho Batholith) cap: NSTORE fix VERIFIED + #206 straddle CORNERED
 
+> **Historical record** (last worked on 2026-09-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 **Date:** 2026-09-04  **Variant:** InlandEmpire (IE)  **Oracle:** `/workspace/.iework/FVSie_clean`
 (byte-identical to `FVSie_g16`).  **Engine:** sweep branch `wt/western-sweep` synced to master **86007127**
 (`git diff --stat master HEAD -- src/` EMPTY — engine bit-identical to master). **DIGCAP=100 (never raised).**

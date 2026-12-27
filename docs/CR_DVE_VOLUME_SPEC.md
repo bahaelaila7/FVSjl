@@ -1,5 +1,7 @@
 # CR volume — DVE method (r3d2hv.f) implementation spec — TURNKEY
 
+> **Historical record** (last worked on 2026-07-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Port target: `volume/NVEL/r3d2hv.f` (R3 D2H). Covers 31/38 CR species. Entry point for chunk 8.
 
 ## Model (per tree)

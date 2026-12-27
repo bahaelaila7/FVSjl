@@ -1,5 +1,7 @@
 # Western cluster — GENUINE multi-cycle FIA differential (2026-08-11)
 
+> **Historical record** (last worked on 2026-08-11). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Why this is new
 The multi-cycle validation harness (`test/harness/fia/sweep/multicycle_check.jl`) and every
 scratchpad sweep this campaign emitted `NUMCYCLE $nc.0` — a free-form decimal whose value lands at

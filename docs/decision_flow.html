@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>FVS-Southern — call graph (Fortran oracle)</title>
+<title>FVS-Southern — call graph (from FVSjulia)</title>
 <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
 <style>
   :root { --bg:#0f1115; --panel:#171a21; --ink:#e6e6e6; --muted:#9aa4b2; }
@@ -37,8 +37,8 @@
 <div id="wrap">
   <div id="cy"></div>
   <div id="side">
-    <h1>FVS-Southern — call graph (Fortran oracle)</h1>
-    <p class="sub">Auto-extracted from the faithful SN oracle (FVSjulia). The source-of-truth semantics FVSjl is validated against. Click a node to expand its callees; hover/click shows the code excerpt.</p>
+    <h1>FVS-Southern — call graph (from FVSjulia)</h1>
+    <p class="sub">Extracted on 2026-06-30 from FVSjulia, the older line-by-line Julia port of the Southern variant. Live FVS is the reference for FVSjl, not this port. Colors were checked on 2026-12-27 for the main routines only. Click a node to expand its callees; hover/click shows the code excerpt.</p>
     <input id="q" placeholder="search routine…" autocomplete="off"/>
     <div class="toolbar">
       <button onclick="collapseAll()">Collapse all</button>
@@ -73,16 +73,16 @@ const STATUS = {
   CFTOPK:'ported', BFTOPK:'ported', ECVOL:'ported', NATCRS:'ported', VOLKEY:'ported',
   CWIDTH:'ported', DENSE:'ported', BRATIO:'ported', MBACAL:'ported', CCFCAL:'ported',
   PCTILE:'ported', PTBAL:'ported', DIST:'ported', COMP:'ported', STATS:'ported',
-  SDICAL:'ported', CLMAXDEN:'noop', SDICLS:'partial', SDICHK:'ported',
-  DGDRIV:'ported', DGF:'ported', DGCONS:'ported', MULTS:'partial', AUTCOR:'ported',
-  ARMA:'ported', DGSCOR:'partial', BACHLO:'ported', MISDGF:'noop', DGBND:'ported',
-  HTGF:'ported', HTCALC:'ported', REGENT:'partial', HTDBH:'ported', DUBSCR:'ported',
-  MORTS:'ported', VARMRT:'ported', MSBMRT:'notported', TRIPLE:'ported', REASS:'ported',
-  UPDATE:'ported', CROWN:'ported', RANN:'ported', CUTS:'partial', SSTAGE:'partial',
-  COMPRS:'notported', COMCUP:'notported', CMRANG:'notported', MEANSD:'partial',
+  SDICAL:'ported', CLMAXDEN:'noop', SDICLS:'ported', SDICHK:'ported',
+  DGDRIV:'ported', DGF:'ported', DGCONS:'ported', MULTS:'ported', AUTCOR:'ported',
+  ARMA:'ported', DGSCOR:'ported', BACHLO:'ported', MISDGF:'noop', DGBND:'ported',
+  HTGF:'ported', HTCALC:'ported', REGENT:'ported', HTDBH:'ported', DUBSCR:'ported',
+  MORTS:'ported', VARMRT:'ported', MSBMRT:'ported', TRIPLE:'ported', REASS:'ported',
+  UPDATE:'ported', CROWN:'ported', RANN:'ported', CUTS:'ported', SSTAGE:'ported',
+  COMPRS:'ported', COMCUP:'ported', CMRANG:'ported', MEANSD:'ported',
   HABTYP:'ported', HBDECD:'ported', SITSET:'ported', FORTYP:'ported', FORKOD:'ported',
-  GETSED:'ported', ESNUTR:'notported', ESTAB:'notported', HTGSTP:'notported',
-  FFERT:'notported', MISTOE:'notported',
+  GETSED:'ported', ESNUTR:'ported', ESTAB:'ported', HTGSTP:'ported',
+  FFERT:'ported', MISTOE:'ported',
   grow_cycle:'ported', setup_growth:'ported', initialize:'ported', notre:'ported',
   compute_density:'ported', compute_volumes:'ported', mortality:'ported',
   diameter_growth:'ported', height_growth:'ported', small_tree_growth:'ported',
@@ -95,7 +95,7 @@ const SLABEL={ ported:'ported & validated', partial:'partial / simplified', notp
 const SCOPELABEL={ base:'generic (all variants)', sn:'variant-only (Southern)', ne:'variant-only (Northeast)', fire:'extension — fire (FFE)', econ:'extension — economics', ext:'extension', common:'shared COMMON / utility' };
 const SHAPE={ base:'round-rectangle', sn:'hexagon', ne:'pentagon', fire:'diamond', econ:'diamond', ext:'diamond', common:'ellipse' };
 
-const statusOf=id=>STATUS[id]||STATUS[(GRAPH[id]||{}).label]||(['fire','econ','ext'].includes((GRAPH[id]||{}).scope)?'ooscope':'unknown');
+const statusOf=id=>STATUS[id]||STATUS[(GRAPH[id]||{}).label]||(['fire','econ','ext'].includes((GRAPH[id]||{}).scope)?'unknown':'unknown');
 const childrenOf=id=>(GRAPH[id]?GRAPH[id].calls:[]).filter(c=>GRAPH[c]);
 
 const expanded=new Set(ROOTS);

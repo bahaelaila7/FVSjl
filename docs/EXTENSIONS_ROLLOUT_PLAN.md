@@ -1,5 +1,7 @@
 # FVS Extensions Rollout Plan — FFE / ECON / Mistletoe / Climate across the 12 ported variants
 
+> **Historical record** (last worked on 2026-08-11). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 User directive (after CI done, BC re-scoped): "port all of the extensions to those two and the previous
 ones" → chosen sequencing "Extensions first (11 done + CI), defer BC's full BEC port." This plan drives
 the FFE (+ ECON/mistletoe/climate) rollout across the 12 variants that have a validated growth core:

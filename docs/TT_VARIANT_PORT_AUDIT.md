@@ -1,5 +1,21 @@
 # TT (Teton) Variant Port — Audit Log
 
+> **Historical record** (last worked on 2026-08-11). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+TT is the Teton variant, with 18 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/teton/` (15 files), data in `data/teton/`.
+- **Comparison with live FVS:** the reference program is `FVStt_up`. The tiered suite (`test/fixtures/tiered/tt/`) has 10 stands under all 11 regimes: 110 cases, 511,958 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: Douglas-fir beetle, mountain pine beetle (rate of loss) and budworm `DEFOL`. Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_tt_mortality.jl`, `test_tt_pp_height.jl`, `test_tt_regent_dg_blend.jl`, `test_tt_regent_rdnext_live.jl`, `test_tt_invyear_thin_live.jl`, `test_tt_rd_simfire_live.jl`, `test_tt_crwidth.jl`.
+- **Items the record below calls open, now closed:** growth of all 18 species, sprouting (`sprout.jl`), fire, woodland volume and the basal area cap (`mortality.jl`). The six FIA stands named in the log were equal to live FVS in the December 2026 sweep.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 FVS **Teton** (VARACD `TT`, MAXSP 18, Region-4 Intermountain, 10-yr cycle). The next western
 Rockies cluster variant after CR/KT/IE/EM. Bit-exact-or-cornered vs live `FVStt`, chunk by chunk.
 Doctrine (unchanged from CR/EM): validate vs LIVE per chunk; MEASURE don't infer; per-record treelist

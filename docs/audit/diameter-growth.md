@@ -1,5 +1,7 @@
 # Bandaid audit — Large-tree diameter growth + calibration + tripling
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module: `src/variants/southern/diameter_growth.jl`, `bark_and_bounds.jl`,
 `serial_correlation.jl`
 FVS sources checked: `sn/dgf.f`, `sn/dgdriv.f`, `sn/dgbnd.f`, `sn/bratio.f`,

@@ -1,5 +1,11 @@
 # Management & disturbance completeness tracker (C1-C5)
 
+> **Historical record** (last worked on 2026-12-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** These rows below still show an older state and are done now: `COMPRESS` (`src/engine/compress.jl`), the habitat field of
+`SETSITE`, `TALLY`, `FINTM`, `PTGROUP` in `SETPTHIN`, the second form of `THINPRSC` (cut code given on the card), and the fire, economics and insect
+extensions. The parts of the main text report (`.out`) named below are not written yet, except for the carbon, cover and root disease tables that `run_keyfile(...; output = :out)` returns; they are planned in phase 4 ([ROADMAP.md](ROADMAP.md)).
+
 **Comprehensive** map of every management / disturbance / keyword-option in C1-C5,
 built by classifying the **full 140-keyword master table** (`base/keywds.f`) — not a
 hand-picked subset. The earlier version of this file missed ~18 keywords; this one is

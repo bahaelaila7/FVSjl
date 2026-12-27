@@ -1,5 +1,7 @@
 # BM real-FIA sweep (2026-08-06) — dense CONIFER-seedling DG UNDER-growth [#149]
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 6-stand BM sample (bm_test.db from the 70GB DB, VARIANT='BM') vs FVSbm_clean, 2 cyc. 3 dense-seedling + 3 treed.
 
 | stand | type | cyc1 jl (TPA/BA) | cyc1 live | verdict |

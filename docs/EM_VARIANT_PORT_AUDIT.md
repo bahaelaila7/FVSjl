@@ -1,5 +1,21 @@
 # EM (Eastern Montana) variant port — audit log
 
+> **Historical record** (last worked on 2026-08-07). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+EM is the Eastern Montana variant, with 19 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/easternmontana/` (12 files), data in `data/easternmontana/`.
+- **Comparison with live FVS:** the reference program is `FVSem_up`. The tiered suite (`test/fixtures/tiered/em/`) has 12 stands under all 11 regimes: 132 cases, 692,557 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: mountain pine beetle (rate of loss) and budworm `DEFOL`. Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_em_autoes_tiered.jl`, `test_em_bare_ingrowth.jl`, `test_em_functions.jl`, `test_em_metric.jl`, `test_em_regent_dk.jl`, `test_em_wk1dub.jl`, `test_regcal_em_ie.jl`.
+- **Items the record below calls open, now closed:** automatic establishment and ingrowth on bare stands (`src/variants/inlandempire/establishment.jl`, `test_em_bare_ingrowth.jl`) and the basal area cap (`mortality.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** six FIA stands are named in the log. One was equal in the December 2026 sweep; 39600883010690, 83402334020004, 31446929010690, 5332701010661 and 753199439290487 were not re-checked.
+
+## Port record
+
 The next western Rockies cluster variant after CR/KT/IE. EM is a **standard western Wykoff DDS**
 (`em/dgf.f`, no `CALL GEMDG`) — a **discount of the KT/IE engine**, not a fresh port. Validated
 bit-exact-or-cornered vs live `FVSem` per chunk (same doctrine as CR/KT). Oracle:

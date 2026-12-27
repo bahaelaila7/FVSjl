@@ -1,5 +1,7 @@
 # FVSjl Southern — Deferred Structural Backlog (Campaign 2)
 
+> **Historical record** (last worked on 2026-12-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Ordered **most-upstream / least-dependent / easiest first**. These are NOT audit flags (those are all
 resolved — see INDEX.md + CAMPAIGN_DONE-era record); they are the structural/infrastructure items the flag
 campaign deferred-by-design. Same doctrine + 5 principles apply (trace LOGIC both sides; port faithfully +

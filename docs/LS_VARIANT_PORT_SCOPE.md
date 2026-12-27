@@ -1,5 +1,21 @@
 # FVSjl Lake States (LS) variant port — SCOPE & LEDGER
 
+> **Historical record** (last worked on 2026-07-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+LS is the Lake States variant, with 68 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/lakestates/` (7 files), data in `data/lakestates/`.
+- **Comparison with live FVS:** the reference program is `FVSls_up`. The tiered suite (`test/fixtures/tiered/ls/`) has 10 stands under 7 of the 11 regimes; mistletoe, root disease, climate and COVER are not in this FVS program: 70 cases, 397,394 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), ECON and FERTILIZ. Climate-FVS, COVER, mistletoe and root disease are empty stand-ins in FVS here; FVSjl rejects them with FVS11 as FVS does. The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** `test_lst01.jl`, `test_lst01_estab.jl`, `test_lst01_ffe.jl`, `test_lst01_fire_sprout.jl`, `test_ls_sitesweep.jl`.
+- **Items the record below calls open, now closed:** fuel model 11 for activity fuels (`fuel_model.jl`). The tripling difference in the height growth modifier `balmod`, which the ledger left as harmless, leaves no difference in the tiered cases.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 Sole oracle: live **FVSls** relinked from `bin/FVSls_buildDir/*.o` via `test/harness/ls_oracle.sh`.
 Canonical stand: `tests/FVSls/lst01.key` (+ `lst01.tre`). Goal + doctrine: `docs/LS_GOAL.md`.
 

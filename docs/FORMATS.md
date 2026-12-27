@@ -1,9 +1,10 @@
-# FVSjl input formats
+# FVSjl file formats
+
+_Last checked against the code on 2026-12-27._
 
 FVSjl reads a stand from **keyword** input (what to run) plus **tree** input (the
 inventory). Each comes in a legacy fixed-column Fortran form and a modern readable
-form, and the engine consumes the parsed records, never the file — so the forms are
-fully interchangeable.
+form. The engine works on the parsed records, not on the file, so the forms can be exchanged.
 
 | Role     | Legacy (stock FVS)        | Modern readable                                  |
 |----------|---------------------------|--------------------------------------------------|
@@ -36,7 +37,7 @@ Both are read by the same entry points (`read_keyword_records`, `each_stand`,
   - [Field → FVS-keyword reference](#field--fvs-keyword-reference) · [`raw_keywords:` escape hatch](#the-raw_keywords-escape-hatch) · [`treelist:` block](#the-treelist-block)
 - [2. Tree input — `.tre` and `.csv`](#2-tree-input--tre-and-csv)
   - [Tree CSV schema](#tree-csv-schema) · [The TREEFMT FORMAT string](#the-treefmt-format-string)
-- [3. Species codes (Southern variant)](#3-species-codes-southern-variant)
+- [3. Species codes](#3-species-codes)
 - [4. The `.sum` summary output](#4-the-sum-summary-output)
 - [Running & converting — commands](#running--converting--commands)
 
@@ -56,7 +57,7 @@ maps them at a glance).
 
 ```yaml
 format: fvs-stand/v1     # REQUIRED discriminator (anything starting `fvs-stand`)
-variant: SN              # which FVS model — SN Southern · NE Northeast · CS Central States · LS Lake States. Default SN.
+variant: SN              # which FVS model: any of the 24 codes (SN, NE, CS, LS, IE, …). Default SN.
 output_format: sum       # summary format — sum (legacy fixed-column) or csv. Default sum.
 
 stand:                   # ONE stand …
@@ -72,20 +73,17 @@ stands:                  # … or MANY (each map is one self-contained stand)
 
 A single `STOP` is appended after the last stand; each stand gets its own `PROCESS`.
 
-**`variant:`** names the FVS geographic model to run the file as — one of the four ported
-variants: `SN` (Southern, the `FVSsn` binary), `NE` (Northeast, `FVSne`), `CS` (Central
-States, `FVScs`), or `LS` (Lake States, `FVSls`). The long names (`Southern`, `Northeast`,
-`CentralStates`, `LakeStates`) are also accepted. In stock FVS the variant is *which binary
-you run*, not a keyword; making the config carry it keeps a YAML file self-describing (the
-engine reads it and dispatches to that variant). It is **not** written into a converted
-`.key` (stock FVS has no variant keyword — you pick the `FVS{sn,ne,cs,ls}` binary).
-Resolution order: an explicit `run_keyfile(...; variant=…)` argument wins; else the file's
-`variant:`; else `SN`. The keyword-stream YAML accepts the same top-level `variant:` key.
-The keyword *grammar* is identical across variants — they differ only in the underlying
-model coefficients (growth, volume, site, forest type) and species list.
+**`variant:`** names the FVS geographic model: any of the 24 two-letter codes (table in
+[PORT_STATUS.md](PORT_STATUS.md#variants)), or the long name for most of them (`Southern`, `Lake States`,
+`Inland California`, …; the full list is `variant_from_code` in `src/variants/variant.jl`). In stock FVS the
+variant is the program you run, not a keyword, so it is **not** written into a converted `.key`.
+An explicit `run_keyfile(...; variant=…)` argument wins; then the file's `variant:`; then `SN`. The
+keyword-stream YAML accepts the same top-level `variant:` key. The base keywords are the same in all variants.
+Some extension keywords are rejected in variants whose FVS program does not contain the extension; see
+[PORT_STATUS.md](PORT_STATUS.md#extensions).
 
 **`output_format:`** selects the summary format — `sum` (the legacy fixed-column `.sum`, the
-default) or `csv` (the modern named-column form, see [§4](#4-the-sum-summary-output)). Same
+default) or `csv` (named columns, see [§4](#4-the-sum-summary-output)). Same
 explicit-argument > file > default precedence as `variant`, via `run_keyfile(...; output=:csv)`.
 Both are run-level (not per-stand) keys, like `variant:`.
 
@@ -143,7 +141,7 @@ COMPUTE before IF; tree list and PROCESS last):
 ```
 stdident → control flags → design → stdinfo → sitecode/setsite → invyr →
 numcycle/timeint/cycleat → density (sdimax/bamax/sdicalc) → spgroup →
-growth modifiers → output (echosum/summary) → raw_keywords → treatments →
+growth modifiers → echosum/summary → raw_keywords → treatments →
 regeneration → event_monitor → treelist (TREEFMT/TREEDATA) → PROCESS
 ```
 
@@ -169,6 +167,12 @@ run in input order in FVS, so the list order is preserved verbatim.
 | `screen`   | `SCREEN`    | `echosum`  | `ECHOSUM`   |
 | `summary`  | `SUMMARY`   | `sprout`   | `SPROUT`    |
 
+> **Four keys to avoid** (as of 2026-12-27): `summary`, `sprout`, `estab` and `regeneration` write their cards at the top level
+> of the stand. FVS accepts `SUMMARY` only inside a `DATABASE` block, and `PLANT`, `NATURAL` and `SPROUT` only
+> between `ESTAB` and `END`. The converter writes neither that order nor the `END`. Write such blocks under
+> [`raw_keywords:`](#the-raw_keywords-escape-hatch), or use the keyword-stream YAML
+> ([`../examples/regen/regen.yaml`](../examples/regen/regen.yaml)).
+
 **Maps** — `key: { param: value, … }` → one card; params map to FVS field positions:
 
 | YAML key   | FVS keyword | params (→ field #)                                                        |
@@ -187,11 +191,14 @@ run in input order in FVS, so the list order is preserved verbatim.
 | `treatments`   | `thinbba thinaba thinbta thinata thinsdi thincc thinrden thindbh thinht thinauto salvage` |
 | `regeneration` | `plant natural`                                                                   |
 | `growth`       | `baimult htgmult mortmult fixmort fixdg`                                           |
-| `sdimax`       | `{ species, sdimax, pct_lo, pct_hi }` → `SDIMAX` (fields 1,2,5,6)                  |
-| `setsite`      | `{ year, habitat, bamax, species, index, flag, sdimax }` → `SETSITE` (1–7)        |
-| `timeint`      | `{ cycle, length }` → `TIMEINT` (1,2)                                              |
+| `sdimax`       | `sdimax: { species, sdimax, pct_lo, pct_hi }` → `SDIMAX` (fields 1,2,5,6)          |
+| `setsite`      | `setsite: { year, habitat, bamax, species, index, flag, sdimax }` → `SETSITE` (1–7) |
+| `timeint`      | `timeint: { cycle, length }` → `TIMEINT` (1,2)                                     |
 | `cycleat`      | `[year, …]` → one `CYCLEAT` per year                                               |
 | `spgroup`      | `{ name, species: [codes…] }` → `SPGROUP <name>` + a member line                  |
+
+The entries of `sdimax`, `setsite` and `timeint` repeat the name as their tag, for example
+`sdimax: [ { sdimax: { species: LP, sdimax: 400 } } ]`. An entry with an unknown tag stops with an error.
 
 **Treatment params** (FVS-term keys; `year` is field 1, blank ⇒ cycle 1):
 
@@ -264,7 +271,7 @@ positional `{keyword:, params:}`, or verbatim `{raw:}`):
 stand:
   invyr: 1990
   treatments:
-    - thin_sdi: { year: 2010, residual_sdi: 200 }   # modeled
+    - thinsdi: { year: 2010, sdi: 200 }             # modeled
   raw_keywords:                                      # not (yet) modeled → verbatim
     - FMIN: {}
     - SIMFIRE: { year: 2005 }
@@ -273,8 +280,7 @@ stand:
     - { raw: "End" }
 ```
 
-`raw_keywords` are emitted **after** the modeled non-treatment cards and **before** the
-tree list / PROCESS — the right place for extension blocks (`ECON`, FFE/`FMIN`) and the
+`raw_keywords` are emitted **after** the setup and growth cards and **before** the treatments — the right place for extension blocks (`ECON`, FFE/`FMIN`) and the
 event monitor, which need only to precede `PROCESS`. (A keyword with a same-stand
 ordering dependency on the modeled treatments, e.g. an `SPGROUP` a later `THIN` names,
 should use the modeled `spgroup:` key or the keyword-stream YAML form instead.)
@@ -292,7 +298,8 @@ Omit it (`treelist: {}`) and: a `.csv` companion is self-describing so nothing i
 *run*; and when converting to a `.key`, the tool **places the canonical `DEFAULT_TREE_FORMAT`**
 TREEFMT on the first stand automatically (later stands inherit it), and a `.csv→.tre`
 conversion writes that same layout — so a round-trip is consistent with no manual format.
-Give `format:` only to pin a *non-default* `.tre` layout. `treelist:` always emits `TREEDATA`;
+Give `format:` when the `.tre` has another layout, and always for a BC or ON stand with a `.tre` file: the
+automatic card is the layout of the other variants (see [§2](#2-tree-input--tre-and-csv)). `treelist:` always emits `TREEDATA`;
 the inventory itself is **not** inline — it comes from the companion file resolved by the
 keyfile's base name (covered next), so `treelist.format` never selects the *file*. (There is
 no `data:`/`file:` key — every stand reads the one companion, which is what makes a
@@ -306,10 +313,8 @@ inventory under a different treatment. They all read the **one** companion tree 
 own only the first scenario would get trees; the converter therefore emits a **`REWIND 2`**
 before every scenario after the first (this rewinds the tree-data unit so the next stand
 re-reads it — exactly the pattern in FVS's own `snt01.key`). FVSjl re-reads the file for
-every stand implicitly, so `REWIND` is a no-op there and the stream is correct for both —
-**the converted `.key` reproduces live FVSsn** (verified: `examples/multiscenario/`, all
-scenarios start from the identical 536-TPA inventory, FVSjl vs FVSsn within the ±1-cuft
-single-precision tail). To give scenarios *different* inventories you'd use separate
+every stand, so `REWIND` has no effect there and the stream is correct for both. An example is
+`examples/multiscenario/`: all scenarios start from the same 536 trees per acre. To give scenarios *different* inventories you'd use separate
 keyfiles, each with its own companion.
 
 ---
@@ -322,7 +327,10 @@ the keyword file's base name** (input path minus extension):
 * `<base>.csv` — used if present (a **self-describing** named-header CSV; no `TREEFMT`
   needed), else
 * `<base>.tre` — the fixed-column Fortran file, sliced by the current `TREEFMT`
-  (defaults to the SN layout, `sn/blkdat.f`).
+  (default: the layout of the variant, see [below](#the-treefmt-format-string)).
+
+FVSjl reads trees from other places too, as FVS does: from a file opened with an `OPEN` card, from records written
+in the keyword file itself, and from an SQLite database with a `DATABASE` block (see [TOOLS.md](TOOLS.md)).
 
 So `thinsdi.yaml` (or `.key`) loads `thinsdi.csv` if it exists, otherwise `thinsdi.tre`.
 This is the only coupling between the keyword file and the tree file — **the tree form
@@ -355,7 +363,7 @@ order — each maps to a fixed-column field of the `.tre` record (`intree.f`):
 | `damage1..6`  | IDAMCD   | int×6 | 3 (agent, severity) damage pairs |
 | `mort_code`   | IMC1     | int   | mortality code                   |
 | `cut_code`    | KUTKOD   | int   | cut/removal code                 |
-| `pest1..5`    | IPVARS   | int×5 | pest-extension variables         |
+| `pest1..5`    | IPVARS   | int×5 | plot data, despite the name: slope, aspect, habitat, topographic position, site preparation (`intree.f:113`) |
 | `birth_age`   | ABIRTH   | float | age at birth, if supplied        |
 
 The CSV is a **lossless** image of the parsed `TreeRecord` (numbers compact but exact;
@@ -372,7 +380,7 @@ plot,id,tpa,history,species,dbh,diam_growth,height,top_height,ht_growth,crown_pc
 The `.tre` FORMAT (the column layout) is **only** needed for fixed-column `.tre` files;
 a `.csv` carries its own column meaning in the header, so `TREEFMT` / `treelist.format`
 is irrelevant when a CSV companion is used. Override the `.tre` layout for translation
-with the CLI's `[tree-format]` argument; the SN default is in `DEFAULT_TREE_FORMAT`
+with the CLI's `[tree-format]` argument; the default is `DEFAULT_TREE_FORMAT`
 (`src/io/treedata.jl`).
 
 ### The TREEFMT FORMAT string
@@ -380,10 +388,16 @@ with the CLI's `[tree-format]` argument; the SN default is in `DEFAULT_TREE_FORM
 A `.tre` file is fixed-column: each tree is one line, and a tree's fields sit in
 specific **column ranges**. A Fortran **FORMAT string** says where. It is the same
 string FVS uses on a `TREEFMT` card (the `treelist.format` value in the semantic YAML),
-and it is parsed by `src/io/treedata.jl`. The default SN layout is:
+and it is parsed by `src/io/treedata.jl`. The default layout of every variant except BC and ON is:
 
 ```
 (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+```
+
+BC and ON read metric trees (cm and m) with one decimal, so their default has wider fields:
+
+```
+(I4,T1,I7,F6.0,I1,A3,F5.1,F4.1,2F5.1,F5.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
 ```
 
 The descriptors used:
@@ -394,13 +408,14 @@ The descriptors used:
 | `Fw.d`     | real in the next `w` columns; if the text has no `.`, `d` implied decimals (e.g. `F4.1` reads `"  91"` as `9.1`) |
 | `Aw`       | character string in the next `w` columns (the species code) |
 | `Tn`       | **tab**: jump to absolute column `n` (no field read) |
+| `nX`       | skip `n` columns |
 | `n(...)`   | repeat the group `n` times — e.g. `3(I2,I2)` = the 6 damage fields |
 | `nFw.d`    | repeat a descriptor `n` times — e.g. `2F3.0` = two `F3.0` floats |
 
 The descriptors are consumed **left to right**, advancing a column cursor, and produce
 the 25 fields in the [Tree CSV schema](#tree-csv-schema) order (`plot, id, tpa, …`). So
 the default reads `plot` from cols 1–4 (`I4`), then `T1` jumps **back to column 1** and
-`id` is read from cols 1–7 (`I7`) — the SN layout deliberately **overlaps** the 4-col
+`id` is read from cols 1–7 (`I7`) — the layout **overlaps** the 4-col
 plot and the 7-col id (a small id sits inside the plot's columns; a wide id fills the
 full 7). `tpa` is then `F6.0` from cols 8–13, and so on. To author a `.tre` by hand,
 match each value to its descriptor's columns; or just use the `.csv` form, which needs
@@ -408,18 +423,16 @@ no FORMAT at all.
 
 ---
 
-## 3. Species codes (Southern variant)
+## 3. Species codes
 
-The `species` field (`.tre`/`.csv` column 5) accepts **any** of three codes — FVSjl
-resolves them all to the same internal species. Keywords that take a `species` argument
-accept the **FVS alpha** code (or `0`/`ALL`, or `−N` for an [SPGROUP]). The 90 Southern
-species (from `data/southern/species_coefficients.csv`, the source of truth):
+The `species` field (`.tre`/`.csv` column 5) accepts any of three codes: the FVS two-letter code, the
+FIA number, or the USDA PLANTS symbol. FVSjl turns them all into the variant's own species number. A species
+that the variant does not have is mapped to a similar one, as in FVS. Keywords that take a `species` accept the FVS code, a species
+number, `0` or `ALL` for every species, or the name or negative number of a
+[species group](KEYWORDS.md#species-groups).
 
-> **Other variants have their own species lists** — the table below is the **SN** (Southern)
-> set of 90. Northeast (NE), Central States (CS), and Lake States (LS) each carry a different
-> species list and codes (`data/{northeast,centralstates,lakestates}/species_coefficients.csv`).
-> The alpha/FIA/PLANTS/`−N`/`0` code conventions are identical across all four; only the
-> membership differs.
+**Every variant has its own list**, from 11 species (KT) to 108 (NE). The lists are in
+`data/<variant>/species_coefficients.csv`. As an example, the 90 species of the Southern variant (SN):
 
 | # | FVS | common name | FIA | PLANTS |
 |---|-----|-------------|-----|--------|
@@ -523,24 +536,22 @@ parsed; only the FVS/FIA/PLANTS codes are accepted in the `species` field.)
 
 ## 4. The `.sum` summary output
 
-Running a stand (`run_keyfile`, or stock FVS) produces the **`.sum`** summary — one block
-per stand (scenario), each a `-999` header line followed by **one row per cycle**. FVSjl
-emits the identical SUMOUT/IOSUM layout as FVSsn, so the two are directly comparable; each
-example folder ships both for reference:
+Running a stand gives the **`.sum`** summary: one block per stand, each a `-999` header line followed by **one row
+per cycle**. FVSjl writes the same layout as live FVS. Most example folders contain two versions:
 
 | file | produced by |
 |------|-------------|
-| `<name>.fvsjl.sum` | **FVSjl**, run from the `.yaml` + `.csv` (`run_keyfile`) |
-| `<name>.fvssn.sum` | **live FVSsn** (the Fortran binary), run from the equivalent `.key` + `.tre` |
+| `<name>.fvsjl.sum` | FVSjl, from the `.yaml` + `.csv` |
+| `<name>.fvssn.sum` | live FVS (SN), from the equivalent `.key` + `.tre` |
 
-They match to within the **±1-cuft single-precision tail** (volume columns may differ by 1
-from Float32 rounding; the data otherwise agrees). The `-999` header timestamp differs per
-run — compare the data rows.
+These example files are from the summer of 2026 or earlier. Some volumes in them differ by 1 cubic foot; the comparison of the
+current code with live FVS is in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md). The time in the `-999` header differs per
+run, so compare the data rows.
 
 **Header line** — `-999  <#periods>  <StandID>  <MgmtID>  <SampleWt>  <Variant>  <Date>  <Time>  …  <#plots>`
 (`SampleWt` in Fortran `E15.7`, e.g. `0.1100000E+02` = 11.0).
 
-**Data row** — one per cycle, 29 fields in four groups (a field is `0` when not applicable,
+**Data row** — one per cycle, 29 fields in five groups (a field is `0` when not applicable,
 e.g. the removal columns outside a thinning cycle):
 
 | # | field | meaning |
@@ -579,24 +590,24 @@ e.g. the removal columns outside a thinning cycle):
 | 28 | SizeCls | size class |
 | 29 | StkCls | stocking class |
 
+**BC and ON** print metric values per hectare (cm, m, m³) and leave out the two sawtimber cubic columns `SCuFt` and
+`RSCuFt`, so their rows have 27 fields, as in live FVS.
+
 For a multi-scenario file the blocks appear in scenario order; e.g.
 `examples/multiscenario/stand.fvsjl.sum` has four blocks, all starting from the identical
 inventory (row 1 of each), then diverging by treatment.
 
 ### The modern CSV summary (`output_format: csv`)
 
-The same data is also produced as a **named-column CSV** — the output analog of the
-`.tre→.csv` / `.key→.yaml` input modernization. One header row, then one row per
-**stand-cycle**, with a leading `StandID`/`MgmtID` so multiple stands/scenarios flatten
-into a single table that loads straight into pandas / R / a spreadsheet:
+The same data can be written as a **CSV with named columns**: one header row, then one row per stand and cycle. The
+first three columns are `StandID`, `MgmtID` and `Title`, so several stands fit in one table:
 
 ```
-StandID,MgmtID,Year,Age,Tpa,BA,SDI,CCF,TopHt,QMD,TCuFt,MCuFt,SCuFt,BdFt,RTpa,RTCuFt,RMCuFt,RSCuFt,RBdFt,ATBA,ATSDI,ATCCF,ATTopHt,ATQMD,PrdLen,Accret,Mort,MAI,ForType,SizeCls,StkCls
-SCENARIO,NONE,1990,60,536,77,160,218,63,5.1,1368,1149,68,285,0,0,0,0,0,77,160,218,63,5.1,5,112,9,19.1,520,2,2
+StandID,MgmtID,Title,Year,Age,Tpa,BA,SDI,CCF,TopHt,QMD,TCuFt,MCuFt,SCuFt,BdFt,RTpa,RTCuFt,RMCuFt,RSCuFt,RBdFt,ATBA,ATSDI,ATCCF,ATTopHt,ATQMD,PrdLen,Accret,Mort,MAI,ForType,SizeCls,StkCls
+SCENARIO1,NONE,control - no action,1990,60,536,77,160,218,63,5.1,1368,1149,68,285,0,0,0,0,0,77,160,218,63,5.1,5,112,9,19.1,520,2,2
 ```
 
-The columns are exactly the 29 above (so the table is identical to the `.sum`, just tidy and
-named). Select it with the YAML's `output_format: csv`, the `run_keyfile(...; output=:csv)`
+The other columns are the 29 above. Select it with the YAML's `output_format: csv`, the `run_keyfile(...; output=:csv)`
 argument, or the CLI's `--output csv`. Example: `examples/multiscenario/stand.fvsjl.sum.csv`.
 
 ### Running a stand from the command line
@@ -606,15 +617,17 @@ both as flags (a YAML's `variant:`/`output_format:` are used when the flag is om
 overrides):
 
 ```bash
-julia --project bin/fvsjl-run.jl <key.{key,yaml}> [--variant SN|NE|CS|LS] [--output sum|csv] [-o out]
+julia --project bin/fvsjl-run.jl <key.{key,yaml}> [--variant CODE] [--output sum|csv|out] [-o out]
 
 # legacy .key run as Southern, .sum to stdout (the defaults):
 julia --project bin/fvsjl-run.jl examples/multistand/multistand.key
 # same stand, modern CSV to a file:
 julia --project bin/fvsjl-run.jl examples/multistand/multistand.key --output csv -o out.csv
-# a .key with no variant marker, run as Northeast (or CS / LS):
+# a .key run as Northeast (any of the 24 codes):
 julia --project bin/fvsjl-run.jl net01.key --variant NE
 ```
+
+`--output out` prints the carbon, cover and root disease tables of FVS's main text report (`.out`). The rest of the report is not written yet; it is planned in phase 4 ([ROADMAP.md](ROADMAP.md)).
 
 ---
 

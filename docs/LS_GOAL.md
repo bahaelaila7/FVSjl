@@ -1,5 +1,7 @@
 # ACTIVE GOAL — FVSjl Lake States (LS) variant port
 
+> **Historical record** (last worked on 2026-07-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Port FVS **Lake States (LS)** into FVSjl as a *semantically faithful* drop-in for the live
 Fortran **FVSls** — the same standard that made Southern, Northeast, and Central States validated

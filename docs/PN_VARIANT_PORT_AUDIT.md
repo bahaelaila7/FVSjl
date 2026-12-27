@@ -1,5 +1,21 @@
 # PN (PacificNorthwest) variant port — FFE (Fire & Fuels Extension) audit — #231 (2026-08-15)
 
+> **Historical record** (last worked on 2026-08-15). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+PN is the Pacific Northwest Coast variant, with 39 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/pacificnorthwest/` (9 files), data in `data/pacificnorthwest/`.
+- **Comparison with live FVS:** the reference program is `FVSpn_up`. The tiered suite (`test/fixtures/tiered/pn/`) has 10 stands under all 11 regimes: 110 cases, 513,395 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: Douglas-fir beetle. Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_pn_pnt01_live.jl`, `test_pn_mortality.jl`, `test_blm_pn_volume.jl`.
+- **Items the record below calls open, now closed:** crown widths of all species and the fuel decay table (`data/westcascades/fire/ffe_fuel.jl`, `fuel_decay.jl`), fuel model 11 (`wc_fuel_model.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 Task #231 ports the FFE for **PN / PacificNorthwest** (MAXSP=39, forest 612 = SIUSLAW R6, 10-yr cycle,
 Reineke SDI, DGSD=1.7). Oracle: `/workspace/.pnwork/FVSpn_clean` (relink `bin/FVSpn_buildDir`) +
 `FVSpn_g16` (instrumentable). Reference stand `pnt01_ffe` (S248112 — same trees as `wct01`; forest 612,

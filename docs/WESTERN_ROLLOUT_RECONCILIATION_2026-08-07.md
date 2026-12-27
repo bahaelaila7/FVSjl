@@ -1,5 +1,7 @@
 # Western Rollout — Task-Tracker Reconciliation (2026-08-07)
 
+> **Historical record** (last worked on 2026-08-07). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 The stop-hook goal-doc's **"REMAINING WORK — #142/#137/#140/#143"** section is **STALE**. As of 2026-08-07
 every tracked growth / mortality / establishment / AUTOES item is resolved to **bit-exact-or-cornered**.
 The only genuinely-open item is **Climate-FVS** (blocked — inert without a ready-file; lowest priority).

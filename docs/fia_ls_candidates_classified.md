@@ -1,5 +1,7 @@
 # LS growth-div candidates — post-FIX-#8 classification (audit 43eb)
 
+> **Historical record** (last worked on 2026-07-13). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 29 LS `REAL_growthdiv` candidates (docs/fia_real_growthdiv_candidates.csv) re-run vs freshly-linked live FVSls
 after FIX #8 (LS REGENT calibration stale-HTGR carry). Worst% = max relative diff across all cycles×6 .sum cols.
 

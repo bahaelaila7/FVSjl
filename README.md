@@ -28,8 +28,8 @@ See [Attribution](#attribution) for details.
 | ✅ | **3. Zero differences** in the tiered suite for all 24 variants | done 2026-11-09 |
 | 🔄 | **4. Certification** | in progress |
 | ✅ | 4a. Initial certification sweep of the FIA stands (72% of 2.1 million stands; stopped 2026-12-23 so that the code could be finished first) | done |
-| ✅ | 4b. Finish the last code items: what the initial sweep found, the crown fire model of BC and ON, checks of related repositories and upstream reports | done 2026-12-27 |
-| 🔄 | 4c. Full test suite and tiered suite on the final code | in progress |
+| 🔄 | 4b. Finish the last code items. Done: what the initial sweep found, the crown fire model of BC and ON, checks of related repositories and upstream reports. In progress: FVS's main text report (`.out`), added 2026-12-27 | in progress |
+| ⬜ | 4c. Full test suite and tiered suite on the final code | not started |
 | ⬜ | 4d. Final certification sweep of the FIA stands on that frozen code | not started |
 | ⬜ | 4e. Close what the final sweep finds, re-check the documented numerical differences, certify | not started |
 | ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
@@ -40,8 +40,8 @@ All 24 FVS geographic variants are ported, and all 24 are measured cell-by-cell 
 counterparts by the tiered suite. All 24 are at zero differing cells with an empty allowlist, against Fortran oracles
 built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed: live crashes and endless loops,
 unset-variable reads, and BC/ON build fixes. Where that makes FVSjl differ from stock FVS, it is documented in
-[docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). Certification is in progress: the last code items are being finished,
-followed by one sweep of the FIA stands on the frozen engine. Latest integration on master: fields-1225 (2026-12-25). Full suite (378 files, 179,128 checks) and tiered check (all 24 variants, 2,488 cases, 0 differences) green on 2026-12-25 ([details](docs/CERTIFICATION_STATUS.md)). Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
+[docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). Certification is in progress: FVS's main text report (`.out`) is
+being ported and compared, followed by one sweep of the FIA stands on the frozen engine. Latest integration on master: fields-1225 (2026-12-25). Full suite (378 files, 179,128 checks) and tiered check (all 24 variants, 2,488 cases, 0 differences) green on 2026-12-25 ([details](docs/CERTIFICATION_STATUS.md)). Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
 remaining work and estimates: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 | Cluster | Variants |
@@ -166,6 +166,9 @@ Worked examples (thinning, multi-stand, multi-scenario, semantic YAML, FIA expor
   flavors — an order-preserving keyword stream *and* a declarative `fvs-stand/v1`) and
   `.tre`/`.csv`, plus how the keyword and tree files pair up, species groups, and variants.
 
+- **[docs/README.md](docs/README.md)** — the index of all documentation, including one file per variant.
+- **[docs/INTEGRATION_HISTORY.md](docs/INTEGRATION_HISTORY.md)** — what each merge into master contained.
+
 **Understanding the model**
 
 - **[docs/DECISION_FLOW.md](docs/DECISION_FLOW.md)** — a bird's-eye map of how a run
@@ -200,11 +203,10 @@ FVSjl is built around:
 julia --project=. test/runtests.jl
 ```
 
-The hard cross-variant gate is `test/integration/test_multicycle.jl` — **339 pass / 11
-broken, byte-identical** to the Fortran oracle (the 11 broken are the documented cornered
-set: ULP-class / FVS-UB / eigensolver-tie / accepted named primitives). Every variant is
-validated against its freshly-relinked live Fortran build; the per-variant and per-subsystem
-detail is in [docs/PORT_STATUS.md](docs/PORT_STATUS.md).
+The main check is the **tiered suite** (`test/integration/test_tiered.jl`): 24 variants, 2,488 cases, every value of the `.sum`
+file and of the database tables compared with committed results of live FVS. The full suite adds tests of single keywords,
+extensions and routines, also against live FVS. The latest results are in
+**[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**.
 
 ## Attribution
 

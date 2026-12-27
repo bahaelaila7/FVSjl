@@ -1,5 +1,7 @@
 # FIA/FVS behaviour-compatibility campaign — status capstone
 
+> **Historical record** (last worked on 2026-07-13). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Single-view status of the four pillars (charter: `FIA_FVS_COMPAT_GOAL.md`). Floor held at suite **38587 pass /
 0 fail / 75 broken** (≥ the 38527/143/0 floor). The **off-switch (`touch docs/FIA_FVS_COMPAT_COMPLETE`) is the
 USER's call** — this doc records readiness, it does not decide it.

@@ -1,5 +1,7 @@
 # SEMANTIC GAP — R9 volume-override board-foot / merch-cuft (NE/CS/LS)
 
+> **Historical record** (last worked on 2026-07-08). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 **Found:** 2026-07-06, by broadening pillar-1 coverage to full-`.sum`-row comparison (not just the
 TPA/BA/SDI/CCF/TopHt/QMD subset) — the volume columns surfaced a real divergence.
 

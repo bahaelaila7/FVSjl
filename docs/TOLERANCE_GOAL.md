@@ -1,5 +1,7 @@
 # ACTIVE GOAL — FVSjl test-tolerance closure campaign
 
+> **Historical record** (last worked on 2026-07-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Drive EVERY numerical tolerance in the FVSjl test suite to one of exactly two states:
 1. **BIT-EXACT** — the assertion is `==` (or a comparison of FVSjl's *formatted* `.sum`/report

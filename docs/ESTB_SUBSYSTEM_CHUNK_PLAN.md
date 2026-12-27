@@ -1,5 +1,7 @@
 # ESTB subsystem chunk plan — western establishment (essubh/esadvh + AUTOES tally)
 
+> **Historical record** (last worked on 2026-08-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Consolidated scoping from the 2026-08-04 western-regen-sweep session (measured, doctrine #2).
 This turns the vague "auto-establishment gap" into an executable, reproduction-backed chunk plan.
 Related tasks: #137 (EM essubh), #143 (AUTOES tally). Related fix commits this session: IE #139, KT #141, CI #142.

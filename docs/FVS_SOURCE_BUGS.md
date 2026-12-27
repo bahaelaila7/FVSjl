@@ -1,25 +1,28 @@
-# Bugs found in the live Fortran FVS source (the oracle) — jl is CORRECT; do NOT replicate
+# Faults found in the FVS Fortran source
 
-The live Fortran binaries (`/workspace/ForestVegetationSimulator/bin/FVS{sn,ne,cs}_buildDir`)
-are the campaign's oracle. They are normally ground truth, but the FVSjl differential work has
-surfaced places where **the real Fortran itself is wrong** — it emits incorrect or physically-
-impossible output. Per the campaign doctrine ("the oracle can be WRONG; don't blindly match")
-and the user's explicit decision (2026-07-03), **FVSjl stays CORRECT on these paths and does NOT
-reproduce the bug.** They are recorded here (separate from the Oracle-A transliteration bugs in
-[ORACLE_A_BUGS.md](ORACLE_A_BUGS.md)) so that:
-- FVSjl↔live `.sum`/report diffs on these columns are understood as live-side, not jl regressions;
-- they can be reported upstream to the FVS maintainers;
-- a future "strict byte-fidelity" mode (if ever wanted) knows exactly what to gate.
+This file records faults in FVS itself that were found while checking FVSjl against it, and what FVSjl does about each one.
+The entries are in the order they were found. Each names the Fortran file and line, how the fault shows, how it was measured,
+and, where there is one, the patch in [patches/](patches/).
 
-Ground truth = the FVS source under `bin/FVS{sn,ne,cs}_buildDir/*.f` (cited per entry).
+**What FVSjl does.** The rule today: FVSjl gives the same result as live FVS, faults included. The exception is a run that live
+FVS cannot finish properly, because it crashes, never ends, or reads a variable that was never set. There FVSjl completes the
+run, and the entry has a line "Divergence from stock FVS". The oldest entries (D36 and the ones after it, July 2026) follow an
+earlier decision to keep FVSjl correct on those paths; each states its own outcome.
 
-Format per entry:
-> ### <title>
-> - **Live Fortran:** file.f:line — what it does (wrong)
-> - **FVSjl:** correct? (and where)
-> - **Evidence it's a bug** (internal inconsistency / source trace)
-> - **Impact / how found**
-> - **Disposition**
+**Words used in the headings.**
+
+| Heading | Meaning |
+|---|---|
+| FIXED: source guard, or oracles rebuilt | the reference programs ("oracles") used for testing contain the patch |
+| FIXED: private oracle | the patch is only in a separate test build |
+| not patched, ported; EMULATED | live finishes the run; FVSjl reproduces the fault |
+| not patched | see the entry for what FVSjl does |
+
+**Credits.** The endless and short mortality searches (varmrt.f) were reported by Dr. Aaron Weiskittel, University of Maine. Several
+faults were found through the [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) project; see "Faults found
+through the fvs-modern repository", where each entry says who found what.
+
+Faults of an older machine translation of FVS to Julia, not of FVS, are in [ORACLE_A_BUGS.md](ORACLE_A_BUGS.md).
 
 ---
 

@@ -1,5 +1,7 @@
 # NE variant — chunk plan & data-extraction map (working tracker)
 
+> **Historical record** (last worked on 2026-12-20). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Goal: port FVS NE into FVSjl with the SN standard + methodology (most-upstream first, port faithfully
 from the Fortran, validate bit-exact per chunk). Sole oracle: live `bin/FVSne_buildDir/FVSne` +
 `tests/FVSne/net01.sum.save` (FVSjulia/Oracle-A has NO NE). Scope: `docs/NE_VARIANT_PORT_SCOPE.md`.

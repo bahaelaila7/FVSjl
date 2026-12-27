@@ -1,5 +1,7 @@
 # RESUME NOTE — TT COMPLETE at 9728 (2026-09-04)
 
+> **Historical record** (last worked on 2026-09-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## State
 - Branch `wt/western-sweep`, engine synced to master **ab67d239** (`git diff master HEAD -- src/` EMPTY).
 - **TT cursor = 9728 = population → TT COMPLETE.** Sweep DB `data/fia_sweep_west.db` holds all 9728 TT rows.

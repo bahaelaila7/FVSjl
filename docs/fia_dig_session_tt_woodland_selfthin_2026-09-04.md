@@ -1,5 +1,7 @@
 # Dig session — TT M331D woodland "self-thin count-straddle" residual (2026-09-04)
 
+> **Historical record** (last worked on 2026-09-04). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Closes the final residual of the TT M331D woodland sweep cap: the **32 non-MM stands** left after the
 MM(sp14) UTVAR-routing fix (master d4ec8f47). The prior dig log
 (`fia_dig_session_tt_woodland_2026-09-02.md`, on the sweep branch) re-characterised these 32 as a

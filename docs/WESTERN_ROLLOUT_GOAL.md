@@ -1,5 +1,7 @@
 # ACTIVE GOAL — Western FVS variant cluster + extensions rollout (FVSjl)
 
+> **Historical record** (last worked on 2026-08-23). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## ★★★★★ CURRENT DIRECTIVE (USER, 2026-08-21) — FINISH PORTING EVERYTHING; DON'T STOP-AND-ASK
 **"continue till you finish porting everything according to the doctrine" + "you know exactly what I will tell
 you, don't stop and wait."** The prior "backlog exhausted → surface the long tail to USER" posture is SUPERSEDED:

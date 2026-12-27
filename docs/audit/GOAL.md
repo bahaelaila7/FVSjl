@@ -1,5 +1,7 @@
 # ACTIVE GOAL — FVSjl structural-backlog campaign (Campaign 2)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 ## Mission
 Make **FVSjl (Southern)** a faithful drop-in for **FVSsn** — *semantically faithful*, not merely bit-exact.
 The flag audit→fix campaign is COMPLETE (all 67 flags resolved + 3 bandaid follow-ups closed). This campaign

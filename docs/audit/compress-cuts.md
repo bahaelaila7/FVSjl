@@ -1,5 +1,7 @@
 # Bandaid audit — COMPRESS + thinning/cuts
 
+> **Historical record** (last worked on 2026-12-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Files audited:
 - `/workspace/FVSjl/src/engine/compress.jl`
 - `/workspace/FVSjl/src/engine/cuts.jl`

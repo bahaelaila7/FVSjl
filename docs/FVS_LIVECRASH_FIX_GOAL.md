@@ -1,5 +1,7 @@
 # ACTIVE GOAL — Fix live-FVS crashes on real FIA inventory (minimal upstream source patches)
 
+> **Historical record** (last worked on 2026-07-18). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Mission
 Live FVS (the Fortran reference, `/workspace/FVSjl/tmp/oracles/FVS{sn,ne,cs,ls}_new`) **crashes** (SIGFPE:
 divide-by-zero / invalid arithmetic) on a small set of real FIA stands. These are genuine FVS SOURCE bugs —

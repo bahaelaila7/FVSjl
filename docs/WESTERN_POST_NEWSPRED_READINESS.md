@@ -1,5 +1,7 @@
 # Western Cluster Post-NEWSPRED Readiness Scoping
 
+> **Historical record** (last worked on 2026-08-13). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Date: 2026-08-13
 Scope: what remains in the FVSjl western-variant rollout AFTER the in-progress
 BC NEWSPRED port (#196) lands, distinguishing PARITY gaps (a model compiled/linked

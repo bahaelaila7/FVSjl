@@ -1,5 +1,7 @@
 # NC (Klamath) DVE California-hardwood VOLUME fix — 2026-09-05
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Engine base: master d415384f (NC Siskiyou R6 vol + redwood broken-top + hardwood DG fixes). This fixes a
 SEPARATE, VOLUME-only crosswalk-exposed bug the master-engine NC re-sweep exposed at cursor 0→4000 (the one

@@ -1,5 +1,7 @@
 # IE regent small-tree HEIGHT calibration (HCOR) ported (#171) — 2026-08-11
 
+> **Historical record** (last worked on 2026-08-11). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Problem
 On dense real-FIA stands the IE small-tree regent OVER-grew: stand 373781950489998 (subalpine)
 .sum ACC +39% (jl 57 vs live 41 @2015→25), BA +14% by 2025, growing to +10% by 2065 — flagged #171.

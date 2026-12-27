@@ -1,5 +1,7 @@
 # UT real-FIA sweep (2026-08-06) — dense woodland-seedling mortality OVER-KILL [#147]
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 6-stand UT sample (ut_test.db from the 70GB DB, VARIANT='UT') vs FVSut_clean, 2 cyc. 3 dense-seedling + 3 treed.
 
 | stand | type | cyc0 jl:live | cyc1 jl (TPA/BA) | cyc1 live | verdict |

@@ -1,5 +1,7 @@
 # C7 — Fire & Fuels Extension (FFE) — chunk plan
 
+> **Historical record** (last worked on 2026-06-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 > **STATUS (current): FFE is ported.** Surface fire + effects (FMBURN/FMCFMD/FMDYN/FMFINT/FMEFF, snt01
 > stand-4 bit-exact), snag dynamics, the surface-fuel model (FMCWD/FMCADD), crown-lift (FMSDIT/FMCADD),
 > both CARBCALC carbon methods, the `.out` CARBREPT report, and **all 9 FFE DBS tables** (Carbon/Fuels/

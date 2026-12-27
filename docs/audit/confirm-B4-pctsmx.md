@@ -1,5 +1,7 @@
 # Confirm B4 — SSTAGE PCTSMX demotion uses user BAMAX keyword instead of computed stand SDImax (BTSDIX)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 **Verdict: CONFIRMED**
 
 ## The flag

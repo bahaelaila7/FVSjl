@@ -1,4 +1,6 @@
-# Faithful artifacts — code kept verbatim for bit-exactness, not because it is the best idiom
+# Code kept as it is in FVS, for equal numbers
+
+_Last checked against the code on 2026-12-27._
 
 FVSjl is an idiomatic Julia rewrite, but a handful of places deliberately reproduce the **exact
 implementation** of the Fortran FVS rather than the canonical CS/math idiom. They are kept ONLY because
@@ -9,13 +11,11 @@ byte-for-byte agreement with the oracle — even though the modern version would
 This file catalogs every such artifact: what it is, the canonical alternative, why it's kept, and
 **whether it is bit-validated** (we KNOW it matters) or merely conservative.
 
-Three categories of "non-canonical":
+Categories:
 - **FAITHFUL ARTIFACT** — verbatim port; changing it demonstrably breaks bit-exactness vs the oracle.
   Keep until/unless the bit-exact-vs-Fortran goal is dropped.
-- **IRREDUCIBLE** — cannot be made bit-exact by any choice (transcendental last-ULP); not "kept", just
-  inherent. Documented in `DIVERGENCES.md`.
-- **BEST-EFFORT STAND-IN** — a modern approximation used where the oracle is unavailable (binary-blocked);
-  NOT validated against FVS and may not even match it. A candidate to revisit, not a faithful artifact.
+- Two former categories are empty now. Last-digit differences of `exp` and `log` were removed by calling the Fortran
+  math functions (item 9), and the one stand-in formula was replaced by the FVS one (item 10).
 
 ---
 
@@ -23,7 +23,7 @@ Three categories of "non-canonical":
 `src/core/rng.jl` (`rann!`, `esrann!`, `ranseed!`, `rannput!`)
 
 - **What:** a Park–Miller minimal-standard LCG, multiplier `16807`, modulus `2³¹−1`, two independent
-  streams (main + establishment, seeded 55329). Each `rann!` is one LCG step returning a Float32 in (0,1).
+  streams (main + establishment, seeded 55329; the picture files have a third, `svrann!`). Each `rann!` is one LCG step returning a Float32 in (0,1).
 - **Canonical:** Julia's `Random` (Xoshiro256++ / MersenneTwister) with `rand()`.
 - **Why kept:** every stochastic result (diameter-growth serial correlation, mortality kill distribution,
   tripling perturbation, establishment heights) consumes this stream in a specific order; matching FVS
@@ -45,7 +45,8 @@ Three categories of "non-canonical":
 - **Validated:** yes (coupled to #1).
 
 ## 3. Sort — `_rdpsrt!` Singleton/Sedgewick indirect quicksort (with `@goto`)  ·  FAITHFUL ARTIFACT
-`src/engine/cuts.jl` (`_rdpsrt!`) — the ONLY `@goto`/`@label` left in the codebase.
+`src/engine/cuts.jl` (`_rdpsrt!`); the related sorts `rdpsrt!`/`iqrsrt!` are in `src/engine/quickersort.jl`. Other ported loops,
+mostly in the variants' mortality and crown files, also keep a `@goto`.
 
 - **What:** a verbatim port of RDPSRT (rdpsrt.f): middle-pivot Hoare-partition quicksort with an explicit
   64-deep stack, sorting an index permutation, descending. Uses `@goto` to mirror the Fortran control flow.
@@ -56,7 +57,7 @@ Three categories of "non-canonical":
   per-record DGSCOR/serial-correlation RNG traversal and tripling. A stable sort or a different quicksort
   would be equally *correct* but byte-different. (See the long comment at the function head.)
 - **Validated:** yes — snt01 stands 2/3 post-thin trajectory depends on the exact tie-order.
-- **Note:** this is the one place we reproduce an implementation *accident*, not a model semantic.
+- **Note:** here we reproduce an *accident* of the implementation, not a rule of the model.
 
 ## 4. Serial correlation — AUTCOR ARMA(1,1) + DGSCOR bounded-normal recurrence  ·  FAITHFUL ARTIFACT
 `src/variants/southern/serial_correlation.jl`
@@ -66,10 +67,9 @@ Three categories of "non-canonical":
   a **bounded redraw** (reject-and-redraw until the deviate is in range).
 - **Canonical:** a standard AR(1)/ARMA simulation from a library, or vectorized `randn`-based noise.
 - **Why kept:** the exact draw order, the bounded-redraw loop (which consumes a variable number of LCG
-  uniforms), and the `OLDRN` carry-over across cycles must match. This is the source of the documented,
-  irreducible DGSCOR ±0.03% cubic-volume drift (the bounded redraw amplifies transcendental-ulp).
-- **Validated:** yes (the per-record DG is bit-exact for uncalibrated species; the residual tail is the
-  transcendental component, see #9).
+  uniforms), and the `OLDRN` carry-over across cycles must match. A last-digit difference in the input can change
+  whether a tree is redrawn; that caused a small volume drift until the Fortran math functions were used (item 9).
+- **Validated:** yes.
 
 ## 5. Rounding — Fortran NINT / add-0.5-and-truncate  ·  FAITHFUL ARTIFACT
 `src/core/parameters.jl` (`nint`), `src/io/summary.jl` (`di`/`dt`), `src/engine/volume.jl`,
@@ -124,28 +124,31 @@ small-tree bounded-height redraw loops (`src/engine/establishment.jl`, `src/vari
   count keeps the RNG stream aligned (#1/#2).
 - **Validated:** yes.
 
-## 9. Transcendental functions (exp / log / sqrt / `^`)  ·  IRREDUCIBLE (not "kept")
-everywhere
+## 9. Math functions: `exp`, `log`, `^`, `sin`, …  ·  FAITHFUL ARTIFACT (pervasive)
+`src/core/fmath.jl`, `deps/fvsmath.f90`
 
-- **What:** Julia's libm and Fortran's may differ in the last ULP of `exp`/`log`/`sqrt`/`pow`; and the
-  *evaluation order* of an expression (we mirror the Fortran term order rather than Horner-factoring) is
-  preserved to keep Float32 rounding identical.
-- **Why it's not an "artifact we keep":** there is no choice that makes these bit-identical across
-  toolchains; the residual is the documented "transcendental-ulp" tail (`DIVERGENCES.md`: the DGSCOR
-  ±0.03% drift, the occasional ±1 board-foot at a `.sum` boundary). We DO preserve the Fortran expression
-  order (don't Horner-factor or rearrange) to minimize it — that part IS a faithful choice.
-- **Validated:** the residual is bounded and characterized, not eliminable.
+- **What:** `fexp`, `flog` and `fpow` call the gfortran functions through a small library; `fsin`, `fcos` and others call glibc;
+  `fpowi` repeats gfortran's integer power. The order of operations follows the Fortran.
+- **Canonical:** Julia's `exp`, `log`, `^`, and any order of terms.
+- **Why kept:** Julia's functions can differ from Fortran's in the last digit. In June 2026 this was thought to be unavoidable. With
+  the library it is not.
+- **Limit:** without `gfortran` the library cannot be built. FVSjl then uses Julia's functions and can print slightly different values.
+- **Validated:** yes (the tiered suite has no differences).
 
-## 10. Normal CDF `_normal_cdf` (FMPOFL torching probability)  ·  BEST-EFFORT STAND-IN ⚠
-`src/engine/fire/fmburn.jl` (`_normal_cdf`)
+## 10. Normal distribution in the torching probability  ·  FAITHFUL ARTIFACT
+`src/engine/fire/fmpofl.jl` (`_pofl_nprob_upper`)
 
-- **What:** a standard normal CDF via **Abramowitz & Stegun 26.2.17**, used by `torching_probability`
-  (FVS_PotFire).
-- **Honest status:** FVS's `FMPOFL_NPROB` uses a *different* rational approximation, so this is **NOT a
-  faithful artifact** — it would not be bit-exact even if it could be checked. It isn't checked: FVS_PotFire
-  is **binary-blocked** (the stripped DBS build can't emit the table to diff). So this is a best-effort
-  stand-in, validated only by semantics (monotonic in flame, ∈[0,1]).
-- **To revisit:** if a fuller FVS binary becomes available, port the exact NPROB rational form and validate.
+- **What:** the rational formula of `FMPOFL_NPROB` (Adams 1969, Algorithm 39), which gives the upper tail.
+- **Canonical:** a library function for the normal distribution.
+- **Why kept:** the table `FVS_PotFire` prints the result. An earlier version used a different formula (Abramowitz and Stegun 26.2.17).
+
+## 11. Eigenvalues for COMPRESS  ·  FAITHFUL ARTIFACT
+`src/engine/compress.jl` (`_ibm_eigen`)
+
+- **What:** a port of `base/eigen.f`, an IBM routine of 1966 (Jacobi rotations).
+- **Canonical:** `LinearAlgebra.eigen`.
+- **Why kept:** `COMPRESS` groups the tree records by the eigenvectors. Another correct solver gives vectors with other signs or order,
+  and so other groups. An earlier version used `LinearAlgebra.eigen` and accepted the difference.
 
 ---
 
@@ -161,24 +164,9 @@ everywhere
 | 6 | Float32 / REAL*4 everywhere | all of src/ | Float64 | FAITHFUL (validated, pervasive) |
 | 7 | Fortran table search order | r8clark_vol.jl, volume_equations.jl | `Dict` | FAITHFUL (validated, minor) |
 | 8 | Fixed-iteration solvers | mortality.jl, establishment.jl, … | `Roots.jl` to tight tol | FAITHFUL (validated) |
-| 9 | exp/log/sqrt/`^` + expr order | everywhere | (none) | IRREDUCIBLE (bounded) |
-| 10 | `_normal_cdf` (A&S 26.2.17) | fire/fmburn.jl | exact FVS NPROB rational | BEST-EFFORT STAND-IN ⚠ |
+| 9 | gfortran/glibc math + expression order | core/fmath.jl | Julia's functions | FAITHFUL (validated) |
+| 10 | `FMPOFL_NPROB` normal tail | fire/fmpofl.jl | library CDF | FAITHFUL |
+| 11 | IBM `EIGEN` | engine/compress.jl | `LinearAlgebra.eigen` | FAITHFUL (validated) |
 
-**If the bit-exact-vs-Fortran goal is ever dropped**, items 1–8 can be replaced by their canonical
-counterparts with no loss of forest-science correctness (only loss of byte-for-byte agreement). Item 9 is
-inherent. Item 10 should be replaced by the exact FVS form once a validating binary exists. Until then, the
-discipline is: **don't "clean up" any of items 1–8 — the messiness is load-bearing for the oracle match.**
-
----
-
-## Counter-example — where we DID modernize and accept divergence: COMPRESS
-`src/engine/compress.jl`
-
-For contrast: the `COMPRESS` keyword's record-clustering uses a PC-score (eigenvector) projection. The
-Fortran uses a 1966 IBM-SSP power-iteration eigensolver; FVSjl substitutes
-`LinearAlgebra.eigen`. This is the deliberate INVERSE choice — we picked the modern, correct eigensolver
-and **accepted** that the exact class *partition* (and therefore the later-cycle trajectory) is not
-bit-identical to FVS, because (a) reproducing a 1966 power-iteration's convergence path is high-cost,
-low-value, and (b) the compression-cycle aggregate (`.sum` row) is still conserved and matches. It is
-flagged 🟡 in `MANAGEMENT_DISTURBANCE_TODO.md`. This is the one place the project knowingly traded
-bit-exactness for a canonical algorithm — every item 1–8 above is where it did NOT, and why.
+If equal numbers with Fortran were ever no longer needed, these items could be replaced by the usual methods. Until then, do not
+"clean up" any of them.

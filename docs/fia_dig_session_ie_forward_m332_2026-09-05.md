@@ -1,5 +1,7 @@
 # IE FORWARD SWEEP (cursor 2000→) — batch 1 (2000→4000): M332 stratum adjudication (2026-09-05)
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Branch `wt/western-sweep` (worktree /workspace/.wt-western). Engine = master (merge of b9146275:
 IE OH sp22 CRVAR small-tree log-DK diameter fix). `git diff master HEAD -- src/` EMPTY. Oracle FVSie_g16.

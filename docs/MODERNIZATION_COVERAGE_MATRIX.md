@@ -1,5 +1,9 @@
 # Per-variant coverage matrix (pillar 1)
 
+> **Historical record** (last worked on 2026-12-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** The list of open cases (`_KCV_BROKEN` in `test/integration/test_kwcov_variants.jl`) is empty now, so no case of that test is excused any more, although entries below still call some tracked or cornered. There are 66 keyword cases each for NE, CS and LS in `test/fixtures/kwcov`.
+
 Goal: make "100% drop-in for SN+NE+CS+LS" defensible for EACH variant by broadening NE/CS/LS toward SN's
 keyword-isolation breadth, every new scenario BIT-EXACT-or-cornered vs the freshly-relinked live binary
 (`/tmp/FVS{sn,ne,cs,ls}_new`, via `test/harness/{sn,ne,cs,ls}_oracle.sh`).

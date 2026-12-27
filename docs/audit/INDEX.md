@@ -1,5 +1,7 @@
 # FVSjl Port — Faithfulness Flag Audit (port-wide index)
 
+> **Historical record** (last worked on 2026-12-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 16-agent flag-only audit of the FVSjl Southern port vs the FVS Fortran source.
 **390 decisions reviewed → 9 BANDAID · 53 GAP · 5 UNVERIFIED.**
 

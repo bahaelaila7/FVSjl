@@ -1,5 +1,7 @@
 # Thinning / CUTS port plan (FVSjl)
 
+> **Historical record** (last worked on 2026-06-21). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 The audit found thinning is **unported** in FVSjl (no `THIN*` handler, no removal in
 `grow_cycle!`). It is the top upstream gap. This is the goal-directed plan so the
 implementation does not run in circles — target, algorithm, and integration points

@@ -1,5 +1,7 @@
 # Largest-divergence campaign — audit log
 
+> **Historical record** (last worked on 2026-07-19). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Charter: docs/FVS_LARGEST_DIV_GOAL.md. Work the non-bit-exact FIA bucket from the biggest divergences down;
 prove each is irreducible (fp-ulp / cornered tie-break / known FVS bug) or fix a real FVSjl bug.
 

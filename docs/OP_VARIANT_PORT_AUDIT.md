@@ -1,5 +1,21 @@
 # OP (Olympic) ORGANON variant port — audit
 
+> **Historical record** (last worked on 2026-08-20). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+OP is the Olympic Peninsula ORGANON variant, with 39 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/olympic/` (13 files), data in `data/olympic/`.
+- **Comparison with live FVS:** the reference program is `FVSop_up`. The tiered suite (`test/fixtures/tiered/op/`) has 10 stands under 10 of the 11 regimes; root disease is not in this FVS program: 100 cases, 177,064 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty. The stands are PN stands of forest 609, because FIA has none for OP.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, Climate-FVS, COVER, ECON and FERTILIZ. Growth comes from ORGANON (northwest Oregon edition). The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** `test_op_multicycle_sum.jl`, `test_op_native_growth.jl`, `test_op_native_mortality_rip.jl`, `test_op_organon_nwo.jl`, `test_op_rwcal.jl`, `test_op_site_and_volume.jl`, `test_op_smc.jl`, `test_op_treelist_dg.jl`, `test_opt01_cyc0.jl`, `test_opt2c_multicycle.jl`.
+- **Items the record below calls open, now closed:** growth of the species that ORGANON does not cover, site index, missing heights, runs of several cycles (the tests above) and fire (`ffe_coefficients.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report and the cover tables of it (`run_keyfile(...; output = :out)`). The missing part includes the ORGANON tables. The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** `ORGVOLS` with an ORGANON input file of model type 4 (red alder plantations) stops with an error, as in OC.
+
+## Port record
+
 Stream 2 [#208], the thin ORGANON follow-on to OC (Oregon Coast). Branch: kt-variant-port worktree.
 Oracle: `/workspace/.opwork/FVSop_clean` (+ `FVSop_dbg` for instrumented dumps), built with
 `/workspace/.opwork/build_g16.sh` (mirrors `.ocwork/relink_oc.sh`: gfortran-16 relink of the

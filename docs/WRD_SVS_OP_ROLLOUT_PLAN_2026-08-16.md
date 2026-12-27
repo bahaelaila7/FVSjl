@@ -1,5 +1,7 @@
 # WRD + SVS port + OP loose-end — rollout plan (2026-08-16, USER-directed)
 
+> **Historical record** (last worked on 2026-08-18). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 USER directive 2026-08-16: "finish the loose ends, and port WRD and visualization."
 Visualization scope (USER-chosen): **Port FVS SVS data path** (per-tree object list FVS emits for
 the SVS viewer), validated vs the live FVS `.svs` output. NOT a GUI/viewer.

@@ -1,5 +1,21 @@
 # SO (SouthCentralOregon / SORNEC) variant port — FFE (Fire & Fuels Extension) audit — #233 (2026-08-15)
 
+> **Historical record** (last worked on 2026-08-15). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+SO is the South Central Oregon and Northeast California variant, with 33 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/southcentraloregon/` (10 files), data in `data/southcentraloregon/`.
+- **Comparison with live FVS:** the reference program is `FVSso_up`. The tiered suite (`test/fixtures/tiered/so/`) has 10 stands under all 11 regimes: 110 cases, 823,342 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: mountain pine beetle (rate of loss), budworm `DEFOL` and white pine blister rust. Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_so_habitat.jl`, `test_so_crwidth.jl`, `test_ca_so_forkod_crash.jl`; blister rust cases in `test/fixtures/brust`.
+- **Items the record below calls open, now closed:** the crown fire routine (`src/engine/fire/fmburn.jl`), the California branch of the fuel model and the crown base height of lodgepole pine (`so_fuel_model.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The missing part includes the blister rust reports (BROUT, BRTLST, BRCLST). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 Task #233 ports the FFE for **SO / SouthCentralOregon** (VARACD "SO", SORNEC-33, MAXSP=33, DGSD=2.0,
 Reineke SDI, Wykoff DDS). Last westside sibling of stream #223. Oracle: `/workspace/.sowork/FVSso_clean`
 (made the `.sum`) + `/workspace/.sowork/FVSso_g16` (gfortran-16 instrumentable; exit 10 = normal). Growth +

@@ -1,5 +1,21 @@
 # IE (Inland Empire) variant port — audit
 
+> **Historical record** (last worked on 2026-09-20). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+IE is the Inland Empire variant, with 23 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/inlandempire/` (18 files), data in `data/inlandempire/`.
+- **Comparison with live FVS:** the reference program is `FVSie_up`. The tiered suite (`test/fixtures/tiered/ie/`) has 12 stands under all 11 regimes: 132 cases, 974,127 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: Douglas-fir beetle, mountain pine beetle (rate of loss) and white pine blister rust. Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_ie_addtrees.jl`, `test_ie_crwidth.jl`, `test_ie_default_prep.jl`, `test_ie_esb_inventory.jl`, `test_ie_estab_cohort_wk4.jl`, `test_ie_estab_discrete.jl`, `test_ie_estock.jl`, `test_ie_resid_tiered.jl`, `test_regcal_em_ie.jl`.
+- **Items the record below calls open, now closed:** the establishment residuals (the tests above; the planted bare plot that the log leaves as a corner after 2012 now equals live FVS to 2032 in `test_ie_addtrees.jl`) and blister rust in cycles that split tree records (`wpbr_brtrip!`, `test_brust.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The missing part includes the blister rust reports (BROUT, BRTLST, BRCLST). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 ## AUTOES disturbance-path amount [#143] — MEASURED entry point (2026-08-06)
 
 The IE AUTOES tally-amount residual (iet01 stand4, live establishment ~590) is the DISTURBANCE path

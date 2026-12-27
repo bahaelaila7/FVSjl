@@ -1,5 +1,7 @@
 # B2 — sprout crown-width CR arg: `70f0` vs FVS `CRDUM=1.0`  →  CONFIRMED
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 ## Flag
 `src/engine/sprout.jl:171-172` calls `crown_width(coef, sp2, dbh, ht, 70f0, 0, …)`,
 passing **70** in the crown-ratio (`cr`) slot. FVS `estb/esuckr.f` passes a dummy

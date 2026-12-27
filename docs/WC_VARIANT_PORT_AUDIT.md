@@ -1,5 +1,21 @@
 # WC (West Cascades) variant port — audit
 
+> **Historical record** (last worked on 2026-08-15). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+WC is the West Cascades variant, with 39 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/westcascades/` (9 files), data in `data/westcascades/`.
+- **Comparison with live FVS:** the reference program is `FVSwc_up`. The tiered suite (`test/fixtures/tiered/wc/`) has 10 stands under all 11 regimes: 110 cases, 345,365 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** `test_wc_fia_volume.jl`; more cases in the shared fixture folders, for example `test/fixtures/kwmethods`.
+- **Items the record below calls open, now closed:** crown widths of all species (`data/westcascades/fire/ffe_fuel.jl`), the fuel decay table (`fuel_decay.jl`), fuel model 11 (`wc_fuel_model.jl`), mortality (`mortality.jl`).
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 Task #207 STREAM 1 pilot. WC is the westside R6 "Prognosis" family's **structural anchor**
 (roadmap `docs/WESTERN_UNPORTED_VARIANTS_ROADMAP.md`): PN/EC/CA/WS borrow its
 `htgf`/`regent`/`cratet`/`dgdriv`. This run delivers the WC **foundation** + the **large-tree

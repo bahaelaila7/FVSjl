@@ -1,5 +1,7 @@
 # NEWMIST (spatial dwarf mistletoe) port — chunk plan
 
+> **Historical record** (last worked on 2026-08-12). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 **Status: PLANNED, not started — pending a user go/no-go (see #196 cost/benefit flag).**
 This is the fix for the BC YSM multi-cycle under-mortalization (isolated 2026-08-12 to the missing
 spatial DM via the DM-free `all_BC` self-thin control). It is a MAJOR port; this plan makes it

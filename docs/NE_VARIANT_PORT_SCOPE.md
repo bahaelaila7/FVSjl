@@ -1,5 +1,7 @@
 # NE (Northeast) variant — port scope
 
+> **Historical record** (last worked on 2026-12-20). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Scoping for adding the **NE** variant to FVSjl alongside SN. Driven by a diff of the Fortran build
 source lists (`bin/FVSsn_sourceList.txt` vs `bin/FVSne_sourceList.txt`), the `AbstractVariant` interface
 already in FVSjl, and the shared/variant split.

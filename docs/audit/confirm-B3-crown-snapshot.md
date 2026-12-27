@@ -1,5 +1,7 @@
 # Confirm B3 — FFE crown-lift: inventory crown snapshot creates a cycle-1 lift FVS gates off
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 ## Verdict: CONFIRMED
 
 The Julia port snapshots the inventory crown state into `ffe_old*` BEFORE the first growing

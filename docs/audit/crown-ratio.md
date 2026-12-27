@@ -1,5 +1,7 @@
 # Bandaid Audit — Crown ratio (CROWN) + init crown (CRATET)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module: `src/variants/southern/crown_ratio.jl`
 FVS sources checked: `sn/crown.f`, `sn/cratet.f`, `base/dense.f`, `base/fvs.f`, `base/grincr.f`.
 

@@ -1,9 +1,10 @@
-> ## ⚠ SUPERSEDED / HISTORICAL (2026) — verify against the canonical state, not this doc
-> This is a historical planning/analysis doc from the multi-session port. Many residuals it describes
-> were RESOLVED by later work (e.g. s5/s9/timeint10 now bit-exact; carbon dead pools / DDW bit-exact;
-> the fire under-kill + F3 fire-byram fixed). The CANONICAL current state is: the test suite (4530 pass /
-> 1 broken = accepted COMPRESS), the campaign ledger `docs/audit/INDEX.md`, and the 226-scenario live-FVS
-> validation sweep. Do NOT treat items here as open without first checking INDEX.md + a live differential.
+# FVSjl Southern drop-in — task log
+
+> **Historical record** (last worked on 2026-12-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** Of the items marked open below: the ordered YAML form, the `SPGROUP` round trip, the conversion tool and the keyword documentation
+exist ([FORMATS.md](FORMATS.md), [KEYWORDS.md](KEYWORDS.md)); the eigenvalue routine of `COMPRESS` is ported; the NE variant is ported; `_KC_FT_BROKEN` in
+`test/integration/test_keyword_coverage.jl`, which held the s5, s9, s26 and s32 cases, is empty. The item on `write_tree_file` (`.csv` to `.tre`) was not checked again.
 
 ## s32 CLOSED (gated R8 <10ft rule)
 FIXED: applied the Region-8 <10ft-sawlog rule (fvsvol.f:499-502) on the primary sawtimber call,

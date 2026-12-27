@@ -1,5 +1,7 @@
 # CI cit01 ESTAB/PLANT path CRASHES in jl (pre-existing) — measurement-only finding
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Measured (cross-variant smoke test, run_keyfile)
 - TT ttt01.key: RUNS clean (cyc0 1990 TPA=536 BA=77, 50 rows).
 - CI cit01.key: CRASHES — `MethodError: no method matching getindex(::Nothing, ::Int64)` at

@@ -1,5 +1,7 @@
 # EM real-FIA sweep (2026-08-06) — validates AUTOES-amount + elevation-default fixes at scale
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 12-stand EM sample (em_sub.db) vs live FVSem_clean, 2 cycles. Sample = 6 empty (NULL-elev, AUTOES) + 6 treed
 (non-NULL elev, growth). Purpose: confirm this session's fixes hold across stands with no regression.
 

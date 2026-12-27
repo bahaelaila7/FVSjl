@@ -1,5 +1,7 @@
 # Bandaid audit — Economic analysis (ECON extension)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 **Module file:** `/workspace/FVSjl/src/engine/econ.jl`
 **FVS source checked:** `econ/eccalc.f`, `econ/echarv.f`, `econ/ecin.f`, `econ/ecstatus.f`,
 `econ/ecinit.f`, `common/ECNCOM.F77` (build copy `bin/FVSsn_buildDir/ECNCOM.F77`).

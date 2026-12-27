@@ -1,5 +1,7 @@
 # Faithfulness audit — FFE fire behavior (fuel models + Rothermel + burn + live fuels)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module: FFE fuel models / Rothermel / burn / live fuels.
 Files audited:
 - src/engine/fire/fuel_model.jl

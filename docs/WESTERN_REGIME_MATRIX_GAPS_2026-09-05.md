@@ -1,5 +1,7 @@
 # Western regime-matrix enrichment — coverage-breadth ranking + gap catalog (2026-09-05)
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Coverage harness: `test/harness/fia/coverage_breadth.jl` + `.sh`. Ran each western variant on 2 stratified
 stands × regimes {none,plant,thinbba,salvage,simfire} under `julia --code-coverage=user`; counted distinct
 FVSjl src lines covered. (Extensions WRD/mistletoe/climate/econ/cover NOT yet added — base+existing regimes.)

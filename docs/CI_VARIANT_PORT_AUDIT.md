@@ -1,5 +1,21 @@
 # CI (Central Idaho) Variant Port — Audit Log
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+CI is the Central Idaho variant, with 19 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/centralidaho/` (13 files), data in `data/centralidaho/`.
+- **Comparison with live FVS:** the reference program is `FVSci_up`. The tiered suite (`test/fixtures/tiered/ci/`) has 10 stands under all 11 regimes: 110 cases, 216,098 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, western root disease, Climate-FVS, COVER, ECON and FERTILIZ. Insect and rust models that FVSjl runs: Douglas-fir beetle, mountain pine beetle (rate of loss) and budworm `DEFOL`. Stock FVS rejects these blocks; see "Insect models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+- **Tests of its own:** `test_ci_regent_live.jl`, `test_ci_r1vol.jl`, `test_ci_stoadj_live.jl`, `test_ci_stocktally_live.jl`, `test_ci_crwidth.jl`.
+- **Items the record below calls open, now closed:** small-tree height growth SMHTGF (`_ci_smhtgf!`, `regent.jl`), crown ratio and crown competition, serial correlation of diameter growth.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report, the cover tables and the root disease tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** stand 1856022712290487 differed by one unit of total cubic volume in a climate run on 2026-12-21. A later change to Climate-FVS may have closed it; not re-checked.
+
+## Port record
+
 FVS Central Idaho variant → FVSjl. Tier-1 discount of the western Wykoff-DDS cluster.
 Validated bit-exact-or-cornered per chunk vs the live relinked oracle
 `/workspace/.ciwork/FVSci_clean` (gfortran-16 + isoc23 shim; `relink_ci.sh`).

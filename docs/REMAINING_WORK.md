@@ -1,11 +1,10 @@
-> ## ⚠ SUPERSEDED / HISTORICAL (2026) — verify against the canonical state, not this doc
-> This is a historical planning/analysis doc from the multi-session port. Many residuals it describes
-> were RESOLVED by later work (e.g. s5/s9/timeint10 now bit-exact; carbon dead pools / DDW bit-exact;
-> the fire under-kill + F3 fire-byram fixed). The CANONICAL current state is: the test suite (4530 pass /
-> 1 broken = accepted COMPRESS), the campaign ledger `docs/audit/INDEX.md`, and the 226-scenario live-FVS
-> validation sweep. Do NOT treat items here as open without first checking INDEX.md + a live differential.
-
 # FVSjl — remaining work and blockers
+
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** Of the items below, these are closed: the dead carbon pools (A); the database tables, which are now compared with
+live FVS (B); `FINTM` and the fuel part of `YARDLOSS` (C); `MORTMSB` and the grouping of `COMPRESS` (D); the growth and volume drift (E). The insect
+models exist in FVSjl for the western variants; see [PORT_STATUS.md](PORT_STATUS.md#extensions). The current list of work is [ROADMAP.md](ROADMAP.md).
 
 Status snapshot (suite **4392 pass + 10 @test_broken**). The natural-process core, the management /
 disturbance keywords, AND the full FFE fire/fuels/carbon extension are ported and validated. What remains,

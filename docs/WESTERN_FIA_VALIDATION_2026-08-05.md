@@ -1,5 +1,7 @@
 # Western cluster — real-FIA sweep validation (2026-08-05)
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Post-fix validation of the western variant ports against **real FIA stands** drawn from
 `/workspace/SQLite_FIADB_ENTIRE.db` (70 GB, FVS-ready `FVS_STANDINIT_COND`/`FVS_TREEINIT_COND` with a
 `VARIANT` column). This is the mission's "full FVS-ready FIA sweep" applied to the variants touched this

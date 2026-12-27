@@ -1,5 +1,7 @@
 # Faithfulness audit — Stand structure stage (SSTAGE)
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Module: `src/engine/structure_stage.jl`
 FVS sources checked: `base/sstage.f` (SSTAGE / SSTGHP / SSTGHTPA / UPDATECCCOEF),
 `base/covolp.f`, `base/pctile.f`, `bin/FVSsn_buildDir/evtstv.f`, `bin/FVSsn_buildDir/grincr.f`,

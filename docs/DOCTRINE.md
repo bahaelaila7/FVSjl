@@ -1,53 +1,61 @@
-# FVSjl porting & validation doctrine
+# FVSjl porting & validation rules
 
-The non-negotiable rules for porting FVS (Fortran) to FVSjl (Julia) and proving it correct.
-Consolidated from the `feedback-*.md` memory notes and the practices used throughout the port.
-When any rule below conflicts with convenience, the rule wins.
+_Last checked against the code on 2026-12-27._
 
-## 1. Validate BIT-EXACT-OR-CORNERED vs the LIVE relinked Fortran oracle
-Every chunk is validated against a freshly-relinked live Fortran build — `FVS{v}_g16`
-(gfortran-16 `-std=legacy -w -fno-automatic` + isoc23 shim) or `FVS{v}_clean`, under
-`/workspace/.{v}work`. **Never** validate against a prior Julia reimplementation
-(FVSjulia), against a port comment, or against a test that doesn't exercise the real
-semantic. After a container restart, RELINK the oracles (do not trust a stale binary).
+These are the rules for porting FVS (Fortran) to FVSjl (Julia) and for showing that a port is right. They were collected during the
+work; the reasons are given with each rule. If a rule is inconvenient, follow it anyway. Terms: the "oracle" is the live Fortran
+program that serves as reference; a "cornered" difference is one that has been measured down to a named rounding effect; a
+"dig" is the search for the cause of a difference. "jl" is FVSjl.
+
+## 1. Compare with the live Fortran program
+Compare every change with the live program of the variant: `/workspace/.fvsup/oracles/FVS<v>_up`, built from the current upstream source
+with the patches in [patches/](patches/). The names `FVS<v>_g16` and `FVS<v>_clean` in older notes are earlier builds. The aim is the
+same printed value. **Never** compare with an older Julia port (FVSjulia), with a comment, or with a test that does not
+reach the code in question. Do not change the shared programs; make a private build to print values.
 
 ## 2. MEASURE — never infer
-- Instrument the oracle (single-`.o` dump swap on the g16 build) and A/B the actual
+- Add print statements to a private build of the oracle and compare the actual
   numbers at the divergence point, byte-first.
 - Read the **FVS Fortran as ground truth** — not the Julia code's own comments (which
   have been wrong: the NC/UT/OC episodes), not a test's expectations.
 - "measure-don't-infer" applies to your OWN fix too: implement it, then A/B it.
 - The full end-to-end `run_keyfile` `.sum` diff is REQUIRED. Controlled-input
   per-subsystem tests pass while the full engine hides crash / latitude / straddle bugs.
-- **Per-record / per-tree treelist diffs are INVALID after record TRIPLING** — the
-  tripled records don't correspond 1:1 across the two engines. Validate on the `.sum`
-  aggregates, or on the pre-split (pre-tripling) window.
+- FVSjl writes tripled records in the order of FVS, so per-tree tables can be compared row by row after tripling too. The
+  tiered suite does. (An earlier version of this rule said the opposite; it dates from before the record order was ported.)
 
 ## 3. "Cornered" is a MEASURED verdict, not a label of convenience
 A divergence may be called *cornered* only when it has been measured and reduced to a
 **named floating-point primitive**: the #206 OLDRN serial-correlation growth straddle
 (active when DGSD≥1), the RDPSRT unstable-quicksort self-thin tie-break, a DGSCOR /
 volume ULP, or the FVS-flagged >1000-TPA-per-record mega-record instability. An
-unexplained difference is **not** cornered — it is a needs-dig.
+unexplained difference is **not** cornered — it is a needs-dig. The tiered suite has had no cornered cell since 2026-11-09; its list
+`KNOWN_RESIDUALS.toml` is empty.
 ⚠ A "cornered" label can MASK a real bug (proven repeatedly: NSTORE = 3 real bugs, EC
 TCuFt, the NC "extreme-dense" residual = a small-tree-growth bug). Re-audit corners
 against the live oracle; do not inherit a stale cornered verdict.
 
 ## 4. Float & RNG rules
-- Use a glibc libm `ccall` for Float32 transcendentals (exp/log/pow) so they match
-  gfortran bit-for-bit. `src/core/fmath.jl` provides `fexp/flog/fpow`.
+- Use the functions of `src/core/fmath.jl` (`fexp`, `flog`, `fpow`, `fsin`, …) for Float32 math. They call the gfortran and
+  glibc functions and so round as the Fortran program does.
 - **NEVER FFI an RNG.** Port the RNG faithfully (BMRANN/ESRANN/etc.) so the draw
   sequence matches; an FFI'd RNG is not reproducible or portable.
 
-## 5. The hard gate
-`test/integration/test_multicycle.jl` MUST read **339 pass / 11 broken, BYTE-IDENTICAL**
-after every commit. It is the guard that a change didn't perturb the validated engine.
-Run it under DEFAULT bounds. `--check-bounds=yes` is the crash-repro tool, not the gate.
+## 5. The gate
+What to run before a merge depends on what changed:
 
-A new variant / extension / subsystem is landed **ADDITIVE + INERT**: it adds code
-but no `simulate.jl` seam (or a seam gated off) until its effect is validated, so the
-gate stays byte-identical the whole time. Wire the live seam only once the effect is
-proven bit-exact-or-cornered.
+| Change | Run |
+|---|---|
+| tests or documents only | the changed test files |
+| one variant | the tests of that variant, its tiered suite, and `test/integration/test_multicycle.jl` |
+| shared engine code | the full suite (`test/runtests.jl`) and the tiered suite of all variants |
+
+The full suite and the tiered suite of all variants also run on the exact commit that goes to master, and before certification. Compare
+failures by name with the last green run. Use the default bounds setting; `--check-bounds=yes` is for finding the
+cause of a crash. `test_multicycle.jl` is only a short check of SN (10 cases); it was the main gate until the tiered suite existed.
+
+A new subsystem must not change runs that do not ask for it. Wire it into the cycle only when its effect has been compared with the
+live program.
 
 ## 6. Commit, reuse & merge discipline
 - REUSE the shared engine — dispatch a variant into the shared kernels/drivers rather
@@ -55,6 +63,7 @@ proven bit-exact-or-cornered.
   divergence found in one often lurks in its siblings — audit the family).
 - Commit ONLY validated chunks. A branch with an unverified fix is marked WIP and NOT merged.
 - Each fix must be variant-DISPATCH-GUARDED so it cannot regress other variants.
+- Use a real merge (`git merge --no-ff`), never cherry-pick or rebase.
 - Verify "merged" by RUNNING the ref `.sum`, not by `git cherry` (patch-id gives
   false negatives under different SHAs).
 
@@ -83,19 +92,18 @@ recovery.)
 
 ## 11. Persistent infrastructure
 Durable state lives on `/workspace` (btrfs, survives container restart), NEVER `/tmp`.
-`JULIA_DEPOT_PATH=/workspace/.julia_depot`. Oracles under `/workspace/.{v}work`.
+`JULIA_DEPOT_PATH=/workspace/.julia_depot`. Oracles under `/workspace/.fvsup/oracles`.
 Long-running jobs must be cursor-checkpointed + resumable (see the FIA sweep harness).
 Do NOT read the live sweep DB while a sweep writes it.
 
 ## 12. Scope
-Port EVERY column / subsystem bit-exact, including report-only and cosmetic output.
+Port EVERY column / subsystem bit-exact, including report-only and cosmetic output. This includes FVS's main text report (`.out`), which
+is in scope for certification. It is not written yet, except for the carbon, cover and root disease tables that
+`run_keyfile(...; output = :out)` returns; it is planned in phase 4 ([ROADMAP.md](ROADMAP.md)).
 When the roadmap order is clear, don't stop-and-ask — proceed and validate. The
 off-switch is the user's call.
 
 ## Executing a fix — the method (how, not just what)
-Source: `feedback-audit-fix-doctrine`, `feedback-verify-semantics-from-fvs-code`,
-`feedback-decision-flow-is-completeness-oracle`, `feedback-test-must-exercise-the-semantic`.
-
 1. **UPSTREAM-FIRST / least-dependent first.** Work the most-upstream, least-dependent
    divergence first — dependents inherit the corrected upstream behavior, so a downstream
    symptom often vanishes once its root is fixed. (The NC "under-mortality" was really an
@@ -126,11 +134,11 @@ Source: `feedback-audit-fix-doctrine`, `feedback-verify-semantics-from-fvs-code`
 9. **Drive completeness from the FVS decision flow, NOT from tests.** Destructure any coarse
    node into its atomic branches, each with a port status, so untested gaps can't hide.
 
-## FIA full-population sweep discipline (recovered from the eastern 1.47M sweep)
-The eastern SN/NE/CS/LS sweep reached a *trustworthy* 99.99% because it ran this way.
-Deviating (as happened on the western sweep — DIGCAP raised, backlog ballooned to ~110k)
-produces provisional, untrustworthy numbers. Source: `docs/FIA_FVS_COMPAT_GOAL.md`,
-`docs/fia_ledger.README.md`, `docs/fia_divergence_taxonomy.md`, `run_expand_loop.sh`.
+## Rules for sweeps over FIA stands
+A sweep runs many FIA (Forest Inventory and Analysis) stands through FVSjl and the live program. Sweeps to find faults are over: the
+first one was stopped on 2026-12-23 because the code was still changing. What is left is one certification sweep on the
+finished code, after the text report, the merge to master and the full suite ([ROADMAP.md](ROADMAP.md)). Rules 4 to 7 apply to it. Rules 1 to 3
+are how the earlier sweeps were run.
 
 1. **CAP-AND-FIX: DIGCAP ≈ 100 (never raise it for fresh clusters).** The loop PAUSES when
    the dig-queue reaches ~100–200 material discrepancies; you then root-cause and fix them
@@ -140,7 +148,7 @@ produces provisional, untrustworthy numbers. Source: `docs/FIA_FVS_COMPAT_GOAL.m
 2. **STATUS-FLIP LEDGER: re-run a FIXED stand set after EVERY fix, diff BOTH directions.**
    Keep a committed per-stand ledger (e.g. 1000 stratified stands/variant). After any fix,
    re-run it and diff: a `needs_dig` that should now clear is only half — a previously
-   `bit_exact` stand that REGRESSED is the dangerous half. The 339/11 gate guards only the
+   `bit_exact` stand that REGRESSED is the dangerous half. The SN gate of that time guarded only the
    ref stands, NOT the swept population, so a fix is not proven safe until the passers are
    re-swept and shown unchanged.
 3. **A fix invalidates the population, not just the flagged stands.** A DB that mixes stands
@@ -163,6 +171,3 @@ produces provisional, untrustworthy numbers. Source: `docs/FIA_FVS_COMPAT_GOAL.m
    snapshot for the cross-variant analysis (the eastern four's 99.99% table is such a pass).
    Keep the bug-finding DB archived; `swept_at` + the frozen SHA tell you exactly what was
    stale. Budget the final pass as a distinct step — it is not optional.
-
----
-_The per-topic detail behind each rule lives in the `feedback-*.md` auto-memory notes._

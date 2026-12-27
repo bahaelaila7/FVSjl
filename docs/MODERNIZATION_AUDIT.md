@@ -1,5 +1,7 @@
 # MODERNIZATION_AUDIT — working checklist
 
+> **Historical record** (last worked on 2026-07-08). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Goal + doctrine: `docs/MODERNIZATION_GOAL.md`. Tick each slice only when **bit-exact re-verified
 (suite green)** AND the pillar metric is recorded. Baseline floor = tolerance-campaign end state.
 

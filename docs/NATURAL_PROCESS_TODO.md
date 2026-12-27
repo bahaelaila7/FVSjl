@@ -1,5 +1,9 @@
 # Natural-process completeness tracker
 
+> **Historical record** (last worked on 2026-06-22). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+**Checked on 2026-12-27.** The database side of section C is done: stand structure (`FVS_StrClass`), statistics (`FVS_Stats_*`, not in BC and ON) and `COMPUTE`. The parts of the main text report (`.out`) named below are not written yet, except for the carbon, cover and root disease tables that `run_keyfile(...; output = :out)` returns; they are planned in phase 4 ([ROADMAP.md](ROADMAP.md)).
+
 Items in **C3 (growth) / C4 (mortality+density+regen) / C5 (volume+biomass+stats)**
 that are natural-process (NOT management/disturbance/keyword-option) and are still
 unported, partial, or unvalidated. Driven from the FVS **decision flow** as the

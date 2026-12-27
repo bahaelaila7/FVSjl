@@ -1,5 +1,7 @@
 # FVS FS2026.1 → FS2026.2 change assessment (impact on FVSjl)
 
+> **Historical record** (last worked on 2026-07-10). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Fetched tag `FS2026.2` (USDAForestService/ForestVegetationSimulator) and diffed against `FS2026.1` (the release
 FVSjl is validated against). **Conclusion: FS2026.2 requires NO change to FVSjl within its supported scope
 (SN/NE/CS/LS default projection). FVSjl remains a faithful drop-in for FS2026.2 exactly as for FS2026.1.**

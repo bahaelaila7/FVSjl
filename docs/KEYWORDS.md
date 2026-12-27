@@ -2269,9 +2269,9 @@ END
 *Records the per-cycle value of the user variable `STOCK` into the FVS_Compute table.*
 
 #### STRCLASS
-**What it does:** `STRCLASS` activates the stand **structural-stage classification** (SSTAGE, ksstag.f) and can override its classification thresholds. The classifier assigns the stand to a structural stage (e.g. stand-initiation, stem-exclusion, understory-reinitiation, old-forest single/multi-story) from canopy cover, the size (DBH) of the uppermost stratum, and gap/sawtimber percentages. Turning it on makes six event-monitor variables available for conditional logic — `BSCLASS`/`ASCLASS` (structural class before/after thin), `BSTRDBH`/`ASTRDBH` (uppermost-stratum DBH), and `BCANCOV`/`ACANCOV` (canopy cover). FVSjl always computes the class when `STRCLASS` is present; the separate per-cycle text report is deferred.
+**What it does:** `STRCLASS` activates the stand **structural-stage classification** (SSTAGE, ksstag.f) and can override its classification thresholds. The classifier assigns the stand to a structural stage (e.g. stand-initiation, stem-exclusion, understory-reinitiation, old-forest single/multi-story) from canopy cover, the size (DBH) of the uppermost stratum, and gap/sawtimber percentages. Turning it on makes six event-monitor variables available for conditional logic — `BSCLASS`/`ASCLASS` (structural class before/after thin), `BSTRDBH`/`ASTRDBH` (uppermost-stratum DBH), and `BCANCOV`/`ACANCOV` (canopy cover). FVSjl always computes the class when `STRCLASS` is present and writes the database table FVS_StrClass; a normal run does not print the text table.
 **Parameters:**
-- `print`(1) — print code; 0 = compute but don't print, else compute and print (FVSjl always computes). Default: report deferred.
+- `print`(1) — print code; 0 = compute but don't print, else compute and print (FVSjl always computes and never prints).
 - `GAPPCT`(2) — gap-percent threshold. Default: internal.
 - `SSDBH`(3) — stem-exclusion DBH threshold. Default: internal.
 - `SAWDBH`(4) — sawtimber DBH threshold. Default: internal.
@@ -3925,7 +3925,7 @@ bins the lodgepole by DBH size class, runs the Cole survival recursion over the 
 the class survival into a proportion killed, and raises each lodgepole record's periodic
 mortality accordingly. The default deterministic path is validated bit-exact (Float32) against
 a relinked oracle. An alternative **population-dynamics** path (`POPDYN`) models beetle
-population and tree resistance; it is wired but reserved for that keyword. Many sub-keywords
+population and tree resistance; it is ported, but the keyword is rejected with FVS11 by default. Many sub-keywords
 belong only to the population-dynamics / pheromone-baiting model and have **no effect** on the
 default Cole mortality path — those are recognized (and their trailing data records skipped) but
 inert in FVSjl.
@@ -4165,7 +4165,7 @@ projection.
 pheromone-baiting sub-models and have **no effect on the default Cole rate-of-loss mortality
 path**. FVSjl recognizes them (and skips the trailing data records that several of them read),
 so they never register as unrecognized keywords, but they do not change the projection unless
-the population-dynamics path is realized: `PSFOUND`, `DCFOUND`, `AGGPHERM`, `REPPHERM`,
+the population-dynamics path (`POPDYN`, rejected by default) runs: `PSFOUND`, `DCFOUND`, `AGGPHERM`, `REPPHERM`,
 `BETTER`, `AMP`, `ACTSRF`, `CRITAD`, `MPBECHO`, `BEETLES`, `HABSUIT`, `STNDSIZE`, `GENOTYPE`,
 `STRONG`, `EMERINC`, `AGGTHRES`, `MPBGRF`, `NOMPBGRF`, `PSDBHLIM`, `PSPKILL`, `DCPKILL`,
 `PARTIAL`.
@@ -4533,12 +4533,11 @@ Pine Beetle, and Ips on lodgepole (sp 7) and ponderosa (sp 10) pine — across
 stands**, then hands per-record mortality back to each stand's growth. In stock
 FVS the outbreak lives entirely in the PPE landscape driver (BMPPIN/BMDRV/BMKILL,
 activated by a `DISPERSE` card in the parallel-processing input); the shipped
-single-stand binaries link the **no-op stub** `exbm.f` and only expose the
-stand-level **`BMIN`** output block (keywds.f option 126). FVSjl ports the
-reachable `BMIN` block plus the model's own RNG **faithfully inert** — a stand
-carrying a WWPB block projects **byte-identically** to one without, matching the
-fact that even the relinked Fortran needs the absent PPE spatial harness to do
-anything. `NEWSPRED` is unrelated to the beetle — it is the BC dwarf-mistletoe
+single-stand programs link the **no-op stub** `exbm.f`. In FVSjl the landscape
+model runs from a PPE master keyword file (`ADDSTAND`, `AREALOCS`,
+`BMPPIN` … `END`, `PROJECT`; `src/engine/ppe_master.jl`, `wwpb_ppin.jl`), as in
+the historical FVS program that still had it. In a normal single-stand keyword
+file the block below is rejected. `NEWSPRED` is unrelated to the beetle — it is the BC dwarf-mistletoe
 switch that activates the **NISI** spatial spread-and-intensification model
 (the model `DMAUTO`, above, parameterizes); it is grouped here as the other
 spatial/landscape flag.
@@ -4550,9 +4549,9 @@ spatial/landscape flag.
 (keywds.f option 126) and marks WWPB active. Its only sub-keywords are the four
 output-scheduling cards plus `END`. Each output card schedules a beetle report
 (`.bmm`/`.bmt`/`.bmb`/`.bmv`) at a start date with a year window and increment.
-**FVSjl runs no PPE landscape loop and opens no `.bm*` files, so the whole block
-is inert** — it is recorded but never fires. (The reconstructed `DISPERSE` card,
-below, is read inside this block.)
+In a single-stand run no landscape loop runs and no `.bm*` file is opened, so
+where tests switch the block on it is recorded but never fires. (The reconstructed
+`DISPERSE` card, below, is read inside this block.)
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
 Sub-keywords (`MAINOUT` / `TREEOUT` / `BKPOUT` / `VOLOUT`) each take:
 - `date`(1) — start date/cycle (`IDT`), INT-truncated. Default **1**.
@@ -4577,7 +4576,7 @@ END
     - END: {}
 ```
 *Opens the WWPB block and schedules the main + tree reports — parsed faithfully
-but inert (no PPE landscape driver, no `.bm*` files).*
+but without effect in a single-stand run.*
 
 #### DISPERSE  *(reconstructed outbreak trigger — read inside `BMIN`)*
 **What it does:** In stock FVS `DISPERSE` is the parallel-processing-input card
@@ -4585,9 +4584,9 @@ but inert (no PPE landscape driver, no `.bm*` files).*
 landscape (start year `IBMYR1` + duration → `IBMYR2`). FVSjl reconstructs it
 inside the `BMIN` block as the single-stand outbreak activator, with a synthetic
 inventory-damage kick-off (since FVSjl has no PPE "outside-world" beetle
-immigration). Because the full PPE spatial driver is absent, this is the seam a
-future full port builds on; on a plain single-stand run it activates the
-reconstructed local outbreak only.
+immigration). It is a test aid: like the whole `BMIN` block it is rejected by
+default. For a real landscape run use the `DISPERSE` card of the `BMPPIN` block
+in a PPE master file.
 **Parameters:**
 - `start_year`(1) — outbreak start year `IBMYR1`, INT-truncated. Default **1** (this cycle).
 - `duration`(2) — outbreak duration in years; sets `IBMYR2 = IBMYR1 + max(duration,1) − 1`. Default **1**.
@@ -4606,8 +4605,7 @@ END
     - END: {}
 ```
 *Triggers a 5-year outbreak from 2005 seeded with 2 beetle-killed TPA in size
-class 6 (the reconstructed single-stand BMPPIN seam; the full landscape driver is
-deferred).*
+class 6 (single-stand reconstruction, tests only).*
 
 #### NEWSPRED
 **What it does:** Switches the BC dwarf-mistletoe extension to the **NISI**

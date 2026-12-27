@@ -1,5 +1,21 @@
 # AK (Southeast Alaska) variant port — audit (chunk 0 beachhead)
 
+> **Historical record** (last worked on 2026-08-15). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
+## Current state (2026-12-27)
+
+AK is the Southeast Alaska variant, with 23 species. Growth, mortality, volume and the extensions listed below are ported. It is not certified yet: FVS's main text report (`.out`) is not written yet, and the full test suite and the final sweep of FIA (Forest Inventory and Analysis) stands wait for it.
+
+- **Code:** `src/variants/southeastalaska/` (12 files), data in `data/southeastalaska/`.
+- **Comparison with live FVS:** the reference program is `FVSak_up`. The tiered suite (`test/fixtures/tiered/ak/`) has 10 stands under 9 of the 11 regimes; root disease and climate are not in this FVS program: 90 cases, 433,208 compared values of the `.sum` file and the database tables, none different in the last complete run (2026-12-25). No difference is excused; `KNOWN_RESIDUALS.toml` is empty.
+- **Extensions:** fire and fuels (FFE), dwarf mistletoe, COVER, ECON and FERTILIZ. The last FVS programs with insect and rust models (2018) did not include this variant.
+- **Tests of its own:** `test_ak_port.jl`, `test_ak_crwidth.jl`, `test_ak_xstore_live.jl`.
+- **Items the record below calls open, now closed:** the volume equations listed under "What remains" (`_ak_dve_vol`, `_ak_cur_vol` and the forest 04 code in `volume.jl`); crown, height, regeneration, mortality and establishment have their files in the variant folder.
+- **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report and the cover tables of it (`run_keyfile(...; output = :out)`). The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
+- **Also still true today:** nothing else specific to this variant was found. The gaps that all variants share are in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
+
+## Port record
+
 FVS variant **AK** = "ALASKA", USFS **Region 10**, **MAXSP = 23**, standalone. A standard
 **Wykoff DDS** diameter-growth variant (Zeide SDI) with three AK-unique subsystems: a
 **PERMAFROST** diameter-growth modifier, the **SEAMRT** mortality-distribution routine, and

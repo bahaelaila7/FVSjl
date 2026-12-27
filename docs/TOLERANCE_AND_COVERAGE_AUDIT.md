@@ -1,5 +1,7 @@
 # Tolerance & Semantic-Coverage Audit (SN)
 
+> **Historical record** (last worked on 2026-06-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Tolerance taxonomy — every test tolerance is now one of:
 
 1. **Float-ULP / print-resolution** (bit-exact). The `.sum`/`.tre`/carbon-report oracle is a printed

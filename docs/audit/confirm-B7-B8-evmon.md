@@ -1,5 +1,7 @@
 # Confirm B7/B8 — Event Monitor: TIME and NO
 
+> **Historical record** (last worked on 2026-06-28). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](../CERTIFICATION_STATUS.md) and [ROADMAP.md](../ROADMAP.md).
+
 Two independent sub-flags in `src/engine/event_monitor.jl`. Both **CONFIRMED** as
 semantic bandaids. Both currently **unreachable** by the keyword-coverage suite
 (no test `.key` uses `TIME(` or bare `NO`/`ALL` in an IF/COMPUTE expression).

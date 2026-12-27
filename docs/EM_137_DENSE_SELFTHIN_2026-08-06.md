@@ -1,5 +1,7 @@
 # EM #137 dense-cohort self-thin — REPRODUCED + characterized (2026-08-06)
 
+> **Historical record** (last worked on 2026-08-06). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 ## Reproduction (constructed dense PLANT scenario)
 em_plant.key plants only 400 TPA (non-self-thinning; jl TPA BIT-EXACT there, see #137 note). To exercise the
 dense-cohort self-thin, cloned it to em_plant_dense.key with `PLANT 1990 3.0 6000.0` (6000 TPA). jl vs FVSem_clean:

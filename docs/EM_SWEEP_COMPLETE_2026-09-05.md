@@ -1,5 +1,7 @@
 # EM FIA sweep — COMPLETE (cursor 106962/106962) (2026-09-05)
 
+> **Historical record** (last worked on 2026-09-05). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Session: https://claude.ai/code/session_014RMPT9hw2GKinUa9hrorT7
 Engine: master 3a1c5432 (establishment volume-leak FIX) merged to wt/western-sweep; `git diff --stat master HEAD
 -- src/` EMPTY. Oracle: /workspace/.emwork/FVSem_clean. DIGCAP=100 (never raised).

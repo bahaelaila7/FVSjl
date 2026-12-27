@@ -1,5 +1,7 @@
 # FVSjl — Non-ULP Divergence Fix Campaign (2026)
 
+> **Historical record** (last worked on 2026-12-25). Kept for the reasoning and measurements. For the current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md).
+
 Drive every live-FVS divergence that is **neither Float32 ULP nor the accepted COMPRESS
 eigensolver** to ULP-class, or prove it irreducible and document why. Oracle = live FVS
 (sn/ne/cs_oracle.sh; debug-stamp the .f, relink, restore). Doctrine: trace logic both
