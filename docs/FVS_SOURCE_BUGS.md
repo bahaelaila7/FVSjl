@@ -2314,6 +2314,25 @@ Patch: docs/patches/cuts_thinqfa_icut_unset.patch (`ICUT=0` at label 350).
 **Divergence from stock FVS:** without an earlier directional thinning in the same cycle FVSjl takes 0, the value the patch sets. With one, FVSjl keeps
 that direction, as live does (test_thin_species.jl: ie_qfa_sdi, ie_sdi_then_qfa).
 
+## base/evtact.f:43 — every ALSOTRY stops live (every variant; 2026-12-27, patch not applied to the shared oracles, ported)
+
+ENTRY EVALSO shares label 5 with ENTRY EVTHEN, and that code tests LKECHO, which only EVTHEN has as an argument. Any ALSOTRY inside an IF block ends with a
+segmentation fault. The live results in test/fixtures/kwgap/alsotry come from a private build with the argument added.
+Patch: docs/patches/unapplied_evtact_alsotry_lkecho.patch.
+
+**Divergence from stock FVS:** live crashes; FVSjl reads the card and goes on, as the patched build does.
+
+## BC and ON keyword echo: SETPTHIN, SDIMAX, VOLUME (2026-12-27, patch not applied to the shared oracles)
+
+- canada/bc/initre.f:4708, metric/vbase/initre.f:4798 (FORMAT 12812): a comma is missing after `I3`. SETPTHIN with the name of a point group stops BC and ON.
+  The same fault in FORMAT 5410 and 425 is described above under "Keyword readers of the extensions".
+- metric/vbase/initre.f:2970: ON echoes SDIMAX of a species group per acre (400 is printed as 162); the value used is right.
+- canada/bc/initre.f:1876-1879: BC echoes "TOP DIAMETER CAN NOT BE MODIFIED" for a VOLUME card for all species, although the value is used.
+
+Patch: docs/patches/unapplied_bc_on_keyword_echo.patch.
+
+**Divergence from stock FVS:** FVSjl finishes the SETPTHIN run in which live stops. The other two lines are printed as live prints them.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

@@ -1242,6 +1242,7 @@ is set a later DSNOUT is refused (dbsin.f:116-122).
 function dbs_force_case!(s::StandState)
     c = s.control
     isempty(c.dbs_out_file) && (c.dbs_out_file = "FVSOut.db")
+    _dbs_openable(c.dbs_out_file) || return s              # dbscase.f:151-199: no table can be made, CASEID stays blank
     c.case_cn === nothing && (c.case_cn = c.stand_cn)
     if c.case_snap === nothing                              # dbscase.f:256-258 REMOVEQUOTES: for the rest of the run, the reports included
         nq(x) = replace(x, '\'' => ' ')
@@ -3598,12 +3599,29 @@ const _DBSIN_TABLE = Set(["END", "DSNOUT", "SQLOUT", "SUMMARY", "COMPUTDB", "TRE
     "MORTREDB", "SNAGSUDB", "SNAGOUDB", "STRCLSDB", "PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL", "CARBREDB", "ECONRPTS",
     "ATRTLIDB", "DWDVLDB", "DWDCVDB", "RDSUM", "RDDETAIL", "RDBBMORT", "CALBSTDB", "INVSTATS", "REGREPTS", _DBSIN_VBC...])
 
+# sqlite3_open makes the file, but not its directory.
+_dbs_openable(path::AbstractString) = startswith(path, "file:") || path == ":memory:" || (isdir(dirname(abspath(path))) && !isdir(path))
+
+# dbsin.f:130-165 (metric/dbsqlite/dbsin.f:171-202): an output database that does not open withdraws the tables requested so far, except
+# FVS_CanProfile and those of RDSUM, RDDETAIL, RDBBMORT, INVSTATS and REGREPTS. Tables requested later stay on and go nowhere.
+function _dbs_requests_off!(s::StandState)
+    c = s.control
+    c.dbs_summary = c.dbs_summary2 = c.dbs_compute = c.dbs_atrtlist = c.dbs_treelist = c.dbs_cutlist = c.dbs_mistoe = c.dbs_potfire = false
+    c.dbs_fuels = c.dbs_fuelcons = c.dbs_dwdvol = c.dbs_dwdcov = c.dbs_burnrept = c.dbs_carbrept = c.dbs_climate = c.dbs_mortrept = false
+    c.dbs_snagsum = c.dbs_snagdet = c.dbs_strclass = c.dbs_bm_main = c.dbs_bm_bkp = c.dbs_bm_tree = c.dbs_bm_vol = c.dbs_calibstats = false
+    _metric_variant(s.variant) || (c.fvb.sumdb = c.fvb.trldb = c.fvb.cutdb = c.fvb.atrdb = Int32(0))
+    s.econ === nothing || (_ec_calc!(s).dbs_econ = Int32(0))
+    rpt_on(s) && intersect!(get!(() -> Set{String}(), _mrep(s).e, :dbonly), ("RDSUM", "RDDETAIL", "RDBBMORT", "INVSTATS", "REGREPTS"))
+    return s
+end
+
 function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     dbs_in = s.control.dbs_in_file                     # DSNIN persists (DBSCOM)
     mordat = false                                     # MORDAT: a TreeSQL was executed in this block
     while true
         r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        blk_stop!(s, kr, r) && continue                    # dbsin.f:71-76
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         rpt_on(s) && mr_dbonly!(s, String(k), r.present[1] && r.values[1] > 1)
@@ -3630,12 +3648,20 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 # CASEID is assigned now whether or not an output table has been requested. The BC/ON build links
                 # metric/dbsqlite/dbsin.f instead, whose DSNOUT (:167-171) only DBSOPENs and blanks CASEID — no case yet,
                 # so a later DSNOUT is still accepted (measured: FVSon_up writes the second DSNOUT's file).
-                _metric_variant(s.variant) || dbs_force_case!(s)
+                if !_dbs_openable(fname)
+                    _dbs_requests_off!(s)
+                    rpt(s, "(T12,'********  ERROR: OUTPUT OPEN FAILED FOR DSN:',A)", fname)
+                elseif _metric_variant(s.variant)
+                    isfile(fname) || touch(fname)                        # sqlite3_open leaves an empty file
+                else
+                    dbs_force_case!(s)
+                end
             end
         elseif k == "DSNIN"
             dbs_in = strip(readline(kr.io))  # input SQLite file on the next line — dbsin.f:301, no IRECNT+1
             s.control.dbs_in_file = dbs_in
             ke(s, "(/A8,'   INPUT DATA BASE IS ',A)", _a8(r.name), dbs_in)
+            _dbs_openable(dbs_in) || rpt(s, "(T12,'********   ERROR: INPUT OPEN FAILED FOR DSN:',A)", dbs_in)
         elseif k == "STANDIN"
             # dbsin.f option 7 (:252-283): DBSIN_GETCMD reads blank-separated column names (DBSPRS, CHARACTER*20 each) and
             # builds "SELECT c1,c2,… FROM FVS_StandInit WHERE Stand_ID = 'NPLT' AND Inv_Year = IY(1)" for DBSSTANDIN. GETCMD
@@ -5626,7 +5652,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # statement: BC's set equals ON's, THINQFA included) — e.g. BC THINBBA ARRAY(2)·M2pHAtoFT2pACR (bc initre.f:3602).
         _metric_variant(s.variant) && _on_metric_decode!(rec)
         ev = s.control.ev_open
-        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (kw_parms!(s, rec, kr, kw); :ok) :
+        disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (_label_flags!(s, kw, false); kw_parms!(s, rec, kr, kw); :ok) :
                                                                      () -> _kw_dispatch!(s, rec, kr, base_path, kw, fl)
         r = ev === nothing ? disp() : _ev_capture!(disp, s, kw)
         # fvsGetRtnCode ≠ 0 after the option (initre.f's IRTNCD tests, e.g. :1304 after EVUSRV, :2786 after KEYOPN): INITRE

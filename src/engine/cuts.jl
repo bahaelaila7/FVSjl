@@ -420,6 +420,10 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     cc0 = s.control
     cc0.yardloss_prlost = 0f0; cc0.yardloss_prdsng = 0f0; cc0.yardloss_prcrwn = 1f0
     if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530), Int32(203), Int32(249)), acts)
+        if rpt_on(s) && any(a -> a.icflag == Int32(203), acts)         # a YARDLOSS without a cut is done all the same (cuts.f:1457)
+            ops = mr_cuts_open!(s, acts, yr)
+            for (i, a) in enumerate(acts); a.icflag == Int32(203) && mr_cut_done!(s, ops, i, a, yr, true); end
+        end
         (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
         return _NO_REMOVAL
     end

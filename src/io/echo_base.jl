@@ -1071,7 +1071,7 @@ function rpt_dbs_card(s, r, k)
     end
     return
 end
-rpt_dbs_sqlerr(s, sql, e) = rpt(s, "(/T12,'SQL=',A/T12,'Error Msg=',A/,'********   ERROR: SQL COMMAND FAILED.')", rstrip(sql), first(e.msg, 100))
+rpt_dbs_sqlerr(s, sql, msg) = rpt(s, "(/T12,'SQL=',A/T12,'Error Msg=',A/,'********   ERROR: SQL COMMAND FAILED.')", rstrip(sql), first(msg, 100))
 rpt_dbs_subst(s, what, sql) = rpt(s, "('********  ERROR: ',A,' CAN NOT PREFORM',' SUBSTITUTIONS IN SQL COMMAND: ',A)", what, rstrip(sql))
 
 # vdbsqlite/dbsstandin.f (BC and ON: metric/vdbsqlite/dbsstandin.f, which gives the values back in metric units)

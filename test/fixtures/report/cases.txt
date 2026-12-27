@@ -20,6 +20,20 @@ climate_west~ak_666708911126144 ak climate_west/ak_666708911126144.key
 climate_west~op_opt01 op climate_west/op_opt01.key
 crnmult~shipped~ie ie crnmult/shipped/ie.key
 cr~103573371010661_climate cr report/keys/cr_103573371010661_climate.key stands.db tiered/cr/stands.db
+dbfail~bc_op_later bc report/keys/bc_db_op_later.key stands.db tiered/bc/stands.db
+dbfail~bc_vo bc report/keys/bc_db_vo.key stands.db tiered/bc/stands.db
+dbfail~ie_dbeof ie report/keys/ie_db_dbeof.key stands.db tiered/ie/stands.db
+dbfail~ie_dbstop ie report/keys/ie_db_dbstop.key stands.db tiered/ie/stands.db
+dbfail~ie_op_in ie report/keys/ie_db_op_in.key stands.db tiered/ie/stands.db
+dbfail~ie_op_later ie report/keys/ie_db_op_later.key stands.db tiered/ie/stands.db
+dbfail~ie_op_out ie report/keys/ie_db_op_out.key stands.db tiered/ie/stands.db
+dbfail~ie_pg ie report/keys/ie_db_pg.key stands.db tiered/ie/stands.db
+dbfail~on_op_in on report/keys/on_db_op_in.key stands.db tiered/on/stands.db
+dbfail~on_op_later on report/keys/on_db_op_later.key stands.db tiered/on/stands.db
+dbfail~on_op_out on report/keys/on_db_op_out.key stands.db tiered/on/stands.db
+dbfail~on_sd on report/keys/on_db_sd.key stands.db tiered/on/stands.db
+dbfail~sn_op_out sn report/keys/sn_db_op_out.key stands.db tiered/sn/stands.db
+dbfail~sn_pg sn report/keys/sn_db_pg.key stands.db tiered/sn/stands.db
 dbs_timing~sn_timing sn dbs_timing/sn_timing.key.in stands.db tiered/sn/stands.db
 dbscase~bc_early_plots bc dbscase/bc_early_plots.key zz.tre rdin_kw/bcrd.tre
 dbscase~ie_early_plots ie dbscase/ie_early_plots.key zz.tre rdin_kw/big.tre

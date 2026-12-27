@@ -26,7 +26,7 @@ function _fia_rows(s::StandState, dbpath::AbstractString, sql::AbstractString)
         return _fia_rows(db, sql)
     catch e
         e isa SQLite.SQLiteException || rethrow()
-        rpt_on(s) && rpt_dbs_sqlerr(s, sql, e)
+        rpt_on(s) && rpt_dbs_sqlerr(s, sql, _dbs_openable(dbpath) ? e.msg : "unable to open database file")
         rcdset!(s, 2)
         return nothing
     finally

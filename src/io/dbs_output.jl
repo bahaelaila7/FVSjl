@@ -16,7 +16,8 @@ using DBInterface
 # Every DSNOUT writer opens through here. A warning with no DATABASE block now writes FVSOut.db (DBSERROR's forced case),
 # so stands run on parallel tasks from one cwd can share a file: wait out SQLite's lock instead of failing.
 function _dbs_out_db(dbpath::AbstractString)
-    db = SQLite.DB(dbpath)
+    # A database that cannot be opened or written: FVS prints SQLite's message for every statement and goes on.
+    db = (_dbs_openable(dbpath) && (!isfile(dbpath) || iswritable(dbpath))) ? SQLite.DB(dbpath) : SQLite.DB()
     SQLite.busy_timeout(db, 60_000)
     return db
 end

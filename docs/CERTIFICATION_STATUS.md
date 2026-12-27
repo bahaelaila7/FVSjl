@@ -3,9 +3,9 @@
 _Last updated 2026-12-27. Method: [DOCTRINE.md](DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
-**In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main
-text report (`.out`) is still to be written and compared. No variant is certified yet: that report, the full test suite on the final
-code and one last sweep of the FIA (Forest Inventory and Analysis) stands come first.
+**In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
+(`.out`) is ported and compared as well. No variant is certified yet: the last code items (below), the full test suite on the final code
+and one last sweep of the FIA (Forest Inventory and Analysis) stands come first.
 
 ## What "certified" means here
 
@@ -58,17 +58,20 @@ Cells counted on 2026-12-20. The last complete run, on 2026-12-25, had 0 differe
 
 ## Known open items (2026-12-27)
 
-**The main text report (`.out`).** FVS prints a long report beside its data files. It shows the calibration factors, the activity
-log, the distribution of trees and volume by diameter, sample trees and the tables of the extensions. FVSjl writes only three
-parts of it today: the Stand Carbon Report, the cover tables and the root disease tables (`run_keyfile(…; output = :out)`). The
-work list is in [ROADMAP.md](ROADMAP.md).
+**The main text report (`.out`).** FVS prints a long report beside its data files: the echo of the keywords, the calibration factors, the
+activity log, the distribution of trees and volume by diameter, sample trees and the tables of the extensions. FVSjl writes it with
+`run_keyfile(…; output = :mainout)`. `test/integration/test_report.jl` compares 334 reports with live FVS line by line; only dates, times and
+the program version are masked.
+
+**Still being ported** (project owner, 2026-12-27): the text files of the blister rust model, complete landscape runs (PPE), ORGANON model type 4,
+the leftover sawlog volume of western runs, and the repair of the insect models that FVS switched off.
 
 There is no other known fault that a normal run can meet. Small gaps that are known and
 not planned are listed under "What is not covered".
 
 Closed on 2026-12-27: the faults found through [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) (credited one by one in
 [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md)), the DBH cap and MORTMSB in every variant; USECFIM / CFIMCALC in BC and ON (fire/cfim.jl; all output tables of the test cases equal a private build with a fixed random
-seed, stock seeds from the clock; the text reports are not compared); several SIMFIREs in one run; FUELMODL and DEFULMOD records; top-killed trees (TOPKILL, HTGSTOP) keep the reduced crown in every variant and the permanent-kill test uses the variant's
+seed, stock seeds from the clock; the text reports too); several SIMFIREs in one run; FUELMODL and DEFULMOD records; top-killed trees (TOPKILL, HTGSTOP) keep the reduced crown in every variant and the permanent-kill test uses the variant's
 own bark ratio; the species field of every keyword follows spdecd.f, species groups included; ECON prices by species group; FIAVBC with several stands in one
 run; the SO fire model's first year. Live cases for these are in test/fixtures/kwmethods and test/fixtures/fiavbc.
 
