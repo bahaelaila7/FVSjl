@@ -398,7 +398,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         if cs.on
             fmcons_prburn(fs, mois; activity = Int(year) - Int(fs.harvyr) <= 5, cfim = cs)
             ci = fmcfim!(s, models, mois, Float32(swind), cf.actcbh, fire_basis ? cs.avh : s.plot.avg_height,
-                         fire_basis ? fs.atemp : 70f0)
+                         fire_basis ? cs.atemp : 70f0)
         end
         surf = ci === nothing ? f.flame : ci.flame; pflam = surf
         by = (ci === nothing ? f.byram : ci.byram) / 60f0

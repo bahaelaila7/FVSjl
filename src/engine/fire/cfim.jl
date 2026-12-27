@@ -457,20 +457,22 @@ function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::V
     hc = d(18); cbh = d(20); diameter = d(21); fmc = d(22); len = d(23); rho_can = d(24); surfuel = d(25)
     ush = u10 * ((dlog((sh - 0.64 * sh) / (0.13 * sh))) / (dlog(((10.0 + sh) - 0.64 * sh) / (0.13 * sh))))
     ulow = ush * dexp(alpha * (sh * 0.6 / sh - 1.0))
-    ucantop = _cfim_wind(sh, alpha, ush, ulow, sh)
-    umid = _cfim_wind(sh, alpha, ush, ulow, 0.1 * sh)
+    # Live stops (SIGFPE) for a stand without trees (0/0 in the wind profile), a 1-hr moisture of 0 and a negative consumption;
+    # FVSjl and the patch use the open wind, 1 % and 0.
+    ucantop = sh <= 0.0 ? u10 : _cfim_wind(sh, alpha, ush, ulow, sh)
+    umid = sh <= 0.0 ? u10 : _cfim_wind(sh, alpha, ush, ulow, 0.1 * sh)
     ukm = Float32(u10 * 60.0 * 60.0 / 1000.0)
     rosmin = Float32(0.4666 + 0.0703 * ukm + 0.0044 * ukm * ukm)               # m/min
     ros = rosmin / 60.0
     load = 0.2242 * Float64(fuel1)
-    maxflm = 300.0 + 300.684 * load + 136.791 * dpow(umid, 0.506) + 100.448 * dpow(d(11), -0.531)
+    maxflm = 300.0 + 300.684 * load + 136.791 * dpow(umid, 0.506) + 100.448 * dpow(d(11) > 0.0 ? d(11) : 0.01, -0.531)
     ibyram = 0.85 * ros * load * hc
     flamelength = 0.0775 * dpow(ibyram, 0.46)
-    taur = 0.39 * dpow(surfuel, 0.25) * dpow(ucantop, 1.51) / ros
+    taur = 0.39 * dpow(surfuel > 0.0 ? surfuel : 0.0, 0.25) * dpow(ucantop, 1.51) / ros
     flamedepth = ros * taur
-    flameheight = ibyram / (385.0 * umid)
+    flameheight = umid > 0.0 ? ibyram / (385.0 * umid) : flamelength   # calm: live stops (0 divisor); an upright flame is as high as long
     res(flag, tp, x2) = (; flag, ibyram, taur, ros, flamedepth, flameheight, flamelength, tp, x2)
-    flameheight >= cbh && return res(1, NaN, x2)       # the flame touches the canopy (umid = 0 ⇒ Inf: a calm always ignites)
+    flameheight >= cbh && return res(1, NaN, x2)       # the flame touches the canopy
     # No flame depth (nothing to burn on the ground, a negative consumption or no wind): live divides 0/0 in the plume, a SIGFPE
     # in the shipped build; without the trap every temperature is NaN and the canopy does not ignite.
     flamedepth > 0.0 || return res(0, NaN, x2)

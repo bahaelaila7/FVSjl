@@ -133,6 +133,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # FMBURN flame / crown logic (fire/vbase/fmburn.f:327-562). FLAMEADJ (fmburn.f:337-351): FLMULT, user FLAME (USRFL =
     # FLAME>0), CRBURN (·.01, −1 = not set), SCH (−1 = not set); with no FLAMEADJ FLAME=−1, FLMULT=1, CRBURN=−1, SCH=−1.
     usrfl = flame_user > 0f0
+    s.control.cfim.avh = s.plot.avg_height; s.control.cfim.atemp = atemp   # the FMPOFL of this year reads them too
     fir_type = ""                            # the type behind FIRTYPE where it is not `fire_type` (USECFIM)
     fire_type = "SURFACE"                    # FVS_BurnReport Fire_Type (fmcfir.f CFTMP); crown-fire branch overwrites
     # Effective crown-fraction-burned fed to the FMEFF crowning-kill term (fmeff.f:547-551, CURKIL = PMORT·FMPROB
@@ -159,7 +160,6 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # USECFIM (canada/fire/bc/fmburn.f:442-448, :464-470): FMCONS for the potential consumption, then CFIM's intensity,
         # flame and ignition in place of FMFINT's. That FMCONS also leaves its EXPOSR, which a fire that does not carry reports.
         cs = s.control.cfim; ci = nothing; cfc = nothing
-        cs.avh = s.plot.avg_height
         if cs.on
             _, prduf = fmcons_prburn(fs, mois; activity = Int(year) - Int(fs.harvyr) <= 5, cfim = cs)
             fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * psburn / 100f0

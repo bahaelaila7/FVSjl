@@ -225,11 +225,12 @@ mutable struct CfimState
     input::Vector{Float32}     # CFIM_INPUT(1:26)
     x2::Float64                # cfim.cpp `static double x2`: the plume's path length; grows by 2 m until the plume clears the
                                # canopy base and is never set back, so a later call starts from (and steps by) the longer path
-    avh::Float32               # AVH at the last FMBURN: FMPOFL of a fire year reads the same value (no DENSE in between)
+    avh::Float32               # AVH and ATEMP at the last FMBURN with a fire: FMPOFL of that year reads the same values
+    atemp::Float32
     set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
     set_calc::Bool
 end
-CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, false, false)
+CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false)
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
