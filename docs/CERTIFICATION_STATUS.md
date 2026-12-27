@@ -65,7 +65,6 @@ These must be closed before the certification sweep.
 | GROWTH card with measurement periods other than the default | FVS_CalibStats, FVS_Summary and FVS_TreeList differ from live with `GROWTH 2 5 2 5 5` and `TIMEINT 5` in the variants compared so far (AK BC BM CA CI CR); CS, EC and EM also differ with `GROWTH 0 10 0 10 5`; CR differs in one CalibStats row with `GROWTH 3 5 3 10 10`. The other variants are not compared yet |
 | A tree file whose last record is rejected | live keeps that record's values in the next free slot, FVSjl uses 0 (seen on one WS stand). A fix is written but not tested |
 | USECFIM / CFIMCALC (BC, ON) | ported 2026-12-27 (fire/cfim.jl). All output tables of the test cases equal a private build with a fixed random seed; stock seeds from the clock (FVS_SOURCE_BUGS.md, CFIM). Not compared: the text reports |
-| Several fires in a row, IE CR LS SN | with a SIMFIRE in each of the first three cycles and 13 to 28 % fuel moisture, 11 of 16 runs differ from live in some table (IE all 4, from the number of small trees after the first fire; LS 3 only in Ht2TDCF / Ht2TDBF; SN and CR small). Found 2026-12-27, not examined |
 | Insect models in the western variants | see below |
 | A planting stand that stops live LS | SIGFPE at varmrt.f:142, not examined |
 

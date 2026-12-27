@@ -3924,12 +3924,16 @@ function _defulmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     load, sav, depth, mext = fuel_model_resolved(s, model)
     p = fill(-1f0, 13); p[1] = Float32(model)
     # PRMS(2:6): the card's value, else the model's CURRENT table value at keyword time (fmin.f:1862-1888)
-    for i in 2:4; p[i] = rec.present[i + 1] ? Float32(v[i + 1]) : sav[1, i - 1]; end
-    p[5] = rec.present[6] ? Float32(v[6]) : sav[2, 1]
-    p[6] = rec.present[7] ? Float32(v[7]) : load[1, 1]
+    # BC and ON enter S/V per metre, loads in kg/m² and the depth in metres (metric/fire/base/fmin.f:1845-1915)
+    met = _metric_variant(s.variant)
+    usav(x) = met ? x / M_TO_FT : x; uload(x) = met ? x * FT2_TO_M2 / LB_TO_KG : x; udep(x) = met ? x * M_TO_FT : x
+    for i in 2:4; p[i] = rec.present[i + 1] ? usav(Float32(v[i + 1])) : sav[1, i - 1]; end
+    p[5] = rec.present[6] ? usav(Float32(v[6])) : sav[2, 1]
+    p[6] = rec.present[7] ? uload(Float32(v[7])) : load[1, 1]
     # PRMS(7:13) of the record; a negative or blank one is the model's current value (fmin.f:1864-1895)
     cur = (load[1, 2], load[1, 3], load[2, 1], depth, mext, sav[2, 2], load[2, 2])
-    for j in 1:7; p[6 + j] = sup[j] < 0f0 ? cur[j] : sup[j]; end
+    conv = (uload, uload, uload, udep, identity, usav, uload)
+    for j in 1:7; p[6 + j] = sup[j] < 0f0 ? cur[j] : conv[j](sup[j])::Float32; end
     # fmin.f:1899-1925: S/V ≥ 0, some fuel, depth > 0, 0 ≤ moisture of extinction ≤ 1, else ERRGRO 4 and no activity
     ok = !any(<(0f0), @view p[2:5])
     ok = ok && !(p[6] + p[7] + p[8] + p[9] + p[13] < 0.0001f0)
@@ -4195,7 +4199,10 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             prm = zeros(Float32, 8)
             for i in 1:6; prm[i] = r.present[i + 1] ? Float32(v[i + 1]) : 0f0; end
             sup = read_f10_err!(kr, 2)                                        # READ(IREAD,'(2F10.0)',ERR=3801) PRMS(7),PRMS(8)
-            sup === nothing && (errgro!(s, 4); continue)                      # label 3801: ERRGRO(.TRUE.,4), the card is dropped
+            if sup === nothing                                                # label 3801: ERRGRO(.TRUE.,4), the card is dropped;
+                kr.record_count -= 1                                          # the jump skips IRECNT = IRECNT + 1 (fmin.f:1731)
+                errgro!(s, 4); continue
+            end
             prm[7] = sup[1]; prm[8] = sup[2]
             np = 0
             for i in 1:2:7

@@ -23,8 +23,8 @@ code is refactored to a cleaner design with the tiered suite as a lock-step safe
 ## Phase 4 — remaining work, in order
 
 1. **Code items**: the 2026-12-24/25 integration is merged. What is left is listed under "Known open items" in
-   [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md): GROWTH measurement periods, a rejected last tree record, the insect models,
-   repeated fires in IE, CR, LS and SN, and one live stop in LS.
+   [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md): GROWTH measurement periods, a rejected last tree record, the insect models
+   and one live stop in LS.
 2. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
 3. **One certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.

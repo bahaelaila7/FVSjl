@@ -1989,9 +1989,30 @@ Test: case `bc_pmsev`. Upstream draft fvs-40 (not posted).
 FLAG(1) = 1 (dead fuel too moist to spread flame) makes FMBURN skip mortality and consumption, but each fuel model clears it. So the last weighted model
 decides, however small its weight. The fire is still reported, with Fire_Type `*NOT_SET` and the EXPOSR of the last FMPOFL. FVSjl did not carry
 a fire as soon as any model was too wet. A possible fix, which lets the fire burn when any model spreads: `docs/patches/fmfint_flag1_reset.patch`.
-Tests: cases `bc_lastmodel`, `cr_wet`, `cr_wetpm`, `sn_wet`. Upstream draft fvs-41 (not posted).
+FMDYN can leave a model a weight near 1E-7 (SN, 1000-hour moisture 25 %); it is reported with weight 0 and still decides (case `sn_moist25` of
+test_fires.jl). Tests: cases `bc_lastmodel`, `cr_wet`, `cr_wetpm`, `sn_wet`. Upstream draft fvs-41 (not posted).
 
 **Divergence from stock FVS:** none.
+
+## esuckr.f — a sucker keeps the merchantable heights of the record that had its slot (every variant; 2026-12-27, not patched, ported)
+
+ESUCKR writes every volume of a new record but not HT2TD. VOLS zeroes the array each cycle, before the suckers are made, so this shows only when
+ESUCKR fills the tree list and calls ESCPRS: the slots freed by that compression are used again. FVS_TreeList then lists Ht2TDCF up to
+71 ft for suckers of 1.9 inches, until the next cycle. Volumes are not affected. FVSjl wrote 0. Patch (strp and estb; the other copies of esuckr.f
+have the same lines): `docs/patches/esuckr_ht2td_unset.patch`. Test: case `ls_three` of test_fires.jl. Upstream draft fvs-47 (not posted).
+
+**Divergence from stock FVS:** none.
+
+## fire/base/fmin.f:1730, :1829 — FUELMODL and DEFULMOD records (2026-12-27, not patched, ported)
+
+- FUELMODL with an unreadable supplemental record jumps past `IRECNT = IRECNT + 1`, so the "RECORDS READ=" of later messages is one too low.
+- DEFULMOD without a model number leaves IFMD unset and reads SURFVL and FMLOAD at that index. In the runs made it was 0: no fuel found, FVS04.
+
+Both cards are dropped with FVS04 when the record cannot be read; the record is used up, even when it is the next keyword. FVSjl applied the FUELMODL card
+and ignored bad DEFULMOD values. Patch: `docs/patches/fmin_defulmod_no_model.patch`. Tests: cases `ie_fuelmodl_*` and `ie_defulmod_*`. Upstream
+draft fvs-48 (not posted).
+
+**Divergence from stock FVS:** none, except that a DEFULMOD without a model number always gives FVS04.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

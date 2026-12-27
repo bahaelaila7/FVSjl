@@ -2570,14 +2570,15 @@ END
 *Seeds the four finest soft (rotten) woody-fuel classes with measured loadings.*
 
 #### FUELMODL
-**What it does:** Forces the fire to use one or more specified **standard fire-behavior fuel models** (instead of the FFE auto-selecting them from cover type and fuel load). A fuel model is a parameterized fuel bed (loadings, depth, surface-area ratios, moisture of extinction) that the Rothermel equations turn into spread rate and intensity. Up to three models can be blended with weights (normalized to sum 1) to represent a mixed fuel bed.
+**What it does:** Forces the fire to use one or more specified **standard fire-behavior fuel models** (instead of the FFE auto-selecting them from cover type and fuel load). A fuel model is a parameterized fuel bed (loadings, depth, surface-area ratios, moisture of extinction) that the Rothermel equations turn into spread rate and intensity. Up to four models can be blended with weights (normalized to sum 1) to represent a mixed fuel bed. The keyword always reads a **supplemental record** (the next line, two 10-column fields).
 **Parameters:**
 - `date`(1) — date/cycle; blank ⇒ cycle 1.
-- `(model#, weight)` pairs — fields 2–7 hold up to **3** pairs. `model#` is a standard model 1–53; a blank/`≤0` weight defaults to `1`. Weights are normalized to sum 1. No valid model ⇒ auto-selection.
+- `(model#, weight)` pairs — fields 2–7 hold up to **3** pairs, the supplemental record a fourth; leave that line blank otherwise. If it cannot be read (for example because the next keyword stands there), the card is dropped with error FVS04. `model#` is a standard model 1–53; a blank/`≤0` weight defaults to `1`. Weights are normalized to sum 1. No valid model ⇒ auto-selection.
 **Example:**
 ```text
 FMIN
 FUELMODL        2010         9      0.70        10      0.30
+
 END
 ```
 ```yaml
@@ -2596,17 +2597,18 @@ END
 - fields 3–7 — dead 1-/10-/100-hr SAV, live SAV, dead 1-hr load (`PRMS(2–6)`).
 - **supplemental line** (7×`F10`) — dead 10-/100-hr load, live-woody load, bed depth, moisture of extinction, live-herb SAV, live-herb load (`PRMS(7–13)`).
 - All overrides: `−1`/blank ⇒ keep the standard model's value.
+- Error FVS04, card dropped: unreadable record, no model number or one outside 1–256, a negative surface-to-volume ratio, no fuel at all, depth 0, moisture of extinction above 1.
 **Example:**
 ```text
 FMIN
-DEFULMOD        2010        14      1800      1600      1500      1500      2.5
-        3.0       0.5       1.0       0.20     30.0      1600      0.30
+DEFULMOD        2010        14      1800       109        30      1500      0.10
+       0.10      0.05      0.10       1.0      0.20      1600      0.03
 END
 ```
 ```yaml
 - fire_and_fuels:
     - FMIN: {}
-    - DEFULMOD: { date: 2010, model: 14, dead_1hr_sav: 1800, dead_10hr_sav: 1600, dead_100hr_sav: 1500, live_sav: 1500, dead_1hr_load: 2.5, supplemental: [3.0, 0.5, 1.0, 0.20, 30.0, 1600, 0.30] }
+    - DEFULMOD: { date: 2010, model: 14, dead_1hr_sav: 1800, dead_10hr_sav: 109, dead_100hr_sav: 30, live_sav: 1500, dead_1hr_load: 0.10, supplemental: [0.10, 0.05, 0.10, 1.0, 0.20, 1600, 0.03] }
     - END: {}
 ```
 *Redefines fuel model 14 with custom loadings, a 1.0-ft depth and 0.20 moisture of extinction.*

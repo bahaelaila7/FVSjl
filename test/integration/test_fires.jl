@@ -10,6 +10,7 @@
 #   ie_fuelmodl_bad, _norec  unreadable supplemental record / the next keyword in its place: FVS04, the card is dropped
 #   ie_fuelmodl_order  weights not in descending order, date 1.7
 #   ie_defulmod_*   unreadable record, model 300, no model, S/V < 0, moisture of extinction 1.5: FVS04; ok: applied
+#   on_defulmod     ON and BC give S/V, loads and depth in metric units
 
 using Test, FVSjl, SQLite, SHA
 
@@ -40,7 +41,7 @@ for l in eachline(joinpath(_FRT_DIR, "tables.sha256"))
 end
 
 @testset "successive fires, PILEBURN + SIMFIRE, fuel model records vs FVS<v>_up" begin
-    @test length(_FRT_CASES) == 21
+    @test length(_FRT_CASES) == 22
     d = mktempdir()
     for c in _FRT_CASES
         vc = split(c, '_')[1]; stands = "$(vc)_stands.db"
