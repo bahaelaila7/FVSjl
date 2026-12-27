@@ -15,8 +15,8 @@ here = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(here)
 SKIP = ('.save', '.csv', '.py', '.key', '.key.in', '.sha256', '.gz')
 
 def mask(t):
-    t = re.sub(rb'VERSION [0-9a-f]{8}', b'VERSION ########', t)
-    return re.sub(rb'RV:[ 0-9]{8}( +)\d\d-\d\d-\d{4}  \d\d:\d\d:\d\d', rb'RV:########\1##-##-####  ##:##:##', t)
+    t = re.sub(rb'VERSION ((?:ON|BC) \()?[0-9a-f]{8}', rb'VERSION \1########', t)
+    return re.sub(rb'RV:[ 0-9]{8}([ A-Z]+)\d\d-\d\d-\d{4}[ A-Z]{2,4}\d\d:\d\d:\d\d', rb'RV:########\1##-##-####  ##:##:##', t)
 
 def run(l):
     p = l.split(); name, v, key = p[:3]; src = os.path.join(R, os.path.dirname(key)); d = tempfile.mkdtemp()

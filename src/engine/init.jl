@@ -373,13 +373,14 @@ mutable struct StandReader
     ncase::Int                                     # stands returned so far
     done::Bool
     report::Union{Nothing,Tuple{String,String}}    # run date and time, when a main report is wanted
+    tail::Vector{UInt8}                            # the report of cards after the last PROCESS that make no stand
 end
 function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
                      report::Union{Nothing,Tuple{String,String}} = nothing)
     variant = _resolve_variant(keypath, variant)   # explicit arg wins; else YAML `variant:`; else SN
     kr, base = _keyword_reader(keypath)
     kr.name = _ckeyfn(keypath)
-    return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report)
+    return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report, UInt8[])
 end
 Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
 Base.eltype(::Type{StandReader}) = StandState
@@ -398,6 +399,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     s.control.dbs_case_no = r.ncase + 1
     if r.report !== nothing                                                # LFLAG=.TRUE. (fvs.f:94): each stand starts a page
         s.control.ev_x.mrep = MainReport(r.report...)
+        prev === nothing || (e = _mrep(s).e; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(prev.plot.model_type))   # still in COMMON
         kr.rep_state = s; kr.heading_done = false
     end
     rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
@@ -416,7 +418,10 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         # already sent through DBSERROR, though, so a stand with errors still leaves its FVS_Cases + FVS_Error rows
         # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
-        isempty(s.control.error_msgs) && return nothing
+        if isempty(s.control.error_msgs)
+            rpt_on(s) && (r.tail = take!(_mrep(s).out))
+            return nothing
+        end
         # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
         if kr.record_count == rc0 && prev !== nothing
             s.plot.stand_id = prev.plot.stand_id

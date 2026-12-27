@@ -1265,7 +1265,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # clgmult.f runs every cycle inside DGDRIV even with ITRN=0 (SPWTS=0 ⇒ SPGMULT=1); jl skips growth on a bare
     # stand, so start each cycle at 1 (climate_growth_wk4! overwrites it when it runs) and clear last cycle's report.
     (s.climate !== nothing && s.climate.active) &&
-        (fill!(s.climate.spgmult, 1f0); s.climate.pending_report = nothing)
+        (fill!(s.climate.spgmult, 1f0); s.climate.pending_report = nothing; clim_acts!(s, 2804))   # grincr.f:243 SDICAL: CLMAXDEN
     # Climate SPCALIB (clmorts.f:57-75 ICYC==1): set at cycle 0 from INVENTORY presence, BEFORE establishment
     # adds regen — so an empty-at-cycle-1 establishment stand correctly gets SPCALIB=−1 (matches the oracle),
     # not a mis-calibration from a later cycle's established cohort. Inert unless CLIMATE is active.
@@ -2274,7 +2274,8 @@ function run_keyfile(keypath::AbstractString;
     # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises.
     icc = Ref{Int32}(0); last_s = Ref{Any}(nothing)
     want_rep = outfmt === :mainout ? (String(date), String(time)) : nothing
-    for s in StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)   # each stand is read after the one before it has run
+    reader = StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)
+    for s in reader   # each stand is read after the one before it has run
         last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
         last_s[] = s
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
@@ -2481,6 +2482,7 @@ function run_keyfile(keypath::AbstractString;
         cio = IOBuffer(); write_sum_csv(cio, csv_stands); return String(take!(cio))
     end
     report === nothing || write(report, take!(copy(rep)))   # the .out report text alongside a :sum/:csv run
+    write(rep, reader.tail)
     outfmt in (:out, :mainout) && return String(take!(rep))
     return String(take!(out))
 end

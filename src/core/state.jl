@@ -218,8 +218,9 @@ mutable struct CutsTrial
     lpdbh::Bool                  # LPDBH: the priority's size term is DBH (else HT)
     this::Float32                # THIS: what the current pass has cut (cuts.f:1146)
     chpr::Float32                # OPCHPR: the efficiency written back into the activity (NaN = none)
+    opdone::Bool                 # the pass reached cuts.f:1014 OPDONE (REMOVE > 0), whatever it cut then
 end
-CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32)
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32, false)
 
 "The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
 mutable struct CfimState

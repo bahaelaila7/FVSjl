@@ -431,6 +431,7 @@ cycle is applied again by the next SSTAGE call). Then ICYC > 1, IBA = 2 and CCCO
 function update_cccoef!(s::StandState, iba::Integer)
     c = s.control; acts = c.acts
     icyc = Int(c.cycle) + 1
+    iba == 1 && mr_op_cycle!(s)                       # OPCSET (grincr.f:73) comes first
     if !(isempty(acts.ccadj) && !any(a -> a.kw == "CCADJ", c.ev_x.parms_acts))
         yrof(d) = act_year(s, d)
         todo = Any[]
@@ -466,7 +467,7 @@ function update_cccoef!(s::StandState, iba::Integer)
             end
             (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)
             push!(acts.done, (todo[1][1][2], icyc))          # OPDONE(1,IDATE): the list's FIRST activity
-            op_done!(s, 1, key[1])
+            k == 1 && op_find!(s, 444) > 0 && op_done!(s, 1, key[1]; rank = iba == 1 ? 6 : 52)
         end
     end
     (icyc > 1 && iba == 2 && c.cc_coef2 != 1f0) && (c.cc_coef = c.cc_coef2)
@@ -951,6 +952,7 @@ function apply_label_sets!(s::StandState)
         sl = u      # not stored: FVS_Cases.Groups was already updated with the SPLABEL set (DBSCASE(2) initre.f:342 < LBDSET :535)
     end
     sl === nothing && return
+    rpt_on(s) && (_mrep(s).e[:events] = copy(c.conditionals))
     filter!(c.conditionals) do cd
         ag = (cd.aglabel === nothing || isempty(cd.aglabel)) ? sl : cd.aglabel
         any(in(sl), ag)
@@ -5519,7 +5521,7 @@ function _process_errgro!(s::StandState, notrees::Bool)
     end
     rpt_on(s) && rpt_brsor(s)                              # initre.f:305 TRESOR
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
-    rpt_on(s) ? rpt_default1(s, () -> _process_location!(s)) : _process_location!(s)
+    (rpt_on(s) && !s.control.fatal) ? rpt_default1(s, () -> _process_location!(s)) : _process_location!(s)
     return
 end
 function _process_location!(s::StandState)

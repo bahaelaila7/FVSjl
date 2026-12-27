@@ -143,7 +143,7 @@ end
 # BC/ON: MCFV and SCFV are never loaded; their merchantable sum is Σ WK1·P (canada/{bc,on}/vols.f).
 function mr_vols_comp!(s)
     m = _mrep(s); m === nothing && return
-    t = s.trees; n = t.n; ord = _ind1_order(s)
+    t = s.trees; n = t.n; ord = s.control.lorgvols ? (1:0) : _ind1_order(s)          # organon/vols.f:277: ORGVOLS trees skip the species sums
     m.comp[:cv] = _comp(s, _spsum(i -> t.cuft_vol[i] * t.tpa[i], s, ord), n)
     m.comp[:bv] = _comp(s, _spsum(i -> t.bdft_vol[i] * t.tpa[i], s, ord), n)
     m.comp[:mc] = _comp(s, _spsum(i -> t.merch_cuft_vol[i] * t.tpa[i], s, ord), n)
@@ -156,7 +156,7 @@ function mr_accmort_comp!(s, wk5::Vector{Float32}, wk6::Vector{Float32})
     m = _mrep(s); m === nothing && return
     n = s.trees.n
     m.comp[:mo] = _comp(s, _spsum(i -> wk6[i], s, 1:n), n)
-    m.comp[:ac] = _comp(s, _spsum(i -> wk5[i], s, _ind1_order(s)), n)
+    m.comp[:ac] = _comp(s, _spsum(i -> wk5[i], s, s.control.lorgvols ? (1:0) : _ind1_order(s)), n)
     return
 end
 
@@ -251,7 +251,8 @@ const FVS_VERSION_STRING = rpad("5fa2d247", 32)
 const FVS_VERSION_DATE = rpad("20261220", 10)
 
 function _grohed(io, s)
-    m = _mrep(s); code = uppercase(variant_code(s.variant)); nm = _GROHED_NAME[code]; im = Int(s.plot.model_type)
+    m = _mrep(s); code = uppercase(variant_code(s.variant)); nm = _GROHED_NAME[code]
+    im = s.plot.model_type == 0 ? get(m.e, :imodty, 0) : Int(s.plot.model_type)          # the first heading precedes GRINIT
     name = length(nm) == 1 ? nm[1] : 1 <= im <= 5 ? nm[im] : nm[end]
     t0 = s.variant isa WestSierra ? "T10" : "T6"
     if s.variant isa Ontario
@@ -415,6 +416,7 @@ function mr_inventory!(s, year::Int, ifint::Int)
     mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
     pop!(m.e, :fortyp, false) && ffmt(m.out, "(/' ********   WARNING, INITIAL USER INPUT FOREST TYPE DOES NOT MATCH FOREST TYPE CALCULATED BY MODEL')")      # fortyp.f:1146-1153, from DISPLY
+    pop!(m.e, :svsfull, false) && rpt(s, "(//'********   STAND VISUALIZATION ERROR: TOO MANY OBJECTS')")
     mr_op_inventory!(s)
     m.e[:displayed] = true; pop!(m.e, :fmcba, false) && mr_fmcba_warn!(s)
     return
@@ -571,7 +573,11 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
                  "-----  ----  ---------  --------  ----  ',20('-'),2X,68('-'))")
         d0 = o.idate[1:n]                                                 # listed by the date done, when done
         for i in 1:n; o.iact[i, 4] > 0 && (o.idate[i] = o.iact[i, 4]); o.iopsrt[i] = i; end
-        sort!(view(o.iopsrt, 1:n); by = i -> (o.idate[i], o.phase[i], o.iseq[i]), alg = MergeSort)
+        # the running numbers, given out again in the order FVS reaches the consumers
+        num = [i for i in 1:n if o.phase[i] != (0, 0)]; ord = get(m.e, :evt_ord, nothing); seq = sort(o.iseq[num])
+        sort!(num; by = i -> (o.phase[i], ord === nothing ? 0 : get(ord, i, 9999), o.iseq[i]), alg = MergeSort)
+        o.iseq[num] = seq
+        _op_sort!(o, o.iopsrt, n)
         _op_cycl!(o, ncyc, iy)
         copyto!(o.idate, d0)
     end
@@ -649,7 +655,7 @@ end
 # EVMON's OPSCHD + OPINCR of one fired event (its first activity group)
 function mr_op_event!(s, c, yr::Int)
     m = _mrep(s); m === nothing && return
-    g = findfirst(x -> x === c, s.control.conditionals); g === nothing && return
+    g = findfirst(x -> x === c, get(m.e, :events, s.control.conditionals)); g === nothing && return      # its place in the keyword file
     op_schd!(s, yr, _op_event_group(m.op, g))
     op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
     return
@@ -679,7 +685,7 @@ function mr_cuts_open!(s, acts, yr::Integer)
     end
     return idx
 end
-function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, eff::Float32 = NaN32)
+function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, eff::Float32 = NaN32, opdone::Bool = false)
     (isempty(ops) || ops[i] == 0) && return
     o = _opcom(s); r = ops[i]; ic = Int(act.icflag)
     if !isnan(eff) && o.iact[r, 2] > 0                                    # OPCHPR (…,6,PRMS): PRMS as OPGET gave them, one changed
@@ -689,7 +695,8 @@ function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, e
         p[j] = eff
         o.iact[r, 2] = o.impl; for v in p; o.parms[o.impl] = v; o.impl += 1; end; o.iact[r, 3] = o.impl - 1
     end
-    (ok || ic == 1) ? _op_mark!(o, r, yr) : (o.iact[r, 4] = -1)
+    (ok || ic == 1 || opdone) && _op_mark!(o, r, yr)                      # OPDONE; nothing cut then: OPDEL1 (cuts.f:1526)
+    ok || ic == 1 || (o.iact[r, 4] = -1)
     return
 end
 function mr_cuts_cancel!(s, ops::Vector{Int})
@@ -701,7 +708,13 @@ end
 # EVTSTV (evtstv.f:576-645): the k-th COMPUTE definition of the engine is done (its first parameter becomes the value) or deleted.
 function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32; fm::Bool = false)
     m = _mrep(s); m === nothing && return
-    o = m.op; n = op_find!(s, code); n == 0 && return
+    o = m.op; rank = fm ? 99 : s.control.ev_phase == Int32(2) ? 50 : 10    # EVMON(1), EVMON(2) or FMMAIN's EVTSTV(IYR)
+    # EVTSTV works through the COMPUTE and SQL cards of the cycle together, in date and card order (evtstv.f:579-645)
+    if get(m.e, :evt_key, nothing) != (o.cyc, rank)
+        m.e[:evt_key] = (o.cyc, rank); op_find!(s, 33, 101, 102)
+        m.e[:evt_todo] = Dict{Int,Int}(Int(k) => j for (j, k) in enumerate(o.iptodo))
+    end
+    n = op_find!(s, code); n == 0 && return
     i = 1
     if code == 33
         nm = String(s.control.compute_defs[k][2]); tab = get(m.e, :ctstv5, Dict{Int,String}())
@@ -710,7 +723,8 @@ function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32; fm::B
     end
     yr == 0 && (op_del!(s, i); return)
     code == 33 && (o.parms[o.iact[o.iptodo[i], 2]] = v)
-    op_done!(s, i, yr; rank = fm ? 99 : s.control.ev_phase == Int32(2) ? 50 : 10)          # EVMON(1), EVMON(2) or FMMAIN's EVTSTV(IYR)
+    a = Int(o.iptodo[i]); op_done!(s, i, yr; rank)
+    get!(() -> Dict{Int,Int}(), m.e, :evt_ord)[a] = get(m.e[:evt_todo], a, 9998)
     return
 end
 # DGDRIV, HTGF, REGENT, GRINCR's FIXDG / FIXHTG, MORTS and FFERT (grincr.f:440-575): every request of the cycle is used.

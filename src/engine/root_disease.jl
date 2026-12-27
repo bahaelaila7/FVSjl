@@ -4866,7 +4866,7 @@ end
 # and stores CRNSTO. In the AGECUR cycle, once MRAT ≥ RRGEN(1,7) = 0 (rdinit.f:401; its keyword is commented out,
 # rdin.f:452), every type's centers are rebuilt from CRNSTO (RDCENT + RDAREA), the area lost is moved out of PROBIU/FPROB
 # and the stump arrays PROBDA, and INFLAG/AGECUR are rearmed (INFLAG 3, a cut in the AGECUR cycle) or cleared.
-# IFRRC = 0 (rdinit.f:694) ⇒ PROBIN = PINSET = 1.0 (rdinit.f:749); the OPADD 2402 record it makes has no consumer.
+# IFRRC = 0 (rdinit.f:694) ⇒ PROBIN = PINSET = 1.0 (rdinit.f:749); its OPADD 2402 record is only for the activity summary.
 function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::Float32, orders, istep::Int,
                         fintf::Float32, pint::Float32)
     rd.inflag == 0 && return                                         # rdcntl.f:262
@@ -4879,6 +4879,7 @@ function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::
         _rd_cent!(rd, d, irrsp, 1.0f0)
         rd_area!(rd, false)
     end
+    op_add!(s, trunc(Int, rd.agecur), 2402, trunc(Int, rd.agecur), (1f0, 3f0, 4f0); rank = 100)      # :304-308 PINSET, NNCENT, IRGEN(1) (rdinit.f)
     if rd.inflag == 3                                                # :416-427
         rd.inflag = Int32(1)
         irg = icyc + 4
@@ -5445,6 +5446,7 @@ function rd_mn1_compress!(s::StandState)
     s.control.oldpct_preseeded = s.control.oldpct_preseeded || _seed_cycle1_oldpct!(s)
     compress!(s, Int(rd.ircomp), 0.5)
     mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))             # rdmn1.f:201-206
+    y1 = Int(s.control.cycle_year[1]); op_add!(s, y1, 250, y1, (Int(rd.ircomp), 0.5f0); rank = 0)      # rdmn1.f:160-163
     # No DENSE follows (unlike COMCUP, comcup.f:91), and GRINCR re-DENSEs only after a thin (grincr.f:304): cycle 1's
     # DGF reads the inventory DENSE's BA/RELDEN/AVH and the PCT COMPRS merged (comprs.f:925). MEASURED FVSbc_instr Fir.20
     # rootdis cycle-1 DGDRIV WK2 ~1% off on all 400 records when jl re-DENSEd the compressed list.

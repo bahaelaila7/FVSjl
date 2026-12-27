@@ -107,7 +107,8 @@ function mr_esout!(s)
     m = _mrep(s)
     b = pop!(m.e, :regt, nothing)
     (b === nothing || s.control.es_iprint == 0) && return
-    for l in eachline(IOBuffer(take!(b))); println(m.out, rstrip(first(l, 132))); end
+    strp = !(s.variant isa Union{SoutheastAlaska,CentralIdaho,EasternMontana,InlandEmpire,Kootenai})      # strp/esout.f, else estb/esout.f
+    for l in eachline(IOBuffer(take!(b))); r = rstrip(first(l, 132)); println(m.out, isempty(r) && strp ? " " : r); end
     return
 end
 

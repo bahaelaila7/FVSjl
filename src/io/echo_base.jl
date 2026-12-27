@@ -938,7 +938,9 @@ function rpt_default2(s)
             end
         end
     end
-    kw!(s, 215); kw!(s, 216, [(i, s.control.ipvec[i]) for i in 1:Int(p.points_inv)])
+    kw!(s, 215); 
+    old = get(_mrep(s).e, :ipvec, s.control.ipvec); nr = Int(s.control.intree_npts)                     # beyond the points read: as they were
+    kw!(s, 216, [(i, (i <= nr ? s.control.ipvec : old)[i]) for i in 1:Int(p.points_inv)])
     rpt_lbdset(s)
     ke(s, 120)
     return
@@ -1042,7 +1044,7 @@ function rpt_dbs_card(s, r, k)
     rpt_on(s) || return
     w = _a8(r.name); a1, a2 = Float32(r.values[1]), Float32(r.values[2])
     a(i) = i > 0f0 ? _ifx(i) : 0
-    yn(i) = i == 2 ? "NO" : i == 1 ? "YES" : ""
+    yn(i) = i == 2 ? "NO " : i == 1 ? "YES" : ""
     sc = (j = a(a2); j == 1 ? "ALPHA" : j == 2 ? "FIA" : j == 3 ? "PLANTS" : "NORMAL") |> x -> rpad(x, 8)
     if haskey(_DBS_PLAIN, k); ke(s, "(/A8,A)", w, _DBS_PLAIN[k])
     elseif haskey(_DBS_REPORT, k)

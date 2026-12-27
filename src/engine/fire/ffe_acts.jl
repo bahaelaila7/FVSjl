@@ -42,6 +42,7 @@ function ffe_schedule_db_fuels!(s::StandState)
     isempty(p.ffe_fuel_photo) || (ffe_schedule!(s, 2548, 1, p.ffe_fuel_photo); p.ffe_fuel_photo = Float32[])   # :1055
     isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
     isempty(p.ffe_fuel_soft) || (ffe_schedule!(s, 2553, 1, p.ffe_fuel_soft); p.ffe_fuel_soft = Float32[])
+    p.fuel_model_input > 0 && (ffe_schedule!(s, 2538, 1, [Float32(p.fuel_model_input)]); p.fuel_model_input = Int32(0))   # FUEL_MODEL ⇒ FUELMODL
     return nothing
 end
 
@@ -95,7 +96,7 @@ function _fmusrfm_update!(s::StandState)
             u.lusrfm = false                                     # refused: not marked done, LUSRFM off
         else
             ffe_done!(s, a); u.lusrfm = true
-            q = copy(p)
+            q = copy(p); isodd(np) && (push!(q, 1f0); np += 1)        # DEFAULT WEIGHT IS 1.0
             sm = 0f0
             for i in 2:2:np; q[i] <= 0f0 && (q[i] = 1f0); sm += q[i]; end
             sm = 1f0 / sm

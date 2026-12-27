@@ -2066,9 +2066,10 @@ function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
         end
         isempty(pend) && continue
         sort!(pend)
-        for (k, (d, i)) in enumerate(pend)
+        for k in length(pend):-1:1                                       # the last one first (esetpr.f:47-54)
+            d, i = pend[k]
             st[i] = k == length(pend) ? Int32(d) : Int32(-1)
-            op_dated!(s, code, d, (s.control.schedule[i].params[2],), k == length(pend) ? d : -1)
+            op_dated!(s, code, d, (s.control.schedule[i].params[2],), k == length(pend) ? d : -1; don2 = true)
         end
         d, i = pend[end]; p = s.control.schedule[i].params[2] / 100f0     # PRMS(1)/100.
         code == Int32(491) ? (zb = Float32(d); pb = p; a3 = 1) : (zm = Float32(d); pm = p; a2 = 1)

@@ -71,8 +71,7 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
         isempty(fields) && return 0                                     # a blank TREEFMT: the records up to -999 are gone all the same
         records = TreeRecord[]
         for line in lines
-            isempty(strip(line)) && continue
-            startswith(strip(line), "*") && continue
+            startswith(line, '*') && continue                        # intree.f:180 RECORD(1:1); a blank record is read like any other
             occursin("-999", line) && break
             rec = parse_tree_record(fields, line)
             rec === nothing && break

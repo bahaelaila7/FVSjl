@@ -195,7 +195,7 @@ function read_tree_file(path::AbstractString; fmt::AbstractString = DEFAULT_TREE
     fields = parse_tree_format(fmt)
     recs = TreeRecord[]
     for line in eachline(path)
-        isempty(strip(line)) && continue
+        startswith(line, '*') && continue
         r = parse_tree_record(fields, line)
         r === nothing || push!(recs, r)
     end
