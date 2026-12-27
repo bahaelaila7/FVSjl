@@ -21,11 +21,12 @@ mutable struct MainReport
     time::String
     lkecho::Bool                          # LKECHO
     e::Any                                # values the keyword echo keeps for later sections
+    sumrows::Vector{Any}                  # the .sum rows (SummaryRow)
     op::OpCom                             # the option processor's activity store (opcom.jl)
 end
 const _NO_COMP = ntuple(_ -> (0f0, "---"), 4)
 MainReport(date, time) = MainReport(IOBuffer(), zeros(Int, 6), 1, 1f0, Dict{Symbol,NTuple{4,Tuple{Float32,String}}}(), nothing, Any[],
-                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}(), OpCom())
+                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}(), Any[], OpCom())
 
 @inline """
     rpt(s, format, list...)
@@ -402,7 +403,8 @@ function mr_inventory!(s, year::Int, ifint::Int)
     m = _mrep(s); m === nothing && return
     ind = _mr_ind(s)
     mr_ontcur!(s, ind); mr_vols_comp!(s); mr_volcur!(s, ind); mr_extree!(s; lstart = true)
-    m.before = _mr_dens(s, _ev_dense(s; cycle0 = true).tprob)             # cycle 1's OLDTPA ... = this DENSE (RDMN1 makes none)
+    d = _mr_dens(s, _ev_dense(s; cycle0 = true).tprob)                    # cycle 1's OLDTPA ... = this DENSE (RDMN1 makes none)
+    m.before = (d[1], d[2], d[3], _mr_avh(s, ind), d[5])
     mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
     return
@@ -419,6 +421,17 @@ end
 
 # grincr.f:291-333: the densities before and after CUTS.
 _mr_dens(s, tpa::Float32) = (stand_qmd(s), tpa, stand_ba(s), stand_top_height(s), stand_ccf(s))
+# dense.f's AVH: the mean height of the 40 largest trees per acre (100 per ha in BC and ON) in IND order.
+function _mr_avh(s, ind)
+    t = s.trees; targ = _metric_variant(s.variant) ? 100f0 / 2.471f0 : 40f0
+    avh = 0f0; ssumn = 0f0
+    for i in ind
+        p = t.tpa[i]; ssumn + p > targ && (p = targ - ssumn)
+        ssumn += p; avh += t.height[i] * p
+        ssumn >= targ && break
+    end
+    return ssumn > 0f0 ? avh / ssumn : 0f0
+end
 function mr_before!(s, oldtpa::Float32)
     m = _mrep(s); m === nothing && return
     s.control.cycle == Int32(0) || (m.before = _mr_dens(s, oldtpa))
@@ -437,6 +450,8 @@ function mr_final!(s, ioage::Int)
     m.ontrem = 0f0; m.before = _mr_dens(s, _ev_dense(s).tprob)
     mr_display!(s, 0, 0, ioage; last = true)
     mr_prtexm!(s)
+    mr_sumout!(s)
+    mr_oplist!(s, false)
     return
 end
 
@@ -444,11 +459,107 @@ end
 function mr_fmcba_warn!(s)
     m = _mrep(s); m === nothing && return
     v = s.variant
-    east = v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast
-    cov = v isa SoutheastAlaska ? "WESTERN HEMLOCK" : (v isa Southern || v isa CentralStates) ? "RED OAK" : v isa LakeStates ? "RED PINE" :
+    east = v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast || v isa Ontario      # ON links ls/fmcba.f
+    cov = v isa SoutheastAlaska ? "WESTERN HEMLOCK" : (v isa Southern || v isa CentralStates) ? "RED OAK" : (v isa LakeStates || v isa Ontario) ? "RED PINE" :
           v isa Northeast ? "BALSAM FIR" : (v isa CentralRockies || v isa Teton || v isa Utah) ? "LODGEPOLE PINE" :
           v isa WestSierra ? "PONDEROSA PINE" : "DOUGLAS-FIR"
     ffmt(m.out, "(/1X,'*** FFE MODEL WARNING: NO INITIAL ','" * (east ? "BASAL AREA" : v isa SoutheastAlaska ? "BASAL AREA:" :
          "BASAL AREA AND NO VALID HABITAT INFORMATION:") * "',/1X,'*** COVER TYPE SET TO " * cov * "',/1X)")
+    return
+end
+
+# ── SUMOUT (vbase/sumout.f, metric/vbase/sumout.f): the summary table, from the rows of the .sum file ─────────────────
+const _SUMOUT_HEAD = "(//41X,'SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)',/,146('-'),/22X,'START OF SIMULATION PERIOD',23X,'REMOVALS',15X,'AFTER TREATMENT',5X,'GROWTH THIS PERIOD',/9X,51('-'),1X,29('-'),1X,21('-'),2X,18('-'),3X,'MAI  ------',/9X,'NO OF',14X,'TOP',6X,'TOTAL MERCH SAWLG MERCH NO OF TOTAL MERCH SAWLG MERCH',14X,'TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS',/,'YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT CU FT BD FT TREES CU FT CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT',/'---- --- ----- --- ---- --- --- ---- ',9('----- '),'--- ---- --- --- ----  ------ ---- -----   ----- ------')"
+const _SUMOUT_HEAD_ON = "(//32X,'SUMMARY STATISTICS (PER HA OR STAND BASED ON TOTAL   STAND AREA)',/,134('-'),/15X,'START OF SIMULATION PERIOD',21X,'REMOVALS',13X,'AFTER TREATMENT',4X,'GROWTH THIS PERIOD',/9X,45('-'),1X,23('-'),1X,21('-'),2X,18('-'),3X,' MAI ------',/9X,'NO OF',14X,'TOP',6X,'  GTV   GMV   NMV NO OF   GTV   GMV   NMV',14X,'TOP  RES PERIOD  ACCRE MORT     GTV FOR SS',/,'YEAR AGE TREES  BA  SDI CCF  HT  QMD  CU M  CU M  CU M TREES  CU M  CU M  CU M  BA  SDI CCF  HT  QMD  YEARS   PER  YEAR    CU M TYP ZT',/'---- --- ----- --- ---- --- --- ---- ',7('----- '),'--- ---- --- --- ----  ------ ---- -----   ----- ------')"
+const _SUMOUT_HEAD_BC = "(//32X,'SUMMARY STATISTICS (PER HA OR STAND BASED ON TOTAL   STAND AREA)',/,134('-'),/15X,'START OF SIMULATION PERIOD',21X,'REMOVALS',12X,'AFTER TREATMENT',5X,'GROWTH THIS PERIOD',/9X,45('-'),1X,23('-'),1X,21('-'),2X,18('-'),2X,'  MAI ------',/9X,'NO OF',14X,'TOP',6X,'TOTAL MERCH   N/A NO OF TOTAL MERCH   N/A',14X,'TOP  RES  PERIOD ACCRE MORT   TOTAL FOR SS',/,'YEAR AGE TREES  BA  SDI CCF  HT  QMD  CU M  CU M       TREES  CU M  CU M        BA  SDI CCF  HT  QMD   YEARS  PER  YEAR    CU M TYP ZT',/'---- --- ----- --- ---- --- --- ---- ',7('----- '),'--- ---- --- --- ----  ------ ---- -----   ----- ------')"
+
+_table_off(s, k::Int) = (t = get(_mrep(s).e, :itable, nothing); t !== nothing && t[k] == 1)       # ITABLE (DELOTAB keyword)
+
+function mr_sumout!(s)                                                    # disply.f:398-411
+    m = _mrep(s); m === nothing && return
+    io = m.out
+    _grohed(io, s)
+    if !_table_off(s, 3)
+        ffmt(io, "(/'STAND ID: ',A26,4X,'MGMT ID: ',A4,4X,A/)", rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(s.plot.mgmt_id, 4), 4),
+             (t = rstrip(first(s.control.title, 72)); isempty(t) ? " " : t))
+        ffmt(io, s.variant isa Ontario ? _SUMOUT_HEAD_ON : s.variant isa BritishColumbia ? _SUMOUT_HEAD_BC : _SUMOUT_HEAD)
+        for r in m.sumrows; write_sum_row(io, r; metric = _metric_variant(s.variant)); end
+    end
+    josum = get(m.e, :josum, 0)                                           # ECHOSUM: LSUMRY and the unit JOSUM
+    josum > 0 && ffmt(io, "(/'NOTE:',I3,' LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGICAL UNIT',I3)", length(m.sumrows), josum)
+    return
+end
+
+# ── OPLIST (base/oplist.f, metric/base/oplist.f): ACTIVITY SCHEDULE before the run, ACTIVITY SUMMARY after it ─────────
+function _oplist_key(met::Bool, code::Int)
+    k = met ? get(_OPLIST_KEY_METRIC, code, nothing) : nothing
+    return k === nothing ? get(_OPLIST_KEY, code, ("BASE", "*UNKNOWN")) : k
+end
+
+function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
+    m = _mrep(s); m === nothing && return
+    o = m.op; io = m.out; met = _metric_variant(s.variant); b = met ? " " : ""
+    lfirst && _table_off(s, 4) && return
+    n = o.imgl - 1
+    (!lfirst && n == 0) && return
+    lfirst || ffmt(io, "(/)")
+    ffmt(io, "(//T54,'ACTIVITY ',A8//'" * b * "STAND ID= ',A26,'    MGMT ID= ',A4,4X,A72//130('-'))", lfirst ? "SCHEDULE" : "SUMMARY ",
+         rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(s.plot.mgmt_id, 4), 4), rpad(first(s.control.title, 72), 72))
+    if lfirst
+        ffmt(io, "(/'" * b * "CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:'/'" * b * "-----  ----  ---------  --------  ----  ',90('-'))")
+    else
+        ffmt(io, "(/'" * b * "CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:'/'" * b *
+                 "-----  ----  ---------  --------  ----  ',20('-'),2X,68('-'))")
+        d0 = o.idate[1:n]                                                 # listed by the date done, when done
+        for i in 1:n; o.iact[i, 4] > 0 && (o.idate[i] = o.iact[i, 4]); o.iopsrt[i] = i; end
+        _op_sort!(o, o.iopsrt, n); _op_cycl!(o, ncyc, iy)
+        copyto!(o.idate, d0)
+    end
+    line = true
+    for icy in 1:ncyc
+        i1 = Int(o.imgpts[icy, 1])
+        if i1 <= 0
+            line && ffmt(io, "()")
+            line = false
+            ffmt(io, "(I4,I7)", icy, Int(iy[icy]))
+            continue
+        end
+        line = true
+        ffmt(io, "(/I4,I7)", icy, Int(iy[icy]))
+        for ii in i1:Int(o.imgpts[icy, 2])
+            i = Int(o.iopsrt[ii]); code = Int(o.iact[i, 1]); idt = Int(o.idate[i])
+            j1 = Int(o.iact[i, 2]); j2 = Int(o.iact[i, 3])
+            (ext, kw) = _oplist_key(met, code)
+            if code == 33                                                 # COMPUTE: the variable's name, its first parameter
+                k = trunc(Int, o.parms[j1+1]); k > 500 && (k -= 500)
+                ext = "CMPU"; kw = rpad(get(get(m.e, :ctstv5, Dict{Int,String}()), k, ""), 8); j2 = j1
+            end
+            p = j1 > 0 ? o.parms[j1:j2] : Float32[]
+            if met && !isempty(p)
+                x = get(_OPLIST_METRIC_X, code == 215 && o.parms[7] > 1f0 ? -215 : code, nothing)       # MCNVRT reads PARMS(7) of the store
+                x === nothing || (p = Float32[p[j] * (j <= length(x) ? x[j] : 1f0) for j in eachindex(p)])
+            end
+            if lfirst
+                ffmt(io, "(T16,A4,T25,A8,I6,((T41,8F11.4)))", ext, kw, idt, p...)
+            else
+                id = Int(o.iact[i, 4])
+                id > 0 ? ffmt(io, "(T16,A4,T25,A8,I6,'  DONE IN',I5,((T63,6F11.4)))", ext, kw, idt, id, p...) :
+                         ffmt(io, "(T16,A4,T25,A8,I6,2X,A20,((T63,6F11.4)))", ext, kw, idt, id == -1 ? "DELETED OR CANCELED " : "NOT DONE            ", p...)
+            end
+        end
+    end
+    ffmt(io, "(130('-'))")
+    return
+end
+
+# fvs.f:154-183: the activities get their years and cycles, and are listed.
+_op_ncyc(s) = max(Int(s.control.ncycle_eff), 1)
+_op_iy(s) = s.control.cycle_year
+function mr_schedule!(s)
+    _mrep(s) === nothing && return
+    iy = _op_iy(s); n = _op_ncyc(s)
+    op_expand!(s, n, iy)
+    mr_oplist!(s, true)
+    op_cset!(s, 1)
     return
 end
