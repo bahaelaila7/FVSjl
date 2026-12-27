@@ -263,7 +263,7 @@ function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
         cisn = ppe_add1(cisn, node)
         s2, r2 = ppe_clone(P, t.snap...)
         u = PpeStand(s2, r2, t.stdid, t.mgmid, cisn, t.brchwt, t.area, t.samwt, ph, 1, nothing, t.icyc, t.incyc, false,
-                     PpeChoice[], PpeChoice[], nothing, zeros(Int, PPE_MXHRVP), t.irecnt, copy(t.hv))
+                     PpeChoice[], PpeChoice[], nothing, zeros(Int, PPE_MXHRVP), t.irecnt, _ppe_hvcopy(t.hv))
         push!(P.st, u); push!(P.isnsrt, nostnd(P)); push!(news, u)
         ppe_link(s2).istnd = nostnd(P)
     end

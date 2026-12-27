@@ -82,6 +82,7 @@ function dgf!(s::StandState, ::CentralIdaho)
     ba = p.basal_area
     logba = ba > 0f0 ? flog(ba) : 0f0
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration (aspen DGFASP)
+    nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -129,6 +130,10 @@ function dgf!(s::StandState, ::CentralIdaho)
                   CI_DGDS[sp] * d * d + CI_DGDBAL[sp] * pbal / flog(d + 1f0) +
                   CI_DGBA[sp] * bal / flog(d + 1f0) + CI_DGPCCF[sp] * pccf +
                   cr * (CI_DGCR[sp] + cr * CI_DGCRSQ[sp]) + CI_DGBAL[sp] * bal
+        end
+        if nb !== nothing
+            sp == 14 && dds < -9.21f0 && (dds = -9.21f0)
+            dds += nb[i]
         end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds

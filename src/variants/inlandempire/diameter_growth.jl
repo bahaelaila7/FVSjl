@@ -137,6 +137,7 @@ function dgf!(s::StandState, ::InlandEmpire)
     itype = con_itype(p); ifor = Int(p.forest_idx)                  # MAPCCF(ITYPE): DGCONS (ie/dgf.f:565), RCON-time
     (itype < 1 || itype > 30) && (itype = 1)
     (ifor  < 1 || ifor  > 11) && (ifor  = 1)
+    nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     @inbounds for i in 1:t.n
         d = t.dbh[i]
         d <= 0f0 && continue
@@ -182,6 +183,10 @@ function dgf!(s::StandState, ::InlandEmpire)
             dds = conspp + IE_DGLD[sp] * ald + IE_DGBAL[sp] * bal +
                   cr * (IE_DGCR[sp] + cr * IE_DGCRSQ[sp]) +
                   dgdsq * d * d + IE_DGDBAL[sp] * bal / flog(d + 1f0)
+        end
+        if nb !== nothing
+            (sp == 15 || sp == 16) && dds < -9.21f0 && (dds = -9.21f0)
+            dds += nb[i]
         end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds

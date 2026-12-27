@@ -241,8 +241,8 @@ end
 LBGET1 with KIND = 1 (lbget1.f): one label of at most 40 characters, in which a period stays, as ". ". `rec` = a record already read,
 used from its first character on. Returns (label, KODE): 1 = too long, 2 = end of file.
 """
-function _lb_policy_label(kr::KeywordReader, rec::Union{Nothing,String} = nothing)
-    mem = Char[]; blank = false; perd = false; done = true; i = 0; n = 80
+function _lb_policy_label(kr::KeywordReader, rec::Union{Nothing,String} = nothing; n::Int = 80, i::Int = 0)
+    mem = Char[]; blank = false; perd = false; done = true
     next() = (rec = rpad(first(readline(kr.io), n), n); kr.record_count += 1; i = 0)
     if rec === nothing
         eof(kr.io) && return "", 2

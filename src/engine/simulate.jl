@@ -495,8 +495,9 @@ fires (so default stands are unchanged). SN is outside the model's calibrated DF
 warns but still applies the (species-agnostic) factor, so we match.
 """
 function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
-    c = s.control
-    (isempty(c.fertilize_events) && c.ifert_date < 0) && return s
+    c = s.control; l = ppe_link(s)
+    l === nothing || ((c.ifert_date, c.ifert_eff) = c.cycle == 0 ? (Int32(-1), 0f0) : l.P.ffcom)     # one FFCOM for all stands of a landscape run
+    (l === nothing && isempty(c.fertilize_events) && c.ifert_date < 0) && return s
     yr = cycle_year_at(c, Int(c.cycle))   # IY schedule (TIMEINT/CYCLEAT-aware) = cycle START
     # OPCYCL containing-cycle bucketing: a FERTILIZE at a mid-cycle date (1995 in a 10-yr NE cycle 1990→2000)
     # activates THIS cycle, and FVS sets IFFDAT=IY(ICYC) — the cycle-START year, NOT the keyword date (ffert.f:75)
@@ -510,6 +511,7 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
         dt < last && continue                        # OPSORT: date, then input order — the last one done stands
         last = dt; c.ifert_date = Int32(yr); c.ifert_eff = ev.params[1]
     end
+    l === nothing || (l.P.ffcom = (c.ifert_date, c.ifert_eff))
     c.ifert_date < 0 && return s
     ifint  = round(Int, fint)
     ifstrt = yr - Int(c.ifert_date)
@@ -849,7 +851,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
                              post_fire::Union{Nothing,Function} = nothing,
                              book_snags::Bool = true,
                              mis_fire::Bool = false,
-                             insects::Bool = false,
+                             insects::Bool = false, beetles = nothing,
                              full_prob_out::Union{Nothing,Vector{Float32}} = nothing,
                              fkv_out::Union{Nothing,Vector{Float32}} = nothing)
     t = s.trees
@@ -892,7 +894,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # draws precede FMBURN/FMEFF's (MEASURED FVSem_g16 196378260020004 SIMFIRE 2022: jl spread after the burn ⇒ the
     # burn and FMPTRH drew from a shifted stream, PTorch_Sev 0.23130 vs live 0.18498, every later cycle off).
     if insects                                                 # gradd.f:63-108 MPBCUP … MISTOE … BWECUP on WK2
-        insect_gradd!(s, mk, fint; mistoe = mis_fire ? (() -> (_dm_spread!(s; fint = fint); dm_misinf!(s))) : nothing)
+        insect_gradd!(s, mk, fint; mistoe = mis_fire ? (() -> (_dm_spread!(s; fint = fint); dm_misinf!(s))) : nothing, beetles = beetles)
     elseif mis_fire
         _dm_spread!(s; fint = fint)
         dm_misinf!(s)
@@ -1219,21 +1221,18 @@ end
 # grow_cycle!'s result once a fatal ERRGRO (errgro_fatal!) stopped the cycle: the caller (write_sum_file) stops the stand there.
 const _FATAL_GROW = (; accretion = 0f0, mortality = 0f0)
 
-# The PPE BMPPIN seam pair (ppe_landscape.jl master path): ppmain.f runs BMSDIT after GRINCR — i.e. after MORTS
-# AND TRIPLE — and BMKILL before GRADD's UPDATE. `pre(s, old_tpa, fint)` is the non-tripling-cycle seam (the
-# same place as a plain `wwpb_barrier` Function); on a tripling cycle the seam moves after TRIPLE:
-# `post(s, full_prob, wk2)` sees the tripled records at full PROB with TRIPLE's WK2 split and may raise `wk2`.
+# A stand cycle in mode 2 of the landscape program: ppmain.f stops every stand after GRINCR, i.e. after MORTS and TRIPLE, runs the pine
+# beetle over all of them and raises WK2 (BMKILL) before GRADD. `kill(s, prob, wk2)` is that stop: the (tripled) records are at full PROB
+# and `wk2` is their mortality, raised in place. It takes the place of the other beetle models, which GRINCR does not ask in mode 2.
 # `cvrem()` (asked by write_sum_file once per grown cycle) returns that cycle's BMKILL OCVREM(7) addends
 # (CVOLREM(·,1), CVOLREM(·,2)) — `nothing` when BMKILL took its early exit. `phase1(s)` is called where ppmain.f's
 # phase-1 loop would GETSTD the stand (write_sum_file, just before GRINCR's SVS picture): the PPE SVS common swap.
 struct PPEWwpbSeam
-    pre::Function
-    post::Function
+    kill::Function
     cvrem::Function
     phase1::Function
 end
-PPEWwpbSeam(pre::Function, post::Function) = PPEWwpbSeam(pre, post, () -> nothing, s -> nothing)
-PPEWwpbSeam(pre::Function, post::Function, cvrem::Function) = PPEWwpbSeam(pre, post, cvrem, s -> nothing)
+PPEWwpbSeam(kill::Function) = PPEWwpbSeam(kill, () -> nothing, s -> nothing)
 
 function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      carbon_hook::Union{Nothing,Function} = nothing,
@@ -1445,8 +1444,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # outbreak this cycle, gate on host presence and compute the IBMTYP=2 foliage biomass/percent-new
     # from the PRIOR-cycle DG (t.diam_growth still holds it here) for the gradd TMCOUP coupler. Inert
     # (no-op, byte-identical) unless a DFTM block is active and an outbreak is due.
-    dftm_predict!(s)
-    ins = insect_go!(s, fint)              # MPBGO, DFBGO, BWEGO (grincr.f:413-426)
+    seam = wwpb_barrier isa PPEWwpbSeam ? (wwpb_barrier::PPEWwpbSeam).kill : nothing
+    seam === nothing && dftm_predict!(s)
+    ins = seam === nothing ? insect_go!(s, fint) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
     mr_op_growth!(s)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
@@ -1494,6 +1494,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     s.variant isa Kootenai && kt_triple_htg!(s, stash; scale = fint / htg_period(s.variant))
     s.variant isa WestSierra && ws_triple_htg!(s, stash)   # ws/htgf.f:921-956 copy HTG = TEMHTG·DG(copy)/DG
     small_tree_growth!(s, stash, s.variant; fint = fint)  # REGENT overrides DG/HTG for small trees (SN <3", NE <5")
+    let l = ppe_link(s); (l === nothing || l.proj === nothing) || l.proj(s, stash, fint); end     # HVPROJ (ppe_external.jl) ends the trial run here
     apply_fix_scalers!(s, stash, :fixdg, fint)   # FIXDG/FIXHTG: one-shot DG/HTG scalers,
     apply_fix_scalers!(s, stash, :fixhtg, fint)  # after all growth, before MORTS (grincr.f:451)
     # CR dwarf mistletoe spread/intensification (mistoe.f MISTOE, gradd.f:96 — after growth+FIXHTG, before
@@ -1624,7 +1625,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rd_fp = rd_fire_post ? Float32[] : nothing
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
-                                           mis_fire = mis_defer && !mis_post, insects = ins, full_prob_out = rd_fp, fkv_out = rd_fk)
+                                           mis_fire = mis_defer && !mis_post, insects = ins, beetles = seam, full_prob_out = rd_fp, fkv_out = rd_fk)
     s.control.fatal && return _FATAL_GROW            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
     if rd_fire_post && tripled
         # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then
@@ -1653,7 +1654,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     if ins && !fire_cyc && stash === nothing     # untripled cycle: the insect kill goes into MORTS' WK2 (mort_killed) before RDEND
         wk2i = _morts_wk2(s, old_tpa, nlive)
         @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
-        insect_gradd!(s, wk2i, fint)
+        insect_gradd!(s, wk2i, fint; beetles = seam)
         kb = s.scratch.mort_killed
         length(kb) < nlive && resize!(kb, nlive)
         @inbounds for i in 1:nlive; kb[i] = wk2i[i]; t.tpa[i] = max(0f0, old_tpa[i] - wk2i[i]); end
@@ -1704,15 +1705,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # stand here, runs the bmdrv_multi! dispersal ONCE across the whole landscape, and hands each
     # stand's beetle kill back. `wwpb_barrier === nothing` (every ordinary run) is byte-identical to
     # the prior single-stand path (the guard test_multicycle stays 339/11).
-    seam = wwpb_barrier isa PPEWwpbSeam
-    seam && (tripled || (rd_post_triple && stash !== nothing)) &&
-        error("PPE WWPB (BMPPIN): a tripling cycle with an FFE fire or root disease is not supported")
     if !tripled
         if wwpb_barrier isa Function
             wwpb_barrier(s, old_tpa, fint)
-        elseif seam
-            stash === nothing && wwpb_barrier.pre(s, old_tpa, fint)   # tripling cycle: the post-TRIPLE seam below
-        elseif s.wwpb !== nothing && (s.wwpb::WwpbState).outbreak
+        elseif seam === nothing && s.wwpb !== nothing && (s.wwpb::WwpbState).outbreak
             wwpb_apply!(s, old_tpa, fint)
         end
     end
@@ -1753,11 +1749,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]
             # PPE BMPPIN: BMSDIT (end of GRINCR) and BMKILL (before GRADD) see the tripled full-PROB records
-            wk2s = (seam || ins) ? _wk2_trip(wk2_u, nlive) : nothing
-            seam && wwpb_barrier.post(s, full_prob, wk2s)
+            wk2s = ins ? _wk2_trip(wk2_u, nlive) : nothing
             spread = () -> (_dm_spread!(s; fint = fint);   # mistoe.f spread (rann! over ITRN×3)
                             dm_misinf!(s))                 # mistoe.f:517 MISINF
-            ins ? insect_gradd!(s, wk2s, fint; mistoe = spread) : spread()
+            ins ? insect_gradd!(s, wk2s, fint; mistoe = spread, beetles = seam) : spread()
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
             pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
             s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
@@ -1793,7 +1788,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]                  # tripled pre-mort PROB (= RDTREG input)
             spread = mis_post ? (() -> (_dm_spread!(s; fint = fint); dm_misinf!(s))) : nothing   # gradd.f:96 MISTOE precedes :131 RDTREG
-            wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread) : nothing
+            wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread, beetles = seam) : nothing
             ins || spread === nothing || spread()
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE
             pofl_late && pofl_hook(s, nothing)                           # gradd.f:118 FMMAIN, before :131 RDTREG
@@ -1829,11 +1824,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             triple_records!(s, stash)          # TRIPLE splits the FULL pre-mortality PROB
             full_prob_p = br_post ? Float32[t.tpa[i] for i in 1:t.n] : Float32[]
             wk2i = nothing
-            if seam || ins                     # ppmain.f BMSDIT (tripled, full PROB) … BMKILL raises WK2 before UPDATE
+            if ins                             # the kill of the insect models raises WK2 before UPDATE
                 full = Float32[t.tpa[i] for i in 1:3nlive]
                 wk2t = _wk2_trip(wk2_u, nlive)
-                seam && wwpb_barrier.post(s, full, wk2t)
-                ins && (wk2i = insect_gradd!(s, wk2t, fint))
+                wk2i = insect_gradd!(s, wk2t, fint; beetles = seam)
                 @inbounds for c in 1:3nlive
                     t.tpa[c] = max(0f0, full[c] - wk2t[c]); t.mort_pa[c] = wk2t[c]
                 end
@@ -2032,7 +2026,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     if s.variant isa WestCascades || s.variant isa PacificNorthwest ||   # PN compiles the same gradd/estab/esgent
        s.variant isa CentralIdaho                                        # CI REGENT(LESTB) reads the same DENSE (ci/regent.f)
         compute_density!(s)
-        es_wc_ptba = copy(s.density.point_ba); es_wc_pccf = copy(s.density.point_ccf)
+        es_wc_ptba = copy(s.density.point_ba); es_wc_pccf = ppe_pccf!(s, copy(s.density.point_ccf))
         es_wc_avh = s.plot.avg_height; es_wc_relden = s.plot.relative_density; es_wc_ba = s.plot.basal_area
     end
     # TT/UT REGENT(LESTB) likewise reads GRADD's post-growth, PRE-regen DENSE: RELDEN/BA/AVH and the per-point PCCF
@@ -2040,19 +2034,19 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # density.point_ccf is still the start-of-cycle one here, so recompute the point CCF over the current records.
     es_tu_relden_pre, es_tu_ba_pre, es_tu_avh_pre, es_tu_pccf_pre = (s.variant isa Teton || s.variant isa Utah ||
                                                                       s.variant isa CentralRockies || s.variant isa Klamath) ?
-        (stand_ccf(s), stand_ba(s), stand_top_height(s), _fresh_point_ccf(s)) : (-1f0, -1f0, -1f0, Float32[])
+        (stand_ccf(s), stand_ba(s), stand_top_height(s), ppe_pccf!(s, _fresh_point_ccf(s))) : (-1f0, -1f0, -1f0, Float32[])
     # EM likewise: em/esgent.f → REGENT(LESTB) runs inside ESTAB, before gradd.f:244's post-regen DENSE, so its RELDEN/
     # BA (RDNEXT/BANEXT, PPCCF) and the per-point PCCF (TPCCF for SMHTGF/SMDGF, the seedling crown dub) are the
     # gradd.f:192 DENSE's — post-growth, PRE-ESNUTR. jl's AUTOES booking re-DENSEs with the new cohort first
     # (MEASURED FVSem_g16 196378260020004 @2031: live RELDEN 109.1242 / point-1 PCCF 88.5849 vs jl post-regen
     # 109.1673 / 88.6849 ⇒ every birth-cycle HTGRR ~2e-4 low).
     es_em_relden_pre, es_em_ba_pre, es_em_pccf_pre = s.variant isa EasternMontana ?
-        (stand_ccf(s), stand_ba(s), _fresh_point_ccf(s)) : (-1f0, -1f0, Float32[])
+        (stand_ccf(s), stand_ba(s), ppe_pccf!(s, _fresh_point_ccf(s))) : (-1f0, -1f0, Float32[])
     # The shared ESGENT→REGENT(LESTB) crown (establish! phase 2, regent.f:178 CR=0.89722−0.0000461·PCCF) reads the
     # gradd.f:192 DENSE PCCF — post-UPDATE, before ESNUTR adds sprouts or regen (no DENSE between ESUCKR and ESTAB).
     # jl's density.point_ccf was still the start-of-cycle one (MEASURED FVSsn_g16 161035853010854 PLANT cycle 2:
     # PCCF 105.02 live vs 78.60 ⇒ planted crowns 87/86 vs 88/87).
-    es_pccf_pre = _fresh_point_ccf(s)
+    es_pccf_pre = ppe_pccf!(s, _fresh_point_ccf(s))
     # estb/esprep.f (estab.f:370 default site-prep proportions) reads /PLOT/ BA — the gradd.f:192 DENSE's, before ESNUTR's
     # ESUCKR adds this cycle's stump/root sprouts (esnutr.f:132; no DENSE until gradd.f:244). MEASURED FVSem_up THINDBH
     # 1990 clearcut: ESPREP BA 0.0 while jl summed the fresh aspen sprouts (9.54) ⇒ PNONE/PMECH/PBURN .631/.249/.120 vs

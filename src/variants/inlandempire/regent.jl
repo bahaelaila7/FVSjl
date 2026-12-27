@@ -435,8 +435,9 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
                     htgrl = pothtg * pctred * vigor * con
                 end
             end
-            h2 = niv ? h1 + fexp(htgrl) * scale * xrhgro * wk4[i] :              # regent.f:599-605
-                 ttv ? h1 + htgrl * scale * xrhgro * con * wk4[i] : h1 + htgrl * scale
+            nbx = ppe_regt_ni(s, niv ? 1f0 : 0f0, rdj, bal, IE_RG_RHCCF[sp], IE_RG_RHBAL[sp])   # PPE NBDENEFF, ie/regent.f:595-600 (2014)
+            h2 = niv ? h1 + fexp(htgrl) * scale * xrhgro * nbx * wk4[i] :              # regent.f:599-605
+                 ttv ? h1 + htgrl * scale * xrhgro * con * wk4[i] + nbx : h1 + htgrl * scale + nbx
             wk3[i] = h2
             # subcycle diameter + density feedback (regent.f:613-676)
             d2 = d

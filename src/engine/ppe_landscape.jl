@@ -506,10 +506,7 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
         kill_out = Vector{Vector{Float32}}(undef, n)
         cvrem = [Any[] for _ in 1:n]          # per cycle: BMKILL's (CVOLREM(·,1), CVOLREM(·,2)), or nothing (early exit)
         btkl_at = Vector{Any}(nothing, n)     # this cycle's BTKL for bmkill.f:309 SVMORT(2), nothing = early exit
-        hostf = sp -> begin                                  # HSPEC host test of bmsdit.f / bmkill.f
-            pb = Int(pw.pbspec); h(j) = pw.hspec[j, sp] == 1
-            ((pb == 1 || pb == 4) && h(1)) || ((pb == 2 || pb == 4) && h(2)) || (pb == 3 && h(3))
-        end
+        hostf = _ppe_hostf(pw)
     end
 
     # per-cycle records + rendezvous channels.
@@ -550,13 +547,7 @@ function ppe_run_landscape_live!(members::AbstractVector{PPELiveMember}; variant
     # OCVREM(7) (bmkill.f:318): this cycle's BMKILL addends for write_sum_file's IOSUM(8) (ldsum.f:181)
     cv_rd = zeros(Int, n)                     # write_sum_file asks once per grown cycle, after grow_cycle!
     cv_of(i) = () -> (cv_rd[i] += 1; cv_rd[i] <= length(cvrem[i]) ? cvrem[i][cv_rd[i]] : nothing)
-    make_barrier(i) = mm ? PPEWwpbSeam((s, old_tpa, fint) -> begin
-        t = s.trees; nn = t.n
-        wk2 = Float32[old_tpa[k] - t.tpa[k] for k in 1:nn]   # the Prognosis WK2 of GRINCR
-        @inbounds for k in 1:nn; t.tpa[k] = old_tpa[k]; end   # PROB is still the cycle-start PROB
-        master_seam(i, s, wk2, old_tpa[1:nn])
-        @inbounds for k in 1:nn; t.tpa[k] = max(old_tpa[k] - wk2[k], 0.0f0); end
-    end, (s, full, wk2) -> master_seam(i, s, wk2, full), cv_of(i), phase1_of(i)) : (s, old_tpa, fint) -> begin
+    make_barrier(i) = mm ? PPEWwpbSeam((s, prob, wk2) -> master_seam(i, s, wk2, prob), cv_of(i), phase1_of(i)) : (s, old_tpa, fint) -> begin
         t = s.trees; nn = t.n
         fmort = Float32[old_tpa[k] - t.tpa[k] for k in 1:nn]
         @inbounds for k in 1:nn; t.tpa[k] = old_tpa[k]; end   # beetle works on cycle-start stand
@@ -642,48 +633,53 @@ end
 # BMDRV; phase 2's BMKILL per stand in processing order (bmkill.f SAVEs DMX across stands, so it is not run
 # inside the stand tasks).
 function _ppe_master_cycle!(c, bm, cyc, miy, trees_at, fmort_at, kill_out, cvrem, hostf, btkl_at, svs_any)
-    p = c.p; n = length(trees_at)
+    n = length(trees_at)
     c.micyc = cyc + 1
-    gp_cycl!(p.gp, miy[cyc], miy[cyc+1])
+    gp_cycl!(c.p.gp, miy[cyc], miy[cyc+1])
     bmsetp!(c, bm)
     _wwpb_w!(c)
-    nstd = Int(p.bmstnd)
+    orders = Any[_ppe_bmsdit!(c, bm, i, trees_at[i], miy[1], hostf) for i in 1:n]
+    bmdrv_ppe!(c, bm)
+    for i in 1:n                                                      # phase 2 (ISNSRT order)
+        s = trees_at[i]
+        kill_out[i] = copy(fmort_at[i])
+        r = bmkill_ppe!(c, bm, i, s.trees, kill_out[i]; order = orders[i], hspec = c.p.hspec)
+        # bmkill.f:309 SVMORT(2, BTKL, MIY(ICYC)): the WWPB share of the kill becomes SVS snags (SVRMOV switch 3,
+        # ISTATUS 90) before GRADD's SVMORT(0) books the rest — run by the stand after its phase-2 GETSTD (master_seam)
+        svs_any && (btkl_at[i] = (r !== nothing && s.svs isa SVSState) ? (c.btkl[1:s.trees.n], Int(miy[cyc])) : nothing)
+        push!(cvrem[i], r)
+    end
+    return bm
+end
+
+# BMSDIT for stand `i` at the end of its phase 1. Returns the species-major record order, which BMKILL walks too.
+function _ppe_bmsdit!(c, bm, i::Int, s, miy1::Int, hostf)
+    p = c.p; t = s.trees; nstd = Int(p.bmstnd)
     # The BM arrays are indexed three ways, exactly as FVS does (docs/FVS_SOURCE_BUGS.md, WWPB under PPE item 1):
     # BMSDIT/BMKILL at the stand's DISPERSE-list position (OPBISR), the DO-40/45 routines at SINDX = BMSDIX(ISTD)
     # (a PPE stand number), BMHIST/stand-list keywords at the PPE stand number. They agree only when DISPERSE
     # lists the stands 1..N in order (a later layout needs the bmout.f ISTP=0 crash fix, livecrash_bmout_istp0).
-    orders = Vector{Any}(undef, n)
-    for i in 1:n
-        s = trees_at[i]; t = s.trees
-        ind1 = _ind1_order(s)
-        ord = Tuple{Int,Vector{Int}}[]
-        for r in ind1
-            sp = Int(t.species[r])
-            (isempty(ord) || ord[end][1] != sp) && push!(ord, (sp, Int[]))
-            push!(ord[end][2], r)
-        end
-        orders[i] = ord
-        nstd > 0 || continue                                          # bmsdit.f: BMSTND <= 0 => return
-        ib = something(findfirst(==(i), view(c.bmsdix, 1:nstd)), 0)   # OPBISR
-        (ib > 0 && c.stock[ib]) || continue
-        lbm = c.micyc == 2 ? Bool[bmdam(view(t.damage, :, r), Int(t.mort_code[r]); linvon = p.linvon,
-                                         dedyrs = Int(p.dedyrs), miy1 = miy[1],
-                                         iy1 = Int(s.control.cycle_year[1])) for r in 1:t.n] : nothing
-        bmsdit!(bm[ib], t, c.w, sp -> ""; ispfll = p.ispfll, habtyp = Int(s.plot.habitat_code),
-                slope = s.plot.slope, order = collect(ind1), is_host = hostf, lbmdam = lbm, micyc = c.micyc)
+    ind1 = _ind1_order(s)
+    ord = Tuple{Int,Vector{Int}}[]
+    for r in ind1
+        sp = Int(t.species[r])
+        (isempty(ord) || ord[end][1] != sp) && push!(ord, (sp, Int[]))
+        push!(ord[end][2], r)
     end
-    bmdrv_ppe!(c, bm)
-    for i in 1:n                                                      # phase 2 (ISNSRT order)
-        s = trees_at[i]; t = s.trees
-        wk2 = copy(fmort_at[i])
-        r = bmkill_ppe!(c, bm, i, t, wk2; order = orders[i], hspec = p.hspec)
-        # bmkill.f:309 SVMORT(2, BTKL, MIY(ICYC)): the WWPB share of the kill becomes SVS snags (SVRMOV switch 3,
-        # ISTATUS 90) before GRADD's SVMORT(0) books the rest — run by the stand after its phase-2 GETSTD (master_seam)
-        svs_any && (btkl_at[i] = (r !== nothing && s.svs isa SVSState) ? (c.btkl[1:t.n], Int(miy[cyc])) : nothing)
-        push!(cvrem[i], r)
-        kill_out[i] = wk2
-    end
-    return bm
+    nstd > 0 || return ord                                            # bmsdit.f: BMSTND <= 0 => return
+    ib = something(findfirst(==(i), view(c.bmsdix, 1:nstd)), 0)       # OPBISR
+    (ib > 0 && c.stock[ib]) || return ord
+    lbm = c.micyc == 2 ? Bool[bmdam(view(t.damage, :, r), Int(t.mort_code[r]); linvon = p.linvon,
+                                     dedyrs = Int(p.dedyrs), miy1 = miy1,
+                                     iy1 = Int(s.control.cycle_year[1])) for r in 1:t.n] : nothing
+    bmsdit!(bm[ib], t, c.w, sp -> ""; ispfll = p.ispfll, habtyp = Int(s.plot.habitat_code),
+            slope = s.plot.slope, order = collect(ind1), is_host = hostf, lbmdam = lbm, micyc = c.micyc)
+    return ord
+end
+"The host test of bmsdit.f and bmkill.f (HSPEC, PBSPEC)."
+_ppe_hostf(pw) = sp -> begin
+    pb = Int(pw.pbspec); h(j) = pw.hspec[j, sp] == 1
+    ((pb == 1 || pb == 4) && h(1)) || ((pb == 2 || pb == 4) && h(2)) || (pb == 3 && h(3))
 end
 
 """

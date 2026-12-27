@@ -81,7 +81,7 @@ function ppe_hvin!(P::PpeRun, r, k)
             # hvin.f moves the text behind '=' to the front of the first 80 columns and starts LBGET1 at the second of them
             i = findfirst('=', first(rec[], 80))
             body = i === nothing ? rec[] : rec[][i+1:80] * rec[][81-i]              # (one old character stays behind it)
-            lab, kode = _lb_get1_kind1!(kr, rpad(body, 250), 1)
+            lab, kode = _lb_policy_label(kr, body; n = 250, i = 1)
             kode == 1 && pw(P, "(/' ******** ERROR: MSPLABEL WAS TOO LONG; THE LABEL NOW READS:'/T13,'MSPLABEL = ',A)", rpad(lab, 40))
             kode == 2 && (errgro!(ms, 2; irecnt = kr.record_count); throw(PpeStop()))
             h.plab[n] = lab
@@ -180,6 +180,7 @@ struct _PpeTrialEnd <: Exception end
 # A trial run on a copy of the stand, up to the event monitor's second phase: `f(s, phase)` is called when EVMON 1 and 2 are done.
 # Messages count, reports do not. The copy as it was left is returned: what COMMON holds then.
 function _ppe_trial(f, P::PpeRun, t::PpeStand; labels = nothing, selected = nothing)
+    ppe_svs_get!(P, t; load_only = true)
     s, run = ppe_clone(P, t.s, t.run)
     l = ppe_link(s); l.ippcl = 2; m = _mrep(s)
     _ppe_mute_copy!(s)
@@ -189,7 +190,7 @@ function _ppe_trial(f, P::PpeRun, t::PpeStand; labels = nothing, selected = noth
     l.hook = (st, ph) -> begin
         ph == 0 && (m.out = ppo(P); return)
         f(st, ph)
-        ph == 2 && throw(_PpeTrialEnd())
+        (ph == 2 && l.proj === nothing) && throw(_PpeTrialEnd())
         return
     end
     try
@@ -198,7 +199,7 @@ function _ppe_trial(f, P::PpeRun, t::PpeStand; labels = nothing, selected = noth
         e isa _PpeTrialEnd || rethrow()
     end
     rcdset!(P.ms, Int(s.control.error_code))
-    l.hook = nothing
+    l.hook = nothing; l.proj = nothing
     return s
 end
 function _ppe_mute_copy!(s)
@@ -584,13 +585,3 @@ function hvfxlb!(P::PpeRun, ist::Int)
     _ppe_setlab!(t, lab)
     return
 end
-
-ppe_hvext_open!(P) = error("todo")
-ppe_hvext_priority!(P) = error("todo")
-ppe_hvext_selected!(P) = error("todo")
-ppe_hvproj!(P, t, s, i) = error("todo")
-ppe_oprdat!(P, t) = nothing
-ppe_interact!(P, m) = error("todo")
-_ppe_flush_reports!(P, s) = nothing
-ppe_template_load!(P, s) = nothing
-ppe_template_store!(P, s) = nothing

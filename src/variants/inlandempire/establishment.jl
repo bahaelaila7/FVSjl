@@ -2590,7 +2590,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                 pid = Int(_plv[i]); 1 <= pid <= _npid || continue              # BAAA(NNID)
                 _opba[pid] += 0.005454154f0 * (d * (d * _tpav[i])) * _pi / _gs
             end
-            est.es_pt_hin = _es_point_inputs(_by_nn(_opba), pslo_es, pasp_es, ihab_es, iphy_es)
+            est.es_pt_hin = _es_point_inputs(_by_nn(ppe_baaa!(s, _opba)), pslo_es, pasp_es, ihab_es, iphy_es)
         end
         # A FRESH tally (NTALLY=1; the ingrowth catch-all enters as NTALLY=1 too, :256) runs label 44's DO 12 reset
         # (estab.f:282-288 ESB1(I)=PNN(I)=0, NSTORE(I)=0, ESB=0) and the :319-326 calibration ESB (INADV=0) BEFORE the
@@ -2913,7 +2913,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             pid = Int(_plv[i]); 1 <= pid <= _npid || continue               # BAAA(NNID)
             _pba[pid] += 0.005454154f0 * (d * (d * _tpav[i])) * _pi / _gs
         end
-        overstory_pba = _by_nn(_pba)
+        overstory_pba = _by_nn(ppe_baaa!(s, _pba))
         baaa_pn = overstory_pba[1]
     end
     # ★ OVER(i) per-species overstory BA (dense.f:214 OVER(ISPC,IP)). The ESPADV/ESPXCS/ESPSUB seed-source bump

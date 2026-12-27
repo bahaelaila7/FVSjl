@@ -590,9 +590,10 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         # RDMN2 and CUTS included (grow_cycle!'s own call is then a no-op).
         s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
-        ffe_on && ffe_snapshot_hpct!(s)
-        ffe_on && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
-        ffe_on && ffe_fmcrow!(s)                # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
+        hvproj = s.control.ev_x.ppe !== nothing && ppe_link(s).proj !== nothing     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
+        (ffe_on && !hvproj) && ffe_snapshot_hpct!(s)
+        (ffe_on && !hvproj) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
+        (ffe_on && !hvproj) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.

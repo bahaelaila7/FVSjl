@@ -712,10 +712,12 @@ function _echo_agplabel(s, set, kode::Int, open::Bool)
     return
 end
 function rpt_lbdset(s)
-    k = s.control; (k.lbsets && k.stand_labels === nothing) || return
-    set = String[]; j = 0
+    k = s.control; k.lbsets || return
+    set = String[]; j = count(g -> g === nothing || isempty(g), k.ag_groups)
+    warn() = j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
+    k.stand_labels === nothing || return warn()
     for g in k.ag_groups                                                 # LENAGL/AGLSET of every activity group
-        g === nothing && (j += 1; continue)
+        g === nothing && continue
         add = [x for x in g if !(x in set)]
         if length(join(vcat(set, add), ", ")) > 250
             rpt(s, "(/'********   ERROR:  DEFAULT STAND LABEL ','SET IS TOO LONG.  THE FOLLOWING ACTIVITY GROUP ','IS NOT INCLUDED.'/'ACTIVITY LABEL:  ',A)", join(g, ", "))
@@ -726,7 +728,7 @@ function rpt_lbdset(s)
     isempty(set) && return
     ke(s, "(/'SPLABEL',T12,'STAND POLICY LABEL SET: ')")
     _echo_pieces((f, t) -> ke(s, f, t), "(T12,A)", join(set, ", "))
-    j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
+    warn()
     return
 end
 

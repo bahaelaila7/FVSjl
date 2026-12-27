@@ -52,6 +52,7 @@ function dgf!(s::StandState, ::Kootenai)
     ba = p.basal_area
     lnba = ba > 0f0 ? flog(ba) : 0f0
     managed = p.managed == Int32(1)
+    nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     @inbounds for i in 1:t.n
         d = t.dbh[i]
         d <= 0f0 && continue
@@ -73,6 +74,9 @@ function dgf!(s::StandState, ::Kootenai)
               KT_DGDS[sp]   * d * d +
               KT_DGLBA[sp]  * lnba +
               dgpc * pccf1
+        if nb !== nothing
+            dds += nb[i]
+        end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
     end

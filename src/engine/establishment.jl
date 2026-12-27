@@ -1581,7 +1581,7 @@ function estab_dense_baaa(s::StandState)::Vector{Float32}
         ip = Int(pid[i]); ip >= 1 || continue
         baaa[ip] += 0.005454154f0 * (d * (d * tpa[i])) * p.pi / p.gross_space   # dense.f:184-190,213
     end
-    return baaa
+    return ppe_baaa!(s, baaa)
 end
 
 """

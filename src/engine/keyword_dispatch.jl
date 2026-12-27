@@ -883,34 +883,6 @@ function _lb_get1!(kr::KeywordReader, st::_LbState)
     end
 end
 
-# LBGET1 with KIND = 1 (hvin.f, MSPLABEL): at most 40 characters, and the first period stays, as '. '.
-function _lb_get1_kind1!(kr::KeywordReader, rec::String, irps::Int)
-    mem = Char[]; lb = perd = false; pdone = true
-    over() = (length(rec) > 0 && endswith(rstrip(rec), '&') && !eof(kr.io) && read_raw_line!(kr); (String(mem), 1))
-    while true
-        if irps == 0
-            eof(kr.io) && return (String(mem), 2)
-            rec = read_raw_line!(kr)
-        end
-        irps += 1
-        irps > length(rec) && return (String(mem), 0)
-        c = rec[irps]
-        c == '&' && (irps = 0; continue)
-        isempty(mem) && c in (' ', ',', '.') && continue
-        c == ',' && return (String(mem), 0)
-        c == ' ' && (lb = true; continue)
-        c == '.' && (perd || (perd = true; pdone = false); continue)
-        if perd && !pdone
-            pdone = true; lb = false
-            length(mem) + 3 <= 40 || return over()
-            append!(mem, ('.', ' ', c)); continue
-        end
-        length(mem) + (lb ? 2 : 1) <= 40 || return over()
-        lb && (push!(mem, ' '); lb = false)
-        push!(mem, c)
-    end
-end
-
 function _lb_read_set!(kr::KeywordReader)
     set = String[]; lenset = 0
     stm = _LbState("", 0)

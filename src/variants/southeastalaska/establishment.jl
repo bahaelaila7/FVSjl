@@ -430,7 +430,7 @@ function _ak_dense_stats(s::StandState, st, nofspe::Int)
             xm > 0f0 && (prda[ip] += (pr * fpow(d / 10f0, 1.605f0) * pi_f / gross) / xm)
         end
     end
-    return baaa, ptpaa, prda, pccf, over
+    return ppe_baaa!(s, baaa), ptpaa, prda, ppe_pccf!(s, pccf), over
 end
 
 """

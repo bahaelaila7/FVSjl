@@ -283,6 +283,7 @@ function dgf!(s::StandState, ::SouthCentralOregon)
     ba = p.basal_area; avh = p.avg_height
     rmai = p.mai_adj; relden = p.relative_density
     alccf = relden > 0f0 ? flog(relden) : 0f0
+    nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     @inbounds for i in 1:t.n
         d = t.dbh[i]; d <= 0f0 && continue
         isp = Int(t.species[i])
@@ -349,6 +350,10 @@ function dgf!(s::StandState, ::SouthCentralOregon)
                   SO_DGPCCF[isp] * pccf + dglccf * alccf + dgpcf2 * (pccf * pccf) +
                   SO_DGHAH[isp] * relht + SO_DGLBA[isp] * flog(ba) + SO_DGBA[isp] * ba + dummy
             isp == 8 && (dds += 0.49649f0 * relht)                # ES HOAVH bonus
+        end
+        if nb !== nothing
+            isp == 11 && dds < -9.21f0 && (dds = -9.21f0)
+            dds += nb[i]
         end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds

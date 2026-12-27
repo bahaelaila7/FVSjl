@@ -140,10 +140,10 @@ function ppe_rptwtr(P::PpeRun, ents)
             P.lsndcp && mr_gheads_stand(io, s)
         elseif e.typ < 3
             lab(k) = [x[2] for x in get(m.comp, k, _NO_COMP)]
-            st = vcat(lab(:ct), lab(:cv), lab(:mc), lab(:bv), [x[2] for x in m.samp])
+            st = vcat(lab(:ct), lab(:cv), lab(:mc), lab(:bv), [x[1] for x in m.samp])
             put(k, v) = (c = get(m.comp, k, _NO_COMP); m.comp[k] = ntuple(i -> (c[i][1], v[i]), 4))
             put(:ct, [x[2] for x in ct0]); put(:cv, st[2:5]); put(:mc, st[6:9]); put(:bv, st[10:13])
-            m.samp = [(x[1:1]..., st[13+i], x[3:end]...) for (i, x) in enumerate(m.samp)]
+            m.samp = [(st[13+i], x[2:end]...) for (i, x) in enumerate(m.samp)]
         else
             m.ontrem = 0f0                                                 # GETPRT: ONTREM(7)=0 unless the type is 2
         end

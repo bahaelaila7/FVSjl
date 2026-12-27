@@ -406,11 +406,12 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                         KT_RG_RHBAL[sp]*bal + KT_RG_RHBA[sp]*alba + htpc1*pccf1 +
                         (KT_RG_HTCR[sp] + KT_RG_HTCR2[sp]*cr)*cr
                 htgrl < 0.0f0 && (htgrl = 0.0f0)
-                wk3[i] = h1 + htgrl * (kpj / regyr) * xrhgro * con
+                wk3[i] = h1 + htgrl * (kpj / regyr) * xrhgro * con +
+                         ppe_regt_kt(s, sp, pccf1, bal, alba, htpc1, KT_RG_RHBAL[sp], KT_RG_RHBA[sp])      # PPE NBDENEFF
             else
                 htgrl = fexp(rhcon[sp] + KT_RG_RHLH[sp]*flog(h1) + KT_RG_RHCCF[sp]*rdj + KT_RG_RHBAL[sp]*balmh + c.htg_cor_small[sp])
                 htgrl < 0.0f0 && (htgrl = 0.0f0)
-                wk3[i] = h1 + htgrl * (kpj / regyr) * xrhgro
+                wk3[i] = h1 + htgrl * (kpj / regyr) * xrhgro * ppe_regt_kt(s, sp, rdj, balmh, alba, KT_RG_RHCCF[sp], KT_RG_RHBAL[sp], 0f0)
             end
             # kt/regent.f:411-447 — UPDATE DENSITY FOR NEXT SUBCYCLE: a small tree (D<3) whose subcycle height passed
             # 4.5 ft adds its dubbed-diameter BA/CCF increase (1.5%/yr mortality) to BANEXT/RDNEXT(J+1). jl skipped it,

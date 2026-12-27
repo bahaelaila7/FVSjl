@@ -106,10 +106,13 @@ mutable struct PpeRun
     sp::Any
     hv::Any
     jexopt::Int
+    pokl::Float32; povk::Float32     # POKILL(1), POVOLK(1) of the last FMPOFL (fmpphv.f)
+    ffcom::Tuple{Int32,Float32}      # /FFCOM/ (ffert.f): not stored by stand
     # interaction
     gp::WwpbGP
     wwpb::Any                        # WwpbPpe, set by BMPPIN
     wctx::Any                        # WwpbPpeCtx and the beetle's stand arrays
+    svs_n::Int; svs_com::Any         # NIMAGE, and the stand whose SVS arrays are the common ones
     pause_file::String
     save::Union{Nothing,Vector{UInt8}}
 end
@@ -122,8 +125,9 @@ mutable struct PpeLink
     after::Int                       # a branch made in EVMON phase 1 or 2 is on its first cycle: the phase
     hook::Any                        # called after the event monitor of each phase, on trial copies (ppe_policy.jl)
     ippcl::Int                       # EVMON's IPPCL: 2 = a trial, events take their first alternative
+    proj::Any                        # HVPROJ: a trial run goes on to the fire model, where this is called (ppe_external.jl)
 end
-PpeLink(P, i) = PpeLink(P, i, 0, nothing, 1)
+PpeLink(P, i) = PpeLink(P, i, 0, nothing, 1, nothing)
 ppe_link(s) = s.control.ev_x.ppe::Union{Nothing,PpeLink}
 
 function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVariant; faithful::Bool, date, time, pause_file)
@@ -136,7 +140,7 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                false, false, nothing, false,
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
-               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, WwpbGP(), nothing, nothing, String(pause_file), nothing)
+               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, nothing, 0, nothing, String(pause_file), nothing)
     kr.rep_state = ms
     return P
 end
@@ -204,6 +208,7 @@ function ppe_clone(P::PpeRun, s::StandState, run)
     share!(x) = (d[x] = x)
     share!(ppo(P)); share!(P.regt); share!(P.gen); foreach(share!, P.gen); foreach(share!, values(P.files)); share!(s.variant)
     s2, r2 = Base.deepcopy_internal((s, run), d)
+    s2.svs isa SVSState && svs_ppe_adopt!(s2.svs, P.svs_com)
     return s2::StandState, r2
 end
 
@@ -349,8 +354,9 @@ function ppe_instnd!(P::PpeRun)
     m.e[:ppe] = true; m.e[:gen] = P.gen; m.e[:regt] = P.regt
     c.ev_x.ppe = PpeLink(P, ist); c.es_iprint = Int32(0)                  # esinit.f:50: PPE prints no regeneration tables by default
     kr.rep_state = s
-    P.ltmpac && ppe_template_load!(P, s)
+    tm = P.ltmpac ? ppe_template_load!(P, s) : nothing
     reason = initialize!(s, kr, P.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
+    ppe_template_merge!(s, tm)
     rcdset!(P.ms, Int(c.error_code))
     kr.rep_state = P.ms
     if reason !== :process
@@ -372,10 +378,9 @@ function ppe_instnd!(P::PpeRun)
     t.samwt = s.plot.sample_weight
     if c.svs_on                                                         # SVSTART
         stem = isempty(c.svs_keystem) ? P.base : c.svs_keystem
-        svs_start!(s, stem; nimage0 = get(P.hv.x, :svs_n, 0), new_index = !get(P.hv.x, :svs_open, false),
-                   common = get(P.hv.x, :svs_com, nothing))
-        P.hv.x[:svs_open] = true; P.hv.x[:svs_n] = s.svs.nimage; get!(P.hv.x, :svs_com, s.svs)
-        t.hv[:svs] = svs_ppe_putstd(s.svs)
+        svs_start!(s, stem; nimage0 = P.svs_n, new_index = P.svs_com === nothing, common = P.svs_com)
+        P.svs_com === nothing && (P.svs_com = s.svs)
+        ppe_svs_put!(P, t)
     end
     ppe_begin!(P, t)
     P.kr.heading_done = true
@@ -418,16 +423,30 @@ function ppe_begin!(P::PpeRun, t::PpeStand)
 end
 
 # ── a stand is grown (grstnd.f, grcend.f, groend.f, tregro.f) ─────────────────────────────────────────────────────────────
+"PUTSTD and GETSTD of the SVS arrays, and NIMAGE, the picture number, which runs on through all stands."
+function ppe_svs_put!(P::PpeRun, t::PpeStand)
+    sv = t.s.svs; sv isa SVSState || return
+    P.svs_n = sv.nimage; t.hv[:svs] = svs_ppe_putstd(sv)
+    return
+end
+function ppe_svs_get!(P::PpeRun, t::PpeStand; load_only::Bool = false)
+    sv = t.s.svs; (sv isa SVSState && haskey(t.hv, :svs)) || return
+    svs_ppe_getstd!(sv, t.hv[:svs]); load_only || (sv.nimage = P.svs_n)
+    return
+end
 "One stand cycle: GRINCR, GRADD, and GRCEND after it. `seam` = the rendezvous of a mode 2 cycle (the pine beetle)."
 function ppe_cycle!(P::PpeRun, t::PpeStand; seam = nothing)
     ppe_step!(P, t, t.icyc - 1; seam)
+    ppe_fmpofl!(P, t)
     t.phase = 0                                                          # ISNKEY(,4)=0
     P.hv.lhvall && delete!(t.s.control.ev_x.tstv4, 9)                  # EVUST4(9): SELECTED is undefined
     t.icyc += 1
     return
 end
 function ppe_grstnd!(P::PpeRun, t::PpeStand)
+    ppe_svs_get!(P, t)
     while t.icyc <= t.incyc; ppe_cycle!(P, t); end
+    ppe_svs_put!(P, t)
     return
 end
 "GROEND: the stand's last summary line and the end of its reports."
@@ -494,7 +513,7 @@ end
 function ppe_copy_stand(P::PpeRun, t::PpeStand)
     s2, r2 = ppe_clone(P, t.s, t.run)
     return PpeStand(s2, r2, t.stdid, t.mgmid, t.cisn, t.brchwt, t.area, t.samwt, t.phase, t.ipmode, t.labels === nothing ? nothing : copy(t.labels),
-                    t.icyc, t.incyc, t.done, PpeChoice[], PpeChoice[], nothing, copy(t.ihvsta), t.irecnt, copy(t.hv))
+                    t.icyc, t.incyc, t.done, PpeChoice[], PpeChoice[], nothing, copy(t.ihvsta), t.irecnt, _ppe_hvcopy(t.hv))
 end
 
 "PPAUID (ppauid.f): the next automatic management id, or `nothing` with NOAUTOID."
@@ -573,6 +592,7 @@ function ppe_master_cycle!(P::PpeRun)
     for t in P.st; t.ipmode = 1; end
     gp_cycl!(P.gp, P.miy[P.micyc-1], P.miy[P.micyc])
     for i in P.gp.cur, j in P.gp.lists[i].stands; P.st[j].ipmode = 2; end
+    ppe_bmsetp!(P)
     P.hv.lhvall && hvaloc!(P)
     P.isnsrt = sort(P.isnsrt; by = i -> P.st[i].cisn)
     k = 0; mode2 = Int[]
@@ -584,19 +604,27 @@ function ppe_master_cycle!(P::PpeRun)
         ppe_mode!(P, t)                                                  # PPINTR
         _ppe_note_stand(P, k, t, 1)
         ppe_sched2!(P, t)
-        if t.ipmode >= 2; push!(mode2, ist); continue; end
+        if t.ipmode >= 2
+            ppe_phase1!(P, t); push!(mode2, ist)
+            continue
+        end
         ppe_grstnd!(P, t)
         P.hv.lhvall && hvfxlb!(P, ist)
         P.leorun && ppe_groend!(P, t)
     end
-    isempty(mode2) || ppe_interact!(P, mode2)
+    isempty(mode2) || ppe_interact!(P)
     return
 end
-_ppe_note_stand(P, k, t, ph) = pnote(P, "(' Note: Cycle',I3,' of',I3,'; Stand:',I7,' (ID: ',A,') of',I7,'; Phase',I2,' of',I2)",
-                                     P.micyc - 1, P.mncyc, k, rstrip(t.stdid), nostnd(P), ph, t.ipmode)
+_ppe_note_stand(P, k, t, ph; mode = t.ipmode) = pnote(P, "(' Note: Cycle',I3,' of',I3,'; Stand:',I7,' (ID: ',A,') of',I7,'; Phase',I2,' of',I2)",
+                                     P.micyc - 1, P.mncyc, k, rstrip(t.stdid), nostnd(P), ph, mode)
 
-# PPINTR (ppintr.f): activities 850 and 851 (scheduled or of an event) keep a stand in mode 1. No keyword schedules either.
-ppe_mode!(::PpeRun, ::PpeStand) = nothing
+# PPINTR (ppintr.f): an activity 850 or 851 keeps a stand in mode 1. No keyword schedules either; only an external program can (OPRDAT).
+function ppe_mode!(P::PpeRun, t::PpeStand)
+    t.ipmode == 1 && return
+    o = _mrep(t.s).op; y1 = P.miy[P.micyc-1]; y2 = P.miy[P.micyc]
+    any(i -> o.iact[i, 1] in (850, 851) && o.iact[i, 4] == 0 && y1 <= o.idate[i] <= y2, 1:o.imgl-1) && (t.ipmode = 1)
+    return
+end
 
 "The reports of extensions that are printed at the end of the run (ESOUT … GENPRT, ppmain.f)."
 function _ppe_end_reports!(P::PpeRun)
@@ -647,24 +675,25 @@ end
 
 # ── entry point ──────────────────────────────────────────────────────────────────────────────────────────
 """
-    run_landscape(keypath; variant, faithful = true, date, time, pause_file) -> NamedTuple
+    run_landscape(keypath; variant, faithful = true, date, time, pause_file, system = true) -> NamedTuple
 
 Run a PPE master keyword file (ADDSTAND … PROJECT … YIELDS), from the folder it is in. Returns
 
-  * `out` — the main report; `sum` — the summary file (unit 4: COPYSUM, COPYCOMP); `units` — every other unit written to;
+  * `out` — the main report; `sum` — the summary file (unit 4: COPYSUM, COPYCOMP); `units` — every other unit written to; `bml`, `bmc` — the pine beetle's
+    landscape tables, also written next to the keyword file;
   * `notes` — the progress notes FVS shows on the terminal; `status` — the program's exit status; `run` — the `PpeRun` itself.
 
 A unit the keyword file opened with OPEN is also written to that file. `pause_file` takes the place of FVS's direct access file: PAUSE
-writes it, RESTORE reads it.
+writes it, RESTORE reads it. SYSTEM cards and external stand selection run programs, as FVS does; `system = false` leaves them out.
 """
 function run_landscape(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
-                       date::AbstractString = "", time::AbstractString = "", pause_file::AbstractString = "")
+                       date::AbstractString = "", time::AbstractString = "", pause_file::AbstractString = "", system::Bool = true)
     isempty(date) && (date = Base.Libc.strftime("%m-%d-%Y", Base.time()))
     isempty(time) && (time = Base.Libc.strftime("%H:%M:%S", Base.time()))
     variant = _resolve_variant(keypath, variant)
     kr, base = _keyword_reader(abspath(keypath)); kr.name = _ckeyfn(basename(keypath))
     isempty(pause_file) && (pause_file = first(splitext(abspath(keypath))) * ".ppe")
-    P = PpeRun(kr, base, variant; faithful, date, time, pause_file = abspath(pause_file))
+    P = PpeRun(kr, base, variant; faithful, date, time, pause_file = abspath(pause_file)); P.lsystem = system
     cd(dirname(abspath(keypath))) do
         with_disabled_insects() do                                       # PPE links the pine beetle, so BMIN is read
             try
@@ -678,7 +707,10 @@ function run_landscape(keypath::AbstractString; variant::Union{AbstractVariant,N
         end
     end
     str(b) = String(take!(copy(b)))
+    bml, bmc = P.wctx === nothing ? ("", "") : (str(P.wctx.ctx.bml), str(P.wctx.ctx.bmc))         # bmout.f: <keyword file>.bml and .bmc
+    stem = first(splitext(abspath(keypath)))
+    isempty(bml) || write(stem * ".bml", bml); isempty(bmc) || write(stem * ".bmc", bmc)
     code = maximum(t -> Int(t.s.control.error_code), P.st; init = Int(P.ms.control.error_code))
     return (; out = str(ppo(P)), sum = haskey(P.files, 4) ? str(P.files[4]) : "",
-            units = Dict(u => str(b) for (u, b) in P.files if u != 4), notes = str(P.log), status = fvs_exit_status(code), run = P)
+            units = Dict(u => str(b) for (u, b) in P.files if u != 4), notes = str(P.log), bml, bmc, status = fvs_exit_status(code), run = P)
 end

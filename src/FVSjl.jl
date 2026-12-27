@@ -508,9 +508,12 @@ include("engine/svs.jl")                 # SVS (Stand Visualization System) data
 include("variants/psigsq.jl")           # dgdriv.f PSIGSQ per variant (needs every variant type)
 include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant (needs every variant type)
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
+include("engine/ppe_density.jl")       # PPE: NBDENEFF, the density of the neighbouring stands in growth and regeneration
 include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
 include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
 include("engine/ppe_events.jl")        # PPE: events with several activity groups
+include("engine/ppe_external.jl")      # PPE: selection by external programs, OPRDAT
+include("engine/ppe_interact.jl")      # PPE: mode 2 (interstand control, pine beetle), option templates
 include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
 include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
 include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file
