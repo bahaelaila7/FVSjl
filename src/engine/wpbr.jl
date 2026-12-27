@@ -119,7 +119,7 @@ mutable struct WpbrRec
     gi::Float32                # GI — McDonald growth index (m)
     tstarg::Float32            # TSTARG — cumulative sum-target (needles·10³)
     estcan::Float32            # ESTCAN — expected cankers this cycle
-    upmark::Float32            # UPMARK — lowest top-kill canker height (cm); 1e5=none
+    upmark::Float32            # UPMARK — lowest top-kill canker height (cm); 10000=none
     brpb::Float32              # BRPB — blister-rust mortality accumulator
     istoty::Int32              # ISTOTY — stock type (1..4; 5=planted pending BRSTYP)
     ibrstat::Int32             # IBRSTAT — tree infection status (0 clean,1 inf,4,7 dead,9 escape)
@@ -135,7 +135,7 @@ end
 
 const WPBR_MAXCAN = 10         # ILCAN array bound (BRCOM canker dimension)
 
-WpbrRec() = WpbrRec(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 1f5, 0f0,
+WpbrRec() = WpbrRec(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 10000f0, 0f0,        # UPMARK 10000 (brinit.f:237)
                     Int32(0), Int32(0), Int32(0), Int32(0),
                     zeros(Float32, WPBR_MAXCAN), zeros(Float32, WPBR_MAXCAN),
                     zeros(Float32, WPBR_MAXCAN), zeros(Int32, WPBR_MAXCAN), Int32(0), false)
@@ -225,6 +225,10 @@ mutable struct WpbrState <: AbstractWpbrState
     pitca::NTuple{2,Float32}                  # PITCA — proportion of host trees infected per BR species
     estb_time::Float32                        # estab.f TIME at this cycle's ESTAB call (:792 FLOKDT−KDTOLD) — BRESTB arg
     brcmp::Bool                               # BRCMP — a COMPRS merged BR records (brcmpr.f:49); BRPR then runs BRCSTA
+    cank::Vector{WpbrRec}                     # the per-tree arrays as BRCANK fills them at keyword time (slot = order of first ID)
+    cankid::Vector{Int32}                     # IBRTID of those slots
+    incan::Int                                # INCAN — unique tree IDs read (BRCANK)
+    avtcpt::NTuple{2,Float32}                 # AVTCPT — mean cankers per host tree per acre (BRSTAT; BRTARG's DFACT)
 end
 
 # NBRSP host-species count (parameter in BRCOM.F77).
@@ -278,6 +282,7 @@ function wpbr_defaults!(variant)
         (0f0, 0f0), (0f0, 0f0), (0f0, 0f0), (0f0, 0f0),  # thprob, tretn, tbrhmr, pitca
         0f0,                                     # estb_time
         false,                                   # brcmp (brinit.f:80)
+        WpbrRec[], Int32[], 0, (0f0, 0f0),       # cank, cankid, incan, avtcpt
     )
 end
 
@@ -337,7 +342,12 @@ file names) are consumed to keep the reader byte-aligned. Canker-data reads
 record consumed, but no canker file is opened in the inert chunk.
 """
 function kw_brin!(s::StandState, rec, kr::KeywordReader)
-    s.wpbr === nothing && (s.wpbr = wpbr_defaults!(s.variant))
+    if s.wpbr === nothing                        # BRINIT; BRSS, ICFMT and ICIN are BLOCK DATA it never resets
+        s.wpbr = wpbr_defaults!(s.variant)
+        s.wpbr.brss = s.wpbr.brs0 = kr.br_seed   # brinit.f:38 BRNSED(.FALSE.): BRS0 = BRSS, the last BRSEED of the run
+        isempty(kr.br_icfmt) || (s.wpbr.icfmt = kr.br_icfmt)
+        kr.br_icin == 0 || (s.wpbr.icin = kr.br_icin)
+    end
     w = s.wpbr
     w.active = true                              # BRYES = .TRUE.
 
@@ -363,7 +373,8 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
                 r.present[4] && (w.outdst = Float32(r.values[4]) * 2.54f0)
                 r.present[5] && (w.outnld = Float32(r.values[5]) * 2.54f0)
             else
-                _wpbr_sched!(w, idt, 1002, _wpbr_prms(r, 2, 5))
+                _wpbr_sched!(w, idt, 1002, _wpbr_prms(r, 2, Float32[w.htprpr, w.htmax[1] / 30.48f0,
+                                                             w.outdst / 2.54f0, w.outnld / 2.54f0]))
             end
         elseif k == "EXCISE"                       # option 3 — schedule excising
             idt = r.present[1] ? trunc(Int, r.values[1]) : 1
@@ -378,7 +389,8 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
                 r.present[5] && (w.girmrt = Float32(r.values[5]))
                 r.present[6] && (w.htmin = Float32(r.values[6]) * 2.54f0)
             else
-                _wpbr_sched!(w, idt, 1004, _wpbr_prms(r, 2, 6))
+                _wpbr_sched!(w, idt, 1004, _wpbr_prms(r, 2, Float32[w.exdmin / 2.54f0, w.htmax[2] / 30.48f0,
+                                                             w.girmax, w.girmrt, w.htmin / 2.54f0]))
             end
         elseif k == "RIBES"                        # option 5 — ribes populations → RI
             idt = r.present[1] ? trunc(Int, r.values[1]) : 1
@@ -391,7 +403,7 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
                 r.present[7] && (w.ribus[2, 3] = Float32(r.values[7]))
                 _wpbr_bribes!(w, 0)                  # brin.f:437 CALL BRIBES (ICYC=0 at keyword time ⇒ RIDEF)
             else
-                _wpbr_sched!(w, idt, 1005, _wpbr_prms(r, 2, 7))
+                _wpbr_sched!(w, idt, 1005, _wpbr_prms(r, 2, vec(copy(w.ribus))))   # RIBUS(1,1) (2,1) (1,2) …
             end
         elseif k == "INACT"                        # option 6 — canker inactivation rate
             idt = r.present[1] ? trunc(Int, r.values[1]) : 0
@@ -400,7 +412,7 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
                 r2 = r.present[3] ? Float32(r.values[3]) : w.ratinv[2]
                 w.ratinv = (r1, r2)
             else
-                _wpbr_sched!(w, idt, 1006, _wpbr_prms(r, 2, 3))
+                _wpbr_sched!(w, idt, 1006, _wpbr_prms(r, 2, Float32[w.ratinv...]))
             end
         elseif k == "COMMENT"                      # option 8 — comment lines until END
             while !eof(kr.io)
@@ -427,26 +439,19 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
             r.present[3] && read_raw_line!(kr)     # supplemental file-name record
             _wpbr_sched!(w, r.present[1] ? trunc(Int, r.values[1]) : 0, 1008, Float32[])
         elseif k == "CANFMT"                        # option 12 — canker read format
-            eof(kr.io) || (w.icfmt = String(read_raw_line!(kr)))
+            eof(kr.io) || (w.icfmt = kr.br_icfmt = String(read_raw_line!(kr)))
         elseif k == "DEVFACT"                       # option 13 — deviation factors
             idt = r.present[1] ? trunc(Int, r.values[1]) : 0
             ksp = r.present[2] ? trunc(Int, r.values[2]) : 0
-            (ksp < 1 || ksp > length(w.brspm) || w.brspm[ksp] == 0) && continue
-            # FVS brin.f DEVFACT indexes DFACT(KSP,·) by the raw FVS species code,
-            # but DFACT is dimensioned (NBRSP,4) — a latent Fortran array overrun
-            # that only coincides with the BR host index for host codes ≤ NBRSP.
-            # We index by the in-bounds BR host index (the conceptual dimension);
-            # inert-seam ⇒ no .sum effect. See handoff for the dynamics-chunk audit.
-            bi = w.brspm[ksp]
+            # KSP = 0 passes: brin.f:1306 tests BRSPM(0), which is BRPI's storage (≠ 0)
+            (ksp < 0 || ksp > length(w.brspm) || (ksp > 0 && w.brspm[ksp] == 0)) && continue
+            ok(f) = r.present[f] && 0.01f0 <= r.values[f] <= 6.0f0
+            # sic: DFACT(KSP,·) is indexed by the FVS species, but is dimensioned (NBRSP,4) — see _wpbr_dfact.
             if idt == 0
                 w.ldfact = true
-                for (fld, col) in ((3, 1), (4, 2), (5, 3), (6, 4))
-                    if r.present[fld] && 0.01f0 <= r.values[fld] <= 6.0f0
-                        w.dfact[bi, col] = Float32(r.values[fld])
-                    end
-                end
+                for j in 1:4; ok(j + 2) && _wpbr_dfact!(w, ksp, j, Float32(r.values[j+2])); end
             else
-                _wpbr_sched!(w, idt, 1010, _wpbr_prms(r, 2, 6))
+                _wpbr_sched!(w, idt, 1010, Float32[ksp; [ok(j + 2) ? Float32(r.values[j+2]) : _wpbr_dfact(w, ksp, j) for j in 1:4]])
             end
         elseif k == "RUSTINDX"                       # option 14 — rust index settings
             r.present[1] && (w.ridef = Float32(r.values[1]))
@@ -469,37 +474,38 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
                 else
                     w.minri = 9.6f-5; w.maxri = 4.7f-3; w.pkage = 1.66f0; w.pkshp = 1.086f0
                 end
-                v = _wpbr_read_params(kr, 4)
-                v !== nothing && begin
-                    v[1] > 0.0f0 && (w.minri = v[1]); v[2] > 0.0f0 && (w.maxri = v[2])
-                    v[3] > 0.0f0 && (w.pkage = v[3]); v[4] > 0.0f0 && (w.pkshp = v[4])
-                end
+                # READ(IREAD,*) ARRAY(1..4): a null value leaves the keyword's own field there
+                v = Float32[x === nothing ? r.values[i] : x for (i, x) in enumerate(_rd_listread!(kr, 4))]
+                v[1] > 0.0f0 && (w.minri = v[1]); v[2] > 0.0f0 && (w.maxri = v[2])
+                v[3] > 0.0f0 && (w.pkage = v[3]); v[4] > 0.0f0 && (w.pkshp = v[4])
             end
         elseif k == "BRSEED"                          # option 15 — reseed the LCG
-            wpbr_seed!(w, Float32(r.values[1]), r.present[1])
+            wpbr_seed!(w, Float32(r.values[1]), r.present[1]); kr.br_seed = w.brss
         elseif k == "STOCK"                           # option 16 — stock-type mix
             idt = r.present[1] ? trunc(Int, r.values[1]) : 0
             itsp = trunc(Int, r.values[2]); icls = trunc(Int, r.values[3])
-            (itsp < 1 || itsp > length(w.brspm) || icls < 1 || icls > 4 || w.brspm[itsp] == 0) && continue
-            # Same raw-KSP overrun as DEVFACT (brin.f STOCK: PRPSTK/RESIST(ITSP,·));
-            # index by the in-bounds BR host index. Inert-seam ⇒ no .sum effect.
-            bi = w.brspm[itsp]
+            (itsp < 0 || itsp > length(w.brspm) || icls < 1 || icls > 4 || (itsp > 0 && w.brspm[itsp] == 0)) && continue
+            # sic: PRPSTK/RESIST(ITSP,·) are indexed by the FVS species — see _wpbr_prpstk!.
             if idt == 0
-                r.present[4] && (w.prpstk[bi, icls] = Float32(r.values[4]))
-                r.present[5] && (w.resist[bi, icls] = Float32(r.values[5]))
+                r.present[4] && _wpbr_prpstk!(w, itsp, icls, Float32(r.values[4]))
+                r.present[5] && _wpbr_resist!(w, itsp, icls, Float32(r.values[5]))
             else
-                _wpbr_sched!(w, idt, 1009, _wpbr_prms(r, 2, 5))
+                _wpbr_sched!(w, idt, 1009, Float32[r.values[2], r.values[3],
+                    r.present[4] ? r.values[4] : _wpbr_prpstk(w, itsp, icls), r.present[5] ? r.values[5] : _wpbr_resist(w, itsp, icls)])
             end
         elseif k == "CANKDATA"                        # option 17 — read canker data
             r.present[1] && (w.icin = Int32(trunc(Int, r.values[1])))
             (r.present[2] && trunc(Int, r.values[2]) == 1) && (w.lmetric = true)
             (r.present[3] && trunc(Int, r.values[3]) == 1) && (w.ckinit = true)
-            # ICIN=15 → inline data after the keyword; else a file-name record.
-            # BRCANK canker ingestion is deferred to the dynamics chunk; here we
-            # only consume the single supplemental record when a file is named.
-            if !(r.present[1] && trunc(Int, r.values[1]) == 15)
-                read_raw_line!(kr)
+            if w.icin == 15                               # records follow the keyword; ICIN = IREAD (15, initre.f)
+                _wpbr_brcank!(w, kr.io)
+            else
+                eof(kr.io) && break
+                f = replace(String(first(read_raw_line!(kr), 80)), ' ' => "")          # A80 + UNBLNK
+                isempty(f) && (f = first(s.control.keyword_file, 76) * ".can")
+                isfile(f) && open(io -> _wpbr_brcank!(w, io), f)                       # MYOPEN 'UNKNOWN': a new file is empty
             end
+            kr.br_icin = w.icin
         elseif k == "BROUT"                            # option 18 — output control
             r.present[1] && (w.lbrsum = trunc(Int, r.values[1]) != 0)
             r.present[2] && (w.lbrdbh = trunc(Int, r.values[2]) != 0)
@@ -518,10 +524,88 @@ end
     return nothing
 end
 
-# Collect present fields lo..hi into a Float32 PRMS vector (0 for absent — the
-# activity payload; the inert chunk never reads it, so exact packing is deferred).
-@inline function _wpbr_prms(r, lo::Int, hi::Int)
-    Float32[r.present[i] ? Float32(r.values[i]) : 0.0f0 for i in lo:hi]
+# PRMS of a dated activity: fields lo, lo+1, … where given, else the value the variable has when the keyword is read
+# (brin.f:198-201, 270-274, 338-343, 400-401).
+_wpbr_prms(r, lo::Int, dflt::Vector{Float32}) =
+    Float32[r.present[lo+i-1] ? Float32(r.values[lo+i-1]) : d for (i, d) in enumerate(dflt)]
+
+# DEVFACT and STOCK at IDT = 0, and the defaults of their dated forms, index DFACT/PRPSTK/RESIST(NBRSP,4) by the FVS species
+# number KSP (brin.f:1322-1349, :1604-1614): FVS writes and reads whatever COMMON/BRCOM/ holds KSP−1+2(J−1) words on. A
+# species 1 or 2 is itself the BR host index (IE and SO white pine, SO sugar pine). Others miss: a DEVFACT for IE limber pine
+# (13) or CR lodgepole / ponderosa (11, 13) lands in the canker array DOUT, a STOCK proportion in RESIST or RATINV.
+@inline _wpbr_off(ksp::Int, j::Int) = ksp + 2(j - 1)                 # 1-based word of ARRAY(1,1)…; 0 = the word before
+function _wpbr_dout_slot!(w::WpbrState, k::Int)                       # DOUT(10,MAXTRE) word k ⇒ (record, canker)
+    i, c = fldmod1(k, WPBR_MAXCAN)
+    while length(w.cank) < i; push!(w.cank, WpbrRec()); push!(w.cankid, Int32(0)); end
+    return (w.cank[i], c)
+end
+function _wpbr_dfact(w::WpbrState, ksp::Int, j::Int)::Float32
+    k = _wpbr_off(ksp, j)
+    k < 1 && return 0f0                                                # D2WP(10)
+    k <= 8 && return w.dfact[k]
+    r, c = _wpbr_dout_slot!(w, k - 8); return r.dout[c]
+end
+function _wpbr_dfact!(w::WpbrState, ksp::Int, j::Int, v::Float32)
+    k = _wpbr_off(ksp, j)
+    k < 1 && return nothing                                            # D2WP(10): BRTREG zeroes it
+    k <= 8 && (w.dfact[k] = v; return nothing)
+    r, c = _wpbr_dout_slot!(w, k - 8); r.dout[c] = v
+    return nothing
+end
+function _wpbr_prpstk(w::WpbrState, ksp::Int, j::Int)::Float32        # PRPSTK(8) RATINV(2) RESIST(8) RI(MAXTRE)
+    k = _wpbr_off(ksp, j)
+    return k < 1 ? w.pkshp : k <= 8 ? w.prpstk[k] : k <= 10 ? w.ratinv[k-8] : k <= 18 ? w.resist[k-10] : 0f0
+end
+function _wpbr_prpstk!(w::WpbrState, ksp::Int, j::Int, v::Float32)
+    k = _wpbr_off(ksp, j)
+    if k < 1;       w.pkshp = v
+    elseif k <= 8;  w.prpstk[k] = v
+    elseif k <= 10; w.ratinv = k == 9 ? (v, w.ratinv[2]) : (w.ratinv[1], v)
+    elseif k <= 18; w.resist[k-10] = v
+    end                                                                # RI(·): BRTARG sets it
+    return nothing
+end
+function _wpbr_resist(w::WpbrState, ksp::Int, j::Int)::Float32
+    k = _wpbr_off(ksp, j)
+    return k < 1 ? w.ratinv[2] : k <= 8 ? w.resist[k] : 0f0
+end
+function _wpbr_resist!(w::WpbrState, ksp::Int, j::Int, v::Float32)
+    k = _wpbr_off(ksp, j)
+    k < 1 ? (w.ratinv = (w.ratinv[1], v)) : k <= 8 && (w.resist[k] = v)
+    return nothing
+end
+
+# BRCANK (brcank.f): canker records (tree id, stock type, tree age, distance up / out, % girdle, canker count) to −999 or the
+# end of the file. A record without a canker carries the tree's age, stock type and total count; at most 10 cankers a tree.
+function _wpbr_brcank!(w::WpbrState, io::IO)
+    flds = parse_tree_format(w.icfmt)
+    while !eof(io)
+        rec = first(readline(io), 80)
+        startswith(rec, '!') && continue
+        startswith(rec, '*') && continue                               # echoed to the main output
+        fi(n) = n <= length(flds) ? _field_int(rec, flds[n]) : Int32(0)
+        ff(n) = n <= length(flds) ? _field_float(rec, flds[n]) : 0f0
+        id = fi(1); id == -999 && break
+        istk = fi(2); cage = ff(3); cup = ff(4); cout = ff(5); gird = ff(6); cnt = ff(7)
+        w.lmetric || (cup *= 30.48f0; cout *= 2.54f0)
+        j = findfirst(==(id), view(w.cankid, 1:w.incan))
+        if j === nothing
+            j = (w.incan += 1)
+            length(w.cank) < j && (push!(w.cank, WpbrRec()); push!(w.cankid, Int32(0)))
+            w.cankid[j] = id
+        end
+        r = w.cank[j]
+        if cup <= 0f0 && cout <= 0f0 && gird <= 0f0
+            cage != 0f0 && (r.brage = cage)
+            r.istoty = 1 <= istk <= 5 ? istk : Int32(5)
+            cnt > 0f0 && (r.itcan = Int32(round(Int, cnt, RoundNearestTiesAway)))
+            r.itcan < r.ilcan && (r.itcan = r.ilcan)
+        elseif r.ilcan < WPBR_MAXCAN
+            nn = Int(r.ilcan += Int32(1))
+            r.dup[nn] = cup; r.dout[nn] = max(cout, 0f0); r.girdl[nn] = cout > 0f0 ? 0f0 : gird
+        end
+    end
+    return nothing
 end
 
 # BRIN GROWRATE inner loops (brin.f stmt 900): set BOGRTH/BRGRTH over the selected
@@ -547,19 +631,6 @@ function _wpbr_normprp(p::NTuple{3,Float32})::NTuple{3,Float32}
         a += excess / 3.0f0; b += excess / 3.0f0; c += excess / 3.0f0
     end
     return (a, b, c)
-end
-
-# Read a supplemental unformatted record of `n` numeric params (RUSTINDX 3/4).
-function _wpbr_read_params(kr::KeywordReader, n::Int)
-    eof(kr.io) && return nothing
-    rl = read_raw_line!(kr)
-    toks = split(String(rl))
-    v = zeros(Float32, n)
-    for i in 1:min(n, length(toks))
-        p = tryparse(Float32, toks[i])
-        p !== nothing && (v[i] = p)
-    end
-    return v
 end
 
 # =============================================================================
@@ -727,11 +798,11 @@ distance out `TOUT=(35·√SSTHT·(100·SSTHT−TUP))/CRLEN`, and lethality prob
 function _wpbr_tout_pleth(sstht_m::Real, crlen::Real, tup::Real)
     sstht = _wf(sstht_m); cl = _wf(crlen)
     tout = _wf(_wf(_wf(35.0f0 * sqrt(sstht)) * _wf(_wf(100.0f0 * sstht) - _wf(tup))) / cl)
-    pleth = tout < 50.0f0 ? _wf(0.97f0 - _wf(0.0158f0 * tout)) :
-            _wf(35.4f0 / fpow(tout, _wf(1f0 + _wf(_wf(0.35f0 * tout) / 50.0f0))))
-    pleth < 0.0f0 && (pleth = 0.0f0)
-    return (tout, pleth)
+    return (tout, _wpbr_pleth(tout))
 end
+# Probability that a canker `tout` cm out reaches the bole (brecan.f PLETH, brcini.f PBOLE).
+_wpbr_pleth(tout::Float32)::Float32 = max(0f0, tout < 50.0f0 ? _wf(0.97f0 - _wf(0.0158f0 * tout)) :
+    _wf(35.4f0 / fpow(tout, _wf(1f0 + _wf(_wf(0.35f0 * tout) / 50.0f0)))))
 
 function wpbr_canker_place(sstht_m::Real, crlen::Real, tup_draw::Real)
     sstht = _wf(sstht_m); cl = _wf(crlen)
@@ -952,7 +1023,7 @@ function br_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false
     (w === nothing || !(w isa WpbrState) || !w.active) && return nothing      # BRATV (brcmpr.f:43)
     w.brcmp = true
     t = s.trees
-    blank = WpbrRec(); blank.upmark = 10000f0
+    blank = WpbrRec()
     rec(i) = (i <= length(w.slots) && w.slots[i] !== nothing) ? w.slots[i]::WpbrRec : blank
     for mem0 in classes
         length(mem0) < 2 && continue
@@ -998,7 +1069,7 @@ function br_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false
         _wpbr_slots!(w, r1i)
         r1 = w.slots[r1i]
         if r1 === nothing                                        # a non-host IREC1: FVS writes its (BRINIT) arrays
-            r1 = WpbrRec(); r1.upmark = 10000f0; r1.lexmlt = w.lexslot[r1i]; w.slots[r1i] = r1
+            r1 = WpbrRec(); r1.lexmlt = w.lexslot[r1i]; w.slots[r1i] = r1
         end
         ic = Float32(itrcnt)
         r1.upmark = t2 / ic; r1.brhtbc = t3 / ic
@@ -1122,64 +1193,198 @@ function _wpbr_brsetp_rec!(r::WpbrRec, s::StandState, i::Int)
     ht = t.height[i]; dbh = t.dbh[i]; icr = Int(t.crown_pct[i])
     r.brgd   = wpbr_brgd(ht, dbh)
     r.brhtbc = wpbr_brhtbc(ht, icr)
-    r.brage == 0f0 && (r.brage = Float32(s.plot.stand_age))   # brsetp.f:84: the canker data's age, else IAGE (never ABIRTH)
-    r.istoty = Int32(5)                      # BRESTB default → BRSTYP assigns
+    r.brage == 0f0 && (r.brage = Float32(s.plot.stand_age))   # brsetp.f:92: the canker data's age, else IAGE (never ABIRTH)
+    r.istoty == 0 && (r.istoty = Int32(5))   # brsetp.f:85: the canker data's stock type, else 5 (BRSTYP assigns)
     r.ibrstat = Int32(0)
-    r.upmark = 1f5
     return r
+end
+
+# I4PSRT (wpbr/i4psrt.f): index of the ids in ascending order; the order of equal ids is the one its partition leaves.
+function _i4psrt(a::Vector{Int32})
+    n = length(a); ix = collect(1:n)
+    todo = Tuple{Int,Int}[]
+    il, iu = 1, n
+    while true
+        if iu > il + 1
+            ip = (il + iu) ÷ 2; indil = ix[il]; indip = ix[ip]; t = a[indip]
+            ix[ip] = indil; kl = il; ku = iu
+            while true
+                kl += 1
+                kl > ku && break
+                a[ix[kl]] <= t && continue
+                while ku >= kl && a[ix[ku]] >= t; ku -= 1; end
+                ku < kl && break
+                ix[kl], ix[ku] = ix[ku], ix[kl]; ku -= 1
+            end
+            ix[il] = ix[ku]; ix[ku] = indip
+            if ku <= ip
+                push!(todo, (ku + 1, iu)); iu = ku - 1
+            else
+                push!(todo, (il, ku - 1)); il = ku + 1
+            end
+            continue
+        end
+        iu == il + 1 && a[ix[il]] > a[ix[iu]] && ((ix[il], ix[iu]) = (ix[iu], ix[il]))
+        isempty(todo) && return ix
+        il, iu = pop!(todo)
+    end
+end
+
+# I4PBSR (wpbr/i4pbsr.f): the binary search for id `f` ⇒ its record, 0 if absent (which of several equal ids depends on the path).
+function _i4pbsr(a::Vector{Int32}, ord::Vector{Int}, f::Int32)::Int
+    n = length(a); n == 0 && return 0
+    hit(m) = a[ord[m]] == f ? ord[m] : 0
+    f <= a[ord[1]] && return hit(1)
+    f >= a[ord[n]] && return hit(n)
+    top = 1; bot = n
+    while true
+        m = (bot + top) ÷ 2
+        if f > a[ord[m]]
+            top = m + 1
+            f < a[ord[top]] && return hit(m)
+        else
+            bot = m - 1
+            f > a[ord[bot]] && return hit(m)
+        end
+    end
+end
+
+# BRSOR (brsor.f, TRESOR at the end of INITRE): move each tree's canker data from the slot BRCANK gave it to its tree record,
+# swapping with what is there. Ids without a tree are dropped.
+function _wpbr_brsor!(s::StandState, w::WpbrState)
+    t = s.trees
+    ids = Int32[t.tree_id[i] for i in 1:t.n]; ord = _i4psrt(ids)
+    while length(w.cank) < max(t.n, w.incan); push!(w.cank, WpbrRec()); push!(w.cankid, Int32(0)); end
+    k = 1
+    while k <= w.incan
+        id = w.cankid[k]
+        id <= 0 && (k += 1; continue)
+        pos = _i4pbsr(ids, ord, id)
+        if pos == 0
+            w.cank[k] = WpbrRec(); w.cankid[k] = Int32(0); k += 1
+        elseif pos == k
+            k += 1
+        else
+            w.cank[k], w.cank[pos] = w.cank[pos], w.cank[k]
+            w.cankid[k], w.cankid[pos] = w.cankid[pos], id
+        end
+    end
+    return nothing
+end
+
+# BRCINI (brcini.f, CANKDATA field 3): random position and girdle for the ITCAN−ILCAN cankers that were only counted.
+function _wpbr_brcini!(w::WpbrState, r::WpbrRec, ht_ft::Float32)
+    hite = _wf(ht_ft * 0.3048f0)
+    crlen = _wf(_wf(hite * 100f0) - r.brhtbc)
+    for _ in 1:(r.itcan - r.ilcan)
+        r.ilcan < WPBR_MAXCAN || break                                  # no draws past 10
+        m = Int(r.ilcan += Int32(1))
+        x = wpbr_rand!(w)
+        tup = _wf(_wf(100f0 * hite) * x)
+        tout = tup < r.brhtbc ? 0f0 :
+               _wf(_wf(_wf(_wf(35f0 * sqrt(hite)) * _wf(_wf(100f0 * hite) - tup)) / crlen) * x)
+        if _wpbr_pleth(tout) >= wpbr_rand!(w)
+            r.dout[m] = 0f0; r.girdl[m] = _wf(wpbr_rand!(w) * 50f0)
+        else
+            r.dout[m] = tout; r.girdl[m] = 0f0
+        end
+        r.dup[m] = tup; r.istcan[m] = Int32(0)
+    end
+    return nothing
+end
+
+# BRTARG (brtarg.f): GI and the cumulative target of every host; from them and the canker counts the rust-index adjustment
+# RIAF (not when RIMETH = 0) and, for a stand with canker data or aged 10 and over, the deviation factor DFACT(·,1).
+function _wpbr_brtarg!(s::StandState, w::WpbrState)
+    t = s.trees
+    for (bri, recs) in _wpbr_host_blocks(s, w)
+        arisum = 0f0
+        for i in recs
+            r = _wpbr_rec!(s, w, i)
+            r.brage == 0f0 && continue
+            (r.gi, r.tstarg) = wpbr_brgi(trunc(Int, r.brage), _wf(t.height[i] * 0.3048f0))
+            r.tstarg > 0f0 && (arisum = _wf(arisum + _wf(Float32(r.itcan) / r.tstarg)))
+        end
+        if w.rimeth != 0
+            w.riaf[bri] = _wf(_wf(arisum / Float32(length(recs))) / w.ridef)
+            w.riaf[bri] == 0f0 && (w.riaf[bri] = 1f0)
+        end
+        for i in recs
+            r = _wpbr_rec!(s, w, i)
+            r.ri = wpbr_ri(w.ridef, w.resist[bri, Int(r.istoty)], w.riaf[bri])
+        end
+        if !w.ldfact && (w.incan > 0 || s.plot.stand_age >= 10)
+            v = -_wf(flog(_wf(1f0 - w.pitca[bri])))
+            dfd = _wf(w.avtcpt[bri] * v)
+            dfd > 0f0 && (w.dfact[bri, 1] = _wf(_wf(w.avtcpt[bri] - v) / dfd))
+        end
+        w.dfact[bri, 1] < 0.01f0 && (w.dfact[bri, 1] = 0.01f0)
+    end
+    return nothing
 end
 
 """
     wpbr_setup!(s)
 
-FVS `BRSETP` (fvs.f:351) — one-time per-tree WPBR init after the tree list is read.
-Seeds every host record's `WpbrRec` (BRGD/BRHTBC/BRAGE/stock type) and runs `BRSTYP`
-(stock-type finalization). Inert (no-op) unless a BRUST block is active and ≥1 host
-pine is present. Called from `setup_growth!`.
+FVS `BRSOR` (tresor.f:21, the end of INITRE) and `BRSETP` + `BRPR` (fvs.f:361-362, after CRATET): canker data to its tree
+records, then per host BRGD / BRAGE / stock type / BRHTBC (+ BRCINI), BRSTYP, BRCSTA, BRSTAT, BRIBA (RIMETH ≠ 0), BRTARG and
+the cycle-0 BRTSTA. Inert unless a BRUST block is active. Called at the end of `setup_growth!`.
 """
 function wpbr_setup!(s::StandState)
     w = s.wpbr
     (w === nothing || !(w isa WpbrState) || !w.active) && return nothing
-    t = s.trees; t.n == 0 && return nothing
-    for (_, recs) in _wpbr_host_blocks(s, w)
-        for i in recs
-            _wpbr_rec!(s, w, i)
-        end
-    end
-    _wpbr_brstyp!(s, w)
-    # brsetp.f:32-35 — BRCSTA (no input cankers here), BRSTAT (THPROB/TRETN/PITCA the first BRTREG's BRECAN
-    # reads), BRCRED (no pending top-kill at setup), BRIBA when RIMETH≠0. BRTARG's per-tree RI/GI are seeded
-    # by BRTREG's own year loop (same values).
-    _wpbr_brstat!(s, w)
-    w.rimeth != 0 && (w.ridef = wpbr_briba(s.plot.basal_area, w.ribprp, w.rsf))
     w.setup_done = true
-    _wpbr_brtsta!(s, w, 0)          # fvs.f:352 BRPR at LSTART: BRTSTA only (BRSTAT skipped, brpr.f:64)
+    t = s.trees; t.n == 0 && return nothing                              # brsetp.f:57
+    if !isempty(w.cank)
+        _wpbr_brsor!(s, w)
+        for i in 1:t.n                                                   # non-hosts keep theirs (BRCMPR reads any slot)
+            r = w.cank[i]
+            (r.ilcan > 0 || r.itcan > 0 || r.brage != 0f0 || r.istoty != 0) && _wpbr_put!(w, i, r)
+        end
+        empty!(w.cank)
+    end
+    for (_, recs) in _wpbr_host_blocks(s, w), i in recs
+        had = i <= length(w.slots) && w.slots[i] !== nothing
+        r = _wpbr_rec!(s, w, i)                                          # a new record runs BRSETP's body there
+        had && _wpbr_brsetp_rec!(r, s, i)
+        w.ckinit && _wpbr_brcini!(w, r, t.height[i])
+    end
+    _wpbr_brstyp!(s, w, t.tpa)
+    _wpbr_brcsta!(s, w)
+    _wpbr_brstat!(s, w)                                                  # BRCRED next: no ICRED at setup
+    w.rimeth != 0 && (w.ridef = wpbr_briba(s.plot.basal_area, w.ribprp, w.rsf))
+    _wpbr_brtarg!(s, w)
+    _wpbr_brtsta!(s, w, 0)          # BRPR at LSTART: BRTSTA only (BRSTAT skipped, brpr.f:64)
     return nothing
 end
 
 # BRSTAT (brstat.f) — stand infection statistics, recomputed from the current tree list (PROB, ITCAN) every
 # BRPR (and once in BRSETP): THPROB = Σ host PROB, TRETN = Σ PROB of hosts with ≥1 tracked canker (ILCAN>0 and ITCAN>0),
-# dead (IBRSTAT 7) hosts excluded; PITCA = (TRETN+TBRHMR)/(THPROB+TBRHMR) capped 0.999 (0 when THPROB=0).
-# Sums run species-outer / IND1-inner, the host-block order. (TRELN/PILCA/AVxCPT are report-only.)
+# dead (IBRSTAT 7) hosts excluded; PITCA = (TRETN+TBRHMR)/(THPROB+TBRHMR) capped 0.999 (0 when THPROB=0),
+# AVTCPT = Σ ITCAN·PROB / THPROB.
+# Sums run species-outer / IND1-inner, the host-block order. (TRELN/PILCA/AVLCPT/AVECPT are report-only.)
 function _wpbr_brstat!(s::StandState, w::WpbrState)
     t = s.trees
-    th = [0f0, 0f0]; tr = [0f0, 0f0]
+    th = [0f0, 0f0]; tr = [0f0, 0f0]; nt = [0f0, 0f0]
     for (bri, recs) in _wpbr_host_blocks(s, w), i in recs
         r = _wpbr_rec!(s, w, i)
         r.ibrstat == 7 && continue
         p = t.tpa[i]
         th[bri] = _wf(th[bri] + p)
-        r.ilcan == 0 && continue                  # brstat.f:168 IF(NLCAN.EQ.0) GO TO 30 — before the TRETN sum
+        r.ilcan == 0 && continue                  # brstat.f:164 IF(NLCAN.EQ.0) GO TO 30 — before the TRETN sum
         r.itcan > 0 && (tr[bri] = _wf(tr[bri] + p))
+        nt[bri] = _wf(nt[bri] + _wf(Float32(r.itcan) * p))
     end
-    pit = [0f0, 0f0]
+    pit = [0f0, 0f0]; avt = [0f0, 0f0]
     for b in 1:2
         if th[b] > 0f0
             v = _wf(_wf(tr[b] + w.tbrhmr[b]) / _wf(th[b] + w.tbrhmr[b]))
             pit[b] = v > 0.999f0 ? 0.999f0 : v
+            avt[b] = _wf(nt[b] / th[b])
         end
     end
     w.thprob = (th[1], th[2]); w.tretn = (tr[1], tr[2]); w.pitca = (pit[1], pit[2])
+    w.avtcpt = (avt[1], avt[2])
     return nothing
 end
 
@@ -1210,7 +1415,6 @@ function wpbr_brpr!(s::StandState)
     w = s.wpbr
     (w === nothing || !(w isa WpbrState) || !w.active || !w.setup_done) && return nothing
     w.brcmp && (_wpbr_brcsta!(s, w); w.brcmp = false)          # brpr.f:51-54: canker statuses after a COMPRS
-    s.trees.n == 0 && return nothing
     _wpbr_brtsta!(s, w, Int(s.control.cycle) + 1)
     _wpbr_brstat!(s, w)
     return nothing
@@ -1316,7 +1520,7 @@ function _wpbr_activities!(s::StandState, w::WpbrState)
         elseif iact == 1003                               # EXCISE
             w.srate = (w.srate[1], prm(1)); w.lexgo = true
         elseif iact == 1004                               # EXSPECS
-            w.exdmin = prm(1); w.htmax = (w.htmax[1], _wf(prm(2) * 30.48f0))   # sic: EXDMIN=PRMS(1) in inches (brtreg.f:189)
+            w.exdmin = prm(1); w.htmax = (w.htmax[1], _wf(prm(2) * 30.48f0))   # sic: EXDMIN=PRMS(1) in inches (brtreg.f:183)
             w.girmax = prm(3); w.girmrt = prm(4); w.htmin = _wf(prm(5) * 2.54f0)
         elseif iact == 1005                               # RIBES
             w.ribus[1, 1] = prm(1); w.ribus[2, 1] = prm(2); w.ribus[1, 2] = prm(3)
@@ -1358,15 +1562,43 @@ function _wpbr_brcdel!(r::WpbrRec, ivact::Int, indx::Vector{Int})
     return nothing
 end
 
-# BRSTYP (brstyp.f) — assign stock types. Default proportions PRPSTK(i,1)=1 ⇒ every
-# planted-pending (5) record becomes stock 1 (wild), no BRANN draws. The random-mix
-# path (a STOCK keyword with fractional proportions) is not exercised by the shipped
-# host maps here; recorded as a faithful no-op for the default case.
-function _wpbr_brstyp!(s::StandState, w::WpbrState)
-    for (_, recs) in _wpbr_host_blocks(s, w)
+# BRSTYP (brstyp.f) — stock types of the records still at 5. Proportions summing to more than 1 are reset to all wild, a
+# deficit goes to stock 1. One type at 1.0 ⇒ every record gets it; a mix is drawn by BRANN, redrawing when the type drawn already
+# has its share of the PROB (`prob`: the PROB array at the call).
+function _wpbr_brstyp!(s::StandState, w::WpbrState, prob::AbstractVector{Float32})
+    p = w.prpstk
+    for sp in eachindex(w.brspm)
+        b = w.brspm[sp]; b == 0 && continue
+        ss = 0f0; for m in 1:4; ss = _wf(ss + p[b, m]); end
+        if ss > 1f0
+            p[b, 1] = 1f0; p[b, 2] = p[b, 3] = p[b, 4] = 0f0
+        elseif ss < 1f0
+            p[b, 1] = _wf(p[b, 1] + _wf(1f0 - ss))
+        end
+    end
+    for (b, recs) in _wpbr_host_blocks(s, w)
+        one = findfirst(m -> p[b, m] == 1f0, 1:4)
+        if one !== nothing
+            for i in recs
+                r = _wpbr_rec!(s, w, i); r.istoty == 5 && (r.istoty = Int32(one))
+            end
+            continue
+        end
+        txp = 0f0
+        for i in recs; _wpbr_rec!(s, w, i).istoty == 5 && (txp = _wf(txp + prob[i])); end
+        cap = ntuple(m -> _wf(p[b, m] * txp), 4); got = zeros(Float32, 4)
+        c1 = p[b, 1]; c2 = _wf(c1 + p[b, 2]); c3 = _wf(c2 + p[b, 3]); c4 = _wf(c3 + p[b, 4])
         for i in recs
-            r = _wpbr_rec!(s, w, i)
-            r.istoty == 5 && (r.istoty = Int32(1))
+            r = _wpbr_rec!(s, w, i); r.istoty == 5 || continue
+            # every type full (records of PROB 0, rounding): brstyp.f:176 GOTO 35 redraws for ever ⇒ wild stock here
+            j = any(m -> got[m] < cap[m], 1:4) ? 0 : 1
+            while j == 0
+                x = wpbr_rand!(w)
+                m = x <= c1 ? 1 : x <= c2 ? 2 : x <= c3 ? 3 : x <= c4 ? 4 : 5
+                m == 5 && (j = 1; break)
+                got[m] < cap[m] && (got[m] = _wf(got[m] + prob[i]); j = m)
+            end
+            r.istoty = Int32(j)
         end
     end
     return nothing
@@ -1529,14 +1761,15 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     # previous BRPR's BRSTAT values (w.*), not recomputed here.
     _wpbr_activities!(s, w)            # brtreg.f:119-259 — due PRUNE/EXCISE/RIBES/… (sets LPRGO/LEXGO/LREDF…)
     _wpbr_brcrem!(s, w)
-    _wpbr_brstyp!(s, w)
+    _wpbr_brstyp!(s, w, old_tpa)
     if w.rimeth == 2
         w.ridef = wpbr_briba(s.plot.basal_area, w.ribprp, w.rsf)
     elseif w.rimeth >= 3
         nage = Float32(s.plot.stand_age) + Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - cycle_year_at(s.control, 0))
-        w.ridef = w.rimeth == 3 ?
-            _wf(w.minri + _wf(w.maxri * fexp(_wf(-0.5f0 * _wf(_wf(_wf(nage - w.pkage) / w.pkshp)^2))))) :
-            _wf(w.minri + _wf(w.maxri * fexp(_wf(-0.5f0 * _wf(_wf(flog(_wf(nage - w.pkage)) / w.pkshp)^2)))))
+        x = _wf(nage - w.pkage)
+        # RIMETH 4 at NAGE ≤ PKAGE: LOG of a non-positive number stops FVS (brical.f:63); the curve's limit there is MINRI
+        z = w.rimeth == 3 ? _wf(x / w.pkshp) : x > 0f0 ? _wf(flog(x) / w.pkshp) : Inf32
+        w.ridef = _wf(w.minri + _wf(w.maxri * fexp(_wf(-0.5f0 * _wf(z * z)))))
     end
     # MORTS WK2 per record (exact applied kill when it reproduces the survivor; brtreg.f:490 TBRHMR+=WK2)
     # (tripled cycles pass the exact tripled WK2 = MORTS kill·weight as `wk2_hint`)
@@ -1559,7 +1792,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
                 r.ri = wpbr_ri(w.ridef, w.resist[bri, Int(r.istoty)], w.riaf[bri])
                 w.lredf && (r.ri = _wf(r.ri * w.redfac))                # brtreg.f:394
                 htj = t.height[i]; htgj = t.ht_growth[i]; dbhj = t.dbh[i]; dgj = t.diam_growth[i]
-                icrj = Int(t.crown_pct[i]); itrunc0 = Int(t.trunc[i]); normht0 = Int(t.norm_ht[i])
+                icrj = _wpbr_icr(s, i); itrunc0 = Int(t.trunc[i]); normht0 = Int(t.norm_ht[i])
                 hnew = _wf(htj + _wf(htgj * prop))
                 dnew = _wf(dbhj + _wf(dgj * prop))
                 if itrunc0 == 0
@@ -1609,7 +1842,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     for (_, recs) in blocks, i in recs
         r = _wpbr_rec!(s, w, i)
         (r.ibrstat == 7 || t.trunc[i] == 0 || r.icred == 0) && continue
-        _wpbr_brcred!(t, i)
+        _wpbr_brcred!(s, i)
         r.icred = Int32(0)
     end
     # BRUPDT (brupdt.f): grow each host record's ground diameter for next cycle.
@@ -1624,14 +1857,31 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
 end
 
 # BRCRED (brcred.f): reduce a top-killed tree's crown ratio from NORMHT/ITRUNC.
-function _wpbr_brcred!(t::TreeList, i::Int)
+function _wpbr_brcred!(s::StandState, i::Int)
+    t = s.trees
     (t.trunc[i] == 0 || t.norm_ht[i] <= 0) && return nothing
-    iccr = Int(t.crown_pct[i])
+    iccr = _wpbr_icr(s, i)
     hn = Float32(t.norm_ht[i]) / 100f0
     hd = _wf(hn - _wf(Float32(t.trunc[i]) / 100f0))
     cl = _wf(_wf(_wf(Float32(iccr) / 100f0) * hn) - hd)
     iici = Int(trunc(_wf(_wf(_wf(cl * 100f0) / hn) + 0.5f0)))
     iici < 5 && (iici = 5); iici > 95 && (iici = 95)
     t.crown_pct[i] = Int32(iici)
+    f = s.fire                                     # ICR is positive again: CROWN no longer keeps the fire's value
+    f === nothing || i > length(f.crown_bypass) || (f.crown_bypass[i] = Int32(0))
     return nothing
+end
+
+# ICR as BRTREG (brtreg.f:437) and BRCRED read it: FMKILL(1) (gradd.f:122, fmkill.f:92-94) left −FMICR on a tree whose crown
+# the fire shortened, so its BRHTBC comes out above the tree top. On a tripling fire cycle BRTREG runs before jl's hand-back
+# (FMICR still in fire.fmicr), else after it (fire.crown_bypass).
+function _wpbr_icr(s::StandState, i::Int)::Int
+    c = Int(s.trees.crown_pct[i]); f = s.fire
+    f === nothing && return c
+    if !isempty(f.fmicr)
+        i <= length(f.fmicr) || return c
+        m = max(Int(f.fmicr[i]), 1)
+        return m < abs(c) ? -m : c
+    end
+    return i <= length(f.crown_bypass) && f.crown_bypass[i] != 0 ? -Int(f.crown_bypass[i]) : c
 end

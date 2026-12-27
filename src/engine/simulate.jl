@@ -1598,6 +1598,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # Fire cycle on a WRD stand: FMKILL(2) books SNGNEW = WK2−FIRKIL (fmkill.f:119-123) with RDEND's WK2, so the
     # booking waits for RDEND too (FIRKIL per record handed back in rd_fk).
     rd_fk = (fire_cyc && rd_stand) ? Float32[] : nothing
+    # BRUST likewise: BRTREG (gradd.f:126) raises WK2 between FMKILL(1) and FMKILL(2), so its kills are booked there too.
+    br_on = s.wpbr !== nothing && (s.wpbr::WpbrState).active
+    if br_on
+        fire_cyc ? (rd_fk = Float32[]) : (post_book = true)
+    end
     rd_fp = rd_fire_post ? Float32[] : nothing
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
@@ -1665,7 +1670,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (byte-identical) unless a BRUST block is active with a host pine present.
     # On a TRIPLING cycle FVS's BRTREG (gradd.f:126) runs AFTER GRINCR's TRIPLE, on the tripled records at full
     # pre-UPDATE PROB (BRANN draws per tripled record) — see the post-triple blocks below (br_post).
-    br_on = s.wpbr !== nothing && (s.wpbr::WpbrState).active
     br_post = br_on && !tripled && stash !== nothing
     if !tripled && br_on && !br_post
         wpbr_brtreg!(s, fint, old_tpa)
