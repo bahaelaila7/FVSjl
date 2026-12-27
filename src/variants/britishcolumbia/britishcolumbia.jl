@@ -9,9 +9,7 @@
 #   • Bark: bc/bratio.f BARK2=0, IMAP=2 for all ⇒ constant BRATIO=BARK1 (IE-style, no branches).
 # Species JSP (15): PW LW FD BG HW CW PL SE BL PY EP AT AC OC OH (BC codes; first 10 FIA = IE conifers).
 # FIAJSP: 119 073 202 017 263 242 108 093 019 122 375 746 747 202 998
-# Oracle: /workspace/.bcwork/FVSbc_clean (relink_bc.sh + bc_stubs.o for 4 missing DBS output symbols).
-#
-# PORT IN PROGRESS — chunk 0 scaffold. Un-ported hooks error loudly (doctrine #5).
+# Checked against the live FVSbc_up; status: docs/CERTIFICATION_STATUS.md.
 # =============================================================================
 
 """

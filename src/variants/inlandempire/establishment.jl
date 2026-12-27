@@ -1074,6 +1074,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
     # per-tree booking below is left UNCHANGED (so the uncapped case stays byte-identical); only species whose
     # EXCESS strictly exceeds PASMAX get a deterministic reduction Δ = capped − uncapped applied afterwards.
     docap = isfinite(Float32(pasmax)); pmx = Float32(pasmax)
+    note_e = zeros(Int, 200)                                 # NOTE (estab.f:98)
     exc_cnt = docap ? zeros(Float32, nsp) : Float32[]        # per-species EXCESS count (NOTE=0 trees)
     exc_sum = docap ? zeros(Float32, nsp) : Float32[]        # per-species SUMESP (Σ esprob of those excess trees)
     # ── Establishment-cohort HEIGHT-CLASS / WK4 emission (estab.f DO 99 + DO 33/228). When `emit` is supplied
@@ -1406,7 +1407,9 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             c_sp = Vector{Int}(undef, itp); c_ht = Vector{Float32}(undef, itp)
             @inbounds for i in 1:itpp; c_sp[i] = e_sp[i]; c_ht[i] = e_ht[i]; end
             @inbounds for k in 1:_nph; c_sp[itpp + k] = _ph_sp[k]; c_ht[itpp + k] = _ph_ht[k]; end
-            note_e = zeros(Int, itp)
+            # NOTE(99) lives for the whole ESTAB call: DO 40 zeroes it once, each plot's DO 144 only 1..ITPP+NOFSPE. A planted
+            # tree beyond that keeps the best-tree flag an earlier plot gave its position (more than NOFSPE PLANT/NATURAL cards).
+            fill!(view(note_e, 1:min(itpp + nsp, length(note_e))), 0)
             if p1n >= 0.00011f0                                              # ISTART=1 unless PROB1<0.00011 (estab.f:1088)
                 null_sp = zeros(Int, nsp); nbest = 0
                 for _step in 1:2                                             # STEP 1: 2 tallest regardless of species
@@ -2473,6 +2476,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # cycle's removals (0 when nothing was cut); never set with NOAUTALY ⇒ stays 0. The ingrowth tally's SHORTY reads it.
     _xtes_shorty = est.lautal ? Float32(est.last_xtes) : 0f0
     est.last_xtes = 0f0                       # consume the removal fraction (one cycle only)
+    fire && estab_ipinfo4(s) && _esn_nostock(s, icyc, kdt)
     (fire && !estab_ipinfo4(s)) && (mr_ifst!(s); mr_op_plants!(s))       # esnutr.f:410 IFST=1 after CALL ESTAB
     (fire && !estab_ipinfo4(s)) || return false      # esnutr.f:376-381: every plot nonstockable ⇒ GOTO 300, no ESTAB
     year in est.autoes_years_done && return false   # AUTOES own re-entry guard

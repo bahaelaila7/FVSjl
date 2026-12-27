@@ -123,11 +123,11 @@ is explained in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
 - **Main text report (`.out`).** Not written yet, except for the carbon, cover and root disease tables that
   `run_keyfile(…; output = :out)` returns. It is planned in phase 4 (see [ROADMAP.md](ROADMAP.md)). The merge to master and the
   certification sweep wait for it. Where FVS also writes the same data to the database, FVSjl writes that table and it is compared.
-- **`ADDFILE` with a unit number** is not acted on. It is recorded in `control.unrecognized_keywords`. (`ANIN` and `RRIN` are
-  recorded there too; in FVS they only print that those root disease models are obsolete.)
+- **`ANIN` and `RRIN`** are recorded in `control.unrecognized_keywords`; in FVS they only print that those root disease models are obsolete.
 - **`ADDTREES`** runs the outside program and reads its result back (`addtrees_bridge!`). The program itself is not part of FVS.
 - **Some volume equation numbers stop with an error**: JB2 and two Honer maple numbers, because live FVS has no defined answer.
-- **Harvest scheduling in landscape runs**: projecting a stand ahead for an external selection program (`hvproj`) is not ported.
+- **Harvest scheduling in landscape runs**: the file for an external selection program (`hvproj`, option `IHVEXT = 1`) is not written.
+  Its numbers come from a fire routine (`fmpphv`) that was deleted from FVS in 2014, so no FVS that can be built today writes them.
 - A few smaller limits are listed in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
 
 ---

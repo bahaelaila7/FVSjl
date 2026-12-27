@@ -1262,6 +1262,7 @@ function _ev_removal_dists!(s::StandState, ind::AbstractVector{<:Integer}, wk3::
     t = s.trees; n = t.n
     dmax = 0f0
     @inbounds for i in 1:n; (wk3[i] > 0f0 && t.dbh[i] > dmax) && (dmax = t.dbh[i]); end
+    for k in (7, 8, 9, 10, 13); ex.dist[:, k] .= 0f0; end     # cuts.f DO 10: a cut without merchantable volume leaves OMCREM, OSCREM, OBFREM 0
     _dist!(s, 7, n, ind, view(wk3, 1:n), t.dbh)
     _dist!(s, 8, n, ind, Float32[wk3[i] * t.cuft_vol[i] for i in 1:n], t.dbh)
     met = _metric_variant(s.variant)                          # MCFV ≡ 0 in the metric builds (CMCUT stays 0)

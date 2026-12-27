@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Live main reports (<base>.out) for test/integration/test_report.jl.
+cases.txt, one case a line: name, variant, keyword file (relative to test/fixtures), and optionally the name under which the case
+reads a database and that database (relative to test/fixtures). The cases were chosen from ~5,300 live reports so that together they
+hold nearly every kind of line FVS printed there. A name's tables come from the tests of the folder that holds its keyword file.
+Run from this directory:  python3 make_goldens.py [/path/to/oracle/dir] [name filter]
+Runs FVS<v>_up (USECFIM cases: FVS<v>_cfim, docs/FVS_SOURCE_BUGS.md) in a scratch directory and writes live/<name>.out.gz; the version, run date and
+run time are masked."""
+import gzip, os, re, shutil, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+FLT = sys.argv[2] if len(sys.argv) > 2 else ''
+CFIM = '/workspace/.fvsup/tmp/cfim1225/bin'
+here = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(here)
+SKIP = ('.save', '.csv', '.py', '.key', '.key.in', '.sha256', '.gz')
+
+def mask(t):
+    t = re.sub(rb'VERSION [0-9a-f]{8}', b'VERSION ########', t)
+    return re.sub(rb'RV:[ 0-9]{8}( +)\d\d-\d\d-\d{4}  \d\d:\d\d:\d\d', rb'RV:########\1##-##-####  ##:##:##', t)
+
+def run(l):
+    p = l.split(); name, v, key = p[:3]; src = os.path.join(R, os.path.dirname(key)); d = tempfile.mkdtemp()
+    for f in os.listdir(src):
+        if not f.endswith(SKIP) and os.path.isfile(os.path.join(src, f)): os.symlink(os.path.join(src, f), os.path.join(d, f))
+    if len(p) > 3:
+        q = os.path.join(d, p[3])
+        if os.path.lexists(q): os.remove(q)
+        os.symlink(os.path.join(R, p[4]), q)
+    t = open(os.path.join(R, key), 'rb').read()
+    exe = f'{CFIM}/FVS{v}_cfim' if b'USECFIM' in t.upper() else f'{ODIR}/FVS{v}_up'
+    open(os.path.join(d, 'zz.key'), 'wb').write(t.replace(b'@OUT@', b'out.db').replace(b'@OUTDB@', b'out.db').replace(b'@DB@', b'stands.db').replace(b'@IN@', b'stands.db'))
+    rc = subprocess.run(f'ulimit -c 0; ulimit -f 200000; exec timeout 120 {exe} --keywordfile=zz.key', shell=True, cwd=d,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+    out = open(os.path.join(d, 'zz.out'), 'rb').read(); shutil.rmtree(d)
+    if rc in (0, 10, 20, 30):
+        with open(os.path.join(here, 'live', name + '.out.gz'), 'wb') as g: g.write(gzip.compress(mask(out), 9, mtime=0))
+    return f'{name} rc={rc}'
+
+os.makedirs(os.path.join(here, 'live'), exist_ok=True)
+L = [l for l in open(os.path.join(here, 'cases.txt')) if l.strip() and FLT in l]
+with ThreadPoolExecutor(5) as ex:
+    for r in ex.map(run, L):
+        if not re.search(r'rc=(0|10|20|30)$', r): print('NOT USED:', r)
+print(len(L), 'cases')

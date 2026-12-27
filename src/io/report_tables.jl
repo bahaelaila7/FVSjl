@@ -8,7 +8,7 @@ _rgt(s) = (m = _mrep(s); Int(get(m.e, :joregt, 15)) == 16 ? m.out : get!(() -> I
 # estab.f FORMAT 6012
 _regen_head(io, s) = ffmt(io, "(/,76('-'),/,T17,'REGENERATION ESTABLISHMENT MODEL VERSION 2.0',/,T9,'STAND ID: ',A26,5X,'MANAGEMENT CODE: ',A4,/,76('-'))",
                           rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(s.plot.mgmt_id, 4), 4))
-_nsp2(s, sp::Int) = rpad(first(_nsp(s, sp, 1), 2), 2)
+_nsp2(s, sp::Integer) = rpad(first(_nsp(s, Int(sp), 1), 2), 2)
 
 const _REGEN_TREES = "(/,T6,'SUMMARY OF ALL',T30,'SUMMARY OF BEST         TREES <',F4.1,' @U',/,T6,'TREES REGENERATING',T30," *
     "'TREES REGENERATING      BEING PROJECTED BY',/,T6,'DURING THIS TALLY.',T30,'DURING THIS TALLY.      THE PROGNOSIS MODEL',/," *

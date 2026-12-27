@@ -11,16 +11,11 @@
 # (b) CR's western framework (crown/ccfcal/regent/htgf), plus western terms the eastern
 # variants lack (elevation DGEL/DGEL2, slope-aspect DGSASP, 9-group habitat DGHAB).
 #
-# Validation oracle: live Fortran relinked from bin/FVSkt_buildDir/*.o
-# (/workspace/.ktwork/FVSkt_clean; relink_kt.sh mirrors the CR recipe). NO FVSjulia
-# oracle — the live binary + Fortran source are the SOLE ground truth, bit-exact
-# differential per chunk (same doctrine as CR/LS).
+# Checked against the live FVSkt_up.
 #
 # KT infra (kt/blkdat.f / kt/grinit.f): VARACD='KT', MAXSP=11, IFINT=10 (10-yr cycle,
 # like CR/NE/CS/LS), IFINTH=5, RNG seed 55329 (SAME as the others). Species JSP (11):
-# WP WL DF GF WH RC LP ES AF PP OT (western Montana conifers). Equations + data
-# (data/kootenai/) land chunk by chunk; until a hook is implemented, dispatching it on
-# Kootenai() errors loudly (like CR/LS did during their ports).
+# WP WL DF GF WH RC LP ES AF PP OT (western Montana conifers). Coefficients: data/kootenai/.
 # =============================================================================
 
 """

@@ -3953,8 +3953,7 @@ end
 # beetle is tried again next cycle (an activity dated mid-cycle is never copied). RDBBDO then kills, per record, the
 # MAX rate of the listed beetles of its species with MINDBH ≤ DBH: inside-infected (IIRATE, or IURATE below MININF),
 # inside-uninfected (IURATE) and outside (ORATE, fringe OFRATE) stems, booking OAKL/BBKILL/RRKILL/RROBNK and stumps.
-# HOST is the variant species index (rdinit.f RROBTS defaults are indices: 10, 3, 4, 10). RDBB2 (BBTYPE2, needs
-# windthrow) is not ported.
+# HOST is the variant species index (rdinit.f RROBTS defaults are indices: 10, 3, 4, 10).
 # =============================================================================
 
 # OPCOPY(iact, IY(ICYC), IY(ICYC+1)) (base/opadd.f:95-139): every activity `iact` whose date is IY(ICYC), done or not,

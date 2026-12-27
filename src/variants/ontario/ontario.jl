@@ -1,7 +1,5 @@
 # =============================================================================
 # ontario.jl — the ON (Ontario) variant singleton + registration.
-# DRAFT chunk-0 scaffold (UNVALIDATED). Mirrors src/variants/britishcolumbia/britishcolumbia.jl.
-# Place at: src/variants/ontario/ontario.jl  (create the dir).
 #
 # Ported from: canada/on/*.f (FVS "ONTARIO"). ON is NOT a Wykoff-DDS discount — it uses the
 # **Penner** growth family (own model), so diameter_growth! is a fresh implementation, not a
@@ -17,14 +15,7 @@
 # Species JSP (72): PJ PS RN RP PW SW SN BF SB TA CE HE SO CR AB AR CW MV MR CB EW ES ER BY BD MH
 #   MB BE AW OW OP OB OC OR BO PN HB HP HU PG PT PB BW CH BT WB IW LB NC MM MS MT BB CA BH DF HT ML
 #   GB SY CP CC PL WI WI WI SS AM JP WP SP BP  (blkdat.f:104-171)
-# Oracle: /workspace/.onwork/FVSon_g16 (build_g16_on.sh). RUNS inline/keyword input to normal STOP
-#   + emits .sum; the SQLite DATABASE tree-read path (dbstreesin) SEGFAULTS under gcc-16 — use the
-#   CR-style inline TREEDATA (.tre) beachhead, or rebuild the oracle with gcc-15.
-#
-# STATUS: DGF go/no-go PASSED — the Penner large-tree DG core (diameter_growth.jl on_penner_dds)
-#   reproduces FVSon_g16's per-tree DBHM/DIAGR/DDS 8/8 BIT-EXACT (Float32-hex) on an inline stand
-#   incl. both AGS/UGS quality species. Remaining hooks (htg/crown/mort/vol/site/regen) + the
-#   dgf! stand-context wiring + maple/beech HYBRID adjustment are un-ported (error loudly).
+# Checked against the live FVSon_up; status and open differences: docs/CERTIFICATION_STATUS.md.
 # =============================================================================
 
 """

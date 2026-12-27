@@ -423,7 +423,7 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             idt = p[1] ? _ifix(v[1]) : 1
             is = something(_spdecd_field(s, r, 2), 0); is < 0 && (is = 0)
             if is > 0 && host !== nothing && host[is] == 7
-                e(n == 8 ? 905 : 1005, nm, idt, rpad(s.species.alpha[is], 4)); continue
+                e(n == 8 ? 905 : 1005, nm, idt, _jsp4(s, is)); continue
             end
             a = Float32[is, v[3] > 15f0 ? 0f0 : v[3], v[4], v[5], v[6], v[7]]
             for i in 4:(n == 8 ? 7 : 6); p[i] || (a[i-1] = n == 8 ? 0f0 : 1f0); end

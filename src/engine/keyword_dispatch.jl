@@ -1214,9 +1214,13 @@ function dbs_force_case!(s::StandState)
     c = s.control
     isempty(c.dbs_out_file) && (c.dbs_out_file = "FVSOut.db")
     c.case_cn === nothing && (c.case_cn = c.stand_cn)
+    if c.case_snap === nothing                              # dbscase.f:256-258 REMOVEQUOTES: for the rest of the run, the reports included
+        nq(x) = replace(x, '\'' => ' ')
+        s.plot.stand_id = nq(s.plot.stand_id); s.plot.mgmt_id = nq(s.plot.mgmt_id); c.title = nq(c.title)
+    end
     # dbscase.f:266-279: the row is INSERTed now, with NPLT/MGMID/ITITLE/SAMWT/SLSET as they stand
     c.case_snap === nothing && (c.case_snap = (stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
-        title = String(strip(replace(c.title, '\'' => ' '))), sample_weight = s.plot.sample_weight,
+        title = String(strip(c.title)), sample_weight = s.plot.sample_weight,
         groups = _case_groups(c), updated = false))
     c.dbs_caseid_set = true
     return s
@@ -4729,7 +4733,7 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     elseif !ispath(name)
         touch(name)
     end
-    kr.units[Int(trunc(a1))] = name; delete!(kr.unit_pos, Int(trunc(a1)))
+    kr.units[Int(trunc(a1))] = name; delete!(kr.unit_pos, Int(trunc(a1))); delete!(kr.streams, Int(trunc(a1)))
     return
 end
 
@@ -5176,11 +5180,13 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         # initre.f:613-614: a non-blank field 2 (any value) ⇒ IRDPLV=1, the records' plot site fields are read
         load_trees!(s, _istdat_path(kr, base_path); kr = kr, irdplv = rec.present[2] ? 1 : 0); fl.trees_loaded = true
     elseif kw == "REWIND"                           # initre.f option 18: unit in field 1, default ISTDAT
-        delete!(kr.unit_pos, rec.values[1] >= 1f0 ? unsafe_trunc(Int, rec.values[1]) : kr.istdat)
+        u = rec.values[1] >= 1f0 ? unsafe_trunc(Int, rec.values[1]) : kr.istdat
+        delete!(kr.unit_pos, u); u == kr.iread || delete!(kr.streams, u)
     elseif kw == "OPEN";   kw_open!(s, rec, kr)       # initre.f opt 84 → keyopn.f
     elseif kw == "CLOSE"                            # initre.f opt 85 (:8700-8730)
         if rec.present[1] && rec.values[1] > 0f0
-            delete!(kr.units, Int(trunc(rec.values[1]))); delete!(kr.unit_pos, Int(trunc(rec.values[1])))   # CLOSE(UNIT=I); IREAD reset is a no-op (jl reads one stream)
+            u = Int(trunc(rec.values[1])); switch_input!(kr, rec.values[2] > 0f0 ? Int(trunc(rec.values[2])) : IREAD)   # IREAD = I2
+            u == kr.iread || (delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u))                    # CLOSE(UNIT=I)
         else
             errgro!(s, 4)                           # KEYDMP + ERRGRO(.TRUE.,4)
         end
@@ -5215,7 +5221,8 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif _metric_variant(s.variant) && (kw == "CFVOLEQU" || kw == "BFVOLEQU"); kw_volequ!(s, rec, kr, kw == "BFVOLEQU")
     elseif kw == "CFVOLEQU"; errgro!(s, 46)           # initre.f:9900 deprecated — FVS46 warning, records NOT read (commented out)
     elseif kw == "BFVOLEQU"; errgro!(s, 45)           # initre.f:9950 deprecated — FVS45 warning, records NOT read
-    elseif kw == "ADDFILE" && !rec.present[1]; errgro!(s, 4)   # initre.f:3200 blank unit ⇒ KEYDMP + FVS04
+    elseif kw == "ADDFILE"                             # initre.f option 22 (:3200): read on from another unit, back at its end
+        rec.present[1] ? (kr.icl1 = kr.iread; switch_input!(kr, Int(trunc(rec.values[1])))) : errgro!(s, 4)     # blank: KEYDMP + FVS04
     elseif kw == "COMPUTE"; kw_compute!(s, rec, kr)   # event-monitor variable block (NAME = expr … END)
     elseif kw == "NOTRIPLE"; s.control.icl4 = Int32(0)            # disable record tripling (initre.f:5500)
     elseif kw == "NUMTRIP";  rec.present[1] && (s.control.icl4 = Int32(nint(rec.values[1])))  # set ICL4 (initre.f:2709)
@@ -5402,6 +5409,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
                       (s.control.lorgprep && !fl.trees_loaded) && (s.control.lstknt = Int32(0); s.control.nstknt = Int32(0));
                       reason === :process && _process_errgro!(s, fl.notrees || s.control.lorgprep); reason)
     while true
+        inblock = kr.at_end                          # the last keyword's block ran into the end of the file: its reader stops (FVS02)
         rec = read_keyword!(kr)
         # (ON note: an earlier port zeroed fields 1-4 of every initre-read card for Ontario, emulating the
         # KEYRDR stack smash of the stale METRIC canada/on initre.f/esin.f/dbsin.f ARRAY/KARD/LNOTBK(7)
@@ -5409,7 +5417,10 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # at (12) — the base/CA/BC declaration — and now reads every field (ont01: INVYEAR 2004, STDINFO
         # age 15, DESIGN IPTINV 11, NUMCYCLE honoured), so the emulation is gone.)
         s.control.dm_block_open && blk_stop!(s, kr, rec) && continue             # MISIN's records come through here
-        rec.status == KW_EOF && return finish(:eof)
+        if rec.status == KW_EOF
+            (kr.icl1 == 0 || inblock) && return finish(:eof)
+            switch_input!(kr, kr.icl1); kr.icl1 = 0; continue          # the end of an ADDFILE file (initre.f:146-155)
+        end
         rec.status == KW_STOP && return finish(:stop)
         kw = strip(rec.name)
         isempty(kw) && continue                      # blank-line record

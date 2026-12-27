@@ -85,7 +85,8 @@ end
 
 # NSP(species,class)(1:3): the 2-letter code and the tree class (blkdat.f of every variant; EM has NSP(9,2) = 'AF1').
 function _nsp(s, sp::Int, c::Int)::String
-    a = first(s.coef.code_alpha[sp], 2)
+    sp == 0 && return rpad(first(s.plot.stand_id, 26), 26)[23:25]          # NSP(0,1) is NPLT(23:26) (COMMON /PLTCHR/ NPLT,NSP): a PLANT card for no species
+    a = first(s.species.alpha[sp], 2)                                      # NSP, which SPCODES leaves; coef.code_alpha is JSP
     (s.variant isa EasternMontana && sp == 9 && c == 2) && return "AF1"
     return (isempty(strip(a)) ? "__" : rpad(a, 2)) * string(c)
 end
@@ -167,8 +168,9 @@ function mr_cut_comp!(s, wk3::AbstractVector{Float32}, prem2::AbstractVector{Flo
     m.comp[:tt] = _comp(s, _spsum(i -> wk3[i], s, cut), n)
     m.comp[:tv] = _comp(s, _spsum(i -> wk3[i] * t.cuft_vol[i], s, cut), n)
     m.comp[:br] = _comp(s, _spsum(i -> prem2[i] * t.bdft_vol[i], s, cut), n)
-    m.comp[:mr] = _comp(s, _spsum(i -> prem2[i] * t.merch_cuft_vol[i], s, cut), n)
-    m.comp[:sr] = _comp(s, _spsum(i -> prem2[i] * t.saw_cuft_vol[i], s, cut), n)
+    met = _metric_variant(s.variant)                                      # MCFV and SCFV stay 0 in the metric builds
+    m.comp[:mr] = _comp(s, _spsum(i -> met ? 0f0 : prem2[i] * t.merch_cuft_vol[i], s, cut), n)
+    m.comp[:sr] = _comp(s, _spsum(i -> met ? 0f0 : prem2[i] * t.saw_cuft_vol[i], s, cut), n)
     m.comp[:rt_sum] = _NO_COMP
     m.samp = _spsum(i -> t.tpa[i], s, ord)                                # SPCRES, used after TREDEL (cuts.f:1848)
     return
@@ -694,7 +696,7 @@ function mr_op_plants!(s)
         (_, idt, p) = op_get(s, i)
         ((length(p) >= 2 ? p[2] : 0f0) <= 0.001f0 || (length(p) >= 3 ? p[3] : 0f0) <= 0.001f0) && (op_del!(s, i); continue)
         k += 1; mode = true                                              # MODE=1; IPLANT(species)=1
-        k > 99 ? op_del!(s, i) : (op_done!(s, i, idt); push!(sps, unsafe_trunc(Int, p[1])))
+        k > 99 ? op_del!(s, i) : (op_done!(s, i, idt); sp = unsafe_trunc(Int, p[1]); 1 <= sp <= nspecies(s.variant) && push!(sps, sp))   # all species (0) and a group (< 0) set no IPLANT of the list
     end
     _mrep(s).e[:plants] = (mode, sort!(collect(sps)))
     return

@@ -59,7 +59,7 @@ function _fmkeydmp(s, r::KeywordRecord, kr)
 end
 
 "JSP(ISP): blank for a species slot the variant does not use (`__` here; pn, wc blkdat.f)."
-_jsp4(s, isp::Integer) = (a = rpad(first(s.species.alpha[isp], 4), 4); startswith(a, "__") ? "    " : a)
+_jsp4(s, isp::Integer) = (a = rpad(first(s.coef.code_alpha[isp], 4), 4); startswith(a, "__") ? "    " : a)
 
 """
     spkard(s, field, isp, n = 3) -> String
@@ -71,7 +71,7 @@ function spkard(s, field::AbstractString, isp::Integer, n::Int = 3)::String
     k = if isp < 0
         get(s.control.sp_group_names, -Int(isp), "")                          # KARD=NAMGRP(-ISPC)
     elseif isp > 0 && unsafe_trunc(Int, _looks_numeric(field) ? something(_g10_read(String(field)), 0f0) : 0f0) != 0
-        _jsp4(s, isp)[1:2]                                                    # CNSP(ISP)(1:2)
+        rpad(first(s.species.alpha[isp], 2), 2)                               # CNSP(ISP)(1:2)
     else
         t = uppercase(first(lstrip(field), 3)); i = findfirst('0', t)         # spdecd.f:43-59
         (isempty(t) || i !== nothing) ? "ALL" : (length(rstrip(t)) == 1 ? " " * t[1:1] : t)
@@ -1016,9 +1016,6 @@ function blk_stop!(s, kr, r)
     r.status == KW_EOF && errgro_fatal!(s, 2; irecnt = kr.record_count)
     return false
 end
-
-"NSP(I,1)(1:2): species 0 is the storage before NSP in COMMON /PLTCHR/, NPLT(23:26)."
-_nsp2(s, i::Integer) = i == 0 ? rpad(s.plot.stand_id, 26)[23:24] : _jsp4(s, i)[1:2]
 
 "A reader that takes any KODE but 0 of KEYRDR for an error (IF (KODE .NE. 0) …): a card with PARMS is FVS06 there."
 blk_bad!(s, kr, r) = blk_stop!(s, kr, r) || (r.parms_field > 0 && (errgro!(s, 6; irecnt = kr.record_count); true))
