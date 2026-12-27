@@ -452,6 +452,7 @@ mutable struct Control
     cycle_lengths::Vector{Int32}              # per-cycle period override (TIMEINT field-1); 0 = use uniform `year`  (IY pre-cumulation)
     cycleat_years::Vector{Int32}              # CYCLEAT-requested extra cycle-boundary years (calendar)              (IWORK1)
     ncycle_eff::Int32                         # effective cycle count after CYCLEAT insertions (build_cycle_schedule!) (NCYC)
+    iy_expn::Vector{Int32}                    # IY as OPEXPN saw it, once the run inserts or drops a cycle (set_cycles!); empty before that
     dg_cor2::Vector{Float32}                  # READCORD/REUSCORD large-tree DG correction terms per sp (default 1)  (COR2)
     htg_cor2::Vector{Float32}                 # READCORH/REUSCORH large-tree HTG correction terms per sp (default 1) (HCOR2)
     regh_cor2::Vector{Float32}                # READCORR/REUSCORR small-tree HTG correction terms per sp (default 1) (RCOR2)
@@ -502,6 +503,7 @@ mutable struct Control
     dm_flag::Bool                             # MISCOM DMFLAG: cleared by each MISTOE call (mistoe.f:193), set when a host
                                               # species carries mistletoe (mistoe.f:267) or MISTPINF targets a host species
                                               # (misinf.f:182, even with no trees of it); MISPRT reports when it is set
+    gradd_dg_done::Bool                       # insect_gradd! has run this cycle's FFERT and DG scaling (taken by insect_dg_done!)
     dm_mrt_defer::Bool                        # true while MORTS runs on a non-fire TRIPLING cycle: the DM mortality
                                               # (MISMRT) is then applied post-TRIPLE in the GRADD MISTOE seam instead
     # Tree-list activities (TREELIST/CUTLIST/ATRTLIST) and the OPDONE state of their per-cycle copies,
@@ -794,7 +796,7 @@ function Control()
         false, false, false, false, false, false, 1f0, false, false, false, false, false, false, false, false, nothing, Int32(0), # dbs_cutlist, dbs_climate, dbs_canprofile, dbs_strclass, dbs_calibstats, dbs_mistoe, dmrmin, mistprt_on, dbs_bm_main, dbs_bm_tree, dbs_bm_vol, dbs_bm_bkp, dbs_rd_sum, dbs_rd_detail, dbs_rd_bbmort, cutlist_capture, dbs_cutlist_mode
         false, SS_THRESH_DEFAULT,                               # strclass_on, strclass_thresh (SSTAGE)
         Int32(0), Int32(0), 5f0, 5f0, 5f0,                      # GROWTH: idg, ihtg, fint, finth, fintm (defaults)
-        zeros(Int32, MAXCY1), Int32[], Int32(0),                 # cycle_lengths(TIMEINT), cycleat_years(CYCLEAT), ncycle_eff
+        zeros(Int32, MAXCY1), Int32[], Int32(0), Int32[],        # cycle_lengths(TIMEINT), cycleat_years(CYCLEAT), ncycle_eff, iy_expn
         ones(Float32, MAXSP), ones(Float32, MAXSP), ones(Float32, MAXSP),  # dg_cor2/htg_cor2/regh_cor2 (COR2/HCOR2/RCOR2 = 1)
         false, false, false,                                     # dg_cor2_on/htg_cor2_on/regh_cor2_on (LDCOR2/LHCOR2/LRCOR2)
         false, Int32(0), Int32(0),                               # carbon_report_on, carbon_method=FFE, carbon_units=US-t/ac (FVS fminit.f defaults)
@@ -809,6 +811,7 @@ function Control()
         ScheduledActivity[], Int32(123231),                      # mistpinf (MISTPINF cards, activity 2006), dm_jran (MISRAN seed)
         Tuple{Int32,Int32,NTuple{6,Float32}}[], zeros(Float32, MAXSP, 6),   # mistpref (MISTPREF cards), prfmst (PRFMST)
         false,                                                   # dm_flag (DMFLAG)
+        false,                                                   # gradd_dg_done
         false,                                                   # dm_mrt_defer
         ListActivity[], Set{Tuple{Int,Int}}(),                   # list_acts (TREELIST/CUTLIST/ATRTLIST), list_done
         false,                                                   # dbs_atrtlist (ATRTLIDB)
@@ -960,8 +963,7 @@ mutable struct PlotData
     # OPNEW'd as a FUELFOTO (2548, 2 parms) ahead of the FUEL_* activities; EMPTY = none / already scheduled.
     ffe_fuel_photo::Vector{Float32}
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460 ISTANDDATA(51) → FUELMODL activity 2538, fmusrfm.f LUSRFM):
-    # a fixed surface fuel model (Anderson 1-13 or Scott-Burgan 101-204) that OVERRIDES the FMCFMD auto-selection
-    # for the whole run. 0 = not supplied (auto-select). Read by the FIA reader; honored in select_fuel_models.
+    # parked like the FUEL_* columns until the FFE state exists; -1 = none / already scheduled.
     fuel_model_input::Int32
     # The WRD carryover's DO 462 leaves /PLOT/ ITYPE = 3 (rd/rdcntl.f:404), over what HABTYP put there. `habitat_input` (and the
     # KODTYP / ICL5 / ICINDX that go with it) stay HABTYP's; these two say who sees the 3:
@@ -989,7 +991,7 @@ function PlotData()
         zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
         Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
-        Int32(0),                       # fuel_model_input (FVS_StandInit FUEL_MODEL; 0 = auto-select)
+        Int32(-1),                      # fuel_model_input (FVS_StandInit FUEL_MODEL; -1 = none)
         false, false, Int32(0), Int32(0),   # rd_itype3, rcon_itype3, spctrn_itype, ci_itype
         Int32(0), false, Int32(-1),     # user_forest_type, forest_type_const, forkod_model_type
     )

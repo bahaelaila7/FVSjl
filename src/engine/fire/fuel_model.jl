@@ -322,8 +322,8 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
     (u !== nothing && u.iflogic != 0) && return select_iflogic_models(s)           # FIRECALC 1 (FMCFMD2) / 2 (FM 89 from the modelled loads)
     models = _select_fuel_models_core(s, mois; fire_basis = fire_basis, actcbh = actcbh)
     (u !== nothing && !u.ldynfm && !isempty(models)) && (models = [(models[1][1], 1f0)])
-    # FMSHRUB (nc/ws/ca/oc fmcfmd.f, after FMDYN) — not on the FVS_StandInit FUEL_MODEL (LUSRFM) path, which returns first.
-    if shrub_phase > 0 && fmshrub_variant(s.variant) && !_fm_input_override(s)
+    # FMSHRUB (nc/ws/ca/oc fmcfmd.f, after FMDYN)
+    if shrub_phase > 0 && fmshrub_variant(s.variant)
         models = fmshrub!(s, year, shrub_phase, models; ldynfm = u === nothing || u.ldynfm)
     end
     return models
@@ -349,15 +349,8 @@ function fmcfmd_fmtba(s::StandState, nsp::Integer)::Vector{Float32}
     return out
 end
 
-@inline _fm_input_override(s::StandState) =
-    s.plot.fuel_model_input > 0 && (s.plot.fuel_model_input <= 14 || haskey(_SB_FUEL_MODELS, Int(s.plot.fuel_model_input)))
-
 function _select_fuel_models_core(s::StandState, mois::AbstractMatrix{Float32}; fire_basis::Bool = false,
                                   actcbh::Union{Nothing,Integer} = nothing)
-    # FVS_StandInit FUEL_MODEL override (dbsstandin.f:1081 → FUELMODL activity 2538 → fmusrfm.f LUSRFM):
-    # a fixed input fuel model burns on that model at weight 1.0 for the whole run, bypassing FMCFMD/FMCFMD2
-    # auto-selection (fmcfmd.f:107 IF(LUSRFM)RETURN). Honors the Anderson 13 and the Scott-Burgan 101-204.
-    _fm_input_override(s) && return [(Int(s.plot.fuel_model_input), 1f0)]
     eqwt = zeros(Float32, _FMD_ICLSS)
     iffeft = ffe_forest_type(s)
     # An actual SIMFIRE burns on the start-of-cycle + 1-annual-step down wood (FVS interleaves the annual

@@ -250,8 +250,8 @@ function _yardloss_in_force!(s::StandState, acts, im::Integer, yr::Int32)
 end
 
 # ICFLAGs of the cut METHODS cuts! applies (cuts.f GO TO (150,200,…) dispatch): THINAUTO 1, BTA/ATA/BBA/ABA 3-6, THINPRSC 7,
-# THINDBH 8, THINSDI 10, THINCC 11, THINHT 12, THINMIST 13, THINRDEN 14, THINPT 15, THINRDSL 16, THINQFA 17.
-const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1),
+# THINDBH 8, xSALVAGE 9 (works as THINPRSC; the tussock moth schedules it), THINSDI 10, THINCC 11, THINHT 12, THINMIST 13, THINRDEN 14, THINPT 15, THINRDSL 16, THINQFA 17.
+const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(9), Int32(10), Int32(12), Int32(14), Int32(1),
                            Int32(11), Int32(17), Int32(15), Int32(16), Int32(13))
 
 function cuts!(s::StandState; fint::Float32 = 5f0)
@@ -389,11 +389,11 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     fvscyc = Int(s.control.cycle) + 1
     acts = ScheduledActivity[a for a in sched
                              if opcycl_hit(s.control, a.year, yr, ce) || (a.icflag == Int32(1) && (a.year < 1000 ? fvscyc >= a.year : a.year < ce)) ||
-                                (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
+                                (0 < Int(a.year) < 1000 && opexpn_due(s.control, Int(a.year), yr, ce, fvscyc))]
     # opexpn.f:50-100: a base activity dated ≤ 0 (a non-blank 0 date field) is copied into EVERY cycle, dated IY(ICYC) and
     # sequenced after every original (ISEQ = its copy slot) — MEASURED FVSie_up THINBBA 0.0: thinned 2007 and 2017.
     for a in sched
-        (Int(a.year) <= 0 && a.icflag != Int32(1)) &&      # (THINAUTO's recurring clause already has it)
+        (Int(a.year) <= 0 && a.icflag != Int32(1) && opexpn_due(s.control, 0, yr, ce, fvscyc)) &&      # (THINAUTO's recurring clause already has it)
             push!(acts, ScheduledActivity(yr, a.icflag, a.params, a.aux))
     end
     # cuts.f:392-398 + :1850: any other cut method due this cycle (activities 223-237) sets LNOAUT, which suppresses THINAUTO.
@@ -511,7 +511,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true; icut = unsafe_trunc(Int32, act.params[6]))   # cuts.f:791, :797
         # each method makes its trial cut (DO 1100) on the WK4 the previous ones left; nothing is removed until DO 1700
         (ic == Int32(8) || ic == Int32(12)) ? _thindbh!(s, act) : # DBH-class / HT-class residual
-            ic == Int32(7)  ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
+            (ic == Int32(7) || ic == Int32(9)) ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
             ic == Int32(10) ? _thin_sdi!(s, act) :                     # THINSDI (Zeide target SDI)
             ic == Int32(14) ? _thin_rden!(s, act) :                    # THINRDEN (Curtis RD)
             ic == Int32(16) ? _thin_rdsl!(s, act) :                    # THINRDSL (SILVAH RD, NE only)

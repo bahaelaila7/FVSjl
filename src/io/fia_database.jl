@@ -741,13 +741,12 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             fkod != -1 ? (p.ffe_fuel_photo = Float32[ref, fkod]) : rcdset!(s, 2)   # fmphotocode.f:647-651 RCDSET 2
         end
     end
-    ffe_schedule_db_fuels!(s)
-    # FVS_StandInit FUEL_MODEL (dbsstandin.f:460): a fixed surface fuel model that FVS injects as a FUELMODL
-    # activity (fmusrfm.f LUSRFM), overriding FMCFMD auto-selection. 0/missing ⇒ auto-select (unchanged).
+    # FVS_StandInit FUEL_MODEL (dbsstandin.f:460): a FUELMODL activity (fmusrfm.f)
     if _fia_present(d, "FUEL_MODEL")
-        fm = _fia_int(d, "FUEL_MODEL", 0)
-        fm > 0 && (p.fuel_model_input = Int32(fm))
+        fm = _fia_int(d, "FUEL_MODEL", -1)
+        fm >= 0 && (p.fuel_model_input = Int32(fm))
     end
+    ffe_schedule_db_fuels!(s)
     rpt_on(s) && rpt_dbs_stand3(s, d, hcols, hard, scols, soft)
     return s
 end

@@ -2344,7 +2344,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
             a.icflag == Int32(440) || continue
             ay = Int(a.year)
             # cycle number → this cycle's year; ≤ 0 = every cycle (opexpn.f:50-100) → this cycle's year; else calendar
-            aidt = ay <= 0 ? yr0 : (0 < ay < 1000) ? (ay == icyc0 ? yr0 : -1) : ay
+            aidt = ay < 1000 ? (opexpn_due(s.control, ay, yr0, yr0 + per0, icyc0) ? (ay <= 0 ? yr0 : Int(expn_year(s.control, ay))) : -1) : ay
             (yr0 <= aidt < yr0 + per0) || continue
             key = (aidt, k)
             key > best && (best = key; val = a.params[1])

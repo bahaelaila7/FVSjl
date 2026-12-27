@@ -11,15 +11,14 @@ function act_due(s::StandState, date::Integer)::Bool
     c = s.control; cyc = Int(c.cycle)
     cs = cycle_year_at(c, cyc); ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)
     d = Int(date)
-    d <= 0 && return true                                      # a date ≤ 0 is expanded to every cycle (opexpn.f:50-80)
-    (0 < d < 1000) && return d == cyc + 1                      # cycle-number form (IY1.LE.MAXCYC)
+    d < 1000 && return opexpn_due(c, d, cs, ce, cyc + 1)        # a cycle number, or ≤ 0: every cycle (opexpn.f:40-80)
     return (cs <= d < ce) || (d < cs && cyc == 0)
 end
 
 "The activity's date as OPEXPN leaves it for the current cycle: a cycle number → that cycle's start year; a date ≤ 0 (a
 copy in every cycle, opexpn.f:50-100) → this cycle's start year IY(ICYC); else the calendar year."
 act_year(s::StandState, date::Integer)::Int =
-    Int(date) <= 0 ? Int(current_cycle_year(s)) : (Int(date) < 1000) ? cycle_year_at(s.control, Int(date) - 1) : Int(date)
+    Int(date) <= 0 ? Int(current_cycle_year(s)) : (Int(date) < 1000) ? expn_year(s.control, date) : Int(date)
 
 "OPNEW for an FFE keyword: schedule activity `code` at `date` with parameter vector `params`."
 function ffe_schedule!(s::StandState, code::Integer, date::Integer, params::AbstractVector{<:Real})
@@ -42,6 +41,7 @@ function ffe_schedule_db_fuels!(s::StandState)
     isempty(p.ffe_fuel_photo) || (ffe_schedule!(s, 2548, 1, p.ffe_fuel_photo); p.ffe_fuel_photo = Float32[])   # :1055
     isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
     isempty(p.ffe_fuel_soft) || (ffe_schedule!(s, 2553, 1, p.ffe_fuel_soft); p.ffe_fuel_soft = Float32[])
+    p.fuel_model_input >= 0 && (ffe_schedule!(s, 2538, 1, Float32[p.fuel_model_input]); p.fuel_model_input = Int32(-1))        # :1082 FUELMODL
     return nothing
 end
 
@@ -95,7 +95,7 @@ function _fmusrfm_update!(s::StandState)
             u.lusrfm = false                                     # refused: not marked done, LUSRFM off
         else
             ffe_done!(s, a); u.lusrfm = true
-            q = copy(p)
+            q = Float32[p[1:np]...]; isodd(np) && (push!(q, 1f0); np += 1)      # fmusrfm.f: the default weight is 1
             sm = 0f0
             for i in 2:2:np; q[i] <= 0f0 && (q[i] = 1f0); sm += q[i]; end
             sm = 1f0 / sm

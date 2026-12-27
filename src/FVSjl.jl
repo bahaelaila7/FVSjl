@@ -379,7 +379,7 @@ include("engine/dftm.jl")                 # Douglas-fir Tussock Moth (DFTM) — 
 include("engine/wpbr.jl")                 # White Pine Blister Rust (WPBR) — chunk 0: keyword reader + BRANN RNG + defaults (inert seam)
 include("engine/lpmpb.jl")                # Mountain Pine Beetle (LPMPB) — keyword reader + deterministic Cole rate-of-loss core (bit-exact) + gated mortality seam
 include("engine/lpmpb_lpopdy.jl")         # LPMPB LPOPDY population-dynamics path (GARBEL/SURFCE/MPBMOD epidemic) — deterministic, dump-replay validated
-include("engine/wsbwe.jl")                # Western Spruce Budworm (WSBWE) — beachhead: BWERAN RNG (bit-exact) + WSBW keyword reader (inert; defoliation effect seam deferred)
+include("engine/wsbwe.jl")                # Western Spruce Budworm: keywords (BWEIN), DEFOL, the damage model (BWECUP)
 include("engine/insects.jl")               # the GRINCR (outbreak decision) and GRADD (damage) stages of the insect models
 include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr) — beachhead: CVCW crown-area dump-replay bit-exact; report path deferred (report-only, no RNG, INERT)
 include("engine/wwpb.jl")                 # Westwide Pine Beetle (WWPB) — beachhead: BMIN output-block reader + BMRANN RNG + defaults (inert; PPE outbreak driver absent)
@@ -499,6 +499,9 @@ include("io/report_fire.jl")
 include("io/report_mistletoe.jl")
 include("io/report_econ.jl")
 include("io/report_blister.jl")
+include("io/report_dftm.jl")
+include("io/report_insects.jl")
+include("io/report_rootdis.jl")
 include("io/echo_extensions.jl")
 include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults

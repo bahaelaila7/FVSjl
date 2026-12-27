@@ -1,10 +1,6 @@
 # =============================================================================
 # Mountain Pine Beetle (LPMPB) impact model — lpmpb/*.f
 # =============================================================================
-# Fifth insect/pathogen event-extension port (after DFB/DFTM/WPBR/WWPB), and the
-# first STAND-LEVEL beetle model that is end-to-end .sum-validatable (its own
-# per-cycle MPBGO gate → MPBCUP → COLDRV/MPBDRV, uses stand ACRES, no PPE harness).
-#
 # FVS structure (lpmpb/, 54 Fortran files) — the DEFAULT "rate of loss" path:
 #   * MPBINT  (mpbint.f)  — one-time init of MPBCOM/COLCOM defaults + RNG seed
 #                           55329 (MPRANN). Ported as `mpb_defaults!`.
@@ -39,22 +35,8 @@
 #                           IE SO TT UT (+ generic). Every other variant links the
 #                           base/exmpb.f NO-OP stub (LPMPB inert there).
 #
-# VALIDATION (scratchpad/lpmpb, relinked FVSie_lpmpb oracle, g16 dump-replay):
-#   The DEFAULT deterministic COL path is BIT-EXACT (Float32) on the IE lodgepole
-#   host stand lp_on.key (MPBSTART cycle 1, POPDYN off): COLDBH START 10/10,
-#   COLMOD GREEN(NUMYRS=10) 10/10 (incl. the full 9-iteration PRNOIN^DEAD pow
-#   chain), COLMRT PRKILL 10/10, COLIND 18/18, per-record XT 18/18. Instrumented
-#   .sum data rows byte-identical to the clean relink. The end-to-end .sum-DELTA
-#   (on−off) is CORNERED by the IE #206 growth straddle: the COL math is exact on
-#   equal inputs; the absolute START/DBH it bins scale with the straddling cyc-1
-#   growth (mirrors the DFB verdict).
-#
-# DETERMINISTIC vs STOCHASTIC split:
-#   DETERMINISTIC (dump-replay bit-exact): COLIND, COLDBH, COLMOD (default
-#       IBOUSE=0), COLMRT, MPBER, and the MANUAL/MPBSTART gate (OPFIND 555).
-#   STOCHASTIC (MPRANN realization): only the RANSTART stand-inclusion draw in
-#       MPBGO (MPRANN < PROTBK, MPOTPR probability). The COL mortality itself is
-#       fully deterministic once the outbreak fires.
+# Compared with the program built from today's lpmpb/ (test/fixtures/insects/build_reference.sh); POPDYN with the repairs of
+# docs/patches/insects_mpb_popdyn.patch. See docs/FVS_SOURCE_BUGS.md, "Insect models".
 #
 # Float32 discipline: LPMPB's Fortran is REAL. Every result here is Float32 so the
 # port is bit-identical to the oracle (the 0.005454154 BAF, accumulation order,
@@ -89,12 +71,22 @@ Base.@kwdef mutable struct MpbinOnly
     ng::Int = 2; dst::Vector{Float32} = Float32[3000, 500, 500]; strp::Float32 = 0.95f0
     incrs::Int = 10
     tafac::Float32 = 1.7f0; tamax::Float32 = 3f0; tamin::Float32 = 1.7f0; tatol::Float32 = 0.2f0
-    nepiyr::Int = 0
+    nepiyr::Int = 0; lsadlp::Bool = false; graph::Bool = true       # NEPIYR, LSADLP, MPBGRF
+    on::Set{Int} = Set{Int}()                                       # the options read (LPS, LDC, LAGG, LREP, .NOT.LCRES)
     yr::Dict{Int,Vector{Float32}} = Dict{Int,Vector{Float32}}()     # the thirty-year arrays (PSPF, DCPF, …) by option number
+end
+
+"The points of POPDYN's plot (PT.F77 and unit 20), report_insects.jl."
+Base.@kwdef mutable struct MpbPlot
+    nvar::Int = 0; letters::String = "*\$BDAEXP"
+    groups::Vector{Tuple{UnitRange{Int},Union{Nothing,Tuple{Float32,Float32}}}} = []
+    rows::Vector{Tuple{Float32,Vector{Float32}}} = []
+    old::Vector{Float32} = zeros(Float32, 10); oldx::Float32 = 0f0
 end
 
 "The records of eight values (8F10.0) an MPBIN keyword takes, field 1 of them: each is echoed as it is read (mpbin.f, e.g. :131-145)."
 function _mpb_years!(s, kr, r, m, n::Int, label::Int, x0::Float32)
+    push!(m.kw.on, n)
     r.values[1] <= 0f0 && return
     xe(s, :mpbin, label, r.name)
     x = get!(() -> fill(x0, 30), m.kw.yr, n)
@@ -114,7 +106,7 @@ const MPBIN_TABLE = ["END", "PSFOUND", "DCFOUND", "INVMORT", "MANSTART", "MPBSTA
 mutable struct MpbState <: AbstractMpbState
     active::Bool            # LMPB1
     debug::Bool             # DEBUIN
-    lpopdy::Bool            # LPOPDY — false=Cole rate-of-loss (default), true=the MPBDRV/MPBMOD population-dynamics epidemic (ported: src/engine/lpmpb_lpopdy.jl, bit-exact vs FVSie_lpmpb)
+    lpopdy::Bool            # LPOPDY — false=Cole rate-of-loss (default), true=the MPBDRV/MPBMOD epidemic (lpmpb_lpopdy.jl)
     ibouse::Int32           # IBOUSE — 0 (default) simple Q, 1 Bousfield-bounded Q
     nclass::Int32           # NCLASS — requested classes (default 10)
     mpmxyr::Int32           # MPMXYR — max years in projection (default 10)
@@ -137,8 +129,8 @@ mutable struct MpbState <: AbstractMpbState
     go::Bool                # LMPBGO — this cycle's outbreak decision (MPBGO, grincr.f:413)
     greinf::Vector{Float32} # GREINF — infested live trees by class (MPSDLP, INVMORT)
     kw::MpbinOnly           # what MPBIN stores and only its echo and the population-dynamics model read
-    odg::Vector{Float32}    # MPSVDG (mpgr.f) — the pre-growth DG per tree record, saved each cycle
-                            # BEFORE diameter_growth! overwrites diam_growth; MPGR's ODG for the TA resistance.
+    pop::Any                # the population-dynamics epidemic (MpbPop, lpmpb_lpopdy.jl)
+    out::InsectRpt
 end
 
 """
@@ -173,22 +165,9 @@ function mpb_defaults!()
         false,          # go
         zeros(Float32, 10),   # greinf
         MpbinOnly(),
-        Float32[],      # odg (MPSVDG pre-growth DG save)
+        MpbPop(),
+        InsectRpt(),
     )
-end
-
-"""
-    mpb_svdg!(s) — MPSVDG (mpgr.f ENTRY): save the pre-growth DG per tree record into `m.odg`
-before `diameter_growth!` overwrites `diam_growth` with the projected DG. Called at grow-cycle
-start when an LPOPDY MPB block is active; MPGR later uses this as ODG for the TA resistance.
-"""
-function mpb_svdg!(s::StandState)
-    m = s.mpb
-    (m === nothing || !m.active || !m.lpopdy) && return nothing
-    t = s.trees; n = t.n
-    resize!(m.odg, n)
-    @inbounds for i in 1:n; m.odg[i] = t.diam_growth[i]; end
-    return nothing
 end
 
 # -----------------------------------------------------------------------------
@@ -247,13 +226,16 @@ cycle-1 mortality delta matches the FVSie_lpmpb oracle (test_lpmpb_damage.jl). T
 mortality tree → CURRMR split (mpsdlp.f:500, GROSPC/FINT-adjusted) is not yet separated out;
 loadable-stand attacked trees are live. CURRMORT keyword `currmr` still drives the other branch.
 """
-function mpb_colmod(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
+mpb_colmod(start::Vector{Float32}, numyrs::Int; kw...) = mpb_colrun(start, numyrs; kw...).green
+
+"The run behind `mpb_colmod`: GREEN, DEAD, TGREEN, TDEAD, DTOTAL and whether it reached NUMYRS (only then is MPBTPAK set)."
+function mpb_colrun(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
                     zinmor::Vector{Float32}=MPB_ZINMOR0, prnoin::Vector{Float32}=MPB_PRNOIN0,
                     icyc::Int=0, lcurmr::Bool=false, linvmr::Bool=false,
                     currmr::Vector{Float32}=zeros(Float32,10),
-                    greinf::Vector{Float32}=zeros(Float32,10),
-                    tdead_out::Union{Nothing,Vector{Float32}}=nothing)
+                    greinf::Vector{Float32}=zeros(Float32,10))
     numyrs < 1 && (numyrs = 1)
+    dtotal = 0f0; done = true
     DEAD  = zeros(Float32, numyrs, 10)
     GREEN = zeros(Float32, numyrs, 10)
     TDEAD  = zeros(Float32, numyrs)
@@ -262,6 +244,7 @@ function mpb_colmod(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
     gi = use_curr ? copy(greinf) : greinf     # COLCOM GREINF is mutated in place
     @inbounds for i in 1:10
         if use_curr
+            dtotal = dtotal + currmr[i]
             if start[i] * zinmor[i] > gi[i] + currmr[i]
                 gi[i] = start[i] * zinmor[i] - currmr[i]
             end
@@ -276,7 +259,7 @@ function mpb_colmod(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
         TGREEN[1] += GREEN[1,i]
     end
     @inbounds for k in 2:numyrs
-        (TDEAD[k-1] <= 0.0005f0 || TGREEN[k-1] <= 0.0005f0) && break
+        (TDEAD[k-1] <= 0.0005f0 || TGREEN[k-1] <= 0.0005f0) && (done = false; break)
         for j in 1:10
             pnew = prnoin[j]
             if ibouse == 1
@@ -295,11 +278,7 @@ function mpb_colmod(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
         end
         TDEAD[k] += TDEAD[k-1]
     end
-    # COLCOM TDEAD(1:10), zeroed by COLDBH (coldbh.f:44): the years past NUMYRS or past an early stop stay 0
-    if tdead_out !== nothing
-        fill!(tdead_out, 0f0); for k in 1:min(numyrs, length(tdead_out)); tdead_out[k] = TDEAD[k]; end
-    end
-    return GREEN
+    return (green = GREEN, dead = DEAD, tgreen = TGREEN, tdead = TDEAD, dtotal = dtotal, done = done)
 end
 
 # -----------------------------------------------------------------------------
@@ -479,20 +458,7 @@ OPNEW/OPCYCL date matching: `IDT==0` every cycle; `0<IDT<1000` a 1-based cycle;
 so the outbreak fires purely on this scheduled test. (RANSTART's stochastic branch —
 the MPRANN < PROTBK draw — is handled separately in `mpb_go!`/`mpb_cup!`, not here.)
 """
-function mpb_outbreak_due(m::MpbState, s::StandState)::Bool
-    isempty(m.outbreak_years) && return false
-    fvscyc = Int(s.control.cycle) + 1
-    cyc0 = Int(s.control.cycle)
-    cs = cycle_year_at(s.control, cyc0)
-    ce = cycle_year_at(s.control, cyc0 + 1); ce <= cs && (ce = cs + 1)
-    @inbounds for m0 in m.outbreak_years
-        mi = Int(m0)
-        mi == 0 && return true
-        (0 < mi < 1000) && mi == fvscyc && return true
-        (mi >= 1000) && (cs <= mi < ce) && return true
-    end
-    return false
-end
+mpb_outbreak_due(m::MpbState, s::StandState)::Bool = dfb_activity_due(m.outbreak_years, s)
 
 # -----------------------------------------------------------------------------
 # MPSDLP (fvs.f:173), MPBGO (grincr.f:413, before growth) and MPBCUP (gradd.f:63, after TRIPLE).
@@ -500,24 +466,36 @@ end
 """
     mpb_sdlp!(s)
 
-FVS `MPSDLP` with INVMORT: the inventory records carrying damage 2 with severity 3 (MPBDAM: any species, live records then dead) set
-GREINF (live, PROB) and CURRMR (dead, `(PROB/GROSPC)/(FINT/FINTM)`) by size class. No flagged record leaves both alone.
+FVS `MPSDLP`: the surface of the dead lodgepole records and of the records carrying damage 2 with severity 3 (MPBDAM: any species) goes to
+SADLPP unless PARTIAL gave it; with INVMORT those damaged records set GREINF (live, PROB) and CURRMR (dead, `(PROB/GROSPC)/(FINT/FINTM)`)
+by size class and are listed. No damaged record leaves both alone.
 """
 function mpb_sdlp!(s::StandState)
     m = s.mpb
-    (m === nothing || !m.active || !m.linvmr) && return nothing
-    t = s.trees
-    hit = Int[i for i in 1:(t.n + t.ndead) if any(k -> t.damage[k, i] == 2 && t.damage[k+1, i] == 3, (1, 3, 5))]
-    isempty(hit) && return nothing
+    (m === nothing || !m.active) && return nothing
+    t = s.trees; prob(i) = i > t.n ? dead_prob(s, i, t.n) : t.tpa[i]
+    dead = t.n+t.ndead:-1:t.n+1                       # IREC2..MAXTRE: the last record read first
+    hit = Int[i for i in Iterators.flatten((1:t.n, dead)) if any(k -> t.damage[k, i] == 2 && t.damage[k+1, i] == 3, (1, 3, 5))]
+    if !m.kw.lsadlp
+        e = m.pop; lp = mpb_idxlp(s.variant)
+        for i in dead; t.species[i] == lp && (e.sadlpp = e.sadlpp + mpb_surflp(t.dbh[i]) * prob(i)); end
+        for i in hit; e.sadlpp = e.sadlpp + mpb_surflp(t.dbh[i]) * prob(i); end
+    end
+    (!m.linvmr || isempty(hit)) && return nothing
     fill!(m.currmr, 0f0); fill!(m.greinf, 0f0)
+    rows = Tuple{Int,Float32,Int,Float32,String}[]
     @inbounds for i in hit
         k = mpb_colind(t.dbh[i])
         if i > t.n
-            m.currmr[k] += (t.tpa[i] / s.plot.gross_space) / (s.control.growth_fint / s.control.growth_fintm)
+            p = (prob(i) / s.plot.gross_space) / (s.control.growth_fint / s.control.growth_fintm)
+            m.currmr[k] += p
+            push!(rows, (t.tree_id[i], t.dbh[i], k, p, "DEAD"))
         else
             m.greinf[k] += t.tpa[i]
+            push!(rows, (t.tree_id[i], t.dbh[i], k, t.tpa[i], "INFEST"))
         end
     end
+    m.kw.ldam && mpb_damage_table!(s, m, rows)
     return nothing
 end
 
@@ -525,7 +503,7 @@ end
     mpb_go!(s)
 
 FVS `MPBGO` on the cycle-start list: MPBER's minimum conditions, the outbreak probability (MPBPROB, EVSET4(6)), then the decision `m.go`:
-an outbreak scheduled this cycle (activity 555) or, with RANSTART, an MPRANN draw below the probability.
+an outbreak scheduled this cycle (activity 555), an epidemic of POPDYN going on, or, with RANSTART, an MPRANN draw below the probability.
 Reads the IND1/ISCT of the caller's `species_sort!`.
 """
 function mpb_go!(s::StandState)
@@ -534,48 +512,58 @@ function mpb_go!(s::StandState)
     m.go = false
     idxlp = mpb_idxlp(s.variant)
     idxlp == 0 && return nothing
+    r = m.out; e = m.pop; icyc = Int(s.control.cycle) + 1; yr = Int(cycle_year_at(s.control, icyc - 1))
+    r.prob[icyc] = m.lepi ? m.epiprb : 0f0
     ev_unset4!(s, 4)                                       # mpbgo.f:65 EVUST4(4)
     t = s.trees
     lpidx = insect_sp_records(s, idxlp)
-    r = mpb_er(t.dbh[lpidx], t.tpa[lpidx], s.plot.basal_area)
-    r.noer || return nothing
-    icyc = Int(s.control.cycle) + 1
-    protbk = m.lepi ? m.epiprb :
-             mpb_mpotpr(r.pbalpp, s.plot.relative_density, mpb_lp_ccf(s, idxlp), r.a45dbh, r.cntlp,
-                        Int(m.istdt), icyc, Int(cycle_year_at(s.control, icyc - 1))) * m.prbscl
+    er = mpb_er(t.dbh[lpidx], t.tpa[lpidx], s.plot.basal_area)
+    due = mpb_outbreak_due(m, s)
+    if !er.noer
+        due && ins_w(s, r, m.debug, "(/,'********   WARNING:  A REQUESTED MOUNTAIN PINE BEETLE OUTBREAK CAN NOT BE SIMULATED.')")
+        e.yr > 0 && m.kw.graph && mpb_plot_report!(s, m)
+        return nothing
+    end
+    due && op_find!(s, 555) > 0 && op_done!(s, 1, yr)
+    e.nlp = length(lpidx); m.lpopdy && (e.tprob = _dftm_tprob(s))
+    m.lepi || (r.prob[icyc] = mpb_mpotpr(er.pbalpp, s.plot.relative_density, mpb_lp_ccf(s, idxlp), er.a45dbh, er.cntlp,
+                                         Int(m.istdt), icyc, yr) * m.prbscl)
+    protbk = r.prob[icyc]
     ev_set4!(s, 6, protbk)
-    m.go = mpb_outbreak_due(m, s) || (m.lranst && mpb_rand!(m) < protbk)
-    m.go && mpb_svdg!(s)
+    if due || e.yr > 0
+        m.go = true
+    elseif m.lranst && mpb_rand!(m) < protbk
+        m.go = true
+        op_add!(s, yr, 555, yr)
+    end
+    r.work[icyc] = m.go
+    m.go && m.lpopdy && mpb_svdg!(s)
     return nothing
 end
 
 """
     mpb_cup!(s, prob, wk2, fint)
 
-FVS `MPBCUP` on the post-TRIPLE list at full PROB: COLDRV (COLDBH → COLMOD → COLMRT), the Cole rate-of-loss model, or with POPDYN
-(rejected by default, `disabled_insect_keywords`) the population-dynamics model MPBDRV.
+FVS `MPBCUP` on the post-TRIPLE list at full PROB: COLDRV (COLDBH, COLMOD, COLMRT), the Cole rate-of-loss model, or with POPDYN the
+population-dynamics model MPBDRV.
 """
 function mpb_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVector{Float32}, fint::Real)
     m = s.mpb::MpbState
+    m.lpopdy && (ev_set4!(s, 4, mpb_drv!(s, prob, wk2)); return nothing)          # mpbmod.f:688-698 MPBTPAK
     t = s.trees
     lpidx = insect_sp_records(s, mpb_idxlp(s.variant))
-    if m.lpopdy
-        n0 = length(m.odg)                                 # MPSVDG saved the untripled DG; TRIPLE copies it to the parts
-        odg = Float32[m.odg[i <= n0 ? i : (i - n0 + 1) ÷ 2] for i in lpidx]
-        bark = Float32[variant_bratio(s, t.species[i], t.dbh[i], t.height[i]) for i in lpidx]
-        ta = mpb_lpopdy_ta(mpb_mpgr(t.diam_growth[lpidx], odg, prob[lpidx], t.crown_ratio[lpidx], bark, t.dbh[lpidx]; scale = 1.0f0))
-        tmmpb = mpb_lpopdy!(t, prob, wk2, lpidx, ta, s.plot.elevation, m.forlat)
-        tmmpb === nothing || ev_set4!(s, 4, tmmpb)         # mpbmod.f:688-698 — MPBTPAK
-        return nothing
-    end
     start = mpb_coldbh_start(t.dbh[lpidx], prob[lpidx])
     numyrs = max(1, min(Int(m.mpmxyr), round(Int, fint), 10))
-    tdead = zeros(Float32, 10)
-    green = mpb_colmod(start, numyrs; ibouse = Int(m.ibouse), zinmor = m.zinmor, prnoin = m.prnoin,
-                       icyc = Int(s.control.cycle) + 1, lcurmr = m.lcurmr, linvmr = m.linvmr, currmr = m.currmr,
-                       greinf = m.greinf, tdead_out = tdead)
-    ev_set4!(s, 4, tdead[10])                              # colmod.f:176 EVSET4(4,TDEAD(10)) — MPBTPAK
-    mpb_colmrt!(wk2, prob, t.dbh, lpidx, mpb_prkill(start, @view green[numyrs, :]))
+    k = mpb_colrun(start, numyrs; ibouse = Int(m.ibouse), zinmor = m.zinmor, prnoin = m.prnoin,
+                   icyc = Int(s.control.cycle) + 1, lcurmr = m.lcurmr, linvmr = m.linvmr, currmr = m.currmr, greinf = m.greinf)
+    k.done && ev_set4!(s, 4, numyrs < 10 ? 0f0 : k.tdead[10])                      # colmod.f:176 EVSET4(4,TDEAD(10)) — MPBTPAK
+    prkill = mpb_prkill(start, @view k.green[numyrs, :])
+    if rpt_on(s) || m.out.xio !== nothing
+        vol = zeros(Float32, 10)
+        for j in lpidx; c = mpb_colind(t.dbh[j]); vol[c] = vol[c] + prkill[c] * prob[j] * t.cuft_vol[j]; end
+        mpb_col_tables!(s, m, prob, start, k, numyrs, vol)
+    end
+    mpb_colmrt!(wk2, prob, t.dbh, lpidx, prkill)
     return nothing
 end
 
@@ -612,6 +600,7 @@ population-dynamics keywords have no effect on the Cole rate-of-loss mortality.
 function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
     s.mpb === nothing && (s.mpb = mpb_defaults!())
     m = s.mpb; q = m.kw
+    m.out.note = !kr.insect_note; kr.insect_note = true            # mpbin.f:59 TXNOTE
     set4!(x, r) = for i in 1:7; r.present[i] && (x[i] = r.values[i]); end
     e(n, l...) = xe(s, :mpbin, n, l...)
     while true
@@ -659,8 +648,9 @@ function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
             p[1] && (q.amp1 = v[1]); p[2] && (q.amp2 = v[2]); e(2540, nm, q.amp1, q.amp2)
         elseif n == 16; _mpb_years!(s, kr, r, m, n, 2620, 0f0)      # ACTSRF
         elseif n == 17; p[1] && (q.critad = v[1]); e(2760, nm, q.critad)
-        elseif n == 18                                              # MPBECHO: a file-name record (the file itself is not written)
+        elseif n == 18                                              # MPBECHO: a file-name record
             f = eof(kr.io) ? "" : readline(kr.io)
+            m.out.xio = IOBuffer(); m.out.xpath = isempty(strip(f)) ? "MPBOUT" : String(strip(f))
             e(2830, nm, rpad(isempty(strip(f)) ? "MPBOUT" : f, 80)[1:80])
         elseif n == 19; p[1] && (q.strbug = v[1]); e(2940, nm, q.strbug)
         elseif n == 20; p[1] && (q.hs = v[1]); e(3040, nm, q.hs)
@@ -675,7 +665,6 @@ function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
         elseif n == 24; p[1] && (q.strp = v[1]); e(3440, nm, q.strp)
         elseif n == 25; p[1] && (q.incrs = _ifix(v[1])); e(3540, nm, q.incrs)
         elseif n == 26                                              # POPDYN
-            s.control.insects_all || (errgro!(s, 11); continue)     # rejected: disabled_insect_keywords
             e(3640, nm); m.lpopdy = true
         elseif n == 27                                              # NOPOPDYN
             e(3740, nm)
@@ -684,6 +673,7 @@ function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
             e(m.ibouse == 1 ? 3741 : 3742)
             m.lpopdy = false
         elseif n == 28                                              # AGGTHRES
+            p[1] ? push!(q.on, 28) : delete!(q.on, 28)              # LCRES
             p[1] && (q.tafac = v[1]); p[2] && (q.tamax = v[2]); p[3] && (q.tamin = v[3]); p[4] && (q.tatol = v[4])
             e(3840, nm, q.tafac, q.tamax, q.tamin, q.tatol)
         elseif n == 29                                              # CURRMORT
@@ -696,7 +686,7 @@ function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
         elseif n == 30                                              # EPIPROB: a blank field is 0
             0f0 <= v[1] <= 1f0 || continue
             m.lepi = true; m.epiprb = v[1]; e(4040, nm, m.epiprb)
-        elseif n == 31; e(4140, nm)                                 # MPBGRF
+        elseif n == 31; e(4140, nm); q.graph = true                                 # MPBGRF
         elseif n == 32; e(4240, nm); m.debug = false                # NODEBUG
         elseif n == 33                                              # QVALUES
             set4!(m.prnoin, r)
@@ -706,13 +696,14 @@ function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
             set4!(m.zinmor, r)
             mpb_trailing_record!(s, kr, m.zinmor) || break
             e(4420, nm, m.zinmor...)
-        elseif n == 35; e(4540, nm)                                 # NOMPBGRF
+        elseif n == 35; e(4540, nm); q.graph = false                                 # NOMPBGRF
         elseif n == 36; _mpb_years!(s, kr, r, m, n, 4620, 10f0)     # PSDBHLIM
         elseif n == 37; _mpb_years!(s, kr, r, m, n, 4720, 0f0)      # PSPKILL
         elseif n == 38; _mpb_years!(s, kr, r, m, n, 4820, 0f0)      # DCPKILL
         elseif n == 39; p[1] && (m.forlat = v[1]); e(4940, nm, m.forlat)
         elseif n == 40                                              # PARTIAL
             p[1] && (q.nepiyr = _ifix(v[1]))
+            q.lsadlp = q.nepiyr > 0 && p[2]; q.lsadlp && (m.pop.sadlpp = v[2])
             e(5040, nm, q.nepiyr)
             q.nepiyr > 0 && p[2] ? e(5060, v[2]) : e(5080)
         end

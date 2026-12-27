@@ -307,7 +307,7 @@ function ak_esxcsh(sp::Int, xsite::Float32)::Float32
 end
 
 
-_ak_act_date(s::StandState, a) = (0 < Int(a.year) < 1000) ? Int(cycle_year_at(s.control, Int(a.year) - 1)) : Int(a.year)
+_ak_act_date(s::StandState, a) = (0 < Int(a.year) < 1000) ? Int(expn_year(s.control, a.year)) : Int(a.year)
 # OPFIND "this cycle": dates in [IY(ICYC), IY(ICYC+1)); cycle 1 also collects any earlier (pre-inventory) date.
 @inline _ak_in_cycle(d::Integer, icyc::Integer, year::Integer, next_year::Integer) =
     (icyc == 1 ? d < next_year : year <= d < next_year)

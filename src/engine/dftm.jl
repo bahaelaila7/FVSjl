@@ -1,72 +1,19 @@
 # =============================================================================
 # Douglas-fir Tussock Moth (DFTM) defoliator model — dftm/*.f
 # =============================================================================
-# Second port of the FVS insect/pathogen event-extension family (after DFB).
-# UNLIKE DFB (a stochastic-draw + WK2-mortality model), DFTM is a full
-# differential-equation *defoliator* population model: an upper (regional) and
-# lower (tree-class) module of coupled G/F state equations integrated over a
-# fixed 5-year outbreak base period, feeding percent-defoliation → foliage
-# biomass → growth-loss + top-kill + mortality back into the FVS treelist.
+# A defoliator population model: an upper (regional) and a lower (tree class) module of coupled state equations, integrated over an outbreak
+# of 5 years, give the percentage of branches defoliated; from that follow growth loss, top-kill and mortality of the tree records.
 #
-# FVS structure (dftm/, 31 files):
-#   * DFTMIN  (dftmin.f)  — the DFTM keyword-block reader (keywds.f option 7,
-#                           analogous to DFB=100). 45 sub-keywords → the TMCOM1
-#                           /UPPER/LOWER/TMEGGS commons. Ported as `kw_dftmin!`.
-#   * TMINIT  (tminit.f + tminit{ec,em,so,tt}.f) — per-stand init of the DFTM
-#                           defaults (the B0/R0/B1 model-coefficient arrays, egg
-#                           allocations, biomass params, IDFCOD/IGFCOD species
-#                           codes). The variant files differ ONLY in IGFCOD
-#                           (grand-/white-fir species number). Ported as
-#                           `dftm_defaults!` + `dftm_igfcod`.
-#   * TMRANN  (tmrann.f)  — the model's OWN Lehmer/MINSTD LCG: S1 = mod(16807·S0,
-#                           2147483647); u = S1/2^31. Seed default 55329 (odd).
-#                           IDENTICAL algorithm to DFB's DFBRAN. Entry TMRNSD
-#                           reseeds (forces odd). Ported as `dftm_rand!` /
-#                           `dftm_seed!`. NEVER FFI'd.
-#   * DFTMGO  (dftmgo.f)  — per-cycle outbreak gate (grincr.f:402): TMOTPR prob,
-#                           OPGET2(810/811) activity match, ITMETH branch
-#                           (1=MANSTART deterministic / 2=CRTSTART prob>0.5 /
-#                           3=RANSTART TMRANN<prob), LDF/LGF host presence, then
-#                           INSCYC forces a 5-yr (TMBASE) cycle. Sets L=go.
-#   * TMOTPR  (tmotpr.f)  — DETERMINISTIC stand-outbreak conditional probability
-#                           (3 IPRBMT methods: Heller elev/slope/aspect/topo/
-#                           crown; Mika-Moore topo/BA/%GF/ash). Ported as
-#                           `dftm_otpr` (pure, unit-tested; NOT engine-wired).
-#   * TMSCHD  (tmschd.f)  — RANSCHED/MANSCHED regional-outbreak auto-scheduler
-#                           (TMOPS → TMSCHD, before the cycle loop).
-#   * TMCOUP  (tmcoup.f, 33 KB) — the coupler (gradd.f:103): classifies host
-#                           trees into DFTM size/foliage classes, runs DFTMOD,
-#                           maps percent-defoliation → growth-loss + mortality.
-#   * DFTMOD  (dftmod.f)  — the population-dynamics integrator: for each phase
-#                           K(1..3) and tree class, G0COMP/Z1COMP/GFCOMP/Y1COMP/
-#                           Y0COMP advance the X0/X1 state vectors (10 sub-steps),
-#                           accumulating DPCENT percent-branch-defoliation.
-#   * g0comp/gfcomp/y0comp/y1comp/z1comp/uv1/uv2/dfole8 — the G/F/Y function
-#                           kernels of the integrator.
-#   * tmbmas/tmbchl/biomas — foliage-biomass assignment (4 IBMTYP methods).
-#   * garbel/grclas/grpsum/redist/tmdam/g0comp — classification, redistribution,
-#                           damage-code tagging, reporting.
-#   * tminitec/em/so/tt.f — variant IGFCOD tables (EC=6, EM=9, SO=12, TT=9,
-#                           base/IE/BM/UT=4).
+#   * DFTMIN  (dftmin.f)  the DFTM keyword block (keywds.f option 7): `kw_dftmin!`
+#   * TMINIT  (tminit.f, tminit{ec,em,so}.f, tminittt.f) the defaults, which differ only in the grand fir code IGFCOD: `dftm_defaults!`
+#   * TMRANN  (tmrann.f)  the model's own generator (seed 55329): `dftm_rand!`, `dftm_seed!`
+#   * TMSCHD, DFTMGO, INSCYC, TMOTPR  schedule, decision, 5-year cycle and outbreak probability
+#   * TMCOUP  (tmcoup.f, gradd.f:103) classes, egg masses, DFTMOD, damage: `dftm_cup!`
+#   * DFTMOD with G0COMP, Z1COMP, GFCOMP, Y1COMP, Y0COMP, UV1, UV2, DFOLE8: `dftmod!`
+#   * TMBMAS, TMBCHL  foliage biomass and egg masses; GARBEL, GRCLAS, GRPSUM, REDIST  classes (`garbel!` in insects.jl)
 #
-# LINKAGE: like DFB, NO shipped binary runs DFTM — every FVS*_buildDir links the
-# base/exdftm.f NO-OP stub (its entries TMINIT/DFTMIN/DFTMGO/TMCOUP/TMOPS/…
-# all RETURN). A DFTM oracle must be relinked = a variant's .o set with the real
-# dftm/*.o swapped in for exdftm.o (see scratchpad/dftm/build_ie_dftm.sh).
-#
-# THIS PORT (chunk 0 — keyword reader + RNG, reader and generator):
-#   * `kw_dftmin!`  — faithful DFTMIN block reader → `s.dftm` (DftmState).
-#   * `dftm_rand!` / `dftm_seed!` — the TMRANN LCG + TMRNSD reseed (bit-exact).
-#   * `dftm_defaults!` — TMINIT defaults; `dftm_igfcod` variant crosswalk.
-#   * `dftm_otpr`  — the deterministic TMOTPR outbreak probability (ported +
-#                    unit-tested; NOT engine-wired — awaits the DFTMGO seam).
-#   NO per-cycle engine seam is wired: a stand carrying a DftmState projects
-#   BYTE-IDENTICALLY to one without DFTM (validated by the full FVSjl suite +
-#   the relinked FVSie_dftm oracle running DFTM-off ≡ stock). The population
-#   dynamics (TMCOUP/DFTMOD) are the next, much larger, chunk.
-#
-# Float32 discipline: DFTM's Fortran is REAL (Float32). Coefficient arrays and
-# every ported arithmetic result are Float32 to stay bit-identical to the oracle.
+# No FVS program links the model since 2018, and today's sources cannot (inscyc.f calls a routine that is gone). It is compared
+# with programs built from dftm/ with the repairs of docs/patches/insects_dftm.patch (docs/FVS_SOURCE_BUGS.md, "Insect models").
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -167,13 +114,17 @@ mutable struct DftmState <: AbstractDftmState
     # --- TMRANN LCG state (COMMON in tmrann.f) ---
     rng_s0::Float64      # S0 — current generator state (double, exact mod)
     rng_ss::Float32      # SS — the reseed default (TMRNSD LSET=false resets to it)
-    # --- per-cycle predict→gradd carry (the TMBMAS→TMCOUP seam handoff) ---
-    cyc_go::Bool                 # LTMGO — an outbreak fired in THIS cycle's predict phase (DFTMGO)
-    cyc_ldf::Bool                # LDF after DFTMGO host-threshold gate (may drop below the keyword request)
-    cyc_lgf::Bool                # LGF after DFTMGO host-threshold gate
-    cyc_naclas::NTuple{2,Int32}  # NACLAS — actual DF/GF class counts this cycle (MIN0(count, NCLAS))
-    cyc_fbioms::Vector{Float32}  # FBIOMS — per-record nominal-branch foliage biomass (TMBMAS, record-indexed)
-    cyc_pcnewf::Vector{Float32}  # PCNEWF — per-record %-new-foliage (TMBMAS, record-indexed)
+    # --- the run ---
+    acts::Vector{Tuple{Int,Int,Bool}}    # the 810 (MANSCHED) and 811 (RANSCHED) activities: year, code, done or deleted
+    tmprb::Vector{Float32}       # TMPRB(cycle), TMYRS(cycle), TMWORK(cycle): outbreak probability, regional outbreak year, simulated?
+    tmyrs::Vector{Int}
+    tmwork::Vector{Bool}
+    cyc_go::Bool                 # LTMGO
+    naclas::NTuple{2,Int}        # NACLAS
+    fbioms::Vector{Float32}      # FBIOMS, PCNEWF by record
+    pcnewf::Vector{Float32}
+    rseed::Float32               # RANNSEED as read
+    out::InsectRpt               # JODFTM, copied into the main report by TMOUT, and DFTMECHO's file
 end
 
 """
@@ -202,8 +153,8 @@ function dftm_defaults!(variant)
         copy(DFTM_B0_DEFAULT), copy(DFTM_R0_DEFAULT), copy(DFTM_B1_DEFAULT),
         Int32[],                                # mansched_years
         Float64(DFTM_DEFAULT_SEED), DFTM_DEFAULT_SEED,     # rng_s0, rng_ss
-        false, true, true, (Int32(0), Int32(0)),          # cyc_go, cyc_ldf, cyc_lgf, cyc_naclas
-        Float32[], Float32[],                             # cyc_fbioms, cyc_pcnewf
+        Tuple{Int,Int,Bool}[], zeros(Float32, MAXCYC), zeros(Int, MAXCYC), fill(false, MAXCYC),
+        false, (0, 0), Float32[], Float32[], 0f0, InsectRpt(),
     )
 end
 
@@ -220,7 +171,8 @@ Returns the base default (4) for variants without a specific table.
 """
 function dftm_igfcod(variant)::Int
     variant isa EastCascades  && return 6
-    variant isa Teton         && return 9
+    (variant isa Teton || variant isa EasternMontana) && return 9
+    variant isa SouthCentralOregon && return 12
     return 4
 end
 
@@ -336,9 +288,7 @@ can actually run on each host and how many DFTM tree-classes to build:
 * `L = LDF .OR. LGF` — the overall go/no-go (a false `L` is the "outbreak can not
   be simulated" warning). `NACLAS(k) = MIN(count, NCLAS(k))` when host k is on.
 
-DETERMINISTIC (no TMRANN draw): validated by g16 dump-replay against the relinked
-`FVSie_dftm` (`DBGGO*` dumps). NOT engine-wired — awaits the DFTMGO/TMBMAS/TMCOUP
-seam that supplies the per-record host `PROB` from the FVSjl treelist.
+No TMRANN draw.
 """
 function dftm_go_gate(df_probs::AbstractVector{Float32}, gf_probs::AbstractVector{Float32};
                       ldf::Bool = true, lgf::Bool = true,
@@ -522,188 +472,109 @@ end
 """
     kw_dftmin!(s, rec, kr)
 
-Parse the `DFTM … END` block (dftm/dftmin.f). Faithfully sets the TMCOM1/UPPER/
-LOWER/TMEGGS-equivalent state on `s.dftm` and consumes sub-keyword records up to
-`END`, exactly as FVS `DFTMIN` does. The block is entered by the top-level DFTM
-keyword (keywds option 7), which FVSjl rejects with FVS11 as live does unless
-`with_disabled_insects` is on; there dftm_predict!/dftm_apply! run the outbreak.
-
-Sub-keywords ported (state-setting): END, REPORT, DATELIST(report-only), NODFRUN,
-NOGFRUN, MANSCHED, DEBUG, RANNSEED, WEIGHT, NUMCLASS, RANLARVA, DETLARVA,
-DFTMECHO(file-open, no state; consumes 1 supplemental record), REDIST, NOREDIST,
-NPV2, NPV3, TMPARMS, CHEMICAL, DEBUTREE, PUNCH, BIOMASS, DFBIOMAS, GFBIOMAS,
-RANSCHED, MANSTART, ASHDEPTH, CRTSTART, RANSTART, PROBMETH, TOPO, SALVAGE.
+DFTMIN (dftm/dftmin.f): the `DFTM … END` block into `s.dftm` (TMCOM1, UPPER, LOWER, TMEGGS), each record echoed in the main report;
+MANSCHED files activity 810.
 """
 function kw_dftmin!(s::StandState, rec, kr::KeywordReader)
     s.dftm === nothing && (s.dftm = dftm_defaults!(s.variant))
-    d = s.dftm
-    d.active = true
-
+    d = s.dftm; d.active = true
+    e(n, l...) = xe(s, :dftmin, n, l...)
     while true
         r = read_keyword!(kr)
         blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break
-        k = strip(r.name)
-        isempty(k) && continue
-        if k == "END"                       # option 1
-            break
-        elseif k == "REPORT"                # option 2
-            r.present[1] && (d.itmrep = Int32(trunc(Int, r.values[1])))
-        elseif k == "DATELIST"              # option 3 — TMDTLS report, no state
-            # report-only
-        elseif k == "NODFRUN"               # option 4
-            d.ldf = false
-        elseif k == "NOGFRUN"               # option 5
-            d.lgf = false
-        elseif k == "MANSCHED"              # option 6 — schedule regional outbreak at IDT (default 1)
-            idt = r.present[1] ? Int32(trunc(Int, r.values[1])) : Int32(1)
-            d.itmsch = Int32(1)
-            push!(d.mansched_years, idt)
-        elseif k == "DEBUG"                 # option 7
-            d.tmdebu = true
-            d.itmrep = Int32(2)
-        elseif k == "RANNSEED"              # option 8 — TMRNSD reseed (forces odd)
-            d.lransd = true
-            dftm_seed!(d, Float32(r.values[1]), r.present[1])
-        elseif k == "WEIGHT"                # option 9
-            w1 = r.present[1] ? Float32(r.values[1]) : d.weight[1]
-            w2 = r.present[2] ? Float32(r.values[2]) : d.weight[2]
-            d.weight = (w1, w2)
-        elseif k == "NUMCLASS"              # option 10 — DF/GF class counts (Σ ≤ 100)
-            i1 = r.present[1] ? Int32(trunc(Int, r.values[1])) : d.nclas[1]
-            i2 = r.present[2] ? Int32(trunc(Int, r.values[2])) : d.nclas[2]
-            if (Int(i1) + Int(i2)) <= 100
-                d.nclas = (i1, i2)
-                r.present[3] && (d.tmpn1 = Float32(r.values[3]))
+        k = strip(r.name); v = r.values; p = r.present; nm = r.name
+        four(a, i) = Float32[p[m] ? v[m] : a[m-i+1] for m in i:i+length(a)-1]        # fields i.. where given, else the old values
+        bad() = (rpt_keydmp(s, kr, r); errgro!(s, 4))
+        if k == "END"
+            e(1010, nm); break
+        elseif k == "REPORT"
+            p[1] && (d.itmrep = Int32(_ifix(v[1]))); e(1220, nm, d.itmrep)
+        elseif k == "DATELIST"
+            e(2, nm); xw(s, :dftmin, 1300)                                             # TMDTLS
+        elseif k == "NODFRUN"; d.ldf = false; e(1410, nm)
+        elseif k == "NOGFRUN"; d.lgf = false; e(1510, nm)
+        elseif k == "MANSCHED"
+            idt = p[1] ? _ifix(v[1]) : 1
+            d.itmsch = Int32(1); push!(d.mansched_years, Int32(idt)); op_new!(s, idt, 810)
+            e(1610, nm, idt)
+        elseif k == "DEBUG"                                                            # the report goes straight to the main output
+            d.tmdebu = true; d.itmrep = Int32(2); e(900, nm)
+        elseif k == "RANNSEED"
+            d.lransd = true; dftm_seed!(d, v[1], p[1]); d.rseed = d.rng_ss; e(1810, nm, d.rseed)
+        elseif k == "WEIGHT"
+            d.weight = Tuple(four(d.weight, 1)); e(1920, nm, d.weight...)
+        elseif k == "NUMCLASS"
+            i1 = p[1] ? _ifix(v[1]) : Int(d.nclas[1]); i2 = p[2] ? _ifix(v[2]) : Int(d.nclas[2])
+            i1 + i2 <= 100 || (bad(); continue)
+            d.nclas = (Int32(i1), Int32(i2)); p[3] && (d.tmpn1 = v[3])
+            e(2020, nm, i1, i2, d.tmpn1)
+        elseif k == "RANLARVA" || k == "DETLARVA"
+            isp = _ifix(v[1]); ran = k == "RANLARVA"
+            1 <= isp <= 2 || (bad(); continue)
+            d.iegtyp = Int32(ran ? 1 : 2)
+            f = ran ? (isp == 1 ? :dfregg : :gfregg) : (isp == 1 ? :dfegg : :gfegg)
+            x = Tuple(four(getfield(d, f), 2)); setfield!(d, f, x)
+            e(ran ? 2130 : 2230, nm, isp, isp == 1 ? " (DF" : " (GF", x...)
+        elseif k == "DFTMECHO"
+            f = eof(kr.io) ? "" : readline(kr.io)
+            d.out.xpath = isempty(strip(f)) ? "DFTMOUT" : String(strip(f)); d.out.xio = IOBuffer()
+            e(2330, nm, rpad(first(isempty(strip(f)) ? "DFTMOUT" : f, 80), 80))
+        elseif k == "REDIST" || k == "NOREDIST"
+            k == "REDIST" ? p[1] && (d.b0[62] = v[1]) : (d.b0[62] = 0f0)
+            e(2410, nm, d.b0[62])
+        elseif k == "NPV2" || k == "NPV3"
+            i = k == "NPV2" ? 9 : 15
+            i == 9 ? (d.lnpv2 = true) : (d.lnpv3 = true)
+            d.b0[i:i+3] = four(Float32[0.036, 0.039, 0.042, 0.072], 1)
+            e(3010, nm, Iterators.flatten((" B0(", m, d.b0[m]) for m in i:i+3)...)
+        elseif k == "TMPARMS"                                                          # one parameter by its record and column
+            i = _ifix(v[1]); j = _ifix(v[2])
+            given = p[1] && p[2] && p[3]; given && (d.ltmprm = true)
+            (typ, vec, i0) = 2 <= i <= 12 ? (" B0(", d.b0, 2) : 19 <= i <= 21 ? (" R0(", d.r0, 19) : (" B1(", d.b1, 21)
+            if !(given && 1 <= j <= 6 && (2 <= i <= 12 || 19 <= i <= 25))
+                e(3605, i, j, v[3]); bad(); continue
             end
-        elseif k == "RANLARVA"              # option 11 — RANLARVA egg-mass (REGG)
-            isp = trunc(Int, r.values[1])
-            if 1 <= isp <= 2
-                d.iegtyp = Int32(1)
-                regg = _dftm_regg(d)                        # [DFREGG(1..3); GFREGG(1..3)]
-                for i in 2:4
-                    r.present[i] && (regg[3*isp + i - 4] = Float32(r.values[i]))
-                end
-                _dftm_set_regg!(d, regg)
-            end
-        elseif k == "DETLARVA"              # option 12 — DETLARVA egg-mass (DEGG)
-            isp = trunc(Int, r.values[1])
-            if 1 <= isp <= 2
-                d.iegtyp = Int32(2)
-                degg = _dftm_degg(d)                        # [DFEGG(1..3); GFEGG(1..3)]
-                for i in 2:4
-                    r.present[i] && (degg[3*isp + i - 4] = Float32(r.values[i]))
-                end
-                _dftm_set_degg!(d, degg)
-            end
-        elseif k == "DFTMECHO"             # option 13 — post-processor file; reads 1 supplemental record
-            read_raw_line!(kr)             # consume the file-name line (READ(IREAD) PNAME)
-        elseif k == "REDIST"               # option 14
-            r.present[1] && (d.b0[62] = Float32(r.values[1]))
-            d.lredis = d.b0[62] != 0.0f0
-        elseif k == "NOREDIST"             # option 15
-            d.b0[62] = 0.0f0
-            d.lredis = false
-        elseif k == "NPV2"                 # option 20 — nucleopolyhedrosis virus, B0(9..12)
-            d.lnpv2 = true
-            d.b0[9]  = r.present[1] ? Float32(r.values[1]) : 0.036f0
-            d.b0[10] = r.present[2] ? Float32(r.values[2]) : 0.039f0
-            d.b0[11] = r.present[3] ? Float32(r.values[3]) : 0.042f0
-            d.b0[12] = r.present[4] ? Float32(r.values[4]) : 0.072f0
-        elseif k == "NPV3"                 # option 21 — B0(15..18)
-            d.lnpv3 = true
-            d.b0[15] = r.present[1] ? Float32(r.values[1]) : 0.036f0
-            d.b0[16] = r.present[2] ? Float32(r.values[2]) : 0.039f0
-            d.b0[17] = r.present[3] ? Float32(r.values[3]) : 0.042f0
-            d.b0[18] = r.present[4] ? Float32(r.values[4]) : 0.072f0
-        elseif k == "TMPARMS"              # option 26 — set one B0/R0/B1 element by (I,J)
-            i = trunc(Int, r.values[1]); j = trunc(Int, r.values[2])
-            if r.present[1] && r.present[2] && r.present[3] && 1 <= j <= 6
-                d.ltmprm = true
-                if 2 <= i <= 12
-                    d.b0[(i - 2) * 6 + j] = Float32(r.values[3])
-                elseif 19 <= i <= 21
-                    d.r0[(i - 19) * 6 + j] = Float32(r.values[3])
-                elseif 22 <= i <= 25
-                    d.b1[(i - 21) * 6 + j] = Float32(r.values[3])
-                end
-            end
-        elseif k == "CHEMICAL"            # option 27 — larvicide efficacy → B0(K2)
+            k1 = (i - i0) * 6 + j; vec[k1] = v[3]
+            e(3060, nm, i, j, typ, k1, v[3])
+        elseif k == "CHEMICAL"
             d.lchem = true
-            iph = 3; ia = trunc(Int, r.values[1])
-            (1 <= ia <= 4) && (iph = ia)
-            instar = 4; ib = trunc(Int, r.values[2])
-            (1 <= ib <= 6) && (instar = ib)
-            effic = 0.95f0
-            (r.present[3] && 0.0f0 <= r.values[3] <= 1.0f0) && (effic = Float32(r.values[3]))
-            k1 = (iph - 1) * 6 + instar
-            k2 = k1 + 24
-            k3 = instar + 12
-            d.b0[k2] = 1.0f0 - (fpow(1.0f0 - effic, 0.1f0) /
-                                ((1.0f0 - d.r0[k3]) * (1.0f0 - d.b0[k1])))
-        elseif k == "DEBUTREE"            # option 28
-            d.tmdtre = true
-        elseif k == "PUNCH"              # option 30
-            jo = trunc(Int, r.values[1])
-            if jo > 0
-                d.lpunch = true
-                d.jotmdk = Int32(jo)
-            end
-        elseif k == "BIOMASS"           # option 32 — foliage-biomass method 1..4
-            ib = trunc(Int, r.values[1])
-            (1 <= ib <= 4) && (d.ibmtyp = Int32(ib))
-        elseif k == "DFBIOMAS"          # option 33
-            r.present[1] && (d.dffbio = (Float32(r.values[1]), d.dffbio[2]))
-            r.present[2] && (d.dffbio = (d.dffbio[1], Float32(r.values[2])))
-            r.present[3] && (d.dfpnew = (Float32(r.values[3]), d.dfpnew[2]))
-            r.present[4] && (d.dfpnew = (d.dfpnew[1], Float32(r.values[4])))
-        elseif k == "GFBIOMAS"          # option 34
-            r.present[1] && (d.gffbio = (Float32(r.values[1]), d.gffbio[2]))
-            r.present[2] && (d.gffbio = (d.gffbio[1], Float32(r.values[2])))
-            r.present[3] && (d.gfpnew = (Float32(r.values[3]), d.gfpnew[2]))
-            r.present[4] && (d.gfpnew = (d.gfpnew[1], Float32(r.values[4])))
-        elseif k == "RANSCHED"          # option 36 — auto-scheduled regional outbreaks
+            iph = 1 <= _ifix(v[1]) <= 4 ? _ifix(v[1]) : 3; instar = 1 <= _ifix(v[2]) <= 6 ? _ifix(v[2]) : 4
+            effic = p[3] && 0f0 <= v[3] <= 1f0 ? v[3] : 0.95f0
+            k1 = (iph - 1) * 6 + instar; k2 = k1 + 24
+            d.b0[k2] = 1.0f0 - (fpow(1.0f0 - effic, 0.1f0) / ((1.0f0 - d.r0[instar+12]) * (1.0f0 - d.b0[k1])))
+            e(3750, nm, iph, instar, effic, k2, d.b0[k2])
+        elseif k == "DEBUTREE"; d.tmdtre = true; e(900, nm)
+        elseif k == "PUNCH"
+            jo = _ifix(v[1]); d.jotmdk = Int32(jo); d.lpunch = jo > 0
+            jo > 0 || (bad(); continue)
+            e(4010, nm, jo)
+        elseif k == "BIOMASS"
+            1 <= _ifix(v[1]) <= 4 && (d.ibmtyp = Int32(_ifix(v[1]))); e(4214 + Int(d.ibmtyp), nm)
+        elseif k == "DFBIOMAS" || k == "GFBIOMAS"
+            (b, q) = k == "DFBIOMAS" ? (:dffbio, :dfpnew) : (:gffbio, :gfpnew)
+            x = Tuple(four(getfield(d, b), 1)); y = Tuple(four(getfield(d, q), 3))
+            setfield!(d, b, x); setfield!(d, q, y); e(4310, nm, x..., y...)
+        elseif k == "RANSCHED"
             d.itmsch = Int32(2)
-            r.present[1] && (d.tmwait = Int32(trunc(Int, r.values[1])))
-            r.present[2] && (d.tmevnt = Float32(r.values[2]))
-            r.present[3] && (d.tmpast = Int32(trunc(Int, r.values[3])))
-        elseif k == "MANSTART"          # option 37
-            d.itmeth = Int32(1)
-        elseif k == "ASHDEPTH"          # option 38
-            r.present[1] && (d.tmashd = Float32(r.values[1]))
-        elseif k == "CRTSTART"          # option 40
-            d.itmeth = Int32(2)
-        elseif k == "RANSTART"          # option 41
-            d.itmeth = Int32(3)
-        elseif k == "PROBMETH"          # option 42
-            ip = trunc(Int, r.values[1])
-            (0 < ip <= 3) && (d.iprbmt = Int32(ip))
-            r.present[2] && (d.prbscl = Float32(r.values[2]))
-        elseif k == "TOPO"              # option 43
-            (r.present[1] && r.values[1] <= 3.0f0) && (d.topo = Float32(r.values[1]))
-        elseif k == "SALVAGE"           # option 45
-            d.itmslv = Int32(1)
-            r.present[1] && (d.tmdefl = Float32(r.values[1]))
+            p[1] && (d.tmwait = Int32(_ifix(v[1]))); p[2] && (d.tmevnt = v[2]); p[3] && (d.tmpast = Int32(_ifix(v[3])))
+            e(4610, nm, d.tmwait, d.tmevnt, d.tmpast)
+        elseif k == "MANSTART"; d.itmeth = Int32(1); e(4710, nm)
+        elseif k == "ASHDEPTH"; p[1] && (d.tmashd = v[1]); e(4910, nm, d.tmashd)
+        elseif k == "CRTSTART"; d.itmeth = Int32(2); e(900, nm)
+        elseif k == "RANSTART"; d.itmeth = Int32(3); e(5110, nm)
+        elseif k == "PROBMETH"
+            0 < _ifix(v[1]) <= 3 && (d.iprbmt = Int32(_ifix(v[1]))); p[2] && (d.prbscl = v[2])
+            e(5230, nm); e(5233 + Int(d.iprbmt)); e(5260, d.prbscl)
+        elseif k == "TOPO"
+            p[1] && v[1] <= 3f0 && (d.topo = v[1]); e(5310, nm, d.topo)
+        elseif k == "SALVAGE"
+            d.itmslv = Int32(1); p[1] && (d.tmdefl = v[1]); e(5510, nm, d.tmdefl)
         else
-            # DFTM sub-keyword not recognized — record it so it can't hide as a
-            # silent gap (mirrors the RD/DFB keyword-dispatch policy).
-            (!isempty(k) && isletter(first(k))) && push!(s.control.unrecognized_keywords, k)
+            xnokey!(s, r, kr)
         end
     end
     return nothing
-end
-
-# Egg arrays are stored as NTuples (TMEGGS); RANLARVA/DETLARVA index them as the
-# 6-long EQUIVALENCEd REGG/DEGG (DFREGG(1..3);GFREGG(1..3) and DFEGG;GFEGG).
-@inline _dftm_regg(d::DftmState) = Float32[d.dfregg[1], d.dfregg[2], d.dfregg[3],
-                                           d.gfregg[1], d.gfregg[2], d.gfregg[3]]
-@inline _dftm_degg(d::DftmState) = Float32[d.dfegg[1], d.dfegg[2], d.dfegg[3],
-                                           d.gfegg[1], d.gfegg[2], d.gfegg[3]]
-@inline function _dftm_set_regg!(d::DftmState, v::Vector{Float32})
-    d.dfregg = (v[1], v[2], v[3]); d.gfregg = (v[4], v[5], v[6]); nothing
-end
-@inline function _dftm_set_degg!(d::DftmState, v::Vector{Float32})
-    d.dfegg = (v[1], v[2], v[3]); d.gfegg = (v[4], v[5], v[6]); nothing
 end
 
 # =============================================================================
@@ -726,7 +597,6 @@ end
 #   * dftm_inscyc! (inscyc.f) cycle-forcing transform — VALIDATED (golden IY
 #     schedule 1990 2000 2005 2010 2020 2030 2040, ISPOT/IFINT).
 #       Test: test_dftm.jl "INSCYC cycle-forcing".
-#   * dftm_schedule!/dftm_predict!/dftm_apply! wire them into the projection, for with_disabled_insects only.
 # =============================================================================
 # The upper (regional, module S(0)) + lower (per tree-class, module S(1)) coupled
 # G/F/Y state equations of Overton–Colbert–White, integrated over the FVS 5-year
@@ -1088,230 +958,6 @@ function dftmod!(g::DftmInteg)
 end
 
 # =============================================================================
-# GARBEL / GRCLAS / GRPSUM (garbel.f, grclas.f, grpsum.f) — DFTM classification.
-# =============================================================================
-# TMCOUP reduces the host tree records of one species to ≤ NACLAS DFTM tree
-# classes. GARBEL classifies on a weighted, standardised score of %-new-foliage
-# (PCNEWF→Z2) and foliage biomass (FBIOMS→Z3), building the class sector pointers
-# ISC into the (RDPSRT-sorted) pointer array and the per-class Z4=ΣPROB, Z2, Z3.
-# Method 1 (NCL1 = round(NCLAS·PN1) classes) picks class bounds at the NCL1−1
-# largest score gaps; method 2 (NCL2 = NCLAS−NCL1, used only when there are >5
-# more records than classes) splits the largest classes. When NRECS == NCLAS the
-# result is per-record identity EXCEPT that the gap-bubble + IQRSRT can leave one
-# EMPTY sector (ISC low>high) — the PROB-0, FBIOMS-0 class that seeds DFTMOD's NaN.
-# =============================================================================
-
-# IQRSRT (base/iqrsrt.f): ascending integer quicksort, in place over list[1..n].
-function _dftm_iqrsrt!(list::AbstractVector{<:Integer}, n::Int)
-    n < 2 && return list
-    iu = zeros(Int, 33); il = zeros(Int, 33)
-    m = 1; i = 1; j = n
-    t = 0; tt = 0; k = 0; ij = 0; l = 0
-    @inbounds while true
-        @label l5
-        if i >= j; @goto l70; end
-        @label l10
-        k = i; ij = (i + j) ÷ 2; t = Int(list[ij])
-        if Int(list[i]) <= t; @goto l20; end
-        list[ij] = list[i]; list[i] = t; t = Int(list[ij])
-        @label l20
-        l = j
-        if Int(list[j]) >= t; @goto l40; end
-        list[ij] = list[j]; list[j] = t; t = Int(list[ij])
-        if Int(list[i]) <= t; @goto l40; end
-        list[ij] = list[i]; list[i] = t; t = Int(list[ij])
-        @goto l40
-        @label l30
-        list[l] = list[k]; list[k] = tt
-        @label l40
-        l -= 1
-        if Int(list[l]) > t; @goto l40; end
-        tt = Int(list[l])
-        @label l50
-        k += 1
-        if Int(list[k]) < t; @goto l50; end
-        if k <= l; @goto l30; end
-        if l - i <= j - k; @goto l60; end
-        il[m] = i; iu[m] = l; i = k; m += 1; @goto l80
-        @label l60
-        il[m] = k; iu[m] = j; j = l; m += 1; @goto l80
-        @label l70
-        m -= 1
-        m <= 0 && return list
-        i = il[m]; j = iu[m]
-        @label l80
-        if j - i >= 11; @goto l10; end
-        if i == 1; @goto l5; end
-        i -= 1
-        @label l90
-        i += 1
-        if i == j; @goto l70; end
-        t = Int(list[i+1])
-        if Int(list[i]) <= t; @goto l90; end
-        k = i
-        @label l100
-        list[k+1] = list[k]; k -= 1
-        if t < Int(list[k]); @goto l100; end
-        list[k+1] = t
-        @goto l90
-    end
-    return list
-end
-
-# GRPSUM (grpsum.f): accumulate the standardised, weighted attribute score into p.
-@inline function _dftm_grpsum!(p::Vector{Float32}, lipt::AbstractVector{<:Integer},
-                               nrecs::Int, atr::Vector{Float32}, wt::Float32)
-    ave = 0.0f0; stdv = 0.0f0; xn = Float32(nrecs)
-    @inbounds for ii in 1:nrecs
-        i = Int(lipt[ii]); ave += atr[i]; stdv += atr[i] * atr[i]   # ATR(I)**2
-    end
-    stdv = (stdv - ave * ave / xn) / xn
-    stdv = stdv > 0.000000001f0 ? sqrt(stdv) : 1.0f0
-    ave = ave / xn
-    @inbounds for ii in 1:nrecs
-        i = Int(lipt[ii]); p[i] = p[i] + wt * (atr[i] - ave) / stdv
-    end
-    return nothing
-end
-
-"""
-    dftm_garbel(lipt, prob, pcnewf, fbioms; w1, w2, nclas, pn1)
-        -> (z4, z2, z3, isc1, isc2, lipt_sorted, kode)
-
-FVS `GARBEL` specialised to the DFTM call (KEY=(3,4,0…,IMP=1), attributes PCNEWF
-and FBIOMS, both weighted). `lipt` is the species block's record-index pointer
-(sorted in place by the weighted score); `prob`/`pcnewf`/`fbioms` are indexed by
-record number. Returns the per-class Z4=ΣPROB, Z2 (weighted PCNEWF), Z3 (weighted
-FBIOMS), the LOCAL sector pointers `isc1`/`isc2` (1-based into the sorted `lipt`),
-the sorted pointer, and `kode` (1 ⇒ ΣPROB < 0.001, classification skipped).
-"""
-function dftm_garbel(gipt::Vector{Int32}, base::Int, nrecs::Int, prob::Vector{Float32},
-                     pcnewf::Vector{Float32}, fbioms::Vector{Float32};
-                     w1::Float32 = 1.0f0, w2::Float32 = 1.0f0,
-                     nclas::Int = 20, pn1::Float32 = 0.5f0)
-    # The species block occupies gipt[base : base+nrecs-1]; `bm1 = base-1` maps a
-    # LOCAL sector position jj (1-based) to the global index bm1+jj. GARBEL's sector
-    # pointers CAN underflow (jj ≤ 0) when a class is empty — reaching into the prior
-    # species block's sorted tail (a real Fortran array-adjacency artifact). Running
-    # over the GLOBAL gipt (previous blocks already sorted) reproduces it bit-exactly.
-    bm1 = base - 1
-    lipt = view(gipt, base:base+nrecs-1)
-    maxrec = length(prob)
-    p = zeros(Float32, maxrec)
-    # STEP1: sum PROB
-    cntr = 0.0f0
-    @inbounds for ii in 1:nrecs; cntr += prob[Int(lipt[ii])]; end
-    if cntr < 0.001f0
-        return (zeros(Float32, nclas), zeros(Float32, nclas), zeros(Float32, nclas),
-                zeros(Int, nclas), zeros(Int, nclas), 1)
-    end
-    # STEP2: class counts by method
-    ncl1 = trunc(Int, nclas * pn1 + 0.5f0)
-    ncl1 < 1 && (ncl1 = 1)
-    ncl2 = nclas - ncl1
-    if !(nrecs - nclas > 5)
-        ncl1 = nclas; ncl2 = 0
-    end
-    # STEP3: weighted scores (KEY(1)=PCNEWF, KEY(2)=FBIOMS)
-    _dftm_grpsum!(p, lipt, nrecs, pcnewf, w1)
-    _dftm_grpsum!(p, lipt, nrecs, fbioms, w2)
-    # STEP4: sort the block on p (descending, RDPSRT .FALSE. = incoming order). `_rdpsrt!`
-    # keys over 1..length(key), so sort a compact permutation of the block positions by
-    # the record scores, then reorder the gipt slice in place — identical to RDPSRT on IPT.
-    pk = Float32[p[Int(lipt[j])] for j in 1:nrecs]
-    perm = Int32.(collect(1:nrecs))
-    _rdpsrt!(pk, perm; lseq = false)
-    blk = Int32[lipt[Int(perm[j])] for j in 1:nrecs]
-    @inbounds for j in 1:nrecs; gipt[bm1+j] = blk[j]; end
-    # STEP5: class bounds at the NCL1−1 largest score gaps
-    diff = zeros(Float32, nclas)
-    isc1 = zeros(Int, nclas); isc2 = zeros(Int, nclas)
-    nc1 = ncl1 - 1
-    ipt1 = Int(gipt[base])
-    @inbounds for i in 2:nrecs
-        ipt2 = Int(gipt[bm1+i])
-        diffp = p[ipt1] - p[ipt2]
-        jfin = ncl1
-        for jj in 1:nc1
-            if diffp <= diff[jj+1]
-                jfin = jj; @goto found
-            end
-            diff[jj] = diff[jj+1]; isc1[jj] = isc1[jj+1]
-        end
-        @label found
-        diff[jfin] = diffp; isc1[jfin] = i
-        ipt1 = ipt2
-    end
-    isc1[1] = nrecs + 1
-    _dftm_iqrsrt!(isc1, ncl1)
-    # STEP6a: class lengths; redefine isc1 to point to class END
-    i1 = 1
-    @inbounds for jj in 1:ncl1
-        i2 = isc1[jj] - 1
-        isc1[jj] = i2
-        isc2[jj] = i2 - i1 + 1
-        i1 = i2 + 1
-    end
-    # STEP6b: method 2 — split the NCL2 largest classes
-    if ncl2 != 0
-        @inbounds for _k in 1:ncl2
-            mx = 0; isel = 0
-            for jj in 1:ncl1
-                if isc2[jj] > mx; mx = isc2[jj]; isel = jj; end
-            end
-            ncl1 += 1
-            mx = trunc(Int, Float32(mx) / 2.0f0 + 0.5f0)
-            isc1[ncl1] = isc1[isel]
-            isc1[isel] = isc1[isel] - mx
-            isc2[ncl1] = mx
-            isc2[isel] = isc2[isel] - mx
-        end
-        _dftm_iqrsrt!(isc1, ncl1)
-    end
-    # STEP6c/147: assign sector pointers (start,end)
-    i1 = 1
-    @inbounds for jj in 1:ncl1
-        i2 = isc1[jj]
-        isc1[jj] = i1
-        isc2[jj] = i2
-        i1 = i2 + 1
-    end
-    # STEP7: per-class Z4 = ΣPROB over the (possibly under/overflowing) sector
-    z4 = zeros(Float32, nclas); z2 = zeros(Float32, nclas); z3 = zeros(Float32, nclas)
-    for i in 1:nclas
-        i1 = isc1[i]; i2 = isc2[i]
-        acc = 0.0f0
-        for jj in i1:i2
-            acc += prob[Int(gipt[bm1+jj])]
-        end
-        z4[i] = acc
-    end
-    # GRCLAS: weighted per-class attribute means Z2 (PCNEWF), Z3 (FBIOMS)
-    _dftm_grclas!(z2, gipt, bm1, isc1, isc2, nclas, pcnewf, prob, z4)
-    _dftm_grclas!(z3, gipt, bm1, isc1, isc2, nclas, fbioms, prob, z4)
-    return (z4, z2, z3, isc1, isc2, 0)
-end
-
-# GRCLAS (grclas.f): per-class Σ(atr·PROB)/Σ(PROB) into out. `bm1 = base-1` maps a
-# LOCAL sector position to the global gipt index (may underflow into the prior block).
-@inline function _dftm_grclas!(out::Vector{Float32}, gipt::Vector{Int32}, bm1::Int,
-                               isc1::Vector{Int}, isc2::Vector{Int}, nclas::Int,
-                               atr::Vector{Float32}, prob::Vector{Float32},
-                               z4::Vector{Float32})
-    for j in 1:nclas
-        i1 = isc1[j]; i2 = isc2[j]
-        acc = 0.0f0
-        for ii in i1:i2
-            i = Int(gipt[bm1+ii]); acc += atr[i] * prob[i]
-        end
-        xp = z4[j]
-        xp > 1.0f-30 && (acc = acc / xp)
-        out[j] = acc
-    end
-    return nothing
-end
-
-# =============================================================================
 # TMCOUP damage (tmcoup.f) — % branch defoliation → tree defoliation class →
 # diameter-growth loss, height-growth loss, top-kill, and mortality.
 # =============================================================================
@@ -1535,396 +1181,283 @@ function dftm_topkill!(d::DftmState, itab::Int, dpmax::Float32, ht::Float32, htg
 end
 
 # =============================================================================
-# TMCOUP driver seam (tmcoup.f) — compose the validated pieces into the coupler.
+# The outbreaks in the projection: TMOPS / TMSCHD before it, DFTMGO + TMBMAS in GRINCR, TMCOUP in GRADD (called from insects.jl).
+# Checked against the Fortran of docs/patches/insects_dftm.patch: stock FVS stops or reads unset values in this model
+# (docs/FVS_SOURCE_BUGS.md, "Insect models"). The reports are in src/io/report_dftm.jl.
 # =============================================================================
-# The individual kernels above are each LIVE dump-replay bit-exact vs the
-# instrumented FVSie_dftm oracle (dense.key). `dftm_couple!` is the pure numeric
-# TMCOUP DRIVER that composes them in the exact tmcoup.f order (GARBEL DF→GF →
-# JCLAS2 avg-DBH RDPSRT → ICOND fill + RANLARVA eggs → DFTMOD → DO-320 mortality
-# → DO-430 top-kill/DG-loss), threading ONE `DftmState` TMRANN stream. It mutates
-# the per-record damage arrays (WK2/DG/HTG/HT/ICR/IMC/NORMHT/ITRUNC/KUTKOD) in
-# place, faithfully reproducing the class-sector double-processing of the empty
-# and cross-block-underflow classes (a record swept into an overflowing sector is
-# damaged twice, the second pass chaining the first's output — the tmcoup.f
-# behaviour the dense GF block exercises). Plain-array signature so the whole
-# driver is dump-replayed against the oracle's cycle-2 DBGC_TRE treelist.
-# =============================================================================
+const DFTM_TMBASE = 5                     # years the model describes
 
-# RDPSRT a class-index block `jclas2[lo:hi]` into DESCENDING avg-DBH (`wk3`) order,
-# the tmcoup.f `CALL RDPSRT(NACLAS(k), WK3, JCLAS2(..), .FALSE.)`. `wk3` is indexed
-# by class index; an empty class carries a NaN key (0/0 avg) sorted by the same
-# unstable Scowen partition FVS uses (NaN comparisons false throughout).
-@inline function _dftm_jclas2_sort!(jclas2::Vector{Int}, wk3::Vector{Float32}, lo::Int, hi::Int)
-    m = hi - lo + 1
-    m < 2 && return jclas2
-    key = Float32[wk3[jclas2[lo + k - 1]] for k in 1:m]
-    perm = Int32.(collect(1:m))
-    _rdpsrt!(key, perm; lseq = false)
-    block = Int[jclas2[lo + Int(perm[k]) - 1] for k in 1:m]
-    @inbounds for k in 1:m; jclas2[lo + k - 1] = block[k]; end
-    return jclas2
+"INSCYC (inscyc.f) on this stand's IY and NCYC: a cycle boundary `ibound` years after cycle `ifrom` (1-based) starts. Returns ISPOT."
+function _dftm_insert_cycle!(s::StandState, ifrom::Int, ibound::Int; inrun::Bool)
+    c = s.control
+    iy = vcat(Int.(c.cycle_year), 0, 0); ncyc = Int(c.ncycle_eff)
+    (nc, _, ispot) = dftm_inscyc!(iy, ncyc, 0, ifrom, ibound)
+    nc > MAXCYC && (errgro!(s, 19); return 0)
+    if inrun
+        set_cycles!(s, iy, nc)
+    else
+        c.cycle_year .= iy[1:MAXCY1]; c.ncycle_eff = nc
+    end
+    return ispot
 end
 
 """
-    dftm_couple!(d, gipt, isct, naclas, prob, wk2, dbh, ht, dg, htg, icr, pct, normht,
-                 itrunc, imc, kutkod, fbioms, pcnewf; fint, weight, tmpn1, iegtyp,
-                 dfegg, gfegg, dfregg, gfregg, ldf, lgf, itmslv, tmdefl) -> wk2
+    dftm_ops!(s)
 
-The FVS `TMCOUP` driver (tmcoup.f), composed from the validated kernels. `gipt` is
-the global species-sorted record pointer (IND1, mutated in place by GARBEL); `isct`
-is the MAXSP×2 per-species sector table (ISCT); the remaining vectors are indexed by
-RECORD number (1..ITRN). On entry `wk2` holds the background periodic mortality
-(FVS `WK2`, = old PROB − surviving PROB); on return it holds the DFTM mortality
-`PROB·PRMORT` for every host record in a class (≥ the background). `dg`/`htg` are the
-CURRENT-cycle increments (reduced in place); `ht`/`icr`/`normht`/`itrunc`/`imc`/
-`kutkod` are updated for top-kill/live-cull/salvage. Threads the `d` TMRANN stream
-through the RANLARVA egg allocation (DO-170) and the DO-380 per-tree top-kill draws
-— NEVER FFI'd. Returns `wk2`.
+TMOPS (dftmin.f) after the keywords: TMSCHD (tmschd.f) makes sure a cycle starts within 2 years of each MANSCHED year, or draws the
+regional outbreaks of RANSCHED; then the option table. The outbreak activities are kept as OPEXPN leaves them, (year, code, done).
 """
-function dftm_couple!(d::DftmState,
-        gipt::Vector{Int32}, isct::AbstractMatrix{<:Integer}, naclas::NTuple{2,Int},
-        prob::Vector{Float32}, wk2::Vector{Float32},
-        dbh::Vector{Float32}, ht::Vector{Float32}, dg::Vector{Float32}, htg::Vector{Float32},
-        icr::Vector{Int32}, pct::Vector{Float32}, normht::Vector{Int32}, itrunc::Vector{Int32},
-        imc::Vector{Int32}, kutkod::Vector{Int32}, fbioms::Vector{Float32}, pcnewf::Vector{Float32};
-        fint::Float32, weight::NTuple{2,Float32} = (1.0f0, 1.0f0), tmpn1::Float32 = 0.5f0,
-        iegtyp::Int = 1,
-        dfegg::NTuple{3,Float32} = (11.0f0, 9.0f0, 7.0f0),
-        gfegg::NTuple{3,Float32} = (15.0f0, 10.0f0, 7.0f0),
-        dfregg::NTuple{3,Float32} = (9.0f0, 2.0f0, 0.0f0),
-        gfregg::NTuple{3,Float32} = (11.0f0, 3.0f0, 0.0f0),
-        ldf::Bool = true, lgf::Bool = true,
-        itmslv::Int = 0, tmdefl::Float32 = 50.0f0)
-    idfcod = Int(d.idfcod); igfcod = Int(d.igfcod)
-    ifin = naclas[1] + naclas[2]
-    ifin < 1 && return wk2
-    isc1 = zeros(Int, ifin); isc2 = zeros(Int, ifin); iz6 = zeros(Int, ifin)
+function dftm_ops!(s::StandState)
+    d = s.dftm
+    (d === nothing || !d.active) && return
+    c = s.control; years = Int[y for y in d.mansched_years if y > MAXCYC]; sort!(years)       # TMYRS, IQRSRT
+    acts = Tuple{Int,Int}[(Int(y), 810) for y in d.mansched_years]
+    invyr = Int(c.cycle_year[1]); last = Int(c.cycle_year[Int(c.ncycle_eff)+1]); i1 = 1; ipast = Int(d.tmpast); m = 0
+    n0 = Int(c.ncycle_eff)
+    while true
+        iylast = Int(c.ncycle_eff) + 1
+        if d.itmsch == 1
+            m += 1; m > length(years) && break
+            next = years[m]
+        else
+            nyr = 0
+            while !(dftm_rand!(d) <= d.tmevnt); nyr += 1; nyr < 300 || break; end
+            nyr < 300 || (rpt(s, "(//,'***** WARNING:  TUSSOCK MOTH EVENT PROBABILITY EQUALS:',E13.7,'.  NO OUTBREAKS SCHEDULED.')", d.tmevnt); break)
+            next = ipast + Int(d.tmwait) + nyr
+        end
+        next >= last - 2 && break
+        next < invyr && (next = invyr)
+        ipast = next
+        iyi = 0; idiff = 9999
+        for i in i1:iylast
+            abs(Int(c.cycle_year[i]) - next) > abs(idiff) && continue
+            idiff = next - Int(c.cycle_year[i]); iyi = i
+        end
+        if abs(idiff) > 2                                              # no cycle starts near it: insert one
+            iyi >= 40 && break
+            if idiff < 0
+                ibound = Int(c.cycle_year[iyi]) - Int(c.cycle_year[iyi-1]) - DFTM_TMBASE
+                -idiff > DFTM_TMBASE + 2 && (ibound = Int(c.cycle_year[iyi]) - Int(c.cycle_year[iyi-1]) + idiff)
+                iyi -= 1
+            else
+                ibound = idiff
+                abs(Int(c.cycle_year[iyi+1]) - next - DFTM_TMBASE) <= 2 && (ibound = Int(c.cycle_year[iyi+1]) - DFTM_TMBASE - Int(c.cycle_year[iyi]))
+            end
+            iyi = _dftm_insert_cycle!(s, iyi, ibound; inrun = false)
+            iyi <= 0 && break
+        end
+        d.itmsch == 1 && continue
+        op_new!(s, next, 811); push!(acts, (next, 811))
+        i1 = iyi
+    end
+    Int(c.ncycle_eff) == n0 || (c.iy_expn = vcat(c.cycle_year, c.ncycle_eff))          # (kept as they are: build_cycle_schedule!)
+    ncyc = Int(c.ncycle_eff)
+    dated = Tuple{Int,Int,Bool}[(1 <= y <= MAXCYC ? Int(c.cycle_year[y]) : y, code, false) for (y, code) in acts if y > 0]
+    for ic in 1:ncyc, (y, code) in acts; y <= 0 && push!(dated, (Int(c.cycle_year[ic]), code, false)); end
+    d.acts = sort!(dated; by = first, alg = MergeSort)
+    dftm_option_table!(s, d)
+    return
+end
+
+"TPROB as DENSE sums it."
+_dftm_tprob(s::StandState)::Float32 = foldl((x, i) -> x + s.trees.tpa[i], _dense_order(s); init = 0f0)
+
+"TMOTPR (tmotpr.f) for the stand as it is now."
+function _dftm_stand_prob(s::StandState, d::DftmState)::Float32
+    p = s.plot; idf = Int(d.idfcod); igf = Int(d.igfcod); t = s.trees
+    if d.iprbmt == 1
+        isempty(insect_sp_records(s, idf)) && return 0f0
+        return dftm_otpr(1, d.topo, d.tmashd; elev = p.elevation, slope = p.slope, aspect = p.aspect, relden = p.relative_density,
+                         reldsp3 = mpb_lp_ccf(s, idf), reldsp4 = mpb_lp_ccf(s, igf), tprob = _dftm_tprob(s))
+    end
+    p.basal_area <= 0f0 && return 0f0
+    pgfba = 0f0
+    for i in insect_sp_records(s, igf); pgfba = pgfba + 0.005454154f0 * t.dbh[i]^2 * t.tpa[i]; end
+    return dftm_otpr(d.iprbmt, d.topo, d.tmashd; ba = p.basal_area, pgfba = pgfba / p.basal_area)
+end
+
+"""
+    dftm_go!(s)
+
+DFTMGO (dftmgo.f), after the cuts of the cycle (called by `write_sum_file`, which then takes over the new cycle years): is there a tussock moth outbreak in this cycle? If so the cycle becomes `TMBASE` years long: INSCYC adds a boundary, or
+shorter cycles are cancelled.
+"""
+function dftm_go!(s::StandState)
+    d = s.dftm; d.cyc_go = false
+    c = s.control; t = s.trees; icyc = Int(c.cycle) + 1; iy = Int(c.cycle_year[icyc])
+    species_sort!(s)
+    prob = _dftm_stand_prob(s, d)
+    k = something(findfirst(a -> !a[3] && a[2] == 810 && iy - 2 <= a[1] <= iy + 2, d.acts),
+                  findfirst(a -> !a[3] && a[2] == 811 && iy - 2 <= a[1] <= iy + 2, d.acts), 0)          # OPGET2
+    prob = prob * d.prbscl
+    d.tmprb[icyc] = prob
+    k == 0 && return
+    (idt, code, _) = d.acts[k]
+    d.tmyrs[icyc] = idt
+    done(year) = (d.acts[k] = (idt, code, true); op_dated!(s, code, idt, (), year); nothing)
+    if (d.itmeth == 2 && prob <= 0.5f0) || (d.itmeth == 3 && dftm_rand!(d) >= prob)
+        return done(-1)
+    end
+    count(sp) = (r = insect_sp_records(s, sp); (length(r), foldl((x, i) -> x + t.tpa[i], r; init = 0f0)))
+    (idf, cntdf) = d.ldf ? count(Int(d.idfcod)) : (0, 0f0)
+    d.ldf && (d.ldf = idf >= 1 && d.nclas[1] > 0 && cntdf >= 0.01f0)
+    (igf, cntgf) = d.lgf ? count(Int(d.igfcod)) : (0, 0f0)
+    d.lgf && (d.lgf = igf >= 1 && d.nclas[2] > 0 && cntgf >= 0.01f0)
+    d.naclas = (d.ldf ? min(idf, Int(d.nclas[1])) : 0, d.lgf ? min(igf, Int(d.nclas[2])) : 0)
+    go = d.ldf || d.lgf
+    if !go
+        _dftm_w(s, d, "(/,'***** WARNING:  A REQUESTED OR PREDICTED TUSSOCK MOTH OUTBREAK CAN NOT BE SIMULATED.')")
+        _dftm_w(s, d, "(/,'DUMP OF CONTROLING VARIABLES:',//,T14,'TREES/ACRE  NUMBER OF TREE  NUMBER OF CLASSES      T=GO',/,T29," *
+                "'RECORDS      ACTUAL    REQUESTED    F=NO GO',//' DOUGLAS FIR:',T13,F10.3,I11,2I13,L8,//,' GRAND FIR:',T13,F10.3,I11,2I13,L8)",
+                cntdf, idf, d.naclas[1], d.nclas[1], d.ldf, cntgf, igf, d.naclas[2], d.nclas[2], d.lgf)
+        return done(-1)
+    end
+    d.tmwork[icyc] = true; d.cyc_go = true
+    done(iy)
+    ifint = Int(c.cycle_year[icyc+1]) - iy
+    (d.itmsch == 1 && abs(ifint - DFTM_TMBASE) <= 1) && return
+    ispot = _dftm_insert_cycle!(s, icyc, DFTM_TMBASE; inrun = true)
+    ispot == 0 || _dftm_w(s, d, "(/'***** WARNING:  TO INSURE A',I2,' YEAR TUSSOCK MOTH CYCLE LENGTH A CYCLE WAS INSERTED AT YEAR',I5,'.')",
+                          DFTM_TMBASE, c.cycle_year[ispot])
+    while Int(c.cycle_year[icyc+1]) - iy < DFTM_TMBASE
+        _dftm_w(s, d, "(/'***** WARNING:  TO INSURE A',I2,' YEAR TUSSOCK MOTH CYCLE LENGTH, THE CYCLE SCHEDULED TO BEGIN IN',I5,' WAS CANCELED.')",
+                DFTM_TMBASE, c.cycle_year[icyc+1])
+        y = vcat(Int.(c.cycle_year), 0); deleteat!(y, icyc + 1)
+        set_cycles!(s, y, Int(c.ncycle_eff) - 1)
+    end
+    return
+end
+
+"""
+    dftm_biomass!(s, ltrip)
+
+TMBMAS (tmbmas.f): foliage biomass and percent new foliage of the nominal branch, FBIOMS and PCNEWF, for each host record and — before the
+list is tripled — its two copies. `t.wk1` is DG(I) as DGDRIV finds it.
+"""
+function dftm_biomass!(s::StandState, ltrip::Bool)
+    d = s.dftm; t = s.trees; p = s.plot; n = Int(t.n); c = s.control
+    d.naclas = (min(d.naclas[1], length(insect_sp_records(s, Int(d.idfcod)))), min(d.naclas[2], length(insect_sp_records(s, Int(d.igfcod)))))
+    fb = d.fbioms = zeros(Float32, ltrip ? 3n : n); pn = d.pcnewf = zeros(Float32, length(fb))
+    cyc = Int(c.cycle)
+    scaldg = 10.0f0 / Float32(cyc > 0 ? c.cycle_year[cyc+1] - c.cycle_year[cyc] : inventory_ifint(s))
+    copies = ltrip ? 3 : 1; m = Int(d.ibmtyp); tprob = m == 2 ? _dftm_tprob(s) : 0f0
+    for (on, sp, df) in ((d.ldf, Int(d.idfcod), true), (d.lgf, Int(d.igfcod), false))
+        on || continue
+        ipt = insect_sp_records(s, sp)
+        m == 4 && rdpsrt!(length(ipt), t.dbh, ipt, false)
+        (blo, bhi, plo, phi) = df ? (91f0, 400f0, 11f0, 42f0) : (125f0, 400f0, 15f0, 47f0)
+        for ik in ipt, j in 1:copies
+            is = j == 1 ? ik : n + 2ik + j - 3
+            if m == 1
+                (fm, pm) = df ? (d.dffbio, d.dfpnew) : (d.gffbio, d.gfpnew)
+                pn[is] = dftm_tmbchl!(d, pm[1], pm[2]); fb[is] = dftm_tmbchl!(d, fm[1], fm[2])
+                continue
+            elseif m == 2
+                cr = Float32(t.crown_pct[ik]) / 100.0f0; dgi = t.wk1[ik] * scaldg
+                (fb[is], pn[is]) = (df ? dftm_bmas2_df : dftm_bmas2_gf)(p.slope, p.aspect, p.basal_area, tprob, p.relative_density,
+                                                                       t.dbh[ik], t.height[ik], dgi, cr, t.crown_ratio[ik])
+                continue
+            end
+            ferr = m == 4 ? dftm_tmbchl!(d, 0f0, df ? 56.885f0 : 57.590f0) : 0f0
+            perr = m == 4 ? dftm_tmbchl!(d, 0f0, df ? 10.970f0 : 7.229f0) : 0f0
+            pct = t.crown_ratio[ik]                                    # PCT, the basal area percentile
+            f = df ? 154.3661f0 + 1.3706f0 * pct + ferr : 174.7162f0 + 1.3794f0 * pct + ferr
+            q = df ? 100.0f0 * (0.168298f0 + 0.002634f0 * pct) + perr : 100.0f0 * (0.324830f0 + 0.000723f0 * pct) + perr
+            fb[is] = f > bhi ? bhi : f < blo ? blo : f; pn[is] = q > phi ? phi : q < plo ? plo : q
+        end
+    end
+    return
+end
+
+"""
+    dftm_cup!(s, prob, wk2, fint)
+
+TMCOUP (tmcoup.f): the outbreak on the (tripled) list at full PROB. The hosts are grouped into classes of like foliage, DFTMOD gives the
+defoliation of each class, and that raises WK2 and cuts DG, HTG and, by top-kill, HT.
+"""
+function dftm_cup!(s::StandState, prob::Vector{Float32}, wk2::Vector{Float32}, fint::Float32)
+    d = s.dftm; t = s.trees; c = s.control; icyc = Int(c.cycle) + 1
+    ndf = d.naclas[1]; ngf = d.naclas[2]; ifin = ndf + ngf
+    dftm_outbreak_head!(s, d, icyc)
+    df = d.ldf ? insect_sp_records(s, Int(d.idfcod)) : Int[]; gf = d.lgf ? insect_sp_records(s, Int(d.igfcod)) : Int[]
+    recs = Vector{Vector{Int}}(undef, ifin); iz6 = Int[i <= ndf ? 1 : 2 for i in 1:ifin]
     z4 = zeros(Float32, ifin); z2 = zeros(Float32, ifin); z3 = zeros(Float32, ifin)
-    # --- GARBEL DF then GF over the shared global gipt (offset LOCAL sectors → GLOBAL) ---
-    if ldf && naclas[1] > 0
-        i1 = Int(isct[idfcod, 1]); nrec = Int(isct[idfcod, 2]) - i1 + 1
-        z4d, z2d, z3d, isc1d, isc2d, _ = dftm_garbel(gipt, i1, nrec, prob, pcnewf, fbioms;
-            w1 = weight[1], w2 = weight[2], nclas = naclas[1], pn1 = tmpn1)
-        @inbounds for i in 1:naclas[1]
-            isc1[i] = isc1d[i] + i1 - 1; isc2[i] = isc2d[i] + i1 - 1; iz6[i] = 1
-            z4[i] = z4d[i]; z2[i] = z2d[i]; z3[i] = z3d[i]
+    for (ipt, off, nc) in ((df, 0, ndf), (gf, ndf, ngf))
+        nc > 0 || continue
+        (z, m1, m2, lo, hi) = garbel!(ipt, prob, (d.pcnewf, d.fbioms), (d.weight[1], d.weight[2]), nc, d.tmpn1)
+        for i in 1:nc
+            recs[off+i] = ipt[lo[i]:hi[i]]; z4[off+i] = z[i]; z2[off+i] = m1[i]; z3[off+i] = m2[i]
         end
     end
-    if lgf && naclas[2] > 0
-        base = naclas[1]
-        i1 = Int(isct[igfcod, 1]); nrec = Int(isct[igfcod, 2]) - i1 + 1
-        z4f, z2f, z3f, isc1f, isc2f, _ = dftm_garbel(gipt, i1, nrec, prob, pcnewf, fbioms;
-            w1 = weight[1], w2 = weight[2], nclas = naclas[2], pn1 = tmpn1)
-        @inbounds for i in 1:naclas[2]
-            isc1[base+i] = isc1f[i] + i1 - 1; isc2[base+i] = isc2f[i] + i1 - 1; iz6[base+i] = 2
-            z4[base+i] = z4f[i]; z2[base+i] = z2f[i]; z3[base+i] = z3f[i]
-        end
-    end
-    # --- JCLAS2: sort classes to descending avg class DBH, per species block (DO-150 + RDPSRT) ---
+    # JCLAS2: the classes of each host by falling mean DBH
     wk3 = zeros(Float32, ifin); jclas2 = collect(1:ifin)
-    @inbounds for i in 1:ifin
-        adbh = 0.0f0; sprob = 0.0f0
-        for j in isc1[i]:isc2[i]
-            ip = Int(gipt[j]); adbh += dbh[ip] * prob[ip]; sprob += prob[ip]
-        end
-        wk3[i] = adbh / sprob                     # 0/0 = NaN for an empty class (faithful)
+    for i in 1:ifin
+        adbh = 0f0; sprob = 0f0
+        for ip in recs[i]; adbh = adbh + t.dbh[ip] * prob[ip]; sprob = sprob + prob[ip]; end
+        wk3[i] = adbh / sprob
     end
-    _dftm_jclas2_sort!(jclas2, wk3, 1, naclas[1])
-    naclas[2] > 0 && _dftm_jclas2_sort!(jclas2, wk3, naclas[1] + 1, ifin)
-    # --- DFMEAN/GFMEAN: between-outbreak larval-density draws (tmcoup.f:357-381) ---
-    # ZZ1 (DF) is drawn only when DFREGG(3)≥0.001 (else stays 0, the -fno-automatic static
-    # zero); ZZ2 (GF) is then drawn independently when GFREGG(3)≥0.001 and correlated via ZZ1+ZZ2.
-    zz1 = 0.0f0
-    dfmean = dfregg[1]
-    if dfregg[3] >= 0.001f0
+    rdpsrt!(ndf, wk3, view(jclas2, 1:ndf), false); rdpsrt!(ngf, wk3, view(jclas2, ndf+1:ifin), false)
+    # the outbreak's larval density
+    dfmean = d.dfregg[1]; gfmean = d.gfregg[1]; zz1 = 0f0
+    if d.dfregg[3] >= 0.001f0
         while true
-            zz1 = dftm_tmbchl!(d, 0.0f0, 1.0f0)
-            dfmean = dfregg[1] + dfregg[3] * zz1
+            zz1 = dftm_tmbchl!(d, 0f0, 1f0); dfmean = d.dfregg[1] + d.dfregg[3] * zz1
             dfmean < 0.001f0 || break
         end
     end
-    gfmean = gfregg[1]
-    if gfregg[3] >= 0.001f0
-        zz2 = dftm_tmbchl!(d, 0.0f0, 0.1f0)
-        gfmean = gfregg[1] + gfregg[3] * (zz1 + zz2)
-        gfmean < 0.001f0 && (gfmean = 0.0f0)
+    if d.gfregg[3] >= 0.001f0
+        d.dfregg[3] < 0.001f0 && (zz1 = dftm_tmbchl!(d, 0f0, 1f0))
+        zz2 = dftm_tmbchl!(d, 0f0, 0.1f0); gfmean = d.gfregg[1] + d.gfregg[3] * (zz1 + zz2)
+        gfmean < 0.001f0 && (gfmean = 0f0)
     end
-    # --- DO-170: fill the ICOND class arrays; assign eggs in JCLAS2 (descending-DBH) order ---
-    x5 = zeros(Float32, ifin); x6 = zeros(Float32, ifin); x7 = zeros(Float32, ifin)
-    z5 = ones(Float32, ifin)
-    @inbounds for i in 1:ifin
-        x5[i] = z2[i] * z3[i] / 100.0f0
-        x6[i] = z3[i] - x5[i]
-    end
-    if iegtyp == 2                                  # DETLARVA: deterministic by DBH-class third
-        degg = (dfegg, gfegg)
-        @inbounds for ii in 1:ifin
-            i = jclas2[ii]
-            nacl = iz6[i] == 2 ? naclas[2] : naclas[1]
-            left = iz6[i] == 2 ? ii - naclas[1] : ii
-            num = ((left * 3 - 1) ÷ nacl) + 1
-            x7[i] = iz6[i] == 2 ? gfegg[num] : dfegg[num]
+    x5 = Float32[z2[i] * z3[i] / 100.0f0 for i in 1:ifin]; x6 = Float32[z3[i] - x5[i] for i in 1:ifin]
+    eggs = zeros(Float32, ifin)
+    if d.iegtyp == 2                                                   # by thirds of the DBH range
+        for (ii, i) in enumerate(jclas2)
+            left = iz6[i] == 2 ? ii - ndf : ii; nacl = iz6[i] == 2 ? ngf : ndf
+            eggs[i] = (iz6[i] == 2 ? d.gfegg : d.dfegg)[(left * 3 - 1) ÷ nacl + 1]
         end
-    else                                            # RANLARVA: TMBCHL draws off the DFTM stream
-        x7 = dftm_alloc_eggs!(d, iz6, jclas2, dfmean, dfregg[2], gfmean, gfregg[2])
+    else
+        eggs = dftm_alloc_eggs!(d, iz6, jclas2, dfmean, d.dfregg[2], gfmean, d.gfregg[2])
     end
-    # --- DFTMOD: integrate the population dynamics → per-class DPCENT + G19OUT ---
-    g = dftm_integ(iz6, z2, z3, x5, x6, x7, z4, z5,
-                   d.b0, d.r0, d.b1)
+    g = dftm_integ(iz6, z2, z3, x5, x6, eggs, z4, ones(Float32, ifin), d.b0, d.r0, d.b1)
     dftmod!(g)
-    # --- DO-320: per-class tree-defoliation class (ITAB) + DFTM mortality WK2 ---
-    itabsv = zeros(Int, ifin); tsave = zeros(Float32, ifin)
-    @inbounds for i in 1:ifin
-        dpmax = g.dpcent[i, 1]; (g.dpcent[i, 2] > dpmax) && (dpmax = g.dpcent[i, 2])
-        g19max = g.g19out[i, 1]; (g.g19out[i, 2] > g19max) && (g19max = g.g19out[i, 2])
-        (t, itab) = dftm_tree_defol(dpmax, g19max, iz6[i])
-        itabsv[i] = itab; tsave[i] = t
-        for j in isc1[i]:isc2[i]
-            ip = Int(gipt[j])
-            wk2[ip] = dftm_mortality(itab, dpmax, prob[ip], wk2[ip])   # wk2[ip] enters as PROB·PRNORM
+    itabs = zeros(Int, ifin); defol = zeros(Float32, ifin); dpm = zeros(Float32, ifin)
+    for i in 1:ifin
+        dpm[i] = max(g.dpcent[i, 1], g.dpcent[i, 2])
+        (defol[i], itabs[i]) = dftm_tree_defol(dpm[i], max(g.g19out[i, 1], g.g19out[i, 2]), iz6[i])
+        for ip in recs[i]; wk2[ip] = dftm_mortality(itabs[i], dpm[i], prob[ip], wk2[ip]); end
+    end
+    if d.itmslv == 1                                                   # SALVAGE: activity 229 takes the marked survivors next cycle
+        y = cycle_year_at(c, icyc)
+        push!(c.schedule, ScheduledActivity(y, 9, (c.cut_eff, 73f0, 0f0, 0f0, 0f0, 0f0)))
+        op_add!(s, y, 229, 0, (c.cut_eff, 73f0)); op_incr!(s, _op_iy(s), icyc, _op_ncyc(s))
+    end
+    dftm_class_head!(s, d)
+    sums = zeros(Float32, 18, 3)                                       # WDBH … WPMORT
+    for i in 1:ifin
+        a = zeros(Float32, 10); prmort = 0f0; dpmax = dpm[i]; itab = itabs[i]
+        for ip in recs[i]
+            pr = prob[ip]; icri = abs(Int(t.crown_pct[ip]))
+            cbase = t.height[ip] * Float32(100 - icri) / 100.0f0
+            prmort = wk2[ip] / pr
+            a[1] = a[1] + t.dbh[ip] * pr; a[2] = a[2] + t.height[ip] * pr; a[3] = a[3] + Float32(icri) / 100.0f0 * pr
+            (h, htg, _, nh, it, jtrunk, pckill, tkill, htgloss) =
+                dftm_topkill!(d, itab, dpmax, t.height[ip], t.ht_growth[ip], icri, Int(t.norm_ht[ip]), Int(t.trunc[ip]), fint)
+            t.height[ip] = h; t.norm_ht[ip] = nh; t.trunc[ip] = it
+            (t.diam_growth[ip], dgloss) = dftm_dgloss(itab, t.diam_growth[ip])
+            cr = (1.0f0 - (cbase / h)) * 100.0f0; icri = trunc(Int, cr + 0.5f0)
+            (0 < it < 1700 || icri < 5) && (t.mort_code[ip] = 3)
+            icri = max(icri, 5)
+            t.crown_pct[ip] = jtrunk == 1 ? -icri : icri                # negative: CROWN leaves it alone
+            a[4] = a[4] + t.diam_growth[ip] * pr; a[5] = a[5] + htg * pr; a[6] = a[6] + dgloss * pr
+            a[7] = a[7] + htgloss * pr; a[8] = a[8] + pckill * pr; a[9] = a[9] + tkill * pr; a[10] = a[10] + cbase * pr
+            t.ht_growth[ip] = htg < 0f0 ? 0f0 : htg
+            (d.itmslv == 1 && defol[i] >= d.tmdefl) && (t.cut_code[ip] = 73)
         end
+        dftm_class_row!(s, d, sums, i, iz6, length(recs[i]), z4[i], z2[i], z3[i], eggs[i], dpmax, defol[i], prmort, a)
     end
-    # --- DO-430 / DO-380: per-tree top-kill (RNG), height/diameter-growth loss, crown/cull ---
-    salkod = Float32(73)
-    @inbounds for i in 1:ifin
-        dpmax = g.dpcent[i, 1]; (g.dpcent[i, 2] > dpmax) && (dpmax = g.dpcent[i, 2])
-        itab = itabsv[i]; t = tsave[i]
-        for j in isc1[i]:isc2[i]
-            ip = Int(gipt[j])
-            icri = icr[ip] < 0 ? -icr[ip] : icr[ip]
-            cbase = ht[ip] * Float32(100 - Int(icri)) / 100.0f0
-            (ht2, htg2, _, nh, it, jtrunk, _, _, _) =
-                dftm_topkill!(d, itab, dpmax, ht[ip], htg[ip], Int(icr[ip]),
-                              Int(normht[ip]), Int(itrunc[ip]), fint)
-            ht[ip] = ht2; htg[ip] = htg2
-            normht[ip] = Int32(nh); itrunc[ip] = Int32(it)
-            # DG loss (DO-430): DGLOSS = DG·(1 − RGLOSS(ITAB)), capped at DG.
-            (dgnew, _) = dftm_dgloss(itab, dg[ip]); dg[ip] = dgnew
-            # Recompute crown ratio for the (possibly reduced) HT; classify live culls; sign ICR on top-kill.
-            cr100 = (1.0f0 - cbase / ht[ip]) * 100.0f0
-            icnew = trunc(Int, cr100 + 0.5f0)
-            (itrunc[ip] > 0 && itrunc[ip] < 1700) && (imc[ip] = Int32(3))
-            icnew < 5 && (imc[ip] = Int32(3); icnew = 5)
-            icr[ip] = Int32(icnew)
-            (jtrunk == 1 && icr[ip] > 0) && (icr[ip] = -icr[ip])
-            htg[ip] < 0.0f0 && (htg[ip] = 0.0f0)
-            (itmslv == 1 && t >= tmdefl) && (kutkod[ip] = Int32(round(Int, salkod)))
-        end
-    end
-    return wk2
-end
-
-# =============================================================================
-# Engine seam (simulate.jl): DFTMGO predict-phase gate + TMBMAS biomass (grincr),
-# and the TMCOUP coupling (gradd). Gated on a DFTM block + a due MANSCHED outbreak;
-# byte-identical (no-op) otherwise. Mirrors the DFB seam placement/gating.
-# =============================================================================
-
-"""
-    dftm_outbreak_due(d, s) -> Bool
-
-Whether a MANSCHED regional-outbreak activity is due THIS cycle — the `OPGET2(810)`
-window test in `DFTMGO` (dftmgo.f:71-93). Mirrors OPNEW/OPCYCL date matching: a
-`MANSCHED` integer `IDT ≤ MAXCYC` is a 1-based FVS CYCLE number (fires when the FVS
-cycle equals it, i.e. jl cycle `IDT−1`); `IDT ≥ 1000` is a calendar year in this
-cycle's window. Only the MANSTART deterministic path (`itmeth==1`, `itmsch==1`) is
-wired; RANSCHED/RANSTART/CRTSTART auto-scheduling remain report-only.
-"""
-function dftm_outbreak_due(d::DftmState, s::StandState)::Bool
-    (d.itmeth == 1 && d.itmsch == 1) || return false      # MANSTART + MANSCHED only
-    isempty(d.mansched_years) && return false
-    fvscyc = Int(s.control.cycle) + 1                       # FVS ICYC (1-based)
-    cs = current_cycle_year(s)
-    ce = cycle_year_at(s.control, Int(s.control.cycle) + 1); ce <= cs && (ce = cs + 1)
-    @inbounds for m in d.mansched_years
-        mi = Int(m)
-        (0 < mi <= MAXCYC) && mi == fvscyc && return true  # cycle number
-        (mi >= 1000) && (cs <= mi < ce) && return true      # calendar year in window
-    end
-    return false
-end
-
-"""
-    _dftm_species_blocks(s) -> (gipt, isct)
-
-Build the global species-sorted record pointer `gipt` (FVS `IND1`) and the MAXSP×2
-per-species sector table `isct` (`ISCT`) over the current live records, grouped by
-species in ascending record order (the FVS species-major traversal). Local to the
-DFTM seam so it neither perturbs nor depends on `scratch.idx1`, and so the DF and GF
-GARBEL sub-blocks (and the cross-block sector underflow they can produce) index the
-same global pointer the oracle's `IPT` does.
-"""
-function _dftm_species_blocks(s::StandState)
-    t = s.trees; n = t.n
-    gipt = Int32[]; sizehint!(gipt, n)
-    isct = zeros(Int, MAXSP, 2)
-    for sp in 1:MAXSP
-        start = length(gipt) + 1
-        recs = Int[i for i in 1:n if Int(t.species[i]) == sp]
-        isempty(recs) && continue
-        sort!(recs; by = i -> t.sort_key[i])               # FVS LNKCHN/TRIPLE within-species order
-        append!(gipt, Int32.(recs))
-        isct[sp, 1] = start; isct[sp, 2] = length(gipt)
-    end
-    return (gipt, isct)
-end
-
-# SCALDG (tmbmas.f:54-56): 10 / (prior FVS cycle length). At the outbreak cycle
-# (FVS ICYC ≥ 2 ⇒ jl cycle ≥ 1) this is 10/(IY(ICYC)−IY(ICYC−1)).
-@inline function _dftm_scaldg(s::StandState)::Float32
-    cyc = Int(s.control.cycle)
-    cyc < 1 && return 10.0f0 / Float32(max(1, round(Int, s.control.year)))   # ICYC==1 ⇒ ICL6 length
-    len = Int(s.control.cycle_year[cyc + 1]) - Int(s.control.cycle_year[cyc])
-    len < 1 && (len = round(Int, s.control.year))
-    return 10.0f0 / Float32(len)
-end
-
-"""
-    dftm_predict!(s) -> Bool
-
-FVS `DFTMGO`+`TMBMAS` predict-phase seam (grincr.f:402/424), called BEFORE the
-diameter-growth driver (so `t.diam_growth` still holds the PRIOR cycle's increment
-that TMBMAS's `DGI = DG·SCALDG` reads). No-op unless a DFTM block is active and a
-MANSCHED outbreak is due this cycle. When it fires it runs the DFTMGO host-threshold
-gate, and — if the outbreak can be simulated (`L`) — computes the IBMTYP=2 foliage
-biomass/percent-new-foliage per host record (`dftm_bmas2_df/_gf`), caching them plus
-the go-gate `NACLAS`/`LDF`/`LGF` on `s.dftm` for the gradd TMCOUP seam. Returns
-`cyc_go` (whether the coupling will run this cycle). IBMTYP≠2 methods (which draw
-`TMBCHL` off the stream) are not yet wired; the seam stays inert for them.
-"""
-function dftm_predict!(s::StandState)::Bool
-    d = s.dftm
-    (d === nothing || !d.active) && return false
+    dftm_host_rows!(s, d, sums)
     d.cyc_go = false
-    dftm_outbreak_due(d, s) || return false
-    d.ibmtyp == 2 || return false                          # only the deterministic biomass path is wired
-    t = s.trees; n = t.n
-    n == 0 && return false
-    idfcod = Int(d.idfcod); igfcod = Int(d.igfcod)
-    (_, isct) = _dftm_species_blocks(s)
-    # DFTMGO host-threshold gate over the DF/GF PROB in ISCT order.
-    df_probs = isct[idfcod,1] == 0 ? Float32[] :
-               Float32[t.tpa[i] for i in 1:n if Int(t.species[i]) == idfcod]
-    gf_probs = isct[igfcod,1] == 0 ? Float32[] :
-               Float32[t.tpa[i] for i in 1:n if Int(t.species[i]) == igfcod]
-    g = dftm_go_gate(df_probs, gf_probs; ldf = d.ldf, lgf = d.lgf,
-                     nclas = (Int(d.nclas[1]), Int(d.nclas[2])))
-    g.l || return false                                    # outbreak can not be simulated
-    d.cyc_ldf = g.ldf; d.cyc_lgf = g.lgf
-    d.cyc_naclas = (Int32(g.naclas[1]), Int32(g.naclas[2]))
-    # TMBMAS IBMTYP=2 — nominal-branch foliage biomass + %new for each host record.
-    p = s.plot
-    slope = p.slope; aspect = p.aspect; ba = p.basal_area; relden = p.relative_density
-    tprob = 0.0f0; @inbounds for i in 1:n; tprob += t.tpa[i]; end
-    scaldg = _dftm_scaldg(s)
-    fb = zeros(Float32, n); pn = zeros(Float32, n)
-    @inbounds for i in 1:n
-        sp = Int(t.species[i])
-        (sp == idfcod || sp == igfcod) || continue
-        (sp == idfcod && !g.ldf) && continue
-        (sp == igfcod && !g.lgf) && continue
-        cr = Float32(t.crown_pct[i]) / 100.0f0
-        dgi = t.diam_growth[i] * scaldg
-        f, q = sp == idfcod ?
-            dftm_bmas2_df(slope, aspect, ba, tprob, relden, t.dbh[i], t.height[i], dgi, cr, t.crown_ratio[i]) :
-            dftm_bmas2_gf(slope, aspect, ba, tprob, relden, t.dbh[i], t.height[i], dgi, cr, t.crown_ratio[i])
-        fb[i] = f; pn[i] = q
-    end
-    d.cyc_fbioms = fb; d.cyc_pcnewf = pn
-    d.cyc_go = true
-    return true
-end
-
-"""
-    dftm_apply!(s, old_tpa, fint)
-
-FVS `TMCOUP` coupling seam (gradd.f:103), wired into the FVSjl mortality path just
-after the DFB block (both are gradd insect couplers running on the non-tripled cycle
-stand, reading the cycle-start `old_tpa`/DBH and the just-computed MORTS `WK2`). No-op
-unless `dftm_predict!` fired this cycle (`cyc_go`). When it fires it builds the global
-species pointer, seeds the DFTM `WK2` with the background periodic mortality
-(`old_tpa − t.tpa`), runs `dftm_couple!` (classification → DFTMOD → mortality + growth
-loss + top-kill), and writes the results back: the raised host `WK2` reduces `t.tpa`,
-and the reduced `DG`/`HTG` + truncated `HT`/`NORMHT`/`ITRUNC` + revised `ICR`/`IMC`
-feed the DBH/HT update that follows. Threads the DFTM `TMRANN` stream through `s.dftm`
-— NEVER FFI'd.
-"""
-function dftm_apply!(s::StandState, old_tpa::Vector{Float32}, fint::Real)
-    d = s.dftm
-    (d === nothing || !d.active || !d.cyc_go) && return nothing
-    t = s.trees; n = t.n
-    n == 0 && return nothing
-    (length(d.cyc_fbioms) == n && length(d.cyc_pcnewf) == n) || return nothing
-    naclas = (Int(d.cyc_naclas[1]), Int(d.cyc_naclas[2]))
-    (naclas[1] + naclas[2] < 1) && return nothing
-    (gipt, isct) = _dftm_species_blocks(s)
-    prob = Float32[old_tpa[i] for i in 1:n]
-    wk2  = Float32[old_tpa[i] - t.tpa[i] for i in 1:n]     # background periodic mortality (MORTS WK2)
-    dbh  = Float32[t.dbh[i] for i in 1:n]
-    ht   = Float32[t.height[i] for i in 1:n]
-    dg   = Float32[t.diam_growth[i] for i in 1:n]
-    htg  = Float32[t.ht_growth[i] for i in 1:n]
-    pct  = Float32[t.crown_ratio[i] for i in 1:n]          # FVS PCT (BA percentile)
-    icr  = Int32[t.crown_pct[i] for i in 1:n]              # FVS ICR (crown ratio %)
-    normht = Int32[t.norm_ht[i] for i in 1:n]
-    itrunc = Int32[t.trunc[i] for i in 1:n]
-    imc  = Int32[t.mort_code[i] for i in 1:n]
-    kutkod = Int32[t.cut_code[i] for i in 1:n]
-    fbioms = copy(d.cyc_fbioms); pcnewf = copy(d.cyc_pcnewf)
-    dftm_couple!(d, gipt, isct, naclas, prob, wk2, dbh, ht, dg, htg, icr, pct, normht,
-                 itrunc, imc, kutkod, fbioms, pcnewf;
-                 fint = Float32(fint), weight = d.weight, tmpn1 = d.tmpn1, iegtyp = Int(d.iegtyp),
-                 dfegg = d.dfegg, gfegg = d.gfegg, dfregg = d.dfregg, gfregg = d.gfregg,
-                 ldf = d.cyc_ldf, lgf = d.cyc_lgf, itmslv = Int(d.itmslv), tmdefl = d.tmdefl)
-    @inbounds for i in 1:n
-        nt = old_tpa[i] - wk2[i]; nt < 0.0f0 && (nt = 0.0f0)
-        t.tpa[i] = nt
-        t.diam_growth[i] = dg[i]; t.ht_growth[i] = htg[i]; t.height[i] = ht[i]
-        t.crown_pct[i] = icr[i]; t.mort_code[i] = imc[i]
-        t.norm_ht[i] = normht[i]; t.trunc[i] = itrunc[i]; t.cut_code[i] = kutkod[i]
-    end
-    d.cyc_go = false                                        # one outbreak coupling per cycle
-    return nothing
-end
-
-"""
-    dftm_schedule!(s)
-
-FVS `DFTMGO`→`INSCYC` cycle-forcing at run setup (inscyc.f, dftmgo.f:220). On a
-deterministic MANSTART+MANSCHED outbreak with hosts present, force the outbreak cycle
-to the `TMBASE`(=5)-year base period by inserting a boundary 5 years after the
-outbreak cycle's start (unless the cycle is already within ±1 of TMBASE, per the
-`ITMSCH==1` guard at dftmgo.f:216). Mutates `control.cycle_year`/`ncycle_eff` in place.
-No-op unless a DFTM block is active with a MANSCHED cycle in range and ≥1 host present.
-"""
-function dftm_schedule!(s::StandState)
-    d = s.dftm
-    (d === nothing || !d.active) && return nothing
-    (d.itmeth == 1 && d.itmsch == 1) || return nothing      # MANSTART + MANSCHED only
-    isempty(d.mansched_years) && return nothing
-    t = s.trees; n = t.n
-    idfcod = Int(d.idfcod); igfcod = Int(d.igfcod)
-    hasdf = d.ldf && any(Int(t.species[i]) == idfcod for i in 1:n)
-    hasgf = d.lgf && any(Int(t.species[i]) == igfcod for i in 1:n)
-    (hasdf || hasgf) || return nothing
-    c = s.control
-    ncyc = Int(c.ncycle_eff); ncyc < 1 && (ncyc = Int(c.ncycle))
-    tmbase = 5
-    changed = false
-    for m in d.mansched_years
-        mi = Int(m)
-        icyc = (0 < mi <= MAXCYC) ? mi : 0                  # 1-based FVS cycle number (else calendar → runtime)
-        (icyc < 1 || icyc > ncyc) && continue
-        ifint = Int(c.cycle_year[icyc + 1]) - Int(c.cycle_year[icyc])
-        (d.itmsch == 1 && abs(ifint - tmbase) <= 1) && continue   # already ~TMBASE ⇒ no insert (dftmgo.f:216)
-        target = Int(c.cycle_year[icyc]) + tmbase           # INSCYC boundary = IY(ICYC)+TMBASE
-        # INSCYC's mid-run cycle-boundary insertion is exactly a CYCLEAT boundary (a new boundary
-        # strictly inside the run, splitting the outbreak cycle to TMBASE years). Register it as one so
-        # build_cycle_schedule! (which write_sum_file re-runs) re-inserts it idempotently, rather than
-        # mutating cycle_year in place (which that recompute would wipe). Faithful to inscyc.f's pure insert.
-        (target <= Int(c.cycle_year[1]) || target in c.cycleat_years) && continue
-        push!(c.cycleat_years, Int32(target)); changed = true
-    end
-    changed && build_cycle_schedule!(s)                     # refresh IY/ncycle_eff for the seam gating
-    return nothing
+    return
 end

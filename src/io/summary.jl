@@ -227,7 +227,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     # imperial per-area values; the metric variants convert in `metric_sumout` (sumout.f INT(IOSUM·FT3pACRtoM3pHA)).
     _acc_mort(x) = trunc(Int, x + 0.5f0)
     met = _metric_variant(s.variant)
-    ncyc = Int(s.control.ncycle_eff)         # rows = ncyc + 1 (inventory + each cycle, post-CYCLEAT)
+    ncyc::Int = Int(s.control.ncycle_eff)    # rows = ncyc + 1 (inventory + each cycle, post-CYCLEAT)
     ncyc < 1 && (ncyc = Int(s.control.ncycle))
     # FFE Stand Carbon Report (CARBREPT): carbon_on gates only the REPORT-row collection. The per-cycle
     # fuel DYNAMICS (below) run for any FFE-active stand.
@@ -304,7 +304,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     # fallback can't fire (points_inv 0), sample_weight stays 0; emit the 1.0 default so the
     # header matches FVS.
     sw <= 0f0 && (sw = 1f0)
-    if header
+    tmoth = s.dftm isa DftmState && s.dftm.active       # it may change the number of cycles: the header is written last
+    body = tmoth && header ? IOBuffer() : io
+    if header && !tmoth
         write_sum_header(io, ncyc + 1, stand_id, mgmt_id, sw, variant, date, time, Int(s.plot.pi))
     end
     # MAI (evtstv.f:348-440 per cycle, disply.f:391 final row) — FVS's state machine, not a plain (merch+removed)/age:
@@ -322,7 +324,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
     s2_on = summary2_collect !== nothing
     s2b = nothing; s2a = nothing; s2pend = nothing; s2acc = (0f0, 0f0)
     s2tr = zeros(Float32, 5)
-    for c in 0:ncyc
+    c_next = 0
+    while c_next <= ncyc
+        c = c_next; c_next += 1
         # The inventory row / cycle-0 TreeList read the density CRATET's final DENSE left (cratet.f:578, over CRATET's
         # IND — IND1-seeded RDPSRT(.FALSE.), or the :257 identity RDPSRT(.TRUE.) with dead records), the same state the
         # first grow_cycle! rebuilds before DGDRIV. The setup pass used a fresh sort, so equal-DBH trees swapped their
@@ -331,7 +335,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         compute_forest_type!(s)
         last = c == ncyc
         update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
-        per = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
+        per::Int = last ? 0 : cycle_period_at(s.control, c)   # THIS cycle's length (varies w/ TIMEINT/CYCLEAT)
         # main columns reflect the start-of-cycle (pre-thin) stand.
         # MAI terminal-row quirk (evtstv.f:414 + disply.f:392): intermediate rows accumulate
         # removed merch with a one-cycle lag, but the FINAL row's MAI is loaded from the
@@ -626,6 +630,11 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             dbs_write!(dbs_out, _DBS_PRE_EVMON2)
             # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
             evmon2!(s, rem)
+            if tmoth                                                    # DFTMGO (grincr.f:415)
+                dftm_go!(s)
+                ncyc = Int(s.control.ncycle_eff); per = cycle_period_at(s.control, c); r.period = per
+                fire_this_cycle = _ffe_kill_due(s) && per > 1; fire_cycle = carbon_on && fire_this_cycle
+            end
             s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
             # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
             # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and
@@ -794,7 +803,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # metric/vbase/sumout.f: BC/ON print (and hand DBSSUMRY) the per-ha metric conversion of the IOSUM row.
         last && s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, false, true)    # final DISPLY (ICYC > NCYC)
         rout = met ? metric_sumout(r) : r
-        write_sum_row(io, rout; metric = met)
+        write_sum_row(body, rout; metric = met)
         _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
         last && mr_final!(s, Int(r.age))
         # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
@@ -806,6 +815,9 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                                                     east = s.variant isa Ontario, g = g))
         end
         collect_rows === nothing || push!(collect_rows, rout)
+    end
+    if tmoth && header
+        write_sum_header(io, ncyc + 1, stand_id, mgmt_id, sw, variant, date, time, Int(s.plot.pi)); write(io, take!(body))
     end
     return io
 end

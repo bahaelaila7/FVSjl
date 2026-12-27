@@ -656,13 +656,15 @@ ESCPRS (strp/escprs.f): the establishment model's tree-list overflow compression
 (esnutr.f:113-118), inside ESUCKR's sprout loop (esuckr.f:252-256) and from ESTAB. COMPRS(ITRGT, 0.5) on the list as it
 stands inside GRADD — WK2 is NOT zeroed (unlike COMCUP), so this cycle's mortality joins the merge weight and is summed
 into the survivor (comprs.f:665-667/958) — then SPESRT and the FINDAG dub of missing ABIRTH (escprs.f:72-88). The
-RDPSRT/PCTILE into WK3, DIST/COMP and the OPADD activity-250 entry (escprs.f:64-112) only feed the printed composition /
-sample-tree tables and the activity summary.
+RDPSRT/PCTILE into WK3 and DIST/COMP (escprs.f:64-101) only feed the printed composition and sample-tree tables.
 """
-function escprs!(s::StandState, itrgt::Int)
+function escprs!(s::StandState, itrgt::Int; rank::Int = 112)
     compress!(s, itrgt, 0.5; wk2 = true)
+    y = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1
+    op_add!(s, y, 250, y, (itrgt, 0.5f0); rank = rank)        # escprs.f:111 OPADD: COMPRESS, done
     spesrt_reorder!(s.trees)
     findag_dub_missing!(s)                                   # escprs.f:73-90
+    rpt_on(s) && (mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s)))      # escprs.f:97-99
     return nothing
 end
 

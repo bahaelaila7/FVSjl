@@ -271,7 +271,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
         at.fired && continue
         idt = Int(at.idt)
         # OPFIND mode-1: the 432 fires in the cycle its date falls in (calendar year OR cycle number).
-        due = (yr <= idt < yr + per) || (0 < idt < 1000 && idt == fvscyc)
+        due = (yr <= idt < yr + per) || (0 < idt < 1000 && opexpn_due(s.control, idt, yr, yr + per, fvscyc))
         due || continue
         at.fired = true
         op_find!(s, 432)                           # the report: done when the .es2 file was read, else deleted
@@ -881,7 +881,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         if s.estab.cyc_ntally_year == yr && s.estab.cyc_ntally > 0 && !_estab_own_tally(s.variant)
             mxrr0 = _rdescp(s)
             if s.trees.n >= mxrr0 - 99
-                escprs!(s, mxrr0 ÷ 2)
+                escprs!(s, mxrr0 ÷ 2; rank = 121)
                 s.estab.itrnin = Int32(s.trees.n + 1)
             end
         end
@@ -1059,7 +1059,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 estab_esgent_mid!(s, itrnin, esg, fint)
             end
             rd_estb_sync!(s)                                   # RDESTB of the records booked so far (strp/estab.f:640)
-            escprs!(s, mxrr ÷ 2)                               # ITEMP=MXRR/2; CALL ESCPRS(ITEMP,DEBUG)
+            escprs!(s, mxrr ÷ 2; rank = 121)                               # ITEMP=MXRR/2; CALL ESCPRS(ITEMP,DEBUG)
             itrnin = t.n + 1; compressed = true
         end
         # estb/estab.f:1199-1359: this plot's tally naturals (DO 33 best, DO 228 excess) precede its PLANT/NATURAL
@@ -1611,7 +1611,7 @@ function estab_room!(s::StandState, itrnin::Int, mxrr::Int, esg, fint::Float32):
     s.trees.n >= mxrr - 99 || return itrnin
     s.trees.n >= itrnin && estab_esgent_mid!(s, itrnin, esg, fint)
     rd_estb_sync!(s)                                    # RDESTB of the records booked so far (estab.f, per record)
-    escprs!(s, mxrr ÷ 2)
+    escprs!(s, mxrr ÷ 2; rank = 121)
     return s.trees.n + 1
 end
 
@@ -1986,7 +1986,7 @@ The user-tally selection every ESNUTR build shares (estb/esnutr.f:163-252 = strp
 """
 function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
     ctl = s.control; sched = ctl.schedule; st = s.estab.tally_status
-    ydate(d) = (1 <= d < 1000) ? Int(cycle_year_at(ctl, d - 1)) : d
+    ydate(d) = (1 <= d < 1000) ? Int(expn_year(ctl, d)) : d
     f = _esnutr_opfind(s, Int32(428), icyc)
     isempty(f) && (f = _esnutr_opfind(s, Int32(429), icyc))
     if !isempty(f)

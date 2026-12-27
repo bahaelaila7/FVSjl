@@ -33,6 +33,7 @@ function setup_growth!(s::StandState)
     # cratet's SDICHK (raises SDIDEF on an over-dense inventory) reaches EXECUTE's SITE_1/2 and MSDI_1/2/3. MEASURED FVSoc
     # 645182389126144: A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF.
     (s.variant isa OregonCoast || s.variant isa Olympic) && (s.calib.organon_rvars = _organon_rvars_sitset(s, s.variant))
+    mr_rdtout_place!(s)
     mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
@@ -65,7 +66,6 @@ function setup_growth!(s::StandState)
     root_disease_setup!(s)               # WRD fvs.f RDMN1 init seam — inert unless an RDIN block is active
     mpb_sdlp!(s)                         # fvs.f:173 MPSDLP — INVMORT's infested and dead trees from the damage codes
     dfb_setup!(s)                        # DFB fvs.f DFBSCH init seam — RANSCHED auto-schedule; inert unless a DFB block is active
-    dftm_schedule!(s)                    # DFTM DFTMGO→INSCYC seam — force the outbreak cycle to TMBASE=5yr; inert unless a DFTM MANSCHED outbreak is due
     # The DG-constant + calibration pass is variant-specific. NE's DGCONS is trivial
     # (ne/dgf.f:188 zeros DGCON/ATTEN/SMCON; the DG model reads B1/B2/B3 + SITEAR directly),
     # and an uncalibrated NE stand (no measured-DG input) has COR=0 — so the SN LSTART
@@ -360,6 +360,7 @@ exactly, so routing the year derivations through this array is bit-exact for snt
 """
 function build_cycle_schedule!(s::StandState)
     c = s.control
+    isempty(c.iy_expn) || return s                      # the run has changed the cycles itself (set_cycles!)
     ncyc = Int(c.ncycle); ncyc < 1 && (ncyc = 1); ncyc > MAXCYC && (ncyc = MAXCYC)
     per = round(Int, c.year); per < 1 && (per = 5)
     iy = c.cycle_year
@@ -413,7 +414,27 @@ OPFIND's test for a BASE activity (an OPNEW outside IF…ENDIF) dated `d`, in cy
 SIMFIRE / FMORTMLT / PLANT dated 0.0: "DONE IN" every cycle.
 """
 @inline opexpn_due(c::Control, d::Integer, cs::Integer, ce::Integer, fvscyc::Integer) =
-    d <= 0 || (d < 1000 ? d == fvscyc : opcycl_hit(c, d, cs, ce))
+    d >= 1000 ? opcycl_hit(c, d, cs, ce) : isempty(c.iy_expn) ? (d <= 0 || d == fvscyc) : _expn_due(c, Int(d), cs, ce)
+# OPEXPN ran on the cycles of that moment, so after a later insertion a date 1..MAXCYC is still that cycle's old year, and an
+# undated activity has no copy in the inserted cycle.
+_expn_due(c::Control, d::Int, cs::Integer, ce::Integer) =
+    d <= 0 ? any(k -> cs <= c.iy_expn[k] < ce, 1:Int(c.iy_expn[end])) : opcycl_hit(c, expn_year(c, d) , cs, ce)
+
+"The year OPEXPN gave the cycle number `d` (1..MAXCYC)."
+expn_year(c::Control, d::Integer) = isempty(c.iy_expn) ? cycle_year_at(c, d - 1) : Int(c.iy_expn[min(Int(d), MAXCY1)])
+
+"""
+    set_cycles!(s, iy, ncyc)
+
+The run itself changes its cycles (INSCYC, or DFTMGO cancelling one): IY and NCYC, with the years OPEXPN used kept for the dated activities.
+"""
+function set_cycles!(s::StandState, iy::AbstractVector{<:Integer}, ncyc::Integer)
+    c = s.control
+    isempty(c.iy_expn) && (c.iy_expn = vcat(c.cycle_year[1:MAXCY1], Int32(max(c.ncycle_eff, 1))))   # the last entry: NCYC
+    c.cycle_year[1:MAXCY1] .= iy[1:MAXCY1]; c.ncycle_eff = ncyc
+    op_incr!(s, _op_iy(s), Int(c.cycle) + 1, _op_ncyc(s))              # OPCYCL, OPCSET
+    return
+end
 
 "Calendar year at the start of the current cycle (`control.cycle`)."
 current_cycle_year(s::StandState) = cycle_year_at(s.control, Int(s.control.cycle))
@@ -1438,12 +1459,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     (s.variant isa InlandEmpire && Int(s.control.cycle) == 0 && !_ie_wk1_do220) &&
         (@inbounds for i in 1:t.n; t.dg_prev[i] = t.diam_growth[i]; end)
     load_wk1!(s)
-    # DFTM DFTMGO+TMBMAS predict seam (grincr.f:402/424, BEFORE DGDRIV): on a scheduled tussock-moth
-    # outbreak this cycle, gate on host presence and compute the IBMTYP=2 foliage biomass/percent-new
-    # from the PRIOR-cycle DG (t.diam_growth still holds it here) for the gradd TMCOUP coupler. Inert
-    # (no-op, byte-identical) unless a DFTM block is active and an outbreak is due.
-    dftm_predict!(s)
-    ins = insect_go!(s, fint)              # MPBGO, DFBGO, BWEGO (grincr.f:413-426)
+    ins = insect_go!(s, fint, trip)        # MPBGO, DFBGO, BWEGO (grincr.f:413-426)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
     mr_op_growth!(s); mr_op_mist!(s)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
@@ -1667,14 +1683,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         wk2_rd = fire_cyc ? Float32[t.mort_pa[c] for c in 1:t.n] : _morts_wk2(s, old_tpa, t.n)
         rd_wk2 = rd_end_apply!(s.root_disease, s, old_tpa; wk2_in = wk2_rd)   # RDEND (un-tripled path only; tripled RD runs post-triple below)
     end
-    # DFTM tmcoup.f (GARBEL→DFTMOD→mortality+growth-loss+top-kill) gated by DFTMGO: on a scheduled
-    # tussock-moth outbreak, raise host WK2 mortality and reduce DG/HTG + apply top-kill. FVS calls
-    # TMCOUP in GRADD after MORTS/MISTOE (gradd.f:103), so this sits after the DFB block on the
-    # non-tripled cycle stand, reading cycle-start old_tpa. Inert (byte-identical) unless a DFTM block
-    # is active and dftm_predict! armed the coupling this cycle.
-    if !tripled && s.dftm !== nothing && s.dftm.active
-        dftm_apply!(s, old_tpa, fint)      # TMCOUP (gradd.f:103)
-    end
     # WPBR wpbr/brtreg.f (BRTREG, gradd.f:126): after MORTS/MISTOE (and the DFB/DFTM
     # couplers), grow this cycle's blister-rust cankers and impose canker mortality —
     # a fully girdled bole canker sets WK2=PROB·0.99999 (t.tpa override), a top-kill
@@ -1868,6 +1876,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # ESTAB books this cycle's regeneration (a fire cycle ran it after FMBURN, inside mortality_and_fire!).
     # BRTREG's crown cuts (BRCRED, gradd.f:126) come after FMMAIN (:118): FMOLDC takes the crown before them.
     fire_cyc || _oc_with_pre_dims(() -> ffe_fmoldc!(s; fmicr = br_on ? (s.wpbr::WpbrState).icr0 : nothing), s)   # OC: OLDHT/OLDCRL are the PRE-growth HT/ICR (FMMAIN precedes UPDATE)
+    # FMKILL(1) on a cycle without a fire: FMICR = ICR (fmmain.f:111), so a crown TMCOUP or BWECUP left negative (a top-killed tree)
+    # is below 1 and comes back as ICR = -1 (fmkill.f:92-94).
+    if !fire_cyc && s.fire !== nothing && s.fire.active
+        @inbounds for i in 1:t.n; t.crown_pct[i] < 0 && (t.crown_pct[i] = Int32(-1)); end
+    end
     # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
     # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
     fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)
@@ -1880,7 +1893,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         bas = Float32[t.mort_pa[c] > rd_fk[c] ? t.mort_pa[c] - rd_fk[c] : 0f0 for c in 1:nb]
         book_mortality_snags!(s, bas, nb, fint; firkil = rd_fk)
     end
-    if !wsbwe_grad_done!(s)                # (BWECUP needs both done, so a budworm cycle ran them there)
+    if !insect_dg_done!(s)                 # (TMCOUP and BWECUP need both done, so those cycles ran them there)
     fertilizer_growth!(s; fint = fint)     # FFERT fertilizer DG/HTG boost (grincr.f:564, after TRIPLE)
     gradd_dg_scale!(s, fint)   # gradd.f:79-90 DG → FINT basis (after GRINCR, before MISTOE)
     end
@@ -2467,6 +2480,17 @@ function run_keyfile(keypath::AbstractString;
             for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
                 isempty(lines) || write_unit(path, join(l * "\n" for l in lines))
             end
+        end
+        for (x, report) in ((s.mpb, mr_mpb!), (s.dfb, mr_dfb!), (s.dftm, mr_dftm!))   # fvs.f:467-469 MPBOUT, DFBOUT, TMOUT
+            (x !== nothing && x.active) || continue
+            fatal || report(s, x)
+            r = x.out                                         # the file of MPBECHO, DFBECHO or DFTMECHO
+            r.xio === nothing || (b = take!(r.xio); isempty(b) || write_unit(r.xpath, String(b)))
+        end
+        if s.wsbwe isa WsbweState && s.wsbwe.active
+            fatal || mr_wsbwe!(s, s.wsbwe)                    # fvs.f:470 BWEOUT
+            for (f, txt) in s.wsbwe.com.closed; write_unit(f, txt); end
+            for (io, f) in zip(s.wsbwe.com.p, s.wsbwe.com.pname); b = take!(io); (isempty(f) || isempty(b) && startswith(f, "fort.")) || write_unit(f, String(b)); end
         end
         if s.wpbr isa WpbrState && s.wpbr.active
             fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT

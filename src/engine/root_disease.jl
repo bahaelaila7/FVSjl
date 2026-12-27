@@ -2671,6 +2671,10 @@ function rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Flo
     rd_truncate_driver!(s, t.n)
     @inbounds for k in (t.n + 1):(t.n + ivac); t.tpa[k] < 0f0 && (t.tpa[k] = 0f0); end
     s.density.ind_resorted = true
+    if rpt_on(s)                                             # rdrdel.f:134-140: new sample trees, from PROB before the mortality is taken off
+        pre = isempty(extra) ? t.tpa : extra[1]; ind = _ev_dbh_order(s)
+        mr_ifst!(s); _dist!(s, 3, t.n, ind, view(pre, 1:t.n), t.dbh)
+    end
     # rdrdel.f:138-140 PCTILE/DIST/COMP after the RDPSRT: ONTCUR(1:7), WK3 and OSPCT are recomputed for the post-deletion
     # stand. Of these only ONTCUR(7) has a reader before gradd.f:289 recomputes them all: ESNUTR's LAUTAL removal fraction
     # XTPA = ONTREM(7)/ONTCUR(7) (esnutr.f:272, gradd.f:229). WK3 is next written by UPDATE's PCTILE (update.f:93) before any
@@ -4866,13 +4870,14 @@ end
 # and stores CRNSTO. In the AGECUR cycle, once MRAT ≥ RRGEN(1,7) = 0 (rdinit.f:401; its keyword is commented out,
 # rdin.f:452), every type's centers are rebuilt from CRNSTO (RDCENT + RDAREA), the area lost is moved out of PROBIU/FPROB
 # and the stump arrays PROBDA, and INFLAG/AGECUR are rearmed (INFLAG 3, a cut in the AGECUR cycle) or cleared.
-# IFRRC = 0 (rdinit.f:694) ⇒ PROBIN = PINSET = 1.0 (rdinit.f:749); the OPADD 2402 record it makes has no consumer.
+# IFRRC = 0 (rdinit.f:694) ⇒ PROBIN = PINSET = 1.0 (rdinit.f:749); the OPADD 2402 record is for the activity summary only.
 function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::Float32, orders, istep::Int,
                         fintf::Float32, pint::Float32)
     rd.inflag == 0 && return                                         # rdcntl.f:262
     icyc = Int(s.control.cycle) + 1
     rd.agecur != Float32(s.control.cycle_year[icyc]) && return       # :265-270 TESTAG = IY(ICYC)
     mrat < 0.0f0 && return                                           # :273 MRAT < RRGEN(1,7)
+    y = Int(s.control.cycle_year[icyc]); op_add!(s, y, 2402, y, (1f0, 3f0, 4f0))      # rdcntl.f:308 CARRY: PINSET, NNCENT, IRGEN(1)
     minrr = Int(rd.minrr); maxrr = Int(rd.maxrr)
     for irrsp in minrr:maxrr                                         # DO 411
         rd.irrsp = Int32(irrsp)
@@ -5394,11 +5399,13 @@ function root_disease_setup!(s::StandState)
     # inventory .sum row and tree list (fvs.f:340 PRTRLS(1)), so jl defers it to the first cycle start (rd_mn1_compress!).
     if !rd.rrtinv && s.trees.n > RD_IRRTRE && sum(rd.parea) != 0f0
         rd.setp_deferred = true
+        mr_rdtout!(s)                               # rdmn1.f:80 (RDMN1(1), before RDSETP)
         return nothing
     end
     # RDSETP → RDCLOC/RDAREA (center placement) + RDIPRP + per-record PROBI/PROBIU/
     # FPROB/PROPI + RDINOC(true) — the initial-infection state (LSTART, ISTEP=1).
     rd_setp!(rd, s)
+    mr_rdtout!(s)                                   # rdmn1.f:80: before RDSETP, which writes nothing and leaves RDDAM's and STREAD's lists
     rd.driver = rd_build_driver!(rd, s.trees.n)     # 3-D PROBI/PROPI + stump lists
     rd.icyc = Int32(0)
     # rdmn1.f:31-37 RRTREIN: RDSETP ran at RDMN1(1); RDMN1(2) then COMPRS(IRCOMP, 0.5) when ITRN > IRCOMP (RDCMPR merges
@@ -5444,6 +5451,7 @@ function rd_mn1_compress!(s::StandState)
     # records first, so compress! merges it as FVS does (seeding after the compression lost the backdated percentile).
     s.control.oldpct_preseeded = s.control.oldpct_preseeded || _seed_cycle1_oldpct!(s)
     compress!(s, Int(rd.ircomp), 0.5)
+    y1 = Int(s.control.cycle_year[1]); op_add!(s, y1, 250, y1, (rd.ircomp, 0.5f0); rank = 0)     # rdmn1.f:163 OPADD: COMPRESS, done
     mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))             # rdmn1.f:201-206
     # No DENSE follows (unlike COMCUP, comcup.f:91), and GRINCR re-DENSEs only after a thin (grincr.f:304): cycle 1's
     # DGF reads the inventory DENSE's BA/RELDEN/AVH and the PCT COMPRS merged (comprs.f:925). MEASURED FVSbc_instr Fir.20

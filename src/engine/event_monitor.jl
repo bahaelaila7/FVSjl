@@ -2481,7 +2481,7 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
     elseif tag === :simfire                               # fmburn.f:285-291 SWIND, INT, INT, NINT, PSBURN, NINT
         fc = unsafe_trunc(Int32, p(2))
         fs = s.fire; k = _simfire_slot(fs, seq)
-        fyear = k !== nothing ? Int(fs.fire_schedule[k][1]) : (1 <= idt <= MAXCYC) ? Int(cycle_year_at(c, idt - 1)) : Int(idt)
+        fyear = k !== nothing ? Int(fs.fire_schedule[k][1]) : (1 <= idt <= MAXCYC) ? Int(expn_year(c, idt)) : Int(idt)
         ev = (Float32(fyear), p(1), Float32((Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)),
               Float32(unsafe_trunc(Int32, p(3))), Float32(round(Int32, p(4), RoundNearestTiesAway)),
               p(5), Float32(round(Int32, p(6), RoundNearestTiesAway)))
