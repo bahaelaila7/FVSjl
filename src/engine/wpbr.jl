@@ -1122,8 +1122,7 @@ function _wpbr_brsetp_rec!(r::WpbrRec, s::StandState, i::Int)
     ht = t.height[i]; dbh = t.dbh[i]; icr = Int(t.crown_pct[i])
     r.brgd   = wpbr_brgd(ht, dbh)
     r.brhtbc = wpbr_brhtbc(ht, icr)
-    age = t.birth_age[i]
-    r.brage  = age > 0f0 ? age : Float32(s.plot.stand_age)
+    r.brage == 0f0 && (r.brage = Float32(s.plot.stand_age))   # brsetp.f:84: the canker data's age, else IAGE (never ABIRTH)
     r.istoty = Int32(5)                      # BRESTB default → BRSTYP assigns
     r.ibrstat = Int32(0)
     r.upmark = 1f5
@@ -1159,8 +1158,8 @@ function wpbr_setup!(s::StandState)
 end
 
 # BRSTAT (brstat.f) — stand infection statistics, recomputed from the current tree list (PROB, ITCAN) every
-# BRPR (and once in BRSETP): THPROB = Σ host PROB, TRETN = Σ PROB of hosts with ≥1 canker (ITCAN>0), dead
-# (IBRSTAT 7) hosts excluded; PITCA = (TRETN+TBRHMR)/(THPROB+TBRHMR) capped 0.999 (0 when THPROB=0).
+# BRPR (and once in BRSETP): THPROB = Σ host PROB, TRETN = Σ PROB of hosts with ≥1 tracked canker (ILCAN>0 and ITCAN>0),
+# dead (IBRSTAT 7) hosts excluded; PITCA = (TRETN+TBRHMR)/(THPROB+TBRHMR) capped 0.999 (0 when THPROB=0).
 # Sums run species-outer / IND1-inner, the host-block order. (TRELN/PILCA/AVxCPT are report-only.)
 function _wpbr_brstat!(s::StandState, w::WpbrState)
     t = s.trees
@@ -1170,6 +1169,7 @@ function _wpbr_brstat!(s::StandState, w::WpbrState)
         r.ibrstat == 7 && continue
         p = t.tpa[i]
         th[bri] = _wf(th[bri] + p)
+        r.ilcan == 0 && continue                  # brstat.f:168 IF(NLCAN.EQ.0) GO TO 30 — before the TRETN sum
         r.itcan > 0 && (tr[bri] = _wf(tr[bri] + p))
     end
     pit = [0f0, 0f0]
@@ -1316,7 +1316,7 @@ function _wpbr_activities!(s::StandState, w::WpbrState)
         elseif iact == 1003                               # EXCISE
             w.srate = (w.srate[1], prm(1)); w.lexgo = true
         elseif iact == 1004                               # EXSPECS
-            w.exdmin = _wf(prm(1) * 2.54f0); w.htmax = (w.htmax[1], _wf(prm(2) * 30.48f0))
+            w.exdmin = prm(1); w.htmax = (w.htmax[1], _wf(prm(2) * 30.48f0))   # sic: EXDMIN=PRMS(1) in inches (brtreg.f:189)
             w.girmax = prm(3); w.girmrt = prm(4); w.htmin = _wf(prm(5) * 2.54f0)
         elseif iact == 1005                               # RIBES
             w.ribus[1, 1] = prm(1); w.ribus[2, 1] = prm(2); w.ribus[1, 2] = prm(3)
@@ -1522,7 +1522,6 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     t = s.trees; n = t.n; n == 0 && return nothing
     w.setup_done || wpbr_setup!(s)
     blocks = _wpbr_host_blocks(s, w)
-    isempty(blocks) && return nothing
     ifint = max(1, Int(round(fint)))
 
     # brtreg.f:298-316 — BRCREM, BRSTYP, then the rust-index update: BRIBA (RIMETH=2, stand BA) or BRICAL
