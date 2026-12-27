@@ -65,6 +65,9 @@ function sdi_max_check!(s::StandState)
     const_v2 = fexp(flog(tprob + 1f0) + 1.605f0 * flog(dq0)) / pmsdiu   # sdichk.f:87
     tem2 = const_v2 * PRETZSCH_SDIK
     @inbounds for i in 1:MAXSP; p.sp_sdi_def[i] = tem2; end
+    if rpt_on(s)                                           # sdichk.f:58-62, :91 UPLIM: DQ0 floored at 0.3, TMD0 at most 35000
+        mr_sdichk!(s, tprob, min(const_v * fpow(max(dq0, 0.3f0), SDI_EXP), 35000f0) * pmsdiu, sdimax, pmsdiu, tem2)
+    end
     # sdichk.f:106 CALL ERRGRO(.TRUE.,41) — absent from metric/base/sdichk.f (BC/ON print the metric warning, no FVS_Error row)
     _metric_variant(s.variant) || errgro!(s, 41)
     return s

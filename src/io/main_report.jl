@@ -459,6 +459,7 @@ function mr_final!(s, ioage::Int)
     mr_prtexm!(s)
     mr_sumout!(s)
     mr_oplist!(s, false)
+    mr_tables!(s)
     return
 end
 
@@ -570,6 +571,7 @@ function mr_schedule!(s)
     op_expand!(s, n, iy)
     mr_oplist!(s, true)
     op_cset!(s, 1)
+    n40 = pop!(_mrep(s).e, :notre, nothing); n40 === nothing || write(_mrep(s).out, n40)      # NOTRE's FVS40 warnings
     return
 end
 
@@ -681,13 +683,14 @@ end
 # ESTAB's PLANT and NATURAL requests (estab.f:406-420, :972-984, :1478-1487)
 function mr_op_plants!(s)
     _mrep(s) === nothing && return
-    n = op_find!(s, 430, 431); k = 0
+    n = op_find!(s, 430, 431); k = 0; sps = Set{Int}(); mode = false
     for i in 1:n
         (_, idt, p) = op_get(s, i)
         ((length(p) >= 2 ? p[2] : 0f0) <= 0.001f0 || (length(p) >= 3 ? p[3] : 0f0) <= 0.001f0) && (op_del!(s, i); continue)
-        k += 1
-        k > 99 ? op_del!(s, i) : op_done!(s, i, idt)
+        k += 1; mode = true                                              # MODE=1; IPLANT(species)=1
+        k > 99 ? op_del!(s, i) : (op_done!(s, i, idt); push!(sps, unsafe_trunc(Int, p[1])))
     end
+    _mrep(s).e[:plants] = (mode, sort!(collect(sps)))
     return
 end
 # PRTRLS (prtrls.f:88-192) for TREELIST (1), CUTLIST (2), ATRTLIST (3); FVSSTD(1) (fvsstd.f:103-156).

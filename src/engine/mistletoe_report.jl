@@ -192,5 +192,6 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
              stdmr = STDMR, stdmi = STDMI)
     dbhclass = (dctpa = DCTPA[1:10], dcinf = DCINF[1:10], dcmrt = DCMRT[1:10],
                 dcdmr = dcdmr, dcdmi = dcdmi)
-    return (nage = Int(nage), stand = stand, species = species, dbhclass = dbhclass)
+    sptot = (tpat = SPTPAT, tpai = SPTPAI, tpax = SPTPAX, tpam = SPTPAM, dmrs = SPDMRS)
+    return (nage = Int(nage), stand = stand, species = species, dbhclass = dbhclass, dmm = dmm, dmrmin = Float32(dmrmin), sptot = sptot)
 end

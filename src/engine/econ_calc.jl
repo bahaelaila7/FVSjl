@@ -875,8 +875,12 @@ function econ_calc!(s::StandState, icyc::Int)
         end
         ev_set4!(s, 49, ft3tot); ev_set4!(s, 50, bftot)                  # eccalc.f:709-710
         # Harvest Volume/Value report → FVS_EconHarvestValue (eccalc.f:737-855; DBSECHARV_insert needs IDBSECON=2).
-        if c.dbs_econ == 2 && c.harvest[ECON_TPA_U] > 0f0 && !l.is_pct
-            c.hv_open = true                 # eccalc.f:746 DBSECHARV_open creates the table before any row
+        rep = rpt_on(s) && !c.no_log_stock_table
+        (rep && c.harvest[ECON_TPA_U] > 0f0 && l.is_pct) && mr_econ_pct!(s, begin_year)
+        if (c.dbs_econ == 2 || rep) && c.harvest[ECON_TPA_U] > 0f0 && !l.is_pct
+            db = c.dbs_econ == 2; hv = Any[]; totals = fill(-1f0, 7)      # TPA, its value, tons, ft³, value, bd ft, value
+            acc!(k, x) = (totals[k] = totals[k] < 0f0 ? x : totals[k] + x)
+            db && (c.hv_open = true)         # eccalc.f:746 DBSECHARV_open creates the table before any row
             t = begin_year - Int(c.econ_start_year) + 1
             nintf(x) = round(Int, x, RoundNearestTiesAway)
             for i in axes(c.rev, 1), j in 1:ECON_MAX_REV_UNITS
@@ -895,30 +899,33 @@ function econ_calc!(s::StandState, icyc::Int)
                     tpacut = tpaval = tons = ft3v = ft3val = bfv = bfval = -1
                     amt = 0f0
                     if j == ECON_TPA_U
-                        tpacut = nintf(rv); amt = rv * price; tpaval = nintf(amt)
+                        tpacut = nintf(rv); amt = rv * price; tpaval = nintf(amt); acc!(1, rv); acc!(2, amt)
                     elseif j == ECON_FT3_U || j == ECON_FT3LOG_U
                         if c.lbs_ft3[i] > 0f0
-                            amt = rv * (c.lbs_ft3[i] / 2000f0); tons = nintf(amt)
+                            amt = rv * (c.lbs_ft3[i] / 2000f0); tons = nintf(amt); acc!(3, amt)
                         end
-                        ft3v = nintf(rv); amt = rv * price; ft3val = nintf(amt)
+                        ft3v = nintf(rv); amt = rv * price; ft3val = nintf(amt); acc!(4, rv); acc!(5, amt)
                     else
-                        bfv = nintf(rv); amt = rv * price; bfval = nintf(amt)
+                        bfv = nintf(rv); amt = rv * price; bfval = nintf(amt); acc!(6, rv); acc!(7, amt)
                     end
-                    push!(c.hv_rows, (year = begin_year, sp = i, min_dia = mindia, max_dia = maxdia,
+                    push!(hv, (year = begin_year, sp = i, min_dia = mindia, max_dia = maxdia,
                                       min_dbh = mindbh, max_dbh = maxdbh, tpa_cut = tpacut, tpa_value = tpaval,
                                       tons = tons, ft3_vol = ft3v, ft3_value = ft3val, bf_vol = bfv,
                                       bf_value = bfval, total = nintf(amt)))
                 end
             end
+            db && append!(c.hv_rows, hv)
+            rep && mr_econ_harvest!(s, begin_year, pretend, hv, totals)
         end
         if c.dbs_econ > 0 || !c.no_output_tables
-            push!(c.rows, (year = begin_year, period = end_time, pretend = pretend ? "YES" : "NO ",
+            row = (year = begin_year, period = end_time, pretend = pretend ? "YES" : "NO ",
                            cost_undisc = c.cost_undisc, rev_undisc = c.rev_undisc,
                            cost_disc = c.cost_disc, rev_disc = c.rev_disc, pnv = pnv,
                            irr = irr_ok ? irr : nothing, bc = bc, rrr = rrr, sev = sev,
                            forest = forest, reprod = reprod,
                            ft3 = round(Int, ft3tot, RoundNearestTiesAway), bf = round(Int, bftot, RoundNearestTiesAway),
-                           rate = c.discount_pct, given = given))
+                           rate = c.discount_pct, given = given)
+            push!(c.rows, row); mr_econ_row!(s, row)
         end
         L[] = (harv_cst = l.harv_cst, harv_rvn = l.harv_rvn, pct_cst = l.pct_cst, sev_sum = sev_sum, is_pct = l.is_pct)
     end
@@ -927,6 +934,7 @@ function econ_calc!(s::StandState, icyc::Int)
         c.is_first_econ = false
         ev_set4!(s, 46, c.discount_pct)                                  # eccalc.f:85 EVSET4(EV_DISCRATE, discountRate)
         _ec_init_saved!(c)
+        c.no_output_tables || mr_econ_head!(s, !c.no_log_stock_table)
         c.start_year = c.econ_start_year
         begin_year = Int(c.econ_start_year)
         end_year = iy_n - 1

@@ -33,6 +33,7 @@ function setup_growth!(s::StandState)
     # cratet's SDICHK (raises SDIDEF on an over-dense inventory) reaches EXECUTE's SITE_1/2 and MSDI_1/2/3. MEASURED FVSoc
     # 645182389126144: A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF.
     (s.variant isa OregonCoast || s.variant isa Olympic) && (s.calib.organon_rvars = _organon_rvars_sitset(s, s.variant))
+    mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
@@ -330,12 +331,14 @@ function setup_growth!(s::StandState)
     # the first attenuation. MEASURED FVSem_up (THINDBH 1990 clearcut, ESGENT trace): DF regen HTG 0.13676834 = 0.1·1.37
     # (DF SMALL TREE HEIGHT scale factor 1.37), jl 0.1.
     copyto!(s.calib.htg_cor_small, s.calib.htg_cor_init)
+    mr_calibration_htg!(s); mr_calibration_mis!(s)
     cratet_findag_dub!(s)                 # cratet.f "ESTIMATE MISSING TOTAL TREE AGES" (FINDAG → ABIRTH) for the
                                           # variants whose own growth never reads ABIRTH (Climate-FVS BIRTHYR only)
     # SDICHK — reset the species SDImax when the inventory is over-dense. Every variant's cratet.f calls it LAST
     # (after the CROWN dub, the DGDRIV/REGENT calibration and the final DENSE), so the dub and the calibration read the
     # unreset SDIDEF. AK FIA 10708179010497: resetting first gave XMAXPT 711.63 vs live 614.10 ⇒ crowns 1-3 pts high.
     sdi_max_check!(s)
+    mr_orgtab!(s)                         # {oc,op}/cratet.f CALL ORGTAB
     cwidth!(s)                            # fvs.f:207 CWIDTH — initial CRWDTH(I) after CRATET (IE/EM stored)
     wpbr_setup!(s)                        # fvs.f:361-362 BRSETP + BRPR, after CRATET: BRHTBC reads the dubbed ICR; inert without BRUST
     return s
@@ -2364,12 +2367,13 @@ function run_keyfile(keypath::AbstractString;
         # FVS 5315d09e: fmdout.f LPRINT2/LPRINT3 no longer test the DWDVLOUT/DWDCVOUT windows ⇒ the DB toggles alone.
         _ffe_tbls = has_db && (ctl0.dbs_carbrept || (ctl0.dbs_snagsum && ctl0.ffe_snagsum) ||
                                (ctl0.dbs_snagdet && ctl0.ffe_snagout) || ctl0.dbs_dwdvol || ctl0.dbs_dwdcov)
-        carb_rows = ((ctl0.carbon_report_on || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+        carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && ctl0.ffe_snagsum) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
         # FVS 5315d09e: fmpofl.f no longer returns outside the POTFIRE window (IPFLMB/IPFLME) ⇒ DBSFMPF/DBSFMPFC run every
         # FMPOFL call; POTFIRDB alone requests the tables.
         pf_rows = ((s.control.potfire_report_on || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
                    s.fire.active) ? Tuple[] : nothing
-        hc_rows = (has_db && ctl0.dbs_carbrept && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+        hc_rows = (((has_db && ctl0.dbs_carbrept) || mr_wants(s, :hrv)) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+        rpt_on(s) && (_mrep(s).e[:ffe] = (; carb = carb_rows, pf = pf_rows, hc = hc_rows))
         clim_rows = (s.control.dbs_climate && s.climate !== nothing && s.climate.active) ? Tuple[] : nothing
         cprof_rows = (s.control.dbs_canprofile && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
         # DBSSTRCLASS is reached only from SSTAGE with LCALC (STRCLASS keyword, ksstag.f:32; sstage.f:119 RETURN
@@ -2433,12 +2437,12 @@ function run_keyfile(keypath::AbstractString;
             svs_end!(s); svs_nimage[] = (s.svs::SVSState).nimage
             s.svs = nothing
         end
-        _mrep(s) === nothing || write(rep, take!(_mrep(s).out))
+        rpton = rpt_on(s); rpton && write(rep, take!(_mrep(s).out))
         svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
         # no report lines). They are rendered into `rep`, returned by output = :out.
-        fatal || carb_rows === nothing ||
+        (fatal || carb_rows === nothing || rpt_on(s)) ||
             write_carbon_report_block(rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
         if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
             cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? rep : IOBuffer()
@@ -2455,7 +2459,8 @@ function run_keyfile(keypath::AbstractString;
             # fvs.f:474 GENPRT: the RD general reports in GETID order — RDDOUT's detail table, RDPR's summary, RDBOUT's
             # beetle table
             fatal || for g in rd.genrpt
-                for l in (g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines); println(rep, l); end
+                io = rpton ? gen_open!(s, g) : rep
+                for l in (g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines); println(io, l); end
             end
             # RDIOUT (ISDOUT), RDPR's RRECHO records (IRGEN(2)) and RDSOUT (IMCOUT) went straight to their units as they
             # were written; a unit stays connected across stands
@@ -2463,6 +2468,7 @@ function run_keyfile(keypath::AbstractString;
                 isempty(lines) || write_unit(path, join(l * "\n" for l in lines))
             end
         end
+        (rpton && !fatal) && (mr_genprt!(s); write(rep, take!(_mrep(s).out)))     # fvs.f:474 GENPRT
         fatal || csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))
         # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE
         # (fvs.f:459) and every row not yet written — a fatal's per-cycle tables keep exactly what came before it.

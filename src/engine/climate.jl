@@ -68,6 +68,9 @@ mutable struct ClimateState <: AbstractClimateState
     # The FVS_Climate rows for the current cycle, snapshotted where FVS writes them: CLAUESTB (gradd.f:223) — after
     # growth, mortality and the ABIRTH aging, BEFORE this cycle's ESNUTR/ESTAB. `nothing` until taken.
     pending_report::Union{Nothing,Vector{NamedTuple}}
+    # DBSCLSUM's species strings: static locals, so the "--" row of a cycle without a qualifying species repeats the species of the
+    # last row; with no row before it they are NUL, the INSERT fails and ICLIM=0 stops the table (−1).
+    dbs_lastsp::Int32
 end
 
 """
@@ -469,7 +472,7 @@ function ClimateState(v::AbstractVariant, invyr::Integer)
     return ClimateState(false, ClimateData(String[], Int[], zeros(Float32, 0, 0)), resolve_climate_indices(String[]),
                         climate_plant_symbols(v), ones(Float32, ns), ones(Float32, ns), ones(Float32, ns), Int(invyr),
                         FFEAct[], 1f0, 40f0, 500f0, Int32(4), false,
-                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing)
+                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing, Int32(0))
 end
 
 """
@@ -678,6 +681,19 @@ function climate_report(s::StandState; report_year::Real, fint::Real)
         push!(out, (sp = sp, viab = spviab[sp], ba = spba[sp], tpa = sptpa[sp],
                     mort1 = c.spmort1[sp], mort2 = c.spmort2[sp], gmult = gm,
                     sitgm = fpow(Float32(xgsite), Float32(c.growmult[sp])), mxden = mxden, potestab = potestab[sp]))
+    end
+    isempty(out) && push!(out, (sp = 0, viab = 0f0, ba = 0f0, tpa = 0f0, mort1 = 0f0, mort2 = 0f0, gmult = 0f0, sitgm = 0f0,
+                                mxden = mxden, potestab = 0f0))                  # clauestb.f:216-224 the "--" row
+    return out
+end
+
+function _clim_db_rows!(c::ClimateState, rep::Vector{NamedTuple})
+    out = NamedTuple[]
+    for r in rep
+        c.dbs_lastsp < 0 && break
+        r.sp == 0 && c.dbs_lastsp == 0 && (c.dbs_lastsp = Int32(-1); break)
+        r.sp == 0 || (c.dbs_lastsp = Int32(r.sp))
+        push!(out, merge(r, (sp = Int(c.dbs_lastsp),)))
     end
     return out
 end

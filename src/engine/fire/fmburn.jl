@@ -250,6 +250,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             @inbounds for isz in 1:11; _fmcba_dead_add!(s, isz, sth[isz], sts[isz], tba, totba, fs.covtyp); end
         end
     end
+    fire_carries && rpt_on(s) && fm_soilheat!(s, Int(year), mois, Int(burnseas), crfrac)   # fmburn.f:595 CALL FMSOILHEAT
     # pre-fire total live TPA by FVS_Mortality DBH class (LOWDBH bins, 7 non-cumulative classes), both the
     # stand aggregate (the ALL row) and PER-SPECIES (FVS_Mortality emits one row per species + an ALL row).
     totcls = zeros(Float32, 7); clskil = zeros(Float32, 7)

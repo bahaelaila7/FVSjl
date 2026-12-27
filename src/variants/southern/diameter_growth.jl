@@ -376,7 +376,7 @@ ERRGRO 27 and resets CORNEW to 1. Records CORTEM/NUMCAL for the 'SM' CalibStats 
 """
 @inline function sm_cal_trap!(s::StandState, sp::Integer, n::Integer, cornew::Float32)::Float32
     if cornew < 0.0821f0 || cornew > 12.1825f0
-        errgro!(s, 27)
+        errgro!(s, 27); mr_calibration_note!(s, :htg, sp, cornew)
         cornew = 1f0
     end
     s.calib.cal_sm_n[sp] = Int32(n)
@@ -764,7 +764,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 (s.variant isa BritishColumbia && corv > 1.38629f0) && (corv = 1.38629f0)
                 # out-of-range trap (cortem = exp(COR)) — dgdriv.f:603-611 ERRGRO(.TRUE.,27) "FVS27", CORTEM=1, COR=0
                 if fexp(corv) < 0.0821f0 || fexp(corv) > 12.1825f0
-                    errgro!(s, 27)
+                    errgro!(s, 27); mr_calibration_note!(s, :dg, sp, fexp(corv))
                     corv = 0f0
                 end
                 c.dg_cor[sp] = corv
@@ -779,6 +779,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 c.cal_cortem[sp] = fexp(corv)     # CORTEM = EXP(COR) at calibration time (before any CORMLT re-scale)
                 slop[sp] = slp; bnx[sp] = bnxv; bny[sp] = bnyv; calibrated[sp] = true
             else
+                csnxx < 0f0 && mr_calibration_note!(s, :poor, sp)
                 # POOR SELECTION (GO TO 190 → 193-194): WCI = WC = 0 (:487), CORTEM = EXP(COR) (COR untouched), STDRAT keeps
                 # the DO 150 default 1.0, NUMCAL = N ≥ FNMIN ⇒ DBSCALIB writes the row. Stock FVS then traps there (dbsqlite/
                 # dbscalib.f:180 RCORMULT = EXP(LOG(1)/0)); the private oracle reports RCORMULT = CORTEM (docs/FVS_SOURCE_BUGS.md).
@@ -795,6 +796,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         c.vardg[sp] = (vtemp - 1f0) * vtemp / vmlt
     end
 
+    rpt_on(s) && mr_calibration_dg!(s, [s.control.dg_calib_sp[sp] ? fn[sp] : 0f0 for sp in 1:MAXSP])
     # seed OLDRN in FVS species-sorted RNG order
     oldrn = t.old_random
     @inbounds for sp in 1:MAXSP

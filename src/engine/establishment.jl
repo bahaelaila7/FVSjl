@@ -547,10 +547,9 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
     wk6 = Float32[esrann!(s.rng) for _ in 1:(nptids * idup)]
     # The site preps IPPREP feed only TT's PP ESSUBH UPRE(IPREP) (tt/essubh.f) among the strp builds.
     # strp/estab.f:94-98: a call more than 20 yr past the inventory (KDT+1−IY(1)>20) clears LOAD for good.
-    # BC/ON (metric/strp/estab.f) report the site preps (DBSSITEPREP, :739) — sample them too (no draw: WK6 is filled anyway).
-    _ipv = s.variant isa Teton || s.variant isa BritishColumbia || s.variant isa Ontario
-    _ipv && Int(yr) + per - Int(s.control.cycle_year[1]) > 20 && (s.estab.load = false)
-    if ntally == 1 && _ipv
+    # The regeneration report prints them for every variant (no draw: WK6 is filled anyway).
+    Int(yr) + per - Int(s.control.cycle_year[1]) > 20 && (s.estab.load = false)
+    if ntally == 1
         ep = esetpr_current(s)                     # strp/estab.f:157 ESETPR over [IDSDAT, KDT] (estab_prep_esnutr!)
         # ESETPR (strp/esetpr.f): a MECHPREP/BURNPREP in the window sets IP=LOAD=0 (:28/:58).
         (ep.ialn2 == 1 || ep.ialn3 == 1) && (s.estab.load = false)
@@ -586,7 +585,7 @@ Start the regeneration-summary accumulators of an ESTAB call (all zero, estab.f 
 REGREPTS is on (nothing else reads them).
 """
 function regen_rpt_open!(s::StandState, family::Symbol, kdt::Integer, ntally::Integer, idup::Integer, dupnpt::Real)
-    s.control.dbs_regrepts || (s.estab.rpt = nothing; return nothing)
+    (s.control.dbs_regrepts || rpt_on(s)) || (s.estab.rpt = nothing; return nothing)
     r = RegenRpt(family, kdt, ntally, idup, dupnpt, MAXSP)
     s.estab.rpt = r
     return r
@@ -646,7 +645,7 @@ Open the report accumulators of a strp/ls/metric-strp ESTAB call (strp/estab.f:1
 pass, :184-197) — the family is :metric for BC/ON (metric/strp/estab.f: per-hectare rows + DBSSITEPREP), else :strp.
 """
 function _strp_rpt_open!(s::StandState, ntally::Integer, nptids::Integer, idup::Integer)
-    s.control.dbs_regrepts || return nothing
+    (s.control.dbs_regrepts || rpt_on(s)) || return nothing
     fam = (s.variant isa BritishColumbia || s.variant isa Ontario) ? :metric : :strp
     kdt = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1       # KDT = IY(ICYC+1)−1 (esnutr.f)
     r = regen_rpt_open!(s, fam, kdt, ntally, idup, nptids * idup)
@@ -662,13 +661,14 @@ SUMPRE(5) += 1 (:669-670; IPREP = IPPREP of the plot, outside 1..4 ⇒ 1, :333-3
 ZMECH/ZBURN floored at ZHARV (:158-160). After the NTALLY=1 IPPREP sampling (`_strp_estab_rng!`).
 """
 function _strp_rpt_siteprep!(s::StandState, nptids::Integer, idup::Integer)
-    r = s.estab.rpt; (r isa RegenRpt && r.family === :metric && r.ntally == 1) || return
+    r = s.estab.rpt; r isa RegenRpt || return
+    r.zharv = Float32(s.estab.prep_idsdat)
+    r.ntally == 1 || return
     ip = s.estab.es_ipprep
     for k in 1:(nptids * idup)
         p = k <= length(ip) ? Int(ip[k]) : 1; (1 <= p <= 4) || (p = 1)
         r.sumpre[p] += 1f0; r.sumpre[5] += 1f0
     end
-    r.zharv = Float32(s.estab.prep_idsdat)
     ep = esetpr_current(s)
     r.zmech = ep.zmech < r.zharv ? r.zharv : ep.zmech
     r.zburn = ep.zburn < r.zharv ? r.zharv : ep.zburn
@@ -717,9 +717,14 @@ function regen_rpt_emit!(s::StandState)
     r = s.estab.rpt; s.estab.rpt = nothing
     r isa RegenRpt || return
     c = s.control
-    (c.dbs_regrepts && c.es_iprint != 0) || return
+    c.es_iprint != 0 || return
     regen_rpt_replay!(r)
-    rows = c.regen_rows
+    if r.ntally == 99                                        # INGRO=1: estb/estab.f label 258, ak :2433-2454
+        mr_regen_ingrowth!(s, r)
+        c.dbs_regrepts && push!(c.regen_ingrow, (r.kdt, r.ttottp, Tuple{Int,Float32}[(m, r.tottpa[m]) for m in 1:Int(nspecies(s.variant)) if r.tottpa[m] > 0f0]))
+        return
+    end
+    rows = c.regen_rows; db = c.dbs_regrepts; lines = Tuple{Int,NTuple{7,Float32}}[]
     fam = r.family; met = fam === :metric
     prbstk = if fam === :estb || fam === :ak
         p = r.sumprb / r.dupnpt                              # SUMPRB=SUMPRB/DUPNPT
@@ -727,13 +732,14 @@ function regen_rpt_emit!(s::StandState)
     else
         1.1f0
     end
+    n = nn = itemp = k = l = 0; j = unsafe_trunc(Int, r.zharv + 0.5f0)
     if r.ntally == 1
         sp = r.sumpre
         for i in 1:4; sp[i] = (sp[i] / sp[5]) * 100f0; end
         n = unsafe_trunc(Int, sp[1] + 0.5f0); nn = unsafe_trunc(Int, sp[2] + sp[4] + 0.5f0)
         itemp = unsafe_trunc(Int, sp[3] + 0.5f0)
-        j = unsafe_trunc(Int, r.zharv + 0.5f0); k = unsafe_trunc(Int, r.zmech + 0.5f0); l = unsafe_trunc(Int, r.zburn + 0.5f0)
-        if fam !== :strp
+        k = unsafe_trunc(Int, r.zmech + 0.5f0); l = unsafe_trunc(Int, r.zburn + 0.5f0)
+        if fam !== :strp && db
             push!(rows, (:siteprep, (j, k, l, n, nn, itemp)))
             if fam !== :metric
                 for m in 1:16
@@ -756,7 +762,8 @@ function regen_rpt_emit!(s::StandState)
         wtaveht = aveht * r.bestpa[i] + wtaveht
         tot, bes, pas, ah = met ? (r.tottpa[i] / acr, r.bestpa[i] / acr, r.pastpa[i] / acr, aveht * ftm) :
                                   (r.tottpa[i], r.bestpa[i], r.pastpa[i], aveht)
-        push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = i, iyear = r.kdt + 1,
+        push!(lines, (i, (tot, totpct, bes, bespct, ah, pas, paspct)))
+        db && push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = i, iyear = r.kdt + 1,
                               sumtpa = _rpt_nint(tot), sumpct = _rpt_nint(totpct), besttpa = _rpt_nint(bes),
                               bestpct = _rpt_nint(bespct), aveht = ah, pastpa = _rpt_nint(pas),
                               paspct = _rpt_nint(paspct))))
@@ -764,7 +771,8 @@ function regen_rpt_emit!(s::StandState)
     r.tcrop1 > 0f0 && (wtaveht = wtaveht / r.tcrop1)
     tt, t1, t2, wa = met ? (r.ttottp / acr, r.tcrop1 / acr, r.tcrop2 / acr, wtaveht * ftm) :
                            (r.ttottp, r.tcrop1, r.tcrop2, wtaveht)
-    push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = 0, iyear = r.kdt + 1,
+    mr_regen!(s, r, (j, k, l, n, nn, itemp), prbstk, lines, (tt, t1, t2))
+    db && push!(rows, (:tally, (prbstk = prbstk, ntally = r.ntally, sp = 0, iyear = r.kdt + 1,
                           sumtpa = _rpt_nint(tt), sumpct = 100, besttpa = _rpt_nint(t1), bestpct = 100, aveht = wa,
                           pastpa = _rpt_nint(t2), paspct = 100)))
     return

@@ -331,16 +331,16 @@ One "Structural statistics" report row (sstage.f FORMAT 90), byte-for-byte: Year
 strata DBH/Nom-Ht/Lg-Ht/Sm-Ht/Bas(crown base)/Cov/Sp1/Sp2/D (zeros + "--" for absent strata), then
 N-Strata, Tot-Cov, and the class label. `cd` is the removal code (0 = before-thin, 1 = after).
 """
-function structure_report_row(s::StandState, year::Integer, cd::Integer)
-    r = structure_report(s); co = s.coef
+structure_report_row(s::StandState, year::Integer, cd::Integer) = structure_report_row(structure_report(s), s.coef, year, cd)
+function structure_report_row(r::NamedTuple, co, year::Integer, cd::Integer; metric::Bool = false)
     spcode(i) = i > 0 ? rpad(strip(co.code_alpha[i]), 3) : "-- "
-    blk(st) = @sprintf(" %5.1f %3d %3d %3d %3d %3d", st.dbh, round(Int, st.nomht), round(Int, st.lght),
-                       round(Int, st.smht), round(Int, st.crnbase), round(Int, st.cover)) *
-              " " * spcode(st.sp1) * " " * spcode(st.sp2) * @sprintf(" %1d", st.status)
-    line = @sprintf("%4d %2d", year, cd)
+    mh(x) = metric ? unsafe_trunc(Int, Float32(round(Int, x)) * 0.3048f0) : round(Int, x)             # INT(IHTS*FTtoM)
+    md(x) = metric ? Float32(x) * 2.54f0 : x
+    blk(st) = @sprintf(" %5.1f %3d %3d %3d %3d %3d", md(st.dbh), mh(st.nomht), mh(st.lght), mh(st.smht), mh(st.crnbase),
+                       round(Int, st.cover)) * " " * spcode(st.sp1) * " " * spcode(st.sp2) * @sprintf(" %1d", st.status)
+    line = @sprintf("%4d%3d", year, cd)
     for k in 1:3
-        line *= k <= length(r.strata) ? blk(r.strata[k]) :
-                @sprintf(" %5.1f %3d %3d %3d %3d %3d", 0.0, 0, 0, 0, 0, 0) * " -- " * " -- " * " 0"
+        line *= k <= length(r.strata) ? blk(r.strata[k]) : "   0.0   0   0   0   0   0 --  --  0"
     end
     return line * @sprintf(" %1d %3d  %s", r.nstr, round(Int, r.cover), _SS_CLASS_LABEL[r.class + 1])
 end

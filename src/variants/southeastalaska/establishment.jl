@@ -484,9 +484,8 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     end
     idup = unsafe_trunc(Int, dup + 0.5f0)
     dupnpt = flonpt * dup
-    # The report accumulators of this ESTAB call (ak/estab.f:2337-2428); an ingrowth call (NTALLY 99 ⇒ INGRO=1) reports
-    # FVS_Regen_Ingrow instead (:2360 GO TO 258). TOTTPA…TCROP2 are this routine's locals, copied in at the report.
-    rpt = est.ntally == 99 ? (est.rpt = nothing) : regen_rpt_open!(s, :ak, kdt, est.ntally, idup, dupnpt)
+    # The report accumulators of this ESTAB call (ak/estab.f:2337-2454; NTALLY 99 = an ingrowth call). TOTTPA…TCROP2 are this routine's locals, copied in at the report.
+    rpt = regen_rpt_open!(s, :ak, kdt, est.ntally, idup, dupnpt)
     expand = ift in (1, 2, 10, 11, 12) ? 250f0 : 300f0
     # STEP 2
     if est.ntally > 1
@@ -1059,11 +1058,6 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
             end
         end
     end
-    # estab.f:2337 (IPRINT≠0) → :2360 INGRO=1 → :2450-2453 DBSINGROW(KDT,TTOTTP,NSP(M,1),TOTTPA(M)) for TOTTPA(M)>0.
-    if ingro == 1 && ctl.dbs_regrepts && ctl.es_iprint != 0
-        push!(ctl.regen_ingrow, (Int(kdt), ttottp,
-                                 Tuple{Int,Float32}[(m, tottpa[m]) for m in 1:nofspe if tottpa[m] > 0f0]))
-    end
     est.itrnin = Int32(itrnin)
     nadd = t.n - itrnin + 1
     if nadd > 0
@@ -1076,7 +1070,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     if rpt isa RegenRpt                                        # ak/estab.f:2337-2428 the report section
         copyto!(rpt.tottpa, tottpa); copyto!(rpt.bestpa, bestpa); copyto!(rpt.pastpa, pastpa)
         rpt.ttottp = ttottp; rpt.tcrop1 = tcrop1; rpt.tcrop2 = tcrop2
-        rpt.ntally = Int(est.ntally)
+        rpt.ntally = ingro == 1 ? 99 : Int(est.ntally)
         rpt.zharv = zharv; rpt.zmech = st.zmech; rpt.zburn = st.zburn
         regen_rpt_emit!(s)
     end

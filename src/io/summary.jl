@@ -401,6 +401,7 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # Carbon-Released-from-Fire: 0 unless a SIMFIRE burned in r.year (fmburn! records it in burn_reports);
         # convert tons-C/ac → the report units (same factor as stand_carbon_report's pools, carbon.jl).
         _carb_push(st; vtrip::Bool = false) = begin
+            mr_snag_id!(st)
             rel = 0f0; tcon = 0f0
             if st.fire !== nothing
                 @inbounds for br in st.fire.burn_reports
@@ -447,6 +448,19 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
         # to grow_cycle! (run post-fire, FVS FMBURN→annual-loop order). The carbon row is likewise deferred
         # to the post-fire `carbon_hook`. (`fire_cycle` adds the carbon-report gate.)
+        # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT, fvs.f:337/410 — before the next EVMON): the START-OF-CYCLE stand state; the DM
+        # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
+        # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
+        if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
+            compute_density!(s)
+            nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
+            # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
+            # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
+            perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
+            rep = mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)
+            dm_collect === nothing || push!(dm_collect, (Int(r.year), rep))
+            mr_mistletoe!(s, Int(r.year), rep, dm_top4; lstart = c == 0)
+        end
         # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
         # the new site, BAMAX and SDImax.
         if !last
@@ -456,21 +470,12 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
         # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
         # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
         # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
-        if strclass_collect !== nothing && _sstage_ntrees(s) > 0
+        c == 0 && mr_strclass_head!(s)
+        if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
             compute_density!(s)
-            push!(strclass_collect, (Int(r.year), 0, structure_report(s)))
-        end
-        # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT, fvs.f:337/410 — before the next EVMON): the START-OF-CYCLE stand state; the DM
-        # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
-        # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
-        if dm_collect !== nothing && _dm_report_active(s)
-            compute_density!(s)
-            nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
-            # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
-            # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
-            perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
-            push!(dm_collect, (Int(r.year),
-                  mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)))
+            rep = structure_report(s)
+            strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 0, rep))
+            mr_strclass!(s, Int(r.year), 0, rep)
         end
         # Everything FVS has written since the previous cycle's FMMAIN EVTSTV(IYR) (fmmain.f:220) is in the database before
         # this cycle's EVMON(1,1) runs its dated SQLOUT/SQLIN: MISPRT/RDPR/PRTRLS(1)+FIAVBC (fvs.f:337-339/410-423), the
@@ -577,9 +582,11 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             end
             update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
             # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
-            if strclass_collect !== nothing && _sstage_ntrees(s) > 0
+            if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
                 compute_density!(s)
-                push!(strclass_collect, (Int(r.year), 1, structure_report(s; after_cuts = true)))
+                rep = structure_report(s; after_cuts = true)
+                strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 1, rep))
+                mr_strclass!(s, Int(r.year), 1, rep)
             end
             if rem.tpa > 0f0
                 s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
@@ -763,9 +770,11 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
             # Climate-FVS report (clauestb.f/DBSCLSUM): collected POST-growth, labeled with the cycle-START year,
             # viability sampled at report_year+fint/2 — the offset FVS uses (see climate_report). c.spmort1/2 were
             # just populated by grow_cycle!'s apply_climate_mort!.
-            climate_collect === nothing || (s.climate !== nothing && s.climate.active) &&
-                push!(climate_collect, (Int(r.year), something(s.climate.pending_report,
-                                                              climate_report(s; report_year = Int(r.year), fint = per))))
+            if (climate_collect !== nothing || mr_climrept(s)) && s.climate !== nothing && s.climate.active
+                rep = something(s.climate.pending_report, climate_report(s; report_year = Int(r.year), fint = per))
+                climate_collect === nothing || push!(climate_collect, (Int(r.year), _clim_db_rows!(s.climate, rep)))
+                mr_climate!(s, Int(r.year), rep)
+            end
             if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
                 compute_crown_lift!(s, per); snapshot_ffe_oldcrown!(s)   # OLDCRW from last FMSDIT's CROWNW
                 ffe_snapshot_hpct!(s)                   # then FMCROW (fmsdit.f:128) re-ranks the grown stand

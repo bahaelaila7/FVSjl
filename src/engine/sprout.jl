@@ -901,8 +901,8 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)))
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
     # esuckr.f:84-90 COUNTR/TPASUM/HTAVE (per sprouting-species position ISPSTO — ESTUMP's first ISPSPE match, ISPSPE ascending
-    # ⇒ species order) and TPATOT, for the sprout report (:355-379, DBSSPRT). Only when DATABASE REGREPTS is on.
-    _srpt = s.control.dbs_regrepts ? (zeros(Float32, MAXSP), zeros(Float32, MAXSP), zeros(Float32, MAXSP), Ref(0f0)) : nothing
+    # ⇒ species order) and TPATOT, for the sprout report (:355-379, DBSSPRT).
+    _srpt = (s.control.dbs_regrepts || rpt_on(s)) ? (zeros(Float32, MAXSP), zeros(Float32, MAXSP), zeros(Float32, MAXSP), Ref(0f0)) : nothing
     @inbounds for (irm, rec) in enumerate(s.control.cut_log)
         prem = rec.prem
         prem < 0.001f0 && continue                     # esuckr.f:170
@@ -1060,7 +1060,8 @@ row (NINT(TPASUM), HTAVE); then the "ALL" row (NINT(TPATOT), WTAVEHT/TPATOT). Ye
 """
 function esuckr_report!(s::StandState, countr, tpasum, htave, tpatot::Base.RefValue{Float32})
     c = s.control
-    (c.dbs_regrepts && c.es_iprint != 0) || return
+    c.es_iprint != 0 || return
+    db = c.dbs_regrepts; lines = Tuple{Int,Float32,Float32}[]
     met = s.variant isa BritishColumbia || s.variant isa Ontario
     acr = 0.4046945f0; ftm = 0.3048f0                  # METRIC.F77 ACRtoHA, FTtoM
     iyear = Int(cycle_year_at(c, Int(c.cycle) + 1)) - 1
@@ -1070,10 +1071,12 @@ function esuckr_report!(s::StandState, countr, tpasum, htave, tpatot::Base.RefVa
         tpasum[i] > 0f0 || continue
         wt = h * tpasum[i] + wt
         tp, hh = met ? (tpasum[i] / acr, h * ftm) : (tpasum[i], h)
-        push!(c.regen_rows, (:sprout, (sp = i, iyear = iyear, tpa = Int(round(tp, RoundNearestTiesAway)), ht = hh)))
+        push!(lines, (i, tp, hh))
+        db && push!(c.regen_rows, (:sprout, (sp = i, iyear = iyear, tpa = Int(round(tp, RoundNearestTiesAway)), ht = hh)))
     end
     wt = wt / tt
     tp, hh = met ? (tt / acr, wt * ftm) : (tt, wt)
-    push!(c.regen_rows, (:sprout, (sp = 0, iyear = iyear, tpa = Int(round(tp, RoundNearestTiesAway)), ht = hh)))
+    mr_sprout_report!(s, iyear, lines, tp)
+    db && push!(c.regen_rows, (:sprout, (sp = 0, iyear = iyear, tpa = Int(round(tp, RoundNearestTiesAway)), ht = hh)))
     return
 end
