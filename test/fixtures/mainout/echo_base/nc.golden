@@ -1,0 +1,275 @@
+@@KEY bamax2
+STDIDENT
+Sbamax2
+NUMCYCLE           1
+BAMAX            210
+SDIMAX             1       400
+SITECODE           2        70
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- KLAMATH MOUNTAIRV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sbamax2
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BAMAX      MAXIMUM BASAL AREA=    210.00
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR SPECIES= OS  (CODE=   1); MAX SDI=  400.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+SITECODE   SITE INDEX SPECIES= SP  (CODE=   2);  SITE CODE FOR LARGE AND SMALL TREES=    70.0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   8
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 505
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT COMMUNITY CODE USED IN THIS PROJECTION IS UNKNOWN
+
+STDINFO    FOREST-LOCATION CODE=     505; HABITAT TYPE=  0; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION(100'S FEET)= 45.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      OS      SP      DF      WF      MA      IC      BO      TO      RF      PP
+SDI MAX      400     453     453     453     453     453     453     453     453     453
+
+SPECIES      OH      RW
+SDI MAX      453     453
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  OS    500WO2W108  500WO2W108   SP    500WO2W117  500WO2W117   DF    500WO2W202  500WO2W202   WF    500WO2W015  500WO2W015
+  MA    500DVEW361  500DVEW361   IC    500WO2W081  500WO2W081   BO    500DVEW818  500DVEW818   TO    500DVEW631  500DVEW631
+  RF    500WO2W020  500WO2W020   PP    500WO2W122  500WO2W122   OH    500DVEW981  500DVEW981   RW    500WO2W211  500WO2W211
+
+SITECODE   SITE INDEX INFORMATION:
+            OS=   61.;  SP=   70.;  DF=   61.;  WF=   60.;  MA=   67.;  IC=   59.;  BO=   65.;  TO=   66.; RF=   60.
+            PP=   70.;  OH=   66.;  RW=   61.
+           SITE SPECIES=SP CODE=    2
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY stdbad
+STDIDENT
+Sstdbad
+NUMCYCLE           1
+STDINFO          999       999        50        45        20        10
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- KLAMATH MOUNTAIRV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sstdbad
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 505
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT COMMUNITY CODE USED IN THIS PROJECTION IS UNKNOWN
+
+STDINFO    FOREST-LOCATION CODE=     505; HABITAT TYPE=  0; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0; REFERENCE CODE=     ; ECOREGION=           ; STAND ORIGIN= 0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+           PLANT COMMUNITY CODE USED IN THIS PROJECTION IS UNKNOWN
+
+STDINFO    FOREST-LOCATION CODE=     505; HABITAT TYPE=  0; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      OS      SP      DF      WF      MA      IC      BO      TO      RF      PP
+SDI MAX      365     561     570     800     515     576     406     785    1000     365
+
+SPECIES      OH      RW
+SDI MAX      785    1052
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  OS    500WO2W108  500WO2W108   SP    500WO2W117  500WO2W117   DF    500WO2W202  500WO2W202   WF    500WO2W015  500WO2W015
+  MA    500DVEW361  500DVEW361   IC    500WO2W081  500WO2W081   BO    500DVEW818  500DVEW818   TO    500DVEW631  500DVEW631
+  RF    500WO2W020  500WO2W020   PP    500WO2W122  500WO2W122   OH    500DVEW981  500DVEW981   RW    500WO2W211  500WO2W211
+
+SITECODE   SITE INDEX INFORMATION:
+            OS=   90.;  SP=  100.;  DF=   90.;  WF=   90.;  MA=   90.;  IC=   90.;  BO=   90.;  TO=   90.; RF=   90.
+            PP=  100.;  OH=   90.;  RW=   90.
+           SITE SPECIES=DF CODE=    3
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY volbf8
+STDIDENT
+Svolbf8
+NUMCYCLE           1
+BFVOLUME           0         0         9         8         1         8         1         8
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- KLAMATH MOUNTAIRV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Svolbf8
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BFVOLUME   A DEPRECATED BOARD FOOT VOLUME CALCULATION METHOD (VOLUME METHOD      1) HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY)WILL BE USED FOR COMPUTATION OF BOARD FOOT VOLUMES
+
+********   FVS47 WARNING: A DEPRECATED BOARD-FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.
+
+BFVOLUME   THE FOLLOWING MERCHANTABILITY STANDARDS HAVE BEEN CHANGED FOR ALL SPECIES:
+                     MINIMUM DBH =  9.00
+                     TOP DIAMETER=  8.00
+                     STUMP HEIGHT=  1.00
+                     FORM CLASS  =  8.00
+                     METHOD OF VOLUME CALCULATION IS    6.
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 505
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT COMMUNITY CODE USED IN THIS PROJECTION IS UNKNOWN
+
+STDINFO    FOREST-LOCATION CODE=     505; HABITAT TYPE=  0; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION(100'S FEET)= 45.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      OS      SP      DF      WF      MA      IC      BO      TO      RF      PP
+SDI MAX      365     561     570     800     515     576     406     785    1000     365
+
+SPECIES      OH      RW
+SDI MAX      785    1052
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  OS    500WO2W108  500WO2W108   SP    500WO2W117  500WO2W117   DF    500WO2W202  500WO2W202   WF    500WO2W015  500WO2W015
+  MA    500DVEW361  500DVEW361   IC    500WO2W081  500WO2W081   BO    500DVEW818  500DVEW818   TO    500DVEW631  500DVEW631
+  RF    500WO2W020  500WO2W020   PP    500WO2W122  500WO2W122   OH    500DVEW981  500DVEW981   RW    500WO2W211  500WO2W211
+
+SITECODE   SITE INDEX INFORMATION:
+            OS=   90.;  SP=  100.;  DF=   90.;  WF=   90.;  MA=   90.;  IC=   90.;  BO=   90.;  TO=   90.; RF=   90.
+            PP=  100.;  OH=   90.;  RW=   90.
+           SITE SPECIES=DF CODE=    3
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------

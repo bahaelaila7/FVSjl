@@ -508,7 +508,7 @@ _ech!("MODTYPE") do c                                                    # opt 1
     _on(c) && c(10440)
 end
 _ech!("FVSSTAND") do c                                                   # opt 107
-    _new!(c, 204, c.p[2] ? (c.a[2],) : ())
+    _new!(c, 204, c.p[2] ? (c.a[2], c.a[3]) : (c.a[2],))                # NP=1; a non-blank field 2: NP=2
     c(c.p[2] && c.a[2] == 1f0 ? 10510 : c.p[2] && c.a[2] == 2f0 ? 10515 : 10520, c.kw, c.idt)
 end
 _ech!("PRUNE") do c                                                      # opt 108

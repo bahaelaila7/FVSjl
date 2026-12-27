@@ -1,0 +1,315 @@
+@@KEY bamax2
+STDIDENT
+Sbamax2
+NUMCYCLE           1
+BAMAX            210
+SDIMAX             1       400
+SITECODE           2        70
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- S. CEN. OREGON/RV:20261220  RO@  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sbamax2
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BAMAX      MAXIMUM BASAL AREA=    210.00
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR SPECIES= WP  (CODE=   1); MAX SDI=  400.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+SITECODE   SITE INDEX SPECIES= SP  (CODE=   2);  SITE CODE FOR LARGE AND SMALL TREES=    70.0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   8
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 601
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT COMMUNITY CODE USED IN THIS PROJECTION IS CPS111
+
+STDINFO    FOREST-LOCATION CODE=     601; HABITAT TYPE=455; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION(100'S FEET)= 45.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      WP      SP      DF      WF      MH      IC      LP      ES      SH      PP
+SDI MAX      400     285     453     453     453     453     453     453     453     285
+
+SPECIES      WJ      GF      AF      SF      NF      WB      WL      RC      WH      PY
+SDI MAX      453     453     453     453     453     453     453     453     453     453
+
+SPECIES      WA      RA      BM      AS      CW      CH      WO      WI      GC      MC
+SDI MAX      453     453     453     453     453     453     453     453     453     453
+
+SPECIES      MB      OS      OH
+SDI MAX      453     453     453
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  WP    616BEHW119  616BEHW119   SP    I13FW2W122  I13FW2W122   DF    I11FW2W202  I11FW2W202   WF    I00FW2W017  I00FW2W017
+  MH    616BEHW264  616BEHW264   IC    I11FW2W242  I11FW2W242   LP    I11FW2W108  I11FW2W108   ES    616BEHW093  616BEHW093
+  SH    I00FW2W017  I00FW2W017   PP    I11FW2W122  I11FW2W122   WJ    616BEHW064  616BEHW064   GF    I00FW2W017  I00FW2W017
+  AF    616BEHW019  616BEHW019   SF    I00FW2W017  I00FW2W017   NF    616BEHW022  616BEHW022   WB    616BEHW101  616BEHW101
+  WL    I11FW2W073  I11FW2W073   RC    616BEHW242  616BEHW242   WH    616BEHW263  616BEHW263   PY    616BEHW231  616BEHW231
+  WA    616BEHW352  616BEHW352   RA    616BEHW351  616BEHW351   BM    616BEHW312  616BEHW312   AS    616BEHW746  616BEHW746
+  CW    616BEHW747  616BEHW747   CH    616BEHW768  616BEHW768   WO    616BEHW815  616BEHW815   WI    616BEHW920  616BEHW920
+  GC    616BEHW431  616BEHW431   MC    616BEHW475  616BEHW475   MB    616BEHW478  616BEHW478   OS    616BEHW299  616BEHW299
+  OH    616BEHW998  616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=   51.;  SP=   70.;  DF=   45.;  WF=   45.;  MH=   21.;  IC=   45.;  LP=   48.;  ES=   70.; SH=   45.
+            PP=   70.;  WJ=   15.;  GF=   45.;  AF=   70.;  SF=   45.;  NF=   70.;  WB=   33.;  WL=   45.; RC=   73.
+            WH=   45.;  PY=   70.;  WA=   70.;  RA=   22.;  BM=   70.;  AS=   40.;  CW=   70.;  CH=   70.; WO=   45.
+            WI=   70.;  GC=   70.;  MC=   70.;  MB=   70.;  OS=   45.;  OH=   70.
+           SITE SPECIES=SP CODE=    2
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY stdbad
+STDIDENT
+Sstdbad
+NUMCYCLE           1
+STDINFO          999       999        50        45        20        10
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- S. CEN. OREGON/RV:20261220  RO@  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sstdbad
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 601
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT COMMUNITY CODE USED IN THIS PROJECTION IS CPS111
+
+STDINFO    FOREST-LOCATION CODE=     601; HABITAT TYPE=455; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0; REFERENCE CODE=     ; ECOREGION=           ; STAND ORIGIN= 0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     601; HABITAT TYPE=455; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      WP      SP      DF      WF      MH      IC      LP      ES      SH      PP
+SDI MAX      297     297     510     438     504     297     359     438     498     285
+
+SPECIES      WJ      GF      AF      SF      NF      WB      WL      RC      WH      PY
+SDI MAX      332     438     438     438     438     166     166     432     432     432
+
+SPECIES      WA      RA      BM      AS      CW      CH      WO      WI      GC      MC
+SDI MAX      133     199     199     166     166     133     133     100     166      66
+
+SPECIES      MB      OS      OH
+SDI MAX       66     297     166
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  WP    616BEHW119  616BEHW119   SP    I13FW2W122  I13FW2W122   DF    I11FW2W202  I11FW2W202   WF    I00FW2W017  I00FW2W017
+  MH    616BEHW264  616BEHW264   IC    I11FW2W242  I11FW2W242   LP    I11FW2W108  I11FW2W108   ES    616BEHW093  616BEHW093
+  SH    I00FW2W017  I00FW2W017   PP    I11FW2W122  I11FW2W122   WJ    616BEHW064  616BEHW064   GF    I00FW2W017  I00FW2W017
+  AF    616BEHW019  616BEHW019   SF    I00FW2W017  I00FW2W017   NF    616BEHW022  616BEHW022   WB    616BEHW101  616BEHW101
+  WL    I11FW2W073  I11FW2W073   RC    616BEHW242  616BEHW242   WH    616BEHW263  616BEHW263   PY    616BEHW231  616BEHW231
+  WA    616BEHW352  616BEHW352   RA    616BEHW351  616BEHW351   BM    616BEHW312  616BEHW312   AS    616BEHW746  616BEHW746
+  CW    616BEHW747  616BEHW747   CH    616BEHW768  616BEHW768   WO    616BEHW815  616BEHW815   WI    616BEHW920  616BEHW920
+  GC    616BEHW431  616BEHW431   MC    616BEHW475  616BEHW475   MB    616BEHW478  616BEHW478   OS    616BEHW299  616BEHW299
+  OH    616BEHW998  616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=   51.;  SP=   70.;  DF=   45.;  WF=   45.;  MH=   21.;  IC=   45.;  LP=   48.;  ES=   70.; SH=   45.
+            PP=   70.;  WJ=   18.;  GF=   45.;  AF=   70.;  SF=   45.;  NF=   70.;  WB=   37.;  WL=   45.; RC=   73.
+            WH=   45.;  PY=   70.;  WA=   70.;  RA=   22.;  BM=   70.;  AS=   43.;  CW=   70.;  CH=   70.; WO=   45.
+            WI=   70.;  GC=   70.;  MC=   70.;  MB=   70.;  OS=   45.;  OH=   70.
+           SITE SPECIES=PP CODE=   10
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY volbf8
+STDIDENT
+Svolbf8
+NUMCYCLE           1
+BFVOLUME           0         0         9         8         1         8         1         8
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- S. CEN. OREGON/RV:20261220  RO@  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Svolbf8
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BFVOLUME   A DEPRECATED BOARD FOOT VOLUME CALCULATION METHOD (VOLUME METHOD      1) HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY)WILL BE USED FOR COMPUTATION OF BOARD FOOT VOLUMES
+
+********   FVS47 WARNING: A DEPRECATED BOARD-FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.
+
+BFVOLUME   THE FOLLOWING MERCHANTABILITY STANDARDS HAVE BEEN CHANGED FOR ALL SPECIES:
+                     MINIMUM DBH =  9.00
+                     TOP DIAMETER=  8.00
+                     STUMP HEIGHT=  1.00
+                     FORM CLASS  =  8.00
+                     METHOD OF VOLUME CALCULATION IS    6.
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 601
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT COMMUNITY CODE USED IN THIS PROJECTION IS CPS111
+
+STDINFO    FOREST-LOCATION CODE=     601; HABITAT TYPE=455; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION(100'S FEET)= 45.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      WP      SP      DF      WF      MH      IC      LP      ES      SH      PP
+SDI MAX      297     297     510     438     504     297     359     438     498     285
+
+SPECIES      WJ      GF      AF      SF      NF      WB      WL      RC      WH      PY
+SDI MAX      332     438     438     438     438     166     166     432     432     432
+
+SPECIES      WA      RA      BM      AS      CW      CH      WO      WI      GC      MC
+SDI MAX      133     199     199     166     166     133     133     100     166      66
+
+SPECIES      MB      OS      OH
+SDI MAX       66     297     166
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  WP    616BEHW119  616BEHW119   SP    I13FW2W122  I13FW2W122   DF    I11FW2W202  I11FW2W202   WF    I00FW2W017  I00FW2W017
+  MH    616BEHW264  616BEHW264   IC    I11FW2W242  I11FW2W242   LP    I11FW2W108  I11FW2W108   ES    616BEHW093  616BEHW093
+  SH    I00FW2W017  I00FW2W017   PP    I11FW2W122  I11FW2W122   WJ    616BEHW064  616BEHW064   GF    I00FW2W017  I00FW2W017
+  AF    616BEHW019  616BEHW019   SF    I00FW2W017  I00FW2W017   NF    616BEHW022  616BEHW022   WB    616BEHW101  616BEHW101
+  WL    I11FW2W073  I11FW2W073   RC    616BEHW242  616BEHW242   WH    616BEHW263  616BEHW263   PY    616BEHW231  616BEHW231
+  WA    616BEHW352  616BEHW352   RA    616BEHW351  616BEHW351   BM    616BEHW312  616BEHW312   AS    616BEHW746  616BEHW746
+  CW    616BEHW747  616BEHW747   CH    616BEHW768  616BEHW768   WO    616BEHW815  616BEHW815   WI    616BEHW920  616BEHW920
+  GC    616BEHW431  616BEHW431   MC    616BEHW475  616BEHW475   MB    616BEHW478  616BEHW478   OS    616BEHW299  616BEHW299
+  OH    616BEHW998  616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=   51.;  SP=   70.;  DF=   45.;  WF=   45.;  MH=   21.;  IC=   45.;  LP=   48.;  ES=   70.; SH=   45.
+            PP=   70.;  WJ=   18.;  GF=   45.;  AF=   70.;  SF=   45.;  NF=   70.;  WB=   37.;  WL=   45.; RC=   73.
+            WH=   45.;  PY=   70.;  WA=   70.;  RA=   22.;  BM=   70.;  AS=   43.;  CW=   70.;  CH=   70.; WO=   45.
+            WI=   70.;  GC=   70.;  MC=   70.;  MB=   70.;  OS=   45.;  OH=   70.
+           SITE SPECIES=PP CODE=   10
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------

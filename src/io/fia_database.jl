@@ -63,7 +63,7 @@ _fia_present(d, k) = haskey(d, k) && d[k] !== missing && d[k] !== nothing
 # them. `_fia_num` accepts a real OR a numeric string (tryparse → nothing if unparseable → caller uses dv).
 _fia_num(x) = x isa AbstractString ? tryparse(Float64, strip(x)) : Float64(x)
 _fia_f32(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? Float32(v) : dv
-_fia_int(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? round(Int, v) : dv
+_fia_int(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? trunc(Int, v) : dv      # fsql3_colint: (int) of a REAL cell
 _fia_str(d, k, dv) = _fia_present(d, k) ? strip(string(d[k])) : dv
 # fsql3_coltext (dbsqlite/fvsqlite3.c:673-700) into a CHARACTER(mx): INTEGER cell "%d", FLOAT cell "%lf" (both snprintf'd to
 # mx−1 characters), TEXT cell its first mx bytes (an empty one = the NULL default), NULL ⇒ the CHAR(0) default — "" here.

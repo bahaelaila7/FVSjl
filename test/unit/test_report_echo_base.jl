@@ -1,6 +1,7 @@
 # The main report's sections OPTIONS SELECTED BY INPUT and OPTIONS SELECTED BY DEFAULT (io/echo_base.jl; vbase, metric/vbase and
 # canada/bc initre.f, dbsin.f) for every base and DATABASE keyword, line for line against live FVS{ie,sn,cr,bc,on}_up.
-# Goldens: test/fixtures/mainout/echo_base/<v>.golden, made by gen.py and make_golden.py there.
+# The other 19 variants: the default section after BAMAX, SDIMAX, SITECODE, STDINFO and BFVOLUME cards.
+# Goldens: test/fixtures/mainout/echo_base/<v>.golden, made by gen.py, gen24.py and make_golden.py there.
 using Test, FVSjl
 isdefined(@__MODULE__, :VAR) || include(joinpath(@__DIR__, "..", "harness", "tiered", "tiered_common.jl"))
 
@@ -52,7 +53,7 @@ function _eb_diff(a, b)
 end
 
 @testset "report: options selected by input and by default" begin
-    for v in ("ie", "sn", "cr", "bc", "on")
+    for v in first.(splitext.(filter(endswith(".golden"), readdir(_EB))))
         @testset "$v" begin
             for (g, key, kw, df) in _eb_cases(v)
                 k, d = _eb_sections(_eb_run(v, key)[2])
@@ -62,5 +63,27 @@ end
                 end
             end
         end
+    end
+end
+
+# Keyword effects that reading the options against live corrected (state after the reader; live's lines are in the goldens above).
+@testset "report: keyword effects behind the echo" begin
+    kc(k, f...) = rpad(k, 10) * join(lpad.(string.(f), 10))
+    st(v, L...) = _eb_run(v, join(["STDIDENT", "T", kc("NUMCYCLE", 2), L..., "NOTREES", "PROCESS", "STOP", ""], '\n'))[1]
+    for v in ("bc", "on")
+        c = st(v, kc("STRCLASS", 1, 30, 10, 50, 20, 500), kc("SDIMAX", 0)).control
+        @test c.strclass_thresh[2] == 10f0 * 0.3937f0          # metric/base/ksstag.f: SSDBH = ARRAY(3)*CMtoIN
+    end
+    s = st("ie", rpad("STDINFO", 10) * lpad("118", 10), kc("STDINFO", 999)); @test s.plot.user_forest_code == 118     # FORKOD keeps KODFOR's last known forest
+    c = st("ie", kc("TIMEINT", 2, 7), kc("TIMEINT", 0, 8)).control; @test c.year == 8 && all(iszero, c.cycle_lengths)   # "all cycles" overwrites cycle 2
+    s = st("ie", rpad("SPCODES", 10) * rpad("DF", 10), "ZA")
+    @test strip(s.coef.code_alpha[3]) == "ZA" && strip(s.species.alpha[3]) == "DF"                                    # JSP, not NSP
+    @test FVSjl.resolve_species("ZA", s.variant, s.species, s.coef)[1] == 3
+    mktempdir() do d                                           # fsql3_colint truncates a REAL cell: live prints AGE: 45, NUM_PLOTS: 2
+        src = joinpath(pkgdir(FVSjl), "test", "fixtures", "tiered", "ie"); cp(joinpath(src, "stands.db"), joinpath(d, "stands.db"))
+        write(joinpath(d, "s.key"), read(joinpath(src, first(filter(endswith("_none.key"), readdir(src)))), String))
+        db = FVSjl.SQLite.DB(joinpath(d, "stands.db")); FVSjl.DBInterface.execute(db, "UPDATE FVS_STANDINIT_COND SET AGE = 45.7, NUM_PLOTS = 2.6"); close(db)
+        s = cd(() -> FVSjl.next_stand!(FVSjl.StandReader("s.key"; variant = VAR["IE"])), d)
+        @test s.plot.stand_age == 45 && s.plot.points_inv == 2
     end
 end

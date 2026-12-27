@@ -127,7 +127,8 @@ function kw_timeint!(s::StandState, rec::KeywordRecord)
     len = pr[2] ? Float32(unsafe_trunc(Int32, v[2])) : 10f0      # I2=IFIX(ARRAY(2))
     cyc = pr[1] ? abs(unsafe_trunc(Int32, v[1])) : Int32(0)
     if cyc <= 0
-        s.control.year = len                                      # all cycles (uniform period)
+        s.control.year = len                                      # all cycles (uniform period): DO 1230 also overwrites the
+        fill!(s.control.cycle_lengths, Int32(0))                  # lengths that earlier cards gave to single cycles
     else
         idx = Int(cyc) + 1
         idx > MAXCY1 && (kerr!(s, 4); return)                        # initre.f:570-573
