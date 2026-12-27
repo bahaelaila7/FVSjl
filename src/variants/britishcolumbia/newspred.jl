@@ -1298,6 +1298,7 @@ end
 function kw_newspred!(s::StandState, rec)
     if s.variant isa BritishColumbia
         _dm_state!(s).newmod = true                         # misin.f opt 12: NEWMOD=.TRUE. (NISI spatial model)
+        xw(s, :misin, 1220, rec.name)
     else
         push!(s.control.unrecognized_keywords, "NEWSPRED")
     end
@@ -1315,28 +1316,25 @@ _dm_idt(rec) = _dm_p(rec, 1) ? Int32(trunc(_dm_f(rec, 1))) : Int32(1)     # IDT=
 _dm_push_act!(ms::MistletoeState, idt, code, p1, p2) =
     push!(ms.acts, DMActivity(Int32(idt), Int32(code), Float32(p1), Float32(p2), Int32(length(ms.acts) + 1)))
 
-# SPDECD(1,…) then the misin.f `IF (ISPL.EQ.-1) GOTO 50` / `IF (ISPL.GE.0.AND.ISPL.LE.MAXSP) … ELSE KEYDMP; ERRGRO(4)`
-# pattern of options 15-19/21/22/28: SPDECD's own −999 (it already raised ERRGRO 4) is not −1, so it reaches the ELSE
-# branch and ERRGRO 4 is raised again; a species group (ISPL < 0) is ERRGRO 4 too. Returns the species (0 = all) or
-# nothing when rejected.
-function _dm_species1(s::StandState, rec)
-    isp = _spdecd_field(s, rec, 1)
-    if isp === nothing || isp < 0 || isp > nspecies(s.variant)
-        errgro!(s, 4)
-        return nothing
-    end
-    return isp
+# SPDECD(1,…) then the misin.f `IF (ISPL.EQ.-1) GOTO 50` / `IF (ISPL.GE.0.AND.ISPL.LE.MAXSP) … ELSE KEYDMP; WRITE 8000;
+# ERRGRO(4)` pattern of options 15-19/21/22/28: SPDECD's own −999 (it already raised ERRGRO 4) is not −1, so it reaches the
+# ELSE branch and ERRGRO 4 is raised again; a species group is ERRGRO 4 too, except the first one (ISPL = −1), which drops the
+# card without a word. Returns the species (0 = all) or nothing when rejected.
+function _dm_species1(s::StandState, rec, kr)
+    isp = something(_spdecd_field(s, rec, 1), -999)
+    0 <= isp <= nspecies(s.variant) && return isp
+    isp == -1 || _dm_badcard!(s, _spdecd_card(s, rec, 1, isp), kr, 8000, isp, nspecies(s.variant))
+    return nothing
 end
+_dm_badcard!(s, rec, kr) = (rpt_keydmp(s, kr, rec); errgro!(s, 4); nothing)
+_dm_badcard!(s, rec, kr, msg...) = (rpt_keydmp(s, kr, rec); xw(s, :misin, msg...); errgro!(s, 4); nothing)
 _dm_setsp!(v::AbstractVector, isp::Int, x) = (isp > 0 ? (v[isp] = x) : fill!(v, x); v)
 
 # metric/newmist/misin.f options 13-30 (NISI tuning). Every card is live-validated by test/integration/test_bc_dmtune.jl
 # except these, which have no observable effect in the linked BC source (MEASURED vs FVSbc_up, YSM029-265: .sum and the DM
 # tables equal the plain NEWSPRED run):
 #  - DMTABLE (opt 25) sets LDETAIL, which no routine in FVSbc_sourceList reads.
-#  - DMBCA (opt 30) files activity 2004 — MISTHMOD's code, read by mistoe/mishgf.f — while the BC agents are applied by
-#    DMCYCL's activity 2010 (dmcycl.f:167), which no keyword schedules. MISHGF would take the card as "species = agent
-#    number (1..5), HGPDMR = PRM(2..7)" with PRM(4..7) never set by the 3-parameter OPNEW: undefined, and only reachable on
-#    infected PW/LW/FD/BG/HW (BC species 1..5). FVSjl schedules nothing (DMBCA's fields are only range-checked live).
+#  - DMBCA (opt 30) is always refused with FVS25 (below).
 #  - DMBCI (opt 29) loads the agent tables; they act only through activity 2010, so the run is unchanged once the stock
 #    echo crash is fixed (docs/FVS_SOURCE_BUGS.md). The three supplemental records ARE consumed (case bci).
 #  - DMSED 0 asks GETSED for a clock seed — not reproducible; FVSjl keeps the current stream.
@@ -1347,6 +1345,7 @@ function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
     if kw == "DMCRTHRD"
         # opt 13 (:613-641): five supplemental records READ(IREAD,'(3I10)') (IRECNT not advanced); the change is made only
         # if every row's three thirds sum to its DMR 1..5, else KEYDMP + ERRGRO 4.
+        xw(s, :misin, 1301, rec.name)
         dmt = zeros(Int32, 5, 3)
         for i in 1:5
             eof(kr.io) && break
@@ -1356,63 +1355,86 @@ function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
                 dmt[i, k] = isempty(fld) ? Int32(0) : something(tryparse(Int32, fld), Int32(0))
             end
         end
-        if all(i -> dmt[i, 1] + dmt[i, 2] + dmt[i, 3] == i, 1:5)
-            @inbounds for i in 1:5, k in 1:3
-                ms.dmdmr[i + 1, k] = dmt[i, k]
+        ok = true
+        for i in 1:5
+            dmt[i, 1] + dmt[i, 2] + dmt[i, 3] == i || (ok = false; xw(s, :misin, 1311, i))
+        end
+        if ok
+            xw(s, :misin, 1307)
+            @inbounds for i in 1:5
+                xw(s, :misin, 1309, i, dmt[i, 1], dmt[i, 2], dmt[i, 3])
+                for k in 1:3; ms.dmdmr[i + 1, k] = dmt[i, k]; end
             end
         else
-            errgro!(s, 4)
+            _dm_badcard!(s, rec, kr)
         end
     elseif kw == "DMSED"
         # opt 14 (:653-660): a 0 seed asks GETSED for a clock seed (non-deterministic, not reproduced: the stream keeps
         # its seed); else DMRNSD(.TRUE., ARRAY(1)) — a blank field is ARRAY(1)=0 ⇒ seed 1.
-        (_dm_p(rec, 1) && _dm_f(rec, 1) == 0f0) && return
+        if _dm_p(rec, 1) && _dm_f(rec, 1) == 0f0
+            xw(s, :misin, 1401, rec.name, getsed()); return
+        end
         dm_rnsd_set!(ms, _dm_f(rec, 1))
+        x = _dm_f(rec, 1); xw(s, :misin, 1401, rec.name, x % 2f0 == 0f0 ? x + 1f0 : x)      # DMRNSD makes its argument odd
     elseif kw in ("DMOPAQ", "DMKTUNE", "DMSTUNE", "DMITUNE", "DMETUNE", "DMDEATH", "DMCAP", "DMFLOWER")
-        isp = _dm_species1(s, rec)
+        # blank field 2 ⇒ the default; a value out of range ⇒ a message and the same default
+        dflt = kw == "DMOPAQ" ? 1f0 : kw == "DMDEATH" ? 0.08f0 : kw == "DMFLOWER" ? 4f0 : 0f0
+        rec.present[2] || (rec.values[2] = dflt)
+        isp = _dm_species1(s, rec, kr)
         isp === nothing && return
-        if kw == "DMOPAQ"                                   # opt 15: blank ⇒ 1.0, < 0 ⇒ 1.0
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 1f0; x < 0f0 && (x = 1f0)
-            _dm_setsp!(ms.opaq, isp, x)
-        elseif kw == "DMKTUNE"                              # opt 16: blank ⇒ 0, outside 0..6 ⇒ 0; DMKTUN = INT
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 0f0; (x < 0f0 || x > 6f0) && (x = 0f0)
-            _dm_setsp!(ms.ktun, isp, Int32(trunc(x)))
-        elseif kw == "DMDEATH"                              # opt 21: blank ⇒ 0.08, outside 0..1 ⇒ 0.08
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 0.08f0; (x < 0f0 || x > 1f0) && (x = 0.08f0)
-            _dm_setsp!(ms.deth, isp, x)
-        elseif kw == "DMFLOWER"                             # opt 28: blank ⇒ 4, < 1 ⇒ 4; DMFLWR = NINT
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 4f0; x < 1f0 && (x = 4f0)
-            _dm_setsp!(ms.flwr, isp, nint(x))
-        else                                                # opts 17/18/19/22: blank ⇒ 0, < 0 ⇒ 0
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 0f0; x < 0f0 && (x = 0f0)
-            v = kw == "DMSTUNE" ? ms.stun : kw == "DMITUNE" ? ms.itun : kw == "DMETUNE" ? ms.etun : ms.cap
-            _dm_setsp!(v, isp, x)
+        x = rec.values[2]
+        lo, hi, msg = kw == "DMOPAQ" ? (0f0, Inf32, 8100) : kw == "DMKTUNE" ? (0f0, 6f0, 8150) : kw == "DMDEATH" ? (0f0, 1f0, 8600) :
+                      kw == "DMFLOWER" ? (1f0, Inf32, 8700) : (0f0, Inf32, 8150)
+        (x < lo || x > hi) && (xw(s, :misin, msg, x); x = dflt)
+        kard = spkard(s, rec.fields[1], isp)
+        if kw == "DMOPAQ"                                   # opt 15
+            _dm_setsp!(ms.opaq, isp, x); xw(s, :misin, 1501, rec.name, kard, isp, x)
+        elseif kw == "DMKTUNE"                              # opt 16: DMKTUN = INT
+            _dm_setsp!(ms.ktun, isp, Int32(trunc(x))); xw(s, :misin, 1601, rec.name, kard, isp, nint(x))
+        elseif kw == "DMDEATH"                              # opt 21
+            _dm_setsp!(ms.deth, isp, x); xw(s, :misin, 2101, rec.name, kard, isp, x)
+        elseif kw == "DMFLOWER"                             # opt 28: DMFLWR = NINT
+            _dm_setsp!(ms.flwr, isp, nint(x)); xw(s, :misin, 2801, rec.name, kard, isp, nint(x))
+        else                                                # opts 17/18/19/22
+            v, n = kw == "DMSTUNE" ? (ms.stun, 1701) : kw == "DMITUNE" ? (ms.itun, 1801) : kw == "DMETUNE" ? (ms.etun, 1901) : (ms.cap, 2201)
+            _dm_setsp!(v, isp, x); xw(s, :misin, n, rec.name, kard, isp, x)
         end
     elseif kw == "DMLIGHT"
         _kw_dmlight!(s, ms, rec, kr)
     elseif kw == "DMCLUMP"
         # opt 23 (:1176-1189): field 2 > DMTINY ⇒ OPNEW 2008 (DMOPTS sets DMCLMP), else KEYDMP + ERRGRO 4
         if _dm_p(rec, 2) && _dm_f(rec, 2) > DM_TINY
-            _dm_push_act!(ms, _dm_idt(rec), 2008, _dm_f(rec, 2), 0f0)
+            idt = _dm_idt(rec); x = _dm_f(rec, 2)
+            _dm_push_act!(ms, idt, 2008, x, 0f0)
+            op_new!(s, idt, 2008, (x,)); xw(s, :misin, 2301, rec.name, idt, x)
         else
-            errgro!(s, 4)
+            _dm_badcard!(s, rec, kr)
         end
     elseif kw == "DMAUTO"
         # opt 24 (:1196-1236): a blank or positive alpha/beta becomes −999 (kept by DMOPTS); OPNEW 2009
         a = _dm_p(rec, 2) ? _dm_f(rec, 2) : -999f0; a > 0f0 && (a = -999f0)
         b = _dm_p(rec, 3) ? _dm_f(rec, 3) : -999f0; b > 0f0 && (b = -999f0)
-        _dm_push_act!(ms, _dm_idt(rec), 2009, a, b)
+        idt = _dm_idt(rec)
+        _dm_push_act!(ms, idt, 2009, a, b)
+        op_new!(s, idt, 2009, (a, b))
+        a != -999f0 ? xw(s, :misin, 2401, rec.name, idt, a) : xw(s, :misin, 2402, rec.name, idt)
+        b != -999f0 ? xw(s, :misin, 2403, rec.name, idt, b) : xw(s, :misin, 2404, rec.name, idt)
     elseif kw == "DMTABLE"
         ms.ldetail = true                                   # opt 25: LDETAIL (no consumer in the linked source)
+        xw(s, :misin, 2501, rec.name)
     elseif kw == "DMOPQMLT"
         # opt 27 (:1260-1271): field 1 > 0 ⇒ DMOPQM, else KEYDMP + ERRGRO 4
-        (_dm_p(rec, 1) && _dm_f(rec, 1) > 0f0) ? (ms.opqm = _dm_f(rec, 1)) : errgro!(s, 4)
+        if _dm_p(rec, 1) && _dm_f(rec, 1) > 0f0
+            ms.opqm = _dm_f(rec, 1); xw(s, :misin, 2701, rec.name, ms.opqm)
+        else
+            _dm_badcard!(s, rec, kr)
+        end
     elseif kw == "DMBCI"
         _kw_dmbci!(s, ms, rec, kr)
     elseif kw == "DMBCA"
-        # opt 30 (:1407-1438): OPNEW(…,2004,3,…) — activity 2004 is MISTHMOD's (mishgf.f reads it as species/HGPDMR), while
-        # DMCYCL looks for 2010, so no biocontrol is ever applied; see docs (cornered). Fields only validated here.
-        nothing
+        # opt 30 (:1407-1438) tests IPRMPT, which this MISIN never sets: stock takes the "PARMS out of place" branch for
+        # every card (MEASURED FVSbc_up and FVSbc_dmfix, in four positions of the block), so the card has no effect.
+        rpt_keydmp(s, kr, rec); errgro!(s, 25)
     end
     return
 end
@@ -1423,7 +1445,12 @@ end
 # valid one replaces DMLtRx/DMLtnp — for every species when ISPL = 0. An invalid species reads no points (no ERRGRO).
 function _kw_dmlight!(s::StandState, ms::MistletoeState, rec, kr)
     isp = _spdecd_field(s, rec, 1)
-    (isp === nothing || isp < 0 || isp > nspecies(s.variant)) && return
+    if isp === nothing || isp < 0 || isp > nspecies(s.variant)
+        isp == -1 && return
+        isp = something(isp, -999)
+        rpt_keydmp(s, kr, _spdecd_card(s, rec, 1, isp)); xw(s, :misin, 8800, isp, nspecies(s.variant))
+        return
+    end
     lrx = zeros(Float32, 2, 2, 4)
     ltnp = Int[0, 0]; lchk = [true, true]
     for _ in 1:4
@@ -1452,18 +1479,20 @@ function _kw_dmlight!(s::StandState, ms::MistletoeState, rec, kr)
         end
     end
     for i in 1:2
-        lchk[i] = true
+        errt = 0
         if ltnp[i] <= 1
-            lchk[i] = false; continue
+            errt = 1
+        elseif any(j -> lrx[i, 1, j] <= lrx[i, 1, j-1], 2:ltnp[i])
+            errt = 2
+        elseif any(j -> lrx[i, 1, j] < 0f0 || lrx[i, 1, j] > 1f0 || lrx[i, 2, j] < 0f0 || lrx[i, 2, j] > 1f0, 2:ltnp[i])
+            errt = 3
         end
-        for j in 2:ltnp[i]
-            lrx[i, 1, j] <= lrx[i, 1, j-1] && (lchk[i] = false; break)
-        end
-        lchk[i] || continue
-        for j in 2:ltnp[i]
-            if lrx[i, 1, j] < 0f0 || lrx[i, 1, j] > 1f0 || lrx[i, 2, j] < 0f0 || lrx[i, 2, j] > 1f0
-                lchk[i] = false; break
-            end
+        lchk[i] = errt == 0
+        rtype = i == 1 ? "FORWARD " : "BACKWARD"
+        lchk[i] ? xw(s, :misin, 2020, rec.name, rtype, isp) : ltnp[i] > 0 && xw(s, :misin, 2021, rec.name, rtype, isp, errt)
+        if ltnp[i] > 0
+            xw(s, :misin, 2025, rtype, ltnp[i]); xw(s, :misin, 2026)
+            for j in 1:ltnp[i]; xw(s, :misin, 2041, j, lrx[i, 1, j], lrx[i, 2, j]); end
         end
     end
     j1, k1 = isp == 0 ? (1, DM_BCMAXSP) : (isp, isp)
@@ -1488,8 +1517,8 @@ function _kw_dmbci!(s::StandState, ms::MistletoeState, rec, kr)
     i = unsafe_trunc(Int, _dm_f(rec, 1))
     (i < 1 || i > DM_MAXBC) && (lok = false)
     isp = _spdecd_field(s, rec, 2)
-    if !lok
-        errgro!(s, 4); return
+    if !lok || isp == -1                                    # ISPL = −1: the first species group
+        _dm_badcard!(s, _spdecd_card(s, rec, 2, something(isp, -999)), kr); return
     end
     rd() = (l = rpad(read_raw_line!(kr), 40); Float32[something(_g10_read(l[10k-9:10k]), 0f0) for k in 1:4])
     m = rd(); su = rd(); y = rd()
@@ -1500,6 +1529,8 @@ function _kw_dmbci!(s::StandState, ms::MistletoeState, rec, kr)
         ms.bchflf[i, k]  = fexp(flog(0.5f0) / ms.bcyr[i, k])
     end
     ms.bcspp[i] = isp === nothing ? Int32(-999) : Int32(isp)
+    xw(s, :misin, 2902, rec.name, i, isp === nothing ? rpad(first(lstrip(rec.fields[2]), 3), 3) : spkard(s, rec.fields[2], isp),
+       ms.bcspp[i], ms.bcmort[i, :], ms.bcsuprs[i, :], ms.bcyr[i, :])
     return
 end
 
@@ -1512,6 +1543,7 @@ function kw_mistprt!(s::StandState, rec)
     elseif given
         s.control.dmrmin = Float32(rec.values[1])
     end
+    xe(s, :misin, 620, rec.name, s.variant isa BritishColumbia ? _dm_state!(s).dmrmin * IN_TO_CM : s.control.dmrmin)
     return
 end
 

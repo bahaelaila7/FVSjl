@@ -72,7 +72,9 @@ function spkard(s, field::AbstractString, isp::Integer, n::Int = 3)::String
 end
 # The card as SPDECD leaves it (ARRAY and KARD of field `i` replaced), for a KEYDMP that comes after it.
 function _spdecd_card(s, r::KeywordRecord, i::Int, isp::Integer)::KeywordRecord
-    c = deepcopy(r); c.fields[i] = spkard(s, r.fields[i], isp, 10); c.values[i] = Float32(isp)
+    c = deepcopy(r)
+    isp == -999 && (c.fields[i] = rpad(lstrip(r.fields[i]), 10); return c)          # only left-justified
+    c.fields[i] = spkard(s, r.fields[i], isp, 10); c.values[i] = Float32(isp)
     return c
 end
 # ISPGRP(g,92): the length of the group's name.

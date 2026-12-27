@@ -1845,15 +1845,37 @@ end
 # GrowthMultiplier kinds (:dm_inc/:dm_dec), queried by `active_multiplier` — same date-onward /
 # latest-wins / species-specific-beats-all precedence as MULTS. Default 1.0 leaves the spread
 # byte-identical (RNG-safe: it scales the probability, never the `rann!` draw).
-function kw_mistmult!(s::StandState, rec::KeywordRecord)
+function kw_mistmult!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     v = rec.values; pr = rec.present
-    yr  = pr[1] ? Int32(nint(v[1])) : Int32(1)                       # blank date ⇒ IDT=1
-    sp  = pr[2] ? Int32(nint(v[2])) : Int32(0)                       # blank species ⇒ 0 = all hosts
-    inc = (pr[3] && Float32(v[3]) >= 0f0) ? Float32(v[3]) : 1f0      # blank/negative ⇒ 1.0
-    dec = (pr[4] && Float32(v[4]) >= 0f0) ? Float32(v[4]) : 1f0
-    push!(s.control.multipliers, GrowthMultiplier(:dm_inc, yr, sp, inc))
-    push!(s.control.multipliers, GrowthMultiplier(:dm_dec, yr, sp, dec))
+    pr[3] || (v[3] = 1f0)
+    pr[4] || (v[4] = 1f0)
+    yr = pr[1] ? unsafe_trunc(Int32, v[1]) : Int32(1)                # blank date ⇒ IDT=1
+    sp = _dm_species(s, rec, kr); sp === nothing && return
+    for i in 3:4                                                     # negative ⇒ 1.0
+        v[i] < 0f0 && (xw(s, :misin, 8100, v[i]); v[i] = 1f0)
+    end
+    push!(s.control.multipliers, GrowthMultiplier(:dm_inc, yr, Int32(sp), v[3]))
+    push!(s.control.multipliers, GrowthMultiplier(:dm_dec, yr, Int32(sp), v[4]))
+    op_new!(s, yr, 2001, (sp, v[3], v[4]))
+    xe(s, :misin, 120, rec.name, yr, spkard(s, rec.fields[2], sp), sp, v[3], v[4])
     return
+end
+
+# The species of a MISIN card (field 2): SPDECD, then a group is out of range (KEYDMP, FORMAT 8000, ERRGRO 4).
+# `nothing` ⇒ the card is ignored.
+function _dm_species(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    isp = _spdecd_field(s, rec, 2)
+    isp === nothing && return nothing
+    0 <= isp <= nspecies(s.variant) && return isp
+    rpt_keydmp(s, kr, _spdecd_card(s, rec, 2, isp)); xw(s, :misin, 8000, isp, nspecies(s.variant)); errgro!(s, 4)
+    return nothing
+end
+# READ(IREAD,*,END=60) (ARRAY(I+1),I=1,6) after ARRAY(1)=ARRAY(2) (misin.f options 2, 4, 7): the six DMR-class values, an
+# empty one keeping ARRAY(I+1). The record does not count in IRECNT. `nothing` at the end of the file (fatal).
+function _dm_six!(s::StandState, rec::KeywordRecord, kr::KeywordReader, isp::Int)
+    eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return nothing)
+    v = _rd_listread!(kr, 6)
+    return ntuple(i -> v[i] === nothing ? (i == 1 ? Float32(isp) : rec.values[i+1]) : Float32(v[i]), 6)
 end
 
 # MISTPINF (mistoe/misin.f opt 10, activity 2006 → misinf.f MISINF): introduce a forced initial
@@ -1902,23 +1924,13 @@ end
 # read as the next keyword). Otherwise the next record supplies the six DMR-class cutting preferences (list-directed
 # READ, continued onto further records until six values are read) and OPNEW schedules activity 2002 (species, prefs).
 function kw_mistpref!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
-    yr = rec.present[1] ? Int32(nint(rec.values[1])) : Int32(1)
-    isp = _spdecd_field(s, rec, 2)
-    isp === nothing && return
-    if isp < 0 || isp > nspecies(s.variant)
-        errgro!(s, 4); return
-    end
-    vals = Float32[]
-    while length(vals) < 6 && !eof(kr.io)
-        for tok in split(replace(read_raw_line!(kr), ',' => ' '))
-            x = tryparse(Float32, tok)
-            x === nothing && break
-            push!(vals, x)
-            length(vals) == 6 && break
-        end
-    end
-    length(vals) == 6 || return                                       # END=60 before six values
-    push!(s.control.mistpref, (yr, Int32(isp), ntuple(i -> vals[i], 6)))
+    yr = rec.present[1] ? unsafe_trunc(Int32, rec.values[1]) : Int32(1)
+    isp = _dm_species(s, rec, kr); isp === nothing && return
+    vals = _dm_six!(s, rec, kr, isp); vals === nothing && return
+    push!(s.control.mistpref, (yr, Int32(isp), vals))
+    op_new!(s, yr, 2002, (isp, vals...))
+    xe(s, :misin, 450, rec.name, yr, spkard(s, rec.fields[2], isp), isp)
+    for i in 1:6; xe(s, :misin, 480, i, vals[i]); end
     return
 end
 
@@ -1926,62 +1938,62 @@ end
 # SPDECD (−999 ⇒ card ignored; outside 0..MAXSP ⇒ KEYDMP + ERRGRO(4), not scheduled), then a supplemental record read
 # list-directed for the six DMR-class proportions (END=60 ⇒ EOF error). OPNEW(IDT, 2005|2004, 7, (species, p1..p6)).
 function kw_mistmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader, code::Int32)
-    yr = rec.present[1] ? Int32(nint(rec.values[1])) : Int32(1)
-    isp = _spdecd_field(s, rec, 2)
-    isp === nothing && return
-    if isp < 0 || isp > nspecies(s.variant)
-        errgro!(s, 4); return
-    end
-    vals = Float32[]
-    while length(vals) < 6 && !eof(kr.io)
-        for tok in split(replace(read_raw_line!(kr), ',' => ' '))
-            x = tryparse(Float32, tok)
-            x === nothing && break
-            push!(vals, x)
-            length(vals) == 6 && break
-        end
-    end
-    length(vals) == 6 || return
+    yr = rec.present[1] ? unsafe_trunc(Int32, rec.values[1]) : Int32(1)
+    isp = _dm_species(s, rec, kr); isp === nothing && return
+    vals = _dm_six!(s, rec, kr, isp); vals === nothing && return
     push!(s.control.acts.mismod, ScheduledActivity(yr, code, (Float32(isp), vals[1], vals[2], vals[3], vals[4], vals[5]), vals[6]))
+    op_new!(s, yr, code, (isp, vals...))
+    xe(s, :misin, code == 2004 ? 250 : 750, rec.name, yr, spkard(s, rec.fields[2], isp), isp)
+    for i in 1:6; xe(s, :misin, code == 2004 ? 280 : 780, i, vals[i]); end
     return
 end
 
 # MISTMORT (misin.f option 5, :326-370): field 3 multiplier (blank ⇒ 1.0; negative ⇒ message + 1.0), field 1 date
 # (blank ⇒ 1), field 2 species by SPDECD (−999 ⇒ ignored; outside 0..MAXSP ⇒ ERRGRO(4)). OPNEW(IDT, 2003, 2, (sp, mult)).
-function kw_mistmort!(s::StandState, rec::KeywordRecord)
+function kw_mistmort!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     v = rec.values; pr = rec.present
-    mult = pr[3] ? Float32(v[3]) : 1f0
-    yr = pr[1] ? Int32(nint(v[1])) : Int32(1)
-    isp = _spdecd_field(s, rec, 2)
-    isp === nothing && return
-    if isp < 0 || isp > nspecies(s.variant)
-        errgro!(s, 4); return
-    end
-    mult < 0f0 && (mult = 1f0)
-    push!(s.control.acts.mismod, ScheduledActivity(yr, Int32(2003), (Float32(isp), mult, 0f0, 0f0, 0f0, 0f0), 0f0))
+    pr[3] || (v[3] = 1f0)
+    yr = pr[1] ? unsafe_trunc(Int32, v[1]) : Int32(1)
+    isp = _dm_species(s, rec, kr); isp === nothing && return
+    v[3] < 0f0 && (xw(s, :misin, 8100, v[3]); v[3] = 1f0)
+    push!(s.control.acts.mismod, ScheduledActivity(yr, Int32(2003), (Float32(isp), v[3], 0f0, 0f0, 0f0, 0f0), 0f0))
+    op_new!(s, yr, 2003, (isp, v[3]))
+    xe(s, :misin, 520, rec.name, yr, spkard(s, rec.fields[2], isp), isp, v[3])
     return
 end
 
-function kw_mistpinf!(s::StandState, rec::KeywordRecord)
+function kw_mistpinf!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     v = rec.values; pr = rec.present
-    yr = pr[1] ? Int32(nint(v[1])) : Int32(1)                         # blank date ⇒ IDT=1
+    pr[3] || (v[3] = 0f0)
+    pr[4] || (v[4] = 1f0)
+    pr[5] || (v[5] = 0f0)
+    yr = pr[1] ? unsafe_trunc(Int32, v[1]) : Int32(1)                # blank date ⇒ IDT=1
     # --- species field: SPDECD(2) (misin.f opt 10) — 0/blank/"ALL" ⇒ all hosts, index, alpha code (first two
-    # characters), SPGROUP ⇒ −group (rejected below); an undecodable code (ISP = −999) ignores the card.
-    isp = _spdecd_field(s, rec, 2)
-    isp === nothing && return
-    sp = Int32(isp)
-    prop  = pr[3] ? Float32(v[3]) : 0f0                              # blank ⇒ 0 (misin.f:468)
-    level = pr[4] ? Float32(v[4]) : 1f0                              # blank ⇒ 1 (misin.f:469)
-    meth  = pr[5] ? Float32(v[5]) : 0f0                              # blank ⇒ 0 (misin.f:470)
-    maxsp = Int32(nspecies(s.variant))
-    # misin.f validation gate (opt 10): an invalid card is rejected (ERRGRO) and NOT scheduled.
-    bad = sp < 0 || sp > maxsp ||                                    # invalid species code (misin.f:485)
-          prop < 0f0 || prop > 1f0 ||                                # invalid proportion (misin.f:492)
-          level < 1f0 || level > 6f0 ||                              # invalid DMR level (misin.f:499)
-          meth < 0f0 || meth > 2f0                                   # invalid method (misin.f:506)
-    bad && (errgro!(s, 4); return)
+    # characters), SPGROUP ⇒ −group (rejected); an undecodable code (ISP = −999) ignores the card.
+    isp = _dm_species(s, rec, kr); isp === nothing && return
+    prop = v[3]; level = v[4]; meth = v[5]
+    # misin.f validation gate (:492-509): an invalid card is rejected (ERRGRO) and NOT scheduled.
+    bad = (prop < 0f0 || prop > 1f0) ? (8300, prop) : (level < 1f0 || level > 6f0) ? (8400, nint(level)) :
+          (meth < 0f0 || meth > 2f0) ? (8500, nint(meth)) : nothing
+    if bad !== nothing
+        rpt_keydmp(s, kr, _spdecd_card(s, rec, 2, isp)); xw(s, :misin, bad...); errgro!(s, 4)
+        return
+    end
     push!(s.control.mistpinf,
-          ScheduledActivity(yr, Int32(2006), (Float32(sp), prop, level, meth, 0f0, 0f0)))
+          ScheduledActivity(yr, Int32(2006), (Float32(isp), prop, level, meth, 0f0, 0f0)))
+    op_new!(s, yr, 2006, (isp, prop, level, meth))
+    xe(s, :misin, 1020, rec.name, yr, spkard(s, rec.fields[2], isp), isp, prop)
+    xe(s, :misin, 1021, level, meth)
+    return
+end
+
+# MISTABLE (misin.f option 11, :527-559): the DM species/DBH detail table (activity 2007 → misprt.f:395-430 PRTTBL), a table of
+# the main report only.
+function kw_mistable!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
+    yr = rec.present[1] ? unsafe_trunc(Int32, rec.values[1]) : Int32(1)
+    isp = _dm_species(s, rec, kr); isp === nothing && return
+    op_new!(s, yr, 2007, (isp,))
+    xe(s, :misin, 1120, rec.name, yr, spkard(s, rec.fields[2], isp), isp)
     return
 end
 
@@ -5208,17 +5220,15 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw in _DM_TUNE_KEYWORDS && s.variant isa BritishColumbia   # metric/newmist/misin.f opts 13-30: NISI tuning
         kw_dmtune!(s, rec, kr, kw)                      #   (DMCRTHRD/DMSED/DMOPAQ/…/DMBCI/DMBCA; other variants' misin: FVS01)
     elseif kw == "MISTPRT";  kw_mistprt!(s, rec)       #   DM report request (misin.f opt 6)
-    elseif kw == "MISTMULT"; kw_mistmult!(s, rec)      #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
-    elseif kw == "MISTPINF"; kw_mistpinf!(s, rec)      #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
+    elseif kw == "MISTMULT"; kw_mistmult!(s, rec, kr)   #   DM spread-probability multipliers (misin.f opt 1: YPLMLT/YNGMLT)
+    elseif kw == "MISTPINF"; kw_mistpinf!(s, rec, kr)   #   forced initial DM infection (misin.f opt 10 → misinf.f MISINF)
     elseif kw == "MISTGMOD"; kw_mistmod!(s, rec, kr, Int32(2005))  #   DM diameter-growth proportions (misin.f opt 7 → misdgf.f)
     elseif kw == "MISTHMOD"; kw_mistmod!(s, rec, kr, Int32(2004))  #   DM height-growth proportions (misin.f opt 2 → mishgf.f)
-    elseif kw == "MISTMORT"; kw_mistmort!(s, rec)      #   DM mortality multiplier (misin.f opt 5 → mismrt.f)
+    elseif kw == "MISTMORT"; kw_mistmort!(s, rec, kr)   #   DM mortality multiplier (misin.f opt 5 → mismrt.f)
     elseif kw == "MISTPREF"; kw_mistpref!(s, rec, kr)  #   DM cutting preferences (misin.f opt 4 → miscpf.f; cuts.f:1080)
-    elseif kw == "MISTABLE"                             #   misin.f opt 11 (:525-560): DM species/DBH detail table (activity 2007 →
-        isp = _spdecd_field(s, rec, 2)                  #   misprt.f:395-430 PRTTBL) — a main-output (.out) table only, no DB table.
-        (isp !== nothing && isp < 0) && errgro!(s, 4)   #   SPGROUP (ISPL < 0) ⇒ ERRGRO 4; SPDECD −999 raised its own
+    elseif kw == "MISTABLE"; kw_mistable!(s, rec, kr)
     elseif kw == "ORGANON";  kw_organon!(s, kr)         # initre.f opt 143 → vorganon/orin.f ORIN (OC/OP only)
-    elseif kw == "MISTOFF";  s.control.misflg = false  #   misin.f opt 8 (:446): MISFLG=.FALSE. ⇒ no damage-code DMR (misdam.f:64), no BC NEWSI
+    elseif kw == "MISTOFF";  s.control.misflg = false; xe(s, :misin, 820, rec.name)  #   misin.f opt 8 (:446): MISFLG=.FALSE. ⇒ no damage-code DMR (misdam.f:64), no BC NEWSI
     elseif kw == "PROCESS";  return :process
     elseif kw == "FIAVBC"                               # initre.f opt 147: LFIANVB ⇒ METHC=10 NSVB volume + biomass/carbon for every
         # species (sitset.f NVBEQDEF, fvsvol.f NVBC, gradd.f:324/cuts.f:1792 PCTILE, dbs_fiavbc_*.f tables, fmsvol.f). MEASURED
@@ -5240,6 +5250,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         # sub-keywords jl reads at this level; misin.f consumes them in FVS) is not a base-reader record.
         if kw == "END" && s.control.dm_block_open
             s.control.dm_block_open = false
+            xe(s, :misin, 310, rec.name)
         elseif !(kw in FVS_BASE_KEYWORDS)
             errgro!(s, 1; irecnt = kr.record_count)
         end
@@ -5296,8 +5307,9 @@ end
 # misin.f / canada newmist misin.f DATA TABLE: the sub-keywords a linked MISTOE block reads (jl reads them at the base
 # level while `dm_block_open`).
 const _MISIN_KEYWORDS = Set(["MISTMULT", "MISTHMOD", "END", "MISTPREF", "MISTMORT", "MISTPRT", "MISTGMOD", "MISTOFF",
-    "MISTPINF", "MISTABLE", "NEWSPRED", "DMCRTHRD", "DMSED", "DMOPAQ", "DMKTUNE", "DMSTUNE", "DMITUNE", "DMETUNE",
-    "DMLIGHT", "DMDEATH", "DMCAP", "DMCLUMP", "DMAUTO", "DMTABLE", "DMOPQMLT", "DMFLOWER", "DMBCI", "DMBCA"])
+    "MISTPINF", "MISTABLE"])
+const _MISIN_KEYWORDS_BC = union(_MISIN_KEYWORDS, ["NEWSPRED", "DMCRTHRD", "DMSED", "DMOPAQ", "DMKTUNE", "DMSTUNE", "DMITUNE",
+    "DMETUNE", "DMLIGHT", "DMDEATH", "DMCAP", "DMCLUMP", "DMAUTO", "DMTABLE", "DMOPQMLT", "DMFLOWER", "DMBCI", "DMBCA"])
 
 function process_keywords!(s::StandState, kr::KeywordReader, base_path::AbstractString)
     fl           = _KwFlags(false, false)
@@ -5337,14 +5349,16 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
             s.control.ext_stub_strict = true; continue
         elseif s.control.ext_stub_strict && !(kw in FVS_BASE_KEYWORDS)
             errgro!(s, 1; irecnt = kr.record_count); continue
-        elseif s.control.dm_block_open && !(kw in _MISIN_KEYWORDS)
+        elseif s.control.dm_block_open && rec.status == KW_PARMS
+            errgro!(s, 6; irecnt = kr.record_count); continue          # misin.f:135-142 (KODE < 0)
+        elseif s.control.dm_block_open && !(kw in (s.variant isa BritishColumbia ? _MISIN_KEYWORDS_BC : _MISIN_KEYWORDS))
             # Inside a MISTOE block every record goes to MISIN, whose FNDKEY knows only its own TABLE: anything else — a
             # base keyword included — is ERRGRO(.TRUE.,1) FVS01 and ignored (mistoe/misin.f:151, metric/newmist/misin.f:181).
             # MEASURED FVSbc_dbfix: a DMLIGHT whose point list swallowed MISTOE's END left DATABASE/SUMMARY/MISRPTS/TREELIDB
             # each FVS01 (no DBS tables written) until the DATABASE block's END closed MISTOE.
             (isletter(first(kw))) && push!(s.control.unrecognized_keywords, kw)
-            errgro!(s, 1; irecnt = kr.record_count); continue
-        elseif !(kw in FVS_BASE_KEYWORDS) && !(s.control.dm_block_open && kw in _MISIN_KEYWORDS)
+            xnokey!(s, rec, kr); continue
+        elseif !(kw in FVS_BASE_KEYWORDS) && !s.control.dm_block_open
             # initre.f:140-170: the base reader's FNDKEY knows only keywds.f's TABLE — an FFE (fmin.f), ESTAB (esin.f),
             # DM (misin.f) or ECON keyword met OUTSIDE its block is FVS01 and otherwise ignored (MEASURED FVSsn_up:
             # SIMFIRE/POTFIRE/CARBREPT/CARBCALC/FMORTMLT/SALVAGE/AUTALLY/NOSPROUT/INGROW/THRSHOLD/LEAVESP/MISTMULT/

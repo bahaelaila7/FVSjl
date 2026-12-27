@@ -235,6 +235,8 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
         "FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=" * _fI(irecnt, 4)            # errgro.f:1111
     elseif ierrn == 2
         "FVS02 ERROR:  NO \"STOP\" RECORD IN KEYWORD FILE;  RECORDS READ=" * _fI(irecnt, 4) * "; END-OF-FILE."   # errgro.f:1211
+    elseif ierrn == 6
+        "FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=" * _fI(irecnt, 4)       # errgro.f:1611
     elseif ierrn == 16
         "FVS16 ERROR:  KEYWORD ENTERED IS USED IN WRONG CONTEXT AND WAS IGNORED.  RECORDS READ=" * _fI(irecnt, 4)   # errgro.f:2611
     elseif ierrn == 9

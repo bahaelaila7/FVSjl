@@ -1616,9 +1616,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             v1 = r.present[1] ? r.values[1] : 0f0
             if v1 > 400f0 || v1 <= 0f0
                 rd.ircomp = Int32(400)
-                # FORMAT 1911 (/A8,'   *** … READ AS ',F5.0,'.',/,T12,'VALUE IS OUT OF BOUNDS. SET TO 400.') gets one item, ARRAY(1): the
-                # A8 writes its 4 bytes and the record ends at the F5.0
-                rpt_on(s) && write(_mrep(s).out, "\n    ", reinterpret(UInt32, v1), "   *** ERROR, COMPRESSION TARGET READ AS \n")
+                xw(s, :rdin, 1911, v1)          # the list lacks KEYWRD: A8 gets ARRAY(1)'s bytes and the record ends at F5.0
             else
                 rd.ircomp = Int32(trunc(Int, v1))
                 xe(s, :rdin, 1921, r.name, rd.ircomp)
