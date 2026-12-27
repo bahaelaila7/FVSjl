@@ -128,5 +128,8 @@ const _LIBM = "libm.so.6"
 @inline dlog(x::Float64) = ccall((:log, _LIBM), Float64, (Float64,), x)
 @inline dpow(x::Float64, y::Float64) = ccall((:pow, _LIBM), Float64, (Float64, Float64), x, y)
 @inline dlog10(x::Float64) = ccall((:log10, _LIBM), Float64, (Float64,), x)
+@inline dsin(x::Float64) = ccall((:sin, _LIBM), Float64, (Float64,), x)
+@inline dcos(x::Float64) = ccall((:cos, _LIBM), Float64, (Float64,), x)
+@inline dtan(x::Float64) = ccall((:tan, _LIBM), Float64, (Float64,), x)
 
 end # module FMath

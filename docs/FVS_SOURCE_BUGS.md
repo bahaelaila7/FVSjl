@@ -293,6 +293,10 @@ blocker does not apply to the gfortran-16 upstream-1220 oracles). Patched binary
   the patched oracle; provenance in test/unit/test_east_sweep_mort.jl). (The random 400-stand thinbba sample hit none: only
   ~1.4% of CS stands carry a PO/DO below 1".)
 
+**The guard is incomplete (measured 2026-12-27, not fixed).** Below 88.72283 EXP does not overflow, but the product can still be subnormal, and the
+strict build traps that: FVSsn_up stops at essprt.f:620 with SPRARG 85.658 and PREM 0.1083 (result 6.8E-39; SN stand with a SIMFIRE in three successive
+cycles). FVSjl equals live with the traps off in every table.
+
 ## varmrt.f:175 `IFIX((TEMSUM-TEMKIL)/PASS1)` INTEGER overflow SIGFPE on the negative-PASS1 path (FIXED: source guard, validated 2026-12-21)
 
 **Symptom.** Live FVScs / FVSls SIGFPE in VARMRT on PLANT-regime FIA stands (cycle 4, after the planted cohort and the
@@ -822,6 +826,9 @@ zero-initialises it (src/engine/fire/fuel_model.jl). Patch: docs/patches/livecra
 a private relink of FVSsn_up with the patched fmcfmd.f (built as /workspace/.fvsup/tmp/strict/instr/sn.moiswt, since removed; rebuild with instr_mod.sh + the patch) runs the stand to completion and FVSjl matches
 it (.sum + TreeList + FFE tables); unchanged output on every stand whose MOIS(1,4) lies in (0.15, 0.25] (both weights
 assigned — the kwfin_parms FFE fixtures). Upstream draft: /workspace/.postswap/resume/upstream_fmcfmd_moiswt.md.
+
+2026-12-27: with several fires in a row, the garbage changes results on a build without traps (SN, 1000-hour moisture 15 %: the 2003 fire carries and
+kills 169 instead of 9 trees per acre). FVSjl equals SN and CS builds with this patch in every table on 16 such runs.
 
 ## htgf.f ALOG(DG): a MISTGMOD proportion <= 0 zeroes DG ⇒ SIGFPE in AK/CI/IE/KT height growth (FIXED: private oracles, 2026-12-23)
 
@@ -2045,6 +2052,78 @@ FVS_Summary, FVS_TreeList and FVS_StrClass identical in every cell to the build 
 brtreg.f:322. 49 are goldens (test/integration/test_brust.jl). Its text reports (BROUT, BRTLST, BRCLST) are not written. BC never had an X source list, so there is nothing to compare its insect runs with.
 **Divergence from stock FVS:** a stock program answers DFB, MPB, WSBW and BRUST blocks with FVS11 (or silently) and projects the stand without
 insects; FVSjl runs these models in the western variants that had them.
+
+## fire/cfim (USECFIM, BC and ON): the keyword and the model stop live, and the ignition flag depends on the clock (FIXED: private oracle, 2026-12-27)
+
+Patch: `docs/patches/livecrash_cfim.patch`. Private oracles `/workspace/.fvsup/tmp/cfim1225/bin/FVS{bc,on}_cfim`; the shared oracles are unchanged.
+Port: `src/engine/fire/cfim.jl`. Tests: test/fixtures/cfim. Upstream draft fvs-38 (not posted).
+
+| Site | What happens | Patch and FVSjl |
+|---|---|---|
+| metric/fire/base/fmin.f:2625 | the echo writes a REAL with I3: exit 2 at every USECFIM card, unless NOECHO is on | INT() |
+| cfim.cpp `flameheight` | wind 0: division by 0 | flame height = flame length |
+| cfim.cpp `derivs` | no fuel consumed, so no flame depth: 0/0 | no plume; the canopy does not ignite unless the flame reaches it |
+| cfim.cpp `taur` | negative consumption (wet duff): `pow(<0,.25)` | 0 |
+| cfim.cpp `maxflametemp` | 1-hr moisture 0: `pow(0,<0)` | 1 % |
+| cfim.cpp `windprofile` | no trees: 0/0 | the open wind |
+| cfim.cpp `fillconvect0` | column NPTS+1 of `convect` is searched but never set | the downwind edge, ambient |
+| cfim.cpp `getrad` | seeds the VEGAS integral from the clock at every time step | seed -1 |
+
+Only the ignition flag depends on the random numbers. In 328 distinct calls from the comparison runs, six seeds gave the same intensity, spread rate and
+flame height and the same flag; the final particle temperature moved by up to 2.8 K. So the flag can change for a stand that ends that close to 600 K.
+Three runs each of 32 cases on the unpatched FVSbc_up / FVSon_up (NOECHO, traps off) gave no table difference either.
+
+Reproduced as they are: the intensity is divided by MtoFT only and then used as Btu/ft/min; the flame height is reported as flame length; the plume path
+length (`static x2`) grows over all calls of a run; FMPOFL uses FMBURN's ATEMP, not POTEMP; ON's CFIM COMMON starts at 0 and stays set for the next stands.
+Not written by FVSjl: CFIMdebug.txt.
+
+**Divergence from stock FVS:** the fixed seed, one of the 10000 that stock draws from, and defined results where stock stops.
+
+## canada/fire/bc/fmsvol.f — FMSVL2 takes 8 arguments, its callers pass 10 (2026-12-27, not patched in the oracle, ported)
+
+In BC, LMERCHIN receives the argument meant for the crown ratio. FMSCUT gets merchantable volume where it asks for total (Biomass_Removed,
+Total_Removed_Carbon too small); FMSALV passes 0 and gets total volume where it asks for merchantable (salvage products too large). FVSjl does the same
+(`_fmscut_total`, carbon.jl; `lmerch`, snag.jl). Patch: `docs/patches/bc_fmsvl2_arguments.patch` (a full cut of 70 t/ha becomes 79). Tests: test/fixtures/cfim,
+cases `bc_bare`, `bc_salvage`. Upstream draft fvs-39 (not posted).
+
+**Divergence from stock FVS:** none.
+
+## metric/fire/vbase/fmpofl.f:324 — FVS_PotFire_Cond_Metric tests the moderate scenario's POTFMOIS for both rows (2026-12-27, not patched, ported)
+
+The test has IDPL, left at 2 by the loop before, where fire/vbase/fmpofl.f has IDPM. Patch: `docs/patches/metric_fmpofl_cond_moisture.patch`.
+Test: case `bc_pmsev`. Upstream draft fvs-40 (not posted).
+
+**Divergence from stock FVS:** none, except for a POTFMOIS on the moderate scenario only: live then shows the unset PRESVL of the severe one, FVSjl 0.
+
+## fire/base/fmfint.f:185 — FLAG(1) is that of the last fuel model (every variant; 2026-12-27, not patched, ported)
+
+FLAG(1) = 1 (dead fuel too moist to spread flame) makes FMBURN skip mortality and consumption, but each fuel model clears it. So the last weighted model
+decides, however small its weight. The fire is still reported, with Fire_Type `*NOT_SET` and the EXPOSR of the last FMPOFL. FVSjl did not carry
+a fire as soon as any model was too wet. A possible fix, which lets the fire burn when any model spreads: `docs/patches/fmfint_flag1_reset.patch`.
+FMDYN can leave a model a weight near 1E-7 (SN, 1000-hour moisture 25 %); it is reported with weight 0 and still decides (case `sn_moist25` of
+test_fires.jl). Tests: cases `bc_lastmodel`, `cr_wet`, `cr_wetpm`, `sn_wet`. Upstream draft fvs-41 (not posted).
+
+**Divergence from stock FVS:** none.
+
+## esuckr.f — a sucker keeps the merchantable heights of the record that had its slot (every variant; 2026-12-27, not patched, ported)
+
+ESUCKR writes every volume of a new record but not HT2TD. VOLS zeroes the array each cycle, before the suckers are made, so this shows only when
+ESUCKR fills the tree list and calls ESCPRS: the slots freed by that compression are used again. FVS_TreeList then lists Ht2TDCF up to
+71 ft for suckers of 1.9 inches, until the next cycle. Volumes are not affected. FVSjl wrote 0. Patch (strp and estb; the other copies of esuckr.f
+have the same lines): `docs/patches/esuckr_ht2td_unset.patch`. Test: case `ls_three` of test_fires.jl. Upstream draft fvs-47 (not posted).
+
+**Divergence from stock FVS:** none.
+
+## fire/base/fmin.f:1730, :1829 — FUELMODL and DEFULMOD records (2026-12-27, not patched, ported)
+
+- FUELMODL with an unreadable supplemental record jumps past `IRECNT = IRECNT + 1`, so the "RECORDS READ=" of later messages is one too low.
+- DEFULMOD without a model number leaves IFMD unset and reads SURFVL and FMLOAD at that index. In the runs made it was 0: no fuel found, FVS04.
+
+Both cards are dropped with FVS04 when the record cannot be read; the record is used up, even when it is the next keyword. FVSjl applied the FUELMODL card
+and ignored bad DEFULMOD values. Patch: `docs/patches/fmin_defulmod_no_model.patch`. Tests: cases `ie_fuelmodl_*` and `ie_defulmod_*`. Upstream
+draft fvs-48 (not posted).
+
+**Divergence from stock FVS:** none, except that a DEFULMOD without a model number always gives FVS04.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

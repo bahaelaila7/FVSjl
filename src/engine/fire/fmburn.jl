@@ -114,25 +114,27 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     models = select_fuel_models(s, mois; fire_basis = true,   # burn on start-of-cycle + 1-annual-step down wood
                                 year = year, shrub_phase = 1)  # FMBURN's FMCFMD3 (fmburn.f:246) ⇒ FMSHRUB call 1
     byram = 0f0
-    # FVS's FMFINT loops over the selected fuel models and sets FLAG(1)=1 if ANY model's DEAD-fuel moisture
-    # damping MDCSA(1) ≤ 0 (dead moisture ≥ that model's moisture of extinction); fmburn.f:473 then SKIPS the
-    # entire FMEFF tree-mortality path (the flame/scorch are still reported). rothermel_surface_fire returns
-    # byram=0 exactly when a model's mdcsa1 ≤ 0, so `fire_carries` mirrors NOT(FLAG(1)). Confirmed bit-exact
-    # vs live: a wet fire (one model at extinction) reports flame but applies zero mortality.
+    # FMFINT loops over the selected fuel models and sets FLAG(1) = 1 for a model whose dead fuel is too moist to spread flame
+    # (MDCSA(1) <= 0, here byram = 0), but it clears FLAG(1) at the head of every model (fmfint.f:185): the LAST model with a
+    # weight decides. FLAG(1) = 1 skips FMEFF and FMCONS (fmburn.f:493); flame and scorch are still reported.
+    # MEASURED FVSbc_up, 1-hr moisture 16 %, models 11 (91 %) and 8 (9 %): 11 is over its 15 % extinction, 8 burns: a fire.
     fire_carries = true
     dpmod = _fueltret_dpmod(s, Int(year))                # FUELTRET fuel-bed depth multiplier (1.0 if none)
     for (fm, w) in models
+        w <= 0f0 && continue                             # fmfint.f:130
         load, sav, depth, mext = fmgfmv(s, fm, mois)
         # fmgfmv.f:130 ERRGRO(.FALSE.,4) ⇒ FMFINT returns, fmburn.f's IRTNCD test RETURNs: no fire effects, no burn report
         s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
         depth *= dpmod
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
-        r.byram <= 0f0 && (fire_carries = false)          # this model does not carry → FVS FLAG(1)=1
+        fire_carries = r.byram > 0f0
         byram += r.byram * w
     end
     # FMBURN flame / crown logic (fire/vbase/fmburn.f:327-562). FLAMEADJ (fmburn.f:337-351): FLMULT, user FLAME (USRFL =
     # FLAME>0), CRBURN (·.01, −1 = not set), SCH (−1 = not set); with no FLAMEADJ FLAME=−1, FLMULT=1, CRBURN=−1, SCH=−1.
     usrfl = flame_user > 0f0
+    s.control.cfim.avh = s.plot.avg_height; s.control.cfim.atemp = atemp   # the FMPOFL of this year reads them too
+    fir_type = ""                            # the type behind FIRTYPE where it is not `fire_type` (USECFIM)
     fire_type = "SURFACE"                    # FVS_BurnReport Fire_Type (fmcfir.f CFTMP); crown-fire branch overwrites
     # Effective crown-fraction-burned fed to the FMEFF crowning-kill term (fmeff.f:547-551, CURKIL = PMORT·FMPROB
     # + CRBURN·(FMPROB−PMORT·FMPROB)). FVS passes FMEFF the RESOLVED common CRBURN — the FMCFIR crown fraction
@@ -148,15 +150,28 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # no FLAG(1) test (FMEFF/FMCONS run), CFTMP='USER_DEF'.
         flame = flame_user; sch = sch_user; fire_carries = true
         burn_sets_byr = sch > fs.params.pb_scor
+        burn_sets_byr && (fs.burnyr = Int32(year))
     else
         # fmburn.f:487-492: the SN/CS builds skip the crown-fire calculation — CRBURN=0, FIRTYPE surface — for any fire that is not
-        # fully user-defined (their FLAMEADJ crown % only counts in the all-user branch above).
-        (s.variant isa Union{CentralStates,Southern}) && (crburn = 0f0; crfrac = 0f0)
+        # fully user-defined (their FLAMEADJ crown % only counts in the all-user branch above). A fire that does not carry
+        # (FLAG(1)) leaves before that and reports the CRBURN it came with, -1 by default.
+        fire_carries && (s.variant isa Union{CentralStates,Southern}) && (crburn = 0f0; crfrac = 0f0)
         # fmburn.f:427-464: FMFINT flame (FLAME≤0) × FLMULT, or the user FLAME (FMFINT still runs for BYRAM/HPA, OLDFL=0);
         # a changed flame back-computes BYRAM = 60·(FLAME/.45)**(1/.46). FVS recomputes flame from the WEIGHTED Byram
         # (fmfint.f:541, NLC 2003) — NOT the Σ of per-model flames.
+        # USECFIM (canada/fire/bc/fmburn.f:442-448, :464-470): FMCONS for the potential consumption, then CFIM's intensity,
+        # flame and ignition in place of FMFINT's. That FMCONS also leaves its EXPOSR, which a fire that does not carry reports.
+        cs = s.control.cfim; ci = nothing; cfc = nothing
+        if cs.on
+            _, prduf = fmcons_prburn(fs, mois; activity = Int(year) - Int(fs.harvyr) <= 5, cfim = cs)
+            fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * psburn / 100f0
+            cfc = canopy_bulk_density(s)
+            ci = fmcfim!(s, models, mois, wind, cfc.actcbh, cs.avh, atemp)
+            byram = ci.byram
+        end
         if !usrfl
-            flame = byram > 0f0 ? 0.45f0 * fpow(byram / 60f0, 0.46f0) : 0f0     # ^0.46 via gfortran companion (doctrine #8)
+            flame = ci !== nothing ? ci.flame :
+                    byram > 0f0 ? 0.45f0 * fpow(byram / 60f0, 0.46f0) : 0f0     # ^0.46 via gfortran companion (doctrine #8)
             oldfl = flame
             flmult != 1f0 && (flame = oldfl * flmult)
         else
@@ -165,6 +180,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         flame != oldfl && (byram = 60f0 * fpow(flame / 0.45f0, 1f0 / 0.46f0))
         sch = byram > 0f0 ? scorch_height(byram, atemp, fwind) : 0f0
         burn_sets_byr = fire_carries && sch > fs.params.pb_scor
+        burn_sets_byr && (fs.burnyr = Int32(year))
         # Crown fire (fmburn.f:473-562), only for a carrying fire (FLAG(1)=1 ⇒ GOTO 500 first). SN/CS: surface, CRBURN=0.
         # Otherwise FMCFIR runs unless the user set both FLAME and CRBURN (fmburn.f:500); a user CRBURN≥0 (UCRBURN)
         # replaces FMCFIR's crown fraction (fmburn.f:507,514), RFINAL/HPA are FMCFIR's/FMFINT's. CRBURN>0 then raises
@@ -173,8 +189,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # fmburn.f:495-510 gates FMCFIR on VARACD alone: every variant but SN/CS runs it. LS/ON were missing from the old
         # explicit variant list ⇒ CRBURN 0 ⇒ no crowning kill (MEASURED FVSls_up 445333529489998 SIMFIRE 2025: CRBURN 0.1517,
         # OH CURKIL 954.57 = PMORT·FMPROB 919.54 + CRBURN·(FMPROB−919.54); jl 919.54 ⇒ 2035 TPA 556 vs 654).
-        if fire_carries && byram > 0f0 && !(s.variant isa Union{CentralStates,Southern})
-            cf2 = canopy_bulk_density(s)
+        if fire_carries && (byram > 0f0 || ci !== nothing) && !(s.variant isa Union{CentralStates,Southern})
+            cf2 = ci === nothing ? canopy_bulk_density(s) : cfc
             # No canopy (CBD ≤ 0: no species counted in the canopy) ⇒ FMCFIR returns at once with CRBURN 0 and RFINAL as it
             # was (FFE COMMON); a user CRBURN then still takes the FINTEN branch below, on that RFINAL — a flame of 0 when no
             # fire of the run has set it yet.
@@ -186,10 +202,17 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                 cr = _pofl_fmcfir(s, models, mois, fb, unsafe_trunc(Int, wind), fire_wind_reduction(fs.percov),
                                   cf2.cbd, cf2.actcbh, dpmod)
                 crb, hpa, fire_type = cr.crburn, fb.hpa, cr.cftype
+                fir_type = fire_type
                 # RFINAL is FFE COMMON: this FMCFIR (past its CBD>0 return) overwrites it, and the next FMPOFL scenario
                 # whose own FMCFIR returns early (CBD 0) reports it as POTSRATE(3|4) (MEASURED FVSbc_up Fir.20 after the
                 # 2030 SIMFIRE: 24.85 m/min — the burn's RFINAL — where jl kept the 2020 moderate scenario's 0.10).
                 cf2.cbd > 0f0 && (s.control.ev_x.rfinal = cr.rfinal)
+                if ci !== nothing                                       # FMCANC (canada fmburn.f:533) replaces the crown fire;
+                    cr = fmcanc(cf2.cbd, ci.canburn, ci.ros, fwind, mois[1, 1])   # a surface fire keeps FMCFIR's FIRTYPE
+                    crb, fire_type = cr.crburn, cr.cftype
+                    fire_type == "SURFACE" || (fir_type = fire_type)
+                    s.control.ev_x.rfinal = cr.rfinal                   # set in every branch of FMCANC, CBD ≤ 0 included
+                end
                 rfinal = s.control.ev_x.rfinal
                 crburn >= 0f0 && (crb = crburn)                         # IF (UCRBURN .GE. 0) CRBURN = UCRBURN
             end
@@ -210,8 +233,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
 
     # sn/fmburn.f:470,589: a carrying fire with SCH > PBSCOR sets BURNYR=IYR and SN re-runs FMCBA, so the live
     # herb/shrub FMCONS burns is the post-burn (rough age 1) FULIV2 load, not the pre-fire one.
-    if s.variant isa Southern && fire_carries && sch > fs.params.pb_scor
-        ovr = ffe_live_fuel_override(s; burnyr_now = Int(year))
+    if s.variant isa Southern && fs.burnyr == Int32(year)
+        ovr = ffe_live_fuel_override(s)
         ovr === nothing || (fs.flive = ovr)
         # The re-run FMCBA(IYR,0) also re-enters sn/fmcba.f:254's `IF (IYR .EQ. IY(1))` dead-fuel load, so a fire in the
         # first simulation year books the initial load a SECOND time — before FMEFF/FMCONS (fmburn.f:599/604) burn it.
@@ -353,9 +376,10 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # fmeff.f:573-600 (ICALL=0): FMSVTOBJ(FIRTYPE), SVMORT(1,FIRKIL,IYR), TCWD2, FMSVOUT — the SVS fire pictures.
         # FIRTYPE (fmcfir.f:315-337 / fmburn.f:414-422): 1 active or conditional crown, 2 passive, 3 surface.
         if s.svs isa SVSState
-            svs_fire!(s, Int(year), flame, fire_type == "PASSIVE" ? 2 :
-                      (fire_type == "ACTIVE" || fire_type == "COND_CRN") ? 1 :
-                      fire_type == "USER_DEF" ? (crburn > 0f0 ? (crburn < 100f0 ? 2 : 1) : 3) : 3, fwind)
+            fir_type == "" && (fir_type = fire_type)
+            svs_fire!(s, Int(year), flame, fir_type == "PASSIVE" ? 2 :
+                      (fir_type == "ACTIVE" || fir_type == "COND_CRN") ? 1 :
+                      fir_type == "USER_DEF" ? (crburn > 0f0 ? (crburn < 100f0 ? 2 : 1) : 3) : 3, fwind)
         end
         # FMSADD(IYR,1) (fmeff.f:608): bin the fire-killed trees into snag records (R6 variants, fmsadd_bin!)
         isempty(_fire_pend) || fmsadd_bin!(s, _fire_pend, Int(year); ityp = 1, bolefn = _r6_snag_bolefn(s))
@@ -364,20 +388,32 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # loadings (FVS_Consumption) are the before−after difference in the FFE fuel pools.
     # FMCONS runs only when the fire carries (fmburn.f:469 FLAG(1)=1 ⇒ GOTO 500 skips FMEFF+FMCONS): a fire that
     # does not carry consumes nothing, and FMFOUT reports the FMMAIN-zeroed BURNED/SMOKE with the stale EXPOSR.
+    pile, psmoke = _pile_burned(fs, year)
     cons = if fire_carries
         # FMCONS reads the common FMSLOP (=SLOPE), FWIND (FMBURN's midflame wind; FMCFIR restores it) and DEPTH (the last
         # fuel model FMFINT's FMGFMV loaded, ×DPMOD) — SO's activity-fuels branch uses all three (so/fmcons.f:155, :217).
         dlast = 0f0
         for (fm, w) in models; (fm == 0 || w <= 0f0) && continue; dlast = fmgfmv(s, fm, mois)[3] * dpmod; end
         svs_fmcons_tcwd!(s)                              # FMCONS's TCWD (fmcons.f:268-287) before PRBURN consumes CWD
-        c = fire_consumption!(fs, mois; psburn, burncr = bcrown, so = s.variant isa SouthCentralOregon,
+        c = fire_consumption!(fs, mois; psburn, burncr = bcrown, so = s.variant isa SouthCentralOregon, cfim = s.control.cfim,
                               activity = Int(year) - Int(fs.harvyr) <= 5,    # fmcons.f:121 (IYR-HARVYR) ≤ 5 ⇒ activity fuels
-                              fmslop = s.plot.slope, fwind = fwind, depth = dlast)
+                              fmslop = s.plot.slope, fwind = fwind, depth = dlast, psmoke = psmoke, pile = pile)
+        fill!(fs.user.pburned, 0f0)                      # now part of c.burned / released / totcon
         fs.exposr_last = c.exposr
         ev_fmcons!(s, year, c.exposr)                    # fmcons.f:87-88,245 EVSET4 FIRE/FIREYEAR/MINSOIL
         c
     else
-        (; burned = zeros(Float32, 11), exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = (0f0, 0f0),
+        # The stale EXPOSR is this year's PILEBURN's (FMTRET runs before FMBURN), else FMPOFL's: every cycle, reported or not,
+        # its moderate scenario ends with an FMCONS(ICALL=1) (USECFIM: the fire's own FMCONS above). A fire in the first year
+        # comes before any FMPOFL. SO's formula depends on the fuel pools of that year (so/fmcons.f:126-225), so
+        # `fmpofl_report` stored it.
+        if !s.control.cfim.on && Int(year) > cycle_year_at(s.control, 0) && !(s.variant isa SouthCentralOregon) &&
+           Int(fs.pburnyr) != Int(year)
+            pc = fs.params.potf[2]
+            _, prduf = fmcons_prburn(fs, pc.mois[1] >= 0f0 ? _moisture_matrix(pc.mois) : fuel_moisture(3, s.variant))
+            fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (pc.pab >= 0f0 ? pc.pab : 100f0) / 100f0
+        end
+        (; burned = pile, exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = psmoke .* _FM_P2T,
            released = 0f0, totcon = 0f0)
     end
     carbon_released = cons.released
@@ -386,6 +422,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     crb_rep = fire_carries ? crfrac : (crburn >= 0f0 ? crburn : -1f0)
     icrb = unsafe_trunc(Int32, crb_rep * 100f0 + 0.5f0)
     icrb < 0 && (icrb = Int32(-1))
+    # FMFOUT reports BURNED(3,·): this year's PILEBURN plus the fire (fmcons.f:294). MEASURED FVSwc_up 214084313020004.
     consumption = _fm_consumption_row(s, cons, bcrown, icrb)
     # fmfout.f:297-340 (one file in every build) accumulates the report in its own form — per record I (record order):
     # TOTBAK(KSP) += CURKIL·DBH·DBH·.005454154 and TOTVOLK(KSP) += CURKIL·CFV (MCFV for CS/LS/NE/SN) for EVERY record
@@ -431,6 +468,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # (flmult≠1) makes the fire USER-DEFINED — CFTMP='USER_DEF' overrides the computed crown-fire type.
     # Any FLAMEADJ sets CFTMP='USER_DEF' (fmburn.f:348), kept across FMCFIR (LCFTMP, :505-515); only a carrying SN/CS fire
     # resets it to 'SURFACE' (fmburn.f:494-498, skipped by the all-user GOTO 490 and the FLAG(1) GOTO 500).
+    # A fire that does not carry goes to 500 before any type is set: CFTMP keeps its '*NOT_SET' (fmburn.f:360).
+    fire_carries || (fire_type = "*NOT_SET")
     _sncs = s.variant isa Southern || s.variant isa CentralStates
     _alluser = sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0
     (flameadj && !(_sncs && fire_carries && !_alluser)) && (fire_type = "USER_DEF")

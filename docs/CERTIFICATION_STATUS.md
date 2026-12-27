@@ -62,11 +62,10 @@ These must be closed before the certification sweep.
 
 | Item | What is known |
 |---|---|
-| USECFIM / CFIMCALC (BC, ON) | ported on a branch, not merged yet. Live is not repeatable for the canopy-ignition flag: its random numbers are seeded by the clock |
-| Repeated SIMFIREs; FUELMODL without its supplemental record | in progress on the same branch |
 | Faults found through [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) | fixed on a branch, not merged yet |
 
-Closed on 2026-12-27: top-killed trees (TOPKILL, HTGSTOP) keep the reduced crown in every variant and the permanent-kill test uses the variant's
+Closed on 2026-12-27: USECFIM / CFIMCALC in BC and ON (fire/cfim.jl; all output tables of the test cases equal a private build with a fixed random
+seed, stock seeds from the clock; the text reports are not compared); several SIMFIREs in one run; FUELMODL and DEFULMOD records; top-killed trees (TOPKILL, HTGSTOP) keep the reduced crown in every variant and the permanent-kill test uses the variant's
 own bark ratio; the species field of every keyword follows spdecd.f, species groups included; ECON prices by species group; FIAVBC with several stands in one
 run; the SO fire model's first year. 58 new live cases in test/fixtures/kwmethods and test/fixtures/fiavbc.
 

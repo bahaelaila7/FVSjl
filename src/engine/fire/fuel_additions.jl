@@ -526,6 +526,7 @@ function apply_pileburn!(s::StandState)::Bool
         # PRBURN(2,·) = 1.0 (<1"), 0.9 (1-50"), 1.0 (litter, duff); the remainder goes back to the unpiled pool (fmtret.f:117-128), all in
         # that REAL*4 order. BURNED(3,·) accumulates for the carbon/consumption totals.
         cwd = fs.cwd; u = fs.user
+        fill!(u.pburned, 0f0)                                  # BURNED(3,·) = 0 at every FMMAIN (fmmain.f:131-135)
         prb(j) = j <= 2 ? 1f0 : (j <= 9 ? 0.9f0 : 1f0)
         piled = zeros(Float32, 11, 2, 4)
         @inbounds for k in 1:2, l in 1:4

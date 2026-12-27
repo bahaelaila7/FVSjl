@@ -15,7 +15,6 @@ function compute_volumes_em!(s::StandState)
     # R1ALLEN 375/740, R2OLDV 746) read no top or stump (dvest.f; r2oldv.f's PROD '01'·MTOPP≥6 split moves only VOL(4)/(7)).
     # vols.f:86-90 zeroes HT2TD for every record; FVSVOL/NATCRS then fills the FW2 merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
-    fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)   # ie/vols.f:86-90 zeroes HT2TD in every MAXTRE slot
     htb = zeros(Float32, 2)
     ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)

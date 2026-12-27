@@ -140,7 +140,7 @@ function _fmburn_acts!(s::StandState)
         p = a.params                                             # PRMS(1:13): model, SAV(3), live-woody SAV, loads, depth, mext, herb SAV/load
         ifmd = Int(trunc(p[1]))
         ffe_done!(s, a)
-        (1 <= ifmd <= size(s.coef.ffe_fuel_models, 1)) || continue
+        (1 <= ifmd <= 256) || continue                     # MXDFMD
         load0, sav0, depth0, mext0 = fuel_model_resolved(s, ifmd)
         xsur = zeros(Float32, 2, 3); xfml = zeros(Float32, 2, 3)
         for i in 2:4; xsur[1, i - 1] = p[i] < 0f0 ? sav0[1, i - 1] : p[i]; end

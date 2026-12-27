@@ -72,7 +72,7 @@ PRDUF = PRBURN(1,11)·100. `fmslop` = FMSLOP (SLOPE, fraction), `fwind` = the co
 fire/potential fire), `depth` = the common DEPTH (the last FMGFMV'd fuel model's depth × DPMOD).
 """
 function fmcons_prburn(fs, mois::AbstractMatrix{Float32}; so::Bool = false, activity::Bool = false,
-                       fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0)
+                       fmslop::Float32 = 0f0, fwind::Float32 = 0f0, depth::Float32 = 0f0, cfim = nothing)
     burnz = ntuple(11) do j
         z = 0f0
         @inbounds for k in 1:2, l in 1:4; z += fs.cwd[j, k, l]; end
@@ -81,7 +81,9 @@ function fmcons_prburn(fs, mois::AbstractMatrix{Float32}; so::Bool = false, acti
     if !(so && activity)
         pr0 = fire_consumption_fractions(mois; so = so, activity = activity)
         small = burnz[3] > 0f0 ? (pr0[3] > 0.9f0 ? 1f0 : 0.9f0) : 1f0
-        return (ntuple(i -> i <= 2 ? small : pr0[i], 11), max(0f0, 83.7f0 - 0.426f0 * mois[1, 5] * 100f0))
+        pr = ntuple(i -> i <= 2 ? small : pr0[i], 11)
+        (cfim !== nothing && cfim.on) && (pr = cfim_prburn!(cfim, burnz, pr, mois))      # USECFIM (BC, ON)
+        return (pr, max(0f0, 83.7f0 - 0.426f0 * mois[1, 5] * 100f0))
     end
     hfcorr = 0.5f0 * burnz[3] * (1f0 + (100f0 * fmslop - 20f0) / 60f0 + (0.25f0 * fwind))
     fmcorr = 0.03f0 * flog(max(hfcorr, 1f-9)) / flog(2f0)
@@ -155,6 +157,18 @@ const _FM_EMMFAC = let e = zeros(Float32, 3, 11, 2)
     end
     e
 end
+const _FM_EMMFAC_PILED = (17f0, 20f0)          # EMMFAC(·,·,2,IPM): every class and moisture of a PILEBURN
+# This year's PILEBURN share of BURNED(3,·) and SMOKE(1:2), lb/ac (FMTRET's FMCONS(BTYPE=1) runs before FMBURN); zero without one.
+function _pile_burned(fs, year::Integer)
+    Int(fs.pburnyr) == Int(year) || return (zeros(Float32, 11), (0f0, 0f0))
+    pb = copy(fs.user.pburned)
+    smoke = ntuple(2) do ipm
+        ts = 0f0
+        for j in 1:11; ts = ts + pb[j] * _FM_EMMFAC_PILED[ipm]; end
+        ts
+    end
+    return (pb, smoke)
+end
 const _FM_EMFACL = (21.3f0, 25.1f0)            # EMFACL(1..4, IPM): the same factor for herb, shrub and crown
 
 """
@@ -170,8 +184,9 @@ HARVYR) selects fmcons.f's activity-fuels fractions.
 """
 function fire_consumption!(fs::FireState, mois::AbstractMatrix{Float32}; psburn::Float32 = 100f0, burncr::Float32 = 0f0,
                            so::Bool = false, activity::Bool = false, fmslop::Float32 = 0f0, fwind::Float32 = 0f0,
-                           depth::Float32 = 0f0)
-    pr0, prduf = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth)
+                           depth::Float32 = 0f0, cfim = nothing, psmoke::NTuple{2,Float32} = (0f0, 0f0),
+                           pile::Union{Nothing,Vector{Float32}} = nothing)
+    pr0, prduf = fmcons_prburn(fs, mois; so = so, activity = activity, fmslop = fmslop, fwind = fwind, depth = depth, cfim = cfim)
     pr = ntuple(i -> pr0[i] * psburn / 100f0, 11)   # PRBURN(1,I)*PSBURN/100 (fmcons.f:197)
     burned = zeros(Float32, 11)
     @inbounds for isz in 1:11
@@ -200,10 +215,12 @@ function fire_consumption!(fs::FireState, mois::AbstractMatrix{Float32}; psburn:
         ts += burnlv[1] * _FM_EMFACL[ipm]              # fmcons.f:345-347 DO IL=1,2: TSMOKE = TSMOKE + PLVBRN·FLIVE·EMFACL,
         ts += burnlv[2] * _FM_EMFACL[ipm]              # one term at a time (was ts + (herb + shrub))
         ts += burncr * _FM_EMFACL[ipm]
-        ts * _FM_P2T
+        (psmoke[ipm] + ts) * _FM_P2T                   # SMOKE(IPM) = SMOKE(IPM) + TSMOKE (:357), after this year's PILEBURN
     end
     # Fire carbon release (fmdout.f:266-287 → fmcrbout.f:151): TOTCON = ΣBURNED(3,·) + BURNLV + BURNCR (the crown
     # material FMEFF burned is consumed too), BIOCON(1) = litter+duff at 0.37, BIOCON(2) = the rest at 0.50.
+    # BURNED(3,·) holds this year's PILEBURN too (fmcons.f:294): one sum over both.
+    pile === nothing || (burned .= pile .+ burned)
     totcon = 0f0
     @inbounds for ii in 1:11; totcon = totcon + burned[ii]; end
     totcon = totcon + burnlv[1] + burnlv[2] + burncr

@@ -28,8 +28,7 @@ Done: an initial certification sweep of the FIA stands, stopped on 2026-12-23 at
 fix; it is not certification evidence, because the code has changed since.
 
 1. **Code items**: the 2026-12-24/25 integration is merged. What is left is listed under "Known open items" in
-   [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md): USECFIM/CFIMCALC in BC and ON. After that, before the
-   sweep: a check of other FVS-related repositories for bugs that apply here.
+   [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md): merging the faults found through the fvs-modern repository.
 2. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
 3. **One final certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.

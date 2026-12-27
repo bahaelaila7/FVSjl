@@ -37,7 +37,7 @@ using DBInterface
 
 # --- core (order matters: parameters → rng/units/trees → variant → state) ----
 include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
-using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, fsin, fcos,
+using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
     ftan, fatan, fasin, facos, expf, logf, powf, log10f
 include("core/parameters.jl")
 include("core/rng.jl")
@@ -467,6 +467,7 @@ include("engine/fire/fuel_decay.jl")     # FFE F3 — per-cycle surface-fuel dec
 include("engine/fire/fuel_additions.jl") # FFE F3 — annual fuel additions / litterfall (FMCADD)
 include("engine/fire/fire_effects.jl")   # FFE F6 — fire-caused tree mortality (FMEFF/FMBRKT)
 include("engine/fire/rothermel.jl")      # FFE F5 — Rothermel surface fire behavior (FMFINT)
+include("engine/fire/cfim.jl")           # FFE — CFIM crown fire initiation (USECFIM / CFIMCALC, BC and ON)
 include("engine/fire/fuel_moisture.jl")  # FFE F5b — fuel-moisture scenario + wind reduction (FMMOIS)
 include("engine/fire/fuel_model.jl")     # FFE F5b — dynamic fuel-model construction (FMCFMD3)
 include("engine/fire/fmshrub.jl")        # FFE — CA-variant shrub-delay model (FMSHRUB, NC/WS/CA/OC)

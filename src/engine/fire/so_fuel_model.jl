@@ -159,11 +159,8 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # DSTLG = MIN(IYR−HARVYR, IYR−BURNYR) (so/fmcfmd.f:415): years since the last harvest (fmscut.f HARVYR, 0 if none)
     # or the last carried burn with SCH > PBSCOR (fmburn.f BURNYR, −1 if none). MEASURED FVSso_g16 15184869010497
     # simfire 2020 (the fire year, PERCOV 40.5 < 45): live Fuel_Mod3 = 2 (DSTLG 0 ⇒ WT2=0 ⇒ FM2), jl FM6 from DSTLG=999.
-    dstlg = let yr = Int(current_cycle_year(s)), burnyr = -1, fs = s.fire
-        for br in fs.burn_reports
-            (get(br, :carried, true)::Bool && (br.scorch::Float32) > fs.params.pb_scor) && (burnyr = max(burnyr, Int(br.year::Int)))
-        end
-        Float32(min(yr - Int(fs.harvyr), yr - burnyr))
+    dstlg = let yr = Int(current_cycle_year(s)), fs = s.fire
+        Float32(min(yr - Int(fs.harvyr), yr - Int(fs.burnyr)))
     end
 
     if ipag == 1                          # DRY PONDEROSA PINE

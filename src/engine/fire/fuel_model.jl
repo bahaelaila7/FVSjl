@@ -300,13 +300,13 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
     if u !== nothing && u.lusrfm
         fw = copy(u.fwtusr); indx = zeros(Int32, 4)
         rdpsrt!(4, fw, indx, true)
-        mods = [(Int(u.fmdusr[indx[i]]), fw[i]) for i in 1:4]
+        mods = [(Int(u.fmdusr[indx[i]]), fw[indx[i]]) for i in 1:4]
         out = Tuple{Int,Float32}[]
         if !(mods[1][2] > 1f-6)
             push!(out, (8, 1f0)); rcdset!(s, 2)                   # FMD < 0 ⇒ model 8 + RCDSET(2) (fmusrfm.f:162-171)
         else
             for (m, w) in mods
-                w <= 1f-6 && break
+                m == 0 && break
                 push!(out, (m, w))
             end
         end
@@ -1661,7 +1661,10 @@ end
 # FMDYN tail (fmdyn.f label 75 onward): map through IPTR, sort by weight DESCENDING with RDPSRT (so the
 # reported FMOD order — FVS_BurnReport FuelModl1..4 — is heaviest first), keep and renormalize the top 4
 # (XWT over FWT(1:4), rest zeroed), fall back to model 8 at weight 1 when nothing is weighted (FMD=-1, also
-# the SMALL/LARGE<0 GOTO 999 path), and report NFMODS = the leading entries with FWT > 1E-6, at most 4.
+# the SMALL/LARGE<0 GOTO 999 path). The list is FMOD(1:4) whole: NFMODS (the leading entries with FWT > 1E-6) limits only the
+# potential-fire report's severe models (fmpofl.f:230-236). FMFINT (fmfint.f:130) burns every model with FWT > 0, so one with a
+# weight near 1E-7 can decide FLAG(1), and DBSFMBURN writes it (MEASURED FVSsn_up 3196569010661, 1000-hr moisture 25 %:
+# MOISWT(9) = 1.2E-7, FuelModl4 9 with weight 0, and the 2008 fire does not carry).
 function _fmdyn_tail!(out, fmod::Vector{Int}, fwt::Vector{Float32}, iptr; st::Union{Nothing,StandState} = nothing)
     mx = length(fmod)
     for i in 1:mx
@@ -1682,13 +1685,8 @@ function _fmdyn_tail!(out, fmod::Vector{Int}, fwt::Vector{Float32}, iptr; st::Un
         st === nothing || rcdset!(st, 2)                      # fmdyn.f:399-408 FMD<0 failsafe: CALL RCDSET(2,.TRUE.)
         return out
     end
-    nf = mx
-    for i in 1:mx
-        if w2[i] <= 1f-6
-            nf = i - 1; break
-        end
-    end
-    for i in 1:min(nf, 4)
+    for i in 1:min(mx, 4)
+        f2[i] == 0 && break
         push!(out, (f2[i], w2[i]))
     end
     return out
