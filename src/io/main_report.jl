@@ -662,6 +662,7 @@ function mr_op_cycle!(s)
     get(m.e, :op_cycle, 0) == ic && return
     m.e[:op_cycle] = ic
     op_cset!(s, ic)
+    (m.op.stale || !isempty(m.op.moved)) && ppe_redate!(s)
     return
 end
 # GRINCR's SETSITE and PRMFROST, before EVMON: one an event schedules into its own cycle is never done.

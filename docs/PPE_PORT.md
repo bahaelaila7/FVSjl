@@ -222,15 +222,25 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 `test_ppe_landscape_runs` runs the key files of `test/fixtures/ppe/land`; the letters in the tables are their names. The goldens next to
 them are the reports of the reference program (`make_goldens.py`). `test_ppe_beetle_runs` runs `test/fixtures/wwpb_ppin/drv` and `bmin`.
 
+## A split stand and its later activities
+
+FVS finds the activities of a cycle by pointers into the sorted list of activities, not by their dates. When an event splits a stand (`ppevmi.f`), each part starts from a
+template that brings back the list but not the pointers. The part without a treatment, and a part whose activity group is empty, so keep the pointers of the
+part made before them, whose list was longer. They find their activities one or more places too far: a THINDBH or TREELIST of a later cycle can be done one cycle or more too
+early, not at all, or (PLANT, NATURAL) twice. This changes their growth. It lasts until something new is scheduled in that stand. The program does the same in every run, so FVSjl
+does it too (`ppe_dates.jl`; test_ppe_landscape_runs: s1-s11; test_tree_lists: land_r6). [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) has the cause and a repair.
+
+Not compared: date-range activities that FVS looks up by date (codes 491, 493, 810, 811, 2607, 2608) keep their dates. Fire and salvage results in such a part follow today's
+fire model, which differs from that of 2014 without a split too, so only their dates could be compared.
+
 ## What differs from the program of 2014
 
 - The DEBUG keyword is read and reported, but the trace text is not written.
 - PAUSE writes a file in FVSjl's own format; it cannot be read by the program of 2014, nor the other way round.
 - Stand growth, volumes, fire and root disease are those of today's FVS.
-- The cut list (CUTLIST, `.trl`) of a harvest trial is not written; the program of 2014 writes one for each trial. All other tree lists are there, for every part of
-  a split stand too, with its stand number and in the same order (`test/integration/test_tree_lists.jl`, three key files). Their layout is that of today's FVS.
-- A stand with replications (ADDSTAND 2) that an event splits: in the part without a treatment the program of 2014 marks the TREELIST of 2020 as done in 2019 and
-  leaves that of 2010 undone, so its list of the last cycle is missing. FVSjl marks each in its own cycle and writes the list (case land_r6). The cause in the 2014 code was
-  not looked for.
+- The layout of the tree lists (`.trl`, `.fst`) is that of today's FVS. Which lists there are, their order, stand numbers and trees are those of 2014, the cut lists of the
+  harvest trials included (`test/integration/test_tree_lists.jl`, four key files).
+- A part of a split stand that keeps the option pointers of the part before it (next section) can find numbers of activities that it does not have. FVSjl leaves
+  them out; the program of 2014 has the date and code of the earlier stand there.
 - DATABASE tables of a landscape run did not exist in 2014 (the program had a stub). FVSjl writes them for every stand; the stands into
   which one stand is split share its case, as FVS keeps one case number per stand.

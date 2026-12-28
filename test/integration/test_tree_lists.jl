@@ -39,20 +39,18 @@ end
         k === nothing || println(c, " line ", k, "\n  live ", get(y, k, "(end)"), "\n  jl   ", get(x, k, "(end)"))
         @test k === nothing
     end
-    @testset "landscape run $n" for n in filter(n -> occursin(Regex(get(ENV, "TREE_LISTS_CASES", ".")), n), ["land_m1", "land_p3", "land_r6"])
+    @testset "landscape run $n" for n in filter(n -> occursin(Regex(get(ENV, "TREE_LISTS_CASES", ".")), n), ["land_m1", "land_p2", "land_p3", "land_r6"])
         d = mktempdir(); cp(joinpath(_TRL_DIR, "$n.key"), joinpath(d, "e.key")); cp(joinpath(_TRL_DIR, "..", "ppe", "land", "ecpp.tre"), joinpath(d, "e.tre"))
         cd(() -> FVSjl.run_landscape("e.key"; variant = FVSjl.variant_from_code("EC"), system = false), d)
         got = String[]; on = false
-        for l in eachline(joinpath(d, "e.trl"))
+        for f in ("e.trl", "e.fst"), l in (isfile(joinpath(d, f)) ? eachline(joinpath(d, f)) : ())
             if startswith(l, "-999")
-                on = true; push!(got, join((last(rstrip(l), 8), split(l)[3], match(r" ([TC]) +\d+ 0\.", l)[1]), ' ') * ":")
+                on = true; push!(got, join((last(rstrip(l), 8), split(l)[3], match(r" ([TCA]) +\d+ 0\.", l)[1]), ' ') * ":")
             elseif occursin("LIST --", l); on = false
             elseif on && occursin(r"^[ \w]{8} +\d+ [A-Z]{2} ", l); got[end] *= " " * strip(l[1:8])
             end
         end
         rm(d; recursive = true, force = true)
-        # The untreated part of a replication split by an event: the program of 2014 marks its TREELIST of 2020 as done in 2019, and then has none for the last cycle
-        n == "land_r6" && (k = findall(startswith(r"(11300000|12130000|12230000) 4 T"), got); @test length(k) == 3; deleteat!(got, k))
         @test got == readlines(joinpath(_TRL_DIR, "$n.txt"))
     end
 end

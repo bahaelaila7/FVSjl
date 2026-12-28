@@ -2284,7 +2284,7 @@ written only with the main text report.
 
 **Example:**
 ```text
-CALBSTAT                       3.0       3.0
+CALBSTAT                   3.0       3.0
 ```
 ```yaml
 - CALBSTAT: { min_dg: 3, min_htg: 3 }
