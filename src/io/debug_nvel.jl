@@ -39,6 +39,13 @@ struct NvelArg
     fclass::Int         # IFC
     live::Bool
     brkht::Float32
+    ctype::Char
+    cr::Float32         # these six are used under FIAVBC only
+    cull::Float32
+    decay::Int
+    wdl::Bool           # woodland species: IFC = its stem count
+    fia::Int
+    prov::Int
 end
 
 @inline _nv_anint(x::Float32) = round(x, RoundNearestTiesAway)
@@ -596,7 +603,10 @@ function _nv_dve!(o::NvelOut, eq::AbstractString, a::NvelArg)
         board || (v[6] = v[4] / 79f0)
         w = cr_dve_vol(eq, d, h; unt = board ? 1 : 3, fclass = a.fclass)
         v[15] = max(w[15], 0f0)
-    elseif c1 == '4' || c1 == '5' || c1 == 'A'
+    elseif c1 == '5'
+        w = Ref((0f0, 0f0)); nc_r5harv_vol(eq, d, h, o.mtopp; split = w)
+        v[4], v[7] = w[]; v[6] = v[4] / 90f0
+    elseif c1 == '4' || c1 == 'A'
         v[6] = v[4] / 90f0
     elseif c1 == '6'
         v[3] = v[2]
@@ -816,6 +826,29 @@ function _nv_r10vol!(o::NvelOut, eq::AbstractString, a::NvelArg)
     return
 end
 
+# NVBC (nsvb.f): `nvbc_fia!` hands its logs and results over while it computes them.
+function _nv_nvb_open!(o::NvelOut, dib::Float32, stump::Float32, mtopp::Float32)
+    o.logdia[1, 2] = dib; o.logdia[1, 1] = _nv_anint(dib); o.bolht[1] = 4.5f0; o.stump = stump; o.mtopp = mtopp
+end
+function _nv_nvb_logs!(o::NvelOut, logst::Int, n::Int, len, ht2::Float32, trim::Float32, cor::Char, dibat)
+    v = o.vol
+    for k in 1:n
+        i = k + logst; o.loglen[i] = len[k]; ht2 = ht2 + trim + len[k]
+        dib = dibat(ht2); o.logdia[i + 1, 2] = dib; dib = _nv_anint(dib); o.logdia[i + 1, 1] = dib; o.bolht[i + 1] = ht2
+        x = _scrib(dib, len[k], cor); o.logvol[1, i] = cor == 'Y' ? x * 10f0 : _nv_anint(x)
+        o.logvol[7, i] = nvel_intl14(dib, len[k])
+        logst > 0 ? (v[12] += o.logvol[1, i]) : (v[2] += o.logvol[1, i]; v[10] += o.logvol[7, i])
+    end
+end
+function _nv_nvb_close!(o::NvelOut, lvol, cullk::Float32, v1::Float32, v14::Float32, v15::Float32, v4::Float32, v7::Float32, nologp::Int, regn::Int,
+                        ht1::Float32, ht2::Float32)
+    v = o.vol
+    for i in 1:20; o.logvol[4, i] = lvol[i]; o.logvol[1, i] *= cullk; o.logvol[7, i] *= cullk; end
+    v[1] = v1; v[2] *= cullk; v[10] *= cullk; v[4] = v4; v[7] = v7; v[14] = v14; v[15] = v15
+    v[6] = _nv_r3(v4 / (regn in (3, 8, 9) ? 79f0 : 90f0))
+    o.nologp = nologp; o.ht1 = ht1; o.ht2 = ht2
+end
+
 # ---------------------------------------------------------------------------------------------------------------------
 # VOLINIT
 # ---------------------------------------------------------------------------------------------------------------------
@@ -867,7 +900,12 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
             v[2] = v[10]
         end
     elseif startswith(eq, "NVB")
-        _nv_other!(o, s, sp, eq, a)
+        nvbc_fia!(zeros(Float32, 15), eq, a.reg, a.d, a.h, mtopp, a.mtops, stump, a.prod, a.brkht, a.live ? 'L' : 'D', a.cr, a.cull, a.decay,
+                  a.fia; ctype = a.ctype, prov = a.prov, out = o)
+        return o                                                                      # NVBC, not VOLINIT
+    elseif mdl == "CHO"
+        ok, v[1], v[4], v[7] = _fiavbc_woodland_volinit(eq, a.reg, a.d, a.h, mtopp, a.prod, a.fclass)
+        ok || (o.ierr = 3)
     elseif (mdl == "CUR" || mdl == "DEM") && (startswith(eq, "A01") || startswith(eq, "A02") || (a.reg == 10 && _ak_r10_is_small(a.d, a.h)))
         _nv_r10vol!(o, eq, a)
     elseif mdl in ("FW2", "F32", "WO2", "CZ2", "CUR", "DEM") || (mdl == "MAT" && a.reg == 4 && a.forst == 17)
@@ -911,6 +949,7 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
     a.reg == 6 && (v[6] = trunc((v[4] / 102.4f0) * 10f0) / 10f0)
     a.reg == 2 && o.mtopp == 0.1f0 && v[1] > 0f0 && (v[4] = v[1])
     v[1] < 0f0 && (v[1] = 0f0)
+    a.wdl && a.cull > 0f0 && (v[1] *= 1f0 - a.cull / 100f0; v[4] *= 1f0 - a.cull / 100f0)   # VOLINITNVB
     return o
 end
 

@@ -6,7 +6,13 @@
 # runs. Table of all statements: docs/DEBUG_TRACE_GROWTH_VOLUME.md.
 # =============================================================================
 
-_dbg_ifor(s) = s.variant isa Kootenai ? kt_ifor(s.plot) : Int(s.plot.forest_idx)
+function _dbg_ifor(s)
+    s.variant isa Kootenai && return kt_ifor(s.plot)
+    i = Int(s.plot.forest_idx)
+    (i > 0 || !(s.variant isa Southern)) && return i
+    k = Int(s.plot.user_forest_code); k > 1000 && (k = k ÷ 100)                             # a stand from the FIA database keeps only its code
+    return 801 <= k <= 813 ? k - 800 : k == 905 ? 14 : k == 908 ? 15 : 5
+end
 
 "One tree as VOLS hands it to the volume routines."
 struct VolTree
@@ -18,13 +24,15 @@ struct VolTree
     bark::Float32
     itrnc::Int
     live::Bool
+    ld::String          # LIVEDEAD
+    k::Int              # record of the tree list, 0 for a tree of the fire model
 end
 
 # ---------------------------------------------------------------------------------------------------------------------
 # FVSVOL (vvolume/fvsvol.f)
 # ---------------------------------------------------------------------------------------------------------------------
 function _dbg_volinit_call(s, bf::Bool, t::VolTree, eq::String, a::NvelArg, top::Float32, stump::Float32, ctype::String)
-    f = lpad(a.forst, 2, '0'); live = t.live ? "L" : "D"
+    f = lpad(a.forst, 2, '0'); live = t.ld
     rptl(s, bf ? "CALLING VOLINIT BF ISPC,IREGN,FORST,VOLEQ = " : "CALLING VOLINIT CF ISPC,IREGN,FORST,VOLEQ = ", t.sp, a.reg, f, eq)
     rptl(s, bf ? "  BFTopD,MCFTopD,STUMP,D,DRCOB,HTTYPE,H,I1 = " : "  SCFTopD,MCFTopD,STUMP,D,DRCOB,HTTYPE,H,I1 = ",
          top, a.mtops, stump, t.d, 0f0, "F", t.h, 0)                                                 # I1 is never set
@@ -46,17 +54,25 @@ _dbg_eq11(eq::AbstractString) = rpad(eq, 11)
 _dbg_ctype(x::AbstractString) = isempty(strip(x)) ? "F" : x                                         # grinit.f
 
 "ENTRY NATCRS. Returns TCF, MCF, SCF, BBFV as NATCRS leaves them (before CFTOPK, BFTOPK and the defects)."
-function dbg_natcrs!(s, t::VolTree)
+function dbg_natcrs!(s, t::VolTree; ctk::Bool = _dbg_ctk(s), btk::Bool = _dbg_btk(s))
     dbg(s, "FVSVOL") || return nothing
     c = s.control; sp = t.sp; d = t.d
     rpt(s, "(' ENTERING SUBROUTINE FVSVOL CYCLE,IFOR =',I5,I4)", dbg_icyc(s), _dbg_ifor(s))
-    rptl(s, " ENTERING NATCRS ISPC,D,H,TKILL,BARK,", "ITRNC,CTKFLG,BTKFLG,IT= ", sp, d, t.h, t.tkill, t.bark, t.itrnc, _dbg_ctk(s), _dbg_btk(s), t.i)
+    rptl(s, " ENTERING NATCRS ISPC,D,H,TKILL,BARK,", "ITRNC,CTKFLG,BTKFLG,IT= ", sp, d, t.h, t.tkill, t.bark, t.itrnc, ctk, btk, t.i)
     reg = _natcrs_iregn(s); forst = _natcrs_intfor(s)
     kod = Int(stand_kodfor(s)); idist = s.variant isa Southern ? kod % 100 : 1
-    rptl(s, " INTFOR, IREGN= ", forst, reg)
-    eqc = invref_voleq(s, sp); eqb = _invref_bf_voleq(s, sp)
+    fia = c.fia_nvb; eqc = fia ? String(c.fvb.nvbeq[sp]) : invref_voleq(s, sp); eqb = _invref_bf_voleq(s, sp)
     fc = nvel_formclass(s, sp, d)
-    east = reg == 8 || reg == 9; saw = d >= c.sp_scf_dbhmin[sp]; fia = c.fia_nvb
+    tr = s.trees; fcode = _fiavbc_fia(s, sp); wdl = fia && fcode in _FIAVBC_WOODLAND; k = t.k; cr = cull = 0f0; dc = pv = 0; fcb = fc
+    if fia
+        k > 0 && (cr = Float32(tr.crown_pct[k]); cull = tr.cull[k]; dc = t.live ? 0 : Int(tr.decay_code[k]))
+        if wdl                                                                                       # fvsvol.f:120-136
+            fc = k > 0 ? Int(tr.woodland_stems[k]) : 0; st = Int(s.plot.state)
+            reg = st == 4 ? 3 : st == 16 || st == 32 ? 4 : st == 6 ? 5 : st == 41 || st == 53 ? 6 : reg
+        end
+    end
+    rptl(s, " INTFOR, IREGN= ", forst, reg)
+    east = reg == 8 || reg == 9; saw = d >= c.sp_scf_dbhmin[sp]
     stump = c.sp_stump_ht[sp]; top = c.sp_top_diam[sp]; prod = "02"
     if (east || fia) && saw
         stump = c.sp_scf_stump[sp]; top = c.sp_scf_topd[sp]; prod = "01"
@@ -64,15 +80,18 @@ function dbg_natcrs!(s, t::VolTree)
     bf1 = east && d >= c.sp_bf_dbhmin[sp] && eqb == eqc && c.sp_bf_dbhmin[sp] == c.sp_scf_dbhmin[sp] &&
           c.sp_bf_stump[sp] == c.sp_scf_stump[sp] && c.sp_bf_topd[sp] == c.sp_scf_topd[sp]
     brk = (fia || startswith(eqc, "NVB")) && t.tkill && t.live ? Float32(t.itrnc) / 100f0 : 0f0
-    a = NvelArg(d, t.h, t.bark, c.sp_top_diam[sp], prod, bf1, (fia || east) && saw, reg, forst, idist, fc, t.live, brk)
-    o = _dbg_volinit_call(s, false, t, _dbg_eq11(eqc), a, top, stump, _dbg_ctype(c.cf_cruise_type))
+    fia && brk > 0f0 && (pv = _nvb_ecoprov(reg, forst, idist))
+    ct = _dbg_ctype(c.cf_cruise_type)
+    a = NvelArg(d, t.h, t.bark, c.sp_top_diam[sp], prod, bf1, (fia || east) && saw, reg, forst, idist, fc, t.live, brk, ct[1], cr, cull, dc, wdl, fcode, pv)
+    o = _dbg_volinit_call(s, false, t, _dbg_eq11(eqc), a, top, stump, ct)
     v = copy(o.vol); ge = d >= c.sp_dbh_min[sp]
-    reg == 8 && ge && prod == "01" && o.ht1 < 10f0 && (v[4] = 0f0; v[2] = 0f0)
+    t.i > 0 && reg == 8 && ge && prod == "01" && o.ht1 < 10f0 && (v[4] = 0f0; v[2] = 0f0)
     if !bf1 && d >= c.sp_bf_dbhmin[sp]
         # a merchandising routine lowered MTOPS to the sawlog top in the cubic call (mrules.f)
-        mt = o.ierr == 0 && (startswith(eqc, "8") || startswith(eqc, "9")) ? min(c.sp_top_diam[sp], top) : c.sp_top_diam[sp]
-        b = NvelArg(d, t.h, t.bark, mt, "01", true, false, reg, forst, idist, fc, t.live, brk)
-        q = _dbg_volinit_call(s, true, t, _dbg_eq11(eqb), b, c.sp_bf_topd[sp], c.sp_bf_stump[sp], _dbg_ctype(c.bf_cruise_type))
+        mt = o.ierr == 0 && (startswith(eqc, "8") || startswith(eqc, "9") || startswith(eqc, "NVB")) ? min(c.sp_top_diam[sp], top) : c.sp_top_diam[sp]
+        cb = _dbg_ctype(c.bf_cruise_type)
+        b = NvelArg(d, t.h, t.bark, mt, "01", true, false, reg, forst, idist, fcb, t.live, brk, cb[1], cr, 0f0, 0, false, fcode, pv)
+        q = _dbg_volinit_call(s, true, t, _dbg_eq11(eqb), b, c.sp_bf_topd[sp], c.sp_bf_stump[sp], cb)
         v[2] = q.vol[2]; v[10] = q.vol[10]
         reg == 8 && q.ht1 < 10f0 && (v[4] = 0f0; v[2] = 0f0)
     end
@@ -80,7 +99,7 @@ function dbg_natcrs!(s, t::VolTree)
     scf = (east || fia) && saw ? v[4] : 0f0
     bf = d < c.sp_bf_dbhmin[sp] ? 0f0 : max(c.sp_methb[sp] == 9 ? v[10] : v[2], 0f0)
     rptl(s, "  IN FVSVOL D, TVOL, MCF, SCF, BBFV = ", d, tcf, mcf, scf, bf)
-    dbg_statics(s)[:vol_ctk] = 1f0; dbg_statics(s)[:vol_btk] = 1f0
+    t.i > 0 && (dbg_statics(s)[:vol_ctk] = 1f0; dbg_statics(s)[:vol_btk] = 1f0)
     return (tcf, mcf, scf, bf)
 end
 # CTKFLG and BTKFLG are locals of VOLS: false at the start of the run, then what the last volume routine left there
@@ -117,7 +136,7 @@ function dbg_vols!(s, wk5 = nothing)
         tkill = h >= 4.5f0 && t.trunc[i] > 0
         tkill && (h = Float32(t.norm_ht[i]) / 100f0)
         bark = live && wk5 !== nothing && t.vol_bark[i] > 0f0 ? t.vol_bark[i] : variant_bratio(s, sp, d, h)
-        rec = VolTree(it, sp, d, h, tkill, bark, Int(t.trunc[i]), Int(t.mort_code[i]) < 6)
+        rec = VolTree(it, sp, d, h, tkill, bark, Int(t.trunc[i]), Int(t.mort_code[i]) < 6, Int(t.mort_code[i]) < 6 ? "L" : "D", i)
         org && continue                                                    # written by compute_volumes_orgvols!
         D && rptl(s, " CUBIC SECTION, I,ISPC,METHC= ", it, sp, c.sp_methc[sp])
         board = d >= max(c.sp_bf_dbhmin[sp], 2f0) && d > max(c.sp_bf_topd[sp], 2f0)
@@ -173,6 +192,38 @@ function _dbg_cur7!(s)
     n > 0 && rdpsrt!(n, t.dbh, ind, true)
     m[:omccur7] = pctile_total(n, ind, Float32[t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n])
     m[:obfcur7] = pctile_total(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n])
+end
+
+# ENTRY OCFVOL (fvsvol.f:530-590). In VOLS method 8 has become 6 at the keyword, so its only caller is FMSVOL.
+function _dbg_ocfvol!(s, t::VolTree, ctk::Bool)
+    dbg(s, "FVSVOL") || return
+    c = s.control; sp = t.sp; m = dbg_statics(s)
+    vn, vm, vx = get(m, :fm_vn, 0f0), get(m, :fm_vm, 0f0), get(m, :fm_vx, 0f0)              # locals of FMSVOL: the call before
+    rpt(s, "(' ENTERING FVSVOL-OCFVOL CYCLE,IFOR =',I5,I4)", dbg_icyc(s), _dbg_ifor(s))
+    rptl(s, "  ARGUMENTS: VN,VM," * " "^22 * "ISPC,D,H,TKILL,BARK,ITRNC,VMAX,LCONE,CTKFLG,IT")
+    rptl(s, "  OCFVOL IN:  ", vn, vm, sp, t.d, t.h, t.tkill, t.bark, t.itrnc, vx, false, ctk, t.i)
+    if _lv_r9(s.variant)
+        q = r9_natcrs_cuft(s, sp, t.d, t.h); r = (q[1], q[2], q[1] > 0f0)
+    else
+        r = something(fmsvol_legacy(s, sp, t.d, t.h), (0f0, 0f0, false))
+    end
+    vn, vm, k = r; m[:fm_vn] = vn; m[:fm_vm] = vm; m[:fm_vx] = vn
+    rptl(s, "  OCFVOL OUT: ", vn, vm, sp, t.d, t.h, t.tkill, t.bark, t.itrnc, vn, false, k, t.i)
+end
+
+"""
+    dbg_fmsvol!(s, sp, d, h, xht = nothing)
+
+The text of the volume routine FMSVOL / FMSVL2 calls (fire/base/fmsvol.f:132-141) for a dead or live tree of the fire model; `xht` = height
+the bole ends at, `nothing` for a whole tree. To be called ahead of FMSVOL's own line.
+"""
+function dbg_fmsvol!(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing)
+    v = s.variant; m = s.control.sp_methc[sp]
+    (v isa BritishColumbia || v isa Ontario) && return
+    k = xht !== nothing; it = m == 6 || m == 10 ? -1 : 0
+    t = VolTree(it, sp, d, h, k, variant_bratio(s, sp, d, h), unsafe_trunc(Int, (k ? xht : h) * 100f0), true, " ", 0)
+    it == -1 ? dbg_natcrs!(s, t; ctk = k, btk = false) : m == 5 || m == 8 ? _dbg_ocfvol!(s, t, k) : dbg_cfvol!(s, t)
+    return
 end
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -282,7 +333,7 @@ function _dbg_on_natcrs!(s, t::VolTree)
     rptl(s, "IN VARVOL, ICYC= ", dbg_icyc(s))
     lo = d < c.sp_dbh_min[sp]; nobf = d < c.sp_bf_dbhmin[sp]
     call(q, prod, bf, spf) = (o = NvelOut(0f0, prod == "01" ? btop : topd);
-        a = NvelArg(d, h, t.bark, topd, prod, bf, spf, 9, 0, 1, 0, t.live, 0f0);
+        a = NvelArg(d, h, t.bark, topd, prod, bf, spf, 9, 0, 1, 0, t.live, 0f0, 'F', 0f0, 0f0, 0, false, 0, 0);
         startswith(q, "9") || startswith(q, "8") ? _nv_r9clark!(o, String(rstrip(q)), a) : (o.ierr = 1); o)
     e = 0; tot = 0f0; saw = 0f0; bf = 0f0
     if !lo && nobf
