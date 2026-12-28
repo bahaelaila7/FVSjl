@@ -297,15 +297,16 @@ function ffe_east_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
         mcf = _snag_merch_cuft_on(s, sp, d, htd)
         vmax = _fm_cuft(s, sp, d, htd; merch = false)
     end
+    hv = fmsvol_h(s, sp, d, htd)                         # H as NATCRS left it
     if topkill && mcf > 0f0
         cc = s.control
         merch_std = (stmp = cc.sp_stump_ht, topd = cc.sp_top_diam, scfstmp = cc.sp_scf_stump,
                      scftop = cc.sp_scf_topd, bftopd = cc.sp_bf_topd, bfstmp = cc.sp_bf_stump)
         # fmsvol.f:109 BARK = BRATIO(JS,D,H): the variant bratio.f (SN Fort Bragg IFOR=20 via the calib bark)
-        _, mcf, _ = cftopk(merch_std, sp, d, htd, vmax, mcf, 0f0, vmax, variant_bratio(s, sp, d, htd),
+        _, mcf, _ = cftopk(merch_std, sp, d, hv, vmax, mcf, 0f0, vmax, variant_bratio(s, sp, d, htd),
                            unsafe_trunc(Int, xht * 100f0))
     end
-    return max(0.005454154f0 * htd, mcf)
+    return max(0.005454154f0 * hv, mcf)
 end
 function _snag_bole_tons(s::StandState, i::Int; soft::Bool = false)::Float32
     fs = s.fire; sn = fs.snags; coef = s.coef
@@ -408,7 +409,7 @@ end
 # has no such floor — FMSVL2('D') of a 0.23" D / 2.07 ft BC snag is 0 live (private FVSbc_dbfix fmcwd.f trace, SkyRanch-2.0m simfire
 # 2029: TVOLI 0, 0, 8.4E-4, 0.1806 for the first four snags; the floor gave 0.0113, 0.0178, 0.0252 cuft/tree of extra down wood).
 _fm_tvoli_floor(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
-    s.variant isa BritishColumbia ? _fm_tvoli(s, sp, d, h) : max(0.005454154f0 * h, _fm_tvoli(s, sp, d, h))
+    s.variant isa BritishColumbia ? _fm_tvoli(s, sp, d, h) : max(_fm_xfloor(s, sp, d, h), _fm_tvoli(s, sp, d, h))
 _fm_tvoli(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
     _ffe_west_vol(s.variant) ? ffe_west_nocut(s, sp, d, h)[1] : _snag_merch_cuft_on(s, sp, d, h)
 
@@ -730,7 +731,7 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
             elseif _snag_htx0_default(s.variant)
                 # SN/CS: the only CWD2 piece at HTX=0 is a <1.5-ft snag broken to fuel — same TVOLI basis as its CWD1 fall
                 _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], htd, sn.den_soft[i], sn.den_hard[i], oldhts, oldhth, newhts, newhth;
-                               tvoli = max(0.005454154f0 * htd, _fm_tvoli(s, Int(sn.sp[i]), sn.dbh[i], htd)), isng = i)
+                               tvoli = _fm_tvoli_floor(s, Int(sn.sp[i]), sn.dbh[i], htd), isng = i)
             end
         end
         sn.htcur[i] = newhth; sn.htcur_soft[i] = newhts

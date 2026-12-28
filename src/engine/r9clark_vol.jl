@@ -824,6 +824,7 @@ function compute_volumes_ne!(s::StandState)
         cf_nvb = nvbeq_form(ovc)                                          # METHC 10 (NVBEQDEF): never the board equation
         cf_nvb && (veqc = (-1, fia))
         cf_dvee = veqc[1] != 0
+        d2h = d * d * h                                                   # vols.f:158, ahead of NATCRS
         bf_tab = veqb[1]
         nob = lvb && (lvc || isempty(ovb))                                # no board call on a non-blank VEQNNB
         veq_eq = !(lvb && isempty(ovb)) && !(lvc && lv_veqnnc_blank(s, sp)) && veqc == veqb   # VEQNNB .EQ. VEQNNC
@@ -853,6 +854,7 @@ function compute_volumes_ne!(s::StandState)
                 t.merch_top_cf[i] = max(h1, h2)
                 bfpflg && (t.merch_top_bf[i] = h1)
             end
+            isempty(ovc) || md.fia_nvb || (lvc && lvb) || (h = r8_call_h(ovc, iforst, d, h))   # 8xxDVEE can change VOLS's H (r8vol.jl TOTHT)
             bfmax = 0f0                                                   # fvsvol.f:484 BFMAX = the board call's TVOL(1)
             if !bfpflg && d >= bfmind                                     # the separate board call (fvsvol.f:356-499)
                 if bf_tab != 0
@@ -860,6 +862,7 @@ function compute_volumes_ne!(s::StandState)
                                                                   bfpflg = true, spflg = false, live = i <= t.n,
                                                                   bark = _r9_vol_bark(s, i, sp, d), log_bf = lbf, fclass = nvel_formclass(s, sp, d))
                     t.merch_top_bf[i] = bh1
+                    isempty(ovb) || (h = r8_call_h(ovb, iforst, d, h))
                 else                                                      # VEQNNB '900CLKE': the Clark board
                     _vc = r9clark_cubic(veqb[2], d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd, 0f0,
                                         bftopd, bfstmp; board_scribner = bscrib,
@@ -911,6 +914,7 @@ function compute_volumes_ne!(s::StandState)
                                                               live = i <= t.n, bark = _r9_vol_bark(s, i, sp, d), log_bf = lbf, fclass = nvel_formclass(s, sp, d))
                 bf2 = methb == 9 ? tv10 : tv2
                 t.merch_top_bf[i] = bh1
+                isempty(ovb) || (h = r8_call_h(ovb, iforst, d, h))
             elseif own_bf
                 t.merch_top_bf[i] = own_ht
                 bf2 = own_v2; bfmax = own_max
@@ -930,7 +934,7 @@ function compute_volumes_ne!(s::StandState)
             if lvb
                 # NATCRS's board call on the blank VEQNNB: HT2TD(IT,1) 0, BFMAX 0 ⇒ VMAX (fvsvol.f:474-504); then BFVOL.
                 nob && (t.merch_top_bf[i] = 0f0; bfmax = 0f0)
-                bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
+                bf = gate ? bfvol_legacy(s, sp, d, h, d2h) : 0f0
             else
                 # cubic legacy, board NVEL: the board-section NATCRS (gate only) — its separate board call is the kernel's
                 # BFPFLG=0 board above; BFMAX = that call's TVOL(1).

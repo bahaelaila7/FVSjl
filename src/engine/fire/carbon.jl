@@ -176,7 +176,7 @@ function ffe_live_carbon(s::StandState)
             continue
         end
         mcf = _ffe_stem_mcf(s, i, sp, d, h)
-        stem = max(0.005454154f0 * h, mcf) * v2t[sp]                  # MAX(X,MCF) × V2T = stem biomass (lb)
+        stem = max(_fm_xfloor(s, sp, d, h), mcf) * v2t[sp]                  # MAX(X,MCF) × V2T = stem biomass (lb)
         above += t.tpa[i] * (crown + stem) * _FM_P2T                   # BIOLIVE = crown + stem, lb→tons
         merch += t.tpa[i] * stem * _FM_P2T                             # merch = stem only (FMSVL2·V2T/2000)
     end
@@ -472,7 +472,7 @@ end
 # MAX(X,TCF) for the western variants (BC: VN, no floor) — the call FMDOUT (fmdout.f:246) and FMSCUT (fmscut.f:107/167) make.
 function _fmsvl2_live_total(s::StandState, i::Integer, sp::Int, d::Float32, h::Float32;
                             snfam::Bool = variant_code(s.variant) in ("CS", "LS", "NE", "SN"))
-    return snfam ? max(0.005454154f0 * h, _ffe_stem_mcf(s, Int(i), sp, d, h)) :
+    return snfam ? max(_fm_xfloor(s, sp, d, h), _ffe_stem_mcf(s, Int(i), sp, d, h)) :
            _ffe_west_vol(s.variant) ? max(_ffe_xfloor(s.variant, h), ffe_west_nocut(s, sp, d, h)[1]) :
                    max(0.005454154f0 * h, s.trees.cuft_vol[i])
 end
@@ -486,7 +486,7 @@ end
         return _ffe_lvwest(s.variant) ? ffe_west_nocut(s, sp, d, h)[2] : max(0.005454154f0 * h, ffe_west_nocut(s, sp, d, h)[1])
     end
     _ffe_oc_merch_carbon(s) && return _ffe_stem_mcf(s, Int(i), sp, d, h)
-    return max(0.005454154f0 * h, _ffe_stem_mcf(s, Int(i), sp, d, h))
+    return max(_fm_xfloor(s, sp, d, h), _ffe_stem_mcf(s, Int(i), sp, d, h))
 end
 
 # FMSVL2 as FMSCUT calls it for LVSNBM and TONRMH (LMERCH = .FALSE.). BC's own fmsvol.f still has the 8-argument FMSVL2 where

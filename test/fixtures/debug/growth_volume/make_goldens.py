@@ -13,6 +13,10 @@ The Julia test builds the same key file and applies the same `norm`: keep the tw
 import hashlib, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); FIX = os.path.normpath(os.path.join(HERE, '..', '..'))
 ORACLE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
+# FVSie_up stops at the first tree of these cases (profile.f:1403): FVSie with docs/patches/livecrash_nvel_jb2_dib_unset.patch
+# and FVSsn_up in sn_ck3 (r8vol2.f:1806): FVSsn with livecrash_nvel_r8clark_old.patch
+GUARDED = os.environ.get('FVS_GUARDED', '/workspace/.fvsup/tmp/rep1228')
+PRIVATE = {'ie_jb': GUARDED + '/FVSie_vol', 'ie_jb2': GUARDED + '/FVSie_vol', 'sn_ck3': GUARDED + '/FVSsn_vol'}
 
 def key(src, v, cyc, ncyc, names):
     s = open(os.path.join(FIX, src), encoding='latin1').read().replace('\r', '').replace('@OUT@', 'out.db').replace('@DB@', 'stands.db')
@@ -68,7 +72,7 @@ def main():
             shutil.copy(os.path.join(FIX, 'tiered', v, 'stands.db'), d)
             own = os.path.join(FIX, src.split('.')[0] + '.stand.db')
             if os.path.exists(own): shutil.copy(own, d)
-            r = subprocess.run(['bash', '-c', f'ulimit -c 0; ulimit -f 400000; timeout 100 {ORACLE}/FVS{v}_up --keywordfile=t.key'], cwd=d,
+            r = subprocess.run(['bash', '-c', f'ulimit -c 0; ulimit -f 400000; timeout 100 {PRIVATE.get(case, f"{ORACLE}/FVS{v}_up")} --keywordfile=t.key'], cwd=d,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             stop = b'Backtrace' in r.stdout or b'untime error' in r.stdout
             a = norm(open(os.path.join(d, 't.out'), encoding='latin1').read())
