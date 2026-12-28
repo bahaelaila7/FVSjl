@@ -355,7 +355,7 @@ function _flush_out!(ses::FvsSession)
     K = ses.run; K === nothing && return
     txt = take!(K.rep)
     s = K.s
-    s === nothing || !rpt_on(s) || _mrep(s).sec !== nothing || append!(txt, mr_take!(s))       # DEBUG text of a cycle that is still running: at its end
+    s === nothing || !rpt_on(s) || append!(txt, mr_take!(s; stopped = true))
     isempty(txt) && return
     isempty(ses.outfile) ? write(stdout, txt) : open(io -> write(io, txt), ses.outfile, "a")
     return
@@ -456,6 +456,7 @@ function _getstd!(ses::FvsSession)
     a = s.control.ev_x.api
     ses.api === nothing || (a isa ApiCommon ? (ses.api = a) : (s.control.ev_x.api = ses.api))
     m = _mrep(s); m.date = K.date; m.time = K.time
+    dbg_restored!(s)
     s.control.error_code = Int32(0); K.icc = Int32(0)                       # ICCODE is not stored
     K.lists.screen = ses.screen
     ses.run = K; ses.variant = s.variant
@@ -463,6 +464,13 @@ function _getstd!(ses::FvsSession)
 end
 
 # ── fvs.f ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+"The first year of cycle `c` + 1, and whether stop point `code` is due there: by `--stoppoint`, by `fvsSetStoppointCodes`."
+function _stops_due(ses::FvsSession, c::Int, code::Int)
+    ctl = ses.run.s.control; y1 = Int(cycle_year_at(ctl, c)); y2 = Int(cycle_year_at(ctl, c + 1))
+    due(k, y) = k != 0 && (k < 0 || k == code) && (y <= 0 || y1 <= y < y2)
+    return y1, ses.majorstopptyear != 0 && due(ses.majorstopptcode, ses.majorstopptyear), due(ses.minorstopptcode, ses.minorstopptyear)
+end
+
 """
     fvsStopPoint(ses, code) -> Bool
 
@@ -472,15 +480,14 @@ file was named; then those of `fvsSetStoppointCodes`. -1 marks the end of the st
 function fvsStopPoint(ses::FvsSession, code::Int)::Bool
     ses.stopstatcd = 0
     code == -1 && (ses.restartcode = 100; ses.stopstatcd = 2; return true)
-    c = code == 7 ? 0 : ses.run.run.c; ctl = ses.run.s.control
-    y1 = Int(cycle_year_at(ctl, c)); y2 = Int(cycle_year_at(ctl, c + 1))
-    due(k, y) = k != 0 && (k < 0 || k == code) && (y <= 0 || y1 <= y < y2)
-    if ses.majorstopptyear != 0 && due(ses.majorstopptcode, ses.majorstopptyear)
+    (y1, major, minor) = _stops_due(ses, code == 7 ? 0 : ses.run.run.c, code)
+    (code < 7 && (major || minor)) && dbg_stop!(ses.run.s, code)
+    if major
         ses.jstash === nothing || _putstd!(ses, code, ses.majorstopptyear > 0 ? ses.majorstopptyear : y1)
         ses.stopstatcd = 1; ses.restartcode = code
         return true
     end
-    due(ses.minorstopptcode, ses.minorstopptyear) || return false
+    minor || return false
     ses.stopstatcd = 3; ses.restartcode = code
     return true
 end
@@ -518,12 +525,16 @@ function _fvs!(ses::FvsSession)::Int
         ses.api === nothing || api_stop!(ses.api::ApiCommon, K.s, 7)
         fvsStopPoint(ses, 7) && return 0
     end
+    k > 0 && dbg_resume!(K.s, k)
     (k == 0 || k == 7) && run_start!(K)
     r = K.run::SumRun
     while r.c <= r.kw.ncyc
         if r.c == r.kw.ncyc && r.part == 1
             ses.api === nothing || api_stop!(ses.api::ApiCommon, K.s, -1)
             fvsStopPoint(ses, -1)
+        end
+        if r.part == 1 && r.c < r.kw.ncyc && dbg_any(K.s) && any(q -> any(_stops_due(ses, r.c, q)[2:3]), 1:2)
+            _mrep(K.s).e[:stop12] = true
         end
         p = sum_advance!(r)
         (p > 0 && ses.api !== nothing) && api_stop!(ses.api::ApiCommon, K.s, p; ffe = r.kw.ffe_on, thinned = p == 3 && r.rem.tpa > 0f0)

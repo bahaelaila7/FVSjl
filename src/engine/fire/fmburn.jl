@@ -264,7 +264,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             @inbounds for isz in 1:11; _fmcba_dead_add!(s, isz, sth[isz], sts[isz], tba, totba, fs.covtyp); end
         end
     end
-    fire_carries && rpt_on(s) && fm_soilheat!(s, Int(year), mois, Int(burnseas), crfrac)   # fmburn.f:595 CALL FMSOILHEAT
+    fire_carries && fm_soilheat!(s, Int(year), mois, Int(burnseas), crfrac)   # fmburn.f:595 CALL FMSOILHEAT
     # pre-fire total live TPA by FVS_Mortality DBH class (LOWDBH bins, 7 non-cumulative classes), both the
     # stand aggregate (the ALL row) and PER-SPECIES (FVS_Mortality emits one row per species + an ALL row).
     totcls = zeros(Float32, 7); clskil = zeros(Float32, 7)
@@ -428,7 +428,14 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                               fmslop = s.plot.slope, fwind = fwind, depth = dlast, psmoke = psmoke, pile = pile)
         fill!(fs.user.pburned, 0f0)                      # now part of c.burned / released / totcon
         fs.exposr_last = c.exposr
-        tr && _tr_fmcons(s, mois, 0, 0, 0f0)
+        # AUTOES (fmcons.f:247-258): "a fire is a disturbance so the year of the fire is the year of the disturbance." With automatic
+        # tallies on (LAUTAL), FMCONS OPADDs a BurnPrep (491, PRMS(1) = EXPOSR, the share of mineral soil) and a TALLY (427, PRMS(1) =
+        # FLOAT(IYR)) at the fire year, which makes ESNUTR run the disturbance tally (NTALLY = 1) whatever was cut; without it only
+        # LINGRW's small ingrowth follows (MEASURED 1143093321290487 simfire: TPA after the fire 285 against live's 1244).
+        # `ie_autoes_establish!` reads them once, in the cycle of the fire. AK too: ak/esinit.f sets LAUTAL = .TRUE. (FVSak_g16
+        # 644809321126144: BurnPrep 60.52 %, PBURN 0.6052). A fire whose fuel does not carry never calls FMCONS: no disturbance.
+        ops = _fmcons_lautal(s) ? _tr_ops_text(() -> _fmcons_autoes!(s, Int(year), c.exposr, 95), s, tr) : ""
+        tr && _tr_fmcons(s, mois, 0, 0, 0f0; ops)
         ev_fmcons!(s, year, c.exposr)                    # fmcons.f:87-88,245 EVSET4 FIRE/FIREYEAR/MINSOIL
         c
     else

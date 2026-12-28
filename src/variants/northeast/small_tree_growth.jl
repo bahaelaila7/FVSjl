@@ -115,7 +115,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                 else
                     bark = bark_ratio(c.bark_a, c.bark_b, sp, d)
                     w = regent_wykoff_dk(wyk, sp, d, h, hk)   # NOHTDREG-calibrated: Wykoff (ne/regent.f Wykoff block + LHTDRG/IABFLG gate)
-                    HD && w === nothing && dbg_htdbh_dk(s, sp, h, hk)
+                    HD && !tr && w === nothing && dbg_htdbh_dk(s, sp, h, hk)
                     dkk = w === nothing ? _htdbh_dbh(sd, sp, hk, Int(p.forest_idx); db_floor = true, isne = true) : w[2]
                     dk  = w === nothing ? (h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, Int(p.forest_idx); db_floor = true, isne = true)) : w[1]
                     if dk < 0f0 || dkk < 0f0

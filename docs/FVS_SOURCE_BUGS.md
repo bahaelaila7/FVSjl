@@ -1232,6 +1232,10 @@ FVSjl (src/variants/southern/diameter_growth.jl `calibrate_diameter_growth!`, sh
 a zero CSNXX calibrated with SLOP = ±Inf and the NaN reached `round(Int, …)` (InexactError, run aborted). Now `csnxx > 0f0`, the
 patched oracle's branch. Test: test_errgro_fatal.jl sn_p500 (private FVSsn_fb1224).
 
+The same for the residuals (sn/dgdriv.f:562-565, every variant's copy; read in the source, not seen in an ordinary run): `SVAR=DEVSQ-(DEV*DEV)/FN` of a species whose measured trees all have the same
+residual is rounding error and can be negative; `SQRT(SVAR/SIGMR1)` and `SQRT(SVAR/PVAR)` then stop with SIGFPE.
+**Divergence from stock FVS:** FVSjl takes 0 for a negative SVAR (`_dg_svar`), as live does where the rounding gives 0. No patch was built.
+
 ## vbase/sdical.f:113 + :183 the point loops run to NPNT+10 = IPTINV+10 but BAXPSP(MAXSP,MAXPLT) and XMAXPT(MAXPLT) hold MAXPLT = 500 points ⇒ IPTINV ≥ 491 overruns them (FIXED: private oracle, 2026-12-24)
 
 ```fortran
@@ -2735,7 +2739,9 @@ FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-8
   so on begin with the year of the restart or are missing.
 - **Regeneration reports.** They are on one scratch file, stand_RegenRpt.txt, for all stands of the first run. The restarted run prints the ones of all stored stands under the first of them.
 - **HT2TD.** The heights to the top diameters come from the stand that was in memory before: Ht2TDCF and Ht2TDBF of FVS_TreeList, FVS_CutList and FVS_ATRTList are wrong for the first cycle.
-- **Live herbs and shrubs** of the fuel reports are 0.01 and 0.03 instead of 0.00 and 1.12 tons per acre after a restart (snt01, 2008).
+- **The ecological unit in SN.** PCOM is a character variable that neither PUTSTD nor CHPUT stores; the restarted run goes on with blanks. HTCALC (sn/htcalc.f:150) then takes the height curve for
+  yellow poplar outside the mountains, and FMCBA (fire/sn/fmcba.f:122-160) other live fuels. MEASURED FVSsn_up, stand 157577477010854 with yellow poplar in M221Aa, stopped at point 1 in 1977: in 1997
+  the top height is 82 instead of 85 feet, with 17,368 instead of 18,119 board feet per acre. Live herbs and shrubs of the fuel reports are 0.01 and 0.03 instead of 0.00 and 1.12 tons per acre (snt01, 2008).
 - **SVS without FFE.** SVOUT calls FMSFALL for the snags, whose parameters are stored only when FFE is active: SIGFPE at fmsfall.f:138.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
 
@@ -2754,8 +2760,28 @@ Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.
 - **Stop point 7 with dead trees in the inventory (seen):** those trees are not stored. In most variants the restart stops with SIGFPE; in CS, LS, NE, KT and ON it goes on with trees of species 0 and
   reads and writes outside its arrays.
 
+- **Trees per acre by plot in AK.** PTPAA (common PDEN, base/dense.f:143, :215) is not stored, and ESTAB uses it for the new trees of each plot (ak/estab.f:823). Seen: 431 instead of 44 trees after a
+  stop at point 6.
+- **Dwarf mistletoe tables.** MISPRT asks GETLUN for its unit only when it writes the headings (mistoe/misprt.f:675-682). After a restart the headings are done and unit 93 is not open: the rows go to a file
+  fort.93 until another report opens the scratch file.
+- **Competition of the planted trees in NE.** EBAU, the basal area by diameter class (common TWIGCOM), is not stored. BADIST fills it (ne/badist.f:36-52) when DGF runs, so after a stop at point 5 or 6
+  it is 0 for the trees established in that cycle, and BALMOD returns 1, no competition (ne/balmod.f:45-46). Seen: 6.60 instead of 3.54 feet of height growth for a tree planted in 2005; 186 instead of
+  183 square feet of basal area in 2015, 5529 instead of 5563 cubic feet in 2025.
+- **Root disease in BC (seen, cause not found).** The file holds the right values, but the restarted run shrinks the disease centre (radius 328.06 to 318.06 feet; without a stop it stays), and then
+  stops with SIGFPE at rd/rdarea.f:133 or, in another stand, had not ended after 60 seconds.
+- **More restarts that stop (seen).** ESUCKR divides by ASTPAR, the aspen stems cut, which ESTUMP adds up and PUTSTD does not store: AK, EM and ON after a cut of aspen. And at stop point 6 with no living
+  trees left, WC in vwc/morts.f:463, which divides by TA = 0.
+- **The leftovers above ITRN.** OLDCRW, the crowns of the year before, and the tree arrays are stored for ITRN records only (pg/fmppput.f:250). Without a stop the trees that ESTAB plants after a cut take
+  over what the cut trees left there; after a restart they start with 0. Seen in IE: live wood below 3 inches 0.03203 instead of 0.03206 tons per acre.
+
 **Divergence from stock FVS:** FVSjl stores the whole state, so the stopped and the restarted run together give what the run without a stop gives (test_cmdline.jl). Like FVS it leaves out
 the table of the example trees. The file has its own format; files of the Fortran FVS are neither read nor written yet. Upstream draft: fvs-78.
+
+## metric/dbsqlite/dbsmis.f:450-454 — FVS_DM_Stnd_Sum_Metric holds only the first year (BC, ON; not patched)
+
+The metric DBSMIS2 ends with `Commit;`, but the `Begin;` that its twin dbsqlite/dbsmis.f has is missing. Without a transaction SQLite refuses the Commit, the routine takes that for a failed write and sets
+IDM2 = 0, and no later year is written. The first row is there, since SQLite stores a single INSERT by itself. MEASURED FVSbc_up: one row for each stand of the tiered mistletoe cases, whatever the number of cycles.
+**Divergence from stock FVS:** none; FVSjl writes the same single row (dbs_output.jl). Upstream draft: fvs-99.
 
 ## base/cmdline.f, filopn.f, main.f90 — the command line (all variants; 2026-12-28, not patched)
 

@@ -1837,7 +1837,7 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 dgk = 0f0; dbhk = d0 + 0.001f0 * hk
             else
                 w = regent_wykoff_dk(regent_wykoff_ctx(s), sp, d0, h, hk)
-                w === nothing && dbg_htdbh_dk(s, sp, h, hk)
+                rt || w !== nothing || dbg_htdbh_dk(s, sp, h, hk)
                 dbhk = w === nothing ? _htdbh_dbh(sd, sp, hk, ifor) : w[2]
                 dbhk < sn_rdiam[sp] && (dbhk = sn_rdiam[sp])
                 dbhk += 0.001f0 * hk; dgk = dbhk
@@ -1914,7 +1914,7 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             else
                 # {cs,ls,ne}/regent.f LESTB: DBH(K)=DKK — the Wykoff DKK for a NOHTDREG-calibrated species (LHTDRG ∧ IABFLG≠1).
                 w = regent_wykoff_dk(regent_wykoff_ctx(s), sp, t.dbh[i], h, hk)
-                w === nothing && dbg_htdbh_dk(s, sp, h, hk)
+                rt || w !== nothing || dbg_htdbh_dk(s, sp, h, hk)
                 dbhk = w === nothing ? _htdbh_dbh(sd, sp, hk, ifor; isne = s.variant isa Northeast) : w[2]
                 dbhk < rdiam_e[sp] && (dbhk = rdiam_e[sp])
                 dbhk += 0.001f0 * hk; dgk = dbhk

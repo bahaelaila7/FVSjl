@@ -92,7 +92,7 @@ function _dbg_dub!(s, i::Integer, h::Float32, ax0::Float32, bx0::Float32, ondens
     b = v isa Ontario ? " " : ""
     v isa Klamath || (dead && !(v isa WestSierra)) || rpt(s, "('$(b)CRATET DUBBED HEIGHT: AX,BX,D,H=',4F8.2)", ax, bx, d, hw)
     v isa Union{CentralStates,LakeStates,Northeast,Ontario,Southern} && inv && dbg(s, "HTDBH") && _dbg_callee(() -> dbg_htdbh(s, sp, 0, d), s)
-    inv && rptl(s, b * "INVENTORY EQN DUBBING IFOR,ISPC,D,H= ", ifor, sp, d, h)
+    inv && rptl(s, b * "INVENTORY EQN DUBBING IFOR,ISPC,D,H= ", _dbg_ifor(s), sp, d, h)
     return
 end
 

@@ -191,6 +191,20 @@ function dbg_vols!(s, wk5 = nothing)
     end
     return
 end
+# CFV(1:10) and BFV(1:10) above ITRN after TREDEL, which swaps a vacancy with the last record that stays (tremov.f:83-84, :137-138)
+function dbg_vols_del!(s, thresh::Float32)
+    dbg_any(s) || return
+    t = s.trees; m = dbg_statics(s); n = t.n; k = count(i -> t.tpa[i] <= thresh, 1:n); k == 0 && return
+    slot = collect(1:n); iv = 1; ir = n
+    while true
+        while iv <= n && t.tpa[iv] > thresh; iv += 1; end
+        while ir >= 1 && t.tpa[ir] <= thresh; ir -= 1; end
+        iv >= ir && break
+        slot[iv], slot[ir] = slot[ir], slot[iv]; iv += 1; ir -= 1
+    end
+    for i in n-k+1:min(n, 10); m[_VOL10[i]] = t.cuft_vol[slot[i]]; m[_VOL10[i+10]] = t.bdft_vol[slot[i]]; end
+    return
+end
 const _VOL10 = Symbol[Symbol(p, i) for p in ("cfv", "bfv") for i in 1:10]
 
 # OMCCUR(7), OBFCUR(7): the per-acre totals of the end of the cycle before (fvs.f:246-248, gradd.f:317-319). BC and ON keep the merchantable

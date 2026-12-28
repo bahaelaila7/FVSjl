@@ -24,6 +24,9 @@ const EM_GST_BKPT = Float32[3,3,3,3,3,3,3,3,3,3,1,3,1,1,1,1,3,3,1]
 #   IE (ie/dgdriv.f:436-437): ISPC∈{19=CO,22=OH} → 1.0 ; else 3.0.
 const IE_GST_BKPT = Float32[3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,1,3,3,1,3]
 
+"SVAR of dgdriv.f:562. Equal residuals leave only rounding, which can be negative: live then stops in SQRT (SIGFPE); here the variance is 0."
+_dg_svar(devsq::Float32, dev::Float32, fn::Float32) = max(devsq - dev^2 / fn, 0f0)
+
 # Forest-type group of IFORTP → which categorical coefficient applies (dgf.f:453).
 function _dgf_forest_group(ifortp::Integer)
     ifortp == 701 || ifortp == 801 || ifortp == 805 ? :nohd :
@@ -816,7 +819,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 regcor = bnyv + (bpopx - bnxv) * slp
                 cornew = dist > 3f0 ? bnyv : dist <= 1f0 ? regcor :
                          bnyv * (dist / 2f0) + regcor * (1f0 - dist / 2f0)
-                svar = devsq[sp] - dev[sp]^2 / fn[sp]
+                svar = _dg_svar(devsq[sp], dev[sp], fn[sp])
                 svar_v = (svar / (fn[sp] - 1f0)) / fn[sp]
                 psigsq = dg_psigsq(s.variant, sp)
                 # so/dgdriv.f:584-591 Warm Springs (SO IFOR 10) borrows EC/WC equations ⇒ their PVAR
@@ -984,6 +987,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     mr_calibration_ib!(s, saved_dbh)          # DO 220: "DG IS GREATER THAN IB DBH"
     s.variant isa LakeStates && dbg(s, "DGDRIV") && rptl(s, "EXIT DGDRIVE AT 220")
     s.variant isa _FINDAG_FIRST || (k0 = dbg_sec!(s, :ages2); dbg_findag_all!(s, "CRATET", saved_dbh); dbg_sec!(s, k0))
+    dbg_sec!(s, :regent)                      # cratet.f: CALL REGENT(.FALSE.,1) after DGDRIV and the ages
 
     # Small-tree height-growth calibration: HCOR_init (regent.f:411-516). For each
     # LHTCAL species (all by default) regress measured-vs-predicted small-tree (dbh<5)

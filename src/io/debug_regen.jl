@@ -547,6 +547,7 @@ function east_rg_dk!(s, i, k, sp, d, h, htg, dbhk, ddum, xrdgro, scale2; lestb::
     sn ? rptl(s, "I,ISPC,DBH,H,HK,DK,DKK,DDUM=             ", i, sp, dbhk, h, hk, dk, dkk, ddum) :
          rptl(s, "I,ISPC,DBH,H,HK,DK,DKK=                  ", i, sp, dbhk, h, hk, dk, dkk)
     if !lh || ib == 1
+        dbg_htdbh_dk(s, sp, h, hk)                    # HTDBH's own lines come between the two
         ifor = Int(s.plot.forest_idx); sd = s.coef.species; ifor == 0 && sn && (ifor = Int(s.plot.user_forest_code) ÷ 100 - 800)
         inv(x) = sn ? _htdbh_dbh(sd, sp, x, ifor) : _htdbh_dbh(sd, sp, x, ifor; db_floor = true, isne = v isa Northeast)
         dkk = inv(hk); dk = h <= 4.5f0 ? d : inv(h)
@@ -1548,6 +1549,7 @@ function on_rg_dk!(s, i, sp, d, h, hk, dbhk, dk, dkk)
     ib = Int(s.calib.ht_dbh_iabflg[sp]); lh = s.control.ht_drag_sp[sp]; bx = ON_REG_HT2[sp]; ax = ib == 1 ? ON_REG_HT1[sp] : s.calib.ht_dbh_aa[sp]
     rptl(s, " I,ISPC,DBH,H,HK,DK,DKK=                 ", i, sp, dbhk, h, hk, h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0, bx / (flog(hk - 4.5f0) - ax) - 1f0)
     lh && ib != 1 && return
+    dbg_htdbh_dk(s, sp, h, hk)
     rptl(s, " INV EQN DUBBING IFOR,ISPC,H,HK,DK,", "DKK= ", Int(s.plot.forest_idx), sp, h, hk, dk, dkk)
     rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, lh, ib)
 end

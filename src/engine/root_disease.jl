@@ -2714,6 +2714,7 @@ function _rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Fl
     ivac == 0 && return 0
     h = _record_move_hook(s)
     mv = (iv, ir) -> (h === nothing || h(iv, ir); for v in extra; (ir <= length(v) && iv <= length(v)) && (v[iv] = v[ir]); end)
+    dbg_vols_del!(s, -0.5f0)
     tredel_compact!(t; thresh = -0.5f0, onmove = mv)
     # the RD arrays are fixed-size COMMON: the driver now covers t.n records, the slots past it keep what RDTDEL left there
     # (an ESTAB record booked into one this cycle gets RDESTB's resets on top — `_rd_resize_driver!`)

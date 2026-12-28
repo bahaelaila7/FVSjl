@@ -490,6 +490,9 @@ function sum_part1!(run::SumRun)
     # first grow_cycle! rebuilds before DGDRIV. The setup pass used a fresh sort, so equal-DBH trees swapped their
     # PCT/PTBAL (MEASURED FVSem_g16 196420598020004 2012: 33 BAPctile/PtBAL cells permuted among tied records).
     c == 0 && compute_density!(s; cratet_ind = _fvs_ind_lifecycle(s.variant))
+    # Every FMDOUT ends with TONRMS = TONRMH = TONRMC = 0 (fmdout.f:273-275), whatever is reported; `_carb_row!` does so only for the
+    # reports it is asked for, and CUTS without a cut leaves TONRMH alone
+    s.fire === nothing || (s.fire.tonrms = 0f0; s.fire.tonrmh = 0f0; s.fire.tonrmc = 0f0)
     compute_forest_type!(s)
     last = c == ncyc
     update_cccoef!(s, 1)        # SSTAGE(1, ICYC) entry (grincr.f:251 / fvs.f:459): CCADJ activities of the cycle
@@ -603,6 +606,10 @@ function sum_part1!(run::SumRun)
     # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
     # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
     c == 0 && mr_strclass_head!(s)
+    if !last && dbg_any(s) && pop!(_mrep(s).e, :stop12, false)::Bool   # RDMN2 and FMSDIT (grincr.f:225, :227), else after EVMON: their text belongs ahead of the stop
+        dbg_sec!(s, :rdmn2); root_disease_mn2!(s, Float32(per)); _sum_fmsdit!(s, run.kw.ffe_on && s.control.ev_x.api === nothing, run.kw.ffe_on)
+        _mrep(s).e[:rdmn2_done] = true
+    end
     last || dbg_grincr_sdi!(s, false)                          # grincr.f:235-248
     dbg_sec!(s, :sstage1)
     s.control.strclass_on && dbg_any(s) && (last ? dbg_sstage_last!(s) : dbg_sstage!(s, 1))
@@ -721,7 +728,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
         api = s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing    # then it ran before stop point 1 (api_stop!)
         (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
-        hvproj || _sum_fmsdit!(s, ffe_on && !api, ffe_on)
+        hvproj || (dbg_any(s) && pop!(_mrep(s).e, :rdmn2_done, false)::Bool) || _sum_fmsdit!(s, ffe_on && !api, ffe_on)
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.

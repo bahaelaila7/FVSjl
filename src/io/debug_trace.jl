@@ -69,11 +69,12 @@ function mr_unit!(s, unit::Int)
     push!(m.parts, (m.kr.jostnd, take!(m.out))); m.kr.jostnd = unit
     return
 end
-"The stand's report so far, as far as it belongs to the main report (unit 16); the rest goes to the files of its units."
-function mr_take!(s)::Vector{UInt8}
-    m = _mrep(s); dbg_flush!(s)
-    (m.kr === nothing || (isempty(m.parts) && m.kr.jostnd == 16)) && return take!(m.out)
-    push!(m.parts, (m.kr.jostnd, take!(m.out))); b = UInt8[]
+"The stand's report so far, as far as it belongs to the main report (unit 16); the rest goes to the files of its units.
+`stopped`: of the steps of a cycle that is still running only what `dbg_stop!` has written."
+function mr_take!(s; stopped::Bool = false)::Vector{UInt8}
+    m = _mrep(s); stopped || dbg_flush!(s); o = m.sec isa DbgSections ? m.sec.base : m.out
+    (m.kr === nothing || (isempty(m.parts) && m.kr.jostnd == 16)) && return take!(o)
+    push!(m.parts, (m.kr.jostnd, take!(o))); b = UInt8[]
     for (u, x) in m.parts
         u == 16 ? append!(b, x) : unit_text!(m.kr, u, x)
     end
@@ -211,9 +212,10 @@ mutable struct DbgSections
     steps::Tuple                          # _DBG_STEPS or _DBG_SETUP
     text::Vector{IOBuffer}                # one per step
     head::Bool                            # TREGRO's DEBUG, which GRINCR and GRADD get as an argument
-    skip::Any                             # steps GRINCR passed by, whose first lines do not come
+    skip::Any                             # steps GRINCR passed by, or written before a stop, whose first lines do not come
+    stopres::Int                          # ISTOPRES
 end
-DbgSections(base, steps, text, head) = DbgSections(base, steps, text, head, 1:0)
+DbgSections(base, steps, text, head) = DbgSections(base, steps, text, head, 1:0, 0)
 _dbg_step(d::DbgSections, k::Symbol) = findfirst(x -> x[1] === k, d.steps)
 
 "The start of TREGRO in cycle `icyc`: from here on the text is kept per step."
@@ -229,6 +231,43 @@ function dbg_cycle!(s, icyc::Int)
     return
 end
 _dbg_tregro_head(s, icyc, istopres) = rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", icyc, istopres)       # tregro.f:37
+# the last step ahead of each stop point (grincr.f, gradd.f: fvsStopPoint)
+const _DBG_STOPS = (:sstage1, :evmon1, :sstage2, :evmon2, :svmort, :cvbrow)
+"FVS returns at stop point `p`: the steps ahead of it are written now, the others when the run goes on."
+function dbg_stop!(s, p::Int)
+    m = _mrep(s); (m === nothing || !(m.sec isa DbgSections)) && return
+    d = m.sec::DbgSections; z = _dbg_step(d, _DBG_STOPS[p]); q = m.out
+    p in (3, 4) && (dbg_grincr_sdi!(s, true); dbg_saved(s)[:sdi_after] = true)       # `grow_cycle!` writes it after stop point 4
+    p == 6 && dbg_any(s) && (_grow_dense!(s, s.cover !== nothing && s.cover.active); dbg_saved(s)[:dense6] = true)
+    m.out = d.base
+    _dbg_steps!(s, d, 1:z); d.skip = 1:z
+    p >= 5 && _dbg_end_tregro(s)                                          # GRADD returns; TREGRO does not look why
+    m.out = q
+    return
+end
+"A stand read from a restart file: WK4 and IIFORTP are not in it, and it is a new object."
+function dbg_restored!(s)
+    dbg_any(s) || return
+    dbg_wk4!(s, _ -> 0f0, 3000); dbg_saved(s)[:iifortp] = 0; dbg_cuts_rekey!(s)
+    fill!(s.trees.stale_dg, 0f0); m = dbg_statics(s); for i in s.trees.n+1:10; delete!(m, _VOL10[i]); delete!(m, _VOL10[i+10]); end
+    return
+end
+"FVS goes on from stop point `p` (fvs.f:60-90, :384; the heads of TREGRO, GRINCR and GRADD)."
+function dbg_resume!(s, p::Int)
+    m = _mrep(s); (m === nothing || !dbg_any(s)) && return
+    d = m.sec; q = m.out; d isa DbgSections && (m.out = d.base); n = dbg_icyc(s)
+    dbg(s, "MAIN", 0) && rptl(s, "In FVS, IRSTRTCD=", p, " IRTNCD=", 0)
+    if d isa DbgSections && p <= 6
+        d.stopres = p
+        dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", n)
+        if d.head
+            _dbg_tregro_head(s, n, p)
+            p <= 4 ? _dbg_grincr_head(s, n, p) : rpt(s, _DBG_GRADD, rpad(s.plot.stand_id, 26), n, p)
+        end
+    end
+    m.out = q
+    return
+end
 _dbg_end_tregro(s) = dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
 _dbg_grincr_head(s, icyc, istopres) = rpt(s, "(/' IN GRINCR, ICYC=',I3,'; ISTOPRES=',I3,'; NPLT=',A)", icyc, istopres, rpad(s.plot.stand_id, 26))      # grincr.f:82
 """
@@ -289,7 +328,7 @@ function _dbg_steps!(s, d::DbgSections, steps)
     for i in steps
         k, f = d.steps[i]
         if d.head && f != "" && !(i in d.skip)
-            k === :gradd ? rpt(s, f, rpad(s.plot.stand_id, 26), n, 0) : k === :crown ? rpt(s, f, n, rpad(s.plot.stand_id, 26)) : rpt(s, f, n)
+            k === :gradd ? rpt(s, f, rpad(s.plot.stand_id, 26), n, d.stopres) : k === :crown ? rpt(s, f, n, rpad(s.plot.stand_id, 26)) : rpt(s, f, n)
         end
         write(m.out, take!(d.text[i]))
     end

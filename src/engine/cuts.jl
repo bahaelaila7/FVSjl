@@ -172,6 +172,7 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)
     dl = _dub_stash_live(s)
     n0 = t.n
+    dbg_vols_del!(s, 1f-10)
     r = tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
     _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
     t.n < n0 && mr_ifst!(s)                                  # cuts.f:276
@@ -601,7 +602,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         (!tcut_pos || (s.svs === nothing && !dbg_any(s))) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         tcut_pos && cheapo_vols!(s, :cut)                    # ECREMS (cuts.f:1759)
         dbg_any(s) && dbg_cuts_fmscut!(s, false)
-        fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
+        tcut_pos && fmscut_removal!(s)              # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         dbg_any(s) && dbg_cuts_fmscut!(s, true)
         # cuts.f:1535: with TCUT ≤ 0 CUTS leaves before PCTILE and DIST (a DIST would use up IFST = 1 and take its sample
         # trees from a removal of zero)
@@ -609,6 +610,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
             n0 = s.trees.n
+            dbg_vols_del!(s, 0f0)
             tredel_compact!(s.trees; onmove = dbg_any(s) ? _dbg_wk4_hook(s, _record_move_hook(s)) : _record_move_hook(s))
             _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
             s.trees.n < n0 && (s.density.ind_resorted = true)   # cuts.f:1839-1840 IND re-sort after an IVAC>0 TREDEL

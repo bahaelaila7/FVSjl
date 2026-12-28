@@ -37,7 +37,7 @@ DBCHK name: the routine's own, except where "caller" is given.
 | GVRVOL | ls/gvrvol.f; name VARVOL | 15 | 15 | ON with method 5 in a private program with docs/patches/livecrash_on_nvel_call_args.patch; FVSon stops at its R9VOL call | CS LS NE link it and never call it |
 | VOLONT | canada/on/volont.f | 6 | 6 | ON | |
 | OLDGRO | volume/fvsoldgro.f | 1 | 0 | | called by OBFVOL only, which no run reaches (METHB 8 becomes 6 at the keyword) |
-| ECVOLS | base/ecvols.f | 2 | 0 | | under LECBUG of the CHEAPO card, not under DEBUG |
+| ECVOLS | base/ecvols.f | 2 | 2 | CHEAPO cases of the report test | under LECBUG of the CHEAPO card, not under DEBUG; written by io/report_cheapo.jl |
 | ORGFERT | organon/orgfert.f | 3 | 0 | | nobody calls it |
 | LOGS | nc/logs.f | 1 | 0 | | a message without DEBUG; its caller BFVOL runs for METHB 2 or 3 only |
 | CUTQFA, VOLKEY, COVOLP, ORG_INTREE | base/, vorganon/ | 35 | | | with the base routines, see DEBUG_TRACE_BASE.md |

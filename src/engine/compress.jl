@@ -750,6 +750,7 @@ function apply_compress!(s::StandState)::Bool
         # the stand is empty from the next row on)
         fill!(view(s.trees.tpa, 1:s.trees.n), 0f0)
         svs_tdel!(s, 1f-5)
+        dbg_vols_del!(s, 1f-5)
         comcup!(s.trees; onmove = _record_move_hook(s))
         s.control.no_tripling = true
         return true

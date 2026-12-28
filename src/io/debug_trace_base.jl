@@ -13,6 +13,13 @@ function dbg_wk4_cuts!(s)
     x[:wk4_cuts] = k; dbg_wk4!(s, _ -> 0f0, 3000)
     return
 end
+"The stand of a restart file is a new object: what the first call of CUTS in this cycle left is still its own."
+function dbg_cuts_rekey!(s)
+    x = dbg_saved(s); k = (objectid(s), dbg_icyc(s)); w = get(x, :wk4_cuts, nothing); c = get(x, :cuts, nothing)
+    (w !== nothing && w[2] == k[2]) && (x[:wk4_cuts] = k)
+    (c isa DbgCuts && c.key[2] == k[2]) && (c.key = k)
+    return
+end
 # TREDEL after a cut: TREMOV swaps WK3 of the two records (tremov.f:96, :150), and WK4 is WK3 (grincr.f:306-308).
 _dbg_wk4_hook(s, h) = (iv, ir) -> (h === nothing || h(iv, ir); w = dbg_wk4(s); x = w[iv]; w[iv] = w[ir]; w[ir] = x; nothing)
 dbg_wk4_new!(s, n0::Int) = (w = dbg_wk4(s); w === nothing || (for i in n0+1:s.trees.n; w[i] = s.trees.htimlt[i]; end); nothing)
@@ -225,6 +232,7 @@ end
 "The SDICAL, SDICLS pair of GRINCR; `after`: behind CUTS (grincr.f:332-338), else ahead of it (:235-248)."
 function dbg_grincr_sdi!(s, after::Bool)
     dbg_any(s) || return
+    (after && pop!(dbg_saved(s), :sdi_after, false)::Bool) && return       # written at stop point 3 or 4
     k0 = dbg_sec!(s, after ? :dense_cut : :sdical); v = (_mrep(s).dbstk::DbStack).sdi; h = dbg_head(s); n = dbg_icyc(s)
     (h && !after && ppe_link(s) !== nothing) && rpt(s, "(' IN GRINCR, IPH=',I3)", ppe_phase(s))
     after || dbg_silfty!(s)
@@ -419,7 +427,8 @@ function dbg_fortyp!(s)
     dbg_stkval!(s)
     c0 = s.control.cycle; ls = n == 0
     compute_forest_type!(s; trace = F, ls)
-    F && rptl(s, " IN FORTYP_10: FIATYP,SDIFIA,", "ISZCL,ISTCL,IIFORTP = ", Float32(p.forest_type), 0f0, p.size_class, p.stocking_class, ls ? p.forest_type : p.inv_forest_type)
+    F && rptl(s, " IN FORTYP_10: FIATYP,SDIFIA,", "ISZCL,ISTCL,IIFORTP = ", Float32(p.forest_type), 0f0, p.size_class, p.stocking_class,
+              ls ? (delete!(dbg_saved(s), :iifortp); p.forest_type) : get(dbg_saved(s), :iifortp, p.inv_forest_type))
     dbg_saved(s)[:ifortp] = p.forest_type
     p.forest_type, p.size_class, p.stocking_class = keep[1:3]; keep[4] || delete!(m.e, :fortyp)
     return

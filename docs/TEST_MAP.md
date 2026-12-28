@@ -20,6 +20,7 @@ What the last column says:
 | Arguments, questions for file names, exit status, names of the output files | api/session.jl `fvsSetCmdLine`, `_filopn!`, `fvs_main` | test_cmdline.jl: command \* | compares with live |
 | Stop points 1 to 7 and -1, restart file | api/session.jl; io/summary.jl `sum_part1!` to `sum_part7!`; engine/simulate.jl `KeyRun` | test_cmdline.jl: stop \* | compares with live |
 | Pause without a file, a stand read twice, a wrong restart file | api/session.jl | test_cmdline.jl: the session | compares with the run without a stop |
+| DEBUG text of runs that stop and go on | io/debug_trace.jl `dbg_stop!`, `dbg_resume!`, `dbg_restored!` | test_debug_stop.jl | compares with live |
 | SCREEN | io/report_screen.jl | test_cmdline.jl: run of \* | compares with live |
 | Attributes of trees, species, fuels, SVS objects and the event monitor; units; faults | api/attributes.jl | test_api.jl: get_a, get_f, misc, set_\* | compares with the Fortran library |
 | Trees and activities added by the caller, fvsCutNow | api/attributes.jl; engine/ppe_external.jl | test_api.jl: add_trees, activities, cut_now, cut_then | compares with the Fortran library |
@@ -29,7 +30,7 @@ What the last column says:
 
 | Item | Source | Test | How it protects |
 |---|---|---|---|
-| Page heading, comments, STOP, the 55 error messages | io/main_report.jl `rpt`; io/errgro.jl | test_report.jl: all cases; test_errgro_fatal.jl; test_forkod_fvs03.jl; test_exitstatus.jl | compares with live |
+| Page heading, comments, STOP, the 55 error messages | io/main_report.jl `rpt`; io/errgro.jl; io/report_fire.jl (FOFEM's message) | test_report.jl: all cases; test_errgro_fatal.jl; test_forkod_fvs03.jl; test_exitstatus.jl | compares with live |
 | Options selected by input: base and DATABASE keywords | io/echo_base.jl `echo_card!` | unit/test_report_echo_base.jl; test_report.jl | compares with live |
 | Options selected by input: ESTAB, FMIN, RDIN, MISTOE, COVER, CLIMATE, ECON, ORGANON, insects, blister rust | io/echo_extensions.jl; engine/keyword_dispatch.jl | unit/test_report_echo_extensions.jl; test_report.jl | compares with live |
 | Options selected by default | io/echo_base.jl `rpt_default1`, `rpt_default2` | unit/test_report_echo_base.jl; test_report.jl | compares with live |

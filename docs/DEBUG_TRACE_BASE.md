@@ -18,6 +18,9 @@ to the first cycle. With `INITRE` in the list every card that is read is dumped 
 with DEBUG off and are not dumped (dbsin.f:61). A second name decides for the blocks of ESTAB (ESIN), COVER (CVIN), the root disease model (RDIN),
 blister rust (BRIN) and mistletoe (MISIN).
 
+A run stopped with `--stoppoint` writes the text up to the stop, a run with `--restart` the text from there on. test_debug_stop.jl compares both with FVSsn_up and FVSie_up at the stop points. After the
+restart FVS prints other values where its file does not hold the state (FVS_SOURCE_BUGS.md, "pg/putstd.f, getstd.f"); the test names each of them.
+
 ## Routines
 
 | Routine | Files | Statements | Ported | Compared in | Not ported, why |

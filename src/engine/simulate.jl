@@ -838,7 +838,6 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
         fa_crb > -1f0 && (fa_crb = fa_crb * 0.01f0)
         fa_any = true; ffe_done!(s, a)
     end
-    nburn = length(s.fire.burn_reports)
     fmburn!(s; atemp = s.fire.atemp, wind = s.fire.swind, fmois = Int(s.fire.fmois),
             psburn = s.fire.psburn, mortcode = Int(s.fire.mortcode),
             burnseas = Int(s.fire.burnseas), flmult = fa_mult, crburn = fa_crb,
@@ -847,25 +846,6 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
     fm = 0f0
     @inbounds for i in 1:length(pre_tpa)
         fm += (pre_tpa[i] - t.tpa[i]) * pre_cfv[i]
-    end
-    # AUTOES disturbance seam (fmcons.f:247-258): "a fire is a disturbance so the year of the fire is the year
-    # of the disturbance." When automatic tallies are on (LAUTAL), FVS's FMCONS OPADDs a TALLY (activity 427,
-    # PRMS(1)=FLOAT(IYR)) at the fire year — this forces ESNUTR to fire the disturbance regen tally (NTALLY=1)
-    # INDEPENDENTLY of any harvest removal (ONTREM/OCVREM are cut-only, so a fire alone never trips the LAUTAL
-    # removal path). Without it jl fell through to the small LINGRW ingrowth and heavily UNDER-regenerated after a
-    # fire (measured 1143093321290487 simfire: post-fire TPA 285 vs oracle 1244). FMCONS also OPADDs a BurnPrep
-    # (491, PRMS(1)=EXPOSR mineral-soil exposure) which shifts species COMPOSITION only (esetpr/burnprep); the
-    # dominant TPA effect is the 427. Gated to the AUTOES variants (IE/EM, which read 427 via ie_autoes_establish!)
-    # and to LAUTAL, mirroring FVS's IF(LAUTAL). Injected post-FMBURN, pre-ESTAB — the FMBURN→ESNUTR order FVS
-    # uses; the existing scheduled-427 path in ie_autoes_establish! then consumes it (idt=fire year sits in
-    # [year,next_year) at the fire cycle ⇒ fires exactly once, inert every other cycle). ESB1 uses est.inv_baaold
-    # (the ESFLTR-frozen inventory BA) so the post-fire tally calibrates against inventory, not the depleted BA.
-    # AK too: ak/esinit.f also defaults LAUTAL=.TRUE. and links the same fmcons.f:247-258 (FVSak_g16 644809321126144
-    # simfire: the 2026 fire's TALLY ⇒ NTALLY=1, BurnPrep 60.52% ⇒ PBURN 0.6052; jl ran the NTALLY=99 ingrowth tally).
-    # EXPOSR is that of the fire's own FMCONS (MOISTURE card, PSBURN). A fire whose fuel does not carry (FLAG(1), fmburn.f:493)
-    # never calls FMCONS, so it is no disturbance.
-    if length(s.fire.burn_reports) > nburn && s.fire.burn_reports[end].carried && _fmcons_lautal(s)
-        _fmcons_autoes!(s, yr, s.fire.exposr_last, 95)
     end
     # One-shot: drop the just-fired event (index `di`, captured before firing — no deletions in between, so
     # it is still valid) from the schedule; resync the scalars to the next pending fire so a later cycle's
@@ -1617,6 +1597,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     cup && rpt(s, "(/' IN COMCUP (TOP): ITRN,NDEL=',2I6)", ncomcup == s.trees.n ? 0 : s.trees.n, ncomcup)
     svs_tdel!(s, 1f-5)                                      # SVTDEL (tredel.f:73) of the COMCUP deletions
     _dl = _dub_stash_live(s)
+    dbg_vols_del!(s, 1f-5)
     comcup!(s.trees; onmove = _record_move_hook(s))         # COMCUP (grincr.f:391): PROB≤1E-5, after CUTS, before growth
     _bc_newsi(s) && dm_sync_rows!(s)                        # BC NISI DM rows follow the COMCUP record count (+ post-COMCUP TPROB)
     _dub_stash_trim!(s, _dl)
@@ -2310,6 +2291,17 @@ function grow_update!(s::StandState, gc::GrowCycle)
     return
 end
 
+"DENSE and CVBROW (gradd.f:192-196), ahead of ESNUTR; `dbg_stop!` calls it ahead of stop point 6, where its text belongs."
+function _grow_dense!(s::StandState, cover_on::Bool)
+    dbg_sec!(s, :dense); dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
+    dbg_sec!(s, :cvbrow)
+    cover_on && dbg_line!(s, :cvbrow, "(' CALLING CVBROW, CYCLE=',I2)", dbg_icyc(s))
+    cover_on && dbg_line!(s, :cvcnop, "(' CALLING CVCNOP, CYCLE=',I3)", dbg_icyc(s))
+    cover_on && dbg_any(s) && tr_slot!(s, :cvcnop)
+    cover_on && cover_cvbrow!(s.cover, s, stand_ba(s), stand_ccf(s))
+    return
+end
+
 "GRADD after stop point 6: establishment, DENSE, CROWN, and the bookkeeping that ends the cycle."
 function grow_establish!(s::StandState, gc::GrowCycle)
     (; fint, tripled, rd_fire_post, cover_on, crown_sdi, acc_tot, mort_tot) = gc
@@ -2325,13 +2317,8 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     # plant pool) sees them exactly like a keyword PLANT, and the .es1 summary excludes this cycle's sprouts.
     # (establish!'s own call is then a no-op: each 432 carries a `fired` guard.)
     (isempty(s.estab.addtrees) && !dbg_any(s)) || addtrees_bridge!(s, Int32(current_cycle_year(s)), round(Int, fint))
-    dbg_sec!(s, :dense); dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
     n_es0 = Int(s.trees.n)
-    dbg_sec!(s, :cvbrow)
-    cover_on && dbg_line!(s, :cvbrow, "(' CALLING CVBROW, CYCLE=',I2)", dbg_icyc(s))
-    cover_on && dbg_line!(s, :cvcnop, "(' CALLING CVCNOP, CYCLE=',I3)", dbg_icyc(s))
-    cover_on && dbg_any(s) && tr_slot!(s, :cvcnop)
-    cover_on && cover_cvbrow!(s.cover, s, stand_ba(s), stand_ccf(s))   # gradd.f:192-196: on the DENSE before ESNUTR
+    (dbg_any(s) && pop!(dbg_saved(s), :dense6, false)::Bool) || _grow_dense!(s, cover_on)
     # IE REGENT(LESTB) height growth reads RDNEXT/BANEXT = RELDEN/BA of the gradd.f:192 DENSE (regent.f:288-295 with
     # NTYR=5 ⇒ RDNEXT(1)=RELDEN): post-growth, BEFORE ESNUTR adds sprouts/AUTOES/PLANT (post-regen DENSE is :244).
     # establish! recomputes density WITH the new cohort, so snapshot it here (same pattern as BM below).

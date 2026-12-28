@@ -208,6 +208,13 @@ function _tr_pile_ops(f, s)
     try f() finally m.e[:tr_pile] = (m.e[:tr_pile][1:5]..., String(take!(m.out))); m.out = q end
     return
 end
+# The text of the activities that FMCONS adds (OPNEW, OPINCR), for its place after FMCONS's first line; without the trace of FMMAIN's
+# routines it goes to the report as it comes
+function _tr_ops_text(f, s, tr::Bool)
+    tr || (f(); return "")
+    m = _mrep(s); q = m.out; m.out = IOBuffer()
+    try f(); return String(take!(m.out)) finally m.out = q end
+end
 function _tr_fmcons(s, mois, btype::Int, icall::Int, psmoke::Float32; ops::String = "")
     dbgr(s, "FMCONS") || (print(_tr_out(s), ops); return)
     trf(s, "(' ENTERING ROUTINE FMCONS CYCLE = ',I2,' ICALL=',I2)", dbg_icyc(s), icall)
