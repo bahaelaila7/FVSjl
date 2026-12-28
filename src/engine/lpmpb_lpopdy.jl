@@ -22,6 +22,7 @@ Base.@kwdef mutable struct MpbPop
     lgo::Bool = true; pass1::Bool = true
     ta::Float32 = 0f0; by::Float32 = 0f0; p::Float32 = 0f0; sexrat::Float32 = 0.66f0
     tm::Vector{Float32} = zeros(Float32, 30)       # trees killed so far, by class
+    resist::Float32 = 0f0; fm1::Vector{Float32} = zeros(Float32, 3)                # for DEBUG
     pgr::Float32 = 0.9f0                           # MPGR
     rec::Vector{Int} = Int[]; odg::Vector{Float32} = Float32[]; npyr::Int = 0      # MPSVDG
     nlp::Int = 0; tprob::Float32 = 0f0             # ILP and TPROB, before tripling
@@ -143,6 +144,7 @@ function mpb_svdg!(s::StandState)
         t.crown_ratio[i] < LPO_PCTCO || (push!(e.rec, i); push!(e.odg, cyc == 0 ? something(_cycle1_do220_dg(s, i), t.diam_growth[i]) : t.diam_growth[i]))
     end
     e.npyr = cyc == 0 ? inventory_ifint(s) : cycle_year_at(c, cyc) - cycle_year_at(c, cyc - 1)
+    (s.mpb::MpbState).debug && rpt(s, "(/,'IN PGR - ',I4,' TREE RECS SELECTED; PCTCO=',F8.3,' NPYR=',I3)", length(e.rec), LPO_PCTCO, e.npyr)       # mpgr.f:141
     return nothing
 end
 
@@ -152,14 +154,17 @@ function mpb_mpgr!(s::StandState, prob::AbstractVector{Float32})
     e.pgr = 0.9f0
     length(e.rec) > 2 || return nothing
     scale = 10f0 / Float32(e.npyr); sump = 0f0; avrat = 0f0              # YR (blkdat.f), 10 in every variant with the model
-    for (i, g) in zip(e.rec, e.odg)
+    debug = (s.mpb::MpbState).debug
+    for (j, (i, g)) in enumerate(zip(e.rec, e.odg))
         d2 = t.dbh[i] * variant_bratio(s, t.species[i], t.dbh[i], t.height[i])
         x = d2 * d2 - g * (2f0 * d2 - g) * scale
         odg = x > 0.000001f0 ? d2 - sqrt(x) : 0f0
+        debug && rpt(s, "('J=',I4,' I=',I4,' D1=',F5.2,' D2=',F5.2,' FDG=',F4.2,' ODG=',F4.2,' PRB=',F6.3)", j, i, d2 - g, d2, t.diam_growth[i], odg, prob[i])
         odg <= 0f0 && continue
         sump = sump + prob[i]; avrat = avrat + (t.diam_growth[i] / odg * prob[i])
     end
     sump > 0f0 && (e.pgr = avrat / sump)
+    debug && rpt(s, "(/,'IN MPGR - ICYC=',I3,'; PGR=',F8.3,'; SUMP=',F8.3)", Int(s.control.cycle) + 1, e.pgr, sump)
     return nothing
 end
 
@@ -201,8 +206,9 @@ function mpb_pmslp(xx::Float32, x::Vector{Float32}, y::Vector{Float32})::Float32
     return y[end]
 end
 
-"TAFIT (tafit.f): the threshold at which a parabola through three trials reaches `y0`."
-function mpb_tafit(q::MpbinOnly, x, y, y0::Float32, tamid::Float32)::Float32
+"TAFIT (tafit.f): the threshold at which a parabola through three trials reaches `y0`. (Its X01 and X02 keep the values of the call before.)"
+function mpb_tafit(q::MpbinOnly, x, y, y0::Float32, tamid::Float32; tr::Union{Nothing,Function} = nothing)::Float32
+    d = 0f0; x1 = x2 = -999f0
     a = (y[1] - y[2]) / ((x[1] - x[3]) * (x[1] - x[2])) - (y[2] - y[3]) / ((x[2] - x[3]) * (x[1] - x[3]))
     b = (y[2] - y[3] - a * (x[2]^2 - x[3]^2)) / (x[2] - x[3])
     c = y[1] - a * x[1]^2 - b * x[1]
@@ -217,6 +223,7 @@ function mpb_tafit(q::MpbinOnly, x, y, y0::Float32, tamid::Float32)::Float32
             x0 = abs(tamid - x1) > abs(tamid - x2) ? x2 : x1
         end
     end
+    tr === nothing || tr(a, b, c, d, x0, x0, x1, x2)
     return min(max(x0, q.tamin), q.tamax)
 end
 
@@ -230,7 +237,7 @@ the threshold of aggregation is first fitted: three trials of the years the epid
 function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32}, diam::Vector{Float32}, phloem::Vector{Float32};
                   snohst::Float32 = 0f0, tprob::Float32 = sum(class), elev::Float32 = 0f0, iy0::Int = 0, ifint::Int = 10, last::Bool = true)
     q = m.kw; e = m.pop; nc = length(class); ng = q.ng; ninc = q.incrs + 1; dst = q.dst
-    w(f, l...) = ins_w(s, m.out, m.debug, f, l...)
+    w(f, l...) = ins_w(s, m.out, m.debug, f, l...); db = m.debug && rpt_on(s)
     yrs(n, i, x0) = haskey(q.yr, n) ? q.yr[n][i] : x0
     lps = !isdisjoint(q.on, (2, 36, 37)); ldc = !isdisjoint(q.on, (3, 38)); lagg = 7 in q.on; lrep = 8 in q.on
     efelev = mpb_efelev(elev); eflat = mpb_eflat(m.forlat)
@@ -240,6 +247,10 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
         e.lgo = q.nepiyr <= 0; e.pass1 = true
         e.lgo || (tamid = (q.tamin + q.tamax) / 2f0; w("(//,'SADLPP = ',F10.2)", e.sadlpp))
     end
+    if start && db                                                  # mpbmod.f:164-172
+        w("(//,'EFELEV = ',F4.2,'  EFLAT = ',F4.2)", efelev, eflat)
+        w("(//,'SWITCHES:   LAGG     LPS     LDC     LREP    MPBGRF',/,T7,5L8)", lagg, lps, ldc, lrep, graph && e.lgo)
+    end
     trees = copy(class); agg = zeros(Float32, nc, ninc); ad = zeros(Float32, ninc); amp = zeros(Float32, ninc)
     exodus = Float32[1f0 - fexp(-LPO_CE * dst[g] * dst[g] / (q.excon * LPO_SQFTPA)) for g in 1:ng]
     sexdbh = Float32[0.918f0 - 0.0168f0 * d for d in diam]; efphlm = Float32[max(16.67f0 * x - 0.667f0, 0f0) for x in phloem]
@@ -247,7 +258,7 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
         plotting = graph && e.lgo
         if start
             e.yr = 0; e.sexrat = 0.66f0; sscum = e.lgo ? e.sadlpp : 0f0
-            e.by = q.strbug; e.p = q.strp; fill!(e.tm, 0f0)
+            e.by = q.strbug; e.p = q.strp; fill!(e.tm, 0f0); fill!(e.fm1, 0f0)
             if plotting
                 e.plot = mpb_plot(ng)
                 pt_int!(e.plot, 0, Float32(iy0), Float32[0, 0, e.by, 0, 0, 0, e.sexrat, e.p, 0, 0])
@@ -260,16 +271,25 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
                 resist = mpb_pmslp(e.pgr, LPO_PGRX, LPO_TAY)
                 e.ta = min(max(resist, q.tamin), q.tamax)
             end
+            e.resist = resist
             w("(/,'PERIODIC GROWTH RATIO = ',F5.3,' RESIST = ',F5.2,'  THRESHOLD OF AGGREGATION = ',F5.2,/)", e.pgr, resist, e.ta)
         end
         copyto!(trees, class); os = 0f0
         for i in 1:nc; os = os + surf[i] * trees[i]; end
         e.lgo && (os = os + e.sadlpp)
-        if e.lgo
+        if db                                                       # mpbmod.f:246
+            w("(//,'PHLOEM = ',20F6.3)", phloem...); w("(//,'EFPHLM = ',20F6.3)", efphlm...); w("(//,'SEXDBH = ',20F6.3)", sexdbh...)
+        end
+        if e.lgo || db
             e.yr > 0 && w("(//,40('*'),10X,'STAND HAS BEEN UPDATED',10X,40('*'),//)")
             w("(   T9,'DIAMETER CLASSES',5(T2,'ID',T40,10F9.2,/))", diam...)
             w("(//,T9,'SURFACE AREA/TREE',5(T2,'IS',T40,10F9.2,/))", surf...)
             w("(//,T9,'TREES/ACRE',5(T2,'IT',T40,10F9.2,/))", trees...)
+            if db
+                w("(//,'IE',T9,'EXODUS(',I1,') =',F8.5,';  FM1(',I1,') =',F8.5)", (x for g in 1:ng for x in (g, exodus[g], g, e.fm1[g]))...)
+                ng > 1 && w("(/,'%  **NOTE -- IN THE % LOSS TABLES BELOW, THE PROPORTION OF THE WHOLE POPULATION REPRESENTED',/,'%    BY EACH " *
+                            "GENOTYPE IS GIVEN IN THE ''EMERGENCE'' COLUMN.  ALL OTHER VALUES ARE % WITHIN A GENOTYPE.')")
+            end
         end
         while true                                                  # label 55: one year
             icalyr = iy0 + e.yr - lastyr; e.yr += 1; y = e.yr
@@ -277,7 +297,9 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
             geno = ng == 3 ? (p * p, 2f0 * p * pq, pq * pq) : (p, pq, 0f0)
             lagg && (e.by = e.by + e.by * yrs(7, y, 0.9f0))
             by = e.by; teb = ntuple(g -> by * geno[g], 3)
-            y == 1 && e.lgo && w("(//,'   YEAR ')")
+            ((y == 1 && e.lgo) || db) && w("(//,'   YEAR ')")
+            db && w("('         INC   PIONEER     EFFECTIVE   LIVE (E1)   DEAD AND    AGG. (E3)  AMPLITUDE     # AGG.     RHO3      FM3''S:',/," *
+                    "16X,'DENSITY',2('     SURFACE'),'   NON-HOST SUR  SURFACE',/)")
             bold = zeros(Float32, 3); b3sum = zeros(Float32, 3); anex = zeros(Float32, 3); anfml = zeros(Float32, 3, 3)
             tkyr = zeros(Float32, nc); tb1 = 0f0; te1 = 0f0; cem = 0.0; tb1g = zeros(Float32, 3)
             sprayed(i) = lps && diam[i] >= yrs(36, y, 10f0); found = yrs(2, y, 0f0); spkill = yrs(37, y, 0f0)
@@ -306,6 +328,7 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
                     fm(k) = (x = -LPO_CF[k] * 2f0 * sqrt(rho[k]) * dst[g] * dst[g] / dst[1]; x > -80f0 ? fexp(x) : 0f0)
                     b1 = b0 * e1 / effs; b2 = b0 * e2 / effs; b3 = b0 * ef3 / effs
                     f1 = b1 * fm(1); f2 = b2 * fm(2); f3 = b3 * fm(3)
+                    db && (e.fm1[g] = fm(1))
                     b1 = b1 - f1; b2 = b2 - f2; b3 = b3 - f3
                     lps && (b1 = b1 * (1f0 - pspe1 * spkill); b3 = b3 * (1f0 - pspe3 * spkill))
                     bold[g] = b1 + b2; b1inc = b1inc + b1; b3inc = b3inc + b3; b3sum[g] = b3sum[g] + b3
@@ -352,7 +375,8 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
             aden = ss > 0f0 ? batk / ss : 0f0; eden = ss > 0f0 ? byt / ss : 0f0
             earat = batk > 0f0 ? nby / batk : 0f0; apd = tb1 / te1
             plotting && pt_int!(e.plot, ninc, Float32(icalyr), Float32[ss, yrs(16, y, 0f0), nby, apd, aden, eden, e.sexrat, e.p, 0, 0])
-            if e.lgo
+            db && w("(//,T3,I5,T10, 'DIAMETER CLASSES',5(T2,'DC',T40,10F9.2,/))", icalyr, diam...)
+            if e.lgo || db
                 sum3(v) = (x = 0f0; for g in 1:ng; x = x + v[g]; end; x)
                 pct(v, b) = abs(b) >= 1f-30 ? 100f0 * v / b : 0f0   # PERCNT
                 f(tag) = "(//,T3,I5,T10, '" * tag[1] * "',5(T2,'" * tag[2] * "',T40,10F9.2,/))"
@@ -371,6 +395,8 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
                 w("('S ',I5,T9,'SURFACE KILLED =',F10.2,';','  CUMULATIVE SURFACE KILLED =',F10.2,';','  OFFSPRING =',F10.2,';','  NEXT P =',F8.5" *
                   ",/,'D ',I5,T9,'ATTACK DENSITY =',F8.4,';',' EMERGENCE DENSITY =',F8.3,';',' EMERGENCE/ATTACK =',F8.3,';'," *
                   "' PIONEER DENSITY =',F12.8)", icalyr, ss, sscum, nby, e.p, icalyr, aden, eden, earat, apd)
+            end
+            if e.lgo
                 tmmpb = 0f0; for i in 1:nc; tmmpb = tmmpb + e.tm[i]; end
                 w("('MPBTPAK=',F7.1)", tmmpb)
                 if !(nby >= 1f0 && e.yr < m.mpmxyr)
@@ -388,9 +414,12 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
         if ntry < 3
             xt[ntry] = e.ta; yt[ntry] = sscum
             e.ta = ntry == 1 ? (xt[1] < q.tamin + q.tatol ? tamid : q.tamin) : (xt[1] > q.tamax - q.tatol ? tamid : q.tamax)
+            db && w("(/,100('*'),//,'RESIST = ',F5.2,'  TA = ',5F5.2)", e.resist, e.ta)
         else
             xt[3] = e.ta; yt[3] = sscum
-            e.ta = mpb_tafit(q, xt, yt, e.sadlpp, tamid); e.lgo = true
+            e.ta = mpb_tafit(q, xt, yt, e.sadlpp, tamid; tr = !db ? nothing : (x...) ->
+                             w("(//,'A,B,C,DISCRM =',1P4G12.4,'  XAVE,X0,X01,X02 =',4G12.4)", x...)); e.lgo = true
+            db && w("(/,100('*'),//,'RESIST = ',F5.2,'  TA = ',5F5.2)", e.resist, e.ta)
         end
     end
 end
@@ -406,13 +435,17 @@ function mpb_drv!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
     lp = insect_sp_records(s, mpb_idxlp(s.variant))
     xpt = zeros(Float32, t.n)
     for i in lp; xpt[i] = mpb_phloem_xpt(t.dbh[i], t.diam_growth[i], t.height[i]); end
+    m.debug && rpt(s, "('CALLING GARBEL (LP)')")
     cl, diam, phloem, lo, hi = garbel!(lp, prob, (t.dbh, xpt), (m.kw.better[1], m.kw.better[2]), min(e.nlp, Int(m.nclass)), 0.5f0)
     e.yr == 0 && mpb_head!(s, m)
-    y0 = cycle_year_at(c, cyc)
+    y0 = cycle_year_at(c, cyc); surf = Float32[mpb_surflp(d) for d in diam]; sno = mpb_snohst(s, prob)
+    m.debug && rpt(s, "(/,'SNOHST (TOTAL NON-LPP SURFACE AREA TO 5 INCH TOPS) ',E14.7,//,'LPP SURFACE AREA BY CLASS . . .',//,3(10E13.3,/))",
+                   sno, surf...)                                                                                        # surfce.f:114
     # mpbmod.f:154's default for an elevation of 0 never applies: STDINFO and the database take positive values only, and every variant sets one
-    left, tmmpb = mpb_mod!(s, m, cl, Float32[mpb_surflp(d) for d in diam], diam, phloem; snohst = mpb_snohst(s, prob), tprob = e.tprob,
+    left, tmmpb = mpb_mod!(s, m, cl, surf, diam, phloem; snohst = sno, tprob = e.tprob,
                            elev = s.plot.elevation, iy0 = y0, ifint = cycle_year_at(c, cyc + 1) - y0, last = cyc + 1 >= _op_ncyc(s))
     e.yr > 0 && (m.out.work[cyc+2] = true)
+    m.debug && rpt(s, "(/,'SURVIV . . .',//,3(10E13.3,/))", (left[k] / cl[k] for k in eachindex(cl))...)
     for k in eachindex(cl)
         dead = 1f0 - left[k] / cl[k]
         for i in view(lp, lo[k]:hi[k])
@@ -421,6 +454,7 @@ function mpb_drv!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
             prob[i] - wk2[i] < 1f-6 && (wk2[i] = prob[i] - 1f-6)
         end
     end
+    m.debug && rpt(s, "(//,'MPBYR = ',I3,' MPBGRF = ',L2)", e.yr, m.kw.graph)
     e.yr > 0 || !m.kw.graph || mpb_plot_report!(s, m)
     return tmmpb
 end

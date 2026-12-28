@@ -43,6 +43,7 @@ function ppe_bmsdit!(c, bm, i::Int, s, miy1::Int, hostf)
         _, jyr, pr = op_get(s, n)
         c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + pr[1]), max(trunc(Int, pr[2]), 1)); op_done!(s, n, jyr)
     end
+    _bmt(c, "(' IN BMSDIT: ISTND=',I4,'; IBMSTD=',I4,'; TOT BAH=',F10.3,'; TOT BANH=',F10.4)", i, ib, bm[ib].bah[WWPB_NSCL+1], bm[ib].banh[WWPB_NSCL+1])
     return ord
 end
 "The host test of bmsdit.f and bmkill.f (HSPEC, PBSPEC)."
@@ -71,11 +72,13 @@ function ppe_bmsetp!(P::PpeRun)
     end
     b = P.wctx::PpeBeetle; c = b.ctx
     c.stdids = ids; c.miy = copy(P.miy); c.micyc = P.micyc
+    c.tr = P.wwpb.lbmdeb ? (a...) -> pw(P, a...) : nothing
     bmsetp!(c, b.bm)
     if c.cancelled
         pw(P, "(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
               "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')", P.miy[P.micyc-1])
         rcdset!(P.ms, 2)
+        _bmt_setp(c)
     end
     _wwpb_w!(c)
     return
@@ -118,6 +121,7 @@ function ppe_interact!(P::PpeRun)
         haskey(t.hv, :cycle) || continue
         P.istnd = ist; ppe_getstd!(P, t)
         _ppe_note_stand(P, k, t, 2; mode = md)
+        P.pdebug && pw(P, "(/' IN MAIN, PHASE 2; IPMODI=',I2,'; LEORUN=',L2,'; ISTND=',I6)", md, P.leorun, ist)
         x = pop!(t.hv, :cycle)::PpeCycleTask
         put!(x.go, nothing); fetch(x.task)
         P.hv.lhvall && hvfxlb!(P, ist)

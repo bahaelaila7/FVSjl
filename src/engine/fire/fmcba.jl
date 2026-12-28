@@ -57,6 +57,7 @@ function fmcba_stfuel(s::StandState, deffuel; rank::Integer = -1)
         if p[1] >= 0f0 && p[2] >= 0f0
             photo = get(_PHOTO, (Int(p[1]), Int(p[2])), nothing)      # FMPHOTOVAL(NINT(PRMS(1)), NINT(PRMS(2)))
             fv1 = -1f0
+            dbgr(s, "FMPHOTOVAL") && _tr_fmphotoval(s, Int(p[1]), Int(p[2]), photo)
             if photo !== nothing
                 @inbounds for i in 1:11
                     photo[1][i] >= 0f0 && (hard[i] = photo[1][i])
@@ -282,6 +283,8 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # year (SN 75, NE 1, CS 48, LS 3 red pine — fmcba.f "COVTYP.EQ.0" block), else keeps the previous
     # cover type (OLDCOVTYP). The default is a SPECIES index feeding DKRCLS/FULIVI; the hardcoded 75 was
     # SN-only and indexed a 0 decay-class on LS (dkr_cls[75]=0) ⇒ an @inbounds OOB write in the cwd fill.
+    tr = dbg_any(s) && _tr_on(s) && dbg(s, "FMCBA"); east = _tr_east(s.variant)
+    tr && east && trl(s, "PERCOV = ", (1f0 - fexp(-totcra / 43560f0)) * 100f0)       # {cs,ls,ne,sn}/fmcba.f, before the warning
     if covtyp == 0
         # fmcba.f "NO INITIAL BASAL AREA" (IYR = IY(1): jl's first FMCBA has no previous cover type) ⇒ RCDSET(2,.TRUE.)
         (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && (rcdset!(s, 2); mr_fmcba_warn!(s))
@@ -394,6 +397,11 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     s.variant isa PacificNorthwest && (fs.flive = pn_live_fuel_loading(Int(covtyp), fs.percov))  # single COVTYP (pn/fmcba.f)
     s.variant isa EastCascades && (fs.flive = ec_live_fuel_loading(Int(covtyp), fs.percov))  # single COVTYP (ec/fmcba.f)
     _ak_fm && (fs.flive = ak_live_fuel_loading(Int(covtyp), fs.percov))   # ak/fmcba.f:253-257 FULIVI/FULIVE by COVTYP
+    if tr && s.variant isa SouthCentralOregon
+        trf(s, "(' IN FMCBA, COVTYP=',I3,' STRCLS=',I3,' PERCOV=',F6.3,' FCC=',I3,' FLIVE=',2F6.3)", covtyp, _issx, fs.percov, so_fcc_model(Int(covtyp), _issx, _logmod), fs.flive...)
+    elseif tr && !east
+        trf(s, "(' IN FMCBA, COVTYP=',I3,' PERCOV=',F6.2,' FLIVE(1&2)=',2F6.3)", covtyp, fs.percov, fs.flive...)
+    end
 
     # dead fuels: loaded once (first FFE year), distributed into decay classes by the species BA share
     # (fmcba.f:375-393). The "hard" (J=2) column comes from ffe_dead_fuel_loading; the "soft" (J=1) column

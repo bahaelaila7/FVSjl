@@ -124,6 +124,28 @@ _fm_dbhmin(s::StandState, sp::Int)::Float32 =
     (s.control.merch_init && sp <= length(s.control.sp_dbh_min)) ? s.control.sp_dbh_min[sp] :
     Float32(coef_col(s.coef, :dbh_min)[sp])
 
+# Does {v}/fmcrow.f give the species to FMCROWE (the eastern crown equations)? NC and KT send every species to FMCROWW.
+function _ffe_uses_fmcrowe(s::StandState, sp::Integer)::Bool
+    (s.variant isa Klamath || s.variant isa Kootenai) && return false
+    s.variant isa Union{Southern,CentralStates,LakeStates,Northeast,Ontario} && return true
+    return (s.variant isa CentralRockies ? _cr_uses_fmcrowe(sp) :
+          s.variant isa BritishColumbia ? _bc_uses_fmcrowe(sp) :
+          s.variant isa InlandEmpire ? _ie_uses_fmcrowe(sp) :
+          s.variant isa EasternMontana ? _em_uses_fmcrowe(sp) :
+          s.variant isa CentralIdaho ? _ci_uses_fmcrowe(sp) :
+          s.variant isa Teton ? _tt_uses_fmcrowe(sp) :
+          s.variant isa Utah ? _ut_uses_fmcrowe(sp) :
+          s.variant isa SoutheastAlaska ? _ak_uses_fmcrowe(sp) :
+          s.variant isa BlueMountains ? bm_uses_fmcrowe(sp) :
+          s.variant isa WestCascades ? wc_uses_fmcrowe(sp) :
+          s.variant isa PacificNorthwest ? pn_uses_fmcrowe(sp) :
+          s.variant isa CentralCalifornia ? ca_uses_fmcrowe(sp) :
+          s.variant isa EastCascades ? ec_uses_fmcrowe(sp) :
+          s.variant isa OregonCoast ? oc_uses_fmcrowe(sp) :
+          s.variant isa Olympic ? op_uses_fmcrowe(sp) :
+          s.variant isa SouthCentralOregon ? so_uses_fmcrowe(sp) : ws_uses_fmcrowe(sp))
+end
+
 """
     crown_biomass(s, sp, d, h, ic) -> NTuple{6,Float32}
 
@@ -154,23 +176,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa InlandEmpire || s.variant isa EasternMontana ||
         s.variant isa Kootenai || s.variant isa CentralIdaho || s.variant isa SoutheastAlaska ||
         s.variant isa Teton || s.variant isa Utah || s.variant isa BritishColumbia) &&
-       ((s.variant isa Klamath || s.variant isa Kootenai) ? true :
-        !(s.variant isa CentralRockies ? _cr_uses_fmcrowe(sp) :
-          s.variant isa BritishColumbia ? _bc_uses_fmcrowe(sp) :
-          s.variant isa InlandEmpire ? _ie_uses_fmcrowe(sp) :
-          s.variant isa EasternMontana ? _em_uses_fmcrowe(sp) :
-          s.variant isa CentralIdaho ? _ci_uses_fmcrowe(sp) :
-          s.variant isa Teton ? _tt_uses_fmcrowe(sp) :
-          s.variant isa Utah ? _ut_uses_fmcrowe(sp) :
-          s.variant isa SoutheastAlaska ? _ak_uses_fmcrowe(sp) :
-          s.variant isa BlueMountains ? bm_uses_fmcrowe(sp) :
-          s.variant isa WestCascades ? wc_uses_fmcrowe(sp) :
-          s.variant isa PacificNorthwest ? pn_uses_fmcrowe(sp) :
-          s.variant isa CentralCalifornia ? ca_uses_fmcrowe(sp) :
-          s.variant isa EastCascades ? ec_uses_fmcrowe(sp) :
-          s.variant isa OregonCoast ? oc_uses_fmcrowe(sp) :
-          s.variant isa Olympic ? op_uses_fmcrowe(sp) :
-          s.variant isa SouthCentralOregon ? so_uses_fmcrowe(sp) : ws_uses_fmcrowe(sp)))
+       !_ffe_uses_fmcrowe(s, sp)
         spie = s.variant isa CentralRockies ? _cr_spie(s, sp) :
                s.variant isa InlandEmpire ? _IE_ISPMAP[sp] :
                s.variant isa EasternMontana ? _EM_ISPMAP[sp] :
@@ -243,7 +249,9 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         fol *= dx; branch *= dx                       # (bark/wood/totabv also scaled in Fortran;
     end                                               #  only fol/branch are used downstream)
     branch < 0f0 && (branch = 0f0)
-    ttopw = branch
+    ttopw = branch; bole = 0f0
+    tre = dbg_any(s) && _tr_crowe(s)
+    tre && (trl(s, "ABOUT TO CALC TOTABV"); trl(s, "D = ", d, "H = ", h, "TTOPW = ", ttopw))     # fmcrowe.f:170, :253
     # --- small unmerch trees (D < DBHMIN): add the whole-bole weight (FMSVL2) — eastern builds only ---
     # fmcrowe.f:263-266 gates this on VARACD ∈ {SN,LS,NE,CS,ON}; a western tree under DBHMIN keeps TTOPW = BRANCH.
     # (MEASURED FVSem_g16 684750664126144 2018 aspen 5.9"×31' under DBHMIN 7: TTOPW 53.1106 live, 55.7291 with the
@@ -274,7 +282,13 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         vt1 = 0.0015f0 * dx * dx * hx                 # cone vol of the actual tree
         vt2 = 0.0015f0 * dmin * dmin * hmin           # cone vol of the DBHMIN tree
         vt  = (vt / vt2) * vt1
-        ttopw += sg * vt / _FM_P2T
+        tre && _tr_fmsvol(s, Int(sp), dmin, hmin)
+        bole = sg * vt / _FM_P2T
+        ttopw += bole
+    end
+    if tre                                            # fmcrowe.f:289, :308, :309, :362
+        trl(s, "D = ", d, "H = ", h, "FOL = ", fol, "DBHMIN= ", dbhmin, "TTOPW = ", ttopw, " TEMP = ", bole)
+        trl(s, "ABOUT TO CALC PROPORTIONS"); trl(s, "SPILS = ", Int(spils), "SPIYV= ", Int(sp), "D = ", d, "C = ", cr); trl(s, "ABOUT TO CALC BOLE TIP")
     end
     mypi = 3.14159f0
     # --- size-class proportions: P1/P2/P3 (or maple F1..F4), fmcrowe.f:320-352 ---
@@ -433,6 +447,7 @@ function ffe_fmcrow!(s::StandState)
     # cr/fmcrow.f:106 runs ahead of `IF (ITRN.EQ.0) RETURN` (fmcrow.f:115): an empty Black Hills stand still sets ISPMAP(13)=25
     s.variant isa CentralRockies && _cr_fmcrow_latch!(s)
     t = s.trees; n = t.n
+    tr = dbg_any(s) && _tr_fmcrow_head(s)
     n == 0 && return s
     ord = Vector{Int32}(undef, n)
     _rdpsrt!(view(t.height, 1:n), ord)                                  # HPOINT: HT descending, identity-seeded
@@ -454,7 +469,7 @@ function ffe_fmcrow!(s::StandState)
     @inbounds for i in 1:n
         t.ffe_grow[i] < 1 && (t.ffe_grow[i] += Int32(1))
         t.ffe_grow[i] < 1 && continue
-        xv = crown_biomass(s, Int(t.species[i]), t.dbh[i], t.height[i], Int(t.crown_pct[i]); hp = hpct[i])
+        xv = tr ? _tr_fmcrow(s, i, hpct[i]) : crown_biomass(s, Int(t.species[i]), t.dbh[i], t.height[i], Int(t.crown_pct[i]); hp = hpct[i])
         for k in 1:6; t.ffe_crownw[k, i] = xv[k]; end
     end
     return s

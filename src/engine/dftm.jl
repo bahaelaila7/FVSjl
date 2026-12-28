@@ -124,6 +124,7 @@ mutable struct DftmState <: AbstractDftmState
     fbioms::Vector{Float32}      # FBIOMS, PCNEWF by record
     pcnewf::Vector{Float32}
     rseed::Float32               # RANNSEED as read
+    cnt::NTuple{2,Float32}       # CNTDF, CNTGF
     out::InsectRpt               # JODFTM, copied into the main report by TMOUT, and DFTMECHO's file
 end
 
@@ -154,7 +155,7 @@ function dftm_defaults!(variant)
         Int32[],                                # mansched_years
         Float64(DFTM_DEFAULT_SEED), DFTM_DEFAULT_SEED,     # rng_s0, rng_ss
         Tuple{Int,Int,Bool}[], zeros(Float32, MAXCYC), zeros(Int, MAXCYC), fill(false, MAXCYC),
-        false, (0, 0), Float32[], Float32[], 0f0, InsectRpt(),
+        false, (0, 0), Float32[], Float32[], 0f0, (0f0, 0f0), InsectRpt(),
     )
 end
 
@@ -923,7 +924,7 @@ FVS `DFTMOD(1, IFIN)`: run the full three-phase, ten-occasion integration over a
 the Z1COMP→10×GFCOMP→Y1COMP class loop with the DO-6 NaN/negative reset, DFOLE8 at
 the end of phases 2 & 3, and Y0COMP). `g.b0[57]` is set to ICOUNT as the Fortran does.
 """
-function dftmod!(g::DftmInteg)
+function dftmod!(g::DftmInteg; tr::Union{Nothing,Function} = nothing)
     g.kk[1] = 1; g.kk[2] = 3
     g.ic[1] = 1; g.ic[2] = g.n
     g.icount = g.ic[2] - g.ic[1] + 1
@@ -944,7 +945,9 @@ function dftmod!(g::DftmInteg)
                 _dftm_gfcomp!(g)
                 @inbounds for ix in 1:4
                     g.x1[ix] = g.x1[ix] + g.f1[ix]
-                    g.x1[ix] >= 0.0f0 || (g.x1[ix] = 0.0f0)   # NaN or negative → RESET TO 0.0
+                    g.x1[ix] >= 0.0f0 && continue
+                    tr === nothing || tr(ix, g.x1[ix], i, ic3, k3)
+                    g.x1[ix] = 0.0f0                          # NaN or negative → RESET TO 0.0
                 end
             end
             _dftm_y1comp!(g)
@@ -1189,7 +1192,15 @@ const DFTM_TMBASE = 5                     # years the model describes
 function _dftm_insert_cycle!(s::StandState, ifrom::Int, ibound::Int; inrun::Bool)
     c = s.control
     iy = vcat(Int.(c.cycle_year), 0, 0); ncyc = Int(c.ncycle_eff)
+    d = s.dftm; db = d.tmdebu && rpt_on(s); inscyc5(n) = rpt(s, "(/,' INSCYC:IY= ',20I6,/,6X,21I6)", iy[1:n]...)
+    db && inscyc5(ncyc + 1)
     (nc, _, ispot) = dftm_inscyc!(iy, ncyc, 0, ifrom, ibound)
+    if db                                                              # inscyc.f:137: IFINT is the new one only in the run
+        k = Int(c.cycle) + 1
+        rpt(s, "(' INSCYC: BEFORE RETURN:',/,' IFROM    IBOUND     ISPOT     LCHFNT     ICYC     NCYC      IFINT     LMORE',/,I5,2I10,L10,3I10,L10)",
+            ifrom, ibound, ispot, inrun, inrun ? k : 0, nc, inrun ? iy[k+1] - iy[k] : inventory_ifint(s), !inrun)
+        inscyc5(nc + 1)
+    end
     nc > MAXCYC && (errgro!(s, 19); return 0)
     if inrun
         set_cycles!(s, iy, nc)
@@ -1259,16 +1270,25 @@ end
 
 "TMOTPR (tmotpr.f) for the stand as it is now."
 function _dftm_stand_prob(s::StandState, d::DftmState)::Float32
-    p = s.plot; idf = Int(d.idfcod); igf = Int(d.igfcod); t = s.trees
+    p = s.plot; idf = Int(d.idfcod); igf = Int(d.igfcod); t = s.trees; db = d.tmdebu && rpt_on(s)
     if d.iprbmt == 1
         isempty(_dftm_go_records(s, idf)) && return 0f0
+        if db                                                          # tmotpr.f:90
+            a = mpb_lp_ccf(s, idf); b = mpb_lp_ccf(s, igf); r = p.relative_density
+            rpt(s, "(//,' SUBROUTINE TMOTPR:  ELEV     SLOPE     ASPECT    TOPO      HOST      AVCRDI    TPROB     RELDEN   RELDSP(DF)RELDSP(GF)'" *
+                   ",/,T17,10F10.4)", p.elevation, p.slope, p.aspect, d.topo, ((a + b) / r) * 100f0,
+                2f0 * sqrt((435.6f0 * (r / s.density.tprob)) / 3.141593f0), s.density.tprob, r, a, b)
+        end
         return dftm_otpr(1, d.topo, d.tmashd; elev = p.elevation, slope = p.slope, aspect = p.aspect, relden = p.relative_density,
                          reldsp3 = mpb_lp_ccf(s, idf), reldsp4 = mpb_lp_ccf(s, igf), tprob = s.density.tprob)
     end
     p.basal_area <= 0f0 && return 0f0
     pgfba = 0f0
     for i in _dftm_go_records(s, igf); pgfba = pgfba + 0.005454154f0 * t.dbh[i]^2 * t.tpa[i]; end
-    return dftm_otpr(d.iprbmt, d.topo, d.tmashd; ba = p.basal_area, pgfba = pgfba / p.basal_area)
+    pr = dftm_otpr(d.iprbmt, d.topo, d.tmashd; ba = p.basal_area, pgfba = pgfba / p.basal_area)
+    db && rpt(s, "(//,' SUBROUTINE TMOTPR:  PROTBK   IPRBMT    TOPO      TMASHD    PGFBA     BA',/,T17,F10.4,I10,4F10.4)", pr, d.iprbmt,
+              d.topo, d.tmashd, pgfba / p.basal_area, p.basal_area)
+    return pr
 end
 
 # DFTMGO comes after COMCUP (grincr.f:391), which `grow_cycle!` runs later: the records that COMCUP will delete do not count.
@@ -1284,16 +1304,18 @@ function dftm_go!(s::StandState)
     d = s.dftm; d.cyc_go = false
     c = s.control; t = s.trees; icyc = Int(c.cycle) + 1; iy = Int(c.cycle_year[icyc])
     species_sort!(s)
+    db = d.tmdebu; db && rptl(s, "*** IN SUBROUTINE DFTMGO ")
     prob = _dftm_stand_prob(s, d)
     k = something(findfirst(a -> !a[3] && a[2] == 810 && iy - 2 <= a[1] <= iy + 2, d.acts),
                   findfirst(a -> !a[3] && a[2] == 811 && iy - 2 <= a[1] <= iy + 2, d.acts), 0)          # OPGET2
     prob = prob * d.prbscl
     d.tmprb[icyc] = prob
-    k == 0 && return
+    k == 0 && return db ? rptl(s, "*** LEAVING SUBROUTINE DFTMGO;  NO OUTBREAK SCHEDULED") : nothing
     (idt, code, _) = d.acts[k]
     d.tmyrs[icyc] = idt
     done(year) = (d.acts[k] = (idt, code, true); op_dated!(s, code, idt, (), year); nothing)
     if (d.itmeth == 2 && prob <= 0.5f0) || (d.itmeth == 3 && dftm_rand!(d) >= prob)
+        db && rptl(s, "*** LEAVING SUBROUTINE DFTMGO")
         return done(-1)
     end
     count(sp) = (r = _dftm_go_records(s, sp); (length(r), foldl((x, i) -> x + t.tpa[i], r; init = 0f0)))
@@ -1302,18 +1324,19 @@ function dftm_go!(s::StandState)
     (igf, cntgf) = d.lgf ? count(Int(d.igfcod)) : (0, 0f0)
     d.lgf && (d.lgf = igf >= 1 && d.nclas[2] > 0 && cntgf >= 0.01f0)
     d.naclas = (d.ldf ? min(idf, Int(d.nclas[1])) : 0, d.lgf ? min(igf, Int(d.nclas[2])) : 0)
+    d.cnt = (cntdf, cntgf)
     go = d.ldf || d.lgf
-    if !go
-        _dftm_w(s, d, "(/,'***** WARNING:  A REQUESTED OR PREDICTED TUSSOCK MOTH OUTBREAK CAN NOT BE SIMULATED.')")
+    if !go || db
+        go || _dftm_w(s, d, "(/,'***** WARNING:  A REQUESTED OR PREDICTED TUSSOCK MOTH OUTBREAK CAN NOT BE SIMULATED.')")
         _dftm_w(s, d, "(/,'DUMP OF CONTROLING VARIABLES:',//,T14,'TREES/ACRE  NUMBER OF TREE  NUMBER OF CLASSES      T=GO',/,T29," *
                 "'RECORDS      ACTUAL    REQUESTED    F=NO GO',//' DOUGLAS FIR:',T13,F10.3,I11,2I13,L8,//,' GRAND FIR:',T13,F10.3,I11,2I13,L8)",
                 cntdf, idf, d.naclas[1], d.nclas[1], d.ldf, cntgf, igf, d.naclas[2], d.nclas[2], d.lgf)
-        return done(-1)
+        go || (_dftm_go_end(s, d, false); return done(-1))
     end
     d.tmwork[icyc] = true; d.cyc_go = true
     done(iy)
     ifint = Int(c.cycle_year[icyc+1]) - iy
-    (d.itmsch == 1 && abs(ifint - DFTM_TMBASE) <= 1) && return
+    (d.itmsch == 1 && abs(ifint - DFTM_TMBASE) <= 1) && return _dftm_go_end(s, d, true)
     ispot = _dftm_insert_cycle!(s, icyc, DFTM_TMBASE; inrun = true)
     ispot == 0 || _dftm_w(s, d, "(/'***** WARNING:  TO INSURE A',I2,' YEAR TUSSOCK MOTH CYCLE LENGTH A CYCLE WAS INSERTED AT YEAR',I5,'.')",
                           DFTM_TMBASE, c.cycle_year[ispot])
@@ -1323,6 +1346,12 @@ function dftm_go!(s::StandState)
         y = vcat(Int.(c.cycle_year), 0); deleteat!(y, icyc + 1)
         set_cycles!(s, y, Int(c.ncycle_eff) - 1)
     end
+    return _dftm_go_end(s, d, true)
+end
+"The last DEBUG lines of DFTMGO (dftmgo.f:255)."
+function _dftm_go_end(s, d::DftmState, go::Bool)
+    d.tmdebu || return
+    rpt(s, "(/,'T=SIMULATION WILL GO; F=NO GO   \" ',L1,' \"')", go); rptl(s, "*** LEAVING SUBROUTINE DFTMGO")
     return
 end
 
@@ -1382,12 +1411,14 @@ defoliation of each class, and that raises WK2 and cuts DG, HTG and, by top-kill
 function dftm_cup!(s::StandState, prob::Vector{Float32}, wk2::Vector{Float32}, fint::Float32)
     d = s.dftm; t = s.trees; c = s.control; icyc = Int(c.cycle) + 1
     ndf = d.naclas[1]; ngf = d.naclas[2]; ifin = ndf + ngf
-    dftm_outbreak_head!(s, d, icyc)
+    dftm_outbreak_head!(s, d, icyc); db = d.tmdebu && rpt_on(s)
+    db && _dftm_cup_debug(s, d, prob)
     df = d.ldf ? insect_sp_records(s, Int(d.idfcod)) : Int[]; gf = d.lgf ? insect_sp_records(s, Int(d.igfcod)) : Int[]
     recs = Vector{Vector{Int}}(undef, ifin); iz6 = Int[i <= ndf ? 1 : 2 for i in 1:ifin]
     z4 = zeros(Float32, ifin); z2 = zeros(Float32, ifin); z3 = zeros(Float32, ifin)
     for (ipt, off, nc) in ((df, 0, ndf), (gf, ndf, ngf))
         nc > 0 || continue
+        db && rpt(s, off == 0 && ipt === df ? "('CALLING GARBEL (DF)')" : "('CALLING GARBEL (GF)')")
         (z, m1, m2, lo, hi) = garbel!(ipt, prob, (d.pcnewf, d.fbioms), (d.weight[1], d.weight[2]), nc, d.tmpn1)
         for i in 1:nc
             recs[off+i] = ipt[lo[i]:hi[i]]; z4[off+i] = z[i]; z2[off+i] = m1[i]; z3[off+i] = m2[i]
@@ -1425,8 +1456,17 @@ function dftm_cup!(s::StandState, prob::Vector{Float32}, wk2::Vector{Float32}, f
         eggs = dftm_alloc_eggs!(d, iz6, jclas2, dfmean, d.dfregg[2], gfmean, d.gfregg[2])
     end
     g = dftm_integ(iz6, z2, z3, x5, x6, eggs, z4, ones(Float32, ifin), d.b0, d.r0, d.b1)
+    db && _dftm_class_debug(s, d, df, gf, recs, iz6, z4, z2, z3, x5, x6, eggs)
     dftm_punch!(s, d, g)
-    dftmod!(g); copyto!(d.b0, g.b0); copyto!(d.b1, g.b1)               # /UPPER/, /LOWER/: the next outbreak's PUNCH shows what this one leaves
+    db && rpt(s, "(//,9('*'),' CALLING DFTMOD')")
+    dftmod!(g; tr = !db ? nothing : (x...) ->
+            rpt(s, "('0X(',I1,')=',F14.6,' AT OCCASION ',I2,' FOR TREE CLASS',I3,' IN PHASE',I2/' RESET TO 0.0')", x...))
+    if db                                                              # dftmod.f:151
+        rpt(s, "('0   ***PERCENT BRANCH  DEFOLIATION FROM DFTMOD***'//'     JCLASS       IZ6   DPCENT1   DPCENT2'//)")
+        for i in 1:ifin; rpt(s, "(1X,2I10,2F10.4)", i, iz6[i], g.dpcent[i, 1], g.dpcent[i, 2]); end
+        rpt(s, "(//,9('*'),' RETURN FROM DFTMOD')")
+    end
+    copyto!(d.b0, g.b0); copyto!(d.b1, g.b1)               # /UPPER/, /LOWER/: the next outbreak's PUNCH shows what this one leaves
     itabs = zeros(Int, ifin); defol = zeros(Float32, ifin); dpm = zeros(Float32, ifin)
     for i in 1:ifin
         dpm[i] = max(g.dpcent[i, 1], g.dpcent[i, 2])

@@ -266,13 +266,17 @@ const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int
 function cuts!(s::StandState; fint::Float32 = 5f0)
     mr_op_cuts_entry!(s)
     cheapo_vols!(s, :start)
+    dbg_any(s) && _tr_fmsalv(s)                             # cuts.f:386, called in every run
     rem = _cuts!(s; fint = fint)
+    dbg_any(s) && _tr_miscpf(s)                             # cuts.f:423, for a CUTS without a due activity
     mr_op_autos!(s)
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs
     if sv isa SVSState && sv.salvtpa > 0f0
         rem.tpa <= 0f0 && svs_post_salvage!(s)
         sv.salvtpa = 0f0
+    elseif sv === nothing && dbg_any(s) && pop!(_mrep(s).e, :tr_salvtpa, 0f0)::Float32 > 0f0
+        rem.tpa <= 0f0 && svs_post_salvage!(s)
     end
     _cuts_prune!(s)                 # cuts.f:1870-2036 PRUNE, the last step of CUTS
     return rem
@@ -350,7 +354,8 @@ end
 # category-2 down wood of its species' decay class (foliage → litter 10, sizes 1-5) — CTCRWN is the pruned crown FRACTION
 # and FVS does not weight it by PROB(I) (kept) — then FMCROW recomputes CROWNW for the new crown ratios.
 function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
-    fs = s.fire
+    fs = s.fire; d = dbg_any(s) && dbg(s, "FMPRUN")
+    d && rpt(s, "(' ENTERING FMPRUN CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), _tr_lfmon(s))
     (fs === nothing || !fs.active) && return
     t = s.trees
     @inbounds for i in 1:t.n
@@ -359,6 +364,7 @@ function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
         idc = ffe_dkr_cls(s, sp); x = ctcrwn[i] * _FM_P2T
         fs.cwd[10, 2, idc] += xv[1] * x
         for isz in 1:5; fs.cwd[isz, 2, idc] += xv[isz + 1] * x; end
+        d && rpt(s, "(' I=',I4,' CTCRWN=',F5.3,' DBH=',F7.2,' ISP=',I3,' IDC=',I2,' X=',E10.4,' CROWNW=',6F9.2)", i, ctcrwn[i], t.dbh[i], sp, idc, x, xv...)
     end
     ffe_fmcrow!(s)
     return
@@ -495,6 +501,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # SETPTHIN sets it in activity order (pass 2); ITHNPN/ITHNPA persist across cycles in s.control (CONTRL).
     pst = _PtState(0, false, false, 0, 0)
     _miscpf!(s, yr, ce)                                     # cuts.f:423 CALL MISCPF(PRFMIS)
+    dbg_any(s) && _tr_miscpf(s)
     # PASS 2 — cut METHODS.
     rem = _NO_REMOVAL
     applied = false
@@ -580,7 +587,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         (cl_armed && tcut_pos) && _cutlist_capture!(s)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
         (al_armed && tcut_pos) && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
-        (s.svs === nothing || !tcut_pos) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
+        (!tcut_pos || (s.svs === nothing && !dbg_any(s))) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         tcut_pos && cheapo_vols!(s, :cut)                    # ECREMS (cuts.f:1759)
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         # cuts.f:1535: with TCUT ≤ 0 CUTS leaves before PCTILE and DIST (a DIST would use up IFST = 1 and take its sample

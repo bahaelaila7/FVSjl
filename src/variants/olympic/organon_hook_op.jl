@@ -176,6 +176,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     cur_year = current_cycle_year(s)
     s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(cur_year) + sfint / 2f0)
+    dbg_any(s) && _tr_clgmult(s, Float32(cur_year) + Float32(sfint) / 2f0, cw)
     _misdg = _dm_effects_on(s)                      # dwarf mistletoe DG loss (misdgf.f, START-of-cycle DMR)
     _mmaxsp = _mis_tables(s.variant)[4]
     _mdgp = _misdg ? _mis_dgp(s) : _mis_tables(s.variant)[2]   # misdgf.f:98-148 MISTGMOD folded at the cycle's first MISDGF
@@ -192,7 +193,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
         dds = fexp(wk2[i] + xdgrow)
         cw === nothing || (dds *= cw[i])
         dg = sqrt(dib * dib + dds) - dib
-        _misdg && (dg *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))   # op/dgdriv.f:550 MISDGF before DGBND
+        _misdg && (dg *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))   # op/dgdriv.f:550 MISDGF before DGBND
         t.diam_growth[i] = wc_dgbnd(sp, d, dg, sizcap[sp, 1], sizcap[sp, 3])   # op links wc/dgbnd.f
     end
     D && dbg_organon_dgdriv_end!(s, view(t.dbh, 1:n), view(t.height, 1:n), Float32[wk2[i] for i in 1:n], Float32[t.diam_growth[i] for i in 1:n], cw, sfint)

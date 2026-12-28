@@ -14,7 +14,7 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 |---|---|---|---|
 | REWIND | rewind a data set | `ppe_keywords.jl` `_ppk("REWIND")` | test_ppe_landscape_runs: t1 |
 | ADDSTAND | read one stand; field 1 = number of automatic replications | `ppe_begin!`, `ppe_pparps!` | test_ppe_landscape_runs: all; replications q3 |
-| DEBUG / NODEBUG | PPE debug text on / off; field 1 = unit of the report | `ppe_keywords.jl` `_ppk("DEBUG")` | test_ppe_landscape_runs: q9 (the trace itself is not written) |
+| DEBUG / NODEBUG | PPE debug text on / off; field 1 = unit of the report | `ppe_keywords.jl` `_ppk("DEBUG")` | test_ppe_landscape_runs: q9; the trace: test_debug_trace_extensions |
 | PROJECT | run the master cycles | `ppe_main!` | test_ppe_landscape_runs: all |
 | MSTRINT | length of a master cycle or of all | `ppe_keywords.jl` `_ppk("MSTRINT")` | test_ppe_landscape_runs: all |
 | MSTRCYCS | number of master cycles | `ppe_keywords.jl` `_ppk("MSTRCYCS")` | test_ppe_landscape_runs: all |
@@ -239,7 +239,7 @@ so are, but for ECON and climate, the summary and composite tables without their
 
 ## What differs from the program of 2014
 
-- The DEBUG keyword is read and reported, but the trace text is not written.
+- The DEBUG keyword writes the trace text of the landscape routines; what is left out is listed in [DEBUG_TRACE_EXTENSIONS.md](DEBUG_TRACE_EXTENSIONS.md).
 - PAUSE writes a file in FVSjl's own format; it cannot be read by the program of 2014, nor the other way round.
 - Stand growth, volumes, fire and root disease are those of today's FVS.
 - The layout of the tree lists (`.trl`, `.fst`) is that of today's FVS. Which lists there are, their order, stand numbers and trees are those of 2014, the cut lists of the

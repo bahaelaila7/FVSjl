@@ -998,6 +998,7 @@ function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
     (m == Int32(5) || m == Int32(8)) && return ocfvol_r9(s, sp, d, h)
     lg = fmsvol_legacy(s, sp, d, h)                       # any other non-NVEL METHC: ls/cfvol.f ⇒ 0 (legacy_vol.jl)
     lg === nothing || return lg[1], lg[2]
+    d < 1f0 && return 0f0, 0f0                                                       # volinit.f:168
     fias = strip(string(s.coef.code_fia[sp])); fia = isempty(fias) ? 0 : parse(Int, fias)
     scfmind = md.sp_scf_dbhmin[sp]; topd = md.sp_top_diam[sp]
     ovc = _voleqnum_ov(md.voleq_cf, sp)                   # VOLEQNUM's cubic equation

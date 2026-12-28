@@ -207,6 +207,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     # oc/dgdriv.f:463 CALL CLGMULT(WK4) ⇒ :536 DDS=EXP(WK2+XDGROW)·WK4 for EVERY tree (ORGANON-folded or native).
     s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(current_cycle_year(s)) + fint / 2f0)
+    dbg_any(s) && _tr_clgmult(s, Float32(current_cycle_year(s)) + Float32(fint) / 2f0, cw)
     _misdg = _dm_effects_on(s)                       # oc/dgdriv.f:562 MISDGF (misintoc.f DGPDMR)
     _mmaxsp = _mis_tables(s.variant)[4]
     _mdgp = _misdg ? _mis_dgp(s) : _mis_tables(s.variant)[2]   # misdgf.f:98-148 MISTGMOD folded at the cycle's first MISDGF
@@ -231,7 +232,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         # mistletoe, START-of-cycle DMR), then DGBND (oc/dgbnd.f: the SIZCAP cap only, no DGMAX envelope).
         xdgrow = flog(active_multiplier(s.control, :bai, sp, current_cycle_year(s)))
         dg = oc_organon_dg(sp, d0, dds + xdgrow, cw === nothing ? 1f0 : cw[i])
-        _misdg && (dg *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
+        _misdg && (dg *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
         if (d0 + dg) > sizcap[sp, 1] && sizcap[sp, 3] < 1.5f0
             dg = sizcap[sp, 1] - d0
             dg < 0.01f0 && (dg = 0.01f0)
@@ -421,6 +422,7 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     end
     # Climate-FVS mortality (oc/morts.f:801 CALL CLMORTS, after the base kill WK2, before FIXMORT): CLMORTS
     # MAX-combines each record's climate rate into WK2 against the PRE-mortality PROB.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     # FIXMORT (oc/morts.f:808), after ORGANON's kill as after FVS's own, on the pre-UPDATE DBH

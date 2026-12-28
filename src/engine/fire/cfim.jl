@@ -533,6 +533,7 @@ MtoFT although FMBURN and FMPOFL go on with it as Btu/ft/min, the flame HEIGHT (
 flag (any fuel model) and the rate of spread (ft/min).
 """
 function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcbh::Integer, avh::Float32, atemp::Float32)
+    dbgr(s, "FMCFIM") && trf(s, "(' FMCFIM cycle=',i2,' iyr=',i5)", dbg_icyc(s), Int(current_cycle_year(s)))
     c = s.control.cfim; p = c.input
     mtoft = 3.28084f0; fttom = 0.3048f0
     p[6] = 600f0; p[18] = 18600f0
@@ -569,17 +570,17 @@ the crown fire's intensity from the surface fuel burned (`fuel` = CFIM_INPUT(25)
 fire. Only the text report prints it.
 """
 function fmcanc(cbd::Float32, canburn::Integer, ros::Float32, fwind::Float32, m1::Float32; fuel::Float32 = 0f0, tcload::Float32 = 0f0)
-    (cbd <= 0f0 || canburn == 0) && return (; cftype = "SURFACE", crburn = 0f0, rfinal = ros, fcls = 0)
+    (cbd <= 0f0 || canburn == 0) && return (; cftype = "SURFACE", crburn = 0f0, rfinal = ros, fcls = 0, cac = 0f0, crosa = 0f0)
     mwind = fwind * 1.609f0 * 1000f0 / (60f0 * 60f0)
     ccr = 3f0 / cbd
     crosa = 11.021f0 * fpow(mwind * 3.6f0, 0.8966f0) * fpow(cbd, 0.1901f0) * fexp(-0.1714f0 * m1)
     cac = crosa / ccr
     ta2kgm2 = (0.90718f0 / 0.4046945f0) * (1000f0 / 10000f0)
     cls(rate, crb) = (x = 300f0 * rate * (fuel + tcload * ta2kgm2 * crb); x < 10f0 ? 1 : x < 500f0 ? 2 : x < 2000f0 ? 3 : x < 4000f0 ? 4 : x < 10000f0 ? 5 : 6)
-    cac > 1f0 && return (; cftype = "ACTIVE", crburn = 1f0, rfinal = crosa * 3.28084f0, fcls = cls(crosa, 1f0))
+    cac > 1f0 && return (; cftype = "ACTIVE", crburn = 1f0, rfinal = crosa * 3.28084f0, fcls = cls(crosa, 1f0), cac, crosa)
     rosp = crosa * fexp(-cac)
     cfb = 1f0 - fexp(-0.23f0 * (crosa - (ros * 0.3048f0)))
-    return (; cftype = "PASSIVE", crburn = cfb, rfinal = rosp * 3.28084f0, fcls = cls(rosp, cfb))
+    return (; cftype = "PASSIVE", crburn = cfb, rfinal = rosp * 3.28084f0, fcls = cls(rosp, cfb), cac, crosa)
 end
 
 "The Canadian buildup index of FMCONS from the duff moisture and the drought code."

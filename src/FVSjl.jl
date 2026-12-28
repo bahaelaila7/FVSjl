@@ -513,6 +513,14 @@ include("io/debug_findag.jl")             # ... of FINDAG, HTCALC, FNDAG, POTHTG
 include("io/debug_growth.jl")             # ... of DGF, DGDRIV, HTGF: shared helpers
 include("io/debug_nvel.jl")               # ... what one VOLINIT call returns
 include("io/debug_volume.jl")             # ... of VOLS, FVSVOL and the volume equations
+include("io/debug_trace_ext.jl")          # DEBUG: replay for the extensions
+include("io/debug_trace_fire.jl")         # DEBUG: the trace of the fire model
+include("io/debug_trace_clim.jl")         # DEBUG: the trace of Climate-FVS
+include("io/debug_trace_cover.jl")        # DEBUG: the trace of COVER
+include("io/debug_trace_mist.jl")         # DEBUG: the trace of dwarf mistletoe
+include("io/debug_trace_rd.jl")           # DEBUG: the trace of the root disease model
+include("io/debug_trace_svs.jl")          # DEBUG: the trace of the Stand Visualization System
+include("io/debug_trace_ins.jl")          # DEBUG: the trace of the budworm and of blister rust
 include("io/debug_regen.jl")       # its FORMATs for REGENT, ESTAB and ESUCKR
 include("io/debug_estab.jl")       # and of estb/estab.f
 include("io/debug_estab_ak.jl")    # and of ak/estab.f
@@ -525,6 +533,7 @@ include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant 
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
 include("engine/ppe_density.jl")       # PPE: NBDENEFF, the density of the neighbouring stands in growth and regeneration
 include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
+include("io/debug_trace_ppe.jl")          # DEBUG: the trace of the landscape extension
 include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
 include("engine/ppe_events.jl")        # PPE: events with several activity groups
 include("engine/ppe_dates.jl")         # PPE: the cycle in which a part of a split stand finds its activities

@@ -263,6 +263,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     s.density.tpa_mort = sum(t.tpa[i] - killed[i] for i in 1:n; init = 0f0)
     @label morts45
     # Climate-FVS mortality (em/morts.f:962 CALL CLMORTS — after TPAMRT, before FIXMORT): THISYR = IY(ICYC)+FINT/2.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(cur_year) + fint / 2f0, fint)
     # FIXMORT (morts.f): forced-mortality override after the BA check; then the dwarf-mistletoe MAX-combine.

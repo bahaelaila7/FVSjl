@@ -347,6 +347,7 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     # CI/TT/UT/CR (ci/tt/ut/cr fmsdit.f + FMSNAG/FMCWD/FMCADD, the same annual loop as IE/EM) were off this list ⇒ no
     # inventory snags and no fuel dynamics: S248112 no-fire DDW 2.40 flat vs live 4.65→4.34 (CI), Standing_Dead 0.
     if ffe_on
+        (dbg_any(s) && _mrep(s) !== nothing) && (_mrep(s).e[:tr_seed] = _tr_copy(s))    # FMSDIT books them in the first cycle
         ffe_seed_input_snags!(s)             # inventory snags from the input dead records (FMSADD ITYP=3)
         fill!(s.fire.crown_lift_annual, 0f0)
         snapshot_ffe_oldcrown!(s)            # FMOLDC at inventory: gives the 1st cycle's crown-lift a valid
@@ -558,7 +559,7 @@ function sum_part1!(run::SumRun)
     end
     if c > 0 && s.cover !== nothing && s.cover.active                    # COVER's CVCNOP of the cycle end (gradd.f:261)
         compute_density!(s)
-        cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1))
+        tr_fill!(() -> cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1)), s)
     end
     # A SIMFIRE cycle: the fire (inside grow_cycle!'s mortality_and_fire!) must consume + snag the
     # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
@@ -567,6 +568,7 @@ function sum_part1!(run::SumRun)
     # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT, fvs.f:337/410 — before the next EVMON): the START-OF-CYCLE stand state; the DM
     # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
     # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
+    dbg_any(s) && _tr_misprt(s, c == 0)
     if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
         _density_report!(s)
         nage = stand_age_at(s, r.year)
@@ -579,7 +581,9 @@ function sum_part1!(run::SumRun)
     end
     # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
     # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
+    dbg_any(s) && tr_late_release!(s, (:tr_svstart,))
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
+    dbg_any(s) && tr_late_release!(s)
     # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
     # the new site, BAMAX and SDImax.
     if !last
@@ -698,10 +702,12 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
         hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
         api = s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing    # then it ran before stop point 1 (api_stop!)
+        dbg_any(s) && !hvproj && _tr_fmsdit_head(s)
         (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
         (ffe_on && !hvproj && !api) && ffe_snapshot_hpct!(s)
         (ffe_on && !hvproj && !api) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
         (ffe_on && !hvproj && !api) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
+        (dbg_any(s) && ffe_on && !hvproj && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
@@ -728,8 +734,8 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         s.cover === nothing || cover_grincr!(s.cover, s)
         dbg_sec!(s, :svout1)
         svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
-        dbg_sec!(s, :cuts)
         api && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
+        dbg_sec!(s, :cuts)
         rem = cuts!(s; fint = Float32(per))
         if cutlist_collect !== nothing
             push!(cutlist_collect, (r.year, per, s.control.cutlist_capture))
@@ -886,6 +892,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                 push!(hrvcarbon_collect, (r.year, harvested_carbon_report(st, r.year, _fm_ichabt(st))))
             dbs_write!(dbs_out, _DBS_FMMAIN)
             (ev_ffe && pfr !== nothing) ? ev_fmmain!(st, Int(r.year), pfr) : ev_fmmain_pass!(st, Int(r.year))
+            dbg_any(st) && tr_release!(st)
             nothing
         end
         chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
@@ -930,6 +937,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                 seam_fuel && ffe_fuel_update!(st, per)
                 nothing
             end)
+        snaginit_pending && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
         run.gc = grow_increments!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                          fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
                          wwpb_barrier = wwpb_barrier)   # (PPE mode-2 LIVE seam)

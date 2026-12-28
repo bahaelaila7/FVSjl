@@ -51,6 +51,7 @@ What the last column says:
 | STATS tables | io/main_report.jl `mr_stats_row!` | test_report.jl; test_kwmethods.jl: bc_stats, on_stats, ie_stats | compares with live |
 | REUSCORD, REUSCORH, REUSCORR over two stands | engine/init.jl (COR2, HCOR2, RCOR2) | test_report.jl: keys~ie_reuscord, ie_reuscorh, ie_reuscorr | compares with live; fails when the line is broken |
 | Species codes of the variant after SPCODES | engine/species_translation.jl | test_report.jl: keys~nc_spcodes2; test_kwgap.jl | compares with live; fails when the line is broken |
+| DEBUG text of the extensions, the DEBUG cards of insect blocks and of landscape runs | io/debug_trace_fire.jl, _svs, _rd, _mist, _cover, _clim, _ins, _ppe.jl | test_debug_trace_extensions.jl | compares with live, with FVS with the insect or rust sources linked, and with the 2014 program; fails when a line is broken (see [DEBUG_TRACE_EXTENSIONS.md](DEBUG_TRACE_EXTENSIONS.md)) |
 
 ## Text files
 
