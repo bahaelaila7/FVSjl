@@ -508,6 +508,9 @@ include("io/report_treelists.jl")
 include("io/echo_extensions.jl")
 include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
 include("io/debug_trace.jl")              # DEBUG: DBCHK and the writers of the trace
+include("io/debug_regen.jl")       # its FORMATs for REGENT, ESTAB and ESUCKR
+include("io/debug_estab.jl")       # and of estb/estab.f
+include("io/debug_estab_ak.jl")    # and of ak/estab.f
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")

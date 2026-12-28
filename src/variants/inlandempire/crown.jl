@@ -271,6 +271,11 @@ end
 # BCR0-3 enter. Returns ICRI = INT(CR*100+0.5), CR ∈ [0.05,0.95].
 @inline function ie_dubscr(rng, sp::Int, d::Float32, h::Float32, ba::Float32, dgsd::Float32;
                            tpccf::Float32 = 0f0, avh::Float32 = 0f0, tmai::Float32 = 0f0)::Int
+    return trunc(Int, ie_dubscr_cr(rng, sp, d, h, ba, dgsd; tpccf, avh, tmai) * 100.0f0 + 0.5f0)
+end
+# DUBSCR's CR itself, 0.05 to 0.95
+@inline function ie_dubscr_cr(rng, sp::Int, d::Float32, h::Float32, ba::Float32, dgsd::Float32;
+                              tpccf::Float32 = 0f0, avh::Float32 = 0f0, tmai::Float32 = 0f0)::Float32
     # dubscr.f:105 — full logistic incl. the UTTVAR TPCCF/AVH/TMAI terms (BCR5/6/8/9/10 are zero for
     # NIVAR/CRVAR/LPIJU, so the NIVAR/dead-dub callers that omit these kwargs stay bit-exact).
     cr = IE_DUB_BCR0[sp] + IE_DUB_BCR1[sp]*d + IE_DUB_BCR2[sp]*h + IE_DUB_BCR3[sp]*ba +
@@ -287,7 +292,7 @@ end
     abs(cr + fcr) >= 86.0f0 && (cr = 86.0f0)            # dubscr.f:105 overflow guard
     crf = 1.0f0 / (1.0f0 + fexp(cr + fcr))
     crf < 0.05f0 && (crf = 0.05f0); crf > 0.95f0 && (crf = 0.95f0)
-    return trunc(Int, crf * 100.0f0 + 0.5f0)
+    return crf
 end
 
 # ie/crown.f label 53: CRVAR/LPIJU change bound + ICRI (CHG=CRNEW-ICR, PDIFPY ±1%/yr, CRMAX cap).

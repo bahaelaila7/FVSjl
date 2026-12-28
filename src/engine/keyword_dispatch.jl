@@ -3327,6 +3327,10 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 rpt_keydmp(s, kr, r); errgro!(s, 4); continue
             end
             isp = _spdecd_field(s, r, 2)
+            tr = dbg(s, "ESIN")
+            tr && rptl(s, string(_metric_estab(s.variant) ? " " : "", "IS,NSP(1,1),MAXSP,JOSTND,IRECNT,KEYWRDARRAY,KARD= "),
+                       isp === nothing ? -999 : isp, string(first(s.species.alpha[1], 2), "1 "), nspecies(s.variant), 16, kr.record_count,
+                       rpad(r.name, 8), r.values, r.fields)
             isp === nothing && (s.control.lsprut = false; continue)
             issp = coef_col(s.coef, :is_sprouting)
             _sprouter(sp) = 1 <= sp <= length(issp) && issp[sp] == 1f0
@@ -3334,6 +3338,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 rpt_keydmp(s, kr, _spdecd_card(s, r, 2, isp)); errgro!(s, 4)      # esin.f:703-705
                 s.control.lsprut = false; continue
             end
+            tr && rptl(s, _metric_estab(s.variant) ? " IS= " : "IS= ", isp)
             v = r.values
             smul = r.present[3] ? v[3] : 1f0; hmul = r.present[4] ? v[4] : 1f0
             dmin = r.present[5] ? v[5] : 0f0; dmax = r.present[6] ? v[6] : met ? 999f0 * CM_TO_IN : 999f0

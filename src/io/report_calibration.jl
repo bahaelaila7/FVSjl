@@ -85,7 +85,7 @@ end
 "The rest of dgdriv.f's messages, then regent.f label 100: the small-tree calibration."
 function mr_calibration_htg!(s)
     m = _mrep(s); m === nothing && return
-    s.trees.n == 0 && return calbstat_bare!(s)
+    s.trees.n == 0 && (rg_lstart_end!(s); return calbstat_bare!(s))
     # dgdriv.f DO 220: a measured increment past the current diameter inside bark (the reset itself: `_inventory_dg`, the variants' do220_dg)
     t = s.trees; b = _cal_lead(s.variant)
     s.control.growth_idg < 2 && for i in 1:t.n
@@ -100,6 +100,7 @@ function mr_calibration_htg!(s)
     _cal_row(s, ["INITIAL SCALE FACTORS FOR THE SMALL TREE", "HEIGHT INCREMENT MODEL"], "F5.2,1X", (c.cal_sm_cortem[sp] for sp in ord);
              col = v isa Ontario ? 49 : 48)
     calbstat_htg!(s, [(sp, Int(c.cal_sm_n[sp]), c.cal_sm_cortem[sp]) for sp in ord])
+    rg_lstart_end!(s)
     return
 end
 
