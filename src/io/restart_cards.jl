@@ -74,6 +74,16 @@ function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
     return q
 end
 
+"The SQL command from CACT(k) on, in records of at most 120 characters."
+function _sql_lines(c::FvsCommon, k::Int)::Vector{String}
+    k > 0 || return [";"]
+    a = vec(c[:CACT]); t = String(a[k:findnext(iszero, a, k)-1]); r = String[]
+    while length(t) > 120
+        i = findprev(i -> t[i] == ' ' && t[i-1] != ' ' && t[i+1] != ' ', 2:119, 118); i === nothing && break
+        push!(r, t[1:i]); t = t[i+2:end]
+    end
+    return push!(r, t)
+end
 "The cards of activity `i`, dated `date`: (block, lines)."
 function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String}}
     k = Int(c[:IACT][i, 1]); date = Int(c[:IDATE][i]); a = Int(c[:IACT][i, 2])
@@ -83,6 +93,8 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
         return ("", [_card("COMPUTE", date); _wrap(string(fstr(c, :CTSTV5, v), " = ", e)); "END"])
     end
     (ext, kw) = _oplist_key(met, k); ext == "FIRE" && val(c, :LFM) == 0 && return ("", String[])       # fuels of the input database, no fire model
+    k in (101, 102) && return ("DATABASE", [_card(k == 101 ? "SQLIN" : "SQLOUT", date); _sql_lines(c, Int(c[:IACT][i, 5])); "EndSQL"])
+    ext == "BASE" || haskey(_CARD_BLOCK, ext) || return ("", String[])               # the insect models: their state is not in the file, FVS goes on without them
     b = get(_CARD_BLOCK, ext, ""); kw = String(strip(kw)); kw == "xSALVAGE" && (kw = "SALVAGE")
     if a < 0                                                                        # PARMS( ): its list of arguments
         t = _expr_text(c, -a); r = _wrap(t, 60)
@@ -91,6 +103,10 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
     q = _act_prm(c, i, met); f = Any[date; q]
     if k == 216 || k == 215; f = Any[date; q[1:min(end, 6)]]                        # MCDEFECT, BFDEFECT
     elseif k == 2607 || k == 2608; f = Any[date, "", q[1]]                           # SPECCST, SPECRVN: field 2 is a text
+    elseif k == 237                                                                 # THINQFA: a second record says what the target is
+        return (b, [_card(kw, f[1:7]...), string(Int(q[7]))])
+    elseif k == 2002 || k == 2004 || k == 2005                                      # MISTPREF, MISTHMOD, MISTGMOD: six values in a second record
+        return (b, [_card(kw, f[1:2]...), join((_num(q[j]) for j in 2:7), ' ')])
     end
     return (b, [_card(kw, f...)])
 end
@@ -130,4 +146,25 @@ function _check_cards(c::FvsCommon, s::StandState)
         (k == o.iact[i, 1] && c[:IDATE][i] == o.idate[i] && isequal(a, b)) || push!(r, (i, Int(k), Int(c[:IDATE][i]), a, Int(o.iact[i, 1]), Int(o.idate[i]), b))
     end
     return r
+end
+
+"The numbers of the record in place of those the handlers made of the cards, where a card of 10 characters or its unit has lost the last digit."
+function _exact_acts!(c::FvsCommon, s::StandState)
+    x = s.control; a = c[:IACT]; near(p, q) = p != q && isapprox(p, q; rtol = 1f-5)
+    lists = Vector{ScheduledActivity}[getfield(o, f) for o in (x, x.acts, x.ev_x) for f in fieldnames(typeof(o)) if fieldtype(typeof(o), f) === Vector{ScheduledActivity}]
+    s.fire === nothing || push!(lists, s.fire.fire_schedule)
+    for i in 1:size(a, 1)
+        (a[i, 2] > 0 && a[i, 3] >= a[i, 2] && (i < val(c, :IMGL) || i > val(c, :IEPT))) || continue
+        q = c[:PARMS][Int(a[i, 2]):Int(a[i, 3])]; d = c[:IDATE][i]
+        exact(p) = (p in q || (j = findfirst(z -> near(p, z), q)) === nothing) ? p : q[j]           # the containers have an order, and codes, of their own
+        for l in lists, (k, e) in enumerate(l)
+            e.year == d && any(p -> exact(p) != p, e.params) && all(p -> p == 0f0 || exact(p) in q, e.params) || continue
+            l[k] = ScheduledActivity(e.year, e.icflag, map(exact, e.params), exact(e.aux))
+        end
+        length(q) >= 2 && for (k, e) in enumerate(x.multipliers)
+            (e.year == d && e.species == trunc(Int32, q[1]) && (near(e.value, q[2]) || length(q) >= 4 && (near(e.d1, q[3]) || near(e.d2, q[4])))) || continue
+            x.multipliers[k] = GrowthMultiplier(e.kind, e.year, e.species, near(e.value, q[2]) ? q[2] : e.value, length(q) >= 4 && near(e.d1, q[3]) ? q[3] : e.d1, length(q) >= 4 && near(e.d2, q[4]) ? q[4] : e.d2, e.oneshot)
+        end
+    end
+    return
 end

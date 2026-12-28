@@ -62,7 +62,7 @@ function _w_events!(c::FvsCommon, s::StandState)
     setval!(c, :ITST5, length(x.compute_names))
     for (i, v) in enumerate(x.compute_names)
         setstr!(c, :CTSTV5, v, i); y = get(x.compute_vars, v, nothing)
-        y === nothing || (c[:TSTV5][i] = y; c[:LTSTV5][i] = 1)
+        y === nothing || isnan(y) || (c[:TSTV5][i] = y; c[:LTSTV5][i] = 1)          # NaN: not defined
     end
     # COMPUTE (33): PARMS has 0 or the year of the event, 500 + the number of the variable, where its expression starts
     iact = c[:IACT]; p = c[:PARMS]; at = Dict{Any,Int}(); seen = Dict{Tuple{Int,Int},Int}()
@@ -74,11 +74,23 @@ function _w_events!(c::FvsCommon, s::StandState)
         j = seen[(v, date)] = get(seen, (v, date), 0) + 1
         p[iact[i, 2]+2] = code_of(same[min(j, length(same))][3])
     end
+    # SQLIN, SQLOUT (101, 102): the command in CACT from IACT(I,5) to a zero byte (opcact.f)
+    function sql!(r, defs)
+        k = 0
+        for i in r
+            iact[i, 1] in (101, 102) || continue
+            j = findnext(d -> d[3] isa EvSql && d[3].act == iact[i, 1], defs, k + 1); j === nothing && continue
+            k = j; t = codeunits(defs[j][3].sql); q = Int(val(c, :ICACT)); q + length(t) < length(c[:CACT]) || return
+            iact[i, 5] = q; copyto!(c[:CACT], q, t, 1, length(t)); c[:CACT][q+length(t)] = 0x00; setval!(c, :ICACT, q + length(t) + 1)
+        end
+    end
     for i in 1:Int(o.imgl)-1; iact[i, 1] == 33 && iact[i, 2] > 0 && compute!(i, x.compute_defs); end
+    sql!(1:Int(o.imgl)-1, x.compute_defs)
     for i in 1:min(g, length(o.ievact))
         (ev, _, a, b) = o.ievact[i]; (a == 0 || ev > length(x.conditionals)) && continue
         empty!(seen); defs = [y for leg in x.conditionals[ev].legs for (k, y) in leg.items if k === :compute]
         for r in Int(a):-1:Int(b); iact[r, 1] == 33 && iact[r, 2] > 0 && compute!(r, defs); end
+        sql!(Int(a):-1:Int(b), defs)
     end
     # PARMS( ) as the parameters of an activity: IACT(I,2) = - the place of the codes
     for i in Iterators.flatten((1:Int(o.imgl)-1, Int(o.iept)+1:size(iact, 1)))

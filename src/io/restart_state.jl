@@ -33,7 +33,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
         'c' => "ICL1 icl1  ICL2 icl2  ICL3 icl3  ICL4 icl4  ICL6 icl6  IDG growth_idg  IHTG growth_ihtg  IFINTH growth_ifinth  IPRINT es_iprint
                 IRECRD irecrd  LSTKNT lstknt  NSTKNT nstknt  NCYC ncycle_eff  NCALHT cal_ncalht  FNMIN cal_fnmin  IY cycle_year  IORDER cut_pref
                 METHC sp_methc  METHB sp_methb  MFLMSB msb_flag  QMDMSB msb_qmd  SLPMSB msb_slope  EFFMSB msb_eff  DLOMSB msb_dlo  DHIMSB msb_dhi
-                LAUTON auto_thin  LBKDEN background_density  LBAMAX lbamax  LBSETS lbsets  LEAVESP leave_species  LSPRUT lsprut  LZEIDE zeide_sdi
+                LAUTON auto_thin  NOTRIP no_tripling  LBKDEN background_density  LBAMAX lbamax  LBSETS lbsets  LEAVESP leave_species  LSPRUT lsprut  LZEIDE zeide_sdi
                 LFIANVB fia_nvb  LSTATS lstats  ALPHA stats_alpha  LCALC strclass_on  LDCOR2 dg_cor2_on  LHCOR2 htg_cor2_on  LRCOR2 regh_cor2_on
                 AUTMAX auto_max  AUTMIN auto_min  AUTEFF auto_eff  BAMIN ba_min  BFMIN bf_min  CFMIN cf_min  SCFMIN scf_min  TCFMIN tcf_min
                 EFF cut_eff  PBAWT thin_ba_wt  PCCFWT thin_ccf_wt  PTPAWT thin_tpa_wt  SPCLWT special_wt  TCWT total_wt
@@ -123,10 +123,10 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
     # the periods of the growth measured; FINT is the length of the cycle from GRINCR on (`_w_density!`)
     if code == 7; f = inventory_fint(s); setval!(c, :FINT, f); setval!(c, :IFINT, inventory_ifint(s)); end
     s.control.growth_finth > 0f0 && setval!(c, :FINTH, s.control.growth_finth); s.control.growth_fintm > 0f0 && setval!(c, :FINTM, s.control.growth_fintm)
-    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 4) > 0); ip = val(c, :IPINFO); setval!(c, :LOAD, s.estab.load && ip > 0 && ip != 5)   # esplt2.f:274
+    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 0) > 0); setval!(c, :LOAD, s.estab.load)
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
-    _w_fire!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s)
+    _w_fire!(c, K, code); _w_keys!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s)
     return c
 end
 

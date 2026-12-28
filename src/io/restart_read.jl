@@ -54,7 +54,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     lists = ListUnits(kr, r.stem); lists.base = r.stem2
     K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
     run_next!(K) === :stand || error("restart file: the stand cannot be made")
-    s = K.s::StandState; x = s.control
+    s = K.s::StandState; _exact_acts!(c, s); x = s.control
     x.dbs_out_file = ""
     _r_state!(K, c, code); run_schedule!(K); _r_state!(K, c, code)
     if code != 7
@@ -113,7 +113,7 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         s.density.inv_dead = o == view(c[:IND], 1:n); s.density.ind_resorted = code >= 3 && c[:ONTREM][7] > 0f0
     else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end
     code == 7 || (_r_density!(c, s, code); _r_dist!(c, s))
-    _r_fire!(c, s, code; vol = K.col !== nothing); _r_climate!(c, s, code); _r_cover!(c, s, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
+    _r_fire!(c, s, code; vol = K.col !== nothing); _r_keys!(c, s, code); _r_climate!(c, s, code); _r_cover!(c, s, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
     return
 end
 
@@ -125,7 +125,7 @@ function _r_site!(c::FvsCommon, s::StandState)
     s.variant isa CentralIdaho && (p.habitat_input = val(c, :ICINDX); p.ci_itype = val(c, :ITYPE))
     p.forest_type = val(c, :IFORTP); p.size_class = val(c, :ISZCL); p.stocking_class = val(c, :ISTCL); p.computed_age = val(c, :ICAGE)
     _r_estab!(c, s)
-    s.estab.load = val(c, :LOAD) != 0 || !(val(c, :IPINFO) > 0 && val(c, :IPINFO) != 5)
+    s.estab.load = val(c, :LOAD) != 0
     return
 end
 
@@ -142,9 +142,9 @@ end
 
 "The activity store, as it is."
 function _r_opcom!(c::FvsCommon, s::StandState)
-    o = _opcom(s); ex = o.iact[:, 2]
+    o = _opcom(s); ex = [e for e in o.iact[:, 2] if e < 0]
     for (f, p, g) in _RST_MAP; p == 'o' && _rst_load!(o, g, c[f]); end
-    for i in eachindex(ex); ex[i] < 0 && (o.iact[i, 2] = ex[i]); end                       # PARMS( ): FVSjl's number of the expressions
+    for (i, e) in zip([i for i in axes(o.iact, 1) if o.iact[i, 2] < 0], ex); o.iact[i, 2] = e; end                 # PARMS( ): FVSjl's number of the expressions
     return
 end
 
@@ -263,7 +263,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     per = Int(cycle_period_at(x, ic - 1)); di(y) = trunc(Int, y + 0.5f0); d = x.ev_x.dist
     r = _r_row(c, s, ic); r.period = per; r.year = cycle_year_at(x, ic - 1); r.age = stand_age_at(s, r.year)
     (qmd, tpa, ba, avh, ccf) = code <= 2 ? (val(c, :RMSQD), val(c, :TPROB), val(c, :BA), val(c, :AVH), val(c, :RELDEN)) : m.before
-    r.qmd = qmd; r.ba = di(ba / g); r.topht = di(avh / g); r.ccf = di(ccf / g); r.sdi = di((s.control.zeide_sdi ? val(c, :SDIBC2) : val(c, :SDIBC)) / g)
+    r.qmd = qmd; r.ba = di(ba / g); r.topht = di(avh); r.ccf = di(ccf / g); r.sdi = di((s.control.zeide_sdi ? val(c, :SDIBC2) : val(c, :SDIBC)) / g)
     (r.at_qmd, r.at_ba, r.at_topht, r.at_ccf, r.at_sdi) = (r.qmd, r.ba, r.topht, r.ccf, r.sdi)
     rem = code >= 3 ? NamedTuple{(:tpa, :cuft, :mcuft, :scuft, :bdft)}(Tuple(c[f][7] for f in (:ONTREM, :OCVREM, :OMCREM, :OSCREM, :OBFREM))) : nothing
     r.rem_tpa = r.rem_cuft = r.rem_mcuft = r.rem_scuft = r.rem_bdft = 0                 # the row in the file has the last cut before this cycle
@@ -280,8 +280,11 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         e = x.ev_x; x.evmon_cycle = x.ev_tstv_cycle = ic; x.acts.grincr_cycle = ic; x.ev_phase = code >= 4 ? 2 : 1; e.cut = rem !== nothing && rem.tpa > 0f0
         push!(e.rows, r); e.cur = _ev_iosum_cur(r); _ev_scan_uses!(s); (x.ev_tstv[" TPROB"], x.ev_tstv[" BA"]) = (tpa, ba)
     end
+    # PARMS( ) of an activity FVS takes later in the cycle (opget.f): FVSjl has their values earlier.
+    code >= 2 && (x.acts.grincr_cycle = ic - 1; ev_opeval!(s, :grincr); x.acts.grincr_cycle = ic; ev_opeval!(s, :cut))
+    code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); ev_opeval!(s, :gradd))
     run.fire_now = code >= 3 && _ffe_kill_due(s) && per > 1
-    clear = rem !== nothing && rem.tpa > 0f0 && r.at_ba == 0 && r.at_ccf == 0 && r.at_sdi == 0
+    clear = rem !== nothing && rem.tpa > 0f0 && m.after[3] == 0f0 && m.after[5] == 0f0 && (s.control.zeide_sdi ? val(c, :SDIAC2) : val(c, :SDIAC)) == 0f0
     run.held = (; h..., run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(r.rem_mcuft), run.s2b,
                 run.s2a, run.snaginit_pending)
     if code >= 5
@@ -290,6 +293,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         lt && (old = Float32[old[i] + old[nl+2i-1] + old[nl+2i] for i in 1:nl])
         code == 5 && for i in 1:n; t.tpa[i] = c[:PROB][i] - t.mort_pa[i]; end
         key = Float32[t.prev_dbh[i] for i in 1:n]
+        code == 5 && apply_defect_changes!(s)                                    # VOLKEY (update.f) comes after this stop point
         run.gc = GrowCycle(Float32(per), nl, old, key, nothing, lt, false, false, m.after[4], m.after[3], m.after[5], val(c, :SDIAC), c[:OACC][7], c[:OMORT][7])
     end
     return
