@@ -1582,7 +1582,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     cover_on && rem.tpa > 0f0 && cover_post_thin!(s.cover, s, rem.cuft, fint)
     api_sdiac = s.control.ev_x.api_dense isa NamedTuple ? s.control.ev_x.api_dense.sdiac : NaN32
     crown_sdi = isnan(api_sdiac) ? stand_sdi_reineke(s) : api_sdiac   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
-    s.density.sdiac = crown_sdi; s.density.atsdix = stand_sdimax(s); s.density.sdi_cycle = s.control.cycle
+    s.density.sdiac = crown_sdi; s.density.atsdix = stand_sdimax(s); s.density.tprobac = s.density.tprob; s.density.sdi_cycle = s.control.cycle
     save_prev!(s.trees)                                     # grincr.f:384-390
     # comcup.f:103-140 (identical in every variant build, called from the shared grincr.f:391): when COMCUP deletes
     # records (NDEL>0) it re-runs SPESRT … DENSE, so the growth DGF reads fresh density for the moved records (TREMOV

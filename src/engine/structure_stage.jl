@@ -139,7 +139,7 @@ end
 # Build the working tree list (live, HT>0, raw PROB, per-tree crown area) and the canopy
 # stratification (sstage.f:166-465): up to 3 height-gap strata, each with its cover range
 # (incl. gap trees) and OK flag (> CCMIN). Shared by `structure_class` and `structure_report`.
-function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false)
+function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false, tprobac::Float32 = NaN32)
     t = s.trees; p = s.plot; co = s.coef
     cccoef = Float32(s.control.cc_coef)
     gappct = Float64(thresh[1]); ccmin = Float64(thresh[4])
@@ -160,7 +160,7 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
     data = (; n, ht, dbh, tpa, crarea32, species, icr, cccoef)
     n == 0 && return (data..., ord = Int[], strata = NTuple{4,Int}[], oks = Bool[],
                       covers = Float64[], nstr = 0, tprob = 0.0, cover = 0.0)
-    tprob = sum(tpa)
+    tprob = isnan(tprobac) ? sum(tpa) : Float64(tprobac)    # sstage.f:476: DENSE's TPROB, which a fire does not change (`tprobac`)
     # INDEX: trees by height descending — RDPSRT(NTREES,HT,INDEX,.FALSE.) (sstage.f:269), the Quickersort tie
     # order (not a stable sort): equal-height records' order feeds the SSTGHP 95%-cover cutoff / PCTILE window.
     ord = collect(1:n); rdpsrt!(n, ht, ord, false)
@@ -220,12 +220,12 @@ function structure_class(s::StandState; thresh = s.control.strclass_thresh, afte
     th = thresh
     # SDI and its maximum: before the cuts SDIBC / BTSDIX, after them SDIAC / ATSDIX, all of the list as it is now. FMSSTAGE
     # (`ffe`) takes SDIAC / ATSDIX as GRINCR stored them after this cycle's cuts, before any fire (sstage.f:149-151).
-    # MEASURED FVScr_up 31673493010690 2003: after the SIMFIRE XSDI is still 463.3.
+    # MEASURED FVScr_up 31673493010690 2003: after the SIMFIRE XSDI is still 463.3. TPROB is DENSE's in the same way.
     kept = ffe && s.density.sdi_cycle == s.control.cycle
     sdimx = kept ? s.density.atsdix : stand_sdimax(s)
     xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s)
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])
-    st = _ss_strata(s; thresh = thresh, after_cuts)
+    st = _ss_strata(s; thresh = thresh, after_cuts, tprobac = kept ? s.density.tprobac : NaN32)
     st.n == 0 && return (class = 0, nstr = 0, cover = 0.0, strdbh = 0.0)
     # Single-canopy-tree path (sstage.f:234-268): a stand with only ONE canopy tree is classified by its
     # CROWN-AREA cover (WK6 = CW²·TPA·π/4 in REAL, `st.crarea32`), NOT the stratum DBHNOM. Checked BEFORE the

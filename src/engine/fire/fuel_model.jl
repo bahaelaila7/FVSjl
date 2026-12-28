@@ -850,19 +850,35 @@ end
 # height (`ffe_west_snag_vol_at`, as FMDOUT uses). A snag whose top broke below USHT (inventory snags break at entry)
 # counts even though its death height is above it. `usht = Inf32` drops the height test (OBCT).
 function _fmcfmd_snag_bd(s::StandState, usht::Float32)::Float32
-    sn = s.fire.snags; v2t = coef_col(s.coef, :v2t); bd = 0f0
+    sn = s.fire.snags; v2t = coef_col(s.coef, :v2t); bd = 0f0; tr = dbgr(s, "FMCFMD")
     @inbounds for k in eachindex(sn.sp)
         snvis = 0f0; snvih = 0f0
         sp = Int(sn.sp[k])
         if sn.den_hard[k] > 0f0 && sn.htcur[k] <= usht
+            tr && _tr_fmsvol(s, sp, sn.dbh[k], sn.height[k], sn.htcur[k])
             snvih = ffe_west_snag_vol_at(s, sp, sn.dbh[k], sn.height[k], sn.htcur[k]; always = true) * sn.den_hard[k]
         end
         if sn.den_soft[k] > 0f0 && sn.htcur_soft[k] <= usht
+            tr && _tr_fmsvol(s, sp, sn.dbh[k], sn.height[k], sn.htcur_soft[k])
             snvis = ffe_west_snag_vol_at(s, sp, sn.dbh[k], sn.height[k], sn.htcur_soft[k]; always = true) * sn.den_soft[k]
         end
         bd += (snvis + snvih) * (v2t[sp] / 2000f0)     # V2T rescaled /2000 at fmvinit.f:1094
     end
     return bd
+end
+
+# FMAVH (fire/vut/fmcfmd.f:166-178; CR, TT, UT): the mean height of the 40 TALLEST trees per acre. AVHT40 takes the 40 thickest.
+function _fmcfmd_avh(s::StandState)
+    t = s.trees; t.n == 0 && return 0f0
+    idx = view(s.scratch.stat_idx, 1:t.n); _rdpsrt!(view(t.height, 1:t.n), idx)
+    ssumn = 0f0; avh = 0f0
+    @inbounds for i in idx
+        p = t.tpa[i]
+        ssumn + p > 40f0 && (p = 40f0 - ssumn)
+        ssumn += p; avh += t.height[i] * p
+        ssumn >= 40f0 && break
+    end
+    return ssumn > 0f0 ? avh / ssumn : 0f0
 end
 
 """
@@ -882,7 +898,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     fwind = fs.swind * fire_wind_reduction(percov)
     ldry = (let yr = Int(current_cycle_year(s)); yr >= Int(s.fire.user.idryb) && yr <= Int(s.fire.user.idrye) end)   # DROUGHT (IDRYB..IDRYE)
     NSP = nspecies(s.variant)                       # CR=38, UT=24, TT=18 (fmcfmd shared, VARACD-branched)
-    usht = 0.5f0 * stand_top_height(s)             # UNDERSTORY = HT ≤ 0.5·FMAVH (top-40 ht) (fmcfmd.f:182)
+    fmavh = _fmcfmd_avh(s); usht = 0.5f0 * fmavh   # UNDERSTORY = HT ≤ 0.5·FMAVH (fmcfmd.f:182)
     ctba = zeros(Float32, 8)                        # per-cover-type BA (CTBA)
     usba = zeros(Float32, 8)                        # per-cover-type UNDERSTORY BA (USBA, HT≤USHT; for LCUNDR)
     fmtba = zeros(Float32, NSP)                     # per-species BA (FMTBA — LPPDOM)
@@ -936,7 +952,6 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # STRCLASS/KSSTAG values), only CR hard-codes the Oct-04 workshop set (:388-398).
     ifmst = uttt ? structure_class(s; ffe = true).class :
                    structure_class(s; ffe = true, thresh = (20f0, 5f0, sawdbh, 5f0, 200f0, 30f0)).class
-    fmavh = stand_top_height(s)                    # FMAVH (UT/TT MCCT/LPCT rules)
     tiny = 0f0                                     # TINY: set on a loopback into PJCT when SMALL ≤ 0
     imodty = Int(s.plot.model_type)
     # USCT = dominant UNDERSTORY cover-type group (fmcfmd.f:348-364): argmax(USBA), else ICT.
@@ -1124,9 +1139,11 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
         else                                       # PERCOV≤60 branch (fmcfmd.f:571-631) — understory BL/BD biomass
             p2t = _FM_P2T; v2t = coef_col(s.coef, :v2t)
-            bl = 0f0; bd = 0f0
+            bl = 0f0; bd = 0f0; tr = dbgr(s, "FMCFMD")
             @inbounds for i in 1:t.n
-                (t.tpa[i] > 0f0 && t.height[i] <= usht) || continue
+                t.height[i] <= usht || continue
+                tr && _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i])
+                t.tpa[i] > 0f0 || continue
                 spi = Int(t.species[i]); dd = t.dbh[i]; hh2 = t.height[i]
                 xv = _ffe_crownw(s, i, spi, dd, hh2, Int(t.crown_pct[i]))   # (0..5) crown biomass (pounds)
                 bl += xv[1] * t.tpa[i] * p2t                                # foliage (current crown only)
