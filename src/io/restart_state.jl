@@ -51,7 +51,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
                 MERCH_BIO merch_bio  CUBSAW_BIO cubsaw_bio  FOLI_BIO foliage_bio  ABVGRD_CARB abvgrd_carb  MERCH_CARB merch_carb
                 CUBSAW_CARB cubsaw_carb  FOLI_CARB foliage_carb  CARB_FRAC carbon_frac",
         'k' => "AA ht_dbh_aa  IABFLG ht_dbh_iabflg  ATTEN atten  DGCON dg_const  SIGMA sigma  VARDG vardg  VMLT vmlt  WCI dg_cor_goal
-                COR dg_cor  HCOR htg_cor_small  HTCON htg_cor  SMCON sm_const  ISTAGF istagf",
+                COR dg_cor  HCOR htg_cor_small   SMCON sm_const  ISTAGF istagf",
         'd' => "SLPMRT mort_slope  CEPMRT mort_intercept  TPAMRT tpa_mort  PTBAA point_ba  PTBALT point_bal  PCCF point_ccf  PTPA point_tpa
                 SDIAC sdiac  ATSDIX atsdix  TPROB tprob",
         'e' => "IDSDAT idsdat  NTALLY ntally  LAUTAL lautal  LINGRW lingrw  THRES1 thres1  THRES2 thres2  STOADJ stoadj  MINREP minrep
@@ -97,9 +97,9 @@ function rst_init(v::AbstractString)::FvsCommon
 end
 
 # ── writer ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-"The record PUTSTD writes for the stand of `K`, stopped at `code`."
+"The record PUTSTD writes for the stand of `K`, stopped at `code`. The variables are in the order of the calls below: a later one may use what is there."
 function common_of(K::KeyRun, code::Int)::FvsCommon
-    s = K.s::StandState; c = rst_init(lowercase(variant_code(s.variant)))
+    s = K.s::StandState; v = lowercase(variant_code(s.variant)); c = rst_init(v)
     t = s.trees; n = Int(t.n)
     # Dead trees of the inventory (IREC2 to MAXTRE) are not in the file, and FVS stops without them (dubscr.f): the record has none.
     setval!(c, :ITRN, n); setval!(c, :IREC1, n); setval!(c, :IREC2, c.layout.par[:MAXTRE] + 1)
@@ -108,12 +108,28 @@ function common_of(K::KeyRun, code::Int)::FvsCommon
         x = getfield(_rst_part(K, p), g)
         x isa AbstractArray ? _rst_copy!(c[f], x, p == 't' && f !== :PHT ? n : typemax(Int)) : setval!(c, f, x)
     end
-    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, true)
-    setval!(c, :ICL5, s.control.ev_x.hab_icl5 == typemin(Int32) ? s.plot.habitat_code : s.control.ev_x.hab_icl5)
-    s.control.ev_x.hab_kodtyp == 0 || setval!(c, :KODTYP, s.control.ev_x.hab_kodtyp)
-    _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K); _w_dbs!(c, K); _w_events!(c, s)
-    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s); _w_rcon!(c, s))
+    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, true); setval!(c, :LOAD, true)
+    _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
+    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s); _w_site_constants!(c, s, v))
     return c
+end
+
+# Habitat, forest, sample points.
+function _w_site!(c::FvsCommon, s::StandState)
+    x = s.control; h = s.estab.eshap; e = s.estab
+    setval!(c, :ICL5, x.ev_x.hab_icl5 == typemin(Int32) ? s.plot.habitat_code : x.ev_x.hab_icl5)
+    x.ev_x.hab_kodtyp == 0 || setval!(c, :KODTYP, x.ev_x.hab_kodtyp)
+    _rst_copy!(c[:IPVEC], x.ipvec)
+    setval!(c, :IFORTP, s.plot.forest_type); setval!(c, :ISZCL, s.plot.size_class); setval!(c, :ISTCL, s.plot.stocking_class); setval!(c, :ICAGE, s.plot.computed_age)
+    if haskey(c, :BAAINV) && !isempty(e.inv_point_baaold); _rst_copy!(c[:BAAINV], e.inv_point_baaold); end
+    return
+end
+
+# RANCOM, ESRNCM, SVRCOM: a REAL*8 is two words.
+function _w_random!(c::FvsCommon, s::StandState)
+    g = s.rng
+    for (f, x) in ((:RSEED, g.s0), (:ESSEED, g.es0)); copyto!(c[f], 1, reinterpret(Float32, [x]), 1, 2); end
+    return
 end
 
 function _w_strings!(c::FvsCommon, K::KeyRun)
@@ -141,18 +157,26 @@ function _w_order!(c::FvsCommon, s::StandState)
     return
 end
 
-# IOSUM (ROSUM) and the arrays that go with it, of the finished cycles and this one.
+# IOSUM and the arrays that go with it, of the finished cycles and this one. PUTSTD writes IOSUM(22,·) as if it had 20 rows (ROSUM(20,·)): the first
+# 20*(ICYC+1) words of it.
 function _w_rows!(c::FvsCommon, K::KeyRun)
-    s = K.s::StandState; x = s.control.ev_x; ic = Int(val(c, :ICYC)); m = _mrep(s)
-    io = reinterpret(Int32, c[:ROSUM])
-    for i in 1:ic
-        r = i <= length(x.rows) ? x.rows[i] : nothing
-        i == ic && (r = s.control.ev_row)
+    s = K.s::StandState; x = s.control.ev_x; ic = Int(val(c, :ICYC)); m = _mrep(s); run = K.run
+    io = reinterpret(Int32, c[:ROSUM]); put(i, j, y) = (k = 22 * (i - 1) + j; k <= length(io) && (io[k] = y); nothing)
+    for i in 1:ic-1
+        r = i <= length(x.rows) && x.rows[i] !== nothing ? x.rows[i] : i <= length(m.sumrows) ? m.sumrows[i] : nothing
         r === nothing && continue
-        for j in 1:20; io[j, i] = _ev_iosum_row(s, r, j); end
+        for j in 1:22; put(i, j, _ev_iosum_row(s, r, j)); end
         c[:IOLDBA][i] = r.ba; c[:IBTCCF][i] = r.ccf; c[:IBTAVH][i] = r.topht; c[:ISDI][i] = r.sdi; c[:ISDIAT][i] = r.at_sdi
-        c[:QSDBT][i] = r.qmd; c[:QDBHAT][i] = r.at_qmd; c[:BCYMAI][i] = r.mai
+        c[:QSDBT][i] = r.qmd; c[:QDBHAT][i] = r.at_qmd
     end
+    run isa SumRun || return
+    r = run.row; h = run.held
+    if r isa SummaryRow && ic >= 1
+        for (j, y) in enumerate(_ev_iosum_cur(r)); put(ic, j, y); end
+        for i in 1:ic; q = i == ic ? r : i <= length(m.sumrows) ? m.sumrows[i] : nothing; q === nothing || (c[:BCYMAI][i] = q.mai); end
+    end
+    h === nothing && (h = run)
+    setval!(c, :MAIFLG, h.maiflg); setval!(c, :NEWSTD, h.newstd); setval!(c, :AGELST, h.agelst); setval!(c, :TOTREM, h.totrem)
     return
 end
 
@@ -174,21 +198,52 @@ function _w_dbs!(c::FvsCommon, K::KeyRun)
     return
 end
 
-function _w_events!(c::FvsCommon, s::StandState)
-end
 
 # The density as the last DENSE before the stop point left it, and the values GRINCR keeps of the stand before and after CUTS.
 function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
-    s = K.s::StandState; m = _mrep(s)
-    setval!(c, :BA, stand_ba(s)); setval!(c, :RMSQD, stand_qmd(s)); setval!(c, :RELDEN, stand_ccf(s)); setval!(c, :TPROB, stand_tprob(s))
-    setval!(c, :AVH, _mr_avh(s, view(c[:IND], 1:Int(s.trees.n))))
-    (a, b, e, d, r) = m.before; setval!(c, :ORMSQD, a); setval!(c, :OLDTPA, b); setval!(c, :OLDBA, e); setval!(c, :OLDAVH, d); setval!(c, :RELDM1, r)
-    (a, b, e, d, r) = m.after; setval!(c, :ATAVD, a); setval!(c, :ATTPA, b); setval!(c, :ATBA, e); setval!(c, :ATAVH, d); setval!(c, :ATCCF, r)
-    setval!(c, :SDIMAX, stand_sdimax(s)); setval!(c, :BTSDIX, val(c, :SDIMAX))
+    s = K.s::StandState; m = _mrep(s); n = Int(s.trees.n); d = s
+    if code == 5                                    # between MORTS and UPDATE: PROB is still what the cycle began with, WK2 is what dies
+        g = (K.run::SumRun).gc::GrowCycle; t = s.trees; nl = g.nlive; p = c[:PROB]; w = c[:WK2]
+        _rst_copy!(w, t.mort_pa, n)
+        parent(i) = n != 3nl || i <= nl ? i : (i - nl + 1) >> 1
+        for i in 1:n
+            q = t.tpa[i] + t.mort_pa[i]
+            if length(g.old_tpa) >= nl && n in (nl, 3nl)                  # TRIPLE's shares (triple.f) of the PROB of then
+                x = n == nl ? g.old_tpa[i] : g.old_tpa[parent(i)] * (i <= nl ? 0.60f0 : isodd(i - nl) ? 0.25f0 : 0.15f0)
+                abs(x - q) <= 1f-3 * abs(q) + 1f-6 && (q = x)
+            end
+            p[i] = q
+        end
+        d = deepcopy(s); d.control.ev_x.mrep = nothing
+        n == 3nl && (d.trees.n = nl)
+        for i in 1:Int(d.trees.n); d.trees.tpa[i] = n == 3nl && length(g.old_tpa) >= nl ? g.old_tpa[i] : p[i]; end
+        compute_density!(d)
+        for (f, a) in ((:PCT, d.trees.crown_ratio), (:PTBALT, d.density.point_bal)); for i in 1:n; c[f][i] = a[parent(i)]; end; end
+        for (f, a) in ((:PTBAA, d.density.point_ba), (:PCCF, d.density.point_ccf), (:PTPA, d.density.point_tpa)); _rst_copy!(c[f], a); end
+    end
+    setval!(c, :BA, stand_ba(d)); setval!(c, :RMSQD, stand_qmd(d)); setval!(c, :RELDEN, stand_ccf(d)); setval!(c, :TPROB, stand_tprob(d))
+    setval!(c, :AVH, _mr_avh(d, _mr_ind(d))); setval!(c, :DR016, _ev_dr016(d, val(c, :TPROB))); _rst_copy!(c[:RELDSP], _ev_reldsp(d))
+    now = (val(c, :RMSQD), val(c, :TPROB), val(c, :BA), val(c, :AVH), val(c, :RELDEN))
+    bef = m.before; aft = code in (3, 4) ? now : m.ontrem > 0f0 ? m.after : m.before
+    for (f, y) in zip((:ORMSQD, :OLDTPA, :OLDBA, :OLDAVH, :RELDM1), bef); setval!(c, f, y); end
+    for (f, y) in zip((:ATAVD, :ATTPA, :ATBA, :ATAVH, :ATCCF), aft); setval!(c, f, y); end
+    # SDICAL, SDICLS before and after CUTS
+    x = stand_sdimax(d); setval!(c, :BTSDIX, x); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
+    (a, b) = _sdicls(d, d.trees.tpa, 0, 0f0, 999f0); r = (K.run::SumRun).row; gs = s.plot.gross_space
+    if code in (1, 2) || r === nothing; setval!(c, :SDIBC, a); setval!(c, :SDIBC2, b)
+    else                                            # the stand before CUTS is gone: the values of the summary row, which are rounded
+        setval!(c, :SDIBC, m.ontrem > 0f0 ? Float32(r.sdi) * gs : a); setval!(c, :SDIBC2, m.ontrem > 0f0 ? Float32(r.sdi) * gs : b)
+    end
+    code in (3, 4, 5) && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
+    for f in (:PMSDIL, :PMSDIU); y = val(c, f); y > 1f0 && setval!(c, f, y / 100f0); end                  # sdical.f
+    setval!(c, :ICL6, 1)
+    x = s.control; setval!(c, :LTRIP, val(c, :ICYC) <= x.icl4 && n <= c.layout.par[:MAXTRE] ÷ 3 && !x.no_tripling)               # grincr.f:77
+    ic = Int(val(c, :ICYC)); iy = c[:IY]; ic >= 1 && setval!(c, :OLDFNT, ic >= 2 ? iy[ic] - iy[ic-1] : iy[2] - iy[1])
     # AUTCOR's autocorrelations (base/autcor.f:44-48)
-    phi = val(c, :BJPHI); th = val(c, :BJTHET); b = c[:BJRHO]
-    b[1] = (1f0 - phi * th) * (phi - th) / (1f0 + th * (th - 2f0 * phi))
-    for i in 2:40; b[i] = b[i-1] * phi; end
+    phi = val(c, :BJPHI); th = val(c, :BJTHET); q = c[:BJRHO]
+    q[1] = (1f0 - phi * th) * (phi - th) / (1f0 + th * (th - 2f0 * phi))
+    for i in 2:40; q[i] = q[i-1] * phi; end
+    fill!(c[:FU], 1.271f0); fill!(c[:FM], -0.14228f0); fill!(c[:FL], -1.549f0)                             # dgdriv.f, LSTART
     return
 end
 
@@ -212,5 +267,10 @@ function _w_dist!(c::FvsCommon, s::StandState)
     return
 end
 
-function _w_rcon!(c::FvsCommon, s::StandState)
+# RCON's constants; what FVSjl keeps of them itself is better, as it may have changed since (calibration).
+function _w_site_constants!(c::FvsCommon, s::StandState, v::String)
+    keep = Dict(f => copy(c[f]) for f in (:DGCON, :ATTEN, :SMCON) if haskey(c, f))
+    rcon!(c, v)
+    for (f, a) in keep; copyto!(c[f], a); end
+    return
 end

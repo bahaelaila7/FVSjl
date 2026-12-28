@@ -1,0 +1,98 @@
+# =============================================================================
+# restart_events.jl — the event monitor in the restart file: FVSjl's expression trees ⇄ the operation codes of IEVCOD (base/algcmp.f, algevl.f).
+#
+# An expression is a list of codes in reverse Polish order that ends with 0: 1-16 the operators, 22-34 the functions of one argument, 101NN and up the
+# functions with NN arguments, 101-799 and 500+i a variable (data/restart/evnames.txt; CTSTV5(i)), 900 a random number, 1000+k the constant PARMS(k).
+# The constants lie at the end of PARMS and grow downwards (ITOPRM), the parameters of the activities at its start (IMPL).
+# =============================================================================
+
+const _EVNAMES = Ref{Union{Nothing,Dict{String,Int}}}(nothing)
+_ev_names() = lock(_RST_LOCK) do
+    _EVNAMES[] === nothing && (_EVNAMES[] = Dict{String,Int}(split(l)[1] => parse(Int, split(l)[2]) for l in eachline(joinpath(_RST_DIR, "evnames.txt")) if l[1] != '#'))
+    _EVNAMES[]::Dict{String,Int}
+end
+const _EV_BINCODE = Dict(v => k for (k, v) in _ALG_BINSYM)
+
+"Appends the codes of `n`; returns where they start (what ALGCMP leaves)."
+function _w_expr!(c::FvsCommon, s::StandState, nodes, last::Int = 0)::Int
+    k = Int(val(c, :ICOD)); i0 = k; cod = c[:IEVCOD]; nm = _ev_names(); usr = s.control.compute_names
+    put(x) = (cod[k] = x; k += 1)
+    function constant(x::Float32)
+        p = c[:PARMS]; top = Int(val(c, :ITOPRM)); n = length(p)
+        j = findfirst(q -> isequal(p[q], x), top+1:n); j === nothing || return put(1000 + top + j)
+        p[top] = x; setval!(c, :ITOPRM, top - 1); put(1000 + top)
+    end
+    function var(v::String)
+        haskey(nm, v) && return put(nm[v])
+        i = findfirst(==(v), usr); put(i === nothing ? 112 : 500 + i)
+    end
+    function walk(n)
+        if n isa EvHole
+        elseif n isa EvNum; constant(n.v)
+        elseif n isa EvVar; var(n.name)
+        elseif n isa EvUn; walk(n.a); put(n.op === :not ? 1 : 16)
+        elseif n isa EvBin; walk(n.a); walk(n.b); put(_EV_BINCODE[n.op])
+        elseif n isa EvFun; walk(n.a); put(nm[String(n.name)])
+        elseif n isa EvTime; foreach(walk, n.args); put(nm["TIME"] + length(n.args))
+        elseif n isa EvCall; foreach(walk, n.args); put(nm[String(n.name)] + length(n.args))
+        elseif n isa EvPostfix; foreach(walk, n.items)
+        end
+    end
+    foreach(walk, nodes); last == 0 || put(last); put(0); setval!(c, :ICOD, k)
+    return i0
+end
+
+"/OPCOM/ beyond what the activity store has (opcom.jl): the events, the expressions, the test variables."
+function _w_events!(c::FvsCommon, s::StandState)
+    x = s.control; o = _opcom(s); ex = x.ev_x; nm = _ev_names()
+    # the events (IEVNTS) and their groups of activities (IEVACT)
+    for (i, e) in enumerate(x.conditionals)
+        c[:IEVNTS][i, 1] = _w_expr!(c, s, (e.cond,)); c[:IEVNTS][i, 2] = e.posted; c[:IEVNTS][i, 3] = e.iwait
+        lab = e.aglabel
+        lab === nothing || i > length(c[:LENAGL]) || (t = join(lab, ", "); setstr!(c, :AGLSET, t, i); c[:LENAGL][i] = length(t))
+    end
+    leg = 0; ev0 = Int32(0); g = Int(o.ieva) - 1
+    for i in 1:min(g, length(o.ievact))
+        (ev, _, a, b) = o.ievact[i]; leg = ev == ev0 ? leg + 1 : 1; ev0 = ev
+        c[:IEVACT][i, 1] = ev; c[:IEVACT][i, 3] = leg; c[:IEVACT][i, 4] = a; c[:IEVACT][i, 5] = b
+        ev <= length(x.conditionals) && x.conditionals[ev].posted >= 0 && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
+        c[:LENAGL][i] == 0 && (c[:LENAGL][i] = -1)
+    end
+    # the variables of the user
+    setval!(c, :ITST5, length(x.compute_names))
+    for (i, v) in enumerate(x.compute_names)
+        setstr!(c, :CTSTV5, v, i); y = get(x.compute_vars, v, nothing)
+        y === nothing || (c[:TSTV5][i] = y; c[:LTSTV5][i] = 1)
+    end
+    # COMPUTE (33): PARMS has 0 or the year of the event, 500 + the number of the variable, where its expression starts
+    iact = c[:IACT]; p = c[:PARMS]; at = Dict{Any,Int}(); seen = Dict{Tuple{Int,Int},Int}()
+    code_of(d) = get!(() -> _w_expr!(c, s, (d,)), at, objectid(d))
+    function compute!(i, defs)
+        v = round(Int, p[iact[i, 2]+1]) - 500; 1 <= v <= length(x.compute_names) || return
+        date = Int(c[:IDATE][i]); q = [d for d in defs if d[2] == x.compute_names[v]]
+        same = [d for d in q if Int(d[1]) in (0, date)]; isempty(same) && (same = q); isempty(same) && return
+        j = seen[(v, date)] = get(seen, (v, date), 0) + 1
+        p[iact[i, 2]+2] = code_of(same[min(j, length(same))][3])
+    end
+    for i in 1:Int(o.imgl)-1; iact[i, 1] == 33 && iact[i, 2] > 0 && compute!(i, x.compute_defs); end
+    for i in 1:min(g, length(o.ievact))
+        (ev, _, a, b) = o.ievact[i]; (a == 0 || ev > length(x.conditionals)) && continue
+        empty!(seen); defs = [y for leg in x.conditionals[ev].legs for (k, y) in leg.items if k === :compute]
+        for r in Int(a):-1:Int(b); iact[r, 1] == 33 && iact[r, 2] > 0 && compute!(r, defs); end
+    end
+    # PARMS( ) as the parameters of an activity: IACT(I,2) = - the place of the codes
+    for i in Iterators.flatten((1:Int(o.imgl)-1, Int(o.iept)+1:size(iact, 1)))
+        iact[i, 2] < 0 || continue
+        a = o.exprs[-iact[i, 2]]
+        iact[i, 2] = -get!(() -> _w_expr!(c, s, a isa EvNode ? (a,) : a, a isa EvNode ? 0 : nm["PARMS"] + length(a)), at, objectid(a))
+    end
+    setval!(c, :LEVUSE, true)                                          # also without events: EVTSTV makes the mean annual increment
+    # the test variables EVTSTV loaded last
+    for (n, y) in x.ev_tstv
+        k = get(nm, n, 0); (101 <= k < 400) || continue
+        f = k < 200 ? :TSTV1 : k < 300 ? :TSTV2 : :TSTV3; haskey(c, f) && (c[f][k%100] = y)
+    end
+    for (k, y) in ex.tstv4; (c[:TSTV4][k] = y; c[:LTSTV4][k] = 1); end
+    isempty(ex.bccfsp) || _rst_copy!(c[:BCCFSP], ex.bccfsp); isempty(ex.accfsp) || _rst_copy!(c[:ACCFSP], ex.accfsp)
+    return
+end
