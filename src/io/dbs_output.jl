@@ -1863,7 +1863,63 @@ function cwcalc_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Flo
     return crown_width(s.coef, s.species.code2[_cwcalc_species(s, sp)], d, h, Float32(crp), 0, p.latitude, p.longitude, p.elevation)
 end
 
-function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle::Int = -1)
+"""
+    _treelist_dead_row(s, i; estimated = false) -> (row, PTBALT(I))
+
+The `_treelist_row` of dead inventory record `i` (in t.n+1 : t.n+ndead). `estimated`: field 7 of TREELIST, DG(I) instead of WORK1(I).
+"""
+function _treelist_dead_row(s::StandState, i::Integer; estimated::Bool = false)
+    t = s.trees; c = s.coef; g = s.plot.gross_space
+    scale = s.plot.pi / g                                # point_basal_area! per-acre scale (PI/GROSPC)
+    sp = Int(t.species[i]); dd = t.dbh[i]; pid = Int(t.plot_id[i])
+    # PtBAL (dbstrls.f IPTBAL=NINT(PTBALT)): BA of larger records at this dead tree's point. FVS's
+    # PTBALT accumulates ALL records (live+dead) in descending DBH, so a dead tree's BAL includes the
+    # larger DEAD trees too (only stand BA/SDI excludes dead — that's a separate sum, so the .sum stays
+    # bit-exact). Ties: the descending sort is stable on array index, so a record of equal DBH is
+    # already accumulated iff its index is lower.
+    # PTBALT/PCT of a cycle-0 dead record are what CRATET's dead-inclusive DENSE left (crown_init snapshot);
+    # the recompute below is only the fallback for a path that never ran that DENSE.
+    kd = i - t.n
+    snap = kd <= length(s.calib.cratet_dead_ptbal)
+    dbal = 0f0
+    if snap
+        dbal = s.calib.cratet_dead_ptbal[kd]
+    elseif t.n == 0 || _r9_variant(s.variant)    # no live tree: CRATET ends before its DENSE
+        dbal = 0f0                               # ptbal.f:60-66 CASE('CS','LS','NE','ON'): PTBALT = 0
+    else
+        for j in 1:(t.n + t.ndead)
+            j == i && continue
+            (Int(t.plot_id[j]) == pid) || continue
+            (t.dbh[j] > dd || (t.dbh[j] == dd && j < i)) || continue
+            dbal += t.tpa[j] * BA_PER_TREE * t.dbh[j]^2 * scale
+        end
+    end
+    bal = dbal; dbal = Float32(round(Int, dbal, RoundNearestTiesAway))   # NINT(PTBALT(I))
+    dpct = kd <= length(s.calib.cratet_dead_pct) ? s.calib.cratet_dead_pct[kd] : t.crown_ratio[i]
+    cw = tree_crwdth(s, sp, dd, t.height[i], t.crown_pct[i])     # CW = CRWDTH(I), forest-grown
+    cw = fixcw_crwdth(s, sp, dd, cw)                              # cwidth.f:271-293 FIXCW on the IREC2 records too
+    df = Int(t.defect[i])
+    mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
+    estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
+    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
+    # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
+    rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), _jsp(c, sp),
+        strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
+        Int(t.mort_code[i]), Int(t.special[i]), pid,
+        0.0, Float64((dead_prob(s, i, t.n) / g) / dead_fintr(s)),   # TPA=0, MortPA = mortality expansion
+        Float64(dd), estimated ? Float64(t.diam_growth[i]) : 0.0, Float64(t.height[i]),    # DBH, DG (WORK1 is 0 here, DG as read), Ht
+        0.0, Int(t.crown_pct[i]), Float64(cw),     # HtG=0, PctCr, CrWidth
+        _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,  # MistCD = MISGET(I,IDMR) (dbstrls.f:326)
+        Float64(dpct), Float64(dbal),              # BAPctile (PCT), PtBAL
+        Float64(t.cuft_vol[i]), Float64(t.merch_cuft_vol[i]), Float64(t.saw_cuft_vol[i]),
+        Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # TruncHt (ITRUNC+5)/100
+        estht, actpt,
+        Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]),
+        t.lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
+    return rimp, bal
+end
+
+function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle::Int = -1, estimated::Bool = false)
     t = s.trees; c = s.coef; pbal = s.density.point_bal
     g = s.plot.gross_space                      # TPA is per-acre = t.tpa/g (Fortran PROB/GROSPC)
     rows = Vector{Any}[]
@@ -1883,7 +1939,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     # cratet.f:582 runs DENSE again with LBKDEN=.FALSE. and dense.f:276-277 PCTILE overwrites PCT at the CURRENT diameters,
     # so the list reports the current-DBH PCT (t.crown_ratio) — no swap to the backdated snapshot.
     @inbounds for i in _ind1_order(s)
-        r = _treelist_row(s, i, Float64(t.tpa[i] / g), Float64(t.mort_pa[i] / g); cycle0 = cycle == 0)
+        r = _treelist_row(s, i, Float64(t.tpa[i] / g), Float64(t.mort_pa[i] / g); cycle0 = cycle == 0 && !estimated, cuts1 = cycle == 0)
         push!(rows, met ? _metric_treelist_row(r, t.trunc[i]) : r)
     end
     # CYCLE-0 DEAD RECORDS (dbstrls.f:308-440): at the inventory year only, FVS appends the input dead
@@ -1892,56 +1948,11 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     # a point-BAL evaluated against the LIVE stand. jl keeps the dead partition at t.n+1 : t.n+ndead
     # (treeinput.jl). Every variant.
     if cycle == 0 && t.ndead > 0
-        scale = s.plot.pi / g                            # point_basal_area! per-acre scale (PI/GROSPC)
         # dbstrls.f:319 DO I=IREC2,MAXTRE: ascending FVS index = the REVERSE of jl's dead storage (intree.f files them
         # from MAXTRE downward), so the last-read dead record is written first (MEASURED FVSop_tiered 30194263010497:
         # TreeIndex 1999 then 2000).
         @inbounds for i in (t.n + t.ndead):-1:(t.n + 1)
-            sp = Int(t.species[i]); dd = t.dbh[i]; pid = Int(t.plot_id[i])
-            # PtBAL (dbstrls.f IPTBAL=NINT(PTBALT)): BA of larger records at this dead tree's point. FVS's
-            # PTBALT accumulates ALL records (live+dead) in descending DBH, so a dead tree's BAL includes the
-            # larger DEAD trees too (only stand BA/SDI excludes dead — that's a separate sum, so the .sum stays
-            # bit-exact). Ties: the descending sort is stable on array index, so a record of equal DBH is
-            # already accumulated iff its index is lower.
-            # PTBALT/PCT of a cycle-0 dead record are what CRATET's dead-inclusive DENSE left (crown_init snapshot);
-            # the recompute below is only the fallback for a path that never ran that DENSE.
-            kd = i - t.n
-            snap = kd <= length(s.calib.cratet_dead_ptbal)
-            dbal = 0f0
-            if snap
-                dbal = s.calib.cratet_dead_ptbal[kd]
-            elseif _r9_variant(s.variant)
-                dbal = 0f0                               # ptbal.f:60-66 CASE('CS','LS','NE','ON'): PTBALT = 0
-            else
-                for j in 1:(t.n + t.ndead)
-                    j == i && continue
-                    (Int(t.plot_id[j]) == pid) || continue
-                    (t.dbh[j] > dd || (t.dbh[j] == dd && j < i)) || continue
-                    dbal += t.tpa[j] * BA_PER_TREE * t.dbh[j]^2 * scale
-                end
-            end
-            dbal = Float32(round(Int, dbal, RoundNearestTiesAway))   # NINT(PTBALT(I))
-            dpct = kd <= length(s.calib.cratet_dead_pct) ? s.calib.cratet_dead_pct[kd] : t.crown_ratio[i]
-            cw = tree_crwdth(s, sp, dd, t.height[i], t.crown_pct[i])     # CW = CRWDTH(I), forest-grown
-            cw = fixcw_crwdth(s, sp, dd, cw)                              # cwidth.f:271-293 FIXCW on the IREC2 records too
-            df = Int(t.defect[i])
-            mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
-            estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
-            actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
-            # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
-            rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), _jsp(c, sp),
-                strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
-                Int(t.mort_code[i]), Int(t.special[i]), pid,
-                0.0, Float64((dead_prob(s, i, t.n) / g) / dead_fintr(s)),   # TPA=0, MortPA = mortality expansion
-                Float64(dd), 0.0, Float64(t.height[i]),    # DBH, DG=0, Ht
-                0.0, Int(t.crown_pct[i]), Float64(cw),     # HtG=0, PctCr, CrWidth
-                _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,  # MistCD = MISGET(I,IDMR) (dbstrls.f:326)
-                Float64(dpct), Float64(dbal),              # BAPctile (PCT), PtBAL
-                Float64(t.cuft_vol[i]), Float64(t.merch_cuft_vol[i]), Float64(t.saw_cuft_vol[i]),
-                Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # TruncHt (ITRUNC+5)/100
-                estht, actpt,
-                Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]),
-                t.lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
+            rimp, _ = _treelist_dead_row(s, i; estimated)
             push!(rows, met ? _metric_treelist_row(rimp, t.trunc[i]) : rimp)
         end
     end

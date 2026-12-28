@@ -6,8 +6,9 @@
 #         CALL FINDAG(I,ISPC,D1,D2,H,SITAGE,SITHT,AGMAX,HTMAX,HTMAX2,DEBUG)
 #         IF(SITAGE .GT. 0.)ABIRTH(I)=SITAGE
 #
-# The variants below never read ABIRTH in their own growth, so this dub feeds only Climate-FVS: clgmult.f
-# BIRTHYR=THISYR−ABIRTH (the Leites transfer distance behind TREEMULT) and clmorts.f:170 (the DE* dClimMort).
+# The variants below never read ABIRTH in their own growth, so this dub feeds only the ages that FVSSTAND prints, DISPLY's
+# inventory ICAGE and Climate-FVS: clgmult.f BIRTHYR=THISYR−ABIRTH (the Leites transfer distance behind TREEMULT) and
+# clmorts.f:170 (the DE* dClimMort).
 # Without it every inventory tree had BIRTHYR=THISYR ⇒ zero transfer distance ⇒ GrowthMult/dClimMort wrong.
 # UT/TT/CR/BM/IE/EM dub in their own setup (their growth reads ABIRTH); KT's findag.f leaves SITAGE=0 and AK's
 # cratet only clamps ABIRTH<0 to 0, so neither dubs. Each FINDAG is that variant's own findag.f (the jl ports
@@ -49,6 +50,12 @@ function cratet_findag_dub!(s::StandState, ::Southern)
         htcalc_age(bc, sp, si, hh, montane)
     end
 end
+
+# {cs,ls,ne}/findag.f: the same with the NC-128 curve of ls/htcalc.f, each variant with its own species map (IVAR 2, 1, 3).
+_nc128_findag(age, htmax, sp, h, si) = (hm = htmax(sp, si); Float32(age(sp, si, hm - h <= 1f0 ? hm - 1.1f0 : h)))
+cratet_findag_dub!(s::StandState, ::CentralStates) = _findag_dub_each!((sp, d, h, si) -> _nc128_findag(cs_htcalc_age, cs_htcalc_htmax, sp, h, si), s)
+cratet_findag_dub!(s::StandState, ::LakeStates) = _findag_dub_each!((sp, d, h, si) -> _nc128_findag(ls_htcalc_age, ls_htcalc_htmax, sp, h, si), s)
+cratet_findag_dub!(s::StandState, ::Northeast) = _findag_dub_each!((sp, d, h, si) -> _nc128_findag(ne_htcalc_age, ne_htcalc_htmax, sp, h, si), s)
 
 # canada/on/cratet.f FINDAG (canada/on/findag.f → HTCALC MODE0=0, HTMAX−1.1 retry) with SITEAR(ISPC): ON's volont.f
 # Mowraski net-merch cull reads the dubbed ABIRTH (volume.jl on_mowraski), aged +FINT per cycle after UPDATE.

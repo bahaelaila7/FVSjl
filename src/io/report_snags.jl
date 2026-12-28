@@ -21,18 +21,7 @@ function mr_snag_list!(s, year::Integer, detail)
         ffmt(io, "(1X,I4,1X,A2,1X,I3,1X,3(F5.1,1X),3(I5,1X),I4,1X,3(F7.2,1X))", Int(year), rpad(_jsp(s.coef, r.sp), 2), Int(r.jcl), d, hh, hs,
              unsafe_trunc(Int32, vh), unsafe_trunc(Int32, vs), unsafe_trunc(Int32, vh + vs), Int(r.yrdied), dh, ds, dh + ds)
     end
-    push!(get!(() -> Tuple{Int,String}[], e, :snag_list), (get(e, :snag_unit, 35), String(take!(io))))
-    return
-end
-
-"""
-The snag lists of a stand go to the file an OPEN card gave their unit, else to <keyword file>.sng. FMSOUT closes the unit after every year
-(fmsout.f:263), so an OPEN card's file gets one year only and openIfClosed (base/filopn.f:279) appends the next ones to <keyword file>.sng.
-"""
-function snag_list_files!(s, reader, write_unit)
-    rpt_on(s) || return
-    for (unit, txt) in pop!(_mrep(s).e, :snag_list, ())
-        write_unit(something(pop!(reader.kr.units, unit, nothing), reader.base * ".sng"), txt)
-    end
+    # FMSOUT closes the unit after every year (fmsout.f:263), so an OPEN card's file gets one year only and the next ones go to <keyword file>.sng.
+    list_write!(s, get(e, :snag_unit, 35), "sng", String(take!(io)); close = true)
     return
 end

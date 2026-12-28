@@ -18,6 +18,8 @@ the Fortran program. "Live FVS" below means the Fortran program built from the c
 - In the tiered suite all 24 variants equal live FVS in every compared cell (2,488 cases, last complete run 2026-12-25).
 - FVS's main text report (`.out`) is written by `run_keyfile(…; output = :mainout)` and compared line by line with live FVS
   (`test/integration/test_report.jl`, 394 cases). It is part of the certification.
+- The text files of TREELIST, CUTLIST and ATRTLIST (`.trl`), FVSSTAND (`.fst`) and SNAGOUT (`.sng`) are written with it
+  (`test/integration/test_tree_lists.jl`, 54 key files over the 24 variants; `test_snag_list.jl`, 7).
 - No variant is certified yet. The merge to master, the full test suite on the final code and one FIA (Forest
   Inventory and Analysis) sweep come first; the order is in [ROADMAP.md](ROADMAP.md).
 

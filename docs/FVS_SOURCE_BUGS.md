@@ -990,8 +990,8 @@ no projection is affected. Upstream fix: initialise those locals (or print them 
 - Patch docs/patches/livecrash_prtrls_format20.patch: FORMAT 20 = FORMAT 21 with F8.2 probabilities. Private oracles
   /workspace/.fvsup/tmp/prtrls20/FVS{cs,ls,ne,sn}_prtrls20 (build.sh <v>: the untouched relink is sha-identical to
   FVS<v>_up, then prtrls.o recompiled). Only the .trl text changes: on a non-crashing case (dvee ff_ls_imc0) every DB table
-  and the .sum are identical to FVSls_up. jl writes no .trl text; case test/fixtures/dvee ff_ls_trl20 (golden from the
-  private oracle). Upstream draft: /workspace/.postswap/resume/upstream_prtrls_format20.md.
+  and the .sum are identical to FVSls_up. Case test/fixtures/dvee ff_ls_trl20 (golden from the
+  private oracle). Since 2026-12-28 FVSjl writes the text file too; see "TREELIST and FVSSTAND with 10,000 trees per acre" below.
 
 ## fvsvol.f OCFVOL / vvolume/twigcf.f read IMC(0) when FFE volumes a METHC 5 species (CS/LS/NE) — emulated, NOT patched
 - fire/base/fmsvol.f:137-139 sends METHC 5 (DVEE) and 8 to `OCFVOL(…,IT)` with `IT = 0`; OCFVOL's CS/LS/NE branch tests
@@ -2554,6 +2554,28 @@ the features could not be run at all; they are marked (repaired).
 
 **Divergence from stock FVS:** the points above where FVSjl is said to differ (exbm.f, WSBWALL without a template, PBSPEC, the weight expression,
 the two marks 0 and 10000, the area in MAINOUT, the class of CR's later species) and the three repairs. With PBSPEC = 4 the dispersal is called off with a message.
+
+## vbase/prtrls.f, metric/vbase/prtrls.f, vbase/fvsstd.f — TREELIST and FVSSTAND with 10,000 trees per acre (2026-12-28, patch not applied to the shared oracles)
+
+FORMAT 20 of prtrls.f (section "vbase/prtrls.f FORMAT 20" above) also serves the dead trees of the inventory: there it stops every variant, BC and ON included (prtrls.f:490,
+metric/vbase/prtrls.f:568). FVSSTAND has the fault the other way round: the live-tree WRITE for such a record (fvsstd.f:304-310) lists four volumes for a format with three, and the run stops.
+docs/patches/unapplied_tree_lists_format20.patch corrects all of it; private builds of SN, IE and ON with it (/workspace/.fvsup/tmp/trl1228).
+A live ON record is written with FORMAT 21 whatever its density (metric/vbase/prtrls.f:396), so 10,000 or more per hectare gives asterisks; that is kept.
+
+**Divergence from stock FVS:** FVSjl writes these records as the repaired programs do (compared: six key files over the three variants). Upstream draft: fvs-70.
+
+## cr/htgf.f:194-226 — the GROWTH card's height type is overwritten (CR; 2026-12-28, not patched, ported)
+
+HTGF passes IHTG of COMMON /CONTRL/ to GEMHT for its flag "direct estimate". From the first cycle on, IHTG is the flag of the last tree HTGF treated, and FVSSTAND chooses the earlier height it
+prints by it. FVSjl does the same (centralrockies/height_growth.jl). Repair: docs/patches/unapplied_cr_htgf_ihtg.patch; upstream draft: fvs-71.
+
+## base/filopn.f openIfClosed — two units on one .trl or .sng file (all variants; 2026-12-28, patch not applied to the shared oracles)
+
+When TREELIST, CUTLIST or ATRTLIST cards name two units that are not connected, openIfClosed connects `<keyword file>.trl` to both. Each unit has its own buffer and position (gfortran), so they
+write over each other: three TREELIST cards for units 3, 51 and 52 gave 258 of 510 lines. Which part survives depends on the size of the buffer of the Fortran library.
+
+**Divergence from stock FVS:** in FVSjl the file has all lists, in the order they were written, as in a build with docs/patches/unapplied_openifclosed_connected_file.patch (compared: IE with three and
+with six units). Upstream draft: fvs-72.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

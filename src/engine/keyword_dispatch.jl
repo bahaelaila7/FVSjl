@@ -4900,17 +4900,21 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # OLD fails if it is missing, REPLACE creates/truncates. A failed OPEN leaves the unit unconnected (intree.f:163
     # then falls back to the keyfile-base .tre); only a .KCP/.ADD failure is an error (FVS31).
     # An unformatted OPEN (field 5) always fails: it carries BLANK=, which goes with FORMATTED only (myopen.f:49-50).
-    ok = (rec.present[5] && rec.values[5] > 0f0) ? false : is == 3 ? isfile(name) : is == 2 ? !ispath(name) : true
+    unit = Int(trunc(a1)); held = get(kr.units, unit, "") == name     # the file this unit has already: only as UNKNOWN or OLD
+    ok = (rec.present[5] && rec.values[5] > 0f0) ? false : held ? is in (1, 3) :
+         is == 3 ? isfile(name) : is == 2 ? !ispath(name) : true
     if !ok
         (ext == "KCP" || ext == "ADD") ? errgro!(s, 31) : rpt(s, "(/T12,'**********   OPEN FAILED   **********')")
         return
     end
+    held && return                                                    # it stays where it is
     if is == 5
         open(io -> nothing, name, "w")
     elseif !ispath(name)
         touch(name)
     end
-    kr.units[Int(trunc(a1))] = name; delete!(kr.unit_pos, Int(trunc(a1))); delete!(kr.streams, Int(trunc(a1)))
+    delete!(kr.written, name)                                         # writing starts at the top of the file
+    kr.units[unit] = name; delete!(kr.unit_pos, unit); delete!(kr.streams, unit)
     return
 end
 

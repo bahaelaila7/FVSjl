@@ -1,0 +1,20 @@
+--- a/base/filopn.f
++++ b/base/filopn.f
+@@ -296,8 +296,15 @@
+           IF (I == 0) I=len_trim(keywrdfn)
+           keywrdfn=TRIM(keywrdfn(:I-1))//"."//trim(sufx)
+ 
+-          OPEN(UNIT=ifileref,FILE=TRIM(keywrdfn),
+-     *      POSITION = 'append', STATUS='unknown',err=10)
++C         A FILE CAN BE CONNECTED TO ONE UNIT ONLY: WHEN ANOTHER UNIT HAS
++C         THIS FILE, THE CALLER WRITES TO THAT UNIT.
++          INQUIRE(FILE=TRIM(keywrdfn),OPENED=lconn,NUMBER=I)
++          IF (lconn) THEN
++            ifileref=I
++          ELSE
++            OPEN(UNIT=ifileref,FILE=TRIM(keywrdfn),
++     *        POSITION = 'append', STATUS='unknown',err=10)
++          ENDIF
+         ENDIF
+       ENDIF
+       return

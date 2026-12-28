@@ -266,6 +266,15 @@ function _convert_dg_input!(s::StandState)     # cratet.f DO 230: IDG 1/3, past 
     end
     return s
 end
+"PDBH and PHT (intree.f:528-537): the diameter and the height of the earlier measurement as they were read, for FVSSTAND."
+function save_growth_input!(s::StandState)
+    t = s.trees; idg = s.control.growth_idg; ihtg = s.control.growth_ihtg
+    @inbounds for i in 1:t.n
+        (idg == 1 || idg == 3) && (t.prev_dbh[i] = t.diam_growth[i])
+        (ihtg == 1 || ihtg == 3) && (t.prev_ht[i] = ihtg == 3 && t.height[i] == 0f0 ? 0f0 : t.ht_growth[i])
+    end
+    return
+end
 function apply_growth_input_types!(s::StandState)
     t = s.trees
     _convert_dg_input!(s)
