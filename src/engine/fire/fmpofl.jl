@@ -505,7 +505,7 @@ function fmpofl_fmmain(s::StandState, row)
     pom = zeros(Float32, 2); pvk = zeros(Float32, 2); smk = zeros(Float32, 2)
     for k in 1:2
         pflam, sch, crburn, burnseas, psburn, tsbase, bcrown0 = row.eff[k]
-        pom[k], pvk[k], pbrncr = _pofl_fmeff(s, pflam, sch, crburn, burnseas, psburn, row.year, row.cyclen, bcrown0)
+        pom[k], pvk[k], pbrncr = tr_mute(() -> _pofl_fmeff(s, pflam, sch, crburn, burnseas, psburn, row.year, row.cyclen, bcrown0), s, dbg_any(s))
         smk[k] = _pofl_smoke(tsbase, pbrncr)
     end
     pt = _pofl_fmptrh(s, row.year, row.surf_sev, row.surf_mod)

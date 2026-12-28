@@ -1071,6 +1071,7 @@ function ffe_add_snaginit!(s::StandState)
         # each SNAGINIT is its own FMSADD(YEAR,-JDO) call (fmsnag.f:99): it may reuse an emptied record
         slot = _fmsadd_slot!(fs, _fmsadd_ctx(fs))
         add_snag!(fs, sp, d, den, yr; bolevol = bolevol, fallvol = fallvol, height = h, htcur = htc, slot = slot)
+        tr && dbg(s, "FMCBIO", 1) && ffmt(io, "(' ENTERING FMCBIO CYCLE = ',I2)", 1)
         if tr && dbg(s, "FMSADD")
             sn = fs.snags; x = slot == 0 ? length(sn.sp) : slot
             ffmt(io, "(' IN FMSADD, X=',I5,' DEND=',F10.3,' DENIH=',F10.3,' DENIS=',F10.3)", x, sn.origden[x], sn.den_hard[x], sn.den_soft[x])
@@ -1161,10 +1162,12 @@ function _fmsalv!(s::StandState)::Bool
             cutvol = cutvol + (cutdis * isoftv + cutdih * ihardv)
             thisrm = thisrm + (cutdis * isoftv + cutdih * ihardv) * (1f0 - proplv)
             if sn.height[i] > 0f0                                                              # CWD1(I, DIH, DIS)
-                _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], cutdis * proplv, cutdih * proplv,
-                               sn.htcur_soft[i], sn.htcur[i], 1.0f0, 0.10f0;
-                               # CWD1 (fmsalv.f:261): TVOLI = FMSVL2(SP,DBHS,HTDEAD,-1,…,'D',LMERCH=.FALSE.) — the death-time stem volume, no top kill
-                               tvoli = _fm_tvoli_floor(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i]))
+                _tr_salv_cwd(s, i, cutdih * proplv, cutdis * proplv) do k
+                    _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], cutdis * proplv, cutdih * proplv,
+                                   sn.htcur_soft[i], sn.htcur[i], 1.0f0, 0.10f0;
+                                   # CWD1 (fmsalv.f:261): TVOLI = FMSVL2(SP,DBHS,HTDEAD,-1,…,'D',LMERCH=.FALSE.) — the death-time stem volume, no top kill
+                                   tvoli = _fm_tvoli_floor(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i]), isng = k)
+                end
             end
             fs.tonrms = fs.tonrms + (cutdis * isoftv + cutdih * ihardv) * (v2t[sn.sp[i]] / 2000f0) * (1f0 - proplv)
             # fmsalv.f:270-285: the salvage joins the harvested-wood C accounting — X = (CUTDIS·ISOFTV2 + CUTDIH·IHARDV2)·V2T·(1−PROPLV) with

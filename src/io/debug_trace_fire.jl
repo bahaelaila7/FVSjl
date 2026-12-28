@@ -151,6 +151,8 @@ _tr_oldcrw(t, i::Int) = (t.ffe_oldcrw0[i], t.ffe_oldcrw[1, i], t.ffe_oldcrw[2, i
 # fmsadd.f:76
 _tr_fmsadd_head(s, year::Integer, ityp::Int; itrn::Integer = s.trees.n) =
     (dbgr(s, "FMSADD") && trf(s, "(' FMSADD CYCLE=',I2,' YEAR=',I5,' LFMON=',L2,' ITYP=',I5,' ITRN=',I5)", dbg_icyc(s), Int(year), _tr_lfmon(s), ityp, Int(itrn)); nothing)
+# fmcbio.f:53, ahead of the FMCBIO of a tree or snag
+_tr_fmcbio(s) = (dbgr(s, "FMCBIO") && trf(s, "(' ENTERING FMCBIO CYCLE = ',I2)", dbg_icyc(s)); nothing)
 _tr_lfmon(s) = s.fire !== nothing && s.fire.active
 # fmsadd.f:295, :306: per tree its record and its FMSCRO. The records are handed out before the trees are read (:111-245).
 function _tr_fmsadd_trees(s, items, keys3, mn, mx, idx, firkil, ityp::Int, scro)
@@ -167,6 +169,7 @@ function _tr_fmsadd_trees(s, items, keys3, mn, mx, idx, firkil, ityp::Int, scro)
         d && trf(s, "(' IN FMSADD, I=',I4,' SNGNEW=',F7.3,' FIRKIL=',F7.3,' HTCL=',I2,' SPCL=',I2,' DBHCL=',I2,' RECORD=',I6)",
                  i, den, fk, htcl, it[1], c2[2], recno[(it[1], c2[2], htcl)])
         scro === nothing || scro(k, i, den > fk ? den - fk : 0f0)
+        _tr_fmcbio(s)
     end
     return recno
 end
@@ -277,8 +280,10 @@ function _tr_fmpocr(s, icall::Int, iyr::Int)
 end
 # fmsoilheat.f:76, :236. TCLOAD is the canopy fuel of the last FMPOCR.
 function _tr_fmsoilheat(s, iyr::Int, burnseas::Int, p::FofemInput)
-    dbgr(s, "FMSOILHEAT") || return
-    trf(s, "(' FMSOILHEAT CYCLE=',I2,' IYR=',I5,' IDSHEAT=',I5)", dbg_icyc(s), iyr, _tr_id(s, :soil))
+    d = dbgr(s, "FMSOILHEAT")
+    d && trf(s, "(' FMSOILHEAT CYCLE=',I2,' IYR=',I5,' IDSHEAT=',I5)", dbg_icyc(s), iyr, _tr_id(s, :soil))
+    for _ in 1:4; _tr_fmmois(s); end                                     # :150-153, the four sets of fuel moistures
+    d || return
     tl = 0.5f0 * canopy_bulk_density(s; fmicr = length(s.fire.fmicr) == s.trees.n ? s.fire.fmicr : nothing).tcload * _FM_P2T * 43560f0
     trf(s, "(/' FMSOILHEAT, FOFEM_INPUT:',32F7.2)", 100f0, p.dw1, p.dw10, p.dw100, p.snd..., p.rot..., p.duff, p.dufdep, p.lit, p.herb, p.shrub, tl, tl,
         p.pccrobrn, p.mdw10, p.mdw1k, p.mduff, p.msoil, Float32(p.moistcond), Float32(p.soiltype), 1f0, burnseas == 4 ? 3f0 : burnseas == 3 ? 2f0 : 1f0,
@@ -381,9 +386,14 @@ const _TR_JROUT = 93                                                     # GETLU
 
 # fmsalv.f:79, once a cycle (FVSjl's CUTS may run twice). Its FMSVL2 calls come after DEBUG = .FALSE. (:105).
 function _tr_fmsalv(s)
-    e = _mrep(s).e; ic = Int(s.control.cycle) + 1; get(e, :tr_salvcyc, 0)::Int == ic && return
+    e = _mrep(s).e; ic = Int(s.control.cycle) + 1; e[:tr_salv] = get(e, :tr_salvcyc, 0)::Int != ic; e[:tr_salv] || return
     e[:tr_salvcyc] = ic; dbg(s, "FMSALV", ic) && rptl(s, " ENTERING FMSALV-ICYC= ", ic)
     return
+end
+# fmsalv.f:261 CALL CWD1 of the part left on the site: `f` is the split
+function _tr_salv_cwd(f, s, i::Int, dih::Float32, dis::Float32)
+    dbg_any(s) && get(_mrep(s).e, :tr_salv, false)::Bool || return f(0)
+    return tr_real(() -> (_tr_cwd1(s, i, dih, dis); f(i)), s)
 end
 # canada/fire/bc/fmcanc.f:64, :139-145 (its last line has FMCFIR's name); a canopy that does not ignite returns at once
 function _tr_fmcanc(s, fmois::Int, cbd::Float32, r)
@@ -452,7 +462,7 @@ function _tr_fmevtbm(s, istand::Int, ityp::Int, ipart::Int, J::Int, xld::Float32
             fmp = live(i)[4]; pr = prob(i)                                # the tree that now has the number I
             rpt(s, "(' FMEVMON(LIVE): I=',I5,' FMPROB=',F10.3,' PROB=',F10.3,' ISP=',I3,' D,H,VT=',3F10.3)", i, fmp, pr, Int(live(i)[1]), d, h, vt)
             lrem = lrem + pst * vt * v2(sp)
-            rptl(s, " I,PREMST(I),FMPROB(I),PROB(I)= ", i, pst, fmp, pr); rptl(s, " I,ISPC,LREMT,LIVSRM,LIVSLV= ", i, Int(sp), lrt, lrem, lslv)
+            rptl(s, " I,PREMST(I),FMPROB(I),PROB(I)= ", pst, fmp, pr); rptl(s, " I,ISPC,LREMT,LIVSRM,LIVSLV= ", i, Int(sp), lrt, lrem, lslv)
             for cw in c; crm = crm + cw * _FM_P2T * pcr; end
             rptl(s, " I,ISPC,LREMT,LIVCRM,LIVCRN= ", i, Int(sp), lrt, crm, lcrn)
         end
@@ -463,7 +473,7 @@ function _tr_fmevtbm(s, istand::Int, ityp::Int, ipart::Int, J::Int, xld::Float32
             pr = prob(i); pst = on && i <= length(tr.all) ? tr.all[i][4] : 0f0
             rpt(s, "(' FMEVMON(LIVE): I=',I5,' FMPROB=',F10.3,' PROB=',F10.3,' ISP=',I3,' D,H,VT=',3F10.3)", i, fmp, pr, Int(sp), d, h, vt)
             lslv = lslv + fmp * vt * v2(sp)
-            rptl(s, " I,PREMST(I),FMPROB(I),PROB(I)= ", i, pst, fmp, pr); rptl(s, " I,ISPC,LREMT,LIVSRM,LIVSLV= ", i, Int(sp), lrt, lrem, lslv)
+            rptl(s, " I,PREMST(I),FMPROB(I),PROB(I)= ", pst, fmp, pr); rptl(s, " I,ISPC,LREMT,LIVSRM,LIVSLV= ", i, Int(sp), lrt, lrem, lslv)
             for cw in c; lcrn = lcrn + cw * _FM_P2T * fmp; end
             fol = fol + c[1] * _FM_P2T * fmp
             rptl(s, " I,ISPC,LREMT,LIVCRM,LIVCRN,TOTFOL= ", i, Int(sp), lrt, crm, lcrn, fol)
@@ -510,7 +520,7 @@ end
 # ── FMMAIN ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const _TR_FMMAIN = ("FMMAIN", "MAIN", "FMCBA", "FMPHOTOVAL", "FMTRET", "FMFMO", "FMBURN", "FMCFMD", "FMCFMD2", "FMDYN", "FMSHRUB", "FMMOIS", "FMFINT",
                     "FMGFMV", "FMCFIR", "FMPOCR", "FMSOILHEAT", "FMEFF", "FMCONS", "FMFOUT", "FMSOUT", "FMPOFL", "FMDOUT", "FMCRBOUT", "FMCHRVOUT",
-                    "FMSNAG", "FMCWD", "FMCADD", "FMSADD", "FMSCRO", "FMSFALL", "FMSNGDK", "FMR6FALL", "FMR6HTLS", "FMR6SDCY", "FMSVSYNC", "FMSVOUT",
+                    "FMSNAG", "FMCBIO", "FMCWD", "FMCADD", "FMSADD", "FMSCRO", "FMSFALL", "FMSNGDK", "FMR6FALL", "FMR6HTLS", "FMR6SDCY", "FMSVSYNC", "FMSVOUT",
                     "FMCANC", "FMCFIM", "FMKILL", "SVRMOV", "SVSNAD", "SVSNAGE", "SVOUT", "SVCWD")
 "FMMAIN's trace for this cycle (gradd.f:118): the text up to EVTSTV goes to the report, the annual loop's waits for `tr_release!`."
 function tr_fmmain!(s::StandState, stash, fint::Float32)
@@ -621,7 +631,7 @@ function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
     end
     if d && !dbo
         fs = c.fire; sm, lg = (burnt && fs.fire_smlg[1] >= 0f0) ? fs.fire_smlg : _small_large_fuel(fs)
-        trf(c, "(' FMPOFL SPEC: ',2I5,2F10.3,F6.1,F5.1,8(1X,I3))", iyr, Int(c.control.ev_x.hab_kodtyp), lg, sm, fs.percov, r.surf_sev,
+        trf(c, "(' FMPOFL SPEC: ',2I5,2F10.3,F6.1,F5.1,8(1X,I3))", iyr, Int(c.control.ev_x.hab_kodtyp), lg, sm, fs.percov, r.tot_sev,
             ((k <= 4 ? (r.fmod[k], Int(r.fwt[k])) : (0, 0)) for k in 1:r.nfmods)...)
     end
     return
@@ -661,8 +671,11 @@ function _tr_fmdout(c, iyr::Int)
     end
     if dbg(c, "FMCRBOUT")
         trf(c, "(' ENTERING FMCRBOUT CYCLE = ',I2)", ic); trf(c, "(' FMDOUT: IDCRPT=',I5,' JROUT=',I3)", _tr_id(c, :carb), _TR_JROUT)
-        c.control.carbon_method == 1 || for i in 1:t.n
-            _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; merch = _ffe_lvwest(v))
+    end
+    if dbg(c, "FMCRBOUT") || dbg(c, "FMCBIO")
+        for i in 1:t.n
+            _tr_fmcbio(c)
+            (c.control.carbon_method == 1 || !dbg(c, "FMCRBOUT")) || _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; merch = _ffe_lvwest(v))
         end
     end
     return
@@ -697,7 +710,7 @@ _tr_fmsdit_head(s) = (dbg(s, "FMSDIT") && rpt(s, "(' ENTERING ROUTINE FMSDIT CYC
 # FMSADD(IY(1)-IFIX(FINTM),3) of the first cycle (fmsdit.f:135): FVSjl books the input snags when the run is set up; written from a copy of then
 function _tr_fmsdit_snags(s)
     e = _mrep_e(s); c = pop!(e, :tr_seed, nothing); c === nothing && return
-    (dbg(s, "FMSADD") || dbg(s, "FMSCRO") || dbg(s, "FMSNGDK")) || return
+    (dbg(s, "FMSADD") || dbg(s, "FMSCRO") || dbg(s, "FMSNGDK") || dbg(s, "FMCBIO")) || return
     dbg_icyc!(c, dbg_icyc(s)); _mrep(c).out = IOBuffer(); _mrep(c).e[:trace] = _mrep(c).out
     _tr_fmsadd_head(c, Int(current_cycle_year(c)) - unsafe_trunc(Int, c.control.growth_fintm), 3)
     ffe_seed_input_snags!(c)
@@ -742,14 +755,15 @@ function _tr_fmscut(s)
     t = s.trees; fs = s.fire; acc = fs.cut_acc; bc = s.variant isa BritishColumbia
     fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = bc && Int(round(t.crown_pct[i])) != 0)
     tr_real(s) do
-        d && for i in 1:t.n
+        (d || dbg(s, "FMCBIO")) && for i in 1:t.n
+            d || (_tr_fmcbio(s); continue)
             wk3, ssng, dsng, _, _ = get(acc, i, (0f0, 0f0, 0f0, 0f0, 0f0)); sp = Int(t.species[i])
-            _tr_fmssee(s, i, sp, t.dbh[i], t.height[i], ssng, 0); fmsvl(i)
+            _tr_fmssee(s, i, sp, t.dbh[i], t.height[i], ssng, 0); fmsvl(i); _tr_fmcbio(s)
             (s.control.carbon_method == 1 || !((wk3 - ssng) - dsng > 0f0)) || _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; merch = _ffe_lvwest(s.variant))
         end
         yr = Int(current_cycle_year(s)); _tr_fmsadd_head(s, yr, 2)
         recs = [i for i in 1:t.n if haskey(acc, i) && acc[i][2] > 0f0]
-        if !isempty(recs) && (dbg(s, "FMSADD") || dbg(s, "FMSCRO") || dbg(s, "FMSNGDK"))
+        if !isempty(recs) && (dbg(s, "FMSADD") || dbg(s, "FMSCRO") || dbg(s, "FMSNGDK") || dbg(s, "FMCBIO"))
             tr_sub(s) do c
                 its = [(Int(t.species[i]), t.dbh[i], t.height[i], t.height[i], t.height[i], acc[i][2], -1f0) for i in recs]
                 fmsadd_bin!(c, its, yr; ityp = 2, bolefn = _r6_snag_bolefn(c), idx = recs, firkil = zeros(Float32, t.n),
@@ -773,11 +787,13 @@ function _tr_fmkill_head(s)
 end
 _tr_fmkill1(s, x...) = dbg(s, "FMKILL") ? tr_sec(() -> _tr_fmkill1!(s, x...), s, :fmkill1) : nothing
 function _tr_fmkill1!(s, prob, wk2, firkil, fmicr)
-    t = s.trees; _tr_fmkill_head(s)
+    t = s.trees; _tr_fmkill_head(s); delete!(_mrep(s).e, :tr_fmicr)
     for i in 1:min(t.n, length(prob))
         icr = Int(t.crown_pct[i]); fk = i <= length(firkil) ? firkil[i] : 0f0; fm = i <= length(fmicr) ? Int(fmicr[i]) : icr
         rpt(s, "(' IN FMKILL(1), I=',I4,' PROB=',F10.4,' FIRKIL=',F10.4,' WK2=',F10.4,' FMICR=',I3,' ICR=',I3)", i, prob[i], fk, wk2[i], fm, icr)
-        f = max(fm, 1); f < abs(icr) && rpt(s, "(' IN FMKILL CROWN CHANGED, I=',I4,' FMICR=',I3,' ICR=',I3)", i, f, -f)
+        f = max(fm, 1); f < abs(icr) || continue
+        get!(() -> Dict{Int,Int}(), _mrep(s).e, :tr_fmicr)[i] = f            # FMKILL(2) finds this crown; FVSjl shortens it later
+        rpt(s, "(' IN FMKILL CROWN CHANGED, I=',I4,' FMICR=',I3,' ICR=',I3)", i, f, -f)
     end
     return
 end
@@ -789,10 +805,11 @@ function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
         firkil === nothing && _tr_fmkill1(s, prob, basis, Float32[], Int32[])
         d = dbg(s, "FMKILL")
         if d
-            _tr_fmkill_head(s)
+            _tr_fmkill_head(s); ch = get(m.e, :tr_fmicr, Dict{Int,Int}())::Dict{Int,Int}
             for i in 1:n
                 fk = firkil === nothing ? 0f0 : firkil[i]; icr = Int(t.crown_pct[i]); byp = s.fire.crown_bypass
                 fm = length(byp) >= i && byp[i] != 0 ? Int(byp[i]) : max(icr, 1); length(byp) >= i && byp[i] != 0 && (icr = -Int(byp[i]))
+                haskey(ch, i) && (fm = ch[i]; icr = -fm)
                 w = max(basis[i], length(t.mort_pa) >= i && firkil !== nothing ? t.mort_pa[i] : basis[i])
                 rpt(s, "(' IN FMKILL(2), I=',I4,' PROB=',F10.4,' FIRKIL=',F10.4,' WK2=',F10.4,' FMICR=',I3,' ICR=',I3)", i, prob[i], fk, w, fm, icr)
                 tr_real(() -> basis[i] > 0f0 && _tr_fmssee(s, i, Int(t.species[i]), t.dbh[i], t.height[i], basis[i], 1), s)

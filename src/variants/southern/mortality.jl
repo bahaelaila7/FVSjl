@@ -696,5 +696,5 @@ function _book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n
     end
     tr || return fmsadd_bin!(s, items, yr; yrdead = yrdead, ityp = 4, bolefn = _r6_snag_bolefn(s))
     return fmsadd_bin!(s, items, yr; yrdead = yrdead, ityp = 4, bolefn = _r6_snag_bolefn(s), idx = idx, firkil = firkil,
-                       scro = (k, i, den) -> _tr_fmscro(s, i, items[k][1], items[k][2], _tr_crownw(s, i), _tr_oldcrw(t, i), den, Int(yrdead), 4))
+                       scro = (k, i, den) -> (cw = _tr_crownw(s, i); _tr_fmscro(s, i, items[k][1], items[k][2], cw, cw, den, Int(yrdead), 4)))
 end

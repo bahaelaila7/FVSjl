@@ -352,7 +352,8 @@ end
 # category-2 down wood of its species' decay class (foliage → litter 10, sizes 1-5) — CTCRWN is the pruned crown FRACTION
 # and FVS does not weight it by PROB(I) (kept) — then FMCROW recomputes CROWNW for the new crown ratios.
 function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
-    fs = s.fire
+    fs = s.fire; d = dbg_any(s) && dbg(s, "FMPRUN")
+    d && rpt(s, "(' ENTERING FMPRUN CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), _tr_lfmon(s))
     (fs === nothing || !fs.active) && return
     t = s.trees
     @inbounds for i in 1:t.n
@@ -361,6 +362,7 @@ function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
         idc = ffe_dkr_cls(s, sp); x = ctcrwn[i] * _FM_P2T
         fs.cwd[10, 2, idc] += xv[1] * x
         for isz in 1:5; fs.cwd[isz, 2, idc] += xv[isz + 1] * x; end
+        d && rpt(s, "(' I=',I4,' CTCRWN=',F5.3,' DBH=',F7.2,' ISP=',I3,' IDC=',I2,' X=',E10.4,' CROWNW=',6F9.2)", i, ctcrwn[i], t.dbh[i], sp, idc, x, xv...)
     end
     ffe_fmcrow!(s)
     return

@@ -2643,7 +2643,7 @@ function run_keyfile(keypath::AbstractString;
         # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
         fatal = s.control.fatal
         fatal || write(out, take!(sio))
-        if (s.svs isa SVSState || dbg_any(s)) && !fatal   # MAIN's "End of projection" picture (fvs.f:463)
+        if (s.svs isa SVSState || dbg_any(s)) && !fatal && !(dbg_any(s) && pop!(_mrep(s).e, :tr_svsend, false))   # MAIN's "End of projection" picture (fvs.f:463)
             svs_end!(s)
         end
         if s.svs isa SVSState && !fatal
