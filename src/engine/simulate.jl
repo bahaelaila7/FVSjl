@@ -1676,8 +1676,8 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         _ev_update_ind(s, nlive, nlive; ind0 = _cratet_ind0, key = ind_key) : Int32[]
     # Cycle-start TPA of the originals, for the period accounting.
     old_tpa = Float32[t.tpa[i]      for i in 1:nlive]
-    # Tripling is active only for the first ICL4 cycles (s.control.icl4; default 2, set to 0
-    # by NOTRIPLE / to n by NUMTRIP); afterwards growth is the stochastic serial-correlation path.
+    # Tripling is active only for the first ICL4 cycles (s.control.icl4; default 2, 0 in OC and OP, n by NUMTRIP),
+    # never after NOTRIPLE (no_tripling); afterwards growth is the stochastic serial-correlation path.
     # grincr.f:31 LTRIP = (ICYC.LE.ICL4 .AND. ITRN.LE.(MAXTRE/3) .AND. .NOT.NOTRIP): the ITRN≤MAXTRE/3 guard is
     # LOAD-BEARING — without it a stand whose (tripled) record count would exceed MAXTRE overflows the MAXTRE-sized
     # tree arrays (intermittent SIGSEGV in the volume loop `1:(t.n+t.ndead)`, e.g. dense ttt01 realizations at ~1000+
@@ -2000,7 +2000,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         # FVS_TreeList MortPA (dbstrls.f DP=WK2/GROSPC) and OMORT (Σ WK2·CFV) read MORTS's WK2 itself, not the
         # PROB−(PROB−WK2) difference, which rounds to the survivor's ULP (±10-20 ULP of WK2 on small kills).
         wk2_0 = _morts_wk2(s, old_tpa, nlive)
-        # A fire cycle that did not TRIPLE (OC/OP never triple): mortality_and_fire! already set mort_pa to FMKILL(1)'s
+        # A fire cycle that did not TRIPLE: mortality_and_fire! already set mort_pa to FMKILL(1)'s
         # WK2 = MAX(MORTS, FIRKIL) (fmkill.f:86). Past the fire the PROB−survivor recovery above rounds FIRKIL (OC oct01
         # FFE stand 2008 MortPA 1.4498478 live vs 1.4498476), so keep that WK2 where nothing after FMKILL re-killed it.
         if fire_cyc && s.fire !== nothing && length(s.fire.firkil) >= nlive
@@ -2038,19 +2038,19 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
             if wk2s === nothing
             @inbounds for i in 1:nlive
-                t.tpa[i]          = full_prob[i]          - wk2_u[i] * 0.60f0
-                t.tpa[nlive+2i-1] = full_prob[nlive+2i-1] - wk2_u[i] * 0.25f0
-                t.tpa[nlive+2i]   = full_prob[nlive+2i]   - wk2_u[i] * 0.15f0
+                t.tpa[i]          = max(0f0, full_prob[i]          - wk2_u[i] * 0.60f0)   # update.f:73-75 (OC: WK2 may exceed PROB)
+                t.tpa[nlive+2i-1] = max(0f0, full_prob[nlive+2i-1] - wk2_u[i] * 0.25f0)
+                t.tpa[nlive+2i]   = max(0f0, full_prob[nlive+2i]   - wk2_u[i] * 0.15f0)
             end
             else
-                @inbounds for c in 1:3nlive; t.tpa[c] = full_prob[c] - wk2s[c]; end
+                @inbounds for c in 1:3nlive; t.tpa[c] = max(0f0, full_prob[c] - wk2s[c]); end
             end
             wk2t = wk2s === nothing ? _wk2_trip(wk2_u, nlive) : wk2s   # triple.f WK2·WEIGHT per record (+ BMKILL)
             ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # mistoe.f:522 MISMRT → WK2=MAX(WK2,PROB·rate)
             br_post && wpbr_brtreg!(s, fint, full_prob; ba = rd_ba0, wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG
             @inbounds for c in 1:n2
                 # MortPA/OMORT = WK2; a record BRTREG re-killed falls back to the survivor difference
-                m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c]
+                m = t.tpa[c] == max(0f0, full_prob[c] - wk2t[c]) ? wk2t[c] : full_prob[c] - t.tpa[c]
                 t.mort_pa[c] = m
             end
         elseif rd_post_triple
@@ -2078,21 +2078,21 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)                # fmmain.f:228 annual loop (same FMMAIN)
             root_disease_treg!(s, fint)                                  # RDCNTL RDINSD/RDMORT/RDSTP on full PROB
             @inbounds for i in 1:nlive                                   # survivors = PROB − WK2 (triple.f WEIGHT split)
-                t.tpa[i]          = full_prob[i]          - wk2_u[i] * 0.60f0
-                t.tpa[nlive+2i-1] = full_prob[nlive+2i-1] - wk2_u[i] * 0.25f0
-                t.tpa[nlive+2i]   = full_prob[nlive+2i]   - wk2_u[i] * 0.15f0
+                t.tpa[i]          = max(0f0, full_prob[i]          - wk2_u[i] * 0.60f0)   # update.f:73-75 (OC: WK2 may exceed PROB)
+                t.tpa[nlive+2i-1] = max(0f0, full_prob[nlive+2i-1] - wk2_u[i] * 0.25f0)
+                t.tpa[nlive+2i]   = max(0f0, full_prob[nlive+2i]   - wk2_u[i] * 0.15f0)
             end
             wk2t = ins ? wk2i : _wk2_trip(wk2_u, nlive)
-            ins && @inbounds(for c in 1:n2; t.tpa[c] = full_prob[c] - wk2t[c]; end)
+            ins && @inbounds(for c in 1:n2; t.tpa[c] = max(0f0, full_prob[c] - wk2t[c]); end)
             mis_post && ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # MISMRT into WK2 before RDEND
             br_post && wpbr_brtreg!(s, fint, full_prob; ba = rd_ba0, wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG (before RDTREG's RDEND)
             # RDEND reads WK2 itself: TRIPLE's WK2·WEIGHT, or MISMRT/BRTREG's raised kill where they re-killed the record
-            wk2r = Float32[t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c] for c in 1:n2]
+            wk2r = Float32[t.tpa[c] == max(0f0, full_prob[c] - wk2t[c]) ? wk2t[c] : full_prob[c] - t.tpa[c] for c in 1:n2]
             wk2e = rd_end_apply!(s.root_disease, s, full_prob; wk2_in = wk2r)   # RDEND: fold RRKILL into WK2, re-apply
             wk2e === nothing || (wk2t = wk2e)                            # OMORT/MortPA read RDEND's WK2
             @inbounds for c in 1:n2                                      # OMORT + MortPA from the final tripled kill
                 # WK2 where BRTREG/RDEND left the record's kill untouched; else the survivor difference
-                m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c]
+                m = t.tpa[c] == max(0f0, full_prob[c] - wk2t[c]) ? wk2t[c] : full_prob[c] - t.tpa[c]
                 t.mort_pa[c] = m
             end
         elseif stash !== nothing
@@ -2247,6 +2247,7 @@ function grow_update!(s::StandState, gc::GrowCycle)
     _ie_up = s.variant isa InlandEmpire   # IE ages ABIRTH (gradd.f:205) — needed by Climate-FVS BIRTHYR; IE reads
                                           # birth_age nowhere else ⇒ inert for climate-off IE runs (bit-exact).
     _on_up = s.variant isa Ontario        # ON update.f: HT updated before the DBH bark (see below)
+    _oc_done = s.variant isa OregonCoast && oc_inline(s)
     _em_up = s.variant isa EasternMontana # EM ages ABIRTH (gradd.f:205, ALL trees): aspen/PB (12,17) regent reads
                                           # it (HITE1/HITE2); em/dgf.f computes AGERNG but never uses it.
     @inbounds for i in 1:n
@@ -2262,7 +2263,7 @@ function grow_update!(s::StandState, gc::GrowCycle)
                               _on_up ? t.height[i] + t.ht_growth[i] : t.height[i])   # update.f:115 — the SAME BRATIO as dgdriv's DDS→DG
         # OC stashes its own oc_bratio(D_start) in the ORGANON hook (this generic bark_ratio floors to
         # 0.80 for OC's unset bark_a/bark_b → wrong CFTOPK/BFTOPK truncation on broken-top trees).
-        s.variant isa OregonCoast || (t.vol_bark[i] = bark)   # stash BRATIO(D_start) for CFTOPK/BFTOPK (vols.f:150)
+        _oc_done || (t.vol_bark[i] = bark)   # stash BRATIO(D_start) for CFTOPK/BFTOPK (vols.f:150)
         (s.variant isa Kootenai || s.variant isa InlandEmpire || s.variant isa Teton ||
          s.variant isa CentralIdaho || s.variant isa EasternMontana) &&
             (t.dg_prev[i] = t.diam_growth[i])   # KT/IE/TT/CI/EM mortality WK1 (this cycle's applied DG → next cycle's
@@ -2273,7 +2274,8 @@ function grow_update!(s::StandState, gc::GrowCycle)
         # EXECUTE) and KEEPS diam_growth/ht_growth for the FVS_TreeList DG/HtG report — so this shared
         # apply-loop must SKIP OC (else it double-applies). Provably .sum-inert: OC previously zeroed
         # diam_growth/ht_growth so these lines already added 0 (the norm_ht trunc(N+0.5)=N was a no-op).
-        s.variant isa OregonCoast && continue   # (OC's ABIRTH is aged with the others after VOLS, gradd.f:205)
+        # (A cycle that triples applies nothing inline, so OC takes this loop then.)
+        _oc_done && continue   # (OC's ABIRTH is aged with the others after VOLS, gradd.f:205)
         _dstart = t.dbh[i]
         t.dbh[i]    += t.diam_growth[i] / bark
         t.height[i] += t.ht_growth[i]

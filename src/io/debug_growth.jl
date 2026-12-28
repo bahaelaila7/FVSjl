@@ -373,6 +373,7 @@ function dbg_oc_htgf!(s)
     v = pop!(_mrep(s).e, :dbg_oc_htgf, _OcHtgf[])::Vector{_OcHtgf}; k = s.trees.sort_key
     for r in sort!(v; by = r -> (r.sp, k[r.i]))
         s.trees.tpa[r.i] <= 0f0 && continue
+        oc_inline(s) || dbg_mark(s, -r.i)                                 # the copies' line behind the record's
         if r.org
             con = dbg_htcon(s)[r.sp]; x = active_multiplier(s.control, :htg, r.sp, current_cycle_year(s))
             rptl(s, " HTGF ORGANON I,ISP,DBH,HT,HTG,HGRO,", "SCALE,XHT,HTCON,IORG= ", r.i, r.sp, r.d, r.h, r.scale * x * r.hgro * fexp(con), r.hgro,
@@ -381,6 +382,7 @@ function dbg_oc_htgf!(s)
             _dbg_ca_htgf!(s, r.i, r.sp, r.d, r.h, r.dg, r.icr, r.bark, r.scale)
         end
     end
+    dbg_mark_last!(s)
     _dbg_htgf_leave!(s)
 end
 _dbg_htgf_enter1!(s) =
@@ -554,8 +556,8 @@ function dbg_organon_dgdriv!(s, buf, wk2, stage::Int, bhage::Int, cyclg::Int, th
     end
     return
 end
-"DGDRIV after label 262: `wk2` LN(DDS), `dg` DG(I) after DGBND, `dbh` the diameters before growth."
-function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Float32}, cw, sfint::Float32)
+"DGDRIV after label 262: `wk2` LN(DDS), `dg` DG(I) after DGBND, `dbh` the diameters before growth; `frm(sp)` FRM, FRU, FRL when it triples."
+function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Float32}, cw, sfint::Float32, stash = nothing, frm = nothing)
     t = s.trees; k = s.control; c = s.calib; y = current_cycle_year(s); xm(sp) = active_multiplier(k, :bai, sp, y)
     _dbg_dgdriv_head!(s, xm, sfint); species_sort!(s); tab = k.sp_count_tab
     for sp in 1:nspecies(s.variant)
@@ -565,7 +567,12 @@ function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Fl
         for j in tab[sp, 1]:tab[sp, 2]
             i = Int(s.scratch.idx1[j]); d = dbh[i] * variant_bratio(s, sp, dbh[i], ht[i])
             q = fexp(wk2[i] + flog(xm(sp))) * (cw === nothing ? 1f0 : cw[i])
-            rpt(s, _F_DGD_TREE, i, sp, d, ht[i], sqrt(d * d + q) - d, dg[i], 1f0)
+            if stash === nothing
+                rpt(s, _F_DGD_TREE, i, sp, d, ht[i], sqrt(d * d + q) - d, dg[i], 1f0)
+            else
+                m, fu, fl = frm(sp); u = t.n + 2i - 1
+                rpt(s, _F_DGD_TRIP, sp, d, ht[i], sqrt(d * d + q) - d, i, dg[i], m, u, stash.dgU[i], fu, u + 1, stash.dgL[i], fl)
+            end
         end
     end
     return

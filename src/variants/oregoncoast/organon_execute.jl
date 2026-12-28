@@ -224,6 +224,84 @@ function organon_common_store!(c, g, n::Int; ran::Bool, nobig6::Bool)
 end
 
 """
+    organon_trip_stash(s, trip) -> (stash, corr, pvmlt, vmlt)
+
+{oc,op}/dgdriv.f:111-118 (AUTCOR, in every growth cycle: VMLT is carried) and, when the cycle triples (grincr.f:77 LTRIP: a NUMTRIP
+card, ICL4 is 0 in {oc,op}/grinit.f), the places for what the two copies of each record take from DGDRIV, HTGF and REGENT. Without
+tripling every FRM is 1 and OLDRN 0: ORGANON's species are set so and DGSCOR gives it for the others (DGSD = 0, base/dgscor.f).
+"""
+function organon_trip_stash(s::StandState, trip::Bool)
+    t = s.trees; n = t.n
+    corr, pvmlt, vmlt = dgdriv_autcor!(s)
+    v() = Vector{Float32}(undef, n)
+    st = trip && 3n + t.ndead <= length(t.dbh) ? trip_stash(n, v(), v(), v(), v()) : nothing
+    st === nothing && @inbounds(for i in 1:n; t.old_random[i] = 0f0; end)
+    return st, corr, pvmlt, vmlt
+end
+
+"FRM, FRU and FRL of {oc,op}/dgdriv.f for species `sp`."
+@inline function organon_trip_frm(s::StandState, sp::Int, corr::Float32, pvmlt::Float32, vmlt::Float32)
+    ssigma, _, rhocp = dgdriv_sigma(s.calib.vardg[sp], corr, pvmlt, vmlt)
+    return DG_FM * ssigma * rhocp, DG_FU * ssigma * rhocp, DG_FL * ssigma * rhocp
+end
+
+"""
+    organon_trip_dg!(bnd, s, stash, i, sp, dib, dds, corr, pvmlt, vmlt, mis, mdg)
+
+{oc,op}/dgdriv.f label 30: DG(I) and the DG of its copies, all from record I's DDS, for every species, ORGANON's too. `mdg` is
+MISDGF(I,ISPC) if `mis`, `bnd(dg)` DGBND at DBH(I). Sets OLDRN(I) and the copies' (`stash.rnU`, `rnL`).
+"""
+@inline function organon_trip_dg!(bnd::F, s::StandState, stash, i::Int, sp::Int, dib::Float32, dds::Float32, corr::Float32,
+                                  pvmlt::Float32, vmlt::Float32, mis::Bool, mdg::Float32) where {F}
+    t = s.trees; frm, fru, frl = organon_trip_frm(s, sp, corr, pvmlt, vmlt)
+    rnpar = t.old_random[i]
+    dg(r) = (g = sqrt(dib * dib + dds * fexp(r)) - dib; bnd(mis ? g * _tr_mdg(s, i, mdg) : g))
+    r = frm + corr * rnpar; t.old_random[i] = r; t.diam_growth[i] = dg(r)
+    r = fru + corr * rnpar; stash.rnU[i] = r; stash.dgU[i] = dg(r)
+    r = frl + corr * rnpar; stash.rnL[i] = r; stash.dgL[i] = dg(r)
+    return
+end
+
+"""
+    organon_regent_slots!(f, s, stash, i, d)
+
+The loop of {oc,op}/regent.f over record I and, with LTRIP, its two copies (label 2 to label 23, K = I, ITRN+2I-1, ITRN+2I).
+`f(HTG(K), DG(K)) -> (HTG(K), DG(K), DBH(K))`, DBH(K) < 0 where REGENT leaves the diameter `d` of record I.
+"""
+@inline function organon_regent_slots!(f::F, s::StandState, stash, i::Int, d::Float32) where {F}
+    t = s.trees
+    if stash !== nothing
+        c = stash.htg_copy[i]
+        hu, gu, du = f(c ? stash.htgU[i] : t.ht_growth[i], stash.dgU[i])
+        hl, gl, dl = f(c ? stash.htgL[i] : t.ht_growth[i], stash.dgL[i])
+        stash.htgU[i] = hu; stash.dgU[i] = gu; stash.dbhU[i] = du < 0f0 ? d : du
+        stash.htgL[i] = hl; stash.dgL[i] = gl; stash.dbhL[i] = dl < 0f0 ? d : dl
+        stash.is_small[i] = true
+    end
+    h, g, b = f(t.ht_growth[i], t.diam_growth[i])
+    t.ht_growth[i] = h; t.diam_growth[i] = g; b < 0f0 || (t.dbh[i] = b)
+    return
+end
+
+"""
+    organon_orgtrip!(s, nlive)
+
+organon/orgtrip.f, called by TRIPLE for each copy: IORG(ITFN) = IORG(I). FVS copies nothing else of /ORGANON/, so CROWN finds CR2 = 0
+for the copies of an ORGANON tree and gives them a crown of 1 percent, and a DGDRIV whose EXECUTE stops with an input error takes
+LOG(0) of their DGRO. The copies get the record's CR2, DGRO, HGRO and MORTEXP here (docs/FVS_SOURCE_BUGS.md, organon_tripling.patch).
+"""
+function organon_orgtrip!(s::StandState, nlive::Int)
+    s.variant isa Union{OregonCoast,Olympic} || return s
+    c = s.calib
+    for v in (c.op_iorg, c.op_cr2, c.op_mortexp, c.organon_com...)
+        length(v) < nlive && continue
+        n0 = length(v); n0 < 3nlive && (resize!(v, 3nlive); fill!(view(v, n0+1:3nlive), zero(eltype(v))))
+        @inbounds for i in 1:nlive; v[nlive+2i-1] = v[nlive+2i] = v[i]; end
+    end
+    return s
+end
+
+"""
     organon_execute_swo(buf, isp_fvs; si_1, si_2, msdi_1, msdi_2, msdi_3, cyclg=0, mort=true)
         -> OrganonGrowth
 

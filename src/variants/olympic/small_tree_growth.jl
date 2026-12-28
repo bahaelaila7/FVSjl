@@ -9,7 +9,7 @@
 #   • HK ≥ 4.5      ⇒ DG := sqrt((D·BARK)²+DDS)−D·BARK with DDS=(DG5·BARK)·(2·BARK·D+DG5·BARK)·SCALE2.
 # Runs AFTER diameter_growth!/height_growth! (gradd.f DGDRIV→HTGF→REGENT order). op is a 5-yr step
 # (REGYR=5, SCALE=SCALE2=1); CON=RHCON·EXP(HCOR) with HCOR the LSTART small-tree HTG calibration
-# (wcpn_regent_hcor_init!, attenuated per cycle by _organon_cor_attenuate!). Deterministic (DGSD=0 ⇒ no ZZRAN/BACHLO draw). Validated per-tree vs live FVSop_clean.
+# (wcpn_regent_hcor_init!, attenuated per cycle by dgdriv_attenuate_cor!). Deterministic (DGSD=0 ⇒ no ZZRAN/BACHLO draw). Validated per-tree vs live FVSop_clean.
 # =============================================================================
 
 # op/smhgdg.f DATA DMAX/BETA (39 species) + ALPHA(0:9,39).
@@ -90,7 +90,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
     scale2 = htg_period(s.variant) / fint   # SCALE2 = YR/FNT (YR=5)
     dgmx = OP_REG_DGMAX * scale
     sizcap = s.control.sp_size_cap
-    tr && op_rg_growth!(s, fint, cw, org_ran)
+    tr && op_rg_growth!(s, stash, fint, cw, org_ran)
     @inbounds for i in 1:n
         t.tpa[i] <= 0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
@@ -98,7 +98,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
         d >= OP_REG_XMAX[ispc] && continue          # op/regent.f:202 D≥XMX ⇒ pure large-tree (skip)
         iorg = org_ran && c.op_iorg[i] == 1
         if ispc == 17
-            _op_rw_regent!(s, i, d, h, iorg, cw, scale, scale2, sizcap)
+            _op_rw_regent!(s, stash, i, d, h, iorg, cw, scale, scale2, sizcap)
             continue
         end
         # --- SMHGDG small-tree height/diameter (op/smhgdg.f) ---
@@ -113,35 +113,38 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
         wk4 = cw === nothing ? 1f0 : cw[i]          # op/regent.f:270-275 WK4(I) = the CLGMULT climate multiplier
         xrhgro = active_multiplier(s.control, :regh, ispc, current_cycle_year(s))   # regent.f:136,185 XRHGRO (REGHMULT)
         xrdgro = active_multiplier(s.control, :regd, ispc, current_cycle_year(s))   # regent.f:137,186 XRDGRO (REGDMULT)
-        htgr = hg5 * xrhgro * scale * con * wk4      # regent.f:275 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE*CON*WK4(I), ZZRAN=0 (DGSD<1)
-        htgr < 0.1f0 && (htgr = 0.1f0)
-        # --- HTG blend with the large-tree HTG (op/regent.f:282-304) ---
-        xmn = OP_REG_XMIN[ispc]; xmx = OP_REG_XMAX[ispc]
-        xwt = (d - xmn) / (xmx - xmn)
-        (d <= xmn) && (xwt = 0f0)
-        iorg && (xwt = 1f0)                          # valid-ORGANON tree ⇒ keep the large-tree HTG
-        htg = htgr * (1f0 - xwt) + xwt * t.ht_growth[i]
-        htg < 0.1f0 && (htg = 0.1f0)
-        cap4 = sizcap[ispc, 4]
-        htg = htgf_cap(htg, h, cap4)   # op/regent.f:311-314 SIZCAP (0 is a real cap)
-        t.ht_growth[i] = htg
-        # --- diameter (op/regent.f:325-454): only for D<DGMIN and NOT a valid-ORGANON tree ---
-        (iorg || d >= OP_REG_DGMIN[ispc]) && continue
-        hk = h + htg
-        if hk < 4.5f0
-            t.diam_growth[i] = 0f0
-            t.dbh[i] = d + 0.001f0 * hk              # DBH set directly (shared loop adds DG=0)
-        else
-            bark = op_bratio(ispc, d)
-            dg = (dg5 * scale * wk4) * bark * xrdgro # DG(K)=DGR*SCALE*WK4(I) (op/regent.f:389) THEN DG*BARK*XRDGRO (:435) — that association
-            dg < 0f0 && (dg = 0.1f0)
-            dg > dgmx && (dg = dgmx)
-            dds = dg * (2f0 * bark * d + dg) * scale2
-            dg = sqrt(fpow(d * bark, 2f0) + dds) - bark * d   # op/regent.f:449 (D*BARK)**2.0 = powf (regent.o)
-            (d + dg) < OP_REG_DIAM[ispc] && (dg = OP_REG_DIAM[ispc] - d)   # regent.f:452 (DBH(K)=D here)
-            t.diam_growth[i] = dg
+        htgr0 = hg5 * xrhgro * scale * con * wk4     # regent.f:275 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE*CON*WK4(I), ZZRAN=0 (DGSD<1)
+        htgr = htgr0 < 0.1f0 ? 0.1f0 : htgr0
+        # label 2 to 23 for the record and, when the cycle triples, for its two copies K=ITRN+2I-2+L (regent.f:476-478): D, H and SMHGDG
+        # are record I's, HTG(K) and DG(K) the copy's own. IORG is the record's for the copies too (organon_tripling.patch: FVS reads
+        # IORG(K), which ORGTRIP sets only later).
+        organon_regent_slots!(s, stash, i, d) do lh, dgk
+            # --- HTG blend with the large-tree HTG (op/regent.f:282-304) ---
+            xmn = OP_REG_XMIN[ispc]; xmx = OP_REG_XMAX[ispc]
+            xwt = (d - xmn) / (xmx - xmn)
+            (d <= xmn) && (xwt = 0f0)
+            iorg && (xwt = 1f0)                          # valid-ORGANON tree ⇒ keep the large-tree HTG
+            htg = htgr * (1f0 - xwt) + xwt * lh
+            htg < 0.1f0 && (htg = 0.1f0)
+            htg = htgf_cap(htg, h, sizcap[ispc, 4])      # op/regent.f:311-314 SIZCAP (0 is a real cap)
+            # --- diameter (op/regent.f:325-454): only for D<DGMIN and NOT a valid-ORGANON tree ---
+            (iorg || d >= OP_REG_DGMIN[ispc]) && return (htg, dgk, -1f0)
+            hk = h + htg
+            dbhk = -1f0
+            if hk < 4.5f0
+                dg = 0f0
+                dbhk = d + 0.001f0 * hk                  # DBH set directly (shared loop adds DG=0)
+            else
+                bark = op_bratio(ispc, d)
+                dg = (dg5 * scale * wk4) * bark * xrdgro # DG(K)=DGR*SCALE*WK4(I) (op/regent.f:389) THEN DG*BARK*XRDGRO (:435) — that association
+                dg < 0f0 && (dg = 0.1f0)
+                dg > dgmx && (dg = dgmx)
+                dds = dg * (2f0 * bark * d + dg) * scale2
+                dg = sqrt(fpow(d * bark, 2f0) + dds) - bark * d   # op/regent.f:449 (D*BARK)**2.0 = powf (regent.o)
+                (d + dg) < OP_REG_DIAM[ispc] && (dg = OP_REG_DIAM[ispc] - d)   # regent.f:452 (DBH(K)=D here)
+            end
+            return (htg, wc_dgbnd(ispc, dbhk < 0f0 ? d : dbhk, dg, sizcap[ispc, 1], sizcap[ispc, 3]), dbhk)   # regent.f:471 DGBND
         end
-        t.diam_growth[i] = wc_dgbnd(ispc, t.dbh[i], t.diam_growth[i], sizcap[ispc, 1], sizcap[ispc, 3])   # regent.f:471 DGBND
     end
     tr && (rpt(s, _RG_9995, dbg_icyc(s)); oc_rg_start!(s); oc_rg_list!(s, c.op_iorg))
     return s
@@ -162,7 +165,7 @@ end
     sp == 17 ? wc_smhgdg(sp, h, d, cr, ptbal, ptba, si, avht) : op_smhgdg(sp, h, d, cr, ptbal, ptba, avht, si)
 @inline _rg_htdbh_dbh(::Olympic, ifor::Int, sp::Int, h::Float32) = pn_htdbh_dbh(ifor, sp, h)
 
-function _op_rw_regent!(s::StandState, i::Int, d::Float32, h::Float32, iorg::Bool, cw, scale::Float32,
+function _op_rw_regent!(s::StandState, stash, i::Int, d::Float32, h::Float32, iorg::Bool, cw, scale::Float32,
                         scale2::Float32, sizcap)
     p, t, c = s.plot, s.trees, s.calib
     v = s.variant; sp = 17
@@ -174,30 +177,21 @@ function _op_rw_regent!(s::StandState, i::Int, d::Float32, h::Float32, iorg::Boo
     wk4 = cw === nothing ? 1f0 : cw[i]
     si = sp <= length(p.sp_site_index) ? p.sp_site_index[sp] : 0f0
     hg5, _ = wc_smhgdg(sp, h, d, 0f0, 0f0, 0f0, si, 0f0)             # vwc/smhgdg.f:207-235 (RW: H and SITEAR only)
-    large_htg = t.ht_growth[i]
-    if iorg                                                           # regent.f:286 XWT=1 ⇒ both blends keep HTG(K)
-        htg = large_htg; htg < 0.1f0 && (htg = 0.1f0)
-        cap4 = sizcap[sp, 4]
-        (h + htg) > cap4 && (htg = max(cap4 - h, 0.1f0))
-        t.ht_growth[i] = htg
-        return s                                                      # regent.f:324 GO TO 23 (DG from DGDRIV)
-    end
-    ifor = Int(p.forest_idx); (ifor < 1 || ifor > 6) && (ifor = 1)   # as op_htdbh_height (op forkod IFOR)
-    htg, dbhd, dgk, dgset = _wc_regent_slot(v, s, sp, h, d, hg5, 0f0, large_htg, con, wk4, scale, scale2, false,
-                                            ifor, xrhgro, xrdgro)
-    t.ht_growth[i] = htg
-    dgset || return s                                                 # D ≥ DGMIN(17)=7 ⇒ GO TO 23
-    if dbhd == -2f0                                                   # regent.f:425-431 DG = DGSM·(1−XDWT) + DG(K)·XDWT
-        xmn = WC_RG_XMIN[sp]
-        xdwt = d <= xmn ? 0f0 : (d - xmn) / (7f0 - xmn)
-        dgk = dgk + t.diam_growth[i] * xdwt
-        (d + dgk) < WC_RG_DIAM[sp] && (dgk = WC_RG_DIAM[sp] - d)     # regent.f:453-455
-        dgk = wc_dgbnd(sp, d, dgk, sizcap[sp, 1], sizcap[sp, 3])     # regent.f:471 DGBND (op links wc/dgbnd.f)
-        t.diam_growth[i] = dgk
-    elseif dbhd >= 0f0                                                # HK<4.5: DG=0, DBH=D+0.001·HK
-        t.dbh[i] = dbhd; t.diam_growth[i] = 0f0
-    else
-        t.diam_growth[i] = dgk
+    ifor = 1 <= p.forest_idx <= 6 ? Int(p.forest_idx) : 1            # as op_htdbh_height (op forkod IFOR)
+    organon_regent_slots!(s, stash, i, d) do lh, dgl
+        # regent.f:286 XWT=1 ⇒ both blends keep HTG(K); :324 GO TO 23 (DG from DGDRIV)
+        iorg && return (htgf_cap(max(lh, 0.1f0), h, sizcap[sp, 4]), dgl, -1f0)
+        htg, dbhd, dgk, dgset = _wc_regent_slot(v, s, sp, h, d, hg5, 0f0, lh, con, wk4, scale, scale2, false,
+                                                ifor, xrhgro, xrdgro)
+        dgset || return (htg, dgl, -1f0)                                  # D ≥ DGMIN(17)=7 ⇒ GO TO 23
+        if dbhd == -2f0                                                   # regent.f:425-431 DG = DGSM·(1−XDWT) + DG(K)·XDWT
+            xmn = WC_RG_XMIN[sp]
+            xdwt = d <= xmn ? 0f0 : (d - xmn) / (7f0 - xmn)
+            dgk = dgk + dgl * xdwt
+            (d + dgk) < WC_RG_DIAM[sp] && (dgk = WC_RG_DIAM[sp] - d)     # regent.f:453-455
+            return (htg, wc_dgbnd(sp, d, dgk, sizcap[sp, 1], sizcap[sp, 3]), -1f0)   # regent.f:471 DGBND (op links wc/dgbnd.f)
+        end
+        return (htg, dbhd >= 0f0 ? 0f0 : dgk, dbhd)                       # HK<4.5: DG=0, DBH=D+0.001·HK
     end
     return s
 end
