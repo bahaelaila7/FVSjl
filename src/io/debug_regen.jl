@@ -1083,3 +1083,92 @@ function so_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pot, htgr0, c
     rptl(s, "HARDWOOD EQU DG(K),DGMX,LHTDRG= "); rptl(s, ib2(min(dg, dgmx)), dgmx, lh)
     return
 end
+
+# ws/regent.f, ws/smhtgf.f
+const _WS_9981 = "('IN REGENT I,X,VIGOR,POTHTG,PCTRED,HTGRR= ',I5,5F10.4)"
+const _WS_9989 = "('IN REGENT I,X,VIGOR,POTHTG,PCTRED,EDH= ',I5,5F10.4)"
+"SMHTGF's line of RW and GS and the line after its call. AGE1, AGE2, H1 and H2 keep their last values when the tree is at its height limit."
+function ws_smhtgf_trace!(s, sp, d, h, cr, ba, bal, g, cal::Bool)
+    si = s.plot.sp_site_index[sp]
+    if sp == 4 || sp == 23
+        v = get(_mrep(s).e, :ws_rw, (0f0, 0f0, 0f0, 0f0))::NTuple{4,Float32}; r = 0f0
+        if 2.242202f0 * si - h > 1f0
+            a1 = (1f0 / -0.010742f0) * flog(1f0 - fpow(h / 2.242202f0 / si, 1f0 / 0.919076f0)); a2 = a1 + 5f0
+            v = (a1, a2, 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*a1), 0.919076f0), 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*a2), 0.919076f0))
+            r = v[4] - v[3]; _mrep(s).e[:ws_rw] = v
+        end
+        rptl(s, "RW DEBUG", " H=", h, " AGE1=", v[1], " AGE2=", v[2], " H1=", v[3], " H2=", v[4], " SI=", si, " HTGR=", r)
+    end
+    rptl(s, cal ? "AFTER CALL SMHTGF MSP,D,CR,BA,BAL," : "AFTER CALL SMHTGF MSP,D,CR,BA,BAL,SI,", cal ? "SI,EDH =" : "HTGRR =", WS_RG_SMTMAP[sp], d, cr, ba, bal, si, g)
+end
+"The lines of MC and GB (X, VIGOR, POTHTG) or of SMHTGF, before HTGR."
+function ws_rg_pot!(s, i, sp, d, h, ba, bal, pctred, g, cal::Bool)
+    x = Float32(s.trees.crown_pct[i]) / 100f0; si = s.plot.sp_site_index[sp]; v = _rg_vigor(s.trees.crown_pct[i])
+    if sp == 41
+        rpt(s, cal ? _WS_9989 : _WS_9981, i, x, v, ((1.47043f0 + 0.23317f0*si) / (31.56252f0 - 0.05586f0*si)) * 10f0, pctred, g)
+    elseif sp == 21
+        cal || rpt(s, _WS_9981, i, x, 1f0 - (1f0 - v) / 3f0, ((si/5f0) * (si*1.5f0 - h)/(si*1.5f0)) * 0.83f0, pctred, g)
+    else
+        ws_smhtgf_trace!(s, sp, d, h, x * 100f0 / 10f0, ba, bal, g, cal)
+    end
+end
+"The lines of one slot from label 2 on; `lthg`, `dglt` HTG(K) and DG(K) before, `htg` HTG(K) after, `htgrr` the increment before CON."
+function ws_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, htgrr, con, xrhgro, xrdgro, fnt, zz, wk4, lthg, dglt, htg)
+    t = s.trees; c = s.calib; si = s.plot.sp_site_index[sp]; scale = fnt / (sp == 21 || sp == 41 ? 10f0 : 5f0); scale2 = 10f0 / fnt; rw = sp == 4 || sp == 23
+    xmn = WS_RG_XMIN[sp]; bkpt = sp == 21 ? 99f0 : rw ? 7f0 : 3f0
+    if !lskiph
+        g = htgrr * con; xwt = d <= xmn || lestb ? 0f0 : (d - xmn) / (WS_RG_XMAX[sp] - xmn)
+        rpt(s, _HTGRR, g, htgrr, con); rpt(s, _RW_9984E, g, zz, xrhgro, scale, wk4)
+        g = sp == 21 ? (g + zz * 0.2f0) * xrhgro * scale * wk4 : (g + zz * 0.1f0) * xrhgro * scale
+        rpt(s, _RW_9985, xwt, g, lthg, i, k)
+        if rw
+            lestb || (g = (g + lthg) / 2f0)
+            rptl(s, "IN REGENT - RW/GS DEBUG: ", " LESTB=", lestb, " D=", d, " XWT=", xwt, " HTGR=", g, " LTHG=", lthg, " HTG FINAL=", g * (1f0 - xwt) + xwt * lthg)
+        end
+    end
+    hk = h + htg
+    (d >= bkpt || hk <= 4.5f0) && return
+    lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); msp = WS_RG_SMTMAP[sp]; bark = ws_bratio(s.coef.species, sp, d); own = sp in WS_RG_CASURR || sp == 41
+    ax, bx = own ? (ib == 1 ? WS_BLK_HT1[sp] : c.ht_dbh_aa[sp], WS_BLK_HT2[sp]) : sp == 21 ? get(_mrep(s).e, :ws_ax, (0f0, 0f0))::NTuple{2,Float32} :
+             msp == 1 ? (-0.6197f0, 0.2626f0) : msp == 2 ? (-0.6096f0, 0.2433f0) : (4.80420f0, -9.92422f0)
+    _mrep(s).e[:ws_ax] = (ax, bx)
+    if sp == 41
+        dkk = 3.1020f0 + 0.0210f0 * h; dkk < 0f0 && (dkk = d)
+        dk = 3.1020f0 + 0.0210f0 * hk; dk < dkk && (dk = dkk + 0.01f0)
+        rptl(s, "I,ISPC,DBH,H,HK,DK,DKK,= ", i, sp, t.dbh[i], h, hk, dk, dkk)
+    elseif sp == 21
+        dk = max((hk - 4.5f0) * 10f0 / (si - 4.5f0), 0.1f0); dkk = h < 4.5f0 ? d : max((h - 4.5f0) * 10f0 / (si - 4.5f0), 0.1f0)
+        rptl(s, "I,ISPC,DBH,H,HK,DK,DKK= ", i, sp, t.dbh[i], h, hk, dk, dkk)
+    elseif own || msp >= 3
+        dk = bx / (flog(hk - 4.5f0) - ax) - 1f0; dkk = h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0
+    else
+        dk = ax + bx * hk; dkk = h <= 4.5f0 ? d : ax + bx * h
+    end
+    rpt(s, "('IN REGENT 9986 FORMAT AX,BX,ISPC,HK',' BARK,XRDGRO,DK,DKK= ',/,T12, F10.3,2X,F10.3,2X,I5,2X,5F10.3)", ax, bx, sp, hk, bark, xrdgro, dk, dkk)
+    if own && (!lh || ib == 1)
+        fi = Int(s.plot.forest_idx); dk = ws_htdbh_dbh(fi, sp, hk); dkk = h <= 4.5f0 ? d : ws_htdbh_dbh(fi, sp, h)
+        rptl(s, "INV EQN DUBBING IFOR,ISPC,H,HK,", "DK,DKK= ", fi, sp, h, hk, dk, dkk); rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, lh, ib)
+    end
+    lestb && return
+    ib2(g) = sqrt(fpow(d * bark, 2f0) + g * (2f0 * bark * d + g) * scale2) - bark * d
+    if sp == 21 || sp == 41
+        sp == 41 && h < 4.5f0 && (dkk = d)
+        dgmx = (sp == 21 ? 2f0 : 5f0) * scale; sp == 41 && rptl(s, "BARK,XRDGRO,DGMX= ", bark, xrdgro, dgmx)
+        if dk < 0f0 || dkk < 0f0; dg = htg * 0.2f0 * bark * xrdgro; dk = d + dg
+        else dg = (dk - dkk) * bark * xrdgro
+        end
+        if sp == 21
+            rptl(s, "K,D,DK,DKK,DG= ", k, d, dk, dkk, dg); rptl(s, "K,DG= ", k, ib2(min(max(dg, 0f0), dgmx)))
+        else
+            rptl(s, "K,DK,DKK,DG,BARK,XRDGRO= ", k, dk, dkk, dg, bark, xrdgro)
+            lh && ib == 0 && (dg = 0.1f0 * htg * xrdgro)
+            dg < 0f0 && (dg = 0.1f0)
+            rptl(s, "HARDWOOD EQU DG(K),DGMX,LHTDRG= "); rptl(s, min(dg, dgmx), dgmx, lh)
+        end
+    else
+        xd = rw ? (d <= xmn ? 0f0 : (d - xmn) / (bkpt - xmn)) : d <= 1.5f0 ? 0f0 : d >= 3f0 ? 1f0 : (d - 1.5f0) / 1.5f0
+        g = max(ib2(max((dk - dkk) * bark * xrdgro, 0f0)), 0f0)
+        rptl(s, "IN REGENT", " ISPC=", sp, " D=", d, " XDWT=", xd, " DKK=", dkk, " DK=", dk, " BARK=", bark, " DGSM=", g, " DGLT=", dglt, " DGSM FINAL=", g * (1f0 - xd) + dglt * xd)
+    end
+    return
+end
