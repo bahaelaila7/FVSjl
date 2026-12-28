@@ -100,7 +100,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     # the first stand of the file, then the stumps of the stands before.
     haskey(c, :ITRNRM) && code != 7 && (k = empty!(x.cut_log); for i in 1:Int(val(c, :ITRNRM)); push!(k, i <= length(stumps) ? stumps[i] : _NO_STUMP); end)
     e = _mrep(s).e; take!(_mrep(s).out); e[:itable] = Int.(vec(c[:ITABLE])); e[:displayed] = true; e[:josum] = val(c, :LSUMRY) != 0 ? 4 : 0
-    empty!(x.error_msgs); empty!(x.error_sids); x.dbs_err_done = 0; x.error_code = Int32(0)
+    empty!(x.error_msgs); empty!(x.error_sids); x.dbs_err_done = 0; x.error_code = Int32(0); code == 7 || (K.col.dbo.done[:error] = 0)
     return K
 end
 

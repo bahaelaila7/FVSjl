@@ -58,20 +58,22 @@ end
 _card(kw::AbstractString, f...) = rstrip(rpad(kw, 10) * join((lpad(x isa AbstractString ? x : x isa Integer ? string(x) : _num(Float32(x), 10), 10) for x in f)))
 const _CARD_BLOCK = Dict("ESTB" => "ESTAB", "FIRE" => "FMIN", "MIST" => "MISTOE", "RUST" => "BRUST", "ECON" => "ECON", "CLIM" => "CLIMATE", "COVR" => "COVER", "DBS " => "DATABASE")
 
-"The number on a card that the handler, which divides by `m` or multiplies by 1/m, makes `q` of."
-function _card_value(q::Float32, m::Float32)::Float32
-    y = q * m; m == 1f0 && return y; best = y; k = 0
-    for d in (0, 1, -1, 2, -2, 3, -3)
-        x = d >= 0 ? nextfloat(y, d) : prevfloat(y, -d); g = 2 * (x / m == q) + (x * (1f0 / m) == q); g > k && (best = x; k = g)
-    end
-    return best
+"The number on a card that the conversion `g` of the keyword makes `q` of."
+function _card_value(q::Float32, g)::Float32
+    y = q == 0f0 ? q : q / Float32(g(1f0)); q < 0f0 && Float32(g(q)) == q && return q
+    for d in (0, 1, -1, 2, -2, 3, -3); x = d >= 0 ? nextfloat(y, d) : prevfloat(y, -d); Float32(g(x)) == q && return x; end
+    return y
 end
+# Keywords whose handlers convert by themselves: SPROUT, FLAMEADJ, SALVAGE of the fire model
+const _CARD_METRIC = Dict(450 => (5 => _on_cm, 6 => _on_cm), 2507 => (3 => _on_m, 5 => _on_m), 2520 => (2 => _on_cm, 3 => _on_cm))
 "The parameters of activity `i` in the units of the card."
 function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
     a = Int(c[:IACT][i, 2]); b = Int(c[:IACT][i, 3]); (a > 0 && b >= a) || return Float32[]
-    q = c[:PARMS][a:b]; k = Int(c[:IACT][i, 1]); m = met ? get(_OPLIST_METRIC_X, k, nothing) : nothing
-    k == 2506 && met && length(q) >= 3 && return Float32[q[1] / 0.6214f0; q[2]; (q[3] - 32f0) / 1.8f0; q[4:end]]      # SIMFIRE: miles per hour and Fahrenheit; oplist.f's factors are not fmin.f's
-    m === nothing || for j in 1:min(length(q), length(m)); q[j] = _card_value(q[j], Float32(m[j])); end
+    q = c[:PARMS][a:b]; k = Int(c[:IACT][i, 1]); met || return q
+    k == 2506 && length(q) >= 3 && return Float32[q[1] / 0.6214f0; q[2]; (q[3] - 32f0) / 1.8f0; q[4:end]]      # SIMFIRE: kilometres per hour and degrees Celsius
+    # The conversions of the keywords, not those of the activity summary (metric/base/mcnvrt.f), which has other columns for some
+    conv = haskey(_CARD_METRIC, k) ? _CARD_METRIC[k] : get(_ON_KW_METRIC, strip(_oplist_key(met, k)[2]), ())
+    for (f, g) in conv; 2 <= f <= length(q) + 1 && (q[f-1] = _card_value(q[f-1], g)); end
     return q
 end
 
@@ -111,6 +113,7 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
         length(q) >= 13 || return ("", String[])
         return (b, [_card(kw, date, q[1:6]...), join(lpad(_num(p, 10), 10) for p in q[7:13])])
     elseif k == 237                                                                 # THINQFA: a second record says what the target is
+        met && !haskey(c, Symbol("BEC%REGION")) && (f[7] = _card_value(q[6], q[7] <= 0f0 ? _on_m2 : q[7] <= 1f0 ? _on_ha : x -> x / 0.4046945f0))
         return (b, [_card(kw, f[1:7]...), string(Int(q[7]))])
     elseif k == 2002 || k == 2004 || k == 2005                                      # MISTPREF, MISTHMOD, MISTGMOD: six values in a second record
         return (b, [_card(kw, f[1:2]...), join((_num(q[j]) for j in 2:7), ' ')])
@@ -169,6 +172,7 @@ function _exact_acts!(c::FvsCommon, s::StandState)
         end
         a[i, 1] == 2506 && s.fire !== nothing && for (k, e) in enumerate(s.fire.fire_schedule); e[1] == d && (s.fire.fire_schedule[k] = map(exact, e)); end
         a[i, 1] == 2538 && s.fire !== nothing && for (k, e) in enumerate(s.fire.fuelmodl); e[1] == d && (s.fire.fuelmodl[k] = (e[1], [(m, exact(w)) for (m, w) in e[2]])); end
+        s.fire !== nothing && for e in s.fire.user.acts; e.code == a[i, 1] && e.date == d && all(near(z, w) || z == w for (z, w) in zip(e.params, q)) && (for j in 1:min(length(q), length(e.params)); e.params[j] = q[j]; end); end
         length(q) >= 2 && for (k, e) in enumerate(x.multipliers)
             (e.year == d && e.species == trunc(Int32, q[1]) && (near(e.value, q[2]) || length(q) >= 4 && (near(e.d1, q[3]) || near(e.d2, q[4])))) || continue
             x.multipliers[k] = GrowthMultiplier(e.kind, e.year, e.species, near(e.value, q[2]) ? q[2] : e.value, length(q) >= 4 && near(e.d1, q[3]) ? q[3] : e.d1, length(q) >= 4 && near(e.d2, q[4]) ? q[4] : e.d2, e.oneshot)

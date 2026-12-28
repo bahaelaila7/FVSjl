@@ -139,6 +139,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     end
     d0 = rst_init(lowercase(variant_code(v))); empty!(fs.defulmod); L = c[:FMLOAD]; S = c[:SURFVL]
     for k in 1:length(c[:FMDEP])
+        L[k, 1, 4] == 0f0 && (S[k, 1, 4] = d0[:SURFVL][k, 1, 4])                        # fmgfmv.f:79 sets it in every model used
         all(isequal(view(a, k, :, :), view(b, k, :, :)) for (a, b) in ((L, d0[:FMLOAD]), (S, d0[:SURFVL]))) && c[:FMDEP][k] == d0[:FMDEP][k] && c[:MOISEX][k] == d0[:MOISEX][k] && continue
         fs.defulmod[Int32(k)] = (Float32[L[k, i, j] for i in 1:2, j in 1:4], Float32[S[k, i, j] for i in 1:2, j in 1:4], c[:FMDEP][k], c[:MOISEX][k])
     end
