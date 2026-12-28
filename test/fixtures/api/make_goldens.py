@@ -53,6 +53,7 @@ def loop(n, commands):
 
 FULL = "dims codes stand svsdims trees species evmon".split()
 LOOK = ["dims", "trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd", "evmon bba btpa aba rtpa myflag mybba"]
+SDI = "evmon bsdimax bsdi bsdi2 asdimax asdi asdi2"
 ACTS = """228 0 20 1 0 0 0|223 70 0.9 0 999 0 999|94 0 1.5|200 0 100|80 3|99|33 1|77777|201 1|232 1|248 1|97 0 0.5 0 999 0|98 0 1.2|110 0 1.3
 222 40 1 0 999 0 999|2004 1|427 4 100|430 3 200 90|250 0 1 2 3""".replace("\n", "|").split("|")
 SCRIPTS = {
@@ -61,8 +62,8 @@ SCRIPTS = {
     "misc": ["cmd --keywordfile={v}_a.key", "dims", "speciescodes", "units", "faults", "stop 7 -1", "faults", "addact 1990 200 1 2", "run", "stop 2 2000",
              "dims", "faults", "cvariants", "cut 0.5", "stand", "summary", "finish", "summary", "closefile {v}_a.out"],
     "set_trees": ["cmd --keywordfile={v}_m.key", "stop 7 -1", "settree dbh mul 1.1 2 0", "settree cratio const 45 5 1", "setspecies spsiteindx add 5",
-                  "setspecies spsdi mul 0.9", "settree tpa mul 1.2 3 0", "stop 1 1990", *LOOK, "settree dbh add 0.3 4 1", "stop 2 1990", *LOOK, "stop 3 1990",
-                  "settree tpa mul 0.8 3 1", "stop 4 1990", *LOOK, "settree special const 7 3 0", "stop 5 1990", *LOOK, "settree dg mul 1.25 2 1",
+                  "setspecies spsdi mul 0.9", "settree tpa mul 1.2 3 0", "stop 1 1990", *LOOK, "settree dbh add 0.3 4 1", "stop 2 1990", *LOOK, SDI, "stop 3 1990",
+                  "settree tpa mul 0.8 3 1", "stop 4 1990", *LOOK, SDI, "settree special const 7 3 0", "stop 5 1990", *LOOK, "settree dg mul 1.25 2 1",
                   "settree htg add 0.5 2 1", "settree mort mul 2 3 0", "settree tpa mul 0.9 4 0", "trees tpa mort dg htg", "stop 6 1990", *LOOK,
                   "settree ht add 1 6 2", "settree tpa mul 1.1 5 0", "stop 1 2000", *LOOK, "finish", "summary"],
     "add_trees": ["cmd --keywordfile={v}_m.key", "stop 1 2000", "addtrees 5", *LOOK, "stop 2 2000", *LOOK, "stop 5 2000", "addtrees 7", *LOOK, "stop 6 2000",

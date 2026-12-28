@@ -50,6 +50,7 @@ function drive(v)
                 for nm in ("bba", "aba", "atpa", "fire", "bsclass", "myba", "mine"), act in ("get", "set"); call(v, :fvsevmonattr_, nm, length(nm), act, 1.0, 0); end
                 call(v, :fvssummary_, zeros(Int32, 22), 1, 0, 0, 0, 0); call(v, :fvsspeciescode_, "", "", "", 1, 0, 0, 0, 0)
                 call(v, :fvsstandid_, "", "", "", 0, 0, 0); int(v, :fvsgetrestartcode_, 1); int(v, :fvsgeticcode_, 1)
+                call(v, :fvsSpeciesCodeC, "", "", "", 1); call(v, :fvsStandIDC, "", "", "", ""); call(v, :fvsTreeAttrC, "dbh", 3, "get", n, w, 0)
                 step == 3 && call(v, :fvsaddactivity_, 2010, 228, [0.0, 20.0, 1.0, 0.0, 0.0, 0.0], 6, 0)
                 step == 3 && call(v, :fvsaddtrees_, [2.0], [1.0], [12.0], [40.0], [1.0], [5.0], 1, 0)
             end

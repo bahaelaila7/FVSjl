@@ -49,3 +49,45 @@ _api_keep(l) = !startswith(l, "tree wk6 ") && l != " Not yet implemented" && !is
         FVSjl._CASE_UUID[] = false
     end
 end
+
+# The entries of the compiled library for C strings and for char** (R's .C), called with addresses as build/library's C code does it. Behind the last
+# argument is the address of a guard, which must stay as it is.
+@testset "API: the C calling forms" begin
+    ids = Dict(n => k for (k, (n, _)) in enumerate(FVSjl.LIB_CALLS)); ses = FVSjl._lib_session("ie")
+    function ccall_(name::Symbol, args...)                                # strings and vectors; returns them as they are afterwards
+        cc = startswith(String(name), "Cfvs"); guard = fill(0x7f, 64)
+        b = Any[a isa String ? vcat(Vector{UInt8}(a), zeros(UInt8, 60)) : a isa Integer ? Int32[a] : copy(a) for a in args]
+        length(b) == FVSjl.LIB_CALLS[ids[name]][2] || error("$name takes $(FVSjl.LIB_CALLS[ids[name]][2]) arguments")
+        GC.@preserve b guard begin
+            pp = Ptr{Cvoid}[pointer(x) for x in b]
+            GC.@preserve pp begin
+                v = Ptr{Cvoid}[cc && args[i] isa String ? pointer(pp, i) : pp[i] for i in eachindex(b)]; append!(v, fill(Ptr{Cvoid}(pointer(guard)), 8))
+                GC.@preserve v FVSjl.library_call("ie", ids[name], pointer(v))
+            end
+        end
+        @test all(==(0x7f), guard)
+        return Any[args[i] isa String ? unsafe_string(pointer(x)) : x isa Vector{Int32} ? Int(x[1]) : x for (i, x) in enumerate(b)]
+    end
+    mktempdir() do d
+        cp(joinpath(_API_FX, "ie_f.key"), joinpath(d, "ie_f.key")); cp(joinpath(_API_FX, "ie.tre"), joinpath(d, "ie_f.tre"))
+        cd(d) do
+            @test ccall_(:fvsSetCmdLineC, "--keywordfile=ie_f.key", 22, -9)[3] == 0
+            fvsSetStoppointCodes(ses, 2, 2000); @test fvs_step!(ses) == 0
+            n = fvsDimSizes(ses).ntrees; m = FVSjl.nspecies(ses.variant); id = fvsStandID(ses)
+            for form in ("fvs%C", "Cfvs%")
+                f(x) = Symbol(replace(form, "%" => x))
+                w = zeros(n); fvsTreeAttr(ses, "dbh", "get", w); @test ccall_(f("TreeAttr"), "dbh", 3, "get", n, zeros(n), -9)[5:6] == [w, 0]
+                w = zeros(m); fvsSpeciesAttr(ses, "spsdi", "get", w); @test ccall_(f("SpeciesAttr"), "spsdi", 5, "get", zeros(m), -9)[4:5] == [w, 0]
+                w = zeros(m); fvsFFEAttrs(ses, "fallyrs0", "get", w); @test ccall_(f("FFEAttrs"), "fallyrs0", 8, "get", m, zeros(m), -9)[5:6] == [w, 0]
+                @test ccall_(f("EvmonAttr"), "year", 4, "get", [0.0], -9)[4:5] == [[2000.0], 0]
+                k = fvsSVSDimSizes(ses)[1]; w = zeros(k); r = fvsSVSObjData(ses, "xloc", "get", w); @test ccall_(f("SVSObjData"), "xloc", 4, "get", k, zeros(k), -9)[5:6] == [w, r]
+                @test ccall_(f("SpeciesCode"), "????", "????", "??????", 1)[1:3] == collect(String.(rstrip.(fvsSpeciesCode(ses, 1)[2:4])))
+                @test ccall_(f("SpeciesCode"), "????", "????", "??????", m + 1)[1:3] == ["", "", ""]
+                @test ccall_(f("StandID"), "?", "?", "?", "?")[1:3] == [id.stand_id, id.stand_cn, id.mgmt_id]
+                @test ccall_(f("UnitConversion"), "CMtoIN", 6, [0.0], -9)[3:4] == [[fvsUnitConversion("CMtoIN")[2]], 0]
+                ccall_(f("CloseFile"), "ie_f.out", 8)
+            end
+        end
+    end
+    delete!(FVSjl._LIB_SESSIONS, "ie"); FVSjl._CASE_UUID[] = false
+end

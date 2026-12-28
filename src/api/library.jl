@@ -128,10 +128,11 @@ function _lib_call(ses::FvsSession, name::Symbol, a::_PA)::Nothing
         _lset(a, 8, fvsAddTrees(ses, (_ldbl(a, i, n) for i in 1:6)...))
     elseif base == "fvsspeciescode"
         r, x, y, z = fvsSpeciesCode(ses, _li(a, 4))
-        if r == 0; _lput(_lp(a, 1), x, 4, false); _lput(_lp(a, 2), y, 4, false); _lput(_lp(a, 3), z, 6, false); end
-        _lset(a, 5, ncodeunits(x)); _lset(a, 6, ncodeunits(y)); _lset(a, 7, ncodeunits(z)); _lset(a, 8, r)
-        if c
+        if c                                                            # four arguments: no lengths and no return code
             foreach((i, t, m) -> _lput(cc ? unsafe_load(Ptr{Ptr{Cvoid}}(_lp(a, i))) : _lp(a, i), t, m, true), 1:3, (x, y, z), (4, 4, 6))
+        else
+            if r == 0; _lput(_lp(a, 1), x, 4, false); _lput(_lp(a, 2), y, 4, false); _lput(_lp(a, 3), z, 6, false); end
+            _lset(a, 5, ncodeunits(x)); _lset(a, 6, ncodeunits(y)); _lset(a, 7, ncodeunits(z)); _lset(a, 8, r)
         end
     elseif base == "fvscuttrees"
         _lset(a, 3, fvsCutTrees(ses, _ldbl(a, 1, _li(a, 2))))

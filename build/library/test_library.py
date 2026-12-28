@@ -3,7 +3,7 @@
     python3 test_library.py <directory of FVS<v>.so> [Fortran library of IE]
 
 1. each FVS<v>.so exports the names of the API (all those of the Fortran library, if one is given);
-2. the scripts of test/fixtures/api through ctypes give the traces and the files of the Fortran libraries (the goldens of test_api.jl);
+2. for IE, SN, CS and BC, those that were built, the scripts of test/fixtures/api through ctypes give the traces and the files of the Fortran libraries (the goldens of test_api.jl);
 3. the tables in memory;
 4. two variants in one process; calls from another thread; SIGINT; the environment is as it was; a child of fork() is refused;
 5. time and memory of the first call.
@@ -54,6 +54,8 @@ def main() -> None:
     check("the same names in every library", all(exports(p) >= api for p in LIBS.glob("FVS*.so")), len(list(LIBS.glob("FVS*.so"))))
 
     for v, s in g.CASES:
+        if not (LIBS / f"FVS{v}.so").exists():
+            continue
         with tempfile.TemporaryDirectory() as td:
             t = time.time()
             keep = lambda text: [x for x in text.split("\n") if not x.startswith("tree wk6 ") and x != " Not yet implemented"]  # as test_api.jl

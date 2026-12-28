@@ -14,12 +14,14 @@ stop 2 1990
 dims
 trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
 evmon bba btpa aba rtpa myflag mybba
+evmon bsdimax bsdi bsdi2 asdimax asdi asdi2
 stop 3 1990
 settree tpa mul 0.8 3 1
 stop 4 1990
 dims
 trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
 evmon bba btpa aba rtpa myflag mybba
+evmon bsdimax bsdi bsdi2 asdimax asdi asdi2
 settree special const 7 3 0
 stop 5 1990
 dims

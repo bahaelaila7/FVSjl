@@ -74,19 +74,33 @@ library exports every API name of `FVSie.so` as `bin/makefile` builds it, and th
 
 ## Differences from the Fortran API
 
-- **Strings of the caller are left alone.** `fvsTreeAttr` and the other attribute routines write a null character into the `name` and `action` they
-  are given, one place behind the length (`FVS_SOURCE_BUGS.md`, "Strings of the caller"). A C caller with string literals crashes there. FVSjl does not write.
-- **`wk6`** is a work array. In Fortran it holds what the last routine left in it. FVSjl returns what the caller has set for the cuts of the
-  current cycle, and otherwise 0.
-- **`fvsCutNow`** (shares in `wk6`, then `THINPRSC` with the cut code -1) works as in FVS when it is the only thinning of the cycle. In FVS the -1 also
-  stays in force for thinnings of another kind that follow in the same cycle and changes their priorities; FVSjl does not do that.
-- **`fvsCutTrees`** is not written in FVS either: it returns 1 and prints "Not yet implemented". For a cut use `fvsAddActivity` or `wk6`.
-- **`fvsCloseFile`** does nothing: files are closed when they are complete.
-- **Version text**: `fvsGetVersion` and the build information describe FVSjl, not the Fortran build.
-- **Restart files** are FVSjl's own. Neither program can read the other's.
-- The scratch files `<keyword file>_genrpt.txt` and `fort.1` are not written.
-- An activity with fewer parameters than its keyword has: FVS then uses what an earlier activity left in memory, or memory that was never set.
-  FVSjl uses zeros. Give all parameters.
+Not there:
+
+| | Reason |
+|---|---|
+| `fvsvol_`, `fvsoldfst_`, `fvsoldgro_`, `fvsoldsec_`, `fvsstd_`, `fvsbrucedemars_`, `fvshannbare_`, `fvssierralog_` | Internal routines of FVS and NVEL whose names begin with `fvs`. No API caller uses them. |
+| All other Fortran symbols (`grinit_`, `vollib_`, …) | A Fortran library exports every routine. FVSjl exports only the 56 of the API (`FVSjl.LIB_CALLS`). A program that takes NVEL's volume routines from `FVS<v>.so` needs the Fortran one. |
+| ACD (Acadian) | Not part of FVSjl. |
+| Exchange of restart files with Fortran FVS | FVSjl's file has its own format ([COMMAND_LINE.md](COMMAND_LINE.md)). |
+| `<keyword file>_genrpt.txt`, `fort.1` | Scratch files that FVS leaves behind. FVSjl has none. |
+
+Different:
+
+| | FVS | FVSjl | Reason |
+|---|---|---|---|
+| Name and action strings | Padded in place with blanks, past the end of a shorter string; a C caller with string literals crashes | Not written to | A fault of FVS ([FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "the API writes into the caller's strings") |
+| `wk6`, get | What the last routine left in the work array | What the caller has set for this cycle's cuts, else 0 | FVSjl has no such shared array |
+| `wk6`, set | At any time, overwritten by the next routine that uses it | Kept at stop points 1 and 2, where `fvsCutNow` needs it; ignored at others | The same |
+| Cut code -1 (`fvsCutNow`) and then another thinning in the same cycle | The -1 also changes the amounts of the second thinning | It counts for its own THINPRSC only | A fault of FVS, found by reading (vbase/cuts.f:314, 1201) |
+| An activity with fewer parameters than its keyword has | Uses what is left in memory for the others | Uses 0 | Not defined in FVS. Give all parameters |
+| `fvsCloseFile` | Closes a unit | Does nothing: files are open only while FVSjl writes to them | FVSjl has no Fortran units |
+| Version and build information | The Fortran build | FVSjl | |
+| Two or more variants in one process | Each library has its own Fortran COMMON | Each has its own session, in one Julia runtime | |
+| A child of `fork()` | Works | Refused if the parent has used the library | Julia's threads do not exist in the child |
+| A fault inside the program | Stops the process | Message on standard error, return code 1 | |
+
+`fvsCutTrees` is not written in FVS either; like FVS it returns 1 and prints "Not yet implemented". The small faults of the attribute functions
+([FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "small faults") are reproduced, because a caller may depend on them.
 
 ## Tests
 
