@@ -315,6 +315,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_dvee.jl")    # R9 DVEE VOLUME/BFVOLUME METHC/METHB 5|9 (tables A-F, R9_EQN map, BFPFLG, HT2TD) + forkod geo / sitset ≤0 vs FVS{cs,ls,ne}_up
     include("integration/test_east_ulp.jl")   # eastern 1-ULP: essprt.f CS 52 / NE 81 left-to-right PREM*1./(…), cs/ne regent.f (D*BARK)**2.0 powf vs FVS{cs,ne}_up
     include("integration/test_westvol.jl") # western VOLUME/BFVOLUME per-species merch standards (NATCRS CF/BF calls, BFMIND/BFTOPD gates + clamp, CFTOPK/BFTOPK, BC CFVOL) vs FVS{v}_up
+    include("integration/test_act_dates.jl")   # dates on keyword cards: 1-40 is a cycle number, any other a year (opexpn.f:40-44), vs live
     include("integration/test_addfile.jl")  # ADDFILE with a unit number vs FVSsn_up
     include("integration/test_kw_numeric.jl")  # ADDFILE with a unit number vs FVSsn_up
     include("integration/test_esopts.jl")  # SPECMULT/HTADJ dated 95/442 + PARMS, strp ESDRAW, SN/LS XMIN, ESPLT2 NPTIDS, dated MANAGED, ESRANSD, TT planted PP ESSUBH BAAA/LOAD vs FVS{ie,ut,ak,sn,ls,em,tt}_up
