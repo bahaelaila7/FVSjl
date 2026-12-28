@@ -123,6 +123,7 @@ function ppe_interact!(P::PpeRun)
         haskey(t.hv, :cycle) || continue
         P.istnd = ist; ppe_getstd!(P, t)
         _ppe_note_stand(P, k, t, 2; mode = md)
+        P.pdebug && pw(P, "(/' IN MAIN, PHASE 2; IPMODI=',I2,'; LEORUN=',L2,'; ISTND=',I6)", md, P.leorun, ist)
         x = pop!(t.hv, :cycle)::PpeCycleTask
         put!(x.go, nothing); fetch(x.task)
         P.hv.lhvall && hvfxlb!(P, ist)

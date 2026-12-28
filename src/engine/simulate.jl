@@ -1587,6 +1587,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # not triple cycle 2 (ITRN 1392 > 500 at :226); gating on the post-thin count tripled it (2022 RD_Area 39.72 vs 39.22).
     (s.root_disease isa RootDiseaseState && rd_active(s.root_disease)) &&
         (trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= RD_IRRTRE ÷ 3)
+    s.control.tripling = trip                                             # LTRIP
     # grincr.f:240/322 SDICAL(0,…) sets the common BAMAX = XMAX·0.5454154·PMSDIU every cycle (sdical.f:203-204, unless the
     # user BAMAX); MORTS's SDICAL overwrites it later, but a stand with no records at MORTS (bare-ground PLANT, cycle 1)
     # keeps this value for the cycle-end CROWN's PP RELSDI=BA/BAMAX (tt/crown.f:179-181). There CRATET skipped SDICHK

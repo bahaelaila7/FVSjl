@@ -47,11 +47,14 @@ function ppe_histrd!(P::PpeRun)
         i(c, w) = Int(_wwpb_fnum(_wwpb_col(l, c, w), 0; integer = true))
         push!(P.hist, (ist = i(2, 5), cisn = _wwpb_col(l, 7, 11), loc = i(24, 5), typ = i(29, 6), cyc = i(35, 6)))
     end
+    P.pdebug && pw(P, "(/' IN HISTRD: NOSTND=',I4,'; NMPRTD=',I6,'; NAVPRT=',I6)", nostnd(P), length(P.hist), P.navprt)
     return
 end
 # WRTHST: the history file is rewritten in place, one column narrower (I5 for I6), as FVS does when PROJECT follows READHIST.
 function ppe_wrthst!(P::PpeRun)
+    P.pdebug && pw(P, "(/' IN WRTHST JIN=',I3,' JOUT=',I3,' NMPRTD=',I6,' LHIST=',L2,' NOSTND=',I5)", P.johist, P.johist, length(P.hist), P.lhist, nostnd(P))
     ppe_histrd!(P); P.lhist = false
+    P.pdebug && pw(P, "(/' IN WRTHST, NOSTND=',I5,'; NMPRTD=',I5)", nostnd(P), length(P.hist))
     isempty(P.hist) && return
     b = ppe_unit(P, P.johist); truncate(b, 0)
     for h in P.hist; ffmt(b, "(1X,I5,A11,1X,3I5)", h.ist, h.cisn, h.loc, h.typ, h.cyc); end
@@ -62,19 +65,32 @@ end
 function ppe_sndtbs!(P::PpeRun)
     h = P.hist; n = length(h); none = true
     order = sortperm(1:n; by = i -> (h[i].cisn, i))
-    k = 1
+    k = 1; nst = 0; pd = P.pdebug; ipts = copy(order)
+    if pd                                                                # sndtbs.f:59
+        pw(P, "(/' IN SNDTBS; NMPRTD=',I5,'; NENISN=',I5/' ISNUMS, CISNS, ICYCS, LOCS, IELTS, AND IPTS.')", n, length(unique(x.cisn[1:4] for x in h)))
+        n > 0 && pw(P, "(I5,2X,A10,4I5)", (Any[h[i].ist, h[i].cisn, h[i].cyc, h[i].loc, h[i].typ, i] for i in order)...)
+    end
     while k <= n
         # one stand: the entries with the same stand number (ONEISN sorts them by cycle, then branches)
         j = k; while j < n && h[order[j+1]].cisn[1:4] == h[order[k]].cisn[1:4]; j += 1; end
-        list = order[k:j]; k = j + 1
+        list = order[k:j]; a0 = k; k = j + 1; nst += 1
         i1 = h[list[1]].ist
+        if pd && 1 <= i1 <= nostnd(P)
+            pw(P, "(/' IN SNDTBS: LPRINT=',L2,' INDXR=',I5,' STDIDS=',A26,' MGMIDS=',A4)", ppe_slcnd1(P, P.st[i1].stdid, P.st[i1].mgmid), i1, P.st[i1].stdid, P.st[i1].mgmid)
+        end
         (1 <= i1 <= nostnd(P) && ppe_slcnd1(P, P.st[i1].stdid, P.st[i1].mgmid)) || continue
         sort!(list; by = i -> (h[i].cyc, h[i].cisn, i))
         cyc = sort!(unique(h[i].cyc for i in list))
         byc = [[i for i in list if h[i].cyc == c] for c in cyc]
+        if pd && length(byc) > 1                                         # sndtbs.f:108
+            ipts[a0:j] = list
+            pw(P, "(/' IN SNDTBS: JISN=',I4,'; NCYC2=',I4,'; NRPTS=',I4,' -- IPTS, ICYCS, THEN ICBRK')", nst, length(byc), length(byc[end-1]))
+            pw(P, "(1X,20I6)", ipts); pw(P, "(1X,20I6)", [x.cyc for x in h]); pw(P, "(1X,20I6)", a0 - 1 .+ cumsum(length.(byc)))
+        end
         length(byc) < 2 && continue                                      # (FVS reads before ICBRK(1) here)
         for r in 1:length(byc[end-1])                                    # NRPTS: the entries of the last grown cycle
             path = ppe_onerpt(P, h, byc, r)
+            pd && path !== nothing && pw(P, "(/' IN SNDTBS, IONER: ',22I5/19X,22I5)", path)
             path === nothing && return
             e = h[path[end]]
             (ppe_slcnd2(P, e.cisn) && ppe_slcnd3(P, e.ist) && ppe_slcnd4(P, e.ist)) || continue
@@ -129,6 +145,7 @@ function ppe_rptwtr(P::PpeRun, ents)
     m.jotree = Any[]; m.e = copy(m.e); m.e[:ppe] = false
     ct0 = _NO_COMP
     for e in ents
+        P.pdebug && pw(P, "(/' RPTWTR CALLING GETPRT, IPLACE=',I5,'; IPTELS=',I5)", e.loc, e.typ)
         k = findlast(p -> p.loc == e.loc, P.prt)
         (k === nothing || P.prt[k].typ != e.typ) && (pw(P, "(/' DATA RECORD NUMBER=',I5,'; RECORD DESCRIPTION WORD ','SHOULD BE ',I5," *
             "' BUT ACTUALLY IS ',I5)", e.loc, e.typ, k === nothing ? 0 : P.prt[k].typ); pperrp!(P, false, 12))

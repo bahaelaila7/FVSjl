@@ -524,6 +524,7 @@ include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant 
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
 include("engine/ppe_density.jl")       # PPE: NBDENEFF, the density of the neighbouring stands in growth and regeneration
 include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
+include("io/debug_trace_ppe.jl")          # DEBUG: the trace of the landscape extension
 include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
 include("engine/ppe_events.jl")        # PPE: events with several activity groups
 include("engine/ppe_dates.jl")         # PPE: the cycle in which a part of a split stand finds its activities
