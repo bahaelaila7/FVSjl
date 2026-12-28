@@ -51,12 +51,13 @@ const WPBR_DEFAULT_SEED = 55329.0f0   # BRBLKD: BRSS default (odd); BRS0 init 55
 #   IE (23-sp):               WP@1, LM@13                  BRSPC = WP,LM
 #   CR (38-sp):               LP@11, PP@13                 BRSPC = LP,PP
 #   SO (33-sp):               WP@1, SP@2                   BRSPC = WP,SP
+#   KT (11-sp):               WP@1                         BRSPC = WP,SP (brblkd.f, written for NI, whose species KT has)
 """
     wpbr_brspm(variant) -> (brspm::Vector{Int}, brspc::NTuple{2,String})
 
 FVS `BRBLKD` host-species map for a WPBR-linked variant: `brspm[i]` is the WPBR
 host index (1/2) of FVS species `i`, 0 if not a host. Faithful transcription of
-`brblkd{ie,cr,so}.f`; no other variant had the model (`linked_insects`).
+`brblkd{ie,cr,so}.f` and brblkd.f (KT); no other variant has the model (`linked_insects`).
 """
 function wpbr_brspm(variant)
     if variant isa InlandEmpire
@@ -64,6 +65,9 @@ function wpbr_brspm(variant)
         return (m, ("WP", "LM"))
     elseif variant isa SouthCentralOregon
         m = zeros(Int, 33); m[1] = 1; m[2] = 2
+        return (m, ("WP", "SP"))
+    elseif variant isa Kootenai
+        m = zeros(Int, 11); m[1] = 1
         return (m, ("WP", "SP"))
     elseif variant isa CentralRockies
         m = zeros(Int, 38); m[11] = 1; m[13] = 2
@@ -1817,7 +1821,7 @@ in `w.recs` for next cycle; BRUPDT grows each record's ground diameter at cycle 
 `old_tpa` is the cycle-start TPA (FVS PROB, pre-MORTS). Inert unless BRUST is active
 with hosts present.
 """
-function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_hint = nothing)
+function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_hint = nothing, ba::Float32 = s.plot.basal_area)
     w = s.wpbr
     (w === nothing || !(w isa WpbrState) || !w.active) && return nothing
     t = s.trees; n = t.n; n == 0 && return nothing
@@ -1836,8 +1840,8 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     _wpbr_activities!(s, w)            # brtreg.f:119-259 — due PRUNE/EXCISE/RIBES/… (sets LPRGO/LEXGO/LREDF…)
     _wpbr_brcrem!(s, w)
     _wpbr_brstyp!(s, w, old_tpa)
-    if w.rimeth == 2
-        w.ridef = wpbr_briba(s.plot.basal_area, w.ribprp, w.rsf)
+    if w.rimeth == 2                   # BRIBA reads PLOT BA; after a fire FVS calls DENSE only later (gradd.f:192), so the caller gives the BA before it
+        w.ridef = wpbr_briba(ba, w.ribprp, w.rsf)
     elseif w.rimeth >= 3
         nage = Float32(s.plot.stand_age) + Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - cycle_year_at(s.control, 0))
         # RIMETH 3 far from the peak age: EXP underflows and FVS stops (brical.f:60)

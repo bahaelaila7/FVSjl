@@ -903,7 +903,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
                              insects::Bool = false, beetles = nothing,
                              full_prob_out::Union{Nothing,Vector{Float32}} = nothing,
                              fkv_out::Union{Nothing,Vector{Float32}} = nothing)
-    t = s.trees
+    t = s.trees; ba0 = s.plot.basal_area
     fire_now = _ffe_kill_due(s)   # OPCYCL: fires in the cycle whose range contains fire_year (incl. mid-cycle)
     if !fire_now
         # Non-fire cycle with a deferred FFE annual loop (R6 variants, summary.jl): FMMAIN runs after GRINCR's
@@ -996,7 +996,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # records at full PROB (`pre`), reading WK2 = MAX(MORTS, fire) (a canker kill overrides WK2=PROB·0.99999).
     if tripled && s.wpbr !== nothing && (s.wpbr::WpbrState).active
         surv = Float32[t.tpa[j] for j in 1:n]
-        wpbr_brtreg!(s, fint, pre; wk2_hint = Float32[pre[j] - surv[j] for j in 1:n])
+        wpbr_brtreg!(s, fint, pre; ba = ba0, wk2_hint = Float32[pre[j] - surv[j] for j in 1:n])
         @inbounds for j in 1:n
             d = surv[j] - t.tpa[j]
             d != 0f0 && (mort += d * t.cuft_vol[j]; t.mort_pa[j] += d)
@@ -1744,7 +1744,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # pre-UPDATE PROB (BRANN draws per tripled record) — see the post-triple blocks below (br_post).
     br_post = br_on && !tripled && stash !== nothing
     if !tripled && br_on && !br_post
-        wpbr_brtreg!(s, fint, old_tpa)
+        wpbr_brtreg!(s, fint, old_tpa; ba = rd_ba0)
     end
     # tripled MORTS WK2 per record (triple.f WEIGHT split of the per-original kill) — BRTREG's WK2 input
     _wk2_trip(wk2_u, nl) = (v = zeros(Float32, 3nl);
@@ -1802,7 +1802,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             end
             wk2t = wk2s === nothing ? _wk2_trip(wk2_u, nlive) : wk2s   # triple.f WK2·WEIGHT per record (+ BMKILL)
             ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # mistoe.f:522 MISMRT → WK2=MAX(WK2,PROB·rate)
-            br_post && wpbr_brtreg!(s, fint, full_prob; wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG
+            br_post && wpbr_brtreg!(s, fint, full_prob; ba = rd_ba0, wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG
             @inbounds for c in 1:n2
                 # MortPA/OMORT = WK2; a record BRTREG re-killed falls back to the survivor difference
                 m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c]
@@ -1837,7 +1837,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             wk2t = ins ? wk2i : _wk2_trip(wk2_u, nlive)
             ins && @inbounds(for c in 1:n2; t.tpa[c] = full_prob[c] - wk2t[c]; end)
             mis_post && ie_dm_mismrt_post!(s, full_prob, fint; wk2 = wk2t)   # MISMRT into WK2 before RDEND
-            br_post && wpbr_brtreg!(s, fint, full_prob; wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG (before RDTREG's RDEND)
+            br_post && wpbr_brtreg!(s, fint, full_prob; ba = rd_ba0, wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG (before RDTREG's RDEND)
             # RDEND reads WK2 itself: TRIPLE's WK2·WEIGHT, or MISMRT/BRTREG's raised kill where they re-killed the record
             wk2r = Float32[t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c] for c in 1:n2]
             wk2e = rd_end_apply!(s.root_disease, s, full_prob; wk2_in = wk2r)   # RDEND: fold RRKILL into WK2, re-apply
@@ -1883,7 +1883,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             end
             if br_post                         # gradd.f:126 BRTREG on the tripled full-PROB records
                 surv = Float32[t.tpa[i] for i in 1:t.n]
-                wpbr_brtreg!(s, fint, full_prob_p; wk2_hint = wk2i === nothing ? _wk2_trip(wk2_u, nlive) : copy(wk2i))
+                wpbr_brtreg!(s, fint, full_prob_p; ba = rd_ba0, wk2_hint = wk2i === nothing ? _wk2_trip(wk2_u, nlive) : copy(wk2i))
                 @inbounds for c in 1:t.n       # a BR canker kill (WK2=PROB·0.99999) adds to OMORT/MortPA
                     d = surv[c] - t.tpa[c]
                     d != 0f0 && (t.mort_pa[c] += d)
