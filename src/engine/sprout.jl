@@ -1008,7 +1008,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.tree_id[n]     = Int32(10000000 + icyc * 10000 + n)
             t.sort_key[n]    = Float64(n)
             # zero the carried-over fields (the slot may hold a previously-deleted record)
-            t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
+            t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0; zero_prev!(t, n)
             t.cuft_vol[n]    = 0f0; t.merch_cuft_vol[n] = 0f0
             t.saw_cuft_vol[n] = 0f0; t.bdft_vol[n] = 0f0
             # HT2TD(ITRN,·) is never written by esuckr.f (strp, estb): the slot keeps the 0 of the last VOLS (vols.f:86-104; MEASURED

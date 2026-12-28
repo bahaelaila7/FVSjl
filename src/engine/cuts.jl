@@ -187,6 +187,7 @@ end
 @inline function _do1100_commit!(s::StandState, wk4::AbstractVector{Float32}, it::Integer, prem::Float32)
     _cut_yard_loss!(s, it, prem)
     @inbounds wk4[it] -= prem
+    @inbounds s.trees.yard_loss[it] += prem * s.control.yardloss_prlost
     t = s.trees; k = s.control.cuts; y = 1f0 - s.control.yardloss_prlost
     @inbounds begin
         d = t.dbh[it]
@@ -451,6 +452,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     _cut_point_density!(s, acts)
     any(a -> a.icflag in _CUT_METHOD_FLAGS, acts) && cuts_entry_tredel!(s; save_ptbal = true)
     resize!(s.control.ev_wk3, s.trees.n); fill!(s.control.ev_wk3, 0f0)
+    fill!(view(s.trees.yard_loss, 1:s.trees.n), 0f0)          # YRDLOS (cuts.f:362)
     resize!(s.control.ev_dsng, s.trees.n); fill!(s.control.ev_dsng, 0f0)   # cuts.f:358-361 DSNG/SSNG zeroed per CUTS
     resize!(s.control.ev_ssng, s.trees.n); fill!(s.control.ev_ssng, 0f0)
     (sv = s.svs) isa SVSState && (fill!(sv.ssng, 0f0); fill!(sv.dsng, 0f0); fill!(sv.ctcrwn, 0f0))   # SVCUTS's, likewise
@@ -552,7 +554,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
               k.sccut >= cc.scf_min
         if pretend || !met
             (met && last_ic != Int32(1)) && _cuts_do1700!(s, wk4; pretend = true)
-            last_ic == Int32(1) || mr_cuts_cancel!(s, ops)  # cuts.f:1569-1577
+            last_ic == Int32(1) || (mr_cuts_cancel!(s, ops); fill!(view(s.trees.yard_loss, 1:s.trees.n), 0f0))  # cuts.f:1569-1583
             push!(s.control.years_cut, yr)   # evaluated: the 2nd (grow_cycle!) cuts! call must not value it again
             s.fire === nothing || (empty!(s.fire.pend_cut); empty!(s.fire.cut_acc))
             return _NO_REMOVAL
@@ -564,8 +566,11 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         # cuts.f:1535 IF(TCUT.LE.0.0) GO TO 1950 skips PRTRLS(2)/(3) and the FIAVBC lists: a THINBTA whose stand is already
         # below target writes no after-treatment list. MEASURED FVScr_up 742164474290487 THINBTA 2024 100 (BA < 100): no
         # FVS_ATRTList / FVS_FIAVBC_ATRTList table (jl wrote every record).
-        tcut_pos && (mr_op_lists!(s, 2, Int(s.control.cycle) + 1); mr_op_lists!(s, 3, Int(s.control.cycle) + 1))      # the report's OPDONE of PRTRLS(2)/(3)
-        (cl_armed && tcut_pos) && _cutlist_capture!(s, prob0)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
+        tcut_pos && for iwho in 2:3                            # the text of PRTRLS(2)/(3) and FVSSTD(2)
+            mr_op_lists!(s, iwho, Int(s.control.cycle) + 1); mr_tree_lists!(s, iwho, Int(s.control.cycle) + 1)
+        end
+        tcut_pos && fill!(view(s.trees.yard_loss, 1:s.trees.n), 0f0)                                                # cuts.f:1749-1751
+        (cl_armed && tcut_pos) && _cutlist_capture!(s)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
         (al_armed && tcut_pos) && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
         (s.svs === nothing || !tcut_pos) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
@@ -978,6 +983,7 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
         if !pretend
             if !(p > 0.0005f0 || prem == 0f0)
                 prem = prob; t.tpa[it] = 0f0               # residual ≤ .0005: cut the whole record
+                t.yard_loss[it] += p * s.control.yardloss_prlost   # cuts.f:1638 (PRLOST = 0 without a YARDLOSS)
             else
                 prem < 0.00001f0 && continue              # trivial removal: not cut (label 1650)
                 t.tpa[it] = p
@@ -985,6 +991,7 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
         end
         econ && econ_cut_harv!(s, i, it, prem)            # ECHARV (cuts.f:1651-1672)
         pretend && continue                               # cuts.f:1675
+        t.yard_loss[it] = prem <= 0f0 ? 0f0 : t.yard_loss[it] / prem   # cuts.f:1680-1684
         it <= length(wk3) && (wk3[it] = prem)             # WK3 (cuts.f:1688)
         wk2 === nothing || (wk2[it] = prem * t.cuft_vol[it])   # WK2(IT)=PREM*CFV(IT) (cuts.f:1686), SPMCDBH dead in phase 2
         _log_cut!(s, t, it, prem)                         # ESTUMP (cuts.f:1713), in removal order
@@ -2254,14 +2261,13 @@ done) each write the removed-record rows — skipping a field-4 code-2 request (
 duplicate of an earlier request's parameters (DUPCHK), and stopping after the first when ICUTLIST=2 (database-only
 ⇒ DBSKODE=0 ⇒ RETURN). Requires DATABASE CUTLIDB (ICUTLIST>0, dbscuts.f:61).
 """
-function _cutlist_capture!(s::StandState, prob0::Vector{Float32})
+function _cutlist_capture!(s::StandState)
     c = s.control
     c.dbs_cutlist || return
     reqs = prtrls_requests!(s, 2, Int(c.cycle) + 1)    # OPFIND(199) in this cycle, DUPCHK, TEM(3)=2 skip, OPDONE, KODE=0 stop
     isempty(reqs) && return
     t = s.trees
-    removed = Float32[prob0[i] - t.tpa[i] for i in 1:min(t.n, length(prob0))]
-    rows = cutlist_rows(s, removed)
+    rows = cutlist_rows(s, view(c.ev_wk3, 1:t.n))
     for _ in reqs                                        # one DBSCUTS call per accomplished request
         append!(c.cutlist_capture, rows)
     end

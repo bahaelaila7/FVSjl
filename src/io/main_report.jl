@@ -720,7 +720,7 @@ function mr_cuts_cancel!(s, ops::Vector{Int})
 end
 
 # EVTSTV (evtstv.f:576-645): the k-th COMPUTE definition of the engine is done (its first parameter becomes the value) or deleted.
-function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32; fm::Bool = false)
+function mr_op_compute!(s, code::Integer, k::Int, yr::Union{Nothing,Integer}, v::Float32; fm::Bool = false)
     m = _mrep(s); m === nothing && return
     o = m.op; rank = fm ? 99 : s.control.ev_phase == Int32(2) ? 50 : 10    # EVMON(1), EVMON(2) or FMMAIN's EVTSTV(IYR)
     # EVTSTV works through the COMPUTE and SQL cards of the cycle together, in date and card order (evtstv.f:579-645)
@@ -735,7 +735,7 @@ function mr_op_compute!(s, code::Integer, k::Int, yr::Integer, v::Float32; fm::B
         i = something(findfirst(j -> (x = trunc(Int, o.parms[o.iact[o.iptodo[j], 2]+1]); rstrip(get(tab, x > 500 ? x - 500 : x, "")) == nm), 1:n), 0)
         i == 0 && return
     end
-    yr == 0 && (op_del!(s, i); return)
+    yr === nothing && (op_del!(s, i); return)                              # a run may start in year 0
     code == 33 && (o.parms[o.iact[o.iptodo[i], 2]] = v)
     a = Int(o.iptodo[i]); op_done!(s, i, yr; rank)
     get!(() -> Dict{Int,Int}(), m.e, :evt_ord)[a] = get(m.e[:evt_todo], a, 9998)
@@ -801,12 +801,12 @@ function plants_cancelled!(s::StandState, ncan::Int)
     for _ in 1:min(ncan, length(ops)); (k, q, ph, _) = pop!(ops); o.iact[k, 4] = -1; o.iseq[k] = q; o.phase[k] = ph; end
     return _mr_iplant!(s)
 end
-# PRTRLS (prtrls.f:88-192) for TREELIST (1), CUTLIST (2), ATRTLIST (3); FVSSTD(1) (fvsstd.f:103-156).
+# PRTRLS (prtrls.f:88-192) for TREELIST (1), CUTLIST (2), ATRTLIST (3); FVSSTD(1), with (3) FVSSTD(2) (fvsstd.f:103-156).
 function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
     m = _mrep(s); m === nothing && return
     c = s.control; iy = _op_iy(s); jyr = Int(iwho == 1 ? iy[lstart ? 1 : icyc+1] : iy[icyc])
     tem = get!(() -> zeros(Float32, 6), m.e, :prtrls_tem); fill!(tem, 0f0)
-    n = op_find!(s, (80, 199, 198)[iwho]); seen = Any[]
+    n = op_find!(s, (80, 199, 198)[iwho]); seen = Any[]; due = Vector{Float32}[]; nfst = 0
     dbonly = iwho == 1 ? (c.dbs_treelist && c.dbs_treelist_mode == 2) : iwho == 2 ? (c.dbs_cutlist && c.dbs_cutlist_mode == 2) :
              (c.dbs_atrtlist && c.dbs_atrtlist_mode == 2)
     for i in 1:n
@@ -820,18 +820,21 @@ function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
         k3 = np >= 3 ? tem[3] : 0f0
         if lstart
             k3 == 1f0 && continue
-            k3 == 2f0 && op_done!(s, i, jyr)
+            k3 == 2f0 && op_done!(s, i, jyr; rank = 0)                        # before the options of cycle 1
         else
             k3 == 2f0 && continue
             op_done!(s, i, iwho == 1 ? jyr - 1 : jyr)
         end
         dbonly && break
+        push!(due, copy(tem))
     end
-    iwho == 1 || return
-    for i in 1:op_find!(s, 204)
+    nreq = iwho == 2 ? 0 : op_find!(s, 204)
+    for i in 1:nreq
         p = op_get(s, i)[3]; k = isempty(p) ? 0f0 : p[1]
-        lstart ? (k == 2f0 && op_done!(s, i, jyr)) : (k == 2f0 || op_done!(s, i, jyr - 1))
+        k == (lstart ? 1f0 : 2f0) || (nfst += 1)
+        iwho == 1 && (lstart ? (k == 2f0 && op_done!(s, i, jyr; rank = 0)) : (k == 2f0 || op_done!(s, i, jyr - 1)))
     end
+    m.e[:lists_due] = (due, nfst, iwho != 2 && nreq > 0)                          # written by mr_tree_lists!
     return
 end
 # After GRADD (fvs.f:404-427): RESAGE, then the lists

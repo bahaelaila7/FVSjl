@@ -4,6 +4,7 @@
 *.out
 *.tls
 *.trl
+*.fst
 *.chp
 *.sng
 *.key.bak

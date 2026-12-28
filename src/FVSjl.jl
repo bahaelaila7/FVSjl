@@ -503,6 +503,7 @@ include("io/report_insects.jl")
 include("io/report_rootdis.jl")
 include("io/report_snags.jl")
 include("io/report_cheapo.jl")
+include("io/report_treelists.jl")
 include("io/echo_extensions.jl")
 include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults

@@ -24,6 +24,7 @@ function setup_growth!(s::StandState)
     # MISTOFF (misin.f:446 MISFLG=.FALSE.) ⇒ MISDAM loads no rating from the damage codes (misdam.f:64; FVS reads the
     # tree records after the keywords, so a MISTOFF anywhere in the stand's keyword set applies to every record).
     s.control.misflg || fill!(s.trees.dmr, Int32(0))
+    save_growth_input!(s)
     # OC ORGANON: the CRATET ORGANON section (oc/cratet.f:155-401) runs BEFORE the FVS-native
     # missing-value dubbing — it dubs valid-ORGANON trees' missing HT/CR via ORGANON PREPARE
     # (PRDHT/PRDCR) and computes ACALIB. A blank-height ORGANON tree gets its ORGANON dub here;
@@ -446,13 +447,27 @@ current_cycle_year(s::StandState) = cycle_year_at(s.control, Int(s.control.cycle
 "Length in years of cycle `cyc` (0-based) = next boundary − this boundary."
 cycle_period_at(c::Control, cyc::Integer) = Int(c.cycle_year[cyc + 2] - c.cycle_year[cyc + 1])
 
-"MBACAL (base/mbacal.f): without a site species on the input it is the one with the most basal area, the last one of equals; none while the stand has no live tree."
+"""
+    mbacal!(s)
+
+base/mbacal.f, called by DENSE and CRATET: a stand with trees and no site species yet (ISISP = 0) takes the species with the most basal area;
+of equal ones the last. Only KT gets here: every other variant's GRINIT or SITSET sets a species. Once set it stays, so BARANK is summed
+once. LSITE (the first test of mbacal.f) is only set together with ISISP. STNDSI, the Event Monitor's SITE, is not computed again here:
+it stays 0 until a SETSITE (`site_from_trees`).
+"""
 function mbacal!(s::StandState)
-    t = s.trees; t.n == 0 && return
-    b = zeros(Float32, nspecies(s.variant))
-    @inbounds for i in 1:t.n; b[t.species[i]] += .005454154f0 * t.tpa[i] * t.dbh[i] * t.dbh[i]; end
-    s.plot.site_species = Int32(findlast(==(maximum(b)), b)); s.control.ev_x.stndsi_zero = true
-    return
+    p = s.plot; t = s.trees
+    (t.n <= 0 || p.site_species > 0) && return s
+    b = p.sp_ba_rank; fill!(b, 0f0)
+    @inbounds for i in 1:t.n
+        b[t.species[i]] += 0.005454154f0 * t.tpa[i] * t.dbh[i] * t.dbh[i]
+    end
+    mdx = 0; xmax = 0f0
+    for k in 1:nspecies(s.variant)
+        xmax > b[k] || (mdx = k; xmax = b[k])
+    end
+    p.site_species = Int32(mdx); s.control.site_from_trees = true
+    return s
 end
 
 """
@@ -462,7 +477,7 @@ Recompute the per-cycle stand density quantities the growth models read:
 basal area, average dominant height (AVH), and per-point basal area (PTBAA).
 """
 function compute_density!(s::StandState; cratet_ind::Bool = false)
-    s.plot.site_species == 0 && s.variant isa Kootenai && mbacal!(s)             # cratet.f:134, dense.f:162; every other SITSET / GRINIT sets ISISP
+    mbacal!(s)
     s.plot.basal_area = stand_ba(s)
     s.plot.avg_height = stand_top_height(s; cratet_ind = cratet_ind)
     # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON (dense.f:250) and the growth models read
@@ -637,10 +652,12 @@ _fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire ||
                                                     s.variant isa Kootenai || s.variant isa CentralIdaho ||   # CI: links fire/ie/fmcons.f (FVSci_sourceList.txt)
                                                     s.variant isa SoutheastAlaska)
 function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
-    push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    yr > 0 || return nothing                                               # OPADD refuses a date below 1 (opadd.f)
+    d = yr < 1000 ? Int(s.control.cycle) + 1 : Int(yr)                      # the schedule takes a number below 1000 as a cycle, which starts in `yr`
+    push!(s.control.schedule, ScheduledActivity(Int32(d), Int32(427), (Float32(d), 0f0, 0f0, 0f0, 0f0, 0f0)))
     op_add!(s, yr, 491, 0, (exposr,)); op_add!(s, yr, 427, 0, (yr,))       # fmcons.f:253-257
     op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
-    push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(491), (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
+    push!(s.control.schedule, ScheduledActivity(Int32(d), Int32(491), (Float32(d), exposr, 0f0, 0f0, 0f0, 0f0)))
     return nothing
 end
 
@@ -725,8 +742,8 @@ end
 function _record_move_hook(s::StandState)
     h = _record_move_hook0(s)
     ex = s.control.ev_x
-    (isempty(ex.pvol) && ex.wk2cut === nothing) && return h
-    return (iv, ir) -> (h === nothing || h(iv, ir); ev_pvol_move!(ex, iv, ir))
+    ex.wk2cut === nothing && return h
+    return (iv, ir) -> (h === nothing || h(iv, ir); ev_wk2_move!(ex, iv, ir))
 end
 function _record_move_hook0(s::StandState)
     rd = rd_tdel_hook(s)
@@ -1383,6 +1400,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     cover_on && rem.tpa > 0f0 && cover_post_thin!(s.cover, s, rem.cuft, fint)
     crown_sdi = stand_sdi_reineke(s)   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
     s.density.sdiac = crown_sdi; s.density.atsdix = stand_sdimax(s); s.density.sdi_cycle = s.control.cycle
+    save_prev!(s.trees)                                     # grincr.f:384-390
     # comcup.f:103-140 (identical in every variant build, called from the shared grincr.f:391): when COMCUP deletes
     # records (NDEL>0) it re-runs SPESRT … DENSE, so the growth DGF reads fresh density for the moved records (TREMOV
     # does not carry PTBALT/PCT). AK FIA 644916319126144 cycle 4 — 25 PROB≤1E-5 records deleted, ES020605 moved into
@@ -1939,7 +1957,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # Per-record cycle-start CFV (tripled records inherit the originals' cycle-0 vol).
     n = t.n
     old_cfv2 = Float32[t.cuft_vol[i] for i in 1:n]
-    ev_save_pvol!(s)                       # PTOCFV/PMRCFV/PMRBFV/PSCFV (grincr.f:384-388) for next cycle's SPMCDBH dead
     # UPDATE's IND: OACC(7)/OMORT(7) (the .sum accretion/mortality) are PCTILE totals summed in this DBH order
     # (update.f:93, vols.f PCTILE). DBHDIST 1-2 also need the start-of-cycle DBH, only when an expression reads DBHDIST.
     ev_dd = :DBHDIST in s.control.ev_x.uses || _mrep(s) !== nothing
@@ -1952,15 +1969,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     _cr_up = s.variant isa CentralRockies; _cr_up_imod = _cr_up ? Int(s.plot.model_type) : 0
     _tt_up = s.variant isa Teton   # TT bark = tt_bratio (PP sp10 IMAP=4 power model)
     _bm_up = s.variant isa BlueMountains   # BM bark = bm_bratio (POWER model, per-species groups)
-    # gradd.f:205 ABIRTH(I)=ABIRTH(I)+FINT is shared by every variant; jl ages it where something reads ABIRTH:
-    # the CR/TT/UT/IE/EM/BM growth models, Climate-FVS BIRTHYR (clgmult/clmorts) in every climate-wired variant, and
-    # ON's Mowraski NMV (volont.f:405). It runs AFTER UPDATE/VOLS (see the single aging loop below compute_volumes!).
-    _age_up = _cr_up || _tt_up || _bm_up || s.variant isa Utah || s.variant isa InlandEmpire || s.variant isa Ontario ||
-              s.variant isa EasternMontana || s.variant isa CentralIdaho || s.variant isa Kootenai ||
-              s.variant isa Klamath || s.variant isa PacificNorthwest || s.variant isa WestCascades ||
-              s.variant isa EastCascades || s.variant isa SouthCentralOregon || s.variant isa CentralCalifornia ||
-              s.variant isa WestSierra || s.variant isa OregonCoast || s.variant isa Olympic ||
-              s.variant isa BritishColumbia
     _wc_up = s.variant isa WestCascades   # WC bark = wc_bratio (POWER a·Dᵇ for bark_imap=1; linear cannot express it)
     _pn_up = s.variant isa PacificNorthwest   # PN bark = wc_bratio (POWER, all imap=1) — same as WC
     _ec_up = s.variant isa EastCascades   # EC bark = wc_bratio (per-species bark_imap POWER/linear)
@@ -2018,8 +2026,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     compute_volumes!(s)                     # end-of-period volumes
     _on_up && fill!(view(s.scratch.vol_dstart, 1:n), 0f0)
     # gradd.f:205 `ABIRTH(I)=ABIRTH(I)+FINT` — AFTER UPDATE and its VOLS (above), so an age-dependent volume (ON's
-    # Mowraski NMV) uses the pre-increment age this cycle. The one ABIRTH aging for every variant that reads it.
-    _age_up && @inbounds(for i in 1:n; t.birth_age[i] += fint; end)
+    # Mowraski NMV) uses the pre-increment age this cycle.
+    @inbounds(for i in 1:n; t.birth_age[i] += fint; end)
     # OACC(7)/OMORT(7): PCTILE totals of the per-record WK5 = (TCF−CFV)·P/FINT (vols.f:279-283; 0 when the volume shrank,
     # and OC/OP ORGVOLS leaves WK5 = 0, organon/vols.f:121) and WK6 = MIN(WK2,PROB)·CFV/FINT (update.f:72-75), summed in
     # UPDATE's IND order — each record divided by FINT first. Σ(record order)/FINT rounds differently once the total is
@@ -2314,8 +2322,8 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
     # keyword changes FINT only (initre.f:829 has the IFINT line commented out).
     hook = tl_on ? (st, yr, pl, cy) -> begin
         pl_eff = cy == 0 ? inventory_ifint(st) : pl
-        for _ in prtrls_requests!(st, 1, cy == 0 ? 1 : cy; lstart = cy == 0)
-            push!(tl_cycles, treelist_snapshot(st, yr, pl_eff; cycle = cy))
+        for tem in prtrls_requests!(st, 1, cy == 0 ? 1 : cy; lstart = cy == 0)
+            push!(tl_cycles, treelist_snapshot(st, yr, pl_eff; cycle = cy, estimated = tem[6] != 0f0))   # dbstrls.f:216
         end
     end : nothing
     invref_snap = has_db && !(s.variant isa BritishColumbia) ? invref_rows(s) : nothing   # dbsreference.f: at stand init
@@ -2359,7 +2367,8 @@ and return the concatenated `.sum` text — one `-999` header + per-cycle rows p
 stand, nothing else (FVS's .sum). `output = :out` instead returns the report text FVS writes to the `.out`
 (JOSTND) that jl renders — the FFE Stand Carbon Report (fmcrbout.f, CARBREPT) and the COVER canopy statistics
 (cvout.f), the WRD BBOUT bark-beetle table (rdbout.f) — from the same single simulation; `output = :csv` the named-column summary; `report = io` also writes that
-report text to `io` whatever `output` returns. `status = Ref(0)` receives FVS's process exit status (main.f90:39-53:
+report text to `io` whatever `output` returns. `output = :mainout` returns the whole main report (`.out`) and writes the text files of TREELIST, CUTLIST,
+ATRTLIST (`.trl`), FVSSTAND (`.fst`) and SNAGOUT (`.sng`) next to the keyword file. `status = Ref(0)` receives FVS's process exit status (main.f90:39-53:
 0, or 10·ICCODE — the highest ERRGRO severity / RCDSET code the run raised, see `rcdset!`). Each stand is set up (`notre!`/`setup_growth!`/`compute_volumes!`) and projected
 by `write_sum_file`, which runs the per-cycle loop including scheduled management
 (CUTS/ESTAB/fire). Stands are independent (`each_stand` gives each a fresh state with
@@ -2386,20 +2395,15 @@ function run_keyfile(keypath::AbstractString;
     csv_stands = outfmt === :csv ? Tuple[] : nothing   # (stand_id, mgmt_id, SummaryRows) per stand
     case = 0
     svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
-    rd_units_written = Set{String}()                    # RDIOUT (INFSIMS) files written this run: the first write truncates
     cover_mem = Dict{Int,CoverRow}()                  # /CVCOM/ CVSUM arrays, kept from stand to stand (cover_run_rows!)
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises.
     icc = Ref{Int32}(0); last_s = Ref{Any}(nothing)
     want_rep = outfmt === :mainout ? (String(date), String(time)) : nothing
     reader = StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)
-    # A file on a Fortran unit stays connected across stands: the run's first write truncates it, later ones append until a CLOSE.
-    function write_unit(path, txt)
-        path in reader.kr.closed && (delete!(reader.kr.closed, path); delete!(rd_units_written, path))
-        open(io -> print(io, txt), path, path in rd_units_written ? "a" : "w"); push!(rd_units_written, path)
-        return
-    end
+    lists = want_rep === nothing ? nothing : delete_old_lists!(ListUnits(reader.kr, reader.base))
     for s in reader   # each stand is read after the one before it has run
+        rpt_on(s) && (_mrep(s).e[:units] = lists)
         last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
         last_s[] = s
         if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
@@ -2480,8 +2484,6 @@ function run_keyfile(keypath::AbstractString;
             s.svs = nothing
         end
         rpton = rpt_on(s); rpton && write(rep, take!(_mrep(s).out))
-        snag_list_files!(s, reader, write_unit)   # FMSOUT
-        unit_files!(s, reader, write_unit)        # CHEAPO, CALBSTAT, PTARY
         svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:

@@ -3,28 +3,18 @@
 # beetle's POPDYN (unit 20). Like the main report they are written only with `output = :mainout`; both cards may name one unit (13 by default).
 # =============================================================================
 
-"WRITE(unit,format) list: unit 16 is the main report (JOSTND), every other one a file of its own (`unit_files!`, or the units of a landscape run)."
+"""
+WRITE(unit,format) list. Unit 16 is the main report (JOSTND); the others go to the file an OPEN card gave them, else to fort.<unit> (in a landscape
+run to `ppe_unit`). Units 0, 5 and 6 are the terminal, and a negative one stops FVS: no file.
+"""
 function unit_w!(s, unit::Integer, f::String, list...)
     m = _mrep(s); m === nothing && return
     l = ppe_link(s)
     l === nothing || return get(m.e, :prt_off, false)::Bool ? nothing : (ffmt(ppe_unit(l.P, unit), f, list...); nothing)
     unit == 16 && return rpt(s, f, list...)
-    ffmt(get!(IOBuffer, get!(() -> Dict{Int,IOBuffer}(), m.e, :unit_files), Int(unit)), f, list...)
-    return
-end
-
-"""
-What the stand wrote on its units goes to the file an OPEN card gave each of them, else to fort.<unit>. Units 0, 5 and 6 are the terminal, and
-a negative one stops FVS: no file.
-"""
-function unit_files!(s, reader, write_unit)
-    rpt_on(s) || return
-    e = _mrep(s).e
-    for (u, io) in sort!(collect(pop!(e, :unit_files, Dict{Int,IOBuffer}())); by = first)
-        (u <= 0 || u in (5, 6)) || write_unit(get(reader.kr.units, u, "fort.$u"), String(take!(io)))
-    end
-    b = pop!(e, :mpb_points, nothing)
-    b === nothing || (push!(reader.kr.closed, "fort.20"); write_unit("fort.20", b))
+    lu = _list_units(s); (lu === nothing || unit <= 0 || unit in (5, 6)) && return
+    io = IOBuffer(); ffmt(io, f, list...)
+    unit_write!(lu.kr, get(lu.kr.units, Int(unit), "fort.$unit"), String(take!(io)))
     return
 end
 
@@ -161,9 +151,10 @@ next epidemic starts the file again, and its last one is what the file holds.
 """
 function mpb_point_file!(s, p)
     (rpt_on(s) && p.first <= length(p.rows)) || return
+    lu = _list_units(s); lu === nothing && return
     io = IOBuffer(); n = htol(Int32(44))
     for (x, v) in view(p.rows, p.first:length(p.rows)); write(io, n, htol(x), htol.(v), n); end
-    _mrep(s).e[:mpb_points] = String(take!(io))
+    delete!(lu.kr.written, "fort.20"); unit_write!(lu.kr, "fort.20", String(take!(io)))
     p.first = length(p.rows) + 1
     return
 end

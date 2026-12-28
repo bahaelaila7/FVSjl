@@ -4,10 +4,10 @@ file FVS<v>_up makes but .out (kept where the name ends in _out), .sum, .trl and
 Run from this directory:  python3 make_goldens.py <dir of FVS*_up> [cases]
 <v>_cal: four stands of ../tiered/<v>/stands.db in every variant, with the measured growth that measured.sql makes up for them (BC keeps its own;
 UT also keeps its species). The other cases use the stands as they are: units and files over several stands, OPEN and CLOSE, stands without
-trees or with dead ones only, long ids, each kind of cut, activities, RESETAGE, fire, the debug output, NOCALIB, KT's site species."""
+trees or with dead ones only, long ids, each kind of cut, activities, RESETAGE, fire, the debug output, NOCALIB, KT's site species, a run from year 0."""
 import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1]); tiered = here + '/../tiered'
-SKIP = ('s.key', 's.sum', 's.trl', 's.fst', 's_RegenRpt.txt', 'fort.1')                         # fort.1: debug lines of BC's FMSVOL
+SKIP = ('s.key', 's.sum', 's.trl', 's.fst', 's_RegenRpt.txt', 's_genrpt.txt', 'fort.1')       # fort.1: debug lines of BC's FMSVOL; _genrpt: a work file
 
 def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON \()?[0-9a-f]{8}|\b20\d{6} ', '#', l).rstrip() for l in t.split('\n'))
 def K(name, *f): return f'{name:<10}' + ''.join(f'{"" if x is None else x:>10}' for x in f) + '\n'
@@ -71,6 +71,9 @@ CASES['kt_site_out'] = (st('196396140020004', CA + K('SITECODE', 0, 90) + SI, 3)
                         + bare('BARE', CA + SG + SI + K('SETSITE', 2, None, None, 'PINES', 70) + 'ESTAB\n' + K('PLANT', 1, 2, 300) + 'END\n', 4)
                         + bare('BARE2', CA + SG + SI + K('SETSITE', 1, None, None, 'PINES', 70) + 'ESTAB\n' + K('PLANT', 2, 2, 300) + 'END\n', 4))   # MBACAL's site species
 CASES['bc_nocalms_out'] = st('YSM029-266', CA + CH + K('NOCALIB', 0), 4)                          # measured growth under NOCALIB (dgdriv.f statement 180)
+CASES['ie_year0_out'] = ''.join(st(x, CH + CA + 'COMPUTE            0\nXB = BBA\nEND\nFMIN\n' + y + 'END\n').replace('SELECT * FROM FVS_STANDINIT_COND',
+    'SELECT STAND_CN,LATITUDE,LONGITUDE,REGION,FOREST,ELEVFT,ASPECT,SLOPE,BASAL_AREA_FACTOR,INV_PLOT_SIZE,BRK_DBH,NUM_PLOTS,SAM_WT\nFROM FVS_STANDINIT_COND')
+    for x, y in ((A['ie'][0], K('SIMFIRE', 1, 15)), (A['ie'][1], K('PILEBURN', 1))))   # no inventory year: the run starts in year 0 (a fire in a later cycle stops FVS there)
 
 for f in os.listdir(here):
     if f.endswith(('.key.in', '.txt.gz')) and not sys.argv[2:]: os.remove(f'{here}/{f}')

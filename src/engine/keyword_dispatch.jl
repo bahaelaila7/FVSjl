@@ -1795,7 +1795,7 @@ function apply_setsite!(s::StandState)::Bool
         setsite_habitat!(s, a.aux)
         bamax = prm[2]; isp = unsafe_trunc(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
         bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
-        isp < 0 && p.site_species == 0 && (p.site_species = s.control.sp_groups[-isp][1])                     # grincr.f:128
+        isp < 0 && p.site_species == 0 && !isempty(s.control.sp_groups[-isp]) && (p.site_species = s.control.sp_groups[-isp][1])   # :128
         @inbounds for sp in 1:MAXSP
             sp_field_matches(s.control, isp, sp) || continue
             if siflag == 0f0
@@ -1808,7 +1808,7 @@ function apply_setsite!(s::StandState)::Bool
         end
         applied = true
     end
-    applied && (s.control.ev_x.stndsi_zero = false; setsite_rcon!(s))             # grincr.f:195-201
+    applied && (s.control.site_from_trees = false; setsite_rcon!(s))                 # :195-200 STNDSI = SITEAR(ISISP)
     return applied
 end
 
@@ -4146,7 +4146,7 @@ function opexpn_fire!(s::StandState)
     fs = s.fire
     fs === nothing && return
     for (i, e) in enumerate(fs.fire_schedule)              # a cycle number becomes that cycle's year (opexpn.f:40-44)
-        1f0 <= e[1] <= MAXCYC && (fs.fire_schedule[i] = (Float32(cycle_year_at(s.control, Int(e[1]) - 1)), e[2], e[3], e[4], e[5], e[6], e[7]))
+        1f0 <= e[1] <= MAXCYC && (fs.fire_schedule[i] = (Float32(expn_year(s.control, Int(e[1]))), e[2], e[3], e[4], e[5], e[6], e[7]))
     end
     _fire_sync!(fs)
     any(e -> e[1] <= 0f0 && !isnan(e[2]), fs.fire_schedule) || return
@@ -4901,21 +4901,21 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # An unformatted OPEN (field 5) always fails: it carries BLANK=, which goes with FORMATTED only (myopen.f:49-50).
     # On a unit that has this very file already, OPEN goes on with it at its position, and gfortran refuses a STATUS other than OLD or
     # the one it was opened with. On a unit with another file it closes that one first, also when the new one then fails.
-    u = Int(trunc(a1)); old = get(kr.units, u, nothing); same = old == name
-    unf = rec.present[5] && rec.values[5] > 0f0
-    ok = unf ? false : same ? (is == 3 || (is == 1 && !get(kr.unit_old, u, false))) :
+    u = Int(trunc(a1)); old = get(kr.units, u, nothing); held = old == name
+    ok = (rec.present[5] && rec.values[5] > 0f0) ? false : held ? (is == 3 || (is == 1 && !get(kr.unit_old, u, false))) :
          is == 3 ? isfile(name) : is == 2 ? !ispath(name) : true
-    same || (push!(kr.closed, something(old, "fort.$u")); delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u))
+    held || (delete!(kr.written, something(old, "fort.$u")); delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u))
     if !ok
         (ext == "KCP" || ext == "ADD") ? errgro!(s, 31) : rpt(s, "(/T12,'**********   OPEN FAILED   **********')")
         return
     end
-    same && return
+    held && return                                                    # it stays where it is
     if is == 5
         open(io -> nothing, name, "w")
     elseif !ispath(name)
         touch(name)
     end
+    delete!(kr.written, name)                                         # writing starts at the top of the file
     kr.units[u] = name; kr.unit_old[u] = is != 1
     return
 end
@@ -5413,7 +5413,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "CLOSE"                            # initre.f opt 85 (:8700-8730)
         if rec.present[1] && rec.values[1] > 0f0
             u = Int(trunc(rec.values[1])); switch_input!(kr, rec.values[2] > 0f0 ? Int(trunc(rec.values[2])) : IREAD)   # IREAD = I2
-            u == kr.iread || push!(kr.closed, get(kr.units, u, "fort.$u"))
+            u == kr.iread || delete!(kr.written, get(kr.units, u, "fort.$u"))
             u == kr.iread || (delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u))                    # CLOSE(UNIT=I)
         else
             kerr!(s, 4)                             # KEYDMP + ERRGRO(.TRUE.,4)

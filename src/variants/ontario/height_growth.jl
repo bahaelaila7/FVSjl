@@ -152,7 +152,7 @@ function height_growth!(s::StandState, ::Ontario; scale::Float32 = 1.0f0)
 end
 
 """
-    on_cratet_dead_density(s) -> (rmsqd, ba, sim)
+    on_cratet_dead_density(s; converted = false) -> (rmsqd, ba, sim)
 
 The stand RMSQD and BA canada/on/cratet.f's dead-record height dub (DO 145) reads: what the LSTART backdating
 DENSE (cratet.f:157-161, LBKDEN) leaves. Pass 1 sums BAT over WK3 (live: the backdated DBH; dead:
@@ -160,10 +160,11 @@ DBH, but 0 for the older dead IMC=9), and `BA=OLDBA` keeps it; pass 2 sums TSUMD
 record, live and inventory-dead (dense.f:176-185), so RMSQD=SQRT(TSUMD2/TPROB) includes the dead at their notre.f
 PROB, which is inflated by FINT/FINTM (notre.f:122-124). Both walk IND1 — species-major, each species in read
 order with the dead interleaved (setup.f at CRATET time).
+`converted`: the GROWTH card's earlier diameters are increments already (`apply_growth_input_types!` has run), as they are for the crown dub.
 `sim` = htont.f's SIM = SITEAR(ISISP)·FTtoM — the SITE species' index, whatever the record's species.
 Measured on FVSDataHardwood LD3001 (instrumented cratet.f): RMSQD 8.2343, BA 111.7419 = these sums.
 """
-function on_cratet_dead_density(s::StandState)
+function on_cratet_dead_density(s::StandState; converted::Bool = false)
     t = s.trees; n = t.n; nt = n + Int(t.ndead)
     iseq = s.calib.input_seq
     ord = Int[]
@@ -176,7 +177,7 @@ function on_cratet_dead_density(s::StandState)
     wk3 = t.dbh[1:n]
     if n > 0 && s.control.growth_idg < 2
         dg_in = t.diam_growth[1:n]                 # the dub runs ahead of apply_growth_input_types!; cratet.f converts DG first
-        _convert_dg_input!(s); _backdate_dbh!(s)
+        converted || _convert_dg_input!(s); _backdate_dbh!(s)
         wk3, t.dbh[1:n] = t.dbh[1:n], wk3; t.diam_growth[1:n] = dg_in
     end
     tsumd2 = 0f0; tprob = 0f0; bat = 0f0

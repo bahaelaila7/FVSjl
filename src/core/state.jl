@@ -204,7 +204,6 @@ Base.@kwdef mutable struct EvExtra
     minsoil::Float32 = -1f0                      # its EXPOSR (EVSET4 21 MINSOIL; FMSDIT's −1 until then)
     salv::Any = nothing                          # FMSALV's salvage snag list (SALVSPA…) of this cycle's CUTS, for SALVVOL
     tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
-    pvol::Vector{NTuple{4,Float32}} = NTuple{4,Float32}[]   # PTOCFV/PMRCFV/PMRBFV/PSCFV per record (grincr.f:384-388), SPMCDBH dead
     cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
     wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
     parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
@@ -213,7 +212,6 @@ Base.@kwdef mutable struct EvExtra
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
     hab_icl5::Int32 = typemin(Int32)             # the common ICL5 (HABTYPE, evtstv.f:310); typemin = grinit default (ev_habtype.jl)
     setsite_hab::Int32 = Int32(0)                # IEMTYP / KKTYPE / ICINDX (EM / KT / CI) a SETSITE card's HABTYP left; 0 = none
-    stndsi_zero::Bool = false                    # STNDSI = 0 (initre.f:470-474): MBACAL found ISISP later; a SETSITE sets it (grincr.f:195-199)
     habtyp_2ndpass::Bool = false                 # PCOMX = '2NDPASS ' after a SETSITE card whose habitat HABTYP did not know
     hab_kodtyp::Int32 = Int32(0)                 # the common KODTYP (initre.f:384 PROCESS test, grincr.f:104 SETSITE)
     hab_forkod::Bool = false                     # a FORKOD has run (KODFOR ≠ 0 from then on: STDINFO field 1, DB, PROCESS)
@@ -399,6 +397,7 @@ mutable struct Control
     schedule::Vector{ScheduledActivity}  # parsed THIN*/harvest activities (cuts!)
     conditionals::Vector{ConditionalActivity} # IF/THEN/ENDIF event-monitor blocks
     years_cut::Set{Int32}                # years the cut methods were already evaluated (applied, MINHARV-canceled or ECON PRETEND) — idempotent cuts!
+    site_from_trees::Bool                # ISISP was set by MBACAL and STNDSI not computed since (`mbacal!`)
     yardloss_prlost::Float32             # YARDLOSS PRLOST (cuts.f:1461): proportion of harvested merch/saw/
                                          # board volume lost in yarding (0 = inactive). The reported removed
                                          # merch/saw/bdft are scaled by (1−PRLOST); total cubic + BA are not.
@@ -798,6 +797,7 @@ function Control()
         zeros(Float32,MAXSP), ones(Float32,MAXSP),              # sp_cf_form0/1 (MCFDLN): CFLA0=0, CFLA1=1
         zeros(Float32,MAXSP), ones(Float32,MAXSP),              # sp_bf_form0/1 (BFFDLN): BFLA0=0, BFLA1=1
         ScheduledActivity[], ConditionalActivity[], Set{Int32}(), # schedule, conditionals, years_cut
+        false,                                                  # site_from_trees
         0f0,                                                    # yardloss_prlost (YARDLOSS, inactive)
         0f0,                                                    # yardloss_prdsng (YARDLOSS downed-snag proportion)
         1f0,                                                    # yardloss_prcrwn (YARDLOSS crowns left, default 1)

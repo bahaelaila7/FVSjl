@@ -88,15 +88,15 @@ mutable struct KeywordReader
     streams::Dict{Int,IO}     # the units keywords were read from before, each where it stopped
     insect_note::Bool         # LXN_ON (wsbwe/txnote.f): an insect model block of this run has already been read
     bwe_run::Any              # BweRun: what the budworm model keeps from stand to stand
+    written::Set{String}      # the files that hold text of this run (unit_write!)
     at_end::Bool              # KEYRDR met the end of `io`: a second one means a keyword block met it first
     josume::Int               # JOSUME (blkdat.f: 13), the unit of the last CHEAPO card that named one; no stand resets it
     jocalb::Int               # JOCALB: AK's and NC's grinit.f do not set it back to 0, so a CALBSTAT card serves the later stands too
     unit_old::Dict{Int,Bool}  # units connected by an OPEN card: its STATUS was not UNKNOWN (gfortran keeps it as the connection's status)
-    closed::Set{String}       # files whose unit has been closed: the next write starts them again
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
     KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0),
-                  55329.0, "", Int32(0), nothing, "", IREAD, 0, Dict{Int,IO}(), false, nothing, false, 13, 0, Dict{Int,Bool}(), Set{String}())
+                  55329.0, "", Int32(0), nothing, "", IREAD, 0, Dict{Int,IO}(), false, nothing, Set{String}(), false, 13, 0, Dict{Int,Bool}())
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without
