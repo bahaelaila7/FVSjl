@@ -208,6 +208,26 @@ function _vol_prob_roundtrip!(s::StandState, cycle0::Bool)
 end
 
 """
+    GrowCycle
+
+What TREGRO's parts hand to each other (`grow_increments!`, `grow_update!`, `grow_establish!`): plain data only, so that a cycle can stop
+between them (stop points 5 and 6, base/gradd.f) and be written to a restart file.
+"""
+mutable struct GrowCycle
+    fint::Float32
+    nlive::Int                              # records before tripling
+    old_tpa::Vector{Float32}                # their PROB at the start of the cycle
+    ind_key::Vector{Float32}                # the DBH key of the last RDPSRT
+    cratet_ind0::Union{Nothing,Vector{Int32}}
+    tripled::Bool                           # tripled inside `mortality_and_fire!`
+    rd_fire_post::Bool
+    cover_on::Bool
+    at_avh::Float32; at_ba::Float32; at_relden::Float32      # ATAVH ATBA ATCCF
+    crown_sdi::Float32                      # SDIAC
+    acc_tot::Float32; mort_tot::Float32     # OACC(7) OMORT(7)
+end
+
+"""
     SumRun
 
 One stand's projection as `write_sum_file` runs it, split so that it can be advanced one cycle at a time: `sum_begin`
@@ -215,6 +235,11 @@ One stand's projection as `write_sum_file` runs it, split so that it can be adva
 c < ncyc, that cycle's TREGRO). `kw` holds what the loop only reads, the other fields what one cycle hands to the next.
 Nothing is suspended between two steps, so a `SumRun` can be copied (the PPE replicates stands in mid-run, HVREPS / PPEVMI) or
 written to a file (PPE PAUSE) together with its StandState.
+
+A step itself has seven parts, `sum_part1!` … `sum_part7!`, cut where FVS has its stop points 1 to 6 (base/grincr.f, base/gradd.f).
+`sum_advance!` runs the next part. What the parts hand to each other is in `row`, `per`, `rem`, `fire_now`, `held` and `gc`: also plain
+data, so that a stand can stop inside a cycle (src/api/session.jl) and be written to a restart file. The other fields change only when
+the step is complete (`held` has them until then).
 """
 mutable struct SumRun{I<:IO,K<:NamedTuple}
     io::I
@@ -233,6 +258,15 @@ mutable struct SumRun{I<:IO,K<:NamedTuple}
     s2pend::Any
     s2acc::Tuple{Float32,Float32}
     s2tr::Vector{Float32}
+    c::Int                                  # the step that is running, and its next part (1 = the step has not begun)
+    part::Int
+    row::Any                                # this step's SummaryRow
+    per::Int                                # the length of its cycle
+    rem::Any                                # what CUTS removed
+    fire_now::Bool                          # an FFE fire is due in this cycle
+    held::Any
+    gc::Union{Nothing,GrowCycle}
+    dest::Any                               # (io, header arguments): the rows go to `io` after a header that waits for the number of cycles
 end
 
 function sum_begin(io::IO, s::StandState; period::Int = 5,
@@ -333,6 +367,8 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     # header matches FVS.
     sw <= 0f0 && (sw = 1f0)
     tmoth = s.dftm isa DftmState && s.dftm.active       # it may change the number of cycles: write_sum_file writes the header last
+    dest = header && tmoth ? (io, stand_id, mgmt_id, sw, variant, date, time) : nothing
+    dest === nothing || (io = IOBuffer())
     if header && !tmoth
         write_sum_header(io, ncyc + 1, stand_id, mgmt_id, sw, variant, date, time, Int(s.plot.pi))
     end
@@ -351,7 +387,62 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     s2b = nothing; s2a = nothing; s2pend = nothing; s2acc = (0f0, 0f0)
     s2tr = zeros(Float32, 5)
     kw = (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on, tmoth, sw)
-    return SumRun(io, s, kw, snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr)
+    return SumRun(io, s, kw, snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr,
+                  0, 1, nothing, 0, nothing, false, nothing, nothing, dest)
+end
+
+# FFE Stand Carbon Report row (FMCRBOUT, fmmain.f:206) — sampled at the FVS phase: AFTER FMBURN
+# (fire kill + snag booking + consumption) but BEFORE UPDATE grows the stand. For a non-fire cycle
+# that phase equals the cycle-top, pre-growth stand (sampled here). For a SIMFIRE cycle the row
+# must be POST-fire, so defer it to grow_cycle!'s `carbon_hook` (fired right after the fire, on the
+# post-fire cycle-start-size stand) — else the fire's snag/AGL/Released effects surface one row late.
+# Carbon-Released-from-Fire: 0 unless a SIMFIRE burned in r.year (fmburn! records it in burn_reports);
+# convert tons-C/ac → the report units (same factor as stand_carbon_report's pools, carbon.jl).
+function _carb_row!(st::StandState, r, carbon_collect::Vector; vtrip::Bool = false)
+    mr_snag_id!(st)
+    rel = 0f0; tcon = 0f0
+    if st.fire !== nothing
+        @inbounds for br in st.fire.burn_reports
+            br.year == Int(r.year) && (rel = br.released; tcon = get(br, :totcon, 0f0)::Float32)
+        end
+    end
+    # PILEBURN (fmtret.f → FMCONS BTYPE=1) adds to the same BURNED(3,·) the fire's consumption goes to; FMDOUT/FMCRBOUT read the sums
+    # (BIOCON(1) = litter+duff, BIOCON(2) = TOTCON − BIOCON(1), V(11) = BIOCON(1)·.37 + BIOCON(2)·.50) and BURNED(3,·) is zeroed after.
+    if st.fire !== nothing
+        pb = st.fire.user.pburned
+        if any(!iszero, pb)
+            b1 = pb[10] + pb[11]; tp = 0f0
+            for j in 1:11; tp = tp + pb[j]; end
+            rel = rel + (b1 * 0.37f0 + (tp - b1) * 0.50f0); tcon = tcon + tp
+            fill!(pb, 0f0)
+        end
+    end
+    uf = st.control.carbon_units == 1 ? 0.90718f0 / 0.4046945f0 :     # METRIC.F77 TItoTM / ACRtoHA
+         st.control.carbon_units == 2 ? 0.90718f0 : 1f0
+    # FVS_Fuels Consumed = NINT(TOTCON) of the fire burned in this FMDOUT year (fmdout.f:269/403)
+    fl = merge(ffe_fuel_loadings(st; vtrip = vtrip), (consumed = tcon,))
+    # FMDOUT TONREM = TONRMS+TONRMH+TONRMC → Biomass_Removed; BIOREM(1) += TONRMS+TONRMC, BIOREM(2) = TONREM;
+    # TONRMS/H/C zeroed (fmdout.f:274-291). FMCRBOUT V(10) = BIOREM(1) (Jenkins) or BIOREM(2) (FFE), ×0.5 and the
+    # ICMETRC unit factor like every pool, then BIOREM zeroed (fmcrbout.f:136-141, :156-171, :198-199).
+    crb = stand_carbon_report(st; vtrip = vtrip); v10 = 0f0
+    if st.fire !== nothing
+        fs = st.fire
+        tonrem = (fs.tonrms + fs.tonrmh) + fs.tonrmc
+        fs.biorem1 = (fs.biorem1 + fs.tonrms) + fs.tonrmc
+        fl = merge(fl, (removed = tonrem,))
+        v10 = (st.control.carbon_method == 1 ? fs.biorem1 : tonrem) * 0.50f0
+        v10 = st.control.carbon_units == 1 ? v10 * _TITOTM / _ACRTOHA :
+              st.control.carbon_units == 2 ? v10 * _TITOTM : v10
+        fs.tonrms = 0f0; fs.tonrmh = 0f0; fs.tonrmc = 0f0; fs.biorem1 = 0f0
+    end
+    crb = merge(crb, (removed = v10,))
+    snags = snagout_window!(st) ? snag_detail(st) : nothing                  # fmsout.f:93 RETURN outside the window
+    snags === nothing || mr_snag_list!(st, r.year, snags)
+    push!(carbon_collect, (r.year, crb, fl,
+                           snag_summary(st), ffe_down_wood(st),
+                           # fmcrbout.f:166-171 V(11)*TItoTM/ACRtoHA, evaluated left to right (not ×(TItoTM/ACRtoHA))
+                           st.control.carbon_units == 1 ? (rel * 0.90718f0) / 0.4046945f0 : rel * uf,
+                           snags))
 end
 
 """
@@ -360,13 +451,39 @@ end
 Cycle `c` of the stand (0 = the inventory row): see `SumRun`. `false` when a fatal error ended the projection.
 """
 function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
-    io = run.io; s = run.s
-    (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on, tmoth) = run.kw
-    (; snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr) = run
-    # Accretion/mortality (IOSUM 15/16): disply.f stores INT(OACC(7)/GROSPC+0.5) — grow_cycle! returns the
-    # imperial per-area values; the metric variants convert in `metric_sumout` (sumout.f INT(IOSUM·FT3pACRtoM3pHA)).
-    _acc_mort(x) = trunc(Int, x + 0.5f0)
-    di(x) = trunc(Int, x + 0.5)
+    run.c = c; run.part = 1
+    while true
+        r = sum_advance!(run; wwpb_barrier)
+        r == 0 && return true
+        r < 0 && return false
+    end
+end
+
+"""
+    sum_advance!(run; wwpb_barrier) -> Int
+
+Runs the next part of step `run.c`. Returns 1 to 6 when it ended at that stop point of base/grincr.f or base/gradd.f, 0 when the step is
+complete (`run.c` is then the next one) and -1 after a fatal error.
+"""
+function sum_advance!(run::SumRun; wwpb_barrier = nothing)::Int
+    k = run.part
+    ok = k == 1 ? sum_part1!(run) : k == 2 ? sum_part2!(run) : k == 3 ? sum_part3!(run, wwpb_barrier) : k == 4 ? sum_part4!(run) :
+         k == 5 ? sum_part5!(run, wwpb_barrier) : k == 6 ? sum_part6!(run) : sum_part7!(run, wwpb_barrier)
+    ok || return -1
+    # the last step has no cycle: its row, the reports, then the end
+    if k == 7
+        run.part = 1; run.c += 1; run.row = nothing; run.rem = nothing; run.held = nothing; run.gc = nothing
+        return 0
+    end
+    run.part = k + 1
+    return run.c == run.kw.ncyc ? sum_advance!(run; wwpb_barrier) : k
+end
+
+"The start-of-cycle row, the reports of the cycle before, SETSITE and SSTAGE: up to stop point 1."
+function sum_part1!(run::SumRun)
+    c = run.c; s = run.s
+    (; cycle_hook, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, g, s2_on) = run.kw
+    (; maiflg, newstd, agelst, totrem, cc_prev, prev_increment, s2pend) = run
     # The inventory row / cycle-0 TreeList read the density CRATET's final DENSE left (cratet.f:578, over CRATET's
     # IND — IND1-seeded RDPSRT(.FALSE.), or the :257 identity RDPSRT(.TRUE.) with dead records), the same state the
     # first grow_cycle! rebuilds before DGDRIV. The setup pass used a fresh sort, so equal-DBH trees swapped their
@@ -442,59 +559,6 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         compute_density!(s)
         cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1))
     end
-    # FFE Stand Carbon Report row (FMCRBOUT, fmmain.f:206) — sampled at the FVS phase: AFTER FMBURN
-    # (fire kill + snag booking + consumption) but BEFORE UPDATE grows the stand. For a non-fire cycle
-    # that phase equals the cycle-top, pre-growth stand (sampled here). For a SIMFIRE cycle the row
-    # must be POST-fire, so defer it to grow_cycle!'s `carbon_hook` (fired right after the fire, on the
-    # post-fire cycle-start-size stand) — else the fire's snag/AGL/Released effects surface one row late.
-    # Carbon-Released-from-Fire: 0 unless a SIMFIRE burned in r.year (fmburn! records it in burn_reports);
-    # convert tons-C/ac → the report units (same factor as stand_carbon_report's pools, carbon.jl).
-    _carb_push(st; vtrip::Bool = false) = begin
-        mr_snag_id!(st)
-        rel = 0f0; tcon = 0f0
-        if st.fire !== nothing
-            @inbounds for br in st.fire.burn_reports
-                br.year == Int(r.year) && (rel = br.released; tcon = get(br, :totcon, 0f0)::Float32)
-            end
-        end
-        # PILEBURN (fmtret.f → FMCONS BTYPE=1) adds to the same BURNED(3,·) the fire's consumption goes to; FMDOUT/FMCRBOUT read the sums
-        # (BIOCON(1) = litter+duff, BIOCON(2) = TOTCON − BIOCON(1), V(11) = BIOCON(1)·.37 + BIOCON(2)·.50) and BURNED(3,·) is zeroed after.
-        if st.fire !== nothing
-            pb = st.fire.user.pburned
-            if any(!iszero, pb)
-                b1 = pb[10] + pb[11]; tp = 0f0
-                for j in 1:11; tp = tp + pb[j]; end
-                rel = rel + (b1 * 0.37f0 + (tp - b1) * 0.50f0); tcon = tcon + tp
-                fill!(pb, 0f0)
-            end
-        end
-        uf = st.control.carbon_units == 1 ? 0.90718f0 / 0.4046945f0 :     # METRIC.F77 TItoTM / ACRtoHA
-             st.control.carbon_units == 2 ? 0.90718f0 : 1f0
-        # FVS_Fuels Consumed = NINT(TOTCON) of the fire burned in this FMDOUT year (fmdout.f:269/403)
-        fl = merge(ffe_fuel_loadings(st; vtrip = vtrip), (consumed = tcon,))
-        # FMDOUT TONREM = TONRMS+TONRMH+TONRMC → Biomass_Removed; BIOREM(1) += TONRMS+TONRMC, BIOREM(2) = TONREM;
-        # TONRMS/H/C zeroed (fmdout.f:274-291). FMCRBOUT V(10) = BIOREM(1) (Jenkins) or BIOREM(2) (FFE), ×0.5 and the
-        # ICMETRC unit factor like every pool, then BIOREM zeroed (fmcrbout.f:136-141, :156-171, :198-199).
-        crb = stand_carbon_report(st; vtrip = vtrip); v10 = 0f0
-        if st.fire !== nothing
-            fs = st.fire
-            tonrem = (fs.tonrms + fs.tonrmh) + fs.tonrmc
-            fs.biorem1 = (fs.biorem1 + fs.tonrms) + fs.tonrmc
-            fl = merge(fl, (removed = tonrem,))
-            v10 = (st.control.carbon_method == 1 ? fs.biorem1 : tonrem) * 0.50f0
-            v10 = st.control.carbon_units == 1 ? v10 * _TITOTM / _ACRTOHA :
-                  st.control.carbon_units == 2 ? v10 * _TITOTM : v10
-            fs.tonrms = 0f0; fs.tonrmh = 0f0; fs.tonrmc = 0f0; fs.biorem1 = 0f0
-        end
-        crb = merge(crb, (removed = v10,))
-        snags = snagout_window!(st) ? snag_detail(st) : nothing                  # fmsout.f:93 RETURN outside the window
-        snags === nothing || mr_snag_list!(st, r.year, snags)
-        push!(carbon_collect, (r.year, crb, fl,
-                               snag_summary(st), ffe_down_wood(st),
-                               # fmcrbout.f:166-171 V(11)*TItoTM/ACRtoHA, evaluated left to right (not ×(TItoTM/ACRtoHA))
-                               st.control.carbon_units == 1 ? (rel * 0.90718f0) / 0.4046945f0 : rel * uf,
-                               snags))
-    end
     # A SIMFIRE cycle: the fire (inside grow_cycle!'s mortality_and_fire!) must consume + snag the
     # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
     # to grow_cycle! (run post-fire, FVS FMBURN→annual-loop order). The carbon row is likewise deferred
@@ -536,11 +600,29 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     # previous GRADD's CLAUESTB/ESNUTR/ECCALC (gradd.f:223-239), DISPLY's DBSCARBBIOSUMRY (disply.f:428) and the
     # grincr.f:251 SSTAGE row above (io/dbs_output.jl `_DBS_PRE_EVMON1`).
     dbs_write!(dbs_out, _DBS_PRE_EVMON1)
+    run.row = r; run.per = per
+    run.held = (; maiflg, newstd, agelst, totrem, s2pend, cc_prev, prev_increment, run.s2b, run.s2a, run.snaginit_pending)
+    return true
+end
+
+"EVMON(1,1): between stop points 1 and 2."
+function sum_part2!(run::SumRun)
+    s = run.s; last = run.c == run.kw.ncyc
     # EVMON phase 1 (grincr.f:270) ahead of this cycle's activity queries: an IF/THEN event that fires now schedules its
     # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
     # call it too; it runs once per cycle).
     last || (ppe_hook!(s, 0); evmon!(s); ppe_hook!(s, 1))
-    fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
+    return true
+end
+
+"""
+FMMAIN's reports for the year of row `r`, and `seam` as the caller of a fire-free cycle's FMMAIN has it: see the comments inside. Returns the
+functions `(_ffe_reports!, _ev_snap)`.
+"""
+function _sum_ffe_reports(run::SumRun, fire_this_cycle::Bool)
+    s = run.s; c = run.c; r = run.row; per = run.per; last = c == run.kw.ncyc
+    (; carbon_collect, potfire_collect, canprof_collect, ev_ffe, carbon_on) = run.kw
+    _carb_push(st; vtrip::Bool = false) = _carb_row!(st, r, carbon_collect; vtrip = vtrip)
     fire_cycle = carbon_on && fire_this_cycle
     # FFE reports (FMMAIN, gradd.f:118): FMCBA → FMSSUM/FMPOCR/FMPOFL/FMDOUT/FMCRBOUT run inside GRADD, AFTER this
     # cycle's CUTS (grincr.f:292 → cuts.f:1823 FMSCUT slash + YARDLOSS snags), so a thinned cycle reports the POST-
@@ -594,7 +676,17 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     end
     ev_ffe && !last && !fire_this_cycle && !s.control.fatal && _ev_snap(s; vtrip = !seam && _fm_will_triple(s))
     end
-    last && _ffe_reports!()
+    return _ffe_reports!, _ev_snap
+end
+
+"ECSTATUS, CUTS, the density after it and SSTAGE: between stop points 2 and 3."
+function sum_part3!(run::SumRun, wwpb_barrier)
+    s = run.s; c = run.c; r = run.row; per = run.per; last = c == run.kw.ncyc
+    (; cutlist_collect, atrtlist_collect, strclass_collect, dbs_out, met, ffe_on, g, s2_on) = run.kw
+    (; cc_prev, prev_increment, s2b, s2a) = run
+    di(x) = trunc(Int, x + 0.5)
+    run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
+    last && _sum_ffe_reports(run, fire_this_cycle)[1]()
     if !last
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
         hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
@@ -674,15 +766,37 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         # CUTS's PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1738-1741) and the post-cut SSTAGE (grincr.f:355) are
         # written before EVMON(2,1) (io/dbs_output.jl `_DBS_PRE_EVMON2`).
         dbs_write!(dbs_out, _DBS_PRE_EVMON2)
+        run.rem = rem; run.held = merge(run.held, (; cc_prev, prev_increment, s2b, s2a))
+    end
+    return true
+end
+
+"EVMON(2,1): between stop points 3 and 4."
+function sum_part4!(run::SumRun)
+    s = run.s; per = run.per; rem = run.rem; ffe_on = run.kw.ffe_on
+    if run.c != run.kw.ncyc
         # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
         evmon2!(s, rem)
         ppe_hook!(s, 2)
         s.control.ev_x.ppe === nothing || ppe_again!(s, 2, Float32(per), ffe_on)
+    end
+    return true
+end
+
+"The rest of GRINCR, and GRADD as far as stop point 5."
+function sum_part5!(run::SumRun, wwpb_barrier)
+    s = run.s; c = run.c; r = run.row; per = run.per; rem = run.rem; fire_this_cycle = run.fire_now
+    (; carbon_collect, potfire_collect, hrvcarbon_collect, canprof_collect, dbs_out, ev_ffe, carbon_on, ffe_on, tmoth) = run.kw
+    snaginit_pending = run.snaginit_pending; fire_cycle = carbon_on && fire_this_cycle
+    if c != run.kw.ncyc
         if tmoth                                                    # DFTMGO (grincr.f:415)
             dftm_go!(s)
             ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
             fire_this_cycle = _ffe_kill_due(s) && per > 1; fire_cycle = carbon_on && fire_this_cycle
+            run.per = per; run.fire_now = fire_this_cycle
         end
+        (_ffe_reports!, _ev_snap) = _sum_ffe_reports(run, fire_this_cycle)
+        _carb_push(st; vtrip::Bool = false) = _carb_row!(st, r, carbon_collect; vtrip = vtrip)
         s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, rem.tpa > 0f0, false)   # disply.f:428 DBSCARBBIOSUMRY
         # FMMAIN (gradd.f:118) runs AFTER GRINCR's growth: REGENT has already given each small tree its direct DBH
         # (ie/regent.f:881 DBH(K)=0.1+DIAM·.01+HK·.001; the CR/NE/CS/SO/EC/WC/BM families' DBH(K)=D+.001·HK, …) and
@@ -798,15 +912,36 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
                 seam_fuel && ffe_fuel_update!(st, per)
                 nothing
             end)
-        gr = grow_cycle!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
+        run.gc = grow_increments!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                          fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
-                         wwpb_barrier = wwpb_barrier)   # advances cycle (PPE mode-2 LIVE seam)
+                         wwpb_barrier = wwpb_barrier)   # (PPE mode-2 LIVE seam)
+        run.held = merge(run.held, (; snaginit_pending))
         if s.control.fatal
             # A fatal ERRGRO inside this cycle's FMMAIN (errgro_fatal!): TREGRO → fvs.f:387-388 RETURN. The projection ends
             # here — no further report rows, no summary row (the .sum and FVS_Summary are written only at the end).
             s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year))
             return false
         end
+    end
+    return true
+end
+
+"UPDATE and what follows it: between stop points 5 and 6."
+sum_part6!(run::SumRun) = (run.c != run.kw.ncyc && grow_update!(run.s, run.gc::GrowCycle); true)
+
+"Establishment and the end of the cycle; then the row is complete."
+function sum_part7!(run::SumRun, wwpb_barrier)
+    io = run.io; s = run.s; c = run.c; r = run.row; per = run.per; rem = run.rem
+    (; collect_rows, compute_collect, climate_collect, summary2_collect, met, ncyc, ffe_on, g, s2_on) = run.kw
+    (; prev_rem_scuft, s2acc, s2tr) = run
+    (; maiflg, newstd, agelst, totrem, s2pend, cc_prev, prev_increment, s2b, s2a, snaginit_pending) = run.held
+    # Accretion/mortality (IOSUM 15/16): disply.f stores INT(OACC(7)/GROSPC+0.5) — grow_cycle! returns the
+    # imperial per-area values; the metric variants convert in `metric_sumout` (sumout.f INT(IOSUM·FT3pACRtoM3pHA)).
+    _acc_mort(x) = trunc(Int, x + 0.5f0)
+    di(x) = trunc(Int, x + 0.5)
+    last = c == ncyc
+    if !last
+        gr = grow_establish!(s, run.gc::GrowCycle)                   # advances cycle
         mr_cycle!(s, Int(r.year) + per, per, Int(r.age))             # EXTREE, DISPLY (fvs.f:398-405)
         r.accretion = _acc_mort(gr.accretion)
         r.mortality = _acc_mort(gr.mortality)
@@ -855,6 +990,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
     last && mr_final!(s, Int(r.age))
+    mr_screen_row!(s, r)
     # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
     # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).
     if s2_on && last && !s.control.fatal
@@ -880,6 +1016,14 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     return true
 end
 
+"The end of the stand's .sum text (a header that had to wait for the number of cycles)."
+function sum_finish!(run::SumRun)
+    run.dest === nothing && return
+    (io, stand_id, mgmt_id, sw, variant, date, time) = run.dest; run.dest = nothing
+    write_sum_header(io, run.kw.ncyc + 1, stand_id, mgmt_id, sw, variant, date, time, Int(run.s.plot.pi)); write(io, take!(run.io))
+    return
+end
+
 function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         stand_id::AbstractString = "", mgmt_id::AbstractString = "NONE",
                         sample_wt = nothing, variant::AbstractString = "SN",
@@ -898,18 +1042,13 @@ function write_sum_file(io::IO, s::StandState; period::Int = 5,
                         dm_top4::Vector{Int} = Int[],
                         summary2_collect::Union{Nothing,Vector} = nothing,
                         wwpb_barrier = nothing, dbs_out = nothing)
-    out = s.dftm isa DftmState && s.dftm.active && header ? IOBuffer() : io
-    run = sum_begin(out, s; period, stand_id, mgmt_id, sample_wt, variant, date, time, header, collect_rows, cycle_hook,
+    run = sum_begin(io, s; period, stand_id, mgmt_id, sample_wt, variant, date, time, header, collect_rows, cycle_hook,
                     compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect,
                     climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out)
-    c = 0
-    while c <= run.kw.ncyc
-        sum_step!(run, c; wwpb_barrier) || break
-        c += 1
+    while run.c <= run.kw.ncyc
+        sum_step!(run, run.c; wwpb_barrier) || break
     end
-    if out !== io
-        write_sum_header(io, run.kw.ncyc + 1, stand_id, mgmt_id, run.kw.sw, variant, date, time, Int(s.plot.pi)); write(io, take!(out))
-    end
+    sum_finish!(run)
     return io
 end
 

@@ -414,7 +414,7 @@ STOP
 | `ENDFILE` | (1) unit, default the summary file: ends the file. |
 | `ECHO` / `NOECHO` | The keywords are listed in the text report (default) / are not. |
 | `NOSUM` | No summary table in the text report. |
-| `SCREEN` / `NOSCREEN` | Prints the summary table while the run goes on, (1) = unit / does not. No effect on results. |
+| `SCREEN` / `NOSCREEN` | Prints the summary table while the run goes on, (1) = unit / does not. No effect on results. On the terminal (unit 6, the default) it appears when FVSjl runs as the program FVS ([COMMAND_LINE.md](COMMAND_LINE.md)). |
 | `DELOTAB` | (1) table to leave out of the text report: 1 stand composition, 2 sample trees, 3 summary, 4 activity schedule; blank = all of them. |
 | `SVS` | Writes files for the Stand Visualization System. (1) plot shape: 0 square, 1 subdivided square (default), 2 round, 3 subdivided circle; (2) resolution of the ground file, default 100, 0 = none; (3) 1 = range poles; (4) 1 = subplot boundaries; (5) color of the ground, default 2, negative = uniform; (6) 1 = metric; (7) any value = run the model without writing files. |
 | `ANIN`, `RRIN` | Old root disease models. FVS prints that they are obsolete and goes on; use [`RDIN`](#western-root-disease-rdin). |

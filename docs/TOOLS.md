@@ -52,6 +52,8 @@ mixing (`x.yaml` + `x.tre`) also works. If both tree files exist, the `.csv` is 
 $JL bin/fvsjl-run.jl <stand.{key,yaml}> [--variant CODE] [--output sum|csv|out] [-o outfile]
 ```
 
+The same script takes the arguments of FVS (`--keywordfile=`, `--stoppoint=`, `--restart=`): see [COMMAND_LINE.md](COMMAND_LINE.md).
+
 `CODE` is any of the 24 variant codes ([PORT_STATUS.md](PORT_STATUS.md#variants)); the default is `SN`. The tool's own help text
 still names only SN and NE.
 

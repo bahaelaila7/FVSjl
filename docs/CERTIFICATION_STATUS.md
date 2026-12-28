@@ -63,6 +63,10 @@ activity log, the distribution of trees and volume by diameter, sample trees and
 `run_keyfile(…; output = :mainout)`. `test/integration/test_report.jl` compares 423 reports with live FVS line by line; only dates, times and
 the program version are masked.
 
+**The command line.** FVSjl can be started with FVS's arguments and has its stop points and restart ([COMMAND_LINE.md](COMMAND_LINE.md)). `test/integration/test_cmdline.jl` compares
+6 runs, 28 stops with restart and 29 command lines with live FVS in IE, SN, CS and BC. A stopped and restarted run gives what the run without a stop gives. FVS itself loses part of its state there
+(listed in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md)), and a restart file cannot be exchanged between the two programs.
+
 Every code item is ported: the ones the project owner added on 2026-12-27 (blister rust text files, landscape runs, red alder plantations,
 leftover sawlog volumes, repaired insect models) are in the code. The revision of the final tests comes next.
 

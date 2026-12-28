@@ -2697,6 +2697,38 @@ KT sets no default site species; MBACAL (base/mbacal.f) takes the species with t
 SDIMAX (555) and ECOREG, the variables before them in COMMON. FVSjl prints the same (case kt_bare). For the same reason the Event Monitor's SITE is 0 in KT without a site species, also when
 `SITECODE ALL` gave a site index, until a SETSITE; ported too (case kt_site). Repair of the header: docs/patches/unapplied_fvsstand_no_site_species.patch; upstream draft: fvs-73.
 
+## pg/putstd.f, getstd.f — a stop with a restart file loses part of the stand (all variants; 2026-12-28, not patched)
+
+`--stoppoint=code,year,file` stores COMMON with PUTSTD and `--restart=file` reads it with GETSTD. Compared with the same run without a stop (FVS{ie,sn,cs,bc}_up):
+
+- **Stump sprouts.** COMMON /ESHOOT/, the list of cut stumps for ESUCKR, is not stored. A stop at point 6 in a cycle with a cut loses them: an SN stand with a THINBTA has 138 trees per acre in 2017
+  instead of 642.
+- **Dead trees of the inventory.** They are at the end of the tree arrays (IREC2 to MAXTRE), and only the first ITRN records are stored. A restart from stop point 7 then
+  calibrates with empty records: other growth in SN (snt01) and CS (cst01), SIGFPE at ie/dubscr.f:93 in IE (iet01).
+- **Reports kept on the scratch file of GENRPT.** GETSTD restores the number of reports, but not the lines written before the stop: the tables of the Fire and Fuels Extension, dwarf mistletoe and
+  so on begin with the year of the restart or are missing.
+- **Regeneration reports.** They are on one scratch file, stand_RegenRpt.txt, for all stands of the first run. The restarted run prints the ones of all stored stands under the first of them.
+- **HT2TD.** The heights to the top diameters come from the stand that was in memory before: Ht2TDCF and Ht2TDBF of FVS_TreeList, FVS_CutList and FVS_ATRTList are wrong for the first cycle.
+- **Live herbs and shrubs** of the fuel reports are 0.01 and 0.03 instead of 0.00 and 1.12 tons per acre after a restart (snt01, 2008).
+- **SVS without FFE.** SVOUT calls FMSFALL for the snags, whose parameters are stored only when FFE is active: SIGFPE at fmsfall.f:138.
+- The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
+
+**Divergence from stock FVS:** FVSjl stores the whole state, so the stopped and the restarted run together give what the run without a stop gives (test_cmdline.jl). Like FVS it leaves out
+the table of the example trees. The file has its own format. Upstream draft: fvs-78.
+
+## base/cmdline.f, filopn.f, main.f90 — the command line (all variants; 2026-12-28, not patched)
+
+- `--keywordfile= name`, with a blank after `=`, never ends: when no further "--" is found, `i = index(cmdLcopy(i:),"--")+i-1` goes back one character, and the same "=" is found again.
+  **Divergence:** FVSjl leaves the loop and asks for the file name.
+- The exit status is 0 when the keyword file or the restart file cannot be opened: fvsRtnCode is 1, but main.f90 looks only at ICCODE. Ported.
+- The keyword file's name is cut at the first ".k" anywhere in it: `my.kit/s.key` gives my.out, my.sum and so on in the folder above, and the trees are looked for in my.tre. Ported.
+- A name without ".k" loses its last character in openIfClosed (`keywrdfn(:I-1)` with I = its length): `plain` gives plain.out, but plai.trl and plai.sum, and reads plai.tre. Ported.
+- `--stoppoint=2` or `--stoppoint=2,20x` ends with a Fortran run-time error, exit status 2. FVSjl gives a message and the same status.
+- The heading before the questions for the file names prints two zero bytes for the variant, because VARACD is not set before GRINIT (IE, BC, CR; ON prints it). **Divergence:** FVSjl prints the variant.
+- fvsRestart returns without setting its argument when the return code is not 0; FVS looks at the return code first, so nothing follows from it.
+
+Upstream draft: fvs-79.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`
