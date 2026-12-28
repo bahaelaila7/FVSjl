@@ -2205,7 +2205,8 @@ stock FVS, and the names that follow are read as base keywords (FVS01). Until 20
 - **DFTM in CI.** `tminit.f` has the constants of BM, NI, SO and UT; its header does not name CI, and no list linked it there.
 
 **Divergence from stock FVS:** the DFB block in CR and the DFB, DFTM, WSBW and BRUST blocks in KT run; no FVS program ever linked them there. Patch for CR: [insects_dfb_cr.patch](patches/insects_dfb_cr.patch);
-KT needs only the source list. Reference: `test/fixtures/insects_repaired/build_reference.sh cr kt`. Upstream draft: fvs-77.
+KT needs only the source list. Reference: `test/fixtures/insects_repaired/build_reference.sh cr kt`. 391 runs (56 in CR, 335 in KT) agree in every table and every report line; in four of them FVS also leaves an empty
+`.can` file. 23 are goldens in test_insects_repaired. As elsewhere, this shows agreement with the code, not that the predictions are right. Upstream draft: fvs-77.
 
 **Westwide pine beetle in one stand.** The model works for a landscape of one stand, and FVSjl runs that (`run_landscape` with AREALOCS, a BMPPIN block and one
 ADDSTAND, in the variants with a data file: BM CA CR IE NC SO WC, and KT). An ordinary run keeps FVS11, because BMIN only asks for tables. The hosts (BMPARM; `bmblkd*.f` has none), the start of the
