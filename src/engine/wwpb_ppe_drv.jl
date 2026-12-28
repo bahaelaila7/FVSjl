@@ -1069,6 +1069,7 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
                 c.tacres += c.sarea[i]                # which nothing reads)
                 c.stock[i] && (c.stkacr += c.sarea[i])
             end
+            c.locs === nothing || _bmt(c, "(/' IN BMSETP: LNEAR=',L2)", false)      # :287; its SPNBEX gets the count K, which nothing sets
         end
         if !p.lbmspr
             p.ibmyr1 = 0; p.bmstnd = 0; c.cancelled = true          # :310-315 "... CANCELLED ..."
@@ -1892,7 +1893,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         b, e, _ = get(c.bo_req, (k, Int(istd)), (-1, -1, -1))
         iyr <= e && (iyr == b || rem(iyr - b, step) == 0)
     end
-    trq(k, f, u) = _bmt(c, f, get(c.bo_req, (k, Int(istd)), (-1, -1, -1))..., u, istd)      # :634, :705, :766, :830
+    trq(k, f, u) = _bmt(c, f, get(c.bo_req, (k, Int(istd)), istd > c.bmend ? (0, 0, 0) : (-1, -1, -1))..., u, istd)      # :634, :705, :766, :830
     if !(p.lbmlpy || p.lbmcyc) && !any(k -> iyr < get(c.bo_req, (k, Int(istd)), (-1, -1, -1))[2] && due(k), (1, 2, 4))      # :180-196 → 800
         trq(3, "(' IN BMOUT--BKPOUT: IBEG=',I5,' IEND=',I5,' ISTP=',I5,' JBMBKP UNIT # =',I3,' BM STAND INDEX=',I5)", 28)
         due(3, get(c.bo_req, (3, 1), (-1, -1, -1))[3]) && _bmout_bkp(c, st, istd, iyr)

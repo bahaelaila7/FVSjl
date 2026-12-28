@@ -308,3 +308,7 @@ function so_fuel_ini(covtyp::Int, issx::Int, logmod::Int)
     )
     return (flive1, flive2, stfuel)
 end
+
+# IMODX of the trace line (so/fmcba.f:671-674, :731)
+so_fcc_model(covtyp::Int, issx::Int, logmod::Int)::Int =
+    (c = get(SO_COVRINI, (covtyp == 2 ? 1 : covtyp) * 10 + issx, nothing); c === nothing ? 0 : Int(c[clamp(logmod, 1, 5)]))

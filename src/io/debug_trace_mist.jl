@@ -27,12 +27,14 @@ end
 function _tr_dampro(s)
     v = s.variant
     mi = _tr_mis(s) && s.control.misflg && dbg(s, "MISDAM"); rd = _tr_rddam_begin(s)
-    (mi || rd !== nothing) || return
+    bm = s.control.ev_x.ppe !== nothing && v isa BlueMountains && dbg(s, "BMDAM")      # the beetle is linked in the landscape program only
+    (mi || rd !== nothing || bm) || return
     t = s.trees; mx = variant_maxtre(v)
     for i in Iterators.flatten((1:t.n, t.n+Int(t.ndead):-1:t.n+1))
         ii = i <= t.n ? i : mx + 1 - (i - t.n)
         mi && rpt(s, "(' MISDAM: Cycle = ',I5,'  IMIST(',I4,')= ',I2)", dbg_icyc(s), ii, _tr_misdam(ntuple(j -> Int(t.damage[j, i]), 6), v isa BritishColumbia))
         rd === nothing || _tr_rddam(s, rd, i, ii)
+        bm && rptl(s, " ** IN BMDAM")                                                          # bmdam.f:64
     end
     return
 end

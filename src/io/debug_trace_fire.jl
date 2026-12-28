@@ -598,7 +598,8 @@ function _tr_fmcfmd3(c, iyr::Int)
     if d
         load, sav = fuel_model_resolved(c, 89)
         for i in 1:2, j in 1:3
-            trf(c, "(' FMCFMD3: I J =',2I3,' SURFVL=',I7,' FMLOAD=',F12.4)", i, j, trunc(Int, sav[i, j]), load[i, j])
+            trf(c, "(' FMCFMD3: I J =',2I3,' SURFVL=',I7,' FMLOAD=',F12.4)", i, j,
+                (i == 2 && j < 3 && sav[i, j] == 0f0) ? 1500 : trunc(Int, sav[i, j]), load[i, j])      # fminit.f:176-177, which the tables leave out
         end
     end
     Int(c.fire.burnyr) == iyr || _tr_fmpocr(c, 1, iyr)

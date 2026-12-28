@@ -3801,7 +3801,7 @@ WINDTHR        2010.       0.6       25.
 *Blows down 60 % of eligible dominant stems in 2010 if at least 25 stems/ac qualify.*
 
 #### DEBUG / NODEBUG
-**What it does:** `DEBUG` turns on the DFB model's debug output; `NODEBUG` turns it off. Neither
+**What it does:** `DEBUG` makes the DFB model write its debug text to the main report; `NODEBUG` turns it off. Neither
 affects the projection.
 **Parameters:** *(none)*
 **Example:**
@@ -4247,7 +4247,7 @@ effect.
 *Requests the tussock-moth outbreak date-list report.*
 
 #### DEBUG / DEBUTREE
-**What it does:** `DEBUG` turns on model debug output (and forces the report level to 2);
+**What it does:** `DEBUG` makes the model write its debug text to the main report (and forces the report level to 2);
 `DEBUTREE` adds two lists of the trees of each outbreak to the main report, the foliage biomass of each host and every record after the damage. Neither affects the projection.
 **Parameters:** *(none)*
 *Enables tussock-moth debug (`DEBUG`) or per-tree debug (`DEBUTREE`) output.*
@@ -4504,8 +4504,8 @@ LATITUDE        47.0
 *Sets the forest latitude to 47° for the population-dynamics model.*
 
 #### DEBUG / NODEBUG
-**What it does:** `DEBUG` turns on MPB debug output; `NODEBUG` turns it off. Neither affects the
-projection.
+**What it does:** `DEBUG` makes the MPB model write its debug text to the main report; `NODEBUG` turns it off. Neither
+affects the projection.
 **Parameters:** *(none)*
 *Enables (`DEBUG`) or disables (`NODEBUG`) mountain-pine-beetle debug output.*
 
@@ -5659,8 +5659,8 @@ option 14, cvnohd.f). A unit that no OPEN card names becomes the file `fort.<uni
 *Writes the headerless cover lines.*
 
 #### DEBUG
-**What it does:** Enables COVER debug output (cvin.f option 7). A **no-op** on the FVSjl
-canopy-report path: the debug listing is not written.
+**What it does:** Nothing: FVS prints that COVER no longer processes `DEBUG` (cvin.f option 7). The debug text of the
+COVER routines comes from the base `DEBUG` card.
 ```yaml
 - cover:
     - DEBUG: {}
@@ -5906,4 +5906,4 @@ from `PPE_MoreActivities.txt`. Both programs must be on the search path; they ru
 | `ADDFILE` | (1) unit from which keywords are read next. |
 | `SYSTEM` | Next record: a command that is run (`run_landscape(…; system = false)` only notes it). |
 | `COMMENT` … `END` | Text. |
-| `DEBUG` / `NODEBUG` | (1) unit of the report. The debug text of FVS is not written. |
+| `DEBUG` / `NODEBUG` | (1) unit of the report. Writes the debug text of the landscape routines to the landscape report. |

@@ -398,7 +398,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     s.variant isa EastCascades && (fs.flive = ec_live_fuel_loading(Int(covtyp), fs.percov))  # single COVTYP (ec/fmcba.f)
     _ak_fm && (fs.flive = ak_live_fuel_loading(Int(covtyp), fs.percov))   # ak/fmcba.f:253-257 FULIVI/FULIVE by COVTYP
     if tr && s.variant isa SouthCentralOregon
-        trf(s, "(' IN FMCBA, COVTYP=',I3,' STRCLS=',I3,' PERCOV=',F6.3,' FCC=',I3,' FLIVE=',2F6.3)", covtyp, _issx, fs.percov, _logmod, fs.flive...)
+        trf(s, "(' IN FMCBA, COVTYP=',I3,' STRCLS=',I3,' PERCOV=',F6.3,' FCC=',I3,' FLIVE=',2F6.3)", covtyp, _issx, fs.percov, so_fcc_model(Int(covtyp), _issx, _logmod), fs.flive...)
     elseif tr && !east
         trf(s, "(' IN FMCBA, COVTYP=',I3,' PERCOV=',F6.2,' FLIVE(1&2)=',2F6.3)", covtyp, fs.percov, fs.flive...)
     end

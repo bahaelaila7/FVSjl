@@ -176,6 +176,17 @@ end
 function _bwe_wea!(s::StandState, w::WsbweState, yr::Int)
     c = w.com; B = c.bweath; nor(i) = _bwe_nor!(c, B[i, 1], B[i, 2])
     fill!(c.iout6a, "   ")
+    db = dbg(s, "BWEWEA")
+    if db
+        rptl(s, "ENTER BWEWEA: ICYC = ", dbg_icyc(s)); rptl(s, "IN BWEWEA: BWEATH=", vec(B)...)
+        rptl(s, "IN BWEWEA: IWOPT, IWSRC, WSEED=", Int(w.iwopt), Int(w.iwsrc), c.wsd)
+    end
+    _bwe_wea_year!(s, w, yr, db)
+    db && rptl(s, "EXIT BWEWEA: NEVENT=", c.nevent)
+    return
+end
+function _bwe_wea_year!(s::StandState, w::WsbweState, yr::Int, db::Bool)
+    c = w.com; B = c.bweath; nor(i) = _bwe_nor!(c, B[i, 1], B[i, 2])
     if !(w.iwopt == 1 || w.iwsrc == 2)
         c.treedd = B[6, 1]; c.dflush = B[5, 1]; c.days .= (B[1, 1], B[2, 1], B[3, 1])
         fill!(c.wrain, 1f0); c.wraind = 1f0; c.whotf = 1f0
@@ -186,6 +197,7 @@ function _bwe_wea!(s::StandState, w::WsbweState, yr::Int)
     if yr > c.iwyr + 1 && c.iwyr < 3000
         while true                                                      # the years since the last call
             c.iwyr += 1
+            db && rptl(s, "IN BWEWEA: IYRCUR, IWYR=", yr, Int(c.iwyr))
             if w.iwsrc != 2
                 c.treedd = nor(6); nor(4); nor(10); c.dflush = nor(5); c.days[1] = nor(1); c.days[2] = nor(2); c.days[3] = nor(3)
                 nor(7); nor(8); nor(9)
@@ -195,6 +207,7 @@ function _bwe_wea!(s::StandState, w::WsbweState, yr::Int)
             if c.iwyr >= cycle_year_at(s.control, 0)                    # repaired: not the years before the simulation
                 _bwe_p3!(w, c.iwyr); c.ibudyr = min(c.ibudyr + 1, 100)
             end
+            db && rptl(s, "IN BWEWEA: IBUDYR=", Int(c.ibudyr))
             c.iwyr < yr - 1 || break
         end
     end
