@@ -71,6 +71,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     _r_state!(K, c, code); run_schedule!(K); _r_state!(K, c, code)
     if code == 7; _case_of_file!(x)
     else
+        x.cal_fnmin = 1f9; x.cal_ncalht = 10^9                                              # no calibration with the trees of the stop; the file has its results
         setup_calibrate!(s); compute_volumes!(s); _r_state!(K, c, code)
         # `stand_collect!` writes the stand's case and the tables of the inventory, which the program that stopped has done: here they go nowhere.
         out = x.dbs_out_file; x.dbs_out_file = ":memory:"
