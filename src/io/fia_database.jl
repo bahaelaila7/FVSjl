@@ -214,6 +214,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         ceco = strip(_fia_str(d, "ECOREGION", ""))
         p.eco_unit = rpad(resolve_eco_unit(ceco, something(tryparse(Int, ceco), 0)), 10)
         if !isempty(ceco)                        # Ecoregion_LI needs LEN_TRIM > 0 (dbsstandin.f:274)
+            dbg_hab_mark!(s)
             habtyp_errors!(s, ceco, "", something(tryparse(Int, ceco), 0))
             s.control.habtyp_done = true
         end
@@ -238,6 +239,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     if _fia_present(d, "PV_CODE") && !isempty(strip(_fia_str(d, "PV_CODE", ""))) &&
        !(s.variant isa Southern && _fia_present(d, "ECOREGION"))
         chab = strip(_fia_str(d, "PV_CODE", ""))
+        dbg_hab_mark!(s)
         habtyp_errors!(s, chab, strip(p.pv_ref), something(tryparse(Int, chab), 0))   # READ(CHAB,'(I10)',ERR=40)
         if s.variant isa BritishColumbia                    # canada/bc/habtyp.f: a PV_CODE that is a BEC string sets it, any other is error 3
             if bc_habtyp(chab) === nothing; errgro!(s, 3)
@@ -841,7 +843,9 @@ end
 function fia_treesql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
     rows = _fia_rows(s, dbpath, cmd)
     rows === nothing && return false
-    (rpt_on(s) && !isempty(rows)) && rpt_dbs_treecols(s, rows[1]["|COLS"])
+    if rpt_on(s) && !isempty(rows)
+        c = rows[1]["|COLS"]; dbg(s, "INTREE", 0) ? (dbg_saved(s)[:treecols] = c) : rpt_dbs_treecols(s, c)     # DBSTREESIN lists them at the first record
+    end
     apply_fia_trees!(s, rows)
     return true
 end

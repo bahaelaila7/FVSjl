@@ -392,6 +392,7 @@ function apply_permafrost!(s::StandState)
     for a in _cycle_acts(s, s.control.acts.permafrost)
         a.params[1] == 0f0 && (s.control.permafrost = false)
         a.params[1] == 1f0 && (s.control.permafrost = true)
+        dbg_line!(s, :grincr, "(' IN GRINCR PROCESSED PERMFRST - LPERM: ',L2)", s.control.permafrost)
     end
     return
 end
@@ -1330,6 +1331,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
         p.spctrn_itype = 0                                 # HABTYP writes ITYPE (tree records read before this card)
         # R5/R6 habtyp.f's text loop sees KARD(2) as typed (see `_r56_habtyp_errs`); the other ports take it stripped
         r56 = v isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}
+        dbg_hab_mark!(s)
         habtyp_errors!(s, r56 ? rec.fields[2] : strip(rec.fields[2]), p.pv_ref, trunc(Int, val[2]))
         # canada/bc/habtyp.f:173 label 3: a BEC string without a known Region, Zone, SubZone or '/'Series ⇒ ERRGRO(3)
         # (the BEC stays the grinit default ICHmw2/01). STDINFO passes KARD(1)//KARD(2) (bc initre.f:886-890).
@@ -1745,6 +1747,7 @@ function kw_setsite!(s::StandState, rec::KeywordRecord)
     # kept in `aux`, which is what grincr.f:98-105 hands to HABTYP again when the activity fires; params[1] keeps the raw field.
     prm1 = 0f0
     if pr[2]
+        dbg_hab_mark!(s)
         _setsite_habtyp_errors!(s, rec.fields[2], v[2])
         prm1 = _setsite_habtyp_rpt(s, rec.fields[2], v[2])
         s.variant isa BritishColumbia && bc_habtyp(rec.fields[1] * rec.fields[2]) === nothing && errgro!(s, 3)   # canada/bc/habtyp.f:173
@@ -1793,8 +1796,10 @@ function apply_setsite!(s::StandState)::Bool
     for a in due
         prm = a.params
         setsite_habitat!(s, a.aux)
+        a.aux > 0f0 && dbg_setsite_hab!(s)
         bamax = prm[2]; isp = unsafe_trunc(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
         bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
+        bamax > 0f0 && dbg_head(s) && rptl(s, " IN GRINCR PROCESSING SETSITE BASAL AREA MAXIMUM = ", bamax, "  LBAMAX = ", true)
         isp < 0 && p.site_species == 0 && !isempty(s.control.sp_groups[-isp]) && (p.site_species = s.control.sp_groups[-isp][1])   # :128
         @inbounds for sp in 1:MAXSP
             sp_field_matches(s.control, isp, sp) || continue
@@ -1806,6 +1811,7 @@ function apply_setsite!(s::StandState)::Bool
             p.sp_site_index[sp] < 1f0 && (p.sp_site_index[sp] = 1f0)
             sdimax > 0f0 && (p.sp_sdi_def[sp] = sdimax)
         end
+        (si > 0f0 || sdimax > 0f0) && dbg_setsite_table!(s)
         applied = true
     end
     applied && (s.control.site_from_trees = false; setsite_rcon!(s))                 # :195-200 STNDSI = SITEAR(ISISP)
@@ -2398,7 +2404,8 @@ end
 # in OPSORT order — date (a cycle-number date as that cycle's start year), then input order.
 function _cycle_acts(s::StandState, acts::Vector{ScheduledActivity})
     due = ScheduledActivity[a for a in acts if act_due(s, a.year)]
-    length(due) > 1 && sort!(due; by = a -> act_year(s, a.year),
+    # a date of 0 or less is copied into every cycle behind the dated cards (opexpn.f:70-100; live: FIXMORT 1 before FIXMORT 0)
+    length(due) > 1 && sort!(due; by = a -> (act_year(s, a.year), a.year <= 0),
                              alg = Base.Sort.DEFAULT_STABLE)
     return due
 end
@@ -2794,7 +2801,15 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
     isempty(s.control.fixmort_events) && return
     t = s.trees
     iptinv = max(1, Int(s.plot.points_inv))
-    for ev in _cycle_acts(s, s.control.fixmort_events)      # OPFIND(1,MYACTS(2)) order: (date, input order)
+    acts = _cycle_acts(s, s.control.fixmort_events)         # OPFIND(1,MYACTS(2)) order: (date, input order)
+    D = dbg(s, "MORTS"); itodo = 0; z = s.variant isa Union{BritishColumbia,Ontario} ? " " : ""       # canada/: a blank more
+    if D && !isempty(acts)                                  # ITODO: not set yet; 0 in most programs, live bc prints 32765
+        rptl(s, z * "FIXMORT PROCESSING, ITODO= ", 0); (_mrep(s).dbstk::DbStack).itodo[] = length(acts) + 1
+    end
+    # ak/morts.f:448-487: the loop over the cards ends before the kill, so only the last card of the cycle counts
+    s.variant isa SoutheastAlaska && length(acts) > 1 && (itodo = length(acts) - 1; acts = acts[end:end])
+    for ev in acts
+        itodo += 1
         isp, rate, d1, d2, ip, pflag = _fixmort_prm(ev)
         kbig   = (pflag == 10f0 || pflag == 11f0) ? 1 : (pflag == 20f0 || pflag == 21f0) ? 2 : 0
         kpoint = (pflag == 1f0 || pflag == 11f0 || pflag == 21f0) ? 1 : 0
@@ -2815,6 +2830,7 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
                     killed[i] = min(p, killed[i] * rate)
                 end
             end
+            D && !(s.variant isa SoutheastAlaska) && rptl(s, z * "ITODO,WK2= ", itodo, killed[1:n]...)
             continue
         end
         # --- concentration: pool the window's mortality into XMORE per the IP (morts.f:847-883) ---
@@ -2832,14 +2848,17 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
                 xmore += killed[i] * rate; killed[i] = 0f0
             end
         end
-        # Size rank (only needed when KBIG): WORK3 = ∓(DBH+DG/bark), RDPSRT descending (morts.f:889)
+        # Size rank (only read when KBIG): WORK3 = ∓(DBH+DG/BRATIO), RDPSRT(.FALSE.) from IND1 (morts.f:879-889)
         # — KBIG=1 negates so the smallest grown trees sort first (bottom up), =2 largest first.
         local ord::Vector{Int32}
-        if kbig >= 1
-            gdbh(i) = t.dbh[i] + t.diam_growth[i] / variant_bratio(s, Int(t.species[i]), t.dbh[i], t.height[i])   # morts.f:879-882
+        if kbig >= 1 || D
             sgn = kbig == 1 ? -1f0 : 1f0
-            key = Float32[sgn * gdbh(i) for i in 1:n]
-            ord = Vector{Int32}(undef, n); _rdpsrt!(key, ord)
+            key = Float32[sgn * (t.dbh[i] + t.diam_growth[i] / variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:n]
+            ord = Int32[i for i in _ind1_order(s)]; _rdpsrt!(key, ord; lseq = false)
+        end
+        if D
+            rptl(s, z * "KPOINT,KBIG,ITRN,XMORE= ", kpoint, kbig, n, xmore)
+            rptl(s, z * "DBH= ", t.dbh[1:n]...); rptl(s, z * "IWORK1= ", ord...); rptl(s, z * "WK2= ", killed[1:n]...)
         end
         # Kill whole records in the chosen traversal order until CREDIT reaches XMORE (last partial).
         credit = 0f0
@@ -2874,6 +2893,7 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
                 stop && break
             end
         end
+        D && !(s.variant isa SoutheastAlaska) && rptl(s, z * "ITODO,WK2= ", itodo, killed[1:n]...)
     end
     return
 end
@@ -3397,7 +3417,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     rpt_keydmp(s, kr, r); errgro!(s, 25)
                 else
                     push!(s.estab.addtrees, AddTreesActivity(idt, iyr1, cmdln, false))
-                    op_new!(s, idt, 432, (iyr1, imet))
+                    op_new!(s, idt, 432, (iyr1, imet)); op_cact!(s, cmdln)          # esin.f:772
                 end
                 xe(s, b, 3830, r.name, idt, iyr1, imet)
             end
@@ -3699,7 +3719,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             sql = _read_dbs_sql!(kr, s)
             if sql !== nothing && r.present[1]
                 idt = unsafe_trunc(Int32, Float32(r.values[1]))
-                op_new!(s, idt, k == "SQLOUT" ? 102 : 101)
+                op_new!(s, idt, k == "SQLOUT" ? 102 : 101); op_cact!(s, sql)          # dbsin.f:196, :439
                 ke(s, "(T12,'DATE/CYCLE=',I5,'; SQL COMMAND IS PENDING.')", idt)
             end
             if sql !== nothing && sql != ";"                       # an empty command prepares no statement (nothing runs)
@@ -5057,9 +5077,11 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # EVMKV(CLEFT) → CTSTV5 order
         ast, irc, leaves = ev_compile(String(expr))
         for l in leaves; _ev_register_unknown!(s, l); end          # ALGCMP's EVMKVs (scan order), kept on a compile error
+        node = irc > 0 ? ast : _ev_resolve_consts(s, ast)
+        loc = rpt_on(s) ? dbg_algcmp!(s, dbg(s, "INITRE"), expr, false, node) : 0
         irc > 0 && (_algcmp_rpt(s, irc); errgro!(s, 12); continue)   # evusrv.f:96-99: FVS12, no COMPUTE activity
-        op_new!(s, date, 33, (0f0, Float32(500 + something(findfirst(==(String(name)), s.control.compute_names), 0)), 0f0))
-        push!(s.control.compute_defs, (date, String(name), _ev_resolve_consts(s, ast)))   # ALGSPP/ALGPTG at compile time
+        op_new!(s, date, 33, (0f0, Float32(500 + something(findfirst(==(String(name)), s.control.compute_names), 0)), Float32(loc)))
+        push!(s.control.compute_defs, (date, String(name), node))   # ALGSPP/ALGPTG at compile time
     end
     return
 end
@@ -5116,7 +5138,13 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     cond = String(strip(String(cx)))
     ast, irc, leaves = ev_compile(cond; lif = true)
     for l in leaves; _ev_register_unknown!(s, l); end             # ALGCMP's EVMKVs
-    irc > 0 ? (_algcmp_rpt(s, irc); errgro!(s, 12)) : (ast = _ev_resolve_consts(s, ast))
+    irc > 0 || (ast = _ev_resolve_consts(s, ast))
+    if rpt_on(s)
+        o = _opcom(s); D = dbg(s, "INITRE"); push!(o.ifloc, o.icod)
+        D && rpt(s, "(' IN EVCOMP, LENGTH=',I4,'; ICOD=',I5,'; IMPL=',I5)", something(findlast(!=(' '), cx), 1), o.icod, o.impl)
+        dbg_algcmp!(s, D, String(cx), true, ast)
+    end
+    irc > 0 && (_algcmp_rpt(s, irc); errgro!(s, 12))
     op_if!(s)
     acts = ScheduledActivity[]; items = Pair{Symbol,Any}[]
     s.control.ev_open = EvOpen(cond, irc > 0 ? nothing : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing],
@@ -5148,6 +5176,7 @@ function _ev_leg!(s::StandState, ev, rec::KeywordRecord, kr::KeywordReader)
         if rec.present[1]
             ke(s, "(T12,'BRANCH WEIGHT MULTIPLIER = ',F12.5)", rec.values[1])
             ev.legs[end].weight = rec.values[1]
+            o = _opcom(s); o === nothing || (o.parms[o.impl] = Float32(rec.values[1]); o.impl += 1)       # evtact.f:128-131
         end
         return
     end
@@ -5168,6 +5197,7 @@ function _ev_leg!(s::StandState, ev, rec::KeywordRecord, kr::KeywordReader)
     end
     ast, irc, leaves = ev_compile(rstrip(String(cx)))
     for l in leaves; _ev_register_unknown!(s, l); end
+    rpt_on(s) && dbg_algcmp!(s, dbg(s, "INITRE"), rstrip(String(cx)), false)
     irc > 0 ? (_algcmp_rpt(s, irc); errgro!(s, 12)) : (ev.legs[end].weight = _ev_resolve_consts(s, ast))
     return
 end
@@ -5331,6 +5361,7 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
     catch
         nothing
     end
+    rpt_on(s) && dbg_algcmp!(s, dbg(s, "OPNEWC"), rstrip(txt), false, (ast isa EvCall ? (ast.args,) : ())...)
     (ast isa EvCall && ast.name === :PARMS) || (_algcmp_rpt(s, ast isa EvBad ? ast.irc : 0); errgro!(s, 12); return)
     rpt_on(s) && op_newc!(s, idt, _parms_code(kw), ast.args)
     s.control.acts.seq += 1
@@ -5639,6 +5670,7 @@ function _process_location!(s::StandState)
     s.plot.user_forest_code == 0 && _stdinfo_forkod!(s)    # initre.f:383 IF(KODFOR.EQ.0) CALL FORKOD, after FVS08/09, before HABTYP
     s.control.forkod_ran || forkod_errgro!(s, 0)           # its FVS03
     if !s.control.habtyp_done
+        dbg_hab_mark!(s)
         s.plot.spctrn_itype = 0                            # HABTYP writes ITYPE after the tree records did
         if !s.control.ev_x.habtyp_2ndpass; habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)   # PCOMX = '2NDPASS ' after a SETSITE card
         elseif s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}; _r56_habtyp_pass2!(s); end

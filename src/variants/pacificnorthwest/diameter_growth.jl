@@ -111,6 +111,7 @@ end
 
 # pn/dgf.f main body — per-tree WK2 = LN(DDS). DEFAULT + RA(group 13) + RW(ISPC 17), identical to WC.
 function dgf!(s::StandState, ::PacificNorthwest)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)

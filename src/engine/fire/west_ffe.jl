@@ -374,6 +374,10 @@ function _ffe_west_topkill(s::StandState, sp::Int, d::Float32, htd::Float32, htc
     # `always`: fmsvol.f FMSVOL passes XHT=HTIH (> −1) ⇒ LTKIL ⇒ CFTOPK at INT(XHT·100)/100 on EVERY snag — even an
     # un-broken one (HTRUNC then truncates HTDEAD to 0.01 ft, and TCF·VOLTK/VOLT rounds).
     if (htcur < htd || always) && tcf > 0f0 && trim
+        if s.variant isa Kootenai                            # kt/cftopk.f: KTFCTR's merch share of the trimmed TCF
+            c = s.control
+            return _west_cftopk(s, sp, (stmp = c.sp_stump_ht, topd = c.sp_top_diam), tcf, mcf, d, htd, tcf, bark, unsafe_trunc(Int, htcur * 100f0))
+        end
         # CFTOPK reads the species' STMP/TOPD (WC/PN BLM forests TOPD 5); the other layer variants keep 1 / 4.5.
         stmp, topd = (s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Ontario ||
                       s.variant isa OregonCoast || s.variant isa Olympic) ?

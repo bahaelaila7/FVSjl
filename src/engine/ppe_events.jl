@@ -37,9 +37,9 @@ end
 
 # OPSAME: an alternative with the same activities (code and parameters; the dates are not looked at) as one before it is dropped, and
 # its labels are added to that one. A group with a weight, or with a PARMS expression, is never the same as another.
-function _ppe_opsame!(s, mae)
+function _ppe_opsame!(s, mae, D::Bool = false)                                    # D: the text of EVMON's DEBUG
     length(mae) <= 1 && return
-    o = _mrep(s).op::OpCom; c = s.control; gone = falses(length(mae))
+    o = _mrep(s).op::OpCom; c = s.control; gone = falses(length(mae)); row = D ? _dbg_groups(s, mae) : Int[]
     acts(g) = (r = o.ievact[_op_event_group(o, g[1])+g[2]-1]; r[3] == 0 ? (1:0) : (Int(r[3]):-1:Int(r[4])))
     function same(a, b)
         length(a) == length(b) || return false
@@ -54,11 +54,15 @@ function _ppe_opsame!(s, mae)
         return true
     end
     for i in 1:length(mae)-1
+        D && rpt(s, "(' IN OPSAME: I1,J1=',2I4)", i, gone[i] ? 0 : row[i])
         (gone[i] || _ppe_leg(s, mae[i]).weight !== nothing) && continue
         for j in i+1:length(mae)
+            D && rpt(s, "(' IN OPSAME: I2,J2=',2I4)", j, gone[j] ? 0 : row[j])
             (gone[j] || _ppe_leg(s, mae[j]).weight !== nothing) && continue
             same(acts(mae[i]), acts(mae[j])) || continue
+            D && rpt(s, "(' IN OPSAME: LBSETS=',L2)", c.lbsets)
             if c.lbsets
+                D && for k in (i, j); rpt(s, "(' IN OPSAME: AGLSET($(k == i ? "J1" : "J2"))=',A)", _dbg_agl(s, mae[k])); end
                 a = _ppe_leg(s, mae[i]); b = _ppe_leg(s, mae[j])
                 la = something(a.label, String[]); lb = something(b.label, String[])
                 u = _lb_union(copy(la), lb)
@@ -66,6 +70,7 @@ function _ppe_opsame!(s, mae)
                 a.label = u
             end
             gone[j] = true
+            D && (rpt(s, "(' IN OPSAME: AGLSET(J1)=',A)", _dbg_agl(s, mae[i])); rpt(s, "(' IN OPSAME: KODE,IDEL=',2I4)", 0, count(gone)))
         end
     end
     deleteat!(mae, gone)
@@ -77,6 +82,8 @@ function _ppe_ev_run!(s::StandState, fvscyc::Int, yr::Int)
     l = ppe_link(s)::PpeLink; c = s.control; conds = c.conditionals; ctx = EventCtx(fvscyc, yr, s)
     _ev_computes!(s, ctx, fvscyc, yr)
     ppe_ldev!(s, l)
+    A = dbg_any(s); D = A && dbg(s, "EVMON"); fired = NTuple{4,Int}[]
+    D && rpt(s, "(' IN EVMON: PPEATV=',L2,' IPPCL=',I3)", true, l.ippcl)
     mae = Tuple{Int,Int}[]; link2 = zeros(Int, 64)                       # MAELNK(1,·) and MAELNK(2,·), which keeps old values past MAE
     note() = (for (i, g) in enumerate(mae); link2[i] = g[1]; end)
     npass = 0
@@ -84,35 +91,41 @@ function _ppe_ev_run!(s::StandState, fvscyc::Int, yr::Int)
         occ = Vector{Int}[]                                              # IEVLST: event, group (-1 = decided), number of groups
         for (ien, cd) in enumerate(conds)
             cd.posted == Int32(-1) || continue
-            v, irc = eval_event_rc(cd.cond, ctx)
+            v, irc = eval_event_rc(cd.cond, ctx; tr = A ? dbg_algevl_open!(s, cd.cond, dbg(s, "ALGEVL")) : nothing)
+            D && dbg_evmon_event!(s, cd, irc, fired, 0)
             irc > 1 && errgro!(s, 21)
             (irc == 0 && v != 0f0) || continue
             cd.posted = Int32(yr)
             push!(occ, [ien, 1, length(cd.legs)])
         end
+        D && (empty!(fired); rpt(s, "(/' IN EVMON: NOCCRD=',I5)", length(occ)))
         isempty(occ) && break
         for o in occ; o[3] > 1 && append!(mae, [(o[1], j) for j in 1:o[3]]); end
         note()
+        D && dbg_evmon_mae!(s, length(occ), copy(mae))
         if !isempty(mae)
             c.lbsets && (_ppe_lbtrim!(s, mae); note())
-            isempty(mae) || (_ppe_opsame!(s, mae); note())
+            isempty(mae) || (_ppe_opsame!(s, mae, D); note())
         end
         fixed = Dict{Int,Tuple{Int,Int}}()
         l.ippcl == 2 && _ppe_first_groups!(occ, fixed, mae, link2)
         nsched = 0
         for (k, o) in enumerate(occ)
-            g = get(fixed, k, nothing)
-            if g === nothing
-                (l.ippcl != 2 && o[3] > 1) && continue
-                o[1] == 0 && continue
-                g = (o[1], o[2]); lab = _ppe_leg(s, g).label
-                (c.lbsets && lab !== nothing && !any(in(something(c.stand_labels, String[])), lab)) && continue
+            g = get(fixed, k, nothing); m = 0; skip = g === nothing && ((l.ippcl != 2 && o[3] > 1) || o[1] == 0)
+            x = g === nothing ? (o[1], o[2]) : g
+            if !skip
+                lab = _ppe_leg(s, x).label
+                if g !== nothing || !(c.lbsets && lab !== nothing && !any(in(something(c.stand_labels, String[])), lab))
+                    m = _ppe_ev_schedule!(s, x, yr); nsched += m
+                end
             end
-            nsched += _ppe_ev_schedule!(s, g, yr)
+            D && dbg_evmon_sched!(s, k, o[1], _dbg_groups(s, (x,))[1] * (g === nothing ? 1 : -1), o[3], m, _ppe_leg(s, x).label; skip)
         end
+        D && rpt(s, "(/' IN EVMON: NSCHDS=',I5)", nsched)
         nsched == 0 && break
         _ev_computes!(s, ctx, fvscyc, yr)
-        (npass += 1) <= 50 || break
+        npass += 1; D && rpt(s, "(' IN EVMON: IPASS=',I5)", npass)
+        npass <= 50 || break
     end
     (isempty(mae) || l.ippcl == 2) || ppevmi!(s, l, mae, ctx, fvscyc, yr)
     return

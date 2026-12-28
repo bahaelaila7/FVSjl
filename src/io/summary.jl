@@ -582,11 +582,16 @@ function sum_part1!(run::SumRun)
     end
     # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
     # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
+    dbg_sdicls!(s)                                             # FVSSTD (fvsstd.f:80), fvs.f:344/:424
+    if last                                                    # fvs.f:441-457
+        dbg_icyc!(s, c + 1); dbg_sdicls!(s)
+    end
     dbg_any(s) && tr_late_release!(s, (:tr_svstart,))
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
     dbg_any(s) && tr_late_release!(s)
     # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
     # the new site, BAMAX and SDImax.
+    c == 0 && dbg_evtstv_first!(s)                             # fvs.f:369
     if !last
         dbg_cycle!(s, c + 1)
         ev_opeval!(s, :grincr)
@@ -599,7 +604,9 @@ function sum_part1!(run::SumRun)
     # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
     # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
     c == 0 && mr_strclass_head!(s)
+    last || dbg_grincr_sdi!(s, false)                          # grincr.f:235-248
     dbg_sec!(s, :sstage1)
+    s.control.strclass_on && dbg_any(s) && (last ? dbg_sstage_last!(s) : dbg_sstage!(s, 1))
     if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
         _density_report!(s)
         rep = structure_report(s)
@@ -623,6 +630,7 @@ function sum_part2!(run::SumRun)
     # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
     # call it too; it runs once per cycle).
     dbg_sec!(s, :evmon1)
+    last || dbg_evmon_open!(s, 1)
     last || (ppe_hook!(s, 0); evmon!(s); ppe_hook!(s, 1))
     return true
 end
@@ -749,6 +757,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
         # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
         dbg_sec!(s, :sstage2)
+        s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 2; after_cuts = true)
         if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
             _density_report!(s)
             rep = structure_report(s; after_cuts = true)
@@ -762,6 +771,8 @@ function sum_part3!(run::SumRun, wwpb_barrier)
             # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
             compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
                                               !s.density.ind_resorted))
+            dbg_line!(s, :dense_cut, "(' CALLING DENSE (POST THIN), CYCLE=',I3)", dbg_icyc(s))
+            dbg_any(s) && dbg_dense!(s, _mr_ind(s))
             (s.cover !== nothing && s.cover.active) && cover_post_thin!(s.cover, s, rem.cuft, Float32(per))
             r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
             r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
@@ -800,6 +811,7 @@ function sum_part4!(run::SumRun)
     if run.c != run.kw.ncyc
         # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
         dbg_sec!(s, :evmon2)
+        dbg_evmon_open!(s, 2)
         evmon2!(s, rem)
         ppe_hook!(s, 2)
         s.control.ev_x.ppe === nothing || ppe_again!(s, 2, Float32(per), ffe_on)
@@ -1020,7 +1032,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     rout = met ? metric_sumout(r) : r
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
-    last && mr_final!(s, Int(r.age))
+    last && (mr_final!(s, Int(r.age)); dbg_sstage_out!(s))
     mr_screen_row!(s, r)
     # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
     # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).

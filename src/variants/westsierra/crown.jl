@@ -126,7 +126,7 @@ the logistic HDR/PRD/QMDPLT form, all others the BCR regression; then ONE reject
 later DGSCOR draw on any WS stand with a missing crown (WRD fixture S248112: FRM off by 3 draws, BA −18 by 2000).
 """
 function ws_dubscr(rng, sp::Integer, d::Float32, h::Float32, prd::Float32, qmdplt::Float32,
-                   ba::Float32, tpccf::Float32, avh::Float32, rmai::Float32)::Float32
+                   ba::Float32, tpccf::Float32, avh::Float32, rmai::Float32, st = nothing)::Float32
     local cr::Float32
     if sp == 4 || sp == 23
         hdr = (h * 12f0) / d
@@ -136,7 +136,7 @@ function ws_dubscr(rng, sp::Integer, d::Float32, h::Float32, prd::Float32, qmdpl
              WS_DUB_BCR5[sp] * tpccf + WS_DUB_BCR6[sp] * (avh / h) + WS_DUB_BCR8[sp] * avh +
              WS_DUB_BCR9[sp] * (ba * tpccf) + WS_DUB_BCR10[sp] * rmai
     end
-    sd = WS_DUB_CRSD[sp]; fcr = 0f0
+    cr0 = cr; sd = WS_DUB_CRSD[sp]; fcr = 0f0
     while true; fcr = bachlo(rng, 0f0, sd); abs(fcr) > sd && continue; break; end
     if sp == 4 || sp == 23
         cr = 1f0 / (1f0 + fexp(cr + fcr))
@@ -150,6 +150,7 @@ function ws_dubscr(rng, sp::Integer, d::Float32, h::Float32, prd::Float32, qmdpl
         cr = 1f0 / (1f0 + fexp(cr + fcr))
     end
     cr > 0.95f0 && (cr = 0.95f0); cr < 0.05f0 && (cr = 0.05f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; tpccf = Float32(tpccf), avh = Float32(avh), rmai = Float32(rmai), prd = Float32(prd), qmd = Float32(qmdplt))
     return cr
 end
 
@@ -180,6 +181,7 @@ function crown_ratio_update!(s::StandState, ::WestSierra; fint::Float32 = 10.0f0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 43) && continue
         (lstart && t.crown_pct[i] > 0) && continue         # crown present → bypass
+        dbg_any(s) && dbg_crow!(s, i)
         icr = Int(t.crown_pct[i])
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # `.GE. DLOW .AND. .LE. DHI`
@@ -198,11 +200,13 @@ function crown_ratio_update!(s::StandState, ::WestSierra; fint::Float32 = 10.0f0
                 cl = -0.59373f0 + 0.67703f0 * hf
                 cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
                 icri = trunc(Int, (cl / hf) * 100f0 + 0.5f0)
+                dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, 0f0)
             else                                           # ws/crown.f:469-473 CASE DEFAULT → DUBSCR
                 pt_i = Int(t.plot_id[i])
                 tpccf = (1 <= pt_i <= length(dens.point_ccf)) ? dens.point_ccf[pt_i] : 0f0
                 cr = ws_dubscr(s.rng, sp, d, h, prdf(pt_i), _ws_qmdplt(s, dens, pt_i; lstart = true),
-                               p.basal_area, tpccf, p.avg_height, p.mai_adj)
+                               p.basal_area, tpccf, p.avg_height, p.mai_adj, s)
+                dbg_any(s) && dbg_crown_dub!(s, i, cr)
                 icri = trunc(Int, cr * 100f0 + 0.5f0)
                 inband && (icri = trunc(Int, Float32(icri) * cmult))   # DUBSCR band scaling
             end
@@ -215,18 +219,19 @@ function crown_ratio_update!(s::StandState, ::WestSierra; fint::Float32 = 10.0f0
             cl = -0.59373f0 + 0.67703f0 * hf
             cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
             crnew = (cl / hf) * 100f0
+            dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, crnew)
         elseif sp == 4 || sp == 23                         # GS/RW — logistic (PRD/QMDPLT/HDR)
             pt_i = Int(t.plot_id[i])
-            baplt = (1 <= pt_i <= length(dens.point_ba)) ? dens.point_ba[pt_i] : 0f0
-            tpaplt = (1 <= pt_i <= length(dens.point_tpa)) ? dens.point_tpa[pt_i] : 0f0
-            qmdplt = tpaplt > 0f0 ? sqrt((baplt / tpaplt) / 0.005454f0) : 1f0
-            qmdplt < 1f0 && (qmdplt = 1f0)
+            # ws/crown.f:283-293 PTBAA/PTPA; at LSTART PTBAA is PTBAL's of CRATET, the measured diameters of live and dead records.
+            # MEASURED FVSws_up, a GS and an RW with blank crowns on a list with dead records: QMDPLT 8.906 (jl 8.379).
+            qmdplt = _ws_qmdplt(s, dens, pt_i; lstart = lstart)
             prd = prdf(pt_i)
             hdr = (h * 12f0) / d
             x = -1.021064f0 + 0.309296f0 * flog(hdr) + 0.869720f0 * prd - 0.116274f0 * (d / qmdplt)
             x = 1f0 / (1f0 + fexp(x))
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
             crnew = x * 100f0
+            dbg_any(s) && dbg_crown_rw!(s, i, prd, qmdplt)
         else                                               # CASE DEFAULT — rank-Weibull w/ grouped SCALE
             scale = if sp in WS_CROWN_CA_SURR
                 1.5f0 - relsdi
@@ -238,9 +243,12 @@ function crown_ratio_update!(s::StandState, ::WestSierra; fint::Float32 = 10.0f0
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0
+            crn = A + B * fpow(-flog(1f0 - x), 1f0 / C)
+            dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
+            crnew = crn * 10f0
         end
 
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
         if !(lstart || icr == 0)                           # crown CHANGE, ±1%/yr limit
             chg = crnew - Float32(icr); pdifpy = chg / Float32(icr) / fint
             pdifpy > 0.01f0 && (chg = Float32(icr) * 0.01f0 * fint)
@@ -273,12 +281,12 @@ function _ws_dead_crown_dub!(s::StandState, p, dens, prdf)
             h = t.height[i]
             cl = -0.59373f0 + 0.67703f0 * h
             cl < 1f0 && (cl = 1f0); cl > h && (cl = h)
-            return trunc(Int, (cl / h) * 100f0 + 0.5f0)
+            (k = trunc(Int, (cl / h) * 100f0 + 0.5f0); dbg_any(s) && dbg_crown_hdead!(s, i, cl, k); return k)
         end
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 0f0
         icri_round(ws_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], prdf(pt), _ws_qmdplt(s, dens, pt; lstart = true),
-                  p.basal_area, tpccf, p.avg_height, p.mai_adj))
+                  p.basal_area, tpccf, p.avg_height, p.mai_adj, s))
     end
     return s
 end

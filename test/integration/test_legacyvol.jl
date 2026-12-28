@@ -119,10 +119,11 @@ function _vq_db(out, v, loc, species, setl = "")
     SQLite.transaction(c) do
         for (i1, sp) in enumerate(species), (k, (d10, h)) in enumerate(sz)
             i = i1 - 1; n += 1
-            ht = (h * (1000 + 17 * (i % 7)) + 500) ÷ 1000; tk = k == length(sz) || endswith(sp, '^')   # 'LP*' dead, 'LP^' top-killed
+            ht = (h * (1000 + 17 * (i % 7)) * ('+' in sp ? 3 : 2) + 1000) ÷ 2000     # 'WO+' heights x 1.5
+            tk = k == length(sz) || endswith(sp, '^')                                  # 'LP*' dead, 'LP^' top-killed
             SQLite.execute(c, "INSERT INTO main.FVS_TREEINIT_COND (STAND_CN,STAND_ID,PLOT_ID,TREE_ID,TREE_COUNT,HISTORY,SPECIES," *
                 "DIAMETER,HT,HTTOPK,CRRATIO) VALUES (?,?,1,?,0.3,?,?,?,?,?,45)",
-                (cn, sid, n, endswith(sp, '*') ? 6 : 1, rstrip(sp, ['*', '^']), ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, tk ? (ht * 7 + 5) ÷ 10 : missing))
+                (cn, sid, n, endswith(sp, '*') ? 6 : 1, rstrip(sp, ['*', '^', '+']), ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, tk ? (ht * 7 + 5) ÷ 10 : missing))
         end
     end
     SQLite.close(c); rm(out * ".src")

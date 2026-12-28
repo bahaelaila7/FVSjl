@@ -14,8 +14,8 @@ Notes for all tables:
 - FVSjl runs some routines in another order than FVS or keeps only their results. Their text is then written by running the same functions on a copy
   of the stand in FVS's order (`tr_replay`, `src/io/debug_trace_ext.jl`); the projection does not change.
 - Where FVS prints a variable that it never set, FVSjl prints 0 or the value named in the remark.
-- Variants with their own copies of fire routines, compared one by one: BC CA CS IE LS NC NE OC ON OP PN SN SO WC WS (FMCBA, FMCFMD, FMCROW, FMMOIS,
-  FMSFALL, FMR6FALL, FMR6HTLS, FMR6SDCY, FMDOUT, FMFOUT, FMCONS, FMPOFL, FMTRET, FMSNAG). Not compared: the copies of AK BM CI CR EC EM KT TT UT.
+- Variants with their own copies of fire routines, compared one by one: all of them (FMCBA, FMCFMD, FMCROW, FMMOIS,
+  FMSFALL, FMR6FALL, FMR6HTLS, FMR6SDCY, FMDOUT, FMFOUT, FMCONS, FMPOFL, FMTRET, FMSNAG).
 
 | Area | Statements | Ported |
 |---|---|---|
@@ -26,11 +26,11 @@ Notes for all tables:
 | COVER | 57 | 57 |
 | Climate-FVS | 33 | 31 |
 | Insects | 242 | 207 |
-| Blister rust | 110 | 104 |
+| Blister rust | 110 | 110 |
 | Database output | 1 | 0 |
 | Landscape runs (PDEBUG) | 96 | 71 |
-| Westwide Pine Beetle | 83 | 81 |
-| All | 1351 | 1256 |
+| Westwide Pine Beetle | 83 | 83 |
+| All | 1351 | 1264 |
 
 ## Fire and fuels
 
@@ -188,7 +188,7 @@ Code: `src/io/debug_trace_clim.jl`.
 | CLAUESTB | clim/base, metric/clim | 16 | 16 | IE |  |
 | CLCWD | clim/bc | 2 | 0 | - | nothing calls CLCWD: 2 statements |
 | CLGMULT | clim/base | 6 | 6 | IE |  |
-| CLMAXDEN | clim/base | 2 | 2 | IE | the lines FVSjl writes belong to its own calls of SDICAL; FVS calls SDICAL at more places, whose lines come with SDICAL (last section but one) |
+| CLMAXDEN | clim/base | 2 | 2 | IE | at every call of SDICAL (last section but one) |
 | CLMORTS | clim/base | 7 | 7 | IE | a card `CLMORTS` also answers for MORTS |
 
 ## Insects
@@ -213,7 +213,7 @@ FVS links the model in no variant; the reference is a build with it (`test/fixtu
 | Routine | Sources | Statements | Ported | Compared in | Remarks; not ported, why |
 |---|---|---|---|---|---|
 | BRCANK BRCDEL BRCGRO BRCINI BRCMPR BRCRED BRCREM BRCSTA BRECAN BRESTB BRGI BRIBA BRIBES BRICAL BRPR BRSETP BRSOR BRSTAT BRSTYP BRTARG BRTDEL BRTREG BRTRIP BRTSTA I4PSRT | wpbr/ | 104 | 104 | IE | |
-| BRIN | wpbr/brin.f | 6 | 0 | - | the first of them stops FVS (brin.f:104, a format error): `DEBUG` with the name BRIN, or for all routines, before the BRUST card |
+| BRIN | wpbr/brin.f | 6 | 6 | IE | the first of them stops FVS (brin.f:104, a format error); compared with a build that has the format repaired (docs/FVS_SOURCE_BUGS.md, `wpbr/brin.f:104`) |
 
 ## ECON and database output
 
@@ -239,13 +239,17 @@ PPARPS prints 0 for the record numbers of the keyword file (ISNKEY). EVAGRP's IE
 |---|---|---|
 | BMAGDW BMATCT BMCBET BMCBKP BMCGRF BMCNUM BMCSPT BMCWIN BMDFOL BMDRGT BMDRV BMFIRE BMFMRT BMIPS BMISTD BMKILL BMLITE BMMORT BMOBB BMOUT BMPHER BMPSTC BMQMRT BMSALV BMSANI BMSDIT BMSETP BMSMGT | 80 | ported. LNEAR in BMSETP is always F: SPNBEX gets a count that nothing sets |
 | BMDAM | 1 | ported; the base DEBUG card of a stand |
-| BMINIT | 2 | not ported: written at the first BMPPIN block, before any stand's DEBUG card is read |
+| BMINIT | 2 | ported. Written at the first BMPPIN block when the stand read last has a DEBUG card for it; a block before the first stand writes nothing |
+
+In a landscape run each stand keeps its own DEBUG cards (putstd.f, chput.f), and reading a stand starts without those of the stand before (GRINIT calls DBINIT).
+
+BMSDIT's basal areas can differ from the program of 2014 in the last digit (bm_wwpb_3). SDICAL of 2014 adds up the trees in record order, today's by species (vbase/sdical.f,
+`I=IND1(II)`), and the maximum SDI is then another in the last bit, and so the mortality. FVSjl follows today's; with the order of 2014 it gives the numbers of 2014.
 
 ## CLMAXDEN together with SDICAL
 
-SDICAL calls CLMAXDEN at every place where FVS works out the maximum SDI. FVSjl calls it less often. The text of SDICAL and the calls belong to the
-density routines: their trace (`dbg_sdical!`) has to call `clim_sdical_xmax` with `_mrep(s).e[:tr_sdical] = true` around it, and must not return
-early when only `CLMAXDEN` is on the card. Until then FVSjl writes the lines of its own calls.
+SDICAL calls CLMAXDEN at every place where FVS works out the maximum SDI. FVSjl calls it less often, so only the calls of SDICAL's trace (`dbg_sdical!`)
+write CLMAXDEN's lines, also when SDICAL itself is not on the card. Compared by test_debug_trace_base.jl (ie_cli, ie_cmx).
 
 ## Changes to results
 
@@ -258,3 +262,6 @@ Found while the text was compared, each checked against live:
 - Fire: SSIGMA of a fuel model with several classes (fmfint.f:427, :513); small trees under 1 inch have no volume in CS, LS and NE (volinit.f:168).
 - Root disease: RDINOC and RDINSD follow the order and the conditions of rdtreg.f:76-95 and rdinsd.f:184.
 - Event monitor: TREEBIO counts salvaged snags.
+- Fire, CR TT UT: the understory of the fuel model choice is what is lower than half the mean height of the 40 tallest trees (fire/vut/fmcfmd.f:166-182), not of the 40 thickest.
+- Fire, CR EC SO TT UT: the structure class after a fire is taken with the trees per acre from before it (sstage.f:476).
+- Fire, KT: the merchantable volume of salvaged snags with a lost top follows kt/cftopk.f; the harvested carbon was up to 20 percent low.

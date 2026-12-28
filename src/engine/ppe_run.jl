@@ -381,6 +381,8 @@ function ppe_instnd!(P::PpeRun)
     kr.rep_state = s
     tm = P.ltmpac ? ppe_template_load!(P, s) : nothing
     prev === nothing || copyto!(c.ipvec, prev.control.ipvec)             # IPVEC, as in read_stand
+    d = kr.dbstk::Union{Nothing,DbStack}                                 # GRINIT: DBINIT; each stand keeps its own /DBSTK/ (putstd.f, chput.f)
+    d === nothing || (kr.dbstk = DbStack(copy(d.subnam), 0))
     reason = initialize!(s, kr, P.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
     ppe_template_merge!(s, tm)
     rcdset!(P.ms, Int(c.error_code))

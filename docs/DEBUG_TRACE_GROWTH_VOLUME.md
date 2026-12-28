@@ -40,7 +40,7 @@ DBCHK name: the routine's own, except where "caller" is given.
 | ECVOLS | base/ecvols.f | 2 | 0 | | under LECBUG of the CHEAPO card, not under DEBUG |
 | ORGFERT | organon/orgfert.f | 3 | 0 | | nobody calls it |
 | LOGS | nc/logs.f | 1 | 0 | | a message without DEBUG; its caller BFVOL runs for METHB 2 or 3 only |
-| CUTQFA, VOLKEY, COVOLP, ORG_INTREE | base/, vorganon/ | 35 | | | ported with the base routines (branch dbg3-1228) |
+| CUTQFA, VOLKEY, COVOLP, ORG_INTREE | base/, vorganon/ | 35 | | | with the base routines, see DEBUG_TRACE_BASE.md |
 
 organon/start2.f, mortality.f and htgrowth.f write only `SYSTEM OVERFLOW` to the terminal; fiavbc/ has no statement for JOSTND.
 
@@ -50,8 +50,24 @@ volapss 6, volinit 12, volinit2 2, vollib09 6, vollibcs 4 statements.
 
 `FVSVOL` shows everything VOLINIT returns, also arrays the simulation never uses. `nvel_out` computes them a second time for the trace, by equation family:
 R9CLARK (8xx and 9xxCLKE), PROFILE (FW2, F32, WO2, CZ2, CUR, DEM), R4VOL, R6VOL, BLMVOL, R10VOL, DVEST with its regional equations, R9VOL (9xxDVEE), NVBC and the woodland
-equations. Families no default equation number uses give their volumes and empty log arrays: old R8CLARK (8x4, 8x7, 8x8, 8x9 CLKE), 223DVEW122, TRF. They need
-a VOLEQNUM card and are not compared.
+equations. The families that only a VOLEQNUM card reaches have cases of their own:
+
+| Equations | Case | What VOLINIT returns |
+|---|---|---|
+| old R8CLARK, 8x4 8x7 8x8 8x9 CLKE (r8vol2.f:1605) | sn_ck1, sn_ck2, sn_ck3 | volumes, merch heights and all log arrays |
+| 100JB2W (profile.f with r1tap.f) | ie_jb, ie_jb2 | volumes, merch height and all log arrays |
+| 5xx and 6xxTRFW | wc_trf, ca_trf | volumes only: PNWTARIF has no log array or merch height among its arguments (volinit.f:302), and live prints zeros |
+| 8xxDVEE (r8vol.f) | cs_r8v | volumes and the merch height, no logs |
+| 200CZ3W, 203CZ3W | cr_cz3 | error 9, no volume: the equation needs a diameter up the stem, which FVS does not give (profile.f:239) |
+| H00SN2W, H01SN2W | ca_trf | error 4, no volume: the equation needs a merch height, which FVS does not give (r12vol.f:38) |
+| 223DVEW122 | cr_cz3 | not reached: voleqdef.f does not know the number, so the VOLEQNUM card is refused and BH_NonSawPP (r2oldv.f:485) never runs |
+
+ie_jb and ie_jb2 are compared with a private FVSie with docs/patches/livecrash_nvel_jb2_dib_unset.patch, sn_ck3 with a private FVSsn with
+livecrash_nvel_r8clark_old.patch; the plain programs stop at the first such tree (profile.f:1403, r8vol2.f:1806).
+
+TOTHT (r8vol2.f:889) sets its height argument to 47.49 for a tree of 47.5 ft and more that is thinner than the class top and below the minimum form
+class. The argument is VOLS's H, so the board call, "BOARD SECTION" and "NORMAL HT" show 47.49 (sn_ck3, cs_r8v). The volumes use it too (`natcrs_h` and
+`r8_call_h`, src/engine/r8vol.jl; VOLEQNUM cases sn_80804_y_thin, cs_905_y_thin, cs_905_y_thinv).
 
 ## Values live never sets
 
@@ -82,8 +98,8 @@ and WS and DGF of TT and OP went through that way.
 
 ## Calls in other routines
 
-- Height dubbing (CRATET) calls HTDBH, which asks DBCHK itself, just before CRATET's own line "INVENTORY EQN DUBBING": `dbg(s, "HTDBH") && dbg_htdbh(s, sp, 0, d)`
-  belongs there in CS, LS, NE, ON and SN.
+- Height dubbing (CRATET) calls HTDBH ahead of its own line "INVENTORY EQN DUBBING" in CS, LS, NE, ON and SN: written there, compared by
+  test_debug_trace_base.jl.
 - FMSVOL and FMSVL2 (fire model) call NATCRS, OCFVOL or CFVOL. `dbg_fmsvol!(s, sp, d, h, xht; dead)` writes the text of that call; it belongs ahead of FMSVOL's own
   line, whenever FVSVOL or CFVOL is on. Checked call by call against live in IE, SN, UT and CR (400, 394 and 400 NATCRS calls, 7041 OCFVOL calls), not yet called.
 - REGENT, ESSUBH and ESCPRS pass their own DEBUG to HTCALC, BALMOD and FINDAG. These calls are made (src/io/debug_regen.jl, escprs!) and compared by

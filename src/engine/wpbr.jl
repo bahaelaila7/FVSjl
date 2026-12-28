@@ -352,6 +352,11 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
         kr.br_icin == 0 || (s.wpbr.icin = kr.br_icin)
     end
     w = s.wpbr
+    # brin.f:104, whose FORMAT holds 7 of the 12 values of ARRAY and stops FVS; repaired: docs/patches/livecrash_brin_debug_format.patch
+    db = dbg(s, "BRIN")
+    db && rpt(s, "('Begin BRIN: Cycle= ',I5,/,' PASKEY=',A8,/,' ARRAY=',12F7.3,/,' TABLE=',20A8)", dbg_icyc(s), rpad(rec.name, 8), rec.values,
+              rpad.(("PRUNE", "PRNSPECS", "EXCISE", "EXSPECS", "RIBES", "INACT", "END", "COMMENT", "GROWRATE", "BRTLST", "BRCLST", "CANFMT",
+                     "DEVFACT", "RUSTINDX", "BRSEED", "STOCK", "CANKDATA", "BROUT", "", ""), 8))
     w.active = true                              # BRYES = .TRUE.
     ksp = 0
     while true
@@ -422,6 +427,10 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
                 xe(s, :brin, 530, r.name, iyr, p)
             end
         elseif k == "INACT"                        # option 6 — canker inactivation rate
+            if db                                  # brin.f:500-505
+                rptl(s, " at INACT: ARRAY=", v); rptl(s, "          LNOTBK=", pr)
+                rptl(s, "       RATINV(1)=", w.ratinv[1]); rptl(s, "       RATINV(2)=", w.ratinv[2])
+            end
             iyr = idt(0); p = _wpbr_prms(r, 2, Float32[w.ratinv...])
             iyr == 0 ? (w.ratinv = (p[1], p[2])) : _wpbr_sched!(s, w, iyr, 1006, p)
             xe(s, :brin, 610, r.name, iyr, p)
@@ -552,6 +561,7 @@ function kw_brin!(s::StandState, rec, kr::KeywordReader)
             xnokey!(s, r, kr)
         end
     end
+    db && rpt(s, "('End BRIN: Cycle = ',I5)", dbg_icyc(s))   # brin.f:1354
     return nothing
 end
 

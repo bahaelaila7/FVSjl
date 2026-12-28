@@ -12,7 +12,8 @@ const _DXT_DIR = joinpath(_DXT_FIX, "debug", "extensions")
 const _DXT_CASES = sort([f[1:end-4] for f in readdir(_DXT_DIR) if endswith(f, ".key")])
 const _DXT_RE = Regex(get(ENV, "FVS_DEBUG_EXT", "."))
 const _DXT_WK = r"(IN BWESIT: OPGET.*WK3=|IN BWESIT: bwebms WK4=.{85}).*"        # whole work arrays, set only in part: that part
-_dxt_mask(t) = [String(rstrip(replace(replace(l, _DXT_WK => s"\1"), r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}" => "#"))) for l in split(t, '\n')]
+const _DXT_FMD = r"(ENTERING FMPOFL .*FMD=)\*{4}"                                 # FMMAIN's FMD, never set in CR, TT and UT without a fire: 0 here
+_dxt_mask(t) = [String(rstrip(replace(replace(l, _DXT_WK => s"\1", _DXT_FMD => s"\1   0"), r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}" => "#"))) for l in split(t, '\n')]
 _dxt_hash(a) = [bytes2hex(sha256(join(a[i:min(i + 99, end)], '\n')))[1:8] for i in 1:100:length(a)]
 
 function _dxt_run(c, v, kind)
@@ -29,8 +30,9 @@ function _dxt_run(c, v, kind)
 end
 
 # What the landscape programs of 2014 print otherwise or FVSjl leaves out: the records of the direct access files, the CLOSE echo, a mortality rate.
-const _DXT_PPE = r"^ IN ([CD]?H?D?STASH|DSTASH|CHDSTH|CHSTSH|GETSTD|PUTSTD|ECNGET|ECNPUT|SPARLS|MSTRGT|MSTRPT): |^CLOSE  |INPUT RETURNED TO FILE|^ +PP= +\d+\.;  WB=| IN BMSDIT: ISTND="
-_dxt_ppe(t) = [l for l in ppe_norm(t) if !isempty(strip(l)) && !occursin(_DXT_PPE, l)]
+const _DXT_PPE = r"^ IN ([CD]?H?D?STASH|DSTASH|CHDSTH|CHSTSH|GETSTD|PUTSTD|ECNGET|ECNPUT|SPARLS|MSTRGT|MSTRPT): |^CLOSE  |INPUT RETURNED TO FILE|^ +PP= +\d+\.;  WB="
+# bm_wwpb_3: SDICAL of 2014 adds up the trees in record order, today's by species; the last digits of the mortality and of BMSDIT's basal areas follow.
+_dxt_ppe(t, c) = [l for l in ppe_norm(t) if !isempty(strip(l)) && !occursin(_DXT_PPE, l) && !(c == "bm_wwpb_3" && startswith(l, " IN BMSDIT: ISTND="))]
 function _dxt_land(c, v)
     d = mktempdir(); k = joinpath(d, "e.key"); write(k, read(joinpath(_DXT_DIR, "$c.key")))
     if v == "bm"
@@ -46,12 +48,12 @@ function _dxt_land(c, v)
 end
 
 @testset "DEBUG text of the extensions" begin
-    @test length(_DXT_CASES) == 35
+    @test length(_DXT_CASES) == 46
     for c in _DXT_CASES
         occursin(_DXT_RE, c) || continue
         v, kind = split(c, '_')[1:2]
         if kind in ("land", "wwpb")
-            a = _dxt_ppe(read(pipeline(`gzip -dc $(joinpath(_DXT_DIR, "$c.ref.gz"))`), String)); b = _dxt_ppe(_dxt_land(c, v))
+            a = _dxt_ppe(read(pipeline(`gzip -dc $(joinpath(_DXT_DIR, "$c.ref.gz"))`), String), c); b = _dxt_ppe(_dxt_land(c, v), c)
             @test (c, length(b), [(i, x, y) for (i, (x, y)) in enumerate(zip(a, b)) if x != y]) == (c, length(a), [])
             continue
         end

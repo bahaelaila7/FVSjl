@@ -510,6 +510,13 @@ include("io/report_treelists.jl")
 include("io/echo_extensions.jl")
 include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
 include("io/debug_trace.jl")              # DEBUG: DBCHK and the writers of the trace
+include("io/debug_trace_base.jl")
+include("io/debug_trace_morts.jl")
+include("io/debug_trace_cratet.jl")
+include("io/debug_trace_crown.jl")
+include("io/debug_trace_cuts.jl")
+include("io/debug_trace_event.jl")
+include("io/debug_trace_habtyp.jl")
 include("io/debug_findag.jl")             # ... of FINDAG, HTCALC, FNDAG, POTHTG
 include("io/debug_growth.jl")             # ... of DGF, DGDRIV, HTGF: shared helpers
 include("io/debug_nvel.jl")               # ... what one VOLINIT call returns

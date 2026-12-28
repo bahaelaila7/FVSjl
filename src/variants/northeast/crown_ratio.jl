@@ -41,6 +41,7 @@ function _twigs_crown_update!(s::StandState; fint::Float32 = 10f0,
         icr_old = t.crown_pct[i]
         # crown.f:164 — at init, a tree with an inventory crown is left untouched.
         lstart && icr_old > 0 && continue
+        dbg_any(s) && dbg_crow!(s, i)
         # crown.f:171 — a negative crown means a pest extension already set the change; restore sign.
         if !lstart && icr_old < 0
             t.crown_pct[i] = -icr_old
@@ -54,6 +55,7 @@ function _twigs_crown_update!(s::StandState; fint::Float32 = 10f0,
         # DUB-FLAG entry scales the LSTART dub only (crown.f stmt 60 one-shot) — crn_mult_band handles both.
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         cm = (cdlow <= d <= cdhi) ? cmult : 1f0
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr_old, cmult, cdlow <= d <= cdhi, lstart, fint)
         change_branch = !(lstart || icr_old == 0)
         if change_branch
             chg = crnew - Float32(icr_old)

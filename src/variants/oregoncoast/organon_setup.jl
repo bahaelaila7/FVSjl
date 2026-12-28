@@ -548,6 +548,7 @@ and SWO (VERSION=1). Deterministic (DGSD=0).
 function oc_organon_prepare!(s::StandState)
     t = s.trees
     n = t.n
+    dbg_prepare_open!(s, s.control.lorgprep)
     n == 0 && return nothing
     # --- CRATET setup-time eligibility gate (oc/cratet.f:171-201) ---
     iorg   = zeros(Int32, n)
@@ -567,6 +568,7 @@ function oc_organon_prepare!(s::StandState)
     length(c.op_cr2) == n || resize!(c.op_cr2, n)
     fill!(c.op_cr2, 0f0)
     # ORGOFF / INPFILE's LORGPREP: oc/cratet.f:146 GO TO 261 (no PREPARE, IORG 0, ACALIB as set — 1 or the .INP file's)
+    s.control.lorganon && !s.control.lorgprep && dbg_prepare_in!(s, count(==(1), iorg), nbig6)
     if nbig6 == 0 || !s.control.lorganon || s.control.lorgprep
         fill!(c.op_iorg, Int32(0))       # cratet.f:216-218 zeroes IORG when ORGANON is skipped
         return nothing
@@ -600,8 +602,10 @@ function oc_organon_prepare!(s::StandState)
     npts = max(1, Int(round(pival)))
     # PREPARE reads MSDI_1/2/3 = RVARS(3/4/5) (organon/prepare.f:63-65) = SDIDEF(7)/SDIDEF(4)/SDIDEF(18) (oc/sitset.f:327-329).
     sdd = s.plot.sp_sdi_def
+    dbg_prepare_trees!(s, count(==(1), iorg), species, dbh1, ht1or, cr1, expan1, stage, bhage)
     res = organon_prepare_swo(species, dbh1, ht1or, cr1, expan1, radgro, n, npts, stage, bhage,
                               si_1, si_2, sdd[7], sdd[4], sdd[18], 0f0, ieven)
+    dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.acalib)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (oc/cratet.f:349-365: only IORG=1 trees are reloaded; KNTOHT/KNTOCR count the imputed ones) ---
     @inbounds for i in 1:n

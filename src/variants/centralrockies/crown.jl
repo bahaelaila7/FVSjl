@@ -141,6 +141,7 @@ function crown_ratio_update!(s::StandState, ::CentralRockies; fint::Float32 = 10
     @inbounds for i in 1:t.n
         icr_old = Int(t.crown_pct[i])
         (lstart && icr_old > 0) && continue        # inventory crown present → keep
+        dbg_any(s) && dbg_crow!(s, i)
         icr_old < 0 && (t.crown_pct[i] = Int32(-icr_old); continue)   # pest-computed → restore sign
         sp = Int(t.species[i])
         d = t.dbh[i]; h = t.height[i]; pcti = t.crown_ratio[i]
@@ -149,6 +150,10 @@ function crown_ratio_update!(s::StandState, ::CentralRockies; fint::Float32 = 10
         bark = cr_bratio(sd, sp, d, imodty)
         hf = h + htg
         df = d + dg / bark; df < d && (df = d)
+        if dbg_any(s)
+            m, lo, hi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+            dbg_crown_tree!(s, i, cr_gemcr(imodty, sp, bau[icls], ba, hf, df, h, relden, pcti) * 100.0f0, icr_old, m, lo <= d <= hi, lstart, fint)
+        end
         t.crown_pct[i] = Int32(_cr_crown_tree(imodty, sp, d, h, pcti, bau[icls], ba, hf, df, relden,
             icr_old, htg, fint, crn_mult_band(s.control, sp, cur_year; lstart = lstart)...,
             Int(t.trunc[i]), Int(t.norm_ht[i]), lstart))

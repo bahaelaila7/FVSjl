@@ -485,6 +485,7 @@ function dub_missing_heights!(s::StandState)
         @inbounds for sp in 1:nmax
             (lhtdrg[sp] && k1[sp] >= 3) || continue
             a = sumx[sp] / Float32(k1[sp]); aa[sp] = a
+            s.variant isa WestSierra && dbg(s, "CRATET", 1) && (dbg_saved(s)[Symbol(:ws_aa, sp)] = (a, sumx[sp], Float32(k1[sp])))
             a >= 0f0 && (iabflg[sp] = Int32(0))                            # IABFLG=0 ⇒ calibrated Wykoff
         end
     end
@@ -505,7 +506,9 @@ function dub_missing_heights!(s::StandState)
         h = t.height[i]
         (h <= 0f0 || (t.norm_ht[i] != Int32(0) && h <= 0.1f0)) && (t.ht_growth[i] = 0f0)
     end
-    on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg))) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
+    trace = dbg(s, "CRATET", 1) || (s.variant isa Ontario && dbg(s, "HTONT", 1)) ||
+            (s.variant isa Union{CentralStates,LakeStates,Northeast,Ontario,Southern} && dbg(s, "HTDBH", 1)); hs = trace ? fill(NaN32, t.n + Int(t.ndead)) : Float32[]
+    on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg) || trace)) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; sp = t.species[i]
         tkill = t.norm_ht[i] < 0
@@ -659,6 +662,7 @@ function dub_missing_heights!(s::StandState)
         # so a seedling keeps 1.01 ft (sub-breast-height). Only the Curtis-Arney/Wykoff branches (D>0.1) are
         # floored at 4.5. Without the `d>0.1` guard the floor clobbers 1.01→4.5, inflating dubbed seedling
         # heights and the AVH top-height on seedling-heavy stands (live-confirmed: DBH 0.1 → HT 1.01).
+        trace && !dead_measured && (hs[i] = h_v)
         d > 0.1f0 && h_v < 4.5f0 && (h_v = 4.5f0)
         if !tkill
             t.height[i] = h_v
@@ -690,6 +694,7 @@ function dub_missing_heights!(s::StandState)
     # IABFLG stays grinit.f:112's 1 for every species, so ci/regent.f:1022 (AX=HT1) and estb/esuckr.f:302 never read
     # AA. The fit flag above served only this dub. (FIA CI 531013883126144: aspen AA 3.73 fitted ⇒ jl REGENT DK from
     # the AA curve, DG 2.5 = DGMX vs live 1.04 with HT1 4.442.)
+    trace && (k0 = dbg_sec!(s, :dub); dbg_cratet_heights!(s, hs, on_dead); dbg_sec!(s, k0))
     s.variant isa CentralIdaho && fill!(iabflg, Int32(1))
     return s
 end
@@ -1341,6 +1346,7 @@ function _compute_volumes_kernel!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record at VOLS entry; NATCRS (fvsvol.f) then stores the merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     lv = lv_any(s)                                         # VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl)
+    chgh = !isempty(c.voleq_cf)                            # a VOLEQNUM equation can change VOLS's H (r8vol.jl TOTHT)
     # vols.f IPASS=2 (ILOW=IREC2..MAXTRE): the cycle-0 input dead records are volumed too (IT=I ⇒ HT2TD); they sit
     # after the live records here and never feed the stand totals, only their FVS_TreeList rows.
     @inbounds for i in 1:(t.n + t.ndead)
@@ -1417,6 +1423,8 @@ function _compute_volumes_kernel!(s::StandState)
         # BFPFLG 0 ⇒ the separate board call; a legacy board method replaces that call (handled below).
         lvc = lv && lv_cubic_legacy(s, sp); lvb = lv && lv_board_legacy(s, sp)
         lvbb = lvb && (lvc || lv_veqnnb_blank(s, sp))      # no board call on a non-blank VEQNNB
+        d2h = d * d * h                                    # vols.f:158, ahead of NATCRS
+        chgh && (!lvc || (!lvb && !lv_veqnnc_blank(s, sp))) && (h = r8_call_h(veq[sp], _iforst, d, h))
         if !lvbb && ((lvc && lv_veqnnc_blank(s, sp)) ||
                     (bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
                                  bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])))
@@ -1424,6 +1432,7 @@ function _compute_volumes_kernel!(s::StandState)
                 lbf === nothing || empty!(lbf)            # BFLDIA = the board call's logs (fvsvol.f:496)
                 vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl || intl9, spflg = false, buf = _vbbuf, logbuf = _logbuf)
                 t.merch_top_bf[i] = _r8_oldclark(bfeq[sp]) || bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
+                chgh && (h = r8_call_h(bfeq[sp], _iforst, d, h))
                 bf = vb[10]; bfmax = vb[1]                # BFMAX = board-equation total (fvsvol.f BFVOL)
                 if bf_ht1prd < 10f0                       # Region-8: a < 10 ft board-top sawlog has
                     intl9 || (bf = 0f0)                   # no product — zero board feet (TVOL(2), not TVOL(10))
@@ -1443,7 +1452,7 @@ function _compute_volumes_kernel!(s::StandState)
                     t.merch_top_bf[i] = 0f0
                     scf = 0f0; mcf = d >= dbhmin[sp] ? v[7] : 0f0
                 end
-                bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
+                bf = gate ? bfvol_legacy(s, sp, d, h, d2h) : 0f0
                 lvc && (t.merch_top_bf[i] = 0f0)
                 lvbb && (bfmax = lvc ? 0f0 : v[1])                   # fvsvol.f:504 BFMAX=VMAX; a CFVOL cubic leaves it 0 (vols.f:174)
             elseif !gate

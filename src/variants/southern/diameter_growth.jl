@@ -469,7 +469,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # past BA/PCT/point_ba), EXCEPT the AVHT40 top height (AVH), which stays at the
     # CURRENT stand value — see the dgf! call below.
     saved_dbh = Float32[t.dbh[i] for i in 1:t.n]
-    s.variant isa _FINDAG_FIRST && dbg_findag_all!(s, "CRATET", saved_dbh)
+    s.variant isa _FINDAG_FIRST && (k0 = dbg_sec!(s, :ages); dbg_findag_all!(s, "CRATET", saved_dbh); dbg_sec!(s, k0))
     # CS/LS: the CRATET-DENSE COMMON BA must be taken BEFORE the IDG=1/3 outside→inside-bark conversion of t.diam_growth below
     # (dense.f backdates with the RAW measured increment ÷ BRATIO), exactly like the init-crown `_cs/_ls_init_crowns!` call.
     bd_ba_cratet = (s.variant isa CentralStates || s.variant isa LakeStates) ? eastern_cratet_ba(s) : 0f0
@@ -983,7 +983,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
 
     mr_calibration_ib!(s, saved_dbh)          # DO 220: "DG IS GREATER THAN IB DBH"
     s.variant isa LakeStates && dbg(s, "DGDRIV") && rptl(s, "EXIT DGDRIVE AT 220")
-    s.variant isa _FINDAG_FIRST || dbg_findag_all!(s, "CRATET", saved_dbh)
+    s.variant isa _FINDAG_FIRST || (k0 = dbg_sec!(s, :ages2); dbg_findag_all!(s, "CRATET", saved_dbh); dbg_sec!(s, k0))
 
     # Small-tree height-growth calibration: HCOR_init (regent.f:411-516). For each
     # LHTCAL species (all by default) regress measured-vs-predicted small-tree (dbh<5)

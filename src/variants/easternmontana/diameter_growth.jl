@@ -207,6 +207,7 @@ end
 # em/dgf.f main body — per-tree WK2 = DDS (outside-bark). emt01 exercises only the MAIN Wykoff path;
 # RM(6)/aspen(12,17)/CO-hardwood(11,13-16,19) are the non-conifer DIAGR + DGFASP forms (this chunk).
 function dgf!(s::StandState, ::EasternMontana)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density

@@ -286,6 +286,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         if iorg && g !== nothing
             htg = (yrscale * xht * g.hgro[i] * ehtcon) * mhg   # htgf.f:96 HTG=SCALE*XHT*HGRO*EXP(HTCON), SCALE=FINT/YR; then ×MISHGF
             crnew_org = round(g.cr2[i]*100f0, RoundNearestTiesAway)
+            dbg_any(s) && (get!(() -> Dict{Int,Float32}(), dbg_saved(s), :oc_cr2)[i] = g.cr2[i])   # crown.f's ORG CROWN line
         else
             pt = Int(t.plot_id[i])
             pccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
@@ -404,6 +405,9 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
         isempty(dend) || @inbounds(for i in 1:n; t.dbh[i] = dend[i]; end)
         @inbounds for i in 1:n; t.mort_pa[i] = s.scratch.mort_killed[i]; end
         return s
+    end
+    if dbg_any(s)                                      # MORTS reads the DBH the hook has grown already
+        d1 = t.dbh[1:n]; length(c.oc_dbh0) == n && copyto!(t.dbh, 1, c.oc_dbh0, 1, n); dbg_morts!(s, s.variant, fint); copyto!(t.dbh, 1, d1, 1, n)
     end
     length(s.scratch.mort_killed) < n && resize!(s.scratch.mort_killed, n)
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)

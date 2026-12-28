@@ -140,12 +140,14 @@ function ie_cratet_site_adjust!(s::StandState)
         temccf += ie_tree_ccf(Int(t.species[i]), t.dbh[i]) * t.tpa[i]
     end
     temccf < 125f0 && (temccf = 125f0)
+    dbg_cratet_sitear!(s, false)
     @inbounds for sp in (13, 17)
         si = p.sp_site_index[sp]
         p.sp_site_index[sp] = 9.89311f0 - 0.19177f0 * 50f0 + 0.00124f0 * 50f0^2 -
             0.00082f0 * (temccf - 125f0) * si + 0.01387f0 * 50f0 * si -
             0.0000455f0 * 50f0^2 * si
     end
+    dbg_cratet_sitear!(s, true; temccf, sps = (13, 17))
     return s
 end
 

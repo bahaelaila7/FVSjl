@@ -6,7 +6,7 @@
 
 # --- HTCALC: writes the lines of one call, returns HGUESS -----------------------------------------------------------------------------------
 _hc_wfgf(la, c7) = (-0.30935f0 + 1.2383f0 * la + 0.001762f0 * fpowi(la, 4) - 5.4f-6 * fpowi(la, 9) + 2.046f-7 * fpowi(la, 11) - 4.04f-13 * fpowi(la, 18),
-    -6.2056f0 + 2.097f0 * la - 0.09411f0 * la * la - c7 * fpowi(la, 7) + 2.007f-11 * fpowi(la, 16) - 2.054f-17 * fpowi(la, 24))
+    -6.2056f0 + 2.097f0 * la - 0.09411f0 * fpowi(la, 2) - c7 * fpowi(la, 7) + 2.007f-11 * fpowi(la, 16) - 2.054f-17 * fpowi(la, 24))
 function _hc_rf(si, ag, k1, k2)
     t = ag * fexp(ag * (-0.0440853f0)) * k1; t2 = 50f0 * Float32(exp(Float64(50f0 * (-0.0440853f0)))) * k1
     return (t, si * t - k2 * t * t + 5.72474f-4, t2, si * t2 - k2 * t2 * t2 + 5.72474f-4)
@@ -353,19 +353,19 @@ function dbg_findag(s, v::Union{CentralStates,LakeStates,Northeast}, i, sp, d1, 
 end
 
 function dbg_findag(s, v::Ontario, i, sp, d1, d2, h)
-    si = _dbg_si(s, sp); ba = s.plot.basal_area; a = 0f0; hmax = 0f0; ju = 16                         # HTG1, D3 and P2 are never set
+    si = _dbg_si(s, sp); ba = s.plot.basal_area; a = 0f0; hmax = 0f0; ju = 16; d3 = d1; p2 = s.trees.crown_ratio[i]     # PCT(I); HTG1 stays 0
     l(t, a, hmax) = rptl(s, t * " MODE0,", "IVAR,ISPC,SITEAR(ISPC),BA,YRS,H,AGET,HTMAX,HTG1,JOSTND,", "DEBUG,D3,P2", 0, 1, sp, si, ba, 10f0, h, a, hmax,
-                         0f0, ju, true, 0f0, 0f0)
+                         0f0, ju, true, d3, p2)
     l("IN FINDAG CALLING HTCALC 1:", a, hmax)
     hmax = dbg_htcalc(s, v, 0, sp, a, h, 10f0); hmax - h > 1f0 && (a = _on_htcalc_age(sp, h, si))
     l("IN FINDAG BACK FROM HTCALC 1:", a, hmax)
-    rptl(s, "In FINDAG 2", hmax, h, a, 0f0, 0f0, 0f0)
+    rptl(s, "In FINDAG 2", hmax, h, a, 0f0, d3, p2)
     if hmax - h <= 1f0
         h = hmax - 1.1f0
         l("IN FINDAG CALLING HTCALC 2:", a, hmax)
         dbg_htcalc(s, v, 0, sp, a, h, 10f0); hmax - h > 1f0 && (a = _on_htcalc_age(sp, h, si))
     end
-    rptl(s, "In FINDAG 3", hmax, h, a, 0f0, 0f0, 0f0)
+    rptl(s, "In FINDAG 3", hmax, h, a, 0f0, d3, p2)
     rpt(s, "(' LEAVING SUBROUTINE FINDAG')")
 end
 

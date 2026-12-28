@@ -179,6 +179,7 @@ function ec_sichg(s::StandState, isisp::Integer, ssite::Float32)
 end
 
 function ec_sitset!(s::StandState)
+    dbg_sitset_in!(s)
     p = s.plot; sd = s.coef.species
     maxsp = nspecies(s.variant)
     formax = EC_FORMAX
@@ -190,7 +191,7 @@ function ec_sitset!(s::StandState)
     # jl left it 0, so ec_adjusted_dkr silently kept the unadjusted DKR for every EC stand.
     kod = Int(p.habitat_code)
     p.habitat_input = Int32((1 <= kod <= length(EC_PCOML)) ? kod : 114)
-    rows = ec_ecocls(pcom)
+    rows = ec_ecocls(pcom); dbg_ecocls!(s, pcom, rows, EC_ECOCLS)
 
     isisp = (1 <= Int(p.site_species) <= maxsp) ? Int(p.site_species) : 0
     @inbounds for r in rows
@@ -213,9 +214,11 @@ function ec_sitset!(s::StandState)
     si = Vector{Float32}(undef, maxsp)
     @inbounds for ispc in 1:maxsp
         if p.sp_site_index[ispc] > 0f0
+            dbg_sitset_sp!(s, isisp, ispc, 0f0, nothing, 0f0)
             si[ispc] = p.sp_site_index[ispc]; continue
         end
         v = ec_htcalc(sindx, isisp, siage[ispc])   # ec/sitset.f: HTCALC(SINDX, ISISP, SIAGE(ISPC)) — site-species curve
+        dbg_sitset_sp!(s, isisp, ispc, siage[ispc], v, v)
         if (ispc == 12 && isisp != 12) || (ispc == 31 && isisp != 31)
             v = v / 3.281f0; v > 28f0 && (v = 28f0)                   # MH/OS metric, cap 28
         elseif ispc == 28 && isisp != 28

@@ -78,6 +78,7 @@ function r8_natcrs_cuft(s::StandState, sp::Int, d::Float32, h::Float32)
     else
         v, _, _ = _R8CLARK_VOL(eq, d, h, mtopp, topd, stump, prod)
         v1 = v[1]; v4 = v[4]; v7 = v[7]
+        isempty(c.voleq_cf) || (h = r8_call_h(eq, _natcrs_intfor(s), d, h))        # the board call's H (r8vol.jl TOTHT)
     end
     bfeq = isempty(c.sp_bf_vol_eq) ? eq : c.sp_bf_vol_eq[sp]
     if d >= c.sp_bf_dbhmin[sp] && (bfeq != eq || c.sp_bf_dbhmin[sp] != c.sp_scf_dbhmin[sp] ||
@@ -277,7 +278,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         # FVS uses FMSVL2 = MAX(X, MCF) (merch cubic with the tiny-tree cone floor X=0.005454154·H), NOT
         # the gross cuft — gross over-counted the small-tree bole → crown size-2 over (sp33 d1.5-2.2 1.5-2×).
         # ON: fire/base/fmsvol.f's VARACD test leaves 'ON' on the MAX(X,TCF) branch (LMERCH=.FALSE.), TCF = OCFVOL.
-        vt  = max(0.005454154f0 * hmin, s.variant isa Ontario ? on_fmsvol(s, Int(sp), dmin, hmin)[1] :
+        vt  = max(_fm_xfloor(s, sp, dmin, hmin), s.variant isa Ontario ? on_fmsvol(s, Int(sp), dmin, hmin)[1] :
                                         _fm_cuft(s, sp, dmin, hmin; merch = true))
         vt1 = 0.0015f0 * dx * dx * hx                 # cone vol of the actual tree
         vt2 = 0.0015f0 * dmin * dmin * hmin           # cone vol of the DBHMIN tree

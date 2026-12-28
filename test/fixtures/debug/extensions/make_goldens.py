@@ -19,7 +19,8 @@ CFIM = E('CFIM', '/workspace/.fvsup/tmp/cfim1225/bin')
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ''
 
 WK = r'(IN BWESIT: OPGET.*WK3=|IN BWESIT: bwebms WK4=.{85}).*'                 # whole work arrays, set only in part: that part
-def mask(t): return [re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}', '#', re.sub(WK, r'\1', l)).rstrip() for l in t.split('\n')]
+FMD = r'(ENTERING FMPOFL .*FMD=)\*{4}'                                         # FMMAIN's FMD, never set in CR, TT and UT without a fire: 0
+def mask(t): return [re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}', '#', re.sub(FMD, r'\1   0', re.sub(WK, r'\1', l))).rstrip() for l in t.split('\n')]
 
 def db(v, case):
     if '_rust_' in case: return f'{fix}/brust/{v}_stands.db'

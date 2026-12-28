@@ -92,6 +92,7 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
+        dbg_any(s) && dbg_crow!(s, i)
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         nivar = sp <= 12 || sp == 14 || sp == 23
@@ -112,6 +113,7 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
             cl = crvar ? (5.17281f0 + 0.32552f0*hf - 0.01675f0*ba) : (-0.59373f0 + 0.67703f0*hf)
             cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
             crnew = (cl / hf) * 100f0
+            dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
             icri = _ie_crown_label53(crnew, icr, lstart, fint, sp, d, h, t.ht_growth[i]; cmult = cmult, inband = inband)
         elseif nivar && (!lstart && (d - t.diam_growth[i]/bark) < 3f0)
             continue                                    # cycling: backdated D<3 keeps its crown (GOTO 60)
@@ -123,7 +125,8 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
             # (the old code) mis-consumed the main RNG stream by one bachlo per rejection ⇒ every downstream
             # draw (the regent NIVAR ZZRAN + the frozen DG serial-correlation OLDRN) desynced vs the oracle ⇒
             # dense small-tree stands scattered ±. ie_dubscr restores both the crown VALUE and the draw count.
-            icri = ie_dubscr(s.rng, sp, d, h, ba, dgsd)
+            crf = ie_dubscr_cr(s.rng, sp, d, h, ba, dgsd); icri = trunc(Int, crf * 100.0f0 + 0.5f0)
+            dbg_any(s) && dbg_crown_dub!(s, i, crf)
             inband && (icri = trunc(Int, Float32(icri) * cmult))   # ie/crown.f:608-609
             dubbed = true
         elseif nivar
@@ -147,6 +150,7 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
                 dcr = dcrcon + b7*db + b8*db*db + b9*flog(db) + b10*hb + b11*hb*hb + b12*flog(hb) + b13*pb + b14*flog(pb)
                 expdcr = fexp(dcr)
             end
+            dbg_any(s) && dbg_crown_exp!(s, i, icr, exppcr, expdcr, bark, lstart)
             chg = exppcr - expdcr
             if !lstart || icr > 0
                 pdifpy = chg / Float32(icr) / fint * 100f0
@@ -172,7 +176,8 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
                 pt = Int(t.plot_id[i])
                 tpccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
                 tmai = (sp == 13 || sp == 17) ? rmai_lm : rmai_as
-                icri = ie_dubscr(s.rng, sp, d, h, ba, dgsd; tpccf = tpccf, avh = p.avg_height, tmai = tmai)
+                crf = ie_dubscr_cr(s.rng, sp, d, h, ba, dgsd; tpccf = tpccf, avh = p.avg_height, tmai = tmai)
+                icri = trunc(Int, crf * 100.0f0 + 0.5f0); dbg_any(s) && dbg_crown_dub!(s, i, crf)
                 inband && (icri = trunc(Int, Float32(icri) * cmult))   # ie/crown.f:608-609
                 dubbed = true
             else
@@ -186,13 +191,16 @@ function crown_ratio_update!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0
                 scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
                 x = d > 0f0 ? (Float32(isort[i]) / Float32(t.n)) * scale : rann!(s.rng) * scale   # crown.f:428-433
                 x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-                crnew = (A + B * fpow(-flog(1f0 - x), 1f0/C)) * 10f0                   # crown.f:436,443
+                crn = A + B * fpow(-flog(1f0 - x), 1f0/C); crnew = crn * 10f0                   # crown.f:436,443
+                dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
+                dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
                 icri = _ie_crown_label53(crnew, icr, lstart, fint, sp, d, h, t.ht_growth[i]; cmult = cmult, inband = inband)
             end
         end
         # ie/crown.f:572-582 statement 55 — the NIVAR block ends `GO TO 55` (:523), the species-expansion
         # path reaches it via :555, and label 58 (DUBSCR) sits BELOW it, so a dubbed record is NOT
         # re-expressed on the normal height.
+        dbg_any(s) && nivar && !dubbed && dbg_crown_cut!(s, i, icri, lstart)
         (lstart && !dubbed) && (icri = topkill_icri(t, i, icri))
         # final bounds (crown.f:382-390)
         icri > 95 && (icri = 95)
@@ -269,11 +277,8 @@ end
 # is REJECTION-BOUNDED to |FCR|≤CRSD(sp) (dubscr.f:100-104) — distinct from the D≥3 PCR path's single
 # unbounded BACHLO(icri,6.35). For NIVAR the BCR5/6/8/9/10 (TPCCF/AVH/TMAI) terms are all zero, so only
 # BCR0-3 enter. Returns ICRI = INT(CR*100+0.5), CR ∈ [0.05,0.95].
-@inline function ie_dubscr(rng, sp::Int, d::Float32, h::Float32, ba::Float32, dgsd::Float32;
-                           tpccf::Float32 = 0f0, avh::Float32 = 0f0, tmai::Float32 = 0f0)::Int
-    return trunc(Int, ie_dubscr_cr(rng, sp, d, h, ba, dgsd; tpccf, avh, tmai) * 100.0f0 + 0.5f0)
-end
-# DUBSCR's CR itself, 0.05 to 0.95
+ie_dubscr(rng, sp::Int, d::Float32, h::Float32, ba::Float32, dgsd::Float32; k...)::Int =
+    trunc(Int, ie_dubscr_cr(rng, sp, d, h, ba, dgsd; k...) * 100.0f0 + 0.5f0)
 @inline function ie_dubscr_cr(rng, sp::Int, d::Float32, h::Float32, ba::Float32, dgsd::Float32;
                               tpccf::Float32 = 0f0, avh::Float32 = 0f0, tmai::Float32 = 0f0)::Float32
     # dubscr.f:105 — full logistic incl. the UTTVAR TPCCF/AVH/TMAI terms (BCR5/6/8/9/10 are zero for
