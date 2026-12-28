@@ -2121,6 +2121,28 @@ function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
     return (zmech = zm, zburn = zb, pmech = pm, pburn = pb, ialn2 = a2, ialn3 = a3)
 end
 
+"""
+    estab_plants_done!(s; ncan = 0)
+
+The status ESTAB gives this cycle's PLANT and NATURAL requests, which ECON's PLANTCST asks for: done in the year of the card (strp/estab.f:683-690
+= estb/estab.f:1480-1487 = ak/estab.f:2311-2318), deleted without trees or survival (strp/estab.f:284-290). `ncan`: the last requests of the list
+that were cancelled instead (strp/estab.f:426-433).
+"""
+function estab_plants_done!(s::StandState; ncan::Int = 0)
+    (s.econ === nothing || !s.econ.active) && return
+    y1 = Int(current_cycle_year(s)); y2 = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)); st = s.estab.prep_status
+    due = Tuple{Int,Int}[]
+    for (i, a) in enumerate(s.control.schedule)
+        (a.icflag == Int32(430) || a.icflag == Int32(431)) || continue
+        d = _prep_date(s, a); opcycl_hit(s.control, d, y1, y2) || continue
+        ncan == 0 && haskey(st, i) && continue
+        (a.params[2] <= 0.001f0 || a.params[3] <= 0.001f0) ? (st[i] = Int32(-1)) : push!(due, (d, i))
+    end
+    sort!(due)
+    for (k, (d, i)) in enumerate(due); st[i] = k > length(due) - ncan ? Int32(-1) : Int32(d); end
+    return
+end
+
 "ESETPR's outputs for this cycle's ESTAB call (ESETPR_NONE when no NTALLY=1 ESTAB ran ESETPR this cycle)."
 esetpr_current(s::StandState) =
     s.estab.esetpr_year == Int32(current_cycle_year(s)) ? s.estab.esetpr : ESETPR_NONE

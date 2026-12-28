@@ -2054,8 +2054,9 @@ function _cover_summary(cv::CoverState, rows, io::IO, stand_id, mgmt_id, title, 
     println(io); println(io)
     println(io, "-"^48, "  CANOPY AND SHRUBS SUMMARY  ", "-"^49)
     println(io, " "^50, "(BASED ON STOCKABLE AREA)")
-    println(io); println(io); println(io)
-    if cv.lshrub
+    println(io)
+    if cv.lshrub                                              # (9050 begins with "//")
+        println(io); println(io)
         for l in _CV_SUM_STAGE; println(io, l); end
         println(io); println(io)
     end

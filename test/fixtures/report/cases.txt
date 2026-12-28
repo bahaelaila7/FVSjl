@@ -392,3 +392,22 @@ keys~bc_plant99 bc report/keys/bc_plant99.key stands.db tiered/bc/stands.db
 keys~on_plant99 on report/keys/on_plant99.key stands.db kwcov_on/on/stands.db
 keys~ie_plant_order ie report/keys/ie_plant_order.key
 keys~ak_plant_order ak report/keys/ak_plant_order.key
+keys~ie_delotab1 ie report/keys/ie_delotab1.key stands.db tiered/ie/stands.db
+keys~ie_delotab2 ie report/keys/ie_delotab2.key stands.db tiered/ie/stands.db
+keys~ie_delotab3 ie report/keys/ie_delotab3.key stands.db tiered/ie/stands.db
+keys~ie_delotab4 ie report/keys/ie_delotab4.key stands.db tiered/ie/stands.db
+keys~ie_delotaball ie report/keys/ie_delotaball.key stands.db tiered/ie/stands.db
+keys~ie_oldcards ie report/keys/ie_oldcards.key stands.db tiered/ie/stands.db
+keys~ie_ffe_cards ie report/keys/ie_ffe_cards.key stands.db tiered/ie/stands.db
+keys~ie_estab_cards ie report/keys/ie_estab_cards.key stands.db tiered/ie/stands.db
+keys~ie_nocovout ie report/keys/ie_nocovout.key stands.db tiered/ie/stands.db
+keys~ie_noshbout ie report/keys/ie_noshbout.key stands.db tiered/ie/stands.db
+keys~ie_dbold ie report/keys/ie_dbold.key stands.db tiered/ie/stands.db
+keys~ie_reuscord ie report/keys/ie_reuscord.key stands.db tiered/ie/stands.db
+keys~ie_reuscorh ie report/keys/ie_reuscorh.key stands.db tiered/ie/stands.db
+keys~ie_reuscorr ie report/keys/ie_reuscorr.key stands.db tiered/ie/stands.db
+keys~ie_rrcomp ie report/keys/ie_rrcomp.key zz.tre rdin_kw/base.tre
+keys~ie_rseed ie report/keys/ie_rseed.key zz.tre rdin_kw/base.tre
+keys~sn_econ_pl sn report/keys/sn_econ_pl.key zz.tre econ_logs/sn06.tre
+keys~sn_econ_pl_nt1 sn report/keys/sn_econ_pl_nt1.key zz.tre econ_logs/sn06.tre
+keys~sn_econ_pl_nt2 sn report/keys/sn_econ_pl_nt2.key zz.tre econ_logs/sn06.tre
