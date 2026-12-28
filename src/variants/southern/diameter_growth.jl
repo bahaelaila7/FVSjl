@@ -1729,7 +1729,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
         fru = DG_FU * ssigma * rhocp           # upper-triple FRM factor (dgdriv.f:91)
         frl = DG_FL * ssigma * rhocp           # lower-triple FRM factor (dgdriv.f:89)
         # dgdriv.f 9011: COR as the next cycle uses it (attenuated here at the start of that cycle, above), HCOR and WCI
-        D && s.control.dg_calib_sp[sp] && rpt(s, _dgd_f(s.variant, _F_DGD_ATT), sp, c.dg_cor_goal[sp] + cormlt_h * c.dg_cor_goal[sp], c.htg_cor_small[sp],
+        D && s.control.dg_calib_sp[sp] && rpt(s, _dgd_f(s.variant, _F_DGD_ATT), sp, c.dg_cor_goal[sp] + fexp(-0.02773f0 * (elapsed + sfint)) * c.dg_cor_goal[sp], c.htg_cor_small[sp],
                                               c.dg_cor_goal[sp])
         for k in i1:i2
             i = ind1[k]
