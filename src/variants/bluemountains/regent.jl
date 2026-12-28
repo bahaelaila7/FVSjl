@@ -77,12 +77,14 @@ end
 function bm_regent_hcor_init!(s::StandState, isct, ind1)
     t = s.trees; c = s.calib; p = s.plot
     finth = s.control.growth_finth
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     s.control.growth_ifinth == 0 && return s              # IF(IFINTH.EQ.0) GOTO 95 (IFINTH, not FINTH: GROWTH never sets it)
     scale3 = _BM_RG_REGYR / finth
     xd = p.avg_height * (c.cratet_relden / 100.0f0); xd > 300.0f0 && (xd = 300.0f0)
     ab = BM_RG_AB
     pctred = ab[1] + xd*(ab[2] + xd*(ab[3] + xd*(ab[4] + xd*(ab[5] + xd*ab[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && t.n > 0 && rpt(s, _RW_9989, p.avg_height, c.cratet_relden, xd, pctred)
     sd = s.coef.species; slo = sd[:site_lo]; shi = sd[:site_hi]
     @inbounds for sp in 1:MAXSP
         i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
@@ -112,12 +114,16 @@ function bm_regent_hcor_init!(s::StandState, isct, ind1)
             else
                 pothtg = sp == 12 ? si / 5.0f0 : bm_smhtgf(sp, sitear, h, _BM_RG_REGYR)
                 edh = pothtg * pctred * vigor * 1.0f0      # ·RHCON(=1)
+                tr && sp != 12 && bm_smhtgf_trace!(s, sp, h, false)
             end
+            tr && rw_vigor!(s, i, sp == 6, edh)
             t.ht_growth[i] < 0.001f0 && continue          # regent.f:773
             term = t.ht_growth[i] * scale3
+            tr && rw_cal!(s, i, sp, h, 0f0, edh, term)
             pp = t.tpa[i]
             snp += pp; snx += edh * pp; sny += term * pp; n += 1
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, n) && continue   # NCALHT
         snx = snx / snp; sny = sny / snp
         cornew = sny / snx
@@ -130,7 +136,8 @@ end
 
 function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32 = 10.0f0)
     p, t, c = s.plot, s.trees, s.calib
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     sd = s.coef.species; slo = sd[:site_lo]; shi = sd[:site_hi]
     relden = p.relative_density; avh = p.avg_height
     dgsd = s.control.dg_sd
@@ -140,6 +147,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
     ab = BM_RG_AB
     pctred = ab[1] + xd*(ab[2] + xd*(ab[3] + xd*(ab[4] + xd*(ab[5] + xd*ab[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9982, avh, relden, xd, pctred)
     nbf = ppe_regt_pol(s, avh, ab, relden)                # PPE NBDENEFF, bm/regent.f:352 (2014)
     # TRIPLING (bm/regent.f:288 label 2 … :634-637 `L=L+1; K=ITRN+2*I-2+L; GO TO 2`): on a tripling cycle each
     # small-tree record is grown THREE times — central (L=0), upper copy (L=1, K=ITRN+2I-1 → stash U) and lower
@@ -211,6 +219,8 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
             if h + htg > cap                              # regent.f:378-381 SIZCAP(ISPC,4)
                 htg = cap - h; htg < 0.1f0 && (htg = 0.1f0)
             end
+            tr && bm_rg_tree!(s, i, l == 0 ? i : n + 2i - 2 + l, sp, d, h, false, false, pctred, vigor, con, xrhgro, xrdgro, scale, fint, zzran, htgr0, htgr, lh,
+                              s.density.point_ccf[Int(t.plot_id[i])], bark, htg)
             # ---- small-tree DG (bm/regent.f:388-460). BKPT=3 (WJ 99). HK=H+HTG; DK/DKK ht-dbh → DGMX → DDS.
             dgk = 0.0f0
             if small
@@ -304,7 +314,9 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
                 small && (stash.dgL[i] = dgk)
             end
         end
+        tr && rw_end!(s, i)
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -329,8 +341,8 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     relden = relden_pre >= 0f0 ? relden_pre : p.relative_density
     avh = avh_pre >= 0f0 ? avh_pre : p.avg_height
     dgsd = s.control.dg_sd
-    gentim = max(fint - 5.0f0, 0.0f0)
-    bscale = (fint - gentim) / _BM_RG_REGYR              # birth-cycle fraction (WK4; =0.5 for fint=10)
+    lskiph = fint <= 5.0f0                               # bm/regent.f:183-189: FINT ≤ 5 ⇒ no height growth and no ZZRAN draw,
+    bscale = (lskiph ? fint : fint - 5.0f0) / _BM_RG_REGYR   # otherwise SCALE = (FINT−5)/REGYR
     # REGENT(LESTB) PCTRED reads a MID-PERIOD blend of the CURRENT (post-growth) and the START-of-cycle
     # (post-thin, pre-growth) CCF/top-height (bm/regent.f:193-202): CCF=(5/FINT)*RELDEN+((FINT-5)/FINT)*ATCCF,
     # AVHT=(5/FINT)*AVH+((FINT-5)/FINT)*ATAVH, X=AVHT*(CCF/100). ATCCF/ATAVH = grincr.f:318-320 post-thin
@@ -345,6 +357,7 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     pctred = ab[1] + xd*(ab[2] + xd*(ab[3] + xd*(ab[4] + xd*(ab[5] + xd*ab[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
     nbf = ppe_regt_pol(s, avht, ab, ccf)                  # PPE NBDENEFF
+    tr = dbg(s, "REGENT"); tr && (rg_head(s, s.variant, 0f0, 0f0); rpt(s, _RW_9982, avht, ccf, xd, pctred))
     newidx = sort(collect((nstart+1):t.n); by = i -> (Int(t.species[i]), i))   # SPESRT species-then-record
     @inbounds for i in newidx
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -381,19 +394,23 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             htgr = pothtg * pctred * vigor * con
         end
         zzran = 0.0f0
-        if dgsd >= 1.0f0
+        if dgsd >= 1.0f0 && !lskiph
             while true
                 zzran = bachlo(s.rng, 0.0f0, 1.0f0)
                 (zzran <= 0.5f0 && zzran >= -2.0f0) && break
             end
         end
         xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s))   # regent.f:168,225 XRHGRO (REGHMULT)
+        htgr0 = htgr
         htgr = (htgr + zzran * 0.1f0) * xrhgro * bscale * nbf  # regent.f:359 ·XRHGRO·SCALE; birth-cycle subperiod
-        htg = htgr; htg < 0.1f0 && (htg = 0.1f0)          # regent.f:369 LESTB ⇒ XWT=0; :376 HTG<.1 ⇒ .1
+        htg = lskiph ? 0.0f0 : max(htgr, 0.1f0)           # regent.f:369 LESTB ⇒ XWT=0; :376 HTG<.1 ⇒ .1
+        cap = s.control.sp_size_cap[sp, 4]                # regent.f:378-381 SIZCAP(ISPC,4)
+        !lskiph && h + htg > cap && (htg = max(cap - h, 0.1f0))
         hk = h + htg
         t.ht_growth[i] = htg                          # REGENT(LESTB) leaves HT; bm/esgent.f adds HTG·WK4 below
+        tr && bm_rg_tree!(s, i, i, sp, d, h, true, lskiph, pctred, vigor, con, xrhgro, active_multiplier(s.control, :regd, sp, current_cycle_year(s)), bscale, fint, zzran, htgr0, htgr, 0f0, pccf, bm_bratio(sd, sp, d), htg)
         bkpt = sp == 6 ? 99.0f0 : 3.0f0
-        d >= bkpt && (_bm_esgent_wk4!(t, i, sp); continue)   # bm/regent.f:390 D>=BKPT ⇒ GO TO 23 (large-tree)
+        d >= bkpt && (tr && rw_end!(s, i); _bm_esgent_wk4!(t, i, sp); continue)   # bm/regent.f:390 D>=BKPT ⇒ GO TO 23 (large-tree)
         # REGENT(LESTB) birth diameter is the ABSOLUTE dubbed DK, NOT the DDS growth-increment reconstruction
         # (bm/regent.f:542-556 `IF(LESTB) … DBH(K)=DK ; IF(DBH<DIAM .OR. HK<4.5)DBH=DIAM ; DBH=DBH+0.001*HK ;
         # DG(K)=DBH(K)`). All BM planted species (13/14/16/18 have LHTDRG=false) take the plain DBH(K)=DK arm.
@@ -426,8 +443,10 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         else
             t.dbh[i] = d + 0.001f0 * hk; t.diam_growth[i] = 0.0f0   # regent.f:392-394 HK≤4.5
         end
+        tr && rw_end!(s, i)
         _bm_esgent_wk4!(t, i, sp)
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 

@@ -5,6 +5,8 @@
 
 # FORMATs of REGENT's trace, the same text in several variants
 const _RG_9980 = "('ENTERING SUBROUTINE REGENT  CYCLE =',I5)"
+const _RG_9980F = "('ENTERING SUBROUTINE REGENT  CYCLE =',I5,F10.3)"
+const _RG_9995 = "('LEAVING SUBROUTINE REGENT  CYCLE =',I5)"
 const _RG_8996 = "('IN REGENT, LESTB = ',L1,', LSKIPH = ',L1,', ITRN = ',I4,', ITRNIN = ',I4,', SCALE2 = ',F6.3,', NPER = ',I3)"
 const _RG_8997 = "('UPDATE DENSITY: TREE = ',I4,', D2 = ',F8.4,', BANEXT(J+1) = ',F8.2,', RDNEXT(J+1) = ',F8.2)"
 const _RG_9000 = "('IN REGENT LOOP 2, I=',I4,', K=',I4,', ISPC=',I3,', CUR HT=',F7.2,', HT INC=',F7.4/T19,'NEW HT=',F7.2,', CUR DBH=',F7.2,', 10-YR DBH INC=',F7.4)"
@@ -25,3 +27,790 @@ end
 # {v}/cratet.f:129-138: without a live record CRATET calls REGENT ahead of its headings, and once more after them if there are dead ones.
 rg_cratet_bare(s) = (s.trees.n == 0 && s.trees.ndead > 0 && dbg(s, "REGENT")) ? rg_head(s, s.variant, 0f0, 0f0) : nothing
 rg_head(s, ::AbstractVariant, ba, relden) = nothing
+
+# ---- ESNUTR, ESUCKR, ESCPRS ----------------------------------------------------------------------------------------------
+# ISPSPE ({v}/blkdat.f): the sprouting species. ESTUMP writes the place in this list, not the species, into ISHOOT.
+const _ISPSPE = Dict(
+    "AK" => vcat(14:22),
+    "BM" => vcat(13, 15, 16),
+    "CA" => vcat(24, 26:48, 50),
+    "BC" => vcat(11:13, 15),
+    "ON" => vcat(15:43, 45:48, 50:68),
+    "CI" => vcat(12, 13, 17),
+    "CR" => vcat(20:29, 36),
+    "CS" => vcat(3, 8:67, 69:77, 79:84, 86:96),
+    "EC" => vcat(20:30),
+    "EM" => vcat(11:17),
+    "IE" => vcat(17:21),
+    "LS" => vcat(15:43, 45:48, 50:68),
+    "NC" => vcat(5, 7, 8, 12),
+    "NE" => vcat(20, 26:70, 72:97, 99:108),
+    "OC" => vcat(24, 26:48, 50),
+    "OP" => vcat(17, 21:28, 33:37),
+    "PN" => vcat(17, 21:28, 33:37),
+    "SN" => vcat(5, 15, 16, 18:57, 59:87),
+    "SO" => vcat(20:29, 31),
+    "TT" => vcat(6, 13:15),
+    "UT" => vcat(6, 13, 18, 19, 21, 22),
+    "WC" => vcat(17, 21:28, 33:37),
+    "WS" => vcat(23, 28:40))
+_ispsto(s, sp::Int) = something(findfirst(==(sp), get(_ISPSPE, variant_code(s.variant), Int[])), 0)
+# estump.f:52-60: the diameter class of a stump, bounded by the means of neighbouring DBHMID (the same in every blkdat.f)
+_estump_icl(d::Float32) = something(findfirst(>=(d), (2f0, 4f0, 6f0, 8f0, 10.5f0, 14f0, 18f0, 22f0, 26f0)), 10)
+_estb_build(v) = v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa SoutheastAlaska || v isa CentralIdaho
+_metric_estab(v) = v isa BritishColumbia || v isa Ontario
+
+const _ESN_5 = "('IN ESNUTR: OPTS NTODO=',I2)"
+const _ESN_70 = "('IN ESNUTR: ITRNRM=',I5,'; LSPRUT=',L2)"
+const _ESN_105 = "('IN ESNUTR: NTODO=',I4,'; IDSDAT=',I5)"
+const _ESN_130 = "('IN ESNUTR: XTPA XCUF=',2F6.3,'; LONE=',L2)"
+const _ESN_150 = "('IN ESNUTR: KDT=',I6,'; IDSDAT=',I6,'; NTALLY=',I5)"
+const _ESN_KEEP = "('IN ESNUTR: TALLIES NEXT CYCLE=',I3)"
+const _ESN_160 = "('IN ESNUTR: ITRN=',I4,'  ICYC=',I3,'  IY(ICYC+1)=',I5,'  IYRLRM=',I5,'  IDSDAT=',I5)"
+const _ESN_170 = "('IN ESNUTR: OPTS NPNATS=',I2)"
+const _ESN_220A = "('IN ESNUTR: CALLING ESTAB: IDT=',I5,'; IDSDAT=',I5,'; IYRLRM=',I5,'; LONE=',L2/T12,'NTALLY=',I3,'; KDT=',I5,'; ITRN=',I5,'; NTODO=',I2)"
+const _ESN_220B = replace(_ESN_220A, "T12" => "T13")
+const _ESPLT2_180 = "(/'IN ESPLT2:  PLOT SITE DATA CODE=',I3,'; 0=NO DATA,1=PLOTINFO,2=TREEDATA,3=MISSMATCHED IDS,4=ALL PLOTS NONSTOCKABLE.'/'PLOT SPECIFIC ATTRIBUTES FOR',I4,' PLOTS',/,'    I IPTIDS IPPREP IPHYS IPHAB PASP   PSLO')"
+const _ESGENT_10 = "('IN ESGENT: ITRNIN=',I5,'  ITRN=',I5)"
+const _ESGENT_20 = "('IN ESGENT: RECORD#',I5,'  SPECIES=',I3,'  HT=',F5.1,'  HTG=',F5.2,'  DBH=',F5.2,'  DG=',F5.2,'  WK4=',F5.3)"
+const _ESCPRS_10 = "('IN ESCPRS: COMPRS: ',I5,' RECS TO',I5,'.  YEAR:',I5)"
+
+# ESNUTR's own variables, followed only while there is a DEBUG card: IDSDAT, NTALLY and IYRLRM keep their values from
+# cycle to cycle. IDT (local) has no value in an automatic tally after a removal or a continuation: live prints what is on the stack, other
+# numbers in every run; here 0.
+mutable struct EsnTrace
+    idsdat::Int; ntally::Int; iyrlrm::Int; idt::Int
+    ntodo::Int; lone::Bool; call::Bool; passed::Int
+end
+_esn(s) = get!(() -> EsnTrace(Int(s.estab.idsdat), 0, -9999, 0, 0, false, false, 0), _mrep(s).e, :esn)::EsnTrace
+
+"The trace of ESNUTR up to CALL ESUCKR (esnutr.f:52-111)."
+function esn_trace_head!(s)
+    dbg_any(s) || return
+    q = _esn(s); tr = dbg(s, "ESNUTR"); c = s.control; icyc = Int(c.cycle) + 1; nt = 0; q.idt = 0
+    for code in (95, 440, 442), i in _esnutr_opfind(s, Int32(code), icyc)
+        nt += 1; q.idt = max(nt == 1 ? typemin(Int) : q.idt, _prep_date(s, c.schedule[i]))
+    end
+    tr && rpt(s, _ESN_5, nt)
+    _mrep(s).e[:estab_ba] = stand_ba(s); _mrep(s).e[:estab_avh] = stand_top_height(s)   # AVH and
+                                     # BA: the DENSE ahead of ESNUTR, before ESUCKR's sprouts
+    q.idsdat == -9999 && (q.idsdat = Int(cycle_year_at(c, 0)) - 20)
+    q.iyrlrm == -9999 && (q.iyrlrm = Int(cycle_year_at(c, 0)) - 20)
+    c.total_removal > 0f0 && (q.iyrlrm = Int(current_cycle_year(s)))
+    tr && rpt(s, _ESN_70, c.lsprut ? length(c.cut_log) : pop!(_mrep(s).e, :itrnrm, 0), c.lsprut)
+    return
+end
+
+# ITRNRM without sprouting: ESTUMP counts the removed trees of the sprouting species (estump.f:52), ESNUTR sets it to 0 (esnutr.f:140).
+itrnrm_add!(s, sp) = (dbg_any(s) && _ispsto(s, Int(sp)) > 0 && (e = _mrep(s).e; e[:itrnrm] = get(e, :itrnrm, 0) + 1); nothing)
+
+# the variants whose REGENT(LESTB) is in _estab_phase2!, not in a routine of the variant
+_phase2_esgent(v) = v isa Southern || v isa Northeast || v isa CentralStates || v isa LakeStates || v isa OregonCoast || v isa Olympic
+esgent_head!(s, itrnin::Int) = s.trees.n >= itrnin && dbg(s, "ESGENT") && rpt(s, _ESGENT_10, itrnin, s.trees.n)     # esgent.f:42
+function esgent_records!(s, itrnin::Int)                                                                           # esgent.f:72
+    dbg(s, "ESGENT") || return
+    t = s.trees
+    for i in itrnin:t.n; rpt(s, _ESGENT_20, i, t.species[i], t.height[i], t.ht_growth[i], t.dbh[i], t.diam_growth[i], t.htimlt[i]); end
+    return
+end
+
+"The decision of ESNUTR which call of ESTAB there is (esnutr.f:142-381), with its trace. The engine makes the same decision for itself."
+function esn_trace_decide!(s)
+    dbg_any(s) || return
+    q = _esn(s); tr = dbg(s, "ESNUTR"); c = s.control; est = s.estab; icyc = Int(c.cycle) + 1
+    y1 = Int(current_cycle_year(s)); y2 = Int(cycle_year_at(c, icyc)); kdt = y2 - 1
+    estb = _estb_build(s.variant); q.lone = false; q.call = false; q.ntodo = 0
+    due1 = any(k -> !isempty(_esnutr_opfind(s, Int32(k), icyc)), (428, 429))
+    f = due1 ? Int[] : _esnutr_opfind(s, Int32(427), icyc)
+    due1 || !tr || rpt(s, _ESN_105, length(f), q.idsdat)
+    ut = esnutr_user_tally(s, icyc, kdt)
+    call() = (q.iyrlrm < q.idsdat && (q.iyrlrm = q.idsdat); q.call = !estab_ipinfo4(s); nothing)
+    if ut.chosen > 0
+        q.idsdat = ut.idsdat; q.lone = ut.lone; q.idt = _prep_date(s, c.schedule[due1 ? ut.chosen : f[end]])
+        (due1 || !ut.stale) && (q.ntally = ut.ntally)
+        ut.stale && return
+        if due1 && c.schedule[ut.chosen].icflag == Int32(429)               # OPSTUS(428,…) returns the date of the last TALLYONE
+            d1 = maximum((_prep_date(s, a) for a in c.schedule if a.icflag == Int32(428) && ut.idsdat <= _prep_date(s, a) <= kdt); init = -1)
+            d1 >= 0 && (q.idt = d1)
+        end
+        q.ntodo = ut.ntodo
+        return call()
+    end
+    if estb && est.lautal
+        xtpa = est.last_xtes > 0f0 ? _esn_xtpa(s) : 0f0; xcuf = est.last_xtes > 0f0 ? est.last_xcuf : 0f0; xtes = max(xtpa, xcuf)
+        q.lone = est.thres1 <= xtes < est.thres2
+        tr && rpt(s, _ESN_130, xtpa, xcuf, q.lone)
+        if q.lone || xtes >= est.thres2
+            q.idsdat = y1; q.ntally = 1
+            return call()
+        end
+    end
+    tr && rpt(s, _ESN_150, kdt, q.idsdat, q.ntally)
+    if kdt - q.idsdat <= 19 && q.ntally > 0
+        q.ntally += 1
+        return call()
+    end
+    if estb && est.lingrw
+        if y2 - y1 <= 20
+            keep = sum(k -> length(_esnutr_opfind(s, Int32(k), icyc + 1)), (427, 428, 429))
+            tr && rpt(s, _ESN_KEEP, keep)
+            keep > 0 && return
+        end
+        tr && rpt(s, _ESN_160, s.trees.n, icyc, y2, q.iyrlrm, q.idsdat)
+        if (s.trees.n == 0 && icyc == 1) || y2 - q.idsdat >= 40
+            q.ntally = 99; q.idsdat = y2 - 20; q.lone = true; q.idt = 0
+            return call()
+        end
+    end
+    np = count(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) && opexpn_due(c, Int(a.year), y1, y2, icyc), c.schedule)
+    tr && rpt(s, _ESN_170, np)
+    if np > 0
+        q.ntally = estb ? 99 : 1; q.idsdat = y2 - 20; q.idt = 0
+        return call()
+    end
+    tr && rpt(s, "('IN ESNUTR: NO ESTAB.')")
+    return
+end
+_esn_xtpa(s) = get(_mrep(s).e, :esn_xtpa, 0f0)::Float32                 # XTPA = ONTREM(7)/ONTCUR(7), kept by cuts! and rd_rdel!
+
+"The line before CALL ESTAB (esnutr.f:393), behind a compression by ESCPRS."
+function esn_trace_call!(s)
+    dbg_any(s) || return
+    q = _esn(s); q.call || return
+    dbg(s, "ESNUTR") && rpt(s, _estb_build(s.variant) ? _ESN_220A : _ESN_220B, q.idt, q.idsdat, q.iyrlrm, q.lone, q.ntally,
+                            Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1, s.trees.n, q.ntodo)
+    q.passed = q.ntally
+    q.lone ? (q.ntally = 0) : q.ntally == 99 && (q.ntally = 1)             # estab.f:256 makes an ingrowth call a first tally
+    return
+end
+
+# ---- ESTAB: strp/estab.f, ls/estab.f (CS LS NE), metric/strp/estab.f (BC ON) ----
+const _ET_7000 = "(/'IN ESTAB; BEGIN DEBUG.  KDT=',I5,' IDSDAT=',I5,' NTALLY=',I2)"
+const _ET_7011 = "('AFTER ESETPR: METH=',I2,' IDSDAT=',I5,' KDT=',I5,' ZMECH=',F7.1,' ZBURN=',F7.1,/,4X,'PNONE=',F7.4,' PMECH=',F7.4,' PBURN=',F7.4,3X,'IALN(I)=',3I5)"
+const _ET_7014 = "('RANDOM NUMBER SEED=',F9.2)"
+const _ET_7051 = "('PNONE=',F8.4,'  PMECH=',F8.4,'  PBURN=',F8.4)"
+const _ET_6033 = "(/,72('='),/,'PLOT=',I4,'  NOFSPE=',I4,'  IPREP=',I3,'  NTALLY=',I3,'  ISER=',I3,/,'IFO=',I3,'  SLO=',F5.2,'  BAA=',F7.2,'  ELEV=',F6.1,'  ASPECT=',F7.3)"
+const _ET_7010 = "('TIME=',F7.1,'; IEVTYR=',I5)"
+const _ET_7020 = "('BWB4=',F7.3,' BWAF=',F7.3,' REGT=',F7.3,' SQREGT=',F7.3,' SQBWAF=',F7.3)"
+const _ET_7015 = "('EMSQR=',F10.3)"
+const _ET_7048 = "('PTREE=',F6.1,'  SHADE=',F4.1,'  FTEMP=',F6.1,'  DUPNPT=',F4.1,'  BA=',F6.1)"
+const _ET_7050 = "('IPNSPE=',I3,'  HHT=',F6.2,'  PTREE=',F7.2,'  ITODO=',I4,'  ITPP=',I4,'  IACTK=',I4,' TIME= ',F6.3, 'DELAY= ',F6.2,' TRAGE= ',F6.2)"
+const _ET_6002 = "(/,'PLOT  H.TYPE  ASP  SLO  PREP',2X,'P(STOCK)  TREES PER PLOT    NCOUNT',/,4('-'),2X,6('-'),2X,2(3('-'),2X),4('-'),2X,8('-'),2X,16('-'),2X,6('-'),/,I3,T8,I3,T14,I4,T19,F4.2,T27,I1,T40,I3,' TOTAL,',I3,' NEW',T60,I3,//,T4,'TREE RECORDS:',T19,'TREE#  SPECIES  HEIGHT  BEST?  ASEP#  ESPROB  HTIMLT',/,T19,'-----  -------  ------  -----  -----  ------  ------')"
+const _ET_6006 = "(T20,I3,T29,I2,T36,F4.1,T49,I4,2X,F8.4,2X,F6.3)"
+const _ET_6018 = "('IN ESTAB (ESPSUM PLOT SUMMARY): '/'     SLOPE ASPECT HAB. TOPO SITE        <------PLOT OVERSTORY DENSITY (SQ.FT./ACRE)----->',/,'PLOT %/100 (DEG.) GRP. POS. PREP  P(S)  TOTAL ',11(A2,2X))"
+const _ET_6020 = "(1X,I3,F6.2,I6,2X,I3,1X,1X,A4,5X,A4,F6.0,(/,2X,11F4.0))"
+const _MYHABG = (1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 5, 5, 5, 5, 5, 5)          # MYHABG (estab.f DATA)
+const _IFORCD_W = (103, 104, 105, 106, 621, 110, 113, 114, 116, 117, 118, 109, 111, 112, 412, 402, 108, 102, 115, 0)     # {v}/blkdat.f
+const _IFORST_W = (3, 4, 5, 4, 7, 10, 4, 14, 16, 17, 4, 9, 11, 12, 19, 20, 11, 9, 12, 4)
+
+# IFO (strp/estab.f:131-137): the forest's column in OCURNF, 4 for a forest IFORCD does not have
+function _estab_ifo(s)::Int
+    v = s.variant; k = stand_kodfor(s)
+    fc = v isa Ontario ? (902, 903, 904, 906, 907, 909, 910, 913, 915, 916, 0) : v isa CentralStates ? (905, 908, 911, 0) :
+         v isa LakeStates ? (902, 903, 904, 906, 907, 909, 910, 913, 0) : v isa Northeast ? (911, 919, 920, 921, 922, 0) :
+         v isa Utah ? (401, 407, 408, 410, 418, 419, 0) :
+         v isa CentralRockies ? (202, 203, 204, 206, 207, 209, 210, 211, 212, 213, 214, 215, 301, 302, 303, 304, 305, 306, 307, 308) : ()
+    isempty(fc) || return k in fc ? 1 : 4
+    v isa Union{CentralCalifornia,OregonCoast,Olympic,PacificNorthwest,WestCascades,BritishColumbia} && return k == 0 ? 0 : 4
+    i = findfirst(==(k), _IFORCD_W)
+    return i === nothing ? 4 : _IFORST_W[i]
+end
+
+# OCURHT(16,sp), OCURNF(20,sp) of {v}/blkdat.f: species 1 to 10 in IE, KT, EM, CI, NC and SO, one value for all species elsewhere
+const _OCURHT = ("0000111111011010", "1111111111111010", "1111111111111110", "0000111111111110", "0000000001000000",
+                 "0000000011000000", "1111111111111111", "0000111111111111", "0000111011111111", "1111111110000000")
+const _OCURNF = ("00011010010001010000", "00111010110001011010", "00111010111101011011", "00111010010001011011", "00011010000001010000",
+                 "00011010000001011000", "00111010111101011011", "00111010111101011011", "00111010111101011011", "00111010100001011011")
+function _ocur(s, nf::Bool, k::Int)
+    v = s.variant; n = Int(nspecies(v)); tab = nf ? _OCURNF : _OCURHT
+    v isa Union{Ontario,CentralStates,LakeStates,Northeast} && return ones(Float32, n)
+    v isa Union{InlandEmpire,Kootenai,EasternMontana,CentralIdaho,Klamath,SouthCentralOregon} || return zeros(Float32, n)
+    return Float32[i > 10 || (v isa EasternMontana && 4 <= i <= 6) ? 0f0 :
+                   nf && v isa CentralIdaho && i == 2 && k == 20 ? 1f0 :
+                   k == 17 && !nf ? (i < 10 && !(v isa EasternMontana && 3 <= i <= 5) ? tab[i+1][1] - '0' : 0f0) : tab[i][k] - '0' for i in 1:n]
+end
+_oddseed(x::Float32) = x % 2f0 == 0f0 ? x + 1f0 : x                 # ESRNSD changes its argument (esrann.f:56)
+_xesmlt(s) = Float32[get(s.estab.spec_mult, Int32(i), 1f0) for i in 1:Int(nspecies(s.variant))]
+
+# OVER(sp, point) (dense.f:214): the points' basal area from REGNBK up, by species
+function estab_dense_over(s)::Matrix{Float32}
+    o = zeros(Float32, Int(nspecies(s.variant)), MAXPLT); ord, dbh, tpa, pid, sp = estab_dense_view(s); b = _regnbk(s.variant)
+    for i in ord
+        d = dbh[i]; (d < b || pid[i] < 1) && continue
+        o[sp[i], pid[i]] += 0.005454154f0 * (d * (d * tpa[i])) * s.plot.pi / s.plot.gross_space
+    end
+    return o
+end
+
+# IPREP of plot NCOUNT = k: the site preparations in the order of the plot loop (strp/estab.f:321-337)
+_es_iprep(s, k::Int)::Int = (ip = s.estab.es_ipprep; k <= length(ip) && 1 <= ip[k] <= 4 ? Int(ip[k]) : 1)
+
+# The engine makes room in the tree list at the head of a plot, FVS behind the plot's trace: the text in between is held back.
+rpt_aside!(s) = (m = _mrep(s); m === nothing ? nothing : (io = m.out; m.out = IOBuffer(); io))
+rpt_aside!(s, io) = (m = _mrep(s); m === nothing || io === nothing ? nothing : (x = String(take!(m.out)); m.out = io; x))
+rpt_append(s, x::String) = (print(_mrep(s).out, x); nothing)
+
+# The variables of one ESTAB call that only its trace needs. Lead: metric/strp/estab.f writes every text one column to the right.
+mutable struct EstabTrace
+    p::String; ntally::Int; kdt::Int; idsdat::Int; ifo::Int
+    baaa::Vector{Float32}; over::Matrix{Float32}; sum1::Float32; sum2::Float32; ba::Float32; dupnpt::Float32
+    mode::Int; ntodo::Int; ncan::Int; fint::Float32; gentim::Float32; first2::Vector{Float32}
+    itodo::Int; itpp::Int; time::Float32; ihab::Int; slo::Float32; emsqr::Float32
+    rows::Vector{Tuple{Int,Float32,Int,Float32,Float32}}      # ICODE HEIGHT IASEP ESPROB HTIMLT
+    estab::Bool; essubh::Bool
+end
+_ld(T, x::String) = x
+_et(T::EstabTrace, f::String) = T.p == "" ? f : replace(f, r"^\((/?,?(?:72\('='\),/,)?)'" => SubstitutionString("(\\1' "))
+_ld(T::EstabTrace, x::String) = T.p * x
+_et_z(s) = get!(() -> Float32[0, 0], _mrep(s).e, :estab_z)::Vector{Float32}                     # ZMECH, ZBURN: kept from the first tally on
+
+"The trace of ESTAB up to the plot loop (strp/estab.f:82-312); `ntodo` PLANT and NATURAL cards, `mydo` of them with trees and survival."
+function estab_trace_open!(s, ntally::Int, per::Int, yr::Int, nptids::Int, idup::Int, ntodo::Int, mydo::Int)
+    dbg_any(s) || return nothing
+    tr = dbg(s, "ESTAB"); ts = dbg(s, "ESSUBH"); e = s.estab; p = _metric_estab(s.variant) ? " " : ""
+    T = EstabTrace(p, ntally, yr + per - 1, Int(e.prep_idsdat), _estab_ifo(s), Float32[], zeros(Float32, 0, 0), 0f0, 0f0, _mrep(s).e[:estab_ba], Float32(nptids * idup),
+                   mydo > 0 ? 1 : 0, mydo, 0, Float32(per), max(Float32(per) - 5f0, 0f0), fill(0.1f0, MAXSP), 0, 0, 0f0, 0, 0f0, 0f0, [], tr, ts)
+    zh = Float32(T.idsdat); z = _et_z(s)
+    tr && rpt(s, _et(T, _ET_7000), T.kdt, T.idsdat, ntally)
+    if ntally == 1
+        ep = esetpr_current(s); z[1] = max(ep.zmech, zh); z[2] = max(ep.zburn, zh)
+        tr && rpt(s, _et(T, _ET_7011), 0, T.idsdat, T.kdt, z[1], z[2], 0f0, ep.pmech, ep.pburn, 0, ep.ialn2, ep.ialn3)
+    end
+    if tr || dbg(s, "ESPSUM")
+        b = estab_dense_baaa(s); T.baaa = Float32[i <= length(b) ? b[i] : 0f0 for i in 1:MAXPLT]; T.over = estab_dense_over(s)
+    end
+    tr || return T
+    rpt(s, _et(T, _ET_7014), _oddseed(e.es_seed))
+    if ntally == 1 && !e.load
+        a = ep.ialn2 == 1 || ep.ialn3 == 1
+        rpt(s, _et(T, _ET_7051), (a ? ie_esetpr_normalize(0f0, ep.pmech, ep.pburn, ep.ialn2, ep.ialn3) : ie_esetpr_normalize(0.75f0, 0.20f0, 0.05f0, 0, 0))...)
+    end
+    rpt(s, _et(T, "('# OF PLANT & NATURAL=',I4)"), ntodo)
+    ids = estab_iptids(s)
+    for i in ids; T.sum1 += max(T.baaa[i], 1f0); end
+    for i in ids
+        t = max(T.baaa[i], 1f0); T.sum2 += T.sum1 / t
+        rptl(s, _ld(T, "NNID,BAAA,TBAAA,SUM1,SUM2= "), i, T.baaa[i], t, T.sum1, T.sum2)
+    end
+    rptl(s, _ld(T, "SUM1,SUM2= "), T.sum1, T.sum2)
+    return T
+end
+
+"A plot's trace ahead of its PLANT and NATURAL cards (strp/estab.f:361-421); `new`: the first replicate with this site preparation."
+function estab_trace_plot!(s, T::EstabTrace, nn::Int, iprep::Int, new::Bool, emsqr::Float32)
+    x = s.estab.eshap; id = Int(x.iptids[nn]); T.itodo = 0; T.itpp = 0; T.emsqr = emsqr; empty!(T.rows)
+    T.ihab = Int(x.iphab[id]); T.slo = x.pslo[id]
+    T.estab || return
+    if new
+        rpt(s, _et(T, replace(_ET_6033, "'IFO=" => "'" * T.p * "IFO=")), id, Int(nspecies(s.variant)), iprep, T.ntally, _MYHABG[T.ihab], T.ifo, T.slo,
+            clamp(T.baaa[id], 1f0, 400f0), s.plot.elevation, s.plot.aspect)
+        rptl(s, _ld(T, "OCURHT = "), _ocur(s, false, T.ihab)); rptl(s, _ld(T, "OCURNF = "), _ocur(s, true, max(T.ifo, 1)))
+        rptl(s, _ld(T, "XESMLT = "), _xesmlt(s))
+    end
+    z = _et_z(s); d = iprep == 2 ? z[1] : iprep == 3 ? z[2] : Float32(T.idsdat)
+    T.time = Float32(T.kdt) + 1f0 - d; iev = unsafe_trunc(Int, d); w = es_estime(s.estab.bw_hist, iev, T.kdt, T.time)
+    rpt(s, _et(T, _ET_7010), T.time, iev)
+    rpt(s, _et(T, _ET_7020), w.bwb4, w.bwaf, w.regt, w.sqregt, w.sqbwaf)
+    rpt(s, _et(T, _ET_7015), emsqr)
+    T.mode == 1 && rpt(s, _et(T, "('# PLANT & NATURAL 322=',I4)"), T.ntodo)
+    return
+end
+
+"One PLANT or NATURAL card on a plot (strp/estab.f:437-517): `pt0`, `ptree` trees before and after the shade code, `hs` ESSUBH's height, `hht` the tree's."
+function estab_trace_card!(s, T::EstabTrace, nn::Int, a, sp::Int, pt0::Float32, ptree::Float32, delay::Int, trage::Float32, hs::Float32, hht::Float32)
+    T.itodo += 1; n = T.itodo; id = Int(s.estab.eshap.iptids[nn]); dl = Float32(clamp(delay, -3, Int(T.fint))); tage = T.fint - dl
+    if T.estab
+        ish = unsafe_trunc(Int, a.params[6]); f = clamp(T.baaa[id], 1f0, 400f0)
+        rptl(s, _ld(T, "ITODO, AGEPL= "), n, trage)
+        rpt(s, _et(T, _ET_7048), pt0, ish == 1 ? 1f0 : ish == 2 ? -1f0 : 0f0, f, T.dupnpt, T.ba)
+        rptl(s, _ld(T, "NNID,FTEMP,SUM1,SUM2,PTREE= "), id, f, T.sum1, T.sum2, ptree)
+    end
+    T.essubh && essubh_trace!(s, s.variant, T, sp, hs, Float32(delay), dl, trage)
+    T.first2[sp] = sqrt(T.first2[sp])
+    T.estab && rpt(s, _et(T, _ET_7050), sp, hht, ptree, n, T.itpp, a.icflag, T.time, dl, tage)
+    T.gentim = tage < 5f0 ? 0f0 : tage - 5f0
+    push!(T.rows, (sp, hht, a.icflag == Int32(430) ? 3 : 4, ptree, min(tage, T.gentim) / (T.gentim + 0.0001f0)))
+    return
+end
+
+"The end of a plot's trace (strp/estab.f:519-553)."
+function estab_trace_end!(s, T::EstabTrace, nn::Int, iprep::Int, ncount::Int, esave::Float32)
+    T.estab || return
+    rpt(s, _et(T, _ET_7014), _oddseed(esave))
+    asp = s.estab.eshap.pasp[Int(s.estab.eshap.iptids[nn])]
+    rpt(s, _et(T, _ET_6002), nn, T.ihab, unsafe_trunc(Int, asp * 57.2958f0 + 0.5f0), T.slo, iprep, T.itpp, 0, ncount)
+    T.mode == 1 && rpt(s, _ET_6006, ((T.itpp + i, r...) for (i, r) in enumerate(T.rows))...)
+    return
+end
+
+"Ahead of the closing ESGENT (strp/estab.f:681). The rest of the call's trace waits in `:estab_open` for estab_trace_close! and espsum_trace!."
+function estab_trace_booked!(s, T::EstabTrace, itrnin::Int)
+    _mrep(s).e[:estab_open] = (T, itrnin)
+    T.estab && rpt(s, T.p != "" ? "(36(' ='),/,' ITRNIN=',I6,'  ITRN=',I6)" :
+                      s.variant isa Union{CentralStates,LakeStates,Northeast} ? "(36('= '),/,' ITRNIN=',I6,'  ITRN=',I6)" :
+                      "(36('= '),/,'ITRNIN=',I6,'  ITRN=',I6)", itrnin, s.trees.n)
+    return
+end
+function estab_trace_close!(s)                                                                          # strp/estab.f:697
+    dbg_any(s) || return
+    q = get(_mrep(s).e, :estab_open, nothing); q === nothing && return
+    dbg(s, "ESTAB") && rptl(s, _ld(q[1], "AFTER CALL TO ESGENT-ITRN,ITRNIN= "), s.trees.n, q[2])
+    return
+end
+
+"ESTAB's plot summary (strp/estab.f:796-817), DEBUG name ESPSUM, on unit JOREGT."
+function espsum_trace!(s)
+    dbg_any(s) || return
+    q = pop!(_mrep(s).e, :estab_open, nothing); q === nothing && return
+    dbg(s, "ESPSUM") || return
+    n = Int(nspecies(s.variant)); x = s.estab.eshap; T = q[1]
+    T isa EstbTrace && return _espsum_estb(s, T, n, x)
+    f = T.p == "" ? _ET_6018 : replace(_ET_6018, "('IN" => "(' IN", "'     SLOPE" => "'      SLOPE", "SQ.FT./ACRE" => "M2/HA  ", "'PLOT %" => "' PLOT %")
+    io = _rgt(s); ffmt(io, f, (_nsp2(s, i) for i in 1:n)...)
+    idup = Int(T.dupnpt) ÷ Int(x.nptids)
+    for i in 1:Int(x.nptids)
+        id = Int(x.iptids[i])
+        ffmt(io, _ET_6020, id, x.pslo[id], unsafe_trunc(Int, x.pasp[id] * 57.2958f0 + 0.5f0), x.iphab[id], ("BOTM", "LOWR", " MID", "UPPR", "RIDG")[x.iphys[id]],
+            ("NONE", "MECH", "BURN", "ROAD")[x.ipprep[i * idup]], T.baaa[id], view(T.over, 1:n, id)...)
+    end
+    return
+end
+
+# ---- ESSUBH ({v}/essubh.f): I, HHT, DELAY before (d0) and after (dl) rounding, TRAGE before; AGE as the routine forms it ----
+_es_age(T, dl, trage) = max(T.fint - dl - T.gentim + trage, 1f0)
+essubh_trace!(s, v, T, sp, hs, d0, dl, trage) = nothing                     # CA CR NC OC TT UT WS BC ON: no DEBUG in it
+essubh_trace!(s, ::Southern, T, sp, hs, d0, dl, trage) =
+    rptl(s, " IN ESSUBH - TRAGE,AGE,TIME,DELAY,HHT= ", T.fint - dl, _es_age(T, dl, trage), T.fint, dl, hs)
+function essubh_trace!(s, v::Union{Northeast,CentralStates,LakeStates}, T, sp, hs, d0, dl, trage)
+    si = s.plot.sp_site_index[sp]
+    ca = Float32(v isa Northeast ? _NE_ESSUBH_REFAGE[sp] : v isa CentralStates ? _CS_ESSUBH_REFAGE[sp] : _LS_ESSUBH_REFAGE[sp])
+    h = v isa Northeast ? ne_htcalc_height(sp, si, ca) : v isa CentralStates ? cs_htcalc_height(sp, si, ca) : ls_htcalc_height(sp, si, ca)
+    rpt(s, "(' ENTERING SUBROUTINE ESSUBH  CYCLE =',I5)", dbg_icyc(s))
+    rptl(s, " IN ESSUBH SI,CARAGE,TRAGE,H,HHT= ", si, ca, trage, h, hs)
+    rptl(s, " IN ESSUBH DELAY,TIME,GENTIM,TRAGE= ", d0, T.fint, T.gentim, trage)
+    rptl(s, " LEAVING ESSUBH AGE,TRAGE= ", _es_age(T, dl, trage), T.fint - dl)
+    return
+end
+function essubh_trace!(s, v::Union{BlueMountains,EastCascades,SouthCentralOregon}, T, sp, hs, d0, dl, trage)
+    ic = dbg_icyc(s); age = _es_age(T, dl, trage); so = v isa SouthCentralOregon
+    so ? rptl(s, " ENTERING ESSUBH - ICYC,I,HHT,TRAGE= ", ic, sp, 1f0, trage) : rptl(s, " ENTERING ESSUBH - ICYC, TRAGE= ", ic, trage)
+    so && (sp == 9 || sp == 24 || sp == 27) || smhtgf_trace!(s, v, sp, hs, age)
+    rptl(s, " LEAVE ESSUBH -ICYC,I,AGE,TRAGE,TIME,DELAY,HHT= ", ic, sp, age, T.fint - dl, T.fint, dl, hs)
+    return
+end
+function essubh_trace!(s, v::Union{Olympic,PacificNorthwest,WestCascades}, T, sp, hs, d0, dl, trage)
+    ic = dbg_icyc(s)
+    rptl(s, "ENTERING ESSUBH - ICYC,TRAGE= ", ic, trage)
+    rptl(s, " I,HHT,EMSQR,DILATE,DELAY,ELEV,IHTSER,", "GENTIM,TRAGE= ", sp, 1f0, T.emsqr, T.first2[sp], d0, s.plot.elevation, _MYHABG[T.ihab], T.gentim, trage)
+    sp == 17 || smhgdg_trace!(s, 0, sp, 1f0, 0.1f0, 0, _mrep(s).e[:estab_avh], T.fint)
+    sp == 17 ? rptl(s, "LEAVING ESSUBH RW DEBUG", " ISPC=", sp, " HHT=", hs) :
+               rptl(s, " LEAVING ESSUBH -ICYC,I,AGE,TRAGE,", "TIME,DELAY,HHT= ", ic, sp, _es_age(T, dl, trage), T.fint - dl, T.fint, dl, hs)
+    return
+end
+
+# SMHGDG (vwc/smhgdg.f; OP, PN, WC): the lines of one call, with the caller's DEBUG; `mode` 0 from ESSUBH, 1 from REGENT. Without a tree
+# (`it` 0) the third line reads ITRE(0) = ISPECL(MAXTRE) = 0 and PTBAA(0), the integer MFLMSB ahead of it in COMMON VARCOM.
+function smhgdg_trace!(s, it::Int, sp::Int, h::Float32, d::Float32, mode::Int, avh::Float32, fint::Float32;
+                       cr::Float32 = 0.5f0, ptbal::Float32 = 0f0, ptba::Float32 = 0f0, pct::Float32 = 0f0)
+    rptl(s, " ENTERING SMHGDG-IT,H,D,", "AVH,FINT= ", it, h, d, avh, fint); itre = it > 0 ? Int(s.trees.plot_id[it]) : 0
+    it > 0 && rptl(s, " ICR(IT),PCT(IT),PTBAA(ITRE(IT))= ", Int(s.trees.crown_pct[it]), pct, ptba)
+    rptl(s, " IT,ITRE,PTBAA= ", it, itre, it > 0 ? ptba : reinterpret(Float32, Int32(s.control.msb_flag)))
+    si = s.plot.sp_site_index[sp]
+    if sp == 17
+        2.242202f0 * si - h <= 1f0 && return
+        a1 = (1f0 / -0.010742f0) * flog(1f0 - fpow((h / 2.242202f0 / si), 1f0 / 0.919076f0)); a2 = a1 + 5f0
+        h1 = 2.242202f0 * si * fpow((1f0 - fexp(-0.010742f0 * a1)), 0.919076f0); h2 = 2.242202f0 * si * fpow((1f0 - fexp(-0.010742f0 * a2)), 0.919076f0)
+        rptl(s, "RW DEBUG", " H=", h, " AGE1=", a1, " AGE2=", a2, " H1=", h1, " H2=", h2, " SI=", si, " HG5=", h2 - h1)
+        return
+    end
+    avht = it > 0 && mode != 1 ? avh : (5f0 / fint) * avh + ((fint - 5f0) / fint) * s.plot.at_avg_ht
+    relht = min(avht > 0f0 ? h / avht : 0f0, 1.5f0)
+    sp == 16 && s.variant isa WestCascades && (si = 5.21486f0 + 0.66486f0 * si)
+    a = WC_SMH_ALPHA[sp]; b = WC_SMH_BETA[sp]; dmax = WC_SMH_DMAX[sp]; hbh = min(h, 4.5f0)
+    boost = ptba < 100f0 ? 1f0 / (1f0 + fexp(-3.1f0 + 0.18f0 * ptba)) : 0f0
+    dgs = dmax / (1f0 + fexp(a[1] + a[2] * ptba + a[3] * flog(ptba + 2.71f0) + a[4] * ptbal + a[5] * flog(ptbal + 2.71f0) + a[6] * boost + a[7] * cr +
+                             a[8] * relht + a[9] * sqrt(relht) + a[10] * si))
+    hg5 = dgs / b; dg5 = h >= 4.5f0 ? dgs : h + hg5 >= 4.5f0 ? b * (h + hg5 - 4.5f0) : 0f0
+    rptl(s, "BETA(ISPC),DMAXISPC),(ALPHA(I,ISPC),I=0,6)= ", b, dmax, a[1:7])
+    rptl(s, " LEAVING SMHGDG, JCYC,IT,D,DGS,DG5,", "HG5,DBHA,HBH,ISPC= ", dbg_icyc(s), it, d, dgs, dg5, hg5, d + b * hbh, hbh, sp)
+    rptl(s, " H,PTBAL,CR,BAS,PTBA,RELHT,AVH,SI= ", h, ptbal, cr, ptba - ptbal, ptba, relht, avht, si)
+    return
+end
+
+# SMHTGF (bm, ec, so/smhtgf.f): the lines of one call, with the caller's DEBUG
+smhtgf_trace!(s, ::Union{BlueMountains,EastCascades}, sp, hht, dtime) =
+    rptl(s, s.variant isa BlueMountains ? " LEAVING SMHTGF, ICYC,I,HHT,DTIME,SI= " : " LEAVING SMHTGF, ICYC,ISPC,HHT,DTIME,SI= ",
+         dbg_icyc(s), sp, hht, dtime, _smhtgf_si(s, sp))
+function _smhtgf_si(s, sp::Int)::Float32
+    si = s.plot.sp_site_index[sp]
+    s.variant isa BlueMountains && sp == 6 && (si > 75f0 && (si = 75f0); si <= 5f0 && (si = 5.5f0))
+    s.variant isa SouthCentralOregon && sp == 11 && (si > 75f0 && (si = 75f0); si <= 5f0 && (si = 5.5f0))
+    return si
+end
+function smhtgf_trace!(s, ::SouthCentralOregon, sp, hht, dtime; h::Float32 = 0f0, cr1::Float32 = 0f0)
+    if sp == 7 || sp == 16
+        rptl(s, " HHT= ", hht); rptl(s, " HHT= ", hht)                      # so/smhtgf.f:128-129, unit 16
+    elseif sp == 9
+        si = s.plot.sp_site_index[sp]; avh = s.plot.avg_height
+        rel = min(avh <= 0f0 ? 1f0 : h / avh, 1.05f0); cr = cr1 / 100f0
+        smh = 1.016605f0 * (1f0 - fexp(-4.26558f0 * cr)) * fexp(2.54119f0 * (fpow(rel, 0.250537f0) - 1f0))
+        rpt(s, "(' DEBUG-SMHTGF--9900--',3F10.4, 2F6.1,F7.4)", 5f0 * (2.2227f0 + 0.4314f0 * si) / (29f0 - 0.05f0 * si), smh, hht, si, cr, rel)
+    elseif sp == 11
+        rptl(s, " LEAVING SMHTGF, ICYC,I,HHT,DTIME,SI= ", dbg_icyc(s), sp, hht, dtime, _smhtgf_si(s, sp))
+    end
+    return
+end
+
+# ---- REGENT of SN, NE, CS and LS ({v}/regent.f, one text with small differences) --------------------------------------------------------
+# The lines of HTCALC and BALMOD, which get REGENT's DEBUG, belong to the trace of the large trees (debug_findag.jl); nothing without it.
+dbg_htcalc(s, v, args...; kw...) = nothing
+dbg_balmod(s, v, args...; kw...) = nothing
+const _EA_9982 = "('IN REGENT 9982 FORMAT',3(F10.4,2X),2I7)"
+const _EA_9983 = "('IN REGENT 9983 FORMAT',3(F10.4,2X),2I7)"
+const _EA_9985 = "('IN REGENT HTGR,HTG(K),I,K,LESTB= '/2(F10.4,2X),2I10,L10)"
+const _EA_9987 = "('IN REGENT, I=',I4,',  ISPC=',I3,'  CUR HT=',F7.2,',  HT INC=',F7.4,',  NEW HT=',F7.2,',  CUR DBH=',F10.5,',  DBH INC(I,K)=',2F7.4)"
+const _EA_9991 = "('NPLT=',A8,',  I=',I5,',  ISPC=',I3,',  H=',F6.1,',  DBH=',F5.1,',  ICR',I5,',  PCT=',F6.1,',  RELDEN=',F6.1 / 12X,'RHCON=',F10.3,',  EDH=',F10.3,', TERM=',F10.3,' HTGR= ',F10.3,' SCALE3= ',F10.3,' HGADJ(ISPC)= ',F10.3/' ICR= ',I5)"
+const _NE_9991 = replace(_EA_9991, "' ICR= '" => "'ICR= '")
+const _EA_9992 = "(/'SUMS FOR SPECIES ',I2,':  SNP=',F10.2,';  SNX=',F10.2,';  SNY=',F10.2)"
+# FINT is the length of the cycle; before the first cycle the measurement period of the diameter growth (keyword GROWTH)
+rg_head(s, v::_EAST, ba::Float32, relden::Float32, fint::Float32 = s.control.growth_fint) = rpt(s, _RG_9980F, dbg_icyc(s), fint)
+
+_east_age(::Southern, s, i, sp, h) = 0f0
+_east_age(::Northeast, s, i, sp, h) = ne_htcalc_age(sp, s.plot.sp_site_index[sp], h)
+_east_age(::CentralStates, s, i, sp, h) = cs_htcalc_age(sp, s.plot.sp_site_index[sp], h)
+_east_age(::LakeStates, s, i, sp, h) = ls_htcalc_age(sp, s.plot.sp_site_index[sp], h)
+"The site-curve lines of a record (sn/regent.f:204-240): `flat` = within a foot of HTMAX, `htgr` = HTCALC's increment."
+function east_rg_site!(s, i, sp, d, h, flat::Bool, htgr, fnt, scale, scale2, ba, ptccf = s.density.point_ccf[Int(s.trees.plot_id[i])])
+    v = s.variant; ab = s.trees.birth_age[i]; ip = Int(s.trees.plot_id[i])
+    dbg_htcalc(s, v, 0, sp, 0f0, h)
+    flat && return rptl(s, "HTI>=HTMAX , ABIRTH= ", ab)
+    dbg_htcalc(s, v, 9, sp, _east_age(v, s, i, sp, h), h)
+    v isa Southern ? rptl(s, "I,ISPC,PTCCF,HGADJ,FNT,ABIRTH= ", i, sp, ptccf, 1f0, fnt, ab) :
+                     rptl(s, "I,ISPC,HGADJ,FNT,ABIRTH= ", i, sp, 1f0, fnt, ab)
+    rptl(s, "I,SCALE,SCALE2,HTGR,DBH,BA,IPCCF= ", i, scale, scale2, htgr, d, ba, ip)
+    return
+end
+"BALMOD's result and the increment with it (ne/regent.f:232-240): `g0` as BALMOD returns it, `g` with the relative height."
+function east_rg_bal!(s, i, sp, d, h, avh, g0, g, htgr)
+    dbg_balmod(s, s.variant, i, sp, d)
+    rptl(s, "AFTER BALMOD GMOD,HT,AVH= ", g0, h, avh); rptl(s, "I,GMOD,HTGR= ", i, g, htgr)
+    return
+end
+"""
+The DBH lines of a record above 4.5 feet (sn/regent.f:300-341, ne/regent.f:300-376): the Wykoff DK and DKK come first even where the inventory equation
+replaces them. `dbhk` = DBH(K) at that moment. `dgk` and `xwt` (not SN): the large-tree DG(K) and its weight. `lestb`: ESTAB's call stops there.
+"""
+function east_rg_dk!(s, i, k, sp, d, h, htg, dbhk, ddum, xrdgro, scale2; lestb::Bool = false, dgk::Float32 = 0f0, xwt::Float32 = 0f0)
+    v = s.variant; sn = v isa Southern; hk = h + htg
+    lh = s.control.ht_drag_sp[sp]; ib = Int(s.calib.ht_dbh_iabflg[sp]); w1, bx = eastern_wykoff_sp(s, sp)
+    ax = ib == 1 ? w1 : s.calib.ht_dbh_aa[sp]
+    dkk = (bx / (flog(hk - 4.5f0) - ax)) - 1f0; dk = h <= 4.5f0 ? d : (bx / (flog(h - 4.5f0) - ax)) - 1f0
+    sn ? rptl(s, "I,ISPC,DBH,H,HK,DK,DKK,DDUM=             ", i, sp, dbhk, h, hk, dk, dkk, ddum) :
+         rptl(s, "I,ISPC,DBH,H,HK,DK,DKK=                  ", i, sp, dbhk, h, hk, dk, dkk)
+    if !lh || ib == 1
+        ifor = Int(s.plot.forest_idx); sd = s.coef.species; ifor == 0 && sn && (ifor = Int(s.plot.user_forest_code) ÷ 100 - 800)
+        inv(x) = sn ? _htdbh_dbh(sd, sp, x, ifor) : _htdbh_dbh(sd, sp, x, ifor; db_floor = true, isne = v isa Northeast)
+        dkk = inv(hk); dk = h <= 4.5f0 ? d : inv(h)
+        rptl(s, "INV EQN DUBBING IFOR,ISPC,H,HK,DK,", "DKK= ", ifor, sp, h, hk, dk, dkk)
+        rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, lh, ib)
+    end
+    lestb && return
+    bark = bark_ratio(s.calib.bark_a, s.calib.bark_b, sp, d)
+    rptl(s, "BARK,XRDGRO= ", bark, xrdgro)
+    if dk < 0f0 || dkk < 0f0
+        dg = htg * 0.2f0 * bark * xrdgro; dkk = d + dg
+    else
+        dg = (dkk - dk) * bark * xrdgro
+        if !sn
+            dg = max(dg, 0f0); dds = dg * (2f0 * bark * d + dg) * scale2; dg = max(sqrt(fpow(d * bark, 2f0) + dds) - bark * d, 0f0)
+            rpt(s, _EA_9983, xwt, dg, dgk, i, k); dg = max(dg * (1f0 - xwt) + xwt * dgk, 0.1f0)
+        end
+    end
+    rptl(s, "K,DK,DKK,DG= ", k, dk, dkk, dg)
+    return
+end
+"Line 9987 (sn/regent.f:365): record `i` as it stands, and DG(K)."
+function east_rg_end!(s, i, sp, h, dgk)
+    t = s.trees
+    rpt(s, _EA_9987, i, sp, h, t.ht_growth[i], h + t.ht_growth[i], t.dbh[i], t.diam_growth[i], dgk)
+end
+"The calibration line of a record (sn/regent.f:466-470): `h` as the routine holds it, `edh`, `term`, `htgr`."
+function east_rg_cal!(s, i, sp, h, edh, term, htgr, scale3, d = s.trees.dbh[i])
+    t = s.trees; rh = s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0 ? s.control.regh_cor2[sp] : 1f0
+    rpt(s, s.variant isa Northeast ? _NE_9991 : _EA_9991, first(_nplt(s), 8), i, sp, h, d, Int(t.crown_pct[i]), _rg_past(s)[2][i], _rg_past(s)[1], rh, edh, term,
+        htgr, scale3, 1f0, Int(t.crown_pct[i]))
+end
+
+"""
+REGENT(LESTB) for the record `i` ESTAB made (`per` = FINT; `ba`, `avh` as REGENT finds them): `htgr` HTCALC's increment, `hs` with the multipliers and
+BALMOD, `g0`, `g` BALMOD's result without and with the relative height, `hr` the drawn increment, `htg` HTG(K). A period of at most five years goes straight
+to the DBH lines (LSKIPH).
+"""
+function east_rg_estab!(s, i::Int, per::Int, h::Float32, d::Float32, dg0::Float32, ba::Float32, avh::Float32, flat::Bool, htgr::Float32, ht1::Float32, g0::Float32, g::Float32, hs::Float32, hr::Float32,
+                        htg::Float32, ptccf::Float32)
+    sp = Int(s.trees.species[i]); fnt = Float32(per - 5); yr = s.variant isa Southern ? 5f0 : 10f0
+    if per > 5
+        east_rg_site!(s, i, sp, d, h, flat, htgr, fnt, fnt / yr, yr / fnt, ba, ptccf)
+        s.variant isa Southern || east_rg_bal!(s, i, sp, d, h, avh, g0, g, ht1)
+        rpt(s, _EA_9982, 0f0, hs, 0f0, i, i); rpt(s, _EA_9985, hr, max(hr, 0.1f0), i, i, true)
+    end
+    h + htg > 4.5f0 && east_rg_dk!(s, i, i, sp, d, h, htg, d, 1f0, 0f0, 0f0; lestb = true)
+    return
+end
+
+# ---- REGENT of the western variants: FORMATs that several of them share, and the line that opens it ---------------------------------------
+const _RW_9981 = "('IN REGENT SI,RELSI,X,ISPC,J,POTHTG = ',F7.2,F10.3,F10.4,2I6,F10.3)"
+const _RW_9982 = "('IN REGENT AVHT,CCF,X,PCTRED = ',4F10.4)"
+const _RW_9989 = "('IN REGENT AVH,RELDEN,X,PCTRED = ',4F10.4)"
+const _RW_9983 = "('IN REGENT X,VIGOR,HTGR,CON = ',4F10.4)"
+const _RW_9984 = "('IN REGENT 9984 FORMAT',4(F10.4,2X))"
+const _RW_9984E = "('IN REGENT 9984 FORMAT',5(F10.4,2X))"
+const _RW_9985 = "('IN REGENT 9985 FORMAT',3(F10.4,2X),2I7)"
+const _RW_9987 = "('IN REGENT, I=',I4,',  ISPC=',I3,'  CUR HT=',F7.2,',  HT INC=',F7.4,',  NEW HT=',F7.2,',  CUR DBH=',F10.5,',  DBH INC=',F7.4)"
+const _RW_9990 = "('IN REGENT X,VIGOR,EDH = ',3F10.4)"
+const _HTGRR = "('IN REGENT HTGR,HTGRR,CON = ',3F10.4)"
+const _EDHRH = "('IN REGENT I,ISPC,EDH,RHCON = ',2I5,2F10.4)"
+rg_head(s, ::Union{SoutheastAlaska,BlueMountains,CentralCalifornia,CentralRockies,EastCascades,Olympic,OregonCoast,SouthCentralOregon,Utah,WestCascades,
+                   PacificNorthwest,WestSierra}, ba::Float32, relden::Float32) = rpt(s, _RG_9980, dbg_icyc(s))
+"The line of a record at the end of its turn (cr/regent.f:437 and the others)."
+function rw_end!(s, i, h = s.trees.height[i])
+    t = s.trees
+    rpt(s, _RW_9987, i, Int(t.species[i]), h, t.ht_growth[i], h + t.ht_growth[i], t.dbh[i], t.diam_growth[i])
+end
+"The line of a calibration record (FORMAT 9991; `rd` what the variant prints as RELDEN)."
+rw_cal!(s, i, sp, h, rd, edh, term; pct = _rg_past(s)[2][i]) = rpt(s, _RG_9001, _nplt(s), i, sp, h, s.trees.dbh[i], Int(s.trees.crown_pct[i]), pct, rd, _rhcon(s, sp), edh, term)
+_rhcon(s, sp) = s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0 ? s.control.regh_cor2[sp] : 1f0
+
+# REGENT works through the species in turn, the port often through one list of records. These lines stand at the head of a species that has records, also
+# when none of them is small: `_rg_sp!(f, s, last, sp, args...)` calls f(s, q, args...) for each such species after `last` up to `sp`, and returns `sp`.
+function _rg_sp!(f::F, s, last::Int, sp::Int, args...) where {F}
+    t = s.trees
+    for q in last+1:sp; any(i -> Int(t.species[i]) == q, 1:t.n) && f(s, q, args...); end
+    return sp
+end
+
+# cr/regent.f
+const _CR_MPCC = (2, 2, 1, 2, 2, 2, 1, 1, 4, 4, 3, 4, 4, 4, 4, 4, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4)
+function cr_rg_species!(s, sp::Int)                                    # 9981 and, before the first cycle, 9988
+    sd = s.coef.species; lo = sd[:site_lo][sp]; hi = sd[:site_hi][sp]; site = s.plot.sp_site_index[sp]
+    si = min(site, hi); si <= lo && (si = lo + 0.5f0); rel = (si - lo) / (hi - lo)
+    rpt(s, _RW_9981, si, rel, rel * 100f0, sp, _CR_MPCC[sp], site / (15f0 - 4f0 * rel) * sd[:st_htadj][sp])
+end
+"The lines of one record or copy, before it is grown; the arguments as REGENT's variables hold them."
+function cr_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, rsimod, pothtg, pctred, con, xrhgro, xrdgro, scale, wk4, zzran, htgk, xmn, xmx, brk, bark, ivf, ax, bx, htg)
+    t = s.trees
+    if !lskiph
+        if sp == 20 || sp == 28
+            ag1 = max(t.birth_age[i], 5f0); htgr = (26.9825f0 * fpow(ag1 + 10f0, 1.1752f0) - 26.9825f0 * fpow(ag1, 1.1752f0)) / (2.54f0 * 12f0) * rsimod * con * 0.75f0
+        else
+            x = Float32(t.crown_pct[i]) / 100f0; vigor = min(150f0 * fpow(x, 3f0) * fexp(-6f0 * x) + 0.3f0, 1f0); ivf && (vigor = 1f0 - (1f0 - vigor) / 3f0)
+            htgr = pothtg * pctred * vigor * con
+            rptl(s, "POTHTG,PCTRED,VIGOR,CON,X,HTGR= ", pothtg, pctred, vigor, con, x, htgr)
+        end
+        rpt(s, _RW_9984E, htgr, zzran, xrhgro, scale, wk4)
+        xwt = d <= xmn || lestb ? 0f0 : (d - xmn) / (xmx - xmn)
+        rpt(s, _RW_9985, xwt, (htgr + zzran * 0.2f0) * xrhgro * scale * wk4, htgk, i, k)
+    end
+    hk = h + htg
+    (d >= brk || hk <= 4.5f0 || sp == 13 || sp == 36 || ivf) && return
+    dk = max((bx / (flog(hk - 4.5f0) - ax)) - 1f0, 0.1f0); dkk = h <= 4.5f0 ? d : (bx / (flog(h - 4.5f0) - ax)) - 1f0
+    rpt(s, _RG_9986, ax, bx, sp, hk, bark, xrdgro, dk, dkk)
+    return
+end
+"The same for a record that ESTAB made (REGENT(.TRUE.,ITRNIN)): WK4 = HTIMLT, HTG(K) = 0."
+function cr_rg_estab!(s, i, sp, d, h, lskiph, pctred, scale, zzran, bark, htg)
+    sd = s.coef.species; c = s.calib; lo = sd[:site_lo][sp]; hi = sd[:site_hi][sp]; site = s.plot.sp_site_index[sp]; yr = Int(current_cycle_year(s))
+    si = min(site, hi); si <= lo && (si = lo + 0.5f0); rel = (si - lo) / (hi - lo)
+    cr_rg_tree!(s, i, i, sp, d, h, true, lskiph, 0.5f0 * (1f0 + rel), site / (15f0 - 4f0 * rel) * sd[:st_htadj][sp], pctred, fexp(c.htg_cor_small[sp]), active_multiplier(s.control, :regh, sp, yr),
+        active_multiplier(s.control, :regd, sp, yr), scale, s.trees.htimlt[i], zzran, 0f0, 0f0, 1f0, sd[:st_break][sp], bark, sp in _CR_IVFLAG,
+        c.ht_dbh_iabflg[sp] == 0 ? c.ht_dbh_aa[sp] : sd[:ht1][sp], sd[:ht2][sp], htg)
+end
+"Line 9990 of the calibration (cr/regent.f:552): X = the crown ratio, its VIGOR and EDH."
+function rw_vigor!(s, i, cut::Bool, edh)
+    x = Float32(s.trees.crown_pct[i]) / 100f0; v = min(150f0 * fpow(x, 3f0) * fexp(-6f0 * x) + 0.3f0, 1f0)
+    rpt(s, _RW_9990, x, cut ? 1f0 - (1f0 - v) / 3f0 : v, edh)
+end
+
+# The line that closes REGENT's calibration stands after its two rows of the report (mr_calibration_htg!); IE, EM, KT, TT, NC, BC and ON have none.
+_rg_9995(v) = !(v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa Teton || v isa Klamath || v isa BritishColumbia || v isa Ontario)
+rg_lstart_end!(s) = _rg_9995(s.variant) && dbg(s, "REGENT") && rpt(s, _RG_9995, dbg_icyc(s))
+
+# RELDM1 and PCT as REGENT's calibration prints them: what the backdating DENSE of CRATET left, live and dead (dense.f:239-262).
+function rg_density_now!(s)
+    t = s.trees; n = t.n; t.n = n + t.ndead; _mrep(s).e[:rg_now] = stand_ccf(s); t.n = n
+end
+function rg_density_past!(s)
+    c = s.control; past = s.plot.relative_density; now = _mrep(s).e[:rg_now]::Float32
+    rat = (c.growth_finth > 0f0 ? c.growth_finth : 5f0) / (c.growth_fint > 0f0 ? c.growth_fint : 10f0)
+    _mrep(s).e[:rg_past] = (_lbkden(s) ? (now - past) * rat + past : now, s.trees.crown_ratio[1:s.trees.n])
+end
+_rg_past(s) = _mrep(s).e[:rg_past]::Tuple{Float32,Vector{Float32}}
+
+# ut/regent.f
+const _UT_9983 = "('IN REGENT X,VIGOR,HTGR,CON,POTHTG = ',5F10.4)"
+const _UT_9988 = "('IN REGENT SI,RELSI,X,ISPC,J = ',F7.2,F10.3,F10.4,2I6)"
+function _site_rel(s, sp)
+    sd = s.coef.species; lo = sd[:site_lo][sp]; hi = sd[:site_hi][sp]
+    si = min(s.plot.sp_site_index[sp], hi); si <= lo && (si = lo + 0.5f0)
+    return si, (si - lo) / (hi - lo)
+end
+function ut_rg_species!(s, sp::Int, lstart::Bool)
+    si, rel = _site_rel(s, sp)
+    lstart ? rpt(s, _UT_9988, si, rel, rel * 100f0, sp, Int(s.trees.species[s.trees.n])) :    # J has no value in UT; in every run the memory held the last record's species
+             rpt(s, "('IN REGENT SI,RELSI,X,ISPC = ',F7.2,F10.3,F10.4,I6,F10.3)", si, rel, rel * 100f0, sp)
+end
+_rg_vigor(icr) = (x = Float32(icr) / 100f0; min(150f0 * fpow(x, 3f0) * fexp(-6f0 * x) + 0.3f0, 1f0))
+_ut_cut(sp) = 11 <= sp <= 17 || sp == 24
+"The lines of one record or copy; HTG(K) before and after the turn in `htgk` and `htg`. X and VIGOR of an aspen are the species' X and the VIGOR of an earlier record."
+function ut_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pctred, con, xrhgro, xrdgro, scale, wk4, zzran, htgk, bark, htg)
+    t = s.trees; c = s.calib; sd = s.coef.species; e = _mrep(s).e; sj = s.plot.sp_site_index[sp]; m = sp == 20 || sp == 21
+    if !lskiph
+        si, rel = _site_rel(s, sp)
+        if sp == 6
+            if k == i
+                rptl(s, "IN HTGF, CALLING FINDAG I= ", i); dbg_findag(s, s.variant, i, sp, d, 0f0, h)
+            end
+            age = lestb ? t.birth_age[i] : fpow(h * 2.54f0 * 12f0 / 26.9825f0, 1f0 / 1.1752f0)
+            pot = (26.9825f0 * fpow(age + 10f0, 1.1752f0) - 26.9825f0 * fpow(age, 1.1752f0)) / (2.54f0 * 12f0) * (0.5f0 * (1f0 + rel)) * con * 0.75f0
+            x = rel * 100f0; htgr = pot; vigor = get(e, :ut_vigor, 0f0)
+        else
+            pot = _ut_rg_conifer(sp) ? sj / 5f0 : (sj / 5f0) * (sj * 1.5f0 - h) / (sj * 1.5f0) * 0.83f0
+            x = Float32(t.crown_pct[i]) / 100f0; vigor = _rg_vigor(t.crown_pct[i]); _ut_cut(sp) && (vigor = 1f0 - (1f0 - vigor) / 3f0)
+            htgr = pot * pctred * vigor * con; e[:ut_vigor] = vigor
+        end
+        rpt(s, _UT_9983, x, vigor, htgr, con, pot); rpt(s, _RW_9984E, htgr, zzran, xrhgro, scale, wk4)
+        w = 17 <= sp <= 19 || sp == 22; h1 = w ? (htgr + zzran * 0.2f0) * xrhgro * scale * wk4 : (htgr + zzran * 0.1f0) * xrhgro * scale
+        xwt = d <= UT_RG_XMIN[sp] || lestb ? 0f0 : (d - UT_RG_XMIN[sp]) / (UT_RG_XMAX[sp] - UT_RG_XMIN[sp])
+        rpt(s, _RW_9985, xwt, h1, htgk, i, k)
+    end
+    hk = h + htg
+    (d >= UT_RG_BREAK[sp] || hk <= 4.5f0) && return
+    lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp])
+    if sp == 10
+        dk = (hk - 8.31485f0 + 0.59200f0 * 7f0) / 3.03659f0; dkk = h < 4.5f0 ? d : (h - 8.31485f0 + 0.59200f0 * 7f0) / 3.03659f0
+    elseif _ut_cut(sp)
+        dk = max((hk - 4.5f0) * 10f0 / (sj - 4.5f0), 0.1f0); dkk = h < 4.5f0 ? d : max((h - 4.5f0) * 10f0 / (sj - 4.5f0), 0.1f0)
+    elseif m
+        dkk = 3.1020f0 + 0.0210f0 * h; dkk < 0f0 && (dkk = d); dk = 3.1020f0 + 0.0210f0 * hk; dk < dkk && (dk = dkk + 0.01f0)
+        rptl(s, "I,ISPC,DBH,H,HK,DK,DKK,CRCODE,", "= ", i, sp, t.dbh[i], h, hk, dk, dkk, Float32(_rg_icr(s, i, k)) / 10f0)
+        if !lh || ib == 1
+            p2, p3, p4 = sp == 20 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0); h3 = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3f0, p4))
+            inv(x) = x >= h3 ? curtis_arney_dbh(x - 4.5f0, p2, p3, p4) : ((x - 4.51f0) * 2.7f0) / (4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3f0, p4)) - 4.51f0) + 0.3f0
+            dk = inv(hk); dkk = h <= 4.5f0 ? d : inv(h)
+            rptl(s, "INV EQN DUBBING ISPC,H,HK,DK,", "DKK= ", sp, h, hk, dk, dkk); rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, lh, ib)
+        end
+    else
+        ax = ib == 1 ? sd[:ht1][sp] : c.ht_dbh_aa[sp]; bx = sd[:ht2][sp]
+        dk = max(bx / (flog(hk - 4.5f0) - ax) - 1f0, 0.1f0); dkk = h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0
+        rpt(s, _RG_9986, ax, bx, sp, hk, bark, xrdgro, dk, dkk)
+    end
+    lestb && return
+    m && (h < 4.5f0 && (dkk = d); rptl(s, "BARK,XRDGRO= ", bark, xrdgro))
+    if !m
+        if dk < 0f0 || dkk < 0f0; dg = htg * 0.2f0 * bark * xrdgro; dk = d + dg
+        else dg = (dk - dkk) * bark * xrdgro
+        end
+        return rptl(s, "K,DK,DKK,DG= ", k, dk, dkk, dg)
+    end
+    rw_hardwood!(s, k, d, dk, dkk, htg, bark, xrdgro, UT_RG_DGMAX[sp] * scale, lh, ib)
+    return
+end
+dbg_findag(s, v, args...; kw...) = nothing                              # until debug_findag.jl brings its own
+
+# ICR(K) of a copy is what its slot held before TRIPLE fills it.
+_rg_icr(s, i, k) = k == i ? Int(s.trees.crown_pct[i]) : Int(s.trees.stale_icr[k])
+"DK and DKK where the inventory equation replaces them (bm/regent.f:522-533 and the others)."
+function rw_inv!(s, sp, h, hk, dk, dkk)
+    rptl(s, "INV EQN DUBBING IFOR,ISPC,H,HK,DK,", "DKK= ", Int(s.plot.forest_idx), sp, h, hk, dk, dkk)
+    rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, s.control.ht_drag_sp[sp], Int(s.calib.ht_dbh_iabflg[sp]))
+end
+
+# bm/regent.f
+"SMHTGF and the two lines after its call; the calibration has only SMHTGF's own."
+function bm_smhtgf_trace!(s, sp, h, call::Bool)
+    si = s.plot.sp_site_index[sp]; g = bm_smhtgf(sp, si, h, 10f0)
+    rptl(s, " LEAVING SMHTGF, ICYC,I,HHT,DTIME,SI= ", dbg_icyc(s), sp, g, 10f0, sp == 6 ? clamp(si, 5.5f0, 75f0) : si)
+    call && (rptl(s, "SMHTGF-ICYC,ISPC,H,TEMT,POTHTG= "); rptl(s, dbg_icyc(s), sp, h, 10f0, g))
+    return g
+end
+function bm_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pctred, vigor, con, xrhgro, xrdgro, scale, fint, zzran, htgr, h1, htgk, pccf, bark, htg)
+    t = s.trees; c = s.calib; site = s.plot.sp_site_index[sp]; hw = sp in (13, 14, 16, 18)
+    if !lskiph
+        if sp == 15; lestb || dbg_findag(s, s.variant, i, sp, d, 0f0, h)
+        else
+            sp == 12 || bm_smhtgf_trace!(s, sp, h, true)
+            rpt(s, _RW_9983, Float32(t.crown_pct[i]) / 100f0, vigor, htgr, con)
+        end
+        rpt(s, _RW_9984, htgr, zzran, xrhgro, scale)
+        xwt = d <= BM_RG_XMIN[sp] || lestb ? 0f0 : (d - BM_RG_XMIN[sp]) / (BM_RG_XMAX[sp] - BM_RG_XMIN[sp])
+        rpt(s, _RW_9985, xwt, h1, htgk, i, k)
+    end
+    hk = h + htg
+    (d >= (sp == 6 ? 99f0 : 3f0) || hk <= 4.5f0) && return
+    lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); icr = Float32(_rg_icr(s, i, k))
+    if sp == 6
+        dk = max((hk - 4.5f0) * 10f0 / (site - 4.5f0), 0.1f0); dkk = h < 4.5f0 ? d : max((h - 4.5f0) * 10f0 / (site - 4.5f0), 0.1f0)
+    elseif sp == 11
+        tp = clamp(pccf, 25f0, 300f0); f(l) = 0.000231f0*l*icr - 0.00005f0*l*tp + 0.001711f0*icr + 0.17023f0*l + 0.3f0
+        dkk = f(h - 4.5f0); dk = f(hk - 4.5f0)
+        rptl(s, "SMDGF CALL PARMS- ,I,ISPC,H,CR,", "TPCCF,DKK= ", i, sp, h, icr, tp, dkk); rptl(s, "SMDGF CALL PARMS- ,I,ISPC,HK,CR,", "PCCF(IPCCF),DKK= ", i, sp, hk, icr, pccf, dk)
+    elseif hw || sp in (7, 10, 17)
+        dk, dkk = _bm_calibrated_dk_dkk(s, sp, d, h, hk)
+        hw && rptl(s, "I,INDX,DBH,H,HK,DK,DKK,CRCODE,DDUM=      ", i, sp < 15 ? sp - 12 : 3, t.dbh[i], h, hk, dk, dkk, icr / 10f0, lestb || s.plot.managed == 1 ? 1f0 : 0f0)
+    else
+        ax = ib == 1 ? BM_BLK_HT1[sp] : c.ht_dbh_aa[sp]; bx = BM_BLK_HT2[sp]
+        dk = bx / (flog(hk - 4.5f0) - ax) - 1f0; dkk = h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0
+        rpt(s, _RG_9986, ax, bx, sp, hk, bark, xrdgro, dk, dkk)
+    end
+    if !(sp in (6, 11, 12, 15)) && (!lh || ib == 1)
+        fi = Int(s.plot.forest_idx); dk = bm_htdbh(fi, sp, hk); dkk = h <= 4.5f0 ? d : bm_htdbh(fi, sp, h)
+        rw_inv!(s, sp, h, hk, dk, dkk)
+    end
+    lestb && return
+    h < 4.5f0 && (dkk = d)
+    rptl(s, "BARK,XRDGRO= ", bark, xrdgro)
+    hw && rw_hardwood!(s, k, d, dk, dkk, htg, bark, xrdgro, BM_RG_DGMAX[sp] * scale, lh, ib)
+    return
+end
+"The three lines of the species with a linear height-diameter equation (bm/regent.f:577-592, so/regent.f)."
+function rw_hardwood!(s, k, d, dk, dkk, htg, bark, xrdgro, dgmx, lh, ib)
+    if dk < 0f0 || dkk < 0f0; dg = htg * 0.2f0 * bark * xrdgro; dk = d + dg
+    else dg = (dk - dkk) * bark * xrdgro
+    end
+    rptl(s, "K,DK,DKK,DG,BARK,XRDGRO= ", k, dk, dkk, dg, bark, xrdgro)
+    lh && ib == 0 && (dg = 0.1f0 * htg * xrdgro)
+    dg < 0f0 && (dg = 0.1f0)
+    rptl(s, "HARDWOOD EQU DG(K),DGMX,LHTDRG= "); rptl(s, min(dg, dgmx), dgmx, lh)
+end
+
+# ec/regent.f
+ec_smhtgf_trace!(s, sp, g) = rptl(s, " LEAVING SMHTGF, ICYC,ISPC,HHT,DTIME,SI= ", dbg_icyc(s), sp, g, 10f0, s.plot.sp_site_index[sp])
+ec_rg_end!(s, i, sp, h, hg, d, dg) = rpt(s, _RW_9987, i, sp, h, hg, h + hg, d, dg)          # inside the loop over the copies, before DGBND
+function ec_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pot, vigor, htgr, con, xrhgro, xrdgro, scale, wk4, zzran, h1, htgk, bark, htg)
+    t = s.trees; c = s.calib; lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); sd = s.coef.species
+    if !lskiph
+        rptl(s, "ABIRTH(I)= ", t.birth_age[i]); ec_smhtgf_trace!(s, sp, pot)
+        rpt(s, _RW_9983, Float32(t.crown_pct[i]) / 100f0, vigor, htgr, con); rpt(s, _RW_9984E, htgr, zzran, xrhgro, scale, wk4)
+        xwt = d <= EC_RG_XMIN[sp] || lestb ? 0f0 : (d - EC_RG_XMIN[sp]) / (EC_RG_XMAX[sp] - EC_RG_XMIN[sp])
+        rpt(s, _RW_9985, xwt, h1, htgk, i, k)
+    end
+    hk = h + htg
+    (d >= 3f0 || hk <= 4.5f0) && return
+    dk, dkk = _ec_form_dk_dkk(s, sp, d, h, hk)
+    if sp in EC_HT_WCFORM; rptl(s, "I,ISPC,DBH,H,HK,DKK,DK= ", i, sp, t.dbh[i], h, hk, dkk, dk)
+    elseif sp != 10; rpt(s, _RG_9986, ib == 1 ? sd[:ht1][sp] : c.ht_dbh_aa[sp], sd[:ht2][sp], sp, hk, bark, xrdgro, dk, dkk)
+    end
+    if !lh || ib == 1
+        dk, dkk = _ec_regent_dk_dkk(s, ec_htdbh_ifor(s.plot), sp, d, h, hk)
+        rptl(s, "INV EQN DUBBING I,IFOR,ISPC,H,HK,DK,", "DKK= ", i, Int(s.plot.forest_idx), sp, h, hk, dk, dkk); rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, lh, ib)
+    end
+    lestb && return
+    rptl(s, "BARK,XRDGRO= ", bark, xrdgro)
+    if dk < 0f0 || dkk < 0f0; dg = htg * 0.2f0 * bark * xrdgro; dk = d + dg
+    else dg = (dk - dkk) * bark * xrdgro
+    end
+    (20 <= sp <= 30 || sp == 32) && lh && ib == 0 && (dg = 0.1f0 * htg * xrdgro)
+    dgmx = EC_RG_DGMAX[sp] * scale
+    rptl(s, "K,DKK,DK,DG,DGMX= ", k, dkk, dk, min(max(dg, 0f0), dgmx), dgmx)
+    return
+end

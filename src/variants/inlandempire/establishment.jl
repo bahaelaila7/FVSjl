@@ -3144,7 +3144,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         for bi in eachindex(book)
             if percheck
                 while pnext <= Int(bplot[bi])                                # plots pnext..this record's plot
-                    itrnin = estab_room!(s, itrnin, mxrr, esg, fint); pnext += 1
+                    itrnin = estab_room!(s, itrnin, mxrr, esg, fint; plot = pnext); pnext += 1
                 end
             end
             _ie_book_natural!(s, bk, bi) || break
@@ -3154,7 +3154,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     end
     if percheck                                                              # the trailing plots (no records) still check
         while pnext <= nplots_r
-            itrnin = estab_room!(s, itrnin, mxrr, esg, fint); pnext += 1
+            itrnin = estab_room!(s, itrnin, mxrr, esg, fint; plot = pnext); pnext += 1
         end
     end
     est.itrnin = Int32(itrnin)

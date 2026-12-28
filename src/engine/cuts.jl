@@ -136,6 +136,7 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
             # (the CWD3 of the downed portion is booked by fmscut_removal!, in record order, right after the slash)
         end
     end
+    s.control.lsprut || itrnrm_add!(s, sp)
     # ESTUMP cut log (sprouting species only, when sprouting is on). Variants whose coefficients define
     # no :is_sprouting column have no sprouters.
     (s.control.lsprut && (s.variant isa Ontario ? (sp in ON_SPROUT_SPP) :
@@ -612,6 +613,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         xtpa = rem.tpa / autoes_pre_tpa
         xcuf = autoes_pre_cuft > 0f0 ? rem.cuft / autoes_pre_cuft : 0f0
         s.estab.last_xtes = max(xtpa, xcuf)
+        dbg_any(s) && (_mrep(s).e[:esn_xtpa] = xtpa)
         s.estab.last_ontrem = rem.tpa; s.estab.last_xcuf = xcuf     # for WRD RDRDEL's ONTCUR(7) refresh (rd_rdel!)
     end
     # ONTREM(7): this cycle's removed TPA (cuts.f), read by crown.f:479's OLDPCT reset; cleared at the cycle end

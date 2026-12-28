@@ -111,7 +111,8 @@ reject) per tree — its per-tree VALUES bit-match live only once the cycle RNG 
 """
 function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float32 = 10.0f0)
     p, t, c, sd = s.plot, s.trees, s.calib, s.coef.species
-    t.n == 0 && return s
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    t.n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     cw = clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # WK4 = CLGMULT (cr/regent.f:313 ·WK4(I)); nothing ⇒ 1
     dgmax = sd[:st_dgmax]; xmaxv = sd[:st_xmax]; xminv = sd[:st_xmin]; diamv = sd[:st_diam]
     htadj = sd[:st_htadj]; brkv = sd[:st_break]; ht2v = sd[:ht2]; ht1v = sd[:ht1]
@@ -129,6 +130,8 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
     pctred = _CR_AB[1] + x*(_CR_AB[2] + x*(_CR_AB[3] + x*(_CR_AB[4] + x*(_CR_AB[5] + x*_CR_AB[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
 
+    tr && rpt(s, _RW_9982, avht, ccf, x, pctred)
+
     # REGENT is evaluated for EACH tripled record (regent.f:433-436 L-loop): a fresh ZZRAN per record,
     # central→trees, upper/lower→the tripling stash (dgU/dgL/htgU/htgL/is_small, filled here after the
     # driver's LARGE-tree pass). WITHOUT this the tripled small-tree records inherit the large-tree gemdg
@@ -142,9 +145,11 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
     # IND1 within a species is the SPESRT lineage order (post-TRIPLE: copy1, original, copy2), not storage order —
     # species_major_order, as TT/IE (a storage-order walk hands each triple member the wrong ZZRAN).
     _sp_order = species_major_order(s)
+    spl = 0                                              # the last species with its line 9981
     @inbounds for i in _sp_order
-        t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
+        tr && sp > spl && (spl = _rg_sp!(cr_rg_species!, s, spl, sp))
+        t.tpa[i] <= 0.0f0 && continue
         d = t.dbh[i]
         d >= xmaxv[sp] && continue                          # regent.f:271 D≥XMAX → skip
         h = t.height[i]
@@ -179,6 +184,9 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
                 l == 0 ? htg_large : (stash.htg_copy[i] ? (l == 1 ? htg_lgU : htg_lgL) : htg_large), s.control.sp_size_cap[sp, 4],
                 p.sp_site_index[sp], bark, ivf, false, zzran, dgmax[sp], brkv[sp], xminv[sp], xmaxv[sp],
                 diamv[sp], ax, ht2v[sp])
+            tr && cr_rg_tree!(s, i, l == 0 ? i : t.n + 2i - 2 + l, sp, d, h, false, false, rsimod, pothtg, pctred, con, active_multiplier(s.control, :regh, sp, current_cycle_year(s)),
+                active_multiplier(s.control, :regd, sp, current_cycle_year(s)), scale, (cw === nothing ? 1f0 : cw[i]), zzran,
+                l == 0 ? htg_large : (stash.htg_copy[i] ? (l == 1 ? htg_lgU : htg_lgL) : htg_large), xminv[sp], xmaxv[sp], brkv[sp], bark, ivf, ax, ht2v[sp], htg)
             # regent.f:343-346: HK=H+HTG(K)≤4.5 ⇒ DG(K)=0 and DBH(K)=D+0.001·HK set IMMEDIATELY — MORTS (SDQ0/
             # SUMDR0 on DBH, G=DG/BARK=0) and every other pre-UPDATE consumer reads the bumped DBH with a zero
             # increment. Carrying the bump as dg=0.001·HK·BARK instead left the start-of-cycle Zeide DR0 low on
@@ -202,7 +210,9 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
                 small_d && hasproperty(stash, :dbhL) && (stash.dbhL[i] = dbhk)
             end
         end
+        tr && rw_end!(s, i)
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -247,6 +257,8 @@ function cr_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     x = avht * (ccf / 100.0f0); x > 300.0f0 && (x = 300.0f0)
     pctred = _CR_AB[1] + x*(_CR_AB[2] + x*(_CR_AB[3] + x*(_CR_AB[4] + x*(_CR_AB[5] + x*_CR_AB[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr = dbg(s, "REGENT"); spl = 0
+    tr && (rg_head(s, s.variant, 0f0, 0f0); rpt(s, _RW_9982, avht, ccf, x, pctred))
     dgsd = s.control.dg_sd
     @inbounds for i in (nstart + 1):n                      # estab.f: a new record starts with DG = HTG = 0
         t.diam_growth[i] = 0f0; t.ht_growth[i] = 0f0
@@ -254,6 +266,7 @@ function cr_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     order = sort(collect((nstart + 1):n); by = i -> (Int(t.species[i]), i))   # SPESRT (esgent.f:44), I ≥ ITRNIN
     @inbounds for i in order
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
+        tr && sp > spl && (spl = _rg_sp!(cr_rg_species!, s, spl, sp))
         # regent.f:247-261 crown of the new record (before the D ≥ XMAX skip)
         cr0 = 0.89722f0 - 0.0000461f0 * _pccf(i)
         ran = 0f0
@@ -265,6 +278,7 @@ function cr_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         d >= xmaxv[sp] && continue                         # regent.f:265
         bark = cr_bratio(sd, sp, d, imodty)
         local htg::Float32
+        zzran = 0f0
         if lskiph
             htg = 0f0
         else
@@ -288,7 +302,6 @@ function cr_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                 pothtg = p.sp_site_index[sp] / (15.0f0 - 4.0f0 * relsi) * htadj[sp]
                 htgr = pothtg * pctred * vigor * con
             end
-            zzran = 0f0
             if dgsd >= 1.0f0
                 while true
                     zzran = bachlo(s.rng, 0.0f0, 1.0f0)
@@ -304,7 +317,8 @@ function cr_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             end
         end
         t.ht_growth[i] = htg
-        d >= brkv[sp] && continue                          # regent.f:342 D ≥ BKPT ⇒ no diameter assignment
+        tr && cr_rg_estab!(s, i, sp, d, h, lskiph, pctred, scale, zzran, bark, htg)
+        d >= brkv[sp] && (tr && rw_end!(s, i); continue)   # regent.f:342 D ≥ BKPT ⇒ no diameter assignment
         hk = h + htg
         local dbh::Float32, dg::Float32
         if hk <= 4.5f0
@@ -327,7 +341,9 @@ function cr_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         end
         dg = dg_bound(nothing, nothing, sp, dbh, dg, s.control.sp_size_cap)   # DGBND
         t.dbh[i] = dbh; t.diam_growth[i] = dg
+        tr && rw_end!(s, i)
     end
+    tr && (_rg_sp!(cr_rg_species!, s, spl, Int(nspecies(s.variant))); rpt(s, _RG_9995, dbg_icyc(s)))
     # esgent.f:49-65
     @inbounds for i in (nstart + 1):n
         sp = Int(t.species[i])

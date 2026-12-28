@@ -393,8 +393,9 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     dense = nothing
     if Float32(s.trees.n) > Float32(variant_maxtre(s.variant)) * 0.7f0 && ntodo > 0
         dense = _ak_dense_stats(s, st, 23)
-        escprs!(s, trunc(Int, Float32(variant_maxtre(s.variant)) * 0.4f0))
+        escprs!(s, trunc(Int, Float32(variant_maxtre(s.variant)) * 0.4f0); debug = dbg(s, "ESNUTR"))
     end
+    esn_trace_call!(s)
     nadd = ak_estab!(s, kdt; fint = fint, dense = dense)
     lone && (est.ntally = Int32(0))
     return nadd
@@ -987,7 +988,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                         regen_rpt_esgent!(s, itrnin, t.n)        # ak/esgent.f:78-80 SUMPX/SUMPI
                     end
                     rd_estb_sync!(s)                     # (FVSak links exrd.f: inert)
-                    escprs!(s, mxrr ÷ 2)
+                    escprs!(s, mxrr ÷ 2; debug = dbg(s, "ESTAB"))
                     itrnin = t.n + 1
                 end
                 excess = zeros(Float32, nofspe); sumhts = zeros(Float32, nofspe); sumesp = zeros(Float32, nofspe)
