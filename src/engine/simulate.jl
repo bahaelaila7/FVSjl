@@ -1289,14 +1289,12 @@ end
 # records (TREMOV carries OLDPCT), else grow_cycle! seeds it as before. Returns whether this variant seeds OLDPCT.
 function _seed_cycle1_oldpct!(s::StandState)::Bool
     t = s.trees; v = s.variant; cp = s.calib.cratet_pct
-    if v isa EasternMontana
-        ie_seed_backdated_oldpct!(s; bratio = em_bratio)
-    elseif v isa InlandEmpire
-        # cratet.f:513 saves the PCT of the :219 backdating DENSE, which crown_init_lstart_dead_inclusive! already
+    if v isa InlandEmpire || v isa EasternMontana
+        # cratet.f:513 (em/cratet.f:481) saves the PCT of the :219 backdating DENSE, which crown_init_lstart_dead_inclusive! already
         # built (c.cratet_pct) over CRATET's IND1-seeded RDPSRT(.FALSE.) order; ie_seed_backdated_oldpct!'s own
         # identity-seeded sort swapped every equal-DBH pair's OLDPCT (FIA 3027007010690: three tied pairs ⇒ crown
         # ICR ±1 ⇒ cycle-2 DDS ±0.0154 on 11 records).
-        length(cp) == t.n ? copyto!(t.old_crown_pct, 1, cp, 1, t.n) : ie_seed_backdated_oldpct!(s)
+        length(cp) == t.n ? copyto!(t.old_crown_pct, 1, cp, 1, t.n) : ie_seed_backdated_oldpct!(s; bratio = v isa EasternMontana ? em_bratio : nothing)
     elseif v isa Kootenai || v isa BritishColumbia
         length(cp) == t.n && copyto!(t.old_crown_pct, 1, cp, 1, t.n)
     else

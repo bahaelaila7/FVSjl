@@ -970,6 +970,8 @@ function compute_volumes_ne!(s::StandState)
             mcf, scf, bf, icdf, ibdf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
                                               cfdef, bfdef, cff0, cff1, bff0, bff1, anydef_cf, anydef_bf)
             t.defect[i] = _defect_pack(Int(t.defect[i]), icdf, ibdf)   # vols.f:461
+        else
+            mcf = (mcf - scf) + scf                        # ie/vols.f:330, :446 (PULPV): not always the same number
         end
         t.cuft_vol[i]      = tcf
         t.merch_cuft_vol[i] = mcf

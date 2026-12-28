@@ -218,7 +218,7 @@ function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year
         sp = it[1]; d = it[2]; dbhcl = _snag_dbhcl(d); k2 = (sp, dbhcl)
         mid = (mx[k2] - mn[k2]) > 20f0 ? (mx[k2] + mn[k2]) / 2f0 : 0f0
         htcl = (mid <= 0f0 || it[4] < mid) ? 1 : 2
-        r = rec[(sp, dbhcl, htcl)]
+        r = get(rec, (sp, dbhcl, htcl), nothing); r === nothing && continue      # no record for heights of 0 or less (fmsadd.f:115, :326)
         tot = r[1] + den
         r[3] = (r[3] * r[1] + it[5] * den) / tot
         r[2] = (r[2] * r[1] + d * den) / tot

@@ -187,10 +187,11 @@ function kw_wwpbin!(s::StandState, rec, kr::KeywordReader)
     return nothing
 end
 
-# The echo of bmin.f and the option's activity (OPNEW), which BMSDIT looks for each cycle of a landscape run. bmin.f prints the unit number
-# before BMINIT has set it (0); this is the number BMINIT gives.
+# The echo of bmin.f and the option's activity (OPNEW), which BMSDIT looks for each cycle of a landscape run. The unit numbers (JBMAIN, JBMTRE,
+# JBMBKP, JBMVOL) are 0 until BMINIT (bminit.f:248-252) sets them, which the first BMPPIN calls (bmppin.f:141).
 function _wwpb_bmin_echo(s, k::String, o::Int, q::WwpbOutReq)
-    f = String(s.control.keyword_file) * (".bmm", ".bmt", ".bmb", ".bmv")[o]; u = (26, 27, 28, 30)[o]
+    f = String(s.control.keyword_file) * (".bmm", ".bmt", ".bmb", ".bmv")[o]
+    l = ppe_link(s); u = l !== nothing && l.P.wwpb === nothing ? 0 : (26, 27, 28, 30)[o]
     w = ("*MAIN*", "*DETAILED TREE*", "*DETAILED BKP*", "*DETAILED VOLUME*")[o]
     ke(s, "(/1X,A8,'   THE WWPB MODEL " * w * " OUTPUT FILE: ',A,'(UNIT REFERENCE #: ',I3,')'/T13,'WILL BEGIN',' PRINTING IN DATE/CYCLE ',I4,', FOR ',I4," *
           "' YEARS USING ',I2,' YEAR INCREMENTS.')", rpad(k, 8), rpad(basename(f), 250), u, Int(q.idt), Int(q.nyears), Int(q.incr))

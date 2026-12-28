@@ -79,6 +79,8 @@ end
     for x in ("bmm", "bmb", "bml", "bmc")
         @test read(joinpath(d, "b3." * x), String) == read(joinpath(PPE_BM, "bmin", "b3." * x), String) != ""
     end
+    # The unit numbers are 0 in the BMIN of a stand that comes before the first BMPPIN block (bminit.f has not run)
+    @test [replace(rstrip(l), r" +" => " ") for l in split(r.out, '\n') if occursin("UNIT REFERENCE", l)] == rstrip.(readlines(joinpath(PPE_BM, "bmin", "b3.echo")))
     # BMPARM without the species is the mountain pine beetle (_wwpb_species!; FVS reads before the start of its arrays)
     u, v = (ppe_bm_run(joinpath(PPE_BM, "drv", "d_bkpk.key"), "d_bkpk"; edit = k -> replace(k, r"BMPARM            1\." => "BMPARM            " * x))[1] for x in ("1.", "  "))
     @test u.bml == v.bml != "" && u.bmc == v.bmc != ""
