@@ -514,6 +514,7 @@ include("io/debug_trace_cover.jl")        # DEBUG: the trace of COVER
 include("io/debug_trace_mist.jl")         # DEBUG: the trace of dwarf mistletoe
 include("io/debug_trace_rd.jl")           # DEBUG: the trace of the root disease model
 include("io/debug_trace_svs.jl")          # DEBUG: the trace of the Stand Visualization System
+include("io/debug_trace_ins.jl")          # DEBUG: the trace of the budworm and of blister rust
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")

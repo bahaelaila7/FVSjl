@@ -64,30 +64,38 @@ _bwe_p6gap!(s, w, y) = w.kw.lp[6] &&
 "BWEOB (bweob.f): the years of the next outbreak."
 function wsbwe_bweob!(s::StandState, w::WsbweState)
     c = w.com; loc = clamp(Int(w.iobloc), 1, 3); tab(i) = WSBWE_OBTABL[i, loc]
+    db = dbg(s, "BWEOB")
+    db && rptl(s, "ENTER BWEOB: NPLT=", rpad(first(s.plot.stand_id, 8), 8), " ICYC=", dbg_icyc(s), " IOBOPT=", w.iobopt, " NOBDON,NOBSCH=", w.nobdon,
+               length(w.obsched))
     if w.iobopt == 3
         if w.nobdon < length(w.obsched)
             w.nobdon += Int32(1); (w.iyrst, w.iyrend) = w.obsched[w.nobdon]
         else
             w.iyrst = w.iyrend = w.iyrecv = Int32(0)
         end
+        db && rptl(s, "IN BWEOB: IYRST,IYREND,IYRECV=", w.iyrst, w.iyrend, w.iyrecv)
     else
         (c.wobs, x) = _bwe_ran(c.wobs)
-        rng = tab(4) - tab(3)
+        rng = tab(4) - tab(3); db && rptl(s, "IN BWEOB: OBRANG=", rng)
         obint = rng < 1f0 ? (tab(1) < 1f0 ? 27.3f0 : tab(1)) : tab(3) + (rng * x)
         w.iyrst = Int32(w.iyrobl + _ifix(obint))
+        db && rptl(s, "IN BWEOB: IYRST,IYROBL,OBINT=", w.iyrst, w.iyrobl, obint)
         w.iobopt == 1 && (w.iyrend = Int32(-1)); w.iobopt == 4 && (w.iyrend = Int32(-2))
         (c.wobs, x) = _bwe_ran(c.wobs)
         if w.iobopt == 2
             rng = tab(8) - tab(7)
             w.iyrend = Int32(w.iyrst + _ifix(rng < 1f0 ? tab(5) : tab(7) + (rng * x)) - 1)
+            db && rptl(s, "IN BWEOB: OBRANG=", rng, " OBDUR,IYREND=", rng < 1f0 ? tab(5) : tab(7) + (rng * x), w.iyrend)
         end
     end
     w.iyrobl = w.iyrst
     w.iyrecv = w.iobopt == 1 ? Int32(-1) : w.iobopt == 4 ? Int32(-2) : w.iyrend + w.iyrsrc
+    db && rptl(s, "IN BWEOB: IYROBL,IYRSRC,IYRECV=", w.iyrobl, w.iyrsrc, w.iyrecv, " NEVENT=", c.nevent + 1)
     if w.iyrst > 0 && _bwe_event!(w, Int(w.iyrst), 7, 0, 1)                       # repaired: no event for "no more outbreaks"
         c.nevent > 2 && _bwe_p6gap!(s, w, Int(w.iyrst) - 1)
     end
     w.lfirst = true; c.numapp = 0; fill!(w.defyrs, 0f0); w.lowyrs = Int32(0); w.iobdur = Int32(0)
+    db && rptl(s, "EXIT BWEOB: ICYC=", dbg_icyc(s))
     return
 end
 
@@ -273,6 +281,13 @@ end
 
 "BWELIT (bwelit.f): one year of the budworm on the foliage FNEW, FOLD1, FOLD2, FREM."
 function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
+    db = dbg(s, "BWELIT"); db && rptl(s, "ENTER BWELIT: ICYC = ", dbg_icyc(s))
+    _wsbwe_bwelit!(s, w, yr, db)
+    db && rptl(s, "EXIT BWELIT: ICYC = ", dbg_icyc(s))
+    return
+end
+function _wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int, db::Bool)
+    dl_(x...) = rptl(s, x...)
     c = w.com; k = w.kw; FNEW = c.fnew; F1 = c.fold1; F2 = c.fold2; FR = c.frem; act = c.actnew; bw = c.bw; o1 = c.out1; o3 = c.out3
     old = zeros(Float32, 9, 6); pot = zeros(Float32, 9, 6); pex = zeros(Float32, 9, 6)
     ratnew = zeros(Float32, 9, 6); fedold = zeros(Float32, 9, 6); early = zeros(Float32, 9, 6)
@@ -289,22 +304,29 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
         wtn = wtn + (pot[ic, ih] * WSBWE_PHENOL[third(ic), ih])
     end
     fill!(o1, 0f0); fill!(o3, 0f0)
+    if db
+        dl_("IN BWELIT: OLDFOL=", old); dl_("IN BWELIT: POTNEW=", pot); dl_("IN BWELIT: ACTNEW=", act); dl_("IN BWELIT: TOTALN=", totaln)
+        dl_("IN BWELIT: TOTALO=", totalo); dl_("IN BWELIT: WTNFOL=", wtn)
+    end
     if totaln < 1f0 && totalo < 1f0
         ffmt(c.jowsbw, "('********   ERROR BWElit 825: yikes! both TOTALN & TOTALO < 1!')"); return
     end
     if wtn < 1f0
         ffmt(c.jowsbw, "(/,'********   WARNING: WT.D NEW FOLIAGE IN YEAR ',I4,' = ',F9.2)", yr, wtn); return
     end
-    w.lfirst && (w.eggs = WSBWE_EGGDEN * (totaln + totalo) / WSBWE_GPERM2; w.lfirst = false)
+    w.lfirst && (w.eggs = WSBWE_EGGDEN * (totaln + totalo) / WSBWE_GPERM2; w.lfirst = false; db && dl_("IN BWELIT: AT LFIRST EGGS=", w.eggs))
     c.ibudyr = min(c.ibudyr + 1, 100); c.idef[c.ibudyr, :] .= 0
     if w.iwsrc == 1 || w.iwsrc == 2
         _bwe_wea!(s, w, yr)
     else
         c.iwyr = c.iwyr == c.iyrcnt ? 1 : c.iwyr + 1
         c.days .= view(c.bwprms, 1:3, c.iwyr); c.dflush = c.bwprms[5, c.iwyr]; c.treedd = c.bwprms[6, c.iwyr]
+        db && dl_("IN BWELIT: IBUDYR=", c.ibudyr, " IWYR=", c.iwyr, " RAWS YR=", c.bwprms[11, c.iwyr], " IYRCNT=", c.iyrcnt)
     end
     totl2 = w.eggs * WSBWE_FWSURV * 1f0                                 # WCOLDW = 1
+    db && dl_("IN BWELIT: TOTL2S=", totl2)
     totl2 < 1f0 && return
+    db && dl_("IN BWELIT: POTNEW=", pot)
     for ic in 1:9, ih in 1:6                                            # --- small larvae
         pot[ic, ih] < 1f0 && continue
         potbw = totl2 * (pot[ic, ih] * WSBWE_PHENOL[third(ic), ih] / wtn)
@@ -313,6 +335,7 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
         if !done[ih]
             done[ih] = true; c.dflush = c.dflush * WSBWE_RPHEN[ih]
             synch[ih] = wsbwe_bweslp(c.dflush, WSBWE_SYNCHX, WSBWE_SYNCHY, 6)
+            db && (dl_("IN BWELIT: DFLUSH= ", c.dflush); dl_("IN BWELIT: SYNCH(IH)= ", synch[ih]))
             if synch[ih] >= 0.90f0 || synch[ih] <= 0.40f0
                 k.lp[4] && _bwe_event!(w, yr, ih, 0, synch[ih] <= 0.40f0 ? 10 : 9)
                 synch[ih] >= 0.90f0 && (c.iout6a[2] = "100"); synch[ih] <= 0.40f0 && (c.iout6a[1] = "100")
@@ -321,11 +344,19 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
         bw[ic, ih] = potbw * synch[ih] * c.wraind * c.whotf
         o3[ic, ih, 2] = o3[ic, ih, 1] - bw[ic, ih]
         x = ic >= 4 ? c.treedd : c.treedd * 1.1f0
+        if db
+            dl_("IN BWELIT: IC,IH,BW(IC,IH)=", ic, ih, bw[ic, ih]); dl_("           POTBW,SYNCH(IH)=", potbw, synch[ih])
+            dl_("           WRAIND,WHOTF=", c.wraind, c.whotf)
+            dl_("IN BWELIT: TREEDD= ", c.treedd, " A1, A2, A3, A4=", WSBWE_A1[ic, ih], WSBWE_A2[ic, ih], WSBWE_A3[ic, ih], WSBWE_A4[ic, ih])
+            ic >= 4 || dl_("IN BWELIT: X= ", x)
+        end
         shoot = WSBWE_A4[ic, ih] + (WSBWE_A1[ic, ih] / (1f0 + wsbwe_exp(WSBWE_A2[ic, ih] + (WSBWE_A3[ic, ih] * x))))
+        db && dl_("IN BWELIT: SHOOTL= ", shoot)
         pex[ic, ih] = (shoot - WSBWE_GMIN[ic, ih]) / (WSBWE_GMAX[ic, ih] - WSBWE_GMIN[ic, ih])
         act[ic, ih] = pot[ic, ih] * pex[ic, ih]
         o1[ic, ih, 10] = act[ic, ih]; o1[ic, ih, 11] = old[ic, ih]; o1[ic, ih, 1] = bw[ic, ih]
         (eat, _, _) = _bwe_die!(w, 1, ic, ih)
+        db && dl_("IN BWELIT: EATFOL.1= ", eat)
         clp = (bw[ic, ih] * WSBWE_EATEN[1, ih] / (1f0 - WSBWE_WASTEDb[1])) + eat
         if clp <= act[ic, ih]
             act[ic, ih] = act[ic, ih] - clp
@@ -344,6 +375,7 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
         o1[ic, ih, 12] = o1[ic, ih, 10] <= 0f0 ? -1f0 : 100f0 * (1f0 - (act[ic, ih] / o1[ic, ih, 10]))
         o1[ic, ih, 13] = o1[ic, ih, 11] <= 0f0 ? -1f0 : 0f0
     end
+    db && (dl_("IN BWELIT: ACTNEW= ", act); dl_("IN BWELIT: BW= ", bw))
     k.lp[1] && _bwe_p1!(w, 1, yr)
     totfn = 0f0; totfol = 0f0; bwdisp = 0f0                             # --- the dispersal of large larvae
     for ic in 1:9, ih in 1:6
@@ -354,11 +386,17 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
         totfn = totfn + (act[ic, ih] * WSBWE_DISPDR[ic]); totfol = totfol + ((act[ic, ih] + old[ic, ih]) * WSBWE_DISPDR[ic])
         clp > act[ic, ih] || continue
         bn = act[ic, ih] * (1f0 - WSBWE_WASTEDb[2]) / WSBWE_EATEN[2, ih]
-        pd = wsbwe_bweslp(bw[ic, ih] >= 1f0 ? bn / bw[ic, ih] : 1f0, WSBWE_DISPXb, WSBWE_DISPYb, 2)
+        ratio = bw[ic, ih] >= 1f0 ? bn / bw[ic, ih] : 1f0
+        pd = wsbwe_bweslp(ratio, WSBWE_DISPXb, WSBWE_DISPYb, 2)
+        if db                                                           # bwelit.f:595-606
+            dl_("IN BWELIT: RATIO= ", ratio); dl_("IN BWELIT: DISPX(2)= ", WSBWE_DISPXb); dl_("IN BWELIT: DISPY(2)= ", WSBWE_DISPYb)
+            dl_("IN BWELIT: PDISP= ", pd); dl_("IN BWELIT: RATIO= ", ratio)
+        end
         pd > 0f0 || continue
         d = bw[ic, ih] * pd; bwdisp = bwdisp + d; bw[ic, ih] = bw[ic, ih] - d; o1[ic, ih, 2] = -d
     end
     dispmr = c.hostst == 0f0 ? 1f0 : wsbwe_bweslp(c.hostst, WSBWE_DISPMX, WSBWE_DISPMY, 4)
+    db && dl_("IN BWELIT: DISPMR= ", dispmr, " HOSTST = ", c.hostst)
     for ic in 1:9, ih in 1:6                                            # --- large larvae
         ratnew[ic, ih] = 1f0; fedold[ic, ih] = 0f0; early[ic, ih] = 0f0
         pot[ic, ih] < 1f0 && continue
@@ -375,7 +413,8 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
             o1[ic, ih, 3] = din * dispmr; o3[ic, ih, 5] = o3[ic, ih, 5] + (din * dispmr)
         end
         bw[ic, ih] < 1f0 && continue
-        (_, sprdie, deadl) = _bwe_die!(w, 2, ic, ih)
+        (eat2, sprdie, deadl) = _bwe_die!(w, 2, ic, ih)
+        db && dl_("IN BWELIT: EATFOL.2= ", eat2)
         if !(bw[ic, ih] < 1f0)
             ded = ((WSBWE_DEVEL * (1f0 - sprdie) * deadl) + (WSBWE_DEVELS[clamp(k.instsp, 1, 3)] * sprdie * deadl)) * WSBWE_EATEN[2, ih] / (1f0 - WSBWE_WASTEDb[2])
             prs = deadl / (deadl + bw[ic, ih])
@@ -414,6 +453,7 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
         end
         sactn[ih] = sactn[ih] + act[ic, ih]; spotn[ih] = spotn[ih] + pot[ic, ih]
     end
+    db && (dl_("IN BWELIT: BW=", bw); dl_("IN BWELIT: SACTN=", sactn); dl_("IN BWELIT: SPOTN=", spotn))
     sumpot = 0f0; dl = 0f0
     for ih in 1:5
         d = spotn[ih] > 0f0 ? 100f0 * (spotn[ih] - sactn[ih]) / spotn[ih] : 0f0
@@ -421,6 +461,7 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
         c.idefpr && (c.idef[c.ibudyr, ih] = _s2nint(d))
         sumpot = sumpot + spotn[ih]; dl = dl + (d * spotn[ih])
     end
+    db && dl_("IN BWELIT: DEFLYR, SUMPOT=", dl, sumpot)
     c.deflyr = sumpot > 0f0 ? dl / sumpot : 0f0
     _bwe_p3!(w, yr)
     w.lowyrs = c.deflyr <= 10f0 ? w.lowyrs + Int32(1) : Int32(0)
@@ -430,7 +471,8 @@ function wsbwe_bwelit!(s::StandState, w::WsbweState, yr::Int)
         o3[ic, ih, 8] = FNEW[ic, ih]; o3[ic, ih, 9] = FNEW[ic, ih] + F1[ic, ih] + F2[ic, ih] + FR[ic, ih]
         bw[ic, ih] < 1f0 && continue
         o1[ic, ih, 1] = bw[ic, ih]
-        _bwe_die!(w, 3, ic, ih)
+        (eat3, _, _) = _bwe_die!(w, 3, ic, ih)
+        db && dl_("IN BWELIT: EATFOL.3= ", eat3)
         fq = wsbwe_bweslp(w.defyrs[ih], WSBWE_FOLWTXb, c.folwty, 4)
         ep = wsbwe_bweslp(early[ic, ih], WSBWE_EWTX, WSBWE_EWTY, 4)
         dry = (ratnew[ic, ih] * WSBWE_AVEAMT[ih] * WSBWE_ECI[1, ih]) + (fedold[ic, ih] * WSBWE_AVEAMT[ih] * WSBWE_ECI[2, ih]) +
