@@ -401,9 +401,10 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     for i in 2:40; q[i] = q[i-1] * phi; end
     # COR and HCOR on their way to their goals (dgdriv.f:186-205): FVSjl has the COR DGF used, FVS the one for the next cycle
     k = s.calib; el = ic < 1 ? 0 : iy[ic+(code >= 5)] - iy[1]; g = c[:WCI]; cor = c[:COR]; dh = c[:DIFH]
+    org = s.variant isa Union{OregonCoast,Olympic}                                                      # organon_hook_op.jl
     for i in 1:min(length(g), length(k.htg_cor_init))
         dh[i] = k.htg_cor_init[i] - g[i]
-        el > 0 && k.dg_cor_present[i] && (cor[i] = g[i] + fexp(-0.02773f0 * el) * g[i])
+        el > 0 && (k.dg_cor_present[i] || org && s.control.sp_count_tab[i, 1] != 0) && (cor[i] = g[i] + fexp(-0.02773f0 * el) * g[i])
     end
     fill!(c[:FU], 1.271f0); fill!(c[:FM], -0.14228f0); fill!(c[:FL], -1.549f0)                             # dgdriv.f, LSTART
     return
