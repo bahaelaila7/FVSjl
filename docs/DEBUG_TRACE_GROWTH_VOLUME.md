@@ -86,3 +86,5 @@ and WS and DGF of TT and OP went through that way.
   belongs there in CS, LS, NE, ON and SN.
 - FMSVOL and FMSVL2 (fire model) call NATCRS, OCFVOL or CFVOL. `dbg_fmsvol!(s, sp, d, h, xht; dead)` writes the text of that call; it belongs ahead of FMSVOL's own
   line, whenever FVSVOL or CFVOL is on. Checked call by call against live in IE, SN, UT and CR (400, 394 and 400 NATCRS calls, 7041 OCFVOL calls), not yet called.
+- REGENT, ESSUBH and ESCPRS pass their own DEBUG to HTCALC, BALMOD and FINDAG. These calls are made (src/io/debug_regen.jl, escprs!) and compared by
+  test_debug_trace_regeneration.jl.
