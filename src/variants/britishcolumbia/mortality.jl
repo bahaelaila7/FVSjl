@@ -173,10 +173,6 @@ function mortality!(s::StandState, ::BritishColumbia; fint::Float32 = 10.0f0, bo
         killed[i] = wki
         rows === nothing || dbg_bc_tree!(s, rows, i, sp, d, gsc, reldbh, ba, pr, wki, (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1, fint)
     end
-    # NEWSPRED C6 payoff: MAX-combine the DM-induced mortality (mismrt.f) from each tree's DMR into
-    # `killed` (WK2=max(WK2,PROB·rate)) — the extra kill that closes the YSM under-mortalization. Gated
-    # on _dm_effects_variant (BC included) + self-inert when no tree carries DMR. BC's spatial NEWSPRED
-    # analogue of the N-Rockies ie_dm_mortality_combine! call in each variant's mortality!.
     rows === nothing || dbg_bc_rows!(s, rows, zeros(Float32, 15))
     @label morts45
     # Climate-FVS mortality (bc/morts.f:711 CALL CLMORTS — after the base mortality, before FIXMORT / booking),
@@ -185,8 +181,8 @@ function mortality!(s::StandState, ::BritishColumbia; fint::Float32 = 10.0f0, bo
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     rows === nothing || rptl(s, "IN MORTS: RETURNED CLMORTS")
-    apply_fixmort!(s, killed, n, fint)                    # canada/bc/morts.f:844-1096
-    ie_dm_mortality_combine!(killed, s, fint, n)          # MISMRT comes after MORTS (mistoe.f:522)
+    apply_fixmort!(s, killed, n, fint)                    # bc/morts.f:716-995
+    ie_dm_mortality_combine!(killed, s, fint, n)          # GRADD's MISTOE comes after MORTS: WK2 = max(WK2, PROB·rate) from each tree's DMR (mismrt.f)
     book_snags && book_mortality_snags!(s, killed, n, fint)
     @inbounds for i in 1:n; t.tpa[i] = max(0f0, t.tpa[i] - killed[i]); end
     return s
@@ -281,7 +277,7 @@ function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Boo
     bamax = s.control.ba_max > 0f0 ? s.control.ba_max : sdimax0 * 0.5454154f0 * 0.85f0   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
     bamax <= 0f0 && (bamax = 1f0)
     icyc = Int(s.control.cycle)
-    oldfnt = fint                                   # OLDFNT=FINT at cyc1 (grincr.f:59); uniform-cycle prev=cur
+    oldfnt = morts_oldfnt(s)                        # grincr.f:60-64 OLDFNT (cycle 1: the growth measurement period; later: the previous cycle)
     # MORCON (morts.f:1004-1031): POTEN = POT(IPDG(ITYPE,IFOR)) / POT(IPDG2(ITYPE,IFOR)); a species with an SEI refit
     # (LLTDGOK) scales POTEN by V2SEICOR (becset.f / dgf.f:2058). ITYPE = BECSET's (bc_v2_bec!).
     cb = bc_v2_bec!(s)
@@ -347,10 +343,6 @@ function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Boo
         killed[i] = wki
         rows === nothing || dbg_bc_tree!(s, rows, i, sp, dd, gsc, reldbh, ba, pr, wki, (dd + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1, fint)
     end
-    # NEWSPRED C6 payoff: MAX-combine the DM-induced mortality (mismrt.f) from each tree's DMR into
-    # `killed` (WK2=max(WK2,PROB·rate)) — the extra kill that closes the YSM under-mortalization. Gated
-    # on _dm_effects_variant (BC included) + self-inert when no tree carries DMR. BC's spatial NEWSPRED
-    # analogue of the N-Rockies ie_dm_mortality_combine! call in each variant's mortality!.
     rows === nothing || dbg_bc_rows!(s, rows, BC_PMSC)
     @label morts45
     # Climate-FVS mortality (bc/morts.f:711 CALL CLMORTS — after the base mortality, before FIXMORT / booking),
@@ -359,8 +351,8 @@ function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Boo
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     rows === nothing || rptl(s, "IN MORTS: RETURNED CLMORTS")
-    apply_fixmort!(s, killed, n, fint)                    # canada/bc/morts.f:844-1096
-    ie_dm_mortality_combine!(killed, s, fint, n)          # MISMRT comes after MORTS (mistoe.f:522)
+    apply_fixmort!(s, killed, n, fint)                    # bc/morts.f:716-995
+    ie_dm_mortality_combine!(killed, s, fint, n)          # GRADD's MISTOE comes after MORTS: WK2 = max(WK2, PROB·rate) from each tree's DMR (mismrt.f)
     book_snags && book_mortality_snags!(s, killed, n, fint)
     @inbounds for i in 1:n; t.tpa[i] = max(0f0, t.tpa[i] - killed[i]); end
     return s

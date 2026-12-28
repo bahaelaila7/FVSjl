@@ -2,6 +2,7 @@
 #
 #   *_def, *_r05, *_r05nt  BRUST alone, a rust index of 0.05, the same with NOTRIPLE   ie_met  metric canker data, CANFMT
 #   *_m2 *_m3 *_m4   RUSTINDX methods 2, 3 (stands young enough not to stop FVS, brical.f:60) and 4, list-directed records
+#   *_m2fi          RUSTINDX 2 with fires: the rust index comes from the basal area before the fire
 #   *_can*           CANKDATA: inline, from a named file and from <keyword file>.can, random cankers (field 3), with PRUNE
 #   *_dev* *_stk*    DEVFACT / STOCK, which index (host,stock) arrays by the FVS species number (brin.f)
 #   *_inact2 *_prpa *_exc2 *_rib2   dated activities with blank fields ⇒ the values in force when the keyword is read
@@ -40,7 +41,7 @@ for l in eachline(joinpath(_BRT_DIR, "tables.sha256"))
 end
 
 @testset "BRUST vs the wpbr-linked strict oracle" begin
-    @test length(_BRT_CASES) == 50
+    @test length(_BRT_CASES) == 52
     d = mktempdir()
     for f in readdir(_BRT_DIR)
         (endswith(f, ".db") || endswith(f, ".can")) && cp(joinpath(_BRT_DIR, f), joinpath(d, f))

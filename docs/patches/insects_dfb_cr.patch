@@ -1,0 +1,22 @@
+--- a/dfb/dfblkdcr.f
++++ b/dfb/dfblkdcr.f
+@@ -51,7 +51,18 @@
+ C.... ARRAY WINSUC. IFVSSP CAN BE MODIFIED FOR DIFFERENT VARIANTS
+ C.... OF FVS SO THAT SPECIES MATCH BETWEEN FVS AND THE DOUGLAS-FIR
+ C.... BEETLE MODEL.
+-C.... For the variant CR the variable IFVSSP is set in DFBINCR.
++C.... DFBINCR sets it for the 11 species a CR model type had. For the 38
++C.... species of today this is IRTSPC of the root disease model
++C.... (RDBLK1CR), whose species 1-39 are those of WINSUC. Its species 40,
++C.... not a host, is OTH (30) here.
++C....               AF  CB  DF  GF  WF  MH  RC  WL  BC  LM  LP  PI
++      DATA IFVSSP /  9, 21,  3,  4, 13, 11,  6,  2, 33, 23,  7, 33,
++C....               PP  WB  SW  UJ  BS  ES  WS  AS  NC  PW  GO  AW
++     &              10, 22,  1, 26, 20,  8, 25, 19, 24, 24, 18, 29,
++C....               EM  BK  SO  PB  AJ  RM  OJ  ER  PM  PD  AZ  CI
++     &              18, 29, 29, 30, 26, 26, 26, 26, 33, 33, 33, 10,
++C....               OS  OH
++     &              17, 18 /
+ 
+       DATA PERDD  / 0.30, 0.80, 0.95, 1.00 /
+ 

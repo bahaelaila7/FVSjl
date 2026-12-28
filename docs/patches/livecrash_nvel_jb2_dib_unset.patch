@@ -1,11 +1,74 @@
 --- a/volume/NVEL/profile.f
 +++ b/volume/NVEL/profile.f
-@@ -1377,6 +1377,8 @@
+@@ -934,6 +934,8 @@
+           ELSE
+              TCVOL = CUVOL
+           ENDIF
++C         PROFILE COPIES DEX(2) TO DRCOB
++          DEX(2) = DIB
+           RETURN
+         ENDIF
+       ENDIF     
+@@ -1376,6 +1378,8 @@
+         CALL R10TAP(VOLEQ,DBHOB,HTTOT,HT2,DIB)
  
        ELSEIF(VOLEQ(4:6).EQ.'JB2' .OR. VOLEQ(4:6).EQ.'jb2') THEN
++C       R1TAP SETS DIB ONLY FOR MFLG 2, AND IT IS TESTED BELOW
++        DIB = 0.0
          IF(MFLG .EQ. 0)THEN
-+C           R1TAP RETURNS ONLY THE VOLUME HERE: DIB IS TESTED BELOW
-+            DIB = 0.0
              TOP = 0.0
              HT2 = 0.0
- c   The following function should be called for volume calc.(10/15/2015)!            
+--- a/volume/NVEL/r1tap.f
++++ b/volume/NVEL/r1tap.f
+@@ -247,9 +247,13 @@
+               I2 = 0.0
+               IF(HOVRH.LE.LPA2(NF))  I2 = 1.0
+ 
+-              D2 = DBHOB*(B1*(HOVRH-1) + B2*(HOVRH**2-1) + LPB3(NF) *
++C-- A SHORT TREE OF LARGE DBHOB HAS A NEGATIVE SQUARED DIAMETER NEAR
++C-- THE TIP: MADE SMALL POSITIVE, AS QUAN1 AND QUAN2 ABOVE.
++              QUAN1 = B1*(HOVRH-1) + B2*(HOVRH**2-1) + LPB3(NF) *
+      >             I1*(LPA1(NF) - HOVRH)**2 + LPB4(NF) * I2*(LPA2(NF) - 
+-     >             HOVRH)**2)**0.5
++     >             HOVRH)**2
++              IF(QUAN1.LE.0.0) QUAN1 = 10.0**(-10)
++              D2 = DBHOB*QUAN1**0.5
+ 
+ C          ENDIF FOR MFLAG CHECKS
+ 
+--- a/volume/NVEL/voleqdef.f
++++ b/volume/NVEL/voleqdef.f
+@@ -166,7 +166,7 @@
+       CHARACTER*10 VOLEQ
+       CHARACTER*2 FORST,VAR
+       INTEGER SPEC,ERRFLAG
+-      CHARACTER*10 EQNUM(81)
++      CHARACTER*10 EQNUM(80)
+       INTEGER FIA(38), FIRST, HALF, LAST, DONE,FORNUM,I
+ C SPECIES
+ C Balsam fir,           White fir,           Grand fir,       Subalpine fir,   Western juniper,
+@@ -188,7 +188,7 @@
+      >                     749,  998,  999/
+      
+      
+-      DATA (EQNUM(I),I=1,81)/
++      DATA (EQNUM(I),I=1,80)/
+      >'I00FW2W012','102DVEW017','I00FW2W017','I00FW2W019','102DVEW060',
+      >'102DVEW106','I00FW2W019','I00FW2W073','I00FW2W093','102DVEW090',
+      >'102DVEW090','I00FW2W119','102DVEW108','102DVEW106','I00FW2W108',
+@@ -204,13 +204,12 @@
+      >'101DVEW019','100JB2W073','102DVEW073','101DVEW073','101DVEW999',
+      >'101DVEW260','102DVEW101','I12FW2W012','I11FW2W012','I13FW2W012',
+      >'I14FW2W012','I21FW2W012','I22FW2W012','102DVEW070','101DVEW240',
+-     >'102DVEW240','102DVEW119','101DVEW119','103DVEW122','100JB2W019',
+-     >'101DVEW090'/
++     >'102DVEW240','102DVEW119','101DVEW119','103DVEW122','101DVEW090'/
+ C
+ C  SEARCH FOR VALID EQUATION NUMBER
+ C
+       IF(SPEC.EQ.9999)THEN
+-        DO I=1,81
++        DO I=1,80
+         IF(VOLEQ.EQ.EQNUM(I))THEN
+ C
+ C  FOUND VALID EQUATION NUMBER

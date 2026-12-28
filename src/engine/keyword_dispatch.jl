@@ -109,6 +109,7 @@ function set_user_forest_type!(s::StandState, ifortp::Int32)
         p.forest_type_const = true
     end
     if ifortp > 0 && !(ifortp in s.coef.forest_type_codes)
+        rpt(s, "(/' ********   WARNING, INVALID FOREST TYPE WAS INP','UT BY USER, FOREST TYPE WILL BE CALCULATED BY MODEL')")
         ifortp = Int32(0); p.forest_type_const = false
     end
     p.user_forest_type = ifortp
@@ -2512,12 +2513,6 @@ end
 # Keyword fields after the date: 2=species, 3=DBHMIN, 4=TOPD, 5=STMP, 6=FRMCLS, 7=METHC,
 # 8=SCFMIND, 9=SCFTOPD, 10=SCFSTMP. FRMCLS (field 6) and METHC (field 7) are set at read time on Control; the event
 # carries the merch standards: species + DBHMIN/TOPD/STMP/SCFMIND/SCFTOPD in params, SCFSTMP in aux.
-# ⚠️ D35 (OPEN): field 7 = METHC (cubic volume METHOD) IS dropped here. `VOLUME …5` ⇒ METHC=5 ⇒ the CS
-# DVEE/Gevorkiantz model (jl only has Clark) ⇒ up to 40% Mcuft on cst01_method5's planted stand. Wiring the
-# fix needs: (a) a per-species `Control.sp_methc` (default 6); (b) pack v[7] here — the ScheduledActivity
-# `params` tuple is already FULL (6 params + aux), so add a slot or a separate methc event; (c)
-# apply_volume_overrides! set sp_methc; (d) compute_volumes_ne! dispatch methc==5 → `r9vol_gevorkiantz`
-# (proven total cubic 0.42π·D²·H/576 + the r9vol.f board/merch polys). See DIVERGENCE_FIX_CAMPAIGN.md D35.
 # VOLUME / BFVOLUME are NOT scheduled (FVS 5d725206 "Staging #105": vbase/initre.f VOLUME ~1821-1830 / BFVOLUME
 # ~1991-2000, base/volkey.f MYACTS now only 215/216). The card always changes the merch standards when it is read —
 # `IF (LNOTBK(k)) DBHMIN(IS)=ARRAY(k)` etc., NON-BLANK fields only, every variant — and a date/cycle in field 1
@@ -2758,7 +2753,6 @@ function apply_voleqnum_overrides!(s::StandState)
         for (eq, dest) in ((cf, c.voleq_cf), (bf, c.voleq_bf))
             isempty(eq) && continue
             ok, ir = voleqnum_check(s.variant, ir, eq, known)
-            ok && _voleq_require_ported(s.variant, eq)
             for sp in sps
                 1 <= sp <= n && (dest[sp] = ok ? eq : "")
             end

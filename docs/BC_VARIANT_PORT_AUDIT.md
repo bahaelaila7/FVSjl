@@ -12,7 +12,7 @@ BC is the British Columbia variant, with 15 species. Growth, mortality, volume a
 - **Tests of its own:** `test_bc_port_live.jl`, `test_bc_db_live.jl`, `test_bc_brokentop.jl`, `test_bc_crwidth.jl`, `test_bc_dmntrd.jl`, `test_bc_dmtune.jl`, `test_bc_htdub_live.jl`, `test_bcv2sei.jl`; CFIM cases in `test/fixtures/cfim`.
 - **Items the record below calls open, now closed:** the habitat string parser (`bc_habtyp`, `becset.jl`), the version 2 growth equations (`v2_diameter_growth.jl`, `test_bcv2sei.jl`), the small-tree calibration (`regent.jl`).
 - **Still open, text report (`.out`):** FVSjl writes only the Stand Carbon Report and the root disease tables of it (`run_keyfile(...; output = :out)`). The missing part includes the metric form of the report. The rest is planned in phase 4 of [ROADMAP.md](ROADMAP.md) and is needed for certification.
-- **Also still true today:** `DMCAP 1` on stand YSM029-265 has no finite reference and stops FVSjl (FVS_SOURCE_BUGS.md, section on DMBCI and DMCAP). The insect models have no BC build of FVS to compare with. For trees with more than 50 logs, the effect of FVS's memory overwrite on root disease data is not reproduced.
+- **Also still true today:** `DMCAP 1` on stand YSM029-265 has no finite reference and stops FVSjl (FVS_SOURCE_BUGS.md, section on DMBCI and DMCAP). The insect models have no BC build of FVS to compare with. For trees with more than 50 logs FVS overwrites its own memory; FVSjl gives the volume of a build with large enough arrays.
 
 ## Port record
 

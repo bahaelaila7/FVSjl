@@ -54,7 +54,7 @@ function _kard_back!(s, rec, k::Int, isp)
         _mrep(s).e[:spbad] = true
     elseif isp < 0
         g = -isp
-        f[k] = g <= length(s.control.sp_group_names) ? _a10(s.control.sp_group_names[g]) : " "^10
+        f[k] = _a10(_namgrp(s, g))
         v[k] = Float32(isp)
     elseif isp == 0
         f[k] = _a10("ALL"); v[k] = 0f0
@@ -290,7 +290,7 @@ for (kw, code, l0, l1) in (("MCDEFECT", 215, (4312, 4320, 4313), (4332, 4340, 43
             _new!(c, code, (a[2], vals...))
             # WRITE (KARD(2)(7:10),'(I4)') IDT comes before KARD(2)(1:ILEN) is printed
             k2 = first(_a10(c.rec.fields[2]), 6) * (0 <= c.idt <= 9999 || -999 <= c.idt < 0 ? lpad(c.idt, 4) : "****")
-            n = is < 0 ? length(rstrip(c.s.control.sp_group_names[-is])) : 3
+            n = _spgrp_len(c.s, is)
             rpt(c.s, "(/1X,A8,T13,A,'; SPECIES=',A,' (CODE=',I2,'); 5 INCH TREES=',F6.2,'; 10 INCH TREES=',F6.2,'; 15 INCH TREES=',F6.2,/T13,'20 INCH TREES=',F6.2,';  25 INCH AND LARGER TREES=',F6.2)",
                 c.kw, "DATE/CYCLE= " * k2[7:10], first(k2, n), is, vals)
             return
@@ -417,7 +417,7 @@ _ech!("TCONDMLT") do c                                                   # opt 7
     _new!(c, 202, c.a[2:6]); c(7330, c.kw, c.idt, c.a[2:6])
 end
 _ech!("SCREEN") do c                                                     # opt 77: JOSCRN (blkdat.f: 6)
-    e = _mrep(c.s).e; c.p[1] && (e[:joscrn] = _ifx(c.a[1])); c(7910, c.kw, Int(get(e, :joscrn, 6)))
+    e = _mrep(c.s).e; e[:lscrn] = true; c.p[1] && (e[:joscrn] = _ifx(c.a[1])); c(7910, c.kw, Int(get(e, :joscrn, 6)))
 end
 _ech!("COMPRESS") do c                                                   # opt 78
     a2 = _dflt(c, 2, variant_maxtre(c.s.variant) ÷ 2); a3 = _dflt(c, 3, 50f0)
@@ -434,7 +434,7 @@ _ech!("CALBSTAT") do c                                                   # opt 8
     c(8510, c.kw, e[:jocalb], f, n)
 end
 _ech!(c -> _on(c) || _met(c) ? c(8720, c.kw, _ifx(c.a[1])) : c(8720, c.kw, _ifx(c.a[1]), c.a[2] > 0f0 ? _ifx(c.a[2]) : 15), "CLOSE")   # opt 85
-_ech!(c -> c(8810, c.kw), "NOSCREEN")                                    # opt 86
+_ech!(c -> (_mrep(c.s).e[:lscrn] = false; c(8810, c.kw)), "NOSCREEN")                                    # opt 86
 _ech!(c -> c(8910, c.kw), "RRIN")                                        # opt 87
 _ech!(c -> c(9977, c.kw), "ANIN")                                        # opt 99
 _ech!("FIXMORT") do c                                                    # opt 88

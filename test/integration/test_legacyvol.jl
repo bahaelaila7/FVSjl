@@ -133,7 +133,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 615
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 637
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()
@@ -174,7 +174,9 @@ function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp; tops =
         v = F.nvel_tarif(e, d, h, top); return (v.v1, v.v2, v.v4, v.v7, v.v10, v.ht1, 0f0)
     end
     it = Ref(0f0); ht = zeros(Float32, 2)
-    if fam == "beh"
+    if fam == "jb2"
+        v1, v2, v4, h1 = F.nvel_jb2_vol(e, reg, forest, d, h; board = bf, mtopp = top, stump = stump, intl = it); return (v1, v2, v4, 0f0, it[], h1, 0f0)
+    elseif fam == "beh"
         v1, v2, v4, ht[1] = F.r6_behre_vol(d, h, 0.9f0, 80, 0f0, nothing, nothing; mtopp = top, intl = it,
                                            zone = startswith(e, "632") ? 2 : 1, pnwfix = startswith(e, "628"))
     elseif fam == "ak"
@@ -201,7 +203,9 @@ function _kern_check(l)
     big = fam == "dve" || fam == "clk" || startswith(fam, "dfc"); s2 = fam == "clk" ? 0.5f0 : 1f0
     for (i, x) in enumerate(split(xs, ',')), k in (big ? (1 + (i - 1) % 4 : 4 : 38) : (1:38))
         d10 = _KD10[k]; d = Float32(d10 / 10); e = String(pre * x)
-        for h in (17, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100, 8 + d10 * 9 ÷ 10)[(d10 <= 70 ? 1 : 2):(fam == "clk" && d10 <= 90 ? 5 : 4)]
+        for h in (d10 <= 70 ? 17 : -1, fam == "jb2" ? 8 + d10 * 13 ÷ 100 : -1, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100,
+                  fam == "clk" && d10 <= 90 ? 8 + d10 * 9 ÷ 10 : -1)
+            h < 0 && continue
             for (prod01, top, bf, sp, st) in (big ? ((false, 4f0, false, false, s2), (true, d10 < 90 ? 7.6f0 : 9f0, true, true, 1f0), (true, 9f0, true, false, 1f0),
                                                      (true, 6f0, false, true, 1f0), (true, 0f0, true, true, 1f0)) : ((false, 4.5f0, false, false, 1f0), (true, 6f0, true, false, 1f0)))
                 v = _kern_row(fam, r, f, e, d, Float32(h), top, st, prod01, bf, sp); rows += 1
@@ -227,13 +231,6 @@ end
                   tops = f32(7), fclass = parse(Int, c[8]))
     w = [c[10] == "0" && q in (2, 5) ? 0x00000000 : reinterpret(UInt32, v[q] + 0f0) for q in 1:7]
     @test uppercase.(string.(w; base = 16, pad = 8)) == split(c[13])
-end
-
-@testset "Numbers without a volume to match" begin
-    @test_throws ErrorException FVSjl.r9_dvee_call(FVSjl._r9_veq("C00DVEE315"), "C00DVEE315", 5, 14f0, 70f0, true, 9f0, 4f0; bfpflg = true, spflg = true,
-                                                   live = true, bark = 0.9f0, fclass = 78)                 # honer.f:270
-    @test_throws ErrorException FVSjl._voleq_require_ported(FVSjl.InlandEmpire(), "100JB2W202")            # profile.f:1403
-    @test FVSjl._voleq_require_ported(FVSjl.InlandEmpire(), "632BEHW202") === nothing
 end
 
 # ---- FORTYP's decision tree vs vbase/fortyp.f alone (make_goldens.py SET=fortyp, fortyp_driver.f; stands as in its ft_stands) ----
