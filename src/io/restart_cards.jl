@@ -1,0 +1,124 @@
+# =============================================================================
+# restart_cards.jl — the option processor of a stand's record as keyword cards.
+#
+# FVSjl keeps the activities in containers of its own (thins, multipliers, plantings, fires, …), each filled by the handler of its keyword. To fill them
+# from a restart file the activities (IACT, IDATE, PARMS), the events (IEVNTS, IEVACT, IEVCOD) and the COMPUTE definitions are written as the cards that make
+# them, and go through the same handlers. What the handlers stored in the activity list is then checked against the record (`_check_cards`).
+# =============================================================================
+
+# ── expressions: the codes of IEVCOD back to the text of an expression ──
+const _EVCODES = Ref{Union{Nothing,Dict{Int,String}}}(nothing)
+function _ev_codes()
+    _EVCODES[] === nothing || return _EVCODES[]::Dict{Int,String}
+    nm = _ev_names(); d = Dict{Int,String}()
+    for (k, v) in sort!(collect(nm); by = x -> (length(x[1]), x[1]), rev = true); v < 17 || (d[v] = k); end
+    return _EVCODES[] = d
+end
+const _EV_OPTEXT = Dict(2 => " AND ", 3 => " OR ", 4 => " EQ ", 5 => " NE ", 6 => " GT ", 7 => " GE ", 8 => " LT ", 9 => " LE ", 11 => "+", 12 => "-", 13 => "*", 14 => "/", 15 => "**")
+"A number as FVS reads it on a card or in an expression, exact when it fits in `n` characters."
+function _num(x::Float32, n::Int = 20)::String
+    isfinite(x) || return "0"
+    x == trunc(x) && abs(x) < 1f8 && return string(Int(x))
+    s = string(x); s = replace(s, "f" => "E"); length(s) <= n && !('e' in s) && return s
+    s = replace(@sprintf("%.*f", 12, x), r"0+$" => ""); (length(s) <= n && parse(Float32, s) == x) && return s
+    for d in 9:-1:1
+        s = replace(uppercase(@sprintf("%.*e", d - 1, x)), r"E([+-])0*(\d+)" => s"E\1\2"); length(s) <= n && return s
+    end
+    return first(s, n)
+end
+"The expression whose codes start at `k` (those of a list of arguments end with `PARMS`)."
+function _expr_text(c::FvsCommon, k::Int)::String
+    cod = c[:IEVCOD]; p = c[:PARMS]; nm = _ev_codes(); st = String[]
+    pop(n) = (n <= length(st) || error("restart file: the event monitor's code at $k"); a = st[end-n+1:end]; resize!(st, length(st) - n); a)
+    while (i = Int(cod[k])) != 0
+        k += 1
+        if i == 1; push!(st, "(NOT " * pop(1)[1] * ")")
+        elseif i == 16; push!(st, "(-" * pop(1)[1] * ")")
+        elseif haskey(_EV_OPTEXT, i); (a, b) = pop(2); push!(st, string("(", a, _EV_OPTEXT[i], b, ")"))
+        elseif 22 <= i <= 34; push!(st, string(nm[i], "(", pop(1)[1], ")"))
+        elseif i == 900; push!(st, "RANN")
+        elseif 500 < i < 900; push!(st, fstr(c, :CTSTV5, i - 500))
+        elseif i >= 10000; n = i % 100; push!(st, string(nm[i-n], "(", join(pop(n), ","), ")"))
+        elseif i > 1000; x = p[i-1000]; push!(st, x < 0f0 ? string("(", _num(x), ")") : _num(x))
+        else push!(st, get(nm, i, "NO"))
+        end
+    end
+    return isempty(st) ? "NO" : st[end]
+end
+"`t` in records of at most `n` characters: a trailing & joins them."
+function _wrap(t::String, n::Int = 70)::Vector{String}
+    r = String[]
+    while length(t) > n
+        i = findprev(c -> c in " ,+*(", t, n); i = something(i, n); push!(r, t[1:i] * "&"); t = t[i+1:end]
+    end
+    push!(r, t); return r
+end
+
+# ── cards ────────────────────────────────────────────────────────────
+_card(kw::AbstractString, f...) = rstrip(rpad(kw, 10) * join((lpad(x isa AbstractString ? x : x isa Integer ? string(x) : _num(Float32(x), 10), 10) for x in f)))
+const _CARD_BLOCK = Dict("ESTB" => "ESTAB", "FIRE" => "FMIN", "MIST" => "MISTOE", "RUST" => "BRUST", "RDIS" => "RDIN", "ECON" => "ECON", "CLIM" => "CLIMATE", "COVR" => "COVER", "DBS " => "DATABASE")
+
+"The parameters of activity `i` in the units of the card."
+function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
+    a = Int(c[:IACT][i, 2]); b = Int(c[:IACT][i, 3]); (a > 0 && b >= a) || return Float32[]
+    q = c[:PARMS][a:b]; k = Int(c[:IACT][i, 1]); m = met ? get(_OPLIST_METRIC_X, k, nothing) : nothing
+    m === nothing || for j in 1:min(length(q), length(m)); q[j] *= m[j]; end
+    return q
+end
+
+"The cards of activity `i`, dated `date`: (block, lines)."
+function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String}}
+    k = Int(c[:IACT][i, 1]); date = Int(c[:IDATE][i]); a = Int(c[:IACT][i, 2])
+    if k == 33
+        q = _act_prm(c, i, met); v = round(Int, q[2]) - 500; v < 1 && (v += 500)
+        e = q[3] > 0f0 ? _expr_text(c, Int(q[3])) : "0"
+        return ("", [_card("COMPUTE", date); _wrap(string(fstr(c, :CTSTV5, v), " = ", e)); "END"])
+    end
+    (ext, kw) = _oplist_key(met, k); b = get(_CARD_BLOCK, ext, ""); kw = String(strip(kw)); kw == "xSALVAGE" && (kw = "SALVAGE")
+    if a < 0                                                                        # PARMS( ): its list of arguments
+        t = _expr_text(c, -a); r = _wrap(t, 60)
+        return (b, [rpad(rpad(kw, 10) * lpad(date, 10), 20) * r[1]; r[2:end]])
+    end
+    q = _act_prm(c, i, met); f = Any[date; q]
+    if k == 216 || k == 215; f = Any[date; q[1:min(end, 6)]]                        # MCDEFECT, BFDEFECT
+    elseif k == 427; f = Any[date; q]                                               # TALLY
+    end
+    return (b, [_card(kw, f...)])
+end
+
+"The cards of all activities and events of the record; `Vector{(block, lines)}` joined into one text, each block opened once per run of activities."
+function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
+    out = String[]; open = Ref("")
+    function put(b, l)
+        if b != open[]; isempty(open[]) || push!(out, "END"); isempty(b) || push!(out, b); open[] = b; end
+        append!(out, l)
+    end
+    done() = put("", String[])
+    for i in 1:Int(val(c, :IMGL))-1; put(_act_cards(c, i, met)...); end
+    done()
+    g = 1; ng = Int(val(c, :IEVA)) - 1
+    for e in 1:Int(val(c, :IEVT))-1
+        push!(out, _card("IF", c[:IEVNTS][e, 3])); append!(out, _wrap(_expr_text(c, Int(c[:IEVNTS][e, 1])))); leg = 0
+        while g <= ng && c[:IEVACT][g, 1] == e
+            leg += 1; push!(out, leg == 1 ? "THEN" : "ALSOTRY")
+            n = Int(c[:LENAGL][g]); n > 0 && append!(out, ["AGPLABEL"; _wrap(first(fstr(c, :AGLSET, g), n))])
+            a = Int(c[:IEVACT][g, 4]); b = Int(c[:IEVACT][g, 5])
+            a > 0 && for i in a:-1:b; put(_act_cards(c, i, met)...); end
+            done(); g += 1
+        end
+        push!(out, "ENDIF")
+    end
+    return out
+end
+
+"The activities whose handler stored something else than the record has: (place, code, date, what the record has, what the handler stored)."
+function _check_cards(c::FvsCommon, s::StandState)
+    o = _opcom(s); r = Any[]; p(P, A, i) = A[i, 2] > 0 ? P[Int(A[i, 2]):Int(A[i, 3])] : Float32[]
+    ev = (Int(val(c, :IEPT))+1):size(c[:IACT], 1)
+    n = Int(val(c, :IMGL)) - 1; (o.imgl - 1 == n && o.iept == val(c, :IEPT)) || push!(r, (:count, (n, Int(val(c, :IEPT))), (o.imgl - 1, o.iept)))
+    for i in Iterators.flatten((1:min(n, o.imgl - 1), max(o.iept + 1, first(ev)):last(ev)))
+        a = p(c[:PARMS], c[:IACT], i); b = p(o.parms, o.iact, i); k = c[:IACT][i, 1]; k == 33 && (a = a[2:2]; b = b[2:2])
+        (k == o.iact[i, 1] && c[:IDATE][i] == o.idate[i] && isequal(a, b)) || push!(r, (i, Int(k), Int(c[:IDATE][i]), a, Int(o.iact[i, 1]), Int(o.idate[i]), b))
+    end
+    return r
+end

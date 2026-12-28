@@ -98,7 +98,7 @@ end
 
 # ── writer ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 "The record PUTSTD writes for the stand of `K`, stopped at `code`. The variables are in the order of the calls below: a later one may use what is there."
-function common_of(K::KeyRun, code::Int)::FvsCommon
+function common_of(K::KeyRun, code::Int; n0::Int = 0)::FvsCommon
     s = K.s::StandState; v = lowercase(variant_code(s.variant)); c = rst_init(v)
     t = s.trees; n = Int(t.n)
     # Dead trees of the inventory (IREC2 to MAXTRE) are not in the file, and FVS stops without them (dubscr.f): the record has none.
@@ -108,9 +108,9 @@ function common_of(K::KeyRun, code::Int)::FvsCommon
         x = getfield(_rst_part(K, p), g)
         x isa AbstractArray ? _rst_copy!(c[f], x, p == 't' && f !== :PHT ? n : typemax(Int)) : setval!(c, f, x)
     end
-    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, true); setval!(c, :LOAD, true)
+    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, true); ip = val(c, :IPINFO); setval!(c, :LOAD, s.estab.load && ip > 0 && ip != 5)   # esplt2.f:274
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
-    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v))
+    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, n0))
     return c
 end
 
@@ -120,6 +120,7 @@ function _w_site!(c::FvsCommon, s::StandState)
     setval!(c, :ICL5, x.ev_x.hab_icl5 == typemin(Int32) ? s.plot.habitat_code : x.ev_x.hab_icl5)
     x.ev_x.hab_kodtyp == 0 || setval!(c, :KODTYP, x.ev_x.hab_kodtyp)
     _rst_copy!(c[:IPVEC], x.ipvec)
+    s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
     setval!(c, :IFORTP, s.plot.forest_type); setval!(c, :ISZCL, s.plot.size_class); setval!(c, :ISTCL, s.plot.stocking_class); setval!(c, :ICAGE, s.plot.computed_age)
     if haskey(c, :BAAINV) && !isempty(e.inv_point_baaold); _rst_copy!(c[:BAAINV], e.inv_point_baaold); end
     return
@@ -162,9 +163,10 @@ end
 # 20*(ICYC+1) words of it.
 function _w_rows!(c::FvsCommon, K::KeyRun)
     s = K.s::StandState; x = s.control.ev_x; ic = Int(val(c, :ICYC)); m = _mrep(s); run = K.run
+    old(i) = _metric_variant(s.variant) ? _row_per_acre(m.sumrows[i]) : m.sumrows[i]
     io = reinterpret(Int32, c[:ROSUM]); put(i, j, y) = (k = 22 * (i - 1) + j; k <= length(io) && (io[k] = y); nothing)
     for i in 1:ic-1
-        r = i <= length(x.rows) && x.rows[i] !== nothing ? x.rows[i] : i <= length(m.sumrows) ? m.sumrows[i] : nothing
+        r = i <= length(x.rows) && x.rows[i] !== nothing ? x.rows[i] : i <= length(m.sumrows) ? old(i) : nothing
         r === nothing && continue
         for j in 1:22; put(i, j, _ev_iosum_row(s, r, j)); end
         c[:IOLDBA][i] = r.ba; c[:IBTCCF][i] = r.ccf; c[:IBTAVH][i] = r.topht; c[:ISDI][i] = r.sdi; c[:ISDIAT][i] = r.at_sdi
@@ -174,7 +176,7 @@ function _w_rows!(c::FvsCommon, K::KeyRun)
     r = run.row; h = run.held
     if r isa SummaryRow && ic >= 1
         for (j, y) in enumerate(_ev_iosum_cur(r)); put(ic, j, y); end
-        for i in 1:ic; q = i == ic ? r : i <= length(m.sumrows) ? m.sumrows[i] : nothing; q === nothing || (c[:BCYMAI][i] = q.mai); end
+        for i in 1:ic; q = i == ic ? r : i <= length(m.sumrows) ? old(i) : nothing; q === nothing || (c[:BCYMAI][i] = q.mai); end
     end
     h === nothing && (h = run)
     setval!(c, :MAIFLG, h.maiflg); setval!(c, :NEWSTD, h.newstd); setval!(c, :AGELST, h.agelst); setval!(c, :TOTREM, h.totrem)
@@ -296,6 +298,7 @@ end
 
 # RCON's constants; what FVSjl keeps of them itself is better, as it may have changed since (calibration).
 function _w_site_constants!(c::FvsCommon, s::StandState, v::String)
+    s.variant isa BritishColumbia && return _w_bc!(c, s)
     keep = Dict(f => copy(c[f]) for f in (:DGCON, :ATTEN, :SMCON) if haskey(c, f))
     rcon!(c, v)
     for (f, a) in keep; copyto!(c[f], a); end
