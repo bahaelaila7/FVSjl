@@ -107,9 +107,19 @@ function dbg_msbmrt!(s, wk2::Vector{Float32}, eff::Float32, t2::Float32, dlo::Fl
     return
 end
 
-"MORTS up to label 45."
+"MORTS up to label 45. With SDICAL named and MORTS not, its own lines go to a buffer that is thrown away: every pass calls SDICAL."
 function dbg_morts!(s, v, fint::Float32)
     D = dbg(s, "MORTS"); (D || dbg(s, "SDICAL")) || return
+    m = _mrep(s); io = m.out
+    D || (m.out = IOBuffer())
+    try
+        _dbg_morts!(s, v, fint, D, io)
+    finally
+        m.out = io
+    end
+    return
+end
+function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
     t = s.trees; n = t.n; p = s.plot; c = s.control; den = s.density; ic = dbg_icyc(s); yr = htg_period(v); z = c.zeide_sdi
     n == 0 && !D && return
     sn = v isa Southern; em = v isa EasternMontana; tt_ = v isa Teton; oc = v isa OregonCoast; vls = v isa Union{CentralStates,LakeStates,Northeast}
@@ -171,7 +181,7 @@ function dbg_morts!(s, v, fint::Float32)
             bmx = ipass == 0 ? dbg_bamax(s, bm0) : bm0; b10 = ba + ((bmx - ba) / bmx) * delt
             rz = 1f0 - fpow(1f0 - min((T - b10 / (0.005454154f0 * d10 * d10)) / T, 0.9999f0), 0.1f0)
         end
-        dbg_sdical!(s, 0); D || return
+        nul = _mrep(s).out; _mrep(s).out = io; dbg_sdical!(s, 0); _mrep(s).out = nul
         bamax = bm0; sx = clim_sdical_xmax(s, sx0, fint); cst = sx / 0.02483133f0
         rptl(s, "SDIMAX,CONST,BAMAX= ", sx, cst, bamax)
         v isa EastCascades && rptl(s, "SDIMAX,BAMAX= ", sx, bamax)

@@ -688,7 +688,6 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
             prev_increment = 0f0   # this growing cycle had no removal
             cc_prev = false
         end
-        dbg_grincr_sdi!(s, true)                                   # grincr.f:332-338
         s2_on && (s2a = summary2_after(s, rem, s2b))
         mr_after!(s, Float32(rem.tpa))
         # CUTS's PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1738-1741) and the post-cut SSTAGE (grincr.f:355) are

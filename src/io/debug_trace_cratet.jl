@@ -51,7 +51,7 @@ const _SO_HTT1_SP = Dict{Int,NTuple{9,Float32}}(
     32 => (5.0796, 5.0796, 5.0796, 5.1560, 5.1560, 5.1560, 5.0594, 5.0594, 5.0594))
 
 # One dubbed record: `h` = the height of the variant's last equation, ahead of the 4.5 ft floor.
-function _dbg_dub!(s, i::Int, h::Float32, ax0::Float32, bx0::Float32, ondens)
+function _dbg_dub!(s, i::Integer, h::Float32, ax0::Float32, bx0::Float32, ondens)
     v = s.variant; t = s.trees; sp = Int(t.species[i]); d = t.dbh[i]; icr = Int(t.crown_pct[i]); dead = i > t.n; ax = ax0; bx = bx0
     cal = s.control.ht_drag_sp[sp] && s.calib.ht_dbh_iabflg[sp] == 0; ifor = Int(s.plot.forest_idx)
     wyk() = fexp(ax + bx / (d + 1f0)) + 4.5f0; hw = 0f0; inv = !cal
@@ -115,6 +115,9 @@ function dbg_cratet_heights!(s, h::Vector{Float32}, ondens)
             if v isa WestSierra
                 j = Int(s.plot.forest_idx)
                 rpt(s, "('IN CRATET 9114 AHATR5,BHATR5,CHATR5 =',3F11.5)", WS_R5_A[j], WS_R5_B[j], WS_R5_C[j])
+            end
+            v isa EasternMontana && for i in recs                                                 # em/cratet.f:354
+                d = t.dbh[i]; isnan(h[i]) || d <= 0.1f0 || rpt(s, "('CRATET DUBBED HEIGHT: AX,BX,D,H=',4F8.2)", ax, bx, d, fexp(ax + bx / (d + 1f0)) + 4.5f0)
             end
             each && for i in recs; isnan(h[i]) || _dbg_dub!(s, i, h[i], ax, bx, ondens); end
             if v isa OregonCoast || v isa Olympic                                                 # op/cratet.f:761

@@ -287,7 +287,7 @@ function dbg_dense!(s, ind::AbstractVector{<:Integer}; lbkden::Bool = false, dea
                     h0 = t.height[i]; p0 = t.tpa[i]; t.dbh[i] = d; t.height[i] = hh[i]; t.tpa[i] = pi_
                     cc = _tree_ccfp(s, i); t.dbh[i] = saved[i]; t.height[i] = h0; t.tpa[i] = p0
                     rpt(s, "(' DENSE: CCFT PROB =',2F10.2)", cc, pi_); rs += cc
-                    rpt(s, "(' IN DENSE: LBKDEN,LREDO,D,REGNBK = ',2L2,2E15.7)", lbkden, redo, d, 2.999f0)
+                    rpt(s, "(' IN DENSE: LBKDEN,LREDO,D,REGNBK = ',2L2,2E15.7)", lbkden, redo, d, s.variant isa SoutheastAlaska ? 1f0 : s.variant isa CentralRockies ? 0.499f0 : 2.999f0)
                 end
             end
             relden += rs
@@ -569,11 +569,17 @@ end
 function dbg_dgf_calls!(s)
     v = s.variant
     v isa Union{InlandEmpire,EasternMontana,CentralRockies,Teton,Utah} && dbg_badist!(s, "DGF")
-    dbg(s, "SDICAL") || return
+    dbg(s, "SDICAL") || dbg(s, "SDICLS") || return
     if v isa Union{CentralRockies,Teton,Utah}
         dbg_icyc(s) > 0 && s.plot.basal_area > 0f0 && dbg_sdical!(s, 1)
     else
-        dbg_sdical!(s, v isa Union{InlandEmpire,EasternMontana} ? 0 : 2)
+        v isa Union{InlandEmpire,EasternMontana} ? dbg_sdical!(s, 0) : dbg_point_sdi!(s)
     end
+    return
+end
+"SDICAL and, for each point, SDICLS: the head of dgf.f and crown.f where the density of the points counts."
+function dbg_point_sdi!(s; dead::Bool = false)
+    dbg_sdical!(s, 2)
+    for k in 1:unsafe_trunc(Int, s.plot.pi); dbg_sdicls!(s, 0, 0f0, 500f0, 1, k); end
     return
 end
