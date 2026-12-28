@@ -380,13 +380,13 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
             lone = (st.xtes >= est.thres1 && st.xtes < est.thres2)
             if lone || st.xtes >= est.thres2
                 est.idsdat = Int32(year); est.ntally = Int32(1); fire = true
-                op_add!(s, kdt, 427, kdt, (year,))
+                esn_op_add!(s, kdt, (year,))
             end
         end
     end
     if !fire && !cancel && kdt - Int(est.idsdat) <= 19 && est.ntally > 0     # esnutr.f:298 continuation
         est.ntally += Int32(1); fire = true
-        op_add!(s, kdt, 427, kdt, (Int(est.idsdat), Int(est.ntally)))
+        esn_op_add!(s, kdt, (Int(est.idsdat), Int(est.ntally)))
     end
     if !fire && !cancel && est.lingrw                                          # esnutr.f:313 ingrowth
         if per <= 20 && esnutr_tallies_next_cycle(s, icyc)     # ak/esnutr.f:324-334 OPCSET(ICYC+1)/OPFIND(3,…)
@@ -1337,6 +1337,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
         end
     end
     tr && rptl(s, "AFTER CALL TO ESGENT-ITRN,ITRNIN= ", t.n, itrnin)
+    dbg(s, "CWCALC") && for i in itrnin:t.n; dbg_cwcalc!(s, t.species[i], t.dbh[i]); end        # ak/estab.f:2328
     if rgr isa RegenRpt                                        # ak/estab.f:2337-2428 the report section
         copyto!(rgr.tottpa, tottpa); copyto!(rgr.bestpa, bestpa); copyto!(rgr.pastpa, pastpa)
         rgr.ttottp = ttottp; rgr.tcrop1 = tcrop1; rgr.tcrop2 = tcrop2

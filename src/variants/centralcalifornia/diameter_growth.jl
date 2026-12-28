@@ -113,7 +113,6 @@ end
 
 # ca/dgf.f main body — per-tree WK2 = LN(DDS). Branches: STANDARD, TANOAK(42), RW/GS(23/50).
 function dgf!(s::StandState, ::CentralCalifornia)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)
@@ -121,7 +120,8 @@ function dgf!(s::StandState, ::CentralCalifornia)
     slope = p.slope; asp = p.aspect; cosa = fcos(asp)
     prdf = ws_point_prd_fn(s)          # ca/dgf.f:290-306 SDICAL(IWHO=2) XMAXPT + per-point SDICLS ZRD (== ws/dgf.f)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
-    D && dbg_dgf_head!(s, Float32[isp in CA_RWGS ? 0f0 : CA_DGDS[CA_MAPSPC[isp]] for isp in 1:50], point_zeide!(s)[2])
+    D && dbg_dgf_head!(s, Float32[isp in CA_RWGS ? 0f0 : CA_DGDS[CA_MAPSPC[isp]] for isp in 1:50])
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? point_zeide!(s)[2] : nothing)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue

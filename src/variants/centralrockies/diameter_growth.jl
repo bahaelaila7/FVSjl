@@ -309,6 +309,7 @@ function stag_dstag!(s::StandState)::Float32
         end
         xmax = clim_sdical_xmax(s, xmax, cycle_period_at(s.control, Int(s.control.cycle)))   # sdical.f:216 CLMAXDEN
         relsdi = xmax > 0f0 ? stdsdi / xmax : 0f0
+        dbg_any(s) && dbg_dgf_sdimax!(s)
         D && rptl(s, " STDSDI,SDIMAX,RELSDI= ", stdsdi, xmax, relsdi)
         relsdi > 0.85f0 && (relsdi = 0.85f0)
         relsdi > 0.7f0 && (dstag = 3.33333f0 * (1f0 - relsdi))
@@ -323,7 +324,6 @@ end
 # ISTAGF, SDIMAX field 7). ELEV is dead in gemdg (RDANUW=ELEV).
 # =============================================================================
 function dgf!(s::StandState, ::CentralRockies)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, sd = s.plot, s.trees, s.calib, s.coef.species
     wk2 = view(s.scratch.wk, 2, :)
     imodty = Int(s.plot.model_type)
@@ -338,6 +338,7 @@ function dgf!(s::StandState, ::CentralRockies)
     nsp    = nspecies(s.variant)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
     D && rptl(s, " ENTERING DGF CYCLE=", dbg_icyc(s))
+    dbg_any(s) && dbg_dgf_calls!(s)
     dstag  = stag_dstag!(s)                              # cr/dgf.f:108-165 (every call; HTGF reads it too)
 
     # --- BADIST (cr/badist.f): BA by dbh class -> BA-above-class (BAU), species BA (TBA) ---

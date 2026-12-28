@@ -4,7 +4,7 @@ Run from this directory:  python3 make_goldens.py [regular expression of cases]
 <case>.key, the variant first. Its trees come from <case>.tre or from the stands.db named below. The reference program:
   <v>_ins_*   FVS<v>_S, FVS with the insect models linked (../../insects_repaired/build_reference.sh)          INS=<dir>
   <v>_rust_*  FVS<v>s, FVS with the blister rust model linked (../../brust/build_oracle.sh)                   RUST=<dir>
-  ec_land_*   FVSppe, the landscape program of 2014 (../../ppe/land)                                          PPE=<program>
+  ec_land_*, ec_split_*   FVSppe, the landscape program of 2014 (../../ppe/land)                                          PPE=<program>
   bm_wwpb_*   FVSppbmp, the same with the Westwide Pine Beetle (../../wwpb_ppin)                              WWPB=<program>
   <v>_cfim    FVS<v>_cfim (../../cfim); the shared program stops at the echo of USECFIM                       CFIM=<dir>
   the others  the shared FVS<v>_up                                                                            UP=<dir>
@@ -20,7 +20,16 @@ ONLY = sys.argv[1] if len(sys.argv) > 1 else ''
 
 WK = r'(IN BWESIT: OPGET.*WK3=|IN BWESIT: bwebms WK4=.{85}).*'                 # whole work arrays, set only in part: that part
 FMD = r'(ENTERING FMPOFL .*FMD=)\*{4}'                                         # FMMAIN's FMD, never set in CR, TT and UT without a fire: 0
-def mask(t): return [re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}', '#', re.sub(FMD, r'\1   0', re.sub(WK, r'\1', l))).rstrip() for l in t.split('\n')]
+def mask(t): return [re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}', '#', re.sub(r'(HTTYPE,H,I1 =.*\S) +-?\d+ *$|(ENTERING NATCRS .*\S) +[TF] +[TF] +1 *$', r'\1\2', re.sub(FMD, r'\1   0', re.sub(WK, r'\1', l)))).rstrip() for l in t.split('\n')]
+
+def evmon(t):
+    """The lines of EVMON and OPSAME with their second lines; IEVACT(IALNK,4:5) are places in an activity store of 2000, today 4000."""
+    o = []
+    for l in t.replace('\r', '').split('\n'):
+        l = l.rstrip()
+        if re.match(r' IN (EVMON|OPSAME)', l) or (o and re.match(r' {11}(\S|$)', l) and ('MAELNK' in l or 'SLSET=' in o[-1] or
+                ('AGLSET=' in o[-1] and 'IN OPSAME' not in o[-1] and 'IALNK' not in o[-1]))): o.append(l)
+    return [re.sub(r'4:5\)=.*?ISCHDS', '4:5)= # ISCHDS', l) for l in o]
 
 def db(v, case):
     if '_rust_' in case: return f'{fix}/brust/{v}_stands.db'
@@ -30,17 +39,18 @@ def db(v, case):
 for case in sorted(f[:-4] for f in os.listdir(here) if f.endswith('.key')):
     if not re.search(ONLY, case): continue
     v, kind = case.split('_')[0], case.split('_')[1]
-    if kind in ('land', 'wwpb'):
+    if kind in ('land', 'split', 'wwpb'):
         with tempfile.TemporaryDirectory() as td:
             shutil.copy(f'{here}/{case}.key', f'{td}/e.key'); src = f'{fix}/wwpb_ppin'
-            if kind == 'land': shutil.copy(f'{fix}/ppe/land/ecpp.tre', f'{td}/e.tre')
+            if kind != 'wwpb': shutil.copy(f'{fix}/ppe/land/ecpp.tre', f'{td}/e.tre')
             else:
                 for f in [f'{src}/lpst.tre'] + [f'{src}/drv/{x}st.tre' for x in ('pp', 'dm', 'gf')]: shutil.copy(f, td)
                 shutil.copy(f'{td}/lpst.tre', f'{td}/e.tre')
             names = '\n'.join(['f95', 'f94', 'f14', 'e.key', 'e.tre', 'e.out', 'e.tls', 'e.sum', 'NULL']) + '\n'
             env = dict(os.environ, PATH=f'{fix}/ppe/land/tools:' + os.environ['PATH'])
-            subprocess.run(f"ulimit -c 0; ulimit -f 200000; timeout 100 {PPE if kind == 'land' else WWPB}", shell=True, cwd=td, input=names, text=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(f"ulimit -c 0; ulimit -f 200000; timeout 100 {WWPB if kind == 'wwpb' else PPE}", shell=True, cwd=td, input=names, text=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             t = open(f'{td}/e.out', encoding='latin1').read()
+            if kind == 'split': t = '\n'.join(evmon(t)) + '\n'
         with open(f'{here}/{case}.ref.gz', 'wb') as f:
             with gzip.GzipFile(fileobj=f, mode='wb', mtime=0, filename='') as g: g.write(t.encode('latin1'))
         print(case, t.count('\n')); continue

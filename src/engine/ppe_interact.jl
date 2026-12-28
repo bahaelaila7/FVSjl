@@ -140,7 +140,7 @@ function ppe_template_store!(P::PpeRun, s::StandState)
     P.template = deepcopy((
         lists = map(v -> v === nothing ? nothing : copy(v), _ev_containers(s)),
         conds = c.conditionals, names = c.compute_names, vars = c.compute_vars, ag = [g === nothing || isempty(g) ? c.stand_labels : g for g in c.ag_groups], lbsets = c.lbsets, labels = c.stand_labels,
-        seq = c.acts.seq, uses = x.uses, ievt = x.ievt, op = _mrep(s).op, ctstv5 = get(_mrep(s).e, :ctstv5, nothing),
+        seq = c.acts.seq, uses = x.uses, ievt = x.ievt, code = x.code, op = _mrep(s).op, ctstv5 = get(_mrep(s).e, :ctstv5, nothing),
         ffe = fs === nothing ? nothing : fs.user.acts, econ = s.econ === nothing || s.econ.calc === nothing ? nothing : s.econ.calc.events))
     return
 end
@@ -157,7 +157,7 @@ function ppe_template_load!(P::PpeRun, s::StandState)
     end
     append!(c.conditionals, tm.conds); append!(c.compute_names, tm.names); merge!(c.compute_vars, tm.vars)
     append!(c.ag_groups, tm.ag); c.lbsets = tm.lbsets; c.stand_labels = tm.labels
-    c.acts.seq = tm.seq; union!(x.uses, tm.uses); x.ievt = tm.ievt
+    c.acts.seq = tm.seq; union!(x.uses, tm.uses); x.ievt = tm.ievt; x.code = tm.code
     m = _mrep(s); m.op = tm.op; tm.ctstv5 === nothing || (m.e[:ctstv5] = tm.ctstv5)
     return tm
 end

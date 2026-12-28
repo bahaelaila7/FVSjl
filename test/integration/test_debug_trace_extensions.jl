@@ -2,7 +2,8 @@
 #   <v>_fire* ie_svs   the fire model, with a fire, treatments, salvage; the SVS files         ie_rd*    root disease
 #   <v>_mist           dwarf mistletoe (bc: the BC model)                                      ie_cover* ie_clim   COVER, Climate-FVS
 #   <v>_ins_*          the DEBUG cards of the insect blocks; the budworm by name               ie_rust_* blister rust
-#   ec_land_* bm_wwpb_*  the DEBUG cards of landscape runs and of the Westwide Pine Beetle
+#   <v>_vol_*          the volume routines in the calls of the fire model, with nothing else asked for
+#   ec_split_* the text of EVMON and OPSAME for a stand that is split (ALSOTRY)            ec_land_* bm_wwpb_*  the DEBUG cards of landscape runs and of the Westwide Pine Beetle
 # The whole main report is compared, 100 lines at a time. Goldens: test/fixtures/debug/extensions/make_goldens.py. FVS_DEBUG_EXT=<regex> runs a part.
 using Test, FVSjl, SHA
 isdefined(@__MODULE__, :ppe_norm) || include(joinpath(@__DIR__, "..", "ppe_land_tools.jl"))
@@ -13,7 +14,8 @@ const _DXT_CASES = sort([f[1:end-4] for f in readdir(_DXT_DIR) if endswith(f, ".
 const _DXT_RE = Regex(get(ENV, "FVS_DEBUG_EXT", "."))
 const _DXT_WK = r"(IN BWESIT: OPGET.*WK3=|IN BWESIT: bwebms WK4=.{85}).*"        # whole work arrays, set only in part: that part
 const _DXT_FMD = r"(ENTERING FMPOFL .*FMD=)\*{4}"                                 # FMMAIN's FMD, never set in CR, TT and UT without a fire: 0 here
-_dxt_mask(t) = [String(rstrip(replace(replace(l, _DXT_WK => s"\1", _DXT_FMD => s"\1   0"), r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}" => "#"))) for l in split(t, '\n')]
+_dxt_mask(t) = [String(rstrip(replace(replace(replace(l, _DXT_WK => s"\1", _DXT_FMD => s"\1   0"), r"(HTTYPE,H,I1 =.*\S) +-?\d+ *$" => s"\1", r"(ENTERING NATCRS .*\S) +[TF] +[TF] +1 *$" => s"\1"),   # I1 is never set (vvolume/fvsvol.f); CTKFLG and BTKFLG at VOLS' first tree are what an earlier, untraced call left
+                  r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}" => "#"))) for l in split(t, '\n')]
 _dxt_hash(a) = [bytes2hex(sha256(join(a[i:min(i + 99, end)], '\n')))[1:8] for i in 1:100:length(a)]
 
 function _dxt_run(c, v, kind)
@@ -50,11 +52,26 @@ function _dxt_land(c, v)
     end
 end
 
+# as evmon() of make_goldens.py
+function _dxt_evmon(t)
+    o = String[]
+    for l in rstrip.(split(replace(t, '\r' => ""), '\n'))
+        (occursin(r"^ IN (EVMON|OPSAME)", l) || (!isempty(o) && occursin(r"^ {11}(\S|$)", l) && (occursin("MAELNK", l) || occursin("SLSET=", o[end]) ||
+            (occursin("AGLSET=", o[end]) && !occursin("IN OPSAME", o[end]) && !occursin("IALNK", o[end]))))) && push!(o, l)
+    end
+    return [replace(l, r"4:5\)=.*?ISCHDS" => "4:5)= # ISCHDS") for l in o]
+end
+
 @testset "DEBUG text of the extensions" begin
-    @test length(_DXT_CASES) == 49
+    @test length(_DXT_CASES) == 53
     for c in _DXT_CASES
         occursin(_DXT_RE, c) || continue
         v, kind = split(c, '_')[1:2]
+        if kind == "split"
+            a = split(rstrip(read(pipeline(`gzip -dc $(joinpath(_DXT_DIR, "$c.ref.gz"))`), String)), '\n'); b = _dxt_evmon(_dxt_land(c, v))
+            @test (c, length(b), [(i, x, y) for (i, (x, y)) in enumerate(zip(a, b)) if x != y]) == (c, length(a), [])
+            continue
+        end
         if kind in ("land", "wwpb")
             a = _dxt_ppe(read(pipeline(`gzip -dc $(joinpath(_DXT_DIR, "$c.ref.gz"))`), String), c); b = _dxt_ppe(_dxt_land(c, v), c)
             c == "ec_land_econ" && for x in (a, b); filter!(l -> !occursin(_DXT_ECON, l), x); end

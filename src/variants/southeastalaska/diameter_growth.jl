@@ -61,7 +61,6 @@ end
 
 # ak/dgf.f main body — per-tree WK2 = DDS.
 function dgf!(s::StandState, ::SoutheastAlaska)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     yr = htg_period(s.variant)                # /CONTRL/ YR = 10 (ak/blkdat.f DATA YR /10.0/), not the TIMEINT cycle length
@@ -87,9 +86,8 @@ function dgf!(s::StandState, ::SoutheastAlaska)
         rpt(s, "(' ENTERING DGF  CYCLE =',I5)", dbg_icyc(s))
         rptl(s, "IN DGF,HTCON=", dbg_htcon(s)); rptl(s, "RMAI=", dbg_rmai(s), "ELEV=", p.elevation, "RELDEN=", p.relative_density)
         rpt(s, "(/11(1X,F10.5))", view(c.dg_const, 1:23)..., zeros(Float32, 23)..., AK_DGLD..., AK_DGLNCR..., AK_DGDBAL...)
-        rptl(s, "IN DGF, CALL SDICLS - POINT COUNT ", trunc(Int, p.pi))
-        for j in 1:trunc(Int, p.pi); rptl(s, " POINT ", j, " SDICZ= ", j <= length(zrd) ? zrd[j] : 0f0); end
     end
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? zrd : nothing)
     sp0 = 0; dpf2 = D ? dbg_ak_pf2(s) : 0f0
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k

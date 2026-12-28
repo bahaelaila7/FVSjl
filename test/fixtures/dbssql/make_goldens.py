@@ -11,13 +11,14 @@ Cases (<case>.key.in, @DB@ = the SN tiered stands.db, @OUT@ = the output DB), st
            cut, DBSPRSSQL fails (RCDSET 2,.TRUE.: exit code only) and the run goes on.
   sn_standin  STANDIN (its column list always ends in the ';' DBSIN_GETCMD appends, so the statement fails: no effect) and a
            TreeSQL with no StandSQL — the trees load under the default stand attributes (dbsin.f option 12 runs on its own).
+  sn_parms  a name that nothing defines in PARMS: ALGCMP enters it like a COMPUTE's, so FVS_Compute has a column for it, NULL.
 Writes tables.sha256 (SHA-256 over FVS_Compute / UserT / FVS_Summary rows, every column but CaseID; REAL
 big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-ended). test/integration/
 test_dbssql.jl hashes FVSjl alike."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
-CASES = ['sn_sql', 'sn_long', 'sn_standin']
+CASES = ['sn_sql', 'sn_long', 'sn_standin', 'sn_parms']
 TABLES = [('FVS_Compute', 'Year'), ('UserT', 'S'), ('FVS_Summary', 'Year')]
 
 def field(x):

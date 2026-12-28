@@ -111,7 +111,6 @@ end
 
 # pn/dgf.f main body — per-tree WK2 = LN(DDS). DEFAULT + RA(group 13) + RW(ISPC 17), identical to WC.
 function dgf!(s::StandState, ::PacificNorthwest)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)
@@ -120,7 +119,8 @@ function dgf!(s::StandState, ::PacificNorthwest)
     ifor = Int(p.forest_idx)
     _xmaxpt, _zrd, _ = point_zeide!(s)   # dgf.f:352-370 SDICAL + SDICLS (RW point relative density)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
-    D && dbg_dgf_head!(s, dbg_dgdsq(PN_MAPSPC, j -> PN_DGDS[j, PN_MAPDSQ[j, ifor]]), _zrd)
+    D && dbg_dgf_head!(s, dbg_dgdsq(PN_MAPSPC, j -> PN_DGDS[j, PN_MAPDSQ[j, ifor]]))
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? _zrd : nothing)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue

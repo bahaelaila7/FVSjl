@@ -137,7 +137,6 @@ end
 
 """IE `dgf!` hook — fill scratch.wk[2,i] with the DDS per live tree (ie/dgf.f main body)."""
 function dgf!(s::StandState, ::InlandEmpire)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, ctl = s.plot, s.trees, s.calib, s.control
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density
@@ -151,6 +150,7 @@ function dgf!(s::StandState, ::InlandEmpire)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     T = dbg_any(s); D = T && dbg(s, "DGF"); ord = dbg_ord(s, D)
     D && _dbg_ie_dgf_head!(s, itype, ifor)
+    T && dbg_dgf_calls!(s)
     xbal, xcr = T ? (get(dbg_statics(s), :dgf_bal, 0f0), get(dbg_statics(s), :dgf_cr, 0f0)) : (0f0, 0f0)   # BAL, CR as the last tree left them
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k

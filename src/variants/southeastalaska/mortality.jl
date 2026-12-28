@@ -21,7 +21,7 @@ const AK_DSURV = Float32[0.50,0.50,0.50,0.10,0.10,0.10,0.10,0.50,0.50,0.50,0.50,
 
 function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
-    n = t.n; n == 0 && return s
+    n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ ak/morts.f:200 GOTO 100 ⇒ FIXMORT; CLMORTS is a stub in AK (base/exclim.f)
     dens = s.density
     iyc = Int(current_cycle_year(s))
     # morts.f:192-193 PMSDIU as a fraction; morts.f:202 SDICAL(0,SDIMAX): stand BA-weighted SDIDEF, and sdical.f:203-209

@@ -163,7 +163,6 @@ end
 end
 
 function dgf!(s::StandState, ::Klamath)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)
@@ -177,8 +176,9 @@ function dgf!(s::StandState, ::Klamath)
     # the point Zeide SDI behind the redwood PRD (dgf.f:358-362). The shared point_zeide! (same as wc/pn dgf, nc/crown).
     _xmaxpt, _zrd, _ = point_zeide!(s)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
-    if D                                                       # nc/dgf.f:264, :288-301
-        _dbg_dgf_enter!(s); _dbg_dgf_points!(s, _zrd)
+    D && _dbg_dgf_enter!(s)                                    # nc/dgf.f:264, :288-301
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? _zrd : nothing)
+    if D
         rptl(s, "IN DGF,HTCON=", dbg_htcon(s), "RMAI=", p.mai_adj, "ELEV=", p.elevation, "RELDEN=", relden)
         rpt(s, "(/11(1X,F10.5))", view(c.dg_const, 1:12)..., (NC_DGDS[sp, NC_MAPDSQ[sp, ifor]] for sp in 1:12)..., NC_DGLD..., NC_DGCR..., NC_DGCRSQ...,
             NC_DGCCFA...)

@@ -375,7 +375,7 @@ function mr_display!(s, jyr::Int, ifint::Int, ioage::Int; lstart::Bool = false, 
         ffmt(io, "(/I4,'  TREES',T19,5F7.1,F8.1,F9.0,' TREES   '," * _FMT_PCT * ")", jyr, d[1:7, 3], c(:ct))
         _mr_volume_block(io, s, (4, 5, 12, 6), (:cv, :mc, :sc, :bv))
     end
-    last || dbg_fortyp!(s)                                                # disply.f:219
+    (last && !_table_off(s, 2)) || dbg_fortyp!(s)                                                # disply.f:219
     if !lstart
         dens(a) = met ? (a[1] * IN_TO_CM, a[2] / ACRE_TO_HA, a[3] * FT2PACRE_TO_M2PHA, a[4] * FT_TO_M, a[5]) : a
         push!(m.jotree, m.ontrem > 0f0 ? (2, ioage, dens(m.before), dens(m.after)) : (1, ioage, dens(m.before)))
@@ -785,7 +785,6 @@ function mr_op_crown!(s)
         op_done_all!(s, Int(current_cycle_year(s)), 2003)
     t = s.trees; live = t.n > 0 && any(i -> t.tpa[i] > 0f0, 1:t.n)         # crown.f returns first when ITRN = 0 or TPROB ≤ 0
     live && for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
-    op_done_all!(s, Int(current_cycle_year(s)), 90)
     return
 end
 # The dwarf mistletoe model (mistoe/): misdgf.f / mishgf.f at the first tree of DGDRIV / HTGF, then mistoe.f → misinf.f → mismrt.f

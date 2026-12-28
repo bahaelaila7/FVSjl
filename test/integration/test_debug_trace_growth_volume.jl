@@ -35,19 +35,6 @@ function _dgv_norm(text)
     lines = split(text, '\n'); out = String[]; first = false; i = 1
     while i <= length(lines)
         l = String(rstrip(lines[i])); i += 1
-        occursin(r"^ BFMIND= .* BFTOPD= .* BFSTMP= .* SPECIES=", l) && continue
-        if startswith(lstrip(l), "IN BADIST TOTBA")
-            while i <= length(lines) && !startswith(lines[i], " TBA BY SPECIES"); i += 1; end
-            k = 0
-            while i <= length(lines) && occursin(r"^( TBA BY SPECIES =)?( +-?\d+\.\d{4})+$", rstrip(lines[i])); k += count('.', lines[i]); i += 1; end
-            k % 11 == 0 && i <= length(lines) && isempty(strip(lines[i])) && (i += 1)
-            continue
-        end
-        if occursin("NUMBER OF RECORDS CODED AS RECENT MORTALITY", l)       # CRATET writes it after DGF's lines: also the base trace's
-            isempty(out) || !isempty(out[end]) || pop!(out)
-            i < length(lines) && occursin("SPECIES HAVE BEEN DROPPED", lines[i+1]) && (i += 4)
-            continue
-        end
         for p in _DGV_SUB; l = replace(l, p); end
         occursin("LEAVING VOLS", l) && (first = false)
         if !first && occursin("ENTERING NATCRS", l)

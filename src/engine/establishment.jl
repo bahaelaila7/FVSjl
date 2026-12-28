@@ -271,6 +271,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int; trace::Bool = true
     fvscyc = Int(s.control.cycle) + 1
     kdt = cycle_year_at(s.control, Int(s.control.cycle) + 1) - 1   # IY(ICYC+1)-1 (end of cycle)
     tr = trace && dbg(s, "ESADDT")
+    tr && dbg_sec!(s, :esnutr)
     tr && rpt(s, "('IN ESADDT: OPTS NTODO=',I2)", count(at -> !at.fired && opexpn_due(s.control, Int(at.idt), yr, yr + per, fvscyc), s.estab.addtrees))
     stem = replace(s.control.keyword_file, " " => "")
     sid  = strip(s.plot.stand_id)
@@ -2302,7 +2303,7 @@ function estab_prep_esnutr!(s::StandState)
     else
         if est.prep_ntally > 0 && kdt - Int(est.prep_idsdat) <= 19
             ntally = Int(est.prep_ntally) + 1
-            op_add!(s, kdt, 427, kdt, (Int(est.prep_idsdat), ntally))      # strp/esnutr.f:254-262
+            esn_op_add!(s, kdt, (Int(est.prep_idsdat), ntally))      # strp/esnutr.f:254-262
         else
             y1 = Int(current_cycle_year(s))
             npnats = count(a -> (a.icflag == Int32(430) || a.icflag == Int32(431)) &&

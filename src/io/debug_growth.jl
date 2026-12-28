@@ -164,19 +164,12 @@ dbg_dbh(s) = isempty(s.calib.calib_dbh) ? s.trees.dbh : s.calib.calib_dbh
 
 _dbg_dgf_enter!(s) = rpt(s, "(' ENTERING SUBROUTINE DGF  CYCLE =',I5)", dbg_icyc(s))
 _dbg_dgf_leave!(s) = rpt(s, "(' LEAVING SUBROUTINE DGF  CYCLE =',I5)", dbg_icyc(s))
-function _dbg_dgf_points!(s, zrd)
-    n = trunc(Int, s.plot.pi)
-    rptl(s, "IN DGF, CALL SDICLS - POINT COUNT ", n)
-    for k in 1:n; rptl(s, "IN DGF, POINT ", k, " SDICZ= ", k <= length(zrd) ? zrd[k] : 0f0); end
-    return
-end
 "The head of {pn,wc,op,ca,oc,ec}/dgf.f; `dgdsq` as its DGCONS leaves DGDSQ(MAXSP)."
-function dbg_dgf_head!(s, dgdsq, zrd = nothing)
+function dbg_dgf_head!(s, dgdsq)
     p = s.plot
     _dbg_dgf_enter!(s)
     rptl(s, "IN DGF,HTCON=", dbg_htcon(s), "ELEV=", p.elevation, "RELDEN=", p.relative_density)
     rpt(s, "(/11(1X,F10.5))", view(s.calib.dg_const, 1:nspecies(s.variant))..., dgdsq...)
-    zrd === nothing || _dbg_dgf_points!(s, zrd)
     return
 end
 "DGDSQ(JSPC) = DGDS(ISPDSQ,JSPC), stored by species group although the array has MAXSP entries (pn, wc, op); redwood sets its group to 0."

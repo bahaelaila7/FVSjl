@@ -34,7 +34,8 @@ end
 
 # make_goldens.py's `norm`
 const _DGB_SUB = (r"\d\d-\d\d-20\d\dS? +\d\d:\d\d:\d\d" => "DATE", r"VERSION +[0-9a-f]{8}" => "VERSION", r"VERSION ON \([0-9a-f]{8}" => "VERSION ON (",
-                  r"(VOLEQ,ERRFLAG= .*\S) +-?\d+$" => s"\1", r"(EQ I,XCHECK,X,P,RIP,FINT,WKI= +\d+) +\S+ *" => s"\1 ")
+                  r"(VOLEQ,ERRFLAG= .*\S) +-?\d+$" => s"\1", r"(EQ I,XCHECK,X,P,RIP,FINT,WKI= +\d+) +\S+ *" => s"\1 ",
+                  r"(ITODO,IDATE,IACTK,NP,PRM=(?: +\d+){4}(?: +\S+){4}) +\S+$" => s"\1")
 function _dgb_norm(text)
     out = String[]
     for x in split(text, '\n')
@@ -46,11 +47,11 @@ function _dgb_norm(text)
     return out
 end
 
-function _dgb_run(v, key)
-    d = mktempdir()
+function _dgb_run(v, key, cards = "-")
+    d = mktempdir(); x = joinpath(_DGB_DIR, "cards", cards * ".inp"); isfile(x) && cp(x, joinpath(d, basename(x)))      # what an INPFILE card names
     cp(joinpath(_DGB_FIX, "tiered", v, "stands.db"), joinpath(d, "stands.db")); write(joinpath(d, "t.key"), key)
     out = cd(() -> run_keyfile("t.key"; variant = FVSjl.variant_from_code(uppercase(v)), output = :mainout), d)
-    sum = read(joinpath(d, "t.sum"), String); rm(d; recursive = true)
+    sum = (isfile(joinpath(d, "t.sum")) ? read(joinpath(d, "t.sum"), String) : ""); rm(d; recursive = true)
     return out, sum
 end
 _dgb_hash(a) = [bytes2hex(sha256(join(a[i:min(i + 99, end)], '\n')))[1:8] for i in 1:100:length(a)]
@@ -63,7 +64,7 @@ _dgb_cases() = [String.(strip.(split(l, '|'))) for l in eachline(joinpath(_DGB_D
         isempty(only) || case in only || continue
         n += 1
         g = readlines(joinpath(_DGB_DIR, case * ".gold")); stop = endswith(g[1], "stop"); len = parse(Int, first(split(g[1])))
-        a = _dgb_norm(_dgb_run(v, _dgb_key(src, cyc, ncyc, cards, split(names)))[1])
+        a = _dgb_norm(_dgb_run(v, _dgb_key(src, cyc, ncyc, cards, split(names)), cards)[1])
         isempty(dump) || write(joinpath(dump, case * ".jl"), join(a, '\n'))
         @testset "$case" begin
             stop ? (@test length(a) > len; a = a[1:min(len, end)]) : @test length(a) == len

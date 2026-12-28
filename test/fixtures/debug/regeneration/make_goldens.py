@@ -45,8 +45,7 @@ def keyfile(c):
 
 def mask(t):
     """Dates and versions; variables FVS has not set."""
-    for a, b in ((r'\n *\n CARD NUM = +\d+; KEYWORD FIELD.*\n.*PARAMETERS ARE.*\n +COL 11.*', ''), (r'\n +FNDKEY.*', ''),
-                 (r'(\n  HTMAX) +-?\d\.\d+(E[-+]\d+)? *(?=\n)', r'\1 #'),                     # ON REGENT: HTMAX of the first record
+    for a, b in ((r'(\n  HTMAX) +-?\d\.\d+(E[-+]\d+)? *(?=\n)', r'\1 #'),                     # ON REGENT: HTMAX of the first record
                  (r'(ESTAB: IDT=)(\s+0|[3-9]\d{3}|\d{5}|-\d+|\*+);', r'\1 #;'),                # ESNUTR: IDT without a tally card
                  (r'(IN ESSUBH \(1\) DELAY=.{10,20}? N=) *-?\d+', r'\1 #'),                    # AK ESSUBH: N
                  (r'(LOOPING BY NTIMES.*ITPP=) *-?\d+', r'\1 #'),                              # AK ESTAB: ITPP of the first plot

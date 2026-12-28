@@ -199,19 +199,17 @@ const WS_HARDWOOD_5YR = Set{Int}([28,29,30,31,32,33,34,35,36,37,38,39,40,43])
 const WS_DDSMAX_SP = Set{Int}([1,2,3,5,6,7,8,11,13,18,22,24,28,29,30,31,32,33,40,42,43])
 
 # ws/dgf.f:488-545: what DGF writes before its species loop. The stagnation values (RELSDI, DSTAG) are only shown: no species uses them (see case 21).
-function _ws_dgf_head!(s::StandState)
+function _ws_dgf_stag!(s::StandState, D::Bool)
     p, t = s.plot, s.trees
-    _dbg_dgf_enter!(s)
-    rpt(s, "(' DGCON =',/,11(1X,F10.5))", view(s.calib.dg_const, 1:43)...)
-    _dbg_dgf_points!(s, point_zeide!(s)[2])
     sumd2 = sumtre = dgqmd = 0f0
     if t.n > 0
         dbh = dbg_dbh(s)
         for i in 1:t.n; sumd2 += dbh[i] * dbh[i] * t.tpa[i]; sumtre += t.tpa[i]; end
-        rptl(s, " SUMD2,SUMTRE= ", sumd2, sumtre)
+        D && rptl(s, " SUMD2,SUMTRE= ", sumd2, sumtre)
         dgqmd = sqrt(sumd2 / sumtre)
     end
     (dbg_icyc(s) > 0 && p.basal_area > 0f0) || return
+    dbg_dgf_sdimax!(s); D || return
     stdsdi = dgqmd > 0f0 ? sumtre * fpow(dgqmd / 10f0, 1.605f0) : 0f0
     sdimax = s.control.lbamax ? stand_sdimax(s) : point_zeide!(s)[3]; relsdi = sdimax > 0f0 ? stdsdi / sdimax : 0f0
     rptl(s, " STDSDI,SDIMAX,RELSDI= ", stdsdi, sdimax, relsdi)
@@ -222,7 +220,6 @@ function _ws_dgf_head!(s::StandState)
 end
 
 function dgf!(s::StandState, ::WestSierra)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)
@@ -231,7 +228,8 @@ function dgf!(s::StandState, ::WestSierra)
     cosa = fcos(asp)
     prdf = ws_point_prd_fn(s)                                     # ZRD/XMAXPT per point (ws/dgf.f:506-525)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
-    D && _ws_dgf_head!(s)
+    D && (_dbg_dgf_enter!(s); rpt(s, "(' DGCON =',/,11(1X,F10.5))", view(c.dg_const, 1:43)...))
+    dbg_any(s) && (dbg_dgf_calls!(s; zrd = D ? point_zeide!(s)[2] : nothing); _ws_dgf_stag!(s, D))
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue

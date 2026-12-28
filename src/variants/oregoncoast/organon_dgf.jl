@@ -134,7 +134,6 @@ BAL=(1−PCT/100)·BA, relHt=min(HT/AVH,1.5). Then the 10→5-yr halving `ln(exp
 Tanoak (sp 42) is a 5-yr eqn → ×2 first.
 """
 function dgf!(s::StandState, ::OregonCoast)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     ba = p.basal_area; avh = p.avg_height
@@ -144,7 +143,8 @@ function dgf!(s::StandState, ::OregonCoast)
     prdf = has_rw ? ws_point_prd_fn(s) : (pt -> 0f0)
     cosasp = fcos(p.aspect)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
-    D && dbg_dgf_head!(s, view(c.dg_dsq, 1:50), point_zeide!(s)[2])
+    D && dbg_dgf_head!(s, view(c.dg_dsq, 1:50))
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? point_zeide!(s)[2] : nothing)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue

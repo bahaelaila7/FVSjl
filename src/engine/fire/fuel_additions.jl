@@ -537,7 +537,7 @@ function apply_pileburn!(s::StandState)::Bool
     # (a first-FFE-cycle burn runs at the FMMAIN seam after FMCBA's dead-fuel load, `_fmtret_at_seam`)
     op_done_all!(s, yr, 2523)
     for a in (last === nothing ? () : (last,))
-        dbg_any(s) && (_mrep(s).e[:tr_pile] = (s.control.cycle, a.params[2] / 100f0, a.params[3] / 100f0, a.params[4] / 100f0, clamp(a.params[5] / 100f0, 0f0, 1f0)))
+        dbg_any(s) && (_mrep(s).e[:tr_pile] = (s.control.cycle, a.params[2] / 100f0, a.params[3] / 100f0, a.params[4] / 100f0, clamp(a.params[5] / 100f0, 0f0, 1f0), ""))
         fs.pburnyr = Int32(yr)                                 # fmtret.f:137 PBURNYR = IYR (sets the FMKILL sprout age)
         affect = a.params[2] / 100f0; atreat = a.params[3] / 100f0
         fulcon = a.params[4] / 100f0; trmort = clamp(a.params[5] / 100f0, 0f0, 1f0)
@@ -574,7 +574,7 @@ function apply_pileburn!(s::StandState)::Bool
         ev_fmcons!(s, yr, fs.exposr_last)                      # the same FMCONS(ICALL=0) EVSET4 20/21/23
         # the same FMCONS (ICALL 0) then marks the year a disturbance (fmcons.f:247-258). MEASURED FVSkt_up 196396140020004
         # PILEBURN 2022 1/50/30/70/0: 2032 TPA 719 live, 670 without the TALLY.
-        _fmcons_lautal(s) && _fmcons_autoes!(s, yr, fs.exposr_last, 86)
+        _fmcons_lautal(s) && _tr_pile_ops(() -> _fmcons_autoes!(s, yr, fs.exposr_last, 86), s)
         # TRMORT (fmtret.f:138-166) kills FMPROB·TRMORT of every record INSIDE FMMAIN (gradd.f:118: after MORTS and TRIPLE, on
         # the full pre-mortality PROB) into FIRKIL, so FMKILL makes WK2 = MAX(MORTS, FIRKIL) — applied by `ffe_pile_kill!` at the
         # mortality seam, not here at CUTS.

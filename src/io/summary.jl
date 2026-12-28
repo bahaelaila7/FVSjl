@@ -622,6 +622,16 @@ function sum_part1!(run::SumRun)
     return true
 end
 
+"FMSDIT (grincr.f:227), before CUTS: FMCROW's height percentiles, FMPROB(I) = PROB(I) (fmsdit.f:81-84), HPCT, GROW and CROWNW(I,0:5) of the records."
+function _sum_fmsdit!(s, run_it::Bool, ffe_on::Bool)
+    k0 = dbg_sec!(s, :fmsdit)
+    dbg_any(s) && _tr_fmsdit_head(s)
+    run_it && (ffe_snapshot_hpct!(s); ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s))
+    (dbg_any(s) && ffe_on && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
+    dbg_sec!(s, k0)
+    return
+end
+
 "EVMON(1,1): between stop points 1 and 2."
 function sum_part2!(run::SumRun)
     s = run.s; last = run.c == run.kw.ncyc
@@ -710,12 +720,8 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
         hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
         api = s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing    # then it ran before stop point 1 (api_stop!)
-        dbg_any(s) && !hvproj && _tr_fmsdit_head(s)
         (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
-        (ffe_on && !hvproj && !api) && ffe_snapshot_hpct!(s)
-        (ffe_on && !hvproj && !api) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
-        (ffe_on && !hvproj && !api) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
-        (dbg_any(s) && ffe_on && !hvproj && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
+        hvproj || _sum_fmsdit!(s, ffe_on && !api, ffe_on)
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
