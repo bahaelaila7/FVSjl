@@ -357,7 +357,8 @@ function _dbg_on_natcrs!(s, t::VolTree)
     lo = d < c.sp_dbh_min[sp]; nobf = d < c.sp_bf_dbhmin[sp]
     call(q, prod, bf, spf) = (o = NvelOut(0f0, prod == "01" ? btop : topd);
         a = NvelArg(d, h, t.bark, topd, prod, bf, spf, 9, 0, 1, 0, t.live, 0f0, 'F', 0f0, 0f0, 0, false, 0, 0);
-        startswith(q, "9") || startswith(q, "8") ? _nv_r9clark!(o, String(rstrip(q)), a) : (o.ierr = 1); o)
+        startswith(q, "9") || startswith(q, "8") ? _nv_r9clark!(o, String(rstrip(q)), a) : (o.ierr = 1);
+        o.vol[1] = o.vol[15] = 0f0; o)                                    # CUTFLG 0: no total volume (r9clark.f:218)
     e = 0; tot = 0f0; saw = 0f0; bf = 0f0
     if !lo && nobf
         rptl(s, " IT,CASE 2 PWVOL VEQNNC,D,H= ", t.i, qc, d, h)
@@ -401,7 +402,7 @@ function _dbg_gvrvol!(s, t::VolTree)
     function call(q, p01, spf, b)
         tab, spp = _r9_veq(q); isempty(strip(q)) && return fill!(vol, 0f0)
         r = r9vol_dvee(spp, tab, ifor, d, h, p01, c.sp_bf_topd[sp]; bfpflg = true, spflg = spf, bolts = b, dvest = false)
-        fill!(vol, 0f0); vol[1] = r[1]; vol[2] = r[2]; vol[4] = r[3]; vol[7] = r[4]; vol[10] = r[5]
+        fill!(vol, 0f0); vol[1] = r[1]; vol[2] = r[2]; vol[4] = r[3]; vol[7] = r[4]; vol[10] = r[5]; vol[14] = 0.001f0       # r9vol.f:37
         return vol
     end
     f1 = Float32(n1); f2 = Float32(n2); tot = 0f0; saw = 0f0; bf = 0f0

@@ -33,8 +33,8 @@ DBCHK name: the routine's own, except where "caller" is given.
 | MIN | canada/bc/min.f; caller CFVOL (BC) | 13 | 13 | BC | |
 | CFVOL | ie/cfvol.f, kt/cfvol.f | 4 | 0 | | not DEBUG text (a message about SMDIA > 120, METHC 2 or 3, which the keyword turns into 6) |
 | NBOLT | cs ls ne sn, canada/on/nbolt.f; caller CFVOL, VARVOL | 30 | 30 | CS LS NE SN ON | |
-| VARVOL | canada/on/varvol.f | 18 | 18 | ON | |
-| GVRVOL | ls/gvrvol.f; name VARVOL | 15 | 15 | not compared: live stops in it (docs/patches/livecrash_on_nvel_call_args.patch) | CS LS NE link it and never call it |
+| VARVOL | canada/on/varvol.f | 18 | 18 | ON; NATCRS (method 6) in the same private program | |
+| GVRVOL | ls/gvrvol.f; name VARVOL | 15 | 15 | ON with method 5 in a private program with docs/patches/livecrash_on_nvel_call_args.patch; FVSon stops at its R9VOL call | CS LS NE link it and never call it |
 | VOLONT | canada/on/volont.f | 6 | 6 | ON | |
 | OLDGRO | volume/fvsoldgro.f | 1 | 0 | | called by OBFVOL only, which no run reaches (METHB 8 becomes 6 at the keyword) |
 | ECVOLS | base/ecvols.f | 2 | 0 | | under LECBUG of the CHEAPO card, not under DEBUG |
