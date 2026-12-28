@@ -64,7 +64,7 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
   - [Species groups](#species-groups) — SPGROUP
   - [Site & treatments](#site--treatments) — SETSITE · FERTILIZ
   - [Volume & merchandising](#volume--merchandising) — VOLUME · BFVOLUME · VOLEQNUM · MCDEFECT · BFDEFECT · MCFDLN · BFFDLN · DEFECT · FIAVBC · CFVOLEQU · BFVOLEQU
-  - [Output & database](#output--database) — ECHOSUM · DATABASE · DSNOUT · SUMMARY · TREELIDB · CUTLIST · TREELIST · ATRTLIST · FVSSTAND · COMPUTDB · STRCLASS
+  - [Output & database](#output--database) — ECHOSUM · CHEAPO · CALBSTAT · DATABASE · DSNOUT · SUMMARY · TREELIDB · CUTLIST · TREELIST · ATRTLIST · FVSSTAND · COMPUTDB · STRCLASS
   - [Event monitor](#event-monitor) — IF · COMPUTE · THEN · ALSOTRY · ENDIF
   - [Fire & fuels (FFE)](#fire--fuels-ffe) — FMIN · SIMFIRE · FLAMEADJ · FIRECALC · MOISTURE · DROUGHT · CANCALC · USECFIM · CFIMCALC · FUELINIT · FUELSOFT · FUELMODL · DEFULMOD · FUELDCAY · FUELMULT · FUELPOOL · FUELMOVE · FUELTRET · DUFFPROD · PILEBURN · SNAGINIT · SNAGFALL · SNAGDCAY · SNAGBRK · SNAGPSFT · SNAGPBN · SALVAGE · SALVSP · FMORTMLT · CARBREPT · CARBCALC · POTFIRE · POTFMOIS · POTFWIND/TEMP/SEAS/PAB · SOILHEAT
   - [Economics (ECON)](#economics-econ) — ECON · STRTECON · ANNUCST · HRVVRCST · HRVRVN · TCONDMLT · all other cost, revenue and table cards
@@ -2239,6 +2239,51 @@ ECHOSUM
 - ECHOSUM: {}
 ```
 *Requests the per-cycle `.sum` stand-summary table for the stand.*
+
+#### CHEAPO
+**What it does:** writes the text file of the old CHEAPO economics program (`ecvols.f`, `ecopls.f`): in each cycle, for every 1-inch
+DBH class from the largest down and every species in it, total cubic, merchantable cubic and board foot volume, trees and basal area
+per acre, first of the stand (`1`) and, when trees are cut, of the trees cut (`2`). After the run come the PLANT, MECHPREP, BURNPREP,
+PRUNE, CHEMICAL, NPV2 and NPV3 activities that were carried out, and a label with stand, management id and variant. The numbers are
+in inches, cubic feet and acres in every variant, also in BC and ON, where the merchantable volume is 0, as in FVS. FVSjl writes the file only
+with the main text report (`run_keyfile(...; output = :mainout)`).
+**Parameters:**
+- `unit`(1) — file unit, 13 if no card has named one. It also applies to the later stands of the run. The file is the one an `OPEN` card
+  gave the unit, otherwise `fort.<unit>` in the working directory; 16 is the main text report. Units that FVS itself uses (2, 3, 4, 8, 15, 17) are not supported.
+- `debug`(6) — any value: also print the sums of each class in the main text report.
+
+**Example:**
+```text
+OPEN            50.0
+stand42_cheapo.txt
+CHEAPO          50.0
+```
+```yaml
+- OPEN: { unit: 50 }
+- raw: "stand42_cheapo.txt"
+- CHEAPO: { unit: 50 }
+```
+*Writes the classes of the stand and of each cut to `stand42_cheapo.txt` (the `OPEN` card names the file of unit 50).*
+
+#### CALBSTAT
+**What it does:** writes the calibration statistics to a text file (`dgdriv.f`, `regent.f`): a heading with the stand and its site, a line
+`CAL: LD` for each species whose large-tree diameter growth was calibrated (number of trees, scale factor, ratio of standard errors,
+weight) and a line `CAL: SH` for small-tree height growth (number, scale factor). The card also decides how
+many measured trees a calibration needs. The same statistics go to the table `FVS_CalibStats` with `CALBSTDB`. As with `CHEAPO`, the file is
+written only with the main text report.
+**Parameters:**
+- `unit`(1) — file unit; if blank, the unit of `CHEAPO` (13). In AK and NC the card also applies to the later stands of the run, as in FVS.
+- `min_dg`(2) — measured diameter growths per species that a calibration needs. Default 5, at least 3.
+- `min_htg`(3) — measured height growths per species. Default 5, at least 3.
+
+**Example:**
+```text
+CALBSTAT                       3.0       3.0
+```
+```yaml
+- CALBSTAT: { min_dg: 3, min_htg: 3 }
+```
+*Calibrates species with three or more measured trees, and writes the statistics to `fort.13`.*
 
 #### DATABASE
 **What it does:** `DATABASE` opens the DBS (DataBase Structured output) block, read line-by-line until a closing `END` (dbsin.f). It directs FVS to emit its outputs into a SQLite database file instead of / in addition to the text reports, and it can also pull the stand and tree list *in* from a FIA "FVS-ready" SQLite database. Inside the block, sub-keywords select which tables are written (`SUMMARY`→FVS_Summary, `TREELIDB`→FVS_TreeList, `COMPUTDB`→FVS_Compute, plus `CUTLIST` for FVS_CutList) and name the output/input files (`DSNOUT`/`DSNIN`); `StandSQL`/`TreeSQL` … `EndSQL` provide the SQL queries used to read an input database. Each table shares a `CaseID`/`StandID` key so a run's stand-, tree-, cut-, carbon-, fuels-, and fire-event tables all join together.
@@ -4433,6 +4478,10 @@ NOPOPDYN          1.
 - NOPOPDYN: { bound_method: 1 }
 ```
 *Runs the Cole rate-of-loss path with the Bousfield-bounded Q survival.*
+
+`POPDYN` also writes the points of its plots to `fort.20`, unless `NOMPBGRF` is given: unformatted records of 11 four-byte reals (day, then the
+ten plotted quantities), each between two 4-byte record lengths as gfortran writes them. The file starts again after each printed plot, so it
+holds the last epidemic. FVSjl writes it with the main text report only.
 
 #### LATITUDE
 **What it does:** Sets the forest latitude (`FORLAT`) used by the population-dynamics

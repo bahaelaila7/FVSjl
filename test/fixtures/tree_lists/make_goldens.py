@@ -4,7 +4,7 @@ writes <case>.key.in and <case>.txt.gz, every text file FVS<v>_up makes besides 
 Run from this directory:  python3 make_goldens.py <dir of FVS*_up> [case ...]
 Cases: <v>_all, all four cards in every variant over one or two thinned stands (at least one with dead trees); <v>_ddg7, TREELIST's field 7 with
 measured growth on live and dead trees; then the other fields (cycle 0 or 1 off, dead trees, no heading, unformatted), lists in the main report, units
-and names by OPEN and CLOSE, two lists in one file, the table alone, YARDLOSS, GROWTH types, COMPRESS, planting, a bare stand, only dead trees, a fire, a KT stand without a site species.
+and names by OPEN and CLOSE, two lists in one file, the table alone, YARDLOSS, GROWTH types, COMPRESS, planting, a bare stand, only dead trees, a fire, a KT stand without a site species, RESETAGE.
 land_*.key are landscape runs; FVSppe, the program of 2014 (see ../ppe/land/make_goldens.py), gives land_*.txt: the lists with a first record in their order,
 as stand number, cycle, kind and tree numbers. A harvest trial writes its cut list too, FVSjl's does not: only a cut list right before the end of that
 stand's cycle is kept. Run that part alone with  python3 make_goldens.py <dir of FVS*_up> land"""
@@ -39,6 +39,7 @@ CASES.update({
     'cr_opts': stand(S['cr'][0],'O1',card('TREELIST',1,'','',1)+card('TREELIST',2,'','','',1)+card('TREELIST',2)+card('TREELIST',2)+card('TREELIST',3,'','',2)+THIN+card('CUTLIST',1,'','',2)+card('CUTLIST',2,'','','',1)+card('ATRTLIST',2,'','',1)+card('FVSSTAND',1,1)+card('FVSSTAND',2)+card('FVSSTAND',2,0),cyc=4),
     'nc_opts': stand(S['nc'][0],'O1',card('TREELIST',1,'','',2,1,'',1)+card('TREELIST')+card('TREELIST',2039,'','','',2)+THIN+card('CUTLIST')+card('ATRTLIST',2)+card('FVSSTAND',1,2)+card('FVSSTAND',3),cyc=4),
     'ne_opts': stand(S['ne'][0],'O1',card('TREELIST',1,'','',2,'','',1)+card('FVSSTAND',2,2)),
+    'ie_resage': stand(S['ie'][0],'A1',card('FVSSTAND',0)+card('RESETAGE',2,20)+card('THINBBA',2,60.)+card('THINBBA',3,40.),cyc=4),
     'pn_est': stand(S['pn'][0],'E1',card('TREELIST',0,'','','','','',1)+card('FVSSTAND')),
     'sn_main': stand(SNL,'P1',card('TREELIST',0,16)+card('CUTLIST',0,16)+THIN),
     'ie_main': stand(S['ie'][1],'P1',card('TREELIST',0,16,1)+card('CUTLIST',0,-16)+card('ATRTLIST',0,16)+THIN),

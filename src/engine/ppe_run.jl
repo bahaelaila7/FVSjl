@@ -517,6 +517,7 @@ function ppe_groend!(P::PpeRun, t::PpeStand)
     sum_step!(t.run, t.icyc - 1)
     dbs_write!(t.run.kw.dbs_out, filter(k -> !(k in (:summary, :compute)), _DBS_ALL); final = true)     # those two come from YIELDS
     t.done = true
+    cheapo_vols!(t.s, :last); cheapo_label!(t.s)
     _ppe_flush_reports!(P, t.s)
     (t.s.wpbr isa WpbrState && t.s.wpbr.active) && br_write_lists(t.s.wpbr)
     if !P.kr.heading_done; else

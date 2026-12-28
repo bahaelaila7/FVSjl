@@ -47,6 +47,9 @@ BKPOUT,3,incr
 BURNPREP,1,date
 BURNPREP,1,year
 BURNPREP,2,pct_plots
+CALBSTAT,1,unit
+CALBSTAT,2,min_dg
+CALBSTAT,3,min_htg
 CANCALC,1,method
 CANCALC,2,min_height
 CANCALC,3,species
@@ -58,6 +61,8 @@ CARBCALC,2,units
 CFIMCALC,1,time_step
 CFIMCALC,2,iterations
 CFIMCALC,3,start
+CHEAPO,1,unit
+CHEAPO,6,debug
 CHEMICAL,1,phase
 CHEMICAL,2,instar
 CHEMICAL,3,efficacy

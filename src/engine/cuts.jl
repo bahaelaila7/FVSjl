@@ -264,7 +264,9 @@ const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int
 
 function cuts!(s::StandState; fint::Float32 = 5f0)
     mr_op_cuts_entry!(s)
+    cheapo_vols!(s, :start)
     rem = _cuts!(s; fint = fint)
+    mr_op_autos!(s)
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs
     if sv isa SVSState && sv.salvtpa > 0f0
@@ -572,6 +574,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         (al_armed && tcut_pos) && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
         (s.svs === nothing || !tcut_pos) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
+        tcut_pos && cheapo_vols!(s, :cut)                    # ECREMS (cuts.f:1759)
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         # cuts.f:1535: with TCUT ≤ 0 CUTS leaves before PCTILE and DIST (a DIST would use up IFST = 1 and take its sample
         # trees from a removal of zero)
@@ -1651,8 +1654,7 @@ function _autstk_quad(s::StandState, t::TreeList, wk4, n, jjsp, a1, a2, a3)
         end
         sttpa = g == 1 ? basp[g] * tpred : sttpa + basp[g] * tpred
     end
-    totba <= 0f0 && return 0f0
-    return sttpa / totba
+    return sttpa / totba                                       # 0/0 without basal area (FVS traps); see _thin_auto!
 end
 # ls/cutstk.f:31-35 (MAXSP 68) and canada/on/cutstk.f (the same groups + ON's 4 extra species, MAXSP 72)
 const _LS_AUTSTK_A1 = Float32[-.1433, -.3430, -.5453, -.0935, -.2996, -.1869]
@@ -1716,10 +1718,7 @@ end
 function _thin_auto!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return nothing
-    p = act.params
-    autmin = p[1] > 0f0 ? p[1] : 45f0          # SN grinit defaults when fields blank
-    autmax = p[2] > 0f0 ? p[2] : 60f0
-    eff    = p[3] > 0f0 ? p[3] : s.control.cut_eff   # blank ⇒ EFF (CUTEFF default)
+    autmin, autmax, eff = act.params           # as given: an explicit 0 is no default (AUTMIN 0 thins to nothing)
     wk4 = Float32[t.tpa[i] for i in 1:n]
     # CS uses a per-species-group quadratic normal-yield stocking (cs/cutstk.f); SN/NE use the Reineke SDIMAX form.
     # AUTSTK (cutstk.f of the variant's build): cs/ls/canada-on normal-yield groups, cr GENGYM, else ie/cutstk.f (every
@@ -1730,7 +1729,8 @@ function _thin_auto!(s::StandState, act::ScheduledActivity)
              v isa LakeStates    ? _autstk_quad(s, t, wk4, n, _LS_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
              v isa Ontario       ? _autstk_quad(s, t, wk4, n, _ON_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
              v isa CentralRockies ? _autstk_cr(s) : _autstk(s, t, wk4, n, s.plot.sp_sdi_def)
-    fulstk <= 0f0 && return nothing
+    isnan(fulstk) && return nothing            # 0/0 in the normal-yield forms (no basal area), where FVS traps
+    # A stand of at most 1 sq ft basal area has FULSTK 0 in ie/cutstk.f: any stock is too much, and all of it goes.
     # cuts.f:578 STOCK = TREES − TCUT: TREES = ONTCUR(7) (:460), TCUT = 0 (the auto thin runs alone, :1950 → label 100)
     stock = _ontcur_tpa(s)
     stock < (autmax / 100f0) * fulstk && return nothing    # cuts.f:588 gate

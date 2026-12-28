@@ -398,6 +398,7 @@ end
 
 function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::Float32 = s.control.cal_fnmin)
     t, c = s.trees, s.calib
+    t.n > 0 && calbstat_head!(s)
     # IREF (lnkchn.f:28-32, linked over the live records in physical = read order): the FVS_CalibStats row order.
     empty!(c.cal_sp_order)
     @inbounds for i in 1:t.n
@@ -739,7 +740,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
 
     # per-species COR / SIGMA / regression line / VARDG
     slop = zeros(Float32, MAXSP); bnx = zeros(Float32, MAXSP); bny = zeros(Float32, MAXSP)
-    calibrated = falses(MAXSP)
+    calibrated = falses(MAXSP); var_only = falses(MAXSP)
     @inbounds for sp in 1:MAXSP
         c.sigma[sp] = sigmar[sp]                      # SIGMA=SIGMAR unless calibrated (dgdriv.f:196)
         # NOCALIB (LDGCAL=.FALSE.) suppresses the self-calibration for a species: skip the COR
@@ -801,6 +802,13 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 c.cal_wci[sp] = 0f0
                 c.cal_cortem[sp] = fexp(c.dg_cor[sp])
             end
+        elseif s.variant isa Union{Klamath,BritishColumbia,Ontario} && !s.control.dg_calib_sp[sp] && isct[sp, 1] != 0 && fn[sp] >= fnmin
+            # NOCALIB in nc/dgdriv.f, canada/{bc,on}/dgdriv.f goes to statement 180: no correction term, but the variance is estimated.
+            # The other variants treat it as too few measurements (GO TO 190).
+            svar = devsq[sp] - dev[sp]^2 / fn[sp]
+            c.sigma[sp] = sqrt((svar + c.atten[sp] * sigmar[sp]^2) / (fn[sp] + c.atten[sp]))
+            c.cal_stdrat[sp] = sqrt((svar / (fn[sp] - 1f0)) / sigmar[sp]^2)
+            var_only[sp] = true
         end
         # dgdriv.f:682 VTEMP=EXP(SIGMA**2): gfortran single-precision EXP (native Julia exp is 1 ULP off for some
         # SIGMA, e.g. IE WP 0.2466 ⇒ VARDG 3BC9DD45 vs FVS 3BC9DD39), and VARDG feeds SSIG/RHO/RHOCP ⇒ every DGSCOR draw.
@@ -829,6 +837,8 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     t.dbh[i] > dx[sp] && (oldrn[i] = rx)
                 end
             end
+        elseif var_only[sp]                               # statement 180 passes the draws by: OLDRN is the measured trees' residual, else 0
+            for k in i1:i2; i = ind1[k]; oldrn[i] = s.control.dg_stddev_bound >= 1f0 ? reslog_t[i] : 0f0; end
         elseif s.control.dg_stddev_bound >= 1f0
             # dgdriv.f:190-193 — "FEWER THAN 5 GSTS; ASSIGN OLDRN WITH RANDOM NUMBER GENERATOR. BYPASS
             # ASSIGNMENT IF DGSD < 1": with DGSTDEV/NODGSTDEV below 1 FVS draws NOTHING here. jl drew anyway,

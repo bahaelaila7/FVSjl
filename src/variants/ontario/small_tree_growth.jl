@@ -120,10 +120,11 @@ function on_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     scale3 = ON_REG_REGYR / finth
     ba = c.cratet_ba
     pctv = length(c.cratet_pct) >= t.n ? c.cratet_pct : t.crown_ratio
+    htgr = 0f0                                           # regent.f:80. HTCALC leaves it alone within a foot of HTMAX: the last record's value stays
     @inbounds for sp in 1:min(MAXSP, size(isct, 1))
         i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
-        si = p.sp_site_index[sp]
+        si = p.sp_site_index[sp]; htmax = _on_htcalc_htmax(sp, si)
         n = 0; snp = 0f0; snx = 0f0; sny = 0f0
         for k in i1:i2
             i = ind1[k]
@@ -131,7 +132,7 @@ function on_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             (saved_dbh[i] >= 5f0 || hb < 0.01f0) && continue
             h = t.height[i]
             bal = ba * (100f0 - pctv[i]) * 0.01f0
-            htgr = _on_onsthg(sp, saved_dbh[i], h, si, bal) * 10f0
+            htmax - h <= 1f0 || (htgr = _on_onsthg(sp, saved_dbh[i], h, si, bal) * 10f0)
             htgr < 0.1f0 && (htgr = 0.1f0)
             edh = htgr                                   # ·RHCON(1)
             edh < 0.1f0 && (edh = 0.1f0)

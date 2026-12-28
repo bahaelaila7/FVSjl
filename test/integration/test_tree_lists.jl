@@ -20,7 +20,7 @@ end
 
 @testset "tree list and stand table text files vs live" begin
     cases = sort([f[1:end-7] for f in readdir(_TRL_DIR) if endswith(f, ".key.in")])
-    @test length(cases) == 56
+    @test length(cases) == 57
     @test length(unique(first.(cases, 2))) == 24                                  # every variant
     @testset "$c" for c in filter(c -> occursin(Regex(get(ENV, "TREE_LISTS_CASES", ".")), c), cases)
         want = read(`gzip -dc $(joinpath(_TRL_DIR, "$c.txt.gz"))`, String)

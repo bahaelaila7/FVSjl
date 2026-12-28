@@ -2289,7 +2289,7 @@ by line, with version, date and time masked.
 
 The line that differs (em_3_dt4-fi, ec_2_db1) is the species composition of the accretion or mortality in the main report: FVS adds the
 volumes in record order, FVSjl's report writer in species order, and two species with equal percentages change places. The insect
-models are not involved. The unformatted graph file of POPDYN (unit 20) is not written by FVSjl. 39 of the cases are goldens
+models are not involved. The unformatted file of POPDYN's plot points (unit 20) is compared byte for byte in the 9 of them that have one. 39 of the cases are goldens
 (test/integration/test_insects_repaired.jl).
 
 The same Fortran built with and without static locals gave the same tables in all 1241 cases of the first three sets, so no unset local
@@ -2504,6 +2504,41 @@ PROCESSED" after 60 records. The comment above line 82 says that a second read i
 (docs/patches/unapplied_intree_imax_save.patch; private build).
 
 **Divergence from stock FVS:** FVSjl reads on, as the repaired build does (compared: a second card at the end of the file, and one after REWIND).
+
+## base/ecvols.f:164 — the label of the CHEAPO file writes the management id over the stand id (every variant; 2026-12-28, patch not applied to the shared oracles)
+
+`FORMAT('-999'/A26,T10,A4,2(1X,A))` goes back to column 10 after the 26 characters of the stand id, so of an id longer than 9 characters the rest is lost
+under the management id, the variant and the revision. `1X` in place of `T10` repairs it (docs/patches/unapplied_ecvols_label.patch; private build of IE:
+only the label lines change). gfortran writes a blank for the `1X` that follows the backward tab, also over characters already there.
+
+**Divergence from stock FVS:** none; FVSjl writes the line as FVS does.
+
+## canada/on/regent.f:483 — the height calibration of a tree near its maximum height takes the growth of the tree before it (ON; 2026-12-28, patch not applied to the shared oracles, ported)
+
+HTCALC returns without setting HTG1 when the tree is less than 1 ft below the maximum height of its species. The projection section of REGENT tests this and
+uses 0.1 ft (:207); the calibration section (:472-486) does not, and HTGR keeps the value of the record before, which can be of another species. Seen on a stand of
+the tiered set with measured height growth: a balsam fir of 88.6 ft (maximum 84.0) enters with 8.14 ft in 10 years, that of a tree of 26.8 ft; the factor of the species is 4.561, with
+docs/patches/unapplied_on_regent_calib_htmax.patch (private build) 5.909.
+
+**Divergence from stock FVS:** none; FVSjl keeps the value in the same way (`on_regent_hcor_init!`).
+
+## estb/esnutr.f:186, 241, ak/esnutr.f:197, 252 — a disturbance in a year below 1000 is read as a cycle number (IE, EM, KT, CI, AK; 2026-12-28, patch not applied to the shared oracles)
+
+A run without an inventory year starts in year 0. After a fire FMCONS schedules a TALLY with the year of the fire as its parameter, and ESNUTR takes a parameter from 1 to 999 for the number of a
+cycle: `IDSDAT=IY(IDSDAT)`. With a fire in year 10 the disturbance year becomes that of cycle 10, the time since the disturbance is negative and the run stops at SQRT (estime.f:63). A fire in
+year 0 schedules nothing (OPADD refuses a date of 0). docs/patches/unapplied_esnutr_years_below_1000.patch converts only when the run starts in 1000 or later.
+
+**Divergence from stock FVS:** FVSjl runs on with the year of the fire, as the repaired program does (private build of IE; a stand with SIMFIRE in cycle 2, every line of the .out and of the CHEAPO file). Upstream draft: fvs-67.
+
+## ak/grinit.f, nc/grinit.f — CALBSTAT stays on for the later stands of the run (AK, NC; 2026-12-28, patch not applied to the shared oracles)
+
+Every other variant's GRINIT sets `JOCALB = 0` for each stand. In these two the unit of the last CALBSTAT card stays, and each later stand writes its
+calibration statistics there (docs/patches/unapplied_grinit_jocalb.patch; private builds of AK and NC, both compared).
+
+**Divergence from stock FVS:** none; FVSjl carries the unit on in AK and NC, too.
+
+Two more traits of these files, kept as they are: a stand with dead trees only calls DGDRIV twice (cratet.f), so its CALBSTAT heading appears
+twice, and a stand without trees has the heading alone, without `CALBSTAT END`.
 
 ## The Parallel Processing Extension of 2014: faults found while porting it (2026-12-27)
 

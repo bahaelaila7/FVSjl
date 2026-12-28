@@ -2504,7 +2504,7 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
         if irc == 0
             done[k] = (Int32(fvscyc), v); mr_op_compute!(s, 33, k, only_year > 0 ? only_year : yr, v; fm = only_year > 0)
         elseif irc > 1
-            dele[k] = Int32(fvscyc); mr_op_compute!(s, 33, k, 0, v)
+            dele[k] = Int32(fvscyc); mr_op_compute!(s, 33, k, nothing, v)
         end
     end
     return

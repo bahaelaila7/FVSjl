@@ -6,7 +6,7 @@ Reference: build_reference.sh's FVS<v>_S, FVS with the insect models linked and 
 in cycles 1 and 3, fx the same with the fuel, snag, burn and carbon reports, t5 a 5-year first cycle, t5a 5-year cycles. The budworm's weather files are synthetic: w.dat (statistics and 25 years),
 raws.fwx.gz (daily records), state.dat (stands in for the station files that FVS looks for in c:/fvsbin).
 Writes <case>.txt.gz, the main report and every other text file of the run with version, date and time masked, and tables.sha256 as in
-../insects. The unformatted graph file fort.20 of POPDYN is left out."""
+../insects; its lines `<case> fort.20 <hash>` are the unformatted file of POPDYN's plot points, byte for byte."""
 import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 BIN = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/insrep/bin'
@@ -46,6 +46,7 @@ for case in CASES:
         txt = ''.join(f'==== {f}\n' + mask(open(f'{td}/run/{f}', errors='replace').read()) for f in ['s.out'] + sorted(set(os.listdir(f'{td}/run')) - skip - {'s.out'}))
         with open(f'{here}/{case}.txt.gz', 'wb') as f:
             with gzip.GzipFile(fileobj=f, mode='wb', mtime=0, filename='') as g: g.write(txt.encode())
+        if os.path.exists(f'{td}/run/fort.20'): lines.append(f'{case} fort.20 {hashlib.sha256(open(f"{td}/run/fort.20", "rb").read()).hexdigest()}')
         c = sqlite3.connect(f'{td}/run/out.db')
         for t in sorted({r[0] for r in c.execute("select name from sqlite_master where type='table'")} - {'FVS_Cases', 'FVS_Error'}): lines.append(f'{case} {t} {table_hash(c, t)}')
 open(f'{here}/tables.sha256', 'w').write('\n'.join(lines) + '\n')
