@@ -201,9 +201,17 @@ _mrep_e(s) = (m = _mrep(s); m === nothing ? Dict{Symbol,Any}() : m.e)
 # ── FMMOIS, FMCONS, FMGFMV, FMFINT, FMCFIR, FMPOCR ─────────────────────────────────────────────────────────────────────
 _tr_fmmois(s) = (dbgr(s, "FMMOIS") && trf(s, "(' ENTERING ROUTINE FMMOIS CYCLE = ',I2)", dbg_icyc(s)); nothing)
 # fmcons.f:79, :336, :364 (SO's own copy does not write PSMOKE)
-function _tr_fmcons(s, mois, btype::Int, icall::Int, psmoke::Float32)
-    dbgr(s, "FMCONS") || return
+# The text of the activities that a PILEBURN's FMCONS adds (fmcons.f:253-257): FVSjl adds them at CUTS, the text waits for FMTRET
+function _tr_pile_ops(f, s)
+    dbg_any(s) || return f()
+    m = _mrep(s); q = m.out; m.out = IOBuffer()
+    try f() finally m.e[:tr_pile] = (m.e[:tr_pile][1:5]..., String(take!(m.out))); m.out = q end
+    return
+end
+function _tr_fmcons(s, mois, btype::Int, icall::Int, psmoke::Float32; ops::String = "")
+    dbgr(s, "FMCONS") || (print(_tr_out(s), ops); return)
     trf(s, "(' ENTERING ROUTINE FMCONS CYCLE = ',I2,' ICALL=',I2)", dbg_icyc(s), icall)
+    print(_tr_out(s), ops)
     im = mois[1, 4] <= 0.20f0 ? 3 : mois[1, 4] <= 0.375f0 ? 2 : 1; ip = btype == 1 ? 2 : 1
     for ipm in 1:2, il in 1:11
         trf(s, "('  FMCONS IM=',I2,' IL=',I2,' IP=',I2,' IPM=',I2,' EMMFAC=',F5.1)", im, il, ip, ipm,
@@ -570,7 +578,11 @@ const _TR_FMMAIN = ("FMMAIN", "MAIN", "FMCBA", "FMPHOTOVAL", "FMTRET", "FMFMO", 
                     "FMCANC", "FMCFIM", "FMKILL", "SVRMOV", "SVSNAD", "SVSNAGE", "SVOUT", "SVCWD", "FVSVOL", "CFVOL")
 "FMMAIN's trace for this cycle (gradd.f:118): the text up to EVTSTV goes to the report, the annual loop's waits for `tr_release!`."
 function tr_fmmain!(s::StandState, stash, fint::Float32)
-    any(n -> dbg(s, n) || dbg(s, n, 1), _TR_FMMAIN) || return false
+    if !any(n -> dbg(s, n) || dbg(s, n, 1), _TR_FMMAIN)
+        p = dbg_any(s) ? get(_mrep(s).e, :tr_pile, nothing) : nothing
+        p === nothing || p[1] != s.control.cycle || tr_sec(() -> print(_mrep(s).out, p[6]), s, :fmmain)
+        return false
+    end
     ini = s.fire !== nothing && get(_mrep(s).e, :tr_inipend, false)::Bool; first = ""
     rest = tr_replay(s; svs = true) do c
         c.wpbr = nothing
@@ -634,7 +646,7 @@ function _tr_fmtret(c, iyr::Int, fint::Float32)::Bool
     p = get(_mrep(c).e, :tr_pile, nothing); (p === nothing || p[1] != c.control.cycle) && return false
     d && trf(c, "(' IN FMTRET AFFECT=',F10.3,' ATREAT=',F10.3,' FULCON=',F10.3,' TRMORT=',F10.3,' LFLBRN=',L2)", p[2], p[3], p[4], p[5], true)
     _tr_fmmois(c)
-    _tr_fmcons(c, fuel_moisture(3, c.variant), 1, 0, 0f0)
+    _tr_fmcons(c, fuel_moisture(3, c.variant), 1, 0, 0f0; ops = p[6])
     ffe_pile_kill!(c, fint; fmcba = false)
     return true
 end
@@ -777,7 +789,7 @@ end
 # {v}/fmcrow.f, fmcrowe.f
 function _tr_fmcrow_head(s)::Bool
     d = dbg(s, "FMCROW"); d && rpt(s, "(' ENTERING FMCROW CYCLE = ',I2,' ITRN=',I5)", dbg_icyc(s), s.trees.n)
-    return d || dbg(s, "FMCROWE")
+    return d || dbg(s, "FMCROWE") || _tr_vol_on(s)
 end
 _tr_ls_spi(s, sp::Int) = Int(coef_col(s.coef, :ls_spi)[sp])
 function _tr_fmcrow(s, i::Int, hp::Float32)

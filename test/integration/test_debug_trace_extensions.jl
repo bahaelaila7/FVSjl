@@ -2,6 +2,7 @@
 #   <v>_fire* ie_svs   the fire model, with a fire, treatments, salvage; the SVS files         ie_rd*    root disease
 #   <v>_mist           dwarf mistletoe (bc: the BC model)                                      ie_cover* ie_clim   COVER, Climate-FVS
 #   <v>_ins_*          the DEBUG cards of the insect blocks; the budworm by name               ie_rust_* blister rust
+#   <v>_vol_*          the volume routines in the calls of the fire model, with nothing else asked for
 #   ec_split_* the text of EVMON and OPSAME for a stand that is split (ALSOTRY)            ec_land_* bm_wwpb_*  the DEBUG cards of landscape runs and of the Westwide Pine Beetle
 # The whole main report is compared, 100 lines at a time. Goldens: test/fixtures/debug/extensions/make_goldens.py. FVS_DEBUG_EXT=<regex> runs a part.
 using Test, FVSjl, SHA
@@ -12,7 +13,8 @@ const _DXT_DIR = joinpath(_DXT_FIX, "debug", "extensions")
 const _DXT_CASES = sort([f[1:end-4] for f in readdir(_DXT_DIR) if endswith(f, ".key")])
 const _DXT_RE = Regex(get(ENV, "FVS_DEBUG_EXT", "."))
 const _DXT_WK = r"(IN BWESIT: OPGET.*WK3=|IN BWESIT: bwebms WK4=.{85}).*"        # whole work arrays, set only in part: that part
-_dxt_mask(t) = [String(rstrip(replace(replace(l, _DXT_WK => s"\1"), r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}" => "#"))) for l in split(t, '\n')]
+_dxt_mask(t) = [String(rstrip(replace(replace(replace(l, _DXT_WK => s"\1"), r"(HTTYPE,H,I1 =.*\S) +-?\d+ *$" => s"\1"),   # I1 is never set (vvolume/fvsvol.f)
+                  r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}" => "#"))) for l in split(t, '\n')]
 _dxt_hash(a) = [bytes2hex(sha256(join(a[i:min(i + 99, end)], '\n')))[1:8] for i in 1:100:length(a)]
 
 function _dxt_run(c, v, kind)
@@ -56,7 +58,7 @@ function _dxt_evmon(t)
 end
 
 @testset "DEBUG text of the extensions" begin
-    @test length(_DXT_CASES) == 37
+    @test length(_DXT_CASES) == 39
     for c in _DXT_CASES
         occursin(_DXT_RE, c) || continue
         v, kind = split(c, '_')[1:2]

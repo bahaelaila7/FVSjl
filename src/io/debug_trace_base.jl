@@ -545,6 +545,8 @@ function dbg_intree_rec!(s, rec, k::Int, irecrd::Int, db::Bool, npnvrs::Int)
 end
 
 "DBSTREESIN's line of the read that ends the data (after `nrec` records)."
+# org_intree.f:229: the line of each tree record of the .inp file, also of those the screen drops; `i` is the place it goes to
+dbg_org_rows!(s, i::Int, r0::Int, a::Int, b::Int) = for k in a:b; rptl(s, " ", i, " IRECRD=", r0 + k, dbg_saved(s)[:org_intree][k]...); end
 function dbg_intree_last!(s, db::Bool, org::Bool, nrec::Int)
     (org || !dbg(s, "INTREE", 0)) && return
     c = pop!(dbg_saved(s), :treecols, nothing); c === nothing || rpt_dbs_treecols(s, c)

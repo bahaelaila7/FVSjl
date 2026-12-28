@@ -1121,10 +1121,10 @@ function _fmsalv!(s::StandState)::Bool
                                spa1 = zeros(Float32, ns), spa2 = zeros(Float32, ns),
                                vh = zeros(Float32, ns), vs = zeros(Float32, ns))
     end
-    totvol = 0f0
+    totvol = 0f0; trv = dbg_any(s) && any(a -> a.icflag in (2501, 2520) && act_due(s, a.year), s.control.schedule)      # fmsalv.f:97-98
     @inbounds for i in eachindex(sn.sp)
         (sn.den_soft[i] + sn.den_hard[i]) > 0f0 || continue
-        dbg_any(s) && _tr_salv_vol(s, i)
+        trv && _tr_salv_vol(s, i)
         sn.den_soft[i] > 0f0 && (totvol = totvol + sn.den_soft[i] * svol(i; soft = true))
         sn.den_hard[i] > 0f0 && (totvol = totvol + sn.den_hard[i] * svol(i))
     end

@@ -2520,6 +2520,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     mr_op_crown!(s)
     dbg_sec!(s, :cwidth)
     dbg_any(s) && dbg_cwidth!(s)
+    op_done_all!(s, Int(current_cycle_year(s)), 90)
     cwidth!(s)                              # gradd.f:254 CWIDTH — CRWDTH(I) after DENSE/CROWN (IE/EM stored)
     # gradd.f:267 — snapshot PCT into OLDPCT AFTER crown, so next cycle's crown DCR reads this cycle's PCT.
     # (IE crown uses OLDPCT in the backdated DCR term; other variants approximate OLDPCT≈PCT so this is inert.)
