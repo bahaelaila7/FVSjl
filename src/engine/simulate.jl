@@ -2460,7 +2460,7 @@ run_code!(K::KeyRun) = (K.s === nothing || (K.icc = max(K.icc, K.s.control.error
 "Reads the next stand: `:stand`, `:skipped` (its keywords ended at STOP or the end of the file; there may be no stand after it) or `:end`."
 function run_next!(K::KeyRun)::Symbol
     s = next_stand!(K.reader)
-    s === nothing && return :end
+    s === nothing && (K.icc = max(K.icc, K.reader.code); return :end)
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
     run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)

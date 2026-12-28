@@ -112,6 +112,15 @@ julia --project bin/fvsjl-run.jl  stand.key  --variant IE   # Inland Empire (any
 julia --project bin/fvsjl-run.jl  stand.yaml --output csv -o out.csv
 ```
 
+Or use it as the program FVS, with FVS's own arguments, output files, stop points and restart ([docs/COMMAND_LINE.md](docs/COMMAND_LINE.md)):
+
+```bash
+ln -s "$PWD/bin/FVS" FVSie                                       # the variant comes from the name
+./FVSie --keywordfile=stand.key                                  # → stand.out, stand.sum, stand.trl, tables, ...
+./FVSie --keywordfile=stand.key --stoppoint=2,2030,stand.stop    # stop before the thinnings of 2030
+./FVSie --restart=stand.stop                                     # and go on
+```
+
 A YAML stand carries its own `variant:`; a `.key` defaults to SN unless you pass
 `--variant`. Or call the library directly:
 
@@ -159,6 +168,7 @@ Worked examples (thinning, multi-stand, multi-scenario, semantic YAML, FIA expor
 - **[docs/TOOLS.md](docs/TOOLS.md)** — the three command-line tools and every workflow: run a
   stand, convert `.key ↔ .yaml` / `.tre ↔ .csv`, and export FVS-ready FIA plots (by CN) to
   standalone files. Start here to *do* something.
+- **[docs/COMMAND_LINE.md](docs/COMMAND_LINE.md)** — FVS's command line, stop points and restart, and the same from Julia.
 - **[docs/KEYWORDS.md](docs/KEYWORDS.md)** — every keyword FVSjl recognizes, each with a full
   plain-English explanation of what it does, its parameters (position/units/defaults/codes),
   and a worked `.key` + `.yaml` example.

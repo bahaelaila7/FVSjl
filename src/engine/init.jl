@@ -379,13 +379,14 @@ mutable struct StandReader
     done::Bool
     report::Union{Nothing,Tuple{String,String}}    # run date and time, when a main report is wanted
     tail::Vector{UInt8}                            # the report of cards after the last PROCESS that make no stand
+    code::Int32                                    # and their ICCODE: 2 for a file without STOP
 end
 function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
                      report::Union{Nothing,Tuple{String,String}} = nothing)
     variant = _resolve_variant(keypath, variant)   # explicit arg wins; else YAML `variant:`; else SN
     kr, base = _keyword_reader(keypath)
     kr.name = _ckeyfn(keypath)
-    return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report, UInt8[])
+    return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report, UInt8[], Int32(0))
 end
 Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
 Base.eltype(::Type{StandReader}) = StandState
@@ -433,6 +434,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
         if isempty(s.control.error_msgs)
             rpt_on(s) && (r.tail = take!(_mrep(s).out))
+            r.code = s.control.error_code
             return nothing
         end
         # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
