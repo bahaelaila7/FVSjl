@@ -2,12 +2,16 @@
 # restart_bc.jl — the variables only British Columbia's record has (canada/bc/varput.f): BEC, MORT, LTH, STG, TMRT, /DGCOEFFS/, /CRCOEFFS/, /V2PLOT/.
 # FVSjl resolves them anew from the site when it needs them; the kernels are the same here.
 # =============================================================================
-function _w_bc!(c::FvsCommon, s::StandState)
-    k = s.calib; x = s.control; p = s.plot; n = nspecies(s.variant)
-    (zone, sub, ser, pretty) = bc_becset(s); raw = uppercase(filter(!isspace, String(p.eco_unit))); i = findfirst(r -> occursin(r, raw), BC_HAB_RGN)
-    v2 = bc_lv2atv(zone); put(f, sp, y) = (c[f][sp] = y; nothing)
+"The biogeoclimatic unit of the stand (BECSET)."
+function _w_bec!(c::FvsCommon, s::StandState)
+    (zone, sub, ser, pretty) = bc_becset(s); raw = uppercase(filter(!isspace, String(s.plot.eco_unit))); i = findfirst(r -> occursin(r, raw), BC_HAB_RGN)
     for (f, y) in ((Symbol("BEC%REGION"), i === nothing ? "KAM" : BC_HAB_RGN[i]), (Symbol("BEC%ZONE"), zone), (Symbol("BEC%SUBZONE"), sub), (Symbol("BEC%SERIES"), ser),
                    (Symbol("BEC%FULLNAME"), zone * sub), (Symbol("BEC%PRETTYNAME"), pretty)); setstr!(c, f, y); end
+    return
+end
+function _w_bc!(c::FvsCommon, s::StandState)
+    k = s.calib; x = s.control; p = s.plot; n = nspecies(s.variant); _w_bec!(c, s)
+    (zone, sub, ser, pretty) = bc_becset(s); v2 = bc_lv2atv(zone); put(f, sp, y) = (c[f][sp] = y; nothing)
     v2 || for f in ("MORT%PRETTYNAME", "LTH%PRETTYNAME"); setstr!(c, Symbol(f), pretty); end
     setval!(c, :LV2ATV, v2); setval!(c, :LV2HTCP, false)
     (h1, h2, dub) = bc_ht_coefs(s)

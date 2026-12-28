@@ -107,8 +107,14 @@ _rmai(s, ::InlandEmpire) = _ie_rmai(s)
 _rmai(s, ::Teton) = _tt_rmai(s)
 _rmai(s, ::Utah) = _ut_rmai(s)
 
+"At stop point 7 SITSET and NOTRE have run; FVSjl settles the volume equations and standards of SITSET when the projection starts, so take them off a copy of the stand."
+function _common_of_7(K::KeyRun, nrpts::Int)::FvsCommon
+    s = K.s::StandState; q = _sitset_copy(s); q.control.ev_x.mrep = s.control.ev_x.mrep; K.s = q
+    try; return _common_of(K, 7, nrpts); finally; K.s = s; end
+end
+common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon = code == 7 ? _common_of_7(K, nrpts) : _common_of(K, code, nrpts)
 "The record PUTSTD writes for the stand of `K`, stopped at `code`. The variables are in the order of the calls below: a later one may use what is there."
-function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
+function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     s = K.s::StandState; v = lowercase(variant_code(s.variant)); c = rst_init(v)
     t = s.trees; n = Int(t.n)
     # Dead trees of the inventory (IREC2 to MAXTRE) are not in the file, and FVS stops without them (dubscr.f): the record has none.
@@ -127,7 +133,7 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
     if code == 7; f = inventory_fint(s); setval!(c, :FINT, f); setval!(c, :IFINT, inventory_ifint(s)); end
     s.control.growth_finth > 0f0 && setval!(c, :FINTH, s.control.growth_finth); s.control.growth_fintm > 0f0 && setval!(c, :FINTM, s.control.growth_fintm)
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 0) > 0); setval!(c, :LOAD, s.estab.load)
-    _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
+    _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s, code); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
     if code in (5, 6) && s.fire !== nothing                            # fmkill.f:94: the crown the fire left, negative until CROWN
         for (i, y) in enumerate(s.fire.crown_bypass); y != 0 && i <= s.trees.n && (c[:ICR][i] = -y); end
     end
@@ -136,6 +142,7 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
         for (i, y) in ((9, r.rem_tpa), (10, r.rem_cuft), (11, r.rem_mcuft), (12, r.rem_bdft)); q[i] == 0f0 && (q[i] = Float32(y)); end
         q[9] = max(q[9], 0.01f0)
     end
+    code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
     _w_fire!(c, K, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s)
     return c
@@ -171,7 +178,7 @@ end
 function _r_estab!(c::FvsCommon, s::StandState)
     e = s.estab; np = max(Int(e.eshap.nptids), 1); n = np * estab_idup(np, e.minrep)
     e.es_nstore = Int32.(c[:NSTORE][1:n]); e.es_pnn = c[:PNN][1:n]; e.es_xstore = copy(c[:XSTORE]); e.es_ipprep = Int32[q for (_, q) in _rst_plots(s)]
-    haskey(c, :ESB) || return
+    (val(c, :LSTART) != 0 || !haskey(c, :ESB)) && return                                          # stop point 7: the calibration is still to come
     e.inv_point_baaold = c[:BAAINV][1:max(maximum(e.eshap.iptids[1:np]), np)]; e.inv_baaold = e.inv_point_baaold[max(e.eshap.iptids[1], 1)]
     b = val(c, :ESB); e.esb_value = b; e.esb1_scalar = c[:ESB1][1]; e.esb_shift = b - e.esb1_scalar
     if b == 0f0 && all(iszero, view(c[:ESB1], 1:n))                              # estab.f:282-288: a tally without the calibration
@@ -202,19 +209,36 @@ function _w_strings!(c::FvsCommon, K::KeyRun)
     setval!(c, :NSPGRP, length(x.sp_groups))
     a = [x.dbs_in_file, x.dbs_out_file, _keyfn(K.kwfile)]
     for (i, f) in enumerate((:DSNIN, :DSNOUT, :KEYFNAME)); setstr!(c, f, a[i]); c[:LENSTRINGS][i] = min(length(a[i]), size(c[f], 1)); end
-    for sp in 1:nspecies(s.variant); setstr!(c, :VEQNNC, invref_voleq(s, sp), sp); setstr!(c, :VEQNNB, _invref_bf_voleq(s, sp), sp); end
+    for sp in 1:nspecies(s.variant); setstr!(c, :VEQNNC, _veqnn(s, sp, false), sp); setstr!(c, :VEQNNB, _veqnn(s, sp, true), sp); end
     id = K.col === nothing ? x.dbs_caseid : K.col.dbo.caseid
     setstr!(c, :CASEID, id)
     return
 end
 
 # SPESRT's chains: IND1 and ISCT; IND, the records by diameter.
-function _w_order!(c::FvsCommon, s::StandState)
+function _w_order!(c::FvsCommon, s::StandState, code::Int)
     t = s.trees; n = Int(t.n); n == 0 && return
     o = _ind1_order(s); copyto!(c[:IND1], 1, o, 1, n); sct = c[:ISCT]
     for (k, i) in enumerate(o); sp = t.species[i]; sct[sp, 1] == 0 && (sct[sp, 1] = k); sct[sp, 2] = k; end
     copyto!(c[:IND], 1, _mr_ind(s), 1, n)
     copyto!(c[:RDTREE], 1, reinterpret(Float32, c[:IDTREE]), 1, n)
+    code == 7 && _w_chains!(c, s)
+    return
+end
+# The species of the inventory in the order they were met, and the chain of each one's trees (lnkchn.f).
+function _w_chains!(c::FvsCommon, s::StandState)
+    t = s.trees; k = 0; ref = c[:IREF]; last = c[:KPTR]
+    for i in 1:Int(t.n)
+        sp = Int(t.species[i])
+        if ref[sp] == 0
+            ref[sp] = (k += 1); c[:IBEGIN][sp] = i
+        else
+            c[:IND2][last[sp]] = i
+        end
+        last[sp] = i; c[:KOUNT][ref[sp]] += 1
+    end
+    setval!(c, :NUMSP, k)
+    y = c[:IY][1]; c[:TSTV1][1] = y; c[:TSTV1][2] = val(c, :IAGE); c[:TSTV1][13] = 1f0                       # fvs.f:189
     return
 end
 

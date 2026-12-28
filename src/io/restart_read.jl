@@ -42,6 +42,18 @@ struct RestartRun
     time::String
 end
 
+"The program that stopped has written the row of the case; `run_start!` writes it again: with the control number it has (the DBCN of the time DBSCASE made it)."
+function _case_of_file!(x::Control)
+    (isempty(x.dbs_caseid) || !isfile(x.dbs_out_file)) && return
+    db = SQLite.DB(x.dbs_out_file)
+    try
+        for r in DBInterface.execute(db, "SELECT Stand_CN AS cn FROM FVS_Cases WHERE CaseID = ?", (x.dbs_caseid,)); x.case_cn = String(r.cn); end
+    catch e
+        e isa SQLite.SQLiteException || rethrow()                          # a new output file, without the table
+    finally; close(db); end
+    return
+end
+
 const _NO_STUMP = CutRecord((0, 0f0, 0f0, 0, 0))
 """
 The run of the stand `c`, stopped at `code`: ready for `sum_advance!` (or, at stop point 7, `run_start!`). `prev` is the stand of the file that ran before it:
@@ -57,7 +69,8 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     s = K.s::StandState; _exact_acts!(c, s); x = s.control
     x.dbs_out_file = ""
     _r_state!(K, c, code); run_schedule!(K); _r_state!(K, c, code)
-    if code != 7
+    if code == 7; _case_of_file!(x)
+    else
         setup_calibrate!(s); compute_volumes!(s); _r_state!(K, c, code)
         # `stand_collect!` writes the stand's case and the tables of the inventory, which the program that stopped has done: here they go nowhere.
         out = x.dbs_out_file; x.dbs_out_file = ":memory:"
@@ -97,12 +110,13 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         _rst_load!(_rst_part(K, p), g, c[f])
     end
     met && _rst_load!(t, :merch_cuft_vol, c[:WK1])
+    code == 7 && (s.calib.input_seq = Int32.(1:n))                           # the live trees in the order they were read; the dead ones are not in the file
     s.control.cycle = max(val(c, :ICYC) - 1, 0)
     _r_site!(c, s); _r_strings!(c, K); _r_opcom!(c, s); _r_dbs!(c, s); _r_events!(c, s)
     s.rng.s0 = reinterpret(Float64, c[:RSEED][1:2])[1]; s.rng.es0 = reinterpret(Float64, c[:ESSEED][1:2])[1]
     fill!(view(t.zrand, n+1:length(t.zrand)), -999f0); s.control.setsite_cycle = s.control.cycle
     code == 6 && for i in 1:n; t.vol_bark[i] = variant_bratio(s, t.species[i], t.prev_dbh[i], t.height[i]); end
-    for k in 1:n; i = c[:IND1][k]; 1 <= i <= n && (t.sort_key[i] = Float64(k)); end
+    code == 7 ? (for i in 1:n; t.sort_key[i] = Float64(i); end) : for k in 1:n; i = c[:IND1][k]; 1 <= i <= n && (t.sort_key[i] = Float64(k)); end
     code != 5 && s.variant isa Union{Kootenai,InlandEmpire,Teton,CentralIdaho,EasternMontana} && copyto!(t.dg_prev, 1, t.diam_growth, 1, n)   # WK1=DG (dgdriv.f:142)
     # The periods of the growth measured (GROWTH, the input database). FINT is the length of the cycle from GRINCR on (grincr.f:68), OLDFNT has it in cycle 1.
     f = code == 7 ? val(c, :FINT) : s.control.cycle == 0 ? val(c, :OLDFNT) : inventory_fint(s)
@@ -138,7 +152,7 @@ function _r_strings!(c::FvsCommon, K::KeyRun)
     n = Int(val(c, :NSPGRP)); g = c[:ISPGRP]
     empty!(x.sp_group_names); append!(x.sp_group_names, [fstr(c, :NAMGRP, i) for i in 1:n])
     empty!(x.sp_groups); append!(x.sp_groups, [Int32.(g[i, 2:g[i, 1]+1]) for i in 1:n])
-    x.dbs_in_file = fstr(c, :DSNIN); x.dbs_out_file = fstr(c, :DSNOUT); x.dbs_caseid = fstr(c, :CASEID)
+    x.dbs_in_file = fstr(c, :DSNIN); x.dbs_out_file = fstr(c, :DSNOUT); x.dbs_caseid = fstr(c, :CASEID); x.case_snap = nothing
     return
 end
 
