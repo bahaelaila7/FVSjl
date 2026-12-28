@@ -82,6 +82,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
         K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
                           variant = variant_code(s.variant), date = K.date, time = K.time, K.col.kw...)
         _r_state!(K, c, code); _r_run!(K, c, code)
+        s.variant isa Northeast && (prev === nothing ? fill!(s.scratch.ne_ebau, 0f0) : copyto!(s.scratch.ne_ebau, prev.scratch.ne_ebau))      # EBAU of /TWIGCOM/ is not in the file
         for f in (:merch_top_bf, :merch_top_cf)                                            # HT2TD is not in the file
             a = getfield(s.trees, f)::Vector{Float32}; prev === nothing ? fill!(a, 0f0) : copyto!(a, getfield(prev.trees, f))
         end
