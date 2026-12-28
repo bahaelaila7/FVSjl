@@ -2542,7 +2542,7 @@ twice, and a stand without trees has the heading alone, without `CALBSTAT END`.
 
 ## The Parallel Processing Extension of 2014: faults found while porting it (2026-12-27)
 
-PPE is not part of FVS any more, so there is no patch or report for upstream; the files are those of the parent of commit bc6e2377. "Reproduced"
+PPE is not part of FVS any more, so nothing is reported upstream except as said below (`ppevmi.f`: draft fvs-74); the files are those of the parent of commit bc6e2377. "Reproduced"
 means that FVSjl's `run_landscape` does the same as the old program. The reference program was built privately with three repairs, without which
 the features could not be run at all; they are marked (repaired).
 
@@ -2579,6 +2579,12 @@ the features could not be run at all; they are marked (repaired).
 - `ldmgmtid`: the 8 characters of a management id are compared through a 26 character dummy, so columns 9 to 26 of the card count.
 - `ppso/ppregt.f`: the bounds are put on PCTRED, not on the variable of the polynomial. `ppni/ppregt.f` returns 1 where the caller adds the result.
 - The interaction note prints the mode of the last stand of phase 1 for all stands of phase 2.
+- `ppevmi.f`: the parts of a stand that an event splits are made one after another from a template (`mstrpt.f`, `mstrgt.f`). MSTRGT brings back the list of activities, but not
+  IMGPTS, the pointers that say which places of the sorted list belong to which cycle (`opcycl.f`). The part without a treatment, and a part whose activity group is empty, keep the
+  pointers of the part before, whose list was longer. They find their activities too far on in the list: too early, not at all, or twice (found through a TREELIST of 2020 marked
+  as done in 2019). ISEQDN, the running number of what is scheduled or done, is not in the template either, which changes only the order of lines in the activity summary. Past the end of the list OPCSET reads places that an earlier stand left there. The storage is always set and the result is the same in every run.
+  A private build with `CALL OPCYCL (NCYC,IY)` after both calls of MSTRGT (docs/patches/unapplied_ppevmi_option_pointers.patch) did every activity in its own cycle in the three
+  key files tried with it. In FVSjl: `src/engine/ppe_dates.jl`.
 - COMPUTE variables and random numbers run on from one alternative of a stand to the next. A stand that is split goes through the start of GRINCR a
   second time, so RDMN2, RDTRP and FMSDIT are applied twice in that cycle.
 - `wwpb/bmout.f`: REMBKP is in no common block (always 0); BKPOUT takes the step of the first stand's request; ACRES in the MAINOUT table is an unset
@@ -2588,7 +2594,8 @@ the features could not be run at all; they are marked (repaired).
 - `ppevmi.f`/`gpclos.f`/`evmon.f`: EVMON takes MAELNK(2,INOCC) and GPCLOS tests MIACT(1,MIMGL) with a stale index; without effect in the cases run.
 
 **Divergence from stock FVS:** the points above where FVSjl is said to differ (exbm.f, WSBWALL without a template, PBSPEC, the weight expression,
-the two marks 0 and 10000, the area in MAINOUT, the class of CR's later species) and the three repairs. With PBSPEC = 4 the dispersal is called off with a message.
+the two marks 0 and 10000, the area in MAINOUT, the class of CR's later species), the numbers past the end of a
+part's list of activities that belong to no activity of this stand (`ppevmi.f`: FVSjl leaves them out, FVS takes the date and code that an earlier stand left there), and the three repairs. With PBSPEC = 4 the dispersal is called off with a message.
 
 ## vbase/prtrls.f, metric/vbase/prtrls.f, vbase/fvsstd.f — TREELIST and FVSSTAND with 10,000 trees per acre (2026-12-28, patch not applied to the shared oracles)
 
