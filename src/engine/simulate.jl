@@ -2395,6 +2395,8 @@ function run_keyfile(keypath::AbstractString;
     csv_stands = outfmt === :csv ? Tuple[] : nothing   # (stand_id, mgmt_id, SummaryRows) per stand
     case = 0
     svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
+    # A file on a Fortran unit stays connected across stands: the run's first write truncates it, later ones append.
+    write_unit(path, txt) = unit_write!(reader.kr, path, txt)
     cover_mem = Dict{Int,CoverRow}()                  # /CVCOM/ CVSUM arrays, kept from stand to stand (cover_run_rows!)
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
     # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises.
