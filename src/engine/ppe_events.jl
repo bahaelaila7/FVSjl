@@ -91,7 +91,7 @@ function _ppe_ev_run!(s::StandState, fvscyc::Int, yr::Int)
         occ = Vector{Int}[]                                              # IEVLST: event, group (-1 = decided), number of groups
         for (ien, cd) in enumerate(conds)
             cd.posted == Int32(-1) || continue
-            v, irc = eval_event_rc(cd.cond, ctx; tr = A ? dbg_algevl_open!(s, cd.cond, dbg(s, "ALGEVL")) : nothing)
+            v, irc = _ev_test(s, cd, ctx, A)
             D && dbg_evmon_event!(s, cd, irc, fired, 0)
             irc > 1 && errgro!(s, 21)
             (irc == 0 && v != 0f0) || continue
@@ -237,7 +237,7 @@ function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
     end
     if !isempty(t.todo)                                                  # a copy that is still repeating the cycle
         ch = popfirst!(t.todo)::PpeChoice
-        isempty(t.todo) && _ppe_unmute!(P, t, ch.genid)
+        isempty(t.todo) && _ppe_unmute!(P, t, ch.genid, ph)
         apply!(s, ch); push!(t.done_ev, ch)
         if isempty(t.todo)
             if haskey(t.hv, :selected); v = pop!(t.hv, :selected); v === nothing ? delete!(c.ev_x.tstv4, 9) : (c.ev_x.tstv4[9] = v); end
@@ -335,6 +335,8 @@ only_first_err(P) = pperrp!(P, true, 15)
 _ppe_from2(s::StandState) = (l = ppe_link(s); l !== nothing && l.after == 2)
 function ppe_again!(s::StandState, ph::Int, fint::Float32, ffe::Bool)
     ppe_link(s).after == ph || return
+    m = _mrep(s); k0 = dbg_sec!(s, :rdmn2)
+    m.sec === nothing || truncate(m.out, 0)                               # the text of the first time belongs to the stand it was split from
     rd = s.root_disease
     if rd isa RootDiseaseState
         ob, od = rd.oldtpa, rd.ormsqd
@@ -342,6 +344,7 @@ function ppe_again!(s::StandState, ph::Int, fint::Float32, ffe::Bool)
         ph == 2 && (rd.oldtpa = ob; rd.ormsqd = od)                        # grincr.f:281-285 comes before CUTS
     end
     ffe && (ffe_snapshot_hpct!(s); ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s))
+    dbg_sec!(s, k0)
     return
 end
 
@@ -367,10 +370,10 @@ function _ppe_mute!(P::PpeRun, t::PpeStand)
     m.e[:genid] = Dict{Symbol,IOBuffer}(k => IOBuffer() for k in keys(_genids(t.s)))
     return
 end
-function _ppe_unmute!(P::PpeRun, t::PpeStand, genid)
+function _ppe_unmute!(P::PpeRun, t::PpeStand, genid, ph::Int)
     m = _mrep(t.s)
     haskey(t.hv, :dbs) && ppe_dbs_path!(t.s, t.run, pop!(t.hv, :dbs))
     ppe_link(t.s).quiet = false
-    m.out = ppo(P); m.e[:gen] = P.gen; m.e[:regt] = P.regt; m.e[:genid] = copy(genid)
+    dbg_unmute!(t.s, ppo(P), ph); m.e[:gen] = P.gen; m.e[:regt] = P.regt; m.e[:genid] = copy(genid)
     return
 end

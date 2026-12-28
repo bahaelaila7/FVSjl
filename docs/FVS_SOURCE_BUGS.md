@@ -2787,6 +2787,37 @@ test_ppe_beetle_runs.jl. Upstream drafts: fvs-90 (SVIMAGES), fvs-91 (SVS), fvs-9
 
 **Divergence from stock FVS:** only where stock stops. Upstream draft: fvs-94.
 
+## canada/on/crown.f:234, metric/base/cwidth.f:133 — two DEBUG lines that stop the run (ON, BC; 2026-12-28, patch not applied to the shared oracles)
+
+- **DEBUG for CROWN, a stand with a broken top (ON).** FORMAT 9030 has `2I5,3F10.3` for I, ITRUNC, NORMHT, HN and HD. NORMHT is an integer, so the run stops with
+  "Expected REAL for item 3 in formatted transfer, got INTEGER". The other variants have `3I5,2F10.3`.
+- **DEBUG for CWIDTH with a FIXCW card (all variants).** The line "ITODO,IDATE,IACTK,NP,PRM=" writes all five values of PRM, of which OPGET fills four. The fifth is what the
+  stack holds: 5.64 or 0 in FVSie_up; FVSbc_up stops with SIGFPE (MEASURED, one stand each).
+
+Without DEBUG nothing changes. Patch: docs/patches/debug_on_crown_9030.patch (`3I5,2F10.3`; the first four values).
+
+**Divergence from stock FVS:** FVSjl writes what the patched programs write: the line 9030, and four values of PRM. Goldens on_cr9 and bc_cw of test_debug_trace_base.jl are from the private build
+/workspace/.fvsup/tmp/on_crown9030 (build.sh, buildbc.sh). Upstream draft: fvs-96.
+
+## base/evif.f:65, evcomp.f — an IF that does not compile is evaluated all the same (all variants; 2026-12-28, ported)
+
+An IF whose expression ALGCMP refuses gives FVS12, "ERROR COMPILING EXPRESSION RENDERS IT USELESS. IT WILL BE IGNORED". It is not ignored. EVIF has set IEVNTS(IEVT,1) = ICOD before the
+expression is compiled, and nothing takes the event back. ALGCMP writes its code straight into IEVCOD and on an error only puts ICOD, ILCONS and ITCONS back. EVMON then evaluates what stands at
+that place (MEASURED, FVSie_up):
+
+| Left at the place of the event | What EVMON does |
+|---|---|
+| Nothing (a blank expression), or code that ALGEVL cannot finish (`BBA GT 1)`), and nothing behind it | FVS21 in each phase of each cycle |
+| The code of the next IF, COMPUTE or PARMS that compiles; it starts at the same place | The activities are scheduled when *that* expression is true |
+| All of the code, when only the test for a logical expression failed (`BBA + 1`), or the code of a COMPUTE that is a number | LREG(1) is not set by it: the event happens when the logical expression evaluated last left it true |
+| The part written before the error, behind it the rest of longer code | Runs through both |
+| The code of the stand before: OPINIT does not clear IEVCOD | As if the IF had that condition |
+
+The memory is COMMON /OPCOM/, 0 at the start of the run, so the result does not depend on the build.
+
+**Divergence from stock FVS:** none; FVSjl keeps IEVCOD, the constants and LREG as FVS does (`EvCode`, `EvLeft` in event_monitor.jl). docs/patches/evif_failed_condition.patch makes the message true.
+Tests: cards~ie_iffail (test_report.jl, eight stands), ie_iffail (test_debug_trace_base.jl). Upstream draft: fvs-97.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

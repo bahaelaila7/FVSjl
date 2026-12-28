@@ -92,11 +92,11 @@ function ppe_hvin!(P::PpeRun, r, k)
             pw(P, "(/' ******** ERROR: LEFT HAND SIDE OF EQUAL SIGN IS NOT A MSPOLICY KEYWORD.')"); rcdset!(ms, 1)
             continue
         end
-        ast, irc, leaves = ev_compile(String(cex))
+        ast, irc, leaves = ev_compile(String(cex); s = ms)
         link = names.control.ev_x.ppe; names.control.ev_x.ppe = something(link, PpeLink(P, 0))
         for l in leaves; _ev_register_unknown!(names, l); end
         names.control.ev_x.ppe = link
-        irc > 0 ? (_algcmp_rpt(ms, irc); errgro!(ms, 12); slot[n] = nothing) :
+        irc > 0 ? (_algcmp_rpt(ms, ast); errgro!(ms, 12); slot[n] = nothing) :
                   (slot[n] = _ppe_slots(_ev_resolve_consts(ms, ast), names.control.compute_names))
     end
     ppe_hvalid!(P, n)

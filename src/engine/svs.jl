@@ -2423,7 +2423,7 @@ object and CWD lists, add missing pieces (largest class first) at random spots. 
 exit (svcwd.f RANNGET/SVRANNGET … RANNPUT/SVRANNPUT), so the draws leave no trace.
 """
 function _svcwd!(s::StandState, sv::SVSState, iyear::Integer; icyc::Integer = dbg_icyc(s))
-    tr = dbg(s, "SVCWD", icyc)
+    tr = dbg(s, "SVCWD", icyc); tv = dbg_any(s) && _tr_vol_on(s)
     tr && rpt(s, "(' ','ENTERING SVCWD, ICYC=',I2,', IYEAR=',I4,', LFMON=',L1,'.', / )", icyc, iyear, true)
     fs = s.fire; t = s.trees
     cwd = fs.cwd
@@ -2468,6 +2468,7 @@ function _svcwd!(s::StandState, sv::SVSState, iyear::Integer; icyc::Integer = db
                 loht > bph[ibp] && continue
                 hicut = hiht > bph[ibp] ? bph[ibp] : hiht
                 locut = loht <= bph[ibp + 1] ? bph[ibp + 1] : loht
+                tv && for x in (hicut, locut); _tr_fmsvol(s, sp, sv.sngdia[j], sv.snglen[j], x; own = false, out = _mrep(s).out); end
                 vhi = _svs_fmsvl2_cut(s, sp, sv.sngdia[j], sv.snglen[j], hicut)
                 vlo = _svs_fmsvl2_cut(s, sp, sv.sngdia[j], sv.snglen[j], locut)
                 dif = vhi - vlo

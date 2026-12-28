@@ -5074,12 +5074,17 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         if name in _EV_KNOWN_NAMES || _ev_alpha_const(name, s) !== nothing || (s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, name))
             errgro!(s, 15); continue
         end
-        String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # EVMKV(CLEFT) → CTSTV5 order
-        ast, irc, leaves = ev_compile(String(expr))
+        if !(String(name) in s.control.compute_names)                                             # EVMKV(CLEFT) → CTSTV5 order
+            if length(s.control.compute_names) >= _EV_MXTST5                                      # evusrv.f:83-88
+                _ev_table_full!(s); errgro!(s, 10); errgro!(s, 12); rptl(s, "ISSUED IN EVUSRV CANNOT DEFINE VARIABLE"); continue
+            end
+            push!(s.control.compute_names, String(name))
+        end
+        ast, irc, leaves = ev_compile(String(expr); s = s)
         for l in leaves; _ev_register_unknown!(s, l); end          # ALGCMP's EVMKVs (scan order), kept on a compile error
         node = irc > 0 ? ast : _ev_resolve_consts(s, ast)
-        loc = rpt_on(s) ? dbg_algcmp!(s, dbg(s, "INITRE"), expr, false, node) : 0
-        irc > 0 && (_algcmp_rpt(s, irc); errgro!(s, 12); continue)   # evusrv.f:96-99: FVS12, no COMPUTE activity
+        loc = algcmp_code!(s, rpt_on(s) && dbg(s, "INITRE"), expr, false, node)
+        irc > 0 && (_algcmp_rpt(s, ast); errgro!(s, 12); continue)   # evusrv.f:96-99: FVS12, no COMPUTE activity
         op_new!(s, date, 33, (0f0, Float32(500 + something(findfirst(==(String(name)), s.control.compute_names), 0)), Float32(loc)))
         push!(s.control.compute_defs, (date, String(name), node))   # ALGSPP/ALGPTG at compile time
     end
@@ -5091,7 +5096,7 @@ end
 # are read (read-time effects kept) but never scheduled single-stand (evmon.f:262 IALNK=IEVLST(2,INOCC) → OPSCHD).
 mutable struct EvOpen
     cond::String
-    ast::Any                                      # the compiled condition (nothing: FVS12)
+    ast::Any                                      # the compiled condition (FVS12: EvLeft)
     iwait::Int32
     acts::Vector{ScheduledActivity}               # first group: s.control.schedule captures
     items::Vector{Pair{Symbol,Any}}               # first group: the other containers' captures
@@ -5136,18 +5141,19 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         cx[j] = ' '; resize!(cx, j)
     end
     cond = String(strip(String(cx)))
-    ast, irc, leaves = ev_compile(cond; lif = true)
+    ast, irc, leaves = ev_compile(cond; lif = true, s = s)
     for l in leaves; _ev_register_unknown!(s, l); end             # ALGCMP's EVMKVs
     irc > 0 || (ast = _ev_resolve_consts(s, ast))
+    loc = _ev_code!(s).icod; D = false                            # IEVNTS(IEVT,1) = ICOD (evif.f:65)
     if rpt_on(s)
         o = _opcom(s); D = dbg(s, "INITRE"); push!(o.ifloc, o.icod)
         D && rpt(s, "(' IN EVCOMP, LENGTH=',I4,'; ICOD=',I5,'; IMPL=',I5)", something(findlast(!=(' '), cx), 1), o.icod, o.impl)
-        dbg_algcmp!(s, D, String(cx), true, ast)
     end
-    irc > 0 && (_algcmp_rpt(s, irc); errgro!(s, 12))
+    algcmp_code!(s, D, String(cx), true, ast)
+    irc > 0 && (_algcmp_rpt(s, ast); errgro!(s, 12))
     op_if!(s)
     acts = ScheduledActivity[]; items = Pair{Symbol,Any}[]
-    s.control.ev_open = EvOpen(cond, irc > 0 ? nothing : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing],
+    s.control.ev_open = EvOpen(cond, irc > 0 ? EvLeft(loc) : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing],
                                   [EvLeg(acts, items, nothing, nothing)])
     s.control.lopevn = true
     return
@@ -5195,10 +5201,10 @@ function _ev_leg!(s::StandState, ev, rec::KeywordRecord, kr::KeywordReader)
         rpt(s, "(T12,A)", String(r))
         amp || break
     end
-    ast, irc, leaves = ev_compile(rstrip(String(cx)))
+    ast, irc, leaves = ev_compile(rstrip(String(cx)); s = s)
     for l in leaves; _ev_register_unknown!(s, l); end
-    rpt_on(s) && dbg_algcmp!(s, dbg(s, "INITRE"), rstrip(String(cx)), false)
-    irc > 0 ? (_algcmp_rpt(s, irc); errgro!(s, 12)) : (ev.legs[end].weight = _ev_resolve_consts(s, ast))
+    algcmp_code!(s, rpt_on(s) && dbg(s, "INITRE"), rstrip(String(cx)), false)
+    irc > 0 ? (_algcmp_rpt(s, ast); errgro!(s, 12)) : (ev.legs[end].weight = _ev_resolve_consts(s, ast))
     return
 end
 
@@ -5234,7 +5240,6 @@ function _ev_close!(s::StandState, kwd::AbstractString = "")
     if !isempty(kwd)
         op_endif!(s); ke(s, "(/A8,'   ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.')", _a8(kwd))
     end
-    ev.ast === nothing && return                        # the condition did not compile (FVS12 at the IF)
     for (l, g) in zip(ev.legs, ev.leg_labels); l.label = g; end
     push!(s.control.conditionals,
           ConditionalActivity(ev.ast, ev.acts, ev.cond, ev.leg_labels[1], ev.items, ev.iwait, Int32(-1), ev.legs))
@@ -5356,13 +5361,11 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
         rpt(s, "(T12,A)", nxt)
         txt = txt[1:prevind(txt, a)] * nxt
     end
-    ast = try
-        _ev_resolve_consts(s, parse_event_condition(String(strip(txt))))
-    catch
-        nothing
-    end
-    rpt_on(s) && dbg_algcmp!(s, dbg(s, "OPNEWC"), rstrip(txt), false, (ast isa EvCall ? (ast.args,) : ())...)
-    (ast isa EvCall && ast.name === :PARMS) || (_algcmp_rpt(s, ast isa EvBad ? ast.irc : 0); errgro!(s, 12); return)
+    ast, irc, leaves = ev_compile(String(strip(txt)); s = s)
+    for l in leaves; _ev_register_unknown!(s, l); end             # ALGCMP's EVMKVs: FVS_Compute has a column for them
+    irc > 0 || (ast = _ev_resolve_consts(s, ast))
+    algcmp_code!(s, rpt_on(s) && dbg(s, "OPNEWC"), rstrip(txt), false, (ast isa EvCall ? (ast.args,) : ())...)
+    (ast isa EvCall && ast.name === :PARMS) || (_algcmp_rpt(s, ast); errgro!(s, 12); return)
     rpt_on(s) && op_newc!(s, idt, _parms_code(kw), ast.args)
     s.control.acts.seq += 1
     push!(s.control.ev_x.parms_acts, (kw = String(kw), idt = idt, args = ast.args, seq = Int(s.control.acts.seq),

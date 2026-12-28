@@ -652,7 +652,7 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
     # (fmsnag.f:262-270) in its first FMSNAG year. So the loop runs with HTX=0 for species without an entry.
     sn = fs.snags; htxmap = fs.params.snag_htx
     if isempty(htxmap) && !_snag_htx0_default(s.variant)
-        (dbgr(s, "FMCWD") && only !== nothing && sn.den_hard[only] + sn.den_soft[only] > 0f0) && _tr_cwd2(s, only)
+        (dbg_any(s) && only !== nothing && sn.den_hard[only] + sn.den_soft[only] > 0f0) && _tr_cwd2(s, only)
         return
     end
     iyr = at_year === nothing ? Int(current_cycle_year(s)) : Int(at_year)
@@ -1124,6 +1124,7 @@ function _fmsalv!(s::StandState)::Bool
     totvol = 0f0
     @inbounds for i in eachindex(sn.sp)
         (sn.den_soft[i] + sn.den_hard[i]) > 0f0 || continue
+        dbg_any(s) && _tr_salv_vol(s, i)
         sn.den_soft[i] > 0f0 && (totvol = totvol + sn.den_soft[i] * svol(i; soft = true))
         sn.den_hard[i] > 0f0 && (totvol = totvol + sn.den_hard[i] * svol(i))
     end
@@ -1144,6 +1145,7 @@ function _fmsalv!(s::StandState)::Bool
             (sn.den_hard[i] <= 0f0 && oksoft == 1) && continue
             (sn.den_soft[i] <= 0f0 && oksoft == 2) && continue
             ((yr - Int(sn.yrdead[i])) > maxag || sn.dbh[i] >= maxdb || sn.dbh[i] < mindb) && continue
+            dbg_any(s) && _tr_salv_vol(s, i; twice = true)
             isoftv = sn.den_soft[i] > 0f0 ? svol(i; soft = true) : 0f0
             ihardv = sn.den_hard[i] > 0f0 ? svol(i) : 0f0
             # fmsalv.f:225-228: DENIH(I) (the initially hard stems) is cut by the record's HARD(I) flag as the last FMSNAG left it: a snag

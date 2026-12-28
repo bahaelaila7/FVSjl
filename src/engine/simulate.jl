@@ -981,7 +981,7 @@ function crown_ratio_update_fvs!(s::StandState; kwargs...)
     # HTGSTP's TOPKILL and the insect models store the reduced crown as -ICR on the record itself (htgstp.f:189): same bypass.
     neg = any(i -> t.crown_pct[i] < 0, 1:t.n) ? Int32[min(t.crown_pct[i], Int32(0)) for i in 1:t.n] : nothing
     neg === nothing || @inbounds for i in 1:t.n; t.crown_pct[i] = abs(t.crown_pct[i]); end
-    dbg_any(s) && dbg_crown_neg!(s, _dbg_crown_neg(s, byp, neg))
+    dbg_any(s) && dbg_crown_neg!(s, _dbg_crown_neg(s, byp === nothing ? nothing : copy(byp), neg))
     crown_ratio_update!(s, s.variant; kwargs...)
     neg === nothing || @inbounds for i in eachindex(neg); neg[i] < 0 && (t.crown_pct[i] = -neg[i]); end
     (byp === nothing || isempty(byp)) && return dbg_crown_end!(s)
@@ -2566,7 +2566,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
                 push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
         end
     end
-    dbg_sec!(s, :tregro); dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
+    dbg_sec!(s, :tregro); _dbg_end_tregro(s)
     s.control.cycle += Int32(1)
     return (; accretion = acc_tot / g, mortality = mort_tot / g)
 end
@@ -2751,7 +2751,7 @@ function run_schedule!(K::KeyRun)
     prev === nothing || dbg_statics_carry!(s, prev)
     if prev !== nothing                       # COMMON carried from the previous stand of the run
         pc = prev.control
-        s.control.ev_x.xreg = copy(pc.ev_x.xreg); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
+        ev_carry!(s, prev); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
         copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
         cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
         copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN

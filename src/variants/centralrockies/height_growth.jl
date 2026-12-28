@@ -259,6 +259,7 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
         d = t.dbh[i]; hnow = t.height[i]; sp = Int(t.species[i])
         if t.tpa[i] <= 0.0f0 || d < 0.5f0 || hnow <= 4.5f0
             t.temhtg[i] = 0f0; t.ht_growth[i] = htgf_cap(0f0, hnow, s.control.sp_size_cap[sp, 4])
+            dbg_any(s) && _tr_mishgf0(s, i)
             D && dbg_mark(s, i)
             continue
         end

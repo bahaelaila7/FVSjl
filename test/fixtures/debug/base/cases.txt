@@ -46,3 +46,12 @@ sn_tst | sn | tiered/sn/156207237010854_none.key | - | 2 | - | EVTSTV RDCLS2 RDS
 ie_cli | ie | tiered/ie/11855985010690_climate.key | - | 3 | - | SDICAL CLMAXDEN CLAUESTB
 ie_cmx | ie | tiered/ie/11855985010690_climate.key | - | 3 | - | CLMAXDEN
 sn_hdb | sn | tiered/sn/156207237010854_none.key | - | 1 | - | HTDBH
+on_cr9 | on | debug/base/on_cr9.key | - | 2 | - | CROWN CRATET
+ie_iffail | ie | tiered/ie/11855985010690_none.key | - | 2 | iffail | ALGEVL EVMON EVLDX OPEVAL ALGCMP INITRE
+oc_orgin | oc | debug/base/orgin.key | - | 1 | orgin | ORG_INTREE
+ie_cw | ie | tiered/ie/11855985010690_none.key | - | 2 | fixcw | CWIDTH
+bc_cw | bc | tiered/bc/Fir.20_none.key | - | 1 | fixcw | CWIDTH
+bc_ev | bc | tiered/bc/Fir.20_none.key | - | 1 | metric | SSTAGE EVLDX ALGEVL
+on_ev | on | tiered/on/1803293564290487_none.key | - | 1 | metric | SSTAGE EVLDX ALGEVL
+ie_rc | ie | tiered/ie/11855985010690_none.key | 1 | 1 | readcor | RCON
+bc_v2 | bc | tiered/bc/Fir.20_none.key | - | 2 | bcset | GRINCR RCON CROWN HABTYP

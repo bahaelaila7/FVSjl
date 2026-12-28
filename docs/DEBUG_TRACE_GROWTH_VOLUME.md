@@ -84,7 +84,8 @@ and WS and DGF of TT and OP went through that way.
 
 - Height dubbing (CRATET) calls HTDBH ahead of its own line "INVENTORY EQN DUBBING" in CS, LS, NE, ON and SN: written there, compared by
   test_debug_trace_base.jl.
-- FMSVOL and FMSVL2 (fire model) call NATCRS, OCFVOL or CFVOL. `dbg_fmsvol!(s, sp, d, h, xht; dead)` writes the text of that call; it belongs ahead of FMSVOL's own
-  line, whenever FVSVOL or CFVOL is on. Checked call by call against live in IE, SN, UT and CR (400, 394 and 400 NATCRS calls, 7041 OCFVOL calls), not yet called.
+- FMSVOL and FMSVL2 (fire model) call NATCRS, OCFVOL or CFVOL whenever they are called, also for the snags and for FMCWD (CWD1, CWD2, CWD3), whether or not FMSVOL's own lines are
+  asked for. `dbg_fmsvol!(s, sp, d, h, xht; dead)` writes the text of that call ahead of FMSVOL's line, when FVSVOL or CFVOL is on. Compared by fire runs with a DEBUG card
+  without names. The calls from the stand pictures (SVCWD, FMSVOUT), from FMHIDE and from the Event Monitor's snag functions do not write it.
 - REGENT, ESSUBH and ESCPRS pass their own DEBUG to HTCALC, BALMOD and FINDAG. These calls are made (src/io/debug_regen.jl, escprs!) and compared by
   test_debug_trace_regeneration.jl.

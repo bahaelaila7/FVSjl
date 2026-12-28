@@ -187,14 +187,15 @@ kw_nodebug!(s) = (m = _mrep(s); m === nothing || (m.dbstk === nothing || (m.dbst
 # FVSjl does some steps of a cycle in another order than GRINCR and GRADD, or in one function what Fortran does in two. While a DEBUG card is
 # in force, the text of a cycle is therefore collected per step, `dbg_sec!(s, :morts)`, and put together in Fortran's order at the end of the
 # cycle. Without a DEBUG card `m.sec` is `nothing` and none of this happens. The headings are GRINCR's and GRADD's own trace lines.
+const _DBG_GRADD = "(/' IN GRADD, NPLT=',A26,'; ICYC=',I2,'; ISTOPRES=',I2)"
 const _DBG_STEPS = (
-    (:grincr, ""), (:rdmn2, ""), (:sdical, ""), (:sstage1, ""), (:evmon1, ""), (:svout1, ""),
+    (:grincr, ""), (:rdmn2, ""), (:fmsdit, ""), (:sdical, ""), (:sstage1, ""), (:evmon1, ""), (:svout1, ""),
     (:cuts, "(' CALLING CUTS, CYCLE=',I2)"), (:dense_cut, ""), (:cvcut, ""), (:sstage2, ""), (:evmon2, ""),
     (:comcup, "(' CALLING COMCUP, CYCLE=',I3)"), (:dftmgo, "(' CALLING DFTMGO, CYCLE=',I2)"), (:mpbgo, "(' CALLING MPBGO, CYCLE=',I2)"),
     (:dfbgo, "(' CALLING DFBGO, CYCLE=',I2)"), (:bwego, "(' CALLING BWEGO, CYCLE=',I2)"), (:tmbmas, ""),
     (:dgdriv, "(' CALLING DGDRIV, CYCLE=',I2)"), (:htgf, "(' CALLING HTGF, CYCLE=',I2)"), (:regent, "(' CALLING REGENT, CYCLE=',I2)"),
     (:fixdg, ""), (:morts, "(' CALLING MORTS, CYCLE=',I2)"), (:triple, ""), (:ffert, "(' CALLING FFERT, CYCLE=',I2)"),
-    (:gradd, "(/' IN GRADD, NPLT=',A26,'; ICYC=',I2,'; ISTOPRES=',I2)"), (:mistoe, ""), (:tmcoup, ""),
+    (:gradd, _DBG_GRADD), (:mistoe, ""), (:tmcoup, ""),
     (:fmmain, "(' CALLING FMMAIN, CYCLE=',I2)"), (:fmkill1, ""), (:brtreg, ""), (:rdtreg, ""), (:fmkill2, ""), (:htgstp, ""),
     (:svmort, "(' CALLING SVMORT, CYCLE=',I2)"), (:update, "(' CALLING UPDATE, CYCLE=',I2)"), (:rdpsrt, "(' CALLING RDPSRT, CYCLE=',I2)"),
     (:dense, "(' CALLING DENSE, CYCLE=',I2)"), (:cvbrow, ""), (:clauestb, "(' CALLING CLAUESTB, CYCLE=',I2)"),
@@ -210,7 +211,9 @@ mutable struct DbgSections
     steps::Tuple                          # _DBG_STEPS or _DBG_SETUP
     text::Vector{IOBuffer}                # one per step
     head::Bool                            # TREGRO's DEBUG, which GRINCR and GRADD get as an argument
+    skip::Any                             # steps GRINCR passed by, whose first lines do not come
 end
+DbgSections(base, steps, text, head) = DbgSections(base, steps, text, head, 1:0)
 _dbg_step(d::DbgSections, k::Symbol) = findfirst(x -> x[1] === k, d.steps)
 
 "The start of TREGRO in cycle `icyc`: from here on the text is kept per step."
@@ -219,10 +222,28 @@ function dbg_cycle!(s, icyc::Int)
     dbg_any(s) || return
     m = _mrep(s); m.sec === nothing || dbg_flush!(s)
     dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", icyc)                  # fvs.f:384; DEBUG of fvs.f:105: cycle 0
-    h = dbg(s, "TREGRO"); h && rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", icyc, 0)     # tregro.f:37
+    h = dbg(s, "TREGRO"); h && _dbg_tregro_head(s, icyc, 0)
     d = DbgSections(m.out, _DBG_STEPS, [IOBuffer() for _ in _DBG_STEPS], h); m.sec = d
     dbg_sec!(s, :grincr)
-    h && rpt(s, "(/' IN GRINCR, ICYC=',I3,'; ISTOPRES=',I3,'; NPLT=',A)", icyc, 0, rpad(s.plot.stand_id, 26))      # grincr.f:82
+    h && _dbg_grincr_head(s, icyc, 0)
+    return
+end
+_dbg_tregro_head(s, icyc, istopres) = rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", icyc, istopres)       # tregro.f:37
+_dbg_end_tregro(s) = dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
+_dbg_grincr_head(s, icyc, istopres) = rpt(s, "(/' IN GRINCR, ICYC=',I3,'; ISTOPRES=',I3,'; NPLT=',A)", icyc, istopres, rpad(s.plot.stand_id, 26))      # grincr.f:82
+"""
+A new branch of a stand (engine/ppe_events.jl) has caught up with the phase `ph` it was split off in; from here on its text goes to `out`. TREGRO and
+GRINCR start anew for it. In phase 1 it does all but EVMON(1,1) once more, in phase 2 it goes from FMSDIT to DGDRIV, but for EVMON(2,1).
+"""
+function dbg_unmute!(s, out::IO, ph::Int)
+    m = _mrep(s); d = m.sec
+    d isa DbgSections || (m.out = out; return)
+    a = _dbg_step(d, ph == 2 ? :sdical : :evmon1); z = _dbg_step(d, ph == 2 ? :evmon2 : :evmon1)
+    for i in a:z; truncate(d.text[i], 0); end
+    ph == 2 && (d.skip = a:_dbg_step(d, :tmbmas))
+    d.base = out; d.head || return
+    q = m.out; m.out = out; _dbg_tregro_head(s, dbg_icyc(s), 0); m.out = q
+    if ph == 2; k0 = dbg_sec!(s, :sdical); rpt(s, "(' IN GRINCR, IPH=',I3)", ph); dbg_sec!(s, k0); end
     return
 end
 "The start of fvs.f:167-215."
@@ -259,10 +280,15 @@ end
 "The end of the cycle, or of the stand after a fatal error in step `upto`: the steps in Fortran's order."
 function dbg_flush!(s; upto::Union{Nothing,Symbol} = nothing)
     m = _mrep(s); (m === nothing || m.sec === nothing) && return
-    d = m.sec::DbgSections; m.sec = nothing; m.out = d.base; n = dbg_icyc(s)
-    for i in 1:(upto === nothing ? length(d.steps) : _dbg_step(d, upto))
+    d = m.sec::DbgSections; m.sec = nothing; m.out = d.base
+    _dbg_steps!(s, d, 1:(upto === nothing ? length(d.steps) : _dbg_step(d, upto)))
+    return
+end
+function _dbg_steps!(s, d::DbgSections, steps)
+    m = _mrep(s); n = dbg_icyc(s)
+    for i in steps
         k, f = d.steps[i]
-        if d.head && f != ""
+        if d.head && f != "" && !(i in d.skip)
             k === :gradd ? rpt(s, f, rpad(s.plot.stand_id, 26), n, 0) : k === :crown ? rpt(s, f, n, rpad(s.plot.stand_id, 26)) : rpt(s, f, n)
         end
         write(m.out, take!(d.text[i]))

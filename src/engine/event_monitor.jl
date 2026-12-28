@@ -21,6 +21,8 @@ struct EvVar <: EvNode; name::String; end
 struct EvUn  <: EvNode; op::Symbol; a::EvNode; end
 struct EvBin <: EvNode; op::Symbol; a::EvNode; b::EvNode; end
 struct EvFun <: EvNode; name::Symbol; a::EvNode; b::EvNode; end   # one-argument intrinsic (b unused)
+struct EvAlpha <: EvNode; v::Float32; end                         # a species, SPGROUP or PTGROUP name (a negative instruction, algevl.f:119-131: no EVLDX)
+struct EvLeft <: EvNode; loc::Int; end                              # the condition of an IF that did not compile: what stands in IEVCOD from `loc` on
 struct EvTime <: EvNode; args::Vector{EvNode}; end                # TIME(v0,y1,v1,…) variadic year-step fn
 struct EvCall <: EvNode; name::Symbol; args::Vector{EvNode}; end
 struct EvSql <: EvNode; act::Int32; sql::String; end                # a scheduled SQLIN (101) / SQLOUT (102) — dbsevm.f, run by EVTSTV   # functions of several arguments (algevl.f 300-410, evldx.f)
@@ -55,22 +57,23 @@ struct EvAbort <: Exception
 end
 
 """
-    eval_event_rc(n, ctx; compute=false) -> (value, irc)
+    eval_event_rc(n, ctx; compute=false, event=false) -> (value, irc)
 
 ALGEVL (algevl.f) on the expression's postfix code: a REAL register stack XREG with its per-entry "undefined" flags and a
 LOGICAL stack LREG. Return code 0 defined, 1 undefined (value NaN32: an undefined result, or a comparison reading an
 undefined operand — which exits at once), 2 undecipherable / EVLDX argument error, 3 values left over, 4 stack
 under/overflow (e.g. arithmetic on a comparison's result). The value is LREG(1) as 1/0 when the expression ends logical,
 else XREG(1); `compute=true` returns XREG(1) regardless — what EVTSTV stores for a COMPUTE (for a logical expression
-that is the last value that sat at the bottom of the register stack).
+that is the last value that sat at the bottom of the register stack). `event=true` returns LREG(1) regardless — what EVMON
+tests: an expression without a logical result leaves there what an earlier evaluation did.
 
 XREG is COMMON (OPCOM.F77): its values persist from one evaluation to the next, and an undefined operand leaves its
 register's old value in place (EVLDX GOTO 1001 does not store). That stale value is what an EVLDX function receives for
 an undefined LAST argument — algevl.f:223 checks the definedness of arguments 1..J−1 only (FVS bug, kept). The stand's
-register file is `ev_x.xreg`, which run_keyfile copies on to the next stand.
+register file is `ev_x.xreg`, which run_keyfile copies on to the next stand; LREG (`ev_x.lreg`, `ev_x.xureg`) likewise.
 """
-function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false, tr = nothing)::Tuple{Float32,Int}
-    m = _EvMach(ctx.state === nothing ? Float32[] : ctx.state.control.ev_x.xreg, tr)
+function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false, event::Bool = false, tr = nothing)::Tuple{Float32,Int}
+    m = ctx.state === nothing ? _EvMach(Float32[], Bool[], Bool[], 0, 0, tr) : _EvMach(ctx.state, tr)
     try
         _ev_push!(m, n, ctx)
         tr === nothing || dbg_alg!(m)                        # the closing instruction 0
@@ -81,6 +84,7 @@ function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false, tr = not
     irc = m.il + m.ix == 1 ? 0 : 3                           # algevl.f 1020: one value left
     (!isempty(m.xu) && m.xu[1]) && return (NaN32, 1)         # LREG(MXL): XREG(1) undefined ⇒ 2010
     irc == 0 || return (NaN32, irc)
+    event && return (!isempty(m.l) && m.l[1] ? 1f0 : 0f0, 0)
     (compute || m.il == 0) && return (m.x[1], 0)
     return (m.l[1] ? 1f0 : 0f0, 0)
 end
@@ -98,7 +102,7 @@ mutable struct _EvMach
     il::Int
     tr::Any                                                  # a DbgAlg while ALGEVL or EVLDX is traced, else nothing
 end
-_EvMach(x::Vector{Float32}, tr = nothing) = _EvMach(x, Bool[], tr === nothing ? Bool[] : _dbg_lreg(tr.s), 0, 0, tr)
+_EvMach(s, tr = nothing) = (e = s.control.ev_x; _EvMach(e.xreg, e.xureg, e.lreg, 0, 0, tr))
 
 function _ev_grow!(m::_EvMach, k::Int)
     while length(m.x) < k; push!(m.x, 0f0); end
@@ -148,7 +152,10 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
                 dbg_ldx_in!(m, 1); _ev_grow!(m, m.ix + 1); dbg_ldx_out!(m, met ? 2 : 0, met ? m.x[m.ix+1] : n.v)
             end
         end
-        met && throw(EvAbort(2))
+        met && (_ev_grow!(m, m.ix + 1); m.xu[m.ix+1] = true; throw(EvAbort(2)))      # algevl.f:351 sets the flag first
+        _ev_pushx!(m, n.v)
+    elseif n isa EvAlpha
+        m.tr === nothing || dbg_alg!(m)
         _ev_pushx!(m, n.v)
     elseif n isa EvVar
         # RANN (algkey.f opcode 900 ⇒ evldx.f:126 CALL RANN): one draw from the main stream at each evaluation.
@@ -156,6 +163,7 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
         v = try
             (n.name == "RANN" && ctx.state !== nothing) ? rann!(ctx.state.rng) : _event_var(n.name, ctx)
         catch
+            _ev_grow!(m, m.ix + 1); m.xu[m.ix+1] = true
             m.tr === nothing || dbg_ldx_out!(m, 2, m.x[m.ix+1]); rethrow()
         end
         _ev_pushx!(m, v)
@@ -193,9 +201,11 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
         ldx && dbg_ldx_in!(m, 400 - k0 + 1)
         r = try
             n isa EvTime ? _ev_time(x, ctx.year) : _ev_call(n.name, x, ctx, m.x[m.ix])
-        catch
+        catch e
+            e isa EvAbort && e.irc == 2 && (m.xu[k0] = true)
             ldx && dbg_ldx_out!(m, 2, m.x[k0]); rethrow()
         end
+        n isa EvCall && n.name === :PARMS && return _ev_parms_regs!(m, j)
         m.ix = k0 - 1
         _ev_pushx!(m, r)
         ldx && dbg_ldx_out!(m, isnan(r) ? 1 : 0, m.x[m.ix])
@@ -232,6 +242,17 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
             _ev_setx!(m, m.ix, r, false)
         end
     end
+    return
+end
+
+# The instruction PARMS (algevl.f:398-409): the arguments move up by one behind their number, and LREG(1) says whether all are defined.
+# It takes them from the first register whatever stands below them.
+function _ev_parms_regs!(m::_EvMach, j::Int)
+    _ev_grow!(m, j + 1); _ev_setl!(m, j + 1, false); ok = true
+    for i in j+1:-1:2
+        m.x[i] = m.x[i-1]; m.l[i] = m.xu[j+2-i]; ok &= !m.l[i]
+    end
+    m.l[1] = ok; m.x[1] = j; m.xu[1] = !ok; m.ix -= j - 1
     return
 end
 
@@ -361,7 +382,7 @@ function _ev_resolve_consts(s, n::EvNode)
     if n isa EvVar
         n.name in _EV_KNOWN_NAMES && return n
         c = _ev_alpha_const(n.name, s)
-        return c === nothing ? n : EvNum(c)
+        return c === nothing ? n : EvAlpha(c)
     elseif n isa EvCall
         return EvCall(n.name, EvNode[_ev_resolve_consts(s, a) for a in n.args])
     elseif n isa EvTime
@@ -380,11 +401,14 @@ end
 
 # EVUSRV's registration of the user variables a COMPUTE expression reads but nobody defined yet (in expression order),
 # after the assigned name: FVS_Compute carries a column for each.
+_ev_known(s, nm) = nm in _EV_KNOWN_NAMES || (s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, nm)) || nm in s.control.compute_names || _ev_alpha_const(nm, s) !== nothing
+const _EV_MXTST5 = 399                                 # places in CTSTV5 (OPCOM.F77)
+"What EVMKV (evmkv.f) writes when CTSTV5 has no place for another name."
+_ev_table_full!(s) = (errgro!(s, 10); errgro!(s, 12); rptl(s, "ISSUED IN EVMKV"); nothing)
 function _ev_register_unknown!(s, n::EvNode)
     if n isa EvVar
         nm = n.name
-        (nm in _EV_KNOWN_NAMES || (s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, nm)) || nm in s.control.compute_names || _ev_alpha_const(nm, s) !== nothing) ||
-            push!(s.control.compute_names, nm)
+        _ev_known(s, nm) || push!(s.control.compute_names, nm)
     elseif n isa EvCall || n isa EvTime
         for a in n.args; _ev_register_unknown!(s, a); end
     elseif n isa EvBin
@@ -1151,7 +1175,7 @@ function _ev_scan_uses!(s::StandState)
     s.control.ev_x.api === nothing || push!(u, :SSTAGEVAR, :SPMCDBH)             # fvsEvmonAttr and fvsTreeAttr can ask for them
     for (_, _, ast) in s.control.compute_defs; _ev_collect!(u, ast); end
     for c in s.control.conditionals
-        _ev_collect!(u, c.cond)
+        _ev_collect!(u, _ev_cond(s, c.cond))
         for (k, x) in c.items; k === :compute && _ev_collect!(u, x[3]); end
     end
     return u
@@ -1470,7 +1494,7 @@ function _ev_ffe_vars_used(s::StandState)
            n isa EvFun ? (f(n.a); f(n.b)) : n isa EvTime ? foreach(f, n.args) : n isa EvPostfix ? foreach(f, n.items) : nothing
     for (_, _, ast) in s.control.compute_defs; f(ast); end
     for c in s.control.conditionals
-        f(c.cond)
+        f(_ev_cond(s, c.cond))
         for (k, x) in c.items; k === :compute && f(x[3]); end
     end
     return hit[]
@@ -1556,9 +1580,10 @@ function _ev_ffe(nm::Symbol, s::StandState, x::Vector{Float32})::Float32
         # soft pool SALVSPA(I,2)·FMSVL2(…,HTIS) into XS; XH + XS. No IFMYR1 check: defined in phase 2.
         sv = ex.salv
         sv === nothing && return 0f0
-        xld = x[2]; xhd = x[3]; xh = 0f0; xs = 0f0
+        xld = x[2]; xhd = x[3]; xh = 0f0; xs = 0f0; tv = dbg_any(s) && _tr_vol_on(s)
         for i in eachindex(sv.sp)
             (_ev_in_species(s, J, Int(sv.sp[i])) && sv.dbh[i] >= xld && sv.dbh[i] < xhd) || continue
+            tv && _tr_evsal(s, sv, i, false)
             if sv.spa1[i] > 0f0
                 v = sv.spa1[i] * sv.vh[i]
                 sv.hard[i] ? (xh = xh + v) : (xs = xs + v)
@@ -1828,15 +1853,17 @@ end
 # height is in [XLHT,XHHT); the initially-hard pool counts hard while HARD, the initially-soft pool always soft;
 # K = 1 hard, 2 soft, else both.
 function _ev_snags(s::StandState, recs, L::Int, J::Int, K::Int, xld::Float32, xhd::Float32, xlh::Float32, xhh::Float32)
-    xh = 0f0; xs = 0f0
-    for r in recs
+    xh = 0f0; xs = 0f0; tv = L == 3 && dbg_any(s) && _tr_vol_on(s)
+    for (i, r) in enumerate(recs)
         (sp, d, hard, dh, hh, vh, ds, hs, vs) = r
         (_ev_in_species(s, J, Int(sp)) && d >= xld && d < xhd) || continue
         if dh > 0f0 && hh >= xlh && hh < xhh
+            tv && _tr_evsng(s, i, hh)
             x = L == 1 ? dh : L == 2 ? dh * d * d * 0.005454154f0 : dh * vh
             hard != 0f0 ? (xh = xh + x) : (xs = xs + x)
         end
         if ds > 0f0 && hs >= xlh && hs < xhh
+            tv && _tr_evsng(s, i, hs)
             xs = xs + (L == 1 ? ds : L == 2 ? ds * d * d * 0.005454154f0 : ds * vs)
         end
     end
@@ -2113,7 +2140,7 @@ const _EV_CALL = Dict(f => Symbol(f) for f in ("MOD", "DECADE", "SUMSTAT", "DBHD
 # a malformed one becomes `EvPostfix`, whose operators are `EvHole`-operand nodes applied to the stack as it stands.
 struct EvHole <: EvNode; end
 struct EvPostfix <: EvNode; items::Vector{EvNode}; end
-struct EvBad <: EvNode; irc::Int; end               # an ALGCMP compile error (IRC > 0)
+struct EvBad <: EvNode; irc::Int; msg::Int; end     # an ALGCMP compile error (IRC > 0) and its message (`_ALGCMP_MSG`)
 
 const _ALG_COPS = "()+-*/, <>=!&|"
 const _ALG_OPWORD = Dict("NOT"=>1, "AND"=>2, "OR"=>3, "EQ"=>4, "NE"=>5, "GT"=>6, "GE"=>7, "LT"=>8, "LE"=>9)
@@ -2129,18 +2156,36 @@ const _AlgItem = Tuple{Symbol,Int,Any,Int}
 _alg_prec(it::_AlgItem) = it[1] === :op ? _ALG_IPRMAP[it[2]] : 9
 
 """
-    ev_compile(expr; lif=false) -> (node, irc, leaves)
+    ev_compile(expr; lif=false, s=nothing) -> (node, irc, leaves)
 
 ALGCMP on `expr`: the AST (or `EvPostfix` for a malformed postfix), IRC (0 ok; > 0 ⇒ `node` is `EvBad`), and the operand
 leaves met in scan order (EVMKV registers the unknown names among them even when the compile then fails). `lif` = the
-IF-condition check (algcmp.f:647-664).
+IF-condition check (algcmp.f:647-664). `s` = the stand it is compiled for: the names its table still takes (error 470) and, from its
+option processor's store, the free places for instructions (IEVCOD, error 400) and for constants (PARMS, from the top down to the
+parameters of the activities, 450). The 500 places of ISTACK and the 50 of ITMP (430) hold for every expression.
 """
-function ev_compile(expr::AbstractString; lif::Bool = false)
+function ev_compile(expr::AbstractString; lif::Bool = false, s = nothing)
+    store = s === nothing ? nothing : _opcom(s)
     c = collect(uppercase(expr)); n = length(c)
     items = _AlgItem[]; leaves = EvNode[]
-    bad(irc) = (EvBad(irc), irc, leaves)
+    bad(irc, msg = irc) = (EvBad(irc, msg), irc, leaves)
+    consts = Float32[]; names = String[]               # those new in this expression
+    function name!(nm)                                 # EVMKV: false when the table is full
+        (s === nothing || nm in names || _ev_known(s, nm)) && return true
+        length(s.control.compute_names) + length(names) < _EV_MXTST5 || (_ev_table_full!(s); return false)
+        push!(names, nm); return true
+    end
+    room(k) = store === nothing || store.icod + k <= _OP_MAXCOD
+    function const!(v)                                 # algcmp.f:352-398: false when ILCONS > ITCONS
+        store === nothing && return true
+        top = store.itoprm - length(consts)
+        store.impl > top && return false
+        (v in consts || any(j -> store.parms[j] == v, store.itoprm+1:_OP_MAXPRM)) || push!(consts, v)
+        return true
+    end
     lstone = true; i = 1
     while i <= n
+        length(items) >= _OP_MXPTDO && return bad(4)   # ITOP > MXSTCK (algcmp.f:327, :419)
         ch = c[i]
         if ch == '('
             push!(items, (:lpar, 0, nothing, 0)); lstone = true; i += 1
@@ -2175,6 +2220,7 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
             end
             code = get(_ALG_SYMOP, tok, 0)
             if code == 0                               # ALGKEY miss ('=', '&', '|', …): EVMKV makes it a user variable, an operand (algcmp.f:410-418)
+                name!(tok) || return bad(7)
                 leaf = EvVar(tok); push!(items, (:load, 0, leaf, 0)); push!(leaves, leaf); lstone = false
                 continue
             end
@@ -2205,6 +2251,7 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
                 # algcmp_number_read.patch) appends it only when there is no 'E' either, and an unreadable token is 470.
                 v = tryparse(Float32, ('.' in tok || 'E' in tok) ? tok : tok * ".")
                 v === nothing && return bad(7)
+                const!(v) || return bad(6, 60)
                 leaf = EvNum(v); push!(items, (:load, 0, leaf, 0)); push!(leaves, leaf); lstone = false
             elseif (code = get(_ALG_OPWORD, tok, 0)) > 0
                 push!(items, (:op, code, nothing, 0)); lstone = true
@@ -2213,10 +2260,12 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
             elseif tok == "TIME" || haskey(_EV_CALL, tok)
                 push!(items, (:fn, 0, tok, 0)); lstone = false
             else
+                name!(tok) || return bad(7)
                 leaf = EvVar(tok); push!(items, (:load, 0, leaf, 0)); push!(leaves, leaf); lstone = false
             end
         end
     end
+    length(items) >= _OP_MXPTDO && return bad(4)
     isempty(items) && return bad(9)
     # infix → postfix (algcmp.f:432-640)
     out = _AlgItem[]; tmp = _AlgItem[]; ncomma = 0
@@ -2227,8 +2276,10 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
             push!(out, it)
         end
     end
-    pushfn(it) = it[1] === :fn ? (s = (:fn, 0, it[3], ncomma); ncomma = 0; s) : it
+    pushfn(it) = it[1] === :fn ? (q = (:fn, 0, it[3], ncomma); ncomma = 0; q) : it
     for it in items
+        room(length(out)) || return bad(1)             # IOPS > MXOPS after the item before
+        length(tmp) > 50 && return bad(4)              # NTMP > MXTMP
         if it[1] === :load
             push!(out, it)
         elseif isempty(tmp) || it[1] === :lpar
@@ -2239,10 +2290,10 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
             for k in 1:length(tmp)
                 j = length(tmp) - k + 1
                 if tmp[j][1] !== :lpar
-                    emit!(tmp[j])
+                    emit!(tmp[j]); room(length(out)) || return bad(1)
                 else
                     if it[1] === :comma
-                        ncomma += 1; ncomma > 98 && return bad(5)
+                        ncomma += 1; ncomma > 98 && return bad(5, 50)
                     else
                         j -= 1
                     end
@@ -2257,7 +2308,7 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
                 end
                 jp = _alg_prec(it); itest = _alg_prec(tmp[end])
                 if jp <= itest
-                    emit!(tmp[end])
+                    emit!(tmp[end]); room(length(out)) || return bad(1)
                     if length(tmp) == 1 || jp == itest
                         tmp[end] = it                  # no ISYM+NCOMMA here (algcmp.f:577)
                         break
@@ -2269,9 +2320,11 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
             end
         end
     end
+    room(length(out)) || return bad(1)
+    length(tmp) > 50 && return bad(4)
     for j in length(tmp):-1:1
         tmp[j][1] === :lpar && return bad(2)
-        emit!(tmp[j])
+        emit!(tmp[j]); room(length(out)) || return bad(1)
     end
     ncomma > 0 && return bad(5)
     if lif
@@ -2279,6 +2332,7 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
         nbool = count(it -> it[1] === :op && 2 <= it[2] <= 3, out)
         nrel - 1 == nbool || return bad(8)
     end
+    room(length(out) + 1) || return bad(1)             # the 0 at the end, and IOPS=IOPS+1 behind it (algcmp.f:730)
     # postfix → AST; a malformed postfix (underflow / values left) runs as EvPostfix
     st = EvNode[]; ok = true
     for it in out
@@ -2311,8 +2365,66 @@ function ev_compile(expr::AbstractString; lif::Bool = false)
     return (EvPostfix(seq), 0, leaves)
 end
 
+"""
+IEVCOD and the constants among PARMS as ALGCMP leaves them (`algcmp_code!`), for the IF whose expression does not compile. EVIF gives the
+event its place in IEVCOD before the expression is compiled (evif.f:65) and nothing takes the event back, so EVMON evaluates what stands
+there: what ALGCMP had written before the error, or the code of the next expressions, which start at the same place; behind those the code
+of the stands before, as OPINIT does not clear the array. `_EVC_NONE` (NaN in `con`) = a place this stand has not written yet.
+"""
+mutable struct EvCode
+    cod::Vector{Int32}; con::Vector{Float32}
+    icod::Int; itoprm::Int
+    tst5::Vector{Float32}                              # TSTV5 of the stands before (NaN: undefined), for the places this stand has no name for
+end
+const _EVC_NONE = typemin(Int32)
+EvCode() = EvCode(fill(_EVC_NONE, _OP_MAXCOD), fill(NaN32, _OP_MAXPRM), 1, _OP_MAXPRM, fill(NaN32, _EV_MXTST5))
+_ev_code!(s) = (x = s.control.ev_x; x.code === nothing && (x.code = EvCode()); x.code::EvCode)
+
+"What the stand `s` finds of `prev`, the stand before it, in COMMON /OPCOM/: the registers of ALGEVL and the compiled code."
+function ev_carry!(s, prev)
+    x = s.control.ev_x; p = prev.control.ev_x
+    x.xreg = copy(p.xreg); x.lreg = copy(p.lreg); x.xureg = copy(p.xureg)
+    p.code === nothing && return
+    q = p.code::EvCode; e = _ev_code!(s)
+    ev_tst5!(q, prev); copyto!(e.tst5, q.tst5)
+    ev_code_fill!(e, q)
+    return
+end
+function ev_code_fill!(e::EvCode, q::EvCode)
+    for i in eachindex(e.cod); e.cod[i] == _EVC_NONE && (e.cod[i] = q.cod[i]); end
+    for i in eachindex(e.con); isnan(e.con[i]) && (e.con[i] = q.con[i]); end
+    return
+end
+ev_tst5!(e::EvCode, s) = (for (i, nm) in enumerate(s.control.compute_names); i <= _EV_MXTST5 && (e.tst5[i] = get(s.control.compute_vars, nm, NaN32)); end)
+
+"The instructions that stand in IEVCOD from `loc` up to the first 0."
+function _ev_left_codes(s, loc::Int)
+    c = _ev_code!(s).cod; j = loc
+    while j <= _OP_MAXCOD && c[j] != 0 && c[j] != _EVC_NONE; j += 1; end
+    return Int.(view(c, loc:j-1))
+end
+"The condition of an event as EVMON evaluates it."
+_ev_cond(s, n::EvNode) = n isa EvLeft ? _ev_decode(s, _ev_left_codes(s, n.loc)) : n
+function _ev_decode(s, codes::Vector{Int})
+    h = EvHole(); names = s.control.compute_names; e = _ev_code!(s)
+    fv(x) = isnan(x) ? 0f0 : x
+    return EvPostfix(EvNode[
+        k < 0 ? EvAlpha(Float32(k < -2000 ? k + 2000 : -2000 < k < -1000 ? k + 1000 : -k)) :
+        k == 1 ? EvUn(:not, h) : k == 16 ? EvUn(:neg, h) : k <= 15 ? EvBin(_ALG_BINSYM[k], h, h) :
+        k <= 34 ? EvFun(_EV_FUN[_EV_KEYNAME[k]], h, EvNum(0f0)) :
+        500 < k < 900 ? (k - 500 <= length(names) ? EvVar(names[k-500]) : EvAlpha(e.tst5[k-500])) :
+        k > 10000 ? (nm = _EV_KEYNAME[k÷100*100]; a = EvNode[h for _ in 1:k%100]; nm == "TIME" ? EvTime(a) : EvCall(_EV_CALL[nm], a)) :
+        haskey(_EV_KEYNAME, k) ? EvVar(_EV_KEYNAME[k]) : EvNum(fv(e.con[k-1000])) for k in codes])
+end
+"EVMON's ALGEVL for the event `c` (evmon.f:98): LREG(1) as 1 or 0, and IRC."
+function _ev_test(s, c, ctx::EventCtx, D::Bool)
+    n = c.cond
+    n isa EvLeft && D && dbg_left_codes!(s, n)
+    return eval_event_rc(_ev_cond(s, n), ctx; event = true, tr = D ? dbg_algevl_open!(s, n, dbg(s, "ALGEVL")) : nothing)
+end
+
 "Compile an event-monitor expression (ALGCMP) into an `EvNode`; a compile error gives `EvBad`."
-parse_event_condition(expr::AbstractString) = ev_compile(expr)[1]
+parse_event_condition(expr::AbstractString; s = nothing) = ev_compile(expr; s)[1]
 
 """
     evmon!(s)
@@ -2429,17 +2541,20 @@ end
 # ALGEVL on PARMS(…): its arguments one after the other on one set of registers. An undefined one does not end the evaluation.
 function _ev_parms(s::StandState, args::Vector{EvNode}, ctx::EventCtx)::Tuple{Vector{Float32},Bool}
     tr = dbg_any(s) ? dbg_opeval_open!(s, args) : nothing
-    m = _EvMach(s.control.ev_x.xreg, tr); irc = 0; n = length(args)
+    m = _EvMach(s, tr); irc = 0; n = length(args); vals = Float32[]
     try
         for a in args; _ev_push!(m, a, ctx); end
-        (m.ix == n && m.il == 0) || (irc = 4)
+        tr === nothing || dbg_alg!(m)
+        m.ix < n && throw(EvAbort(4))
+        ok = m.ix == n && m.il == 0; _ev_parms_regs!(m, n)                 # the instruction PARMS
+        tr === nothing || dbg_alg!(m)
+        irc = m.xu[1] ? 1 : ok ? 0 : 3
+        irc == 0 && (vals = m.x[2:n+1])
     catch e
         e isa EvAbort || rethrow()
         irc = e.irc
     end
-    irc == 0 && any(view(m.xu, 1:n)) && (irc = 1)
-    vals = irc == 0 ? m.x[1:n] : Float32[]
-    tr === nothing || dbg_opeval_end!(s, m, irc, n)
+    tr === nothing || dbg_opeval_end!(s, m, irc)
     return (vals, irc != 0)
 end
 
@@ -2526,7 +2641,7 @@ function _ev_run!(s::StandState, fvscyc::Int, yr::Int)
         nsched = 0
         for c in conds
             c.posted == Int32(-1) || continue
-            v, irc = eval_event_rc(c.cond, ctx; tr = D ? dbg_algevl_open!(s, c.cond, dbg(s, "ALGEVL")) : nothing)
+            v, irc = _ev_test(s, c, ctx, D)
             irc > 1 && errgro!(s, 21)                    # evmon.f: IF (IRC.GT.1) CALL ERRGRO (.TRUE.,21)
             go = irc == 0 && v != 0f0                    # LREG(1) .AND. IRC.EQ.0
             k = 0; go && (c.posted = Int32(yr); k = _ev_schedule!(s, c, yr); nsched += k)

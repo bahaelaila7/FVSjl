@@ -2,7 +2,7 @@
 #   <v>_fire* ie_svs   the fire model, with a fire, treatments, salvage; the SVS files         ie_rd*    root disease
 #   <v>_mist           dwarf mistletoe (bc: the BC model)                                      ie_cover* ie_clim   COVER, Climate-FVS
 #   <v>_ins_*          the DEBUG cards of the insect blocks; the budworm by name               ie_rust_* blister rust
-#   ec_land_* bm_wwpb_*  the DEBUG cards of landscape runs and of the Westwide Pine Beetle
+#   ec_split_* the text of EVMON and OPSAME for a stand that is split (ALSOTRY)            ec_land_* bm_wwpb_*  the DEBUG cards of landscape runs and of the Westwide Pine Beetle
 # The whole main report is compared, 100 lines at a time. Goldens: test/fixtures/debug/extensions/make_goldens.py. FVS_DEBUG_EXT=<regex> runs a part.
 using Test, FVSjl, SHA
 isdefined(@__MODULE__, :ppe_norm) || include(joinpath(@__DIR__, "..", "ppe_land_tools.jl"))
@@ -45,11 +45,26 @@ function _dxt_land(c, v)
     end
 end
 
+# as evmon() of make_goldens.py
+function _dxt_evmon(t)
+    o = String[]
+    for l in rstrip.(split(replace(t, '\r' => ""), '\n'))
+        (occursin(r"^ IN (EVMON|OPSAME)", l) || (!isempty(o) && occursin(r"^ {11}(\S|$)", l) && (occursin("MAELNK", l) || occursin("SLSET=", o[end]) ||
+            (occursin("AGLSET=", o[end]) && !occursin("IN OPSAME", o[end]) && !occursin("IALNK", o[end]))))) && push!(o, l)
+    end
+    return [replace(l, r"4:5\)=.*?ISCHDS" => "4:5)= # ISCHDS") for l in o]
+end
+
 @testset "DEBUG text of the extensions" begin
-    @test length(_DXT_CASES) == 35
+    @test length(_DXT_CASES) == 37
     for c in _DXT_CASES
         occursin(_DXT_RE, c) || continue
         v, kind = split(c, '_')[1:2]
+        if kind == "split"
+            a = split(rstrip(read(pipeline(`gzip -dc $(joinpath(_DXT_DIR, "$c.ref.gz"))`), String)), '\n'); b = _dxt_evmon(_dxt_land(c, v))
+            @test (c, length(b), [(i, x, y) for (i, (x, y)) in enumerate(zip(a, b)) if x != y]) == (c, length(a), [])
+            continue
+        end
         if kind in ("land", "wwpb")
             a = _dxt_ppe(read(pipeline(`gzip -dc $(joinpath(_DXT_DIR, "$c.ref.gz"))`), String)); b = _dxt_ppe(_dxt_land(c, v))
             @test (c, length(b), [(i, x, y) for (i, (x, y)) in enumerate(zip(a, b)) if x != y]) == (c, length(a), [])

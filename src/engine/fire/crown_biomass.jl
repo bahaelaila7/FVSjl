@@ -282,7 +282,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         vt1 = 0.0015f0 * dx * dx * hx                 # cone vol of the actual tree
         vt2 = 0.0015f0 * dmin * dmin * hmin           # cone vol of the DBHMIN tree
         vt  = (vt / vt2) * vt1
-        tre && _tr_fmsvol(s, Int(sp), dmin, hmin)
+        tre && _tr_fmsvol(s, Int(sp), dmin, hmin; dead = false, own = _tr_crowe_own(s))
         bole = sg * vt / _FM_P2T
         ttopw += bole
     end

@@ -100,8 +100,8 @@ function mortality!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, book_
         x = active_mort_mult(s.control, sp, current_cycle_year(s), dd)
         x = besttree_mort_x!(t, i, x, current_cycle_year(s), fint)
         wki = pr * (1f0 - fpow(1f0 - ripp, fint)) * x * smult
-        gsc = (dgi / bark) * (fint / 10f0)
-        if (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1
+        gsc = (dgi / ci_bratio(s.coef.species, sp, dd)) * (fint / 10f0)      # :382-385 with D as :310 left it, at least 0.5
+        if (dd + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1
             wki = max(wki, pr * sc[sp, 2] * fint / 10f0)
             rows === nothing || (dbg_row!(s, rows, i); _morts_cap(s, i, sp, dd, pr, sc, wki))
         end

@@ -90,6 +90,7 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
     @inbounds for i in species_major_order(s)
         sp = Int(t.species[i]); h = t.height[i]
         htg = _tt_htg_large(s, i, sp, scale, elev, relden, iage, cur_year, icyc, zon, ht_bau, agerng, D)
+        dbg_any(s) && _tr_mishgf0(s, i)
         D && dbg_mark(s, i)
         t.temhtg[i] = htg                                # tt/htgf.f:735 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, h, ctl.sp_size_cap[sp, 4])   # :739-742 SIZCAP(ISPC,4)

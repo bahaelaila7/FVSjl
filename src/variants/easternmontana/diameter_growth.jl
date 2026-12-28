@@ -207,7 +207,6 @@ end
 # em/dgf.f main body — per-tree WK2 = DDS (outside-bark). emt01 exercises only the MAIN Wykoff path;
 # RM(6)/aspen(12,17)/CO-hardwood(11,13-16,19) are the non-conifer DIAGR + DGFASP forms (this chunk).
 function dgf!(s::StandState, ::EasternMontana)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density
@@ -221,6 +220,7 @@ function dgf!(s::StandState, ::EasternMontana)
         rpt(s, "(" * join(("/,' $x',/12(1X,F9.5),/7(1X,F9.5)" for x in ("DGCON", "DGDSQ", "DGLD", "DGCR", "DGCRSQ", "DGCCF", "DGBAL")), ",") * ")",
             view(c.dg_const, 1:19)..., view(c.dg_dsq, 1:19)..., EM_DGLD..., EM_DGCR..., EM_DGCRSQ..., view(c.dg_ccf, 1:19)..., EM_DGBAL...)
     end
+    dbg_any(s) && dbg_dgf_calls!(s)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue

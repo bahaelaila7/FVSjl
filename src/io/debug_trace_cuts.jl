@@ -567,11 +567,22 @@ end
 "cuts.f:1593-1723 for a cut that is carried out, ahead of it."
 function dbg_cuts_1700!(s)
     x = _dbg_cuts(s); x === nothing && return
-    dbg(s, "CUTS") && _dbg_cuts_1700!(s, x)
+    m = _mrep(s); q = m.out; m.out = IOBuffer(); txt = Tuple{Int,Vector{UInt8}}[]
+    dbg(s, "CUTS") && _dbg_cuts_1700!(s, x, txt)
     dbg_sdicls!(s; wk = x.wk4, prob = x.wk4)                                              # CALL FVSSTD (2), cuts.f:1738
+    push!(txt, (0, take!(m.out))); m.out = q; m.e[:cuts1700] = txt
     return
 end
-function _dbg_cuts_1700!(s, x::DbgCuts)
+"DO 1700 and RDSTR (cuts.f:1718): the lines up to record `it`; `it` = 0: the rest."
+function dbg_cuts_tree!(s, it::Int)
+    dbg_any(s) || return
+    q = get(_mrep(s).e, :cuts1700, nothing); q === nothing && return
+    q = q::Vector{Tuple{Int,Vector{UInt8}}}
+    (it == 0 || any(x -> x[1] == it, q)) || return
+    while !isempty(q); (i, b) = popfirst!(q); write(_mrep(s).out, b); i == it && return; end
+    return
+end
+function _dbg_cuts_1700!(s, x::DbgCuts, txt)
     t = s.trees; x.done = true
     for i in x.ind2
         it = Int(i); prob = t.tpa[it]; prem = prob - x.wk4[it]; p = prob - prem
@@ -583,16 +594,21 @@ function _dbg_cuts_1700!(s, x::DbgCuts)
         end
         rptl(s, " IT,PREM,PREM2,DSNG,SSNG,YRDLOS(IT)= ", it, prem, max(0f0, prem - x.dsng[it] - x.ssng[it]), x.dsng[it], x.ssng[it], x.yrd[it])
         x.yrd[it] = prem <= 0f0 ? 0f0 : x.yrd[it] / prem
-        rptl(s, " IT,YRDLOS FINAL= ", it, x.yrd[it])
+        rptl(s, " IT,YRDLOS FINAL= ", it, x.yrd[it]); push!(txt, (it, take!(_mrep(s).out)))
     end
     return
 end
-"cuts.f:1822-1874: from the call of FMSCUT to PRUNE."
+"cuts.f:1822-1838: the lines around the call of FMSCUT."
+function dbg_cuts_fmscut!(s, after::Bool)
+    x = _dbg_cuts(s); (x !== nothing && x.done && dbg(s, "CUTS")) || return
+    after ? rpt(s, "(/' IN CUTS, TOTALLY CUT TREES=',I5,'; TOT TREES=',I5)", x.ivac, length(x.wk4)) : rpt(s, "(' CUTS: CALLING FMSCUT.')")
+    return
+end
+"cuts.f:1860-1874: from the salvage test to PRUNE."
 function dbg_cuts_close!(s, ntodo::Int)
     x = _dbg_cuts(s); x === nothing && return
     dbg_cuts_salv!(s, 0f0); dbg_cuts_trial!(s)
     dbg(s, "CUTS") || return
-    x.done && (rpt(s, "(' CUTS: CALLING FMSCUT.')"); rpt(s, "(/' IN CUTS, TOTALLY CUT TREES=',I5,'; TOT TREES=',I5)", x.ivac, length(x.wk4)))
     rpt(s, "(' ','CUTS: TESTING FOR SALVAGE W/O CUT: SALVTPA=',F7.2,', TCUT=',F7.2)", dbg_saved(s)[:salvtpa], x.tcut)
     rpt(s, "(' CUTS: PRUNE, NTODO=',I4,' ITRN=',I4)", ntodo, s.trees.n)
     return

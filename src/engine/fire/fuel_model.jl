@@ -855,9 +855,11 @@ function _fmcfmd_snag_bd(s::StandState, usht::Float32)::Float32
         snvis = 0f0; snvih = 0f0
         sp = Int(sn.sp[k])
         if sn.den_hard[k] > 0f0 && sn.htcur[k] <= usht
+            dbgr_vol(s, "FMCFMD") && _tr_fmsvol(s, sp, sn.dbh[k], sn.height[k], sn.htcur[k]; own = dbg(s, "FMCFMD"))
             snvih = ffe_west_snag_vol_at(s, sp, sn.dbh[k], sn.height[k], sn.htcur[k]; always = true) * sn.den_hard[k]
         end
         if sn.den_soft[k] > 0f0 && sn.htcur_soft[k] <= usht
+            dbgr_vol(s, "FMCFMD") && _tr_fmsvol(s, sp, sn.dbh[k], sn.height[k], sn.htcur_soft[k]; own = dbg(s, "FMCFMD"))
             snvis = ffe_west_snag_vol_at(s, sp, sn.dbh[k], sn.height[k], sn.htcur_soft[k]; always = true) * sn.den_soft[k]
         end
         bd += (snvis + snvih) * (v2t[sp] / 2000f0)     # V2T rescaled /2000 at fmvinit.f:1094
@@ -979,6 +981,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                 for j in 2:6
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * pr * p2t
                 end
+                dbgr_vol(s) && _tr_fmsvol(s, spi, dd, hh2; dead = false, own = false)
                 bl += pr * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t RAW ⇒ ·P2T
             end
             x = psum > 1f-6 ? xh / psum : 0f0
@@ -1133,6 +1136,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                 for j in 2:6
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * t.tpa[i] * p2t # wood j: current + OLDCRW(j-1)
                 end
+                dbgr_vol(s, "FMCFMD") && _tr_fmsvol(s, spi, dd, hh2; dead = false, own = dbg(s, "FMCFMD"))
                 bl += t.tpa[i] * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t is RAW ⇒ ·P2T
             end
             bd = _fmcfmd_snag_bd(s, usht)                              # understory snags, by current height

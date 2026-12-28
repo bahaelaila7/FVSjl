@@ -8,18 +8,23 @@
 # ── the annual loop: FMSNAG, FMSFALL, FMR6SDCY, FMR6FALL, FMR6HTLS, FMCWD, FMCADD ───────────────────────────────────────
 # fmcwd.f:154-191 ENTRY CWD1, ahead of the split; `tvoli` = FMSVL2's
 function _tr_cwd1(s, i::Int, dih::Float32, dis::Float32)
-    dbgr(s, "FMCWD") || return
-    sn = s.fire.snags
+    (dbg_any(s) && _tr_on(s)) || return
+    sn = s.fire.snags; vol() = dih + dis > 0f0 && _tr_fmsvol(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i]; own = false)
+    dbgr(s, "FMCWD") || (vol(); return)
     trf(s, "(' ENTERING ',A,' CYCLE = ',I2)", "FM-CWD1", dbg_icyc(s)); trl(s, "ISNG=", i, " DIH=", dih, " DISIN=", dis)
     dih + dis <= 0f0 && return
+    vol()
     sn.height[i] > 0f0 && trl(s, "I(CWD1)=", i, " HTD=", sn.height[i], " TVOLI=", _fm_tvoli_floor(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i]))
     return
 end
 # fmcwd.f:209-215 ENTRY CWD2
 function _tr_cwd2(s, i::Int)
-    dbgr(s, "FMCWD") || return
+    (dbg_any(s) && _tr_on(s)) || return
     sn = s.fire.snags
-    trf(s, "(' ENTERING ',A,' CYCLE = ',I2)", "FM-CWD2", dbg_icyc(s)); trl(s, "ISNG=", i, " DIH=", sn.den_hard[i], " DISIN=", sn.den_soft[i])
+    if dbgr(s, "FMCWD")
+        trf(s, "(' ENTERING ',A,' CYCLE = ',I2)", "FM-CWD2", dbg_icyc(s)); trl(s, "ISNG=", i, " DIH=", sn.den_hard[i], " DISIN=", sn.den_soft[i])
+    end
+    sn.den_hard[i] + sn.den_soft[i] > 0f0 && _tr_fmsvol(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i]; own = false)
     return
 end
 # fmr6sdcy.f:94, :660
@@ -391,6 +396,19 @@ function _tr_fmfout(s, iyr::Int, flame::Float32, fmd::Int, ifire::Int, cftmp::Ab
 end
 const _TR_JROUT = 93                                                     # GETLUN: JOSCRT, the scratch file of GENRPT
 
+# FMSVOL(I,HTIS(I),…) and FMSVOL(I,HTIH(I),…) of a snag record, each only where the record has such snags
+function _tr_snag_vol(s, i::Int; twice::Bool = false, hardfirst::Bool = false)
+    sn = s.fire.snags; k = twice ? 2 : 1
+    for hard in (hardfirst, !hardfirst)
+        (hard ? sn.den_hard[i] : sn.den_soft[i]) > 0f0 || continue
+        for _ in 1:k; _tr_fmsvol(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], hard ? sn.htcur[i] : sn.htcur_soft[i]; own = false); end
+    end
+    return
+end
+# fmsalv.f:108-124, and :199-219 for a snag that a SALVAGE card picks (FMSVOL, then FMSVL2 for the merchantable volume)
+_tr_salv_vol(s, i::Int; twice::Bool = false) =
+    dbg_any(s) && get(_mrep(s).e, :tr_salv, false)::Bool && _tr_vol_on(s) && tr_real(() -> _tr_snag_vol(s, i; twice), s)
+
 # fmsalv.f:79, once a cycle (FVSjl's CUTS may run twice). Its FMSVL2 calls come after DEBUG = .FALSE. (:105).
 function _tr_fmsalv(s)
     e = _mrep(s).e; ic = Int(s.control.cycle) + 1; e[:tr_salv] = get(e, :tr_salvcyc, 0)::Int != ic; e[:tr_salv] || return
@@ -425,19 +443,21 @@ end
 # fmevmon.f:451-870 (FMEVTBM, the TREEBIO function), a second pass over what `_ev_treebio` reads. The volume of a removed snag comes from
 # FMSVL2 with this DEBUG.
 function _tr_fmevtbm(s, istand::Int, ityp::Int, ipart::Int, J::Int, xld::Float32, xhd::Float32, xlh::Float32, xhh::Float32, rval::Float32)
-    dbg(s, "FMEVMON") || return
+    on_ = dbg(s, "FMEVMON"); on_ || _tr_vol_on(s) || return
+    rpt(x...) = on_ && FVSjl.rpt(x...); rptl(x...) = on_ && FVSjl.rptl(x...)
+    vol(sp, d, h) = _tr_fmsvol(s, Int(sp), d, h; dead = false, own = false, out = _mrep(s).out)
     ex = s.control.ev_x; fm = ex.fm; tb = fm.tbm; v2t = coef_col(s.coef, :v2t); v2(sp) = v2t[Int(sp)] / 2000f0; ic = dbg_icyc(s)
     tr = ex.trem; icr = tr === nothing ? 0 : Int(tr.cyc) + 1; ns = length(fm.snags)
     rpt(s, "(' ENTERING FMEVMON CYC = ',I2,' LFMON= ',L2,' NSNAG=',I4,' ICYCRM= ',I2)", ic, true, ns, icr)
     args(r) = rptl(s, " RVAL,ISTAND,ITYP,IPART,JX,XLDBH,XHDBH,XLHT,XHHT,IRC= ", r, istand, ityp, ipart, J, xld, xhd, xlh, xhh, 0)
     args(0f0)
     stm = 0f0; tot = 0f0; bh = 0f0; bs = 0f0; vol1 = 0f0
-    for (sp, d, _, dh, hh, vh, ds, hs, vs) in fm.snags
+    for (i, (sp, d, _, dh, hh, vh, ds, hs, vs)) in enumerate(fm.snags)
         tot = tot + 0.005454154f0 * d * d * (dh + ds)
         (_ev_in_species(s, J, Int(sp)) && ds + dh > 0f0 && d >= xld && d < xhd) || continue
         h = 0f0; f = 0f0
-        hh >= xlh && hh < xhh && dh > 0f0 && (bh = bh + 0.005454154f0 * d * d * dh; h = vh * dh)
-        hs >= xlh && hs < xhh && ds > 0f0 && (bs = bs + 0.005454154f0 * d * d * ds; f = vs * ds)
+        hh >= xlh && hh < xhh && dh > 0f0 && (_tr_evsng(s, i, hh); bh = bh + 0.005454154f0 * d * d * dh; h = vh * dh)
+        hs >= xlh && hs < xhh && ds > 0f0 && (_tr_evsng(s, i, hs); bs = bs + 0.005454154f0 * d * d * ds; f = vs * ds)
         vol1 = vol1 + f + h; stm = stm + (f + h) * v2(sp)
     end
     tsba = bs + bh; crn = tot > 0f0 ? tb.sngcrn * tsba / tot : tb.sngcrn
@@ -450,8 +470,9 @@ function _tr_fmevtbm(s, istand::Int, ityp::Int, ipart::Int, J::Int, xld::Float32
             rptl(s, " I,fmevmon-XD,HTD,HTDEAD,HTIHSALV,=", i, sv.dbh[i], hd, i <= ns ? tb.htdead[i] : 0f0, sv.hh[i])
             (_ev_in_species(s, J, sp) && sv.dbh[i] >= xld && sv.dbh[i] < xhd && sv.hh[i] >= xlh && sv.hh[i] < xhh && sv.spa1[i] + sv.spa2[i] > 0f0) || continue
             xh = 0f0; xs = 0f0
-            sv.spa1[i] > 0f0 && (_tr_fmsvol(s, sp, sv.dbh[i], hd, sv.hh[i]; out = _mrep(s).out); xh = sv.spa1[i] * sv.vh[i])
-            sv.spa2[i] > 0f0 && (_tr_fmsvol(s, sp, sv.dbh[i], hd, sv.hs[i]; out = _mrep(s).out); xs = sv.spa2[i] * sv.vs[i])
+            sv.spa1[i] > 0f0 && (xh = sv.spa1[i] * sv.vh[i])
+            sv.spa2[i] > 0f0 && (xs = sv.spa2[i] * sv.vs[i])
+            _tr_evsal(s, sv, i, on_)
             srm = srm + (xs + xh) * v2(sp); svol = svol + xs + xh
             rpt(s, "(' FMEVMON-SALVAGE:I=',I5,'DENIH,HTIH,XD,XS=',4F10.3,' DENIS,HTIS,XH=',3F10.3/T18,'V2T=',F6.3,' SNGSRM=',F10.4,' SALVSPA(I,1,2)= ',2F10.3)",
                 i, g === nothing ? 0f0 : g[4], g === nothing ? 0f0 : g[5], sv.dbh[i], xs, g === nothing ? 0f0 : g[7], g === nothing ? 0f0 : g[8], xh, v2(sp), srm, sv.spa1[i], sv.spa2[i])
@@ -467,6 +488,7 @@ function _tr_fmevtbm(s, istand::Int, ityp::Int, ipart::Int, J::Int, xld::Float32
         for (i, (sp, d, h, pst, vt, pcr, c...)) in enumerate(tr.all)
             sel(sp, d, h) || continue
             fmp = live(i)[4]; pr = prob(i)                                # the tree that now has the number I
+            vol(sp, d, h)
             rpt(s, "(' FMEVMON(LIVE): I=',I5,' FMPROB=',F10.3,' PROB=',F10.3,' ISP=',I3,' D,H,VT=',3F10.3)", i, fmp, pr, Int(live(i)[1]), d, h, vt)
             lrem = lrem + pst * vt * v2(sp)
             rptl(s, " I,PREMST(I),FMPROB(I),PROB(I)= ", pst, fmp, pr); rptl(s, " I,ISPC,LREMT,LIVSRM,LIVSLV= ", i, Int(sp), lrt, lrem, lslv)
@@ -478,6 +500,7 @@ function _tr_fmevtbm(s, istand::Int, ityp::Int, ipart::Int, J::Int, xld::Float32
         for (i, (sp, d, h, fmp, vt, c...)) in enumerate(tb.live)
             sel(sp, d, h) || continue
             pr = prob(i); pst = on && i <= length(tr.all) ? tr.all[i][4] : 0f0
+            vol(sp, d, h)
             rpt(s, "(' FMEVMON(LIVE): I=',I5,' FMPROB=',F10.3,' PROB=',F10.3,' ISP=',I3,' D,H,VT=',3F10.3)", i, fmp, pr, Int(sp), d, h, vt)
             lslv = lslv + fmp * vt * v2(sp)
             rptl(s, " I,PREMST(I),FMPROB(I),PROB(I)= ", pst, fmp, pr); rptl(s, " I,ISPC,LREMT,LIVSRM,LIVSLV= ", i, Int(sp), lrt, lrem, lslv)
@@ -495,8 +518,24 @@ end
 # ── FMSVOL ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 # FMSVOL/FMSVL2's line (fire/base/fmsvol.f:160; BC's own copy has no VOL2HT). `xht` = the height the bole ends at (LTKIL), nothing
 # for a whole tree. LCONE stays .FALSE.: the volume routines set it only where the volume is a cone.
-function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; merch::Bool = false, out::IO = _tr_out(s))
+# DEBUG asks for the text of the volume routines, which FMSVOL and FMSVL2 call each time
+_tr_vol_on(s) = dbg(s, "FVSVOL") || dbg(s, "CFVOL")
+dbgr_vol(s, by::String = "")::Bool = dbg_any(s) && _tr_on(s) && (_tr_vol_on(s) || (by != "" && dbg(s, by)))      # and in the replay
+# fmevmon.f:213, :243 (FMEVSNG): a snag of the list; :311, :326 (FMEVSAL), :606, :616 (FMEVTBM): a salvaged one
+_tr_evsng(s, i::Int, h::Float32) = (sn = s.fire.snags; i <= length(sn.sp) && _tr_fmsvol(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], h; own = false, out = _mrep(s).out); nothing)
+function _tr_evsal(s, sv, i::Int, own::Bool)
+    for (p, h) in ((sv.spa1[i], sv.hh[i]), (sv.spa2[i], sv.hs[i]))
+        p > 0f0 && _tr_fmsvol(s, Int(sv.sp[i]), sv.dbh[i], sv.hd[i], h; own, out = _mrep(s).out)
+    end
+    return
+end
+function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; merch::Bool = false, dead::Bool = true, own::Bool = true, out::IO = _tr_out(s))
     v = s.variant
+    if _tr_vol_on(s)                                                        # the volume routine it calls (`own`: FMSVOL's DEBUG)
+        m = _mrep(s); q = m.out; m.out = out
+        try dbg_fmsvol!(s, sp, d, h, xht; dead) finally m.out = q end
+    end
+    own || return
     if v isa BritishColumbia
         vn = xht === nothing ? ffe_west_nocut(s, sp, d, h)[merch ? 2 : 1] : ffe_west_snag_vol_at(s, sp, d, h, xht; merch = merch)
         return (ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3)", sp, d, h, false, vn); nothing)
@@ -528,7 +567,7 @@ end
 const _TR_FMMAIN = ("FMMAIN", "MAIN", "FMCBA", "FMPHOTOVAL", "FMTRET", "FMFMO", "FMBURN", "FMCFMD", "FMCFMD2", "FMDYN", "FMSHRUB", "FMMOIS", "FMFINT",
                     "FMGFMV", "FMCFIR", "FMPOCR", "FMSOILHEAT", "FMEFF", "FMCONS", "FMFOUT", "FMSOUT", "FMPOFL", "FMDOUT", "FMCRBOUT", "FMCHRVOUT",
                     "FMSNAG", "FMCBIO", "FMCWD", "FMCADD", "FMSADD", "FMSCRO", "FMSFALL", "FMSNGDK", "FMR6FALL", "FMR6HTLS", "FMR6SDCY", "FMSVSYNC", "FMSVOUT",
-                    "FMCANC", "FMCFIM", "FMKILL", "SVRMOV", "SVSNAD", "SVSNAGE", "SVOUT", "SVCWD")
+                    "FMCANC", "FMCFIM", "FMKILL", "SVRMOV", "SVSNAD", "SVSNAGE", "SVOUT", "SVCWD", "FVSVOL", "CFVOL")
 "FMMAIN's trace for this cycle (gradd.f:118): the text up to EVTSTV goes to the report, the annual loop's waits for `tr_release!`."
 function tr_fmmain!(s::StandState, stash, fint::Float32)
     any(n -> dbg(s, n) || dbg(s, n, 1), _TR_FMMAIN) || return false
@@ -567,10 +606,12 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     dbg(c, "FMFMO") && trf(c, "(' ENTERING ',A,' CYCLE = ',I2)", "FMFMOV", ic)
     _tr_fmburn(c, iyr, fint, lfl)
     c.control.fatal && return String(take!(io))
-    if dbg(c, "FMSOUT")
-        trf(c, "(' ENTERING FMSOUT CYCLE = ',I2,' IYR=',I5)", ic, iyr)
-        snagout_window!(c)
-        trf(c, "(' FMSOUT: ISNAGB=',I5,'; ISNAGE=',I5)", Int(fs.user.snagout_yrs[1]), Int(fs.user.snagout_yrs[2]))
+    ds = dbg(c, "FMSOUT"); vo = _tr_vol_on(c)
+    ds && trf(c, "(' ENTERING FMSOUT CYCLE = ',I2,' IYR=',I5)", ic, iyr)
+    listed = (ds || vo) && snagout_window!(c)
+    ds && trf(c, "(' FMSOUT: ISNAGB=',I5,'; ISNAGE=',I5)", Int(fs.user.snagout_yrs[1]), Int(fs.user.snagout_yrs[2]))
+    if listed && vo                                                         # fmsout.f:112-133
+        for i in eachindex(fs.snags.sp); fs.snags.dbh[i] >= fs.params.snprcl[1] && _tr_snag_vol(c, i); end
     end
     _tr_fmpocr(c, 2, iyr)
     burnt = Int(fs.burnyr) == iyr
@@ -654,7 +695,8 @@ function _tr_fmdout(c, iyr::Int)
     ic = dbg_icyc(c); fs = c.fire; t = c.trees; sn = fs.snags; v = c.variant; v2t = coef_col(c.coef, :v2t)
     vol(i, xh) = _ffe_west_vol(v) ? ffe_west_snag_vol_at(c, Int(sn.sp[i]), sn.dbh[i], sn.height[i], xh; always = true) :
                  _snag_east_vol(v) ? ffe_east_snag_vol_at(c, Int(sn.sp[i]), sn.dbh[i], sn.height[i], xh) : 0f0
-    if dbg(c, "FMDOUT")
+    dd = dbg(c, "FMDOUT"); dc = dbg(c, "FMCRBOUT"); vo = _tr_vol_on(c)
+    if dd
         trf(c, "(' ENTERING FMDOUT CYCLE = ',I2)", ic)
         trf(c, "(' FMDOUT: IDFLAL=',I5,' JROUT=',I3,' NSNAG=',I5)", _tr_id(c, :fuels), _TR_JROUT, length(sn.sp))
         t1 = 0f0; t2 = 0f0
@@ -675,18 +717,21 @@ function _tr_fmdout(c, iyr::Int)
         end
         for i in 1:t.n
             sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
-            _tr_fmsvol(c, sp, d, h)
+            _tr_fmsvol(c, sp, d, h; dead = false)
             trf(c, "(' FMDOUT (LIVE): I=',I5,' FMPROB=',F10.3,' ISP=',I3,' D,H,VT=',3F10.3)", i, t.tpa[i], sp, d, h, _fmsvl2_live_total(c, i, sp, d, h))
         end
         v isa Union{BritishColumbia,Ontario} || _tr_fmdout_list(c, iyr)
+    elseif vo                                                               # fmdout.f:120-134, :221-233
+        for i in eachindex(sn.sp); _tr_snag_vol(c, i; hardfirst = true); end
+        for i in 1:t.n; _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; dead = false, own = false); end
     end
-    if dbg(c, "FMCRBOUT")
+    if dc
         trf(c, "(' ENTERING FMCRBOUT CYCLE = ',I2)", ic); trf(c, "(' FMDOUT: IDCRPT=',I5,' JROUT=',I3)", _tr_id(c, :carb), _TR_JROUT)
     end
-    if dbg(c, "FMCRBOUT") || dbg(c, "FMCBIO")
+    if dc || vo || dbg(c, "FMCBIO")
         for i in 1:t.n
             _tr_fmcbio(c)
-            (c.control.carbon_method == 1 || !dbg(c, "FMCRBOUT")) || _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; merch = _ffe_lvwest(v))
+            c.control.carbon_method == 1 || !(dc || vo) || _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; merch = _ffe_lvwest(v), dead = false, own = dc)
         end
     end
     return
@@ -717,6 +762,7 @@ end
 
 # ── FMSDIT, FMCROW, FMSCUT, FMKILL: traced in the pass itself ──────────────────────────────────────────────────────────
 _tr_crowe(s)::Bool = (m = _mrep(s); m !== nothing && haskey(m.e, :tr_crowe))
+_tr_crowe_own(s)::Bool = _mrep(s).e[:tr_crowe]                                  # FMCROWE's own DEBUG
 _tr_fmsdit_head(s) = (dbg(s, "FMSDIT") && rpt(s, "(' ENTERING ROUTINE FMSDIT CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), _tr_lfmon(s)); nothing)
 # FMSADD(IY(1)-IFIX(FINTM),3) of the first cycle (fmsdit.f:135): FVSjl books the input snags when the run is set up; written from a copy of then
 function _tr_fmsdit_snags(s)
@@ -739,8 +785,9 @@ function _tr_fmcrow(s, i::Int, hp::Float32)
     nc = v isa Union{CentralStates,Northeast}
     dc && nc && rpt(s, "(' FMCROW ISP(I) = ',I2,' SPI=',I5)", sp, _tr_ls_spi(s, sp))
     xv = tr_real(s) do
-        if dbg(s, "FMCROWE") && _ffe_uses_fmcrowe(s, sp)
-            trf(s, "(' ENTERING FMCROWE')"); m.e[:tr_crowe] = true
+        ce = dbg(s, "FMCROWE")
+        if (ce || _tr_vol_on(s)) && _ffe_uses_fmcrowe(s, sp)
+            ce && trf(s, "(' ENTERING FMCROWE')"); m.e[:tr_crowe] = ce
         end
         r = crown_biomass(s, sp, d, h, Int(t.crown_pct[i]); hp = hp)
         delete!(m.e, :tr_crowe)
@@ -764,13 +811,16 @@ function _tr_fmscut(s)
     d && rpt(s, "(' ENTERING FMSCUT CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), lf)
     lf || return
     t = s.trees; fs = s.fire; acc = fs.cut_acc; bc = s.variant isa BritishColumbia
-    fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = bc && Int(round(t.crown_pct[i])) != 0)
+    fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = bc && Int(round(t.crown_pct[i])) != 0, dead = false, own = d)
+    vo = _tr_vol_on(s)
     tr_real(s) do
-        (d || dbg(s, "FMCBIO")) && for i in 1:t.n
-            d || (_tr_fmcbio(s); continue)
+        (d || vo || dbg(s, "FMCBIO")) && for i in 1:t.n
+            d || vo || (_tr_fmcbio(s); continue)
             wk3, ssng, dsng, _, _ = get(acc, i, (0f0, 0f0, 0f0, 0f0, 0f0)); sp = Int(t.species[i])
-            _tr_fmssee(s, i, sp, t.dbh[i], t.height[i], ssng, 0); fmsvl(i); _tr_fmcbio(s)
-            (s.control.carbon_method == 1 || !((wk3 - ssng) - dsng > 0f0)) || _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; merch = _ffe_lvwest(s.variant))
+            d && _tr_fmssee(s, i, sp, t.dbh[i], t.height[i], ssng, 0)
+            dsng > 0f0 && _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; own = false)                      # CWD3, fmcwd.f:285
+            fmsvl(i); _tr_fmcbio(s)
+            (s.control.carbon_method == 1 || !((wk3 - ssng) - dsng > 0f0)) || _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; merch = _ffe_lvwest(s.variant), dead = false, own = d)
         end
         yr = Int(current_cycle_year(s)); _tr_fmsadd_head(s, yr, 2)
         recs = [i for i in 1:t.n if haskey(acc, i) && acc[i][2] > 0f0]
@@ -781,7 +831,7 @@ function _tr_fmscut(s)
                             scro = (k, i, den) -> _tr_fmscro(c, i, its[k][1], its[k][2], _tr_crownw(s, i), _tr_oldcrw(t, i), den, yr, 2; x = _tr_lift(s, i)))
             end
         end
-        d && for i in 1:t.n; fmsvl(i); end
+        (d || vo) && for i in 1:t.n; fmsvl(i); end
     end
     return
 end

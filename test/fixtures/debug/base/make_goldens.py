@@ -14,6 +14,9 @@ import hashlib, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); FIX = os.path.normpath(os.path.join(HERE, '..', '..'))
 ORACLE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 
+# canada/on/crown.f stops at its own FORMAT 9030, metric/base/cwidth.f at a PRM(5) that nothing sets: programs built with docs/patches/debug_on_crown_9030.patch
+REPAIRED = {k: os.environ.get('FVS_REPAIRED', '/workspace/.fvsup/tmp/on_crown9030') for k in ('on_cr9', 'bc_cw')}
+
 def key(src, cyc, ncyc, cards, names):
     s = open(os.path.join(FIX, src), encoding='latin1').read().replace('\r', '').replace('@OUT@', 'out.db').replace('@DB@', 'stands.db')
     out = []; seen = False
@@ -30,7 +33,8 @@ def key(src, cyc, ncyc, cards, names):
 
 # dates and versions; ERRFLAG (never set, sn/sitset.f:637-647) and XCHECK before the first tree of cr/sn mortality (docs/DEBUG_TRACE_BASE.md)
 SUB = [(re.compile(r'\d\d-\d\d-20\d\dS? +\d\d:\d\d:\d\d'), 'DATE'), (re.compile(r'VERSION +[0-9a-f]{8}'), 'VERSION'), (re.compile(r'VERSION ON \([0-9a-f]{8}'), 'VERSION ON ('),
-       (re.compile(r'(VOLEQ,ERRFLAG= .*\S) +-?\d+$'), r'\1'), (re.compile(r'(EQ I,XCHECK,X,P,RIP,FINT,WKI= +\d+) +\S+ *'), r'\1 ')]
+       (re.compile(r'(VOLEQ,ERRFLAG= .*\S) +-?\d+$'), r'\1'), (re.compile(r'(EQ I,XCHECK,X,P,RIP,FINT,WKI= +\d+) +\S+ *'), r'\1 '),
+       (re.compile(r'(ITODO,IDATE,IACTK,NP,PRM=(?: +\d+){4}(?: +\S+){4}) +\S+$'), r'\1')]                       # PRM(5) of FIXCW, never set
 # HTCALC, FINDAG and POTHTG write under the name of the routine that calls them: they are in the tests of the growth routines
 
 def norm(text):
@@ -52,7 +56,9 @@ def main():
         with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as d:
             open(os.path.join(d, 't.key'), 'w', encoding='latin1').write(key(src, cyc, ncyc, cards, names.split()))
             shutil.copy(os.path.join(FIX, 'tiered', v, 'stands.db'), d)
-            r = subprocess.run(['bash', '-c', f'ulimit -c 0; ulimit -f 400000; timeout 100 {ORACLE}/FVS{v}_up --keywordfile=t.key'], cwd=d,
+            for x in ('.inp',):                                      # cards/<cards>.inp: the file an INPFILE card names
+                if os.path.exists(os.path.join(HERE, 'cards', cards + x)): shutil.copy(os.path.join(HERE, 'cards', cards + x), d)
+            r = subprocess.run(['bash', '-c', f'ulimit -c 0; ulimit -f 400000; timeout 100 {REPAIRED.get(case, ORACLE)}/FVS{v}_up --keywordfile=t.key'], cwd=d,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             stop = any(x in r.stdout for x in (b'Backtrace', b'untime error', b'loating point exception'))
             text = open(os.path.join(d, 't.out'), encoding='latin1').read(); a = norm(text)

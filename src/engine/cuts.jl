@@ -270,7 +270,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     dbg_cuts_open!(s)
     dbg_any(s) && _tr_fmsalv(s)                             # cuts.f:386, called in every run
     rem = _cuts!(s; fint = fint)
-    dbg_any(s) && _tr_miscpf(s)                             # cuts.f:423, for a CUTS without a due activity
+    dbg_any(s) && (dbg_cuts_salv!(s, 0f0); _tr_miscpf(s))   # cuts.f:390, :423, for a CUTS without a due activity
     mr_op_autos!(s)
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs
@@ -584,6 +584,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         end
         dbg_cuts_1700!(s)
         _cuts_do1700!(s, wk4)
+        dbg_cuts_tree!(s, 0)
     end
     if applied
         push!(s.control.years_cut, yr)
@@ -599,7 +600,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
         (!tcut_pos || (s.svs === nothing && !dbg_any(s))) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         tcut_pos && cheapo_vols!(s, :cut)                    # ECREMS (cuts.f:1759)
+        dbg_any(s) && dbg_cuts_fmscut!(s, false)
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
+        dbg_any(s) && dbg_cuts_fmscut!(s, true)
         # cuts.f:1535: with TCUT ≤ 0 CUTS leaves before PCTILE and DIST (a DIST would use up IFST = 1 and take its sample
         # trees from a removal of zero)
         tcut_pos && (rem = _cuts_pctile_removals!(s))   # ONTREM(7)/OCVREM(7)/OMCREM(7)/OSCREM(7)/OBFREM(7) (cuts.f:1772-1786)
@@ -1024,6 +1027,7 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
         it <= length(wk3) && (wk3[it] = prem)             # WK3 (cuts.f:1688)
         wk2 === nothing || (wk2[it] = prem * t.cuft_vol[it])   # WK2(IT)=PREM*CFV(IT) (cuts.f:1686), SPMCDBH dead in phase 2
         _log_cut!(s, t, it, prem)                         # ESTUMP (cuts.f:1713), in removal order
+        dbg_cuts_tree!(s, it)
         rd_str!(s, it, prem, p + prem)                    # RDSTR(IT,PREM,P+PREM) (cuts.f:1718; P is the pre-.0005 residual)
     end
     return nothing
