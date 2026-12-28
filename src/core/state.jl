@@ -1304,15 +1304,16 @@ mutable struct Density
     # BA, AVH, RMSQD, RELDEN, TPROB and, one point after the other, PTBAA, PCCF, PTPA of the same last DENSE (empty = none saved)
     dense_stale::Vector{Float32}
     tprob::Float32               # trees per acre as the last DENSE summed them (TPROB)
-    # SDIAC and ATSDIX as GRINCR stores them after CUTS (grincr.f:332-333) and the cycle they belong to (-1 = none yet). The
-    # FFE's FMSSTAGE reads them all cycle long, so a fire that kills trees does not change them.
+    # SDIAC and ATSDIX as GRINCR stores them after CUTS (grincr.f:332-333), TPROB as DENSE left it by then, and the cycle they
+    # belong to (-1 = none yet). The FFE's FMSSTAGE reads them all cycle long, so a fire that kills trees does not change them.
     sdiac::Float32
     atsdix::Float32
+    tprobac::Float32
     sdi_cycle::Int32
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, Int32(-1))
+                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1))
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls

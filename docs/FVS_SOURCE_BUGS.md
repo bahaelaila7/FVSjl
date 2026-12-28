@@ -2788,6 +2788,15 @@ test_ppe_beetle_runs.jl. Upstream drafts: fvs-90 (SVIMAGES), fvs-91 (SVS), fvs-9
 
 **Divergence from stock FVS:** only where stock stops. Upstream draft: fvs-94.
 
+## wpbr/brin.f:104 — DEBUG for BRIN stops the run (blister rust; 2026-12-28, repaired in the private build)
+
+BRIN writes `ICYC,PASKEY,ARRAY,TABLE` with FORMAT 10. ARRAY has 12 values, one for each field of a keyword card, but the format has places for 7 (`7F7.3`), so
+the eighth value meets the `20A8` of TABLE. gfortran: "Expected INTEGER or UNSIGNED for item 30 in formatted transfer, got CHARACTER". A DEBUG card with the name
+BRIN, or without names, before a BRUST card ends the run. No FVS of today links the blister rust model; the build of test/fixtures/brust/build_oracle.sh does.
+
+**Divergence from stock FVS:** FVSjl writes the line with `12F7.3` and goes on, so the other five DEBUG lines of BRIN appear too. Patch: docs/patches/livecrash_brin_debug_format.patch
+(applied by build_oracle.sh); FVSjl equals that build (test_debug_trace_extensions.jl, ie_rust_brin). Upstream draft: fvs-95.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`
