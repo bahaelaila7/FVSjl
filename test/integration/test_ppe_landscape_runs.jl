@@ -24,9 +24,10 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # one of them done twice; s6 two splits and a later event that puts the pointers right; s7 an event in the second phase; s8 a split in the last cycle;
     # s9 an event of the next cycle puts the pointers right before that cycle's activities are done; s10 two values of a COMPUTE variable; s11 undated cards;
     # s12-s14 dates that are no cycle numbers (41, 60, 100), and runs that start in year 10, where a date up to 40 may be either; s15 from year 1 in steps of 2
+    # s22, s23: PLANT and RESETAGE cards found a cycle early; the planting delay and the new age count from the card's date
     # t2 WSBWALL; t3 OPEN, ADDFILE
     # t4, t5 CRNMULT: crown.f's multiplier, limits and flag are the same storage for all stands, which take turns (t5 with a policy)
-    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s21", "t2", "t3", "t4", "t5")
+    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s21", "s22", "s23", "t2", "t3", "t4", "t5")
         a, b = ppe_land_pair(c)
         @test length(a) == length(b)
         @test ppe_land_diff(a, b) == []

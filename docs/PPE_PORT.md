@@ -234,7 +234,8 @@ early, not at all, or (PLANT, NATURAL) twice. This changes their growth. It last
 does it too (`ppe_dates.jl`; test_ppe_landscape_runs: s1-s15; test_tree_lists: land_r6). [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) has the cause and a repair.
 
 Activities that FVS looks up by their dates keep them (`_ACT_BYDATE`: BURNPREP, MECHPREP, SPECCST, SPECRVN and others), and ECON's STRTECON and PRETEND, though found early,
-take effect in the year of their card. s16-s20 have such stands with cards of mistletoe and COVER, of fire, of ECON, of root disease and of climate: what was done and when is as in 2014, and
+take effect in the year of their card. The planting delay (PLANT, NATURAL), the new stand age (RESETAGE), the years of a DROUGHT and the year of a budworm spray also count from the date on the card (`act_card_date`; s22, s23 have the first two).
+RESETAGE changes the age in the summary table one row later than in a run of one stand: the landscape program stores the next row before the age is reset (`grcend.f`). s16-s20 have such stands with cards of mistletoe and COVER, of fire, of ECON, of root disease and of climate: what was done and when is as in 2014, and
 so are, but for ECON and climate, the summary and composite tables without their volumes. The numbers in the fire reports are those of today's fire model.
 
 ## What differs from the program of 2014

@@ -316,6 +316,7 @@ function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
         u.brchwt *= apply!(w, ch, i)
         u.labels = c.lbsets ? copy(something(w.control.stand_labels, String[])) : nothing
         P.hv.lhvall && hvupst!(P, ist, k)
+        _tr_putstd(P, k, w, t.icyc)
         u.replay = PpeChoice[t.done_ev; ch]
     end
     t.snap = snap

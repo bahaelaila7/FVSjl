@@ -202,7 +202,7 @@ end
 
 # GETSTD also brings back IRECNT, the count of keyword records, as it was when the stand was stored: the counts in messages after PROJECT
 # and YIELDS go on from there.
-ppe_getstd!(P::PpeRun, t::PpeStand) = (P.kr.record_count = t.irecnt; ppe_opsrt!(t.s, _opcom(t.s)); nothing)
+ppe_getstd!(P::PpeRun, t::PpeStand) = (P.kr.record_count = t.irecnt; P.pdebug && _tr_econ(P, ppe_link(t.s).istnd, t.s, t.icyc, "ECNGET"); ppe_opsrt!(t.s, _opcom(t.s)); nothing)
 
 # PPWEIG (ppweig.f): the weight of a stand in the composites.
 function ppweig(P::PpeRun, i::Int; tr::Bool = false)::Float32
@@ -558,6 +558,7 @@ function ppe_groend!(P::PpeRun, t::PpeStand)
     t.done = true
     P.pdebug && _tr_stoprt(P, "FINAL", 1)
     cheapo_vols!(t.s, :last); cheapo_label!(t.s)
+    _tr_putstd(P, P.istnd, t)
     _ppe_flush_reports!(P, t.s)
     (t.s.wpbr isa WpbrState && t.s.wpbr.active) && br_write_lists(t.s.wpbr)
     if !P.kr.heading_done; else
@@ -610,6 +611,7 @@ function ppe_pparps!(P::PpeRun, t::PpeStand)
         u = ppe_copy_stand(P, t); u.cisn = isn(); u.s.control.ev_x.ppe.istnd = P.istnd
         u.s.rng = deepcopy(rn2)
         push!(P.st, u); push!(P.isnsrt, P.istnd)
+        _tr_putstd(P, P.istnd, u)
         P.pdebug && _tr_pparps(P, P.istnd)
     end
     return
@@ -672,6 +674,7 @@ function ppe_main!(P::PpeRun)
             ppe_cycle_lists!(P, t)
             ppe_grstnd!(P, t)
             rows = ppe_rows(P, t)                                         # (keeps STOPRT's inventory record of INSTND, too)
+            _tr_putstd(P, P.istnd, t)
             ppe_pparps!(P, t)
             pw(P, "(//' SUMMARY UP TO MASTER STARTING YEAR:')")
             ppe_sumout!(P, t, rows; title = t.s.control.title)
@@ -727,12 +730,12 @@ function ppe_master_cycle!(P::PpeRun)
         _ppe_note_stand(P, k, t, 1)
         ppe_sched2!(P, t)
         if t.ipmode >= 2
-            ppe_phase1!(P, t); push!(mode2, ist)
+            ppe_phase1!(P, t); push!(mode2, ist); _tr_putstd(P, ist, t)
             continue
         end
         ppe_grstnd!(P, t)
         P.hv.lhvall && hvfxlb!(P, ist)
-        P.leorun && ppe_groend!(P, t)
+        P.leorun ? ppe_groend!(P, t) : _tr_putstd(P, ist, t)
     end
     P.pdebug && (_tr_ppmain55(P, k); pw(P, "(/' IN MAIN (ALSTD2) NOSTND=',I5,'; IMDSUM= ',I8)", nostnd(P), count(t -> t.ipmode > 1, P.st)))
     isempty(mode2) || ppe_interact!(P)

@@ -72,7 +72,8 @@ had left when it stopped, not at its end (this matters only for the few values F
 
 ## The restart file
 
-**It is FVSjl's own format. Fortran FVS cannot read it, and FVSjl cannot read Fortran's.** It is also bound to the version that wrote it: the source code of FVSjl and the version of
+**It is FVSjl's own format. Fortran FVS cannot read it, and FVSjl cannot read Fortran's.** Fortran's file is a copy of its COMMON memory; a translation is being
+written separately (branch rst-1228) and is not part of this version. FVSjl's file is also bound to the version that wrote it: the source code of FVSjl and the version of
 Julia must be the same, else the program says so and ends. Use it to go on with a run, not to keep one. A file takes about 2 MB for each stand.
 
 Read only restart files you trust: like every file written with Julia's Serialization, one that was made for the purpose can run code.
