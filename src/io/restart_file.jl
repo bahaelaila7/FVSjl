@@ -27,8 +27,8 @@ function restart_stumps!(ses)
     r = ses.fvsfile; r.reading || return
     l = ses.run.s.control.cut_log; length(r.stumps) < length(l) && resize!(r.stumps, length(l)); copyto!(r.stumps, l); return
 end
-"Before the end of the stand: GENPRT prints the scratch file and begins it anew."
-restart_ends!(ses) = (ses.fvsfile.reading && restart_tables!(ses.run); ses.fvsfile.nrpts = 0; nothing)
+"Before the end of the stand: ESOUT and GENPRT print the scratch files and delete them."
+restart_ends!(ses) = (ses.fvsfile.reading && (restart_tables!(ses.run); _drop_scratch(ses.run.base)); ses.fvsfile.nrpts = 0; nothing)
 
 "PUTSTD: the stand of the session, stopped at `code`, for which `year` was asked."
 function putstd_fvs!(ses, code::Int, year::Int)
@@ -65,7 +65,6 @@ const _RST_VARIANTS = split("ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op 
 "GETSTD: the run made from the next stand of the file, after the run `old`. `nothing` at the end; DSTASH takes a file that ends inside a stand for that, too."
 function getstd_fvs!(ses, old)::Union{Nothing,KeyRun}
     io = ses.jdstash; r = ses.fvsfile; v = r.variant::AbstractVariant; key = String(lstrip(ses.keywordfile)); (stem, stem2) = String.(_kwd_stems(key))
-    old === nothing || _drop_scratch(stem)
     c = try; read_common(io, lowercase(variant_code(v))); catch e; e isa EOFError || rethrow(); return nothing; end
     (date, time) = _now(); (n, s) = old === nothing ? (1, nothing) : (old.case + 1, old.s)
     K = run_of(c, v, r.code, RestartRun(key, stem, stem2, date, time); case = n, prev = s, stumps = r.stumps)

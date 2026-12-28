@@ -116,6 +116,7 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
     for (f, p, g) in _RST_MAP
         haskey(c, f) || continue
         x = getfield(_rst_part(K, p), g)
+        f === :IGL && x == 0 && continue                                      # a forest FORKOD does not know: GRINIT's
         x isa AbstractArray ? _rst_copy!(c[f], x, p == 't' && f !== :PHT ? n : typemax(Int)) : setval!(c, f, x)
     end
     if n > 0 && Int(s.control.cycle) == 0 && code < 5                    # dgdriv.f, DO 220: DG as CRATET leaves it
@@ -127,6 +128,14 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
     s.control.growth_finth > 0f0 && setval!(c, :FINTH, s.control.growth_finth); s.control.growth_fintm > 0f0 && setval!(c, :FINTM, s.control.growth_fintm)
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 0) > 0); setval!(c, :LOAD, s.estab.load)
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
+    if code in (5, 6) && s.fire !== nothing                            # fmkill.f:94: the crown the fire left, negative until CROWN
+        for (i, y) in enumerate(s.fire.crown_bypass); y != 0 && i <= s.trees.n && (c[:ICR][i] = -y); end
+    end
+    if code == 1 && K.run isa SumRun && (K.run::SumRun).cc_prev && !isempty(_mrep(s).sumrows)          # evtstv.f:430 sees the clearcut of the last cycle in TSTV2
+        r = _mrep(s).sumrows[end]; q = c[:TSTV2]; q[[5, 6, 14]] .= 0f0
+        for (i, y) in ((9, r.rem_tpa), (10, r.rem_cuft), (11, r.rem_mcuft), (12, r.rem_bdft)); q[i] == 0f0 && (q[i] = Float32(y)); end
+        q[9] = max(q[9], 0.01f0)
+    end
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
     _w_fire!(c, K, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s)
     return c
@@ -294,7 +303,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
         a = c[:BAAA]; o = c[:OVER]; dt = d.trees; pi = s.plot.pi; gr = s.plot.gross_space; lim = haskey(c, :REGNBK) ? val(c, :REGNBK) : 3f0
         for i in _ind1_order(d)
             q = dt.dbh[i]; ip = Int(dt.plot_id[i]); (q >= lim && 1 <= ip <= length(a)) || continue
-            b = 0.005454154f0 * (q * q * dt.tpa[i]); a[ip] += b * pi / gr; o[dt.species[i], ip] += b * pi / gr
+            b = 0.005454154f0 * (q * (q * dt.tpa[i])); a[ip] += b * pi / gr; o[dt.species[i], ip] += b * pi / gr
         end
     end
     now = (val(c, :RMSQD), val(c, :TPROB), val(c, :BA), val(c, :AVH), val(c, :RELDEN))
@@ -315,7 +324,8 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
         setval!(c, :SDIBC, e); setval!(c, :SDIBC2, f)
     end
     code >= 3 && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
-    code == 5 && s.root_disease isa RootDiseaseState && s.root_disease.rrtinv && setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi)
+    code == 5 && s.root_disease isa RootDiseaseState && s.root_disease.rrtinv && (setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi);
+        m.ontrem <= 0f0 && setval!(c, :SDIBC, val(c, :SDIAC)))
     for f in (:PMSDIL, :PMSDIU); y = val(c, f); y > 1f0 && setval!(c, f, y / 100f0); end                  # sdical.f
     setval!(c, :ICL6, 1)
     x = s.control; setval!(c, :LTRIP, val(c, :ICYC) <= x.icl4 && n <= c.layout.par[:MAXTRE] ÷ 3 && !x.no_tripling)               # grincr.f:77
