@@ -154,6 +154,7 @@ function _w_site!(c::FvsCommon, s::StandState)
     setval!(c, :ICL5, x.ev_x.hab_icl5 == typemin(Int32) ? s.plot.habitat_code : x.ev_x.hab_icl5)
     x.ev_x.hab_kodtyp == 0 || setval!(c, :KODTYP, x.ev_x.hab_kodtyp)
     _rst_copy!(c[:IPVEC], x.ipvec)
+    setval!(c, :KODFOR, _invref_kodfor(s))                                      # as FORKOD left it
     s.variant isa Kootenai && (setval!(c, :KOTFOR, s.plot.forest_idx); setval!(c, :KKTYPE, s.plot.habitat_code); setval!(c, :IFOR, kt_ifor(s.plot)))
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
     setval!(c, :IFORTP, s.plot.forest_type); setval!(c, :ISZCL, s.plot.size_class); setval!(c, :ISTCL, s.plot.stocking_class); setval!(c, :ICAGE, s.plot.computed_age)

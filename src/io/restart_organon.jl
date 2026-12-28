@@ -12,7 +12,9 @@ function _w_organon!(c::FvsCommon, s::StandState)
     for (f, g) in _RST_ORG; setval!(c, f, getfield(x, g)); end
     copyto!(c[:INDS], x.org_inds); copyto!(c[:RVARS], 1, r, 1, 5); copyto!(c[:ACALIB], k.organon_acalib); copyto!(c[:STOR], k.organon_stor)
     (setval!(c, :SITE_1, r[1]); setval!(c, :SITE_2, r[2]); setval!(c, :MSDI_1, r[3]); setval!(c, :MSDI_2, r[4]); setval!(c, :MSDI_3, r[5]))
-    setval!(c, :IMODTY, x.org_imodty); s.variant isa Olympic && setval!(c, :VERSION, op_organon_version(s))
+    # oc|op/grinit.f: ICL4 = 0, so without a NUMTRIP card no tripling; oc/grinit.f IMODTY = 1, op/sitset.f 2 unless 3
+    m = _mrep(s); setval!(c, :ICL4, m === nothing ? 0 : get(m.e, :icl4, 0)); setval!(c, :ITEST, m !== nothing && get(m.e, :itest, false))
+    setval!(c, :IMODTY, s.variant isa OregonCoast ? 1 : x.org_imodty == 3 ? 3 : 2); s.variant isa Olympic && setval!(c, :VERSION, op_organon_version(s))
     copyto!(c[:YST], 1, th, 1, 5); copyto!(c[:BART], 1, th, 6, 5); setval!(c, :BABT, th[11]); th[11] > 0f0 && (c[:INDS][7] = 1)
     setval!(c, :OCC, x.ev_x.org_occ); setval!(c, :OAHT, x.ev_x.org_oaht)
     _rst_copy!(c[:IORG], k.op_iorg); for (i, f) in enumerate(_RST_ORGCOM); _rst_copy!(c[f], k.organon_com[i]); end
@@ -24,7 +26,7 @@ function _r_organon!(c::FvsCommon, s::StandState, code::Int)
     x = s.control; k = s.calib; th = k.organon_thin; n = Int(s.trees.n); ic = Int(val(c, :ICYC))
     for (f, g) in _RST_ORG; setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
     copyto!(x.org_inds, c[:INDS]); k.organon_rvars = c[:RVARS][1:5]; copyto!(k.organon_acalib, c[:ACALIB]); copyto!(k.organon_stor, 1, c[:STOR], 1, length(k.organon_stor))
-    x.org_imodty = val(c, :IMODTY)
+    x.org_imodty = val(c, :IMODTY); m = _mrep(s); m === nothing || (m.e[:itest] = val(c, :ITEST) != 0)
     copyto!(th, 1, c[:YST], 1, 5); copyto!(th, 6, c[:BART], 1, 5); th[11] = val(c, :BABT)
     (th[12], th[13], th[14]) = (val(c, :OLDBA), Float32(code >= 5 ? ic : ic - 1), Float32(code >= 3 ? ic : ic - 1))
     x.ev_x.org_occ = val(c, :OCC); x.ev_x.org_oaht = val(c, :OAHT)
