@@ -623,6 +623,16 @@ function sum_part1!(run::SumRun)
     return true
 end
 
+"FMSDIT (grincr.f:227), before CUTS: FMCROW's height percentiles, FMPROB(I) = PROB(I) (fmsdit.f:81-84), HPCT, GROW and CROWNW(I,0:5) of the records."
+function _sum_fmsdit!(s, run_it::Bool, ffe_on::Bool)
+    k0 = dbg_sec!(s, :fmsdit)
+    dbg_any(s) && _tr_fmsdit_head(s)
+    run_it && (ffe_snapshot_hpct!(s); ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s))
+    (dbg_any(s) && ffe_on && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
+    dbg_sec!(s, k0)
+    return
+end
+
 "EVMON(1,1): between stop points 1 and 2."
 function sum_part2!(run::SumRun)
     s = run.s; last = run.c == run.kw.ncyc
@@ -711,12 +721,8 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
         hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
         api = s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing    # then it ran before stop point 1 (api_stop!)
-        dbg_any(s) && !hvproj && _tr_fmsdit_head(s)
         (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
-        (ffe_on && !hvproj && !api) && ffe_snapshot_hpct!(s)
-        (ffe_on && !hvproj && !api) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
-        (ffe_on && !hvproj && !api) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
-        (dbg_any(s) && ffe_on && !hvproj && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
+        hvproj || _sum_fmsdit!(s, ffe_on && !api, ffe_on)
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
@@ -1234,10 +1240,9 @@ columns use FVS's truncate-after-+0.5 rounding (`_dtrunc`)."""
 # TSTV1(2)/IOSUM(2): the stand age at the current cycle's start (evtstv.f:260 IAGE+IY(ICYC)−IY(1)), rebased after a
 # RESETAGE (resage.f runs after DISPLY, so the reset row itself keeps the old age).
 _summary_age(s::StandState)::Int = stand_age_at(s, cycle_year_at(s.control, Int(s.control.cycle)))
-function stand_age_at(s::StandState, yr::Integer)::Int
+function stand_age_at(s::StandState, yr::Integer, ry::Integer = s.control.age_reset_year, ra::Integer = s.control.age_reset_age)::Int
     age = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
-    ry = Int(s.control.age_reset_year)
-    (ry >= 0 && yr > ry) && (age = Int(s.control.age_reset_age) + (yr - ry))
+    (ry >= 0 && yr > ry) && (age = Int(ra) + (yr - Int(ry)))
     return age
 end
 
@@ -1300,7 +1305,10 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # and CYCLEAT-inserted boundaries make the steps vary.
     cyc = Int(s.control.cycle)
     yr = cycle_year_at(s.control, cyc)
-    age = stand_age_at(s, yr); ry = Int(s.control.age_reset_year)
+    # A landscape run stores the next row at the end of a cycle, before RESAGE (grcend.f: LDSUM (2), then RESAGE).
+    old = s.control.ev_x.age0; ppe = ppe_link(s) !== nothing && old[1] == cyc
+    ry, ra = ppe ? (Int(old[2]), Int(old[3])) : (Int(s.control.age_reset_year), Int(s.control.age_reset_age))
+    age = stand_age_at(s, yr, ry, ra)
     mcuft = vtot(:merch_cuft_vol)
     # fvs.f:253-268 / gradd.f:324-341: the biomass/carbon PCTILE totals OAGBIOCUR(7) … OFOLICARB(7) (LFIANVB in gradd;
     # fvs.f's inventory pass forms them always, but the per-tree arrays are 0 without FIAVBC).
@@ -1324,7 +1332,7 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # A RESETAGE to a NON-zero age keeps MAI on (e.g. s17_managed resets to 40 → MAI stays 62.5). Non-RESETAGE
     # runs have ry<0 ⇒ untouched (bit-exact); bare-ground (NEWSTD) has no RESETAGE ⇒ its own MAI path unchanged.
     # Only the first and the last row test AGE > 0 (`mai_zero`); evtstv.f:418 divides by a negative AGE too (after a clearcut).
-    mai = (mai_zero || (ry >= 0 && yr > ry && Int(s.control.age_reset_age) == 0)) ? 0f0 :
+    mai = (mai_zero || (ry >= 0 && yr > ry && ra == 0)) ? 0f0 :
           (age != 0 ? (met ? (Float32(mvol) + Float32(total_removed_merch)) / Float32(age) :
                             Float32(mcuft + total_removed_merch) / Float32(age)) : 0f0)
     SummaryRow(

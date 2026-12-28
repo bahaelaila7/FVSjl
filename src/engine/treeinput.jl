@@ -109,11 +109,12 @@ Assign a `Vector{TreeRecord}` into the stand's `TreeList`, applying the intree.f
 per-record fixups (subplot/IPVEC numbering, dead-tree partition, species resolution,
 crown/defect/topkill/birth-age). Shared by the `.tre`/`.csv` file loader and the DBS
 database-input path (`fia_database.jl`) so both produce byte-identical tree state.
-`irdplv` > 0 (IRDPLV) hands each new plot's site fields to ESPLT1; `org` = vorganon/org_intree.f (no plot fold, NPNVRS=1).
+`irdplv` > 0 (IRDPLV) hands each new plot's site fields to ESPLT1; `org` = vorganon/org_intree.f (no plot fold, NPNVRS=1), `rows` the
+record numbers of `records` in that file and the number of all, as the screen drops trees before they come here.
 Returns the number of live trees appended.
 """
 function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric::Bool = false, db::Bool = false,
-                              irdplv::Integer = 0, org::Bool = false)
+                              irdplv::Integer = 0, org::Bool = false, rows::Vector{Int} = Int[])
     t = s.trees
     p = s.plot
     # intree.f:103 / :327-328: a second read of the stand starts after the points of the first and matches only its own
@@ -148,7 +149,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # leave room for one more (IREC1+1 < IREC2), and a new plot must not be the (MAXPLT+1)th; else ERRGRO(.FALSE.,13) with
     # IRECRD records read and PLOT COUNT LSTKNT=IPTKNT. Fatal ⇒ the run stops (MEASURED FVSsn_up: 3000 live records ⇒
     # "NUMBER READ =  3000; PLOT COUNT =  1" though the file ends there; 2999 run; 501 one-tree plots ⇒ "501; …=501").
-    maxtre = variant_maxtre(s.variant); ndead0 = Int(t.ndead); irecrd = Int(s.control.irecrd)
+    maxtre = variant_maxtre(s.variant); ndead0 = Int(t.ndead); irecrd = Int(s.control.irecrd); irec0 = irecrd
     # intree.f:328-338 IPTINV=1: every plot folds onto the first one met, whose IPVEC becomes 1 when a second id appears (ESPLT1
     # has the first id by then); metric/base/intree.f:325 reads every id as 1.
     fold1 = !org && s.control.iptinv_set && p.points_inv == 1
@@ -163,8 +164,8 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         for k in ndead0:-1:1; move_dead_record!(t, hold + k, n0 + k); end
     end
     for (krec, rec) in enumerate(records)
-        irecrd += 1; s.control.irecrd = Int32(irecrd)
-        tr && (org ? rptl(s, " ", t.n + 1, " IRECRD=", irecrd, dbg_saved(s)[:org_intree][krec]...) : dbg_intree_rec!(s, rec, krec, irecrd, db, npnvrs))
+        irecrd = org ? irec0 + rows[krec] : irecrd + 1; s.control.irecrd = Int32(irecrd)
+        tr && (org ? dbg_org_rows!(s, t.n + 1, irec0, krec == 1 ? 1 : rows[krec-1] + 1, rows[krec]) : dbg_intree_rec!(s, rec, krec, irecrd, db, npnvrs))
         rec.id > 9999999 && rpt(s, metric ? "(' IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')" : "('IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')")
         if db
             dec = rec.decay
@@ -266,7 +267,11 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)   # GO TO 10 check
     end
 
-    tr && dbg_intree_last!(s, db, org, length(records))
+    if org
+        tr && dbg_org_rows!(s, t.n + 1, irec0, isempty(records) ? 1 : rows[end-1] + 1, rows[end])
+        irecrd = irec0 + rows[end]; s.control.irecrd = Int32(irecrd)
+    end
+    tr && dbg_intree_last!(s, db, org, org ? rows[end] : length(records))
     if tail >= 0 && slot !== nothing && t.n < length(t.dbh)
         k = t.n + 1
         t.stale_icr[k], t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k], t.stale_cut[k] = slot

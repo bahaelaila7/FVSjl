@@ -760,9 +760,10 @@ _echo_opnewc(s, rec, idt) = (ke(s, "(/A8,'   DATE/CYCLE=',I5,';  ',70A1)", _a8(r
 # ALGCMP's messages (base/algcmp.f), written ahead of its caller's ERRGRO 12
 const _ALGCMP_MSG = Dict(1 => "'NOT ENOUGH STORAGE TO STORE EXPRESSION.'", 2 => "'MISMATCHED OR OTHER MISUSE OF PARENTHESIS.'",
     4 => "'NOT ENOUGH STORAGE TO COMPILE EXPRESSION.'", 5 => "'A COMMA WAS USED WITHOUT AN OPERATOR THAT',' ALLOWS ONE.'",
-    6 => "'A VARIABLE OR NUMBER (TOKEN) IS TOO LONG.'", 7 => "'AN ILLEGAL VARIABLE WAS FOUND.'",
+    50 => "'TOO MANY COMMAS IN ONE FUNCTION.'", 6 => "'A VARIABLE OR NUMBER (TOKEN) IS TOO LONG.'",
+    60 => "'NOT ENOUGH STORAGE TO STORE CONSTANTS IN',' THE EXPRESSION.'", 7 => "'AN ILLEGAL VARIABLE WAS FOUND.'",
     8 => "'A LOGICAL EXPRESSION WAS EXPECTED BUT NOT FOUND.'", 9 => "'NO EXPRESSION WAS FOUND.'")
-_algcmp_rpt(s, irc::Integer) = haskey(_ALGCMP_MSG, irc) ? rpt(s, "(/T12," * _ALGCMP_MSG[irc] * ")") : nothing
+_algcmp_rpt(s, x) = x isa EvBad ? rpt(s, "(/T12," * _ALGCMP_MSG[x.msg] * ")") : nothing
 
 # activity code of a PARMS keyword
 const _PARMS_CODE = Dict("THINAUTO" => 222, "THINBTA" => 223, "THINATA" => 224, "THINBBA" => 225, "THINABA" => 226, "THINPRSC" => 227,

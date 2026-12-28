@@ -141,13 +141,13 @@ function esn_trace_decide!(s)
         q.lone = est.thres1 <= xtes < est.thres2
         tr && rpt(s, _ESN_130, xtpa, xcuf, q.lone)
         if q.lone || xtes >= est.thres2
-            q.idsdat = y1; q.ntally = 1
+            q.idsdat = y1; q.ntally = 1; _esn_opnew!(s, kdt, (y1,))
             return call()
         end
     end
     tr && rpt(s, _ESN_150, kdt, q.idsdat, q.ntally)
     if kdt - q.idsdat <= 19 && q.ntally > 0
-        q.ntally += 1
+        q.ntally += 1; _esn_opnew!(s, kdt, (q.idsdat, q.ntally))
         return call()
     end
     if estb && est.lingrw
@@ -172,6 +172,28 @@ function esn_trace_decide!(s)
     return
 end
 _esn_xtpa(s) = get(_mrep(s).e, :esn_xtpa, 0f0)::Float32                 # XTPA = ONTREM(7)/ONTCUR(7), kept by cuts! and rd_rdel!
+
+"OPADD of the next tally (esnutr.f:281, :304): OPNEW's text comes ahead of the call of ESTAB, the engine's `esn_op_add!` behind it writes none."
+function _esn_opnew!(s, kdt::Int, prms)
+    o = _opcom(s); (o === nothing || !dbg(s, "OPNEW")) && return
+    n = length(prms); ipend = o.impl + n - 1; dbg_opnew!(s, o, kdt, 427, n, ipend, 0, true)
+    if o.imgl <= o.iept + 1 && ipend <= o.itoprm
+        o.impl += n; o.imgl += 1                                          # as they are when OPNEW leaves
+        dbg_opnew!(s, o, kdt, 427, n, ipend, Int(o.imgl) - 1, false)
+        o.impl -= n; o.imgl -= 1
+    else
+        dbg_opnew!(s, o, kdt, 427, n, ipend, 0, false)
+    end
+    _mrep(s).e[:esn_opnew] = true
+    return
+end
+function esn_op_add!(s, kdt::Integer, prms)
+    m = _mrep(s); mute = m !== nothing && pop!(m.e, :esn_opnew, false)::Bool; q = mute ? m.out : nothing
+    mute && (m.out = IOBuffer())
+    op_add!(s, kdt, 427, kdt, prms)
+    mute && (m.out = q)
+    return
+end
 
 "The line before CALL ESTAB (esnutr.f:393), behind a compression by ESCPRS."
 function esn_trace_call!(s)
@@ -355,6 +377,7 @@ function estab_trace_close!(s)                                                  
     dbg_any(s) || return
     q = get(_mrep(s).e, :estab_open, nothing); q === nothing && return
     dbg(s, "ESTAB") && rptl(s, _ld(q[1], "AFTER CALL TO ESGENT-ITRN,ITRNIN= "), s.trees.n, q[2])
+    dbg(s, "CWCALC") && for i in q[2]:s.trees.n; dbg_cwcalc!(s, s.trees.species[i], s.trees.dbh[i]); end         # :690-700
     return
 end
 

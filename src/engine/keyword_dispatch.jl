@@ -576,6 +576,7 @@ function resage!(s::StandState, cyc::Integer)
         best === nothing && return
         if best isa ScheduledActivity
             age = best.params[1]
+            bkey = (act_card_date(s, 443, bkey[1], best.params[1:1]), 0)       # IDT
         else
             filter!(a -> a !== best, c.ev_x.parms_acts)
             ctx = EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
@@ -583,7 +584,9 @@ function resage!(s::StandState, cyc::Integer)
             (irc != 0 || isnan(v)) && (errgro!(s, 21); op_parms!(s, best.args, nothing); return)
             op_parms!(s, best.args, Float32[v])
             age = v
+            bkey = (act_card_date(s, 443, bkey[1], (v,)), 0)
         end
+        c.ev_x.age0 = (Int32(cyc + 1), c.age_reset_year, c.age_reset_age)
         c.age_reset_year = Int32(bkey[1])
         c.age_reset_age = unsafe_trunc(Int32, age)
     finally
@@ -5074,12 +5077,17 @@ function kw_compute!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         if name in _EV_KNOWN_NAMES || _ev_alpha_const(name, s) !== nothing || (s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, name))
             errgro!(s, 15); continue
         end
-        String(name) in s.control.compute_names || push!(s.control.compute_names, String(name))   # EVMKV(CLEFT) → CTSTV5 order
-        ast, irc, leaves = ev_compile(String(expr))
+        if !(String(name) in s.control.compute_names)                                             # EVMKV(CLEFT) → CTSTV5 order
+            if length(s.control.compute_names) >= _EV_MXTST5                                      # evusrv.f:83-88
+                _ev_table_full!(s); errgro!(s, 10); errgro!(s, 12); rptl(s, "ISSUED IN EVUSRV CANNOT DEFINE VARIABLE"); continue
+            end
+            push!(s.control.compute_names, String(name))
+        end
+        ast, irc, leaves = ev_compile(String(expr); s = s)
         for l in leaves; _ev_register_unknown!(s, l); end          # ALGCMP's EVMKVs (scan order), kept on a compile error
         node = irc > 0 ? ast : _ev_resolve_consts(s, ast)
-        loc = rpt_on(s) ? dbg_algcmp!(s, dbg(s, "INITRE"), expr, false, node) : 0
-        irc > 0 && (_algcmp_rpt(s, irc); errgro!(s, 12); continue)   # evusrv.f:96-99: FVS12, no COMPUTE activity
+        loc = algcmp_code!(s, rpt_on(s) && dbg(s, "INITRE"), expr, false, node)
+        irc > 0 && (_algcmp_rpt(s, ast); errgro!(s, 12); continue)   # evusrv.f:96-99: FVS12, no COMPUTE activity
         op_new!(s, date, 33, (0f0, Float32(500 + something(findfirst(==(String(name)), s.control.compute_names), 0)), Float32(loc)))
         push!(s.control.compute_defs, (date, String(name), node))   # ALGSPP/ALGPTG at compile time
     end
@@ -5091,7 +5099,7 @@ end
 # are read (read-time effects kept) but never scheduled single-stand (evmon.f:262 IALNK=IEVLST(2,INOCC) → OPSCHD).
 mutable struct EvOpen
     cond::String
-    ast::Any                                      # the compiled condition (nothing: FVS12)
+    ast::Any                                      # the compiled condition (FVS12: EvLeft)
     iwait::Int32
     acts::Vector{ScheduledActivity}               # first group: s.control.schedule captures
     items::Vector{Pair{Symbol,Any}}               # first group: the other containers' captures
@@ -5136,18 +5144,19 @@ function kw_if!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         cx[j] = ' '; resize!(cx, j)
     end
     cond = String(strip(String(cx)))
-    ast, irc, leaves = ev_compile(cond; lif = true)
+    ast, irc, leaves = ev_compile(cond; lif = true, s = s)
     for l in leaves; _ev_register_unknown!(s, l); end             # ALGCMP's EVMKVs
     irc > 0 || (ast = _ev_resolve_consts(s, ast))
+    loc = _ev_code!(s).icod; D = false                            # IEVNTS(IEVT,1) = ICOD (evif.f:65)
     if rpt_on(s)
         o = _opcom(s); D = dbg(s, "INITRE"); push!(o.ifloc, o.icod)
         D && rpt(s, "(' IN EVCOMP, LENGTH=',I4,'; ICOD=',I5,'; IMPL=',I5)", something(findlast(!=(' '), cx), 1), o.icod, o.impl)
-        dbg_algcmp!(s, D, String(cx), true, ast)
     end
-    irc > 0 && (_algcmp_rpt(s, irc); errgro!(s, 12))
+    algcmp_code!(s, D, String(cx), true, ast)
+    irc > 0 && (_algcmp_rpt(s, ast); errgro!(s, 12))
     op_if!(s)
     acts = ScheduledActivity[]; items = Pair{Symbol,Any}[]
-    s.control.ev_open = EvOpen(cond, irc > 0 ? nothing : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing],
+    s.control.ev_open = EvOpen(cond, irc > 0 ? EvLeft(loc) : ast, iwait, acts, items, acts, items, 0, Union{Nothing,Vector{String}}[nothing],
                                   [EvLeg(acts, items, nothing, nothing)])
     s.control.lopevn = true
     return
@@ -5195,10 +5204,10 @@ function _ev_leg!(s::StandState, ev, rec::KeywordRecord, kr::KeywordReader)
         rpt(s, "(T12,A)", String(r))
         amp || break
     end
-    ast, irc, leaves = ev_compile(rstrip(String(cx)))
+    ast, irc, leaves = ev_compile(rstrip(String(cx)); s = s)
     for l in leaves; _ev_register_unknown!(s, l); end
-    rpt_on(s) && dbg_algcmp!(s, dbg(s, "INITRE"), rstrip(String(cx)), false)
-    irc > 0 ? (_algcmp_rpt(s, irc); errgro!(s, 12)) : (ev.legs[end].weight = _ev_resolve_consts(s, ast))
+    algcmp_code!(s, rpt_on(s) && dbg(s, "INITRE"), rstrip(String(cx)), false)
+    irc > 0 ? (_algcmp_rpt(s, ast); errgro!(s, 12)) : (ev.legs[end].weight = _ev_resolve_consts(s, ast))
     return
 end
 
@@ -5234,7 +5243,6 @@ function _ev_close!(s::StandState, kwd::AbstractString = "")
     if !isempty(kwd)
         op_endif!(s); ke(s, "(/A8,'   ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.')", _a8(kwd))
     end
-    ev.ast === nothing && return                        # the condition did not compile (FVS12 at the IF)
     for (l, g) in zip(ev.legs, ev.leg_labels); l.label = g; end
     push!(s.control.conditionals,
           ConditionalActivity(ev.ast, ev.acts, ev.cond, ev.leg_labels[1], ev.items, ev.iwait, Int32(-1), ev.legs))
@@ -5314,14 +5322,15 @@ const _FMIN_PARMS = Dict("SALVSP" => (:cut, Int32(2501)), "SALVAGE" => (:cut, In
     "DROUGHT" => (:fmmain, (:ffe, 2529)), "FUELMODL" => (:fmmain, (:ffe, 2538)), "DEFULMOD" => (:fmmain, (:ffe, 2539)),
     "FIRECALC" => (:fmmain, (:ffe, 2549)), "FMODLIST" => (:fmmain, (:ffe, 2550)), "FMORTMLT" => (:fmmain, :fmortmlt))
 # PARMS inside the ESTAB block (estb/esin.f: OPNEWC with the IPRMPT field as found — no IPRMPT = 2 test there): PLANT /
-# NATURAL (430/431, PRMS = species, TPA, % survival, age, height, shade — ESTAB's OPGET, after EVMON phase 2), STOCKADJ (440)
-# and RESETAGE (443, the base RESAGE activity). NATURAL's STOADJ/NOAUTALY/NOINGROW are set at keyword time (esin.f:1300).
-const _ESTAB_PARMS = Dict("PLANT" => (:mult, Int32(430)), "NATURAL" => (:mult, Int32(431)),
-                          "STOCKADJ" => (:mult, Int32(440)), "RESETAGE" => (:resage, :resage),
-                          "SPECMULT" => (:mult, Int32(95)), "HTADJ" => (:mult, Int32(442)),
-                          "SPROUT" => (:mult, Int32(450)))
+# NATURAL (430/431, PRMS = species, TPA, % survival, age, height, shade), STOCKADJ, SPECMULT, HTADJ and SPROUT are fetched by ESNUTR and
+# what it calls (gradd.f:229), after the fire model has set FIRE and its other variables (gradd.f:118), as is CLAUTOESTB (CLAUESTB, gradd.f:223);
+# RESETAGE (443, the base RESAGE activity). NATURAL's STOADJ/NOAUTALY/NOINGROW are set at keyword time (esin.f:1300).
+const _ESTAB_PARMS = Dict("PLANT" => (:gradd, Int32(430)), "NATURAL" => (:gradd, Int32(431)),
+                          "STOCKADJ" => (:gradd, Int32(440)), "RESETAGE" => (:resage, :resage),
+                          "SPECMULT" => (:gradd, Int32(95)), "HTADJ" => (:gradd, Int32(442)),
+                          "SPROUT" => (:gradd, Int32(450)))
 # PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802/2804 later — all after EVMON.
-const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:mult, (:clim, Int32(2802))),
+const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:gradd, (:clim, Int32(2802))),
                          "CLGROWMULT" => (:mult, (:clim, Int32(2803))), "CLMXDENMLT" => (:mult, (:clim, Int32(2804))))
 # PARMS inside the ECON block (ecin.f loadParms): PRETEND is fetched in ECSTATUS (before and after CUTS), the others in ECCALC.
 const _ECON_PARMS = Dict("ECPRETEND" => (:econ0, (:econ, Int32(2605))), "ECSPECCST" => (:econ1, (:econ, Int32(2607))),
@@ -5356,13 +5365,11 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
         rpt(s, "(T12,A)", nxt)
         txt = txt[1:prevind(txt, a)] * nxt
     end
-    ast = try
-        _ev_resolve_consts(s, parse_event_condition(String(strip(txt))))
-    catch
-        nothing
-    end
-    rpt_on(s) && dbg_algcmp!(s, dbg(s, "OPNEWC"), rstrip(txt), false, (ast isa EvCall ? (ast.args,) : ())...)
-    (ast isa EvCall && ast.name === :PARMS) || (_algcmp_rpt(s, ast isa EvBad ? ast.irc : 0); errgro!(s, 12); return)
+    ast, irc, leaves = ev_compile(String(strip(txt)); s = s)
+    for l in leaves; _ev_register_unknown!(s, l); end             # ALGCMP's EVMKVs: FVS_Compute has a column for them
+    irc > 0 || (ast = _ev_resolve_consts(s, ast))
+    algcmp_code!(s, rpt_on(s) && dbg(s, "OPNEWC"), rstrip(txt), false, (ast isa EvCall ? (ast.args,) : ())...)
+    (ast isa EvCall && ast.name === :PARMS) || (_algcmp_rpt(s, ast); errgro!(s, 12); return)
     rpt_on(s) && op_newc!(s, idt, _parms_code(kw), ast.args)
     s.control.acts.seq += 1
     push!(s.control.ev_x.parms_acts, (kw = String(kw), idt = idt, args = ast.args, seq = Int(s.control.acts.seq),

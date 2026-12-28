@@ -92,11 +92,11 @@ function ppe_hvin!(P::PpeRun, r, k)
             pw(P, "(/' ******** ERROR: LEFT HAND SIDE OF EQUAL SIGN IS NOT A MSPOLICY KEYWORD.')"); rcdset!(ms, 1)
             continue
         end
-        ast, irc, leaves = ev_compile(String(cex))
+        ast, irc, leaves = ev_compile(String(cex); s = ms)
         link = names.control.ev_x.ppe; names.control.ev_x.ppe = something(link, PpeLink(P, 0))
         for l in leaves; _ev_register_unknown!(names, l); end
         names.control.ev_x.ppe = link
-        irc > 0 ? (_algcmp_rpt(ms, irc); errgro!(ms, 12); slot[n] = nothing) :
+        irc > 0 ? (_algcmp_rpt(ms, ast); errgro!(ms, 12); slot[n] = nothing) :
                   (slot[n] = _ppe_slots(_ev_resolve_consts(ms, ast), names.control.compute_names))
     end
     ppe_hvalid!(P, n)
@@ -271,6 +271,7 @@ function hvaloc!(P::PpeRun)
                 ext && ppe_hvproj!(P, t, s, 1)
             end
         end
+        P.pdebug && _tr_econ(P, ist, t.s, t.icyc, "ECNGET")                    # the stand is read again (hvaloc.f:245)
         mem = _ppe_hvhrv1!(P, t, hs, mem)
     end
     P.lptst1 = true
@@ -311,6 +312,7 @@ function _ppe_hvhrv1!(P::PpeRun, t::PpeStand, hs::PpeHvStand, mem)
             continue
         end
         iapply == h.iunlab[q] && continue
+        (iapply > 0 && P.pdebug) && _tr_econ(P, P.istnd, t.s, t.icyc, "ECNGET")     # and for each further policy (hvhrv1.f:98)
         iapply = h.iunlab[q]
         lab = _ppe_slset(t)
         for k in 1:nx; h.iunlab[k] == iapply || (lab = _ppe_lbrnls(lab, isempty(h.plab[k]) ? String[] : [_plab2(h, k)])); end
@@ -532,7 +534,7 @@ function hvreps!(P::PpeRun, t0::PpeStand)
                     if irp4 > 1                                          # 180: the part that is not selected
                         t.brchwt *= 1f0 - h.hvpart[k]
                         v[1:nx] .= 0; v[k] = 2
-                        _ppe_setlab!(t, copy(_ppe_slset(P.st[i4])))
+                        _ppe_setlab!(t, copy(_ppe_slset(P.st[i4]))); ist == ist0 || _tr_putstd(P, ist, t)
                         skip = true; last = 0                            # GOTO 220
                         break
                     end
@@ -549,7 +551,7 @@ function hvreps!(P::PpeRun, t0::PpeStand)
                 end
                 lab = copy(lab0)
                 for g in gone; lab = _ppe_lbrnls(lab, [_plab2(h, g)]); end
-                _ppe_setlab!(t, lab)
+                _ppe_setlab!(t, lab); ist == ist0 || _tr_putstd(P, ist, t)
                 itr == 4 || (skip = true; break)                         # GOTO 200
                 t.brchwt *= h.hvpart[k]
                 v[1:nx] .= 0; v[k] = 3

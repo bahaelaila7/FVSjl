@@ -850,16 +850,16 @@ end
 # height (`ffe_west_snag_vol_at`, as FMDOUT uses). A snag whose top broke below USHT (inventory snags break at entry)
 # counts even though its death height is above it. `usht = Inf32` drops the height test (OBCT).
 function _fmcfmd_snag_bd(s::StandState, usht::Float32)::Float32
-    sn = s.fire.snags; v2t = coef_col(s.coef, :v2t); bd = 0f0; tr = dbgr(s, "FMCFMD")
+    sn = s.fire.snags; v2t = coef_col(s.coef, :v2t); bd = 0f0; tr = dbgr_vol(s, "FMCFMD")
     @inbounds for k in eachindex(sn.sp)
         snvis = 0f0; snvih = 0f0
         sp = Int(sn.sp[k])
         if sn.den_hard[k] > 0f0 && sn.htcur[k] <= usht
-            tr && _tr_fmsvol(s, sp, sn.dbh[k], sn.height[k], sn.htcur[k])
+            tr && _tr_fmsvol(s, sp, sn.dbh[k], sn.height[k], sn.htcur[k]; own = dbg(s, "FMCFMD"))
             snvih = ffe_west_snag_vol_at(s, sp, sn.dbh[k], sn.height[k], sn.htcur[k]; always = true) * sn.den_hard[k]
         end
         if sn.den_soft[k] > 0f0 && sn.htcur_soft[k] <= usht
-            tr && _tr_fmsvol(s, sp, sn.dbh[k], sn.height[k], sn.htcur_soft[k])
+            tr && _tr_fmsvol(s, sp, sn.dbh[k], sn.height[k], sn.htcur_soft[k]; own = dbg(s, "FMCFMD"))
             snvis = ffe_west_snag_vol_at(s, sp, sn.dbh[k], sn.height[k], sn.htcur_soft[k]; always = true) * sn.den_soft[k]
         end
         bd += (snvis + snvih) * (v2t[sp] / 2000f0)     # V2T rescaled /2000 at fmvinit.f:1094
@@ -994,6 +994,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                 for j in 2:6
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * pr * p2t
                 end
+                dbgr_vol(s) && _tr_fmsvol(s, spi, dd, hh2; dead = false, own = false)
                 bl += pr * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t RAW ⇒ ·P2T
             end
             x = psum > 1f-6 ? xh / psum : 0f0
@@ -1139,10 +1140,10 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
         else                                       # PERCOV≤60 branch (fmcfmd.f:571-631) — understory BL/BD biomass
             p2t = _FM_P2T; v2t = coef_col(s.coef, :v2t)
-            bl = 0f0; bd = 0f0; tr = dbgr(s, "FMCFMD")
+            bl = 0f0; bd = 0f0; tr = dbgr_vol(s, "FMCFMD")
             @inbounds for i in 1:t.n
                 t.height[i] <= usht || continue
-                tr && _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i])
+                tr && _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; dead = false, own = dbg(s, "FMCFMD"))
                 t.tpa[i] > 0f0 || continue
                 spi = Int(t.species[i]); dd = t.dbh[i]; hh2 = t.height[i]
                 xv = _ffe_crownw(s, i, spi, dd, hh2, Int(t.crown_pct[i]))   # (0..5) crown biomass (pounds)

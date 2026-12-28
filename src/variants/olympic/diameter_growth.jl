@@ -267,7 +267,6 @@ DDS from the NWO engine (organon_nwo.jl) and are skipped here. RA/RW special for
 Requires `op_dgcons!(s)` to have filled `s.calib.dg_const`.
 """
 function dgf!(s::StandState, ::Olympic)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density
     wk2 = view(s.scratch.wk, 2, :)
@@ -277,8 +276,9 @@ function dgf!(s::StandState, ::Olympic)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
     if D
         rwz = point_zeide!(s)
-        dbg_dgf_head!(s, dbg_dgdsq(OP_DG_MAPSPC, j -> op_dg_dgdsq(findfirst(==(j), OP_DG_MAPSPC), ifor)), rwz[2])
+        dbg_dgf_head!(s, dbg_dgdsq(OP_DG_MAPSPC, j -> op_dg_dgdsq(findfirst(==(j), OP_DG_MAPSPC), ifor)))
     end
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? rwz[2] : nothing)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue

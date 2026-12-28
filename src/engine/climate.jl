@@ -393,6 +393,7 @@ function _clim_mort_empty!(s::StandState, fint::Real)
     dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, Float32[], Float32(current_cycle_year(s)) + Float32(fint) / 2f0, fint)
+    apply_fixmort!(s, Float32[], 0, Float32(fint))            # nothing to kill, but a FIXMORT due in this cycle is done
     return s
 end
 

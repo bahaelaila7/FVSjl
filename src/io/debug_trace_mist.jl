@@ -81,6 +81,7 @@ end
 # loop follows IND1 and the lines go out at once; else they are kept and written in that order (`_tr_mishgf_end`).
 function _tr_mishgf(s, i::Int, m::Float32)
     (_tr_mis(s) && dbg(s, "MISHGF")) || return
+    _mrep(s).e[:tr_mishgf_i] = i
     dbg(s, "HTGF") ? _tr_mishgf1(s, i, m) : push!(get!(() -> Tuple{Int,Float32}[], _mrep(s).e, :tr_mishgf_l)::Vector{Tuple{Int,Float32}}, (i, m))
     return
 end
@@ -88,6 +89,11 @@ function _tr_mishgf1(s, i::Int, m::Float32)
     ic = dbg_icyc(s); t = s.trees; e = _mrep(s).e
     rpt(s, "(' Begin MISHGF: Cycle = ',I5,' MISCYC = ',L)", ic, get(e, :tr_mishgf, -1) == ic); e[:tr_mishgf] = ic
     rpt(s, "(' End MISHGF: Cycle, Tree record, IMIST, SPC, MISHGF = ',I5,I7,I3,I5,F6.2)", ic, i, t.dmr[i], t.species[i], m)
+end
+"A record whose increment is 0 reaches MISHGF as well (ut/htgf.f and tt/htgf.f label 201, cr/htgf.f label 161)."
+function _tr_mishgf0(s, i::Int)
+    (_tr_mis(s) && pop!(_mrep(s).e, :tr_mishgf_i, 0) != i) && _tr_mishgf(s, i, _mis_hg_mult(s, i))
+    return
 end
 function _tr_mishgf_end(s)
     l = pop!(_mrep(s).e, :tr_mishgf_l, nothing); l === nothing && return

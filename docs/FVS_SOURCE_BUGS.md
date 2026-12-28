@@ -2758,8 +2758,23 @@ FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-8
 - **SVS without FFE.** SVOUT calls FMSFALL for the snags, whose parameters are stored only when FFE is active: SIGFPE at fmsfall.f:138.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
 
+Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.md](COMMAND_LINE.md)). Read in the source, and seen in runs only where it says so:
+
+- **Summary rows.** IOSUM has 22 values for a cycle, but PUTSTD and GETSTD see it as ROSUM(20,MAXCY1) (pg/putstd.f:734, getstd.f:722): the last rows are cut short, from about cycle 11 on.
+- **CRNMULT.** Its multipliers and DBH limits are local variables of CROWN, so a card used before the stop has no effect after it.
+- **Values that are not stored:** the site variables of PRMFROST in AK (LPERM and the others), the BUDWORM years of the regeneration model (IBWHST, NBWHST), LBIRTH and DAMSEV of the trees, ASTPAR and
+  ASBAR of the sprouts, GMULT_C and REIN_C in BC, and the change in diseased area that RDPR prints first (LYAREA).
+- **The insect models.** Nothing of them is stored; the restarted run goes on without them and says nothing.
+- **The fire model** stores whole arrays, but the places above ITRN hold what the stand in memory before has left.
+- **Restarts that stop (seen):** FVSne from its own file at stop points 4, 5 and 6 and FVSak at 4 and 6, both SIGFPE; FVSie and FVStt with some stands of the root disease model.
+- **A restart in the first cycle (seen in CS):** at stop points 1 to 4 GRINCR runs again from its top (base/grincr.f:63-68) and sets OLDFNT, the period of the measured growth, to FINT, which is by then
+  the length of the cycle. The serial correlation of growth (AUTCOR) then uses the wrong period. A stand with growth measured over 8 years and a cycle of 10 ends with 711.4 trees per acre, and with 713.4
+  when it is not stopped. It shows only where the two periods differ.
+- **Stop point 7 with dead trees in the inventory (seen):** those trees are not stored. In most variants the restart stops with SIGFPE; in CS, LS, NE, KT and ON it goes on with trees of species 0 and
+  reads and writes outside its arrays.
+
 **Divergence from stock FVS:** FVSjl stores the whole state, so the stopped and the restarted run together give what the run without a stop gives (test_cmdline.jl). Like FVS it leaves out
-the table of the example trees. The file has its own format. Upstream draft: fvs-78.
+the table of the example trees. The file has its own format; files of the Fortran FVS are neither read nor written yet. Upstream draft: fvs-78.
 
 ## base/cmdline.f, filopn.f, main.f90 — the command line (all variants; 2026-12-28, not patched)
 
@@ -2807,6 +2822,37 @@ test_ppe_beetle_runs.jl. Upstream drafts: fvs-90 (SVIMAGES), fvs-91 (SVS), fvs-9
 
 **Divergence from stock FVS:** only where stock stops. Upstream draft: fvs-94.
 
+## canada/on/crown.f:234, metric/base/cwidth.f:133 — two DEBUG lines that stop the run (ON, BC; 2026-12-28, patch not applied to the shared oracles)
+
+- **DEBUG for CROWN, a stand with a broken top (ON).** FORMAT 9030 has `2I5,3F10.3` for I, ITRUNC, NORMHT, HN and HD. NORMHT is an integer, so the run stops with
+  "Expected REAL for item 3 in formatted transfer, got INTEGER". The other variants have `3I5,2F10.3`.
+- **DEBUG for CWIDTH with a FIXCW card (all variants).** The line "ITODO,IDATE,IACTK,NP,PRM=" writes all five values of PRM, of which OPGET fills four. The fifth is what the
+  stack holds: 5.64 or 0 in FVSie_up; FVSbc_up stops with SIGFPE (MEASURED, one stand each).
+
+Without DEBUG nothing changes. Patch: docs/patches/debug_on_crown_9030.patch (`3I5,2F10.3`; the first four values).
+
+**Divergence from stock FVS:** FVSjl writes what the patched programs write: the line 9030, and four values of PRM. Goldens on_cr9 and bc_cw of test_debug_trace_base.jl are from the private build
+/workspace/.fvsup/tmp/on_crown9030 (build.sh, buildbc.sh). Upstream draft: fvs-96.
+
+## base/evif.f:65, evcomp.f — an IF that does not compile is evaluated all the same (all variants; 2026-12-28, ported)
+
+An IF whose expression ALGCMP refuses gives FVS12, "ERROR COMPILING EXPRESSION RENDERS IT USELESS. IT WILL BE IGNORED". It is not ignored. EVIF has set IEVNTS(IEVT,1) = ICOD before the
+expression is compiled, and nothing takes the event back. ALGCMP writes its code straight into IEVCOD and on an error only puts ICOD, ILCONS and ITCONS back. EVMON then evaluates what stands at
+that place (MEASURED, FVSie_up):
+
+| Left at the place of the event | What EVMON does |
+|---|---|
+| Nothing (a blank expression), or code that ALGEVL cannot finish (`BBA GT 1)`), and nothing behind it | FVS21 in each phase of each cycle |
+| The code of the next IF, COMPUTE or PARMS that compiles; it starts at the same place | The activities are scheduled when *that* expression is true |
+| All of the code, when only the test for a logical expression failed (`BBA + 1`), or the code of a COMPUTE that is a number | LREG(1) is not set by it: the event happens when the logical expression evaluated last left it true |
+| The part written before the error, behind it the rest of longer code | Runs through both |
+| The code of the stand before: OPINIT does not clear IEVCOD | As if the IF had that condition |
+
+The memory is COMMON /OPCOM/, 0 at the start of the run, so the result does not depend on the build.
+
+**Divergence from stock FVS:** none; FVSjl keeps IEVCOD, the constants and LREG as FVS does (`EvCode`, `EvLeft` in event_monitor.jl). docs/patches/evif_failed_condition.patch makes the message true.
+Tests: cards~ie_iffail (test_report.jl, eight stands), ie_iffail (test_debug_trace_base.jl). Upstream draft: fvs-97.
+
 ## wpbr/brin.f:104 — DEBUG for BRIN stops the run (blister rust; 2026-12-28, repaired in the private build)
 
 BRIN writes `ICYC,PASKEY,ARRAY,TABLE` with FORMAT 10. ARRAY has 12 values, one for each field of a keyword card, but the format has places for 7 (`7F7.3`), so
@@ -2815,6 +2861,19 @@ BRIN, or without names, before a BRUST card ends the run. No FVS of today links 
 
 **Divergence from stock FVS:** FVSjl writes the line with `12F7.3` and goes on, so the other five DEBUG lines of BRIN appear too. Patch: docs/patches/livecrash_brin_debug_format.patch
 (applied by build_oracle.sh); FVSjl equals that build (test_debug_trace_extensions.jl, ie_rust_brin). Upstream draft: fvs-95.
+
+## ie/cftopk.f:80 — a snag with merchantable but no total volume (CS, LS, NE, SN; 2026-12-28, not patched)
+
+CFTOPK works out DTRUNC, the diameter where the top is lost, and the shape of the stem (AHAT, BHAT) only when the total volume TCF is above 0: "ASSUME IF TCFV = 0, THEN MCFV = 0 ALSO". The older
+volume equations of Region 8 and the Central States break that: a VOLEQNUM card with 801DVEE813 as cubic number leaves VOL(1) at 0 and sets the merchantable volume. DTRUNC is then unset, or holds
+the value of the tree before. MEASURED: CS with that card and the fire model stops with SIGFPE at cftopk.f:80, called by FMSVOL, on 6 of the 10 stands of test/fixtures/tiered/cs; without the fire
+model on none.
+
+**Divergence from stock FVS:** FVSjl takes DTRUNC as 0, so the merchantable volume stays as it is. On the six stands its whole report equals that of live with the floating-point traps off.
+Upstream draft: fvs-98.
+
+A second stop was seen once, in a synthetic SN stand: r8clkdib.f:422 (NVEL) takes the square root of a negative number for a tree with 819CLKE813 as board foot number. The twelve stands of
+test/fixtures/tiered/sn run through with it. FVSjl goes on there too.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

@@ -57,7 +57,7 @@ for l in eachline(joinpath(_EO_DIR, "tables.sha256"))
 end
 const _EO_CASES = sort(collect(keys(_EO_GOLD)))
 
-@test length(_EO_CASES) == 50
+@test length(_EO_CASES) == 51
 @testset "SPECMULT/HTADJ vs live: $c" for c in _EO_CASES
     v = String(split(c, '_')[1])
     d = mktempdir()

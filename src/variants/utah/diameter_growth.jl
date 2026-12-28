@@ -120,7 +120,6 @@ end
 
 # ut/dgf.f main body — per-tree WK2 = DDS (outside-bark). utt01 exercises CASE 1 (conifer) + CASE 6 (aspen).
 function dgf!(s::StandState, ::Utah)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density
@@ -133,6 +132,7 @@ function dgf!(s::StandState, ::Utah)
     bau = nothing                                    # BADIST BAU, built on first CR-surrogate NC/FC/BE record
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
     D && (_dbg_dgf_enter!(s); rptl(s, " DGCON= ", view(c.dg_const, 1:24)))
+    dbg_any(s) && dbg_dgf_calls!(s)
     dstag = stag_dstag!(s)                           # ut/dgf.f:452-507 (every call; HTGF reads it too)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k

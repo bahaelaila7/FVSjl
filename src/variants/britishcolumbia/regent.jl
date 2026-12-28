@@ -322,15 +322,17 @@ const BC_RG_V2_HSIGMA = 0.59f0
 bc_v2_regch(aspect::Real, slope::Real) = BC_RG_V2_RHGL[2] +
     (BC_RG_V2_RSAB[1] + BC_RG_V2_RSAB[2]*fcos(Float32(aspect)) + BC_RG_V2_RSAB[3]*fsin(Float32(aspect))) * Float32(slope)
 
-"""V2 per-species RHCON = REGCH + RHSC(sp) + RHHAB(MAPHAB(ITYPE,sp),sp) (regent.f:2023-2024, no RCOR2)."""
+"""V2 per-species RHCON = REGCH + RHSC(sp) + RHHAB(MAPHAB(ITYPE,sp),sp) (regent.f:2023-2024)."""
 bc_v2_rhcon(sp::Integer, regch::Real, itype::Integer = 4) =
     Float32(regch) + BC_RG_V2_RHSC[sp] + BC_RG_V2_RHHAB[sp][BC_REGENT_MAPHAB[sp][itype]]
 
-"""The stand's V2 RHCON: `bc_v2_rhcon` at BECSET's ITYPE plus, for an SEI species, regent.f:2032-2035
+"""The stand's V2 RHCON: `bc_v2_rhcon` at BECSET's ITYPE, `ALOG(RCOR2)` of READCORR
+(regent.f:2025-2026) and, for an SEI species, regent.f:2032-2035
 `V2SEICOR = MAX(1E-6, V2SEICOR); RHCON += SEISHT·LOG(V2SEICOR)` (SEISHT = 1.0, htgf.f:1714)."""
 function bc_v2_rhcon_sei(s::StandState, sp::Integer, regch::Real)
     cb = bc_v2_bec!(s)
-    rh = bc_v2_rhcon(sp, regch, cb.bc_itype)
+    rh = bc_v2_rhcon(sp, regch, cb.bc_itype); c = s.control
+    c.regh_cor2_on && c.regh_cor2[sp] > 0f0 && (rh += flog(c.regh_cor2[sp]))
     if cb.bc_lltdgok[sp]
         cb.bc_v2seicor[sp] = max(1.0f-6, cb.bc_v2seicor[sp])
         rh += 1f0 * flog(cb.bc_v2seicor[sp])

@@ -4,12 +4,13 @@
 # The engine schedules and fires activities from its own containers. The report's ACTIVITY SCHEDULE and ACTIVITY SUMMARY (oplist.f)
 # list every activity in FVS's own order with its parameters and disposition, so the store is ported as FVS has it: the keyword
 # handlers record each CALL OPNEW / OPNEWC / OPCACT, the event monitor its OPSCHD, and each consumer its OPFIND / OPDONE / OPDEL1.
-# Everything here is a no-op unless a report was asked for, and never feeds back into the engine.
+# Everything here is a no-op unless a report was asked for, and never feeds back into the engine, but for the room it leaves an expression (`ev_compile`).
 # =============================================================================
 
 const _OP_MAXACT = 4000
 const _OP_MAXPRM = 7999
 const _OP_MXPTDO = 500
+const _OP_MAXCOD = 6000
 
 mutable struct OpCom
     iact::Matrix{Int32}            # IACT(MAXACT,5): code, first PARMS (0 none, <0 an expression), last PARMS, status, character data

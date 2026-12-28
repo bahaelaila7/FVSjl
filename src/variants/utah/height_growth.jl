@@ -54,6 +54,7 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
         sp = Int(t.species[i]); h = t.height[i]
         htg = _ut_htg_large(s, i, sp, scale, zon, lsimap, ba, avh, dgsd, relden, iage, iy1, cur_year, icyc,
                             ht_bau, agerng, D)
+        dbg_any(s) && _tr_mishgf0(s, i)
         D && dbg_mark(s, i)
         t.temhtg[i] = htg                                           # ut/htgf.f:736 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[sp, 4])   # ut/htgf.f:740-743 SIZCAP(ISPC,4)

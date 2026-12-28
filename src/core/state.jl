@@ -200,6 +200,9 @@ Base.@kwdef mutable struct EvExtra
     deleted::Dict{Int,Int32} = Dict{Int,Int32}()
     ostrst::Matrix{Float32} = zeros(Float32, 33, 2)
     xreg::Vector{Float32} = Float32[]                # ALGEVL XREG (OPCOM COMMON): persists between evaluations and stands
+    lreg::Vector{Bool} = Bool[]                      # LREG from its first place up (the logical stack), and from its last place down (XREG's undefined flags)
+    xureg::Vector{Bool} = Bool[]
+    code::Any = nothing                              # EvCode (event_monitor.jl): IEVCOD and the constants of the expressions
     sql_rval::Float32 = 0f0                      # DBSPRSSQL's RVAL (dbs_sql.jl), carried from stand to stand
     sstv::Matrix{Float32} = fill(NaN32, 6, 2)     # SSTAGE EVSET4 16-19/24-25/40-45: class, DBHDOM, ICOVR, IHTLS, IHTSS, NSTR (B, A)
     dist::Matrix{Float32} = zeros(Float32, 7, 13)
@@ -207,6 +210,8 @@ Base.@kwdef mutable struct EvExtra
     uses::Set{Symbol} = Set{Symbol}()
     fm::Any = nothing
     ifmyr1::Int32 = Int32(0)
+    age0::NTuple{3,Int32} = (Int32(-1), Int32(-1), Int32(0))      # landscape runs: the cycle whose row keeps the age from before the last RESETAGE; that reset's year and age (ldsum.f)
+    fmmain_cycle::Int32 = Int32(-1)       # the cycle (0-based) of the last FMMAIN, which sets FIRE to 0 before anything burns (fmmain.f:57)
     rfinal::Float32 = 0f0
     pottyp::NTuple{2,Float32} = (0f0, 0f0)
     org_occ::Float32 = 0f0                       # ORGANON OCC / OAHT (EXECUTE2 OCC2/OAHT2; GETORGV ⇒ ORG%CC / ORGAHT)

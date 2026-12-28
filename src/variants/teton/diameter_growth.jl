@@ -149,7 +149,6 @@ end
 
 # tt/dgf.f DO 10 — per-tree WK2 = ln(DDS) (outside-bark). ttt01 exercises MAIN + ASPEN.
 function dgf!(s::StandState, ::Teton)
-    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density
     wk2 = view(s.scratch.wk, 2, :)
@@ -161,6 +160,7 @@ function dgf!(s::StandState, ::Teton)
     bau = any(j -> (sp = Int(t.species[j]); sp == 15 || sp == 18), 1:t.n) ? _tt_badist_bau(t) : nothing
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
     D && (_dbg_dgf_enter!(s); rptl(s, " DGCON= ", view(c.dg_const, 1:18)))
+    dbg_any(s) && dbg_dgf_calls!(s)
     dstag = stag_dstag!(s)              # tt/dgf.f:447-505 (every call; HTGF reads it too)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k

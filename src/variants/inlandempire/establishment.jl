@@ -2476,7 +2476,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         ie_autoes_schedule!(est, icyc, year, next_year, itrn, est.last_xtes, inv_year, npnats,
                             per <= 20 && esnutr_tallies_next_cycle(s, icyc))
     if fire && !sched_fire && _ntally != 99                               # esnutr.f:281-287, :301-304 OPADD of the automatic tally
-        op_add!(s, kdt, 427, kdt, _ntally == 1 ? (Int(est.idsdat),) : (Int(est.idsdat), _ntally))
+        esn_op_add!(s, kdt, _ntally == 1 ? (Int(est.idsdat),) : (Int(est.idsdat), _ntally))
     end
     # esnutr.f:271-275 XTES (ESHAP common, esinit.f:65 = 0): recomputed at every ESNUTR call while LAUTAL from this
     # cycle's removals (0 when nothing was cut); never set with NOAUTALY ⇒ stays 0. The ingrowth tally's SHORTY reads it.

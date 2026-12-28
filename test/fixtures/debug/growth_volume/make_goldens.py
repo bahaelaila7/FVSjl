@@ -33,25 +33,11 @@ def key(src, v, cyc, ncyc, names):
 SUB = [(re.compile(r'\d\d-\d\d-20\d\dS? +\d\d:\d\d:\d\d'), 'DATE'), (re.compile(r'VERSION +[0-9a-f]{8}'), 'VERSION'), (re.compile(r'VERSION ON \([0-9a-f]{8}'), 'VERSION ON ('),
        (re.compile(r'(HTTYPE,H,I1 =.*\S) +-?\d+$'), r'\1'), (re.compile(r'(IN VOLS AFTER VOLCAL I,VM,BBFV= +\d+) +\S+'), r'\1')]
 FIRST = re.compile(r'(ENTERING NATCRS .*\S) +[TF] +[TF]( +-?\d+)$')
-# lines of routines that belong to other parts of the trace: VOLKEY (under the name VOLS), BADIST (under DGDRIV)
-DROP = re.compile(r' BFMIND= .* BFTOPD= .* BFSTMP= .* SPECIES=')
-TBA = re.compile(r'( TBA BY SPECIES =)?( +-?\d+\.\d{4})+$')
 
 def norm(text):
     out = []; first = False; lines = text.split('\n'); i = 0
     while i < len(lines):
         l = lines[i].rstrip(); i += 1
-        if DROP.match(l): continue
-        if l.lstrip().startswith('IN BADIST TOTBA'):
-            while i < len(lines) and not lines[i].startswith(' TBA BY SPECIES'): i += 1
-            n = 0
-            while i < len(lines) and TBA.match(lines[i].rstrip()): n += lines[i].count('.'); i += 1
-            if n % 11 == 0 and i < len(lines) and lines[i].strip() == '': i += 1        # cr/badist.f:83, the format after a full line
-            continue
-        if 'NUMBER OF RECORDS CODED AS RECENT MORTALITY' in l:      # CRATET writes it after DGF's lines: also the base trace's
-            if out and out[-1] == '': out.pop()
-            if 'SPECIES HAVE BEEN DROPPED' in ''.join(lines[i + 1:i + 2]): i += 4
-            continue
         for a, b in SUB: l = a.sub(b, l)
         if 'LEAVING VOLS' in l: first = False
         if not first and 'ENTERING NATCRS' in l: l = FIRST.sub(r'\1\2', l); first = True

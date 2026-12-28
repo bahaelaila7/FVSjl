@@ -226,6 +226,7 @@ end
 function dbg_grincr_sdi!(s, after::Bool)
     dbg_any(s) || return
     k0 = dbg_sec!(s, after ? :dense_cut : :sdical); v = (_mrep(s).dbstk::DbStack).sdi; h = dbg_head(s); n = dbg_icyc(s)
+    (h && !after && ppe_link(s) !== nothing) && rpt(s, "(' IN GRINCR, IPH=',I3)", ppe_phase(s))
     after || dbg_silfty!(s)
     (h && !after) && rpt(s, "(' BEFORE SDICAL, BTSDIX, SDIBC, SDIBC2, CYCLE=',F9.1,2F9.1,I2)", v[1], v[2], v[3], n)
     dbg_sdical!(s, 0); dbg_sdicls!(s)
@@ -473,7 +474,7 @@ function dbg_cwidth!(s)
     end
     D || return
     k = op_find!(s, 90); rptl(s, " PROCESSING FIXCW, NTODO= ", k)
-    prm = get!(() -> zeros(Float32, 5), dbg_saved(s), :cwidth)::Vector{Float32}
+    prm = get!(() -> zeros(Float32, 4), dbg_saved(s), :cwidth)::Vector{Float32}               # live also writes PRM(5), which nothing sets
     for q in 1:k
         (code, date, p) = op_get(s, q); np = min(length(p), 4)
         for j in 1:np; prm[j] = p[j]; end
@@ -494,6 +495,7 @@ end
 "VOLKEY (base/volkey.f:159): the standards after its activities, under VOLS' switch (vols.f CALL VOLKEY (DEBUG))."
 function dbg_volkey!(s)
     dbg(s, "VOLS") || return
+    init_merch_standards!(s)                    # SITSET's defaults and the cards, else first filled by compute_volumes!
     c = s.control
     for i in 1:nspecies(s.variant)
         rpt(s, "(' BFMIND=',F10.2,' BFTOPD=',F10.2,' BFSTMP=',F10.2,' SPECIES=',I3)", c.sp_bf_dbhmin[i], c.sp_bf_topd[i], c.sp_bf_stump[i], i)
@@ -522,7 +524,7 @@ end
 function dbg_intree_open!(s, irdplv::Integer, org::Bool)
     dbg(s, org ? "ORG_INTREE" : "INTREE", 0) || return
     c = s.control; sv = dbg_saved(s); mordat = get(sv, :mordat, false)
-    org && return rpt(s, "(/' ENTERING SUBROUTINE ORG_INTREE.',/' DATA SET REFERENCE NUMBER =',I2,/' MORDAT: ',L2)", get(sv, :orginp, 0), mordat)
+    org && return rpt(s, "(/' ENTERING SUBROUTINE ORG_INTREE.',/' DATA SET REFERENCE NUMBER =',I2,/' MORDAT: ',L2)", 80, mordat)
     f = rpad(c.tree_format, 160)
     rpt(s, "(/' ENTERING SUBROUTINE INTREE.',/' DATA SET REFERENCE NUMBER =',I2,/' TREE DATA FORMAT:',/30X,A80/30X,A80/,' MORDAT: ',L2,'; IRDPLV=',I3)",
         get(sv, :istdat, 2), f[1:80], f[81:160], mordat, irdplv)
@@ -544,6 +546,8 @@ function dbg_intree_rec!(s, rec, k::Int, irecrd::Int, db::Bool, npnvrs::Int)
 end
 
 "DBSTREESIN's line of the read that ends the data (after `nrec` records)."
+# org_intree.f:229: the line of each tree record of the .inp file, also of those the screen drops; `i` is the place it goes to
+dbg_org_rows!(s, i::Int, r0::Int, a::Int, b::Int) = for k in a:b; rptl(s, " ", i, " IRECRD=", r0 + k, dbg_saved(s)[:org_intree][k]...); end
 function dbg_intree_last!(s, db::Bool, org::Bool, nrec::Int)
     (org || !dbg(s, "INTREE", 0)) && return
     c = pop!(dbg_saved(s), :treecols, nothing); c === nothing || rpt_dbs_treecols(s, c)
@@ -580,25 +584,31 @@ function dbg_badist!(s, name::String, d3::AbstractVector{Float32} = s.trees.dbh)
     return
 end
 
-"The calls of BADIST and SDICAL in <v>/dgf.f, ahead of its species loop."
-function dbg_dgf_calls!(s)
+"The calls of BADIST, SDICAL and SDICLS in <v>/dgf.f, behind its first lines. `zrd`: SDICZ of the points, for DGF's own lines (its DEBUG)."
+function dbg_dgf_calls!(s; zrd = nothing)
     v = s.variant
     v isa Union{InlandEmpire,EasternMontana,CentralRockies,Teton,Utah} && dbg_badist!(s, "DGF")
     w = pop!(dbg_saved(s), :wk4_dgf, nothing)
-    dbg(s, "SDICAL") || dbg(s, "SDICLS") || dbg(s, "CLMAXDEN") || return
-    t = s.trees; now = s.calib.calib_dbh; old = t.dbh                                          # DGF(WK3) of the calibration: DBH itself is not backdated
-    length(now) >= t.n && t.n > 0 && (t.dbh = [now; old[length(now)+1:end]])
-    try _dbg_dgf_sdi!(s, w) finally t.dbh = old end
+    v isa Union{CentralRockies,Teton,Utah} && return                      # their SDICAL: dbg_dgf_sdimax!
+    _dbg_dbh_now(s) do
+        v isa Union{InlandEmpire,EasternMontana} && return dbg_sdical!(s, 0)
+        dbg_sdical!(s, 2); n = unsafe_trunc(Int, s.plot.pi)
+        zrd === nothing || rptl(s, "IN DGF, CALL SDICLS - POINT COUNT ", n)
+        for k in 1:n
+            dbg_sdicls!(s, 0, 0f0, 500f0, 1, k; wk = w)
+            zrd === nothing || rptl(s, v isa SoutheastAlaska ? " POINT " : "IN DGF, POINT ", k, " SDICZ= ", k <= length(zrd) ? zrd[k] : 0f0)
+        end
+    end
     return
 end
-function _dbg_dgf_sdi!(s, w)
-    v = s.variant
-    if v isa Union{CentralRockies,Teton,Utah}
-        dbg_icyc(s) > 0 && s.plot.basal_area > 0f0 && dbg_sdical!(s, 1)
-    else
-        v isa Union{InlandEmpire,EasternMontana} ? dbg_sdical!(s, 0) : dbg_point_sdi!(s; wk = w)
-        v isa WestSierra && dbg_icyc(s) > 0 && s.plot.basal_area > 0f0 && dbg_sdical!(s, 0)
-    end
+"SDICAL for SDIMAX of the stagnation, behind DGF's sums (cr, tt, ut, ws)."
+dbg_dgf_sdimax!(s) = (dbg_icyc(s) > 0 && s.plot.basal_area > 0f0 && _dbg_dbh_now(() -> dbg_sdical!(s, s.variant isa WestSierra ? 0 : 1), s); nothing)
+# DGF(WK3) of the calibration: DBH itself is not backdated
+function _dbg_dbh_now(f, s)
+    dbg(s, "SDICAL") || dbg(s, "SDICLS") || dbg(s, "CLMAXDEN") || dbg(s, "DGF") || return
+    t = s.trees; now = s.calib.calib_dbh; old = t.dbh
+    length(now) >= t.n && t.n > 0 && (t.dbh = [now; old[length(now)+1:end]])
+    try f() finally t.dbh = old end
     return
 end
 "SDICAL and, for each point, SDICLS: the head of dgf.f and crown.f where the density of the points counts."

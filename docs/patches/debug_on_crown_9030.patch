@@ -1,0 +1,33 @@
+--- a/canada/on/crown.f
++++ b/canada/on/crown.f
+@@ -231,7 +231,7 @@
+       IF(DEBUG)WRITE(JOSTND,9030)I,ITRUNC(I),NORMHT(I),HN,HD,
+      & ICRI,CL
+  9030 FORMAT(' IN CROWN 9030 I,ITRUNC,NORMHT,HN,HD,ICRI,CL = ',
+-     & 2I5,3F10.3,I5,F10.3)
++     & 3I5,2F10.3,I5,F10.3)
+       GO TO 59
+ C----------
+ C  BALANCING ACT BETWEEN TWO CROWN MODELS OCCURS HERE
+--- a/base/cwidth.f
++++ b/base/cwidth.f
+@@ -121,7 +121,7 @@
+          DO 300 ITODO=1,NTODO
+          CALL OPGET (ITODO,4,IDATE,IACTK,NP,PRM)
+          IF(DEBUG)WRITE(JOSTND,*)' ITODO,IDATE,IACTK,NP,PRM= ',
+-     &   ITODO,IDATE,IACTK,NP,PRM
++     &   ITODO,IDATE,IACTK,NP,(PRM(I),I=1,4)
+          IF (IACTK.LT.0) GOTO 300
+          IF(ICYC.GT.0)CALL OPDONE(ITODO,IY(ICYC))
+          ISPCC=IFIX(PRM(1))
+--- a/metric/base/cwidth.f
++++ b/metric/base/cwidth.f
+@@ -131,7 +131,7 @@
+          DO 300 ITODO=1,NTODO
+          CALL OPGET (ITODO,4,IDATE,IACTK,NP,PRM)
+          IF(DEBUG)WRITE(JOSTND,*)' ITODO,IDATE,IACTK,NP,PRM= ',
+-     &   ITODO,IDATE,IACTK,NP,PRM
++     &   ITODO,IDATE,IACTK,NP,(PRM(I),I=1,4)
+          IF (IACTK.LT.0) GOTO 300
+          IF(ICYC.GT.0)CALL OPDONE(ITODO,IY(ICYC))
+          ISPCC=IFIX(PRM(1))

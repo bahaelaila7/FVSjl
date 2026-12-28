@@ -133,7 +133,7 @@ function _fmburn_acts!(s::StandState)
     fs = s.fire; fs === nothing && return
     u = fs.user
     for a in ffe_find(s, 2529)
-        d = act_year(s, a.date)
+        d = act_card_date(s, 2529, Int(act_year(s, a.date)), a.params)      # JYR
         u.idryb = Int32(d); u.idrye = Int32(trunc(Float32(d) + a.params[1] - 1f0))
         ffe_done!(s, a)
         break

@@ -127,6 +127,8 @@ const _ALGKEY = Dict{String,Int}(
     "BDBHWTBA"=>147, "ADBHWTBA"=>216, "POTFTYPE"=>12600, "POTSRATE"=>12700, "POTREINT"=>12800, "CARBSTAT"=>13000, "SILVAHFT"=>148, "FISHERIN"=>149,
     "HERBSHRB"=>13200, "CLSPVIAB"=>13500)
 
+const _EV_KEYNAME = Dict(v => k for (k, v) in sort!(collect(_ALGKEY); rev = true))
+
 # ALGKEY for a token, after EVMKV has made an unknown name a variable
 function _dbg_token(s, tok::AbstractString)::Int
     k = get(_ALGKEY, tok, 0); k == 0 || return k
@@ -138,30 +140,31 @@ function _dbg_token(s, tok::AbstractString)::Int
 end
 
 """
-    dbg_algcmp!(s, D, expr, lif, nodes...) -> the place of its first instruction (0: it did not compile)
+    algcmp_code!(s, D, expr, lif, nodes...) -> the place of its first instruction (0: it did not compile)
 
-ALGCMP (algcmp.f) with its instructions, constants and lines (`D` = the DEBUG its caller passes). The instructions are kept for
-ALGEVL under each of `nodes`, the compiled expression; the constants take their places in PARMS. Called after `ev_compile`, whose result
+ALGCMP (algcmp.f) with its instructions, constants and lines (`D` = the DEBUG its caller passes). The instructions go to IEVCOD (`EvCode`),
+up to the error if there is one. With the report on they are also kept for ALGEVL's text under each of `nodes`, the compiled expression; the constants take their places in PARMS. Called after `ev_compile`, whose result
 the engine uses.
 """
-function dbg_algcmp!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
-    o = _opcom(s); o === nothing && return 0
-    c = collect(uppercase(expr)); n = length(c); st = Int[]; lstone = true; i = 1; top0 = o.itoprm; loc = o.icod
-    fail() = (o.itoprm = top0; 0)
+function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
+    o = _opcom(s); e = _ev_code!(s); out = Int[]
+    c = collect(uppercase(expr)); n = length(c); st = Int[]; lstone = true; i = 1; top0 = e.itoprm; loc = e.icod
+    put!() = (for (j, x) in enumerate(out); loc + j - 1 <= _OP_MAXCOD && (e.cod[loc+j-1] = x); end)
+    fail() = (e.itoprm = top0; o === nothing || (o.itoprm = top0); put!(); 0)
     function token!(tok, num::Bool)
         D && rpt(s, "(A20)", rpad(tok, 20))
         if num
             '.' in tok || (tok *= ".")
             v = tryparse(Float32, tok); v === nothing && return false
-            k = findfirst(j -> o.parms[j] == v, _OP_MAXPRM:-1:o.itoprm+1)
+            o !== nothing && o.impl > e.itoprm && return false
+            k = findfirst(j -> e.con[j] == v, _OP_MAXPRM:-1:e.itoprm+1)
             if k === nothing
-                o.impl > o.itoprm && return false
-                nc = o.itoprm; o.parms[nc] = v; o.itoprm -= 1
+                nc = e.itoprm; e.con[nc] = v; e.itoprm -= 1; o === nothing || (o.parms[nc] = v; o.itoprm = e.itoprm)
             else
                 nc = _OP_MAXPRM - k + 1
             end
             push!(st, 1000 + nc)
-            D && rpt(s, "(' ILCONS=',I4,'; ITCONS=',I4,'; CONSTS(',I4,') = ',E15.7,'; CTOK= ',A20,'; ISTACK(',I4,')=',I7)", o.impl, o.itoprm, nc, v,
+            D && rpt(s, "(' ILCONS=',I4,'; ITCONS=',I4,'; CONSTS(',I4,') = ',E15.7,'; CTOK= ',A20,'; ISTACK(',I4,')=',I7)", o.impl, e.itoprm, nc, v,
                      rpad(tok, 20), length(st), st[end])
             lstone = false
         else
@@ -170,6 +173,7 @@ function dbg_algcmp!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
         return true
     end
     while i <= n
+        length(st) >= _OP_MXPTDO && return fail()
         ch = c[i]
         if ch == '('; push!(st, -10001); lstone = true
         elseif ch == ')'; push!(st, -10002); lstone = false
@@ -203,13 +207,14 @@ function dbg_algcmp!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
         end
         i += 1
     end
-    isempty(st) && return fail()
+    (isempty(st) || length(st) >= _OP_MXPTDO) && return fail()
     D && rpt(s, "(5(:' ISTACK(',I4,')=',I6))", Iterators.flatten(enumerate(st))...)
-    out = Int[]; tmp = Int[]; nc = 0
+    tmp = Int[]; nc = 0
     emit!(x) = x > 10000 ? (push!(out, x ÷ 100 * 100 + nc + 1); nc = x % 100) : push!(out, x)
     pre(x) = x > 10000 ? (y = x + nc; nc = 0; y) : x
     pr(x) = x <= 16 ? _ALG_IPRMAP[x] : 9
     for y in st
+        length(tmp) > 50 && return fail()
         if -10000 < y < 0 || 100 <= y < 10000
             push!(out, y)
         elseif isempty(tmp) || y == -10001
@@ -229,13 +234,15 @@ function dbg_algcmp!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
             end
         end
     end
+    length(tmp) > 50 && return fail()
     for j in length(tmp):-1:1; tmp[j] == -10001 && return fail(); emit!(tmp[j]); end
-    nc > 0 && return fail()
+    (nc > 0 || loc + length(out) > _OP_MAXCOD) && return fail()
     push!(out, 0)
     lif && count(x -> 4 <= x <= 9, out) - 1 != count(x -> 2 <= x <= 3, out) && return fail()
     D && rpt(s, "(/,'LEAVING ALGCMP, IOPCOD(',I5,' TO',I5,') ='/((10I7)))", loc, loc + length(out) - 1, out...)
-    o.icod = loc + length(out)
-    for x in nodes; o.codes[x] = (loc, out); end
+    loc + length(out) > _OP_MAXCOD && return fail()    # algcmp.f:730
+    put!(); e.icod = loc + length(out)
+    o === nothing || (o.icod = e.icod; for x in nodes; o.codes[x] = (loc, out); end)
     return loc
 end
 
@@ -245,8 +252,9 @@ mutable struct DbgAlg
     alg::Bool; ldx::Bool                                   # the DEBUG of ALGEVL's caller; EVLDX's own
     codes::Vector{Int}; loc::Int; pc::Int
 end
-# LREG (COMMON /OPCOM/), kept while the trace is on
-_dbg_lreg(s) = get!(() -> fill(false, 400), dbg_saved(s), :lreg)::Vector{Bool}
+_dbg_lreg(s) = (l = s.control.ev_x.lreg; while length(l) < 400; push!(l, false); end; l)     # LREG (COMMON /OPCOM/)
+"The code that the event of a failed IF runs, for the lines of ALGEVL and EVMON."
+dbg_left_codes!(s, n::EvLeft) = (o = _opcom(s); o === nothing || (o.codes[n] = (n.loc, push!(_ev_left_codes(s, n.loc), 0))); nothing)
 
 "The trace of one ALGEVL call for the expression `n`, or nothing; `alg` = the DEBUG argument."
 function dbg_algevl_open!(s, n, alg::Bool)
@@ -315,15 +323,9 @@ function dbg_opeval_open!(s, args)
     D && rptl(s, "OPEVAL ICYC, IREFN, IRC=", dbg_icyc(s), k, get(dbg_saved(s), :opeval, 0))
     return dbg_algevl_open!(s, args, D)
 end
-"And after it, with the registers `m` of `n` arguments; the instruction PARMS moves them up by one (algevl.f:398-409)."
-function dbg_opeval_end!(s, m, irc::Int, n::Int)
+"And after it, with the registers `m`."
+function dbg_opeval_end!(s, m, irc::Int)
     dbg_saved(s)[:opeval] = irc; l = _dbg_lreg(s)
-    if irc <= 1 && m.ix == n
-        dbg_alg!(m)
-        l[1] = !any(view(m.xu, 1:n)); for i in 1:n; l[i+1] = m.xu[i]; end; _ev_grow!(m, n + 1)
-        for i in n:-1:1; m.x[i+1] = m.x[i]; end; m.x[1] = n; m.xu[1] = !l[1]; m.ix = 1; m.il = 0
-        dbg_alg!(m)
-    end
     dbg(s, "OPEVAL") || return
     x1 = isempty(m.x) ? 0f0 : m.x[1]; rpt(s, "(/' IN OPEVAL: IRC,XREG(1),LREG(1)=',I3,F9.2,L3)", irc, x1, l[1])
     np = unsafe_trunc(Int, x1); g(i) = i <= length(m.x) ? m.x[i] : 0f0
@@ -337,7 +339,8 @@ const _DBG_TSTV = Dict{Int,Vector{String}}(j => [something(findfirst(==(j * 100 
 function dbg_evtstv_open!(s, iuserv::Int, phase::Int)
     iuserv <= 0 && phase == 1 && !dbg(s, "EVTSTV") && return dbg_rdcls2!(s, 0, 0f0, 999f0, 1, 0)                     # evtstv.f:294
     dbg(s, "EVTSTV") || return
-    dn = _ev_dense(s; cycle0 = dbg_icyc(s) <= 1)
+    dn = _ev_dense(s; cycle0 = dbg_icyc(s) <= 1); m = dbg_saved(s)
+    iuserv > 1 ? (dn = get(m, :evtstv_dense, dn)) : (m[:evtstv_dense] = dn)                                             # FMMAIN: DENSE has not run since
     rpt(s, "(' IN EVTSTV,IUSERV=',I4,' ICYC=',I4,' GROSPC=',F5.3,' BA=',F7.3,' RMSQD=',F6.3)", iuserv, dbg_icyc(s), s.plot.gross_space, dn.ba, dn.rmsqd)
     if iuserv <= 0 && phase == 1
         yr = Int(current_cycle_year(s)); y1 = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
@@ -424,7 +427,7 @@ end
 function dbg_evmon_event!(s, cond, irc::Int, fired::Vector{NTuple{4,Int}}, nsched::Int)
     dbg_any(s) || return
     o = _opcom(s); (o === nothing || !dbg(s, "EVMON")) && return
-    loc = get(o.codes, cond.cond, (0, Int[]))[1]; ien = something(findfirst(==(loc), o.ifloc), 0); l = _dbg_lreg(s)[1]
+    loc = get(o.codes, cond.cond, (0, Int[]))[1]; ien = something(findfirst(x -> x === cond, get(_mrep(s).e, :events, s.control.conditionals)), findfirst(==(loc), o.ifloc), 0); l = _dbg_lreg(s)[1]
     rpt(s, "(' IN EVMON: IEN=',I3,' IEVNTS(IEN,1)=',I5,' LREG(1),IRC=',L2,I4)", ien, loc, l, irc)
     (l && irc == 0) || return
     link = _op_event_group(o, ien); push!(fired, (ien, link, count(x -> x[1] == ien, o.ievact), nsched))

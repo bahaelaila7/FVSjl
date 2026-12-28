@@ -255,10 +255,10 @@ function _dbg_crown_9004!(s, v, i, h::Float32, o::Float32, k, crnew::Float32, ch
     v isa Union{LakeStates,Ontario} && rptl(s, "DEN= ", 1f0 + s.coef.species[:crown_bcr2][s.trees.species[i]] * s.plot.basal_area, " BA=", s.plot.basal_area)
     return
 end
-"9030, the inventory's broken tops. on/crown.f has the FORMAT 2I5,3F10.3 for three integers: live FVS stops there."
+"9030, the inventory's broken tops. on/crown.f has the FORMAT 2I5,3F10.3 for three integers: live FVS stops there (docs/patches/debug_on_crown_9030.patch)."
 function dbg_crown_cut!(s, i, k, lstart::Bool)
     t = s.trees; v = s.variant
-    (lstart && t.trunc[i] != 0 && dbg(s, "CROWN") && !(v isa Union{Kootenai,Ontario})) || return
+    (lstart && t.trunc[i] != 0 && dbg(s, "CROWN") && !(v isa Kootenai)) || return
     hn = Float32(t.norm_ht[i]) / 100f0; hd = hn - Float32(t.trunc[i]) / 100f0; cl = (Float32(k) / 100f0) * hn - hd
     f = v isa Union{_CRV_SLASH,BritishColumbia} ? "(/' " : v isa SoutheastAlaska ? "(' " : "('"
     rpt(s, f * " IN CROWN 9030 I,ITRUNC,NORMHT,HN,HD,ICRI,CL = ',3I5,2F10.3,I5,F10.3)", i, t.trunc[i], t.norm_ht[i], hn, hd,
