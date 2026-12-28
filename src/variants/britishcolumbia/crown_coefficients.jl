@@ -93,8 +93,8 @@ function bc_crcons!(s::StandState)
         # crown.f:696-701: in SBSdw1, species 9/11/12 (BL/EP/AT) take the IDF coefficients of the SAME column I (IZN =
         # MRT_IDF for that I only, then IZN = OLDZN) — the column, not the species, so CRKONST(IDF)%SEQ is not consulted.
         zc = (dw1 && (j == 9 || j == 11 || j == 12)) ? _BC_CR_IDF : z
-        crcon[j] = zc.con[i] + zc.el[i]*elm + zc.el2[i]*elm*elm +
-                   zc.slp[i]*slp + zc.slp2[i]*slp*slp + zc.sasp[i]*sn*slp + zc.casp[i]*cs*slp   # (SASP*SIN)*SLOPE
+        crcon[j] = zc.con[i] + zc.el[i]*elm + zc.el2[i]*(elm*elm) +   # crown.f:705 (ELEV*100.*FTtoM)**2
+                   zc.slp[i]*slp + zc.slp2[i]*(slp*slp) + zc.sasp[i]*sn*slp + zc.casp[i]*cs*slp   # (SASP*SIN)*SLOPE
         crhtdbh[j] = zc.htdbh[i]; crht[j] = zc.ht[i]; crdbh2[j] = zc.dbh2[i]
         crbal[j] = zc.bal[i]; crlnccf[j] = zc.lnccf[i]; crsd[j] = sqrt(zc.see[i])
     end
