@@ -1,9 +1,8 @@
-# FVS keywords — structured form. Order is significant (list).
-# Numbers are numbers; strings are quoted. See README for the schema.
+# FVS keywords — order is significant. Flat ordered list.
 keywords:
   - STDIDENT:
       id: "S28 SPECPREF + thin"
-  - raw: "NOAUTOES"
+  - NOAUTOES: {}
   - DESIGN:
       number_of_plots: 11
       nonstockable_code: 1
@@ -21,10 +20,10 @@ keywords:
       year: 1990
   - NUMCYCLE:
       cycles: 5
-  - raw: "ECHOSUM"
+  - ECHOSUM: {}
   - SPECPREF:
-      species: 22
-      preference: 5
+      year: 22
+      species: 5
   - THINBBA:
       year: 2005
       residual_basal_area: 100

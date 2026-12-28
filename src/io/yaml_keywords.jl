@@ -140,8 +140,9 @@ function _emit_entry(io::IO, rec::KeywordRecord, indent::AbstractString)
                all(any(p.second == i for p in schema) for i in 1:np if rec.present[i])
     if named_ok && np > 0
         println(io, indent, "- ", name, ":")
-        for (pname, pos) in schema
-            pos <= np && rec.present[pos] || continue
+        for i in 1:np
+            rec.present[i] || continue
+            pname, pos = schema[findfirst(p -> p.second == i, schema)]      # the first name of the field
             println(io, indent, "    ", pname, ": ", _yaml_scalar(strip(rec.fields[pos])))
         end
         return
@@ -196,7 +197,7 @@ function _write_hierarchical_yaml(io::IO, records::AbstractVector{KeywordRecord}
     println(io, "# `event_monitor` are order-significant (define-before-use, same-cycle")
     println(io, "# activities run in input order). See docs/KEYWORDS.md.")
     println(io, "stand:")
-    cur = ""           # current section name
+    cur = "other"           # current section name
     started = false
     for rec in records
         sec = (_is_plain_keyword(rec) && !isempty(strip(rec.name))) ?
@@ -242,91 +243,37 @@ end
 # =============================================================================
 # STRUCTURED keyword form: each list entry is a single-key map `{KEYWORD: {named
 # params}}`, parameters are NAMED, and values keep their YAML type (numbers stay
-# numbers). The schema below maps each keyword's param names to its 1-based field
-# position (FVS fields are positional, so e.g. STDINFO's stand_origin is field 9).
-# A keyword not in the schema still works via the positional/`raw` forms.
+# numbers). data/keyword_parameters.csv maps each keyword's parameter names (those of
+# docs/KEYWORDS.md) to the 1-based field of the card (FVS fields are positional, so e.g.
+# STDINFO's stand_origin is field 9). The first name of a field is the one written; the
+# others (`year` for `date`, older names) are read too. A name that is not in the list is
+# an error. A keyword without names is written in the positional or `raw` form.
 # =============================================================================
-const _KW_SCHEMA = Dict{String,Vector{Pair{String,Int}}}(
-    "DESIGN"   => ["basal_area_factor"=>1, "fixed_plot_area_inverse"=>2, "break_dbh"=>3,
-                   "number_of_plots"=>4, "nonstockable_code"=>5, "sample_weight"=>6,
-                   "stockable_proportion"=>7],
-    "STDINFO"  => ["forest_code"=>1, "habitat"=>2, "stand_age"=>3, "aspect"=>4,
-                   "slope"=>5, "elevation"=>6, "stand_origin"=>9],
-    "SITECODE" => ["site_species"=>1, "site_index"=>2],
-    "INVYEAR"  => ["year"=>1],
-    "NUMCYCLE" => ["cycles"=>1],
-    "THINBBA"  => ["year"=>1, "residual_basal_area"=>2, "cut_efficiency"=>3,
-                   "dbh_min"=>4, "dbh_max"=>5, "species"=>6, "plot"=>7],
-    "THINABA"  => ["year"=>1, "residual_basal_area"=>2, "cut_efficiency"=>3,
-                   "dbh_min"=>4, "dbh_max"=>5, "species"=>6, "plot"=>7],
-    "THINSDI"  => ["year"=>1, "residual_sdi"=>2, "cut_efficiency"=>3,
-                   "dbh_min"=>4, "dbh_max"=>5, "species"=>6, "plot"=>7],
-    "THINDBH"  => ["year"=>1, "dbh_min"=>2, "dbh_max"=>3, "cut_efficiency"=>4,
-                   "residual_tpa"=>6, "species"=>7],
-    "THINBTA"  => ["year"=>1, "residual_tpa"=>2, "cut_efficiency"=>3,
-                   "dbh_min"=>4, "dbh_max"=>5, "species"=>6, "plot"=>7],
-    "THINATA"  => ["year"=>1, "residual_tpa"=>2, "cut_efficiency"=>3,
-                   "dbh_min"=>4, "dbh_max"=>5, "species"=>6, "plot"=>7],
-    "THINCC"   => ["year"=>1, "residual_ccf"=>2, "cut_efficiency"=>3,
-                   "dbh_min"=>4, "dbh_max"=>5, "species"=>6, "plot"=>7],
-    "THINHT"   => ["year"=>1, "ht_min"=>2, "ht_max"=>3, "cut_efficiency"=>4,
-                   "residual_tpa"=>6, "species"=>7],
-    "THINRDEN" => ["year"=>1, "residual_relsdi"=>2, "cut_efficiency"=>3,
-                   "dbh_min"=>4, "dbh_max"=>5, "species"=>6, "plot"=>7],
-    "THINAUTO" => ["year"=>1, "cut_efficiency"=>2],
-    "LEAVESP"  => ["species"=>1],
-    "SPLEAVE"  => ["species"=>1],
-    "SPECPREF" => ["species"=>1, "preference"=>2],
-    "CUTEFF"   => ["proportion"=>1],
-    "MINHARV"  => ["min_volume"=>1],
-    # growth / mortality modifiers (date, species, value, dbh window)
-    "BAIMULT"  => ["year"=>1, "species"=>2, "multiplier"=>3, "dbh_min"=>4, "dbh_max"=>5],
-    "HTGMULT"  => ["year"=>1, "species"=>2, "multiplier"=>3, "dbh_min"=>4, "dbh_max"=>5],
-    "CRNMULT"  => ["year"=>1, "species"=>2, "multiplier"=>3],
-    "REGDMULT" => ["year"=>1, "species"=>2, "multiplier"=>3],
-    "REGHMULT" => ["year"=>1, "species"=>2, "multiplier"=>3],
-    "MORTMULT" => ["year"=>1, "species"=>2, "multiplier"=>3, "dbh_min"=>4, "dbh_max"=>5],
-    "FIXMORT"  => ["year"=>1, "species"=>2, "rate"=>3, "dbh_min"=>4, "dbh_max"=>5, "option"=>6],
-    "FIXDG"    => ["year"=>1, "species"=>2, "value"=>3, "dbh_min"=>4, "dbh_max"=>5],
-    "FIXHTG"   => ["year"=>1, "species"=>2, "value"=>3, "dbh_min"=>4, "dbh_max"=>5],
-    # density / site
-    "BAMAX"    => ["bamax"=>1],
-    "SDIMAX"   => ["species"=>1, "sdimax"=>2, "pct_lo"=>5, "pct_hi"=>6],
-    "SDICALC"  => ["method"=>1],
-    "FERTILIZ" => ["year"=>1, "nitrogen"=>2],
-    "SETSITE"  => ["year"=>1, "habitat"=>2, "bamax"=>3, "species"=>4, "site_index"=>5,
-                   "si_flag"=>6, "sdimax"=>7],
-    # calibration / RNG
-    "RANNSEED" => ["seed"=>1],
-    "NOCALIB"  => ["species"=>1],
-    "DGSTDEV"  => ["value"=>1],
-    "SERLCORR" => ["phi"=>1, "theta"=>2],
-    "RESETAGE" => ["year"=>1, "age"=>2],
-    # establishment cards
-    "PLANT"    => ["year"=>1, "species"=>2, "tpa"=>3, "survival_pct"=>4, "age"=>5,
-                   "height"=>6, "shade"=>7],
-    "NATURAL"  => ["year"=>1, "species"=>2, "tpa"=>3, "survival_pct"=>4, "age"=>5,
-                   "height"=>6, "shade"=>7],
-    "ESTAB"    => ["disturbance_date"=>1],
-    # volume / defect (merch standards; species 0=all, <0=group)
-    "VOLEQNUM" => ["species"=>1, "equation"=>2],
-    "VOLUME"   => ["year"=>1, "species"=>2, "dbh_min"=>3, "top_diam"=>4, "stump"=>5,
-                   "form_class"=>6, "method"=>7, "scf_min_dbh"=>8, "scf_top_dib"=>9, "scf_stump"=>10],
-    "BFVOLUME" => ["year"=>1, "species"=>2, "bf_min_dbh"=>3, "bf_top_dib"=>4, "bf_stump"=>5],
-    "MCDEFECT" => ["year"=>1, "species"=>2, "defect_5"=>3, "defect_10"=>4, "defect_15"=>5,
-                   "defect_20"=>6, "defect_25"=>7],
-    "BFDEFECT" => ["year"=>1, "species"=>2, "defect_5"=>3, "defect_10"=>4, "defect_15"=>5,
-                   "defect_20"=>6, "defect_25"=>7],
-    # species groups — the group NAME is field 1 of the SPGROUP card; the member
-    # species are carried as a `raw:` line that follows (handled as a free-form line).
-    "SPGROUP"  => ["group"=>1],
-    # cycle / setup extras
-    "TIMEINT"  => ["cycle"=>1, "length"=>2],
-    "CYCLEAT"  => ["year"=>1],
-    "MANAGED"  => ["year"=>1],
-    "TFIXAREA" => ["area"=>1],
-    "NUMTRIP"  => ["count"=>1],
-)
+const _KW_SCHEMA = let path = joinpath(@__DIR__, "..", "..", "data", "keyword_parameters.csv"), d = Dict{String,Vector{Pair{String,Int}}}()
+    include_dependency(path)
+    for l in Iterators.drop(eachline(path), 1)
+        k, f, n = split(l, ',')
+        push!(get!(d, String(k), Pair{String,Int}[]), String(n) => parse(Int, f))
+    end
+    d
+end
+# Named values that stand on the records after the card, one record each.
+const _KW_NEXT = Dict("DSNOUT" => ["filename"], "DSNIN" => ["filename"], "ADDTREES" => ["command"], "CLIMDATA" => ["scenario", "source"])
+
+# `{name => value}` of one card → `{field => text}`; an unknown name or a value that is no scalar is an error.
+function _named_fields(name::AbstractString, body::AbstractDict, schema, skip = ())
+    fld = Dict{Int,String}()
+    for (pname, pval) in body
+        string(pname) in skip && continue
+        i = findfirst(p -> p.first == string(pname), schema)
+        i === nothing && error("YAML: $name has no parameter `$pname`" * (isempty(schema) ? "; write `keyword: \"$name\"` with `params: [...]`" :
+                               " (it has: " * join((p.first for p in schema), ", ") * ")"))
+        pval isa Union{AbstractDict,AbstractVector} && error("YAML: $name: `$pname` must be one value")
+        pval === nothing || (fld[schema[i].second] = _yaml_field_text(pval))
+    end
+    return fld
+end
+
 # Keywords whose single named value is carried on the NEXT (free-form) line in a
 # .key file, so the structured block expands to TWO records: the keyword + a raw line.
 const _KW_TRAILING = Dict("STDIDENT" => "id", "TREEFMT" => "format")
@@ -404,16 +351,13 @@ function _records_from_structured(entry::AbstractDict)
         end
         return out
     end
-    fld = Dict{Int,String}()
-    if body isa AbstractDict
-        schema = get(_KW_SCHEMA, uppercase(strip(name)), Pair{String,Int}[])
-        pos = Dict(p.first => p.second for p in schema)
-        for (pname, pval) in body
-            idx = get(pos, string(pname), 0)
-            idx > 0 && (fld[idx] = _yaml_field_text(pval))
-        end
+    kw = uppercase(strip(name))
+    body isa AbstractDict || error("YAML: $kw needs named parameters, e.g. `$kw: { ... }`, or `keyword:` with `params:`")
+    next = get(_KW_NEXT, kw, String[])
+    push!(out, _kw_record_from_fields(name, _named_fields(kw, body, get(_KW_SCHEMA, kw, Pair{String,Int}[]), next)))
+    for n in next
+        haskey(body, n) && push!(out, _raw_record(body[n]))
     end
-    push!(out, _kw_record_from_fields(name, fld))
     return out
 end
 

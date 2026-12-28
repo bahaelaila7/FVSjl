@@ -185,7 +185,7 @@ run in input order in FVS, so the list order is preserved verbatim.
 
 | YAML key       | entries are `{<tag>: {params}}` for tags …                                        |
 |----------------|-----------------------------------------------------------------------------------|
-| `treatments`   | `thinbba thinaba thinbta thinata thinsdi thincc thinrden thindbh thinht thinauto salvage` |
+| `treatments`   | `thinbba thinaba thinbta thinata thinsdi thincc thinrden thindbh thinht thinauto` |
 | `regeneration` | `plant natural`                                                                   |
 | `growth`       | `baimult htgmult mortmult fixmort fixdg`                                           |
 | `sdimax`       | `sdimax: { species, sdimax, pct_lo, pct_hi }` → `SDIMAX` (fields 1,2,5,6)          |
@@ -201,19 +201,22 @@ The entries of `sdimax`, `setsite` and `timeint` repeat the name as their tag, f
 
 | tag(s)                          | params (→ field #)                                              |
 |---------------------------------|----------------------------------------------------------------|
-| `thinbba` `thinaba`             | `ba`2 `eff`3 `dmin`4 `dmax`5 `species`6 `plot`7                 |
-| `thinbta` `thinata`             | `tpa`2 `eff`3 `dmin`4 `dmax`5 `species`6 `plot`7               |
-| `thinsdi`                       | `sdi`2 `eff`3 `dmin`4 `dmax`5 `species`6 `plot`7               |
-| `thincc`                        | `ccf`2 `eff`3 `dmin`4 `dmax`5 `species`6 `plot`7               |
-| `thinrden`                      | `rsdi`2 `eff`3 `dmin`4 `dmax`5 `species`6 `plot`7             |
-| `thindbh`                       | `dmin`2 `dmax`3 `eff`4 `tpa`6 `species`7                        |
-| `thinht`                        | `hmin`2 `hmax`3 `eff`4 `tpa`6 `species`7                        |
-| `thinauto`                      | `eff`2                                                          |
-| `salvage`                       | `dmin`2 `dmax`3 `eff`4 `species`5                               |
+| `thinbba` `thinaba`             | `ba`2 `eff`3 `dmin`4 `dmax`5 `hmin`6 `hmax`7                    |
+| `thinbta` `thinata`             | `tpa`2 `eff`3 `dmin`4 `dmax`5 `hmin`6 `hmax`7                   |
+| `thinsdi`                       | `sdi`2 `eff`3 `species`4 `dmin`5 `dmax`6 `direction`7           |
+| `thincc`                        | `ccf`2 `eff`3 `species`4 `dmin`5 `dmax`6 `direction`7           |
+| `thinrden`                      | `rsdi`2 `eff`3 `species`4 `dmin`5 `dmax`6 `direction`7          |
+| `thindbh`                       | `dmin`2 `dmax`3 `eff`4 `species`5 `tpa`6 `ba`7                  |
+| `thinht`                        | `hmin`2 `hmax`3 `eff`4 `species`5 `tpa`6 `ba`7                  |
+| `thinauto`                      | `autmin`2 `autmax`3 `eff`4                                      |
 | `plant` `natural`               | `species`2 `tpa`3 `survival`4 `age`5 `height`6 `shade`7         |
 | `baimult` `htgmult` `mortmult`  | `species`2 `mult`3 `dmin`4 `dmax`5                              |
 | `fixmort`                       | `species`2 `rate`3 `dmin`4 `dmax`5 `option`6                    |
 | `fixdg`                         | `species`2 `value`3 `dmin`4 `dmax`5                             |
+
+A name that is not in the table stops the run with an error. Until 2026-12-28 such names were ignored, and several names of
+the thinning cards stood for the wrong field (`species` and `plot` of `thinbba`, `dmin`, `dmax` and `species` of `thinsdi`,
+`species` of `thindbh`, …); the same was true of the keyword-stream form. Check YAML files written by hand before that date.
 
 Any `species` field above accepts the same codes as the keywords do: an **alpha/FIA/PLANTS
 code**, `0`/`ALL` for every species, or **`−N`** to mean "every member of the *N*-th
@@ -238,7 +241,7 @@ stand:
     - { name: SOFTWD, species: [LP, SP, VP] }        # group −2 : southern pines
   treatments:
     - thindbh: { year: 2010, dmin: 0, dmax: 99, eff: 1.0, species: -1 }  # thin the oak/hickory group
-    - thinbba: { year: 2015, ba: 80, species: -2 }                       # thin the pine group to 80 ft²/ac
+    - thindbh: { year: 2015, dmin: 0, dmax: 99, species: -2, ba: 80 }    # thin the pine group to 80 ft²/ac
 ```
 
 unravels to (groups first, in definition order, then the treatments that name them):
@@ -249,11 +252,11 @@ WO RO BO HI
 SPGROUP   SOFTWD
 LP SP VP
 ...
-THINDBH   2010      0         99        1.0                 -1
-THINBBA   2015      80                                      -2
+THINDBH   2010      0         99        1.0       -1
+THINDBH   2015      0         99                  -2                  80
 ```
 
-`−1` in the first `THINDBH` selects every member of `OAKHIC`; `−2` in the `THINBBA`
+`−1` in the first `THINDBH` selects every member of `OAKHIC`; `−2` in the second
 selects `SOFTWD`. (In the order-preserving keyword-stream YAML the same thing is written
 as an explicit `species_groups:` section — see [KEYWORDS.md](KEYWORDS.md#species-groups).)
 
@@ -271,10 +274,11 @@ stand:
     - thinsdi: { year: 2010, sdi: 200 }             # modeled
   raw_keywords:                                      # not (yet) modeled → verbatim
     - FMIN: {}
-    - SIMFIRE: { year: 2005 }
-    - { raw: "Econ" }
-    - STRTECON: { ... }
-    - { raw: "End" }
+    - SIMFIRE: { date: 2005 }
+    - END: {}
+    - ECON: {}
+    - STRTECON: { start: 0, discount_rate: 4 }
+    - END: {}
 ```
 
 `raw_keywords` are emitted **after** the setup and growth cards and **before** the treatments — the right place for extension blocks (`ECON`, FFE/`FMIN`) and the

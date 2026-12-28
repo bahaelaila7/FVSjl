@@ -1,0 +1,108 @@
+# Every keyword of FVS has an entry in docs/KEYWORDS.md, in the section of its block: a heading, or the first cell of a table row.
+# test/fixtures/fvs_keywords.txt holds the option tables of the Fortran source (keywds.f and the reader of each block), read from the
+# source the oracles were built from. The tables FVSjl itself keeps must hold no keyword the list lacks.
+using Test, FVSjl
+
+@testset "every FVS keyword is documented" begin
+    root = joinpath(@__DIR__, "..", "..")
+    tables = Dict{String,Vector{String}}()
+    for l in eachline(joinpath(root, "test", "fixtures", "fvs_keywords.txt"))
+        startswith(l, "#") && continue
+        b, w = split(l, ": ")
+        tables[b] = split(w)
+    end
+    @test sum(length, values(tables)) == 632
+
+    # the documented names of each "## " section
+    sections = Dict{String,Set{String}}(); cur = ""; code = false
+    for l in eachline(joinpath(root, "docs", "KEYWORDS.md"))
+        startswith(l, "```") && (code = !code)
+        code && continue
+        if startswith(l, "## ")
+            cur = l[4:end]; sections[cur] = Set{String}()
+        elseif cur != "" && startswith(l, "#")
+            union!(sections[cur], (m.match for m in eachmatch(r"\b[A-Z][A-Z0-9_]+\b", l)))
+        elseif cur != "" && startswith(l, "| `")
+            union!(sections[cur], (m[1] for m in eachmatch(r"`([A-Z][A-Z0-9_]*)`", split(l, '|')[2])))
+        end
+    end
+    sec(t) = sections[only(filter(startswith(t), collect(keys(sections))))]
+    everywhere = union(values(sections)...)
+    at = Dict("ESTAB" => ["Establishment & regeneration", "Establishment packet"], "DATABASE" => ["Output & database"],
+        "COVER" => ["Canopy & shrub COVER"], "CLIMATE" => ["FVS-Climate"], "DFB" => ["Insect models"], "DFTM" => ["Insect models"],
+        "MPB" => ["Insect models"], "FMIN" => ["Fire & fuels"], "landscape" => ["Landscape runs"], "RDIN" => ["Western Root Disease"],
+        "MISTOE" => ["Dwarf mistletoe", "Western pine beetle"], "BMPPIN" => ["Western pine beetle"], "BMIN" => ["Western pine beetle"],
+        "ORGANON" => ["ORGANON"], "BRUST" => ["White pine blister rust"], "WSBW" => ["Western spruce budworm"], "ECON" => ["Economics"])
+    for (b, ks) in sort!(collect(tables); by = first)
+        known = b == "main" ? everywhere : union((sec(t) for t in at[b])...)
+        # 'xSALVAGE' (keywds.f:27) matches no card; END closes a block
+        missing_ = [k for k in ks if !(k in known) && k != "END" && k != "xSALVAGE"]
+        @test (b, missing_) == (b, String[])
+    end
+
+    ours = Dict("main" => setdiff(FVSjl.FVS_BASE_KEYWORDS, ["SALVAGE"]), "DATABASE" => FVSjl._DBSIN_TABLE, "ECON" => FVSjl._ECON_KEYWORDS,
+        "ORGANON" => FVSjl._ORIN_KEYWORDS, "MISTOE" => FVSjl._MISIN_KEYWORDS_BC, "DFB" => filter(!isempty, FVSjl.DFBIN_TABLE),
+        "MPB" => FVSjl.MPBIN_TABLE, "WSBW" => FVSjl.BWEIN_TABLE, "BMPPIN" => FVSjl.WWPB_PPIN_TABLE)
+    for (b, ks) in sort!(collect(ours); by = first)
+        @test (b, sort!([k for k in ks if !(k in tables[b])])) == (b, String[])
+        @test (b, sort!([k for k in tables[b] if !(k in ks) && k != "xSALVAGE"])) == (b, String[])
+    end
+end
+
+# The cards of a keyword file: name, then the ten-column fields, numbers as numbers.
+_doc_cards(p) = [[strip(SubString(rpad(l, 130), 1, 10)); [(t = strip(SubString(rpad(l, 130), 10i + 1, 10i + 10)); something(tryparse(Float64, t), t)) for i in 1:12]]
+                 for l in map(rstrip, p)]
+
+@testset "every example of docs/KEYWORDS.md and docs/FORMATS.md" begin
+    d = mktempdir(); y = joinpath(d, "a.yaml"); k = joinpath(d, "b.key")
+    function cards(block)                            # a YAML example: whole document, section list, or entries
+        whole = occursin(r"^(stand|stands|format|keywords):"m, block)
+        section = occursin(r"^- [a-z_]+:[ ]*(#.*)?$"m, block)
+        write(y, whole ? block : (section ? "stand:\n" : "stand:\n  - x:\n") * join(((section ? "  " : "      ") * l for l in split(block, '\n')), '\n'))
+        FVSjl.convert_yaml_to_key(y, k); readlines(k)
+    end
+    doc = read(joinpath(@__DIR__, "..", "..", "docs", "KEYWORDS.md"), String); n = 0
+    for m in eachmatch(r"(?:```text\n((?:(?!```).)*?)\n```\n)?```yaml\n((?:(?!```).)*?)```"s, doc)
+        got = try cards(m[2]) catch e; sprint(showerror, e) end
+        if got isa String || m[1] === nothing
+            @test (m[2], got isa Vector) == (m[2], true)
+        else                                        # the .key form beside it: same cards, or the same text for free-form lines
+            want = split(m[1], '\n'); n += 1
+            same = length(got) == length(want) && all(rstrip(a) == rstrip(b) || _doc_cards([a]) == _doc_cards([b]) for (a, b) in zip(got, want))
+            @test (m[1], same ? m[1] : join(got, '\n')) == (m[1], m[1])
+        end
+    end
+    @test n > 235
+    for m in eachmatch(r"```yaml\n((?:(?!```).)*?)```"s, read(joinpath(@__DIR__, "..", "..", "docs", "FORMATS.md"), String))
+        occursin("...", m[1]) && continue            # a sketch of the shape
+        got = try cards(m[1]) catch e; sprint(showerror, e) end
+        @test (m[1], got isa Vector) == (m[1], true)
+    end
+end
+
+@testset "YAML parameter names" begin
+    d = mktempdir(); y = joinpath(d, "a.yaml"); k = joinpath(d, "b.key")
+    tokey(s) = (write(y, s); FVSjl.convert_yaml_to_key(y, k); readlines(k))
+    toyaml(s) = (write(k, s); FVSjl.convert_key_to_yaml(k, y); read(y, String))
+    # one name per keyword and field is unique, and a name means one field
+    for (kw, L) in FVSjl._KW_SCHEMA
+        @test (kw, allunique(first.(L))) == (kw, true)
+    end
+    # a name the keyword lacks stops the run, in both forms
+    @test_throws "THINBBA has no parameter `speces`" tokey("stand:\n  - x:\n      - THINBBA: { year: 2010, speces: 3 }\n")
+    @test_throws "thinbba has no parameter `species`" tokey("format: fvs-stand/v1\nstand:\n  treatments:\n    - thinbba: { year: 2010, ba: 80, species: 3 }\n")
+    # initre.f: the species of THINSDI is field 4, the diameters 5 and 6, the direction 7
+    @test tokey("format: fvs-stand/v1\nstand:\n  treatments:\n    - thinsdi: { year: 2010, sdi: 200, species: 3, dmin: 5, dmax: 9, direction: 1 }\n")[1] ==
+          "THINSDI   2010      200                 3         5         9         1"
+    @test tokey("stand:\n  - x:\n      - SPECPREF: { year: 2010, species: 3, preference: 50 }\n") == ["SPECPREF  2010      3         50"]
+    # older names and `year` / `date` are both read; one name is written
+    @test tokey("stand:\n  - x:\n      - FIXMORT: { year: 2010, rate: 0.5 }\n") == tokey("stand:\n  - x:\n      - FIXMORT: { date: 2010, mort_rate: 0.5 }\n")
+    s = toyaml("FIXMORT         2010                 0.5\n")
+    @test occursin("date: 2010", s) && !occursin("year:", s) && occursin("mort_rate: 0.5", s) && !occursin(" rate:", s)
+    # an identifier of more than eight letters, a title, and a number over a field boundary keep their text both ways
+    for t in ("LOBLOLLY01", "LOBLOLLY  my   loblolly pine plot", "FIXDG         2000.0       0.0       0.55")
+        toyaml(t * "\n"); FVSjl.convert_yaml_to_key(y, k)
+        @test split(only(readlines(k))) == split(t)
+    end
+    @test tokey("stand:\n  - x:\n      - STDIDENT: { id: LOBLOLLY01 }\n") == ["STDIDENT", "LOBLOLLY01"]
+end
