@@ -40,7 +40,8 @@ def O(u, f, status=None): return K('OPEN', u, None, status) + f + '\n'
 def cases(v, *names):
     a, b, c = A[v][:3]
     allc = {
-        'close': st(a, O(13, 'a.txt') + CH + CA) + st(b, K('CLOSE', 13) + CH + CA) + st(c, O(13, 'a.txt') + CH + CA) + st(a, CH),
+        'close': st(a, O(13, 'a.txt') + CH + CA) + st(b, K('CLOSE', 13) + CH + CA) + st(c, O(13, 'a.txt') + CH + CA) + st(a, CH)
+                    + st(b, K('CLOSE', 13) + CH) + st(c, K('CLOSE', 13) + CH),
         'reopen': st(a, O(50, 'c.txt') + K('CHEAPO', 50) + CA) + st(b, O(50, 'c.txt') + CA) + st(c, CH + O(50, 'c.txt', 3) + K('CALBSTAT', 13)),
         'switch': st(a, K('CHEAPO', 50)) + st(b, O(50, 'd.txt') + CH) + st(c, O(50, 'e.txt') + CH + K('CLOSE', 50)) + st(a, CH),
         'open_out': st(a, O(50, 'c.txt', 3) + K('CHEAPO', 50)) + st(b, O(50, 'c.txt')) + st(c, O(50, 'none.txt', 2) + CH) + st(a, O(50, 'n.txt', 1) + CH)
@@ -73,7 +74,7 @@ CASES['kt_site_out'] = (st('196396140020004', CA + K('SITECODE', 0, 90) + SI, 3)
 CASES['bc_nocalms_out'] = st('YSM029-266', CA + CH + K('NOCALIB', 0), 4)                          # measured growth under NOCALIB (dgdriv.f statement 180)
 CASES['ie_year0_out'] = ''.join(st(x, CH + CA + 'COMPUTE            0\nXB = BBA\nEND\nFMIN\n' + y + 'END\n').replace('SELECT * FROM FVS_STANDINIT_COND',
     'SELECT STAND_CN,LATITUDE,LONGITUDE,REGION,FOREST,ELEVFT,ASPECT,SLOPE,BASAL_AREA_FACTOR,INV_PLOT_SIZE,BRK_DBH,NUM_PLOTS,SAM_WT\nFROM FVS_STANDINIT_COND')
-    for x, y in ((A['ie'][0], K('SIMFIRE', 1, 15)), (A['ie'][1], K('PILEBURN', 1))))   # no inventory year: the run starts in year 0 (a fire in a later cycle stops FVS there)
+    for x, y in ((A['ie'][0], K('SIMFIRE', 1, 15)), (A['ie'][1], K('PILEBURN', 1)), (A['ie'][2], 'END\n' + K('THINDBH', 1, 0, 999, 0.9) + 'FMIN\n')))   # no inventory year: the run starts in year 0 (a fire in a later cycle stops FVS there)
 
 for f in os.listdir(here):
     if f.endswith(('.key.in', '.txt.gz')) and not sys.argv[2:]: os.remove(f'{here}/{f}')
