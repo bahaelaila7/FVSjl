@@ -75,6 +75,7 @@ function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, bo
     # morts.f 59/60/55 loop: scale every record's kill by PASS until the residual stand is below SDIUPR and BAMAX.
     sdi_pass_loop!(killed, s, n, g1, sdiupr, bamax)
     apply_fixmort!(s, killed, n, fint)
+    dbg(s, "MORTS") && (rptl(s, "ITODO,WK2= ", (_mrep(s).dbstk::DbStack).itodo[], killed[1:n]...); (_mrep(s).dbstk::DbStack).itodo[] = 0)       # ak/morts.f:728; ITODO is not set without a FIXMORT card
     # MISMRT (mistoe.f:522 → mismrt.f:185-191, misintak.f APMC): WK2=MAX(WK2,PROB·rate); deferred to post-TRIPLE on
     # a tripling cycle (dm_mrt_defer). Inert unless a record carries DMR.
     _ie_mis_variant(s.variant) && ie_dm_mortality_combine!(killed, s, fint, n)

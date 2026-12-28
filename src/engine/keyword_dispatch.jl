@@ -2394,7 +2394,8 @@ end
 # in OPSORT order — date (a cycle-number date as that cycle's start year), then input order.
 function _cycle_acts(s::StandState, acts::Vector{ScheduledActivity})
     due = ScheduledActivity[a for a in acts if act_due(s, a.year)]
-    length(due) > 1 && sort!(due; by = a -> act_year(s, a.year),
+    # a date of 0 or less is copied into every cycle behind the dated cards (opexpn.f:70-100; live: FIXMORT 1 before FIXMORT 0)
+    length(due) > 1 && sort!(due; by = a -> (act_year(s, a.year), a.year <= 0),
                              alg = Base.Sort.DEFAULT_STABLE)
     return due
 end
@@ -2798,10 +2799,12 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
     t = s.trees
     iptinv = max(1, Int(s.plot.points_inv))
     acts = _cycle_acts(s, s.control.fixmort_events)         # OPFIND(1,MYACTS(2)) order: (date, input order)
-    D = dbg(s, "MORTS"); itodo = 0
-    if D && !isempty(acts)                                  # ITODO: a SAVEd local, what the loop before left in it
-        k = (_mrep(s).dbstk::DbStack).itodo; rptl(s, "FIXMORT PROCESSING, ITODO= ", k[]); k[] = length(acts) + 1
+    D = dbg(s, "MORTS"); itodo = 0; z = s.variant isa Union{BritishColumbia,Ontario} ? " " : ""       # canada/: a blank more
+    if D && !isempty(acts)                                  # ITODO: not set yet; 0 in most programs, live bc prints 32765
+        rptl(s, z * "FIXMORT PROCESSING, ITODO= ", 0); (_mrep(s).dbstk::DbStack).itodo[] = length(acts) + 1
     end
+    # ak/morts.f:448-487: the loop over the cards ends before the kill, so only the last card of the cycle counts
+    s.variant isa SoutheastAlaska && length(acts) > 1 && (itodo = length(acts) - 1; acts = acts[end:end])
     for ev in acts
         itodo += 1
         isp, rate, d1, d2, ip, pflag = _fixmort_prm(ev)
@@ -2824,7 +2827,7 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
                     killed[i] = min(p, killed[i] * rate)
                 end
             end
-            D && rptl(s, "ITODO,WK2= ", itodo, killed[1:n]...)
+            D && !(s.variant isa SoutheastAlaska) && rptl(s, z * "ITODO,WK2= ", itodo, killed[1:n]...)
             continue
         end
         # --- concentration: pool the window's mortality into XMORE per the IP (morts.f:847-883) ---
@@ -2851,8 +2854,8 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
             ord = Int32[i for i in _ind1_order(s)]; _rdpsrt!(key, ord; lseq = false)
         end
         if D
-            rptl(s, "KPOINT,KBIG,ITRN,XMORE= ", kpoint, kbig, n, xmore)
-            rptl(s, "DBH= ", t.dbh[1:n]...); rptl(s, "IWORK1= ", ord...); rptl(s, "WK2= ", killed[1:n]...)
+            rptl(s, z * "KPOINT,KBIG,ITRN,XMORE= ", kpoint, kbig, n, xmore)
+            rptl(s, z * "DBH= ", t.dbh[1:n]...); rptl(s, z * "IWORK1= ", ord...); rptl(s, z * "WK2= ", killed[1:n]...)
         end
         # Kill whole records in the chosen traversal order until CREDIT reaches XMORE (last partial).
         credit = 0f0
@@ -2887,7 +2890,7 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
                 stop && break
             end
         end
-        D && rptl(s, "ITODO,WK2= ", itodo, killed[1:n]...)
+        D && !(s.variant isa SoutheastAlaska) && rptl(s, z * "ITODO,WK2= ", itodo, killed[1:n]...)
     end
     return
 end

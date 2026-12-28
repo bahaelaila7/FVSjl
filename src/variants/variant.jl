@@ -134,6 +134,7 @@ function sdi_pass_loop!(killed::AbstractVector{Float32}, s, n::Int, g1::Abstract
     end
     wkii = s.scratch.mort_wkii; length(wkii) < n && resize!(wkii, n)
     pass = 1; D = dbg(s, "MORTS"); wt = dbg_wkit2(s)
+    wt === nothing || !(s.variant isa Union{SoutheastAlaska,PacificNorthwest,WestCascades,Olympic}) || (wt[] = 0f0)   # vwc/morts.f:184
     while true
         sd2sqa = 0f0; sumdr10a = 0f0
         @inbounds for i in 1:n

@@ -11,9 +11,10 @@ dbg_wk4_new!(s, n0::Int) = (w = dbg_wk4(s); w === nothing || (for i in n0+1:s.tr
 dbg_wk4!(s, f, n::Int) = (w = dbg_wk4(s); w === nothing || (@inbounds for i in 1:n; w[i] = f(i); end); nothing)
 
 dbg_lstart(s)::Bool = Int(s.control.cycle) == 0 && dbg_icyc(s) <= 1 && !(_mrep(s).sec !== nothing && (_mrep(s).sec::DbgSections).steps === _DBG_STEPS)
-# IREC2: the dead records of the inventory fill the arrays from MAXTRE = 3000 downwards, until fvs.f:345
-dbg_irec2(s)::Int = 3001 - (dbg_lstart(s) ? Int(s.trees.ndead) : 0)
-_dbg_rec(s, i::Integer)::Int = i <= s.trees.n ? Int(i) : 3001 - (Int(i) - s.trees.n)      # Fortran's number of record i
+# IREC2: the dead records of the inventory fill the arrays from MAXTRE (3000, bc 4000, on 6000) downwards, until fvs.f:345
+_dbg_maxtp1(v)::Int = v isa Ontario ? 6001 : v isa BritishColumbia ? 4001 : 3001
+dbg_irec2(s)::Int = _dbg_maxtp1(s.variant) - (dbg_lstart(s) ? Int(s.trees.ndead) : 0)
+_dbg_rec(s, i::Integer)::Int = i <= s.trees.n ? Int(i) : _dbg_maxtp1(s.variant) - (Int(i) - s.trees.n)      # Fortran's number of record i
 # IND1 with the dead records of the inventory in their places, as SETUP left it
 function _dbg_ind1(s, dead::Bool)::Vector{Int}
     t = s.trees; nd = Int(t.ndead)
@@ -569,17 +570,19 @@ end
 function dbg_dgf_calls!(s)
     v = s.variant
     v isa Union{InlandEmpire,EasternMontana,CentralRockies,Teton,Utah} && dbg_badist!(s, "DGF")
+    w = pop!(dbg_saved(s), :wk4_dgf, nothing)
     dbg(s, "SDICAL") || dbg(s, "SDICLS") || return
     if v isa Union{CentralRockies,Teton,Utah}
         dbg_icyc(s) > 0 && s.plot.basal_area > 0f0 && dbg_sdical!(s, 1)
     else
-        v isa Union{InlandEmpire,EasternMontana} ? dbg_sdical!(s, 0) : dbg_point_sdi!(s)
+        v isa Union{InlandEmpire,EasternMontana} ? dbg_sdical!(s, 0) : dbg_point_sdi!(s; wk = w)
+        v isa WestSierra && dbg_icyc(s) > 0 && s.plot.basal_area > 0f0 && dbg_sdical!(s, 0)
     end
     return
 end
 "SDICAL and, for each point, SDICLS: the head of dgf.f and crown.f where the density of the points counts."
-function dbg_point_sdi!(s; dead::Bool = false)
+function dbg_point_sdi!(s; dead::Bool = false, wk = nothing)
     dbg_sdical!(s, 2)
-    for k in 1:unsafe_trunc(Int, s.plot.pi); dbg_sdicls!(s, 0, 0f0, 500f0, 1, k); end
+    for k in 1:unsafe_trunc(Int, s.plot.pi); dbg_sdicls!(s, 0, 0f0, 500f0, 1, k; wk = wk); end
     return
 end

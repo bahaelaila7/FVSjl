@@ -25,12 +25,8 @@ const TT_PMDSQ = Float32[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
 const TT_VARADJ = Float32[0.80, 0.70, 0.55, 0.70, 0.50, 1.00, 0.90, 0.50, 0.60, 0.85,
                           0.70, 0.70, 0.70, 1.00, 0.90, 1.10, 0.75, 0.90]
 
-# tt/ttmrt.f — redistribute TOKILL across the treelist by PERCENTILE (PCT = t.crown_ratio) + species tolerance
-# (EFFTR), via a geometric progression converging to kill exactly TOKILL. OVERWRITES `killed`. If tokill==0
-# (below-SDI/background), TOKILL = Σ current killed (redistribute the background). NC/OH get the extra CRI factor.
-function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandState, n::Int)
-    t = s.trees
-    efftr = Vector{Float32}(undef, n); temwk2 = zeros(Float32, n)
+# tt/ttmrt.f:97-131 — the mortality efficiency of each record; returns PASS1.
+function _varmrt_efftr!(efftr, s, ::Teton, t::TreeList, n::Int)
     pass1 = 0f0
     @inbounds for i in 1:n
         pct = Float32(t.crown_ratio[i])                      # PCT (BA percentile)
@@ -41,6 +37,16 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
                                             peff * TT_VARADJ[sp] * 0.01f0
         pass1 += t.tpa[i] * efftr[i]
     end
+    return pass1
+end
+
+# tt/ttmrt.f — redistribute TOKILL across the treelist by PERCENTILE (PCT = t.crown_ratio) + species tolerance
+# (EFFTR), via a geometric progression converging to kill exactly TOKILL. OVERWRITES `killed`. If tokill==0
+# (below-SDI/background), TOKILL = Σ current killed (redistribute the background). NC/OH get the extra CRI factor.
+function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandState, n::Int)
+    t = s.trees
+    efftr = Vector{Float32}(undef, n); temwk2 = zeros(Float32, n)
+    pass1 = _varmrt_efftr!(efftr, s, Teton(), t, n)
     if tokill == 0f0
         @inbounds for i in 1:n; tokill += killed[i]; end
     end

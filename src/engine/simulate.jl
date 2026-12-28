@@ -1625,6 +1625,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     ins = !noins ? insect_go!(s, fint, trip) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
     mr_op_growth!(s); mr_op_mist!(s)
+    dbg_any(s) && (dbg_saved(s)[:wk4_dgf] = copy(dbg_wk4(s)))            # DGF runs before CLGMULT (dgdriv.f:136-142)
     s.variant isa Union{Southern,Northeast,CentralStates,LakeStates,Ontario,SoutheastAlaska} ||
         dbg_wk4!(s, _ -> 1f0, Int(s.trees.n))                            # dgdriv.f CLGMULT(WK4)
     dbg_sec!(s, :dgdriv)

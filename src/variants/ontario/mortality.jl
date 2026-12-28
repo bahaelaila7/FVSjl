@@ -112,6 +112,33 @@ const ON_ITM_MAP = Int[
    15,15,15,16,17,17,15,16, 6, 2,
     8, 10]
 
+# canada/on/varmrt.f:100-140 — the mortality efficiency EFFTR of each record; returns PASS1.
+function _varmrt_efftr!(efftr, s, ::Ontario, t::TreeList, n::Int, d10::Float32; trace::Bool = false)
+    p = s.plot
+    ba = p.basal_area
+    # --- EFFTR: Penner individual-tree mortality rate (varmrt.f DO I=1,ITRN) ---
+    pass1 = 0f0
+    dqm = max(1f0, d10 * ON_INtoCM)
+    @inbounds for i in 1:n
+        jspc = Int(t.species[i])
+        sim = (jspc >= 1 && jspc <= length(p.sp_site_index)) ? p.sp_site_index[jspc] * ON_FTtoM : 0f0
+        j = ON_ITM_MAP[jspc]
+        dm = t.dbh[i] * ON_INtoCM
+        balm = (1f0 - (t.crown_ratio[i] / 100f0)) * ba * ON_FT2pACRtoM2pHA
+        x = ON_MB0[j] + (ON_MB1[j] * dm) + (ON_MB2[j] / (dm + ON_MB6[j])) +
+            (ON_MB3[j] * (dm * dm)) + (ON_MB4[j] * dm / dqm) + (ON_MB5[j] * balm) + (ON_MB7[j] * sim)
+        xc = min(max(x, -88f0), 88f0)
+        peff = 1f0 / (1f0 + on_expf(xc))     # SURV/YR
+        trace && rptl(s, " PEFF,X,DM,DQM,BALM,SIM= ", peff, x, dm, dqm, balm, sim)
+        peff = 1f0 - peff                    # MORT/YR
+        peff > 1f0 && (peff = 1f0)
+        peff < 0.01f0 && (peff = 0.01f0)
+        efftr[i] = peff
+        pass1 += t.tpa[i] * peff
+    end
+    return pass1
+end
+
 """
     on_varmrt!(killed, efftr, temwk2, s, t, n, tokill, d10) -> sumkil
 
@@ -127,26 +154,7 @@ function on_varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float
     fill!(view(killed, 1:n), 0f0)
     fill!(view(temwk2, 1:n), 0f0)
     tokill <= 0f0 && return 0f0
-    ba = p.basal_area
-    # --- EFFTR: Penner individual-tree mortality rate (varmrt.f DO I=1,ITRN) ---
-    pass1 = 0f0
-    dqm = max(1f0, d10 * ON_INtoCM)
-    @inbounds for i in 1:n
-        jspc = Int(t.species[i])
-        sim = (jspc >= 1 && jspc <= length(p.sp_site_index)) ? p.sp_site_index[jspc] * ON_FTtoM : 0f0
-        j = ON_ITM_MAP[jspc]
-        dm = t.dbh[i] * ON_INtoCM
-        balm = (1f0 - (t.crown_ratio[i] / 100f0)) * ba * ON_FT2pACRtoM2pHA
-        x = ON_MB0[j] + (ON_MB1[j] * dm) + (ON_MB2[j] / (dm + ON_MB6[j])) +
-            (ON_MB3[j] * (dm * dm)) + (ON_MB4[j] * dm / dqm) + (ON_MB5[j] * balm) + (ON_MB7[j] * sim)
-        xc = min(max(x, -88f0), 88f0)
-        peff = 1f0 / (1f0 + on_expf(xc))     # SURV/YR
-        peff = 1f0 - peff                    # MORT/YR
-        peff > 1f0 && (peff = 1f0)
-        peff < 0.01f0 && (peff = 0.01f0)
-        efftr[i] = peff
-        pass1 += t.tpa[i] * peff
-    end
+    pass1 = _varmrt_efftr!(efftr, s, Ontario(), t, n, d10)
     npass = trunc(Int, tokill / pass1) + 1
     sumkil = 0f0; temkil = tokill; short_v = 0f0; jpass = 0
     while true
@@ -222,6 +230,8 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     p, t = s.plot, s.trees
     ctl = s.control
     n = t.n
+    D = dbg(s, "MORTS"); D && rpt(s, "(' ENTERING SUBROUTINE MORTS  CYCLE =',I4)", dbg_icyc(s))
+    D && rpt(s, "('0','IN MORTS 9010 ICYC,RMSQD= ',I5,5X,F10.5)", dbg_icyc(s), p.qmd)
     n == 0 && return s
     isct = ctl.sp_count_tab; ind1 = s.scratch.idx1
     zeide = ctl.zeide_sdi
@@ -268,11 +278,13 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     end
 
     # INDX_BA = species with the most BA (morts.f:279-286)
+    D && dbg_on_sums!(s, sdq0, sd2sq, sumdr0, sumdr10, basp, fint)
     indx_ba = 1; tem = basp[1]
     @inbounds for sp in 1:MAXSP
         basp[sp] > tem && (indx_ba = sp; tem = basp[sp])
     end
     # dominant-species change -> reset self-thinning line (morts.f:288-292)
+    D && rptl(s, " INDX_BA,IBASP= ", indx_ba, dens.mort_ibasp)
     if indx_ba != Int(dens.mort_ibasp)
         dens.mort_ibasp = Int32(indx_ba)
         dens.mort_intercept = 0f0; dens.mort_slope = 0f0
@@ -281,6 +293,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     # on/morts.f:300 `ICYC.GT.1` — control.cycle is 0-based (ICYC = cycle+1)
     if Int(ctl.cycle) + 1 > 1 && dens.tpa_mort > 0f0 && abs(tt - dens.tpa_mort) > 1f0
         dens.mort_intercept = 0f0; dens.mort_slope = 0f0
+        D && rptl(s, " RESETTING SLOPE,INTERCEPT T,TPAMRT= ", tt, dens.tpa_mort)
     end
 
     if tt < 1f0
@@ -296,6 +309,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     dr10 = zeide ? on_powf(sumdr10 / tt, 1f0 / 1.605f0) : 0f0
     dia0 = zeide ? dr0 : dq0
     d10 = zeide ? dr10 : dq10
+    D && rptl(s, " IN MORTS, T,ISISP,LZEIDE= ", tt, Int(p.site_species), zeide)
 
     sdimax = stand_sdimax(s)                          # SDICAL(0,SDIMAX) — Reineke; under LBAMAX = BAMAX/(0.5454154·TEM) (sdical.f:203-209)
     # BAMAX (DENSE), the morts.f BA-check target: the user BAMAX under LBAMAX, else XMAX·0.5454154·PMSDIU. MEASURED FVSon_tiered
@@ -312,10 +326,15 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
     ipass = 0
     while true
         # DIA0<0.3 reset (morts.f:330-334) — inside the loop, uses the current D10
+        D && rpt(s, "(' ','IN MORTS  DQ0 = ',F10.5,' DQ10 = ',F10.2,' T = ',F8.2,' SD2SQ = ',F10.2,' DR0= ',F10.2,' DR10= ',F10.2)",
+                 dq0, dq10, tt, sd2sq, dr0, dr10)
         if dia0 < 0.3f0
             d10cur = 0.3f0 + d10cur - dia0
             dia0 = 0.3f0
+            D && rptl(s, " RESETTING DIA0,D10= ", dia0, d10cur)
         end
+        dbg_any(s) && dbg_sdical!(s, 0)
+        D && rptl(s, " SDIMAX,CONST,BAMAX= ", sdimax, sdimax / fpow(10f0, -1.605f0), bamax)
         if sdimax < 5f0
             tn10 = 0f0                                # climate kill: remove all trees (GO TO 271)
         else
@@ -324,24 +343,33 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
             sdiint = -ON_SDI_INT[indx] / ON_SDI_SLP[indx]
             sdislp = 1f0 / ON_SDI_SLP[indx]
             constv = on_expf(sdiint)
+            D && rptl(s, " INDX,SDIINT,SDISLP,CONST= ", indx, sdiint, sdislp, constv)
             tmd0 = ON_ACRtoHA * on_expf(sdiint + sdislp * on_logf(dia0 * ON_INtoCM))
             tmd0 > tphmax && (tmd0 = tphmax)
             t55d0 = tmd0 * pmsdil; t85d0 = tmd0 * pmsdiu
+            D && rptl(s, " INDX_BA,INDX,DIA0,D10,CONST= ", indx_ba, indx, dia0, d10cur, constv)
+            D && rptl(s, " TMD0,PMSDIU,PMSDIL,T85D0,T55D0= ", tmd0, pmsdiu, pmsdil, t85d0, t55d0)
             tmd10 = ON_ACRtoHA * on_expf(sdiint + sdislp * on_logf(d10cur * ON_INtoCM))
             tmd10 > tphmax && (tmd10 = tphmax)
             t55d10 = tmd10 * pmsdil; t85d10 = tmd10 * pmsdiu
+            D && rptl(s, "TMD10,PMSDIU,PMSDIL,T85D10,T55D10=", tmd10, pmsdiu, pmsdil, t85d10, t55d10)
+            D && rpt(s, "(' IN MORTS ICYC,MAX SDI =',I5,F10.1)", dbg_icyc(s), sdimax)
             # MORTMSB user line: CEPMSB=ALOG(CONST*(TEMP**SDISLP))-SLPMSB*ALOG(TEMP), TEMP=INtoCM*QMDMSB
             if ctl.msb_slope != 0f0
                 tq = ON_INtoCM * ctl.msb_qmd
                 on_cepmsb = on_logf(constv * on_powf(tq, sdislp)) - ctl.msb_slope * on_logf(tq)
             end
+            D && rptl(s, " MATURE STAND BOUNDARY SETTINGS, QMDMSB,", "CEPMSB,SLPMSB,D10= ", ctl.msb_qmd, on_cepmsb, ctl.msb_slope, d10cur)
             tn10 = _on_tn10!(dens, tt, dia0, d10cur, constv, sdislp, pmsdil, pmsdiu,
-                             t85d0, t55d0, t85d10, t55d10)
+                             t85d0, t55d0, t85d10, t55d10, D ? s : nothing)
+            D && rpt(s, "('0','MORTS 9060',6(F10.3,3X),I4)", dia0, d10cur, tt, tn10, get(dbg_saved(s), :on_tree, (0f0, 0))[1],
+                     constv, get(dbg_saved(s), :on_tree, (0f0, 0))[2])
         end
         # 271: bound TN10
         tn10 > tt && (tn10 = tt)
         tn10 < 0.1f0 && (tn10 = 0f0)
         rn = 1f0 - on_powf(1f0 - ((tt - tn10) / tt), 1f0 / fint)
+        D && rptl(s, "TESTMORTS, RN=", rn, "T=", tt, "TN10=", tn10)
 
         # DO 50: per-tree background/SDI rate into killed (WK2). RIP is uniform per stand.
         tem_g = constv * on_powf(d10cur * ON_INtoCM, sdislp)
@@ -367,6 +395,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 wki = pr * (1f0 - on_powf(1f0 - rip, fint)) * xm
                 wki > pr && (wki = pr)
                 killed[i] = wki
+                D && dbg_on_rate!(s, i, sp, d, ri, rn, rip, pr, wki, fint)
             end
         end
 
@@ -380,6 +409,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
             @inbounds for i in 1:n; tokill += killed[i]; end
         end
         if tn10 >= 0.1f0
+            D && dbg_varmrt!(s, s.variant, Vector{Float32}(killed), sumtre, d10cur)
             on_varmrt!(killed, efftr, temwk2, s, t, n, tokill, d10cur)
         end
 
@@ -397,8 +427,11 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
         end
         tn == 0f0 && break                            # IF(TN .EQ. 0.0) GO TO 35
         d10n = zeide ? on_powf(sumdr10n / tn, 1f0 / 1.605f0) : sqrt(sd2sqn / tn)
+        D && rptl(s, " MORTS CHECK DIA. IPASS,DQ10,DR10,", "DQ10N,DR10N= ", ipass, dq10, dr10, sqrt(sd2sqn / tn), zeide ? d10n : 0f0)
         ipass == 10 && break                          # IF(IPASS .EQ. 10) GO TO 35
+        D && rptl(s, " DIFFS. DQ10,D10,D10N", "DIFF= ", dq10, d10cur, abs(d10cur - d10n), d10n)
         abs(d10cur - d10n) > 0.2f0 || break
+        D && rptl(s, " D10,DIA0,DQ10,D10N= ", d10cur, dia0, dq10, d10n)
         d10n <= dia0 && break                         # IPATH=0; GO TO 35
         d10cur = d10n                                 # GO TO 10
     end
@@ -414,10 +447,12 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
             temint = ON_MSB_INT[indx]; temslp = ON_MSB_SLP[indx]; temqmd = ON_MSB_DBH[indx]
         end
         temp_l = on_logf(ON_INtoCM * d10cur)
+        D && rptl(s, " TEMP,TEMQMD,TN= ", temp_l, temqmd, tn)
         if temp_l > temqmd && tn > 0f0
             tmmsb = on_expf(temint + temslp * temp_l)
             t85msb = tmmsb * pmsdiu
             tmore = tn - t85msb * ON_ACRtoHA
+            D && dbg_on_msb!(s, temint, temslp, temp_l, tmmsb, pmsdiu, t85msb, tn, tmore, d10cur, temqmd)
             tmore < 0f0 && (tmore = 0f0)
             dlo = ctl.msb_dlo; dhi = ctl.msb_dhi
             tpacls = 0f0                              # on/morts.f:747-753, TPACLS=TPACLS+PROB-WK2 left to right
@@ -426,6 +461,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 dbhend = t.dbh[i] + (t.diam_growth[i] / bark) * (fint / 10f0)
                 (dbhend >= dlo && dbhend < dhi) && (tpacls = (tpacls + t.tpa[i]) - killed[i])
             end
+            D && rptl(s, " ALT MORT LOGIC DLOMSB,DHIMSB,TPACLS", " = ", dlo, dhi, tpacls)
             tmore > tpacls && rpt(s, "(/,2(' ***************'/),' WARNING: FOR ALTERNATE MORTALITY, TPA IN DBH CLASS OF ',F8.1,' TREES/ACRE IS LESS THAN THE ADDITIONAL MORTALITY TPA'," *
                                      "/,10X,' OF ',F8.1,' TREES/ACRE.  ALTERNATE MORTALITY CANCELLED.',/2(' ***************'/),/)", tpacls, tmore)
             if !(tmore > tpacls)                      # else: warning, GO TO 353
@@ -436,16 +472,18 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 elseif tpacls * temeff < tmore
                     temeff = tmore / tpacls; mr_msb_eff!(s, ctl.msb_eff, temeff, " ")
                 end
+                D && dbg_msbmrt!(s, Vector{Float32}(killed), temeff, tmore, dlo, dhi, mflag, fint)
                 _msbmrt!(killed, s, n, temeff, tmore, dlo, dhi, mflag, fint, on_bratio)
             end
         end
     end
 
     size_cap_mortality!(killed, s, n, fint, 10f0, on_bratio)      # canada/on/morts.f:788-803
+    D && dbg_on_cap!(s, killed, n, fint)
 
     # --- BAMAX enforcement (morts.f:808-873) ---
     if bamax > 0f0
-        @inbounds for _ in 1:100
+        @inbounds for kn in 1:100
             banew = 0f0; badead = 0f0
             for i in 1:n
                 d = t.dbh[i]
@@ -455,12 +493,14 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
                 banew  += de2 * (t.tpa[i] - killed[i])
                 badead += de2 * killed[i]
             end
+            D && dbg_on_ba!(s, killed, n, fint)
             (banew - bamax) > 1f0 || break
             badead <= 0f0 && break
             adjfac = (banew - bamax) / badead
             for i in 1:n
                 killed[i] = min(t.tpa[i], killed[i] * (1f0 + adjfac))
             end
+            D && dbg_on_adj!(s, killed, n, fint, banew, adjfac, kn == 100)
         end
     end
 
@@ -486,20 +526,22 @@ and 85%, solve the linear ln-ln self-thinning line (persisted in `dens`) and eva
 """
 function _on_tn10!(dens::Density, t::Float32, dia0::Float32, d10::Float32, constv::Float32,
                    sdislp::Float32, pmsdil::Float32, pmsdiu::Float32,
-                   t85d0::Float32, t55d0::Float32, t85d10::Float32, t55d10::Float32)::Float32
+                   t85d0::Float32, t55d0::Float32, t85d10::Float32, t55d10::Float32, st = nothing)::Float32
+    st === nothing || (dbg_saved(st)[:on_tree] = (0f0, 0))
     # T > T85D0 -> kill to 85% level at D10 (morts.f:462-464)
     t > t85d0 && return t85d10
     if t > t55d0
         # close to the 85% line at DIA0 (morts.f:475-478)
         abs(t85d0 - t) <= 5f0 && return t85d10
-        slp, cept = _on_line_iter(t, dia0, constv, sdislp, pmsdil, pmsdiu, 1)
+        slp, cept = _on_line_iter(t, dia0, constv, sdislp, pmsdil, pmsdiu, 1, st, d10)
     else
         # T <= T55D0 (morts.f:240): hold constant if also below 55% at D10; else solve directly.
         t <= t55d10 && return t
-        slp, cept = _on_line_iter(t, dia0, constv, sdislp, pmsdil, pmsdiu, 2)
+        slp, cept = _on_line_iter(t, dia0, constv, sdislp, pmsdil, pmsdiu, 2, st, d10)
     end
     dens.mort_slope == 0f0 && (dens.mort_slope = slp)
     dens.mort_intercept == 0f0 && (dens.mort_intercept = cept)
+    st === nothing || rptl(st, " D10,CEPMRT,SLPMRT= ", d10, dens.mort_intercept, dens.mort_slope)
     tn10 = on_expf(dens.mort_intercept + dens.mort_slope * on_logf(d10 * ON_INtoCM)) * ON_ACRtoHA
     tn10 >= t85d10 && (tn10 = t85d10)
     return tn10
@@ -507,18 +549,21 @@ end
 
 # morts.f label 220-230 linear-fn (ln-ln) solve for (SLP,CEPT). ipath 1 = iterate TREEIT; 2 = direct.
 function _on_line_iter(t::Float32, dia0::Float32, constv::Float32, sdislp::Float32,
-                       pmsdil::Float32, pmsdiu::Float32, ipath::Int)
+                       pmsdil::Float32, pmsdiu::Float32, ipath::Int, st = nothing, d10::Float32 = 0f0)
     line(tem) = begin
+        st === nothing || rptl(st, " MORTS 220,TEM,CONST", tem, constv)
         temp = tem * ON_HAtoACR
         d55m = (on_logf(temp) - on_logf(pmsdil * constv)) / sdislp
         t55m = on_logf(temp)
         d85m = d55m * 1.25f0
+        st === nothing || rptl(st, " D55M,T55M,D85M= ", d55m, t55m, d85m)
         local slp::Float32
         while true
             d85m > 5f0 && (d85m = 5f0)
             d85m < 0.125f0 && (d85m = 0.125f0)
             t85m = on_logf(constv * on_powf(on_expf(d85m), sdislp) * pmsdiu)
             slp = (t85m - t55m) / (d85m - d55m)
+            st === nothing || (rptl(st, " D55M,D85M,T55M,T85M,SLP= ", d55m, d85m, t55m, t85m, slp); dbg_saved(st)[:on_line] = (d55m, t55m, d85m, t85m))
             (slp > -0.5f0 && d85m < 5f0) ? (d85m += 0.1f0) : break
         end
         (slp, t55m - slp * d55m)
@@ -526,10 +571,15 @@ function _on_line_iter(t::Float32, dia0::Float32, constv::Float32, sdislp::Float
     if ipath == 1
         treeit = t + 0.1f0 * t
         slp = 0f0; cept = 0f0
-        for _ in 1:100
+        for knt in 1:100
             slp, cept = line(treeit)
             tprime = cept + slp * on_logf(dia0 * ON_INtoCM)
             diff = t - on_expf(tprime) * ON_ACRtoHA
+            if st !== nothing
+                rptl(st, " MORTS,359,DIA0", dia0)
+                rpt(st, "('0','MORTS 9050',13F9.3,I4)", dia0, d10, t, treeit, treeit, dbg_saved(st)[:on_line]..., slp, cept, tprime, diff, knt)
+                ok = -5f0 <= diff <= 5f0; dbg_saved(st)[:on_tree] = (ok ? treeit : treeit + 0.5f0 * diff, ok ? knt : knt + 1)
+            end
             (-5f0 <= diff <= 5f0) && break
             treeit += 0.5f0 * diff
         end

@@ -18,7 +18,7 @@ function dbg_varmrt!(s, v, wk2::Vector{Float32}, tokill::Float32, efftr_args...)
         rptl(s, " BACKGROUND TOKILL = ", tokill)
     end
     temkil = tokill; jpass = 0; fill!(wk2, 0f0); tw = zeros(Float32, n); e = zeros(Float32, n); short = 0f0
-    pass1 = _varmrt_efftr!(e, s, v, t, n, efftr_args...)
+    pass1 = v isa Ontario ? _varmrt_efftr!(e, s, v, t, n, efftr_args...; trace = true) : _varmrt_efftr!(e, s, v, t, n, efftr_args...)
     rpt(s, "(' MORTALITY EFFICIENCY VALUES, ITRN = ',I7,(/10F10.5))", n, _f32s(e, n)...)
     rptl(s, " TREES KILLED IN ONE PASS = ", pass1)
     npass = _varmrt_passes(tokill, pass1)
@@ -171,7 +171,7 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         D && rpt(s, tt_ ? "('IN MORTS  DQ0 = ',F8.2,' DQ10 = ',F10.2,' T = ',F8.2,' SD2SQ = ',F10.2)" :
                     vls ? "('IN MORTS  DQ0 = ',F10.5,' DQ10 = ',F10.2,' T = ',F8.2,' SD2SQ = ',F10.2,' DR0= ',F10.2,' DR10= ',F10.2)" :
                           "('IN MORTS  DQ0 = ',F8.2,' DQ10 = ',F10.2,' T = ',F8.2,' SD2SQ = ',F10.2,' DR0= ',F10.2,' DR10= ',F10.2)",
-                 q0, q1, T, sq1, (tt_ ? () : (dr0, dr1))...)
+                 q0, q1, T, sq1, dr0, dr1)
         if dia0 < 0.3f0
             d10 = 0.3f0 + d10 - dia0; dia0 = 0.3f0
             D && rptl(s, "RESETTING DIA0,D10= ", dia0, d10)
@@ -317,7 +317,6 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         wk2[i] = min(max(wk2[i], pr * sc[sp, 2] * fint / yr), pr)
         rptl(s, "SIZE CAP RESTRICTION IMPOSED, ", "I,IS,D,P,SIZCAP 1-3,WK2 = ", i, sp, d, pr, sc[sp, 1], sc[sp, 2], sc[sp, 3], wk2[i])
     end
-    oc && smo > 0f0 && return
     knt2 = 0
     while true
         tnew = 0f0; bnew = 0f0; qn = 0f0; dead = 0f0
@@ -330,6 +329,7 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         end
         qn = tnew > 0f0 ? sqrt(qn / tnew) : 0f0
         rptl(s, "ICYC,BANEW,BAMAX,TNEW,QMDNEW,KNT2= ", ic, bnew, bamax, tnew, qn, knt2)
+        oc && smo > 0f0 && return
         bnew - bamax > 1f0 || break
         a = (bnew - bamax) / dead; tnew = 0f0
         rptl(s, "BANEW,BAMAX,ADJFAC= ", bnew, bamax, a)
@@ -421,7 +421,7 @@ function dbg_morts_eqn!(s, name::String, im, i, sp, rip, d, cr, x1, x2, bal, ptb
 end
 _morts_first!(s, i, wki) = rptl(s, "IN MORTS INITIAL PASS: IXX WKI WK2=", i, wki, wki)
 # the lines of the 55-60 loop
-dbg_wkit2(s)::Union{Nothing,Base.RefValue{Float32}} = dbg_any(s) ? get!(() -> Ref(0f0), dbg_saved(s), :wkit2) : nothing    # never set to 0
+dbg_wkit2(s)::Union{Nothing,Base.RefValue{Float32}} = dbg_any(s) ? get!(() -> Ref(0f0), dbg_saved(s), :wkit2) : nothing    # only ak, op and vwc set it to 0
 function dbg_morts_last!(s, wk2, g1)
     dbg(s, "MORTS") || return
     t = s.trees; ak = s.variant isa SoutheastAlaska; ba = s.plot.basal_area; mx = nspecies(s.variant) + 1; r = ak ? Float32[] : dbg_reldbh(s); f = Float32(cycle_period_at(s.control, dbg_icyc(s) - 1))
@@ -434,3 +434,86 @@ function dbg_morts_last!(s, wk2, g1)
     ak ? rptl(s, "IN MORTS,  ISPC=", mx) : rpt(s, "('IN MORTS,  ISPC=',I3,11X)", mx)
     return
 end
+
+# ---- canada/on/morts.f ----
+const _ON_9080 = "(' IN MORTS, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  INIT PROB=',F7.3,',  TREES DYING=',F7.3,'RES PROB=',F7.3,',  VOL LOST=',F9.3)"
+function dbg_on_sums!(s, q0, q1, r0, r1, basp::Vector{Float32}, f::Float32)
+    rptl(s, "SDQ0,SD2SQ,SUMDR0,SUMDR10= ", q0, q1, r0, r1)
+    b = 0f0; t = s.trees; lo = s.control.dbh_sdi
+    for i in _ind1_order(s)
+        d = t.dbh[i]; d < lo && continue
+        g = (t.diam_growth[i] / on_bratio(Int(t.species[i]), d, t.height[i])) * (f / 10f0)
+        b += t.tpa[i] * (d * d + (2f0 * d * g + g * g)) * 0.0054542f0
+    end
+    rpt(s, "(' SUMBA,BASP= ',F10.5,(/10(F10.5)))", b, basp[1:nspecies(s.variant)]...)
+    return
+end
+function dbg_on_rate!(s, i, sp, d, ri, rn, rip, pr, wki, fint)
+    rpt(s, "(' MORTALITY RATE ESTIMATES FOR TREE ',I4,', DBH = ',F6.2/'  RI = ',F7.5,' RN = ',F7.5,' RIP = ',F7.5)", i, d, ri, rn, rip)
+    rpt(s, _ON_9080, i, sp, d, pr, wki, pr - wki, wki * s.trees.cuft_vol[i] / fint)
+    return
+end
+function dbg_on_msb!(s, ti, ts, tp, tm, pu, t85, tn, more, d10, tq)
+    rptl(s, " TEMINT,TEMSLP,TEMP,TMMSB= ", ti, ts, tp, tm); rptl(s, " TMMSB,PMSDIU,T85MSB= ", tm, pu, t85)
+    rptl(s, " TN,T85MSB,ACRtoHA,TMORE= ", tn, t85, ON_ACRtoHA, more)
+    rptl(s, " ALTERNATE MORTALITY LOGIC, D10,TN,", "TEMQMD,TEMINT,TEMSLP,TMMSB,T85MSB,PMSDIU,TMORE= ")
+    rptl(s, d10, tn, tq, ti, ts, tm, t85, pu, max(more, 0f0))
+    return
+end
+function dbg_on_cap!(s, wk2, n::Int, fint::Float32)
+    t = s.trees; sc = s.control.sp_size_cap
+    for i in 1:n
+        sp = Int(t.species[i]); d = t.dbh[i]; g = (t.diam_growth[i] / on_bratio(sp, d, t.height[i])) * (fint / 10f0)
+        d + g >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1 &&
+            rptl(s, " SIZE CAP RESTRICTION IMPOSED, ", "I,IS,D,P,SIZCAP 1-3,WK2 = ", i, sp, d, t.tpa[i], sc[sp, 1], sc[sp, 2], sc[sp, 3], wk2[i])
+    end
+    return
+end
+function dbg_on_ba!(s, wk2, n::Int, fint::Float32)
+    t = s.trees; tn = 0f0; b = 0f0; bd = 0f0; q = 0f0
+    for i in 1:n
+        x = t.tpa[i] - wk2[i]; d = t.dbh[i]; g = (t.diam_growth[i] / on_bratio(Int(t.species[i]), d, t.height[i])) * (fint / 10f0)
+        e = fpow(d + g, 2f0); tn += x; b += (0.0054542f0 * e) * x; bd += (0.0054542f0 * e) * wk2[i]; q += e * x
+        rptl(s, " I,P,D,G,TNEW,BANEW,QMDNEW,BADEAD= ", i, x, d, g, tn, b, q, bd)
+    end
+    return
+end
+"TBAM1 is never set in canada/on/morts.f; live prints 0."
+function dbg_on_adj!(s, wk2, n::Int, fint::Float32, banew::Float32, a::Float32, last::Bool)
+    t = s.trees; tn = 0f0; rptl(s, " BANEW,TBAM1,ADJFAC= ", banew, 0f0, a)
+    for i in 1:n
+        p = t.tpa[i]; w = wk2[i]; tn += p - w
+        rptl(s, " ADJUSTING FOR BAMAX I,P,WKI= ", i, p, w)
+        rpt(s, _ON_9080, i, nspecies(s.variant) + 1, t.dbh[n], p, w, p - w, w * t.cuft_vol[i] / fint)
+    end
+    last && rptl(s, " AFTER BA ADJUSTMENT RESIDUAL TPA = ", tn)
+    return
+end
+
+# ---- canada/bc/morts.f ----
+const _BC_9000 = "(' IN MORTS, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  DBH INCREMENT=',F7.4,',  RELDBH=',F7.4,',  BA=',F7.2,',  INIT PROB=',F9.3/', TREES DYING=',F9.3,'  RES PROB=',F9.3,',  VOL LOST=',F9.3)"
+function dbg_bc_head!(s, bamax::Float32, sdimax::Float32)
+    dbg_sdical!(s, 0)
+    dbg(s, "MORTS") && rptl(s, " IN MORTS CYCLE= ", dbg_icyc(s), "  BAMAX= ", bamax, "  SDIMAX= ", sdimax)
+    return dbg_rows(s, "MORTS", s.trees.n)
+end
+function dbg_bc_tree!(s, rows, i, sp, d, g, reld, ba, pr, wki, cap, fint)
+    sc = s.control.sp_size_cap; dbg_row!(s, rows, i)
+    cap && rptl(s, " SIZE CAP RESTRICTION IMPOSED, ", "I,ISPC,D,P,SIZCAP 1-3,WKI = ", i, sp, d, pr, sc[sp, 1], sc[sp, 2], sc[sp, 3], max(wki, pr * sc[sp, 2] * fint / 10f0))
+    rpt(s, _BC_9000, i, sp, d, g, reld, ba, pr, wki, pr - wki, wki * s.trees.cuft_vol[i] / fint)
+    return
+end
+function dbg_bc_rows!(s, rows, b5)
+    out = _mrep(s).out = rows.base; ct = s.control.sp_count_tab; t = s.trees
+    k = 0
+    for (j, i) in enumerate(_ind1_order(s))
+        sp = Int(t.species[i]); a = Int(ct[sp, 1]); b = Int(ct[sp, 2])
+        sp == k || (k != 0 && _bc_b5!(s, k, b5[k]); k = sp)
+        rptl(s, "MORTS: 40 loop"); rptl(s, "MORTS: I3,I1,I2", j, a, b)
+        t.tpa[i] > 0f0 && rptl(s, "MORTS: I,P,D,BARK", j, a, b, bc_bratio(sp))
+        write(out, take!(rows.rows[i]))
+    end
+    k != 0 && _bc_b5!(s, k, b5[k])
+    return
+end
+_bc_b5!(s, sp, b) = (rptl(s, "MORTS: ISPC", sp); rptl(s, "MORTS: B5", b); rpt(s, "('IN MORTS,  ISPC=',I3,11X,'B5=',F8.6)", sp, b))
