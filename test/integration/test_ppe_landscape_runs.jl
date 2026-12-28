@@ -10,6 +10,10 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # same report
     # p1-p4 multistand policies: exact and inexact targets, two policies on overlapping sets, hierarchy, alternatives by label
     # p6 GP lists; p7 MXCLRCUT, DEFCCUT, AREALOCS, NEIGHBOR; p8 RDACCESS, CMUNIT, NBDENEFF, management ids
+    # p10 = p7 with a scale on NEIGHBOR, a border given twice and events with two alternatives: parts of a stand share its borders, and a part
+    # that repeats its cycle must still find SELECTED defined up to the event that made it
+    # p11 = p4 (hierarchy) with INTERACT; p12 a part of a stand is cut every cycle until there is no room for more parts; its policy reads a variable
+    # of the stands inside an expression; s21 undated cards with PARMS in a split stand
     # p9 a target of the landscape's own averages (AVBTPA, AVBBA, TOTALWT, MSPERIOD); m1-m3 three equal stands: m1 a clear cut of all, m2 the
     # order of a tie and a split stand, m2 and m3 a credit that depends on SELECTED, m3 activities with AGPLABEL
     # q2 output selection and grouping, labels and weights; q3 replications, automatic ids; q4 templates; q5 INTERACT, CYCLEAT
@@ -21,7 +25,7 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # s12-s14 dates that are no cycle numbers (41, 60, 100), and runs that start in year 10, where a date up to 40 may be either; s15 from year 1 in steps of 2
     # t2 WSBWALL; t3 OPEN, ADDFILE
     # t4, t5 CRNMULT: crown.f's multiplier, limits and flag are the same storage for all stands, which take turns (t5 with a policy)
-    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "t2", "t3", "t4", "t5")
+    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s21", "t2", "t3", "t4", "t5")
         a, b = ppe_land_pair(c)
         @test length(a) == length(b)
         @test ppe_land_diff(a, b) == []
@@ -37,6 +41,27 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     @test length(a) == length(b)
     vol(x) = [occursin(r"CUFT|BDFT", l) ? "" : occursin(r"^ {8,12}\d0 ", l) ? join(split(l)[3:end], ' ') : l for l in x]      # sample trees: the label is a volume class
     @test ppe_words.(vol(a)) == ppe_words.(vol(b))
+    # q11: YIELDS and STNDTABS with everything switched off (PPE08) and with one kind of output at a time; SELISN with one number, two, and only the
+    # second; the files of COPYSUM, COPYCOMP and LABWTS. Volumes, and the volume class of the sample trees, differ
+    a, b = ppe_land_pair("q11")
+    @test length(a) == length(b)
+    @test ppe_words.(vol(a)) == ppe_words.(vol(b))
+    @test filter(l -> occursin(r"PPE\d\d|FVS\d\d|SELISN|INTERNAL STAND", l), a) == filter(l -> occursin(r"PPE\d\d|FVS\d\d|SELISN|INTERNAL STAND", l), b)
+    rec(p, keep) = [split(l)[keep] for l in readlines(p) if !startswith(l, "-999")]
+    dq = PPE_LAND.dir["q11"]; ref(u) = joinpath(PPE_LAND.fix, "q11.u$u")
+    k = [1:3; 7; 11:14; 17:19]; x = rec(ref(22), k)
+    @test length(x) == 5 && rec(joinpath(dq, "f22"), k) == x
+    x = rec(ref(21), [1:8; 12; 16:21; 25:26])                             # 26 numbers then, 28 now
+    @test length(x) == 25 && rec(joinpath(dq, "f21"), [1:8; 13; 18:23; 27:28]) == x
+    @test length(readlines(ref(23))) == 20 && split.(readlines(joinpath(dq, "f23"))) == split.(readlines(ref(23)))
+    # p12: the order of the tree lists: a list is written when its cycle ends, before the stand is split
+    x = [join(split(l)[[2:5; 12; 14]], ' ') for l in eachline(joinpath(PPE_LAND.dir["p12"], "e.trl")) if startswith(l, "-999")]
+    @test length(x) == 82 && x == readlines(joinpath(PPE_LAND.fix, "p12.lists"))
+    # q12: a template with a fire, for stands with and without fire cards (the fire is in the last cycle: FVS has changed its numbers since)
+    a, b = ppe_land_pair("q12"); fl(x) = filter(l -> occursin(r"^ACT |^ROW (19|200|201)|^ROW 2020 90 ", l), x)
+    @test length(fl(a)) == 56 && fl(a) == fl(b)
+    fr(x) = [split(l)[[1:8; 10; 13]] for l in x if occursin(r"^2020 .*  SURFACE  ", l)]
+    @test length(fr(a)) == 2 && fr(a) == fr(b)
     # t1: SYSTEM, CVOUTPUT, ENDFILE, CLOSE, PPSINIT and the NO... cards. FVS has changed crown widths since 2014 (today's program gives
     # FVSjl's cover, areas and volumes for this stand), so the cover table's numbers are left out
     a, b = ppe_land_pair("t1")
