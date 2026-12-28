@@ -70,18 +70,22 @@ function mr_calibration_dg!(s, n::AbstractVector)
     m = _mrep(s); (m === nothing || s.trees.n == 0) && return
     ord = m.e[:iref]::Vector{Int}; c = s.calib; col = s.variant isa Ontario ? 49 : 48
     done(sp) = c.cal_ntree[sp] > 0
+    std(sp) = done(sp) || c.cal_stdrat[sp] > 0f0 ? c.cal_stdrat[sp] : 1f0                 # NC, BC and ON have one under NOCALIB too
     _cal_row(s, ["NUMBER OF RECORDS AVAILABLE FOR SCALING", "THE DIAMETER INCREMENT MODEL"], "I5,1X", (Int(n[sp]) for sp in ord); col)
-    _cal_row(s, ["RATIO OF STANDARD ERRORS", "(INPUT DBH GROWTH DATA : MODEL)"], "F5.2,1X", (done(sp) ? c.cal_stdrat[sp] : 1f0 for sp in ord); col)
+    _cal_row(s, ["RATIO OF STANDARD ERRORS", "(INPUT DBH GROWTH DATA : MODEL)"], "F5.2,1X", (std(sp) for sp in ord); col)
     _cal_row(s, ["WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN", "DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED"], "F5.2,1X",
              (done(sp) ? c.cal_wci[sp] : 0f0 for sp in ord); col)
     _cal_row(s, ["INITIAL SCALE FACTORS FOR THE", "DBH INCREMENT MODEL"], "F5.2,1X",
              (done(sp) ? c.cal_cortem[sp] : fexp(c.dg_cor[sp]) for sp in ord); col)
+    calbstat_dg!(s, [(sp, Int(n[sp]), done(sp) ? c.cal_cortem[sp] : fexp(c.dg_cor[sp]), std(sp),
+                      done(sp) ? c.cal_wci[sp] : 0f0) for sp in ord])
     return
 end
 
 "The rest of dgdriv.f's messages, then regent.f label 100: the small-tree calibration."
 function mr_calibration_htg!(s)
-    m = _mrep(s); (m === nothing || s.trees.n == 0) && return
+    m = _mrep(s); m === nothing && return
+    s.trees.n == 0 && return calbstat_bare!(s)
     # dgdriv.f DO 220: a measured increment past the current diameter inside bark (the reset itself: `_inventory_dg`, the variants' do220_dg)
     t = s.trees; b = _cal_lead(s.variant)
     s.control.growth_idg < 2 && for i in 1:t.n
@@ -95,6 +99,7 @@ function mr_calibration_htg!(s)
              col = (v isa Ontario || v isa OregonCoast || v isa Olympic) ? 49 : 48)
     _cal_row(s, ["INITIAL SCALE FACTORS FOR THE SMALL TREE", "HEIGHT INCREMENT MODEL"], "F5.2,1X", (c.cal_sm_cortem[sp] for sp in ord);
              col = v isa Ontario ? 49 : 48)
+    calbstat_htg!(s, [(sp, Int(c.cal_sm_n[sp]), c.cal_sm_cortem[sp]) for sp in ord])
     return
 end
 

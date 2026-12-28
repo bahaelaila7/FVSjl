@@ -4,10 +4,10 @@
 EC cases: FVSppe, the East Cascades program of 2014 (last source with PPE, parent of commit bc6e2377), built privately with three
 repairs: EVALSO gets LKECHO (evtact.f), PPAUSE writes what PPEGET reads (ppause.f), fmpphv.f is back. v_<variant>_* : the programs of the
 other variants, FVSpp<variant>, from the same tree. q8b restores the run that q8 pauses, so it runs in the same directory.
-q6 and q7 are the same key file; q7 also has the program that sends activities back (tools2).
+c1 has CHEAPO and CALBSTAT cards, c1.f13 is their file. q6 and q7 are the same key file; q7 also has the program that sends activities back (tools2).
 """
 import glob,os,shutil,subprocess,sys
-H=os.path.dirname(os.path.abspath(__file__)); W='/workspace/.postswap/ppe1227/gold'; P='/workspace/.fvsup/tmp/ppe1227'
+H=os.path.dirname(os.path.abspath(__file__)); W=os.environ.get('PPEGOLD','/workspace/.postswap/ppe1227/gold'); P='/workspace/.fvsup/tmp/ppe1227'
 cases=sys.argv[1:] or sorted(os.path.basename(f)[:-4] for f in glob.glob(H+'/*.key'))
 for c in cases:
     w=f'{W}/{c}'; v=c.split('_')[1] if c.startswith('v_') else ''
@@ -20,3 +20,4 @@ for c in cases:
     open(f'{H}/{c}.ref','w').write('\n'.join(l.rstrip() for l in t))
     for x in sorted(glob.glob(w+'/sel_*.txt')+glob.glob(w+'/act_*.txt')+glob.glob(w+'/PPE_MoreActivities.txt')):
         shutil.copy(x,f'{H}/{c}.{os.path.basename(x)}')
+    if c=='c1': open(f'{H}/c1.f13','w').write('\n'.join(l.rstrip() for l in open(w+'/NULL').read().split('\n')))      # CHEAPO's file has the last name of the list

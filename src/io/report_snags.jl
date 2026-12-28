@@ -32,7 +32,9 @@ The snag lists of a stand go to the file an OPEN card gave their unit, else to <
 function snag_list_files!(s, reader, write_unit)
     rpt_on(s) || return
     for (unit, txt) in pop!(_mrep(s).e, :snag_list, ())
-        write_unit(something(pop!(reader.kr.units, unit, nothing), reader.base * ".sng"), txt)
+        f = pop!(reader.kr.units, unit, nothing)
+        write_unit(something(f, reader.base * ".sng"), txt)
+        f === nothing || push!(reader.kr.closed, f)
     end
     return
 end

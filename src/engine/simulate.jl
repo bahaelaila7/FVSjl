@@ -422,8 +422,11 @@ SIMFIRE / FMORTMLT / PLANT dated 0.0: "DONE IN" every cycle.
 _expn_due(c::Control, d::Int, cs::Integer, ce::Integer) =
     d <= 0 ? any(k -> cs <= c.iy_expn[k] < ce, 1:Int(c.iy_expn[end])) : opcycl_hit(c, expn_year(c, d) , cs, ce)
 
-"The year OPEXPN gave the cycle number `d` (1..MAXCYC)."
-expn_year(c::Control, d::Integer) = isempty(c.iy_expn) ? cycle_year_at(c, d - 1) : Int(c.iy_expn[min(Int(d), MAXCY1)])
+"The year OPEXPN gave the cycle number `d` (1..MAXCYC). A cycle that starts in year 0 (no inventory year) leaves the number: year `d` (opexpn.f:41)."
+function expn_year(c::Control, d::Integer)
+    y = isempty(c.iy_expn) ? cycle_year_at(c, d - 1) : Int(c.iy_expn[min(Int(d), MAXCY1)])
+    return y > 0 ? y : Int(d)
+end
 
 """
     set_cycles!(s, iy, ncyc)
@@ -443,6 +446,15 @@ current_cycle_year(s::StandState) = cycle_year_at(s.control, Int(s.control.cycle
 "Length in years of cycle `cyc` (0-based) = next boundary − this boundary."
 cycle_period_at(c::Control, cyc::Integer) = Int(c.cycle_year[cyc + 2] - c.cycle_year[cyc + 1])
 
+"MBACAL (base/mbacal.f): without a site species on the input it is the one with the most basal area, the last one of equals; none while the stand has no live tree."
+function mbacal!(s::StandState)
+    t = s.trees; t.n == 0 && return
+    b = zeros(Float32, nspecies(s.variant))
+    @inbounds for i in 1:t.n; b[t.species[i]] += .005454154f0 * t.tpa[i] * t.dbh[i] * t.dbh[i]; end
+    s.plot.site_species = Int32(findlast(==(maximum(b)), b)); s.control.ev_x.stndsi_zero = true
+    return
+end
+
 """
     compute_density!(state)
 
@@ -450,6 +462,7 @@ Recompute the per-cycle stand density quantities the growth models read:
 basal area, average dominant height (AVH), and per-point basal area (PTBAA).
 """
 function compute_density!(s::StandState; cratet_ind::Bool = false)
+    s.plot.site_species == 0 && s.variant isa Kootenai && mbacal!(s)             # cratet.f:134, dense.f:162; every other SITSET / GRINIT sets ISISP
     s.plot.basal_area = stand_ba(s)
     s.plot.avg_height = stand_top_height(s; cratet_ind = cratet_ind)
     # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON (dense.f:250) and the growth models read
@@ -2232,7 +2245,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         end
         if s.trees.n > 0                                                            # rdpr.f:79 ITRN=0 ⇒ RETURN
             yr = cycle_year_at(s.control, Int(s.control.cycle) + 1)
-            iage = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
+            iage = stand_age_at(s, yr)
             rd_pr!(s.root_disease, s, yr, iage)
             (s.root_disease.irdout && s.control.dbs_rd_detail) &&                  # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
                 push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
@@ -2373,8 +2386,6 @@ function run_keyfile(keypath::AbstractString;
     csv_stands = outfmt === :csv ? Tuple[] : nothing   # (stand_id, mgmt_id, SummaryRows) per stand
     case = 0
     svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
-    # A file on a Fortran unit stays connected across stands: the run's first write truncates it, later ones append.
-    write_unit(path, txt) = (open(io -> print(io, txt), path, path in rd_units_written ? "a" : "w"); push!(rd_units_written, path); nothing)
     rd_units_written = Set{String}()                    # RDIOUT (INFSIMS) files written this run: the first write truncates
     cover_mem = Dict{Int,CoverRow}()                  # /CVCOM/ CVSUM arrays, kept from stand to stand (cover_run_rows!)
     prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
@@ -2382,6 +2393,12 @@ function run_keyfile(keypath::AbstractString;
     icc = Ref{Int32}(0); last_s = Ref{Any}(nothing)
     want_rep = outfmt === :mainout ? (String(date), String(time)) : nothing
     reader = StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)
+    # A file on a Fortran unit stays connected across stands: the run's first write truncates it, later ones append until a CLOSE.
+    function write_unit(path, txt)
+        path in reader.kr.closed && (delete!(reader.kr.closed, path); delete!(rd_units_written, path))
+        open(io -> print(io, txt), path, path in rd_units_written ? "a" : "w"); push!(rd_units_written, path)
+        return
+    end
     for s in reader   # each stand is read after the one before it has run
         last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
         last_s[] = s
@@ -2464,6 +2481,7 @@ function run_keyfile(keypath::AbstractString;
         end
         rpton = rpt_on(s); rpton && write(rep, take!(_mrep(s).out))
         snag_list_files!(s, reader, write_unit)   # FMSOUT
+        unit_files!(s, reader, write_unit)        # CHEAPO, CALBSTAT, PTARY
         svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
         # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
         # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:

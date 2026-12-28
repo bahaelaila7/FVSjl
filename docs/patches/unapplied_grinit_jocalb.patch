@@ -1,0 +1,20 @@
+--- a/ak/grinit.f
++++ b/ak/grinit.f
+@@ -255,6 +255,7 @@
+       IFORTP = 0
+       FNMIN = 5.
+       NCALHT = 5
++      JOCALB = 0
+       ISILFT = 0
+       QMDMSB=999.
+       SLPMSB=0.
+--- a/nc/grinit.f
++++ b/nc/grinit.f
+@@ -245,6 +245,7 @@
+       IFORTP = 0
+       FNMIN = 5.
+       NCALHT = 5
++      JOCALB = 0
+       ISILFT = 0
+       QMDMSB=999.
+       SLPMSB=0.

@@ -1,0 +1,12 @@
+--- a/canada/on/regent.f
++++ b/canada/on/regent.f
+@@ -473,7 +473,9 @@
+      &               HTG1,JOSTND,DEBUG,D2,P2)
+ C----------
+ C     THEN FIND HTGR
++C     (HTCALC LEAVES IT UNCHANGED WITHIN 1 FT OF THE MAXIMUM HEIGHT)
+ C----------
++      HTGR=0.1
+       MODE0=9
+       IVAR=3
+       YRS=10.

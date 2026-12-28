@@ -213,6 +213,7 @@ Base.@kwdef mutable struct EvExtra
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
     hab_icl5::Int32 = typemin(Int32)             # the common ICL5 (HABTYPE, evtstv.f:310); typemin = grinit default (ev_habtype.jl)
     setsite_hab::Int32 = Int32(0)                # IEMTYP / KKTYPE / ICINDX (EM / KT / CI) a SETSITE card's HABTYP left; 0 = none
+    stndsi_zero::Bool = false                    # STNDSI = 0 (initre.f:470-474): MBACAL found ISISP later; a SETSITE sets it (grincr.f:195-199)
     habtyp_2ndpass::Bool = false                 # PCOMX = '2NDPASS ' after a SETSITE card whose habitat HABTYP did not know
     hab_kodtyp::Int32 = Int32(0)                 # the common KODTYP (initre.f:384 PROCESS test, grincr.f:104 SETSITE)
     hab_forkod::Bool = false                     # a FORKOD has run (KODFOR ≠ 0 from then on: STDINFO field 1, DB, PROCESS)

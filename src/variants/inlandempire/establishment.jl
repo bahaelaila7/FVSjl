@@ -2951,8 +2951,10 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     est.es_pt_hin = _es_point_inputs(overstory_pba, pslo_es, pasp_es, ihab_es, iphy_es)
     # /ESWSBW/ the DO 322 PLANT/NATURAL ESSUBH reads on a stocked plot (estab.f:1023): :795's ESTIME (TIME=FLOKDT−KDTOLD,
     # IEVTYR=KDTOLD+1; KDTOLD reset at label 44 on a fresh/ingrowth tally ⇒ the tally TIME) — IPREP-independent.
+    # estab.f:275 KDTOLD=INT(ZHARV-0.5) cuts toward zero: from year 0 on (no INVYEAR card) it is ZHARV itself and TIME a year shorter
+    _tfirst = next_year - time > 0 ? -1 : time - 1
     let kd = next_year - 1,
-        th = (_ntally == 1 || _ntally == 99 || est.kdtold < 0) ? Float32(time) : Float32(kd - Int(est.kdtold)),
+        th = (_ntally == 1 || _ntally == 99 || est.kdtold < 0) ? Float32(_tfirst >= 0 ? _tfirst : time) : Float32(kd - Int(est.kdtold)),
         b = es_estime(est.bw_hist, kd - unsafe_trunc(Int, th) + 1, kd, th)
         est.bw_plant = ((b.bwb4, b.bwaf), (b.bwb4, b.bwaf), (b.bwb4, b.bwaf))
     end
@@ -3011,7 +3013,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
                       plant_sp = _plant_sp, ph_cancel = keep -> resize!(_plant_acts, keep),
                       # estab.f:792 TIME=FLOKDT−KDTOLD: a continuation keeps the previous call's KDTOLD=KDT (:1654);
                       # a first/ingrowth tally resets it via label 44 (⇒ the tally time, passed as −1 = `time`).
-                      time_h = (_ntally == 1 || _ntally == 99 || est.kdtold < 0) ? -1 : (next_year - 1 - Int(est.kdtold)),
+                      time_h = (_ntally == 1 || _ntally == 99 || est.kdtold < 0) ? _tfirst : (next_year - 1 - Int(est.kdtold)),
                       # DO 322 heights for NBEST: plot n's planted trees draw from ITS post-ESAVE state (s.rng is
                       # borrowed and restored — these draws never touch the ESAVE chain, estab.f:1075 reseeds).
                       ph_height = isempty(_plant_acts) ? nothing : (n, dils) -> begin
@@ -3029,7 +3031,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # WPBR BRESTB (estab.f:1265/1355/1445) receives this call's height-section TIME (estab.f:792 TIME=FLOKDT−KDTOLD,
     # the tally's `tmh`): the same expression passed as time_h above, falling back to the tally time.
     if s.wpbr !== nothing && (s.wpbr isa WpbrState)
-        _th = (_ntally == 1 || _ntally == 99 || est.kdtold < 0) ? -1 : (next_year - 1 - Int(est.kdtold))
+        _th = (_ntally == 1 || _ntally == 99 || est.kdtold < 0) ? _tfirst : (next_year - 1 - Int(est.kdtold))
         (s.wpbr::WpbrState).estb_time = _th >= 0 ? Float32(_th) : Float32(time)
     end
     est.kdtold = Int32(next_year - 1)                         # estab.f:1654 KDTOLD=KDT at the end of this ESTAB call

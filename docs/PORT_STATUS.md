@@ -85,6 +85,7 @@ live FVS, and FVSjl does the same (`ext_stub_keywords` in `src/io/errgro.jl`).
 | Stand visualization files (SVS) | `SVS` | all |
 | FIA volume and biomass (FIAVBC) | `FIAVBC` | all but BC and ON, where the card acts as `PROCESS`, as in live FVS |
 | Canadian fire model | `USECFIM`, `CFIMCALC` | BC and ON |
+| Text files of `CHEAPO` and `CALBSTAT` | `CHEAPO`, `CALBSTAT` | all |
 
 **Insect and disease models.** The current FVS programs do not contain them; the insect keywords stop with FVS11 there (`WSBW` is
 ignored without an error in SN, NE, CS, LS and ON). FVSjl
@@ -104,7 +105,7 @@ It was compared with programs built from the old source, whose stand model is th
 
 - East Cascades: 21 of 28 key files give the same report, line by line, once volumes, headings and other changes FVS made since 2014 are
   taken out. In six others the lines that depend on volumes, fire, crown widths or the root disease tables differ, and in one
-  FVSjl leaves out a bug of the old program;
+  FVSjl leaves out a bug of the old program; a 29th has the CHEAPO and CALBSTAT file of all stands, equal but for the volumes;
 - FVS's own example ECPP.KEY: activities and the stands that are thinned are equal; its planted stand follows today's FVS (equal for 15
   cycles), which differs from 2014 by about 1% after the fourth cycle, and the composites follow;
 - neighbour density: equal stands in KT, SO, IE and BM; in CI, whose mortality FVS has changed, the two routines are equal call by call;

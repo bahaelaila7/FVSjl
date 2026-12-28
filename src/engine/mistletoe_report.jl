@@ -32,10 +32,12 @@ function _dm_report_active(s::StandState)::Bool
     s.variant isa BritishColumbia && s.mistletoe isa MistletoeState && s.mistletoe.newmod && return true
     ((_base_mistoe_on(s) || s.variant isa CentralRockies) && s.control.cycle > 0 && s.control.dm_flag) && return true
     t = s.trees
+    any = false
     @inbounds for i in 1:t.n
-        t.dmr[i] > 0 && return true
+        t.dmr[i] > 0 && (any = true; break)
     end
-    return false
+    s.control.cycle == 0 && (s.control.dm_flag = any)                  # misprt.f:266-375; it stays when MISTOE leaves early (ITRN = 0)
+    return any
 end
 
 "per-tree DM mortality proportion for the cycle (mismrt.f), dispatched to the active DM model"

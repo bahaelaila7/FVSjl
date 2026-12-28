@@ -409,8 +409,7 @@ _ech!("NOHTDREG") do c                                                   # opt 6
 end
 _ech!(c -> c(6310, c.kw, Float32(c.s.rng.ss)), "RANNSEED")        # opt 61: RANSED gives the seed in use back in ARRAY(1)
 _ech!("CHEAPO") do c                                                     # opt 63: JOSUME (blkdat.f: 13), LECBUG
-    e = _mrep(c.s).e; c.p[1] && (e[:josume] = _ifx(c.a[1]))
-    c(1410, c.kw, Int(get(e, :josume, 13))); c.p[6] && c(6510, true)
+    c(1410, c.kw, _mrep(c.s).e[:josume]); c.p[6] && c(6510, true)
 end
 _ech!(c -> (c.p[1] && (_mrep(c.s).e[:icl4] = _ifx(c.a[1])); c(6610, c.kw, c.s.control.icl4)), "NUMTRIP")   # opt 64
 _ech!(c -> c(6810, c.kw, _xba(c, c.s.control.ba_max)), "BAMAX")          # opt 66
@@ -432,7 +431,7 @@ _ech!("CALBSTAT") do c                                                   # opt 8
     c.p[2] && (e[:fnmin] = c.a[2]); c.p[3] && (e[:ncalht] = _ifx(c.a[3]))
     f = max(3f0, Float32(get(e, :fnmin, c.s.control.cal_fnmin))); n = max(3, Int(get(e, :ncalht, c.s.control.cal_ncalht)))
     e[:fnmin] = f; e[:ncalht] = n
-    c(8510, c.kw, c.p[1] ? _ifx(c.a[1]) : Int(get(e, :josume, 13)), f, n)
+    c(8510, c.kw, e[:jocalb], f, n)
 end
 _ech!(c -> _on(c) || _met(c) ? c(8720, c.kw, _ifx(c.a[1])) : c(8720, c.kw, _ifx(c.a[1]), c.a[2] > 0f0 ? _ifx(c.a[2]) : 15), "CLOSE")   # opt 85
 _ech!(c -> c(8810, c.kw), "NOSCREEN")                                    # opt 86

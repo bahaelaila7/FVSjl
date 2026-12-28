@@ -734,7 +734,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["EVPHASE"] = 1f0
     d["HABTYPE"] = ev_icl5(s)                                                   # TSTV1(26) = ICL5 (evtstv.f:310)
     # TSTV1(35) = STNDSI if ISISP > 0 — STNDSI = SITEAR(ISISP) (initre.f:470 after SITSET; grincr.f:196 SETSITE)
-    d["SITE"] = (1 <= p.site_species <= length(p.sp_site_index)) ? p.sp_site_index[p.site_species] : 0f0
+    d["SITE"] = (!c.ev_x.stndsi_zero && 1 <= p.site_species <= length(p.sp_site_index)) ? p.sp_site_index[p.site_species] : 0f0
     d["CUT"] = 0f0
     d["FORTYP"] = Float32(p.forest_type); d["SIZCLS"] = Float32(p.size_class); d["STKCLS"] = Float32(p.stocking_class)
     d["PROPSTK"] = 1f0 / g

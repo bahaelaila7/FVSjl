@@ -502,8 +502,10 @@ function mr_final!(s, ioage::Int)
     mr_display!(s, 0, 0, ioage; last = true)
     get(m.e, :ppe, false)::Bool && return                                 # PPE's own YIELDS and STNDTABS print the rest
     mr_prtexm!(s)
+    cheapo_vols!(s, :last)
     mr_sumout!(s)
     mr_oplist!(s, false)
+    cheapo_label!(s)
     mr_fiavbc_warn!(s)
     mr_tables!(s)
     return
@@ -619,6 +621,7 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
                 id = Int(o.iact[i, 4])
                 id > 0 ? ffmt(io, "(T16,A4,T25,A8,I6,'  DONE IN',I5,((T63,6F11.4)))", ext, kw, idt, id, p...) :
                          ffmt(io, "(T16,A4,T25,A8,I6,2X,A20,((T63,6F11.4)))", ext, kw, idt, id == -1 ? "DELETED OR CANCELED " : "NOT DONE            ", p...)
+                cheapo_activity!(s, kw, id, j1 > 0 ? o.parms[j1:j2] : Float32[])
             end
         end
     end
@@ -696,6 +699,7 @@ end
 function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, eff::Float32 = NaN32, opdone::Bool = false)
     (isempty(ops) || ops[i] == 0) && return
     o = _opcom(s); r = ops[i]; ic = Int(act.icflag)
+    for q in o.iptodo; q == r && break; Int(o.iact[q, 1]) == 222 && Int(o.iact[q, 4]) == 0 && _op_mark!(o, Int(q), yr); end
     if !isnan(eff) && o.iact[r, 2] > 0                                    # OPCHPR (…,6,PRMS): PRMS as OPGET gave them, one changed
         j = (ic == 8 || ic == 12) ? 3 : 2
         p = zeros(Float32, 6); n = min(6, Int(o.iact[r, 3] - o.iact[r, 2]) + 1)
@@ -707,6 +711,8 @@ function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, e
     ok || ic == 1 || (o.iact[r, 4] = -1)
     return
 end
+"THINAUTO is done once its parameters are saved (cuts.f:549-556), in its turn among the activities, also when another cut keeps it from thinning."
+mr_op_autos!(s) = op_done_all!(s, Int(current_cycle_year(s)), 222)
 function mr_cuts_cancel!(s, ops::Vector{Int})
     o = _opcom(s); o === nothing && return
     for r in ops; (r > 0 && o.iact[r, 1] > 222) && (o.iact[r, 4] = -1); end
