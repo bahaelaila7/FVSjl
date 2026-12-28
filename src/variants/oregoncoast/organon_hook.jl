@@ -363,6 +363,15 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     end
     length(s.scratch.mort_killed) < n && resize!(s.scratch.mort_killed, n)
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
+    # oc/morts.f:187-237: T = Σ PROB of the trees with DBH ≥ DBHSDI, in species order; T < 1 ⇒ GO TO 45, past ORGANON's kill and SIZCAP
+    tt = 0f0; dd = length(c.oc_dbh0) == n ? c.oc_dbh0 : t.dbh
+    @inbounds for sp in 1:nspecies(s.variant)
+        i1 = s.control.sp_count_tab[sp, 1]; i1 == 0 && continue
+        for k in i1:s.control.sp_count_tab[sp, 2]
+            i = s.scratch.idx1[k]; dd[i] < s.control.dbh_sdi || (tt += t.tpa[i])
+        end
+    end
+    few = tt < 1f0
     # oc/morts.f:499 sets WK2(I)=MORTEXP(I)*(FINT/5.) UNclamped (only the local WKI is capped at PROB, :500) and nothing later
     # clamps it unless SIZCAP applies (:713-714); update.f:72-73 caps the kill, dbstrls.f:158 prints WK2 itself. `wk2_raw`
     # keeps that value for FVS_TreeList MortPA via s.scratch.mort_killed (a record with 5-yr MORTEXP·FINT/5 > PROB reports MortPA > TPA).
@@ -370,7 +379,7 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     # oc/morts.f:493-504: ORGANON ran ⇒ WK2(I)=MORTEXP(I)·(FINT/5) for every record (the per-record ORGANON kill
     # MORTEXP stashed by the DG driver, fscale already applied). [No-big-6 stands (SMORMT=0) took the FVS-native SDI
     # path, oc/morts.f:506-546 + VARMRT, through the shared driver above.]
-    if smormt > 0f0
+    if !few
         @inbounds for i in 1:n
             p = t.tpa[i]; p <= 0f0 && continue
             wki = c.op_mortexp[i]
@@ -383,7 +392,7 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     # end-of-cycle DBH D+G, G=(DG/BARK)*(FINT/5) on the pre-UPDATE D, reaches SIZCAP(1) loses at least P*SIZCAP(2)*FINT/5. MEASURED FVSoc_tiered
     # 645182389126144 TIMEINT 10: DF D21.7 → 23.22 lost 1.4502 of 6.857 TPA live (MORTEXP·2 = 0.031).
     d0v = c.oc_dbh0
-    if length(d0v) == n
+    if length(d0v) == n && !few
         sizcap = s.control.sp_size_cap
         @inbounds for i in 1:n
             sp = Int(t.species[i]); (sp < 1 || sp > size(sizcap, 1)) && continue
@@ -402,6 +411,15 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     # MAX-combines each record's climate rate into WK2 against the PRE-mortality PROB.
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
+    # FIXMORT (oc/morts.f:808), after ORGANON's kill as after FVS's own, on the pre-UPDATE DBH
+    if !isempty(s.control.fixmort_events)
+        k0 = copy(killed)
+        dend = length(d0v) == n ? t.dbh[1:n] : Float32[]
+        isempty(dend) || copyto!(t.dbh, 1, d0v, 1, n)
+        apply_fixmort!(s, killed, n, fint)
+        isempty(dend) || copyto!(t.dbh, 1, dend, 1, n)
+        @inbounds for i in 1:n; killed[i] == k0[i] || (wk2_raw[i] = -1f0); end
+    end
     # MISMRT (gradd.f:96 MISTOE → mistoe.f:522 → mismrt.f:185-191, misintoc.f APMC) MAX-combines the dwarf-mistletoe
     # kill WK2=MAX(WK2,PROB·rate) on the pre-UPDATE DBH (the OC DG driver grew DBH inline; OC never triples, ICL4=0).
     if _ie_mis_variant(s.variant) && _dm_effects_on(s) && any(i -> t.dmr[i] > 0, 1:n)

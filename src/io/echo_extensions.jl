@@ -61,6 +61,9 @@ end
 "JSP(ISP): blank for a species slot the variant does not use (`__` here; pn, wc blkdat.f)."
 _jsp4(s, isp::Integer) = (a = rpad(first(s.coef.code_alpha[isp], 4), 4); startswith(a, "__") ? "    " : a)
 
+"NAMGRP(g): the name of species group `g`; one that no SPGROUP defined has the name of grinit.f DO I=1,30."
+_namgrp(s, g::Int) = get(s.control.sp_group_names, g, 1 <= g <= 30 ? "GROUP$g" : "")
+
 """
     spkard(s, field, isp, n = 3) -> String
 
@@ -69,7 +72,7 @@ characters), the species' 2-letter code for a number, the group's name.
 """
 function spkard(s, field::AbstractString, isp::Integer, n::Int = 3)::String
     k = if isp < 0
-        get(s.control.sp_group_names, -Int(isp), "")                          # KARD=NAMGRP(-ISPC)
+        _namgrp(s, -Int(isp))                                                 # KARD=NAMGRP(-ISPC)
     elseif isp > 0 && unsafe_trunc(Int, _looks_numeric(field) ? something(_g10_read(String(field)), 0f0) : 0f0) != 0
         _nsp2(s, Int(isp))                                                    # CNSP(ISP)(1:2)
     else
@@ -81,7 +84,12 @@ end
 # The card as SPDECD leaves it (ARRAY and KARD of field `i` replaced), for a KEYDMP that comes after it.
 function _spdecd_card(s, r::KeywordRecord, i::Int, isp::Integer)::KeywordRecord
     c = deepcopy(r)
-    isp == -999 && (c.fields[i] = rpad(lstrip(r.fields[i]), 10); return c)          # only left-justified
+    if isp == -999                                                        # spdecd.f:31-95: a number out of range stays as typed, a code is cut to TEMP
+        f = r.fields[i]
+        (_looks_numeric(f) && unsafe_trunc(Int, something(_g10_read(String(f)), 0f0)) != 0) && return c
+        k = uppercase(first(lstrip(f), 3)); length(rstrip(k)) == 1 && (k = " " * k[1:1])
+        c.fields[i] = rpad(k, 10); return c
+    end
     c.fields[i] = spkard(s, r.fields[i], isp, 10); c.values[i] = Float32(isp)
     return c
 end

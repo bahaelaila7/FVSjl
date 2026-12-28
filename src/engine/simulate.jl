@@ -600,6 +600,33 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
 end
 
 """
+    with_ffert_htg(f, s, fint)
+
+Runs `f` with the height growth FFERT gives in this cycle: MISTOE (gradd.f:96, HTG at mistoe.f:309) comes after it (grincr.f:564), FVSjl's
+`fertilizer_growth!` later. The height growth is put back afterwards.
+"""
+function with_ffert_htg(f, s::StandState, fint::Float32)
+    c = s.control; l = ppe_link(s); t = s.trees
+    date, eff = l === nothing ? (c.ifert_date, c.ifert_eff) : c.cycle == 0 ? (Int32(-1), 0f0) : l.P.ffcom
+    (isempty(c.fertilize_events) && date < 0) && return f()
+    yr = cycle_year_at(c, Int(c.cycle)); ce = max(cycle_year_at(c, Int(c.cycle) + 1), yr + 1); last = typemin(Int)
+    for ev in c.fertilize_events
+        opexpn_due(c, Int(ev.year), yr, ce, Int(c.cycle) + 1) || continue
+        dt = act_year(s, ev.year); dt < last && continue
+        last = dt; date = Int32(yr); eff = ev.params[1]
+    end
+    ifint = round(Int, fint); ifstrt = yr - Int(date); iflen = min(ifstrt + ifint, 10) - ifstrt
+    (date < 0 || ifstrt > 10 || iflen <= 0) && return f()
+    htg = t.ht_growth[1:t.n]; pr = htg_period(s.variant)
+    for i in 1:t.n
+        t.dbh[i] > 0f0 && (t.ht_growth[i] = (htg[i] / pr) * (1.1626f0 * iflen * eff + ifint - iflen) * pr / fint)
+    end
+    f()
+    copyto!(t.ht_growth, 1, htg, 1, length(htg))
+    return
+end
+
+"""
     _fire_due(s) -> Bool
 
 A scheduled SIMFIRE is due THIS cycle iff the cycle's year range [cycle_start, cycle_end)
@@ -650,11 +677,11 @@ end
 _fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire || s.variant isa EasternMontana ||
                                                     s.variant isa Kootenai || s.variant isa CentralIdaho ||   # CI: links fire/ie/fmcons.f (FVSci_sourceList.txt)
                                                     s.variant isa SoutheastAlaska)
-function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
+function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32, rank::Integer)        # rank: FMTRET's or FMBURN's place in the activity list
     yr > 0 || return nothing                                               # OPADD refuses a date below 1 (opadd.f)
     d = Int32(run_dated(yr))
     push!(s.control.schedule, ScheduledActivity(d, Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
-    op_add!(s, yr, 491, 0, (exposr,)); op_add!(s, yr, 427, 0, (yr,))       # fmcons.f:253-257
+    op_add!(s, yr, 491, 0, (exposr,); rank); op_add!(s, yr, 427, 0, (yr,); rank)       # fmcons.f:253-257
     op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
     push!(s.control.schedule, ScheduledActivity(d, Int32(491), (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
     return nothing
@@ -718,7 +745,7 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
     # EXPOSR is that of the fire's own FMCONS (MOISTURE card, PSBURN). A fire whose fuel does not carry (FLAG(1), fmburn.f:493)
     # never calls FMCONS, so it is no disturbance.
     if length(s.fire.burn_reports) > nburn && s.fire.burn_reports[end].carried && _fmcons_lautal(s)
-        _fmcons_autoes!(s, yr, s.fire.exposr_last)
+        _fmcons_autoes!(s, yr, s.fire.exposr_last, 95)
     end
     # One-shot: drop the just-fired event (index `di`, captured before firing — no deletions in between, so
     # it is still valid) from the schedule; resync the scalars to the next pending fire so a later cycle's
@@ -943,9 +970,9 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # draws precede FMBURN/FMEFF's (MEASURED FVSem_g16 196378260020004 SIMFIRE 2022: jl spread after the burn ⇒ the
     # burn and FMPTRH drew from a shifted stream, PTorch_Sev 0.23130 vs live 0.18498, every later cycle off).
     if insects                                                 # gradd.f:63-108 MPBCUP … MISTOE … BWECUP on WK2
-        insect_gradd!(s, mk, fint; mistoe = mis_fire ? (() -> (_dm_spread!(s; fint = fint); dm_misinf!(s))) : nothing, beetles = beetles)
+        insect_gradd!(s, mk, fint; mistoe = mis_fire ? (() -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint); dm_misinf!(s))) : nothing, beetles = beetles)
     elseif mis_fire
-        _dm_spread!(s; fint = fint)
+        with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint)
         dm_misinf!(s)
         # mistoe.f:522 MISMRT → mismrt.f:191 WK2 = MAX(WK2, PROB·rate(post-spread DMR)) on the tripled full-PROB list
         if (_dm_effects_on(s) || s.variant isa CentralRockies) && !_dm_mismrt_off(s)
@@ -1289,6 +1316,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      fuel_period::Union{Nothing,Real} = nothing,
                      wwpb_barrier::Union{Nothing,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
+    dbg_icyc!(s, s.control.cycle + 1)                                                       # ICYC=ICYC+1 (fvs.f)
+    dbg(s, "MAIN") && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", dbg_icyc(s))            # fvs.f:384
+    dbg(s, "TREGRO") && rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", dbg_icyc(s), 0)  # tregro.f:37
+    s.fire === nothing || empty!(s.fire.prob_prefire)                                       # the densities before a burn hold for its cycle only (FMPROB=PROB, fmmain.f:109)
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
@@ -1586,9 +1617,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         # MISTOE (gradd.f:96) runs on the pre-UPDATE stand: OC's ORGANON hook has already grown HT/DBH/ICR inline, and the spread compares
         # DMTALL*0.7 against HT(I) (mistoe.f:402) — MEASURED FVSoc_tiered 645182389126144 TIMEINT 10: tree 52 takes the 2nd RANN (+3 ⇒ DMR 6)
         # on the pre-growth heights, jl (post-growth) took the else branch and desynced the stream.
-        _base_mistoe_on(s) && _oc_with_pre_dims(() -> ie_mistoe!(s; fint = fint), s)   # western MISTOE spread (mistoe.f) — shared across N-Rockies Wykoff + BC
-        s.variant isa CentralRockies && cr_mistoe!(s; fint = fint)   # CR MISTOE spread (cr links the same mistoe.f; 38-sp DATA)
-        _bc_newsi(s) && bc_newsi_mistoe!(s; fint = fint)   # BC NEWSI: DMTREG + DMMDMR (canada/newmist/mistoe.f:252-253)
+        _base_mistoe_on(s) && _oc_with_pre_dims(() -> with_ffert_htg(() -> ie_mistoe!(s; fint = fint), s, fint), s)   # western MISTOE spread (mistoe.f) — shared across N-Rockies Wykoff + BC
+        s.variant isa CentralRockies && with_ffert_htg(() -> cr_mistoe!(s; fint = fint), s, fint)   # CR MISTOE spread (cr links the same mistoe.f; 38-sp DATA)
+        _bc_newsi(s) && with_ffert_htg(() -> bc_newsi_mistoe!(s; fint = fint), s, fint)   # BC NEWSI: DMTREG + DMMDMR (canada/newmist/mistoe.f:252-253)
     end
     mis_defer || dm_misinf!(s)   # MISTPINF forced initial DM infection (misinf.f MISINF, mistoe.f:517 — after spread, before DM mortality); inert w/o a card
     # The report driver's hook onto the FMMAIN point (gradd.f:118 — after REGENT's direct small-tree DBH/ICR, GRINCR's
@@ -1784,7 +1815,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             full_prob = Float32[t.tpa[i] for i in 1:n2]
             # PPE BMPPIN: BMSDIT (end of GRINCR) and BMKILL (before GRADD) see the tripled full-PROB records
             wk2s = ins ? _wk2_trip(wk2_u, nlive) : nothing
-            spread = () -> (_dm_spread!(s; fint = fint);   # mistoe.f spread (rann! over ITRN×3)
+            spread = () -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint);   # mistoe.f spread (rann! over ITRN×3)
                             dm_misinf!(s))                 # mistoe.f:517 MISINF
             ins ? insect_gradd!(s, wk2s, fint; mistoe = spread, beetles = seam) : spread()
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
@@ -1821,7 +1852,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             rd_triple_driver!(s.root_disease, stash.nlive)               # RDTRIP: split RD per-record arrays
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]                  # tripled pre-mort PROB (= RDTREG input)
-            spread = mis_post ? (() -> (_dm_spread!(s; fint = fint); dm_misinf!(s))) : nothing   # gradd.f:96 MISTOE precedes :131 RDTREG
+            spread = mis_post ? (() -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint); dm_misinf!(s))) : nothing   # gradd.f:96 MISTOE precedes :131 RDTREG
             wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread, beetles = seam) : nothing
             ins || spread === nothing || spread()
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE
@@ -2262,6 +2293,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
         end
     end
+    dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
     s.control.cycle += Int32(1)
     return (; accretion = acc_tot / g, mortality = mort_tot / g)
 end

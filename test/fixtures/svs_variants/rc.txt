@@ -16,6 +16,7 @@ ec_none 10
 ec_simfire 10
 em_none 0
 em_simfire 0
+ie_dead 20
 ls_none 10
 ls_simfire 10
 nc_none 10

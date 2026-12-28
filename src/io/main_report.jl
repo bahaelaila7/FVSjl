@@ -23,10 +23,12 @@ mutable struct MainReport
     e::Any                                # values the keyword echo keeps for later sections
     sumrows::Vector{Any}                  # the .sum rows (SummaryRow)
     op::OpCom                             # the option processor's activity store (opcom.jl)
+    dbstk::Any                            # DbStack once a DEBUG card came (debug_trace.jl)
+    icyc::Int                             # ICYC, for the trace
 end
 const _NO_COMP = ntuple(_ -> (0f0, "---"), 4)
 MainReport(date, time) = MainReport(IOBuffer(), zeros(Int, 6), 1, 1f0, Dict{Symbol,NTuple{4,Tuple{Float32,String}}}(), nothing, Any[],
-                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}(), Any[], OpCom())
+                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}(), Any[], OpCom(), nothing, 0)
 
 @inline """
     rpt(s, format, list...)
