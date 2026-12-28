@@ -167,7 +167,7 @@ function ppe_redate!(s::StandState)
         end
     end
     s.fire === nothing || _fire_sync!(s.fire)
-    empty!(o.moved); merge!(o.moved, want)
+    filter!(((k, _),) -> o.iact[k, 4] > 0, o.moved); merge!(o.moved, want)      # a card that the report has done already keeps its place for act_card_date
     return
 end
 
@@ -175,7 +175,7 @@ end
 function act_card_date(s::StandState, code::Integer, date::Int, prm)
     o = _opcom(s); (o === nothing || isempty(o.moved)) && return date
     for (k, d) in o.moved
-        (d == date && Int(o.iact[k, 1]) == code && o.iact[k, 4] == 0) || continue
+        (d == date && Int(o.iact[k, 1]) == code && o.iact[k, 4] >= 0) || continue
         i1 = Int(o.iact[k, 2])
         (i1 <= 0 || all(j -> isequal(o.parms[i1+j-1], Float32(prm[j])), 1:min(length(prm), Int(o.iact[k, 3]) - i1 + 1))) && return Int(o.idate[k])
     end

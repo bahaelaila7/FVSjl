@@ -2739,8 +2739,23 @@ FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-8
 - **SVS without FFE.** SVOUT calls FMSFALL for the snags, whose parameters are stored only when FFE is active: SIGFPE at fmsfall.f:138.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
 
+Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.md](COMMAND_LINE.md)). Read in the source, and seen in runs only where it says so:
+
+- **Summary rows.** IOSUM has 22 values for a cycle, but PUTSTD and GETSTD see it as ROSUM(20,MAXCY1) (pg/putstd.f:734, getstd.f:722): the last rows are cut short, from about cycle 11 on.
+- **CRNMULT.** Its multipliers and DBH limits are local variables of CROWN, so a card used before the stop has no effect after it.
+- **Values that are not stored:** the site variables of PRMFROST in AK (LPERM and the others), the BUDWORM years of the regeneration model (IBWHST, NBWHST), LBIRTH and DAMSEV of the trees, ASTPAR and
+  ASBAR of the sprouts, GMULT_C and REIN_C in BC, and the change in diseased area that RDPR prints first (LYAREA).
+- **The insect models.** Nothing of them is stored; the restarted run goes on without them and says nothing.
+- **The fire model** stores whole arrays, but the places above ITRN hold what the stand in memory before has left.
+- **Restarts that stop (seen):** FVSne from its own file at stop points 4, 5 and 6 and FVSak at 4 and 6, both SIGFPE; FVSie and FVStt with some stands of the root disease model.
+- **A restart in the first cycle (seen in CS):** at stop points 1 to 4 GRINCR runs again from its top (base/grincr.f:63-68) and sets OLDFNT, the period of the measured growth, to FINT, which is by then
+  the length of the cycle. The serial correlation of growth (AUTCOR) then uses the wrong period. A stand with growth measured over 8 years and a cycle of 10 ends with 711.4 trees per acre, and with 713.4
+  when it is not stopped. It shows only where the two periods differ.
+- **Stop point 7 with dead trees in the inventory (seen):** those trees are not stored. In most variants the restart stops with SIGFPE; in CS, LS, NE, KT and ON it goes on with trees of species 0 and
+  reads and writes outside its arrays.
+
 **Divergence from stock FVS:** FVSjl stores the whole state, so the stopped and the restarted run together give what the run without a stop gives (test_cmdline.jl). Like FVS it leaves out
-the table of the example trees. The file has its own format. Upstream draft: fvs-78.
+the table of the example trees. The file has its own format; files of the Fortran FVS are neither read nor written yet. Upstream draft: fvs-78.
 
 ## base/cmdline.f, filopn.f, main.f90 — the command line (all variants; 2026-12-28, not patched)
 
@@ -2827,6 +2842,19 @@ BRIN, or without names, before a BRUST card ends the run. No FVS of today links 
 
 **Divergence from stock FVS:** FVSjl writes the line with `12F7.3` and goes on, so the other five DEBUG lines of BRIN appear too. Patch: docs/patches/livecrash_brin_debug_format.patch
 (applied by build_oracle.sh); FVSjl equals that build (test_debug_trace_extensions.jl, ie_rust_brin). Upstream draft: fvs-95.
+
+## ie/cftopk.f:80 — a snag with merchantable but no total volume (CS, LS, NE, SN; 2026-12-28, not patched)
+
+CFTOPK works out DTRUNC, the diameter where the top is lost, and the shape of the stem (AHAT, BHAT) only when the total volume TCF is above 0: "ASSUME IF TCFV = 0, THEN MCFV = 0 ALSO". The older
+volume equations of Region 8 and the Central States break that: a VOLEQNUM card with 801DVEE813 as cubic number leaves VOL(1) at 0 and sets the merchantable volume. DTRUNC is then unset, or holds
+the value of the tree before. MEASURED: CS with that card and the fire model stops with SIGFPE at cftopk.f:80, called by FMSVOL, on 6 of the 10 stands of test/fixtures/tiered/cs; without the fire
+model on none.
+
+**Divergence from stock FVS:** FVSjl takes DTRUNC as 0, so the merchantable volume stays as it is. On the six stands its whole report equals that of live with the floating-point traps off.
+Upstream draft: fvs-98.
+
+A second stop was seen once, in a synthetic SN stand: r8clkdib.f:422 (NVEL) takes the square root of a negative number for a tree with 819CLKE813 as board foot number. The twelve stands of
+test/fixtures/tiered/sn run through with it. FVSjl goes on there too.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

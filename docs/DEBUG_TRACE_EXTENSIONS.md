@@ -28,7 +28,7 @@ Notes for all tables:
 | Insects | 242 | 207 |
 | Blister rust | 110 | 110 |
 | Database output | 1 | 0 |
-| Landscape runs (PDEBUG) | 96 | 71 |
+| Landscape runs (PDEBUG) | 96 | 76 |
 | Westwide Pine Beetle | 83 | 83 |
 | All | 1351 | 1264 |
 
@@ -228,7 +228,8 @@ belongs to the base routines.
 | Routine | Statements | Remarks |
 |---|---|---|
 | BYGRPS CMADDS EVAGRP GRCEND GRSTND INSTND LDAREA MSTIME PPARPS PPCVUT PPEVMI PPINTR PPLDEV PPMAIN PPWEIG RPTWTR SCHED SNDTBS STOPRT WRTHST YIELDS | 71 | ported |
-| CHDSTH CHSTSH DSTASH ECNGET ECNPUT GETPRT GETSTD MSTRGT MSTRPT PPAUSE PPEGET PUTSTD SPARLS STASH | 25 | not ported: record numbers of the direct access files, which FVSjl does not have |
+| ECNPUT ECNGET, and the labels of PUTSTD | 5 | ported |
+| CHDSTH CHSTSH DSTASH GETPRT GETSTD MSTRGT MSTRPT PPAUSE PPEGET PUTSTD SPARLS STASH | 20 | left out by decision (2026-12-28): positions in the direct access files of the 2014 program, which FVSjl does not have |
 
 PPARPS prints 0 for the record numbers of the keyword file (ISNKEY). EVAGRP's IEVACT numbers count down from the size of the activity table, 2000 in
 2014 and 4000 today; FVSjl follows today's.

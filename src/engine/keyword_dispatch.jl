@@ -576,6 +576,7 @@ function resage!(s::StandState, cyc::Integer)
         best === nothing && return
         if best isa ScheduledActivity
             age = best.params[1]
+            bkey = (act_card_date(s, 443, bkey[1], best.params[1:1]), 0)       # IDT
         else
             filter!(a -> a !== best, c.ev_x.parms_acts)
             ctx = EventCtx(Int(cyc) + 1, Int(current_cycle_year(s)), s)
@@ -583,7 +584,9 @@ function resage!(s::StandState, cyc::Integer)
             (irc != 0 || isnan(v)) && (errgro!(s, 21); op_parms!(s, best.args, nothing); return)
             op_parms!(s, best.args, Float32[v])
             age = v
+            bkey = (act_card_date(s, 443, bkey[1], (v,)), 0)
         end
+        c.ev_x.age0 = (Int32(cyc + 1), c.age_reset_year, c.age_reset_age)
         c.age_reset_year = Int32(bkey[1])
         c.age_reset_age = unsafe_trunc(Int32, age)
     finally

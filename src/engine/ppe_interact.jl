@@ -125,7 +125,7 @@ function ppe_interact!(P::PpeRun)
         x = pop!(t.hv, :cycle)::PpeCycleTask
         put!(x.go, nothing); fetch(x.task)
         P.hv.lhvall && hvfxlb!(P, ist)
-        P.leorun ? ppe_groend!(P, t) : ppe_svs_put!(P, t)
+        P.leorun ? ppe_groend!(P, t) : (ppe_svs_put!(P, t); _tr_putstd(P, ist, t))
     end
     return
 end

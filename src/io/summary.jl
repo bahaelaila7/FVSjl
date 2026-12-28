@@ -1239,10 +1239,9 @@ columns use FVS's truncate-after-+0.5 rounding (`_dtrunc`)."""
 # TSTV1(2)/IOSUM(2): the stand age at the current cycle's start (evtstv.f:260 IAGE+IY(ICYC)−IY(1)), rebased after a
 # RESETAGE (resage.f runs after DISPLY, so the reset row itself keeps the old age).
 _summary_age(s::StandState)::Int = stand_age_at(s, cycle_year_at(s.control, Int(s.control.cycle)))
-function stand_age_at(s::StandState, yr::Integer)::Int
+function stand_age_at(s::StandState, yr::Integer, ry::Integer = s.control.age_reset_year, ra::Integer = s.control.age_reset_age)::Int
     age = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
-    ry = Int(s.control.age_reset_year)
-    (ry >= 0 && yr > ry) && (age = Int(s.control.age_reset_age) + (yr - ry))
+    (ry >= 0 && yr > ry) && (age = Int(ra) + (yr - Int(ry)))
     return age
 end
 
@@ -1305,7 +1304,10 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # and CYCLEAT-inserted boundaries make the steps vary.
     cyc = Int(s.control.cycle)
     yr = cycle_year_at(s.control, cyc)
-    age = stand_age_at(s, yr); ry = Int(s.control.age_reset_year)
+    # A landscape run stores the next row at the end of a cycle, before RESAGE (grcend.f: LDSUM (2), then RESAGE).
+    old = s.control.ev_x.age0; ppe = ppe_link(s) !== nothing && old[1] == cyc
+    ry, ra = ppe ? (Int(old[2]), Int(old[3])) : (Int(s.control.age_reset_year), Int(s.control.age_reset_age))
+    age = stand_age_at(s, yr, ry, ra)
     mcuft = vtot(:merch_cuft_vol)
     # fvs.f:253-268 / gradd.f:324-341: the biomass/carbon PCTILE totals OAGBIOCUR(7) … OFOLICARB(7) (LFIANVB in gradd;
     # fvs.f's inventory pass forms them always, but the per-tree arrays are 0 without FIAVBC).
@@ -1329,7 +1331,7 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # A RESETAGE to a NON-zero age keeps MAI on (e.g. s17_managed resets to 40 → MAI stays 62.5). Non-RESETAGE
     # runs have ry<0 ⇒ untouched (bit-exact); bare-ground (NEWSTD) has no RESETAGE ⇒ its own MAI path unchanged.
     # Only the first and the last row test AGE > 0 (`mai_zero`); evtstv.f:418 divides by a negative AGE too (after a clearcut).
-    mai = (mai_zero || (ry >= 0 && yr > ry && Int(s.control.age_reset_age) == 0)) ? 0f0 :
+    mai = (mai_zero || (ry >= 0 && yr > ry && ra == 0)) ? 0f0 :
           (age != 0 ? (met ? (Float32(mvol) + Float32(total_removed_merch)) / Float32(age) :
                             Float32(mcuft + total_removed_merch) / Float32(age)) : 0f0)
     SummaryRow(

@@ -484,7 +484,7 @@ tree was created. No-op unless an ESTAB packet is active.
 function estb_planted_height(s::StandState, a, per::Int, yr::Int, emsqr::Float32, dil::Float32;
                              pt::Int = 0, iprep::Int = 1, gentim::Float32 = NaN32)::Float32
     sp = round(Int, a.params[1])
-    pyr = act_year(s, a.year)
+    pyr = _plant_year(s, a)
     delay = pyr - yr
     gent = isnan(gentim) ? Float32(max(per - 5, 0)) : gentim
     trage = a.params[4] < 0.5f0 ? 2f0 : a.params[4]; trage > 10f0 && (trage = 10f0)
@@ -536,7 +536,7 @@ end
 function estb_plant_gentim(s::StandState, acts, k::Int, n::Int, per::Int, yr::Int)::Float32
     (n == 1 && k == 1) && return Float32(max(per - 5, 0))
     a = acts[k == 1 ? length(acts) : k - 1]
-    pyr = act_year(s, a.year)
+    pyr = _plant_year(s, a)
     nd = pyr - yr; nd < -3 && (nd = -3)
     dd = nd > per ? Float32(per) : Float32(nd)
     return (Float32(per) - dd) < 5f0 ? 0f0 : Float32(per) - dd - 5f0
@@ -1147,7 +1147,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             # (the `due` filter matches a.year == control.cycle+1) while cycle_year_at takes the 0-based cycle ⇒
             # a.year−1. Passing a.year gave the NEXT cycle's start year (DELAY=FINT ⇒ AGE clamped to 1 ⇒ ~1-ft
             # seedlings); live FVSbm_g16 gives `PLANT 2.0` output identical to the calendar `PLANT <IY(2)>`.
-            pyr    = act_year(s, a.year)
+            pyr    = _plant_year(s, a)
             delay  = pyr - Int(yr)
             trage  = a.params[4] < 0.5f0 ? 2f0 : a.params[4]; trage > 10f0 && (trage = 10f0)
             age = Float32(per) - Float32(delay) - Float32(gentim) + trage; age < 1f0 && (age = 1f0)
@@ -2032,6 +2032,9 @@ end
 
 "Resolved date of a scheduled activity (a date in 1..MAXCYC is a cycle number ⇒ IY(date), OPEXPN)."
 _prep_date(s::StandState, a) = act_year(s, a.year)
+# IPYEAR of a PLANT or NATURAL card (strp|estb/estab.f, OPGET), from which DELAY is counted: the card's date, also in a part of a split stand
+# that finds the card a cycle early (then DELAY is the length of the cycle or more).
+_plant_year(s::StandState, a) = act_card_date(s, Int(a.icflag), Int(act_year(s, a.year)), a.params)
 
 # OPFIND(1,IACTK) in cycle `icyc`: the PENDING activities (IACT(,4)=0 ⇒ no est.tally_status entry) of code `code` that
 # OPCYCL assigns to that cycle, in IOPSRT order (date, then input order). Returns their schedule indices.

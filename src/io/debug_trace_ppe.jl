@@ -1,8 +1,26 @@
 # =============================================================================
 # debug_trace_ppe.jl — the trace of the landscape extension's DEBUG card (PDEBUG; ppbase/*.f). Not here: the lines about the records of
-# FVS's direct access files (GETSTD, PUTSTD, STASH, DSTASH, CHDSTH, CHSTSH, ECNGET, ECNPUT, MSTRPT, MSTRGT, SPARLS, PPAUSE, PPEGET, GETPRT),
-# which FVSjl does not have.
+# FVS's direct access files (GETSTD, PUTSTD, STASH, DSTASH, CHDSTH, CHSTSH, MSTRPT, MSTRGT, SPARLS, PPAUSE, PPEGET, GETPRT), which FVSjl does
+# not have (left out by the user's decision of 2026-12-28).
 # =============================================================================
+
+# Where the program of 2014 stores a stand or reads it back: putstd.f:161, ecnput.f:33, :50, ecnget.f:33, :50 (ECON's counts of cards)
+function _tr_putstd(P, i::Int, s::StandState, icyc::Int)
+    P.pdebug || return
+    c = s.control; lab = _ppe_lab(c.stand_labels)
+    c.lbsets && !isempty(lab) && pw(P, "(' IN PUTSTD: ','SLSET=',A)", lab)
+    _tr_econ(P, i, s, icyc, "ECNPUT")
+    return
+end
+function _tr_econ(P, i::Int, s::StandState, icyc::Int, name::String)
+    pw(P, "(/' IN ',A,': ISTND,ICYC=',I7,I4)", name, i, icyc)
+    e = s.econ === nothing ? nothing : s.econ.calc
+    pw(P, "(' IN ',A,': INTS=',I7,51I8)", name, e === nothing ? [0, 0, 9999, 0, 0, 0, 0, 0, 0] :
+       Int[length(e.ann_cost), length(e.ann_rev), abs(e.econ_start_year), length(e.fix_hrv), length(e.fix_pct), e.pct_min_units, length(e.plant),
+           length(e.var_hrv), length(e.var_pct)])
+    return
+end
+_tr_putstd(P, i::Int, t) = _tr_putstd(P, i, t.s, t.icyc)
 
 # ppweig.f:40-53
 function _tr_ppweig(P, i::Int, w::Float32)

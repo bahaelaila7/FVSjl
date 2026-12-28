@@ -271,6 +271,7 @@ function hvaloc!(P::PpeRun)
                 ext && ppe_hvproj!(P, t, s, 1)
             end
         end
+        P.pdebug && _tr_econ(P, ist, t.s, t.icyc, "ECNGET")                    # the stand is read again (hvaloc.f:245)
         mem = _ppe_hvhrv1!(P, t, hs, mem)
     end
     P.lptst1 = true
@@ -311,6 +312,7 @@ function _ppe_hvhrv1!(P::PpeRun, t::PpeStand, hs::PpeHvStand, mem)
             continue
         end
         iapply == h.iunlab[q] && continue
+        (iapply > 0 && P.pdebug) && _tr_econ(P, P.istnd, t.s, t.icyc, "ECNGET")     # and for each further policy (hvhrv1.f:98)
         iapply = h.iunlab[q]
         lab = _ppe_slset(t)
         for k in 1:nx; h.iunlab[k] == iapply || (lab = _ppe_lbrnls(lab, isempty(h.plab[k]) ? String[] : [_plab2(h, k)])); end
@@ -532,7 +534,7 @@ function hvreps!(P::PpeRun, t0::PpeStand)
                     if irp4 > 1                                          # 180: the part that is not selected
                         t.brchwt *= 1f0 - h.hvpart[k]
                         v[1:nx] .= 0; v[k] = 2
-                        _ppe_setlab!(t, copy(_ppe_slset(P.st[i4])))
+                        _ppe_setlab!(t, copy(_ppe_slset(P.st[i4]))); ist == ist0 || _tr_putstd(P, ist, t)
                         skip = true; last = 0                            # GOTO 220
                         break
                     end
@@ -549,7 +551,7 @@ function hvreps!(P::PpeRun, t0::PpeStand)
                 end
                 lab = copy(lab0)
                 for g in gone; lab = _ppe_lbrnls(lab, [_plab2(h, g)]); end
-                _ppe_setlab!(t, lab)
+                _ppe_setlab!(t, lab); ist == ist0 || _tr_putstd(P, ist, t)
                 itr == 4 || (skip = true; break)                         # GOTO 200
                 t.brchwt *= h.hvpart[k]
                 v[1:nx] .= 0; v[k] = 3

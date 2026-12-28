@@ -820,7 +820,7 @@ function _wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32}
     due(d) = dfb_activity_due((trunc(Int, d),), s); year(d) = act_year(s, trunc(Int, d))
     empty!(c.sprays)
     for d in sort(filter(d -> due(d[1]), c.sprayw); by = d -> year(d[1]), alg = MergeSort)
-        push!(c.sprays, (year(d[1]), trunc(Int, d[2]), d[3]))
+        push!(c.sprays, (act_card_date(s, 2157, Int(year(d[1])), d[2:3]), trunc(Int, d[2]), d[3]))      # ISPYR = IDT
     end
     lprbin = false
     for d in sort(filter(d -> due(d[1]), w.setprb); by = d -> year(d[1]), alg = MergeSort)      # SETPRBIO
