@@ -973,6 +973,18 @@ function _oc_with_pre_dims(f, s::StandState; keep_crown_bypass::Bool = false)
     end
 end
 
+# PROB at SVMORT. The survivors plus the mortality can be an ULP off PROB, so where the cycle's own PROB (TRIPLE's shares of it)
+# is that number, take it; after a fire or a deletion of records the sum stands.
+function _svmort_prob(t, old_tpa::Vector{Float32}, tripled::Bool)::Vector{Float32}
+    p = Float32[t.tpa[i] + t.mort_pa[i] for i in 1:t.n]; n = tripled ? t.n ÷ 3 : t.n
+    length(old_tpa) == n && (!tripled || t.n == 3n) || return p
+    set(k, x) = abs(p[k] - x) <= 1f-6 * x && (p[k] = x)
+    for i in 1:n
+        tripled ? (set(i, old_tpa[i] * 0.60f0); set(n + 2i - 1, old_tpa[i] * 0.25f0); set(n + 2i, old_tpa[i] * 0.15f0)) : set(i, old_tpa[i])
+    end
+    return p
+end
+
 function _ffe_fmmain_fmprob!(s::StandState, old_tpa::Vector{Float32}, nlive::Int, tripled::Bool)
     (s.fire === nothing || !s.fire.active) && return nothing
     fp = s.trees.fm_prob
@@ -2097,7 +2109,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.
     dbg_sec!(s, :svmort)
-    (s.svs isa SVSState || dbg_any(s)) && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s)), s)
+    (s.svs isa SVSState || dbg_any(s)) && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s); prob = _svmort_prob(t, old_tpa, stash !== nothing)), s)
     # Per-record cycle-start CFV (tripled records inherit the originals' cycle-0 vol).
     n = t.n
     old_cfv2 = Float32[t.cuft_vol[i] for i in 1:n]
@@ -2629,7 +2641,7 @@ function run_keyfile(keypath::AbstractString;
                    (isempty(keypath) ? "svs" :
                     joinpath(dirname(keypath), first(splitext(basename(keypath))))) :
                    s.control.svs_keystem
-            svs_start!(s, stem; nimage0 = svs_nimage[], new_index = !svs_index_open[])
+            _tr_late(() -> svs_start!(s, stem; nimage0 = svs_nimage[], new_index = !svs_index_open[]), s, :tr_svstart)
             svs_index_open[] = true
         end
         sid = strip(s.plot.stand_id)

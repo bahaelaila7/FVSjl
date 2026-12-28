@@ -1228,7 +1228,7 @@ function _svrmov!(s::StandState, sv::SVSState, prob::Vector{Float32}, remove::Ve
         isi = sv.is2f[k]
         # svrmov.f:508 asks NTORMV(IS2F) of every object: IS2F of a snag is its slot, not a record
         (tr && 0 < isi <= itrn && ntormv[isi] > 0) &&
-            rptl(s, "REMOVE(", isi, ")=", remove[isi], " DBH=", t.dbh[isi], " ISP=", Int(t.species[isi]), "NTORMV(", isi, ")=", ntormv[isi], "TOTAL REMOVED=", length(isnadd))
+            rptl(s, "REMOVE(", isi, ")=", (iswtch == 4 ? get(_mrep(s).e, :tr_wk3, remove) : remove)[isi], " DBH=", t.dbh[isi], " ISP=", Int(t.species[isi]), "NTORMV(", isi, ")=", ntormv[isi], "TOTAL REMOVED=", length(isnadd))
         (sv.iobjtp[k] == 1 && 0 < isi <= itrn && ntormv[isi] > 0) || continue
         if iswtch == 4
             sc = score[isi]
@@ -1850,6 +1850,7 @@ function svs_svcuts!(s::StandState)
     length(sv.ctcrwn) < n && svs_cut_record!(s, 1, 0f0)                  # size the pools
     yr = Int(current_cycle_year(s))
     prob = Float32[t.tpa[i] for i in 1:n]
+    wk3 = s.control.ev_wk3; dbg_any(s) && length(wk3) >= n && (_mrep(s).e[:tr_wk3] = wk3)      # REMOVE, which only the trace reads
     _svrmov!(s, sv, prob, zeros(Float32, n), 4, yr)                      # svcuts.f:48
     _svout!(s, sv, yr, 2, "Post cutting"; icyc = Int(s.control.cycle) + 1)   # :52
     ivac = count(i -> t.tpa[i] <= 0f0, 1:n)                              # IND2(I) < 0 ⇔ the cut zeroed PROB (cuts.f:1601-1640)

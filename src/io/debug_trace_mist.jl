@@ -10,13 +10,14 @@ _tr_mis(s)::Bool = dbg_any(s) && _dm_report_variant(s.variant)       # the varia
 # misin.f:120 and :578
 function _tr_misin(s, enter::Bool)
     (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
-    enter ? rpt(s, "(' Begin MISIN: Cycle, ITYPE = ',I5,A)", 0, "\x03"^5) : rpt(s, "('End MISIN: Cycle = ',I5)", 0)
+    enter ? rpt(s, "(' Begin MISIN: Cycle, ITYPE = ',I5,A)", 0, "\x03"^5) :
+        rpt(s, s.variant isa BritishColumbia ? "(' End MISIN: Cycle = ',I5)" : "('End MISIN: Cycle = ',I5)", 0)
 end
-# ITYPE of that line: HABTYP has set it from the stand record that came before the card; here it is known after SITSET
+# ITYPE of that line: HABTYP has set it from the stand record that came before the card; here it is known after SITSET (BC: 4 of grinit.f, BECSET comes later)
 function _tr_misin_itype(s)
     m = _mrep(s); (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
     v = s.variant; p = s.plot
-    k = v isa CentralIdaho ? ci_itype(p, false) : v isa BlueMountains ? bm_cur_itype(p) : cur_itype(p)
+    k = v isa BritishColumbia ? 4 : v isa CentralIdaho ? ci_itype(p, false) : v isa BlueMountains ? bm_cur_itype(p) : cur_itype(p)
     o = m.sec === nothing ? m.out : m.sec.base
     x = replace(String(take!(o)), "\x03"^5 => lpad(k, 5)); write(o, x)
     return

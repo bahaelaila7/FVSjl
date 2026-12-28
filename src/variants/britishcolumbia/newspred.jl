@@ -988,6 +988,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     fill!(ms.newspr, 0f0); fill!(ms.newint, 0f0) # zero the spread/intensification accumulators
     ptr, index = dm_finf(s)                      # DMFINF → per-(species,DMR) pointer/index
     isct, ind1 = dm_species_index(species, n)    # ISCT/IND1 species grouping
+    dbg_any(s) && (o = _ind1_order(s); length(o) == n && copyto!(ind1, o))      # the trace follows IND1; no result depends on it
     totd = 0f0; @inbounds for i in 1:n; totd += prob[i]; end
     nbc = [dm_nb(m, totd, ms.dmclmp)[1] for m in 1:DM_MXTHRX]   # DMNB neighbour CDF vector per ring
 
