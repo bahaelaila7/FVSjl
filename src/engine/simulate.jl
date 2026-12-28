@@ -1289,6 +1289,9 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                      fuel_period::Union{Nothing,Real} = nothing,
                      wwpb_barrier::Union{Nothing,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
+    dbg_icyc!(s, s.control.cycle + 1)                                                       # ICYC=ICYC+1 (fvs.f)
+    dbg(s, "MAIN") && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", dbg_icyc(s))            # fvs.f:384
+    dbg(s, "TREGRO") && rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", dbg_icyc(s), 0)  # tregro.f:37
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
     # (IND1-seeded RDPSRT, see bm_cratet_ind!), not a fresh gradd.f:186-style sort; a thin re-sorts (cuts.f:302).
@@ -2262,6 +2265,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
         end
     end
+    dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
     s.control.cycle += Int32(1)
     return (; accretion = acc_tot / g, mortality = mort_tot / g)
 end

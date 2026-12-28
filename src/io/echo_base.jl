@@ -215,7 +215,7 @@ end
 _ech!("ENDFILE") do c                                                    # opt 65
     c(1410, c.kw, c.a[1] >= 1f0 ? _ifx(c.a[1]) : Int(get(_mrep(c.s).e, :josum1, 4)))
 end
-_ech!(c -> (c.kw == "NODEBUG " && delete!(_mrep(c.s).e, :debug); c(9999, c.kw)), "NODEBUG", "NOTRIPLE")   # opts 51, 53
+_ech!(c -> (c.kw == "NODEBUG " && kw_nodebug!(c.s); c(9999, c.kw)), "NODEBUG", "NOTRIPLE")   # opts 51, 53
 _ech!("THINAUTO") do c                                                   # opt 23
     k = c.s.control; pr = (_dflt(c, 2, k.auto_min), _dflt(c, 3, k.auto_max), _dflt(c, 4, k.cut_eff))
     _new!(c, 222, pr); c(3310, c.kw, c.idt, pr)
@@ -776,21 +776,6 @@ function _parms_code(kw::AbstractString)::Int
     haskey(_PARMS_CODE, kw) && return _PARMS_CODE[kw]
     x = _parms_spec(kw)[2]
     return x isa Integer ? Int(x) : x isa Tuple ? Int(x[2]) : 0
-end
-
-# opt 20: the debug requests themselves (DBPRSE, base/dbprse.f) switch nothing on here
-function _kw_debug!(s, rec, kr)
-    k = Int(_ifx(rec.values[1])); (k < 0 || k > MAXCYC) && (k = 0)
-    k == 0 ? ke(s, 3010, _a8(rec.name)) : ke(s, 3020, _a8(rec.name), k)
-    e = _mrep(s) === nothing ? Dict{Symbol,Any}() : _mrep(s).e
-    rec.present[2] || (k == 0 && (e[:debug] = true); return)                # DBCHK (DEBUG,'INITRE',6,0)
-    while true
-        eof(kr.io) && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)
-        r = rstrip(first(read_raw_line!(kr), 250))
-        rpt(s, "(T13,A)", isempty(r) ? " " : r)
-        k == 0 && "INITRE" in split(uppercase(r)) && (e[:debug] = true)
-        any(t -> startswith(t, '&'), split(r)) || return
-    end
 end
 
 # ── OPTIONS SELECTED BY DEFAULT: PROCESS after its FVS08 (initre.f:255-553) ─────────────────────────────────────
