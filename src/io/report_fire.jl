@@ -275,10 +275,12 @@ FOFEM's message goes to the main output instead. The crown loads (TCLOAD) only e
 """
 function fm_soilheat!(s, year::Int, mois::Matrix{Float32}, burnseas::Int, crburn::Float32)
     p = _fm_soil_input(s, mois, crburn)
+    rpt_on(s) || (first(fm_fofem(p)) == "" || rcdset!(s, 2); return)          # without the report FOFEM's message still sets the exit status
     _tr_fmsoilheat(s, year, burnseas, p)
     msg, tmp, d60, d275 = fm_fofem(p)
     gen_id!(s, :soil)
     if msg != ""
+        rcdset!(s, 2)                                      # fmsoilheat.f:245
         # fofem_msg is an array of single characters: FORMAT (/' ******** ERROR: …:', A) starts over for each of them
         for ch in msg; print(_mrep(s).out, "\n ******** ERROR: FMSOILHEAT MESSAGE TEXT:", ch, "\n"); end
         return

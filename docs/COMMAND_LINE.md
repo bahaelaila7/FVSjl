@@ -43,6 +43,8 @@ Ten times the severity of the worst message, 0 to 50, with `STOP 20` or the like
 the status is 0 when a keyword or restart file cannot be opened (the message is on the terminal), and a restarted run counts only its own messages. A file that is not a
 restart file of this FVSjl gives 20. An unreadable `--stoppoint` gives 2.
 
+FOFEM's error in the soil heating of a fire is a message of severity 2 as well: the run goes on and ends with 20 (fire/vbase/fmsoilheat.f:245).
+
 ## Stop points
 
 | Code | The run stops |
