@@ -12,6 +12,8 @@ julia --project bin/fvsjl-run.jl --variant IE --keywordfile=stand.key       # th
 `bin/fvsjl-run.jl` takes FVS's arguments and its own (`stand.key --variant IE --output csv -o out.csv`, `--landscape`; [TOOLS.md](TOOLS.md)). With one of FVS's
 arguments, or with nothing but the variant, it is the program FVS. A `.yaml` file works as the keyword file too.
 
+Every start of the program compiles code before the first stand runs, which takes much longer than the stand itself. Put many stands in one keyword file, or run them from Julia.
+
 ## Arguments
 
 | Argument | Meaning |
