@@ -712,7 +712,13 @@ function ppe_master_cycle!(P::PpeRun)
         ist = P.istnd = P.isnsrt[k]; t = P.st[ist]
         P.pdebug && (_tr_ppmain55(P, k); pw(P, "(/' IN MAIN, CALLING GETSTD, CISNUM(',I6,')= ',A11)", ist, t.cisn))
         ppe_getstd!(P, t)
-        P.hv.lhvall && hvreps!(P, t)
+        if P.hv.lhvall
+            v4 = t.s.control.ev_x.tstv4; old = get(v4, 9, nothing)
+            hvreps!(P, t)
+            # A stand split off in this master cycle was stored behind its event (PPEVMI), so HVREPS finds IHVSTA=1 and undefines SELECTED only for
+            # what comes later. Here it repeats the cycle: SELECTED keeps its value up to that event (ppevmi! sets the new one).
+            t.replay === nothing || (t.hv[:selected] = get(v4, 9, nothing); old === nothing ? delete!(v4, 9) : (v4[9] = old))
+        end
         ppe_oprdat!(P, t)
         ppe_mode!(P, t)                                                  # PPINTR
         P.pdebug && pw(P, "(' IN PPINTR: ISTND,IPMODI= ',2I5)", ist, t.ipmode)

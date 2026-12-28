@@ -268,6 +268,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # pre-fire total live TPA by FVS_Mortality DBH class (LOWDBH bins, 7 non-cumulative classes), both the
     # stand aggregate (the ALL row) and PER-SPECIES (FVS_Mortality emits one row per species + an ALL row).
     totcls = zeros(Float32, 7); clskil = zeros(Float32, 7)
+    ck_fire = zeros(Float32, s.trees.n)
     sp_tot = Dict{Int,Vector{Float32}}(); sp_kil = Dict{Int,Vector{Float32}}()
     sp_bak = Dict{Int,Float32}(); sp_vol = Dict{Int,Float32}()
     @inbounds for i in 1:t.n
@@ -351,7 +352,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             curkil = pmort * t.tpa[i]
             (mk && crfrac > 0f0) && (curkil += crfrac * (t.tpa[i] - curkil))  # crown-fire share (fmeff.f:543 MKODE≠0 .AND. LPSBURN)
             fmprob0 = t.tpa[i]                                        # FMPROB(I) before the kill (fmeff.f:487)
-            fs.firkil[i] += curkil                                 # FIRKIL(I) = FIRKIL(I) + CURKIL(I) (fmeff.f:546)
+            ck_fire[i] = curkil; fs.firkil[i] += curkil            # FIRKIL(I) = FIRKIL(I) + CURKIL(I) (fmeff.f:546)
             t.tpa[i] -= curkil
             t.tpa[i] < 0f0 && (t.tpa[i] = 0f0)
             # Fire-killed sprouting trees feed the ESUCKR stump-sprout pool exactly as cutting does: FVS
@@ -456,14 +457,14 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # (before the class test), the class tallies CLSKIL += CURKIL and TOTCLS += CURKIL + FMPROB (the post-kill FMPROB,
     # not the pre-fire PROB), then the ALL row's BA/volume = Σ over species of TOTBAK/TOTVOLK. (AK Total_class2
     # 325.944397 live vs 325.944366 via PROB.)
-    if length(fs.firkil) >= t.n
+    if length(ck_fire) >= t.n                                      # CURKIL is this fire's kill alone (FIRKIL adds the pile burn's)
         fill!(totcls, 0f0); fill!(clskil, 0f0)
         for v in values(sp_tot); fill!(v, 0f0); end
         for v in values(sp_kil); fill!(v, 0f0); end
         totbak = zeros(Float32, MAXSP); totvolk = zeros(Float32, MAXSP)
         @inbounds for i in 1:t.n
             sp = Int(t.species[i]); sp > 0 || continue
-            ck = fs.firkil[i]; d = t.dbh[i]
+            ck = ck_fire[i]; d = t.dbh[i]
             totbak[sp] = totbak[sp] + (ck * d * d * 0.005454154f0)
             totvolk[sp] = totvolk[sp] + (ck * (_fm_volkill_merch(s.variant) ? t.merch_cuft_vol[i] : t.cuft_vol[i]))
             c = _fm_mort_class(fs.user.lowdbh, d); c >= 1 || continue

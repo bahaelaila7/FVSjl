@@ -414,7 +414,7 @@ STOP
 | `ENDFILE` | (1) unit, default the summary file: ends the file. |
 | `ECHO` / `NOECHO` | The keywords are listed in the text report (default) / are not. |
 | `NOSUM` | No summary table in the text report. |
-| `SCREEN` / `NOSCREEN` | Prints the summary table while the run goes on, (1) = unit / does not. No effect on results. |
+| `SCREEN` / `NOSCREEN` | Prints the summary table while the run goes on, (1) = unit / does not. No effect on results. On the terminal (unit 6, the default) it appears when FVSjl runs as the program FVS ([COMMAND_LINE.md](COMMAND_LINE.md)). |
 | `DELOTAB` | (1) table to leave out of the text report: 1 stand composition, 2 sample trees, 3 summary, 4 activity schedule; blank = all of them. |
 | `SVS` | Writes files for the Stand Visualization System. (1) plot shape: 0 square, 1 subdivided square (default), 2 round, 3 subdivided circle; (2) resolution of the ground file, default 100, 0 = none; (3) 1 = range poles; (4) 1 = subplot boundaries; (5) color of the ground, default 2, negative = uniform; (6) 1 = metric; (7) any value = run the model without writing files. |
 | `ANIN`, `RRIN` | Old root disease models. FVS prints that they are obsolete and goes on; use [`RDIN`](#western-root-disease-rdin). |
@@ -3550,10 +3550,10 @@ END
 
 > **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs them. For `DFTM` and the
 > options `POPDYN` (MPB), `GENDEFOL` and `SETPRBIO` (WSBW) the FVS code has faults, and FVSjl follows FVS with those repaired; see "Insect
-> models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). `BMIN` is rejected with FVS11 outside landscape runs.
+> models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). `BMIN` is rejected with FVS11 outside landscape runs; a landscape can be a single stand.
 >
-> **Where.** Only in the variants FVS once linked the model for: `DFB` in BM CI EC IE PN TT UT (BC), `MPB` in BM CI CR EC EM IE KT SO TT UT, `WSBW` in
-> BM CI EC EM SO TT (BC), `DFTM` in BM EC EM IE SO TT UT, `BRUST` in CR IE SO. In every other variant the block gives FVS11 (`WSBW`: no message) and does nothing, as in stock FVS.
+> **Where.** In the variants FVS once linked the model for, and in CR and KT where it has the data: `DFB` in BM CI CR EC IE KT PN TT UT (BC), `MPB` in BM CI CR EC EM IE KT SO TT UT, `WSBW` in
+> BM CI EC EM KT SO TT (BC), `DFTM` in BM EC EM IE KT SO TT UT, `BRUST` in CR IE KT SO. In every other variant the block gives FVS11 (`WSBW`: no message) and does nothing, as in stock FVS.
 
 FVS ships three western insect event-extensions that FVSjl ports as **supervisory keyword
 blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
@@ -5173,8 +5173,7 @@ END
     - TREEOUT: {}
     - END: {}
 ```
-*Opens the WWPB block and schedules the main + tree reports — parsed faithfully
-but without effect in a single-stand run.*
+*Opens the WWPB block and schedules the main and tree reports. An ordinary run rejects the block; a landscape run, also one of a single stand, fills the tables.*
 
 #### NEWSPRED
 **What it does:** Switches the BC dwarf-mistletoe extension to the **NISI**
@@ -5892,7 +5891,7 @@ from `PPE_MoreActivities.txt`. Both programs must be on the search path; they ru
 
 | Keyword | Fields and effect |
 |---|---|
-| `BMPPIN` … `END` | The Westwide Pine Beetle for all stands (BM, CA, CR, NC, IE, SO, WC; error 11 elsewhere). In such a run the `BMIN` block of a stand is accepted and gives the tables `.bmm`, `.bmt`, `.bmb`, `.bmv` or the DATABASE tables `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL`. |
+| `BMPPIN` … `END` | The Westwide Pine Beetle for all stands (BM, CA, CR, NC, IE, KT, SO, WC; error 11 elsewhere). In such a run the `BMIN` block of a stand is accepted and gives the tables `.bmm`, `.bmt`, `.bmb`, `.bmv` or the DATABASE tables `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL`. |
 | `WSBWALL` | Prints that the option is not available. It never was. |
 
 **The run itself**

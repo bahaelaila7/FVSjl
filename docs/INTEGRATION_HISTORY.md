@@ -65,8 +65,8 @@ and the tiered check of 12 variants (IE CR NE BC SO WC BM CA KT EM CI ON) were r
 | Several stands in one keyfile | each stand is read after the previous one has run, so SQLOUT, event-monitor values and FVS_Cases follow live's order |
 | Landscape (PPE/WWPB) | PPE master runner, WWPB routines and stand lists |
 
-Two groups of volume equations stop FVSjl with an error, because live FVS has no defined answer for them: JB2 (live accepts the card
-and crashes at the first tree) and the two Honer maple numbers (live reads outside a table).
+Two groups of volume equations stopped FVSjl with an error until 2026-12-28, because live FVS has no defined answer for them: JB2 (live accepts the card
+and crashes at the first tree) and the two Honer maple numbers (live reads outside a table). They now give the volumes of a repaired build.
 
 Where FVSjl completes a run that stock FVS cannot (crashes and endless loops), the difference is listed in
 [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) under "Divergence from stock FVS".

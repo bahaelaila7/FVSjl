@@ -226,7 +226,10 @@ function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
         ch = popfirst!(t.todo)::PpeChoice
         isempty(t.todo) && _ppe_unmute!(P, t, ch.genid)
         apply!(s, ch); push!(t.done_ev, ch)
-        isempty(t.todo) && (l.after = ph; _ppe_flush_reports!(P, s; print = false))
+        if isempty(t.todo)
+            if haskey(t.hv, :selected); v = pop!(t.hv, :selected); v === nothing ? delete!(c.ev_x.tstv4, 9) : (c.ev_x.tstv4[9] = v); end
+            l.after = ph; _ppe_flush_reports!(P, s; print = false)
+        end
         return
     end
     rest = String[]

@@ -469,7 +469,12 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     @inbounds for act in acts
         if act.icflag == Int32(200)        # MINHARV (cuts.f:400): set the harvest-minimum thresholds
             cc.ba_min = act.params[1]; cc.tcf_min = act.params[2]; cc.cf_min = act.params[3]
-            cc.scf_min = act.params[4]; cc.bf_min = act.params[5]
+            if s.variant isa Union{Southern,CentralStates,LakeStates,Northeast} || cc.fia_nvb      # SCFMIN stays 0 elsewhere
+                cc.scf_min = act.params[4]
+            elseif act.params[4] > 0f0
+                errgro!(s, 53)
+            end
+            cc.bf_min = act.params[5]
         end
     end
     # ECON PRETEND (cuts.f:381 GETISPRETENDACTIVE): the trial thin is VALUED but never performed.
