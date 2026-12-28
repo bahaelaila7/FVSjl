@@ -628,11 +628,9 @@ function cover_grincr!(cv::CoverState, s::StandState)
     icyc = Int(s.control.cycle) + 1
     cv.grincr_cyc == icyc && return cv                  # the .sum driver runs CUTS ahead of grow_cycle!
     cv.grincr_cyc = icyc
-    t = s.trees; tp = 0.0f0; vol = 0.0f0
-    @inbounds for i in 1:t.n
-        tp += t.tpa[i]; vol += t.tpa[i]*t.cuft_vol[i]
-    end
-    cv.oldtpa = tp; cv.ocvcur = vol; cv.ormsqd = s.plot.qmd; cv.lfire = false
+    t = s.trees; vol = 0.0f0
+    @inbounds for i in 1:t.n; vol += t.tpa[i]*t.cuft_vol[i]; end
+    cv.oldtpa = stand_tprob(s); cv.ocvcur = vol; cv.ormsqd = s.plot.qmd; cv.lfire = false
     return cv
 end
 
@@ -726,6 +724,7 @@ function cover_cvbrow!(cv::CoverState, s::StandState, ba::Float32, relden::Float
             lstart && cvbcal!(cal, cyc.sh, cyc.pbcv, cyc.pb, cyc.htindx, cyc.totlcv, dbg(s, "CVBCAL") ? s : nothing)
             cyc = _cvbcal_apply(cal, cyc)
         end
+        dbg_any(s) && _tr_cvbrow_end(s, cyc, cal.lcalib)
         cv.shrubs = (cyc, sbmass, twigs)
     end
     lsage && (cv.sage -= 3.0f0)
@@ -750,8 +749,7 @@ function cover_cvcnop!(cv::CoverState, s::StandState, fint::Real; lthin::Bool = 
              _cover_crwdth(s, Int(t.species[i]), t.dbh[i], t.height[i], Int(t.crown_pct[i]), ba)
     trc && rpt(s, "('**CALLING CVCW, CYCLE =',I2)", ic)
     crarea = _cover_crarea!(cv, s, cw_)
-    tprob = 0.0f0
-    @inbounds for i in 1:itrn; tprob += t.tpa[i]; end
+    tprob = stand_tprob(s)                                      # TPROB of the DENSE before
     # cvshap.f:348 / cvcbms.f:282-285
     tpa_s = lthin ? cv.oldtpa : tprob
     old = lthin || cv.lfire

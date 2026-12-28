@@ -267,6 +267,7 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     cheapo_vols!(s, :start)
     dbg_any(s) && _tr_fmsalv(s)                             # cuts.f:386, called in every run
     rem = _cuts!(s; fint = fint)
+    dbg_any(s) && _tr_miscpf(s)                             # cuts.f:423, for a CUTS without a due activity
     mr_op_autos!(s)
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs

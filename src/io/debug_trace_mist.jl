@@ -10,7 +10,16 @@ _tr_mis(s)::Bool = dbg_any(s) && _dm_report_variant(s.variant)       # the varia
 # misin.f:120 and :578
 function _tr_misin(s, enter::Bool)
     (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
-    enter ? rpt(s, "(' Begin MISIN: Cycle, ITYPE = ',I5,I5)", 0, cur_itype(s.plot)) : rpt(s, "('End MISIN: Cycle = ',I5)", 0)
+    enter ? rpt(s, "(' Begin MISIN: Cycle, ITYPE = ',I5,A)", 0, "\x03"^5) : rpt(s, "('End MISIN: Cycle = ',I5)", 0)
+end
+# ITYPE of that line: HABTYP has set it from the stand record that came before the card; here it is known after SITSET
+function _tr_misin_itype(s)
+    m = _mrep(s); (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
+    v = s.variant; p = s.plot
+    k = v isa CentralIdaho ? ci_itype(p, false) : v isa BlueMountains ? bm_cur_itype(p) : cur_itype(p)
+    o = m.sec === nothing ? m.out : m.sec.base
+    x = replace(String(take!(o)), "\x03"^5 => lpad(k, 5)); write(o, x)
+    return
 end
 
 # DAMPRO (base/dampro.f) at PROCESS, before NOTRE: MISDAM, then RDDAM, for the live and then the dead records
@@ -48,6 +57,8 @@ end
 # miscpf.f, from CUTS (cuts.f:423)
 function _tr_miscpf(s)
     (_tr_mis(s) && dbg(s, "MISCPF")) || return
+    e = _mrep(s).e; get(e, :tr_miscpf, -1) == dbg_icyc(s) && return
+    e[:tr_miscpf] = dbg_icyc(s)
     rpt(s, "(' Begin MISCPF: Cycle = ',I5)", dbg_icyc(s))
     rpt(s, "(' Species/DMR ', 6I10)", 1:6)
     p = s.control.prfmst
@@ -63,13 +74,24 @@ function _tr_misdgf(s, i::Int, m::Float32)
     rpt(s, "(' Begin MISDGF: Cycle = ',I5)", ic)
     rpt(s, "(' End MISDGF: Cycle, Tree record, IMIST, SPC, MISDGF = ',I5,I7,I3,I5,F6.2)", ic, i, t.dmr[i], t.species[i], m)
 end
-# mishgf.f, for each record in HTGF. MISCYC(2,ICYC) is false at the first call of a cycle only.
+# mishgf.f, for each record in HTGF. MISCYC(2,ICYC) is false at the first call of a cycle only. With HTGF traced too its
+# loop follows IND1 and the lines go out at once; else they are kept and written in that order (`_tr_mishgf_end`).
 function _tr_mishgf(s, i::Int, m::Float32)
     (_tr_mis(s) && dbg(s, "MISHGF")) || return
+    dbg(s, "HTGF") ? _tr_mishgf1(s, i, m) : push!(get!(() -> Tuple{Int,Float32}[], _mrep(s).e, :tr_mishgf_l)::Vector{Tuple{Int,Float32}}, (i, m))
+    return
+end
+function _tr_mishgf1(s, i::Int, m::Float32)
     ic = dbg_icyc(s); t = s.trees; e = _mrep(s).e
     rpt(s, "(' Begin MISHGF: Cycle = ',I5,' MISCYC = ',L)", ic, get(e, :tr_mishgf, -1) == ic); e[:tr_mishgf] = ic
     rpt(s, "(' End MISHGF: Cycle, Tree record, IMIST, SPC, MISHGF = ',I5,I7,I3,I5,F6.2)", ic, i, t.dmr[i], t.species[i], m)
 end
+function _tr_mishgf_end(s)
+    l = pop!(_mrep(s).e, :tr_mishgf_l, nothing); l === nothing && return
+    r = invperm_(_ind1_order(s), Int(s.trees.n))
+    for (i, m) in sort!(l::Vector{Tuple{Int,Float32}}; by = x -> r[x[1]]); _tr_mishgf1(s, i, m); end
+end
+invperm_(o, n::Int) = (r = zeros(Int, n); for (k, i) in enumerate(o); r[i] = k; end; r)
 
 # mistoe.f: first line, and all that follows the spread (MISINF is `f`; MISMRT if some species has mistletoe; last line)
 _tr_mistoe(s) = _tr_mis(s) && dbg(s, "MISTOE") ? tr_sec(() -> rpt(s, "(' Begin MISTOE: Cycle = ',I5)", dbg_icyc(s)), s, :mistoe) : nothing

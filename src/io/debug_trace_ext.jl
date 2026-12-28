@@ -83,6 +83,19 @@ function tr_release!(s)
     tr_sec(() -> print(m.out, pop!(m.e, :tr_later)::String), s, :fmmain)
     return
 end
+# Text of a step that FVSjl runs after the cycle's text is out: `tr_slot!` marks its place, `tr_fill!` puts it there.
+const _TR_SLOT = "\x04\x04"
+tr_slot!(s, k::Symbol) = tr_sec(() -> print(_mrep(s).out, _TR_SLOT), s, k)
+function tr_fill!(f, s)
+    dbg_any(s) || return f()
+    m = _mrep(s); out = m.out; m.out = IOBuffer()
+    try
+        return f()
+    finally
+        x = String(take!(m.out)); m.out = out; b = String(take!(out)); r = findlast(_TR_SLOT, b)
+        r === nothing ? print(out, b, x) : print(out, SubString(b, 1, prevind(b, first(r))), x, SubString(b, last(r) + 1))
+    end
+end
 # Within a replay: run `f`, a step that belongs to another routine's text, without any output.
 function tr_void(f, s)
     m = _mrep(s); out = m.out; m.out = IOBuffer()

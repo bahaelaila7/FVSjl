@@ -441,7 +441,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     end
     if c > 0 && s.cover !== nothing && s.cover.active                    # COVER's CVCNOP of the cycle end (gradd.f:261)
         compute_density!(s)
-        cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1))
+        tr_fill!(() -> cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1)), s)
     end
     # FFE Stand Carbon Report row (FMCRBOUT, fmmain.f:206) — sampled at the FVS phase: AFTER FMBURN
     # (fire kill + snag booking + consumption) but BEFORE UPDATE grows the stand. For a non-fire cycle

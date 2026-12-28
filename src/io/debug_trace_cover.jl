@@ -37,10 +37,8 @@ end
 
 # cvbrow.f:539-548. PCTEST and VTEST keep the values of the last post-thin call.
 function _tr_cvbrow_head(s, cv, lthin::Bool, tests)
-    m = _mrep(s); m === nothing && return
-    lthin && (m.e[:tr_cvt] = tests)
     dbg(s, "CVBROW") || return
-    ic = dbg_icyc(s); ip1 = lthin ? ic : ic + 1; pt, vt = get(m.e, :tr_cvt, (0f0, 0f0))
+    ic = dbg_icyc(s); ip1 = lthin ? ic : ic + 1; pt, vt = lthin ? tests : (0f0, 0f0)     # only the post-thin call sets them
     iov, iun, itun, _ = _cvb_habitat(cv.ihtype)
     rpt(s, "(/'**CALLING CVBROW, ICYC =',I2 /'SAGE=',F5.1,'  IP1=',I2,'  ITHN=',I2,'  IY(IP1)=',I4,'  PCTEST=',F5.2,'  VTEST=',F5.2)",
         ic, cv.sage, ip1, lthin ? 2 : 1, _tr_iy(s, ip1), pt, vt)
@@ -59,10 +57,25 @@ function _tr_cvbrow(s, cv, cyc, sage::Float32, ba::Float32, relden::Float32, sbm
             sage, relden, cv.ihtype == 520 ? 1 : 0, cv.ihtype == 530 ? 1 : 0, sbmass, twigs)
     end
     rpt(s, "(/'BEFORE CALIBRATION'/'       J       ISPI     SNAME   SH(I)    ','   CV(I)     PB(I)    CABHT(I)   PBCV(I)'/)")
+    _tr_cvbrow_tab(s, cyc)
+    return
+end
+function _tr_cvbrow_tab(s, cyc)
     for j in 1:31
         k = cyc.htindx[j]
         rpt(s, "(2I10,6X,A4,6F10.5)", j, k, _CV_SNAME[k], cyc.sh[k], cyc.cv[k], cyc.pb[k], cyc.cabht[k], cyc.pbcv[k])
     end
+end
+# cvbrow.f:869-893. CLOW, CMED and CTALL are set later, by CVSUM.
+function _tr_cvbrow_end(s, cyc, lcalib::Bool)
+    dbg(s, "CVBROW") || return
+    if lcalib
+        rpt(s, "(/'AFTER CALIBRATION'/'       J       ISPI     SNAME   SH(I)    ','   CV(I)     PB(I)    CABHT(I)   PBCV(I)'/)")
+        _tr_cvbrow_tab(s, cyc)
+    end
+    rpt(s, "(/'LAURSEN P(COV>0) :     PGT0(IP1,ITHN) = ',F10.6/'LAURSEN TOTAL SHRUB COVER :      TCOV = ',F10.6" *
+           "/'SUM OF CV(I)*PB(I) : LOW = ',F10.6,'  MED = ',F10.6,'  TALL = ',F10.6/'SUM OF CV(I)*PB(I) : TOTLCV(IP1,ITHN) = ',F10.6)",
+        cyc.pgt0, cyc.tcov, 0f0, 0f0, 0f0, cyc.totlcv)
     return
 end
 
