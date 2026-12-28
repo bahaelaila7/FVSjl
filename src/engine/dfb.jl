@@ -402,12 +402,12 @@ end
     dfb_idfspc(variant) -> Int
 
 The FVS species index of Douglas-fir for a DFB-linked variant (dfblkd<v>.f `IDFSPC`): 3 for
-BC/BM/CI/CR/EC/IE/TT/UT, 16 for PN. `0` (no DF species / DFB not linked) for every other variant,
+BC/BM/CI/CR/EC/IE/KT/TT/UT, 16 for PN. `0` (no DF species / DFB not linked) for every other variant,
 which keeps the DFB seam inert there.
 """
 function dfb_idfspc(variant)::Int
     (variant isa BritishColumbia || variant isa BlueMountains || variant isa CentralIdaho ||
-     variant isa CentralRockies || variant isa EastCascades || variant isa InlandEmpire ||
+     variant isa CentralRockies || variant isa EastCascades || variant isa InlandEmpire || variant isa Kootenai ||
      variant isa Teton || variant isa Utah) && return 3
     variant isa PacificNorthwest && return 16
     return 0
@@ -427,6 +427,11 @@ const DFB_WINSUC = Float32[
 # IFVSSP: FVS-species → DFB-species crosswalk (into WINSUC). Per-variant (dfblkd<v>.f). ROWDOM is
 # 80.0 for every species in every variant, MWINHT the DFBINT default 20.0 — carried as scalars.
 const _DFB_IFVSSP_IE = Int[1,2,3,4,5,6,7,8,9,10,11,22,23,36,33,26,38,19,24,30,30,18,17]
+const _DFB_IFVSSP_KT = Int[1,2,3,4,5,6,7,8,9,10,30]                      # dfblkd.f, "for the variants NI, CI, and KT"
+# dfblkdcr.f has no IFVSSP; dfbincr.f sets it for the 11 species a model type had before CR got its 38. The root disease model numbers its
+# species as the beetle does (1-39) and rd/rdblk1cr.f maps the 38 (IRTSPC); its 40, not a host, which only paper birch has, is OTH = 30 here, as in
+# dfblkdie.f (docs/patches/insects_dfb_cr.patch).
+const _DFB_IFVSSP_CR = Int[9,21,3,4,13,11,6,2,33,23,7,33,10,22,1,26,20,8,25,19,24,24,18,29,18,29,29,30,26,26,26,26,33,33,33,10,17,18]
 const _DFB_IFVSSP_PN = Int[16,13,4,9,15,8,39,34,14,8,7,31,12,1,10,3,35,6,5,11,18,18,
                            18,18,32,19,24,29,26,36,22,37,38,18,30,18,30,30,30]
 const _DFB_IFVSSP_BC = Int[1,2,3,4,5,6,7,8,9,10,19,19,24,3,19]
@@ -440,12 +445,14 @@ const _DFB_IFVSSP_UT = Int[22,23,3,13,20,19,7,8,9,10,33,26,18,33,26,26,33,24,24,
     dfb_ifvssp(variant) -> Vector{Int} | nothing
 
 The FVS-species → DFB-species (WINSUC) crosswalk for a DFB-linked variant (dfblkd<v>.f `IFVSSP`).
-`nothing` where the block data has none: CR's dfblkdcr.f does not set IFVSSP (WINSUC(0) in FVS) and no other variant links DFB.
+`nothing` for a variant without one.
 """
 function dfb_ifvssp(variant)
     variant isa InlandEmpire     && return _DFB_IFVSSP_IE
     variant isa PacificNorthwest && return _DFB_IFVSSP_PN
     variant isa BritishColumbia  && return _DFB_IFVSSP_BC
+    variant isa CentralRockies   && return _DFB_IFVSSP_CR
+    variant isa Kootenai         && return _DFB_IFVSSP_KT
     variant isa BlueMountains    && return _DFB_IFVSSP_BM
     variant isa CentralIdaho     && return _DFB_IFVSSP_CI
     variant isa EastCascades     && return _DFB_IFVSSP_EC

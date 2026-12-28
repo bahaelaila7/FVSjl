@@ -541,7 +541,7 @@ function _svestb_dead!(s::StandState, sv::SVSState)
         ipt = Int(t.plot_id[r])
         for _ in 1:np
             (x, y) = _svgtpt(s, sv, ipt)
-            _svs_newobj!(sv, x, y, r, 0) || (_svs_full!(s; start = icyc == 0); return nothing)   # svestb.f:694-700: RETURN before SVSNAD
+            _svs_newobj!(sv, x, y, r, 0) || (_svs_full!(s; start = true); return nothing)     # svestb.f:694-700: RETURN before SVSNAD
             push!(isnadd, sv.nsvobj)
             ntoadd[k] -= 1
         end

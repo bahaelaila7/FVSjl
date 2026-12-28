@@ -140,6 +140,7 @@ NULL ⇒ undefined, else fsql3_colreal. Returns 0 when it ran (dbsevm.f then OPD
 function dbsexecsql!(s::StandState, act::Int32, sql::AbstractString, lsched::Bool; ctx = nothing)::Int
     path = act == Int32(101) ? s.control.dbs_in_file : s.control.dbs_out_file
     isempty(path) && return 1                                         # IConn = -1 (not opened): the command is dropped
+    path == _PPE_NODB && return 0                                     # a part of a split stand repeats its cycle: done before the split
     cmd, kode = dbsprssql(s, sql, lsched; ctx = ctx)
     kode == 0 && rpt(s, "(/T12,'SQL STMT: ',A/'********   ERROR: SQLOUT/SQLIN PARSING FAILED. ')", rstrip(cmd))
     kode == 0 && (rcdset!(s, 2); return 1)   # "SQLOUT/SQLIN PARSING FAILED", RCDSET(2,.TRUE.): exit code only — the run goes on

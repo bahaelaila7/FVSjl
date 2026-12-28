@@ -109,6 +109,7 @@ function set_user_forest_type!(s::StandState, ifortp::Int32)
         p.forest_type_const = true
     end
     if ifortp > 0 && !(ifortp in s.coef.forest_type_codes)
+        rpt(s, "(/' ********   WARNING, INVALID FOREST TYPE WAS INP','UT BY USER, FOREST TYPE WILL BE CALCULATED BY MODEL')")
         ifortp = Int32(0); p.forest_type_const = false
     end
     p.user_forest_type = ifortp
@@ -2516,12 +2517,6 @@ end
 # Keyword fields after the date: 2=species, 3=DBHMIN, 4=TOPD, 5=STMP, 6=FRMCLS, 7=METHC,
 # 8=SCFMIND, 9=SCFTOPD, 10=SCFSTMP. FRMCLS (field 6) and METHC (field 7) are set at read time on Control; the event
 # carries the merch standards: species + DBHMIN/TOPD/STMP/SCFMIND/SCFTOPD in params, SCFSTMP in aux.
-# ⚠️ D35 (OPEN): field 7 = METHC (cubic volume METHOD) IS dropped here. `VOLUME …5` ⇒ METHC=5 ⇒ the CS
-# DVEE/Gevorkiantz model (jl only has Clark) ⇒ up to 40% Mcuft on cst01_method5's planted stand. Wiring the
-# fix needs: (a) a per-species `Control.sp_methc` (default 6); (b) pack v[7] here — the ScheduledActivity
-# `params` tuple is already FULL (6 params + aux), so add a slot or a separate methc event; (c)
-# apply_volume_overrides! set sp_methc; (d) compute_volumes_ne! dispatch methc==5 → `r9vol_gevorkiantz`
-# (proven total cubic 0.42π·D²·H/576 + the r9vol.f board/merch polys). See DIVERGENCE_FIX_CAMPAIGN.md D35.
 # VOLUME / BFVOLUME are NOT scheduled (FVS 5d725206 "Staging #105": vbase/initre.f VOLUME ~1821-1830 / BFVOLUME
 # ~1991-2000, base/volkey.f MYACTS now only 215/216). The card always changes the merch standards when it is read —
 # `IF (LNOTBK(k)) DBHMIN(IS)=ARRAY(k)` etc., NON-BLANK fields only, every variant — and a date/cycle in field 1
@@ -2762,7 +2757,6 @@ function apply_voleqnum_overrides!(s::StandState)
         for (eq, dest) in ((cf, c.voleq_cf), (bf, c.voleq_bf))
             isempty(eq) && continue
             ok, ir = voleqnum_check(s.variant, ir, eq, known)
-            ok && _voleq_require_ported(s.variant, eq)
             for sp in sps
                 1 <= sp <= n && (dest[sp] = ok ? eq : "")
             end
@@ -2844,13 +2838,7 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
         # — KBIG=1 negates so the smallest grown trees sort first (bottom up), =2 largest first.
         local ord::Vector{Int32}
         if kbig >= 1
-            ba = s.calib.bark_a; bb = s.calib.bark_b
-            # BRATIO = cr_bratio for CR (bark_a/bark_b are 0 ⇒ bark_ratio floors to 0.80 vs cr/bratio.f ~0.95),
-            # so the DBH+DG/bark size-rank key matches morts.f:879-882. 5th CR variant-bark location.
-            _cr_mb = s.variant isa CentralRockies; _cr_mbi = _cr_mb ? Int(s.plot.model_type) : 0
-            gdbh(i) = t.dbh[i] + t.diam_growth[i] /
-                      (_cr_mb ? cr_bratio(s.coef.species, Int(t.species[i]), t.dbh[i], _cr_mbi) :
-                       bark_ratio(ba, bb, t.species[i], t.dbh[i]))
+            gdbh(i) = t.dbh[i] + t.diam_growth[i] / variant_bratio(s, Int(t.species[i]), t.dbh[i], t.height[i])   # morts.f:879-882
             sgn = kbig == 1 ? -1f0 : 1f0
             key = Float32[sgn * gdbh(i) for i in 1:n]
             ord = Vector{Int32}(undef, n); _rdpsrt!(key, ord)

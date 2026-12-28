@@ -567,7 +567,7 @@ function apply_pileburn!(s::StandState)::Bool
         ev_fmcons!(s, yr, fs.exposr_last)                      # the same FMCONS(ICALL=0) EVSET4 20/21/23
         # the same FMCONS (ICALL 0) then marks the year a disturbance (fmcons.f:247-258). MEASURED FVSkt_up 196396140020004
         # PILEBURN 2022 1/50/30/70/0: 2032 TPA 719 live, 670 without the TALLY.
-        _fmcons_lautal(s) && _fmcons_autoes!(s, yr, fs.exposr_last)
+        _fmcons_lautal(s) && _fmcons_autoes!(s, yr, fs.exposr_last, 86)
         # TRMORT (fmtret.f:138-166) kills FMPROB·TRMORT of every record INSIDE FMMAIN (gradd.f:118: after MORTS and TRIPLE, on
         # the full pre-mortality PROB) into FIRKIL, so FMKILL makes WK2 = MAX(MORTS, FIRKIL) — applied by `ffe_pile_kill!` at the
         # mortality seam, not here at CUTS.

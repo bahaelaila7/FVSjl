@@ -1,0 +1,753 @@
+CASE     9       2.0
+STAND3
+STAND1
+STAND4
+STAND1
+STAND2
+STAND4
+STAND1
+STAND2
+STAND3
+STAND1                      STAND2                          14.0
+STAND3                      STAND2                          13.0
+STAND2                      STAND1                           5.0
+STAND5                      STAND4                           5.0
+-999
+CASE     3       0.0
+STAND2
+STAND3
+STAND1
+STAND2                      STAND4                          11.0
+STAND2                      STAND3                           7.0
+STAND2                      STAND3                           7.0
+-999
+CASE     7       0.5
+STAND3
+STAND5
+STAND1
+STAND3
+STAND1
+STAND2
+STAND4
+STAND5                      STAND3                           3.0
+-999
+CASE     6       2.0
+STAND1
+STAND3
+STAND4
+STAND2
+STAND3
+STAND4
+STAND1                      STAND3                           1.0
+STAND3                      STAND4                           1.0
+STAND5                      STAND4                          12.0
+-999
+CASE     9       2.0
+STAND1
+STAND1
+STAND5
+STAND3
+STAND2
+STAND1
+STAND4
+STAND2
+STAND4
+STAND4                      STAND1                          19.0
+STAND6                      STAND3                          10.0
+STAND1                      STAND4                           3.0
+STAND2                      STAND3                          17.0
+STAND5                      STAND3                           5.0
+-999
+CASE     6       2.0
+STAND2
+STAND4
+STAND1
+STAND1
+STAND3
+STAND3
+STAND3                      STAND4                           6.0
+STAND1                      STAND5                          20.0
+STAND5                      STAND4                           2.0
+-999
+CASE     8       0.0
+STAND3
+STAND2
+STAND3
+STAND3
+STAND2
+STAND1
+STAND2
+STAND2
+STAND4                      STAND1                           6.0
+STAND4                      STAND2                           5.0
+STAND1                      STAND2                          10.0
+-999
+CASE     6       0.5
+STAND1
+STAND1
+STAND2
+STAND3
+STAND3
+STAND3
+STAND4                      STAND1                           4.0
+STAND4                      STAND3                           6.0
+STAND4                      STAND2                           6.0
+STAND1                      STAND2                           9.0
+STAND3                      STAND1                          12.0
+STAND1                      STAND2                          12.0
+STAND3                      STAND2                           9.0
+STAND3                      STAND2                           6.0
+-999
+CASE     5       0.5
+STAND1
+STAND2
+STAND2
+STAND2
+STAND2
+STAND3                      STAND2                          14.0
+STAND2                      STAND1                          15.0
+STAND2                      STAND3                          17.0
+STAND1                      STAND3                           7.0
+STAND2                      STAND3                          10.0
+-999
+CASE     7       2.0
+STAND2
+STAND1
+STAND2
+STAND2
+STAND2
+STAND1
+STAND2
+STAND1                      STAND3                           2.0
+STAND2                      STAND1                           6.0
+STAND1                      STAND3                           4.0
+-999
+CASE     5       0.5
+STAND4
+STAND3
+STAND4
+STAND1
+STAND2
+STAND5                      STAND1                          19.0
+STAND2                      STAND5                          12.0
+STAND1                      STAND3                          13.0
+STAND3                      STAND4                           4.0
+STAND5                      STAND3                           2.0
+STAND5                      STAND3                           4.0
+STAND3                      STAND5                          19.0
+-999
+CASE     6       0.0
+STAND4
+STAND1
+STAND2
+STAND3
+STAND2
+STAND4
+STAND5                      STAND4                           7.0
+STAND2                      STAND1                          12.0
+STAND1                      STAND4                           4.0
+STAND3                      STAND2                          11.0
+STAND5                      STAND4                          14.0
+STAND4                      STAND2                          16.0
+STAND3                      STAND4                          13.0
+-999
+CASE     6       0.5
+STAND1
+STAND4
+STAND2
+STAND5
+STAND3
+STAND5
+STAND3                      STAND6                          16.0
+-999
+CASE     5       0.0
+STAND4
+STAND2
+STAND3
+STAND4
+STAND1
+STAND1                      STAND2                          13.0
+STAND1                      STAND4                          18.0
+STAND5                      STAND3                           8.0
+STAND4                      STAND1                           8.0
+STAND4                      STAND3                           5.0
+-999
+CASE     6       0.5
+STAND2
+STAND3
+STAND4
+STAND1
+STAND4
+STAND4
+STAND5                      STAND3                          20.0
+STAND3                      STAND1                          15.0
+STAND3                      STAND5                          19.0
+STAND2                      STAND1                           1.0
+STAND3                      STAND4                           4.0
+-999
+CASE     3       2.0
+STAND1
+STAND3
+STAND2
+STAND4                      STAND2                          13.0
+STAND2                      STAND4                          15.0
+STAND1                      STAND2                           1.0
+STAND4                      STAND3                          10.0
+STAND4                      STAND2                           5.0
+STAND2                      STAND4                          18.0
+STAND4                      STAND2                          18.0
+STAND2                      STAND4                          19.0
+-999
+CASE     2       0.5
+STAND2
+STAND1
+STAND1                      STAND3                          11.0
+STAND3                      STAND2                           3.0
+-999
+CASE    10       0.5
+STAND5
+STAND1
+STAND1
+STAND1
+STAND4
+STAND4
+STAND1
+STAND3
+STAND2
+STAND2
+STAND1                      STAND5                           7.0
+STAND1                      STAND5                           4.0
+STAND6                      STAND4                           3.0
+-999
+CASE     4       2.0
+STAND4
+STAND2
+STAND3
+STAND1
+STAND1                      STAND4                           3.0
+STAND3                      STAND4                          16.0
+STAND3                      STAND5                           2.0
+-999
+CASE     8       2.0
+STAND3
+STAND1
+STAND2
+STAND2
+STAND3
+STAND3
+STAND3
+STAND1
+STAND3                      STAND2                          17.0
+STAND2                      STAND1                          12.0
+STAND4                      STAND3                          13.0
+STAND2                      STAND1                           1.0
+-999
+CASE     4       2.0
+STAND2
+STAND3
+STAND4
+STAND1
+STAND2                      STAND4                          15.0
+STAND4                      STAND3                           4.0
+STAND5                      STAND1                          18.0
+STAND4                      STAND1                           5.0
+STAND4                      STAND2                           4.0
+STAND1                      STAND4                           7.0
+STAND2                      STAND4                          12.0
+STAND2                      STAND3                          11.0
+-999
+CASE     7       2.0
+STAND2
+STAND1
+STAND4
+STAND3
+STAND4
+STAND3
+STAND2
+STAND2                      STAND4                           3.0
+STAND1                      STAND5                           2.0
+STAND2                      STAND5                           7.0
+STAND1                      STAND4                          16.0
+-999
+CASE     4       2.0
+STAND1
+STAND3
+STAND2
+STAND4
+STAND3                      STAND4                          15.0
+STAND1                      STAND2                           5.0
+STAND2                      STAND1                          12.0
+STAND4                      STAND5                           5.0
+STAND5                      STAND3                           4.0
+STAND3                      STAND2                          10.0
+STAND2                      STAND1                          16.0
+-999
+CASE     4       2.0
+STAND2
+STAND2
+STAND2
+STAND1
+STAND2                      STAND1                           4.0
+STAND3                      STAND2                          10.0
+STAND2                      STAND1                           6.0
+STAND1                      STAND3                           1.0
+STAND3                      STAND1                           3.0
+STAND3                      STAND2                          12.0
+STAND3                      STAND2                           6.0
+STAND2                      STAND3                          10.0
+-999
+CASE     7       0.0
+STAND1
+STAND2
+STAND2
+STAND1
+STAND1
+STAND1
+STAND1
+STAND1                      STAND2                          14.0
+STAND1                      STAND3                           2.0
+STAND3                      STAND2                           4.0
+STAND3                      STAND1                           8.0
+STAND2                      STAND1                          16.0
+STAND1                      STAND3                           2.0
+STAND2                      STAND3                           2.0
+STAND1                      STAND2                          14.0
+-999
+CASE     7       0.0
+STAND1
+STAND3
+STAND1
+STAND4
+STAND5
+STAND1
+STAND2
+STAND1                      STAND6                          18.0
+STAND2                      STAND5                           3.0
+STAND6                      STAND2                          20.0
+STAND1                      STAND4                          18.0
+STAND3                      STAND4                          14.0
+STAND5                      STAND4                          17.0
+-999
+CASE     8       0.5
+STAND2
+STAND3
+STAND2
+STAND1
+STAND1
+STAND3
+STAND1
+STAND2
+STAND2                      STAND3                           3.0
+STAND4                      STAND1                           3.0
+STAND4                      STAND3                           8.0
+-999
+CASE     4       0.0
+STAND2
+STAND1
+STAND3
+STAND4
+STAND3                      STAND5                           4.0
+STAND1                      STAND4                          11.0
+STAND4                      STAND1                          10.0
+STAND2                      STAND1                          15.0
+-999
+CASE     8       0.5
+STAND3
+STAND3
+STAND1
+STAND2
+STAND3
+STAND1
+STAND3
+STAND1
+STAND2                      STAND4                          16.0
+STAND3                      STAND2                           2.0
+STAND1                      STAND3                          18.0
+-999
+CASE     2       0.0
+STAND2
+STAND1
+STAND2                      STAND3                           9.0
+STAND3                      STAND1                           8.0
+STAND3                      STAND2                           5.0
+-999
+CASE     5       2.0
+STAND2
+STAND3
+STAND4
+STAND1
+STAND3
+STAND3                      STAND2                           5.0
+STAND4                      STAND5                          14.0
+-999
+CASE     4       0.0
+STAND1
+STAND2
+STAND2
+STAND2
+STAND1                      STAND3                          18.0
+STAND2                      STAND3                          20.0
+STAND1                      STAND3                           5.0
+STAND2                      STAND1                           7.0
+STAND1                      STAND3                          19.0
+STAND1                      STAND2                          12.0
+STAND2                      STAND3                           7.0
+STAND1                      STAND2                           7.0
+-999
+CASE     8       0.0
+STAND3
+STAND3
+STAND2
+STAND3
+STAND1
+STAND2
+STAND3
+STAND4
+STAND2                      STAND4                          13.0
+STAND1                      STAND5                           6.0
+STAND4                      STAND1                          10.0
+-999
+CASE     5       2.0
+STAND3
+STAND2
+STAND3
+STAND1
+STAND2
+STAND1                      STAND3                          20.0
+-999
+CASE     6       2.0
+STAND3
+STAND2
+STAND1
+STAND3
+STAND2
+STAND1
+STAND4                      STAND2                          19.0
+STAND1                      STAND3                           5.0
+STAND4                      STAND2                          19.0
+STAND1                      STAND3                          17.0
+STAND2                      STAND4                          10.0
+STAND1                      STAND4                           3.0
+STAND3                      STAND4                          19.0
+STAND4                      STAND2                           1.0
+-999
+CASE     9       2.0
+STAND3
+STAND2
+STAND1
+STAND3
+STAND1
+STAND2
+STAND1
+STAND4
+STAND1
+STAND4                      STAND1                          13.0
+STAND4                      STAND2                          17.0
+STAND2                      STAND3                          13.0
+STAND3                      STAND1                          18.0
+STAND3                      STAND2                           4.0
+STAND2                      STAND3                          10.0
+STAND3                      STAND1                           6.0
+-999
+CASE     7       0.5
+STAND1
+STAND1
+STAND2
+STAND1
+STAND2
+STAND2
+STAND1
+STAND2                      STAND1                          20.0
+STAND2                      STAND1                          14.0
+STAND1                      STAND3                           4.0
+STAND2                      STAND1                          14.0
+STAND1                      STAND2                          20.0
+STAND1                      STAND2                           3.0
+STAND1                      STAND2                           5.0
+-999
+CASE     4       0.0
+STAND1
+STAND2
+STAND1
+STAND2
+STAND1                      STAND3                           4.0
+-999
+CASE     4       2.0
+STAND2
+STAND2
+STAND1
+STAND1
+STAND1                      STAND3                          12.0
+STAND1                      STAND3                           7.0
+STAND1                      STAND2                          12.0
+STAND1                      STAND2                           3.0
+STAND1                      STAND2                          18.0
+STAND2                      STAND3                           1.0
+-999
+CASE     6       0.0
+STAND2
+STAND1
+STAND2
+STAND1
+STAND2
+STAND1
+STAND2                      STAND3                           7.0
+STAND2                      STAND3                           5.0
+-999
+CASE     7       0.5
+STAND2
+STAND1
+STAND1
+STAND3
+STAND1
+STAND3
+STAND4
+STAND3                      STAND1                           5.0
+STAND3                      STAND1                          18.0
+STAND4                      STAND5                           6.0
+STAND5                      STAND4                           8.0
+-999
+CASE     5       0.0
+STAND2
+STAND1
+STAND1
+STAND2
+STAND1
+STAND3                      STAND2                          13.0
+STAND3                      STAND1                           2.0
+STAND1                      STAND3                          15.0
+STAND1                      STAND2                          17.0
+STAND1                      STAND2                          20.0
+-999
+CASE     9       0.5
+STAND2
+STAND3
+STAND4
+STAND1
+STAND1
+STAND5
+STAND2
+STAND1
+STAND4
+STAND4                      STAND6                           1.0
+STAND2                      STAND3                           5.0
+STAND3                      STAND2                          14.0
+STAND1                      STAND3                           7.0
+STAND4                      STAND6                           7.0
+STAND3                      STAND2                          16.0
+STAND3                      STAND6                           1.0
+-999
+CASE     3       2.0
+STAND2
+STAND2
+STAND1
+STAND1                      STAND2                           5.0
+STAND1                      STAND3                          16.0
+STAND2                      STAND3                           5.0
+STAND2                      STAND1                           3.0
+STAND2                      STAND1                           1.0
+STAND1                      STAND2                           3.0
+STAND2                      STAND1                          12.0
+-999
+CASE     5       0.0
+STAND2
+STAND4
+STAND2
+STAND1
+STAND3
+STAND3                      STAND5                          12.0
+STAND4                      STAND5                           8.0
+STAND5                      STAND2                           9.0
+STAND1                      STAND5                          13.0
+STAND2                      STAND5                          16.0
+STAND1                      STAND5                           1.0
+STAND2                      STAND4                           8.0
+-999
+CASE     5       0.5
+STAND1
+STAND3
+STAND3
+STAND1
+STAND2
+STAND3                      STAND2                          15.0
+-999
+CASE     7       0.0
+STAND2
+STAND2
+STAND2
+STAND1
+STAND2
+STAND2
+STAND1
+STAND3                      STAND2                           4.0
+STAND3                      STAND2                          18.0
+STAND2                      STAND3                           5.0
+STAND2                      STAND3                           3.0
+-999
+CASE     5       0.0
+STAND1
+STAND4
+STAND3
+STAND2
+STAND5
+STAND6                      STAND1                           4.0
+-999
+CASE     5       0.0
+STAND1
+STAND4
+STAND2
+STAND3
+STAND3
+STAND3                      STAND5                           1.0
+STAND3                      STAND4                           6.0
+-999
+CASE     8       0.0
+STAND1
+STAND2
+STAND2
+STAND2
+STAND3
+STAND1
+STAND3
+STAND3
+STAND1                      STAND4                          19.0
+STAND4                      STAND1                          14.0
+STAND4                      STAND3                          19.0
+STAND2                      STAND3                           4.0
+STAND1                      STAND3                          19.0
+STAND1                      STAND4                           3.0
+STAND4                      STAND2                          17.0
+STAND1                      STAND3                           9.0
+-999
+CASE     5       2.0
+STAND2
+STAND2
+STAND1
+STAND2
+STAND2
+STAND2                      STAND3                           5.0
+STAND3                      STAND1                           9.0
+STAND2                      STAND1                          15.0
+STAND1                      STAND3                          12.0
+STAND1                      STAND2                          15.0
+STAND3                      STAND2                           6.0
+STAND1                      STAND3                          16.0
+STAND1                      STAND2                          19.0
+-999
+CASE     4       2.0
+STAND1
+STAND3
+STAND4
+STAND2
+STAND5                      STAND2                          18.0
+STAND2                      STAND5                          14.0
+STAND5                      STAND3                          11.0
+STAND3                      STAND1                           7.0
+STAND3                      STAND4                          12.0
+STAND5                      STAND3                          16.0
+STAND1                      STAND5                           4.0
+STAND3                      STAND1                           4.0
+-999
+CASE     8       0.5
+STAND4
+STAND2
+STAND2
+STAND4
+STAND1
+STAND3
+STAND2
+STAND1
+STAND3                      STAND5                          14.0
+STAND4                      STAND1                           3.0
+-999
+CASE     4       2.0
+STAND4
+STAND3
+STAND1
+STAND2
+STAND4                      STAND1                          15.0
+STAND4                      STAND1                           8.0
+STAND4                      STAND1                          19.0
+STAND5                      STAND3                           4.0
+STAND5                      STAND3                          12.0
+STAND1                      STAND4                          13.0
+STAND1                      STAND2                           8.0
+STAND1                      STAND5                           3.0
+STAND5                      STAND4                          14.0
+-999
+CASE     4       2.0
+STAND2
+STAND2
+STAND1
+STAND2
+STAND2                      STAND1                           7.0
+STAND2                      STAND1                           5.0
+STAND2                      STAND1                          15.0
+-999
+CASE     7       2.0
+STAND1
+STAND3
+STAND2
+STAND4
+STAND3
+STAND2
+STAND3
+STAND2                      STAND5                          15.0
+STAND1                      STAND4                           8.0
+-999
+CASE     4       0.5
+STAND1
+STAND2
+STAND3
+STAND1
+STAND2                      STAND3                          16.0
+STAND1                      STAND2                          19.0
+STAND3                      STAND4                          12.0
+STAND1                      STAND3                          18.0
+STAND1                      STAND4                           1.0
+STAND3                      STAND4                          19.0
+STAND4                      STAND3                          16.0
+STAND3                      STAND4                          11.0
+-999
+CASE     4       0.0
+STAND1
+STAND2
+STAND2
+STAND1
+STAND3                      STAND1                           2.0
+STAND1                      STAND2                           6.0
+STAND2                      STAND3                          10.0
+STAND2                      STAND3                          11.0
+STAND3                      STAND2                          20.0
+-999
+CASE     3       2.0
+STAND2
+STAND1
+STAND2
+STAND2                      STAND3                           2.0
+STAND1                      STAND3                          16.0
+STAND1                      STAND3                           6.0
+STAND1                      STAND3                          13.0
+STAND3                      STAND1                          13.0
+STAND2                      STAND1                           9.0
+STAND1                      STAND3                           8.0
+STAND3                      STAND1                          17.0
+-999
+CASE     7       0.5
+STAND2
+STAND1
+STAND1
+STAND4
+STAND2
+STAND3
+STAND3
+STAND1                      STAND2                          14.0
+STAND1                      STAND4                           1.0
+STAND2                      STAND5                           4.0
+STAND2                      STAND4                          15.0
+STAND4                      STAND5                          10.0
+STAND5                      STAND1                           1.0
+STAND5                      STAND4                          20.0
+STAND5                      STAND2                           1.0
+STAND4                      STAND2                           3.0
+-999

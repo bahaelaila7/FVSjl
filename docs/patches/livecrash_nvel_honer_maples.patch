@@ -1,0 +1,11 @@
+--- a/volume/NVEL/honer.f
++++ b/volume/NVEL/honer.f
+@@ -267,6 +267,8 @@
+           CASE (315, 318)
+               aCoeff = 0.68346361
+               bCoeff = 25.53011
++C             STRIPED (11) AND HARD MAPLE (14): THE SAME COEFFICIENTS
++              SpeciesIndex = 11
+               txtEqn = "MAP"
+ C     'Yellow Birch
+           CASE (371)

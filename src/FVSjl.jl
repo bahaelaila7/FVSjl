@@ -417,6 +417,7 @@ include("engine/nvel_formclas.jl")     # GETFCLASS (formclas.f), form class 0 on
 include("engine/nvel_dve.jl")          # NVEL direct volume estimators (dvest.f): R1KEMP, R1ALLEN, R2OLDV, R6VOL2, R10D2H
 include("engine/nvel_tarif.jl")         # NVEL PNWTARIF (TRF equations)
 include("engine/nvel_r2tap.jl")         # NVEL R2TAP (CZ2 equations)
+include("engine/nvel_r1tap.jl")         # NVEL R1TAP (JB2 equations)
 include("engine/nvel_voleq_valid.jl")  # VOLEQDEF's equation-number lists (VOLEQNUM validity)
 include("engine/nvel_dvee9.jl")         # NVEL region-9 xxxDVEE numbers other than 900-906
 include("engine/r8vol.jl")              # NVEL old Region-8 Clark (top codes 4, 7, 8, 9) and 8xxDVEE

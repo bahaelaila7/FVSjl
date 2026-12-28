@@ -13,6 +13,8 @@ FLT = sys.argv[2] if len(sys.argv) > 2 else ''
 CFIM = '/workspace/.fvsup/tmp/cfim1225/bin'
 # cases named repaired~: a private build with the patch named here (docs/patches), because live stops or reads outside an array
 REPAIRED = {'ie_treedata2': '/workspace/.fvsup/tmp/intree2/FVSie_intree',   # unapplied_intree_imax_save.patch
+            'em_cards2': '/workspace/.fvsup/tmp/insrep/bin/FVSem_S',   # test/fixtures/insects/build_reference.sh, repaired models: live has no budworm model
+            'cr_cards2': '/workspace/.fvsup/tmp/brust1225/bin/FVScrs',  # test/fixtures/brust/build_oracle.sh: live has no rust model
             'ie_d_e_orbb': '/workspace/.fvsup/tmp/rdwk1225/FVSie_rdp'}      # rd_nonhost_parea0_hht_wk1.patch
 here = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(here)
 SKIP = ('.save', '.csv', '.py', '.key', '.key.in', '.sha256', '.gz')

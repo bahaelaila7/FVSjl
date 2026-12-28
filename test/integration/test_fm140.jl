@@ -16,7 +16,8 @@
 # BC downstream of the stock FMKILL fallback (bc_pbs, bc_s606; FMKILL itself stays stock — user rule: only crash patches):
 # the ~1000 ft AT sprouts trap stock in canada/bc/htgf.f V3HTG (EXP/product underflow) and then regent.f:1401 (HTGRL
 # overflow); FVSbc_fm140 guards both (0 growth exactly where stock traps; livecrash_bc_htgf_sproutage.patch) and jl ports
-# the guards; their 2048 volumes run canada/bc/log.f past VLOG/TDL(50) (COMMON /VOLMET/ overrun, emulated in volume.jl).
+# the guards. Their 2048 trees have 81-89 logs, more than canada/bc/log.f's VLOG(50) and TDL(50) hold; these two cases and bc_tall
+# (tall inventory trees) are golden from a build with larger arrays (docs/patches/divergence_bc_log_over50.patch).
 # ie_p139w60/ie_p140w60 crown the potential fire (POTFWIND 60) so the fmpofl crown-fire scorch site is exercised.
 using Test, FVSjl, SQLite, SHA
 
@@ -45,7 +46,7 @@ for l in eachline(joinpath(_FM_DIR, "tables.sha256"))
 end
 const _FM_VARIANT = Dict("ie" => FVSjl.InlandEmpire(), "bc" => FVSjl.BritishColumbia())
 
-@test length(_FM_GOLD) == 20
+@test length(_FM_GOLD) == 21
 @testset "scorch 140 F / FMKILL sprout age vs live: $c" for c in sort(collect(keys(_FM_GOLD)))
     v = c[1:2]
     d = mktempdir()

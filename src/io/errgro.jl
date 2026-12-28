@@ -52,15 +52,17 @@ disabled_insect_keywords(s) = s.control.insects_all ? () : s.control.ev_x.ppe ==
     wwpb_ppe_linked(s.variant) ? ("DFTM",) : ("DFTM", "BMIN")
 
 # The insect and rust models by variant, from the last programs that had them: the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC
-# the 2012 FVSbcc list. The other variants never had one: their host-species maps do not exist in FVS.
+# the 2012 FVSbcc list. Two more have their data in the source but were never linked: DFB in CR (dfblkdcr.f), and in KT all but MPB, from the files
+# without a variant in their name (dfblkd.f, tminit.f, bwebk.f, bwebms.f, brblkd.f). Those are written for NI, whose 11 species KT has, and FVSkt
+# was linked with NI's mpblkd.f. The other variants have no host-species map in FVS.
 linked_insects(::Union{BlueMountains,EastCascades,Teton}) = ("DFB", "MPB", "WSBW", "DFTM")
 linked_insects(::CentralIdaho)       = ("DFB", "MPB", "WSBW")
 linked_insects(::InlandEmpire)       = ("DFB", "MPB", "BRUST", "DFTM")
 linked_insects(::Utah)               = ("DFB", "MPB", "DFTM")
 linked_insects(::PacificNorthwest)   = ("DFB",)
-linked_insects(::CentralRockies)     = ("MPB", "BRUST")
+linked_insects(::CentralRockies)     = ("DFB", "MPB", "BRUST")
 linked_insects(::EasternMontana)     = ("MPB", "WSBW", "DFTM")
-linked_insects(::Kootenai)           = ("MPB",)
+linked_insects(::Kootenai)           = ("DFB", "MPB", "WSBW", "BRUST", "DFTM")
 linked_insects(::SouthCentralOregon) = ("MPB", "WSBW", "BRUST", "DFTM")
 linked_insects(::BritishColumbia)    = ("DFB", "WSBW")
 linked_insects(::AbstractVariant)    = ()

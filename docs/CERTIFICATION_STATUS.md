@@ -88,7 +88,7 @@ models, blister rust in IE and CR, and the LS planting stand that stops live (th
 traps-off run).
 
 **Insect models.** The stock builds do not link them. FVSjl runs the Douglas-fir beetle, the mountain pine beetle, the budworm, the tussock moth and
-blister rust in the variants that once had them. The tussock moth, POPDYN, GENDEFOL and SETPRBIO follow a repaired FVS (`docs/patches/insects_*.patch`),
+blister rust in the variants that once had them, and in CR and KT where FVS has the data. The tussock moth, POPDYN, GENDEFOL and SETPRBIO follow a repaired FVS (`docs/patches/insects_*.patch`),
 because the FVS code has faults. BMIN is rejected with FVS11 as live does, outside landscape runs. Reasons and validation:
 [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
 
@@ -100,14 +100,14 @@ of a reused record slot, the fire model after an insect model in the same cycle)
 ## What is not covered
 
 - **ACD (Acadian).** A separate variant in the FVS source tree. Out of scope by decision of the project owner.
-- **The westwide pine beetle (BMIN) in a run of single stands**, and insect models in variants FVS never had them in: rejected with FVS11, as in live.
-- **Two groups of volume equations** stop FVSjl with an error because live FVS has no defined answer: JB2, where live crashes
-  at the first tree, and the two Honer maple numbers, where live reads outside a table.
+- **The westwide pine beetle (BMIN) in an ordinary run**: rejected with FVS11, as in live, because a stand file has no place for its hosts, its start and the stand's area. A landscape run of
+  one stand has them. **Insect models in variants FVS has no data for**: rejected with FVS11, as in live; the table is in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
 - **Small gaps, each stopping with an error or noted in the bug file:**
   - landscape runs (PPE, several stands together): complete, but the metric form and the pine beetle outside BM could not be compared
-    with a reference program ([PPE_PORT.md](PPE_PORT.md));
-  - in BC, live overwrites unrelated memory when a tree has more than 50 logs (over about 150 m tall). FVSjl reproduces the
-    effect on volumes but not on root disease data.
+    with a reference program ([PPE_PORT.md](PPE_PORT.md)).
+
+Where live FVS has no defined answer, FVSjl gives that of a repaired build: the JB2 and Honer maple volume equations, BC trees of more than 50 logs, and the insect
+models. These are compared with private builds, not with a released program; each has a line "Divergence from stock FVS" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
 
 ## Where FVSjl differs from stock FVS
 
