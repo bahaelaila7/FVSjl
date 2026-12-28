@@ -756,7 +756,7 @@ function kt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                     relden_pre::Float32 = -1.0f0, ba_pre::Float32 = -1.0f0, pccf_pre::Vector{Float32} = Float32[])
     t = s.trees
     nstart >= t.n && return s
-    species_sort!(s)                                   # esgent.f CALL SPESRT
+    spesrt_reorder!(t); species_sort!(s)               # esgent.f CALL SPESRT
     small_tree_growth!(s, nothing, s.variant; fint = fint, lestb = true, itrnin = nstart + 1,
                        atba = atba, atccf = atrelden, atavh = atavh, ba_now = ba_pre, relden_now = relden_pre,
                        pccf_now = pccf_pre)

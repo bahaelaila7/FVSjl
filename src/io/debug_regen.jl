@@ -1228,3 +1228,15 @@ function kt_rg_dubscr!(s, i, k, sp, dnew, h, htg, cr)
     end
     rptl(s, "AFTER DUBSCR K,ISPC,DNEW,HK,BA,CR,IC     R= ", k, sp, dnew, h + htg, s.plot.basal_area, cr, trunc(Int, tem))
 end
+
+# em/regent.f (kinds 1 EM, 2 NI, 3 TT, 4 CR, 5 UT; TT and CI use the same order of the flags)
+const _RG_8995 = "('R = ',F10.4,', AH = ',F10.4,', DELMAX = ',F10.4)"
+const _RG_9988 = "('IN REGENT SI,RELSI,X,ISPC,J,POTHTG = ',F7.2,F10.3,F10.4,2I6,F10.3)"
+rg_head(s, ::EasternMontana, ba::Float32, relden::Float32) = rpt(s, _RG_9980, dbg_icyc(s))
+_rg_kinds(k::Int) = (k == 2, k == 3, k == 5, k == 4)
+function em_rg_head!(s, fint, lestb, itrnin)
+    rg_head(s, s.variant, 0f0, 0f0); n5 = trunc(Int, fint) - (lestb ? 5 : 0)
+    rpt(s, "('IN REGENT, LESTB = ',L1,', LSKIPH = ',L1,', ITRN = ',I4,', ITRNIN = ',I4,', SCALE = ',F6.3,', NPER = ',I3)", lestb, lestb && n5 <= 0, s.trees.n, itrnin, 10f0 / fint, cld(n5, 5))
+end
+"8997 and 8999, the last two lines of a record in the loop over the sub-periods."
+rg_upd!(s, i, d2, ban, rdn, l1) = (rpt(s, _RG_8997, i, d2, ban, rdn); rpt(s, _IE_8999, l1...))
