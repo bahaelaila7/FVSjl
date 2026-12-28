@@ -338,7 +338,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             # FMEFF new fire-model crown length (fmeff.f:170, :401-419, :513): for the non-crown-fire part
             # (CRBURN<1) of a record whose crown base sits below the scorch height, the scorched length CRBNL
             # is lost: FMICR = IFIX(100·(CRL−CRBNL)/HT). CRL = HT·(FMICR/100) in FVS's own association.
-            if crfrac < 1f0 && t.height[i] > 0f0
+            if crfrac < 1f0 && t.height[i] != 0f0
                 crl_f = t.height[i] * (Float32(fs.fmicr[i]) / 100f0)
                 crbot = t.height[i] - crl_f
                 if sch > crbot

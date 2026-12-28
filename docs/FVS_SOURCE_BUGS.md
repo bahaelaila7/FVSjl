@@ -2212,8 +2212,9 @@ are read as base keywords (FVS01). FVS's own host tables are used where a progra
   probability is 0 there), and `bwebms.f` takes the logarithm of 0 for a tree without diameter growth (its foliage is 0). `dftmgo.f`, `tmcoup.f` and `tmotpr.f` index with IDFCOD = 0 in AK. FVSjl has the repaired values; in other runs nothing changes.
 
 Comparison: 232 runs in the newly opened variants, on stands made to hold every species of the variant (thinning, fire, 5-year cycles, no tripling). FVS stops in four of them outside these models
-(`htgf.f` in BC, `fmcadd.f` in ON). 219 of the other 228 agree in every table and in the main report. Nine differ, not because of the models: three in CA with fire, where the same stand differs without
-them too; three in CS and LS by one unit in the last place of the merchantable volume of a top-killed white pine; three in EM by 1 in the crown ratio of alpine larch. 62 runs are goldens in test_insects_repaired (`*_hosts_*`).
+(`htgf.f` in BC, `fmcadd.f` in ON). 219 of the other 228 agree in every table and in the main report. The other nine showed three faults of
+FVSjl outside the models, repaired since: redwood missing among the softwoods of the canopy density (CA), the merchantable volume in the East (`ie/vols.f`), and OLDPCT of cycle 1 in EM
+(goldens: test_all_species). 62 runs are goldens in test_insects_repaired (`*_hosts_*`).
 
 Reference: `test/fixtures/insects_repaired/build_reference.sh`, which writes the block data files from the CSV (`host_blockdata.py`) and links the models. Upstream draft: fvs-82.
 
@@ -2874,6 +2875,51 @@ Upstream draft: fvs-98.
 
 A second stop was seen once, in a synthetic SN stand: r8clkdib.f:422 (NVEL) takes the square root of a negative number for a tree with 819CLKE813 as board foot number. The twelve stands of
 test/fixtures/tiered/sn run through with it. FVSjl goes on there too.
+
+## fire/ls/fmvinit.f — the plantation conifers of ON have no fire coefficients (ON; 2026-12-28, repaired in a private build)
+
+ON has 72 species and shares `fmvinit.f` with LS, which has 68. Species 69 to 72 (jack pine, white pine, white spruce and black spruce of plantations) have no CASE there, so V2T, LEAFLF, DKRCLS and the
+snag values stay 0. FMCADD then uses decay class 0, one element before CWD's range, and divides by LEAFLF = 0. MEASURED: FVSon stops with SIGFPE at `fmcadd.f:74` on a stand with these trees
+and the fire model.
+
+**Divergence from stock FVS:** the four species have the values of species 1, 5, 6 and 9, as `canada/fire/on/fmbrkt.f` and `fmcfmd.f` already pair them. FVSjl equals FVSon with
+[on_plantation_fire.patch](patches/on_plantation_fire.patch) in the main report and every table (test_all_species: on_fire). Upstream draft: fvs-99.
+
+## common/ORGANON.F77, organon/*.f — room for 2000 trees where FVS allows 3000 (OC, OP; 2026-12-28, repaired in a private build)
+
+FVS hands ORGANON up to MAXTRE = 3000 records, but ORGANON's arrays have 2000 places. More records overwrite the memory behind them. Tripling gets there from 667 records on.
+MEASURED: FVSoc and FVSop stop with SIGFPE at `prepare.f:208` on a stand with 2470 and 2242 records in cycle 1; with 1950 and 1770 records they give what the enlarged build gives.
+
+**Divergence from stock FVS:** FVSjl takes 3000 and equals the build with [organon_maxtre.patch](patches/organon_maxtre.patch), which changes the dimensions and the loops over them
+(test_all_species: oc_2000). Upstream draft: fvs-100.
+
+## fire/base/fmsadd.f, fmssee.f — SNAGINIT without a diameter or a height (every variant; 2026-12-28, not patched)
+
+A blank diameter or height at death is -1. FMSADD makes no record for a class without a positive height, so a card without a height does nothing, and no message says so. A card without a diameter has
+DBH class INT(-1/2 + 1) = 0, and FMSSEE writes MAXHT, MINHT and DSPDBH outside their range (1 to 19). A blank current height stays -1, and FMSNAG removes the snag in the first year.
+
+**Divergence from stock FVS:** none for a missing height (test_all_species: \*_snag). A card without a diameter adds no snag in FVSjl either, and nothing is overwritten. Upstream draft: fvs-101.
+
+## base/genrpt.f — the reports of a stopped run appear in the next one (every variant; 2026-12-28, not patched)
+
+GENRPT collects the reports in `<keyword file>_genrpt.txt`, opens it with position="append" and deletes it at the end of the run. After a run that stopped, the file stays, and the next run in that folder
+prints the old lines again under the same report numbers. MEASURED: FVSbc printed the three headings of the mistletoe tables twice. Reference runs therefore need a clean folder.
+
+**Divergence from stock FVS:** FVSjl keeps the reports in memory. Upstream draft: fvs-101.
+
+## ie, ci, tt, ut cratet.f — a negative site index in a very dense stand (2026-12-28, ported, not patched)
+
+CRATET lowers the site index of the species on the lodgepole equation of Alexander, Tackle and Dahms with the stand's CCF, without a
+lower limit: H = 9.89311 - 0.19177*50 + 0.00124*50**2 - 0.00082*(TEMCCF-125)*SI + 0.01387*50*SI - 0.0000455*50**2*SI
+(`ie/cratet.f:111-114` species 13 and 17, `ci/cratet.f:157`, `tt/cratet.f:130`, `ut/cratet.f:130`). Above a CCF of about 940 it is
+negative. Pacific yew sprouts in IE and CI, and SPRTHT (`vestb/essprt.f`, (0.1 + SI/100) * age) then gives sprouts heights below 0; live stops
+on a floating-point trap in REGENT in the next cycle. Seen only in a synthetic stand with its tree count times 5 and times 9.
+
+FVSjl has the same heights and goes on. Against live with its traps off (ie and ci, both densities) all tables of ci are equal; in ie the tree lists and
+the summary are equal and one snag record of small yew differs in the fire year. The cause: FMSADD makes no record for a class whose
+largest height is 0 (`MAXHT`), leaves SNGNEW of those trees set, and the next call, the fire's, books them. FVSjl does not book them late.
+HTGF gives such trees 0.1 ft times the multipliers and FMEFF shortens their crowns; both are ported.
+Case: none in the tests, because live has no result there. Draft: fvs-102.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

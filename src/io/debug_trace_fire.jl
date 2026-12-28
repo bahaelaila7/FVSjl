@@ -172,7 +172,7 @@ function _tr_fmsadd_trees(s, items, keys3, mn, mx, idx, firkil, ityp::Int, scro)
         htcl = (mid <= 0f0 || it[4] < mid) ? 1 : 2; i = idx === nothing ? 0 : Int(idx[k])
         fk = firkil === nothing ? 0f0 : firkil[i]
         d && trf(s, "(' IN FMSADD, I=',I4,' SNGNEW=',F7.3,' FIRKIL=',F7.3,' HTCL=',I2,' SPCL=',I2,' DBHCL=',I2,' RECORD=',I6)",
-                 i, den, fk, htcl, it[1], c2[2], recno[(it[1], c2[2], htcl)])
+                 i, den, fk, htcl, it[1], c2[2], get(recno, (it[1], c2[2], htcl), 0))
         scro === nothing || scro(k, i, den > fk ? den - fk : 0f0)
         _tr_fmcbio(s)
     end

@@ -138,6 +138,8 @@ What the last column says:
 | Planting inside a cycle, delay of ESSUBH | engine/establishment.jl | test_plant_midcycle.jl: every variant | compares with live; fails when the line is broken |
 | NATURAL in EM varies the heights | engine/establishment.jl | test_report.jl: keys~em_natural | compares with live; fails when the line is broken |
 | Third tally keeps the inventory calibration | variants/inlandempire/establishment.jl | test_insects_repaired.jl: \*-t5 | repaired build; fails when the line is broken |
+| Stands with every species: canopy softwoods (CA), OLDPCT (EM), PULPV + SCFV (CS LS NE SN), plantation conifers (ON), more than 2000 records (OC OP) | engine/fire/fmburn.jl; engine/simulate.jl `_seed_cycle1_oldpct!`; engine/volume.jl, r9clark_vol.jl; data/ontario/fire_species_props.csv; variants/oregoncoast/organon_\*.jl | test_all_species.jl | live; ON and OC private build with the patch |
+| Snags of dead trees below 1 inch; SNAGINIT without heights | engine/fire/snag.jl | test_all_species.jl: \*_snag | live |
 | Plot numbers of the stand before (IPVEC) | engine/init.jl | test_kwmethods.jl: ie_ipvec; test_kt_match.jl | compares with live; fails when the line is broken |
 | Natural regeneration, tallies and COMPUTE from year 0 | engine/establishment.jl; engine/event_monitor.jl | test_act_dates.jl: \*_y0_estab, \*_y0_event | compares with live |
 | ADDTREES: empty, foreign and unfinished answer files | engine/establishment.jl `read_es2!` | test_addtrees_answer.jl | compares with live |
