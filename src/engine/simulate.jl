@@ -2125,6 +2125,10 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     es_ov = (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
              s.variant isa OregonCoast || s.variant isa Olympic) ?
             (ba = stand_ba(s), avh = stand_top_height(s), qmd = stand_qmd(s)) : nothing
+    # BM/EC REGENT(LESTB) reads RELDEN/AVH of that same DENSE: before ESUCKR's sprouts and the new regeneration (measured:
+    # FVSec_up, stand 248652369489998, THINBTA and TALLYONE in cycle 2: CCF 6.0315, with the cycle's sprouts it was 7.1633).
+    es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?
+        (stand_ccf(s), stand_top_height(s)) : (0f0, 0f0)
     esn_trace_head!(s)
     mr_sprouts!(s)
     esuckr!(s; fint = fint)                 # ESNUTR — stump/root sprouts (LSPRUT; before ESTAB)
@@ -2150,10 +2154,6 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         s.control.sdical_bamax = stand_sdimax(s) * 0.5454154f0 * pm
     end
     (s.climate !== nothing && s.climate.active) && clim_autoestb!(s, Int(s.control.cycle) + 1, fint)
-    # BM REGENT(LESTB) reads RELDEN/AVH from the GRADD DENSE that precedes ESNUTR (gradd.f UPDATE→DENSE→ESNUTR):
-    # post-growth, PRE-regen. establish! recomputes density WITH the new seedlings, so snapshot it here.
-    es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?
-        (stand_ccf(s), stand_top_height(s)) : (0f0, 0f0)
     # The ESGENT context: the per-variant REGENT(LESTB) inputs snapshotted above (the gradd.f:192 DENSE, the grincr.f ATAVH/
     # ATBA/ATCCF). ESTAB calls ESGENT at its end (estab.f:1493) and also MID-CALL when the list fills (estab.f:1183-1189,
     # strp :562-568, ak :1968-1974, before ESCPRS) — so establish!/ie_autoes_establish!/the chain below share it.

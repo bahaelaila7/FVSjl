@@ -1706,6 +1706,8 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
     !_phase2_esgent(s.variant) || isempty(created_pos) || esgent_head!(s, minimum(created_pos))
     rt = s.variant isa _EAST && !isempty(created_pos) && dbg(s, "REGENT")     # REGENT(.TRUE.,ITRNIN)
     rt && rg_head(s, s.variant, 0f0, 0f0, Float32(per))
+    ro = s.variant isa OregonCoast && !isempty(created_pos) && dbg(s, "REGENT")
+    ro && (rg_head(s, s.variant, 0f0, 0f0); oc_rg_start!(s); fnt = Float32(per > 5 ? per - 5 : per); ca_rg_scale!(s, fnt, 5f0))
     newidx = sort(created_pos; by = i -> (Int(t.species[i]), i))
     # NE only: REGENT(LESTB) also GROWS each new seedling its creation cycle (esgent.f:48). SN's
     # essubh assigns the full height-at-age directly, so SN needs no growth here; NE's essubh gives
@@ -1939,7 +1941,7 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 esgent_finish!(t, i, htg_e, _OP_ES_HHTMAX[sp])
                 continue
             end
-            htg_e = 0f0; dg5_e = 0f0
+            htg_e = 0f0; dg5_e = 0f0; cr_e = si_e = relht_e = htgrr = 0f0
             if per > 5
                 si_e = s.plot.sp_site_index[sp]
                 xrhgro = active_multiplier(s.control, :regh, sp, Int(yr))
@@ -1964,6 +1966,11 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 end
             end
             hk_e = h + htg_e
+            if ro
+                per > 5 && ca_smhtgf_trace!(s, sp, d, h, cr_e, ba_e, ba_e, si_e, relht_e, htgrr, false)
+                ca_rg_tree!(s, i, i, sp, d, h, true, per <= 5, per > 5 ? htgrr : 0f0, fexp(s.calib.htg_cor_small[sp]), 0f0, active_multiplier(s.control, :regh, sp, Int(yr)),
+                            active_multiplier(s.control, :regd, sp, Int(yr)), scale_e, 0f0, 0f0, 0f0, 0f0, oc_bratio(sp, d), htg_e)
+            end
             if oc_estab
                 if hk_e <= 4.5f0
                     dgk = 0f0; dbhk = d + 0.001f0 * hk_e
@@ -1986,10 +1993,12 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 dgk = wc_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
             end
             t.dbh[i] = dbhk; t.diam_growth[i] = dgk
+            ro && (t.ht_growth[i] = htg_e; rw_end!(s, i); oc_rg_keep!(s, i, 0f0, h, 0f0, 0f0, htg_e, dgk, dbhk, false, true))
             esgent_finish!(t, i, htg_e, oc_estab ? _OC_ES_HHTMAX[sp] : _OP_ES_HHTMAX[sp])
         end
     end
-    rt && rpt(s, _RG_9995, dbg_icyc(s))
+    (rt || ro) && rpt(s, _RG_9995, dbg_icyc(s))
+    ro && oc_rg_list!(s, s.calib.op_iorg)
     return nothing
 end
 

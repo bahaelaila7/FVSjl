@@ -633,7 +633,11 @@ end
 
 # The line that closes REGENT's calibration stands after its two rows of the report (mr_calibration_htg!); IE, EM, KT, TT, NC, BC and ON have none.
 _rg_9995(v) = !(v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa Teton || v isa Klamath || v isa BritishColumbia || v isa Ontario)
-rg_lstart_end!(s) = _rg_9995(s.variant) && dbg(s, "REGENT") && rpt(s, _RG_9995, dbg_icyc(s))
+function rg_lstart_end!(s)
+    (_rg_9995(s.variant) && dbg(s, "REGENT")) || return
+    rpt(s, _RG_9995, dbg_icyc(s))
+    s.variant isa OregonCoast && (oc_rg_start!(s); oc_rg_list!(s, s.calib.op_iorg, true))
+end
 
 # RELDM1 and PCT as REGENT's calibration prints them: what the backdating DENSE of CRATET left, live and dead (dense.f:239-262).
 function rg_density_now!(s)
@@ -813,4 +817,94 @@ function ec_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pot, vigor, h
     dgmx = EC_RG_DGMAX[sp] * scale
     rptl(s, "K,DKK,DK,DG,DGMX= ", k, dkk, dk, min(max(dg, 0f0), dgmx), dgmx)
     return
+end
+
+"AX, BX, DK and DKK of the Wykoff equation: HT1 or, where the inventory gave one, AA; DKK = D up to 4.5 feet."
+function wyk_dk_dkk(s, sp, d, h, hk)
+    h1, h2 = inventory_wykoff_ht12(s); ax = Int(s.calib.ht_dbh_iabflg[sp]) == 1 ? h1[sp] : s.calib.ht_dbh_aa[sp]; bx = h2[sp]
+    return ax, bx, bx / (flog(hk - 4.5f0) - ax) - 1f0, h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0
+end
+
+# ca/regent.f and oc/regent.f with ca/smhtgf.f
+"SMHTGF's own lines (firs 9900, redwood) and the line after its call; SMHTGF divides CR by 10 for the firs, and the caller's CR with it."
+function ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, htgr, cal::Bool)
+    grp = CA_SMH_MAPSP[sp]
+    if grp == 2
+        dom = 5f0 * (2.2227f0 + 0.4314f0 * si) / (29.0f0 - 0.05f0 * si); cr = cr / 10f0
+        smh = 1.016605f0 * (1f0 - fexp(-4.26558f0 * cr)) * fexp(2.54119f0 * (fpow(relht, 0.250537f0) - 1f0))
+        rpt(s, "(' DEBUG-SMHTGF--9900--',3F10.4, 2F6.1,F7.4)", dom, smh, dom * smh, si, cr, relht)
+    elseif grp == 5 && 2.242202f0 * si - h > 1f0
+        a1 = 1f0 / -0.010742f0 * flog(1f0 - fpow(h / 2.242202f0 / si, 1f0 / 0.919076f0)); a2 = a1 + 5f0
+        h1 = 2.242202f0 * si * fpow(1f0 - fexp(-0.010742f0 * a1), 0.919076f0); h2 = 2.242202f0 * si * fpow(1f0 - fexp(-0.010742f0 * a2), 0.919076f0)
+        rptl(s, "RW DEBUG", " H=", h, " AGE1=", a1, " AGE2=", a2, " H1=", h1, " H2=", h2, " SI=", si, " HTGR=", h2 - h1)
+    end
+    n = cal ? "EDH =" : "HTGRR ="
+    s.variant isa OregonCoast ? rptl(s, "AFTER CALL SMHTGF D,CR,BA,BAL,SI,", n, d, cr, ba, bal, si, htgr) :
+                                rptl(s, "AFTER CALL SMHTGF D,H,CR,BA,BAL,SI,", n, d, h, cr, ba, bal, si, htgr)
+end
+"FNT, REGYR, YR, SCALE, SCALE2 (ca/regent.f:134)."
+ca_rg_scale!(s, fnt, yr) = rptl(s, "FNT,REGYR,YR,SCALE,SCALE2= ", fnt, 5f0, yr, fnt / 5f0, yr / fnt)
+"The lines of a record or copy after SMHTGF; `lthg`, `dglt` HTG(K) and DG(K) before, `htg` HTG(K) after. A valid ORGANON tree (`org`) has XWT = XDWT = 1."
+function ca_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, htgrr, con, zzran, xrhgro, xrdgro, scale, scale2, xwt, lthg, dglt, bark, htg, org::Bool = false)
+    rw = sp == 23 || sp == 50; oc = s.variant isa OregonCoast
+    if !lskiph
+        org && (xwt = 1f0); lestb && !org && (xwt = 0f0)
+        rpt(s, _HTGRR, htgrr * con, htgrr, con); rpt(s, _RW_9984, htgrr * con, zzran, xrhgro, scale)
+        h1 = (htgrr * con + zzran * 0.1f0) * xrhgro * scale
+        rpt(s, _RW_9985, xwt, h1, lthg, i, k)
+        if rw
+            lestb || (h1 = (h1 + lthg) / 2f0)
+            rptl(s, "IN REGENT - RW/GS DEBUG: ", " LESTB=", lestb, " D=", d, " XWT=", xwt, " HTGR=", h1, " LTHG=", lthg, " HTG FINAL=", h1 * (1f0 - xwt) + xwt * lthg)
+        end
+    end
+    hk = h + htg
+    (d >= CA_RG_DGMIN[sp] || hk <= 4.5f0) && return
+    lh = s.control.ht_drag_sp[sp]; ib = Int(s.calib.ht_dbh_iabflg[sp])
+    ax, bx, dk, dkk = wyk_dk_dkk(s, sp, d, h, hk)
+    rpt(s, _RG_9986, ax, bx, sp, hk, bark, xrdgro, dk, dkk)
+    if !lh || ib == 1
+        dk = oc ? oc_hd_diam(sp, hk) : ca_htdbh_dbh(sp, hk); dkk = h <= 4.5f0 ? d : oc ? oc_hd_diam(sp, h) : ca_htdbh_dbh(sp, h)
+        rw_inv!(s, sp, h, hk, dk, dkk)
+    end
+    lestb && return
+    xmn = CA_RG_XMIN[sp]
+    xd = rw ? (d <= xmn ? 0f0 : (d - xmn) / (CA_RG_DGMIN[sp] - xmn)) : d <= 1.5f0 ? 0f0 : d >= 3f0 ? 1f0 : (d - 1.5f0) / 1.5f0
+    org && (xd = 1f0)
+    dgsm = max((dk - dkk) * bark * xrdgro, 0f0)
+    dgsm = max(sqrt(fpow(d * bark, 2f0) + dgsm * (2f0 * bark * d + dgsm) * scale2) - bark * d, 0f0)
+    rptl(s, "IN REGENT", " ISPC=", sp, " D=", d, " XDWT=", xd, " DKK=", dkk, " DK=", dk, " BARK=", bark, " DGSM=", dgsm, " DGLT=", dglt, " DGSM FINAL=", dgsm * (1f0 - xd) + dglt * xd)
+    return
+end
+
+# In OC the growth of a record is one pass (organon_apply_growth!), REGENT's part of it is kept and printed afterwards in REGENT's order.
+oc_rg_start!(s) = (_mrep(s).e[:oc_rg] = Dict{Int,NTuple{10,Any}}(); nothing)
+oc_rg_keep!(s, i, d, h, htg0, dg0, htg, dg, dbh, org, small) = (_mrep(s).e[:oc_rg][i] = (d, h, htg0, dg0, htg, dg, dbh, org, small, Int(s.trees.crown_pct[i])); nothing)
+function oc_rg_flush!(s, iorg, fint)
+    r = _mrep(s).e[:oc_rg]; t = s.trees; yr = current_cycle_year(s); cr0 = s.calib.oc_cr0
+    rg_head(s, s.variant, 0f0, 0f0)
+    t.n == 0 && return rpt(s, _RG_9995, dbg_icyc(s))
+    ca_rg_scale!(s, fint, 5f0)
+    for i in _ind1_order(s)
+        haskey(r, i) || continue
+        d, h, htg0, dg0, htg, dg, dbh, org, small = r[i]
+        small || continue
+        sp = Int(t.species[i]); cr = Float32(cr0[i]) / 10f0; ba = s.plot.basal_area; bal = ((100f0 - t.crown_ratio[i]) / 100f0) * ba; avh = s.plot.avg_height
+        relht = avh <= 0f0 ? 1f0 : min(h / avh, 1.05f0); si = s.plot.sp_site_index[sp]; g = oc_smhtgf(sp, d, h, cr, ba, bal, si, relht)
+        ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, g, false)
+        xwt = d <= CA_RG_XMIN[sp] ? 0f0 : (d - CA_RG_XMIN[sp]) / (CA_RG_XMAX[sp] - CA_RG_XMIN[sp])
+        ca_rg_tree!(s, i, i, sp, d, h, false, false, g, fexp(s.calib.htg_cor_small[sp]), 0f0, active_multiplier(s.control, :regh, sp, yr), active_multiplier(s.control, :regd, sp, yr),
+                    fint / 5f0, 5f0 / fint, xwt, htg0, dg0, oc_bratio(sp, d), htg, org)
+        rpt(s, _RW_9987, i, sp, h, htg, h + htg, dbh, dg)
+    end
+    rpt(s, _RG_9995, dbg_icyc(s)); oc_rg_list!(s, iorg)
+end
+"The list at REGENT's end, over all records (oc/regent.f:583-588)."
+function oc_rg_list!(s, iorg, lstart::Bool = false)
+    r = _mrep(s).e[:oc_rg]; t = s.trees
+    for i in 1:t.n
+        d, dg, h, hg = t.dbh[i], t.diam_growth[i], t.height[i], t.ht_growth[i]
+        haskey(r, i) && ((_, h, _, _, hg, dg, d) = r[i])
+        lstart && (dg = something(_cycle1_do220_dg(s, i), dg))
+        rptl(s, " LEAVING REGENT I,ISP,DBH,DG,HT,HTG,IORG= ", i, Int(t.species[i]), d, dg, h, hg, i <= length(iorg) ? Int(iorg[i]) : 0)
+    end
 end
