@@ -198,6 +198,8 @@ What the last column says:
 | Red alder on forest 612 in OP | variants/olympic/volume.jl | unit/test_fvsmodern.jl: op_\* | compares with live; fails when the line is broken |
 | Nonstocked stands: both classes 5 | engine/forest_type.jl | unit/test_fvsmodern.jl: on_CH, on_RN | compares with live; fails when the line is broken |
 | FIAVBC: SO species 478, AK larch, provinces | engine/fiavbc.jl; engine/nsvb.jl | test_fiavbc.jl; test_kwfin_misc.jl | compares with live; fails when the line is broken |
+| JB2 equations (R1TAP) and the Honer maples 315 and 318 | engine/nvel_r1tap.jl; engine/nvel_dvee9.jl | test_legacyvol.jl: \*jb\*, \*hon\* | repaired build |
+| BC trees of more than 50 logs | variants/britishcolumbia/volume.jl | test_fm140.jl: bc_tall, bc_pbs, bc_s606 | repaired build |
 | Older volume methods (VOLUME, BFVOLUME field 7) | engine/legacy_vol.jl | test_legacyvol.jl | compares with live |
 | Stand size and stocking, best trees, other rows of the sweeps | several | test_resweep.jl | compares with live |
 
@@ -218,6 +220,7 @@ What the last column says:
 | Beetles and budworm: decision before growth, damage on the tripled list | engine/insects.jl `insect_gradd!` | test_insects.jl: 48 cases | FVS with the insect models linked |
 | Windthrow tables of BC, BM, CI, EC, TT and UT | engine/dfb.jl | test_insects.jl; unit/test_dfb.jl | FVS with the insect models linked; unit value from Fortran dump |
 | Tussock moth, POPDYN, GENDEFOL, SETPRBIO | engine/dftm.jl; engine/lpmpb.jl; engine/wsbwe.jl | test_insects_repaired.jl | repaired build |
+| Douglas-fir beetle in CR and KT; tussock moth, budworm and blister rust in KT | io/errgro.jl `linked_insects` | test_insects_repaired.jl: cr_\*_dfb\*, kt_\* | private build with the models linked |
 | Lodgepole beetle in KT | engine/lpmpb.jl | test_insects.jl: kt cases | FVS with the insect models linked |
 | Fire model after the insects | engine/simulate.jl | test_insects_repaired.jl: \*-fi, \*-fx; test_insects.jl | repaired build; fails when the line is broken |
 | Models that a variant never had: FVS11 | engine/insects.jl `insects_off!` | unit/test_insects_disabled.jl | compares with live |
@@ -230,7 +233,7 @@ What the last column says:
 | Harvest policies, outside selection, trial cuts | engine/ppe_policy.jl; engine/ppe_harvest.jl; engine/ppe_external.jl | test_ppe_landscape_runs.jl: p1-p9, m1-m3, q6, q7; test_ppe_harvest.jl | 2014 program; unit value from Fortran dump |
 | Pause and restart | engine/ppe_run.jl `ppause!`, `ppeget!` | test_ppe_landscape_runs.jl: q8, q8b | 2014 program |
 | Density of the neighbours | engine/ppe_density.jl | test_ppe_landscape_runs.jl: p8, v_\*_n, the second test set | 2014 program |
-| Westwide Pine Beetle | engine/wwpb.jl; engine/wwpb_landscape.jl | test_ppe_beetle_runs.jl; unit/test_wwpb\*.jl | 2014 program; unit value from Fortran dump |
+| Westwide Pine Beetle, landscapes of one stand included | engine/wwpb.jl; engine/wwpb_landscape.jl | test_ppe_beetle_runs.jl; unit/test_wwpb\*.jl | 2014 program; unit value from Fortran dump |
 | Reports, yields, stand tables | io/ppe_yields.jl; io/ppe_tables.jl | test_ppe_landscape_runs.jl | 2014 program |
 | Database tables of a landscape run | engine/ppe_run.jl | test_ppe_landscape_dbs.jl | same rows as the single run |
 

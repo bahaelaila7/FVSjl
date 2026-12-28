@@ -1,5 +1,6 @@
 # test_insects_repaired.jl — the insect options FVS only runs after the repairs of docs/patches/insects_*.patch: the tussock moth, the beetle
-# population model (POPDYN), the budworm population model (GENDEFOL) and SETPRBIO, through whole runs with fire, thinning, NOTRIPLE and 5-year
+# population model (POPDYN), the budworm population model (GENDEFOL) and SETPRBIO; the Douglas-fir beetle in CR and the models in KT, where FVS has
+# the data but never linked them; through whole runs with fire, thinning, NOTRIPLE and 5-year
 # cycles, vs FVS{v} built with those patches: the main report, the models' own text files and every output table.
 # Agreement with the repaired FVS is all this shows; nothing here says that the predictions are right.
 # Goldens: test/fixtures/insects_repaired/make_goldens.py.
@@ -25,7 +26,7 @@ const _INR_ONLY = lowercase.(filter(!isempty, split(get(ENV, "INSECTS_VARIANTS",
 const _INR_RE = Regex(get(ENV, "INSECTS_CASES", "."))
 
 @testset "repaired insect models vs FVS{v} with the same repairs" begin
-    @test length(_INR_CASES) == 56
+    @test length(_INR_CASES) == 79
     for c in _INR_CASES
         v = String(split(c, '_')[1])
         (isempty(_INR_ONLY) || v in _INR_ONLY) && occursin(_INR_RE, c) || continue

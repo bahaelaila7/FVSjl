@@ -214,8 +214,11 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 
 | Routine | What it does | FVSjl | Test |
 |---|---|---|---|
-| bmblkd* (bm ca cr nc ni so wc) | data of each variant | `wwpb_ppe_init(variant)` | BM: test_ppe_beetle_runs, test_wwpb_ppe_drv. All seven: the tables were printed from the compiled files (bm cr nc ni) or read (ca so wc), equal; no test |
-| bmin | stand keywords of the beetle | `wwpb_bmin!` | test_ppe_beetle_runs: b1, b2 |
+| bmblkd* (bm ca cr nc ni so wc) | data of each variant | `wwpb_ppe_init(variant)` | BM: test_ppe_beetle_runs, test_wwpb_ppe_drv. KT, never linked with the beetle, uses NI's file, whose 11 species it has. All seven: the tables were printed from the compiled files (bm cr nc ni) or read (ca so wc), equal; no test |
+| bmin | stand keywords of the beetle | `wwpb_bmin!` | test_ppe_beetle_runs: b1, b2; one stand: s1, s1a, s1n |
+
+The beetle also runs in a landscape of one stand. In an ordinary run BMIN stays FVS11: hosts, start and area belong to the landscape's key file
+([FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models").
 
 ## How the tests name their cases
 
