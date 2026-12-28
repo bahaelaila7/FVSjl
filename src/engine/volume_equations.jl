@@ -130,7 +130,7 @@ const _CR_VEQ_BY_FOREST = Ref{Union{Nothing,Dict{Tuple{Int,Int},String}}}(nothin
 function _cr_veq_by_forest()
     _CR_VEQ_BY_FOREST[] !== nothing && return _CR_VEQ_BY_FOREST[]
     d = Dict{Tuple{Int,Int},String}()
-    path = joinpath(@__DIR__, "..", "..", "data", "centralrockies", "volume_equations_by_forest.csv")
+    path = data_path("centralrockies", "volume_equations_by_forest.csv")
     for (li, line) in enumerate(eachline(path))
         li == 1 && continue
         f = split(line, ',')

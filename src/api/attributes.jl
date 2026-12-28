@@ -1,0 +1,570 @@
+# =============================================================================
+# attributes.jl — the FVS API (base/apisubs.f) on a stand: dimensions, summary, tree, species, event monitor, SVS and FFE
+# attributes, species codes, stand ids, activities, added trees, unit conversions.
+#
+# Every routine has the Fortran name and returns the Fortran return code; what Fortran returns through its other arguments
+# is the rest of the tuple, or is written into the caller's vector. The first argument says where the stand is: an
+# `ApiView`, or an `FvsSession` (session.jl), from which `api_view` makes one. The names with a final C are the bind(C)
+# forms, which differ from the plain ones in how they check the length of a name.
+# =============================================================================
+
+const API_MXSUM = 22                     # IOSUM(22,MAXCY1), OUTCOM.F77
+
+"""
+    ApiCommon
+
+What the API reads or writes and FVS keeps in COMMON from one stand to the next: IOSUM, the event monitor's TSTV1..TSTV3 by
+name, and WK6. `EvExtra.api` holds it while the API drives a stand; without it (`nothing`) the engine keeps none of this.
+"""
+mutable struct ApiCommon
+    iosum::Matrix{Int32}                 # IOSUM(22,MAXCY1)
+    tstv::Dict{String,Float32}           # TSTV1..TSTV3
+    set4::Dict{String,Float32}           # TSTV4 values set by the caller, until the engine sets the variable
+    names5::Vector{String}               # CTSTV5(1:ITST5) that the caller made
+end
+ApiCommon() = ApiCommon(zeros(Int32, API_MXSUM, MAXCYC + 1), Dict{String,Float32}(), Dict{String,Float32}(), String[])
+
+"""
+    ApiView(state, common; stop = 0, grow = nothing)
+
+A stand as the API sees it. `stop` is the stop point it stands at (0 = not stopped, 7, 1 … 6, 100 = end of the stand); `grow`
+is the `GrowCycle` of a cycle stopped at point 5, where UPDATE has not yet taken the mortality out of PROB. `state` is
+`nothing` before the first stand: the values are then those COMMON starts with.
+"""
+struct ApiView{S<:Union{Nothing,StandState},V<:AbstractVariant,G}
+    s::S
+    variant::V
+    common::ApiCommon
+    stop::Int
+    grow::G
+end
+ApiView(s::StandState, common::ApiCommon = ApiCommon(); stop::Integer = 0, grow = nothing) =
+    ApiView(s, s.variant, common, Int(stop), grow)
+ApiView(v::AbstractVariant, common::ApiCommon = ApiCommon()) = ApiView(nothing, v, common, 0, nothing)
+
+"The API's view of `x`; `session.jl` adds the method for a session."
+api_view(v::ApiView) = v
+
+_api_n(v::ApiView) = v.s === nothing ? 0 : Int(v.s.trees.n)
+_api_int(x::Real) = Base.unsafe_trunc(Int32, x)                          # INT(attr,4)
+
+# ── sizes and summary ────────────────────────────────────────────────────────
+
+"""
+    fvsDimSizes(x) -> (; ntrees, ncycles, nplots, maxtrees, maxspecies, maxplots, maxcycles)
+"""
+function fvsDimSizes(x)
+    v = api_view(x); s = v.s
+    return (ntrees = _api_n(v), ncycles = s === nothing ? 0 : _api_ncyc(s), nplots = s === nothing ? 0 : Int(s.plot.points_inv),
+            maxtrees = variant_maxtre(v.variant), maxspecies = nspecies(v.variant), maxplots = MAXPLT, maxcycles = MAXCYC)
+end
+_api_ncyc(s::StandState) = Int(s.control.ncycle_eff) > 0 ? Int(s.control.ncycle_eff) : Int(s.control.ncycle)      # NCYC
+
+"""
+    fvsSummary(x, icycle) -> (rtn, summary, ncycles, maxrow, maxcol)
+
+`summary` is IOSUM(1:22,icycle): year, age, trees, total, merchantable and board foot volume, the removals (trees, total,
+merchantable, board feet), basal area, CCF and top height after treatment, period, accretion, mortality, sample weight, forest
+type, size and stocking class, sawlog volume and its removal. Per acre, in imperial units, whatever the variant. `rtn` 1: no
+such cycle (`summary` empty).
+"""
+function fvsSummary(x, icycle::Integer)
+    v = api_view(x); n = v.s === nothing ? 0 : _api_ncyc(v.s)
+    (icycle <= 0 || icycle > n + 1) && return 1, Int32[], n, MAXCYC + 1, API_MXSUM
+    return 0, v.common.iosum[:, icycle], n, MAXCYC + 1, API_MXSUM
+end
+
+# DISPLY (vbase/disply.f:297-306) at the end of a cycle, and of the inventory: columns 1, 3-6, 18-21 of the row that begins.
+function api_sum_begin!(a::ApiCommon, k::Integer, r)
+    m = a.iosum
+    m[1, k] = r.year; m[3, k] = r.tpa; m[4, k] = r.cuft; m[5, k] = r.mcuft; m[6, k] = r.bdft; m[21, k] = r.scuft
+    m[18, k] = r.fortype; m[19, k] = r.sizecls; m[20, k] = r.stockcls
+    return
+end
+# … and :316-363 the other columns of the row that the cycle completes (`last`: :382-387, the row after the last cycle).
+function api_sum_end!(a::ApiCommon, k::Integer, r, samwt::Float32)
+    m = a.iosum
+    m[2, k] = r.age; m[3, k] = r.tpa
+    m[7, k] = r.rem_tpa; m[8, k] = r.rem_cuft; m[9, k] = r.rem_mcuft; m[10, k] = r.rem_bdft; m[22, k] = r.rem_scuft
+    m[11, k] = r.at_ba; m[12, k] = r.at_ccf; m[13, k] = r.at_topht
+    m[14, k] = r.period; m[15, k] = r.accretion; m[16, k] = r.mortality
+    m[17, k] = samwt >= 0.99999f0 ? _api_int(samwt + 0.0001f0) : _api_int(samwt * 100000f0 + 0.5f0)      # ISWT
+    return
+end
+
+# ── trees ────────────────────────────────────────────────────────────────────
+
+# PROB(I) between GRINCR's TRIPLE and UPDATE, where the engine holds the survivors already: the PROB of the start of the
+# cycle, or TRIPLE's share of it (base/triple.f:67, :130; ITFN = NL+2I-1).
+function _api_prob(v::ApiView, i::Int)::Float32
+    g = v.grow; t = v.s.trees
+    g === nothing && return t.tpa[i]
+    p0 = g.old_tpa; nl = length(p0); n = t.n
+    (nl == n || i > 3nl) && return p0[i]
+    n == 3nl || return i <= nl ? p0[i] : t.tpa[i] + t.mort_pa[i]
+    i <= nl && return p0[i] * 0.60f0
+    k = i - nl
+    return p0[(k + 1) >> 1] * (isodd(k) ? 0.25f0 : 0.15f0)
+end
+# A new PROB or WK2 at stop point 5: UPDATE's PROB - MIN(WK2,PROB) (base/update.f:71-76) once more.
+function _api_take_mort!(v::ApiView, prob::Vector{Float32})
+    t = v.s.trees; v.grow.old_tpa = prob
+    for i in 1:t.n; t.tpa[i] = max(0f0, prob[i] - min(t.mort_pa[i], prob[i])); end
+    return
+end
+_api_probs(v::ApiView) = Float32[_api_prob(v, i) for i in 1:v.s.trees.n]
+
+# name => (get(view, i), set!(view, i, value)): one entry per CASE of fvsTreeAttr (apisubs.f:143-240)
+_api_field(f::Symbol) = ((v, i) -> Float64(getfield(v.s.trees, f)[i]), (v, i, x) -> (getfield(v.s.trees, f)[i] = Float32(x)))
+_api_ifield(f::Symbol) = ((v, i) -> Float64(getfield(v.s.trees, f)[i]), (v, i, x) -> (getfield(v.s.trees, f)[i] = _api_int(x)))
+_api_crown(k::Int) = ((v, i) -> Float64(v.s.trees.ffe_crownw[k+1, i]), (v, i, x) -> (v.s.trees.ffe_crownw[k+1, i] = Float32(x)))
+const _API_TREE = Dict{String,Tuple{Function,Function}}(
+    "tpa" => ((v, i) -> Float64(_api_prob(v, i)), (v, i, x) -> (v.s.trees.tpa[i] = Float32(x))),
+    "mort" => _api_field(:mort_pa), "dbh" => _api_field(:dbh), "dg" => _api_field(:diam_growth), "ht" => _api_field(:height),
+    "htg" => _api_field(:ht_growth), "crwdth" => _api_field(:crown_width), "cratio" => _api_ifield(:crown_pct),
+    "species" => _api_ifield(:species), "age" => _api_field(:birth_age), "plot" => _api_ifield(:plot_id),
+    "tcuft" => _api_field(:cuft_vol), "mcuft" => _api_field(:merch_cuft_vol), "scuft" => _api_field(:saw_cuft_vol),
+    "bdft" => _api_field(:bdft_vol), "defect" => _api_ifield(:defect),
+    "ptbalt" => ((v, i) -> Float64(v.s.density.point_bal[i]), (v, i, x) -> (v.s.density.point_bal[i] = Float32(x))),
+    "mgmtcd" => _api_ifield(:mort_code),
+    # PLTSIZ and PCT are REAL, and the set goes through INT (apisubs.f:203, :206): the fraction is lost
+    "plotsize" => (_api_field(:plot_size)[1], (v, i, x) -> (v.s.trees.plot_size[i] = Float32(_api_int(x)))),
+    "bapctile" => (_api_field(:crown_ratio)[1], (v, i, x) -> (v.s.trees.crown_ratio[i] = Float32(_api_int(x)))),
+    "crownwt0" => _api_crown(0), "crownwt1" => _api_crown(1), "crownwt2" => _api_crown(2), "crownwt3" => _api_crown(3),
+    "crownwt4" => _api_crown(4), "crownwt5" => _api_crown(5), "id" => _api_ifield(:tree_id), "special" => _api_ifield(:special),
+    "kutkod" => _api_ifield(:cut_code),
+    "wk6" => ((v, i) -> _api_wk6(v, i), (v, i, x) -> nothing))
+const API_TREE_NAMES = ["tpa", "mort", "dbh", "dg", "ht", "htg", "crwdth", "cratio", "species", "age", "plot", "tcuft", "mcuft",
+    "scuft", "bdft", "defect", "ptbalt", "mgmtcd", "plotsize", "bapctile", "crownwt0", "crownwt1", "crownwt2", "crownwt3",
+    "crownwt4", "crownwt5", "id", "special", "kutkod", "wk6"]
+# WK6 is a work array. At stop point 6 it holds UPDATE's mortality volume (base/update.f:73); FVSjl does not keep what other
+# routines leave in it at the other stop points, and gives 0 there.
+_api_wk6(v::ApiView, i::Int) = v.stop == 6 && i <= length(v.s.scratch.accm_wk6) ? Float64(v.s.scratch.accm_wk6[i]) : 0.0
+
+_api_name(name::AbstractString, nch::Integer) = rstrip(first(name, max(0, Int(nch))))                       # name = name(1:nch)
+_api_action(a::AbstractString) = (b = rstrip(first(a, 3)); b == "get" ? :get : b == "set" ? :set : :none)   # action(1:3)
+
+"""
+    fvsTreeAttr(x, name, action, attr; nch = length(name)) -> rtn
+
+Get into, or set from, `attr::Vector{Float64}` a tree attribute (`API_TREE_NAMES`). 0: done; 1: no such name; 2: `attr` is
+longer than maxtrees; 3: `attr` has another length than the tree list. With 1, 2 and 3 `attr` is set to 0, for "set" too. Any
+other action than "get" and "set" does nothing and returns 0.
+"""
+function fvsTreeAttr(x, name::AbstractString, action::AbstractString, attr::AbstractVector{Float64}; nch::Integer = length(name))
+    v = api_view(x); act = _api_action(action); nm = _api_name(name, nch)
+    length(attr) > variant_maxtre(v.variant) && (fill!(attr, 0.0); return 2)
+    length(attr) == _api_n(v) || (fill!(attr, 0.0); return 3)
+    f = get(_API_TREE, nm, nothing)
+    f === nothing && (fill!(attr, 0.0); return 1)
+    (act === :none || v.s === nothing) && return 0
+    if act === :get
+        for i in eachindex(attr); attr[i] = f[1](v, i); end
+        return 0
+    end
+    late = v.grow !== nothing && nm in ("tpa", "mort")
+    prob = late ? (nm == "tpa" ? Float32.(attr) : _api_probs(v)) : Float32[]
+    if !(late && nm == "tpa")
+        for i in eachindex(attr); f[2](v, i, attr[i]); end
+    end
+    late && _api_take_mort!(v, prob)
+    return 0
+end
+"""
+    fvsTreeAttrC(x, name, action, attr; nch) -> rtn
+
+As `fvsTreeAttr`; an action that begins with "s" sets, any other gets, and 4 says that `nch` is 0 or more than 10.
+"""
+fvsTreeAttrC(x, name::AbstractString, action::AbstractString, attr::AbstractVector{Float64}; nch::Integer = length(name)) =
+    (nch == 0 || nch > 10) ? 4 : fvsTreeAttr(x, name, _api_actionc(action), attr; nch)
+_api_actionc(a::AbstractString) = startswith(a, "s") ? "set" : "get"
+
+"""
+    fvsAddTrees(x, dbh, species, ht, cratio, plot, tpa) -> rtn
+
+Append tree records (base/apisubs.f:868-971). 1: none given, or no room for them. The new records get a crown width, age 5, an
+id of 10000000 + 10000·cycle + record number and no volume, damage or growth.
+"""
+function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::AbstractVector, cratio::AbstractVector,
+                     plot::AbstractVector, tpa::AbstractVector)
+    v = api_view(x); s = v.s; k = length(dbh); n0 = _api_n(v)
+    (k == 0 || k + n0 > variant_maxtre(v.variant)) && return 1
+    s === nothing && return 1
+    t = s.trees; nd = Int(t.ndead)
+    k + n0 + nd > length(t.dbh) && return 1
+    for j in nd:-1:1; copy_tree!(t, n0 + k + j, n0 + j); end              # the inventory's dead records stay behind the live ones
+    prob = v.grow === nothing ? Float32[] : _api_probs(v)
+    icyc = v.stop == 7 || v.stop == 0 ? 1 : Int(s.control.cycle) + 1
+    for i in 1:k
+        n = t.n + 1; t.n = n
+        for f in (:diam_growth, :ht_growth, :crown_ratio, :old_crown_pct, :dg_prev, :wk1, :mort_pa, :htimlt, :cuft_vol, :merch_cuft_vol,
+                  :saw_cuft_vol, :bdft_vol, :cull, :abvgrd_bio, :merch_bio, :cubsaw_bio, :foliage_bio, :abvgrd_carb, :merch_carb,
+                  :cubsaw_carb, :foliage_carb, :carbon_frac, :old_random, :prev_cuft, :prev_merch, :prev_bdft, :prev_dbh, :prev_ht)
+            getfield(t, f)[n] = 0f0
+        end
+        for f in (:trunc, :norm_ht, :decay_code, :woodland_stems, :iestat, :defect, :special, :dmr)
+            getfield(t, f)[n] = Int32(0)
+        end
+        t.dbh[n] = Float32(dbh[i]); t.species[n] = _api_int(species[i]); t.height[n] = Float32(ht[i])
+        t.crown_pct[n] = _api_int(cratio[i]); t.plot_id[n] = _api_int(plot[i]); t.tpa[n] = Float32(tpa[i])
+        t.mort_code[n] = Int32(2); t.birth_age[n] = 5f0; t.age_known[n] = false; t.zrand[n] = -999f0
+        t.tree_id[n] = Int32(10000000 + icyc * 10000 + n)
+        s.density.point_bal[n] = 0f0
+        t.crown_width[n] = cwcalc_crwdth(s, Int(t.species[n]), t.dbh[n], t.height[n], t.crown_pct[n])
+        v.grow === nothing || push!(prob, t.tpa[n])
+    end
+    v.grow === nothing || (v.grow.old_tpa = prob)
+    spesrt_reorder!(t)                                                    # SPESRT; RDPSRT(...,.TRUE.)
+    s.density.ind_resorted = true
+    return 0
+end
+
+# ── species ──────────────────────────────────────────────────────────────────
+
+"""
+    fvsSpeciesCode(x, indx) -> (rtn, fvs_code, fia_code, plant_code)
+
+1: `indx` is 0 or larger than the number of species.
+"""
+function fvsSpeciesCode(x, indx::Integer)
+    v = api_view(x)
+    (indx <= 0 || indx > nspecies(v.variant)) && return 1, "", "", ""
+    c = coefficients(v.variant); i = Int(indx)
+    pl = v.s === nothing ? c.code_plants[i] : v.s.species.plants[i]
+    return 0, _jsp(c, i), String(rstrip(c.code_fia[i])), String(rstrip(pl))
+end
+"As `fvsSpeciesCode`, without a return code (apisubs.f:1015-1053)."
+fvsSpeciesCodeC(x, indx::Integer) = fvsSpeciesCode(x, indx)[2:4]
+
+_api_ctl(f::Symbol) = ((s, i) -> Float64(getfield(s.control, f)[i]), (s, i, x) -> (getfield(s.control, f)[i] = Float32(x)))
+_api_plt(f::Symbol) = ((s, i) -> Float64(getfield(s.plot, f)[i]), (s, i, x) -> (getfield(s.plot, f)[i] = Float32(x)))
+_api_ictl(f::Symbol) = ((s, i) -> Float64(getfield(s.control, f)[i]), (s, i, x) -> (getfield(s.control, f)[i] = _api_int(x)))
+_api_cap(k::Int) = ((s, i) -> Float64(s.control.sp_size_cap[i, k]), (s, i, x) -> (s.control.sp_size_cap[i, k] = Float32(x)))
+const _API_SPECIES = Dict{String,Tuple{Function,Function}}(
+    "spccf" => _api_plt(:sp_relden), "spsiteindx" => _api_plt(:sp_site_index), "spsdi" => _api_plt(:sp_sdi_def),
+    "bfmind" => _api_ctl(:sp_bf_dbhmin), "bftopd" => _api_ctl(:sp_bf_topd), "bfstmp" => _api_ctl(:sp_bf_stump),
+    "frmcls" => _api_ctl(:sp_form_class), "bfmeth" => _api_ictl(:sp_methb), "mcmind" => _api_ctl(:sp_dbh_min),
+    "mctopd" => _api_ctl(:sp_top_diam), "mcstmp" => _api_ctl(:sp_stump_ht), "mcmeth" => _api_ictl(:sp_methc),
+    "scfmind" => _api_ctl(:sp_scf_dbhmin), "scftopd" => _api_ctl(:sp_scf_topd), "scfstmp" => _api_ctl(:sp_scf_stump),
+    "maxdbh" => _api_cap(1), "minmort" => _api_cap(2), "maxdbhcd" => _api_cap(3), "maxht" => _api_cap(4))
+# the /MULTCM/ arrays: name => (activity kind, which value of the card, GRINIT's value)
+const _API_MULT = Dict{String,Tuple{Symbol,Symbol,Float32}}(
+    "baimult" => (:bai, :value, 1f0), "htgmult" => (:htg, :value, 1f0), "regdmult" => (:regd, :value, 1f0),
+    "reghmult" => (:regh, :value, 1f0), "mortmult" => (:mort, :value, 1f0), "mortdia1" => (:mort, :d1, 0f0),
+    "mortdia2" => (:mort, :d2, 99999f0))
+const API_SPECIES_NAMES = ["spccf", "spsiteindx", "spsdi", "bfmind", "bftopd", "bfstmp", "frmcls", "bfmeth", "mcmind", "mctopd",
+    "mcstmp", "mcmeth", "scfmind", "scftopd", "scfstmp", "baimult", "htgmult", "mortmult", "mortdia1", "mortdia2", "regdmult",
+    "reghmult", "maxdbh", "minmort", "maxdbhcd", "maxht"]
+const _API_CUBIC = ("mcmind", "mctopd", "mcstmp", "mcmeth", "scfmind", "scftopd", "scfstmp")
+
+"""
+    fvsSpeciesAttr(x, name, action, attr; nch = length(name)) -> rtn
+
+Get into, or set from, `attr` (one value per species, `maxspecies` long) a species attribute (`API_SPECIES_NAMES`). 1: no such
+name (`attr` is set to 0); 2: a cubic volume specification cannot be set under FIAVBC; 3: `mcmeth` or `bfmeth` cannot change to
+or from 10; 4: `nch` is 0 or more than 10.
+"""
+function fvsSpeciesAttr(x, name::AbstractString, action::AbstractString, attr::AbstractVector{Float64}; nch::Integer = length(name))
+    (nch == 0 || nch > 10) && return 4
+    v = api_view(x); s = v.s; act = _api_action(action); nm = _api_name(name, nch); nsp = nspecies(v.variant)
+    if act === :set && s !== nothing
+        (nm in _API_CUBIC && s.control.fia_nvb) && return 2
+        if nm == "mcmeth" || nm == "bfmeth"
+            old = nm == "mcmeth" ? s.control.sp_methc : s.control.sp_methb
+            for i in 1:nsp
+                new = _api_int(attr[i])
+                (new != old[i] && (new == 10 || old[i] == 10)) && return 3
+            end
+        end
+    end
+    m = get(_API_MULT, nm, nothing); f = get(_API_SPECIES, nm, nothing)
+    (m === nothing && f === nothing) && (fill!(attr, 0.0); return 1)
+    act === :none && return 0
+    if s === nothing
+        act === :get && fill!(attr, 0.0)
+    elseif m !== nothing
+        q = Int(s.control.cycle) + (v.stop in (5, 6) ? 1 : 0)             # the cycle whose cards MULTS and MORTS have still to apply
+        if act === :get
+            for i in 1:nsp; attr[i] = Float64(_api_multiplier(s.control, m[1], m[2], i, q - 1, m[3])); end
+        else
+            b = s.control.ev_x.api_mult
+            b === nothing && (b = s.control.ev_x.api_mult = ApiMult())
+            b.val[(m[1], m[2])] = (Int32(q), Float32[Float32(attr[i]) for i in 1:nsp])
+        end
+    elseif act === :get
+        for i in 1:nsp; attr[i] = f[1](s, i); end
+    else
+        for i in 1:nsp; f[2](s, i, attr[i]); end
+    end
+    return 0
+end
+fvsSpeciesAttrC(x, name::AbstractString, action::AbstractString, attr::AbstractVector{Float64}; nch::Integer = length(name)) =
+    (nch == 0 || nch > 10) ? 4 : fvsSpeciesAttr(x, name, _api_actionc(action), attr; nch)
+
+"""
+    _api_multiplier(control, kind, field, sp, qc, default)
+
+Element `sp` of a /MULTCM/ array after the cards of the cycles up to the 0-based cycle `qc` (-1: before the first cycle): the
+value of the last card applied, or what the caller has set since (`ApiMult`).
+"""
+function _api_multiplier(c::Control, kind::Symbol, field::Symbol, sp::Integer, qc::Integer, default::Float32)::Float32
+    b = c.ev_x.api_mult
+    base = b === nothing ? nothing : get(b.val, (kind, field), nothing)
+    val = default; from = -1
+    if qc >= 0 && !isempty(c.multipliers)
+        k = _mults_active_index(c, kind, sp, cycle_year_at(c, qc); groups = kind !== :mort)
+        if k > 0
+            m = c.multipliers[k]; val = field === :value ? m.value : field === :d1 ? m.d1 : m.d2
+            from = _mults_key(c, Int(m.year), k, Int(qc))[1]
+        end
+    end
+    (base !== nothing && from < base[1] && base[1] <= qc + 1) && return base[2][sp]
+    return val
+end
+
+# ── event monitor ────────────────────────────────────────────────────────────
+
+# The variables of groups 1 to 3 (TSTV1, TSTV2, TSTV3) that fvsEvmonAttr knows, by the event monitor's name. "agmd" is there with
+# RFOLCRB's code, 237, for 238 (apisubs.f:739-742): it reads and sets RFOLCRB.
+const _API_EV123 = Set{String}(["year", "age", "btpa", "btcuft", "bmcuft", "bbdft", "bba", "bccf", "btopht", "badbh", "yes", "no",
+    "cycle", "numtrees", "bsdimax", "bsdi", "brden", "brden2", "bhtwtba", "bscuft", "habtype", "slope", "aspect", "elev", "sampwt",
+    "invyear", "cendyear", "evphase", "smr", "site", "cut", "lat", "long", "state", "county", "fortyp", "sizcls", "stkcls", "propstk",
+    "mai", "agecmp", "bdbhwtba", "silvahft", "fisherin", "bsdi2", "babvbio", "bmerbio", "bsawbio", "bfolbio", "babvcrb", "bmercrb",
+    "bsawcrb", "bfolcrb", "bgmd", "loccode", "atpa", "atcuft", "amcuft", "abdft", "aba", "accf", "atopht", "aadbh", "rtpa", "rtcuft",
+    "rmcuft", "rbdft", "asdimax", "asdi", "arden", "adbhwtba", "arden2", "asdi2", "ahtwtba", "ascuft", "rscuft", "aabvbio", "rabvbio",
+    "amerbio", "rmerbio", "asawbio", "rsawbio", "aabvcrb", "rabvcrb", "amercrb", "rmercrb", "asawcrb", "rsawcrb", "afolbio", "rfolbio",
+    "afolcrb", "rfolcrb", "agmd", "acc", "mort", "pai", "dtpa", "dtpa%", "dba", "dba%", "dccf", "dccf%"])
+const _API_EV4 = Set{String}(["tm%stnd", "tm%df", "tm%gf", "mpbtpak", "bw%stnd", "mpbprob", "bsclass", "asclass", "bstrdbh", "astrdbh",
+    "fire", "minsoil", "crownidx", "fireyear", "bcancov", "acancov", "crbaseht", "torchidx", "crbulkdn", "disccost", "discrevn", "forstval",
+    "harvcost", "harvrevn", "irr", "pctcost", "pnv", "rprodval", "sev", "bmaxhs", "amaxhs", "bminhs", "aminhs", "bnumss", "anumss",
+    "discrate", "undiscst", "undisrvn", "eccuft", "ecbdft"])
+
+"The event monitor's tables as they are now, laid over what earlier cycles and stands left (`ApiCommon.tstv`)."
+function api_tstv!(a::ApiCommon, s::StandState)
+    for (k, x) in s.control.ev_tstv; startswith(k, " ") || (a.tstv[k] = x); end
+    return a.tstv
+end
+
+"""
+    fvsEvmonAttr(x, name, action, value = 0.0; nch = length(name)) -> (rtn, value)
+
+Get or set an event monitor variable: one of the monitor's own by its lower-case name, "shrubwt" and "herbwt" (FFE's live
+fuels), or any other name for a user variable (COMPUTE), in either case. 1: "get" of a variable that is not defined, or no room
+for a new one.
+"""
+function fvsEvmonAttr(x, name::AbstractString, action::AbstractString, value::Real = 0.0; nch::Integer = length(name))
+    v = api_view(x); s = v.s; act = _api_action(action); nm = String(first(_api_name(name, nch), 8)); val = Float64(value)
+    act === :get && (val = 0.0)
+    if nm == "shrubwt" || nm == "herbwt"                                  # FLIVE(1), FLIVE(2)
+        k = nm == "shrubwt" ? 1 : 2
+        (s === nothing || s.fire === nothing) && return 0, val
+        act === :get && (val = Float64(s.fire.flive[k]))
+        act === :set && (s.fire.flive = Base.setindex(s.fire.flive, Float32(val), k))
+        return 0, val
+    end
+    up = uppercase(nm)
+    if nm in _API_EV123
+        nm == "agmd" && (up = "RFOLCRB")
+        if act === :get
+            s === nothing || api_tstv!(v.common, s)
+            val = Float64(get(v.common.tstv, up, 0f0))
+        elseif act === :set
+            v.common.tstv[up] = Float32(val)
+            s === nothing || (s.control.ev_tstv[up] = Float32(val))
+        end
+        return 0, val
+    elseif nm in _API_EV4
+        if act === :get
+            y = s === nothing ? NaN32 : _api_ev4(v, up)
+            isnan(y) ? (return 1, val) : (val = Float64(y))
+        elseif act === :set && s !== nothing
+            haskey(_EV_TSTV4, up) ? ev_set4!(s, _EV_TSTV4[up], Float32(val)) : (v.common.set4[up] = Float32(val))
+        end
+        return 0, val
+    end
+    s === nothing && return 1, val
+    c = s.control
+    if haskey(c.compute_vars, up) || up in c.compute_names
+        if act === :get
+            y = get(c.compute_vars, up, NaN32)
+            return isnan(y) ? (1, val) : (0, Float64(y))
+        elseif act === :set
+            c.compute_vars[up] = Float32(val)
+            return 0, val
+        end
+        return 1, val
+    end
+    (act === :set && length(c.compute_names) + count(k -> !(k in c.compute_names), keys(c.compute_vars)) < _API_MXTST5) || return 1, val
+    c.compute_vars[up] = Float32(val)
+    return 0, val
+end
+const _API_MXTST5 = 399                                                    # OPCOM.F77 MXTST5
+function _api_ev4(v::ApiView, up::String)::Float32
+    haskey(v.common.set4, up) && return v.common.set4[up]
+    s = v.s
+    try
+        return _event_var_raw(up, EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s))
+    catch e
+        e isa EvAbort || rethrow()
+        return NaN32
+    end
+end
+fvsEvmonAttrC(x, name::AbstractString, action::AbstractString, value::Real = 0.0; nch::Integer = length(name)) =
+    (nch == 0 || nch > 9) ? (4, Float64(value)) : fvsEvmonAttr(x, name, _api_actionc(action), value; nch)
+
+# ── SVS and FFE ──────────────────────────────────────────────────────────────
+
+"""
+    fvsSVSDimSizes(x) -> (; nsvsobjs, ndeadobjs, ncwdobjs, mxsvsobjs, mxdeadobjs, mxcwdobjs)
+"""
+function fvsSVSDimSizes(x)
+    v = api_view(x); sv = v.s === nothing ? nothing : v.s.svs
+    on = sv isa SVSState
+    return (nsvsobjs = on ? sv.nsvobj : 0, ndeadobjs = on ? sv.ndead : 0, ncwdobjs = on ? sv.ncwd : 0,
+            mxsvsobjs = _SV_MXSVOB, mxdeadobjs = _SV_MXDEAD, mxcwdobjs = _SV_MXCWD)
+end
+
+const _API_SVS = Dict{String,Tuple{Symbol,Symbol}}(                        # name => (which count, field)
+    "objtype" => (:obj, :iobjtp), "objindex" => (:obj, :is2f), "xloc" => (:obj, :xsloc), "yloc" => (:obj, :ysloc),
+    "snagdbh" => (:snag, :sngdia), "snaglen" => (:snag, :snglen), "snagyear" => (:snag, :iyrcod), "snagspp" => (:snag, :isnsp),
+    "snagfdir" => (:snag, :falldir), "snagstat" => (:snag, :istatus),
+    "snagwt0" => (:snag, :sngcnwt), "snagwt1" => (:snag, :sngcnwt), "snagwt2" => (:snag, :sngcnwt), "snagwt3" => (:snag, :sngcnwt),
+    "cwddia" => (:cwd, :cwddia), "cwdlen" => (:cwd, :cwdlen), "cwdpil" => (:cwd, :cwdpil), "cwddir" => (:cwd, :cwddir),
+    "cwdwt" => (:cwd, :cwdwt))
+const API_SVS_NAMES = ["objtype", "objindex", "xloc", "yloc", "snagdbh", "snaglen", "snagyear", "snagspp", "snagfdir", "snagstat",
+    "snagwt0", "snagwt1", "snagwt2", "snagwt3", "cwddia", "cwdlen", "cwdpil", "cwddir", "cwdwt"]
+
+"""
+    fvsSVSObjData(x, name, action, attr; nch = length(name)) -> rtn
+
+Get into, or set from, `attr` one attribute (`API_SVS_NAMES`) of the objects, snags or down logs of the Stand Visualization
+System. 1: no such name; 2: `attr` is longer than the largest number; 3: `attr` has another length than there are; 4: `nch` is
+0 or more than 10. With 1, 2 and 3 `attr` is set to 0.
+"""
+function fvsSVSObjData(x, name::AbstractString, action::AbstractString, attr::AbstractVector{Float64}; nch::Integer = length(name))
+    (nch == 0 || nch > 10) && return 4
+    v = api_view(x); act = _api_action(action); nm = _api_name(name, nch); d = fvsSVSDimSizes(v)
+    f = get(_API_SVS, nm, nothing)
+    f === nothing && (fill!(attr, 0.0); return 1)
+    n, mx = f[1] === :obj ? (d.nsvsobjs, d.mxsvsobjs) : f[1] === :snag ? (d.ndeadobjs, d.mxdeadobjs) : (d.ncwdobjs, d.mxcwdobjs)
+    length(attr) > mx && (fill!(attr, 0.0); return 2)
+    length(attr) == n || (fill!(attr, 0.0); return 3)
+    (act === :none || n == 0) && return 0
+    a = getfield(v.s.svs, f[2])
+    k = f[2] === :sngcnwt ? parse(Int, nm[end:end]) * size(a, 1) : 0
+    if act === :get
+        for i in 1:n; attr[i] = Float64(a[k+i]); end
+    else
+        T = eltype(a)
+        for i in 1:n; a[k+i] = T <: Integer ? T(_api_int(attr[i])) : T(Float32(attr[i])); end
+    end
+    return 0
+end
+fvsSVSObjDataC(x, name::AbstractString, action::AbstractString, attr::AbstractVector{Float64}; nch::Integer = length(name)) =
+    (nch == 0 || nch > 10) ? 4 : fvsSVSObjData(x, name, _api_actionc(action), attr; nch)
+
+const API_FFE_NAMES = ["fallyrs0", "fallyrs1", "fallyrs2", "fallyrs3", "fallyrs4", "fallyrs5"]
+"""
+    fvsFFEAttrs(x, name, action, attr; nch = length(name)) -> rtn
+
+Get into, or set from, `attr` (one value per species) the years within which the dead foliage ("fallyrs0") or branches of size 1
+to 5 fall (FFE's TFALL). 1: no such name; 3: `attr` is not `maxspecies` long; 4: `nch` is 0 or more than 10.
+"""
+function fvsFFEAttrs(x, name::AbstractString, action::AbstractString, attr::AbstractVector{Float64}; nch::Integer = length(name))
+    (nch == 0 || nch > 10) && return 4
+    v = api_view(x); s = v.s; act = _api_action(action); nm = _api_name(name, nch)
+    nm in API_FFE_NAMES || (fill!(attr, 0.0); return 1)
+    length(attr) == nspecies(v.variant) || (fill!(attr, 0.0); return 3)
+    k = parse(Int, nm[end:end])
+    if act === :get
+        for i in eachindex(attr); attr[i] = s === nothing ? 0.0 : Float64(fm_tfall(s, i, k)); end
+    elseif act === :set && s !== nothing
+        x = s.control.ev_x
+        x.api_tfall === nothing && (x.api_tfall = Float32[fm_tfall(s, i, j) for i in 1:nspecies(v.variant), j in 0:5])
+        for i in eachindex(attr); x.api_tfall[i, k+1] = Float32(attr[i]); end
+    end
+    return 0
+end
+fvsFFEAttrsC(x, name::AbstractString, action::AbstractString, attr::AbstractVector{Float64}; nch::Integer = length(name)) =
+    (nch == 0 || nch > 10) ? 4 : fvsFFEAttrs(x, name, _api_actionc(action), attr; nch)
+
+# ── identity, activities, the rest ───────────────────────────────────────────
+
+"""
+    fvsStandID(x) -> (; stand_id, stand_cn, mgmt_id, case_id)
+
+`case_id` is the key of the stand in the output database, "" as long as it has no case there.
+"""
+function fvsStandID(x)
+    s = api_view(x).s
+    s === nothing && return (stand_id = "", stand_cn = "", mgmt_id = "", case_id = "")
+    return (stand_id = String(rstrip(s.plot.stand_id)), stand_cn = String(rstrip(s.plot.db_control)),
+            mgmt_id = String(rstrip(first(s.plot.mgmt_id, 4))), case_id = String(rstrip(s.control.dbs_caseid)))
+end
+
+"""
+    fvsCloseFile(x, name)
+
+Fortran closes `name` if FVS has it open. FVSjl opens its files only while it writes to them, so there is nothing to do.
+"""
+fvsCloseFile(x, name::AbstractString) = nothing
+
+"""
+    fvsCutTrees(x, p_to_cut) -> rtn
+
+Not written in FVS (base/apisubs.f:1057-1077): it sets `p_to_cut` to 0, says so on standard output, and returns 1.
+"""
+function fvsCutTrees(x, p_to_cut::AbstractVector{Float64})
+    v = api_view(x); n = length(p_to_cut); fill!(p_to_cut, 0.0)
+    (n == 0 || n > variant_maxtre(v.variant)) && return 1
+    println(" Not yet implemented"); flush(stdout)
+    return 1
+end
+
+"""
+    fvsAddActivity(x, idt, iactk, prms) -> rtn
+
+Schedule activity `iactk` (base/oplist.f; e.g. 228 is THINDBH) in year `idt` with the parameters `prms` (at most 20). 1: `idt` is
+not positive; 2: `idt` is before this cycle or not before the end of the projection; 3: no stand in progress; 4: `iactk` is not
+an activity code, or is COMPUTE's.
+"""
+function fvsAddActivity(x, idt::Integer, iactk::Integer, prms::AbstractVector{<:Real} = Float64[])
+    v = api_view(x); s = v.s
+    (s === nothing || v.stop == 0) && return 3
+    c = s.control; k = v.stop == 7 ? 0 : v.stop == 100 ? _api_ncyc(s) : Int(c.cycle)
+    (idt < cycle_year_at(c, k) || idt >= cycle_year_at(c, _api_ncyc(s))) && return 2
+    (iactk == 33 || !haskey(_OPLIST_KEY, Int(iactk))) && return 4
+    idt <= 0 && return 1
+    api_opadd!(s, Int(idt), Int(iactk), Float32[Float32(p) for p in first(prms, 20)])
+    op_incr!(s, _op_iy(s), k + 1, _api_ncyc(s))
+    return 0
+end
+"OPADD (base/opadd.f): the activity goes to the store its keyword would have filled."
+function api_opadd!(s::StandState, idt::Int, code::Int, prms::Vector{Float32})
+    c = s.control
+    if code in (80, 198, 199)                                              # TREELIST, ATRTLIST, CUTLIST
+        op_add!(s, idt, code, 0, prms)
+        push!(c.list_acts, ListActivity(Int32(code), run_dated(idt), prms, Int32(length(c.list_acts) + 1)))
+    else
+        ppe_opadd!(s, idt, code, prms)
+    end
+    return
+end
+
+const _API_UNITS = Dict{String,Float32}("CMtoIN" => 0.3937f0, "CMtoFT" => 0.0328084f0, "MtoIN" => 39.37f0, "MtoFT" => 3.28084f0,
+    "KMtoMI" => 0.6214f0, "M2toFT2" => 10.763867f0, "HAtoACR" => 2.471f0, "M3toFT3" => 35.314455f0, "KGtoLB" => 2.2046226f0,
+    "TMtoTI" => 1.102311f0, "CtoF1" => 1.8f0, "CtoF2" => 32f0, "INtoCM" => 2.54f0, "FTtoCM" => 30.48f0, "INtoM" => 0.0254001f0,
+    "FTtoM" => 0.3048f0, "MItoKM" => 1.609f0, "FT2toM2" => 0.0929034f0, "ACRtoHA" => 0.4046945f0, "FT3toM3" => 0.028317f0,
+    "LBtoKG" => 0.4535924f0, "TItoTM" => 0.90718f0, "FtoC1" => 0.554f0, "FtoC2" => -17.7f0, "BTUtoKJ" => 1.0550559f0,
+    "M2pHAtoFT2pACR" => 4.3560773f0, "M3pHAtoFT3pACR" => 14.291564f0, "FT2pACRtoM2pHA" => 0.2295643f0,
+    "FT3pACRtoM3pHA" => 0.0699713f0)                                       # common/METRIC.F77
+"""
+    fvsUnitConversion(name; nch = length(name)) -> (rtn, value)
+
+One of FVS's unit conversion constants (METRIC.F77), e.g. "CMtoIN". 1: no such name (`value` is `nothing`).
+"""
+function fvsUnitConversion(name::AbstractString; nch::Integer = length(name))
+    y = (nch <= 0 || nch > 15) ? nothing : get(_API_UNITS, _api_name(name, nch), nothing)
+    return y === nothing ? (1, nothing) : (0, Float64(y))
+end
+fvsUnitConversionC(name::AbstractString; nch::Integer = length(name)) = fvsUnitConversion(name; nch)

@@ -68,6 +68,7 @@ mutable struct SVSState
     # the cycle whose FMMAIN burned (svs_fire!): its FMEFF FMPROB = PROB − CURKIL (fmeff.f:547) then stands — gradd.f's
     # SVMORT(0) (:164) comes after FMMAIN (:118) and FMKILL, and nothing resets FMPROB before the next FMSDIT
     fire_cycle::Int
+    sngcnwt::Matrix{Float32}     # SNGCNWT(MXDEAD,0:3): CROWNW(0:3) of the tree when it died; only the API reads it (fvsSVSObjData)
 end
 
 function SVSState(stem::AbstractString, s::StandState)
@@ -86,7 +87,7 @@ function SVSState(stem::AbstractString, s::StandState)
              Float32[], Float32[], Float32[], 1, 0,
              zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
-             zeros(Float32, length(s.trees.tpa)), -1)
+             zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4))
 end
 
 @inline _svs_on(s::StandState) = s.svs isa SVSState
@@ -844,6 +845,7 @@ function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::I
     t = s.trees
     r = sv.is2f[k]
     sv.isnsp[idead] = Int(t.species[r])
+    for z in 1:4; sv.sngcnwt[idead, z] = t.ffe_crownw[z, r]; end     # :185, :196
     if sv.iobjtp[k] == -3                                            # :163-188 crown-only fallen piece
         sv.istatus[idead] = 1
         x = svrann!(s.rng)
@@ -936,6 +938,7 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
         sco[nsngs - isnag] > snasco[j] || continue                       # :532
         r = sv.is2f[k]
         sv.isnsp[j] = Int(t.species[r])
+        for z in 1:4; sv.sngcnwt[j, z] = t.ffe_crownw[z, r]; end         # :575, :588
         if sv.iobjtp[k] == -3                                            # :547-584
             sv.istatus[j] == 0 && (sv.ndead += 1)
             sv.istatus[j] = 1
@@ -1570,6 +1573,7 @@ function _svs_compact_dead!(sv::SVSState)
             sv.sprobs[iput, 1] = sv.sprobs[isnag, 1]; sv.sprobs[iput, 2] = sv.sprobs[isnag, 2]
             sv.sprobs[iput, 3] = sv.sprobs[isnag, 3]
             sv.sngdia[iput] = sv.sngdia[isnag]; sv.snglen[iput] = sv.snglen[isnag]
+            for z in 1:4; sv.sngcnwt[iput, z] = sv.sngcnwt[isnag, z]; end
             sv.istatus[isnag] = 0
             sv.sprobs[isnag, 1] = 0f0; sv.sprobs[isnag, 2] = 0f0; sv.sprobs[isnag, 3] = 0f0
             for j in 1:sv.nsvobj

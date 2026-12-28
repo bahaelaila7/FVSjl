@@ -22,7 +22,7 @@ const _R8_MRULES_TRIM = 0.3f0
 # rather than inlined, to keep them out of the source. Each CSV is row-major; the flat Float32 vector
 # preserves the original `(row-1)*ncol + col` access. `value_col` reads only the 2nd column (for the
 # 1-D Scribner lookup, whose CSV is index,value).
-const _CLARK_DIR = joinpath(@__DIR__, "..", "..", "data", "southern", "volume")
+const _CLARK_DIR = DataDir(joinpath("southern", "volume"))
 function _load_clark_flat(file; value_col::Bool=false)
     vals = Float32[]
     for (k, line) in enumerate(eachline(joinpath(_CLARK_DIR, file)))

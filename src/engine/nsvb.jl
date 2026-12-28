@@ -26,7 +26,7 @@ const _NSVB_LOCK = ReentrantLock()
 function _nsvb_table(name::AbstractString)::_NsvbTable
     lock(_NSVB_LOCK) do
         get!(_NSVB_TABLES, name) do
-            dir = joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb")
+            dir = data_path("centralrockies", "nvb")
             rows = NTuple{13,Float32}[]
             for (li, line) in enumerate(eachline(joinpath(dir, name * ".csv")))
                 li == 1 && continue
@@ -54,7 +54,7 @@ function _nsvb_wdbkwt()
     lock(_NSVB_LOCK) do
         _NSVB_WDBKWT[] === nothing || return _NSVB_WDBKWT[]
         rows = NTuple{12,Float32}[]; cnt999 = 0
-        for line in eachline(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb", "wdbkwt.csv"))
+        for line in eachline(data_path("centralrockies", "nvb", "wdbkwt.csv"))
             if startswith(line, "#")
                 m = match(r"CNT999=(\d+)", line); m === nothing || (cnt999 = parse(Int, m[1])); continue
             end
@@ -270,7 +270,7 @@ end
 
 const _NVB_ECOPROV = Ref{Union{Nothing,NTuple{3,Dict{Int,Int}}}}(nothing)
 const _NVB_AVGCR = Ref{Union{Nothing,Vector{Tuple{Int,Float32,Float32}}}}(nothing)
-_nvb_csv(f) = (split(l, ',') for l in Iterators.drop(eachline(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb", f)), 1))
+_nvb_csv(f) = (split(l, ',') for l in Iterators.drop(eachline(data_path("centralrockies", "nvb", f)), 1))
 
 # NVB_EcoProv (nsvb.f:1304-1376): the ecological province of a national forest district, else the forest's, else the region's, else 0.
 function _nvb_ecoprov(regn::Int, forst::Int, dist::Int)::Int

@@ -33,6 +33,6 @@ htg_period(::Kootenai) = 10f0          # /CONTRL/ YR = 10 (kt IFINT=10), like CR
 # Mortality: KT has its own mortality! (mortality.jl, kt/morts.f), so the shared driver's mort_ri_scale /
 # mort_dbh_threshold hooks are not consulted.
 
-const KT_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "kootenai"))
+const KT_DATADIR = DataDir("kootenai")
 
 coefficients(::Kootenai) = cached_coefficients(() -> load_species_coefficients(KT_DATADIR), "KT")

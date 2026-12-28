@@ -34,7 +34,7 @@ htg_period(::CentralStates) = 10f0   # /CONTRL/ YR = 10 (cs/blkdat.f:68), like N
 mort_ri_scale(::CentralStates) = 0.5f0                   # background-rate halving (morts.f), as NE — verify vs cs
 mort_dbh_threshold(s, ::CentralStates) = s.control.dbh_sdi
 
-const CS_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "centralstates"))
+const CS_DATADIR = DataDir("centralstates")
 
 "Cached Central States coefficient load (first call reads `data/centralstates/*.csv`)."
 coefficients(::CentralStates) = cached_coefficients(() -> load_species_coefficients(CS_DATADIR), "CS")

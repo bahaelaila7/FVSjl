@@ -30,7 +30,7 @@ mort_dbh_threshold(s, ::Northeast) = s.control.dbh_sdi   # morts.f:203 — NE ga
 
 # NE coefficient/data directory (mirrors data/southern/). Built up chunk by chunk:
 # species_translation.csv (the 108-species roster) is the first, most-upstream piece.
-const NE_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "northeast"))
+const NE_DATADIR = DataDir("northeast")
 
 "Cached Northeast coefficient load (first call reads `data/northeast/*.csv`)."
 coefficients(::Northeast) = cached_coefficients(() -> load_species_coefficients(NE_DATADIR), "NE")

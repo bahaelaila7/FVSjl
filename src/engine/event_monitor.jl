@@ -676,7 +676,9 @@ end
 
 function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     c = s.control; p = s.plot; g = p.gross_space
-    d = c.ev_tstv; empty!(d); c.ev_tstv_cycle = Int32(fvscyc)
+    d = c.ev_tstv
+    c.ev_x.api === nothing || api_tstv!(c.ev_x.api::ApiCommon, s)                # an API caller still sees the last cycle's values
+    empty!(d); c.ev_tstv_cycle = Int32(fvscyc)
     dn = _ev_dense(s; cycle0 = fvscyc == 1)
     d["YEAR"] = Float32(yr)
     d["AGE"] = Float32(Int(p.stand_age) + (yr - Int(c.cycle_year[1])))       # TSTV1(2) = IAGE+IY(ICYC)−IY(1)
@@ -2274,7 +2276,8 @@ function evmon!(s::StandState)
     mr_op_cycle!(s)                                     # OPCSET (grincr.f:73): the report's activity store
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
-    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing) && (mr_op_setsite!(s); return)   # LEVUSE
+    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing &&
+     s.control.ev_x.api === nothing) && (mr_op_setsite!(s); return)   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)

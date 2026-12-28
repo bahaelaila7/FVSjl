@@ -7,7 +7,7 @@
 # crown_imap (pn/crown.f), is_sprouting (pn/blkdat.f ISPSPE). 39 species; slot 6 = SS/Sitka, slot 38 blank.
 # =============================================================================
 
-const PN_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "pacificnorthwest"))
+const PN_DATADIR = DataDir("pacificnorthwest")
 
 coefficients(::PacificNorthwest) = cached_coefficients(() -> load_species_coefficients(PN_DATADIR), "PN")
 

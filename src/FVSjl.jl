@@ -36,6 +36,7 @@ using Serialization
 include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
 using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
     ftan, fatan, fasin, facos, expf, logf, powf, log10f
+include("core/datadir.jl")                     # where the data files are
 include("core/parameters.jl")
 include("core/rng.jl")
 include("core/units.jl")
@@ -525,6 +526,8 @@ include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
 include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
 include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file
 include("io/ppe_keywords.jl")          # PPE: master keywords (ppin.f)
+include("api/tables.jl")                # the output tables in memory (dbsqlite/dbstables.f)
+include("api/attributes.jl")            # the FVS API (base/apisubs.f): attributes, activities, added trees
 
 # --- more engine, extensions, cli are added in later chunks -----------------
 # include("engine/...")    # C2–C5

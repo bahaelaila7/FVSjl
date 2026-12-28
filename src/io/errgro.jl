@@ -468,7 +468,7 @@ end
 # then HBDECD matches the code against PCOML, else the IHB = IFIX(ARRAY2) sequence number in 1..NPA; unresolved and
 # not LPVXXX ⇒ FVS14. The PVREF6 rows (incl. blank HABPVR) come from each build's pvref6.f (data/<v>/pvref6_all.csv).
 const _R6PV = Dict{Symbol,Any}()
-function _r6pv(key::Symbol, dir::AbstractString)
+function _r6pv(key::Symbol, dir::DataDir)
     get!(_R6PV, key) do
         m = Dict{Tuple{String,String},String}(); codes = Set{String}(); refs = Set{String}()
         for l in readlines(joinpath(dir, "pvref6_all.csv"))[2:end]
@@ -529,8 +529,8 @@ function _pvall(path::AbstractString)
         (m, codes, refs)
     end
 end
-const _R5HABT = Dict{String,Vector{String}}()
-_r5habt(dir::AbstractString) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
+const _R5HABT = Dict{DataDir,Vector{String}}()
+_r5habt(dir::DataDir) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
                                     _R5HABT, dir)
 _crdecd(k::AbstractString, tab) = isempty(k) ? 0 : something(findfirst(==(uppercase(first(k, 8))), tab), 0)
 
@@ -565,7 +565,7 @@ end
 # KODFOR). The PVREF branches only fire while KODTYP ≤ 0; an unresolved code (the R5HABT/PCOML text loop and the
 # IHB sequence number both fail) is FVS14 unless LPVXXX.
 function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::Integer, kodfor::Int, ir5::Bool,
-                          ir6::Bool, dir::AbstractString, pcoml, dflt::NTuple{2,Int})
+                          ir6::Bool, dir::DataDir, pcoml, dflt::NTuple{2,Int})
     errs = Int[]; lpvxxx = false; k0 = String(strip(pv)); k = k0; r = String(strip(cpvref))
     a2 = Int(kodtyp); kod = Int(kodtyp)
     # the R5HABT/PCOML text loop (habtyp.f:268-283) compares KARD2(1:8) AS PASSED — STDINFO hands it the raw keyword field
