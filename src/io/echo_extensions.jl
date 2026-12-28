@@ -1075,11 +1075,13 @@ const _XF = Dict{Symbol,Dict{Int,String}}(
 # RANSCHED, ECSETP (ecsetp.f:32-35) the start of ECON in the first year when no STRTECON card did. (MPBOPS and TMOPS file none.)
 function op_setup_acts!(s, iy)
     d = s.dfb
+    d !== nothing && d.debug && rptl(s, "** ENTERING SUBROUTINE DFBSCH")
     if d !== nothing && d.active && d.idbsch == 2
         cyc, low = dfb_sch_cycles(d, s.control)
         for i in cyc; op_new!(s, iy[i], 2208); end
         low && rpt(s, "(//,'***** WARNING:  DOUGLAS-FIR BEETLE EVENT PROBABILITY EQUALS:',E13.7,'.  NO OUTBREAKS SCHEDULED.')", d.dbevnt)
     end
+    d !== nothing && d.debug && rptl(s, "** LEAVING SUBROUTINE DFBSCH")
     ec = s.econ
     ec !== nothing && ec.active && (ec.calc === nothing || ec.calc.econ_start_year == -9999) && op_new!(s, iy[1], 2609, (0f0, 0f0, 0f0))
     return

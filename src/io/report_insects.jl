@@ -1,7 +1,7 @@
 # The text reports of the bark beetle models, Douglas-fir beetle (dfb/dfbhed.f, dfbwin.f, dfbtab.f, dfbout.f) and mountain pine beetle
 # (lpmpb/mpbhed.f, colmod.f, mpbtab.f, mpbdrv.f, mpbout.f and the printer plot pt*.f). FVS collects them on a scratch unit and copies that,
-# 133 characters a line, into the main report at the end; the keyword DEBUG sends them there as they arise. The dumps of DEBUG itself are
-# not written.
+# 133 characters a line, into the main report at the end; the keyword DEBUG of the block sends them there as they arise and adds its own
+# lines, which the models write next to what they show (`d.debug`, `m.debug`).
 
 "`WRITE(JODFB|JOMPB,fmt) list`; the arguments only cost something when there is a main report."
 function ins_w(s, r::InsectRpt, debug::Bool, fmt::String, list...)
@@ -32,6 +32,15 @@ dfb_win_report!(s, d::DfbState, icyc::Int, totkll::Float32, df9kil::Float32) =
     ins_w(s, d.out, d.debug, "(///,23X,'WINDTHROW MODEL',/,1X,58('-'),/,' CYCLE AND YEAR WHEN WINDTHROW OCCURED : ',I2,' : ',I4,/," *
           "' TREES/ACRE WINDTHROWN                 :  ',F8.2,/,' DF TREES/ACRE WINDTHROWN              :  ',F8.2)",
           icyc, cycle_year_at(s.control, icyc - 1), totkll, df9kil)
+
+"The DEBUG lines of DFBWIN (dfbwin.f:171-230)."
+function _dfb_win_debug(s, k::Int, a::Float32, b::Float32, i::Int)
+    k == 0 ? rptl(s, " IN DFBWIN: ICYC = ", Int(s.control.cycle) + 1, " TOTAL ELIGIBLE = ", a) :
+    k == 1 ? rptl(s, " IN DFBWIN:  CRASH = ", a, " TOTSUC  = ", b) :
+    k == 2 ? rptl(s, " IN DFBWIN: ISPI = ", i, " PRPMRT = ", a) :
+             rptl(s, k == 3 ? " IN DFBWIN: BEF MRT: I = " : " IN DFBWIN: AFT MRT: I = ", i, " WK2 = ", a, " PROB = ", b)
+    return
+end
 
 "DFBTAB (dfbtab.f): the mortality table of one outbreak; `tot` = LIVEDF, DEADDF, CFTVOL by class."
 function dfb_table!(s, d::DfbState, prob::AbstractVector{Float32}, dfkill::Float32, tot::Matrix{Float32})
@@ -130,6 +139,26 @@ function mpb_col_tables!(s, m::MpbState, prob::AbstractVector{Float32}, start::V
         tot[1] = tot[1] + v[1]; tot[2] = tot[2] + v[2]; tot[3] = tot[3] + v[3]; tot[4] = tot[4] + v[4]
     end
     x("(1X,'           ----------  ----------  ----------  ----------')"); x("(12X,F7.1,5X,F7.1,5X,F7.1,4X,F8.1)", tot...)
+    return
+end
+
+"The DEBUG lines of MPBGO (mpbgo.f:55): MPBON, the year of the epidemic, the cycles with an outbreak so far, and IY."
+function _mpb_go_debug(s, m::MpbState, icyc::Int)
+    n = _op_ncyc(s)
+    rpt(s, "(/,'IN MPBGO:  ICYC= ',I5,' MPBON= ',I4,' MPBYR= ',I5/'  WORKIN= ',40L2)", icyc, m.mpbon, m.pop.yr, m.out.work[1:MAXCYC]...)
+    rpt(s, "('IY =',T10,20I5,/,T10,20I5)", (cycle_year_at(s.control, i - 1) for i in 1:n)...)
+    return
+end
+"COLMOD's DEBUG table (colmod.f:213-245): live and dead by class, rounded, a line for each year; then its last line."
+function _mpb_col_debug(s, k, numyrs::Int)
+    yr = cycle_year_at(s.control, Int(s.control.cycle)); id = rpad(String(s.plot.stand_id), 26); r(x) = trunc(Int, x + 0.5f0)
+    for l in 1:numyrs
+        v = Int[]
+        for j in 3:8; push!(v, r(k.green[l, j]), r(k.dead[l, j])); end
+        push!(v, r(k.green[l, 9] + k.green[l, 10]), r(k.dead[l, 9] + k.dead[l, 10]))
+        rpt(s, "(I4,1X,A26,5X,16I5)", l + yr - 1, id, v..., sum(v[1:2:13]), sum(v[2:2:14]))
+    end
+    rptl(s, "EXIT COLMOD")
     return
 end
 
