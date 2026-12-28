@@ -315,6 +315,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_dvee.jl")    # R9 DVEE VOLUME/BFVOLUME METHC/METHB 5|9 (tables A-F, R9_EQN map, BFPFLG, HT2TD) + forkod geo / sitset ≤0 vs FVS{cs,ls,ne}_up
     include("integration/test_east_ulp.jl")   # eastern 1-ULP: essprt.f CS 52 / NE 81 left-to-right PREM*1./(…), cs/ne regent.f (D*BARK)**2.0 powf vs FVS{cs,ne}_up
     include("integration/test_westvol.jl") # western VOLUME/BFVOLUME per-species merch standards (NATCRS CF/BF calls, BFMIND/BFTOPD gates + clamp, CFTOPK/BFTOPK, BC CFVOL) vs FVS{v}_up
+    include("integration/test_act_dates.jl")   # dates on keyword cards: 1-40 is a cycle number, any other a year (opexpn.f:40-44), vs live
     include("integration/test_addfile.jl")  # ADDFILE with a unit number vs FVSsn_up
     include("integration/test_kw_numeric.jl")  # ADDFILE with a unit number vs FVSsn_up
     include("integration/test_esopts.jl")  # SPECMULT/HTADJ dated 95/442 + PARMS, strp ESDRAW, SN/LS XMIN, ESPLT2 NPTIDS, dated MANAGED, ESRANSD, TT planted PP ESSUBH BAAA/LOAD vs FVS{ie,ut,ak,sn,ls,em,tt}_up
@@ -351,7 +352,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
     include("integration/test_brust.jl")        # BRUST (white pine blister rust) options in IE / CR / SO vs the wpbr-linked strict oracle
-    include("integration/test_whole_runs.jl")  # main report and tables of 40 runs vs FVS{v}_up: when FVS updates what it keeps between routines; RDTOUT; SCFV left over
+    include("integration/test_whole_runs.jl")  # main report and tables of 45 runs vs FVS{v}_up: when FVS updates what it keeps between routines; RDTOUT; SCFV left over
     include("integration/test_brust_reports.jl")  # its text reports: BROUT, BRTLST, BRCLST, CANFMT
     include("integration/test_tree_lists.jl") # TREELIST, CUTLIST, ATRTLIST (.trl) and FVSSTAND (.fst) text files: every variant, all fields, units and OPEN, several stands, metric lists
     include("integration/test_snag_list.jl")  # FMIN SNAGOUT text file: names, units, years, metric

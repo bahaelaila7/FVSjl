@@ -2628,6 +2628,9 @@ the features could not be run at all; they are marked (repaired).
   the SEV lists, pretendStartYear, pretendEndYear, isPretendActive). With ECON in a landscape run the totals of all stands run together, and a PRETEND in one stand keeps
   the cuts of the stands after it from being made. **Divergence from stock FVS:** in FVSjl each stand has its own state, as in a run of that stand alone
   (test_ppe_landscape_runs: s18). No patch, as PPE is no longer in the tree. Upstream draft: fvs-75.
+- CLPUT and CLGET (`clputget.f`) would save the climate model's state by stand, but nothing calls them. All stands use the state read or set last; the climate model runs for none when the last
+  stand read has no CLIMATE cards. **Divergence from stock FVS:** each stand has its own state in FVSjl, as in a run of that stand alone (stand A of s20: same report as today's FVS).
+  Upstream draft: fvs-75.
 - `ppevmi.f`/`gpclos.f`/`evmon.f`: EVMON takes MAELNK(2,INOCC) and GPCLOS tests MIACT(1,MIMGL) with a stale index; without effect in the cases run.
 
 **Divergence from stock FVS:** the points above where FVSjl is said to differ (exbm.f, WSBWALL without a template, PBSPEC, the weight expression,

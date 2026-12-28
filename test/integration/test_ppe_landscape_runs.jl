@@ -130,7 +130,7 @@ end
 end
 
 @testset "PPE: a stand that splits while activities of the extensions are still to come" begin
-    # s16-s19 are s1's stands with cards of mistletoe and COVER, of fire, of ECON and of root disease. The part for the label EAST has no group of its
+    # s16-s20 are s1's stands with cards of mistletoe and COVER, of fire, of ECON, of root disease and of climate. The part for the label EAST has no group of its
     # own and finds its activities a cycle early, by the pointers of the part before it. The activity summaries say what was done and when.
     act(x) = filter(l -> occursin(r"^ACT .* (DONE IN|NOT DONE|DELETED OR) ", l), x); rows(x) = filter(l -> (startswith(l, "ROW ") && length(split(l)) < 17) || startswith(l, "CMP"), x)
     # s16: the cover card's format (F8.2 in 2014) and, in the mistletoe table, the volumes and the basal area of infected and dead trees differ, nothing
@@ -158,6 +158,10 @@ end
     a, b = ppe_land_pair("s19")
     @test length(act(a)) == 86 && act(a) == act(b)
     @test length(rows(a)) == 27 && rows(a) == rows(b)
+    # s20: climate cards. The program of 2014 has one climate state for all stands (it never calls CLPUT and CLGET), so the stands grow differently;
+    # both stands have climate data, or the last one read would switch the model off for all. When each card was carried out is the same.
+    a, b = ppe_land_pair("s20"); cl(x) = filter(startswith("ACT CLIM"), act(x))
+    @test length(cl(a)) == 9 && cl(a) == cl(b) && count(l -> occursin(r"2010 DONE IN 2000|2020 DONE IN 2010", l), cl(b)) == 2
 end
 
 @testset "PPE density of the neighbours in the variants that had it" begin

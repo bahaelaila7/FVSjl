@@ -231,8 +231,8 @@ early, not at all, or (PLANT, NATURAL) twice. This changes their growth. It last
 does it too (`ppe_dates.jl`; test_ppe_landscape_runs: s1-s15; test_tree_lists: land_r6). [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) has the cause and a repair.
 
 Activities that FVS looks up by their dates keep them (`_ACT_BYDATE`: BURNPREP, MECHPREP, SPECCST, SPECRVN and others), and ECON's STRTECON and PRETEND, though found early,
-take effect in the year of their card. s16-s19 have such stands with cards of mistletoe and COVER, of fire, of ECON and of root disease: the activity summaries are those of 2014, and
-so are the summary and composite tables where volumes are left out. The numbers in the fire reports are those of today's fire model.
+take effect in the year of their card. s16-s20 have such stands with cards of mistletoe and COVER, of fire, of ECON, of root disease and of climate: what was done and when is as in 2014, and
+so are, but for ECON and climate, the summary and composite tables without their volumes. The numbers in the fire reports are those of today's fire model.
 
 ## What differs from the program of 2014
 
@@ -246,5 +246,7 @@ so are the summary and composite tables where volumes are left out. The numbers 
 - Every stand has its own ECON totals. The program of 2014 saves ECON's cards by stand (`ecnput.f`) but not its state (COMMON /ECONSAVE/), so the costs, revenues and PRETEND of
   all stands run together: a stand of three parts shows costs of 60, 120 and 210 where each has 60, and PRETEND in one stand stops the cuts of the next. FVSjl gives a stand in a
   landscape run what today's FVS gives it alone (compared for stand A of s18 with a thinning in 2000: 30, 60 and 90).
+- Every stand has its own climate data and settings. The program of 2014 never calls the routines that save them by stand (`clputget.f`): all stands use what was read or set last, and a
+  last stand without CLIMATE cards switches the model off for all.
 - DATABASE tables of a landscape run did not exist in 2014 (the program had a stub). FVSjl writes them for every stand; the stands into
   which one stand is split share its case, as FVS keeps one case number per stand.

@@ -98,8 +98,6 @@ of a reused record slot, the fire model after an insect model in the same cycle)
 - **Small gaps, each stopping with an error or noted in the bug file:**
   - landscape runs (PPE, several stands together): complete, but the metric form and the pine beetle outside BM could not be compared
     with a reference program ([PPE_PORT.md](PPE_PORT.md));
-  - in a western run where a FIAVBC stand comes before a stand without it, a leftover sawlog volume can reach the second stand's
-    removed volumes in live and not in FVSjl, for certain BFVOLUME cards;
   - in BC, live overwrites unrelated memory when a tree has more than 50 logs (over about 150 m tall). FVSjl reproduces the
     effect on volumes but not on root disease data.
 
