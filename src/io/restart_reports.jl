@@ -11,11 +11,11 @@ const _GEN_ID = Dict{Symbol,Tuple{Symbol,Int}}(:dm1 => (:IDMSOUT, 1), :dm2 => (:
     :fuels => (:IDFLAL, 1), :snag => (:ISNGSM, 1), :dwv => (:IDDWRP, 1), :dwc => (:IDDWCV, 1), :soil => (:IDSHEAT, 1))
 const _JOSCRT = 93                                                        # genrpt.f
 
-"NRPTS and the reports' numbers; `n0` reports of the stands before are in the scratch file already."
-function _w_reports!(c::FvsCommon, K::KeyRun, n0::Int)
-    s = K.s::StandState; e = _mrep(s).e; g = get(e, :gen, IOBuffer[]); setval!(c, :NRPTS, n0 + length(g))
+"NRPTS and the reports' numbers (each stand's begin at 1)."
+function _w_reports!(c::FvsCommon, K::KeyRun)
+    s = K.s::StandState; e = _mrep(s).e; g = get(e, :gen, IOBuffer[]); setval!(c, :NRPTS, length(g))
     for (k, b) in _genids(s)
-        (f, j) = get(_GEN_ID, k, (:NONE, 0)); haskey(c, f) && (c[f][j] = n0 + findfirst(x -> x === b, g))
+        (f, j) = get(_GEN_ID, k, (:NONE, 0)); haskey(c, f) && (c[f][j] = findfirst(x -> x === b, g))
     end
     # MISPRT (mistoe/misprt.f): its files, whether it has run, the four species it has chosen
     if gen_has(s, :dm1)
@@ -28,18 +28,31 @@ function _w_reports!(c::FvsCommon, K::KeyRun, n0::Int)
 end
 
 _scratch(stem::AbstractString, k::Symbol) = string(stem, k === :regen ? "_RegenRpt.txt" : "_genrpt.txt")
-"The largest report number of `<stem>_genrpt.txt`."
-function _gen_last(stem::AbstractString)::Int
-    f = _scratch(stem, :gen); isfile(f) || return 0
-    return maximum(l -> something(tryparse(Int, strip(first(rpad(l, 6), 6))), 0), eachline(f); init = 0)
-end
-"What PUTSTD's stand has written to the scratch files, after `n0` reports of other stands."
-function _put_scratch(K::KeyRun, stem::AbstractString, n0::Int)
-    e = _mrep(K.s::StandState).e; text(b) = String(copy(view(b.data, 1:b.size)))
+"What the stand has written to the scratch files."
+function _put_scratch(K::KeyRun, stem::AbstractString)
+    e = _mrep(K.s::StandState).e; text(b) = String(b.data[1:b.size])
     haskey(e, :regt) && open(io -> write(io, text(e[:regt])), _scratch(stem, :regen), "a")
     g = get(e, :gen, IOBuffer[]); isempty(g) && return
     open(_scratch(stem, :gen), "a") do io
-        for (i, b) in enumerate(g), l in eachline(IOBuffer(text(b))); println(io, " ", lpad(n0 + i, 5), " ", l); end
+        for (i, b) in enumerate(g), l in eachline(IOBuffer(text(b))); println(io, " ", lpad(i, 5), " ", l); end
     end
     return
 end
+"GETSTD opens the scratch files again: their text belongs to the stand of the record `c` (ESOUT prints all of the first, GENPRT the reports up to NRPTS)."
+function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
+    e = _mrep(K.s::StandState).e; f = _scratch(stem, :regen); delete!(e, :regt); delete!(e, :gen); delete!(e, :genid)
+    isfile(f) && (b = IOBuffer(); write(b, read(f)); e[:regt] = b)
+    n = Int(val(c, :NRPTS)); n > 0 || return
+    g = e[:gen] = [IOBuffer() for _ in 1:n]; d = _genids(K.s); raw = false; id = 0
+    f = _scratch(stem, :gen)
+    isfile(f) && for l in eachline(f)
+        mark = rstrip(l) == "\$#*%"
+        if raw; mark ? (raw = false) : 1 <= id <= n && println(g[id], l); continue; end          # genrpt.f: a block of lines without their number
+        id = something(tryparse(Int, SubString(rpad(l, 6), 2, 6)), 0); t = SubString(l, min(8, ncodeunits(l) + 1))
+        rstrip(t) == "\$#*%" ? (raw = true) : 1 <= id <= n && println(g[id], t)
+    end
+    for (k, (f, j)) in _GEN_ID; haskey(c, f) && 1 <= c[f][j] <= n && (d[k] = g[c[f][j]]); end
+    return
+end
+"ESOUT and GENPRT delete them when they have printed them."
+_drop_scratch(stem::AbstractString) = foreach(k -> rm(_scratch(stem, k); force = true), (:regen, :gen))

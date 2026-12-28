@@ -187,7 +187,7 @@ function read_common(io::IO, v::AbstractString)::Union{Nothing,FvsCommon}
             cp += 1; a[k+i] = raw[cp]
         end
     end
-    val(c, :CDMB) == UInt8('X') || throw(ArgumentError("a stand of the restart file does not have the layout of FVS\$(lowercase(v))"))
+    val(c, :CDMB) == UInt8('X') || throw(ArgumentError("a stand of the restart file does not have the layout of FVS$(lowercase(v))"))
     return c
 end
 

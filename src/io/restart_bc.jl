@@ -27,8 +27,8 @@ function _w_bc!(c::FvsCommon, s::StandState)
     end
     cr = bc_crcons!(s)
     for (f, a) in zip((:CRCON, :CRHTDBH, :CRHT, :CRDBH2, :CRBAL, :CRLNCCF, :CRSD), cr), sp in 1:n; put(f, sp, a[sp]); end
-    bec = bc_beccls(zone, pretty); q = c[Symbol("TMRT(I,J,K)")]; m = 0
-    for a in 1:9, b in 1:5, d in 1:4; q[m += 1] = BC_FMRT[bec, a, b, d] / 100f0; end
+    bec = bc_beccls(zone, pretty); q = c[:TMRT]
+    for i in CartesianIndices(q); q[i] = BC_FMRT[bec, i] / 100f0; end
     (_, rh) = bc_regcons!(s)
     for sp in 1:n
         ip = Int(k.bc_dg_ip[sp])

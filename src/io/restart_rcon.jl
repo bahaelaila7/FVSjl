@@ -73,7 +73,8 @@ function _rc_ev(e::Expr, c, d)
         f === :! && return !_rc_true(y)
         f === :log && return flog(_rc_real(y)); f === :exp && return fexp(_rc_real(y)); f === :sin && return fsin(_rc_real(y)); f === :cos && return fcos(_rc_real(y))
         f === :sqrt && return sqrt(_rc_real(y)); f === :int && return unsafe_trunc(Int, y); f === :float && return _rc_real(y); f === :abs && return abs(y)
-        f === :trim && return rstrip(y)
+        f === :trim && return rstrip(y); f === :nint && return round(Int, y, RoundNearestTiesAway)
+        error("restart constants: function $f")
     end
     f === :max && return maximum(x); f === :min && return minimum(x); f === :mod && return rem(x[1], x[2])
     r = _rc_op(f, x[1], x[2]); for y in x[3:end]; r = _rc_op(f, r, y); end           # a+b+c is one call

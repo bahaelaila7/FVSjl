@@ -97,8 +97,16 @@ function rst_init(v::AbstractString)::FvsCommon
 end
 
 # ── writer ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+# RMAI, what MAICAL (<variant>/maical.f) leaves; the variants without a use for it have the value of GRINIT
+_rmai(s, _) = s.plot.mai_adj
+_rmai(s, ::BlueMountains) = bm_rmai(s.plot)
+_rmai(s, ::EasternMontana) = _em_rmai(s)
+_rmai(s, ::InlandEmpire) = _ie_rmai(s)
+_rmai(s, ::Teton) = _tt_rmai(s)
+_rmai(s, ::Utah) = _ut_rmai(s)
+
 "The record PUTSTD writes for the stand of `K`, stopped at `code`. The variables are in the order of the calls below: a later one may use what is there."
-function common_of(K::KeyRun, code::Int; n0::Int = 0)::FvsCommon
+function common_of(K::KeyRun, code::Int)::FvsCommon
     s = K.s::StandState; v = lowercase(variant_code(s.variant)); c = rst_init(v)
     t = s.trees; n = Int(t.n)
     # Dead trees of the inventory (IREC2 to MAXTRE) are not in the file, and FVS stops without them (dubscr.f): the record has none.
@@ -110,7 +118,7 @@ function common_of(K::KeyRun, code::Int; n0::Int = 0)::FvsCommon
     end
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, true); ip = val(c, :IPINFO); setval!(c, :LOAD, s.estab.load && ip > 0 && ip != 5)   # esplt2.f:274
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
-    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, n0))
+    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K))
     return c
 end
 
@@ -120,6 +128,7 @@ function _w_site!(c::FvsCommon, s::StandState)
     setval!(c, :ICL5, x.ev_x.hab_icl5 == typemin(Int32) ? s.plot.habitat_code : x.ev_x.hab_icl5)
     x.ev_x.hab_kodtyp == 0 || setval!(c, :KODTYP, x.ev_x.hab_kodtyp)
     _rst_copy!(c[:IPVEC], x.ipvec)
+    s.variant isa Kootenai && (setval!(c, :KOTFOR, s.plot.forest_idx); setval!(c, :KKTYPE, s.plot.habitat_code); setval!(c, :IFOR, kt_ifor(s.plot)))
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
     setval!(c, :IFORTP, s.plot.forest_type); setval!(c, :ISZCL, s.plot.size_class); setval!(c, :ISTCL, s.plot.stocking_class); setval!(c, :ICAGE, s.plot.computed_age)
     if haskey(c, :BAAINV) && !isempty(e.inv_point_baaold); _rst_copy!(c[:BAAINV], e.inv_point_baaold); end
@@ -135,7 +144,7 @@ end
 
 function _w_strings!(c::FvsCommon, K::KeyRun)
     s = K.s::StandState; p = s.plot; x = s.control
-    setstr!(c, :NPLT, p.stand_id); setstr!(c, :MGMID, p.mgmt_id); setstr!(c, :CPVREF, p.pv_ref); setstr!(c, :ITITLE, x.title)
+    setstr!(c, :NPLT, p.stand_id); setstr!(c, :MGMID, p.mgmt_id); setstr!(c, :CPVREF, p.pv_ref); setstr!(c, :VARACD, uppercase(variant_code(s.variant))); setstr!(c, :ITITLE, x.title)
     setstr!(c, :DBCN, something(x.case_cn, x.stand_cn))
     for (i, g) in enumerate(x.sp_group_names); setstr!(c, :NAMGRP, g, i); end
     for (i, g) in enumerate(x.ptg_names); i <= size(c[:PTGNAME], 2) && setstr!(c, :PTGNAME, g, i); end
@@ -260,6 +269,10 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     setval!(c, :ICL6, 1)
     x = s.control; setval!(c, :LTRIP, val(c, :ICYC) <= x.icl4 && n <= c.layout.par[:MAXTRE] ÷ 3 && !x.no_tripling)               # grincr.f:77
     ic = Int(val(c, :ICYC)); iy = c[:IY]; ic >= 1 && setval!(c, :OLDFNT, ic >= 2 ? iy[ic] - iy[ic-1] : iy[2] - iy[1])
+    ic >= 1 && (setval!(c, :IFINT, iy[ic+1] - iy[ic]); setval!(c, :FINT, iy[ic+1] - iy[ic]))                                      # grincr.f:68
+    setval!(c, :RMAI, _rmai(s, s.variant))
+    # The metric builds have the merchantable volume in WK1 only (canada/{bc,on}/vols.f): MCFV and SCFV stay zero.
+    if _metric_variant(s.variant); fill!(c[:MCFV], 0f0); fill!(c[:SCFV], 0f0); code == 6 && _rst_copy!(c[:WK1], s.trees.merch_cuft_vol, n); end
     # AUTCOR's autocorrelations (base/autcor.f:44-48)
     phi = val(c, :BJPHI); th = val(c, :BJTHET); q = c[:BJRHO]
     q[1] = (1f0 - phi * th) * (phi - th) / (1f0 + th * (th - 2f0 * phi))

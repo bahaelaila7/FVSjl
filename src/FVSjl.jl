@@ -528,6 +528,16 @@ include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file
 include("io/ppe_keywords.jl")          # PPE: master keywords (ppin.f)
 
 include("io/report_screen.jl")         # SCREEN: the summary table that runs along on the terminal
+include("io/restart_layout.jl")        # the restart file of the Fortran programs: its layout,
+include("io/restart_rcon.jl")          #   the site constants RCON leaves in COMMON,
+include("io/restart_bc.jl")            #   those of BC,
+include("io/restart_state.jl")         #   a stand of FVSjl as such a record,
+include("io/restart_events.jl")        #   its event monitor,
+include("io/restart_reports.jl")       #   the scratch files of its reports,
+include("io/restart_cards.jl")         #   its option processor as keyword cards,
+include("io/restart_read.jl")          #   and a run made from a record
+include("io/restart_own.jl")           # FVSjl's own state beside it
+include("io/restart_file.jl")          # both files, as the session uses them
 include("api/session.jl")              # the command line of FVS, its stop points and restart (cmdline.f, fvs.f, main.f90)
 
 export StandState, Southern, Northeast, CentralStates, LakeStates, CentralRockies, Kootenai, InlandEmpire, EasternMontana, Teton, Utah, BlueMountains, CentralIdaho, BritishColumbia, Klamath, OregonCoast, SoutheastAlaska, WestCascades, PacificNorthwest, EastCascades, AbstractVariant, variant_code, variant_from_code
