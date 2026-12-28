@@ -72,6 +72,18 @@ end
     SQLite.close(q)
 end
 
+@testset "beetle: a stand whose number is above the length of the outbreak's list; no beetle species" begin
+    # b3 = drv/d_dsub (DISPERSE holds STAND3 alone) with BMIN tables: FVS takes the landscape numbers of BKPOUT from place 3 of arrays that hold one
+    # stand, 0/0 = NaN. Its program wrote the two tables to fort.26 and fort.28.
+    r, d = ppe_bm_run(joinpath(PPE_BM, "bmin", "b3.key"), "b3")
+    for x in ("bmm", "bmb", "bml", "bmc")
+        @test read(joinpath(d, "b3." * x), String) == read(joinpath(PPE_BM, "bmin", "b3." * x), String) != ""
+    end
+    # BMPARM without the species is the mountain pine beetle (_wwpb_species!; FVS reads before the start of its arrays)
+    u, v = (ppe_bm_run(joinpath(PPE_BM, "drv", "d_bkpk.key"), "d_bkpk"; edit = k -> replace(k, r"BMPARM            1\." => "BMPARM            " * x))[1] for x in ("1.", "  "))
+    @test u.bml == v.bml != "" && u.bmc == v.bmc != ""
+end
+
 @testset "beetle and fire in a cycle that triples the records" begin
     r, d = ppe_bm_run(joinpath(PPE_BM, "bmin", "b2.key"), "b2")
     @test r.bml == read(joinpath(PPE_BM, "bmin", "b2.bml"), String) && !isempty(r.bml)

@@ -13,7 +13,8 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # p10 = p7 with a scale on NEIGHBOR, a border given twice and events with two alternatives: parts of a stand share its borders, and a part
     # that repeats its cycle must still find SELECTED defined up to the event that made it
     # p11 = p4 (hierarchy) with INTERACT; p12 a part of a stand is cut every cycle until there is no room for more parts; its policy reads a variable
-    # of the stands inside an expression; s21 undated cards with PARMS in a split stand
+    # of the stands inside an expression; p13 a policy variable that some stands do not have (FVS21); p14 the stands define their
+    # variables in different orders; s21 undated cards with PARMS in a split stand
     # p9 a target of the landscape's own averages (AVBTPA, AVBBA, TOTALWT, MSPERIOD); m1-m3 three equal stands: m1 a clear cut of all, m2 the
     # order of a tie and a split stand, m2 and m3 a credit that depends on SELECTED, m3 activities with AGPLABEL
     # q2 output selection and grouping, labels and weights; q3 replications, automatic ids; q4 templates; q5 INTERACT, CYCLEAT
@@ -25,7 +26,7 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # s12-s14 dates that are no cycle numbers (41, 60, 100), and runs that start in year 10, where a date up to 40 may be either; s15 from year 1 in steps of 2
     # t2 WSBWALL; t3 OPEN, ADDFILE
     # t4, t5 CRNMULT: crown.f's multiplier, limits and flag are the same storage for all stands, which take turns (t5 with a policy)
-    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s21", "t2", "t3", "t4", "t5")
+    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s21", "t2", "t3", "t4", "t5")
         a, b = ppe_land_pair(c)
         @test length(a) == length(b)
         @test ppe_land_diff(a, b) == []
@@ -59,7 +60,7 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     @test length(x) == 82 && x == readlines(joinpath(PPE_LAND.fix, "p12.lists"))
     # q12: a template with a fire, for stands with and without fire cards (the fire is in the last cycle: FVS has changed its numbers since)
     a, b = ppe_land_pair("q12"); fl(x) = filter(l -> occursin(r"^ACT |^ROW (19|200|201)|^ROW 2020 90 ", l), x)
-    @test length(fl(a)) == 56 && fl(a) == fl(b)
+    @test length(fl(a)) == 58 && fl(a) == fl(b)
     fr(x) = [split(l)[[1:8; 10; 13]] for l in x if occursin(r"^2020 .*  SURFACE  ", l)]
     @test length(fr(a)) == 2 && fr(a) == fr(b)
     # t1: SYSTEM, CVOUTPUT, ENDFILE, CLOSE, PPSINIT and the NO... cards. FVS has changed crown widths since 2014 (today's program gives

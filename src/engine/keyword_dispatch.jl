@@ -109,6 +109,7 @@ function set_user_forest_type!(s::StandState, ifortp::Int32)
         p.forest_type_const = true
     end
     if ifortp > 0 && !(ifortp in s.coef.forest_type_codes)
+        rpt(s, "(/' ********   WARNING, INVALID FOREST TYPE WAS INP','UT BY USER, FOREST TYPE WILL BE CALCULATED BY MODEL')")
         ifortp = Int32(0); p.forest_type_const = false
     end
     p.user_forest_type = ifortp

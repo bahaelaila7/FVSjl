@@ -421,3 +421,15 @@ keys~sn_econ_pl_nt2 sn report/keys/sn_econ_pl_nt2.key zz.tre econ_logs/sn06.tre
 keys~ie_sym1 ie kwmethods/ie_sym1.key.in
 keys~ie_sym2 ie kwmethods/ie_sym2.key.in
 keys~ie_sym3 ie kwmethods/ie_sym3.key.in
+on_misc on report/keys/on_misc.key on_stands.db kwmethods/on_stands.db
+bc_misc bc report/keys/bc_misc.key bc_stands.db kwmethods/bc_stands.db
+ie_misc ie report/keys/ie_misc.key stands.db tiered/ie/stands.db
+ie_cards2 ie report/keys/ie_cards2.key stands.db tiered/ie/stands.db
+ie_cards3 ie report/keys/ie_cards3.key stands.db tiered/ie/stands.db
+repaired~em_cards2 em report/keys/em_cards2.key stands.db tiered/em/stands.db
+repaired~cr_cards2 cr report/keys/cr_cards2.key stands.db brust/cr_stands.db
+oc_fix oc report/keys/oc_fix.key stands.db tiered/oc/stands.db
+oc_few oc report/keys/oc_few.key stands.db tiered/oc/stands.db
+ie_fert ie report/keys/ie_fert.key
+ie_pilefire ie report/keys/ie_pilefire.key stands.db tiered/ie/stands.db
+ie_firecalc2 ie report/keys/ie_firecalc2.key stands.db tiered/ie/stands.db

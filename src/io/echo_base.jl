@@ -54,7 +54,7 @@ function _kard_back!(s, rec, k::Int, isp)
         _mrep(s).e[:spbad] = true
     elseif isp < 0
         g = -isp
-        f[k] = g <= length(s.control.sp_group_names) ? _a10(s.control.sp_group_names[g]) : " "^10
+        f[k] = _a10(_namgrp(s, g))
         v[k] = Float32(isp)
     elseif isp == 0
         f[k] = _a10("ALL"); v[k] = 0f0
@@ -290,7 +290,7 @@ for (kw, code, l0, l1) in (("MCDEFECT", 215, (4312, 4320, 4313), (4332, 4340, 43
             _new!(c, code, (a[2], vals...))
             # WRITE (KARD(2)(7:10),'(I4)') IDT comes before KARD(2)(1:ILEN) is printed
             k2 = first(_a10(c.rec.fields[2]), 6) * (0 <= c.idt <= 9999 || -999 <= c.idt < 0 ? lpad(c.idt, 4) : "****")
-            n = is < 0 ? length(rstrip(c.s.control.sp_group_names[-is])) : 3
+            n = _spgrp_len(c.s, is)
             rpt(c.s, "(/1X,A8,T13,A,'; SPECIES=',A,' (CODE=',I2,'); 5 INCH TREES=',F6.2,'; 10 INCH TREES=',F6.2,'; 15 INCH TREES=',F6.2,/T13,'20 INCH TREES=',F6.2,';  25 INCH AND LARGER TREES=',F6.2)",
                 c.kw, "DATE/CYCLE= " * k2[7:10], first(k2, n), is, vals)
             return

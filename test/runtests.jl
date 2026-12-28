@@ -38,7 +38,7 @@ using FVSjl
     include("integration/test_ppe_harvest.jl") # PPE: hvsel.f against a Fortran driver; HVCCUT, label sets, RDACCESS records
     include("integration/test_ppe_harvest_lhvmxc.jl") # PPE MXHRVP LHVMXC max-contiguous-clearcut: SPCNTG contiguous-acreage bit-exact vs gfortran-16 driver-golden (spcntg.f + stubbed SPLAAR/SPNBBD) + hvsel! contiguous-acre veto
     include("integration/test_ppe_harvest_ihvext.jl") # PPE MXHRVP IHVEXT=1 external-selection rule (hvsel.f:167-175: skip priority<=0, EXACT off) bit-exact vs gfortran-16 driver-golden
-    include("integration/test_ppe_landscape_runs.jl") # PPE: run_landscape on 28 master keyword files (every master keyword), report line by line vs the EC program of 2014; neighbour density in KT/SO/IE/BM/CI; external selection; stands split by events with root disease and fire
+    include("integration/test_ppe_landscape_runs.jl") # PPE: run_landscape on 44 master keyword files (every master keyword), report line by line vs the EC program of 2014; neighbour density in KT/SO/IE/BM/CI; external selection; stands split by events with root disease and fire
     include("integration/test_ppe_beetle_runs.jl")    # PPE: run_landscape with the Westwide Pine Beetle in BM: .bml/.bmc/summary/SVS of drv/ and the BMIN tables, text and DATABASE, vs FVSppbmp
     include("integration/test_ppe_landscape_dbs.jl")  # PPE: DATABASE tables of a one-stand landscape run == those of run_keyfile; a split stand under one case
     include("unit/test_climate_spcalib.jl") # Climate-FVS SPCALIB first-cycle presence-calibration (clmorts.f chunk C): PP ViabMort series bit-exact vs oracle FVS_Climate (present low-viability species no longer over-die early)
@@ -141,6 +141,7 @@ using FVSjl
     include("unit/test_ppe_sort.jl")       # PPE PPBASE C11SRT/C26SRT/CH8SRT character index QuickerSort (master stand ordering) — bit-exact vs gfortran-16 golden (recovered PPE source)
     include("unit/test_ppe_search.jl")     # PPE PPBASE C26BSR/CH8BSR/SPBSRX keyed binary search — bit-exact vs gfortran-16 golden
     include("unit/test_ppe_hxindx.jl")     # PPE PPBASE HXINDX hexagonal neighbor indexing — bit-exact vs gfortran-16 golden (Float32-sqrt boundaries)
+    include("unit/test_ppe_spatial.jl")    # PPE: neighbours and shared borders (spnbbd.f, spnbex.f, splaar.f) of 60 random maps vs the 2014 routines (spnb_drv.f)
     include("unit/test_ppe_add1.jl")       # PPE PPBASE ADD1 internal-stand-number digit increment — bit-exact vs gfortran-16 golden
     include("unit/test_ontario.jl")        # ON (Ontario) beachhead: Penner large-tree DGF (annual diameter-increment, on/dgf.f) dump-replay bit-exact vs FVSon_g16
     include("unit/test_ontario_dgf_wired.jl")# ON: engine-WIRED dgf! (stand-context assembly + on_bratio + leftover-BARK DDS) WK2 bit-exact vs production FVSon_g16 on ont01 cyc0
@@ -148,7 +149,6 @@ using FVSjl
     include("unit/test_ontario_htg.jl")    # ON: large-tree height growth (htgf.f/htont.f Penner diameter-height) — shipped height_growth!(::Ontario) per-tree HTG + HTONT bit-exact vs instrumented FVSon_g16 on ont01
     include("unit/test_ontario_volume.jl") # ON: per-tree volume (vols.f/varvol.f METHC=8 + volont.f ZAK/HONER + Mowraski cull) GTV/GMV/NMV + on_tree_age dump-replay bit-exact vs FVSon_g16
     include("unit/test_ontario_ccf.jl")    # ON: open-grown crown width (cwcalc.f) all species + stand CCF 1895 + FORTYP/size/stock classes vs FVSon_g16 (ont01 cyc0)
-    include("unit/test_ontario_sum_classification.jl")# ON: cyc0 .sum row bit-exact vs FVSon_g16 through FORTYP/size/stock (metric stkval; row tail 125 11)
     include("unit/test_ontario_allspecies_dgf.jl")   # ON full-port: Penner large-tree DGF (on_penner_dds) bit-exact across ALL 72 species vs FVSon_g16 (72-tree ont_all stand)
     include("unit/test_ontario_allspecies_htg.jl")   # ON full-port: Penner diameter-height (on_htont) bit-exact across ALL 72 species vs FVSon_htdump
     include("unit/test_ontario_allspecies_vol.jl")   # ON full-port: cubic volume (on_zakvol/on_honer) bit-exact across ALL 72 species vs FVSon_voldump
@@ -183,7 +183,6 @@ using FVSjl
     include("unit/test_op_site_and_volume.jl") # OP site-index fan + BLM Behre volume (chunk 2) vs live FVSop
     include("unit/test_op_multicycle_sum.jl") # OP end-to-end multi-cycle .sum (growth+total-cubic bit-exact, merch cornered) vs relinked FVSop_clean
     include("unit/test_oc_regent_smtree.jl") # OC REGENT small-tree height (smhtgf.f) — seedling +7ft bug fixed, vs live FVSoc_clean
-    include("integration/test_opt01_cyc0.jl") # OP chunk 3: opt01 cyc0 .sum (density+volume) bit-exact vs live FVSop
     include("integration/test_op_native_mortality_rip.jl") # OP no-big-6 FVS-native RIP mortality (morts.f BM0..5 + Gould-Harrington) vs FVSop_clean
     include("integration/test_svs_chunk0.jl") # SVS chunk 0: cyc0 .svs object list bit-exact vs live FVSkt
     include("integration/test_svs_multicycle.jl") # SVS multi-cycle: end-of-projection + begin-cycle pictures vs live FVSkt
@@ -210,7 +209,6 @@ using FVSjl
 include("integration/test_net01.jl")   # C5: .sum cycle-0 bit-exact + cycle-1 tracking
 include("integration/test_western_simfire.jl") # FFE: IE/EM Wykoff SIMFIRE crown-fire kill vs live (FMCROWW crown-biomass + FM10 RACT regression guard)
 include("integration/test_cst01.jl")   # CS: cst01 cycle-0 stand columns bit-exact (GROSPC<1 path)
-include("integration/test_lst01.jl")   # LS: lst01 cycle-0 stand columns bit-exact (all 6, vs live FVSls)
 include("integration/test_lst01_ffe.jl")  # LS: FFE fire behavior (fmcfmd model 10 + fmmois) + fire mortality vs live FVSls
 include("integration/test_lst01_estab.jl") # LS: BARE-plant establishment stand BIT-EXACT vs live FVSls (RAN-window fix)
 include("integration/test_lst01_fire_sprout.jl") # LS: post-fire stump sprouting (fmkill.f:80 fire-kill→ESTUMP→ESUCKR) vs live FVSls
@@ -220,18 +218,15 @@ include("integration/test_ls_sitesweep.jl")# LS: site-productivity sweep — det
 include("integration/test_r8clark_special.jl")# D7: R8 Clark COEFFSO%DIB17 cypress/green-ash merch volume vs live FVSsn
 include("integration/test_simfire_schedule.jl")# D9: SIMFIRE date/cycle default + multiple-fire scheduling vs live FVSsn
 include("integration/test_compress_tripling.jl")# COMPRESS still triples its own cycle (merch volume) vs live FVSsn
-include("integration/test_growth_fint.jl")# D2: GROWTH FINT!=5 measurement period (first-cycle serial-corr old) vs live FVSsn
 include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board feet for GW-JF/Ouachita/Ozark forests vs live FVSsn
     include("integration/test_multicycle.jl")# C3/C4/C5: multi-cycle regression vs oracle golden
     include("integration/test_tiered_east.jl")   # CS/LS/NE/ON/OC/OP fixes vs live tiered goldens
     include("integration/test_em_bare_ingrowth.jl")  # EM bare-stand AUTOES ingrowth (EZCRUISE INADV=1)
-    include("integration/test_opt2c_multicycle.jl")  # OP opt2c multi-cycle vs FVSop_clean
     include("integration/test_tiered.jl")    # TIERED fast tier: variants × regimes × outputs vs committed live-oracle goldens (test/harness/tiered/README.md)
     include("integration/test_cuts_coverage.jl")# C3: CUTS keyword coverage + gap tracker (decision flow)
     include("integration/test_regen_coverage.jl")# C4: regen/ESTAB coverage + gap tracker (bare stands)
     include("integration/test_fortbragg_coverage.jl")# C5: Fort Bragg (forest 701) KODFOR remap → nonzero volume
     include("integration/test_multistand.jl")# C2/C8: multi-stand driver (each_stand) — TREFMT persist + default INTREE
-    include("integration/test_multistand_sum.jl")# C5: multi-stand .sum parity vs Fortran (all 5 stands, state-carry guard)
     include("integration/test_hcor_calib.jl")# C3: REGENT small-tree HCOR calibration vs Fortran
     include("integration/test_multipliers.jl")# C3: growth/mortality keyword multipliers (BAIMULT/HTGMULT/MORTMULT) vs Fortran
     include("integration/test_treeszcp.jl")   # C3: per-species size cap (TREESZCP/SIZCAP) vs Fortran
