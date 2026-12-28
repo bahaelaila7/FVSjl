@@ -121,20 +121,6 @@ function dbg_dgfasp(s, d::Float32, cr::Float32, bark::Float32, si::Float32, rmsq
     return
 end
 
-"""
-    p = dbg_rcon_open(s); ...; dbg_rcon_close(s, p)
-
-What is written in between belongs where cratet.f calls RCON: among the first rows of the calibration table, which are written before the port
-runs DGCONS. In a projection cycle (SETSITE) it stays where it is.
-"""
-dbg_rcon_open(s)::Int = (m = _mrep(s); haskey(m.e, :dbg_mark) ? position(m.out) : -1)
-function dbg_rcon_close(s, p::Int)
-    p < 0 && return
-    m = _mrep(s); all = take!(m.out); write(m.out, view(all, 1:p))
-    dbg_fill!(_ -> (write(m.out, view(all, p+1:length(all))); dbg_mark(s, 0)), s)
-    return
-end
-
 "The LTRIP lines of HTGF, once the copies have their increments (`htgf_triple_cap!`, `ie_triple_htg!`, ...)."
 dbg_htgf_copies!(s, stash) = dbg_fill!(s) do i
     stash === nothing && return                                            # .NOT.LTRIP
@@ -620,6 +606,14 @@ function dbg_htdbh(s, sp::Integer, mode::Int, x::Float32)
         ht1, ht2 = on ? (ON_REG_HT1[sp], ON_REG_HT2[sp]) : _htdbh_wykoff(sd, sp, ifor, v isa Northeast)
         rptl(s, " IN HTDBH  HT1,HT2 = ", ht1, ht2)
     end
+    return
+end
+"The call of fmcrowe.f:270. The fuel and carbon report of FMMAIN runs before `dbg_cycle!` has raised ICYC."
+function dbg_htdbh_fire(s, sp::Integer, d::Float32)
+    m = _mrep(s); m === nothing && return
+    k = m.icyc; m.icyc = Int(s.control.cycle) + 1
+    dbg(s, "HTDBH") && dbg_htdbh(s, sp, 0, d)
+    m.icyc = k
     return
 end
 "The two calls of regent.f for a small tree of height `h` that grows to `hk`."

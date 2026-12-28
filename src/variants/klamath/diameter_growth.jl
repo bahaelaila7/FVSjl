@@ -105,7 +105,7 @@ function nc_dgcons!(s::StandState)
     c = s.calib; p = s.plot; sd = s.coef.species
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 7) && (ifor = 1)
     elev = p.elevation; slope = p.slope
-    D = dbg(s, "DGCONS"); q = D ? dbg_rcon_open(s) : 0
+    D = dbg(s, "DGCONS")
     @inbounds for sp in 1:12
         si = p.sp_site_index[sp]
         if sp == 12                                   # redwood
@@ -141,7 +141,6 @@ function nc_dgcons!(s::StandState)
             c.bark_a[sp] = 0f0;  c.bark_b[sp] = 0.9f0
         end
     end
-    D && dbg_rcon_close(s, q)
     # nc/dgf.f:489 ATTEN(ISPC)=OBSERV(ISPC) — the calibrated-SIGMA pooling weight (dgdriv.f:554).
     @inbounds for isp in 1:12
         c.atten[isp] = NC_OBSERV[isp]

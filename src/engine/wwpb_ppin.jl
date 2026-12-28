@@ -422,7 +422,7 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
         return
     end
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         p.lbmdeb && io.dmp(r)
         r.status == KW_EOF && (io.err(2, r); error("WWPB BMPPIN: end of file inside a BMPPIN block (ERRGRO 2)"))
         r.status == KW_STOP && error("WWPB BMPPIN: STOP inside a BMPPIN block")

@@ -101,7 +101,7 @@ function ec_dgcons!(s::StandState)
     ifor = Int(p.forest_idx)
     elev = p.elevation; slope = p.slope; asp = p.aspect
     sina = fsin(asp); cosa = fcos(asp)
-    D = dbg(s, "DGF"); q = D ? dbg_rcon_open(s) : 0
+    D = dbg(s, "DGF")
     @inbounds for isp in 1:32
         si = p.sp_site_index[isp]
         isfor = EC_MAPLOC[isp, ifor]
@@ -126,7 +126,6 @@ function ec_dgcons!(s::StandState)
         D && dbg_dgcons_9030!(s, isp, (EC_DGFOR[isp, isfor], EC_DGEL[isp], EC_DGEL2[isp], EC_DGSASP[isp], EC_DGCASP[isp], EC_DGSLOP[isp], EC_DGSITE[isp]),
                               sasp, xsite)
     end
-    D && dbg_rcon_close(s, q)
     # ec/dgf.f:640 ATTEN(ISPC)=OBSERV(ISPC) — the calibrated-SIGMA pooling weight (dgdriv.f:554).
     @inbounds for isp in 1:32
         c.atten[isp] = EC_OBSERV[isp]

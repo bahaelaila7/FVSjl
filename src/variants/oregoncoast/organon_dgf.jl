@@ -113,14 +113,12 @@ function oc_dgcons!(s::StandState)
         c.bark_a[sp] = 0f0; c.bark_b[sp] = 0f0   # OC uses oc_bratio directly (not the linear a+b·d)
     end
     if dbg(s, "DGF")
-        q = dbg_rcon_open(s)
         for sp in 1:50
             j = OC_DGF_MAPSPC[sp]
             sasp = (OC_DGF_DGSASP[j]*sasp_sin + OC_DGF_DGCASP[j]*sasp_cos + OC_DGF_DGSLOP[j])*slope + OC_DGF_DGSLSQ[j]*slope*slope
             rpt(s, "(' IN DGF 9030',13F9.5)", OC_DGF_DGFOR[OC_DGF_MAPLOC[ifor, j], j], OC_DGF_DGEL[j], elev, OC_DGF_DGSASP[j], aspect, OC_DGF_DGCASP[j],
                 OC_DGF_DGSLOP[j], slope, OC_DGF_DGSITE[j], p.sp_site_index[sp], c.dg_const[sp], sasp)
         end
-        dbg_rcon_close(s, q)
     end
     apply_ldcor2_dgcon!(s, (23, 50))   # oc/dgf.f:471-477: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s

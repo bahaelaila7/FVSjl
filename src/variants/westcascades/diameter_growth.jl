@@ -136,7 +136,6 @@ function wc_dgcons!(s::StandState)
                           WC_DGEL2[jspc] * temel * temel + WC_DGSITE[jspc] * flog(max(xsite, 1f0)) + sasp
     end
     if dbg(s, "DGF")
-        q = dbg_rcon_open(s)
         for isp in 1:39
             j = WC_MAPSPC[isp]; x = p.sp_site_index[isp]
             sasp = (WC_DGSASP[j] * sina + WC_DGCASP[j] * cosa + WC_DGSLOP[j]) * slope + WC_DGSLSQ[j] * slope * slope
@@ -144,7 +143,6 @@ function wc_dgcons!(s::StandState)
             dbg_dgcons_9030!(s, isp, (WC_DGFOR[j, WC_MAPLOC[j, jfor]], WC_DGEL[j], WC_DGEL2[j], WC_DGSASP[j], WC_DGCASP[j], WC_DGSLOP[j],
                                       WC_DGSITE[j]), sasp, x)
         end
-        dbg_rcon_close(s, q)
     end
     # wc/dgf.f DGCONS: `ATTEN(JSPC)=OBSERV(JSPC)` — written at the GROUP index, but dgdriv.f:364 reads
     # XNOB=ATTEN(ISPC) by SPECIES. So species isp pooling weight = OBSERV(isp) iff isp is some group's

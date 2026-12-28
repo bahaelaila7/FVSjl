@@ -46,7 +46,6 @@ function mr_calibration_open!(s)
     names(order); under(min(length(order), 11))
     row(title, k; kw...) = _cal_row(s, title, "I4,2X", k; col = c0, kw...)
     row(["NUMBER OF RECORDS PER SPECIES"], [cnt[sp] for sp in order])
-    dbg_any(s) && dbg_mark(s, 0)                                           # CALL RCON
     if nd > 0
         k = [count(i -> Int(t.species[i]) == sp && t.mort_code[i] == 7, n+1:n+nd) for sp in order]
         row(["NUMBER OF RECORDS CODED AS RECENT MORTALITY"], k)
@@ -58,11 +57,14 @@ function mr_calibration_open!(s)
     end
     m.e[:iref] = order
     plain = v isa BlueMountains || v isa Teton || v isa WestSierra || v isa EastCascades
+    k0 = dbg_sec!(s, :heights)
     cn(f) = [count(i -> Int(t.species[i]) == sp && f(i), 1:n) for sp in order]
     row(["NUMBER OF RECORDS WITH MISSING HEIGHTS"], cn(i -> t.height[i] <= 0f0 && t.norm_ht[i] >= 0); plain)
     _cal_row(s, ["NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS"], "I4,2X", cn(i -> t.norm_ht[i] < 0); plain,
              col = v isa SoutheastAlaska ? 549 : c0)                        # ak/cratet.f FORMAT 9007 has T549
+    dbg_sec!(s, :missing_cr)
     row(["NUMBER OF RECORDS WITH MISSING CROWN RATIOS"], cn(i -> t.crown_pct[i] <= 0); plain)
+    dbg_sec!(s, k0)
     return
 end
 

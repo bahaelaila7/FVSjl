@@ -107,11 +107,9 @@ function dgcons!(s::StandState)
     cosa = fcos(p.aspect); sina = fsin(p.aspect)
     bark_a0 = sd[:bark_intercept]; bark_b0 = sd[:bark_slope]
     if dbg(s, "DGF")                                          # dgf.f:1158
-        q = dbg_rcon_open(s)
         for sp in 1:nspecies(s.variant)
             rpt(s, "(' EUT ,D1,D2,D3,D4,D5,D6,D7,D8,D9,D10,D11 =',/,15F7.3)", (sd[_DG_PHYS_COL[g]][sp] * (g === phys ? 1f0 : 0f0) for g in _DG_PHYS_ORD)...)
         end
-        dbg_rcon_close(s, q)
     end
     @inbounds for sp in 1:MAXSP
         c.atten[sp] = prior_obs_count[sp]

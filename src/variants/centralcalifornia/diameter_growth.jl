@@ -96,14 +96,12 @@ function ca_dgcons!(s::StandState)
         end
     end
     if dbg(s, "DGF")
-        q = dbg_rcon_open(s)
         for isp in 1:50
             j = CA_MAPSPC[isp]
             sasp = (CA_DGSASP[j] * sina + CA_DGCASP[j] * cosa + CA_DGSLOP[j]) * slope + CA_DGSLSQ[j] * slope * slope
             rpt(s, "(' IN DGF 9030',13F9.5)", CA_DGFOR[j, CA_MAPLOC[j, ifor]], CA_DGEL[j], elev, CA_DGSASP[j], asp, CA_DGCASP[j], CA_DGSLOP[j], slope,
                 CA_DGSITE[j], p.sp_site_index[isp], c.dg_const[isp], sasp)
         end
-        dbg_rcon_close(s, q)
     end
     # ca/dgf.f:454 ATTEN(ISPC)=OBSERV(JSPC) — species-indexed, group value (dgdriv.f:554 SIGMA pooling).
     @inbounds for isp in 1:length(CA_MAPSPC)

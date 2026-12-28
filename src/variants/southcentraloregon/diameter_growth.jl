@@ -224,7 +224,7 @@ function so_dgcons!(s::StandState)
     # ISIC: SITEAR(ISISP)/10 → 5 classes (so/dgf.f:790-796), for the IBSERV-classed species 11/16/24.
     lsi = Int(floor(xsite_isisp / 10f0))
     isic = lsi < 2 ? 1 : lsi >= 5 ? 5 : lsi
-    D = dbg(s, "DGF"); q = D ? dbg_rcon_open(s) : 0
+    D = dbg(s, "DGF")
     D && rptl(s, " IFOR= ", ifor)                                 # so/dgf.f:799
     @inbounds for isp in 1:33
         sitear = p.sp_site_index[isp]
@@ -280,7 +280,6 @@ function so_dgcons!(s::StandState)
             end
         end
     end
-    D && dbg_rcon_close(s, q)
     apply_ldcor2_dgcon!(s, ())   # so/dgf.f:1000-1001: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end

@@ -509,6 +509,8 @@ include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (ma
 include("io/debug_trace.jl")              # DEBUG: DBCHK and the writers of the trace
 include("io/debug_findag.jl")             # ... of FINDAG, HTCALC, FNDAG, POTHTG
 include("io/debug_growth.jl")             # ... of DGF, DGDRIV, HTGF: shared helpers
+include("io/debug_nvel.jl")               # ... what one VOLINIT call returns
+include("io/debug_volume.jl")             # ... of VOLS, FVSVOL and the volume equations
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")

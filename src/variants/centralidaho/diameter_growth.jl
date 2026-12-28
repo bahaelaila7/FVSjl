@@ -34,7 +34,7 @@ function ci_dgcons!(s::StandState)
     (icindx < 1 || icindx > 130) && (icindx = 1)
     (ifor < 1 || ifor > 6) && (ifor = 1)
     elev = p.elevation; slope = p.slope; asp = p.aspect
-    D = dbg(s, "DGF"); q = D ? dbg_rcon_open(s) : 0
+    D = dbg(s, "DGF")
     D && rptl(s, " ICINDX", p.habitat_input, "SLOPE", slope, "ELEV", elev, "IFOR", p.forest_idx, "ASP", asp)      # ci/dgf.f:528
     @inbounds for sp in 1:CI_NSP
         xsite = p.sp_site_index[sp]
@@ -75,7 +75,6 @@ function ci_dgcons!(s::StandState)
         # linear-bark cache is not exact for CI's POWER model; DIAGR species use ci_bratio directly in dgf!.
         c.bark_a[sp] = 0f0; c.bark_b[sp] = 0.9f0
     end
-    D && dbg_rcon_close(s, q)
     return s
 end
 

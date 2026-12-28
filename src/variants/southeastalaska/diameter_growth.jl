@@ -45,7 +45,7 @@ end
 # ak/dgf.f ENTRY DGCONS — ATTEN=OBSERV; DGCON=0 unless READCORD (LDCOR2) adds ln(COR2).
 function ak_dgcons!(s::StandState)
     c = s.calib; ctl = s.control
-    D = dbg(s, "DGCONS"); q = D ? dbg_rcon_open(s) : 0
+    D = dbg(s, "DGCONS")
     D && rptl(s, "ENTER DGCONS")
     @inbounds for sp in 1:23
         c.atten[sp] = AK_OBSERV[sp]
@@ -56,7 +56,6 @@ function ak_dgcons!(s::StandState)
         # AK bark is applied inside dgf! via ak_bratio; expose (a,b) for the engine's DBH-update
         # step as the type-appropriate linear surrogate is NOT valid for AK — bark_a/b unused here.
     end
-    D && dbg_rcon_close(s, q)
     return s
 end
 

@@ -25,7 +25,7 @@ function bm_dgcons!(s::StandState)
     xsite = p.sp_site_index[isisp]                                      # XSITE = SITEAR(ISISP)
     lsi = trunc(Int, xsite / 10f0)
     isic = lsi < 2 ? 1 : (lsi >= 5 ? 5 : (lsi >= 4 ? 4 : (lsi >= 3 ? 3 : 2)))
-    D = dbg(s, "DGF"); q = D ? dbg_rcon_open(s) : 0; jx = jh = 1
+    D = dbg(s, "DGF"); jx = jh = 1
     @inbounds for sp in 1:18
         c.dg_ccf[sp] = BM_DGCCFA[sp]
         asptem = (sp == 6 || sp == 11 || sp == 12 || sp == 15) ? aspect - 0.7854f0 : aspect
@@ -77,7 +77,6 @@ function bm_dgcons!(s::StandState)
         # the DBH update + UT/TT DDS call bm_bratio directly (dispatched on the variant).
         c.bark_a[sp] = sd[:bark2][sp]; c.bark_b[sp] = sd[:bark1][sp]
     end
-    D && dbg_rcon_close(s, q)
     return s
 end
 

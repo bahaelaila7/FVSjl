@@ -247,7 +247,6 @@ function op_dgcons!(s::StandState)
         c.atten[ispc] = ispc <= 20 ? OP_DG_OBSERV[ispc] : 0f0
     end
     if dbg(s, "DGF")
-        q = dbg_rcon_open(s)
         for isp in 1:39
             j = OP_DG_MAPSPC[isp]; x = p.sp_site_index[isp]
             sasp = (OP_DGSASP[j]*fsin(asp) + OP_DGCASP[j]*fcos(asp) + OP_DGSLOP[j])*slope + OP_DGSLSQ[j]*slope*slope
@@ -255,7 +254,6 @@ function op_dgcons!(s::StandState)
             dbg_dgcons_9030!(s, isp, (OP_DGFOR[j, OP_DG_MAPLOC[j, ifor]], OP_DGEL[j], OP_DGEL2[j], OP_DGSASP[j], OP_DGCASP[j], OP_DGSLOP[j],
                                       OP_DGSITE[j]), sasp, x)
         end
-        dbg_rcon_close(s, q)
     end
     apply_ldcor2_dgcon!(s, (17,))   # op/dgf.f:556-562: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
