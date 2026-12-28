@@ -510,6 +510,7 @@ include("io/debug_trace.jl")              # DEBUG: DBCHK and the writers of the 
 include("io/debug_trace_base.jl")
 include("io/debug_trace_morts.jl")
 include("io/debug_trace_cratet.jl")
+include("io/debug_trace_crown.jl")
 include("io/debug_trace_cuts.jl")
 include("io/debug_trace_event.jl")
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults

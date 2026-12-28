@@ -914,6 +914,7 @@ function crown_ratio_update_fvs!(s::StandState; kwargs...)
     t = s.trees
     # every crown.f (sn/crown.f:100-107 …): ITRN > 0 with TPROB ≤ 0 — the whole stand died this cycle (a FIXMORT kill-all) —
     # only ICR=ABS(ICR), then RETURN: no crown change. MEASURED FVSsn_up FIXMORT 2020 ×1.5 all-kill: 2025 dead PctCr 31 (jl 32).
+    dbg_any(s) && dbg_crown!(s, get(kwargs, :crown_sdi, 0f0), false)
     if t.n > 0 && !any(i -> t.tpa[i] > 0f0, 1:t.n)
         if byp !== nothing && !isempty(byp)
             @inbounds for j in 1:min(length(byp), t.n); byp[j] != 0 && (t.crown_pct[j] = byp[j]); end
@@ -925,14 +926,15 @@ function crown_ratio_update_fvs!(s::StandState; kwargs...)
     # HTGSTP's TOPKILL and the insect models store the reduced crown as -ICR on the record itself (htgstp.f:189): same bypass.
     neg = any(i -> t.crown_pct[i] < 0, 1:t.n) ? Int32[min(t.crown_pct[i], Int32(0)) for i in 1:t.n] : nothing
     neg === nothing || @inbounds for i in 1:t.n; t.crown_pct[i] = abs(t.crown_pct[i]); end
+    dbg_any(s) && dbg_crown_neg!(s, _dbg_crown_neg(s, byp, neg))
     crown_ratio_update!(s, s.variant; kwargs...)
     neg === nothing || @inbounds for i in eachindex(neg); neg[i] < 0 && (t.crown_pct[i] = -neg[i]); end
-    (byp === nothing || isempty(byp)) && return
+    (byp === nothing || isempty(byp)) && return dbg_crown_end!(s)
     t = s.trees
     @inbounds for j in 1:min(length(byp), t.n)
         byp[j] != 0 && (t.crown_pct[j] = byp[j])
     end
-    empty!(byp)
+    empty!(byp); dbg_crown_end!(s)
     return
 end
 

@@ -60,12 +60,12 @@ const UT_BCR10 = Float32[0.014098,0.014098,-0.013115,-0.013115,-0.013115,-0.0131
 const UT_CRSD  = Float32[0.5,0.5,0.6957,0.6957,0.6957,0.931,0.6124,0.6957,0.6957,0.4942,0.2,0.2,0.5,0.2,0.2,0.2,0.5,0.6957,0.6957,0.5,0.5,0.6957,0.2,0.5]
 const UT_MAI_ISPNUM = Int32[101,101,202,15,93,746,108,93,19,122,101,101,101,101,101,101,101,101,101,746,746,101,101,101]
 
-@inline function _ut_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, tpccf::Real, avh::Real, tmai::Real)::Float32
+@inline function _ut_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, tpccf::Real, avh::Real, tmai::Real, st = nothing)::Float32
     hf = Float32(h); hf <= 0f0 && (hf = 0.1f0)
     cr = UT_BCR0[sp] + UT_BCR1[sp]*Float32(d) + UT_BCR2[sp]*hf + UT_BCR3[sp]*Float32(ba) +
          UT_BCR5[sp]*Float32(tpccf) + UT_BCR6[sp]*(Float32(avh)/hf) + UT_BCR8[sp]*Float32(avh) +
          UT_BCR9[sp]*(Float32(ba)*Float32(tpccf)) + UT_BCR10[sp]*Float32(tmai)
-    sd = UT_CRSD[sp]
+    cr0 = cr; sd = UT_CRSD[sp]
     fcr = 0f0
     while true                                          # dubscr.f label 10: reject |FCR|>SD (DGSD=2.0≥1 ⇒ draws)
         fcr = bachlo(rng, 0f0, sd)
@@ -79,6 +79,7 @@ const UT_MAI_ISPNUM = Int32[101,101,202,15,93,746,108,93,19,122,101,101,101,101,
         cr = 1f0/(1f0 + fexp(cr + fcr))
     end
     cr < 0.05f0 && (cr = 0.05f0); cr > 0.95f0 && (cr = 0.95f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; tpccf = Float32(tpccf), avh = Float32(avh), rmai = Float32(tmai))
     return cr
 end
 
@@ -114,6 +115,7 @@ function crown_ratio_update!(s::StandState, ::Utah; fint::Float32 = 10.0f0, lsta
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (lstart && t.crown_pct[i] > 0) && continue
+        dbg_any(s) && dbg_crow!(s, i)
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # ut/crown.f:276/283/348 `.GE. DLOW .AND. .LE. DHI`
         # ut/crown.f:220 — DBH<1" at LSTART routes to label 58 (small-tree dub), for ALL species.
@@ -123,15 +125,18 @@ function crown_ratio_update!(s::StandState, ::Utah; fint::Float32 = 10.0f0, lsta
                 cl = -0.59373f0 + 0.67703f0*hf
                 cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
                 icri = trunc(Int, (cl/hf)*100f0 + 0.5f0)
+                dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, 0f0)
             elseif sp == 18 || sp == 19 || sp == 22        # NC/FC/BE crown-length form
                 hf = h + t.ht_growth[i]; hf <= 0f0 && (hf = 0.1f0)
                 cl = 5.17281f0 + 0.32552f0*hf - 0.01675f0*p.basal_area
                 cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
                 icri = trunc(Int, (cl/hf)*100f0 + 0.5f0)
+                dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, 0f0)
             else                                           # label 58 CASE DEFAULT → DUBSCR
                 pt = Int(t.plot_id[i])
                 tpccf = (1 <= pt <= length(p_pccf)) ? p_pccf[pt] : 0f0
-                cr = _ut_dubscr(s.rng, sp, d, h, p.basal_area, tpccf, p.avg_height, rmai)
+                cr = _ut_dubscr(s.rng, sp, d, h, p.basal_area, tpccf, p.avg_height, rmai, s)
+                dbg_any(s) && dbg_crown_dub!(s, i, cr)
                 icri = trunc(Int, cr*100f0 + 0.5f0)
             end
             inband && (icri = trunc(Int, Float32(icri) * cmult))          # ut/crown.f:348-349 (after the CASE)
@@ -150,6 +155,7 @@ function crown_ratio_update!(s::StandState, ::Utah; fint::Float32 = 10.0f0, lsta
                                                       (-0.59373f0 + 0.67703f0*hf)
             cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
             crnew = (cl/hf)*100f0
+            dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, crnew)
         else                                                # Weibull (sp 1-10,20,21,23)
             relsdi = p.sp_sdi_def[sp] > 0f0 ? sdiac / p.sp_sdi_def[sp] : 1f0
             relsdi > 1.5f0 && (relsdi = 1.5f0)
@@ -162,8 +168,11 @@ function crown_ratio_update!(s::StandState, ::Utah; fint::Float32 = 10.0f0, lsta
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0
+            crn = A + B * fpow(-flog(1f0 - x), 1f0 / C)
+            dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
+            crnew = crn * 10f0
         end
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
         if !(lstart || icr == 0)
             chg = crnew - Float32(icr); pdifpy = chg / Float32(icr) / fint
             pdifpy > 0.01f0 && (chg = Float32(icr) * 0.01f0 * fint)
@@ -191,11 +200,11 @@ function crown_ratio_update!(s::StandState, ::Utah; fint::Float32 = 10.0f0, lsta
         if sp in (17, 18, 19, 22)
             cl = sp == 17 ? -0.59373f0 + 0.67703f0 * h : 5.17281f0 + 0.32552f0 * h - 0.01675f0 * s.plot.basal_area
             cl < 1f0 && (cl = 1f0); cl > h && (cl = h)
-            return trunc(Int, (cl / h) * 100f0 + 0.5f0)
+            (k = trunc(Int, (cl / h) * 100f0 + 0.5f0); dbg_any(s) && dbg_crown_hdead!(s, i, cl, k); return k)
         end
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
-        icri_round(_ut_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, _ut_rmai(s)))
+        icri_round(_ut_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, _ut_rmai(s), s))
     end
     return s
 end

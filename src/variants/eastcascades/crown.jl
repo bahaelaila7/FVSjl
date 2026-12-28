@@ -31,23 +31,24 @@ const EC_DUB_BCR10 = Float32[0.014098,0.014098,-0.013115,-0.013115,-0.013115,-0.
 const EC_DUB_CRSD  = Float32[0.5000,0.5000,0.6957,0.6957,0.6957,0.9310,0.6124,0.6957,0.6957,0.4942,1.9658,0.2,2.0426,2.0426,1.3167,0.9310,2.0426,1.9658,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.2,0.5]
 
 # ec/dubscr.f — 6-arg DUBSCR(ISPC,D,H,CR,TPCT,TPCCF); BA/AVH/RMAI from common.
-@inline function _ec_dubscr(rng, sp::Int, d::Real, h::Real, ba::Real, avh::Real, rmai::Real, tpccf::Real)::Float32
+@inline function _ec_dubscr(rng, sp::Int, d::Real, h::Real, ba::Real, avh::Real, rmai::Real, tpccf::Real, st = nothing)::Float32
     H = Float32(h); BA = Float32(ba); AVH = Float32(avh)
     if sp in EC_NATIVE_SP                              # EC-form logistic
         cr = EC_DUB_BCR0[sp] + EC_DUB_BCR1[sp]*Float32(d) + EC_DUB_BCR2[sp]*H + EC_DUB_BCR3[sp]*BA +
              EC_DUB_BCR5[sp]*Float32(tpccf) + EC_DUB_BCR6[sp]*(AVH/H) + EC_DUB_BCR8[sp]*AVH +
              EC_DUB_BCR9[sp]*(BA*Float32(tpccf)) + EC_DUB_BCR10[sp]*Float32(rmai)
-        sd = EC_DUB_CRSD[sp]; fcr = 0f0
+        cr0 = cr; sd = EC_DUB_CRSD[sp]; fcr = 0f0
         while true; fcr = bachlo(rng, 0f0, sd); abs(fcr) > sd && continue; break; end
         abs(cr + fcr) >= 86f0 && (cr = 86f0)
         cr = 1f0 / (1f0 + fexp(cr + fcr))
     else                                                # WC-form linear
         cr = EC_DUB_BCR0[sp] + EC_DUB_BCR2[sp]*H + EC_DUB_BCR3[sp]*BA
-        sd = EC_DUB_CRSD[sp]; fcr = 0f0
+        cr0 = cr; sd = EC_DUB_CRSD[sp]; fcr = 0f0
         while true; fcr = bachlo(rng, 0f0, sd); abs(fcr) > sd && continue; break; end
         cr = ((cr + fcr - 1f0) * 10f0 + 1f0) / 100f0
     end
     cr > 0.95f0 && (cr = 0.95f0); cr < 0.05f0 && (cr = 0.05f0)
+    st === nothing || sp in EC_NATIVE_SP || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; tpccf = Float32(tpccf), avh = Float32(avh), rmai = Float32(rmai))
     return cr
 end
 
@@ -72,6 +73,7 @@ function crown_ratio_update!(s::StandState, ::EastCascades; fint::Float32 = 10.0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 32) && continue
         (lstart && t.crown_pct[i] > 0) && continue
+        dbg_any(s) && dbg_crow!(s, i)
         icr = Int(t.crown_pct[i])
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # `.GE. DLOW .AND. .LE. DHI`
@@ -79,7 +81,8 @@ function crown_ratio_update!(s::StandState, ::EastCascades; fint::Float32 = 10.0
             icr != 0 && continue
             pt_i = Int(t.plot_id[i])
             tpccf = (1 <= pt_i <= length(dens.point_ccf)) ? dens.point_ccf[pt_i] : relden
-            cr = _ec_dubscr(s.rng, sp, d, h, ba, avh, rmai, tpccf)
+            cr = _ec_dubscr(s.rng, sp, d, h, ba, avh, rmai, tpccf, s)
+            dbg_any(s) && dbg_crown_dub!(s, i, cr)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
             inband && (icri = trunc(Int, Float32(icri) * cmult))   # DUBSCR band scaling
             icri > 95 && (icri = 95); (cmult == 1f0 && icri < 10) && (icri = 10); icri < 1 && (icri = 1)
@@ -95,7 +98,10 @@ function crown_ratio_update!(s::StandState, ::EastCascades; fint::Float32 = 10.0
         scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
         x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale
         x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-        crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0
+        crn = A + B * fpow(-flog(1f0 - x), 1f0 / C)
+        dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
+        crnew = crn * 10f0
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
         if !(lstart || icr == 0)
             chg = crnew - Float32(icr); pdifpy = chg / Float32(icr) / fint
             pdifpy > 0.01f0 && (chg = Float32(icr) * 0.01f0 * fint)
@@ -120,7 +126,7 @@ function crown_ratio_update!(s::StandState, ::EastCascades; fint::Float32 = 10.0
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
         icri_round(_ec_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, s.plot.avg_height,
-                              s.plot.mai_adj, tpccf))
+                              s.plot.mai_adj, tpccf, s))
     end
     return s
 end
