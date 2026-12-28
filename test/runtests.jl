@@ -401,6 +401,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_fortran_format.jl")
     include("unit/test_keyword_docs.jl")                # every keyword of the FVS option tables has an entry in docs/KEYWORDS.md
     include("integration/test_cmdline.jl")              # command line, stop points 1-7 and restart (cmdline.f, fvs.f) vs FVS{ie,sn,cs,bc}_up
+    include("integration/test_restart_fvs.jl")          # restart files exchanged with the Fortran programs, both ways, 24 variants (pg/putstd.f, getstd.f)
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up
     include("integration/test_sizecap.jl")             # TREESZCP height cap SIZCAP(ISPC,4) in all 24 variants (central, tripled copies vs stale slots, NOTRIPLE, post-thin) vs FVS<v>_up: .sum + TreeList SHA-256
