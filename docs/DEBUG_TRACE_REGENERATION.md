@@ -52,7 +52,7 @@ Not ported, other files with a DBCHK name near this area:
 | Routine | Statements | Why |
 |---|---|---|
 | RGNTSW (canada/on/rgntsw.f) | 4 | linked in ON, but nothing calls it (REGENT replaced it) |
-| RCON (ie/rcon.f, em/rcon.f) | 7 | a table of the site constants of all growth models (DGCON, ATTEN, HTCON, RHCON, CRCON, H2COF, HDGCOF), set up by CRATET and GRINCR: a base routine, not ported here |
+| RCON (ie/rcon.f, em/rcon.f) | 7 | a table of the site constants of all growth models (DGCON, ATTEN, HTCON, RHCON, CRCON, H2COF, HDGCOF), set up by CRATET and GRINCR: with the base routines, see DEBUG_TRACE_BASE.md |
 | writes to JOCALB in every regent.f | | the calibration statistics file, not the main report, and not under DEBUG |
 
 The lines HTCALC, FINDAG and BALMOD write with the DEBUG of REGENT, ESSUBH or ESTAB belong to the growth routines (`dbg_htcalc`, `dbg_findag`,

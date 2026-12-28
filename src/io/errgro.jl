@@ -532,7 +532,7 @@ function _pvall(path::AbstractString)
         (m, codes, refs)
     end
 end
-const _R5HABT = Dict{DataDir,Vector{String}}()
+const _R5HABT = Dict{Union{DataDir,String},Vector{String}}()
 _r5habt(dir::DataDir) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
                                     _R5HABT, dir)
 _crdecd(k::AbstractString, tab) = isempty(k) ? 0 : something(findfirst(==(uppercase(first(k, 8))), tab), 0)

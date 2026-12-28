@@ -69,10 +69,11 @@ register's old value in place (EVLDX GOTO 1001 does not store). That stale value
 an undefined LAST argument — algevl.f:223 checks the definedness of arguments 1..J−1 only (FVS bug, kept). The stand's
 register file is `ev_x.xreg`, which run_keyfile copies on to the next stand.
 """
-function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false)::Tuple{Float32,Int}
-    m = _EvMach(ctx.state === nothing ? Float32[] : ctx.state.control.ev_x.xreg)
+function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false, tr = nothing)::Tuple{Float32,Int}
+    m = _EvMach(ctx.state === nothing ? Float32[] : ctx.state.control.ev_x.xreg, tr)
     try
         _ev_push!(m, n, ctx)
+        tr === nothing || dbg_alg!(m)                        # the closing instruction 0
     catch e
         e isa EvAbort || rethrow()
         return (NaN32, e.irc)
@@ -95,8 +96,9 @@ mutable struct _EvMach
     l::Vector{Bool}
     ix::Int
     il::Int
+    tr::Any                                                  # a DbgAlg while ALGEVL or EVLDX is traced, else nothing
 end
-_EvMach(x::Vector{Float32}) = _EvMach(x, Bool[], Bool[], 0, 0)
+_EvMach(x::Vector{Float32}, tr = nothing) = _EvMach(x, Bool[], tr === nothing ? Bool[] : _dbg_lreg(tr.s), 0, 0, tr)
 
 function _ev_grow!(m::_EvMach, k::Int)
     while length(m.x) < k; push!(m.x, 0f0); end
@@ -139,13 +141,27 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
         # metric/base/evldx.f, whose constant load stops at INSTR < 7000 (evldx.f:77; base: < 9000) — every literal falls
         # through to `IF (INSTR.LE.10000) GOTO 1002`, an argument error (MEASURED instrumented FVSon_up: codes 8995-8999 all
         # IRC=2). So in ON/BC any expression that loads a number is in error: a COMPUTE is left undefined, an IF is FVS21.
-        (ctx.state !== nothing && _metric_variant(ctx.state.variant)) && throw(EvAbort(2))
+        met = ctx.state !== nothing && _metric_variant(ctx.state.variant)
+        if m.tr !== nothing
+            dbg_alg!(m)
+            if _dbg_instr(m.tr) > 0
+                dbg_ldx_in!(m, 1); _ev_grow!(m, m.ix + 1); dbg_ldx_out!(m, met ? 2 : 0, met ? m.x[m.ix+1] : n.v)
+            end
+        end
+        met && throw(EvAbort(2))
         _ev_pushx!(m, n.v)
     elseif n isa EvVar
         # RANN (algkey.f opcode 900 ⇒ evldx.f:126 CALL RANN): one draw from the main stream at each evaluation.
-        _ev_pushx!(m, (n.name == "RANN" && ctx.state !== nothing) ? rann!(ctx.state.rng) : _event_var(n.name, ctx))
+        m.tr === nothing || (dbg_alg!(m); dbg_ldx_in!(m, 1); _ev_grow!(m, m.ix + 1))
+        v = try
+            (n.name == "RANN" && ctx.state !== nothing) ? rann!(ctx.state.rng) : _event_var(n.name, ctx)
+        catch
+            m.tr === nothing || dbg_ldx_out!(m, 2, m.x[m.ix+1]); rethrow()
+        end
+        _ev_pushx!(m, v)
+        m.tr === nothing || dbg_ldx_out!(m, isnan(v) ? 1 : 0, m.x[m.ix])
     elseif n isa EvUn
-        _ev_push!(m, n.a, ctx)
+        _ev_push!(m, n.a, ctx); m.tr === nothing || dbg_alg!(m)
         if n.op === :not                                     # opcode 10: NOT on LREG(ILSTK)
             m.il == 0 && throw(EvAbort(4))
             m.l[m.il] = !m.l[m.il]
@@ -154,7 +170,7 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
             m.xu[m.ix] || _ev_setx!(m, m.ix, -m.x[m.ix], false)
         end
     elseif n isa EvFun                                       # one-argument intrinsics (algevl.f:70-84), REAL*4 libm
-        _ev_push!(m, n.a, ctx)
+        _ev_push!(m, n.a, ctx); m.tr === nothing || dbg_alg!(m)
         m.ix == 0 && throw(EvAbort(4))
         m.xu[m.ix] && return
         x = m.x[m.ix]; nm = n.name
@@ -167,17 +183,25 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
     elseif n isa EvCall || n isa EvTime
         args = n.args
         for a in args; _ev_push!(m, a, ctx); end
+        m.tr === nothing || dbg_alg!(m)
         j = length(args)
         m.ix < j && throw(EvAbort(4))
         k0 = m.ix - j + 1
         x = Float32[m.xu[k] ? NaN32 : m.x[k] for k in k0:m.ix]
         ctx.state === nothing || (ctx.state.control.ev_x.ldx_k0 = k0)   # EVLDX(XREG(IXSTK),…): XLDREG(k) = XREG(k0+k−1)
-        r = n isa EvTime ? _ev_time(x, ctx.year) : _ev_call(n.name, x, ctx, m.x[m.ix])
+        ldx = m.tr !== nothing && _dbg_isldx(_dbg_instr(m.tr)) && !any(k -> m.xu[k], k0:m.ix-1)
+        ldx && dbg_ldx_in!(m, 400 - k0 + 1)
+        r = try
+            n isa EvTime ? _ev_time(x, ctx.year) : _ev_call(n.name, x, ctx, m.x[m.ix])
+        catch
+            ldx && dbg_ldx_out!(m, 2, m.x[k0]); rethrow()
+        end
         m.ix = k0 - 1
         _ev_pushx!(m, r)
+        ldx && dbg_ldx_out!(m, isnan(r) ? 1 : 0, m.x[m.ix])
     else
         b = n::EvBin; op = b.op
-        _ev_push!(m, b.a, ctx); _ev_push!(m, b.b, ctx)
+        _ev_push!(m, b.a, ctx); _ev_push!(m, b.b, ctx); m.tr === nothing || dbg_alg!(m)
         if op in _EV_CMPOPS                                  # opcodes 2-7: pop two values, push a logical
             m.ix -= 2
             m.ix < 0 && throw(EvAbort(4))
@@ -563,22 +587,27 @@ _ev_rden(ba_g::Float32, rmsqd::Float32) = rmsqd == 0f0 ? 0f0 : ba_g / fpow(rmsqd
 # TPROB (DBH ≥ 1, ICR ≥ 31; RDPSRT(HT) order), small-tree BA 5-20.0787", the PROB-weighted hardwood DBH, the largest live
 # DBH, the slope and FMEVMSN's largest softwood snag DBH (fmevmon.f:980-990) in a logistic. REAL*4 throughout.
 function _ev_fisher(s::StandState, tprob::Float32)::Float32
-    _ev_fmatv(s) || return 0f0
+    D = dbg(s, "FISHER"); D && rpt(s, "(' ENTERING SUBROUTINE EVPDEF, ENTRY FISHER, CYCLE =',I4)", dbg_icyc(s))
+    none() = (D && rptl(s, " LEAVING FISHER, TEMP,FINDX= ", 0f0, 0f0); 0f0)
+    _ev_fmatv(s) || return none()
     v = s.variant; ifor = Int(s.plot.forest_idx)
     ok = v isa Klamath ? (ifor != 4 && ifor != 5) : (v isa CentralCalifornia || v isa OregonCoast) ? ifor < 6 :
          v isa SouthCentralOregon ? (ifor > 3 && ifor < 10) : v isa WestSierra
-    ok || return 0f0
+    ok || return none()
     t = s.trees; n = t.n
-    n <= 0 && return 0f0
+    n <= 0 && return none()
     idx = Vector{Int32}(undef, n)
     rdpsrt!(n, t.height, idx, true)
     ccpct = 0f0; sumpin = 0f0; htmax = 0f0
+    D && rptl(s, " INDEX = ", idx...)
     @inbounds for k in 1:n
         i = Int(idx[k]); p = t.tpa[i]
+        D && rptl(s, " IN FISHER CCPCT1, SUMPIN,ISRTI,P,HT,HTMAX,TPROB= ", sumpin, i, p, t.height[i], htmax, tprob)
         (t.dbh[i] < 1f0 || t.crown_pct[i] < 31) && continue
         if t.height[i] >= htmax
             ccpct = ccpct + p * fpow(stored_crwdth(s, i), 2f0)
             sumpin = sumpin + p
+            D && rptl(s, " ISRTI,P,CRWDTH,CCPCT,SUMPIN= ", i, p, stored_crwdth(s, i), ccpct, sumpin)
         end
         (sumpin > tprob * 0.10f0 && htmax == 0f0) && (htmax = t.height[i] * 0.50f0)
     end
@@ -593,15 +622,18 @@ function _ev_fisher(s::StandState, tprob::Float32)::Float32
              v isa SouthCentralOregon ? ((21 <= sp <= 31) || sp == 33) : false
         hw && (adhw = adhw + d * p; sumtpa = sumtpa + p)
     end
+    D && rptl(s, " IN FISHER DMAX,ADHS,SUMTPA,BASM,CCPCT= ", dmax, adhw, sumtpa, basm, ccpct)
     dsnmax = 0f0                                           # FMEVMSN: largest softwood (LSW) snag DBH over NSNAG
     sn = s.fire.snags
     @inbounds for i in eachindex(sn.sp)
         fm_canopy_lsw(Int(sn.sp[i]), v) && sn.dbh[i] > dsnmax && (dsnmax = sn.dbh[i])
     end
+    D && rptl(s, " IN FISHER DSNMAX= ", dsnmax)
     dmax = dmax * 2.54f0; dsnmax = dsnmax * 2.54f0
     adhw = sumtpa > 0f0 ? (adhw / sumtpa) * 2.54f0 : 0f0
     basm = basm * 0.2295643f0
     slope = s.plot.slope
+    D && rptl(s, " IN FISHER, CCPCT,BASM,ADHW,DMAX,SLOPE,DSNMAX= ", ccpct, basm, adhw, dmax, slope, dsnmax)
     x1 = ccpct > 0f0 ? log10f(ccpct) : 0f0
     x2 = basm > 0f0 ? log10f(basm) : 0f0
     x3 = adhw > 0f0 ? log10f(adhw) : 0f0
@@ -609,7 +641,9 @@ function _ev_fisher(s::StandState, tprob::Float32)::Float32
     x5 = slope > 0f0 ? log10f(slope * 100f0) : 0f0
     temp = -22.1217941f0 + 2.461062f0 * x1 + 2.15615937f0 * x2 + 0.47133361f0 * x3 + 4.55271635f0 * x4 +
            2.16130549f0 * x5 + 0.00793579f0 * dsnmax
-    return expf(temp) / (1f0 + expf(temp))
+    x = expf(temp) / (1f0 + expf(temp))
+    D && rptl(s, " LEAVING FISHER, TEMP,FINDX= ", temp, x)
+    return x
 end
 
 # GETORGV(1|2) (evtstv.f:485-488): ORGANON's OCC/OAHT (organon/getorgv.f) — the crown closure 100·(1−e^(−CC/100)) and
@@ -975,6 +1009,7 @@ end
 
 # SUMSTAT(I, J) (evldx.f MYSTR 10400): IOSUM(J, I), the summary-table row I (I ≤ ICYC+1) column J (1-22).
 function _ev_sumstat(s::StandState, ctx::EventCtx, x::Vector{Float32})::Float32
+    dbg_iosum!(s, ctx.cycle, length(x))
     length(x) < 2 && throw(EvAbort(2))
     i = _ev_nint(x[1]); j = _ev_nint(x[2])
     (i <= 0 || i > MAXCY1) && return NaN32
@@ -1836,6 +1871,7 @@ PREPARE (dbsexecsql.f: IRC stays 1, no OPDONE) because the table it reads was no
 function ev_fmmain_pass!(s::StandState, year::Integer)
     fvscyc = Int(s.control.cycle) + 1
     ctx = EventCtx(fvscyc, Int(year), s)
+    dbg_any(s) && dbg_evtstv_open!(s, Int(year), 2)
     _ev_computes!(s, ctx, fvscyc, Int(year); only_year = Int(year))
     return
 end
@@ -1890,7 +1926,10 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
         k == 0 && return 0f0                                  # GO TO 1000 with XLDREG(1) = 0
         jpnum = k
     end
+    D = dbg(s, "EVLDX"); D && rptl(s, " AFTER POINT PROCESSING JPNUM= ", jpnum)
     ((cut || res) && c.ev_phase < 2) && return NaN32          # evldx.f:256-257 GOTO 1001
+    D |= dbg_any(s)
+    D && L == 11 && dbg_sdicls!(s, 0, 0f0, 999f0, 1, 0); D && L == 14 && dbg_rdcls!(s, 0, 0f0, 999f0, 1, 0)
     stagea = 0f0; stageb = 0f0; tfac = 0f0; dfac = 0f0
     if L == 11                                                # SDICLS(0,0.,999.,1,…) STAGE A/B over the stand
         ord = _ind1_order(s); thr = c.dbh_stage; sprob = 0f0; sdsq = 0f0
@@ -1974,6 +2013,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     elseif L == 7                                             # COVOLP (covolp.f): PCCU = CCCOEF·(ΣWORK1/43560)
         sm = 0f0; for w in work1; sm = sm + w; end
         acc = isempty(work1) ? 0f0 : covolp(Float32(c.cc_coef), sm)   # evldx.f:429 CALL COVOLP
+        dbg(s, "EVLDX") && dbg_covolp!(s, work1, 1:length(work1), Float32(c.cc_coef))
     elseif (1 <= L <= 4) || L == 9
         acc = acc / g
     end
@@ -2292,14 +2332,16 @@ function evmon!(s::StandState)
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
     (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing &&
-     s.control.ev_x.api === nothing) && (mr_op_setsite!(s); return)   # LEVUSE
+     s.control.ev_x.api === nothing) && !_dbg_evtstv_on(s) && (mr_op_setsite!(s); return)   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)
     apply_setsite!(s)                                   # top of GRINCR (grincr.f:92-200), before EVMON (grincr.f:270)
     mr_op_setsite!(s)
     s.control.ev_phase = Int32(1)
+    dbg_any(s) && dbg_evtstv_open!(s, 0, 1)
     _ev_load_g1!(s, fvscyc, yr)                         # EVTSTV(0) phase 1: TSTV1 + TSTV3
+    dbg_any(s) && dbg_evtstv_g1!(s, yr)
     if fvscyc > 1                                       # EVAGE (evmon.f: not in cycle 1, not in phase 2)
         for c in conds
             (c.posted >= 0 && Int(c.posted) + Int(c.iwait) <= yr) && (c.posted = Int32(-1))
@@ -2328,7 +2370,9 @@ function evmon2!(s::StandState, rem)
     # "NOT DONE" in its cycle's bucket — live FVSsn_up activity summary), so grow_cycle!'s own cuts! call must not pick
     # it up. (Growth/mortality modifiers scheduled here still act: DGDRIV/HTGF/MORTS run after EVMON(2).)
     push!(s.control.years_cut, Int32(yr))
+    dbg_any(s) && dbg_evtstv_open!(s, 0, 2)
     _ev_load_g2!(s, rem)
+    dbg_evtstv_g2!(s)
     _ev_run!(s, fvscyc, yr)
     ev_opeval!(s, :mult)                                # DGDRIV/HTGF/REGENT/MORTS's MULTS OPGETs follow this phase
     return
@@ -2364,12 +2408,7 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             rep = a.idt <= 0
             rep && !every && continue
             rep || (deleteat!(pa, k); k -= 1)
-            vals = Float32[]; bad = false
-            for arg in a.args
-                v, irc = eval_event_rc(arg, ctx)
-                (irc != 0 || isnan(v)) && (bad = true; break)
-                push!(vals, v)
-            end
+            vals, bad = _ev_parms(s, a.args, ctx)
             if bad                                        # opeval.f:72-77 FVS21, the activity deleted
                 errgro!(s, 21); op_parms!(s, a.args, nothing)
                 if a.kw == "SIMFIRE" && (k2 = _simfire_slot(s.fire, a.seq)) !== nothing
@@ -2385,6 +2424,23 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
         s.control.cycle = c0
     end
     return
+end
+
+# ALGEVL on PARMS(…): its arguments one after the other on one set of registers. An undefined one does not end the evaluation.
+function _ev_parms(s::StandState, args::Vector{EvNode}, ctx::EventCtx)::Tuple{Vector{Float32},Bool}
+    tr = dbg_any(s) ? dbg_opeval_open!(s, args) : nothing
+    m = _EvMach(s.control.ev_x.xreg, tr); irc = 0; n = length(args)
+    try
+        for a in args; _ev_push!(m, a, ctx); end
+        (m.ix == n && m.il == 0) || (irc = 4)
+    catch e
+        e isa EvAbort || rethrow()
+        irc = e.irc
+    end
+    irc == 0 && any(view(m.xu, 1:n)) && (irc = 1)
+    vals = irc == 0 ? m.x[1:n] : Float32[]
+    tr === nothing || dbg_opeval_end!(s, m, irc, n)
+    return (vals, irc != 0)
 end
 
 # ALGEVL reads the EVTSTV registers as the last load left them (TSTV1…): an evaluation before this cycle's EVMON (the top
@@ -2465,19 +2521,23 @@ function _ev_run!(s::StandState, fvscyc::Int, yr::Int)
     conds = s.control.conditionals
     ctx = EventCtx(fvscyc, yr, s)
     _ev_computes!(s, ctx, fvscyc, yr)
-    for _ in 1:50                                       # MXPASS
+    D = dbg_any(s); fired = NTuple{4,Int}[]; mae = Tuple{Int,Int}[]
+    for pass in 1:50                                    # MXPASS
         nsched = 0
         for c in conds
             c.posted == Int32(-1) || continue
-            v, irc = eval_event_rc(c.cond, ctx)
+            v, irc = eval_event_rc(c.cond, ctx; tr = D ? dbg_algevl_open!(s, c.cond, dbg(s, "ALGEVL")) : nothing)
             irc > 1 && errgro!(s, 21)                    # evmon.f: IF (IRC.GT.1) CALL ERRGRO (.TRUE.,21)
-            (irc == 0 && v != 0f0) || continue           # LREG(1) .AND. IRC.EQ.0
-            c.posted = Int32(yr)
-            nsched += _ev_schedule!(s, c, yr)
-            mr_op_event!(s, c, yr)
+            go = irc == 0 && v != 0f0                    # LREG(1) .AND. IRC.EQ.0
+            k = 0; go && (c.posted = Int32(yr); k = _ev_schedule!(s, c, yr); nsched += k)
+            D && dbg_evmon_event!(s, c, irc, fired, k)
+            go && mr_op_event!(s, c, yr)
         end
+        D && !isempty(conds) && dbg_evmon_pass!(s, fired, mae)
         nsched == 0 && break
+        D && dbg_evtstv_open!(s, 1, Int(s.control.ev_phase))
         _ev_computes!(s, ctx, fvscyc, yr)               # EVTSTV(1)
+        D && dbg(s, "EVMON") && rpt(s, "(' IN EVMON: IPASS=',I5)", pass)
     end
     return
 end
@@ -2489,21 +2549,26 @@ end
 # EVTSTV(IYR), fmmain.f:220): only the COMPUTEs scheduled for exactly that year (evtstv.f:591 IUSERV.NE.IDAT).
 function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_year::Int = 0)
     defs = s.control.compute_defs; done = s.control.compute_done; dele = s.control.ev_x.deleted
+    D = dbg_any(s); E = D && dbg(s, "EVTSTV"); it = 0
+    E && rpt(s, "(/' IN EVTSTV; NTODO: ',I4)", op_find!(s, 33, 101, 102))
     k = 0
     while k < length(defs)                              # a def may add none here, but index explicitly (defs can grow)
         k += 1
         cd, nm, ast = defs[k]
         act_due(s, cd) || continue
-        (only_year > 0 && act_year(s, cd) != only_year) && continue
         d = get(done, k, nothing)
         (d !== nothing && d[1] == Int32(fvscyc)) && continue
         get(dele, k, Int32(-1)) == Int32(fvscyc) && continue
+        it += 1
+        (only_year > 0 && act_year(s, cd) != only_year) && continue
+        E && rpt(s, "(' IN EVTSTV: ITODO=',I4,' IACTK=',I4)", it, ast isa EvSql ? ast.act : 33)
         if ast isa EvSql                                # evtstv.f:640-641 → dbsevm.f: run it, OPDONE when IRC 0
             dbsexecsql!(s, ast.act, ast.sql, true; ctx = ctx) == 0 && (done[k] = (Int32(fvscyc), NaN32); mr_op_compute!(s, ast.act, k, yr, NaN32; fm = only_year > 0))
             continue
         end
-        v, irc = eval_event_rc(ast, ctx; compute = true)
+        v, irc = eval_event_rc(ast, ctx; compute = true, tr = D ? dbg_algevl_open!(s, ast, dbg(s, "ALGEVL")) : nothing)
         s.control.compute_vars[nm] = v
+        E && dbg_evtstv_var!(s, nm, ast, v, irc)
         if irc == 0
             done[k] = (Int32(fvscyc), v); mr_op_compute!(s, 33, k, only_year > 0 ? only_year : yr, v; fm = only_year > 0)
         elseif irc > 1

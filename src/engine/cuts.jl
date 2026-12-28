@@ -266,6 +266,8 @@ const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int
 function cuts!(s::StandState; fint::Float32 = 5f0)
     mr_op_cuts_entry!(s)
     cheapo_vols!(s, :start)
+    dbg_any(s) && dbg_wk4_cuts!(s)
+    dbg_cuts_open!(s)
     dbg_any(s) && _tr_fmsalv(s)                             # cuts.f:386, called in every run
     rem = _cuts!(s; fint = fint)
     dbg_any(s) && _tr_miscpf(s)                             # cuts.f:423, for a CUTS without a due activity
@@ -297,6 +299,7 @@ function _cuts_prune!(s::StandState)
     fvscyc = Int32(Int(c.cycle) + 1)
     c.acts.prune_cycle == fvscyc && return
     c.acts.prune_cycle = fvscyc
+    D = dbg(s, "CUTS"); D && dbg_cuts_close!(s, op_find!(s, 249))
     any(a -> a.icflag == Int32(249) && act_due(s, a.year), c.schedule) || return
     t = s.trees; ip = 0; op_find!(s, 249)
     for a in _cycle_acts(s, ScheduledActivity[x for x in c.schedule if x.icflag == Int32(249)])
@@ -306,6 +309,7 @@ function _cuts_prune!(s::StandState)
         ispec = unsafe_trunc(Int, a.params[4]); dlow = a.params[5]; dhi = a.params[6]
         ctcrwn = zeros(Float32, t.n)
         iprun = 0
+        D && rpt(s, "(' CUTS: PRUNE, IMETH=',I2,' FEET=',F7.2,' PPROP=',F7.2,' ISPEC=',I3,' DLOW=',F7.2,' DHI=',F7.2)", imeth, feet, pprop, ispec, dlow, dhi)
         @inbounds for i in 1:t.n
             sp_field_matches(c, ispec, t.species[i]) || continue
             (t.dbh[i] < dlow || t.dbh[i] >= dhi) && continue
@@ -343,9 +347,11 @@ function _cuts_prune!(s::StandState)
             end
             basnew = (1f0 - (Float32(t.crown_pct[i]) * 0.01f0)) * hti
             ctcrwn[i] = max(0f0, 1f0 - ((hti - basnew) / (hti - crbase)))
+            D && rpt(s, "(' CUTS: PRUNE, I=',I4,' IOLDCR=',I3,' ICR=',I3,' DIFF=',I3,' OLD&NEW BASE HT=',2F7.1,' CTCRWN=',F6.3)", i, ioldcr, t.crown_pct[i], ioldcr - t.crown_pct[i], crbase, basnew, ctcrwn[i])
         end
         iprun > 0 && _fmprun!(s, ctcrwn)
         iprun > 0 ? op_done!(s, ip, current_cycle_year(s)) : op_del!(s, ip)
+        D && rpt(s, "(' CUTS: PRUNE, IPRUN=',I4)", iprun)
     end
     return
 end
@@ -441,6 +447,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             for (i, a) in enumerate(acts); a.icflag == Int32(203) && mr_cut_done!(s, ops, i, a, yr, true); end
         end
         (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
+    dbg_cuts_salv!(s, 0f0)
         return _NO_REMOVAL
     end
     # cuts.f:255-275 — CUTS ENTRY deletes the records that "GET HERE WITH ZERO PROB FROM PREVIOUS CYCLE MORTALITY"
@@ -465,6 +472,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # FMSALV (cuts.f:386): the FFE salvage runs at CUTS entry, BEFORE this cycle's thin — so it never salvages the
     # standing yarding-loss snags the thin is about to make (FMSCUT's FMSADD at cuts.f:1823).
     (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
+    dbg_cuts_salv!(s, 0f0)
     # PASS 1 — MINHARV (cuts.f:400), which CUTS reads before its DO 1400 loop.
     cc = s.control
     @inbounds for act in acts
@@ -511,6 +519,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # order sum (MEASURED FVSie_up rdin_kw ie_o_vanish THINBTA 2003 0: TREES 41B4FC79, record order 41B4FC75 = TCUT ⇒ REMTPA 0
     # and the label-1400 rule never fired in jl).
     trees0 = _ontcur_tpa(s)
+    dbg_cuts_trial!(s)
     k = s.control.cuts; _cuts_trial_begin!(k, s.trees)      # cuts.f:451-459 WK4 = PROB, CFCUT … TCUT = 0
     ops = mr_cuts_open!(s, acts, yr)                        # the report's dispositions (OPFIND, cuts.f:403-429)
     @inbounds for (ai, act) in enumerate(acts)
@@ -573,6 +582,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             s.fire === nothing || (empty!(s.fire.pend_cut); empty!(s.fire.cut_acc))
             return _NO_REMOVAL
         end
+        dbg_cuts_1700!(s)
         _cuts_do1700!(s, wk4)
     end
     if applied
@@ -596,7 +606,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
             n0 = s.trees.n
-            tredel_compact!(s.trees; onmove = _record_move_hook(s))
+            tredel_compact!(s.trees; onmove = dbg_any(s) ? _dbg_wk4_hook(s, _record_move_hook(s)) : _record_move_hook(s))
             _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
             s.trees.n < n0 && (s.density.ind_resorted = true)   # cuts.f:1839-1840 IND re-sort after an IVAC>0 TREDEL
             mr_residual!(s, s.trees.n < n0)
@@ -861,7 +871,7 @@ end
 # PTBAA / PCCF / PTPA for TCONDMLT's point weights, as the last DENSE (gradd.f:192/244, or CRATET's closing one at the first
 # cycle) left them in COMMON: over the list before the CUTS-entry TREDEL. The run's own density arrays are left untouched.
 function _cut_point_density!(s::StandState, acts)
-    (_cut_point_wts(s.control) || any(a -> a.icflag == Int32(202), acts)) || return
+    (_cut_point_wts(s.control) || acts === nothing || any(a -> a.icflag == Int32(202), acts)) || return
     k = s.control.cuts; d = s.density
     b0 = copy(d.point_ba); l0 = copy(d.point_bal); c0 = copy(d.point_ccf); p0 = copy(d.point_tpa)
     cratet = _fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) && !d.ind_resorted
@@ -980,6 +990,7 @@ function _cuts_pctile_removals!(s::StandState)
     s.control.fia_nvb && fiavbc_removals!(s, ind, wk3, prem2)   # cuts.f:1694-1701 WK8-WK15 + :1792-1808 PCTILE
     mr_cut_comp!(s, wk3, prem2)
     _ev_removal_dists!(s, ind, wk3, prem2)          # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820) from the same WK5/WK7/WK6
+    dbg_wk4!(s, i -> i <= length(wk3) ? wk3[i] : 0f0, 3000)                     # grincr.f:306-308
     ev_cut_records!(s, wk3)                         # SPMCDBH cut option: WK4 = WK3 on the post-TREDEL slots (grincr.f:306)
     return (tpa = a, cuft = b, mcuft = m, scuft = sc, bdft = bf)
 end
@@ -1293,7 +1304,11 @@ end
     @inbounds for i in ind1
         d = t.dbh[i]
         (jpnum > 0 && t.plot_id[i] != jpnum) && continue          # sdical.f:514
-        _cut_eligible(s, i, ispcut, dlo, dhi, 0f0, 999f0, sp_groups) || continue
+        # sdical.f:526-540: JSPEC = 0 takes every tree, a species left by SPLEAVE too (LEAVESP is tested only for a named species
+        # or group, as in SDICLS :308-321; CCCLS :374 and RDCLS2 :597 test it always).
+        sp = t.species[i]
+        ispcut == 0 || (!s.control.leave_species[sp] && _sp_in_cut(sp_groups, ispcut, sp)) || continue
+        (d < dlo || d >= dhi) && continue
         tpacre = jpnum > 0 ? wk4[i] * pins : wk4[i]               # sdical.f:520
         d >= dstage && (crd += (tpafac + diamfac * fpow(d, 2f0)) * tpacre)   # sdical.f:545 DBH(I)**2.0 = powf
     end
@@ -1743,6 +1758,14 @@ function _autstk_ne(s::StandState, t::TreeList, n)
     return (100f0 / rsd) * s.plot.old_tpa                              # :114-115
 end
 
+function _fulstk(s::StandState, t::TreeList, wk4, n)::Float32
+    v = s.variant
+    return v isa Northeast ? _autstk_ne(s, t, n) :
+             v isa CentralStates ? _autstk_quad(s, t, wk4, n, _CS_AUTSTK_JJSP, _CS_AUTSTK_A1, _CS_AUTSTK_A2, _CS_AUTSTK_A3) :
+             v isa LakeStates    ? _autstk_quad(s, t, wk4, n, _LS_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
+             v isa Ontario       ? _autstk_quad(s, t, wk4, n, _ON_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
+             v isa CentralRockies ? _autstk_cr(s) : _autstk(s, t, wk4, n, s.plot.sp_sdi_def)
+end
 function _thin_auto!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return nothing
@@ -1751,12 +1774,7 @@ function _thin_auto!(s::StandState, act::ScheduledActivity)
     # CS uses a per-species-group quadratic normal-yield stocking (cs/cutstk.f); SN/NE use the Reineke SDIMAX form.
     # AUTSTK (cutstk.f of the variant's build): cs/ls/canada-on normal-yield groups, cr GENGYM, else ie/cutstk.f (every
     # western variant + SN), ne/cutstk.f Solomon groups (_autstk_ne).
-    v = s.variant
-    fulstk = v isa Northeast ? _autstk_ne(s, t, n) :
-             v isa CentralStates ? _autstk_quad(s, t, wk4, n, _CS_AUTSTK_JJSP, _CS_AUTSTK_A1, _CS_AUTSTK_A2, _CS_AUTSTK_A3) :
-             v isa LakeStates    ? _autstk_quad(s, t, wk4, n, _LS_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
-             v isa Ontario       ? _autstk_quad(s, t, wk4, n, _ON_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
-             v isa CentralRockies ? _autstk_cr(s) : _autstk(s, t, wk4, n, s.plot.sp_sdi_def)
+    fulstk = _fulstk(s, t, wk4, n)
     isnan(fulstk) && return nothing            # 0/0 in the normal-yield forms (no basal area), where FVS traps
     # A stand of at most 1 sq ft basal area has FULSTK 0 in ie/cutstk.f: any stock is too much, and all of it goes.
     # cuts.f:578 STOCK = TREES − TCUT: TREES = ONTCUR(7) (:460), TCUT = 0 (the auto thin runs alone, :1950 → label 100)
@@ -1907,6 +1925,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0)
     (qfac <= 0f0 || diacw <= 0f0) && return nothing
     ndcls = Int(floor((valmax - valmin) / diacw))
     (ndcls < 1 || ndcls > 30) && return nothing
+    _dbg_cuts_on(s) || rpt_qfa_classes(s, valmin, valmax, diacw, ndcls)
 
     # diameter-class midpoints (top class centred at valmax−DIACW/2, descending)
     dcls = Vector{Float32}(undef, ndcls)

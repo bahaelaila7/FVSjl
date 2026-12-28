@@ -485,6 +485,7 @@ function dub_missing_heights!(s::StandState)
         @inbounds for sp in 1:nmax
             (lhtdrg[sp] && k1[sp] >= 3) || continue
             a = sumx[sp] / Float32(k1[sp]); aa[sp] = a
+            s.variant isa WestSierra && dbg(s, "CRATET", 1) && (dbg_saved(s)[Symbol(:ws_aa, sp)] = (a, sumx[sp], Float32(k1[sp])))
             a >= 0f0 && (iabflg[sp] = Int32(0))                            # IABFLG=0 ⇒ calibrated Wykoff
         end
     end
@@ -505,7 +506,9 @@ function dub_missing_heights!(s::StandState)
         h = t.height[i]
         (h <= 0f0 || (t.norm_ht[i] != Int32(0) && h <= 0.1f0)) && (t.ht_growth[i] = 0f0)
     end
-    on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg))) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
+    trace = dbg(s, "CRATET", 1) || (s.variant isa Ontario && dbg(s, "HTONT", 1)) ||
+            (s.variant isa Union{CentralStates,LakeStates,Northeast,Ontario,Southern} && dbg(s, "HTDBH", 1)); hs = trace ? fill(NaN32, t.n + Int(t.ndead)) : Float32[]
+    on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg) || trace)) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; sp = t.species[i]
         tkill = t.norm_ht[i] < 0
@@ -659,6 +662,7 @@ function dub_missing_heights!(s::StandState)
         # so a seedling keeps 1.01 ft (sub-breast-height). Only the Curtis-Arney/Wykoff branches (D>0.1) are
         # floored at 4.5. Without the `d>0.1` guard the floor clobbers 1.01→4.5, inflating dubbed seedling
         # heights and the AVH top-height on seedling-heavy stands (live-confirmed: DBH 0.1 → HT 1.01).
+        trace && !dead_measured && (hs[i] = h_v)
         d > 0.1f0 && h_v < 4.5f0 && (h_v = 4.5f0)
         if !tkill
             t.height[i] = h_v
@@ -690,6 +694,7 @@ function dub_missing_heights!(s::StandState)
     # IABFLG stays grinit.f:112's 1 for every species, so ci/regent.f:1022 (AX=HT1) and estb/esuckr.f:302 never read
     # AA. The fit flag above served only this dub. (FIA CI 531013883126144: aspen AA 3.73 fitted ⇒ jl REGENT DK from
     # the AA curve, DG 2.5 = DGMX vs live 1.04 with HT1 4.442.)
+    trace && (k0 = dbg_sec!(s, :dub); dbg_cratet_heights!(s, hs, on_dead); dbg_sec!(s, k0))
     s.variant isa CentralIdaho && fill!(iabflg, Int32(1))
     return s
 end

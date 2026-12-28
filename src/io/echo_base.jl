@@ -865,6 +865,7 @@ function rpt_sitset(s)
     end
     haskey(e, :ntohi) && rpt(s, "(/'*NOTE -- AT LEAST ONE DEFAULT MAXIMUM SDI EXCEEDED THE FOREST DEFAULT MAXIMUM. FOREST DEFAULT MAXIMUM OF ',F5.0,' USED.',/,'          YOU MAY NEED TO SPECIFICALLY RESET VALUES FOR THESE SPECIES USING THE SDIMAX KEYWORD.')", e[:ntohi])
     q = _sitset_copy(s)
+    v isa Southern && dbg(s, "SITSET") && dbg_sitset_voleq!(s, q)
     v isa Southern && p.forest_idx == 20 && rpt(s, "(/,T12,'ECOLOGICAL UNIT CODE CHANGED TO 232BQ FOR ','FURTHER PROCESSING OF FORT BRAGG LOCATION.')")
     if get(e, :lfia, false)
         fia(i) = strip(s.species.alpha[i]) == "__" ? " " : rpad(String(_fiajsp3(co.code_fia[i])), 4)

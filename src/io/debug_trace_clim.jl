@@ -45,8 +45,8 @@ function _tr_clgmult(s, ty::Float32, wk4)
 end
 
 # clmaxden.f:33, :128 (`r` = MAXFIRST, MAXCURR, FIRSTYRSCORE, CURRENTSCORE, XX). FVSjl asks for the multiplier at other places and
-# less often than SDICAL is called, so where the trace of SDICAL (`dbg_sdical!`) exists, only its calls write these lines.
-_tr_clmaxden_on(s)::Bool = dbg(s, "CLMAXDEN") && (!isdefined(@__MODULE__, :dbg_sdical!) || get(_mrep(s).e, :tr_sdical, false)::Bool)
+# less often than SDICAL is called, so only the calls of its trace (`dbg_sdical!`) write these lines.
+_tr_clmaxden_on(s)::Bool = dbg(s, "CLMAXDEN") && get(_mrep(s).e, :tr_sdical, false)::Bool
 _tr_clmaxden_head(s, icyc::Int, xmax::Float32) = (_tr_clmaxden_on(s) && rpt(s, "('IN CLMAXDEN, ICYC=',I2,' INITIAL XMAX=',F10.4)", icyc, xmax); nothing)
 _tr_clmaxden_end(s, r, xmax::Float32) =
     (_tr_clmaxden_on(s) && rpt(s, "('LEAVING CLMAXDEN, MAXFIRST, MAXCURR=',2E14.7,' FIRSTYRSCORE,CURRENTSCORE=',2E14.7,' XX=',F10.4,' ADJUSTED XMAX=',F10.4)", r..., xmax); nothing)
@@ -108,6 +108,7 @@ function _tr_clauestb(s, icyc::Int, fint::Real)
     c = s.climate; t = s.trees; cd = c.data; ns = length(c.plant_symbols)
     clim_acts!(s, 2802)
     rpt(s, "('IN CLAUESTB, LCLIMATE,LAESTB=',2L2,' ICYC=',I3)", true, c.laestb, icyc)
+    dbg_sdical!(s, 0)                                                        # clauestb.f:53
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc)
     tmax = (xmax / 0.02483133f0) * fpow(max(5f0, stand_qmd(s)), -1.605f0); tprob = stand_tprob(s)
     pt = tmax > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmax), 0f0, 1f0) : 1f0

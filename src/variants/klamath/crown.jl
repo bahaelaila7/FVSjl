@@ -46,7 +46,7 @@ const NC_CRSD = Float32[0.5, 0.5, 0.6957, 0.6957, 0.6957, 0.9310, 0.6124, 0.6957
 rejection-bounded BACHLO(0,CRSD) draw that the old port omitted (it consumed no draw ⇒ NC's stream shifted on
 every stand with a missing crown). RMAI=50 (nc/grinit.f:139)."""
 @inline function nc_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, tpccf::Real, avh::Real,
-                           prd::Real, qmdplt::Real)::Float32
+                           prd::Real, qmdplt::Real, st = nothing)::Float32
     hf = Float32(h); df = Float32(d)
     local cr::Float32
     if sp == 12                                          # redwood — logistic on HDR/PRD/D:QMDPLT
@@ -57,11 +57,12 @@ every stand with a missing crown). RMAI=50 (nc/grinit.f:139)."""
              NC_BCR5[sp]*Float32(tpccf) + NC_BCR6[sp]*(Float32(avh)/hf) + NC_BCR8[sp]*Float32(avh) +
              NC_BCR9[sp]*(Float32(ba)*Float32(tpccf)) + NC_BCR10[sp]*50f0
     end
-    sd = NC_CRSD[sp]; fcr = 0f0
+    cr0 = cr; sd = NC_CRSD[sp]; fcr = 0f0
     while true; fcr = bachlo(rng, 0f0, sd); abs(fcr) > sd && continue; break; end
     abs(cr + fcr) >= 86f0 && (cr = 86f0)                 # dubscr.f: IF(ABS(CR+FCR).GE.86.)CR=86.
     cr = 1f0 / (1f0 + fexp(cr + fcr))
     cr > 0.95f0 && (cr = 0.95f0); cr < 0.05f0 && (cr = 0.05f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; tpccf = Float32(tpccf), avh = Float32(avh), prd = Float32(prd), qmd = Float32(qmdplt))
     return cr
 end
 
@@ -102,12 +103,14 @@ function crown_ratio_update!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, l
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 12) && continue
         (lstart && t.crown_pct[i] > 0) && continue
+        dbg_any(s) && dbg_crow!(s, i)
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # nc/crown.f:328/335/380 `.GE. DLOW .AND. .LE. DHI`
         if d < 1f0 && lstart                              # crown.f:265,377 — sub-1" missing-crown ⇒ DUBSCR
             pt = Int(t.plot_id[i])
             tpccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
-            cr = nc_dubscr(s.rng, sp, d, h, ba, tpccf, p.avg_height, _prd(pt), _qmdplt(pt))   # PRD = ZRD/XMAXPT (point)
+            cr = nc_dubscr(s.rng, sp, d, h, ba, tpccf, p.avg_height, _prd(pt), _qmdplt(pt), s)   # PRD = ZRD/XMAXPT (point)
+            dbg_any(s) && dbg_crown_dub!(s, i, cr)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
             inband && (icri = trunc(Int, Float32(icri) * cmult))          # nc/crown.f:380-382
             # stmt 59 (nc/crown.f:389-391): ONE floor of 10 for every species, gated on CRNMLT == 1. The old
@@ -127,6 +130,7 @@ function crown_ratio_update!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, l
             x = 1f0 / (1f0 + fexp(xl))
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
             crnew = x * 100f0
+            dbg_any(s) && (dbg_crown_rw!(s, i, _prd(pt), _qmdplt(pt)); dbg_crown_x!(s, i, x, x * 10f0, icr, lstart))
         else
             acrnew = NC_CRC0[sp] + NC_CRC1[sp] * relsdi * 100f0
             b = NC_WEIBB0[sp] + NC_WEIBB1[sp] * acrnew
@@ -140,8 +144,11 @@ function crown_ratio_update!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, l
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = (b * fpow(-flog(1f0 - x), 1f0 / c)) * 10f0    # A=WEIBA=0
+            crn = b * fpow(-flog(1f0 - x), 1f0 / c)    # A=WEIBA=0
+            dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
+            crnew = crn * 10f0
         end
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
         if !(lstart || icr == 0)
             chg = crnew - Float32(icr); pdifpy = chg / Float32(icr) / fint
             pdifpy > 0.01f0 && (chg = Float32(icr) * 0.01f0 * fint)
@@ -168,7 +175,7 @@ function crown_ratio_update!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, l
     lstart && dub_dead_crowns!(s) do i
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 0f0
-        icri_round(nc_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], ba, tpccf, p.avg_height, _prd(pt), _qmdplt(pt)))
+        icri_round(nc_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], ba, tpccf, p.avg_height, _prd(pt), _qmdplt(pt), s))
     end
     return s
 end

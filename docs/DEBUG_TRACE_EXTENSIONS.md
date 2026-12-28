@@ -188,7 +188,7 @@ Code: `src/io/debug_trace_clim.jl`.
 | CLAUESTB | clim/base, metric/clim | 16 | 16 | IE |  |
 | CLCWD | clim/bc | 2 | 0 | - | nothing calls CLCWD: 2 statements |
 | CLGMULT | clim/base | 6 | 6 | IE |  |
-| CLMAXDEN | clim/base | 2 | 2 | IE | the lines FVSjl writes belong to its own calls of SDICAL; FVS calls SDICAL at more places, whose lines come with SDICAL (last section but one) |
+| CLMAXDEN | clim/base | 2 | 2 | IE | at every call of SDICAL (last section but one) |
 | CLMORTS | clim/base | 7 | 7 | IE | a card `CLMORTS` also answers for MORTS |
 
 ## Insects
@@ -243,9 +243,8 @@ PPARPS prints 0 for the record numbers of the keyword file (ISNKEY). EVAGRP's IE
 
 ## CLMAXDEN together with SDICAL
 
-SDICAL calls CLMAXDEN at every place where FVS works out the maximum SDI. FVSjl calls it less often. The text of SDICAL and the calls belong to the
-density routines: their trace (`dbg_sdical!`) has to call `clim_sdical_xmax` with `_mrep(s).e[:tr_sdical] = true` around it, and must not return
-early when only `CLMAXDEN` is on the card. Until then FVSjl writes the lines of its own calls.
+SDICAL calls CLMAXDEN at every place where FVS works out the maximum SDI. FVSjl calls it less often, so only the calls of SDICAL's trace (`dbg_sdical!`)
+write CLMAXDEN's lines, also when SDICAL itself is not on the card. Compared by test_debug_trace_base.jl (ie_cli, ie_cmx).
 
 ## Changes to results
 

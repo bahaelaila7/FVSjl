@@ -229,6 +229,7 @@ end
 # and seeded a 285 SDIDEF on R5 site species where FVS takes C5. Measured vs FVSso_g16 (STDINFO 601/60 CPS311:
 # live PP SI 85, jl 70).
 function so_sitset!(s::StandState)
+    dbg_sitset_in!(s)
     p = s.plot; maxsp = nspecies(s.variant)
     ifor = Int(p.forest_idx)
     r6 = ifor <= 3 || ifor == 10
@@ -239,6 +240,7 @@ function so_sitset!(s::StandState)
         all(isspace, s.control.sdi_method) && (s.control.zeide_sdi = false)   # IF(CALCSDI.EQ.' ')LZEIDE=.FALSE.
         rows = so_ecocls(so_habtyp(Int(p.habitat_code)))
         isempty(rows) && (rows = so_ecocls(SO_HAB_DEFAULT_PA))
+        dbg_ecocls!(s, "", rows, SO_ECOCLS)
         @inbounds for r in rows
             iseq = r.fvsseq; (iseq < 1 || iseq > maxsp) && continue
             rsdi = min(r.sdimx, SO_FORMAX); hi = r.sdimx > SO_FORMAX
@@ -278,6 +280,7 @@ function so_sitset!(s::StandState)
             end
             si[ispc] = v
         end
+        dbg_sitset_ref!(s, isisp, sindx, siage, si)
     end
     @inbounds for i in 1:maxsp                                        # DO 35
         p.sp_site_index[i] == 0f0 && (p.sp_site_index[i] = si[i])

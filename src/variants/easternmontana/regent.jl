@@ -812,7 +812,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                     dnew = d + dg2
                     if dnew >= 3.0f0
                         if icrk == 0
-                            crd = em_dubscr(s.rng, sp, dnew, hk, ba, pccf, avh, rmai_v, dgsd)
+                            crd = em_dubscr(s.rng, sp, dnew, hk, ba, pccf, avh, rmai_v, dgsd, s)
                             icrk = trunc(Int, crd * 100.0f0 + 0.5f0); cr = crd   # CR stays for the copies' lines
                         end
                         tr && rptl(s, "AFTER DUBSCR K,ISPC,DNEW,HK,BA,CR,", "ICR= ", kk, sp, dnew, hk, ba, cr, icrk)

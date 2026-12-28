@@ -84,6 +84,7 @@ function site_index_setup!(s::StandState)
         if sea[i] == 0f0
             mi = Int(mapsi[i])
             sea[i] = mgrsi[mi] * (simax[i] - simin[i]) + simin[i]
+            dbg_sitset_sn!(s, i, sea[i], simin[i], simax[i])
             sea[i] <= simin[i] && (sea[i] = simin[i])
             sea[i] >= simax[i] && (sea[i] = simax[i])
         end

@@ -244,7 +244,7 @@ function op_dgcons!(s::StandState)
         si = ispc <= length(p.sp_site_index) ? p.sp_site_index[ispc] : 0f0
         si <= 0f0 && (si = 1f0)
         c.dg_const[ispc] = op_dgcon(ispc, ifor, elev, slope, asp, si)
-        c.atten[ispc] = ispc <= 20 ? OP_DG_OBSERV[ispc] : 0f0
+        c.atten[ispc] = ispc <= 20 && ispc in OP_DG_MAPSPC ? OP_DG_OBSERV[ispc] : 0f0      # no species has equation 17: ATTEN(17), redwood, stays 0
     end
     if dbg(s, "DGF")
         for isp in 1:39
@@ -267,6 +267,7 @@ DDS from the NWO engine (organon_nwo.jl) and are skipped here. RA/RW special for
 Requires `op_dgcons!(s)` to have filled `s.calib.dg_const`.
 """
 function dgf!(s::StandState, ::Olympic)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density
     wk2 = view(s.scratch.wk, 2, :)

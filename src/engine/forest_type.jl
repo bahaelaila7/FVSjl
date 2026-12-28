@@ -131,7 +131,8 @@ end
 FORTYP: classify the stand into an FIA forest-type code (e.g. 520 = mixed upland
 hardwoods) from the per-group stocking array, and store it in `plot.forest_type`.
 """
-function compute_forest_type!(st::StandState)
+function compute_forest_type!(st::StandState; trace::Bool = false, ls::Bool = false)
+    dbg_any(st) && get!(dbg_saved(st), :ifortp, st.plot.forest_type)      # IFORTP before DISPLY's first FORTYP
     KODFOR = Int(st.plot.user_forest_code)
     # VARACD gates the FORTYP upland SN-vs-else split (fortyp.f:841 SELECT CASE(VARACD): CASE('SN') routes
     # beech/birch to OAK-HICKORY; CASE DEFAULT routes them to MAPLE-BEECH-BIRCH). Was hardcoded "SN" ⇒ NE/CS
@@ -141,7 +142,8 @@ function compute_forest_type!(st::StandState)
     species_sort!(st)
     s, iszcl, istcl = _stkval_stocking(st)
     st.plot.size_class = iszcl; st.plot.stocking_class = istcl
-    ift = _fortyp(s, VARACD, KODFOR, Int(st.plot.state), Int(st.plot.county), st.plot.latitude, st.plot.longitude)
+    ift = _fortyp(s, VARACD, KODFOR, Int(st.plot.state), Int(st.plot.county), st.plot.latitude, st.plot.longitude,
+                  trace && !(st.plot.forest_type_const && dbg_icyc(st) > 1) ? st : nothing, iszcl, istcl, ls)
     # fortyp.f:516-520: nonstocked on the ITG groups' stocking sets both classes to 5, whatever STKVAL found: TOTSTK of STKVAL
     # also counts species with a blank FIAJSP (ON CH/NC/SO, AK LS), which are in no group. Skipped by the :190 exit.
     if ift == 999 && !(st.plot.forest_type_const && st.control.cycle > 1)
@@ -155,8 +157,17 @@ function compute_forest_type!(st::StandState)
     return st.plot.forest_type
 end
 
+# IN FORTYP_9 and IN FORTYP_10 of the trace (fortyp.f:1142-1160)
+function _fortyp_9(s, ift::Integer, ls::Bool)
+    p = s.plot; j = ls ? p.user_forest_type : p.forest_type; rptl(s, " IN FORTYP_9: IFT,JFT,LSTART = ", ift, j, ls)
+    ift == 0 && (ift = 998)
+    ((ls && j > 0 && j != ift) || p.forest_type_const) && (ift = j)
+    rptl(s, " IN FORTYP_10: ICYC,IFT = ", dbg_icyc(s), ift)
+end
+
 # FORTYP's decision tree on the stocking array S.
-function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate::Int, icnty::Int, tlat::Float32, tlong::Float32)::Int32
+function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate::Int, icnty::Int, tlat::Float32, tlong::Float32,
+                 tr::Union{Nothing,StandState} = nothing, iszcl::Int32 = Int32(0), istcl::Int32 = Int32(0), ls::Bool = false)::Int32
     sftwds = _stk_acc(_stk_acc(0f0, s, 1:58) + s[60], s, 62:79) + s[161] + s[162] + s[170]
     trfirspr = _stk_acc(0f0, s, 1:5) + s[7] + s[9] + s[14] + s[15] + s[28] + s[34] + s[35]
     spsafir  = s[4] + s[14] + s[15]
@@ -314,12 +325,18 @@ function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate
     ift = Int32(0)
 
     if totstk / pcond < Float32(10)
+        tr === nothing || _fortyp_9(tr, 999, ls)
         return Int32(999)   # NONSTOCKED — skip the decision tree
     end
 
 
+    tr === nothing || rptl(tr, " IN FORTYP_3: SFTWDS,HRDWDS,", "ISZCL,ISTCL = ", sftwds, hrdwds, iszcl, istcl)
     if sftwds >= hrdwds  # SOFTWOODS
         ift = Int32(996)
+        if tr !== nothing
+            rptl(tr, " IN FORTYP_4: ICYC,TRFIRSPR,", "STKSPHM,REDWDS,DFLRWP,OTHWPIN,EPINE,ESPRFIR,PNYNJN,EXSFTWD,", "OTHSFT = ")
+            rptl(tr, dbg_icyc(tr), trfirspr, stksphm, redwds, dflrwp, othwpin, epine, esprfir, pnynjn, exsftwd, othsft)
+        end
         p1 = max(trfirspr,stksphm,redwds,dflrwp,othwpin,
                  epine,esprfir,pnynjn,exsftwd,othsft) - Float32(0.001)
         if p1 > Float32(0)
@@ -571,7 +588,8 @@ function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate
 
     else  # HARDWOODS
         ift = Int32(997)
-
+        south = 0f0
+        tr === nothing || rptl(tr, " IN FORTYP_5: ICYC,OAKPIN = ", dbg_icyc(tr), oakpin)
         if oakpin >= quartr                    # OAK-PINE
             p1 = max(ercedar,shrtlfp,ewhpin,lnglfp,virgp,lobp,slashp,
                      jackpin,redpin,sandp,tblmtnp,pitchp,pondp,sprucep) - Float32(0.001)
@@ -654,6 +672,11 @@ function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate
             end
 
 
+            if tr !== nothing
+                rptl(tr, " IN FORTYP_6: ICYC,UPLAND,", "SOUTH = ", dbg_icyc(tr), upland, south)
+                rptl(tr, " IN FORTYP_7: ICYC,", "MBB,ELMASHCW,OAKHCK,OKGMCYP,ASPBRCH,ALDRMAPL,", "WSTOAK,TANOKLRL,OTHWHWD,TROPHWDS,EXHWDS,", "OTHHRD,OTHSPC = ")
+                rptl(tr, dbg_icyc(tr), mbb, elmashcw, oakhck, okgmcyp, aspbrch, aldrmapl, wstoak, tanoklrl, othwhwd, trophwds, exhwds, othhrd, othspc)
+            end
             p1 = max(mbb,elmashcw,oakhck,okgmcyp,aspbrch,aldrmapl,
                      wstoak,tanoklrl,othwhwd,trophwds,exhwds,
                      othhrd,othspc) - Float32(0.001)
@@ -876,6 +899,8 @@ function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate
     # — county 0/coastal with a POSITIVE lat/long — outside 37-42N × 123-125W), sugar pine/incense cedar, PP/Jeffrey
     # with PP stocking < 80%, and white/red fir with true-fir stocking < 80% all become 371 CALIFORNIA MIXED CONIFER.
     # jl left this block empty ⇒ ForTyp 221/261/201/222 where FVS reports 371 (NC/SO/CA/WS).
+    tr === nothing || rptl(tr, " IN FORTYP_8: KODFOR,IRGN,ISTATE,", "ICNTY,TLAT,TLONG = ",
+                          VARACD == "SN" ? KODFOR : Int(get(_mrep(tr).e, :kodfor, KODFOR)), irgn, istate, icnty, tlat, tlong)
     if istate == 6 || irgn == 5
         if !(icnty in (0, 15, 23, 41, 45, 55, 81, 85, 87, 97))                  # N. CA counties
             ift == 201 && (ift = Int32(371))                                    # DOUGLAS-FIR NOT ALONG N. CA COAST
@@ -888,6 +913,7 @@ function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate
         (ift == 221 || ift == 223) && pndrosa < eighty && (ift = Int32(371))    # PONDEROSA / JEFFREY PINE
         (ift == 261 || ift == 262) && trufir < eighty && (ift = Int32(371))     # WHITE FIR / RED FIR
     end
+    tr === nothing || _fortyp_9(tr, ift, ls)
     ift == 0 && (ift = Int32(998))                                              # fortyp.f:1145 OTHER OR UNKNOWN
     return Int32(ift)
 end

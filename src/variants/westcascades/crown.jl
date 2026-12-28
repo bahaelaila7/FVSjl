@@ -30,13 +30,13 @@ const WC_DUB_BCR1 = Float32[0.007198, -0.018033, -0.015637, -0.029815, 0.000000,
 const WC_DUB_BCR2 = Float32[-0.016163, -0.018140, -0.009064, -0.009276, 0.000000, 0.000000]
 const WC_DUB_CRSD = Float32[1.3167, 1.3756, 1.9658, 2.0426, 0.5, 0.5]
 
-@inline function _wc_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, prd::Real, qmdplt::Real)::Float32
+@inline function _wc_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, prd::Real, qmdplt::Real, st = nothing)::Float32
     g = Int(WC_DUB_IMAP[sp])
     if sp == 17                                    # redwood logistic (wc/dubscr.f RW branch)
         hdr = Float32(h) * 12f0 / Float32(d)
         cr = -1.021064f0 + 0.309296f0 * flog(max(hdr, 1f-6)) + 0.869720f0 * Float32(prd) -
              0.116274f0 * (Float32(d) / Float32(qmdplt))
-        sd = 0.15f0
+        cr0 = cr; sd = 0.15f0
         fcr = 0f0
         while true
             fcr = bachlo(rng, 0f0, sd)
@@ -46,7 +46,7 @@ const WC_DUB_CRSD = Float32[1.3167, 1.3756, 1.9658, 2.0426, 0.5, 0.5]
         cr = 1f0 / (1f0 + fexp(cr + fcr))
     else
         cr = WC_DUB_BCR0[g] + WC_DUB_BCR1[g] * Float32(h) + WC_DUB_BCR2[g] * Float32(ba)
-        sd = WC_DUB_CRSD[g]
+        cr0 = cr; sd = WC_DUB_CRSD[g]
         fcr = 0f0
         while true
             fcr = bachlo(rng, 0f0, sd)
@@ -56,6 +56,7 @@ const WC_DUB_CRSD = Float32[1.3167, 1.3756, 1.9658, 2.0426, 0.5, 0.5]
         cr = ((cr + fcr) - 1f0) * 10f0 / 100f0 + 1f0 / 100f0   # ((CR-1)*10+1)/100
     end
     cr > 0.95f0 && (cr = 0.95f0); cr < 0.05f0 && (cr = 0.05f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; prd = Float32(prd), qmd = Float32(qmdplt))
     return cr
 end
 
@@ -85,6 +86,7 @@ function crown_ratio_update!(s::StandState, ::WestCascades; fint::Float32 = 10.0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 39) && continue
         (lstart && t.crown_pct[i] > 0) && continue        # crown.f:229 keep inventory crown
+        dbg_any(s) && dbg_crow!(s, i)
         icr = Int(t.crown_pct[i])
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # wc/crown.f `.GE. DLOW .AND. .LE. DHI`
@@ -92,7 +94,8 @@ function crown_ratio_update!(s::StandState, ::WestCascades; fint::Float32 = 10.0
         # crown.f:278 — d<1" at LSTART routes to label 58 (DUBSCR), not the Weibull path.
         if d < 1f0 && lstart
             icr != 0 && continue                          # crown.f:382 IF(ICR.NE.0) GO TO 60
-            cr = _wc_dubscr(s.rng, sp, d, h, ba, prd, qmdplt)
+            cr = _wc_dubscr(s.rng, sp, d, h, ba, prd, qmdplt, s)
+            dbg_any(s) && dbg_crown_dub!(s, i, cr)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
             inband && (icri = trunc(Int, Float32(icri) * cmult))          # DUBSCR band
             icri > 95 && (icri = 95); (cmult == 1f0 && icri < 10) && (icri = 10); icri < 1 && (icri = 1)
@@ -122,8 +125,12 @@ function crown_ratio_update!(s::StandState, ::WestCascades; fint::Float32 = 10.0
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
             crnew = A + B * fpow((-flog(1f0 - x)), 1f0 / C)
         end
+        if dbg_any(s)
+            sp == 17 && dbg_crown_rw!(s, i, prd, qmdplt); dbg_crown_x!(s, i, x, crnew, icr, lstart)
+        end
         crnew *= 10f0
         # ±1%/yr change limit (skip when lstart or icr==0)
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
         if !(lstart || icr == 0)
             chg = crnew - Float32(icr)
             pdifpy = chg / Float32(icr) / fint
@@ -151,7 +158,7 @@ function crown_ratio_update!(s::StandState, ::WestCascades; fint::Float32 = 10.0
         prd, qmdplt, _ = point_crown_inputs(s; lstart = true)
         dub_dead_crowns!(s) do i
             pt = Int(t.plot_id[i])
-            icri_round(_wc_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, prd(pt), qmdplt(pt)))
+            icri_round(_wc_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, prd(pt), qmdplt(pt), s))
         end
     end
     return s

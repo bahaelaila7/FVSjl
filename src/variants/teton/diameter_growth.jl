@@ -149,6 +149,7 @@ end
 
 # tt/dgf.f DO 10 — per-tree WK2 = ln(DDS) (outside-bark). ttt01 exercises MAIN + ASPEN.
 function dgf!(s::StandState, ::Teton)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density
     wk2 = view(s.scratch.wk, 2, :)

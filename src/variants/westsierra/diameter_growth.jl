@@ -222,6 +222,7 @@ function _ws_dgf_head!(s::StandState)
 end
 
 function dgf!(s::StandState, ::WestSierra)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)

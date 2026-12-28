@@ -64,7 +64,7 @@ function org_intree!(s::StandState, path::AbstractString)::Bool
         end
     end
     ntrees = _field_int(hdr, _ORG_HDR.ntrees)
-    recs = TreeRecord[]; ocr = Int32[]
+    recs = TreeRecord[]; ocr = Int32[]; tr = dbg_any(s) ? Tuple[] : nothing      # tr: the raw fields for ORG_INTREE's DEBUG line
     k = 0
     for l in lines[6:min(end, 5 + ntrees)]
         r = rpad(l, 101)
@@ -77,10 +77,14 @@ function org_intree!(s::StandState, path::AbstractString)::Bool
                                rpad(strip(cspi), 8), d, _field_float(r, _ORG_TREE.odgro), _field_float(r, _ORG_TREE.oht), 0f0,
                                0f0, icr, ntuple(_ -> Int32(0), 6), Int32(0), Int32(0), ntuple(_ -> Int32(0), 5), 0f0))
         push!(ocr, icr)
+        tr === nothing || push!(tr, (" OSPP=", _field_int(r, FormatField(1, 3, :int, 0)), " OSPGP=", _field_int(r, FormatField(4, 5, :int, 0)), " OUSER=",
+            _field_int(r, FormatField(6, 7, :int, 0)), " ODBH=", d, " OHT=", _field_float(r, _ORG_TREE.oht), " OCR=", _field_float(r, _ORG_TREE.ocr),
+            " OEXPF=", _field_float(r, _ORG_TREE.oexpf), " ODGRO=", _field_float(r, _ORG_TREE.odgro), " OPOINT=", _field_int(r, _ORG_TREE.opoint)))
     end
     t = s.trees; n0 = t.n
     lo, hi, sp = c.scrn_lo, c.scrn_hi, c.scrn_sp
     c.scrn_lo = 0f0; c.scrn_hi = 999f0; c.scrn_sp = 0                    # ORG_INTREE's own screen (SDLO/SDHI/ISDSP locals)
+    tr === nothing || (dbg_saved(s)[:org_intree] = tr)
     ingest_tree_records!(s, recs; org = true)
     c.scrn_lo, c.scrn_hi, c.scrn_sp = lo, hi, sp
     @inbounds for j in 1:(t.n - n0)

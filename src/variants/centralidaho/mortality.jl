@@ -20,6 +20,7 @@ end
 const CI_MORT_MAPFOR = Int[10, 1, 1, 10, 1, 1]               # ci/morts.f:198 DATA MAPFOR — IFOR→MIFOR (IPDG column)
 
 function mortality!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, book_snags::Bool = true)
+    dbg(s, "MORTS") && rpt(s, "('ENTERING SUBROUTINE MORTS  CYCLE =',I4)", dbg_icyc(s))
     p, t = s.plot, s.trees
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ morts.f still reaches CLMORTS
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
@@ -64,6 +65,7 @@ function mortality!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, book_
     # grinit's), later cycles = the previous cycle's length.
     oldfnt = morts_oldfnt(s)
     sc = s.control.sp_size_cap
+    dbg_sdical!(s, 0); _morts_head!(s, bamax, sdimax); rows = dbg_rows(s, "MORTS", n)
     @inbounds for i in 1:n
         sp = Int(t.species[i]); pr = t.tpa[i]; pr <= 0f0 && continue
         d = t.dbh[i]; bark = ci_bratio(s.coef.species, sp, d)
@@ -101,11 +103,14 @@ function mortality!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0f0, book_
         gsc = (dgi / bark) * (fint / 10f0)
         if (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1
             wki = max(wki, pr * sc[sp, 2] * fint / 10f0)
+            rows === nothing || (dbg_row!(s, rows, i); _morts_cap(s, i, sp, dd, pr, sc, wki))
         end
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)
         killed[i] = wki
+        rows === nothing || (dbg_row!(s, rows, i); rpt(s, _MORTS_9000CI, i, sp, dd, gsc, reldbh, ba, pr, wki, pr - wki, wki * t.cuft_vol[i] / fint))
     end
+    rows === nothing || dbg_rows!(s, rows, _ind1_order(s), _morts_b5!(s, CI_MORT_PMSC))
     # Dwarf-mistletoe mortality (mismrt.f): MAX-combine the per-tree DM kill into killed[] before
     # snags/removal, exactly as the shared N-Rockies path does (southern/mortality.jl). CI has its own
     # mortality! so this must be wired here too; inert on stands with no DM ratings (dmr==0 ⇒ no-op).

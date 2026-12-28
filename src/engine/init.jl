@@ -343,6 +343,7 @@ function setsite_rcon!(s::StandState)
     s.plot.rcon_itype3 = s.plot.rd_itype3        # the *CONS entries read ITYPE as it is now
     rcon_dgcons!(s, s.variant)
     htcons!(s, s.variant)
+    dbg_rcon!(s)
     return s
 end
 

@@ -35,8 +35,13 @@ function bc_cratet_site_adjust!(s::StandState)
         temccf += bc_tree_ccf(Int(t.species[i]), t.dbh[i], t.tpa[i])
     end
     temccf < 125f0 && (temccf = 125f0)
+    dbg_cratet_sitear!(s, false)
     si = p.sp_site_index[10]
     p.sp_site_index[10] = 9.89311f0 - 0.19177f0 * 50f0 + 0.00124f0 * 50f0^2 -
         0.00082f0 * (temccf - 125f0) * si + 0.01387f0 * 50f0 * si - 0.0000455f0 * 50f0^2 * si
+    dbg(s, "CRATET", 1) && for sp in 1:nspecies(s.variant)
+        rptl(s, "ISPC,SI,TEMCCF,H= ", sp, sp == 10 ? si : p.sp_site_index[sp], temccf, sp == 10 ? p.sp_site_index[10] : 0f0)
+    end
+    dbg_cratet_sitear!(s, true)
     return s
 end

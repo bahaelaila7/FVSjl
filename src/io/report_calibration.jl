@@ -47,6 +47,7 @@ function mr_calibration_open!(s)
     row(title, k; kw...) = _cal_row(s, title, "I4,2X", k; col = c0, kw...)
     row(["NUMBER OF RECORDS PER SPECIES"], [cnt[sp] for sp in order])
     if nd > 0
+        dbg_sec!(s, :dead); dbg_cratet_dead!(s)
         k = [count(i -> Int(t.species[i]) == sp && t.mort_code[i] == 7, n+1:n+nd) for sp in order]
         row(["NUMBER OF RECORDS CODED AS RECENT MORTALITY"], k)
         live, _ = _cal_iref(s, (i for i in seq if i <= n))
@@ -64,6 +65,7 @@ function mr_calibration_open!(s)
              col = v isa SoutheastAlaska ? 549 : c0)                        # ak/cratet.f FORMAT 9007 has T549
     dbg_sec!(s, :missing_cr)
     row(["NUMBER OF RECORDS WITH MISSING CROWN RATIOS"], cn(i -> t.crown_pct[i] <= 0); plain)
+    dbg_any(s) && dbg_cratet_calls!(s)
     dbg_sec!(s, k0)
     return
 end

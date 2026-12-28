@@ -40,7 +40,7 @@ DBCHK name: the routine's own, except where "caller" is given.
 | ECVOLS | base/ecvols.f | 2 | 0 | | under LECBUG of the CHEAPO card, not under DEBUG |
 | ORGFERT | organon/orgfert.f | 3 | 0 | | nobody calls it |
 | LOGS | nc/logs.f | 1 | 0 | | a message without DEBUG; its caller BFVOL runs for METHB 2 or 3 only |
-| CUTQFA, VOLKEY, COVOLP, ORG_INTREE | base/, vorganon/ | 35 | | | ported with the base routines (branch dbg3-1228) |
+| CUTQFA, VOLKEY, COVOLP, ORG_INTREE | base/, vorganon/ | 35 | | | with the base routines, see DEBUG_TRACE_BASE.md |
 
 organon/start2.f, mortality.f and htgrowth.f write only `SYSTEM OVERFLOW` to the terminal; fiavbc/ has no statement for JOSTND.
 
@@ -82,8 +82,8 @@ and WS and DGF of TT and OP went through that way.
 
 ## Calls in other routines
 
-- Height dubbing (CRATET) calls HTDBH, which asks DBCHK itself, just before CRATET's own line "INVENTORY EQN DUBBING": `dbg(s, "HTDBH") && dbg_htdbh(s, sp, 0, d)`
-  belongs there in CS, LS, NE, ON and SN.
+- Height dubbing (CRATET) calls HTDBH ahead of its own line "INVENTORY EQN DUBBING" in CS, LS, NE, ON and SN: written there, compared by
+  test_debug_trace_base.jl.
 - FMSVOL and FMSVL2 (fire model) call NATCRS, OCFVOL or CFVOL. `dbg_fmsvol!(s, sp, d, h, xht; dead)` writes the text of that call; it belongs ahead of FMSVOL's own
   line, whenever FVSVOL or CFVOL is on. Checked call by call against live in IE, SN, UT and CR (400, 394 and 400 NATCRS calls, 7041 OCFVOL calls), not yet called.
 - REGENT, ESSUBH and ESCPRS pass their own DEBUG to HTCALC, BALMOD and FINDAG. These calls are made (src/io/debug_regen.jl, escprs!) and compared by

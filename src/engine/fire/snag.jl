@@ -1198,6 +1198,7 @@ function _fmsalv!(s::StandState)::Bool
         (s.svs === nothing && !dbg_any(s)) || svs_svsalv!(s, yr, mindb, maxdb, maxag, oksoft, prop, proplv; isalvs = isalvs, isalvc = isalvc)
     end
     (s.svs isa SVSState) && ((s.svs::SVSState).salvtpa = salvtpa)
+    dbg_cuts_salv!(s, salvtpa)
     dbg_any(s) && (_mrep(s).e[:tr_salvtpa] = salvtpa)
     if totvol > 0f0
         cwdcut = cutvol / totvol

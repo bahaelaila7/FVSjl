@@ -1,0 +1,13 @@
+NOTRIPLE
+SPECPREF           1        LP        5.
+TCONDMLT           1       5.0      10.0
+YARDLOSS           1       0.1       0.7       0.5
+THINBTA            1       50.
+THINDBH            2        5.       20.        .5
+THINHT             3        0.       60.        .3                  5.
+SETPTHIN           4        1.        1.
+THINQFA            4        2.       20.        0.       1.3        2.       10.
+0
+THINPRSC           5       0.5
+THINBBA            6       10.
+THINSDI            7       10.                             0                  1.
