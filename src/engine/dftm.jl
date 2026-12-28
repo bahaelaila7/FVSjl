@@ -478,7 +478,7 @@ function kw_dftmin!(s::StandState, rec, kr::KeywordReader)
     d = s.dftm; d.active = true
     e(n, l...) = xe(s, :dftmin, n, l...)
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name); v = r.values; p = r.present; nm = r.name

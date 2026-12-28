@@ -36,7 +36,7 @@ function ppin!(P::PpeRun)::Symbol
     kr = P.kr; ms = P.ms
     P.lin1st && (P.lin1st = false; ppinit!(P))
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         if r.status == KW_EOF
             if kr.icl1 != 0
                 switch_input!(kr, kr.icl1); kr.icl1 = 0

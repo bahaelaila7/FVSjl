@@ -93,10 +93,12 @@ mutable struct KeywordReader
     josume::Int               # JOSUME (blkdat.f: 13), the unit of the last CHEAPO card that named one; no stand resets it
     jocalb::Int               # JOCALB: AK's and NC's grinit.f do not set it back to 0, so a CALBSTAT card serves the later stands too
     unit_old::Dict{Int,Bool}  # units connected by an OPEN card: its STATUS was not UNKNOWN (gfortran keeps it as the connection's status)
+    jostnd::Int               # JOSTND, the unit of the main report (blkdat.f: 16) until a DEBUG card names another; no stand resets it
+    dbstk::Any                # COMMON /DBSTK/ (DbStack, debug_trace.jl): GRINIT's DBINIT leaves the names behind ITOP in place
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
     KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0),
-                  55329.0, "", Int32(0), nothing, "", IREAD, 0, Dict{Int,IO}(), false, nothing, Set{String}(), false, 13, 0, Dict{Int,Bool}())
+                  55329.0, "", Int32(0), nothing, "", IREAD, 0, Dict{Int,IO}(), false, nothing, Set{String}(), false, 13, 0, Dict{Int,Bool}(), 16, nothing)
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without
@@ -184,7 +186,8 @@ keyword stream (and IRECNT record numbering) is identical to Fortran:
     empty (length-0) line is returned as a blank-name record;
   * `COMMENT … END` blocks are consumed; `STOP` and EOF are reported.
 """
-function read_keyword!(r::KeywordReader; fmin::Bool = false)     # fmin: FMKEYRDR, which echoes COMMENT under NOECHO too
+function read_keyword!(r::KeywordReader; fmin::Bool = false,     # fmin: FMKEYRDR, which echoes COMMENT under NOECHO too
+                       ldebug::Union{Nothing,Bool,String} = nothing)     # LDEBUG: INITRE's DEBUG, a value, or the routine that asked DBCHK
     lcom = false                                              # LCOM: a comment line was the last one echoed
     while true
         eof(r.io) && (r.at_end = true; return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0))
@@ -235,7 +238,8 @@ function read_keyword!(r::KeywordReader; fmin::Bool = false)     # fmin: FMKEYRD
         if rpt_on(r.rep_state)
             _rpt_card!(r.rep_state, r, rec)
             e = _mrep(r.rep_state).e; e[:kw] = (r, rec); e[:raw] = copy(rec.values)
-            get(e, :debug, false) && _kdmp!(r.rep_state)     # keyrdr.f:168 IF (LDEBUG) CALL KEYDMP
+            (ldebug === nothing ? get(e, :debug, false)::Bool : ldebug isa Bool ? ldebug : dbg(r.rep_state, ldebug)) &&
+                _kdmp!(r.rep_state)                          # keyrdr.f:168 IF (LDEBUG) CALL KEYDMP
         end
         return rec
     end

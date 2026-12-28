@@ -603,7 +603,7 @@ function kw_mpbin!(s::StandState, rec, kr::KeywordReader)
     set4!(x, r) = for i in 1:7; r.present[i] && (x[i] = r.values[i]); end
     e(n, l...) = xe(s, :mpbin, n, l...)
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         m.debug && r.status == KW_OK && rpt_keydmp(s, kr, r)        # keyrdr.f:168 LDEBUG
         blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break
