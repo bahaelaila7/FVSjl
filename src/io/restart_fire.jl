@@ -33,6 +33,26 @@ const _RST_FMREP = (:IDCRPT => :carbon_report_on, :IDPFLM => :potfire_report_on,
 "The first year FMSNAG has not run for."
 _fm_next_year(s::StandState, code::Int) = cycle_year_at(s.control, Int(s.control.cycle) + (code >= 5))
 
+# What so/fmcba.f:893-1088 (ENTRY SNGCOE) puts in place of the -1 that fmvinit.f left, by the national forest.
+function _w_sngcoe_so!(c::FvsCommon)
+    k = val(c, :KODFOR); ca = 500 <= k < 600 || k == 701
+    d!(f, i, x) = c[f][i] < 0f0 && (c[f][i] = x)
+    for i in 1:33
+        if ca
+            d!(:ALLDWN, i, i == 11 ? 150f0 : 100f0); d!(:DECAYX, i, 999f0); for j in 1:4; d!(:HTX, CartesianIndex(i, j), isodd(j) ? 1f0 : 0f0); end
+            d!(:FALLX, i, i in (6, 18, 20, 11) ? 0.687f0 : i in (3, 4, 8, 9, 12, 13, 14, 15, 17, 32) ? 0.882f0 : 1.235f0)
+        else
+            d!(:ALLDWN, i, i in (1, 2, 3, 16, 17, 32) ? 110f0 : i in (10, 11) ? 100f0 : 90f0); d!(:DECAYX, i, 1f0); d!(:FALLX, i, 1f0)
+            for j in 1:4; d!(:HTX, CartesianIndex(i, j), 1f0); end
+        end
+        c[:LSW][i] = i <= 20 || i == 32
+        t = c[:TFALL]; t[i, 1] = i in (6, 17, 33) || 21 <= i <= 31 ? 1f0 : ca ? 3f0 : 2f0; t[i, 2] = ca ? 10f0 : 5f0; t[i, 3] = ca ? 15f0 : 5f0
+        t[i, 4] = t[i, 5] = t[i, 6] = i in (6, 18, 20) ? 20f0 : i in (8, 10) ? 10f0 : 15f0
+        t[i, 1] = min(t[i, 1], c[:LEAFLF][i]); t[i, 3] = min(t[i, 3], t[i, 4])
+    end
+    return
+end
+
 function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; for (k, f) in pairs(_FM_PAS); f === :ISNGSM || _fm_text(s, k) === nothing && !(k in get(_mrep(s).e, :fm_headed, ())) || setval!(c, f, 1); end
     if code <= 2 && s.fire isa FireState && s.fire.active                      # FMSDIT, before stop point 1: FMPROB, FMCROW
@@ -59,11 +79,14 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     w = c[:CWD]; for j in 1:11, k in 1:2, l in 1:4; w[1, j, k, l] = fs.cwd[j, k, l]; end
     # rates
     if size(fs.params.dkr, 1) == 11 || !_dkr_unset(s.variant) || fs.fuels_init; copyto!(c[:DKR], _ffe_dkr_current(s, fs)); end
-    size(fs.params.prduff, 1) == 11 && copyto!(c[:PRDUFF], fs.params.prduff); c[:TODUFF] .= c[:DKR] .* c[:PRDUFF]
+    size(fs.params.prduff, 1) == 11 && copyto!(c[:PRDUFF], fs.params.prduff)
+    _dkr_unset(s.variant) && fs.fuels_init && replace!(x -> x < 0f0 ? 0.02f0 : x, c[:PRDUFF])                    # ca, oc, op, so, ... fmcba.f, first fire year
+    c[:TODUFF] .= c[:DKR] .* c[:PRDUFF]
     size(fs.params.setdecay, 1) == 11 && copyto!(c[:SETDECAY], fs.params.setdecay)
     for (f, g) in _RST_FMSP, (k, y) in getfield(fs.params, g); 1 <= k <= length(c[f]) && (c[f][k] = y); end
     for (k, y) in fs.params.snag_htx, j in 1:4; 1 <= k <= size(c[:HTX], 1) && (c[:HTX][k, j] = y[j]); end
     isnan(fs.params.htr1) || setval!(c, :HTR1, fs.params.htr1)
+    s.variant isa SouthCentralOregon && fs.fuels_init && _w_sngcoe_so!(c)
     for (i, q) in enumerate(fs.params.potf)
         q.mois[1] < 0f0 || (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j] * 0.01f0; end)
         q.wind < 0f0 || (c[:PREWND][i] = q.wind); q.temp < 0f0 || (c[:POTEMP][i] = q.temp); q.season == 0 || (c[:POTSEAS][i] = q.season); q.pab < 0f0 || (c[:POTPAB][i] = q.pab)

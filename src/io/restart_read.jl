@@ -129,6 +129,10 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         s.density.inv_dead = o == view(c[:IND], 1:n); s.density.ind_resorted = code >= 3 && c[:ONTREM][7] > 0f0
     else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end
     code == 7 || (_r_density!(c, s, code); _r_dist!(c, s))
+    if code in (3, 4) && s.control.cycle > 0 && n > 0                        # no DENSE follows: the next one's values are those of the last, of before CUTS
+        d = s.density; copyto!(d.ptbal_stale, 1, c[:PTBALT], 1, n); d.ptbal_stale_n = n; d.pct_stale = c[:PCT][1:n]; np = length(d.point_ba)
+        d.dense_stale = vcat(Float32[val(c, f) for f in (:BA, :AVH, :RMSQD, :RELDEN, :TPROB)], c[:PTBAA][1:np], c[:PCCF][1:np], c[:PTPA][1:np])
+    end
     _r_fire!(c, s, code; vol = K.col !== nothing); _r_keys!(c, s, code); (code == 7 || K.run !== nothing) && _r_rd!(c, s, code); _r_climate!(c, s, code); _r_cover!(c, s, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
     return
 end
@@ -270,6 +274,7 @@ end
 "The projection's own state: its rows, what the parts of a cycle hand to each other."
 function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     s = K.s::StandState; run = K.run::SumRun; ic = Int(val(c, :ICYC)); x = s.control; m = _mrep(s); met = _metric_variant(s.variant); g = s.plot.gross_space
+    haskey(c, :LSORT4) && val(c, :LSORT4) != 0 && append!(empty!(K.col.kw.dm_top4), Int.(c[:ISVSP4]))          # misprt.f chooses once
     x.cycle = ic - 1; run.c = ic - 1; run.part = code + 1; _r_computes!(K, c, ic)
     for i in 1:ic-1
         r = _r_row(c, s, i); q = met ? metric_sumout(r) : r

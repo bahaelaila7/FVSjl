@@ -46,11 +46,39 @@ const _NO_BUF = Dict{Symbol,IOBuffer}()
 "At the end of a stand that was read from its record: the tables whose heading FVS has printed go on below it."
 function restart_tables!(K::KeyRun)
     m = _mrep(K.s::StandState); m === nothing && return; g = get(m.e, :gen, IOBuffer[])
-    pop!(m.e, :gen_idle, -1) == length(g) && (delete!(m.e, :gen); delete!(m.e, :gen_later); return)
+    z = pop!(m.e, :gen_idle, nothing); rd = (K.s::StandState).root_disease
+    if z !== nothing && length(z) == length(g) && all(((x, b),) -> x in (-1, b.size), zip(z, g)) && all(k -> _genids(K.s)[k].size == 0, keys(get(m.e, :fm_old, _NO_BUF))) &&
+       !(rd isa RootDiseaseState && !all(isempty, (rd.pr_lines, rd.det_lines, rd.bbout_lines)))
+        delete!(m.e, :gen); delete!(m.e, :gen_later); delete!(m.e, :fm_old); delete!(m.e, :gen_at); return
+    end
+    z === nothing || _dm_rows_lost!(K, g, z)
     # A report that got its number after the restart: the lines a later stand of the file has under the same number come first.
     for (i, t) in pop!(m.e, :gen_later, ()); i <= length(g) && (b = take!(g[i]); print(g[i], t); write(g[i], b)); end
     old = pop!(m.e, :fm_old, nothing); old === nothing && return
     for (k, b) in old; t = String(take!(_genids(K.s)[k])); isempty(t) || print(b, _below_head(t)); end
+    return
+end
+# After a restart MISPRT writes its rows (NYEAR = IY(ICYC+1)) without asking for the file (misprt.f, FSTMIS), so that they go to fort.93 until
+# another report opens it. It runs after TREGRO, before RDPR (fvs.f:410-414): what the cycle's other reports write is before its row.
+function _dm_rows_lost!(K::KeyRun, g::Vector{IOBuffer}, z::Vector{Int})
+    d = _genids(K.s); at = pop!(_mrep(K.s).e, :gen_at); on = [d[k] for k in (:dm1, :dm2, :dm3, :dm4) if haskey(d, k) && any(x -> x === d[k], g)]
+    (isempty(on) || !any(==(-1), z)) && return                                                      # the first row itself asks for it
+    yr(l) = (m = match(r"^\s*(\d{4})\b", l); m === nothing ? 0 : parse(Int, m[1]))
+    x = (K.s::StandState).control; iy = [cycle_year_at(x, i) for i in 0:Int(x.ncycle)]; upto = typemax(Int); rd = K.s.root_disease
+    for (k, b) in d
+        any(q -> q === b, on) && continue
+        i = findfirst(q -> q === b, g); t = String(b.data[1:b.size]); i !== nothing && i <= length(z) && (t = t[z[i]+1:end])
+        rd isa RootDiseaseState && (t *= join(k === :pr ? rd.pr_lines : k === :det ? rd.det_lines : k === :bb ? rd.bbout_lines : String[], '\n'))
+        y = 0; for l in eachsplit(t, '\n'); y = yr(l); y > 0 && break; end; y > 0 || continue
+        k in (:pr, :det) || (i = findlast(k === :bb ? <(y) : <=(y), iy); y = i === nothing ? 0 : iy[i])
+        upto = min(upto, y)
+    end
+    for b in on
+        i = findfirst(q -> q === b, g); i <= length(z) || continue
+        t = String(b.data[1:b.size]); n = at[i]; drop = false; r = IOBuffer(); print(r, t[1:n])
+        for l in eachline(IOBuffer(t[n+1:end])); y = yr(l); y > 0 && (drop = y <= upto); drop || println(r, l); end
+        take!(b); write(b, take!(r))
+    end
     return
 end
 function _below_head(t::String)
@@ -89,8 +117,9 @@ function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
     isempty(later) || (e[:gen_later] = [(i, String(take!(b))) for (i, b) in later])
     for (k, (f, j)) in _GEN_ID; haskey(c, f) && 1 <= c[f][j] <= n && (d[k] = g[c[f][j]]); end
     for k in get(e, :fm_headed, ()); haskey(d, k) && (get!(() -> Dict{Symbol,IOBuffer}(), e, :fm_old)[k] = d[k]; d[k] = IOBuffer()); end
-    # FVS opens the file when a report asks for its unit (GETLUN), which MISPRT does only once: a stand in which none does it any more loses the text.
-    all(k -> k in (:dm1, :dm2, :dm3, :dm4), keys(d)) && (e[:gen_idle] = n)
+    # FVS opens the file when a report asks for its unit (GETLUN), which MISPRT does only once: a stand in which none does it any more loses the
+    # text. So it is lost when no report but MISPRT's grows after the restart.
+    dm = [d[k] for k in (:dm1, :dm2, :dm3, :dm4) if haskey(d, k)]; e[:gen_idle] = [any(x -> x === b, dm) ? -1 : b.size for b in g]; e[:gen_at] = [b.size for b in g]
     return
 end
 "ESOUT and GENPRT delete them when they have printed them."

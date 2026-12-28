@@ -112,7 +112,31 @@ function _common_of_7(K::KeyRun, nrpts::Int)::FvsCommon
     s = K.s::StandState; q = _sitset_copy(s); q.control.ev_x.mrep = s.control.ev_x.mrep; K.s = q
     try; return _common_of(K, 7, nrpts); finally; K.s = s; end
 end
-common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon = code == 7 ? _common_of_7(K, nrpts) : _common_of(K, code, nrpts)
+# At 3 and 4 CUTS has deleted the records without trees (cuts.f:255-275), which FVSjl does later when nothing is due: done here on a
+# copy. The values of the last DENSE stay those of the longer list.
+function _common_of_cut(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
+    s = K.s::StandState; x = s.control.ev_x; m = x.mrep; x.mrep = nothing; q = deepcopy(s); x.mrep = m
+    cuts_entry_tredel!(q); q.control.ev_x.mrep = m; K.s = q
+    try
+        c = _common_of(K, code, nrpts)
+        setval!(c, :BA, stand_ba(s)); setval!(c, :RMSQD, stand_qmd(s)); setval!(c, :RELDEN, stand_ccf(s)); setval!(c, :TPROB, stand_tprob(s)); setval!(c, :AVH, _mr_avh(s, _mr_ind(s)))
+        return c
+    finally; K.s = s; end
+end
+# OC has grown its trees in EXECUTE already (organon_apply_growth!), UPDATE does it in FVS: DBH, HT, ICR and NORMHT of before.
+function _oc_at_5(K::KeyRun, nrpts::Int)::FvsCommon
+    s = K.s::StandState; n = Int(s.trees.n); h = s.trees.norm_ht[1:n]; h0 = s.calib.oc_nh0
+    return _oc_with_pre_dims(s) do
+        length(h0) == n && copyto!(s.trees.norm_ht, h0)
+        try; _common_of(K, 5, nrpts); finally; copyto!(s.trees.norm_ht, h); end
+    end
+end
+function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
+    code == 7 && return _common_of_7(K, nrpts)
+    t = (K.s::StandState).trees
+    code == 5 && (K.s::StandState).variant isa OregonCoast && return _oc_at_5(K, nrpts)
+    return code in (3, 4) && any(i -> t.tpa[i] <= 1f-10, 1:Int(t.n)) ? _common_of_cut(K, code, nrpts) : _common_of(K, code, nrpts)
+end
 "The record PUTSTD writes for the stand of `K`, stopped at `code`. The variables are in the order of the calls below: a later one may use what is there."
 function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     s = K.s::StandState; v = lowercase(variant_code(s.variant)); c = rst_init(v)
@@ -157,8 +181,12 @@ function _w_site!(c::FvsCommon, s::StandState)
     setval!(c, :KODFOR, _invref_kodfor(s))                                      # as FORKOD left it
     s.variant isa Kootenai && (setval!(c, :KOTFOR, s.plot.forest_idx); setval!(c, :KKTYPE, s.plot.habitat_code); setval!(c, :IFOR, kt_ifor(s.plot)))
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
+    s.variant isa BlueMountains && setval!(c, :ITYPE, bm_cur_itype(s.plot))
+    s.variant isa BritishColumbia && setval!(c, :ITYPE, s.calib.bc_itype == 0 ? 4 : s.calib.bc_itype)
     setval!(c, :IFORTP, s.plot.forest_type); setval!(c, :ISZCL, s.plot.size_class); setval!(c, :ISTCL, s.plot.stocking_class); setval!(c, :ICAGE, s.plot.computed_age)
     haskey(c, :ESB) && _w_estab!(c, s)
+    # LAUTAL, LINGRW and STOADJ begin as .FALSE. and 0 where the variant's esinit.f says so; FVSjl does not look at them there
+    s.variant isa Union{SoutheastAlaska,EasternMontana,InlandEmpire,Kootenai,CentralIdaho} || for f in (:LAUTAL, :LINGRW, :STOADJ); setval!(c, f, 0); end
     return
 end
 

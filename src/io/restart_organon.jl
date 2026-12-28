@@ -36,5 +36,15 @@ function _r_organon!(c::FvsCommon, s::StandState, code::Int)
         k.op_hgro = k.organon_com[2][1:n]; k.op_cr2 = k.organon_com[3][1:n]; k.op_mortexp = k.organon_com[4][1:n]
         k.op_org_ran = any(!iszero, k.op_mortexp)
     end
+    if code == 5 && s.variant isa OregonCoast                                           # GRADD's UPDATE and CROWN of the ORGANON trees, as in EXECUTE
+        t = s.trees; k.op_org_ran = any(!iszero, k.organon_com[4]); f = val(c, :FINT); k.oc_cr0_cycle = s.control.cycle
+        k.oc_dbh0 = t.dbh[1:n]; k.oc_ht0 = reinterpret.(Int32, t.height[1:n]); k.oc_cr0 = t.crown_pct[1:n]; k.oc_nh0 = t.norm_ht[1:n]; k.oc_direct = fill(false, n)
+        k.oc_crnew = Float32[i <= length(k.organon_com[3]) ? round(k.organon_com[3][i] * 100f0, RoundNearestTiesAway) : 0f0 for i in 1:n]
+        for i in 1:n
+            t.dbh[i] > 0f0 || continue
+            sp = Int(t.species[i]); d0 = t.dbh[i]; b = oc_bratio(sp, d0); t.vol_bark[i] = b
+            _oc_update_record!(s, i, sp, d0, t.height[i], k.oc_nh0[i], k.oc_cr0[i], b, t.diam_growth[i], t.ht_growth[i], nothing, k.oc_crnew[i], k.op_org_ran && k.op_iorg[i] == 1, f)
+        end
+    end
     return
 end

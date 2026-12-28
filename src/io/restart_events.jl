@@ -58,6 +58,10 @@ function _w_events!(c::FvsCommon, s::StandState)
         ev <= length(x.conditionals) && x.conditionals[ev].posted >= 0 && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
         c[:LENAGL][i] == 0 && (c[:LENAGL][i] = -1)
     end
+    # ISEQ: the running numbers in the order in which FVS reaches the consumers, as mr_oplist! gives them out for the summary
+    num = [i for i in 1:Int(o.imgl)-1 if o.phase[i] != (0, 0)]; ord = get(_mrep(s).e, :evt_ord, nothing); q = sort(o.iseq[num])
+    sort!(num; by = i -> (o.phase[i], ord === nothing ? 0 : get(ord, i, 9998), o.iseq[i]), alg = MergeSort)
+    for (i, k) in zip(num, q); c[:ISEQ][i] = k; end
     # the variables of the user
     setval!(c, :ITST5, length(x.compute_names))
     for (i, v) in enumerate(x.compute_names)
