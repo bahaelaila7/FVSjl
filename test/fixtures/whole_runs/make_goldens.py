@@ -7,6 +7,7 @@ Run from this directory:  python3 make_goldens.py [/path/to/oracles]     (refere
   z-tl               the same with a thinning that removes nothing in every cycle, whose tree lists change when DENSE's sums are formed over the shorter list
                      (cs_1_z-tl without a fire: records that lost all their trees to mortality)
   prsc               THINPRSC, then planting, then THINPRSC again (new records take over the cut code of a deleted one)
+  prscnt             the same with NOTRIPLE: no tripled copies fill the freed slots, so the planted trees do get the old codes and the second THINPRSC cuts them
   one                a single tree record with STRCLASS (SSTAGE takes SDIAC of the cycle before)
   scf                a stand with FIAVBC, then the same stand with BFVOLUME cards and plain (sawlog volume left in the tree slots)
   ak_0_scf           the same with red alder of 7 to 14 inches, whose board equation ignores the 14 inch top; ak_0_scfm: with board method 5 and VOLEQNUM

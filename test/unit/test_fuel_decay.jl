@@ -46,4 +46,10 @@ using FVSjl: FireState, fmcwd!, _FM_DKR, _FM_PRDUFF, StandState, Southern
     # inactive FFE ⇒ no-op
     s2 = StandState(Southern())
     @test fmcwd!(s2, 5) === s2                         # s2.fire === nothing
+
+    # a rate of 1 or more (FUELMULT in SO, CA, OC): live stops at the LOG of fmcwd.f:117, so there is no reference; all that is left is soft
+    s3 = StandState(Southern()); s3.fire = FireState(); s3.fire.active = true
+    s3.fire.params.dkr = copy(_FM_DKR); s3.fire.params.dkr[5, 1] = 1.5f0; c3 = s3.fire.cwd; fill!(c3, 0f0); c3[5, 2, 1] = 4f0
+    fmcwd!(s3, 2)
+    @test (c3[5, 1, 1], c3[5, 2, 1]) == (1f0, 0f0)
 end

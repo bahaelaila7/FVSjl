@@ -1,0 +1,21 @@
+ie_dwdsnag ie kwmethods/ie_dwdsnag.key.in
+bc_dwdsnag bc kwmethods/bc_dwdsnag.key.in
+on_dwdsnag on kwmethods/on_dwdsnag.key.in
+ut_ffe ut fiavbc/ut_ffe.key.in
+on_defulmod on fires/on_defulmod.key.in
+ak_siteprep ak regdb/ak_siteprep.key.in stands.db tiered/ak/stands.db
+bc_mistsize bc kwmethods/bc_mistsize.key.in
+on_proc on fiavbc/on_proc.key.in
+sn_fmfire sn errgro_fatal/sn_fmfire.key.in
+cr_mistprt cr kwfields/cr_mistprt.key.in
+pi_on_all on plotdata/pi_on_all.key.in
+ie_d_e_orbb ie rdin_kw/ie_d_e_orbb.key zz.tre rdin_kw/big.tre
+bc_proc bc fiavbc/bc_proc.key.in
+cs_econ cs fiavbc/cs_econ.key.in
+bc_stats bc kwmethods/bc_stats.key.in
+ie_stats ie kwmethods/ie_stats.key.in
+bc_d_k_bbm bc rdin_kw/bc_d_k_bbm.key zz.tre rdin_kw/bcrd.tre
+simfire bc tiered/bc/Fir.20_simfire.key stands.db tiered/bc/stands.db
+ie_clblank ie kwfields/ie_clblank.key.in
+pi_bc_all bc plotdata/pi_bc_all.key.in
+climate bc tiered/bc/Fir.20_climate.key stands.db tiered/bc/stands.db

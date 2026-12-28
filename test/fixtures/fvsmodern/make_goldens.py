@@ -33,12 +33,12 @@ def key(name, site, ncyc=3, extra=''):
             f'NUMCYCLE  {ncyc:10d}\nNOAUTOES\nECHOSUM\n{extra}TREEDATA\nPROCESS\nSTOP\n')
 
 def tre(rows):
-    """rows of (species, dbh, height, top-kill height, trees per acre)"""
+    """rows of (species, dbh, height, top-kill height, trees per acre[, history code])"""
     out = ''
-    for i, (s, d, h, k, p) in enumerate(rows, 1):
+    for i, (s, d, h, k, p, *c) in enumerate(rows, 1):
         hh = f'{h:6.1f}' if h else ' ' * 6
         kk = f'{k:3d}' if k else '   '
-        out += f'{i:4d}{p:6.0f}1{s:<3s}{d:5.1f}     {hh}{kk}     {5:2d}\n\n'
+        out += f'{i:4d}{p:6.0f}{c[0] if c else 1}{s:<3s}{d:5.1f}     {hh}{kk}     {5:2d}\n\n'
     return out
 
 def tall(sp, h, d=2.5):
@@ -112,6 +112,17 @@ case('nc_msbtie', 'nc', key('ncmsbtie', '', 3, DB % 'TREELIDB           2\n' + '
      'MORTMSB          4.4      -4.0       1.0       1.0      12.0       1.0\n'),
      [(sp, _r.choice((4.0, 5.0)), _r.choice((25, 30, 35)), 0, 40) for _ in range(8) for sp in ('DF', 'WF', 'PP', 'IC')],
      sql='SELECT Year, TreeIndex, TPA, MortPA, DBH FROM FVS_TreeList ORDER BY Year, TreeIndex')
+#     ... in ON, which always runs it (canada/on/morts.f), metric stand; REGENT raises the DBH of the
+#     seedlings below 4.5 ft after the sort
+case('on_msbtie', 'on', key('onmsbtie', '', 3, DB % 'TREELIDB           2\n' + 'TREELIST           0\n'
+     'MORTMSB         10.0      -4.0       1.0       1.0      30.0       1.0\n'),
+     [(sp, _r.choice((10.0, 12.5)), _r.choice((8, 9, 10)), 0, 100) for _ in range(8) for sp in ('PR', 'SW', 'PW', 'BF')] + [('BF', .3, h, 0, 30) for h in (.2, .4, .3, .2, .5)],
+     sql='SELECT Year, TreeIndex, TPH, MortPH, DBH FROM FVS_TreeList_East_Metric ORDER BY Year, TreeIndex')
+# 12. BM, trees of the same DBH in a stand with a dead tree: CRATET ends on another sort (bm/cratet.f:270), and the first cycle still
+#     reads that order after fvs.f has purged the dead
+case('bm_deadtie', 'bm', key('bmdeadtie', SITE['bm'], 3, DB % 'TREELIDB           2\n' + 'TREELIST           0\n'),
+     [(sp, _r.choice((8.0, 11.7)), _r.choice((40, 48, 56)), 0, 25) for _ in range(6) for sp in ('PP', 'DF', 'GF', 'WL')] + [('DF', 11.7, 50, 0, 25, 6)],
+     sql='SELECT Year, TreeIndex, TPA, MortPA, DBH, PctCr FROM FVS_TreeList ORDER BY Year, TreeIndex')
 
 def run(exe, name, work, env=None):
     var, k, rows, sql = CASES[name]

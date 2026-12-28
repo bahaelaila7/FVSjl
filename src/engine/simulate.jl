@@ -2079,7 +2079,11 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # gradd.f:192 DENSE PCCF — post-UPDATE, before ESNUTR adds sprouts or regen (no DENSE between ESUCKR and ESTAB).
     # jl's density.point_ccf was still the start-of-cycle one (MEASURED FVSsn_g16 161035853010854 PLANT cycle 2:
     # PCCF 105.02 live vs 78.60 ⇒ planted crowns 87/86 vs 88/87).
+    # In CS, LS and NE an empty species slot below every real species has no crown width equation in this DENSE (the growth routines ran
+    # since the last CWCALC), so its trees add nothing to PCCF (measured: FVScs_up, two PLANT dates, case keys~cs_slot_bare).
+    cwr = s.control.cw_regen; s.control.cw_regen = true
     es_pccf_pre = ppe_pccf!(s, _fresh_point_ccf(s))
+    s.control.cw_regen = cwr
     # estb/esprep.f (estab.f:370 default site-prep proportions) reads /PLOT/ BA — the gradd.f:192 DENSE's, before ESNUTR's
     # ESUCKR adds this cycle's stump/root sprouts (esnutr.f:132; no DENSE until gradd.f:244). MEASURED FVSem_up THINDBH
     # 1990 clearcut: ESPREP BA 0.0 while jl summed the fresh aspen sprouts (9.54) ⇒ PNONE/PMECH/PBURN .631/.249/.120 vs

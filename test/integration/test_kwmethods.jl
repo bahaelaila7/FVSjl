@@ -28,6 +28,12 @@
 #   {sn,ie,wc}_spf*  the species field of the fire model's cards (spdecd.f): blank, unknown code, code, species group, FUELPOOL;
 #                a group writes to its own array slot (fmin.f), so SNAGFALL / SNAGDCAY by group change nothing
 #   {sn,ie,wc}_spb*  the same field on the base model's cards; ie_spbbad2: CWEQN, DEFECT, LBSCFV
+#   {ie,bc,on}_dwdsnag  a fire with the snag, down wood, fuel and canopy profile tables, in both systems of units   ie_stats  FVS_Stats_Species, FVS_Stats_Stand
+#   ie_sym*      `=`, `&`, `|` alone in an expression (COMPUTE, IF, PARMS); ie_sym1 ends with FVS39 and has no summary
+#   ie_timeall   TIMEINT 0 after a TIMEINT for one cycle
+#   ie_ipvec     a stand without trees after one with trees: ActPt of its planted trees is the plot number of the stand before (IPVEC)
+#   ie_dbreal    REAL cells in the integer columns INV_YEAR, AGE and NUM_PLOTS are cut off
+#   ie_ecgrplb   LBSCFV for a species group: the weight goes to the species ecin.f reads there
 #   ie_spfblk50  SNAGBRK with the 50 % years blank: they are read back from HTX (fmin.f:533)
 #   ie_fadj*     FLAMEADJ: multiplier, percent crowning, both, a given flame length (fmburn.f:500-583)
 #   ie_spfgrp15  SNAGBRK for groups 14 and 15 = the height loss of species MAXSP-g (AF, ES), which the stand has
@@ -72,7 +78,7 @@ function _kwt_cover(txt)
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    @test length(_KWT_CASES) == 99
+    @test length(_KWT_CASES) == 110
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

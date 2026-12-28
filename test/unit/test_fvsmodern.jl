@@ -43,7 +43,8 @@ using Test, FVSjl
 
     @testset "default DBH cap: a tree that reaches 999 in dies: $n" for n in ("ca_DG", "oc_DG"); check(n); end
     @testset "PN, WC: the code of the unused slots, `__`, is no species: $n" for n in ("pn_unused", "wc_unused"); check(n); end
-    @testset "MORTMSB among trees of the same DBH (IND of the first cycle)" begin check("nc_msbtie") end
+    @testset "MORTMSB among trees of the same DBH (IND of the first cycle): $n" for n in ("nc_msbtie", "on_msbtie"); check(n); end
+    @testset "BM: trees of the same DBH in a stand with a dead tree (IND of the first cycle)" begin check("bm_deadtie") end
     @testset "r6vol1: logs beyond the end of the Scribner table" begin
         check("ca_CP")
         # 120 in is the last diameter (entry 126); 121-126 read the entries of 8-ft logs, as live; beyond 126 the 120-in factor
