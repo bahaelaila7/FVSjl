@@ -136,6 +136,7 @@ function ppe_opadd!(s::StandState, idt::Int, code::Int, prms::Vector{Float32})
     op_add!(s, idt, code, 0, prms); idt = run_dated(idt)
     s.control.acts.seq += 1
     kw = get(_ppe_code_kw(), code, "")
+    code in (427, 428, 429, 430, 431) && (s.estab.active = true)          # ESNUTR looks for them in every stand (gradd.f:229)
     if code in (850, 851)                                                 # looked up in the option store itself (ppe_mode!)
     elseif kw != ""
         _parms_store!(s, kw, _parms_spec(kw)[2], idt, prms; pos = Int(typemax(Int32)), seq = Int(s.control.acts.seq))

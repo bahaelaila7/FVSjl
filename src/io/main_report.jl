@@ -487,7 +487,8 @@ function _mr_avh(s, ind)
 end
 function mr_before!(s, oldtpa::Float32)
     m = _mrep(s); m === nothing && return
-    s.control.cycle == Int32(0) || (m.before = _mr_dens(s, oldtpa))
+    x = s.control.ev_x.api_dense                                            # the caller of the API has changed the trees since the last DENSE
+    s.control.cycle == Int32(0) || (m.before = x isa NamedTuple ? (x.rmsqd, oldtpa, x.ba, x.avh, x.relden) : _mr_dens(s, oldtpa))
     m.ontrem = 0f0
     return
 end

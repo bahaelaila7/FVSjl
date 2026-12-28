@@ -497,6 +497,8 @@ const _EV_G3 = Set(["ACC", "MORT", "PAI", "DTPA", "DTPA%", "DBA", "DBA%", "DCCF"
 
 # DENSE's stand sums (dense.f:155-297): TPROB, BA, RELDEN, RMSQD, AVH — as jl's .sum rows compute them.
 function _ev_dense(s::StandState; cycle0::Bool = false)
+    x = s.control.ev_x.api_dense
+    x === nothing || return (tprob = x.tprob, ba = x.ba, relden = x.relden, rmsqd = x.rmsqd, avh = x.avh)
     t = s.trees; tprob = 0f0
     @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end
     avh = stand_top_height(s; cratet_ind = cycle0 && _fvs_ind_lifecycle(s.variant))
@@ -750,13 +752,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     if :DBHDIST in ex.uses                                                     # ONTCUR/OCVCUR/… = GRADD's (fvs.f:244)
         _ev_cur_dists!(s)
     end
-    if :STRSTAT in ex.uses && c.strclass_on                                    # SSTAGE(1) (grincr.f:251)
-        _ev_ostrst!(s, 1)
-    end
-    if :SSTAGEVAR in ex.uses                                                   # SSTAGE(1): EVSET4 B*, EVUST4 A*
-        @views fill!(ex.sstv[:, 2], NaN32)
-        c.strclass_on && _ev_sstv!(s, 1)
-    end
+    ex.api === nothing ? _ev_sstage!(s, 1) : _api_ev_stale!(s, 1)              # (the API has had SSTAGE run before stop point 1)
     q = c.ev_prev_row                                                          # group 3 (evtstv.f:466-480), ICYC ≥ 2
     if fvscyc >= 2
         occ, oaht = _ev_getorgv(s)
@@ -769,6 +765,17 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
         x = Float32(q.tpa); d["DTPA"] = tg - x; d["DTPA%"] = x > 0f0 ? tg / x * 100f0 : 0f0
         x = Float32(q.ba);  d["DBA"]  = bg - x; d["DBA%"]  = x > 0f0 ? bg / x * 100f0 : 0f0
         x = Float32(q.ccf); d["DCCF"] = rg - x; d["DCCF%"] = x > 0f0 ? rg / x * 100f0 : 0f0
+    end
+    return
+end
+
+# SSTAGE(1) (grincr.f:251): OSTRST, EVSET4 B*, EVUST4 A*; SSTAGE(2) (grincr.f:355)
+function _ev_sstage!(s::StandState, k::Int)
+    ex = s.control.ev_x; on = s.control.strclass_on
+    (on && :STRSTAT in ex.uses) && _ev_ostrst!(s, k)
+    if :SSTAGEVAR in ex.uses
+        k == 1 && @views fill!(ex.sstv[:, 2], NaN32)
+        on && _ev_sstv!(s, k)
     end
     return
 end
@@ -828,8 +835,7 @@ function _ev_load_g2!(s::StandState, rem)
     ex = c.ev_x
     :ACCFSP in ex.uses && (ex.accfsp = _ev_reldsp(s))                          # ACCFSP = RELDSP after CUTS (evtstv.f:528)
     (:DBHDIST in ex.uses && ex.cut) && _ev_res_dist!(s)                        # ONTRES (cuts.f:1845)
-    (:STRSTAT in ex.uses && c.strclass_on) && _ev_ostrst!(s, 2)                # SSTAGE(2) (grincr.f:355)
-    (:SSTAGEVAR in ex.uses && c.strclass_on) && _ev_sstv!(s, 2)
+    ex.api === nothing ? _ev_sstage!(s, 2) : _api_ev_stale!(s, 2)              # (… and before stop point 3)
     return
 end
 
@@ -1107,6 +1113,7 @@ end
 # built when something reads them).
 function _ev_scan_uses!(s::StandState)
     u = s.control.ev_x.uses; empty!(u)
+    s.control.ev_x.api === nothing || push!(u, :SSTAGEVAR, :SPMCDBH)             # fvsEvmonAttr and fvsTreeAttr can ask for them
     for (_, _, ast) in s.control.compute_defs; _ev_collect!(u, ast); end
     for c in s.control.conditionals
         _ev_collect!(u, c.cond)
@@ -1420,7 +1427,7 @@ const _EV_FFE_VARS = ("CROWNIDX", "CRBASEHT", "TORCHIDX", "CRBULKDN")
 _ev_fmatv(s::StandState) = s.fire !== nothing && s.fire.active
 
 # Whether this stand's expressions read anything FMMAIN's EVTSTV pass has to supply.
-_ev_ffe_used(s::StandState) = (u = _ev_scan_uses!(s); any(f -> f in u, _EV_FFE_FUNS) || _ev_ffe_vars_used(s))
+_ev_ffe_used(s::StandState) = s.control.ev_x.api !== nothing || (u = _ev_scan_uses!(s); any(f -> f in u, _EV_FFE_FUNS) || _ev_ffe_vars_used(s))
 function _ev_ffe_vars_used(s::StandState)
     hit = Ref(false)
     f(n) = n isa EvVar ? (n.name in _EV_FFE_VARS && (hit[] = true)) :

@@ -310,10 +310,12 @@ function snapshot_ffe_oldcrown!(s::StandState)
     return s
 end
 
-function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false)
+function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false, burnt::Bool = false)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
+    fl = fs.flive
     fmcba!(s; vtrip = vtrip)
+    (burnt && s.control.ev_x.api !== nothing) && (fs.flive = fl)              # FMCBA runs once, before the fire: what a caller sees until the next FMMAIN
     # FVS FMMAIN year-loop ORDER: FMSNAG (snag fall → bole into down wood) → FMCWD (decay) → FMCADD
     # (cwd2b crown fall + litterfall + woody breakage + crown-lift). The snag falldown MUST precede the
     # decay so the freshly-fallen bole is decayed in the same year it falls (else it over-accumulates by

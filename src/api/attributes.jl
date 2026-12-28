@@ -21,8 +21,14 @@ mutable struct ApiCommon
     tstv::Dict{String,Float32}           # TSTV1..TSTV3
     set4::Dict{String,Float32}           # TSTV4 values set by the caller, until the engine sets the variable
     names5::Vector{String}               # CTSTV5(1:ITST5) that the caller made
+    pct6::Vector{Float32}                # PCT and PTBALT of GRADD's DENSE before stop point 6, which the engine does not run there
+    pbal6::Vector{Float32}
+    ba6::Float32
+    flive1::Union{Nothing,NTuple{2,Float32}}     # FLIVE between SVSTART's FMCBA and the first FMMAIN
+    sdi::NTuple{3,Float32}               # BTSDIX, SDIBC, SDIBC2 (from stop point 3 on ATSDIX, SDIAC, SDIAC2)
 end
-ApiCommon() = ApiCommon(zeros(Int32, API_MXSUM, MAXCYC + 1), Dict{String,Float32}(), Dict{String,Float32}(), String[])
+ApiCommon() = ApiCommon(zeros(Int32, API_MXSUM, MAXCYC + 1), Dict{String,Float32}(), Dict{String,Float32}(), String[], Float32[], Float32[], 0f0,
+                        nothing, (0f0, 0f0, 0f0))
 
 """
     ApiView(state, common; stop = 0, grow = nothing)
@@ -56,7 +62,7 @@ _api_int(x::Real) = Base.unsafe_trunc(Int32, x)                          # INT(a
 function fvsDimSizes(x)
     v = api_view(x); s = v.s
     return (ntrees = _api_n(v), ncycles = s === nothing ? 0 : _api_ncyc(s), nplots = s === nothing ? 0 : Int(s.plot.points_inv),
-            maxtrees = variant_maxtre(v.variant), maxspecies = nspecies(v.variant), maxplots = MAXPLT, maxcycles = MAXCYC)
+            maxtrees = variant_maxtre(v.variant), maxspecies = nspecies(v.variant), maxplots = v.variant isa Union{BritishColumbia,Ontario,Teton} ? 200 : MAXPLT, maxcycles = MAXCYC)
 end
 _api_ncyc(s::StandState) = Int(s.control.ncycle_eff) > 0 ? Int(s.control.ncycle_eff) : Int(s.control.ncycle)      # NCYC
 
@@ -118,28 +124,53 @@ _api_probs(v::ApiView) = Float32[_api_prob(v, i) for i in 1:v.s.trees.n]
 _api_field(f::Symbol) = ((v, i) -> Float64(getfield(v.s.trees, f)[i]), (v, i, x) -> (getfield(v.s.trees, f)[i] = Float32(x)))
 _api_ifield(f::Symbol) = ((v, i) -> Float64(getfield(v.s.trees, f)[i]), (v, i, x) -> (getfield(v.s.trees, f)[i] = _api_int(x)))
 _api_crown(k::Int) = ((v, i) -> Float64(v.s.trees.ffe_crownw[k+1, i]), (v, i, x) -> (v.s.trees.ffe_crownw[k+1, i] = Float32(x)))
+# DG(I) before the first cycle's growth: the measured one, or the calibration's (dgdriv.f DO 220)
+_api_dg(v::ApiView, i::Int)::Float32 = (t = v.s.trees; v.s.control.cycle == 0 && 1 <= v.stop <= 4 ?
+                                        something(_cycle1_do220_dg(v.s, i), t.diam_growth[i]) : t.diam_growth[i])
+# WK2(I) is the mortality from MORTS on; before it, what the calibration (cycle 1) or CUTS (cuts.f:1604) has left there
+function _api_wk2(v::ApiView, i::Int)::Float32
+    s = v.s; w = s.calib.dub_wk2
+    (s.control.cycle == 0 && 1 <= v.stop <= 4 && length(w) == s.trees.n) && return w[i]
+    return v.stop == 3 || v.stop == 4 ? _ev_wk2(s, i) : s.trees.mort_pa[i]
+end
+function _api_set_wk2!(v::ApiView, i::Int, x::Real)
+    w = v.s.control.ev_x.wk2cut
+    v.s.trees.mort_pa[i] = Float32(x)
+    ((v.stop == 3 || v.stop == 4) && w !== nothing && i <= length(w)) && (w[i] = Float32(x))
+    return
+end
+# MCFV and SCFV are never loaded by the metric vols.f (canada/on, canada/bc)
+_api_mvol(f::Symbol) = (g = _api_field(f); ((v, i) -> _metric_variant(v.variant) ? 0.0 : g[1](v, i), g[2]))
+function _api_set_dense!(v::ApiView, i::Int, x::Real, pbal::Bool)
+    d = v.s.density; a = pbal ? v.common.pbal6 : v.common.pct6; b = pbal ? d.ptbal_stale : d.pct_stale
+    isempty(a) || (a[i] = Float32(x); return)
+    v.stop == 7 && return
+    (pbal ? d.point_bal : v.s.trees.crown_ratio)[i] = Float32(x)
+    d.ptbal_stale_n > 0 && i <= length(b) && (b[i] = Float32(x))
+    return
+end
 const _API_TREE = Dict{String,Tuple{Function,Function}}(
     "tpa" => ((v, i) -> Float64(_api_prob(v, i)), (v, i, x) -> (v.s.trees.tpa[i] = Float32(x))),
-    "mort" => _api_field(:mort_pa), "dbh" => _api_field(:dbh), "dg" => _api_field(:diam_growth), "ht" => _api_field(:height),
+    "mort" => ((v, i) -> Float64(_api_wk2(v, i)), _api_set_wk2!), "dbh" => _api_field(:dbh),
+    "dg" => ((v, i) -> Float64(_api_dg(v, i)), _api_field(:diam_growth)[2]), "ht" => _api_field(:height),
     "htg" => _api_field(:ht_growth), "crwdth" => _api_field(:crown_width), "cratio" => _api_ifield(:crown_pct),
     "species" => _api_ifield(:species), "age" => _api_field(:birth_age), "plot" => _api_ifield(:plot_id),
-    "tcuft" => _api_field(:cuft_vol), "mcuft" => _api_field(:merch_cuft_vol), "scuft" => _api_field(:saw_cuft_vol),
+    "tcuft" => _api_field(:cuft_vol), "mcuft" => _api_mvol(:merch_cuft_vol), "scuft" => _api_mvol(:saw_cuft_vol),
     "bdft" => _api_field(:bdft_vol), "defect" => _api_ifield(:defect),
-    "ptbalt" => ((v, i) -> Float64(v.s.density.point_bal[i]), (v, i, x) -> (v.s.density.point_bal[i] = Float32(x))),
+    "ptbalt" => ((v, i) -> Float64((isempty(v.common.pbal6) ? v.s.density.point_bal : v.common.pbal6)[i]), (v, i, x) -> _api_set_dense!(v, i, x, true)),
     "mgmtcd" => _api_ifield(:mort_code),
     # PLTSIZ and PCT are REAL, and the set goes through INT (apisubs.f:203, :206): the fraction is lost
     "plotsize" => (_api_field(:plot_size)[1], (v, i, x) -> (v.s.trees.plot_size[i] = Float32(_api_int(x)))),
-    "bapctile" => (_api_field(:crown_ratio)[1], (v, i, x) -> (v.s.trees.crown_ratio[i] = Float32(_api_int(x)))),
+    # (before CRATET's DENSE, crown_ratio is the engine's own)
+    "bapctile" => ((v, i) -> v.stop == 7 ? 0.0 : Float64((isempty(v.common.pct6) ? v.s.trees.crown_ratio : v.common.pct6)[i]),
+                   (v, i, x) -> _api_set_dense!(v, i, Float32(_api_int(x)), false)),
     "crownwt0" => _api_crown(0), "crownwt1" => _api_crown(1), "crownwt2" => _api_crown(2), "crownwt3" => _api_crown(3),
     "crownwt4" => _api_crown(4), "crownwt5" => _api_crown(5), "id" => _api_ifield(:tree_id), "special" => _api_ifield(:special),
     "kutkod" => _api_ifield(:cut_code),
-    "wk6" => ((v, i) -> _api_wk6(v, i), (v, i, x) -> nothing))
+    "wk6" => ((v, i) -> 0.0, (v, i, x) -> nothing))                    # a work array: what FVS returns has no meaning
 const API_TREE_NAMES = ["tpa", "mort", "dbh", "dg", "ht", "htg", "crwdth", "cratio", "species", "age", "plot", "tcuft", "mcuft",
     "scuft", "bdft", "defect", "ptbalt", "mgmtcd", "plotsize", "bapctile", "crownwt0", "crownwt1", "crownwt2", "crownwt3",
     "crownwt4", "crownwt5", "id", "special", "kutkod", "wk6"]
-# WK6 is a work array. At stop point 6 it holds UPDATE's mortality volume (base/update.f:73); FVSjl does not keep what other
-# routines leave in it at the other stop points, and gives 0 there.
-_api_wk6(v::ApiView, i::Int) = v.stop == 6 && i <= length(v.s.scratch.accm_wk6) ? Float64(v.s.scratch.accm_wk6[i]) : 0.0
 
 _api_name(name::AbstractString, nch::Integer) = rstrip(first(name, max(0, Int(nch))))                       # name = name(1:nch)
 _api_action(a::AbstractString) = (b = rstrip(first(a, 3)); b == "get" ? :get : b == "set" ? :set : :none)   # action(1:3)
@@ -162,6 +193,7 @@ function fvsTreeAttr(x, name::AbstractString, action::AbstractString, attr::Abst
         for i in eachindex(attr); attr[i] = f[1](v, i); end
         return 0
     end
+    api_keep_dense!(v)
     late = v.grow !== nothing && nm in ("tpa", "mort")
     prob = late ? (nm == "tpa" ? Float32.(attr) : _api_probs(v)) : Float32[]
     if !(late && nm == "tpa")
@@ -192,9 +224,11 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
     s === nothing && return 1
     t = s.trees; nd = Int(t.ndead)
     k + n0 + nd > length(t.dbh) && return 1
-    for j in nd:-1:1; copy_tree!(t, n0 + k + j, n0 + j); end              # the inventory's dead records stay behind the live ones
+    api_keep_dense!(v)
+    for j in nd:-1:1; move_dead_record!(t, n0 + k + j, n0 + j); end              # the inventory's dead records stay behind the live ones
     prob = v.grow === nothing ? Float32[] : _api_probs(v)
-    icyc = v.stop == 7 || v.stop == 0 ? 1 : Int(s.control.cycle) + 1
+    ba = s.plot.basal_area; v.stop == 6 && (s.plot.basal_area = v.common.ba6)     # the BA of DENSE for CWCALC
+    icyc = v.stop == 7 ? 1 : v.stop == 0 ? 0 : Int(s.control.cycle) + 1
     for i in 1:k
         n = t.n + 1; t.n = n
         for f in (:diam_growth, :ht_growth, :crown_ratio, :old_crown_pct, :dg_prev, :wk1, :mort_pa, :htimlt, :cuft_vol, :merch_cuft_vol,
@@ -210,12 +244,19 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
         t.mort_code[n] = Int32(2); t.birth_age[n] = 5f0; t.age_known[n] = false; t.zrand[n] = -999f0
         t.tree_id[n] = Int32(10000000 + icyc * 10000 + n)
         s.density.point_bal[n] = 0f0
+        isempty(v.common.pct6) || (push!(v.common.pct6, 0f0); push!(v.common.pbal6, 0f0))
+        s.density.ptbal_stale_n == n - 1 > 0 && (s.density.ptbal_stale[n] = 0f0; s.density.ptbal_stale_n = n; push!(s.density.pct_stale, 0f0))
+        t.cut_code[n] = t.stale_cut[n]                                    # KUTKOD, PLTSIZ and HT2TD are not set: the slot keeps them
         t.crown_width[n] = cwcalc_crwdth(s, Int(t.species[n]), t.dbh[n], t.height[n], t.crown_pct[n])
         v.grow === nothing || push!(prob, t.tpa[n])
     end
+    v.stop == 6 && (s.plot.basal_area = ba)
     v.grow === nothing || (v.grow.old_tpa = prob)
+    mr_ifst!(s)                                                           # IFST = 1
     spesrt_reorder!(t)                                                    # SPESRT; RDPSRT(...,.TRUE.)
     s.density.ind_resorted = true
+    d = s.control.ev_x.api_dense
+    d === nothing || (s.control.ev_x.api_dense = merge(d, (ind = _rdpsrt!(view(t.dbh, 1:t.n), Vector{Int32}(undef, t.n)),)))
     return 0
 end
 
@@ -231,8 +272,9 @@ function fvsSpeciesCode(x, indx::Integer)
     (indx <= 0 || indx > nspecies(v.variant)) && return 1, "", "", ""
     c = coefficients(v.variant); i = Int(indx)
     pl = v.s === nothing ? c.code_plants[i] : v.s.species.plants[i]
-    return 0, _jsp(c, i), String(rstrip(c.code_fia[i])), String(rstrip(pl))
+    return 0, _jsp(c, i), _api_fia(c.code_fia[i]), String(rstrip(pl))
 end
+_api_fia(c) = (x = String(rstrip(c)); isempty(x) ? x : lpad(x, 3, '0'))
 "As `fvsSpeciesCode`, without a return code (apisubs.f:1015-1053)."
 fvsSpeciesCodeC(x, indx::Integer) = fvsSpeciesCode(x, indx)[2:4]
 
@@ -339,6 +381,103 @@ const _API_EV4 = Set{String}(["tm%stnd", "tm%df", "tm%gf", "mpbtpak", "bw%stnd",
     "harvcost", "harvrevn", "irr", "pctcost", "pnv", "rprodval", "sev", "bmaxhs", "amaxhs", "bminhs", "aminhs", "bnumss", "anumss",
     "discrate", "undiscst", "undisrvn", "eccuft", "ecbdft"])
 
+"""
+    api_stop!(common, state, stop; ffe, thinned)
+
+What FVS has done before stop point `stop` (-1: the end of the last cycle) and the engine does later, or not at all: run whether or
+not the run stops there, so that it does not depend on where the caller stops.
+"""
+function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, thinned::Bool = false)
+    c = s.control; ex = c.ev_x; d = s.density; n = Int(s.trees.n)
+    if stop == 7
+        init_merch_standards!(s)                                              # SITSET (initre.f)
+        ex.api_dense = nothing; a.flive1 = nothing; empty!(a.pct6); empty!(a.pbal6)
+        _api_time!(a, s)
+    elseif stop == 1
+        empty!(a.pct6); empty!(a.pbal6)
+        if c.cycle == 0
+            @views fill!(d.point_bal[n+1:end], 0f0)                           # the inventory's dead records have their PTBALT elsewhere
+            _ev_load_g1!(s, 1, Int(current_cycle_year(s)))                    # EVTSTV(-1) (fvs.f:369)
+            api_tstv!(a, s); empty!(c.ev_tstv); c.ev_tstv_cycle = Int32(-1)
+            for k in ("BSDIMAX", "BSDI", "BSDI2", "MAI", "BHTWTBA", "BDBHWTBA"); a.tstv[k] = 0f0; end     # evtstv.f:235-239, :351 RETURN
+            fill!(ex.sstv, NaN32)
+            if ffe && c.svs_on                                                # FMCBA(IY(1),1) (svstart.f:80)
+                q = deepcopy(s); fmcba!(q); a.flive1 = q.fire.flive
+            end
+        end
+        ex.ifmyr1 = Int32(-1)                                                 # FMSDIT: CROWNIDX … undefined
+        _api_time!(a, s)
+        if ffe && ex.ppe === nothing                                          # FMSDIT (grincr.f:230)
+            ffe_snapshot_hpct!(s); ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s)
+        end
+        a.sdi = (stand_sdimax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # SDICAL, SDICLS (grincr.f:245-246)
+        _ev_scan_uses!(s); _ev_sstage!(s, 1)
+        _api_reldsp!(s)
+    elseif stop == 3
+        thinned && _api_reldsp!(s)
+        a.sdi = (stand_sdimax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # grincr.f:332-333
+        _ev_sstage!(s, 2)
+    elseif stop == 5
+        a.flive1 = nothing
+    elseif stop == 6                                                          # RDPSRT and DENSE (gradd.f:186, :192)
+        p = s.plot; pct = s.trees.crown_ratio[1:n]
+        keep = (p.basal_area, p.avg_height, p.qmd, p.relative_density, p.site_species, c.site_from_trees); d0 = deepcopy(d)
+        compute_density!(s); _api_reldsp!(s)
+        a.pct6 = s.trees.crown_ratio[1:n]; a.ba6 = p.basal_area; a.pbal6 = s.density.point_bal[1:n]
+        s.density = d0; copyto!(s.trees.crown_ratio, 1, pct, 1, n)
+        p.basal_area, p.avg_height, p.qmd, p.relative_density, p.site_species, c.site_from_trees = keep
+    elseif stop == -1
+        empty!(a.pct6); empty!(a.pbal6); _api_reldsp!(s)
+    end
+    return
+end
+_api_reldsp!(s::StandState) = (x = _ev_reldsp(s); copyto!(s.plot.sp_relden, 1, x, 1, length(x)); nothing)
+# TSTV1(1), (2) and (13) (fvs.f:189-191, grincr.f:256-258)
+function _api_time!(a::ApiCommon, s::StandState)
+    y = Int(current_cycle_year(s))
+    for d in (a.tstv, s.control.ev_tstv)
+        d["YEAR"] = Float32(y); d["AGE"] = Float32(Int(s.plot.stand_age) + (y - Int(s.control.cycle_year[1])))
+        d["CYCLE"] = Float32(s.control.cycle + 1)
+    end
+    return
+end
+# EVTSTV takes BTSDIX … and ATSDIX … from COMMON: when the caller has changed the trees since, they are not this list's.
+function _api_ev_stale!(s::StandState, k::Int)
+    s.control.ev_x.api_dense === nothing && return
+    x = (s.control.ev_x.api::ApiCommon).sdi; d = s.control.ev_tstv
+    d[k == 1 ? "BSDIMAX" : "ASDIMAX"], d[k == 1 ? "BSDI" : "ASDI"], d[k == 1 ? "BSDI2" : "ASDI2"] = x
+    return
+end
+
+"""
+    api_keep_dense!(view)
+
+Called before the caller's values change the tree list at the stop points 1 to 4, after which FVS runs no DENSE unless trees are
+cut or records deleted: keeps what the last DENSE left, for `grow_increments!` (which makes its own) and the event monitor. In the
+first cycle it also moves the calibration's DG and WK2 into the records, which are no longer the ones it was made for.
+"""
+function api_keep_dense!(v::ApiView)
+    (v.s === nothing || !(1 <= v.stop <= 4)) && return
+    s = v.s; ex = s.control.ev_x; d = s.density; t = s.trees; n = Int(t.n)
+    if s.control.cycle == 0 && !isempty(s.calib.dub_wk2)
+        g = Float32[_api_dg(v, i) for i in 1:n]; w = Float32[_api_wk2(v, i) for i in 1:n]
+        copyto!(t.diam_growth, 1, g, 1, n); copyto!(t.mort_pa, 1, w, 1, n); copyto!(t.dg_prev, 1, g, 1, n)
+        empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3)
+    end
+    ex.api_dense === nothing || return
+    q = _ev_dense(s; cycle0 = s.control.cycle == 0)
+    ind = Vector{Int32}(undef, n)                                              # IND: setting DBH does not sort it again
+    s.control.cycle == 0 && _fvs_ind_lifecycle(s.variant) && !d.ind_resorted ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:n), ind)
+    ex.api_dense = (q..., ind = ind, sdiac = v.stop >= 3 ? (ex.api::ApiCommon).sdi[2] : NaN32)
+    if d.ptbal_stale_n == 0
+        copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
+        d.pct_stale = t.crown_ratio[1:n]
+        point_density!(s)
+        d.dense_stale = vcat(Float32[q.ba, q.avh, q.rmsqd, q.relden, q.tprob], d.point_ba, d.point_ccf, d.point_tpa)
+    end
+    return
+end
+
 "The event monitor's tables as they are now, laid over what earlier cycles and stands left (`ApiCommon.tstv`)."
 function api_tstv!(a::ApiCommon, s::StandState)
     for (k, x) in s.control.ev_tstv; startswith(k, " ") || (a.tstv[k] = x); end
@@ -358,7 +497,9 @@ function fvsEvmonAttr(x, name::AbstractString, action::AbstractString, value::Re
     if nm == "shrubwt" || nm == "herbwt"                                  # FLIVE(1), FLIVE(2)
         k = nm == "shrubwt" ? 1 : 2
         (s === nothing || s.fire === nothing) && return 0, val
-        act === :get && (val = Float64(s.fire.flive[k]))
+        f1 = v.common.flive1
+        act === :get && (val = Float64((f1 === nothing ? s.fire.flive : f1)[k]))
+        (act === :set && f1 !== nothing) && (v.common.flive1 = Base.setindex(f1, Float32(val), k))
         act === :set && (s.fire.flive = Base.setindex(s.fire.flive, Float32(val), k))
         return 0, val
     end
@@ -402,6 +543,9 @@ const _API_MXTST5 = 399                                                    # OPC
 function _api_ev4(v::ApiView, up::String)::Float32
     haskey(v.common.set4, up) && return v.common.set4[up]
     s = v.s
+    v.stop == 7 && return NaN32                                            # OPINIT has cleared LTSTV4 (opinit.f:36)
+    k = findfirst(==(up), _EV_SST_NAMES)
+    k === nothing || return s.control.ev_x.sstv[(k + 1) ÷ 2, isodd(k) ? 1 : 2]
     try
         return _event_var_raw(up, EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s))
     catch e
@@ -499,7 +643,12 @@ function fvsStandID(x)
     s = api_view(x).s
     s === nothing && return (stand_id = "", stand_cn = "", mgmt_id = "", case_id = "")
     return (stand_id = String(rstrip(s.plot.stand_id)), stand_cn = String(rstrip(s.plot.db_control)),
-            mgmt_id = String(rstrip(first(s.plot.mgmt_id, 4))), case_id = String(rstrip(s.control.dbs_caseid)))
+            mgmt_id = String(rstrip(first(s.plot.mgmt_id, 4))), case_id = _api_caseid(s, api_view(x).stop))
+end
+function _api_caseid(s::StandState, stop::Int)
+    c = s.control
+    isempty(c.dbs_caseid) || return c.dbs_caseid
+    return stop == 7 && isempty(c.error_msgs) && !_ppe_dbs_wanted(s) ? "" : dbs_new_caseid(s, c.dbs_case_no)       # (DBSREFERENCE: fvs.f:321)
 end
 
 """
@@ -548,6 +697,8 @@ function api_opadd!(s::StandState, idt::Int, code::Int, prms::Vector{Float32})
     else
         ppe_opadd!(s, idt, code, prms)
     end
+    o = _opcom(s)                                                          # its running number is right as it is (mr_oplist! sorts those of the engine again)
+    o === nothing || o.imgl == 1 || (o.phase[o.imgl-1] = (Int32(0), Int32(0)))
     return
 end
 

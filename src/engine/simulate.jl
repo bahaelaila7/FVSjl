@@ -1325,6 +1325,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # RDPSRT(DBH,IND) runs between CRATET and the first GRADD unless CUTS deleted records (ind_resorted). An unstable
     # IND1-seeded sort orders equal-DBH records differently from a fresh one (SN 238813815010854: Mort 1 ULP).
     _cratet_ind0 = _cratet_ind ? bm_cratet_ind!(s, Vector{Int32}(undef, s.trees.n)) : nothing
+    let x = s.control.ev_x.api_dense
+        (x isa NamedTuple && length(x.ind) == s.trees.n) && (_cratet_ind0 = copy(x.ind))
+    end
     s.density.ind_resorted = false
     # The driver's CUTS-entry TREDEL (cuts!, activities due) compacted the list without a following DENSE: FVS's cycle then reads
     # the last DENSE's PTBALT by slot (TREMOV does not move it), not this fresh recomputation over the compacted records.
@@ -1333,7 +1336,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         if d.ptbal_stale_n > 0
             copyto!(d.point_bal, 1, d.ptbal_stale, 1, d.ptbal_stale_n); d.ptbal_stale_n = 0
             # ... and its PCT, summed over the uncompacted list (another order among equal diameters ⇒ 1 ULP)
-            (s.control.cycle > 0 && length(d.pct_stale) == s.trees.n) && copyto!(s.trees.crown_ratio, 1, d.pct_stale, 1, s.trees.n)
+            ((s.control.cycle > 0 || s.control.ev_x.api_dense !== nothing) && length(d.pct_stale) == s.trees.n) && copyto!(s.trees.crown_ratio, 1, d.pct_stale, 1, s.trees.n)
         end
         if !isempty(d.dense_stale)
             p = s.plot; x = d.dense_stale; np = length(d.point_ba)
@@ -1418,11 +1421,13 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # saved — all BEFORE COMCUP (grincr.f:391), whose DENSE (NDEL>0, comcup.f:103-140) refreshes the common AVH/BA/RELDEN. ESTAB's
     # REGENT(LESTB) reads the saved trio (TEMAHT/TEMBA/TEMCCF). MEASURED FVSkt_g16 196396140020004 simfire cycle 3: ATAVH 4.3969569 /
     # ATCCF 0.31797519 (the 517-record list) vs jl 4.3966694 / 0.3178981 (the 461 records left after COMCUP dropped 56 PROB<=1E-5 stubs).
-    rem.tpa > 0f0 && compute_density!(s)
+    api_stale = s.control.ev_x.api_dense !== nothing        # the API has changed the trees after the last DENSE: it stays the last one
+    (rem.tpa > 0f0 && !api_stale) && compute_density!(s)
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
     cover_on && rem.tpa > 0f0 && cover_post_thin!(s.cover, s, rem.cuft, fint)
-    crown_sdi = stand_sdi_reineke(s)   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
+    api_sdiac = s.control.ev_x.api_dense isa NamedTuple ? s.control.ev_x.api_dense.sdiac : NaN32
+    crown_sdi = isnan(api_sdiac) ? stand_sdi_reineke(s) : api_sdiac   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
     s.density.sdiac = crown_sdi; s.density.atsdix = stand_sdimax(s); s.density.sdi_cycle = s.control.cycle
     save_prev!(s.trees)                                     # grincr.f:384-390
     # comcup.f:103-140 (identical in every variant build, called from the shared grincr.f:391): when COMCUP deletes
@@ -1445,9 +1450,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))        # comcup.f:196-198
         findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
+        s.control.ev_x.api_dense = nothing; api_stale = false
     end
     _trim_crown_bypass!(s)
-    rem.tpa > 0f0 && compute_density!(s)                    # recompute post-thin density
+    (rem.tpa > 0f0 && !api_stale) && compute_density!(s)    # recompute post-thin density
+    s.control.ev_x.api_dense = nothing
     if s.fire !== nothing && s.fire.active
         ev_opeval!(s, :fmmain)                             # PARMS FFE activities: their OPGETs in FMMAIN (after EVMON phase 2)
         ffe_cycle_acts!(s)                                 # FMBURN/FMUSRFM activities of this cycle (DROUGHT, DEFULMOD, FUELMODL, FUELTRET, FIRECALC)
@@ -1677,7 +1684,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                  fuel_period === nothing || fuel_late ||
                      # FMMAIN's annual loop walks the TRIPLEd list (FMCADD over ITRN after grincr.f:543): a fire cycle is
                      # already tripled here; a non-fire (R6-deferred) tripling cycle runs it on the scratch tripled copy.
-                     ((pf_fire_cyc || stash === nothing) ? ffe_fuel_update!(st, fuel_period) :
+                     ((pf_fire_cyc || stash === nothing) ? ffe_fuel_update!(st, fuel_period; burnt = pf_fire_cyc) :
                       _pofl_with_fmmain_trees(() -> ffe_fuel_update!(st, fuel_period), st, stash)))) : nothing
     # FIRE cycle (FVS): MORTS on the originals → TRIPLE → fire on the tripled set → FMKILL MAX-combine.
     # mortality_and_fire! does that internally and returns its OMORT + `tripled` so we don't TRIPLE twice;
@@ -1742,7 +1749,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
         pofl_late && pofl_hook(s, nothing)
         s.control.fatal && return nothing
-        fuel_late && ffe_fuel_update!(s, fuel_period)
+        fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)
         kb = s.scratch.mort_killed
         length(kb) < nlive && resize!(kb, nlive)
         @inbounds for i in 1:nlive; kb[i] = wk2i[i]; t.tpa[i] = max(0f0, old_tpa[i] - wk2i[i]); end
@@ -1815,7 +1822,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
             pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
             s.control.fatal && return nothing                        # gradd.f:119-120
-            fuel_late && ffe_fuel_update!(s, fuel_period)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
+            fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
             if wk2s === nothing
             @inbounds for i in 1:nlive
                 t.tpa[i]          = full_prob[i]          - wk2_u[i] * 0.60f0
@@ -1852,7 +1859,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE
             pofl_late && pofl_hook(s, nothing)                           # gradd.f:118 FMMAIN, before :131 RDTREG
             s.control.fatal && return nothing                        # gradd.f:119-120
-            fuel_late && ffe_fuel_update!(s, fuel_period)                # fmmain.f:228 annual loop (same FMMAIN)
+            fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)                # fmmain.f:228 annual loop (same FMMAIN)
             root_disease_treg!(s, fint)                                  # RDCNTL RDINSD/RDMORT/RDSTP on full PROB
             @inbounds for i in 1:nlive                                   # survivors = PROB − WK2 (triple.f WEIGHT split)
                 t.tpa[i]          = full_prob[i]          - wk2_u[i] * 0.60f0
@@ -1890,7 +1897,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                 fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
                 pofl_late && pofl_hook(s, nothing)
                 s.control.fatal && return nothing
-                fuel_late && ffe_fuel_update!(s, fuel_period)
+                fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)
                 @inbounds for c in 1:3nlive
                     t.tpa[c] = max(0f0, full[c] - wk2t[c]); t.mort_pa[c] = wk2t[c]
                 end
@@ -2382,7 +2389,7 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
     # The stand's DBS tables, each written at its FVS call point (dbs_write!, io/dbs_output.jl). The case is assigned and
     # the pre-projection tables written now — CRATET's DBSCALIB, STATS (fvs.f:317) and DBSREFERENCE (fvs.f:321: FVS_Cases +
     # FVS_InvReference), ahead of any SQLOUT the projection runs.
-    caseid = isempty(s.control.dbs_caseid) ? string(sid, "-", case) : s.control.dbs_caseid
+    caseid = isempty(s.control.dbs_caseid) ? dbs_new_caseid(s, case) : s.control.dbs_caseid
     met = _metric_variant(s.variant)
     dbo = DbsStandOut(s.control.dbs_out_file, caseid, String(sid), mid, s; met = met, east = s.variant isa Ontario,
                       sum_on = sum_on, tl_on = tl_on, cp_on = cp_on, cl_on = cl_on, al_on = al_on, fuels_db = _fuels_db,
@@ -2466,7 +2473,7 @@ function run_next!(K::KeyRun)::Symbol
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
         rpt_on(s) && write(K.rep, take!(_mrep(s).out))
         K.case += 1
-        usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? string(usid, "-", K.case) : s.control.dbs_caseid
+        usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? dbs_new_caseid(s, K.case) : s.control.dbs_caseid
         isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
         csid, cmid, ctitle, cwt, _ = case_fields(s)
         write_dbs_cases!(s.control.dbs_out_file, ucid, csid; mgmt_id = cmid,
@@ -2560,7 +2567,7 @@ function run_finish!(K::KeyRun)::Bool
     fatal || write(K.out, take!(K.sio))
     if s.svs isa SVSState && !fatal           # MAIN's "End of projection" picture (fvs.f:463)
         svs_end!(s); K.svs_nimage = (s.svs::SVSState).nimage
-        s.svs = nothing
+        s.control.ev_x.api === nothing && (s.svs = nothing)
     end
     rpton = rpt_on(s); rpton && write(K.rep, take!(_mrep(s).out))
     svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them

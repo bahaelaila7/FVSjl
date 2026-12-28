@@ -231,6 +231,8 @@ Base.@kwdef mutable struct EvExtra
     ppe_dens::Union{Nothing,Tuple{Float32,Float32}} = nothing    # PDBAN, PDCCFN: what the neighbouring stands add to BA and CCF (hvnedn.f); nothing = LNEDNS false
     timeint_all::Bool = false                    # a TIMEINT card set every cycle's length (IY(2:) no longer -1; instnd.f IUSR)
     api::Any = nothing                           # ApiCommon (src/api): a caller of the library interface drives this stand
+    case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)
+    api_dense::Any = nothing                      # the last DENSE's TPROB … AVH, when the API has changed the trees since (api_keep_dense!)
     api_mult::Union{Nothing,ApiMult} = nothing   # XDMULT … XRHMLT as the caller set them
     api_tfall::Union{Nothing,Matrix{Float32}} = nothing   # TFALL(1:MAXSP,0:5) as the caller set it
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10

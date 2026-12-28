@@ -30,7 +30,7 @@ haskey(Pkg.project().dependencies, "PackageCompiler") || Pkg.add(name = "Package
 using PackageCompiler
 
 const ROOTDIR = joinpath(OUT, "fvsjl")
-ENV["FVSJL_ROOT"] = ROOT
+ENV["FVSJL_LIB_VARIANTS"] = join(VARIANTS, " ")
 create_library(PKG, ROOTDIR; lib_name = "fvsjl", precompile_execution_file = joinpath(HERE, "workload.jl"), incremental = true, force = true,
                cpu_target = get(ENV, "FVSJL_CPU_TARGET", PackageCompiler.default_app_cpu_target()), include_transitive_dependencies = true)
 cp(joinpath(ROOT, "data"), joinpath(ROOTDIR, "data"); force = true)

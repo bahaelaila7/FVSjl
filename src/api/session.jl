@@ -71,9 +71,20 @@ mutable struct FvsSession
     out_new::Bool                        # it is still to be created
     icc::Int                             # ICCODE
     ask::Union{Nothing,IO}               # where the answers to the prompts come from
+    api::Union{Nothing,ApiCommon}        # what the attribute functions (attributes.jl) keep from stand to stand; nothing: they are not used
 end
-FvsSession(; variant::AbstractVariant = Southern(), faithful::Bool = true, screen::Bool = true, ask::Union{Nothing,IO} = nothing) =
-    FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, 0, 0, 0, 0, -1, 0, 0, 0, true, -1, nothing, "", true, 0, ask)
+FvsSession(; variant::AbstractVariant = Southern(), faithful::Bool = true, screen::Bool = true, ask::Union{Nothing,IO} = nothing, api::Bool = true) =
+    FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, 0, 0, 0, 0, -1, 0, 0, 0, true, -1, nothing, "", true, 0, ask,
+               api ? ApiCommon() : nothing)
+
+"The stand as the attribute functions see it."
+function api_view(ses::FvsSession)
+    ses.api === nothing && error("this session was made with api = false")
+    K = ses.run
+    (K === nothing || K.s === nothing) && return ApiView(ses.variant, ses.api)
+    s = K.s::StandState; stop = ses.fvsRtnCode == 0 ? ses.restartcode : K.run === nothing ? 0 : 100       # (ICYC = 0: fvs.f:95)
+    return ApiView(s, s.variant, ses.api, stop, stop == 5 ? (K.run::SumRun).gc : nothing)
+end
 
 "The current stand, or `nothing`."
 fvs_stand(ses::FvsSession) = ses.run === nothing ? nothing : ses.run.s
@@ -440,6 +451,8 @@ function _getstd!(ses::FvsSession)
     K.svs_nimage = npic; K.s.svs isa SVSState && (K.s.svs.nimage = npic)
     (K.date, K.time) = _now()
     s = K.s::StandState
+    a = s.control.ev_x.api
+    ses.api === nothing || (a isa ApiCommon ? (ses.api = a) : (s.control.ev_x.api = ses.api))
     m = _mrep(s); m.date = K.date; m.time = K.time
     s.control.error_code = Int32(0); K.icc = Int32(0)                       # ICCODE is not stored
     K.lists.screen = ses.screen
@@ -493,19 +506,25 @@ function _fvs!(ses::FvsSession)::Int
         K === nothing && (_rcdset!(ses, 2); return ses.fvsRtnCode)          # a restart file only: there are no keywords to read
         r = run_next!(K)
         if r === :end
-            write(K.rep, K.reader.tail); empty!(K.reader.tail)
+            write(K.rep, K.reader.tail); empty!(K.reader.tail); K.run = nothing
             fvsSetRtnCode(ses, 2); return 2                                 # STOP (initre.f:138)
         elseif r === :skipped
             fvsSetRtnCode(ses, max(2, fvsGetICCode(ses))); return ses.fvsRtnCode
         end
+        K.s.control.ev_x.api = ses.api
         run_schedule!(K)
+        ses.api === nothing || api_stop!(ses.api::ApiCommon, K.s, 7)
         fvsStopPoint(ses, 7) && return 0
     end
     (k == 0 || k == 7) && run_start!(K)
     r = K.run::SumRun
     while r.c <= r.kw.ncyc
-        r.c == r.kw.ncyc && r.part == 1 && fvsStopPoint(ses, -1)
+        if r.c == r.kw.ncyc && r.part == 1
+            ses.api === nothing || api_stop!(ses.api::ApiCommon, K.s, -1)
+            fvsStopPoint(ses, -1)
+        end
         p = sum_advance!(r)
+        (p > 0 && ses.api !== nothing) && api_stop!(ses.api::ApiCommon, K.s, p; ffe = r.kw.ffe_on, thinned = p == 3 && r.rem.tpa > 0f0)
         p < 0 && break
         p == 0 ? (r.c < r.kw.ncyc && (ses.restartcode = 0)) : fvsStopPoint(ses, p) && return 0
     end
@@ -530,7 +549,7 @@ function fvs_main(args; variant::AbstractVariant = Southern(), ask::Union{Nothin
         a == "--version" && (println(fvsGetVersion()); return 0)
         a == "--build-info" && (println(fvsGetBuildInfo()); return 0)
     end
-    ses = FvsSession(; variant = variant, ask = ask)
+    ses = FvsSession(; variant = variant, ask = ask, api = false)
     try
         if fvsSetCmdLine(ses, fvs_join_args(args)) == 0
             while fvs_step!(ses) == 0; end

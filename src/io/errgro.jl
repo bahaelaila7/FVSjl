@@ -257,7 +257,8 @@ end
 
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
     # the ICCODE update precedes errgro.f:9000 (DBSERROR / fvsSetRtnCode), so it happens even after a fatal
-    1 <= ierrn <= length(ERRGRO_SEVERITY) && rcdset!(s, ERRGRO_SEVERITY[ierrn])
+    1 <= ierrn <= length(ERRGRO_SEVERITY) && !(ierrn == 21 && s.control.error_code == 1) &&
+        rcdset!(s, ERRGRO_SEVERITY[ierrn])                                  # (FVS21: errgro.f:258 `IF (ICCODE .LT. 1) ICCODE=2`)
     _errgro_report(s, Int(ierrn), irecnt, irec1, irecrd)
     # After a fatal ERRGRO, FILClose has closed the output database (filopn.f:253 DBSCLOSE): DBSERROR finds no connection
     # and the row is lost (MEASURED FVSsn_up: the FVS09 initre.f:333 raises right after FVS38 is absent from FVS_Error).

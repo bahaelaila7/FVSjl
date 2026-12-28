@@ -60,7 +60,7 @@ Routine `k` of `LIB_CALLS`, called through the library of `variant` ("ie"), with
 printed, and FVS ends with return code 1.
 """
 function library_call(v::String, k::Int, a::Ptr{Ptr{Cvoid}})::Nothing
-    ses = _lib_session(v); name = LIB_CALLS[k][1]
+    ses = _lib_session(v); name = LIB_CALLS[k][1]; _CASE_UUID[] = true
     try
         _lib_call(ses, name, a)
     catch e
