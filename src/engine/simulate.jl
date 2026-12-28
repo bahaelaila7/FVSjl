@@ -20,6 +20,7 @@ function setup_growth!(s::StandState)
     esplt2!(s)                           # INITRE's last step (initre.f:553): the establishment points and their site data
     build_cycle_schedule!(s)             # CYCLEAT/TIMEINT → cycle-boundary year array (IY)
     mr_schedule!(s)                      # OPEXPN, OPCYCL, OPLIST and OPCSET(1) (fvs.f:154-183): the main report only
+    dbg_icyc!(s, 1)                      # fvs.f:179 ICYC=1 for CRATET, until :213
     s.control.acts.maxsp = Int32(nspecies(s.variant))
     # MISTOFF (misin.f:446 MISFLG=.FALSE.) ⇒ MISDAM loads no rating from the damage codes (misdam.f:64; FVS reads the
     # tree records after the keywords, so a MISTOFF anywhere in the stand's keyword set applies to every record).
@@ -35,6 +36,7 @@ function setup_growth!(s::StandState)
     # 645182389126144: A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF.
     (s.variant isa OregonCoast || s.variant isa Olympic) && (s.calib.organon_rvars = _organon_rvars_sitset(s, s.variant))
     mr_rdtout_place!(s)
+    rg_cratet_bare(s)
     mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
@@ -339,6 +341,7 @@ function setup_growth!(s::StandState)
     # unreset SDIDEF. AK FIA 10708179010497: resetting first gave XMAXPT 711.63 vs live 614.10 ⇒ crowns 1-3 pts high.
     sdi_max_check!(s)
     mr_orgtab!(s)                         # {oc,op}/cratet.f CALL ORGTAB
+    dbg_icyc!(s, 0)                       # fvs.f:213
     cwidth!(s)                            # fvs.f:207 CWIDTH — initial CRWDTH(I) after CRATET (IE/EM stored)
     wpbr_setup!(s)                        # fvs.f:361-362 BRSETP + BRPR, after CRATET: BRHTBC reads the dubbed ICR; inert without BRUST
     return s
@@ -1399,6 +1402,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rem.tpa > 0f0 && compute_density!(s)
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
+    dbg_any(s) && (_mrep(s).e[:rg_at] = (es_at_ba, es_at_relden, es_at_avh))           # for REGENT's trace
     cover_on && rem.tpa > 0f0 && cover_post_thin!(s.cover, s, rem.cuft, fint)
     crown_sdi = stand_sdi_reineke(s)   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
     s.density.sdiac = crown_sdi; s.density.atsdix = stand_sdimax(s); s.density.sdi_cycle = s.control.cycle

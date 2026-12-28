@@ -3102,7 +3102,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         for (ri, rec) in enumerate(r.emit)
             sp = Int(rec[1]); pt = Int(rec[2]); hh = Float32(rec[3]); wk4 = Float32(rec[4]); tpa = rec[5]
             (sp < 1 || sp > nsp || tpa <= 0.0) && continue
-            dbh = 0.1f0 + 0.001f0 * hh                    # esgent.f:56 sub-breast-height nominal DBH
+            dbh = 0.1f0                                   # estab.f:1233, :1322
             push!(book, (Float32(sp), Float32(pt), hh, dbh, Float32(tpa))); push!(bwk4, wk4)
             push!(bplot, Int32(r.emit_plot === nothing ? 0 : r.emit_plot[ri]))
             push!(bbest, r.emit_best === nothing ? false : r.emit_best[ri])
@@ -3112,7 +3112,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         # Collapsed single-record path (EM / non-emit): one WK4=STOMLT(advance) record per (species, point).
         for sp in 1:nsp
             Float32(r.tally[sp]) > 0f0 || continue
-            hh = xmin[sp] + 0.2f0; dbh = 0.1f0 + 0.001f0 * hh
+            hh = xmin[sp] + 0.2f0; dbh = 0.1f0
             for pt in 1:npt_c
                 tpa_sp = Float32(r.tally_pt[sp, pt]); tpa_sp > 0f0 || continue
                 push!(book, (Float32(sp), Float32(pt), hh, dbh, tpa_sp)); push!(bwk4, _autoes_htimlt); push!(bplot, Int32(0)); push!(bbest, false)
