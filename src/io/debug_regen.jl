@@ -1112,7 +1112,7 @@ function ws_rg_pot!(s, i, sp, d, h, ba, bal, pctred, g, cal::Bool)
     elseif sp == 21
         cal || rpt(s, _WS_9981, i, x, 1f0 - (1f0 - v) / 3f0, ((si/5f0) * (si*1.5f0 - h)/(si*1.5f0)) * 0.83f0, pctred, g)
     else
-        ws_smhtgf_trace!(s, sp, d, h, x * 100f0 / 10f0, ba, bal, g, cal)
+        ws_smhtgf_trace!(s, sp, d, h, Float32(s.trees.crown_pct[i]) / 10f0, ba, bal, g, cal)
     end
 end
 "The lines of one slot from label 2 on; `lthg`, `dglt` HTG(K) and DG(K) before, `htg` HTG(K) after, `htgrr` the increment before CON."
