@@ -78,8 +78,8 @@ _tr_br_in(s, r::String) = rpt(s, "('Entering subroutine $r: cycle = ',I2)", dbg_
 _tr_br_out(s, r::String) = rpt(s, "('Leaving subroutine $r: cycle = ',I2)", dbg_icyc(s))
 
 # SVSTART, RDPR, BRSETP and BRPR run after DISPLY and MISPRT (fvs.f:343, :357-362, :414-418): their text waits for `tr_late_release!`.
-function _tr_late(f, s, k::Symbol, x...)
-    dbg_any(s) || return f(x...)
+function _tr_late(f, s, k::Symbol, x...; on = dbg_any(s))
+    on || return f(x...)
     m = _mrep(s); out = m.out; m.out = IOBuffer()
     try
         return f(x...)
@@ -89,10 +89,10 @@ function _tr_late(f, s, k::Symbol, x...)
 end
 tr_late_release!(s, ks = (:tr_rdpr, :tr_br)) = (m = _mrep(s); for k in ks; haskey(m.e, k) && print(m.out, pop!(m.e, k)::String); end; nothing)
 
-# IBRTID of record `i`: BRCANK's id where the canker data went, 0 for the trees without (BRINIT), the tree's own for the planted (BRESTB).
+# IBRTID of record `i`: BRCANK's id where the canker data went, 0 for the trees without (BRINIT), the tree's own for new trees (BRESTB; estab.f numbers them from 10000000).
 function _tr_ibrtid(s, i::Int)::Int
-    w = s.wpbr; r = i <= length(w.slots) ? w.slots[i] : nothing
-    return r === nothing || (w.incan == 0 && s.trees.birth_age[i] == 0f0) ? 0 : i <= w.incan ? Int(w.cankid[i]) : 0
+    id = Int(s.trees.tree_id[i])
+    return id >= 10_000_000 || id in s.wpbr.cankid ? id : 0
 end
 
 # brcsta.f:105-117, :297: the cankers as BRCSTA leaves them; the trees are those of species 1, once for each host species (sic).

@@ -174,6 +174,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             _, prduf = fmcons_prburn(fs, mois; activity = Int(year) - Int(fs.harvyr) <= 5, cfim = cs)
             fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * psburn / 100f0
             cfc = canopy_bulk_density(s)
+            tr && _tr_cfim_cons(s, mois, Int(year) - Int(fs.harvyr) <= 5, psburn)
             ci = fmcfim!(s, models, mois, wind, cfc.actcbh, cs.avh, atemp)
             byram = ci.byram
         end

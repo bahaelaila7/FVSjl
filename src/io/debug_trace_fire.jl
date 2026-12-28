@@ -371,7 +371,14 @@ function _tr_pofl_eff(s, iyr::Int, fmd::Int, flame::Float32, sch::Float32, crbur
     _, _, bcrown = _pofl_fmeff(s, flame, sch, crburn, burnseas, psburn, iyr, cyclen)
     ts = _pofl_tsmoke_base(fs, mois, psburn; so = s.variant isa SouthCentralOregon, activity = iyr - Int(fs.harvyr) <= 5, fmslop = s.plot.slope,
                            fwind = fwind, depth = depth, cfim = s.control.cfim)
-    _tr_fmcons(s, mois, 0, 1, ts + bcrown * _FM_EMFACL[1])
+    _tr_fmcons(s, mois, 0, 1, ts + bcrown * _FM_EMFACL[1]); _mrep(s).e[:tr_pbrncr] = bcrown
+    return
+end
+# FMCONS before CFIM's intensity (metric fmpofl.f:179, canada/fire/bc/fmburn.f:446): PBRNCR is still the one of the last FMEFF.
+function _tr_cfim_cons(s, mois, activity::Bool, psburn::Float32)
+    dbg(s, "FMCONS") || return
+    ts = _pofl_tsmoke_base(s.fire, mois, psburn; activity, cfim = s.control.cfim)
+    _tr_fmcons(s, mois, 0, 1, ts + get(_mrep(s).e, :tr_pbrncr, 0f0)::Float32 * _FM_EMFACL[1])
     return
 end
 # fmfout.f:74, :87, :158, :279

@@ -534,6 +534,10 @@ function mpb_go!(s::StandState)
     e.nlp = length(lpidx); m.lpopdy && (e.tprob = s.density.tprob)
     m.lepi || (r.prob[icyc] = mpb_mpotpr(er.pbalpp, s.plot.relative_density, mpb_lp_ccf(s, idxlp), er.a45dbh, er.cntlp,
                                          Int(m.istdt), icyc, yr) * m.prbscl)
+    m.debug && !m.lepi && rpt(s, "(/,'ALL LPP/ACRE= ',E13.3,'; >4.5 LPP/ACRE= ',E13.3,'; AVE >4.5 DBH= ',E13.3,'; TOT BA= ',E13.3,//,'BALPP= ',E13.3," *
+                                  "'; PBALPP= ',E13.3,'; LPP-CCF= ',E13.3,'; TOT CCF= ',E13.3,'; PROB OUTBREAK= ',E13.3)", er.cntlp, er.tlp45, er.a45dbh,
+                              s.plot.basal_area, er.balpp, er.pbalpp, mpb_lp_ccf(s, idxlp), s.plot.relative_density,
+                              mpb_mpotpr(er.pbalpp, s.plot.relative_density, mpb_lp_ccf(s, idxlp), er.a45dbh, er.cntlp, Int(m.istdt), icyc, yr))      # mpotpr.f:93
     protbk = r.prob[icyc]
     ev_set4!(s, 6, protbk)
     if due || e.yr > 0
@@ -546,7 +550,7 @@ function mpb_go!(s::StandState)
     m.debug && rpt(s, "(/,'DUMP OF CONTROLING VARIABLES:',/T14,'TREES/ACRE  NUMBER OF TREE  NUMBER OF CLASSES',/,T29," *
                       "'RECORDS      ACTUAL    REQUESTED'/'LODGEPOLE:   ',F10.3,I11,2I13,/,/,'T=SIMULATION WILL GO; F=NO GO   \" ',L1,' \"')",
                    er.cntlp, e.nlp, min(e.nlp, Int(m.nclass)), m.nclass, m.go)                                       # mpbgo.f:150
-    m.go && m.lpopdy && mpb_svdg!(s)
+    m.go && (m.lpopdy || m.debug) && mpb_svdg!(s)          # mpbgo.f:164; without POPDYN only its DEBUG line matters
     return nothing
 end
 

@@ -799,7 +799,7 @@ function wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32},
     icyc = Int(s.control.cycle) + 1; x = w.com.dump = Dict{Symbol,Any}(:wk6 => zeros(Float32, 3), :htt => zeros(Float32, 7, 3), :crt => zeros(Float32, 7, 3))
     rptl(s, "ENTER BWESIT: ICYC = ", icyc)
     _wsbwe_sit!(s, w, prob, fint, ifint)
-    c = w.com; f = get!(() -> zeros(Float32, 9), x, :folnh)
+    c = w.com; e = _mrep(s).e; f = get(x, :folnh, get(e, :tr_folnh, zeros(Float32, 9))); e[:tr_folnh] = f      # FOLNH: the last one computed
     rptl(s, "IN BWESIT: WK6=", x[:wk6], zeros(Float32, MAXTRE - 3)); rptl(s, "IN BWESIT: FOLPOT=", c.folpot); rptl(s, "IN BWESIT: POFPOT=", w.pofpot)
     rptl(s, "IN BWESIT: FOLADJ=", c.foladj); rptl(s, "IN BWESIT: FOLNH=", f); rptl(s, "IN BWESIT: BWTPHA=", c.bwtpha)
     rptl(s, "IN BWESIT: HTT=", x[:htt]); rptl(s, "IN BWESIT: CRT=", x[:crt]); rptl(s, "EXIT BWESIT: ICYC = ", icyc)
@@ -934,7 +934,7 @@ function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
     end
     if w.defol_now
         db && rptl(s, "IN BWEDR: CALL BWEDEF")
-        dbg(s, "BWEDEF") && _tr_bwedef(s, w, IYRCUR)
+        dbg(s, "BWEDE") && _tr_bwedef(s, w, IYRCUR)
         for i in 1:op_find!(s, 2151)                                    # BWEDEF
             (_, idt, prm) = op_get(s, i)
             idt < IYRCUR || (idt == IYRCUR && !isempty(prm) && prm[1] > 0f0 && ibwspm[trunc(Int, prm[1])] > 6) ? op_del!(s, i) : idt == IYRCUR && op_done!(s, i, IYRCUR)

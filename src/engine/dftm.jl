@@ -1275,7 +1275,7 @@ function _dftm_stand_prob(s::StandState, d::DftmState)::Float32
         isempty(_dftm_go_records(s, idf)) && return 0f0
         if db                                                          # tmotpr.f:90
             a = mpb_lp_ccf(s, idf); b = mpb_lp_ccf(s, igf); r = p.relative_density
-            rpt(s, "(//,' SUBROUTINE TMOTPR:  ELEV     SLOPE     ASPECT    TOPO      HOST      AVCRDI    TPROB     RELDEN   RELDSP(3) RELDSP(4)'" *
+            rpt(s, "(//,' SUBROUTINE TMOTPR:  ELEV     SLOPE     ASPECT    TOPO      HOST      AVCRDI    TPROB     RELDEN   RELDSP(DF)RELDSP(GF)'" *
                    ",/,T17,10F10.4)", p.elevation, p.slope, p.aspect, d.topo, ((a + b) / r) * 100f0,
                 2f0 * sqrt((435.6f0 * (r / s.density.tprob)) / 3.141593f0), s.density.tprob, r, a, b)
         end

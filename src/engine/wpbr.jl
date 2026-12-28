@@ -720,10 +720,8 @@ function wpbr_brstar(ht_m::Real)::Float32
     lh = _wf(flog(ht))
     star = _wf(fexp(_wf(_wf(2.1717f0 + _wf(1.3633f0 * lh)) - _wf(0.13758f0 / _wf(ht * ht)))) + 0.02f0)
     if ht <= 5.0f0
-        l2 = _wf(flog(_wf(ht * ht)))
-        l3 = _wf(flog(_wf(_wf(ht * ht) * ht)))
-        l4 = _wf(flog(_wf(_wf(_wf(ht * ht) * ht) * ht)))
-        l5 = _wf(flog(_wf(_wf(_wf(_wf(ht * ht) * ht) * ht) * ht)))
+        h2 = ht * ht; h4 = h2 * h2                       # __powisf2: HT**4 = (HT**2)**2, HT**5 = HT * HT**4
+        l2 = flog(h2); l3 = flog(ht * h2); l4 = flog(h4); l5 = flog(ht * h4)
         num = _wf(_wf(_wf(_wf(0.69f0 - _wf(3.58f0 * lh)) + _wf(12.3f0 * l2)) + _wf(19.7f0 * l3)) + _wf(7.76f0 * l4))
         den = _wf(_wf(_wf(_wf(_wf(1f0 - _wf(4.59f0 * lh)) + _wf(11.53f0 * l2)) + _wf(21.03f0 * l3)) + _wf(7.7f0 * l4)) + _wf(0.3f0 * l5))
         star = _wf(star * _wf(num / den))

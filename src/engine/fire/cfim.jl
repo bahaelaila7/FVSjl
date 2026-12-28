@@ -519,6 +519,7 @@ MtoFT although FMBURN and FMPOFL go on with it as Btu/ft/min, the flame HEIGHT (
 flag (any fuel model) and the rate of spread (ft/min).
 """
 function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcbh::Integer, avh::Float32, atemp::Float32)
+    dbgr(s, "FMCFIM") && trf(s, "(' FMCFIM cycle=',i2,' iyr=',i5)", dbg_icyc(s), Int(current_cycle_year(s)))
     c = s.control.cfim; p = c.input
     mtoft = 3.28084f0; fttom = 0.3048f0
     p[6] = 600f0; p[18] = 18600f0

@@ -418,6 +418,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         cs = s.control.cfim; ci = nothing
         if cs.on
             fmcons_prburn(fs, mois; activity = Int(year) - Int(fs.harvyr) <= 5, cfim = cs)
+            tr && _tr_cfim_cons(s, mois, Int(year) - Int(fs.harvyr) <= 5, psburn)
             ci = fmcfim!(s, models, mois, Float32(swind), cf.actcbh, fire_basis ? cs.avh : s.plot.avg_height,
                          fire_basis ? cs.atemp : 70f0)
         end
