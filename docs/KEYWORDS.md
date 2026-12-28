@@ -2619,7 +2619,7 @@ The **Fire and Fuels Extension (FFE)** bolts a fire/fuels/carbon model onto the 
 - **Fire behavior & effects** — a **scheduled fire** (`SIMFIRE`) or the hypothetical **potential fire** (`POTFIRE`) is run through a **fuel model** (a standard Rothermel fire-spread model that maps the fuel bed to spread rate and intensity) at a given **fuel moisture**, wind, and temperature, yielding a **flame length**, a **scorch height** (how high the crown is heated), fuel **consumption**, and tree **mortality** (larger/thicker-barked trees survive; small and thin-barked trees are killed and become snags).
 - **Carbon** — the FFE rolls the live biomass, standing/down dead wood, forest floor, and (optionally) removed/released carbon into a per-cycle **Stand Carbon Report**.
 
-**Variant note (SN).** Several FFE keywords are **recognized but inert in the Southern (SN) variant**: `DROUGHT` (drought-year fuel effects apply only to UT/CR/LS), and `SOILHEAT` plus the family of report-only keywords (`BURNREPT`, `FUELOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `DWDVLOUT`, …) whose text tables FVSjl does not print (the equivalent data is emitted via the DBS tables). Any FFE keyword *not* handled warns at parse time, because ignoring a model keyword would silently change results.
+**Variant note (SN).** `DROUGHT` is recognized but has no effect in the Southern (SN) variant: drought-year fuel effects apply only to UT, CR and LS. The report keywords (`BURNREPT`, `FUELOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `DWDVLOUT`, `SOILHEAT`, …) do not change the projection in any variant; their tables are in the main text report (`output = :mainout`) and, where FVS has one, in the database. A keyword FFE does not know gives FVS's warning.
 
 ### Fire event & behavior
 
