@@ -215,8 +215,9 @@ function fvsSetCmdLine(ses::FvsSession, line::AbstractString)::Int
     n == 0 && return _filopn!(ses)
     i = 1
     while i < n
-        i = _findex(cmd, "--", i) + i - 1
-        i == 0 && break
+        k = _findex(cmd, "--", i)
+        k == 0 && break                                                     # cmdline.f goes on one character back; `--keywordfile= name` makes it loop for ever
+        i += k - 1
         ieq = _findex(cmd, "=", i)
         ieq == 0 && break
         ieq += i - 1
@@ -292,7 +293,7 @@ function _filopn!(ses::FvsSession)::Int
     end
     again && return 0                                                       # the run comes from the restart file
     write(ses.outfile, ""); ses.out_new = false
-    _start_run!(ses, key, stem, stem2)
+    _start_run!(ses, key, String(stem), String(stem2))
     return 0
 end
 
@@ -322,7 +323,7 @@ function _filopn_ask!(ses::FvsSession)::Int
         println(" OPEN FAILED FOR ", key); println(" A KEYWORD FILE IS REQUIRED"); _rcdset!(ses, 3); return ses.fvsRtnCode
     end
     ses.keywordfile = key; stem = first(splitext(key)); r = findlast('.', key); r === nothing || (stem = key[1:prevind(key, r)])
-    K = _start_run!(ses, key, stem, _kwd_stems(key)[2]); kr = K.reader.kr
+    K = _start_run!(ses, key, stem, String(_kwd_stems(key)[2])); kr = K.reader.kr
     kr.name = _keyfn(key); K.kwfile = key; ses.outfile = "fort.16"
     unit!(u, f) = (write(f, ""); kr.units[u] = f; push!(kr.written, f); nothing)
     for (q, u, sfx, tail) in (("TREE DATA FILE NAME", 2, "", " "), ("MAIN OUTPUT FILE NAME", 16, ".out", " "), ("TREELIST OUTPUT FILE NAME", 3, ".trl", "  "),
@@ -331,6 +332,7 @@ function _filopn_ask!(ses::FvsSession)::Int
         isempty(f) && (f = isempty(sfx) ? "" : stem * sfx)
         isempty(f) && continue
         if u == 2
+            isfile(f) || (_openable(f) && write(f, ""))                      # MYOPEN makes one that does not exist
             isfile(f) ? (kr.units[2] = f) : println(" OPEN FAILED FOR ", f)
         elseif !_openable(f)
             println(" OPEN FAILED FOR ", f)

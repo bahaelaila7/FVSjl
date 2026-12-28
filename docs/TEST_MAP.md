@@ -13,6 +13,15 @@ What the last column says:
 - **unit value from Fortran dump**: with numbers printed by the Fortran routine itself
 - **fails when the line is broken**: the source line was changed on purpose and the test failed
 
+## Command line, stop points, restart
+
+| Item | Source | Test | How it protects |
+|---|---|---|---|
+| Arguments, questions for file names, exit status, names of the output files | api/session.jl `fvsSetCmdLine`, `_filopn!`, `fvs_main` | test_cmdline.jl: command \* | compares with live |
+| Stop points 1 to 7 and -1, restart file | api/session.jl; io/summary.jl `sum_part1!` to `sum_part7!`; engine/simulate.jl `KeyRun` | test_cmdline.jl: stop \* | compares with live |
+| Pause without a file, a stand read twice, a wrong restart file | api/session.jl | test_cmdline.jl: the session | compares with the run without a stop |
+| SCREEN | io/report_screen.jl | test_cmdline.jl: run of \* | compares with live |
+
 ## Main text report (.out)
 
 | Item | Source | Test | How it protects |
