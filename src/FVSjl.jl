@@ -515,6 +515,9 @@ include("io/debug_trace_crown.jl")
 include("io/debug_trace_cuts.jl")
 include("io/debug_trace_event.jl")
 include("io/debug_trace_habtyp.jl")
+include("io/debug_regen.jl")       # its FORMATs for REGENT, ESTAB and ESUCKR
+include("io/debug_estab.jl")       # and of estb/estab.f
+include("io/debug_estab_ak.jl")    # and of ak/estab.f
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")

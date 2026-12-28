@@ -899,7 +899,8 @@ function _fortyp(s::AbstractVector{Float32}, VARACD::String, KODFOR::Int, istate
     # — county 0/coastal with a POSITIVE lat/long — outside 37-42N × 123-125W), sugar pine/incense cedar, PP/Jeffrey
     # with PP stocking < 80%, and white/red fir with true-fir stocking < 80% all become 371 CALIFORNIA MIXED CONIFER.
     # jl left this block empty ⇒ ForTyp 221/261/201/222 where FVS reports 371 (NC/SO/CA/WS).
-    tr === nothing || rptl(tr, " IN FORTYP_8: KODFOR,IRGN,ISTATE,", "ICNTY,TLAT,TLONG = ", KODFOR, irgn, istate, icnty, tlat, tlong)
+    tr === nothing || rptl(tr, " IN FORTYP_8: KODFOR,IRGN,ISTATE,", "ICNTY,TLAT,TLONG = ",
+                          VARACD == "SN" ? KODFOR : Int(get(_mrep(tr).e, :kodfor, KODFOR)), irgn, istate, icnty, tlat, tlong)
     if istate == 6 || irgn == 5
         if !(icnty in (0, 15, 23, 41, 45, 55, 81, 85, 87, 97))                  # N. CA counties
             ift == 201 && (ift = Int32(371))                                    # DOUGLAS-FIR NOT ALONG N. CA COAST

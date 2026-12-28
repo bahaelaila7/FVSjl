@@ -711,7 +711,7 @@ into the survivor (comprs.f:665-667/958) — then SPESRT and the FINDAG dub of m
 OPADD activity-250 entry (escprs.f:95, :107-112) go to the main report; `rank` = its place among the activities of the cycle: before ESUCKR (115),
 in it (116, after the SPROUT cards), after the TALLY (118) or in ESTAB ahead of the PLANT cards (119).
 """
-function escprs!(s::StandState, itrgt::Int; rank::Int = 118)
+function escprs!(s::StandState, itrgt::Int; rank::Int = 118, debug::Bool = false)
     compress!(s, itrgt, 0.5; wk2 = true)
     spesrt_reorder!(s.trees)
     findag_dub_missing!(s)                                   # escprs.f:73-90
@@ -719,6 +719,7 @@ function escprs!(s::StandState, itrgt::Int; rank::Int = 118)
     rpt_on(s) && (mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s)); mr_ifst!(s))
     kdt = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1
     op_add!(s, kdt, 250, kdt, (itrgt, 0.5f0); rank)          # escprs.f:107-112
+    debug && rpt_on(s) && ffmt(_rgt(s), _ESCPRS_10, s.trees.n > 0 ? s.trees.n + 1 : nspecies(s.variant) + 1, itrgt, kdt)      # unit JOREGT; I as the last DO loop left it
     return nothing
 end
 

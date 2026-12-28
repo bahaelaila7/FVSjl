@@ -13,10 +13,8 @@
 # added here as later chunks need them (thinning, fire, econ, ...).
 # =============================================================================
 
-# Variant-AGNOSTIC no-ops: keywords inert in EVERY variant — pure I/O / echo / debug /
-# report control, plus report-table requests (no `.sum` effect anywhere; they request a
-# C6 DBS/.out table FVSjl doesn't emit yet). Acting on these is a reporting chunk, not a
-# simulation change. Variant-SPECIFIC no-op determinations live with each variant (see
+# Variant-AGNOSTIC no-ops for the PROJECTION: keywords that change no growth or `.sum` value in any variant — I/O, echo, debug and
+# report control, and requests for a report table. What they do to the reports is done where the report is written (src/io). Variant-SPECIFIC no-op determinations live with each variant (see
 # `variant_noop_keywords`) so they get re-verified per variant — the MANAGED bug (a real SN
 # growth effect once mislabeled inert) is why that split matters.
 const KNOWN_NOOP = Set([
@@ -3349,6 +3347,10 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 rpt_keydmp(s, kr, r); errgro!(s, 4); continue
             end
             isp = _spdecd_field(s, r, 2)
+            tr = dbg(s, "ESIN")
+            tr && rptl(s, string(_metric_estab(s.variant) ? " " : "", "IS,NSP(1,1),MAXSP,JOSTND,IRECNT,KEYWRDARRAY,KARD= "),
+                       isp === nothing ? -999 : isp, string(first(s.species.alpha[1], 2), "1 "), nspecies(s.variant), 16, kr.record_count,
+                       rpad(r.name, 8), r.values, r.fields)
             isp === nothing && (s.control.lsprut = false; continue)
             issp = coef_col(s.coef, :is_sprouting)
             _sprouter(sp) = 1 <= sp <= length(issp) && issp[sp] == 1f0
@@ -3356,6 +3358,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 rpt_keydmp(s, kr, _spdecd_card(s, r, 2, isp)); errgro!(s, 4)      # esin.f:703-705
                 s.control.lsprut = false; continue
             end
+            tr && rptl(s, _metric_estab(s.variant) ? " IS= " : "IS= ", isp)
             v = r.values
             smul = r.present[3] ? v[3] : 1f0; hmul = r.present[4] ? v[4] : 1f0
             dmin = r.present[5] ? v[5] : 0f0; dmax = r.present[6] ? v[6] : met ? 999f0 * CM_TO_IN : 999f0

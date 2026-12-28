@@ -196,6 +196,7 @@ ORGANON dgdriv attenuation (_organon_cor_attenuate!) turns it into the per-cycle
 function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s                     # regent.f:414 IF(IFINTH.EQ.0) GOTO 95
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 5f0
@@ -215,12 +216,16 @@ function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             relht = h / avh
             s.control.growth_ihtg < 2 && (h = h - t.ht_growth[i])
             (d >= 5f0 || h < 0.01f0) && continue
-            edh = oc_smhtgf(sp, d, h, cr, ba, bal, si, relht)    # ·RHCON(1)
+            edh = oc_smhtgf(sp, d, h, cr, ba, bal, si, relht)
+            tr && (ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, edh, true); rpt(s, _EDHRH, i, sp, edh * _rhcon(s, sp), _rhcon(s, sp)))
+            edh *= _rhcon(s, sp)
             t.ht_growth[i] < 0.001f0 && continue
             pr = t.tpa[i]
             term = t.ht_growth[i] * scale3
+            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, term; dbh = saved_dbh[i])
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, n) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx

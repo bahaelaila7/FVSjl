@@ -188,7 +188,7 @@ function _ppe_trial(f, P::PpeRun, t::PpeStand; labels = nothing, selected = noth
     selected === nothing ? ev_unset4!(s, 9) : ev_set4!(s, 9, selected)
     s.svs = nothing; s.control.svs_on = false
     l.hook = (st, ph) -> begin
-        ph == 0 && (m.out = ppo(P); return)
+        ph == 0 && (m.sec = nothing; m.out = ppo(P); dbg_evmon_open!(st, 1); return)     # DEBUG text of a trial: as it comes
         f(st, ph)
         (ph == 2 && l.proj === nothing) && throw(_PpeTrialEnd())
         return
@@ -215,6 +215,7 @@ end
 # EVMON (1,2) once more, with SELECTED = 0 (hvthn1.f)
 function _ppe_evmon1!(s)
     yr = Int(current_cycle_year(s)); fc = Int(s.control.cycle) + 1
+    dbg_evmon_open!(s, 1)
     _ev_load_g1!(s, fc, yr); _ppe_ev_run!(s, fc, yr)
     return
 end

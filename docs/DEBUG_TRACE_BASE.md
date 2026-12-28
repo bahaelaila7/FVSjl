@@ -24,16 +24,16 @@ blister rust (BRIN) and mistletoe (MISIN).
 |---|---|---|---|---|---|
 | MAIN | base/fvs.f | 6 | 6 | test, all variants | |
 | TREGRO, GRINCR, GRADD | base/, canada/bc/grincr.f; name TREGRO | 64 | 64 | test, all variants; SETSITE in IE SN | GRINCR's SETSITE table of BC (F8.0) is not compared |
-| CRATET | 23 files | 191 | 191 | test, all variants (KT by hand) | |
-| SMHTRG | kt/smhtrg.f; caller CRATET | 4 | 4 | not compared | |
+| CRATET | 23 files | 191 | 191 | test, all variants | |
+| SMHTRG | kt/smhtrg.f; caller CRATET | 4 | 4 | by hand, KT | |
 | HTONT | canada/on/htont.f | 1 | 1 | by hand, the calls of CRATET | the calls of HTGF are with HTGF |
 | DENSE, PTBAL | base/, metric/base, vbase/ | 17 | 17 | test, all variants | |
-| SDICAL, SDICLS, CCCLS, RDCLS, RDCLS2, RDSLTR | vbase/sdical.f | 28 | 28 | test; RDCLS2 and RDSLTR past their first line only in NE | |
+| SDICAL, SDICLS, CCCLS, RDCLS, RDCLS2, RDSLTR | vbase/sdical.f | 28 | 28 | test, all variants; CCCLS, RDCLS, RDCLS2 and RDSLTR in IE SN | |
 | SDICHK, FORTYP, STKVAL | base/, metric/base, vbase/ | 28 | 28 | test, all variants | |
 | CWIDTH | base/, metric/base | 18 | 18 | test, all variants; FIXCW not compared | |
 | CROWN, DUBSCR | 24 + 17 files | 294 | 293 | test, all variants | canada/on/crown.f 9030: its format has a REAL for an INTEGER, live stops there |
 | BADIST | cr/badist.f; caller CROWN | 4 | 4 | test, CR | |
-| MORTS | 21 files | 627 | 627 | test, all variants; FIXMORT in IE AK | EM: live stops (undefined REAL), compared up to there |
+| MORTS | 21 files | 627 | 627 | test, all variants; FIXMORT in IE AK | EM, OP: live stops (undefined REAL), compared up to there |
 | VARMRT, BMTMRT, TTMRT, UTMRT, NWCMRT, SCOMRT | 9 + 5 files | 225 | 225 | test, by the stand each variant has | |
 | SEAMRT | ak/seamrt.f | 16 | 16 | test, AK | |
 | MSBMRT | base/msbmrt.f; caller MORTS | 8 | 8 | test, IE SN | |
@@ -79,4 +79,7 @@ The programs FVS<v>_up trap undefined REAL values; one built without that goes o
 
 The programs FVS<v>_up stop with SIGSEGV at an ALSOTRY card (evtact.f:116), so the text of a stand with several activity groups was compared with
 FVSppe, the landscape program of 2014, which has that fault repaired. It writes one line more, "IN EVMON: PPEATV=", and so does FVSjl in a landscape run.
+The two runs differ in IEVACT(IALNK,4:5), places in an activity store of 2000 there and 4000 today, and in stands whose event has alternatives that split the stand:
+live writes EVMON's lines for each branch as it tries it, FVSjl once for the branch it keeps (60 of 1972 lines). LREG(1) of an event whose condition is undefined (IRC=1) is a leftover value; live's
+is the last one of any stand, FVSjl's the last one of the same stand (3 lines in each run).
 In a run of single stands OPSAME adds the labels of a group it drops to the group it keeps; FVSjl does that for the text only.

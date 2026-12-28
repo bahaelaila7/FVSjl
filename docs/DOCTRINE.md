@@ -98,8 +98,7 @@ Do NOT read the live sweep DB while a sweep writes it.
 
 ## 12. Scope
 Port EVERY column / subsystem bit-exact, including report-only and cosmetic output. This includes FVS's main text report (`.out`), which
-is in scope for certification. It is not written yet, except for the carbon, cover and root disease tables that
-`run_keyfile(...; output = :out)` returns; it is planned in phase 4 ([ROADMAP.md](ROADMAP.md)).
+is in scope for certification: `run_keyfile(...; output = :mainout)` returns it, and `test_report.jl` compares it with live FVS line by line.
 When the roadmap order is clear, don't stop-and-ask — proceed and validate. The
 off-switch is the user's call.
 

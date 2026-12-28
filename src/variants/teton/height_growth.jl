@@ -109,8 +109,14 @@ function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Flo
             htg = fexp(con + 0.62144f0 * flog(t.diam_growth[i])) + 0.4809f0
             htg < 0.1f0 && (htg = 0.1f0)
             return _tt_htg_tail(ctl, sp, h, htg, scale, cur_year, mis_hg_mult(s, i))
-        elseif sp == 4 || sp == 11 || sp == 12 || sp == 13 || sp == 16
-            return 0f0                                   # PM/UJ/RM/BI/MC: height from REGENT
+        elseif sp == 13 || sp == 16
+            # BI/MC, tt/htgf.f:447-585: REGENT replaces it below its 99-inch limit
+            d < 1.5f0 && return 0f0
+            htg, top = _mcbi_htg_core(sp == 16 ? 20 : 21, p.sp_site_index[sp], h, p.avg_height, Float32(t.crown_pct[i]))
+            top && (htg = _tt_htg_tail(ctl, sp, h, htg, scale, cur_year))     # :463-465 scales here and again at label 201
+            return _tt_htg_tail(ctl, sp, h, htg, scale, cur_year, mis_hg_mult(s, i))
+        elseif sp == 4 || sp == 11 || sp == 12
+            return 0f0                                   # PM/UJ/RM: height from REGENT
         elseif sp == 15 || sp == 18
             # NC/OH: htgf CASE(15,18) = CR GENGYM IMODTY=4 (RM-32 spruce-fir) even-aged/uneven-aged height.
             # DBH<0.5 | HT≤4.5 → small (regent, HTG stays 0). ADJUST=0.78+0.0023·SITEAR; reuse _cr_htg_tree.
@@ -137,7 +143,7 @@ function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Flo
             # unreachable: 10, 4/11/12/13/16, 15/18 above and _tt_default_ht cover all 18 TT species
             error("TT height_growth!: species index $sp outside 1:18")
         end
-        d < 1.5f0 && return 0f0                      # small tree → REGENT (chunk 6); HTG stays 0
+        d < (sp == 14 ? 1.0f0 : 1.5f0) && return 0f0   # tt/htgf.f:284-303; small tree → REGENT (chunk 6); HTG stays 0
         # SBB coefficient row
         iicr = trunc(Int, Float32(t.crown_pct[i]) / 10f0 + 0.5f0); iicr > 9 && (iicr = 9)
         keycr = iicr <= 2 ? 1 : (iicr <= 7 ? 2 : 3)

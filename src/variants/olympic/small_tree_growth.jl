@@ -81,7 +81,8 @@ end
 function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0f0)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     cw = clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # CLGMULT WK4; nothing ⇒ 1
     avh = (5.0f0 / fint) * p.avg_height + ((fint - 5.0f0) / fint) * p.at_avg_ht   # vwc/smhgdg.f:250 (ATAVH precedes COMCUP's DENSE)
     org_ran = length(c.op_hgro) == n && length(c.op_iorg) >= n
@@ -89,6 +90,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
     scale2 = htg_period(s.variant) / fint   # SCALE2 = YR/FNT (YR=5)
     dgmx = OP_REG_DGMAX * scale
     sizcap = s.control.sp_size_cap
+    tr && op_rg_growth!(s, fint, cw, org_ran)
     @inbounds for i in 1:n
         t.tpa[i] <= 0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
@@ -141,6 +143,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
         end
         t.diam_growth[i] = wc_dgbnd(ispc, t.dbh[i], t.diam_growth[i], sizcap[ispc, 1], sizcap[ispc, 3])   # regent.f:471 DGBND
     end
+    tr && (rpt(s, _RG_9995, dbg_icyc(s)); oc_rg_start!(s); oc_rg_list!(s, c.op_iorg))
     return s
 end
 

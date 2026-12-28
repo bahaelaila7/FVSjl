@@ -38,6 +38,7 @@ What the last column says:
 | DELOTAB 1 to 4 | io/main_report.jl `_table_off` | test_report.jl: keys~ie_delotab1-4, ie_delotaball | compares with live; fails when the line is broken |
 | Regeneration, structure, climate tables | io/report_tables.jl | test_report.jl; test_whole_runs.jl | compares with live |
 | Fire tables, soil heating | io/report_fire.jl | test_report.jl: keys~ie_ffe_cards and the FFE families; test_whole_runs.jl: \*-fi | compares with live |
+| Soil heating model (FOFEM): temperatures, ignition, input limits and messages | engine/fire/fofem.jl | unit/test_fofem.jl | compares with FVS's own C source, called directly |
 | Mistletoe tables | io/report_mistletoe.jl | test_report.jl; test_whole_runs.jl: ie_m_ms | compares with live |
 | ECON tables; status of PLANTCST for a planting within a cycle | io/report_econ.jl; engine/econ_calc.jl | test_report.jl: keys~sn_econ_pl, sn_econ_pl_nt1, sn_econ_pl_nt2 | compares with live |
 | COVER tables; COVER without the shrub table | engine/cover.jl | test_report.jl: \*_cover, keys~ie_nocovout, ie_noshbout; test_kwmethods.jl: ie_cov\*, ie_cvn\* | compares with live |

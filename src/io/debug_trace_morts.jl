@@ -491,7 +491,7 @@ function dbg_on_adj!(s, wk2, n::Int, fint::Float32, banew::Float32, a::Float32, 
 end
 
 # ---- canada/bc/morts.f ----
-const _BC_9000 = "(' IN MORTS, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  DBH INCREMENT=',F7.4,',  RELDBH=',F7.4,',  BA=',F7.2,',  INIT PROB=',F9.3/', TREES DYING=',F9.3,'  RES PROB=',F9.3,',  VOL LOST=',F9.3)"
+const _BC_MORTS_9000 = "(' IN MORTS, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  DBH INCREMENT=',F7.4,',  RELDBH=',F7.4,',  BA=',F7.2,',  INIT PROB=',F9.3/', TREES DYING=',F9.3,'  RES PROB=',F9.3,',  VOL LOST=',F9.3)"
 function dbg_bc_head!(s, bamax::Float32, sdimax::Float32)
     dbg_sdical!(s, 0)
     dbg(s, "MORTS") && rptl(s, " IN MORTS CYCLE= ", dbg_icyc(s), "  BAMAX= ", bamax, "  SDIMAX= ", sdimax)
@@ -500,7 +500,7 @@ end
 function dbg_bc_tree!(s, rows, i, sp, d, g, reld, ba, pr, wki, cap, fint)
     sc = s.control.sp_size_cap; dbg_row!(s, rows, i)
     cap && rptl(s, " SIZE CAP RESTRICTION IMPOSED, ", "I,ISPC,D,P,SIZCAP 1-3,WKI = ", i, sp, d, pr, sc[sp, 1], sc[sp, 2], sc[sp, 3], max(wki, pr * sc[sp, 2] * fint / 10f0))
-    rpt(s, _BC_9000, i, sp, d, g, reld, ba, pr, wki, pr - wki, wki * s.trees.cuft_vol[i] / fint)
+    rpt(s, _BC_MORTS_9000, i, sp, d, g, reld, ba, pr, wki, pr - wki, wki * s.trees.cuft_vol[i] / fint)
     return
 end
 function dbg_bc_rows!(s, rows, b5)

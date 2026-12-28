@@ -129,7 +129,7 @@ function dbg_cratet_heights!(s, h::Vector{Float32}, ondens)
             end
             each && for i in recs; isnan(h[i]) || _dbg_dub!(s, i, h[i], ax, bx, ondens); end
             if v isa OregonCoast || v isa Olympic                                                 # op/cratet.f:761
-                k4 = count(i -> !isnan(h[i]) && t.norm_ht[i] == 0, recs)          # K4 leaves out the broken tops; q = _org_knt(s, :kntoht, sp)
+                k4 = count(i -> !isnan(h[i]) && t.norm_ht[i] == 0, recs); q = _org_knt(s, :kntoht, sp)     # K4 leaves out the broken tops
                 ip = findfirst(==(sp), _mrep(s).e[:iref]); k2 = k4 + q
                 rptl(s, " ISPC,IPTR,K4,KNTOHT,KNT2= ", sp, ip, k4, q, k2)
             end
