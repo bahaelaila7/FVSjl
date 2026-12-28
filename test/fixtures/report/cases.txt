@@ -436,3 +436,6 @@ ie_firecalc2 ie report/keys/ie_firecalc2.key stands.db tiered/ie/stands.db
 bc_essf bc report/keys/bc_essf.key bc_essf.db report/bc_essf.db
 bm_fixrank bm report/keys/bm_fixrank.key stands.db tiered/bm/stands.db
 ec_fixrank ec report/keys/ec_fixrank.key stands.db tiered/ec/stands.db
+ie_cards4 ie report/keys/ie_cards4.key stands.db tiered/ie/stands.db
+ie_then ie report/keys/ie_then.key stands.db tiered/ie/stands.db
+bm_bamax bm report/keys/bm_bamax.key stands.db tiered/bm/stands.db

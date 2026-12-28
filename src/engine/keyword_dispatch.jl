@@ -13,10 +13,8 @@
 # added here as later chunks need them (thinning, fire, econ, ...).
 # =============================================================================
 
-# Variant-AGNOSTIC no-ops: keywords inert in EVERY variant — pure I/O / echo / debug /
-# report control, plus report-table requests (no `.sum` effect anywhere; they request a
-# C6 DBS/.out table FVSjl doesn't emit yet). Acting on these is a reporting chunk, not a
-# simulation change. Variant-SPECIFIC no-op determinations live with each variant (see
+# Variant-AGNOSTIC no-ops for the PROJECTION: keywords that change no growth or `.sum` value in any variant — I/O, echo, debug and
+# report control, and requests for a report table. What they do to the reports is done where the report is written (src/io). Variant-SPECIFIC no-op determinations live with each variant (see
 # `variant_noop_keywords`) so they get re-verified per variant — the MANAGED bug (a real SN
 # growth effect once mislabeled inert) is why that split matters.
 const KNOWN_NOOP = Set([

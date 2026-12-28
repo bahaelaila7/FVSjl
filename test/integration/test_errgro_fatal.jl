@@ -19,6 +19,7 @@
 #   sn_t2999       sn_t3001d: dead records share the MAXTRE room; sn_p501: a 501st plot (MAXPLT = 500)
 #   sn_t3001d/p501 sn_t3000d: the 3000th record is dead (the check after a stored dead record)
 #   sn_fm15a/b     FVS04 at projection time (fmgfmv.f:130, FUELMODL 15 = an undefined fuel model): no .sum / FVS_Summary
+#   sn_fm15c       the same with SNAGSUM: the fatal year keeps its FVS_SnagSum row
 #   sn_rtrich      for the stand, the per-cycle tables up to the fatal FMMAIN year (FMSSUM's year included when the fatal is
 #                  FMPOFL's), no later stand; sn_fmfire: SIMFIRE in the fatal year ⇒ FMBURN's FMFINT raises it, before FMSSUM
 #                  (both with CANFPROF: FMPOCR's FVS_CanProfile has the fatal year after an FMPOFL fatal, not after FMBURN's)
@@ -63,7 +64,7 @@ for l in eachline(joinpath(_EGF_DIR, "tables.sha256"))
 end
 
 @testset "fatal ERRGRO stops the run vs FVS{v}_up" begin
-    @test length(_EGF_CASES) == 43
+    @test length(_EGF_CASES) == 44
     d = mktempdir()
     for c in _EGF_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))
