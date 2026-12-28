@@ -428,6 +428,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
                       _pofl_fmcfir(s, models, mois, f, swind, wmult, cf.cbd, cf.actcbh, dpmod; fmois = fmois)
         if ci !== nothing                              # FMCANC replaces FMCFIR's crown fire; no torching / crowning index
             cfir = (; fmcanc(cf.cbd, ci.canburn, ci.ros, fwind, mois[1, 1]; fuel = cs.input[25], tcload = Float32(cf.tcload))..., oinit = -1f0, oact = -1f0)
+            tr && _tr_fmcanc(s, fmois, cf.cbd, cfir)
             rfin = cfir.rfinal                         # set whatever CBD is
         end
         (!east && cf.cbd > 0f0) && (rfin = cfir.rfinal)

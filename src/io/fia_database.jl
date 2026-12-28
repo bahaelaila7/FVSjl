@@ -747,6 +747,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         code = lstrip(code, ' ')
         if lfoto && !isempty(rstrip(code, ' '))
             fkod = fmphotocode(ref, code)
+            dbg_any(s) && _tr_fmphotocode(s, ref, fkod, fmphoto_squeeze(code))
             fkod != -1 ? (p.ffe_fuel_photo = Float32[ref, fkod]) : rcdset!(s, 2)   # fmphotocode.f:647-651 RCDSET 2
         end
     end

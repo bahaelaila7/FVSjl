@@ -379,14 +379,110 @@ function _tr_fmfout(s, iyr::Int, flame::Float32, fmd::Int, ifire::Int, cftmp::Ab
 end
 const _TR_JROUT = 93                                                     # GETLUN: JOSCRT, the scratch file of GENRPT
 
+# fmsalv.f:79, once a cycle (FVSjl's CUTS may run twice). Its FMSVL2 calls come after DEBUG = .FALSE. (:105).
+function _tr_fmsalv(s)
+    e = _mrep(s).e; ic = Int(s.control.cycle) + 1; get(e, :tr_salvcyc, 0)::Int == ic && return
+    e[:tr_salvcyc] = ic; dbg(s, "FMSALV", ic) && rptl(s, " ENTERING FMSALV-ICYC= ", ic)
+    return
+end
+# canada/fire/bc/fmcanc.f:64, :139-145 (its last line has FMCFIR's name); a canopy that does not ignite returns at once
+function _tr_fmcanc(s, fmois::Int, cbd::Float32, r)
+    dbgr(s, "FMCANC") || return
+    trf(s, "(' ENTERING FMCANC CYCLE=',I3,' FMOIS=',I2,' CBD=',F7.3)", dbg_icyc(s), fmois, cbd); r.cftype == "SURFACE" && return
+    trl(s, "CAC = ", r.cac); trl(s, "CROSA = ", r.crosa); trl(s, "CRBURN = ", r.crburn)
+    trf(s, "(' FMCFIR FMOIS=',I2,' CFTMP=',A,' RFINAL=',F13.3)", fmois, rpad(r.cftype, 8), r.rfinal)
+    return
+end
+# fmphotocode.f:346, :643, :749
+function _tr_fmphotocode(s, ref::Integer, code::Integer, txt::AbstractString)
+    dbg(s, "FMPHOTOCODE") || return
+    rpt(s, "(' ENTERING FMPHOTOCODE CYCLE = ',I2)", dbg_icyc(s))
+    rpt(s, "(' IN FMPHOTOCODE, FOTOREF=',I4,' FOTOCODE=',I4,' CFOTOCODE=',A)", ref, code, rpad(txt, 13))
+    return
+end
+# HTDEAD of the snags and PROB of the trees (after a fire FMPROB is less) when FMMAIN runs
+function _tr_tbm_extra(s, live)
+    fs = s.fire; pre = fs.prob_prefire; burnt = Int(fs.burnyr) >= Int(current_cycle_year(s)) && length(pre) >= length(live)
+    return (Float32[h for h in fs.snags.height], burnt ? Float32[pre[i] for i in eachindex(live)] : Float32[x[4] for x in live])
+end
+# fmevmon.f:451-870 (FMEVTBM, the TREEBIO function), a second pass over what `_ev_treebio` reads. The volume of a removed snag comes from
+# FMSVL2 with this DEBUG.
+function _tr_fmevtbm(s, istand::Int, ityp::Int, ipart::Int, J::Int, xld::Float32, xhd::Float32, xlh::Float32, xhh::Float32, rval::Float32)
+    dbg(s, "FMEVMON") || return
+    ex = s.control.ev_x; fm = ex.fm; tb = fm.tbm; v2t = coef_col(s.coef, :v2t); v2(sp) = v2t[Int(sp)] / 2000f0; ic = dbg_icyc(s)
+    tr = ex.trem; icr = tr === nothing ? 0 : Int(tr.cyc) + 1; ns = length(fm.snags)
+    rpt(s, "(' ENTERING FMEVMON CYC = ',I2,' LFMON= ',L2,' NSNAG=',I4,' ICYCRM= ',I2)", ic, true, ns, icr)
+    args(r) = rptl(s, " RVAL,ISTAND,ITYP,IPART,JX,XLDBH,XHDBH,XLHT,XHHT,IRC= ", r, istand, ityp, ipart, J, xld, xhd, xlh, xhh, 0)
+    args(0f0)
+    stm = 0f0; tot = 0f0; bh = 0f0; bs = 0f0; vol1 = 0f0
+    for (sp, d, _, dh, hh, vh, ds, hs, vs) in fm.snags
+        tot = tot + 0.005454154f0 * d * d * (dh + ds)
+        (_ev_in_species(s, J, Int(sp)) && ds + dh > 0f0 && d >= xld && d < xhd) || continue
+        h = 0f0; f = 0f0
+        hh >= xlh && hh < xhh && dh > 0f0 && (bh = bh + 0.005454154f0 * d * d * dh; h = vh * dh)
+        hs >= xlh && hs < xhh && ds > 0f0 && (bs = bs + 0.005454154f0 * d * d * ds; f = vs * ds)
+        vol1 = vol1 + f + h; stm = stm + (f + h) * v2(sp)
+    end
+    tsba = bs + bh; crn = tot > 0f0 ? tb.sngcrn * tsba / tot : tb.sngcrn
+    rptl(s, " ICYC,TOTDEAD,SNGCRN, TOTSBA,TOTBA=  ", ic, stm + crn, crn, tsba, tot)
+    sv = ex.salv; nsv = sv === nothing ? 0 : length(sv.sp); srm = 0f0; svol = 0f0
+    rptl(s, " NSNAGSALV= ", nsv)
+    if istand >= 0 && ityp != 0
+        for i in 1:nsv
+            sp = Int(sv.sp[i]); hd = sv.hd[i]; g = i <= ns ? fm.snags[i] : nothing
+            rptl(s, " I,fmevmon-XD,HTD,HTDEAD,HTIHSALV,=", i, sv.dbh[i], hd, i <= ns ? tb.htdead[i] : 0f0, sv.hh[i])
+            (_ev_in_species(s, J, sp) && sv.dbh[i] >= xld && sv.dbh[i] < xhd && sv.hh[i] >= xlh && sv.hh[i] < xhh && sv.spa1[i] + sv.spa2[i] > 0f0) || continue
+            xh = 0f0; xs = 0f0
+            sv.spa1[i] > 0f0 && (_tr_fmsvol(s, sp, sv.dbh[i], hd, sv.hh[i]; out = _mrep(s).out); xh = sv.spa1[i] * sv.vh[i])
+            sv.spa2[i] > 0f0 && (_tr_fmsvol(s, sp, sv.dbh[i], hd, sv.hs[i]; out = _mrep(s).out); xs = sv.spa2[i] * sv.vs[i])
+            srm = srm + (xs + xh) * v2(sp); svol = svol + xs + xh
+            rpt(s, "(' FMEVMON-SALVAGE:I=',I5,'DENIH,HTIH,XD,XS=',4F10.3,' DENIS,HTIS,XH=',3F10.3/T18,'V2T=',F6.3,' SNGSRM=',F10.4,' SALVSPA(I,1,2)= ',2F10.3)",
+                i, g === nothing ? 0f0 : g[4], g === nothing ? 0f0 : g[5], sv.dbh[i], xs, g === nothing ? 0f0 : g[7], g === nothing ? 0f0 : g[8], xh, v2(sp), srm, sv.spa1[i], sv.spa2[i])
+        end
+    end
+    rptl(s, "SNGSTM,SNGSRM,SNGVOL1,SNGSALVOL= ", stm, srm, vol1, svol)
+    lrem = 0f0; lslv = 0f0; crm = 0f0; lcrn = 0f0; fol = 0f0; on = tr !== nothing && icr == ic
+    live(i) = i <= length(tb.live) ? tb.live[i] : ntuple(_ -> 0f0, 11)
+    prob(i) = i <= length(tb.prob) ? tb.prob[i] : 0f0
+    sel(sp, d, h) = _ev_in_species(s, J, Int(sp)) && d >= xld && d < xhd && h >= xlh && h < xhh
+    lrt = tr !== nothing
+    if on && istand >= 0 && ityp >= 0
+        for (i, (sp, d, h, pst, vt, pcr, c...)) in enumerate(tr.all)
+            sel(sp, d, h) || continue
+            fmp = live(i)[4]; pr = prob(i)                                # the tree that now has the number I
+            rpt(s, "(' FMEVMON(LIVE): I=',I5,' FMPROB=',F10.3,' PROB=',F10.3,' ISP=',I3,' D,H,VT=',3F10.3)", i, fmp, pr, Int(live(i)[1]), d, h, vt)
+            lrem = lrem + pst * vt * v2(sp)
+            rptl(s, " I,PREMST(I),FMPROB(I),PROB(I)= ", i, pst, fmp, pr); rptl(s, " I,ISPC,LREMT,LIVSRM,LIVSLV= ", i, Int(sp), lrt, lrem, lslv)
+            for cw in c; crm = crm + cw * _FM_P2T * pcr; end
+            rptl(s, " I,ISPC,LREMT,LIVCRM,LIVCRN= ", i, Int(sp), lrt, crm, lcrn)
+        end
+    end
+    if istand != 0 && ityp >= 0
+        for (i, (sp, d, h, fmp, vt, c...)) in enumerate(tb.live)
+            sel(sp, d, h) || continue
+            pr = prob(i); pst = on && i <= length(tr.all) ? tr.all[i][4] : 0f0
+            rpt(s, "(' FMEVMON(LIVE): I=',I5,' FMPROB=',F10.3,' PROB=',F10.3,' ISP=',I3,' D,H,VT=',3F10.3)", i, fmp, pr, Int(sp), d, h, vt)
+            lslv = lslv + fmp * vt * v2(sp)
+            rptl(s, " I,PREMST(I),FMPROB(I),PROB(I)= ", i, pst, fmp, pr); rptl(s, " I,ISPC,LREMT,LIVSRM,LIVSLV= ", i, Int(sp), lrt, lrem, lslv)
+            for cw in c; lcrn = lcrn + cw * _FM_P2T * fmp; end
+            fol = fol + c[1] * _FM_P2T * fmp
+            rptl(s, " I,ISPC,LREMT,LIVCRM,LIVCRN,TOTFOL= ", i, Int(sp), lrt, crm, lcrn, fol)
+        end
+    end
+    rptl(s, " LIVSRM, LIVSLV, LIVCRN LVCRNRMFOL= ", lrem, lslv, lcrn, 0f0)
+    args(rval)
+    rptl(s, " ITRN,SNGSRM,SNGCRN,LIVSRM,LIVCRM= ", length(tb.live), srm, crn, lrem, crm)
+    return
+end
+
 # ── FMSVOL ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 # FMSVOL/FMSVL2's line (fire/base/fmsvol.f:160; BC's own copy has no VOL2HT). `xht` = the height the bole ends at (LTKIL), nothing
 # for a whole tree. LCONE stays .FALSE.: the volume routines set it only where the volume is a cone.
-function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; merch::Bool = false)
+function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; merch::Bool = false, out::IO = _tr_out(s))
     v = s.variant
     if v isa BritishColumbia
         vn = xht === nothing ? ffe_west_nocut(s, sp, d, h)[merch ? 2 : 1] : ffe_west_snag_vol_at(s, sp, d, h, xht; merch = merch)
-        return trf(s, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3)", sp, d, h, false, vn)
+        return (ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3)", sp, d, h, false, vn); nothing)
     end
     x = 0.005454154f0 * h
     if v isa Union{Southern,CentralStates,LakeStates,Northeast}
@@ -407,7 +503,8 @@ function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float
     else
         vol = 0f0; vn = 0f0
     end
-    return trf(s, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3,' VOL2HT=',F10.3)", sp, d, h, false, vn, vol)
+    ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3,' VOL2HT=',F10.3)", sp, d, h, false, vn, vol)
+    return
 end
 
 # ── FMMAIN ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -517,7 +614,17 @@ function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
     d = dbgr(c, "FMPOFL")
     d && trf(c, "(' ENTERING FMPOFL CYCLE = ',I2,' IYR=',I5,' FMD=',I4)", dbg_icyc(c), iyr, _tr_fmd(c, iyr))
     r = fmpofl_report(c, iyr; cyclen = per, fire_basis = burnt)
-    return r
+    r === nothing && return
+    dbo = mr_dbonly(c, "POTFIRDB")                                       # DBSKODE 0: the report goes to the database only
+    if dbg(c, "FMMOIS") && dbg_icyc(c) == 1                              # the conditions: for the database (:282), then the report (:325)
+        for _ in 1:(dbo ? 2 : 4); _tr_fmmois(c); end
+    end
+    if d && !dbo
+        fs = c.fire; sm, lg = (burnt && fs.fire_smlg[1] >= 0f0) ? fs.fire_smlg : _small_large_fuel(fs)
+        trf(c, "(' FMPOFL SPEC: ',2I5,2F10.3,F6.1,F5.1,8(1X,I3))", iyr, Int(c.control.ev_x.hab_kodtyp), lg, sm, fs.percov, r.surf_sev,
+            ((k <= 4 ? (r.fmod[k], Int(r.fwt[k])) : (0, 0)) for k in 1:r.nfmods)...)
+    end
+    return
 end
 _tr_fmd(c, iyr::Int) = (m = tr_sub(x -> tr_mute(() -> select_fuel_models(x, fuel_moisture(1, x.variant); fire_basis = Int(x.fire.burnyr) == iyr, year = iyr, shrub_phase = 1), x), c);
                         isempty(m) ? 0 : Int(m[1][1]))

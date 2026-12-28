@@ -219,6 +219,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                 cf2.cbd > 0f0 && (s.control.ev_x.rfinal = cr.rfinal)
                 if ci !== nothing                                       # FMCANC (canada fmburn.f:533) replaces the crown fire;
                     cr = fmcanc(cf2.cbd, ci.canburn, ci.ros, fwind, mois[1, 1])   # a surface fire keeps FMCFIR's FIRTYPE
+                    tr && _tr_fmcanc(s, 1, cf2.cbd, cr)
                     crb, fire_type = cr.crburn, cr.cftype
                     fire_type == "SURFACE" || (fir_type = fire_type)
                     s.control.ev_x.rfinal = cr.rfinal                   # set in every branch of FMCANC, CBD ≤ 0 included

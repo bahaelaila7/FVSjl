@@ -4037,6 +4037,7 @@ function _fuelfoto!(s::StandState, rec::KeywordRecord)
     code = rec.present[2] ? Int(round(Float32(rec.values[2]), RoundNearestTiesAway)) : -1
     code < 1 && (code = -1)
     (ref > 0 && code > 0 && !haskey(_PHOTO, (ref, code))) && (code = -1)      # the per-reference CASE(n) `IF (NINT(PRMS(2)) .GT. max)` tests
+    (ref != -1 && code != -1 && dbg_any(s)) && _tr_fmphotocode(s, ref, code, _PHOTO_CODES[ref][2][code])
     rpt_on(s) && xe(s, :fmin, 4810, rec.name, ref, rpad(ref == -1 ? "UNKNOWN" : _PHOTOREF[ref], 40), code,
                     rpad(ref != -1 && code != -1 ? _PHOTO_CODES[ref][2][code] : "UNKNOWN", 13))
     if ref != -1 && code != -1

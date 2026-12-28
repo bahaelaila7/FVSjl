@@ -1111,11 +1111,12 @@ function _fmsalv!(s::StandState)::Bool
               ffe_east_snag_vol_at(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], soft ? sn.htcur_soft[i] : sn.htcur[i]) :
               _snag_bole_tons(s, i; soft = soft) / (v2t[sn.sp[i]] / 2000f0)    # FMSALV: FMSVOL(I,HTIS)/(I,HTIH)
     # FMSALV's salvage snag list (fmsalv.f:85-95: NSNAGSALV, SPSSALV/DBHSSALV/HARDSALV, SALVSPA = 0) for SALVVOL
-    evs = :SALVVOL in s.control.ev_x.uses
+    evs = :SALVVOL in s.control.ev_x.uses || :TREEBIO in s.control.ev_x.uses
     if evs
         ns = length(sn.sp)
         s.control.ev_x.salv = (sp = Int32[sn.sp[i] for i in 1:ns], dbh = Float32[sn.dbh[i] for i in 1:ns],
                                hard = Bool[_snag_hard_flag(s, i, yr) for i in 1:ns], hh = Float32[sn.htcur[i] for i in 1:ns],
+                               hd = Float32[sn.height[i] for i in 1:ns], hs = Float32[sn.htcur_soft[i] for i in 1:ns],
                                spa1 = zeros(Float32, ns), spa2 = zeros(Float32, ns),
                                vh = zeros(Float32, ns), vs = zeros(Float32, ns))
     end
