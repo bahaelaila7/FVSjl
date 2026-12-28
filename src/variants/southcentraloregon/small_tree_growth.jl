@@ -199,7 +199,8 @@ end
 
 function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Float32 = 10.0f0)
     p, t, c = s.plot, s.trees, s.calib
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     sd = s.coef.species
     # AVH = the COMMON AVHT40 of the last DENSE (cycle start: CRATET's IND at cycle 0, gradd.f:186's after)
     avh = p.avg_height; ba = p.basal_area; dgsd = s.control.dg_sd
@@ -210,6 +211,7 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
     pctred = SO_RG_AB[1] + xden*(SO_RG_AB[2] + xden*(SO_RG_AB[3] + xden*(SO_RG_AB[4] +
              xden*(SO_RG_AB[5] + xden*SO_RG_AB[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9982, avh, relden, xden, pctred)
     nbf = ppe_regt_pol(s, avh, SO_RG_AB, relden)          # PPE NBDENEFF, so/regent.f:399 (2014)
     trip = stash !== nothing && !isempty(stash.dgU)
     yr_now = current_cycle_year(s)                         # so/regent.f MULTS(3/6, IY(ICYC))
@@ -234,7 +236,7 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
         vigor > 1f0 && (vigor = 1f0)
         sp == 11 && (vigor = 1f0 - (1f0 - vigor)/3f0)      # WJ: cut knock-down by 2/3
         # --- POTHTG → HTGR ---
-        local htgr::Float32
+        local htgr::Float32; pothtg = 0f0
         if sp == 24                                        # AS: Sheppard aspen (findag effective age)
             sitage, _, _, _ = so_findag(24, ifor, h, si_raw)
             relsi = (si_c - slo) / (shi - slo); rsimod = 0.5f0 * (1f0 + relsi)
@@ -276,6 +278,8 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
             # TRIPLE fills only later ⇒ FVS reads that slot's current contents: 0 if never used, else what TREDEL left
             # (t.stale_icr) — the same quirk as bm/regent.f (MEASURED FVSso_g16 15184869010497 2020 WB K=416: ICR 0).
             icrk = l == 0 ? icr : Float32(t.stale_icr[n + 2i - 2 + l])
+            tr && so_rg_tree!(s, i, l == 0 ? i : n + 2i - 2 + l, sp, d, h, false, false, pothtg, htgr0, con, xrhgro, xrdgro, fnt, zzran, lthg, dglt, htg,
+                              s.density.point_ccf[Int(t.plot_id[i])], avh)
             dbhk, dg = _so_regent_dg(s, sp, ifor, d, h, htg, icrk, si_raw, bkpt, scale, scale2, dgmx, dglt, xrdgro, i, icr)
             if l == 0
                 t.ht_growth[i] = htg; t.diam_growth[i] = dg
@@ -287,7 +291,9 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
                 stash.is_small[i] = true
             end
         end
+        tr && rw_end!(s, i)
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -300,6 +306,7 @@ trapped to [0.0821, 12.1825] else 1. HCOR = ln(CORNEW) → htg_cor_init (dgdriv.
 function so_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s
     ba = c.cratet_ba; relden = c.cratet_relden
@@ -307,6 +314,7 @@ function so_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     x = avh * (relden / 100f0); x > 300f0 && (x = 300f0)
     pctred = SO_RG_AB[1] + x*(SO_RG_AB[2] + x*(SO_RG_AB[3] + x*(SO_RG_AB[4] + x*(SO_RG_AB[5] + x*SO_RG_AB[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9989, avh, relden, x, pctred)
     @inbounds for sp in 1:size(isct, 1)
         i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = Int(isct[sp, 2])
@@ -339,11 +347,16 @@ function so_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                 pct = so_pct_slot27(t, min(t.n, length(c.cratet_pct)), c.cratet_pct)
                 pothtg = so_smhtgf(sp, saved_dbh[i], h, icr, 10f0, 1; si = si_raw, ba = ba, pct = pct, avh = avh)
                 edh = (sp == 9 || sp == 27) ? pothtg * rhcon : pothtg * pctred * vigor * rhcon
+                tr && smhtgf_trace!(s, s.variant, sp, pothtg, 10f0; h = h, cr1 = icr, avh = avh)
             end
-            hg = t.ht_growth[i]; hg < 0.001f0 && continue
+            hg = t.ht_growth[i]
+            tr && rpt(s, "('IN REGENT X,VIGOR,FINT,EDH = ',4F10.4)", xv, vigor, s.control.growth_fint > 0f0 ? s.control.growth_fint : 10f0, edh)
+            hg < 0.001f0 && continue
+            tr && rw_cal!(s, i, sp, h, 0f0, edh, hg * scale3)
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx
@@ -391,6 +404,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
     nbf = ppe_regt_pol(s, avht, SO_RG_AB, ccf)            # PPE NBDENEFF, so/regent.f:399 (2014)
     ifor = Int(p.forest_idx); dgsd = s.control.dg_sd
     yr_now = current_cycle_year(s)
+    tr = dbg(s, "REGENT"); tr && (rg_head(s, s.variant, 0f0, 0f0); rpt(s, _RW_9982, avht, ccf, xden, pctred))
     newidx = sort(collect((nstart + 1):t.n); by = i -> (Int(t.species[i]), i))   # esgent.f:49 SPESRT → IND1
     @inbounds for i in newidx
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -413,7 +427,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
         si_c = si_raw; si_c > shi && (si_c = shi); si_c <= slo && (si_c = slo + 0.5f0)
         regyr = (sp == 9 || sp == 27) ? 5f0 : 10f0
         scale = fnt / regyr
-        local htg::Float32
+        local htg::Float32; pothtg = htgr0 = con = zzran = 0f0
         if lskiph
             htg = 0f0
         else
@@ -445,11 +459,14 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
                     (zzran <= 0.5f0 && zzran >= -2.0f0) && break
                 end
             end
+            htgr0 = htgr
             htgr = (htgr + zzran*0.1f0) * xrhgro * scale * nbf
             htg = htgr; htg < 0.1f0 && (htg = 0.1f0)             # XWT=0 under LESTB (:394)
             cap = s.control.sp_size_cap[sp, 4]
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
         end
+        tr && so_rg_tree!(s, i, i, sp, d, h, true, lskiph, pothtg, htgr0, con, active_multiplier(s.control, :regh, sp, yr_now), active_multiplier(s.control, :regd, sp, yr_now), fnt, zzran,
+                          0f0, 0f0, htg, pccf, avh_pre)
         # label 5: DBH (BKPT 3", WJ 99")
         bkpt = sp == 11 ? 99f0 : 3f0
         if d < bkpt
@@ -485,7 +502,9 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
             dgk = dg_bound(nothing, nothing, sp, dbhk, dgk, s.control.sp_size_cap)   # DGBND(ISPC,DBH(K),DG(K))
             t.dbh[i] = dbhk; t.diam_growth[i] = dgk
         end
+        t.ht_growth[i] = htg; tr && rw_end!(s, i)
         esgent_finish!(t, i, htg, _SO_ES_HHTMAX[sp])
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end

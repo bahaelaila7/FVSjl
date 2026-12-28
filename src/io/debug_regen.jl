@@ -447,11 +447,11 @@ function _smhtgf_si(s, sp::Int)::Float32
     s.variant isa SouthCentralOregon && sp == 11 && (si > 75f0 && (si = 75f0); si <= 5f0 && (si = 5.5f0))
     return si
 end
-function smhtgf_trace!(s, ::SouthCentralOregon, sp, hht, dtime; h::Float32 = 0f0, cr1::Float32 = 0f0)
+function smhtgf_trace!(s, ::SouthCentralOregon, sp, hht, dtime; h::Float32 = 0f0, cr1::Float32 = 0f0, avh::Float32 = s.plot.avg_height)
     if sp == 7 || sp == 16
         rptl(s, " HHT= ", hht); rptl(s, " HHT= ", hht)                      # so/smhtgf.f:128-129, unit 16
     elseif sp == 9
-        si = s.plot.sp_site_index[sp]; avh = s.plot.avg_height
+        si = s.plot.sp_site_index[sp]
         rel = min(avh <= 0f0 ? 1f0 : h / avh, 1.05f0); cr = cr1 / 100f0
         smh = 1.016605f0 * (1f0 - fexp(-4.26558f0 * cr)) * fexp(2.54119f0 * (fpow(rel, 0.250537f0) - 1f0))
         rpt(s, "(' DEBUG-SMHTGF--9900--',3F10.4, 2F6.1,F7.4)", 5f0 * (2.2227f0 + 0.4314f0 * si) / (29f0 - 0.05f0 * si), smh, hht, si, cr, rel)
@@ -1013,4 +1013,73 @@ function op_rg_growth!(s, fint, cw, org_ran::Bool)
                     cw === nothing ? 1f0 : cw[i], active_multiplier(s.control, :regh, sp, yr), active_multiplier(s.control, :regd, sp, yr), t.ht_growth[i], t.diam_growth[i], _rg_peek_zz(s), t.height[i];
                     org = org_ran && c.op_iorg[i] == 1)
     end
+end
+
+# so/regent.f
+const _SO_HTT1 = Dict(1 => (4.8898f0, 4.8898f0, 4.8898f0, 4.8898f0, 4.8898f0, 4.8898f0, 4.7886f0), 2 => ntuple(_ -> 5.0176f0, 7),          # so/blkdat.f HTT1(ISPC,1..7)
+    3 => (5.0796f0, 5.0796f0, 5.0796f0, 5.1560f0, 5.1560f0, 5.1560f0, 5.0594f0), 4 => (4.7835f0, 4.7835f0, 4.7835f0, 4.9516f0, 4.9516f0, 4.9516f0, 4.9516f0),
+    5 => ntuple(_ -> 4.8901f0, 7), 6 => (4.5214f0, 4.5214f0, 4.5214f0, 4.7459f0, 4.7459f0, 4.7459f0, 4.7459f0), 7 => (4.6409f0, 4.6409f0, 4.6900f0, 4.6900f0, 4.6900f0, 4.6900f0, 4.6312f0),
+    8 => ntuple(_ -> 5.2149f0, 7), 10 => (4.6267f0, 4.6267f0, 4.7790f0, 4.7790f0, 4.7790f0, 4.7790f0, 4.5112f0), 13 => (5.1088f0, 5.1088f0, 5.1088f0, 5.0964f0, 5.0964f0, 5.0964f0, 5.0146f0))
+"The lines of one slot; `pot` SMHTGF's result, `htgr0` HTGR before ZZRAN, `lthg`, `dglt` HTG(K) and DG(K) before, `htg` HTG(K) after, `avh` AVH as SMHTGF finds it."
+function so_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pot, htgr0, con, xrhgro, xrdgro, fnt, zz, lthg, dglt, htg, pccf, avh)
+    t = s.trees; c = s.calib; sd = s.coef.species; sj = s.plot.sp_site_index[sp]; icr = Int(t.crown_pct[i]); jcr = trunc(Int, Float32(icr) / 10f0)
+    scale = fnt / (sp == 9 || sp == 27 ? 5f0 : 10f0); scale2 = 10f0 / fnt; dgmx = sp == 16 ? fnt * 0.2f0 : SO_RG_DGMAX[sp] * scale
+    if !lskiph
+        if sp == 24
+            lestb || (rptl(s, "IN REGENT, CALLING FINDAG I= ", i); dbg_findag(s, s.variant, i, sp, d, 0f0, h))
+        else
+            smhtgf_trace!(s, s.variant, sp, pot, 10f0; h = h, cr1 = Float32(icr), avh = avh)
+            rptl(s, "SMHTGF-ICYC,ISPC,H,CR,TEMT,POTHTG= "); rptl(s, dbg_icyc(s), sp, h, Float32(icr), 10f0, pot)
+            v = _rg_vigor(icr); rpt(s, _RW_9983, Float32(icr) / 100f0, sp == 11 ? 1f0 - (1f0 - v) / 3f0 : v, htgr0, con)
+        end
+        rpt(s, _RW_9984, htgr0, zz, xrhgro, scale)
+        xwt = d <= SO_RG_XMIN[sp] || lestb ? 0f0 : (d - SO_RG_XMIN[sp]) / (SO_RG_XMAX[sp] - SO_RG_XMIN[sp])
+        rpt(s, _RW_9985, xwt, (htgr0 + zz * 0.1f0) * xrhgro * scale, lthg, i, k)
+    end
+    hk = h + htg
+    (d >= (sp == 11 ? 99f0 : 3f0) || hk <= 4.5f0) && return
+    lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); crk = Float32(_rg_icr(s, i, k)); hw = sp in SO_RG_HARDWOOD; bark = so_bratio(sd, sp, d)
+    if sp == 10
+        dk = (hk - 8.31485f0 + 0.59200f0 * 7f0) / 3.03659f0; dkk = (h - 8.31485f0 + 0.59200f0 * 7f0) / 3.03659f0
+    elseif sp == 11
+        dk = max((hk - 4.5f0) * 10f0 / (sj - 4.5f0), 0.1f0); dkk = h < 4.5f0 ? d : max((h - 4.5f0) * 10f0 / (sj - 4.5f0), 0.1f0)
+    elseif sp == 16
+        tp = clamp(pccf, 25f0, 300f0); f(l) = 0.000231f0*l*crk - 0.00005f0*l*tp + 0.001711f0*crk + 0.17023f0*l + 0.3f0
+        dkk = f(h - 4.5f0); dk = f(hk - 4.5f0)
+        rptl(s, "I,ISPC,H,CR,TPCCF,DKK= ", i, sp, h, crk, tp, dkk); rptl(s, "SMDGF CALL PARMS- ,I,ISPC,HK,CR,         PCCF(IPCCF),DKK= ", i, sp, hk, crk, pccf, dk)
+    elseif hw
+        dkk = _so_wc_dia(sp, h); dkk < 0f0 && (dkk = d); dk = _so_wc_dia(sp, hk); dk < dkk && (dk = dkk + 0.01f0)
+        rptl(s, "I,ISPC,DBH,H,HK,DK,DKK,CRCODE,DDUM=      ", i, sp, t.dbh[i], h, hk, dk, dkk, crk / 10f0, lestb || s.plot.managed == 1 ? 1f0 : 0f0)
+    else
+        if haskey(_SO_HTT2_SP, sp)
+            jcr = clamp(jcr, 1, 7); bx = so_htt2(sp, jcr); ax = ib == 1 ? _SO_HTT1[sp == 32 ? 3 : sp == 12 ? 4 : sp][jcr] : c.ht_dbh_aa[sp]
+            dk = bx / (flog(hk - 4.5f0) - ax) - 1f0; dkk = h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0
+        else; ax, bx, dk, dkk = wyk_dk_dkk(s, sp, d, h, hk)
+        end
+        rpt(s, "('IN REGENT 9986 FORMAT AX,BX,ISPC,JCR,HK',' BARK,XRDGRO,DK,DKK= '/T12, F10.3,2X,F10.3,2X,I5,2X,I7,5F10.3)", ax, bx, sp, jcr, hk, bark, xrdgro, dk, dkk)
+    end
+    if !(sp == 11 || sp == 16 || sp == 24) && (!lh || ib == 1)
+        fi = Int(s.plot.forest_idx); dk = so_htdbh_dbh(fi, sp, hk); dkk = h <= 4.5f0 ? d : so_htdbh_dbh(fi, sp, h); rw_inv!(s, sp, h, hk, dk, dkk)
+    end
+    lestb && return
+    h < 4.5f0 && (dkk = d)
+    rptl(s, "BARK,XRDGRO= ", bark, xrdgro)
+    ib2(g) = sqrt(fpow(d * bark, 2f0) + g * (2f0 * bark * d + g) * scale2) - bark * d
+    if sp == 9 || sp == 27
+        xd = d <= 1.5f0 ? 0f0 : d >= 3f0 ? 1f0 : (d - 1.5f0) / 1.5f0
+        g = max((dk - dkk) * bark * xrdgro, 0f0); dds = g * (2f0 * bark * d + g) * scale2; g = max(ib2(g), 0f0); dg = g * (1f0 - xd) + dglt * xd
+        rptl(s, "XDWT,D,DDS,DG(K),DK,DKK,DGSM= "); rptl(s, xd, d, dds, dg, dk, dkk, g)
+        d + dg < SO_RG_DIAM[sp] && (dg = SO_RG_DIAM[sp] - d)
+        rptl(s, "K,D,DBH,DG,DK,DKK,DGSM,XDWT="); rptl(s, k, d, d, dg, dk, dkk, g, xd)
+        return
+    end
+    if dk < 0f0 || dkk < 0f0; dg = htg * 0.2f0 * bark * xrdgro; dk = d + dg
+    else dg = (dk - dkk) * bark * xrdgro
+    end
+    hw || return rptl(s, "K,DK,DKK,DG= ", k, dk, dkk, dg)
+    rptl(s, "K,DK,DKK,DG,BARK,XRDGRO= ", k, dk, dkk, dg, bark, xrdgro)
+    lh && ib == 0 && (dg = 0.1f0 * htg * xrdgro)
+    dg < 0f0 && (dg = 0.1f0)
+    rptl(s, "HARDWOOD EQU DG(K),DGMX,LHTDRG= "); rptl(s, ib2(min(dg, dgmx)), dgmx, lh)
+    return
 end
