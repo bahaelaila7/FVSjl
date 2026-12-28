@@ -88,7 +88,11 @@ SCRIPTS = {
     # as rFVS's fvsCutNow: the share of each record in wk6, then a THINPRSC with the cut code -1
     "cut_now": ["cmd --keywordfile={v}_m.key", "stop 2 2000", "settree wk6 const 0", "settree wk6 const 0.5 3 0", "addact 2000 227 1 -1", "stop 3 2000", *LOOK,
                 "stop 1 -1", "settree wk6 const 0", "settree wk6 const 1.5 4 1", "settree wk6 const -0.5 4 2", "settree wk6 const 0.3 4 3", "addact 2005 227 0.2 -1",
-                "addact 2010 227 0.2 -1", "stop 3 -1", *LOOK, "stop 6 -1", *LOOK, "finish", "summary"]}
+                "addact 2010 227 0.2 -1", "stop 3 -1", *LOOK, "stop 6 -1", *LOOK, "finish", "summary"],
+    # the -1 stays in force for the thinnings that follow in the same cycle: from below, by diameter class, from above
+    "cut_then": ["cmd --keywordfile={v}_m.key", "stop 2 1990", "settree wk6 const 0", "settree wk6 const 0.5 3 0", "addact 1990 227 1 -1",
+                 "addact 1990 223 200 1 0 999 0 999", "stop 3 1990", *LOOK, "stop 2 2000", "settree wk6 const 0", "settree wk6 const 0.2 3 0", "addact 2000 227 1 -1",
+                 "addact 2000 228 8 12 0.5 0 0 0", "addact 2000 224 150 1 0 999 0 999", "stop 3 2000", *LOOK, "finish", "summary"]}
 CASES = [(v, s) for v in SITE for s in SCRIPTS]
 
 

@@ -105,7 +105,6 @@ Different:
 | Name and action strings | Padded in place with blanks, past the end of a shorter string; a C caller with string literals crashes | Not written to | A fault of FVS ([FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "the API writes into the caller's strings") |
 | `wk6`, get | What the last routine left in the work array | What the caller has set for this cycle's cuts, else 0 | FVSjl has no such shared array |
 | `wk6`, set | At any time, overwritten by the next routine that uses it | Kept at stop points 1 and 2, where `fvsCutNow` needs it; ignored at others | The same |
-| Cut code -1 (`fvsCutNow`) and then another thinning in the same cycle | The -1 also changes the amounts of the second thinning | It counts for its own THINPRSC only | A fault of FVS, found by reading (vbase/cuts.f:314, 1201) |
 | An activity with fewer parameters than its keyword has | Uses what is left in memory for the others | Uses 0 | Not defined in FVS. Give all parameters |
 | `fvsCloseFile` | Closes a unit | Does nothing: files are open only while FVSjl writes to them | FVSjl has no Fortran units |
 | Version and build information | The Fortran build | FVSjl | |
