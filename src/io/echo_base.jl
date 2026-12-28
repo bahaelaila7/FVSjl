@@ -714,8 +714,9 @@ end
 function rpt_lbdset(s)
     k = s.control; k.lbsets || return
     told(j) = j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
-    k.stand_labels === nothing || return told(count(g -> g === nothing || isempty(g), k.ag_groups))        # an SPLABEL card: LENSLS ≥ 0
-    set = String[]; j = 0
+    j = count(g -> g === nothing || isempty(g), k.ag_groups)             # LENAGL ≤ 0 (lbdset.f:58-65)
+    k.stand_labels === nothing || return told(j)                         # an SPLABEL card: LENSLS ≥ 0
+    set = String[]
     for g in k.ag_groups                                                 # LENAGL/AGLSET of every activity group
         g === nothing && continue
         add = [x for x in g if !(x in set)]
