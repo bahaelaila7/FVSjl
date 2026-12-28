@@ -110,7 +110,7 @@ function common_of(K::KeyRun, code::Int)::FvsCommon
     end
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, true); setval!(c, :LOAD, true)
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
-    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s); _w_site_constants!(c, s, v))
+    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v))
     return c
 end
 
@@ -142,6 +142,7 @@ function _w_strings!(c::FvsCommon, K::KeyRun)
     setval!(c, :NSPGRP, length(x.sp_groups))
     a = [x.dbs_in_file, x.dbs_out_file, _keyfn(K.kwfile)]
     for (i, f) in enumerate((:DSNIN, :DSNOUT, :KEYFNAME)); setstr!(c, f, a[i]); c[:LENSTRINGS][i] = min(length(a[i]), size(c[f], 1)); end
+    for sp in 1:nspecies(s.variant); setstr!(c, :VEQNNC, invref_voleq(s, sp), sp); setstr!(c, :VEQNNB, _invref_bf_voleq(s, sp), sp); end
     id = K.col === nothing ? x.dbs_caseid : K.col.dbo.caseid
     setstr!(c, :CASEID, id)
     return
@@ -202,9 +203,14 @@ end
 # The density as the last DENSE before the stop point left it, and the values GRINCR keeps of the stand before and after CUTS.
 function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; m = _mrep(s); n = Int(s.trees.n); d = s
+    code >= 5 && _rst_copy!(c[:WK2], s.trees.mort_pa, n)
+    if code == 6                                    # DENSE after UPDATE: FVSjl has the points' density of before
+        d = deepcopy(s); d.control.ev_x.mrep = nothing; compute_density!(d); dt = d.trees; dd = d.density
+        for (f, a) in ((:PCT, dt.crown_ratio), (:PTBALT, dd.point_bal)); _rst_copy!(c[f], a, n); end
+        for (f, a) in ((:PTBAA, dd.point_ba), (:PCCF, dd.point_ccf), (:PTPA, dd.point_tpa)); _rst_copy!(c[f], a); end
+    end
     if code == 5                                    # between MORTS and UPDATE: PROB is still what the cycle began with, WK2 is what dies
-        g = (K.run::SumRun).gc::GrowCycle; t = s.trees; nl = g.nlive; p = c[:PROB]; w = c[:WK2]
-        _rst_copy!(w, t.mort_pa, n)
+        g = (K.run::SumRun).gc::GrowCycle; t = s.trees; nl = g.nlive; p = c[:PROB]
         parent(i) = n != 3nl || i <= nl ? i : (i - nl + 1) >> 1
         for i in 1:n
             q = t.tpa[i] + t.mort_pa[i]
@@ -223,18 +229,31 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     end
     setval!(c, :BA, stand_ba(d)); setval!(c, :RMSQD, stand_qmd(d)); setval!(c, :RELDEN, stand_ccf(d)); setval!(c, :TPROB, stand_tprob(d))
     setval!(c, :AVH, _mr_avh(d, _mr_ind(d))); setval!(c, :DR016, _ev_dr016(d, val(c, :TPROB))); _rst_copy!(c[:RELDSP], _ev_reldsp(d))
+    # the stand on each point: the basal area of its larger trees, all and by species (dense.f:209-214)
+    if haskey(c, :BAAA)
+        a = c[:BAAA]; o = c[:OVER]; dt = d.trees; pi = s.plot.pi; gr = s.plot.gross_space; lim = haskey(c, :REGNBK) ? val(c, :REGNBK) : 3f0
+        for i in _ind1_order(d)
+            q = dt.dbh[i]; ip = Int(dt.plot_id[i]); (q >= lim && 1 <= ip <= length(a)) || continue
+            b = 0.005454154f0 * (q * q * dt.tpa[i]); a[ip] += b * pi / gr; o[dt.species[i], ip] += b * pi / gr
+        end
+    end
     now = (val(c, :RMSQD), val(c, :TPROB), val(c, :BA), val(c, :AVH), val(c, :RELDEN))
     bef = m.before; aft = code in (3, 4) ? now : m.ontrem > 0f0 ? m.after : m.before
     for (f, y) in zip((:ORMSQD, :OLDTPA, :OLDBA, :OLDAVH, :RELDM1), bef); setval!(c, f, y); end
     for (f, y) in zip((:ATAVD, :ATTPA, :ATBA, :ATAVH, :ATCCF), aft); setval!(c, f, y); end
     # SDICAL, SDICLS before and after CUTS
     x = stand_sdimax(d); setval!(c, :BTSDIX, x); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
-    (a, b) = _sdicls(d, d.trees.tpa, 0, 0f0, 999f0); r = (K.run::SumRun).row; gs = s.plot.gross_space
+    if code == 6 && K.run.gc isa GrowCycle          # what CUTS left: PDBH and PROB of before growth
+        nl = min(K.run.gc.nlive, length(K.run.gc.old_tpa)); d.trees.n = nl; copyto!(d.trees.dbh, 1, s.trees.prev_dbh, 1, nl); copyto!(d.trees.tpa, 1, K.run.gc.old_tpa, 1, nl)
+        species_sort!(d)
+    end
+    (a, b) = _sdicls(d, d.trees.tpa, 0, 0f0, 999f0); r = (K.run::SumRun).row; gs = s.plot.gross_space; q = K.run.s2b
     if code in (1, 2) || r === nothing; setval!(c, :SDIBC, a); setval!(c, :SDIBC2, b)
     else                                            # the stand before CUTS is gone: the values of the summary row, which are rounded
-        setval!(c, :SDIBC, m.ontrem > 0f0 ? Float32(r.sdi) * gs : a); setval!(c, :SDIBC2, m.ontrem > 0f0 ? Float32(r.sdi) * gs : b)
+        (e, f) = m.ontrem <= 0f0 ? (a, b) : q !== nothing ? (q.sdi, q.sdi2) : (Float32(r.sdi) * gs, Float32(r.sdi) * gs)
+        setval!(c, :SDIBC, e); setval!(c, :SDIBC2, f)
     end
-    code in (3, 4, 5) && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
+    code >= 3 && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
     for f in (:PMSDIL, :PMSDIU); y = val(c, f); y > 1f0 && setval!(c, f, y / 100f0); end                  # sdical.f
     setval!(c, :ICL6, 1)
     x = s.control; setval!(c, :LTRIP, val(c, :ICYC) <= x.icl4 && n <= c.layout.par[:MAXTRE] ÷ 3 && !x.no_tripling)               # grincr.f:77
@@ -243,6 +262,12 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     phi = val(c, :BJPHI); th = val(c, :BJTHET); q = c[:BJRHO]
     q[1] = (1f0 - phi * th) * (phi - th) / (1f0 + th * (th - 2f0 * phi))
     for i in 2:40; q[i] = q[i-1] * phi; end
+    # COR and HCOR on their way to their goals (dgdriv.f:186-205): FVSjl has the COR DGF used, FVS the one for the next cycle
+    k = s.calib; el = ic < 1 ? 0 : iy[ic+(code >= 5)] - iy[1]; g = c[:WCI]; cor = c[:COR]; dh = c[:DIFH]
+    for i in 1:min(length(g), length(k.htg_cor_init))
+        dh[i] = k.htg_cor_init[i] - g[i]
+        el > 0 && k.dg_cor_present[i] && (cor[i] = g[i] + fexp(-0.02773f0 * el) * g[i])
+    end
     fill!(c[:FU], 1.271f0); fill!(c[:FM], -0.14228f0); fill!(c[:FL], -1.549f0)                             # dgdriv.f, LSTART
     return
 end
@@ -251,9 +276,11 @@ end
 const _RST_DIST = (:OACC, :OMORT, :ONTCUR, :OCVCUR, :OMCCUR, :OBFCUR, :ONTREM, :OCVREM, :OMCREM, :OBFREM, :ONTRES, :OSCCUR, :OSCREM)
 const _RST_COMP = (:ct => :OSPCT, :cv => :OSPCV, :bv => :OSPBV, :mc => :OSPMC, :sc => :OSPSC, :mo => :OSPMO, :ac => :OSPAC, :tt => :OSPTT, :tv => :OSPTV,
                    :br => :OSPBR, :mr => :OSPMR, :sr => :OSPSR, :rt => :OSPRT)
-function _w_dist!(c::FvsCommon, s::StandState)
+function _w_dist!(c::FvsCommon, s::StandState, code::Int)
     m = _mrep(s); d = s.control.ev_x.dist
     for (k, f) in enumerate(_RST_DIST); copyto!(c[f], 1, d, 7k - 6, 7); end
+    code >= 3 && m.ontrem <= 0f0 && for f in (:ONTREM, :OCVREM, :OMCREM, :OSCREM, :OBFREM); fill!(c[f], 0f0); end     # CUTS began anew
+    haskey(c, :ITRNRM) && setval!(c, :ITRNRM, min(length(s.control.cut_log), c.layout.par[:MAXTRE]))
     for (k, f) in _RST_COMP
         x = get(m.comp, k, _NO_COMP); g = Symbol(:I, f)
         for i in 1:4; c[f][i] = x[i][1]; setstr!(c, g, x[i][2], i); end
