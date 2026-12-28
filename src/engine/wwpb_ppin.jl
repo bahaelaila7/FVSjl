@@ -226,8 +226,9 @@ _wwpb_ispfll(::Klamath) = Int32[3, 2, 3, 3, 2, 3, 2, 2, 3, 2, 2]
 _wwpb_ispfll(::Union{InlandEmpire,Kootenai}) = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2]
 _wwpb_ispfll(::SouthCentralOregon) = Int32[2, 2, 3, 3, 2, 3, 2, 3, 3, 2, 3, 3, 3, 3, 3, 2, 3, 3, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2]
 _wwpb_ispfll(::WestCascades) = Int32[3, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 2, 2, 2]
-_wwpb_ispfll(::AbstractVariant) = nothing
-"Was a landscape program with the pine beetle ever made for the variant (FVSppbmp, FVSppcap, FVSppcrp, FVSppncp, FVSppnip, FVSppsop, FVSppwcp)?"
+# The other variants with a lodgepole, ponderosa or sugar pine: data/insect_hosts.csv
+_wwpb_ispfll(v::AbstractVariant) = (h = insect_hosts(v); h === nothing || isempty(h.ispfll) ? nothing : h.ispfll)
+"Does the pine beetle model run in the variant? FVS had landscape programs with it for BM, CA, CR, IE, NC, SO and WC (FVSppbmp, FVSppcap, FVSppcrp, FVSppnip, ...)."
 wwpb_ppe_linked(v::AbstractVariant) = _wwpb_ispfll(v) !== nothing
 
 # BMINIT (bminit.f:57-206). Float32 arithmetic in Fortran statement order.

@@ -90,8 +90,7 @@ end
     @test r.bmc == read(joinpath(PPE_BM, "bmin", "b2.bmc"), String)
 end
 
-# A stand file has no place for what an outbreak needs: the hosts (BMPARM), its start (DISPERSE) and the stand's area. BMIN is therefore FVS11 in an
-# ordinary run, and the beetle runs in one stand as a landscape of one: a master file with AREALOCS, BMPPIN and one ADDSTAND.
+# The beetle in one stand as a landscape of one: a master file with AREALOCS, BMPPIN and one ADDSTAND.
 @testset "beetle: a landscape of one stand" begin
     b = joinpath(PPE_BM, "bmin"); rows = Dict()
     for c in ("s1", "s1a", "s1n")                             # 40 acres, 400 acres, no area
@@ -111,4 +110,63 @@ end
     n, _ = ppe_bm_run(joinpath(b, "s1.key"), "s1"; edit = t -> replace(kt(t), r"\nDISPERSE[^\n]*" => ""), variant = FVSjl.Kootenai())
     @test !isempty(a.bml) && isempty(n.bml) && ppe_bm_rows(a.sum, 1:28) != ppe_bm_rows(n.sum, 1:28)
     @test rows["s1"] != rows["s1a"] != rows["s1n"]            # the area counts, and without it the outbreak is cancelled
+end
+
+# An ordinary run is a landscape of one stand (engine/wwpb_one.jl): the cards of the master file stand among the stand's keywords, and everything the
+# beetle does is the same as in the run of the landscape file.
+"The key file of a landscape of one stand as an ordinary one."
+function ppe_bm_ordinary(t)
+    m = match(r"^(.*?)ADDSTAND\n\n?(.*?)PROCESS\n(.*?)PROJECT\nSTOP\n$"s, t)
+    return m[2] * m[1] * strip(m[3]) * "\nECHOSUM\nPROCESS\nSTOP\n"
+end
+function ppe_bm_one(key, stem; edit = identity, variant = BlueMountains(), output = :mainout)
+    d = mktempdir(); cp(joinpath(PPE_BM, "lpst.tre"), joinpath(d, "lpst.tre"))
+    k = joinpath(d, stem * ".key"); write(k, edit(ppe_bm_ordinary(read(key, String))))
+    out = cd(() -> FVSjl.run_keyfile(k; variant, output), d)
+    return output === :sum ? out : read(joinpath(d, stem * ".sum"), String), d, out
+end
+@testset "beetle: an ordinary run" begin
+    b = joinpath(PPE_BM, "bmin"); ext = ("bml", "bmc", "bmm", "bmt", "bmb", "bmv")
+    files(d, c) = [isfile(joinpath(d, "$c.$x")) ? read(joinpath(d, "$c.$x"), String) : "" for x in ext]
+    for c in ("s1", "s1a", "s1n"), output in (:mainout, :sum)
+        c == "s1a" && output === :sum && continue
+        s, d, _ = ppe_bm_one(joinpath(b, c * ".key"), c; output)
+        @test files(d, c) == files(b, c)
+        @test isempty(files(b, c)[1]) == (c == "s1n")
+        @test ppe_bm_rows(s, PPE_BM_NEW) == ppe_bm_rows(read(joinpath(b, c * ".ysum"), String), PPE_BM_OLD)
+    end
+    _, _, out = ppe_bm_one(joinpath(b, "s1n.key"), "s1n")
+    @test occursin("DUE TO A LACK OF REQUIRED SPATIAL DATA.", out)
+    # Without the landscape's cards BMIN changes nothing
+    plain(t) = replace(t, r"AREALOCS.*?-999\n"s => "", r"BMPPIN\n.*?\nEND\n"s => "")
+    x, d, _ = ppe_bm_one(joinpath(b, "s1.key"), "s1"; edit = plain)
+    y, _, _ = ppe_bm_one(joinpath(b, "s1.key"), "s1"; edit = t -> replace(plain(t), r"BMIN\n.*?\nEND\n"s => ""))
+    @test ppe_bm_rows(x, 1:28) == ppe_bm_rows(y, 1:28) && all(isempty, files(d, "s1"))
+    # The same database tables as in the landscape run, the text files of PPBMTREE and PPBMVOL left out in both
+    db = "DATABASE\nPPBMMAIN           1\nPPBMTREE           2\nPPBMBKP            1\nPPBMVOL            2\nEND\n"; ed(t) = replace(t, "BMIN" => db * "BMIN")
+    _, dl = ppe_bm_run(joinpath(b, "s1.key"), "s1"; edit = ed)
+    _, d, _ = ppe_bm_one(joinpath(b, "s1.key"), "s1"; edit = ed)
+    for n in ("FVS_BM_Main", "FVS_BM_Tree", "FVS_BM_Vol", "FVS_BM_BKP")
+        x, y = (string.([collect(Any, Tuple(r))[2:end] for r in DBInterface.execute(SQLite.DB(joinpath(q, "FVSOut.db")), "SELECT * FROM $n")]) for q in (dl, d))
+        @test x == y && !isempty(x)
+    end
+    @test files(d, "s1")[3:6] == files(dl, "s1")[3:6]
+    # Two stands in one file: each has its own outbreak
+    two(t) = (o = split(t, "STOP\n")[1]; o * replace(o, "STAND1" => "STAND2") * "STOP\n")
+    z, d, _ = ppe_bm_one(joinpath(b, "s1.key"), "s1"; edit = two)
+    r = ppe_bm_rows(z, PPE_BM_NEW); n = length(r) ÷ 2
+    @test r[1:n] == r[n+1:end] == ppe_bm_rows(read(joinpath(b, "s1.ysum"), String), PPE_BM_OLD)
+    @test count("STAND2", files(d, "s1")[3]) == count("STAND1", files(d, "s1")[3]) > 0
+end
+@testset "beetle: variants without a program of their own" begin
+    # The snag fall classes come from data/insect_hosts.csv. An ordinary run and the landscape run of the same stand agree.
+    b = joinpath(PPE_BM, "bmin")
+    for (v, forest, sp) in ((FVSjl.Teton(), "405.0", "  7.       10."), (FVSjl.EastCascades(), "606.0", "  7.       10."), (FVSjl.WestSierra(), "503.0", "  9.        8."))
+        ed(t) = replace(t, "614.0       12." => forest * " "^10, "  7.       10." => sp)
+        l, dl = ppe_bm_run(joinpath(b, "s1.key"), "s1"; edit = ed, variant = v)
+        s, d, _ = ppe_bm_one(joinpath(b, "s1.key"), "s1"; edit = ed, variant = v)
+        @test !isempty(l.bml)
+        for x in ("bml", "bmc", "bmm", "bmt", "bmb", "bmv"); @test read(joinpath(d, "s1.$x"), String) == read(joinpath(dl, "s1.$x"), String); end
+        @test ppe_bm_rows(s, 1:28) == ppe_bm_rows(l.sum, 1:28)
+    end
 end

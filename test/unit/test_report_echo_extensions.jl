@@ -62,7 +62,7 @@ end
     kc(k, f...) = rpad(k, 10) * join(lpad.(string.(f), 10))
     st(v, L...) = _ex_run(v, join(["STDIDENT", "T", kc("NUMCYCLE", 2), "NOTREES", L..., "PROCESS", "STOP", ""], '\n'))[1]
     codes(s) = (o = FVSjl._opcom(s); [Int(o.iact[i, 1]) for i in 1:o.imgl-1])
-    @test st("wc", "DFB", "END").dfb === nothing && st("ie", "DFB", "END").dfb !== nothing
+    @test st("on", "DFB", "END").dfb === nothing && st("ie", "DFB", "END").dfb !== nothing
     @test 2523 in codes(st("ie", "FMIN", kc("PILEBURN", 2001), "END"))
     @test codes(st("bc", "MISTOE", kc("DMBCA", 2001, 2.5, 30, 60), "END")) == codes(st("bc"))       # always refused, FVS25
     @test 95 in codes(st("sn", "ESTAB", kc("SPECMULT", 1, "LP", 2), "END"))

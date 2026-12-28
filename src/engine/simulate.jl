@@ -899,14 +899,23 @@ function _oc_with_pre_dims(f, s::StandState; keep_crown_bypass::Bool = false)
     @inbounds for i in 1:n
         t.dbh[i] = c.oc_dbh0[i]; t.height[i] = reinterpret(Float32, c.oc_ht0[i]); t.crown_pct[i] = c.oc_cr0[i]
     end
+    was = c.oc_pre; c.oc_pre = true
     try
         return f()
     finally
+        c.oc_pre = was
         # The grown values go back on the records they were taken from. Records the pass appended (index > n) never had a
         # pre-growth value and stay as they are; a pass that SHRANK the list cannot be mapped back by position, so it is
         # an error instead of silently leaving the whole stand at its cycle-start dimensions.
         t.n < n && error("_oc_with_pre_dims: the FFE pass shrank the record list ($n -> $(t.n)); grown DBH/HT/CR cannot be restored")
         byp = (keep_crown_bypass && s.fire !== nothing) ? s.fire.crown_bypass : Int32[]
+        if c.oc_pest == 2               # the insect models changed the growth: the grown values are new
+            fcr = copy(view(t.crown_pct, 1:n)); c.oc_pest = 0
+            copyto!(t.crown_pct, 1, c.oc_cr0, 1, n)
+            _oc_redo_update!(s, s.control.gradd_dg_done ? 5f0 : Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - cycle_year_at(s.control, Int(s.control.cycle))))
+            copyto!(gd, 1, t.dbh, 1, n); copyto!(gh, 1, t.height, 1, n); copyto!(gc, 1, t.crown_pct, 1, n)
+            copyto!(t.crown_pct, 1, fcr, 1, n)
+        end
         @inbounds for i in 1:n
             t.dbh[i] = gd[i]; t.height[i] = gh[i]
             (length(byp) >= n && byp[i] != 0) || (t.crown_pct[i] = gc[i])
@@ -979,7 +988,8 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # draws precede FMBURN/FMEFF's (MEASURED FVSem_g16 196378260020004 SIMFIRE 2022: jl spread after the burn ⇒ the
     # burn and FMPTRH drew from a shifted stream, PTorch_Sev 0.23130 vs live 0.18498, every later cycle off).
     if insects                                                 # gradd.f:63-108 MPBCUP … MISTOE … BWECUP on WK2
-        insect_gradd!(s, mk, fint; mistoe = mis_fire ? (() -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint); dm_misinf!(s))) : nothing, beetles = beetles)
+        spread = mis_fire ? (() -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint); dm_misinf!(s))) : nothing
+        oc_pest_stage!(() -> insect_gradd!(s, mk, fint; mistoe = spread, beetles = beetles), s, fint)
     elseif mis_fire
         with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint)
         dm_misinf!(s)
@@ -1030,12 +1040,14 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     end
     # WPBR BRTREG (gradd.f:126) follows FMKILL(1) (:122): on a FIRE tripling cycle it runs here, on the tripled
     # records at full PROB (`pre`), reading WK2 = MAX(MORTS, fire) (a canker kill overrides WK2=PROB·0.99999).
+    fm = s.fire.fmicr
     if tripled && s.wpbr !== nothing && (s.wpbr::WpbrState).active
+        fm = copy(fm)                                          # (BRCRED takes its trees off the crown hand-back below)
         surv = Float32[t.tpa[j] for j in 1:n]
         wpbr_brtreg!(s, fint, pre; ba = ba0, wk2_hint = Float32[pre[j] - surv[j] for j in 1:n])
         @inbounds for j in 1:n
             d = surv[j] - t.tpa[j]
-            d != 0f0 && (mort += d * t.cuft_vol[j]; t.mort_pa[j] += d)
+            d != 0f0 && (mort += d * t.cuft_vol[j]; t.mort_pa[j] = _brtreg_wk2(pre[j], t.tpa[j]))
         end
     end
     # FMKILL(2) (fmkill.f:129-143) books WK2−FIRKIL from the WK2 RDTREG's RDEND (gradd.f:131) leaves: a WRD stand hands
@@ -1048,7 +1060,6 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # FMKILL crown hand-back (fmkill.f:92-94): IF(FMICR<1) FMICR=1; IF(FMICR<|ICR|) ICR=-FMICR. The negative
     # ICR makes the next CROWN keep FMICR instead of recomputing (crown.f "ICR(I) WAS CALCULATED ELSEWHERE");
     # jl stores the kept value in crown_bypass, applied by crown_ratio_update_fvs!.
-    fm = s.fire.fmicr
     # FMOLDC (fmoldc.f, fmmain.f:268) closes the fire cycle's FMMAIN AFTER FMBURN: OLDCRL = HT·FMICR/100 with the fire-
     # shortened FMICR (FMKILL's ≥1 floor comes later), so the next FMSDIT crown lift of a scorched survivor starts from its
     # post-fire crown base (MEASURED private FMCADD trace, SN 238813815010854 SIMFIRE: 2010 crown-lift size 1 0.0131616 live
@@ -1061,14 +1072,14 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         byp = s.fire.crown_bypass
         resize!(byp, n); fill!(byp, Int32(0))
         @inbounds for j in 1:n
-            f = max(fm[j], Int32(1))
+            f = max(s.fire.fmicr[j], Int32(1))
             if f < abs(t.crown_pct[j])
                 t.crown_pct[j] = f
                 byp[j] = f
             end
         end
     end
-    empty!(fm)
+    empty!(s.fire.fmicr)
     compute_density!(s)
     return (mort, tripled)
 end
@@ -1221,6 +1232,9 @@ end
 # keyword changes FINT only.
 inventory_ifint(s::StandState) = s.control.dbs_ifint >= 0 ? Int(s.control.dbs_ifint) :
     (s.variant isa Southern || s.variant isa OregonCoast || s.variant isa Olympic) ? 5 : 10
+
+"WK2 of a record whose survivor BRTREG set: PROB·0.99999 itself for a canker kill, else PROB−survivor."
+_brtreg_wk2(p::Float32, q::Float32)::Float32 = (k = p * 0.99999f0; q == p - k ? k : p - q)
 
 """
     grow_cycle!(state; fint=5f0) -> (; accretion, mortality)
@@ -1556,7 +1570,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     load_wk1!(s)
     seam = wwpb_barrier === nothing ? nothing : wwpb_barrier.kill
     noins = seam !== nothing || _ppe_from2(s)
-    ins = !noins ? insect_go!(s, fint, trip) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378)
+    ins = !noins ? insect_go!(s, fint, trip && !(s.variant isa OregonCoast || s.variant isa Olympic)) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378). OC and OP have ICL4 = 0
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
     mr_op_growth!(s); mr_op_mist!(s)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
@@ -1766,7 +1780,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     if ins && !fire_cyc && stash === nothing     # untripled cycle: the insect kill goes into MORTS' WK2 (mort_killed) before RDEND
         wk2i = _morts_wk2(s, old_tpa, nlive)
         @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
-        insect_gradd!(s, wk2i, fint; beetles = seam)
+        oc_pest_stage!(() -> insect_gradd!(s, wk2i, fint; beetles = seam), s, fint)
         fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
         pofl_late && pofl_hook(s, nothing)
         s.control.fatal && return nothing
@@ -1797,7 +1811,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # pre-UPDATE PROB (BRANN draws per tripled record) — see the post-triple blocks below (br_post).
     br_post = br_on && !tripled && stash !== nothing
     if !tripled && br_on && !br_post
-        wpbr_brtreg!(s, fint, old_tpa; ba = rd_ba0)
+        oc_pest_stage!(() -> wpbr_brtreg!(s, fint, old_tpa; ba = rd_ba0), s, fint)
     end
     # tripled MORTS WK2 per record (triple.f WEIGHT split of the per-original kill) — BRTREG's WK2 input
     _wk2_trip(wk2_u, nl) = (v = zeros(Float32, 3nl);
@@ -1822,6 +1836,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             @inbounds for i in 1:min(nlive, length(rd_wk2))
                 t.tpa[i] == max(0f0, old_tpa[i] - rd_wk2[i]) && (wk2_0[i] = rd_wk2[i])
             end
+        end
+        br_on && @inbounds for i in 1:nlive
+            wk2_0[i] == old_tpa[i] - t.tpa[i] && (wk2_0[i] = _brtreg_wk2(old_tpa[i], t.tpa[i]))
         end
         @inbounds for i in 1:nlive
             t.mort_pa[i] = wk2_0[i]            # per-record period mortality (FVS_TreeList MortPA), pre-TRIPLE
@@ -1858,7 +1875,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             br_post && wpbr_brtreg!(s, fint, full_prob; ba = rd_ba0, wk2_hint = ins ? copy(wk2t) : _wk2_trip(wk2_u, nlive))   # gradd.f:126 BRTREG
             @inbounds for c in 1:n2
                 # MortPA/OMORT = WK2; a record BRTREG re-killed falls back to the survivor difference
-                m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c]
+                m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : _brtreg_wk2(full_prob[c], t.tpa[c])
                 t.mort_pa[c] = m
             end
         elseif rd_post_triple
@@ -1897,7 +1914,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             wk2e === nothing || (wk2t = wk2e)                            # OMORT/MortPA read RDEND's WK2
             @inbounds for c in 1:n2                                      # OMORT + MortPA from the final tripled kill
                 # WK2 where BRTREG/RDEND left the record's kill untouched; else the survivor difference
-                m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : full_prob[c] - t.tpa[c]
+                m = t.tpa[c] == full_prob[c] - wk2t[c] ? wk2t[c] : _brtreg_wk2(full_prob[c], t.tpa[c])
                 t.mort_pa[c] = m
             end
         elseif stash !== nothing
@@ -1939,7 +1956,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                 wpbr_brtreg!(s, fint, full_prob_p; ba = rd_ba0, wk2_hint = wk2i === nothing ? _wk2_trip(wk2_u, nlive) : copy(wk2i))
                 @inbounds for c in 1:t.n       # a BR canker kill (WK2=PROB·0.99999) adds to OMORT/MortPA
                     d = surv[c] - t.tpa[c]
-                    d != 0f0 && (t.mort_pa[c] += d)
+                    d != 0f0 && (t.mort_pa[c] = _brtreg_wk2(full_prob_p[c], t.tpa[c]))
                 end
             end
         else
@@ -2632,6 +2649,7 @@ function run_finish!(K::KeyRun)::Bool
         for (f, txt) in s.wsbwe.com.closed; write_unit(f, txt); end
         for (io, f) in zip(s.wsbwe.com.p, s.wsbwe.com.pname); b = take!(io); (isempty(f) || isempty(b) && startswith(f, "fort.")) || write_unit(f, String(b)); end
     end
+    fatal || s.wwpb === nothing || wwpb_one_files!(s, K.base, write_unit)
     if s.wpbr isa WpbrState && s.wpbr.active
         fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT
         br_write_lists(s.wpbr)

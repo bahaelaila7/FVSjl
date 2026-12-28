@@ -232,7 +232,8 @@ What the last column says:
 | Douglas-fir beetle in CR and KT; tussock moth, budworm and blister rust in KT | io/errgro.jl `linked_insects` | test_insects_repaired.jl: cr_\*_dfb\*, kt_\* | private build with the models linked |
 | Lodgepole beetle in KT | engine/lpmpb.jl | test_insects.jl: kt cases | FVS with the insect models linked |
 | Fire model after the insects | engine/simulate.jl | test_insects_repaired.jl: \*-fi, \*-fx; test_insects.jl | repaired build; fails when the line is broken |
-| Models that a variant never had: FVS11 | engine/insects.jl `insects_off!` | unit/test_insects_disabled.jl | compares with live |
+| Host tables of the variants for which FVS has none; which models run where | data/insect_hosts.csv; engine/insect_hosts.jl; io/errgro.jl `linked_insects` | unit/test_insect_hosts.jl; test_insects_repaired.jl: \*_hosts\* | FVS's own tables of other variants; private build with the same tables; fails when a table is broken |
+| Models without a host tree in the variant: FVS11 | io/errgro.jl | unit/test_insects_disabled.jl; test_kwcov_ext.jl | compares with live |
 
 ## Landscape runs (PPE)
 
@@ -242,6 +243,7 @@ What the last column says:
 | Harvest policies, outside selection, trial cuts | engine/ppe_policy.jl; engine/ppe_harvest.jl; engine/ppe_external.jl | test_ppe_landscape_runs.jl: p1-p9, m1-m3, q6, q7; test_ppe_harvest.jl | 2014 program; unit value from Fortran dump |
 | Pause and restart | engine/ppe_run.jl `ppause!`, `ppeget!` | test_ppe_landscape_runs.jl: q8, q8b | 2014 program |
 | Density of the neighbours | engine/ppe_density.jl | test_ppe_landscape_runs.jl: p8, v_\*_n, the second test set | 2014 program |
+| Westwide Pine Beetle in an ordinary run | engine/wwpb_one.jl | test_ppe_beetle_runs.jl: "an ordinary run", "variants without a program of their own" | 2014 program; equals the landscape run of the stand |
 | Westwide Pine Beetle, landscapes of one stand included | engine/wwpb.jl; engine/wwpb_landscape.jl | test_ppe_beetle_runs.jl; unit/test_wwpb\*.jl | 2014 program; unit value from Fortran dump |
 | Reports, yields, stand tables | io/ppe_yields.jl; io/ppe_tables.jl | test_ppe_landscape_runs.jl | 2014 program |
 | Database tables of a landscape run | engine/ppe_run.jl | test_ppe_landscape_dbs.jl | same rows as the single run |

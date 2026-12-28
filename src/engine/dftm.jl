@@ -69,7 +69,7 @@ mutable struct DftmState <: AbstractDftmState
     tmpn1::Float32       # TMPN1  — proportion of classes by tree-difference (0.5)
     weight::NTuple{2,Float32}  # WEIGHT — %new-foliage / biomass weights (1,1)
     ibmtyp::Int32        # IBMTYP — biomass method 1..4 (default 4)
-    idfcod::Int32        # IDFCOD — Douglas-fir species number (default 3)
+    idfcod::Int32        # IDFCOD — Douglas-fir species number (0: none, AK)
     igfcod::Int32        # IGFCOD — grand/white-fir species number (variant: 4/6/9/12)
     # --- outbreak timing (TMCOM1) ---
     itmsch::Int32        # ITMSCH — 1=MANSCHED (user dates) / 2=RANSCHED (auto)
@@ -139,7 +139,7 @@ function dftm_defaults!(variant)
         true, true, true,                       # ldf, lgf, lredis
         (Int32(20), Int32(20)), 0.5f0,          # nclas, tmpn1
         (1.0f0, 1.0f0), Int32(4),               # weight, ibmtyp
-        Int32(3), Int32(dftm_igfcod(variant)),  # idfcod, igfcod
+        Int32(dftm_idfcod(variant)), Int32(dftm_igfcod(variant)),  # idfcod, igfcod
         Int32(1), Int32(1), Int32(0), Int32(1), # itmsch, itmeth, itmslv, iprbmt
         Int32(30), Int32(1492),                 # tmwait, tmpast
         0.1f0, 1.0f0, 1.0f0, 15.93f0, 50.0f0,   # tmevnt, prbscl, topo, tmashd, tmdefl
@@ -166,15 +166,18 @@ end
 
 The FVS species number of grand/white fir for a DFTM-linked variant (the only
 value that differs across `tminit{,ec,em,so,tt}.f`): base/IE/BM/UT/SO(base)=4,
-EC=6, TT/EM=9, SO(tminitso)=12. IDFCOD (Douglas-fir) is 3 in every DFTM variant.
-Returns the base default (4) for variants without a specific table.
+EC=6, TT/EM=9, SO(tminitso)=12; the other variants from data/insect_hosts.csv, or the base default (4).
 """
 function dftm_igfcod(variant)::Int
     variant isa EastCascades  && return 6
     (variant isa Teton || variant isa EasternMontana) && return 9
     variant isa SouthCentralOregon && return 12
-    return 4
+    h = insect_hosts(variant)
+    return h === nothing || h.igfcod == 0 ? 4 : h.igfcod
 end
+
+"IDFCOD: Douglas-fir is 3 in every tminit<v>.f. 0 in AK, where only the subalpine fir is a host (docs/patches/insects_hosts.patch)."
+dftm_idfcod(variant)::Int = (h = insect_hosts(variant); h === nothing || h.igfcod == 0 ? 3 : h.idfcod)
 
 # -----------------------------------------------------------------------------
 # TMRANN (tmrann.f) — the DFTM model's own double-precision Lehmer/MINSTD LCG.

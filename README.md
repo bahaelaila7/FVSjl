@@ -74,7 +74,7 @@ Fortran oracle:
 - **Insect & disease models** the stock builds no longer link: Douglas-fir beetle (DFB), mountain pine beetle (MPB), western
   spruce budworm (WSBW), Douglas-fir tussock moth (DFTM) and white pine blister rust (BRUST). DFTM, MPB POPDYN and budworm
   GENDEFOL/SETPRBIO follow a repaired FVS, because the FVS code behind them has faults; see [FVS_SOURCE_BUGS](docs/FVS_SOURCE_BUGS.md).
-  The westwide pine beetle (BMIN) runs only with the landscape module
+  They run in every variant that has a host tree of the model. The westwide pine beetle (BMIN) runs in landscapes and in ordinary runs
 - **COVER** canopy/shrub cover
 - **DBS** database output tables (FFE, carbon, structure, mistletoe, root disease, …)
 - **Establishment / regeneration** (AUTOES, PLANT, NATURAL, SPROUT, site prep, …)

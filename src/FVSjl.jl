@@ -375,6 +375,7 @@ include("engine/treeinput.jl")
 include("engine/organon_intree.jl")
 include("engine/keyword_dispatch.jl")
 include("engine/root_disease.jl")        # Western Root Disease (WRD) — Chunk −1 infra + reader + inert seam
+include("engine/insect_hosts.jl")         # host tables of the insect and rust models where FVS has none (data/insect_hosts.csv)
 include("engine/dfb.jl")                  # Douglas-fir Beetle (DFB) — beachhead: keyword reader + deterministic routines (inert seam)
 include("engine/dftm.jl")                 # Douglas-fir Tussock Moth (DFTM) — chunk 0: keyword reader + TMRANN RNG + TMOTPR (inert seam)
 include("engine/wpbr.jl")                 # White Pine Blister Rust (WPBR) — chunk 0: keyword reader + BRANN RNG + defaults (inert seam)
@@ -522,6 +523,7 @@ include("engine/ppe_events.jl")        # PPE: events with several activity group
 include("engine/ppe_dates.jl")         # PPE: the cycle in which a part of a split stand finds its activities
 include("engine/ppe_external.jl")      # PPE: selection by external programs, OPRDAT
 include("engine/ppe_interact.jl")      # PPE: mode 2 (interstand control, pine beetle), option templates
+include("engine/wwpb_one.jl")          # Westwide Pine Beetle in an ordinary run: a landscape of one stand
 include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
 include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
 include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file

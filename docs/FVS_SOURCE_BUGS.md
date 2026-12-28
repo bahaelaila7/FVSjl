@@ -1889,7 +1889,7 @@ oracles are unchanged. Regenerating the 134 older cs/ls/ne/sn cases with them ch
 | Site | Fault | Patch (docs/patches/livecrash_nvel_*) | Draft |
 |---|---|---|---|
 | profile.f:2050 R10HTS | A16/A32CUR except 351: the search step underflows for a stem thinner than the top (AK 703 `A16CURW260`); DS(0); ISP unset | r10hts_cedar_search | nvel-08 |
-| profile.f:1403 TAPERMODEL, :927 PROFILE; r1tap.f:250; voleqdef.f:207 | every JB2 equation: DIB tested but never set by R1TAP's volume-only call (IE, EM, KT, CI on Region 1 numbers); DEX(2), copied to DRCOB, unset; square root of a negative number near the tip of a short thick tree; 100JB2W019 accepted without coefficients | jb2_dib_unset (`rep1228/FVS<v>_vol`) | nvel-09 |
+| profile.f:1403 TAPERMODEL, :927 PROFILE; r1tap.f:150, :250 | every JB2 equation: DIB tested but never set by R1TAP's volume-only call (IE, EM, KT, CI on Region 1 numbers); DEX(2), copied to DRCOB, unset; square root of a negative number near the tip of a short thick tree; 100JB2W019 valid but without coefficients | jb2_dib_unset (`ins1228/FVS<v>_vol`) | nvel-09 |
 | r9vol.f:651 HAHN_NC250 | 925DVEE: 1.00001 - TOP/D < 0 to a real power | hahn_top | nvel-10 |
 | r8vol2.f:1743, :1806, :1126, r8clkdib.f:388 | 8x4/8x7/8x8/8x9CLKE: 17.3/UPSHT1 with UPSHT1 = 0, negative radicands, coefficients kept from a failed lookup, V1*V2 read unset (:1382, 8x8CLKE) | r8clark_old | nvel-11 |
 | r8vol1.f:74-75, voleqdef.f R8_CEQN | 8xxDVEE: area code > 32 or a species above the last row leaves the table; GEOAREA unset on a Region 9 forest | r8vol1_table | nvel-12 |
@@ -1903,13 +1903,14 @@ The FVSsn private build does not trap underflow: the 8x8CLKE taper powers underf
 stock completes, the second of two trees whose 8x7/8x9CLKE lookup fails gets a volume from stale coefficients in stock and none in FVSjl.
 
 **Divergence from stock FVS:** JB2 equations give the volumes of R1TAP, where stock stops at the first tree (2026-12-28). DIB is 0 where R1TAP sets none, and the
-squared diameter is not below 1E-10, the floor r1tap.f itself has for its other two radicands. 100JB2W019 is refused at the card like any unknown number: R1TAP has no coefficients for species 019
-(r1tap.f:166-178) and the source names no substitute. The scaling of logs that are left over (segmnt.f:98-153, option below 20) came with it, as only JB2 reaches it in Region 1.
+squared diameter is not below 1E-10, the floor r1tap.f itself has for its other two radicands. 100JB2W019 (subalpine fir) takes the coefficients of
+017 (grand fir): voleqdef.f:207 lists the number as valid, r1tap.f:166-178 has nothing for 019, and the companion routine for the same six species, r1allen.f:240-251, names
+grand fir as the "assumed species correspondence" of subalpine fir. The scaling of logs that are left over (segmnt.f:98-153, option below 20) came with it, as only JB2 reaches it in Region 1.
 
 **Divergence from stock FVS:** the Honer maples 315 and 318 use the row of the striped maple (11). The hard maple's row (14) holds the same numbers in all of
 honer.f's tables, so the choice does not matter. The other species read a wrong row in stock and in FVSjl.
 
-Checked for both against `/workspace/.fvsup/tmp/rep1228/FVS{ie,em,kt,ci,cs,ls,ne,sn}_vol`: 22 runs in test_legacyvol and the kernel's 12 groups of trees (test/fixtures/legacyvol/make_goldens.py).
+Checked for both against `/workspace/.fvsup/tmp/{ins1228/FVS{ie,em,kt,ci},rep1228/FVS{cs,ls,ne,sn}}_vol`: 25 runs in test_legacyvol and the kernel's 12 groups of trees (test/fixtures/legacyvol/make_goldens.py).
 
 ## ak/estab.f:979 — EXP overflow in the final stocking probability stops AK runs (FIXED: private oracle, 2026-12-25)
 
@@ -2177,23 +2178,42 @@ To decide which to run, today's sources were linked with the models (test/fixtur
 | Douglas-fir beetle (DFB) | no defect found | runs, matches the linked build |
 | Mountain pine beetle (MPB), rate of loss | no defect found | runs, matches |
 | Budworm (WSBW), DEFOL | runs clean; the keyword echo reads past an 80-character record (bwekrd.f:101, unused fields) | runs, matches |
-| White pine blister rust (BRUST) | small defects, listed below; no wrong result with the default options | runs, matches (IE, CR, SO, KT) |
+| White pine blister rust (BRUST) | small defects, listed below; no wrong result with the default options | runs, matches |
 | Tussock moth (DFTM) | does not link (inscyc.f calls the removed PPECYC); 0/0 with BIOMASS method 2; values carried from tree to tree | runs with the repairs below, matches the repaired build |
 | MPB, POPDYN | relies on unsaved locals; the build with automatic locals stops on 9 of 10 stands | runs with the repairs below, matches the repaired build |
 | WSBW, GENDEFOL and SETPRBIO | relies on unsaved locals; weather files, reports and SETPRBIO read wrongly | runs with the repairs below, matches the repaired build |
-| Westwide pine beetle (BMIN) | needs the parallel processing extension, removed 2014-2018; exbm.f writes to an unopened unit | runs in landscapes, one stand included; FVS11 in an ordinary run (below) |
+| Westwide pine beetle (BMIN) | needs the parallel processing extension, removed 2014-2018; exbm.f writes to an unopened unit | runs in landscapes, and in an ordinary run as a landscape of one stand (below) |
 
+A model runs in every variant that has a tree of one of its host species (since 2026-12-28). Elsewhere the block gives FVS11 (WSBW: nothing) as in stock FVS, and the names that follow
+are read as base keywords (FVS01). FVS's own host tables are used where a program linked them (the X source lists, `git show bebb2771:bin/FVS<v>x_sourceList.txt`) or the source has them; the others are in `data/insect_hosts.csv`.
 
-Each model runs in the variants whose X source list (`git show bebb2771:bin/FVS<v>x_sourceList.txt`) names it, and since 2026-12-28 in CR and KT where FVS has the data but never linked them. Elsewhere the block gives FVS11 (WSBW: nothing) as in
-stock FVS, and the names that follow are read as base keywords (FVS01). Until 2026-12-27 FVSjl opened the block in every variant, and blister rust fell back to species 1 as host.
-
-| Model | Variants FVS linked it for | Data in the source, not linked: runs in FVSjl | Data in the source that do not fit | No data in the source: FVS11 |
+| Model | FVS linked it | Data in the source, never linked | Tables from data/insect_hosts.csv | No host tree: FVS11 |
 |---|---|---|---|---|
-| DFB | BM CI EC IE PN TT UT (and BC, from the 2012 list) | CR (`dfblkdcr.f`), KT (`dfblkd.f`) | | AK CA EM NC OC ON OP SO WC WS, eastern |
-| DFTM | BM EC EM IE SO TT UT | KT (`tminit.f`) | | AK BC CA CI CR NC OC ON OP PN WC WS, eastern |
-| MPB | BM CI CR EC EM IE KT SO TT UT | | | AK BC CA NC OC ON OP PN WC WS, eastern |
-| WSBW | BM CI EC EM SO TT (and BC) | KT (`bwebk.f`, `bwebms.f`) | IE | AK CA CR NC OC ON OP PN UT WC WS, eastern |
-| BRUST | CR IE SO | KT (`brblkd.f`) | | AK BC BM CA CI EC EM NC OC ON OP PN TT UT WC WS, eastern |
+| DFB | BM CI EC IE PN TT UT (BC in 2012) | CR (`dfblkdcr.f`), KT (`dfblkd.f`) | CA EM NC OC OP SO WC WS | AK CS LS NE ON SN: no Douglas-fir |
+| DFTM | BM EC EM IE SO TT UT | KT (`tminit.f`) | AK BC CA CI CR NC OC OP PN WC WS | CS LS NE ON SN: neither Douglas-fir nor a western true fir |
+| MPB | BM CI CR EC EM IE KT SO TT UT | | AK BC CA OC OP PN WC WS | CS LS NC NE ON SN: no lodgepole pine |
+| WSBW | BM CI EC EM SO TT (BC in 2012) | KT (`bwebk.f`, `bwebms.f`) | AK CA CR IE LS NC NE OC ON OP PN UT WC WS | CS SN: no Douglas-fir, western true fir or white spruce |
+| BRUST | CR IE SO | KT (`brblkd.f`) | BC BM CA CI CS EC EM LS NC NE OC ON OP PN SN TT UT WC WS | AK: no white pine |
+| BMIN | BM CA CR IE NC SO WC (landscape programs) | KT (`bmblkdni.f`) | AK BC CI EC EM OC OP PN TT UT WS | CS LS NE ON SN: no lodgepole, ponderosa or sugar pine |
+
+**Divergence from stock FVS:** these blocks run where stock FVS answers FVS11. In the variants of the fourth column no FVS program ever had the model.
+
+- **The values.** A species gets the value that FVS's tables give the same species (by FIA code) in other variants. DFB: `dfblkd<v>.f`, and for species in none of them the root
+  disease map IRTSPC (`rd/rdblk1<v>.f`), whose numbers 1 to 39 are the beetle's species; otherwise 30, "other". MPB: `mpblkd<v>.f`. WSBW: `bwebk<v>.f` (host) and `bwebms<v>.f` (foliage). BRUST: `brblkd<v>.f`. BMIN: `bmblkd<v>.f`.
+- **Where the tables differ.** White fir is budworm host 1 as in SO (EC has 7, "not a host"). Western larch is 7 in IE as in NI, whose tables were IE's (BC, EM and SO have 6). Blue spruce is 7 as in TT.
+  Corkbark fir goes with subalpine fir (4), white spruce with Engelmann spruce (5) as in the species crosswalk (`spctrn.f`). Balsam fir and the other eastern spruces are no host in any table and
+  stay out. The tussock moth has room for one true fir: grand fir, or white fir (CR and where there is no grand fir), or subalpine fir (AK, which has no Douglas-fir).
+- **Rust.** The model has two hosts. Western white pine, or eastern white pine in the East, is host 1; sugar pine is host 2, limber pine where there is no sugar pine. ON has two rows of eastern white pine; the second is host 2.
+  Whitebark pine is no host in any FVS table and stays out. (CR has a table of its own, `brblkdcr.f`, whose hosts are lodgepole and ponderosa pine.)
+- **What cannot be checked.** Every value is of a table that FVS has, but nobody fitted the models in these variants. The results are what FVS's code gives with them, not a tested prediction.
+- **Two errors that the new variants reach** ([insects_hosts.patch](patches/insects_hosts.patch)). `bwepdm.f` raises EXP to a power that overflows from about 10,500 feet on (seen in CR at 11,040 feet; the
+  probability is 0 there), and `bwebms.f` takes the logarithm of 0 for a tree without diameter growth (its foliage is 0). `dftmgo.f`, `tmcoup.f` and `tmotpr.f` index with IDFCOD = 0 in AK. FVSjl has the repaired values; in other runs nothing changes.
+
+Comparison: 232 runs in the newly opened variants, on stands made to hold every species of the variant (thinning, fire, 5-year cycles, no tripling). FVS stops in four of them outside these models
+(`htgf.f` in BC, `fmcadd.f` in ON). 219 of the other 228 agree in every table and in the main report. Nine differ, not because of the models: three in CA with fire, where the same stand differs without
+them too; three in CS and LS by one unit in the last place of the merchantable volume of a top-killed white pine; three in EM by 1 in the crown ratio of alpine larch. 62 runs are goldens in test_insects_repaired (`*_hosts_*`).
+
+Reference: `test/fixtures/insects_repaired/build_reference.sh`, which writes the block data files from the CSV (`host_blockdata.py`) and links the models. Upstream draft: fvs-82.
 
 - **KT.** The files without a variant in their name are written for the old NI variant, whose 11 species (WP WL DF GF WH RC LP ES AF PP OT) are those of KT.
   `dfblkd.f` names KT, and the 2018 FVSkt linked the pine beetle's file for NI, `mpblkd.f`.
@@ -2201,18 +2221,17 @@ stock FVS, and the names that follow are read as base keywords (FVS01). Until 20
   had. CR has 38 today. The table for them comes from the root disease model: `rd/rdblk1cr.f` (IRTSPC) maps the 38 to a species list whose numbers 1 to 39 are the
   beetle's. In BM and IE the two maps are the same; in CI, EC, PN, TT and UT they differ only where root disease has 40, "not a host", which the beetle lacks. In CR only paper birch has 40; it gets
   "other species" (30), as in `dfblkdie.f`. Everything else the model uses (IDFSPC = 3) is in the file. Only WINDTHR reads the table.
-- **WSBW in IE.** `bwebk.f` and `bwebms.f` were NI's and cover 11 species. IE has 23, and nothing in the source says how the other 12 are classed.
-- **DFTM in CI.** `tminit.f` has the constants of BM, NI, SO and UT; its header does not name CI, and no list linked it there.
-
 **Divergence from stock FVS:** the DFB block in CR and the DFB, DFTM, WSBW and BRUST blocks in KT run; no FVS program ever linked them there. Patch for CR: [insects_dfb_cr.patch](patches/insects_dfb_cr.patch);
 KT needs only the source list. Reference: `test/fixtures/insects_repaired/build_reference.sh cr kt`. 391 runs (56 in CR, 335 in KT) agree in every table and every report line; in four of them FVS also leaves an empty
 `.can` file. 23 are goldens in test_insects_repaired. As elsewhere, this shows agreement with the code, not that the predictions are right. Upstream draft: fvs-77.
 
-**Westwide pine beetle in one stand.** The model works for a landscape of one stand, and FVSjl runs that (`run_landscape` with AREALOCS, a BMPPIN block and one
-ADDSTAND, in the variants with a data file: BM CA CR IE NC SO WC, and KT). An ordinary run keeps FVS11, because BMIN only asks for tables. The hosts (BMPARM; `bmblkd*.f` has none), the start of the
-outbreak (DISPERSE) and the area of the stand (AREALOCS) are given in the landscape's key file, and there is no default for them. Without them BMIN does nothing in the 2014 program either: the
-tables are empty, and an outbreak without an area is "cancelled due to a lack of required spatial data" (bmsetp.f). The area counts: with 400 acres instead of 40, sanitation and salvage remove 2414 cubic feet per
-acre in the first cycle instead of 2585 (test_ppe_beetle_runs, cases s1, s1a, s1n).
+**Westwide pine beetle in one stand.** In FVS the model runs only in a landscape (PPE), where one stand is enough. BMIN asks for the stand's tables; the hosts (BMPARM; `bmblkd*.f` has none), the start of the
+outbreak (DISPERSE) and the area of the stand (AREALOCS) are given in the landscape's key file, and there is no default for them.
+
+**Divergence from stock FVS:** in an ordinary run FVSjl reads the landscape's cards AREALOCS and BMPPIN among the stand's keywords and runs the stand as a landscape of one, its cycles being the master cycles
+(`src/engine/wwpb_one.jl`; docs/KEYWORDS.md, "Westwide pine beetle"). Stock FVS answers FVS11 to BMIN and FVS01 to the two cards. The result is that of the landscape run of the same stand. Without the cards BMIN does
+nothing, as in the 2014 program: no outbreak starts, and one without an area is "cancelled due to a lack of required spatial data" (bmsetp.f). The area counts: with 400 acres instead of 40, sanitation
+and salvage remove 2414 cubic feet per acre in the first cycle instead of 2585 (test_ppe_beetle_runs, cases s1, s1a, s1n).
 
 FVS behaviour that FVSjl reproduces as is:
 - In the keyword echo: PRNSPECS with a bad field 4 prints the value kept for field 5 (brin.f:959); the OPEN test `IS.GE.0.OR.IS.LE.3` is never false, so a wrong status is accepted
@@ -2239,9 +2258,9 @@ Validation: 344 runs in the 11 variants BM CI CR EC EM IE KT PN SO TT UT, with f
 FVS_Summary, FVS_TreeList and FVS_StrClass identical in every cell to the build with static locals. 48 of them are goldens
 (test/integration/test_insects.jl). Blister rust: 504 of 507 runs in IE, CR and SO identical in every table but FVS_Cases; the other three are stops at
 brtreg.f:322. 49 are goldens (test/integration/test_brust.jl). Its text reports (BROUT, BRTLST,
-BRCLST, CANFMT) are compared as whole files in 79 cases (test/integration/test_brust_reports.jl). BC never had an X source list, so there is nothing to compare its insect runs with.
+BRCLST, CANFMT) are compared as whole files in 79 cases (test/integration/test_brust_reports.jl).
 **Divergence from stock FVS:** a stock program answers DFB, MPB, WSBW and BRUST blocks with FVS11 (or silently) and projects the stand without
-insects; FVSjl runs these models in the western variants that had them.
+insects; FVSjl runs these models in the variants that had them, and, as described above, in the others that have a host tree.
 
 ### Tussock moth (DFTM): repairs
 

@@ -151,7 +151,7 @@ function mpb_mpgr!(s::StandState, prob::AbstractVector{Float32})
     e = (s.mpb::MpbState).pop; t = s.trees
     e.pgr = 0.9f0
     length(e.rec) > 2 || return nothing
-    scale = 10f0 / Float32(e.npyr); sump = 0f0; avrat = 0f0              # YR (blkdat.f), 10 in every variant with the model
+    scale = htg_period(s.variant) / Float32(e.npyr); sump = 0f0; avrat = 0f0    # YR (blkdat.f): 5 in OC and OP, else 10
     for (i, g) in zip(e.rec, e.odg)
         d2 = t.dbh[i] * variant_bratio(s, t.species[i], t.dbh[i], t.height[i])
         x = d2 * d2 - g * (2f0 * d2 - g) * scale
@@ -166,11 +166,13 @@ end
 "SURFLP (surflp.f): surface to a 5-inch top of a lodgepole of diameter `d`."
 @inline mpb_surflp(d::Float32) = d > 5.0f0 ? 8.835f0 * d - 40.82f0 : d * 0.672f0
 
-# mpblkd<v>.f MPBSPM: the surface equation of each species (W white pine, L larch, D Douglas-fir, P ponderosa pine, . the host).
+# mpblkd<v>.f MPBSPM: the surface equation of each species (W white pine, L larch, D Douglas-fir, P ponderosa pine, . the host);
+# the variants without a file from data/insect_hosts.csv.
 mpb_spm(v) = v isa BlueMountains ? "WLDDLL.WDPLLLLDDLD" : v isa CentralIdaho ? "WLDDDD.WDPWLLLDLDLD" :
     v isa CentralRockies ? "DDDDDLLLLL.LPLWLWWWDDDDDDDDDLLLLLLLPLD" : v isa EastCascades ? "WLDDDD.WDPDLLLDDLLLDDLDDDDDDDDLD" :
     v isa EasternMontana ? "LLDLLL.WDPDDDDDDDLD" : v isa InlandEmpire ? "WLDDDD.WDPLWLLLLLDDDDDL" : v isa SouthCentralOregon ?
-    "WWDDLL.WDPLDDDDLLLDLLLDDDDDDDDDLD" : v isa Teton ? "WLDLWD.WDPLLLLDDLD" : v isa Utah ? "WLDDWD.WDPLLDLLLLDDDDDLD" : "WLDDDD.WDPD"
+    "WWDDLL.WDPLDDDDLLLDLLLDDDDDDDDDLD" : v isa Teton ? "WLDLWD.WDPLLLLDDLD" : v isa Utah ? "WLDDWD.WDPLLDLLLLDDDDDLD" :
+    v isa Kootenai ? "WLDDDD.WDPD" : (h = insect_hosts(v); h === nothing || isempty(h.mpb) ? "WLDDDD.WDPD" : h.mpb)
 
 "SURFCE (surfce.f): the surface to 5-inch tops of all trees that are not lodgepole, per acre (SNOHST)."
 function mpb_snohst(s::StandState, prob::AbstractVector{Float32})::Float32

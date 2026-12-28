@@ -3,7 +3,8 @@
 models that no FVS program linked in CR (Douglas-fir beetle, cr_*_dfb*) and KT (kt_*).
 Run from this directory:  python3 make_goldens.py [/path/to/reference/bin [regular expression of cases]]
 Reference: build_reference.sh's FVS<v>_S, FVS with the insect models linked and docs/patches/insects_*.patch applied.
-In cr_[34]_dfb* and kt_[245]_* the TreeSQL gives the trees every species of the variant in turn.
+*_hosts_<model>* are the variants that have their host tables from data/insect_hosts.csv (docs/patches/insects_hosts.patch), one case for each
+variant and model and two with fire. In them, in cr_[34]_dfb* and in kt_[245]_* the TreeSQL gives the trees every species of the variant in turn.
 <v>_<n>_<block>[-<setting>].key.in: one stand of ../tiered/<v>/stands.db or ../insects/<v>_stands.db; settings nt NOTRIPLE, th THINBBA, fi SIMFIRE
 in cycles 1 and 3, fx the same with the fuel, snag, burn and carbon reports, t5 a 5-year first cycle, t5a 5-year cycles. The budworm's weather files are synthetic: w.dat (statistics and 25 years),
 raws.fwx.gz (daily records), state.dat (stands in for the station files that FVS looks for in c:/fvsbin).
@@ -11,7 +12,7 @@ Writes <case>.txt.gz, the main report and every other text file of the run with 
 ../insects; its lines `<case> fort.20 <hash>` are the unformatted file of POPDYN's plot points, byte for byte."""
 import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
-BIN = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/insrep/bin'
+BIN = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/ins1228/ref/bin'
 import hashlib, struct
 ONLY = sys.argv[2] if len(sys.argv) > 2 else ''
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in') and re.search(ONLY, f[:-7]))
@@ -27,7 +28,7 @@ def table_hash(c, table):
     for row in c.execute(f"select {cols} from {table} order by {cols}"): h.update(('|'.join(field(v) for v in row) + '\n').encode())
     return h.hexdigest()
 
-def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION [0-9a-f]{8}', '#', l).rstrip() for l in t.split('\n'))
+def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:(?:ON|BC) \()?[0-9a-f]{8}', '#', l).rstrip() for l in t.split('\n'))
 
 def stands(v, cn):
     for p in (f'{here}/../insects/{v}_stands.db', f'{here}/../tiered/{v}/stands.db'):

@@ -30,7 +30,8 @@ using FVSjl
     include("unit/test_dftm.jl")           # DFTM chunk 0: TMRANN RNG + TMOTPR + dftmin.f keyword reader bit-exact vs pristine dftm/*.f + INERT seam
     include("unit/test_wpbr.jl")           # WPBR chunk 0: BRANN RNG + brin.f keyword reader + BRINIT defaults bit-exact vs pristine wpbr/*.f + INERT seam
     include("unit/test_wwpb.jl") # WWPB: BMIN block, BMRANN, defaults and the routines of one stand, against small Fortran drivers
-    include("unit/test_insects_disabled.jl") # BMIN and the models a variant never had raise FVS11 and change nothing
+    include("unit/test_insects_disabled.jl") # insect models without a host tree in the variant raise FVS11 and change nothing
+    include("unit/test_insect_hosts.jl")     # data/insect_hosts.csv against FVS's own host tables; a model runs where the variant has a host tree
     include("unit/test_wwpb_ppin.jl")      # WWPB multi-stand option processor (wwpb/bmppin.f, all 40 options) + PPE GP option lists: parse state == live FVSppbmp_dmp BMPPIN dump byte-for-byte (10 master keyfiles)
     include("unit/test_wwpb_ppe_drv.jl")   # WWPB BMDRV routines consuming BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt + bmpher/bmaph/bmpstc/bmdrgt/bmavg; QWINDTH/LIGHTN/OTHERBB/QDEFOL/QMORT/RPHERO/APHERO/SPRAY/VARYRAIN/WETSCORE): STATE INJECTION vs live FVSppbmp_sdmp, every call bit-exact + moves vs no-keyword control
     include("unit/test_wwpb_bmatct_multi.jl") # WWPB: bmatct.f, the dispersal between stands, against a Fortran driver

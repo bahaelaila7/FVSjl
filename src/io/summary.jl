@@ -467,6 +467,7 @@ complete (`run.c` is then the next one) and -1 after a fatal error.
 """
 function sum_advance!(run::SumRun; wwpb_barrier = nothing)::Int
     k = run.part
+    wwpb_barrier === nothing && run.s.wwpb !== nothing && (wwpb_barrier = wwpb_one_seam!(run))      # the pine beetle of an ordinary run
     ok = k == 1 ? sum_part1!(run) : k == 2 ? sum_part2!(run) : k == 3 ? sum_part3!(run, wwpb_barrier) : k == 4 ? sum_part4!(run) :
          k == 5 ? sum_part5!(run, wwpb_barrier) : k == 6 ? sum_part6!(run) : sum_part7!(run, wwpb_barrier)
     ok || return -1

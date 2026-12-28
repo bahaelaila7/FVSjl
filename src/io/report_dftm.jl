@@ -73,7 +73,7 @@ function dftm_class_head!(s, d::DftmState)
 end
 
 const _DFTM_ROW = "F7.1,2F7.1,F7.2,F9.1,F8.1,F7.1,F9.2,F7.2,F7.3,2F6.2,F8.2,F7.2,2F6.1)"
-_dftm_hosts(s, d) = (rpad(first(s.coef.code_alpha[Int(d.idfcod)], 2), 2), rpad(first(s.coef.code_alpha[Int(d.igfcod)], 2), 2))
+_dftm_hosts(s, d) = (d.idfcod == 0 ? "--" : rpad(first(s.coef.code_alpha[Int(d.idfcod)], 2), 2), rpad(first(s.coef.code_alpha[Int(d.igfcod)], 2), 2))
 
 """
 Class `i` of an outbreak: `a` holds Σ PROB × (DBH, HT, crown ratio, DG, HTG, DG loss, HTG loss, top-kill share, top-kill, crown base).

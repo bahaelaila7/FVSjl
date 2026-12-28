@@ -126,12 +126,12 @@ ie~11855985010690_cover ie report/keys/ie_11855985010690_cover.key stands.db tie
 ie~374547584489998_plant_cal ie tiered/ie/374547584489998_plant_cal.key stands.db tiered/ie/stands.db
 kt~1627650292290487_cover kt report/keys/kt_1627650292290487_cover.key stands.db tiered/kt/stands.db
 kwcov_ext~on~on_bgcin_end on kwcov_ext/on/on_bgcin_end.key
-kwcov_ext~on~on_brust_end on kwcov_ext/on/on_brust_end.key
+repaired~on_brust_end on kwcov_ext/on/on_brust_end.key
 kwcov_ext~on~on_dfb_end on kwcov_ext/on/on_dfb_end.key
 kwcov_ext~on~on_dftm_end on kwcov_ext/on/on_dftm_end.key
 kwcov_ext~on~on_mpb_end on kwcov_ext/on/on_mpb_end.key
 kwcov_ext~on~on_organon_end on kwcov_ext/on/on_organon_end.key
-kwcov_ext~on~on_wsbw_end on kwcov_ext/on/on_wsbw_end.key
+repaired~on_wsbw_end on kwcov_ext/on/on_wsbw_end.key
 kwcov_ffe~ls~ls_cancalc ls kwcov_ffe/ls/ls_cancalc.key
 kwcov_ffe~ls~ls_duffprod ls kwcov_ffe/ls/ls_duffprod.key
 kwcov_ffe~ls~ls_firecalc_stat ls kwcov_ffe/ls/ls_firecalc_stat.key

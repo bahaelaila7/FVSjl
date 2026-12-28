@@ -15,4 +15,5 @@ build_flavour_ne = "stock_east"
 oracle_on = "/workspace/.fvsup/oracles/FVSon_up"
 sha256_on = "9db49e494b59ce505b60e1628b4854d2d7a8542ea83ed65a13463e3bfb76ecad"
 build_flavour_on = "on_g16"
+linked = "/workspace/.fvsup/tmp/ins1228/ref/bin/FVS<v>_S"   # 2026-12-28: *_brust_*, and *_wsbw_* but for cs (make_cases.jl <v> --only=...)
 command = "cd <dir> && FVS<v>_up --keywordfile=<stem>.key  (re-bless: regold.jl; original generator test/harness/kwcov_ext/make_cases.jl)"

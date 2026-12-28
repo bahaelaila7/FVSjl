@@ -39,11 +39,27 @@ function ppe_bmsdit!(c, bm, i::Int, s, miy1::Int, hostf)
     bmsdit!(bm[ib], t, c.w, hostf; ispfll = p.ispfll, habtyp = Int(s.plot.habitat_code),
             slope = s.plot.slope, order = collect(ind1), lbmdam = lbm, micyc = c.micyc)
     for k in 1:4                                                      # the stand's own tables (BMIN), bmsdit.f:2000
-        n = op_find!(s, 2700 + k); n > 0 || continue
-        _, jyr, pr = op_get(s, n)
-        c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + pr[1]), max(trunc(Int, pr[2]), 1)); op_done!(s, n, jyr)
+        q = wwpb_table_due!(s, k); q === nothing && continue
+        jyr, ny, incr = q
+        c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + ny), max(trunc(Int, incr), 1))
     end
     return ord
+end
+"Table `k` of BMIN (1 MAINOUT … 4 VOLOUT), if it is due in this cycle: its year, number of years and step. The activity is done then."
+function wwpb_table_due!(s, k::Int)
+    if _opcom(s) !== nothing
+        n = op_find!(s, 2700 + k); n > 0 || return nothing
+        _, jyr, pr = op_get(s, n); op_done!(s, n, jyr)
+        return jyr, pr[1], pr[2]
+    end
+    s.wwpb === nothing && return nothing                                  # a run without the main report keeps no option store
+    c = s.control; n = Int(c.cycle) + 1; y1, y2 = Int(c.cycle_year[n]), Int(c.cycle_year[n+1]); r = nothing
+    for q in s.wwpb.outreqs
+        q.myact == 2700 + k || continue
+        d = 1 <= q.idt <= c.ncycle_eff ? Int(c.cycle_year[q.idt]) : Int(q.idt)
+        (y1 <= d < y2 && (r === nothing || d < r[1])) && (r = (d, Float32(q.nyears), Float32(q.incr)))
+    end
+    return r
 end
 "The host test of bmsdit.f and bmkill.f (HSPEC, PBSPEC)."
 ppe_hostf(pw) = sp -> begin
@@ -58,31 +74,34 @@ struct PpeBeetle
     hostf::Any
 end
 
+"The beetle's state before the first cycle. `ids`: the stands; `las`: the records of AREALOCS."
+function PpeBeetle(p::WwpbPpe, ids, las, miy, micyc::Int)
+    c = WwpbPpeCtx(p; miy, micyc, bmend = 0, sarea = zeros(Float32, length(ids)), stdids = ids, locs = las)
+    bm = [WwpbStand() for _ in 1:max(length(ids), WWPB_MXSTND)]
+    for st in bm; st.grfstd = 0f0; st.rvdnst = 0f0; end                    # BMCOM starts zeroed
+    return PpeBeetle(c, bm, ppe_hostf(p))
+end
+"BMSETP for the cycle that ends in MIY(`micyc`); `say(format, items...)` prints its message on the stand's or the landscape's report."
+function ppe_bmsetp!(b::PpeBeetle, ids, miy, micyc::Int, say, s)
+    c = b.ctx; c.stdids = ids; c.miy = miy; c.micyc = micyc
+    bmsetp!(c, b.bm)
+    if c.cancelled                                                        # species 4: not in FVS, see _wwpb_species!
+        say("(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
+            (c.p.pbspec == 4 ? "'BEETLE SPECIES CODE 4 CANNOT BE SIMULATED.')" : "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')"), miy[micyc-1])
+        rcdset!(s, 2)
+    end
+    _wwpb_w!(c)
+    return
+end
 "BMSETP (alstd1.f), once per master cycle, whatever the modes of its stands."
 function ppe_bmsetp!(P::PpeRun)
     P.wwpb === nothing && return
     ids = [rpad(t.stdid, 26) for t in P.st]
     if P.wctx === nothing
-        c = WwpbPpeCtx(P.wwpb; miy = P.miy, micyc = P.micyc, bmend = 0, sarea = zeros(Float32, length(ids)), stdids = ids, locs = P.sp.las)
-        c.db = (a...) -> ppe_dbs_bm!(P, a...)
-        bm = [WwpbStand() for _ in 1:max(length(ids), WWPB_MXSTND)]
-        for st in bm; st.grfstd = 0f0; st.rvdnst = 0f0; end                # BMCOM starts zeroed
-        P.wctx = PpeBeetle(c, bm, ppe_hostf(P.wwpb))
+        P.wctx = PpeBeetle(P.wwpb, ids, P.sp.las, P.miy, P.micyc)
+        P.wctx.ctx.db = (a...) -> ppe_dbs_bm!(P, a...)
     end
-    b = P.wctx::PpeBeetle; c = b.ctx
-    c.stdids = ids; c.miy = copy(P.miy); c.micyc = P.micyc
-    bmsetp!(c, b.bm)
-    if c.cancelled
-        if P.wwpb.pbspec == 4                                             # not in FVS, see _wwpb_species!
-            pw(P, "(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
-                  "'BEETLE SPECIES CODE 4 CANNOT BE SIMULATED.')", P.miy[P.micyc-1])
-        else
-            pw(P, "(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
-                  "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')", P.miy[P.micyc-1])
-        end
-        rcdset!(P.ms, 2)
-    end
-    _wwpb_w!(c)
+    ppe_bmsetp!(P.wctx::PpeBeetle, ids, copy(P.miy), P.micyc, (f, a...) -> pw(P, f, a...), P.ms)
     return
 end
 

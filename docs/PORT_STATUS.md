@@ -91,11 +91,11 @@ live FVS, and FVSjl does the same (`ext_stub_keywords` in `src/io/errgro.jl`).
 
 **Insect and disease models.** The current FVS programs do not contain them; the insect keywords stop with FVS11 there (`WSBW` is
 ignored without an error in SN, NE, CS, LS and ON). FVSjl
-runs them in the variants FVS last linked them in, and in CR and KT where FVS has the data: Douglas-fir beetle (`DFB`), mountain pine beetle (`MPB`), western spruce budworm
+runs them in every variant that has a host tree of the model, with FVS's host tables or, where there is none for the variant, tables made of those of other variants (`data/insect_hosts.csv`): Douglas-fir beetle (`DFB`), mountain pine beetle (`MPB`), western spruce budworm
 (`WSBW`), Douglas-fir tussock moth (`DFTM`) and white pine blister rust (`BRUST`). The FVS code behind `DFTM`, `POPDYN` in `MPB`,
 and `GENDEFOL` and `SETPRBIO` in `WSBW` has faults; FVSjl follows FVS with the repairs of `docs/patches/insects_*.patch`, and was
 compared with FVS built with them. That shows agreement with the repaired code, not that the predictions are right. The Westwide
-Pine Beetle block (`BMIN`) is rejected with FVS11, as live does; it runs only in landscape runs, of one stand or more.
+Pine Beetle (`BMIN`) runs in landscapes, and in an ordinary run as a landscape of one stand, whose area and outbreak (`AREALOCS`, `BMPPIN`) stand among its keywords.
 Details: [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models".
 
 **Landscape runs (PPE).** The Parallel Processing Extension, which runs many stands together, was deleted from FVS after 2014. It was
@@ -112,7 +112,7 @@ It was compared with programs built from the old source, whose stand model is th
   cycles), which differs from 2014 by about 1% after the fourth cycle, and the composites follow;
 - neighbour density: equal stands in KT, SO, IE and BM; in CI, whose mortality FVS has changed, the two routines are equal call by call;
 - pine beetle in BM: 24 of 26 key files give the same beetle tables and summaries; in two the third cycle starts from stands that die
-  differently today. The other variants with the beetle (CA CR IE KT NC SO WC) differ from BM only in a table of snag classes.
+  differently today. The other variants differ from BM only in a table of snag classes.
 
 Not compared: the metric form (no program can be built), beetle runs of variants other than BM, and DATABASE tables of a landscape run,
 which 2014 did not have. Those tables equal the ones of an ordinary run of the same stand.

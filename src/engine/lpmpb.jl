@@ -420,7 +420,7 @@ function mpb_lp_ccf(s::StandState, idxlp::Int)::Float32
             elseif s.variant isa CentralRockies
                 cr_tree_ccf(idxlp, d, Int(s.plot.model_type))   # cr/ccfcal.f CCFT (not 0.001803·CRWDTH²)
             else
-                0.0f0
+                ccf += _tree_ccfp(s, i); continue
             end
         ccf += c * p
     end
@@ -434,15 +434,16 @@ end
     mpb_idxlp(variant) -> Int
 
 `mpblkd<v>.f` `IDXLP`: 7 for every lpmpb variant (BM/CI/EC/EM/IE/KT/SO/TT/UT +
-generic) EXCEPT CentralRockies (=11). `0` (lpmpb not linked / no host) elsewhere,
-which keeps the LPMPB seam inert.
+generic) EXCEPT CentralRockies (=11); the variants without a file from data/insect_hosts.csv.
+`0` (no lodgepole pine) keeps the LPMPB seam inert.
 """
 function mpb_idxlp(variant)::Int
     variant isa CentralRockies && return 11
     (variant isa BlueMountains || variant isa CentralIdaho || variant isa EastCascades ||
      variant isa EasternMontana || variant isa InlandEmpire || variant isa Kootenai || variant isa SouthCentralOregon ||
      variant isa Teton || variant isa Utah) && return 7
-    return 0
+    h = insect_hosts(variant)
+    return h === nothing ? 0 : h.idxlp
 end
 
 # -----------------------------------------------------------------------------

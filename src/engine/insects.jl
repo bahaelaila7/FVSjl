@@ -10,7 +10,7 @@ insects_on(s::StandState) = (s.mpb !== nothing && (s.mpb::MpbState).active) || (
 """Records of species `sp` in IND1 order, from the last `species_sort!`."""
 function insect_sp_records(s::StandState, sp::Int)::Vector{Int}
     isct = s.control.sp_count_tab
-    isct[sp, 1] == 0 && return Int[]
+    (sp == 0 || isct[sp, 1] == 0) && return Int[]
     return Int[Int(s.scratch.idx1[k]) for k in isct[sp, 1]:isct[sp, 2]]
 end
 

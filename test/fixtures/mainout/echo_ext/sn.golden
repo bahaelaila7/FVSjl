@@ -947,3 +947,84 @@ FMIN       FIRE MODEL KEYWORDS:
 
 ********   FVS02 ERROR:  NO "STOP" RECORD IN KEYWORD FILE;  RECORDS READ=  11; END-OF-FILE.
 
+@@KEY un1
+STDIDENT
+TESTX     echo test
+INVYEAR       2000.0
+NUMCYCLE         2.0
+NOTREES
+DFB
+MANSTART
+MANSCHED        2005
+END
+MPB
+MPBSTART
+END
+WSBW
+DEFOL           2005
+END
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- SOUTHERN U.S. PRV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: x
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= TESTX                                 echo test
+
+INVYEAR    INVENTORY YEAR= 2000
+
+NUMCYCLE   NUMBER OF CYCLES=  2
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+DFB        DOUGLAS-FIR BEETLE OPTIONS:
+
+********   FVS11 ERROR:  REQUESTED EXTENSION IS NOT PART OF THIS PROGRAM.
+
+ 'MANSTART' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   7
+
+ 'MANSCHED' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   8
+
+ 'END     ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   9
+
+MPB        MOUNTAIN PINE BEETLE OPTIONS:
+
+********   FVS11 ERROR:  REQUESTED EXTENSION IS NOT PART OF THIS PROGRAM.
+
+ 'MPBSTART' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=  11
+
+ 'END     ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=  12
+
+WSBW       WESTERN SPRUCE BUDWORM OPTIONS:
+
+ 'DEFOL   ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=  14
+
+ 'END     ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=  15
+
+PROCESS    PROCESS THE STAND.
