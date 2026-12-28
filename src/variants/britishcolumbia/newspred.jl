@@ -266,10 +266,10 @@ const DM_RADIUS = 1
 const DM_VOLUME = 2
 
 # DMCYCL's DMCAP "pushback" (dmcycl.f:509-510) New = xPrv + (DMCAP − xPrv)·(1 − EXP((−1/DMCAP)·(xNow − xPrv))), with the
-# guard of the private oracle FVSbc_dmfix (docs/patches/livecrash_bc_dmcycl_dmcap.patch, docs/FVS_SOURCE_BUGS.md): the stock
-# line traps (SIGFPE) on −1/0 for DMCAP = 0 (a blank DMCAP field) and on an overflowing EXP or product when the pools shrink
-# by more than ~88.7·DMCAP. Every finite stock evaluation is reproduced bit-for-bit; the trapping cases keep xPrv (no change),
-# saturate (EXP underflow ⇒ 1−EXP = 1 exactly), or leave the pools unscaled (New = xNow ⇒ x = 1).
+# guard of the private oracle FVSbc_dmfix (docs/patches/livecrash_bc_dmcap_dmbci.patch, docs/FVS_SOURCE_BUGS.md). A loading above
+# DMCAP that falls comes out larger, more so every year, until EXP overflows (SIGFPE); −1/0 for DMCAP = 0 (a blank field) stops at
+# once. Every value of the stock formula is kept until the loading has run away (more than 1000·DMCAP): it is DMCAP then. DMCAP = 0: no
+# change keeps xPrv, a fall leaves the pools unscaled (New = xNow ⇒ x = 1); an EXP that underflows makes 1−EXP = 1 exactly.
 @inline function dm_pushback(cap::Float32, xprv::Float32, xnow::Float32)::Float32
     dif = xnow - xprv
     dif == 0f0 && return xprv
@@ -277,12 +277,10 @@ const DM_VOLUME = 2
         return dif > 0f0 ? xprv + (cap - xprv) : xnow
     end
     arg = (-1f0 / cap) * dif
-    arg > 88.72283f0 && return xnow
+    arg > 60f0 && return cap
     arg < -87f0 && return xprv + (cap - xprv)
-    e = 1f0 - fexp(arg)
-    c = cap - xprv
-    (abs(e) <= 1f0 || abs(c) <= floatmax(Float32) / abs(e)) || return xnow
-    return xprv + c * e
+    new = xprv + (cap - xprv) * (1f0 - fexp(arg))
+    return new > 1000f0 * cap ? cap : new
 end
 
 # --- DMRANN (dmrann.f) — the DM spatial RNG: a MINSTD/Park-Miller LCG (16807, 2^31-1) whose

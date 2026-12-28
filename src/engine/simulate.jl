@@ -1749,6 +1749,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         fire_cyc ? (rd_fk = Float32[]) : (post_book = true)
     end
     rd_fp = rd_fire_post ? Float32[] : nothing
+    rd_prob = old_tpa               # PROB at RDTREG, by record: TRIPLE's split of it in a cycle that triples
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
                                            mis_fire = mis_defer && !mis_post, insects = ins, beetles = seam, full_prob_out = rd_fp, fkv_out = rd_fk)
@@ -1888,6 +1889,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             rd_triple_driver!(s.root_disease, stash.nlive)               # RDTRIP: split RD per-record arrays
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]                  # tripled pre-mort PROB (= RDTREG input)
+            rd_prob = full_prob
             spread = mis_post ? (() -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint); dm_misinf!(s))) : nothing   # gradd.f:96 MISTOE precedes :131 RDTREG
             wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread, beetles = seam) : nothing
             ins || spread === nothing || spread()
@@ -2012,8 +2014,10 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
         # rdtreg.f:213 IF (RRTINV) CALL RDRDEL — between RDEND and RDGROW: records left with no RD state are deleted
-        n_rdel = t.n
-        rd_rdel!(s.root_disease, s, old_tpa) > 0 && nlive == n_rdel && (nlive = t.n)
+        rd_fire_post && tripled && (rd_prob = rd_fp)
+        if rd_rdel!(s.root_disease, s, rd_prob) > 0        # UPDATE goes on with the records that are left and RDRDEL's new DBH sort; its DIST set TRM = 1 after TRIPLE
+            nlive = t.n; old_tpa = resize!(rd_prob, nlive); ind_key = Float32[]; _cratet_ind0 = nothing
+        end
         rd_grow_apply!(s.root_disease, s, fint)
     end
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the

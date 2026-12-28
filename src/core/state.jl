@@ -272,8 +272,10 @@ mutable struct CfimState
     set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
     set_calc::Bool
     nfmods::Int                # NFMODS (FMCOM): the number of models the last FMCFMD call chose; ON keeps it over years and stands
+    tp::Float64                # cfim.cpp `static double Tp`: the last particle temperature, also of a call that heats no particle
+    listed::Bool               # bPrintOut: CFIMdebug.txt has its header
 end
-CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false, 0)
+CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false, 0, 0.0, false)
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)

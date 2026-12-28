@@ -528,7 +528,7 @@ wind; a post-selection block adds the natural-fuel candidates 10/12/13 (cover-ty
 `(sm, lg)` is the (SMALL, LARGE) down-wood point FMDYN resolves against.
 
 Activity-fuel (the 5-yr post-harvest model-11 fuel jump, SLCHNG/LATFUEL/AFWT) is `_ffe_afwt!`
-— natural stands take LATFUEL=false ⇒ AFWT=0 (same deferral as the SN/NE model-11 path).
+— natural stands take LATFUEL=false ⇒ AFWT=0.
 """
 function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
     t = s.trees; coef = s.coef; fs = s.fire

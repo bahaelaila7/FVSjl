@@ -82,6 +82,10 @@ end
     # BMPARM without the species is the mountain pine beetle (_wwpb_species!; FVS reads before the start of its arrays)
     u, v = (ppe_bm_run(joinpath(PPE_BM, "drv", "d_bkpk.key"), "d_bkpk"; edit = k -> replace(k, r"BMPARM            1\." => "BMPARM            " * x))[1] for x in ("1.", "  "))
     @test u.bml == v.bml != "" && u.bmc == v.bmc != ""
+    # type 4, both pine beetles, reads past the end of those arrays in FVS (_wwpb_both!): the hosts of both in one outbreak
+    w, x = (ppe_bm_run(joinpath(PPE_BM, "drv", "d_bkpk.key"), "d_bkpk"; edit = k -> replace(k, r"BMPARM            1\.                  7\.       10\." => y))[1]
+            for y in ("BMPARM            4.                  7.       10.", "BMPARM            1.                  7.\nBMPARM            2.                 10.\nBMPARM            4."))
+    @test u.bml == w.bml == x.bml && u.bmc == w.bmc == x.bmc
 end
 
 @testset "beetle and fire in a cycle that triples the records" begin

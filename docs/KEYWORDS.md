@@ -5220,7 +5220,7 @@ Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
 | Keyword | Fields and effect |
 |---|---|
 | `DISPERSE` | Starts the model: (1) first year, (2) greatest number of years, default 50. |
-| `BMPARM` | (1) beetle, (2) generations per year, 1 to 5, (3)–(7) host species. |
+| `BMPARM` | (1) beetle: 1 mountain pine, 2 western pine, 3 *Ips*, 4 both pine beetles (FVS reads outside its arrays there; FVSjl runs them as one population), (2) generations per year, 1 to 5, (3)–(7) host species. |
 | `BMHIST` | Trees attacked before the start: (1) unit, (2) beetle. Records: stand id (columns 1-26), size class (31-40), trees per acre (41-50). |
 | `BMDAMAGE` | Attacks found in the inventories count, if the inventory is at most (1) years old, default 2. Without the card they do not. |
 | `ATTRACT` | (1) beetle, (2) smallest DBH that attracts, (3) multiplier for damaged trees, default 1, (4) factor from the distance unit to miles, (5) weight of the attraction, default 1, (6) greatest flight in miles, default 15. |

@@ -486,8 +486,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         # SO decay-rate habitat adjustment (so/fmcba.f:764-836): scale the SO base DKR by DKRADJ(TEMP,MOIST,K)
         # from SOHMC/SOWMD at the first FFE year. The reference stand rides so/habtyp.f's DEFAULT plant
         # association CPS111 = ITYPE 49 (SI 70; same default the SO growth port's SITEAR/SDIDEF ride), giving
-        # TEMP=hot/MOIST=dry — explicit-habitat real-FIA stands need the full so/ecocls.f PA decode (documented
-        # follow-on, same deferral as growth). habitat_input>0 (a decoded PA) is honored when present.
+        # TEMP=hot/MOIST=dry when the stand names no association.
         if s.variant isa SouthCentralOregon
             _ity = cur_itype(s.plot); _ity <= 0 && (_ity = 49)
             _kf = Int(s.plot.user_forest_code)

@@ -11,8 +11,8 @@
 # `ns` (the same key without the card) except the parse/error cases crthrdbad/opaqbad (ERRGRO 4, model unchanged) and bci
 # (DMBCI agents only act through activity 2010, which no keyword schedules — DMBCA files 2004). DMTABLE (LDETAIL, no
 # consumer), DMBCA and a 0 DMSED (clock seed) have no case; see the port notes in src/variants/britishcolumbia/newspred.jl.
-# Goldens: strict FVSbc_up, cap0/bci from the private FVSbc_dmfix (stock traps on DMCAP 0 and dies on DMBCI; docs/
-# FVS_SOURCE_BUGS.md). FVS_TreeList_Metric is not hashed (open BC 1-ULP per-tree drift).
+# Goldens: strict FVSbc_up, cap0, cap01, cap05, cap1, cap15 and bci from the private FVSbc_dmfix (stock traps on DMCAP 0 and dies on DMBCI; docs/
+# FVS_SOURCE_BUGS.md). FVS_TreeList_Metric is compared in test_tiered.jl.
 # Fixtures + generator: test/fixtures/bcdm/make_goldens.py.
 using Test, FVSjl, SQLite, SHA
 
@@ -42,7 +42,7 @@ for l in eachline(joinpath(_BD_DIR, "tables.sha256"))
 end
 const _BD_CASES = sort(unique(first.(collect(keys(_BD_GOLD)))))
 
-@test length(_BD_CASES) == 34
+@test length(_BD_CASES) == 39
 @testset "BC NEWSPRED + DM tuning vs live: $c" for c in _BD_CASES
     d = mktempdir()
     cp(joinpath(@__DIR__, "..", "fixtures", "tiered", "bc", "stands.db"), joinpath(d, "stands.db"))
@@ -59,15 +59,17 @@ const _BD_CASES = sort(unique(first.(collect(keys(_BD_GOLD)))))
     SQLite.close(dbo)
 end
 
-# DMCYCL pushback guard (dm_pushback = FVSbc_dmfix's dmcycl.f): every finite stock evaluation unchanged; the stock traps
-# (DMCAP 0: −1/0; EXP / product overflow when the pools shrink by more than ~88.7·DMCAP) keep or leave the pools unscaled.
+# DMCYCL pushback guard (dm_pushback = FVSbc_dmfix's dmcycl.f): the stock value until the loading is more than 1000·DMCAP,
+# then DMCAP (stock goes on to an EXP overflow); DMCAP 0, where stock divides by 0.
 @testset "dm_pushback guard" begin
     pb = FVSjl.dm_pushback
     stock(cap, xp, xn) = xp + (cap - xp) * (1f0 - FVSjl.FMath.fexp((-1f0 / cap) * (xn - xp)))
-    for (cap, xp, xn) in ((3f0, 2744.6f0, 2530.8f0), (3f0, 0.5f0, 0.9f0), (6f0, 10f0, 12f0), (1f0, 0.2f0, 0.17f0))
+    for (cap, xp, xn) in ((3f0, 2000.6f0, 2000.2f0), (3f0, 4f0, 3.8f0), (3f0, 0.5f0, 0.9f0), (6f0, 10f0, 12f0), (1f0, 0.2f0, 0.17f0))
         @test pb(cap, xp, xn) === stock(cap, xp, xn)
     end
-    @test pb(1f0, 2744.6f0, 2530.8f0) === 2530.8f0      # EXP(213.8) overflows → New = xNow (x = 1)
+    @test pb(1f0, 2744.6f0, 2530.8f0) === 1f0           # EXP(213.8) overflows
+    @test pb(3f0, 2744.6f0, 2530.8f0) === 3f0           # stock 2.5e34
+    @test pb(3f0, 2744.6f0, 2744.2f0) === 3f0           # stock 3135.8, above 1000 times DMCAP
     @test pb(0f0, 5f0, 7f0) === 0f0                     # DMCAP 0, growth: EXP(−Inf) = 0 → xPrv + (0 − xPrv)
     @test pb(0f0, 5f0, 4f0) === 4f0                     # DMCAP 0, decline: overflow regime
     @test pb(0f0, 5f0, 5f0) === 5f0                     # no change: EXP(0) = 1 (stock: (−Inf)·0 = NaN)

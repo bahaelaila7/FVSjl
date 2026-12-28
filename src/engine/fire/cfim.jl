@@ -61,7 +61,7 @@ end
 
 "What the stand before leaves: the C++ static x2 in both builds, and in ON all of /CFIMCOM/ that this stand's keywords did not set."
 function cfim_carry!(c::CfimState, p::CfimState, v::AbstractVariant)
-    c.x2 = p.x2; c.nfmods = p.nfmods
+    c.x2 = p.x2; c.nfmods = p.nfmods; c.tp = p.tp; c.listed = p.listed
     v isa Ontario || return c
     if !c.set_use
         c.on = p.on; c.bd = p.bd; c.dc = p.dc
@@ -448,8 +448,8 @@ end
 CFIM_DRIVER for one fuel model: `input` = CFIM_INPUT(1:25), `fuel1` = FMINFO(1), its 1-hour fuel load (tons/acre); no other
 fuel-model value reaches a result (the BEHAVE spread rate, its fireline intensity and the burn-out time reaction_time are
 computed and then replaced). Returns the ignition `flag`, `ibyram` (W/m), `taur` (s), `ros` (m/s), `flamedepth`, `flameheight`,
-`flamelength` (m), the last particle temperature `tp` and the `x2` the next call starts from. The heating loop ends at the
-ignition (live goes on, which changes only the temperature in CFIMdebug.txt, a file FVSjl does not write).
+`flamelength` (m), the last particle temperature `tp` (NaN if no particle was heated) and the `x2` the next call starts from. The
+heating goes on after the ignition, as in FVS: CFIMdebug.txt shows the last temperature.
 """
 function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::Vector{Float64} = _CFIM_RAN)
     d(i) = Float64(input[i])
@@ -495,6 +495,7 @@ function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::V
     tp = ta
     c = ((_CFIM_CPDRY + fmc * _CFIM_CPWATER) * (373.0 - ta) + (fmc * _CFIM_LATENT) + _CFIM_CPDRY * (igtemp - 373.0)) / (igtemp - ta)
     veg = _CfimVegas()
+    flag = 0
     for _ in 1:iters
         xpos = xpos - ros * tstep
         convect = _cfim_convectflux(q, conv, xpos, tp) * psa
@@ -502,10 +503,23 @@ function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::V
         rad = i12 * 1.0 * psa * 0.5 - psa * (1.0 * _CFIM_SB * dpow(tp, 4.0) - _CFIM_SB * dpow(ta, 4.0))
         qtotal = tstep * (rad + convect)
         tp = tp + qtotal / (rho_can * part_vol * c)
-        tp >= igtemp && return res(1, tp, x2)
-        isnan(tp) && break                             # NaN stays NaN: no ignition
+        tp >= igtemp && (flag = 1)
+        isnan(tp) && break                             # NaN stays NaN
     end
-    return res(0, tp, x2)
+    return res(flag, tp, x2)
+end
+
+# CFIMdebug.txt (cfim.cpp:210-235, :324-328), which every run with USECFIM writes in its folder: a header, then one line a call.
+function _cfim_list!(c::CfimState, r)
+    p = c.input
+    open("CFIMdebug.txt", c.listed ? "a" : "w") do io
+        c.listed || print(io, "wind\t slope\t temp\t StandHeight\t", "Moisture\t "^4, "Moisture\t", "CanBaseHt\t FMC\t SurfFuel\t",
+                          "Tp\t flag\t Byram\t taur\t ROS\t", "flamedepth\t flameheight\t FlameLength\n")
+        for i in (1:4..., 11:15..., 20, 22, 25); @printf(io, "%f\t", Float64(p[i])); end
+        @printf(io, "%f\t%d\t%f\t%f\t%f\t%f\t%f\t%f\n", c.tp, r.flag, r.ibyram, r.taur, r.ros, r.flamedepth, r.flameheight, r.flamelength)
+    end
+    c.listed = true
+    return
 end
 
 # ---- the Fortran side ---------------------------------------------------------------------------------------------------
@@ -536,7 +550,8 @@ function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcb
         (fm == 0 || w <= 0f0) && continue
         load = fmgfmv(s, fm, mois)[1]
         r = cfim_driver(p, load[1, 1] * 43560f0 / 2000f0, c.x2)
-        c.x2 = r.x2
+        c.x2 = r.x2; isnan(r.tp) || (c.tp = r.tp)
+        _cfim_list!(c, r)
         canburn == 0 && (canburn = r.flag)
         flame = flame + Float32(r.flameheight) * w
         byram = byram + Float32(r.ibyram) * w

@@ -45,7 +45,7 @@ end
 
 load_species_coefficients!(s::StandState, v::Ontario) = init_blockdata!(s, v)
 
-# ON translation targets are a scoped follow-on (the copied CSV carries SN targets in col 7).
+# ON has no column in the shared crosswalk (canada/on/spctrn.f, below); this one is not read.
 # ont01 (and every alpha/FIA/PLANTS-coded ON stand) DIRECT-matches the variant's own codes in
 # resolve_species BEFORE the SPCTRN crosswalk, so this column is unused for native-coded input.
 spctrn_column(::Ontario) = 7

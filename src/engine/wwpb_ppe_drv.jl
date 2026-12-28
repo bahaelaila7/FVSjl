@@ -920,11 +920,28 @@ end
 
 # Without a BMPARM card FVS runs with PBSPEC = 0, which its BLOCK DATA promises to be 1 but nothing sets: every array by beetle species is
 # read one element before its start. Here it is 1, the mountain pine beetle, also in the BKPKILL options that took it over. A 4 ("both"), which BMPARM
-# accepts, reads the same arrays one element past their end, and its hosts go to the next tree species of beetle 1: no such run is made.
+# accepts, reads the same arrays one element past their end, and the hosts of its cards go to the next tree species of beetle 1.
 function _wwpb_species!(p::WwpbPpe)
+    p.pbspec == 4 && return _wwpb_both!(p)
     p.pbspec == 0 || return
     p.pbspec = Int32(1)
     for l in p.gp.lists; l.actk == 317 && l.prms[2] == 0f0 && (l.prms[2] = 1f0); end
+    return
+end
+
+# PBSPEC = 4, the mountain and the western pine beetle: where FVS has a rule for it, a tree is a host when it is one of either beetle (bmsdit.f:120-123,
+# bmkill.f:99-102, bmslsh.f:75-78) and the smallest attacked size class is the smaller of the two (bmsdit.f:102). FVS follows one main
+# beetle, so they are one population here: beetle 1 with those hosts and that size class, and the mean of the two for every other
+# parameter (they start equal; ATTRACT, REPRODN and BKPKILL can change them). Cards of type 4 give hosts and history to both.
+function _wwpb_both!(p::WwpbPpe)
+    for (k, old, _, _) in Iterators.reverse(p.both_hosts); k == 0 ? (p.ibadbb = old) : (p.hspec[k] = old); end
+    for (_, _, j, v) in p.both_hosts; p.hspec[1, j] = p.hspec[2, j] = v; end
+    for j in 1:p.maxsp; p.hspec[2, j] == 1 && (p.hspec[1, j] = Int32(1)); end
+    for (i, a, b) in p.both_hist; p.bmini[i, 1, 1] = a; p.bmini[i, 1, 2] = b; end
+    p.iscmin[1] = min(p.iscmin[1], p.iscmin[2])
+    for v in (p.usera, p.selfa, p.userc, p.urmax); v[1] == v[2] || (v[1] = (v[1] + v[2]) / 2f0); end
+    for k in 1:WWPB_NSCL; p.inc[1, k] == p.inc[2, k] || (p.inc[1, k] = (p.inc[1, k] + p.inc[2, k]) / 2f0); end
+    p.pbspec = Int32(1)
     return
 end
 
@@ -944,7 +961,7 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
     _wwpb_species!(p)
     nostnd = length(c.stdids)
     pbspec = Int(p.pbspec)
-    if c.micyc == 2 && p.bmcnt > 0 && pbspec < 4                                  # bmsetp.f:58-95
+    if c.micyc == 2 && p.bmcnt > 0                                  # bmsetp.f:58-95
         iord = collect(1:nostnd); ppe_index_qsort!(iord, c.stdids; lseq = true)
         ip = 0
         for i in 1:p.bmcnt
@@ -972,7 +989,6 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         c.bmsdix[1:bmstd0] .= r.stands                              # slots past BMSTD0 keep their values
     end
     p.ibmyr1 <= 0 && return stands
-    pbspec == 4 && (p.ibmyr1 = 0; p.bmstnd = 0; c.cancelled = true; return stands)
     if !p.lbmsetp                                                   # :106-265
         resize!(c.bmsdix, bmstd0)
         resize!(p.bmstds, max(length(p.bmstds), bmstd0 + length(p.nsstds)))

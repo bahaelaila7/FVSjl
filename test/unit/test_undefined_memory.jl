@@ -40,20 +40,27 @@ end
 @testset "SVS: snag tables exist for every variant" begin
     for c in split("AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS")
         s = FVSjl.StandState(FVSjl.variant_from_code(String(c)))
-        n = length(s.species.code2)
+        n = FVSjl.nspecies(s.variant)
         @test all(sp -> FVSjl._svs_htx(s, sp) isa NTuple{4,Float32}, 1:n)
         @test FVSjl._snag_east_vol(s.variant) || FVSjl._ffe_west_vol(s.variant)
     end
 end
 
 @testset "Landscape beetles: cards that point outside the arrays" begin
-    p = FVSjl.WwpbPpe(FVSjl.InlandEmpire())
+    p = FVSjl.wwpb_ppe_init(FVSjl.InlandEmpire())
     h, b = copy(p.hspec), copy(p.bmini)
     for (i, j) in ((1, 0), (2, -5), (4, p.maxsp + 1), (1, 400)); FVSjl._wwpb_set_hspec!(p, i, j, 1); end
     @test p.hspec == h
     FVSjl._wwpb_set_hspec!(p, 4, p.maxsp, 7); @test p.ibadbb == 7          # one past the end is IBADBB, as in FVS
     FVSjl._wwpb_set_bmini!(p, FVSjl.WWPB_MXSTND, 4, 2, 5f0); @test p.bmini == b
     FVSjl._wwpb_set_bmini!(p, 1, 2, 2, 5f0); @test p.bmini != b
+    # beetle type 4: the hosts of both types and of its own cards, the smaller size class, the mean of what differs
+    p = FVSjl.wwpb_ppe_init(FVSjl.InlandEmpire()); p.pbspec = 4
+    p.hspec[1, 7] = 1; p.hspec[2, 10] = 1; p.hspec[1, 4] = 1; p.iscmin[1:2] .= (4, 2); p.usera[1:2] .= (1f0, 3f0); p.selfa[1:2] .= 0.1f0
+    FVSjl._wwpb_set_hspec!(p, 4, 3, 1); FVSjl._wwpb_set_hspec!(p, 4, p.maxsp, 1)
+    FVSjl._wwpb_species!(p)
+    @test findall(==(1), p.hspec[1, :]) == [3, 4, 7, 10, p.maxsp] && p.ibadbb == 0
+    @test p.pbspec == 1 && p.iscmin[1] == 2 && p.usera[1] == 2f0 && p.selfa[1] == 0.1f0
 end
 
 @testset "Age flag of dead input trees" begin
@@ -62,4 +69,18 @@ end
     s.trees.slot_lbirth[m] = true; s.trees.slot_lbirth[m - 1] = false
     FVSjl.carry_intree_commons!(q, s)
     @test q.trees.slot_lbirth[m] && !q.trees.slot_lbirth[m - 1]
+end
+
+# INTREE has used slot ITRN+1 for a last record that is not kept: what it left there stays, the rest of the slots come from the stand before
+# (carry_tree_slots!). No stand of the other tests has a reader that shows the difference.
+@testset "the slot after a rejected last tree record" begin
+    for own in (false, true)
+        p = FVSjl.TreeList(20); t = FVSjl.TreeList(20); p.n = 6; t.n = 3
+        p.height[1:6] .= 50f0; p.ht_growth[1:6] .= 2f0; p.dbh[1:6] .= 9f0; p.crown_pct[1:6] .= 40; p.cut_code[1:6] .= 1
+        t.stale_ht[4] = 31f0; t.stale_htg[4] = 0.5f0; t.stale_dbh[4] = 4f0; t.stale_icr[4] = 25; t.stale_cut[4] = 0
+        FVSjl.carry_tree_slots!(t, p; own_tail = own)
+        slot(k) = (t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k], Int(t.stale_icr[k]), Int(t.stale_cut[k]))
+        @test slot(4) == (own ? (31f0, 0.5f0, 4f0, 25, 0) : (50f0, 2f0, 9f0, 40, 1))
+        @test slot(5) == (50f0, 2f0, 9f0, 40, 1)
+    end
 end

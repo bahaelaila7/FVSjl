@@ -226,7 +226,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         bc_habtyp(_fia_str(d, "ECOREGION", "")) === nothing || (p.eco_unit = rpad(_fia_str(d, "ECOREGION", ""), 10))   # habtyp.f:170: else the BEC stays
     end
     # FVS 79e1b257 (Fiavbc warning adjustment) removed dbsstandin.f's unconditional CALL NVB_REGION_CHECK; the check now
-    # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, not modeled) ⇒ a DB stand no longer gets the
+    # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, fiavbc.jl) ⇒ a DB stand no longer gets the
     # FVS43 ECODIVISION warning (MEASURED new oracle FVScr_up 2463020010690 ECOREGION 321Aj: FVS_Error 3 rows, no FVS43).
     # CPVREF (dbsstandin.f:568-574): PV_REF_CODE > 0 ⇒ WRITE(CPVREF,'(I10)') (PVREF1/6 compare it ADJUSTL'd), ≤0 ⇒ blank.
     if _fia_present(d, "PV_REF_CODE")

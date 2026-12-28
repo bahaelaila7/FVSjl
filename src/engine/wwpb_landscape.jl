@@ -725,8 +725,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
         aspec[2] = usera[3]; nzero[2] = selfa[3]
         ddwt[2]  = userc[3]; rmax[2]  = urmax[3]
     end
-    # (GPGET2 option-processor calls omitted: the ATTRACT-schedule keyword changes
-    #  are not modeled here — CBKPO… keep their WwpbLandscape values, as with LOK=F.)
+    # (GPGET2 310 and 311, the outside world's values of the year: `bmatct_ppe!`, before this call)
 
     attc = ls.attc; attbyk = ls.attbyk
     kl = zeros(Float32, 2); kls = zeros(Float32, 2); kav = zeros(Float32, 2)

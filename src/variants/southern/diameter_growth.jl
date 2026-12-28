@@ -744,7 +744,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     slop = zeros(Float32, MAXSP); bnx = zeros(Float32, MAXSP); bny = zeros(Float32, MAXSP)
     calibrated = falses(MAXSP); var_only = falses(MAXSP)
     @inbounds for sp in 1:MAXSP
-        c.sigma[sp] = sigmar[sp]                      # SIGMA=SIGMAR unless calibrated (dgdriv.f:196)
+        c.sigma[sp] = sp <= length(sigmar) ? sigmar[sp] : 0f0    # SIGMA=SIGMAR unless calibrated (dgdriv.f:196)
         # NOCALIB (LDGCAL=.FALSE.) suppresses the self-calibration for a species: skip the COR
         # fit so dg_cor / dg_cor_goal stay 0 (dgdriv.f:567 — correction terms not scaled).
         if s.control.dg_calib_sp[sp] && isct[sp, 1] != 0 && fn[sp] >= fnmin && snp[sp] > 0f0
