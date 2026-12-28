@@ -45,6 +45,13 @@ const _INR_RE = Regex(get(ENV, "INSECTS_CASES", "."))
         for (t, h) in _INR_GOLD[c]
             @test (c, t, rg_table_hash(db, t)) == (c, t, h)
         end
-        SQLite.close(db); rm(top; recursive = true, force = true)
+        SQLite.close(db)
+        if occursin("-nt", c)                                 # the same tables when no main report is asked for
+            rm(joinpath(run, "out.db")); cd(() -> FVSjl.run_keyfile("s.key"; variant = FVSjl.variant_from_code(uppercase(v))), run)
+            db = SQLite.DB(joinpath(run, "out.db"))
+            @test [(c, t, rg_table_hash(db, t)) for (t, _) in _INR_GOLD[c]] == [(c, t, h) for (t, h) in _INR_GOLD[c]]
+            SQLite.close(db)
+        end
+        rm(top; recursive = true, force = true)
     end
 end

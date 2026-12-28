@@ -352,6 +352,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_brust.jl")        # BRUST (white pine blister rust) options in IE / CR / SO vs the wpbr-linked strict oracle
     include("integration/test_whole_runs.jl")  # main report and tables of 33 runs vs FVS{v}_up: when FVS updates what it keeps between routines; RDTOUT; SCFV left over
     include("integration/test_brust_reports.jl")  # its text reports: BROUT, BRTLST, BRCLST, CANFMT
+    include("integration/test_snag_list.jl")  # FMIN SNAGOUT text file: names, units, years, metric
     include("integration/test_cfim.jl")         # USECFIM / CFIMCALC: the CFIM driver bit for bit, BC / ON tables, wet fires
     include("integration/test_fires.jl")        # several SIMFIREs, PILEBURN + SIMFIRE, FUELMODL / DEFULMOD records vs FVS{v}_up
     include("integration/test_errgro_fatal.jl")  # fatal ERRGRO(.FALSE.,n) stops the run: FVS02/04/10/13/38/39 (sn/ie/bc) vs FVS{v}_up
@@ -403,6 +404,4 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up
     include("integration/test_sizecap.jl")             # TREESZCP height cap SIZCAP(ISPC,4) in all 24 variants (central, tripled copies vs stale slots, NOTRIPLE, post-thin) vs FVS<v>_up: .sum + TreeList SHA-256
     include("integration/test_legacyvol.jl")           # VOLUME/BFVOLUME field 7 off NVEL (CFVOL ⇒ zero cubic; BFVOL regression/Allen + LOGS; blank VEQNNC/VEQNNB) in the 22 vbase variants vs FVS<v>_up: .sum + TreeList + InvReference SHA-256
-    # include("integration/test_sndb.jl")   # enabled at C6
-    # include("integration/test_snt02.jl")  # enabled at C8
 end

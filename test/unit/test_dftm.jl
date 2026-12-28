@@ -614,23 +614,20 @@ END
     end
 
     # -------------------------------------------------------------------------
-    # INERT seam: a DFTM-present stand must project byte-identically to a stand
-    # with no DFTM keyword (no per-cycle engine seam is wired yet).
+    # A DFTM block without a scheduled outbreak leaves the projection unchanged. (Outbreaks: test_insects_repaired.jl.)
     # -------------------------------------------------------------------------
     ctrl_key = joinpath(dir, "ctrl.key")
     min_key  = joinpath(dir, "min.key")
     write(ctrl_key, _dftm_head("DFTM CTRL  ") * "ECHOSUM\nPROCESS\nSTOP\n")
     write(min_key,  _dftm_head("DFTM MIN   ") * _DFTM_MIN * "ECHOSUM\nPROCESS\nSTOP\n")
-    write(dftm_key, _dftm_head("DFTM FULL  ") * _DFTM_BLOCK * "ECHOSUM\nPROCESS\nSTOP\n")
-    for k in ("ctrl", "min", "dftm")
+    for k in ("ctrl", "min")
         cp(joinpath(dir, "shared.tre"), joinpath(dir, "$k.tre"); force = true)
     end
     rows(key) = filter(l -> !startswith(l, "-999"),
                        split(strip(FVSjl.run_keyfile(key; variant = v, output = :sum)), '\n'))
 
-    @testset "DFTM seam is INERT (.sum byte-identical with/without a DFTM block)" begin
+    @testset "an empty DFTM block changes nothing" begin
         base = rows(ctrl_key)
         @test rows(min_key)  == base       # DFTM/END only ⇒ byte-identical
-        @test rows(dftm_key) == base       # full DFTM block ⇒ still byte-identical (inert seam)
     end
 end

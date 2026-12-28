@@ -130,6 +130,7 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     ormsqd::Float32           # RMSQD = SQRT(ΣD·(D·P)/TPROB), species-major IND1); RDROOT's SDI effect reads them. −1 = unset
 
     ircomp::Int32             # IRCOMP — RDMN1(2) compression target (rdinit.f:699 400; RRCOMP keyword, rdin.f option 19)
+    pr_due::Bool              # the inventory RDPR (fvs.f:347) is still to come: rd_mn1_compress!
     setp_deferred::Bool       # manual init with ITRN>IRRTRE: RDMN1(2) compresses, then RDSETP (fvs.f:346), at cycle start
     skip_dense::Bool          # RDMN1 compressed without a DENSE: cycle 1's GRINCR (no thin) keeps the inventory DENSE
     inflag::Int32             # INFLAG (rdinit.f:697 0): stand-entry carryover flag — RDSTR sets 1 (3 = nested cut at AGECUR)
@@ -270,7 +271,7 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.irhab = Int32(1)
     rd.istep = Int32(1)
     rd.ircomp = Int32(400)    # rdinit.f:699
-    rd.setp_deferred = false
+    rd.setp_deferred = false; rd.pr_due = false
     rd.skip_dense = false
 
     n = RD_ITOTRR
@@ -2971,8 +2972,8 @@ Port of the .sum-relevant body of rd/rdmn2.f (called from GRINCR each cycle BEFO
 tripling): advance the time-slot counter ISTEP, add the cycle length to IYEAR, zero
 the per-record RRKILL accumulator (RDKILL is NOT zeroed — it carries to next cycle as
 PRANKL), then re-sum PROBI into PROBIT. Inert when RD is inactive or has no trees.
-(RDSHST stump-history + PROBIN carryover-model zeroing are deferred: no stumps / no
-carryover in the manual-RRINIT turnkey.)
+(RDSHST's history ROOTH/XMTH has no reader but RDCMPR, which only merges it, and PROBIN is
+set again before every use, rdcntl.f:313: both left out.)
 """
 function rd_mn2_advance!(rd::RootDiseaseState, rrkill::Vector{Float32},
                          probit::Vector{Float32}, probi::Array{Float32,3}, fint::Real)
@@ -3676,20 +3677,14 @@ end
 # WRD 0b-3e — the per-cycle DRIVER (rd/rdtreg.f + rd/rdcntl.f) + stump lifecycle
 # (rd/rdstp.f, rd/rdssiz.f, rd/rdinup.f, rd/rdinoc.f) + the LIVE engine seam.
 #
-# `rd_control!` composes the already-validated kernels into one per-cycle driver
-# matching the RDTREG→RDCNTL call order for the manual-RRINIT turnkey (MINRR=MAXRR,
-# IRSPTY=1, IRIPTY=1, LONECT=0, INFLAG=0, IRSTYP=0, no bark beetles/windthrow):
+# `rd_control!` runs the kernels in the RDTREG→RDCNTL call order; in the simplest case:
 #
 #   RDTREG: FPROB (outside density) · ROOTL (rd_root) · RDOAGM (FFPROB min-carry;
 #           OAKL≡0) · RDCNTL{ DO525 RDINUP+RDINSD · DO75 RDSPRD+RDRATE · DO300
 #           grow-centers+RDZERO+RDAREA+RDINF · RDMORT(+RDSTP stumps) } · RDSUM
 #   [seam] RDEND (→ WK2 mortality, at FVS MORTS time) · RDGROW (→ DG/HTG) · RDINOC
 #
-# The deterministic no-op routines for this scenario are faithfully skipped:
-# RDTIM/RDJUMP (outputs unused w/o a cut), RDPUSH (no PSTUMP), RDSHST (windthrow-
-# only), RDSHRK (NSCEN≡0), the carryover model (INFLAG≡0), and RDOAGM's BB/wind
-# (BBCLEAR + no windthrow ⇒ OAKL≡0). Validated end-to-end at the .sum DELTA level
-# vs the live FVSkt oracle (rd.key − ctrl.key), cornered within the #206 straddle.
+# Bark beetles, windthrow, stump pushing and the stand-entry carryover have their own functions (rd_push!, _rd_carryover!, ...).
 # =============================================================================
 
 # rd/rdinit.f ISPS (wood type 1=resinous/2=non) + RSLOP (root-radius slope);
@@ -5369,24 +5364,7 @@ end
 # per-cycle mortality/spread/growth-loss driver, .sum-visible.
 # -----------------------------------------------------------------------------
 
-"""
-    root_disease_setup!(s)
-
-fvs.f RDMN1 init seam (called once at stand setup). Inert unless RD is active.
-Chunk 0 will call the ported RDSETP here (center placement + initial infection).
-"""
-# BC's RDPR CFVPA sums WK1 = the VOLS merch volume (rd_sum_report); FVS reports the inventory row at fvs.f:347, after the
-# inventory VOLS (fvs.f:211), while jl books it at the RDMN1 setup seam before compute_volumes! — rebuild it once the
-# inventory volumes exist (the RD state is untouched in between: no growth, no RD step).
-function rd_refresh_inventory_report!(s::StandState)
-    rd = s.root_disease
-    (rd_linked(rd) && s.variant isa BritishColumbia && s.control.dbs_rd_sum && length(rd.sum_rows) == 1 &&
-     rd.parea[Int(rd.minrr)] > 0f0) || return nothing
-    yr, _ = rd.sum_rows[1]
-    rd.sum_rows[1] = (yr, rd_sum_report(rd, s, yr, Int(s.plot.stand_age)))
-    return nothing
-end
-
+"The inventory call of RDPR (rdmn1.f, fvs.f:347)."
 function _rd_inventory_pr!(rd::RootDiseaseState, s::StandState)
     rd.icyc = Int32(0)
     fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
@@ -5400,13 +5378,18 @@ function _rd_inventory_pr!(rd::RootDiseaseState, s::StandState)
     return nothing
 end
 
+"""
+    root_disease_setup!(s)
+
+fvs.f RDMN1 at stand set-up: RDSETP (center placement and initial infection). Nothing without a root disease block.
+"""
 function root_disease_setup!(s::StandState)
     rd = s.root_disease
     rd_linked(rd) || return nothing
     if !rd_active(rd)                                        # rdmn1.f:98 .NOT. LGO: no RDRANI, no RDSETP, only RDPR's report
         rd.rd_s0 = rd.rd_ss = 55329.0                          # never seeded: rdinit.f:801-802
         rd.driver = rd_build_driver!(rd, s.trees.n)
-        _rd_inventory_pr!(rd, s)
+        rd.pr_due = true
         return nothing
     end
     # rd/rdmn1.f (fvs.f:346 RDMN1(2)): a MANUAL init (not RRTREIN) with ITRN > IRRTRE first COMPRS(IRCOMP,0.5) — only the
@@ -5430,10 +5413,10 @@ function root_disease_setup!(s::StandState)
         return nothing
     end
     # RDSUM: the inventory (1990/icyc=0) FVS_RD_Sum row — RDPR#1 at fvs.f:347, before the cycle
-    # loop (pre-projection: rdkill/probda/rrrate=0 ⇒ Mort/Stumps/Spread=0, Inf/UnInf/BA from the
-    # initial infection). Populate PROBIT (=Σ PROBI) first, as RDPR would.
+    # loop, after the inventory's volumes and mistletoe table: rd_mn1_compress! (pre-projection: rdkill/probda/rrrate=0
+    # ⇒ Mort/Stumps/Spread=0, Inf/UnInf/BA from the initial infection). Populate PROBIT (=Σ PROBI) first, as RDPR would.
     # rdpr.f:79 IF (ITRN .EQ. 0) RETURN — no tree records ⇒ no RDPR report row (a bare stand writes no FVS_RD_Sum).
-    _rd_inventory_pr!(rd, s)
+    rd.pr_due = true
     return nothing
 end
 
@@ -5447,7 +5430,9 @@ MEASURED FVSbc_dbfix Fir.20 rootdis: 1540 records ⇒ "COMPRESS DONE IN 2020" to
 """
 function rd_mn1_compress!(s::StandState)
     rd = s.root_disease
-    (rd isa RootDiseaseState && rd.setp_deferred) || return nothing
+    rd isa RootDiseaseState || return nothing
+    rd.pr_due && (rd.pr_due = false; _rd_inventory_pr!(rd, s))
+    rd.setp_deferred || return nothing
     rd.setp_deferred = false
     # COMPRS classifies on DG(I) (comprs.f:166), which at fvs.f:346 still holds the LSTART dgdriv.f DO 220 DG: the measured
     # increment, 0 at HT≤4.5, else the calibration-DGF dub (MEASURED FVSbc_instr Fir.20: 0.555/0.980/… live vs jl 0).
@@ -5479,7 +5464,7 @@ end
 
 grincr.f RDMN2 seam (each cycle, before tripling). Advances the time-slot counter
 ISTEP, zeroes the RRKILL accumulator, and re-sums PROBIT (rd/rdmn2.f). Live when RD
-is active. RDSHST (windthrow stump history) is inert here (no windthrow).
+is active. RDSHST: see rd_mn2_advance!.
 """
 function root_disease_mn2!(s::StandState, fint::Real)
     rd = s.root_disease

@@ -826,6 +826,7 @@ function snagout_window!(s::StandState)::Bool
     a = ffe_find(s, 2512)
     if !isempty(a)
         u.snagout_yrs = (iyr, unsafe_trunc(Int32, Float32(iyr) + a[1].params[1]))
+        rpt_on(s) && (e = _mrep(s).e; e[:snag_unit] = Int(a[1].params[3]); e[:snag_head] = a[1].params[4] == 0f0)   # JSNOUT, LSHEAD
         ffe_done!(s, a[1])
     end
     return u.snagout_yrs[1] <= iyr <= u.snagout_yrs[2]

@@ -377,7 +377,7 @@ function ppe_instnd!(P::PpeRun)
     P.ltmpad = false
     iy, ncyc, t.incyc = ppe_schedule!(P, s)
     ppe_set_years!(s, iy, ncyc)
-    notre!(s); setup_growth!(s); compute_volumes!(s); rd_refresh_inventory_report!(s)
+    notre!(s); setup_growth!(s); compute_volumes!(s)
     t.cisn = lpad(ist, 4) * "0000000"
     t.samwt = s.plot.sample_weight
     if c.svs_on                                                         # SVSTART
