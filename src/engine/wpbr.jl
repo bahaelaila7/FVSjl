@@ -1421,7 +1421,7 @@ function wpbr_setup!(s::StandState)
     (w === nothing || !(w isa WpbrState) || !w.active) && return nothing
     w.setup_done = true
     dbg_any(s) || return _wpbr_setup!(s, w)
-    return _tr_br_late(() -> _wpbr_setup!(s, w), s)
+    return _tr_late(_wpbr_setup!, s, :tr_br, s, w)
 end
 function _wpbr_setup!(s::StandState, w::WpbrState)
     db = dbg(s, "BRSETP"); dp = dbg(s, "BRPR"); db && _tr_br_in(s, "BRSETP"); d0 = dbg(s, "BRCINI")
@@ -1542,7 +1542,7 @@ function wpbr_brpr!(s::StandState)
     w = s.wpbr
     (w === nothing || !(w isa WpbrState) || !w.active || !w.setup_done) && return nothing
     dbg_any(s) || return _wpbr_brpr!(s, w)
-    return _tr_br_late(() -> _wpbr_brpr!(s, w), s)
+    return _tr_late(_wpbr_brpr!, s, :tr_br, s, w)
 end
 function _wpbr_brpr!(s::StandState, w::WpbrState)
     db = dbg(s, "BRPR"); db && _tr_br_in(s, "BRPR")

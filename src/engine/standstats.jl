@@ -89,7 +89,6 @@ fixed-plot trees (DBH < BRK) by FPA, all times the stockable proportion GROSPC.
 """
 function notre!(s::StandState)
     p, t = s.plot, s.trees
-    dbg_any(s) && _tr_dampro(s)
     fintr = dead_fintr(s); s.calib.notre_dead_prob = zeros(Float32, Int(t.ndead))
     fp  = p.fixed_plot_inv / p.pi
     p.total_fixed_plot > 0f0 && (fp = 1f0 / p.total_fixed_plot)

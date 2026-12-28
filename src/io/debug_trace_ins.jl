@@ -77,16 +77,17 @@ end
 _tr_br_in(s, r::String) = rpt(s, "('Entering subroutine $r: cycle = ',I2)", dbg_icyc(s))
 _tr_br_out(s, r::String) = rpt(s, "('Leaving subroutine $r: cycle = ',I2)", dbg_icyc(s))
 
-# BRSETP and BRPR run after DISPLY and MISPRT (fvs.f:361, :418): their text waits for `tr_br_release!`.
-function _tr_br_late(f, s)
+# RDPR, BRSETP and BRPR run after DISPLY and MISPRT (fvs.f:357-362, :414-418): their text waits for `tr_late_release!`.
+function _tr_late(f, s, k::Symbol, x...)
+    dbg_any(s) || return f(x...)
     m = _mrep(s); out = m.out; m.out = IOBuffer()
     try
-        return f()
+        return f(x...)
     finally
-        x = String(take!(m.out)); m.out = out; isempty(x) || (m.e[:tr_br] = get(m.e, :tr_br, "")::String * x)
+        t = String(take!(m.out)); m.out = out; isempty(t) || (m.e[k] = get(m.e, k, "")::String * t)
     end
 end
-tr_br_release!(s) = (m = _mrep(s); haskey(m.e, :tr_br) && print(m.out, pop!(m.e, :tr_br)::String); nothing)
+tr_late_release!(s) = (m = _mrep(s); for k in (:tr_rdpr, :tr_br); haskey(m.e, k) && print(m.out, pop!(m.e, k)::String); end; nothing)
 
 # IBRTID of record `i`: BRCANK's id where the canker data went, 0 for the trees without (BRINIT), the tree's own for the planted (BRESTB).
 function _tr_ibrtid(s, i::Int)::Int

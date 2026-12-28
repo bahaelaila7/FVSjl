@@ -2414,7 +2414,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         if s.trees.n > 0                                                            # rdpr.f:79 ITRN=0 ⇒ RETURN
             yr = cycle_year_at(s.control, Int(s.control.cycle) + 1)
             iage = stand_age_at(s, yr)
-            rd_pr!(s.root_disease, s, yr, iage)
+            _tr_late(rd_pr!, s, :tr_rdpr, s.root_disease, s, yr, iage)
             (s.root_disease.irdout && s.control.dbs_rd_detail) &&                  # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
                 push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
         end

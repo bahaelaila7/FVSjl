@@ -3476,7 +3476,7 @@ function rd_rate!(mcrate::AbstractVector{Float32}, ncents::Int, nscen::Int,
             # FVStt_up/FVSie_up SIGFPE at rdrate.f:124. Stop at the last center; the read is skipped past GCENTS. LZERO is
             # unaffected: the first pass already reads the unassigned RRA(2) = 0 (GCENTS ≥ 2 here) ⇒ LZERO = .TRUE.
             for _j in 1:num
-                i > gcents && break
+                i > gcents && (tr && i <= 100 ? (rra[i] = mcrate[k]; i += 1; continue) : break)      # the surplus is only printed
                 rra[i] = mcrate[k]
                 i += 1
                 (i <= gcents && !lzero && rra[i] == 0.0f0) && (lzero = true)
@@ -5221,6 +5221,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         rd_sum!(d.probit, d.probi, istep)
     end
 
+    rd.tr !== nothing && dbg_any(s) && _tr_rdtim(rd, s)
     rd_push!(rd, s, d)                                 # rdtreg.f:196 RDPUSH (PSTUMP) — runs also when ITRN = 0
     tr && _rdp(rd, "(' IN RDCNTL CYCLE=',I4)", dbg_icyc(s))
     # rdcntl.f:100-111: SPORE (2431) activities due this cycle set SPINF/SPDBH/SPYTK/SPTRAN of disease PRMS(5)
@@ -5370,7 +5371,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
             mcrate = zeros(Float32, nmont)                      # rdsprd.f:31-35; NEWDEN ≤ 0 ⇒ GOTO 1020: RDRATE on zero MCRATE
             if newden > 0.0f0
                 rrsdim = sqrt(rrsare) * 208.7f0
-                trs && _rdp(rd, "(' RRSARE RRGEN(IRRSP,2),RRGEN(IRRSP,1)',4F10.2)", rrsare, 20f0, rd.rrgen1[idi])
+                trs && _rdp(rd, "(' RRSARE RRGEN(IRRSP,2),RRGEN(IRRSP,1)',4F10.2)", rrsare, 20f0, _tr_rrgen(rd)[idi])
                 ksp_o   = Int[Int(t.species[i]) for i in order]
                 dbh_o   = Float32[t.dbh[i] for i in order]
                 rootl_o = Float32[d.rootl[i] for i in order]
@@ -5593,7 +5594,7 @@ function _root_disease_setup!(rd::RootDiseaseState, s::StandState)
     end
     # RDSETP → RDCLOC/RDAREA (center placement) + RDIPRP + per-record PROBI/PROBIU/
     # FPROB/PROPI + RDINOC(true) — the initial-infection state (LSTART, ISTEP=1).
-    rd_setp!(rd, s)
+    _tr_rd_setp(() -> rd_setp!(rd, s), rd, s)
     mr_rdtout!(s)                                   # rdmn1.f:80: before RDSETP, which writes nothing and leaves RDDAM's and STREAD's lists
     rd.driver = rd_build_driver!(rd, s.trees.n)     # 3-D PROBI/PROPI + stump lists
     rd.icyc = Int32(0)
@@ -5620,8 +5621,8 @@ at the first cycle start (after the inventory outputs); COMPRS here leaves NOTRI
 MEASURED FVSbc_dbfix Fir.20 rootdis: 1540 records ⇒ "COMPRESS DONE IN 2020" to 400 (2030 tree list 1200 rows).
 """
 function rd_mn1_compress!(s::StandState)
-    trn = dbg_any(s) && rd_extension_linked(s.variant)
-    trn && _tr_rd_mn1(s, 2, true)
+    trn = dbg_any(s) && rd_extension_linked(s.variant) && !haskey(_mrep(s).e, :tr_rdmn12)      # the cycle driver may call this twice
+    trn && (_mrep(s).e[:tr_rdmn12] = true; _tr_rd_mn1(s, 2, true))
     rd = s.root_disease
     trn && !(rd isa RootDiseaseState && rd.setp_deferred) && _tr_rd_mn1(s, 2, false)
     rd isa RootDiseaseState || return nothing

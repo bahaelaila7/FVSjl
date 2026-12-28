@@ -622,7 +622,7 @@ function _tr_fmburn(c, iyr::Int, fint::Float32, lfl::Bool)
 end
 function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
     d = dbgr(c, "FMPOFL")
-    d && trf(c, "(' ENTERING FMPOFL CYCLE = ',I2,' IYR=',I5,' FMD=',I4)", dbg_icyc(c), iyr, _tr_fmd(c, iyr))
+    d && trf(c, "(' ENTERING FMPOFL CYCLE = ',I2,' IYR=',I5,' FMD=',I4)", dbg_icyc(c), iyr, _tr_pofl_fmd(c, iyr, burnt))
     r = fmpofl_report(c, iyr; cyclen = per, fire_basis = burnt)
     r === nothing && return
     dbo = mr_dbonly(c, "POTFIRDB")                                       # DBSKODE 0: the report goes to the database only
@@ -636,6 +636,9 @@ function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
     end
     return
 end
+# FMMAIN's FMD where FMPOFL starts: in the variants whose FMCFMD waits for the fire (FMCFMD3 does not call it) it is still 0 without one
+_tr_pofl_fmd(c, iyr::Int, burnt::Bool) = !burnt && c.fire.user.iflogic == 0 && !c.fire.user.lusrfm && (_pofl_reselect(c.variant) || c.variant isa Ontario) ?
+                                         0 : _tr_fmd(c, iyr)
 _tr_fmd(c, iyr::Int) = (m = tr_sub(x -> tr_mute(() -> select_fuel_models(x, fuel_moisture(1, x.variant); fire_basis = Int(x.fire.burnyr) == iyr, year = iyr, shrub_phase = 1), x), c);
                         isempty(m) ? 0 : Int(m[1][1]))
 # fmdout.f:52-388 and fmcrbout.f:48-128 (its live boles with CARBCALC 0)

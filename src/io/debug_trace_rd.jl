@@ -12,8 +12,21 @@ rd_tr!(rd, s) = (rd === nothing || (rd.tr = s); nothing)
 # A stand without an RDIN block in a variant that links the model: FVS calls the routines and they write their first and last lines.
 _tr_rd_none(s)::Bool = dbg_any(s) && s.root_disease === nothing && rd_extension_linked(s.variant)
 function _tr_rd_mn1(s, inum::Int, enter::Bool)
+    inum == 2 && !enter && print(_mrep(s).out, pop!(_mrep(s).e, :tr_rdsetp, "")::String)
     dbg(s, "RDMN1") && (enter ? rptl(s, "ENTER RDMN1:  INUM=", inum) : rptl(s, "EXIT RDMN1"))
     return
+end
+
+# RDSETP at set-up: with RRTREIN it is RDMN1(1)'s, after RDTOUT, else RDMN1(2)'s (rdmn1.f:95-125) — then its text is kept until there.
+function _tr_rd_setp(f, rd, s)
+    dbg_any(s) || return f()
+    m = _mrep(s); out = m.out; m.e[:rdtout] = position(out); rd.rrtinv && return f()
+    sec = m.sec; m.out = IOBuffer(); m.sec = nothing
+    try
+        r = f(); m.e[:tr_rdsetp] = String(take!(m.out)); return r
+    finally
+        m.out = out; m.sec = sec
+    end
 end
 
 # rdsetp.f:385, :443, :465
@@ -86,6 +99,17 @@ function _tr_rdrdel3(rd, s, extra...)
     return
 end
 
+# rdtim.f:36-48, only for RDSPRD's trace: RRGEN(IDI,1) is not used again. Its third element is never set to 0: with MAXRR >= 3 it grows.
+_tr_rrgen(rd) = get!(() -> copy(rd.rrgen1), _mrep(rd.tr).e, :tr_rrgen)::Vector{Float32}
+function _tr_rdtim(rd, s)
+    g = _tr_rrgen(rd); g[1] = 0f0; g[2] = 0f0; t = s.trees; m = Int(rd.maxrr)
+    for i in 1:t.n
+        idi = m < 3 ? Int(rd.idityp[Int(rd.irtspc[t.species[i]])]) : m
+        idi <= 0 || (g[idi] = g[idi] + t.tpa[i])
+    end
+    return
+end
+
 """
     _tr_rdmort(rd, s, d, istep, fint)
 
@@ -95,6 +119,7 @@ the stumps afterwards, so the walk is made here on a copy of the driver, before 
 function _tr_rdmort(rd, s, d0, istep::Int, fint::Float32)
     any(n -> _rdt(rd, n), ("RDMORT", "RDSLP", "RDSTP")) || return
     d = deepcopy(d0); t = s.trees; n = t.n; tr = _rdt(rd, "RDMORT")
+    any(>(0f0), d.areanu) && rd_sum!(d.probit, d.probi, istep)           # RDINF's last step (rdinf.f:142); FVSjl has no use for it
     if tr
         _rdl(rd, "ENTER RDMORT: ICYC=", dbg_icyc(s), " ISTEP=", istep)
         _rdl(rd, "             I,PROBI(I,1,1),PROBIU(I),PROBIT(I),FPROB(I)")
@@ -172,7 +197,7 @@ function _tr_rdinoc(rd, n::Int, licall::Bool)
     d = rd_build_driver!(r2, n)
     _rd_apply_stread!(r, d)
     r.tr = s
-    rd_inoc_decay!(r, d, s.control.cycle_length; licall = licall)
+    rd_inoc_decay!(r, d, s.plot.cycle_length; licall = licall)
     return
 end
 
