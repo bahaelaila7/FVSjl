@@ -479,7 +479,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     autoes_pre_cuft = 0f0
     if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho ||
        s.variant isa SoutheastAlaska   # estb/ak esnutr.f LAUTAL (see the stash below)
-        @inbounds for i in 1:s.trees.n
+        ind = Vector{Int32}(undef, s.trees.n); _rdpsrt!(view(s.trees.dbh, 1:s.trees.n), ind)
+        @inbounds for k in s.trees.n:-1:1                        # PCTILE sums from the smallest tree up (gradd.f:289, 315)
+            i = Int(ind[k])
             autoes_pre_tpa  += s.trees.tpa[i]
             autoes_pre_cuft += s.trees.tpa[i] * s.trees.cuft_vol[i]   # ONCUR: OCVCUR(7) total cubic vol
         end
