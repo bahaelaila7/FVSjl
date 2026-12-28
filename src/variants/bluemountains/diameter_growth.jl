@@ -216,7 +216,7 @@ function bm_cycle0_dg(s::StandState)
         c.dg_cor[sp] = c.dg_cor_goal[sp] + c.dg_cor_goal[sp]      # diameter_growth!'s COR at 0 elapsed years (cormlt=1)
     end
     species_sort!(s)
-    dgf!(s, s.variant)
+    dbg_any(s) ? rpt_quiet(() -> dgf!(s, s.variant), s) : dgf!(s, s.variant)
     wk2 = view(s.scratch.wk, 2, :)
     dlo_v = haskey(sd, :dg_bound_dbh_lo) ? sd[:dg_bound_dbh_lo] : nothing
     dhi_v = haskey(sd, :dg_bound_dbh_hi) ? sd[:dg_bound_dbh_hi] : nothing

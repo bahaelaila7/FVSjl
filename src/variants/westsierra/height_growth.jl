@@ -243,7 +243,7 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
         t.ht_growth[i] = 0f0
         if D && Int(t.species[i]) != hdr
             hdr = Int(t.species[i])
-            rpt(s, "(' IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE=',F10.4,I5,2F10.4,F6.0)", c.htg_cor[hdr], round(Int, p.latitude), p.elevation, p.slope, p.sp_site_index[hdr])
+            rpt(s, "(' IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE=',F10.4,I5,2F10.4,F6.0)", c.htg_cor[hdr], 0, p.elevation, p.slope, p.sp_site_index[hdr])
         end
         t.tpa[i] <= 0f0 && continue
         isp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
