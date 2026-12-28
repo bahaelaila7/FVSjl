@@ -518,7 +518,7 @@ function dfb_win!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
     k = 0; kd = typemin(Int)                                   # OPFIND/OPGET(NTODO): the last by date, then input order
     @inbounds for (i, a) in enumerate(d.windthr)
         dfb_activity_due((a[1],), s) || continue
-        yr = dfb_activity_year(a[1], s)
+        yr = act_year(s, a[1])
         yr >= kd && (k = i; kd = yr)
     end
     k == 0 && return nothing
@@ -539,40 +539,18 @@ function dfb_win!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
         end
         dfb_win_report!(s, d, cyc + 1, totkll, df9kil)
     else
-        iy0 = Int(cycle_year_at(c, cyc)); iy1 = Int32(cycle_year_at(c, cyc + 1))
+        iy0 = Int(cycle_year_at(c, cyc)); iy1 = run_dated(Int32(cycle_year_at(c, cyc + 1)))
         @inbounds for i in eachindex(d.windthr)
             a = d.windthr[i]
-            dfb_activity_due((a[1],), s) && dfb_activity_year(a[1], s) == iy0 && (d.windthr[i] = (iy1, a[2], a[3]))
+            dfb_activity_due((a[1],), s) && act_year(s, a[1]) == iy0 && (a[1] > 0 ? (d.windthr[i] = (iy1, a[2], a[3])) : push!(d.windthr, (iy1, a[2], a[3])))
         end
-        op_redt!(s, 2210, iy0, iy1); op_incr!(s, _op_iy(s), cyc + 1, _op_ncyc(s))
+        op_redt!(s, 2210, iy0, cycle_year_at(c, cyc + 1)); op_incr!(s, _op_iy(s), cyc + 1, _op_ncyc(s))
     end
     return nothing
 end
 
-# OPCYCL: an activity date below 1000 is a cycle number.
-dfb_activity_year(idt::Integer, s::StandState)::Int =
-    idt >= 1000 ? Int(idt) : Int(expn_year(s.control, max(Int(idt), 1)))
-
-"""
-    dfb_activity_due(years, s) -> Bool
-
-OPFIND date-match for a DFB activity list (`years` = the scheduled IDT dates): `IDT == 0` every
-cycle; `0 < IDT < 1000` a 1-based cycle; `IDT ≥ 1000` a calendar year in this cycle's window. Shared
-by the MANSCHED outbreak gate and the WINDTHR event.
-"""
-function dfb_activity_due(years, s::StandState)::Bool
-    isempty(years) && return false
-    fvscyc = Int(s.control.cycle) + 1
-    cyc0 = Int(s.control.cycle)
-    cs = cycle_year_at(s.control, cyc0)
-    ce = cycle_year_at(s.control, cyc0 + 1); ce <= cs && (ce = cs + 1)
-    @inbounds for m in years
-        mi = Int(m)
-        mi < 1000 && opexpn_due(s.control, mi, cs, ce, fvscyc) && return true
-        (mi >= 1000) && (cs <= mi < ce) && return true
-    end
-    return false
-end
+"OPFIND for an insect model's activity list (`years` = the dates given on its cards): one of them is due this cycle."
+dfb_activity_due(years, s::StandState)::Bool = any(d -> act_due(s, Int(d)), years)
 
 # -----------------------------------------------------------------------------
 # DFBSCH (dfbsch.f) — RANSCHED auto-scheduler: draw the regional-outbreak cycles.
@@ -595,7 +573,10 @@ loop is skipped (only the seed reset applies) so this is a no-op there.
 function dfb_schedule!(d::DfbState, c)
     d.scheduled = true
     d.idbsch == Int32(2) || return nothing         # only RANSCHED walks the stream (else: seed reset only)
-    d.scheduled_cycles = dfb_sch_cycles(d, c)[1]
+    cyc = dfb_sch_cycles(d, c)[1]; n = max(Int(c.ncycle_eff), 1)
+    # The activity is dated IY(IYI), before OPEXPN: a year from 1 to 40 is then read as a cycle number, year 0 as every cycle (a run from year 0)
+    d.scheduled_cycles = sort!(unique(k for y in (Int(cycle_year_at(c, i - 1)) for i in cyc) for k in 1:n
+                                      if opexpn_due(c, y, cycle_year_at(c, k - 1), cycle_year_at(c, k), k)))
     return nothing
 end
 
@@ -636,6 +617,8 @@ function dfb_sch_cycles(d::DfbState, c)::Tuple{Vector{Int},Bool}
         iyi <= ncyc && push!(cyc, iyi)   # OPNEW(2208) at IY(IYI) ⇒ regional outbreak in cycle IYI (after the last cycle: never due)
         i1 = iyi
         iyi >= ncyc && return cyc, false
+        # RANSCHED 0 with a probability ≥ 1 stays in this year: live schedules it again until the activity table is full (OPNEW's KODE)
+        iwait <= 0 && dbevnt >= 1f0 && return cyc, false
     end
 end
 
@@ -692,10 +675,7 @@ end
     dfb_outbreak_due(d, s) -> Bool
 
 Whether a regional DFB outbreak activity (MANSCHED's code-2209, scheduled by dfbin.f option 9 at
-date `IDT`) is due this cycle — the OPFIND(2208/2209) test in `DFBGO`. Mirrors OPNEW/OPCYCL date
-matching (`_compute_due`): `IDT == 0` = every cycle; `0 < IDT < 1000` = a 1-based CYCLE number
-(fires when the FVS cycle equals it); `IDT ≥ 1000` = a calendar year (fires in the cycle whose
-[start,end) window contains it). A single MANSCHED thus fires in exactly one cycle (OPDONE).
+date `IDT`) is due this cycle — the OPFIND(2208/2209) test in `DFBGO` (`act_due`).
 """
 function dfb_outbreak_due(d::DfbState, s::StandState)::Bool
     # RANSCHED (IDBSCH=2): the DFBSCH-computed regional-outbreak cycles.
@@ -825,6 +805,8 @@ function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
             idt = p[1] ? _ifix(v[1]) : Int32(1)
             d.idbsch = Int32(1)
             push!(d.mansched_years, idt)
+            k = count(>(MAXCYC), d.mansched_years)                      # dfbin.f:315-319: the k-th date after 40 is noted at cycle k (DFBGO writes over it)
+            (idt > MAXCYC && k <= MAXCYC) && (d.out.year[k] = idt)
             op_new!(s, idt, 2209)
             xe(s, b, 1910, nm, idt)
         elseif n == 10                                             # WINDTHR

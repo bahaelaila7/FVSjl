@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The text files of the CHEAPO and CALBSTAT cards (ecvols.f, ecopls.f, dgdriv.f, regent.f): writes <case>.key.in and <case>.txt.gz, every text
-file FVS<v>_up makes but .out (kept where the name ends in _out), .sum, .trl and .fst, with dates and times masked.
+file FVS<v>_up makes but .out (kept where the name ends in _out) and .fst, with dates and times masked.
 Run from this directory:  python3 make_goldens.py <dir of FVS*_up> [cases]
 <v>_cal: four stands of ../tiered/<v>/stands.db in every variant, with the measured growth that measured.sql makes up for them (BC keeps its own;
 UT also keeps its species). The other cases use the stands as they are: units and files over several stands, OPEN and CLOSE, stands without
-trees or with dead ones only, long ids, each kind of cut, activities, RESETAGE, fire, the debug output, NOCALIB, KT's site species, a run from year 0."""
+trees or with dead ones only, units of FVS itself (2, 3, 4, 17), long ids, each kind of cut, activities, RESETAGE, fire, the debug output, NOCALIB, KT's site species, a run from year 0."""
 import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1]); tiered = here + '/../tiered'
-SKIP = ('s.key', 's.sum', 's.trl', 's.fst', 's_RegenRpt.txt', 's_genrpt.txt', 'fort.1')       # fort.1: debug lines of BC's FMSVOL; _genrpt: a work file
+SKIP = ('s.key', 's.fst', 's_genrpt.txt', 'fort.1')       # fort.1: debug lines of BC's FMSVOL; _genrpt: a work file
 
 def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON \()?[0-9a-f]{8}|\b20\d{6} ', '#', l).rstrip() for l in t.split('\n'))
 def K(name, *f): return f'{name:<10}' + ''.join(f'{"" if x is None else x:>10}' for x in f) + '\n'
@@ -76,6 +76,20 @@ CASES['ie_year0_out'] = ''.join(st(x, CH + CA + 'COMPUTE            0\nXB = BBA\
     'SELECT STAND_CN,LATITUDE,LONGITUDE,REGION,FOREST,ELEVFT,ASPECT,SLOPE,BASAL_AREA_FACTOR,INV_PLOT_SIZE,BRK_DBH,NUM_PLOTS,SAM_WT\nFROM FVS_STANDINIT_COND')
     for x, y in ((A['ie'][0], K('SIMFIRE', 1, 15)), (A['ie'][1], K('PILEBURN', 1)), (A['ie'][2], 'END\n' + K('THINDBH', 1, 0, 999, 0.9) + 'FMIN\n')))   # no inventory year: the run starts in year 0 (a fire in a later cycle stops FVS there)
 
+T = K('THINBBA', 1, 60); H = 'ECHOSUM\n'; E = lambda *x: 'ESTAB\n' + K('OUTPUT', *x) + 'END\n'; TL = K('TREELIST', 0); a, b, c = A['ie'][:3]
+W = lambda u: K('CHEAPO', u) + K('CALBSTAT', u)
+UNIT = {'2': st(a, W(2) + T, 2) + st(b, K('CHEAPO', 2), 2),
+    '3a': st(a, K('CALBSTAT', 3) + T + TL, 2) + st(b, K('CHEAPO', 3) + TL, 2), '3b': st(a, K('CHEAPO', 3) + T + TL, 1) + st(b, K('CHEAPO', 3) + K('TREELIST', 2), 2),
+    '4a': st(a, W(4) + H, 2) + st(b, K('CHEAPO', 4) + H, 2), '4b': st(a, H, 1) + st(b, W(4), 1) + st(c, H + K('CHEAPO', 4), 1),
+    '4c': st(a, K('ECHOSUM', 40), 1) + st(b, O(41, 'my.txt') + K('ECHOSUM', 41) + K('CHEAPO', 41), 1) + st(c, H + K('CHEAPO', 13), 1),
+    '17_out': st(a, K('CALBSTAT', 17) + T, 2) + st(b, W(17), 2) + st(c, K('CHEAPO', 17), 2), '17b_out': st(a, K('CHEAPO', 17) + T + E(0), 2) + st(b, '', 2),
+    '17c': st(a, K('CHEAPO', 17) + T + E(0), 2) + st(b, K('CHEAPO', 17) + E(0), 2), '17d_out': st(a, O(17, 'q.txt') + K('CHEAPO', 17), 2) + st(b, K('CHEAPO', 40) + E(1, 40), 2)}
+for n, k in UNIT.items(): CASES[f'ie_unit{n}'] = k
+for v in ('sn', 'bc', 'ak'):
+    a, b, c = A[v][:3]; CASES[f'{v}_unit17_out'] = st(a, K('CALBSTAT', 17) + T, 2) + st(b, W(17), 2) + st(c, K('CHEAPO', 17), 2)
+TRE = 'ie_unit2t_out'                                                                                     # TREEDATA after the text on unit 2: at the end of the file, no trees
+CASES[TRE] = st(A['ie'][0], K('CHEAPO', 2) + T, 2) + 'STDIDENT\nB\nINVYEAR       1990.0\nTREEDATA\n' + K('NUMCYCLE', 2) + 'PROCESS\n'
+
 for f in os.listdir(here):
     if f.endswith(('.key.in', '.txt.gz')) and not sys.argv[2:]: os.remove(f'{here}/{f}')
 for c, key in CASES.items():
@@ -86,7 +100,7 @@ for c, key in CASES.items():
         if c.endswith('_cal'): measured(v, td + '/stands.db')
         r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 100 {odir}/FVS{v}_up --keywordfile=s.key', shell=True, cwd=td, capture_output=True)
         assert r.returncode in (0, 10, 20), (c, r.returncode, r.stderr[-400:])
-        fs = [f for f in sorted(os.listdir(td)) if not (f.endswith('.db') or f in SKIP or (f == 's.out' and not c.endswith('_out')))]
+        fs = [f for f in sorted(os.listdir(td)) if not (f.endswith('.db') or f in SKIP or (f == 's_RegenRpt.txt' and os.path.getsize(td + '/' + f) == 0) or (f == 's.out' and not c.endswith('_out')))]
         txt = ''.join(f'==== {f}\n' + mask(open(f'{td}/{f}', encoding='latin1').read()) for f in fs)
         with open(f'{here}/{c}.txt.gz', 'wb') as o, gzip.GzipFile(filename='', fileobj=o, mode='wb', mtime=0) as g: g.write(txt.encode('latin1'))
         print(c, 'rc', r.returncode, len(txt.split('\n')), 'lines', fs)

@@ -2528,7 +2528,28 @@ A run without an inventory year starts in year 0. After a fire FMCONS schedules 
 cycle: `IDSDAT=IY(IDSDAT)`. With a fire in year 10 the disturbance year becomes that of cycle 10, the time since the disturbance is negative and the run stops at SQRT (estime.f:63). A fire in
 year 0 schedules nothing (OPADD refuses a date of 0). docs/patches/unapplied_esnutr_years_below_1000.patch converts only when the run starts in 1000 or later.
 
-**Divergence from stock FVS:** FVSjl runs on with the year of the fire, as the repaired program does (private build of IE; a stand with SIMFIRE in cycle 2, every line of the .out and of the CHEAPO file). Upstream draft: fvs-67.
+A parameter from 41 to 999 is worse: IY has 41 entries, and the read goes on into the unit numbers and counters behind it in COMMON /CONTRL/. With a TALLY for year 50, or a fire there, live
+prints `DISTURBANCE DATE=    18` (or 0) and cancels the tally (`CANNOT PREDICT REGENERATION TALLIES BEYOND 20 YEARS`), or stops at SQRT.
+
+**Divergence from stock FVS:** FVSjl runs on with the year of the fire, as the repaired program does (private build of IE; a stand with SIMFIRE in cycle 2, every line of the .out and of the CHEAPO file). A parameter from 1 to 40 is a
+cycle number where that cycle has begun, or the run starts in 1000 or later; any other is a year. Upstream draft: fvs-67.
+
+## {v}/crown.f — CRNMULT stays on for the later stands of the run (all variants; 2026-12-28, patch not applied to the shared oracles, ported)
+
+CROWN keeps the multiplier, its two diameter limits and the dub flag of each species in local arrays with DATA values (`ie/crown.f:750-753`). They are saved, and no stand
+sets them back, so a CRNMULT card also acts on every stand after it. docs/patches/unapplied_crown_crnmult_new_stand.patch adds an entry that INITRE calls for each stand; private builds
+of IE, AK, NC and BC, three stands each: the later stands then equal a run without the first one.
+
+**Divergence from stock FVS:** none; FVSjl carries the values on (`crn_left`; test/fixtures/act_dates, `*_zero_crn`, `ie_zero_flag`). Upstream draft: fvs-68.
+
+## vbase/initre.f:2525, 2760 — CHEAPO and CALBSTAT on a unit that FVS reads from (2026-12-28, patch not applied to the shared oracles)
+
+The unit is taken as given. On 15, the keyword file, the first line cuts the file off behind the current stand: the other stands are lost, the file is changed, and the run ends with FVS02. On 2 the same happens to
+an open tree data file; when that was read to its end the WRITE stops the run. On 8, an unformatted scratch file, it always stops. docs/patches/unapplied_initre_cheapo_input_units.patch
+refuses the three units with FVS04. A related loss: after `OUTPUT 1 40` in a stand, the text of a later stand on unit 17 goes to a file that FVS then deletes.
+
+**Divergence from stock FVS:** in these cases FVSjl writes the text to `fort.<unit>`, leaves the input alone and goes on. The other units that FVS uses itself behave as in FVS: 3 and 4 share one file with the tree lists
+and ECHOSUM, 17 is the regeneration report, which is copied into the main one, 2 without tree data is `fort.2` (test/fixtures/cheapo, `*_unit*`). Upstream draft: fvs-69.
 
 ## ak/grinit.f, nc/grinit.f — CALBSTAT stays on for the later stands of the run (AK, NC; 2026-12-28, patch not applied to the shared oracles)
 

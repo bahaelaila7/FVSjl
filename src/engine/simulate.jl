@@ -397,31 +397,29 @@ function cycle_year_at(c::Control, cyc::Integer)
     per = round(Int, c.year); per < 1 && (per = 5)
     return Int(c.cycle_year[1]) + Int(cyc) * per
 end
-"""
-    opcycl_hit(c, d, cs, ce) -> Bool
-
-OPCYCL (base/opcycl.f) containing-cycle test for a CALENDAR date `d` (≥ 1000) against the current cycle [cs, ce): the
-sorted activity list is handed out cycle by cycle as every not-yet-assigned date < IY(I+1), so cycle I gets
-IY(I) ≤ d < IY(I+1) — and cycle 1 ALSO gets every date before the inventory year IY(1) (MEASURED FVSop_up: THINBBA 2015
-on a 2022 inventory ⇒ "DONE IN 2022"; PLANT 2015 ⇒ the 400 TPA appear in cycle 1).
-"""
-# (The pre-inventory clause is for calendar dates only: a 1..999 cycle-number date is matched by its own `== ICYC` test.)
-@inline opcycl_hit(c::Control, d::Integer, cs::Integer, ce::Integer) = (cs <= d < ce) || (1000 <= d < cs && c.cycle == 0)
+# The date of an activity (base/opexpn.f:40-44, base/opcycl.f). Once, at the start of the run, OPEXPN turns a date from 1 to MAXCYC (40) into
+# the year in which that cycle starts, and copies a date <= 0 into every cycle; every other date is a calendar year, also one from 41 to 999.
+# OPCYCL then gives each activity to the first cycle that ends after its date, so cycle 1 also takes all dates before the inventory year.
+# FVSjl keeps the date as written and asks `expn_date`. An activity added during the run (OPADD, OPSCHD, OPCOPY, OPREDT) has a year in FVS,
+# whatever its size: in a run that starts in year 0 it may be below 41, and `run_dated` marks it so that `expn_date` leaves it alone.
+const RUN_DATED = 8_000_000                              # (exact in a Float32)
+"The date to store for an activity added during the run in calendar year `y`."
+@inline run_dated(y::T) where {T<:Integer} = y <= MAXCYC ? T(y + RUN_DATED) : y
+"The calendar year of the activity date `d` (> 0, or marked by `run_dated`)."
+@inline expn_date(c::Control, d::Integer)::Int =
+    d >= RUN_DATED ÷ 2 ? Int(d) - RUN_DATED : 1 <= d <= MAXCYC ? expn_year(c, d) : Int(d)
 
 """
     opexpn_due(c, d, cs, ce, fvscyc) -> Bool
 
-OPFIND's test for a BASE activity (an OPNEW outside IF…ENDIF) dated `d`, in cycle `fvscyc` (1-based) = [cs, ce): OPEXPN
-(fvs.f:155 → opexpn.f:40-100) copies a date ≤ 0 into EVERY cycle and makes 1..MAXCYC that cycle's start year (jl keeps
-1..999 as the cycle number); OPCYCL buckets a calendar date (`opcycl_hit`). MEASURED FVSie_up THINBBA / FERTILIZ /
-SIMFIRE / FMORTMLT / PLANT dated 0.0: "DONE IN" every cycle.
+OPFIND's test for an activity dated `d` in cycle `fvscyc` (1-based) = [cs, ce). MEASURED FVSie_up THINBBA / FERTILIZ / SIMFIRE / FMORTMLT / PLANT
+dated 0.0: "DONE IN" every cycle; FVSop_up THINBBA 2015 on a 2022 inventory: "DONE IN 2022". OPEXPN ran on the cycles of that moment, so after a
+later insertion (`set_cycles!`) an undated activity has no copy in the inserted cycle.
 """
 @inline opexpn_due(c::Control, d::Integer, cs::Integer, ce::Integer, fvscyc::Integer) =
-    d >= 1000 ? opcycl_hit(c, d, cs, ce) : isempty(c.iy_expn) ? (d <= 0 || d == fvscyc) : _expn_due(c, Int(d), cs, ce)
-# OPEXPN ran on the cycles of that moment, so after a later insertion a date 1..MAXCYC is still that cycle's old year, and an
-# undated activity has no copy in the inserted cycle.
-_expn_due(c::Control, d::Int, cs::Integer, ce::Integer) =
-    d <= 0 ? any(k -> cs <= c.iy_expn[k] < ce, 1:Int(c.iy_expn[end])) : opcycl_hit(c, expn_year(c, d) , cs, ce)
+    d <= 0 ? (isempty(c.iy_expn) || any(k -> cs <= c.iy_expn[k] < ce, 1:Int(c.iy_expn[end]))) : opcycl_hit(expn_date(c, d), cs, ce, fvscyc)
+"OPCYCL: the calendar year `y` falls in cycle `fvscyc` = [cs, ce)."
+@inline opcycl_hit(y::Integer, cs::Integer, ce::Integer, fvscyc::Integer) = y < ce && (cs <= y || fvscyc == 1)
 
 "The year OPEXPN gave the cycle number `d` (1..MAXCYC). A cycle that starts in year 0 (no inventory year) leaves the number: year `d` (opexpn.f:41)."
 function expn_year(c::Control, d::Integer)
@@ -553,9 +551,9 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     ce = cycle_year_at(c, Int(c.cycle) + 1); ce <= yr && (ce = yr + 1)
     last = typemin(Int)
     @inbounds for ev in c.fertilize_events           # a fert scheduled this cycle becomes active (OPDONE)
-        # an OPFIND date < 1000 is a CYCLE NUMBER (FERTILIZ with a blank date is IDT=1, ffin.f:9-10): it fires in the cycle whose 1-based index it is
+        # (FERTILIZ with a blank date is IDT=1, ffin.f:9-10)
         opexpn_due(c, Int(ev.year), yr, ce, Int(c.cycle) + 1) || continue
-        dt = Int(ev.year) < 1000 ? yr : Int(ev.year)
+        dt = act_year(s, ev.year)
         dt < last && continue                        # OPSORT: date, then input order — the last one done stands
         last = dt; c.ifert_date = Int32(yr); c.ifert_eff = ev.params[1]
     end
@@ -635,13 +633,13 @@ function _due_fire_index(s::StandState)::Int
     sched = s.fire.fire_schedule
     if isempty(sched)
         fy = Int(s.fire.fire_year)
-        return (fy != 0 && opcycl_hit(s.control, fy, cs, ce)) ? -1 : 0   # -1 = legacy scalar path
+        return (fy != 0 && opcycl_hit(fy, cs, ce, cyc + 1)) ? -1 : 0   # -1 = legacy scalar path
     end
+    best = 0                               # the first by date, then in input order (the schedule holds years: opexpn_fire!)
     @inbounds for i in 1:length(sched)
-        fy = Int(sched[i][1])
-        opcycl_hit(s.control, fy, cs, ce) && return i
+        opcycl_hit(Int(sched[i][1]), cs, ce, cyc + 1) && (best == 0 || sched[i][1] < sched[best][1]) && (best = i)
     end
-    return 0
+    return best
 end
 
 # FMCONS's AUTOES disturbance seam (fmcons.f:247-258, ICALL≠1 — a fire that carries or a PILEBURN, fmtret.f:122): with
@@ -653,11 +651,11 @@ _fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire ||
                                                     s.variant isa SoutheastAlaska)
 function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
     yr > 0 || return nothing                                               # OPADD refuses a date below 1 (opadd.f)
-    d = yr < 1000 ? Int(s.control.cycle) + 1 : Int(yr)                      # the schedule takes a number below 1000 as a cycle, which starts in `yr`
-    push!(s.control.schedule, ScheduledActivity(Int32(d), Int32(427), (Float32(d), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    d = Int32(run_dated(yr))
+    push!(s.control.schedule, ScheduledActivity(d, Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
     op_add!(s, yr, 491, 0, (exposr,)); op_add!(s, yr, 427, 0, (yr,))       # fmcons.f:253-257
     op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
-    push!(s.control.schedule, ScheduledActivity(Int32(d), Int32(491), (Float32(d), exposr, 0f0, 0f0, 0f0, 0f0)))
+    push!(s.control.schedule, ScheduledActivity(d, Int32(491), (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
     return nothing
 end
 

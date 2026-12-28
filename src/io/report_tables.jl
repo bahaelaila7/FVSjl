@@ -3,7 +3,8 @@
 # through GENRPT — and copies the files to the report at the end.
 
 "The regeneration scratch file (JOREGT), or the report itself when OUTPUT field 2 names the report's unit."
-_rgt(s) = (m = _mrep(s); Int(get(m.e, :joregt, 15)) == 16 ? m.out : get!(() -> IOBuffer(), m.e, :regt)::IOBuffer)
+_joregt(s) = Int(get(_mrep(s).e, :joregt, 17))                              # esblkd.f; no stand resets it
+_rgt(s) = (m = _mrep(s); _joregt(s) == 16 ? m.out : get!(() -> IOBuffer(), m.e, :regt)::IOBuffer)
 
 # estab.f FORMAT 6012
 _regen_head(io, s) = ffmt(io, "(/,76('-'),/,T17,'REGENERATION ESTABLISHMENT MODEL VERSION 2.0',/,T9,'STAND ID: ',A26,5X,'MANAGEMENT CODE: ',A4,/,76('-'))",
@@ -108,7 +109,16 @@ end
 function mr_esout!(s)
     m = _mrep(s)
     b = pop!(m.e, :regt, nothing)
-    (b === nothing || s.control.es_iprint == 0) && return
+    s.control.es_iprint == 0 && return
+    lu = _list_units(s)
+    if lu !== nothing && _regen_file(lu) in lu.kr.written                   # what an earlier stand with OUTPUT 0 left
+        f = _regen_file(lu); old = read(f, String); rm(f); delete!(lu.kr.written, f)
+        b = IOBuffer(old * (b === nothing ? "" : String(take!(b))))
+    end
+    if lu !== nothing && haskey(lu.kr.units, _joregt(s)) && _joregt(s) != 16                # CLOSE(JOREGT,STATUS='DELETE'), also of the file an OPEN card named
+        f = pop!(lu.kr.units, _joregt(s)); (isfile(f) && filesize(f) == 0) && rm(f)
+    end
+    b === nothing && return
     strp = !(s.variant isa Union{SoutheastAlaska,CentralIdaho,EasternMontana,InlandEmpire,Kootenai})      # strp/esout.f, else estb/esout.f
     for l in eachline(IOBuffer(take!(b))); r = rstrip(first(l, 132)); println(m.out, isempty(r) && strp ? " " : r); end
     return

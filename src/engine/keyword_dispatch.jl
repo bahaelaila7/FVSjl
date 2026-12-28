@@ -455,7 +455,7 @@ function update_cccoef!(s::StandState, iba::Integer)
                 if bad
                     errgro!(s, 21); push!(acts.done, (key[2], icyc)); op_parms!(s, a.args, nothing); continue
                 end
-                e = ScheduledActivity(Int32(a.idt <= 0 ? current_cycle_year(s) : a.idt), Int32(444),
+                e = ScheduledActivity(Int32(a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt), Int32(444),
                                       (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), Float32(length(vals)))
                 push!(acts.ccadj, e); todo[k] = (key, e); op_parms!(s, a.args, vals)
                 isempty(vals) && continue
@@ -1671,7 +1671,7 @@ end
 function kw_thin!(s::StandState, rec::KeywordRecord, icflag::Int32)
     v = rec.values
     # Blank date field defaults to cycle 1 (IDT=1, initre.f:1189) — a cycle number, not a
-    # year. cuts! interprets dates < 1000 as cycle numbers (FVS cycle = FVSjl cycle + 1).
+    # year (`expn_date`).
     yr = rec.present[1] ? unsafe_trunc(Int32, v[1]) : Int32(1)        # IDT=IFIX(ARRAY(1))
     if icflag == Int32(202) && !any(rec.present[2:6])                 # TCONDMLT, initre.f:7306-7311
         kerr!(s, 4); return
@@ -1735,7 +1735,7 @@ const _THIN_PARSED = (Int32(1), Int32(3), Int32(4), Int32(5), Int32(6), Int32(7)
                       Int32(12), Int32(13), Int32(14), Int32(15), Int32(16))
 
 # OPTION 138 — SETSITE (initre.f:13800, act 120): schedule a mid-run site change. Field 1 = date
-# (calendar year, or cycle number < 1000), 2 = habitat type, 3 = BAMAX, 4 = species (SPDECD), 5 =
+# (calendar year, or cycle number 1..40), 2 = habitat type, 3 = BAMAX, 4 = species (SPDECD), 5 =
 # site index, 6 = site-index flag (0 = direct value, else % change), 7 = SDImax. OPNEW stores
 # ARRAY(2..7) as the 6 activity params; `apply_setsite!` enacts them at the matching cycle.
 function kw_setsite!(s::StandState, rec::KeywordRecord)
@@ -1774,7 +1774,7 @@ function setsite_window(s::StandState)
     return (yr, fvscyc, ce, s.control)
 end
 setsite_due(a::ScheduledActivity, (yr, fvscyc, ce, c)) =
-    a.icflag == Int32(120) && (ay = Int(a.year); (0 < ay < 1000) ? opexpn_due(c, ay, yr, ce, fvscyc) : (yr <= ay < ce || (ay < yr && fvscyc == 1)))
+    a.icflag == Int32(120) && opexpn_due(c, a.year, yr, ce, fvscyc)
 
 """
     apply_setsite!(s) -> Bool
@@ -1789,8 +1789,9 @@ function apply_setsite!(s::StandState)::Bool
     s.control.setsite_cycle = s.control.cycle
     p = s.plot; w = setsite_window(s)
     applied = false
-    for a in s.control.schedule
-        setsite_due(a, w) || continue
+    due = [a for a in s.control.schedule if setsite_due(a, w)]
+    length(due) > 1 && sort!(due; by = a -> (act_year(s, a.year), a.year <= 0), alg = MergeSort)     # OPSORT
+    for a in due
         prm = a.params
         setsite_habitat!(s, a.aux)
         bamax = prm[2]; isp = unsafe_trunc(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
@@ -2103,9 +2104,8 @@ function active_fmort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
     @inbounds for (k, m) in enumerate(c.multipliers)
         m.kind === :fmort || continue
         my = Int(m.year)
-        # OPNEW IDT ≤ MAXCYC ⇒ that cycle's start year; IDT ≤ 0 ⇒ a copy in every cycle dated IY(ICYC) (opexpn.f:50-100)
-        d = my <= 0 ? (opexpn_due(c, 0, cs, ce, cyc + 1) ? cs : typemin(Int)) : (0 < my < 1000) ? expn_year(c, my) : my
-        opcycl_hit(c, d, cs, ce) || continue
+        opexpn_due(c, my, cs, ce, cyc + 1) || continue
+        d = my <= 0 ? cs : expn_date(c, my)
         (m.species == 0 || m.species == sp) || continue               # fmmain.f:84 IDSP ≠ 0 .AND. ISP(I) ≠ IDSP: no SPGROUP
         (m.d1 <= dbh < m.d2) || continue
         key = (d, my <= 0 ? 1 : 0, k)                                 # OPSORT(IDATE, ISEQ): date order, every-cycle copies
@@ -2190,10 +2190,10 @@ function active_crn_mult(c::Control, sp::Integer, year::Integer, dbh::Real; lsta
 end
 
 """
-    crn_mult_band(control, sp, year; lstart=false, def_mult=1, def_dlow=0, def_dhi=99) -> (mult, dlow, dhi)
+    crn_mult_band(control, sp, year; lstart=false, def_dhi=99) -> (mult, dlow, dhi)
 
 The per-species `CRNMLT(ISPC)` / `DLOW(ISPC)` / `DHI(ISPC)` triple every variant's `crown.f` reads.
-The DATA defaults are identical in all of them (`CRNMLT=1.0`, `DLOW=0.0`, **`DHI=99.0`**, `ICFLG=0`),
+The DATA defaults are identical in all of them (`CRNMLT=1.0`, `DLOW=0.0`, **`DHI=99.0`**, AK 999.0, `ICFLG=0`),
 and the CRNMULT keyword overwrites them when its scheduled activity has fired — `crown.f` only
 overwrites `DLOW`/`DHI` when the parameter is `> 0`, which is why a zero `d1` leaves the default.
 
@@ -2201,16 +2201,19 @@ Returned as a TRIPLE rather than a single multiplier because `crown.f` uses them
 `CHG * CRNMLT` and `ICRI * CRNMLT` scalings are gated on the tree's DBH being inside `[DLOW, DHI]`,
 but the two `ICRI < 10` floor bumps are gated on `CRNMLT(ISPC) .EQ. 1.0` itself — the raw
 per-species value, whatever this tree's diameter is.
+
+The four are SAVEd in `crown.f` and no stand sets them back: a stand starts with what the stand before it left (`crn_left`).
 """
-function crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = false,
-                       def_mult::Float32 = 1f0, def_dlow::Float32 = 0f0, def_dhi::Float32 = 99f0)
-    mult, dlow, dhi, icflg = def_mult, def_dlow, def_dhi, false
-    isempty(c.multipliers) && return (mult, dlow, dhi)
+crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = false, def_dhi::Float32 = 99f0) =
+    crn_state(c, sp, year, lstart, def_dhi)[1:3]
+function crn_state(c::Control, sp::Integer, year::Integer, lstart::Bool, def_dhi::Float32)::Tuple{Float32,Float32,Float32,Bool}
+    mult, dlow, dhi, icflg = isempty(c.crn_left) ? (1f0, 0f0, def_dhi, false) : c.crn_left[sp]
+    isempty(c.multipliers) && !icflg && return (mult, dlow, dhi, icflg)
     anycrn = false
     @inbounds for m in c.multipliers
         (m.kind === :crn && sp_field_matches(c, m.species, sp)) && (anycrn = true; break)
     end
-    anycrn || return (mult, dlow, dhi)
+    anycrn || icflg || return (mult, dlow, dhi, icflg)
     # The activity schedule (opexpn.f/opcycl.f, as _mults_active_index): a date 1..MAXCYC (≤ NCYC+1) is that cycle's
     # start year; a dated activity fires in the cycle holding its date (before IY(2) ⇒ cycle 1); a date ≤ 0 fires in
     # EVERY cycle, sequenced after that cycle's originals. Within a cycle: (date, input order) — OPSORT. crown.f's
@@ -2231,7 +2234,7 @@ function crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = fa
                     opexpn_due(c, 0, cycle_year_at(c, q), cycle_year_at(c, q + 1), q + 1) || continue
                     (cycle_year_at(c, q), 1, k)
                 else
-                    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? expn_year(c, my) : my
+                    d = expn_date(c, my)
                     _mults_cycle(c, d) == q || continue
                     (d, 0, k)
                 end
@@ -2249,7 +2252,14 @@ function crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = fa
         # activities fire in cycle 1's own (non-LSTART) CROWN and a DUB-FLAG multiplier simply persists.
         (q == 0 && !lstart && icflg && c.crn_lstart_pass) && (mult = 1f0; icflg = false)
     end
-    return (mult, dlow, dhi)
+    return (mult, dlow, dhi, icflg)
+end
+"CRNMLT, DLOW, DHI and ICFLG of every species as the projection of `s` leaves them for the next stand of the run; empty: the DATA values."
+function crn_left(s::StandState)
+    c = s.control
+    (c.cycle == 0 || !any(m -> m.kind === :crn, c.multipliers)) && return c.crn_left
+    y = cycle_year_at(c, max(Int(c.ncycle_eff), 1) - 1)
+    return [crn_state(c, sp, y, false, s.variant isa SoutheastAlaska ? 999f0 : 99f0) for sp in 1:MAXSP]
 end
 
 """
@@ -2976,7 +2986,7 @@ function _mults_key(c::Control, my::Int, k::Int, qc::Int)::NTuple{4,Int}
         d = 0; for i in 1:Int(c.iy_expn[end]); c.iy_expn[i] < cycle_year_at(c, qc + 1) && (d = Int(c.iy_expn[i])); end
         return (_mults_cycle(c, d), d, 1, k)
     end
-    d = (my <= MAXCYC && my <= Int(c.ncycle) + 1) ? expn_year(c, my) : my   # opexpn.f:49-51
+    d = expn_date(c, my)
     ac = _mults_cycle(c, d)
     return ac > qc ? _NOT_DUE : (ac, d, 0, k)
 end
@@ -4146,7 +4156,7 @@ function opexpn_fire!(s::StandState)
     fs = s.fire
     fs === nothing && return
     for (i, e) in enumerate(fs.fire_schedule)              # a cycle number becomes that cycle's year (opexpn.f:40-44)
-        1f0 <= e[1] <= MAXCYC && (fs.fire_schedule[i] = (Float32(expn_year(s.control, Int(e[1]))), e[2], e[3], e[4], e[5], e[6], e[7]))
+        1f0 <= e[1] <= MAXCYC && (fs.fire_schedule[i] = (Float32(expn_date(s.control, Int(e[1]))), e[2], e[3], e[4], e[5], e[6], e[7]))
     end
     _fire_sync!(fs)
     any(e -> e[1] <= 0f0 && !isnan(e[2]), fs.fire_schedule) || return
@@ -4167,6 +4177,11 @@ end
 # TALLY 0 2000 ⇒ "DONE IN 2016", the 2017 copy "DELETED OR CANCELED", tallies at 2026 and 2036.
 const _OPEXPN_ESTAB = (Int32(95), Int32(427), Int32(428), Int32(429), Int32(440), Int32(442), Int32(450))
 function opexpn_estab!(s::StandState)
+    at = s.estab.addtrees; undated = [a for a in at if a.idt <= 0]            # ADDTREES
+    filter!(a -> a.idt > 0, at)
+    for ic in 0:(Int(s.control.ncycle_eff) - 1), a in undated
+        push!(at, AddTreesActivity(run_dated(Int32(cycle_year_at(s.control, ic))), a.iyr1, a.cmdln, false))
+    end
     sched = s.control.schedule
     every = [(Int(a.year), i) for (i, a) in enumerate(sched) if a.icflag in _OPEXPN_ESTAB && a.year <= 0]
     isempty(every) && return
@@ -4174,7 +4189,7 @@ function opexpn_estab!(s::StandState)
     orig = [sched[i] for (_, i) in every]
     deleteat!(sched, sort!([i for (_, i) in every]))
     for ic in 0:(Int(s.control.ncycle_eff) - 1), a in orig
-        push!(sched, ScheduledActivity(Int32(cycle_year_at(s.control, ic)), a.icflag, a.params, a.aux))
+        push!(sched, ScheduledActivity(Int32(run_dated(cycle_year_at(s.control, ic))), a.icflag, a.params, a.aux))
     end
     return
 end
@@ -4187,7 +4202,7 @@ function opexpn_acts!(s::StandState, acts::Vector, done::Vector{Bool})
     orig = [acts[i] for (_, i) in every]
     deleteat!(acts, sort!([i for (_, i) in every]))
     for ic in 0:(Int(s.control.ncycle_eff) - 1), a in orig
-        push!(acts, (Int(cycle_year_at(s.control, ic)), a[2], a[3]))
+        push!(acts, (run_dated(Int(cycle_year_at(s.control, ic))), a[2], a[3]))
     end
     resize!(done, length(acts)); fill!(done, false)
     return
@@ -4200,7 +4215,7 @@ function opexpn_econ!(s::StandState)
     every = sort([e for e in c.events if e.date <= 0]; by = e -> (e.date, e.seq))
     filter!(e -> e.date > 0, c.events); n = maximum(e -> Int(e.seq), every; init = 0) + length(c.events) + length(every)
     for ic in 0:(Int(s.control.ncycle_eff) - 1), e in every
-        push!(c.events, EconEvent(e.code, Int32(cycle_year_at(s.control, ic)), Int32(n += 1), e.params, Int32(0)))
+        push!(c.events, EconEvent(e.code, Int32(run_dated(cycle_year_at(s.control, ic))), Int32(n += 1), e.params, Int32(0)))
     end
     return
 end

@@ -1768,7 +1768,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
     return nothing
 end
 
-# OPNEW for an RD keyword: IDT = ARRAY(1) if given, else 1 (cycle 1); kept raw, resolved at OPFIND time (_ec_date).
+# OPNEW for an RD keyword: IDT = ARRAY(1) if given, else 1 (cycle 1); kept raw, resolved at OPFIND time (expn_date).
 _rd_opnew!(rd::RootDiseaseState, s::StandState, r, iact::Int, prms::Vector{Float32}) =
     _rd_opnew!(rd, s, r.present[1] ? trunc(Int, r.values[1]) : 1, iact, prms)
 _rd_opnew!(rd::RootDiseaseState, s::StandState, idt::Int, iact::Int, prms::Vector{Float32}) =
@@ -1810,9 +1810,9 @@ function _rd_opfind(rd::RootDiseaseState, s::StandState, iact::Int)
     due = Int[]
     @inbounds for (k, (idt, ia, _)) in enumerate(rd.acts)
         (rd.act_done[k] || ia != iact) && continue
-        _ec_cycle_of(s, _ec_date(s, idt)) == icyc && push!(due, k)
+        _ec_cycle_of(s, expn_date(s.control, idt)) == icyc && push!(due, k)
     end
-    sort!(due; by = k -> (_ec_date(s, rd.acts[k][1]), k))
+    sort!(due; by = k -> (expn_date(s.control, rd.acts[k][1]), k))
     return due
 end
 
@@ -2479,7 +2479,7 @@ function rd_owin!(rd::RootDiseaseState, s::StandState, d, ind1::Vector{Int})
         y1 = Int(cycle_year_at(s.control, icyc - 1)); y2 = Int(cycle_year_at(s.control, icyc))
         for k in eachindex(rd.acts)
             idt, ia, pr = rd.acts[k]
-            (ia == 2414 && !rd.act_done[k] && _ec_date(s, idt) == y1) && (rd.acts[k] = (y2, ia, pr))
+            (ia == 2414 && !rd.act_done[k] && expn_date(s.control, idt) == y1) && (rd.acts[k] = (run_dated(y2), ia, pr))
         end
         op_redt!(s, 2414, y1, y2)
         return (windsp = windsp, isteml = isteml, istemi = istemi, windwl = windwl, windwi = windwi)
@@ -3964,8 +3964,8 @@ function _rd_opcopy!(rd::RootDiseaseState, s::StandState, iact::Int)
     y1 = Int(cycle_year_at(s.control, icyc - 1)); y2 = Int(cycle_year_at(s.control, icyc))
     @inbounds for k in 1:length(rd.acts)
         idt, ia, pr = rd.acts[k]
-        (ia == iact && _ec_date(s, idt) == y1) || continue
-        push!(rd.acts, (y2, ia, pr)); push!(rd.act_done, false)
+        (ia == iact && expn_date(s.control, idt) == y1) || continue
+        push!(rd.acts, (run_dated(y2), ia, pr)); push!(rd.act_done, false)
     end
     op_copy!(s, iact, y1, y2)
     return

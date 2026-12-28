@@ -1,5 +1,5 @@
 # test_cheapo_files.jl — the text files of CHEAPO (ecvols.f, ecopls.f) and CALBSTAT (dgdriv.f, regent.f) vs FVS{v}: names and units, OPEN and
-# CLOSE over several stands, classes, cuts, activities, stands without trees, calibration by species in all 24 variants.
+# CLOSE over several stands, classes, cuts, activities, stands without trees, the units of FVS itself, calibration by species in all 24 variants.
 # Cases and goldens: test/fixtures/cheapo/make_goldens.py. CHEAPO_VARIANTS=IE,SN… runs part of the variants, CHEAPO_CASES a regular expression.
 using Test, FVSjl, SQLite
 include(joinpath(@__DIR__, "..", "helpers", "run_goldens.jl"))
@@ -11,7 +11,7 @@ _chp_mask(t) = join((rstrip(replace(l, r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|V
 
 @testset "CHEAPO and CALBSTAT files vs FVS{v}" begin
     cases = sort([f[1:end-7] for f in readdir(_CHP_DIR) if endswith(f, ".key.in")])
-    @test length(cases) == 50
+    @test length(cases) == 64
     for c in cases
         v = String(split(c, '_')[1])
         (isempty(_CHP_ONLY) || v in _CHP_ONLY) && occursin(_CHP_RE, c) || continue
@@ -23,7 +23,7 @@ _chp_mask(t) = join((rstrip(replace(l, r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|V
         end
         out = cd(() -> FVSjl.run_keyfile("s.key"; variant = FVSjl.variant_from_code(uppercase(v)), output = :mainout), d)
         endswith(c, "_out") && write(joinpath(d, "s.out"), out)
-        fs = [f for f in sort(readdir(d)) if !(endswith(f, ".db") || f in ("s.key", "s.sum", "s.trl", "s.fst"))]
+        fs = [f for f in sort(readdir(d)) if !(endswith(f, ".db") || f in ("s.key", "s.fst"))]
         got = join("==== $f\n" * _chp_mask(read(joinpath(d, f), String)) for f in fs)
         @test (c, rg_first_diff(got, joinpath(_CHP_DIR, "$c.txt.gz"))...) == (c, nothing, "")
         rm(d; recursive = true, force = true)

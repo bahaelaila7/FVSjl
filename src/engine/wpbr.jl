@@ -1571,9 +1571,9 @@ function _wpbr_activities!(s::StandState, w::WpbrState)
     due = Int[]
     for (k, (idt, iact, _)) in enumerate(w.activities)
         (w.act_done[k] || !(1001 <= iact <= 1010)) && continue
-        _ec_cycle_of(s, _ec_date(s, idt)) == icyc && push!(due, k)
+        _ec_cycle_of(s, expn_date(s.control, idt)) == icyc && push!(due, k)
     end
-    sort!(due; by = k -> (_ec_date(s, w.activities[k][1]), k))
+    sort!(due; by = k -> (expn_date(s.control, w.activities[k][1]), k))
     for k in due
         (_, iact, pr) = w.activities[k]
         prm(j) = j <= length(pr) ? pr[j] : 0f0

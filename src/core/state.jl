@@ -509,7 +509,7 @@ mutable struct Control
 
     # MISTPINF (mistoe/misin.f opt 10, activity 2006 → misinf.f MISINF): forced initial dwarf-mistletoe
     # infection. Each card = ScheduledActivity(year, 2006, (species, proportion, level, method, 0, 0)).
-    # `year` = the raw date field (calendar year, or cycle number <1000; blank ⇒ 1). Fires in the cycle
+    # `year` = the raw date field (calendar year, or cycle number 1..40; blank ⇒ 1). Fires in the cycle
     # its date falls in, once (OPDONE — single-cycle; not carried forward). Multiple cards allowed.
     mistpinf::Vector{ScheduledActivity}
     dm_jran::Int32                            # MISRAN dwarf-mistletoe LCG state (misin0.f JRAN=123231, MISCOM);
@@ -723,6 +723,7 @@ mutable struct Control
     # dead record lacks a crown. Only then do cycle 1's CRNMULT activities fire at LSTART and a DUB-FLAG entry get
     # reverted by crown.f statement 60; otherwise they fire in cycle 1's own CROWN and persist (see crn_mult_band).
     crn_lstart_pass::Bool
+    crn_left::Vector{Tuple{Float32,Float32,Float32,Bool}}   # crown.f's SAVEd CRNMLT, DLOW, DHI, ICFLG at the start of the stand (crn_left(prev)); empty: the DATA values
     # CALBSTAT (initre.f:2757-2763 option 83) fields 2/3: FNMIN (min DG observations to calibrate the large-tree DG model,
     # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
     cal_fnmin::Float32
@@ -872,6 +873,7 @@ function Control()
         Any[], false, false,                                     # regen_rows, regen_tally_off, dbs_summary2
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
+        Tuple{Float32,Float32,Float32,Bool}[],                   # crn_left
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
         false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags
         zeros(Int32, MAXPLT), Int32(0), Int8(-1), false, Float32[],   # ipvec, intree_npts, intree_tail, cw_regen, bc_crlnccf
@@ -1817,7 +1819,7 @@ FFEParams() = FFEParams((0f0, 12f0, 18f0, 24f0, 30f0, 36f0), 1.0f0, 0.9f0, 12.0f
 
 """
 One scheduled FFE activity (fmin.f OPNEW codes 2505 MOISTURE, 2507 FLAMEADJ, 2525 FUELTRET, 2529 DROUGHT, 2538 FUELMODL,
-2539 DEFULMOD, 2549 FIRECALC …): the keyword's date (a value < 1000 is a CYCLE number, opexpn.f:40-44), its parameter vector
+2539 DEFULMOD, 2549 FIRECALC …): the keyword's date (1..40 = a CYCLE number, opexpn.f:40-44), its parameter vector
 (PRMS) and a done flag (OPDONE). `ffe_find` is OPFIND: the not-done activities whose date falls in the CURRENT cycle, in
 date order (ties in keyword order).
 """

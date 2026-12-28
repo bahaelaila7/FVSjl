@@ -869,7 +869,7 @@ function _dm_acts_due(s::StandState, ms::MistletoeState, code::Integer)
         if d <= 0
             push!(due, (yr, typemax(Int32) + Int(a.seq), a))
         else
-            dd = _ec_date(s, d)
+            dd = expn_date(s.control, d)
             _ec_cycle_of(s, dd) == icyc && push!(due, (dd, Int(a.seq), a))
         end
     end

@@ -6,19 +6,17 @@
 # bucketed into the cycle that contains it (opcycl.f:58-64); a date before the first cycle belongs to cycle 1. Activities are
 # returned in date order, ties in keyword order (OPSORT), and a done one (OPDONE) is not returned again.
 
-"True when the activity date `date` (calendar year, or a cycle number < 1000) falls in the current cycle of `s`."
+"True when the activity date `date` falls in the current cycle of `s` (`opexpn_due`)."
 function act_due(s::StandState, date::Integer)::Bool
     c = s.control; cyc = Int(c.cycle)
     cs = cycle_year_at(c, cyc); ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)
-    d = Int(date)
-    d < 1000 && return opexpn_due(c, d, cs, ce, cyc + 1)        # a cycle number, or ≤ 0: every cycle (opexpn.f:40-80)
-    return (cs <= d < ce) || (d < cs && cyc == 0)
+    return opexpn_due(c, date, cs, ce, cyc + 1)
 end
 
 "The activity's date as OPEXPN leaves it for the current cycle: a cycle number → that cycle's start year; a date ≤ 0 (a
 copy in every cycle, opexpn.f:50-100) → this cycle's start year IY(ICYC); else the calendar year."
 act_year(s::StandState, date::Integer)::Int =
-    Int(date) <= 0 ? Int(current_cycle_year(s)) : (Int(date) < 1000) ? expn_year(s.control, date) : Int(date)
+    date <= 0 ? Int(current_cycle_year(s)) : expn_date(s.control, date)
 
 "OPNEW for an FFE keyword: schedule activity `code` at `date` with parameter vector `params`."
 function ffe_schedule!(s::StandState, code::Integer, date::Integer, params::AbstractVector{<:Real})

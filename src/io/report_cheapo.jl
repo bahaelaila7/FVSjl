@@ -4,19 +4,34 @@
 # =============================================================================
 
 """
-WRITE(unit,format) list. Unit 16 is the main report (JOSTND); the others go to the file an OPEN card gave them, else to fort.<unit> (in a landscape
-run to `ppe_unit`). Units 0, 5 and 6 are the terminal, and a negative one stops FVS: no file.
+WRITE(unit,format) list, in a landscape run to `ppe_unit`. Unit 16 is the main report (JOSTND) and JOREGT (17) the regeneration report, which ESOUT
+puts into the main one at the end of the stand; the others go to the file they are connected to (an OPEN card, a tree list, ECHOSUM), else to
+fort.<unit>, which they then stay connected to. Unit 6 is the terminal. No file: 0 and 5 (the terminal's input), and a negative unit, which stops FVS.
+Divergence from stock FVS: a unit that input is read from (the keyword file, 15; the tree data) is not written to: FVS cuts that file off at the
+place it has read to. The text goes to fort.<unit>, as it does for unit 8, FVS's unformatted scratch file, where a formatted WRITE stops the run.
 """
 function unit_w!(s, unit::Integer, f::String, list...)
     m = _mrep(s); m === nothing && return
     l = ppe_link(s)
     l === nothing || return get(m.e, :prt_off, false)::Bool ? nothing : (ffmt(ppe_unit(l.P, unit), f, list...); nothing)
     unit == 16 && return rpt(s, f, list...)
-    lu = _list_units(s); (lu === nothing || unit <= 0 || unit in (5, 6)) && return
-    io = IOBuffer(); ffmt(io, f, list...)
-    unit_write!(lu.kr, get(lu.kr.units, Int(unit), "fort.$unit"), String(take!(io)))
+    lu = _list_units(s); (lu === nothing || unit <= 0 || unit == 5) && return
+    io = IOBuffer(); ffmt(io, f, list...); txt = String(take!(io)); kr = lu.kr
+    if unit == 6
+        print(stdout, txt)
+    elseif unit == _joregt(s)
+        s.control.es_iprint == 0 ? unit_write!(kr, _regen_file(lu), txt) : write(_rgt(s), txt)
+    elseif _input_unit(kr, unit)
+        unit_write!(kr, "fort.$unit", txt)
+    else
+        unit_write!(kr, get!(kr.units, Int(unit), "fort.$unit"), txt)
+    end
     return
 end
+"A unit that keywords, tree data or plot data are read from."
+_input_unit(kr::KeywordReader, u::Integer) = u == kr.iread || haskey(kr.streams, u) || haskey(kr.unit_pos, u)
+"The file of JOREGT. OUTPUT 0 keeps ESOUT from reading and deleting it, so what is on it stays for the next stand, or after the run."
+_regen_file(lu) = lu.base * "_RegenRpt.txt"
 
 "VARACD, and VVER of the landscape programs: CR's has the name of the model type."
 _vver(s) = ppe_link(s) !== nothing && s.variant isa CentralRockies ? ("SM", "SP", "BP", "SF", "LP")[clamp(Int(s.plot.model_type), 1, 5)] * " 6.31" :

@@ -558,6 +558,17 @@ function mr_sumout!(s)                                                    # disp
     end
     josum = get(m.e, :josum, 0)                                           # ECHOSUM: LSUMRY and the unit JOSUM
     josum > 0 && ffmt(io, "(/'NOTE:',I3,' LINES OF SUMMARY DATA HAVE BEEN WRITTEN TO THE FILE REFERENCED BY LOGICAL UNIT',I3)", length(m.sumrows), josum)
+    josum > 0 && _echosum!(s, josum)
+    return
+end
+"ECHOSUM's table on the unit JOSUM: without an OPEN card or earlier text on the unit, a new <keyword file>.sum."
+function _echosum!(s, josum::Int)
+    lu = _list_units(s); lu === nothing && return
+    m = _mrep(s); p = s.plot; b = IOBuffer(); w = p.sample_weight
+    write_sum_header(b, length(m.sumrows), rpad(first(strip(p.stand_id), 26), 26), rpad(first(p.mgmt_id, 4), 4), w <= 0f0 ? 1f0 : w, variant_code(s.variant), m.date, m.time, Int(p.pi); rev = FVS_VERSION_DATE)
+    for r in m.sumrows; write_sum_row(b, r; metric = _metric_variant(s.variant)); end
+    josum in (6, 16, _joregt(s)) || _input_unit(lu.kr, josum) || get!(lu.kr.units, josum, lu.base * ".sum")
+    unit_w!(s, josum, "(A)", rstrip(String(take!(b)), '\n'))
     return
 end
 
@@ -753,6 +764,9 @@ end
 # CROWN (each activity in its own year) and CWIDTH at the end of GRADD
 function mr_op_crown!(s)
     _mrep(s) === nothing && return
+    # mistoe.f:522 `IF(DMFLAG) CALL MISMRT`: a MISTMORT card due while no host is infected is neither done nor taken
+    (get(_mrep(s).e, :mistoe, -1) == Int(s.control.cycle) && (s.control.dm_flag || (s.variant isa BritishColumbia && !_bc_newsi(s)))) &&
+        op_done_all!(s, Int(current_cycle_year(s)), 2003)
     t = s.trees; live = t.n > 0 && any(i -> t.tpa[i] > 0f0, 1:t.n)         # crown.f returns first when ITRN = 0 or TPROB ≤ 0
     live && for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
     op_done_all!(s, Int(current_cycle_year(s)), 90)
@@ -764,7 +778,8 @@ _op_mist(s) = _mrep(s) !== nothing && _dm_report_variant(s.variant)
 function mr_op_mist!(s)
     (_op_mist(s) && s.trees.n > 0) || return
     yr = Int(current_cycle_year(s))
-    for c in (2005, 2004, 2001, 2006, 2003); op_done_all!(s, yr, c); end
+    for c in (2005, 2004, 2001, 2006); op_done_all!(s, yr, c); end
+    _mrep(s).e[:mistoe] = Int(s.control.cycle)
     return
 end
 # COMCUP (comcup.f:75-132): the last COMPRESS counts, when it asks for fewer records than there are
@@ -848,7 +863,7 @@ end
 function mr_op_inventory!(s)
     _mrep(s) === nothing && return
     if s.control.crn_lstart_pass && s.trees.n > 0
-        for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
+        for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]; rank = 0); end
     end
     # MISPRT's MISMRT(.FALSE.) (fvs.f:337, ICYC = 0): the MISTMORT cards of cycle 1 are done in IY(0), which is ITRN in COMMON /CONTRL/
     (_op_mist(s) && any(i -> s.trees.dmr[i] > 0, 1:s.trees.n)) && op_done_all!(s, s.trees.n, 2003)

@@ -453,8 +453,7 @@ end
 
 Whether a MANUAL/MPBSTART regional outbreak (OPNEW activity 555 at date IDT,
 mpbin.f opt 5/6) is due this cycle — the OPFIND(555) test in MPBGO. Mirrors the
-OPNEW/OPCYCL date matching: `IDT==0` every cycle; `0<IDT<1000` a 1-based cycle;
-`IDT≥1000` a calendar year in this cycle's window. In the COL path MPBYR stays 0,
+OPNEW/OPCYCL date matching (`act_due`). In the COL path MPBYR stays 0,
 so the outbreak fires purely on this scheduled test. (RANSTART's stochastic branch —
 the MPRANN < PROTBK draw — is handled separately in `mpb_go!`/`mpb_cup!`, not here.)
 """

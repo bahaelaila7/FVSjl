@@ -233,14 +233,14 @@ end
 end
 
 # The YARDLOSS PRMS in force when CUTS reaches cut method `m`: the last activity 203 before it in OPSORT's (IDATE, ISEQ)
-# order (opmerg.f), else the cuts.f:367-370 entry values. A cycle-number date (< 1000) is the cycle's start year (OPCYCL);
+# order (opmerg.f), else the cuts.f:367-370 entry values. A cycle number is the cycle's start year;
 # ISEQ is the keyword order (= jl schedule order). THINAUTO (jl icflag 1) is not one of the dated activities: FVS runs the
 # automatic thin AFTER the whole activity list (cuts.f:1950-1956 IACTK=221, GO TO 50 — which does not reset PRLOST, that
 # is :367-370 before it), so every YARDLOSS of this CUTS, whatever its date in the cycle, is in force for it.
 # MEASURED FVSkt_up 196396140020004 THINAUTO 2012 + YARDLOSS 2025 (.4/.5/.7): the 2022 auto-thin's fuels move
 # (FVS_Fuels 2022 Surface_lt3 2.6247528 vs 2.6192913 without the YARDLOSS).
 function _yardloss_in_force!(s::StandState, acts, im::Integer, yr::Int32)
-    eff(a) = (0 < Int(a.year) < 1000) ? yr : a.year
+    eff(a) = Int32(act_year(s, a.year))
     km = acts[im].icflag == Int32(1) ? (typemax(Int32), typemax(Int)) : (eff(acts[im]), Int(im))
     c = s.control
     best = nothing; bk = (Int32(0), 0)
@@ -394,30 +394,29 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # schedule dated IY(ICYC)+delay — evmon!).
     # THINAUTO (icflag 1) is a RECURRING auto-thin: from the cycle its date falls in (LAUTON, cuts.f:549-556) it re-evaluates the
     # AUTMAX stocking gate every cycle (:1850), with the parameters of the last THINAUTO card reached (AUTMIN/AUTMAX/AUTEFF).
-    # A date < 1000 is a cycle number (FVS 1-based), not a calendar year: it fires in the
-    # cycle whose 1-based index equals the date (OPNEW/OPFIND date convention).
     fvscyc = Int(s.control.cycle) + 1
     acts = ScheduledActivity[a for a in sched
-                             if opcycl_hit(s.control, a.year, yr, ce) || (a.icflag == Int32(1) && (a.year < 1000 ? fvscyc >= a.year : a.year < ce)) ||
-                                (0 < Int(a.year) < 1000 && opexpn_due(s.control, Int(a.year), yr, ce, fvscyc))]
+                             if a.icflag == Int32(1) ? (a.year <= 0 || expn_date(s.control, a.year) < ce) :
+                                                    a.year > 0 && opexpn_due(s.control, a.year, yr, ce, fvscyc)]
     # opexpn.f:50-100: a base activity dated ≤ 0 (a non-blank 0 date field) is copied into EVERY cycle, dated IY(ICYC) and
     # sequenced after every original (ISEQ = its copy slot) — MEASURED FVSie_up THINBBA 0.0: thinned 2007 and 2017.
     for a in sched
         (Int(a.year) <= 0 && a.icflag != Int32(1) && opexpn_due(s.control, 0, yr, ce, fvscyc)) &&      # (THINAUTO's recurring clause already has it)
-            push!(acts, ScheduledActivity(yr, a.icflag, a.params, a.aux))
+            push!(acts, ScheduledActivity(run_dated(yr), a.icflag, a.params, a.aux))
     end
     # cuts.f:392-398 + :1850: any other cut method due this cycle (activities 223-237) sets LNOAUT, which suppresses THINAUTO.
     any(a -> a.icflag != Int32(1) && a.icflag in _CUT_METHOD_FLAGS, acts) && filter!(a -> a.icflag != Int32(1), acts)
     autos = filter(a -> a.icflag == Int32(1), acts)
     if length(autos) > 1
         last_auto = autos[end]
-        for a in autos; a.year >= last_auto.year && (last_auto = a); end
+        key(a) = (act_year(s, a.year), a.year <= 0)
+        for a in autos; key(a) >= key(last_auto) && (last_auto = a); end
         filter!(a -> a.icflag != Int32(1) || a === last_auto, acts)
     end
     isempty(acts) && return _NO_REMOVAL
     # OPFIND hands the cycle's activities out by date, then input order (opsort.f); THINAUTO runs after the DO 1400 loop
     # (cuts.f:1850 GO TO 50), so every modifier of the cycle precedes it whatever its date.
-    sort!(acts; by = a -> a.icflag == Int32(1) ? typemax(Int32) : (0 < Int(a.year) < 1000 ? yr : Int32(a.year)), alg = MergeSort)
+    sort!(acts; by = a -> a.icflag == Int32(1) ? typemax(Int) : act_year(s, a.year), alg = MergeSort)
     # SALVAGE/SALVSP/PILEBURN/FUELMOVE are FFE activities (fmsalv.f/fmtret.f/fmfmov.f), not cuts: a cycle whose only due
     # activities are those removes no tree, so the CUTS-entry zero-PROB TREDEL below must NOT run here — in FVS the start-of-
     # cycle DENSE (grincr.f) sees the uncompacted list and compaction happens later; compacting early re-ordered the
@@ -723,7 +722,10 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     grps = s.control.sp_groups                         # SPGROUP table (for ispcut<0)
     wk4 = wk4ext === nothing ? Float32[t.tpa[i] for i in 1:n] : wk4ext   # pre-thin PROB copy (THINQFA: the shared WK4)
     cstock = _clsstk(s, wk4, n, jtyp, ispcut, dlo, dhi, hlo, hhi, grps)
-    cstock <= 0f0 && (s.control.cuts.opdone = true; return nothing)                    # REMOVE stays 99999
+    if cstock <= 0f0                                   # REMOVE stays 99999: DO 1100 cuts nothing, but leaves IND2 in record order
+        s.control.cuts.opdone = true
+        return wk4ext === nothing ? _cuts_trial_end!(s, 1:n, wk4) : nothing
+    end
     remove = cstock - (ctpa + cba)
     remove <= 0f0 && (wk4ext === nothing && (s.control.cuts.chpr = 0f0); return nothing)   # cuts.f:753 PRMS(3) = MAX(0,CUTEFF)
     s.control.cuts.opdone = true
@@ -797,22 +799,19 @@ end
 function _miscpf!(s::StandState, yr::Int32, ce::Int32)
     c = s.control
     isempty(c.mistpref) && return
-    fvscyc = Int(c.cycle) + 1
-    due(d) = d >= 1000 ? d < ce : d <= fvscyc
+    due(d) = d <= 0 || expn_date(c, d) < ce
     any(x -> due(Int(x[1])), c.mistpref) || return
     misfit = _dm_report_variant(s.variant) ?
              first(_mis_tables(s.variant)) : Int32[]
     mf(sp) = (1 <= sp <= length(misfit)) ? Float32(misfit[sp]) : 0f0
-    keep = similar(c.mistpref, 0)
-    for (d, isp, pr) in c.mistpref
-        if !due(Int(d))
-            push!(keep, (d, isp, pr)); continue
-        end
+    # OPSORT: by date; the copy of an undated card for this cycle after the cards of the same year, and again in every later cycle
+    todo = sort!([x for x in c.mistpref if due(Int(x[1]))]; by = x -> (act_year(s, x[1]), x[1] <= 0), alg = MergeSort)
+    for (_, isp, pr) in todo
         for sp in (isp == 0 ? (1:nspecies(s.variant)) : (Int(isp):Int(isp))), k in 1:6
             c.prfmst[sp, k] = pr[k] * mf(sp)
         end
     end
-    c.mistpref = keep
+    filter!(x -> x[1] <= 0 || !due(Int(x[1])), c.mistpref)
     return
 end
 
@@ -1048,7 +1047,7 @@ function _thin_mist!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return nothing
     s.control.cuts.opdone = true
-    _dm_report_variant(s.variant) || return nothing          # base/exmist.f MISGET: IDMR = 0 for every record
+    _dm_report_variant(s.variant) || return _cuts_trial_end!(s, 1:n, Float32[t.tpa[i] for i in 1:n])     # base/exmist.f MISGET: IDMR = 0 for every record
     idmcut = unsafe_trunc(Int32, act.params[1])
     dbhlo = act.params[2]; dbhhi = act.params[3]
     dbhhi < dbhlo && (dbhhi = 9999f0)
