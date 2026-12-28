@@ -2757,7 +2757,6 @@ function apply_voleqnum_overrides!(s::StandState)
         for (eq, dest) in ((cf, c.voleq_cf), (bf, c.voleq_bf))
             isempty(eq) && continue
             ok, ir = voleqnum_check(s.variant, ir, eq, known)
-            ok && _voleq_require_ported(s.variant, eq)
             for sp in sps
                 1 <= sp <= n && (dest[sp] = ok ? eq : "")
             end

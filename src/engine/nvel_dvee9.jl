@@ -149,16 +149,16 @@ const _HONER = (
     (1.046f0, 383.972f0, 0.9057f0, -0.0708f0, -0.8375f0),
     (1.449f0, 344.754f0, 0.8778f0, -0.2417f0, -0.5247f0),)
 
-# The SELECT CASE. 315 and 318 leave SpeciesIndex unset (honer.f:270), so the program reads the tables at whatever the stack
-# holds: 0 here.
+# The SELECT CASE. 315 and 318 leave SpeciesIndex unset (honer.f:270), so stock reads the tables at whatever the stack holds; FVSjl takes
+# their rows of the 29-row tables, 11 (striped maple) and 14 (hard maple), which hold the same coefficients
+# (docs/patches/livecrash_nvel_honer_maples.patch).
 _honer_index(s::Int) = s == 12 ? 1 : 89 <= s <= 100 ? 2 : s == 105 ? 3 : s == 129 ? 4 : s == 241 ? 5 : s == 261 ? 6 :
     s == 316 ? 7 : s == 371 ? 8 : s == 375 ? 9 : s == 531 ? 10 : 540 <= s <= 545 ? 12 : 740 <= s <= 747 ? 13 : s == 762 ? 14 :
-    s in (751, 990, 999) ? 16 : (s == 315 || s == 318) ? 0 : 15
+    s in (751, 990, 999) ? 16 : (s == 315 || s == 318) ? 11 : 15
 
 "Honer 1967, number CxxDVEE."
 function nvel_honer(eq::AbstractString, spp::Int, d::Float32, h::Float32, mtopp::Float32, mtops::Float32)::R9Dvee
     i = _honer_index(spp)
-    i == 0 && error("NVEL's Honer equation $eq reads an unset table index (honer.f:270); FVSjl has no value to match")
     mtopp <= 0f0 && (mtopp = spp < 300 ? 7f0 : 9f0)
     mtops <= 0f0 && (mtops = 4f0)
     h > 0f0 || return ntuple(_ -> 0f0, 7)
