@@ -116,6 +116,7 @@ What the last column says:
 | Mortality search VARMRT | variants/southern/mortality.jl `_varmrt!` | unit/test_varmrt_search.jl | unit value from Fortran dump |
 | Height-diameter inverse, site curve, DGSM, OP habitat type (fvs-modern) | variants/klamath/regent.jl; variants/southeastalaska/regent.jl; engine/volume.jl `curtis_arney_dbh` | unit/test_fvsmodern.jl | compares with live; repaired build where stock FVS stops; fails when the line is broken |
 | Redwoods taller than the height limit | variants NC, WS, CA | test_report.jl: \*_tallrw | compares with live |
+| NUMTRIP in OC and OP: the copies' growth, ORGANON's results for them, mortality; NOTRIPLE with a NUMTRIP card; COR of a species that disappears and comes back | oregoncoast/organon_execute.jl `organon_trip_dg!`, `organon_regent_slots!`, `organon_orgtrip!`; oregoncoast/organon_hook.jl; olympic/organon_hook_op.jl; southern/diameter_growth.jl `dgdriv_attenuate_cor!`; engine/keyword_dispatch.jl | test_ocop_numtrip.jl | compares with live, for the copies of ORGANON trees with the build of docs/patches/organon_tripling.patch; fails when the code is broken |
 
 ## Thinning
 
