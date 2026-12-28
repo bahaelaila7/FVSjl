@@ -32,7 +32,7 @@ end
 # FVSVOL (vvolume/fvsvol.f)
 # ---------------------------------------------------------------------------------------------------------------------
 function _dbg_volinit_call(s, bf::Bool, t::VolTree, eq::String, a::NvelArg, top::Float32, stump::Float32, ctype::String)
-    f = lpad(a.forst, 2, '0'); live = t.ld
+    f = lpad(a.forst, 2, '0'); live = bf && t.ld != "D" ? "L" : t.ld                         # VOLINITNVB makes L of a blank
     rptl(s, bf ? "CALLING VOLINIT BF ISPC,IREGN,FORST,VOLEQ = " : "CALLING VOLINIT CF ISPC,IREGN,FORST,VOLEQ = ", t.sp, a.reg, f, eq)
     rptl(s, bf ? "  BFTopD,MCFTopD,STUMP,D,DRCOB,HTTYPE,H,I1 = " : "  SCFTopD,MCFTopD,STUMP,D,DRCOB,HTTYPE,H,I1 = ",
          top, a.mtops, stump, t.d, 0f0, "F", t.h, 0)                                                 # I1 is never set
@@ -201,31 +201,30 @@ end
 # ENTRY OCFVOL (fvsvol.f:530-590). In VOLS method 8 has become 6 at the keyword, so its only caller is FMSVOL.
 function _dbg_ocfvol!(s, t::VolTree, ctk::Bool)
     dbg(s, "FVSVOL") || return
-    c = s.control; sp = t.sp; m = dbg_statics(s)
-    vn, vm, vx = get(m, :fm_vn, 0f0), get(m, :fm_vm, 0f0), get(m, :fm_vx, 0f0)              # locals of FMSVOL: the call before
+    sp = t.sp
     rpt(s, "(' ENTERING FVSVOL-OCFVOL CYCLE,IFOR =',I5,I4)", dbg_icyc(s), _dbg_ifor(s))
     rptl(s, "  ARGUMENTS: VN,VM," * " "^22 * "ISPC,D,H,TKILL,BARK,ITRNC,VMAX,LCONE,CTKFLG,IT")
-    rptl(s, "  OCFVOL IN:  ", vn, vm, sp, t.d, t.h, t.tkill, t.bark, t.itrnc, vx, false, ctk, t.i)
+    rptl(s, "  OCFVOL IN:  ", 0f0, 0f0, sp, t.d, t.h, t.tkill, t.bark, t.itrnc, 0f0, false, ctk, t.i)    # VN, VM, VMAX: not set by FMSVOL
     if _lv_r9(s.variant)
         q = r9_natcrs_cuft(s, sp, t.d, t.h); r = (q[1], q[2], q[1] > 0f0)
     else
         r = something(fmsvol_legacy(s, sp, t.d, t.h), (0f0, 0f0, false))
     end
-    vn, vm, k = r; m[:fm_vn] = vn; m[:fm_vm] = vm; m[:fm_vx] = vn
+    vn, vm, k = r
     rptl(s, "  OCFVOL OUT: ", vn, vm, sp, t.d, t.h, t.tkill, t.bark, t.itrnc, vn, false, k, t.i)
 end
 
 """
-    dbg_fmsvol!(s, sp, d, h, xht = nothing)
+    dbg_fmsvol!(s, sp, d, h, xht = nothing; dead = true)
 
 The text of the volume routine FMSVOL / FMSVL2 calls (fire/base/fmsvol.f:132-141) for a dead or live tree of the fire model; `xht` = height
-the bole ends at, `nothing` for a whole tree. To be called ahead of FMSVOL's own line.
+the bole ends at, `nothing` for a whole tree; `dead`: LIVEDEAD, which counts under FIAVBC only. To be called ahead of FMSVOL's own line.
 """
-function dbg_fmsvol!(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing)
-    v = s.variant; m = s.control.sp_methc[sp]
+function dbg_fmsvol!(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; dead::Bool = true)
+    v = s.variant; f = s.control.fia_nvb; m = s.control.sp_methc[sp]
     (v isa BritishColumbia || v isa Ontario) && return
     k = xht !== nothing; it = m == 6 || m == 10 ? -1 : 0
-    t = VolTree(it, sp, d, h, k, variant_bratio(s, sp, d, h), unsafe_trunc(Int, (k ? xht : h) * 100f0), true, " ", 0)
+    t = VolTree(it, sp, d, h, k, variant_bratio(s, sp, d, h), unsafe_trunc(Int, (k ? xht : h) * 100f0), !(f && dead), f ? (dead ? "D" : "L") : " ", 0)
     it == -1 ? dbg_natcrs!(s, t; ctk = k, btk = false) : m == 5 || m == 8 ? _dbg_ocfvol!(s, t, k) : dbg_cfvol!(s, t)
     return
 end
