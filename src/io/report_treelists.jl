@@ -11,8 +11,9 @@ mutable struct ListUnits
     kr::KeywordReader
     base::String
     fst_open::Bool               # FSTOPEN (FVSSTDCM.F77)
+    screen::Bool                 # the SCREEN keyword's table goes to the terminal (src/api/session.jl)
 end
-ListUnits(kr, base) = ListUnits(kr, base, false)
+ListUnits(kr, base) = ListUnits(kr, base, false, false)
 
 "The units of the run `s` belongs to; `nothing` when it writes no lists (no main report, or a trial of a landscape run)."
 function _list_units(s)::Union{Nothing,ListUnits}

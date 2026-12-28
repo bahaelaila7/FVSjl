@@ -319,25 +319,6 @@ function op_done!(s, i::Integer, idt::Integer; rank::Integer = -1)
     return
 end
 op_del!(s, i::Integer) = (o = _opcom(s); (o === nothing || i > o.ktodo) || (o.iact[Int(o.iptodo[i]), 4] = -1); nothing)
-"OPCHPR (opfind.f): the i-th found activity's parameters are replaced."
-function op_chpr!(s, i::Integer, prms)
-    o = _opcom(s); (o === nothing || i > o.ktodo) && return
-    k = Int(o.iptodo[i]); o.iact[k, 2] < 0 && return
-    o.iact[k, 2] = o.impl
-    for p in prms; o.parms[o.impl] = Float32(p); o.impl += 1; end
-    o.iact[k, 3] = o.impl - 1
-    return
-end
-"OPEVAL (opeval.f): the i-th found activity's PARMS expression has these values (`nothing` ⇒ it failed: deleted)."
-function op_eval!(s, i::Integer, vals)
-    o = _opcom(s); (o === nothing || i > o.ktodo) && return
-    k = Int(o.iptodo[i]); o.iact[k, 2] < 0 || return
-    if vals === nothing; o.iact[k, 2] = 0; o.iact[k, 3] = 0; o.iact[k, 4] = -1; return; end
-    o.iact[k, 2] = o.impl
-    for p in vals; o.parms[o.impl] = Float32(p); o.impl += 1; end
-    o.iact[k, 3] = o.impl - 1
-    return
-end
 "Every activity of these codes due this cycle is done in `year` (a consumer that fires them all)."
 op_done_all!(s, year::Integer, codes::Integer...) = (_opcom(s) === nothing || (for i in 1:op_find!(s, codes...); op_done!(s, i, year); end); nothing)
 

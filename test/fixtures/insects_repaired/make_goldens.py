@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Regenerate the goldens of the repaired insect models (tussock moth, beetle POPDYN, budworm GENDEFOL and SETPRBIO).
+"""Regenerate the goldens of the repaired insect models (tussock moth, beetle POPDYN, budworm GENDEFOL and SETPRBIO) and of the
+models that no FVS program linked in CR (Douglas-fir beetle, cr_*_dfb*) and KT (kt_*).
 Run from this directory:  python3 make_goldens.py [/path/to/reference/bin [regular expression of cases]]
 Reference: build_reference.sh's FVS<v>_S, FVS with the insect models linked and docs/patches/insects_*.patch applied.
+In cr_[34]_dfb* and kt_[245]_* the TreeSQL gives the trees every species of the variant in turn.
 <v>_<n>_<block>[-<setting>].key.in: one stand of ../tiered/<v>/stands.db or ../insects/<v>_stands.db; settings nt NOTRIPLE, th THINBBA, fi SIMFIRE
 in cycles 1 and 3, fx the same with the fuel, snag, burn and carbon reports, t5 a 5-year first cycle, t5a 5-year cycles. The budworm's weather files are synthetic: w.dat (statistics and 25 years),
 raws.fwx.gz (daily records), state.dat (stands in for the station files that FVS looks for in c:/fvsbin).

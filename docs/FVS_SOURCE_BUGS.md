@@ -1148,7 +1148,7 @@ table, for all 90 tiered BC keyfiles (test/fixtures/tiered/bc, 10 stands × 9 re
 FVSjl ports both guards (britishcolumbia/height_growth_coefficients.jl `bc_v3_htg`, regent_coefficients.jl `bc_v3_sthg`). In jl
 the htgf guard is visible only in the TreeList HtG column (0 vs a subnormal), so the strict case bc_pbs writes a TreeList.
 
-## canada/bc/log.f:283-299 LOG writes VLOG(50)/TDL(50) past their bounds when NL > 50 — silent COMMON /VOLMET/ corruption (OPEN — no crash, not patched; jl emulates, 2026-12-23)
+## canada/bc/log.f:283-299 LOG writes VLOG(50)/TDL(50) past their bounds when NL > 50 — silent COMMON /VOLMET/ corruption (REPAIRED in FVSjl, 2026-12-28; stock is wrong without a crash)
 
 VLOG/TDL are dummies on min.f's `COMMON /VOLMET/ GROS,VLOG(50),TDL(50),HLL,DBT,TVOL,BAR,HMERC`. NL = number of 3 m logs, so a
 merchantable height over ~150 m (only the sprouts in the previous section get that tall) writes past the arrays:
@@ -1162,9 +1162,12 @@ TDL(53), and the next log's D1 reads it back.
 MEASURED (FVSbc_fm140, bc_pbs): six 2048 aspen at NL = 81-89 report TCuM 26.8-32.4 m³, against 13-18.5 m³ from the in-bounds
 integration.
 
-Not patched: it does not trap, and the "crash-only" rule applies. FVSjl emulates the in-COMMON part (volume.jl
-`_bc_log_loop_overrun`, only when NL > 50) and is bit-exact on every TreeList row. NOT emulated: the CDF writes, which persist and
-would only matter if root disease were active in a stand with trees over 150 m.
+**Divergence from stock FVS:** FVSjl gives the volume that arrays of sufficient size give (volume.jl `bc_log`), and root disease data are not touched. From
+2026-12-23 to 2026-12-28 it copied the overwritten COMMON. Trees of up to 50 logs are not affected: the reference with large arrays equals the original for each of 180,339 trees.
+
+Patch: [divergence_bc_log_over50.patch](patches/divergence_bc_log_over50.patch), arrays of 1000; not in the shared programs, which stay as they are because stock does
+not stop. Reference: `/workspace/.fvsup/tmp/rep1228/bc/FVSbc_log50`. LOG alone agrees for 216,000 trees, 35,661 of them over 50 logs; whole runs: test_fm140 cases bc_pbs, bc_s606 and bc_tall
+(68 to 254 m). Upstream draft: fvs-76.
 
 ## rd/rdin.f:267 + vorganon/orin.f:78 (+ metric/estb/esin.f:107) EOF inside an RDIN / ORGANON block: the fatal FVS02 is not followed by a return-code test ⇒ the run loops forever (FIXED: private oracle, 2026-12-24)
 
@@ -1886,20 +1889,27 @@ oracles are unchanged. Regenerating the 134 older cs/ls/ne/sn cases with them ch
 | Site | Fault | Patch (docs/patches/livecrash_nvel_*) | Draft |
 |---|---|---|---|
 | profile.f:2050 R10HTS | A16/A32CUR except 351: the search step underflows for a stem thinner than the top (AK 703 `A16CURW260`); DS(0); ISP unset | r10hts_cedar_search | nvel-08 |
-| profile.f:1403 TAPERMODEL | every JB2 equation: DIB tested but never set by R1TAP's volume-only call (IE, EM, KT) | jb2_dib_unset (not in a private oracle) | nvel-09 |
+| profile.f:1403 TAPERMODEL, :927 PROFILE; r1tap.f:250; voleqdef.f:207 | every JB2 equation: DIB tested but never set by R1TAP's volume-only call (IE, EM, KT, CI on Region 1 numbers); DEX(2), copied to DRCOB, unset; square root of a negative number near the tip of a short thick tree; 100JB2W019 accepted without coefficients | jb2_dib_unset (`rep1228/FVS<v>_vol`) | nvel-09 |
 | r9vol.f:651 HAHN_NC250 | 925DVEE: 1.00001 - TOP/D < 0 to a real power | hahn_top | nvel-10 |
 | r8vol2.f:1743, :1806, :1126, r8clkdib.f:388 | 8x4/8x7/8x8/8x9CLKE: 17.3/UPSHT1 with UPSHT1 = 0, negative radicands, coefficients kept from a failed lookup, V1*V2 read unset (:1382, 8x8CLKE) | r8clark_old | nvel-11 |
 | r8vol1.f:74-75, voleqdef.f R8_CEQN | 8xxDVEE: area code > 32 or a species above the last row leaves the table; GEOAREA unset on a Region 9 forest | r8vol1_table | nvel-12 |
 | r2oldv.f:111 | 201DVEE746: LOG10(DIB-4) for DIB < 4 | r2oldv_aspen_top | nvel-13 |
-| honer.f:270, :324 | CxxDVEE315 and 318: SpeciesIndex unset. SIGFPE at :344 if evaluated first, else about 300 cubic feet for a 12-inch maple | none | nvel-14 |
+| honer.f:270, :324 | CxxDVEE315 and 318: SpeciesIndex unset. SIGFPE at :344 if evaluated first, else about 300 cubic feet for a 12-inch maple | honer_maples (`rep1228/FVS<v>_vol`) | nvel-14 |
 | honer.f:227-318 | CxxDVEE: the other SpeciesIndex values count groups, not the rows of the 29-row tables (white pine reads black spruce) | none, emulated | nvel-14 |
 
 The FVSsn private build does not trap underflow: the 8x8CLKE taper powers underflow close to the tip.
 
 **Divergence from stock FVS:** FVSjl completes the runs of rows 1 and 3 to 6 and equals the patched build; stock stops there. In runs that
-stock completes, the second of two trees whose 8x7/8x9CLKE lookup fails gets a volume from stale coefficients in stock and none in FVSjl. For JB2 FVSjl stops at the VOLEQNUM card
-with an error that names the fault, where stock stops at the first tree. For Honer maples FVSjl stops at the first tree with an error;
-stock stops too, or returns a volume read from outside the tables.
+stock completes, the second of two trees whose 8x7/8x9CLKE lookup fails gets a volume from stale coefficients in stock and none in FVSjl.
+
+**Divergence from stock FVS:** JB2 equations give the volumes of R1TAP, where stock stops at the first tree (2026-12-28). DIB is 0 where R1TAP sets none, and the
+squared diameter is not below 1E-10, the floor r1tap.f itself has for its other two radicands. 100JB2W019 is refused at the card like any unknown number: R1TAP has no coefficients for species 019
+(r1tap.f:166-178) and the source names no substitute. The scaling of logs that are left over (segmnt.f:98-153, option below 20) came with it, as only JB2 reaches it in Region 1.
+
+**Divergence from stock FVS:** the Honer maples 315 and 318 use the row of the striped maple (11). The hard maple's row (14) holds the same numbers in all of
+honer.f's tables, so the choice does not matter. The other species read a wrong row in stock and in FVSjl.
+
+Checked for both against `/workspace/.fvsup/tmp/rep1228/FVS{ie,em,kt,ci,cs,ls,ne,sn}_vol`: 22 runs in test_legacyvol and the kernel's 12 groups of trees (test/fixtures/legacyvol/make_goldens.py).
 
 ## ak/estab.f:979 — EXP overflow in the final stocking probability stops AK runs (FIXED: private oracle, 2026-12-25)
 
@@ -2167,22 +2177,42 @@ To decide which to run, today's sources were linked with the models (test/fixtur
 | Douglas-fir beetle (DFB) | no defect found | runs, matches the linked build |
 | Mountain pine beetle (MPB), rate of loss | no defect found | runs, matches |
 | Budworm (WSBW), DEFOL | runs clean; the keyword echo reads past an 80-character record (bwekrd.f:101, unused fields) | runs, matches |
-| White pine blister rust (BRUST) | small defects, listed below; no wrong result with the default options | runs, matches (IE, CR, SO) |
+| White pine blister rust (BRUST) | small defects, listed below; no wrong result with the default options | runs, matches (IE, CR, SO, KT) |
 | Tussock moth (DFTM) | does not link (inscyc.f calls the removed PPECYC); 0/0 with BIOMASS method 2; values carried from tree to tree | runs with the repairs below, matches the repaired build |
 | MPB, POPDYN | relies on unsaved locals; the build with automatic locals stops on 9 of 10 stands | runs with the repairs below, matches the repaired build |
 | WSBW, GENDEFOL and SETPRBIO | relies on unsaved locals; weather files, reports and SETPRBIO read wrongly | runs with the repairs below, matches the repaired build |
-| Westwide pine beetle (BMIN) | needs the parallel processing extension, removed 2014-2018; exbm.f writes to an unopened unit | rejected |
+| Westwide pine beetle (BMIN) | needs the parallel processing extension, removed 2014-2018; exbm.f writes to an unopened unit | runs in landscapes, one stand included; FVS11 in an ordinary run (below) |
 
 
-Each model runs only in the variants whose X source list (`git show bebb2771:bin/FVS<v>x_sourceList.txt`) names it. Elsewhere the block gives FVS11 (WSBW: nothing) as in
+Each model runs in the variants whose X source list (`git show bebb2771:bin/FVS<v>x_sourceList.txt`) names it, and since 2026-12-28 in CR and KT where FVS has the data but never linked them. Elsewhere the block gives FVS11 (WSBW: nothing) as in
 stock FVS, and the names that follow are read as base keywords (FVS01). Until 2026-12-27 FVSjl opened the block in every variant, and blister rust fell back to species 1 as host.
 
-| Model | Variants FVS linked it for |
-|---|---|
-| DFB | BM CI EC IE PN TT UT (and BC, from the 2012 list) |
-| MPB | BM CI CR EC EM IE KT SO TT UT |
-| WSBW | BM CI EC EM SO TT (and BC) |
-| BRUST | CR IE SO |
+| Model | Variants FVS linked it for | Data in the source, not linked: runs in FVSjl | Data in the source that do not fit | No data in the source: FVS11 |
+|---|---|---|---|---|
+| DFB | BM CI EC IE PN TT UT (and BC, from the 2012 list) | CR (`dfblkdcr.f`), KT (`dfblkd.f`) | | AK CA EM NC OC ON OP SO WC WS, eastern |
+| DFTM | BM EC EM IE SO TT UT | KT (`tminit.f`) | | AK BC CA CI CR NC OC ON OP PN WC WS, eastern |
+| MPB | BM CI CR EC EM IE KT SO TT UT | | | AK BC CA NC OC ON OP PN WC WS, eastern |
+| WSBW | BM CI EC EM SO TT (and BC) | KT (`bwebk.f`, `bwebms.f`) | IE | AK CA CR NC OC ON OP PN UT WC WS, eastern |
+| BRUST | CR IE SO | KT (`brblkd.f`) | | AK BC BM CA CI EC EM NC OC ON OP PN TT UT WC WS, eastern |
+
+- **KT.** The files without a variant in their name are written for the old NI variant, whose 11 species (WP WL DF GF WH RC LP ES AF PP OT) are those of KT.
+  `dfblkd.f` names KT, and the 2018 FVSkt linked the pine beetle's file for NI, `mpblkd.f`.
+- **CR, Douglas-fir beetle.** `dfblkdcr.f` leaves IFVSSP (the row of WINSUC, the odds of windthrow, for each species) to `dfbincr.f`, which sets it for the 11 species a CR model type
+  had. CR has 38 today. The table for them comes from the root disease model: `rd/rdblk1cr.f` (IRTSPC) maps the 38 to a species list whose numbers 1 to 39 are the
+  beetle's. In BM and IE the two maps are the same; in CI, EC, PN, TT and UT they differ only where root disease has 40, "not a host", which the beetle lacks. In CR only paper birch has 40; it gets
+  "other species" (30), as in `dfblkdie.f`. Everything else the model uses (IDFSPC = 3) is in the file. Only WINDTHR reads the table.
+- **WSBW in IE.** `bwebk.f` and `bwebms.f` were NI's and cover 11 species. IE has 23, and nothing in the source says how the other 12 are classed.
+- **DFTM in CI.** `tminit.f` has the constants of BM, NI, SO and UT; its header does not name CI, and no list linked it there.
+
+**Divergence from stock FVS:** the DFB block in CR and the DFB, DFTM, WSBW and BRUST blocks in KT run; no FVS program ever linked them there. Patch for CR: [insects_dfb_cr.patch](patches/insects_dfb_cr.patch);
+KT needs only the source list. Reference: `test/fixtures/insects_repaired/build_reference.sh cr kt`. 391 runs (56 in CR, 335 in KT) agree in every table and every report line; in four of them FVS also leaves an empty
+`.can` file. 23 are goldens in test_insects_repaired. As elsewhere, this shows agreement with the code, not that the predictions are right. Upstream draft: fvs-77.
+
+**Westwide pine beetle in one stand.** The model works for a landscape of one stand, and FVSjl runs that (`run_landscape` with AREALOCS, a BMPPIN block and one
+ADDSTAND, in the variants with a data file: BM CA CR IE NC SO WC, and KT). An ordinary run keeps FVS11, because BMIN only asks for tables. The hosts (BMPARM; `bmblkd*.f` has none), the start of the
+outbreak (DISPERSE) and the area of the stand (AREALOCS) are given in the landscape's key file, and there is no default for them. Without them BMIN does nothing in the 2014 program either: the
+tables are empty, and an outbreak without an area is "cancelled due to a lack of required spatial data" (bmsetp.f). The area counts: with 400 acres instead of 40, sanitation and salvage remove 2414 cubic feet per
+acre in the first cycle instead of 2585 (test_ppe_beetle_runs, cases s1, s1a, s1n).
 
 FVS behaviour that FVSjl reproduces as is:
 - In the keyword echo: PRNSPECS with a bad field 4 prints the value kept for field 5 (brin.f:959); the OPEN test `IS.GE.0.OR.IS.LE.3` is never false, so a wrong status is accepted
@@ -2666,6 +2696,38 @@ with six units). A list for unit 4, 8 or 15 goes to the `.trl` file, alone. Upst
 KT sets no default site species; MBACAL (base/mbacal.f) takes the species with the most basal area once there are trees. FVSSTAND in a stand that never had any prints element 0 of the two arrays:
 SDIMAX (555) and ECOREG, the variables before them in COMMON. FVSjl prints the same (case kt_bare). For the same reason the Event Monitor's SITE is 0 in KT without a site species, also when
 `SITECODE ALL` gave a site index, until a SETSITE; ported too (case kt_site). Repair of the header: docs/patches/unapplied_fvsstand_no_site_species.patch; upstream draft: fvs-73.
+
+## pg/putstd.f, getstd.f — a stop with a restart file loses part of the stand (all variants; 2026-12-28, not patched)
+
+`--stoppoint=code,year,file` stores COMMON with PUTSTD and `--restart=file` reads it with GETSTD. Compared with the same run without a stop (FVS{ie,sn,cs,bc}_up):
+
+- **Stump sprouts.** COMMON /ESHOOT/, the list of cut stumps for ESUCKR, is not stored. A stop at point 6 in a cycle with a cut loses them: an SN stand with a THINBTA has 138 trees per acre in 2017
+  instead of 642.
+- **Dead trees of the inventory.** They are at the end of the tree arrays (IREC2 to MAXTRE), and only the first ITRN records are stored. A restart from stop point 7 then
+  calibrates with empty records: other growth in SN (snt01) and CS (cst01), SIGFPE at ie/dubscr.f:93 in IE (iet01).
+- **Reports kept on the scratch file of GENRPT.** GETSTD restores the number of reports, but not the lines written before the stop: the tables of the Fire and Fuels Extension, dwarf mistletoe and
+  so on begin with the year of the restart or are missing.
+- **Regeneration reports.** They are on one scratch file, stand_RegenRpt.txt, for all stands of the first run. The restarted run prints the ones of all stored stands under the first of them.
+- **HT2TD.** The heights to the top diameters come from the stand that was in memory before: Ht2TDCF and Ht2TDBF of FVS_TreeList, FVS_CutList and FVS_ATRTList are wrong for the first cycle.
+- **Live herbs and shrubs** of the fuel reports are 0.01 and 0.03 instead of 0.00 and 1.12 tons per acre after a restart (snt01, 2008).
+- **SVS without FFE.** SVOUT calls FMSFALL for the snags, whose parameters are stored only when FFE is active: SIGFPE at fmsfall.f:138.
+- The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
+
+**Divergence from stock FVS:** FVSjl stores the whole state, so the stopped and the restarted run together give what the run without a stop gives (test_cmdline.jl). Like FVS it leaves out
+the table of the example trees. The file has its own format. Upstream draft: fvs-78.
+
+## base/cmdline.f, filopn.f, main.f90 — the command line (all variants; 2026-12-28, not patched)
+
+- `--keywordfile= name`, with a blank after `=`, never ends: when no further "--" is found, `i = index(cmdLcopy(i:),"--")+i-1` goes back one character, and the same "=" is found again.
+  **Divergence:** FVSjl leaves the loop and asks for the file name.
+- The exit status is 0 when the keyword file or the restart file cannot be opened: fvsRtnCode is 1, but main.f90 looks only at ICCODE. Ported.
+- The keyword file's name is cut at the first ".k" anywhere in it: `my.kit/s.key` gives my.out, my.sum and so on in the folder above, and the trees are looked for in my.tre. Ported.
+- A name without ".k" loses its last character in openIfClosed (`keywrdfn(:I-1)` with I = its length): `plain` gives plain.out, but plai.trl and plai.sum, and reads plai.tre. Ported.
+- `--stoppoint=2` or `--stoppoint=2,20x` ends with a Fortran run-time error, exit status 2. FVSjl gives a message and the same status.
+- The heading before the questions for the file names prints two zero bytes for the variant, because VARACD is not set before GRINIT (IE, BC, CR; ON prints it). **Divergence:** FVSjl prints the variant.
+- fvsRestart returns without setting its argument when the return code is not 0; FVS looks at the return code first, so nothing follows from it.
+
+Upstream draft: fvs-79.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

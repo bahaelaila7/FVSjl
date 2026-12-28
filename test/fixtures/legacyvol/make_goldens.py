@@ -160,7 +160,9 @@ VQ_SZ = [(23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97)
 VQ_SZON = [(51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 23), (455, 27), (648, 33), (305, 20)]     # cm / m
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
 VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca', 'on')}
-VQ_ORA.update({v: f'/workspace/.fvsup/tmp/volrest1225/FVS{v}_vol' for v in ('ak', 'cs', 'ls', 'ne', 'sn')})
+VQ_ORA['ak'] = '/workspace/.fvsup/tmp/volrest1225/FVSak_vol'
+# ... and with the JB2 and Honer maple repairs (livecrash_nvel_jb2_dib_unset.patch, livecrash_nvel_honer_maples.patch): build_vol.sh there
+VQ_ORA.update({v: f'/workspace/.fvsup/tmp/rep1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci', 'cs', 'ls', 'ne', 'sn')})
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -193,6 +195,8 @@ VQ_FAM = {
             6: [f'6{l}TRFW{x}' for x in TRF6 for l in (32, 16)]},
     'wo2': {5: [f'532WO2W{x}' for x in '202 122 117 015 020 081 116 108 211'.split()]},
     'sn2': {5: ['H00SN2W301', 'H00SN2W510', 'H00SN2W671', 'H01SN2W510']},
+    'jb2': {1: [f'100JB2W{x}' for x in '202 108 122 119 073 017'.split()]},
+    'hon': {9: ['C00DVEE318', 'C00DVEE315', 'C01DVEE318', 'C02DVEE315']},
     'cz': {2: ['200CZ2W202', '200CZ2W122', '200CZ2W093', '200CZ2W108', '203CZ2W122', '200CZ2W746', '200CZ2W019', '200CZ2W015',
                '200CZ3W202', '203CZ3W122']},
     'ak': {10: ['A00FW2W042', 'A00FW2W098', 'A00FW2W242', 'A00FW2W260', 'A02F32W042', 'A02F32W098', 'A02F32W242', 'A02F32W260',
@@ -200,7 +204,7 @@ VQ_FAM = {
                 'A32DEMW042', 'A32DEMW098', 'A32DEMW242', 'A61DEMW042', 'A61DEMW098', 'A61DEMW242']},
     'dve': {9: [f'{a}DVEE{x}' for a, y in (l.split(':') for l in DVE9.split()) for x in y.split(',')]},
     'clk': {8: [f'8{i % 7 + 1}{q}CLKE{x}' for i, (x, q) in enumerate(l.split(':') for l in CLK8.split())]}}
-VQ_FAM_FFE = {('cs', 'dve'), ('ls', 'dve'), ('sn', 'clk'), ('ie', 'beh'), ('wc', 'beh'), ('wc', 'trf'), ('ca', 'trf'), ('nc', 'wo2'), ('cr', 'cz'), ('ak', 'ak')}
+VQ_FAM_FFE = {('cs', 'dve'), ('ls', 'dve'), ('sn', 'clk'), ('ie', 'beh'), ('wc', 'beh'), ('wc', 'trf'), ('ca', 'trf'), ('nc', 'wo2'), ('cr', 'cz'), ('ak', 'ak'), ('ie', 'jb2'), ('ls', 'hon')}
 
 def fam_cases(spec):
     out = []
@@ -262,6 +266,13 @@ VQ_Y = {
     'ie_113_y_leg2': ('ie', 113, [], [VM('0.0'), VB('5.0'), VE('DF', '101DVEW202', '102DVEW202')], 0),
     'ie_113_y_ffe': ('ie', 113, [], [VE('DF', '102DVEW202', '102DVEW202'), VE('WL', '101DVEW073'), VE('PP', '', '101DVEW122')], 1),
     'ie_113_y_then': ('ie', 113, [], ['IF', 'YEAR GT 0', 'THEN', VE('DF', '101DVEW202', '102DVEW202'), 'ENDIF'], 0),
+    # JB2: a 1" board top, where the squared diameter near the tip is negative (r1tap.f:252); METHB 9; the default region 1 with a forest of
+    # another region read later (mrules.f takes the log rules from the forest's region); CI's one forest of region 1
+    'ie_113_y_jb2t': ('ie', 113, [], ['BFVOLUME||ALL|1.0|1.0', VE('', '100JB2W108', '100JB2W202')], 0),
+    'ie_113_y_jb29': ('ie', 113, [], [VB('9.0'), VE('', '100JB2W122', '100JB2W073')], 0),
+    'ie_113_y_jb19': ('ie', 113, [], [VE('AF', '100JB2W019', '100JB2W019'), VE('DF', '100JB2W202', '100JB2W019')], 0),   # no equation behind it: refused
+    'ie_621_y_jb2p': ('ie', 621, [VE('', '100JB2W119', '100JB2W108')], [], 0),
+    'ci_117_y_jb2': ('ci', 117, [], [VE('DF', '100JB2W202', '100JB2W202'), VE('PP', '100JB2W122', '100JB2W108'), VE('LP', '100JB2W108')], 1),
     'cr_206_y_pre': ('cr', 206, [VE('DF', '300DVEW202', '200FW2W202'), VE('PP', '200FW2W122', '300DVEW122'),
                                  VE('ES', '407FW2W093', '300DVEW093')], [], 0),
     'cr_206_y_ffe': ('cr', 206, [], [VE('DF', '200DVEW202', '200DVEW202'), VE('PP', '', '203DVEW122'), VE('ES', '407FW2W093')], 1),
@@ -561,7 +572,7 @@ def vq_main(only):
 # SET=kernel: nvel_driver.f (VOLINITNVB alone) over a DBH x height grid that includes the equations' own class limits and top
 # diameters; one hash per equation prefix and forest. nvel_kernel.sha256: family region forest prefix last-3-digits rows hash.
 # Columns VOL(1), (2), (4), (7), (10), HT1PRD, HT2PRD as hex words (the board feet only where BFPFLG = 1).
-KDRV = os.environ.get('KDRV', '/workspace/.fvsup/tmp/volrest1225/nv/kdrv')      # built from nvel_driver.f and the guarded NVEL
+KDRV = os.environ.get('KDRV', '/workspace/.fvsup/tmp/rep1228/kd/kdrv1')      # built from nvel_driver.f and the guarded NVEL
 KD10 = [9, 10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211, 236,
         265, 297, 330, 360, 361, 409, 410, 452]
 KDVE = ('925 907 908 911 912 921 101 102 105 106 200 201 202 210 300 301 A00 A01 A02 B00 B01 B02 C00 I00 811 821 831 841 851 861 871 '
@@ -572,10 +583,12 @@ def kern_groups():
     sps = lambda n: sorted(re.findall(r'"([^"]+)"', re.search(n + r' = Set\{String\}\(\((.*?)\)\)', src, re.S).group(1)))
     g = []
     for f in ('05', '24', '19'):
-        g += [('dve', 9, f, p + 'DVEE', [x for x in sps('_VOLEQ_R9SP') if not (p == 'C00' and x in ('315', '318'))] + KXTRA.get(p, [])) for p in KDVE if f == '05' or p[0] == '8']
+        g += [('dve', 9, f, p + 'DVEE', sps('_VOLEQ_R9SP') + KXTRA.get(p, [])) for p in KDVE if f == '05' or p[0] == '8']
     g += [(f'dfc{fc}', 9, '05', 'I00DVEE', ['129']) for fc in (9, 10)]          # the Johnson equation with a form class below / at 10
     for f in ('04', '08'):
         g += [('clk', 8, f, f'8{a}{q}CLKE', sps('_VOLEQ_R8SP')) for a in '1234567' for q in '4789']
+    g += [('jb2', 1, f, '100JB2W', ['108', '119', '073', '202', '017', '122']) for f in ('02', '03', '04', '08', '10', '14', '16', '17', '19', '20', '99')]
+    g += [('jb2', 6, '21', '100JB2W', ['108', '202'])]
     for fam, reg, f in (('beh', 6, '03'), ('trf', 6, '03'), ('trf', 5, '05'), ('wo2', 5, '05'), ('cz', 2, '06'), ('ak', 10, '04'), ('ak', 10, '05')):
         pre = {}
         for e in VQ_FAM[fam].get(reg, []): pre.setdefault(e[:7], set()).add(e[7:])
@@ -585,7 +598,7 @@ def kern_groups():
 big = lambda fam: fam in ('dve', 'clk') or fam[:3] == 'dfc'
 def kern_rows(fam, i):                        # the large families take every 4th diameter, from a start that moves with the species
     for d in KD10[i % 4::4] if big(fam) else KD10:
-        for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (26, 36, 47)] + [8 + d * 9 // 10] * (fam == 'clk' and d <= 90):
+        for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (13,) * (fam == 'jb2') + (26, 36, 47)] + [8 + d * 9 // 10] * (fam == 'clk' and d <= 90):
             if big(fam):
                 s = 0.5 if fam == 'clk' else 1.0
                 for prod, top, bf, sp, st in (('02', 4.0, 0, 0, s), ('01', 7.6 if d < 90 else 9.0, 1, 1, 1.0), ('01', 9.0, 1, 0, 1.0), ('01', 6.0, 0, 1, 1.0), ('01', 0.0, 1, 1, 1.0)):   # top 0: the equation's own default

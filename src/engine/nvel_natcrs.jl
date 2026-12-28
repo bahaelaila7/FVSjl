@@ -147,6 +147,11 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
         v1, v4, v2 = nvel_cz2_vol(eq, d, h; mtopp = top, stump = stp, ht2td = htb, opt = opt, cor = cor, r7 = _natcrs_iregn(s) == 7,
                                   log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
+    elseif mdl == "JB2"                                              # Byrne / Chojnacky (r1tap.f) through PROFILE
+        k5 = stand_kodfor(s); fst = k5 > 10000 ? k5 ÷ 100 - (k5 ÷ 10000) * 100 : k5 % 100          # fvsvol.f:89-95 INTFOR
+        v1, v2, v4, ht1 = nvel_jb2_vol(eq, _natcrs_iregn(s), Int(fst), d, h; board = b, mtopp = top, stump = stp,
+                                       log_bf = lbf, log_ft3 = lft, intl = intl)
+        return NvelVol(v1, v2, v4, 0f0, intl[], ht1)
     elseif mdl == "CZ3"                                              # three-point: FVS passes UPSHT1 = 0 ⇒ ERRFLAG 9 (profile.f:239-242)
         return _NVEL_ZERO
     elseif mdl == "SN2"                                              # R12VOL (r12vol.f:38): FVS passes HT1PRD = 0 ⇒ ERRFLAG 4, no volume
