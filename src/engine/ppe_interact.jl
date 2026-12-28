@@ -43,6 +43,7 @@ function ppe_bmsdit!(c, bm, i::Int, s, miy1::Int, hostf)
         _, jyr, pr = op_get(s, n)
         c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + pr[1]), max(trunc(Int, pr[2]), 1)); op_done!(s, n, jyr)
     end
+    _bmt(c, "(' IN BMSDIT: ISTND=',I4,'; IBMSTD=',I4,'; TOT BAH=',F10.3,'; TOT BANH=',F10.4)", i, ib, bm[ib].bah[WWPB_NSCL+1], bm[ib].banh[WWPB_NSCL+1])
     return ord
 end
 "The host test of bmsdit.f and bmkill.f (HSPEC, PBSPEC)."
@@ -71,6 +72,7 @@ function ppe_bmsetp!(P::PpeRun)
     end
     b = P.wctx::PpeBeetle; c = b.ctx
     c.stdids = ids; c.miy = copy(P.miy); c.micyc = P.micyc
+    c.tr = P.wwpb.lbmdeb ? (a...) -> pw(P, a...) : nothing
     bmsetp!(c, b.bm)
     if c.cancelled
         if P.wwpb.pbspec == 4                                             # not in FVS, see _wwpb_species!
@@ -81,6 +83,7 @@ function ppe_bmsetp!(P::PpeRun)
                   "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')", P.miy[P.micyc-1])
         end
         rcdset!(P.ms, 2)
+        _bmt_setp(c)
     end
     _wwpb_w!(c)
     return

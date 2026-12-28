@@ -116,7 +116,10 @@ mutable struct WwpbPpeCtx
     bo_req::Dict{Tuple{Int,Int},NTuple{3,Int}}; bo_tab::Vector{IOBuffer}; bo_hd::Vector{Bool}
     db::Any                          # (table 1-4, stand, year, values) -> only the table is wanted; nothing = no DATABASE
     cancelled::Bool                  # this cycle's DISPERSE was called off (BMSETP, bmsetp.f:328)
+    tr::Any                          # DEBUG of the BMPPIN block (LBMDEB): (format, values...) -> the PPE report; nothing = off
+    tr_ph::Int; tr_sa::Int; tr_n::NTuple{3,Int}      # local ISTD of BMPHER and of BMSANI; BMSTKD, JSTK2NS, BMSTD0 (bmsetp.f)
 end
+_bmt(c::WwpbPpeCtx, f::String, x...) = (c.tr === nothing || c.tr(f, x...); nothing)
 
 function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractVector{<:Real},
                     micyc::Integer = 2, bmend::Integer = length(sarea),
@@ -152,7 +155,7 @@ function WwpbPpeCtx(p::WwpbPpe; miy::AbstractVector{<:Integer}, sarea::AbstractV
                false, false, IOBuffer(), IOBuffer(),
                0, 0f0, zeros(Float32, MAXTRE),
                locs, fill(true, length(sarea)),
-               Dict{Tuple{Int,Int},NTuple{3,Int}}(), [IOBuffer() for _ in 1:4], fill(false, 4), nothing, false)
+               Dict{Tuple{Int,Int},NTuple{3,Int}}(), [IOBuffer() for _ in 1:4], fill(false, 4), nothing, false, nothing, 0, 0, (0, 0, 0))
 end
 
 # SPLAEX (bmsetp.f:248 → spextr.f) over the BM list `ids` = BMSTDS(1:BMSTND): LAORD(k) = the LAST AREALOCS record
@@ -203,10 +206,13 @@ end
 _wwpb_w_back!(c::WwpbPpeCtx) = (c.p.rng_s0 = c.w.rng_s0; c)
 
 # bmdrv.f DO 40 / DO 45 kernels on the PPE state (the one implementation each, in wwpb_landscape.jl)
-bmmortf_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer) = (bmmort!(st, false); st)
-bmmorts_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer) = (bmmort!(st, true); st)
+bmmortf_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer) = (_bmt_be(c, () -> bmmort!(st, false), "MORT", iyr, istd); st)
+bmmorts_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer) = (_bmt_be(c, () -> bmmort!(st, true), "MORT", iyr, istd); st)
+_bmt_be(c, f, nm, iyr, istd) = (_bmt(c, "(' Begin BM" * nm * ": Year= ',I5, 'Stand= ', I6)", iyr, istd); f(); _bmt(c, "(' End BM" * nm * ": Year= ',I5, 'Stand= ', I6)", iyr, istd))
 function bmcgrf_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
-    w = _wwpb_w!(c); bmcgrf!(st, w, c.oldgrf; lcdens = c.p.lcdens); _wwpb_w_back!(c); st
+    _bmt(c, "(' Begin BMCGRF: Year= ',I4, 'ISTD= ', I8)", iyr, istd)
+    w = _wwpb_w!(c); bmcgrf!(st, w, c.oldgrf; lcdens = c.p.lcdens); _wwpb_w_back!(c)
+    _bmt(c, "(' End BMCGRF: Year = ',I4)", iyr); st
 end
 """
     bmcbkp_ppe!(c, st, istd, iyr)
@@ -218,6 +224,7 @@ and Ips BADREP), then the brood kernel `bmcbkp!`.
 """
 function bmcbkp_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     p = c.p; w = _wwpb_w!(c)
+    _bmt(c, "(' IN BMCBKP:  IYR=',I4, 'ISTD= ', I6)", iyr, istd)
     pbspec = Int(p.pbspec)
     nbgen = Int(p.nbgen); nibgen = Int(p.nibgen)
     nbgen == 1 && (c.bk_reprd = 1.0f0); nbgen == 2 && (c.bk_reprd = 1.5f0)
@@ -243,7 +250,8 @@ function bmcbkp_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             else
                 c.badrep[p.ibadbb] = c.bk_prms[3]
             end
-            c.bk_iyr2 = _wwpb_refile!(c, c.bk_prms, 4, c.bk_iyr2, 317)
+            _bmt(c, "(/' IN BMSETP: MICYC=', I5, 'IYR1=',I5,' BBTYPE=',I5)", c.micyc, c.bk_iyr1, p.ibadbb)          # sic
+            c.bk_iyr2 = _wwpb_refile!(c, c.bk_prms, 4, c.bk_iyr2, 317; tr = _BM_NEXT("IN BMCBKP: \"BAD REPRODUCTION\" IS"))
         else
             iyr <= c.bk_iyr2 && (c.lbad = true)
         end
@@ -252,6 +260,7 @@ function bmcbkp_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             tfdbk = p.tfdbk, reprd_in = c.bk_reprd, reprdi_in = c.bk_reprdi,
             lbad = c.lbad, ibadbb = Int(p.ibadbb), badrep = c.badrep)
     c.bk_reprdi *= 5.0f0                                          # :288 REPRDI = REPRDI * SLINC (SAVEd)
+    _bmt(c, "(' LEAVING BMCBKP:   IYR=',I4, 'ISTD= ', I6)", iyr, istd)
     _wwpb_w_back!(c); st
 end
 
@@ -264,6 +273,7 @@ ATTRACT/OW parameters, SDD/RVOD from the drought model and the bad-year LBAD/IBA
 """
 function bmatct_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p = c.p; w = _wwpb_w!(c)
+    _bmt(c, "(' Begin BMATCT: Year= ',I5)", iyr)
     n = _bm_nstd(c, stands)
     # BM arrays (NUMER/BKP/ATTC …, STOCK) at the list position CURR; the spatial data at SPLAAR/SPLALO/SPLADS
     # (BMSDIX(CURR)) — bmatct.f:241/277/409/422/572/604
@@ -304,15 +314,25 @@ function bmatct_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     end
     p.acdone = ls.acdone
     _wwpb_w_back!(c)
+    _bmt(c, "(' End BMATCT: Year= ',I5)", iyr)
     return stands
 end
 function bmcnum_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
-    p = c.p; w = _wwpb_w!(c)
-    bmcnum!(st, w, c.coeffs; ipson = p.ipson, usera = (p.usera[1], p.usera[2], p.usera[3]))
+    p = c.p; w = _wwpb_w!(c); f = "(' Begin BMCNUM: Year= ',I5, 'Stand= ', I6)"
+    _bmt(c, f, iyr, istd)
+    bmcnum!(st, w, c.coeffs; ipson = p.ipson, usera = (p.usera[1], p.usera[2], p.usera[3]), tr = c.tr === nothing ? nothing : (isiz, ipass) -> begin      # bmcspt.f
+        _bmt(c, "(' Begin BMCSPT: Year= ',I5, 'Stand= ', I6,'Size class= ', I3, 'Pass= ', I2)", iyr, istd, isiz, ipass)
+        _bmt(c, "(' End BMCSPT: Year= ',I5, 'Stand= ', I6)", iyr, istd)
+    end)
+    _bmt(c, f, iyr, istd)                                          # sic, 'Begin' (bmcnum.f:174)
     _wwpb_w_back!(c); st
 end
 function bmistd_ppe!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
-    w = _wwpb_w!(c); bmistd!(st, w, c.coeffs; sarea = c.sarea[istd]); _wwpb_w_back!(c); st
+    w = _wwpb_w!(c)
+    _bmt_be(c, () -> bmistd!(st, w, c.coeffs; sarea = c.sarea[istd], tr = c.tr === nothing ? nothing : a -> begin                                       # bmcbet.f
+        _bmt(c, "(' Begin BMCBET:')"); _bmt(c, "('End BMCBET: A= ', F4.1, 'B= ', F4.1)", a, 2f0)
+    end), "ISTD", iyr, istd)
+    _wwpb_w_back!(c); st
 end
 
 # BMRANN on the PPE stream (COMMON /BMRNCM/ BMS0) — same generator as wwpb_rand!.
@@ -336,15 +356,17 @@ end
 
 # The common re-file step: `IF (IYR2.GE.MIY(MICYC)) THEN PRMS(1)=IYR2-MIY(MICYC)+1; CALL GPADD(KODE,
 # MIY(MICYC),IACTK,NPRMS,PRMS,1,DUM); IYR2=MIY(MICYC)-1`. GPADD with one (dummy, DUM(1) unset = 0) stand.
-function _wwpb_refile!(c::WwpbPpeCtx, prms::Vector{Float32}, nprms::Int, iyr2::Int, actk::Integer)
+function _wwpb_refile!(c::WwpbPpeCtx, prms::Vector{Float32}, nprms::Int, iyr2::Int, actk::Integer; tr::String = "")
     miyc = c.miy[c.micyc]
     if iyr2 >= miyc
         prms[1] = Float32(iyr2 - miyc + 1)
         gp_add!(c.p.gp, miyc, actk, prms[1:nprms], Int32[0])
         iyr2 = miyc - 1
+        isempty(tr) || _bmt(c, tr, prms[1], iyr2)
     end
     return iyr2
 end
+_BM_NEXT(a; e = "DURATION WILL BE =',F5.0,'  NEW IYR2=") = "(/' " * a * " SCHEDULED FOR THE NEXT MASTER CYCLE. " * e * "',I5)"
 
 # PCTILE (base/pctile.f) on Float32 arrays indexed by `idx`.
 function _wwpb_pctile!(pct::Vector{Float32}, idx::Vector{Int}, ch::Vector{Float32}, n::Int)
@@ -377,6 +399,7 @@ height ≥ MWINHT) blow down in proportion to WSUSC and crown, when CRASH × ste
 """
 function bmcwin!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     p = c.p
+    _bmt(c, "(' Begin BMCWIN: Year = ',I5, 'Stand = ', I6)", iyr, istd)
     wsusc11 = 0.028f0; wsusc21 = 0.111f0                    # bmcwin.f:95-96
     wdom = (80f0, 85f0)                                    # :97-98
     c.cw_icnt >= c.bmend && (c.cw_icnt = 0)                # :103
@@ -386,7 +409,8 @@ function bmcwin!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         if _wwpb_gpget2!(c.cw_prms, p.gp, 305, c.cw_iyr1, 7)   # :108 (NPRMS 4, MAXPRM 7 into PRMS(4))
             c.cw_iyr2 = c.cw_iyr1 + trunc(Int, c.cw_prms[1]) - 1
             c.cw_mwinht = c.cw_prms[2]; c.cw_thresh = c.cw_prms[3]; c.cw_crash = c.cw_prms[4]
-            c.cw_iyr2 = _wwpb_refile!(c, c.cw_prms, 4, c.cw_iyr2, 305)
+            _bmt(c, "(/' BMCWIN: MICYC=', I5,' IYR1=',I5,' IYR2=',I5,' CRASH=',F7.4,' THRESH=',F7.4)", c.micyc, c.cw_iyr1, c.cw_iyr2, c.cw_prms[4], c.cw_prms[3])
+            c.cw_iyr2 = _wwpb_refile!(c, c.cw_prms, 4, c.cw_iyr2, 305; tr = _BM_NEXT("IN BMCWIN:  WINDTHROW HAS BEEN"; e = "DURATION WILL BE ',F5.0,' NEW IYR2="))
         end
         iyr > c.cw_iyr2 && (c.cw_crash = 0f0)              # :129
     end
@@ -446,6 +470,7 @@ function bmcwin!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             end
         end
     end
+    _bmt(c, "(' End BMCWIN: Year = ',I5)", iyr)
     return st
 end
 
@@ -457,8 +482,9 @@ stand gets INT(DENS·SAREA) strikes plus one with probability of the remainder, 
 size class chosen in proportion to its host height (STRIKE += 1/SAREA/TREE).
 """
 function bmlite!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
-    p = c.p
+    p = c.p; done() = (_bmt(c, "(' End BMLITE: Year = ',I5,' Stand = ',I6)", iyr, istd); st)
     totht = 0f0
+    _bmt(c, "(' Begin BMLITE: Year = ',I5,' Stand = ',I6)", iyr, istd)
     fill!(st.strike, 0f0)                                  # bmlite.f:61-63
     c.li_icnt >= c.bmend && (c.li_icnt = 0)                # :67
     c.li_icnt += 1
@@ -466,8 +492,9 @@ function bmlite!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         c.li_iyr1 = iyr
         if _wwpb_gpget2!(c.li_prms, p.gp, 306, c.li_iyr1, 7)   # :72 (MAXPRM=7)
             p.dens = c.li_prms[2]
+            _bmt(c, "(/' BMLITE: MICYC=', I5, 'IYR1=',I5,'" * " "^18 * "      IYR2=',I5, 'Strikes/acre=', F7.4)", c.micyc, c.li_iyr1, c.li_iyr2, p.dens)
             c.li_iyr2 = c.li_iyr1 + trunc(Int, c.li_prms[1]) - 1
-            c.li_iyr2 = _wwpb_refile!(c, c.li_prms, 2, c.li_iyr2, 306)
+            c.li_iyr2 = _wwpb_refile!(c, c.li_prms, 2, c.li_iyr2, 306; tr = _BM_NEXT("IN BMLITE:  Lightning has been"; e = "DURATION WILL BE =',F5.0,'  NEW ILTYR2="))
         end
     end
     p.dens <= 0f0 && return st                             # :97
@@ -477,11 +504,11 @@ function bmlite!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     numstr = trunc(Int, totstr)
     remain = totstr - Float32(numstr)
     x <= remain && (numstr += 1)
-    numstr == 0 && return st
+    numstr == 0 && return done()
     for isiz in 1:WWPB_NSCL
         totht += st.hts[isiz, 1]
     end
-    totht <= 1f-3 && return st
+    totht <= 1f-3 && return done()
     for i in 1:numstr                                      # :127-145
         x = _wwpb_ppe_rand!(p)
         (i == numstr && remain > 0f0) && (x = x / remain)
@@ -498,7 +525,7 @@ function bmlite!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             end
         end
     end
-    return st
+    return done()
 end
 
 """
@@ -508,8 +535,9 @@ wwpb/bmobb.f — other bark beetles (OTHERBB, GP 323): when the host TPA of clas
 GRF ≤ GRFMAX reaches THRESH, those classes get OTHATT += ATTKRT (capped at 1).
 """
 function bmobb!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
-    p = c.p
+    p = c.p; done() = (_bmt(c, "(' End BMOBB :  Year=',I5, ' Stand= ',I6)", iyr, istd); st)
     clsumi = 0f0
+    _bmt(c, "(' Begin BMOBB:  Year=',I5, ' Stand= ',I6)", iyr, istd)
     fill!(st.othatt, 0f0)                                  # bmobb.f:58-60
     c.ob_icnt >= c.bmend && (c.ob_icnt = 0)
     c.ob_icnt += 1
@@ -519,24 +547,25 @@ function bmobb!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             c.ob_iyr2 = c.ob_iyr1 + trunc(Int, c.ob_prms[1]) - 1
             c.ob_minsiz = trunc(Int, c.ob_prms[2]); c.ob_thresh = c.ob_prms[3]
             c.ob_attkrt = c.ob_prms[4]; c.ob_grfmax = c.ob_prms[5]
-            c.ob_iyr2 = _wwpb_refile!(c, c.ob_prms, 5, c.ob_iyr2, 323)
+            _bmt(c, "(/' IN BMOBB: IYR1=',I5,' MINSIZ=',I5,' THRESHOLD=',F7.4,' ATTACK RATE= ',F6.4,' MAX RV=',F4.2)", c.ob_iyr1, c.ob_minsiz, c.ob_thresh, c.ob_attkrt, c.ob_grfmax)
+            c.ob_iyr2 = _wwpb_refile!(c, c.ob_prms, 5, c.ob_iyr2, 323; tr = _BM_NEXT("IN BMOBB: OTHER BARK BEETLES ARE"))
         else
             iyr > c.ob_iyr2 && (c.ob_attkrt = 0f0)          # :95
         end
     end
     c.ob_attkrt <= 0f0 && return st                       # :99
-    st.bah[WWPB_NSCL+1] <= 0f0 && return st
+    st.bah[WWPB_NSCL+1] <= 0f0 && return done()
     for isiz in c.ob_minsiz:WWPB_NSCL
         st.grf[isiz] > c.ob_grfmax && continue
         clsumi += st.tree[isiz, 1]
     end
-    clsumi < c.ob_thresh && return st
+    clsumi < c.ob_thresh && return done()
     for isiz in c.ob_minsiz:WWPB_NSCL
         st.grf[isiz] > c.ob_grfmax && continue
         st.othatt[isiz] += c.ob_attkrt
         st.othatt[isiz] = min(st.othatt[isiz], 1f0)
     end
-    return st
+    return done()
 end
 
 """
@@ -547,6 +576,7 @@ MINSIZ:MAXSIZ while the window is open.
 """
 function bmdfol!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     p = c.p
+    _bmt(c, "(' Begin BMDFOL: Year= ',I5, 'Stand= ', I6)", iyr, istd)
     c.df_icnt >= c.bmend && (c.df_icnt = 0)
     c.df_icnt += 1
     if c.df_icnt == 1
@@ -555,7 +585,8 @@ function bmdfol!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             c.df_iyr2 = c.df_iyr1 + trunc(Int, c.df_prms[1]) - 1
             c.df_pattck = c.df_prms[2]
             c.df_minsiz = trunc(Int, c.df_prms[3]); c.df_maxsiz = trunc(Int, c.df_prms[4])
-            c.df_iyr2 = _wwpb_refile!(c, c.df_prms, 4, c.df_iyr2, 314)
+            _bmt(c, "(/' IN BMDFOL: IYR1=',I5,' PATTCK=',F5.3,' MINSIZE=',I4,' MAXSIZE=',I4)", c.df_iyr1, c.df_pattck, c.df_minsiz, c.df_maxsiz)
+            c.df_iyr2 = _wwpb_refile!(c, c.df_prms, 4, c.df_iyr2, 314; tr = _BM_NEXT("IN BMDFOL: DEFOLIATORS ARE"))
         else
             iyr > c.df_iyr2 && (c.df_pattck = 0f0)
         end
@@ -565,6 +596,7 @@ function bmdfol!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     for isiz in c.df_minsiz:c.df_maxsiz
         st.rvdfol[isiz] = 1f0 - c.df_pattck
     end
+    _bmt(c, "(' End BMDFOL: Year= ',I5, 'Stand= ', I6)", iyr, istd)
     return st
 end
 
@@ -576,6 +608,7 @@ YMORT = 1 − R^NYR, R = TSURV^(1/ΣNYEAR); the killed host volume goes to SDWP/
 """
 function bmqmrt!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     p = c.p
+    _bmt(c, "(' Begin BMDFOL: Year= ',I5, 'Stand= ', I6)", iyr, istd)      # sic (bmqmrt.f:58)
     c.qm_icnt >= c.bmend && (c.qm_icnt = 0)
     c.qm_icnt += 1
     if c.qm_icnt == 1
@@ -587,7 +620,8 @@ function bmqmrt!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             c.qm_minsiz = trunc(Int, c.qm_prms[3]); c.qm_maxsiz = trunc(Int, c.qm_prms[4])
             c.qm_tsurv = 1 - c.qm_prms[5]
             c.qm_nyear = trunc(Int, c.qm_prms[6])
-            c.qm_iyr2 = _wwpb_refile!(c, c.qm_prms, 6, c.qm_iyr2, 307)
+            _bmt(c, "(/' IN BMQMRT: IYR1=',I5,' NYEAR=',I4,' MINSIZE=',I4,' MAXSIZE=',I4,' SPECIES=',I3,' SURVIVAL=',F5.3)", c.qm_iyr1, c.qm_nyear, c.qm_minsiz, c.qm_maxsiz, c.qm_ityp, c.qm_tsurv)
+            c.qm_iyr2 = _wwpb_refile!(c, c.qm_prms, 6, c.qm_iyr2, 307; tr = _BM_NEXT("IN BMQMRT: QUICK MORTALITY"))
         else
             iyr > c.qm_iyr2 && (c.qm_tsurv = 1f0)
         end
@@ -614,6 +648,7 @@ function bmqmrt!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         st.sdwp[k, j, 1] = st.sdwp[k, j, 1] + tkill * st.tvol[isiz, 1]
     end
     c.nyr[istd] == c.qm_nyear && (c.nyr[istd] = 0)
+    _bmt(c, "(' End BMQMRT: Year= ',I5, 'Stand= ', I6)", iyr, istd)
     return st
 end
 
@@ -640,15 +675,17 @@ wwpb/bmpher.f BMPHER — repelling pheromone (RPHERO, GP 302): REPPHE = 1 for ev
 1 − PRMS(1)/100 for the listed MPB stands larger than 2.5 acres with infestation ≤ 10%.
 """
 function bmpher!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
-    p = c.p
+    p = c.p; done() = (_bmt(c, "(' End BMPHERO: Year= ',I5, 'Stand= ', I6)", iyr, c.tr_ph); stands)
+    _bmt(c, "(' Begin BMPHERO: Year= ',I5, 'Stand= ', I6)", iyr, c.tr_ph); c.tr_ph = Int(p.bmstnd) + 1
     for i in 1:_bm_nstd(c, stands)
         _stk(c, i) && (stands[i].repphe = 1f0)              # bmpher.f:58-68 DO 15 ISTD = 1, BMSTND
     end
     lst = _wwpb_gpget2_stands!(c.ph_prms, p.gp, 302, iyr, 7)   # :73
-    lst === nothing && return stands
+    lst === nothing && return done()
     propeff = c.ph_prms[1] / 100f0                          # :76
     propeff <= 0f0 && return stands
     for istd in lst
+        c.tr_ph = Int(istd)
         (istd <= 0 || istd > length(stands) || !_stk(c, istd)) && continue   # :82 (STOCK(ISTD) .OR. ISTD.LE.0)
         st = stands[istd]
         infest = 0f0; totree = 0f0
@@ -659,10 +696,12 @@ function bmpher!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
         if totree > 0f0
             if p.pbspec == 1 && c.sarea[istd] > 2.5f0 && infest / (infest + totree) <= 0.1f0
                 st.repphe = 1f0 - propeff                    # :99
+            else
+                _bmt(c, "('  IN BMPHERO: Conditions not right for',' repelling pheromone.')")
             end
         end
     end
-    return stands
+    return done()
 end
 
 """
@@ -672,17 +711,18 @@ wwpb/bmpher.f ENTRY BMAPH — attracting pheromone (APHERO, GP 303): ATRPHE = 0 
 PRMS(1)·0.01 for the listed ones.
 """
 function bmaph!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
-    p = c.p
+    p = c.p; c.tr_ph = Int(p.bmstnd) + 1; done() = (_bmt(c, "('Did BMAPHER: Year= ',I5)", iyr); stands)
     for i in 1:_bm_nstd(c, stands)
         _stk(c, i) && (stands[i].atrphe = 0f0)              # bmpher.f:119-128 DO 100 ISTD = 1, BMSTND
     end
     lst = _wwpb_gpget2_stands!(c.ph_prms, p.gp, 303, iyr, 7)   # :133 (shares BMPHER's PRMS)
-    lst === nothing && return stands
+    lst === nothing && return done()
     x = c.ph_prms[1] * 0.01f0
     for istd in lst
+        c.tr_ph = Int(istd)
         (istd > 0 && istd <= length(stands) && _stk(c, istd)) && (stands[istd].atrphe = x)
     end
-    return stands
+    return done()
 end
 
 """
@@ -701,16 +741,21 @@ function bmpstc!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
             stands[i].spray2 = 0f0
         end
     end
+    done() = (_bmt(c, "(' End BMPSTC: Year = ',I5)", iyr); stands)
+    _bmt(c, "(' Begin BMPSTC: Year = ',I5)", iyr)
     lst = _wwpb_gpget2_stands!(c.ps_prms, p.gp, 304, iyr, 7)
-    lst === nothing && return stands
+    lst === nothing && return done()
     c.ps_pspray = c.ps_prms[1]
     for istd in lst
         (istd <= 0 || istd > length(stands) || !_stk(c, istd)) && continue
         st = stands[istd]
-        any(>(0f0), st.pbkill) && continue                   # :76-82 INFEST
+        if any(>(0f0), st.pbkill)                            # :76-82 INFEST
+            _bmt(c, "(' Pests present in stand ',I5,' so no pesticide was applied')", istd)
+            continue
+        end
         st.spray = c.ps_pspray; st.spray2 = c.ps_pspray
     end
-    return stands
+    return done()
 end
 
 """
@@ -819,6 +864,7 @@ function bmdrgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
             c.dryon = false
             c.sdd = 0f0; c.dr_kdbh = 0f0; c.dr_khigh = 0f0; c.dr_ksdi = 0f0; c.dr_kwet = 0f0
         end
+        _bmt(c, "(/' IN BMDRGT: MICYC=', I5, 'IYR1= ',I4,'Off/Fixed/Variable (-1/0/1) = ',I1,'SD= ', F7.4 )", c.micyc, iyr, trunc(Int, c.dr_prms[1]), c.dr_prms[2])
     end
     if !c.dryon                                               # :104-113 (all MXSTND slots)
         p.wasdry = false
@@ -885,6 +931,7 @@ pool moves PTRANS(K) of its content to the next age class (oldest first), and DW
 """
 function bmagdw!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     p = c.p
+    _bmt(c, "(' Begin BMAGDW: Year = ',I5, 'Stand = ', I6)", iyr, istd)
     ptrans = (1f0 / 1f0, 1f0 / 1f0, 1f0 / 3f0, 1f0 / 5f0)          # bmagdw.f:50-53
     sdwp = st.sdwp; ddwp = st.ddwp
     for j in 1:(WWPB_MXDWHZ + 1)                                   # DO 200
@@ -915,8 +962,14 @@ function bmagdw!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         end
     end
     fill!(st.dwphos, 0f0)                                          # DO 500
+    _bmt(c, "(' End BMAGDW: Year = ',I5, 'Stand = ', I6)", iyr, istd)
     return st
 end
+
+# bmsetp.f:339
+_bmt_setp(c::WwpbPpeCtx) = (p = c.p; _bmt(c, "(/' IN BMSETP: BMSTD0=',I5,'; MIY(MICYC-1)=',I5,'; LBMSPR=',L2,'; LBMSETP=',l2,'; IBMYR1=',I5,'; IBMYR2=',I5,/" *
+    "'  bmstnd= ',i5,'; nsstnd=',i5,'; bmstkd=',i5,'; bmend=',i5,'; jstk2ns= ',i5,'; TACRES=',F7.2,'; STKACRE=',F7.2)", c.tr_n[3], c.miy[c.micyc-1], p.lbmspr, p.lbmsetp,
+    p.ibmyr1, p.ibmyr2, p.bmstnd, p.nsstnd, c.tr_n[1], c.bmend, c.tr_n[2], c.tacres, c.stkacr))
 
 # Without a BMPARM card FVS runs with PBSPEC = 0, which its BLOCK DATA promises to be 1 but nothing sets: every array by beetle species is
 # read one element before its start. Here it is 1, the mountain pine beetle, also in the BKPKILL options that took it over. A 4 ("both"), which BMPARM
@@ -943,7 +996,9 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
     p = c.p; c.cancelled = false
     _wwpb_species!(p)
     nostnd = length(c.stdids)
-    pbspec = Int(p.pbspec)
+    pbspec = Int(p.pbspec); bmstd0 = 0
+    done() = (_bmt_setp(c); stands); c.tr_n = (c.tr_n[1], c.tr_n[2], 0)
+    c.micyc == 2 && _bmt(c, "(' IN BMSETP, BMCNT= ',I4)", p.bmcnt)
     if c.micyc == 2 && p.bmcnt > 0 && pbspec < 4                                  # bmsetp.f:58-95
         iord = collect(1:nostnd); ppe_index_qsort!(iord, c.stdids; lseq = true)
         ip = 0
@@ -953,6 +1008,8 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
                 ip = ppe_c26bsr(c.stdids, iord, rpad(p.bmstds[i], 26))
                 if ip > 0
                     pbspec < 3 && (stands[ip].pbkill[j] = p.bmini[i, pbspec, 2])
+                    _bmt(c, "(' IN BMSETP, CYCLE1 BMHIST DATA: ',1x,I6,1X,a26,i5,I3,F4.0,2(1X,F5.2))", i, rpad(p.bmstds[i], 26), ip, j, p.bmini[i, pbspec, 1],
+                         p.bmini[i, pbspec, 2], stands[ip].pbkill[j])
                     pbspec == 3 && (stands[ip].allkll[j] = p.bmini[i, pbspec, 2])
                 end
             end
@@ -963,15 +1020,16 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         end
     end
     p.ibmyr1 = 0
-    bmstd0 = 0
     r = gp_get!(p.gp, 301)                                          # :98 GPGET(...,MXSTND,BMSTD0,BMSDIX)
     if r !== nothing
         n = min(length(r.prms), 7); c.se_prms[1:n] .= r.prms[1:n]
         p.ibmyr1 = Int32(r.date); bmstd0 = length(r.stands)
         length(c.bmsdix) < bmstd0 && resize!(c.bmsdix, bmstd0)
         c.bmsdix[1:bmstd0] .= r.stands                              # slots past BMSTD0 keep their values
+        c.tr_n = (c.tr_n[1], c.tr_n[2], bmstd0)
     end
-    p.ibmyr1 <= 0 && return stands
+    p.ibmyr1 <= 0 && return done()
+    c.tr === nothing || _bmt(c, "(/' IN BMSETP: MICYC=',I5,' BMSTD0=',I5,' IBMYR1=',I5,' BMSDIX IS...'/((1X,10I5)))", c.micyc, bmstd0, p.ibmyr1, c.bmsdix[1:bmstd0])
     pbspec == 4 && (p.ibmyr1 = 0; p.bmstnd = 0; c.cancelled = true; return stands)
     if !p.lbmsetp                                                   # :106-265
         resize!(c.bmsdix, bmstd0)
@@ -979,7 +1037,8 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         for i in 1:bmstd0
             p.bmstds[i] = (1 <= c.bmsdix[i] <= nostnd) ? c.stdids[c.bmsdix[i]] : rpad("", 26)
         end
-        bmstnd = bmstd0
+        bmstnd = bmstd0; js = 0
+        _bmt(c, "(/' in bmsetp: bmstd0=',i5,'nsstnd=',i4)", bmstd0, p.nsstnd)
         c.stock = fill(true, bmstnd)
         iord = collect(1:bmstnd); bmstnd > 0 && ppe_index_qsort!(iord, p.bmstds[1:bmstnd]; lseq = true)
         nsst = Int(p.nsstnd)
@@ -987,7 +1046,7 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
             id = rpad(p.nsstds[i], 26)
             ip = ppe_c26bsr(p.bmstds[1:bmstd0], iord, id)
             if ip > 0
-                c.stock[ip] = false
+                c.stock[ip] = false; js += 1
             else
                 bmstnd += 1
                 bmstnd > WWPB_MXSTND && break
@@ -995,11 +1054,13 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
             end
         end
         c.bmend = bmstnd - nsst                                     # :244
+        c.tr_n = (bmstd0 - js, js, bmstd0)
         p.bmstnd = Int32(bmstnd)
         if c.locs === nothing
             p.lbmspr = all(id -> id in c.locids, p.bmstds[1:bmstnd])    # SPLAEX + SPLAAR (:250-262)
         else
             irc, aok = _wwpb_splaex!(c, p.bmstds[1:bmstnd])
+            _bmt(c, "(/' IN BMSETP: LBMSPR=',L2)", irc == 0)
             p.lbmspr = irc == 0 && aok                                  # :248-250, DO 50 SPLAAR IRC (a blank area)
         end
         if p.lbmspr                                                  # :263-272 TACRES / STKACR
@@ -1011,20 +1072,22 @@ function bmsetp!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer = 0)
         end
         if !p.lbmspr
             p.ibmyr1 = 0; p.bmstnd = 0; c.cancelled = true          # :310-315 "... CANCELLED ..."
-            return stands
+            return stands                                              # (the caller prints the message, then `_bmt_setp`)
         end
         p.lbmsetp = true
     end
     p.ibmyr2 = Int32(p.ibmyr1 + trunc(Int, c.se_prms[1]) - 1)      # :296
     c.ibmmrt = Int(p.ibmyr2 - p.ibmyr1 + 1)                         # :303
+    _bmt(c, "(/' IN BMSETP: IBMYR1=',I5,' IBMYR2=',I5)", p.ibmyr1, p.ibmyr2)
     miyc = c.miy[c.micyc]
     if p.ibmyr2 > miyc
         c.se_prms[1] = Float32(p.ibmyr2 - miyc + 1)
         gp_add!(p.gp, miyc, 301, c.se_prms[1:1], Int32.(c.bmsdix[1:bmstd0]))
         p.ibmyr2 = Int32(miyc - 1)
         c.ibmmrt = Int(p.ibmyr2 - p.ibmyr1 + 1)                     # :316
+        _bmt(c, "(/' IN BMSETP:  AN OUTBREAK IS SCHEDULED FOR THE ','NEXT MASTER CYCLE. DURATION WILL BE =',F5.0,'  NEW IBMYR2=',I5)", c.se_prms[1], p.ibmyr2)
     end
-    return stands
+    return done()
 end
 
 """
@@ -1039,6 +1102,7 @@ when IPSMIN > 1); DO 625 accumulates TOTSCL per class (TEMP = TEMP + TOTSCL).
 """
 function bmips!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     p = c.p
+    _bmt(c, "(' Begin BMIPS: Year= ',I5, 'Stand= ', I6)", iyr, istd)
     msba = p.msba; ipsmin = Int(p.ipsmin); ipsmax = Int(p.ipsmax)
     check = 0
     full = zeros(Int, WWPB_NSCL); pscale = zeros(Float32, WWPB_NSCL)
@@ -1187,6 +1251,7 @@ function bmips!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     end
     @label done
     st.bkpips = 0f0
+    _bmt(c, "(' End BMIPS: Stand= ', I6)", istd)
     return st
 end
 
@@ -1239,6 +1304,7 @@ ported. LOKS/LOKS1/MYLSTS/MINSCS/MAXSCS are the bookkeeping BMKILL/BMOUT read.
 """
 function bmsani!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p = c.p
+    _bmt(c, "(' Begin BMSANI: Year= ',I5, 'Stand= ', I6)", iyr, c.tr_sa)
     for st in stands                                                 # DO 11 (all MXSTND)
         st.volrem[1] = 0f0; fill!(st.aarems, 0f0)
     end
@@ -1257,12 +1323,15 @@ function bmsani!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
             st.mylsts = ij0 <= length(mylst) ? Int32(mylst[ij0]) : Int32(0)
             ij0 += 1
         end
+        _bmt(c, "(' BMSANI: MICYC=', I5,' IYR1=',I5,' MINSC=',I4,' MAXSC=',I4,' RVMAX=',F5.2,' THRVOL=',F8.0,' EFFC=',F5.3)", c.micyc, iyr, c.sa_minsc, c.sa_maxsc,
+             c.sa_rvmax, c.sa_thrvol, c.sa_effc)
     else
         c.sa_effc = 0f0
     end
     c.sa_effc <= 0f0 && return stands
     minsc = c.sa_minsc; maxsc = c.sa_maxsc; rvmax = c.sa_rvmax; effc = c.sa_effc
     for istd in mylst
+        c.tr_sa = Int(istd)
         (istd <= 0 || istd > length(stands) || !_stk(c, istd)) && continue
         st = stands[istd]
         ipc = Int(st.iqptyp[1])
@@ -1305,6 +1374,7 @@ function bmsani!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
             st.grfstd = st.grfstd + st.grf[icls] * x
         end
         st.grfstd = total > 1.0f-9 ? st.grfstd / total : 1.0f0
+        _bmt(c, "(' End BMSANI: Year= ',I5, 'Stand= ', I6)", iyr, istd)
     end
     return stands
 end
@@ -1318,9 +1388,10 @@ beetle-killed stems of the matching live classes (L2D) are cut by EFFC.
 """
 function bmsalv!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p = c.p
-    maxliv = -1; minliv = -1
+    maxliv = -1; minliv = -1; done() = (_bmt(c, "(' End BMSALV: Year= ',I5)", iyr); stands)
+    _bmt(c, "(' Begin BMSALV: Year= ',I5)", iyr)
     r = gp_get2!(p.gp, 318, iyr)
-    r === nothing && return stands
+    r === nothing && return done()
     n = min(length(r.prms), 7); c.sv_prms[1:n] .= r.prms[1:n]
     c.sv_minsc = trunc(Int, c.sv_prms[1]); c.sv_maxsc = trunc(Int, c.sv_prms[2])
     c.sv_maxage = trunc(Int, c.sv_prms[3]); c.sv_thrvol = c.sv_prms[4]; c.sv_effc = c.sv_prms[5]
@@ -1359,7 +1430,7 @@ function bmsalv!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
             st.allkll[isiz] = st.allkll[isiz] * (1 - effc)
         end
     end
-    return stands
+    return done()
 end
 
 """
@@ -1370,8 +1441,10 @@ downed slash (DWPHOS(2,·)) and PSLREM(size) of the fresh downed pools DDWP(·,1
 """
 function bmsmgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
     p = c.p
+    done() = (_bmt(c, "(' End BMSMGT: Year= ',I5)", iyr); stands)
+    _bmt(c, "(' Begin BMSMGT: Year= ',I5)", iyr)
     r = gp_get2!(p.gp, 315, iyr)
-    r === nothing && return stands
+    r === nothing && return done()
     n = min(length(r.prms), 7, 2); c.sm_prms[1:n] .= r.prms[1:n]
     c.sm_pslrem[1] = c.sm_prms[1]; c.sm_pslrem[2] = c.sm_prms[2]
     for istd in Int.(r.stands)
@@ -1383,7 +1456,7 @@ function bmsmgt!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
             isc <= WWPB_MXDWSZ && (st.ddwp[isc, 1] = st.ddwp[isc, 1] * (1 - c.sm_pslrem[jsc]))
         end
     end
-    return stands
+    return done()
 end
 
 """
@@ -1399,6 +1472,7 @@ otherwise next year.
 """
 function bmfire!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     p = c.p
+    _bmt(c, "(' Begin BMFIRE: Year= ',I5, 'Stand= ', I6)", iyr, istd)
     c.fi_icnt >= c.bmend && (c.fi_icnt = 0)                          # :96
     c.fi_icnt += 1
     if c.fi_icnt == 1
@@ -1408,6 +1482,7 @@ function bmfire!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         if _wwpb_gpget2!(c.fi_prms, p.gp, 313, c.fi_iyr1, 7)          # :107 (NPRMS=2)
             c.fi_iyr2 = c.fi_iyr1 + trunc(Int, c.fi_prms[1])
             c.fi_fmois = trunc(Int, c.fi_prms[2])
+            _bmt(c, "(/' IN BMFIRE: IYR1=',I5,' FMOIS=',I4)", c.fi_iyr1, c.fi_fmois)
         end
     end
     fill!(st.scorch, 0f0)                                            # DO 203
@@ -1486,13 +1561,18 @@ function bmfire!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         for ipc in 1:2, i in 1:WWPB_MXDWHZ                           # DO 2000
             st.dwphos[ipc, i] = st.dwphos[ipc, i] * lgburn
         end
+        _bmt(c, "(' Begin BMFMRT: Stand = ', I8,' Year = ',I5)", istd, iyr)
         bmfmrt!(c, st, istd, iyr, sh, fmd)
+        _bmt(c, "(' End BMFMRT: Stand = ', I8,' Year = ',I5)", istd, iyr)
     end
     if c.fi_icnt >= c.bmend && c.fi_fdone
         gp_add!(p.gp, c.fi_iyr2, 313, c.fi_prms[1:2], Int32[0])
+        _bmt(c, "(/' IN BMFIRE: FIRE OCCURRED AND IS RESCHEDULED ','FOR ',I5)", c.fi_iyr2)
     elseif c.fi_icnt >= c.bmend
         gp_add!(p.gp, iyr + 1, 313, c.fi_prms[1:2], Int32[0])
+        _bmt(c, "(/' IN BMFIRE: FIRE DID NOT OCCUR AND IS RESCHEDULED ','FOR NEXT YEAR:',I5)", iyr + 1)
     end
+    _bmt(c, "(' End BMFIRE :  Year=',I5, ' Stand= ',I6)", iyr, istd)
     return st
 end
 
@@ -1812,7 +1892,9 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
         b, e, _ = get(c.bo_req, (k, Int(istd)), (-1, -1, -1))
         iyr <= e && (iyr == b || rem(iyr - b, step) == 0)
     end
+    trq(k, f, u) = _bmt(c, f, get(c.bo_req, (k, Int(istd)), (-1, -1, -1))..., u, istd)      # :634, :705, :766, :830
     if !(p.lbmlpy || p.lbmcyc) && !any(k -> iyr < get(c.bo_req, (k, Int(istd)), (-1, -1, -1))[2] && due(k), (1, 2, 4))      # :180-196 → 800
+        trq(3, "(' IN BMOUT--BKPOUT: IBEG=',I5,' IEND=',I5,' ISTP=',I5,' JBMBKP UNIT # =',I3,' BM STAND INDEX=',I5)", 28)
         due(3, get(c.bo_req, (3, 1), (-1, -1, -1))[3]) && _bmout_bkp(c, st, istd, iyr)
         return st
     end
@@ -1919,6 +2001,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
     end
     id = istd <= length(p.bmstds) ? rpad(p.bmstds[istd], 26)[1:26] : "\0"^26; y = Int(iyr); hd(k) = c.bo_hd[k] || (c.bo_hd[k] = true; false)
     db!(k, r) = c.db === nothing ? false : c.db(k, Int(istd), y, r)
+    trq(1, "(' IN BMOUT--MAINOUT: IBEG=',I5,' IEND=',I5,' ISTP=',I5,'JBMAIN UNIT # =',I3,'FOR BM STAND INDEX=',I5)", 26)
     if due(1) && !db!(1, (PreDispBKP = st.oldbkp, PostDispBKP = bkpa, StandRV = st.grfstd, StandBA = st.bastd, BAH = st.bah[WWPB_NSCL+1], BA_BtlKld = bak_yr,
                           TPA = tpa_yr, TPAH = st.tree[WWPB_NSCL+1, 1], TPA_BtlKld = tpak_yr, StandVol = vol_yr, VolHost = volh_yr, VolBtlKld = volk_yr,
                           BA_Special = ba_sp, Ips_Slash = ips_slsh, BA_San_Remv = sanbarem, BKP_San_Remv = 0f0, TPA_SanRemvLv = sanitrem,
@@ -1931,6 +2014,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
              id, y, st.oldbkp, bkpa, st.grfstd, st.bastd, st.bah[WWPB_NSCL+1], bak_yr, tpa_yr, st.tree[WWPB_NSCL+1, 1], tpak_yr, vol_yr, volh_yr,
              volk_yr, ba_sp, spcl_tpa, ips_slsh, sanbarem, sanitrem, st.sremov, st.volrem[1], st.volrem[2], 0f0, a)
     end
+    trq(2, "(' IN BMOUT--TREEOUT: IBEG=',I5,' IEND=',I5,' ISTP=',I5,' JBMTRE UNIT # =',I3,' BM STAND INDEX=',I5)", 27)
     if due(2) && !db!(2, (tpa_sc = sc[:, 1], host_sc = sc[:, 2], tkld_sc = sc[:, 3], spcl_sc = sc[:, 4], san_sc = st.aarems[1:WWPB_NSCL]))     # TREEOUT
         io = c.bo_tab[2]
         hd(2) || ffmt(io, "(1X,'STAND ID                   YEAR   TPA_1   TPA_2 ',' TPA_3  TPA_4  TPA_5  TPA_6  TPA_7  TPA_8  TPA_9 TPA_10 '," *
@@ -1939,6 +2023,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             "'  SAN3   SAN4   SAN5   SAN6   SAN7   SAN8   SAN9  SAN10')")
         ffmt(io, "(1X,A26,1X,I4,5(2(1X,F7.2),8(1X,F6.2)))", id, y, sc[:, 1:4], st.aarems[1:WWPB_NSCL])
     end
+    trq(4, "(' IN BMOUT--VOLOUT: IBEG=',I5,' IEND=',I5,' ISTP=',I5,' JBMVOL UNIT #=',I3,'BM STAND INDEX=',I5)", 30)
     if due(4) && !db!(4, (tvol_sc = sc[:, 5], hvol_sc = sc[:, 6], volk_sc = sc[:, 7]))     # VOLOUT
         io = c.bo_tab[4]
         hd(4) || ffmt(io, "(1X,'STAND ID                   YEAR   TV_SC1   TV_SC2','   TV_SC3   TV_SC4   TV_SC5   TV_SC6   TV_SC7   TV_SC8   TV_SC9'," *
@@ -1946,6 +2031,7 @@ function bmout!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer)
             "'   VK_SC4   VK_SC5   VK_SC6   VK_SC7   VK_SC8   VK_SC9    VK_10')")
         ffmt(io, "(1X,A26,1X,I4,30(1X,F8.2))", id, y, sc[:, 5:7])
     end
+    trq(3, "(' IN BMOUT--BKPOUT: IBEG=',I5,' IEND=',I5,' ISTP=',I5,' JBMBKP UNIT # =',I3,' BM STAND INDEX=',I5)", 28)
     due(3, get(c.bo_req, (3, 1), (-1, -1, -1))[3]) && _bmout_bkp(c, st, istd, iyr)
     return st
 end
@@ -2030,6 +2116,7 @@ then run bmdrv_ppe_year! for IBMYR1:IBMYR2.
 """
 function bmdrv_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand})
     p = c.p
+    _bmt(c, "(/' IN BMDRV: LBMSPR=',L2,'; IBMYR1,IBMYR2=',2I6)", p.lbmspr, p.ibmyr1, p.ibmyr2)
     (p.lbmspr && p.ibmyr1 > 0) || return stands
     bmdrv_ppe_reset!(c, stands)
     for iyr in Int(p.ibmyr1):Int(p.ibmyr2)
@@ -2057,13 +2144,13 @@ right and runs SVMORT(2, BTKL, MIY(ICYC)), bmkill.f:309).
 function bmkill_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, istnd::Integer, trees, wk2::AbstractVector{Float32};
                      order, hspec::AbstractMatrix{<:Integer}, ispfll::AbstractVector{<:Integer} = c.p.ispfll)
     p = c.p
-    p.ibmyr1 == 0 && return nothing                                  # :66
     nstd = Int(p.bmstnd)
-    ibmstd = 0
+    ibmstd = 0; done(x) = (_bmt(c, "(/' IN BMKILL: ISTND=',I4,' BMSTND=',I4,' IBMSTD=',I4)", istnd, nstd, ibmstd); x)      # :321 (after SVMORT, which prints nothing)
+    p.ibmyr1 == 0 && return done(nothing)                            # :66
     for j in 1:nstd                                                  # OPBISR (BMSDIX ascending)
         c.bmsdix[j] == istnd && (ibmstd = j; break)
     end
-    (ibmstd <= 0 || !c.stock[ibmstd]) && return nothing              # :83
+    (ibmstd <= 0 || !c.stock[ibmstd]) && return done(nothing)        # :83
     st = stands[ibmstd]
     pb = Int(p.pbspec)
     upage = (0, 1, 5, 10, 300)
@@ -2121,5 +2208,5 @@ function bmkill_ppe!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, istnd::Integer, t
             lx && (c.btkl[i] = basmrt <= wk2[i] ? wk2[i] : mbtl)      # :291-297
         end
     end
-    return (st.cvolrem[1], st.cvolrem[2])
+    return done((st.cvolrem[1], st.cvolrem[2]))
 end
