@@ -29,10 +29,15 @@ const _RST_FMSP = (:FALLX => :snag_fallx_ovr, :ALLDWN => :snag_alldwn_ovr, :DECA
 # The reports of FMIN and their switches in Control.
 const _RST_FMREP = (:IDCRPT => :carbon_report_on, :IDPFLM => :potfire_report_on, :IDFLAL => :ffe_fuelout, :IDBRN => :ffe_burnrept, :IDMRT => :ffe_mortrept,
                     :IDFUL => :ffe_fuelrept, :IDDWRP => :ffe_dwdvlout, :IDDWCV => :ffe_dwdcvout)
+# (the headings of the tables: `_FM_PAS`, restart_reports.jl)
 "The first year FMSNAG has not run for."
 _fm_next_year(s::StandState, code::Int) = cycle_year_at(s.control, Int(s.control.cycle) + (code >= 5))
 
-function _w_fire!(c::FvsCommon, s::StandState, code::Int)
+function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
+    s = K.s::StandState; for (k, f) in pairs(_FM_PAS); f === :ISNGSM || _fm_text(s, k) === nothing && !(k in get(_mrep(s).e, :fm_headed, ())) || setval!(c, f, 1); end
+    if code <= 2 && s.fire isa FireState && s.fire.active                      # FMSDIT, before stop point 1: FMPROB, FMCROW
+        s = deepcopy(s); s.control.ev_x.mrep = nothing; ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s)
+    end
     fs = s.fire; on = fs isa FireState && fs.active; setval!(c, :LFM, on); setval!(c, :LFMON, on); on || return
     n = Int(s.trees.n); t = s.trees; x = s.control
     for (f, p, g) in _RST_FIRE
@@ -40,9 +45,10 @@ function _w_fire!(c::FvsCommon, s::StandState, code::Int)
         y = getfield(_fire_part(s, p), g); y isa Union{AbstractArray,Tuple} ? _rst_copy!(c[f], y isa Tuple ? collect(y) : y) : setval!(c, f, y)
     end
     setval!(c, :LFMON2, !fs.fuels_init); setval!(c, :FMKOD, val(c, :KODTYP)); setval!(c, :FMSLOP, val(c, :SLOPE))
+    x.ffe_snagsum && val(c, :ISNGSM) < 0 && setval!(c, :ISNGSM, 0)
     (setval!(c, :ISNAGB, fs.user.snagout_yrs[1]); setval!(c, :ISNAGE, fs.user.snagout_yrs[2]))
     setval!(c, :OLDICT2, fs.oldict_top2[1]); c[:OLDICTWT] .= fs.oldict_top2[2:3]; c[:BIOREM][1] = fs.biorem1
-    iy = c[:IY]; ic = Int(val(c, :ICYC)); setval!(c, :IFMYR1, code >= 5 ? iy[ic] : -1); setval!(c, :IFMYR2, code >= 5 ? iy[ic+1] - 1 : ic > 1 ? iy[ic] - 1 : 0)
+    setval!(c, :RFINAL, x.ev_x.rfinal); iy = c[:IY]; ic = Int(val(c, :ICYC)); setval!(c, :IFMYR1, code >= 5 ? iy[ic] : -1); setval!(c, :IFMYR2, code >= 5 ? iy[ic+1] - 1 : ic > 1 ? iy[ic] - 1 : 0)
     setval!(c, :NYRS, ic >= 1 && (code >= 5 || ic > 1) ? (code >= 5 ? iy[ic+1] - iy[ic] : iy[ic] - iy[ic-1]) : 1)
     # snags
     sn = fs.snags; m = length(sn.sp); setval!(c, :NSNAG, m); yr = _fm_next_year(s, code)
@@ -50,7 +56,6 @@ function _w_fire!(c::FvsCommon, s::StandState, code::Int)
     for i in 1:m; c[:HARD][i] = _snag_hard_flag(s, i, yr); end
     # down wood: all of it unpiled
     w = c[:CWD]; for j in 1:11, k in 1:2, l in 1:4; w[1, j, k, l] = fs.cwd[j, k, l]; end
-    for j in 1:min(11, length(fs.user.pburned)); c[:BURNED][3, j] = fs.user.pburned[j]; end
     # rates
     if size(fs.params.dkr, 1) == 11 || !_dkr_unset(s.variant) || fs.fuels_init; copyto!(c[:DKR], _ffe_dkr_current(s, fs)); end
     size(fs.params.prduff, 1) == 11 && copyto!(c[:PRDUFF], fs.params.prduff); c[:TODUFF] .= c[:DKR] .* c[:PRDUFF]
@@ -74,11 +79,12 @@ function _w_fire!(c::FvsCommon, s::StandState, code::Int)
         c[:OLDHT][i] = t.fm_oldht[i]; c[:OLDCRL][i] = t.fm_oldcrl[i]; c[:FMPROB][i] = t.fm_prob[i]; c[:FMICR][i] = i <= length(fs.fmicr) ? fs.fmicr[i] : t.crown_pct[i]
         i <= length(fs.firkil) && (c[:FIRKIL][i] = fs.firkil[i])
     end
-    fill!(view(c[:GROW], 1:n), 1)
+    _rst_copy!(c[:GROW], t.ffe_grow, n); setval!(c, :LARGE, fs.o_large); setval!(c, :SMALL, fs.o_small)          # FMTRET keeps them as OLARGE, OSMALL
     return
 end
 
-function _r_fire!(c::FvsCommon, s::StandState, code::Int)
+"`vol`: the volume equations are known."
+function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     val(c, :LFM) == 0 && return
     s.fire === nothing && error("restart file: no fire model")
     fs = s.fire::FireState; fs.active = true; n = Int(s.trees.n); t = s.trees; x = s.control; v = s.variant; u = fs.user
@@ -90,7 +96,8 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int)
     fs.fuels_init = val(c, :LFMON2) == 0; fs.params.so_snag_set = fs.fuels_init; u.snagout_yrs = (val(c, :ISNAGB), val(c, :ISNAGE))
     fs.oldict_top2 = (Float32(val(c, :OLDICT2)), c[:OLDICTWT][1], c[:OLDICTWT][2]); fs.biorem1 = c[:BIOREM][1]
     for (f, g) in _RST_FMREP; setfield!(x, g, val(c, f) > 0); end
-    x.ffe_snagsum = val(c, :ISNGSM) >= 0
+    x.ffe_snagsum = val(c, :ISNGSM) >= 0; _mrep(s).e[:fm_headed] = Set{Symbol}(k for (k, f) in pairs(_FM_PAS) if val(c, f) > 0)
+    for i in 1:n; g = c[:GROW][i]; t.ffe_grow[i] = code <= 2 && g < 1 ? g - 1 : g; end          # FMCROW runs again after stop point 2
     # rates
     fs.params.dkr = copy(c[:DKR]); fs.params.prduff = copy(c[:PRDUFF]); fs.params.setdecay = copy(c[:SETDECAY]); fs.params.htr1 = val(c, :HTR1); unset = _dkr_unset(v) && !fs.fuels_init
     unset && all(==(-1f0), fs.params.dkr) && (fs.params.dkr = Matrix{Float32}(undef, 0, 0))
@@ -114,15 +121,21 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int)
     sn = fs.snags; m = Int(val(c, :NSNAG)); bole = _r6_snag_bolefn(s)
     for (f, g) in _RST_SNAG; y = getfield(sn, g); resize!(y, m); copyto!(y, 1, c[f], 1, m); end
     sn.year = copy(sn.yrdead); sn.softened = [c[:HARD][i] == 0 for i in 1:m]; sn.latch_year = Int32(_fm_next_year(s, code)); resize!(sn.bolevol, m); resize!(sn.fallvol, m)
-    for i in 1:m; (sn.bolevol[i], sn.fallvol[i]) = sn.origden[i] > 0f0 ? bole(Int(sn.sp[i]), sn.dbh[i], sn.height[i]) : (0f0, 0f0); end
+    for i in 1:m; (sn.bolevol[i], sn.fallvol[i]) = vol && sn.origden[i] > 0f0 ? bole(Int(sn.sp[i]), sn.dbh[i], sn.height[i]) : (0f0, 0f0); end
     w = c[:CWD]; for j in 1:11, k in 1:2, l in 1:4; fs.cwd[j, k, l] = w[1, j, k, l] + w[2, j, k, l]; end
-    for j in 1:min(11, length(u.pburned)); u.pburned[j] = c[:BURNED][3, j]; end
-    resize!(fs.fmicr, n); resize!(fs.firkil, 0); any(!iszero, view(c[:FIRKIL], 1:n)) && append!(fs.firkil, view(c[:FIRKIL], 1:n)); fs.fmcrow_on = any(!iszero, view(c[:CROWNW], 1:max(n, 1), :))
+    empty!(fs.fmicr); empty!(fs.firkil); fs.fmcrow_on = any(!iszero, view(c[:CROWNW], 1:max(n, 1), :))
     for i in 1:n
         for k in 1:6; t.ffe_crownw[k, i] = c[:CROWNW][i, k]; end
         for k in 1:5; t.ffe_oldcrw[k, i] = c[:OLDCRW][i, k+1]; end
-        t.fm_oldht[i] = c[:OLDHT][i]; t.fm_oldcrl[i] = c[:OLDCRL][i]; t.fm_prob[i] = c[:FMPROB][i]; fs.fmicr[i] = c[:FMICR][i]
+        t.fm_oldht[i] = c[:OLDHT][i]; t.fm_oldcrl[i] = c[:OLDCRL][i]; t.fm_prob[i] = c[:FMPROB][i]
     end
+    if code <= 4                                                            # what FMCADD drops of the crowns that have risen: `compute_crown_lift!`
+        cl = fill!(fs.crown_lift_annual, 0f0)
+        for i in 1:n, k in 1:5
+            y = t.ffe_oldcrw[k, i]; y > 0f0 && !(t.tpa[i] * y < 0.0000625f0) && (cl[k, clamp(ffe_dkr_cls(s, Int(t.species[i])), 1, 4)] += t.tpa[i] * y * _FM_P2T)
+        end
+    end
+    e = x.ev_x; e.fmcons_year = val(c, :BURNYR) > 0 ? val(c, :BURNYR) : Int32(-1); e.minsoil = c[:LTSTV4][21] != 0 ? c[:TSTV4][21] : -1f0; e.rfinal = val(c, :RFINAL)
     fs.cwrec = t.crown_width[1:n]; code >= 3 && (fs.salv_year = Int32(current_cycle_year(s)))
     return
 end

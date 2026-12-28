@@ -106,7 +106,7 @@ _rmai(s, ::Teton) = _tt_rmai(s)
 _rmai(s, ::Utah) = _ut_rmai(s)
 
 "The record PUTSTD writes for the stand of `K`, stopped at `code`. The variables are in the order of the calls below: a later one may use what is there."
-function common_of(K::KeyRun, code::Int)::FvsCommon
+function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
     s = K.s::StandState; v = lowercase(variant_code(s.variant)); c = rst_init(v)
     t = s.trees; n = Int(t.n)
     # Dead trees of the inventory (IREC2 to MAXTRE) are not in the file, and FVS stops without them (dubscr.f): the record has none.
@@ -122,8 +122,8 @@ function common_of(K::KeyRun, code::Int)::FvsCommon
     end
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 4) > 0); ip = val(c, :IPINFO); setval!(c, :LOAD, s.estab.load && ip > 0 && ip != 5)   # esplt2.f:274
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
-    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K))
-    _w_fire!(c, s, code)
+    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
+    _w_fire!(c, K, code)
     return c
 end
 
@@ -156,7 +156,7 @@ function _w_estab!(c::FvsCommon, s::StandState)
 end
 function _r_estab!(c::FvsCommon, s::StandState)
     e = s.estab; np = max(Int(e.eshap.nptids), 1); n = np * estab_idup(np, e.minrep)
-    e.es_nstore = Int32.(c[:NSTORE][1:n]); e.es_pnn = c[:PNN][1:n]; e.es_xstore = copy(c[:XSTORE]); e.es_ipprep = c[:IPPREP][1:n]
+    e.es_nstore = Int32.(c[:NSTORE][1:n]); e.es_pnn = c[:PNN][1:n]; e.es_xstore = copy(c[:XSTORE]); e.es_ipprep = Int32[q for (_, q) in _rst_plots(s)]
     haskey(c, :ESB) || return
     e.inv_point_baaold = c[:BAAINV][1:max(maximum(e.eshap.iptids[1:np]), np)]; e.inv_baaold = e.inv_point_baaold[max(e.eshap.iptids[1], 1)]
     b = val(c, :ESB); e.esb_value = b; e.esb1_scalar = c[:ESB1][1]; e.esb_shift = b - e.esb1_scalar

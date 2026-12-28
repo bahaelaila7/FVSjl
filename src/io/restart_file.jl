@@ -36,14 +36,14 @@ function _own_blob(io)
     n = ltoh(read(io, Int64)); (0 <= n <= filesize(io) - position(io)) || throw(EOFError()); return read(io, n)
 end
 
-"PUTSTD: the stand of `K`, stopped at `code`."
-function restart_put(io::IO, file::AbstractString, K::KeyRun, code::Int, own::Vector{UInt8}, names)
-    b = IOBuffer(); write_common(b, common_of(K, code)); r = take!(b); at = position(io); write(io, r); flush(io)
-    _put_scratch(K, K.base)
+"PUTSTD: the stand of `K`, stopped at `code`; `nrpts` reports of stands before it are in the scratch file. Returns their number now."
+function restart_put(io::IO, file::AbstractString, K::KeyRun, code::Int, own::Vector{UInt8}, names, nrpts::Int)::Int
+    b = IOBuffer(); write_common(b, common_of(K, code, nrpts)); r = take!(b); at = position(io); write(io, r); flush(io)
+    _put_scratch(K, K.base, nrpts)
     open(_own_file(file), "a") do f
         write(f, htol(Int64(at)), htol(_crc(r))); _own_blob(f, own); write(f, htol(Int64(svs_pictures(K)))); _own_blob(f, codeunits(join(names, '\n')))
     end
-    return
+    return nrpts + length(get(_mrep(K.s).e, :gen, ()))
 end
 
 "The header of the restart file and what goes with it. `ArgumentError` when it is none, `EOFError` when it ends early."

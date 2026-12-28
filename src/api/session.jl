@@ -64,6 +64,7 @@ mutable struct FvsSession
     restartcode::Int
     stopstatcd::Int                      # 0 none, 1 stopped by --stoppoint, 2 the stand has ended, 3 stopped by the minor codes, 4 reloaded
     firstWrite::Bool
+    nrpts::Int                              # reports of the stopped stands in the scratch file
     readFilePos::Int                     # where the stand that is running was stored, -1 = nowhere
     run::Union{Nothing,KeyRun}
     outfile::String                      # JOSTND
@@ -72,7 +73,7 @@ mutable struct FvsSession
     ask::Union{Nothing,IO}               # where the answers to the prompts come from
 end
 FvsSession(; variant::AbstractVariant = Southern(), faithful::Bool = true, screen::Bool = true, ask::Union{Nothing,IO} = nothing) =
-    FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, nothing, 0, 0, 0, 0, -1, 0, 0, 0, true, -1, nothing, "", true, 0, ask)
+    FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, nothing, 0, 0, 0, 0, -1, 0, 0, 0, true, 0, -1, nothing, "", true, 0, ask)
 
 "The current stand, or `nothing`."
 fvs_stand(ses::FvsSession) = ses.run === nothing ? nothing : ses.run.s
@@ -197,7 +198,7 @@ function fvsSetCmdLine(ses::FvsSession, line::AbstractString)::Int
     end
     ses.keywordfile = ""; ses.stopptfile = ""; ses.restartfile = ""; ses.fvsRtnCode = 0; ses.restartcode = 0
     ses.minorstopptcode = ses.minorstopptyear = ses.majorstopptcode = ses.majorstopptyear = 0
-    ses.stopstatcd = 0; ses.originalRestartCode = 0; ses.readFilePos = -1; ses.oldstopyr = -1; ses.firstWrite = true
+    ses.stopstatcd = 0; ses.originalRestartCode = 0; ses.readFilePos = -1; ses.oldstopyr = -1; ses.firstWrite = true; ses.nrpts = 0
     ses.run = nothing; ses.outfile = ""; ses.out_new = true; ses.icc = 0
     cmd = _bytes_line(line); n = length(cmd)
     n == 0 && return _filopn!(ses)
@@ -367,7 +368,7 @@ function _putstd!(ses::FvsSession, code::Int, year::Int)
     keep = (K.prev, K.reader.last, kr.rep_state, kr.io, kr.streams)
     K.prev = nothing; K.reader.last = nothing; kr.rep_state = nothing; kr.io = IOBuffer(); kr.streams = Dict{Int,IO}()
     own = try; own_bytes((K, _GETSED_I4[])); finally; (K.prev, K.reader.last, kr.rep_state, kr.io, kr.streams) = keep; end
-    restart_put(io, ses.stopptfile, K, code, own, sort!(collect(kr.written)))
+    ses.nrpts = restart_put(io, ses.stopptfile, K, code, own, sort!(collect(kr.written)), ses.nrpts)
     return
 end
 
@@ -485,6 +486,8 @@ function _fvs!(ses::FvsSession)::Int
         p < 0 && break
         p == 0 ? (r.c < r.kw.ncyc && (ses.restartcode = 0)) : fvsStopPoint(ses, p) && return 0
     end
+    ses.restart_in === nothing || restart_tables!(K)
+    ses.nrpts = 0                                                           # GENPRT
     run_finish!(K) || fvsSetRtnCode(ses, fvsGetICCode(ses))
     return ses.fvsRtnCode
 end

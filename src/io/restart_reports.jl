@@ -11,11 +11,11 @@ const _GEN_ID = Dict{Symbol,Tuple{Symbol,Int}}(:dm1 => (:IDMSOUT, 1), :dm2 => (:
     :fuels => (:IDFLAL, 1), :snag => (:ISNGSM, 1), :dwv => (:IDDWRP, 1), :dwc => (:IDDWCV, 1), :soil => (:IDSHEAT, 1))
 const _JOSCRT = 93                                                        # genrpt.f
 
-"NRPTS and the reports' numbers (each stand's begin at 1)."
-function _w_reports!(c::FvsCommon, K::KeyRun)
-    s = K.s::StandState; e = _mrep(s).e; g = get(e, :gen, IOBuffer[]); setval!(c, :NRPTS, length(g))
-    for (k, b) in _genids(s)
-        (f, j) = get(_GEN_ID, k, (:NONE, 0)); haskey(c, f) && (c[f][j] = findfirst(x -> x === b, g))
+"NRPTS and the reports' numbers. They go on from the stand before, `first`, when that one has stopped, too: GENPRT, which begins anew, runs at a stand's end."
+function _w_reports!(c::FvsCommon, K::KeyRun, first::Int)
+    s = K.s::StandState; e = _mrep(s).e; g = get(e, :gen, IOBuffer[]); setval!(c, :NRPTS, first + length(g))
+    for k in keys(_genids(s))
+        b = _gen_buf(s, k); (f, j) = get(_GEN_ID, k, (:NONE, 0)); haskey(c, f) && (c[f][j] = first + findfirst(x -> x === b, g))
     end
     # MISPRT (mistoe/misprt.f): its files, whether it has run, the four species it has chosen
     if gen_has(s, :dm1)
@@ -28,13 +28,39 @@ function _w_reports!(c::FvsCommon, K::KeyRun)
 end
 
 _scratch(stem::AbstractString, k::Symbol) = string(stem, k === :regen ? "_RegenRpt.txt" : "_genrpt.txt")
+# The fire model's tables, which FVSjl writes when the stand ends and FVS row by row, and FVS's note that it has printed the heading.
+const _FM_PAS = (burn = :IBRPAS, cons = :IFLPAS, mort = :IMRPAS, pot = :IPFPAS, fuels = :IFAPAS, dwv = :IDWPAS, dwc = :IDCPAS, snag = :ISNGSM, carb = :ICRPAS, hrv = :ICHPAS)
+"The table `key` as far as it goes, without the heading when that was there before the restart; `nothing` when it has no row."
+function _fm_text(s::StandState, key::Symbol)::Union{Nothing,String}
+    e = _mrep(s).e; o = get(e, :ffe, nothing); (f!, kw) = _FM_REPORTS[key]
+    (o !== nothing && s.fire isa FireState && s.fire.active && gen_has(s, key) && !mr_dbonly(s, kw)) || return nothing
+    rows = key in (:burn, :cons, :mort) ? s.fire.burn_reports : key === :pot ? o.pf : key === :hrv ? o.hc : o.carb
+    (rows === nothing || isempty(rows)) && return nothing
+    b = IOBuffer(); f!(b, s, rows); t = String(take!(b)); return key in get(e, :fm_headed, ()) ? _below_head(t) : t
+end
+"Where the text of report `k` is: the tables that go on after a restart have their new rows elsewhere until the stand ends (`restart_tables!`)."
+_gen_buf(s, k::Symbol) = get(get(_mrep(s).e, :fm_old, _NO_BUF), k, _genids(s)[k])
+const _NO_BUF = Dict{Symbol,IOBuffer}()
+"At the end of a stand that was read from its record: the tables whose heading FVS has printed go on below it."
+function restart_tables!(K::KeyRun)
+    m = _mrep(K.s::StandState); m === nothing && return; old = pop!(m.e, :fm_old, nothing); old === nothing && return
+    for (k, b) in old; t = String(take!(_genids(K.s)[k])); isempty(t) || print(b, _below_head(t)); end
+    return
+end
+function _below_head(t::String)
+    l = split(t, '\n'); k = findlast(x -> length(x) > 60 && all(==('-'), x), l)          # the heading ends with a rule
+    return join(view(l, something(k, 0)+1:length(l)), '\n')
+end
+
 "What the stand has written to the scratch files."
-function _put_scratch(K::KeyRun, stem::AbstractString)
-    e = _mrep(K.s::StandState).e; text(b) = String(b.data[1:b.size])
+function _put_scratch(K::KeyRun, stem::AbstractString, first::Int)
+    s = K.s::StandState; e = _mrep(s).e; text(b) = String(b.data[1:b.size])
     haskey(e, :regt) && open(io -> write(io, text(e[:regt])), _scratch(stem, :regen), "a")
     g = get(e, :gen, IOBuffer[]); isempty(g) && return
+    fire = [(k, _gen_buf(s, k)) for k in keys(_FM_PAS) if gen_has(s, k)]
+    more(b) = (i = findfirst(x -> x[2] === b, fire); i === nothing ? "" : something(_fm_text(s, fire[i][1]), ""))
     open(_scratch(stem, :gen), "a") do io
-        for (i, b) in enumerate(g), l in eachline(IOBuffer(text(b))); println(io, " ", lpad(i, 5), " ", l); end
+        for (i, b) in enumerate(g), l in eachline(IOBuffer(text(b) * more(b))); println(io, " ", lpad(first + i, 5), " ", l); end
     end
     return
 end
@@ -52,6 +78,7 @@ function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
         rstrip(t) == "\$#*%" ? (raw = true) : 1 <= id <= n && println(g[id], t)
     end
     for (k, (f, j)) in _GEN_ID; haskey(c, f) && 1 <= c[f][j] <= n && (d[k] = g[c[f][j]]); end
+    for k in get(e, :fm_headed, ()); haskey(d, k) && (get!(() -> Dict{Symbol,IOBuffer}(), e, :fm_old)[k] = d[k]; d[k] = IOBuffer()); end
     # FVS opens the file when a report asks for its unit (GETLUN), which MISPRT does only once: a stand with no other report loses its mistletoe tables.
     !isempty(d) && all(k -> k in (:dm1, :dm2, :dm3, :dm4), keys(d)) && delete!(e, :gen)
     return

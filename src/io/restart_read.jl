@@ -70,6 +70,14 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
         for f in (:merch_top_bf, :merch_top_cf)                                            # HT2TD is not in the file
             a = getfield(s.trees, f)::Vector{Float32}; prev === nothing ? fill!(a, 0f0) : copyto!(a, getfield(prev.trees, f))
         end
+        # The file has the fire model's values of the trees 1 to ITRN; those a later tree finds in its place (GROW < 1: FMCROW keeps CROWNW) are the
+        # ones of the stand before.
+        n = Int(s.trees.n)
+        for f in (:ffe_grow, :ffe_crownw, :ffe_oldcrw, :fm_oldht, :fm_oldcrl, :fm_prob)
+            a = getfield(s.trees, f); k = selectdim(a, ndims(a), n+1:size(a, ndims(a))); prev === nothing ? fill!(k, 0) : (k .= selectdim(getfield(prev.trees, f), ndims(a), n+1:size(a, ndims(a))))
+        end
+        # The last cycle of a stand has no FMSDIT after it: OLDCRW is still the CROWNW FMOLDC copied.
+        prev === nothing || for i in n+1:Int(prev.trees.n), k in 1:5; prev.trees.fm_oldht[i] == 0f0 || (s.trees.ffe_oldcrw[k, i] = prev.trees.ffe_crownw[k+1, i]); end
     end
     # The stumps of the trees cut (ISHOOT, DSTUMP, PRBREM, JSHAGE) are not in the file, only their number: FVS goes on with what it has in memory, nothing in
     # the first stand of the file, then the stumps of the stands before.
@@ -99,7 +107,7 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         s.density.inv_dead = o == view(c[:IND], 1:n); s.density.ind_resorted = code >= 3 && c[:ONTREM][7] > 0f0
     else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end
     code == 7 || (_r_density!(c, s, code); _r_dist!(c, s))
-    _r_fire!(c, s, code)
+    _r_fire!(c, s, code; vol = K.col !== nothing)
     return
 end
 
@@ -247,6 +255,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     run.maiflg = val(c, :MAIFLG) != 0; run.newstd = val(c, :NEWSTD) != 0; run.agelst = trunc(Int, val(c, :AGELST)); run.totrem = val(c, :TOTREM)
     h = (; run.maiflg, run.newstd, run.agelst, run.totrem); code == 1 && ((h, r.mai) = _r_mai(s, r, h, ic - 1, per))
     x.ev_row = r; run.row = r; run.per = per; run.rem = rem
+    run.fire_now = code >= 3 && _ffe_kill_due(s) && per > 1
     clear = rem !== nothing && rem.tpa > 0f0 && r.at_ba == 0 && r.at_ccf == 0 && r.at_sdi == 0
     run.held = (; h..., run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(r.rem_mcuft), run.s2b,
                 run.s2a, run.snaginit_pending)
