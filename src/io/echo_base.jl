@@ -417,7 +417,7 @@ _ech!("TCONDMLT") do c                                                   # opt 7
     _new!(c, 202, c.a[2:6]); c(7330, c.kw, c.idt, c.a[2:6])
 end
 _ech!("SCREEN") do c                                                     # opt 77: JOSCRN (blkdat.f: 6)
-    e = _mrep(c.s).e; c.p[1] && (e[:joscrn] = _ifx(c.a[1])); c(7910, c.kw, Int(get(e, :joscrn, 6)))
+    e = _mrep(c.s).e; e[:lscrn] = true; c.p[1] && (e[:joscrn] = _ifx(c.a[1])); c(7910, c.kw, Int(get(e, :joscrn, 6)))
 end
 _ech!("COMPRESS") do c                                                   # opt 78
     a2 = _dflt(c, 2, variant_maxtre(c.s.variant) ÷ 2); a3 = _dflt(c, 3, 50f0)
@@ -434,7 +434,7 @@ _ech!("CALBSTAT") do c                                                   # opt 8
     c(8510, c.kw, e[:jocalb], f, n)
 end
 _ech!(c -> _on(c) || _met(c) ? c(8720, c.kw, _ifx(c.a[1])) : c(8720, c.kw, _ifx(c.a[1]), c.a[2] > 0f0 ? _ifx(c.a[2]) : 15), "CLOSE")   # opt 85
-_ech!(c -> c(8810, c.kw), "NOSCREEN")                                    # opt 86
+_ech!(c -> (_mrep(c.s).e[:lscrn] = false; c(8810, c.kw)), "NOSCREEN")                                    # opt 86
 _ech!(c -> c(8910, c.kw), "RRIN")                                        # opt 87
 _ech!(c -> c(9977, c.kw), "ANIN")                                        # opt 99
 _ech!("FIXMORT") do c                                                    # opt 88

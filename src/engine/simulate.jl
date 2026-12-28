@@ -17,6 +17,11 @@ site-dependent diameter-growth constants (DGCONS) and run the diameter-growth
 calibration against the input measured growth (COR). Needs density set first.
 """
 function setup_growth!(s::StandState)
+    setup_schedule!(s)
+    setup_calibrate!(s)
+end
+"Between INITRE and stop point 7 (fvs.f:95-196): the establishment points and the cycle and activity schedule."
+function setup_schedule!(s::StandState)
     esplt2!(s)                           # INITRE's last step (initre.f:553): the establishment points and their site data
     build_cycle_schedule!(s)             # CYCLEAT/TIMEINT → cycle-boundary year array (IY)
     mr_schedule!(s)                      # OPEXPN, OPCYCL, OPLIST and OPCSET(1) (fvs.f:154-183): the main report only
@@ -25,6 +30,10 @@ function setup_growth!(s::StandState)
     # tree records after the keywords, so a MISTOFF anywhere in the stand's keyword set applies to every record).
     s.control.misflg || fill!(s.trees.dmr, Int32(0))
     save_growth_input!(s)
+    return s
+end
+"From stop point 7 on (fvs.f:197): CRATET, which fills in missing values and calibrates the growth equations."
+function setup_calibrate!(s::StandState)
     # OC ORGANON: the CRATET ORGANON section (oc/cratet.f:155-401) runs BEFORE the FVS-native
     # missing-value dubbing — it dubs valid-ORGANON trees' missing HT/CR via ORGANON PREPARE
     # (PRDHT/PRDCR) and computes ACALIB. A blank-height ORGANON tree gets its ORGANON dub here;
@@ -1283,7 +1292,20 @@ struct PPEWwpbSeam
 end
 PPEWwpbSeam(kill::Function) = PPEWwpbSeam(kill, () -> nothing, s -> nothing)
 
-function grow_cycle!(s::StandState; fint::Float32 = 5f0,
+"""
+    grow_cycle!(s; fint, hooks...) -> (; accretion, mortality)
+
+TREGRO: one growth cycle of the stand.
+"""
+function grow_cycle!(s::StandState; kwargs...)
+    g = grow_increments!(s; kwargs...)
+    g === nothing && return _FATAL_GROW
+    grow_update!(s, g)
+    return grow_establish!(s, g)
+end
+
+"GRINCR, and GRADD as far as stop point 5: increments, mortality, tripling, insects, fire and disease. `nothing` after a fatal error."
+function grow_increments!(s::StandState; fint::Float32 = 5f0,
                      carbon_hook::Union{Nothing,Function} = nothing,
                      pofl_hook::Union{Nothing,Function} = nothing,
                      fuel_period::Union{Nothing,Real} = nothing,
@@ -1603,7 +1625,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     seam_late = mis_post || (ins && !_ffe_kill_due(s))
     fmm_late = seam_late && fmmain_hook !== nothing
     fmm_late || fmmain_hook === nothing || _oc_with_pre_dims(() -> fmmain_hook(s, stash), s)
-    s.control.fatal && return _FATAL_GROW            # gradd.f:118-120 FMMAIN's fatal ERRGRO ⇒ GRADD/TREGRO/FVS RETURN
+    s.control.fatal && return nothing            # gradd.f:118-120 FMMAIN's fatal ERRGRO ⇒ GRADD/TREGRO/FVS RETURN
     # WRD RDTREG seam ORDERING. FVS runs the ENTIRE root-disease chain (RDCNTL: RDINSD/RDSPRD/RDINF/RDMORT/
     # RDSTP, then RDEND, then RDGROW) in GRADD (gradd.f:131) AFTER GRINCR's TRIPLE (grincr.f:543). MORTS only
     # sets the WK2 kill array (PROB is untouched); TRIPLE (triple.f:67/129) splits PROB *and* WK2 proportionally;
@@ -1688,7 +1710,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
                                            mis_fire = mis_defer && !mis_post, insects = ins, beetles = seam, full_prob_out = rd_fp, fkv_out = rd_fk)
-    s.control.fatal && return _FATAL_GROW            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
+    s.control.fatal && return nothing            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
     if rd_fire_post && tripled
         # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then
         # RDEND folds the RD kill into WK2 (= MAX(MORTS, FIRKIL) [+ BRTREG], fmkill.f:86) and re-applies it; RDGROW below.
@@ -1719,7 +1741,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         insect_gradd!(s, wk2i, fint; beetles = seam)
         fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
         pofl_late && pofl_hook(s, nothing)
-        s.control.fatal && return _FATAL_GROW
+        s.control.fatal && return nothing
         fuel_late && ffe_fuel_update!(s, fuel_period)
         kb = s.scratch.mort_killed
         length(kb) < nlive && resize!(kb, nlive)
@@ -1792,7 +1814,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             ins ? insect_gradd!(s, wk2s, fint; mistoe = spread, beetles = seam) : spread()
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
             pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
-            s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
+            s.control.fatal && return nothing                        # gradd.f:119-120
             fuel_late && ffe_fuel_update!(s, fuel_period)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
             if wk2s === nothing
             @inbounds for i in 1:nlive
@@ -1829,7 +1851,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             ins || spread === nothing || spread()
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE
             pofl_late && pofl_hook(s, nothing)                           # gradd.f:118 FMMAIN, before :131 RDTREG
-            s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
+            s.control.fatal && return nothing                        # gradd.f:119-120
             fuel_late && ffe_fuel_update!(s, fuel_period)                # fmmain.f:228 annual loop (same FMMAIN)
             root_disease_treg!(s, fint)                                  # RDCNTL RDINSD/RDMORT/RDSTP on full PROB
             @inbounds for i in 1:nlive                                   # survivors = PROB − WK2 (triple.f WEIGHT split)
@@ -1867,7 +1889,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 wk2i = insect_gradd!(s, wk2t, fint; beetles = seam)
                 fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
                 pofl_late && pofl_hook(s, nothing)
-                s.control.fatal && return _FATAL_GROW
+                s.control.fatal && return nothing
                 fuel_late && ffe_fuel_update!(s, fuel_period)
                 @inbounds for c in 1:3nlive
                     t.tpa[c] = max(0f0, full[c] - wk2t[c]); t.mort_pa[c] = wk2t[c]
@@ -1956,6 +1978,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.
     s.svs isa SVSState && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s)), s)
+    return GrowCycle(fint, nlive, old_tpa, ind_key, _cratet_ind0, tripled, rd_fire_post, cover_on, es_at_avh, es_at_ba, es_at_relden,
+                     crown_sdi, 0f0, 0f0)
+end
+
+"GRADD between stop points 5 and 6: UPDATE with its VOLS, and the ages."
+function grow_update!(s::StandState, gc::GrowCycle)
+    (; fint, nlive, old_tpa, ind_key) = gc
+    _cratet_ind0 = gc.cratet_ind0; t = s.trees
     # Per-record cycle-start CFV (tripled records inherit the originals' cycle-0 vol).
     n = t.n
     old_cfv2 = Float32[t.cuft_vol[i] for i in 1:n]
@@ -2039,6 +2069,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     mort_tot = pctile_total(n, upd_ind, wk6)
     ev_dd && ev_accmort_dists!(s, upd_ind, ev_dbh0, wk5, wk6)
     mr_accmort_comp!(s, wk5, wk6); mr_vols_comp!(s)
+    gc.acc_tot = acc_tot; gc.mort_tot = mort_tot
+    return
+end
+
+"GRADD after stop point 6: establishment, DENSE, CROWN, and the bookkeeping that ends the cycle."
+function grow_establish!(s::StandState, gc::GrowCycle)
+    (; fint, tripled, rd_fire_post, cover_on, crown_sdi, acc_tot, mort_tot) = gc
+    es_at_avh = gc.at_avh; es_at_ba = gc.at_ba; es_at_relden = gc.at_relden; g = s.plot.gross_space
     # GRADD order (gradd.f): UPDATE → DENSE → ESNUTR → DENSE → CROWN → VOLS. Establish
     # scheduled regen AFTER growth+mortality (fresh, full TPA this period) but BEFORE
     # CROWN, so the new trees' crown ratio (ICR) is computed this cycle (not carried
@@ -2270,6 +2308,17 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     return (; accretion = acc_tot / g, mortality = mort_tot / g)
 end
 
+"The FVS_TreeList rows of a stand, collected at the end of each cycle."
+struct TreeListRows
+    rows::Vector{Tuple}
+end
+function (h::TreeListRows)(st, yr, pl, cy)
+    pl_eff = cy == 0 ? inventory_ifint(st) : pl
+    for tem in prtrls_requests!(st, 1, cy == 0 ? 1 : cy; lstart = cy == 0)
+        push!(h.rows, treelist_snapshot(st, yr, pl_eff; cycle = cy, estimated = tem[6] != 0f0))   # dbstrls.f:216
+    end
+end
+
 """
     stand_collect!(s, stats_res; case, keypath, date, time, all_rows, all_pf, has_db) -> (; kw, dbo)
 
@@ -2277,6 +2326,7 @@ What a stand's projection collects for the DATABASE tables and the text reports 
 tables themselves (`dbo`). With a database the stand's case and the tables of the inventory are written here.
 """
 function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractString = "", date::AbstractString = "", time::AbstractString = "",
+                        kwfile::AbstractString = isempty(keypath) ? "" : first(splitext(basename(keypath))),
                         all_rows::Bool = false, all_pf::Bool = false, has_db::Bool = true)
     sid = strip(s.plot.stand_id); mid = String(strip(s.plot.mgmt_id))
     # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
@@ -2327,12 +2377,7 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
     # PrdLen = IFINT (dbstrls.f): per cycle grincr.f:65 sets it to the cycle just grown; the inventory list sees
     # the DB DG_MEASURE IFIX(FINT) (dbsstandin.f:702) or else grinit's IFINT (10; 5 in SN/OC/OP) — the GROWTH
     # keyword changes FINT only (initre.f:829 has the IFINT line commented out).
-    hook = tl_on ? (st, yr, pl, cy) -> begin
-        pl_eff = cy == 0 ? inventory_ifint(st) : pl
-        for tem in prtrls_requests!(st, 1, cy == 0 ? 1 : cy; lstart = cy == 0)
-            push!(tl_cycles, treelist_snapshot(st, yr, pl_eff; cycle = cy, estimated = tem[6] != 0f0))   # dbstrls.f:216
-        end
-    end : nothing
+    hook = tl_on ? TreeListRows(tl_cycles) : nothing
     invref_snap = has_db && !(s.variant isa BritishColumbia) ? invref_rows(s) : nothing   # dbsreference.f: at stand init
     # The stand's DBS tables, each written at its FVS call point (dbs_write!, io/dbs_output.jl). The case is assigned and
     # the pre-projection tables written now — CRATET's DBSCALIB, STATS (fvs.f:317) and DBSREFERENCE (fvs.f:321: FVS_Cases +
@@ -2345,7 +2390,6 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
                       pf = pf_rows, hc = hc_rows, clim = clim_rows, cprof = cprof_rows, strcl = strcl_rows, dm = dm_rows,
                       sum2 = sum2_rows, stats = stats_res)
     if has_db
-        kwfile = isempty(keypath) ? "" : first(splitext(basename(keypath)))
         csid, cmid, ctitle, cwt, cgrp = case_fields(s)   # the row's values: INSERT time, then the US DBSCASE(2) update
         write_dbs_cases!(s.control.dbs_out_file, caseid, csid;
                          mgmt_id = cmid, variant = variant_code(s.variant),
@@ -2364,6 +2408,212 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
                     cutlist_collect = cl_cycles, atrtlist_collect = al_cycles, carbon_collect = carb_rows, potfire_collect = pf_rows,
                     hrvcarbon_collect = hc_rows, climate_collect = clim_rows, dm_collect = dm_rows, dm_top4 = dm_top4,
                     canprof_collect = cprof_rows, strclass_collect = strcl_rows, summary2_collect = sum2_rows, dbs_out = has_db ? dbo : nothing), dbo)
+end
+
+"""
+    KeyRun(keypath, outfmt; variant, faithful, period, date, time)
+
+A run through a keyword file (fvs.f and main.f90), in the pieces between which it may stop: `run_next!` reads a stand (INITRE),
+`run_schedule!` goes on to stop point 7, `run_start!` to the first cycle, `sum_step!` or `sum_advance!` on `K.run` project the stand and
+`run_finish!` ends it. Nothing is suspended between two calls: the whole object can be written to a file (src/api/session.jl).
+"""
+mutable struct KeyRun
+    keypath::String
+    base::String                         # KWDFIL: the keyword file's name without its extension, for the names of the output files
+    kwfile::String                       # the name FVS_Cases has
+    outfmt::Symbol
+    period::Int
+    date::String
+    time::String
+    reader::StandReader
+    lists::Union{Nothing,ListUnits}
+    out::IOBuffer                        # the .sum text
+    rep::IOBuffer                        # .out report text (FFE carbon report, COVER statistics) — never in the .sum
+    csv_stands::Union{Nothing,Vector{Tuple}}       # (stand_id, mgmt_id, SummaryRows) per stand
+    case::Int
+    svs_nimage::Int; svs_index_open::Bool          # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
+    cover_mem::Dict{Int,CoverRow}        # /CVCOM/ CVSUM arrays, kept from stand to stand (cover_run_rows!)
+    prev::Union{Nothing,StandState}      # the stand projected before, for what COMMON carries over
+    icc::Int32                           # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises
+    s::Union{Nothing,StandState}         # the stand that is running
+    col::Any                             # its `stand_collect!`
+    sio::IOBuffer                        # its .sum text, kept only when the projection completes
+    run::Union{Nothing,SumRun}
+end
+function KeyRun(keypath::AbstractString, outfmt::Symbol; variant = nothing, faithful::Bool = true, date::AbstractString = "", time::AbstractString = "", kw...)
+    want_rep = outfmt === :mainout ? (String(date), String(time)) : nothing
+    reader = StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)
+    lists = want_rep === nothing ? nothing : delete_old_lists!(ListUnits(reader.kr, reader.base))
+    stem = isempty(keypath) ? "" : first(splitext(keypath))
+    return KeyRun(reader, lists, keypath, stem, basename(stem), outfmt; date = date, time = time, kw...)
+end
+KeyRun(reader::StandReader, lists, keypath::AbstractString, base::AbstractString, kwfile::AbstractString, outfmt::Symbol; period::Integer = 5,
+       date::AbstractString = "", time::AbstractString = "") =
+    KeyRun(keypath, base, kwfile, outfmt, Int(period), date, time, reader, lists, IOBuffer(), IOBuffer(), outfmt === :csv ? Tuple[] : nothing, 0, 0, false,
+           Dict{Int,CoverRow}(), nothing, Int32(0), nothing, nothing, IOBuffer(), nothing)
+
+"The number of SVS pictures so far; `K.s.svs` still has those of a stand that was left at a stop point."
+svs_pictures(K::KeyRun) = max(K.svs_nimage, K.s !== nothing && K.s.svs isa SVSState ? K.s.svs.nimage : 0)
+"ICCODE as it is now."
+run_code!(K::KeyRun) = (K.s === nothing || (K.icc = max(K.icc, K.s.control.error_code)); K.icc)
+
+"Reads the next stand: `:stand`, `:skipped` (its keywords ended at STOP or the end of the file; there may be no stand after it) or `:end`."
+function run_next!(K::KeyRun)::Symbol
+    s = next_stand!(K.reader)
+    s === nothing && return :end
+    rpt_on(s) && (_mrep(s).e[:units] = K.lists)
+    run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
+    if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
+        rpt_on(s) && write(K.rep, take!(_mrep(s).out))
+        K.case += 1
+        usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? string(usid, "-", K.case) : s.control.dbs_caseid
+        isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
+        csid, cmid, ctitle, cwt, _ = case_fields(s)
+        write_dbs_cases!(s.control.dbs_out_file, ucid, csid; mgmt_id = cmid,
+                         variant = variant_code(s.variant), title = ctitle,
+                         keyword_file = K.kwfile,
+                         sampling_wt = cwt, stand_cn = something(s.control.case_cn, s.control.stand_cn),
+                         groups = "", run_datetime = strip(string(K.date, " ", K.time)))
+        k = s.control.dbs_err_done + 1                # those before it went out with an immediate SQLOUT
+        write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs[k:end]; sids = s.control.error_sids[k:end])
+        return :skipped
+    end
+    return :stand
+end
+
+"The stand up to stop point 7: what COMMON carries over from the stand before it, NOTRE and the schedule."
+function run_schedule!(K::KeyRun)
+    s = K.s::StandState; prev = K.prev
+    prev === nothing || (s.control.cr_ispmap13_bh |= prev.control.cr_ispmap13_bh)
+    if prev !== nothing                       # COMMON carried from the previous stand of the run
+        pc = prev.control
+        s.control.ev_x.xreg = copy(pc.ev_x.xreg); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
+        copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
+        cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
+        copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
+        carry_tree_slots!(s.trees, prev.trees; own_tail = s.control.intree_tail >= 0)
+        op_carry_iseq!(s, prev)
+        carry_intree_commons!(s, prev)        # IPVEC / LBIRTH above what this stand read (intree.f:346)
+        # /ORGANON/ DGRO/HGRO/CR2/MORTEXP: no per-stand reset ({oc,op}/grinit.f zeroes only STOR, :420-427), so an
+        # EDIT_RUN-error cycle of this stand copies back what the previous stand's last EXECUTE left (organon_common_growth).
+        s.calib.organon_com = [copy(v) for v in prev.calib.organon_com]
+        # ESCOMN XSTORE(NCOUNT) (estb/estab.f:676-677, ak/estab.f:1121-1122): no esinit resets it, so a continuation tally
+        # that reads a slot this stand never wrote (a STOADJ=0 fresh tally skips :676) gets the previous stand's draw.
+        append!(empty!(s.estab.es_xstore), prev.estab.es_xstore)
+        pak = prev.estab.ak_state
+        pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
+        if s.variant isa BritishColumbia
+            # BC COMMON no per-stand init resets: ATTEN and /DGCOEFFS/ (dgf.f:2191 DGCONS GOTO 11 leaves a skipped species'
+            # values), STG%SD (regent.f:2093-2106 loads only fit species), and DGF's local DDS (dgf.f:1950-1964 EP/OH
+            # outside IDF/ICH). MEASURED FVSbc_up: KAM-SBSmm/03 after NEL-ICHmw2/01 in one keyfile 2070 TPH 907 vs 2200 alone.
+            pcb = prev.calib
+            copyto!(s.calib.atten, pcb.atten); copyto!(s.calib.bc_dg_ip, pcb.bc_dg_ip)
+            copyto!(s.calib.bc_stg_ip, pcb.bc_stg_ip); s.calib.bc_dgf_dds = pcb.bc_dgf_dds
+        end
+    end
+    K.prev = s
+    K.case += 1
+    notre!(s)
+    setup_schedule!(s)
+    return
+end
+
+"From stop point 7 to the first cycle: CRATET, the first volumes and statistics, and the tables of the inventory."
+function run_start!(K::KeyRun)
+    s = K.s::StandState
+    setup_calibrate!(s)
+    compute_volumes!(s)
+    mr_screen_head!(s)
+    # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. BC and ON have
+    # their own stats.f: 4 characteristics, metric units, no biomass.
+    stats_res = inventory_stats(s)
+    # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
+    # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);
+    # "End of projection" follows the projection below. Only stands with an SVS keyword (svs_on) write files.
+    if s.control.svs_on
+        stem = isempty(s.control.svs_keystem) ?
+               (isempty(K.keypath) ? "svs" : K.base) :
+               s.control.svs_keystem
+        svs_start!(s, stem; nimage0 = K.svs_nimage, new_index = !K.svs_index_open)
+        K.svs_index_open = true
+    end
+    sid = strip(s.plot.stand_id)
+    mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
+    col = stand_collect!(s, stats_res; case = K.case, kwfile = K.kwfile, date = K.date, time = K.time, all_rows = K.outfmt === :csv)
+    K.col = col; K.sio = IOBuffer()
+    K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(sid), mgmt_id = mid, variant = variant_code(s.variant), date = K.date,
+                      time = K.time, col.kw...)
+    return
+end
+
+"After the last cycle, or a fatal error (then `false`: no later stand is read)."
+function run_finish!(K::KeyRun)::Bool
+    s = K.s::StandState; dbo = K.col.dbo; rows = K.col.kw.collect_rows; carb_rows = K.col.kw.carbon_collect
+    sid = strip(s.plot.stand_id); mid = String(strip(s.plot.mgmt_id))
+    # A file on a Fortran unit stays connected across stands: the run's first write truncates it, later ones append.
+    write_unit(path, txt) = unit_write!(K.reader.kr, path, txt)
+    sum_finish!(K.run)
+    # A fatal ERRGRO during the projection (errgro_fatal!, e.g. FFE fmgfmv.f:130): fvs.f:387-388 RETURNs before the final
+    # DISPLY/SUMOUT, so the stand has no .sum header or rows and no FVS_Summary/FVS_Compute (both written at the end);
+    # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
+    fatal = s.control.fatal
+    fatal || write(K.out, take!(K.sio))
+    if s.svs isa SVSState && !fatal           # MAIN's "End of projection" picture (fvs.f:463)
+        svs_end!(s); K.svs_nimage = (s.svs::SVSState).nimage
+        s.svs = nothing
+    end
+    rpton = rpt_on(s); rpton && write(K.rep, take!(_mrep(s).out))
+    svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
+    # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
+    # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
+    # no report lines). They are rendered into `rep`, returned by output = :out.
+    (fatal || carb_rows === nothing || rpt_on(s)) ||
+        write_carbon_report_block(K.rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
+    if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
+        cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? K.rep : IOBuffer()
+        cover_run_rows!(K.cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1])
+        cover_report(cv, cio, String(sid), mid, rstrip(s.control.title); s = s)
+        nh = join(l * "\n" for l in cover_nohead_lines(cv, String(sid), mid))
+        for (path, txt) in ((cv.nohead_path, nh), (cv.rep_path, cio === K.rep ? "" : String(take!(cio))))
+            (isempty(path) || isempty(txt)) && continue
+            write_unit(path, txt)
+        end
+    end
+    if s.root_disease isa RootDiseaseState
+        rd = s.root_disease
+        # fvs.f:474 GENPRT: the RD general reports in GETID order — RDDOUT's detail table, RDPR's summary, RDBOUT's
+        # beetle table
+        fatal || for g in rd.genrpt
+            io = rpton ? gen_open!(s, g) : K.rep
+            for l in (g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines); println(io, l); end
+        end
+        # RDIOUT (ISDOUT), RDPR's RRECHO records (IRGEN(2)) and RDSOUT (IMCOUT) went straight to their units as they
+        # were written; a unit stays connected across stands
+        for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
+            isempty(lines) || write_unit(path, join(l * "\n" for l in lines))
+        end
+    end
+    for (x, report) in ((s.mpb, mr_mpb!), (s.dfb, mr_dfb!), (s.dftm, mr_dftm!))   # fvs.f:467-469 MPBOUT, DFBOUT, TMOUT
+        (x !== nothing && x.active) || continue
+        fatal || report(s, x)
+        r = x.out                                         # the file of MPBECHO, DFBECHO or DFTMECHO
+        r.xio === nothing || write_unit(r.xpath, String(take!(r.xio)))
+    end
+    if s.wsbwe isa WsbweState && s.wsbwe.active
+        fatal || mr_wsbwe!(s, s.wsbwe)                    # fvs.f:470 BWEOUT
+        for (f, txt) in s.wsbwe.com.closed; write_unit(f, txt); end
+        for (io, f) in zip(s.wsbwe.com.p, s.wsbwe.com.pname); b = take!(io); (isempty(f) || isempty(b) && startswith(f, "fort.")) || write_unit(f, String(b)); end
+    end
+    if s.wpbr isa WpbrState && s.wpbr.active
+        fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT
+        br_write_lists(s.wpbr)
+    end
+    (rpton && !fatal) && (mr_genprt!(s); write(K.rep, take!(_mrep(s).out)))     # fvs.f:474 GENPRT
+    fatal || K.csv_stands === nothing || push!(K.csv_stands, (String(sid), mid, strip(s.control.title), rows))
+    # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE
+    # (fvs.f:459) and every row not yet written — a fatal's per-cycle tables keep exactly what came before it.
+    dbs_write!(dbo, _DBS_ALL; final = true)
+    return !fatal                            # main.f90: `IF (rtnCode .NE. 0) EXIT` — no later stand
 end
 
 """
@@ -2397,163 +2647,24 @@ function run_keyfile(keypath::AbstractString;
     # `Base.Libc.strftime`/`Base.time` avoid a Dates stdlib dependency. (`time` is the kwarg.)
     isempty(date) && (date = Base.Libc.strftime("%m-%d-%Y", Base.time()))
     isempty(time) && (time = Base.Libc.strftime("%H:%M:%S", Base.time()))
-    out = IOBuffer()
-    rep = IOBuffer()          # .out report text (FFE carbon report, COVER statistics) — never in the .sum
-    csv_stands = outfmt === :csv ? Tuple[] : nothing   # (stand_id, mgmt_id, SummaryRows) per stand
-    case = 0
-    svs_nimage = Ref(0); svs_index_open = Ref(false)   # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
-    # A file on a Fortran unit stays connected across stands: the run's first write truncates it, later ones append.
-    write_unit(path, txt) = unit_write!(reader.kr, path, txt)
-    cover_mem = Dict{Int,CoverRow}()                  # /CVCOM/ CVSUM arrays, kept from stand to stand (cover_run_rows!)
-    prev_stand = Ref{Any}(nothing)                    # cr/fmcrow.f:106 static ISPMAP(13)=25 carried from earlier stands
-    # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises.
-    icc = Ref{Int32}(0); last_s = Ref{Any}(nothing)
-    want_rep = outfmt === :mainout ? (String(date), String(time)) : nothing
-    reader = StandReader(keypath; variant = variant, faithful = faithful, report = want_rep)
-    lists = want_rep === nothing ? nothing : delete_old_lists!(ListUnits(reader.kr, reader.base))
-    for s in reader   # each stand is read after the one before it has run
-        rpt_on(s) && (_mrep(s).e[:units] = lists)
-        last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
-        last_s[] = s
-        if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
-            rpt_on(s) && write(rep, take!(_mrep(s).out))
-            case += 1
-            usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? string(usid, "-", case) : s.control.dbs_caseid
-            isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
-            csid, cmid, ctitle, cwt, _ = case_fields(s)
-            write_dbs_cases!(s.control.dbs_out_file, ucid, csid; mgmt_id = cmid,
-                             variant = variant_code(s.variant), title = ctitle,
-                             keyword_file = isempty(keypath) ? "" : first(splitext(basename(keypath))),
-                             sampling_wt = cwt, stand_cn = something(s.control.case_cn, s.control.stand_cn),
-                             groups = "", run_datetime = strip(string(date, " ", time)))
-            k = s.control.dbs_err_done + 1                # those before it went out with an immediate SQLOUT
-            write_dbs_error!(s.control.dbs_out_file, ucid, usid, s.control.error_msgs[k:end]; sids = s.control.error_sids[k:end])
-            continue
+    K = KeyRun(keypath, outfmt; variant = variant, faithful = faithful, period = period, date = date, time = time)
+    while (k = run_next!(K)) !== :end
+        k === :stand || continue
+        run_schedule!(K); run_start!(K)
+        r = K.run::SumRun
+        while r.c <= r.kw.ncyc
+            sum_step!(r, r.c) || break
         end
-        prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
-        if prev_stand[] !== nothing                       # COMMON carried from the previous stand of the run
-            pc = prev_stand[].control
-            s.control.ev_x.xreg = copy(pc.ev_x.xreg); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
-            copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
-            cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
-            copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
-            carry_tree_slots!(s.trees, prev_stand[].trees; own_tail = s.control.intree_tail >= 0)
-            op_carry_iseq!(s, prev_stand[])
-            carry_intree_commons!(s, prev_stand[])        # IPVEC / LBIRTH above what this stand read (intree.f:346)
-            # /ORGANON/ DGRO/HGRO/CR2/MORTEXP: no per-stand reset ({oc,op}/grinit.f zeroes only STOR, :420-427), so an
-            # EDIT_RUN-error cycle of this stand copies back what the previous stand's last EXECUTE left (organon_common_growth).
-            s.calib.organon_com = [copy(v) for v in prev_stand[].calib.organon_com]
-            # ESCOMN XSTORE(NCOUNT) (estb/estab.f:676-677, ak/estab.f:1121-1122): no esinit resets it, so a continuation tally
-            # that reads a slot this stand never wrote (a STOADJ=0 fresh tally skips :676) gets the previous stand's draw.
-            append!(empty!(s.estab.es_xstore), prev_stand[].estab.es_xstore)
-            pak = prev_stand[].estab.ak_state
-            pak === nothing || copyto!(_ak_es_state(s).xstore, pak.xstore)
-            if s.variant isa BritishColumbia
-                # BC COMMON no per-stand init resets: ATTEN and /DGCOEFFS/ (dgf.f:2191 DGCONS GOTO 11 leaves a skipped species'
-                # values), STG%SD (regent.f:2093-2106 loads only fit species), and DGF's local DDS (dgf.f:1950-1964 EP/OH
-                # outside IDF/ICH). MEASURED FVSbc_up: KAM-SBSmm/03 after NEL-ICHmw2/01 in one keyfile 2070 TPH 907 vs 2200 alone.
-                pcb = prev_stand[].calib
-                copyto!(s.calib.atten, pcb.atten); copyto!(s.calib.bc_dg_ip, pcb.bc_dg_ip)
-                copyto!(s.calib.bc_stg_ip, pcb.bc_stg_ip); s.calib.bc_dgf_dds = pcb.bc_dgf_dds
-            end
-        end
-        prev_stand[] = s
-        notre!(s)
-        setup_growth!(s)
-        compute_volumes!(s)
-        # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. BC and ON have
-        # their own stats.f: 4 characteristics, metric units, no biomass.
-        stats_res = inventory_stats(s)
-        # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
-        # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);
-        # "End of projection" follows the projection below. Only stands with an SVS keyword (svs_on) write files.
-        if s.control.svs_on
-            stem = isempty(s.control.svs_keystem) ?
-                   (isempty(keypath) ? "svs" :
-                    joinpath(dirname(keypath), first(splitext(basename(keypath))))) :
-                   s.control.svs_keystem
-            svs_start!(s, stem; nimage0 = svs_nimage[], new_index = !svs_index_open[])
-            svs_index_open[] = true
-        end
-        sid = strip(s.plot.stand_id)
-        mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
-        case += 1
-        col = stand_collect!(s, stats_res; case = case, keypath = keypath, date = date, time = time, all_rows = outfmt === :csv)
-        dbo = col.dbo; rows = col.kw.collect_rows; carb_rows = col.kw.carbon_collect
-        sio = IOBuffer()                          # this stand's .sum text, kept only when the projection completes
-        write_sum_file(sio, s; period = Int(period), stand_id = String(sid),
-                       mgmt_id = mid, variant = variant_code(s.variant), date = date, time = time, col.kw...)
-        # A fatal ERRGRO during the projection (errgro_fatal!, e.g. FFE fmgfmv.f:130): fvs.f:387-388 RETURNs before the final
-        # DISPLY/SUMOUT, so the stand has no .sum header or rows and no FVS_Summary/FVS_Compute (both written at the end);
-        # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
-        fatal = s.control.fatal
-        fatal || write(out, take!(sio))
-        if s.svs isa SVSState && !fatal           # MAIN's "End of projection" picture (fvs.f:463)
-            svs_end!(s); svs_nimage[] = (s.svs::SVSState).nimage
-            s.svs = nothing
-        end
-        rpton = rpt_on(s); rpton && write(rep, take!(_mrep(s).out))
-        svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
-        # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
-        # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
-        # no report lines). They are rendered into `rep`, returned by output = :out.
-        (fatal || carb_rows === nothing || rpt_on(s)) ||
-            write_carbon_report_block(rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
-        if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
-            cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? rep : IOBuffer()
-            cover_run_rows!(cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1])
-            cover_report(cv, cio, String(sid), mid, rstrip(s.control.title); s = s)
-            nh = join(l * "\n" for l in cover_nohead_lines(cv, String(sid), mid))
-            for (path, txt) in ((cv.nohead_path, nh), (cv.rep_path, cio === rep ? "" : String(take!(cio))))
-                (isempty(path) || isempty(txt)) && continue
-                write_unit(path, txt)
-            end
-        end
-        if s.root_disease isa RootDiseaseState
-            rd = s.root_disease
-            # fvs.f:474 GENPRT: the RD general reports in GETID order — RDDOUT's detail table, RDPR's summary, RDBOUT's
-            # beetle table
-            fatal || for g in rd.genrpt
-                io = rpton ? gen_open!(s, g) : rep
-                for l in (g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines); println(io, l); end
-            end
-            # RDIOUT (ISDOUT), RDPR's RRECHO records (IRGEN(2)) and RDSOUT (IMCOUT) went straight to their units as they
-            # were written; a unit stays connected across stands
-            for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
-                isempty(lines) || write_unit(path, join(l * "\n" for l in lines))
-            end
-        end
-        for (x, report) in ((s.mpb, mr_mpb!), (s.dfb, mr_dfb!), (s.dftm, mr_dftm!))   # fvs.f:467-469 MPBOUT, DFBOUT, TMOUT
-            (x !== nothing && x.active) || continue
-            fatal || report(s, x)
-            r = x.out                                         # the file of MPBECHO, DFBECHO or DFTMECHO
-            r.xio === nothing || write_unit(r.xpath, String(take!(r.xio)))
-        end
-        if s.wsbwe isa WsbweState && s.wsbwe.active
-            fatal || mr_wsbwe!(s, s.wsbwe)                    # fvs.f:470 BWEOUT
-            for (f, txt) in s.wsbwe.com.closed; write_unit(f, txt); end
-            for (io, f) in zip(s.wsbwe.com.p, s.wsbwe.com.pname); b = take!(io); (isempty(f) || isempty(b) && startswith(f, "fort.")) || write_unit(f, String(b)); end
-        end
-        if s.wpbr isa WpbrState && s.wpbr.active
-            fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT
-            br_write_lists(s.wpbr)
-        end
-        (rpton && !fatal) && (mr_genprt!(s); write(rep, take!(_mrep(s).out)))     # fvs.f:474 GENPRT
-        fatal || csv_stands === nothing || push!(csv_stands, (String(sid), mid, strip(s.control.title), rows))
-        # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE
-        # (fvs.f:459) and every row not yet written — a fatal's per-cycle tables keep exactly what came before it.
-        dbs_write!(dbo, _DBS_ALL; final = true)
-        fatal && break                            # main.f90: `IF (rtnCode .NE. 0) EXIT` — no later stand
+        run_finish!(K) || break
     end
-    last_s[] === nothing || (icc[] = max(icc[], last_s[].control.error_code))
-    status === nothing || (status[] = fvs_exit_status(icc[]))   # main.f90:39-53 STOP 10·ICCODE
+    status === nothing || (status[] = fvs_exit_status(run_code!(K)))   # main.f90:39-53 STOP 10·ICCODE
     if outfmt === :csv
-        cio = IOBuffer(); write_sum_csv(cio, csv_stands); return String(take!(cio))
+        cio = IOBuffer(); write_sum_csv(cio, K.csv_stands); return String(take!(cio))
     end
-    report === nothing || write(report, take!(copy(rep)))   # the .out report text alongside a :sum/:csv run
-    write(rep, reader.tail)
-    outfmt in (:out, :mainout) && return String(take!(rep))
-    return String(take!(out))
+    report === nothing || write(report, take!(copy(K.rep)))   # the .out report text alongside a :sum/:csv run
+    write(K.rep, K.reader.tail)
+    outfmt in (:out, :mainout) && return String(take!(K.rep))
+    return String(take!(K.out))
 end
 
 
