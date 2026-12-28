@@ -33,8 +33,9 @@ function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::
     r = nothing; msg = UInt8[]
     work() = (h = take!(m.out); r = f(); msg = take!(m.out); write(m.out, h))            # the report lines of HABTYP itself
     a10(x) = first(rpad(x, 10), 10); a8(x) = first(rpad(x, 8), 8)
-    kf = v isa Southern ? Int(s.plot.user_forest_code) : Int(get(e, :kodfor, 0)); ic = dbg_icyc(s); cp = a10(cpvref == "" ? "" : lpad(cpvref, 10))
-    pc0 = a8(String(get(e, :hab_pcom, "")))
+    kf = v isa Southern ? Int(s.plot.user_forest_code) : Int(get(e, :kodfor, 0)); ic = dbg_icyc(s); cpr = cpvref == "" && ic == 0 ? String(strip(s.plot.pv_ref)) : cpvref
+    cp = a10(cpr == "" ? "" : lpad(cpr, 10))                             # CPVREF is still set at the call of PROCESS (initre.f:384)
+    pc0 = a8(String(get(e, :hab_pcom, "\0"^8)))                         # nothing sets PCOM ahead of the first HABTYP
     k10 = a10(kard2); ref = !isempty(cpvref); a2 = array2; k2 = k10; k = strip(kard2)
     first_line() = v isa Union{SouthCentralOregon,Klamath} ? rptl(s, "ENTERING HABTYP CYCLE,KODTYP,KODFOR,ARRAY2,CPVREF= ", ic, kod, kf, array2, cp) :
         v isa Union{CentralCalifornia,OregonCoast} ? rptl(s, "ENTERING HABTYP CYCLE,KODTYP,KODFOR,ARRAY2,CPVREF,PCOM= ", ic, kod, kf, array2, cp, pc0) :
@@ -124,6 +125,7 @@ function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::
     work(); say(msg)
     kd = String(get(e, :hab_kard2, "")); pc = cr ? (r[2] == 0 ? "UNKNOWN" : pc0) : r[2] == 0 ? "UNKNOWN" : a || b ? String(get(e, :hab_pcom, kd)) : pc0
     it = r[2] == 0 ? 0 : r[2] <= length(t1) ? r[2] : r[2] - length(t1)
+    r[2] == 0 && (e[:hab_pcom] = "UNKNOWN")
     (!cr && (a || b) && r[2] > 0) && (h = (a ? t1 : t2)[it]; pc = h; (pv || !isempty(errs)) ? (kd = k2) : (kd = h))
     v isa SouthCentralOregon ? rptl(s, " LEAVING HABTYP KODTYP,ITYPE,ICL5,KARD2=", r[2], it, r[1], a10(kd)) :
         rptl(s, "LEAVING HABTYP KODTYP,ITYPE,ICL5,KARD2,PCOM= ", r[2], it, r[1], a10(kd), a8(pc))
@@ -138,7 +140,7 @@ function dbg_sitset_in!(s)
     p = s.plot; n = nspecies(s.variant)
     rptl(s, "ENTERING SITSET, SITE VALUES SET = ", count(>(0f0), view(p.sp_site_index, 1:n)), "  SDI VALUES SET = ", count(>(0f0), view(p.sp_sdi_def, 1:n)))
     s.variant isa Union{CentralCalifornia,OregonCoast} &&
-        rptl(s, "IFOR,ICL5,PCOM = ", Int(p.forest_idx), Int(_ev_cur_icl5(s)), _dbg_pcom(String(get(_mrep(s).e, :hab_pcom, ""))))
+        rptl(s, "IFOR,ICL5,PCOM = ", Int(p.forest_idx), Int(_ev_cur_icl5(s)), _dbg_pcom(String(get(_mrep(s).e, :hab_pcom, "UNKNOWN"))))
     return
 end
 "The calls of ECOCLS: one line for each row of the plant association, or one line of zeros."
@@ -165,6 +167,15 @@ function dbg_sitset_ref!(s, isisp::Int, sindx::Float32, siage, si)
     v isa Klamath && return
     rpt(s, v isa BlueMountains ? "('SINDX ',F10.2,'SITE SP ',I5/' TRANSLATED SITES ',11F6.1/18X,7F6.1)" :
            "('IN SIADJ  SINDX ', F10.2,' SPECIES ',I5,' TRANSLATED SITES'/,((11F6.1)/))", sindx, isisp, si...)
+    return
+end
+"ws/sitset.f:122-137"
+function dbg_sitset_ws!(s, isisp::Int, sindx::Float32, siage, si)
+    dbg(s, "SITSET") || return
+    a = Float32.(siage)
+    rpt(s, "('SITE SPECIES ',I5,' SITE INDEX ',F10.1,(/,4X,10F6.1))", isisp, sindx, a...)
+    for x in a; _dbg_sit_htcalc(s, isisp, sindx, x); end
+    rpt(s, "('SINDX ',F10.2,'SITE SP ',I5/' TRANSLATED SITES ',(/,10F6.1))", sindx, isisp, si...)
     return
 end
 "ec pn wc op: the DO 30 loop; `h` = SI as HTCALC returns it, `x` = after the reductions; nothing for a species with a site index."

@@ -42,6 +42,7 @@ DUBSCR (use `icri_round`), but the crown-length forms (CR GEMCR, CI/EM/IE CL/H) 
 function dub_dead_crowns!(dub, s::StandState)
     t = s.trees; n = t.n
     t.ndead > 0 || return s
+    dbg_crown_rows!(s)                                                      # DEBUG: the live records' lines come first
     @inbounds for i in (n + Int(t.ndead)):-1:(n + 1)
         Int(t.crown_pct[i]) > 0 && continue
         icri = Int(dub(i))

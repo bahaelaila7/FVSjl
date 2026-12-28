@@ -48,8 +48,10 @@ function setup_calibrate!(s::StandState)
     dbg_sec!(s, :sdicls); dbg_sdicls!(s; dead = true)                    # fvs.f:206
     dbg_sec!(s, :cratet)
     mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
+    dbg_sec!(s, :cratet)
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
+    (s.variant isa OregonCoast || s.variant isa Olympic) && (dbg_sec!(s, :heights); dbg_prepare_crowns!(s))
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
     dbg_sec!(s, :sitear)
     dbg(s, "MAICAL") && dbg_maical!(s)
@@ -425,6 +427,7 @@ function setup_calibrate!(s::StandState)
     # the first attenuation. MEASURED FVSem_up (THINDBH 1990 clearcut, ESGENT trace): DF regen HTG 0.13676834 = 0.1·1.37
     # (DF SMALL TREE HEIGHT scale factor 1.37), jl 0.1.
     copyto!(s.calib.htg_cor_small, s.calib.htg_cor_init)
+    dbg_sec!(s, :rcon); dbg_rcon!(s)
     dbg_sec!(s, :regent); mr_calibration_htg!(s)
     dbg_sec!(s, :miscnt); mr_calibration_mis!(s)
     cratet_findag_dub!(s)                 # cratet.f "ESTIMATE MISSING TOTAL TREE AGES" (FINDAG → ABIRTH) for the
@@ -2344,6 +2347,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     # cycle's regen and the post-aging ABIRTH).
     s.climate === nothing || clim_acts!(s, 2803)    # a bare stand never reached the growth driver's or mortality's own look
     (s.climate !== nothing && s.climate.active) && clim_acts!(s, 2801)
+    (dbg_any(s) && s.climate !== nothing && s.climate.active) && (k0 = dbg_sec!(s, :clauestb); dbg_sdical!(s, 0); dbg_sec!(s, k0))      # clauestb.f:53
     (s.climate !== nothing && s.climate.active) &&
         (s.climate.pending_report = climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint))
     # clauestb.f:53 CALL SDICAL(0,XMAX) runs for EVERY Climate-FVS cycle (only LCLIMATE gates it), so the common BAMAX

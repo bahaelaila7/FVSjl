@@ -63,7 +63,6 @@ function mr_calibration_open!(s)
     row(["NUMBER OF RECORDS WITH MISSING HEIGHTS"], cn(i -> t.height[i] <= 0f0 && t.norm_ht[i] >= 0); plain)
     _cal_row(s, ["NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS"], "I4,2X", cn(i -> t.norm_ht[i] < 0); plain,
              col = v isa SoutheastAlaska ? 549 : c0)                        # ak/cratet.f FORMAT 9007 has T549
-    (v isa OregonCoast || v isa Olympic) && dbg_prepare_crowns!(s)
     dbg_sec!(s, :missing_cr)
     row(["NUMBER OF RECORDS WITH MISSING CROWN RATIOS"], cn(i -> t.crown_pct[i] <= 0); plain)
     dbg_any(s) && dbg_cratet_calls!(s)

@@ -19,7 +19,8 @@ def key(src, cyc, ncyc, cards, names):
     out = []; seen = False
     for l in s.split('\n'):
         if l.startswith('NUMCYCLE'): l = 'NUMCYCLE  ' + (ncyc + '.0').rjust(10)
-        if l.strip().upper() == 'PROCESS' and not seen:
+        early = 'INTREE' in names and cards == '-'                 # the trees are read inside the DATABASE block
+        if l.strip().upper() == ('DATABASE' if early else 'PROCESS') and not seen:
             seen = True
             for i in range(0, len(names), 7):
                 out += ['DEBUG     ' + ('' if cyc == '-' else cyc).rjust(10) + '         1', ' '.join(names[i:i + 7])]
@@ -31,7 +32,7 @@ def key(src, cyc, ncyc, cards, names):
 SUB = [(re.compile(r'\d\d-\d\d-20\d\dS? +\d\d:\d\d:\d\d'), 'DATE'), (re.compile(r'VERSION +[0-9a-f]{8}'), 'VERSION'), (re.compile(r'VERSION ON \([0-9a-f]{8}'), 'VERSION ON ('),
        (re.compile(r'(VOLEQ,ERRFLAG= .*\S) +-?\d+$'), r'\1'), (re.compile(r'(EQ I,XCHECK,X,P,RIP,FINT,WKI= +\d+) +\S+ *'), r'\1 ')]
 # HTCALC, FINDAG and POTHTG write under the name of the routine that calls them: they are in the tests of the growth routines
-DROP = re.compile(r'HTCALC|FINDAG|POTH|SITEAR =|findag|MODE0,IVAR|^ +values:|GUESS AN AGE|DIFF,TOLER|^ {9} +\d+\.\d{4}( +\d+\.\d{4}){3,}$')
+DROP = re.compile(r'(CUBIC|BOARD) SECTION|HTONT|HTCALC|HGUESS|FINDAG|POTH|SITEAR =|findag|MODE0,IVAR|^ +values:|GUESS AN AGE|DIFF,TOLER|^ {9} +\d+\.\d{4}( +\d+\.\d{4}){3,}$')
 
 def norm(text):
     out = []

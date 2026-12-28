@@ -2314,7 +2314,7 @@ function evmon!(s::StandState)
     mr_op_cycle!(s)                                     # OPCSET (grincr.f:73): the report's activity store
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
-    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing) && (mr_op_setsite!(s); return)   # LEVUSE
+    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing) && !_dbg_evtstv_on(s) && (mr_op_setsite!(s); return)   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)
@@ -2502,7 +2502,7 @@ function _ev_run!(s::StandState, fvscyc::Int, yr::Int)
     conds = s.control.conditionals
     ctx = EventCtx(fvscyc, yr, s)
     _ev_computes!(s, ctx, fvscyc, yr)
-    D = dbg_any(s); fired = NTuple{4,Int}[]
+    D = dbg_any(s); fired = NTuple{4,Int}[]; mae = Tuple{Int,Int}[]
     for pass in 1:50                                    # MXPASS
         nsched = 0
         for c in conds
@@ -2514,7 +2514,7 @@ function _ev_run!(s::StandState, fvscyc::Int, yr::Int)
             D && dbg_evmon_event!(s, c, irc, fired, k)
             go && mr_op_event!(s, c, yr)
         end
-        D && !isempty(conds) && dbg_evmon_pass!(s, fired)
+        D && !isempty(conds) && dbg_evmon_pass!(s, fired, mae)
         nsched == 0 && break
         D && dbg_evtstv_open!(s, 1, Int(s.control.ev_phase))
         _ev_computes!(s, ctx, fvscyc, yr)               # EVTSTV(1)

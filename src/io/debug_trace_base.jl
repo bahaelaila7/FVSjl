@@ -7,6 +7,14 @@
 # /WORKCM/ WK4, printed by SDICLS whatever it holds: the array is scratch, never reset, not even between stands. Kept in Fortran's
 # record numbers from the first DEBUG card on. What is in it: CUTS leaves the removed trees (grincr.f:308), DGDRIV the climate factor (1).
 dbg_wk4(s)::Union{Nothing,Vector{Float32}} = dbg_any(s) ? (d = _mrep(s).dbstk::DbStack; d.wk4) : nothing
+"CUTS starts with WK3 = 0; the second call of `cuts!` in a cycle keeps what the first one left."
+function dbg_wk4_cuts!(s)
+    k = (objectid(s), dbg_icyc(s)); x = dbg_saved(s); get(x, :wk4_cuts, nothing) == k && return
+    x[:wk4_cuts] = k; dbg_wk4!(s, _ -> 0f0, 3000)
+    return
+end
+# TREDEL after a cut: TREMOV swaps WK3 of the two records (tremov.f:96, :150), and WK4 is WK3 (grincr.f:306-308).
+_dbg_wk4_hook(s, h) = (iv, ir) -> (h === nothing || h(iv, ir); w = dbg_wk4(s); x = w[iv]; w[iv] = w[ir]; w[ir] = x; nothing)
 dbg_wk4_new!(s, n0::Int) = (w = dbg_wk4(s); w === nothing || (for i in n0+1:s.trees.n; w[i] = s.trees.htimlt[i]; end); nothing)
 dbg_wk4!(s, f, n::Int) = (w = dbg_wk4(s); w === nothing || (@inbounds for i in 1:n; w[i] = f(i); end); nothing)
 
@@ -97,7 +105,7 @@ function dbg_sdicls!(s, jsp::Int = 0, dlo::Float32 = 0f0, dhi::Float32 = 999f0, 
     sdic = 0f0; fp = s.plot.pi - Float32(s.plot.nonstockable)
     for i in ord
         jp > 0 && Int(t.plot_id[i]) != jp && continue
-        x = iwho == 1 ? t.tpa[i] : w[i]; jp > 0 && (x *= fp); sp = Int(t.species[i]); d = t.dbh[i]
+        x = iwho == 1 ? prob[i] : w[i]; jp > 0 && (x *= fp); sp = Int(t.species[i]); d = t.dbh[i]
         (jsp == 0 || _dbg_incl(s, jsp, sp)) && d >= dlo && d < dhi || continue
         d >= c.dbh_zeide && (sdic2 += x * fpow(d / 10f0, 1.605f0))
         d >= stage && (sdic += (a + b * fpow(d, 2f0)) * x)
@@ -457,7 +465,7 @@ function dbg_cwidth!(s)
         sp = Int(t.species[i]); d = t.dbh[i]
         isnan(cweqn_crwdth(s, sp, d)) && dbg_cwcalc!(s, sp, d)
         cw[i] = tree_crwdth(s, sp, d, t.height[i], t.crown_pct[i]); D || continue
-        i <= n ? rptl(s, " LIVE: I,ISPC,D,CR,CW= ", i, sp, d, Float32(t.crown_pct[i]), cw[i]) :
+        i <= n ? rptl(s, s.variant isa Union{BritishColumbia,Ontario} ? " LIVE: I,ISPC,D,H,CW= " : " LIVE: I,ISPC,D,CR,CW= ", i, sp, d, Float32(t.crown_pct[i]), cw[i]) :
                  rptl(s, " DEAD: I,ISPC,D,H,CW= ", _dbg_rec(s, i), sp, d, t.height[i], cw[i])
     end
     D || return
@@ -572,6 +580,13 @@ function dbg_dgf_calls!(s)
     v isa Union{InlandEmpire,EasternMontana,CentralRockies,Teton,Utah} && dbg_badist!(s, "DGF")
     w = pop!(dbg_saved(s), :wk4_dgf, nothing)
     dbg(s, "SDICAL") || dbg(s, "SDICLS") || return
+    t = s.trees; now = s.calib.calib_dbh; old = t.dbh                                          # DGF(WK3) of the calibration: DBH itself is not backdated
+    length(now) >= t.n && t.n > 0 && (t.dbh = [now; old[length(now)+1:end]])
+    try _dbg_dgf_sdi!(s, w) finally t.dbh = old end
+    return
+end
+function _dbg_dgf_sdi!(s, w)
+    v = s.variant
     if v isa Union{CentralRockies,Teton,Utah}
         dbg_icyc(s) > 0 && s.plot.basal_area > 0f0 && dbg_sdical!(s, 1)
     else

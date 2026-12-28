@@ -243,8 +243,8 @@ function _ev_habtyp(v::Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralO
     end
     if _hab_rpt(s)                                         # label 300: FORMAT 311 (Region 5), 312 (Region 6), or a default PCOM
         dir, pc = v isa Klamath ? (NC_DATADIR, NC_PCOML) : v isa SouthCentralOregon ? (SO_DATADIR, SO_PCOML) : (CA_DATADIR, CA_PCOML)
-        r[1] == 0 ? _hab_msg(s, _HAB_PC, "UNKNOWN"; kard2 = "UNKNOWN") :
-            ir5 ? _hab_msg(s, _HAB_HT, _r5habt(dir)[r[2]]) : ir6 ? _hab_msg(s, _HAB_PC, pc[r[2]]) : nothing
+        r[1] == 0 ? _hab_msg(s, _HAB_PC, "UNKNOWN"; kard2 = "UNKNOWN", pcom = "UNKNOWN") :
+            ir5 ? _hab_msg(s, _HAB_HT, _r5habt(dir)[r[2]]; pcom = _r5habt(dir)[r[2]]) : ir6 ? _hab_msg(s, _HAB_PC, pc[r[2]]; pcom = pc[r[2]]) : nothing
     end
     return (r[1], r[1])
 end

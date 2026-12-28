@@ -265,7 +265,7 @@ const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int
 function cuts!(s::StandState; fint::Float32 = 5f0)
     mr_op_cuts_entry!(s)
     cheapo_vols!(s, :start)
-    dbg_wk4!(s, _ -> 0f0, 3000)
+    dbg_any(s) && dbg_wk4_cuts!(s)
     dbg_cuts_open!(s)
     rem = _cuts!(s; fint = fint)
     mr_op_autos!(s)
@@ -596,7 +596,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
             n0 = s.trees.n
-            tredel_compact!(s.trees; onmove = _record_move_hook(s))
+            tredel_compact!(s.trees; onmove = dbg_any(s) ? _dbg_wk4_hook(s, _record_move_hook(s)) : _record_move_hook(s))
             _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
             s.trees.n < n0 && (s.density.ind_resorted = true)   # cuts.f:1839-1840 IND re-sort after an IVAC>0 TREDEL
             mr_residual!(s, s.trees.n < n0)

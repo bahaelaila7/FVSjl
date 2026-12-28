@@ -151,6 +151,7 @@ function ws_sitset!(s::StandState)
     @inbounds for ispc in 1:maxsp
         si[ispc] = ws_htcalc(ifor, sindx, isisp, siage[ispc])
     end
+    dbg_sitset_ws!(s, isisp, sindx, view(siage, 1:maxsp), si)
     # Fan SITEAR (ws/sitset.f DO30): only the species whose SITEAR is still 0 (`IF(SITEAR(I) .EQ. 0.0)`) — a SITECODE
     # Dunning class (ws/dunn.f) or an all-species site index has already set the others (MEASURED FVSws_up
     # `SITECODE PP 1`: SP 81 = DUNN50(2)·0.90 kept, jl re-fanned it to 90 from the PP curve).

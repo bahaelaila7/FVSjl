@@ -89,6 +89,10 @@ function dbg_sstage!(s, iba::Int; after_cuts::Bool = false, ffe::Bool = false, t
             rpt(s, "(' IN SSTAGE. TMPTPA,TMPCCM,TMPGAP= ',F9.1,F9.1,F9.1)", tpamin, ccmin, gap)
         end
     end
+    if r.nstr > 0                                                                             # SSTGHP has sorted INDEX within each stratum
+        sp = [Int(t.species[i]) for i in list]; st = _ss_strata(s; thresh, after_cuts).strata
+        for (lo, hi, _, _) in st; _ss_sstghp!(idx, lo, hi, ht, dbh, prb, icr, wk6, sp); end
+    end
     dbg_covolp!(s, wk6, idx, cc)
     rpt(s, "(' IN SSTAGE. ISTRCL & DBHDOM= ',I2,F9.1)", r.class, r.strdbh)
     last()
@@ -335,7 +339,11 @@ function dbg_evtstv_open!(s, iuserv::Int, phase::Int)
     dbg(s, "EVTSTV") || return
     dn = _ev_dense(s; cycle0 = dbg_icyc(s) <= 1)
     rpt(s, "(' IN EVTSTV,IUSERV=',I4,' ICYC=',I4,' GROSPC=',F5.3,' BA=',F7.3,' RMSQD=',F6.3)", iuserv, dbg_icyc(s), s.plot.gross_space, dn.ba, dn.rmsqd)
-    iuserv <= 0 && phase == 1 && rpt(s, "(' IN EVTSTV,IPHASE,ICYC=',2I4)", phase, dbg_icyc(s))
+    if iuserv <= 0 && phase == 1
+        yr = Int(current_cycle_year(s)); y1 = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
+        rpt(s, "(' IN EVTSTV,IPHASE,ICYC=',2I4)", phase, dbg_icyc(s))
+        rptl(s, " ICYC,IAGE,IY(ICYC),IY(1),TSTV102= ", dbg_icyc(s), iage, yr, y1, Float32(iage + yr - y1))
+    end
     iuserv <= 0 && phase == 1 && dbg_rdcls2!(s, 0, 0f0, 999f0, 1, 0)
     return
 end
@@ -343,7 +351,6 @@ _dbg_t(d, j::Int, n::Int) = Float32[get(d, _DBG_TSTV[j][i], 0f0) for i in 1:n]
 function dbg_evtstv_g1!(s, yr::Int)
     dbg(s, "EVTSTV") || return
     c = s.control; d = c.ev_tstv; ic = dbg_icyc(s); y1 = Int(c.cycle_year[1]); iage = Int(s.plot.stand_age); sv = dbg_saved(s)
-    rptl(s, " ICYC,IAGE,IY(ICYC),IY(1),TSTV102= ", ic, iage, yr, y1, d["AGE"])
     t = _dbg_t(d, 1, 50); t[19] = t[45] = t[47] = t[36] = 0f0
     ic < 1 && (t[13] = t[15] = t[16] = t[50] = 0f0)
     rpt(s, "(' TSTV1='/10(I3,E11.3))", Iterators.flatten(enumerate(t))...)
@@ -379,9 +386,11 @@ function dbg_evtstv_g2!(s)
     dbg_rdcls2!(s, 0, 0f0, 999f0, 1, 0)                                                              # evtstv.f:562
     return
 end
+"LEVUSE is true from grinit.f on: EVTSTV runs in stands without the event monitor too."
+_dbg_evtstv_on(s) = dbg_any(s) && any(x -> dbg(s, x), ("EVTSTV", "FISHER", "RDCLS2", "RDSLTR"))
 "EVTSTV(-1) (fvs.f:369), ahead of the first cycle; the state is afterwards as it was."
 function dbg_evtstv_first!(s)
-    dbg_any(s) && any(x -> dbg(s, x), ("EVTSTV", "FISHER", "RDCLS2", "RDSLTR")) || return
+    _dbg_evtstv_on(s) || return
     c = s.control; ex = c.ev_x; p = s.plot; y = Int(c.cycle_year[1])
     keep = (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.wk2cut, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age)
     c.ev_tstv = Dict{String,Float32}(); c.ev_sumf = copy(c.ev_sumf); ex.rows = copy(ex.rows); ex.cutrecs = copy(ex.cutrecs)
@@ -422,23 +431,57 @@ function dbg_evmon_event!(s, cond, irc::Int, fired::Vector{NTuple{4,Int}}, nsche
     rpt(s, "(' IN EVMON: NOCCRD,IEN,IALNK,NGRPS=',4I5)", length(fired), ien, link, fired[end][3])
     return
 end
-"After all events of one pass (evmon.f:129-319)."
-function dbg_evmon_pass!(s, fired::Vector{NTuple{4,Int}})
+# The activity groups MAELNK(1,.) of `mae` as rows of IEVACT.
+_dbg_groups(s, mae) = (o = _mrep(s).op::OpCom; [_op_event_group(o, g[1]) + g[2] - 1 for g in mae])
+_dbg_agl(s, g::Tuple{Int,Int}) = (l = _ppe_leg(s, g).label; l === nothing ? "" : join(l, ", "))
+"The groups of the events that have more than one (ALSOTRY), evmon.f:131-187 with LBTRIM and OPSAME; `mae` = (event, group)."
+function dbg_evmon_mae!(s, n::Int, mae::Vector{Tuple{Int,Int}})
+    c = s.control
+    rpt(s, "(/' IN EVMON: NOCCRD,MAE= ',2I5)", n, length(mae))
+    isempty(mae) && return
+    list(j) = Iterators.flatten((i, j[i], mae[i][1]) for i in eachindex(mae))
+    rpt(s, "(' IN EVMON(50): MAELNK(1&2,',I3,')= ',2I5)", list(_dbg_groups(s, mae))...)
+    c.lbsets || return
+    set = join(something(c.stand_labels, String[]), ", "); j = _dbg_groups(s, mae)
+    rpt(s, "(' IN EVMON, BEFORE LBTRIM, LENSLS=',I4,' SLSET= '/T12,A/((T12,'MAELNK(1:2,',I2,')= ',2I5,' AGLSET='/,T12,A)))",
+        length(set), set, Iterators.flatten((i, j[i], mae[i][1], _dbg_agl(s, mae[i])) for i in eachindex(mae))...)
+    _ppe_lbtrim!(s, mae); isempty(mae) && return
+    rpt(s, "(' IN EVMON(70): MAELNK(1:2,',I2,')= ',2I5)", list(_dbg_groups(s, mae))...)
+    return
+end
+"One event of the list (evmon.f:246-300): its group `link` (negative: taken by the trial run of PPE), `ng` groups, `k` activities scheduled."
+function dbg_evmon_sched!(s, i::Int, ien::Int, link::Int, ng::Int, k::Int, label; skip::Bool = false)
+    c = s.control; o = _mrep(s).op::OpCom
+    rpt(s, "(' IN EVMON: IEVLST(1:3,',I3,')= ',3I4)", i, ien, link, ng)
+    skip && return
+    if link > 0 && c.lbsets
+        sl = something(c.stand_labels, String[]); set = join(sl, ", "); rpt(s, "(/' IN EVMON: LENSLS=',I5,' SLSET= ',A)", length(set), set)
+        if label !== nothing
+            rpt(s, "(' IN EVMON: IALNK=',I3,' AGLSET=',A)", link, join(label, ", "))
+            any(in(sl), label) || return
+        end
+    end
+    a = o.ievact[abs(link)]
+    rpt(s, "(/' IN EVMON: ICYC=',I3,' IY(ICYC)=',I5,' IALNK=',I5,' IEVACT(IALNK,4:5)=',2I5,' ISCHDS=',I4,' KODE=',I3)",
+        dbg_icyc(s), current_cycle_year(s), abs(link), a[3], a[4], k, k > 0 ? 0 : 1)
+    return
+end
+"""
+After all events of one pass (evmon.f:129-319) of a run without PPE. `mae` keeps the groups of earlier passes, as MAELNK does. OPSAME adds the
+labels of a group it drops to the one it keeps; here only for the text.
+"""
+function dbg_evmon_pass!(s, fired::Vector{NTuple{4,Int}}, mae::Vector{Tuple{Int,Int}})
     dbg_any(s) || return
     o = _opcom(s); (o === nothing || !dbg(s, "EVMON")) && return
     n = length(fired); rpt(s, "(/' IN EVMON: NOCCRD=',I5)", n); n == 0 && return
-    rpt(s, "(/' IN EVMON: NOCCRD,MAE= ',2I5)", n, 0); ns = 0; c = s.control
+    ns = 0
+    legs = [l for cd in s.control.conditionals for l in cd.legs]; old = [l.label for l in legs]
+    for (ien, _, ng, _) in fired; ng > 1 && append!(mae, [(ien, g) for g in 1:ng]); end
+    dbg_evmon_mae!(s, n, mae); _ppe_opsame!(s, mae, true)
     for (i, (ien, link, ng, k)) in enumerate(fired)
-        rpt(s, "(' IN EVMON: IEVLST(1:3,',I3,')= ',3I4)", i, ien, link, ng)
-        if c.stand_labels !== nothing
-            set = join(c.stand_labels, ", "); rpt(s, "(/' IN EVMON: LENSLS=',I5,' SLSET= ',A)", length(set), set)
-            g = link <= length(c.ag_groups) ? c.ag_groups[link] : nothing
-            g === nothing || rpt(s, "(' IN EVMON: IALNK=',I3,' AGLSET=',A)", link, join(g, ", "))
-        end
-        a = link > 0 ? o.ievact[link] : (0, 0, 0, 0); ns += k
-        rpt(s, "(/' IN EVMON: ICYC=',I3,' IY(ICYC)=',I5,' IALNK=',I5,' IEVACT(IALNK,4:5)=',2I5,' ISCHDS=',I4,' KODE=',I3)",
-            dbg_icyc(s), current_cycle_year(s), link, a[3], a[4], k, k > 0 ? 0 : 1)
+        dbg_evmon_sched!(s, i, ien, link, ng, k, _ppe_leg(s, (ien, 1)).label); ns += k
     end
+    for (l, x) in zip(legs, old); l.label = x; end
     rpt(s, "(/' IN EVMON: NSCHDS=',I5)", ns); empty!(fired)
     return
 end

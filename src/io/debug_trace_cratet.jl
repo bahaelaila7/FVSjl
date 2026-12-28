@@ -129,17 +129,18 @@ function dbg_cratet_heights!(s, h::Vector{Float32}, ondens)
             end
             each && for i in recs; isnan(h[i]) || _dbg_dub!(s, i, h[i], ax, bx, ondens); end
             if v isa OregonCoast || v isa Olympic                                                 # op/cratet.f:761
-                k4 = count(i -> !isnan(h[i]) && t.norm_ht[i] >= 0, recs); q = _org_knt(s, :kntoht, sp)
+                k4 = count(i -> !isnan(h[i]) && t.norm_ht[i] == 0, recs)          # K4 leaves out the broken tops; q = _org_knt(s, :kntoht, sp)
                 ip = findfirst(==(sp), _mrep(s).e[:iref]); k2 = k4 + q
-                any(i -> !isnan(h[i]), recs) && rptl(s, " ISPC,IPTR,K4,KNTOHT,KNT2= ", sp, ip, k4, q, k2)
+                rptl(s, " ISPC,IPTR,K4,KNTOHT,KNT2= ", sp, ip, k4, q, k2)
             end
             if v isa SoutheastAlaska
                 rpt(s, "('END OF HT DUBBING FOR SPECIES ',I2,'  K2= ',I4,' AX= ',F10.6,' BX= ',F10.6)", sp, count(i -> !isnan(h[i]), recs), ax, bx)
             elseif v isa SouthCentralOregon
                 rptl(s, "END OF HEIGHT DUBBING FOR SPECIES = ", sp)
             elseif two
-                rpt(s, "('HEIGHT-DIAMETER COEFFICIENTS FOR SPECIES ',I2,':  INTERCEPT=',F10.6,'  SLOPE=',F10.6,/" *
-                       "'DEFAULT COEFFICIENTS FOR THIS SPECIES',7X,':  INTERCEPT=',F10.6,'  SLOPE=',F10.6,' (9005 CRATET)')", sp, ax, bx, ht1[sp], ht2[sp])
+                b = v isa BritishColumbia ? " " : ""
+                rpt(s, "('$(b)HEIGHT-DIAMETER COEFFICIENTS FOR SPECIES ',I2,':  INTERCEPT=',F10.6,'  SLOPE=',F10.6,/" *
+                       "'$(b)DEFAULT COEFFICIENTS FOR THIS SPECIES',7X,':  INTERCEPT=',F10.6,'  SLOPE=',F10.6,' (9005 CRATET)')", sp, ax, bx, ht1[sp], ht2[sp])
             elseif v isa Klamath
                 rpt(s, "('HEIGHT-DIAMETER COEFFICIENTS FOR SPECIES ',I2,':  INTERGEPT=',F10.6,'  SLOPE=',F10.6,' (9005 CRATET)')", sp, ax, bx)
             else
@@ -197,20 +198,21 @@ function dbg_cratet_dense2!(s)
     dbg_any(s) || return
     v = s.variant; s.trees.n > 0 || return
     k0 = dbg_sec!(s, :dense)
-    _dbg_cr(s) && !(v isa CentralRockies || v isa Utah || v isa Klamath || v isa SoutheastAlaska) && rpt(s, "('CALLING DENSE, CYCLE=',I2)", 1)
+    _dbg_cr(s) && !(v isa CentralRockies || v isa Utah || v isa Klamath || v isa SoutheastAlaska) && rpt(s, v isa Union{BritishColumbia,Ontario} ? "(' CALLING DENSE, CYCLE=',I2)" : "('CALLING DENSE, CYCLE=',I2)", 1)
     dbg_dense!(s, _mr_ind(s))
     dbg_sec!(s, k0)
     return
 end
-dbg_cratet_end!(s) = _dbg_cr(s) && rpt(s, "('LEAVING SUBROUTINE CRATET  CYCLE =',I5)", 1)
+dbg_cratet_end!(s) = _dbg_cr(s) && rpt(s, s.variant isa Union{BritishColumbia,Ontario} ? "(' LEAVING SUBROUTINE CRATET  CYCLE =',I5)" : "('LEAVING SUBROUTINE CRATET  CYCLE =',I5)", 1)
 
 # {oc,op}/cratet.f:125-380: the call of ORGANON's PREPARE.
 _org_knt(s, k::Symbol, sp::Int)::Int = get(dbg_saved(s), k, _NO_KNT)[sp]
 const _NO_KNT = zeros(Int, 72)
+_dbg_imodty(s) = s.variant isa Olympic ? op_organon_version(s) : max(Int(s.control.org_imodty), 1)      # op/sitset.f:60-70, oc/grinit.f:250
 function dbg_prepare_open!(s, lorgprep::Bool)
     _dbg_cr(s) || return
     x = dbg_saved(s); x[:kntoht] = zeros(Int, 72); x[:kntocr] = zeros(Int, 72)
-    rpt(s, "(' PREPARE FROM CRATET, CYCLE=',I2,', IMODTY= ',I2,', LORGPREP= ',L7)", 1, s.plot.model_type, lorgprep)
+    rpt(s, "(' PREPARE FROM CRATET, CYCLE=',I2,', IMODTY= ',I2,', LORGPREP= ',L7)", 1, _dbg_imodty(s), lorgprep)
     return
 end
 function dbg_prepare_in!(s, nvalid::Int, nbig6::Int)
@@ -263,5 +265,55 @@ function dbg_prepare_crowns!(s)
         k[j] += _org_knt(s, :kntocr, sp)
         rptl(s, " ISPC,IPTR,KNTOCR,KNT2= ", sp, j, _org_knt(s, :kntocr, sp), k[sp])
     end
+    return
+end
+
+# ── RCON ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# HTCON, H2COF and HDGCOF of HTCONS, without HCOR2.
+function _dbg_htcons(s)::Tuple{Vector{Float32},Float32,Float32}
+    v = s.variant; n = nspecies(v); z = zeros(Float32, n); it = con_itype(s.plot); it4 = 1 <= it <= 30 ? it : 1
+    if v isa InlandEmpire
+        i = IE_HTMAPHAB[it4]; return Float32[(sp <= 12 || sp == 14 || sp == 23) ? IE_HGHC[i] + IE_HGSC[sp] : 0f0 for sp in 1:n], IE_HGH2[i], IE_HGLDD[i]
+    elseif v isa Kootenai
+        i = KT_HTMAPHAB[it4]; return KT_HGHC[i] .+ KT_HGSC[1:n], KT_HGH2[i], KT_HGLDD[i]
+    elseif v isa EasternMontana
+        i = _EM_HT_MAPHAB[it4]; z[5] = _EM_HGHC[i] - 0.5478f0; return z, _EM_HGH2[i], _EM_HGLDD[i]
+    elseif v isa CentralIdaho
+        it = ci_itype(s.plot, s.plot.rcon_itype3); 1 <= it <= 30 || (it = 1)
+        return Float32[(11 <= sp <= 17 || sp == 19) ? 0f0 : CI_HGHC[it] + CI_HGSC[sp] for sp in 1:n], CI_HGH2[it], CI_HGLDD[it]
+    elseif v isa WestSierra
+        return s.calib.htg_cor[1:n], 0f0, 0f0
+    elseif v isa BritishColumbia && bc_lv2atv(bc_stand_zone(s)[1])
+        i = BC_HTG_MAPHAB[bc_v2_bec!(s).bc_itype]; return BC_HGHC[i] .+ BC_HGSC[1:n], BC_HGH2[i], BC_HGLDD[i]
+    end
+    return z, 0f0, 0f0
+end
+"RHCON of REGCON and CRCON of CRCONS."
+function _dbg_regcon_crcon(s)
+    v = s.variant; n = nspecies(v); c = s.control; it = con_itype(s.plot); it4 = 1 <= it <= 30 ? it : 1; z = zeros(Float32, n)
+    v isa InlandEmpire && return ie_regcons!(s), Float32[ie_crcon(it4, sp) for sp in 1:n]
+    v isa Kootenai && return kt_regcons!(s), Float32[KT_CRHAB[sp, clamp(Int(KT_CR_MAPHAB[it4, sp]), 1, 14)] for sp in 1:n]
+    if v isa EasternMontana
+        z[5] = EM_CRHAB[clamp(EM_CR_MAPHAB[it4], 1, 14)]; return em_regcons!(s), z
+    elseif v isa BritishColumbia
+        bc_lv2atv(bc_stand_zone(s)[1]) || return bc_regcons!(s)[2], bc_crcons!(s)[1]
+        b = bc_v2_bec!(s).bc_itype; r = bc_v2_regch(s.plot.aspect, s.plot.slope)
+        return Float32[bc_v2_rhcon_sei(s, sp, r) for sp in 1:n], Float32[BC_CR_CRHAB[sp][BC_CROWN_MAPHAB[sp][b]] for sp in 1:n]
+    end
+    return Float32[c.regh_cor2_on && c.regh_cor2[sp] > 0f0 ? c.regh_cor2[sp] : 1f0 for sp in 1:n], z
+end
+"RCON (ie/rcon.f:44-54, linked by all variants but EM; em/rcon.f:67-77): the constants after DGCONS, HTCONS, REGCON, MORCON and CRCONS."
+function dbg_rcon!(s)
+    dbg(s, "RCON") || return
+    n = nspecies(s.variant); c = s.control; h, h2, hd = _dbg_htcons(s); r, cr = _dbg_regcon_crcon(s)
+    # canada/on/htgf.f, ws/htgf.f and version 3 of canada/bc/htgf.f do not add HCOR2
+    s.variant isa Union{Ontario,WestSierra} || (s.variant isa BritishColumbia && h2 == 0f0) || for sp in 1:n
+        c.htg_cor2_on && c.htg_cor2[sp] > 0f0 && (h[sp] += flog(c.htg_cor2[sp]))
+    end
+    rpt(s, "(/,' DEBUG TABLE SHOWING VALUES OF MODEL CONSTANTS BY SPECIES')")
+    for (k, x) in (("DGCON", s.calib.dg_const), ("ATTEN", s.calib.atten), ("HTCON", h), ("RHCON", r), ("CRCON", cr))
+        rpt(s, "(1X,A,4X,((T11,11F10.4)))", k, view(x, 1:n)...)
+    end
+    rpt(s, "(/' H2COF=',F10.4,',  HDGCOF=',F10.4)", h2, hd)
     return
 end
