@@ -433,3 +433,6 @@ oc_few oc report/keys/oc_few.key stands.db tiered/oc/stands.db
 ie_fert ie report/keys/ie_fert.key
 ie_pilefire ie report/keys/ie_pilefire.key stands.db tiered/ie/stands.db
 ie_firecalc2 ie report/keys/ie_firecalc2.key stands.db tiered/ie/stands.db
+bc_essf bc report/keys/bc_essf.key bc_essf.db report/bc_essf.db
+bm_fixrank bm report/keys/bm_fixrank.key stands.db tiered/bm/stands.db
+ec_fixrank ec report/keys/ec_fixrank.key stands.db tiered/ec/stands.db
