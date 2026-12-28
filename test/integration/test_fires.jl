@@ -7,6 +7,8 @@
 #   ls_three        suckers written to slots an ESCPRS vacated keep its HT2TD (Ht2TDCF / Ht2TDBF)
 #   sn_moist25      1000-hour moisture 25 %: a fuel model with weight 1E-7 is reported and decides FLAG(1); _severe: the same in the severe potential fire, which does not list it
 #   so_nocarry, so_activity  EXPOSR of the last FMPOFL in SO, natural and activity fuels (without a POTFIRE request)
+#   so_yardloss  the crowns of trees a first-cycle thin leaves standing (YARDLOSS): before the first FMCBA they add no debris in SO
+#   ie_pbscor    a fire whose scorch height is below SNAGPBN field 5 does not set BURNYR: no fast fall of old snags
 #   sn_pile, wc_pile, wc_pile_nocarry  FVS_Consumption and FVS_Carbon: the PILEBURN of the year is added to the fire (one that carries, one that does not)
 #   ie_fuelmodl_bad, _norec  unreadable supplemental record / the next keyword in its place: FVS04, the card is dropped
 #   ie_fuelmodl_order  weights not in descending order, date 1.7
@@ -42,7 +44,7 @@ for l in eachline(joinpath(_FRT_DIR, "tables.sha256"))
 end
 
 @testset "successive fires, PILEBURN + SIMFIRE, fuel model records vs FVS<v>_up" begin
-    @test length(_FRT_CASES) == 25
+    @test length(_FRT_CASES) == 27
     d = mktempdir()
     for c in _FRT_CASES
         vc = split(c, '_')[1]; stands = "$(vc)_stands.db"

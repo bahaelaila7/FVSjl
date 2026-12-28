@@ -213,6 +213,7 @@ kwgap~readcorh~wc_readcorh wc kwgap/readcorh/wc_readcorh.key
 kwgap~regmult~cr_regdmult cr kwgap/regmult/cr_regdmult.key
 kwgap~regmult~oc_reghmult oc kwgap/regmult/oc_reghmult.key
 kwgap~spcodes~nc_spcodes nc kwgap/spcodes/nc_spcodes.key
+keys~nc_spcodes2 nc report/keys/nc_spcodes2.key
 kwmethods~bc_stats bc kwmethods/bc_stats.key.in
 kwmethods~cr_tcond cr kwmethods/cr_tcond.key.in
 kwmethods~ie_cas2 ie kwmethods/ie_cas2.key.in
@@ -359,6 +360,8 @@ west_tail4~bc_v2blank bc west_tail4/bc_v2blank.key stands.db west_tail4/bc_v2bla
 fiavbc~ie_tk ie fiavbc/ie_tk.key.in
 fmcmpr~sn~sn_dbfuel_finit_fire1 sn fmcmpr/sn/sn_dbfuel_finit_fire1.key
 keys~ie_nocalib ie report/keys/ie_nocalib.key
+keys~ec_nocalib ec report/keys/ec_nocalib.key
+keys~ie_stopcard ie report/keys/ie_stopcard.key
 keys~ie_htcal ie report/keys/ie_htcal.key
 keys~sn_nocalib sn report/keys/sn_nocalib.key
 keys~sn_htcal sn report/keys/sn_htcal.key
@@ -366,6 +369,7 @@ keys~cs_nocalib cs report/keys/cs_nocalib.key
 keys~cs_htcal cs report/keys/cs_htcal.key
 keys~ls_rootcarbon ls report/keys/ls_rootcarbon.key
 keys~bc_db_zones bc report/keys/bc_db_zones.key stands.db report/bc_zones.db
+keys~bc_db_zones2 bc report/keys/bc_db_zones2.key stands.db report/bc_zones.db
 keys~bc_zones bc report/keys/bc_zones.key stands.db report/bc_zones.db
 keys~on_kw_ms2 on report/keys/on_kw_ms2.key stands.db kwcov_on/on/stands.db
 keys~on_kw_ms3 on report/keys/on_kw_ms3.key stands.db kwcov_on/on/stands.db
@@ -383,14 +387,17 @@ keys~ie_dgnote ie report/keys/ie_dgnote.key
 keys~bc_dgnote bc report/keys/bc_dgnote.key
 keys~cs_slot_first cs report/keys/cs_slot_first.key
 keys~cs_slot_pair cs report/keys/cs_slot_pair.key
+keys~cs_slot_bare cs report/keys/cs_slot_bare.key
 repaired~ie_treedata2 ie report/keys/ie_treedata2.key
 keys~ie_plant99 ie report/keys/ie_plant99.key
+keys~ie_plant99n ie report/keys/ie_plant99n.key
 keys~ak_plant99 ak report/keys/ak_plant99.key
 keys~cs_plant99 cs report/keys/cs_plant99.key
 keys~em_natural em report/keys/em_natural.key
 keys~bc_plant99 bc report/keys/bc_plant99.key stands.db tiered/bc/stands.db
 keys~on_plant99 on report/keys/on_plant99.key stands.db kwcov_on/on/stands.db
 keys~ie_plant_order ie report/keys/ie_plant_order.key
+keys~ie_plant_ordern ie report/keys/ie_plant_ordern.key
 keys~ak_plant_order ak report/keys/ak_plant_order.key
 keys~ie_delotab1 ie report/keys/ie_delotab1.key stands.db tiered/ie/stands.db
 keys~ie_delotab2 ie report/keys/ie_delotab2.key stands.db tiered/ie/stands.db
@@ -411,3 +418,6 @@ keys~ie_rseed ie report/keys/ie_rseed.key zz.tre rdin_kw/base.tre
 keys~sn_econ_pl sn report/keys/sn_econ_pl.key zz.tre econ_logs/sn06.tre
 keys~sn_econ_pl_nt1 sn report/keys/sn_econ_pl_nt1.key zz.tre econ_logs/sn06.tre
 keys~sn_econ_pl_nt2 sn report/keys/sn_econ_pl_nt2.key zz.tre econ_logs/sn06.tre
+keys~ie_sym1 ie kwmethods/ie_sym1.key.in
+keys~ie_sym2 ie kwmethods/ie_sym2.key.in
+keys~ie_sym3 ie kwmethods/ie_sym3.key.in

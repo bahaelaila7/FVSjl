@@ -12,7 +12,7 @@ const _WR_RE = Regex(get(ENV, "WHOLE_RUNS", "."))
 
 @testset "whole runs vs FVS{v}_up" begin
     cases = sort([f[1:end-7] for f in readdir(_WR_DIR) if endswith(f, ".key.in")])
-    @test length(cases) == 36
+    @test length(cases) == 40
     for c in cases
         occursin(_WR_RE, c) || continue
         v = c[1:2]; run = mktempdir()

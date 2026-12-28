@@ -28,7 +28,7 @@ fix; it is not certification evidence, because the code has changed since.
 
 1. **Code items** (107, done): 77 items had been collected up to 2026-12-27. On that day the project owner added the main text report
    (`.out`) to the scope, because it shows how the processes ran: calibration factors, the activity log, distributions, sample
-   trees, fire and regeneration tables. Its sixteen items are ported and compared on 394 cases (`test/integration/test_report.jl`).
+   trees, fire and regeneration tables. Its sixteen items are ported and compared on 423 cases (`test/integration/test_report.jl`).
    Also added by the project owner on that day, and now in the code:
    1. the text files of the blister rust model
    2. complete landscape runs (PPE)

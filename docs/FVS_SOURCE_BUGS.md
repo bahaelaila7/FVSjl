@@ -2486,6 +2486,8 @@ about 0.01.
 CWEQ is a local variable without an initial value, and `SELECT CASE (NSP(ISPC,1)(1:2))` has no default. For a species number without a code (CS 14, 68, 78; LS 44;
 NE 71; only a numeric species field on a PLANT or NATURAL card can choose one) the routine uses the equation of its previous call. In the CCF loop that is the
 species before in the species order; the first tree of the crown width loop has none and gets the minimum width of 0.5 ft.
+The DENSE after the growth routines (gradd.f:192), whose point CCF sets the crowns of new trees, has no equation either when such a slot comes first:
+its trees add nothing there (case keys~cs_slot_bare).
 
 **Divergence from stock FVS:** none for the builds compared; the result depends on the compiler.
 

@@ -9,6 +9,7 @@
 #                    the rust-index adjustment from canker data, activities while the stand has no host yet
 #   *_plnt *_cmpr    planted hosts (BRESTB), COMPRESS (BRCMPR)   *_multi  three stands: BRSEED persists, a stand without BRUST
 #   *_ffe* *_fire *_fsnt   FFE: snags of the canker kills, dead crown of top-killed trees, a fire's negative crown ratios
+#   ie_tint5         5-year cycles and FERTILIZ: cankers grow with the DG of the cycle, after both
 # Goldens: test/fixtures/brust/make_goldens.py, 2026-12-27.
 
 using Test, FVSjl, SQLite, SHA
@@ -39,7 +40,7 @@ for l in eachline(joinpath(_BRT_DIR, "tables.sha256"))
 end
 
 @testset "BRUST vs the wpbr-linked strict oracle" begin
-    @test length(_BRT_CASES) == 49
+    @test length(_BRT_CASES) == 50
     d = mktempdir()
     for f in readdir(_BRT_DIR)
         (endswith(f, ".db") || endswith(f, ".can")) && cp(joinpath(_BRT_DIR, f), joinpath(d, f))

@@ -120,7 +120,7 @@ The species whose equation ls|sn|cs/cwcalc.f evaluates for `sp`. Its SELECT CASE
 initialized, so an empty species slot (CS 14/68/78, LS 44, NE 71; only a numeric species field reaches it) keeps the equation of
 the call before: in DENSE's species-major CCF loop that of the nearest lower real species with live records. A slot below every real
 species gets what the memory still holds: the end of the DENSE before (the highest real species), or no equation (CW 0) when the
-regeneration model ran in between (measured, CS pairs of planted slots; docs/FVS_SOURCE_BUGS.md).
+regeneration model ran in between, and in the DENSE after the growth routines (gradd.f:192) (measured, CS pairs of planted slots; docs/FVS_SOURCE_BUGS.md).
 """
 @inline function _cwcalc_species(s::StandState, sp::Integer)::Int
     _blank_slot(s, sp) || return Int(sp)

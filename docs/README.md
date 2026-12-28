@@ -29,6 +29,7 @@ Start with the [project README](../README.md) for what FVSjl is and how to insta
 | [PORTING.md](PORTING.md) | how a Fortran routine becomes Julia code |
 | [Tiered suite](../test/harness/tiered/README.md) | the cell-by-cell comparison with live FVS |
 | [COVERAGE_MATRIX.md](COVERAGE_MATRIX.md) | which keywords have a test against live FVS |
+| [TEST_MAP.md](TEST_MAP.md) | which test protects which behaviour and which database table |
 
 ## Differences from FVS and faults in FVS
 

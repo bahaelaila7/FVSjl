@@ -885,7 +885,7 @@ end
 # to match FVS's SQL_F_INTEGER binds; the DMR/DMI means are stored double.
 const _FVS_DM_STNDSUM_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_DM_Stnd_Sum(
-  CaseID char(36) not null, StandID char(26) not null, Year int null, Age int null,
+  CaseID text not null, StandID text not null, Year int null, Age int null,
   Stnd_TPA int null, Stnd_BA int null, Stnd_Vol int null,
   Inf_TPA int null, Inf_BA int null, Inf_Vol int null,
   Mort_TPA int null, Mort_BA int null, Mort_Vol int null,
@@ -900,7 +900,7 @@ CREATE TABLE IF NOT EXISTS FVS_DM_Spp_Sum(
 
 const _FVS_DM_SZSUM_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_DM_Sz_Sum(
-  CaseID char(36) not null, StandID char(26) not null, Year int null, Type text null,
+  CaseID text not null, StandID text not null, Year int null, Type text null,
   "0-3in" real null, "3-5in" real null, "5-7in" real null, "7-9in" real null, "9-11in" real null,
   "11-13in" real null, "13-15in" real null, "15-17in" real null, "17-19in" real null, "gt19in" real null)"""
 
@@ -1058,7 +1058,7 @@ end
 
 # FVS_BM_Tree schema (dbs/dbsbmtree.f) — WWPB TREEOUT per-size-class detail: 5 groups × 10 classes
 # (TPA_SC, HOST, TKLD, SPCL, SAN). SAN = sanitation removal (0 absent a harvest keyword).
-_bm_cols(prefix) = join(("$(prefix)$(i) real null" for i in 1:WWPB_NSCL), ", ")
+_bm_cols(prefix) = replace(join(("$(prefix)$(i) real null" for i in 1:WWPB_NSCL), ", "), "_SC10 " => "_10 ")      # the tenth class is TPA_10, TV_10, HV_10, VK_10
 const _FVS_BM_TREE_CREATE = string("CREATE TABLE IF NOT EXISTS FVS_BM_Tree(",
     "CaseID text not null, StandID text null, Year Int null, ",
     _bm_cols("TPA_SC"), ", ", _bm_cols("HOST"), ", ", _bm_cols("TKLD"), ", ",
@@ -1171,7 +1171,7 @@ end
 # FVS_RD_Sum schema (dbs/dbsrd.f DBSRD1) — WRD root-disease area summary (metric, per disease type).
 const _FVS_RD_SUM_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_RD_Sum(
-  CaseID text not null, StandID text null, Year Int null, Age Int null, RD_Type text null,
+  CaseID text not null, StandID text null, Year Int null, Age Int null, RD_Type char(1) null,
   Num_Centers Int null, RD_Area real null, Spread_Ft_per_Year real null, Stumps_per_Acre real null,
   Stumps_BA real null, Mort_TPA real null, Mort_CuFt real null, UnInf_TPA real null, Inf_TPA real null,
   Ave_Pct_Root_Inf real null, Live_Merch_CuFt real null, Live_BA real null,
@@ -1266,7 +1266,7 @@ end
 # DBH at 10/30/50/70/90/100 percentile points for killed + live(in-patch) trees, per-species TPA.
 const _FVS_RD_DET_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_RD_Det(
-  CaseID text not null, StandID text null, Year Int null, RD_Type text null, RD_Area real null,
+  CaseID text not null, StandID text null, Year Int null, RD_Type char(1) null, RD_Area real null,
   SpeciesFVS text null, SpeciesPLANTS text null, SpeciesFIA text null,
   Mort_10Pctile_DBH real null, Mort_30Pctile_DBH real null, Mort_50Pctile_DBH real null,
   Mort_70Pctile_DBH real null, Mort_90Pctile_DBH real null, Mort_100Pctile_DBH real null,
