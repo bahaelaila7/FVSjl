@@ -1640,7 +1640,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
     rd.iroot = Int32(1)                     # rdin.f: entry sets IROOT=1
 
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = "RDIN")
         blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name)
@@ -5470,6 +5470,7 @@ order). Gated: only the non-tripled, non-fire turnkey path calls this.
 """
 function rd_end_apply!(rd::RootDiseaseState, s::StandState, old_tpa::Vector{Float32};
                        wk2_in::Union{Nothing,Vector{Float32}} = nothing)
+    dbg_sec!(s, :rdtreg)
     d = rd.driver::RDDriver; t = s.trees; n = t.n
     minrr = Int(rd.minrr); maxrr = Int(rd.maxrr); istep = Int(rd.istep)
     tparea = 0.0f0

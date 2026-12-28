@@ -160,23 +160,9 @@ function _rd_mute(f, rd)
 end
 
 # The parts of RDTREG that jl runs apart (RDCNTL before the mortality is booked, RDEND with it, RDRDEL and RDGROW before UPDATE) are one
-# call in FVS, after FMMAIN (gradd.f:131): the text is held and written together, between RDTREG's own first and last line.
-function _tr_rd_hold(f, s)
-    m = _mrep(s); (m === nothing || !dbg_any(s)) && return f()
-    out = m.out; m.out = IOBuffer()
-    try
-        return f()
-    finally
-        txt = String(take!(m.out)); m.out = out
-        isempty(txt) || (m.e[:tr_rdtreg] = get(m.e, :tr_rdtreg, "") * txt)
-    end
-end
-function _tr_rdtreg(s, enter::Bool)
-    m = _mrep(s); m === nothing && return
-    dbg(s, "RDTREG") && _tr_rd_hold(() -> rptl(s, enter ? "ENTER RDTREG" : "EXIT RDTREG"), s)
-    enter || (haskey(m.e, :tr_rdtreg) && print(m.out, pop!(m.e, :tr_rdtreg)::String))
-    return
-end
+# call in FVS, after FMMAIN (gradd.f:131): they share a step of the cycle, between RDTREG's own first and last line.
+_tr_rd_hold(f, s) = tr_sec(f, s, :rdtreg)
+_tr_rdtreg(s, enter::Bool) = dbg(s, "RDTREG") ? tr_sec(() -> rptl(s, enter ? "ENTER RDTREG" : "EXIT RDTREG"), s, :rdtreg) : nothing
 
 # RDSETP's RDINOC(.TRUE.) (rdsetp.f:480): on the stumps of the inventory, which jl puts into the driver after RDSETP
 function _tr_rdinoc(rd, n::Int, licall::Bool)

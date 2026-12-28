@@ -413,6 +413,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         s.variant isa Union{SoutheastAlaska,Klamath} && (_mrep(s).e[:jocalb] = kr.jocalb)
         prev === nothing || for u in (:joregt, :josum1); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM: no stand resets them
         kr.rep_state = s; kr.heading_done = false
+        dbg_new_stand!(s, kr)
     end
     rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
@@ -432,7 +433,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
         if isempty(s.control.error_msgs)
-            rpt_on(s) && (r.tail = take!(_mrep(s).out))
+            rpt_on(s) && (r.tail = mr_take!(s))
             return nothing
         end
         # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's

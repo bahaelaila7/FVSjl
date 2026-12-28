@@ -17,13 +17,14 @@ trl(s, list...) = (print(_tr_out(s), list_directed(list...)); nothing)
 # A copy of the stand with its own report store; the text of the report stays with the original.
 function _tr_copy(s::StandState)
     x = s.control.ev_x; m = _mrep(s); ppe = x.ppe; sv = s.svs; out = m.out
-    x.mrep = nothing; x.ppe = nothing; s.svs = nothing; m.out = IOBuffer()
+    sec = m.sec                                                          # a replay has Fortran's order: no steps (`dbg_sec!`)
+    x.mrep = nothing; x.ppe = nothing; s.svs = nothing; m.out = IOBuffer(); m.sec = nothing
     try
         c = deepcopy(s); mc = deepcopy(m)
         c.control.ev_x.mrep = mc
         return c
     finally
-        x.mrep = m; x.ppe = ppe; s.svs = sv; m.out = out
+        x.mrep = m; x.ppe = ppe; s.svs = sv; m.out = out; m.sec = sec
     end
 end
 
@@ -55,26 +56,30 @@ function tr_mute(f, s, q::Bool = true)
         _mrep(s).e[:trace] = io
     end
 end
-# Run `f` with the report text it writes held back until `tr_unhold!`, or dropped when the replay has written it (`drop`).
-function tr_hold(f, s, drop::Bool = false)
-    m = _mrep(s); (m === nothing || !dbg_any(s)) && return f()
-    out = m.out; m.out = IOBuffer()
+# Run `f` with its text in step `k` of the cycle (`dbg_sec!`), then go back to the step before.
+function tr_sec(f, s, k::Symbol)
+    (dbg_any(s) && _mrep(s).sec !== nothing) || return f()
+    k0 = dbg_sec!(s, k)
     try
         return f()
     finally
-        txt = String(take!(m.out)); m.out = out
-        drop || isempty(txt) || (m.e[:tr_hold] = get(m.e, :tr_hold, "") * txt)
+        dbg_sec!(s, k0)
     end
 end
-function tr_unhold!(s)
-    m = _mrep(s); (m === nothing || !haskey(m.e, :tr_hold)) && return
-    print(m.out, pop!(m.e, :tr_hold)::String)
-    return
+# Run `f` without the text it writes when the replay has written it (`drop`).
+function tr_hold(f, s, drop::Bool = false)
+    (drop && dbg_any(s)) || return f()
+    m = _mrep(s); out = m.out; sec = m.sec; m.out = IOBuffer(); m.sec = nothing
+    try
+        return f()
+    finally
+        m.out = out; m.sec = sec
+    end
 end
 # Text that FVS writes later than the replay makes it: kept, and written by `tr_release!`.
 tr_keep!(s, txt::String) = (isempty(txt) || (_mrep(s).e[:tr_later] = get(_mrep(s).e, :tr_later, "") * txt); nothing)
 function tr_release!(s)
     m = _mrep(s); (m === nothing || !haskey(m.e, :tr_later)) && return
-    print(m.out, pop!(m.e, :tr_later)::String)
+    tr_sec(() -> print(m.out, pop!(m.e, :tr_later)::String), s, :fmmain)
     return
 end

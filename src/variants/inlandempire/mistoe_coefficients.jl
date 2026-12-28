@@ -976,6 +976,7 @@ variants: infects a proportion of a targeted species' TPA by setting DMR (0-tree
 shortest→tallest). No-op when no card is due (⇒ byte-identical, RNG-safe).
 """
 function dm_misinf!(s::StandState)
+    dbg_sec!(s, :mistoe)
     isempty(s.control.mistpinf) && return s
     is_cr = s.variant isa CentralRockies
     (is_cr || _base_mistoe_on(s) || _bc_newsi(s)) || return s     # canada/newmist/mistoe.f:547 MISINF also under NEWSI

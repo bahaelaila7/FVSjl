@@ -427,7 +427,7 @@ function tr_fmmain!(s::StandState, stash, fint::Float32)
         first = _tr_fmmain(c, fint, ini)
         jsv == 0 && dbg(c, "FMSVSYNC") && trf(c, "(' IN FMSVSYNC, JSVOUT=',I4)", 0)
     end
-    print(_mrep(s).out, first); tr_keep!(s, rest)
+    tr_sec(() -> print(_mrep(s).out, first), s, :fmmain); tr_keep!(s, rest)
     return true
 end
 function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
@@ -665,8 +665,8 @@ end
 function _tr_fmkill_head(s)
     rpt(s, "(' ENTERING FMKILL CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), _tr_lfmon(s))
 end
-function _tr_fmkill1(s, prob, wk2, firkil, fmicr)
-    dbg(s, "FMKILL") || return
+_tr_fmkill1(s, x...) = dbg(s, "FMKILL") ? tr_sec(() -> _tr_fmkill1!(s, x...), s, :fmkill1) : nothing
+function _tr_fmkill1!(s, prob, wk2, firkil, fmicr)
     t = s.trees; _tr_fmkill_head(s)
     for i in 1:min(t.n, length(prob))
         icr = Int(t.crown_pct[i]); fk = i <= length(firkil) ? firkil[i] : 0f0; fm = i <= length(fmicr) ? Int(fmicr[i]) : icr
@@ -675,11 +675,10 @@ function _tr_fmkill1(s, prob, wk2, firkil, fmicr)
     end
     return
 end
-# The booking of the period's snags with the text of FMKILL(1) (not in a fire cycle: it has gone before) and FMKILL(2). In MORTS'
-# place it waits with FMMAIN's.
+# The booking of the period's snags with the text of FMKILL(1) (not in a fire cycle: it has gone before) and FMKILL(2).
 function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
     m = _mrep(s); inm = pop!(m.e, :tr_morts, false)::Bool; t = s.trees
-    run() = begin
+    return tr_sec(s, :fmkill2) do
         prob = firkil === nothing && !inm ? get(m.e, :tr_prob, t.tpa) : inm ? t.tpa : get(m.e, :tr_prob, t.tpa)
         firkil === nothing && _tr_fmkill1(s, prob, basis, Float32[], Int32[])
         d = dbg(s, "FMKILL")
@@ -698,13 +697,12 @@ function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
             _book_mortality_snags!(s, basis, n, firkil, yr, yrdead)
         end
     end
-    return inm ? tr_hold(run, s) : run()
 end
 # a stand without the fire model: FMKILL writes its two heads only
 function _tr_fmkill_idle(s)
     m = _mrep(s); m === nothing && return
     delete!(m.e, :tr_morts)
     (_tr_lfmon(s) || !dbg(s, "FMKILL")) && return
-    tr_hold(() -> (_tr_fmkill_head(s); _tr_fmkill_head(s)), s)
+    for k in (:fmkill1, :fmkill2); tr_sec(() -> _tr_fmkill_head(s), s, k); end
     return
 end
