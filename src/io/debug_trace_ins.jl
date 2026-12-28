@@ -70,3 +70,81 @@ function _tr_bwedef(s, w, yr::Int)
     e[:bwe_todo] = (it, nt); rptl(s, "EXIT BWEDEF: ICYC=", icyc)
     return
 end
+
+# --- wpbr/ --------------------------------------------------------------------------------------------------------------------------------
+# BRIN's own text (brin.f:104, :500-505, :1354) is not written: FORMAT 10 has 7 numbers for the 12 of ARRAY, so FVS stops at that WRITE.
+
+_tr_br_in(s, r::String) = rpt(s, "('Entering subroutine $r: cycle = ',I2)", dbg_icyc(s))
+_tr_br_out(s, r::String) = rpt(s, "('Leaving subroutine $r: cycle = ',I2)", dbg_icyc(s))
+
+# BRSETP and BRPR run after DISPLY and MISPRT (fvs.f:361, :418): their text waits for `tr_br_release!`.
+function _tr_br_late(f, s)
+    m = _mrep(s); out = m.out; m.out = IOBuffer()
+    try
+        return f()
+    finally
+        x = String(take!(m.out)); m.out = out; isempty(x) || (m.e[:tr_br] = get(m.e, :tr_br, "")::String * x)
+    end
+end
+tr_br_release!(s) = (m = _mrep(s); haskey(m.e, :tr_br) && print(m.out, pop!(m.e, :tr_br)::String); nothing)
+
+# IBRTID of record `i`: BRCANK's id where the canker data went, 0 for the trees without (BRINIT), the tree's own for the planted (BRESTB).
+function _tr_ibrtid(s, i::Int)::Int
+    w = s.wpbr; r = i <= length(w.slots) ? w.slots[i] : nothing
+    return r === nothing || (w.incan == 0 && s.trees.birth_age[i] == 0f0) ? 0 : i <= w.incan ? Int(w.cankid[i]) : 0
+end
+
+# brcsta.f:105-117, :297: the cankers as BRCSTA leaves them; the trees are those of species 1, once for each host species (sic).
+function _tr_brcsta(s, w, prht::Float32, exht::Float32)
+    t = s.trees; a = [i for i in 1:t.n if t.species[i] == 1]; sort!(a; by = i -> t.sort_key[i])
+    for sp in eachindex(w.brspm)
+        w.brspm[sp] == 0 && continue
+        rptl(s, " IN BRCSTA: PROCESSING SPECIES: ", sp)
+        for i in a
+            r = i <= length(w.slots) ? w.slots[i] : nothing; r === nothing && continue
+            ph = min(_wf(_wf(w.htprpr * t.height[i]) * 30.48f0), prht)
+            for l in 1:Int(r.ilcan)
+                st = wpbr_canker_status(r.dout[l], r.dup[l], r.girdl[l], _wf(t.dbh[i] * 2.54f0); exht = exht, htmin = w.htmin, exdmin = w.exdmin,
+                                        girmax = w.girmax, girmrt = w.girmrt, htbcr = r.brhtbc, phtst = ph, outnld = w.outnld, outdst = w.outdst)
+                rptl(s, " IN BRCSTA: TREE:", i, " CANKER:", l, "UP,OUT,GIRD,STAT:", r.dup[l], r.dout[l], r.girdl[l], st)
+            end
+        end
+    end
+    return
+end
+
+# brstat.f:239-267, for host species `b`; the table is written for every host species of the variant, with trees or not.
+function _tr_brstat(s, w, b::Int, th, tr, ln, nt, nl, ec)
+    h = w.tbrhmr[b]; x = (0f0, 0f0, 0f0, 0f0, 0f0)
+    th[b] > 0f0 && (x = (min((tr[b] + h) / (th[b] + h), 0.999f0), (ln[b] + h) / (th[b] + h), nt[b] / th[b], nl[b] / th[b], ec[b] / th[b]))
+    rpt(s, "('IN BRSTAT: BRSPC=',A4,' THPROB=',F7.2,' TBRHMR=',F7.2,' PITCA=',F5.3,' PILCA=',F5.3,' AVTCPT=',F7.3,' AVLCPT=',F5.3,' AVECPT=',F5.3)",
+        rpad(w.brspc[b], 4), th[b], h, x...)
+    return
+end
+function _tr_brstat_end(s, w, th, tr, ln, nt, nl, ec)
+    two = any(==(2), w.brspm)
+    s.trees.n > 0 && (two && !any(i -> w.brspm[s.trees.species[i]] == 2, 1:s.trees.n) && _tr_brstat(s, w, 1, th, tr, ln, nt, nl, ec);
+                      _tr_brstat(s, w, two ? 2 : 1, th, tr, ln, nt, nl, ec))
+    _tr_br_out(s, "BRSTAT")
+    return
+end
+
+# brecan.f:67-80
+function _tr_brecan(s, w, r, i::Int, b::Int, hite::Float32, sstar::Float32, sstht::Float32, prop::Float32, pimx::Float32, prob::Float32)
+    rpt(s, "('Entering subroutine BRECAN: cycle = ',I2,/,'IBRN=',I4,' ISP=',I2,' HITE=',F10.7,' RI=',F10.7,' SSTAR=',F10.4,' SSTHT=',F10.7,' PROP=',F10.7," *
+        "' PIMX=',F10.7,' IBRSTAT=',I2,' ILCAN=',I2,' ITCAN=',I3)", dbg_icyc(s), i, s.trees.species[i], hite, r.ri, sstar, sstht, prop, pimx, r.ibrstat,
+        r.ilcan, r.itcan)
+    rptl(s, "I3=", b, " PROB=", prob, " PITCA=", w.pitca[b], " TRETN=", w.tretn[b], " THPROB=", w.thprob[b])
+    return
+end
+
+# i4psrt.f:52-57, :149-155 on unit 16; before the sort INDXBR is IND1, which is 0 in the first stand of a run.
+function _tr_i4psrt(s, a::Vector{Int32})
+    n = length(a); ix = _i4psrt(a)
+    rptl(s, " ENTER I4PSRT:  N=", n, " LSEQ=", true); rptl(s, "    BEFORE SORTING")
+    for i in 1:n; rptl(s, "           INDXBR=", 0, "    A=", a[i]); end
+    rptl(s, "    AFTER  SORTING")
+    for i in 1:n; rptl(s, "           INDXBR=", ix[i], "    A=", a[i]); end
+    rptl(s, " EXIT I4PSRT")
+    return
+end

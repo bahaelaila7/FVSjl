@@ -79,7 +79,7 @@ function _tr_svcdbh(s, sv, prob, remov, ist::Int)
     rptl(s, "TPPP=", tpp, "ICNT=", ic, " D=", tpp - Float32(ic), "TCDBH=", tcd, "TCDBHO=", tob, "TDIF=", tdi)
 end
 # svstart.f:82-92 and :140; CWD is FMCBA's in a run with the fire model
-function _tr_svstart(s, sv, cwd)
+function _tr_svstart(s, cwd)
     dbg(s, "SVSTART", 0) || return
     rpt(s, "(' ','IN SVSTART, ICYC=',I2,':', / ,' ',T5,'CWD ARRAY (UNPILED ONLY):')", 0)
     for ih in 1:2, id in 1:4
