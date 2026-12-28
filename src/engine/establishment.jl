@@ -2134,7 +2134,7 @@ function estab_plants_done!(s::StandState; ncan::Int = 0)
     due = Tuple{Int,Int}[]
     for (i, a) in enumerate(s.control.schedule)
         (a.icflag == Int32(430) || a.icflag == Int32(431)) || continue
-        d = _prep_date(s, a); opcycl_hit(s.control, d, y1, y2) || continue
+        d = _prep_date(s, a); opcycl_hit(d, y1, y2, Int(s.control.cycle) + 1) || continue
         ncan == 0 && haskey(st, i) && continue
         (a.params[2] <= 0.001f0 || a.params[3] <= 0.001f0) ? (st[i] = Int32(-1)) : push!(due, (d, i))
     end

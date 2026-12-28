@@ -193,7 +193,7 @@ direct access files is therefore not needed. "Not needed" in the tables always m
 | putstd, getstd, ppeput | whole stand to and from the file | not needed: one state per stand is in memory | - |
 | bfread bfwrit chread chwrit ifread ifwrit lfread lfwrit | buffers | not needed: one state per stand is in memory | - |
 | stash dstash chstsh chdsth chget chput | buffers | not needed: one state per stand is in memory | - |
-| ecnget ecnput | economics | not needed: one state per stand is in memory | - |
+| ecnget ecnput | economics | one state per stand is in memory; FVS keeps only the cards by stand, see below | test_ppe_landscape_runs: s18 |
 | varget varput (variants) | variant data | not needed: one state per stand is in memory | - |
 | ritcol, ppeopn | files | not needed: one state per stand is in memory | - |
 
@@ -230,8 +230,9 @@ part made before them, whose list was longer. They find their activities one or 
 early, not at all, or (PLANT, NATURAL) twice. This changes their growth. It lasts until something new is scheduled in that stand. The program does the same in every run, so FVSjl
 does it too (`ppe_dates.jl`; test_ppe_landscape_runs: s1-s15; test_tree_lists: land_r6). [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) has the cause and a repair.
 
-Not compared: date-range activities that FVS looks up by date (codes 491, 493, 810, 811, 2607, 2608) keep their dates. Fire and salvage results in such a part follow today's
-fire model, which differs from that of 2014 without a split too, so only their dates could be compared.
+Activities that FVS looks up by their dates keep them (`_ACT_BYDATE`: BURNPREP, MECHPREP, SPECCST, SPECRVN and others), and ECON's STRTECON and PRETEND, though found early,
+take effect in the year of their card. s16-s19 have such stands with cards of mistletoe and COVER, of fire, of ECON and of root disease: the activity summaries are those of 2014, and
+so are the summary and composite tables where volumes are left out. The numbers in the fire reports are those of today's fire model.
 
 ## What differs from the program of 2014
 
@@ -242,5 +243,8 @@ fire model, which differs from that of 2014 without a split too, so only their d
   harvest trials included (`test/integration/test_tree_lists.jl`, four key files).
 - A part of a split stand that keeps the option pointers of the part before it (next section) can find numbers of activities that it does not have. FVSjl leaves
   them out; the program of 2014 has the date and code of the earlier stand there.
+- Every stand has its own ECON totals. The program of 2014 saves ECON's cards by stand (`ecnput.f`) but not its state (COMMON /ECONSAVE/), so the costs, revenues and PRETEND of
+  all stands run together: a stand of three parts shows costs of 60, 120 and 210 where each has 60, and PRETEND in one stand stops the cuts of the next. FVSjl gives a stand in a
+  landscape run what today's FVS gives it alone (compared for stand A of s18 with a thinning in 2000: 30, 60 and 90).
 - DATABASE tables of a landscape run did not exist in 2014 (the program had a stub). FVSjl writes them for every stand; the stands into
   which one stand is split share its case, as FVS keeps one case number per stand.

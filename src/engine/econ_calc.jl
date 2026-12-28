@@ -352,8 +352,9 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
         if !isempty(evs)
             idt = 0; prm = Float32[0, 0, 0]
             for e in evs
-                idt = expn_date(s.control, e.date); prm = e.params
-                e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, idt, e.params, idt)
+                at = expn_date(s.control, e.date); prm = e.params
+                idt = act_card_date(s, e.code, at, prm)
+                e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, at, e.params, idt)
             end
             c.econ_start_year = Int32(idt)
             c.pretend_start_year = c.econ_start_year
@@ -364,11 +365,11 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
     end
     ev_opeval!(s, :econ0; every = before_cuts == 0)
     for e in _ec_opfind(s, c, ECON_PRETEND_ACT, icyc)
-        idt = expn_date(s.control, e.date)
+        at = expn_date(s.control, e.date); idt = act_card_date(s, e.code, at, e.params)
         (idt + before_cuts > c.pretend_end_year) && (c.pretend_start_year = Int32(idt + before_cuts))
         c.pretend_end_year = Int32(round(Int, e.params[1], RoundNearestTiesAway) + idt + before_cuts - 1)
         d = idt + before_cuts
-        e.done = Int32(d == 0 ? 1 : d); op_dated!(s, e.code, idt, e.params, d)
+        e.done = Int32(d == 0 ? 1 : d); op_dated!(s, e.code, at, e.params, d)
     end
     if before_cuts == 0 && c.pretend_start_year >= c.econ_start_year
         c.is_pretend_active = c.pretend_start_year <= iy && c.pretend_end_year >= iy
@@ -672,8 +673,9 @@ function econ_calc!(s::StandState, icyc::Int)
         isempty(evs) && return
         idt = 0; prm = Float32[0, 0, 0]
         for e in evs
-            idt = expn_date(s.control, e.date); prm = e.params
-            e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, idt, e.params, idt)
+            at = expn_date(s.control, e.date); prm = e.params
+            idt = act_card_date(s, e.code, at, prm)
+            e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, at, e.params, idt)
         end
         if idt > begin_year
             begin_time = begin_year - Int(c.start_year) + 1

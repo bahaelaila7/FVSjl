@@ -2622,6 +2622,10 @@ the features could not be run at all; they are marked (repaired).
   local unless BMTOTALS is on (FVSjl prints the area of the stand).
 - `wwpb/bmblkdcr.f` has 24 values for 38 species, and in `bmblkdca.f`, `bmblkdso.f` and `bmblkdwc.f` a comma is missing between two lines
   of HSPEC, so they do not compile. FVSjl gives species past the list class 2.
+- `ecnput.f`/`ecnget.f` save ECON's cards by stand (COMMON of ECNCOM.F77), but not its state (COMMON /ECONSAVE/ of ECNCOMSAVES.F77: undiscCost, costDisc, costUndisc, revDisc, revUndisc,
+  the SEV lists, pretendStartYear, pretendEndYear, isPretendActive). With ECON in a landscape run the totals of all stands run together, and a PRETEND in one stand keeps
+  the cuts of the stands after it from being made. **Divergence from stock FVS:** in FVSjl each stand has its own state, as in a run of that stand alone
+  (test_ppe_landscape_runs: s18). No patch, as PPE is no longer in the tree. Upstream draft: fvs-75.
 - `ppevmi.f`/`gpclos.f`/`evmon.f`: EVMON takes MAELNK(2,INOCC) and GPCLOS tests MIACT(1,MIMGL) with a stale index; without effect in the cases run.
 
 **Divergence from stock FVS:** the points above where FVSjl is said to differ (exbm.f, WSBWALL without a template, PBSPEC, the weight expression,

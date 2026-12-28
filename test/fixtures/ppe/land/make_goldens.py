@@ -11,7 +11,7 @@ H=os.path.dirname(os.path.abspath(__file__)); W=os.environ.get('PPEGOLD','/works
 cases=sys.argv[1:] or sorted(os.path.basename(f)[:-4] for f in glob.glob(H+'/*.key'))
 for c in cases:
     w=f'{W}/{c}'; v=c.split('_')[1] if c.startswith('v_') else ''
-    exe=f'{P}/v/FVSpp{v}' if v else f'{P}/FVSppe_rd' if c=='r1' else f'{P}/FVSppe'
+    exe=f'{P}/v/FVSpp{v}' if v else f'{P}/FVSppe_rd' if c in ('r1','s19') else f'{P}/FVSppe'
     extra=[f'{W}/q8/f94',f'{W}/q8/f95'] if c=='q8b' else []
     for x in glob.glob(f'{H}/{c}@*'): shutil.copy(x,os.environ.get('TMPDIR','/tmp')+'/'+x.split('@')[1]); extra.append(os.environ.get('TMPDIR','/tmp')+'/'+x.split('@')[1])
     env=dict(os.environ,PBIN=H+'/tools'+(':'+H+'/tools2' if c=='q7' else ''))

@@ -33,11 +33,12 @@ end
 
 const _MULT_CODE = Dict(:bai => 91, :htg => 92, :regh => 93, :mort => 94, :regd => 96, :fixdg => 98, :fixhtg => 99, :crn => 81, :fmort => 2554)
 const _ACT_NEVER = 9999
+const _ACT_BYDATE = (428, 491, 493, 810, 811, 2607, 2608)   # esfltr.f:74, esnutr.f:193, esetpr.f:31, 65, eccalc.f:398, 429
 const _ACT_TWICE = (430, 431)                   # PLANT, NATURAL (estab.f:938, 1391)
 
 # The engine's lists of dated activities: the list, and of an entry its activity codes, its date and its parameters (to tell entries of one date and
 # code apart); `put(x, d)` is the entry dated `d`, `fresh(x, k)` a copy of an undated one as the k-th entry, `flags` a list that runs parallel to it.
-# Left out are the activities that FVS looks up by their dates (OPGET2, OPGET3, OPSTUS): 491, 493, 810, 811, 2607, 2608.
+# Activities that FVS looks up by their dates (OPGET2, OPGET3, OPSTUS) keep them: `_ACT_BYDATE`.
 function _act_stores(s::StandState)
     c = s.control; a = c.acts; S = Any[]
     add(v, code, date, prm, put; fresh = (x, k) -> x, flags = nothing) = (v === nothing || isempty(v)) || push!(S, (; v, code, date, prm, put, fresh, flags))
@@ -139,7 +140,7 @@ function ppe_redate!(s::StandState)
     o = _opcom(s); iy = _op_iy(s); n = _op_ncyc(s); ic = Int(s.control.cycle) + 1
     want = Dict{Int,Int}()
     for p in 1:o.imgl-1
-        k = Int(o.iopsrt[p]); o.iact[k, 4] == 0 || continue
+        k = Int(o.iopsrt[p]); (o.iact[k, 4] == 0 && !(Int(o.iact[k, 1]) in _ACT_BYDATE)) || continue
         d = Int(o.idate[k]); own = something(findfirst(j -> d < iy[j+1], 1:n), 0)
         found = o.img1 > 0 && k in view(o.iopcyc, o.img1:o.img2) ? ic : something(findfirst(j -> 0 < o.imgpts[j, 1] <= p <= o.imgpts[j, 2], ic+1:n), -ic) + ic
         (found == own || (found == 0 && own < ic)) && continue
@@ -168,4 +169,15 @@ function ppe_redate!(s::StandState)
     s.fire === nothing || _fire_sync!(s.fire)
     empty!(o.moved); merge!(o.moved, want)
     return
+end
+
+"OPGET's IDT of an activity that the engine has under `date`: the date on its card, also where `ppe_redate!` gave it another."
+function act_card_date(s::StandState, code::Integer, date::Int, prm)
+    o = _opcom(s); (o === nothing || isempty(o.moved)) && return date
+    for (k, d) in o.moved
+        (d == date && Int(o.iact[k, 1]) == code && o.iact[k, 4] == 0) || continue
+        i1 = Int(o.iact[k, 2])
+        (i1 <= 0 || all(j -> isequal(o.parms[i1+j-1], Float32(prm[j])), 1:min(length(prm), Int(o.iact[k, 3]) - i1 + 1))) && return Int(o.idate[k])
+    end
+    return date
 end

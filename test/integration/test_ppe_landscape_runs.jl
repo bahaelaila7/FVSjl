@@ -129,6 +129,37 @@ end
     @test all(abs.(lit(a) .- lit(b)) .<= 0.021)
 end
 
+@testset "PPE: a stand that splits while activities of the extensions are still to come" begin
+    # s16-s19 are s1's stands with cards of mistletoe and COVER, of fire, of ECON and of root disease. The part for the label EAST has no group of its
+    # own and finds its activities a cycle early, by the pointers of the part before it. The activity summaries say what was done and when.
+    act(x) = filter(l -> occursin(r"^ACT .* (DONE IN|NOT DONE|DELETED OR) ", l), x); rows(x) = filter(l -> (startswith(l, "ROW ") && length(split(l)) < 17) || startswith(l, "CMP"), x)
+    # s16: the cover card's format (F8.2 in 2014) and, in the mistletoe table, the volumes and the basal area of infected and dead trees differ, nothing
+    # else (today's program gives FVSjl's numbers for this stand without the split). The parts share the mistletoe tables: their rows come in the order
+    # in which the cycles were completed (ppe_row_end!).
+    a, b = ppe_land_pair("s16"); d = ppe_land_diff(a, b)
+    @test length(a) == length(b) && length(act(a)) == 71 && act(a) == act(b)
+    mis((_, x, y)) = (p = split(x); q = split(y); length(p) == length(q) == 18 && p[[1:5; 7; 10; 13; 15; 17:18]] == q[[1:5; 7; 10; 13; 15; 17:18]])
+    @test length(d) == 16 && count(mis, d) == 10 && all(x -> mis(x) || strip(x[2]) == "0.40" && strip(x[3]) == "0.4000", d)
+    # s17: a fire of 2020 burns the third part in 2010. FVS has changed the fire model's numbers since.
+    a, b = ppe_land_pair("s17")
+    @test length(act(a)) == 56 && act(a) == act(b)
+    @test length(rows(a)) == 27 && rows(a) == rows(b)
+    burn(x) = [(f = split(l); (f[1], f[10], f[13])) for l in x if occursin(r"^\d{4} .*  SURFACE  ", l)]     # year, slope, fire type
+    @test length(burn(a)) == 3 && burn(a) == burn(b)
+    pot(x) = [split(l)[1] for l in x if occursin(r"^\d{4} +-?\d+\.\d +-?\d+\.\d +-?\d+ +-?\d+ [SPCN] +[SPCN] ", l)]
+    @test length(pot(a)) == 10 && pot(a) == pot(b)
+    # s18: MECHPREP and BURNPREP are looked up by their dates and keep them; PRETEND is found early but keeps its card's date (act_card_date).
+    # The program of 2014 saves ECON's cards by stand but not its state (ecnput.f), so PRETEND of stand A stops the cuts of stand B, too: the
+    # activities of stand B, the last eleven, are not compared (docs/PPE_PORT.md).
+    a, b = ppe_land_pair("s18"); k = findlast(startswith("ACT BASE THINBBA 1991"), act(a))
+    @test length(act(a)) == 55 && k == 45 && act(a)[1:k+5] == act(b)[1:k+5]
+    @test count(startswith("ACT ECON PRETEND 2010 DONE IN 2010"), act(b)) == 3 && count(startswith("ACT ESTB BURNPREP 2020 NOT DONE"), act(b)) == 3
+    # s19: the layout of the root disease model's reports has changed since 2014
+    a, b = ppe_land_pair("s19")
+    @test length(act(a)) == 86 && act(a) == act(b)
+    @test length(rows(a)) == 27 && rows(a) == rows(b)
+end
+
 @testset "PPE density of the neighbours in the variants that had it" begin
     # PPDGF and PPREGT change the growth in KT, SO, IE, BM and CI (nowhere else). Half-acre hexagons, one policy that leaves stands of very
     # different height: without NBDENEFF 26 to 138 lines of these reports are other. The program of 2014 prints the Reineke index

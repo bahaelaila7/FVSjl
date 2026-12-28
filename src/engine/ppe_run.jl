@@ -122,6 +122,8 @@ mutable struct PpeRun
     iopsrt::Vector{Int32}            # IOPSRT as the stands loaded so far have left it (ppe_dates.jl)
     crn::Vector{Tuple{Float32,Float32,Float32,Bool}}         # crown.f's CRNMLT, DLOW, DHI, ICFLG, which all stands share (crn_keep!)
     lists::Any                       # ListUnits: the files of TREELIST, CUTLIST, ATRTLIST, FVSSTAND and SNAGOUT (io/report_treelists.jl)
+    nend::Int                        # stand cycles completed so far (GRCEND), and of the reports in `gen` with rows written there: where a row begins,
+    ends::Dict{Int,Vector{NTuple{2,Int}}}    # and the number of the cycle that it closes (`ppe_row_end!`)
 end
 Base.deepcopy_internal(p::PpeRun, ::IdDict) = p        # a stand's link to the run stays the same when the stand is copied
 
@@ -148,7 +150,7 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                false, false, nothing, false,
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
-               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, zeros(Int32, _OP_MAXACT), Tuple{Float32,Float32,Float32,Bool}[], delete_old_lists!(ListUnits(kr, String(base))))
+               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, zeros(Int32, _OP_MAXACT), Tuple{Float32,Float32,Float32,Bool}[], delete_old_lists!(ListUnits(kr, String(base))), 0, Dict{Int,Vector{NTuple{2,Int}}}())
     kr.rep_state = ms
     return P
 end
@@ -481,6 +483,7 @@ end
 "One stand cycle: GRINCR, GRADD, and GRCEND after it. `seam` = the rendezvous of a mode 2 cycle (the pine beetle)."
 function ppe_cycle!(P::PpeRun, t::PpeStand; seam = nothing)
     ppe_step!(P, t, t.icyc - 1; seam)
+    t.hv[:iend] = (P.nend += 1)                                          # GRCEND
     crn_keep!(P, t.s, Int(cycle_year_at(t.s.control, t.icyc - 1)), false)
     ppe_fmpofl!(P, t)
     _ppe_flush_reports!(P, t.s)
@@ -699,6 +702,23 @@ function ppe_mode!(P::PpeRun, t::PpeStand)
 end
 
 "The reports of extensions that are printed at the end of the run (ESOUT … GENPRT, ppmain.f)."
+# GRCEND writes its reports (MISPRT, grcend.f:53) when a stand's cycle is complete; here they are written when the stand's next cycle starts, or at its
+# end. That is the same for one stand, but the parts of a split stand share a report: its rows are put in the order in which the cycles were completed.
+"The next row of the report `key` is one that GRCEND writes."
+function ppe_row_end!(s::StandState, key::Symbol)
+    l = ppe_link(s); (l === nothing || !gen_has(s, key)) && return
+    b = gen_open!(s, key); i = findfirst(x -> x === b, l.P.gen); i === nothing && return
+    push!(get!(() -> NTuple{2,Int}[], l.P.ends, i), (position(b) + 1, get(l.P.st[l.istnd].hv, :iend, 0)))
+    return
+end
+function _ppe_in_order(b::Vector{UInt8}, ends)
+    ends === nothing && return b
+    out = b[1:ends[1][1]-1]
+    for k in sortperm(ends; by = last, alg = MergeSort)
+        append!(out, view(b, ends[k][1]:(k < length(ends) ? ends[k+1][1] - 1 : length(b))))
+    end
+    return out
+end
 function _ppe_end_reports!(P::PpeRun)
     s = isempty(P.st) ? P.ms : P.st[P.isnsrt[end]].s
     m = _mrep(s)
@@ -708,8 +728,8 @@ function _ppe_end_reports!(P::PpeRun)
     elseif haskey(P.files, _joregt(s))                                    # CHEAPO on this unit without OUTPUT: FVS deletes the file unread
         write(P.files[_joregt(s)], b)
     end
-    for b in P.gen, l in eachline(IOBuffer(take!(b))); println(m.out, rstrip(first(l, 140))); end
-    empty!(P.gen)
+    for (i, b) in enumerate(P.gen), l in eachline(IOBuffer(_ppe_in_order(take!(b), get(P.ends, i, nothing)))); println(m.out, rstrip(first(l, 140))); end
+    empty!(P.gen); empty!(P.ends)
     return
 end
 

@@ -14,6 +14,7 @@ end
 
 function mr_mistletoe!(s, year::Int, rep, top4::Vector{Int}; lstart::Bool = false)
     m = _mrep(s); (m === nothing || !rpt_on(s)) && return
+    foreach(k -> ppe_row_end!(s, k), (:dm1, :dm2, :dm3, :dm4))
     met = _metric_variant(s.variant); prt = met ? (s.mistletoe isa MistletoeState && s.mistletoe.prtmis) : s.control.mistprt_on
     ni(x) = round(Int, x, RoundNearestTiesAway)
     t(x) = met ? Float32(x) / 0.4046945f0 : Float32(x)
