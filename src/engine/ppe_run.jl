@@ -480,7 +480,30 @@ function ppe_cycle!(P::PpeRun, t::PpeStand; seam = nothing)
     t.phase = 0                                                          # ISNKEY(,4)=0
     P.hv.lhvall && delete!(t.s.control.ev_x.tstv4, 9)                  # EVUST4(9): SELECTED is undefined
     t.icyc += 1
+    ppe_cycle_lists!(P, t)
     return
+end
+"""
+    ppe_cycle_lists!(P, t)
+
+PRTRLS(1) and FVSSTD(1) at the end of a cycle (grcend.f) or at the inventory. `sum_step!` writes them when the next cycle begins; by then a policy may
+have split the stand, and its parts would list the same trees again under their new numbers. So they are written now, from a copy that takes that step.
+"""
+function ppe_cycle_lists!(P::PpeRun, t::PpeStand)
+    e = _mrep(t.s).e; due = get(e, :lists_due, nothing); inv = t.icyc == 1     # the inventory's requests are looked up in the step itself
+    inv || (due !== nothing && !(isempty(due[1]) && !due[3])) || return
+    s2, r2 = _ppe_quiet_copy(P, t); ppe_link(s2).quiet = false
+    r2.kw = merge(r2.kw, (ncyc = t.icyc - 1,))
+    sum_step!(r2, t.icyc - 1)
+    inv ? (e[:inv_lists_out] = true) : mr_lists_written!(t.s)
+    return
+end
+"A copy of the stand whose reports and rows go nowhere."
+function _ppe_quiet_copy(P::PpeRun, t::PpeStand)
+    s2, r2 = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s2, r2, _PPE_NODB)
+    m = _mrep(s2); m.out = IOBuffer(); m.e[:gen] = IOBuffer[]; m.e[:genid] = Dict{Symbol,IOBuffer}(k => IOBuffer() for k in keys(_genids(t.s)))
+    m.e[:regt] = IOBuffer(); m.e[:prt_off] = true
+    return s2, r2
 end
 function ppe_grstnd!(P::PpeRun, t::PpeStand)
     ppe_svs_get!(P, t)
@@ -511,9 +534,7 @@ made on a copy of the stand (LDSUM(3) of an unfinished run, ppmain.f); `cut = tr
 """
 function ppe_rows(P::PpeRun, t::PpeStand; cut::Bool = false)
     t.done && return _mrep(t.s).sumrows
-    s2, r2 = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s2, r2, _PPE_NODB)
-    m = _mrep(s2); m.out = IOBuffer(); m.e[:gen] = IOBuffer[]; m.e[:genid] = Dict{Symbol,IOBuffer}(k => IOBuffer() for k in keys(_genids(t.s)))
-    m.e[:regt] = IOBuffer(); m.e[:prt_off] = true
+    s2, r2 = _ppe_quiet_copy(P, t); m = _mrep(s2)
     t.icyc == 1 || (s2.control.ev_x.ppe = nothing)
     r2.kw = merge(r2.kw, (ncyc = t.icyc - 1,))
     sum_step!(r2, t.icyc - 1)
@@ -554,6 +575,7 @@ end
 
 function ppe_copy_stand(P::PpeRun, t::PpeStand)
     s2, r2 = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s2, r2, _PPE_NODB)
+    ppe_link(s2).quiet = false                                           # its text lists are written
     return PpeStand(s2, r2, t.stdid, t.mgmid, t.cisn, t.brchwt, t.area, t.samwt, t.phase, t.ipmode, t.labels === nothing ? nothing : copy(t.labels),
                     t.icyc, t.incyc, t.done, PpeChoice[], PpeChoice[], nothing, copy(t.ihvsta), t.irecnt, _ppe_hvcopy(t.hv))
 end
@@ -601,6 +623,7 @@ function ppe_main!(P::PpeRun)
         what = ppin!(P)                                                  # 20
         if what === :stand
             t = ppe_instnd!(P)
+            ppe_cycle_lists!(P, t)
             ppe_grstnd!(P, t)
             rows = ppe_rows(P, t)                                         # (keeps STOPRT's inventory record of INSTND, too)
             ppe_pparps!(P, t)

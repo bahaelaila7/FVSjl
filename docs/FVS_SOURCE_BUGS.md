@@ -2594,7 +2594,7 @@ the two marks 0 and 10000, the area in MAINOUT, the class of CR's later species)
 
 FORMAT 20 of prtrls.f (section "vbase/prtrls.f FORMAT 20" above) also serves the dead trees of the inventory: there it stops every variant, BC and ON included (prtrls.f:490,
 metric/vbase/prtrls.f:568). FVSSTAND has the fault the other way round: the live-tree WRITE for such a record (fvsstd.f:304-310) lists four volumes for a format with three, and the run stops.
-docs/patches/unapplied_tree_lists_format20.patch corrects all of it; private builds of SN, IE and ON with it (/workspace/.fvsup/tmp/trl1228).
+docs/patches/unapplied_tree_lists_format20.patch corrects all of it; private builds of SN, IE and ON with it.
 A live ON record is written with FORMAT 21 whatever its density (metric/vbase/prtrls.f:396), so 10,000 or more per hectare gives asterisks; that is kept.
 
 **Divergence from stock FVS:** FVSjl writes these records as the repaired programs do (compared: six key files over the three variants). Upstream draft: fvs-70.

@@ -4,7 +4,10 @@ writes <case>.key.in and <case>.txt.gz, every text file FVS<v>_up makes besides 
 Run from this directory:  python3 make_goldens.py <dir of FVS*_up> [case ...]
 Cases: <v>_all, all four cards in every variant over one or two thinned stands (at least one with dead trees); <v>_ddg7, TREELIST's field 7 with
 measured growth on live and dead trees; then the other fields (cycle 0 or 1 off, dead trees, no heading, unformatted), lists in the main report, units
-and names by OPEN and CLOSE, two lists in one file, the table alone, YARDLOSS, GROWTH types, COMPRESS, planting, a bare stand, only dead trees, a fire, a KT stand without a site species, RESETAGE."""
+and names by OPEN and CLOSE, two lists in one file, the table alone, YARDLOSS, GROWTH types, COMPRESS, planting, a bare stand, only dead trees, a fire, a KT stand without a site species, RESETAGE.
+land_*.key are landscape runs; FVSppe, the program of 2014 (see ../ppe/land/make_goldens.py), gives land_*.txt: the lists with a first record in their order,
+as stand number, cycle, kind and tree numbers. A harvest trial writes its cut list too, FVSjl's does not: only a cut list right before the end of that
+stand's cycle is kept. Run that part alone with  python3 make_goldens.py <dir of FVS*_up> land"""
 import gzip, os, re, shutil, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1])
 def card(k, *f): return (k.ljust(10) + ''.join(('' if x == '' else str(x)).rjust(10) for x in f)).rstrip() + '\n'
@@ -41,9 +44,9 @@ CASES.update({
     'sn_main': stand(SNL,'P1',card('TREELIST',0,16)+card('CUTLIST',0,16)+THIN),
     'ie_main': stand(S['ie'][1],'P1',card('TREELIST',0,16,1)+card('CUTLIST',0,-16)+card('ATRTLIST',0,16)+THIN),
     'sn_u27': stand(SNL,'U1',card('TREELIST',0,27)+card('FVSSTAND',1)+THIN,top=OP(27,'t27.txt'))+stand(SNS,'U2',card('TREELIST',0,27)+card('FVSSTAND',0)+THIN,top=card('CLOSE',27)),
-    'sn_open3': stand(SNL,'U1',card('TREELIST',0)+THIN,top=OP(3,'t3.txt',3))+stand(SNS,'U2',card('TREELIST',0)+THIN,top=OP(3,'t3.txt',3))+stand(SNS,'U3',card('TREELIST',0)+THIN,top=OP(3,'t4.txt',0)),
+    'sn_open3': stand(SNL,'U1',card('TREELIST',0)+THIN,top=OP(3,'t3.txt',3))+stand(SNS,'U2',card('TREELIST',0)+THIN,top=OP(3,'t3.txt',3))+stand(SNS,'U3',card('TREELIST',0)+THIN,top=OP(3,'t4.txt',0))+stand(SNL,'U4',card('TREELIST',0)+THIN,top=OP(3,'t4.txt',0)),
     'sn_dbonly': stand(SNL,'D1',LISTS+THIN).replace('TREELIDB\n',card('TREELIDB',2)).replace('CUTLIDB\n',card('CUTLIDB',2)),
-    'ie_yard': stand(S['ie'][0],'Y1',card('YARDLOSS',0,.3,.4,.5)+card('FVSSTAND',0)+THIN+card('THINATA',2,30.)),
+    'ie_yard': stand(S['ie'][0],'Y1',card('YARDLOSS',1,.3,.4,.5)+card('YARDLOSS',2,.2,.4,.5)+card('FVSSTAND',0)+THIN+card('THINATA',2,30.)),
     'sn_growth': stand(SNL,'G1',card('GROWTH',1,5,1,5)+card('FVSSTAND',0)+THIN),
     'nc_growth': stand(S['nc'][0],'G3',card('GROWTH',3,10,3,10)+card('FVSSTAND',0)+card('FVSSTAND',2,0)+THIN),
     'ie_growth': stand(S['ie'][1],'G2',card('GROWTH',1,10,2,5)+card('FVSSTAND',0)+card('COMPRESS',2,20)+THIN,cyc=4),
@@ -61,7 +64,7 @@ CASES.update({
 OUT = ('sn_main', 'ie_main', 'nc_opts', 'kt_site')
 def mask(t):
     t = re.sub(r"(VERSION (?:(?:ON|BC) \()?)[0-9a-f]{8}", r"\1########", t)
-    return re.sub(r"\d\d-\d\d-20\d\d( *)\d\d:\d\d:\d\d", r"##-##-####\1##:##:##", t)
+    return re.sub(r"\d\d-\d\d-20\d\d([ A-Z]*)\d\d:\d\d:\d\d", r"##-##-####\1##:##:##", t)
 for c, key in CASES.items():
     if sys.argv[2:] and c not in sys.argv[2:]: continue
     v = c[:2]; key += 'STOP\n'; open(f'{here}/{c}.key.in', 'w').write(key)
@@ -74,3 +77,19 @@ for c, key in CASES.items():
             txt += f'==== {f}\n' + mask(open(f'{td}/{f}', encoding='latin1').read())
         with open(f'{here}/{c}.txt.gz', 'wb') as o, gzip.GzipFile(filename='', fileobj=o, mode='wb', mtime=0) as g: g.write(txt.encode('latin1'))
         print(c, 'rc', r.returncode, len(txt.split('\n')), 'lines', [l[5:] for l in txt.split('\n') if l.startswith('====')], flush=True)
+def lists(path):       # [(stand number, cycle, kind, tree numbers)]
+    o = []; on = False
+    for l in open(path, errors='replace'):
+        if l.startswith('-999'):
+            on = True; o.append([l.rstrip()[-8:], l.split()[2], re.search(r' ([TC]) +\d+ 0\.', l)[1], ''])
+        elif 'LIST --' in l: on = False
+        elif on and re.match(r'^[ \w]{8} +\d+ [A-Z]{2} ', l): o[-1][3] += ' ' + l[:8].strip()
+    return [x for i, x in enumerate(o) if x[2] == 'T' or (i + 1 < len(o) and o[i + 1][:3] == x[:2] + ['T'])]
+if not sys.argv[2:] or 'land' in sys.argv[2:]:
+    land = os.path.join(here, '..', 'ppe', 'land')
+    for n in ('m1', 'p3', 'r6'):
+        w = tempfile.mkdtemp()
+        subprocess.run([sys.executable, land + '/run_reference.py', '/workspace/.fvsup/tmp/ppe1227/FVSppe', f'{here}/land_{n}.key', land + '/ecpp.tre', w],
+                       env=dict(os.environ, PBIN=os.path.abspath(land + '/tools')), capture_output=True)
+        x = lists(w + '/e.tls'); print('land_' + n, len(x), 'lists')
+        open(f'{here}/land_{n}.txt', 'w').write(''.join(' '.join(y[:3]) + ':' + y[3] + '\n' for y in x)); shutil.rmtree(w)
