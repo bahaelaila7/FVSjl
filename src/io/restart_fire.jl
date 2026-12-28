@@ -150,6 +150,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     for (f, g) in _RST_SNAG; y = getfield(sn, g); resize!(y, m); copyto!(y, 1, c[f], 1, m); end
     sn.year = copy(sn.yrdead); sn.softened = [c[:HARD][i] == 0 for i in 1:m]; sn.latch_year = Int32(_fm_next_year(s, code)); resize!(sn.bolevol, m); resize!(sn.fallvol, m)
     for i in 1:m; (sn.bolevol[i], sn.fallvol[i]) = vol && sn.origden[i] > 0f0 ? bole(Int(sn.sp[i]), sn.dbh[i], sn.height[i]) : (0f0, 0f0); end
+    fs.o_large = val(c, :LARGE); fs.o_small = val(c, :SMALL)                                # fmtret.f:372: OLARGE and OSMALL of the next FMTRET
     w = c[:CWD]; for j in 1:11, k in 1:2, l in 1:4; fs.cwd[j, k, l] = w[1, j, k, l] + w[2, j, k, l]; end
     empty!(fs.fmicr); empty!(fs.firkil); fs.fmcrow_on = (fs.active && s.control.cycle >= 1) || any(!iszero, view(c[:CROWNW], 1:max(n, 1), :))   # a fire can leave crowns of 0
     for i in 1:n
