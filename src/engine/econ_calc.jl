@@ -639,10 +639,7 @@ function _ec_estab_acts(s::StandState, code::Int32)
     for (idx, a) in enumerate(s.control.schedule)
         a.icflag == code || continue
         yr = _ec_date(s, Int(a.year))
-        # IACT(,4): PLANT is done when establish! booked it; BURNPREP/MECHPREP carry the status ESTAB's ESETPR /
-        # NTALLY>1 cancel recorded (year done, −1 deleted, absent = pending) — see engine/establishment.jl.
-        done = code == Int32(430) ? (Int32(yr) in s.estab.years_done ? yr : 0) :
-               Int(get(s.estab.prep_status, idx, Int32(0)))
+        done = Int(get(s.estab.prep_status, idx, Int32(0)))               # IACT(,4), as ESTAB left it (engine/establishment.jl)
         prm = code == Int32(430) ? Float32[a.params[1], a.params[2]] : Float32[a.params[2]]
         push!(out, _EcAct(yr, done, prm))
     end

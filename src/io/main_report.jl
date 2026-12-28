@@ -354,7 +354,7 @@ function mr_display!(s, jyr::Int, ifint::Int, ioage::Int; lstart::Bool = false, 
         for k in (1, 2); d[7, k] *= FT3PACRE_TO_M3PHA; end
     end
     c(k) = _flatcomp(get(m.comp, k, _NO_COMP))
-    if !last
+    if !last && !_table_off(s, 1)
         f1 = "(6X,A9,3X,5F7.1,F8.1,F9.0,' TREES   '," * _FMT_PCT * ")"
         f2 = "(6X,A9,3X,5F7.1,F8.1,F9.0,'" * (met ? " CU M/YR " : " CUFT/YR ") * "'," * _FMT_PCT * ")"
         if !lstart
@@ -385,7 +385,7 @@ function mr_display!(s, jyr::Int, ifint::Int, ioage::Int; lstart::Bool = false, 
 end
 
 function mr_prtexm!(s)                                                    # vbase/prtexm.f
-    m = _mrep(s); m === nothing && return
+    m = _mrep(s); (m === nothing || _table_off(s, 2)) && return
     io = m.out
     mr_gheads_tree(io, s)
     east = s.variant isa CentralStates || s.variant isa LakeStates || s.variant isa Northeast || s.variant isa Ontario
@@ -418,7 +418,7 @@ function mr_inventory!(s, year::Int, ifint::Int)
     mr_ontcur!(s, ind); mr_vols_comp!(s); mr_volcur!(s, ind); mr_extree!(s; lstart = true)
     d = _mr_dens(s, _ev_dense(s; cycle0 = true).tprob)                    # cycle 1's OLDTPA ... = this DENSE (RDMN1 makes none)
     m.before = (d[1], d[2], d[3], _mr_avh(s, ind), d[5])
-    get(m.e, :ppe, false)::Bool || mr_gheads_stand(m.out, s)
+    (get(m.e, :ppe, false)::Bool || _table_off(s, 1)) || mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
     pop!(m.e, :fortyp, false) && ffmt(m.out, "(/' ********   WARNING, INITIAL USER INPUT FOREST TYPE DOES NOT MATCH FOREST TYPE CALCULATED BY MODEL')")      # fortyp.f:1146-1153, from DISPLY
     pop!(m.e, :svsfull, false) && rpt(s, "(//'********   STAND VISUALIZATION ERROR: TOO MANY OBJECTS')")
@@ -778,6 +778,7 @@ function mr_op_compress!(s)
 end
 # ESTAB's PLANT and NATURAL requests (estab.f:406-420, :972-984, :1478-1487)
 function mr_op_plants!(s)
+    estab_plants_done!(s)
     _mrep(s) === nothing && return
     o = _opcom(s); n = op_find!(s, 430, 431); mode = false; ops = Tuple{Int,Int,Any,Int}[]
     for i in 1:n
@@ -797,6 +798,7 @@ function plants_cancelled!(s::StandState, ncan::Int)
     rcdset!(s, 1)
     s.variant isa Union{BritishColumbia,Ontario} && rpt(s, "(/' ******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", ncan)
     s.variant isa Union{BritishColumbia,Ontario} || rpt(s, "(/'******** WARNING:',I4,' PLANT OR NATURAL REQUESTS WERE CANCELED BECAUSE THERE WERE TOO MANY.')", ncan)
+    estab_plants_done!(s; ncan)
     _mrep(s) === nothing && return
     o = _opcom(s); ops = _mrep(s).e[:plant_ops]
     for _ in 1:min(ncan, length(ops)); (k, q, ph, _) = pop!(ops); o.iact[k, 4] = -1; o.iseq[k] = q; o.phase[k] = ph; end
