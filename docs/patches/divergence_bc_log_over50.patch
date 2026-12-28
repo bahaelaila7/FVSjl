@@ -1,0 +1,22 @@
+--- a/canada/bc/log.f
++++ b/canada/bc/log.f
+@@ -31,7 +31,7 @@
+ CC GROS=TOTAL VOLUME FROM GROUND TO TOP
+ CC BAR=BARK THICKNESS ***** NOT AVAILABLE IN THIS PROGRAM
+ C
+-      REAL VLOG(50),TDL(50),PP(16,3),A1(16,3),A2(16,3),A3(16,3)
++      REAL VLOG(1000),TDL(1000),PP(16,3),A1(16,3),A2(16,3),A3(16,3)
+       REAL A4(16,3),A5(16,3),A6(16,3),A7(16,3),A8(16,3),AA(16,3,8)
+       REAL B(8)
+       INTEGER*2 IO,IZ,IM,NL
+--- a/canada/bc/min.f
++++ b/canada/bc/min.f
+@@ -80,7 +80,7 @@
+ CC    *** GROSIMP  = total volume from ground to top in imperial
+ CC    *** BAR      = bark thickness (not available in this program )
+ C
+-      REAL VLOG(50),TDL(50)
++      REAL VLOG(1000),TDL(1000)
+       REAL GROS, GROSIMP, TVOL, TVOLIMP, HLL, DBT, BAR
+       INTEGER*2 NL, SPTR(MAXSP)
+       LOGICAL DEBUG
