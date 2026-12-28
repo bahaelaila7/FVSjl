@@ -1,0 +1,23 @@
+cmd --keywordfile={v}_m.key
+stop 1 2000
+setevmon myflag 1
+setevmon bba 11
+setevmon agmd 3
+setevmon mpbprob 0.25
+setevmon ascLass 2
+evmon
+stop 2 2000
+evmon
+setevmon another 4.5
+setevmon MYOTHER 3
+evmon
+stop 3 2000
+evmon
+stop 1 2010
+setevmon myflag 0
+evmon
+stop 5 2010
+evmon
+finish
+evmon
+summary

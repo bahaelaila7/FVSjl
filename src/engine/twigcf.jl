@@ -12,7 +12,7 @@
 
 # Per-species coefficient rows (verbatim twigcf.f DATA, data/<variant>/twigcf.csv), columns in file order.
 function _twig_load(dir::String)
-    path = joinpath(@__DIR__, "..", "..", "data", dir, "twigcf.csv")
+    path = data_path(dir, "twigcf.csv")
     rows = Vector{Vector{Float32}}()
     for line in eachline(path)
         (startswith(line, "#") || startswith(line, "isp")) && continue

@@ -259,7 +259,8 @@ end
 
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
     # the ICCODE update precedes errgro.f:9000 (DBSERROR / fvsSetRtnCode), so it happens even after a fatal
-    1 <= ierrn <= length(ERRGRO_SEVERITY) && rcdset!(s, ERRGRO_SEVERITY[ierrn])
+    1 <= ierrn <= length(ERRGRO_SEVERITY) && !(ierrn == 21 && s.control.error_code == 1) &&
+        rcdset!(s, ERRGRO_SEVERITY[ierrn])                                  # (FVS21: errgro.f:258 `IF (ICCODE .LT. 1) ICCODE=2`)
     _errgro_report(s, Int(ierrn), irecnt, irec1, irecrd)
     # After a fatal ERRGRO, FILClose has closed the output database (filopn.f:253 DBSCLOSE): DBSERROR finds no connection
     # and the row is lost (MEASURED FVSsn_up: the FVS09 initre.f:333 raises right after FVS38 is absent from FVS_Error).
@@ -470,7 +471,7 @@ end
 # then HBDECD matches the code against PCOML, else the IHB = IFIX(ARRAY2) sequence number in 1..NPA; unresolved and
 # not LPVXXX ⇒ FVS14. The PVREF6 rows (incl. blank HABPVR) come from each build's pvref6.f (data/<v>/pvref6_all.csv).
 const _R6PV = Dict{Symbol,Any}()
-function _r6pv(key::Symbol, dir::AbstractString)
+function _r6pv(key::Symbol, dir::DataDir)
     get!(_R6PV, key) do
         m = Dict{Tuple{String,String},String}(); codes = Set{String}(); refs = Set{String}()
         for l in readlines(joinpath(dir, "pvref6_all.csv"))[2:end]
@@ -531,8 +532,8 @@ function _pvall(path::AbstractString)
         (m, codes, refs)
     end
 end
-const _R5HABT = Dict{String,Vector{String}}()
-_r5habt(dir::AbstractString) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
+const _R5HABT = Dict{DataDir,Vector{String}}()
+_r5habt(dir::DataDir) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
                                     _R5HABT, dir)
 _crdecd(k::AbstractString, tab) = isempty(k) ? 0 : something(findfirst(==(uppercase(first(k, 8))), tab), 0)
 
@@ -567,7 +568,7 @@ end
 # KODFOR). The PVREF branches only fire while KODTYP ≤ 0; an unresolved code (the R5HABT/PCOML text loop and the
 # IHB sequence number both fail) is FVS14 unless LPVXXX.
 function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::Integer, kodfor::Int, ir5::Bool,
-                          ir6::Bool, dir::AbstractString, pcoml, dflt::NTuple{2,Int})
+                          ir6::Bool, dir::DataDir, pcoml, dflt::NTuple{2,Int})
     errs = Int[]; lpvxxx = false; k0 = String(strip(pv)); k = k0; r = String(strip(cpvref))
     a2 = Int(kodtyp); kod = Int(kodtyp)
     # the R5HABT/PCOML text loop (habtyp.f:268-283) compares KARD2(1:8) AS PASSED — STDINFO hands it the raw keyword field

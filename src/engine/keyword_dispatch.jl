@@ -455,9 +455,9 @@ function update_cccoef!(s::StandState, iba::Integer)
                     errgro!(s, 21); push!(acts.done, (key[2], icyc)); op_parms!(s, a.args, nothing); continue
                 end
                 e = ScheduledActivity(Int32(a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt), Int32(444),
-                                      (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), Float32(length(vals)))
+                                      (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), length(vals) == 1 ? 1f0 : 0f0)
                 push!(acts.ccadj, e); todo[k] = (key, e); op_parms!(s, a.args, vals)
-                isempty(vals) && continue
+                length(vals) == 1 || continue                # NP < 0 with more than MXPM = 1 (opfind.f OPGET)
                 v = vals[1]
             end
             (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)
@@ -2128,6 +2128,11 @@ ie_errs: with `MORTMULT 2000 CONIF 0.5`, SPGROUP CONIF = DF LP, live equals a ru
 fan-out drifted 2010+ by 17 TPA).
 """
 function active_mort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
+    if c.ev_x.api_mult !== nothing                         # set by the caller of the API (src/api)
+        qc = _mults_cycle(c, Int(year))
+        d1 = _api_multiplier(c, :mort, :d1, sp, qc, 0f0); d2 = _api_multiplier(c, :mort, :d2, sp, qc, 99999f0)
+        return (d1 <= dbh < d2) ? _api_multiplier(c, :mort, :value, sp, qc, 1f0) : 1f0
+    end
     isempty(c.multipliers) && return 1f0
     if _mort_group_card(c)
         qc = _mults_cycle(c, Int(year))
@@ -2965,6 +2970,7 @@ start but sequenced after every original activity (opexpn.f:93-100). Within a cy
 order) — OPSORT(IDATE, ISEQ). Returns 1.0 when none applies (the common case — short-circuited).
 """
 function active_multiplier(c::Control, kind::Symbol, sp::Integer, year::Integer)
+    c.ev_x.api_mult === nothing || return _api_multiplier(c, kind, :value, sp, _mults_cycle(c, Int(year)), 1f0)      # src/api
     isempty(c.multipliers) && return 1f0
     k = _mults_active_index(c, kind, sp, year)
     if (kind === :htg || kind === :bai) && _mort_group_card(c)     # an earlier cycle's MORTS may have overwritten XHMULT / XDMULT
@@ -3663,7 +3669,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     _dbs_requests_off!(s)
                     rpt(s, "(T12,'********  ERROR: OUTPUT OPEN FAILED FOR DSN:',A)", fname)
                 elseif _metric_variant(s.variant)
-                    isfile(fname) || touch(fname)                        # sqlite3_open leaves an empty file
+                    isfile(fname) || dbs_memory_on() || touch(fname)                        # sqlite3_open leaves an empty file
                 else
                     dbs_force_case!(s)
                 end

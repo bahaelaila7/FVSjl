@@ -277,7 +277,7 @@ function _load_faprop(path::AbstractString)
     end
     a
 end
-_faprop_path(dir) = joinpath(@__DIR__, "..", "..", "..", "data", dir, "fire_hwp_fate.csv")
+_faprop_path(dir) = data_path(dir, "fire_hwp_fate.csv")
 const _FAPROP = _load_faprop(_faprop_path("southern"))                    # SN
 # fmcblk.f carries its own FAPROP DATA per variant (generated from each FVS{v}_buildDir/fmcblk.f DATA statement by
 # /workspace/.postswap/wt4/faprop/gen.py, which reproduces the SN/CS/NE files exactly; ICHABT=1, fminit.f:916, reads the

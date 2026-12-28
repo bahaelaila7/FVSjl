@@ -36,6 +36,7 @@ using Serialization
 include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
 using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
     ftan, fatan, fasin, facos, expf, logf, powf, log10f
+include("core/datadir.jl")                     # where the data files are
 include("core/parameters.jl")
 include("core/rng.jl")
 include("core/units.jl")
@@ -529,9 +530,12 @@ include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
 include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
 include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file
 include("io/ppe_keywords.jl")          # PPE: master keywords (ppin.f)
+include("api/tables.jl")                # the output tables in memory (dbsqlite/dbstables.f)
+include("api/attributes.jl")            # the FVS API (base/apisubs.f): attributes, activities, added trees
 
 include("io/report_screen.jl")         # SCREEN: the summary table that runs along on the terminal
 include("api/session.jl")              # the command line of FVS, its stop points and restart (cmdline.f, fvs.f, main.f90)
+include("api/library.jl")              # the same for a C, Fortran, Python or R caller of the compiled library
 
 export StandState, Southern, Northeast, CentralStates, LakeStates, CentralRockies, Kootenai, InlandEmpire, EasternMontana, Teton, Utah, BlueMountains, CentralIdaho, BritishColumbia, Klamath, OregonCoast, SoutheastAlaska, WestCascades, PacificNorthwest, EastCascades, AbstractVariant, variant_code, variant_from_code
 export load_species_coefficients!, init_blockdata!
@@ -545,6 +549,9 @@ export write_keyfile, write_tree_file, convert_yaml_to_key, convert_csv_to_tre, 
 export write_sum_csv, SUM_CSV_HEADER, yaml_variant_code, yaml_output_format
 export FvsSession, fvs_step!, fvs_stand, fvs_main, fvsSetCmdLine, fvsGetRtnCode, fvsSetRtnCode, fvsGetStoppointCodes, fvsSetStoppointCodes, fvsGetRestartCode
 export fvsRestart, fvsRestartLastStand, fvsGetKeywordFileName, fvsGetICCode, fvsStopPoint, fvsGetVersion, fvsGetBuildInfo
+export fvsDimSizes, fvsSummary, fvsTreeAttr, fvsSpeciesAttr, fvsEvmonAttr, fvsAddTrees, fvsSpeciesCode, fvsCutTrees, fvsStandID, fvsCloseFile
+export fvsAddActivity, fvsSVSDimSizes, fvsSVSObjData, fvsFFEAttrs, fvsUnitConversion
+export fvsSetMemoryTables, fvsTableList, fvsTableDims, fvsTableColumns, fvsTableNum, fvsTableTxt, fvsClearTable
 export initialize, initialize!, each_stand, run_landscape, run_landscape_files, run_keyfile, process_keywords!, load_trees!, strip_key_ext
 export dgcons!, dgf!, notre!, stand_tpa, stand_ba, stand_qmd, stand_sdi, stand_ccf, stand_top_height
 

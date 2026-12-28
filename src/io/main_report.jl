@@ -487,7 +487,8 @@ function _mr_avh(s, ind)
 end
 function mr_before!(s, oldtpa::Float32)
     m = _mrep(s); m === nothing && return
-    s.control.cycle == Int32(0) || (m.before = _mr_dens(s, oldtpa))
+    x = s.control.ev_x.api_dense                                            # the caller of the API has changed the trees since the last DENSE
+    s.control.cycle == Int32(0) || (m.before = x isa NamedTuple ? (x.rmsqd, oldtpa, x.ba, x.avh, x.relden) : _mr_dens(s, oldtpa))
     m.ontrem = 0f0
     return
 end
@@ -575,9 +576,15 @@ function _echosum!(s, josum::Int)
 end
 
 # ── OPLIST (base/oplist.f, metric/base/oplist.f): ACTIVITY SCHEDULE before the run, ACTIVITY SUMMARY after it ─────────
-function _oplist_key(met::Bool, code::Int)
-    k = met ? get(_OPLIST_KEY_METRIC, code, nothing) : nothing
-    return k === nothing ? get(_OPLIST_KEY, code, ("BASE", "*UNKNOWN")) : k
+# The dummy extensions (base/exrd.f, excov.f, exclim.f, exmist.f) and the variants that link them (bin/FVS<v>_sourceList.txt): MISKEY, RDKEY … give this
+# name. Only a caller of the library can put such an activity there.
+const _OPLIST_DUMMY = Dict("RDIS" => ("*NO RROT", split("AK CA CS LS NE OC ON OP SN")), "COVR" => ("*NO COVR", split("BC CS LS NE ON SN")),
+                           "CLIM" => ("*NO CLIM", split("AK CS LS NE ON SN")), "MIST" => ("*NO MIST", split("CS LS NE ON SN")))
+function _oplist_key(v::AbstractVariant, code::Int)
+    k = _metric_variant(v) ? get(_OPLIST_KEY_METRIC, code, nothing) : nothing
+    k === nothing && (k = get(_OPLIST_KEY, code, ("BASE", "*UNKNOWN")))
+    d = get(_OPLIST_DUMMY, k[1], nothing)
+    return d !== nothing && uppercase(variant_code(v)) in d[2] ? (k[1], d[1]) : k
 end
 
 function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
@@ -618,7 +625,7 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
         for ii in i1:Int(o.imgpts[icy, 2])
             i = Int(o.iopsrt[ii]); code = Int(o.iact[i, 1]); idt = Int(o.idate[i])
             j1 = Int(o.iact[i, 2]); j2 = Int(o.iact[i, 3])
-            (ext, kw) = _oplist_key(met, code)
+            (ext, kw) = _oplist_key(s.variant, code)
             if code == 33                                                 # COMPUTE: the variable's name, its first parameter
                 k = trunc(Int, o.parms[j1+1]); k > 500 && (k -= 500)
                 ext = "CMPU"; kw = rpad(get(get(m.e, :ctstv5, Dict{Int,String}()), k, ""), 8); j2 = j1
@@ -723,6 +730,7 @@ function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, e
     end
     (ok || ic == 1 || opdone) && _op_mark!(o, r, yr)                      # OPDONE; nothing cut then: OPDEL1 (cuts.f:1526)
     ok || ic == 1 || (o.iact[r, 4] = -1)
+    ic == 1 && opdone && !ok && !isempty(o.iptodo) && (o.iact[o.iptodo[1], 4] = -1)      # the automatic pass has KUT = 1 (cuts.f:1849-1856, :1526)
     return
 end
 "THINAUTO is done once its parameters are saved (cuts.f:549-556), in its turn among the activities, also when another cut keeps it from thinning."
