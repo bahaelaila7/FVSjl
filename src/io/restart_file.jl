@@ -1,91 +1,74 @@
 # =============================================================================
-# restart_file.jl — the restart file as the session uses it (src/api/session.jl): PUTSTD, GETSTD and the file's header.
+# restart_file.jl — restart files of the Fortran programs in the session (src/api/session.jl): PUTSTD, GETSTD and the file's header.
 #
-#   <file>          the restart file of the Fortran program of the same variant (restart_layout.jl): FVS reads what FVSjl writes and the other way round
-#   <file>.fvsjl    FVSjl's own state of the same stands (restart_own.jl), with the place and the checksum of each stand's record in <file>
-#
-# A stand whose record is still the one FVSjl wrote, with the same build, goes on from its own state, which is complete. Any other is made from its record
-# (restart_read.jl): one that FVS wrote, or one whose second file is missing or of another build. It then goes on with what the record has, as FVS does.
+# FVSjl's own restart file (session.jl) is the default. A file that does not begin as one of those is read as the restart file of the Fortran program of the
+# same variant (restart_layout.jl, restart_read.jl), and `--stopformat=fvs` makes `--stoppoint` write one (restart_state.jl). A stand read from one goes on
+# with what the record has, as FVS does.
 # =============================================================================
 
-struct RestartOwn; at::Int; crc::UInt32; blob::Vector{UInt8}; pics::Int; names::Vector{String}; end      # a stand of the second file
-mutable struct RestartIn
-    file::String
-    head::RstHeader
-    variant::AbstractVariant
-    own::Vector{RestartOwn}
+"What a session knows of restart files of the Fortran programs."
+mutable struct FvsFile
+    write::Bool                             # --stopformat=fvs
+    reading::Bool                           # --restart= names one
+    code::Int; variant::Union{Nothing,AbstractVariant}
     stumps::Vector{CutRecord}               # ISHOOT, DSTUMP, PRBREM, JSHAGE as the stands so far have left them
+    nrpts::Int                              # reports of the stopped stands in the scratch file
+end
+FvsFile() = FvsFile(false, false, 0, nothing, CutRecord[], 0)
+
+"--stopformat="
+function stop_format!(ses, val::AbstractString)::Bool
+    f = lowercase(strip(val)); ses.fvsfile.write = f == "fvs"
+    f in ("fvs", "fvsjl") && return true
+    println(" --stopformat= is fvs or fvsjl, not ", val); ses.fvsRtnCode = 1; return false
 end
 "ESTUMP's list before ESUCKR takes it."
-restart_stumps!(r::RestartIn, l::Vector{CutRecord}) = (length(r.stumps) < length(l) && resize!(r.stumps, length(l)); copyto!(r.stumps, l); nothing)
-_own_file(f::AbstractString) = f * ".fvsjl"
-
-function _crc(b::AbstractVector{UInt8})::UInt32
-    c = 0xffffffff; for x in b; c = _CRC_TABLE[((c ⊻ x) & 0xff)+1] ⊻ (c >> 8); end; return ~c
+function restart_stumps!(ses)
+    r = ses.fvsfile; r.reading || return
+    l = ses.run.s.control.cut_log; length(r.stumps) < length(l) && resize!(r.stumps, length(l)); copyto!(r.stumps, l); return
 end
-const _CRC_TABLE = UInt32[(c = UInt32(i); for _ in 1:8; c = isodd(c) ? 0xedb88320 ⊻ (c >> 1) : c >> 1; end; c) for i in 0:255]
+"Before the end of the stand: GENPRT prints the scratch file and begins it anew."
+restart_ends!(ses) = (ses.fvsfile.reading && restart_tables!(ses.run); ses.fvsfile.nrpts = 0; nothing)
 
-"Begins the restart file on `io`."
-function restart_begin(io::IO, file::AbstractString, h::RstHeader, build::String)
-    write_header(io, h)
-    open(f -> (write(f, _OWN_MAGIC); _own_blob(f, codeunits(build))), _own_file(file), "w")
+"PUTSTD: the stand of the session, stopped at `code`, for which `year` was asked."
+function putstd_fvs!(ses, code::Int, year::Int)
+    K = ses.run; io = ses.jstash; n = ses.fvsfile.nrpts
+    ses.firstWrite && (write_header(io, RstHeader(code, year, ses.keywordfile)); ses.firstWrite = false)
+    t = get!(() -> zeros(Int, 5), _mrep(K.s).e, :itable)                    # putstd.f:144
+    t[2] == 0 && (t[2] = 1; println(" FVS turned off the example tree table output."))
+    _flush_out!(ses)
+    write_common(io, common_of(K, code, n)); flush(io); _put_scratch(K, K.base, n)
+    ses.fvsfile.nrpts = n + length(get(_mrep(K.s).e, :gen, ()))
     return
 end
-_own_blob(io, b) = (write(io, htol(Int64(length(b)))); write(io, b))
-function _own_blob(io)
-    n = ltoh(read(io, Int64)); (0 <= n <= filesize(io) - position(io)) || throw(EOFError()); return read(io, n)
-end
 
-"PUTSTD: the stand of `K`, stopped at `code`; `nrpts` reports of stands before it are in the scratch file. Returns their number now."
-function restart_put(io::IO, file::AbstractString, K::KeyRun, code::Int, own::Vector{UInt8}, names, nrpts::Int)::Int
-    b = IOBuffer(); write_common(b, common_of(K, code, nrpts)); r = take!(b); at = position(io); write(io, r); flush(io)
-    _put_scratch(K, K.base, nrpts)
-    open(_own_file(file), "a") do f
-        write(f, htol(Int64(at)), htol(_crc(r))); _own_blob(f, own); write(f, htol(Int64(svs_pictures(K)))); _own_blob(f, codeunits(join(names, '\n')))
-    end
-    return nrpts + length(get(_mrep(K.s).e, :gen, ()))
-end
-
-"The header of the restart file and what goes with it. `ArgumentError` when it is none, `EOFError` when it ends early."
-function restart_open(io::IO, file::AbstractString, variant::AbstractVariant, build::String)::RestartIn
-    h = read_header(io); at = position(io); own = RestartOwn[]
-    f = _own_file(file)
-    isfile(f) && open(f) do g
-        try
-            (read(g, ncodeunits(_OWN_MAGIC)) == codeunits(_OWN_MAGIC) && String(_own_blob(g)) == build) || return
-            while !eof(g)
-                a = ltoh(read(g, Int64)); c = ltoh(read(g, UInt32)); b = _own_blob(g); n = ltoh(read(g, Int64))
-                push!(own, RestartOwn(a, c, b, n, split(String(_own_blob(g)), '\n'; keepempty = false)))
-            end
-        catch e; e isa EOFError || rethrow()                                # the file of a run that was cut off: the stands that are complete
-        end
-    end
-    v = eof(io) ? variant : _restart_variant(io, variant); seek(io, at)
-    return RestartIn(String(file), h, v, own, CutRecord[])
+"The header of the restart file `io` (cmdline.f:153-185). `false`: it is none."
+function open_fvs!(ses, io::IO)::Bool
+    seekstart(io); h = try; read_header(io); catch e; e isa Union{ArgumentError,EOFError} || rethrow(); return false; end
+    r = ses.fvsfile; r.reading = true; r.code = h.code; at = position(io)
+    ses.variant = r.variant = eof(io) ? ses.variant : _restart_variant(io, ses.variant); seek(io, at)
+    ses.restartcode = h.code; ses.oldstopyr = h.year; ses.keywordfile = h.key
+    return true
 end
 "The variant that wrote the file: the one the session has, or the one whose layout and VARACD the first stand has."
 function _restart_variant(io::IO, variant::AbstractVariant)::AbstractVariant
-    at = position(io); w = lowercase(variant_code(variant)); all = [w; filter!(!=(w), sort!(collect(keys(_RST_VARIANTS))))]
-    for v in all
+    at = position(io); w = lowercase(variant_code(variant))
+    for v in [w; filter(!=(w), _RST_VARIANTS)]
         seek(io, at)
         c = try; read_common(io, v); catch e; e isa Union{ArgumentError,EOFError,BoundsError,InexactError,OverflowError} || rethrow(); nothing; end
         c !== nothing && lowercase(fstr(c, :VARACD)) == v && return v == w ? variant : variant_from_code(uppercase(v))
     end
     return variant
 end
-const _RST_VARIANTS = Dict(v => true for v in ("ak", "bc", "bm", "ca", "ci", "cr", "cs", "ec", "em", "ie", "kt", "ls", "nc", "ne", "oc", "on", "op", "pn", "sn", "so", "tt", "ut", "wc", "ws"))
+const _RST_VARIANTS = split("ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws")
 
-"""
-GETSTD: the next stand of the file as `(what, run)`: `(:end, nothing)`, `(:own, bytes)` with FVSjl's own state of it, or `(:fvs, record)`.
-"""
-function restart_next(io::IO, r::RestartIn)
-    eof(io) && return :end, nothing
-    at = position(io); c = try; read_common(io, lowercase(variant_code(r.variant))); catch e; e isa EOFError || rethrow(); nothing; end
-    c === nothing && return :end, nothing                                   # DSTASH takes a file that ends inside a stand for the end, too
-    to = position(io); k = findfirst(o -> o.at == at, r.own)
-    k === nothing || (seek(io, at); _crc(read(io, to - at)) == r.own[k].crc && return :own, r.own[k].blob)
-    seek(io, to)
-    return :fvs, c
+"GETSTD: the run made from the next stand of the file, after the run `old`. `nothing` at the end; DSTASH takes a file that ends inside a stand for that, too."
+function getstd_fvs!(ses, old)::Union{Nothing,KeyRun}
+    io = ses.jdstash; r = ses.fvsfile; v = r.variant::AbstractVariant; key = String(lstrip(ses.keywordfile)); (stem, stem2) = String.(_kwd_stems(key))
+    old === nothing || _drop_scratch(stem)
+    c = try; read_common(io, lowercase(variant_code(v))); catch e; e isa EOFError || rethrow(); return nothing; end
+    (date, time) = _now(); (n, s) = old === nothing ? (1, nothing) : (old.case + 1, old.s)
+    K = run_of(c, v, r.code, RestartRun(key, stem, stem2, date, time); case = n, prev = s, stumps = r.stumps)
+    _get_scratch!(K, c, stem)
+    return K
 end
-"The files the stands of the file have written to and their SVS pictures, as FVSjl's second file has them."
-restart_names(r::RestartIn) = (Set{String}(n for o in r.own for n in o.names), maximum(o -> o.pics, r.own; init = 0))

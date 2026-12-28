@@ -543,9 +543,8 @@ include("io/restart_ak.jl")            #   Alaska's establishment model,
 include("io/restart_events.jl")        #   its event monitor,
 include("io/restart_reports.jl")       #   the scratch files of its reports,
 include("io/restart_cards.jl")         #   its option processor as keyword cards,
-include("io/restart_read.jl")          #   and a run made from a record
-include("io/restart_own.jl")           # FVSjl's own state beside it
-include("io/restart_file.jl")          # both files, as the session uses them
+include("io/restart_read.jl")          #   a run made from a record,
+include("io/restart_file.jl")          # and such a file in a session
 include("api/session.jl")              # the command line of FVS, its stop points and restart (cmdline.f, fvs.f, main.f90)
 
 export StandState, Southern, Northeast, CentralStates, LakeStates, CentralRockies, Kootenai, InlandEmpire, EasternMontana, Teton, Utah, BlueMountains, CentralIdaho, BritishColumbia, Klamath, OregonCoast, SoutheastAlaska, WestCascades, PacificNorthwest, EastCascades, AbstractVariant, variant_code, variant_from_code
