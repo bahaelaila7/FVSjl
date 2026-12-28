@@ -16,6 +16,7 @@ mutable struct DbgCuts
     wk4::Vector{Float32}; dsng::Vector{Float32}; ssng::Vector{Float32}; yrd::Vector{Float32}
     icflag::Int; lyard::Bool; prlost::Float32
     nprob::Vector{Float32}; done::Bool; ivac::Int
+    ithnpa::Int                                            # ITHNPA as the activities of the cycle leave it
 end
 _dbg_cuts(s) = (x = get(dbg_saved(s), :cuts, nothing); x isa DbgCuts && x.key == (objectid(s), dbg_icyc(s)) ? x : nothing)
 
@@ -27,7 +28,7 @@ function dbg_cuts_open!(s)
     t = s.trees; n = t.n; d = s.density; k = s.control.cuts
     k0 = (copy(k.ptbaa), copy(k.pccf), copy(k.ptpa)); _cut_point_density!(s, nothing)
     x = DbgCuts((objectid(s), dbg_icyc(s)), false, false, k.ptbaa, k.pccf, k.ptpa, 0f0, 0f0, 0f0, Int32[], Float32[], Float32[], Float32[], Float32[], 0, false, 0f0,
-                Float32[], false, 0)
+                Float32[], false, 0, Int(s.control.ithnpa))
     k.ptbaa, k.pccf, k.ptpa = k0
     dbg_saved(s)[:cuts] = x
     dbg(s, "CUTS") || return
@@ -70,7 +71,7 @@ function dbg_cuts_trial!(s)
     lnoaut = op_find!(s, codes[on ? 6 : 7]:237...) > 0
     ntodo = op_find!(s, codes[2:m-1]...)
     todo = [op_get(s, i) for i in 1:ntodo]
-    D && rpt(s, "(' IN CUTS: NTODO=',I4,'; MYACTS=',22I5)", ntodo, codes[2:end]...)
+    D && rpt(s, "(' IN CUTS:  NTODO=',I4,'; MYACTS=',22I5)", ntodo, codes[2:end]...)
     x.nprob = t.tpa[1:n]; x.wk4 = t.tpa[1:n]; x.dsng = zeros(Float32, n); x.ssng = zeros(Float32, n); x.yrd = zeros(Float32, n); x.ind2 = Int32.(1:n)
     trees = _ontcur_tpa(s); lv = copy(c.leave_species)
     try
@@ -92,10 +93,10 @@ function _dbg_cuts_loop!(s, x::DbgCuts, todo, trees::Float32, D::Bool)
     q = _CutsLoc(; iorder = Int[c.cut_pref[i] for i in 1:MAXSP], leave = c.leave_species, tcwt = c.total_wt, spclwt = c.special_wt,
                  pbawt = c.thin_ba_wt, pccfwt = c.thin_ccf_wt, ptpawt = c.thin_tpa_wt, itn = Int(c.ithnpn), ithnpa = Int(c.ithnpa))
     ctc = zeros(Float32, n); wk2 = zeros(Float32, n); lno = fill(false, n)
-    for (kdt, iactk, p0) in todo
+    for (iactk, kdt, p0) in todo
         prms = zeros(Float32, 7); for j in 1:min(7, length(p0)); prms[j] = p0[j]; end
         q.nps = min(7, length(p0))
-        D && rpt(s, "(' IN CUTS: KDT=',I5,'; IACTK=',I4,'; NPS=',I2,'; PRMS=',10F8.2)", kdt, iactk, q.nps, prms[1:q.nps]...)
+        D && rpt(s, "(' IN CUTS:  KDT=',I5,'; IACTK=',I4,'; NPS=',I2,'; PRMS=',10F8.2)", kdt, iactk, q.nps, prms[1:q.nps]...)
         _dbg_cuts_act!(s, x, q, iactk, prms, trees, ctc, wk2, lno, D)
     end
     _dbg_cuts_min!(s, x, q, trees, D)
@@ -116,7 +117,7 @@ function _dbg_cuts_min!(s, x::DbgCuts, q::_CutsLoc, trees::Float32, D::Bool)
         D && rpt(s, "(' IN CUTS: BACUT,BAMIN=',2F10.3,'; CMCUT,CFMIN=',2F10.2,';'/,10x,'BFCUT,BFMIN=',2F10.2,'; CFCUT,TCFMIN=',2F10.2)",
                  q.bacut, c.ba_min, q.cmcut, c.cf_min, q.bfcut, c.bf_min, q.cfcut, c.tcf_min)
     end
-    x.lyard = q.lyard; x.prlost = q.prlost
+    x.lyard = q.lyard; x.prlost = q.prlost; x.ithnpa = q.ithnpa
     return
 end
 "THINAUTO, tried after the cuts of the cycle (cuts.f:1850-1856 and :571-597)."
@@ -124,19 +125,13 @@ function _dbg_cuts_auto!(s, x::DbgCuts, trees::Float32, D::Bool)
     a = _dbg_autos(s); a === nothing && return
     t = s.trees; n = t.n
     D && rpt(s, "(' CUTS: THINAUTO IS BEING ATTEMPTED')")
-    if D
-        for i in eachindex(x.ptbaa)
-            x.ptbaa[i] == 0f0 && x.pccf[i] == 0f0 && x.ptpa[i] == 0f0 && continue
-            rptl(s, " I,IPVEC(I),PTBAA,PCCF,PTPA = ", i, i <= length(s.control.ipvec) ? s.control.ipvec[i] : 0, x.ptbaa[i], x.pccf[i], x.ptpa[i])
-        end
-    end
     c = s.control; x.wk4 = t.tpa[1:n]; x.icflag = 1; x.tcut = 0f0
     q = _CutsLoc(; iorder = Int[c.cut_pref[i] for i in 1:MAXSP], leave = c.leave_species, tcwt = c.total_wt, spclwt = c.special_wt, pbawt = c.thin_ba_wt,
-                 pccfwt = c.thin_ccf_wt, ptpawt = c.thin_tpa_wt, lbelow = true, stock = trees, lyard = x.lyard, prlost = x.prlost)
+                 pccfwt = c.thin_ccf_wt, ptpawt = c.thin_tpa_wt, lbelow = true, stock = trees, lyard = x.lyard, prlost = x.prlost, ithnpa = x.ithnpa)
     q.cuteff = a[3]; full = _fulstk(s, t, x.wk4, n)
     (isnan(full) || q.stock < (a[2] / 100f0) * full) && return
     q.rstock = (a[1] / 100f0) * full; q.remove = q.stock - q.rstock; q.remove <= 0f0 && return
-    D && rpt(s, "(' ICFLAG STOCK AUTMIN AUTMAX CUTEFF FULSTK RMSQD  REMOVE RSTOCK LBELOW'/1X,I5,8F8.2,L8)", 1, q.stock, a[1], a[2], q.cuteff, full, s.plot.qmd, q.remove, q.rstock, true)
+    D && rpt(s, "(' ICFLAG  STOCK  AUTMIN  AUTMAX  CUTEFF  FULSTK  RMSQD  REMOVE  RSTOCK  LBELOW'/1X,I5,8F8.2,L8)", 1, q.stock, a[1], a[2], q.cuteff, full, s.plot.qmd, q.remove, q.rstock, true)
     _dbg_cuts_1100!(s, x, q, 1, zeros(Float32, n), zeros(Float32, n), fill(false, n), 1f0, c.zeide_sdi, nothing, D)
     D && rptl(s, "LPTALL,JPNUM,IPTINV,LQFA=", false, 0, s.plot.points_inv, false)
     _dbg_cuts_min!(s, x, q, trees, D)

@@ -1280,7 +1280,11 @@ end
     @inbounds for i in ind1
         d = t.dbh[i]
         (jpnum > 0 && t.plot_id[i] != jpnum) && continue          # sdical.f:514
-        _cut_eligible(s, i, ispcut, dlo, dhi, 0f0, 999f0, sp_groups) || continue
+        # sdical.f:526-540: JSPEC = 0 takes every tree, a species left by SPLEAVE too (LEAVESP is tested only for a named species
+        # or group, as in SDICLS :308-321; CCCLS :374 and RDCLS2 :597 test it always).
+        sp = t.species[i]
+        ispcut == 0 || (!s.control.leave_species[sp] && _sp_in_cut(sp_groups, ispcut, sp)) || continue
+        (d < dlo || d >= dhi) && continue
         tpacre = jpnum > 0 ? wk4[i] * pins : wk4[i]               # sdical.f:520
         d >= dstage && (crd += (tpafac + diamfac * fpow(d, 2f0)) * tpacre)   # sdical.f:545 DBH(I)**2.0 = powf
     end
