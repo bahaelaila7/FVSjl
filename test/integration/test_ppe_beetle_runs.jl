@@ -3,12 +3,12 @@
 using Test, FVSjl, SQLite, DBInterface
 const PPE_BM = joinpath(@__DIR__, "..", "fixtures", "wwpb_ppin")
 
-function ppe_bm_run(key::String, stem::String; edit = identity)
+function ppe_bm_run(key::String, stem::String; edit = identity, variant = BlueMountains())
     d = mktempdir()
     for f in ("ppst.tre", "dmst.tre", "gfst.tre"); cp(joinpath(PPE_BM, "drv", f), joinpath(d, f)); end
     cp(joinpath(PPE_BM, "lpst.tre"), joinpath(d, "lpst.tre"))
     k = joinpath(d, stem * ".key"); write(k, edit(replace(read(key, String), r"PROJECT\nSTOP\n$" => "PROJECT\nCOPYSUM\nYIELDS\nSTOP\n")))
-    return FVSjl.run_landscape(k; variant = BlueMountains()), d
+    return FVSjl.run_landscape(k; variant), d
 end
 gold(c, x) = read(joinpath(PPE_BM, "drv", "$c.$x"), String)
 # a summary without its volumes: 26 numbers a line in 2014, 28 now
@@ -76,4 +76,27 @@ end
     r, d = ppe_bm_run(joinpath(PPE_BM, "bmin", "b2.key"), "b2")
     @test r.bml == read(joinpath(PPE_BM, "bmin", "b2.bml"), String) && !isempty(r.bml)
     @test r.bmc == read(joinpath(PPE_BM, "bmin", "b2.bmc"), String)
+end
+
+# A stand file has no place for what an outbreak needs: the hosts (BMPARM), its start (DISPERSE) and the stand's area. BMIN is therefore FVS11 in an
+# ordinary run, and the beetle runs in one stand as a landscape of one: a master file with AREALOCS, BMPPIN and one ADDSTAND.
+@testset "beetle: a landscape of one stand" begin
+    b = joinpath(PPE_BM, "bmin"); rows = Dict()
+    for c in ("s1", "s1a", "s1n")                             # 40 acres, 400 acres, no area
+        r, d = ppe_bm_run(joinpath(b, c * ".key"), c)
+        for x in ("bml", "bmc", "bmm", "bmt", "bmb", "bmv")
+            f, g = joinpath(d, "$c.$x"), joinpath(b, "$c.$x")
+            @test isfile(g) == (c != "s1n")
+            @test (isfile(f) ? read(f, String) : "") == (isfile(g) ? read(g, String) : "")
+        end
+        rows[c] = ppe_bm_rows(r.sum, PPE_BM_NEW)
+        @test rows[c] == ppe_bm_rows(read(joinpath(b, c * ".ysum"), String), PPE_BM_OLD)
+    end
+    # KT has the 11 species of NI's bmblkdni.f. No program had the beetle in KT, so this only shows that it runs there and kills trees
+    @test FVSjl.wwpb_ppe_init(FVSjl.Kootenai()).ispfll == FVSjl.wwpb_ppe_init(FVSjl.InlandEmpire()).ispfll[1:11]
+    kt(t) = replace(t, "614.0       12." => "114.0      260.")
+    a, _ = ppe_bm_run(joinpath(b, "s1.key"), "s1"; edit = kt, variant = FVSjl.Kootenai())
+    n, _ = ppe_bm_run(joinpath(b, "s1.key"), "s1"; edit = t -> replace(kt(t), r"\nDISPERSE[^\n]*" => ""), variant = FVSjl.Kootenai())
+    @test !isempty(a.bml) && isempty(n.bml) && ppe_bm_rows(a.sum, 1:28) != ppe_bm_rows(n.sum, 1:28)
+    @test rows["s1"] != rows["s1a"] != rows["s1n"]            # the area counts, and without it the outbreak is cancelled
 end
