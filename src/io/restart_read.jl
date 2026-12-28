@@ -88,7 +88,9 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
 end
 
 function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
-    s = K.s::StandState; t = s.trees; n = Int(val(c, :ITRN)); t.n = n; t.ndead = 0; met = _metric_variant(s.variant)
+    # Before CRATET, ITRN also counts the dead trees of the inventory, whose records (IREC2 to MAXTRE) are not in the file. FVS stops on them in the first
+    # stand (dubscr.f, division by zero); here the stand goes on without them.
+    s = K.s::StandState; t = s.trees; n = Int(code == 7 ? min(val(c, :ITRN), val(c, :IREC1)) : val(c, :ITRN)); t.n = n; t.ndead = 0; met = _metric_variant(s.variant)
     for (f, p, g) in _RST_MAP
         haskey(c, f) && f !== :ICL6 && !(p == 'o' && f !== :ICYC) || continue
         _rst_load!(_rst_part(K, p), g, c[f])
@@ -101,13 +103,17 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
     code == 6 && for i in 1:n; t.vol_bark[i] = variant_bratio(s, t.species[i], t.prev_dbh[i], t.height[i]); end
     for k in 1:n; i = c[:IND1][k]; 1 <= i <= n && (t.sort_key[i] = Float64(k)); end
     code != 5 && s.variant isa Union{Kootenai,InlandEmpire,Teton,CentralIdaho,EasternMontana} && copyto!(t.dg_prev, 1, t.diam_growth, 1, n)   # WK1=DG (dgdriv.f:142)
+    # The periods of the growth measured (GROWTH, the input database). FINT is the length of the cycle from GRINCR on (grincr.f:68), OLDFNT has it in cycle 1.
+    f = code == 7 ? val(c, :FINT) : s.control.cycle == 0 ? val(c, :OLDFNT) : inventory_fint(s)
+    f > 0f0 && f != inventory_fint(s) && (s.control.growth_fint = f; s.control.growth_dg_set = true)
+    code == 7 && haskey(c, :IFINT) && (s.control.dbs_ifint = val(c, :IFINT)); s.control.growth_finth = val(c, :FINTH); s.control.growth_fintm = val(c, :FINTM)
     if s.control.cycle == 0 && code < 5                                  # cycle 1 takes DG(I) and OLDPCT(I) from the calibration, `_cycle1_do220_dg`
         k = s.calib; k.dub_wk2 = fill(-100f0, n); k.dub_wk3 = t.dbh[1:n]; k.cratet_pct = t.old_crown_pct[1:n]
         o = Vector{Int32}(undef, n); n > 0 && _rdpsrt!(view(t.dbh, 1:n), o)      # CRATET sorts anew when it has dead trees, else from IND1 (cratet.f)
         s.density.inv_dead = o == view(c[:IND], 1:n); s.density.ind_resorted = code >= 3 && c[:ONTREM][7] > 0f0
     else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end
     code == 7 || (_r_density!(c, s, code); _r_dist!(c, s))
-    _r_fire!(c, s, code; vol = K.col !== nothing)
+    _r_fire!(c, s, code; vol = K.col !== nothing); _r_climate!(c, s, code); _r_cover!(c, s, code); _r_organon!(c, s, code); _r_ak!(c, s)
     return
 end
 
@@ -126,6 +132,7 @@ end
 function _r_strings!(c::FvsCommon, K::KeyRun)
     s = K.s::StandState; p = s.plot; x = s.control
     p.stand_id = fstr(c, :NPLT); p.mgmt_id = fstr(c, :MGMID); p.pv_ref = fstr(c, :CPVREF); x.title = fstr(c, :ITITLE); x.case_cn = fstr(c, :DBCN)
+    haskey(c, Symbol("BEC%REGION")) && (p.eco_unit = fstr(c, Symbol("BEC%REGION")) * "-" * fstr(c, Symbol("BEC%PRETTYNAME")))
     n = Int(val(c, :NSPGRP)); g = c[:ISPGRP]
     empty!(x.sp_group_names); append!(x.sp_group_names, [fstr(c, :NAMGRP, i) for i in 1:n])
     empty!(x.sp_groups); append!(x.sp_groups, [Int32.(g[i, 2:g[i, 1]+1]) for i in 1:n])
@@ -153,7 +160,7 @@ end
 "What the event monitor has found so far."
 function _r_events!(c::FvsCommon, s::StandState)
     x = s.control; ex = x.ev_x; n = Int(val(c, :ITST5))
-    empty!(x.compute_names); append!(x.compute_names, [fstr(c, :CTSTV5, i) for i in 1:n])
+    empty!(x.compute_names); append!(x.compute_names, [fstr(c, :CTSTV5, i) for i in 1:n]); _mrep(s).e[:ctstv5] = Dict{Int,String}(enumerate(x.compute_names))
     for (i, v) in enumerate(x.compute_names); c[:LTSTV5][i] != 0 ? (x.compute_vars[v] = c[:TSTV5][i]) : delete!(x.compute_vars, v); end
     for (i, e) in enumerate(x.conditionals); e.posted = c[:IEVNTS][i, 2]; end
     nm = _ev_codes()
@@ -230,14 +237,27 @@ function _r_mai(s::StandState, r::SummaryRow, h, c::Int, per::Int)
     return (; maiflg, newstd, agelst = age, totrem), mai
 end
 
+"The COMPUTE definitions done (evtstv.f, OPDONE): the cards made one definition of every activity 33, in their order. Then the rows FVS_Compute gets at the end."
+function _r_computes!(K::KeyRun, c::FvsCommon, ic::Int)
+    s = K.s::StandState; x = s.control; k = 0; iy = c[:IY]
+    for i in 1:Int(val(c, :IMGL))-1
+        a = c[:IACT]; a[i, 1] in (33, 101, 102) || continue; k += 1; a[i, 4] == 0 && continue
+        a[i, 4] < 0 && (x.ev_x.deleted[k] = Int32(ic); continue)
+        x.compute_done[k] = (Int32(count(<=(a[i, 4]), view(iy, 1:ic))), a[i, 1] == 33 ? c[:PARMS][Int(a[i, 2])] : NaN32)
+    end
+    q = K.col.kw.compute_collect; q === nothing && return
+    for i in 1:ic-1; p = snapshot_compute!(s, iy[i], i - 1); isempty(p) || push!(q, (Int(iy[i]), p)); end
+    return
+end
+
 "The projection's own state: its rows, what the parts of a cycle hand to each other."
 function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     s = K.s::StandState; run = K.run::SumRun; ic = Int(val(c, :ICYC)); x = s.control; m = _mrep(s); met = _metric_variant(s.variant); g = s.plot.gross_space
-    x.cycle = ic - 1; run.c = ic - 1; run.part = code + 1
+    x.cycle = ic - 1; run.c = ic - 1; run.part = code + 1; _r_computes!(K, c, ic)
     for i in 1:ic-1
         r = _r_row(c, s, i); q = met ? metric_sumout(r) : r
         write_sum_row(run.io, q; metric = met); push!(m.sumrows, q); K.col.kw.collect_rows === nothing || push!(K.col.kw.collect_rows, q)
-        i == ic - 1 && (run.prev_rem_scuft = r.rem_scuft; x.ev_prev_row = r)
+        push!(x.ev_x.rows, r); i == ic - 1 && (run.prev_rem_scuft = r.rem_scuft; x.ev_prev_row = r)
     end
     # the row of this cycle: DISPLY makes it at the end of the cycle, from the stand before CUTS and what CUTS took
     per = Int(cycle_period_at(x, ic - 1)); di(y) = trunc(Int, y + 0.5f0); d = x.ev_x.dist
@@ -255,6 +275,10 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     run.maiflg = val(c, :MAIFLG) != 0; run.newstd = val(c, :NEWSTD) != 0; run.agelst = trunc(Int, val(c, :AGELST)); run.totrem = val(c, :TOTREM)
     h = (; run.maiflg, run.newstd, run.agelst, run.totrem); code == 1 && ((h, r.mai) = _r_mai(s, r, h, ic - 1, per))
     x.ev_row = r; run.row = r; run.per = per; run.rem = rem
+    if code >= 2 && !(isempty(x.conditionals) && isempty(x.compute_defs) && isempty(x.ev_x.parms_acts))       # EVMON has run: phase 1 before stop point 2, 2 before 4
+        e = x.ev_x; x.evmon_cycle = x.ev_tstv_cycle = ic; x.acts.grincr_cycle = ic; x.ev_phase = code >= 4 ? 2 : 1; e.cut = rem !== nothing && rem.tpa > 0f0
+        push!(e.rows, r); e.cur = _ev_iosum_cur(r); _ev_scan_uses!(s); (x.ev_tstv[" TPROB"], x.ev_tstv[" BA"]) = (tpa, ba)
+    end
     run.fire_now = code >= 3 && _ffe_kill_due(s) && per > 1
     clear = rem !== nothing && rem.tpa > 0f0 && r.at_ba == 0 && r.at_ccf == 0 && r.at_sdi == 0
     run.held = (; h..., run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(r.rem_mcuft), run.s2b,

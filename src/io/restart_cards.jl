@@ -20,7 +20,7 @@ function _num(x::Float32, n::Int = 20)::String
     isfinite(x) || return "0"
     x == trunc(x) && abs(x) < 1f8 && return string(Int(x))
     s = string(x); s = replace(s, "f" => "E"); length(s) <= n && !('e' in s) && return s
-    s = replace(@sprintf("%.*f", 12, x), r"0+$" => ""); (length(s) <= n && parse(Float32, s) == x) && return s
+    s = replace(@sprintf("%.*f", 12, x), r"0+$" => "", r"^(-?)0\." => s"\1."); (length(s) <= n && parse(Float32, s) == x) && return s
     for d in 9:-1:1
         s = replace(uppercase(@sprintf("%.*e", d - 1, x)), r"E([+-])0*(\d+)" => s"E\1\2"); length(s) <= n && return s
     end
@@ -58,11 +58,19 @@ end
 _card(kw::AbstractString, f...) = rstrip(rpad(kw, 10) * join((lpad(x isa AbstractString ? x : x isa Integer ? string(x) : _num(Float32(x), 10), 10) for x in f)))
 const _CARD_BLOCK = Dict("ESTB" => "ESTAB", "FIRE" => "FMIN", "MIST" => "MISTOE", "RUST" => "BRUST", "RDIS" => "RDIN", "ECON" => "ECON", "CLIM" => "CLIMATE", "COVR" => "COVER", "DBS " => "DATABASE")
 
+"The number on a card that the handler, which divides by `m` or multiplies by 1/m, makes `q` of."
+function _card_value(q::Float32, m::Float32)::Float32
+    y = q * m; m == 1f0 && return y; best = y; k = 0
+    for d in (0, 1, -1, 2, -2, 3, -3)
+        x = d >= 0 ? nextfloat(y, d) : prevfloat(y, -d); g = 2 * (x / m == q) + (x * (1f0 / m) == q); g > k && (best = x; k = g)
+    end
+    return best
+end
 "The parameters of activity `i` in the units of the card."
 function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
     a = Int(c[:IACT][i, 2]); b = Int(c[:IACT][i, 3]); (a > 0 && b >= a) || return Float32[]
     q = c[:PARMS][a:b]; k = Int(c[:IACT][i, 1]); m = met ? get(_OPLIST_METRIC_X, k, nothing) : nothing
-    m === nothing || for j in 1:min(length(q), length(m)); q[j] *= m[j]; end
+    m === nothing || for j in 1:min(length(q), length(m)); q[j] = _card_value(q[j], Float32(m[j])); end
     return q
 end
 

@@ -1,0 +1,38 @@
+# =============================================================================
+# restart_organon.jl — ORGANON in the restart files of OC and OP (organon/varput.f, /ORGANON/) ⇄ the calibration state.
+# The trees EXECUTE gets are loaded from the FVS arrays at every call (oc/dgdriv.f:262-285); only what one call leaves for the next is here.
+# =============================================================================
+const _RST_ORG = (:CFTD => :org_cftd, :CFSH => :org_cfsh, :CFTDHW => :org_cftdhw, :LOGTD => :org_logtd, :LOGTA => :org_logta, :LOGSH => :org_logsh, :LOGLL => :org_logll,
+                  :LOGML => :org_logml, :LORGANON => :lorganon, :LORGVOLS => :lorgvols)
+const _RST_ORGCOM = (:DGRO, :HGRO, :CR2, :MORTEXP)
+
+function _w_organon!(c::FvsCommon, s::StandState)
+    haskey(c, :LORGANON) || return
+    x = s.control; k = s.calib; th = k.organon_thin; r = organon_rvars(s)
+    for (f, g) in _RST_ORG; setval!(c, f, getfield(x, g)); end
+    copyto!(c[:INDS], x.org_inds); copyto!(c[:RVARS], 1, r, 1, 5); copyto!(c[:ACALIB], k.organon_acalib); copyto!(c[:STOR], k.organon_stor)
+    (setval!(c, :SITE_1, r[1]); setval!(c, :SITE_2, r[2]); setval!(c, :MSDI_1, r[3]); setval!(c, :MSDI_2, r[4]); setval!(c, :MSDI_3, r[5]))
+    setval!(c, :IMODTY, x.org_imodty); s.variant isa Olympic && setval!(c, :VERSION, op_organon_version(s))
+    copyto!(c[:YST], 1, th, 1, 5); copyto!(c[:BART], 1, th, 6, 5); setval!(c, :BABT, th[11]); th[11] > 0f0 && (c[:INDS][7] = 1)
+    setval!(c, :OCC, x.ev_x.org_occ); setval!(c, :OAHT, x.ev_x.org_oaht)
+    _rst_copy!(c[:IORG], k.op_iorg); for (i, f) in enumerate(_RST_ORGCOM); _rst_copy!(c[f], k.organon_com[i]); end
+    return
+end
+
+function _r_organon!(c::FvsCommon, s::StandState, code::Int)
+    haskey(c, :LORGANON) || return
+    x = s.control; k = s.calib; th = k.organon_thin; n = Int(s.trees.n); ic = Int(val(c, :ICYC))
+    for (f, g) in _RST_ORG; setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
+    copyto!(x.org_inds, c[:INDS]); k.organon_rvars = c[:RVARS][1:5]; copyto!(k.organon_acalib, c[:ACALIB]); copyto!(k.organon_stor, 1, c[:STOR], 1, length(k.organon_stor))
+    x.org_imodty = val(c, :IMODTY)
+    copyto!(th, 1, c[:YST], 1, 5); copyto!(th, 6, c[:BART], 1, 5); th[11] = val(c, :BABT)
+    (th[12], th[13], th[14]) = (val(c, :OLDBA), Float32(code >= 5 ? ic : ic - 1), Float32(code >= 3 ? ic : ic - 1))
+    x.ev_x.org_occ = val(c, :OCC); x.ev_x.org_oaht = val(c, :OAHT)
+    m = something(findlast(!iszero, c[:IORG]), 0); k.op_iorg = Int32.(c[:IORG][1:max(m, n)])
+    k.organon_com = [c[f][1:min(length(c[f]), max(n, something(findlast(!iszero, c[f]), 0)))] for f in _RST_ORGCOM]
+    if code >= 5 && s.variant isa Olympic                                                # HTGF, CROWN and MORTS take them from EXECUTE
+        k.op_hgro = k.organon_com[2][1:n]; k.op_cr2 = k.organon_com[3][1:n]; k.op_mortexp = k.organon_com[4][1:n]
+        k.op_org_ran = any(!iszero, k.op_mortexp)
+    end
+    return
+end

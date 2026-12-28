@@ -43,12 +43,15 @@ _gen_buf(s, k::Symbol) = get(get(_mrep(s).e, :fm_old, _NO_BUF), k, _genids(s)[k]
 const _NO_BUF = Dict{Symbol,IOBuffer}()
 "At the end of a stand that was read from its record: the tables whose heading FVS has printed go on below it."
 function restart_tables!(K::KeyRun)
-    m = _mrep(K.s::StandState); m === nothing && return; old = pop!(m.e, :fm_old, nothing); old === nothing && return
+    m = _mrep(K.s::StandState); m === nothing && return; g = get(m.e, :gen, IOBuffer[])
+    # A report that got its number after the restart: the lines a later stand of the file has under the same number come first.
+    for (i, t) in pop!(m.e, :gen_later, ()); i <= length(g) && (b = take!(g[i]); print(g[i], t); write(g[i], b)); end
+    old = pop!(m.e, :fm_old, nothing); old === nothing && return
     for (k, b) in old; t = String(take!(_genids(K.s)[k])); isempty(t) || print(b, _below_head(t)); end
     return
 end
 function _below_head(t::String)
-    l = split(t, '\n'); k = findlast(x -> length(x) > 60 && all(==('-'), x), l)          # the heading ends with a rule
+    l = split(t, '\n'); k = findlast(x -> length(x) > 60 && '-' in x && all(in("- "), x), l)          # the heading ends with a rule
     return join(view(l, something(k, 0)+1:length(l)), '\n')
 end
 
@@ -69,14 +72,16 @@ function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
     e = _mrep(K.s::StandState).e; f = _scratch(stem, :regen); delete!(e, :regt); delete!(e, :gen); delete!(e, :genid)
     isfile(f) && (b = IOBuffer(); write(b, read(f)); e[:regt] = b)
     n = Int(val(c, :NRPTS)); n > 0 || return
-    g = e[:gen] = [IOBuffer() for _ in 1:n]; d = _genids(K.s); raw = false; id = 0
+    g = e[:gen] = [IOBuffer() for _ in 1:n]; d = _genids(K.s); raw = false; id = 0; later = Dict{Int,IOBuffer}()
+    to(i) = i <= n ? g[i] : get!(IOBuffer, later, i)
     f = _scratch(stem, :gen)
     isfile(f) && for l in eachline(f)
         mark = rstrip(l) == "\$#*%"
-        if raw; mark ? (raw = false) : 1 <= id <= n && println(g[id], l); continue; end          # genrpt.f: a block of lines without their number
+        if raw; mark ? (raw = false) : id >= 1 && println(to(id), l); continue; end          # genrpt.f: a block of lines without their number
         id = something(tryparse(Int, SubString(rpad(l, 6), 2, 6)), 0); t = SubString(l, min(8, ncodeunits(l) + 1))
-        rstrip(t) == "\$#*%" ? (raw = true) : 1 <= id <= n && println(g[id], t)
+        rstrip(t) == "\$#*%" ? (raw = true) : id >= 1 && println(to(id), t)
     end
+    isempty(later) || (e[:gen_later] = [(i, String(take!(b))) for (i, b) in later])
     for (k, (f, j)) in _GEN_ID; haskey(c, f) && 1 <= c[f][j] <= n && (d[k] = g[c[f][j]]); end
     for k in get(e, :fm_headed, ()); haskey(d, k) && (get!(() -> Dict{Symbol,IOBuffer}(), e, :fm_old)[k] = d[k]; d[k] = IOBuffer()); end
     # FVS opens the file when a report asks for its unit (GETLUN), which MISPRT does only once: a stand with no other report loses its mistletoe tables.

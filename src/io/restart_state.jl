@@ -120,10 +120,13 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
         for i in 1:n; c[:DG][i] = something(_cycle1_do220_dg(s, i), t.diam_growth[i]); end
         s.variant isa Union{InlandEmpire,Kootenai,BritishColumbia} && length(s.calib.cratet_pct) == n && copyto!(c[:OLDPCT], 1, s.calib.cratet_pct, 1, n)
     end
+    # the periods of the growth measured; FINT is the length of the cycle from GRINCR on (`_w_density!`)
+    if code == 7; f = inventory_fint(s); setval!(c, :FINT, f); setval!(c, :IFINT, inventory_ifint(s)); end
+    s.control.growth_finth > 0f0 && setval!(c, :FINTH, s.control.growth_finth); s.control.growth_fintm > 0f0 && setval!(c, :FINTM, s.control.growth_fintm)
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 4) > 0); ip = val(c, :IPINFO); setval!(c, :LOAD, s.estab.load && ip > 0 && ip != 5)   # esplt2.f:274
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
-    _w_fire!(c, K, code)
+    _w_fire!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_organon!(c, s); _w_ak!(c, s)
     return c
 end
 
