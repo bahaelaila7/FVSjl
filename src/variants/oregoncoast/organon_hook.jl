@@ -167,7 +167,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     _organon_cor_attenuate!(s, Float32(current_cycle_year(s) - Int(s.control.cycle_year[1])), fint)
     # oc/dgdriv.f: DGF runs for EVERY tree (WK2 = FVS-native ln DDS), on the ORIGINAL DBH, BEFORE any
     # growth is applied. Then the ORGANON EXECUTE overwrites WK2 for the valid ORGANON trees (IORG=1).
-    dbg(s, "DGCONS") ? rpt_quiet(() -> oc_dgcons!(s), s) : oc_dgcons!(s)   # (Fortran runs DGCONS in CRATET only)  # per-species DGCON (site constants)
+    dbg_any(s) ? rpt_quiet(() -> oc_dgcons!(s), s) : oc_dgcons!(s)   # (Fortran runs DGCONS in CRATET only)  # per-species DGCON (site constants)
     dgf!(s, s.variant)                               # WK2 = FVS-native ln(DDS) for all trees
     wk2 = view(s.scratch.wk, 2, :)
     buf = build_organon_buffer!(s)                   # IORG gate + ORGANON input buffer (original DBH)

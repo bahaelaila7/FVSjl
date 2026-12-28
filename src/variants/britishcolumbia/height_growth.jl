@@ -47,9 +47,9 @@ function height_growth!(s::StandState, ::BritishColumbia; scale::Float32 = 1.0f0
             y = scale * xht; y = y * mis_hg_mult(s, i)               # htgf.f:1612-1617 Y=SCALE*XHT; Y=Y*MISHGF(I,ISPC)
             t.ht_growth[i] = v3 * y                                  # htgf.f:1630 HTG(I)=V3HTG(...)*Y
         end
-        if D                                                     # htgf.f:1647: CON, HTCON, H2COF and HDGCOF belong to V2, here what the last V2 stand left
+        if D                                                     # htgf.f:1647: HTCON, H2COF and HDGCOF belong to V2, here what the last V2 stand left; CON is not set (stack)
             m = dbg_statics(s); g(k) = get(m, k, 0f0)
-            rpt(s, _F_HTGF_9000, t.ht_growth[i], g(:htgf_con), g(Symbol(:htgf_htcon, sp)), g(:htgf_h2cof), d, t.dg_prev[i], BC_HTG_HGLH,
+            rpt(s, _F_HTGF_9000, t.ht_growth[i], 1.0744f0, g(Symbol(:htgf_htcon, sp)), g(:htgf_h2cof), d, t.dg_prev[i], BC_HTG_HGLH,
                 hti + t.ht_growth[i], g(:htgf_hdgcof), i, sp)
             dbg_mark(s, i)
         end

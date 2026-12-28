@@ -452,7 +452,8 @@ function _dbg_wc_htgf!(s, i::Int, sp::Int, d::Float32, d2::Float32, h::Float32, 
     z = z >= 2f0 ? 2f0 : z <= 0f0 ? 0.1f0 : z; g = pot * z
     rpt(s, "(' HTGF',I5,13F9.2)", t.crown_pct[i], t.crown_ratio[i], ba, dg, h, pot, p.avg_height, g, _dbg_pccf(s, i), t.birth_age[i], hg, z)
     q = h + g; q > hmax2 && (g = hmax2 - h)
-    rptl(s, " I=", i, " TEMPH=", q, "MAP=", 0, " HTMAX2=", hmax2)               # MAPPHD is never set
+    # MAPPHD is never set: in OP the stack word holds the percent cover that SSTAGE left there, in WC and PN something else
+    rptl(s, " I=", i, " TEMPH=", q, "MAP=", s.variant isa Olympic ? reinterpret(Int32, Float32(structure_class(s).cover)) : 0, " HTMAX2=", hmax2)
     return line(g)
 end
 

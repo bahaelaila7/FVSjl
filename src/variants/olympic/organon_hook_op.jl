@@ -130,7 +130,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     # clock from the IY schedule (cormlt=1 at the first projection cycle). Inert (COR=0) when no calibration.
     elapsed = Float32(current_cycle_year(s) - Int(s.control.cycle_year[1]))
     _organon_cor_attenuate!(s, elapsed, sfint)
-    op_dgcons!(s)                                           # ENTRY DGCONS — per-species site DGCON
+    dbg_any(s) ? rpt_quiet(() -> op_dgcons!(s), s) : op_dgcons!(s)   # (Fortran runs it in CRATET only) # ENTRY DGCONS — per-species site DGCON
     dgf!(s, s.variant)                                      # WK2 = op-native ln(DDS) for IORG=0 trees
     wk2 = view(s.scratch.wk, 2, :)
     buf = op_build_organon_buffer!(s)                       # IORG gate + big-6 gate + /ORGANON/ buffer
