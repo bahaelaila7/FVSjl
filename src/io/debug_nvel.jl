@@ -831,7 +831,7 @@ function _nv_nvb_open!(o::NvelOut, dib::Float32, stump::Float32, mtopp::Float32)
     o.logdia[1, 2] = dib; o.logdia[1, 1] = _nv_anint(dib); o.bolht[1] = 4.5f0; o.stump = stump; o.mtopp = mtopp
 end
 function _nv_nvb_logs!(o::NvelOut, logst::Int, n::Int, len, ht2::Float32, trim::Float32, cor::Char, dibat)
-    v = o.vol
+    v = o.vol; o.tlogs = logst + n
     for k in 1:n
         i = k + logst; o.loglen[i] = len[k]; ht2 = ht2 + trim + len[k]
         dib = dibat(ht2); o.logdia[i + 1, 2] = dib; dib = _nv_anint(dib); o.logdia[i + 1, 1] = dib; o.bolht[i + 1] = ht2
@@ -906,6 +906,8 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
     elseif mdl == "CHO"
         ok, v[1], v[4], v[7] = _fiavbc_woodland_volinit(eq, a.reg, a.d, a.h, mtopp, a.prod, a.fclass)
         ok || (o.ierr = 3)
+        a.wdl && a.cull > 0f0 && (v[1] *= 1f0 - a.cull / 100f0; v[4] *= 1f0 - a.cull / 100f0)
+        return o                                                                      # volinit.f:201-219
     elseif (mdl == "CUR" || mdl == "DEM") && (startswith(eq, "A01") || startswith(eq, "A02") || (a.reg == 10 && _ak_r10_is_small(a.d, a.h)))
         _nv_r10vol!(o, eq, a)
     elseif mdl in ("FW2", "F32", "WO2", "CZ2", "CUR", "DEM") || (mdl == "MAT" && a.reg == 4 && a.forst == 17)
@@ -919,6 +921,12 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
     elseif mdl == "DVE" && c1 == '9'                                                  # R9VOL (r9vol.f)
         r = r9vol_dvee(_nv_spcd(eq), parse(Int, SubString(eq, 1, 3)), a.forst, a.d, a.h, a.prod == "01", o.mtopp; bfpflg = a.bfpflg, spflg = a.spflg)
         v[1] = r[1]; v[2] = r[2]; v[4] = r[3]; v[7] = r[4]; v[10] = r[5]; o.ht1 = r[6]; o.ht2 = r[7]
+        v[1] > 0f0 && (v[14] = 0.001f0)
+        if a.spflg && a.prod == "01" && r[7] > 0f0                                    # cords, CRD
+            q = 0.001f0 * (a.d * a.d) * (1.9f0 + 0.01f0 * a.d) * (0.208f0 * r[7] - 0.009984f0 * (r[7] * r[7]) + 0.04f0 / r[7])
+            if r[6] > 0f0; x = r[6] / r[7] * 100f0; q = (98.461f0 - 1.394f0 * x + 0.004f0 * (x * x)) * 0.01f0 * q; end
+            v[9] = _nv_r3(max(q, 0f0))
+        end
     elseif mdl == "DVE" && !(c1 in ('8', '9')) && eq != "223DVEW122"
         _nv_dve!(o, eq, a)
     else

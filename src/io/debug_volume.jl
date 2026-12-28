@@ -62,6 +62,9 @@ function dbg_natcrs!(s, t::VolTree; ctk::Bool = _dbg_ctk(s), btk::Bool = _dbg_bt
     reg = _natcrs_iregn(s); forst = _natcrs_intfor(s)
     kod = Int(stand_kodfor(s)); idist = s.variant isa Southern ? kod % 100 : 1
     fia = c.fia_nvb; eqc = fia ? String(c.fvb.nvbeq[sp]) : invref_voleq(s, sp); eqb = _invref_bf_voleq(s, sp)
+    if _lv_applies(s)                                                      # no equation number where VOLUME / BFVOLUME ask for an old method
+        lv_veqnnc_blank(s, sp) && (eqc = ""); lv_veqnnb_blank(s, sp) && (eqb = "")
+    end
     fc = nvel_formclass(s, sp, d)
     tr = s.trees; fcode = _fiavbc_fia(s, sp); wdl = fia && fcode in _FIAVBC_WOODLAND; k = t.k; cr = cull = 0f0; dc = pv = 0; fcb = fc
     if fia
@@ -102,9 +105,10 @@ function dbg_natcrs!(s, t::VolTree; ctk::Bool = _dbg_ctk(s), btk::Bool = _dbg_bt
     t.i > 0 && (dbg_statics(s)[:vol_ctk] = 1f0; dbg_statics(s)[:vol_btk] = 1f0)
     return (tcf, mcf, scf, bf)
 end
-# CTKFLG and BTKFLG are locals of VOLS: false at the start of the run, then what the last volume routine left there
-_dbg_ctk(s) = get(dbg_statics(s), :vol_ctk, 0f0) > 0f0
-_dbg_btk(s) = get(dbg_statics(s), :vol_btk, 0f0) > 0f0
+# CTKFLG and BTKFLG are locals of VOLS that nobody sets before the first tree of a run; what live shows there is chance: false for most
+# stands, true in CI, CTKFLG alone true in UT and TT (the stands tried). Then what the last volume routine left there.
+_dbg_ctk(s) = get(dbg_statics(s), :vol_ctk, s.variant isa Union{CentralIdaho,Utah,Teton} ? 1f0 : 0f0) > 0f0
+_dbg_btk(s) = get(dbg_statics(s), :vol_btk, s.variant isa CentralIdaho ? 1f0 : 0f0) > 0f0
 
 # ---------------------------------------------------------------------------------------------------------------------
 # VOLS
@@ -147,7 +151,7 @@ function dbg_vols!(s, wk5 = nothing)
             lvc = _lv_applies(s) && lv_cubic_legacy(s, sp); lvb = _lv_applies(s) && lv_board_legacy(s, sp)
             lvc ? dbg_cfvol!(s, rec) : dbg_natcrs!(s, rec)
             D && board && rptl(s, " BOARD SECTION, I,ISPC,D,H,METHB= ", it, sp, d, h, c.sp_methb[sp])
-            if board && lvc && !lvb
+            if board && !lvb && !(c.sp_methc[sp] in (6, 10))               # vols.f:371-385
                 q = dbg_natcrs!(s, rec)
                 q === nothing || (tcf = q[1])                              # the board call overwrites TCF
             elseif board && lvb
@@ -185,13 +189,13 @@ function dbg_vols!(s, wk5 = nothing)
 end
 const _VOL10 = Symbol[Symbol(p, i) for p in ("cfv", "bfv") for i in 1:10]
 
-# OMCCUR(7), OBFCUR(7): the per-acre totals of the end of the cycle before (fvs.f:246-248, gradd.f:299-319)
-_dbg_cur7(s) = (m = dbg_statics(s); (get(m, :omccur7, 0f0), get(m, :obfcur7, 0f0)))
+# OMCCUR(7), OBFCUR(7): the per-acre totals of the end of the cycle before (fvs.f:246-248, gradd.f:317-319). BC and ON keep the merchantable
+# volume in WK1 and leave MCFV alone, so OMCCUR(7) is 0.
+_dbg_cur7(s) = (0f0, get(dbg_statics(s), :obfcur7, 0f0))
 function _dbg_cur7!(s)
-    t = s.trees; n = t.n; m = dbg_statics(s); ind = zeros(Int32, n)
+    t = s.trees; n = t.n; ind = zeros(Int32, n)
     n > 0 && rdpsrt!(n, t.dbh, ind, true)
-    m[:omccur7] = pctile_total(n, ind, Float32[t.merch_cuft_vol[i] * t.tpa[i] for i in 1:n])
-    m[:obfcur7] = pctile_total(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n])
+    dbg_statics(s)[:obfcur7] = pctile_total(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n])
 end
 
 # ENTRY OCFVOL (fvsvol.f:530-590). In VOLS method 8 has become 6 at the keyword, so its only caller is FMSVOL.
@@ -232,7 +236,7 @@ end
 function dbg_volcal!(s, i::Int, spp::Integer, tcftd::Float32, d::Float32, h::Float32, fcr::Float32)
     c = s.control
     rptl(s, " CALLING VOLCAL SPP= ", spp)
-    rptl(s, " CALLING VOLCAL TCFTD,CFSH,LOGTD,LOGTA,", "LOGSH,LOGLL,LOGML= ", tcftd, c.org_cfsh, c.org_logtd, c.org_logta, c.org_logsh, c.org_logll, c.org_logml)
+    rptl(s, " CALLING VOLCAL TCFTD,CFSH,LOGTD,LOGTA,", "   LOGSH,LOGLL,LOGML= ", tcftd, c.org_cfsh, c.org_logtd, c.org_logta, c.org_logsh, c.org_logll, c.org_logml)
     rptl(s, " I,D,H,FCR= ", i, d, h, fcr)
 end
 
@@ -291,8 +295,11 @@ end
 
 function dbg_cfvol!(s, t::VolTree)
     v = s.variant
-    (_lv_r9(v) || v isa Southern || v isa Ontario) || (dbg_statics(s)[:vol_ctk] = 1f0; return)
     c = s.control; sp = t.sp; d = t.d; h = t.h
+    if !(_lv_r9(v) || v isa Southern || v isa Ontario)                                       # ie/cfvol.f, kt/cfvol.f have no trace
+        dbg_statics(s)[:vol_ctk] = cfvol_legacy(s, sp, d, h, t.bark)[3] ? 1f0 : 0f0
+        return
+    end
     q = v isa Ontario ? on_cfvol(s, sp, d, h, t.bark) : nothing                               # CUBRDS is zero in the other four
     vn, vm, vx = q === nothing ? (0f0, 0f0, 0f0) : (q.vn, q.vm, q.vmax)
     dbg_statics(s)[:vol_ctk] = vn > 0f0 ? 1f0 : 0f0
