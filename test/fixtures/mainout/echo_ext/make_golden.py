@@ -5,6 +5,7 @@
 # Stock FVS<v>_up has no blister rust or insect model. For ie_br*, so_br1, ie_df1, ie_mp* and em_bw* the program is a build of the same
 # sources with wpbr/ (and the dfb/, lpmpb/, wsbwe/ sources of FVS's last builds with them) linked instead of base/exbrus.f, exdfb.f, exmpb.f,
 # exbudl.f; for wc_un1 it is FVSwc_S of test/fixtures/insects_repaired/build_reference.sh. For *_cf1 it is a build with the CFIM library (fire/base/fmcfim.f) of the Canadian versions.
+# For on_fm2 it is FVSon_up with docs/patches/on_plantation_fire.patch: SNAGBRK for all species prints the value of the last one, 72.
 # BWEKRD reads 80 columns into a record of 130 (bwekrd.f): FVS prints what the memory held in columns 81-130, blank here.
 import os, re, sys
 K, L = sys.argv[1:3]
