@@ -80,7 +80,7 @@ function estb_trace!(s, ba::Float32, fint::Float32)
     ids = Int.(x.iptids[1:Int(x.nptids)]); npt = length(ids); idup = estab_idup(npt, e.minrep); dup = Float32(idup); dupnpt = Float32(npt) * dup
     np = npt * idup; q.dupnpt = dupnpt; empty!(q.text); q.next = 1
     late = kdt + 1 - iy1 > 20; inadv = e.inadv || late
-    ifo = _estab_ifo(s); stoadj = any(==(stand_kodfor(s)), _IFORCD_W) ? e.stoadj : 0f0
+    ifo = _estab_ifo(s); stoadj = any(==(stand_kodfor(s)), _IFORCD_W) ? _estb_stoadj(s, fint) : 0f0
     match = ntally == 1 && late; ingro = ntally == 99; load = e.load && !late && !ingro; hist = e.bw_hist
     xesm = _xesmlt(s); htadj = Float32[get(e.ht_adj, Int32(i), 0f0) for i in 1:nsp]
     tr && rpt(s, _ET_7000, kdt, idsdat, ntally)
@@ -92,7 +92,7 @@ function estb_trace!(s, ba::Float32, fint::Float32)
         tr && rptl(s, "SHORTY, XTES, THRES1, ITEMP= ", shorty, xtes, Float32(e.thres1), it)
     elseif ntally == 1                                                                                     # :264-273
         ep = esetpr_mark!(s, idsdat, kdt; mark = false); q.zmech = max(ep.zmech, zharv); q.zburn = max(ep.zburn, zharv)
-        ia2 = Int(ep.ialn2); ia3 = Int(ep.ialn3); pn3 = (0f0, ep.pmech, ep.pburn)
+        ia2 = Int(ep.ialn2); ia3 = Int(ep.ialn3); load = load && ia2 == 0 && ia3 == 0; pn3 = (0f0, ep.pmech, ep.pburn)
         tr && rpt(s, _ET_7011, 0, idsdat, kdt, q.zmech, q.zburn, pn3..., 0, ia2, ia3)
     end
     if ntally == 1
@@ -297,7 +297,7 @@ function estb_trace!(s, ba::Float32, fint::Float32)
                 itodo = 0; keep = trues(length(acts))
                 for (ka, a) in enumerate(acts)
                     itpp + itodo + 1 > 99 && (keep[ka] = false; continue)
-                    itodo += 1; sp = unsafe_trunc(Int, a.params[1]); ptree = (a.params[2] * (a.params[3] / 100f0)) / dupnpt
+                    sp = unsafe_trunc(Int, a.params[1]); 1 <= sp <= nsp || continue; itodo += 1; ptree = (a.params[2] * (a.params[3] / 100f0)) / dupnpt
                     trage = a.params[4] < 0.5f0 ? 2f0 : min(a.params[4], 10f0); delay = Float32(act_year(s, a.year)) - (Float32(kdt + 1) - fint)
                     ish = unsafe_trunc(Int, a.params[6])
                     tr && rpt(s, _EB_7048, ptree, ish == 1 ? 1f0 : ish == 2 ? -1f0 : 0f0, baa, dupnpt, ba, trage)

@@ -260,10 +260,10 @@ end
 # scheduled activity-432 due this cycle: write the `.es1` summary, run the external command, read the
 # `.es2` activity block, and OPADD-schedule its activities. Runs at the top of the ESNUTR seam so the
 # `due` filter in establish! creates the returned PLANT/NATURAL regen the SAME cycle.
-function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
+function addtrees_bridge!(s::StandState, yr::Int32, per::Int; trace::Bool = true)
     fvscyc = Int(s.control.cycle) + 1
     kdt = cycle_year_at(s.control, Int(s.control.cycle) + 1) - 1   # IY(ICYC+1)-1 (end of cycle)
-    tr = dbg(s, "ESADDT")
+    tr = trace && dbg(s, "ESADDT")
     tr && rpt(s, "('IN ESADDT: OPTS NTODO=',I2)", count(at -> !at.fired && opexpn_due(s.control, Int(at.idt), yr, yr + per, fvscyc), s.estab.addtrees))
     stem = replace(s.control.keyword_file, " " => "")
     sid  = strip(s.plot.stand_id)
@@ -337,6 +337,7 @@ function snapshot_esb_inputs!(s::StandState)
         (1 <= pid <= length(ptbaold)) && (ptbaold[pid] += 0.005454154f0 * d * d * t.tpa[i] * pix)
     end
     s.estab.inv_point_baaold = ptbaold
+    dbg_any(s) && (_estb(s).tpacre = foldl((a, i) -> t.dbh[i] < 2.999f0 ? a + t.tpa[i] : a, 1:t.n; init = 0f0))      # esfltr.f:71 TPACRE, for the trace
     s.estab.inv_baaold = ptbaold[iptids[1]]                   # the first establishment point (scalar path / EM)
     return s
 end
@@ -847,7 +848,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # seam, before the tally. It may OPADD-schedule PLANT/NATURAL activities (from the external
     # model's .es2) that the `due` filter below then creates THIS cycle. Runs before the years_done
     # guard so a 432 fires exactly once per cycle it is due, independent of the regen idempotency.
-    isempty(s.estab.addtrees) || addtrees_bridge!(s, yr, per)
+    isempty(s.estab.addtrees) || addtrees_bridge!(s, yr, per; trace = false)
     yr in s.estab.years_done && return false
     estab_ipinfo4(s) && return false        # esnutr.f:376-381 (strp :296): every plot nonstockable ⇒ GOTO 300, no ESTAB (PLANT too)
     fvscyc = Int(s.control.cycle) + 1
@@ -876,7 +877,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     strp = !_estab_own_tally(s.variant)
     ncard = length(due)                                 # NTODO of the first OPFIND (strp/estab.f:275)
     # A card without trees or survival is deleted ahead of the plot loop (strp/estab.f:279-291), before any draw for it.
-    strp && filter!(a -> a.params[2] > 0.001f0 && a.params[3] > 0.001f0, due)
+    filter!(a -> a.params[2] > 0.001f0 && a.params[3] > 0.001f0, due)                                    # estb/estab.f:411-420 the same
     strp_nt = (strp && s.estab.cyc_ntally_year == yr) ? Int(s.estab.cyc_ntally) : -1
     if isempty(due)
         # A tally / continuation ESTAB call with no PLANT/NATURAL due (esnutr.f decision: est.cyc_ntally) still runs the
