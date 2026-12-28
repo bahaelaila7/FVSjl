@@ -13,7 +13,10 @@ place it has read to. The text goes to fort.<unit>, as it does for unit 8, FVS's
 function unit_w!(s, unit::Integer, f::String, list...)
     m = _mrep(s); m === nothing && return
     l = ppe_link(s)
-    l === nothing || return get(m.e, :prt_off, false)::Bool ? nothing : (ffmt(ppe_unit(l.P, unit), f, list...); nothing)
+    if l !== nothing                                                      # (17: the regeneration text of all stands, which _ppe_end_reports! deals with)
+        get(m.e, :prt_off, false)::Bool && return
+        io = ppe_unit(l.P, unit); ffmt(unit == _joregt(s) ? _rgt(s) : io, f, list...); return
+    end
     unit == 16 && return rpt(s, f, list...)
     lu = _list_units(s); (lu === nothing || unit <= 0 || unit == 5) && return
     io = IOBuffer(); ffmt(io, f, list...); txt = String(take!(io)); kr = lu.kr

@@ -421,9 +421,10 @@ later insertion (`set_cycles!`) an undated activity has no copy in the inserted 
 "OPCYCL: the calendar year `y` falls in cycle `fvscyc` = [cs, ce)."
 @inline opcycl_hit(y::Integer, cs::Integer, ce::Integer, fvscyc::Integer) = y < ce && (cs <= y || fvscyc == 1)
 
-"The year OPEXPN gave the cycle number `d` (1..MAXCYC). A cycle that starts in year 0 (no inventory year) leaves the number: year `d` (opexpn.f:41)."
+"""The year OPEXPN gave the cycle number `d` (1..MAXCYC). A cycle that starts in year 0 (no inventory year) leaves the number: year `d` (opexpn.f:41).
+So does a cycle after the last one in a landscape run: there IY is 0 behind it (ppbase/sched.f), while a run of one stand fills all of IY."""
 function expn_year(c::Control, d::Integer)
-    y = isempty(c.iy_expn) ? cycle_year_at(c, d - 1) : Int(c.iy_expn[min(Int(d), MAXCY1)])
+    y = !isempty(c.iy_expn) ? Int(c.iy_expn[min(Int(d), MAXCY1)]) : c.ev_x.ppe_iy !== nothing ? Int(c.ev_x.ppe_iy[d]) : cycle_year_at(c, d - 1)
     return y > 0 ? y : Int(d)
 end
 

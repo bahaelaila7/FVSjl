@@ -10,7 +10,7 @@ _ad_mask(t) = join((rstrip(replace(l, r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VE
 
 @testset "activity dates vs FVS{v}" begin
     cases = sort([f[1:end-7] for f in readdir(_AD_DIR) if endswith(f, ".key.in")])
-    @test length(cases) == 55
+    @test length(cases) == 57
     for c in cases
         occursin(_AD_RE, c) || continue
         v = String(split(c, '_')[1]); d = mktempdir()

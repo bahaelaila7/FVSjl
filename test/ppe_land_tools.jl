@@ -14,7 +14,7 @@ function ppe_norm(text::AbstractString)
         occursin(r"^ +PARAMETERS ARE:", l) && (push!(out, "PARAMETERS ARE"); continue)
         m = match(r"^ +COL 11 TO \d+ ='(.*)'$", l); m === nothing || (push!(out, "COLS " * rstrip(m[1])); continue)
         # composite table: volumes out
-        m = match(r"^ (\d{4}) +(\d+) +(\d+) +(\d+ +\d+ +\d+) +(\d+) +(\d+ +\d+ +\d+) +(\d+ +\d+ +\d+) +(\d+ +\d+ +\d+) +(\d+) +([\d.]+) (.*)$", l)
+        m = match(r"^ {1,4}(\d{1,4}) +(\d+) +(\d+) +(\d+ +\d+ +\d+) +(\d+) +(\d+ +\d+ +\d+) +(\d+ +\d+ +\d+) +(\d+ +\d+ +\d+) +(\d+) +([\d.]+) (.*)$", l)
         m === nothing || (push!(out, join(("CMP", m[1], m[2], m[3], m[5], m[7], m[9], m[10], m[11]), ' ')); continue)
         l = rstrip(replace(l, r"; ECOREGION= *" => "", r"; STAND ORIGIN= *\d+" => "", "  REFERENCE CODE" => " REFERENCE CODE"))
         startswith(l, "SDI MAX") && (l = rstrip(replace(replace(l, "." => ""), r" +" => " ")))
@@ -22,13 +22,13 @@ function ppe_norm(text::AbstractString)
         occursin(r"^  [A-Z0-9]{2} +\w{10} +\w{10}( +[A-Z0-9]{2} +\w{10} +\w{10})*$", l) && continue
         occursin("SUMMARY STATISTICS (PER ACRE", l) && (tab = true; skip = 6; push!(out, "<SUMMARY>"); continue)
         skip > 0 && (skip -= 1; continue)
-        if tab && occursin(r"^\d{4} +\d+ +\d+ ", l)                        # summary: 26 numbers then, 28 now; volumes out
+        if tab && occursin(r"^ {0,3}\d{1,4} +\d+ +\d+ ", l)                        # summary: 26 numbers then, 28 now; volumes out
             endswith(l, " -1") && (push!(out, "SOIL HEAT " * l); continue)       # a report that the fire model of 2014 did not have
             f = split(replace(l, r" 0(\d{6}) " => s" 0 \1 "))
             k = length(f) == 26 ? [f[1:8]; f[12]; f[16:21]] : length(f) == 28 ? [f[1:8]; f[13]; f[18:23]] : f
             push!(out, "ROW " * join(k, ' ')); continue
         end
-        m = match(r"^ {15}([A-Z]{4}) +([A-Z0-9_]+) +(\d{4})(.*)$", l)       # activity summary: number formats
+        m = match(r"^ {15}([A-Z]{4}) +([A-Z0-9_]+) +(\d{1,4})(.*)$", l)       # activity summary: number formats
         if m !== nothing
             g(t) = (x = occursin('.', t) ? tryparse(Float64, t) : nothing; x === nothing ? t : string(round(x; digits = 2)))
             l = "ACT " * join([m[1], m[2], m[3], g.(split(m[4]))...], ' ')

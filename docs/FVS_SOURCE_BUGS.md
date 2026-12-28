@@ -2540,7 +2540,8 @@ CROWN keeps the multiplier, its two diameter limits and the dub flag of each spe
 sets them back, so a CRNMULT card also acts on every stand after it. docs/patches/unapplied_crown_crnmult_new_stand.patch adds an entry that INITRE calls for each stand; private builds
 of IE, AK, NC and BC, three stands each: the later stands then equal a run without the first one.
 
-**Divergence from stock FVS:** none; FVSjl carries the values on (`crn_left`; test/fixtures/act_dates, `*_zero_crn`, `ie_zero_flag`). Upstream draft: fvs-68.
+**Divergence from stock FVS:** none; FVSjl carries the values on (`crn_left`; test/fixtures/act_dates, `*_zero_crn`, `ie_zero_flag`). In a landscape run the stands take turns, so a card also acts on the
+others in the same cycle; ported as well (`crn_keep!`; test/fixtures/ppe/land, t4 and t5). Upstream draft: fvs-68.
 
 ## vbase/initre.f:2525, 2760 — CHEAPO and CALBSTAT on a unit that FVS reads from (2026-12-28, patch not applied to the shared oracles)
 
@@ -2549,7 +2550,16 @@ an open tree data file; when that was read to its end the WRITE stops the run. O
 refuses the three units with FVS04. A related loss: after `OUTPUT 1 40` in a stand, the text of a later stand on unit 17 goes to a file that FVS then deletes.
 
 **Divergence from stock FVS:** in these cases FVSjl writes the text to `fort.<unit>`, leaves the input alone and goes on. The other units that FVS uses itself behave as in FVS: 3 and 4 share one file with the tree lists
-and ECHOSUM, 17 is the regeneration report, which is copied into the main one, 2 without tree data is `fort.2` (test/fixtures/cheapo, `*_unit*`). Upstream draft: fvs-69.
+and ECHOSUM, 17 is the regeneration report, which is copied into the main one, 2 without tree data is `fort.2` (test/fixtures/cheapo, `*_unit*`). In a landscape run without an OUTPUT card FVS deletes the text on unit 17 unread; `run_landscape` returns it in `units`.
+Upstream draft: fvs-69.
+
+## dfb/dfbsch.f:85-160 — RANSCHED without a waiting time and with a probability of 1 or more (2026-12-28, not patched)
+
+`RANSCHED 0 1` schedules an outbreak for the same year over and over, until the activity table (4000 places) is full. Everything after it is refused with FVS10: a THINBBA card that follows is not
+done, and with a card for every cycle OPEXPN reduces the run to 0 cycles.
+
+**Divergence from stock FVS:** FVSjl schedules that outbreak once and does the cards after it. In a stand without such cards the predictions are those of FVS (EC, one stand of 6 cycles).
+
 
 ## ak/grinit.f, nc/grinit.f — CALBSTAT stays on for the later stands of the run (AK, NC; 2026-12-28, patch not applied to the shared oracles)
 

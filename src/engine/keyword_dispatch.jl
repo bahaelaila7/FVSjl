@@ -2202,19 +2202,21 @@ Returned as a TRIPLE rather than a single multiplier because `crown.f` uses them
 but the two `ICRI < 10` floor bumps are gated on `CRNMLT(ISPC) .EQ. 1.0` itself — the raw
 per-species value, whatever this tree's diameter is.
 
-The four are SAVEd in `crown.f` and no stand sets them back: a stand starts with what the stand before it left (`crn_left`).
+The four are SAVEd in `crown.f` and no stand sets them back: a stand starts with what the stand before it left (`crn_left`). In a landscape run the
+stands take turns, and each CROWN call finds what the last call for any stand left (`PpeRun.crn`, `crn_keep!`); there only the cycle's own cards are applied here.
 """
 crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = false, def_dhi::Float32 = 99f0) =
     crn_state(c, sp, year, lstart, def_dhi)[1:3]
 function crn_state(c::Control, sp::Integer, year::Integer, lstart::Bool, def_dhi::Float32)::Tuple{Float32,Float32,Float32,Bool}
-    mult, dlow, dhi, icflg = isempty(c.crn_left) ? (1f0, 0f0, def_dhi, false) : c.crn_left[sp]
+    l = c.ev_x.ppe; left = l === nothing ? c.crn_left : l.P.crn::Vector{Tuple{Float32,Float32,Float32,Bool}}
+    mult, dlow, dhi, icflg = isempty(left) ? (1f0, 0f0, def_dhi, false) : left[sp]
     isempty(c.multipliers) && !icflg && return (mult, dlow, dhi, icflg)
     anycrn = false
     @inbounds for m in c.multipliers
         (m.kind === :crn && sp_field_matches(c, m.species, sp)) && (anycrn = true; break)
     end
     anycrn || icflg || return (mult, dlow, dhi, icflg)
-    # The activity schedule (opexpn.f/opcycl.f, as _mults_active_index): a date 1..MAXCYC (≤ NCYC+1) is that cycle's
+    # The activity schedule (opexpn.f/opcycl.f, as _mults_active_index): a date 1..MAXCYC is that cycle's
     # start year; a dated activity fires in the cycle holding its date (before IY(2) ⇒ cycle 1); a date ≤ 0 fires in
     # EVERY cycle, sequenced after that cycle's originals. Within a cycle: (date, input order) — OPSORT. crown.f's
     # OPFIND at the top of each CROWN call applies them to the persistent CRNMLT/DLOW/DHI/ICFLG (crown.f:150-171:
@@ -2222,7 +2224,8 @@ function crn_state(c::Control, sp::Integer, year::Integer, lstart::Bool, def_dhi
     # the end of that pass statement 60 resets CRNMLT=1 / ICFLG=0 for a DUB-FLAG species, and cycle 1's own CROWN
     # finds nothing left to fire.
     qc = _mults_cycle(c, Int(year))
-    for q in 0:(lstart ? 0 : qc)
+    qs = lstart ? (0:0) : l === nothing ? (0:qc) : qc == 0 && c.crn_lstart_pass ? (1:0) : (qc:qc)
+    for q in qs
         # firings of cycle q in key order (date, every-cycle flag, k): repeated min-search (allocation-free, n small)
         last = (typemin(Int), -1, 0)
         while true
@@ -2253,6 +2256,14 @@ function crn_state(c::Control, sp::Integer, year::Integer, lstart::Bool, def_dhi
         (q == 0 && !lstart && icflg && c.crn_lstart_pass) && (mult = 1f0; icflg = false)
     end
     return (mult, dlow, dhi, icflg)
+end
+"Landscape runs: what CROWN leaves for the next stand, after the inventory's call (`lstart`) or that of the cycle which starts in `year`."
+function crn_keep!(P, s::StandState, year::Integer, lstart::Bool)
+    c = s.control; (lstart && !c.crn_lstart_pass) && return
+    (isempty(P.crn) && !any(m -> m.kind === :crn, c.multipliers)) && return
+    x = [crn_state(c, sp, year, lstart, s.variant isa SoutheastAlaska ? 999f0 : 99f0) for sp in 1:MAXSP]
+    P.crn = lstart ? [i ? (1f0, lo, hi, false) : (m, lo, hi, i) for (m, lo, hi, i) in x] : x                       # crown.f statement 60
+    return
 end
 "CRNMLT, DLOW, DHI and ICFLG of every species as the projection of `s` leaves them for the next stand of the run; empty: the DATA values."
 function crn_left(s::StandState)

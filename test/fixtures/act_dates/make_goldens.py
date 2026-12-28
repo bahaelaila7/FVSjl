@@ -60,12 +60,14 @@ CASES['ie_early_mist'] = st(host, mistoe(100) + K('THINBBA', 2, 60), 4) + st(a, 
 CASES['ie_zero_mist'] = st(host, mistoe(0) + K('THINBBA', 2, 60), 4) + st(host, mistoe(0) + mistoe(2) + K('THINBBA', 1, 100) + K('THINBBA', 3, 60), 4)
 Z = K('THINAUTO', 0, 40, 60) + K('SETSITE', 0, None, None, 0, -10, 1) + compute(0, 'XA = BBA') + K('FERTILIZ', 0, 200, None, None, 1)
 Y = K('THINBBA', 0, 80) + K('BAIMULT', 0, 0, 0.9) + K('FIXDG', 0, 0, 1.1) + K('SETSITE', 2, None, None, 0, 50) + K('SETSITE', 0, None, None, 0, 70) + K('TREELIST', 0, 3)
+CASES['ie_zero_nohost'] = st(a, 'MISTOE\n' + K('MISTMORT', 1, 0, 2) + 'END\n', 3) + st(b, 'MISTOE\n' + K('MISTMORT', 0, 0, 2) + K('MISTPINF', 2, 0, 1, 3) + 'END\n', 3)     # mistoe.f:522 DMFLAG
 CASES['ie_zero_base'] = st(a, Z, 3) + st(b, Y + K('CRNMULT', 0, 0, 0.9), 3)
 CASES['ie_zero_y0'] = st(a, Z, 3, True) + st(b, Y + K('MORTMULT', 0, 0, 2) + K('FIXMORT', 0, 0, 0.1), 3, True)
 CASES['ie_zero_crn'] = st(a, K('CRNMULT', 2, 'DF', 0.5, 5, 20), 3) + st(b, K('CRNMULT', 2, 0, 1.2, None, 30), 3) + st(c, '', 3)     # crown.f SAVEs the multipliers
 CASES['ie_zero_flag'] = st(a, K('CRNMULT', 2, 0, 0.5, 0, 99, 1), 3) + st(b, '', 3) + st(c, K('CRNMULT', 1, 'LP', 0.8), 3)
 for v in ('ak', 'bm', 'cs'): a, b = stands(v)[:2]; CASES[f'{v}_zero_crn'] = st(a, K('CRNMULT', 2, 0, 0.5, 0, 12), 3) + st(b, '', 3)
 a, b = stands('nc')[:2]
+CASES['sn_zero_order'] = st('200267456010854', K('THINBBA', 1, 60) + K('THINMIST', 1, 0, 0, 99, 1), 2)     # base/exmist.f: IDMR = 0
 CASES['nc_zero_order'] = st(a, K('THINBBA', 1, 60) + K('THINDBH', 1, 5, 30, 0.5), 2) + st(a, K('THINBBA', 1, 60) + K('THINMIST', 1, 0, 0, 99, 1), 2)
 a = '450445010497'
 CASES['ec_y0_insect'] = (st(a, dfb(K('MANSCHED', 50), K('WINDTHR', 60, 0.8, 0)), 8, True) + st(a, dfb(K('RANSCHED', 5, 0.5, -20)), 12, True)

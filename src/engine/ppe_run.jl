@@ -120,6 +120,7 @@ mutable struct PpeRun
     pause_file::String
     save::Union{Nothing,Vector{UInt8}}
     iopsrt::Vector{Int32}            # IOPSRT as the stands loaded so far have left it (ppe_dates.jl)
+    crn::Vector{Tuple{Float32,Float32,Float32,Bool}}         # crown.f's CRNMLT, DLOW, DHI, ICFLG, which all stands share (crn_keep!)
     lists::Any                       # ListUnits: the files of TREELIST, CUTLIST, ATRTLIST, FVSSTAND and SNAGOUT (io/report_treelists.jl)
 end
 Base.deepcopy_internal(p::PpeRun, ::IdDict) = p        # a stand's link to the run stays the same when the stand is copied
@@ -147,7 +148,7 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                false, false, nothing, false,
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
-               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, zeros(Int32, _OP_MAXACT), delete_old_lists!(ListUnits(kr, String(base))))
+               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, zeros(Int32, _OP_MAXACT), Tuple{Float32,Float32,Float32,Bool}[], delete_old_lists!(ListUnits(kr, String(base))))
     kr.rep_state = ms
     return P
 end
@@ -384,6 +385,7 @@ function ppe_instnd!(P::PpeRun)
     iy, ncyc, t.incyc = ppe_schedule!(P, s)
     ppe_set_years!(s, iy, ncyc)
     notre!(s); setup_growth!(s); compute_volumes!(s)
+    crn_keep!(P, s, Int(cycle_year_at(c, 0)), true)
     t.cisn = lpad(ist, 4) * "0000000"
     t.samwt = s.plot.sample_weight
     if c.svs_on                                                         # SVSTART
@@ -479,6 +481,7 @@ end
 "One stand cycle: GRINCR, GRADD, and GRCEND after it. `seam` = the rendezvous of a mode 2 cycle (the pine beetle)."
 function ppe_cycle!(P::PpeRun, t::PpeStand; seam = nothing)
     ppe_step!(P, t, t.icyc - 1; seam)
+    crn_keep!(P, t.s, Int(cycle_year_at(t.s.control, t.icyc - 1)), false)
     ppe_fmpofl!(P, t)
     _ppe_flush_reports!(P, t.s)
     t.phase = 0                                                          # ISNKEY(,4)=0
@@ -702,6 +705,8 @@ function _ppe_end_reports!(P::PpeRun)
     b = take!(P.regt)
     if !isempty(b) && s.control.es_iprint != 0
         for l in eachline(IOBuffer(b)); println(m.out, rstrip(first(l, 132))); end
+    elseif haskey(P.files, _joregt(s))                                    # CHEAPO on this unit without OUTPUT: FVS deletes the file unread
+        write(P.files[_joregt(s)], b)
     end
     for b in P.gen, l in eachline(IOBuffer(take!(b))); println(m.out, rstrip(first(l, 140))); end
     empty!(P.gen)
@@ -732,7 +737,7 @@ end
 "PPEGET: take over the state of a paused run. The reader, the report and the open units stay those of this program."
 function ppeget!(P::PpeRun)
     Q = open(Serialization.deserialize, P.pause_file)::PpeRun
-    keep = (:kr, :base, :date, :time, :ms, :files, :log, :pause_file, :save, :lin1st, :lists)
+    keep = (:kr, :base, :date, :time, :ms, :files, :log, :pause_file, :save, :lin1st, :lists, :crn)
     for f in fieldnames(PpeRun); f in keep || setfield!(P, f, getfield(Q, f)); end
     out = ppo(P)
     for t in P.st
