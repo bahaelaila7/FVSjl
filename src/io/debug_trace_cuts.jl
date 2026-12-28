@@ -18,7 +18,7 @@ mutable struct DbgCuts
     nprob::Vector{Float32}; done::Bool; ivac::Int
     ithnpa::Int                                            # ITHNPA as the activities of the cycle leave it
 end
-_dbg_cuts(s) = (x = get(dbg_saved(s), :cuts, nothing); x isa DbgCuts && x.key == (objectid(s), dbg_icyc(s)) ? x : nothing)
+_dbg_cuts(s) = !dbg_any(s) ? nothing : (x = get(dbg_saved(s), :cuts, nothing); x isa DbgCuts && x.key == (objectid(s), dbg_icyc(s)) ? x : nothing)
 
 _dbg_cuts_on(s) = dbg_any(s) && any(x -> dbg(s, x), ("CUTS", "SDICLS", "CCCLS", "RDCLS", "RDCLS2", "RDSLTR"))
 "base/cutqfa.f:86-90, which needs no DEBUG."
