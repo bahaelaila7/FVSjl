@@ -7,8 +7,8 @@ sprouting code, and what FVSjl writes. Counts are the WRITE statements under DEB
 Code: `src/io/debug_regen.jl` (REGENT and its helpers, ESTAB of the strp, ls and metric builds, ESNUTR, ESUCKR), `src/io/debug_estab.jl`
 (ESTAB of IE EM KT CI: a transcription of estb/estab.f that runs beside the engine under DEBUG only), `src/io/debug_estab_ak.jl` and `tr && …`
 lines in `src/variants/southeastalaska/establishment.jl` (ESTAB of AK).
-Test: `test/integration/test_debug_trace_regeneration.jl`, cases in `test/fixtures/debug/regeneration/cases.txt`: 130 runs over the 24 variants,
-one to nine for each. "Compared in" means that the whole main output of these runs is compared with FVS<v>_up, less the lines named below. The
+Test: `test/integration/test_debug_trace_regeneration.jl`, cases in `test/fixtures/debug/regeneration/cases.txt`: 138 runs over the 24 variants,
+four to nine for each. "Compared in" means that the whole main output of these runs is compared with FVS<v>_up, less the lines named below. The
 statements the runs do not reach are listed after the table: they are ported from the source only.
 
 | Routine | Files | Statements | Ported | Compared in | Not ported, why |

@@ -505,7 +505,7 @@ function wcpn_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstr
             hg = t.ht_growth[i]
             tr && (wc_rg_smhgdg!(s, i, 0, sp, h, d, cr, pbal, pba, avh, avht, fint, _rg_past(s)[2][i], scale3); wc_rg_edh!(s, edh))
             hg < 0.001f0 && continue
-            tr && wc_rg_cal!(s, i, sp, h, edh, hg * scale3, scale3, finth)
+            tr && wc_rg_cal!(s, i, sp, h, saved_dbh[i], edh, hg * scale3, scale3, finth)
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end

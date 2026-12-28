@@ -915,3 +915,35 @@ ESTAB
 ADDTREES           2         0         1
 true
 END
+== ak_dgh  ak  10707449010497
+-- update FVS_TREEINIT_COND set DG=DIAMETER*0.8, HTG=0.8+(rowid%17)*0.25, HT=case when HT is null or HT<3 then 4+DIAMETER*6 else HT end where DIAMETER<5 and DIAMETER>0
+-- update FVS_STANDINIT_COND set DG_TRANS=1,DG_MEASURE=10,HTG_TRANS=1,HTG_MEASURE=5
+NUMCYCLE           1
+== ca_dgh  ca  22960323010497
+-- update FVS_TREEINIT_COND set DG=DIAMETER*0.8, HTG=0.8+(rowid%17)*0.25, HT=case when HT is null or HT<3 then 4+DIAMETER*6 else HT end where DIAMETER<5 and DIAMETER>0
+-- update FVS_STANDINIT_COND set DG_TRANS=1,DG_MEASURE=10,HTG_TRANS=1,HTG_MEASURE=5
+NUMCYCLE           1
+== oc_dgh  oc  645182389126144
+-- update FVS_TREEINIT_COND set DG=DIAMETER*0.8, HTG=0.8+(rowid%17)*0.25, HT=case when HT is null or HT<3 then 4+DIAMETER*6 else HT end where DIAMETER<5 and DIAMETER>0
+-- update FVS_STANDINIT_COND set DG_TRANS=1,DG_MEASURE=10,HTG_TRANS=1,HTG_MEASURE=5
+NUMCYCLE           1
+== op_dgh  op  15072502010497
+-- update FVS_TREEINIT_COND set DG=DIAMETER*0.8, HTG=0.8+(rowid%17)*0.25, HT=case when HT is null or HT<3 then 4+DIAMETER*6 else HT end where DIAMETER<5 and DIAMETER>0
+-- update FVS_STANDINIT_COND set DG_TRANS=1,DG_MEASURE=10,HTG_TRANS=1,HTG_MEASURE=5
+NUMCYCLE           1
+== pn_dgh  pn  645179405126144
+-- update FVS_TREEINIT_COND set DG=DIAMETER*0.8, HTG=0.8+(rowid%17)*0.25, HT=case when HT is null or HT<3 then 4+DIAMETER*6 else HT end where DIAMETER<5 and DIAMETER>0
+-- update FVS_STANDINIT_COND set DG_TRANS=1,DG_MEASURE=10,HTG_TRANS=1,HTG_MEASURE=5
+NUMCYCLE           1
+== so_dgh  so  449489561489998
+-- update FVS_TREEINIT_COND set DG=DIAMETER*0.8, HTG=0.8+(rowid%17)*0.25, HT=case when HT is null or HT<3 then 4+DIAMETER*6 else HT end where DIAMETER<5 and DIAMETER>0
+-- update FVS_STANDINIT_COND set DG_TRANS=1,DG_MEASURE=10,HTG_TRANS=1,HTG_MEASURE=5
+NUMCYCLE           1
+== wc_dgh  wc  33137520020004
+-- update FVS_TREEINIT_COND set DG=DIAMETER*0.8, HTG=0.8+(rowid%17)*0.25, HT=case when HT is null or HT<3 then 4+DIAMETER*6 else HT end where DIAMETER<5 and DIAMETER>0
+-- update FVS_STANDINIT_COND set DG_TRANS=1,DG_MEASURE=10,HTG_TRANS=1,HTG_MEASURE=5
+NUMCYCLE           1
+== ws_dgh  ws  15353585010497
+-- update FVS_TREEINIT_COND set DG=DIAMETER*0.8, HTG=0.8+(rowid%17)*0.25, HT=case when HT is null or HT<3 then 4+DIAMETER*6 else HT end where DIAMETER<5 and DIAMETER>0
+-- update FVS_STANDINIT_COND set DG_TRANS=1,DG_MEASURE=10,HTG_TRANS=1,HTG_MEASURE=5
+NUMCYCLE           1

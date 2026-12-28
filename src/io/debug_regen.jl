@@ -577,8 +577,8 @@ function rw_end!(s, i, h = s.trees.height[i])
     t = s.trees
     rpt(s, _RW_9987, i, Int(t.species[i]), h, t.ht_growth[i], h + t.ht_growth[i], t.dbh[i], t.diam_growth[i])
 end
-"The line of a calibration record (FORMAT 9991; `rd` what the variant prints as RELDEN)."
-rw_cal!(s, i, sp, h, rd, edh, term; pct = _rg_past(s)[2][i]) = rpt(s, _RG_9001, _nplt(s), i, sp, h, s.trees.dbh[i], Int(s.trees.crown_pct[i]), pct, rd, _rhcon(s, sp), edh, term)
+"The line of a calibration record (FORMAT 9991; `rd` what the variant prints as RELDEN, `dbh` the current diameter where trees.dbh is still backdated)."
+rw_cal!(s, i, sp, h, rd, edh, term; pct = _rg_past(s)[2][i], dbh = s.trees.dbh[i]) = rpt(s, _RG_9001, _nplt(s), i, sp, h, dbh, Int(s.trees.crown_pct[i]), pct, rd, _rhcon(s, sp), edh, term)
 _rhcon(s, sp) = s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0 ? s.control.regh_cor2[sp] : 1f0
 
 # REGENT works through the species in turn, the port often through one list of records. These lines stand at the head of a species that has records, also
@@ -1002,9 +1002,9 @@ function wc_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, ptbal, ptba, 
 end
 "The lines of a calibration record: EDH, and FORMAT 9991, which prints ATCCF (0 before the first cycle) as RELDEN and ends with SCALE3 and FINTH."
 wc_rg_edh!(s, edh) = rpt(s, "(' IN REGENT-EDH = ',2F10.4)", edh)
-wc_rg_cal!(s, i, sp, h, edh, term, scale3, finth) =
+wc_rg_cal!(s, i, sp, h, dbh, edh, term, scale3, finth) =
     rpt(s, "('NPLT=',A26,',  I=',I5,',  ISPC=',I3,',  H=',F6.1,',  DBH=',F5.1,',  ICR',I5,',  PCT=',F6.1,',  RELDEN=',F6.1 / 13X,'RHCON=',F10.3,',  EDH=',F10.3,', TERM=',F10.3,' SCALE3= ',F6.1,' FINTH= ',F6.1)",
-        _nplt(s), i, sp, h, s.trees.dbh[i], Int(s.trees.crown_pct[i]), _rg_past(s)[2][i], 0f0, _rhcon(s, sp), edh, term, scale3, finth)
+        _nplt(s), i, sp, h, dbh, Int(s.trees.crown_pct[i]), _rg_past(s)[2][i], 0f0, _rhcon(s, sp), edh, term, scale3, finth)
 "op/regent.f: the lines of REGENT's pass over the records, printed before it."
 function op_rg_growth!(s, fint, cw, org_ran::Bool)
     t = s.trees; p = s.plot; c = s.calib; dens = s.density; yr = current_cycle_year(s)

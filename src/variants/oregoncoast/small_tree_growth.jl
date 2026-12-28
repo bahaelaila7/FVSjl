@@ -222,7 +222,7 @@ function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             t.ht_growth[i] < 0.001f0 && continue
             pr = t.tpa[i]
             term = t.ht_growth[i] * scale3
-            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, term)
+            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, term; dbh = saved_dbh[i])
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
         end
         tr && rpt(s, _EA_9992, sp, snp, snx, sny)

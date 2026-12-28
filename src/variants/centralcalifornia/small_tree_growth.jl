@@ -203,7 +203,7 @@ function ca_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             hg = t.ht_growth[i]
             tr && (ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, edh0, true); rpt(s, _EDHRH, i, sp, edh, rhcon))
             hg < 0.001f0 && continue
-            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, hg * scale3)
+            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, hg * scale3; dbh = saved_dbh[i])
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end

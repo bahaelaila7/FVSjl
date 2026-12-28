@@ -352,7 +352,7 @@ function so_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             hg = t.ht_growth[i]
             tr && rpt(s, "('IN REGENT X,VIGOR,FINT,EDH = ',4F10.4)", xv, vigor, s.control.growth_fint > 0f0 ? s.control.growth_fint : 10f0, edh)
             hg < 0.001f0 && continue
-            tr && rw_cal!(s, i, sp, h, 0f0, edh, hg * scale3)
+            tr && rw_cal!(s, i, sp, h, 0f0, edh, hg * scale3; dbh = saved_dbh[i])
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end

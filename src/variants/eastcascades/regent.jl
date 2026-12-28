@@ -429,7 +429,7 @@ function ec_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             hg = t.ht_growth[i]
             tr && (ec_smhtgf_trace!(s, sp, ec_smhtgf(sp, h, EC_RG_REGYR, p.sp_site_index[sp])); rw_vigor!(s, i, false, edh))
             hg < 0.001f0 && continue
-            tr && rw_cal!(s, i, sp, h, 0f0, edh, hg * scale3)
+            tr && rw_cal!(s, i, sp, h, 0f0, edh, hg * scale3; dbh = saved_dbh[i])
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
