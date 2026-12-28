@@ -516,6 +516,7 @@ include("engine/ppe_density.jl")       # PPE: NBDENEFF, the density of the neigh
 include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
 include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
 include("engine/ppe_events.jl")        # PPE: events with several activity groups
+include("engine/ppe_dates.jl")         # PPE: the cycle in which a part of a split stand finds its activities
 include("engine/ppe_external.jl")      # PPE: selection by external programs, OPRDAT
 include("engine/ppe_interact.jl")      # PPE: mode 2 (interstand control, pine beetle), option templates
 include("engine/ppe_policy.jl")        # PPE: multistand harvest policies

@@ -29,10 +29,13 @@ mutable struct OpCom
     nevents::Int
     cyc::Int32                     # the cycle now running, and per activity when it was scheduled or done (cycle, place in FVS's cycle)
     phase::Vector{Tuple{Int32,Int32}}
+    moved::Dict{Int,Int}           # landscape runs: activities that a cycle other than their own finds, with the date the engine has for them (engine/ppe_dates.jl)
+    twice::Set{Int}                # and those that a cycle finds twice
+    stale::Bool                    # IMGPTS is that of another part of the stand
 end
 OpCom() = OpCom(zeros(Int32, _OP_MAXACT, 5), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT),
                 zeros(Int32, _OP_MAXACT), zeros(Int32, MAXCYC, 2), zeros(Float32, _OP_MAXPRM), Any[], Int32[], 0,
-                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT))
+                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false)
 
 @inline _opcom(s) = (m = s.control.ev_x.mrep; m === nothing ? nothing : m.op::OpCom)
 
@@ -180,7 +183,7 @@ function _op_copy!(o::OpCom, k::Int, from::Int, date::Int)
 end
 
 function _op_cycl!(o::OpCom, ncyc::Integer, iy)                         # opcycl.f
-    n = o.imgl - 1; fill!(o.imgpts, 0); n <= 0 && return
+    n = o.imgl - 1; fill!(o.imgpts, 0); o.stale = false; n <= 0 && return
     j = 1
     for i in 1:Int(ncyc)
         (j > n || o.idate[o.iopsrt[j]] >= iy[i+1]) && continue
@@ -195,9 +198,12 @@ end
 function op_cset!(s, icyc::Integer)
     o = _opcom(s); o === nothing && return
     o.cyc = icyc
+    ppe_opsrt!(s, o)
     o.img1 = Int(o.imgpts[icyc, 1]); o.img1 == 0 && return
     o.img2 = Int(o.imgpts[icyc, 2])
     for i in o.img1:o.img2; o.iopcyc[i] = o.iopsrt[i]; end
+    ppe_opcset!(s, o)
+    o.img1 == 0 && return
     sort!(view(o.iopcyc, o.img1:o.img2); by = i -> o.iact[i, 1], alg = MergeSort)
     return
 end
@@ -205,6 +211,7 @@ end
 function op_incr!(s, iy, icyc::Integer, ncyc::Integer)                  # OPINCR
     o = _opcom(s); o === nothing && return
     _op_sort!(o, o.iopsrt, o.imgl - 1); _op_cycl!(o, ncyc, iy); op_cset!(s, icyc)
+    isempty(o.moved) || ppe_redate!(s)
     return
 end
 
@@ -366,7 +373,7 @@ function op_dated!(s, code::Integer, date::Integer, prms, year::Integer; don2::B
     best = 0
     for ii in 1:o.imgl-1
         k = Int(o.iopsrt[ii])
-        (Int(o.iact[k, 1]) == code && o.iact[k, 4] == 0 && Int(o.idate[k]) == date) || continue
+        (Int(o.iact[k, 1]) == code && o.iact[k, 4] == 0 && get(o.moved, k, Int(o.idate[k])) == date) || continue
         n = min(length(prms), Int(o.iact[k, 2]) > 0 ? Int(o.iact[k, 3] - o.iact[k, 2]) + 1 : 0)
         m = all(j -> isequal(o.parms[o.iact[k, 2]+j-1], Float32(prms[j])), 1:n)
         (best == 0 || m) && (best = k); m && break

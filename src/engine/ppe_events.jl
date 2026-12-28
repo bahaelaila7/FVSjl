@@ -201,8 +201,15 @@ end
 "PPEVMI: the alternatives `mae` of this phase; the stand goes on with the first one."
 function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
     P = l.P; ist = l.istnd; t = P.st[ist]; c = s.control; ph = Int(c.ev_phase)
-    apply!(st, ch) = (st.rng = deepcopy(ch.rng); st.control.compute_vars = copy(ch.vars); st.control.ev_x.xreg = copy(ch.xreg);
-                      _ppe_evagrp!(st, ch, EventCtx(ctx.cycle, ctx.year, st), fvscyc, yr))
+    function apply!(st, ch)
+        st.rng = deepcopy(ch.rng); st.control.compute_vars = copy(ch.vars); st.control.ev_x.xreg = copy(ch.xreg)
+        o = _mrep(st).op; own = o.imgpts == ch.imgpts; own || (copyto!(o.imgpts, ch.imgpts); o.stale = true); ppe_opsrt!(st, o)
+        o.iseqdn = ch.iseqdn
+        w = _ppe_evagrp!(st, ch, EventCtx(ctx.cycle, ctx.year, st), fvscyc, yr)
+        ch.again && op_cset!(st, Int(st.control.cycle) + 1)               # grincr.f:67
+        own || ppe_redate!(st)
+        return w
+    end
     if !isempty(t.todo)                                                  # a copy that is still repeating the cycle
         ch = popfirst!(t.todo)::PpeChoice
         isempty(t.todo) && _ppe_unmute!(P, t, ch.genid)
@@ -220,8 +227,8 @@ function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
         isempty(rest) || push!(mae, (0, 0))
     end
     events = [g[1] for g in mae if g[1] > 0]
-    choice(g, st) = PpeChoice(ph, g, events, rest, deepcopy(st.rng), copy(st.control.compute_vars), copy(st.control.ev_x.xreg),
-                              copy(_genids(s)))
+    choice(g, st, again = false) = PpeChoice(ph, g, events, rest, deepcopy(st.rng), copy(st.control.compute_vars), copy(st.control.ev_x.xreg),
+                              copy(_genids(s)), copy(_mrep(st).op.imgpts), _mrep(st).op.iseqdn, again)
     function only_first(st = s)
         ch = choice(mae[1], s)
         t.brchwt *= apply!(s, ch); t.labels = c.lbsets ? copy(something(c.stand_labels, String[])) : nothing
@@ -270,7 +277,7 @@ function ppevmi!(s, l::PpeLink, mae, ctx, fvscyc::Int, yr::Int)
     carry = s                                                            # what the alternatives leave to one another
     snap = t.snap; t.snap = nothing
     for (i, u) in zip(2:n, news)
-        ch = choice(mae[i], carry)
+        ch = choice(mae[i], carry, true)
         w, _ = ppe_clone(P, s, nothing); carry = w
         k = ppe_link(u.s).istnd
         ppe_link(w).istnd = k; _mrep(w).out = IOBuffer()

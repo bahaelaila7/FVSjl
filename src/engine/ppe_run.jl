@@ -28,6 +28,9 @@ struct PpeChoice
     rest::Vector{String}                         # RNLS
     rng::Any; vars::Dict{String,Float32}; xreg::Vector{Float32}     # COMMON as the alternative before left it
     genid::Dict{Symbol,IOBuffer}
+    imgpts::Matrix{Int32}                        # IMGPTS: which activities each cycle finds (ppe_dates.jl)
+    iseqdn::Int                                  # ISEQDN, the running number of what is scheduled or done: not in the template either
+    again::Bool                                  # a new part of the stand: it enters GRINCR later, which starts with OPCSET
 end
 
 "One stand of the landscape run: PPE's per-stand arrays (PPCNTL.F77, PPHVCM.F77) and the stand itself."
@@ -116,6 +119,7 @@ mutable struct PpeRun
     svs_n::Int; svs_com::Any         # NIMAGE, and the stand whose SVS arrays are the common ones
     pause_file::String
     save::Union{Nothing,Vector{UInt8}}
+    iopsrt::Vector{Int32}            # IOPSRT as the stands loaded so far have left it (ppe_dates.jl)
     lists::Any                       # ListUnits: the files of TREELIST, CUTLIST, ATRTLIST, FVSSTAND and SNAGOUT (io/report_treelists.jl)
 end
 Base.deepcopy_internal(p::PpeRun, ::IdDict) = p        # a stand's link to the run stays the same when the stand is copied
@@ -143,7 +147,7 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                false, false, nothing, false,
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
-               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, delete_old_lists!(ListUnits(kr, String(base))))
+               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, zeros(Int32, _OP_MAXACT), delete_old_lists!(ListUnits(kr, String(base))))
     kr.rep_state = ms
     return P
 end
@@ -195,7 +199,7 @@ end
 
 # GETSTD also brings back IRECNT, the count of keyword records, as it was when the stand was stored: the counts in messages after PROJECT
 # and YIELDS go on from there.
-ppe_getstd!(P::PpeRun, t::PpeStand) = (P.kr.record_count = t.irecnt; nothing)
+ppe_getstd!(P::PpeRun, t::PpeStand) = (P.kr.record_count = t.irecnt; ppe_opsrt!(t.s, _opcom(t.s)); nothing)
 
 # PPWEIG (ppweig.f): the weight of a stand in the composites.
 function ppweig(P::PpeRun, i::Int)::Float32

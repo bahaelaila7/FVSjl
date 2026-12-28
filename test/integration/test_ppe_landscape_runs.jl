@@ -14,8 +14,12 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # order of a tie and a split stand, m2 and m3 a credit that depends on SELECTED, m3 activities with AGPLABEL
     # q2 output selection and grouping, labels and weights; q3 replications, automatic ids; q4 templates; q5 INTERACT, CYCLEAT
     # q8 PAUSE; q8b RESTORE of that run; q10 events with branches in both phases
+    # s1-s11 a part of a split stand finds its activities by the pointers of the part before it (src/engine/ppe_dates.jl): s1 THIN, COMPUTE and multiplier
+    # cards; s2 groups with several activities and delays; s3 an empty first group; s4 PARMS, SETSITE, YARDLOSS, FERTILIZ, TOPKILL, cycle numbers; s5 NATURAL,
+    # one of them done twice; s6 two splits and a later event that puts the pointers right; s7 an event in the second phase; s8 a split in the last cycle;
+    # s9 an event of the next cycle puts the pointers right before that cycle's activities are done; s10 two values of a COMPUTE variable; s11 undated cards
     # t2 WSBWALL; t3 OPEN, ADDFILE
-    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "t2", "t3")
+    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t2", "t3")
         a, b = ppe_land_pair(c)
         @test length(a) == length(b)
         @test ppe_land_diff(a, b) == []
