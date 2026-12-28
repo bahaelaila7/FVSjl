@@ -195,6 +195,7 @@ mutable struct TreeList
     # Per-SLOT shadow of KUTKOD above ITRN: ESTAB and ESUCKR never set the THINPRSC code, so a new record has the code that
     # the slot's last occupant (TREMOV's swap, tremov.f:72/102/179; INTREE; an earlier stand) left there.
     stale_cut::Vector{Int32}
+    ffe_oldcrw0::Vector{Float32}  # OLDCRW(I,0), the foliage of ffe_oldcrw: only the DEBUG trace shows it (fmscro.f:151)
 end
 
 function TreeList(maxtre::Int = MAXTRE)
@@ -237,6 +238,7 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, maxtre),                 # stale_saw
         zeros(Bool, maxtre),                    # slot_lbirth
         zeros(Int32, maxtre),                   # stale_cut
+        zeros(Float32, maxtre),                 # ffe_oldcrw0
     )
 end
 
@@ -265,7 +267,7 @@ const _TREE_VEC_FIELDS = (
     :merch_top_cf, :cull, :abvgrd_bio, :merch_bio, :cubsaw_bio, :foliage_bio,
     :abvgrd_carb, :merch_carb, :cubsaw_carb, :foliage_carb, :carbon_frac,
     :mort_pa, :old_crown_pct, :old_random, :sort_key,
-    :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :wk1, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob)
+    :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :wk1, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob, :ffe_oldcrw0)
 
 # Unrolled, type-stable copy of every per-tree vector field. The old `for f in _TREE_VEC_FIELDS`
 # loop passed a RUNTIME Symbol to `getfield(t, f)`, whose result type is `Any` — so each copied
@@ -310,11 +312,11 @@ books there inherits (fminit.f:970-971 zeroes them only once). So everything but
 `dst` keeps its fm_oldht/fm_oldcrl/ffe_oldcrw and its FMPROB (fm_prob: FMTDEL copies, never clears, fmtdel.f:38). No FFE pass reads a dead record's (they walk 1:t.n).
 """
 @inline function move_dead_record!(t::TreeList, dst::Int, src::Int)
-    oh = t.fm_oldht[dst]; ol = t.fm_oldcrl[dst]; fp = t.fm_prob[dst]
+    oh = t.fm_oldht[dst]; ol = t.fm_oldcrl[dst]; fp = t.fm_prob[dst]; o0 = t.ffe_oldcrw0[dst]
     @inbounds o1 = t.ffe_oldcrw[1, dst]; o2 = t.ffe_oldcrw[2, dst]; o3 = t.ffe_oldcrw[3, dst]
     @inbounds o4 = t.ffe_oldcrw[4, dst]; o5 = t.ffe_oldcrw[5, dst]
     copy_tree!(t, dst, src)
-    t.fm_oldht[dst] = oh; t.fm_oldcrl[dst] = ol; t.fm_prob[dst] = fp
+    t.fm_oldht[dst] = oh; t.fm_oldcrl[dst] = ol; t.fm_prob[dst] = fp; t.ffe_oldcrw0[dst] = o0
     @inbounds t.ffe_oldcrw[1, dst] = o1; t.ffe_oldcrw[2, dst] = o2; t.ffe_oldcrw[3, dst] = o3
     @inbounds t.ffe_oldcrw[4, dst] = o4; t.ffe_oldcrw[5, dst] = o5
     return t

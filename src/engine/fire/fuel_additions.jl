@@ -115,6 +115,16 @@ size (jl keeps OLDCRW sizes 1..5).
     return nothing
 end
 
+# TFALL(SP,SIZE) of FMSCRO (fmscro.f:124): EC/WC/PN/OP read their own fmvinit table; the western variants' CSV tfall_cls
+# holds TFALL(I,3) (10/15/20), which the SN class lookup clamps to row 6 (open for IE/EM/CR/BM/… too).
+function _fm_tfall_of(s::StandState, sp::Int, sz::Int)::Float32
+    tft = _fm_tfall_table(s.variant); tft !== nothing && return tft[sp, sz + 1]
+    _fm_tfall_iestyle(s.variant) && return _fm_tfall_ie(s.coef, sp, sz)
+    s.variant isa SouthCentralOregon && return _fm_tfall_so(s.coef, sp, sz, Int(s.plot.user_forest_code))
+    craw = Int(coef_col(s.coef, :tfall_cls)[sp])
+    return _fm_tfall(_ls_ffe(s.variant) ? craw : clamp(craw, 1, 6), sz, sp, s.variant)
+end
+
 """
     fmscro!(s, sp, dbh, xv, density, dkcl)
 
@@ -125,7 +135,6 @@ to the down-wood pool as it falls. `xv` is the `crown_biomass` tuple (foliage, w
 """
 function fmscro!(s::StandState, sp::Integer, dbh::Float32, xv, density::Float32, dkcl::Integer; icall::Int = 1)
     fs = s.fire; coef = s.coef
-    craw = Int(coef_col(coef, :tfall_cls)[sp]); cls = clamp(craw, 1, 6)
     dcx = get(fs.params.snag_decayx_ovr, Int32(sp), coef_col(coef, :snag_decayx)[sp])  # SNAGDCAY override
     # so/fmvinit.f:228 leaves DECAYX = −1 until the first FMCBA (so/fmcba.f:931-982), which runs after the first cycle's CUTS:
     # there TSOFT, ILIFE and ANNUAL are negative and FMSCRO books nothing — the crowns of a first-cycle cut's standing loss
@@ -137,12 +146,7 @@ function fmscro!(s::StandState, sp::Integer, dbh::Float32, xv, density::Float32,
         amt = xv[sz + 1] * density
         amt > 0f0 || continue
         # ILIFE = ceil(RLIFE), floor 1 (fmscro.f:126-131: INT(RLIFE) then +1 if truncated or ≤0) — NOT round.
-        # TFALL(SP,SIZE) (fmscro.f:124): EC/WC/PN/OP read their own fmvinit table; the western variants' CSV tfall_cls
-        # holds TFALL(I,3) (10/15/20), which the SN class lookup clamps to row 6 (open for IE/EM/CR/BM/… too).
-        tft = _fm_tfall_table(s.variant)
-        tf = tft !== nothing ? tft[sp, sz + 1] : _fm_tfall_iestyle(s.variant) ? _fm_tfall_ie(coef, sp, sz) :
-             s.variant isa SouthCentralOregon ? _fm_tfall_so(coef, Int(sp), sz, Int(s.plot.user_forest_code)) :
-             _fm_tfall(_ls_ffe(s.variant) ? craw : cls, sz, sp, s.variant)
+        tf = _fm_tfall_of(s, Int(sp), sz)
         ilife = clamp(ceil(Int, min(tsoft, tf)), 1, 60)
         annual = amt / ilife
         # fmscro.f:160-170: mortality reconciliation (ICALL=4, FMKILL after the annual loop) books straight into CWD2B;
@@ -219,6 +223,7 @@ function compute_crown_lift!(s::StandState, cyclen::Real)
         xvold = fs.fmcrow_on ? (0f0, t.ffe_oldcrw[1, i], t.ffe_oldcrw[2, i], t.ffe_oldcrw[3, i], t.ffe_oldcrw[4, i],
                                 t.ffe_oldcrw[5, i]) :
                 crown_biomass(s, sp, t.ffe_olddbh[i], oldht, Int(round(oldcr)))
+        t.ffe_oldcrw0[i] = x > 0f0 && !(t.ffe_oldcrw0[i] < 0.0000625f0) ? x * t.ffe_oldcrw0[i] : 0f0
         dkcl = clamp(ffe_dkr_cls(s, sp), 1, 4)
         for sz in 1:5
             ocw = xvold[sz + 1]
@@ -263,8 +268,8 @@ function ffe_fmoldc!(s::StandState; fmicr = nothing)
         icr = useicr ? Float32(fmicr[i]) : Float32(t.crown_pct[i])
         t.fm_oldht[i] = h
         t.fm_oldcrl[i] = h * (icr / 100f0)
-        # fmoldc.f:54-56 OLDCRW(I,J) = CROWNW(I,J) (J=1..5 kept; the foliage J=0 term is never read)
-        fs.fmcrow_on && (for k in 1:5; t.ffe_oldcrw[k, i] = t.ffe_crownw[k + 1, i]; end)
+        # fmoldc.f:54-56 OLDCRW(I,J) = CROWNW(I,J)
+        fs.fmcrow_on && (t.ffe_oldcrw0[i] = t.ffe_crownw[1, i]; for k in 1:5; t.ffe_oldcrw[k, i] = t.ffe_crownw[k + 1, i]; end)
     end
     return s
 end
@@ -305,7 +310,7 @@ end
 function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
-    fmcba!(s; vtrip = vtrip)
+    tr_mute(() -> fmcba!(s; vtrip = vtrip), s, dbg_any(s))
     # FVS FMMAIN year-loop ORDER: FMSNAG (snag fall → bole into down wood) → FMCWD (decay) → FMCADD
     # (cwd2b crown fall + litterfall + woody breakage + crown-lift). The snag falldown MUST precede the
     # decay so the freshly-fallen bole is decayed in the same year it falls (else it over-accumulates by
@@ -316,7 +321,9 @@ function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false)
         # FMSNAG: snag bole → down wood (this year). Pass the ACTUAL annual year so a fire snag created
         # this cycle (before this loop) ages across the loop and falls in the years after the burn —
         # ordinary-mortality snags are created after the loop, so they're absent this cycle regardless.
+        _tr_fmsnag_head(s, cur0 + (k - 1), k == 1)
         fmsnag_year!(s, cur0 + (k - 1))               # FMSNAG: per record, the fall (CWD1) then the breakage (CWD2)
+        dbgr(s, "FMCWD") && trf(s, "(' ENTERING ',A,' CYCLE = ',I2)", "FMCWD", dbg_icyc(s))
         fmcwd!(s, 1)                                   # FMCWD: decay (now also decays this year's bole)
         fmcadd!(s; vtrip = vtrip)                      # FMCADD: litterfall, breakage, crown lift, then CWD2B year-1 fall
         fs.cwd2b .+= fs.cwd2b2; fill!(fs.cwd2b2, 0f0)  # fmmain.f:243-257 CWD2B += CWD2B2; CWD2B2 = 0
@@ -342,6 +349,7 @@ FMCADD: hard <0.25" +0.0183 live vs +0.0398 jl).
 function fmcadd!(s::StandState; vtrip::Bool = false, nyrs::Int = 1)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
+    dbgr(s, "FMCADD") && trf(s, "(' ENTERING FMCADD CYCLE = ',I2,' NYRS=',I4,' TFMAX=',I4)", dbg_icyc(s), nyrs, 60)
     t = s.trees; coef = s.coef
     leaflf = coef_col(coef, :leaf_life); ocrw = t.ffe_oldcrw; cwd = fs.cwd
     # DO I=1,ITRN over FMMAIN's list: in a tripling cycle that is the tripled list (originals ×.60, then each record's
@@ -368,12 +376,14 @@ function fmcadd!(s::StandState; vtrip::Bool = false, nyrs::Int = 1)
             down > 0f0 && (cwd[sz == 0 ? 10 : sz, 2, dkcl] += down / 2000f0)
         end
     end
+    _tr_fmcadd_pools(s, true)
     @inbounds for dkcl in 1:4, sz in 1:6
         for yr in 1:59
             c2[dkcl, sz, yr] = c2[dkcl, sz, yr + 1]
         end
         c2[dkcl, sz, 60] = 0f0
     end
+    _tr_fmcadd_pools(s, false)
     return s
 end
 
@@ -521,6 +531,7 @@ function apply_pileburn!(s::StandState)::Bool
     # (a first-FFE-cycle burn runs at the FMMAIN seam after FMCBA's dead-fuel load, `_fmtret_at_seam`)
     op_done_all!(s, yr, 2523)
     for a in (last === nothing ? () : (last,))
+        dbg_any(s) && (_mrep(s).e[:tr_pile] = (s.control.cycle, a.params[2] / 100f0, a.params[3] / 100f0, a.params[4] / 100f0, clamp(a.params[5] / 100f0, 0f0, 1f0)))
         fs.pburnyr = Int32(yr)                                 # fmtret.f:137 PBURNYR = IYR (sets the FMKILL sprout age)
         affect = a.params[2] / 100f0; atreat = a.params[3] / 100f0
         fulcon = a.params[4] / 100f0; trmort = clamp(a.params[5] / 100f0, 0f0, 1f0)
@@ -590,7 +601,7 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
     t = s.trees; coef = s.coef; yr = Int(current_cycle_year(s))
     resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)
     is_sprout = coef_col(coef, :is_sprouting)
-    pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
+    pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; idx = Int[]
     @inbounds for i in 1:t.n
         trkil = t.tpa[i] * trmort
         if trkil >= t.tpa[i]
@@ -600,13 +611,15 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
         end
         fs.firkil[i] = fs.firkil[i] + trkil
         sp = Int(t.species[i]); d = t.dbh[i]
-        push!(pend, (sp, d, t.height[i], t.height[i], t.height[i], trkil, -1f0))   # FMSSEE (fmtret.f:154, CURKIL = TRKIL)
+        push!(pend, (sp, d, t.height[i], t.height[i], t.height[i], trkil, -1f0)); push!(idx, i)   # FMSSEE (fmtret.f:154, CURKIL = TRKIL)
+        dbgr(s, "FMTRET") && _tr_fmssee(s, i, sp, d, t.height[i], trkil, 1)
         # FMSCRO(I,ISP,IYR,TRKIL,1) (fmtret.f:160): ANNUAL = CROWNW + YRSCYC·OLDCRW for sizes 1-5 (fmscro.f:139-141, X = 1,
         # YRSCYC = IY(ICYC+1)−IYR = the cycle length; OLDCRW < 0.0000625 ⇒ 0)
         xc = _ffe_crownw(s, i, sp, d, t.height[i], Int(t.crown_pct[i]))
         oc(sz) = (v = t.ffe_oldcrw[sz, i]; v < 0.0000625f0 ? 0f0 : v)
         xvc = (xc[1], xc[2] + cyclen * oc(1), xc[3] + cyclen * oc(2), xc[4] + cyclen * oc(3), xc[5] + cyclen * oc(4),
                xc[6] + cyclen * oc(5))
+        _tr_fmscro(s, i, sp, d, xc, _tr_oldcrw(t, i), trkil, yr, 1)
         fmscro!(s, sp, d, xvc, trkil, clamp(ffe_dkr_cls(s, sp), 1, 4))
         trkil > 0f0 && _fmscro_oldcrw_floor!(t, i)                                 # fmscro.f:146 (past FMSCRO's DSNAGS≤0 RETURN)
         _, _, rbio = jenkins_biomass(coef, sp, d)
@@ -617,7 +630,8 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
                                       plot = Int32(t.plot_id[i]), ishag = round(Int32, cyclen)))
         end
     end
-    isempty(pend) || fmsadd_bin!(s, pend, yr; ityp = 1, bolefn = _r6_snag_bolefn(s))   # FMSADD(IYR,1) (fmtret.f:166)
+    _tr_fmsadd_head(s, yr, 1)
+    isempty(pend) || fmsadd_bin!(s, pend, yr; ityp = 1, bolefn = _r6_snag_bolefn(s), idx = idx, firkil = fs.firkil)   # FMSADD(IYR,1) (fmtret.f:166)
     compute_density!(s)
     return true
 end

@@ -736,6 +736,9 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
     return fm
 end
 
+# FMMAIN's DEBUG text at a seam behind MORTS, MISTOE and the insect models
+_tr_fmm_late(s, fint::Float32) = (dbg_any(s) && _oc_with_pre_dims(() -> tr_fmmain!(s, nothing, fint), s); nothing)
+
 # FMKILL's ICR=-FMICR travels with the record in FVS (the sign is part of ICR). jl keeps the kept crown %
 # in s.fire.crown_bypass, so a COMCUP swap-from-end must carry it too (composed with the RDTDEL hook).
 function _record_move_hook(s::StandState)
@@ -909,8 +912,11 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         # Non-fire cycle with a deferred FFE annual loop (R6 variants, summary.jl): FMMAIN runs after GRINCR's
         # increment draws and before FMKILL/UPDATE apply the mortality (FMPROB = PROB), so run it here, ahead of the
         # mortality booking. jl's MORTS draws no main-stream RANN, so the state is FVS's FMMAIN state.
-        post_fire === nothing || post_fire(s)
+        post_fire === nothing || tr_hold(() -> post_fire(s), s)
+        dbg_any(s) && _mrep(s) !== nothing && (_mrep(s).e[:tr_morts] = true)
         mortality!(s, s.variant; fint = fint, book_snags = book_snags)   # MORTS (FVS GRINCR order)
+        dbg_any(s) && _tr_fmkill_idle(s)
+        tr_unhold!(s)
         return (0f0, false)        # non-fire OMORT is computed by the caller (pre-TRIPLE originals)
     end
     # FIRE CYCLE — FVS order: MORTS (GRINCR, on the ORIGINAL ITRN records — VARMRT distributes a stand
@@ -965,8 +971,9 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # that never reaches FMEFF, a first-cycle FUELMOVE) keeps WK2 = MAX(MORTS, 0) = MORTS itself as MortPA — not the PROB−survivor
     # difference (MEASURED FVSsn_up FUELMOVE 1990: FVS_TreeList MortPA off by the survivor's ULP).
     resize!(s.fire.firkil, n); fill!(s.fire.firkil, 0f0)
-    cba = ffe_fmmain_acts!(s, fint)                            # FMCBA/FMTRET/FMFMOV (fmmain.f:139-162, before FMBURN): PILEBURN kill → FIRKIL
-    _maybe_burn!(s, fint; fmcba = !cba)                        # FMBURN/FIRKIL — independent XRAN per record
+    trd = dbg_any(s) && tr_fmmain!(s, nothing, fint)
+    cba = trd ? tr_hold(() -> ffe_fmmain_acts!(s, fint), s, true) : ffe_fmmain_acts!(s, fint)                            # FMCBA/FMTRET/FMFMOV (fmmain.f:139-162, before FMBURN): PILEBURN kill → FIRKIL
+    trd ? tr_hold(() -> _maybe_burn!(s, fint; fmcba = !cba), s, true) : _maybe_burn!(s, fint; fmcba = !cba)                        # FMBURN/FIRKIL — independent XRAN per record
     # FVS FMMAIN order: FMBURN (just done) → FMCRBOUT carbon report → annual fuel loop (FMSNAG/FMCWD/
     # FMCADD) — all BEFORE FMKILL's WK2 combine below. `post_fire` runs the carbon sample + the FFE annual
     # fuel update here so they see the post-fire, start-of-cycle fuel pools + fresh fire snags (#28).
@@ -980,6 +987,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     fkv   = zeros(Float32, n)                                  # FIRKIL per record as FMSADD still sees it
     mort  = 0f0
     akfk = length(s.fire.firkil) >= min(n, t.n)
+    dbg_any(s) && _tr_fmkill1(s, pre, mk, s.fire.firkil, s.fire.fmicr)
     @inbounds for j in 1:min(n, t.n)
         fk = pre[j] - t.tpa[j]                                 # fire kill (FIRKIL) on this record
         # FMKILL(1) reads FIRKIL itself (clamped ≤ PROB, fmkill.f:75) and WK2 = MAX(WK2,FIRKIL) is MortPA — not the
@@ -1602,7 +1610,14 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # The insect models too (TMCOUP and BWECUP, gradd.f:101-108) come before it: FMMAIN sees their top-kill and crowns.
     seam_late = mis_post || (ins && !_ffe_kill_due(s))
     fmm_late = seam_late && fmmain_hook !== nothing
+    if dbg_any(s) && !seam_late && !_ffe_kill_due(s)                      # MORTS (GRINCR) comes before FMMAIN: its text is held for it
+        _oc_with_pre_dims(s) do
+            done = tr_hold(() -> tr_fmmain!(s, stash, fint), s)
+            fmmain_hook === nothing || tr_hold(() -> fmmain_hook(s, stash), s, done)
+        end
+    else
     fmm_late || fmmain_hook === nothing || _oc_with_pre_dims(() -> fmmain_hook(s, stash), s)
+    end
     s.control.fatal && return _FATAL_GROW            # gradd.f:118-120 FMMAIN's fatal ERRGRO ⇒ GRADD/TREGRO/FVS RETURN
     # WRD RDTREG seam ORDERING. FVS runs the ENTIRE root-disease chain (RDCNTL: RDINSD/RDSPRD/RDINF/RDMORT/
     # RDSTP, then RDEND, then RDGROW) in GRADD (gradd.f:131) AFTER GRINCR's TRIPLE (grincr.f:543). MORTS only
@@ -1717,6 +1732,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         wk2i = _morts_wk2(s, old_tpa, nlive)
         @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
         insect_gradd!(s, wk2i, fint; beetles = seam)
+        seam_late && _tr_fmm_late(s, fint)
         fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
         pofl_late && pofl_hook(s, nothing)
         s.control.fatal && return _FATAL_GROW
@@ -1790,6 +1806,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             spread = () -> (_dm_spread!(s; fint = fint);   # mistoe.f spread (rann! over ITRN×3)
                             dm_misinf!(s))                 # mistoe.f:517 MISINF
             ins ? insect_gradd!(s, wk2s, fint; mistoe = spread, beetles = seam) : spread()
+            seam_late && _tr_fmm_late(s, fint)
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
             pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
             s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
@@ -1827,6 +1844,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
             spread = mis_post ? (() -> (_dm_spread!(s; fint = fint); dm_misinf!(s))) : nothing   # gradd.f:96 MISTOE precedes :131 RDTREG
             wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread, beetles = seam) : nothing
             ins || spread === nothing || spread()
+            seam_late && _tr_fmm_late(s, fint)
             fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE
             pofl_late && pofl_hook(s, nothing)                           # gradd.f:118 FMMAIN, before :131 RDTREG
             s.control.fatal && return _FATAL_GROW                        # gradd.f:119-120
@@ -1865,6 +1883,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
                 full = Float32[t.tpa[i] for i in 1:3nlive]
                 wk2t = _wk2_trip(wk2_u, nlive)
                 wk2i = insect_gradd!(s, wk2t, fint; beetles = seam)
+                seam_late && _tr_fmm_late(s, fint)
                 fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
                 pofl_late && pofl_hook(s, nothing)
                 s.control.fatal && return _FATAL_GROW
@@ -1952,6 +1971,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         rd_rdel!(s.root_disease, s, old_tpa) > 0 && nlive == n_rdel && (nlive = t.n)
         rd_grow_apply!(s.root_disease, s, fint)
     end
+    dbg_any(s) && rd_extension_linked(s.variant) && _tr_rdtreg(s, false)
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.
@@ -2132,7 +2152,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     s.climate === nothing || clim_acts!(s, 2803)    # a bare stand never reached the growth driver's or mortality's own look
     (s.climate !== nothing && s.climate.active) && clim_acts!(s, 2801)
     (s.climate !== nothing && s.climate.active) &&
-        (s.climate.pending_report = climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint))
+        (_tr_clauestb(s, Int(s.control.cycle) + 1, fint);
+         s.climate.pending_report = tr_quiet(() -> climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint), s))
     # clauestb.f:53 CALL SDICAL(0,XMAX) runs for EVERY Climate-FVS cycle (only LCLIMATE gates it), so the common BAMAX
     # the cycle-end CROWN reads (ci/crown.f:219, tt/crown.f:179-181 RELSDI=BA/BAMAX) is re-set here from the post-growth,
     # post-mortality species BA mix (sdical.f:204, before CLMAXDEN) — not MORTS's pre-growth one. FIA CI 3371393010690
@@ -2142,7 +2163,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         pm = s.plot.pct_sdimax_mort_hi > 0f0 ? s.plot.pct_sdimax_mort_hi : 0.85f0
         s.control.sdical_bamax = stand_sdimax(s) * 0.5454154f0 * pm
     end
-    (s.climate !== nothing && s.climate.active) && clim_autoestb!(s, Int(s.control.cycle) + 1, fint)
+    (s.climate !== nothing && s.climate.active) && tr_quiet(() -> clim_autoestb!(s, Int(s.control.cycle) + 1, fint), s)
     # BM REGENT(LESTB) reads RELDEN/AVH from the GRADD DENSE that precedes ESNUTR (gradd.f UPDATE→DENSE→ESNUTR):
     # post-growth, PRE-regen. establish! recomputes density WITH the new seedlings, so snapshot it here.
     es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?

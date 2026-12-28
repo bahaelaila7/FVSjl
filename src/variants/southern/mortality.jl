@@ -577,6 +577,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # WK2=PROB·max(FYRMORT,DMORT)). THISYR = IY(ICYC)+FINT/2 (clmorts.f:78). Shared across every variant
     # routing through this driver (BM/CR/…); inert unless a CLIMATE keyword built s.climate AND the variant
     # defines climate_plant_symbols (empty ⇒ ns=0 ⇒ no-op). IE has its own mortality! that wires this itself.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
 
@@ -662,6 +663,13 @@ function book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n:
     # StandDead falldown); `yrdead` carries the true death year for snag_summary's split only.
     yrdead = yr + Int(fint) - 1
     v2t = coef_col(coef, :v2t); dkr = coef_col(coef, :dkr_cls)
+    if dbg_any(s)
+        return _tr_fmkill_book!(s, basis, n, firkil, yr, yrdead)
+    end
+    return _book_mortality_snags!(s, basis, n, firkil, yr, yrdead)
+end
+function _book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n::Int, firkil, yr, yrdead)
+    t = s.trees; coef = s.coef; tr = dbg_any(s) && _tr_on(s)
     # FVS SNAG-RECORD BINNING (fmsadd.f, identical in all 24 builds): the standing-snag RECORD holds the DENSITY-WEIGHTED-
     # MEAN dbh/ht of its (sp, DBHCL, HTCL) class within THIS FMSADD call (fmsadd.f:133-153 never merges into prior-cycle
     # records), the bole (FMSVOL) and fall on that class mean; only the CROWN (FMSCRO, fmsadd.f:306) and ROOT (FMCBIO,
@@ -670,7 +678,7 @@ function book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n:
     # FMDOUT/CWD sums run in that record order) and the zero-initialized density-weighted DBHS/HTDEAD means (fmsadd.f:
     # 233-237, 334-340: even a class's first tree is averaged, (0·0+HT·SNGNEW)/SNGNEW). carbon_snt cyc3 StandDead
     # (43 records live vs 109 per-tree); FVSie_g16 11855985010690 2016 species-major 7,8,9 records.
-    items = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
+    items = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; idx = Int[]
     @inbounds for i in 1:n
         (basis[i] > 0f0 && t.dbh[i] > 0f0) || continue
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; den = basis[i]
@@ -684,7 +692,9 @@ function book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n:
         fmscro!(s, sp, d, xv, unfire, clamp(ffe_dkr_cls(s, sp), 1, 4); icall = 4)   # DKRCLS(SP), FUELPOOL-overridable (fmscro.f:73)   # FMKILL → FMSADD(…,4) mortality reconciliation
         _, _, rbio = jenkins_biomass(coef, sp, d)
         s.fire.bioroot += rbio * den
-        push!(items, (sp, d, h, h, h, den, -1f0))
+        push!(items, (sp, d, h, h, h, den, -1f0)); tr && push!(idx, i)
     end
-    return fmsadd_bin!(s, items, yr; yrdead = yrdead, ityp = 4, bolefn = _r6_snag_bolefn(s))
+    tr || return fmsadd_bin!(s, items, yr; yrdead = yrdead, ityp = 4, bolefn = _r6_snag_bolefn(s))
+    return fmsadd_bin!(s, items, yr; yrdead = yrdead, ityp = 4, bolefn = _r6_snag_bolefn(s), idx = idx, firkil = firkil,
+                       scro = (k, i, den) -> _tr_fmscro(s, i, items[k][1], items[k][2], _tr_crownw(s, i), _tr_oldcrw(t, i), den, Int(yrdead), 4))
 end

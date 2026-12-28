@@ -313,6 +313,7 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     # CI/TT/UT/CR (ci/tt/ut/cr fmsdit.f + FMSNAG/FMCWD/FMCADD, the same annual loop as IE/EM) were off this list ⇒ no
     # inventory snags and no fuel dynamics: S248112 no-fire DDW 2.40 flat vs live 4.65→4.34 (CI), Standing_Dead 0.
     if ffe_on
+        (dbg_any(s) && _mrep(s) !== nothing) && (_mrep(s).e[:tr_seed] = _tr_copy(s))    # FMSDIT books them in the first cycle
         ffe_seed_input_snags!(s)             # inventory snags from the input dead records (FMSADD ITYP=3)
         fill!(s.fire.crown_lift_annual, 0f0)
         snapshot_ffe_oldcrown!(s)            # FMOLDC at inventory: gives the 1st cycle's crown-lift a valid
@@ -598,10 +599,13 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     if !last
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
         hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
+        dbg_any(s) && !hvproj && _tr_fmsdit_head(s)
         (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
         (ffe_on && !hvproj) && ffe_snapshot_hpct!(s)
         (ffe_on && !hvproj) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
-        (ffe_on && !hvproj) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
+        (ffe_on && !hvproj) && ffe_fmcrow!(s)
+        (dbg_any(s) && ffe_on && !hvproj && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
+        # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
@@ -754,6 +758,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
                 push!(hrvcarbon_collect, (r.year, harvested_carbon_report(st, r.year, _fm_ichabt(st))))
             dbs_write!(dbs_out, _DBS_FMMAIN)
             (ev_ffe && pfr !== nothing) ? ev_fmmain!(st, Int(r.year), pfr) : ev_fmmain_pass!(st, Int(r.year))
+            dbg_any(st) && tr_release!(st)
             nothing
         end
         chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
@@ -798,6 +803,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
                 seam_fuel && ffe_fuel_update!(st, per)
                 nothing
             end)
+        snaginit_pending && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
         gr = grow_cycle!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                          fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
                          wwpb_barrier = wwpb_barrier)   # advances cycle (PPE mode-2 LIVE seam)

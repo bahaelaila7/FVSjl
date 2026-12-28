@@ -40,8 +40,10 @@ function _pofl_fmfint(s::StandState, models, mois::AbstractMatrix{Float32}, fwin
 end
 
 # FMFINT(…, FTYP=2, …, ICALL=2): only the weighted spread SFRATE(2) is used by FMCFIR's bisection/passive steps.
-_pofl_sfrate(s::StandState, models, mois, fwind::Float32, dpmod::Float32) =
-    _pofl_fmfint(s, models, mois, fwind, dpmod).sfrate
+function _pofl_sfrate(s::StandState, models, mois, fwind::Float32, dpmod::Float32)
+    dbg_any(s) && _tr_fmfint(s, models, mois, fwind, dpmod, 2, 2)
+    return _pofl_fmfint(s, models, mois, fwind, dpmod).sfrate
+end
 
 """
     _pofl_fmcfir(s, models, mois, f, swind, wmult, cbd, actcbh, dpmod) -> NamedTuple
@@ -53,7 +55,9 @@ crown fraction burned CRBURN / final spread RFINAL. `f` is the scenario's FMFINT
 INTEGER 20-ft wind.
 """
 function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, swind::Int, wmult::Float32,
-                      cbd::Float32, actcbh::Integer, dpmod::Float32)
+                      cbd::Float32, actcbh::Integer, dpmod::Float32; fmois::Int = 1)
+    d = dbgr(s, "FMCFIR")
+    d && trf(s, "(' ENTERING FMCFIR CYCLE=',I3,' FMOIS=',I2,' CBD=',F7.3)", dbg_icyc(s), fmois, cbd)
     cbd <= 0f0 && return (; cftype = "SURFACE", crburn = 0f0, oinit = -1f0, oact = -1f0, rfinal = f.sfrate)
     init1 = 0f0
     if actcbh != -1
@@ -61,6 +65,7 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
         init1 = fpow(init1 * Float32(actcbh), 3f0 / 2f0)
     end
     # FM10 at FWIND = SWIND·0.4 (fmcfir.f:122-143: FMFINT(…,2,HPA2,1) ⇒ FMGFMV(IYR,10), no interpolation)
+    dbg_any(s) && _tr_fmfint(s, models, mois, Float32(swind) * 0.4f0, dpmod, 2, 1)
     load, sav, depth, mext = _fm10(s); depth *= dpmod            # FMGFMV(IYR,10) too applies DEPTH = DEPTH*DPMOD (fmgfmv.f:138)
     r10 = rothermel_surface_fire(load, sav, depth, mext, mois; wind = Float32(swind) * 0.4f0, slope_tan = s.plot.slope, lhv = _fm_lhv(s, 10))
     b = 0.02526f0 * fpow(f.ssigma, 0.54f0)                                            # fmcfir.f:146
@@ -73,34 +78,36 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
     end
     ract = 3.34f0 * r10.spread
     rinit1 = f.hpa > 0f0 ? 60f0 * init1 / f.hpa : 0f0
-    oinit = -1f0
+    oinit = -1f0; sfr2 = r10.spread; iter = 4; diff = 0f0       # trace: I is 4 after `DO I = 1,3`, SFRATE(2) the last FMFINT's
     if actcbh != -1 && f.hpa > 0f0
         oinit = ((60f0 * init1 * f.srhobq / (f.hpa * f.sirxi)) - f.sphis - 1f0) / f.scbe  # fmcfir.f:180
         oinit = oinit > 0f0 ? fpow(oinit, 1f0 / b) * 0.01137f0 / wmult : 0f0
-        sfr = _pofl_sfrate(s, models, mois, 999f0 * wmult, dpmod)
-        if sfr < rinit1
+        sfr2 = _pofl_sfrate(s, models, mois, 999f0 * wmult, dpmod)
+        if sfr2 < rinit1
             oinit = 999f0
         else
             oinit >= 999f0 && (oinit = 999f0)
-            diff = _pofl_sfrate(s, models, mois, oinit * wmult, dpmod) - rinit1
+            sfr2 = _pofl_sfrate(s, models, mois, oinit * wmult, dpmod); diff = sfr2 - rinit1
             if !(diff <= 0.001f0 && diff >= -0.001f0)
-                boundl = 0f0; boundu = 0f0
+                boundl = 0f0; boundu = 0f0; iter = 1001
                 for i in 1:1000                                                        # fmcfir.f DO 200
                     if i == 1
                         diff > 0.001f0 ? (boundl = 0f0; boundu = oinit) : (boundl = oinit; boundu = 999f0)
                     end
                     oinit = (boundu + boundl) / 2f0
-                    diff = _pofl_sfrate(s, models, mois, oinit * wmult, dpmod) - rinit1
-                    (diff <= 0.001f0 && diff >= -0.001f0) && break
+                    sfr2 = _pofl_sfrate(s, models, mois, oinit * wmult, dpmod); diff = sfr2 - rinit1
+                    d && (trl(s, "ITER NUMBER = ", i); trl(s, "BOUNDL = ", boundl); trl(s, "BOUNDU = ", boundu))
+                    (diff <= 0.001f0 && diff >= -0.001f0) && (iter = i; break)
                     diff > 0.001f0 && (boundu = oinit)
                     diff < -0.001f0 && (boundl = oinit)
-                    boundu <= 0f0 && break
+                    boundu <= 0f0 && (iter = i; break)
                     if boundu > 0f0 && boundu < 0.00000000001f0
-                        oinit = 0f0; break
+                        oinit = 0f0; iter = i; break
                     end
                 end
             end
         end
+        d && (trl(s, "ITER NUMBER = ", iter); trl(s, "DIFF = ", diff); trl(s, "SFRATE(2) = ", sfr2))
         oinit = min(oinit, 999f0)
     end
     sw = Float32(swind)
@@ -122,6 +129,10 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
         rfinal = f.sfrate + cfb * (ract - f.sfrate)
         crburn = min(cfb, 1f0)
     end
+    if d
+        for (a, b) in (("SFRATE(FMOIS) = ", f.sfrate), ("SFRATE(2) = ", sfr2), ("RACT = ", ract), ("RINIT1 = ", rinit1), ("CRBURN = ", crburn)); trl(s, a, b); end
+        trf(s, "(' FMCFIR FMOIS=',I2,' CFTMP=',A,' OINIT1=',F13.3,' OACT1=',F13.3,' RFINAL=',F13.3)", fmois, rpad(cftype, 8), oinit, oact, rfinal)
+    end
     return (; cftype, crburn, oinit, oact, rfinal)
 end
 
@@ -137,13 +148,14 @@ volume killed PVOLKL and the potential crown material burned PBRNCR (BCROWN, ton
 function _pofl_fmeff(s::StandState, flame::Float32, sch::Float32, crburn::Float32, burnseas::Integer,
                      psburn::Float32, year::Integer, cyclen::Real, bcrown0::Float32 = _pofl_bcrown_cwd2b(s.fire, crburn, psburn))
     fs = s.fire; t = s.trees; coef = s.coef
-    bcrown = bcrown0
+    bcrown = bcrown0; de = dbgr(s, "FMEFF")
     saved = rannget(s.rng)                                                             # fmeff.f:143
     bamort = 0f0; totba = 0f0; pvolkl = 0f0; pomort = 0f0
     merch = _fm_volkill_merch(s.variant)
     @inbounds for i in 1:t.n
         pmort = 0f0
-        lpsburn = !(rann!(s.rng) * 100f0 > psburn)
+        xran = rann!(s.rng); lpsburn = !(xran * 100f0 > psburn)
+        de && _tr_fmeff_tree(s, i, Int(year), xran, psburn)
         fmprob = t.tpa[i]; d = t.dbh[i]
         if lpsburn && fmprob > 0f0
             # FMEFF CRL = HT·FMICR/100 (fmeff.f:167): after a burn FMICR is the fire-shortened crown (FMKILL hands it back later)
@@ -365,6 +377,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
     # on the untripled list).
     cf = canopy_bulk_density(s; vtrip = vtrip, fmicr = length(fs.fmicr) == s.trees.n ? fs.fmicr : nothing)
     dpmod = _fueltret_dpmod(s, Int(year))
+    tr = dbg_any(s) && _tr_on(s)
     env = potfire_env(s.variant)                     # (PREWND(1), POTEMP(1), PREWND(2), POTEMP(2))
     east = _pofl_east(s.variant)
     base_models = nothing
@@ -386,11 +399,18 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         # live; jl took the severe wind for both ⇒ moderate Fuel_Mod1 5).
         swind_save = fs.swind
         fs.swind = typeof(fs.swind)(swind)
-        models = (s.variant isa Ontario && !fs.user.lusrfm && fs.user.iflogic == 0) ? _on_pofl_models(fs, Int(year)) :
+        tr && _tr_fmmois(s)
+        models = tr_mute(s, tr && !(fs.user.iflogic == 0 && _pofl_reselect(s.variant))) do      # the others keep FMCFMD3's
+        (s.variant isa Ontario && !fs.user.lusrfm && fs.user.iflogic == 0) ? _on_pofl_models(fs, Int(year)) :
                  (_pofl_reselect(s.variant) || base_models === nothing) ?
                  select_fuel_models(s, mois; fire_basis = fire_basis, year = year,
                                     shrub_phase = fire_basis ? 2 : 1, actcbh = cf.actcbh) : base_models   # post-burn FMCFMD3 (fmmain.f:190) = call 2
+        end
         fs.swind = swind_save
+        if tr
+            dbg(s, "FMPOFL") && trf(s, "(' IN FMPOFL CALLING FMFINT, FMOIS=',I2)", fmois)
+            _tr_fmfint(s, models, mois, fwind, dpmod, fmois, 1; year = Int(year))
+        end
         base_models === nothing && (base_models = models)
         f = _pofl_fmfint(s, models, mois, fwind, dpmod; year = Int(year))
         s.control.fatal && return nothing         # fmpofl.f:148-150 FMFINT's FMGFMV ERRGRO(.FALSE.,4) ⇒ RETURN, no DBSFMPF row
@@ -405,7 +425,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         by = (ci === nothing ? f.byram : ci.byram) / 60f0
         sch = (63f0 / _sch_den(potemp)) * (fpow(by, 7f0 / 6f0) / fpow(by + fpow(fwind, 3f0), 0.5f0))
         cfir = east ? (; cftype = "SURFACE", crburn = 0f0, oinit = -1f0, oact = -1f0, rfinal = f.sfrate) :
-                      _pofl_fmcfir(s, models, mois, f, swind, wmult, cf.cbd, cf.actcbh, dpmod)
+                      _pofl_fmcfir(s, models, mois, f, swind, wmult, cf.cbd, cf.actcbh, dpmod; fmois = fmois)
         if ci !== nothing                              # FMCANC replaces FMCFIR's crown fire; no torching / crowning index
             cfir = (; fmcanc(cf.cbd, ci.canburn, ci.ros, fwind, mois[1, 1]; fuel = cs.input[25], tcload = Float32(cf.tcload))..., oinit = -1f0, oact = -1f0)
             rfin = cfir.rfinal                         # set whatever CBD is
@@ -418,6 +438,10 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             flt = 0.2f0 * fpow(finten, 0.667f0)
             pflam = flb + cfir.crburn * (flt - flb)
             sch = (63f0 / _sch_den(potemp)) * (fpow(finten, 7f0 / 6f0) / fpow(finten + fpow(fwind, 3f0), 0.5f0))
+        end
+        if tr
+            dbg(s, "FMPOFL") && trl(s, "SCH = ", sch)
+            _tr_pofl_eff(s, Int(year), isempty(models) ? 0 : Int(models[1][1]), pflam, sch, cfir.crburn, burnseas, psburn, cyclen, mois, fwind, f.depth)
         end
         if k == 2                                       # EXPOSR stays in FMCOM for a later fire that does not carry
             _, prduf = fmcons_prburn(fs, mois; so = s.variant isa SouthCentralOregon, activity = Int(year) - Int(fs.harvyr) <= 5,

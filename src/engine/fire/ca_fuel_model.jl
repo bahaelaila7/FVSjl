@@ -95,6 +95,7 @@ function ca_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     sz, dn, cwhr_mod, cwhr_wt = ca_cwhr(s, cws)
     jss = _nc_findjss(sz, dn)                              # CA FINDJSS == NC's (verified)
     ift = _ca_ift(bapct, sitear)
+    _tr_fmcfmd_ift(s, ift, jss, ("? ", "P ", "R ", "WE", "WW", "D ", "J ", "H ", "X ", "MP", "MC", "OS"))
 
     # base model from (IFT, JSS)
     if 1 <= ift <= 11 && 1 <= jss <= 18

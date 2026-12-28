@@ -1508,6 +1508,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     s.climate === nothing || clim_acts!(s, 2803)                # CLGMULT's GROWMULT cards, before its LCLIMATE test (clgmult.f:36-54)
     _cw = (s.climate !== nothing && s.climate.active) ?
           climate_growth_wk4!(s, Float32(current_cycle_year(s)) + Float32(newp) / 2f0) : nothing
+    dbg_any(s) && _tr_clgmult(s, Float32(current_cycle_year(s)) + Float32(newp) / 2f0, _cw)
     # The FIRST projection cycle's `old` period is the DG MEASUREMENT period (dgdriv PVMLT basis) — the GROWTH
     # keyword FINT when overridden from its universal 5-yr default, else the variant native YR (htg_period:
     # 5 SN / 10 NE). Live-stamped: growth_fint10 (GROWTH 10) ⇒ AUTCOR(new=5, old=10) CORR=0.3906, not
