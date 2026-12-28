@@ -158,9 +158,9 @@ function dbg_htcalc(s, v::Union{CentralStates,LakeStates,Northeast}, mode::Int, 
     return (aget, h, hmax, htg1)
 end
 
-function dbg_htcalc(s, ::Ontario, mode::Int, sp::Int, aget::Float32, h::Float32, yrs::Float32)
+function dbg_htcalc(s, ::Ontario, mode::Int, sp::Int, aget::Float32, h::Float32, yrs::Float32 = 10f0; ivar::Int = 1)
     si = s.plot.sp_site_index[sp]
-    rptl(s, " IN HTCALC N,IVAR,ISPC,SI,YRS,H,", "AGET= ", mode, 1, sp, si, yrs, h, aget)
+    rptl(s, " IN HTCALC N,IVAR,ISPC,SI,YRS,H,", "AGET= ", mode, ivar, sp, si, yrs, h, aget)
     hmax = _on_htcalc_htmax(sp, si)
     rptl(s, " In HTCALC 2: HTMAX=", hmax)
     return hmax
@@ -428,7 +428,7 @@ end
 dubbing itself, which the port does at another place. comcup.f and escprs.f have the same loop, without cratet.f's species test in IE and BC.
 """
 function dbg_findag_all!(s, name::String, dbh = s.trees.dbh)
-    dbg(s, name) || return
+    name == "" || dbg(s, name) || return                                      # "": the caller has asked already
     v = s.variant; t = s.trees; cratet = name == "CRATET"
     cratet && v isa SoutheastAlaska && return                                  # ak/cratet.f does not call it
     e = _mrep(s).e

@@ -216,6 +216,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     @inbounds for i in 1:t.n; ht0[i] = reinterpret(Int32, t.height[i]); cr0[i] = t.crown_pct[i]; end   # FFE reads PRE-growth HT/ICR
     s.calib.oc_cr0_cycle = s.control.cycle         # ORGVOLS VOLS (UPDATE) reads this cycle-start ICR too (organon_orgvol.jl)
     @inbounds for i in 1:t.n; dbh0[i] = t.dbh[i]; end
+    tr = dbg(s, "REGENT"); tr && oc_rg_start!(s)
     nh0 = s.calib.oc_nh0; crn = s.calib.oc_crnew; dir = s.calib.oc_direct
     resize!(nh0, t.n); resize!(crn, t.n); resize!(dir, t.n)
     T = dbg(s, "HTGF")
@@ -265,6 +266,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         # height (SMHTGF·CON, blended by XWT; XWT=1 for IORG=1 so the ORGANON HTG stands), the 0.1-ft floor and SIZCAP(4);
         # then, for D < DGMIN(sp), the HTDBH-curve diameter step (oc_regent_dg).
         if 1 <= sp <= 50 && d0 < OC_REG_XMAX[sp]
+            htg0 = htg; dgk0 = dg
             if !(iorg && g !== nothing)
                 si = s.plot.sp_site_index[sp]
                 htg = oc_regent_htg(sp, d0, h_old, t.crown_pct[i], t.crown_ratio[i],
@@ -282,6 +284,8 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
                                               (ht_calibrated(s, sp) && h_old + htg > 4.5f0) ?
                                                   calibrated_dk_dkk(s, sp, d0, h_old, h_old + htg) : nothing)   # regent.f:122,165 XRDGRO
             end
+            tr && oc_rg_keep!(s, i, d0, h_old, htg0, dgk0, htg, dg, something(dbh_direct, d0), iorg && g !== nothing, true)
+        elseif tr; oc_rg_keep!(s, i, d0, h_old, htg, dg, htg, dg, d0, iorg && g !== nothing, false)
         end
         nh0[i] = t.norm_ht[i]; crn[i] = crnew_org; dir[i] = dbh_direct !== nothing
         _oc_update_record!(s, i, sp, d0, h_old, nh0[i], cr0[i], bark, dg, htg, dbh_direct, crnew_org,
@@ -292,6 +296,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         dbh_direct === nothing || (dbh0[i] = dbh_direct)
     end
     D && dbg_organon_dgdriv_end!(s, dbd, htd, wkd, dgd, cw, fint)
+    tr && oc_rg_flush!(s, buf.iorg, fint)
     # MORTALITY: stash ORGANON's MORTEXP; oc/morts.f:498-504 WK2(I)=MORTEXP(I)*(FINT/5.) for EVERY record when ORGANON
     # ran (SMORMT>0). mortality!(::OregonCoast) applies it in the MORTS slot (PROB is untouched until UPDATE in FVS).
     c0 = s.calib

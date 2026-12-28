@@ -156,8 +156,6 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             return leave(htg * (scale * xht)) * mis_hg_mult(s, i)   # htgf.f:366 HTG=SCALE*XHT*HTG; :380 ·MISHGF
         elseif sp == 5
             # LL (NI form, em/htgf.f:222-226): CON = HTCON + H2COF·H² − 0.1997·lnD + 0.23315·lnH.
-            D && h <= 4.5f0 && _dbg_em_ll!(s, i, h, d, scale * xht, ll_htcon, ll_h2cof, ll_hdgcof, leave)
-            h <= 4.5f0 && return 0f0                        # (REGENT grows it: D ≤ XMIN ⇒ XWT 0)
             dg = t.diam_growth[i]
             con = ll_htcon + ll_h2cof * h * h - 0.1997f0 * flog(d) + 0.23315f0 * flog(h)
             # htgf.f:224 HTG=EXP(CON+HDGCOF*ALOG(DG))+0.4809 — DG=0 ⇒ ALOG=−Inf ⇒ EXP=0 ⇒ 0.4809 (not 0.1)
@@ -226,14 +224,6 @@ function _dbg_em_pot!(s, i::Int, sp::Int, h::Float32, avh::Float32, cr::Float32,
     rpt(s, "(' HTG SI50,100,H,AVH,CRMD,RLMD,PHTG,ISPC',7F10.2,I5)", s5, s1, h, avh, 1f0, rlh, phtg, sp)
     return
 end
-# em/htgf.f:222-227 for a larch below 4.5 ft, which the port leaves to REGENT: HTGF has an increment for it too
-function _dbg_em_ll!(s, i::Int, h::Float32, d::Float32, f::Float32, con0::Float32, h2::Float32, hdg::Float32, leave)
-    g = s.trees.diam_growth[i]; con = con0 + h2 * h * h - 0.1997f0 * flog(d) + 0.23315f0 * flog(h)
-    x = max((g > 0f0 ? fexp(con + hdg * flog(g)) : 0f0) + 0.4809f0, 0.1f0)
-    dbg_htgf_own!(s, i, leave(x * f) * mis_hg_mult(s, i))
-    return
-end
-
 # em/htgf.f:391-422 (LTRIP) — each tripled copy's LARGE-tree height increment. LL (sp 5, NI form) recomputes it from
 # the COPY's own DG, HTG(ITFN)=EXP(CON+HDGCOF·ln DG(ITFN))+0.4809 (floored 0.1, ·SCALE·XHT, SIZCAP on the slot's HT);
 # every other species copies the central's pre-cap TEMHTG (htgf_triple_cap!). REGENT's XWT blend
@@ -256,7 +246,7 @@ function em_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         end
         (Int(t.species[i]) == 5 && t.tpa[i] > 0f0) || continue
         d = t.dbh[i]; h = t.height[i]
-        (d <= 0f0 || h <= 4.5f0) && continue
+        d <= 0f0 && continue
         con = htcon + h2cof * h * h - 0.1997f0 * flog(d) + 0.23315f0 * flog(h)
         xht = active_multiplier(ctl, :htg, 5, cur_year)
         cap = ctl.sp_size_cap[5, 4]

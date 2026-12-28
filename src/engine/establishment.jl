@@ -260,9 +260,11 @@ end
 # scheduled activity-432 due this cycle: write the `.es1` summary, run the external command, read the
 # `.es2` activity block, and OPADD-schedule its activities. Runs at the top of the ESNUTR seam so the
 # `due` filter in establish! creates the returned PLANT/NATURAL regen the SAME cycle.
-function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
+function addtrees_bridge!(s::StandState, yr::Int32, per::Int; trace::Bool = true)
     fvscyc = Int(s.control.cycle) + 1
     kdt = cycle_year_at(s.control, Int(s.control.cycle) + 1) - 1   # IY(ICYC+1)-1 (end of cycle)
+    tr = trace && dbg(s, "ESADDT")
+    tr && rpt(s, "('IN ESADDT: OPTS NTODO=',I2)", count(at -> !at.fired && opexpn_due(s.control, Int(at.idt), yr, yr + per, fvscyc), s.estab.addtrees))
     stem = replace(s.control.keyword_file, " " => "")
     sid  = strip(s.plot.stand_id)
     var  = replace(String(s.control.variant_code), " " => "")
@@ -273,6 +275,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
         at.fired = true
         op_find!(s, 432)                           # the report: done when the .es2 file was read, else deleted
         op_del!(s, 1)
+        tr && rpt(s, "('IN ESADDT, IMETH=',I2)", 1)
         isempty(strip(at.cmdln)) && continue
         ipyr = Int(at.iyr1) + kdt
         # esaddt.f:73-107 — filename stem <KWDFIL>_<NPLT>_<KDT>_<VARACD>, spaces removed from each part.
@@ -334,6 +337,7 @@ function snapshot_esb_inputs!(s::StandState)
         (1 <= pid <= length(ptbaold)) && (ptbaold[pid] += 0.005454154f0 * d * d * t.tpa[i] * pix)
     end
     s.estab.inv_point_baaold = ptbaold
+    dbg_any(s) && (_estb(s).tpacre = foldl((a, i) -> t.dbh[i] < 2.999f0 ? a + t.tpa[i] : a, 1:t.n; init = 0f0))      # esfltr.f:71 TPACRE, for the trace
     s.estab.inv_baaold = ptbaold[iptids[1]]                   # the first establishment point (scalar path / EM)
     return s
 end
@@ -792,6 +796,7 @@ end
 
 # The strp/estab.f variants (BC: metric/strp) whose closing DO 230 (:707) is applied at the end of estab_esgent_chain!;
 # CR/TT/UT/ON call esgent_add_gentim! from their own ESGENT.
+const _EAST = Union{Southern,Northeast,CentralStates,LakeStates}
 _strp_abirth(v) = v isa BlueMountains || v isa Klamath || v isa PacificNorthwest || v isa WestCascades || v isa EastCascades ||
                   v isa SouthCentralOregon || v isa CentralCalifornia || v isa WestSierra || v isa OregonCoast ||
                   v isa Olympic || v isa BritishColumbia
@@ -843,7 +848,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # seam, before the tally. It may OPADD-schedule PLANT/NATURAL activities (from the external
     # model's .es2) that the `due` filter below then creates THIS cycle. Runs before the years_done
     # guard so a 432 fires exactly once per cycle it is due, independent of the regen idempotency.
-    isempty(s.estab.addtrees) || addtrees_bridge!(s, yr, per)
+    isempty(s.estab.addtrees) || addtrees_bridge!(s, yr, per; trace = false)
     yr in s.estab.years_done && return false
     estab_ipinfo4(s) && return false        # esnutr.f:376-381 (strp :296): every plot nonstockable ⇒ GOTO 300, no ESTAB (PLANT too)
     fvscyc = Int(s.control.cycle) + 1
@@ -870,27 +875,41 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     # (Was TT/UT/ON only: MEASURED FVSsn_up PLANT cycle 2 + PLANT cycle 4 — the cycle-4 tally is fresh, KDT−IDSDAT = 29,
     # but jl's fallback counted NTALLY=2 and reused the cycle-2 ESDRAW ⇒ every cycle-4 SU height = the cycle-2 one.)
     strp = !_estab_own_tally(s.variant)
+    ncard = length(due)                                 # NTODO of the first OPFIND (strp/estab.f:275)
+    # A card without trees or survival is deleted ahead of the plot loop (strp/estab.f:279-291), before any draw for it.
+    filter!(a -> a.params[2] > 0.001f0 && a.params[3] > 0.001f0, due)                                    # estb/estab.f:411-420 the same
     strp_nt = (strp && s.estab.cyc_ntally_year == yr) ? Int(s.estab.cyc_ntally) : -1
     if isempty(due)
         # A tally / continuation ESTAB call with no PLANT/NATURAL due (esnutr.f decision: est.cyc_ntally) still runs the
         # per-plot room check (strp/estab.f:562-568): it books nothing, so only plot 1 can fire — ESGENT(ITRNIN) of no
         # records, ESCPRS(MXRR/2), ITRNIN=ITRN+1. The estb/AK ESTAB calls are ie_autoes_establish!/ak_estab!.
         strp_nt > 0 && _strp_rpt_open!(s, strp_nt, nptids, idup)   # DO 177 precedes the plot loop's room check
+        roomtxt = nothing
         if s.estab.cyc_ntally_year == yr && s.estab.cyc_ntally > 0 && !_estab_own_tally(s.variant)
             mxrr0 = _rdescp(s)
             if s.trees.n >= mxrr0 - 99
-                escprs!(s, mxrr0 ÷ 2; rank = 119)
+                aside = dbg_any(s) ? rpt_aside!(s) : nothing
+                escprs!(s, mxrr0 ÷ 2; rank = 119, debug = dbg(s, "ESTAB"))
+                roomtxt = rpt_aside!(s, aside)
                 s.estab.itrnin = Int32(s.trees.n + 1)
             end
         end
         if strp_nt > 0
             _strp_estab_rng!(s, strp_nt, nptids, idup, yr, per)
             _strp_rpt_siteprep!(s, nptids, idup)
-            for _ in 1:(nptids * idup)                               # estab.f:394-417 EMSQR ×2, ESAVE, then :528 reseed
-                esrann!(s.rng); esrann!(s.rng)
+            T = estab_trace_open!(s, strp_nt, per, Int(yr), nptids, idup, ncard, 0)
+            for k in 1:(nptids * idup)                               # estab.f:394-417 EMSQR ×2, ESAVE, then :528 reseed
+                _e1 = esrann!(s.rng); _e2 = esrann!(s.rng)
                 _esave = floor(esrann!(s.rng) * 100000f0 + 0.5f0)
+                if T !== nothing
+                    ip = _es_iprep(s, k); nn = (k - 1) ÷ idup + 1
+                    estab_trace_plot!(s, T, nn, ip, (k - 1) % idup == 0 || ip != _es_iprep(s, k - 1), _e1 < 0.5f0 ? -_e2 : _e2)
+                    estab_trace_end!(s, T, nn, ip, k, _esave)
+                    k == 1 && roomtxt !== nothing && rpt_append(s, roomtxt)
+                end
                 (_esave % 2f0 == 0f0) && (_esave += 1f0); s.rng.es0 = Float64(_esave)
             end
+            T === nothing || estab_trace_booked!(s, T, Int(s.estab.itrnin))
             s.estab.ntally = Int32(strp_nt)
             push!(s.estab.years_done, yr)
         end
@@ -1045,20 +1064,26 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                                                        # in ie_autoes_establish!; with PLANT/NATURAL due they are booked below
     itrnin = use_ps ? Int(s.estab.itrnin) : t.n + 1
     compressed = false
+    T = strp ? estab_trace_open!(s, strp_nt > 0 ? strp_nt : 1, per, Int(yr), nptids, idup, ncard, length(due)) : nothing
+    trE = dbg(s, "ESTAB")
     @inbounds for nn in 1:nptids, rep in 1:idup
         # strp/estab.f:562-568 (ls/estab.f:566-572, metric/strp :572-578): before this plot's PLANT/NATURAL records are
         # passed to the list, IF(ITRN.GE.MXRR-99): ESGENT(ITRNIN) grows the records booked so far, ESCPRS(MXRR/2),
         # ITRNIN=ITRN+1, and OPFIND(2,MYACTS,NTODO) re-arms the PLANT/NATURAL OPGET list that ESCPRS's OPADD(250)
         # invalidated (jl iterates `due` directly — nothing to re-arm). No ESRANN draw is involved, so checking at the
         # top of the plot body keeps the establishment stream order.
+        roomtxt = nothing
         if room && t.n >= mxrr - 99
+            T === nothing || (roomtxt = rpt_aside!(s))
+            use_ps && estb_trace_flush!(s, (nn - 1) * idup + rep)
             if t.n >= itrnin
                 _estab_phase2!(s, collect(itrnin:t.n), per, yr, ifor, pccf_pre, ov_ba_pre, ov_avh_pre, rmsqd_pre, ptba_op)
                 estab_esgent_mid!(s, itrnin, esg, fint)
             end
             rd_estb_sync!(s)                                   # RDESTB of the records booked so far (strp/estab.f:640)
-            escprs!(s, mxrr ÷ 2; rank = 119)                               # ITEMP=MXRR/2; CALL ESCPRS(ITEMP,DEBUG)
+            escprs!(s, mxrr ÷ 2; rank = 119, debug = trE)                  # ITEMP=MXRR/2; CALL ESCPRS(ITEMP,DEBUG)
             itrnin = t.n + 1; compressed = true
+            T === nothing || (roomtxt = rpt_aside!(s, roomtxt))
         end
         # estb/estab.f:1199-1359: this plot's tally naturals (DO 33 best, DO 228 excess) precede its PLANT/NATURAL
         # records (DO 35) — the IE-family tally hands them over when PLANT/NATURAL is due (ie_book_pending!).
@@ -1076,6 +1101,10 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         if use_ps                                              # plot NCOUNT = (nn-1)·IDUP + rep (estab.f NCOUNT order)
             ncount = (nn - 1) * idup + rep
             s.rng.es0 = es_ps[ncount]; _emsqr = s.estab.es_plot_emsqr[ncount]
+        end
+        if T !== nothing
+            _tn = (nn - 1) * idup + rep; _tip = _es_iprep(s, _tn)
+            estab_trace_plot!(s, T, nn, _tip, rep == 1 || _tip != _es_iprep(s, _tn - 1), _emsqr)
         end
         _kph = 0                                               # PLANT index within this plot (DO 322 order)
         _kdo = 0                                               # ITODO: every due activity counts (estab.f:978)
@@ -1097,7 +1126,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             # PLANT/NATURAL field 7 shade code ISHADE=IFIX(PRMS(6)) (strp/estab.f:441-462, estb/estab.f:992-1014,
             # ls/estab.f:446-467): FTEMP = the plot's BAA (already in [1,400]); 1 ⇒ PTREE·NPTIDS·FTEMP/SUM1 (more on the
             # denser plots), 2 ⇒ PTREE·NPTIDS·(SUM1/FTEMP)/SUM2 (more on the open plots); the stand total is conserved.
-            ish = unsafe_trunc(Int, a.params[6])
+            ish = unsafe_trunc(Int, a.params[6]); _pt0 = ptree
             if ish == 1 || ish == 2
                 _nidh = iptids[nn]
                 ftemp = clamp(_nidh <= length(_pl_baaa) ? _pl_baaa[_nidh] : 0f0, 1f0, 400f0)
@@ -1277,7 +1306,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             else
                 htcalc_height(bc, sp, si, age, montane)
             end
-            treeht = a.params[5]
+            treeht = a.params[5]; _hsub = hht
             # HTADJ (esin.f opt 15 → esnutr.f 442): per-species height adjustment added to HHT BEFORE the
             # XMIN/0.05 floor and HHTMAX clamp (estab.f:932/1033/1036). Default 0 (empty dict) ⇒ inert.
             hadj = isempty(s.estab.ht_adj) ? 0f0 : get(s.estab.ht_adj, Int32(sp), 0f0)
@@ -1324,6 +1353,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 hht < es_xmin[sp] && (hht = es_xmin[sp])           # default/natural floor XMIN (estab.f:1037)
             end
             hht > es_hhtmax[sp] && (hht = es_hhtmax[sp])
+            T === nothing || estab_trace_card!(s, T, nn, a, sp, _pt0, ptree, delay, trage, _hsub, hht)
             if s.variant isa Teton || s.variant isa Utah || s.variant isa Ontario || s.variant isa Southern || _strp_abirth(s.variant)   # strp estab.f:508-512 GENTIM reset (chain)
                 _pdg = Float32(clamp(delay, -3, per))
                 _gchain = (Float32(per) - _pdg) < 5f0 ? 0f0 : Float32(per) - _pdg - 5f0
@@ -1463,7 +1493,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # REGENT-start AGE (7 for a default 10-yr PLANT) and no GENTIM: SO planted aspen grew from SITAGE 7 where
                 # so/regent.f:321 reads ABIRTH=12 (HTGR 18.6457 live, PLANT 24 in 2020), and Climate BIRTHYR was 10 yr late.
                 if s.variant isa Teton || s.variant isa Utah || s.variant isa CentralRockies ||  # cr/estab.f == tt's
-                   s.variant isa Ontario || _strp_abirth(s.variant)
+                   s.variant isa Ontario || _strp_abirth(s.variant) || s.variant isa _EAST     # {strp,ls}/estab.f:628, :632
                     _pdi = Float32(clamp(delay, -3, per))
                     t.birth_age[n] = Float32(per) - _pdi + trage
                     s.estab.gentim_post = (Float32(per) - _pdi) < 5f0 ? 0f0 : Float32(per) - _pdi - 5f0
@@ -1509,6 +1539,11 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         if _ncan > 0                                           # estab.f:1067-1071 "… REQUESTS WERE CANCELED BECAUSE THERE
             resize!(due, length(due) - _ncan); plants_cancelled!(s, _ncan)   # WERE TOO MANY" (RCDSET 1); OPDEL1 ⇒ later plots skip them
         end
+        if T !== nothing
+            T.ntodo -= _ncan
+            estab_trace_end!(s, T, nn, _tip, _tn, esdraw)
+            roomtxt === nothing || rpt_append(s, roomtxt)
+        end
         es = esdraw; (es % 2f0 == 0f0) && (es += 1f0); s.rng.es0 = Float64(es)  # ESRNSD(true,esdraw)
     end
     use_ps && (s.rng.es0 = es0_post_tally)             # ESS0 = the tally's post-ESAVE reseed (estab.f:1075, last plot)
@@ -1541,6 +1576,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             created_pos = [lo + k - 1 for k in eachindex(perm) if perm[k] > nstart]
         end
     end
+    T === nothing || estab_trace_booked!(s, T, itrnin)
     # PHASE 2 — ESGENT → REGENT(lestb): assign each new tree its open-grown crown in
     # SPESRT (species-then-record) order (regent.f:107-116). cr = 0.89722 −
     # 0.0000461·PCCF + 0.07985·N(0,1)[±1], clamp [0.20,0.90]; the crown draw uses the
@@ -1613,11 +1649,12 @@ for the variants whose ESGENT is the `*_esgent!` chain: IF(ITRN.GE.MXRR-99) THEN
 so far this call — none at plot 1), ESCPRS(MXRR/2) (integer ITEMP), ITRNIN=ITRN+1, OPFIND(2,MYACTS,NTODO). The OPFIND
 only re-arms the PLANT/NATURAL OPGET cursor that ESCPRS's OPADD(250) invalidated; jl iterates the activities directly.
 """
-function estab_room!(s::StandState, itrnin::Int, mxrr::Int, esg, fint::Float32)::Int
+function estab_room!(s::StandState, itrnin::Int, mxrr::Int, esg, fint::Float32; plot::Int = 1)::Int
     s.trees.n >= mxrr - 99 || return itrnin
+    estb_trace_flush!(s, plot)
     s.trees.n >= itrnin && estab_esgent_mid!(s, itrnin, esg, fint)
     rd_estb_sync!(s)                                    # RDESTB of the records booked so far (estab.f, per record)
-    escprs!(s, mxrr ÷ 2; rank = 119)
+    escprs!(s, mxrr ÷ 2; rank = 119, debug = dbg(s, "ESTAB"))
     return s.trees.n + 1
 end
 
@@ -1668,6 +1705,13 @@ The inputs are the pre-establishment snapshots establish! takes before booking (
 function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, ifor::Int,
                         pccf_pre, ov_ba_pre, ov_avh_pre, rmsqd_pre, ptba_op::Vector{Float32})
     t = s.trees; sd = s.coef.species
+    !_phase2_esgent(s.variant) || isempty(created_pos) || esgent_head!(s, minimum(created_pos))
+    rt = s.variant isa _EAST && !isempty(created_pos) && dbg(s, "REGENT")     # REGENT(.TRUE.,ITRNIN)
+    rt && rg_head(s, s.variant, 0f0, 0f0, Float32(per))
+    ro = s.variant isa OregonCoast && !isempty(created_pos) && dbg(s, "REGENT")
+    rp = s.variant isa Olympic && !isempty(created_pos) && dbg(s, "REGENT")
+    (ro || rp) && (rg_head(s, s.variant, 0f0, 0f0); oc_rg_start!(s))
+    ro && ca_rg_scale!(s, Float32(per > 5 ? per - 5 : per), 5f0)
     newidx = sort(created_pos; by = i -> (Int(t.species[i]), i))
     # NE only: REGENT(LESTB) also GROWS each new seedling its creation cycle (esgent.f:48). SN's
     # essubh assigns the full height-at-age directly, so SN needs no growth here; NE's essubh gives
@@ -1764,20 +1808,22 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             bc = (sd[:ht_curve_b1], sd[:ht_curve_b2], sd[:ht_curve_b3], sd[:ht_curve_b4], sd[:ht_curve_b5])
             montane = !isempty(s.plot.eco_unit) && s.plot.eco_unit[1] == 'M'
             htmax_e = htcalc_htmax(bc, sp, si, montane)
-            htgr = 0.1f0
+            htgr = 0.1f0; incr = 0f0
             if htmax_e - h > 1f0
                 rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
                 con = rhcon * fexp(s.calib.htg_cor_small[sp])
                 incr = htcalc_incr(bc, sp, si, htcalc_age(bc, sp, si, h, montane), montane)
                 htgr = max(incr * con * (Float32(per - 5) / 5f0) * active_multiplier(s.control, :regh, sp, Int(yr)), 0.1f0)
             end
+            hs = hr = htgr
             if s.control.dg_stddev_bound >= 1f0
                 rh = 0f0
                 while true; rh = bachlo(s.rng, 0f0, 1f0); -1f0 <= rh <= 1f0 && break; end
-                htgr = max(htgr + rh * 0.1f0 * htgr, 0.1f0)
+                hr = htgr + rh * 0.1f0 * htgr; htgr = max(hr, 0.1f0)
             end
             (h + htgr) > s.control.sp_size_cap[sp, 4] && (htgr = max(s.control.sp_size_cap[sp, 4] - h, 0.1f0))
             hk = h + htgr; d0 = 0.1f0
+            rt && east_rg_estab!(s, i, per, h, d0, 0f0, ov_ba_pre, ov_avh_pre, htmax_e - h <= 1f0, incr, 0f0, 0f0, 0f0, hs, hr, htgr, pccf)
             if hk <= 4.5f0
                 dgk = 0f0; dbhk = d0 + 0.001f0 * hk
             else
@@ -1790,16 +1836,20 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             end
             t.dbh[i] = dbhk
             t.diam_growth[i] = dg_bound(sn_dlo, sn_dhi, sp, dbhk, dgk, s.control.sp_size_cap)
+            rt && rpt(s, _EA_9987, i, sp, h, htgr, hk, dbhk, t.diam_growth[i], t.diam_growth[i])
             esgent_finish!(t, i, htgr, _ES_HHTMAX[sp])
         elseif sn_estab
             # sn/regent.f LESTB DG: HK>4.5 ⇒ DG(K)=DBH(K) (the dubbed DBH, already booked), DIAM floor, DGBND (regent.f
             # :160-165,:186); HK≤4.5 ⇒ DG=0. Then strp/esgent.f:20-27: WK4<1 with HT≥4.5 ⇒ DG=DBH·(HT/HTEMP) = DBH (HTG=0,
             # LSKIPH). Only the reported DG and ESCPRS's COMPRS class variable 5 (comprs.f:186) read it before the next
             # DGDRIV overwrites it. MEASURED FVSsn_up TreeList (PLANT 1990 LP, 20 ft): ES records DG = DBH = 2.5609.
+            rt && east_rg_estab!(s, i, per, t.height[i], 0.1f0, 0f0, ov_ba_pre, ov_avh_pre, false, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, 0f0, pccf)
+            rt && t.height[i] <= 4.5f0 && rpt(s, _EA_9987, i, Int(t.species[i]), t.height[i], 0f0, t.height[i], t.dbh[i], 0f0, 0f0)
             if t.height[i] > 4.5f0
                 spx = Int(t.species[i]); dbh_e = t.dbh[i]; dg_e = dbh_e
                 (dbh_e + dg_e) < sn_rdiam[spx] && (dg_e = sn_rdiam[spx] - dbh_e)
                 dg_e = dg_bound(sn_dlo, sn_dhi, spx, dbh_e, dg_e, s.control.sp_size_cap)
+                rt && rpt(s, _EA_9987, i, spx, t.height[i], 0f0, t.height[i], dbh_e, dg_e, dg_e)
                 t.htimlt[i] < 1f0 && (dg_e = dbh_e)
                 t.diam_growth[i] = dg_e
             end
@@ -1812,12 +1862,13 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             # ⇒ HtG 3.735136 = REGENT HTGR 3.735211·WK4; TreeList DG=DBH.
             sp = Int(t.species[i]); h = t.height[i]; si = s.plot.sp_site_index[sp]
             xrhgro = active_multiplier(s.control, :regh, sp, Int(yr))   # REGHMULT (regent.f HTGR·XRHGRO)
+            hs = hr = ht1 = g0 = g1 = incr = 0f0; flat = false
             if per <= 5                                    # LSKIPH: HTG(K)=0 and GO TO 4 (no BALMOD, no RAN draw)
                 htgr = 0f0
             else
                 htmax_e = ne_estab ? ne_htcalc_htmax(sp, si) : cs_estab ? cs_htcalc_htmax(sp, si) : ls_htcalc_htmax(sp, si)
                 if htmax_e - h <= 1f0                      # HTMAX−H ≤ 1 ⇒ HTGR=0.1
-                    htgr = 0.1f0
+                    htgr = 0.1f0; flat = true
                 else
                     # {ne,cs,ls}/regent.f:224-225 HTGR = HTCALC·CON·SCALE·HGADJ·XRHGRO (HGADJ ≡ 1), CON = RHCON·EXP(HCOR)
                     # (regent.f:147, the same CON as the cycle REGENT). CS used to drop CON — MEASURED FVScs_up 66696633010661
@@ -1838,15 +1889,17 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                     ls_balmod(sp, t.dbh[i], ba_e, rmsqd_e, lcheck_e, lb1_e, lb2_e, lb3_e, lb4_e, lc1_e, lc2_e, lbamax_e)
                 end
                 relht = avh_e > 0f0 ? min(h / avh_e, 1f0) : 0f0
-                htgr = max(htgr * (1f0 - (1f0 - gmod) * (1f0 - relht)), 0.1f0)
+                g0 = gmod; g1 = 1f0 - (1f0 - gmod) * (1f0 - relht)
+                ht1 = htgr * g1; htgr = max(ht1, 0.1f0); hs = hr = htgr
                 if rnd_e
                     rh = 0f0
                     while true; rh = bachlo(s.rng, 0f0, 1f0); -1f0 <= rh <= 1f0 && break; end
-                    htgr = max(htgr + rh * 0.1f0 * htgr, 0.1f0)
+                    hr = htgr + rh * 0.1f0 * htgr; htgr = max(hr, 0.1f0)
                 end
                 (h + htgr) > s.control.sp_size_cap[sp, 4] && (htgr = max(s.control.sp_size_cap[sp, 4] - h, 0.1f0))
             end
             hk = h + htgr
+            rt && east_rg_estab!(s, i, per, h, t.dbh[i], 0f0, ov_ba_pre, ov_avh_pre, flat, incr, ht1, g0, g1, hs, hr, htgr, pccf; qmd = ls_estab ? rmsqd_e : 0f0)
             if hk <= 4.5f0
                 dgk = 0f0; dbhk = t.dbh[i] + 0.001f0 * hk
             else
@@ -1859,6 +1912,7 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             end
             t.dbh[i] = dbhk
             t.diam_growth[i] = dg_bound(nothing, nothing, sp, dbhk, dgk, s.control.sp_size_cap)
+            rt && rpt(s, _EA_9987, i, sp, h, htgr, hk, dbhk, t.diam_growth[i], t.diam_growth[i])
             esgent_finish!(t, i, htgr, ne_estab ? _NE_ES_HHTMAX[sp] : cs_estab ? _CS_ES_HHTMAX[sp] : _LS_ES_HHTMAX[sp])
         elseif oc_estab || op_estab
             # {oc,op}/regent.f REGENT(LESTB) for a new record. FINT≤5: LSKIPH ⇒ DGR=HTG(K)=0 (regent.f:234-238, no SMHTGF/SMHGDG, no
@@ -1872,6 +1926,12 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             #   OP HK≥4.5: DG=DGR5·SCALE·WK4, DBH=DG floored to DIAM(sp).
             # then DGBND, then ESGENT (esgent.f:20-34: HTG·=WK4; WK4<1 rescales DBH/DG).
             sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
+            if rp
+                pb = ptba_op[Int(t.plot_id[i])]; fi = Float32(per); fnt = per > 5 ? fi - 5f0 : fi
+                wc_rg_tree!(s, i, i, sp, d, h, true, per <= 5, pb, pb, ov_avh_pre, (5f0 / fi) * ov_avh_pre + ((fi - 5f0) / fi) * s.plot.at_avg_ht, fi, fnt,
+                            _rhcon(s, sp) * fexp(s.calib.htg_cor_small[sp]), t.htimlt[i], active_multiplier(s.control, :regh, sp, Int(yr)), active_multiplier(s.control, :regd, sp, Int(yr)),
+                            0f0, 0f0, sp == 17 && per > 5 ? _rg_peek_zz(s) : 0f0, h; pct = 0f0)
+            end
             if op_estab && sp == 17
                 # op/regent.f redwood under LESTB (:247-262, :310-352): FINT>5 ⇒ HG5 from vwc/smhgdg.f's RW site curve (DGR5=0),
                 # HTGR=(HG5+0.1·ZZRAN)·XRHGRO·SCALE·CON·WK4, XWT=0 (the RW double blend is then HTGR); FINT≤5 ⇒ LSKIPH, HTG=0.
@@ -1890,10 +1950,11 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                     htg_e, dbhk, dgk, _ = _wc_regent_dg(s.variant, s, sp, h, d, 0f0, 0f0, wk4_e, scale_e, 1f0, true, ifor_e)
                 end
                 t.dbh[i] = dbhk; t.diam_growth[i] = dgk
+                rp && oc_rg_keep!(s, i, 0f0, h, 0f0, 0f0, htg_e, dgk, dbhk, false, true)
                 esgent_finish!(t, i, htg_e, _OP_ES_HHTMAX[sp])
                 continue
             end
-            htg_e = 0f0; dg5_e = 0f0
+            htg_e = 0f0; dg5_e = 0f0; cr_e = si_e = relht_e = htgrr = 0f0
             if per > 5
                 si_e = s.plot.sp_site_index[sp]
                 xrhgro = active_multiplier(s.control, :regh, sp, Int(yr))
@@ -1918,6 +1979,11 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 end
             end
             hk_e = h + htg_e
+            if ro
+                per > 5 && ca_smhtgf_trace!(s, sp, d, h, cr_e, ba_e, ba_e, si_e, relht_e, htgrr, false)
+                ca_rg_tree!(s, i, i, sp, d, h, true, per <= 5, per > 5 ? htgrr : 0f0, fexp(s.calib.htg_cor_small[sp]), 0f0, active_multiplier(s.control, :regh, sp, Int(yr)),
+                            active_multiplier(s.control, :regd, sp, Int(yr)), scale_e, 0f0, 0f0, 0f0, 0f0, oc_bratio(sp, d), htg_e)
+            end
             if oc_estab
                 if hk_e <= 4.5f0
                     dgk = 0f0; dbhk = d + 0.001f0 * hk_e
@@ -1940,9 +2006,13 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 dgk = wc_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
             end
             t.dbh[i] = dbhk; t.diam_growth[i] = dgk
+            ro && (t.ht_growth[i] = htg_e; rw_end!(s, i))
+            (ro || rp) && oc_rg_keep!(s, i, 0f0, h, 0f0, 0f0, htg_e, dgk, dbhk, false, true)
             esgent_finish!(t, i, htg_e, oc_estab ? _OC_ES_HHTMAX[sp] : _OP_ES_HHTMAX[sp])
         end
     end
+    (rt || ro || rp) && rpt(s, _RG_9995, dbg_icyc(s))
+    (ro || rp) && oc_rg_list!(s, s.calib.op_iorg)
     return nothing
 end
 
@@ -2098,9 +2168,9 @@ the PENDING activities (OPGET2: IACT(,4)=0) dated in [IDSDAT, KDT] in date order
 one found is marked done in its own year (OPDON2(…,IDT,…,I)), every earlier one is deleted (OPDON2(…,−1,…)). Returns
 ESETPR's outputs: ZBURN|ZMECH = that last activity's date (0 if none), PBURN|PMECH = its PRMS(1)/100, IALN(3|2) = 1.
 The "no-parameter BURNPREP ⇒ METH=3, RETURN before MECHPREP" branch is inert: ESPRIN always stores the %-of-plots
-parameter (OPNEW(…,1,ARRAY(2)), esprin.f:40).
+parameter (OPNEW(…,1,ARRAY(2)), esprin.f:40). `mark = false`: the outputs only.
 """
-function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
+function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer; mark::Bool = true)
     st = s.estab.prep_status
     zm = 0f0; zb = 0f0; pm = 0f0; pb = 0f0; a2 = 0; a3 = 0
     for code in (Int32(491), Int32(493))
@@ -2113,7 +2183,7 @@ function esetpr_mark!(s::StandState, idsdat::Integer, kdt::Integer)
         end
         isempty(pend) && continue
         sort!(pend)
-        for k in length(pend):-1:1                                       # the last one first (esetpr.f:47-54)
+        mark && for k in length(pend):-1:1                               # the last one first (esetpr.f:47-54)
             d, i = pend[k]
             st[i] = k == length(pend) ? Int32(d) : Int32(-1)
             op_dated!(s, code, d, (s.control.schedule[i].params[2],), k == length(pend) ? d : -1; don2 = true)
@@ -2295,7 +2365,7 @@ function esnutr_escprs!(s::StandState; ov = nothing)::Bool
     s.estab.dense_snap = EstabDenseSnap(_o, t.dbh[1:n], t.tpa[1:n], t.plot_id[1:n], t.species[1:n],
                                         ov === nothing ? stand_ba(s) : ov.ba, ov === nothing ? stand_top_height(s) : ov.avh,
                                         ov === nothing ? stand_qmd(s) : ov.qmd, ebau, ptba)
-    escprs!(s, trunc(Int, Float32(maxtre) * 0.4f0))
+    escprs!(s, trunc(Int, Float32(maxtre) * 0.4f0); debug = dbg(s, "ESNUTR"))
     return true
 end
 

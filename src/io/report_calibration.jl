@@ -101,13 +101,14 @@ end
 "regent.f label 100: the small-tree calibration."
 function mr_calibration_htg!(s)
     m = _mrep(s); m === nothing && return
-    s.trees.n == 0 && return calbstat_bare!(s)
+    s.trees.n == 0 && (rg_lstart_end!(s); return calbstat_bare!(s))
     ord = m.e[:iref]::Vector{Int}; c = s.calib; v = s.variant
     _cal_row(s, ["NUMBER OF RECORDS AVAILABLE FOR SCALING", "THE SMALL TREE HEIGHT INCREMENT MODEL"], "I4,2X", (c.cal_sm_n[sp] for sp in ord);
              col = (v isa Ontario || v isa OregonCoast || v isa Olympic) ? 49 : 48)
     _cal_row(s, ["INITIAL SCALE FACTORS FOR THE SMALL TREE", "HEIGHT INCREMENT MODEL"], "F5.2,1X", (c.cal_sm_cortem[sp] for sp in ord);
              col = v isa Ontario ? 49 : 48)
     calbstat_htg!(s, [(sp, Int(c.cal_sm_n[sp]), c.cal_sm_cortem[sp]) for sp in ord])
+    rg_lstart_end!(s)
     return
 end
 

@@ -125,13 +125,9 @@ end
 dbg_htgf_copies!(s, stash) = dbg_fill!(s) do i
     stash === nothing && return                                            # .NOT.LTRIP
     v = s.variant; v isa WestSierra && return _dbg_ws_copies!(s, stash, i)
-    e = get(_mrep(s).e, :dbg_htg, nothing)                  # what Fortran's HTGF has where the port leaves the height to REGENT
-    u, l = e !== nothing && haskey(e, i) ? (e[i], e[i]) :
-           stash.htg_copy[i] ? (stash.htgU[i], stash.htgL[i]) : (s.trees.ht_growth[i], s.trees.ht_growth[i])
+    u, l = stash.htg_copy[i] ? (stash.htgU[i], stash.htgL[i]) : (s.trees.ht_growth[i], s.trees.ht_growth[i])
     v isa CentralRockies ? rpt(s, "('  LOWER HTG = ',F8.4,'  UPPER HTG = ',F8.4,2I5)", u, l, s.trees.species[i], i) : rpt(s, _htgf_copy_fmt(v), u, l)
 end
-"The trace's own HTG(I) of a record that HTGF computes and REGENT replaces; the port has 0 there."
-dbg_htgf_own!(s, i::Integer, x::Float32) = (get!(() -> Dict{Int,Float32}(), _mrep(s).e, :dbg_htg)[Int(i)] = x; nothing)
 _htgf_copy_fmt(v) = "(' UPPER HTG =',F8.4,' LOWER HTG =',F8.4)"
 _htgf_copy_fmt(::Union{CentralStates,LakeStates,Northeast,Ontario}) = "(' UPPER HTG =',F8.4,'LOWER HTG =',F8.4)"
 _htgf_copy_fmt(::Utah) = "('  UPPER HTG = ',F8.4,'  LOWER HTG = ',F8.4)"
@@ -265,7 +261,6 @@ end
 # --- {v}/htgf.f ------------------------------------------------------------------------------------------------------------------------------
 
 function _dbg_htgf_enter!(s)
-    haskey(_mrep(s).e, :dbg_htg) && delete!(_mrep(s).e, :dbg_htg)
     rpt(s, "(' ENTERING SUBROUTINE HTGF  CYCLE =',I5)", dbg_icyc(s))
 end
 _dbg_htgf_leave!(s) = rpt(s, "(' LEAVING SUBROUTINE HTGF   CYCLE =',I5)", dbg_icyc(s))
@@ -395,8 +390,8 @@ function dbg_oc_htgf!(s)
     end
     _dbg_htgf_leave!(s)
 end
-_dbg_htgf_enter1!(s) = (haskey(_mrep(s).e, :dbg_htg) && delete!(_mrep(s).e, :dbg_htg);
-    rpt(s, "(' ENTERING SUBROUTINE HTGF CYCLE =',I5)", dbg_icyc(s)))
+_dbg_htgf_enter1!(s) =
+    rpt(s, "(' ENTERING SUBROUTINE HTGF CYCLE =',I5)", dbg_icyc(s))
 
 # wc/htgf.f (WC and PN link it) and op/htgf.f for one record with trees, up to the line ahead of label 161. WC and PN grow 10 years, OP 5.
 function _dbg_wc_htgf!(s, i::Int, sp::Int, d::Float32, d2::Float32, h::Float32, dg::Float32, brat::Float32, scale::Float32)
@@ -485,18 +480,18 @@ function _dbg_nc128_htgf!(s, i::Int, sp::Int, scale::Float32)
     return
 end
 "CALL BALMOD({cs,ls,ne}): writes the line of cs/balmod.f and ls/balmod.f and returns GMOD."
-function dbg_balmod(s, sp::Int, d::Float32; bal::Float32 = 0f0)::Float32
-    p = s.plot; q = s.coef.species; v = s.variant
+function dbg_balmod(s, sp::Int, d::Float32; ba::Float32 = s.plot.basal_area, bal::Float32 = ba, qmd::Float32 = s.plot.qmd)::Float32
+     q = s.coef.species; v = s.variant
     if v isa CentralStates
         b1 = q[:balmod_b1][sp]; b2 = q[:balmod_b2][sp]; b3 = q[:balmod_b3][sp]; tr = d * d * 0.005454f0
-        z = -1f0 * (b1 / (bal + tr) + b2 * d * d) * fpow(1f0 - min(p.basal_area, 200f0) / 210f0, 0.5f0)
+        z = -1f0 * (b1 / (bal + tr) + b2 * d * d) * fpow(1f0 - min(ba, 200f0) / 210f0, 0.5f0)
         rptl(s, "ISPC=", sp, " TRBA=", tr, " D=", d, " GMOD=", b3 * (1f0 - (z > -85f0 ? fexp(z) : 0f0)))
-        return cs_balmod(b1, b2, b3, bal, p.basal_area, d)
+        return cs_balmod(b1, b2, b3, bal, ba, d)
     elseif v isa LakeStates
-        b1 = q[:balmod_b1]; b2 = q[:balmod_b2]; b3 = q[:balmod_b3]; b4 = q[:balmod_b4]; r = p.qmd
+        b1 = q[:balmod_b1]; b2 = q[:balmod_b2]; b3 = q[:balmod_b3]; b4 = q[:balmod_b4]; r = qmd
         w = r <= 0f0 || d / r < q[:balmod_check][sp] ? b4[sp] : b1[sp] * fpow(1f0 - fexp(-min(b2[sp] * d / r, 86f0)), b3[sp]) + b4[sp]
         rptl(s, "ISPC=", sp, " D=", d, " OMEGA=", w, " RMSQD=", r)
-        return ls_balmod(sp, d, p.basal_area, r, q[:balmod_check], b1, b2, b3, b4, q[:balmod_c1], q[:balmod_c2], q[:balmod_bamax1])
+        return ls_balmod(sp, d, ba, r, q[:balmod_check], b1, b2, b3, b4, q[:balmod_c1], q[:balmod_c2], q[:balmod_bamax1])
     end
     return ne_balmod(q[:dg_b3][sp], s.scratch.ne_ebau, d)
 end

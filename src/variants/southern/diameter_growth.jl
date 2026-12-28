@@ -542,6 +542,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # 2.177 ⇒ UT aspen COR 0.0430 live / 0.0810 jl ⇒ AS DG +5% from cycle 1. Variants whose init never ran that DENSE
     # (cratet_rmsqd unset) keep the current live-only RMSQD. #195/#191: read by the aspen DGFASP calibration (TT/UT/BM/CI/EM/IE/SO).
     s.calib.cur_rmsqd = s.calib.cratet_rmsqd > 0f0 ? s.calib.cratet_rmsqd : stand_qmd(s)
+    _rgt = dbg(s, "REGENT"); _rgt && rg_density_now!(s)
     _backdate_dbh!(s)                         # dense.f:70-128 backdating (IDG-faithful); shared w/ init_crown_ratios!
     # The backdated stand BA/AVH still include the dead trees (kept at current dbh):
     # expose the dead partition for this density pass, then restore. (PTBAA itself is
@@ -563,9 +564,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     _ht_swap && @inbounds(for i in 1:t.n; t.height[i] = s.calib.cratet_ht_in[i]; end)
     compute_density!(s)                       # past-stand BA/AVH/point_ba/PCT
     _ht_swap && @inbounds(for i in 1:t.n; t.height[i] = _ht_saved[i]; end)
-    _sk_saved === nothing || @inbounds(for i in 1:t.n; t.sort_key[i] = _sk_saved[i]; end)
     # TT REGCAL: TEMBA/TEMCCF (=BA/RELDEN) and PCCF of tt/cratet.f:243's backdating DENSE (AVH is AVHT40's, :653)
     _tt_cal && (_tt_bd_ba = s.plot.basal_area; _tt_bd_ccf = stand_ccf(s); _tt_bd_pccf = copy(s.density.point_ccf))
+    _sk_saved === nothing || @inbounds(for i in 1:t.n; t.sort_key[i] = _sk_saved[i]; end)
     t.n = nlive
     @inbounds for (k, j) in enumerate((nlive + 1):(nlive + t.ndead))
         t.dbh[j] = saved_dead[k]
@@ -633,6 +634,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             end
         end
     end
+    _rgt && rg_density_past!(s)
     # BC V2 small-tree HCOR calibration reads the BACKDATED stand (regent.f REGCAL): capture BA/RELDEN/PCT here.
     _bc_cal && (_bc_bd_ba = s.plot.basal_area; _bc_bd_relden = s.plot.relative_density;
                 _bc_bd_pct = Float32[t.crown_ratio[i] for i in 1:t.n])
@@ -998,6 +1000,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     s.variant isa Southern && let bc = (sd[:ht_curve_b1], sd[:ht_curve_b2], sd[:ht_curve_b3], sd[:ht_curve_b4], sd[:ht_curve_b5]),
         montane = !isempty(s.plot.eco_unit) && s.plot.eco_unit[1] == 'M'
         scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0  # REGYR/FINTH
+        tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
         @inbounds for sp in 1:MAXSP
             i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
             i2 = isct[sp, 2]
@@ -1009,6 +1012,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 saved_dbh[i] >= 5f0 && continue            # large trees excluded
                 hh = t.height[i] - t.ht_growth[i]          # start-of-period height (IHTG<2)
                 hh < 0.01f0 && continue
+                tr && (rptl(s, "IN REGENT 8900 H =", hh); east_rg_htcalc!(s, s.variant, i, sp, hh, 0); east_rg_htcalc!(s, s.variant, i, sp, hh, 9))
                 t.ht_growth[i] < 0.001f0 && continue       # no measured height growth
                 # htcalc.f:162 `IF(HTMAX-H.LE.1.) GO TO 900` leaves the caller's HTG1/HTGR = 0 (regent.f:437 HTGR=0. before the
                 # MODE=9 call) ⇒ regent.f:439 floor 0.1. MEASURED FVSsn_new FIA 1841480025290487 (ISPC 2 H=30, HTMAX 30.605): live EDH 0.100,
@@ -1023,7 +1027,9 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                 p = t.tpa[i]
                 term = t.ht_growth[i] * scale3            # TERM = HTG·SCALE3 (regent.f:462)
                 snp += p; snx += edh * p; sny += term * p; nh += 1
+                tr && east_rg_cal!(s, i, sp, hh, edh, term, htgr, scale3, saved_dbh[i])
             end
+            tr && rpt(s, _EA_9992, sp, snp, snx, sny)
             sm_cal_skip!(s, sp, nh) && continue
             cornew = (sny / snp) / (snx / snp)              # sn/regent.f:495-500 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
             cornew <= 0f0 && (cornew = 1f-4)
@@ -1053,7 +1059,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # OC (oc/regent.f:407-509, oc/cratet.f:912 REGENT(.FALSE.,1) after DGDRIV): raw small-tree HCOR → htg_cor_init.
     s.variant isa OregonCoast && oc_regent_hcor_init!(s, isct, ind1, saved_dbh, _cur_avh)
     # ON (canada/on/regent.f:419-563): the same LSTART small-tree HCOR, ONSTHG-based EDH.
-    s.variant isa Ontario && on_regent_hcor_init!(s, isct, ind1, saved_dbh)
+    s.variant isa Ontario && on_regent_hcor_init!(s, isct, ind1, saved_dbh, _cur_avh)
     # AK (ak/regent.f LSTART, cratet.f:629): HTCALC-predicted vs measured small-tree (DBH<3) height increment.
     s.variant isa SoutheastAlaska && ak_regent_hcor_init!(s, isct, ind1, saved_dbh)
     # CA/SO/WS (ca/cratet.f:571, so/cratet.f:681, ws/cratet.f:770 REGENT(.FALSE.,1) label 40): no port until now ⇒
@@ -1120,7 +1126,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             _eastern_regcal!(s, c, t, isct, ind1, scale3, avh,
                 sp -> cs_htcalc_htmax(sp, site[sp]),
                 (sp, h) -> cs_htcalc_incr(sp, site[sp], cs_htcalc_age(sp, site[sp], h)),
-                (sp, i) -> cs_balmod(cb1[sp], cb2[sp], cb3[sp], (1f0 - pct[i] / 100f0) * ba, ba, t.dbh[i]))
+                (sp, i) -> cs_balmod(cb1[sp], cb2[sp], cb3[sp], (1f0 - pct[i] / 100f0) * ba, ba, t.dbh[i]); ba = Float32(ba), pct = pct)
         end
     end
     # LS small-tree HCOR height calibration (ls/regent.f:419-560) — same structure as CS (D22) but the LS
@@ -1146,13 +1152,14 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             _eastern_regcal!(s, c, t, isct, ind1, scale3, avh,
                 sp -> ls_htcalc_htmax(sp, site[sp]),
                 (sp, h) -> ls_htcalc_incr(sp, site[sp], ls_htcalc_age(sp, site[sp], h)),
-                (sp, i) -> ls_balmod(sp, t.dbh[i], ba, rmsqd, check, mb1, mb2, mb3, mb4, mc1, mc2, bamax1))
+                (sp, i) -> ls_balmod(sp, t.dbh[i], ba, rmsqd, check, mb1, mb2, mb3, mb4, mc1, mc2, bamax1); ba = Float32(ba), qmd = Float32(rmsqd))
         end
     end
     # CR small-tree REGENT height calibration (cr/regent.f REGCAL:445-606). EDH = POTHTG·PCTRED·VIGOR·RHCON
     # (GENGYM potential HTG), aspen/paper-birch (sp20/28) use the Sheppard curve. HCOR_init = ln(Σ(HTG·SCALE3·P)/
     # Σ(EDH·P)) with ≥NCALHT(5) measured dbh<5 HTG. Runs on the CURRENT restored stand (regent uses current dbh).
     # Without this jl held con=1.0 (HCOR=0) ⇒ small-tree height under-grew (sp5 WF con 1.0 vs live 1.047).
+    tr = s.variant isa CentralRockies && dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     if s.variant isa CentralRockies && s.control.growth_ifinth != 0             # regent.f:461 IF(IFINTH.EQ.0) GOTO 95
         htadj = sd[:st_htadj]; lo = sd[:site_lo]; hi = sd[:site_hi]
         scale3 = 10f0 / s.control.growth_finth                                          # regent.f:462 SCALE3=REGYR(10)/FINTH
@@ -1163,6 +1170,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         xd = c.cratet_avh * (c.cratet_relden / 100f0); xd > 300f0 && (xd = 300f0)
         pctred = _CR_AB[1] + xd*(_CR_AB[2] + xd*(_CR_AB[3] + xd*(_CR_AB[4] + xd*(_CR_AB[5] + xd*_CR_AB[6]))))
         pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+        tr && t.n > 0 && rpt(s, _RW_9989, c.cratet_avh, c.cratet_relden, xd, pctred)
         @inbounds for sp in 1:MAXSP
             i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
             i2 = isct[sp, 2]
@@ -1171,6 +1179,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             relsi = (si - lo[sp]) / (hi[sp] - lo[sp]); rsimod = 0.5f0 * (1f0 + relsi)
             pothtg = s.plot.sp_site_index[sp] / (15f0 - 4f0 * relsi) * htadj[sp]        # SITEAR (unclamped), regent.f:534
             ivf = sp in _CR_IVFLAG
+            tr && cr_rg_species!(s, sp)
             snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
             for k in i1:i2
                 i = ind1[k]
@@ -1185,21 +1194,24 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     ag1 = fpow(hstart * 12f0 * 2.54f0 / 26.9825f0, 0.8509f0)
                     ag2 = ag1 + 10f0
                     h2 = 26.9825f0 * fpow(ag2, 1.1752f0) / (2.54f0 * 12f0)
-                    edh = (h2 - hstart) * rsimod * 0.75f0
+                    edh = (h2 - hstart) * rsimod * _rhcon(s, sp) * 0.75f0
                     edh < 0f0 && (edh = 0f0)
                 else
                     xc = Float32(t.crown_pct[i]) / 100f0          # VIGOR from crown ratio (regent.f:531)
                     vigor = 150f0 * fpow(xc, 3f0) * fexp(-6f0 * xc) + 0.3f0
                     vigor > 1f0 && (vigor = 1f0)
                     ivf && (vigor = 1f0 - (1f0 - vigor) / 3f0)
-                    edh = pothtg * pctred * vigor                 # ·RHCON(=1), regent.f:536
+                    edh = pothtg * pctred * vigor * _rhcon(s, sp)  # regent.f:536
                 end
+                tr && rw_vigor!(s, i, ivf, edh)
                 t.ht_growth[i] < 0.001f0 && continue              # no measured HTG (regent.f:551)
                 snp += t.tpa[i]                                   # SNP=SNP+P
                 snx += edh * t.tpa[i]
                 sny += t.ht_growth[i] * scale3 * t.tpa[i]         # TERM = HTG·SCALE3 (regent.f:552)
                 nh += 1
+                tr && rw_cal!(s, i, sp, hstart, 0f0, edh, t.ht_growth[i] * scale3)
             end
+            tr && rpt(s, _EA_9992, sp, snp, snx, sny)
             sm_cal_skip!(s, sp, nh) && continue   # NCALHT
             cornew = (sny / snp) / (snx / snp)                    # cr/regent.f:586-591 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
             cornew <= 0f0 && (cornew = 1f-4)
@@ -1217,6 +1229,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     # instead of self-thinning to ~6" (#199, stand 317272705489998 QMD 1.6 vs live 6.0). Trapped to CORNEW∈
     # [0.0821,12.1825]. Validated vs FVSut_g16 mode-40 dumps: GO N=5, MEANX 0.44181, MEANY 1.11111, CORNEW
     # 2.51492 ⇒ HCOR_raw 0.92224; applied 0.699 ⇒ growth CON 2.012 (bit-exact vs the growth-phase RGDUMP).
+    tr = _ut_cal && dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     if _ut_cal && s.control.growth_ifinth != 0                             # regent.f:596 IF(IFINTH.EQ.0) GOTO 95
         sd_ut = s.coef.species; slo_ut = sd_ut[:site_lo]; shi_ut = sd_ut[:site_hi]
         scale3 = 10f0 / s.control.growth_finth                             # regent.f:597 SCALE3=REGYR(10)/FINTH
@@ -1226,6 +1239,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         ab = UT_RG_AB
         pctred = ab[1] + xd*(ab[2] + xd*(ab[3] + xd*(ab[4] + xd*(ab[5] + xd*ab[6]))))
         pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+        tr && t.n > 0 && rpt(s, _RW_9989, _cur_avh, c.cratet_relden, xd, pctred)
         @inbounds for sp in 1:24
             i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
             i2 = isct[sp, 2]
@@ -1233,11 +1247,12 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             si = sj; si > shi_ut[sp] && (si = shi_ut[sp]); si <= slo_ut[sp] && (si = slo_ut[sp] + 0.5f0)
             relsi = (si - slo_ut[sp]) / (shi_ut[sp] - slo_ut[sp]); rsimod = 0.5f0 * (1f0 + relsi)
             isconif = sp <= 5 || (7 <= sp <= 10) || sp == 23
+            tr && ut_rg_species!(s, sp, true)
             snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
             for k in i1:i2
                 i = ind1[k]
                 t.dbh[i] >= 5f0 && continue                   # backdated DBH<5 (regent.f:652)
-                hg = t.ht_growth[i]; hg < 0.001f0 && continue # measured HTG required (regent.f:721)
+                hg = t.ht_growth[i]; hg < 0.001f0 && !tr && continue # measured HTG required (regent.f:721)
                 hb = s.control.growth_ihtg < 2 ? t.height[i] - hg : t.height[i]   # ut/regent.f:652 IF(IHTG.LT.2) H=H-HTG
                 hb < 0.01f0 && continue
                 local edh::Float32
@@ -1245,18 +1260,24 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     ag1 = fpow(hb * 12f0 * 2.54f0 / 26.9825f0, 0.8509f0)   # ut/regent.f:685 REAL**REAL = powf
                     ag2 = ag1 + 10f0
                     h2 = (26.9825f0 * fpow(ag2, 1.1752f0)) / (2.54f0 * 12f0)
-                    edh = (h2 - hb) * rsimod * 0.75f0; edh < 0f0 && (edh = 0f0)   # ·RHCON=1
+                    edh = (h2 - hb) * rsimod * _rhcon(s, sp) * 0.75f0; edh < 0f0 && (edh = 0f0)
                 else
                     xc = Float32(t.crown_pct[i]) / 100f0
                     vigor = 150f0 * fpow(xc, 3f0) * fexp(-6f0 * xc) + 0.3f0; vigor > 1f0 && (vigor = 1f0)   # ut/regent.f:658 (150.0*(X**3.0)*EXP(-6.0*X))+0.3 — powf/expf
                     (11 <= sp <= 17 || sp == 24) && (vigor = 1f0 - (1f0 - vigor) / 3f0)
                     pothtg = isconif ? sj / 5f0 : (sj / 5f0) * (sj * 1.5f0 - hb) / (sj * 1.5f0) * 0.83f0
-                    edh = pothtg * pctred * vigor              # ·RHCON=1 (regent.f:676)
+                    edh = pothtg * pctred * vigor * _rhcon(s, sp)   # regent.f:676
+                end
+                if tr
+                    rw_vigor!(s, i, _ut_cut(sp), edh); v = _rg_vigor(t.crown_pct[i]); _mrep(s).e[:ut_vigor] = _ut_cut(sp) ? 1f0 - (1f0 - v) / 3f0 : v
+                    hg < 0.001f0 && continue
+                    rw_cal!(s, i, sp, hb, 0f0, edh, hg * scale3)
                 end
                 term = hg * scale3
                 pr = t.tpa[i]
                 snx += edh * pr; sny += term * pr; snp += pr; nh += 1
             end
+            tr && rpt(s, _EA_9992, sp, snp, snx, sny)
             sm_cal_skip!(s, sp, nh) && continue   # NCALHT
             snx /= snp; sny /= snp
             cornew = snx > 0f0 ? sny / snx : 1f0
@@ -1286,13 +1307,16 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         # projection to each subcycle's start from the backdated DBH WK3 and the DO-220 DG (CCFCAL at D1 and D2 with PROB).
         _bc_banext, _bc_rdnext = bc_regcal_density(s, _bc_bd_ba, _bc_bd_relden)
         _bc_nper = length(_bc_banext)
+        _rgt && bc_rg_cal!(s, _bc_bd_ba, _bc_bd_relden, _bc_nper)
         if bc_lv2atv(_bc_zone)
             ba_c = _bc_bd_ba; relden_c = _bc_bd_relden       # BACKDATED stand (REGCAL uses the past-period stand)
             _bc_pct = _bc_bd_pct                              # BACKDATED percentile
             scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
             regch = bc_v2_regch(s.plot.aspect, s.plot.slope)
             @inbounds for sp in 1:MAXSP
+                _rgt && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")
                 i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
+                _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, s.calib.bc_stg_ip[sp] > 0)
                 i2 = isct[sp, 2]
                 rhcon_sp = bc_v2_rhcon_sei(s, sp, regch)
                 snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
@@ -1305,17 +1329,24 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     # bc/regent.f:1816-1826 DO 55 J=1,NPER: BAL=BAJ·(100−PCT)·0.0001, EDH=EXP(BHAB + BLH*ALOG(HK) + BCCF*RDJ + BBAL*BAL)
                     # (expf/logf), HK=HK+EDH (:1862); then EDH=HK-H (:1865) ⇒ the Float32 round trip, not the sum of the EDHs.
                     hk = h_bd
+                    _rgt && bc_rg_cal_rec!(s, i, hk)
                     for j in 1:_bc_nper
-                        bal = _bc_banext[j] * (100f0 - _bc_pct[i]) * 0.0001f0
+                        bal = _bc_banext[j] * (100f0 - _bc_pct[i]) * 0.0001f0; hk0 = hk
                         hk += fexp(rhcon_sp + BC_RG_V2_RHLH[sp]*flog(hk) +
                                    BC_RG_V2_RHCCF[sp]*_bc_rdnext[j] + BC_RG_V2_RHBAL[sp]*bal)
+                        if _rgt
+                            rptl(s, "REGENT: BAJ= ", _bc_banext[j]); rptl(s, "REGENT: RDJ= ", _bc_rdnext[j]); rptl(s, "REGENT: BAL1= ", bal)
+                            rptl(s, "REGENT: EDH1= ", fexp(rhcon_sp + BC_RG_V2_RHLH[sp]*flog(hk0) + BC_RG_V2_RHCCF[sp]*_bc_rdnext[j] + BC_RG_V2_RHBAL[sp]*bal))
+                        end
                     end
                     edh = hk - h_bd
                     snp += t.tpa[i]                               # SNP=SNP+P
                     snx += edh * t.tpa[i]
                     sny += t.ht_growth[i] * scale3 * t.tpa[i]
                     nh += 1
+                    _rgt && rpt(s, _BC_9001, _nplt(s), i, sp, h_bd, t.dbh[i], Int(t.crown_pct[i]), _bc_pct[i], relden_c, rhcon_sp, edh, t.ht_growth[i] * scale3)
                 end
+                _rgt && rpt(s, _BC_9010, sp, snp, snx, sny)
                 sm_cal_skip!(s, sp, nh) && continue   # NCALHT
                 cornew = (sny / snp) / (snx / snp)                # bc/regent.f:1899-1906 SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
                 cornew <= 0f0 && (cornew = 1f-4)
@@ -1335,8 +1366,10 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
             asp = s.plot.aspect; slp = s.plot.slope
             @inbounds for sp in 1:min(MAXSP, length(ipst))
+                _rgt && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")
                 i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
                 ipst[sp] < 1 && continue                          # :1779 .NOT. STG%FIT(ISPC) ⇒ GO TO 90
+                _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, true)
                 i2 = isct[sp, 2]
                 snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
                 for k in i1:i2
@@ -1346,6 +1379,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     h_bd < 1.37f0 * 3.28084f0 && continue
                     t.ht_growth[i] < 0.001f0 && continue
                     hk = h_bd                                     # DO 55 J=1,NPER (:1816-1863): the V3 EDH reads H, not HK
+                    _rgt && bc_rg_cal_rec!(s, i, hk)
                     for j in 1:_bc_nper
                         rdj = _bc_rdnext[j]
                         hk += if sbs                              # :1828-1835 CCFS/CCFL with RDJ = RDNEXT(J)
@@ -1355,13 +1389,17 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                             bc_v3_sthg(sp, ipst[sp], h_bd, (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j], rdj, rhcon[sp],
                                        asp, slp; guard = false)
                         end
+                        _rgt && bc_rg_cal_edh!(s, sp, ipst[sp], h_bd, _bc_banext[j], rdj, (1f0 - _bc_pct[i] / 100f0) * _bc_banext[j], rhcon[sp],
+                                               sbs ? bc_v3_sthg_sbs(ipst[sp], h_bd, (sbscc2[i]*rdj)/sbsccf, ((sbsccf - sbscc1[i])*rdj)/sbsccf, rhcon[sp], asp, slp; ccfl_floor = false) : nothing)
                     end
                     edh = hk - h_bd                               # HK=HK+EDH (:1862); EDH=HK-H (:1865)
                     snp += t.tpa[i]
                     snx += edh * t.tpa[i]
                     sny += t.ht_growth[i] * scale3 * t.tpa[i]
                     nh += 1
+                    _rgt && rpt(s, _BC_9001, _nplt(s), i, sp, h_bd, t.dbh[i], Int(t.crown_pct[i]), _bc_pct[i], relden_c, rhcon[sp], edh, t.ht_growth[i] * scale3)
                 end
+                _rgt && rpt(s, _BC_9010, sp, snp, snx, sny)
                 sm_cal_skip!(s, sp, nh) && continue
                 cornew = (sny / snp) / (snx / snp)
                 cornew <= 0f0 && (cornew = 1f-4)
@@ -1908,8 +1946,9 @@ the HTGR computation). MEASURED FVScs_up 1910887002290487: record 14 (sp 91, H 3
 desynced REGENT RNG from cycle 1 (2075 SCuFt 2495 vs 2531). LS had this carry; NE zeroed it; CS evaluated the curve.
 """
 function _eastern_regcal!(s::StandState, c, t, isct, ind1, scale3::Float32, avh::Float32, htmaxf::F1, incrf::F2,
-                          gmodf::F3) where {F1, F2, F3}
+                          gmodf::F3; ba::Float32 = 0f0, qmd::Float32 = 0f0, pct::Vector{Float32} = t.crown_ratio) where {F1, F2, F3}
     htgr_carry = 0f0                                          # regent.f:100 HTGR=0.0
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
@@ -1919,17 +1958,22 @@ function _eastern_regcal!(s::StandState, c, t, isct, ind1, scale3::Float32, avh:
             t.dbh[i] >= 5f0 && continue                       # IF(DBH(I).GE.5.0.OR.H.LT.0.01) GO TO 60 — before HTCALC
             t.height[i] - t.ht_growth[i] < 0.01f0 && continue  # H=HT−HTG (IHTG<2)
             h = t.height[i]
+            tr && (rptl(s, "IN REGENT 8900 H =", h - t.ht_growth[i]); east_rg_htcalc!(s, s.variant, i, sp, h, 0);
+                   east_rg_htcalc!(s, s.variant, i, sp, h, 9; htg1 = htgr_carry))
             htgr = htmaxf(sp) - h <= 1f0 ? htgr_carry : incrf(sp, h)   # htcalc.f:389 leaves HTGR stale
             gmod = gmodf(sp, i)
             relht = avh > 0f0 ? min(h / avh, 1f0) : 0f0
             gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
+            tr && east_rg_bal!(s, i, sp, t.dbh[i], h, avh, gmodf(sp, i), gmod, htgr * gmod; ba, qmd, pct = pct[i])
             htgr = max(htgr * gmod, 0.1f0)                    # HTGR=HTGR*GMOD; IF(HTGR.LT..1) HTGR=.1
             htgr_carry = htgr
             t.ht_growth[i] < 0.001f0 && continue              # IF(HTG(I).LT.0.001) GO TO 60 — after HTGR
             p = t.tpa[i]                                      # EDH=MAX(HTGR·RHCON,0.1) = htgr (RHCON=1)
             snp += p; snx += htgr * p; sny += t.ht_growth[i] * scale3 * p
             nh += 1
+            tr && east_rg_cal!(s, i, sp, h, htgr, t.ht_growth[i] * scale3, htgr, scale3)
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         cornew = (sny / snp) / (snx / snp)                    # SNX=SNX/SNP; SNY=SNY/SNP; CORNEW=SNY/SNX
         cornew <= 0f0 && (cornew = 1f-4)

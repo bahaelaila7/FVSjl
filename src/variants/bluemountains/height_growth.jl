@@ -194,10 +194,6 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
         t.tpa[i] <= 0f0 && return 0f0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (d <= 0f0 || h <= 0f0) && return 0f0
-        if sp == 6                                         # WJ(6) height from REGENT
-            D && _dbg_bm_juniper!(s, i, scale, cur_year)
-            return 0f0
-        end
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # bm/htgf.f:183,201 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         sindx = p.sp_site_index[sp]
         # bm/htgf.f:213-221: FINDAG runs for EVERY species (the SBB WB/LM/AS too) BEFORE the model split, so the
@@ -224,6 +220,8 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             D && nine(scale * xht * htg * htcon)
             return scale * xht * htg * htcon * mis_hg_mult(s, i)   # :529 SCALE*XHT*HTG*EXP(HTCON); :545 ·MISHGF
         end
+        # bm/htgf.f:250 WJ goes to label 999 with HTG=0 and leaves it with the 0.1 floor (REGENT replaces it below 99")
+        sp == 6 && (D && nine(scale * xht * 0.1f0 * htcon); return scale * xht * 0.1f0 * htcon * mis_hg_mult(s, i))
         # potential height growth
         local pothtg::Float32
         if sitage > agmax
@@ -263,14 +261,3 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
     end
 end
 const _F_BM_9000 = "(' 9000 HTGF, HTG=',F8.4,' HTCON=',F8.4,' H2COF=',F12.8,' WK1=',F8.4/,' HTNEW=',F8.4,' I=',I4,' ISPC=',I2)"
-# The juniper in bm/htgf.f: FINDAG gives age 0 and :258 jumps to 999, or above HTMAX the asymptotic value stands.
-function _dbg_bm_juniper!(s, i, scale, cur_year)
-    t = s.trees; h = t.height[i]; si = s.plot.sp_site_index[6]; con = s.calib.htg_cor[6]; f = scale * active_multiplier(s.control, :htg, 6, cur_year)
-    dbg_findag(s, s.variant, i, 6, t.dbh[i], 0f0, h)
-    hmax = bm_findag(6, h, si)[3]; g = max(BM_AASM[6], 0.1f0) * f * fexp(con)
-    if h < hmax
-        g = f * (h > hmax ? max(hmax - h, 0.1f0) : 0.1f0) * fexp(con)
-        rpt(s, _F_BM_9000, g, con, 0f0, t.wk1[i], h + g, i, 6)
-    end
-    dbg_htgf_own!(s, i, htgf_cap(g * mis_hg_mult(s, i), h, s.control.sp_size_cap[6, 4]))
-end

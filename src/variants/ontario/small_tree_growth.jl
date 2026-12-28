@@ -112,8 +112,9 @@ P·EDH and P·HTG·SCALE3 (REGYR/FINTH); ≥NCALHT(5) records ⇒ HCOR=ALOG(SNY/
 the cratet LBKDEN DENSE's (crown-init snapshot). RAW into htg_cor_init; the shared dgdriv attenuation turns it into the
 per-cycle HCOR (htg_cor_small) REGENT's CON reads.
 """
-function on_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector, saved_dbh::AbstractVector)
+function on_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector, saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && on_rg_head!(s, s.control.growth_fint)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 5f0
@@ -125,7 +126,7 @@ function on_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
         i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
         si = p.sp_site_index[sp]; htmax = _on_htcalc_htmax(sp, si)
-        n = 0; snp = 0f0; snx = 0f0; sny = 0f0
+        n = 0; snp = 0f0; snx = 0f0; sny = 0f0; rhcon = _rhcon(s, sp)
         for k in i1:i2
             i = ind1[k]
             hb = s.control.growth_ihtg < 2 ? t.height[i] - t.ht_growth[i] : t.height[i]
@@ -133,14 +134,18 @@ function on_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             h = t.height[i]
             bal = ba * (100f0 - pctv[i]) * 0.01f0
             htmax - h <= 1f0 || (htgr = _on_onsthg(sp, saved_dbh[i], h, si, bal) * 10f0)
+            tr && on_rg_cal!(s, i, sp, hb, h, avh, htgr, htmax)
             htgr < 0.1f0 && (htgr = 0.1f0)
-            edh = htgr                                   # ·RHCON(1)
+            edh = htgr * rhcon
             edh < 0.1f0 && (edh = 0.1f0)
             t.ht_growth[i] < 0.001f0 && continue
             pr = t.tpa[i]
             term = t.ht_growth[i] * scale3
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
+            tr && rpt(s, _ON_9991, first(_nplt(s), 8), i, sp, h, saved_dbh[i], Int(t.crown_pct[i]), pctv[i], _rg_past(s)[1], rhcon, edh, term, htgr, scale3, 1f0,
+                      Int(t.crown_pct[i]))
         end
+        tr && rpt(s, _ON_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, n) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx
@@ -160,7 +165,8 @@ increment. Records ≥ XMAX are untouched (validated no-op). Runs after `height_
 """
 function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.0f0)
     p, t = s.plot, s.trees
-    n = t.n; n == 0 && return s
+    tr = dbg(s, "REGENT"); tr && on_rg_head!(s, fint)
+    n = t.n; n == 0 && return (tr && rpt(s, _ON_9995, dbg_icyc(s)); s)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
     sizcap = s.control.sp_size_cap
     ba = p.basal_area
@@ -172,11 +178,13 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
     dgmx = ON_REG_DGMAX * scale                  # 5.0
     random_on = s.control.dg_sd >= 1f0           # DGSD (ON=2.0) ⇒ ±10% random effect
     HD = dbg(s, "HTDBH")
+    cur_year = current_cycle_year(s)
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]; i1 == 0 && continue
         i2 = isct[sp, 2]
         si = p.sp_site_index[sp]
-        htmax = _on_htcalc_htmax(sp, si)
+        htmax = _on_htcalc_htmax(sp, si); rhcon = _rhcon(s, sp)
+        xrhgro = active_multiplier(s.control, :regh, sp, cur_year); xrdgro = active_multiplier(s.control, :regd, sp, cur_year)   # on/regent.f:111-112
         for k3 in i1:i2
             i = ind1[k3]
             d = t.dbh[i]
@@ -188,16 +196,19 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                 htgr_s = 0.1f0
             else
                 # regent.f:226 HTGR=HTGR*CON*SCALE*HGADJ*XRHGRO, CON=RHCON*EXP(HCOR) (:128; HCOR = the dgdriv-attenuated
-                # small-tree calibration, htg_cor_small); HGADJ=XRHGRO=1, BALMOD GMOD≡1 (canada/on/balmod.f)
-                htgr_s = ((_on_onsthg(sp, d, h, si, bal) * 10f0) * fexp(s.calib.htg_cor_small[sp])) * scale
-                htgr_s < 0.1f0 && (htgr_s = 0.1f0)
+                # small-tree calibration, htg_cor_small); HGADJ=1, BALMOD GMOD≡1 (canada/on/balmod.f)
+                htgr_s = ((_on_onsthg(sp, d, h, si, bal) * 10f0) * (rhcon * fexp(s.calib.htg_cor_small[sp]))) * scale * xrhgro
             end
+            htgr_m = htgr_s                              # before its floor, for the trace
+            htgr_s < 0.1f0 && (htgr_s = 0.1f0)
             xwt = d <= ON_REG_XMIN ? 0f0 : (d - ON_REG_XMIN) / (ON_REG_XMAX - ON_REG_XMIN)
             # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
             # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
             lh0 = t.ht_growth[i]
             lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             for l in 0:(nrec - 1)
+                k = l == 0 ? i : n + 2i - 2 + l
+                tr && on_rg_site!(s, i, k, sp, d, h, htmax, si, ba, pct, fint, scale, scale2, p.avg_height, bal, htgr_m, xwt, l == 0 ? lh0 : l == 1 ? lhU : lhL)
                 htgr = htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL))   # canada/on/regent.f:258
                 htgr < 0.1f0 && (htgr = 0.1f0)
                 # regent.f:9983 DGGR = DGSM·(1−XWT) + XWT·DG(K): DG(K) is the LARGE-tree DG of the record being
@@ -212,6 +223,7 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                     end
                 end
                 htg = htgr + ran * 0.1f0 * htgr
+                tr && rpt(s, _ON_9985, htg, max(htg, 0.1f0), i, k, false)
                 htg < 0.1f0 && (htg = 0.1f0)
                 (h + htg) > sizcap[sp, 4] && (htg = max(sizcap[sp, 4] - h, 0.1f0))
                 hk = h + htg
@@ -223,17 +235,21 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                     dkk, dk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :      # on/regent.f:303-337
                               (_on_htdbh_dbh(sp, hk), h <= 4.5f0 ? d : _on_htdbh_dbh(sp, h))
                     bark = on_bratio(sp, d, h)
+                    tr && (on_rg_dk!(s, i, sp, d, h, hk, d, dk, dkk); rptl(s, " BARK,XRDGRO= ", bark, xrdgro))
                     if dk < 0f0 || dkk < 0f0
-                        dg = htg * 0.2f0 * bark          # regent.f:362 (·XRDGRO=1)
+                        dg = htg * 0.2f0 * bark * xrdgro  # regent.f:362
+                        dkk = d + dg
                     else
-                        dgsm = (dkk - dk) * bark
+                        dgsm = (dkk - dk) * bark * xrdgro
                         dgsm < 0f0 && (dgsm = 0f0)
                         dds = dgsm * (2f0 * bark * d + dgsm) * scale2
                         dgsm = sqrt(fpow(d * bark, 2f0) + dds) - bark * d   # canada/on/regent.f:368 (D*BARK)**2.0 = powf (regent.o)
                         dgsm < 0f0 && (dgsm = 0f0)
+                        tr && rpt(s, _ON_9983, xwt, dgsm, dg_large, i, k)
                         dg = dgsm * (1f0 - xwt) + xwt * dg_large   # DGGR blend
                         dg < 0.1f0 && (dg = 0.1f0)
                     end
+                    tr && rptl(s, " K,DK,DKK,DG= ", k, dk, dkk, dg)
                     dg < 0f0 && (dg = 0.1f0)             # regent.f:382
                     dg > dgmx && (dg = dgmx)             # regent.f:383
                     # regent.f:386-388, inside the HK>4.5 ELSE: IF((DBH(K)+DG(K)).LT.DIAM(ISPC)) DG(K)=DIAM(ISPC)-DBH(K) (DBH(K)=D here).
@@ -254,9 +270,11 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                     stash.dgL[i] = dg; stash.htgL[i] = htg
                     direct >= 0f0 && (stash.dbhL[i] = direct)
                 end
+                tr && rpt(s, _ON_9987, i, sp, h, t.ht_growth[i], h + t.ht_growth[i], t.dbh[i], t.diam_growth[i], dg)
             end
         end
     end
+    tr && rpt(s, _ON_9995, dbg_icyc(s))
     return s
 end
 
@@ -272,11 +290,12 @@ new record, BA the gradd.f:192 pre-regen DENSE's), ·CON·SCALE·HGADJ·XRHGRO, 
 SIZCAP(4). HK≤4.5 ⇒ DG=0, DBH=D+0.001·HK; else DBH=HTDBH MODE 1 (LHTDRG .FALSE.), ≥DIAM (also when HK<4.5), +0.001·HK,
 DG=DBH, DGBND. esgent.f then scales HTG by WK4, caps HT at HHTMAX; estab.f:707 adds GENTIM to ABIRTH.
 """
-function on_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, ba_pre::Float32 = 0f0,
+function on_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, ba_pre::Float32 = 0f0, avh_pre::Float32 = 0f0,
                     pccf_pre::Vector{Float32} = Float32[])
     p, t, c = s.plot, s.trees, s.calib
     n = t.n
     nstart >= n && return s
+    tr = dbg(s, "REGENT"); tr && on_rg_head!(s, fint)
     pccfv = isempty(pccf_pre) ? s.density.point_ccf : pccf_pre
     cur_year = current_cycle_year(s)
     @inbounds for i in (nstart + 1):n; t.diam_growth[i] = 0f0; t.ht_growth[i] = 0f0; end   # estab.f:638-639
@@ -303,19 +322,21 @@ function on_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, ba_pre::
         else
             si = p.sp_site_index[sp]
             local htgr::Float32
+            bal = ba_pre * (100f0 - 0f0) * 0.01f0
             if _on_htcalc_htmax(sp, si) - h <= 1f0
                 htgr = 0.10f0
             else
-                bal = ba_pre * (100f0 - 0f0) * 0.01f0
                 xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
-                htgr = (((_on_onsthg(sp, d, h, si, bal) * 10f0) * fexp(c.htg_cor_small[sp])) * scale) * xrhgro
+                htgr = (((_on_onsthg(sp, d, h, si, bal) * 10f0) * (_rhcon(s, sp) * fexp(c.htg_cor_small[sp]))) * scale) * xrhgro
             end
+            tr && on_rg_site!(s, i, i, sp, d, h, _on_htcalc_htmax(sp, si), si, ba_pre, 0f0, fnt, scale, ON_REG_REGYR / fnt, avh_pre, bal, htgr, 0f0, 0f0)
             htgr < 0.1f0 && (htgr = 0.1f0)
             if random_on
                 rh = 0f0
                 while true; rh = bachlo(s.rng, 0f0, 1f0); (-1f0 <= rh <= 1f0) && break; end
                 htgr = htgr + rh * 0.1f0 * htgr
             end
+            tr && rpt(s, _ON_9985, htgr, max(htgr, 0.1f0), i, i, true)
             htg = htgr
             htg < 0.1f0 && (htg = 0.1f0)
             if (h + htg) > sizcap[sp, 4]
@@ -330,13 +351,16 @@ function on_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, ba_pre::
         else
             ht_calibrated(s, sp) || dbg_htdbh_dk(s, sp, h, hk)
             dbh = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk)[1] : _on_htdbh_dbh(sp, hk)
+            tr && on_rg_dk!(s, i, sp, d, h, hk, d, h <= 4.5f0 ? d : _on_htdbh_dbh(sp, h), dbh)
             (dbh < ON_REG_SNDBAL[sp] || hk < 4.5f0) && (dbh = ON_REG_SNDBAL[sp])   # regent.f:342 (regent.f's own DIAM DATA)
             dbh = dbh + 0.001f0 * hk
             dg = dbh
         end
         dg = _on_dgbnd(dbh, dg)                                # DGBND(ISPC,DBH(K),DG(K))
         t.dbh[i] = dbh; t.diam_growth[i] = dg
+        tr && rpt(s, _ON_9987, i, sp, h, htg, h + htg, dbh, dg, dg)
     end
+    tr && rpt(s, _ON_9995, dbg_icyc(s))
     @inbounds for i in (nstart + 1):n                         # esgent.f:51-65
         sp = Int(t.species[i])
         htemp = t.height[i] + t.ht_growth[i]
