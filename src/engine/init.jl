@@ -406,6 +406,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     if r.report !== nothing                                                # LFLAG=.TRUE. (fvs.f:94): each stand starts a page
         s.control.ev_x.mrep = MainReport(r.report...)
         prev === nothing || (e = _mrep(s).e; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(prev.plot.model_type))   # still in COMMON
+        s.variant isa Union{SoutheastAlaska,Klamath} && (_mrep(s).e[:jocalb] = kr.jocalb)
         kr.rep_state = s; kr.heading_done = false
     end
     rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it

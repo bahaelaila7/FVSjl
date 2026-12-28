@@ -25,11 +25,9 @@ const KNOWN_NOOP = Set([
     "NODEBUG", "DEBUG", "REWIND", "ENDFILE", "FVSSTAND",
     # bare-stand flag (also handled explicitly below; harmless here)
     "NOTREES",
-    # CHEAPO (initre.f option 65 :6500): JOSUME unit + LECON ⇒ ECVOLS/ECREMS/ECOUT/ECEND/ECLBL/ECOPLS write the old
-    # "cheap" economics tables to unit JOSUME only (ecvols.f; ECAVAL is an empty entry) — no DB table, no .sum effect.
     # DELOTAB (option 92 :9200): ITABLE(1..5) suppress printed .out tables only (disply.f:60-407, fvs.f:157/326; the
     # DBSSUMRY call in sumout.f:209 is not gated by it).
-    "CHEAPO", "DELOTAB",
+    "DELOTAB",
 ])
 
 """
@@ -1633,7 +1631,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
     f(k, d) = pr[k] ? Float32(v[k]) : Float32(d)
     eff = s.control.cut_eff
     if icflag == Int32(1)
-        return (f(2, 0f0), f(3, 0f0), f(4, eff), 0f0, 0f0, 0f0)
+        return (f(2, 45f0), f(3, 60f0), f(4, eff), 0f0, 0f0, 0f0)   # AUTMIN, AUTMAX ({v}/grinit.f), EFF
     elseif Int32(3) <= icflag <= Int32(6)
         pr[2] || (kerr!(s, 4); return nothing)                      # initre.f label 4091: residual (field 2) missing ⇒ ERRGRO 4
         return (Float32(v[2]), f(3, eff), f(4, 0f0), f(5, 999f0), f(6, 0f0), f(7, 999f0))
@@ -4148,7 +4146,7 @@ function opexpn_fire!(s::StandState)
     fs = s.fire
     fs === nothing && return
     for (i, e) in enumerate(fs.fire_schedule)              # a cycle number becomes that cycle's year (opexpn.f:40-44)
-        1f0 <= e[1] <= MAXCYC && (fs.fire_schedule[i] = (Float32(cycle_year_at(s.control, Int(e[1]) - 1)), e[2], e[3], e[4], e[5], e[6], e[7]))
+        1f0 <= e[1] <= MAXCYC && (fs.fire_schedule[i] = (Float32(expn_year(s.control, Int(e[1]))), e[2], e[3], e[4], e[5], e[6], e[7]))
     end
     _fire_sync!(fs)
     any(e -> e[1] <= 0f0 && !isnan(e[2]), fs.fire_schedule) || return
@@ -4901,9 +4899,12 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # OLD fails if it is missing, REPLACE creates/truncates. A failed OPEN leaves the unit unconnected (intree.f:163
     # then falls back to the keyfile-base .tre); only a .KCP/.ADD failure is an error (FVS31).
     # An unformatted OPEN (field 5) always fails: it carries BLANK=, which goes with FORMATTED only (myopen.f:49-50).
-    unit = Int(trunc(a1)); held = get(kr.units, unit, "") == name     # the file this unit has already: only as UNKNOWN or OLD
-    ok = (rec.present[5] && rec.values[5] > 0f0) ? false : held ? is in (1, 3) :
+    # On a unit that has this very file already, OPEN goes on with it at its position, and gfortran refuses a STATUS other than OLD or
+    # the one it was opened with. On a unit with another file it closes that one first, also when the new one then fails.
+    u = Int(trunc(a1)); old = get(kr.units, u, nothing); held = old == name
+    ok = (rec.present[5] && rec.values[5] > 0f0) ? false : held ? (is == 3 || (is == 1 && !get(kr.unit_old, u, false))) :
          is == 3 ? isfile(name) : is == 2 ? !ispath(name) : true
+    held || (delete!(kr.written, something(old, "fort.$u")); delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u))
     if !ok
         (ext == "KCP" || ext == "ADD") ? errgro!(s, 31) : rpt(s, "(/T12,'**********   OPEN FAILED   **********')")
         return
@@ -4915,7 +4916,7 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         touch(name)
     end
     delete!(kr.written, name)                                         # writing starts at the top of the file
-    kr.units[unit] = name; delete!(kr.unit_pos, unit); delete!(kr.streams, unit)
+    kr.units[u] = name; kr.unit_old[u] = is != 1
     return
 end
 
@@ -5358,7 +5359,12 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "SVS";      kw_svs!(s, rec)           # SVS visualization data path (svkey.f)
     elseif kw == "DGSTDEV";  kw_dgstdev!(s, rec)       # DGSD bound on stochastic DG variation (initre.f:5900)
     elseif kw == "NOCALIB";  kw_nocalib!(s, rec)       # disable DG self-calibration per species (initre.f:5800)
-    elseif kw == "CALBSTAT"                            # initre.f:2757-2763 opt 83: JOCALB (the text report is not emitted)
+    elseif kw == "CHEAPO"                              # initre.f:2524-2532 opt 63: JOSUME, LECBUG, LECON (report_cheapo.jl; no table)
+        rec.present[1] && (kr.josume = Int(_ifx(rec.values[1])))
+        rpt_on(s) && (e = _mrep(s).e; e[:josume] = kr.josume; e[:lecon] = true; e[:lecbug] = rec.present[6])
+    elseif kw == "CALBSTAT"                            # initre.f:2757-2763 opt 83: JOCALB, FNMIN, NCALHT
+        kr.jocalb = rec.present[1] ? Int(_ifx(rec.values[1])) : kr.josume
+        rpt_on(s) && (_mrep(s).e[:jocalb] = kr.jocalb)
         rec.present[2] && (s.control.cal_fnmin = Float32(rec.values[2]))   # FNMIN (large-tree DG calibration minimum)
         s.control.cal_fnmin < 3f0 && (s.control.cal_fnmin = 3f0)
         rec.present[3] && (s.control.cal_ncalht = trunc(Int, Float32(rec.values[3])))   # NCALHT=IFIX(ARRAY(3))
@@ -5407,6 +5413,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "CLOSE"                            # initre.f opt 85 (:8700-8730)
         if rec.present[1] && rec.values[1] > 0f0
             u = Int(trunc(rec.values[1])); switch_input!(kr, rec.values[2] > 0f0 ? Int(trunc(rec.values[2])) : IREAD)   # IREAD = I2
+            u == kr.iread || delete!(kr.written, get(kr.units, u, "fort.$u"))
             u == kr.iread || (delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u))                    # CLOSE(UNIT=I)
         else
             kerr!(s, 4)                             # KEYDMP + ERRGRO(.TRUE.,4)

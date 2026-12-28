@@ -29,7 +29,8 @@ Fortran refs are `file.f`; FVSjl refs are `src/...`.
 | IF/THEN … ALSOTRY … ENDIF (evtact.f) | ALSOTRY closes the group and opens an alternative; single-stand EVMON schedules only the first group (evmon.f:262); outside IF ⇒ FVS16, >9 legs ⇒ FVS22 | ✅ `kw_if!` (`test_kwgap` alsotry; stock oracles SIGSEGV here — evtact.f:116) |
 | STANDCN (121) | DBCN → FVS_Cases.Stand_CN (value at DBSCASE(1)) | ✅ (`Control.stand_cn`/`case_cn`) |
 | CFVOLEQU / BFVOLEQU / ADDFILE(blank) | FVS46 / FVS45 / FVS04 | ✅ errgro rows; ADDFILE with a unit number reads on from that file (`switch_input!`, test_addfile.jl) |
-| CHEAPO / DELOTAB | unit-JOSUME econ tables / printed-table suppression | ⚪ KNOWN_NOOP (no DB/.sum effect) |
+| CHEAPO | unit-JOSUME econ records (ECVOLS, ECREMS, ECOPLS, ECEND, ECLBL) | ✅ src/io/report_cheapo.jl |
+| DELOTAB | printed-table suppression | ⚪ KNOWN_NOOP (no DB/.sum effect) |
 | ORGANON (OC/OP ORIN block) | ORGINFO/ORGVOLS/INPFILE/OSUCFVOL/OSUBFVOL/ORGOFF | ✅ ported (INPFILE = ORG_INTREE, organon_intree.jl); ORGINFO version 3 (SMC) ✅ in OP (`test_op_smc.jl`) |
 | STDINFO field 2 = habitat (`HABTYP`/`HBDECD`) | numeric ⇒ index into 320-entry SNECU table; alpha ⇒ uppercased exact match; else default #122 "231DD" | ✅ `variants/southern/habitat.jl` |
 | SITECODE / site-species (`SITSET`) | per-species site index array | ✅ `site_index.jl` |

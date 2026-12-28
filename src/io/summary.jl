@@ -504,7 +504,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
     if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
         _density_report!(s)
-        nage = Int(s.plot.stand_age) + (Int(r.year) - Int(s.control.cycle_year[1]))
+        nage = stand_age_at(s, r.year)
         # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
         # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
         perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
@@ -1051,8 +1051,8 @@ the forest-type / size / stocking classes. Removal, after-treatment and growth
 columns use FVS's truncate-after-+0.5 rounding (`_dtrunc`)."""
 # TSTV1(2)/IOSUM(2): the stand age at the current cycle's start (evtstv.f:260 IAGE+IY(ICYC)−IY(1)), rebased after a
 # RESETAGE (resage.f runs after DISPLY, so the reset row itself keeps the old age).
-function _summary_age(s::StandState)::Int
-    yr = cycle_year_at(s.control, Int(s.control.cycle))
+_summary_age(s::StandState)::Int = stand_age_at(s, cycle_year_at(s.control, Int(s.control.cycle)))
+function stand_age_at(s::StandState, yr::Integer)::Int
     age = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
     ry = Int(s.control.age_reset_year)
     (ry >= 0 && yr > ry) && (age = Int(s.control.age_reset_age) + (yr - ry))
@@ -1118,11 +1118,7 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # and CYCLEAT-inserted boundaries make the steps vary.
     cyc = Int(s.control.cycle)
     yr = cycle_year_at(s.control, cyc)
-    age = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
-    # RESETAGE (resage.f): after the reset year (run after DISPLY, so the reset row itself keeps
-    # the old age) the stand age is rebased — age(Y) = age_reset_age + (Y − reset_year).
-    ry = Int(s.control.age_reset_year)
-    (ry >= 0 && yr > ry) && (age = Int(s.control.age_reset_age) + (yr - ry))
+    age = stand_age_at(s, yr); ry = Int(s.control.age_reset_year)
     mcuft = vtot(:merch_cuft_vol)
     # fvs.f:253-268 / gradd.f:324-341: the biomass/carbon PCTILE totals OAGBIOCUR(7) … OFOLICARB(7) (LFIANVB in gradd;
     # fvs.f's inventory pass forms them always, but the per-tree arrays are 0 without FIAVBC).

@@ -42,14 +42,17 @@ const _INR_RE = Regex(get(ENV, "INSECTS_CASES", "."))
         end
         @test (c, rg_first_diff(String(take!(io)), joinpath(_INR_DIR, "$c.txt.gz"))...) == (c, nothing, "")
         db = SQLite.DB(joinpath(run, "out.db"))
-        for (t, h) in _INR_GOLD[c]
+        g = joinpath(run, "fort.20")                          # the plot points, unformatted
+        @test (c, isfile(g) ? bytes2hex(sha256(read(g))) : "") == (c, get(Dict(_INR_GOLD[c]), "fort.20", ""))
+        tables = filter(x -> x[1] != "fort.20", _INR_GOLD[c])
+        for (t, h) in tables
             @test (c, t, rg_table_hash(db, t)) == (c, t, h)
         end
         SQLite.close(db)
         if occursin("-nt", c)                                 # the same tables when no main report is asked for
             rm(joinpath(run, "out.db")); cd(() -> FVSjl.run_keyfile("s.key"; variant = FVSjl.variant_from_code(uppercase(v))), run)
             db = SQLite.DB(joinpath(run, "out.db"))
-            @test [(c, t, rg_table_hash(db, t)) for (t, _) in _INR_GOLD[c]] == [(c, t, h) for (t, h) in _INR_GOLD[c]]
+            @test [(c, t, rg_table_hash(db, t)) for (t, _) in tables] == [(c, t, h) for (t, h) in tables]
             SQLite.close(db)
         end
         rm(top; recursive = true, force = true)

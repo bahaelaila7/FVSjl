@@ -19,7 +19,7 @@ the Fortran program. "Live FVS" below means the Fortran program built from the c
 - FVS's main text report (`.out`) is written by `run_keyfile(…; output = :mainout)` and compared line by line with live FVS
   (`test/integration/test_report.jl`, 394 cases). It is part of the certification.
 - The text files of TREELIST, CUTLIST and ATRTLIST (`.trl`), FVSSTAND (`.fst`) and SNAGOUT (`.sng`) are written with it
-  (`test/integration/test_tree_lists.jl`, 56 key files over the 24 variants and four landscape runs; `test_snag_list.jl`, 7).
+  (`test/integration/test_tree_lists.jl`, 57 key files over the 24 variants and four landscape runs; `test_snag_list.jl`, 7).
 - No variant is certified yet. The merge to master, the full test suite on the final code and one FIA (Forest
   Inventory and Analysis) sweep come first; the order is in [ROADMAP.md](ROADMAP.md).
 
@@ -87,6 +87,7 @@ live FVS, and FVSjl does the same (`ext_stub_keywords` in `src/io/errgro.jl`).
 | Stand visualization files (SVS) | `SVS` | all |
 | FIA volume and biomass (FIAVBC) | `FIAVBC` | all but BC and ON, where the card acts as `PROCESS`, as in live FVS |
 | Canadian fire model | `USECFIM`, `CFIMCALC` | BC and ON |
+| Text files of `CHEAPO` and `CALBSTAT` | `CHEAPO`, `CALBSTAT` | all |
 
 **Insect and disease models.** The current FVS programs do not contain them; the insect keywords stop with FVS11 there (`WSBW` is
 ignored without an error in SN, NE, CS, LS and ON). FVSjl
@@ -106,7 +107,7 @@ It was compared with programs built from the old source, whose stand model is th
 
 - East Cascades: 21 of 28 key files give the same report, line by line, once volumes, headings and other changes FVS made since 2014 are
   taken out. In six others the lines that depend on volumes, fire, crown widths or the root disease tables differ, and in one
-  FVSjl leaves out a bug of the old program;
+  FVSjl leaves out a bug of the old program; a 29th has the CHEAPO and CALBSTAT file of all stands, equal but for the volumes;
 - FVS's own example ECPP.KEY: activities and the stands that are thinned are equal; its planted stand follows today's FVS (equal for 15
   cycles), which differs from 2014 by about 1% after the fourth cycle, and the composites follow;
 - neighbour density: equal stands in KT, SO, IE and BM; in CI, whose mortality FVS has changed, the two routines are equal call by call;

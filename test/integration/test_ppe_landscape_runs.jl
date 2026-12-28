@@ -46,6 +46,16 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     @test nh(joinpath(PPE_LAND.dir["t1"], "f31")) == nh(joinpath(PPE_LAND.fix, "t1.f31"))
 end
 
+@testset "PPE: CHEAPO and CALBSTAT, a file for all stands" begin
+    # c1: p1's stands with both cards. Each class line carries the stand's internal number, the activities are left out (oplist.f), and the stands take
+    # turns. The three volume columns and the revision date are left out: volumes have changed since 2014.
+    a, b = ppe_land_pair("c1")
+    @test ppe_land_diff(a, b) == [] && length(a) == length(b)
+    f(l) = occursin(r"^\d{4} +\d+ +\d+ +\d+ +\d+ +\d+ ", l) ? l[1:13] * l[36:end] : replace(l, r"\d\d-\d\d-\d{4} \d\d:\d\d:\d\d" => "#", r"11/20/13  |20\d{6}  " => "#", r"11/20/13$|20\d{6}$" => "#")
+    x, y = (f.(rstrip.(readlines(p))) for p in (joinpath(PPE_LAND.fix, "c1.f13"), joinpath(PPE_LAND.dir["c1"], "f13")))
+    @test length(x) == 440 && count(startswith("-999"), x) == 12 && [(i, p, q) for (i, (p, q)) in enumerate(zip(x, y)) if p != q] == [] && length(x) == length(y)
+end
+
 @testset "PPE: FVS's own example ECPP.KEY" begin
     # x: ADDSTAND, PROJECT, YIELDS; a thinned stand, a shelterwood and a planted stand. The planted stand is today's program's for all 15
     # cycles; that program moved by about 1% from 2014 after the fourth cycle, and the composites follow.

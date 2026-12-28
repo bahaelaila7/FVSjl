@@ -391,7 +391,7 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
             pr = t.tpa[i] - killed[i]
             bark = on_bratio(Int(t.species[i]), d, t.height[i])
             g = (t.diam_growth[i] / bark) * (fint / 10f0)
-            sd2sqn += pr * (d * d + 2f0 * d * g + g * g)
+            sd2sqn += pr * (d * d + (2f0 * d * g + g * g))            # CIOBDS first
             zeide && (sumdr10n += pr * on_powf(d + g, 1.605f0))
             tn += pr
         end

@@ -82,6 +82,7 @@ Base.@kwdef mutable struct MpbPlot
     groups::Vector{Tuple{UnitRange{Int},Union{Nothing,Tuple{Float32,Float32}}}} = []
     rows::Vector{Tuple{Float32,Vector{Float32}}} = []
     old::Vector{Float32} = zeros(Float32, 10); oldx::Float32 = 0f0
+    first::Int = 1                                                  # the first of `rows` since unit 20 was rewound
 end
 
 "The records of eight values (8F10.0) an MPBIN keyword takes, field 1 of them: each is echoed as it is read (mpbin.f, e.g. :131-145)."

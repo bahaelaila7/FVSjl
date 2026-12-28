@@ -314,7 +314,7 @@ suppresses printed .out tables), `SVS` (visualization), `COVER` (canopy report),
   (The stock oracles SIGSEGV on ALSOTRY — upstream evtact.f bug; goldens from a private evtact-fixed build.)
 - `PTGROUP` 🟡 — definitions parsed (bit-matched to the live echo) and their records consumed; USING a group in SETPTHIN
   (PTGDECD + the cuts.f multi-point THINPT loop) belongs to the thin-species branch — until then jl thins the whole stand.
-- `CHEAPO` ⚪ KNOWN_NOOP — LECON tables go to unit JOSUME only. `ORGANON` ✅ — OC/OP ORIN sub-block (ORGINFO/ORGVOLS/
+- `CHEAPO` ✅ — the LECON records on unit JOSUME (src/io/report_cheapo.jl, 2026-12-28). `ORGANON` ✅ — OC/OP ORIN sub-block (ORGINFO/ORGVOLS/
   OSUCFVOL/OSUBFVOL/ORGOFF; INPFILE = ORG_INTREE prepared-.INP tree input, src/engine/organon_intree.jl). Open: ORGINFO
   version 3 (SMC).
 

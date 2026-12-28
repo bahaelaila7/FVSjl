@@ -193,6 +193,7 @@ function mpb_plot_report!(s, m::MpbState)
     w("(/,T7,'** ATTACK, EMERGENCE & PIONEER DENSITIES (A,E,D),  SURFACE KILLED (*),  BEETLES PRODUCED (B), AND P **',/,T7," *
       "'    NOTE:  \$ SHOWS ACTUAL SURFACE KILLED DATA',/)")
     isempty(p.rows) && return
+    mpb_point_file!(s, p)
     letter = p.letters; up = zeros(Float32, p.nvar)
     for (g, lim) in p.groups                                        # PTSSC
         hi = lim === nothing ? maximum(r[2][v] for r in p.rows, v in g) : lim[2]

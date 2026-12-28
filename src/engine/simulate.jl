@@ -423,8 +423,11 @@ SIMFIRE / FMORTMLT / PLANT dated 0.0: "DONE IN" every cycle.
 _expn_due(c::Control, d::Int, cs::Integer, ce::Integer) =
     d <= 0 ? any(k -> cs <= c.iy_expn[k] < ce, 1:Int(c.iy_expn[end])) : opcycl_hit(c, expn_year(c, d) , cs, ce)
 
-"The year OPEXPN gave the cycle number `d` (1..MAXCYC)."
-expn_year(c::Control, d::Integer) = isempty(c.iy_expn) ? cycle_year_at(c, d - 1) : Int(c.iy_expn[min(Int(d), MAXCY1)])
+"The year OPEXPN gave the cycle number `d` (1..MAXCYC). A cycle that starts in year 0 (no inventory year) leaves the number: year `d` (opexpn.f:41)."
+function expn_year(c::Control, d::Integer)
+    y = isempty(c.iy_expn) ? cycle_year_at(c, d - 1) : Int(c.iy_expn[min(Int(d), MAXCY1)])
+    return y > 0 ? y : Int(d)
+end
 
 """
     set_cycles!(s, iy, ncyc)
@@ -649,10 +652,12 @@ _fmcons_lautal(s::StandState) = s.estab.lautal && (s.variant isa InlandEmpire ||
                                                     s.variant isa Kootenai || s.variant isa CentralIdaho ||   # CI: links fire/ie/fmcons.f (FVSci_sourceList.txt)
                                                     s.variant isa SoutheastAlaska)
 function _fmcons_autoes!(s::StandState, yr::Integer, exposr::Float32)
-    push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(427), (Float32(yr), 0f0, 0f0, 0f0, 0f0, 0f0)))
+    yr > 0 || return nothing                                               # OPADD refuses a date below 1 (opadd.f)
+    d = yr < 1000 ? Int(s.control.cycle) + 1 : Int(yr)                      # the schedule takes a number below 1000 as a cycle, which starts in `yr`
+    push!(s.control.schedule, ScheduledActivity(Int32(d), Int32(427), (Float32(d), 0f0, 0f0, 0f0, 0f0, 0f0)))
     op_add!(s, yr, 491, 0, (exposr,)); op_add!(s, yr, 427, 0, (yr,))       # fmcons.f:253-257
     op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
-    push!(s.control.schedule, ScheduledActivity(Int32(yr), Int32(491), (Float32(yr), exposr, 0f0, 0f0, 0f0, 0f0)))
+    push!(s.control.schedule, ScheduledActivity(Int32(d), Int32(491), (Float32(d), exposr, 0f0, 0f0, 0f0, 0f0)))
     return nothing
 end
 
@@ -2248,7 +2253,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
         end
         if s.trees.n > 0                                                            # rdpr.f:79 ITRN=0 ⇒ RETURN
             yr = cycle_year_at(s.control, Int(s.control.cycle) + 1)
-            iage = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
+            iage = stand_age_at(s, yr)
             rd_pr!(s.root_disease, s, yr, iage)
             (s.root_disease.irdout && s.control.dbs_rd_detail) &&                  # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
                 push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))

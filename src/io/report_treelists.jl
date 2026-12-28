@@ -194,7 +194,7 @@ function fvsstd_write!(s, iwho::Int, icyc::Int)
     isisp = Int(s.plot.site_species)                                          # 0 in a KT stand that never had trees: SITEAR(0) is SDIMAX (grinit.f 555.),
     site = isisp > 0 ? s.plot.sp_site_index[isisp] : 555f0                    # FIAJSP(0) is ECOREG, their neighbours in COMMON
     isite = unsafe_trunc(Int32, met ? site * FT_TO_M : site)
-    kage = Int(s.plot.stand_age) + jyr - Int(iy[1]); icyc == 0 && (kage = Int(s.plot.stand_age))
+    kage = icyc == 0 ? Int(s.plot.stand_age) : stand_age_at(s, jyr)              # IAGE as RESAGE left it
     kodfor = v isa Kootenai ? stand_kodfor(s) ÷ 100000 : stand_kodfor(s)
     ffmt(io, "(' -999',3I5,3(1X,A),5X,3(1X,A),I3,E14.7,2(1X,A),5X,I4,12X,I9,1X,A3,I5,I2,I3,I5)", ip, icyc, jyr, rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(s.plot.mgmt_id, 4), 4), vara, dat, tim,
          iwho == 1 ? "T" : "C", _list_ifint(s, iwho, icyc), _list_weight(s)[1], FVS_VERSION_DATE, _list_weight(s)[2], kage, kodfor,
