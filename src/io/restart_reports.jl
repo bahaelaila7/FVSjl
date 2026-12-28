@@ -103,7 +103,7 @@ end
 "GETSTD opens the scratch files again: their text belongs to the stand of the record `c` (ESOUT prints all of the first, GENPRT the reports up to NRPTS)."
 function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
     e = _mrep(K.s::StandState).e; f = _scratch(stem, :regen); delete!(e, :regt); delete!(e, :gen); delete!(e, :genid)
-    isfile(f) && (b = IOBuffer(); write(b, read(f)); e[:regt] = b)
+    K.s.control.es_iprint != 0 && isfile(f) && (b = IOBuffer(); write(b, read(f)); e[:regt] = b)
     n = Int(val(c, :NRPTS)); n > 0 || return
     g = e[:gen] = [IOBuffer() for _ in 1:n]; d = _genids(K.s); raw = false; id = 0; later = Dict{Int,IOBuffer}()
     to(i) = i <= n ? g[i] : get!(IOBuffer, later, i)
@@ -122,5 +122,5 @@ function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
     dm = [d[k] for k in (:dm1, :dm2, :dm3, :dm4) if haskey(d, k)]; e[:gen_idle] = [any(x -> x === b, dm) ? -1 : b.size for b in g]; e[:gen_at] = [b.size for b in g]
     return
 end
-"ESOUT and GENPRT delete them when they have printed them."
-_drop_scratch(stem::AbstractString) = foreach(k -> rm(_scratch(stem, k); force = true), (:regen, :gen))
+"ESOUT and GENPRT delete them when they have printed them. ESOUT leaves the first alone after OUTPUT 0 (IPRINT, esout.f)."
+_drop_scratch(K::KeyRun) = foreach(k -> k === :regen && (K.s::StandState).control.es_iprint == 0 || rm(_scratch(K.base, k); force = true), (:regen, :gen))

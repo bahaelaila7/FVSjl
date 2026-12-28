@@ -137,6 +137,21 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
     code == 5 && (K.s::StandState).variant isa OregonCoast && return _oc_at_5(K, nrpts)
     return code in (3, 4) && any(i -> t.tpa[i] <= 1f-10, 1:Int(t.n)) ? _common_of_cut(K, code, nrpts) : _common_of(K, code, nrpts)
 end
+"What activities carried out have left: IAGE after a RESETAGE (resage.f:38), the site index of the stand, and the limits of the last THINAUTO carried out (cuts.f:549), which hold for the cycles that follow."
+function _w_from_acts!(c::FvsCommon, s::StandState, code::Int)
+    x = s.control; x.age_reset_year >= 0 && setval!(c, :IAGE, x.age_reset_age - x.age_reset_year + x.cycle_year[1])
+    q = s.plot; i = Int(q.site_species)                                                                      # initre.f:470, grincr.f:196
+    setval!(c, :STNDSI, !x.site_from_trees && 1 <= i <= length(q.sp_site_index) ? q.sp_site_index[i] : 0f0)
+    code == 7 && return
+    to = cycle_year_at(x, Int(x.cycle) + (code >= 3)); best = nothing; key = (typemin(Int), false)
+    for a in x.schedule
+        a.icflag == Int32(1) && (a.year <= 0 || expn_date(x, a.year) < to) || continue
+        k = (Int(act_year(s, a.year)), a.year <= 0); k >= key && (key = k; best = a)
+    end
+    best === nothing && return
+    setval!(c, :LAUTON, true); setval!(c, :AUTMIN, best.params[1]); setval!(c, :AUTMAX, best.params[2]); setval!(c, :AUTEFF, best.params[3])
+    return
+end
 "The record PUTSTD writes for the stand of `K`, stopped at `code`. The variables are in the order of the calls below: a later one may use what is there."
 function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     s = K.s::StandState; v = lowercase(variant_code(s.variant)); c = rst_init(v)
@@ -149,6 +164,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
         f === :IGL && x == 0 && continue                                      # a forest FORKOD does not know: GRINIT's
         x isa AbstractArray ? _rst_copy!(c[f], x, p == 't' && f !== :PHT ? n : typemax(Int)) : setval!(c, f, x)
     end
+    _w_from_acts!(c, s, code)
     if n > 0 && Int(s.control.cycle) == 0 && code < 5                    # dgdriv.f, DO 220: DG as CRATET leaves it
         for i in 1:n; c[:DG][i] = something(_cycle1_do220_dg(s, i), t.diam_growth[i]); end
         s.variant isa Union{InlandEmpire,Kootenai,BritishColumbia} && length(s.calib.cratet_pct) == n && copyto!(c[:OLDPCT], 1, s.calib.cratet_pct, 1, n)
@@ -271,7 +287,7 @@ function _w_chains!(c::FvsCommon, s::StandState)
         last[sp] = i; c[:KOUNT][ref[sp]] += 1
     end
     setval!(c, :NUMSP, k)
-    y = c[:IY][1]; c[:TSTV1][1] = y; c[:TSTV1][2] = val(c, :IAGE); c[:TSTV1][13] = 1f0                       # fvs.f:189
+    y = c[:IY][1]; c[:TSTV1][1] = y; c[:TSTV1][2] = val(c, :IAGE); c[:TSTV1][13] = 1f0                                      # fvs.f:189
     return
 end
 
