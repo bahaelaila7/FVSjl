@@ -397,6 +397,7 @@ mutable struct Control
     schedule::Vector{ScheduledActivity}  # parsed THIN*/harvest activities (cuts!)
     conditionals::Vector{ConditionalActivity} # IF/THEN/ENDIF event-monitor blocks
     years_cut::Set{Int32}                # years the cut methods were already evaluated (applied, MINHARV-canceled or ECON PRETEND) — idempotent cuts!
+    site_from_trees::Bool                # ISISP was set by MBACAL and STNDSI not computed since (`mbacal!`)
     yardloss_prlost::Float32             # YARDLOSS PRLOST (cuts.f:1461): proportion of harvested merch/saw/
                                          # board volume lost in yarding (0 = inactive). The reported removed
                                          # merch/saw/bdft are scaled by (1−PRLOST); total cubic + BA are not.
@@ -796,6 +797,7 @@ function Control()
         zeros(Float32,MAXSP), ones(Float32,MAXSP),              # sp_cf_form0/1 (MCFDLN): CFLA0=0, CFLA1=1
         zeros(Float32,MAXSP), ones(Float32,MAXSP),              # sp_bf_form0/1 (BFFDLN): BFLA0=0, BFLA1=1
         ScheduledActivity[], ConditionalActivity[], Set{Int32}(), # schedule, conditionals, years_cut
+        false,                                                  # site_from_trees
         0f0,                                                    # yardloss_prlost (YARDLOSS, inactive)
         0f0,                                                    # yardloss_prdsng (YARDLOSS downed-snag proportion)
         1f0,                                                    # yardloss_prcrwn (YARDLOSS crowns left, default 1)

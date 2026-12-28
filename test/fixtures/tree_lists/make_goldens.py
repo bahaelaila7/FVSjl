@@ -4,7 +4,7 @@ writes <case>.key.in and <case>.txt.gz, every text file FVS<v>_up makes besides 
 Run from this directory:  python3 make_goldens.py <dir of FVS*_up> [case ...]
 Cases: <v>_all, all four cards in every variant over one or two thinned stands (at least one with dead trees); <v>_ddg7, TREELIST's field 7 with
 measured growth on live and dead trees; then the other fields (cycle 0 or 1 off, dead trees, no heading, unformatted), lists in the main report, units
-and names by OPEN and CLOSE, two lists in one file, the table alone, YARDLOSS, GROWTH types, COMPRESS, planting, a bare stand, only dead trees, a fire."""
+and names by OPEN and CLOSE, two lists in one file, the table alone, YARDLOSS, GROWTH types, COMPRESS, planting, a bare stand, only dead trees, a fire, a KT stand without a site species."""
 import gzip, os, re, shutil, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1])
 def card(k, *f): return (k.ljust(10) + ''.join(('' if x == '' else str(x)).rjust(10) for x in f)).rstrip() + '\n'
@@ -13,6 +13,7 @@ def stand(sid, mid, body, cyc=3, top=''):
             f"EndSQL\nTreeSQL\nSELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTREELIDB\nCUTLIDB\nATRTLIDB\nEND\n" + card('NUMCYCLE', cyc) + body + "PROCESS\n")
 def OP(u, f, st=''): return card('OPEN', u, '', st) + f + '\n'
 LISTS = card('TREELIST', 0) + card('CUTLIST', 0) + card('ATRTLIST', 0) + card('FVSSTAND', 0)
+SITE = card('COMPUTE', 0) + 'XS = SITE\nEND\n'
 THIN = card('THINBTA', 1, 150.) + card('THINBBA', 2, 40.)
 F = 'FMIn\nSNAGOUT                                      %s\nSIMFIRE          1.0     10.00         1      50.0\nEnd\n'
 S = dict(ak=['10709344010497','666741868126144'], bc=['YSM029-246','YSM029-267'], bm=['22960873010497','41136808010497'], ca=['374203872489998','22960323010497'], 
@@ -53,11 +54,13 @@ CASES.update({
     'sn_fire': stand(SNS,'S1',LISTS+F%35),
     'ls_sng2': stand(S['ls'][0],'U1',F%35+card('CUTLIST',0,35)+THIN)+stand(S['ls'][1],'U2',F%35+card('CUTLIST',0,35)+THIN),
     'ls_units2': stand(S['ls'][0],'U1',card('TREELIST',0,71)+card('CUTLIST',0,72)+card('ATRTLIST',0,71)+THIN+F%72+card('FVSSTAND',0),top=OP(71,'t71.txt')+OP(72,'t72.txt',0))+stand(S['ls'][1],'U2',card('TREELIST',0,71)+card('CUTLIST',0,72)+THIN+F%72+card('FVSSTAND',0),top=OP(71,'t71.txt')),
+    'kt_bare': stand('999','N1','NOTREES\nNOAUTOES\n'+LISTS+SITE,cyc=2),                      # no site species: SITEAR(0), FIAJSP(0)
+    'kt_site': stand(S['kt'][0],'N2',LISTS+card('SITECODE','ALL',70)+card('SETSITE',2022,'','','',10,1)+SITE+THIN),   # MBACAL; SITE is 0 until SETSITE
 })
-OUT = ('sn_main', 'ie_main', 'nc_opts')
+OUT = ('sn_main', 'ie_main', 'nc_opts', 'kt_site')
 def mask(t):
     t = re.sub(r"(VERSION (?:(?:ON|BC) \()?)[0-9a-f]{8}", r"\1########", t)
-    return re.sub(r"\d\d-\d\d-20\d\d( +)\d\d:\d\d:\d\d", r"##-##-####\1##:##:##", t)
+    return re.sub(r"\d\d-\d\d-20\d\d( *)\d\d:\d\d:\d\d", r"##-##-####\1##:##:##", t)
 for c, key in CASES.items():
     if sys.argv[2:] and c not in sys.argv[2:]: continue
     v = c[:2]; key += 'STOP\n'; open(f'{here}/{c}.key.in', 'w').write(key)

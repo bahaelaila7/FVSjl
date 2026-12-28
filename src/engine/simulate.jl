@@ -445,12 +445,36 @@ current_cycle_year(s::StandState) = cycle_year_at(s.control, Int(s.control.cycle
 cycle_period_at(c::Control, cyc::Integer) = Int(c.cycle_year[cyc + 2] - c.cycle_year[cyc + 1])
 
 """
+    mbacal!(s)
+
+base/mbacal.f, called by DENSE and CRATET: a stand with trees and no site species yet (ISISP = 0) takes the species with the most basal area;
+of equal ones the last. Only KT gets here: every other variant's GRINIT or SITSET sets a species. Once set it stays, so BARANK is summed
+once. LSITE (the first test of mbacal.f) is only set together with ISISP. STNDSI, the Event Monitor's SITE, is not computed again here:
+it stays 0 until a SETSITE (`site_from_trees`).
+"""
+function mbacal!(s::StandState)
+    p = s.plot; t = s.trees
+    (t.n <= 0 || p.site_species > 0) && return s
+    b = p.sp_ba_rank; fill!(b, 0f0)
+    @inbounds for i in 1:t.n
+        b[t.species[i]] += 0.005454154f0 * t.tpa[i] * t.dbh[i] * t.dbh[i]
+    end
+    mdx = 0; xmax = 0f0
+    for k in 1:nspecies(s.variant)
+        xmax > b[k] || (mdx = k; xmax = b[k])
+    end
+    p.site_species = Int32(mdx); s.control.site_from_trees = true
+    return s
+end
+
+"""
     compute_density!(state)
 
 Recompute the per-cycle stand density quantities the growth models read:
 basal area, average dominant height (AVH), and per-point basal area (PTBAA).
 """
 function compute_density!(s::StandState; cratet_ind::Bool = false)
+    mbacal!(s)
     s.plot.basal_area = stand_ba(s)
     s.plot.avg_height = stand_top_height(s; cratet_ind = cratet_ind)
     # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON (dense.f:250) and the growth models read

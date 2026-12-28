@@ -2573,9 +2573,17 @@ prints by it. FVSjl does the same (centralrockies/height_growth.jl). Repair: doc
 
 When TREELIST, CUTLIST or ATRTLIST cards name two units that are not connected, openIfClosed connects `<keyword file>.trl` to both. Each unit has its own buffer and position (gfortran), so they
 write over each other: three TREELIST cards for units 3, 51 and 52 gave 258 of 510 lines. Which part survives depends on the size of the buffer of the Fortran library.
+Unit numbers that FVS uses itself give other surprises: with 15 the list is written into the keyword file, with 8 the run stops (a scratch file), with 4 the summary of ECHOSUM lands at the
+end of the `.trl` file.
 
 **Divergence from stock FVS:** in FVSjl the file has all lists, in the order they were written, as in a build with docs/patches/unapplied_openifclosed_connected_file.patch (compared: IE with three and
-with six units). Upstream draft: fvs-72.
+with six units). A list for unit 4, 8 or 15 goes to the `.trl` file, alone. Upstream draft: fvs-72.
+
+## vbase/fvsstd.f:180-192 — SITEAR(0) and FIAJSP(0) in a KT stand without trees (2026-12-28, not patched, ported)
+
+KT sets no default site species; MBACAL (base/mbacal.f) takes the species with the most basal area once there are trees. FVSSTAND in a stand that never had any prints element 0 of the two arrays:
+SDIMAX (555) and ECOREG, the variables before them in COMMON. FVSjl prints the same (case kt_bare). For the same reason the Event Monitor's SITE is 0 in KT without a site species, also when
+`SITECODE ALL` gave a site index, until a SETSITE; ported too (case kt_site). Repair of the header: docs/patches/unapplied_fvsstand_no_site_species.patch; upstream draft: fvs-73.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

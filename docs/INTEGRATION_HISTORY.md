@@ -11,7 +11,7 @@
 | Area | What now matches live FVS |
 |---|---|
 | Main text report (`.out`) | every section: options by input and by default with all their messages, calibration statistics, stand composition, sample trees, summary statistics, activity schedule and activity summary, regeneration, structure, fire, soil heating, mistletoe, ECON, climate, COVER, ORGANON and root disease. Compared line by line with live over the ~2,600 fixture runs that live finishes and all 2,488 tiered cases |
-| Tree lists as text | TREELIST, CUTLIST and ATRTLIST write `<key>.trl`, FVSSTAND writes `<key>.fst`: all fields, units and OPEN files, several stands, metric lists of BC and ON. Found on the way: inventory ages in CS, LS and NE, crowns of dead trees in ON with GROWTH type 1, the estimated growth of dead trees in FVS_TreeList |
+| Tree lists as text | TREELIST, CUTLIST and ATRTLIST write `<key>.trl`, FVSSTAND writes `<key>.fst`: all fields, units and OPEN files, several stands, metric lists of BC and ON. Found on the way: inventory ages in CS, LS and NE, the site species of KT (base/mbacal.f), crowns of dead trees in ON with GROWTH type 1, the estimated growth of dead trees in FVS_TreeList |
 | Exit on database errors | a DSNIN or DSNOUT file that cannot be opened is reported and the run goes on; STOP and end of file inside a DATABASE block |
 | NOCALIB | also stops the calibration of small-tree height growth, in every variant |
 | PARMS | a PLANT, NATURAL or thinning card with PARMS keeps its year; `=`, `&` and `\|` alone in an expression are user variables |
