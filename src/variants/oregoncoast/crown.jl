@@ -82,7 +82,7 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
         # trees the growth hook processed (slots 1..length(op_mortexp)) already carry CR2 in crown_pct; trees ESTAB added
         # after it fall through with the STALE slot IORG and CR2=0 (oc/crown.f:281-288, execute2.f:210).
         iorg && !lstart && dbg_any(s) && i <= length(c.op_mortexp) && i <= length(c.oc_cr0) &&
-            dbg_crown_org!(s, i, organon_cr2_slot(c, i, true), Int(c.oc_cr0[i]), lstart)
+            dbg_crown_org!(s, i, get(get(dbg_saved(s), :oc_cr2, Dict{Int,Float32}()), i, 0f0), Int(c.oc_cr0[i]), lstart)
         (iorg && !lstart && i <= length(c.op_mortexp)) && continue
         d = t.dbh[i]; h = t.height[i]
         pt = Int(t.plot_id[i]); prd = _prd(pt); qmdplt = _qmdplt(pt)

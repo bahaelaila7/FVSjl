@@ -120,7 +120,6 @@ function dbg_crown!(s, sdiac::Float32, lstart::Bool)
     v = s.variant; t = s.trees; p = s.plot; ic = dbg_icyc(s); D = dbg(s, "CROWN"); m = dbg_saved(s); n = t.n
     dead = lstart && t.ndead > 0
     m[:crow] = nothing; m[:crow_arg] = (sdiac, lstart)
-    v isa CentralRockies && dbg_badist!(s, "CROWN", lstart && length(s.calib.cratet_wk3) == n ? s.calib.cratet_wk3 : t.dbh)
     if D
         v isa Union{CentralRockies,Klamath} ? rpt(s, "(' ENTERING SUBROUTINE CROWN CYCLE =',I5)", ic) :
         (v isa _CRV_BA && !(v isa EasternMontana)) || rpt(s, "(' ENTERING SUBROUTINE CROWN  CYCLE =',I5)", ic)
@@ -129,6 +128,7 @@ function dbg_crown!(s, sdiac::Float32, lstart::Bool)
         k[1] > 0 && rptl(s, " SITEAS,RMAIAS,SITELM,RMAILM= ", si[k[1]], min(_adjmai(746, si[k[1]], 10f0), 128f0), si[k[2]], _adjmai(101, si[k[2]], 10f0))
         v isa _CRV_BA && rpt(s, "(' IN CROWN, BA=',F7.3,'  RELDEN=',F7.3,'  RELDM1=',F7.3)", p.basal_area, p.relative_density, lstart ? s.calib.cratet_reldm1 : p.relative_density_prev)
     end
+    v isa CentralRockies && dbg_badist!(s, "CROWN", lstart && length(s.calib.cratet_wk3) == n ? s.calib.cratet_wk3 : t.dbh)
     v isa _CRV_SDI && dbg_point_sdi!(s; dead = dead)
     (n <= 0 || !any(i -> t.tpa[i] > 0f0, 1:n)) && return
     ms = nspecies(v); y = current_cycle_year(s)

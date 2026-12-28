@@ -247,6 +247,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         if iorg && g !== nothing
             htg = (yrscale * xht * g.hgro[i] * ehtcon) * mhg   # htgf.f:96 HTG=SCALE*XHT*HGRO*EXP(HTCON), SCALE=FINT/YR; then ×MISHGF
             crnew_org = round(g.cr2[i]*100f0, RoundNearestTiesAway)
+            dbg_any(s) && (get!(() -> Dict{Int,Float32}(), dbg_saved(s), :oc_cr2)[i] = g.cr2[i])   # crown.f's ORG CROWN line
         else
             pt = Int(t.plot_id[i])
             pccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
