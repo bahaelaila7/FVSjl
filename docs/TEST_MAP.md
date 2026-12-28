@@ -139,6 +139,8 @@ What the last column says:
 | Planting inside a cycle, delay of ESSUBH | engine/establishment.jl | test_plant_midcycle.jl: every variant | compares with live; fails when the line is broken |
 | NATURAL in EM varies the heights | engine/establishment.jl | test_report.jl: keys~em_natural | compares with live; fails when the line is broken |
 | Third tally keeps the inventory calibration | variants/inlandempire/establishment.jl | test_insects_repaired.jl: \*-t5 | repaired build; fails when the line is broken |
+| Stands with every species: canopy softwoods (CA), OLDPCT (EM), PULPV + SCFV (CS LS NE SN), plantation conifers (ON), more than 2000 records (OC OP) | engine/fire/fmburn.jl; engine/simulate.jl `_seed_cycle1_oldpct!`; engine/volume.jl, r9clark_vol.jl; data/ontario/fire_species_props.csv; variants/oregoncoast/organon_\*.jl | test_all_species.jl | live; ON and OC private build with the patch; no case for the same line of SN (volume.jl) |
+| Snags of dead trees below 1 inch; SNAGINIT without heights | engine/fire/snag.jl | test_all_species.jl: \*_snag | live |
 | Plot numbers of the stand before (IPVEC) | engine/init.jl | test_kwmethods.jl: ie_ipvec; test_kt_match.jl | compares with live; fails when the line is broken |
 | Natural regeneration, tallies and COMPUTE from year 0 | engine/establishment.jl; engine/event_monitor.jl | test_act_dates.jl: \*_y0_estab, \*_y0_event | compares with live |
 | ADDTREES: empty, foreign and unfinished answer files | engine/establishment.jl `read_es2!` | test_addtrees_answer.jl | compares with live |
@@ -245,7 +247,8 @@ What the last column says:
 | Douglas-fir beetle in CR and KT; tussock moth, budworm and blister rust in KT | io/errgro.jl `linked_insects` | test_insects_repaired.jl: cr_\*_dfb\*, kt_\* | private build with the models linked |
 | Lodgepole beetle in KT | engine/lpmpb.jl | test_insects.jl: kt cases | FVS with the insect models linked |
 | Fire model after the insects | engine/simulate.jl | test_insects_repaired.jl: \*-fi, \*-fx; test_insects.jl | repaired build; fails when the line is broken |
-| Models that a variant never had: FVS11 | engine/insects.jl `insects_off!` | unit/test_insects_disabled.jl | compares with live |
+| Host tables of the variants for which FVS has none; which models run where | data/insect_hosts.csv; engine/insect_hosts.jl; io/errgro.jl `linked_insects` | unit/test_insect_hosts.jl; test_insects_repaired.jl: \*_hosts\* | FVS's own tables of other variants; private build with the same tables; fails when a table is broken |
+| Models without a host tree in the variant: FVS11 | io/errgro.jl | unit/test_insects_disabled.jl; test_kwcov_ext.jl | compares with live |
 | BC mistletoe with DMCAP below 2 | variants/britishcolumbia/newspred.jl `dm_pushback` | test_bc_dmtune.jl: cap\* | repaired build (live stops here) |
 
 ## Landscape runs (PPE)
@@ -256,6 +259,7 @@ What the last column says:
 | Harvest policies, outside selection, trial cuts | engine/ppe_policy.jl; engine/ppe_harvest.jl; engine/ppe_external.jl | test_ppe_landscape_runs.jl: p1-p9, m1-m3, q6, q7; test_ppe_harvest.jl | 2014 program; unit value from Fortran dump |
 | Pause and restart | engine/ppe_run.jl `ppause!`, `ppeget!` | test_ppe_landscape_runs.jl: q8, q8b | 2014 program |
 | Density of the neighbours | engine/ppe_density.jl | test_ppe_landscape_runs.jl: p8, v_\*_n, the second test set | 2014 program |
+| Westwide Pine Beetle in an ordinary run | engine/wwpb_one.jl | test_ppe_beetle_runs.jl: "an ordinary run", "variants without a program of their own" | 2014 program; equals the landscape run of the stand |
 | Westwide Pine Beetle, landscapes of one stand included | engine/wwpb.jl; engine/wwpb_landscape.jl | test_ppe_beetle_runs.jl; unit/test_wwpb\*.jl | 2014 program; unit value from Fortran dump |
 | Reports, yields, stand tables | io/ppe_yields.jl; io/ppe_tables.jl | test_ppe_landscape_runs.jl | 2014 program |
 | Database tables of a landscape run | engine/ppe_run.jl | test_ppe_landscape_dbs.jl | same rows as the single run |

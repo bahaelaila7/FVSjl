@@ -21,6 +21,8 @@ const _R1TAP_INF = (1, 6, 2, 2, 2, 2, 4, 1, 3, 4, 4, 2, 5, 4, 6, 7, 2, 8, 9)
 @inline r1tap_row(forest::Integer) = 2 <= forest <= 20 ? _R1TAP_INF[forest-1] : 10
 
 # (FA0:2), (FB0:2), (FC0:2) of species 119, 070/073, 202, 017, 122 (r1tap.f:132-142; FC is for a merch height, which FVS never gives)
+# 100JB2W019 is a valid number (voleqdef.f:207) without a row in R1TAP. It takes the grand fir's, because Region 1's other cubic volume
+# routine does the same: r1allen.f:240-251, "ASSUMED SPECIES CORRESPONDENCE", 9 SUBALPINE FIR -> GRAND FIR.
 const _R1OTH = Dict(s => (Float64.(a), Float64.(b)) for (s, a, b) in (
     ("119", (0.1592f0, 1.661f0, 1.256f0), (0.620f0, 3.358f0, 3.137f0)), ("073", (0.0964f0, 1.756f0, 1.283f0), (1.133f0, 3.561f0, 3.418f0)),
     ("202", (0.1655f0, 1.703f0, 1.217f0), (0.709f0, 3.475f0, 3.229f0)), ("017", (0.1255f0, 1.662f0, 1.328f0), (0.592f0, 3.595f0, 3.329f0)),
@@ -67,7 +69,7 @@ end
 
 "Another species: total cubic, and merch cubic to the inside-bark diameter `top` (r1tap.f:270-296)."
 function r1tap_other(sp::AbstractString, d::Float32, h::Float32, top::Float32)
-    fa, fb = _R1OTH[sp == "070" ? "073" : sp]
+    fa, fb = _R1OTH[sp == "070" ? "073" : sp == "019" ? "017" : sp]
     tot = Float32(Float64(0.01f0) * fa[1] * dpow(Float64(d), fa[2]) * dpow(Float64(h), fa[3]))
     top < d || return tot, 0f0
     return tot, Float32((1.0 - (fb[1] * dpow(Float64(top), fb[2]) / dpow(Float64(d), fb[3]))) * tot)

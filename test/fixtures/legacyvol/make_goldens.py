@@ -161,8 +161,10 @@ VQ_SZON = [(51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 2
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
 VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca', 'on')}
 VQ_ORA['ak'] = '/workspace/.fvsup/tmp/volrest1225/FVSak_vol'
-# ... and with the JB2 and Honer maple repairs (livecrash_nvel_jb2_dib_unset.patch, livecrash_nvel_honer_maples.patch): build_vol.sh there
+# ... and with the JB2 and Honer maple repairs (livecrash_nvel_jb2_dib_unset.patch, livecrash_nvel_honer_maples.patch): build_vol.sh there.
+# ie, em, kt and ci: that patch as it is now, with the grand fir's coefficients for 100JB2W019
 VQ_ORA.update({v: f'/workspace/.fvsup/tmp/rep1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci', 'cs', 'ls', 'ne', 'sn')})
+VQ_ORA.update({v: f'/workspace/.fvsup/tmp/ins1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci')})
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -279,7 +281,10 @@ VQ_Y = {
     # another region read later (mrules.f takes the log rules from the forest's region); CI's one forest of region 1
     'ie_113_y_jb2t': ('ie', 113, [], ['BFVOLUME||ALL|1.0|1.0', VE('', '100JB2W108', '100JB2W202')], 0),
     'ie_113_y_jb29': ('ie', 113, [], [VB('9.0'), VE('', '100JB2W122', '100JB2W073')], 0),
-    'ie_113_y_jb19': ('ie', 113, [], [VE('AF', '100JB2W019', '100JB2W019'), VE('DF', '100JB2W202', '100JB2W019')], 0),   # no equation behind it: refused
+    'ie_113_y_jb19': ('ie', 113, [], [VE('AF', '100JB2W019', '100JB2W019'), VE('DF', '100JB2W202', '100JB2W019')], 0),   # the grand fir's coefficients
+    'em_108_y_jb19': ('em', 108, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
+    'kt_113_y_jb19': ('kt', 113, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
+    'ci_117_y_jb19': ('ci', 117, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
     'ie_621_y_jb2p': ('ie', 621, [VE('', '100JB2W119', '100JB2W108')], [], 0),
     'ci_117_y_jb2': ('ci', 117, [], [VE('DF', '100JB2W202', '100JB2W202'), VE('PP', '100JB2W122', '100JB2W108'), VE('LP', '100JB2W108')], 1),
     'cr_206_y_pre': ('cr', 206, [VE('DF', '300DVEW202', '200FW2W202'), VE('PP', '200FW2W122', '300DVEW122'),

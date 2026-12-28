@@ -80,7 +80,7 @@ function site_index_setup!(s::StandState)
         (c + d * mgspix - simin[msi]) / (simax[msi] - simin[msi])
     end
 
-    @inbounds for i in 1:MAXSP
+    @inbounds for i in 1:nspecies(s.variant)                     # (the arrays are longer than the 90 species of sn/sitset.f)
         if sea[i] == 0f0
             mi = Int(mapsi[i])
             sea[i] = mgrsi[mi] * (simax[i] - simin[i]) + simin[i]

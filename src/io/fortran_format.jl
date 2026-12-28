@@ -73,7 +73,7 @@ function _fmt_group(c::Vector{Char}, i::Ref{Int}, f::String)::Vector{FmtItem}
             i[] += 1; k = uppercase(c[i[]])
             if k == 'L' || k == 'R'; i[] += 1; else; k = 'T'; end
             push!(out, FmtItem(k, 1, _fmt_int(c, i), 0))
-        elseif ch in ('A', 'I', 'F', 'E', 'G', 'L')
+        elseif ch in ('A', 'I', 'F', 'E', 'D', 'G', 'L')
             i[] += 1; w = _fmt_int(c, i); d = -1
             if i[] <= length(c) && c[i[]] == '.'; i[] += 1; d = _fmt_int(c, i); end
             push!(out, FmtItem(ch == 'L' ? 'B' : ch, rep, w, d))
@@ -187,6 +187,7 @@ function _fmt_edit!(s::FmtState, it::FmtItem)
     elseif it.kind == 'I'; _fmt_i(x, it.w, it.d)
     elseif it.kind == 'F'; _fmt_f(x, it.w, it.d, s.scale)
     elseif it.kind == 'E'; _fmt_e(x, it.w, it.d, s.scale)
+    elseif it.kind == 'D'; replace(_fmt_e(x, it.w, it.d, s.scale), 'E' => 'D')
     elseif it.kind == 'G'; _fmt_g(x, it.w, it.d, s.scale)
     else; lpad((x::Bool) ? "T" : "F", max(it.w, 1)); end
     while length(s.line.b) < s.line.pos; push!(s.line.b, UInt8(' ')); end      # a transfer, also of length 0, writes the skipped blanks

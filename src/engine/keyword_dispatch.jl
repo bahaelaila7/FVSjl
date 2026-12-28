@@ -3822,7 +3822,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.control.dbs_regrepts = true  # dbsin.f:848-854 opt 39: IREG1..IREG5 = 1 (FVS_Regen_Ingrow = IREG5)
         elseif k == "MISRPTS"
             s.control.dbs_mistoe = true    # dbsin.f opt 18: IDM1/IDM2/IDM3 ⇒ FVS_DM_* summary tables
-        elseif haskey(_DBS_WWPB, k) && !s.control.insects_all && !(ppe_link(s) !== nothing && wwpb_ppe_linked(s.variant))
+        elseif haskey(_DBS_WWPB, k) && !s.control.insects_all && !wwpb_ppe_linked(s.variant)
             errgro!(s, 11)                 # dbsin.f:570-576 BMLNKD false (base/exbm.f)
         elseif k == "PPBMMAIN"
             s.control.dbs_bm_main = true   # dbsin.f opt 19: IBMMAIN ⇒ FVS_BM_Main WWPB MAINOUT table
@@ -5748,7 +5748,9 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # ex*.f stub IN entry (exrd.f RDIN, excov.f CVIN, exmist.f MISIN, exclim.f CLIN): ERRGRO(.TRUE.,11) and return
         # without reading the block, so every following record goes through the base reader (initre.f FNDKEY): a name
         # not in keywds.f's TABLE is ERRGRO(.TRUE.,1) FVS01 and is otherwise ignored.
-        if kw in ext_stub_keywords(s.variant) || kw in disabled_insect_keywords(s)
+        if wwpb_one_card(s, kw) && !s.control.dm_block_open
+            kw_wwpb_one!(s, kw, rec, kr); continue
+        elseif kw in ext_stub_keywords(s.variant) || kw in disabled_insect_keywords(s)
             errgro!(s, 11); s.control.ext_stub_strict = true; continue
         elseif unlinked_insect(s, kw)
             kw == "WSBW" || errgro!(s, 11)                          # exbudl.f says nothing

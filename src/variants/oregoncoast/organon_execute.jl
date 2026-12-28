@@ -139,7 +139,7 @@ function organon_edit_run_error(buf::OrganonBuffer, spgrp::AbstractVector{<:Inte
         bhage::Int, babt::Float32, bart::AbstractVector{Float32}, yst::AbstractVector{Float32}, thin::Bool, cyclg::Int,
         site_1::Float32, site_2::Float32, msdi_1::Float32, msdi_2::Float32, msdi_3::Float32, acalib::AbstractMatrix{Float32})
     n = buf.ntrees
-    (n < 1 || n > 2000) && return true                                           # SERROR(1)
+    (n < 1 || n > MAXTRE) && return true                                         # SERROR(1); 2000 in FVS, see docs/FVS_SOURCE_BUGS.md
     (site_1 <= 0f0 && site_2 <= 0f0) && return true                              # SERROR(4)
     (even && bhage <= 0) && return true                                          # SERROR(6)
     (!even && bhage > 0) && return true                                          # SERROR(7)

@@ -36,7 +36,8 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
         t.ht_growth[i] = 0.0f0
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i]); d = t.dbh[i]; hti = t.height[i]
-        (d <= 0.0f0 || hti <= 0.0f0) && continue
+        # a height of 0 or less only stops ALOG(HTI); yew sprouts have one where CRATET made their site index negative (docs/FVS_SOURCE_BUGS.md)
+        (d <= 0.0f0 || (hti <= 0.0f0 && !_ci_is_weibull(sp) && sp != 14)) && continue
         dg = t.diam_growth[i]
         # HTCON(sp): NI (1-10,18) = HGHCH+HGSC(sp); 11-17,19 = 0. +ln(HCOR2) when LHCOR2.
         htcon = (_ci_is_weibull(sp) || sp == 14 || sp == 15) ? 0.0f0 : hghch + CI_HGSC[sp]

@@ -57,7 +57,7 @@ const WPBR_DEFAULT_SEED = 55329.0f0   # BRBLKD: BRSS default (odd); BRS0 init 55
 
 FVS `BRBLKD` host-species map for a WPBR-linked variant: `brspm[i]` is the WPBR
 host index (1/2) of FVS species `i`, 0 if not a host. Faithful transcription of
-`brblkd{ie,cr,so}.f` and brblkd.f (KT); no other variant has the model (`linked_insects`).
+`brblkd{ie,cr,so}.f` and brblkd.f (KT); the other variants from data/insect_hosts.csv.
 """
 function wpbr_brspm(variant)
     if variant isa InlandEmpire
@@ -73,6 +73,8 @@ function wpbr_brspm(variant)
         m = zeros(Int, 38); m[11] = 1; m[13] = 2
         return (m, ("LP", "PP"))
     end
+    h = insect_hosts(variant)
+    h === nothing || isempty(h.brspm) || return (copy(h.brspm), h.brspc)
     throw(ArgumentError("FVS has no blister rust host map for $(typeof(variant)) (linked_insects)"))
 end
 
@@ -2075,6 +2077,7 @@ function _wpbr_brcred!(s::StandState, i::Int, dr::Bool = false)
     t.crown_pct[i] = Int32(iici)
     f = s.fire                                     # ICR is positive again: CROWN no longer keeps the fire's value
     f === nothing || i > length(f.crown_bypass) || (f.crown_bypass[i] = Int32(0))
+    f === nothing || i > length(f.fmicr) || (f.fmicr[i] = typemax(Int32))
     return nothing
 end
 

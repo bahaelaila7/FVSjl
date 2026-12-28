@@ -487,10 +487,14 @@ function ppe_dbs_path!(s::StandState, run, path::String)
 end
 "BMOUT's rows for FVS_BM_Main, _Tree, _BKP and _Vol (JBMDB): `k` = 1 to 4; true = the table only, the text file is left out."
 function ppe_dbs_bm!(P::PpeRun, k::Int, ist::Int, iyr::Int, r)
-    t = P.st[ist]; o = t.run.kw.dbs_out; c = t.s.control
+    t = P.st[ist]
+    return wwpb_dbs_row!(t.s, t.run, k, iyr, r)
+end
+function wwpb_dbs_row!(s::StandState, run, k::Int, iyr::Int, r)
+    o = run.kw.dbs_out; c = s.control
     (o === nothing || !((c.dbs_bm_main, c.dbs_bm_tree, c.dbs_bm_bkp, c.dbs_bm_vol)[k])) && return false
     (write_dbs_bm_main!, write_dbs_bm_tree!, write_dbs_bm_bkp!, write_dbs_bm_vol!)[k](o.path, o.caseid, o.sid, [(iyr, r)])
-    return mr_dbonly(t.s, ("PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL")[k])
+    return mr_dbonly(s, ("PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL")[k])
 end
 "DBSSUMRY (SUMOUT) and DBSCMPU (OPLIST) from YIELDS: the rows of a stand each time its yields are printed."
 function ppe_dbs_yields!(P::PpeRun, t::PpeStand, rows)

@@ -2505,7 +2505,7 @@ the keyword that makes the model produce the numbers; without it the table stays
 | `DWDVLDB`, `DWDCVDB` | `FVS_Down_Wood_Vol`, `FVS_Down_Wood_Cov`. Need `DWDVLOUT`, `DWDCVOUT`. |
 | `MISRPTS` | `FVS_DM_Spp_Sum`, `FVS_DM_Stnd_Sum`, `FVS_DM_Sz_Sum`: dwarf mistletoe. |
 | `RDSUM`, `RDDETAIL`, `RDBBMORT` | `FVS_RD_Sum`, `FVS_RD_Det`, `FVS_RD_Beetle`. Need `RDIN`. |
-| `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL` | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol`: Westwide Pine Beetle, landscape runs only. |
+| `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL` | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol`: Westwide Pine Beetle. |
 | `VBCSUMDB`, `VBCTRLDB`, `VBCCUTDB`, `VBCATRDB` | `FVS_FIAVBC_Summary`, `_TreeList`, `_CutList`, `_ATRTList`. Need `FIAVBC`. |
 
 Input, and SQL of your own:
@@ -3552,10 +3552,20 @@ END
 
 > **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs them. For `DFTM` and the
 > options `POPDYN` (MPB), `GENDEFOL` and `SETPRBIO` (WSBW) the FVS code has faults, and FVSjl follows FVS with those repaired; see "Insect
-> models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). `BMIN` is rejected with FVS11 outside landscape runs; a landscape can be a single stand.
+> models" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md). `BMIN`: see [Western pine beetle](#western-pine-beetle--landscape-wwpb--newspred).
 >
-> **Where.** In the variants FVS once linked the model for, and in CR and KT where it has the data: `DFB` in BM CI CR EC IE KT PN TT UT (BC), `MPB` in BM CI CR EC EM IE KT SO TT UT, `WSBW` in
-> BM CI EC EM KT SO TT (BC), `DFTM` in BM EC EM IE KT SO TT UT, `BRUST` in CR IE KT SO. In every other variant the block gives FVS11 (`WSBW`: no message) and does nothing, as in stock FVS.
+> **Where.** In every variant that has a host tree of the model:
+>
+> | Block | Runs in | FVS11, no host tree |
+> |---|---|---|
+> | `DFB` | BC BM CA CI CR EC EM IE KT NC OC OP PN SO TT UT WC WS | AK CS LS NE ON SN |
+> | `DFTM` | the same and AK (subalpine fir) | CS LS NE ON SN |
+> | `MPB` | AK BC BM CA CI CR EC EM IE KT OC OP PN SO TT UT WC WS | NC CS LS NE ON SN |
+> | `WSBW` | every variant but CS and SN | CS SN (no message, as in stock FVS) |
+> | `BRUST` | every variant but AK | AK |
+>
+> In some of them no FVS program had the model. There the host tables come from those of other variants, species by species; "Insect models" in
+> [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) lists the variants and the choices. Nobody has fitted or tested the models there.
 
 FVS ships three western insect event-extensions that FVSjl ports as **supervisory keyword
 blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
@@ -3573,8 +3583,7 @@ stand: the **Douglas-fir beetle** (`DFB`) kills large (≥9″) Douglas-fir thro
 population/defoliation model that converts percent-defoliation into growth-loss, top-kill, and
 mortality on Douglas-fir and grand/white fir; and the **mountain pine beetle** (`MPB`) drives
 lodgepole-pine mortality through the deterministic Cole (1983) rate-of-loss epidemic. Each
-model runs only on variants whose host species is present (DF = FVS species 3, except PN=16;
-lodgepole = 7, except CR=11; grand fir = 4/6/9 by variant).
+model runs only on variants whose host species is present.
 
 > **Note on the block keyword.** The Douglas-fir beetle block opener is the keyword `DFB`
 > (the model is historically called *DFBEETLE*); the tussock-moth opener is `DFTM`; the
@@ -3840,7 +3849,7 @@ DFBOUT
 
 ### Douglas-fir tussock moth (DFTM)
 
-> **Rejected by default (FVS11).** The FVS code of this model is defective; the block is not read. See "What runs" above.
+> Rejected by current FVS (FVS11). FVSjl runs a repaired version; see "What runs" above.
 
 The Douglas-fir tussock moth model (`dftm/*.f`) is a coupled population/defoliation model on
 Douglas-fir and grand/white fir. When a regional outbreak is scheduled, the model forces the
@@ -5130,21 +5139,23 @@ activated by a `DISPERSE` card in the parallel-processing input); the shipped
 single-stand programs link the **no-op stub** `exbm.f`. In FVSjl the landscape
 model runs from a PPE master keyword file (`ADDSTAND`, `AREALOCS`,
 `BMPPIN` … `END`, `PROJECT`; see [Landscape runs](#landscape-runs-ppe-master-keywords)), as in
-the historical FVS program that still had it. In a normal single-stand keyword
-file the block below is rejected. `NEWSPRED` is unrelated to the beetle — it is the BC dwarf-mistletoe
+the historical FVS program that still had it, and in an ordinary keyword file, where the stand
+is a landscape of its own ([below](#the-beetle-in-an-ordinary-run)). `NEWSPRED` is unrelated to the beetle — it is the BC dwarf-mistletoe
 switch that activates the **NISI** spatial spread-and-intensification model
 (the model `DMAUTO`, above, parameterizes); it is grouped here as the other
 spatial/landscape flag.
 
 #### BMIN
-> **Rejected by default (FVS11)**, like in every current FVS program.
+> Rejected by current FVS (FVS11). FVSjl reads it in AK BC BM CA CI CR EC EM IE KT NC OC OP PN SO TT UT WC WS; CS LS NE ON SN have no lodgepole,
+> ponderosa or sugar pine and keep FVS11.
 
 **What it does:** Opens the Westwide Pine Beetle stand-level keyword block
 (keywds.f option 126) and marks WWPB active. Its only sub-keywords are the four
 output-scheduling cards plus `END`. Each output card schedules a beetle report
 (`.bmm`/`.bmt`/`.bmb`/`.bmv`) at a start date with a year window and increment.
-The tables are filled in a landscape run whose `BMPPIN` block starts an outbreak
-(`DISPERSE`). In a single-stand run no beetle runs and no `.bm*` file is opened.
+The tables are filled when a `BMPPIN` block starts an outbreak (`DISPERSE`): the landscape's,
+or in an ordinary run one among the stand's keywords. Without it no beetle runs and no
+`.bm*` file is opened.
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
 | Keyword | File and table |
 |---|---|
@@ -5175,7 +5186,38 @@ END
     - TREEOUT: {}
     - END: {}
 ```
-*Opens the WWPB block and schedules the main and tree reports. An ordinary run rejects the block; a landscape run, also one of a single stand, fills the tables.*
+*Opens the WWPB block and schedules the main and tree reports.*
+
+#### The beetle in an ordinary run
+In FVS the outbreak is described in the landscape's master file. FVSjl also reads these cards among the keywords of a stand, after `STDIDENT`
+(or the `DATABASE` block that gives the stand's id) and before `PROCESS`, and runs the stand as a landscape of one. Each growth cycle is a master cycle.
+
+| Card | Needed for |
+|---|---|
+| `AREALOCS` and its records up to `-999` | The area of the stand; form as in [Landscape runs](#landscape-runs-ppe-master-keywords). The id is that of the stand. Without an area the outbreak is cancelled. |
+| `BMPPIN` … `END` | The [options of the model](#keywords-of-the-bmppin-block-landscape-runs): `BMPARM` gives beetle and hosts, `DISPERSE` starts the outbreak. Without `DISPERSE` nothing happens. There can be several blocks. |
+| `BMIN` … `END` | The tables. Not needed for the outbreak itself. |
+
+```text
+STDIDENT
+STAND1                    PINE STAND
+...
+AREALOCS
+STAND1                             0.0     100.0      40.0
+-999
+BMPPIN
+BMPARM            1.                  7.       10.
+DISPERSE                   40.
+BMOUT
+END
+BMIN
+MAINOUT
+END
+PROCESS
+```
+*Mountain pine beetle on lodgepole and ponderosa pine (species 7 and 10 in BM), on 40 acres, for up to 40 years from the first cycle on; the
+files `<stem>.bml`, `.bmc` (`BMOUT`) and `.bmm` (`MAINOUT`).* The results are those of a landscape run of the same stand. In a file with several stands each has its own
+outbreak and its own cards. The other insect models rest in a cycle in which the beetle runs, as in a landscape run.
 
 #### NEWSPRED
 **What it does:** Switches the BC dwarf-mistletoe extension to the **NISI**
@@ -5212,7 +5254,7 @@ END
 
 ### Keywords of the `BMPPIN` block (landscape runs)
 
-`BMPPIN` … `END` stands in the [master keyword file](#landscape-runs-ppe-master-keywords), after the stands. "Unit": blank = the records follow
+`BMPPIN` … `END` stands in the [master keyword file](#landscape-runs-ppe-master-keywords), after the stands, or in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
 in the keyword file. Lists end with `-999`; lines that start with `*` are skipped. A list of stands holds one stand id per record;
 a card with such a list acts on those stands, without it on all. "Rating" is the attractiveness of a stand to beetles.
 Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
@@ -5893,7 +5935,7 @@ from `PPE_MoreActivities.txt`. Both programs must be on the search path; they ru
 
 | Keyword | Fields and effect |
 |---|---|
-| `BMPPIN` … `END` | The Westwide Pine Beetle for all stands (BM, CA, CR, NC, IE, KT, SO, WC; error 11 elsewhere). In such a run the `BMIN` block of a stand is accepted and gives the tables `.bmm`, `.bmt`, `.bmb`, `.bmv` or the DATABASE tables `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL`. |
+| `BMPPIN` … `END` | The Westwide Pine Beetle for all stands (every variant but CS, LS, NE, ON and SN, which give error 11). The `BMIN` block of a stand gives the tables `.bmm`, `.bmt`, `.bmb`, `.bmv` or the DATABASE tables `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL`. |
 | `WSBWALL` | Prints that the option is not available. It never was. |
 
 **The run itself**

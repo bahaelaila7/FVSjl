@@ -338,7 +338,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             # FMEFF new fire-model crown length (fmeff.f:170, :401-419, :513): for the non-crown-fire part
             # (CRBURN<1) of a record whose crown base sits below the scorch height, the scorched length CRBNL
             # is lost: FMICR = IFIX(100·(CRL−CRBNL)/HT). CRL = HT·(FMICR/100) in FVS's own association.
-            if crfrac < 1f0 && t.height[i] > 0f0
+            if crfrac < 1f0 && t.height[i] != 0f0
                 crl_f = t.height[i] * (Float32(fs.fmicr[i]) / 100f0)
                 crbot = t.height[i] - crl_f
                 if sch > crbot
@@ -626,7 +626,7 @@ fm_canopy_lsw(sp::Integer, ::Northeast) = sp <= 25
 # fallback counted CS/LS hardwoods (oaks, hickories, maples, aspen…) as canopy fuel — MEASURED CS 1813567613290487
 # (oaks): live Canopy_Density 0 / Canopy_Ht −1 vs jl 0.0132 / 54.
 fm_canopy_lsw(sp::Integer, ::CentralStates) = sp <= 7
-fm_canopy_lsw(sp::Integer, ::Union{LakeStates,Ontario}) = sp <= 14   # ON links fire/ls/fmvinit.f:789-793 (none of 69-72)
+fm_canopy_lsw(sp::Integer, ::Union{LakeStates,Ontario}) = sp <= 14 || 69 <= sp <= 72   # fire/ls/fmvinit.f:789-794; 69-72, ON's plantation conifers: docs/patches/on_plantation_fire.patch
 # CR (cr/fmvinit.f:190-425): softwoods = 1:19 + 29:37; HARDWOODS (LSW=FALSE) = aspen/cottonwood/birch
 # 20:22,28,38 + oaks 23:27. Without a CR method the AbstractVariant `sp<=25` fallback wrongly counted aspen
 # (sp20-22)/oak (23-25) crowns into the canopy profile → crown base height floored to ~2 ft → SPURIOUS crown
@@ -636,7 +636,8 @@ fm_canopy_lsw(sp::Integer, ::BlueMountains) = (1 <= sp <= 14) || sp == 17   # bm
 # OC/ORGANON (oc/fmvinit.f:140-451 SELECT CASE): softwoods 1:25 + redwood 50 = LSW TRUE; the hardwoods/oaks
 # 26:49 = FALSE. The AbstractVariant `sp<=25` fallback wrongly dropped redwood (sp50) from the OC canopy
 # profile — a latent under-count of crown fuel on redwood stands (inert on all-conifer non-redwood stands).
-fm_canopy_lsw(sp::Integer, ::OregonCoast) = (1 <= sp <= 25) || sp == 50
+# CA's own table (ca/fmvinit.f:140-451) is the same: redwood is its CASE (23,50) at :273.
+fm_canopy_lsw(sp::Integer, ::Union{OregonCoast,CentralCalifornia}) = (1 <= sp <= 25) || sp == 50
 # Every other western build's {v}/fmvinit.f SELECT CASE (I) … LSW(I) (read from the buildDir sources): the hardwoods
 # are FALSE, so their crowns stay out of FMPOCR's canopy profile (CBD/ACTCBH ⇒ PotFire, crown fire, CanProfile).
 # The `sp<=25` fallback counted EM's aspen/cottonwood/birch/maples (11-17, 19) and IE's 18-22 as canopy fuel —

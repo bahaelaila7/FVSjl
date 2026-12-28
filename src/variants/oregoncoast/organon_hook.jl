@@ -101,7 +101,7 @@ end
         end
     end
     t.dbh[i] = dbh_direct === nothing ? d0 + dg_upd/bark : dbh_direct     # update.f:115 DBH=DBH+DG/BRATIO
-    if orgcrown
+    if orgcrown && icr_old32 >= 0      # (a negative ICR is an insect model's own crown, which crown.f:229-236 keeps)
         # oc/crown.f:281-288,368-380,426-433 for an IORG=1 tree: CRNEW=ANINT(CR2·100), CHG=CRNEW-ICR, CRNEW=ICR+CHG, ICRI=INT(CRNEW+.5), then
         # (ICR>0) the CRMAX cap CRMAX=(HT·ICR/100+HTG)/(HT+HTG)·100 on the UPDATEd HT, ICRI>CRMAX ⇒ INT(CRMAX+.5) — ORGANON trees included —
         # then ICRI ≤ 95 and ≥ 1 (LORGANON=.TRUE. ⇒ no <10 bump). MEASURED FVSoc_tiered 645182389126144 econ MA 2033: ICR 1,
@@ -139,16 +139,47 @@ cycle-start stash (oc_dbh0/oc_ht0/oc_nh0/oc_cr0, REGENT's direct DBH kept) with 
 function organon_ffert_update!(s::StandState, fint::Float32)
     t = s.trees; c = s.calib
     (length(c.oc_dbh0) == t.n && length(c.oc_direct) == t.n) || return s
-    orgran = c.op_org_ran
+    c.oc_pest == 1 && return s                                        # GRADD's insect models run next, on the pre-UPDATE records
+    _oc_redo_update!(s, fint)
+    return s
+end
+
+"UPDATE and CROWN of every record from the stash and the present DG/HTG, whose basis is `fint` years (5 when gradd.f:79 has scaled them)."
+function _oc_redo_update!(s::StandState, fint::Float32)
+    t = s.trees; c = s.calib; orgran = c.op_org_ran
     @inbounds for i in 1:t.n
         d0 = c.oc_dbh0[i]; d0 <= 0f0 && continue                      # ffert.f:151 D ≤ 0 skipped (inline loop too)
         sp = Int(t.species[i])
         direct = c.oc_direct[i]
         _oc_update_record!(s, i, sp, d0, reinterpret(Float32, c.oc_ht0[i]), c.oc_nh0[i], c.oc_cr0[i], oc_bratio(sp, d0),
-                           t.diam_growth[i], t.ht_growth[i], direct ? t.dbh[i] : nothing, c.oc_crnew[i],
+                           t.diam_growth[i], t.ht_growth[i], direct ? d0 : nothing, c.oc_crnew[i],
                            orgran && i <= length(c.op_iorg) && c.op_iorg[i] == 1, fint)
     end
     return s
+end
+
+"""
+    oc_pest_stage!(f, s, fint)
+
+Runs `f`, a GRADD stage of the insect or rust models (gradd.f:63-126). They read DBH, HT, NORMHT and ICR before UPDATE and change DG, HTG,
+HT, NORMHT and ICR. OC has already applied UPDATE and the ORGANON crown, so `f` gets the cycle-start values back, what it leaves becomes the
+stash, and UPDATE and CROWN are redone from it: here, or by `_oc_with_pre_dims` when the fire model's pass is under way.
+"""
+function oc_pest_stage!(f, s::StandState, fint::Float32)
+    t = s.trees; c = s.calib; n = t.n
+    (s.variant isa OregonCoast && length(c.oc_dbh0) == n && length(c.oc_direct) == n) || return f()
+    @inbounds for i in 1:n
+        c.oc_pre || (t.dbh[i] = c.oc_dbh0[i]; t.height[i] = reinterpret(Float32, c.oc_ht0[i]); t.crown_pct[i] = c.oc_cr0[i])
+        c.oc_dbh0[i] > 0f0 && (t.norm_ht[i] = c.oc_nh0[i])
+    end
+    c.oc_pest = 1
+    r = f()
+    @inbounds for i in 1:n
+        c.oc_dbh0[i] = t.dbh[i]; c.oc_ht0[i] = reinterpret(Int32, t.height[i]); c.oc_cr0[i] = t.crown_pct[i]; c.oc_nh0[i] = t.norm_ht[i]
+    end
+    c.oc_pest = c.oc_pre ? 2 : 0
+    c.oc_pre || _oc_redo_update!(s, s.control.gradd_dg_done ? 5f0 : fint)
+    return r
 end
 
 """

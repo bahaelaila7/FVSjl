@@ -17,7 +17,7 @@ function rg_table_hash(d, table)
     return bytes2hex(SHA.digest!(ctx))
 end
 
-rg_mask(t) = join((rstrip(replace(l, r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION [0-9a-f]{8}" => "#")) for l in split(t, '\n')), '\n')
+rg_mask(t) = join((rstrip(replace(l, r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:(?:ON|BC) \()?[0-9a-f]{8}" => "#")) for l in split(t, '\n')), '\n')
 
 "tables.sha256 of a fixture folder: case => [table => hash]."
 function rg_gold(file)

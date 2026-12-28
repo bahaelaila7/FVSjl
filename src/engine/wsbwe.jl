@@ -493,6 +493,7 @@ background rate `max(BASE,PR)`, which `wsbwe_cup!` applies.
     e = WSBWE_B0[ih] + (WSBWE_B1[ih] * elev) + (WSBWE_B2[ih] * elev * elev) +
         (WSBWE_B3[ih] * pntba) + (WSBWE_B4[ih] * pnthba) + (WSBWE_B5[ih] * mft) +
         (WSBWE_B6[ih] * ktk) + (WSBWE_B7[ih] * mft * mfm)
+    e > 80f0 && return 0f0                       # docs/patches/insects_hosts.patch: from about 10,500 feet on, where EXP can overflow
     return 1.0f0 / (1.0f0 + wsbwe_exp(e))
 end
 
@@ -558,6 +559,7 @@ const WSBWE_IBIOMP_KT = Int[1,2,3,4,5,6,7,8,9,10,11]                         # b
 
 # Per-variant host/biomass dispatch (mirrors the insect-model `mpb_idxlp`/`dfb_idfspc`
 # per-variant dispatch). A variant is WSBWE-host-supported iff it returns non-nothing.
+_wsbwe_hosts(v, f::Symbol)::Union{Nothing,Vector{Int}} = (h = insect_hosts(v); h === nothing || isempty(h.ibwspm) ? nothing : getfield(h, f))
 wsbwe_ibwspm_for(v) = v isa EasternMontana    ? WSBWE_IBWSPM_EM :
                       v isa Teton             ? WSBWE_IBWSPM_TT :
                       v isa BlueMountains      ? WSBWE_IBWSPM_BM :
@@ -565,7 +567,7 @@ wsbwe_ibwspm_for(v) = v isa EasternMontana    ? WSBWE_IBWSPM_EM :
                       v isa EastCascades       ? WSBWE_IBWSPM_EC :
                       v isa BritishColumbia    ? WSBWE_IBWSPM_BC :
                       v isa Kootenai           ? WSBWE_IBWSPM_KT :
-                      v isa SouthCentralOregon ? WSBWE_IBWSPM_SO : nothing
+                      v isa SouthCentralOregon ? WSBWE_IBWSPM_SO : _wsbwe_hosts(v, :ibwspm)
 wsbwe_ibiomp_for(v) = v isa EasternMontana    ? WSBWE_IBIOMP_EM :
                       v isa Teton             ? WSBWE_IBIOMP_TT :
                       v isa BlueMountains      ? WSBWE_IBIOMP_BM :
@@ -573,7 +575,7 @@ wsbwe_ibiomp_for(v) = v isa EasternMontana    ? WSBWE_IBIOMP_EM :
                       v isa EastCascades       ? WSBWE_IBIOMP_EC :
                       v isa BritishColumbia    ? WSBWE_IBIOMP_BC :
                       v isa Kootenai           ? WSBWE_IBIOMP_KT :
-                      v isa SouthCentralOregon ? WSBWE_IBIOMP_SO : nothing
+                      v isa SouthCentralOregon ? WSBWE_IBIOMP_SO : _wsbwe_hosts(v, :ibiomp)
 const WSBWE_BINT2  = Float32[2.666072,1.756537,2.705866,3.115084,2.654572,3.059351,2.622505,3.300852,3.060169,2.452492,2.622505]
 const WSBWE_BINT12 = Float32[-1.94951,-4.73762,-2.05828,-2.43200,-4.17456,-2.24876,-3.13488,-2.93508,-1.60998,-2.74410,-2.63387]
 const WSBWE_BCL12  = Float32[1.22023,1.98479,1.25837,1.60270,2.00749,1.37600,1.62368,1.96125,1.32649,1.58171,1.35092]

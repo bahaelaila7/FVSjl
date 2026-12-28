@@ -2,9 +2,10 @@
 #
 # test/fixtures/kwcov_ext/<v>/<v>_<case>.{key,tre|stands.db,live.sum,<Table>.csv,tables}: the canonical stand with ONE extension keyword block
 # (MPB DFTM WSBW COVER BRUST MISTOE DFB RDIN BGCIN ECON CLIMATE ORGANON, + FERTILIZ), opener alone / with an unknown sub-keyword + END. The eastern
-# builds link the ex*.f stubs (FVS11 for MPB DFTM COVER BRUST MISTOE DFB RDIN CLIMATE; ON also FERTILIZ and ECON; WSBW is the silent exbudl.f stub), so the
+# builds link the ex*.f stubs (FVS11 for MPB DFTM COVER MISTOE DFB RDIN CLIMATE; ON also FERTILIZ and ECON; WSBW is the silent exbudl.f stub), so the
 # run must equal the no-extension run and the FVS_Error rows (FVS11 / FVS01 per record) must match live. Goldens: test/harness/kwcov_ext/make_cases.jl
-# (PROVENANCE.toml). Every .sum field and every DBS cell, no tolerance.   KWEXT_ONLY=regex(stem)   restrict the run.
+# (PROVENANCE.toml).
+# BRUST, and WSBW in LS, NE and ON, run in FVSjl: there the goldens come from FVS with these models linked (test/fixtures/insects_repaired). Every .sum field and every DBS cell, no tolerance.   KWEXT_ONLY=regex(stem)   restrict the run.
 using Test, FVSjl
 include(joinpath(@__DIR__, "..", "harness", "kwcov_ffe", "runner.jl"))
 

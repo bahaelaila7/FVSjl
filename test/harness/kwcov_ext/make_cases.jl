@@ -16,6 +16,9 @@ const KWCOV = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "kwcov"))
 const SRCDB = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "tiered", "on", "stands.db"))
 const ORACLE = Dict(v => "/workspace/.$(v)work/tiered/FVS$(v)_tiered" for v in ("cs", "ls", "ne"))
 ORACLE["on"] = "/workspace/.onwork/tiered/FVSon_tiered"
+# A model that FVSjl runs in the variant although live has a stub: FVS linked with the insect and rust models (test/fixtures/insects_repaired/build_reference.sh)
+const LINKED = "/workspace/.fvsup/tmp/ins1228/ref/bin"
+oracle(v, name) = startswith(name, "brust") || (startswith(name, "wsbw") && v != "cs") ? "$LINKED/FVS$(v)_S" : ORACLE[v]
 const ONSTAND = "21769405010661"
 
 const HEAD = Dict(
@@ -76,7 +79,7 @@ function main()
             write(joinpath(work, stem * ".key"), casekey(v, ONSTAND, name, body))
             v == "on" ? cp(SRCDB, joinpath(work, "stands.db")) : cp(joinpath(KWCOV, "$(v)_simfire.tre"), joinpath(work, stem * ".tre"))
             try
-                run(pipeline(Cmd(`$(ORACLE[v]) --keywordfile=$(joinpath(work, stem * ".key"))`; dir = work, ignorestatus = true),
+                run(pipeline(Cmd(`$(oracle(v, name)) --keywordfile=$(joinpath(work, stem * ".key"))`; dir = work, ignorestatus = true),
                              stdout = devnull, stderr = devnull))
             catch e
                 @warn "oracle failed" stem e
@@ -99,7 +102,7 @@ function main()
             rm(work; recursive = true, force = true)
         end
     end
-    open(joinpath(ROOT, "PROVENANCE.toml"), "w") do io
+    only === nothing && open(joinpath(ROOT, "PROVENANCE.toml"), "w") do io
         println(io, "# kwcov_ext goldens — LIVE oracles: stock-flag private rebuilds (ORACLE_SOURCE_AUDIT §9)")
         println(io, "date = \"", string(Base.Libc.strftime("%Y-%m-%d", time())), "\"")
         for v in ("cs", "ls", "ne", "on")

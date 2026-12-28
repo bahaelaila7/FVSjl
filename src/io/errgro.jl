@@ -43,29 +43,21 @@ ext_stub_keywords(::BritishColumbia) = ("COVER", "ECON", "FERTILIZ")
 ext_stub_keywords(::Union{CentralCalifornia,OregonCoast,Olympic}) = ("RDIN",)
 ext_stub_keywords(::AbstractVariant) = ()
 
-# Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs the models in the variants FVS last linked them in
-# (`linked_insects`), DFTM, POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW) with the repairs of docs/patches/insects_*.patch, and follows live's rejection (FVS11,
-# block unread) elsewhere and for BMIN (Westwide Pine Beetle), which needs the landscape module and whose stub (exbm.f) stops live.
-# docs/FVS_SOURCE_BUGS.md "Insect models".
-# In a landscape run BMIN is read in a variant that had a program with the beetle, and DFTM is rejected: every program of 2014 linked its stub.
-disabled_insect_keywords(s) = s.control.insects_all ? () : s.control.ev_x.ppe === nothing ? ("BMIN",) :
-    wwpb_ppe_linked(s.variant) ? ("DFTM",) : ("DFTM", "BMIN")
+# Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs a model in every variant that has a tree of one of its host
+# species (`linked_insects`). The host tables are FVS's own where the last program of the variant, or its source, had them; the others are
+# in data/insect_hosts.csv (engine/insect_hosts.jl). DFTM, POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW) run with the repairs of docs/patches/insects_*.patch.
+# Elsewhere live's rejection stands: FVS11, and the block is not read. BMIN (Westwide Pine Beetle) runs in a landscape, and in an ordinary run
+# as a landscape of one stand (engine/wwpb_one.jl), in the variants with a host of the beetle. docs/FVS_SOURCE_BUGS.md "Insect models".
+disabled_insect_keywords(s) = (s.control.insects_all || wwpb_ppe_linked(s.variant)) ? () : ("BMIN",)
 
-# The insect and rust models by variant, from the last programs that had them: the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC
-# the 2012 FVSbcc list. Two more have their data in the source but were never linked: DFB in CR (dfblkdcr.f), and in KT all but MPB, from the files
-# without a variant in their name (dfblkd.f, tminit.f, bwebk.f, bwebms.f, brblkd.f). Those are written for NI, whose 11 species KT has, and FVSkt
-# was linked with NI's mpblkd.f. The other variants have no host-species map in FVS.
-linked_insects(::Union{BlueMountains,EastCascades,Teton}) = ("DFB", "MPB", "WSBW", "DFTM")
-linked_insects(::CentralIdaho)       = ("DFB", "MPB", "WSBW")
-linked_insects(::InlandEmpire)       = ("DFB", "MPB", "BRUST", "DFTM")
-linked_insects(::Utah)               = ("DFB", "MPB", "DFTM")
-linked_insects(::PacificNorthwest)   = ("DFB",)
-linked_insects(::CentralRockies)     = ("DFB", "MPB", "BRUST")
-linked_insects(::EasternMontana)     = ("MPB", "WSBW", "DFTM")
-linked_insects(::Kootenai)           = ("DFB", "MPB", "WSBW", "BRUST", "DFTM")
-linked_insects(::SouthCentralOregon) = ("MPB", "WSBW", "BRUST", "DFTM")
-linked_insects(::BritishColumbia)    = ("DFB", "WSBW")
-linked_insects(::AbstractVariant)    = ()
+# The models of each variant. FVS had them in the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC in the 2012 FVSbcc list; DFB in CR
+# (dfblkdcr.f) and all but MPB in KT (dfblkd.f, tminit.f, bwebk.f, bwebms.f, brblkd.f, written for NI, whose 11 species KT has) were in the source
+# but never linked. A model is left out only where the variant has no tree of its host species; the reason stands behind each line.
+linked_insects(::Klamath)                          = ("DFB", "WSBW", "BRUST", "DFTM")          # no lodgepole pine
+linked_insects(::SoutheastAlaska)                  = ("MPB", "WSBW", "DFTM")                   # no Douglas-fir, no white pine
+linked_insects(::Union{LakeStates,Northeast,Ontario}) = ("WSBW", "BRUST")                      # white spruce, eastern white pine
+linked_insects(::Union{CentralStates,Southern})    = ("BRUST",)                                # eastern white pine
+linked_insects(::AbstractVariant)                  = ("DFB", "MPB", "WSBW", "BRUST", "DFTM")
 unlinked_insect(s, kw) = kw in ("DFB", "MPB", "BRUST", "WSBW", "DFTM") && !s.control.insects_all && !(kw in linked_insects(s.variant))
 
 """

@@ -3,10 +3,9 @@
 # searches of R1_EQN … R10_EQN). Extracted from the DATA statements over the searched index ranges (R5's search stops at
 # 107 of 108, so 632TRFW211 is not accepted; R7's stops at 44 of 45, so B00BEHW263 is not).
 # =============================================================================
-# voleqdef.f also lists 100JB2W019, for which R1TAP has no coefficients (SP stays unset, r1tap.f:166-178): not a number here
-# (docs/patches/livecrash_nvel_jb2_dib_unset.patch).
+# 100JB2W019 is in voleqdef.f's list too, but stock's R1TAP has no coefficients for it: nvel_r1tap.jl `_R1OTH`.
 const _VOLEQ_R1 = Set{String}((
-     "100FW2W202", "100JB2W017", "100JB2W073", "100JB2W108", "100JB2W122", "100JB2W202", "101DVEW017",
+     "100FW2W202", "100JB2W017", "100JB2W019", "100JB2W073", "100JB2W108", "100JB2W122", "100JB2W202", "101DVEW017",
      "101DVEW019", "101DVEW060", "101DVEW073", "101DVEW090", "101DVEW108", "101DVEW119", "101DVEW122", "101DVEW202",
      "101DVEW240", "101DVEW260", "101DVEW375", "101DVEW740", "101DVEW999", "102DVEW017", "102DVEW019", "102DVEW060",
      "102DVEW070", "102DVEW073", "102DVEW090", "102DVEW101", "102DVEW106", "102DVEW108", "102DVEW119", "102DVEW122",

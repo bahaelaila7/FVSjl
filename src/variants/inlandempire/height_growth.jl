@@ -54,7 +54,8 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
         d = t.dbh[i]; hti = t.height[i]
-        (d <= 0.0f0 || hti <= 0.0f0) && continue
+        # a height of 0 or less only stops ALOG(HTI); yew sprouts have one where CRATET made their site index negative (docs/FVS_SOURCE_BUGS.md)
+        (d <= 0.0f0 || (hti <= 0.0f0 && (sp <= 12 || sp == 14 || sp == 23))) && continue
         dg = t.diam_growth[i]
         # HTCON(sp): NI = HGHCH+HGSC(sp), special = 0; +ln(HCOR2) when LHCOR2 (small-tree calib).
         htcon_ni = hghch + IE_HGSC[sp]

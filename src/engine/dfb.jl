@@ -402,15 +402,16 @@ end
     dfb_idfspc(variant) -> Int
 
 The FVS species index of Douglas-fir for a DFB-linked variant (dfblkd<v>.f `IDFSPC`): 3 for
-BC/BM/CI/CR/EC/IE/KT/TT/UT, 16 for PN. `0` (no DF species / DFB not linked) for every other variant,
-which keeps the DFB seam inert there.
+BC/BM/CI/CR/EC/IE/KT/TT/UT, 16 for PN; for the variants FVS has no file for, data/insect_hosts.csv. `0` (no Douglas-fir) keeps
+the DFB seam inert.
 """
 function dfb_idfspc(variant)::Int
     (variant isa BritishColumbia || variant isa BlueMountains || variant isa CentralIdaho ||
      variant isa CentralRockies || variant isa EastCascades || variant isa InlandEmpire || variant isa Kootenai ||
      variant isa Teton || variant isa Utah) && return 3
     variant isa PacificNorthwest && return 16
-    return 0
+    h = insect_hosts(variant)
+    return h === nothing ? 0 : h.idfspc
 end
 
 # -----------------------------------------------------------------------------
@@ -444,7 +445,7 @@ const _DFB_IFVSSP_UT = Int[22,23,3,13,20,19,7,8,9,10,33,26,18,33,26,26,33,24,24,
 """
     dfb_ifvssp(variant) -> Vector{Int} | nothing
 
-The FVS-species → DFB-species (WINSUC) crosswalk for a DFB-linked variant (dfblkd<v>.f `IFVSSP`).
+The FVS-species → DFB-species (WINSUC) crosswalk (dfblkd<v>.f `IFVSSP`, or data/insect_hosts.csv).
 `nothing` for a variant without one.
 """
 function dfb_ifvssp(variant)
@@ -458,7 +459,8 @@ function dfb_ifvssp(variant)
     variant isa EastCascades     && return _DFB_IFVSSP_EC
     variant isa Teton            && return _DFB_IFVSSP_TT
     variant isa Utah             && return _DFB_IFVSSP_UT
-    return nothing
+    h = insect_hosts(variant)
+    return h === nothing || isempty(h.dfb) ? nothing : h.dfb
 end
 
 # -----------------------------------------------------------------------------

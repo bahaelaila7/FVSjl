@@ -361,7 +361,7 @@ function organon_prepare_swo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0:
     # MEASURED live FVSoc_up, oct01 trees + 2 blank-height DF, forest 610: age 6 ⇒ ORGANON leaves the DF heights to
     # the FVS dub and all calibration ratios at 1.00 (TCuFt 1990 6500); age 60 ⇒ ORGANON dub + HT/DBH 0.79 (6295).
     # CKSP_EDIT (TERROR 1) is inert here: SPECIES = ORGSPC(ISP), always an SWO species.
-    berr = ntrees < 1 || ntrees > 2000 || npts <= 0 ||                          # SERROR 1, 3
+    berr = ntrees < 1 || ntrees > MAXTRE || npts <= 0 ||                        # SERROR 1, 3 (2000 in FVS, whose ORGANON arrays end there: docs/FVS_SOURCE_BUGS.md)
            (si_1 <= 0f0 && si_2 <= 0f0) ||                                       # SERROR 4
            (even && bhage <= 0) || (!even && bhage > 0) ||                       # SERROR 6, 7
            (even && (stage - bhage) <= 1) ||                                     # SERROR 8

@@ -225,14 +225,15 @@ def st(v,B=('FMIN','ESTAB','RDIN','MISTOE','ECON','CLIMATE','COVER')):
 # the fire potential model of the Canadian versions
 def cf(v): w(v,'cf1',['FMIN','USECFIM',c('USECFIM',.2,300,400,'',5000,.003,2),'CFIMCALC',c('CFIMCALC',.5,100,3),c('CFIMCALC','',200),'POTFIRE',c('USECFIM',.1,-5),'END'])
 
-# the insect and rust blocks in a variant that never linked them
-def un(v):
-    L=['DFB','MANSTART',c('MANSCHED',2005),'END','MPB','MPBSTART','END','WSBW',c('DEFOL',2005),'END','BRUST','DEVFACT','END']
+# the insect and rust blocks: in WC, whose hosts FVSjl knows from data/insect_hosts.csv, and in variants without a host tree
+UN={'DFB':['MANSTART',c('MANSCHED',2005)],'MPB':['MPBSTART'],'WSBW':[c('DEFOL',2005)],'BRUST':['DEVFACT']}
+def un(v,B):
+    L=[x for b in B for x in [b]+UN[b]+['END']]
     open(f'k/{v}_un1.key','w').write('\n'.join(HD()[:5]+L+['PROCESS','STOP'])+'\n')
 
 for f,V in ((fm,'ie bc on'),(rd,'ie bc'),(es,'ie sn bc on'),(cv,'ie'),(dm,'ie bc'),(cl,'ie bc'),(ec,'ie'),(br,'ie so'),(ins,'ie em'),(org,'oc'),(st,'ie bc'),(cf,'bc on')):
     for v in V.split(): f(v)
-st('sn',('FMIN','ESTAB','ECON')); GRP=''; un('wc')
+st('sn',('FMIN','ESTAB','ECON')); GRP=''; un('wc',('DFB','MPB','WSBW','BRUST')); un('sn',('DFB','MPB','WSBW')); un('ak',('DFB','BRUST'))
 # stock FVS stops on these (a FORMAT without its comma, a division by zero, RDIN's endless loop at the end of the file), reads the clock, or takes no other path than another variant's
 for f in 'ie_strdin bc_strdin bc_cl6 ie_ec7 ie_fm5 bc_fm5 on_fm5 ie_bw1 ie_bw2 ie_bw3 em_bw2 em_df1 em_mp1 em_mp2 bc_es6 on_es6 sn_es6 on_cf1 so_br2 so_br3'.split():
     os.remove(f'k/{f}.key')
