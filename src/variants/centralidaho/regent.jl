@@ -108,7 +108,8 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
                      atba::Float32 = -1f0, atccf::Float32 = -1f0, atavh::Float32 = -1f0)
     p, t, c, dens, ctl = s.plot, s.trees, s.calib, s.density, s.control
     sd = s.coef.species
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT")
+    n == 0 && (tr && (ci_rg_head!(s, trunc(Int, fint), lestb, nstart + 1, p.at_ba, p.at_ccf, p.at_avg_ht, p.basal_area, p.relative_density), rpt(s, _RG_9995, dbg_icyc(s))); return s)
     lestb && nstart >= n && return s
     cw = lestb ? nothing : clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # CLGMULT WK4 (ci/regent.f:709/947); nothing ⇒ 1
     # Under LESTB (ESGENT) WK4 is the establishment HTIMLT (estb/estab.f:1061 HTIMLT(…)=…/(GENTIM+1E-4) — the WK4 array
@@ -142,10 +143,12 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
     pccf_of(i) = (pt = Int(t.plot_id[i]); pv = isempty(pccf_in) ? dens.point_ccf : pccf_in;
                   (1 <= pt <= length(pv)) ? pv[pt] : 0f0)
     # ---- BANEXT/RDNEXT large-tree projection (:262-289), storage order DO 6 I=1,ITRN ----
-    banext = fill(ba, max(nper, 1)); rdnext = fill(relden, max(nper, 1))
+    banext = fill(ba, max(nper, 2) + 1); rdnext = fill(relden, max(nper, 2) + 1)
+    @inbounds for j in (nper + 1):length(banext); banext[j] = 0f0; rdnext[j] = 0f0; end    # only the trace reads these
     temba = (lestb && atba > 0f0) ? atba : ba                 # :317-321 TEMBA=ATBA (≤0 ⇒ BA), TEMCCF=ATCCF, TEMAHT=ATAVH
     temccf = (lestb && atccf > 0f0) ? atccf : relden
     temaht = atavh_e
+    tr && ci_rg_head!(s, trunc(Int, fint), lestb, nstart + 1, lestb ? temba : p.at_ba, lestb ? temccf : p.at_ccf, temaht, ba, relden)
     if lestb                                                  # :392-404 label 8: interpolate from old/new density
         bayr = lskiph ? 0f0 : (ba - temba) / Float32(itot)    # ITOT = the remainder the DO 2 loop left (= KPER(NPER))
         ccfyr = lskiph ? 0f0 : (relden - temccf) / Float32(itot)
@@ -154,7 +157,9 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
             rdnext[j] = temccf + Float32(nyr) * ccfyr; banext[j] = temba + Float32(nyr) * bayr
             nyr += kper[j]
         end
+        tr && rptl(s, "AFTER 10 NPER,RDNEXT1-2, BANEXT1-2= ", nper, rdnext[1], rdnext[2], banext[1], banext[2])
     elseif nper > 1
+        tr && rptl(s, "NPER,BA,RELDEN= ", nper, ba, relden)
         @inbounds for i in 1:n
             d1 = t.dbh[i]; d1 < 3.0f0 && continue
             is = Int(t.species[i]); pr = t.tpa[i]; pr <= 0f0 && continue
@@ -169,6 +174,9 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
                 banext[j] += Float32(k) * bi * pn
             end
         end
+        tr && rptl(s, "AFTER 6 NPER,RDNEXT1-2, BANEXT1-2= ", nper, rdnext[1], rdnext[2], banext[1], banext[2])
+    elseif tr
+        rptl(s, "NPER,BA,RELDEN= ", nper, ba, relden)
     end
     pccfv = isempty(pccf_in) ? dens.point_ccf : pccf_in
     ptbav = isempty(ptba_in) ? dens.point_ba : ptba_in
@@ -182,6 +190,7 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
             cri0 > 0.90f0 && (cri0 = 0.90f0); cri0 < 0.20f0 && (cri0 = 0.20f0)
             icr0 = trunc(Int32, cri0 * 100f0 + 0.5f0)
             t.crown_pct[i] = icr0
+            tr && rptl(s, "DUB CROWN ESTAB TREES I,PCCF,RAN,CRI,I   CR= ", i, (1 <= pt <= length(pccfv)) ? pccfv[pt] : 0f0, ran, cri0, Int(icr0))
         end
     end
     wk3 = Float32[t.height[i] for i in 1:n]
@@ -190,20 +199,26 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
     xd = ah * (rr / 100.0f0); xd > 300.0f0 && (xd = 300.0f0)   # :446 X=AH·(R/100)
     pctred = CI_RG_AB[1] + xd*(CI_RG_AB[2] + xd*(CI_RG_AB[3] + xd*(CI_RG_AB[4] + xd*(CI_RG_AB[5] + xd*CI_RG_AB[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && tt_rg_pctred!(s, ah, rr, xd, pctred)
     # IND1: the cycling call walks the lineage IND1; ESGENT calls SPESRT first (esgent.f:44) ⇒ species-major, record order
     ind1 = lestb ? sort(collect(1:n); by = i -> (Int(t.species[i]), i)) : species_major_order(s)
+    bark9 = 0f0                                                       # BARK, which the trace line 9986 prints as the tree before left it
     # ---- DO 17 J=1,NPER ----
     ky = 0
     @inbounds for j in 1:nper
         ky += kper[j]
         baj = banext[j]; rdj = rdnext[j]
         ppccf = relden > 0f0 ? 1.0f0 + (rdj - relden) / relden : 0f0
+        tr && rptl(s, "J,KY,BAJ,RDJ,RELDEN,PPCCF= ", j, ky, baj, rdj, relden, ppccf)
+        tsp = 0
         for i in ind1
             sp = Int(t.species[i]); (1 <= sp <= 19) || continue
+            tr && tsp != sp && (tsp = sp; ci_rg_species!(s, sp, j, ntyr, kper[j], lskiph))
             ttvar = _ci_ttvar(sp); utvar = _ci_ut_species(sp); civar = !(ttvar || utvar)
             ((civar || utvar) && j > 1) && continue                  # :528
             (ttvar && lskiph) && continue                             # :527
             d = t.dbh[i]; h = t.height[i]
+            tr && rptl(s, "ISPC,I,D,XMX,LESTB,ITRNIN= ", sp, i, d, CI_RG_XMAX[sp], lestb, nstart + 1)
             d >= CI_RG_XMAX[sp] && continue
             (lestb && i <= nstart) && continue                        # :591 IF(LESTB.AND.I.LT.ITRNIN)
             pr = t.tpa[i]; pr <= 0f0 && continue
@@ -252,6 +267,12 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
             h2 = civar ? h1 + htgrl * scale * xrhgro * con + nbx :
                  ttvar ? h1 + htgrl * scale * xrhgro * con * wk4(i) : h1 + htgrl * scale * xrhgro
             wk3[i] = h2
+            if tr
+                bark9 = ci_bratio(sd, sp, d); rptl(s, "I,D1,H1= ", i, d1, h1)
+                ci_rg_htg!(s, i, sp, d, h, cri, tpccf, con, pctred, htgrl, lestb)
+                utvar && rptl(s, "H2,H1,HTGRL,SCALE,XRHGRO= ", h2, h1, htgrl, scale, xrhgro)
+                tt_rg_h2!(s, i, h1, htgrl, h2, kper[j], xrhgro, con, wk4(i))
+            end
             # UPDATE DENSITY FOR NEXT SUBCYCLE (:717-781)
             local d2::Float32
             upd = true
@@ -262,10 +283,12 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
                 d2 = 0.000231f0*hless4*cri - 0.00005f0*hless4*rd + 0.001711f0*cri + 0.17023f0*hless4 + 0.3f0
                 d2 *= xrdgro; d2 < CI_RG_DIAM[sp] && (d2 = CI_RG_DIAM[sp])
                 wk5[i] = d2
+                tr && rptl(s, "TT SECTION, I,ISPC,CRI,PCCF,H2,D2,", "XRDGRO= ", i, sp, cri, rd, h2, d2, xrdgro)
                 (j >= nper || d >= 3.0f0 || h2 <= 4.5f0) && (upd = false)
             elseif sp == 13
                 rd = pccf_of(i)
                 d2 = -0.41227f0 + 0.16944f0*h2 + 0.003191f0*cri - 0.00220f0*rd
+                tr && rptl(s, "I,H2,CRI,RD,D2= ", i, h2, cri, rd, d2)
             else
                 d2 = d; wk5[i] = d2
                 if (sp == 17 || sp == 19) && d >= _ci_bkpt(sp)
@@ -273,16 +296,23 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
                 elseif h2 <= 4.5f0
                     d2 = d + 0.001f0 * h2; wk5[i] = d2
                 end
+                tr && upd && rptl(s, "I,D,D2,H2,SITEAR= ", i, d, d2, h2, p.sp_site_index[sp])
             end
-            if upd && j < nper
+            if upd && (j < nper || tr)
                 c1 = ci_tree_ccf(sp, d1) * pr; c2 = ci_tree_ccf(sp, d2) * pr
                 f = fpowi(0.985f0, ky)
                 rdnext[j+1] += Float32(ky) * (c2 - c1) / 10.0f0 * f
                 banext[j+1] += (CI_RG_BACON * (d2 * d2 - d1 * d1)) * pr * f
             end
+            if tr
+                upd && rpt(s, _RG_8997, i, d2, banext[j+1], rdnext[j+1])
+                rpt(s, _CI_8999, j, kper[j], sp, i, h1, h2, rdj, baj * (100f0 - t.crown_ratio[i]) * 0.0001f0, baj, t.crown_ratio[i])
+            end
         end
+        tr && rptl(s, "AFTER 16 CIVAR,TTVAR,UTVAR= ", _ci_rg_kinds(tsp)...)
     end
     # ---- DO 30 ISPC / DO 25 I3 (+ L-loop over the tripled records) ----
+    tr && rptl(s, "ENTERING DO 30 LOOP"); tsp = 0
     @inbounds for i in ind1
         sp = Int(t.species[i]); (1 <= sp <= 19) || continue
         ttvar = _ci_ttvar(sp); utvar = _ci_ut_species(sp); civar = !(ttvar || utvar)
@@ -292,6 +322,13 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
         xmx = CI_RG_XMAX[sp]; xmn = CI_RG_XMIN[sp]
         dgmx = ttvar ? fint * CI_RG_DGMAX[sp] : CI_RG_DGMAX[sp] * scale
         d = t.dbh[i]
+        if tr
+            if tsp != sp
+                tsp = sp; rptl(s, "ENTERING DO 25 LOOP- ", "ISPC,CIVAR,TTVAR,UTVAR,XRDGRO,XMX,XMN,DGMX=", sp, civar, ttvar, utvar, xrdgro, xmx, xmn, dgmx)
+                rptl(s, "LSKIPH,YR,NTYR,REGYR,SCALE,SCALE2= ", lskiph, yr, ntyr, regyr, scale, scale2)
+            end
+            rptl(s, "I,D= ", i, d)
+        end
         cri = Float32(t.crown_pct[i])
         iicr = ((Int(t.crown_pct[i]) - 1) ÷ 10) + 1; iicr > 9 && (iicr = 9)
         rcr = Float32(iicr)
@@ -301,6 +338,7 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
         h = t.height[i]; hkw = wk3[i]
         dk5 = wk5[i]
         htgr1 = hkw - h
+        tr && rptl(s, "I,H,HK,HTGR1,DK= ", i, h, hkw, htgr1, dk5)
         (ttvar && d < CI_RG_DIAM[sp]) && (d = CI_RG_DIAM[sp])
         if ttvar && lskiph                                            # :887-905 LSKIPH TTVAR: DBH from SMDGF at H
             if h >= 4.5f0
@@ -316,7 +354,7 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
         large_htg = lestb ? 0f0 : t.ht_growth[i]
         nrec = (!lestb && stash !== nothing && !ttvar) ? 3 : 1        # :1276 no tripling under LESTB
         for l in 0:(nrec - 1)
-            htgr = htgr1
+            htgr = htgr1; kk = l == 0 ? i : n + 2i - 2 + l
             if (civar || utvar) && lskiph                             # :883-885 LSKIPH: HTG(K)=0, straight to the DBH
                 htgr = 0f0
             elseif !ttvar
@@ -328,14 +366,16 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
                 else                                                  # 13,14,15
                     htgr = htgr1 + zz * 0.1f0 * (Float32(ntyr) / 10.0f0)
                 end
+                tr && ci_rg_ran!(s, i, kk, sp, htgr1, zz, scale, htgr, ntyr, wk4(i))
             end
             local htg::Float32
             if (civar || utvar) && lskiph
                 htg = 0f0
             else
-                htgr < 0.1f0 && (htgr = 0.1f0)                        # Dixon 3/4/09
+                htgr < 0.1f0 && (htgr = 0.1f0; tr && rptl(s, "CI/CR/UT RESETTING HTGR ", "TO 0.1 FOOT"))   # Dixon 3/4/09
                 xwt = (d <= xmn || lestb) ? 0.0f0 : (d - xmn) / (xmx - xmn)   # :971 XWT=0 under LESTB
                 lh = l == 0 ? large_htg : (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : large_htg)
+                tr && rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", kk, htgr, lh, xwt)
                 htg = htgr * (1.0f0 - xwt) + xwt * lh
                 capH = ctl.sp_size_cap[sp, 4]
                 if h + htg > capH
@@ -384,6 +424,10 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
                         else
                             dgK = 0.0f0
                         end
+                    end
+                    if tr
+                        ci_rg_dbh!(s, i, kk, sp, d, h, hk, htg, dk, dkk, ttvar ? pccf_of(i) : 0f0, bark9, xrdgro, dgmx, scale2, lestb, _rg_icr(s, i, kk), rcr)
+                        ttvar && hk >= 4.5f0 && (bark9 = ci_bratio(sd, sp, d)); lestb || (bark9 = ci_bratio(sd, sp, dbhK))
                     end
                     if lestb                                          # :1152-1166 LESTB DBH assignment
                         if sp == 15
@@ -440,6 +484,7 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
                 end
                 dgK = dg_bound(nothing, nothing, sp, dbhK, dgK, ctl.sp_size_cap)   # DGBND
             end
+            tr && rpt(s, _RG_9000, i, kk, sp, h, htg, h + htg, dbhK, below ? dgK : l == 0 ? t.diam_growth[i] : l == 1 ? stash.dgU[i] : stash.dgL[i])
             if l == 0
                 t.ht_growth[i] = htg
                 if below
@@ -531,6 +576,11 @@ the cratet.f:262 backdating DENSE's (crown_init_lstart_dead_inclusive! snapshot)
 function ci_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT")
+    if tr
+        q = c.cratet_relden > 0f0; b9 = q ? c.cratet_ba : p.basal_area; r9 = q ? c.cratet_relden : p.relative_density
+        rpt(s, _RG_9980, dbg_icyc(s)); rptl(s, "TEMBA,TEMCCF,TEMAHT,BA,RELDEN= ", b9, r9, 0f0, b9, r9)
+    end
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s           # regent.f:1312 IF(IFINTH.EQ.0) GOTO 100
     ctl = s.control; sd = s.coef.species
@@ -570,6 +620,7 @@ function ci_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     x = avh * (relden / 100f0); x > 300f0 && (x = 300f0)
     pctred = CI_RG_AB[1] + x*(CI_RG_AB[2] + x*(CI_RG_AB[3] + x*(CI_RG_AB[4] + x*(CI_RG_AB[5] + x*CI_RG_AB[6]))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9989, avh, relden, x, pctred)
     ihtg = ctl.growth_ihtg
     slo_a = sd[:site_lo]; shi_a = sd[:site_hi]            # SITERANGE(2,ISPC,SLO,SHI)
     @inbounds for sp in 1:19
@@ -619,6 +670,7 @@ function ci_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                         edh = htg1 + t.zrand[i] * stddev
                         edh <= 0.1f0 && (edh = 0.1f0; t.zrand[i] = -999f0)
                     end
+                    tr && rptl(s, " SMHTGF-I,ISPC,HTGRTH,D=", i, sp, edh, saved_dbh[i])
                     hk += edh
                 else                                               # UTVAR
                     si = p.sp_site_index[sp]
@@ -639,6 +691,7 @@ function ci_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                         edh = pothtg * pctred * vigor * rhcon[sp]
                     end
                     edh *= 0.5f0
+                    tr && (rpt(s, _RW_9981, si, relsi, relsi * 100f0, sp, j, pothtg); rpt(s, _RW_9990, xv, vigor, edh))
                 end
             end
             dropped && continue
@@ -646,7 +699,9 @@ function ci_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             ttvar && (edh = (hk - h) * rhcon[sp])
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
+            tr && rpt(s, _RG_9001, _nplt(s), i, sp, h, saved_dbh[i], Int(t.crown_pct[i]), t.crown_ratio[i], temccf, rhcon[sp], edh, hg * scale3)
         end
+        tr && rpt(s, _RG_9010, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx

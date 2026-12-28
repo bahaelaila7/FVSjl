@@ -635,6 +635,7 @@ end
 _rg_9995(v) = !(v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa Teton || v isa Klamath || v isa BritishColumbia || v isa Ontario)
 function rg_lstart_end!(s)
     (_rg_9995(s.variant) && dbg(s, "REGENT")) || return
+    s.variant isa CentralIdaho && s.trees.n == 0 && return                 # ci/regent.f:1311 returns before label 91
     rpt(s, _RG_9995, dbg_icyc(s))
     (s.variant isa OregonCoast || s.variant isa Olympic) && (oc_rg_start!(s); oc_rg_list!(s, s.calib.op_iorg, true))
 end
@@ -1328,6 +1329,73 @@ function tt_rg_cu!(s, i, k, sp, civar::Bool, d, h, hk, htg, bark, xrdgro, dgmx, 
         dg = (dk - dkk) * bark * xrdgro
         (dk < 0f0 || dkk < 0f0) && (dg = htg * 0.2f0 * bark * xrdgro; dk = d + dg)
         rptl(s, "K,DK,DKK,DG= ", k, dk, dkk, dg)
+    end
+    return
+end
+
+# ci/regent.f
+const _CI_8999 = replace(_TT_8999, "', BAL='" => "', ZBAL='")
+_ci_rg_kinds(sp::Int) = (!(_ci_ttvar(sp) || _ci_ut_species(sp)), _ci_ttvar(sp), _ci_ut_species(sp))
+function ci_rg_head!(s, nf::Int, lestb::Bool, itrnin::Int, tba, tccf, tah, ba, relden)
+    n5 = nf - (lestb ? 5 : 0); rpt(s, _RG_9980, dbg_icyc(s))
+    rptl(s, "TEMBA,TEMCCF,TEMAHT,BA,RELDEN= ", tba <= 0f0 ? ba : tba, tccf <= 0f0 ? relden : tccf, tah, ba, relden)
+    rpt(s, _TT_8996, lestb, lestb && n5 <= 0, s.trees.n, itrnin, cld(n5, 5))
+end
+"The heading of a species in the loop over the sub-periods; CON of the last one stays for the lines of the second loop."
+function ci_rg_species!(s, sp::Int, j::Int, ntyr::Int, kp::Int, lskiph::Bool)
+    f = _ci_rg_kinds(sp); e = _mrep(s).e
+    rptl(s, "CIVAR,TTVAR,UTVAR,LSKIPH,SCALE,", "SCALE2= ", f..., lskiph, f[2] ? Float32(kp) / 5f0 : f[3] ? Float32(ntyr) / 10f0 : Float32(ntyr) / 5f0, lskiph ? 1f0 : 10f0 / Float32(ntyr))
+    (f[2] ? lskiph : j > 1) && return
+    rh = _rhcon(s, sp); hc = s.calib.htg_cor_small[sp]; e[:ci_con] = rh * fexp(hc); si, rel = _site_rel(s, sp)
+    rptl(s, "ISPC,RHCON,HCOR,CON,XMX,XMN= ", sp, rh, hc, e[:ci_con], CI_RG_XMAX[sp], CI_RG_XMIN[sp])
+    rpt(s, "('IN REGENT ISPC,SI,RELSI,X = ',I6,F7.2,F10.3,F10.4)", sp, si, rel, rel * 100f0)
+end
+"The lines of a record up to its increment HTGRL."
+function ci_rg_htg!(s, i, sp, d, h, cri, tpccf, con, pctred, htgrl, lestb::Bool)
+    f = _ci_rg_kinds(sp); sj = s.plot.sp_site_index[sp]; pot = ((sj / 5f0) * (sj * 1.5f0 - h) / (sj * 1.5f0)) * 0.83f0
+    f[1] && return rptl(s, "CI SECTION, I,HTGRL= ", i, htgrl)
+    f[2] && return (rptl(s, " SMHTGF-I,ISPC,HTGRTH,D=", i, sp, htgrl, d); rptl(s, "AFTER SMHTGF,I,HTGRL,CRI,TPCCF= ", i, htgrl, cri, tpccf))
+    rptl(s, "I,SJ,H,POTHTG= ", i, sj, h, pot)
+    if sp == 13
+        rptl(s, "IN HTGF, CALLING FINDAG I= ", i); dbg_findag(s, s.variant, i, sp, d, 0f0, h)
+        age = lestb ? s.trees.birth_age[i] : fpow(h * 2.54f0 * 12f0 / 26.9825f0, 1f0 / 1.1752f0)
+        a = 26.9825f0 * fpow(age, 1.1752f0); b = 26.9825f0 * fpow(age + 10f0, 1.1752f0); r = 0.5f0 * (1f0 + _site_rel(s, sp)[2])
+        return rptl(s, "I,HITE1,HITE2,RSIMOD,CON,HTGR,HTGRL= ", i, a, b, r, con, (b - a) / (2.54f0 * 12f0) * r * con, htgrl)
+    end
+    x = cri / 100f0; vigor = min(150f0 * fpow(x, 3f0) * fexp(-6f0 * x) + 0.3f0, 1f0); sp == 14 && (vigor = 1f0 - (1f0 - vigor) / 3f0)
+    rptl(s, "UT SECTION, I,POTHTG,PCTRED,", "VIGOR,CON,X,HTGRL= ", i, pot, pctred, vigor, con, x, htgrl)
+end
+function ci_rg_ran!(s, i, k, sp, h1, zz, scale, htgr, ntyr, wk4)
+    xrh = active_multiplier(s.control, :regh, sp, current_cycle_year(s))
+    _ci_ut_species(sp) || return rptl(s, "CI SECTION K,ZZRAN,XRHGRO,SCALE,", "CON,HTGR,HTGR1= ", k, zz, xrh, scale, get(_mrep(s).e, :ci_con, 0f0), htgr, h1)
+    rpt(s, _RW_9984, h1, zz, xrh, wk4)
+    sp == 13 && rptl(s, "I,HTGR,ZZRAN,NTYR,XRHGRO= ", i, htgr, zz, ntyr, xrh)
+    rptl(s, "UT SECTION K,ZZRAN,XRHGRO,", "HTGR= ", k, zz, xrh, htgr)
+end
+function ci_rg_dbh!(s, i, k, sp, d, h, hk, htg, dk, dkk, rd, bark9, xrdgro, dgmx, scale2, lestb::Bool, icrk, rcr)
+    c = s.calib; lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); f = _ci_rg_kinds(sp); sd = s.coef.species
+    if f[1]
+        rptl(s, "I,ISPC,H,HK,DK,DKK,XRDGRO= ", i, sp, h, hk, dk, dkk, xrdgro)
+    elseif f[2]
+        hk >= 4.5f0 || return
+        bark = ci_bratio(sd, sp, d); dg = (dk - dkk) * bark
+        rptl(s, "I,ISPC,HT,CRI,RD,DKK = ", i, sp, h, Float32(s.trees.crown_pct[i]), rd, dkk)
+        rptl(s, "K,D,DKK,DK,BARK,DDS,DG(K)= ", k, d, dkk, dk, bark, dg * (2f0 * bark * d + dg) * scale2, dg)
+    else
+        bark = ci_bratio(sd, sp, d)
+        if sp == 15
+            d0 = 3.1020f0 + 0.0210f0 * h; d0 < 0f0 && (d0 = d); d1 = 3.1020f0 + 0.0210f0 * hk; d1 < d0 && (d1 = d0 + 0.01f0)
+            rptl(s, "I,ISPC,DBH,H,HK,DK,DKK,CRCODE,", "= ", i, sp, s.trees.dbh[i], h, hk, d1, d0, Float32(icrk) / 10f0)
+            if !lh || ib == 1
+                rptl(s, "INV EQN DUBBING ISPC,H,HK,DK,", "DKK= ", sp, h, hk, dk, dkk); rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, lh, ib)
+            end
+            lestb && return
+            rptl(s, "BARK,XRDGRO= ", bark, xrdgro); return rw_hardwood!(s, k, d, dk, h < 4.5f0 ? d : dkk, htg, bark, xrdgro, dgmx, lh, ib)
+        end
+        sp == 14 || rpt(s, _RG_9986, ib == 1 ? CI_BLK_HT1[sp] : c.ht_dbh_aa[sp], CI_BLK_HT2[sp], sp, hk, bark9, xrdgro, dk, dkk)
+        lestb && return
+        dg = (dk - dkk) * bark * xrdgro; (dk < 0f0 || dkk < 0f0) && (dg = htg * 0.2f0 * bark * xrdgro; dk = d + dg)
+        rptl(s, "K,DK,DKK,DG= ", k, dk, dkk, min(dg, dgmx))
     end
     return
 end
