@@ -86,7 +86,7 @@ def lists(path):       # [(stand number, cycle, kind, tree numbers)]
     return [x for i, x in enumerate(o) if x[2] == 'T' or (i + 1 < len(o) and o[i + 1][:3] == x[:2] + ['T'])]
 if not sys.argv[2:] or 'land' in sys.argv[2:]:
     land = os.path.join(here, '..', 'ppe', 'land')
-    for n in ('m1', 'p3'):
+    for n in ('m1', 'p3', 'r6'):
         w = tempfile.mkdtemp()
         subprocess.run([sys.executable, land + '/run_reference.py', '/workspace/.fvsup/tmp/ppe1227/FVSppe', f'{here}/land_{n}.key', land + '/ecpp.tre', w],
                        env=dict(os.environ, PBIN=os.path.abspath(land + '/tools')), capture_output=True)
