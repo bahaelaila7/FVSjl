@@ -158,7 +158,7 @@ function dbg_vols!(s, wk5 = nothing)
                 m[:vol_btk] = 1f0                                          # BFVOL
             end
         else
-            m[:vol_ctk] = 1f0
+            dbg_min!(s, rec)
         end
         w = wk5 === nothing || !live ? 0f0 : wk5[i]
         im = clamp(Int(t.mort_code[i]), 1, 3)
@@ -198,6 +198,22 @@ function _dbg_cur7!(s)
     dbg_statics(s)[:obfcur7] = pctile_total(n, ind, Float32[t.bdft_vol[i] * t.tpa[i] for i in 1:n])
 end
 
+# MIN (canada/bc/min.f:98-156), which CFVOL of BC calls for a tree of 4.5 ft and more. Its headings say metric, its numbers are FVS's units.
+function dbg_min!(s, t::VolTree)
+    (t.h >= 4.5f0 && dbg(s, "MIN")) || return
+    c = s.control; sp = t.sp; age = Int(s.plot.stand_age); sh = c.sp_stump_ht[sp]; td = c.sp_top_diam[sp]
+    x = Float32(t.itrnc); x > 0f0 && (x = x / 100f0); x == 0f0 && (x = t.h)
+    rpt(s, "(' Entering MIN')"); rpt(s, "(' Parameters:')")
+    rpt(s, "(T8,'Input Species:',I10)", sp); rpt(s, "(T8,'Age:          ',I10)", age); rpt(s, "(T8,'FIZ:          ',I10)", 2)
+    rpt(s, "(T8,'DBH (cm):     ',F10.4)", t.d); rpt(s, "(T8,'Height (m):   ',F10.4)", t.h); rpt(s, "(T8,'Stump Ht (m): ',F10.4)", sh)
+    rpt(s, "(T8,'Top Diam (cm):',F10.4)", td); rpt(s, "(T8,'Trunc Ht (m): ',F10.4)", x)
+    im = sp == 7 && age <= 80 ? 1 : age > 120 || sp == 7 ? 2 : 1
+    rpt(s, "(' Calling LOG with:',/T5,'IS     = ',I10,'  MATURE  = ',I10,/T5,'FIZ    = ',I10,'  DBHMET  = ',F10.5,/T5,'HT     = ',F10.5,'  STUMPHT = '," *
+           "F10.5,/T5,'TDMET  = ',F10.5,'  LOGLEN  = ',F10.5,/T5,'HTRUNC = ',F10.5)", Int(BC_SPTR[sp]), im, 2, t.d * BC_INtoCM, t.h * BC_FTtoM,
+        sh * BC_FTtoM, td * BC_INtoCM, 3f0, x * BC_FTtoM)
+    rpt(s, "(' Called LOG...')"); rpt(s, "(' Leaving MIN')")
+end
+
 # ENTRY OCFVOL (fvsvol.f:530-590). In VOLS method 8 has become 6 at the keyword, so its only caller is FMSVOL.
 function _dbg_ocfvol!(s, t::VolTree, ctk::Bool)
     dbg(s, "FVSVOL") || return
@@ -222,9 +238,10 @@ the bole ends at, `nothing` for a whole tree; `dead`: LIVEDEAD, which counts und
 """
 function dbg_fmsvol!(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; dead::Bool = true)
     v = s.variant; f = s.control.fia_nvb; m = s.control.sp_methc[sp]
-    (v isa BritishColumbia || v isa Ontario) && return
+    v isa Ontario && return
     k = xht !== nothing; it = m == 6 || m == 10 ? -1 : 0
     t = VolTree(it, sp, d, h, k, variant_bratio(s, sp, d, h), unsafe_trunc(Int, (k ? xht : h) * 100f0), !(f && dead), f ? (dead ? "D" : "L") : " ", 0)
+    v isa BritishColumbia && return dbg_min!(s, t)
     it == -1 ? dbg_natcrs!(s, t; ctk = k, btk = false) : m == 5 || m == 8 ? _dbg_ocfvol!(s, t, k) : dbg_cfvol!(s, t)
     return
 end

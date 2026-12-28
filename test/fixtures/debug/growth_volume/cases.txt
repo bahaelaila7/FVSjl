@@ -1,0 +1,68 @@
+# case | variant | key file | cycle of the DEBUG card | NUMCYCLE | names      (see make_goldens.py)
+ak_g | ak | tiered/ak/10706662010497_none.key | - | 2 | DGF DGDRIV HTGF
+ak_v | ak | tiered/ak/10706662010497_none.key | - | 2 | VOLS FVSVOL
+bc_g | bc | tiered/bc/Fir.20_none.key | - | 2 | DGF DGDRIV HTGF
+bc_v | bc | tiered/bc/Fir.20_none.key | - | 2 | VOLS FVSVOL
+bm_g | bm | tiered/bm/1127619588290487_none.key | - | 2 | DGF DGDRIV HTGF
+bm_v | bm | tiered/bm/1127619588290487_none.key | - | 2 | VOLS FVSVOL
+ca_g | ca | tiered/ca/15320267010497_none.key | - | 2 | DGF DGDRIV HTGF
+ca_v | ca | tiered/ca/15320267010497_none.key | - | 2 | VOLS FVSVOL
+ci_g | ci | tiered/ci/12276084010690_none.key | - | 2 | DGF DGDRIV HTGF
+ci_v | ci | tiered/ci/12276084010690_none.key | - | 2 | VOLS FVSVOL
+cr_g | cr | tiered/cr/103573371010661_none.key | - | 2 | DGF DGDRIV HTGF
+cr_v | cr | tiered/cr/103573371010661_none.key | - | 2 | VOLS FVSVOL
+cs_g | cs | tiered/cs/1229648290290487_none.key | - | 2 | DGF DGDRIV HTGF
+cs_v | cs | tiered/cs/1229648290290487_none.key | - | 2 | VOLS FVSVOL
+ec_g | ec | tiered/ec/1143391214290487_none.key | - | 2 | DGF DGDRIV HTGF
+ec_v | ec | tiered/ec/1143391214290487_none.key | - | 2 | VOLS FVSVOL
+em_g | em | tiered/em/196378260020004_none.key | - | 2 | DGF DGDRIV HTGF
+em_v | em | tiered/em/196378260020004_none.key | - | 2 | VOLS FVSVOL
+ie_g | ie | tiered/ie/11855985010690_none.key | - | 2 | DGF DGDRIV HTGF
+ie_v | ie | tiered/ie/11855985010690_none.key | - | 2 | VOLS FVSVOL
+kt_g | kt | tiered/kt/1627650292290487_none.key | - | 2 | DGF DGDRIV HTGF
+kt_v | kt | tiered/kt/1627650292290487_none.key | - | 2 | VOLS FVSVOL
+ls_g | ls | tiered/ls/103337570010661_none.key | - | 2 | DGF DGDRIV HTGF
+ls_v | ls | tiered/ls/103337570010661_none.key | - | 2 | VOLS FVSVOL
+nc_g | nc | tiered/nc/15303130010497_none.key | - | 2 | DGF DGDRIV HTGF
+nc_v | nc | tiered/nc/15303130010497_none.key | - | 2 | VOLS FVSVOL
+ne_g | ne | tiered/ne/1536588709290487_none.key | - | 2 | DGF DGDRIV HTGF
+ne_v | ne | tiered/ne/1536588709290487_none.key | - | 2 | VOLS FVSVOL
+oc_g | oc | tiered/oc/15148784010497_none.key | - | 2 | DGF DGDRIV HTGF
+oc_v | oc | tiered/oc/15148784010497_none.key | - | 2 | VOLS FVSVOL
+on_g | on | tiered/on/1803293564290487_none.key | - | 2 | DGF DGDRIV HTGF
+on_v | on | tiered/on/1803293564290487_none.key | - | 2 | VOLS VARVOL VOLONT CFVOL NBOLT
+op_g | op | tiered/op/12973618010497_none.key | - | 2 | DGF DGDRIV HTGF
+op_v | op | tiered/op/12973618010497_none.key | - | 2 | VOLS FVSVOL
+pn_g | pn | tiered/pn/1127550283290487_none.key | - | 2 | DGF DGDRIV HTGF
+pn_v | pn | tiered/pn/1127550283290487_none.key | - | 2 | VOLS FVSVOL
+sn_g | sn | tiered/sn/156207237010854_none.key | - | 2 | DGF DGDRIV HTGF
+sn_v | sn | tiered/sn/156207237010854_none.key | - | 2 | VOLS FVSVOL
+so_g | so | tiered/so/15184869010497_none.key | - | 2 | DGF DGDRIV HTGF
+so_v | so | tiered/so/15184869010497_none.key | - | 2 | VOLS FVSVOL
+tt_g | tt | tiered/tt/1589567497290487_none.key | - | 2 | DGF DGDRIV HTGF
+tt_v | tt | tiered/tt/1589567497290487_none.key | - | 2 | VOLS FVSVOL
+ut_g | ut | tiered/ut/2390216010690_none.key | - | 2 | DGF DGDRIV HTGF
+ut_v | ut | tiered/ut/2390216010690_none.key | - | 2 | VOLS FVSVOL
+wc_g | wc | tiered/wc/1127545052290487_none.key | - | 2 | DGF DGDRIV HTGF
+wc_v | wc | tiered/wc/1127545052290487_none.key | - | 2 | VOLS FVSVOL
+ws_g | ws | tiered/ws/1123894228290487_none.key | - | 2 | DGF DGDRIV HTGF
+ws_v | ws | tiered/ws/1123894228290487_none.key | - | 2 | VOLS FVSVOL
+cs_h | cs | tiered/cs/1229648290290487_simfire.key | 2 | 3 | HTDBH
+ls_h | ls | tiered/ls/103337570010661_simfire.key | 2 | 3 | HTDBH
+ne_h | ne | tiered/ne/1536588709290487_simfire.key | 2 | 3 | HTDBH
+sn_h | sn | tiered/sn/156207237010854_simfire.key | 2 | 3 | HTDBH
+on_h | on | tiered/on/1803293564290487_simfire.key | 2 | 3 | HTDBH
+ie_fia | ie | fiavbc/ie_db.key.in | - | - | VOLS FVSVOL
+sn_fia | sn | fiavbc/sn_db.key.in | - | - | VOLS FVSVOL
+cr_fia | cr | fiavbc/cr_wdltk.key.in | - | - | VOLS FVSVOL
+ne_fia | ne | fiavbc/ne_db.key.in | - | - | VOLS FVSVOL
+sn_old | sn | legacyvol/sn_c0.key.in | - | - | VOLS FVSVOL CFVOL NBOLT
+cs_old | cs | legacyvol/cs_c0.key.in | - | - | VOLS FVSVOL CFVOL NBOLT
+ie_old | ie | legacyvol/ie_c2.key.in | - | - | VOLS FVSVOL CFVOL NBOLT
+cr_old | cr | legacyvol/cr_c0.key.in | - | - | VOLS FVSVOL CFVOL NBOLT
+cs_m5 | cs | dvee/cs_m5.key.in | - | - | VOLS FVSVOL
+ls_m5 | ls | dvee/ls_9_b5.key.in | - | - | VOLS FVSVOL
+ne_m5 | ne | dvee/ne_14_b5.key.in | - | - | VOLS FVSVOL
+oc_org | oc | orgvols/fia/oc_645142535126144.key | - | 2 | VOLS
+op_org | op | orgvols/fia/op_30194263010497.key | - | 2 | VOLS
+on_old | on | debug/growth_volume/on_c0.key | - | - | VOLS VARVOL VOLONT CFVOL NBOLT

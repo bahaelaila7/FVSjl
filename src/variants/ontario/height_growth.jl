@@ -146,8 +146,9 @@ function height_growth!(s::StandState, ::Ontario; scale::Float32 = 1.0f0)
         htg < 0.1f0 && (htg = 0.1f0)                          # BALMOD GM=1.0 folded in
         xht  = active_multiplier(ctl, :htg, sp, cur_year)     # XHMULT (HTGMULT keyword; 1 default)
         xht2 = ctl.htg_cor2[sp]                               # HCOR2 (READCORH; 1 default)
+        D && rptl(s, "I=", i, "  ISPC=", sp, "  DBH=", t.dbh[i], " SITEAR(ISPC)=", p.sp_site_index[sp])
+        dbg(s, "HTONT") && for _ in 1:2; rpt(s, "(' ENTERING SUBROUTINE HTONT CYCLE =',I5)", dbg_icyc(s)); end
         if D
-            rptl(s, "I=", i, "  ISPC=", sp, "  DBH=", t.dbh[i], " SITEAR(ISPC)=", p.sp_site_index[sp])
             rptl(s, "I=", i, "  HT10=", ht10, "  HTNOW=", htnow, "  HTG(I)=", htg, " XHT=", xht, " XHT2=", xht2); dbg_mark(s, i)
         end
         htg = scale * xht * htg * xht2
