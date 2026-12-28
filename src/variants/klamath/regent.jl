@@ -125,11 +125,11 @@ function nc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             hb < 0.01f0 && continue
             cr = Float32(t.crown_pct[i]) / 10f0               # regent.f:387 CR=FLOAT(ICR(I))/10.
             relht = avh > 0f0 ? hb / avh : 1f0; relht > 1.5f0 && (relht = 1.5f0)
-            xhtgr = nc_htgr5(sp, ssite, ba, relht, cr, hb)    # predicted; RHCON=1 ⇒ EDH=XHTGR
+            xhtgr = nc_htgr5(sp, ssite, ba, relht, cr, hb); edh = xhtgr * _rhcon(s, sp)    # predicted
             term = hg * scale3                                # observed, scaled to 5-yr
             pr = t.tpa[i]
-            snx += xhtgr * pr; sny += term * pr; snp += pr; nh += 1
-            tr && (nc_rw_line!(s, sp, hb); rpt(s, _NC_9001, _nplt(s), i, sp, hb, saved_dbh[i], Int(t.crown_pct[i]), _rg_past(s)[2][i], xhtgr, 1f0, xhtgr, term))
+            snx += edh * pr; sny += term * pr; snp += pr; nh += 1
+            tr && (nc_rw_line!(s, sp, hb); rpt(s, _NC_9001, _nplt(s), i, sp, hb, saved_dbh[i], Int(t.crown_pct[i]), _rg_past(s)[2][i], xhtgr, _rhcon(s, sp), edh, term))
         end
         tr && rpt(s, _RG_9010, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT
@@ -175,8 +175,8 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
         # :203 HTGR=HTGR*CON*XRHGRO with CON=RHCON·EXP(HCOR)
         xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s)) * scale
         xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
-        htgr = nc_htgr5(sp, ssite, ba, relht, cr, h) * fexp(hcor[sp]) * xrhgro
-        tr && nc_rg_htg!(s, i, sp, h, ba, relht, cr, fexp(hcor[sp]), xrhgro)
+        htgr = nc_htgr5(sp, ssite, ba, relht, cr, h) * (_rhcon(s, sp) * fexp(hcor[sp])) * xrhgro
+        tr && nc_rg_htg!(s, i, sp, h, ba, relht, cr, _rhcon(s, sp) * fexp(hcor[sp]), xrhgro)
         # height: XWT blend with the large-tree HTG (already in t.ht_growth[i])
         xmn = NC_ST_XMIN[sp]; xmx = NC_ST_XMAX[sp]
         xwt = d <= xmn ? 0f0 : (d - xmn) / (xmx - xmn)
@@ -294,7 +294,7 @@ function nc_esgent!(s::StandState, nstart::Int; fint::Float32 = 5.0f0, avh_pre::
         if lskiph
             htg = 0f0
         else
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now) * scale
             xba = ba_pre; xba <= 0f0 && (xba = 0.1f0)
             cr = Float32(t.crown_pct[i]) / 10f0

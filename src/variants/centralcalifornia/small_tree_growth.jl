@@ -99,7 +99,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralCalifornia; fint::Flo
         relht > 1.05f0 && (relht = 1.05f0)
         si = p.sp_site_index[sp]
         bark = wc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
-        con = fexp(c.htg_cor_small[sp])               # RHCON(=1)·fexp(HCOR)
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         xrhgro = active_multiplier(s.control, :regh, sp, yr_now)   # XRHGRO=XRHMLT(ISPC) (REGHMULT)
         xrdgro = active_multiplier(s.control, :regd, sp, yr_now)   # XRDGRO=XRDMLT(ISPC) (REGDMULT)
         htgrr = ca_smhtgf(sp, d, h, cr, ba, bal, si, relht)
@@ -264,7 +264,7 @@ function ca_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, avh_pre:
         if lskiph
             htg = 0f0
         else
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
             htgrr = ca_smhtgf(sp, d, h, cr, ba_pre, ba_pre, si, relht)
             htgr = htgrr * con

@@ -224,7 +224,7 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
         slo = SO_SITELO[sp]; shi = SO_SITEHI[sp]
         si_raw = p.sp_site_index[sp]                        # SITEAR (raw; so_smhtgf/WJ use this)
         si_c = si_raw; si_c > shi && (si_c = shi); si_c <= slo && (si_c = slo + 0.5f0)  # regent SI clamp (AS RELSI)
-        con = fexp(c.htg_cor_small[sp])                     # RHCON(=1)·fexp(HCOR); HCOR=0 (no small-tree calib)
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         xrhgro = active_multiplier(s.control, :regh, sp, yr_now)   # XRHGRO=XRHMLT(ISPC) (REGHMULT)
         xrdgro = active_multiplier(s.control, :regd, sp, yr_now)   # XRDGRO=XRDMLT(ISPC) (REGDMULT)
         regyr = (sp == 9 || sp == 27) ? 5f0 : 10f0
@@ -431,7 +431,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
         if lskiph
             htg = 0f0
         else
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
             xv = icr / 100f0
             vigor = 150f0 * fpow(xv, 3f0) * fexp(-6f0*xv) + 0.3f0

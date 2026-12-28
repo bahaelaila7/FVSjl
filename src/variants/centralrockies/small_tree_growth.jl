@@ -160,7 +160,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
         relsi = (si - lo[sp]) / (hi[sp] - lo[sp])
         rsimod = 0.5f0 * (1.0f0 + relsi)
         pothtg = p.sp_site_index[sp] / (15.0f0 - 4.0f0 * relsi) * htadj[sp]
-        con = fexp(c.htg_cor_small[sp])                       # RHCON·EXP(HCOR) (regent.f:204); HCOR from the CR REGCAL calib
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         ivf = sp in _CR_IVFLAG
         ax = iabflg[sp] == 0 ? aa[sp] : ht1v[sp]
         bark = cr_bratio(sd, sp, d, imodty)
@@ -283,7 +283,7 @@ function cr_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             htg = 0f0
         else
             xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
-            con = fexp(c.htg_cor_small[sp])                # RHCON·EXP(HCOR)
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
             si = p.sp_site_index[sp]
             si > hi[sp] && (si = hi[sp]); si <= lo[sp] && (si = lo[sp] + 0.5f0)
             relsi = (si - lo[sp]) / (hi[sp] - lo[sp]); rsimod = 0.5f0 * (1.0f0 + relsi)

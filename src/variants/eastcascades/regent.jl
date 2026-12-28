@@ -187,7 +187,7 @@ function small_tree_growth!(s::StandState, stash, ::EastCascades; fint::Float32 
         # to the site species' range, so on Mt Hood (site species GF, SHI 110) ES's SI 148 became 110 and its
         # seedlings grew 7.9 ft instead of live's 17.4 ft in one cycle.
         si = p.sp_site_index[sp]
-        con = fexp(c.htg_cor_small[sp])                  # RHCON=1 default ⇒ CON = exp(HCOR)
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         x = Float32(t.crown_pct[i]) / 100f0
         vigor = 150f0 * fpow(x, 3f0) * fexp(-6f0*x) + 0.3f0; vigor > 1f0 && (vigor = 1f0)
         pothtg = ec_smhtgf(sp, h, 10f0, si)
@@ -343,7 +343,7 @@ function ec_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             htg = 0f0
             tr && ec_rg_tree!(s, i, i, sp, d, h, true, true, 0f0, 0f0, 0f0, 0f0, 0f0, active_multiplier(s.control, :regd, sp, cur_year), scale, 0f0, 0f0, 0f0, 0f0, wc_bratio(sd, sp, d), 0f0)
         else
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             x = Float32(icr0) / 100f0
             vigor = 150f0 * fpow(x, 3f0) * fexp(-6f0*x) + 0.3f0; vigor > 1f0 && (vigor = 1f0)
             htgr = ec_smhtgf(sp, h, 10f0, p.sp_site_index[sp]) * pctred * vigor * con

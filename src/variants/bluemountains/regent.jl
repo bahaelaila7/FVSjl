@@ -107,13 +107,13 @@ function bm_regent_hcor_init!(s::StandState, isct, ind1)
                 ag1 = fpow(h * 12.0f0 * 2.54f0 / 26.9825f0, 0.8509f0)
                 ag2 = ag1 + 10.0f0
                 h2 = (26.9825f0 * fpow(ag2, 1.1752f0)) / (2.54f0 * 12.0f0)
-                edh = (h2 - h) * rsimod * 1.0f0
+                edh = (h2 - h) * rsimod * _rhcon(s, sp)
                 edh = edh * 2.4f0
                 edh = edh * 0.75f0
                 edh < 0f0 && (edh = 0f0)
             else
                 pothtg = sp == 12 ? si / 5.0f0 : bm_smhtgf(sp, sitear, h, _BM_RG_REGYR)
-                edh = pothtg * pctred * vigor * 1.0f0      # ·RHCON(=1)
+                edh = pothtg * pctred * vigor * _rhcon(s, sp)
                 tr && sp != 12 && bm_smhtgf_trace!(s, sp, h, false)
             end
             tr && rw_vigor!(s, i, sp == 6, edh)
@@ -175,7 +175,7 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
         # 30.5 ⇒ POTHTG 6.13 vs live 4.80 ⇒ seedling DBH/HT one-directionally high). Pass the raw SITEAR.
         si = sitear; si > shi[sp] && (si = shi[sp]); si <= slo[sp] && (si = slo[sp] + 0.5f0)
         relsi = (si - slo[sp]) / (shi[sp] - slo[sp]); rsimod = 0.5f0 * (1.0f0 + relsi)
-        con = fexp(c.htg_cor_small[sp])                    # RHCON(=1)·exp(HCOR)
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         xcr = Float32(t.crown_pct[i]) / 100.0f0
         vigor = 150.0f0 * fpow(xcr, 3.0f0) * fexp(-6.0f0 * xcr) + 0.3f0; vigor > 1.0f0 && (vigor = 1.0f0)
         sp == 6 && (vigor = 1.0f0 - (1.0f0 - vigor) / 3.0f0)   # WJ pinyon (bm/regent.f:277)
@@ -378,7 +378,7 @@ function bm_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         sitear = p.sp_site_index[sp]
         si = sitear; si > shi[sp] && (si = shi[sp]); si <= slo[sp] && (si = slo[sp] + 0.5f0)
         relsi = (si - slo[sp]) / (shi[sp] - slo[sp]); rsimod = 0.5f0 * (1.0f0 + relsi)
-        con = fexp(c.htg_cor_small[sp])
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
         xcr = Float32(t.crown_pct[i]) / 100.0f0
         vigor = 150.0f0 * fpow(xcr, 3.0f0) * fexp(-6.0f0 * xcr) + 0.3f0; vigor > 1.0f0 && (vigor = 1.0f0)
         sp == 6 && (vigor = 1.0f0 - (1.0f0 - vigor) / 3.0f0)

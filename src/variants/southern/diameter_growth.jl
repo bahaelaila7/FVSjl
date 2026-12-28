@@ -1133,14 +1133,14 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     ag1 = fpow(hstart * 12f0 * 2.54f0 / 26.9825f0, 0.8509f0)
                     ag2 = ag1 + 10f0
                     h2 = 26.9825f0 * fpow(ag2, 1.1752f0) / (2.54f0 * 12f0)
-                    edh = (h2 - hstart) * rsimod * 0.75f0
+                    edh = (h2 - hstart) * rsimod * _rhcon(s, sp) * 0.75f0
                     edh < 0f0 && (edh = 0f0)
                 else
                     xc = Float32(t.crown_pct[i]) / 100f0          # VIGOR from crown ratio (regent.f:531)
                     vigor = 150f0 * fpow(xc, 3f0) * fexp(-6f0 * xc) + 0.3f0
                     vigor > 1f0 && (vigor = 1f0)
                     ivf && (vigor = 1f0 - (1f0 - vigor) / 3f0)
-                    edh = pothtg * pctred * vigor                 # ·RHCON(=1), regent.f:536
+                    edh = pothtg * pctred * vigor * _rhcon(s, sp)  # regent.f:536
                 end
                 tr && rw_vigor!(s, i, ivf, edh)
                 t.ht_growth[i] < 0.001f0 && continue              # no measured HTG (regent.f:551)
@@ -1199,13 +1199,13 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     ag1 = fpow(hb * 12f0 * 2.54f0 / 26.9825f0, 0.8509f0)   # ut/regent.f:685 REAL**REAL = powf
                     ag2 = ag1 + 10f0
                     h2 = (26.9825f0 * fpow(ag2, 1.1752f0)) / (2.54f0 * 12f0)
-                    edh = (h2 - hb) * rsimod * 0.75f0; edh < 0f0 && (edh = 0f0)   # ·RHCON=1
+                    edh = (h2 - hb) * rsimod * _rhcon(s, sp) * 0.75f0; edh < 0f0 && (edh = 0f0)
                 else
                     xc = Float32(t.crown_pct[i]) / 100f0
                     vigor = 150f0 * fpow(xc, 3f0) * fexp(-6f0 * xc) + 0.3f0; vigor > 1f0 && (vigor = 1f0)   # ut/regent.f:658 (150.0*(X**3.0)*EXP(-6.0*X))+0.3 — powf/expf
                     (11 <= sp <= 17 || sp == 24) && (vigor = 1f0 - (1f0 - vigor) / 3f0)
                     pothtg = isconif ? sj / 5f0 : (sj / 5f0) * (sj * 1.5f0 - hb) / (sj * 1.5f0) * 0.83f0
-                    edh = pothtg * pctred * vigor              # ·RHCON=1 (regent.f:676)
+                    edh = pothtg * pctred * vigor * _rhcon(s, sp)   # regent.f:676
                 end
                 if tr
                     rw_vigor!(s, i, _ut_cut(sp), edh); v = _rg_vigor(t.crown_pct[i]); _mrep(s).e[:ut_vigor] = _ut_cut(sp) ? 1f0 - (1f0 - v) / 3f0 : v

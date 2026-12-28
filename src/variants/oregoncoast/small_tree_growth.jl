@@ -216,12 +216,13 @@ function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             relht = h / avh
             s.control.growth_ihtg < 2 && (h = h - t.ht_growth[i])
             (d >= 5f0 || h < 0.01f0) && continue
-            edh = oc_smhtgf(sp, d, h, cr, ba, bal, si, relht)    # ·RHCON(1)
+            edh = oc_smhtgf(sp, d, h, cr, ba, bal, si, relht)
             tr && (ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, edh, true); rpt(s, _EDHRH, i, sp, edh * _rhcon(s, sp), _rhcon(s, sp)))
+            edh *= _rhcon(s, sp)
             t.ht_growth[i] < 0.001f0 && continue
             pr = t.tpa[i]
             term = t.ht_growth[i] * scale3
-            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh * _rhcon(s, sp), term)
+            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, term)
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
         end
         tr && rpt(s, _EA_9992, sp, snp, snx, sny)

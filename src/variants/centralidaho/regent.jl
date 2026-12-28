@@ -210,7 +210,7 @@ function _ci_regent!(s::StandState, stash; fint::Float32 = 10.0f0, lestb::Bool =
             scale = ttvar ? Float32(kper[j]) / regyr : utvar ? Float32(ntyr) / yr : Float32(ntyr) / regyr
             xrhgro = active_multiplier(ctl, :regh, sp, cur_year)
             xrdgro = active_multiplier(ctl, :regd, sp, cur_year)
-            con = fexp(c.htg_cor_small[sp])                            # RHCON(=1)·EXP(HCOR)
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
             h1 = wk3[i]; d1 = wk5[i]
             cri = Float32(t.crown_pct[i])
             tpccf = pccf_of(i) * ppccf; tpccf > 300f0 && (tpccf = 300f0); tpccf < 25f0 && (tpccf = 25f0)

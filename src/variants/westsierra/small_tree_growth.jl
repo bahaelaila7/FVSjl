@@ -178,7 +178,7 @@ function small_tree_growth!(s::StandState, stash, ::WestSierra; fint::Float32 = 
         icr = Float32(t.crown_pct[i])
         crf = icr / 10f0                                        # CR = ICR/10 passed to smhtgf
         si = p.sp_site_index[sp]
-        con = fexp(c.htg_cor_small[sp])                          # RHCON·fexp(HCOR); HCOR=0 ⇒ 1
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         xrhgro = active_multiplier(s.control, :regh, sp, yr_now)   # XRHGRO=XRHMLT(ISPC) (REGHMULT)
         xrdgro = active_multiplier(s.control, :regd, sp, yr_now)   # XRDGRO=XRDMLT(ISPC) (REGDMULT)
         # ws/regent.f:265-270 — GB(21)/MC(41) equations are 10-yr (UT/SO); every WS-native species' SMHTGF
@@ -379,7 +379,7 @@ function ws_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
         if lskiph
             htg = 0f0
         else
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
             if sp == 41
                 xv = icr / 100f0; vigor = 150f0*fpow(xv,3f0)*fexp(-6f0*xv) + 0.3f0; vigor > 1f0 && (vigor = 1f0)

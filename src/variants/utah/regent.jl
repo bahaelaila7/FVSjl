@@ -57,7 +57,7 @@ function small_tree_growth!(s::StandState, stash, ::Utah; fint::Float32 = 10.0f0
         si = sitear; si > shi[sp] && (si = shi[sp]); si <= slo[sp] && (si = slo[sp] + 0.5f0)
         relsi = (si - slo[sp]) / (shi[sp] - slo[sp]); rsimod = 0.5f0 * (1.0f0 + relsi)
         sj = sitear
-        con = fexp(c.htg_cor_small[sp])                # RHCON(=1)·exp(HCOR)
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         # POTHTG + HTGR
         if _ut_rg_conifer(sp)
             pothtg = sj / 5.0f0
@@ -263,7 +263,7 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         t.crown_pct[i] = icr; t.crown_ratio[i] = Float32(icr)
         d >= UT_RG_XMAX[sp] && continue
         xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
-        con = fexp(c.htg_cor_small[sp])                      # RHCON=1
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         sitear = p.sp_site_index[sp]
         si = sitear; si > shi[sp] && (si = shi[sp]); si <= slo[sp] && (si = slo[sp] + 0.5f0)
         rsimod = 0.5f0 * (1f0 + (si - slo[sp]) / (shi[sp] - slo[sp]))
