@@ -38,7 +38,9 @@ stop points and restart files.
 julia build/library/build.jl <output directory> [variant ...]
 ```
 
-@BUILD@
+This needs Julia 1.13, gcc and gfortran (`CC` and `FC` name others) and, the first time, the network: PackageCompiler is not a dependency of FVSjl
+and goes into an environment of its own in the output directory. The variants named are compiled in advance. Building takes long and much memory, so name only
+the variants you need. All 24 at once has not been tried.
 
 The output directory then has
 
@@ -54,7 +56,19 @@ Calling conventions are those of the Fortran library: `fvs_`, `fvstreeattr_`, �
 lengths of character arguments or not; `fvsTreeAttrC` and the others of that kind take C strings; `CfvsTreeAttr` … take `char **`, as R's `.C`
 passes strings. The eight names of the Fortran library that begin with `fvs` or `Cfvs` but are not part of the API (`fvsvol_`, `fvsoldfst_` …) are not there.
 
-@MEASURED@
+Measured on Linux x86-64, a computer with 8 cores and 30 GB that had other work at the same time:
+
+| | IE, SN, CS, BC | IE, SN |
+|---|---|---|
+| Time of the build | 29 min | 30 min |
+| Largest memory of the build | 14.1 GB | 13.6 GB |
+| `libfvsjl.so` | 745 MB | 640 MB |
+| The whole output directory | 1.0 GB | 0.9 GB |
+| Loading two variants and the first call (Python) | 0.24 s | 0.35 s |
+| Memory of a process after runs in two variants | 534 MB | 529 MB |
+
+The Fortran library of IE has 13 MB and starts at once. `build.jl` runs a made-up stand of each variant while it builds; what that run does not reach is compiled when a
+caller first needs it, which takes seconds. Only Linux has been tried. Windows and macOS need changes to `build.jl` and `fvsjl_call.c`.
 
 ### What the caller should know
 

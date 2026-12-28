@@ -2,7 +2,7 @@
 #
 #     julia build/library/build.jl <output directory> [variant ...]
 #
-# A run needs about 10 GB of memory and 10 minutes, gcc (or $CC) and gfortran (or $FC), and, the first time, the network: PackageCompiler is not a
+# A run needs about 14 GB of memory and up to half an hour, gcc (or $CC) and gfortran (or $FC), and, the first time, the network: PackageCompiler is not a
 # dependency of FVSjl and is added to an environment of its own, <output directory>/.build.
 #
 # <output directory>/FVS<v>.so        exports the routines of FVSjl.LIB_CALLS; a few KB each
