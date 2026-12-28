@@ -35,10 +35,11 @@ mutable struct OpCom
     icod::Int                      # ICOD, the next free place in IEVCOD; the instructions of each compiled expression with its place
     codes::IdDict{Any,Tuple{Int,Vector{Int}}}
     ifloc::Vector{Int}             # IEVNTS(·,1)
+    icact::Int                     # ICACT, the next free place in CACT
 end
 OpCom() = OpCom(zeros(Int32, _OP_MAXACT, 5), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT),
                 zeros(Int32, _OP_MAXACT), zeros(Int32, MAXCYC, 2), zeros(Float32, _OP_MAXPRM), Any[], Int32[], 0,
-                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false, 1, IdDict{Any,Tuple{Int,Vector{Int}}}(), Int[])
+                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false, 1, IdDict{Any,Tuple{Int,Vector{Int}}}(), Int[], 1)
 
 @inline _opcom(s) = (m = s.control.ev_x.mrep; m === nothing ? nothing : m.op::OpCom)
 
@@ -64,6 +65,16 @@ function op_new!(s, idt::Integer, iactk::Integer, prms = ())
 end
 function _op_filed!(o::OpCom, i::Int)
     o.lopevn ? (o.iept -= 1) : (o.iopsrt[o.imgl] = o.imgl; o.imgl += 1)
+    return
+end
+
+"`CALL OPCACT (KODE,CSTR)` (opcact.f): the character string of the activity filed last."
+function op_cact!(s, str::AbstractString)
+    o = _opcom(s); o === nothing && return
+    c = rstrip(str, ' '); n = ncodeunits(c)
+    dbg(s, "OPCACT") && rpt(s, "(' IN OPCACT: ICACT=',I4,' MXCACT=',I6,' LOPEVN=',L2,' IMPL=',I4,' IEPT=',I5,' CSTR=',A)",
+                            o.icact, 10000, o.lopevn, o.impl, o.iept, c)
+    n + o.icact > 10000 || (o.icact += n + 1)
     return
 end
 

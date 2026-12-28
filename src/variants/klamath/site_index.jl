@@ -147,6 +147,7 @@ SDImax (SDIDEF) — nc/sitset.f:70-172: R6 forests (IFOR 4/7) seed the site spec
 ECOCLS plant association (habitat_code → PCOML → PA; the CWC221 default when unresolved) then C6-ratio fan
 capped at FORMAX; non-R6 forests use C5(i). The FIA reader now decodes the alpha PV_CODE into habitat_code."
 function nc_sitset!(s::StandState)
+    dbg_sitset_in!(s)
     p = s.plot; ifor = Int(p.forest_idx)
     # nc/sitset.f:72-73 — Region-6 forests (IFOR 4 = Siskiyou 611 / IFOR 7 = BLM Coos Bay 712) reset
     # LZEIDE=.FALSE. (Reineke SDI) UNLESS a SDICALC keyword set CALCSDI (sdi_method non-blank). The reported
@@ -166,6 +167,7 @@ function nc_sitset!(s::StandState)
     if ifor == 4 || ifor == 7
         rows = nc_ecocls(nc_habtyp(Int(p.habitat_code)))
         isempty(rows) && (rows = nc_ecocls(NC_HAB_DEFAULT_PA))
+        dbg_ecocls!(s, "", rows, NC_ECOCLS)
         @inbounds for r in rows
             iseq = r.fvsseq; (iseq < 1 || iseq > maxsp) && continue
             rsdi = min(r.sdimx, NC_FORMAX); hi = r.sdimx > NC_FORMAX
@@ -184,6 +186,7 @@ function nc_sitset!(s::StandState)
     end
     sref = p.sp_site_index[isisp]
     siage = nc_sichg(isisp, sref)
+    dbg_sitset_ref!(s, isisp, sref, siage, nothing)
     @inbounds for i in 1:maxsp                                    # DO 30/35: fill only UNSET species
         p.sp_site_index[i] == 0f0 && (p.sp_site_index[i] = nc_htcalc(sref, isisp, siage[i]))
     end

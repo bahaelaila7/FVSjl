@@ -12,6 +12,14 @@ function dbg_covolp!(s, crarea, idx, cccoef::Float32)::Float32
     return cover
 end
 
+"The SSTAGE of fvs.f:459 follows the last DISPLY, whose tables are written later here: its text waits for `dbg_sstage_out!`."
+function dbg_sstage_last!(s)
+    m = _mrep(s); o = m.out; m.out = IOBuffer()
+    try dbg_sstage!(s, 1); dbg_saved(s)[:sstage_last] = String(take!(m.out)) finally m.out = o end
+    return
+end
+dbg_sstage_out!(s) = (dbg_any(s) && (x = pop!(dbg_saved(s), :sstage_last, nothing); x === nothing || write(_mrep(s).out, x::String)); nothing)
+
 """
     dbg_sstage!(s, iba; after_cuts = false, ffe = false, thresh = STRCLASS's)
 
@@ -323,10 +331,12 @@ end
 const _DBG_TSTV = Dict{Int,Vector{String}}(j => [something(findfirst(==(j * 100 + i), _ALGKEY), "") for i in 1:60] for j in 1:3)
 "EVTSTV's first lines: `iuserv` 0 in EVMON, 1 after an event, a year in FMMAIN, -1 ahead of the first cycle; `phase` = IPHASE."
 function dbg_evtstv_open!(s, iuserv::Int, phase::Int)
+    iuserv <= 0 && phase == 1 && !dbg(s, "EVTSTV") && return dbg_rdcls2!(s, 0, 0f0, 999f0, 1, 0)                     # evtstv.f:294
     dbg(s, "EVTSTV") || return
     dn = _ev_dense(s; cycle0 = dbg_icyc(s) <= 1)
     rpt(s, "(' IN EVTSTV,IUSERV=',I4,' ICYC=',I4,' GROSPC=',F5.3,' BA=',F7.3,' RMSQD=',F6.3)", iuserv, dbg_icyc(s), s.plot.gross_space, dn.ba, dn.rmsqd)
     iuserv <= 0 && phase == 1 && rpt(s, "(' IN EVTSTV,IPHASE,ICYC=',2I4)", phase, dbg_icyc(s))
+    iuserv <= 0 && phase == 1 && dbg_rdcls2!(s, 0, 0f0, 999f0, 1, 0)
     return
 end
 _dbg_t(d, j::Int, n::Int) = Float32[get(d, _DBG_TSTV[j][i], 0f0) for i in 1:n]
@@ -366,6 +376,7 @@ function dbg_evtstv_g2!(s)
     dbg_any(s) || return
     t = _dbg_t(s.control.ev_tstv, 2, 14); dbg_saved(s)[:tstv2] = t
     dbg(s, "EVTSTV") && rpt(s, "(' TSTV2=',10E11.3)", t...)
+    dbg_rdcls2!(s, 0, 0f0, 999f0, 1, 0)                                                              # evtstv.f:562
     return
 end
 "EVTSTV(-1) (fvs.f:369), ahead of the first cycle; the state is afterwards as it was."

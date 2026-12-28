@@ -79,7 +79,7 @@ function _ev_habtyp_rpt(s, kard2, cpvref, array2, icl5, kod)
     rpt_on(s) || return _ev_habtyp(s.variant, s, kard2, cpvref, array2, icl5, kod)
     e = _mrep(s).e
     e[:hab_kard2] = String(kard2); e[:hab_lstart] = true
-    r = _ev_habtyp(s.variant, s, kard2, cpvref, array2, icl5, kod)
+    r = dbg_habtyp!(() -> _ev_habtyp(s.variant, s, kard2, cpvref, array2, icl5, kod), s, String(kard2), String(cpvref), Float32(array2), Int(kod))
     e[:hab_lstart] = false
     return r
 end
@@ -339,7 +339,9 @@ base/grincr.f:98-105 (canada/bc/grincr.f:95-102): `IF(PRM(1).GT.0.)` KODTYP=IFIX
 function ev_hab_setsite!(s::StandState, prm1::Float32)
     prm1 > 0f0 || return nothing
     kod = _ev_ifix(prm1)
-    icl5, kod = _ev_habtyp(s.variant, s, "", "", prm1, _ev_cur_icl5(s), kod)
+    icl0 = _ev_cur_icl5(s); kod0 = kod
+    icl5, kod = dbg_any(s) ? dbg_habtyp!(() -> _ev_habtyp(s.variant, s, "", "", prm1, icl0, kod0), s, "", "", prm1, kod0) :
+                _ev_habtyp(s.variant, s, "", "", prm1, icl0, kod0)
     kod > 0 && (icl5 = kod)
     _ev_hab_store!(s, icl5, kod)
     return nothing

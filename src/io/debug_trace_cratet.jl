@@ -85,7 +85,7 @@ function _dbg_dub!(s, i::Integer, h::Float32, ax0::Float32, bx0::Float32, ondens
         hw = sp == 41 && d < 5f0 ? 0.0994f0 + 4.9767f0 * d : wyk(); inv &= sp in _WS_SURR || sp == 41
         h = inv ? ws_htdbh_height(ifor, sp, d) : h
     elseif v isa Ontario
-        hw = on_htont(sp, d, ondens[1], ondens[2], ondens[3]); inv &= !dead
+        _dbg_htont(s); hw = on_htont(sp, d, ondens[1], ondens[2], ondens[3]); inv &= !dead
     elseif !(v isa SouthCentralOregon)
         hw = wyk()
     end
@@ -95,6 +95,8 @@ function _dbg_dub!(s, i::Integer, h::Float32, ax0::Float32, bx0::Float32, ondens
     return
 end
 
+_dbg_htont(s) = (dbg(s, "HTONT", 1) && rpt(s, "(' ENTERING SUBROUTINE HTONT CYCLE =',I5)", dbg_icyc(s)); nothing)       # canada/on/htont.f:125
+
 """
     dbg_cratet_heights!(s, h, ondens)
 
@@ -102,6 +104,10 @@ The loop over the species that dubs heights. `h[i]` = the height the dub gave re
 """
 function dbg_cratet_heights!(s, h::Vector{Float32}, ondens)
     v = s.variant; t = s.trees; ht1, ht2 = _dbg_ht12(s); c = s.calib
+    if !dbg(s, "CRATET", 1)                                                                       # ON with the name HTONT only
+        for i in eachindex(h); isnan(h[i]) || t.dbh[i] <= 0.1f0 || _dbg_htont(s); end
+        return
+    end
     ord = _ind1_order(s); nd = Int(t.ndead)
     two = v isa InlandEmpire || v isa EasternMontana || v isa CentralIdaho || v isa BritishColumbia
     each = !(two || v isa Teton || v isa CentralRockies)                                          # these print no line per tree
@@ -113,6 +119,8 @@ function dbg_cratet_heights!(s, h::Vector{Float32}, ondens)
         ax = c.ht_dbh_iabflg[sp] == 0 ? c.ht_dbh_aa[sp] : Float32(ht1[sp]); bx = Float32(ht2[sp]); fg = c.ht_dbh_iabflg[sp]
         if !isempty(recs)
             if v isa WestSierra
+                q = pop!(dbg_saved(s), Symbol(:ws_aa, sp), nothing)
+                q === nothing || rptl(s, "ISPC,AA,SUMX,XN= ", sp, q...)                               # ws/cratet.f:408
                 j = Int(s.plot.forest_idx)
                 rpt(s, "('IN CRATET 9114 AHATR5,BHATR5,CHATR5 =',3F11.5)", WS_R5_A[j], WS_R5_B[j], WS_R5_C[j])
             end

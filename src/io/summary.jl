@@ -597,7 +597,7 @@ function sum_part1!(run::SumRun)
     c == 0 && mr_strclass_head!(s)
     last || dbg_grincr_sdi!(s, false)                          # grincr.f:235-248
     dbg_sec!(s, :sstage1)
-    s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 1)
+    s.control.strclass_on && dbg_any(s) && (last ? dbg_sstage_last!(s) : dbg_sstage!(s, 1))
     if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
         _density_report!(s)
         rep = structure_report(s)
@@ -1014,7 +1014,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     rout = met ? metric_sumout(r) : r
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
-    last && mr_final!(s, Int(r.age))
+    last && (mr_final!(s, Int(r.age)); dbg_sstage_out!(s))
     mr_screen_row!(s, r)
     # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
     # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).

@@ -1901,6 +1901,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0)
     (qfac <= 0f0 || diacw <= 0f0) && return nothing
     ndcls = Int(floor((valmax - valmin) / diacw))
     (ndcls < 1 || ndcls > 30) && return nothing
+    _dbg_cuts_on(s) || rpt_qfa_classes(s, valmin, valmax, diacw, ndcls)
 
     # diameter-class midpoints (top class centred at valmax−DIACW/2, descending)
     dcls = Vector{Float32}(undef, ndcls)

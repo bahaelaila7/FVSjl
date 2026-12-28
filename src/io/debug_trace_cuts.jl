@@ -20,10 +20,18 @@ mutable struct DbgCuts
 end
 _dbg_cuts(s) = (x = get(dbg_saved(s), :cuts, nothing); x isa DbgCuts && x.key == (objectid(s), dbg_icyc(s)) ? x : nothing)
 
+_dbg_cuts_on(s) = dbg_any(s) && any(x -> dbg(s, x), ("CUTS", "SDICLS", "CCCLS", "RDCLS", "RDCLS2", "RDSLTR"))
+"base/cutqfa.f:86-90, which needs no DEBUG."
+function rpt_qfa_classes(s, vmin::Float32, vmax::Float32, w::Float32, nd::Int)
+    rpt_on(s) && nd > 0 && mod((vmax - vmin) / w, Float32(nd)) > 0.01f0 &&
+        rpt(s, "('******THINQFA KEYWORD DIAMETER CLASSES NOT EQUAL, SMALLEST DIAMETER CLASS REMOVED')")
+    return
+end
+
 "CUTS as entered: the lines ahead of FMSALV. The second call of a cycle writes nothing."
 function dbg_cuts_open!(s)
     dbg_any(s) || return
-    any(x -> dbg(s, x), ("CUTS", "SDICLS", "CCCLS", "RDCLS", "RDCLS2", "RDSLTR")) || return
+    _dbg_cuts_on(s) || return
     _dbg_cuts(s) === nothing || return
     t = s.trees; n = t.n; d = s.density; k = s.control.cuts
     k0 = (copy(k.ptbaa), copy(k.pccf), copy(k.ptpa)); _cut_point_density!(s, nothing)
@@ -493,6 +501,7 @@ function dbg_cutqfa!(s, x::DbgCuts, q::_CutsLoc, prms, D::Bool)::Bool
     D && rptl(s, ",VALMIN,VALMAX,ISPCUT,CTPA,CBA,CSDI,QFATAR,QFAC,DIACW,LZEIDE= ", vmin, vmax, q.ispcut, q.ctpa, q.cba, q.csdi, q.qfatar, qf, w, z)
     nd = unsafe_trunc(Int, (vmax - vmin) / w)
     nd > 30 && (D && rptl(s, "***AFTER 500-TPA1=", 0f0); return false)
+    rpt_qfa_classes(s, vmin, vmax, w, nd)
     D && rptl(s, " NDCLS= ", nd)
     dc = zeros(Float32, nd); dc[nd] = vmax - w / 2f0; for i in nd-1:-1:1; dc[i] = dc[i+1] - w; end
     D && rptl(s, "NDCLS,DCLS(I)= ", nd, dc...)
@@ -557,7 +566,12 @@ end
 
 "cuts.f:1593-1723 for a cut that is carried out, ahead of it."
 function dbg_cuts_1700!(s)
-    x = _dbg_cuts(s); (x === nothing || !dbg(s, "CUTS")) && return
+    x = _dbg_cuts(s); x === nothing && return
+    dbg(s, "CUTS") && _dbg_cuts_1700!(s, x)
+    dbg_sdicls!(s; wk = x.wk4, prob = x.wk4)                                              # CALL FVSSTD (2), cuts.f:1738
+    return
+end
+function _dbg_cuts_1700!(s, x::DbgCuts)
     t = s.trees; x.done = true
     for i in x.ind2
         it = Int(i); prob = t.tpa[it]; prem = prob - x.wk4[it]; p = prob - prem

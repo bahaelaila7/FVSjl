@@ -394,6 +394,7 @@ function apply_permafrost!(s::StandState)
     for a in _cycle_acts(s, s.control.acts.permafrost)
         a.params[1] == 0f0 && (s.control.permafrost = false)
         a.params[1] == 1f0 && (s.control.permafrost = true)
+        dbg_line!(s, :grincr, "(' IN GRINCR PROCESSED PERMFRST - LPERM: ',L2)", s.control.permafrost)
     end
     return
 end
@@ -1332,6 +1333,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
         p.spctrn_itype = 0                                 # HABTYP writes ITYPE (tree records read before this card)
         # R5/R6 habtyp.f's text loop sees KARD(2) as typed (see `_r56_habtyp_errs`); the other ports take it stripped
         r56 = v isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}
+        dbg_hab_mark!(s)
         habtyp_errors!(s, r56 ? rec.fields[2] : strip(rec.fields[2]), p.pv_ref, trunc(Int, val[2]))
         # canada/bc/habtyp.f:173 label 3: a BEC string without a known Region, Zone, SubZone or '/'Series ⇒ ERRGRO(3)
         # (the BEC stays the grinit default ICHmw2/01). STDINFO passes KARD(1)//KARD(2) (bc initre.f:886-890).
@@ -1747,6 +1749,7 @@ function kw_setsite!(s::StandState, rec::KeywordRecord)
     # kept in `aux`, which is what grincr.f:98-105 hands to HABTYP again when the activity fires; params[1] keeps the raw field.
     prm1 = 0f0
     if pr[2]
+        dbg_hab_mark!(s)
         _setsite_habtyp_errors!(s, rec.fields[2], v[2])
         prm1 = _setsite_habtyp_rpt(s, rec.fields[2], v[2])
         s.variant isa BritishColumbia && bc_habtyp(rec.fields[1] * rec.fields[2]) === nothing && errgro!(s, 3)   # canada/bc/habtyp.f:173
@@ -1795,8 +1798,10 @@ function apply_setsite!(s::StandState)::Bool
     for a in due
         prm = a.params
         setsite_habitat!(s, a.aux)
+        a.aux > 0f0 && dbg_setsite_hab!(s)
         bamax = prm[2]; isp = unsafe_trunc(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
         bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
+        bamax > 0f0 && dbg_head(s) && rptl(s, " IN GRINCR PROCESSING SETSITE BASAL AREA MAXIMUM = ", bamax, "  LBAMAX = ", true)
         isp < 0 && p.site_species == 0 && !isempty(s.control.sp_groups[-isp]) && (p.site_species = s.control.sp_groups[-isp][1])   # :128
         @inbounds for sp in 1:MAXSP
             sp_field_matches(s.control, isp, sp) || continue
@@ -1808,6 +1813,7 @@ function apply_setsite!(s::StandState)::Bool
             p.sp_site_index[sp] < 1f0 && (p.sp_site_index[sp] = 1f0)
             sdimax > 0f0 && (p.sp_sdi_def[sp] = sdimax)
         end
+        (si > 0f0 || sdimax > 0f0) && dbg_setsite_table!(s)
         applied = true
     end
     applied && (s.control.site_from_trees = false; setsite_rcon!(s))                 # :195-200 STNDSI = SITEAR(ISISP)
@@ -3402,7 +3408,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     rpt_keydmp(s, kr, r); errgro!(s, 25)
                 else
                     push!(s.estab.addtrees, AddTreesActivity(idt, iyr1, cmdln, false))
-                    op_new!(s, idt, 432, (iyr1, imet))
+                    op_new!(s, idt, 432, (iyr1, imet)); op_cact!(s, cmdln)          # esin.f:772
                 end
                 xe(s, b, 3830, r.name, idt, iyr1, imet)
             end
@@ -3704,7 +3710,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             sql = _read_dbs_sql!(kr, s)
             if sql !== nothing && r.present[1]
                 idt = unsafe_trunc(Int32, Float32(r.values[1]))
-                op_new!(s, idt, k == "SQLOUT" ? 102 : 101)
+                op_new!(s, idt, k == "SQLOUT" ? 102 : 101); op_cact!(s, sql)          # dbsin.f:196, :439
                 ke(s, "(T12,'DATE/CYCLE=',I5,'; SQL COMMAND IS PENDING.')", idt)
             end
             if sql !== nothing && sql != ";"                       # an empty command prepares no statement (nothing runs)
@@ -5652,6 +5658,7 @@ function _process_location!(s::StandState)
     s.plot.user_forest_code == 0 && _stdinfo_forkod!(s)    # initre.f:383 IF(KODFOR.EQ.0) CALL FORKOD, after FVS08/09, before HABTYP
     s.control.forkod_ran || forkod_errgro!(s, 0)           # its FVS03
     if !s.control.habtyp_done
+        dbg_hab_mark!(s)
         s.plot.spctrn_itype = 0                            # HABTYP writes ITYPE after the tree records did
         if !s.control.ev_x.habtyp_2ndpass; habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)   # PCOMX = '2NDPASS ' after a SETSITE card
         elseif s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}; _r56_habtyp_pass2!(s); end

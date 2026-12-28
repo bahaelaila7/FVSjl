@@ -75,7 +75,7 @@ end
 _dbg_incl(s, jsp::Int, sp::Int)::Bool = jsp < 0 ? (!s.control.leave_species[sp] && sp in s.control.sp_groups[-jsp]) : jsp == sp && !s.control.leave_species[sp]
 
 "SDICLS (sdical.f:230-347). `wk`: the caller's WK4 of the records (IWHO = 2), else what is in the array."
-function dbg_sdicls!(s, jsp::Int = 0, dlo::Float32 = 0f0, dhi::Float32 = 999f0, iwho::Int = 1, jp::Int = 0; dead::Bool = false, wk = nothing)
+function dbg_sdicls!(s, jsp::Int = 0, dlo::Float32 = 0f0, dhi::Float32 = 999f0, iwho::Int = 1, jp::Int = 0; dead::Bool = false, wk = nothing, prob = s.trees.tpa)
     dbg(s, "SDICLS") || return
     t = s.trees; n = t.n + (dead ? Int(t.ndead) : 0); c = s.control
     rpt(s, "(' ENTERING SDICLS (ENTRY PT IN SDICAL) CYCLE =',I4,' ITRN=',I4,' IREC1=',I4,' IREC2=',I4)", dbg_icyc(s), n, t.n, dbg_irec2(s))
@@ -83,9 +83,9 @@ function dbg_sdicls!(s, jsp::Int = 0, dlo::Float32 = 0f0, dhi::Float32 = 999f0, 
     w = wk === nothing ? dbg_wk4(s) : wk; ord = filter(<=(t.n), _dbg_ind1(s, dead)); stage = c.dbh_stage
     sdsq = 0f0; sprob = 0f0; a = 0f0; b = 0f0; sdic = 0f0; sdic2 = 0f0
     for i in ord
-        rptl(s, " IN SDICLS I,IWHO,DBHSTAGE,PROB(I),WK4(I)=", i, iwho, stage, t.tpa[i], w[i])
+        rptl(s, " IN SDICLS I,IWHO,DBHSTAGE,PROB(I),WK4(I)=", i, iwho, stage, prob[i], w[i])
         t.dbh[i] < stage && continue
-        x = iwho == 1 ? t.tpa[i] : w[i]; sdsq += fpow(t.dbh[i], 2f0) * x; sprob += x
+        x = iwho == 1 ? prob[i] : w[i]; sdsq += fpow(t.dbh[i], 2f0) * x; sprob += x
     end
     if sprob != 0f0
         k = fpow(10f0, -1.605f0)

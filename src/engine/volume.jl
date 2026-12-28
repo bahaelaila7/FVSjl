@@ -485,6 +485,7 @@ function dub_missing_heights!(s::StandState)
         @inbounds for sp in 1:nmax
             (lhtdrg[sp] && k1[sp] >= 3) || continue
             a = sumx[sp] / Float32(k1[sp]); aa[sp] = a
+            s.variant isa WestSierra && dbg(s, "CRATET", 1) && (dbg_saved(s)[Symbol(:ws_aa, sp)] = (a, sumx[sp], Float32(k1[sp])))
             a >= 0f0 && (iabflg[sp] = Int32(0))                            # IABFLG=0 ⇒ calibrated Wykoff
         end
     end
@@ -505,7 +506,7 @@ function dub_missing_heights!(s::StandState)
         h = t.height[i]
         (h <= 0f0 || (t.norm_ht[i] != Int32(0) && h <= 0.1f0)) && (t.ht_growth[i] = 0f0)
     end
-    trace = dbg(s, "CRATET", 1); hs = trace ? fill(NaN32, t.n + Int(t.ndead)) : Float32[]
+    trace = dbg(s, "CRATET", 1) || (s.variant isa Ontario && dbg(s, "HTONT", 1)); hs = trace ? fill(NaN32, t.n + Int(t.ndead)) : Float32[]
     on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg) || trace)) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; sp = t.species[i]
