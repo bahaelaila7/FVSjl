@@ -206,7 +206,7 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
         sitage, sitht, htmax, agmax = bm_findag(sp, h, sindx)
         htcon = fexp(c.htg_cor[sp])
         D && dbg_findag(s, s.variant, i, sp, d, 0f0, h)
-        nine(g) = rpt(s, _F_BM_9000, g, c.htg_cor[sp], 0f0, t.dg_prev[i], h + g, i, sp)
+        nine(g) = rpt(s, _F_BM_9000, g, c.htg_cor[sp], 0f0, t.wk1[i], h + g, i, sp)
         if h >= htmax
             slo = site_lo[sp]; shi = site_hi[sp]
             si = sindx; si > shi && (si = shi); si <= slo && (si = slo + 0.5f0)
@@ -270,7 +270,7 @@ function _dbg_bm_juniper!(s, i, scale, cur_year)
     hmax = bm_findag(6, h, si)[3]; g = max(BM_AASM[6], 0.1f0) * f * fexp(con)
     if h < hmax
         g = f * (h > hmax ? max(hmax - h, 0.1f0) : 0.1f0) * fexp(con)
-        rpt(s, _F_BM_9000, g, con, 0f0, t.dg_prev[i], h + g, i, 6)
+        rpt(s, _F_BM_9000, g, con, 0f0, t.wk1[i], h + g, i, 6)
     end
     dbg_htgf_own!(s, i, htgf_cap(g * mis_hg_mult(s, i), h, s.control.sp_size_cap[6, 4]))
 end
