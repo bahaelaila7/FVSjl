@@ -1206,3 +1206,25 @@ function nc_rg_htg!(s, i, sp, h, ba, relht, cr, con, xrhgro)
     si = s.plot.sp_site_index[sp]; xba = ba <= 0f0 ? 0.1f0 : ba; nc_rw_line!(s, sp, h)
     rptl(s, "AFTER HTGR5 I,ISPC,XSITE,XBA,HTGR,", "RELHT,CR,CON,XRHGRO=", i, sp, si, xba, nc_htgr5(sp, si, ba, relht, cr, h), relht, cr, h, con, xrhgro)
 end
+
+# kt/regent.f
+const _KT_8999 = "('IN REGENT L1: SUBC=',I2,', KPER=',I2,', SP=',I2,', I=',I4,', H1=',F8.4,', H2=',F8.4,/T4,'RDJ=',F8.4,', BBAL=',F8.4,', BAL=',F8.4,', BAJ=',F8.4,', PCT=',F8.4)"
+function kt_rg_head!(s, fint, lestb, itrnin)
+    n5 = trunc(Int, fint) - (lestb ? 5 : 0)
+    rptl(s, "ENTERING REGENT", "NPER=", n5 ÷ 5)
+    rpt(s, "('IN REGENT, LESTB = ',L1,', LSKIPH = ',L1,', ITRN = ',I4,', ITRNIN = ',I4,', SCALE = ',F6.3)", lestb, lestb && n5 <= 0, s.trees.n, itrnin, 10f0 / fint)
+end
+kt_rg_cr!(s, sp, cr, baj, bal, rhc, h1, htpc1, pccf1, alba) =
+    rptl(s, "CR=", cr, " BAJ=", baj, " BAL=", bal, " RHCONS=", rhc, " BH=", KT_RG_RHLH[sp], " H1=", h1, " HTHS2=", KT_RG_HTH2[sp] * KT_RG_HT2MOD[sp], " BBAL=",
+         sp == 11 ? 0f0 : KT_RG_RHBAL[sp], " BBA=", KT_RG_RHBA[sp], " BAJ=", baj, " HTPC1=", htpc1, " PCCF1=", pccf1, " HTCRS=", KT_RG_HTCR[sp], " HTCRS2=", KT_RG_HTCR2[sp], " ALBA=", alba)
+kt_rg_d1(sp, h, dadj) = h <= 4.5f0 ? KT_RG_DIAM[sp] + dadj : sp == 11 ? 0.0729f0*fpow(h - 4.5f0, 1.1988f0) + dadj : KT_RG_HCON[sp]*h + KT_RG_DCON[sp] + dadj
+"The two lines of a tree that passes 3 inches; a copy's slot still holds an older HT(K) and ICR(K)."
+function kt_rg_dubscr!(s, i, k, sp, dnew, h, htg, cr)
+    ic = _rg_icr(s, i, k); ht = k == i ? h : s.trees.stale_ht[k]; tem = cr * 100f0 + 0.5f0
+    if ic != 0
+        crln = ht * Float32(ic) / 100f0; crmax = (crln + htg) / (ht + htg) * 100f0
+        rptl(s, "K,HT,HTG,ICR,CRLN,CRMAX= ", k, ht, htg, ic, crln, crmax)
+        tem > crmax && (tem = crmax)
+    end
+    rptl(s, "AFTER DUBSCR K,ISPC,DNEW,HK,BA,CR,IC     R= ", k, sp, dnew, h + htg, s.plot.basal_area, cr, trunc(Int, tem))
+end
