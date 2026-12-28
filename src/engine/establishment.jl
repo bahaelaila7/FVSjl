@@ -221,13 +221,14 @@ _es1_f(io, x::Real) = println(io, lpad(string(round(Float32(x); digits=1)), 30))
 # until an `End` line. Records with IDT ≥ the current cycle-start year are scheduled (oprdat.f:55).
 # 431/430 (NATURAL/PLANT) route into the already-validated regen path (the `due` filter in
 # establish!). Returns IKEEP so the caller can honor the delete/keep of the file (esaddt.f:191-195).
-function read_es2!(s::StandState, path::AbstractString, sid::AbstractString)::Int
+function read_es2!(s::StandState, path::AbstractString, sid::AbstractString)::Tuple{Int,Int}   # IKEEP, OPRDAT's KODE
     lines = readlines(path)
-    isempty(lines) && return 0
+    isempty(lines) && return 0, -999                           # READ …,END=101
     ikeep = something(tryparse(Int, strip(lines[1])), 0)
     target = strip(String(sid))
     icyc_year = Int(current_cycle_year(s))                     # IY(ICYC)
-    i = 2; n = length(lines); nadd = 0
+    i = 2; n = length(lines); nadd = nfail = 0; kode = -999     # -999: no block of this stand
+    new = ScheduledActivity[]
     while i <= n
         if strip(lines[i]) == target
             i += 1
@@ -242,18 +243,24 @@ function read_es2!(s::StandState, path::AbstractString, sid::AbstractString)::In
                         # oprdat.f:55 IF (IDT.GE.IY(ICYC)): the dates are years; OPADD refuses one below 1
                         if idt >= icyc_year && idt > 0
                             pr = ntuple(k -> k <= length(prms) ? prms[k] : 0f0, 6)
-                            push!(s.control.schedule, ScheduledActivity(Int32(run_dated(idt)), Int32(iactk), pr))
-                            nadd += 1
+                            push!(new, ScheduledActivity(Int32(run_dated(idt)), Int32(iactk), pr))
+                            op_add!(s, idt, iactk, 0, prms); nadd += 1
+                        elseif idt >= icyc_year
+                            nfail += 1
                         end
                     end
                 end
                 i += 1
             end
+            # A block without End: KODE is OPADD's last one, and no OPINCR: its activities are listed, but no cycle finds them.
+            kode = i <= n ? (nfail == 0 ? nadd : -nfail) : nadd > 0 ? 0 : -999
+            (i <= n && nadd > 0) || break
+            append!(s.control.schedule, new); op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
             break
         end
         i += 1
     end
-    return ikeep
+    return ikeep, kode
 end
 
 # esnutr.f:59 CALL ESADDT(1) — the ADDTREES external-regeneration bridge (estb/esaddt.f). For each
@@ -291,8 +298,8 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int; trace::Bool = true
             # absent (nothing scheduled). Do not abort the run.
         end
         isfile(es2) || continue
-        ikeep = read_es2!(s, es2, sid)
-        op_done!(s, 1, expn_date(s.control, idt))
+        ikeep, kode = read_es2!(s, es2, sid)
+        kode >= 0 && op_done!(s, 1, expn_date(s.control, idt))      # esaddt.f:184, else OPDEL1
         ikeep == 1 || (try; rm(es2); catch; end)   # esaddt.f:191-195 IKEEP≠1 ⇒ delete
     end
     return nothing

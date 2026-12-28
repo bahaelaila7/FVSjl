@@ -75,6 +75,7 @@ end
 # REAL*4: nine digits, as F with four blanks after it from 0.1 up to 1E9, else with an exponent
 function _ld_real(x::Float32)::String
     x == 0f0 && return lpad(signbit(x) ? "-0.00000000" : "0.00000000", 12) * "    "
+    isfinite(x) || return lpad(isnan(x) ? "NaN" : x > 0 ? "Infinity" : "-Infinity", 16)
     a = abs(Float64(x)); e = parse(Int, split(@sprintf("%.8e", a), 'e')[2])       # the exponent after rounding to nine digits
     -1 <= e < 9 || return lpad(@sprintf("%.8E", Float64(x)), 16)
     return lpad(Printf.format(Printf.Format("%." * string(8 - e) * "f"), Float64(x)), 12) * "    "
