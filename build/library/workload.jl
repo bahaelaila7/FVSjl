@@ -59,7 +59,11 @@ end
 
 F.fvsSetMemoryTables(true)
 for v in split(ENV["FVSJL_LIB_VARIANTS"])
-    drive(String(v))
+    try
+        drive(String(v))
+    catch e                                                     # the library works without; the first calls are slower then
+        @warn "workload of $v stopped" exception = (e, catch_backtrace())
+    end
 end
 for t in F.fvsTableList()[2]
     d = F.fvsTableDims(t); n = length(t)

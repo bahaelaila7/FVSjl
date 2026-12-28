@@ -56,7 +56,7 @@ def main() -> None:
     for v, s in g.CASES:
         with tempfile.TemporaryDirectory() as td:
             t = time.time()
-            keep = lambda text: [x for x in text.split("\n") if not x.startswith("tree wk6 ")]  # a work array that FVSjl does not have
+            keep = lambda text: [x for x in text.split("\n") if not x.startswith("tree wk6 ") and x != " Not yet implemented"]  # as test_api.jl
             got = keep(g.run_case(v, s, LIBS / f"FVS{v}.so", td))
             gold = keep(gzip.decompress((FIX / f"{v}_{s}.txt.gz").read_bytes()).decode())
             bad = [i for i, (x, y) in enumerate(zip(got, gold)) if x != y]

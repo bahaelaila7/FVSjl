@@ -29,7 +29,8 @@ A session with `api = false` keeps none of what only the attribute functions nee
 
 Stop points: 7 after the keywords and before the calibration; 1 before and 2 after the first call of the event monitor in a cycle; 3 after the
 cuts; 4 after the second call of the event monitor; 5 after growth and mortality are known and before they are applied; 6 before the
-establishment. `fvsGetRestartCode` is 100 at the end of a stand.
+establishment. `fvsGetRestartCode` is 100 at the end of a stand. [COMMAND_LINE.md](COMMAND_LINE.md) has more on
+stop points and restart files.
 
 ## The shared libraries
 
@@ -79,6 +80,7 @@ library exports every API name of `FVSie.so` as `bin/makefile` builds it, and th
   current cycle, and otherwise 0.
 - **`fvsCutNow`** (shares in `wk6`, then `THINPRSC` with the cut code -1) works as in FVS when it is the only thinning of the cycle. In FVS the -1 also
   stays in force for thinnings of another kind that follow in the same cycle and changes their priorities; FVSjl does not do that.
+- **`fvsCutTrees`** is not written in FVS either: it returns 1 and prints "Not yet implemented". For a cut use `fvsAddActivity` or `wk6`.
 - **`fvsCloseFile`** does nothing: files are closed when they are complete.
 - **Version text**: `fvsGetVersion` and the build information describe FVSjl, not the Fortran build.
 - **Restart files** are FVSjl's own. Neither program can read the other's.
