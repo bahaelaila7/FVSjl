@@ -1,10 +1,10 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-27. Method: [DOCTRINE.md](DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
+_Last updated 2026-12-28. Method: [DOCTRINE.md](DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 **In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) is ported and compared as well. No variant is certified yet: the last code items (below), the full test suite on the final code
+(`.out`) is ported and compared as well. No variant is certified yet: a revision of the final tests, the full test suite on the final code
 and one last sweep of the FIA (Forest Inventory and Analysis) stands come first.
 
 ## What "certified" means here
@@ -56,17 +56,17 @@ mistletoe, climate, root disease, economics, cover.
 
 Cells counted on 2026-12-20. The last complete run, on 2026-12-25, had 0 differences in all 2,488 cases.
 
-## Known open items (2026-12-27)
+## Known open items (2026-12-28)
 
 **The main text report (`.out`).** FVS prints a long report beside its data files: the echo of the keywords, the calibration factors, the
 activity log, the distribution of trees and volume by diameter, sample trees and the tables of the extensions. FVSjl writes it with
-`run_keyfile(…; output = :mainout)`. `test/integration/test_report.jl` compares 334 reports with live FVS line by line; only dates, times and
+`run_keyfile(…; output = :mainout)`. `test/integration/test_report.jl` compares 394 reports with live FVS line by line; only dates, times and
 the program version are masked.
 
-**Still being ported** (project owner, 2026-12-27): the text files of the blister rust model, complete landscape runs (PPE), ORGANON model type 4,
-the leftover sawlog volume of western runs, and the repair of the insect models that FVS switched off.
+Every code item is ported: the ones the project owner added on 2026-12-27 (blister rust text files, landscape runs, red alder plantations,
+leftover sawlog volumes, repaired insect models) are in the code. The revision of the final tests comes next.
 
-There is no other known fault that a normal run can meet. Small gaps that are known and
+There is no known fault that a normal run can meet. Small gaps that are known and
 not planned are listed under "What is not covered".
 
 Closed on 2026-12-27: the faults found through [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) (credited one by one in

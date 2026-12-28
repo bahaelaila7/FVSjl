@@ -1,6 +1,6 @@
 # FVSjl — roadmap
 
-_Last updated 2026-12-27. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
+_Last updated 2026-12-28. Current numbers: **[CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md)**. Method:
 **[DOCTRINE.md](DOCTRINE.md)**. Finished work and old estimates: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 ## Goal
@@ -18,7 +18,7 @@ _The README shows this table as a checklist ("Roadmap progress"): change both to
 | 1 | Port every variant's base model + extensions | **done** |
 | 2 | Tiered suite with live goldens for every variant | **done** 2026-10-05 (CS/LS/NE/ON/OC/OP were the last six; BC on 10-04) |
 | 3 | Drive every variant's tiered cells to zero or to named corners | **done** 2026-11-09 (integ-1109a: 24/24 at 0, allowlist empty; merged to master 2026-12-20) |
-| 4 | Certification pass: initial FIA sweep (done: 72% of 2.1M stands, stopped 2026-12-23), then finish every code item, then one final FIA sweep of all variants on the frozen engine, close or justify each OPEN/CORNER entry, full suite on the final tip | **in progress**: the first 77 code items are done (2026-12-27); the main text report was added that day (16 items). Then the full suite and the one final sweep. See "Phase 4" below |
+| 4 | Certification pass: initial FIA sweep (done: 72% of 2.1M stands, stopped 2026-12-23), then finish every code item, then one final FIA sweep of all variants on the frozen engine, close or justify each OPEN/CORNER entry, full suite on the final tip | **in progress**: the code items are written (2026-12-28), including the main text report, the blister rust reports, landscape runs and the insect repairs. Then the revision of the final tests, the full suite and the one final sweep. See "Phase 4" below |
 | 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4 |
 
 ## Phase 4 — remaining work, in order
@@ -26,13 +26,13 @@ _The README shows this table as a checklist ("Roadmap progress"): change both to
 Done: an initial certification sweep of the FIA stands, stopped on 2026-12-23 at 72% of 2.1 million stands. It showed what to
 fix; it is not certification evidence, because the code has changed since.
 
-1. **Code items**: the 77 items collected up to 2026-12-27 are done. On that day the project owner added the main text report
+1. **Code items** (107, done): 77 items had been collected up to 2026-12-27. On that day the project owner added the main text report
    (`.out`) to the scope, because it shows how the processes ran: calibration factors, the activity log, distributions, sample
-   trees, fire and regeneration tables. Its sixteen items are ported and compared on 334 cases (`test/integration/test_report.jl`).
-   In progress, added by the project owner on the same day:
+   trees, fire and regeneration tables. Its sixteen items are ported and compared on 394 cases (`test/integration/test_report.jl`).
+   Also added by the project owner on that day, and now in the code:
    1. the text files of the blister rust model
    2. complete landscape runs (PPE)
-   3. repair of the insect models that FVS switched off: tussock moth, POPDYN, GENDEFOL, SETPRBIO, BMIN; with bug reports for FVS
+   3. repair of the insect models that FVS switched off: tussock moth, POPDYN, GENDEFOL, SETPRBIO; BMIN in landscape runs; with bug report drafts for FVS
    4. ORGANON model type 4 (red alder plantations) and the leftover sawlog volume of western runs
 2. **Revision of the final tests**, once every code item is done: each code item, keyword, table and report gets a test that would fail without it.
 3. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.

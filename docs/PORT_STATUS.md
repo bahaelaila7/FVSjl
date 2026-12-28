@@ -1,6 +1,6 @@
 # FVSjl — port status
 
-_Last checked against the code on 2026-12-27._
+_Last checked against the code on 2026-12-28._
 
 This file says what is ported, per variant and per extension, and what is not. Two other files change more often:
 [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) has the test results, [ROADMAP.md](ROADMAP.md) has the work left. The rules
@@ -17,7 +17,7 @@ the Fortran program. "Live FVS" below means the Fortran program built from the c
 - All extensions of the current FVS source are ported, except parts listed under [Known gaps](#known-gaps).
 - In the tiered suite all 24 variants equal live FVS in every compared cell (2,488 cases, last complete run 2026-12-25).
 - FVS's main text report (`.out`) is written by `run_keyfile(…; output = :mainout)` and compared line by line with live FVS
-  (`test/integration/test_report.jl`, 334 cases). It is part of the certification.
+  (`test/integration/test_report.jl`, 394 cases). It is part of the certification.
 - No variant is certified yet. The merge to master, the full test suite on the final code and one FIA (Forest
   Inventory and Analysis) sweep come first; the order is in [ROADMAP.md](ROADMAP.md).
 
@@ -128,12 +128,9 @@ is explained in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).
 
 ## Known gaps
 
-- **`ANIN` and `RRIN`** are recorded in `control.unrecognized_keywords`; in FVS they only print that those root disease models are obsolete.
+- **`ANIN` and `RRIN`** only print that those root disease models are obsolete, as in FVS.
 - **`ADDTREES`** runs the outside program and reads its result back (`addtrees_bridge!`). The program itself is not part of FVS.
 - **Some volume equation numbers stop with an error**: JB2 and two Honer maple numbers, because live FVS has no defined answer.
-- **Harvest scheduling in landscape runs**: the file for an external selection program (`hvproj`, option `IHVEXT = 1`) is not written yet.
-  Its fire numbers come from a routine (`fmpphv`) that FVS deleted on 2014-05-20 as "not used" (commit 8df8add7). The deleted file still builds into
-  the last landscape program and fills the file's fire columns, so there is a reference to port against.
 - A few smaller limits are listed in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md), "What is not covered".
 
 ---

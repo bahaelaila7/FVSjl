@@ -24,6 +24,8 @@
 | White pine blister rust | canker model and its database tables in IE, CR and SO; the text reports (BROUT, BRTLST, BRCLST, CANFMT); canker growth in cycles of any length; establishment with strp/estab.f |
 | Insect models | outbreak decisions before growth, damage on the tripled list, windthrow tables of six more variants; the tussock moth, the beetle population model (POPDYN) and the budworm population model (GENDEFOL, SETPRBIO) run as FVS does with the repairs in docs/patches (compared with FVS repaired that way; whether the predictions are right was not examined); their text reports |
 | Crowns | an empty species slot of CS, LS and NE takes the width equation used before it; a BC stand keeps the crown coefficient of the stand before it |
+| Landscape runs (PPE) | many stands run together: every master keyword, harvest policies with outside selection, stands split by events, pause and restart, the reports, the Westwide Pine Beetle. Compared with programs built from the source of 2014 ([PPE_PORT.md](PPE_PORT.md)) |
+| Planted trees in SN | they also grow in cycles longer than 5 years |
 | COVER | shrubs in CI use the mapped habitat code |
 | Volume | ORGANON volumes of red alder plantations (RAP); the sawlog volume an FIAVBC stand leaves to the next stand; DBH cap and MORTMSB in every variant, r6vol1 table end; faults found through the fvs-modern repository (height-diameter inverse, site curve, DGSM, OP habitat type) |
 | Speed of tests | `FVSJL_DB_NOSYNC=1` writes output databases without forced disk writes |
