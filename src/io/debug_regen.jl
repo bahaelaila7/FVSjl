@@ -1399,3 +1399,72 @@ function ci_rg_dbh!(s, i, k, sp, d, h, hk, htg, dk, dkk, rd, bark9, xrdgro, dgmx
     end
     return
 end
+
+# canada/bc/regent.f; SEISTHG always returns LSPPOK false, so the statements of its branch are never reached
+const _BC_8995 = "(' R = ',F10.4,', AH = ',F10.4,', DELMAX = ',F10.4)"
+const _BC_8997 = "(' UPDATE DENSITY: TREE = ',I4,', D2 = ',F8.4,', BANEXT(J+1) = ',F8.2,', RDNEXT(J+1) = ',F8.2)"
+const _BC_9000 = "(' IN REGENT LOOP 2, I=',I4,', K=',I4,', ISPC=',I3,', CUR HT=',F7.2,', HT INC=',F7.4/T20,'NEW HT=',F7.2,', CUR DBH=',F7.2,', 10-YR DBH INC=',F7.4)"
+const _BC_9001 = "(' NPLT=',A26,',  I=',I5,',  ISPC=',I3,',  H=',F6.1,',  DBH=',F5.1,',  ICR',I5,',  PCT=',F6.1,',  RELDEN=',F6.1 / 12X,'RHCON=',F10.3,',  EDH=',F10.3,', TERM=',F10.3)"
+const _BC_9010 = "(/' SUMS FOR SPECIES ',I2,':  SNP=',F10.2,';   SNX=',F10.2,';   SNY=',F10.2)"
+function bc_rg_start!(s, tba, tccf, tah, ba, relden, lstart::Bool)
+    rptl(s, "REGENT: TEMBA,TEMCCF,TEMAHT,BA,RELDEN= ", tba <= 0f0 ? ba : tba, tccf <= 0f0 ? relden : tccf, tah, ba, relden)
+    rptl(s, "REGENT: LSTART= ", lstart)
+end
+function bc_rg_head!(s, nf::Int, lestb::Bool, itrnin::Int, tba, tccf, tah, ba, relden)
+    bc_rg_start!(s, tba, tccf, tah, ba, relden, false); n5 = nf - (lestb ? 5 : 0)
+    rpt(s, _RG_8996, lestb, lestb && n5 <= 0, s.trees.n, itrnin, 1f0, cld(n5, 5))
+end
+"The three lines of every record of a species, with the range I1,I2 of IND1."
+function bc_rg_rec!(s, ord, i3::Int, i, sp, d, v2::Bool, lestb::Bool, itrnin::Int)
+    t = s.trees; i1 = 1; i2 = 0
+    for k in 1:t.n; q = Int(t.species[k]); q < sp && (i1 += 1); q <= sp && (i2 += 1); end
+    rptl(s, "REGENT: I3,i1,i2= ", i3, i1, i2); rptl(s, "REGENT: I,D,H= ", i, d, t.height[i])
+    rptl(s, "REGENT: ISPC,I,D,XMX,LESTB,ITRNIN= ", sp, i, d, v2 ? BC_RG_V2_XMAX[sp] : BC_RG_XMAX[sp], lestb, itrnin)
+end
+_bc_dadj(h, ah, dm) = (r = abs(ah - 4.5f0) < 0.01f0 ? 0f0 : clamp((h - 4.5f0) / (ah - 4.5f0), 0f0, 1f0); dm * r * r - 2f0 * dm * r + 0.65f0)
+function bc_rg_h2!(s, i, sp, j, kp, d, h1, h2, htgrl, v2::Bool, xrh, ah, dm)
+    v2 && (rptl(s, "CALLING CCFCAL V2"); rptl(s, "BACK FROM CCFCAL V2"))
+    rptl(s, "REGENT: CALLING SEISTHG, LV2ATV", v2)
+    v2 || bc_sthg_logistic(bc_stand_zone(s)[1]) || (rptl(s, "REGENT: PRE-HTGRL"); rptl(s, "REGENT: POST-HTGRL"))
+    rptl(s, "REGENT: LV2ATV", v2); rptl(s, "REGENT: LSPPOK", false); rptl(s, "REGENT: HTGRL", htgrl); rptl(s, "REGENT: KPER(J)", kp)
+    rptl(s, "REGENT: REGYR", 5f0); rptl(s, "REGENT: XRHGRO", xrh); rptl(s, "REGENT: H1", h1); rptl(s, "REGENT: H2", h2); rptl(s, "REGENT: POST-H2")
+    rptl(s, "REGENT PRE-D2: D2,J,H2,BB,AA,DADJ", d, j, h2, BC_RG_HHT2[sp], BC_RG_HHT1[sp], _bc_dadj(h1, ah, dm))
+end
+function bc_rg_upd!(s, i, sp, dadj, h1, d1, h2, d2, dgj, dn, ban, rdn)
+    rptl(s, " I,ISPC,AA,BB,DADJ,H1,D1,H2,D2,DGJ=", i, sp, BC_RG_HHT1[sp], BC_RG_HHT2[sp], dadj, h1, d1, h2, d2, dgj)
+    rpt(s, _BC_8997, i, dn, ban, rdn)
+end
+function bc_rg_l1!(s, i, sp, j, kp, h1, h2, v2::Bool, rdj, bal, baj, pct)
+    bb = BC_RG_V2_RHBAL[sp]; rptl(s, "REGENT: AFTER 14 CONTINUE", true)
+    rptl(s, "REGENT: RDJ", rdj); rptl(s, "REGENT: BAL", bal); rptl(s, "REGENT: BAJ", baj); rptl(s, "REGENT: PCT(I)", pct); rptl(s, "REGENT: BBAL", bb)
+    rpt(s, _IE_8999, j, kp, sp, i, h1, h2, v2 ? BC_RG_V2_RHCCF[sp] : 0f0, rdj, bb, bal, baj, pct)
+end
+bc_rg_db!(s, i, sp, h, hk, ah, dm) = (a = _bc_dadj(h, ah, dm); bc_rg_d!(s, i, sp, a, h, bc_st_dbh(sp, h, a), hk))
+function bc_rg_d!(s, i, sp, dadj, h, d1, hk)
+    a = BC_RG_HHT1[sp]; b = BC_RG_HHT2[sp]
+    rptl(s, " I,ISPC,AA,BB,DADJ,H,D1= ", i, sp, a, b, dadj, h, d1)
+    hk < 4.5f0 || rptl(s, " I,ISPC,AA,BB,DADJ,HK,DK= ", i, sp, a, b, dadj, hk, a * fpow(hk - 4.5f0, b) + dadj)
+end
+bc_rg_dub!(s, i, k, sp, dnew, hk, v2::Bool, ba) =
+    dnew >= (v2 ? 3f0 : 2f0 * 0.3937f0) && rptl(s, " AFTER DUBSCR K,ISPC,DNEW,", "HK,BA,ICR= ", k, sp, dnew, hk, ba, Int(s.trees.crown_pct[i]))
+function bc_rg_cal!(s, ba, relden, nper::Int)
+    n = s.trees.n; ih = Int(s.control.growth_ifinth); zone, = bc_stand_zone(s)
+    bc_rg_start!(s, ba, relden, 0f0, ba, relden, true); rptl(s, "REGENT: ITRN,IFINTH,REGYR", n, ih, 5f0)
+    (n == 0 || ih == 0) && return
+    rptl(s, "REGENT: TEMBA,TEMCCF,NPER= ", ba, relden, nper)
+    if nper > 1
+        rptl(s, "REGENT: ABOVE DO 49 LOOP")
+        for _ in 1:n; rptl(s, "REGENT: CALLING CCFCAL"); rptl(s, "REGENT: BACK FROM CCFCAL"); end
+    end
+    rptl(s, "REGENT: LV2ATV, BEC%Zone", bc_lv2atv(zone), rpad(zone, 4)); rptl(s, "REGENT: After LV2ATV, BEC%Zone")
+end
+bc_rg_cal_rec!(s, i, hk) = (rptl(s, "REGENT: HK= ", hk); rptl(s, "REGENT: D= ", s.trees.dbh[i]); rptl(s, "REGENT: CR= ", Float32(s.trees.crown_pct[i])))
+function bc_rg_cal_edh!(s, sp, ip, h, baj, rdj, bal, rh, sbs)
+    rptl(s, "REGENT: BAJ= ", baj); rptl(s, "REGENT: RDJ= ", rdj); rptl(s, "REGENT: BAL2= ", bal)
+    sbs === nothing || return rptl(s, "REGENT: EDH2= ", sbs)
+    b = BC_STCOEF[ip]; asp = s.plot.aspect; slp = s.plot.slope
+    rptl(s, "R: BEFORE EDH3 "); rptl(s, "R: STG%CON(ISPC)= ", bc_stcon(ip, asp, slp)); rptl(s, "R: RHCON(ISPC)= ", rh); rptl(s, "R: STG%LNHT(ISPC)= ", b.LNHT)
+    rptl(s, "R: H= ", h); rptl(s, "R: STG%HT(ISPC)= ", b.HT); rptl(s, "R: STG%BAL(ISPC)= ", b.BAL); rptl(s, "R: BAL= ", bal)
+    rptl(s, "R: STG%CCF(ISPC)= ", b.CCF); rptl(s, "R: RDJ= ", rdj); rptl(s, "R: EDH-a= ", rdj); rptl(s, "R: EDH-b= ", rdj)
+    rptl(s, "REGENT: EDH3= ", bc_v3_sthg(sp, ip, h, bal, rdj, rh, asp, slp; guard = false))
+end
