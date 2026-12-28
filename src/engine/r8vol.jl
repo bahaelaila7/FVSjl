@@ -194,11 +194,12 @@ coefficients for the species (7 with a hardwood, 9 with a softwood) has no volum
 next tree of that equation with stale coefficients (docs/patches/livecrash_nvel_r8clark_old.patch).
 """
 function r8clark_old(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32, stump::Float32, prod01::Bool;
-                     bfpflg::Bool = true, spflg::Bool = true, log_dib = nothing, log_cuft = nothing)
+                     bfpflg::Bool = true, spflg::Bool = true, log_dib = nothing, log_cuft = nothing, out = nothing)
+    # `out`: NvelOut of the DEBUG text (src/io/debug_nvel.jl), which takes ERRFLAG, the merch heights and the log arrays
     none = (0f0, 0f0, 0f0, 0f0, 0f0, 0f0)
     d < 1f0 && return none
     co, err = _r8clark_lookup(eq)
-    err == 0 || return none
+    err == 0 || (out === nothing || (out.ierr = err); return none)
     eqn = Int(codeunit(eq, 3)) - 48
     spec = Int(_dibmen(co.sppIdx, 1))
     fixdi = _dibmen(co.sppIdx, eqn == 4 || eqn == 8 ? 2 : 3)
@@ -208,7 +209,7 @@ function r8clark_old(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32,
         h > 20f0 && (upsht = h)
         v4, v7 = _r8_prod8(co, spec, d, upsht, fixdi, mtopp)
     else
-        h < 20f0 && return none                                             # ERRFLAG 4
+        h < 20f0 && (out === nothing || (out.ierr = 4); return none)        # ERRFLAG 4
         upsht = ht1 = _r8_height_to_top(co, spec, d, h, fixdi)
         tab = eqn == 4 ? _R8_FOUR : eqn == 7 ? _R8_SEVEN : _R8_NINE
         k = 0
@@ -216,7 +217,7 @@ function r8clark_old(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32,
             tab[6j-5] == spec && (k = 6j - 5; break)
         end
         # TOTHT leaves its 0.3 minimum in VOL(4) for a tree thinner than the class top (r8vol2.f:957)
-        k == 0 && return (0f0, upsht == 0f0 ? 0.3f0 : 0f0, 0f0, 0f0, ht1, 0f0)
+        k == 0 && (out === nothing || (out.ierr = 6; out.ht1 = ht1); return (0f0, upsht == 0f0 ? 0.3f0 : 0f0, 0f0, 0f0, ht1, 0f0))
         t = (tab[k+1], tab[k+2], tab[k+3], tab[k+4], tab[k+5])
         c = eqn == 4 ? 8 : eqn == 7 ? 10 : 12
         a17 = _r8cf(co.ptr, c); b17 = _r8cf(co.ptr, c + 1)
@@ -227,6 +228,9 @@ function r8clark_old(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32,
     st = _R9State(co.R, co.C, co.E, co.P, co.A, co.B, co.A4, co.B4, a17, b17, co.A4 + co.B4 * d,
                   upsht > 0f0 ? d * (a17 + b17 * (17.3f0 / upsht)^2) : 0f0, h)
     ht2 = (!prod01 || spflg) && upsht > 0f0 ? _r9_ht(st, _dibmen(co.sppIdx, 2)) : 0f0
+    if out !== nothing                                                      # HT479 (r8vol2.f:1075-1078)
+        out.ht1 = ht1; out.ht2 = ht2; eqn == 4 ? (out.vol[5] = v4) : eqn == 8 || (out.vol[8] = v7)
+    end
     # Logs (MRULES region 8: OPT 22, even feet, 8-ft logs, 2-ft minimum, 0.3-ft trim). More than 20 logs: ERRFLAG 12, back
     # with VOL as it stands.
     maxlen = 8f0; minlen = 2f0; trim = _R8_MRULES_TRIM
@@ -235,18 +239,20 @@ function r8clark_old(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32,
     if prod01
         lmerch = stump
         if ht1 > 0f0
-            _nvel_over20logs(ht1 - stump, maxlen, trim) && return (0f0, v4, v7, 0f0, ht1, 0f0)
+            _nvel_over20logs(ht1 - stump, maxlen, trim) && (out === nothing || (out.ierr = 12; out.ht2 = 0f0); return (0f0, v4, v7, 0f0, ht1, 0f0))
             l1, n1 = segs(ht1 - stump)
             for i in 1:n1; lmerch = lmerch + l1[i] + trim; end
         end
         if spflg && ht2 > ht1
-            _nvel_over20logs(ht2 - lmerch, maxlen, trim) && return (0f0, v4, v7, 0f0, ht1, ht2)
-            log_dib === nothing && log_cuft === nothing || ((l2, n2) = segs(ht2 - lmerch))
+            _nvel_over20logs(ht2 - lmerch, maxlen, trim) && (out === nothing || (out.ierr = 12); return (0f0, v4, v7, 0f0, ht1, ht2))
+            log_dib === nothing && log_cuft === nothing && out === nothing || ((l2, n2) = segs(ht2 - lmerch))
         end
     elseif ht2 - stump > 8f0
-        _nvel_over20logs(ht2 - stump, maxlen, trim) && return (0f0, v4, v7, 0f0, ht1, ht2)
-        log_cuft === nothing || ((l1, n1) = segs(ht2 - stump))
+        _nvel_over20logs(ht2 - stump, maxlen, trim) && (out === nothing || (out.ierr = 12); return (0f0, v4, v7, 0f0, ht1, ht2))
+        log_cuft === nothing && out === nothing || ((l1, n1) = segs(ht2 - stump))
     end
+    out === nothing || _nv_r8logs!(out, eqn == 8 ? (z -> _r8_dib(co, st.dbhIb, st.dib17, h, z)) : (z -> _r8_clkdib(t, st, fixdi, upsht, z)),
+                                   l1, n1, l2, n2, prod01, bfpflg, upsht, stump, trim, cfvol)
     if eqn != 8 && upsht > 0f0 && (bfpflg || log_dib !== nothing || log_cuft !== nothing)
         # R8LOGDIB, R9BDFT, R9LGCFT
         ht = stump; below = _r8_clkdib(t, st, fixdi, upsht, 4.5f0); smal = Float32[]; class = Float32[]
@@ -320,7 +326,7 @@ end
 R8VOL for number 8ggDVEEsss. `gg` picks one of 32 species tables (r8vlist.inc); any other number, and a species missing
 from the table, has only the 0.5 cubic-foot minimum (docs/patches/livecrash_nvel_r8vol1_table.patch).
 """
-function nvel_r8vol(eq::AbstractString, spn::Int, iforst::Int, d::Float32, h::Float32, prod01::Bool)::R9Dvee
+function nvel_r8vol(eq::AbstractString, spn::Int, iforst::Int, d::Float32, h::Float32, prod01::Bool; out = nothing)::R9Dvee
     ht1 = _r8_mhts(iforst, spn, d, h); upsht = 0f0
     if ht1 <= 0f0 && h >= 20f0
         # R8_CEQN's Clark number with top code 7 (softwood) or 9 gives the height (r8vol.f:60-73)
@@ -331,6 +337,7 @@ function nvel_r8vol(eq::AbstractString, spn::Int, iforst::Int, d::Float32, h::Fl
     gg = something(tryparse(Int, SubString(eq, 2, 3)), 0)
     vsp = spn == 268 ? 261 : spn
     v2 = 0f0; v4 = 0f0; v7 = 0f0
+    out === nothing || (out.ierr = 6)                          # r8vol1.f:998
     if 1 <= gg <= 32
         for j in (80gg-79):80gg
             r = 6j - 6
@@ -342,6 +349,10 @@ function nvel_r8vol(eq::AbstractString, spn::Int, iforst::Int, d::Float32, h::Fl
                 v7 = v4 * (_r8_veq(k(4), d, ht1) - 1f0)
             else
                 v4 = _r8_veq(k(3), d, upsht)
+            end
+            if out !== nothing                                 # VOL(3), VOL(5), VOL(8) and VEQ's ERRFLAG (r8vol1.f)
+                out.ierr = (prod01 ? ht1 : upsht) > 0f0 ? 0 : 5
+                out.vol[3] = v2; out.vol[5] = v4; out.vol[8] = v7
             end
             break
         end

@@ -4,6 +4,8 @@
 #   <v>_h    HTDBH, called by the fire model            <v>_fia  volume under FIAVBC
 #   <v>_old  CFVOL and NBOLT through a VOLUME card      <v>_m5   the DVEE equations of CS, LS and NE        <v>_org  ORGVOLS
 #   on_ht    HTONT
+#   VOLEQNUM: sn_ck* the old Region 8 Clark equations, ie_jb* 100JB2W, <v>_trf the tarif equations (ca_trf also SN2W), cr_cz3 CZ3W and the refused
+#             223DVEW122, cs_r8v 8xxDVEE (cs_r8w: VOLS alone)
 # The whole report is compared, 100 lines at a time. Where live stops with a run-time error inside its own trace ("stop"), FVSjl goes on and the
 # comparison ends at that line. Goldens: test/fixtures/debug/growth_volume/make_goldens.py. FVS_DEBUG_CASES=ie_g,sn_v runs a selection.
 using Test, FVSjl, SHA
@@ -85,7 +87,7 @@ _dgv_hash(a) = [bytes2hex(sha256(join(a[i:min(i + 99, end)], '\n')))[1:8] for i 
             @test bad === nothing
         end
     end
-    @test n == (isempty(only) ? 68 : length(only))
+    @test n == (isempty(only) ? 78 : length(only))
 end
 
 @testset "a DEBUG card changes no result ($v)" for v in ("ie", "sn")

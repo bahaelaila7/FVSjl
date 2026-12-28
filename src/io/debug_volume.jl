@@ -53,7 +53,7 @@ end
 _dbg_eq11(eq::AbstractString) = rpad(eq, 11)
 _dbg_ctype(x::AbstractString) = isempty(strip(x)) ? "F" : x                                         # grinit.f
 
-"ENTRY NATCRS. Returns TCF, MCF, SCF, BBFV as NATCRS leaves them (before CFTOPK, BFTOPK and the defects)."
+"ENTRY NATCRS. Returns TCF, MCF, SCF, BBFV and H as NATCRS leaves them (before CFTOPK, BFTOPK and the defects)."
 function dbg_natcrs!(s, t::VolTree; ctk::Bool = _dbg_ctk(s), btk::Bool = _dbg_btk(s))
     dbg(s, "FVSVOL") || return nothing
     c = s.control; sp = t.sp; d = t.d
@@ -87,15 +87,17 @@ function dbg_natcrs!(s, t::VolTree; ctk::Bool = _dbg_ctk(s), btk::Bool = _dbg_bt
     ct = _dbg_ctype(c.cf_cruise_type)
     a = NvelArg(d, t.h, t.bark, c.sp_top_diam[sp], prod, bf1, (fia || east) && saw, reg, forst, idist, fc, t.live, brk, ct[1], cr, cull, dc, wdl, fcode, pv)
     o = _dbg_volinit_call(s, false, t, _dbg_eq11(eqc), a, top, stump, ct)
+    h = o.h > 0f0 ? o.h : t.h
     v = copy(o.vol); ge = d >= c.sp_dbh_min[sp]
     t.i > 0 && reg == 8 && ge && prod == "01" && o.ht1 < 10f0 && (v[4] = 0f0; v[2] = 0f0)
     if !bf1 && d >= c.sp_bf_dbhmin[sp]
         # a merchandising routine lowered MTOPS to the sawlog top in the cubic call (mrules.f)
         mt = o.ierr == 0 && (startswith(eqc, "8") || startswith(eqc, "9") || startswith(eqc, "NVB")) ? min(c.sp_top_diam[sp], top) : c.sp_top_diam[sp]
         cb = _dbg_ctype(c.bf_cruise_type)
-        b = NvelArg(d, t.h, t.bark, mt, "01", true, false, reg, forst, idist, fcb, t.live, brk, cb[1], cr, 0f0, 0, false, fcode, pv)
-        q = _dbg_volinit_call(s, true, t, _dbg_eq11(eqb), b, c.sp_bf_topd[sp], c.sp_bf_stump[sp], cb)
+        b = NvelArg(d, h, t.bark, mt, "01", true, false, reg, forst, idist, fcb, t.live, brk, cb[1], cr, 0f0, 0, false, fcode, pv)
+        q = _dbg_volinit_call(s, true, h == t.h ? t : VolTree(t.i, sp, d, h, t.tkill, t.bark, t.itrnc, t.live, t.ld, t.k), _dbg_eq11(eqb), b, c.sp_bf_topd[sp], c.sp_bf_stump[sp], cb)
         v[2] = q.vol[2]; v[10] = q.vol[10]
+        q.h > 0f0 && (h = q.h)
         reg == 8 && q.ht1 < 10f0 && (v[4] = 0f0; v[2] = 0f0)
     end
     tcf = max(v[1], 0f0); mcf = ge ? max(v[4] + v[7], 0f0) : 0f0
@@ -103,7 +105,7 @@ function dbg_natcrs!(s, t::VolTree; ctk::Bool = _dbg_ctk(s), btk::Bool = _dbg_bt
     bf = d < c.sp_bf_dbhmin[sp] ? 0f0 : max(c.sp_methb[sp] == 9 ? v[10] : v[2], 0f0)
     rptl(s, "  IN FVSVOL D, TVOL, MCF, SCF, BBFV = ", d, tcf, mcf, scf, bf)
     t.i > 0 && (dbg_statics(s)[:vol_ctk] = 1f0; dbg_statics(s)[:vol_btk] = 1f0)
-    return (tcf, mcf, scf, bf)
+    return (tcf, mcf, scf, bf, h)
 end
 # CTKFLG and BTKFLG are locals of VOLS that nobody sets before the first tree of a run; what live shows there is chance: false for most
 # stands, true in CI, CTKFLG alone true in UT and TT (the stands tried). Then what the last volume routine left there.
@@ -117,6 +119,14 @@ const _VOLS_9000 = "(' IN VOLS, I=',I4,' TCF=',E15.6,' MCFV=',E15.6,/,'  WK5=',E
                    "'  SPCCC=',3(E15.6,','),' ISPC=',I2,' DBH=',E11.2,' NORMAL HT=',E11.2)"
 const _VOLS_9000M = "(' IN VOLS, I=',I4,' VN=',E15.6,' WK1=',E15.6,' OMCCUR=',E15.6,' OBFCUR=',E15.6,/,'  WK5=',E15.6,' CFV=',E15.6," *
                     "' SPCAC=',3(E15.6,',')/'  SPCCC=',3(E15.6,','),' ISPC=',I2,' DBH=',E11.2,' NORMAL HT=',E11.2)"
+
+# H after NATCRS where FVSVOL's own text is off (the name VOLS alone)
+function _dbg_vols_h(s, sp::Int, d::Float32, h::Float32)::Float32
+    (h >= 47.5f0 && !s.control.fia_nvb) || return h
+    f = _natcrs_intfor(s); x = _nv_htafter(String(invref_voleq(s, sp)), f, d, h); x > 0f0 && (h = x)
+    d >= s.control.sp_bf_dbhmin[sp] && (x = _nv_htafter(String(_invref_bf_voleq(s, sp)), f, d, h); x > 0f0 && (h = x))
+    return h
+end
 
 """
     dbg_vols!(s, wk5 = nothing)
@@ -149,7 +159,9 @@ function dbg_vols!(s, wk5 = nothing)
             tcf = dbg_on_volumes!(s, D, i, rec, board, tcf)
         elseif !bc
             lvc = _lv_applies(s) && lv_cubic_legacy(s, sp); lvb = _lv_applies(s) && lv_board_legacy(s, sp)
-            lvc ? dbg_cfvol!(s, rec) : dbg_natcrs!(s, rec)
+            q = lvc ? (dbg_cfvol!(s, rec); nothing) : dbg_natcrs!(s, rec)
+            if q !== nothing; h = q[5]                                     # NVEL can change VOLS's H (_nv_totht_h)
+            elseif !lvc; h = _dbg_vols_h(s, sp, d, h); end
             D && board && rptl(s, " BOARD SECTION, I,ISPC,D,H,METHB= ", it, sp, d, h, c.sp_methb[sp])
             if board && !lvb && !(c.sp_methc[sp] in (6, 10))               # vols.f:371-385
                 q = dbg_natcrs!(s, rec)
