@@ -7,6 +7,7 @@
 # /WORKCM/ WK4, printed by SDICLS whatever it holds: the array is scratch, never reset, not even between stands. Kept in Fortran's
 # record numbers from the first DEBUG card on. What is in it: CUTS leaves the removed trees (grincr.f:308), DGDRIV the climate factor (1).
 dbg_wk4(s)::Union{Nothing,Vector{Float32}} = dbg_any(s) ? (d = _mrep(s).dbstk::DbStack; d.wk4) : nothing
+dbg_wk4_new!(s, n0::Int) = (w = dbg_wk4(s); w === nothing || (for i in n0+1:s.trees.n; w[i] = s.trees.htimlt[i]; end); nothing)
 dbg_wk4!(s, f, n::Int) = (w = dbg_wk4(s); w === nothing || (@inbounds for i in 1:n; w[i] = f(i); end); nothing)
 
 dbg_lstart(s)::Bool = Int(s.control.cycle) == 0 && dbg_icyc(s) <= 1 && !(_mrep(s).sec !== nothing && (_mrep(s).sec::DbgSections).steps === _DBG_STEPS)

@@ -2187,6 +2187,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (establish!'s own call is then a no-op: each 432 carries a `fired` guard.)
     isempty(s.estab.addtrees) || addtrees_bridge!(s, Int32(current_cycle_year(s)), round(Int, fint))
     dbg_sec!(s, :dense); dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
+    n_es0 = Int(s.trees.n)
     dbg_sec!(s, :cvbrow)
     cover_on && dbg_line!(s, :cvbrow, "(' CALLING CVBROW, CYCLE=',I2)", dbg_icyc(s))
     cover_on && dbg_line!(s, :cvcnop, "(' CALLING CVCNOP, CYCLE=',I3)", dbg_icyc(s))
@@ -2355,6 +2356,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # See uses_estab_spesrt above for the per-variant measurement (UT/BM/TT measured-inert, excluded; CI included).
     uses_estab_spesrt(s.variant) && s.trees.n > es_nstart && spesrt_reorder!(s.trees)
     # SVESTB(1) (gradd.f:235): SVS objects for the records established this cycle (after ESNUTR, before ECCALC).
+    dbg_any(s) && dbg_wk4_new!(s, n_es0)                     # WK4 of the records ESNUTR booked (estab.f:1257/1346/1436, esuckr.f:328)
     dbg_sec!(s, :svestb)
     s.svs isa SVSState && svs_svestb!(s, 1; icyc = Int(s.control.cycle) + 1)
     # ECCALC (gradd.f:239): after ESNUTR, before DENSE — this cycle's ECON cash flows + FVS_EconSummary row.
