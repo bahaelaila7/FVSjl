@@ -400,7 +400,7 @@ function _getstd!(ses::FvsSession)
     if what === :own
         (K, i4) = own_value(x); K = K::KeyRun; _GETSED_I4[] = i4
     else
-        K = run_of(x, r.variant, r.head.code, RestartRun(String(lstrip(ses.keywordfile)), stem, stem2, date, time); case = old === nothing ? 1 : old.case + 1)
+        K = run_of(x, r.variant, r.head.code, RestartRun(String(lstrip(ses.keywordfile)), stem, stem2, date, time); case = old === nothing ? 1 : old.case + 1, prev = old === nothing ? nothing : old.s, stumps = r.stumps)
         _get_scratch!(K, x, stem)
     end
     # A file any of the stands has written to before the stop goes on where it ends, and no picture gets the number of an older one.
@@ -432,6 +432,7 @@ file was named; then those of `fvsSetStoppointCodes`. -1 marks the end of the st
 function fvsStopPoint(ses::FvsSession, code::Int)::Bool
     ses.stopstatcd = 0
     code == -1 && (ses.restartcode = 100; ses.stopstatcd = 2; return true)
+    code == 6 && ses.restart_in !== nothing && restart_stumps!(ses.restart_in, ses.run.s.control.cut_log)
     c = code == 7 ? 0 : ses.run.run.c; ctl = ses.run.s.control
     y1 = Int(cycle_year_at(ctl, c)); y2 = Int(cycle_year_at(ctl, c + 1))
     due(k, y) = k != 0 && (k < 0 || k == code) && (y <= 0 || y1 <= y < y2)

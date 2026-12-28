@@ -14,7 +14,10 @@ mutable struct RestartIn
     head::RstHeader
     variant::AbstractVariant
     own::Vector{RestartOwn}
+    stumps::Vector{CutRecord}               # ISHOOT, DSTUMP, PRBREM, JSHAGE as the stands so far have left them
 end
+"ESTUMP's list before ESUCKR takes it."
+restart_stumps!(r::RestartIn, l::Vector{CutRecord}) = (length(r.stumps) < length(l) && resize!(r.stumps, length(l)); copyto!(r.stumps, l); nothing)
 _own_file(f::AbstractString) = f * ".fvsjl"
 
 function _crc(b::AbstractVector{UInt8})::UInt32
@@ -58,7 +61,7 @@ function restart_open(io::IO, file::AbstractString, variant::AbstractVariant, bu
         end
     end
     v = eof(io) ? variant : _restart_variant(io, variant); seek(io, at)
-    return RestartIn(String(file), h, v, own)
+    return RestartIn(String(file), h, v, own, CutRecord[])
 end
 "The variant that wrote the file: the one the session has, or the one whose layout and VARACD the first stand has."
 function _restart_variant(io::IO, variant::AbstractVariant)::AbstractVariant

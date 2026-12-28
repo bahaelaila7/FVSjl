@@ -116,9 +116,14 @@ function common_of(K::KeyRun, code::Int)::FvsCommon
         x = getfield(_rst_part(K, p), g)
         x isa AbstractArray ? _rst_copy!(c[f], x, p == 't' && f !== :PHT ? n : typemax(Int)) : setval!(c, f, x)
     end
-    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, true); ip = val(c, :IPINFO); setval!(c, :LOAD, s.estab.load && ip > 0 && ip != 5)   # esplt2.f:274
-    _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
+    if n > 0 && Int(s.control.cycle) == 0 && code < 5                    # dgdriv.f, DO 220: DG as CRATET leaves it
+        for i in 1:n; c[:DG][i] = something(_cycle1_do220_dg(s, i), t.diam_growth[i]); end
+        s.variant isa Union{InlandEmpire,Kootenai,BritishColumbia} && length(s.calib.cratet_pct) == n && copyto!(c[:OLDPCT], 1, s.calib.cratet_pct, 1, n)
+    end
+    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 4) > 0); ip = val(c, :IPINFO); setval!(c, :LOAD, s.estab.load && ip > 0 && ip != 5)   # esplt2.f:274
+    _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K))
+    _w_fire!(c, s, code)
     return c
 end
 
@@ -131,7 +136,38 @@ function _w_site!(c::FvsCommon, s::StandState)
     s.variant isa Kootenai && (setval!(c, :KOTFOR, s.plot.forest_idx); setval!(c, :KKTYPE, s.plot.habitat_code); setval!(c, :IFOR, kt_ifor(s.plot)))
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
     setval!(c, :IFORTP, s.plot.forest_type); setval!(c, :ISZCL, s.plot.size_class); setval!(c, :ISTCL, s.plot.stocking_class); setval!(c, :ICAGE, s.plot.computed_age)
-    if haskey(c, :BAAINV) && !isempty(e.inv_point_baaold); _rst_copy!(c[:BAAINV], e.inv_point_baaold); end
+    haskey(c, :ESB) && _w_estab!(c, s)
+    return
+end
+
+"The point (IPTIDS order) and site preparation of each regeneration plot NCOUNT (estab.f:441-458): point by point, each point's by preparation."
+function _rst_plots(s::StandState)::Vector{Tuple{Int,Int}}
+    h = s.estab.eshap; np = max(Int(h.nptids), 1); k = estab_idup(np, s.estab.minrep); r = Tuple{Int,Int}[]
+    for nn in 1:np; append!(r, sort!([(nn, (q = Int(h.ipprep[i]); 1 <= q <= 4 ? q : 1)) for i in (nn-1)*k+1:nn*k])); end
+    return r
+end
+# The calibration of the regeneration tallies: ESB from the inventory, ESB1 predicted for each plot (estab.f:264-326, 537).
+function _w_estab!(c::FvsCommon, s::StandState)
+    e = s.estab; isempty(e.inv_point_baaold) || _rst_copy!(c[:BAAINV], e.inv_point_baaold)
+    isnan(e.esb_value) && return
+    setval!(c, :ESB, e.esb_value); a = e.esb1_ptip
+    for (i, (nn, q)) in enumerate(_rst_plots(s)); c[:ESB1][i] = nn <= size(a, 1) ? a[nn, q] : nn <= length(e.esb1_pt) ? e.esb1_pt[nn] : e.esb1_scalar; end
+    return
+end
+function _r_estab!(c::FvsCommon, s::StandState)
+    e = s.estab; np = max(Int(e.eshap.nptids), 1); n = np * estab_idup(np, e.minrep)
+    e.es_nstore = Int32.(c[:NSTORE][1:n]); e.es_pnn = c[:PNN][1:n]; e.es_xstore = copy(c[:XSTORE]); e.es_ipprep = c[:IPPREP][1:n]
+    haskey(c, :ESB) || return
+    e.inv_point_baaold = c[:BAAINV][1:max(maximum(e.eshap.iptids[1:np]), np)]; e.inv_baaold = e.inv_point_baaold[max(e.eshap.iptids[1], 1)]
+    b = val(c, :ESB); e.esb_value = b; e.esb1_scalar = c[:ESB1][1]; e.esb_shift = b - e.esb1_scalar
+    if b == 0f0 && all(iszero, view(c[:ESB1], 1:n))                              # estab.f:282-288: a tally without the calibration
+        empty!(e.esb_shift_pt); empty!(e.esb1_pt); e.esb_shift_ptip = Matrix{Float32}(undef, 0, 0); e.esb1_ptip = Matrix{Float32}(undef, 0, 0)
+        return
+    end
+    a = fill(NaN32, np, 4)
+    for (i, (nn, q)) in enumerate(_rst_plots(s)); a[nn, q] = c[:ESB1][i]; end
+    for nn in 1:np; y = a[nn, findfirst(!isnan, view(a, nn, :))]; for q in 1:4; isnan(a[nn, q]) && (a[nn, q] = y); end; end
+    e.esb1_ptip = a; e.esb_shift_ptip = b .- a; e.esb1_pt = a[:, 1]; e.esb_shift_pt = b .- a[:, 1]
     return
 end
 
@@ -170,7 +206,7 @@ end
 
 # IOSUM and the arrays that go with it, of the finished cycles and this one. PUTSTD writes IOSUM(22,·) as if it had 20 rows (ROSUM(20,·)): the first
 # 20*(ICYC+1) words of it.
-function _w_rows!(c::FvsCommon, K::KeyRun)
+function _w_rows!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; x = s.control.ev_x; ic = Int(val(c, :ICYC)); m = _mrep(s); run = K.run
     old(i) = _metric_variant(s.variant) ? _row_per_acre(m.sumrows[i]) : m.sumrows[i]
     io = reinterpret(Int32, c[:ROSUM]); put(i, j, y) = (k = 22 * (i - 1) + j; k <= length(io) && (io[k] = y); nothing)
@@ -187,7 +223,7 @@ function _w_rows!(c::FvsCommon, K::KeyRun)
         for (j, y) in enumerate(_ev_iosum_cur(r)); put(ic, j, y); end
         for i in 1:ic; q = i == ic ? r : i <= length(m.sumrows) ? old(i) : nothing; q === nothing || (c[:BCYMAI][i] = q.mai); end
     end
-    h === nothing && (h = run)
+    (h === nothing || code == 1) && (h = run)                          # EVTSTV changes them after stop point 1
     setval!(c, :MAIFLG, h.maiflg); setval!(c, :NEWSTD, h.newstd); setval!(c, :AGELST, h.agelst); setval!(c, :TOTREM, h.totrem)
     return
 end
@@ -251,6 +287,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     now = (val(c, :RMSQD), val(c, :TPROB), val(c, :BA), val(c, :AVH), val(c, :RELDEN))
     bef = m.before; aft = code in (3, 4) ? now : m.ontrem > 0f0 ? m.after : m.before
     for (f, y) in zip((:ORMSQD, :OLDTPA, :OLDBA, :OLDAVH, :RELDM1), bef); setval!(c, f, y); end
+    code <= 2 && Int(s.control.cycle) == 0 && s.calib.cratet_oldba > 0f0 && setval!(c, :OLDBA, s.calib.cratet_oldba)
     for (f, y) in zip((:ATAVD, :ATTPA, :ATBA, :ATAVH, :ATCCF), aft); setval!(c, f, y); end
     # SDICAL, SDICLS before and after CUTS
     x = stand_sdimax(d); setval!(c, :BTSDIX, x); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
@@ -268,7 +305,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     for f in (:PMSDIL, :PMSDIU); y = val(c, f); y > 1f0 && setval!(c, f, y / 100f0); end                  # sdical.f
     setval!(c, :ICL6, 1)
     x = s.control; setval!(c, :LTRIP, val(c, :ICYC) <= x.icl4 && n <= c.layout.par[:MAXTRE] ÷ 3 && !x.no_tripling)               # grincr.f:77
-    ic = Int(val(c, :ICYC)); iy = c[:IY]; ic >= 1 && setval!(c, :OLDFNT, ic >= 2 ? iy[ic] - iy[ic-1] : iy[2] - iy[1])
+    ic = Int(val(c, :ICYC)); iy = c[:IY]; ic >= 1 && setval!(c, :OLDFNT, ic >= 2 ? iy[ic] - iy[ic-1] : inventory_fint(s))
     ic >= 1 && (setval!(c, :IFINT, iy[ic+1] - iy[ic]); setval!(c, :FINT, iy[ic+1] - iy[ic]))                                      # grincr.f:68
     setval!(c, :RMAI, _rmai(s, s.variant))
     # The metric builds have the merchantable volume in WK1 only (canada/{bc,on}/vols.f): MCFV and SCFV stay zero.

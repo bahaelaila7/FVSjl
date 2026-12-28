@@ -1,0 +1,130 @@
+# =============================================================================
+# restart_fire.jl — the fire and fuels extension in the restart file (FMPPPUT, fire/base/fmppput.f) ⇄ FireState.
+# The variables FMVINIT and FMINIT set are in data/restart/init.txt; here is what the stand has made of them.
+# =============================================================================
+
+# part: f FireState  u FFEUser  m FFEParams  b FMShrubState  c Control
+const _RST_FIRE = let m = Tuple{Symbol,Char,Symbol}[]
+    for (p, t) in (
+        'f' => "COVTYP covtyp  OLDCOVTYP covtyp  OLDICT covtyp_ict  PERCOV percov  FLIVE flive  BIOROOT bioroot  ISALVS salv_isalvs  ISALVC salv_isalvc
+                EXPOSR exposr_last  TONRMS tonrms  TONRMH tonrmh  TONRMC tonrmc  HARVYR harvyr  OLARGE o_large  OSMALL o_small  SLCHNG slchng
+                LATFUEL latfuel  FMTBA fmtba  PBURNYR pburnyr  BURNYR burnyr  CWD2B cwd2b  CWD2B2 cwd2b2  BURNSEAS burnseas",
+        'u' => "LDYNFM ldynfm  LOWDBH lowdbh  IDRYB idryb  IDRYE idrye  ICBHMT icbhmt  CANMHT canmht  ICANSP icansp  CBHCUT cbhcut  FOLMC folmc
+                IFLOGIC iflogic  IFMSET ifmset  USAV usav  UBD ubd  ULHV ulhv  LUSRFM lusrfm  FMDUSR fmdusr  FWTUSR fwtusr  IFTYR iftyr  FTREAT ftreat
+                HARTYP hartyp  DPMOD dpmod  CRDCAY crdcay  CDBRK cdbrk  IFUELMON ifuelmon  SOILTP soiltp",
+        'm' => "SNPRCL snprcl  PBSOFT pb_soft  PBSMAL pb_smal  PBSIZE pb_size  PBTIME pb_time  PBSCOR pb_scor",
+        'b' => "CCCHNG ccchng  FM89YR fm89yr  LATSHRB latshrb  LPRV89 lprv89  PRV8 prv8  PRV9 prv9",
+        'c' => "ICMETH carbon_method  ICMETRC carbon_units  NFMSVPX svs_nfmsvpx  TCWD fm_tcwd")
+        w = split(t); for i in 1:2:length(w); push!(m, (Symbol(w[i]), p, Symbol(w[i+1]))); end
+    end
+    m
+end
+_fire_part(s::StandState, p::Char) = (f = s.fire::FireState; p == 'f' ? f : p == 'u' ? f.user : p == 'm' ? f.params : p == 'b' ? f.shrub : s.control)
+
+# The snag lists: SPS … by record; HARD is worked out from the year of death.
+const _RST_SNAG = (:SPS => :sp, :DBHS => :dbh, :DENIH => :den_hard, :DENIS => :den_soft, :DEND => :origden, :YRDEAD => :yrdead, :HTDEAD => :height,
+                   :HTIH => :htcur, :HTIS => :htcur_soft, :PBFRIH => :pbfrih, :PBFRIS => :pbfris)
+# The parameters a keyword sets by species.
+const _RST_FMSP = (:FALLX => :snag_fallx_ovr, :ALLDWN => :snag_alldwn_ovr, :DECAYX => :snag_decayx_ovr, :PSOFT => :psoft_ovr, :DKRCLS => :dkrcls_ovr)
+# The reports of FMIN and their switches in Control.
+const _RST_FMREP = (:IDCRPT => :carbon_report_on, :IDPFLM => :potfire_report_on, :IDFLAL => :ffe_fuelout, :IDBRN => :ffe_burnrept, :IDMRT => :ffe_mortrept,
+                    :IDFUL => :ffe_fuelrept, :IDDWRP => :ffe_dwdvlout, :IDDWCV => :ffe_dwdcvout)
+"The first year FMSNAG has not run for."
+_fm_next_year(s::StandState, code::Int) = cycle_year_at(s.control, Int(s.control.cycle) + (code >= 5))
+
+function _w_fire!(c::FvsCommon, s::StandState, code::Int)
+    fs = s.fire; on = fs isa FireState && fs.active; setval!(c, :LFM, on); setval!(c, :LFMON, on); on || return
+    n = Int(s.trees.n); t = s.trees; x = s.control
+    for (f, p, g) in _RST_FIRE
+        haskey(c, f) || continue
+        y = getfield(_fire_part(s, p), g); y isa Union{AbstractArray,Tuple} ? _rst_copy!(c[f], y isa Tuple ? collect(y) : y) : setval!(c, f, y)
+    end
+    setval!(c, :LFMON2, !fs.fuels_init); setval!(c, :FMKOD, val(c, :KODTYP)); setval!(c, :FMSLOP, val(c, :SLOPE))
+    (setval!(c, :ISNAGB, fs.user.snagout_yrs[1]); setval!(c, :ISNAGE, fs.user.snagout_yrs[2]))
+    setval!(c, :OLDICT2, fs.oldict_top2[1]); c[:OLDICTWT] .= fs.oldict_top2[2:3]; c[:BIOREM][1] = fs.biorem1
+    iy = c[:IY]; ic = Int(val(c, :ICYC)); setval!(c, :IFMYR1, code >= 5 ? iy[ic] : -1); setval!(c, :IFMYR2, code >= 5 ? iy[ic+1] - 1 : ic > 1 ? iy[ic] - 1 : 0)
+    setval!(c, :NYRS, ic >= 1 && (code >= 5 || ic > 1) ? (code >= 5 ? iy[ic+1] - iy[ic] : iy[ic] - iy[ic-1]) : 1)
+    # snags
+    sn = fs.snags; m = length(sn.sp); setval!(c, :NSNAG, m); yr = _fm_next_year(s, code)
+    for (f, g) in _RST_SNAG; _rst_copy!(c[f], getfield(sn, g)); end
+    for i in 1:m; c[:HARD][i] = _snag_hard_flag(s, i, yr); end
+    # down wood: all of it unpiled
+    w = c[:CWD]; for j in 1:11, k in 1:2, l in 1:4; w[1, j, k, l] = fs.cwd[j, k, l]; end
+    for j in 1:min(11, length(fs.user.pburned)); c[:BURNED][3, j] = fs.user.pburned[j]; end
+    # rates
+    if size(fs.params.dkr, 1) == 11 || !_dkr_unset(s.variant) || fs.fuels_init; copyto!(c[:DKR], _ffe_dkr_current(s, fs)); end
+    size(fs.params.prduff, 1) == 11 && copyto!(c[:PRDUFF], fs.params.prduff); c[:TODUFF] .= c[:DKR] .* c[:PRDUFF]
+    size(fs.params.setdecay, 1) == 11 && copyto!(c[:SETDECAY], fs.params.setdecay)
+    for (f, g) in _RST_FMSP, (k, y) in getfield(fs.params, g); 1 <= k <= length(c[f]) && (c[f][k] = y); end
+    for (k, y) in fs.params.snag_htx, j in 1:4; 1 <= k <= size(c[:HTX], 1) && (c[:HTX][k, j] = y[j]); end
+    isnan(fs.params.htr1) || setval!(c, :HTR1, fs.params.htr1)
+    for (i, q) in enumerate(fs.params.potf)
+        q.mois[1] < 0f0 || (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j] * 0.01f0; end)
+        q.wind < 0f0 || (c[:PREWND][i] = q.wind); q.temp < 0f0 || (c[:POTEMP][i] = q.temp); q.season == 0 || (c[:POTSEAS][i] = q.season); q.pab < 0f0 || (c[:POTPAB][i] = q.pab)
+    end
+    for (k, (load, sav, dep, mext)) in fs.defulmod                          # DEFULMOD
+        for i in 1:2, j in 1:4; c[:FMLOAD][k, i, j] = load[i, j]; c[:SURFVL][k, i, j] = _rst_cv(Int32, unsafe_trunc(Int32, sav[i, j])); end
+        c[:FMDEP][k] = dep; c[:MOISEX][k] = mext
+    end
+    for ((y, prod, grp), b) in fs.hwp_fate; k = findfirst(==(y), view(iy, 1:Int(val(c, :NCYC)))); k === nothing || (c[:FATE][prod, grp, k] = b); end
+    # the trees' crowns
+    for i in 1:n
+        for k in 1:6; c[:CROWNW][i, k] = t.ffe_crownw[k, i]; end
+        for k in 1:5; c[:OLDCRW][i, k+1] = t.ffe_oldcrw[k, i]; end
+        c[:OLDHT][i] = t.fm_oldht[i]; c[:OLDCRL][i] = t.fm_oldcrl[i]; c[:FMPROB][i] = t.fm_prob[i]; c[:FMICR][i] = i <= length(fs.fmicr) ? fs.fmicr[i] : t.crown_pct[i]
+        i <= length(fs.firkil) && (c[:FIRKIL][i] = fs.firkil[i])
+    end
+    fill!(view(c[:GROW], 1:n), 1)
+    return
+end
+
+function _r_fire!(c::FvsCommon, s::StandState, code::Int)
+    val(c, :LFM) == 0 && return
+    s.fire === nothing && error("restart file: no fire model")
+    fs = s.fire::FireState; fs.active = true; n = Int(s.trees.n); t = s.trees; x = s.control; v = s.variant; u = fs.user
+    for (f, p, g) in _RST_FIRE
+        haskey(c, f) && f !== :OLDCOVTYP || continue
+        o = _fire_part(s, p); T = fieldtype(typeof(o), g)
+        T <: Tuple ? setfield!(o, g, T(Tuple(c[f][1:fieldcount(T)]))) : g === :fmtba ? (fs.fmtba = c[f][1:Int(nspecies(v))]) : _rst_load!(o, g, c[f])
+    end
+    fs.fuels_init = val(c, :LFMON2) == 0; fs.params.so_snag_set = fs.fuels_init; u.snagout_yrs = (val(c, :ISNAGB), val(c, :ISNAGE))
+    fs.oldict_top2 = (Float32(val(c, :OLDICT2)), c[:OLDICTWT][1], c[:OLDICTWT][2]); fs.biorem1 = c[:BIOREM][1]
+    for (f, g) in _RST_FMREP; setfield!(x, g, val(c, f) > 0); end
+    x.ffe_snagsum = val(c, :ISNGSM) >= 0
+    # rates
+    fs.params.dkr = copy(c[:DKR]); fs.params.prduff = copy(c[:PRDUFF]); fs.params.setdecay = copy(c[:SETDECAY]); fs.params.htr1 = val(c, :HTR1); unset = _dkr_unset(v) && !fs.fuels_init
+    unset && all(==(-1f0), fs.params.dkr) && (fs.params.dkr = Matrix{Float32}(undef, 0, 0))
+    for (f, g) in _RST_FMSP
+        d = getfield(fs.params, g); empty!(d); T = valtype(d)
+        for k in 1:Int(nspecies(v)); y = c[f][k]; (g === :psoft_ovr ? y != 0 : y >= 0) && (d[Int32(k)] = T(y)); end
+    end
+    h = c[:HTX]; empty!(fs.params.snag_htx); for k in 1:Int(nspecies(v)); q = (h[k, 1], h[k, 2], h[k, 3], h[k, 4]); any(!iszero, q) && (fs.params.snag_htx[Int32(k)] = q); end
+    for (i, q) in enumerate(fs.params.potf)
+        c[:PRESVL][i, 1] == 1f0 && (q.mois = ntuple(j -> _percent(c[:PRESVL][i, j+1]), 7))
+        q.wind = c[:PREWND][i]; q.temp = c[:POTEMP][i]; q.season = c[:POTSEAS][i]; q.pab = c[:POTPAB][i]
+    end
+    d0 = rst_init(lowercase(variant_code(v))); empty!(fs.defulmod); L = c[:FMLOAD]; S = c[:SURFVL]
+    for k in 1:length(c[:FMDEP])
+        all(isequal(view(a, k, :, :), view(b, k, :, :)) for (a, b) in ((L, d0[:FMLOAD]), (S, d0[:SURFVL]))) && c[:FMDEP][k] == d0[:FMDEP][k] && c[:MOISEX][k] == d0[:MOISEX][k] && continue
+        fs.defulmod[Int32(k)] = (Float32[L[k, i, j] for i in 1:2, j in 1:4], Float32[S[k, i, j] for i in 1:2, j in 1:4], c[:FMDEP][k], c[:MOISEX][k])
+    end
+    empty!(fs.hwp_fate); F = c[:FATE]; iy = c[:IY]
+    for k in axes(F, 3), g in 1:2, p in 1:2; F[p, g, k] != 0f0 && (fs.hwp_fate[(Int(iy[k]), p, g)] = F[p, g, k]); end
+    # snags; the volumes of the stems as FMSADD's trees had them
+    sn = fs.snags; m = Int(val(c, :NSNAG)); bole = _r6_snag_bolefn(s)
+    for (f, g) in _RST_SNAG; y = getfield(sn, g); resize!(y, m); copyto!(y, 1, c[f], 1, m); end
+    sn.year = copy(sn.yrdead); sn.softened = [c[:HARD][i] == 0 for i in 1:m]; sn.latch_year = Int32(_fm_next_year(s, code)); resize!(sn.bolevol, m); resize!(sn.fallvol, m)
+    for i in 1:m; (sn.bolevol[i], sn.fallvol[i]) = sn.origden[i] > 0f0 ? bole(Int(sn.sp[i]), sn.dbh[i], sn.height[i]) : (0f0, 0f0); end
+    w = c[:CWD]; for j in 1:11, k in 1:2, l in 1:4; fs.cwd[j, k, l] = w[1, j, k, l] + w[2, j, k, l]; end
+    for j in 1:min(11, length(u.pburned)); u.pburned[j] = c[:BURNED][3, j]; end
+    resize!(fs.fmicr, n); resize!(fs.firkil, 0); any(!iszero, view(c[:FIRKIL], 1:n)) && append!(fs.firkil, view(c[:FIRKIL], 1:n)); fs.fmcrow_on = any(!iszero, view(c[:CROWNW], 1:max(n, 1), :))
+    for i in 1:n
+        for k in 1:6; t.ffe_crownw[k, i] = c[:CROWNW][i, k]; end
+        for k in 1:5; t.ffe_oldcrw[k, i] = c[:OLDCRW][i, k+1]; end
+        t.fm_oldht[i] = c[:OLDHT][i]; t.fm_oldcrl[i] = c[:OLDCRL][i]; t.fm_prob[i] = c[:FMPROB][i]; fs.fmicr[i] = c[:FMICR][i]
+    end
+    fs.cwrec = t.crown_width[1:n]; code >= 3 && (fs.salv_year = Int32(current_cycle_year(s)))
+    return
+end
+"The percentage POTFMOIS had for the fraction `f` of PRESVL."
+_percent(f::Float32) = (p = f * 100f0; for q in (p, nextfloat(p), prevfloat(p)); q * 0.01f0 == f && return q; end; p)

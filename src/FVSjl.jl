@@ -532,6 +532,7 @@ include("io/restart_layout.jl")        # the restart file of the Fortran program
 include("io/restart_rcon.jl")          #   the site constants RCON leaves in COMMON,
 include("io/restart_bc.jl")            #   those of BC,
 include("io/restart_state.jl")         #   a stand of FVSjl as such a record,
+include("io/restart_fire.jl")          #   its fire model,
 include("io/restart_events.jl")        #   its event monitor,
 include("io/restart_reports.jl")       #   the scratch files of its reports,
 include("io/restart_cards.jl")         #   its option processor as keyword cards,

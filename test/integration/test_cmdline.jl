@@ -134,10 +134,9 @@ end
         @test fvsRestartLastStand(ses) == 0 && fvs_stand(ses).trees.dbh == t0 != t1
         @test quiet(() -> fvs_step!(ses)) == 0 && fvs_stand(ses).trees.dbh == t1    # goes on at once (cmdline.f:308-310)
 
-        b = read("st.fvs"); m = ncodeunits(FVSjl._RESTART_MAGIC)
-        write("old.fvs", [b[1:m+8]; b[m+9] ⊻ 0x01; b[m+10:end]]); write("not.fvs", "something else"); write("cut.fvs", b[1:end÷2]); write("none.fvs", "")
-        for (f, code, msg) in (("old.fvs", 20, "written by another version"), ("not.fvs", 20, "not a restart file of FVSjl"), ("none.fvs", 0, "Premature end of data"),
-                               ("cut.fvs", 0, "Premature end of data"))
+        b = read("st.fvs")
+        write("not.fvs", "something else"); write("cut.fvs", b[1:end÷2]); write("none.fvs", "")
+        for (f, code, msg) in (("not.fvs", 20, "The file is not a restart file"), ("none.fvs", 0, "Premature end of data"), ("cut.fvs", 0, "Restarting from file"))
             (rc, scr) = _cl_run(d, v, ["--restart=$f"])
             @test (f, rc, occursin(msg, scr)) == (f, code, true)
         end

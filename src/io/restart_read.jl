@@ -28,6 +28,7 @@ function stand_cards(c::FvsCommon, v::String)::Vector{String}
     L = String["STDIDENT", string(rpad(fstr(c, :NPLT), 26), fstr(c, :ITITLE)), "MGMTID", fstr(c, :MGMID), _card("INVYEAR", iy[1]), _card("NUMCYCLE", n)]
     for i in 1:n; push!(L, _card("TIMEINT", i, iy[i+1] - iy[i])); end
     push!(L, _card("STDINFO", val(c, :KODFOR), val(c, :KODTYP)))
+    val(c, :LFM) != 0 && push!(L, "FMIN", "END")
     append!(L, _cards_events(c, v in ("bc", "on")))
     return push!(L, "PROCESS")
 end
@@ -41,13 +42,17 @@ struct RestartRun
     time::String
 end
 
-"The run of the stand `c`, stopped at `code`: ready for `sum_advance!` (or, at stop point 7, `run_start!`)."
-function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun; case::Int = 1)::KeyRun
+const _NO_STUMP = CutRecord((0, 0f0, 0f0, 0, 0))
+"""
+The run of the stand `c`, stopped at `code`: ready for `sum_advance!` (or, at stop point 7, `run_start!`). `prev` is the stand of the file that ran before it:
+FVS still has its values of what the file does not store.
+"""
+function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun; case::Int = 1, prev::Union{Nothing,StandState} = nothing, stumps::Vector{CutRecord} = CutRecord[])::KeyRun
     v = lowercase(variant_code(variant))
     kr = KeywordReader(IOBuffer(join(stand_cards(c, v), '\n') * "\n")); kr.name = _keyfn(r.stem)
     rd = StandReader(kr, r.stem2, variant, true, nothing, true, case - 1, false, (r.date, r.time), UInt8[], Int32(0))
     lists = ListUnits(kr, r.stem); lists.base = r.stem2
-    K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1
+    K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
     run_next!(K) === :stand || error("restart file: the stand cannot be made")
     s = K.s::StandState; x = s.control
     x.dbs_out_file = ""
@@ -56,13 +61,20 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
         setup_calibrate!(s); compute_volumes!(s); _r_state!(K, c, code)
         # `stand_collect!` writes the stand's case and the tables of the inventory, which the program that stopped has done: here they go nowhere.
         out = x.dbs_out_file; x.dbs_out_file = ":memory:"
+        for (k, (f, j)) in _GEN_ID; haskey(c, f) && c[f][j] > 0 && gen_id!(s, k); end
         K.col = stand_collect!(s, inventory_stats(s); case = K.case, kwfile = K.kwfile, date = K.date, time = K.time)
         x.dbs_out_file = out; K.col.dbo.path = out; K.sio = IOBuffer()
         K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
                           variant = variant_code(s.variant), date = K.date, time = K.time, K.col.kw...)
         _r_state!(K, c, code); _r_run!(K, c, code)
+        for f in (:merch_top_bf, :merch_top_cf)                                            # HT2TD is not in the file
+            a = getfield(s.trees, f)::Vector{Float32}; prev === nothing ? fill!(a, 0f0) : copyto!(a, getfield(prev.trees, f))
+        end
     end
-    e = _mrep(s).e; take!(_mrep(s).out); e[:itable] = Int.(vec(c[:ITABLE])); e[:displayed] = true
+    # The stumps of the trees cut (ISHOOT, DSTUMP, PRBREM, JSHAGE) are not in the file, only their number: FVS goes on with what it has in memory, nothing in
+    # the first stand of the file, then the stumps of the stands before.
+    haskey(c, :ITRNRM) && code != 7 && (k = empty!(x.cut_log); for i in 1:Int(val(c, :ITRNRM)); push!(k, i <= length(stumps) ? stumps[i] : _NO_STUMP); end)
+    e = _mrep(s).e; take!(_mrep(s).out); e[:itable] = Int.(vec(c[:ITABLE])); e[:displayed] = true; e[:josum] = val(c, :LSUMRY) != 0 ? 4 : 0
     empty!(x.error_msgs); empty!(x.error_sids); x.dbs_err_done = 0; x.error_code = Int32(0)
     return K
 end
@@ -77,7 +89,17 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
     s.control.cycle = max(val(c, :ICYC) - 1, 0)
     _r_site!(c, s); _r_strings!(c, K); _r_opcom!(c, s); _r_dbs!(c, s); _r_events!(c, s)
     s.rng.s0 = reinterpret(Float64, c[:RSEED][1:2])[1]; s.rng.es0 = reinterpret(Float64, c[:ESSEED][1:2])[1]
+    fill!(view(t.zrand, n+1:length(t.zrand)), -999f0); s.control.setsite_cycle = s.control.cycle
+    code == 6 && for i in 1:n; t.vol_bark[i] = variant_bratio(s, t.species[i], t.prev_dbh[i], t.height[i]); end
+    for k in 1:n; i = c[:IND1][k]; 1 <= i <= n && (t.sort_key[i] = Float64(k)); end
+    code != 5 && s.variant isa Union{Kootenai,InlandEmpire,Teton,CentralIdaho,EasternMontana} && copyto!(t.dg_prev, 1, t.diam_growth, 1, n)   # WK1=DG (dgdriv.f:142)
+    if s.control.cycle == 0 && code < 5                                  # cycle 1 takes DG(I) and OLDPCT(I) from the calibration, `_cycle1_do220_dg`
+        k = s.calib; k.dub_wk2 = fill(-100f0, n); k.dub_wk3 = t.dbh[1:n]; k.cratet_pct = t.old_crown_pct[1:n]
+        o = Vector{Int32}(undef, n); n > 0 && _rdpsrt!(view(t.dbh, 1:n), o)      # CRATET sorts anew when it has dead trees, else from IND1 (cratet.f)
+        s.density.inv_dead = o == view(c[:IND], 1:n); s.density.ind_resorted = code >= 3 && c[:ONTREM][7] > 0f0
+    else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end
     code == 7 || (_r_density!(c, s, code); _r_dist!(c, s))
+    _r_fire!(c, s, code)
     return
 end
 
@@ -88,6 +110,7 @@ function _r_site!(c::FvsCommon, s::StandState)
     s.variant isa Kootenai && (p.forest_idx = val(c, :KOTFOR); p.habitat_code = val(c, :KKTYPE))
     s.variant isa CentralIdaho && (p.habitat_input = val(c, :ICINDX); p.ci_itype = val(c, :ITYPE))
     p.forest_type = val(c, :IFORTP); p.size_class = val(c, :ISZCL); p.stocking_class = val(c, :ISTCL); p.computed_age = val(c, :ICAGE)
+    _r_estab!(c, s)
     s.estab.load = val(c, :LOAD) != 0 || !(val(c, :IPINFO) > 0 && val(c, :IPINFO) != 5)
     return
 end
@@ -131,13 +154,35 @@ function _r_events!(c::FvsCommon, s::StandState)
     return
 end
 
+"The number whose difference to `g` is `d`."
+function _minus_inv(d::Float32, g::Float32)::Float32
+    x = d + g; x - g == d && return x
+    for k in 1:4; (nextfloat(x, k) - g == d) && return nextfloat(x, k); (prevfloat(x, k) - g == d) && return prevfloat(x, k); end
+    return x
+end
+const _RST_SUMF = (:cuft_vol => :OCVCUR, :merch_cuft_vol => :OMCCUR, :bdft_vol => :OBFCUR, :saw_cuft_vol => :OSCCUR)
+const _RST_SUMF_REM = (:rem_tpa => :ONTREM, :rem_cuft => :OCVREM, :rem_mcuft => :OMCREM, :rem_scuft => :OSCREM, :rem_bdft => :OBFREM)
 function _r_density!(c::FvsCommon, s::StandState, code::Int)
     p = s.plot; d = s.density; n = Int(s.trees.n); k = s.calib; m = _mrep(s)
     p.basal_area = val(c, :BA); p.relative_density = val(c, :RELDEN); p.avg_height = val(c, :AVH); p.qmd = val(c, :RMSQD)
     m.before = Tuple(val(c, f) for f in (:ORMSQD, :OLDTPA, :OLDBA, :OLDAVH, :RELDM1)); m.after = Tuple(val(c, f) for f in (:ATAVD, :ATTPA, :ATBA, :ATAVH, :ATCCF))
+    # OLDBA, RELDM1 (grincr.f:293-294): FVSjl has the pair of this cycle from the end of the last one on
+    p.old_ba = code <= 2 ? p.basal_area : val(c, :OLDBA); p.relative_density_prev = code <= 2 ? p.relative_density : val(c, :RELDM1)
+    x = s.control; x.grincr_oldba = p.old_ba; x.grincr_reldm1 = p.relative_density_prev; x.oldpct_preseeded = true
+    x.itrn_grincr = val(c, :LTRIP) != 0 ? n : c.layout.par[:MAXTRE]; x.itrn_grincr_cycle = code >= 3 ? val(c, :ICYC) - 1 : -1
     g = c[:WCI]; cor = c[:COR]; dh = c[:DIFH]
-    for i in 1:min(length(g), length(k.htg_cor_init)); k.htg_cor_init[i] = dh[i] + g[i]; k.dg_cor_present[i] = cor[i] != 0f0 || g[i] != 0f0; end
+    if val(c, :ICYC) == 1 && code <= 4                                          # DGDRIV sets the goals in cycle 1 (dgdriv.f:166-171)
+        for i in 1:min(length(g), length(k.htg_cor_init)); k.dg_cor_goal[i] = 0.5f0 * cor[i]; k.htg_cor_init[i] = c[:HCOR][i]; end
+    else
+        for i in 1:min(length(g), length(k.htg_cor_init)); k.htg_cor_init[i] = _minus_inv(dh[i], g[i]); end
+        fill!(k.dg_cor_present, false)                                          # COR is already the one for the next DGF
+    end
     if code >= 5; copyto!(s.trees.mort_pa, 1, c[:WK2], 1, n); end
+    q(a, b) = b > 0f0 ? a / b : 0f0; y = q(c[:OCVREM][7], c[:OCVCUR][7]); z = c[:ONTREM][7]                            # esnutr.f:271-274
+    code >= 3 && push!(s.control.years_cut, Int32(current_cycle_year(s)))                                              # CUTS is done
+    s.control.total_removal = code >= 3 ? z : 0f0
+    code >= 3 && z > 0f0 && (s.estab.last_xtes = max(q(z, c[:ONTCUR][7]), y); s.estab.last_ontrem = z; s.estab.last_xcuf = y)
+    f = s.control.ev_sumf; for (k, g) in _RST_SUMF; f[k] = c[g][7]; end; code >= 3 && for (k, g) in _RST_SUMF_REM; f[k] = c[g][7]; end
     return
 end
 
@@ -157,6 +202,24 @@ function _r_row(c::FvsCommon, s::StandState, i::Int)::SummaryRow
         cuft = q(4), mcuft = q(5), scuft = q(21), bdft = q(6), rem_tpa = q(7), rem_cuft = q(8), rem_mcuft = q(9), rem_scuft = q(22), rem_bdft = q(10),
         at_ba = q(11), at_sdi = c[:ISDIAT][i], at_ccf = q(12), at_topht = q(13), at_qmd = f(c[:QDBHAT][i]), period = q(14), accretion = q(15), mortality = q(16),
         mai = f(c[:BCYMAI][i]), fortype = q(18), sizecls = q(19), stockcls = q(20))
+end
+
+"The mean annual increment, which EVTSTV (evtstv.f:356-434) works out after stop point 1."
+function _r_mai(s::StandState, r::SummaryRow, h, c::Int, per::Int)
+    (; maiflg, newstd, agelst, totrem) = h; age = _summary_age(s); zero = false; z = -1
+    if c == 0
+        age <= 0 && (zero = true; stand_tpa(s) == 0f0 ? (newstd = true) : (maiflg = true))
+    else
+        z = age - cycle_period_at(s.control, c - 1); age < agelst && (totrem = 0f0)
+        if z == 0 || (maiflg && !newstd); zero = true; newstd || (maiflg = true)
+        elseif age > agelst; q = s.control.ev_prev_row; totrem += q === nothing ? 0f0 : Float32(q.rem_mcuft); end
+    end
+    mai = summary_row(s; period = per, total_removed_merch = totrem, cycle0 = c == 0, mai_zero = zero).mai
+    if c > 0
+        q = s.control.ev_prev_row; q !== nothing && q.rem_tpa > 0 && q.at_ba == 0 && q.at_ccf == 0 && q.at_sdi == 0 && (newstd = true; totrem = 0f0)
+        z == 0 && stand_tpa(s) == 0f0 && (newstd = true)
+    end
+    return (; maiflg, newstd, agelst = age, totrem), mai
 end
 
 "The projection's own state: its rows, what the parts of a cycle hand to each other."
@@ -181,10 +244,11 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         met || (r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g))
         r.at_qmd = q; r.at_ba = di(b / g); r.at_topht = di(h); r.at_ccf = di(f / g); r.at_sdi = di((s.control.zeide_sdi ? val(c, :SDIAC2) : val(c, :SDIAC)) / g)
     end
+    run.maiflg = val(c, :MAIFLG) != 0; run.newstd = val(c, :NEWSTD) != 0; run.agelst = trunc(Int, val(c, :AGELST)); run.totrem = val(c, :TOTREM)
+    h = (; run.maiflg, run.newstd, run.agelst, run.totrem); code == 1 && ((h, r.mai) = _r_mai(s, r, h, ic - 1, per))
     x.ev_row = r; run.row = r; run.per = per; run.rem = rem
     clear = rem !== nothing && rem.tpa > 0f0 && r.at_ba == 0 && r.at_ccf == 0 && r.at_sdi == 0
-    run.maiflg = val(c, :MAIFLG) != 0; run.newstd = val(c, :NEWSTD) != 0; run.agelst = trunc(Int, val(c, :AGELST)); run.totrem = val(c, :TOTREM)
-    run.held = (; run.maiflg, run.newstd, run.agelst, run.totrem, run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(r.rem_mcuft), run.s2b,
+    run.held = (; h..., run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(r.rem_mcuft), run.s2b,
                 run.s2a, run.snaginit_pending)
     if code >= 5
         t = s.trees; n = Int(t.n); lt = val(c, :LTRIP) != 0 && n % 3 == 0; nl = lt ? n ÷ 3 : n
@@ -192,7 +256,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         lt && (old = Float32[old[i] + old[nl+2i-1] + old[nl+2i] for i in 1:nl])
         code == 5 && for i in 1:n; t.tpa[i] = c[:PROB][i] - t.mort_pa[i]; end
         key = Float32[t.prev_dbh[i] for i in 1:n]
-        run.gc = GrowCycle(Float32(per), nl, old, key, nothing, lt, false, false, m.after[4], m.after[3], m.after[5], val(c, :SDIAC), 0f0, 0f0)
+        run.gc = GrowCycle(Float32(per), nl, old, key, nothing, lt, false, false, m.after[4], m.after[3], m.after[5], val(c, :SDIAC), c[:OACC][7], c[:OMORT][7])
     end
     return
 end

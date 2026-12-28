@@ -52,6 +52,8 @@ function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
         rstrip(t) == "\$#*%" ? (raw = true) : 1 <= id <= n && println(g[id], t)
     end
     for (k, (f, j)) in _GEN_ID; haskey(c, f) && 1 <= c[f][j] <= n && (d[k] = g[c[f][j]]); end
+    # FVS opens the file when a report asks for its unit (GETLUN), which MISPRT does only once: a stand with no other report loses its mistletoe tables.
+    !isempty(d) && all(k -> k in (:dm1, :dm2, :dm3, :dm4), keys(d)) && delete!(e, :gen)
     return
 end
 "ESOUT and GENPRT delete them when they have printed them."

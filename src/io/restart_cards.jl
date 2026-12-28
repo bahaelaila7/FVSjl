@@ -74,7 +74,8 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
         e = q[3] > 0f0 ? _expr_text(c, Int(q[3])) : "0"
         return ("", [_card("COMPUTE", date); _wrap(string(fstr(c, :CTSTV5, v), " = ", e)); "END"])
     end
-    (ext, kw) = _oplist_key(met, k); b = get(_CARD_BLOCK, ext, ""); kw = String(strip(kw)); kw == "xSALVAGE" && (kw = "SALVAGE")
+    (ext, kw) = _oplist_key(met, k); ext == "FIRE" && val(c, :LFM) == 0 && return ("", String[])       # fuels of the input database, no fire model
+    b = get(_CARD_BLOCK, ext, ""); kw = String(strip(kw)); kw == "xSALVAGE" && (kw = "SALVAGE")
     if a < 0                                                                        # PARMS( ): its list of arguments
         t = _expr_text(c, -a); r = _wrap(t, 60)
         return (b, [rpad(rpad(kw, 10) * lpad(date, 10), 20) * r[1]; r[2:end]])
