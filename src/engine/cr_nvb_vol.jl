@@ -239,7 +239,7 @@ function _nvb_numlog(opt::Int, evod::Int, lmerch::Float32, maxlen::Float32, minl
     return numseg
 end
 
-"SEGMNT (segmnt.f): per-segment lengths for the nominal-log options (OPT>=20). Returns (loglen, numseg)."
+"SEGMNT (segmnt.f): per-segment lengths. Returns (loglen, numseg)."
 function _nvb_segmnt(opt::Int, evod::Int, lmerch0::Float32, maxlen::Float32, minlen::Float32, trim::Float32, numseg::Int)
     loglen = zeros(Float32, 20)
     numseg == 0 && return (loglen, 0)
@@ -264,7 +264,7 @@ function _nvb_segmnt(opt::Int, evod::Int, lmerch0::Float32, maxlen::Float32, min
         return (loglen, numseg)
     end
     if opt < 20
-        # even/odd distribution (not used for CR OPT=22, ported for completeness)
+        # even/odd distribution (Region 1's OPT 12)
         avlen = trunc(Int, lmerch / numseg)
         leftov = lmerch - avlen * numseg
         for i in 1:numseg; loglen[i] = avlen; end
@@ -275,7 +275,25 @@ function _nvb_segmnt(opt::Int, evod::Int, lmerch0::Float32, maxlen::Float32, min
                 end
             end
         end
-        # (leftover redistribution omitted: CR never uses OPT<20)
+        if leftov > 0f0                                              # segmnt.f:98-153
+            isodd(numseg) && for i in 1:numseg
+                if leftov > 0f0 && loglen[i] > trunc(Int, loglen[i] / 2f0) * 2
+                    loglen[i] += 1f0; leftov -= 1f0
+                end
+            end
+            for _ in 1:501
+                leftov > 0f0 || break
+                for i in 1:numseg
+                    (leftov > 0f0 && loglen[i] < maxlen) || continue
+                    add = leftov >= 2f0 ? 2f0 : 1f0
+                    if loglen[i] == loglen[numseg]
+                        loglen[i] += add; leftov -= add
+                    elseif loglen[i] > loglen[i+1]
+                        loglen[i+1] += add; leftov -= add
+                    end
+                end
+            end
+        end
         return (loglen, numseg)
     end
     # nominal-log OPT>=20

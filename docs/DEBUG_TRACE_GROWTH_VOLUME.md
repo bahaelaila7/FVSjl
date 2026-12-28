@@ -18,6 +18,7 @@ DBCHK name: the routine's own, except where "caller" is given.
 | DGDRIV | 23 files; wc/dgdriv.f also in PN | 438 | 438 | all variants | |
 | DGFASP | ut/dgfasp.f (BM CI EM IE SO TT UT); caller DGF | 1 | 1 | the variants with aspen in the test stand | |
 | FINDAG | 20 files; caller HTGF | 93 | 93 | through HTGF, all variants | FINDAG called by CRATET and REGENT prints there under the caller's name: with those routines |
+| HTONT | canada/on/htont.f; called by HTGF twice a tree | 1 | 1 | ON | the calls of CRATET (height dubbing) are with CRATET: one line a dubbed tree, under the name HTONT |
 | HTCALC | ak bm ca on ec ls nc pn sn so wc ws; caller HTGF, FINDAG | 126 | 126 | through HTGF | the calls of SITSET (BM EC NC OP PN SO WC WS): with SITSET |
 | HTDBH | cs ls ne on sn (elsewhere it has no trace) | 24 | 24 | CS LS NE ON SN | the calls of CRATET (height dubbing) are with CRATET, see below |
 | HTGF | 23 files; wc/htgf.f also in PN | 301 | 300 | all variants | ut/htgf.f:627 stands behind a GO TO and is never reached |
@@ -28,13 +29,14 @@ DBCHK name: the routine's own, except where "caller" is given.
 |---|---|---|---|---|---|
 | VOLS | ie/vols.f (20 variants), organon/vols.f (OC OP), canada/bc, canada/on | 24 | 24 | all variants; ORGVOLS in OC, and in OP up to live's stop | |
 | FVSVOL | vvolume/fvsvol.f (all but BC, ON): NATCRS 28, OCFVOL 4, OBFVOL 4, GETEQN 4 | 40 | 32 | all 22 variants; FIAVBC in IE SN CR NE UT; methods 0, 2, 5 of VOLUME and BFVOLUME | OBFVOL: METHB 8 becomes 6 at the keyword, nobody else calls it; GETEQN: its only caller NATCRZ is linked in BC and ON, not here |
-| CFVOL | ls/cfvol.f (CS LS NE ON SN) | 5 | 5 | CS LS NE SN | |
+| CFVOL | ls/cfvol.f (CS LS NE ON SN) | 5 | 5 | CS LS NE SN ON | |
+| MIN | canada/bc/min.f; caller CFVOL (BC) | 13 | 13 | BC | |
 | CFVOL | ie/cfvol.f, kt/cfvol.f | 4 | 0 | | not DEBUG text (a message about SMDIA > 120, METHC 2 or 3, which the keyword turns into 6) |
-| NBOLT | cs ls ne sn, canada/on/nbolt.f; caller CFVOL, VARVOL | 30 | 30 | CS LS NE SN | |
+| NBOLT | cs ls ne sn, canada/on/nbolt.f; caller CFVOL, VARVOL | 30 | 30 | CS LS NE SN ON | |
 | VARVOL | canada/on/varvol.f | 18 | 18 | ON | |
-| GVRVOL | ls/gvrvol.f; name VARVOL | 15 | 15 | ON, as far as its stand goes | CS LS NE link it and never call it |
+| GVRVOL | ls/gvrvol.f; name VARVOL | 15 | 15 | not compared: live stops in it (docs/patches/livecrash_on_nvel_call_args.patch) | CS LS NE link it and never call it |
 | VOLONT | canada/on/volont.f | 6 | 6 | ON | |
-| OLDGRO | volume/fvsoldgro.f | 1 | 0 | | called by OBFVOL only |
+| OLDGRO | volume/fvsoldgro.f | 1 | 0 | | called by OBFVOL only, which no run reaches (METHB 8 becomes 6 at the keyword) |
 | ECVOLS | base/ecvols.f | 2 | 0 | | under LECBUG of the CHEAPO card, not under DEBUG |
 | ORGFERT | organon/orgfert.f | 3 | 0 | | nobody calls it |
 | LOGS | nc/logs.f | 1 | 0 | | a message without DEBUG; its caller BFVOL runs for METHB 2 or 3 only |
@@ -61,6 +63,7 @@ FVSjl writes the value given here; the test leaves them out.
 | ie/vols.f, first "ENTERING NATCRS" line of a call | CTKFLG, BTKFLG | mostly what the call before left; F F, T T or T F at the first call, different from stand to stand; F F again in a KT stand | T T in CI, T F in UT and TT, else F F at the first call, then what the call before left |
 | organon/vols.f:287 under ORGVOLS | VM | 0 at the inventory, then a leftover number; stops the program in OP | 0 |
 | fvsvol.f, "OCFVOL IN:" | VN, VM, VMAX | leftover numbers | 0 |
+| organon/vols.f under ORGVOLS, after an error of ORGANON's volume routine | BBFV | a leftover number, then live stops | 0 |
 | ws/htgf.f:307 | ITLAT | a leftover number | 0 |
 | pn, wc htgf.f | MAPPHD where no group applies | a leftover number | 0 (OP: live's own value) |
 

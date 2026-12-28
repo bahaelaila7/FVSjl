@@ -2,7 +2,7 @@
 ak_g | ak | tiered/ak/10706662010497_none.key | - | 2 | DGF DGDRIV HTGF
 ak_v | ak | tiered/ak/10706662010497_none.key | - | 2 | VOLS FVSVOL
 bc_g | bc | tiered/bc/Fir.20_none.key | - | 2 | DGF DGDRIV HTGF
-bc_v | bc | tiered/bc/Fir.20_none.key | - | 2 | VOLS FVSVOL
+bc_v | bc | tiered/bc/Fir.20_none.key | - | 2 | VOLS FVSVOL MIN
 bm_g | bm | tiered/bm/1127619588290487_none.key | - | 2 | DGF DGDRIV HTGF
 bm_v | bm | tiered/bm/1127619588290487_none.key | - | 2 | VOLS FVSVOL
 ca_g | ca | tiered/ca/15320267010497_none.key | - | 2 | DGF DGDRIV HTGF
@@ -66,3 +66,4 @@ ne_m5 | ne | dvee/ne_14_b5.key.in | - | - | VOLS FVSVOL
 oc_org | oc | orgvols/fia/oc_645142535126144.key | - | 2 | VOLS
 op_org | op | orgvols/fia/op_30194263010497.key | - | 2 | VOLS
 on_old | on | debug/growth_volume/on_c0.key | - | - | VOLS VARVOL VOLONT CFVOL NBOLT
+on_ht | on | tiered/on/1803293564290487_none.key | 2 | 2 | HTGF HTONT

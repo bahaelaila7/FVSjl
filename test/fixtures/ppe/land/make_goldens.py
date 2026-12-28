@@ -20,4 +20,8 @@ for c in cases:
     open(f'{H}/{c}.ref','w').write('\n'.join(l.rstrip() for l in t))
     for x in sorted(glob.glob(w+'/sel_*.txt')+glob.glob(w+'/act_*.txt')+glob.glob(w+'/PPE_MoreActivities.txt')):
         shutil.copy(x,f'{H}/{c}.{os.path.basename(x)}')
+    if c=='q11':                                                                  # copies without headings, labels and weights
+        for u in ('21','22','23'): shutil.copy(f'{w}/u{u}.txt',f'{H}/{c}.u{u}')
+    if c=='p12':                                                                  # the headings of the tree lists: records, cycle, year, stand, weight, number
+        open(f'{H}/p12.lists','w').write('\n'.join(' '.join((lambda f:f[1:5]+[f[11],f[13]])(l.split())) for l in open(w+'/e.tls') if l.startswith('-999'))+'\n')
     if c=='c1': open(f'{H}/c1.f13','w').write('\n'.join(l.rstrip() for l in open(w+'/NULL').read().split('\n')))      # CHEAPO's file has the last name of the list

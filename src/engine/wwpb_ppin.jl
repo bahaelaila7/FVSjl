@@ -186,8 +186,8 @@ _pad26(s::AbstractString) = rpad(first(s, 26), 26)
 
 BLOCK DATA bmblkd<var>.f (no default hosts; HSPEC is set only by BMPARM) followed by BMINIT (bminit.f:57-206, called
 from BMPPIN on its first call). The seven files differ only in ISPFLL, the snag fall class of each species, and only the
-variants that have one were ever linked with the beetle (`wwpb_ppe_linked`). They were written for the species lists of their
-time: CR's has 24 values, NC's 11 and CA's 49, and NI's 11 species are the first of today's IE. A species without a value
+variants that have one run the beetle (`wwpb_ppe_linked`). They were written for the species lists of their
+time: CR's has 24 values, NC's 11 and CA's 49, and NI's 11 species are those of KT and the first of today's IE. A species without a value
 gets class 2 (medium), the class of every species for which the files name no rate of its own.
 """
 function wwpb_ppe_init(v::AbstractVariant)
@@ -223,7 +223,7 @@ _wwpb_ispfll(::BlueMountains) = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2, 2, 3, 3, 
 _wwpb_ispfll(::CentralCalifornia) = Int32[2, 3, 2, 3, 3, 3, 3, 2, 2, 2, 2, fill(2, 9)..., 3, 3, 3, 3, fill(2, 25)...]
 _wwpb_ispfll(::CentralRockies) = Int32[2, 2, 2, 2, 2, 1, 2, 1, 1, 2, 2, 2, fill(2, 12)...]
 _wwpb_ispfll(::Klamath) = Int32[3, 2, 3, 3, 2, 3, 2, 2, 3, 2, 2]
-_wwpb_ispfll(::InlandEmpire) = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2]
+_wwpb_ispfll(::Union{InlandEmpire,Kootenai}) = Int32[2, 3, 2, 1, 2, 3, 2, 1, 2, 1, 2]
 _wwpb_ispfll(::SouthCentralOregon) = Int32[2, 2, 3, 3, 2, 3, 2, 3, 3, 2, 3, 3, 3, 3, 3, 2, 3, 3, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2]
 _wwpb_ispfll(::WestCascades) = Int32[3, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 2, 2, 2]
 _wwpb_ispfll(::AbstractVariant) = nothing

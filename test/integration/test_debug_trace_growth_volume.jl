@@ -3,6 +3,7 @@
 #   <v>_g    growth, one stand of each variant          <v>_v    volume, the same stand
 #   <v>_h    HTDBH, called by the fire model            <v>_fia  volume under FIAVBC
 #   <v>_old  CFVOL and NBOLT through a VOLUME card      <v>_m5   the DVEE equations of CS, LS and NE        <v>_org  ORGVOLS
+#   on_ht    HTONT
 # The whole report is compared, 100 lines at a time. Where live stops with a run-time error inside its own trace ("stop"), FVSjl goes on and the
 # comparison ends at that line. Goldens: test/fixtures/debug/growth_volume/make_goldens.py. FVS_DEBUG_CASES=ie_g,sn_v runs a selection.
 using Test, FVSjl, SHA
@@ -38,6 +39,11 @@ function _dgv_norm(text)
             k = 0
             while i <= length(lines) && occursin(r"^( TBA BY SPECIES =)?( +-?\d+\.\d{4})+$", rstrip(lines[i])); k += count('.', lines[i]); i += 1; end
             k % 11 == 0 && i <= length(lines) && isempty(strip(lines[i])) && (i += 1)
+            continue
+        end
+        if occursin("NUMBER OF RECORDS CODED AS RECENT MORTALITY", l)       # CRATET writes it after DGF's lines: also the base trace's
+            isempty(out) || !isempty(out[end]) || pop!(out)
+            i < length(lines) && occursin("SPECIES HAVE BEEN DROPPED", lines[i+1]) && (i += 4)
             continue
         end
         for p in _DGV_SUB; l = replace(l, p); end
@@ -79,7 +85,7 @@ _dgv_hash(a) = [bytes2hex(sha256(join(a[i:min(i + 99, end)], '\n')))[1:8] for i 
             @test bad === nothing
         end
     end
-    @test n == (isempty(only) ? 67 : length(only))
+    @test n == (isempty(only) ? 68 : length(only))
 end
 
 @testset "a DEBUG card changes no result ($v)" for v in ("ie", "sn")

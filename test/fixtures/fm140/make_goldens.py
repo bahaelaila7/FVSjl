@@ -11,6 +11,7 @@ Usage: python3 make_goldens.py [oracle_dir] [fix_dir]"""
 import hashlib, os, shutil, sqlite3, struct, subprocess, sys, tempfile
 
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
+LOG50 = '/workspace/.fvsup/tmp/rep1228/bc/FVSbc_log50'    # FVSbc_fm140 + docs/patches/divergence_bc_log_over50.patch (build.sh beside it)
 FIX = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/tmp/fm140'
 here = os.path.dirname(os.path.abspath(__file__))
 STANDS = {'ie': '3356357010690', 'bc': 'YSM029-265'}
@@ -44,10 +45,11 @@ CASES = {
     'ie_pbspile': ('ie', PBS + kw('SIMFIRE', 2) + PILE, 'up', ()),
     'bc_pbspile': ('bc', PBS + kw('SIMFIRE', 2) + PILE, 'up', ()),   # (without the pile burn FVSbc_up traps: bc_pbs)
     # BC downstream of the fallback: ~1000 ft AT sprouts. Stock SIGFPE canada/bc/htgf.f:2106 (V3HTG underflow), then (htgf
-    # guarded) regent.f:1401 (HTGRL overflow); the 2048 volumes run canada/bc/log.f past VLOG/TDL(50) (NL 81-89, COMMON
-    # /VOLMET/ overrun, not patched). The TreeList pins the HtG = 0 of the V3HTG guard and the per-tree overrun volumes.
-    'bc_pbs': ('bc', PBS + kw('SIMFIRE', 2), 'fix', (), True),
-    'bc_s606': ('bc', sim(60.6), 'fix', ()),              # 141.08 F => ATEMP 141 => SCH < 0: same fallback, same traps
+    # guarded) regent.f:1401 (HTGRL overflow); the 2048 volumes are of trees of 81-89 logs, more than canada/bc/log.f's VLOG and TDL
+    # hold: golden from the build with larger arrays. The TreeList pins the HtG = 0 of the V3HTG guard and the per-tree volumes.
+    'bc_pbs': ('bc', PBS + kw('SIMFIRE', 2), 'log50', (), True),
+    'bc_tall': ('bc', '', 'log50', (), True),             # inventory trees on both sides of 50 logs (heights times 20, no fire)
+    'bc_s606': ('bc', sim(60.6), 'log50', ()),              # 141.08 F => ATEMP 141 => SCH < 0: same fallback, same traps
     # the crown-fire scorch site (fmpofl.f:190 / metric :233) needs CRBURN > 0
     'ie_p139w60': ('ie', W60 + pot(139), 'up', ()),
     'ie_p140w60': ('ie', W60 + pot(140), 'fix', ()),      # stock: SIGFPE fire/vbase/fmpofl.f:163 (then :190)
@@ -57,10 +59,14 @@ CASES = {
                 ('FVS_Summary',)),
 }
 
-def key_text(v, cards, tl=False):
+TREE_COLS = ('Stand_CN Stand_ID StandPlot_CN StandPlot_ID Plot_ID Tree_ID Tree_Count History Species DBH DG Ht HTG HtTopK CrRatio Damage1 '
+             'Severity1 Damage2 Severity2 Damage3 Severity3 TreeValue Prescription Age').split()
+
+def key_text(v, cards, tl=False, tall=False):
+    cols = ',\n'.join('Ht*20 AS Ht' if tall and x == 'Ht' else x for x in TREE_COLS) if tall else '*'
     return (f'STDIDENT\n{STANDS[v]}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
-            "SELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + kw('NUMCYCLE', '3.0') +
+            f"SELECT {cols} FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nEND\n" + kw('NUMCYCLE', '3.0') +
             'FMIN\n' + cards + 'END\nDATABASE\nSUMMARY\nBURNREDB\nMORTREDB\nPOTFIRDB\n' + ('TREELIDB\n' if tl else '') +
             'END\nECHOSUM\n' + (kw('TREELIST', '0.0') if tl else '') + 'PROCESS\nSTOP\n')
 
@@ -83,9 +89,9 @@ def table_hashes(path, skip):
 if __name__ == '__main__':
     lines = []
     for case, (v, cards, ora, skip, *tl) in sorted(CASES.items()):
-        txt = key_text(v, cards, bool(tl and tl[0]))
+        txt = key_text(v, cards, bool(tl and tl[0]), case == 'bc_tall')
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
-        exe = os.path.join(FIX, f'FVS{v}_fm140') if ora == 'fix' else os.path.join(ORA, f'FVS{v}_up')
+        exe = os.path.join(FIX, f'FVS{v}_fm140') if ora == 'fix' else LOG50 if ora == 'log50' else os.path.join(ORA, f'FVS{v}_up')
         with tempfile.TemporaryDirectory() as td:
             shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
             open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))

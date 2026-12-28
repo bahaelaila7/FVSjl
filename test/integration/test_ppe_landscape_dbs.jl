@@ -45,13 +45,17 @@ using Test, FVSjl, SQLite, DBInterface
         """ * extra * fmt
     land(x) = "STARTYR         1990\nMSTRINT                     10\nMSTRCYCS           4\nADDSTAND\n" * x * "PROJECT\nYIELDS\nSTOP\n"
     split2 = "IF\nYEAR EQ 2010\nTHEN\nTHINBBA           10      50.0\nALSOTRY\nTHINATA           10     100.0\nENDIF\n"
+    # an SQL statement in every cycle: the part made by the event goes through its cycle again, but not to the database
+    sql = "DATABASE\nSQLOUT             0\nINSERT INTO FVS_Mine VALUES (1, 2)\nEndSQL\nEND\n"
+    make = "DATABASE\nSQLOUT\nCREATE TABLE FVS_Mine (Y INT, B REAL)\nEndSQL\nEND\n"
     mktempdir() do d
-        for (k, x) in ("s" => stand("s.db") * "STOP\n", "l" => land(stand("l.db")), "m" => land(stand("m.db", split2)))
+        for (k, x) in ("s" => stand("s.db") * "STOP\n", "l" => land(stand("l.db")), "m" => land(stand("m.db", split2)), "q" => land(stand("q.db", make * sql * split2)))
             write(joinpath(d, k * ".key"), x); cp(joinpath(@__DIR__, "..", "fixtures", "ppe", "land", "ecpp.tre"), joinpath(d, k * ".tre"))
         end
         cd(d) do
             run_keyfile("s.key"; variant = EastCascades(), output = :out)
             FVSjl.run_landscape("l.key"; variant = EastCascades()); FVSjl.run_landscape("m.key"; variant = EastCascades())
+            FVSjl.run_landscape("q.key"; variant = EastCascades())
         end
         function tab(f)
             q = SQLite.DB(joinpath(d, f))
@@ -68,5 +72,7 @@ using Test, FVSjl, SQLite, DBInterface
         @test length(s["FVS_Cases"]) == length(l["FVS_Cases"]) == length(m["FVS_Cases"]) == 1
         @test length(s["FVS_Summary"]) == 5 && length(m["FVS_Summary"]) == 10
         @test m["FVS_Summary"][1:2] == s["FVS_Summary"][1:2]
+        q = SQLite.DB(joinpath(d, "q.db")); mine = [Tuple(x) for x in DBInterface.execute(q, "SELECT * FROM FVS_Mine")]; SQLite.close(q)
+        @test length(mine) == 5                                          # 1990, 2000, 2010 (before the split), 2020 twice
     end
 end
