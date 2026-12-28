@@ -774,7 +774,7 @@ end
 
 # ── FMSDIT, FMCROW, FMSCUT, FMKILL: traced in the pass itself ──────────────────────────────────────────────────────────
 _tr_crowe(s)::Bool = (m = _mrep(s); m !== nothing && haskey(m.e, :tr_crowe))
-_tr_crowe_own(s)::Bool = _mrep(s).e[:tr_crowe]                                  # FMCROWE's own DEBUG
+_tr_crowe_own(s)::Bool = get(_mrep(s).e, :tr_crowe, false)                                  # FMCROWE's own DEBUG
 _tr_fmsdit_head(s) = (dbg(s, "FMSDIT") && rpt(s, "(' ENTERING ROUTINE FMSDIT CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), _tr_lfmon(s)); nothing)
 # FMSADD(IY(1)-IFIX(FINTM),3) of the first cycle (fmsdit.f:135): FVSjl books the input snags when the run is set up; written from a copy of then
 function _tr_fmsdit_snags(s)

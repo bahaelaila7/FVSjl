@@ -251,7 +251,8 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
     branch < 0f0 && (branch = 0f0)
     ttopw = branch; bole = 0f0
     tre = dbg_any(s) && _tr_crowe(s)
-    tre && (trl(s, "ABOUT TO CALC TOTABV"); trl(s, "D = ", d, "H = ", h, "TTOPW = ", ttopw))     # fmcrowe.f:170, :253
+    trw = tre && _tr_crowe_own(s)                 # its own lines; `tre` alone: only the volume routine's
+    trw && (trl(s, "ABOUT TO CALC TOTABV"); trl(s, "D = ", d, "H = ", h, "TTOPW = ", ttopw))     # fmcrowe.f:170, :253
     # --- small unmerch trees (D < DBHMIN): add the whole-bole weight (FMSVL2) — eastern builds only ---
     # fmcrowe.f:263-266 gates this on VARACD ∈ {SN,LS,NE,CS,ON}; a western tree under DBHMIN keeps TTOPW = BRANCH.
     # (MEASURED FVSem_g16 684750664126144 2018 aspen 5.9"×31' under DBHMIN 7: TTOPW 53.1106 live, 55.7291 with the
@@ -282,11 +283,11 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
         vt1 = 0.0015f0 * dx * dx * hx                 # cone vol of the actual tree
         vt2 = 0.0015f0 * dmin * dmin * hmin           # cone vol of the DBHMIN tree
         vt  = (vt / vt2) * vt1
-        tre && _tr_fmsvol(s, Int(sp), dmin, hmin; dead = false, own = _tr_crowe_own(s))
+        tre && _tr_fmsvol(s, Int(sp), dmin, hmin; dead = false, own = trw)
         bole = sg * vt / _FM_P2T
         ttopw += bole
     end
-    if tre                                            # fmcrowe.f:289, :308, :309, :362
+    if trw                                            # fmcrowe.f:289, :308, :309, :362
         trl(s, "D = ", d, "H = ", h, "FOL = ", fol, "DBHMIN= ", dbhmin, "TTOPW = ", ttopw, " TEMP = ", bole)
         trl(s, "ABOUT TO CALC PROPORTIONS"); trl(s, "SPILS = ", Int(spils), "SPIYV= ", Int(sp), "D = ", d, "C = ", cr); trl(s, "ABOUT TO CALC BOLE TIP")
     end

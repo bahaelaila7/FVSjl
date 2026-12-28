@@ -495,6 +495,7 @@ end
 "VOLKEY (base/volkey.f:159): the standards after its activities, under VOLS' switch (vols.f CALL VOLKEY (DEBUG))."
 function dbg_volkey!(s)
     dbg(s, "VOLS") || return
+    init_merch_standards!(s)                    # SITSET's defaults and the cards, else first filled by compute_volumes!
     c = s.control
     for i in 1:nspecies(s.variant)
         rpt(s, "(' BFMIND=',F10.2,' BFTOPD=',F10.2,' BFSTMP=',F10.2,' SPECIES=',I3)", c.sp_bf_dbhmin[i], c.sp_bf_topd[i], c.sp_bf_stump[i], i)

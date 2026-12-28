@@ -13,7 +13,7 @@ const _DXT_DIR = joinpath(_DXT_FIX, "debug", "extensions")
 const _DXT_CASES = sort([f[1:end-4] for f in readdir(_DXT_DIR) if endswith(f, ".key")])
 const _DXT_RE = Regex(get(ENV, "FVS_DEBUG_EXT", "."))
 const _DXT_WK = r"(IN BWESIT: OPGET.*WK3=|IN BWESIT: bwebms WK4=.{85}).*"        # whole work arrays, set only in part: that part
-_dxt_mask(t) = [String(rstrip(replace(replace(replace(l, _DXT_WK => s"\1"), r"(HTTYPE,H,I1 =.*\S) +-?\d+ *$" => s"\1"),   # I1 is never set (vvolume/fvsvol.f)
+_dxt_mask(t) = [String(rstrip(replace(replace(replace(l, _DXT_WK => s"\1"), r"(HTTYPE,H,I1 =.*\S) +-?\d+ *$" => s"\1", r"(ENTERING NATCRS .*\S) +[TF] +[TF] +1 *$" => s"\1"),   # I1 is never set (vvolume/fvsvol.f); CTKFLG and BTKFLG at VOLS' first tree are what an earlier, untraced call left
                   r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}" => "#"))) for l in split(t, '\n')]
 _dxt_hash(a) = [bytes2hex(sha256(join(a[i:min(i + 99, end)], '\n')))[1:8] for i in 1:100:length(a)]
 
