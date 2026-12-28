@@ -421,6 +421,7 @@ function setup_growth!(s::StandState)
     # (after the CROWN dub, the DGDRIV/REGENT calibration and the final DENSE), so the dub and the calibration read the
     # unreset SDIDEF. AK FIA 10708179010497: resetting first gave XMAXPT 711.63 vs live 614.10 ⇒ crowns 1-3 pts high.
     dbg_sec!(s, :miscnt)
+    dbg_any(s) && _tr_miscnt(s)
     sdi_max_check!(s)
     mr_orgtab!(s)                         # {oc,op}/cratet.f CALL ORGTAB
     dbg_sec!(s, :cwidth)
@@ -834,6 +835,11 @@ function _record_move_hook(s::StandState)
     return (iv, ir) -> (h === nothing || h(iv, ir); ev_wk2_move!(ex, iv, ir))
 end
 function _record_move_hook0(s::StandState)
+    h = _record_move_hook1(s)
+    (dbg_any(s) && s.variant isa BritishColumbia && dbg(s, "MISPUT")) || return h
+    return (iv, ir) -> (_tr_misput(s); _tr_misput(s); h === nothing || h(iv, ir))        # tremov.f:194-195 MISPUT
+end
+function _record_move_hook1(s::StandState)
     rd = rd_tdel_hook(s)
     # BRTDEL (tredel.f, alongside RDTDEL): WPBR per-slot state follows the moved record.
     br = (s.wpbr !== nothing && (s.wpbr isa WpbrState) && (s.wpbr::WpbrState).active) ? true : nothing
@@ -1694,6 +1700,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     mis_post = mis_defer && !_ffe_kill_due(s)
     dbg_sec!(s, :mistoe)
     if !mis_defer
+        _tr_mistoe(s)
         # MISTOE (gradd.f:96) runs on the pre-UPDATE stand: OC's ORGANON hook has already grown HT/DBH/ICR inline, and the spread compares
         # DMTALL*0.7 against HT(I) (mistoe.f:402) — MEASURED FVSoc_tiered 645182389126144 TIMEINT 10: tree 52 takes the 2nd RANN (+3 ⇒ DMR 6)
         # on the pre-growth heights, jl (post-growth) took the else branch and desynced the stream.

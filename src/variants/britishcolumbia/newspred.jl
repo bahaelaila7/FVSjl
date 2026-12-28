@@ -661,7 +661,8 @@ end
 # year Spin of the spin-up the pools are rescaled to xOriginal/xNow. The biocontrol terms (BCMORT/BCSUPP from activity
 # 2010, DMINF_BC) are exact no-ops: no keyword schedules 2010 (DMBCA schedules 2004 in metric/newmist/misin.f:1414), so
 # BCMORT = BCSUPP = 1−EXP(0) = 0 and DMINF_BC stays 0.
-function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
+function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int, s = nothing)
+    tr = s !== nothing && dbg(s, "DMCYCL")
     n = size(ms.dminf, 1)
     maxsp = size(isct, 1)
     tvol = zeros(Float32, n, DM_CRTHRD)
@@ -701,6 +702,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
                 i = ind1[i3]
                 for j in 1:DM_CRTHRD
                     tv = tvol[i, j]
+                    tr && _tr_dmcycl1(s, i, j, m, ms.newspr[i, j], ms.newint[i, j], tv)
                     New = tv > DM_TINY ? (ms.newspr[i, j] + ms.newint[i, j]) / tv : DM_TINY
                     imm = ms.dminf[i, j, DM_IMMAT]; lat = ms.dminf[i, j, DM_LATENT]
                     spr = ms.dminf[i, j, DM_SUPRSD]; act = ms.dminf[i, j, DM_ACTIVE]
@@ -718,6 +720,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
                     xprv = ms.dminf[i, j, DM_ACTIVE] + ms.dminf[i, j, DM_SUPRSD]
                     newsat = dm_pushback(cap, xprv, xnow)
                     x = xnow > DM_TINY ? newsat / xnow : 1f0
+                    tr && _tr_dmcycl2(s, newsat, xnow, x)
                     imm *= x; lat *= x; spr *= x; act *= x; ded *= x
                     x = 1f0
                     if m == DM_SPIN && spin
@@ -732,6 +735,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
         end
     end
     ms.zpdn = true
+    tr && rpt(s, "('DMCYCL-999: leaving sub')")
     return ms
 end
 
@@ -971,6 +975,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     dm_cw!(s)                                    # DMMTRX→DMCW: DMTRCW = the stored CRWDTH (dmcw.f:85)
     dm_shap!(s)                                  # DMSHAP → ms.idmshp (crown shape; DMMTRX calls it first)
     dm_rdmx!(s)                                  # DMMTRX → ms.dmrdmx (crown frustum radius/volume)
+    _tr_dmmtrx(s)
     dm_fbrk!(s)                                  # DMFBRK → ms.brkpnt (crown-third breakpoints)
     shade = dm_fshd!(ms, species, prob, n)       # DMFSHD → per-MESH-band shade field
     # DMNTRD (dmtreg.f:261): on cyc≥2, remap the DMINF pools onto the moved crown-third breakpoints
@@ -1008,7 +1013,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
                         for vv in 1:length(idxs)
                             fill!(sprfld, 0f0)
                             v = Int(idxs[vv]); scnt = Int(knts[vv])
-                            dgfx = _dm_misdgf(s, v, j)    # dmtreg.f:384 MISDGF(v,j)
+                            dgfx = _tr_mdg(s, v, _dm_misdgf(s, v, j))    # dmtreg.f:384 MISDGF(v,j)
                             offset = dm_slop(ms, m, slope)
                             for r in 2:DM_BPCNT  # source crown-thirds → SprFld
                                 level = ms.dminf[v, r-1, DM_ACTIVE]
@@ -1044,7 +1049,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
         for jj in isct[j, 1]:isct[j, 2]
             v = Int(ind1[jj])
             fill!(intfld, 0f0)
-            dgfx = _dm_misdgf(s, v, j)           # dmtreg.f:463 MISDGF(v,j)
+            dgfx = _tr_mdg(s, v, _dm_misdgf(s, v, j))    # dmtreg.f:463 MISDGF(v,j)
             for r in 2:DM_BPCNT
                 level = ms.dminf[v, r-1, DM_ACTIVE]
                 level > 0f0 || continue
@@ -1070,7 +1075,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     end
 
     # --- DMCYCL + DMNDMR (DMTREG:509-510) ---
-    dm_cycl!(ms, isct, ind1, lastyr)
+    dm_cycl!(ms, isct, ind1, lastyr, s)
     dm_ndmr!(s)
     # DMMDMR(DMRATE, IMIST) (canada/newmist/mistoe.f:253): IMIST = DMRATE — the DMR the base MISDGF/MISHGF/MISMRT read.
     @inbounds for i in 1:n

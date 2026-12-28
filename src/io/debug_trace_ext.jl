@@ -83,3 +83,12 @@ function tr_release!(s)
     tr_sec(() -> print(m.out, pop!(m.e, :tr_later)::String), s, :fmmain)
     return
 end
+# Within a replay: run `f`, a step that belongs to another routine's text, without any output.
+function tr_void(f, s)
+    m = _mrep(s); out = m.out; m.out = IOBuffer()
+    try
+        return tr_mute(f, s)
+    finally
+        m.out = out
+    end
+end

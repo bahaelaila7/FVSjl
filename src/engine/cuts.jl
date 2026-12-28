@@ -487,6 +487,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # SETPTHIN sets it in activity order (pass 2); ITHNPN/ITHNPA persist across cycles in s.control (CONTRL).
     pst = _PtState(0, false, false, 0, 0)
     _miscpf!(s, yr, ce)                                     # cuts.f:423 CALL MISCPF(PRFMIS)
+    dbg_any(s) && _tr_miscpf(s)
     # PASS 2 — cut METHODS.
     rem = _NO_REMOVAL
     applied = false

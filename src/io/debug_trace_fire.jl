@@ -422,7 +422,7 @@ function tr_fmmain!(s::StandState, stash, fint::Float32)
     jsv = s.svs isa SVSState ? Int(s.svs.jsvout) : 0
     rest = tr_replay(s) do c
         c.wpbr = nothing
-        stash === nothing || triple_records!(c, stash)
+        stash === nothing || tr_void(() -> triple_records!(c, stash), c)
         _mrep(s).e[:tr_prob] = c.trees.tpa[1:c.trees.n]                   # PROB at FMKILL
         first = _tr_fmmain(c, fint, ini)
         jsv == 0 && dbg(c, "FMSVSYNC") && trf(c, "(' IN FMSVSYNC, JSVOUT=',I4)", 0)

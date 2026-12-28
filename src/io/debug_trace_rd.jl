@@ -191,37 +191,39 @@ end
 
 # rddam.f for every tree record, called by DAMPRO before NOTRE (initre.f:298), so PROB is still the count read; the variant's own table of
 # hosts holds even without an RDIN block
-function _tr_rddam(s)
-    (rd_extension_linked(s.variant) && dbg(s, "RDDAM")) || return
+function _tr_rddam_begin(s)
+    (rd_extension_linked(s.variant) && dbg(s, "RDDAM")) || return nothing
     rd = s.root_disease
     if rd === nothing
         rd = RootDiseaseState(); rd.irtspc = copy(rd_irtspc_for(s.variant))
+    else
+        r0 = rd.tr; rd.tr = nothing; rd = try deepcopy(rd) finally s.root_disease.tr = r0 end
     end
-    old = (rd.iprfl, rd.idplot); rd_dam!(rd, s)
-    t = s.trees; mx = variant_maxtre(s.variant); maxrr = Int(rd.maxrr)
-    for i in Iterators.flatten((1:t.n, t.n+Int(t.ndead):-1:t.n+1))
-        live = i <= t.n; ic = ntuple(j -> Int(t.damage[j, i]), 6)
-        rpt(s, "(' ** IN RDDAM: II=', I4,' IMC=',I1,' IDTREE=',I4,' ICODES=',6(I3),' PROB=',F8.3,' HT=',F6.2,' DBH=',F5.2,' ISP=',I2,' PLOT=',I3,' THT=',I8)",
-            live ? i : mx + 1 - (i - t.n), t.mort_code[i], t.tree_id[i], ic..., t.tpa[i], t.height[i], t.dbh[i], t.species[i], t.plot_id[i], t.trunc[i])
-        irr = _tr_rdidi(rd, Int(t.species[i]))
-        rptl(s, "              IRRSP=", irr, " IDAMC=", RD_IDAMC)
-        irr == 0 && continue
-        rd.lonect[irr] == 2 && !any(k -> t.plot_id[i] == rd.irdplt[irr, k], 1:50) && continue
-        f = Int(rd.iprfl[i]); id = t.tree_id[i]
-        if !live
-            f == 4 && rpt(s, "(' RECORD NUMBER: ',I7,' IS AN INFECTED STUMP')", id)
-            continue
-        end
-        j = findfirst(j -> _tr_rddam_hit(ic, j, irr, t.dbh[i]), (1, 3, 5)); jj = j === nothing ? 7 : 2j - 1
-        if f == 5 && j !== nothing
-            rpt(s, "(' RECORD NUMBER: ',I7,' IS UNINFECTED A, J=',I1)", id, jj)
-        elseif 1 <= f <= 3
-            rpt(s, "(' RECORD #: ',I7,' IS INFECTED WITH SEVERITY ',I5)", id, ic[jj+1])
-        elseif f == 5
-            rpt(s, "(' RECORD NUMBER: ',I7,' IS UNINFECTED B, J=',I1)", id, jj)
-        end
+    rd_dam!(rd, s)
+    return rd
+end
+function _tr_rddam(s, rd, i::Int, ii::Int)
+    t = s.trees
+    live = i <= t.n; ic = ntuple(j -> Int(t.damage[j, i]), 6)
+    rpt(s, "(' ** IN RDDAM: II=', I4,' IMC=',I1,' IDTREE=',I4,' ICODES=',6(I3),' PROB=',F8.3,' HT=',F6.2,' DBH=',F5.2,' ISP=',I2,' PLOT=',I3,' THT=',I8)",
+        ii, t.mort_code[i], t.tree_id[i], ic..., t.tpa[i], t.height[i], t.dbh[i], t.species[i], t.plot_id[i], t.trunc[i])
+    irr = _tr_rdidi(rd, Int(t.species[i]))
+    rptl(s, "              IRRSP=", irr, " IDAMC=", RD_IDAMC)
+    irr == 0 && return
+    rd.lonect[irr] == 2 && !any(k -> t.plot_id[i] == rd.irdplt[irr, k], 1:50) && return
+    f = Int(rd.iprfl[i]); id = t.tree_id[i]
+    if !live
+        f == 4 && rpt(s, "(' RECORD NUMBER: ',I7,' IS AN INFECTED STUMP')", id)
+        return
     end
-    rd.iprfl, rd.idplot = old
+    j = findfirst(j -> _tr_rddam_hit(ic, j, irr, t.dbh[i]), (1, 3, 5)); jj = j === nothing ? 7 : 2j - 1
+    if f == 5 && j !== nothing
+        rpt(s, "(' RECORD NUMBER: ',I7,' IS UNINFECTED A, J=',I1)", id, jj)
+    elseif 1 <= f <= 3
+        rpt(s, "(' RECORD #: ',I7,' IS INFECTED WITH SEVERITY ',I5)", id, ic[jj+1])
+    elseif f == 5
+        rpt(s, "(' RECORD NUMBER: ',I7,' IS UNINFECTED B, J=',I1)", id, jj)
+    end
     return
 end
 function _tr_rddam_hit(ic, j::Int, irr::Int, dbh::Float32)::Bool

@@ -638,7 +638,8 @@ end
 mishgf.f: MISHGF = HGPDMR(ISPC, DMR+1) for an infected record (1.0 when DMR=0), clamped to [0,1]. Only the
 variants whose live HGPDMR is not all 1.0 carry an HGP table (_mis_hgp); everyone else returns 1 (inert).
 """
-@inline function mis_hg_mult(s, i::Integer)::Float32
+@inline mis_hg_mult(s, i::Integer)::Float32 = (m = _mis_hg_mult(s, i); dbg_any(s) && _tr_mishgf(s, Int(i), m); m)
+@inline function _mis_hg_mult(s, i::Integer)::Float32
     _mis_mod_on(s) || return 1f0
     _mis_mod_fold!(s, Int32(2004))                       # mishgf.f:86-130: MISTHMOD folded at the cycle's first call
     hgp = s.control.acts.mis_hgp
@@ -816,7 +817,8 @@ function ie_dm_mismrt_post!(s::StandState, full_prob::AbstractVector{Float32}, f
 end
 
 # MISTOE spread for the active DM model (cr_mistoe! for CR, ie_mistoe! for the shared western model).
-_dm_spread!(s::StandState; fint::Float32) =
+_dm_spread!(s::StandState; fint::Float32) = (_tr_mistoe(s); _dm_spread0!(s; fint = fint))
+_dm_spread0!(s::StandState; fint::Float32) =
     s.variant isa CentralRockies ? cr_mistoe!(s; fint = fint) :
     _bc_newsi(s) ? bc_newsi_mistoe!(s; fint = fint) : ie_mistoe!(s; fint = fint)
 
@@ -946,6 +948,8 @@ end
 # dwarf-mistletoe LCG (Numerical Recipes portable generator, IM/IA/IC below). The JRAN state lives
 # in s.control.dm_jran (misin0.f seed 123231) and PERSISTS across MISINF calls within a stand.
 function misran_perm!(iarray::Vector{Int}, isize::Int, s::StandState)
+    tr = dbg(s, "MISRAN")
+    tr && rpt(s, "(' Begin MISRAN: Cycle = ',I5,'; Jran = ',I14)", dbg_icyc(s), s.control.dm_jran)
     isize < 1 && return iarray
     IM = 233280; IA = 1861; IC = 49297
     tarray = falses(isize)
@@ -964,6 +968,7 @@ function misran_perm!(iarray::Vector{Int}, isize::Int, s::StandState)
         iarray[i] = iran
     end
     s.control.dm_jran = Int32(jran)
+    tr && rpt(s, "(' End MISRAN: Cycle = ',I5)", dbg_icyc(s))
     return iarray
 end
 
@@ -975,7 +980,8 @@ variants: infects a proportion of a targeted species' TPA by setting DMR (0-tree
 1..LEVEL, over a visit order chosen by METHOD (0 = random via MISRAN, 1 = tallest→shortest, 2 =
 shortest→tallest). No-op when no card is due (⇒ byte-identical, RNG-safe).
 """
-function dm_misinf!(s::StandState)
+dm_misinf!(s::StandState) = _tr_mis(s) ? _tr_misinf(() -> _dm_misinf!(s), s) : _dm_misinf!(s)
+function _dm_misinf!(s::StandState)
     dbg_sec!(s, :mistoe)
     isempty(s.control.mistpinf) && return s
     is_cr = s.variant isa CentralRockies

@@ -1610,17 +1610,17 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                 _on_dg && (rnpar = frmt)
                 dgc = sqrt(d_ib * d_ib + dds5 * fexp(frmt)) - d_ib
                 crv && (dgc - wkicr > glim) && (dgc = wkcap)
-                _misdrv && (dgc *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
+                _misdrv && (dgc *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
                 t.diam_growth[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgc, size_cap, _wcbnd, _wsbnd, _onbnd)
                 ru = fru + corr * rnpar; rnU[i] = ru
                 dgu = sqrt(d_ib * d_ib + dds5 * fexp(ru)) - d_ib
                 crv && !utcap && ((_cr_dg ? dgu : dgc) - wkicr > glim) && (dgu = wkcap)
-                _misdrv && (dgu *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
+                _misdrv && (dgu *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
                 dgU[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgu, size_cap, _wcbnd, _wsbnd, _onbnd)
                 rl = frl + corr * rnpar; rnL[i] = rl
                 dgl = sqrt(d_ib * d_ib + dds5 * fexp(rl)) - d_ib
                 crv && !utcap && ((_cr_dg ? dgl : dgc) - wkicr > glim) && (dgl = wkcap)
-                _misdrv && (dgl *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
+                _misdrv && (dgl *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
                 dgL[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgl, size_cap, _wcbnd, _wsbnd, _onbnd)
             else
                 if tripling
@@ -1633,7 +1633,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                 end
                 dgc = sqrt(d_ib * d_ib + dds5 * frm) - d_ib
                 crv && (dgc - wkicr > glim) && (dgc = wkcap)
-                _misdrv && (dgc *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
+                _misdrv && (dgc *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
                 _bc_v2 && (dgc *= bc_v2_seimort(s.calib, sp, t.dbh[i]))
                 t.diam_growth[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgc, size_cap, _wcbnd, _wsbnd, _onbnd)
             end
@@ -1754,6 +1754,7 @@ function triple_records!(s::StandState, stash)
         # walks after a thin, so it must match the oracle's append order exactly.
         u = nlive + 2 * i - 1; l = nlive + 2 * i
         copy_tree!(t, u, i); copy_tree!(t, l, i)
+        dbg_any(s) && (_tr_misput(s); _tr_misput(s))             # triple.f:111 MISPUT
         # base/triple.f:94-99 FOLI_BIO … CARB_FRAC(ITRN) = …(I) (an FVS slot defect, docs/FVS_SOURCE_BUGS.md): the copies keep
         # their slots' stale values; slot ITRN ends with record ITRN−1's (written last before I = ITRN copies it onto itself).
         triple_fvb6_slot!(t, u, 0); triple_fvb6_slot!(t, l, 0)

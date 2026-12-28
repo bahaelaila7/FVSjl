@@ -503,6 +503,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT, fvs.f:337/410 — before the next EVMON): the START-OF-CYCLE stand state; the DM
     # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
     # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
+    dbg_any(s) && _tr_misprt(s, c == 0)
     if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
         _density_report!(s)
         nage = stand_age_at(s, r.year)

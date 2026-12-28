@@ -1371,6 +1371,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
                     t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
                     t.dg_prev[n] = 0f0; t.wk1[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
+                    dbg_any(s) && _tr_misput(s, true)     # MISPUTZ(ITRN,0)
                 end
                 t.tree_id[n]     = Int32(10000000 + (Int(s.control.cycle) + 1) * 10000 + n)   # IDTREE=IDCMP1+ICYC*10000+ITRN (estab.f:164-165,1440) ⇒ TreeList "ES" id
                 # IMC (TreeVal): estb/estab.f:1385-1386 — 1, but 2 for a planted tree NOT ranked best (NOTE≠1) while

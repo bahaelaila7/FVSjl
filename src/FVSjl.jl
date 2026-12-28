@@ -511,6 +511,7 @@ include("io/debug_trace_ext.jl")          # DEBUG: replay for the extensions
 include("io/debug_trace_fire.jl")         # DEBUG: the trace of the fire model
 include("io/debug_trace_clim.jl")         # DEBUG: the trace of Climate-FVS
 include("io/debug_trace_cover.jl")        # DEBUG: the trace of COVER
+include("io/debug_trace_mist.jl")         # DEBUG: the trace of dwarf mistletoe
 include("io/debug_trace_rd.jl")           # DEBUG: the trace of the root disease model
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)

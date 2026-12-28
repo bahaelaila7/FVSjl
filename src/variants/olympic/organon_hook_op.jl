@@ -191,7 +191,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
         dds = fexp(wk2[i] + xdgrow)
         cw === nothing || (dds *= cw[i])
         dg = sqrt(dib * dib + dds) - dib
-        _misdg && (dg *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))   # op/dgdriv.f:550 MISDGF before DGBND
+        _misdg && (dg *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))   # op/dgdriv.f:550 MISDGF before DGBND
         t.diam_growth[i] = wc_dgbnd(sp, d, dg, sizcap[sp, 1], sizcap[sp, 3])   # op links wc/dgbnd.f
     end
     # Stash the ORGANON per-tree outputs for the cooperating hooks (op has no tripling ⇒ index-stable).

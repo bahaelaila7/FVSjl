@@ -227,7 +227,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         # mistletoe, START-of-cycle DMR), then DGBND (oc/dgbnd.f: the SIZCAP cap only, no DGMAX envelope).
         xdgrow = flog(active_multiplier(s.control, :bai, sp, current_cycle_year(s)))
         dg = oc_organon_dg(sp, d0, dds + xdgrow, cw === nothing ? 1f0 : cw[i])
-        _misdg && (dg *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
+        _misdg && (dg *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
         if (d0 + dg) > sizcap[sp, 1] && sizcap[sp, 3] < 1.5f0
             dg = sizcap[sp, 1] - d0
             dg < 0.01f0 && (dg = 0.01f0)

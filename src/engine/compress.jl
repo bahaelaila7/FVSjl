@@ -464,6 +464,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
     t.mort_code[dst] = t.mort_code[sel]; t.iestat[dst] = t.iestat[sel]
     t.tree_id[dst] = Int32(20000000 + cycle_year_at(s.control, Int(s.control.cycle)))   # IY(MAX(1,ICYC)), ICYC = jl cycle+1 (0 ⇒ IY(1) at RDMN1)
     t.dmr[dst] = t.dmr[sel]
+    dbg_any(s) && _tr_misput(s)                            # comprs.f:750 MISPUT
     nrm(r) = Float32(t.norm_ht[r]) / 100f0
     if !ltrnk                                              # comprs.f:752-768
         hti = t.norm_ht[dst] > 0 ? nrm(dst) : t.height[dst]
