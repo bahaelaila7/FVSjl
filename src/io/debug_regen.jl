@@ -653,8 +653,10 @@ _rg_past(s) = _mrep(s).e[:rg_past]::Tuple{Float32,Vector{Float32}}
 # ut/regent.f
 const _UT_9983 = "('IN REGENT X,VIGOR,HTGR,CON,POTHTG = ',5F10.4)"
 const _UT_9988 = "('IN REGENT SI,RELSI,X,ISPC,J = ',F7.2,F10.3,F10.4,2I6)"
+_site_rng(s, ::AbstractVariant, sp) = (sd = s.coef.species; (sd[:site_lo][sp], sd[:site_hi][sp]))
+_site_rng(s, ::Teton, sp) = (TT_SITELO[sp], TT_SITEHI[sp])
 function _site_rel(s, sp)
-    sd = s.coef.species; lo = sd[:site_lo][sp]; hi = sd[:site_hi][sp]
+    lo, hi = _site_rng(s, s.variant, sp)
     si = min(s.plot.sp_site_index[sp], hi); si <= lo && (si = lo + 0.5f0)
     return si, (si - lo) / (hi - lo)
 end
@@ -1240,3 +1242,92 @@ function em_rg_head!(s, fint, lestb, itrnin)
 end
 "8997 and 8999, the last two lines of a record in the loop over the sub-periods."
 rg_upd!(s, i, d2, ban, rdn, l1) = (rpt(s, _RG_8997, i, d2, ban, rdn); rpt(s, _IE_8999, l1...))
+
+# tt/regent.f
+const _TT_9000 = "('IN REGENT LOOP 2, I=',I4,', K=',I4,', ISPC=',I3,', CUR HT=',F7.2,', HT INC=',F7.4/T20,'NEW HT=',F7.2,', CUR DBH=',F7.2,', 10-YR DBH INC=',F7.4)"
+const _TT_8996 = "('IN REGENT, LESTB = ',L1,', LSKIPH = ',L1,', ITRN = ',I4,', ITRNIN = ',I4,', NPER = ',I3)"
+const _TT_8999 = "('IN REGENT L1: SUBC=',I2,', KPER=',I2,', SP=',I2,', I=',I4,', H1=',F8.4,', H2=',F8.4,/T4,'RDJ=',F8.4,', BAL=',F8.4,', BAJ=',F8.4,', PCT=',F8.4)"
+function tt_rg_head!(s, nf::Int, lestb::Bool, itrnin::Int)
+    rpt(s, _RG_9980, dbg_icyc(s)); n5 = nf - (lestb ? 5 : 0)
+    rpt(s, _TT_8996, lestb, lestb && n5 <= 0, s.trees.n, itrnin, cld(n5, 5))
+end
+tt_rg_pctred!(s, ah, r, x, pctred) = (rpt(s, _RW_9982, ah, r, x, pctred); rpt(s, _RG_8995, r, ah, min((ah / 36f0) * (0.01232f0 * r - 1.75f0), 0f0)))
+"The heading of a species in the loop over the sub-periods (`last` false) and in the loop over the records."
+function tt_rg_kinds!(s, sp::Int, last::Bool, ntyr::Int, kp::Int, fint, lskiph::Bool)
+    f = (sp == 10, _tt_rg_default(sp), _tt_rg_utvar(sp)); _mrep(s).e[:tt_f] = f
+    sc = f[1] ? Float32(ntyr) / 5f0 : f[3] ? Float32(ntyr) / 10f0 : last ? 10f0 / fint : Float32(kp) / 5f0
+    sc2 = lskiph ? 1f0 : 10f0 / Float32(ntyr)
+    last || return rptl(s, "CIVAR,TTVAR,UTVAR,LSKIPH,SCALE,", "SCALE2= ", f..., lskiph, sc, sc2)
+    rptl(s, "ENTERING 25 LOOP, CIVAR,TTVAR,UTVAR,", "XMX,XMN,DGMX,LSKIPH,SCALE,SCALE2= ", f..., TT_RG_XMAX[sp], TT_RG_XMIN[sp], f[2] ? fint * TT_RG_DGMAX_RAW[sp] : TT_RG_DGMAX_RAW[sp], lskiph, sc, sc2)
+end
+tt_rg_after16!(s) = rptl(s, "AFTER 16 CIVAR,TTVAR,UTVAR= ", _mrep(s).e[:tt_f]...)
+tt_rg_species!(s, sp) = ((si, rel) = _site_rel(s, sp); rpt(s, "('IN REGENT SI,RELSI,X,ISPC = ',F7.2,F10.3,F10.4,I6,F10.3)", si, rel, rel * 100f0, sp))
+"tt/smhtgf.f: g is the increment it returns, before the aspen site factor of REGENT."
+function tt_smhtgf_trace!(s, i, sp, g, d, h)
+    sp == 6 && (rptl(s, " IN HTGF, CALLING FINDAG I= ", i); dbg_findag(s, s.variant, i, sp, d, 0f0, h))
+    rptl(s, " SMHTGF-I,ISPC,HTGRTH,D,ZRAND=", i, sp, g, d, s.trees.zrand[i])
+end
+"The lines of a woodland or hardwood record (UTVAR) up to its increment HTGRL."
+function tt_rg_ut!(s, i, sp, d, h, cr, rsimod, con, pctred, htgrl, lestb::Bool)
+    sj = s.plot.sp_site_index[sp]; e = _mrep(s).e
+    if sp == 14
+        rptl(s, "IN HTGF, CALLING FINDAG I= ", i); dbg_findag(s, s.variant, i, sp, d, 0f0, h)
+        age = lestb ? s.trees.birth_age[i] : fpow(h * 2.54f0 * 12f0 / 26.9825f0, 1f0 / 1.1752f0)
+        rptl(s, "I,SITAGE,AG2,HITE1,HITE2,HTGRL,", "RSIMOD,CON= ", i, age, age + 10f0, 26.9825f0 * fpow(age, 1.1752f0), 26.9825f0 * fpow(age + 10f0, 1.1752f0), htgrl, rsimod, con)
+    else
+        e[:tt_pot] = ((sj / 5f0) * (sj * 1.5f0 - h) / (sj * 1.5f0)) * 0.83f0
+        rptl(s, "I,SJ,H,POTHTG= ", i, sj, h, e[:tt_pot])
+    end
+    x = cr / 100f0; vigor = min((150f0 * fpow(x, 3f0) * fexp(-6f0 * x)) + 0.3f0, 1f0)
+    sp in (4, 11, 12) && (vigor = 1f0 - ((1f0 - vigor) / 3f0))
+    rptl(s, "UT SECTION, I,POTHTG,PCTRED,", "VIGOR,CON,X,HTGRL= ", i, get(e, :tt_pot, 0f0), pctred, vigor, con, x, htgrl)
+end
+tt_rg_h2!(s, i, h1, g, h2, kp, xrh, con, wk4) = rptl(s, "I,H1,HTGRL,H2,KPER,REGYR,", "XRHGRO,WK4,CON= ", i, h1, g, h2, kp, 5f0, xrh, con, wk4)
+tt_rg_8999!(s, i, sp, j, kp, h1, h2, rdj, baj, pct) = rpt(s, _TT_8999, j, kp, sp, i, h1, h2, rdj, baj * (100f0 - pct) * 0.0001f0, baj, pct)
+function tt_rg_l1!(s, i, sp, j, kp, d, d2, h1, h2, ban, rdn, rdj, baj, pct)
+    rptl(s, "I,D,D2,H2,SITEAR= ", i, d, d2, h2, s.plot.sp_site_index[sp])
+    rpt(s, _RG_8997, i, d2, ban, rdn); tt_rg_8999!(s, i, sp, j, kp, h1, h2, rdj, baj, pct)
+end
+function tt_rg_dg!(s, i, sp, d, h, dk, pccf, scale2)
+    cr = Float32(s.trees.crown_pct[i]); dkk = _tt_smdgf(sp, h, cr, pccf); bark = tt_bratio(sp, d); dg = (dk - dkk) * bark
+    rptl(s, "SMDGF CALL PARMS = ", i, sp, h, cr, pccf, dkk)
+    rptl(s, "K,D,DKK,DK,BARK,DDS,DG(K)= ", i, d, dkk, dk, bark, dg * (2f0 * bark * d + dg) * scale2, dg)
+end
+function tt_rg_con!(s, i, sp, d, h, htgr, htg, xwt, dk, pccf, scale2, dbh, dg)
+    rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", i, htgr, 0f0, xwt)
+    d < TT_RG_BREAK[sp] && h + htg >= 4.5f0 && tt_rg_dg!(s, i, sp, d, h, dk, pccf, scale2)
+    rpt(s, _TT_9000, i, i, sp, h, htg, h + htg, dbh, dg)
+end
+"The random step of ponderosa pine (CIVAR) and of the woodland and hardwood species; `raw` is HTGR before its floor."
+function tt_rg_ran!(s, k, civar::Bool, htgr0, zz, xrh, con, wk4, scale, htgr, raw, htg, xwt)
+    if civar
+        rptl(s, "CI SECTION K,ZZRAN,XRHGRO,SCALE,", "CON,HTGR= ", k, zz, xrh, scale, con, htgr)
+    else
+        rpt(s, _RW_9984, htgr0, zz, xrh, wk4); rptl(s, "UT SECTION K,ZZRAN,XRHGRO,", "HTGR= ", k, zz, xrh, raw)
+        raw < 0.1f0 && rptl(s, "CR/UT RESETTING HTGR ", "TO 0.1 FOOT")
+    end
+    rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", k, htgr, htg, xwt)
+end
+function tt_rg_cu!(s, i, k, sp, civar::Bool, d, h, hk, htg, bark, xrdgro, dgmx, lestb::Bool, icrk)
+    c = s.calib; lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp])
+    dk, dkk = _tt_rg_cu_dk(sp, civar, d, h, hk, s.plot.sp_site_index[sp], lh, ib, c.ht_dbh_aa[sp])
+    if civar
+        rptl(s, "I,ISPC,H,HK,DK,DKK,XRDGRO= ", i, sp, h, hk, dk, dkk, xrdgro)
+    elseif sp == 13 || sp == 16
+        d0 = 3.1020f0 + 0.0210f0 * h; d0 < 0f0 && (d0 = d); d1 = 3.1020f0 + 0.0210f0 * hk; d1 < d0 && (d1 = d0 + 0.01f0)
+        rptl(s, "I,ISPC,DBH,H,HK,DK,DKK,CRCODE,", "= ", i, sp, s.trees.dbh[i], h, hk, d1, d0, Float32(icrk) / 10f0)
+        if !lh || ib == 1
+            rptl(s, "INV EQN DUBBING ISPC,H,HK,DK,", "DKK= ", sp, h, hk, dk, dkk); rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, lh, ib)
+        end
+        lestb && return
+        bark = tt_bratio(sp, d); rptl(s, "BARK,XRDGRO= ", bark, xrdgro)
+        rw_hardwood!(s, k, d, dk, h < 4.5f0 ? d : dkk, htg, bark, xrdgro, dgmx, lh, ib)
+    else
+        sp in (14, 15, 18) && rpt(s, _RG_9986, ib == 1 ? TT_HT1[sp] : c.ht_dbh_aa[sp], TT_HT2[sp], sp, hk, bark, xrdgro, dk, dkk)
+        lestb && return
+        dg = (dk - dkk) * bark * xrdgro
+        (dk < 0f0 || dkk < 0f0) && (dg = htg * 0.2f0 * bark * xrdgro; dk = d + dg)
+        rptl(s, "K,DK,DKK,DG= ", k, dk, dkk, dg)
+    end
+    return
+end
