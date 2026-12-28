@@ -39,4 +39,18 @@ end
         k === nothing || println(c, " line ", k, "\n  live ", get(y, k, "(end)"), "\n  jl   ", get(x, k, "(end)"))
         @test k === nothing
     end
+    @testset "landscape run $n" for n in filter(n -> occursin(Regex(get(ENV, "TREE_LISTS_CASES", ".")), n), ["land_m1", "land_p3"])
+        d = mktempdir(); cp(joinpath(_TRL_DIR, "$n.key"), joinpath(d, "e.key")); cp(joinpath(_TRL_DIR, "..", "ppe", "land", "ecpp.tre"), joinpath(d, "e.tre"))
+        cd(() -> FVSjl.run_landscape("e.key"; variant = FVSjl.variant_from_code("EC"), system = false), d)
+        got = String[]; on = false
+        for l in eachline(joinpath(d, "e.trl"))
+            if startswith(l, "-999")
+                on = true; push!(got, join((last(rstrip(l), 8), split(l)[3], match(r" ([TC]) +\d+ 0\.", l)[1]), ' ') * ":")
+            elseif occursin("LIST --", l); on = false
+            elseif on && occursin(r"^[ \w]{8} +\d+ [A-Z]{2} ", l); got[end] *= " " * strip(l[1:8])
+            end
+        end
+        rm(d; recursive = true, force = true)
+        @test got == readlines(joinpath(_TRL_DIR, "$n.txt"))
+    end
 end

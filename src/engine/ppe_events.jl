@@ -331,6 +331,7 @@ end
 function _ppe_unmute!(P::PpeRun, t::PpeStand, genid)
     m = _mrep(t.s)
     haskey(t.hv, :dbs) && ppe_dbs_path!(t.s, t.run, pop!(t.hv, :dbs))
+    ppe_link(t.s).quiet = false
     m.out = ppo(P); m.e[:gen] = P.gen; m.e[:regt] = P.regt; m.e[:genid] = copy(genid)
     return
 end

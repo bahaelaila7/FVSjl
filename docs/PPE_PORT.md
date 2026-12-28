@@ -227,5 +227,7 @@ them are the reports of the reference program (`make_goldens.py`). `test_ppe_bee
 - The DEBUG keyword is read and reported, but the trace text is not written.
 - PAUSE writes a file in FVSjl's own format; it cannot be read by the program of 2014, nor the other way round.
 - Stand growth, volumes, fire and root disease are those of today's FVS.
+- The cut list (CUTLIST, `.trl`) of a harvest trial is not written; the program of 2014 writes one for each trial. All other tree lists are there, for every part of
+  a split stand too, with its stand number and in the same order (`test/integration/test_tree_lists.jl`, two key files). Their layout is that of today's FVS.
 - DATABASE tables of a landscape run did not exist in 2014 (the program had a stub). FVSjl writes them for every stand; the stands into
   which one stand is split share its case, as FVS keeps one case number per stand.

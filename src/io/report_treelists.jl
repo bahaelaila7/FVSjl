@@ -235,9 +235,17 @@ end
 "The lists that `mr_op_lists!` found due: PRTRLS(iwho), and FVSSTD(1) after PRTRLS(1) (fvs.f:339-347, 423-427) or FVSSTD(2) after PRTRLS(3) (cuts.f:1735-1745)."
 function mr_tree_lists!(s, iwho::Int, icyc::Int)
     m = _mrep(s); m === nothing && return
+    iwho == 1 && icyc == 0 && pop!(m.e, :inv_lists_out, false) && return mr_lists_written!(s)
     tems, nfst, fst = pop!(m.e, :lists_due, (Vector{Float32}[], 0, false))
     for tem in tems; prtrls_write!(s, iwho, icyc, tem); end
     fst && fvsstd_open!(s)
     for _ in 1:nfst; fvsstd_write!(s, iwho == 1 ? 1 : 2, icyc); end
+    return
+end
+
+"The lists that are due have been written from a copy of the stand (`ppe_cycle_lists!`); FVSSTD leaves the earlier diameters and heights 0 (fvsstd.f:262, 274)."
+function mr_lists_written!(s)
+    _, nfst, _ = pop!(_mrep(s).e, :lists_due, (nothing, 0, false)); t = s.trees
+    nfst > 0 && (fill!(view(t.prev_dbh, 1:t.n), 0f0); fill!(view(t.prev_ht, 1:t.n), 0f0))
     return
 end
