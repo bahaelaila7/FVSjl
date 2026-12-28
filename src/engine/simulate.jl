@@ -1640,6 +1640,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     (rem.tpa > 0f0 && !api_stale) && compute_density!(s)    # recompute post-thin density
     s.control.ev_x.api_dense = nothing
     if s.fire !== nothing && s.fire.active
+        s.control.ev_x.fmmain_cycle = s.control.cycle
         ev_opeval!(s, :fmmain)                             # PARMS FFE activities: their OPGETs in FMMAIN (after EVMON phase 2)
         ffe_cycle_acts!(s)                                 # FMBURN/FMUSRFM activities of this cycle (DROUGHT, DEFULMOD, FUELMODL, FUELTRET, FIRECALC)
         apply_salvage!(s)                                  # SALVAGE (act 2520) — remove snags (FMSALV from CUTS)

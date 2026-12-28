@@ -5314,14 +5314,15 @@ const _FMIN_PARMS = Dict("SALVSP" => (:cut, Int32(2501)), "SALVAGE" => (:cut, In
     "DROUGHT" => (:fmmain, (:ffe, 2529)), "FUELMODL" => (:fmmain, (:ffe, 2538)), "DEFULMOD" => (:fmmain, (:ffe, 2539)),
     "FIRECALC" => (:fmmain, (:ffe, 2549)), "FMODLIST" => (:fmmain, (:ffe, 2550)), "FMORTMLT" => (:fmmain, :fmortmlt))
 # PARMS inside the ESTAB block (estb/esin.f: OPNEWC with the IPRMPT field as found — no IPRMPT = 2 test there): PLANT /
-# NATURAL (430/431, PRMS = species, TPA, % survival, age, height, shade — ESTAB's OPGET, after EVMON phase 2), STOCKADJ (440)
-# and RESETAGE (443, the base RESAGE activity). NATURAL's STOADJ/NOAUTALY/NOINGROW are set at keyword time (esin.f:1300).
-const _ESTAB_PARMS = Dict("PLANT" => (:mult, Int32(430)), "NATURAL" => (:mult, Int32(431)),
-                          "STOCKADJ" => (:mult, Int32(440)), "RESETAGE" => (:resage, :resage),
-                          "SPECMULT" => (:mult, Int32(95)), "HTADJ" => (:mult, Int32(442)),
-                          "SPROUT" => (:mult, Int32(450)))
+# NATURAL (430/431, PRMS = species, TPA, % survival, age, height, shade), STOCKADJ, SPECMULT, HTADJ and SPROUT are fetched by ESNUTR and
+# what it calls (gradd.f:229), after the fire model has set FIRE and its other variables (gradd.f:118), as is CLAUTOESTB (CLAUESTB, gradd.f:223);
+# RESETAGE (443, the base RESAGE activity). NATURAL's STOADJ/NOAUTALY/NOINGROW are set at keyword time (esin.f:1300).
+const _ESTAB_PARMS = Dict("PLANT" => (:gradd, Int32(430)), "NATURAL" => (:gradd, Int32(431)),
+                          "STOCKADJ" => (:gradd, Int32(440)), "RESETAGE" => (:resage, :resage),
+                          "SPECMULT" => (:gradd, Int32(95)), "HTADJ" => (:gradd, Int32(442)),
+                          "SPROUT" => (:gradd, Int32(450)))
 # PARMS inside the CLIMATE block (clin.f): 2801/2803 are fetched in GRADD's MORTS and DGDRIV, 2802/2804 later — all after EVMON.
-const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:mult, (:clim, Int32(2802))),
+const _CLIM_PARMS = Dict("CLMORTMULT" => (:mult, (:clim, Int32(2801))), "CLAUTOESTB" => (:gradd, (:clim, Int32(2802))),
                          "CLGROWMULT" => (:mult, (:clim, Int32(2803))), "CLMXDENMLT" => (:mult, (:clim, Int32(2804))))
 # PARMS inside the ECON block (ecin.f loadParms): PRETEND is fetched in ECSTATUS (before and after CUTS), the others in ECCALC.
 const _ECON_PARMS = Dict("ECPRETEND" => (:econ0, (:econ, Int32(2605))), "ECSPECCST" => (:econ1, (:econ, Int32(2607))),

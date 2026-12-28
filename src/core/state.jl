@@ -207,6 +207,7 @@ Base.@kwdef mutable struct EvExtra
     uses::Set{Symbol} = Set{Symbol}()
     fm::Any = nothing
     ifmyr1::Int32 = Int32(0)
+    fmmain_cycle::Int32 = Int32(-1)       # the cycle (0-based) of the last FMMAIN, which sets FIRE to 0 before anything burns (fmmain.f:57)
     rfinal::Float32 = 0f0
     pottyp::NTuple{2,Float32} = (0f0, 0f0)
     org_occ::Float32 = 0f0                       # ORGANON OCC / OAHT (EXECUTE2 OCC2/OAHT2; GETORGV ⇒ ORG%CC / ORGAHT)

@@ -1719,8 +1719,7 @@ function _ev_fire_var(name::AbstractString, s::StandState)::Float32
     name == "MINSOIL" && return ex.minsoil
     lastb < 0 && return 0f0
     c = Int(s.control.cycle)                               # 0-based current cycle
-    infm = ex.ifmyr1 != Int32(-1)
-    k = infm ? c : c - 1                                   # the FMMAIN cycle whose FIRE is in force
+    k = ex.fmmain_cycle == Int32(c) ? c : c - 1            # the FMMAIN cycle whose FIRE is in force
     k < 0 && return 0f0
     lo = cycle_year_at(s.control, k); hi = cycle_year_at(s.control, k + 1)
     return (lo <= lastb < hi) ? 1f0 : 0f0
