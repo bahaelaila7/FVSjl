@@ -8,7 +8,7 @@
 using FVSjl
 const KEY = "STDIDENT\nINIT\nNOTREES\nNUMCYCLE           1\nPROCESS\nSTOP\n"
 # The parts of the record that only a stand with the extension has: a second stand, with its block of keywords.
-const EXT = Dict(:LFM => ("FMIN", :FMPPPUT), :LCVGO => ("COVER", :CVPUT), :LWRD => ("RDIN", :RDPPPT), :LCLM => ("CLIMATE", :CLPUT))
+const EXT = Dict(:LFM => ("FMIN", :FMPPPUT), :LCVGO => ("COVER", :CVPUT), :LWRD => ("RDIN\nRRINIT             0         1      10.0      50.0       0.5       1.0", :RDPPPT), :LCLM => ("CLIMATE", :CLPUT))
 # What belongs to this stand and not to the variant.
 const SKIP = Set([:NPLT, :DBCN, :CASEID, :KEYFNAME, :MGMID, :ITITLE, :CDMB, :DSNIN, :DSNOUT, :IY, :IDATE, :IACT, :ISEQ, :IOPSRT, :IOPCYC, :IMGPTS, :PARMS, :IRECNT, :CACT])
 runs(a) = (io = IOBuffer(); i = 1; e = findlast(!iszero, a); while e !== nothing && i <= e

@@ -56,7 +56,7 @@ end
 
 # ── cards ────────────────────────────────────────────────────────────
 _card(kw::AbstractString, f...) = rstrip(rpad(kw, 10) * join((lpad(x isa AbstractString ? x : x isa Integer ? string(x) : _num(Float32(x), 10), 10) for x in f)))
-const _CARD_BLOCK = Dict("ESTB" => "ESTAB", "FIRE" => "FMIN", "MIST" => "MISTOE", "RUST" => "BRUST", "RDIS" => "RDIN", "ECON" => "ECON", "CLIM" => "CLIMATE", "COVR" => "COVER", "DBS " => "DATABASE")
+const _CARD_BLOCK = Dict("ESTB" => "ESTAB", "FIRE" => "FMIN", "MIST" => "MISTOE", "RUST" => "BRUST", "ECON" => "ECON", "CLIM" => "CLIMATE", "COVR" => "COVER", "DBS " => "DATABASE")
 
 "The number on a card that the handler, which divides by `m` or multiplies by 1/m, makes `q` of."
 function _card_value(q::Float32, m::Float32)::Float32
@@ -94,6 +94,7 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
     end
     (ext, kw) = _oplist_key(met, k); ext == "FIRE" && val(c, :LFM) == 0 && return ("", String[])       # fuels of the input database, no fire model
     k in (101, 102) && return ("DATABASE", [_card(k == 101 ? "SQLIN" : "SQLOUT", date); _sql_lines(c, Int(c[:IACT][i, 5])); "EndSQL"])
+    ext == "RDIS" && return ("", String[])                                          # `_r_rd!` takes them from the record
     ext == "BASE" || haskey(_CARD_BLOCK, ext) || return ("", String[])               # the insect models: their state is not in the file, FVS goes on without them
     b = get(_CARD_BLOCK, ext, ""); kw = String(strip(kw)); kw == "xSALVAGE" && (kw = "SALVAGE")
     if a < 0                                                                        # PARMS( ): its list of arguments
@@ -103,6 +104,11 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
     q = _act_prm(c, i, met); f = Any[date; q]
     if k == 216 || k == 215; f = Any[date; q[1:min(end, 6)]]                        # MCDEFECT, BFDEFECT
     elseif k == 2607 || k == 2608; f = Any[date, "", q[1]]                           # SPECCST, SPECRVN: field 2 is a text
+    elseif k == 2538                                                                # FUELMODL: the fourth model in a second record
+        q = [q; zeros(Float32, 8 - min(8, length(q)))]; return (b, [_card(kw, date, q[1:6]...), rstrip(join(lpad(_num(p, 10), 10) for p in q[7:8]))])
+    elseif k == 2539                                                                # DEFULMOD
+        length(q) >= 13 || return ("", String[])
+        return (b, [_card(kw, date, q[1:6]...), join(lpad(_num(p, 10), 10) for p in q[7:13])])
     elseif k == 237                                                                 # THINQFA: a second record says what the target is
         return (b, [_card(kw, f[1:7]...), string(Int(q[7]))])
     elseif k == 2002 || k == 2004 || k == 2005                                      # MISTPREF, MISTHMOD, MISTGMOD: six values in a second record
@@ -152,7 +158,6 @@ end
 function _exact_acts!(c::FvsCommon, s::StandState)
     x = s.control; a = c[:IACT]; near(p, q) = p != q && isapprox(p, q; rtol = 1f-5)
     lists = Vector{ScheduledActivity}[getfield(o, f) for o in (x, x.acts, x.ev_x) for f in fieldnames(typeof(o)) if fieldtype(typeof(o), f) === Vector{ScheduledActivity}]
-    s.fire === nothing || push!(lists, s.fire.fire_schedule)
     for i in 1:size(a, 1)
         (a[i, 2] > 0 && a[i, 3] >= a[i, 2] && (i < val(c, :IMGL) || i > val(c, :IEPT))) || continue
         q = c[:PARMS][Int(a[i, 2]):Int(a[i, 3])]; d = c[:IDATE][i]
@@ -161,6 +166,8 @@ function _exact_acts!(c::FvsCommon, s::StandState)
             e.year == d && any(p -> exact(p) != p, e.params) && all(p -> p == 0f0 || exact(p) in q, e.params) || continue
             l[k] = ScheduledActivity(e.year, e.icflag, map(exact, e.params), exact(e.aux))
         end
+        a[i, 1] == 2506 && s.fire !== nothing && for (k, e) in enumerate(s.fire.fire_schedule); e[1] == d && (s.fire.fire_schedule[k] = map(exact, e)); end
+        a[i, 1] == 2538 && s.fire !== nothing && for (k, e) in enumerate(s.fire.fuelmodl); e[1] == d && (s.fire.fuelmodl[k] = (e[1], [(m, exact(w)) for (m, w) in e[2]])); end
         length(q) >= 2 && for (k, e) in enumerate(x.multipliers)
             (e.year == d && e.species == trunc(Int32, q[1]) && (near(e.value, q[2]) || length(q) >= 4 && (near(e.d1, q[3]) || near(e.d2, q[4])))) || continue
             x.multipliers[k] = GrowthMultiplier(e.kind, e.year, e.species, near(e.value, q[2]) ? q[2] : e.value, length(q) >= 4 && near(e.d1, q[3]) ? q[3] : e.d1, length(q) >= 4 && near(e.d2, q[4]) ? q[4] : e.d2, e.oneshot)

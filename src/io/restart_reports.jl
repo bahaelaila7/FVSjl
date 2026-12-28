@@ -9,7 +9,8 @@
 const _GEN_ID = Dict{Symbol,Tuple{Symbol,Int}}(:dm1 => (:IDMSOUT, 1), :dm2 => (:IDMSOUT, 2), :dm3 => (:IDMSOUT, 3), :dm4 => (:IDMSOUT, 4), :strclass => (:IRREF, 1),
     :clim => (:JCLREF, 1), :burn => (:IDBRN, 1), :pot => (:IDPFLM, 1), :carb => (:IDCRPT, 1), :hrv => (:IDCHRV, 1), :cons => (:IDFUL, 1), :mort => (:IDMRT, 1),
     :fuels => (:IDFLAL, 1), :snag => (:ISNGSM, 1), :dwv => (:IDDWRP, 1), :dwc => (:IDDWCV, 1), :soil => (:IDSHEAT, 1),
-    :ec_sum => (:SUMTABLEID, 1), :ec_log => (:LOGTABLEID, 1))
+    :ec_sum => (:SUMTABLEID, 1), :ec_log => (:LOGTABLEID, 1),
+    :pr => (:IDRDOUT_1, 1), :det => (:IDRDOUT_2, 1), :bb => (:IDRDOUT_3, 1))
 const _JOSCRT = 93                                                        # genrpt.f
 
 "NRPTS and the reports' numbers. They go on from the stand before, `first`, when that one has stopped, too: GENPRT, which begins anew, runs at a stand's end."
@@ -45,6 +46,7 @@ const _NO_BUF = Dict{Symbol,IOBuffer}()
 "At the end of a stand that was read from its record: the tables whose heading FVS has printed go on below it."
 function restart_tables!(K::KeyRun)
     m = _mrep(K.s::StandState); m === nothing && return; g = get(m.e, :gen, IOBuffer[])
+    pop!(m.e, :gen_idle, -1) == length(g) && (delete!(m.e, :gen); delete!(m.e, :gen_later); return)
     # A report that got its number after the restart: the lines a later stand of the file has under the same number come first.
     for (i, t) in pop!(m.e, :gen_later, ()); i <= length(g) && (b = take!(g[i]); print(g[i], t); write(g[i], b)); end
     old = pop!(m.e, :fm_old, nothing); old === nothing && return
@@ -62,7 +64,9 @@ function _put_scratch(K::KeyRun, stem::AbstractString, first::Int)
     haskey(e, :regt) && open(io -> write(io, text(e[:regt])), _scratch(stem, :regen), "a")
     g = get(e, :gen, IOBuffer[]); isempty(g) && return
     fire = [(k, _gen_buf(s, k)) for k in keys(_FM_PAS) if gen_has(s, k)]
-    more(b) = (i = findfirst(x -> x[2] === b, fire); i === nothing ? "" : something(_fm_text(s, fire[i][1]), ""))
+    rd = s.root_disease; root = Tuple{IOBuffer,Vector{String}}[]
+    rd isa RootDiseaseState && for (k, l) in ((:pr, rd.pr_lines), (:det, rd.det_lines), (:bb, rd.bbout_lines)); gen_has(s, k) && push!(root, (_gen_buf(s, k), l)); end
+    more(b) = (for (x, l) in root; x === b && return join(l .* '\n'); end; i = findfirst(x -> x[2] === b, fire); i === nothing ? "" : something(_fm_text(s, fire[i][1]), ""))
     open(_scratch(stem, :gen), "a") do io
         for (i, b) in enumerate(g), l in eachline(IOBuffer(text(b) * more(b))); println(io, " ", lpad(first + i, 5), " ", l); end
     end
@@ -85,8 +89,8 @@ function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
     isempty(later) || (e[:gen_later] = [(i, String(take!(b))) for (i, b) in later])
     for (k, (f, j)) in _GEN_ID; haskey(c, f) && 1 <= c[f][j] <= n && (d[k] = g[c[f][j]]); end
     for k in get(e, :fm_headed, ()); haskey(d, k) && (get!(() -> Dict{Symbol,IOBuffer}(), e, :fm_old)[k] = d[k]; d[k] = IOBuffer()); end
-    # FVS opens the file when a report asks for its unit (GETLUN), which MISPRT does only once: a stand with no other report loses its mistletoe tables.
-    !isempty(d) && all(k -> k in (:dm1, :dm2, :dm3, :dm4), keys(d)) && delete!(e, :gen)
+    # FVS opens the file when a report asks for its unit (GETLUN), which MISPRT does only once: a stand in which none does it any more loses the text.
+    all(k -> k in (:dm1, :dm2, :dm3, :dm4), keys(d)) && (e[:gen_idle] = n)
     return
 end
 "ESOUT and GENPRT delete them when they have printed them."

@@ -69,6 +69,8 @@ end
 _rst_cv(::Type{Float32}, x)::Float32 = x
 _rst_cv(::Type{Int32}, x)::Int32 = x
 _rst_cv(::Type{UInt8}, x)::UInt8 = x
+_rst_cv(::Type{Bool}, x) = x != 0
+_rst_cv(::Type{T}, x) where {T<:Real} = T(x)
 "Elements both arrays have, in their own shapes (a shorter species or record dimension of either is no difference)."
 function _rst_copy!(d::AbstractArray{T}, a::AbstractArray, n1::Int = typemax(Int)) where {T}
     if ndims(d) == 1 || ndims(a) == 1 || ndims(a) != ndims(d)
@@ -126,7 +128,7 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 0) > 0); setval!(c, :LOAD, s.estab.load)
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
-    _w_fire!(c, K, code); _w_keys!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s)
+    _w_fire!(c, K, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s)
     return c
 end
 
@@ -279,6 +281,14 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     end
     setval!(c, :BA, stand_ba(d)); setval!(c, :RMSQD, stand_qmd(d)); setval!(c, :RELDEN, stand_ccf(d)); setval!(c, :TPROB, stand_tprob(d))
     setval!(c, :AVH, _mr_avh(d, _mr_ind(d))); setval!(c, :DR016, _ev_dr016(d, val(c, :TPROB))); _rst_copy!(c[:RELDSP], _ev_reldsp(d))
+    if code == 5 && s.root_disease isa RootDiseaseState && s.root_disease.rrtinv          # RDRDEL (rdtreg.f:213) has deleted trees that the last DENSE counts
+        y = m.ontrem > 0f0 ? m.after : m.before
+        if abs(y[2] - val(c, :TPROB)) > 1f-4 * y[2]
+            for (f, z) in zip((:RMSQD, :TPROB, :BA, :AVH, :RELDEN), y); setval!(c, f, z); end
+            _rst_copy!(c[:PCT], s.trees.crown_ratio, n); _rst_copy!(c[:PTBALT], s.density.point_bal, n)
+            for (f, a) in ((:PTBAA, s.density.point_ba), (:PCCF, s.density.point_ccf), (:PTPA, s.density.point_tpa)); _rst_copy!(c[f], a); end
+        end
+    end
     # the stand on each point: the basal area of its larger trees, all and by species (dense.f:209-214)
     if haskey(c, :BAAA)
         a = c[:BAAA]; o = c[:OVER]; dt = d.trees; pi = s.plot.pi; gr = s.plot.gross_space; lim = haskey(c, :REGNBK) ? val(c, :REGNBK) : 3f0
@@ -305,6 +315,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
         setval!(c, :SDIBC, e); setval!(c, :SDIBC2, f)
     end
     code >= 3 && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
+    code == 5 && s.root_disease isa RootDiseaseState && s.root_disease.rrtinv && setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi)
     for f in (:PMSDIL, :PMSDIU); y = val(c, f); y > 1f0 && setval!(c, f, y / 100f0); end                  # sdical.f
     setval!(c, :ICL6, 1)
     x = s.control; setval!(c, :LTRIP, val(c, :ICYC) <= x.icl4 && n <= c.layout.par[:MAXTRE] ÷ 3 && !x.no_tripling)               # grincr.f:77
