@@ -1186,3 +1186,23 @@ end
 function ak_rg_htg!(s, i, sp, h, htgr0, zz, xrhgro, scale1, htgr)
     ak_rg_htcalc!(s, i, sp, h); rpt(s, _RW_9984, htgr0, zz, xrhgro, scale1); rptl(s, "IN REGENT AFTER 9984", " HTGR=", htgr)
 end
+
+# nc/regent.f, nc/htgr5.f
+const _NC_8996 = "('IN REGENT, LESTB = ',L1,', LSKIPH = ',L1,', ITRN = ',I4,', ITRNIN = ',I4,', SCALE = ',F6.3,', SCALE2 = ',F6.3)"
+const _NC_9000 = "('IN REGENT LOOP 2, I=',I4,', K=',I4,', ISPC=',I3,', CUR HT=',F7.2,', HT INC=',F7.4/T19,', CUR DBH=',F7.2,', 10-YR DBH INC=',F7.4)"
+const _NC_9001 = "('NPLT=',A26,',  I=',I5,',  ISPC=',I3,',  H=',F6.1,',  DBH=',F5.1,',  ICR',I5,',  PCT=',F6.1,',  XHTGR=',F6.1 / 12X,'RHCON=',F10.3,',  EDH=',F10.3,', TERM=',F10.3)"
+"HTGR5's line for redwood; AGE1, AGE2, H1 and H2 keep their last values when the tree is at its height limit."
+function nc_rw_line!(s, sp, h)
+    sp == 12 || return
+    si = s.plot.sp_site_index[sp]; v = get(_mrep(s).e, :nc_rw, (0f0, 0f0, 0f0, 0f0))::NTuple{4,Float32}; r = 0f0
+    if 2.242202f0 * si - h > 1f0
+        a1 = (1f0 / -0.010742f0) * flog(1f0 - fpow(h / 2.242202f0 / si, 1f0 / 0.919076f0)); a2 = a1 + 5f0
+        v = (a1, a2, 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*a1), 0.919076f0), 2.242202f0*si*fpow(1f0 - fexp(-0.010742f0*a2), 0.919076f0))
+        r = v[4] - v[3]; _mrep(s).e[:nc_rw] = v
+    end
+    rptl(s, "RW DEBUG", " H=", h, " AGE1=", v[1], " AGE2=", v[2], " H1=", v[3], " H2=", v[4], " SI=", si, " HTGR=", r)
+end
+function nc_rg_htg!(s, i, sp, h, ba, relht, cr, con, xrhgro)
+    si = s.plot.sp_site_index[sp]; xba = ba <= 0f0 ? 0.1f0 : ba; nc_rw_line!(s, sp, h)
+    rptl(s, "AFTER HTGR5 I,ISPC,XSITE,XBA,HTGR,", "RELHT,CR,CON,XRHGRO=", i, sp, si, xba, nc_htgr5(sp, si, ba, relht, cr, h), relht, cr, h, con, xrhgro)
+end

@@ -101,6 +101,7 @@ function nc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                               saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
     t.n == 0 && return s
+    tr = dbg(s, "REGENT")
     s.control.growth_ifinth == 0 && return s                  # regent.f:359 IF(IFINTH.EQ.0) GOTO 100
     # regent.f:388-390 XBA=BA: the plot BA the nc/cratet.f:172 backdating DENSE left (dead-inclusive at FINT/FINTM-
     # scaled PROB, IMC=9 older dead at D=0) — the crown-init snapshot. RELHT=H/AVH uses AVH from cratet.f:530 AVHT40
@@ -128,7 +129,9 @@ function nc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             term = hg * scale3                                # observed, scaled to 5-yr
             pr = t.tpa[i]
             snx += xhtgr * pr; sny += term * pr; snp += pr; nh += 1
+            tr && (nc_rw_line!(s, sp, hb); rpt(s, _NC_9001, _nplt(s), i, sp, hb, saved_dbh[i], Int(t.crown_pct[i]), _rg_past(s)[2][i], xhtgr, 1f0, xhtgr, term))
         end
+        tr && rpt(s, _RG_9010, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = snx > 0f0 ? sny / snx : 1f0
@@ -149,6 +152,7 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
     scale2 = NC_REGYR / fint         # regent.f:126 SCALE2=YR/FNT (=1 for the native 5-yr NC cycle)
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     hcor = s.calib.htg_cor_small     # regent.f:159 CON = RHCON(=1)·fexp(HCOR)
+    tr = dbg(s, "REGENT"); tr && rpt(s, _NC_8996, false, false, t.n, 1, scale, scale2)
     trip = stash !== nothing         # tripling active: replicate the small-tree DG/HTG onto upper/lower records
     # nc/regent.f:290-297: with DK<0 or DKK<0 (a height above the asymptote of the calibrated Wykoff curve, or one the
     # Curtis-Arney inverse cannot place) the rule of thumb goes to DG(K), which :305-317 overwrites from DGSM; DGSM, a local that
@@ -172,6 +176,7 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
         xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s)) * scale
         xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
         htgr = nc_htgr5(sp, ssite, ba, relht, cr, h) * fexp(hcor[sp]) * xrhgro
+        tr && nc_rg_htg!(s, i, sp, h, ba, relht, cr, fexp(hcor[sp]), xrhgro)
         # height: XWT blend with the large-tree HTG (already in t.ht_growth[i])
         xmn = NC_ST_XMIN[sp]; xmx = NC_ST_XMAX[sp]
         xwt = d <= xmn ? 0f0 : (d - xmn) / (xmx - xmn)
@@ -188,6 +193,7 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
             lthg = l == 0 ? lthg0 : (l == 1 ? lthgU : lthgL)
             htg = sp == 12 ? ((htgr + lthg) / 2f0) * (1f0 - xwt) + xwt * lthg :
                              htgr * (1f0 - xwt) + xwt * lthg
+            tr && sp == 12 && rptl(s, "IN REGENT - RW DEBUG: ", " LESTB=", false, " D=", d, " XWT=", xwt, " HTGR=", (htgr + lthg) / 2f0, " LTHG=", lthg, " HTG FINAL=", htg)
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
             dg = l == 0 ? dgl0 : (l == 1 ? dglU : dglL)   # DG(K) = the record's large-tree DG unless D < DGMIN
             dbh_k = -1f0                                 # DBH(K) set directly (HK ≤ 4.5), else −1
@@ -200,6 +206,7 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
                 else
                     dk, dkk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :      # nc/regent.f:162-166, :244-261
                               (nc_htdbh_d(sp, hk), h <= 4.5f0 ? d : nc_htdbh_d(sp, h))
+                    tr && !ht_calibrated(s, sp) && rw_inv!(s, sp, h, hk, dk, dkk)
                     bark = variant_bratio(s, sp, d)          # nc/bratio.f
                     (dk < 0f0 || dkk < 0f0) || (dgsm = (dk - dkk) * bark * xrdgro)   # regent.f:290-295 (else DGSM is stale)
                     dgsm < 0f0 && (dgsm = 0f0)
@@ -215,6 +222,11 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
                         dgsm2 = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
                         dgsm = dgsm2                                   # regent.f:307 writes DGSM itself
                         xdwt = d <= xmn ? 0f0 : (d - xmn) / (NC_ST_DGMIN[sp] - xmn)
+                        if tr
+                            f = dk < 0f0 || dkk < 0f0; f && (dg = max(htg * 0.2f0 * bark * xrdgro, 0f0))     # regent.f:290-292, :303
+                            rptl(s, "IN REGENT - RW DEBUG: ", " D=", d, " XDWT=", xdwt, " DKK=", dkk, " DK=", f ? d + htg * 0.2f0 * bark * xrdgro : dk, " BARK=", bark,
+                                 " DGSM=", dgsm2, " DGLT=", dg, " DGSM FINAL=", dgsm2 * (1f0 - xdwt) + dg * xdwt, " SCALE2=", scale2)
+                        end
                         dg = _nc_rw_blend(dgsm2, xdwt, dg, d, sp, cap1, cap3)
                     else
                         dg = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
@@ -223,6 +235,7 @@ function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.
                     end
                 end
             end
+            tr && rpt(s, _NC_9000, i, l == 0 ? i : t.n + 2i - 2 + l, sp, h, htg, dbh_k >= 0f0 ? dbh_k : d, dg)
             if l == 0
                 t.ht_growth[i] = htg; t.diam_growth[i] = dg
                 dbh_k >= 0f0 && (t.dbh[i] = dbh_k)
@@ -258,6 +271,7 @@ function nc_esgent!(s::StandState, nstart::Int; fint::Float32 = 5.0f0, avh_pre::
     lskiph = fint <= 5f0
     fnt = lskiph ? fint : fint - 5f0
     scale = fnt / NC_REGYR
+    tr = dbg(s, "REGENT"); tr && rpt(s, _NC_8996, true, lskiph, t.n, nstart + 1, scale, NC_REGYR / fnt)
     _pccf(i) = (ip = Int(t.plot_id[i]); (1 <= ip <= length(pccf_pre)) ? pccf_pre[ip] : s.density.point_ccf[ip])
     @inbounds for i in (nstart + 1):t.n                        # DO 13: crown dub, storage order
         ran = 0f0
@@ -289,6 +303,8 @@ function nc_esgent!(s::StandState, nstart::Int; fint::Float32 = 5.0f0, avh_pre::
             tpccf <= 75f0 && (relht = 1f0 - ((relht - 1f0) / 75f0) * tpccf)
             relht > 1.5f0 && (relht = 1.5f0)
             htgr = nc_htgr5(sp, p.sp_site_index[sp], xba, relht, cr, h) * con * xrhgro
+            tr && nc_rg_htg!(s, i, sp, h, xba, relht, cr, con, xrhgro)
+            tr && sp == 12 && rptl(s, "IN REGENT - RW DEBUG: ", " LESTB=", true, " D=", d, " XWT=", 0f0, " HTGR=", htgr, " LTHG=", 0f0, " HTG FINAL=", htgr)
             htg = htgr                                          # XWT=0 under LESTB (RW: HTGR2=HTGR)
             cap = s.control.sp_size_cap[sp, 4]
             if h + htg > cap
@@ -301,6 +317,7 @@ function nc_esgent!(s::StandState, nstart::Int; fint::Float32 = 5.0f0, avh_pre::
             if hk <= 4.5f0
                 dbhk = d + hk * 0.001f0; dgk = 0f0
             else
+                tr && !ht_calibrated(s, sp) && rw_inv!(s, sp, h, hk, nc_htdbh_d(sp, hk), h <= 4.5f0 ? d : nc_htdbh_d(sp, h))
                 dbhk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk)[1] :
                        nc_htdbh_d(sp, hk)                        # uncalibrated ⇒ HTDBH(IFOR,ISPC,DK,HK,1)
                 dbhk < NC_ST_DIAM[sp] && (dbhk = NC_ST_DIAM[sp])
@@ -311,6 +328,7 @@ function nc_esgent!(s::StandState, nstart::Int; fint::Float32 = 5.0f0, avh_pre::
             dgk = nc_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
             t.dbh[i] = dbhk; t.diam_growth[i] = dgk
         end
+        tr && rpt(s, _NC_9000, i, i, sp, h, htg, t.dbh[i], t.diam_growth[i])
         esgent_finish!(t, i, htg, _NC_ES_HHTMAX[sp])
     end
     return s
