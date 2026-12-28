@@ -632,11 +632,11 @@ function rw_vigor!(s, i, cut::Bool, edh)
 end
 
 # The line that closes REGENT's calibration stands after its two rows of the report (mr_calibration_htg!); IE, EM, KT, TT, NC, BC and ON have none.
-_rg_9995(v) = !(v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa Teton || v isa Klamath || v isa BritishColumbia || v isa Ontario)
+_rg_9995(v) = !(v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || v isa Teton || v isa Klamath || v isa BritishColumbia)
 function rg_lstart_end!(s)
     (_rg_9995(s.variant) && dbg(s, "REGENT")) || return
     s.variant isa CentralIdaho && s.trees.n == 0 && return                 # ci/regent.f:1311 returns before label 91
-    rpt(s, _RG_9995, dbg_icyc(s))
+    rpt(s, s.variant isa Ontario ? _ON_9995 : _RG_9995, dbg_icyc(s))
     (s.variant isa OregonCoast || s.variant isa Olympic) && (oc_rg_start!(s); oc_rg_list!(s, s.calib.op_iorg, true))
 end
 
@@ -1467,4 +1467,55 @@ function bc_rg_cal_edh!(s, sp, ip, h, baj, rdj, bal, rh, sbs)
     rptl(s, "R: H= ", h); rptl(s, "R: STG%HT(ISPC)= ", b.HT); rptl(s, "R: STG%BAL(ISPC)= ", b.BAL); rptl(s, "R: BAL= ", bal)
     rptl(s, "R: STG%CCF(ISPC)= ", b.CCF); rptl(s, "R: RDJ= ", rdj); rptl(s, "R: EDH-a= ", rdj); rptl(s, "R: EDH-b= ", rdj)
     rptl(s, "REGENT: EDH3= ", bc_v3_sthg(sp, ip, h, bal, rdj, rh, asp, slp; guard = false))
+end
+
+# canada/on/regent.f; its FORMATs keep the blank in column 1
+const _ON_9980 = "(' ENTERING SUBROUTINE REGENT  CYCLE =',I5,F10.3)"
+const _ON_9995 = "(' LEAVING SUBROUTINE REGENT  CYCLE =',I5)"
+const _ON_9982 = "(' IN REGENT 9982 FORMAT',3(F10.4,2X),2I7)"
+const _ON_9983 = "(' IN REGENT 9983 FORMAT',3(F10.4,2X),2I7)"
+const _ON_9985 = "(' IN REGENT HTGR,HTG(K),I,K,LESTB= '/2(F10.4,2X),2I10,L10)"
+const _ON_9987 = "(' IN REGENT, I=',I4,',  ISPC=',I3,'  CUR HT=',F7.2,',  HT INC=',F7.4,',  NEW HT=',F7.2,',  CUR DBH=',F10.5,',  DBH INC(I,K)=',2F7.4)"
+const _ON_9991 = "(' NPLT=',A8,',  I=',I5,',  ISPC=',I3,',  H=',F6.1,',  DBH=',F5.1,',  ICR',I5,',  PCT=',F6.1,',  RELDEN=',F6.1 / 13X,'RHCON=',F10.3,',  EDH=',F10.3,', TERM=',F10.3,' HTGR= ',F10.3,' SCALE3= ',F10.3,' HGADJ(ISPC)= ',F10.3/' ICR= ',I5)"
+const _ON_9992 = "(/' SUMS FOR SPECIES ',I2,':  SNP=',F10.2,';  SNX=',F10.2,';  SNY=',F10.2)"
+"HTCALC's MODE 0 leaves AGET alone within a foot of HTMAX (htcalc.f:362-369); the caller keeps both values for the next record's lines."
+function _on_age!(s, sp, h, htmax)
+    e = _mrep(s).e; e[:on_htmax] = htmax
+    htmax - h <= 1f0 || (e[:on_aget] = _on_htcalc_age(sp, h, s.plot.sp_site_index[sp]))
+    return e[:on_aget]::Float32
+end
+function on_rg_head!(s, fint)
+    e = _mrep(s).e; e[:on_aget] = 0f0; e[:on_htmax] = 0f0
+    rpt(s, _ON_9980, dbg_icyc(s), fint)
+end
+"canada/on/regent.f:182-255 for record or copy `k`: `bal` for HTCALC, `htgr` with the multipliers, before its floor; `htgk` = HTG(K)."
+function on_rg_site!(s, i, k, sp, d, h, htmax, si, ba, pct, fnt, scale, scale2, avh, bal, htgr, xwt, htgk)
+    e = _mrep(s).e; v = s.variant; ab = s.trees.birth_age[i]
+    rptl(s, " IN REGENT 4 CALLING HTCALC"); rptl(s, " MODE0", 0); rptl(s, " IVAR", 3); rptl(s, " ISPC", sp); rptl(s, " SITEAR(ISPC)", si); rptl(s, " BA", ba)
+    rptl(s, " YRS", 10f0); rptl(s, " H", h); rptl(s, " AGET", e[:on_aget]); rptl(s, " HTMAX", e[:on_htmax]); rptl(s, " HTMAX", e[:on_htmax])
+    rptl(s, " JOSTND", 16); rptl(s, " DEBUG", true); rptl(s, " D2", s.trees.dbh[i]); rptl(s, " P2", pct)
+    dbg_htcalc(s, v, 0, sp, e[:on_aget], h); ag = _on_age!(s, sp, h, htmax)
+    if htmax - h <= 1f0
+        rptl(s, " HTI>=HTMAX , ABIRTH= ", ab)
+    else
+        dbg_htcalc(s, v, 9, sp, ag, h)
+        rptl(s, " I,ISPC,HGADJ,FNT,ABIRTH= ", i, sp, 1f0, fnt, ab)
+        rptl(s, " I,SCALE,SCALE2,HTGR,DBH,BA,IPCCF= ", i, scale, scale2, _on_onsthg(sp, d, h, si, bal) * 10f0, d, ba, Int(s.trees.plot_id[i]))
+    end
+    rptl(s, " AFTER BALMOD GMOD,HT,AVH= ", 1f0, h, avh); rptl(s, " I,GMOD,HTGR= ", i, 1f0, htgr)
+    rpt(s, _ON_9982, xwt, max(htgr, 0.1f0), htgk, i, k)
+end
+"The DBH lines above 4.5 feet (:316-334): the Wykoff DK and DKK come first even where HTDBH replaces them (`dk`, `dkk`)."
+function on_rg_dk!(s, i, sp, d, h, hk, dbhk, dk, dkk)
+    ib = Int(s.calib.ht_dbh_iabflg[sp]); lh = s.control.ht_drag_sp[sp]; bx = ON_REG_HT2[sp]; ax = ib == 1 ? ON_REG_HT1[sp] : s.calib.ht_dbh_aa[sp]
+    rptl(s, " I,ISPC,DBH,H,HK,DK,DKK=                 ", i, sp, dbhk, h, hk, h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0, bx / (flog(hk - 4.5f0) - ax) - 1f0)
+    lh && ib != 1 && return
+    rptl(s, " INV EQN DUBBING IFOR,ISPC,H,HK,DK,", "DKK= ", Int(s.plot.forest_idx), sp, h, hk, dk, dkk)
+    rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, lh, ib)
+end
+"A record of the calibration (:459-500): `hb` the height at the start of the period, `h` = HT(I), `htgr` before its floor."
+function on_rg_cal!(s, i, sp, hb, h, avh, htgr, htmax)
+    e = _mrep(s).e; v = s.variant; rptl(s, " IN REGENT 8900 H =", hb)
+    for m in (0, 9); dbg_htcalc(s, v, m, sp, e[:on_aget], h); _on_age!(s, sp, h, htmax); end
+    rptl(s, " AFTER BALMOD GMOD,HT,AVH= ", 1f0, h, avh); rptl(s, " I,GMOD,HTGR= ", i, 1f0, htgr)
 end
