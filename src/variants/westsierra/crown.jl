@@ -222,10 +222,9 @@ function crown_ratio_update!(s::StandState, ::WestSierra; fint::Float32 = 10.0f0
             dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, crnew)
         elseif sp == 4 || sp == 23                         # GS/RW — logistic (PRD/QMDPLT/HDR)
             pt_i = Int(t.plot_id[i])
-            baplt = (1 <= pt_i <= length(dens.point_ba)) ? dens.point_ba[pt_i] : 0f0
-            tpaplt = (1 <= pt_i <= length(dens.point_tpa)) ? dens.point_tpa[pt_i] : 0f0
-            qmdplt = tpaplt > 0f0 ? sqrt((baplt / tpaplt) / 0.005454f0) : 1f0
-            qmdplt < 1f0 && (qmdplt = 1f0)
+            # ws/crown.f:283-293 PTBAA/PTPA; at LSTART PTBAA is PTBAL's of CRATET, the measured diameters of live and dead records.
+            # MEASURED FVSws_up, a GS and an RW with blank crowns on a list with dead records: QMDPLT 8.906 (jl 8.379).
+            qmdplt = _ws_qmdplt(s, dens, pt_i; lstart = lstart)
             prd = prdf(pt_i)
             hdr = (h * 12f0) / d
             x = -1.021064f0 + 0.309296f0 * flog(hdr) + 0.869720f0 * prd - 0.116274f0 * (d / qmdplt)
