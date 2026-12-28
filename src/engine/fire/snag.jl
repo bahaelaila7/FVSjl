@@ -964,7 +964,7 @@ function _seed_input_snags_fmsadd!(s::StandState, yr::Integer)
     items = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; idx = Int[]      # idx: IREC2..MAXTRE, for the DEBUG trace
     @inbounds for i in (t.n + t.ndead):-1:(t.n + 1)
         den = t.tpa[i]; d = t.dbh[i]
-        (den > 0f0 && d >= 1f0) || continue
+        den > 0f0 || continue                                  # any DBH: FMSSEE and FMSADD have no lower limit
         sp = Int(t.species[i])
         h = t.height[i] > 0f0 ? t.height[i] : max(4.5f0, _htdbh_height(sd, sp, d, ifor; isne = s.variant isa Northeast))
         hd = t.norm_ht[i] > 0 ? max(h, t.norm_ht[i] * 0.01f0) : h
@@ -1016,7 +1016,7 @@ requests / FFE.
 function ffe_add_snaginit!(s::StandState)
     fs = s.fire
     (fs === nothing || !fs.active || isempty(fs.snaginit)) && return s
-    coef = s.coef; c = s.control; sd = coef.species
+    coef = s.coef
     v2t = coef_col(coef, :v2t); ifor = Int(s.plot.forest_idx)
     invyr = Int(current_cycle_year(s))
     s.control.merch_init || init_merch_standards!(s)
@@ -1029,11 +1029,10 @@ function ffe_add_snaginit!(s::StandState)
         end
         tr && dbg(s, "FMSADD") && ffmt(io, "(' FMSADD CYCLE=',I2,' YEAR=',I5,' LFMON=',L2,' ITYP=',I5,' ITRN=',I5)", dbg_icyc(s),
                                        trunc(Int, Float32(invyr) - agef), true, -jdo, s.trees.n)
-        (sp >= 1 && d >= 1f0 && den > 0f0) || continue
-        age = max(0, round(Int, agef))
-        yr = invyr - age                                     # death year = inventory − AGE (fmsnag.f:99)
-        h = htdf > 0f0 ? htdf : max(4.5f0, _htdbh_height(sd, sp, d, ifor; isne = s.variant isa Northeast))
-        htc = htcf > 0f0 ? htcf : h                          # HTIH (current top) → fall-cone truncation
+        (sp >= 1 && den > 0f0 && d >= 0f0 && htdf > 0f0) || continue   # without a height at death FMSADD makes no record (fmsadd.f:115)
+        yr = trunc(Int, Float32(invyr) - agef)               # fmsnag.f:97 INT(REAL(IYR) - AGE)
+        h = htdf
+        htc = htcf                                           # HTIH = PRMS(4), -1 if blank (fmsadd.f, end) → fall-cone truncation
         # Snag stem (bole) volume at death = the variant's MERCH cubic (FMSVOL), × V2T → biomass. NE uses the
         # R9 Clark merch (v4+v7, the same basis as the live-tree `merch_cuft_vol`); SN uses R8 Clark v[4]. Using
         # the SN R8 path for NE returns 0 (the NE vol_eq is not an R8 Clark string) ⇒ snag_bole_carbon then falls
@@ -1072,15 +1071,17 @@ function ffe_add_snaginit!(s::StandState)
         # each SNAGINIT is its own FMSADD(YEAR,-JDO) call (fmsnag.f:99): it may reuse an emptied record
         slot = _fmsadd_slot!(fs, _fmsadd_ctx(fs))
         add_snag!(fs, sp, d, den, yr; bolevol = bolevol, fallvol = fallvol, height = h, htcur = htc, slot = slot)
+        x = slot == 0 ? length(fs.snags.sp) : slot
+        fs.snags.htcur[x] = fs.snags.htcur_soft[x] = htc     # also -1 (blank field 4), which add_snag! takes as "not given"
         tr && dbg(s, "FMCBIO", 1) && ffmt(io, "(' ENTERING FMCBIO CYCLE = ',I2)", 1)
         if tr && dbg(s, "FMSADD")
-            sn = fs.snags; x = slot == 0 ? length(sn.sp) : slot
+            sn = fs.snags
             ffmt(io, "(' IN FMSADD, X=',I5,' DEND=',F10.3,' DENIH=',F10.3,' DENIS=',F10.3)", x, sn.origden[x], sn.den_hard[x], sn.den_soft[x])
         end
         _, _, rbio = jenkins_biomass(coef, sp, d)
         # fmsadd.f:386-390: XDCAY=(1-CRDCAY)**PRMS(5) — a REAL exponent (libm powf), 1 when PRMS(5)<=0
         xd = (fs.user.crdcay > 0f0 && agef > 0f0) ? fpow(1f0 - fs.user.crdcay, Float32(agef)) : 1f0   # fmsadd.f:387
-        fs.user.bioroot_init += rbio * den * xd              # FMSNAG adds it after FMCRBOUT's decay of the cycle (fmmain.f:206, :232)
+        push!(fs.user.bioroot_init, rbio * den * xd)            # FMSNAG adds it after FMCRBOUT's decay of the cycle (fmmain.f:206, :232)
     end
     tr && (_mrep(s).e[:tr_snaginit] = (length(fs.snags.sp) - nold, String(take!(io))))      # written by _tr_fmsnag_head
     return s
