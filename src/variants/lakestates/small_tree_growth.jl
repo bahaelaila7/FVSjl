@@ -23,6 +23,8 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
     ba = p.basal_area
     avh = p.avg_height; rmsqd = p.qmd                # RMSQD of the last DENSE (dense.f:250) — see LS height_growth!
+    tr = dbg(s, "REGENT")                             # regent.f DBCHK
+    tr && rg_head(s, s.variant, 0f0, 0f0, fint)
     species_sort!(s)
     trip = stash !== nothing
     nrec = trip ? 3 : 1
@@ -48,6 +50,7 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
             d = t.dbh[i]
             (d >= LS_REGENT_XMAX || t.tpa[i] <= 0f0) && continue
             h = t.height[i]
+            htg1 = 0f0
             if htmax - h <= 1f0
                 htgr_s = 0.1f0
             else
@@ -57,9 +60,10 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
             end
             # LS balmod + relative-height modifier (ls/regent.f: NO ·0.8, unlike the large-tree HTGF)
             gmod = ls_balmod(sp, d, ba, rmsqd, check, b1, b2, b3, b4, c1, c2, bamax1)
-            relht = avh > 0f0 ? min(h / avh, 1f0) : 0f0
+            gmod0 = gmod; relht = avh > 0f0 ? min(h / avh, 1f0) : 0f0
             gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
-            htgr_s = max(htgr_s * gmod, 0.1f0)
+            htgr_m = htgr_s * gmod                   # HTGR before its floor, for the trace
+            htgr_s = max(htgr_m, 0.1f0)
             xwt = d <= LS_REGENT_XMIN ? 0f0 : (d - LS_REGENT_XMIN) / (LS_REGENT_XMAX - LS_REGENT_XMIN)
             # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
             # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
@@ -69,6 +73,12 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
             dgkU = trip ? stash.dgU[i] : dgk
             dgkL = trip ? stash.dgL[i] : dgk
             for l in 0:(nrec - 1)
+                k = l == 0 ? i : t.n + 2i - 2 + l
+                if tr
+                    east_rg_site!(s, i, sp, d, h, htmax - h <= 1f0, htg1, fint, scale, scale2, ba)
+                    east_rg_bal!(s, i, sp, d, h, avh, gmod0, gmod, htgr_m)
+                    rpt(s, _EA_9982, xwt, htgr_s, l == 0 ? lh0 : l == 1 ? lhU : lhL, i, k)
+                end
                 htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # ls/regent.f XWT blend
                 dgk_l = l == 0 ? dgk : (l == 1 ? dgkU : dgkL)
                 ran = 0f0
@@ -79,8 +89,10 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
                     end
                 end
                 htg = max(htgr + ran * 0.1f0 * htgr, 0.1f0)
+                tr && rpt(s, _EA_9985, htgr + ran * 0.1f0 * htgr, htg, i, k, false)
                 (h + htg) > sizcap[sp, 4] && (htg = max(sizcap[sp, 4] - h, 0.1f0))
                 hk = h + htg
+                tr && hk > 4.5f0 && east_rg_dk!(s, i, k, sp, d, h, htg, d, 0f0, xrdgro, scale2; dgk = dgk_l, xwt)
                 direct = -1f0                            # DBH(K) assigned directly (HK≤4.5), else −1
                 if hk <= 4.5f0
                     # ls/regent.f:292-295: DG(K)=0.0; DBH(K)=D+0.001*HK — REGENT sets the DBH itself, BEFORE MORTS/TRIPLE (grincr.f
@@ -119,8 +131,10 @@ function small_tree_growth!(s::StandState, stash, ::LakeStates; fint::Float32 = 
                     stash.dgL[i] = dg; stash.htgL[i] = htg
                     direct >= 0f0 && (stash.dbhL[i] = direct)
                 end
+                tr && east_rg_end!(s, i, sp, h, dg)
             end
         end
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end

@@ -36,7 +36,7 @@ struct _R9Coef
 end
 
 const _R9COEF = let
-    path = joinpath(@__DIR__, "..", "..", "data", "northeast", "volume", "r9clark_coef.csv")
+    path = data_path("northeast", "volume", "r9clark_coef.csv")
     rows = _R9Coef[]
     for (k, line) in enumerate(eachline(path))
         k == 1 && continue
@@ -254,7 +254,7 @@ end
 # The r9cor correction (cf3 == cf4) and the DIB rounding (INT(dib+0.499)) are identical to International,
 # so Scribner differs ONLY in this per-log kernel (and each log is nint-rounded before the sum).
 const _R9_SCRBNR = let
-    path = joinpath(@__DIR__, "..", "..", "data", "lakestates", "scribner_factor.csv")
+    path = data_path("lakestates", "scribner_factor.csv")
     v = zeros(Float32, 120)
     for (k, line) in enumerate(eachline(path))
         k == 1 && continue

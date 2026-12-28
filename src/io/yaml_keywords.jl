@@ -249,7 +249,7 @@ end
 # others (`year` for `date`, older names) are read too. A name that is not in the list is
 # an error. A keyword without names is written in the positional or `raw` form.
 # =============================================================================
-const _KW_SCHEMA = let path = joinpath(@__DIR__, "..", "..", "data", "keyword_parameters.csv"), d = Dict{String,Vector{Pair{String,Int}}}()
+const _KW_SCHEMA = let path = data_path("keyword_parameters.csv"), d = Dict{String,Vector{Pair{String,Int}}}()
     include_dependency(path)
     for l in Iterators.drop(eachline(path), 1)
         k, f, n = split(l, ',')

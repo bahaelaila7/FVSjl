@@ -40,6 +40,6 @@ htg_period(::EasternMontana) = 10f0     # /CONTRL/ YR = 10 (em IFINT=10), like C
 # Mortality: EM has its own mortality! (mortality.jl, em/morts.f — RI halving :622, LZEIDE?DBHZEIDE:DBHSTAGE gate :316-317), so
 # the shared driver's mort_ri_scale / mort_dbh_threshold hooks are not consulted.
 
-const EM_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "easternmontana"))
+const EM_DATADIR = DataDir("easternmontana")
 
 coefficients(::EasternMontana) = cached_coefficients(() -> load_species_coefficients(EM_DATADIR), "EM")

@@ -2324,6 +2324,25 @@ function _estab_esb(s::StandState)
     return -flog(1f0 / esa - 1f0), tpacre
 end
 
+"""
+    _estb_stoadj(s, fint) -> STOADJ
+
+STOADJ behind this cycle's ESNUTR (estb/esnutr.f:80-89): ESNUTR's OPFIND/OPGET order (OPSORT: date, then input order; opexpn_estab!'s every-cycle
+copies come last); the last STOCKADJ (440) due sets it, without one it keeps its value.
+"""
+function _estb_stoadj(s::StandState, fint::Float32)::Float32
+    per = round(Int, fint); yr = Int(current_cycle_year(s)); icyc = Int(s.control.cycle) + 1
+    best = (typemin(Int), 0); val = s.estab.stoadj
+    for (k, a) in enumerate(s.control.schedule)
+        a.icflag == Int32(440) || continue
+        ay = Int(a.year)
+        opexpn_due(s.control, ay, yr, yr + per, icyc) || continue
+        key = (act_year(s, ay), k)
+        key > best && (best = key; val = a.params[1])
+    end
+    return val
+end
+
 function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,NamedTuple} = nothing)::Bool
     (s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho) ||
         return false
@@ -2337,19 +2356,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     # a fired STOCKADJ — or the 0.0 set at keyword-read time by NATURAL (esin.f:253) / NOAUTOES→ESNOAU (esin.f:788) —
     # carries into every later cycle until another STOCKADJ fires. (Formerly reset to 1.0 each cycle ⇒ a STOCKADJ
     # held for one cycle only and NATURAL/NOAUTOES never suppressed natural regen: live 364 vs jl 911 TPA.)
-    let per0 = round(Int, fint), yr0 = Int(current_cycle_year(s)), icyc0 = Int(s.control.cycle) + 1
-        # ESNUTR's OPFIND/OPGET order (OPSORT: date, then input order — opexpn_estab!'s every-cycle copies come last);
-        # the last one sets STOADJ.
-        best = (typemin(Int), 0); val = est.stoadj
-        for (k, a) in enumerate(s.control.schedule)
-            a.icflag == Int32(440) || continue
-            ay = Int(a.year)
-            opexpn_due(s.control, ay, yr0, yr0 + per0, icyc0) || continue
-            key = (act_year(s, ay), k)
-            key > best && (best = key; val = a.params[1])
-        end
-        est.stoadj = val
-    end
+    est.stoadj = _estb_stoadj(s, fint)
     # estab.f:212-218: a KODFOR (post-FORKOD, `KODFOR=JFOR(IFOR)`) that is not in IFORCD takes IFO=4 AND sets the
     # persistent STOADJ=0.0 — every ESTAB call, so a STOCKADJ fired by ESNUTR just before (esnutr.f:88) never reaches
     # the stocked branch (estab.f:504/653/958/1077). STOADJ is read only inside ESTAB, so zeroing it here (after this
@@ -3102,7 +3109,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         for (ri, rec) in enumerate(r.emit)
             sp = Int(rec[1]); pt = Int(rec[2]); hh = Float32(rec[3]); wk4 = Float32(rec[4]); tpa = rec[5]
             (sp < 1 || sp > nsp || tpa <= 0.0) && continue
-            dbh = 0.1f0 + 0.001f0 * hh                    # esgent.f:56 sub-breast-height nominal DBH
+            dbh = 0.1f0                                   # estab.f:1233, :1322
             push!(book, (Float32(sp), Float32(pt), hh, dbh, Float32(tpa))); push!(bwk4, wk4)
             push!(bplot, Int32(r.emit_plot === nothing ? 0 : r.emit_plot[ri]))
             push!(bbest, r.emit_best === nothing ? false : r.emit_best[ri])
@@ -3112,7 +3119,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         # Collapsed single-record path (EM / non-emit): one WK4=STOMLT(advance) record per (species, point).
         for sp in 1:nsp
             Float32(r.tally[sp]) > 0f0 || continue
-            hh = xmin[sp] + 0.2f0; dbh = 0.1f0 + 0.001f0 * hh
+            hh = xmin[sp] + 0.2f0; dbh = 0.1f0
             for pt in 1:npt_c
                 tpa_sp = Float32(r.tally_pt[sp, pt]); tpa_sp > 0f0 || continue
                 push!(book, (Float32(sp), Float32(pt), hh, dbh, tpa_sp)); push!(bwk4, _autoes_htimlt); push!(bplot, Int32(0)); push!(bbest, false)
@@ -3144,7 +3151,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         for bi in eachindex(book)
             if percheck
                 while pnext <= Int(bplot[bi])                                # plots pnext..this record's plot
-                    itrnin = estab_room!(s, itrnin, mxrr, esg, fint); pnext += 1
+                    itrnin = estab_room!(s, itrnin, mxrr, esg, fint; plot = pnext); pnext += 1
                 end
             end
             _ie_book_natural!(s, bk, bi) || break
@@ -3154,7 +3161,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
     end
     if percheck                                                              # the trailing plots (no records) still check
         while pnext <= nplots_r
-            itrnin = estab_room!(s, itrnin, mxrr, esg, fint); pnext += 1
+            itrnin = estab_room!(s, itrnin, mxrr, esg, fint; plot = pnext); pnext += 1
         end
     end
     est.itrnin = Int32(itrnin)

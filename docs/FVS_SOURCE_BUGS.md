@@ -2697,6 +2697,30 @@ KT sets no default site species; MBACAL (base/mbacal.f) takes the species with t
 SDIMAX (555) and ECOREG, the variables before them in COMMON. FVSjl prints the same (case kt_bare). For the same reason the Event Monitor's SITE is 0 in KT without a site species, also when
 `SITECODE ALL` gave a site index, until a SETSITE; ported too (case kt_site). Repair of the header: docs/patches/unapplied_fvsstand_no_site_species.patch; upstream draft: fvs-73.
 
+## base/apisubs.f:127-128, 322-323, 506, 1334-1335, 1684-1685 — the API writes into the caller's strings (all variants; 2026-12-28, patch not applied to the shared oracles)
+
+fvsTreeAttr, fvsSpeciesAttr, fvsSVSObjData and fvsFFEAttrs pad the caller's name to 10 characters and the action to 4 in place (fvsEvmonAttr the action only). Shorter strings are written past their
+end, and a C program that passes string literals stops with a segmentation fault. Repair: docs/patches/unapplied_apisubs_names.patch (built and run for IE).
+
+**Divergence from stock FVS:** FVSjl's library leaves the caller's strings alone. Upstream draft: fvs-80.
+
+## base/apisubs.f — small faults of the attribute functions (all variants; 2026-12-28, patch not applied to the shared oracles, ported)
+
+- "agmd" has RFOLCRB's number, 237 instead of 238 (:693-696), so AGMD cannot be read or set.
+- "plotsize" and "bapctile" are stored through INT(): a plot size below 1 becomes 0.
+- A "set" that fvsTreeAttr refuses (codes 1, 2, 3) sets the caller's array to 0.
+- fvsAddTrees leaves KUTKOD, PLTSIZ, LBIRTH, HT2TD and PSCFV of the new records as an earlier record in that place left them.
+- fvsSummary returns rows of cycles that have not run; in a later stand of the run they are those of the stand before.
+
+FVSjl does the same. Repair of the first three, KUTKOD and PLTSIZ: docs/patches/unapplied_apisubs_small_faults.patch; upstream draft: fvs-81.
+
+## vbase/cuts.f:314, 649, 1201 — the cut code -1 of fvsCutNow stays on for the next thinning (all variants; 2026-12-28, not patched, ported)
+
+A THINPRSC with the cut code -1 (rFVS's fvsCutNow) takes from each record the share in WK6. KUTNOW is set to 0 only at the start of CUTS, and the amount
+cut is WK4\*WK2 for every method while it is -1. A thinning of another kind that follows in the same cycle therefore uses its sorting priority as the share: a thinning
+from below, whose priorities are negative, cuts nothing and is cancelled. IE, 2000: THINBTA to 200 trees removes 259 trees per acre, after a fvsCutNow none.
+FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-83.
+
 ## pg/putstd.f, getstd.f — a stop with a restart file loses part of the stand (all variants; 2026-12-28, not patched)
 
 `--stoppoint=code,year,file` stores COMMON with PUTSTD and `--restart=file` reads it with GETSTD. Compared with the same run without a stop (FVS{ie,sn,cs,bc}_up):

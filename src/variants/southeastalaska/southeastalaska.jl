@@ -45,7 +45,7 @@ variant_code(::SoutheastAlaska) = "AK"
 nspecies(::SoutheastAlaska) = 23
 htg_period(::SoutheastAlaska) = 10f0     # /CONTRL/ YR = 10 (ak FINT=10), like CR/UT/KT/EM
 
-const AK_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "southeastalaska"))
+const AK_DATADIR = DataDir("southeastalaska")
 
 coefficients(::SoutheastAlaska) = cached_coefficients("AK") do
     c = load_species_coefficients(AK_DATADIR)

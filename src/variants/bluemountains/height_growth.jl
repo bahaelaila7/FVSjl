@@ -179,7 +179,6 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
         t.tpa[i] <= 0f0 && return 0f0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (d <= 0f0 || h <= 0f0) && return 0f0
-        sp == 6 && return 0f0                              # WJ(6) height from REGENT
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # bm/htgf.f:183,201 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         sindx = p.sp_site_index[sp]
         # bm/htgf.f:213-221: FINDAG runs for EVERY species (the SBB WB/LM/AS too) BEFORE the model split, so the
@@ -203,6 +202,8 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             htg < 0.1f0 && (htg = 0.1f0)                  # :528
             return scale * xht * htg * htcon * mis_hg_mult(s, i)   # :529 SCALE*XHT*HTG*EXP(HTCON); :545 ·MISHGF
         end
+        # bm/htgf.f:250 WJ goes to label 999 with HTG=0 and leaves it with the 0.1 floor (REGENT replaces it below 99")
+        sp == 6 && return scale * xht * 0.1f0 * htcon * mis_hg_mult(s, i)
         # potential height growth
         local pothtg::Float32
         if sitage > agmax

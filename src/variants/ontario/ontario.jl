@@ -31,7 +31,7 @@ nspecies(::Ontario) = 72
 variant_maxtre(::Ontario) = 6000   # canada/on PRGPRM.F77 PARAMETER (MAXTRE=6000)
 htg_period(::Ontario) = 10f0   # CONFIRM vs canada/on/grinit.f IFINT/YR before relying on this
 
-const ON_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "ontario"))
+const ON_DATADIR = DataDir("ontario")
 coefficients(::Ontario) = cached_coefficients("ON") do
     c = load_species_coefficients(ON_DATADIR)
     # FFE (the Lake States layer, data/ontario/fire_*.csv): FMCBIO/FMCROWE read DBHMIN(KSP) = canada/on/grinit.f:145

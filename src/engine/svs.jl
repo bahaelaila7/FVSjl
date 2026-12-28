@@ -68,6 +68,7 @@ mutable struct SVSState
     # the cycle whose FMMAIN burned (svs_fire!): its FMEFF FMPROB = PROB − CURKIL (fmeff.f:547) then stands — gradd.f's
     # SVMORT(0) (:164) comes after FMMAIN (:118) and FMKILL, and nothing resets FMPROB before the next FMSDIT
     fire_cycle::Int
+    sngcnwt::Matrix{Float32}     # SNGCNWT(MXDEAD,0:3): CROWNW(0:3) of the tree when it died; only the API reads it (fvsSVSObjData)
 end
 
 function SVSState(stem::AbstractString, s::StandState)
@@ -86,7 +87,7 @@ function SVSState(stem::AbstractString, s::StandState)
              Float32[], Float32[], Float32[], 1, 0,
              zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
-             zeros(Float32, length(s.trees.tpa)), -1)
+             zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4))
 end
 
 @inline _svs_on(s::StandState) = s.svs isa SVSState
@@ -322,7 +323,7 @@ end
 # ITRE(IS2F)/DBH(IS2F) are read from the tree arrays, and SVOBOL takes the SVLCOL branch — the INFINITE line through
 # (XSLOC,YSLOC) and (DIAOBJ,0) vs the circle (X,Y,DIAI) (svobol.f; svlcol.f; svdfln.f). Any other IOBJTP leaves KODE
 # untouched (svobol.f has no branch), so the caller's KODE — carried in and returned here — decides; −1 = never set
-# in this SVESTB/SVRMOV call (FVS would read an uninitialised local ⇒ refuse).
+# in this SVESTB/SVRMOV call: FVS reads an uninitialised local, FVSjl takes "no overlap" (docs/FVS_SOURCE_BUGS.md).
 function _svs_overlaps(sv::SVSState, s::StandState, x::Float32, y::Float32, diai::Float32, ipt::Integer,
                        kode::Int)::Int
     t = s.trees
@@ -340,7 +341,7 @@ function _svs_overlaps(sv::SVSState, s::StandState, x::Float32, y::Float32, diai
         elseif tp == 2
             kode = _svlcol(x, y, diai, sv.xsloc[k], sv.ysloc[k], diaobj, 0f0)
         else
-            kode < 0 && error("SVS: SVOBOL on IOBJTP=$tp reads an uninitialised KODE (svestb.f/svrmov.f) — not modelled")
+            kode < 0 && (kode = 0)
         end
         kode == 1 && return 1
     end
@@ -873,6 +874,7 @@ function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::I
     t = s.trees
     r = sv.is2f[k]
     sv.isnsp[idead] = Int(t.species[r])
+    for z in 1:4; sv.sngcnwt[idead, z] = t.ffe_crownw[z, r]; end     # :185, :196
     if sv.iobjtp[k] == -3                                            # :163-188 crown-only fallen piece
         sv.istatus[idead] = 1
         x = svrann!(s.rng)
@@ -912,8 +914,8 @@ end
 # in-place reversal), the largest go into the open slots (first-fill loop :330-470), every occupied slot is aged by
 # SVSNAGE (ILYEAR := IYEAR) and listed in INDEX ascending by SNASCO = SNDI²·SNHT, then each remaining add (largest
 # first) replaces the smallest snag it out-scores — taking the slot over and zeroing the replaced snag's object via
-# IBACK (:524-528, :629-631). INDEX/IBACK/SNASCO are svsnad.f stack locals: the port refuses wherever FVS would read
-# an entry this call never set (INDEX past IX, IBACK of a slot without a snag object, ISNADD(0) at ICYC = 0).
+# IBACK (:524-528, :629-631). INDEX/IBACK/SNASCO are svsnad.f stack locals: entries this call never set (INDEX past IX,
+# IBACK of a slot without a snag object, ISNADD(0) at ICYC = 0) are undefined in FVS; see below for what FVSjl does there.
 function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Vector{Int}, nsngs::Integer,
                          iswtch::Integer, iyoftd::Int, icyc::Integer, fintm::Float32)
     t = s.trees
@@ -948,7 +950,9 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
     end
     sv.ilyear = Int(iyear)                                               # :492
     nd = sv.ndead
-    nd <= ix || error("SVS: SVSNAD sorts INDEX(1..NDEAD=$nd) past the $ix slots it set (svsnad.f:503) — uninitialised local")
+    # INDEX(IX+1..), IBACK of a snag without an object and ISNADD(0) are never set (svsnad.f:503-638, docs/FVS_SOURCE_BUGS.md):
+    # only the IX snags of the list are sorted and replaced, no object is blanked, and the last add dates by its own record.
+    nd = min(nd, ix)
     key2 = Float32[snasco[index[i]] for i in 1:nd]
     ord2 = collect(Int32, 1:nd)
     _rdpsrt!(key2, ord2; lseq = false)                                   # :503 RDPSRT(NDEAD,SNASCO,INDEX,.FALSE.)
@@ -962,14 +966,14 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
     end
     for idead in 1:_SV_MXDEAD                                            # :530-700
         nsngs > isnag || continue
-        idead <= ix || error("SVS: SVSNAD reads INDEX($idead) past the $ix entries set (svsnad.f:531) — uninitialised local")
-        j = index[idead]
+        j = index[idead]                                                 # 0 past the IX entries set
         j != 0 || continue
         k = isnadd[nsngs - isnag]
         sco[nsngs - isnag] > snasco[j] || continue                       # :532
         r = sv.is2f[k]
         tr && rptl(s, ixt, sv.ndead, "ISNADD(", nsngs - isnag, ")=", k, "INDEX(", idead, ")=", j, "IS2F(", k, ")=", r, "ADDSCO=", sco[nsngs - isnag], "SNASCO=", snasco[j])
         sv.isnsp[j] = Int(t.species[r])
+        for z in 1:4; sv.sngcnwt[j, z] = t.ffe_crownw[z, r]; end         # :575, :588
         if sv.iobjtp[k] == -3                                            # :547-584
             sv.istatus[j] == 0 && (sv.ndead += 1; tr && rptl(s, "ADDEDTO", sv.ndead))
             sv.istatus[j] = 1
@@ -1004,13 +1008,11 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
         sv.is2f[k] = j                                                   # :626-633
         sv.iobjtp[k] = 2
         ib = iback[j]
-        ib == -1 && error("SVS: SVSNAD reads IBACK($j) of a snag slot with no snag object (svsnad.f:629) — uninitialised local")
         1 <= ib <= _SV_MXSVOB && (sv.iobjtp[ib] = 0)
         isnag += 1
         sv.iyrcod[j] = iyoftd
         if icyc == 0                                                     # :637-700 — IMC of the NEXT add's record
-            nsngs > isnag || error("SVS: SVSNAD reads ISNADD(0) at ICYC=0 (svsnad.f:638) — out of bounds")
-            _svsnad_backdate!(sv, j, Int(t.mort_code[sv.is2f[isnadd[nsngs - isnag]]]), iyear, fintm, tr ? s : nothing, idead)
+            _svsnad_backdate!(sv, j, Int(t.mort_code[nsngs > isnag ? sv.is2f[isnadd[nsngs - isnag]] : r]), iyear, fintm, tr ? s : nothing, idead)
         end
     end
     return nothing
@@ -1634,6 +1636,7 @@ function _svs_compact_dead!(sv::SVSState)
             sv.sprobs[iput, 1] = sv.sprobs[isnag, 1]; sv.sprobs[iput, 2] = sv.sprobs[isnag, 2]
             sv.sprobs[iput, 3] = sv.sprobs[isnag, 3]
             sv.sngdia[iput] = sv.sngdia[isnag]; sv.snglen[iput] = sv.snglen[isnag]
+            for z in 1:4; sv.sngcnwt[iput, z] = sv.sngcnwt[isnag, z]; end
             sv.istatus[isnag] = 0
             sv.sprobs[isnag, 1] = 0f0; sv.sprobs[isnag, 2] = 0f0; sv.sprobs[isnag, 3] = 0f0
             for j in 1:sv.nsvobj
@@ -2202,10 +2205,11 @@ end
 _svs_wmax(sv::SVSState) = sv.imetric == 0 ? (sv.iplgem <= 1 ? 208.71f0 : 235.50f0) : (sv.iplgem <= 1 ? 100.0f0 : 112.84f0)
 
 # FMSVCM FMY2(II): FMY1(20),FMY2(20),OFFSET(20) are contiguous, so II = 21..40 reads OFFSET (FMSVTREE's IFIX(X/FLPART)+1).
+# An object farther out reads past the COMMON in FVS; FVSjl takes the nearest part of the fire line.
 @inline function _svs_fmy2(sv::SVSState, ii::Integer)::Float32
     1 <= ii <= _SV_NFLPTS && return sv.fmy2[ii]
     _SV_NFLPTS < ii <= 2 * _SV_NFLPTS && return sv.offset[ii - _SV_NFLPTS]
-    error("SVS: FMY2($ii) outside FMSVCM (fmsvtree.f)")
+    return sv.fmy2[ii < 1 ? 1 : _SV_NFLPTS]
 end
 
 # FMSVOUT (fmsvout.f): NFMSVPX pictures of a fire line sweeping +y; an object shows its post-fire state once the line
@@ -2214,7 +2218,6 @@ function _fmsvout!(s::StandState, sv::SVSState, iyear::Int, flmhtin::Float32, if
     dbg_any(s) && _tr_fmsvout_head(s, iyear, sv.flameht, iftyp, sv.tcwd2)
     sv.ifmtyp = iftyp; sv.flameht = flmhtin                              # :67-68
     sv.nfmsvpx == 0 && return nothing                                    # :70
-    sv.nfmsvpx == 1 && error("SVS: FMSVOUT with NFMSVPX=1 divides by NFMSVPX−1 = 0 (fmsvout.f:205)")
     @inbounds for i in 1:sv.nsvobj                                       # :71-78 swap in the pre-fire objects
         a = sv.iobjtptmp[i]; sv.iobjtptmp[i] = sv.iobjtp[i]; sv.iobjtp[i] = a
         b = sv.is2ftmp[i]; sv.is2ftmp[i] = sv.is2f[i]; sv.is2f[i] = b
@@ -2224,7 +2227,9 @@ function _fmsvout!(s::StandState, sv::SVSState, iyear::Int, flmhtin::Float32, if
     xsd = sv.imetric == 0 ? 7.5f0 : 7.5f0 * _SV_FTtoM                    # :190-204
     xymax = _svs_wmax(sv)
     npx = sv.nfmsvpx
-    xjump = (xymax / Float32(npx - 1)) / Float32(_SV_NFLPTS)
+    # NFMSVPX = 1 (SVIMAGES 1): live divides by NFMSVPX−1 = 0 (fmsvout.f:205); the one picture is the last one, "After the fire".
+    nstep = npx == 1 ? 1 : npx - 1
+    xjump = (xymax / Float32(nstep)) / Float32(_SV_NFLPTS)
     sv.fmy2[1] = 0f0
     sv.offset[1] = bachlo(r, 0f0, xsd; stream = :svs)
     for i in 2:_SV_NFLPTS
@@ -2234,7 +2239,7 @@ function _fmsvout!(s::StandState, sv::SVSState, iyear::Int, flmhtin::Float32, if
     for ifm in 1:npx                                                     # :212-251
         for i in 1:_SV_NFLPTS
             sv.fmy1[i] = sv.fmy2[i]
-            median = unsafe_trunc(Int, ((Float32(ifm) - 0f0) / Float32(npx - 1)) * xymax)
+            median = unsafe_trunc(Int, ((Float32(ifm) - 0f0) / Float32(nstep)) * xymax)
             catchup = bachlo(r, 0f0, xjump; stream = :svs)
             sv.fmy2[i] = Float32(median) + sv.offset[i] + catchup
         end
@@ -2248,7 +2253,7 @@ function _fmsvout!(s::StandState, sv::SVSState, iyear::Int, flmhtin::Float32, if
         end
         tag = string(" (", lpad(string(ifm), 2, '0'), "/", lpad(string(npx), 2, '0'), ")")
         icyc = Int(s.control.cycle) + 1                                  # FMMAIN runs inside cycle ICYC (1-based)
-        if ifm == 1
+        if ifm == 1 && npx != 1
             _svout!(s, sv, iyear, 4, "Beginning of fire" * tag; icyc = icyc)
         elseif ifm == npx
             _svout!(s, sv, iyear, 5, "After the fire" * tag; icyc = icyc)
@@ -2531,7 +2536,7 @@ function _svcwd!(s::StandState, sv::SVSState, iyear::Integer; icyc::Integer = db
         @inbounds for k in 1:_SV_MXSVOB                                  # MXSVOB-wide: stale CWD 4s above NSVOBJ count too
             sv.iobjtp[k] == 4 || continue
             c = sv.is2f[k]
-            1 <= c <= _SV_MXCWD || error("SVS SVCWD: CWD object $k points at CWD slot $c (svcwd.f CWDPIL(IS2F))")
+            1 <= c <= _SV_MXCWD || continue                              # CWDPIL(IS2F) outside its array in FVS
             (sv.cwdpil[c] == Float32(ips - 1) && sv.cwddia[c] <= _SVCWD_BP[isz + 1] && sv.cwddia[c] > _SVCWD_BP[isz]) &&
                 (nsvcwd += 1)
         end

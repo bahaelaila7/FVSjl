@@ -147,7 +147,6 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             return htg * (scale * xht) * mis_hg_mult(s, i)   # htgf.f:366 HTG=SCALE*XHT*HTG; :380 ·MISHGF
         elseif sp == 5
             # LL (NI form, em/htgf.f:222-226): CON = HTCON + H2COF·H² − 0.1997·lnD + 0.23315·lnH.
-            h <= 4.5f0 && return 0f0                        # (REGENT grows it: D ≤ XMIN ⇒ XWT 0)
             dg = t.diam_growth[i]
             con = ll_htcon + ll_h2cof * h * h - 0.1997f0 * flog(d) + 0.23315f0 * flog(h)
             # htgf.f:224 HTG=EXP(CON+HDGCOF*ALOG(DG))+0.4809 — DG=0 ⇒ ALOG=−Inf ⇒ EXP=0 ⇒ 0.4809 (not 0.1)
@@ -225,7 +224,7 @@ function em_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         end
         (Int(t.species[i]) == 5 && t.tpa[i] > 0f0) || continue
         d = t.dbh[i]; h = t.height[i]
-        (d <= 0f0 || h <= 4.5f0) && continue
+        d <= 0f0 && continue
         con = htcon + h2cof * h * h - 0.1997f0 * flog(d) + 0.23315f0 * flog(h)
         xht = active_multiplier(ctl, :htg, 5, cur_year)
         cap = ctl.sp_size_cap[5, 4]

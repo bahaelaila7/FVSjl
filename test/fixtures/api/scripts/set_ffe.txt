@@ -1,0 +1,25 @@
+cmd --keywordfile={v}_f.key
+stop 1 2000
+ffe
+setffe fallyrs1 const 2
+setffe fallyrs0 const 3 2 0
+setffe fallyrs4 mul 0.5
+setevmon shrubwt 1.5
+setevmon herbwt 0.4
+ffe
+evmon shrubwt herbwt
+setsvs xloc add 1 3 0
+stop 6 2010
+ffe
+evmon
+svs
+setsvs snagfdir const 90 2 0
+setsvs cwdlen mul 0.5
+setsvs objindex add 0
+setsvs snagwt1 mul 2
+svs snagfdir cwdlen snagwt1
+stop 5 2020
+svs
+evmon
+finish
+summary

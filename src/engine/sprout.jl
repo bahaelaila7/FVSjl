@@ -893,20 +893,24 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # esnutr.f:113-118: room for the sprouts — IF (ITRN+ITRNRM > MAXTRE) ESCPRS(MAX(MAXTRE−ITRNRM, NCLAS)), NCLAS =
     # INT(MAXTRE·0.4) (esnutr.f:35).
     itrnrm = length(s.control.cut_log); maxtre = length(t.dbh)
+    tr = dbg(s, "ESUCKR"); tr0 = dbg(s, "ESNUTR"); vcd = variant_code(s.variant); met = _metric_estab(s.variant) ? " " : ""
     rd_estb_sync!(s)                                   # records an earlier ESTAB booked keep their RDESTB entry
     # The IND1 gradd.f:192 DENSE walked (BAAA/OVER for the ESTAB that follows): the SPESRT below re-sorts it. Not kept
     # across the room ESCPRS (the records it merges no longer index that DENSE).
     _dense_ind1 = (itrnrm >= 1 && t.n + itrnrm <= maxtre) ? collect(_ind1_order(s)) : Int32[]
-    t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)); rank = 115)
+    t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)); rank = 115, debug = tr0)
+    tr && rpt(s, string("('", met, "IN ESUCKR: OPTS NTODO,ITRNRM=',I2,2X,", _estb_build(s.variant) ? "I2)" : "I4)"), length(ovr), itrnrm)
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)
     # esuckr.f:84-90 COUNTR/TPASUM/HTAVE (per sprouting-species position ISPSTO — ESTUMP's first ISPSPE match, ISPSPE ascending
     # ⇒ species order) and TPATOT, for the sprout report (:355-379, DBSSPRT).
     _srpt = (s.control.dbs_regrepts || rpt_on(s)) ? (zeros(Float32, MAXSP), zeros(Float32, MAXSP), zeros(Float32, MAXSP), Ref(0f0)) : nothing
     @inbounds for (irm, rec) in enumerate(s.control.cut_log)
         prem = rec.prem
+        tr && !_estb_build(s.variant) && rptl(s, "I,ITRNRM,DSTMP,PREM= ", irm, itrnrm, rec.dstmp, prem)
         prem < 0.001f0 && continue                     # esuckr.f:170
         issp = Int(rec.species); dstmp = rec.dstmp
         ishag = Int(rec.ishag); iplot = Int(rec.plot)
+        tr && rpt(s, string("('", met, "IN ESUCKR: I=',I5,'; IPLOT=',I5,'; ISSP=',I5,'; ICL=',I5,'; PREM=',F6.2)"), irm, min(iplot, 9999), issp, _estump_icl(dstmp), prem)
         # SPROUT keyword multipliers, looked up by the PARENT species + stump DBH (esuckr.f:197-205, DO 450):
         # default 1/1, then each matching activity (species match AND DSTMP ∈ [dmin,dmax)) overwrites; last wins.
         smult = 1f0; hmult = 1f0
@@ -916,11 +920,13 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
                       (let g = -Int(code); 1 <= g <= length(s.control.sp_groups) && (Int32(issp) in s.control.sp_groups[g]) end)
             (matched && dstmp >= dmn && dstmp < dmx) && (smult = sm; hmult = hm)
         end
+        tr && rptl(s, "IT,ISPSTO,DSTMP,ISSP,SMULT= ", length(ovr) + 1, _ispsto(s, issp), dstmp, issp, smult)
         smult <= 0f0 && continue                       # esuckr.f:211 — SMULT≤0 ⇒ no sprouts for this stump
         # NE and SN share the ESUCKR structure: NUMSPR=NSPREC records, each PREM reduced by ESSPRT survival
         # (both VARACD-branched in essprt.f). NE uses its own CASE('NE') tables (nsprec_ne / essprt_ne); SN
         # uses nsprec_sn / essprt_sn. Aspen (NE ESASID=49 and the other variants' asp_idx) goes through ASSPTN below.
         numspr = on ? 2 : ne ? nsprec_ne(issp, dstmp) : cs ? nsprec_cs(issp, dstmp) : ls ? nsprec_ls(issp, dstmp) : cr ? nsprec_cr(issp, dstmp) : tt ? nsprec_tt(issp, dstmp) : ut ? nsprec_ut(issp, dstmp) : so ? nsprec_so(issp, dstmp) : nc ? nsprec_nc(issp, dstmp) : ie ? nsprec_ie(issp, dstmp) : ci ? nsprec_ci(issp, dstmp) : em ? nsprec_em(issp, dstmp) : bm ? nsprec_bm(issp, dstmp) : west ? nsprec_west(wv, issp, dstmp) : nsprec_sn(issp, dstmp)
+        tr && rptl(s, string(met, "AFTER NSPREC NUMSPR = "), numspr)
         # NE/CS aspen: ASSPTN replaces PREM with the Crouch-polynomial sucker TPA (per cut aspen) BEFORE
         # ESSPRT (esuckr.f:225-228). SPA = poly(ISHAG) clamped [2608,30125], scaled by cut-aspen BA/198.
         if (ne || cs || ls || cr || tt || ut || so || ie || ci || em || bm || west) && issp == asp_idx && astpar > 0f0
@@ -929,6 +935,10 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
                   3.5208f0 * fpow(rshag, 5f0) + 0.011797f0 * fpow(rshag, 7f0)
             spa = clamp(spa, 2608f0, 30125f0) * asbar / 198f0
             prem = (prem / (astpar * 2f0)) * spa
+        end
+        if tr
+            rptl(s, string(met, "AFTER ASSPTN INDXAS,ASPRTR= "), asp_idx < 0 ? 9999 : asp_idx, issp == asp_idx ? prem : 0f0)
+            rptl(s, "CALLING ESSPRT VARACD,ISSP,NUMSPR,PREM,  DSTMP= ", vcd, issp, numspr, prem, dstmp)
         end
         prem = ne ? essprt_ne(issp, prem, dstmp) :
                cs ? essprt_cs(issp, prem, dstmp) :
@@ -943,7 +953,8 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
                em ? essprt_em(issp, prem, dstmp) :
                bm ? essprt_bm(issp, prem, dstmp) :
                west ? essprt_west(wv, issp, prem, dstmp) : essprt_sn(coef, issp, prem, dstmp, isefor)
-        prem < 0.001f0 && continue                     # esuckr.f:170/244
+        tr && rptl(s, "AFTER ESSPRT PREM= ", prem)
+        prem < 0.001f0 && (tr && rptl(s, "***NO TREE RECORD CREATED***"); continue)      # esuckr.f:170/244
         si = s.plot.sp_site_index[issp]                # SITEAR(ISSP)
         sp2 = s.species.code2[issp]      # 2-char alpha code (for CWCALC)
         prob = prem * smult                            # PROB(ITRN)
@@ -951,11 +962,12 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             # esuckr.f:252-256: a full list (ITRN ≥ MXRR) is compressed to MAX(ITRNRM−I, INT(MXRR·0.7)) before the record
             # is added (LS 21863944010661 SIMFIRE: 1404 fire-killed sprouting records fill 3000 twice ⇒ two COMPRESS to 2100).
             # (RDCMPR inside that ESCPRS merges the sprouts booked so far — sized here without RDESTB: rd_sprout_sync!)
-            t.n >= mxrr && (rd_sprout_sync!(s); escprs!(s, max(itrnrm - irm, trunc(Int, Float32(mxrr) * 0.70f0)); rank = 116))
+            t.n >= mxrr && (rd_sprout_sync!(s); escprs!(s, max(itrnrm - irm, trunc(Int, Float32(mxrr) * 0.70f0)); rank = 116, debug = tr))
             n = t.n + 1; n + Int(t.ndead) > length(t.dbh) && break    # list-overflow guard (the t.n+1…t.n+ndead dead block)
             t.n = n
             # height: SPRTHT × HMULT + clamped BACHLO(0,0.5,ESRANN) deviation (× HT/5.5). NE & SN share the
             # SPRTHT formula but differ in the per-variant sprouting-species set (and the DBH coef columns).
+            tr && rptl(s, string(met, "BEFORE SPRTHT VARACD,ISSP,SI,ISHAG= "), vcd, issp, si, ishag)
             ht = (ne ? sprtht_ne(issp, si, ishag) :
                   cs ? sprtht_cs(issp, si, ishag) :
                   ls ? sprtht_ls(issp, si, ishag) :
@@ -968,7 +980,9 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
                   ci ? sprtht_ci(issp, si, ishag) :
                   em ? sprtht_em(issp, si, ishag) :
                   bm ? sprtht_bm(issp, si, ishag) :
-                  west ? sprtht_west(wv, issp, si, ishag) : sprtht_sn(issp, si, ishag)) * hmult
+                  west ? sprtht_west(wv, issp, si, ishag) : sprtht_sn(issp, si, ishag))
+            tr && rptl(s, string(met, "AFTER SPRTHT HTI= "), ht)
+            ht *= hmult
             randev = 0f0
             while true
                 randev = bachlo(s.rng, 0f0, 0.5f0; stream = :estab)

@@ -2734,6 +2734,7 @@ function _rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Fl
         tot = pctile_total(n, ind, Float32[i <= length(pre) ? pre[i] : t.tpa[i] for i in 1:n])
         xtpa = tot > 0f0 ? est.last_ontrem / tot : 0f0
         est.last_xtes = max(xtpa, est.last_xcuf)
+        dbg_any(s) && (_mrep(s).e[:esn_xtpa] = xtpa)
     end
     tr && _tr_rdrdel2(rd, s); tr && _tr_rdrdel3(rd, s, extra...)
     return ivac

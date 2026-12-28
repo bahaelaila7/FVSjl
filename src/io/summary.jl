@@ -520,6 +520,7 @@ function sum_part1!(run::SumRun)
                     final_row = last, mai_zero = mai_zero)
     s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
     s.control.ev_row = r
+    s.control.ev_x.api === nothing || api_sum_begin!(s.control.ev_x.api::ApiCommon, c + 1, r)                       # src/api
     # COVER (report-only): the inventory CVBROW + CVCNOP (fvs.f:298-314), then each cycle end's CVCNOP (gradd.f:261; its
     # CVBROW ran in grow_cycle! before ESNUTR). FINT as CVCBMS sees it: at the inventory still the GROWTH/DG_MEASURE
     # period (initre.f:831, dbsstandin.f:701; default grinit.f), later the grown cycle's length (grincr.f:65-66).
@@ -589,6 +590,9 @@ function sum_part1!(run::SumRun)
         dbg_cycle!(s, c + 1)
         ev_opeval!(s, :grincr)
         apply_setsite!(s)
+        if s.control.ev_x.api !== nothing                                     # done with, before a caller at stop point 1 can add to them
+            s.control.setsite_cycle = s.control.cycle; mr_op_setsite!(s); apply_permafrost!(s)
+        end
     end
     # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
     # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
@@ -697,13 +701,13 @@ function sum_part3!(run::SumRun, wwpb_barrier)
     if !last
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
         hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
+        api = s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing    # then it ran before stop point 1 (api_stop!)
         dbg_any(s) && !hvproj && _tr_fmsdit_head(s)
         (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
-        (ffe_on && !hvproj) && ffe_snapshot_hpct!(s)
-        (ffe_on && !hvproj) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
-        (ffe_on && !hvproj) && ffe_fmcrow!(s)
+        (ffe_on && !hvproj && !api) && ffe_snapshot_hpct!(s)
+        (ffe_on && !hvproj && !api) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
+        (ffe_on && !hvproj && !api) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
         (dbg_any(s) && ffe_on && !hvproj && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
-        # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
@@ -718,6 +722,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
         oldtpa = 0f0
         @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
+        s.control.ev_x.api_dense isa NamedTuple && (oldtpa = s.control.ev_x.api_dense.tprob)
         s2_on && (s2b = summary2_before(s, oldtpa))
         mr_before!(s, oldtpa)
         # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
@@ -729,6 +734,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         s.cover === nothing || cover_grincr!(s.cover, s)
         dbg_sec!(s, :svout1)
         svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
+        api && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
         dbg_sec!(s, :cuts)
         rem = cuts!(s; fint = Float32(per))
         if cutlist_collect !== nothing
@@ -750,6 +756,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         end
         dbg_sec!(s, :dense_cut)
         if rem.tpa > 0f0
+            s.control.ev_x.api_dense = nothing
             s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
             # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
             compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
@@ -1008,6 +1015,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     last ? (r.rem_scuft = prev_rem_scuft) : (prev_rem_scuft = r.rem_scuft)
     # metric/vbase/sumout.f: BC/ON print (and hand DBSSUMRY) the per-ha metric conversion of the IOSUM row.
     last && s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, false, true)    # final DISPLY (ICYC > NCYC)
+    s.control.ev_x.api === nothing || api_sum_end!(s.control.ev_x.api::ApiCommon, c + 1, r, s.plot.sample_weight)   # src/api
     rout = met ? metric_sumout(r) : r
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)

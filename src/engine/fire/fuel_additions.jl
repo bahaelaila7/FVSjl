@@ -101,6 +101,18 @@ _fm_tfall_iestyle(v) = v isa InlandEmpire || v isa EasternMontana || v isa Koote
     return t3
 end
 
+"TFALL(sp,sz), sz 0 (foliage) to 5: the variant's own, or what a caller of the API has set (fvsFFEAttrs)."
+function fm_tfall(s::StandState, sp::Int, sz::Int)::Float32
+    a = s.control.ev_x.api_tfall
+    a === nothing || return a[sp, sz+1]
+    coef = s.coef; tft = _fm_tfall_table(s.variant)
+    tft === nothing || return tft[sp, sz+1]
+    _fm_tfall_iestyle(s.variant) && return _fm_tfall_ie(coef, sp, sz)
+    s.variant isa SouthCentralOregon && return _fm_tfall_so(coef, sp, sz, Int(s.plot.user_forest_code))
+    craw = Int(coef_col(coef, :tfall_cls)[sp])
+    return _fm_tfall(_ls_ffe(s.variant) ? craw : clamp(craw, 1, 6), sz, sp, s.variant)
+end
+
 """
     _fmscro_oldcrw_floor!(t, i, lo = 1)
 
@@ -113,16 +125,6 @@ size (jl keeps OLDCRW sizes 1..5).
         t.ffe_oldcrw[sz, i] < 0.0000625f0 && (t.ffe_oldcrw[sz, i] = 0f0)
     end
     return nothing
-end
-
-# TFALL(SP,SIZE) of FMSCRO (fmscro.f:124): EC/WC/PN/OP read their own fmvinit table; the western variants' CSV tfall_cls
-# holds TFALL(I,3) (10/15/20), which the SN class lookup clamps to row 6 (open for IE/EM/CR/BM/… too).
-function _fm_tfall_of(s::StandState, sp::Int, sz::Int)::Float32
-    tft = _fm_tfall_table(s.variant); tft !== nothing && return tft[sp, sz + 1]
-    _fm_tfall_iestyle(s.variant) && return _fm_tfall_ie(s.coef, sp, sz)
-    s.variant isa SouthCentralOregon && return _fm_tfall_so(s.coef, sp, sz, Int(s.plot.user_forest_code))
-    craw = Int(coef_col(s.coef, :tfall_cls)[sp])
-    return _fm_tfall(_ls_ffe(s.variant) ? craw : clamp(craw, 1, 6), sz, sp, s.variant)
 end
 
 """
@@ -146,7 +148,9 @@ function fmscro!(s::StandState, sp::Integer, dbh::Float32, xv, density::Float32,
         amt = xv[sz + 1] * density
         amt > 0f0 || continue
         # ILIFE = ceil(RLIFE), floor 1 (fmscro.f:126-131: INT(RLIFE) then +1 if truncated or ≤0) — NOT round.
-        tf = _fm_tfall_of(s, Int(sp), sz)
+        # TFALL(SP,SIZE) (fmscro.f:124): EC/WC/PN/OP read their own fmvinit table; the western variants' CSV tfall_cls
+        # holds TFALL(I,3) (10/15/20), which the SN class lookup clamps to row 6 (open for IE/EM/CR/BM/… too).
+        tf = fm_tfall(s, Int(sp), sz)
         ilife = clamp(ceil(Int, min(tsoft, tf)), 1, 60)
         annual = amt / ilife
         # fmscro.f:160-170: mortality reconciliation (ICALL=4, FMKILL after the annual loop) books straight into CWD2B;
@@ -307,10 +311,12 @@ function snapshot_ffe_oldcrown!(s::StandState)
     return s
 end
 
-function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false)
+function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false, burnt::Bool = false)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
+    fl = fs.flive
     tr_mute(() -> fmcba!(s; vtrip = vtrip), s, dbg_any(s))
+    (burnt && s.control.ev_x.api !== nothing) && (fs.flive = fl)              # FMCBA runs once, before the fire: what a caller sees until the next FMMAIN
     # FVS FMMAIN year-loop ORDER: FMSNAG (snag fall → bole into down wood) → FMCWD (decay) → FMCADD
     # (cwd2b crown fall + litterfall + woody breakage + crown-lift). The snag falldown MUST precede the
     # decay so the freshly-fallen bole is decayed in the same year it falls (else it over-accumulates by

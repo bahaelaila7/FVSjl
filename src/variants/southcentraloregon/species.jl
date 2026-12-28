@@ -8,7 +8,7 @@
 # species, and a special juniper (WJ) form — clamped [0.80,0.99].
 # =============================================================================
 
-const SO_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "southcentraloregon"))
+const SO_DATADIR = DataDir("southcentraloregon")
 
 coefficients(::SouthCentralOregon) = cached_coefficients(() -> load_species_coefficients(SO_DATADIR), "SO")
 

@@ -1,0 +1,22 @@
+cmd --keywordfile={v}_m.key
+stop 2 1990
+settree wk6 const 0
+settree wk6 const 0.5 3 0
+addact 1990 227 1 -1
+addact 1990 223 200 1 0 999 0 999
+stop 3 1990
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+stop 2 2000
+settree wk6 const 0
+settree wk6 const 0.2 3 0
+addact 2000 227 1 -1
+addact 2000 228 8 12 0.5 0 0 0
+addact 2000 224 150 1 0 999 0 999
+stop 3 2000
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+finish
+summary

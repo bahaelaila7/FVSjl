@@ -133,7 +133,7 @@ function _tr_fmscro(s, i::Int, sp::Int, dbh::Float32, cw, oc, dsnags::Float32, d
     tsoft = _snag_dktime(s, sp, dbh, dcx)
     trf(s, "(' FMSCRO CYCLE=',I2,' TSOFT=',F10.1,' KODFOR=',I5,' VARACD=',A2)", dbg_icyc(s), tsoft, Int(s.plot.user_forest_code), variant_code(s.variant))
     for sz in 0:5
-        rlife = min(_fm_tfall_of(s, sp, sz), tsoft); il = unsafe_trunc(Int, rlife)
+        rlife = min(fm_tfall(s, sp, sz), tsoft); il = unsafe_trunc(Int, rlife)
         (Float32(il) < rlife || il <= 0) && (il += 1); rlife = Float32(il)
         o = oc[sz + 1]; annual = cw[sz + 1]
         if icall != 4
