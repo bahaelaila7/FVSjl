@@ -4,6 +4,8 @@ Run from this directory:  python3 make_goldens.py [/path/to/oracles]     (refere
 <v>_<n>_<setting>.key.in: stands of ../tiered/<v>/stands.db (copied as s.db). Settings:
   u-th, u-fi, v-fi   cycles of unequal length with THINBBA or two SIMFIREs (FFE annual loop, crown lift, SDI after a fire)
   z-th               a thinning that removes nothing after a fire left records without trees (CUTS deletes them first)
+  z-tl               the same with a thinning that removes nothing in every cycle, whose tree lists change when DENSE's sums are formed over the shorter list
+                     (cs_1_z-tl without a fire: records that lost all their trees to mortality)
   prsc               THINPRSC, then planting, then THINPRSC again (new records take over the cut code of a deleted one)
   one                a single tree record with STRCLASS (SSTAGE takes SDIAC of the cycle before)
   scf                a stand with FIAVBC, then the same stand with BFVOLUME cards and plain (sawlog volume left in the tree slots)
