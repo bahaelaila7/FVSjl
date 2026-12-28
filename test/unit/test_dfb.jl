@@ -89,11 +89,11 @@ MANSTART
 MANSCHED           2
 END
 """
-# DFB block scheduled beyond the 5-cycle run (MANSCHED 99) — no outbreak fires, so the seam is inert.
+# DFB block scheduled beyond the 5-cycle run (MANSCHED 40: cycle 40; 41 and more would be a year before the inventory, which cycle 1 takes, opcycl.f) — no outbreak fires, so the seam is inert.
 const _DFB_NEVER = """
 DFB
 MANSTART
-MANSCHED          99
+MANSCHED          40
 END
 """
 
@@ -253,7 +253,7 @@ END
                          split(strip(FVSjl.run_keyfile(key; variant = vie, output = :sum)), '\n'))
 
     @testset "DFB seam INERT when no outbreak is scheduled in range" begin
-        @test ierows(ie_ctrl) == ierows(ie_never)   # MANSCHED 99 never fires ⇒ byte-identical
+        @test ierows(ie_ctrl) == ierows(ie_never)   # MANSCHED 40 never fires ⇒ byte-identical
     end
 
     @testset "DFB outbreak fires — extra Douglas-fir mortality is .sum-visible" begin
@@ -413,10 +413,10 @@ END
     end
 
     @testset "DFBWIN/RANSCHED seams INERT when nothing is scheduled in range" begin
-        # WINDTHR 99 (out of the 5-cycle run) ⇒ no windthrow; MANSCHED 99 disables the default
+        # WINDTHR 40 (out of the 5-cycle run) ⇒ no windthrow; MANSCHED 40 disables the default
         # RANSCHED auto-scheduler (IDBSCH defaults to 2) and its outbreak is out of range ⇒ inert.
         win_never = _dfb_head("IE WIN NEVER") *
-                    "DFB\nMANSTART\nMANSCHED          99\nWINDTHR           99\nEND\n" *
+                    "DFB\nMANSTART\nMANSCHED          40\nWINDTHR           40\nEND\n" *
                     "ECHOSUM\nPROCESS\nSTOP\n"
         wn_key = joinpath(dir, "ie_winnever.key"); write(wn_key, win_never)
         cp(joinpath(dir, "shared.tre"), joinpath(dir, "ie_winnever.tre"))

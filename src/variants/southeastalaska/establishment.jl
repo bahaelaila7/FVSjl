@@ -307,7 +307,6 @@ function ak_esxcsh(sp::Int, xsite::Float32)::Float32
 end
 
 
-_ak_act_date(s::StandState, a) = (0 < Int(a.year) < 1000) ? Int(expn_year(s.control, a.year)) : Int(a.year)
 # OPFIND "this cycle": dates in [IY(ICYC), IY(ICYC+1)); cycle 1 also collects any earlier (pre-inventory) date.
 @inline _ak_in_cycle(d::Integer, icyc::Integer, year::Integer, next_year::Integer) =
     (icyc == 1 ? d < next_year : year <= d < next_year)
@@ -335,13 +334,13 @@ function ak_esnutr!(s::StandState; fint::Float32 = 10.0f0)::Int
     year = Int(current_cycle_year(s))
     next_year = year + per
     inv_year = Int(ctl.cycle_year[1])
-    incyc(a) = _ak_in_cycle(_ak_act_date(s, a), icyc, year, next_year)
+    incyc(a) = _ak_in_cycle(act_year(s, a.year), icyc, year, next_year)
     # STOCKADJ (440) due this cycle (esnutr.f:63-110; SPECMULT/HTADJ: esnutr_opts!, called before this).
     # OPSORT order (date, then input order — opexpn_estab!'s every-cycle copies come last); the last one wins.
     let best = (typemin(Int), 0)
         for (k, a) in enumerate(ctl.schedule)
             (a.icflag == Int32(440) && incyc(a)) || continue
-            key = (_ak_act_date(s, a), k)
+            key = (act_year(s, a.year), k)
             key > best && (best = key; est.stoadj = a.params[1])
         end
     end
@@ -593,9 +592,9 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
     end
     # PLANT/NATURAL this cycle (OPFIND(2,MYACTS)); zero-TPA/survival ones are deleted.
     plants = [a for a in ctl.schedule if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                                         _ak_in_cycle(_ak_act_date(s, a), icyc, year, next_year)]
+                                         _ak_in_cycle(act_year(s, a.year), icyc, year, next_year)]
     filter!(a -> !(a.params[2] <= 0.001f0 || a.params[3] <= 0.001f0), plants)
-    sort!(plants; by = a -> _ak_act_date(s, a), alg = MergeSort)                  # OPFIND: date order
+    sort!(plants; by = a -> act_year(s, a.year), alg = MergeSort)                  # OPFIND: date order
     mode = isempty(plants) ? 0 : 1
     # shade sums (loops 245/2451) and the per-point overstory DENSE statistics (gradd.f:192 DENSE, IND1 order)
     baaa, ptpaa, prda, pccf, over = dense === nothing ? _ak_dense_stats(s, st, nofspe) : dense
@@ -887,7 +886,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                         trage < 0.5f0 && (trage = 1.0f0)
                         trage > 2.0f0 && (trage = 2.0f0)
                         agepl[itodo] = trage
-                        ipyear = _ak_act_date(s, a)
+                        ipyear = act_year(s, a.year)
                         st.delay = Float32(ipyear) - Float32(kdt + 1 - fint)
                         treeht = a.params[5]
                         ishade = unsafe_trunc(Int, a.params[6])

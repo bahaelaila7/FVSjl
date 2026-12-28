@@ -135,7 +135,7 @@ function crown_ratio_update!(s::StandState, ::SoutheastAlaska; fint::Float32 = 1
         (lstart && icr > 0) && continue           # inventory crown present ⇒ keep (ak/crown.f:217)
         dubbed = false
         d = t.dbh[i]; h = t.height[i]; ip = Int(t.plot_id[i])
-        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart, def_dhi = 999f0)
         inband = cdlow <= d <= cdhi                       # ak/crown.f:330/338/383 `.GE. DLOW .AND. .LE. DHI`
         # BAPLT = PTBAA(ITRE(I)): at LSTART the CRATET DENSE's PTBAL total (live + inventory-dead at READ DBH, the dead
         # PROB ×FINT/FINTM — calib.cratet_ptbaa), else the cycle's DENSE point BA.

@@ -112,7 +112,7 @@ Sequential formatted READs of `unit` from where the previous reads left it: `nex
 of the file. `path` = the file bound to the unit; an unconnected unit is gfortran's `fort.<unit>`.
 """
 function unit_reader(kr::KeywordReader, unit::Int, path::AbstractString = get(kr.units, unit, "fort.$unit"))
-    lines = isfile(path) ? readlines(path) : String[]
+    lines = isfile(path) && !(path in kr.written) ? readlines(path) : String[]      # a unit the run has written to stands at its end
     return function ()
         pos = get(kr.unit_pos, unit, 0) + 1
         pos > length(lines) && return nothing

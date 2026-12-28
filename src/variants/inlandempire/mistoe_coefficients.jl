@@ -692,7 +692,7 @@ function _mis_mod_fold!(s, code::Int32, fvscyc::Int32 = Int32(Int(s.control.cycl
     # except a date ≤ 0 card, whose copy recurs in every cycle.
     keep = [x for x in a.mismod if !due(x) || Int(x.year) <= 0]
     order = sort!([k for k in eachindex(a.mismod) if due(a.mismod[k])];
-                  by = k -> (Int(a.mismod[k].year) <= 0 ? yr : Int(a.mismod[k].year) < 1000 ? yr : Int(a.mismod[k].year),
+                  by = k -> (Int(a.mismod[k].year) <= 0 ? yr : expn_date(c, a.mismod[k].year),
                              Int(a.mismod[k].year) <= 0 ? 1 : 0, k))
     for x in a.mismod[order]
         isp = round(Int, x.params[1])
@@ -982,10 +982,10 @@ function dm_misinf!(s::StandState)
     t = s.trees; n = t.n; n == 0 && return s
     c = s.control
     yr = Int(current_cycle_year(s)); per = cycle_period_at(c, Int(c.cycle)); fvscyc = Int(c.cycle) + 1
-    # cards due THIS cycle: calendar-year date in [yr, yr+per), OR cycle-number date (<1000) == this
-    # 1-based cycle (mirrors the OPFIND/OPDONE single-cycle scheduling, same filter as establish!).
+    # cards due THIS cycle (OPFIND)
     due = [a for a in c.mistpinf if opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)]
     isempty(due) && return s
+    length(due) > 1 && sort!(due; by = a -> (act_year(s, a.year), a.year <= 0), alg = MergeSort)      # OPSORT
 
     misfit, _, _, maxsp = _mis_tables(s.variant)
     mfit(sp::Int) = (1 <= sp <= length(misfit)) ? Int(misfit[sp]) : 0

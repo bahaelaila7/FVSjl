@@ -295,9 +295,6 @@ end
 # Activity table helpers (OPFIND/OPGET/OPDONE, OPGET2/OPDON2, OPSTUS/OPGET3 semantics)
 # ---------------------------------------------------------------------------------------------
 
-"OPEXPN date resolution: a date in 1..MAXCYC is a cycle number ⇒ IY(date)."
-_ec_date(s, d::Integer) = (1 <= d <= MAXCYC) ? Int(expn_year(s.control, d)) : Int(d)
-
 "OPCYCL: the cycle index (1-based ICYC) an activity dated `yr` is assigned to (first cycle with yr < IY(ICYC+1))."
 function _ec_cycle_of(s, yr::Int)
     n = Int(s.control.ncycle_eff > 0 ? s.control.ncycle_eff : s.control.ncycle)
@@ -307,12 +304,12 @@ function _ec_cycle_of(s, yr::Int)
     return 0
 end
 
-_ec_sorted(evs) = sort(evs; by = e -> (e.date, e.seq))
+_ec_sorted(s, evs) = sort(evs; by = e -> (expn_date(s.control, e.date), e.seq))
 
 "OPFIND(code) for the current cycle: not-done activities assigned to cycle `icyc`, date/seq ordered."
 function _ec_opfind(s, c::EconCalc, code::Int32, icyc::Int)
-    [e for e in _ec_sorted([x for x in c.events if x.code == code])
-     if e.done == 0 && _ec_cycle_of(s, _ec_date(s, e.date)) == icyc]
+    [e for e in _ec_sorted(s, [x for x in c.events if x.code == code])
+     if e.done == 0 && _ec_cycle_of(s, expn_date(s.control, e.date)) == icyc]
 end
 
 "Generic OPSTUS/OPGET3 view over a list of (date, done, params) activities of one code."
@@ -355,7 +352,7 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
         if !isempty(evs)
             idt = 0; prm = Float32[0, 0, 0]
             for e in evs
-                idt = _ec_date(s, e.date); prm = e.params
+                idt = expn_date(s.control, e.date); prm = e.params
                 e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, idt, e.params, idt)
             end
             c.econ_start_year = Int32(idt)
@@ -367,7 +364,7 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
     end
     ev_opeval!(s, :econ0; every = before_cuts == 0)
     for e in _ec_opfind(s, c, ECON_PRETEND_ACT, icyc)
-        idt = _ec_date(s, e.date)
+        idt = expn_date(s.control, e.date)
         (idt + before_cuts > c.pretend_end_year) && (c.pretend_start_year = Int32(idt + before_cuts))
         c.pretend_end_year = Int32(round(Int, e.params[1], RoundNearestTiesAway) + idt + before_cuts - 1)
         d = idt + before_cuts
@@ -638,7 +635,7 @@ function _ec_estab_acts(s::StandState, code::Int32)
     out = _EcAct[]
     for (idx, a) in enumerate(s.control.schedule)
         a.icflag == code || continue
-        yr = _ec_date(s, Int(a.year))
+        yr = expn_date(s.control, Int(a.year))
         done = Int(get(s.estab.prep_status, idx, Int32(0)))               # IACT(,4), as ESTAB left it (engine/establishment.jl)
         prm = code == Int32(430) ? Float32[a.params[1], a.params[2]] : Float32[a.params[2]]
         push!(out, _EcAct(yr, done, prm))
@@ -675,7 +672,7 @@ function econ_calc!(s::StandState, icyc::Int)
         isempty(evs) && return
         idt = 0; prm = Float32[0, 0, 0]
         for e in evs
-            idt = _ec_date(s, e.date); prm = e.params
+            idt = expn_date(s.control, e.date); prm = e.params
             e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, idt, e.params, idt)
         end
         if idt > begin_year
@@ -796,8 +793,8 @@ function econ_calc!(s::StandState, icyc::Int)
                                  ((amt * fct) / (fct - 1f0)) / _ec_powi(1f0 + c.rate, evnt))
         for (code, isc) in ((ECON_SPEC_COST_ACT, true), (ECON_SPEC_REV_ACT, false))
             # OPGET2/OPDON2 loop: every not-done activity dated in [beginAnalYear, endAnalYear]
-            for e in _ec_sorted([x for x in c.events if x.code == code])
-                d = _ec_date(s, e.date)
+            for e in _ec_sorted(s, [x for x in c.events if x.code == code])
+                d = expn_date(s.control, e.date)
                 (e.done == 0 && begin_year <= d <= end_year) || continue
                 evnt = d - Int(c.start_year) + 1
                 if isc
@@ -810,8 +807,8 @@ function econ_calc!(s::StandState, icyc::Int)
             end
             cnt = isc ? c.spec_cst_cnt : c.spec_rvn_cnt
             if cnt > 0 && c.do_sev
-                acts = [_EcAct(_ec_date(s, x.date), Int(x.done), x.params)
-                        for x in _ec_sorted([x for x in c.events if x.code == code])]
+                acts = [_EcAct(expn_date(s.control, x.date), Int(x.done), x.params)
+                        for x in _ec_sorted(s, [x for x in c.events if x.code == code])]
                 k = 0
                 while true
                     k += 1

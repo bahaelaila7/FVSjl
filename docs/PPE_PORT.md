@@ -228,7 +228,7 @@ FVS finds the activities of a cycle by pointers into the sorted list of activiti
 template that brings back the list but not the pointers. The part without a treatment, and a part whose activity group is empty, so keep the pointers of the
 part made before them, whose list was longer. They find their activities one or more places too far: a THINDBH or TREELIST of a later cycle can be done one cycle or more too
 early, not at all, or (PLANT, NATURAL) twice. This changes their growth. It lasts until something new is scheduled in that stand. The program does the same in every run, so FVSjl
-does it too (`ppe_dates.jl`; test_ppe_landscape_runs: s1-s11; test_tree_lists: land_r6). [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) has the cause and a repair.
+does it too (`ppe_dates.jl`; test_ppe_landscape_runs: s1-s15; test_tree_lists: land_r6). [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) has the cause and a repair.
 
 Not compared: date-range activities that FVS looks up by date (codes 491, 493, 810, 811, 2607, 2608) keep their dates. Fire and salvage results in such a part follow today's
 fire model, which differs from that of 2014 without a split too, so only their dates could be compared.

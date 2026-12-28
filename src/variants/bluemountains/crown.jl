@@ -38,7 +38,6 @@ let
     global const BM_WEIBA  = col("WEIBA");  global const BM_WEIBB0 = col("WEIBB0"); global const BM_WEIBB1 = col("WEIBB1")
     global const BM_WEIBC0 = col("WEIBC0"); global const BM_WEIBC1 = col("WEIBC1")
     global const BM_CRC0   = col("C0");     global const BM_CRC1   = col("C1")
-    global const BM_CRNMLT = col("CRNMLT"); global const BM_CR_DLOW = col("DLOW"); global const BM_CR_DHI = col("DHI")
 end
 
 # --- bm/dubscr.f DUBSCR — crown-ratio dub for read-inventory D<1 (missing CR) + regen inserts. ---
@@ -213,9 +212,7 @@ function crown_ratio_update!(s::StandState, ::BlueMountains; fint::Float32 = 10.
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (lstart && t.crown_pct[i] > 0) && continue
-        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart,
-                                           def_mult = BM_CRNMLT[sp], def_dlow = BM_CR_DLOW[sp],
-                                           def_dhi = BM_CR_DHI[sp])
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         if d < 1f0 && lstart                               # bm/crown.f:336 label 58 — D<1 missing-CR at LSTART → DUBSCR
             pt = Int(t.plot_id[i])
             tpccf = (1 <= pt <= length(p_pccf)) ? p_pccf[pt] : 0f0

@@ -1250,7 +1250,7 @@ function dftm_ops!(s::StandState)
     end
     Int(c.ncycle_eff) == n0 || (c.iy_expn = vcat(c.cycle_year, c.ncycle_eff))          # (kept as they are: build_cycle_schedule!)
     ncyc = Int(c.ncycle_eff)
-    dated = Tuple{Int,Int,Bool}[(1 <= y <= MAXCYC ? Int(c.cycle_year[y]) : y, code, false) for (y, code) in acts if y > 0]
+    dated = Tuple{Int,Int,Bool}[(expn_date(c, y), code, false) for (y, code) in acts if y > 0]
     for ic in 1:ncyc, (y, code) in acts; y <= 0 && push!(dated, (Int(c.cycle_year[ic]), code, false)); end
     d.acts = sort!(dated; by = first, alg = MergeSort)
     dftm_option_table!(s, d)
@@ -1428,7 +1428,7 @@ function dftm_cup!(s::StandState, prob::Vector{Float32}, wk2::Vector{Float32}, f
     end
     if d.itmslv == 1                                                   # SALVAGE: activity 229 takes the marked survivors next cycle
         y = cycle_year_at(c, icyc)
-        push!(c.schedule, ScheduledActivity(y, 9, (c.cut_eff, 73f0, 0f0, 0f0, 0f0, 0f0)))
+        push!(c.schedule, ScheduledActivity(run_dated(y), 9, (c.cut_eff, 73f0, 0f0, 0f0, 0f0, 0f0)))
         op_add!(s, y, 229, 0, (c.cut_eff, 73f0)); op_incr!(s, _op_iy(s), icyc, _op_ncyc(s))
     end
     dftm_class_head!(s, d)

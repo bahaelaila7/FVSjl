@@ -2505,14 +2505,6 @@ const _PRTRLS_ACT = (Int32(80), Int32(199), Int32(198))   # prtrls.f MYACT (IWHO
 
 _listact_ncyc(c::Control) = Int(c.ncycle_eff > 0 ? c.ncycle_eff : c.ncycle)
 
-# OPEXPN STEP01: a date in 1..MAXCYC is a cycle number ⇒ IY(date) (only if IY(date) is defined, i.e.
-# date ≤ NCYC+1; otherwise the raw number stays and is treated as a year).
-function _listact_year(c::Control, idt::Integer)
-    n = isempty(c.iy_expn) ? _listact_ncyc(c) : Int(c.iy_expn[end])
-    (1 <= idt <= MAXCYC && idt <= n + 1) || return Int(idt)
-    return Int(expn_year(c, idt))
-end
-
 # OPCYCL: the 1-based cycle an activity dated `yr` belongs to = the first cycle with yr < IY(i+1); 0 if past the end.
 function _listact_cycle(c::Control, yr::Integer)
     for i in 1:_listact_ncyc(c)
@@ -2538,13 +2530,13 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     out = Vector{Float32}[]
     isempty(c.list_acts) && return out
     code = _PRTRLS_ACT[iwho]
-    nall = count(a -> a.idt == 0, c.list_acts)
+    nall = count(a -> a.idt <= 0, c.list_acts)
     todo = NTuple{4,Int}[]                            # (date year, seq, index, cycle of the done mark) — OPFIND order
     kall = 0
     for (k, a) in enumerate(c.list_acts)
-        a.idt == 0 && (kall += 1)
+        a.idt <= 0 && (kall += 1)
         a.code == code || continue
-        if a.idt == 0
+        if a.idt <= 0
             # all-cycle copy: dated IY(q), sequence after every original (appended by OPEXPN); q is `icyc` unless the run has
             # changed its cycles since (an inserted cycle has no copy)
             for q in (isempty(c.iy_expn) ? (icyc:icyc) : (1:Int(c.iy_expn[end])))
@@ -2553,7 +2545,7 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
                 (k, q) in c.list_done || push!(todo, (yr, length(c.list_acts) + (q - 1) * nall + kall, k, q))
             end
         else
-            yr = _listact_year(c, a.idt)
+            yr = expn_date(c, a.idt)
             _listact_cycle(c, yr) == icyc || continue
             (k, icyc) in c.list_done || push!(todo, (yr, Int(a.seq), k, icyc))
         end

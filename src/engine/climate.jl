@@ -613,7 +613,7 @@ function clim_autoestb!(s::StandState, icyc::Integer, fint::Real)
     @inbounds for sp in top
         trees = ptrees * ttoadd * (pot[sp] / ssum)
         trees <= 1f0 && continue
-        push!(s.control.schedule, ScheduledActivity(nextyr, Int32(431),
+        push!(s.control.schedule, ScheduledActivity(run_dated(nextyr), Int32(431),
                                                     (Float32(sp), trees, 100f0, 0f0, 0f0, 0f0)))
         op_add!(s, nextyr, 431, 0, (sp, trees, 100f0, 0f0, 0f0, 0f0))
         s.estab.active = true    # activate the ESTAB packet so establish! processes the scheduled NATURAL regen

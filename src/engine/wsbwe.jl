@@ -792,7 +792,7 @@ function wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32},
     icyc = Int(s.control.cycle); iy_start = cycle_year_at(s.control, icyc); PRBIO = w.prbio; POFPOT = w.pofpot
     fill!(c.bwtpha, 0f0); c.lspray = false; c.hostst = 0f0
     w.defol_now && (w.lrego = false; w.lcalbw = false)
-    due(d) = dfb_activity_due((trunc(Int, d),), s); year(d) = dfb_activity_year(trunc(Int, d), s)
+    due(d) = dfb_activity_due((trunc(Int, d),), s); year(d) = act_year(s, trunc(Int, d))
     empty!(c.sprays)
     for d in sort(filter(d -> due(d[1]), c.sprayw); by = d -> year(d[1]), alg = MergeSort)
         push!(c.sprays, (year(d[1]), trunc(Int, d[2]), d[3]))
@@ -907,7 +907,7 @@ function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
             idt < IYRCUR || (idt == IYRCUR && !isempty(prm) && prm[1] > 0f0 && ibwspm[trunc(Int, prm[1])] > 6) ? op_del!(s, i) : idt == IYRCUR && op_done!(s, i, IYRCUR)
         end
         for d in w.defol_sched
-            dfb_activity_year(trunc(Int, d[1]), s) == IYRCUR || continue
+            act_year(s, trunc(Int, d[1])) == IYRCUR || continue
             spc = trunc(Int, d[2]); is1 = spc <= 0 ? 1 : ibwspm[spc]; is2 = spc <= 0 ? 5 : is1
             is1 > 6 && continue
             (c1,c2,c3) = wsbwe_crown_range(trunc(Int, d[3]))

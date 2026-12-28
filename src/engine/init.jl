@@ -398,6 +398,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     s = StandState(r.variant; faithful = r.faithful)
     if prev !== nothing
         s.variant isa BritishColumbia && (s.control.bc_crlnccf = bc_crlnccf_left(prev))
+        s.control.crn_left = crn_left(prev)
         s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
         s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
         for f in (:dg_cor2, :htg_cor2, :regh_cor2)         # COR2, HCOR2, RCOR2 (base/keywds' BLOCK DATA only): GRINIT sets just their switches, so
@@ -410,6 +411,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         s.control.ev_x.mrep = MainReport(r.report...)
         prev === nothing || (e = _mrep(s).e; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(prev.plot.model_type))   # still in COMMON
         s.variant isa Union{SoutheastAlaska,Klamath} && (_mrep(s).e[:jocalb] = kr.jocalb)
+        prev === nothing || for u in (:joregt, :josum1); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM: no stand resets them
         kr.rep_state = s; kr.heading_done = false
     end
     rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it

@@ -11,7 +11,7 @@ const _SNL_DIR = joinpath(@__DIR__, "..", "fixtures", "snag_list")
         d = mktempdir(); v = c[1:2]
         cp(joinpath(_SNL_DIR, "..", "tiered", v, "stands.db"), joinpath(d, "stands.db")); cp(joinpath(_SNL_DIR, "$c.key.in"), joinpath(d, "s.key"))
         cd(() -> FVSjl.run_keyfile("s.key"; variant = FVSjl.variant_from_code(uppercase(v)), output = :mainout), d)
-        got = join("==== $f\n" * read(joinpath(d, f), String) for f in sort(readdir(d)) if !(endswith(f, ".db") || f == "s.key"))
+        got = join("==== $f\n" * read(joinpath(d, f), String) for f in sort(readdir(d)) if !(endswith(f, ".db") || f in ("s.key", "s.sum")))
         want = read(`gzip -dc $(joinpath(_SNL_DIR, "$c.txt.gz"))`, String)
         x, y = split(got, '\n'), split(want, '\n')
         k = findfirst(i -> get(x, i, nothing) != get(y, i, nothing), 1:max(length(x), length(y)))

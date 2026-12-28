@@ -60,7 +60,8 @@ function _act_stores(s::StandState)
         fresh = (x, k) -> AddTreesActivity(x.idt, x.iyr1, x.cmdln, false))
     s.climate === nothing || ffe(s.climate.acts)
     f = s.fire
-    f === nothing || (ffe(f.user.acts); add(f.fire_schedule, x -> (2506,), x -> x[1], x -> x[2:7], (x, d) -> (Float32(d), x[2:7]...)))
+    f === nothing || (ffe(f.user.acts); add(f.fire_schedule, x -> (2506,), x -> x[1] <= 0f0 ? 0 : run_dated(trunc(Int, x[1])), x -> x[2:7],      # years already
+                                        (x, d) -> (Float32(expn_date(c, d)), x[2:7]...)))
     (s.econ === nothing || s.econ.calc === nothing) ||
         add(s.econ.calc.events, x -> (x.code in (2607, 2608) ? 0 : Int(x.code),), x -> x.date, x -> x.params, (x, d) -> EconEvent(x.code, Int32(d), x.seq, x.params, x.done);
             fresh = (x, k) -> EconEvent(x.code, x.date, Int32(k), copy(x.params), Int32(0)))
@@ -83,21 +84,21 @@ function _act_expand!(S, c::Control)
     und = findall(x -> S.date(x) <= 0, S.v)
     for q in 1:n
         y = expn_year(c, q); y == now && (here = true; continue)
-        for i in und; push!(S.v, S.put(S.fresh(S.v[i], length(S.v) + 1), y)); S.flags === nothing || push!(S.flags, false); end
+        for i in und; push!(S.v, S.put(S.fresh(S.v[i], length(S.v) + 1), run_dated(y))); S.flags === nothing || push!(S.flags, false); end
     end
-    for i in und; S.v[i] = S.put(S.v[i], here ? now : _ACT_NEVER); end
+    for i in und; S.v[i] = S.put(S.v[i], here ? run_dated(now) : _ACT_NEVER); end
     return
 end
 
 # The entry of activity `code` dated `from` that has these parameters (the most of the first ones) gets the date `to`.
 function _act_move!(s::StandState, stores, code::Int, prm, from::Int, to::Int; twice::Bool = false)
-    c = s.control; yr(d) = 0 < d < 1000 ? Int(expn_year(c, d)) : Int(d)
+    c = s.control; new = run_dated(to)
     for S in stores
         any(x -> code in S.code(x), S.v) || continue
         _act_expand!(S, c)
         best = 0; top = -1
         for (i, x) in enumerate(S.v)
-            (code in S.code(x) && yr(trunc(Int, S.date(x))) == from && !(S.flags !== nothing && S.flags[i])) || continue
+            (code in S.code(x) && expn_date(c, trunc(Int, S.date(x))) == from && !(S.flags !== nothing && S.flags[i])) || continue
             p = S.prm(x); n = 0
             while n < min(length(p), length(prm)) && isequal(Float32(p[n+1]), prm[n+1]); n += 1; end
             n > top && (best = i; top = n)
@@ -106,22 +107,22 @@ function _act_move!(s::StandState, stores, code::Int, prm, from::Int, to::Int; t
         if twice
             push!(S.v, S.fresh(S.v[best], length(S.v) + 1)); S.flags === nothing || push!(S.flags, false)
         elseif S.v === c.compute_defs                                         # taken in the order of the list: the one from a later cycle comes last
-            x = S.v[best]; S.v[best] = S.put(x, _ACT_NEVER); push!(S.v, S.put(x, to))
+            x = S.v[best]; S.v[best] = S.put(x, _ACT_NEVER); push!(S.v, S.put(x, new))
         else
-            S.v[best] = S.put(S.v[best], to)
+            S.v[best] = S.put(S.v[best], new)
         end
     end
     return
 end
 # The same for one whose PARMS are not evaluated yet
 function _act_move_parms!(s::StandState, args, from::Int, to::Int)
-    c = s.control; pa = c.ev_x.parms_acts; yr(d) = 0 < d < 1000 ? Int(expn_year(c, d)) : Int(d)
+    c = s.control; pa = c.ev_x.parms_acts
     if any(x -> x.args === args && x.idt <= 0, pa)
         S = (; v = pa, date = x -> x.idt, put = (x, d) -> merge(x, (idt = Int32(d),)), fresh = (x, k) -> x, flags = nothing)
         _act_expand!(S, c)
     end
-    i = findfirst(x -> x.args === args && yr(x.idt) == from, pa); i === nothing && return
-    pa[i] = merge(pa[i], (idt = Int32(to),))
+    i = findfirst(x -> x.args === args && expn_date(c, x.idt) == from, pa); i === nothing && return
+    pa[i] = merge(pa[i], (idt = run_dated(Int32(to)),))
     if pa[i].kw == "SIMFIRE" && (k = _simfire_slot(s.fire, pa[i].seq)) !== nothing
         x = s.fire.fire_schedule[k]; s.fire.fire_schedule[k] = (Float32(to), x[2:7]...)
     end

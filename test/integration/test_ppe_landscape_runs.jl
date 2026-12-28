@@ -17,9 +17,11 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # s1-s11 a part of a split stand finds its activities by the pointers of the part before it (src/engine/ppe_dates.jl): s1 THIN, COMPUTE and multiplier
     # cards; s2 groups with several activities and delays; s3 an empty first group; s4 PARMS, SETSITE, YARDLOSS, FERTILIZ, TOPKILL, cycle numbers; s5 NATURAL,
     # one of them done twice; s6 two splits and a later event that puts the pointers right; s7 an event in the second phase; s8 a split in the last cycle;
-    # s9 an event of the next cycle puts the pointers right before that cycle's activities are done; s10 two values of a COMPUTE variable; s11 undated cards
+    # s9 an event of the next cycle puts the pointers right before that cycle's activities are done; s10 two values of a COMPUTE variable; s11 undated cards;
+    # s12-s14 dates that are no cycle numbers (41, 60, 100), and runs that start in year 10, where a date up to 40 may be either; s15 from year 1 in steps of 2
     # t2 WSBWALL; t3 OPEN, ADDFILE
-    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t2", "t3")
+    # t4, t5 CRNMULT: crown.f's multiplier, limits and flag are the same storage for all stands, which take turns (t5 with a policy)
+    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "t2", "t3", "t4", "t5")
         a, b = ppe_land_pair(c)
         @test length(a) == length(b)
         @test ppe_land_diff(a, b) == []
@@ -54,6 +56,10 @@ end
     f(l) = occursin(r"^\d{4} +\d+ +\d+ +\d+ +\d+ +\d+ ", l) ? l[1:13] * l[36:end] : replace(l, r"\d\d-\d\d-\d{4} \d\d:\d\d:\d\d" => "#", r"11/20/13  |20\d{6}  " => "#", r"11/20/13$|20\d{6}$" => "#")
     x, y = (f.(rstrip.(readlines(p))) for p in (joinpath(PPE_LAND.fix, "c1.f13"), joinpath(PPE_LAND.dir["c1"], "f13")))
     @test length(x) == 440 && count(startswith("-999"), x) == 12 && [(i, p, q) for (i, (p, q)) in enumerate(zip(x, y)) if p != q] == [] && length(x) == length(y)
+    # c2: the same on unit 17, the regeneration report, with OUTPUT 1: ESOUT copies it into the main report at the end of the run
+    g(l) = replace(f(l), r"^(ROW \d{4} +\d+ +\d+) +\d+ +\d+ +\d+( .* STAND\d)" => s"\1\2")
+    x, y = map(v -> g.(v), ppe_land_pair("c2"))
+    @test length(x) == length(y) && count(startswith("-999"), x) == 12 && [(i, p, q) for (i, (p, q)) in enumerate(zip(x, y)) if p != q] == []
 end
 
 @testset "PPE: FVS's own example ECPP.KEY" begin

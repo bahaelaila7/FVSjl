@@ -1,0 +1,1896 @@
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ STARTYR    MASTER STARTING YEAR= 1990
+
+ MSTRINT    ALL MASTER CYCLES;  PERIOD LENGTH= 10
+
+ MSTRCYCS   NUMBER OF MASTER CYCLES=  4
+
+ MSPOLICY   DEFINE MULTISTAND TREATMENT POLICY 1.   REPORTS WILL BE GENERATED FOR THIS POLICY.
+
+           MSPLABEL= ALL
+           TARGET= 150
+           PRIORITY= BBA
+           CREDIT= BBA-ABA
+
+END
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+STDIDENT
+           STAND ID= STAND1                                                case
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+ESTAB      REGENERATION ESTABLISHMENT OPTIONS:
+
+OUTPUT     OUTPUT OPTION= 1 (0=NO OUTPUT, 1=NORMAL OUTPUT).
+
+END        END OF ESTABLISHMENT KEYWORDS
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=    11; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+CHEAPO     DATA SET REFERENCE NUMBER= 17
+
+CALBSTAT   CALIBRATION STATISTICS WILL BE WRITTEN TO FILE REFERENCED BY NUMBER 17
+           MINIMUM NUMBER OF DIA. GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE LARGE TREE DIAMETER INCREMENT MODEL FOR LOCAL CONDITIONS=     5.
+           MINIMUM NUMBER OF HEIGHT GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE SMALL TREE HEIGHT INCREMENT MODEL FOR LOCAL CONDITIONS=      5
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           SELECTED EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
+                            NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=    11; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      SF      RC      GF      LP      ES      AF      PP
+SDI MAX     627.    630.    745.    745.    745.    745.    656.    745.    681.    627.
+
+SPECIES      WH      MH      PY      WB      NF      WF      LL      YC      WJ      BM
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      VN      RA      PB      GC      DG      AS      CW      WO      PL      WI
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      OS      OH
+SDI MAX     745.    745.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    616BEHW202 616BEHW202   SF    I12FW2W017 I12FW2W017
+  RC    616BEHW242 616BEHW242   GF    616BEHW017 616BEHW017   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    616BEHW122 616BEHW122   WH    I11FW2W260 I11FW2W260   MH    616BEHW264 616BEHW264
+  PY    616BEHW231 616BEHW231   WB    616BEHW101 616BEHW101   NF    I13FW2W017 I13FW2W017   WF    616BEHW015 616BEHW015
+  LL    616BEHW072 616BEHW072   YC    616BEHW042 616BEHW042   WJ    616BEHW064 616BEHW064   BM    616BEHW312 616BEHW312
+  VN    616BEHW000 616BEHW000   RA    616BEHW351 616BEHW351   PB    616BEHW375 616BEHW375   GC    616BEHW431 616BEHW431
+  DG    616BEHW492 616BEHW492   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747   WO    616BEHW815 616BEHW815
+  PL    616BEHW000 616BEHW000   WI    616BEHW920 616BEHW920   OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=  110.;  WL=  103.;  DF=  103.;  SF=  103.;  RC=  150.;  GF=  103.;  LP=  150.;  ES=  148.; AF=  148.
+            PP=  148.;  WH=  103.;  MH=   28.;  PY=   37.;  WB=  104.;  NF=  148.;  WF=  103.;  LL=  103.; YC=  148.
+            WJ=   34.;  BM=  111.;  VN=  111.;  RA=   43.;  PB=  223.;  GC=  104.;  DG=   89.;  AS=  111.; CW=  126.
+            WO=   98.;  PL=   74.;  WI=   74.;  OS=   28.;  OH=  111.
+           SITE SPECIES=GF CODE=    6
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  1 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND1                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   2000
+   3   2010
+   4   2020
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    WH    WL    GF    ES
+                                                ----  ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     1     5     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     0     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     1     3     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.00  1.27  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.00  0.95  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.00  0.45  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   0     0     0     0     0     0
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND1                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+REWIND     DATA SET REFERENCE NUMBER=  2
+
+STDIDENT
+           STAND ID= STAND2                                                case
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+ESTAB      REGENERATION ESTABLISHMENT OPTIONS:
+
+OUTPUT     OUTPUT OPTION= 1 (0=NO OUTPUT, 1=NORMAL OUTPUT).
+
+END        END OF ESTABLISHMENT KEYWORDS
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=     8; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+CHEAPO     DATA SET REFERENCE NUMBER= 17
+
+CALBSTAT   CALIBRATION STATISTICS WILL BE WRITTEN TO FILE REFERENCED BY NUMBER 17
+           MINIMUM NUMBER OF DIA. GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE LARGE TREE DIAMETER INCREMENT MODEL FOR LOCAL CONDITIONS=     5.
+           MINIMUM NUMBER OF HEIGHT GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE SMALL TREE HEIGHT INCREMENT MODEL FOR LOCAL CONDITIONS=      5
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           SELECTED EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=     8; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  0.273
+           STAND ATTRIBUTES ARE CALCULATED PER ACRE OF STOCKABLE AREA.  STAND STATISTICS
+           IN SUMMARY TABLE ARE MULTIPLIED BY 0.273 TO INCLUDE TOTAL STAND AREA.
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      SF      RC      GF      LP      ES      AF      PP
+SDI MAX     627.    630.    745.    745.    745.    745.    656.    745.    681.    627.
+
+SPECIES      WH      MH      PY      WB      NF      WF      LL      YC      WJ      BM
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      VN      RA      PB      GC      DG      AS      CW      WO      PL      WI
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      OS      OH
+SDI MAX     745.    745.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    616BEHW202 616BEHW202   SF    I12FW2W017 I12FW2W017
+  RC    616BEHW242 616BEHW242   GF    616BEHW017 616BEHW017   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    616BEHW122 616BEHW122   WH    I11FW2W260 I11FW2W260   MH    616BEHW264 616BEHW264
+  PY    616BEHW231 616BEHW231   WB    616BEHW101 616BEHW101   NF    I13FW2W017 I13FW2W017   WF    616BEHW015 616BEHW015
+  LL    616BEHW072 616BEHW072   YC    616BEHW042 616BEHW042   WJ    616BEHW064 616BEHW064   BM    616BEHW312 616BEHW312
+  VN    616BEHW000 616BEHW000   RA    616BEHW351 616BEHW351   PB    616BEHW375 616BEHW375   GC    616BEHW431 616BEHW431
+  DG    616BEHW492 616BEHW492   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747   WO    616BEHW815 616BEHW815
+  PL    616BEHW000 616BEHW000   WI    616BEHW920 616BEHW920   OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=  110.;  WL=  103.;  DF=  103.;  SF=  103.;  RC=  150.;  GF=  103.;  LP=  150.;  ES=  148.; AF=  148.
+            PP=  148.;  WH=  103.;  MH=   28.;  PY=   37.;  WB=  104.;  NF=  148.;  WF=  103.;  LL=  103.; YC=  148.
+            WJ=   34.;  BM=  111.;  VN=  111.;  RA=   43.;  PB=  223.;  GC=  104.;  DG=   89.;  AS=  111.; CW=  126.
+            WO=   98.;  PL=   74.;  WI=   74.;  OS=   28.;  OH=  111.
+           SITE SPECIES=GF CODE=    6
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  1 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND2                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   2000
+   3   2010
+   4   2020
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    WH    WL    GF    ES
+                                                ----  ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     1     5     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     0     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     1     3     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.00  1.33  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.00  0.92  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.00  0.50  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   0     0     0     0     0     0
+
+***************
+***************
+WARNING: INITIAL STAND STOCKING OF   1965.5 TREES/ACRE IS MORE THAN 5% ABOVE THE UPPER LIMIT OF   1745.1 TREES/ACRE.
+         UPPER LIMIT IS BASED ON A SDI MAXIMUM OF      706.6 AND AN UPPER BOUND OF  85.0 PERCENT OF MAXIMUM.
+         MAXIMUM SDI BEING RESET TO     796.2 FOR FURTHER PROCESSING.
+***************
+***************
+
+
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND2                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  69  5.1  1624  1102  5567     0     0     0     0  77  184 109  69  5.1       0    0     0     0.0 201 21
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+REWIND     DATA SET REFERENCE NUMBER=  2
+
+STDIDENT
+           STAND ID= STAND3                                                case
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+ESTAB      REGENERATION ESTABLISHMENT OPTIONS:
+
+OUTPUT     OUTPUT OPTION= 1 (0=NO OUTPUT, 1=NORMAL OUTPUT).
+
+END        END OF ESTABLISHMENT KEYWORDS
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=    14; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+CHEAPO     DATA SET REFERENCE NUMBER= 17
+
+CALBSTAT   CALIBRATION STATISTICS WILL BE WRITTEN TO FILE REFERENCED BY NUMBER 17
+           MINIMUM NUMBER OF DIA. GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE LARGE TREE DIAMETER INCREMENT MODEL FOR LOCAL CONDITIONS=     5.
+           MINIMUM NUMBER OF HEIGHT GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE SMALL TREE HEIGHT INCREMENT MODEL FOR LOCAL CONDITIONS=      5
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           SELECTED EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
+                            NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=    14; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      SF      RC      GF      LP      ES      AF      PP
+SDI MAX     627.    630.    745.    745.    745.    745.    656.    745.    681.    627.
+
+SPECIES      WH      MH      PY      WB      NF      WF      LL      YC      WJ      BM
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      VN      RA      PB      GC      DG      AS      CW      WO      PL      WI
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      OS      OH
+SDI MAX     745.    745.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    616BEHW202 616BEHW202   SF    I12FW2W017 I12FW2W017
+  RC    616BEHW242 616BEHW242   GF    616BEHW017 616BEHW017   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    616BEHW122 616BEHW122   WH    I11FW2W260 I11FW2W260   MH    616BEHW264 616BEHW264
+  PY    616BEHW231 616BEHW231   WB    616BEHW101 616BEHW101   NF    I13FW2W017 I13FW2W017   WF    616BEHW015 616BEHW015
+  LL    616BEHW072 616BEHW072   YC    616BEHW042 616BEHW042   WJ    616BEHW064 616BEHW064   BM    616BEHW312 616BEHW312
+  VN    616BEHW000 616BEHW000   RA    616BEHW351 616BEHW351   PB    616BEHW375 616BEHW375   GC    616BEHW431 616BEHW431
+  DG    616BEHW492 616BEHW492   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747   WO    616BEHW815 616BEHW815
+  PL    616BEHW000 616BEHW000   WI    616BEHW920 616BEHW920   OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=  110.;  WL=  103.;  DF=  103.;  SF=  103.;  RC=  150.;  GF=  103.;  LP=  150.;  ES=  148.; AF=  148.
+            PP=  148.;  WH=  103.;  MH=   28.;  PY=   37.;  WB=  104.;  NF=  148.;  WF=  103.;  LL=  103.; YC=  148.
+            WJ=   34.;  BM=  111.;  VN=  111.;  RA=   43.;  PB=  223.;  GC=  104.;  DG=   89.;  AS=  111.; CW=  126.
+            WO=   98.;  PL=   74.;  WI=   74.;  OS=   28.;  OH=  111.
+           SITE SPECIES=GF CODE=    6
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  1 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND3                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   2000
+   3   2010
+   4   2020
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    WH    WL    GF    ES
+                                                ----  ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     1     5     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     0     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     1     3     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.00  1.27  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.00  0.95  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.00  0.45  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   0     0     0     0     0     0
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND3                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+REWIND     DATA SET REFERENCE NUMBER=  2
+
+STDIDENT
+           STAND ID= STAND4                                                case
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+ESTAB      REGENERATION ESTABLISHMENT OPTIONS:
+
+OUTPUT     OUTPUT OPTION= 1 (0=NO OUTPUT, 1=NORMAL OUTPUT).
+
+END        END OF ESTABLISHMENT KEYWORDS
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=     6; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+CHEAPO     DATA SET REFERENCE NUMBER= 17
+
+CALBSTAT   CALIBRATION STATISTICS WILL BE WRITTEN TO FILE REFERENCED BY NUMBER 17
+           MINIMUM NUMBER OF DIA. GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE LARGE TREE DIAMETER INCREMENT MODEL FOR LOCAL CONDITIONS=     5.
+           MINIMUM NUMBER OF HEIGHT GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE SMALL TREE HEIGHT INCREMENT MODEL FOR LOCAL CONDITIONS=      5
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           SELECTED EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=     6; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  0.455
+           STAND ATTRIBUTES ARE CALCULATED PER ACRE OF STOCKABLE AREA.  STAND STATISTICS
+           IN SUMMARY TABLE ARE MULTIPLIED BY 0.455 TO INCLUDE TOTAL STAND AREA.
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      SF      RC      GF      LP      ES      AF      PP
+SDI MAX     627.    630.    745.    745.    745.    745.    656.    745.    681.    627.
+
+SPECIES      WH      MH      PY      WB      NF      WF      LL      YC      WJ      BM
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      VN      RA      PB      GC      DG      AS      CW      WO      PL      WI
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      OS      OH
+SDI MAX     745.    745.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    616BEHW202 616BEHW202   SF    I12FW2W017 I12FW2W017
+  RC    616BEHW242 616BEHW242   GF    616BEHW017 616BEHW017   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    616BEHW122 616BEHW122   WH    I11FW2W260 I11FW2W260   MH    616BEHW264 616BEHW264
+  PY    616BEHW231 616BEHW231   WB    616BEHW101 616BEHW101   NF    I13FW2W017 I13FW2W017   WF    616BEHW015 616BEHW015
+  LL    616BEHW072 616BEHW072   YC    616BEHW042 616BEHW042   WJ    616BEHW064 616BEHW064   BM    616BEHW312 616BEHW312
+  VN    616BEHW000 616BEHW000   RA    616BEHW351 616BEHW351   PB    616BEHW375 616BEHW375   GC    616BEHW431 616BEHW431
+  DG    616BEHW492 616BEHW492   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747   WO    616BEHW815 616BEHW815
+  PL    616BEHW000 616BEHW000   WI    616BEHW920 616BEHW920   OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=  110.;  WL=  103.;  DF=  103.;  SF=  103.;  RC=  150.;  GF=  103.;  LP=  150.;  ES=  148.; AF=  148.
+            PP=  148.;  WH=  103.;  MH=   28.;  PY=   37.;  WB=  104.;  NF=  148.;  WF=  103.;  LL=  103.; YC=  148.
+            WJ=   34.;  BM=  111.;  VN=  111.;  RA=   43.;  PB=  223.;  GC=  104.;  DG=   89.;  AS=  111.; CW=  126.
+            WO=   98.;  PL=   74.;  WI=   74.;  OS=   28.;  OH=  111.
+           SITE SPECIES=GF CODE=    6
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  1 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND4                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   2000
+   3   2010
+   4   2020
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    WH    WL    GF    ES
+                                                ----  ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     1     5     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     0     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     1     3     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.00  1.30  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.00  0.94  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.00  0.47  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   0     0     0     0     0     0
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND4                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  66  5.1  1624  1102  5567     0     0     0     0  77  184 109  66  5.1       0    0     0     0.0 201 22
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ ADDSTAND   ADD ONE STAND TO THE DATA BASE.
+
+REWIND     DATA SET REFERENCE NUMBER=  2
+
+STDIDENT
+           STAND ID= STAND5                                                case
+
+NOAUTOES   TALLIES AND INGROWTH WILL NOT BE ADDED AUTOMATICALLY.
+           NO SPROUTING WILL BE SIMULATED.
+
+ESTAB      REGENERATION ESTABLISHMENT OPTIONS:
+
+OUTPUT     OUTPUT OPTION= 1 (0=NO OUTPUT, 1=NORMAL OUTPUT).
+
+END        END OF ESTABLISHMENT KEYWORDS
+
+NOTRIPLE
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     0; NON-STOCKABLE PLOTS=    20; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+           SEE "OPTIONS SELECTED BY DEFAULT" FOR FINAL DESIGN VALUES.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CWS222
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0; REFERENCE CODE=
+
+INVYEAR    INVENTORY YEAR= 1990
+
+CHEAPO     DATA SET REFERENCE NUMBER= 17
+
+CALBSTAT   CALIBRATION STATISTICS WILL BE WRITTEN TO FILE REFERENCED BY NUMBER 17
+           MINIMUM NUMBER OF DIA. GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE LARGE TREE DIAMETER INCREMENT MODEL FOR LOCAL CONDITIONS=     5.
+           MINIMUM NUMBER OF HEIGHT GROWTH OBSERVATIONS PER SPECIES TO CALIBRATE
+           THE SMALL TREE HEIGHT INCREMENT MODEL FOR LOCAL CONDITIONS=      5
+
+NUMCYCLE   NUMBER OF CYCLES=  4
+
+SPLABEL    STAND POLICY LABEL SET:
+           ALL
+
+IF         MINIMUM DELAY TIME BETWEEN RESPONSES TO THE EVENT =     1
+
+           SELECTED EQ 1
+
+THEN       ACTIVITIES WHICH FOLLOW WILL NOT BE SCHEDULED UNTIL THE EVENT HAPPENS (WHEN THE LOGICAL EXPRESSION IS TRUE).
+
+THINBBA    DATE/CYCLE=    1; RESIDUAL=   60.00; PROPORTION OF SELECTED TREES REMOVED= 1.000
+           DBH OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 INCHES, AND
+           HEIGHT OF REMOVED TREES WILL RANGE FROM   0.0 TO 999.0 FEET.
+
+ENDIF      ACTIVITIES WHICH FOLLOW WILL BE SCHEDULED.
+
+TREEFMT
+          (T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,
+          T52,I2,T66,5I1,T54,7I1,T75,F3.0)
+
+TREEDATA   DATA SET REFERENCE NUMBER=  2
+
+ECHOSUM    SUMMARY OUTPUT WILL BE WRITTEN TO FILE REFERENCED BY NUMBER  4
+
+PROCESS    PROCESS THE STAND.
+
+********   FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.
+                            PLOT COUNT=  11; NONSTOCKABLE COUNT=   1
+
+********   FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS.
+                            NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=    11; NON-STOCKABLE PLOTS=    20; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     606; HABITAT TYPE=129; AGE=   60; ASPECT AZIMUTH IN DEGREES= 315.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 34.0;  REFERENCE CODE=
+
+SPECIES      WP      WL      DF      SF      RC      GF      LP      ES      AF      PP
+SDI MAX     627.    630.    745.    745.    745.    745.    656.    745.    681.    627.
+
+SPECIES      WH      MH      PY      WB      NF      WF      LL      YC      WJ      BM
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      VN      RA      PB      GC      DG      AS      CW      WO      PL      WI
+SDI MAX     745.    745.    745.    745.    745.    745.    745.    745.    745.    745.
+
+SPECIES      OS      OH
+SDI MAX     745.    745.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT SPECIES CUBIC FOOT BOARD FOOT
+------- ---------- ---------- ------- ---------- ---------- ------- ---------- ---------- ------- ---------- ----------
+  WP    616BEHW119 616BEHW119   WL    616BEHW073 616BEHW073   DF    616BEHW202 616BEHW202   SF    I12FW2W017 I12FW2W017
+  RC    616BEHW242 616BEHW242   GF    616BEHW017 616BEHW017   LP    616BEHW108 616BEHW108   ES    616BEHW093 616BEHW093
+  AF    616BEHW019 616BEHW019   PP    616BEHW122 616BEHW122   WH    I11FW2W260 I11FW2W260   MH    616BEHW264 616BEHW264
+  PY    616BEHW231 616BEHW231   WB    616BEHW101 616BEHW101   NF    I13FW2W017 I13FW2W017   WF    616BEHW015 616BEHW015
+  LL    616BEHW072 616BEHW072   YC    616BEHW042 616BEHW042   WJ    616BEHW064 616BEHW064   BM    616BEHW312 616BEHW312
+  VN    616BEHW000 616BEHW000   RA    616BEHW351 616BEHW351   PB    616BEHW375 616BEHW375   GC    616BEHW431 616BEHW431
+  DG    616BEHW492 616BEHW492   AS    616BEHW746 616BEHW746   CW    616BEHW747 616BEHW747   WO    616BEHW815 616BEHW815
+  PL    616BEHW000 616BEHW000   WI    616BEHW920 616BEHW920   OS    616BEHW298 616BEHW298   OH    616BEHW998 616BEHW998
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=  110.;  WL=  103.;  DF=  103.;  SF=  103.;  RC=  150.;  GF=  103.;  LP=  150.;  ES=  148.; AF=  148.
+            PP=  148.;  WH=  103.;  MH=   28.;  PY=   37.;  WB=  104.;  NF=  148.;  WF=  103.;  LL=  103.; YC=  148.
+            WJ=   34.;  BM=  111.;  VN=  111.;  RA=   43.;  PB=  223.;  GC=  104.;  DG=   89.;  AS=  111.; CW=  126.
+            WO=   98.;  PL=   74.;  WI=   74.;  OS=   28.;  OH=  111.
+           SITE SPECIES=GF CODE=    6
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=     105;   2=     101;   3=     102;   4=     103;   5=     104;   6=     106;   7=     107;   8=     108;   9=     109
+ 10=     110;  11=     111
+
+********   WARNING:  1 ACTIVITY GROUP(S) HAD NO LABEL AND WERE ASSIGNED THE STAND POLICY LABEL SET.
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+                                                     ACTIVITY SCHEDULE
+
+STAND ID= STAND5                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  PARAMETERS:
+-----  ----  ---------  --------  ----  ------------------------------------------------------------------------------------------
+
+   1   1990
+   2   2000
+   3   2010
+   4   2020
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+CALIBRATION STATISTICS:
+
+
+                                                 LP    DF    WH    WL    GF    ES
+                                                ----  ----  ----  ----  ----  ----
+
+NUMBER OF RECORDS PER SPECIES                      5     8     1     5     6     4
+
+NUMBER OF RECORDS CODED AS RECENT MORTALITY        1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH MISSING HEIGHTS             1     0     0     0     0     0
+
+NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS         0     1     0     1     0     0
+
+NUMBER OF RECORDS WITH MISSING CROWN RATIOS        0     0     0     0     0     0
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE DIAMETER INCREMENT MODEL                       3     4     1     3     5     2
+
+RATIO OF STANDARD ERRORS
+(INPUT DBH GROWTH DATA : MODEL)                 1.00  1.00  1.00  1.00  1.27  1.00
+
+WEIGHT GIVEN TO THE INPUT GROWTH DATA WHEN
+DBH GROWTH MODEL SCALE FACTORS WERE COMPUTED    0.00  0.00  0.00  0.00  0.95  0.00
+
+INITIAL SCALE FACTORS FOR THE
+DBH INCREMENT MODEL                             1.00  1.00  1.00  1.00  0.45  1.00
+
+NUMBER OF RECORDS AVAILABLE FOR SCALING
+THE SMALL TREE HEIGHT INCREMENT MODEL             0     3     0     0     0     1
+
+INITIAL SCALE FACTORS FOR THE SMALL TREE
+HEIGHT INCREMENT MODEL                          1.00  1.00  1.00  1.00  1.00  1.00
+
+NUMBER OF RECORDS WITH MISTLETOE                   0     0     0     0     0     0
+
+
+ SUMMARY UP TO MASTER STARTING YEAR:
+
+STAND ID: STAND5                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  63  5.1  1624  1102  5567     0     0     0     0  77  184 109  63  5.1       0    0     0     0.0 201 23
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ PROJECT    THERE ARE    5 STANDS TO PROJECT.
+
+
+ YEAR= 1990  MASTER CYCLE= 1  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
+ ------------------------------------------------------------  ------------------------------------------------------------
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ STAND3                          0.7739E+02 0.1739E+02   YES   STAND1                          0.7739E+02 0.1739E+02   YES
+ STAND5                          0.7739E+02 0.1739E+02   YES   STAND4                          0.7739E+02 0.5012E+02   YES
+ STAND2                          0.7739E+02 0.6103E+02 **YES
+
+ **YES=  78.2 PERCENT OF STAND STAND2                     WILL BE SELECTED.  THE REMAINING PORTION IS NOT SELECTED.
+
+ SELECTED RESOURCE= 0.1500000E+03  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.1500000E+03  PERCENT OF TARGET= 100.0
+
+
+ YEAR= 2000  MASTER CYCLE= 2  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
+ ------------------------------------------------------------  ------------------------------------------------------------
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ STAND2                          0.8552E+02 0.6916E+02   YES   STAND1                          0.7765E+02 0.1765E+02   YES
+ STAND3                          0.7765E+02 0.1765E+02   YES   STAND5                          0.7765E+02 0.1765E+02   YES
+ STAND4                          0.3347E+02 0.6196E+01   YES   STAND2                          0.2055E+02 0.4186E+01   YES
+
+ SELECTED RESOURCE= 0.1325057E+03  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.1325057E+03  PERCENT OF TARGET=  88.3
+
+
+ YEAR= 2010  MASTER CYCLE= 3  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
+ ------------------------------------------------------------  ------------------------------------------------------------
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ STAND3                          0.7470E+02 0.1470E+02   YES   STAND5                          0.7470E+02 0.1470E+02   YES
+ STAND1                          0.7470E+02 0.1470E+02   YES   STAND4                          0.3364E+02 0.6367E+01   YES
+ STAND2                          0.1999E+02 0.3627E+01   YES   STAND2                          0.1914E+02 0.2780E+01   YES
+
+ SELECTED RESOURCE= 0.5687041E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5687041E+02  PERCENT OF TARGET=  37.9
+
+
+ YEAR= 2020  MASTER CYCLE= 4  POLICY= 1  TARGETED RESOURCE=  0.1500000E+03  MSPLABEL= ALL
+ ------------------------------------------------------------  ------------------------------------------------------------
+ STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT  STDIDENT                   MGMT  PRIORITY    CREDIT   SELECT
+ -------------------------- ---- ---------- ---------- ------  -------------------------- ---- ---------- ---------- ------
+ STAND3                          0.7304E+02 0.1304E+02   YES   STAND5                          0.7304E+02 0.1304E+02   YES
+ STAND1                          0.7304E+02 0.1304E+02   YES   STAND4                          0.3415E+02 0.6879E+01   YES
+ STAND2                          0.2045E+02 0.4091E+01   YES   STAND2                          0.2033E+02 0.3970E+01   YES
+
+ SELECTED RESOURCE= 0.5407261E+02  NON-SELECTED RESOURCE SUPPLY= 0.0000000E+00  TOTAL= 0.5407261E+02  PERCENT OF TARGET=  36.0
+
+ ----------------------------------------------------------------------------------------------------------------------------------
+ CALBSTAT EC      12-28-2026 05:52:41 STAND1                     NONE 129  6 103  60 11/20/13
+ CAL: LD  6 GF    5  0.447  1.272  0.954
+ NO SH VALUES COMPUTED
+ CALBSTAT END
+ CALBSTAT EC      12-28-2026 05:52:41 STAND2                     NONE 129  6 103  60 11/20/13
+ CAL: LD  6 GF    5  0.501  1.326  0.921
+ NO SH VALUES COMPUTED
+ CALBSTAT END
+ CALBSTAT EC      12-28-2026 05:52:41 STAND3                     NONE 129  6 103  60 11/20/13
+ CAL: LD  6 GF    5  0.447  1.272  0.954
+ NO SH VALUES COMPUTED
+ CALBSTAT END
+ CALBSTAT EC      12-28-2026 05:52:41 STAND4                     NONE 129  6 103  60 11/20/13
+ CAL: LD  6 GF    5  0.470  1.296  0.941
+ NO SH VALUES COMPUTED
+ CALBSTAT END
+ CALBSTAT EC      12-28-2026 05:52:41 STAND5                     NONE 129  6 103  60 11/20/13
+ CAL: LD  6 GF    5  0.447  1.272  0.954
+ NO SH VALUES COMPUTED
+ CALBSTAT END
+1990   3   12   1047   1033    5002      413    364  1      60 1 STAND1            10000000 NONE
+1990   7   11    914    817    3932      504    364  1      60 1 STAND1            10000000 NONE
+1990   3   10   1765   1739    8155     1283    727  1      60 1 STAND1            10000000 NONE
+1990   6   10    945    864    4096      561    364  1      60 1 STAND1            10000000 NONE
+1990   3    9    862    860    4301      755    364  1      60 1 STAND1            10000000 NONE
+1990   7    9   1859   1528    7457     1462    727  1      60 1 STAND1            10000000 NONE
+1990   2    8   2253   2175   11590     2978   1091  1      60 1 STAND1            10000000 NONE
+1990   7    8    929    747    3876      923    364  1      60 1 STAND1            10000000 NONE
+1990   2    7   1255   1261    7264     1068    364  1      60 1 STAND1            10000000 NONE
+1990   6    6   1905      0       0     5057   1091  1      60 1 STAND1            10000000 NONE
+1990  11    6    489      0       0     1578    364  1      60 1 STAND1            10000000 NONE
+1990   6    5    540      0       0     2373    364  1      60 1 STAND1            10000000 NONE
+1990   8    5   1151      0       0     4649    727  1      60 1 STAND1            10000000 NONE
+1990   3    4    170      0       0     2727    238  1      60 1 STAND1            10000000 NONE
+1990   8    3    118      0       0     2727    152  1      60 1 STAND1            10000000 NONE
+1990   3    1     33      0       0     5455     75  1      60 1 STAND1            10000000 NONE
+1990   3    0      0      0       0     8182      0  1      60 1 STAND1            10000000 NONE
+1990   6    0      0      0       0     8182      0  1      60 1 STAND1            10000000 NONE
+1990   8    0      0      0       0     2727      0  1      60 1 STAND1            10000000 NONE
+1990   6    6    332      0       0      896    182  2      60 1 STAND1            10000000 NONE
+1990   6    5    540      0       0     2373    364  2      60 1 STAND1            10000000 NONE
+1990   8    5   1151      0       0     4649    727  2      60 1 STAND1            10000000 NONE
+1990   3    4    170      0       0     2727    238  2      60 1 STAND1            10000000 NONE
+1990   8    3    118      0       0     2727    152  2      60 1 STAND1            10000000 NONE
+1990   3    1     33      0       0     5455     75  2      60 1 STAND1            10000000 NONE
+1990   3    0      0      0       0     8182      0  2      60 1 STAND1            10000000 NONE
+1990   6    0      0      0       0     8182      0  2      60 1 STAND1            10000000 NONE
+1990   8    0      0      0       0     2727      0  2      60 1 STAND1            10000000 NONE
+1990   3   12   1047   1033    5002      413    364  1      60 1 STAND2            21000000 NONE
+1990   7   11    914    817    3932      504    364  1      60 1 STAND2            21000000 NONE
+1990   3   10   1765   1739    8155     1283    727  1      60 1 STAND2            21000000 NONE
+1990   6   10    945    864    4096      561    364  1      60 1 STAND2            21000000 NONE
+1990   3    9    862    860    4301      755    364  1      60 1 STAND2            21000000 NONE
+1990   7    9   1859   1528    7457     1462    727  1      60 1 STAND2            21000000 NONE
+1990   2    8   2253   2175   11590     2978   1091  1      60 1 STAND2            21000000 NONE
+1990   7    8    929    747    3876      923    364  1      60 1 STAND2            21000000 NONE
+1990   2    7   1255   1261    7264     1068    364  1      60 1 STAND2            21000000 NONE
+1990   6    6   1905      0       0     5057   1091  1      60 1 STAND2            21000000 NONE
+1990  11    6    489      0       0     1578    364  1      60 1 STAND2            21000000 NONE
+1990   6    5    540      0       0     2373    364  1      60 1 STAND2            21000000 NONE
+1990   8    5   1151      0       0     4649    727  1      60 1 STAND2            21000000 NONE
+1990   3    4    170      0       0     2727    238  1      60 1 STAND2            21000000 NONE
+1990   8    3    118      0       0     2727    152  1      60 1 STAND2            21000000 NONE
+1990   3    1     33      0       0     5455     75  1      60 1 STAND2            21000000 NONE
+1990   3    0      0      0       0     8182      0  1      60 1 STAND2            21000000 NONE
+1990   6    0      0      0       0     8182      0  1      60 1 STAND2            21000000 NONE
+1990   8    0      0      0       0     2727      0  1      60 1 STAND2            21000000 NONE
+1990   3   12   1047   1033    5002      413    364  1      60 1 STAND2            22000000 NONE
+1990   7   11    914    817    3932      504    364  1      60 1 STAND2            22000000 NONE
+1990   3   10   1765   1739    8155     1283    727  1      60 1 STAND2            22000000 NONE
+1990   6   10    945    864    4096      561    364  1      60 1 STAND2            22000000 NONE
+1990   3    9    862    860    4301      755    364  1      60 1 STAND2            22000000 NONE
+1990   7    9   1859   1528    7457     1462    727  1      60 1 STAND2            22000000 NONE
+1990   2    8   2253   2175   11590     2978   1091  1      60 1 STAND2            22000000 NONE
+1990   7    8    929    747    3876      923    364  1      60 1 STAND2            22000000 NONE
+1990   2    7   1255   1261    7264     1068    364  1      60 1 STAND2            22000000 NONE
+1990   6    6   1905      0       0     5057   1091  1      60 1 STAND2            22000000 NONE
+1990  11    6    489      0       0     1578    364  1      60 1 STAND2            22000000 NONE
+1990   6    5    540      0       0     2373    364  1      60 1 STAND2            22000000 NONE
+1990   8    5   1151      0       0     4649    727  1      60 1 STAND2            22000000 NONE
+1990   3    4    170      0       0     2727    238  1      60 1 STAND2            22000000 NONE
+1990   8    3    118      0       0     2727    152  1      60 1 STAND2            22000000 NONE
+1990   3    1     33      0       0     5455     75  1      60 1 STAND2            22000000 NONE
+1990   3    0      0      0       0     8182      0  1      60 1 STAND2            22000000 NONE
+1990   6    0      0      0       0     8182      0  1      60 1 STAND2            22000000 NONE
+1990   8    0      0      0       0     2727      0  1      60 1 STAND2            22000000 NONE
+1990   3   10    457    430    2033      333    182  2      60 1 STAND2            22000000 NONE
+1990   3    9    862    860    4301      755    364  2      60 1 STAND2            22000000 NONE
+1990   7    9   1859   1528    7457     1462    727  2      60 1 STAND2            22000000 NONE
+1990   2    8   2253   2175   11590     2978   1091  2      60 1 STAND2            22000000 NONE
+1990   7    8    929    747    3876      923    364  2      60 1 STAND2            22000000 NONE
+1990   2    7   1255   1261    7264     1068    364  2      60 1 STAND2            22000000 NONE
+1990   6    6   1905      0       0     5057   1091  2      60 1 STAND2            22000000 NONE
+1990  11    6    489      0       0     1578    364  2      60 1 STAND2            22000000 NONE
+1990   6    5    540      0       0     2373    364  2      60 1 STAND2            22000000 NONE
+1990   8    5   1151      0       0     4649    727  2      60 1 STAND2            22000000 NONE
+1990   3    4    170      0       0     2727    238  2      60 1 STAND2            22000000 NONE
+1990   8    3    118      0       0     2727    152  2      60 1 STAND2            22000000 NONE
+1990   3    1     33      0       0     5455     75  2      60 1 STAND2            22000000 NONE
+1990   3    0      0      0       0     8182      0  2      60 1 STAND2            22000000 NONE
+1990   6    0      0      0       0     8182      0  2      60 1 STAND2            22000000 NONE
+1990   8    0      0      0       0     2727      0  2      60 1 STAND2            22000000 NONE
+1990   3   12   1047   1033    5002      413    364  1      60 1 STAND3            30000000 NONE
+1990   7   11    914    817    3932      504    364  1      60 1 STAND3            30000000 NONE
+1990   3   10   1765   1739    8155     1283    727  1      60 1 STAND3            30000000 NONE
+1990   6   10    945    864    4096      561    364  1      60 1 STAND3            30000000 NONE
+1990   3    9    862    860    4301      755    364  1      60 1 STAND3            30000000 NONE
+1990   7    9   1859   1528    7457     1462    727  1      60 1 STAND3            30000000 NONE
+1990   2    8   2253   2175   11590     2978   1091  1      60 1 STAND3            30000000 NONE
+1990   7    8    929    747    3876      923    364  1      60 1 STAND3            30000000 NONE
+1990   2    7   1255   1261    7264     1068    364  1      60 1 STAND3            30000000 NONE
+1990   6    6   1905      0       0     5057   1091  1      60 1 STAND3            30000000 NONE
+1990  11    6    489      0       0     1578    364  1      60 1 STAND3            30000000 NONE
+1990   6    5    540      0       0     2373    364  1      60 1 STAND3            30000000 NONE
+1990   8    5   1151      0       0     4649    727  1      60 1 STAND3            30000000 NONE
+1990   3    4    170      0       0     2727    238  1      60 1 STAND3            30000000 NONE
+1990   8    3    118      0       0     2727    152  1      60 1 STAND3            30000000 NONE
+1990   3    1     33      0       0     5455     75  1      60 1 STAND3            30000000 NONE
+1990   3    0      0      0       0     8182      0  1      60 1 STAND3            30000000 NONE
+1990   6    0      0      0       0     8182      0  1      60 1 STAND3            30000000 NONE
+1990   8    0      0      0       0     2727      0  1      60 1 STAND3            30000000 NONE
+1990   6    6    332      0       0      896    182  2      60 1 STAND3            30000000 NONE
+1990   6    5    540      0       0     2373    364  2      60 1 STAND3            30000000 NONE
+1990   8    5   1151      0       0     4649    727  2      60 1 STAND3            30000000 NONE
+1990   3    4    170      0       0     2727    238  2      60 1 STAND3            30000000 NONE
+1990   8    3    118      0       0     2727    152  2      60 1 STAND3            30000000 NONE
+1990   3    1     33      0       0     5455     75  2      60 1 STAND3            30000000 NONE
+1990   3    0      0      0       0     8182      0  2      60 1 STAND3            30000000 NONE
+1990   6    0      0      0       0     8182      0  2      60 1 STAND3            30000000 NONE
+1990   8    0      0      0       0     2727      0  2      60 1 STAND3            30000000 NONE
+1990   3   12   1047   1033    5002      413    364  1      60 1 STAND4            40000000 NONE
+1990   7   11    914    817    3932      504    364  1      60 1 STAND4            40000000 NONE
+1990   3   10   1765   1739    8155     1283    727  1      60 1 STAND4            40000000 NONE
+1990   6   10    945    864    4096      561    364  1      60 1 STAND4            40000000 NONE
+1990   3    9    862    860    4301      755    364  1      60 1 STAND4            40000000 NONE
+1990   7    9   1859   1528    7457     1462    727  1      60 1 STAND4            40000000 NONE
+1990   2    8   2253   2175   11590     2978   1091  1      60 1 STAND4            40000000 NONE
+1990   7    8    929    747    3876      923    364  1      60 1 STAND4            40000000 NONE
+1990   2    7   1255   1261    7264     1068    364  1      60 1 STAND4            40000000 NONE
+1990   6    6   1905      0       0     5057   1091  1      60 1 STAND4            40000000 NONE
+1990  11    6    489      0       0     1578    364  1      60 1 STAND4            40000000 NONE
+1990   6    5    540      0       0     2373    364  1      60 1 STAND4            40000000 NONE
+1990   8    5   1151      0       0     4649    727  1      60 1 STAND4            40000000 NONE
+1990   3    4    170      0       0     2727    238  1      60 1 STAND4            40000000 NONE
+1990   8    3    118      0       0     2727    152  1      60 1 STAND4            40000000 NONE
+1990   3    1     33      0       0     5455     75  1      60 1 STAND4            40000000 NONE
+1990   3    0      0      0       0     8182      0  1      60 1 STAND4            40000000 NONE
+1990   6    0      0      0       0     8182      0  1      60 1 STAND4            40000000 NONE
+1990   8    0      0      0       0     2727      0  1      60 1 STAND4            40000000 NONE
+1990   3    9    431    430    2150      377    182  2      60 1 STAND4            40000000 NONE
+1990   2    8   2253   2175   11590     2978   1091  2      60 1 STAND4            40000000 NONE
+1990   7    8    929    747    3876      923    364  2      60 1 STAND4            40000000 NONE
+1990   2    7   1255   1261    7264     1068    364  2      60 1 STAND4            40000000 NONE
+1990   6    6   1905      0       0     5057   1091  2      60 1 STAND4            40000000 NONE
+1990  11    6    489      0       0     1578    364  2      60 1 STAND4            40000000 NONE
+1990   6    5    540      0       0     2373    364  2      60 1 STAND4            40000000 NONE
+1990   8    5   1151      0       0     4649    727  2      60 1 STAND4            40000000 NONE
+1990   3    4    170      0       0     2727    238  2      60 1 STAND4            40000000 NONE
+1990   8    3    118      0       0     2727    152  2      60 1 STAND4            40000000 NONE
+1990   3    1     33      0       0     5455     75  2      60 1 STAND4            40000000 NONE
+1990   3    0      0      0       0     8182      0  2      60 1 STAND4            40000000 NONE
+1990   6    0      0      0       0     8182      0  2      60 1 STAND4            40000000 NONE
+1990   8    0      0      0       0     2727      0  2      60 1 STAND4            40000000 NONE
+1990   3   12   1047   1033    5002      413    364  1      60 1 STAND5            50000000 NONE
+1990   7   11    914    817    3932      504    364  1      60 1 STAND5            50000000 NONE
+1990   3   10   1765   1739    8155     1283    727  1      60 1 STAND5            50000000 NONE
+1990   6   10    945    864    4096      561    364  1      60 1 STAND5            50000000 NONE
+1990   3    9    862    860    4301      755    364  1      60 1 STAND5            50000000 NONE
+1990   7    9   1859   1528    7457     1462    727  1      60 1 STAND5            50000000 NONE
+1990   2    8   2253   2175   11590     2978   1091  1      60 1 STAND5            50000000 NONE
+1990   7    8    929    747    3876      923    364  1      60 1 STAND5            50000000 NONE
+1990   2    7   1255   1261    7264     1068    364  1      60 1 STAND5            50000000 NONE
+1990   6    6   1905      0       0     5057   1091  1      60 1 STAND5            50000000 NONE
+1990  11    6    489      0       0     1578    364  1      60 1 STAND5            50000000 NONE
+1990   6    5    540      0       0     2373    364  1      60 1 STAND5            50000000 NONE
+1990   8    5   1151      0       0     4649    727  1      60 1 STAND5            50000000 NONE
+1990   3    4    170      0       0     2727    238  1      60 1 STAND5            50000000 NONE
+1990   8    3    118      0       0     2727    152  1      60 1 STAND5            50000000 NONE
+1990   3    1     33      0       0     5455     75  1      60 1 STAND5            50000000 NONE
+1990   3    0      0      0       0     8182      0  1      60 1 STAND5            50000000 NONE
+1990   6    0      0      0       0     8182      0  1      60 1 STAND5            50000000 NONE
+1990   8    0      0      0       0     2727      0  1      60 1 STAND5            50000000 NONE
+1990   6    6    332      0       0      896    182  2      60 1 STAND5            50000000 NONE
+1990   6    5    540      0       0     2373    364  2      60 1 STAND5            50000000 NONE
+1990   8    5   1151      0       0     4649    727  2      60 1 STAND5            50000000 NONE
+1990   3    4    170      0       0     2727    238  2      60 1 STAND5            50000000 NONE
+1990   8    3    118      0       0     2727    152  2      60 1 STAND5            50000000 NONE
+1990   3    1     33      0       0     5455     75  2      60 1 STAND5            50000000 NONE
+1990   3    0      0      0       0     8182      0  2      60 1 STAND5            50000000 NONE
+1990   6    0      0      0       0     8182      0  2      60 1 STAND5            50000000 NONE
+1990   8    0      0      0       0     2727      0  2      60 1 STAND5            50000000 NONE
+2000   3   13   1451   1438    7397      413    417  1      70 1 STAND1            10000000 NONE
+2000   6   12   1316   1228    5942      561    447  1      70 1 STAND1            10000000 NONE
+2000   7   12   1181   1038    4585      504    418  1      70 1 STAND1            10000000 NONE
+2000   3   11   4437   4303   20876     2027   1399  1      70 1 STAND1            10000000 NONE
+2000   7   10   2450   2258   11291     1448    843  1      70 1 STAND1            10000000 NONE
+2000   2    9   3248   3196   16502     2902   1317  1      70 1 STAND1            10000000 NONE
+2000   7    9   1266   1071    5716      907    437  1      70 1 STAND1            10000000 NONE
+2000  11    9   1617   1309    5699     1540    746  1      70 1 STAND1            10000000 NONE
+2000   2    8   1722   1695    8992     1034    429  1      70 1 STAND1            10000000 NONE
+2000   6    8   1914   1646    8332     2377    868  1      70 1 STAND1            10000000 NONE
+2000   6    6   1078      0       0     1697    444  1      70 1 STAND1            10000000 NONE
+2000   2    9     79     85     439       55     25  2      70 1 STAND1            10000000 NONE
+2000   2    8   1722   1695    8992     1034    429  2      70 1 STAND1            10000000 NONE
+2000   6    8   1914   1646    8332     2377    868  2      70 1 STAND1            10000000 NONE
+2000   6    6   1078      0       0     1697    444  2      70 1 STAND1            10000000 NONE
+2000   3   13   1437   1428    7368      412    414  1      70 1 STAND2            21000000 NONE
+2000   6   13   1631   1575    8015      557    555  1      70 1 STAND2            21000000 NONE
+2000   7   12   1163    956    4355      501    413  1      70 1 STAND2            21000000 NONE
+2000   3   11   4353   4246   20486     1944   1376  1      70 1 STAND2            21000000 NONE
+2000   7   10   2172   1993   10067     1333    758  1      70 1 STAND2            21000000 NONE
+2000   2    9    120      0       0      766    343  1      70 1 STAND2            21000000 NONE
+2000   7    9   1003    866    4486      787    351  1      70 1 STAND2            21000000 NONE
+2000   2    8   3587   3580   18930     2343    989  1      70 1 STAND2            21000000 NONE
+2000   6    8    990    849    3988     1286    491  1      70 1 STAND2            21000000 NONE
+2000   6    7   1919   1497    8333     2824    805  1      70 1 STAND2            21000000 NONE
+2000  11    7    801    638    3377     1251    392  1      70 1 STAND2            21000000 NONE
+2000   6    6    885      0       0     1807    466  1      70 1 STAND2            21000000 NONE
+2000   8    6    844      0       0     1540    409  1      70 1 STAND2            21000000 NONE
+2000   8    5    623      0       0     1989    338  1      70 1 STAND2            21000000 NONE
+2000   3    4    203      0       0     1928    225  1      70 1 STAND2            21000000 NONE
+2000   8    4    188      0       0     1965    174  1      70 1 STAND2            21000000 NONE
+2000   3    1     24      0       0     3753     55  1      70 1 STAND2            21000000 NONE
+2000   3    0      0      0       0     5611      0  1      70 1 STAND2            21000000 NONE
+2000   6    0      0      0       0     5816      0  1      70 1 STAND2            21000000 NONE
+2000   8    0      0      0       0     1939      0  1      70 1 STAND2            21000000 NONE
+2000   3   11   3641   3547   16876     1597   1121  2      70 1 STAND2            21000000 NONE
+2000   7   10   2172   1993   10067     1333    758  2      70 1 STAND2            21000000 NONE
+2000   2    9    120      0       0      766    343  2      70 1 STAND2            21000000 NONE
+2000   7    9   1003    866    4486      787    351  2      70 1 STAND2            21000000 NONE
+2000   2    8   3587   3580   18930     2343    989  2      70 1 STAND2            21000000 NONE
+2000   6    8    990    849    3988     1286    491  2      70 1 STAND2            21000000 NONE
+2000   6    7   1919   1497    8333     2824    805  2      70 1 STAND2            21000000 NONE
+2000  11    7    801    638    3377     1251    392  2      70 1 STAND2            21000000 NONE
+2000   6    6    885      0       0     1807    466  2      70 1 STAND2            21000000 NONE
+2000   8    6    844      0       0     1540    409  2      70 1 STAND2            21000000 NONE
+2000   8    5    623      0       0     1989    338  2      70 1 STAND2            21000000 NONE
+2000   3    4    203      0       0     1928    225  2      70 1 STAND2            21000000 NONE
+2000   8    4    188      0       0     1965    174  2      70 1 STAND2            21000000 NONE
+2000   3    1     24      0       0     3753     55  2      70 1 STAND2            21000000 NONE
+2000   3    0      0      0       0     5611      0  2      70 1 STAND2            21000000 NONE
+2000   6    0      0      0       0     5816      0  2      70 1 STAND2            21000000 NONE
+2000   8    0      0      0       0     1939      0  2      70 1 STAND2            21000000 NONE
+2000   3   14   1637   1682    8636      413    471  1      70 1 STAND2            22000000 NONE
+2000   6   12   1384   1299    6219      555    470  1      70 1 STAND2            22000000 NONE
+2000   7   12   1216   1101    5307      501    432  1      70 1 STAND2            22000000 NONE
+2000   3   11   2040   2031   10154      927    681  1      70 1 STAND2            22000000 NONE
+2000   3   11   1307   1291    6355      586    419  2      70 1 STAND2            22000000 NONE
+2000   3   13   1451   1438    7397      413    417  1      70 1 STAND3            30000000 NONE
+2000   6   12   1316   1228    5942      561    447  1      70 1 STAND3            30000000 NONE
+2000   7   12   1181   1038    4585      504    418  1      70 1 STAND3            30000000 NONE
+2000   3   11   4437   4303   20876     2027   1399  1      70 1 STAND3            30000000 NONE
+2000   7   10   2450   2258   11291     1448    843  1      70 1 STAND3            30000000 NONE
+2000   2    9   3248   3196   16502     2902   1317  1      70 1 STAND3            30000000 NONE
+2000   7    9   1266   1071    5716      907    437  1      70 1 STAND3            30000000 NONE
+2000  11    9   1617   1309    5699     1540    746  1      70 1 STAND3            30000000 NONE
+2000   2    8   1722   1695    8992     1034    429  1      70 1 STAND3            30000000 NONE
+2000   6    8   1914   1646    8332     2377    868  1      70 1 STAND3            30000000 NONE
+2000   6    6   1078      0       0     1697    444  1      70 1 STAND3            30000000 NONE
+2000   2    9     79     85     439       55     25  2      70 1 STAND3            30000000 NONE
+2000   2    8   1722   1695    8992     1034    429  2      70 1 STAND3            30000000 NONE
+2000   6    8   1914   1646    8332     2377    868  2      70 1 STAND3            30000000 NONE
+2000   6    6   1078      0       0     1697    444  2      70 1 STAND3            30000000 NONE
+2000   3   13   1504   1459    7397      413    433  1      70 1 STAND4            40000000 NONE
+2000   3   12   1440   1433    7343      612    515  1      70 1 STAND4            40000000 NONE
+2000   6   12   1487   1392    6543      559    505  1      70 1 STAND4            40000000 NONE
+2000   7   12   1169    961    4377      503    414  1      70 1 STAND4            40000000 NONE
+2000   3   11   1519   1472    6995      660    442  1      70 1 STAND4            40000000 NONE
+2000   3   10    677    664    3211      369    233  1      70 1 STAND4            40000000 NONE
+2000   7   10   2324   2193   11109     1424    804  1      70 1 STAND4            40000000 NONE
+2000   7   10   1792   1697    8614     1104    620  2      70 1 STAND4            40000000 NONE
+2000   3   13   1451   1438    7397      413    417  1      70 1 STAND5            50000000 NONE
+2000   6   12   1316   1228    5942      561    447  1      70 1 STAND5            50000000 NONE
+2000   7   12   1181   1038    4585      504    418  1      70 1 STAND5            50000000 NONE
+2000   3   11   4437   4303   20876     2027   1399  1      70 1 STAND5            50000000 NONE
+2000   7   10   2450   2258   11291     1448    843  1      70 1 STAND5            50000000 NONE
+2000   2    9   3248   3196   16502     2902   1317  1      70 1 STAND5            50000000 NONE
+2000   7    9   1266   1071    5716      907    437  1      70 1 STAND5            50000000 NONE
+2000  11    9   1617   1309    5699     1540    746  1      70 1 STAND5            50000000 NONE
+2000   2    8   1722   1695    8992     1034    429  1      70 1 STAND5            50000000 NONE
+2000   6    8   1914   1646    8332     2377    868  1      70 1 STAND5            50000000 NONE
+2000   6    6   1078      0       0     1697    444  1      70 1 STAND5            50000000 NONE
+2000   2    9     79     85     439       55     25  2      70 1 STAND5            50000000 NONE
+2000   2    8   1722   1695    8992     1034    429  2      70 1 STAND5            50000000 NONE
+2000   6    8   1914   1646    8332     2377    868  2      70 1 STAND5            50000000 NONE
+2000   6    6   1078      0       0     1697    444  2      70 1 STAND5            50000000 NONE
+2010   3   14   2029   1995   10494      413    505  1      80 1 STAND1            10000000 NONE
+2010   6   14   2154   2066   10751      560    634  1      80 1 STAND1            10000000 NONE
+2010   3   13   4554   4580   24154     1359   1335  1      80 1 STAND1            10000000 NONE
+2010   7   13   1517   1355    6346      504    487  1      80 1 STAND1            10000000 NONE
+2010   3   12   2105   2035   10373      661    529  1      80 1 STAND1            10000000 NONE
+2010   7   11   1315   1084    5346      722    479  1      80 1 STAND1            10000000 NONE
+2010  11   11   3062   2499   11579     1524   1028  1      80 1 STAND1            10000000 NONE
+2010   2   10   1688   1721    8950      925    505  1      80 1 STAND1            10000000 NONE
+2010   7   10   3184   2860   13882     1596    990  1      80 1 STAND1            10000000 NONE
+2010   2    9   2402   2110   10689     1837    978  1      80 1 STAND1            10000000 NONE
+2010   2   10   1646   1678    8728      902    492  2      80 1 STAND1            10000000 NONE
+2010   2    9   2402   2110   10689     1837    978  2      80 1 STAND1            10000000 NONE
+2010   3   15   2041   1995   10450      411    509  1      80 1 STAND2            21000000 NONE
+2010   3   14   1054   1060    5637      336    364  1      80 1 STAND2            21000000 NONE
+2010   6   14   2267   2220   11682      554    668  1      80 1 STAND2            21000000 NONE
+2010   7   13   1415   1231    5816      485    458  1      80 1 STAND2            21000000 NONE
+2010   7   13   1120    974    4602      383    363  2      80 1 STAND2            21000000 NONE
+2010   3   15   2230   2218   11852      413    556  1      80 1 STAND2            22000000 NONE
+2010   3   13    898    915    4854      329    310  1      80 1 STAND2            22000000 NONE
+2010   6   13   1909   1814    9208      545    562  1      80 1 STAND2            22000000 NONE
+2010   7   13   1509   1333    6223      494    487  1      80 1 STAND2            22000000 NONE
+2010   3   13    806    821    4355      295    278  2      80 1 STAND2            22000000 NONE
+2010   3   14   2029   1995   10494      413    505  1      80 1 STAND3            30000000 NONE
+2010   6   14   2154   2066   10751      560    634  1      80 1 STAND3            30000000 NONE
+2010   3   13   4554   4580   24154     1359   1335  1      80 1 STAND3            30000000 NONE
+2010   7   13   1517   1355    6346      504    487  1      80 1 STAND3            30000000 NONE
+2010   3   12   2105   2035   10373      661    529  1      80 1 STAND3            30000000 NONE
+2010   7   11   1315   1084    5346      722    479  1      80 1 STAND3            30000000 NONE
+2010  11   11   3062   2499   11579     1524   1028  1      80 1 STAND3            30000000 NONE
+2010   2   10   1688   1721    8950      925    505  1      80 1 STAND3            30000000 NONE
+2010   7   10   3184   2860   13882     1596    990  1      80 1 STAND3            30000000 NONE
+2010   2    9   2402   2110   10689     1837    978  1      80 1 STAND3            30000000 NONE
+2010   2   10   1646   1678    8728      902    492  2      80 1 STAND3            30000000 NONE
+2010   2    9   2402   2110   10689     1837    978  2      80 1 STAND3            30000000 NONE
+2010   3   14   2029   1995   10494      413    505  1      80 1 STAND4            40000000 NONE
+2010   6   14   2220   2217   11781      558    654  1      80 1 STAND4            40000000 NONE
+2010   3   13   4247   4198   22198     1259   1236  1      80 1 STAND4            40000000 NONE
+2010   7   13   1474   1266    5936      495    474  1      80 1 STAND4            40000000 NONE
+2010   3   12   1104   1115    5683      362    288  1      80 1 STAND4            40000000 NONE
+2010   7   11    561    484    2406      308    206  1      80 1 STAND4            40000000 NONE
+2010   3   13    563    564    2984      149    142  2      80 1 STAND4            40000000 NONE
+2010   3   12   1104   1115    5683      362    288  2      80 1 STAND4            40000000 NONE
+2010   7   11    561    484    2406      308    206  2      80 1 STAND4            40000000 NONE
+2010   3   14   2029   1995   10494      413    505  1      80 1 STAND5            50000000 NONE
+2010   6   14   2154   2066   10751      560    634  1      80 1 STAND5            50000000 NONE
+2010   3   13   4554   4580   24154     1359   1335  1      80 1 STAND5            50000000 NONE
+2010   7   13   1517   1355    6346      504    487  1      80 1 STAND5            50000000 NONE
+2010   3   12   2105   2035   10373      661    529  1      80 1 STAND5            50000000 NONE
+2010   7   11   1315   1084    5346      722    479  1      80 1 STAND5            50000000 NONE
+2010  11   11   3062   2499   11579     1524   1028  1      80 1 STAND5            50000000 NONE
+2010   2   10   1688   1721    8950      925    505  1      80 1 STAND5            50000000 NONE
+2010   7   10   3184   2860   13882     1596    990  1      80 1 STAND5            50000000 NONE
+2010   2    9   2402   2110   10689     1837    978  1      80 1 STAND5            50000000 NONE
+2010   2   10   1646   1678    8728      902    492  2      80 1 STAND5            50000000 NONE
+2010   2    9   2402   2110   10689     1837    978  2      80 1 STAND5            50000000 NONE
+2020   3   16   2688   2643   14290      413    599  1      90 1 STAND1            10000000 NONE
+2020   6   16   3176   3028   15896      560    846  1      90 1 STAND1            10000000 NONE
+2020   3   15   2393   2380   12848      612    806  1      90 1 STAND1            10000000 NONE
+2020   3   14   3885   3819   20172      742    898  1      90 1 STAND1            10000000 NONE
+2020   3   13   2922   2811   14641      654    657  1      90 1 STAND1            10000000 NONE
+2020   7   13   1782   1639    7750      497    527  1      90 1 STAND1            10000000 NONE
+2020  11   12   4984   4339   21469     1501   1331  1      90 1 STAND1            10000000 NONE
+2020   7   11   4840   4213   21134     2235   1626  1      90 1 STAND1            10000000 NONE
+2020   2   10     47     49     247       22     14  1      90 1 STAND1            10000000 NONE
+2020   7   11   3838   3336   16790     1792   1291  2      90 1 STAND1            10000000 NONE
+2020   2   10     47     49     247       22     14  2      90 1 STAND1            10000000 NONE
+2030   6   18   4293   4230   22660      560   1064  1     100 1 STAND1            10000000 NONE
+2030   3   17   3471   3528   20444      412    710  1     100 1 STAND1            10000000 NONE
+2030   3   16   7905   7694   42027     1344   2011  1     100 1 STAND1            10000000 NONE
+2030   7   15   2160   2033   10384      485    596  1     100 1 STAND1            10000000 NONE
+2030   3   14   3593   3544   19006      642    739  1     100 1 STAND1            10000000 NONE
+2030  11   14   7033   6198   32088     1465   1602  1     100 1 STAND1            10000000 NONE
+2030   7   12   1173   1089    5297      420    367  1     100 1 STAND1            10000000 NONE
+-999
+-999
+STAND1   NONE EC      11/20/13                                                       10000000
+2020   6   17   3252   3008   15589      549    867  1      90 1 STAND2            21000000 NONE
+2020   3   16   2803   2882   16160      411    625  1      90 1 STAND2            21000000 NONE
+2020   3   15   1311   1289    6903      326    442  1      90 1 STAND2            21000000 NONE
+2020   7   13    329    301    1420       94     99  1      90 1 STAND2            21000000 NONE
+2020   3   15    883    869    4651      220    298  2      90 1 STAND2            21000000 NONE
+2020   7   13    329    301    1420       94     99  2      90 1 STAND2            21000000 NONE
+2030   6   19   4404   4371   23695      548   1092  1     100 1 STAND2            21000000 NONE
+2030   3   17   3800   3746   20542      498    840  1     100 1 STAND2            21000000 NONE
+-999
+-999
+STAND2   NONE EC      11/20/13                                                       21000000
+2020   6   17   3201   2958   15329      540    853  1      90 1 STAND2            22000000 NONE
+2020   3   16   2879   2914   16221      413    642  1      90 1 STAND2            22000000 NONE
+2020   3   14    104    105     567       32     35  1      90 1 STAND2            22000000 NONE
+2020   7   14   1723   1609    8212      472    515  1      90 1 STAND2            22000000 NONE
+2020   3   14    104    105     567       32     35  2      90 1 STAND2            22000000 NONE
+2020   7   14   1252   1169    5967      343    374  2      90 1 STAND2            22000000 NONE
+2030   6   19   4478   4337   23303      539   1110  1     100 1 STAND2            22000000 NONE
+2030   3   18   3698   3672   21136      403    757  1     100 1 STAND2            22000000 NONE
+2030   7   14    503    455    2264      118    141  1     100 1 STAND2            22000000 NONE
+-999
+-999
+STAND2   NONE EC      11/20/13                                                       22000000
+2020   3   16   2688   2643   14290      413    599  1      90 1 STAND3            30000000 NONE
+2020   6   16   3176   3028   15896      560    846  1      90 1 STAND3            30000000 NONE
+2020   3   15   2393   2380   12848      612    806  1      90 1 STAND3            30000000 NONE
+2020   3   14   3885   3819   20172      742    898  1      90 1 STAND3            30000000 NONE
+2020   3   13   2922   2811   14641      654    657  1      90 1 STAND3            30000000 NONE
+2020   7   13   1782   1639    7750      497    527  1      90 1 STAND3            30000000 NONE
+2020  11   12   4984   4339   21469     1501   1331  1      90 1 STAND3            30000000 NONE
+2020   7   11   4840   4213   21134     2235   1626  1      90 1 STAND3            30000000 NONE
+2020   2   10     47     49     247       22     14  1      90 1 STAND3            30000000 NONE
+2020   7   11   3838   3336   16790     1792   1291  2      90 1 STAND3            30000000 NONE
+2020   2   10     47     49     247       22     14  2      90 1 STAND3            30000000 NONE
+2030   6   18   4293   4230   22660      560   1064  1     100 1 STAND3            30000000 NONE
+2030   3   17   3471   3528   20444      412    710  1     100 1 STAND3            30000000 NONE
+2030   3   16   7905   7694   42027     1344   2011  1     100 1 STAND3            30000000 NONE
+2030   7   15   2160   2033   10384      485    596  1     100 1 STAND3            30000000 NONE
+2030   3   14   3593   3544   19006      642    739  1     100 1 STAND3            30000000 NONE
+2030  11   14   7033   6198   32088     1465   1602  1     100 1 STAND3            30000000 NONE
+2030   7   12   1173   1089    5297      420    367  1     100 1 STAND3            30000000 NONE
+-999
+-999
+STAND3   NONE EC      11/20/13                                                       30000000
+2020   3   16   5331   5285   29415     1016   1480  1      90 1 STAND4            40000000 NONE
+2020   6   16   3241   3035   15816      557    864  1      90 1 STAND4            40000000 NONE
+2020   3   14   2495   2534   13599      489    562  1      90 1 STAND4            40000000 NONE
+2020   7   13   1716   1586    7497      481    510  1      90 1 STAND4            40000000 NONE
+2020   3   14    791    803    4311      155    178  2      90 1 STAND4            40000000 NONE
+2020   7   13   1716   1586    7497      481    510  2      90 1 STAND4            40000000 NONE
+2030   6   19   4534   4453   24048      557   1124  1     100 1 STAND4            40000000 NONE
+2030   3   18   3501   3523   20777      593   1162  1     100 1 STAND4            40000000 NONE
+2030   3   17   3464   3512   20328      410    709  1     100 1 STAND4            40000000 NONE
+2030   3   15   2184   2138   11664      324    451  1     100 1 STAND4            40000000 NONE
+-999
+-999
+STAND4   NONE EC      11/20/13                                                       40000000
+2020   3   16   2688   2643   14290      413    599  1      90 1 STAND5            50000000 NONE
+2020   6   16   3176   3028   15896      560    846  1      90 1 STAND5            50000000 NONE
+2020   3   15   2393   2380   12848      612    806  1      90 1 STAND5            50000000 NONE
+2020   3   14   3885   3819   20172      742    898  1      90 1 STAND5            50000000 NONE
+2020   3   13   2922   2811   14641      654    657  1      90 1 STAND5            50000000 NONE
+2020   7   13   1782   1639    7750      497    527  1      90 1 STAND5            50000000 NONE
+2020  11   12   4984   4339   21469     1501   1331  1      90 1 STAND5            50000000 NONE
+2020   7   11   4840   4213   21134     2235   1626  1      90 1 STAND5            50000000 NONE
+2020   2   10     47     49     247       22     14  1      90 1 STAND5            50000000 NONE
+2020   7   11   3838   3336   16790     1792   1291  2      90 1 STAND5            50000000 NONE
+2020   2   10     47     49     247       22     14  2      90 1 STAND5            50000000 NONE
+2030   6   18   4293   4230   22660      560   1064  1     100 1 STAND5            50000000 NONE
+2030   3   17   3471   3528   20444      412    710  1     100 1 STAND5            50000000 NONE
+2030   3   16   7905   7694   42027     1344   2011  1     100 1 STAND5            50000000 NONE
+2030   7   15   2160   2033   10384      485    596  1     100 1 STAND5            50000000 NONE
+2030   3   14   3593   3544   19006      642    739  1     100 1 STAND5            50000000 NONE
+2030  11   14   7033   6198   32088     1465   1602  1     100 1 STAND5            50000000 NONE
+2030   7   12   1173   1089    5297      420    367  1     100 1 STAND5            50000000 NONE
+-999
+-999
+STAND5   NONE EC      11/20/13                                                       50000000
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+                                      PARALLEL PROCESSING EXTENSION -- VERSION 1.0
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: e.key
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+ YIELDS     PROCESS YIELD TABLES.
+ ----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+ NOTE:  PROCESSING STAND NUMBER:    1 STAND ID: STAND1                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND1                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10   80     2    18.4 201 23
+2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   73     2    27.4 201 14
+2010  80   101  75  129  81  94 11.6  2401  2230 11256    27   405   379  1942  60  102  67  94 12.2      10   70     3    32.2 201 14
+2020  90    72  73  119  79 108 13.6  2672  2492 12845    18   389   338  1704  60   96  67 108 14.2      10   71     3    35.7 201 14
+2030 100    53  71  109  77 121 15.6  2963  2832 15191     0     0     0     0  71  109  77 121 15.6       0    0     0    35.5 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND1                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   2000
+               BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
+
+   3   2010
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
+
+   4   2020
+               BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+ NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.2183235E+00
+ STAND:    2 NODE 1 BRANCH 1
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND2                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  69  5.1  1624  1102  5567     0     0     0     0  77  184 109  69  5.1      10   80    22    18.4 201 21
+2000  70   404  86  189 110  85  6.2  2194  1763  8941   385  1700  1297  6606  16   27  19  85 12.9      10   19     1    25.2 201 21
+2010  80    18  20   32  22 100 14.3   678   651  3359     4   112    97   460  16   26  19 100 14.6      10   21     1    24.4 201 14
+2020  90    14  20   31  23 114 16.4   769   748  4007     3   121   117   607  16   24  18 114 16.8      10   18     1    23.8 201 14
+2030 100    10  19   28  21 126 18.4   820   812  4424     0     0     0     0  19   28  21 126 18.4       0    0     0    22.1 267 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND2                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+
+   2   2000
+               BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
+
+   3   2010
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
+
+   4   2020
+               BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+ NOTE:  PROCESSING STAND NUMBER:    2 STAND ID: STAND2                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.7816765E+00
+ STAND:    2 NODE 1 BRANCH 2
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND2                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  69  5.1  1624  1102  5567   512  1202   700  3652  16   29  20  69 11.1      10   21     0    18.4 201 21
+2000  70    24  21   34  24  85 12.5   628   611  3032     6   131   129   635  16   27  19  85 12.9      10   16     1    18.7 201 14
+2010  80    18  19   31  21 101 14.0   655   628  3214     3    81    82   436  16   26  18 101 14.2      10   23     1    18.2 201 14
+2020  90    15  20   31  22 115 16.0   791   759  4033     4   136   127   653  16   25  18 115 16.7      10   22     1    18.6 201 14
+2030 100    11  20   29  21 126 18.6   868   846  4670     0     0     0     0  20   29  21 126 18.6       0    0     0    17.6 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND2                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   2000
+               BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
+
+   3   2010
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
+
+   4   2020
+               BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+ NOTE:  PROCESSING STAND NUMBER:    3 STAND ID: STAND3                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND3                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10   80     2    18.4 201 23
+2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   73     2    27.4 201 14
+2010  80   101  75  129  81  94 11.6  2401  2230 11256    27   405   379  1942  60  102  67  94 12.2      10   70     3    32.2 201 14
+2020  90    72  73  119  79 108 13.6  2672  2492 12845    18   389   338  1704  60   96  67 108 14.2      10   71     3    35.7 201 14
+2030 100    53  71  109  77 121 15.6  2963  2832 15191     0     0     0     0  71  109  77 121 15.6       0    0     0    35.5 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND3                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   2000
+               BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
+
+   3   2010
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
+
+   4   2020
+               BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+ NOTE:  PROCESSING STAND NUMBER:    4 STAND ID: STAND4                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND4                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  66  5.1  1624  1102  5567   490   927   461  2488  27   49  33  66 10.4      10   32     1    18.4 201 22
+2000  70    45  33   58  39  82 11.6  1012   957  4697    11   179   170   861  27   46  33  82 12.1      10   34     1    20.3 201 14
+2010  80    34  34   55  39  98 13.5  1164  1128  5850     8   223   216  1107  27   44  32  98 13.9      10   35     1    22.0 201 14
+2020  90    25  34   52  38 112 15.7  1278  1244  6633     6   251   239  1181  27   41  31 112 16.2      10   35     1    23.2 201 14
+2030 100    19  34   50  38 124 18.3  1368  1363  7682     0     0     0     0  34   50  38 124 18.3       0    0     0    22.1 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND4                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   2000
+               BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
+
+   3   2010
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
+
+   4   2020
+               BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+ NOTE:  PROCESSING STAND NUMBER:    5 STAND ID: STAND5                      MGMT ID (AS INPUT): NONE
+        PPE STAND WEIGHTING FACTOR:   0.1000000E+01
+
+ MULTISTAND POLICY LABELS: ALL
+
+STAND POLICIES:   ALL
+
+STAND ID: STAND5                        MGMT ID: NONE                        case
+
+
+
+                                SUMMARY STATISTICS (PER ACRE OR STAND BASED ON TOTAL STAND AREA)
+--------------------------------------------------------------------------------------------------------------------------------------
+               START OF SIMULATION PERIOD                     REMOVALS             AFTER TREATMENT    GROWTH THIS PERIOD
+         --------------------------------------------- ----------------------- ---------------------  ------------------   MAI  ------
+         NO OF              TOP      TOTAL MERCH MERCH NO OF TOTAL MERCH MERCH              TOP  RES  PERIOD ACCRE MORT   MERCH FOR SS
+YEAR AGE TREES  BA  SDI CCF HT  QMD  CU FT CU FT BD FT TREES CU FT CU FT BD FT  BA  SDI CCF HT   QMD  YEARS   PER  YEAR   CU FT TYP ZT
+---- --- ----- --- ---- --- --- ---- ----- ----- ----- ----- ----- ----- ----- --- ---- --- --- ----  ------ ---- -----   ----- ------
+1990  60   536  77  184 109  63  5.1  1624  1102  5567   379   234     0     0  60  118  75  63  8.4      10   80     2    18.4 201 23
+2000  70   154  78  145  92  80  9.6  2168  1918  9533    52   479   343  1776  60  108  68  80 10.4      10   73     2    27.4 201 14
+2010  80   101  75  129  81  94 11.6  2401  2230 11256    27   405   379  1942  60  102  67  94 12.2      10   70     3    32.2 201 14
+2020  90    72  73  119  79 108 13.6  2672  2492 12845    18   389   338  1704  60   96  67 108 14.2      10   71     3    35.7 201 14
+2030 100    53  71  109  77 121 15.6  2963  2832 15191     0     0     0     0  71  109  77 121 15.6       0    0     0    35.5 201 14
+
+
+
+
+                                                     ACTIVITY SUMMARY
+
+STAND ID= STAND5                        MGMT ID= NONE                        case
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+CYCLE  DATE  EXTENSION  KEYWORD   DATE  ACTIVITY DISPOSITION  PARAMETERS:
+-----  ----  ---------  --------  ----  --------------------  --------------------------------------------------------------------
+
+   1   1990
+               BASE     THINBBA   1991  DONE IN 1990               60.00      1.00      0.00    999.00      0.00    999.00
+
+   2   2000
+               BASE     THINBBA   2001  DONE IN 2000               60.00      1.00      0.00    999.00      0.00    999.00
+
+   3   2010
+               BASE     THINBBA   2011  DONE IN 2010               60.00      1.00      0.00    999.00      0.00    999.00
+
+   4   2020
+               BASE     THINBBA   2021  DONE IN 2020               60.00      1.00      0.00    999.00      0.00    999.00
+----------------------------------------------------------------------------------------------------------------------------------
+
+
+         FOREST VEGETATION SIMULATOR     VERSION 1108 -- EAST CASCADES PROGNOSIS                RV:11/20/13    12-28-2026  05:52:41
+
+
+                                       COMPOSITE YIELD STATISTICS
+ ------------------------------------------------------------------------------------------------------
+                VOLUME PER ACRE   REMOVALS/TREATED ACRE            AVE   GROWTH
+                ----------------- -----------------------  BA/     DOM ----------- TOTAL  FRACTION
+          TREES TOTAL MERCH MERCH TREES TOTAL MERCH MERCH ACRE     HT  PRD ACC MOR SAMPLE OF AREA  MGMT
+ YEAR AGE /ACRE CU FT CU FT BD FT /ACRE CU FT CU FT BD FT SQFT CCF FT  YRS CUFT/YR WEIGHT TREATED  ID
+ ---- --- ----- ----- ----- ----- ----- ----- ----- ----- ---- --- --- --- --- --- ------ -------- ----
+ 1990  60   536  1624  1102  5567   424   537   211  1117   47  59  65  10  61   2      5 0.956335 NONE
+ 2000  70   123  1697  1515  7524    51   418   317  1626   45  51  81  10  54   2      5 1.000000 NONE
+ 2010  80    71  1805  1690  8573    18   305   288  1475   45  50  96  10  54   2      5 1.000000 NONE
+ 2020  90    51  2016  1895  9839    13   310   276  1387   45  50 110  10  54   2      5 1.000000 NONE
+ 2030 100    38  2223  2140 11574     0     0     0     0   53  58 123   0   0   0      5 0.000000 NONE
+
+********   FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ= 153
+
+********   FVS02 ERROR:  NO "STOP" RECORD IN KEYWORD FILE;  RECORDS READ= 153; END-OF-FILE.

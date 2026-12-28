@@ -239,11 +239,10 @@ function read_es2!(s::StandState, path::AbstractString, sid::AbstractString)::In
                     if iactk !== nothing && idt !== nothing && nprms !== nothing
                         prms = Float32[something(tryparse(Float32, toks[3+j]), 0f0)
                                        for j in 1:min(nprms, length(toks) - 3)]
-                        # oprdat.f:55 IF (IDT.GE.IY(ICYC)) — schedule only current-or-future dates
-                        # (cycle-number dates <1000 are relative, always kept for the due filter).
-                        if idt >= icyc_year || (0 < idt < 1000)
+                        # oprdat.f:55 IF (IDT.GE.IY(ICYC)): the dates are years; OPADD refuses one below 1
+                        if idt >= icyc_year && idt > 0
                             pr = ntuple(k -> k <= length(prms) ? prms[k] : 0f0, 6)
-                            push!(s.control.schedule, ScheduledActivity(Int32(idt), Int32(iactk), pr))
+                            push!(s.control.schedule, ScheduledActivity(Int32(run_dated(idt)), Int32(iactk), pr))
                             nadd += 1
                         end
                     end
@@ -270,9 +269,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
     for at in s.estab.addtrees
         at.fired && continue
         idt = Int(at.idt)
-        # OPFIND mode-1: the 432 fires in the cycle its date falls in (calendar year OR cycle number).
-        due = (yr <= idt < yr + per) || (0 < idt < 1000 && opexpn_due(s.control, idt, yr, yr + per, fvscyc))
-        due || continue
+        opexpn_due(s.control, idt, yr, yr + per, fvscyc) || continue
         at.fired = true
         op_find!(s, 432)                           # the report: done when the .es2 file was read, else deleted
         op_del!(s, 1)
@@ -292,7 +289,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int)
         end
         isfile(es2) || continue
         ikeep = read_es2!(s, es2, sid)
-        op_done!(s, 1, idt < 1000 ? Int(yr) : idt)
+        op_done!(s, 1, expn_date(s.control, idt))
         ikeep == 1 || (try; rm(es2); catch; end)   # esaddt.f:191-195 IKEEP≠1 ⇒ delete
     end
     return nothing
@@ -849,10 +846,6 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     isempty(s.estab.addtrees) || addtrees_bridge!(s, yr, per)
     yr in s.estab.years_done && return false
     estab_ipinfo4(s) && return false        # esnutr.f:376-381 (strp :296): every plot nonstockable ⇒ GOTO 300, no ESTAB (PLANT too)
-    # PLANT/NATURAL dates < 1000 are CYCLE NUMBERS (FVS 1-based), not calendar years — the same OPNEW/OPFIND
-    # convention cuts! applies (cuts.jl:203-208). Without the cycle-number clause a `PLANT 2 ...` (cycle 2) never
-    # matched `yr <= a.year` (2016 <= 2 is false) ⇒ planting silently never fired (bit vs live only on real FIA
-    # stands scheduled by cycle; thin/salvage already resolved this way, ESTAB was the omission).
     fvscyc = Int(s.control.cycle) + 1
     due = [a for a in s.control.schedule
            if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
@@ -1111,7 +1104,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 ptree = ish == 1 ? ptree * nptids * ftemp / _sh_sum1 : ptree * nptids * (_sh_sum1 / ftemp) / _sh_sum2
             end
             _kph += 1
-            # a cycle-number date (<1000) resolves to the calendar year at that cycle (cycle_year_at) before the
+            # a cycle number resolves to the calendar year at that cycle (cycle_year_at) before the
             # DELAY offset — else `delay = 2 - 2016 = -2014` ⇒ age≈2019 ⇒ grossly over-sized "seedlings". A
             # calendar-year date carries its own sub-cycle offset unchanged. The date is FVS's 1-BASED cycle number
             # (the `due` filter matches a.year == control.cycle+1) while cycle_year_at takes the 0-based cycle ⇒
@@ -2021,7 +2014,7 @@ _esn_nostock(s, icyc, kdt) = _esn_msg(s, icyc, "(/'NOTE: NONE OF THE PLOTS ARE S
 The user-tally selection every ESNUTR build shares (estb/esnutr.f:163-252 = strp/esnutr.f:150-239 = ak/esnutr.f:174-
 263), with KDT = IY(ICYC+1)−1:
   * OPFIND(1,428) — none ⇒ OPFIND(1,429): OPGET(NTODO) = the LAST one found; NTALLY = IACTK−427, IDSDAT = IFIX(PRMS(1))
-    (the keyword's field 2; a cycle number 1..999 ⇒ IY(IDSDAT)), LONE = .TRUE. A TALLYTWO becomes NTALLY = 1 when
+    (the keyword's field 2; a cycle number ⇒ IY(IDSDAT)), LONE = .TRUE. A TALLYTWO becomes NTALLY = 1 when
     OPSTUS(428,IDSDAT,KDT,0,…) finds no TALLYONE dated in [IDSDAT, KDT] (KD > 0) or the last one's status IST ≤ IDSDAT
     (pending 0, deleted −1, or done no later than IDSDAT) (:200-212). OPSTUS walks every activity, done/deleted included.
   * else OPFIND(1,427): the one with the greatest PRMS(1) (strict >, first in IOPSRT order; ISQ = its position ⇒ NTODO)
@@ -2032,7 +2025,9 @@ The user-tally selection every ESNUTR build shares (estb/esnutr.f:163-252 = strp
 """
 function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
     ctl = s.control; sched = ctl.schedule; st = s.estab.tally_status
-    ydate(d) = (1 <= d < 1000) ? Int(expn_year(ctl, d)) : d
+    # esnutr.f:186/241 IF((IDSDAT.LT.1000).AND.(IDSDAT.GE.1)) IDSDAT=IY(IDSDAT), its own limit and also for the year of an event or a fire.
+    # From 42 on that reads beyond IY, and in a run from year 0 IY(year) lies in the future (SQRT of a negative time): the year stands.
+    ydate(d) = 1 <= d <= MAXCYC && (y = expn_year(ctl, d); y <= kdt || ctl.cycle_year[1] >= 1000) ? Int(y) : d
     f = _esnutr_opfind(s, Int32(428), icyc)
     isempty(f) && (f = _esnutr_opfind(s, Int32(429), icyc))
     if !isempty(f)
@@ -2165,7 +2160,7 @@ function estab_prep_cancel_cycle!(s::StandState)
         (a.icflag == Int32(491) || a.icflag == Int32(493)) || continue
         haskey(st, i) && continue
         d = _prep_date(s, a)
-        opcycl_hit(s.control, d, y1, y2) && (st[i] = Int32(-1); op_dated!(s, a.icflag, d, (a.params[2],), -1))
+        opcycl_hit(d, y1, y2, Int(s.control.cycle) + 1) && (st[i] = Int32(-1); op_dated!(s, a.icflag, d, (a.params[2],), -1))
     end
     return
 end
@@ -2256,7 +2251,7 @@ ESNUTR's NTODO when it reaches the ESTAB call (estb/esnutr.f:163-252 = strp/esnu
 user tally activity is due THIS cycle (OPFIND(1,…), the cycle window [IY(ICYC), IY(ICYC+1)−1], cycle-number dates
 mapped) and is not stale:
   * TALLYONE(428), else TALLYTWO(429): NTODO = the number found; IDSDAT = PRMS(1) of the LAST one (OPGET(NTODO)), a
-    cycle number < 1000 converted to IY(IDSDAT); KDT+1−IDSDAT > 20 ⇒ GOTO 300 (no ESTAB) ⇒ 0.
+    cycle number converted to IY(IDSDAT); KDT+1−IDSDAT > 20 ⇒ GOTO 300 (no ESTAB) ⇒ 0.
   * else TALLY(427): IDSDAT = the latest PRMS(1) (ISQ = its index); stale ⇒ 0; else NTODO = ISQ.
   * every other ESTAB call (AUTOTALLY OPADD, the ≤19-yr continuation, INGROW, the PLANT/NATURAL catch-all) runs with
     NTODO = 0 (esnutr.f:262).

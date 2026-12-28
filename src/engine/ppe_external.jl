@@ -133,7 +133,7 @@ end
 
 "An activity by its number, as OPADD does it: with its parameters as given, in the store the model takes it from."
 function ppe_opadd!(s::StandState, idt::Int, code::Int, prms::Vector{Float32})
-    op_add!(s, idt, code, 0, prms)
+    op_add!(s, idt, code, 0, prms); idt = run_dated(idt)
     s.control.acts.seq += 1
     kw = get(_ppe_code_kw(), code, "")
     if code in (850, 851)                                                 # looked up in the option store itself (ppe_mode!)

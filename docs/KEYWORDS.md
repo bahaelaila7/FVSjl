@@ -15,8 +15,9 @@ identically:
 2. **Modern `.yaml`** — an **order-aware, hierarchical** document (see next section).
    Parameters are **named** and keep their natural type (numbers unquoted, codes quoted).
 
-A blank date field defaults to **cycle 1**; a date ≥ 1000 is a calendar year, < 1000 a cycle
-number. Convert between the forms with `bin/fvsjl-translate.jl` (or
+A blank date field defaults to **cycle 1**; a date from 1 to 40 is a cycle
+number, any other a calendar year (opexpn.f:40-44), also 41 to 999, and most keywords
+take a date ≤ 0 for every cycle. Convert between the forms with `bin/fvsjl-translate.jl` (or
 `examples/key_to_structured_yaml.py`); the round-trip is lossless.
 
 > **Variants.** This reference applies to **all 24 ported variants** (eastern SN/NE/CS/LS,
@@ -84,7 +85,7 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
 > **Conventions.** In each entry the number in `(n)` after a parameter is its 1-based **field
 > position** on the `.key` card (field `n` at cols `10·n+1 … 10·n+10`); the same name is the
 > YAML key (the full list is `data/keyword_parameters.csv`; a name that is not in it stops the run with an error).
-> Keywords without named parameters are written `keyword: "NAME"` with `params: [...]`, one text per field. `date`(1) blank ⇒ cycle 1; ≥ 1000 = calendar year, < 1000 = cycle. `species`
+> Keywords without named parameters are written `keyword: "NAME"` with `params: [...]`, one text per field. `date`(1) blank ⇒ cycle 1; 1 to 40 = cycle, else calendar year. `species`
 > accepts an alpha/FIA/PLANTS code, `0`/`ALL`, or `−N` for [SPGROUP](#species-groups) *N*.
 > The **structures** (the two YAML flavors, the tree `.tre`/`.csv`) are in [FORMATS.md](FORMATS.md).
 
@@ -344,7 +345,7 @@ MANAGED
 #### RESETAGE
 **What it does:** Rebases the stand age so that at the activity's date the stand age equals field 2 — i.e. `age = age − date + start`. This is used when the inventoried age is wrong or when a regeneration event effectively resets the stand clock. Because the reset is applied after the cycle's summary row is written, the reset year's own `.sum` row keeps the old age and the new age takes effect on the following row. Field 1 may be a calendar year or a 1-based cycle number resolved against INVYEAR.
 **Parameters:**
-- `date`(1) — the date to rebase at: a calendar year (≥ 1000) or a cycle number (< 1000, resolved from INVYEAR + cycle length). Default cycle 1.
+- `date`(1) — the date to rebase at: a calendar year or a cycle number (1 to 40, resolved from INVYEAR + cycle length). Default cycle 1.
 - `age`(2) — the stand age (years) the stand should have at that date. Default 0.
 **Example:**
 ```text
@@ -1045,7 +1046,7 @@ The direction and the target *metric* (BA vs TPA) are baked into the keyword **n
 
 ### The shared `THIN*` card layout
 
-A THIN card is `KEYWORD` in cols 1–8, then up to seven 10-column fields. `year`(1) is always the date (blank ⇒ cycle 1; ≥ 1000 = calendar year, < 1000 = cycle). Fields 2–7 are method parameters, and **which slot means what depends on the keyword family** (FVSjl's YAML schema names the canonical slots `year, target, cut_efficiency, dbh_min, dbh_max, species, plot`, but the engine reads three distinct layouts):
+A THIN card is `KEYWORD` in cols 1–8, then up to seven 10-column fields. `year`(1) is always the date (blank ⇒ cycle 1; 1 to 40 = cycle, else calendar year). Fields 2–7 are method parameters, and **which slot means what depends on the keyword family** (FVSjl's YAML schema names the canonical slots `year, target, cut_efficiency, dbh_min, dbh_max, species, plot`, but the engine reads three distinct layouts):
 
 | field | **THINBBA/ABA/BTA/ATA** (density thins) | **THINDBH / THINHT** (class-residual) | **THINSDI/CC/RDEN/PT** (index thins) |
 |---|---|---|---|
@@ -1068,7 +1069,7 @@ A THIN card is `KEYWORD` in cols 1–8, then up to seven 10-column fields. `year
 #### THINBBA
 **What it does:** Thins **from below to a residual basal area**. Trees in the (optional) DBH/height window are ranked smallest-diameter-first and whole records are removed (each at `cut_efficiency`) until the stand's live basal area drops to the field-2 target; the last record is a partial cut that lands exactly on the target. This is the classic low-thinning-to-a-BA improvement cut — it strips the suppressed understory and leaves the largest crop trees.
 **Parameters:**
-- `year`(1) — date; blank ⇒ cycle 1, ≥ 1000 = calendar year, < 1000 = cycle number.
+- `year`(1) — date; blank ⇒ cycle 1, 1 to 40 = cycle number, else calendar year.
 - `residual_basal_area`(2) — target residual BA, ft²/acre. A value ≥ current BA cancels the cut.
 - `cut_efficiency`(3) — fraction 0–1 of each selected tree removed; blank ⇒ global CUTEFF (1.0).
 - `dbh_min`(4) — smallest DBH eligible to cut, inches (`≥`). Default 0.
@@ -1438,7 +1439,7 @@ The Southern (SN) variant — like NE/CS/LS — implements a **partial, keyword-
 #### ESTAB
 **What it does:** Opens an establishment packet and reads cards until `END`. Field 1 is the *date of the disturbance* that this regeneration responds to (`IDSDAT`), which anchors the timing of every `PLANT`/`NATURAL` inside (age/height are grown from it via the ESNUTR/ESSUBH delay-and-generation-time logic). At `END`, FVSjl schedules a `TALLY` establishment trigger (activity 427) at the disturbance date and marks the packet's date sentinel so downstream defaulting applies. The packet is what makes regeneration *conditional on a disturbance year* rather than a free-standing planting.
 **Parameters:**
-- `date`(1) — calendar year (≥ 1000) or cycle number (< 1000) of the disturbance the packet responds to; blank ⇒ treated as unset (defaulted downstream). No other fields.
+- `date`(1) — calendar year or cycle number (1 to 40) of the disturbance the packet responds to; blank ⇒ treated as unset (defaulted downstream). No other fields.
 **Example:**
 ```text
 ESTAB         2000.0
@@ -1458,7 +1459,7 @@ END
 #### PLANT
 **What it does:** Schedules a **planting** — an operator-established cohort (`MANAGD`/artificial regeneration) of a chosen species at a given date. FVSjl creates the seedling records at that cycle: it spreads `tpa · survival_pct/100` across the inventory point replicates, drawing an established height per replicate from the species' establishment height-at-age curve (ESSUBH) plus a BACHLO random draw, then back-solves DBH. A planted cohort also flips the managed-stand flag that feeds the `dg_planted` diameter-growth term. Species must resolve (alpha code like `LP`, an FIA number, or a numeric sequence index) or the card silently plants nothing.
 **Parameters:**
-- `year`(1) — planting year (≥ 1000) or cycle number (< 1000); blank ⇒ cycle 1.
+- `year`(1) — planting year or cycle number (1 to 40); blank ⇒ cycle 1.
 - `species`(2) — species to plant: 2-letter alpha code (e.g. `LP`), FIA number, or numeric sequence index (SPDECD-decoded). Required; unresolved ⇒ no trees.
 - `tpa`(3) — trees per acre established (before survival). **Must be > 0** or the card is skipped (esin.f:143).
 - `survival_pct`(4) — percent surviving to the tally, applied as `tpa·survival/100`. Out-of-range (< 0.001 or > 100) ⇒ defaults to **100 %** (esin.f:149).
@@ -1482,7 +1483,7 @@ END
 #### NATURAL
 **What it does:** Schedules **natural regeneration** — seedlings arriving on their own (seed-fall/advance regeneration) after the disturbance, as opposed to operator planting. It uses the identical field layout and creation path as `PLANT`, but does **not** set the managed-stand flag, and its established heights are drawn on the natural-height acceptance window (estab.f) rather than the planted path. Use it to represent expected volunteer ingrowth of a species you did not plant.
 **Parameters:**
-- `year`(1) — regeneration year (≥ 1000) or cycle number (< 1000); blank ⇒ cycle 1.
+- `year`(1) — regeneration year or cycle number (1 to 40); blank ⇒ cycle 1.
 - `species`(2) — species (alpha/FIA/numeric index, SPDECD-decoded). Required.
 - `tpa`(3) — trees per acre; **must be > 0** or skipped.
 - `survival_pct`(4) — percent surviving; out-of-range ⇒ 100 %.
@@ -1587,7 +1588,7 @@ END
 #### TALLY
 **What it does:** Schedules a **user establishment tally** at a date — a one-off request to run the establishment model (count/add regeneration) in the cycle containing that date, independent of the automatic disturbance/ingrowth tallies. FVSjl pushes a scheduled activity (code 427) at the date; the tally is honored inside the AUTOES scheduler's staleness window (`KDT+1 − IDSDAT ≤ 20`, esnutr.f). `TALLYONE` (code 428) and `TALLYTWO` (code 429) are the same mechanism keyed to establishment tally #1 vs #2 (a continuation), where `NTALLY = IACTK − 427`.
 **Parameters:**
-- `date`(1) — date/cycle of the tally (calendar year ≥ 1000 or cycle number < 1000); **required** (a blank date is an error in FVS). Scheduled at `max(1, date)`.
+- `date`(1) — date/cycle of the tally (calendar year or cycle number from 1 to 40); **required** (a blank date is an error in FVS). Scheduled at `max(1, date)`.
 - `disturbance_date`(2) — date of the triggering disturbance (esin.f defaults it to the packet's `IDSDAT`); parsed by stock FVS but **not read** by FVSjl, which uses the packet's `ESTAB` date.
 **Example:**
 ```text
@@ -1829,7 +1830,7 @@ END
 #### ADDTREES
 **What it does:** Bridges regeneration to an **external regeneration-model executable** (esin.f opt 28 → `estb/esaddt.f`, activity `432`). With `method = 1` the NEXT card is a shell command line (`CMDLN`). When the scheduled activity fires at the ESNUTR establishment seam, FVSjl writes a `.es1` stand-summary file (`<KWDFIL>_<NPLT>_<KDT>_<VARACD>.es1`; stand id, planting year, habitat/slope/aspect/elevation, before/after SDI & BA, per-species regen TPA), runs `CMDLN` (the external model reads the `.es1` and writes a `.es2`), then reads the model's `.es2` **activity block** and schedules each returned activity. A `.es2` is a first line `IKEEP` (1 = keep the file, else delete it after reading), then a block keyed by the stand id of free-format `IACTK IDT NPRMS PRMS…` records ending at an `End` line; `430`/`431` records route into the **already-validated PLANT/NATURAL** regen path — so the added trees come from a scheduled PLANT firing, not a raw tree reader. When the external model returns no `.es2` (or an empty block) the card is **inert** — it adds nothing. Only `method = 1` is wired (the in-tree data-base variants are a no-op in esaddt.f).
 **Parameters:**
-- `date`(1) — calendar year (≥ 1000) or cycle number (< 1000) the bridge fires in (`IDT`); blank ⇒ cycle 1.
+- `date`(1) — calendar year or cycle number (1 to 40) the bridge fires in (`IDT`); blank ⇒ cycle 1.
 - `offset`(2) — planting-year offset `IYR1` added to the cycle-end year to form the `IPYR` written into the `.es1`; default 0.
 - `method`(3) — `1` = run an external program (the only portable path; reads the next card as `CMDLN`). Other/blank ⇒ no in-tree effect.
 - *(next card, method = 1 only)* — the verbatim external command line (`CMDLN`); FVSjl appends the `.es1` filename before running it.
@@ -1960,7 +1961,7 @@ These keywords change the **site conditions or growth environment** partway thro
 #### SETSITE
 **What it does:** Schedules a **mid-run change to site parameters** (initre.f:13800, activity 120). You would schedule it to represent a site becoming more/less productive over time, or to correct a site index for a species after an event — anything that should change the growth potential without editing the tree records. When the scheduled cycle arrives, FVSjl updates the per-species **site index** (directly or as a percent change), and optionally the maximum basal area (`BAMAX`) and maximum SDI (`SDImax`), then re-seeds the site-dependent diameter-growth constants (the FVS `RCON`) so subsequent growth uses the new site. The habitat-type field (2) goes through the variant's HABTYP again when the change takes effect.
 **Parameters:**
-- `year`(1) — date of the change (calendar year ≥ 1000 or cycle number < 1000); blank ⇒ cycle 1.
+- `year`(1) — date of the change (calendar year or cycle number from 1 to 40); blank ⇒ cycle 1.
 - `habitat`(2) — habitat-type / ecological-unit code; 0 or blank ⇒ leave unchanged.
 - `bamax`(3) — new maximum basal area (sq ft/ac); 0 ⇒ leave unchanged. Also updates the BAMAX-derived SDImax default.
 - `species`(4) — species the change applies to (SPDECD: `0`/blank = all, `−N` = group, else a code).
@@ -2026,7 +2027,7 @@ lowering the top DIB or min DBH makes more of each stem merchantable and raises 
 the only model SN/NE use), 5 = the Central-States Gevorkiantz/DVEE model (CS variant
 only). Undated cards take effect immediately; a dated card is scheduled to its cycle.
 **Parameters:**
-- `year`(1) — schedule year (≥1000 = calendar year, <1000 = cycle number); blank ⇒ cycle 1.
+- `year`(1) — schedule year (1 to 40 = cycle number, else calendar year); blank ⇒ cycle 1.
 - `species`(2) — `0`/`ALL` = every species, a positive alpha/FIA/PLANTS code = one species, `−N` = [SPGROUP](#species-groups) *N*. Default `0`.
 - `dbh_min`(3) — DBHMIN, minimum DBH (in) for a tree to yield **merch cubic**. SN default ≈ 4″ (softwoods) / 4–6″ (some hardwoods); higher on North-Carolina forests.
 - `top_diam`(4) — TOPD, **merch-cubic** top diameter inside bark (in). Default 4.0″.
@@ -2229,8 +2230,10 @@ DEFECT             1        PP
 ## Output & database
 
 #### ECHOSUM
-**What it does:** `ECHOSUM` requests that FVS write the stand-summary table (the `.sum` file) to output. The `.sum` file is FVS's canonical fixed-column projection report: one row per cycle giving the start-of-period and after-treatment stand statistics — year, age, trees/acre, basal area, SDI, CCF, top height, QMD, total and merchantable cubic and board-foot volumes, periodic and mean annual increment, mortality, and the sampling weight. FVSjl always computes and can emit this table (see `src/io/summary.jl`), so `ECHOSUM` is recognized as a report-control no-op — the summary is produced regardless — and it is preserved losslessly through the `.key`↔`.yaml` round-trip. The modern CSV form of the same table carries the extra `Title` column that the fixed-column `.sum` drops.
-**Parameters:** *(none)* — a bare keyword that only toggles emission of the summary table.
+**What it does:** `ECHOSUM` requests that FVS write the stand-summary table (the `.sum` file) to output. The `.sum` file is FVS's canonical fixed-column projection report: one row per cycle giving the start-of-period and after-treatment stand statistics — year, age, trees/acre, basal area, SDI, CCF, top height, QMD, total and merchantable cubic and board-foot volumes, periodic and mean annual increment, mortality, and the sampling weight. FVSjl computes this table in every run and returns it with `run_keyfile(...; output = :sum)`. With the main text report (`output = :mainout`) `ECHOSUM` also writes it to a file, as FVS does: `<keyword file>.sum`, or the file an `OPEN` card gave the unit. The modern CSV form of the same table carries the extra `Title` column that the fixed-column `.sum` drops.
+**Parameters:**
+- `unit`(1) — file unit, 4 if no card has named one. It also applies to the later `ECHOSUM` cards of the run.
+
 **Example:**
 ```text
 ECHOSUM
@@ -2249,7 +2252,10 @@ in inches, cubic feet and acres in every variant, also in BC and ON, where the m
 with the main text report (`run_keyfile(...; output = :mainout)`).
 **Parameters:**
 - `unit`(1) — file unit, 13 if no card has named one. It also applies to the later stands of the run. The file is the one an `OPEN` card
-  gave the unit, otherwise `fort.<unit>` in the working directory; 16 is the main text report. Units that FVS itself uses (2, 3, 4, 8, 15, 17) are not supported.
+  gave the unit, otherwise `fort.<unit>` in the working directory. Units that FVS itself uses: 16 is the main text report; 17 the regeneration
+  report, so the text comes before the regeneration tables in the main report; 3 (tree lists) and 4 (`ECHOSUM`) share one file with these, `fort.3` or
+  `fort.4` if the card writes first, else `<keyword file>.trl` or `.sum`. A unit that is read from (15, the keyword file, and 2 when it holds the tree
+  data) is left alone, and the text goes to `fort.<unit>`; FVS writes into that file. The same holds for unit 8, where FVS stops.
 - `debug`(6) — any value: also print the sums of each class in the main text report.
 
 **Example:**
@@ -2567,7 +2573,7 @@ ENDIF
 #### COMPUTE
 **What it does:** `COMPUTE` opens an event-monitor **user-variable** block (initre.f option 33 → EVUSRV), read as `NAME = expression` assignments until a closing `END`. Field 1 is the start year/date (`IDT`, default 1): the block fires at that date only (`IDT=0` = every cycle; a cycle number `0<IDT<1000` = that 1-based cycle; else the calendar-year cycle that contains it), *not* automatically every cycle — so `COMPUTE MYCYC = CYCLE` with the default date freezes `MYCYC` at 1. Assignments are evaluated in order so a later definition may reference an earlier one (def-before-use), and each defined name persists in the event-monitor variable table for use in subsequent `IF` conditions (and, with `COMPUTDB`, is written to FVS_Compute). This lets you build derived quantities — ratios, indices, flags — from the built-in stand variables.
 **Parameters:**
-- `date`(1) — start year/cycle `IDT` for the block. Default: 1 (cycle 1). Codes: `0` = all cycles; `1…999` = that cycle number; `≥1000` = a calendar year.
+- `date`(1) — start year/cycle `IDT` for the block. Default: 1 (cycle 1). Codes: `0` = all cycles; `1…40` = that cycle number; any other = a calendar year.
 - block body — `NAME = expression` lines (evaluated in order, def-before-use), terminated by `END`.
 **Example:**
 ```text
@@ -3487,7 +3493,7 @@ HRVRVN       600.00         4      18.0     SM
 #### TCONDMLT
 **What it does:** A **cut modifier** (not a thinning method itself) that adjusts each tree's cut-priority weight during a thinning by its **tree-condition class and special status**. FVS ranks trees for removal by a weight `WK2 = size + species-preference + TCWT·IMC + SPCLWT·ISPECL + point-density terms`; `TCONDMLT` supplies the `TCWT` (management-condition-code multiplier), `SPCLWT` (special-status multiplier), and the optional per-point density weights (basal area, CCF, TPA). A larger weight means the tree is removed earlier, so positive/negative multipliers bias cutting toward or away from trees in certain condition or status classes. All weights default to 0, which leaves only the base size + species-preference ranking (i.e. `TCONDMLT` is inert until set). The point-density terms are faithful for a single point and only matter for multi-point, point-density thinning.
 **Parameters:**
-- `date`(1) — schedule year, or cycle number if < 1000 (blank ⇒ cycle 1).
+- `date`(1) — schedule year, or cycle number if from 1 to 40 (blank ⇒ cycle 1).
 - `TCWT`(2) — weight multiplying the tree's management-condition code `IMC`. Default: 0.
 - `SPCLWT`(3) — weight multiplying the tree's special-status flag `ISPECL`. Default: 0.
 - `PBAWT`(4) — weight on the point's basal area (`PTBAA`). Default: 0.
@@ -3646,7 +3652,7 @@ RANSTART
 the card to schedule several outbreaks. The outbreak fires in whichever cycle contains the
 date; whether *this* stand is affected then depends on `MANSTART`/`RANSTART`.
 **Parameters:**
-- `date`(1) — outbreak date: calendar year (≥1000, fires in the cycle whose window contains it), 1-based cycle number (1–999), or `0` (every cycle). Default `1` (cycle 1).
+- `date`(1) — outbreak date: calendar year (fires in the cycle whose window contains it), 1-based cycle number (1–40), or `0` (every cycle). Default `1` (cycle 1).
 **Example:**
 ```text
 MANSCHED       2015.
@@ -3915,7 +3921,7 @@ RANSTART
 schedule mode to manual, `ITMSCH=1`, OPNEW activity 810). Whether the stand then starts an
 outbreak depends on the start method (`MANSTART`/`CRTSTART`/`RANSTART`).
 **Parameters:**
-- `date`(1) — outbreak date: year (≥1000), cycle (1–999), or `0` (every cycle). Default `1`.
+- `date`(1) — outbreak date: calendar year, cycle (1–40), or `0` (every cycle). Default `1`.
 **Example:**
 ```text
 MANSCHED       2015.
@@ -4300,7 +4306,7 @@ END
 stand meets the minimum condition, the outbreak fires deterministically. Repeat the card for
 several outbreaks.
 **Parameters:**
-- `date`(1) — outbreak date: year (≥1000), cycle (1–999), or `0` (every cycle). Default `1`.
+- `date`(1) — outbreak date: calendar year, cycle (1–40), or `0` (every cycle). Default `1`.
 **Example:**
 ```text
 MPBSTART       2015.
@@ -4718,7 +4724,7 @@ input error that is replaced by the −999 sentinel and left unchanged, so only 
 non-positive value actually overrides. Unset terms fall back in DMOPTS to
 `alpha = −0.50`, `beta = 0.0`.
 **Parameters:**
-- `date`(1) — activation date/cycle (year ≥ 1000, else cycle number). Default cycle 1.
+- `date`(1) — activation date/cycle (cycle number from 1 to 40, else year). Default cycle 1.
 - `alpha`(2) — like-class autocorrelation decay (`DMALPHA`). A value **> 0** is
   rejected (→ −999 unset). Unset ⇒ **−0.50**.
 - `beta`(3) — unlike-class autocorrelation decay (`DMBETA`). A value **> 0** is
@@ -5684,7 +5690,7 @@ FVS represents a stand as a list of tree **records**, each carrying a species, d
 #### COMPRESS
 **What it does:** Schedules **tree-record compression** at a given date: the record list is clustered down to a target number of classes to speed the projection, with a fraction of the classes found by simple attribute breaks (Method 1) and the remainder by principal-component splitting (Method 2, `comprs.f`). Similar records are merged into representative classes (species, DBH, height, and TPA-weighted), reducing record count with minimal loss of stand structure. In FVSjl the full IBM-EIGEN PCA clustering algorithm is ported and validated bit-exact against Fortran. Compression also suppresses tripling in the following cycle (the merged records are already the working set).
 **Parameters:**
-- `date`(1) — schedule year, or cycle number if < 1000. Default: 1.
+- `date`(1) — schedule year, or cycle number if from 1 to 40. Default: 1.
 - `target`(2) — target number of records/classes to compress to. Default: MAXTRE/2 = 1500.
 - `pn1`(3) — percent of the target classes to form by Method 1 (attribute breaks); the rest by Method-2 PC splitting. Units: %. Default: 50.
 **Example:**
