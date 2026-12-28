@@ -56,6 +56,15 @@ function tr_mute(f, s, q::Bool = true)
         _mrep(s).e[:trace] = io
     end
 end
+# Outside a replay: run `f` with the replay's trace going straight to the report.
+function tr_direct(f, s)
+    m = _mrep(s); m.e[:trace] = m.out
+    try
+        return f()
+    finally
+        delete!(m.e, :trace)
+    end
+end
 # Run `f` with its text in step `k` of the cycle (`dbg_sec!`), then go back to the step before.
 function tr_sec(f, s, k::Symbol)
     (dbg_any(s) && _mrep(s).sec !== nothing) || return f()

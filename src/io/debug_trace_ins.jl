@@ -87,7 +87,7 @@ function _tr_late(f, s, k::Symbol, x...)
         t = String(take!(m.out)); m.out = out; isempty(t) || (m.e[k] = get(m.e, k, "")::String * t)
     end
 end
-tr_late_release!(s) = (m = _mrep(s); for k in (:tr_svstart, :tr_rdpr, :tr_br); haskey(m.e, k) && print(m.out, pop!(m.e, k)::String); end; nothing)
+tr_late_release!(s, ks = (:tr_rdpr, :tr_br)) = (m = _mrep(s); for k in ks; haskey(m.e, k) && print(m.out, pop!(m.e, k)::String); end; nothing)
 
 # IBRTID of record `i`: BRCANK's id where the canker data went, 0 for the trees without (BRINIT), the tree's own for the planted (BRESTB).
 function _tr_ibrtid(s, i::Int)::Int

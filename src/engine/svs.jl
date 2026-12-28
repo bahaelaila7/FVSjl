@@ -2124,7 +2124,7 @@ function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     sched = deepcopy(s.control.schedule)
     pc = saved.shrub.prev_percov
     try
-        fmcba!(s)
+        dbg_any(s) ? tr_direct(() -> _tr_fmcba_run(s), s) : fmcba!(s)
         pc = s.fire.percov
         f()
     finally
