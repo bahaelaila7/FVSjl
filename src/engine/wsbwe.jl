@@ -282,10 +282,13 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             kr.record_count += 1
             v[1] > 0f0 || (bweerr!(s, kr, 4); continue)
             is = trunc(Int, v[3]) + 1                               # bwein.f:390 tests IS.GE.0.OR.IS.LE.3: never an error
-            e(340, nm, _ifix(v[1]), v[2] == 0f0 ? "ZERO" : "NULL", rpad(get(("UNKNOWN", "NEW", "OLD", "FRESH"), is, ""), 7),
+            is == 4 && (is = 5)
+            ok = myopen!(kr, _ifix(v[1]), String(rstrip(f[1:40])), 1 <= is <= 5 ? is : 1)
+            e(340, nm, _ifix(v[1]), v[2] == 0f0 ? "ZERO" : "NULL", rpad(get(("UNKNOWN", "NEW", "OLD", "", "FRESH"), is, ""), 7),
               v[4] > 0f0 ? trunc(Int, v[4]) : 80, f)
+            ok || rpt(s, "(/,T12,'********   OPEN FAILED   ********')")
         elseif n == 3                                               # CLOSE
-            v[1] <= 0f0 ? bweerr!(s, kr, 4) : e(420, nm, trunc(Int, v[1]))
+            v[1] <= 0f0 ? bweerr!(s, kr, 4) : (e(420, nm, trunc(Int, v[1])); close_unit!(kr, trunc(Int, v[1])))
         elseif n == 4                                               # MGMTID
             f = rec80(); f === nothing && break
             kr.record_count += 1; w.mgmidb = f[1:4]; e(520, nm, w.mgmidb)

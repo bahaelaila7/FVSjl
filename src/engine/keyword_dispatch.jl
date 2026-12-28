@@ -4921,21 +4921,28 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     is == 4 && (is = 5)                                               # FRESH ⇒ MYOPEN ISTAT 5 = 'REPLACE'
     (ext == "KCP" || ext == "ADD") && (is = 3)                        # ⇒ STATUS='OLD'
     rpt_on(s) && _echo_open(s, rec, is0, name)
-    # MYOPEN (myopen.f) OPEN(STATUS=…, ERR=100): UNKNOWN creates a missing file, NEW creates it and fails if it exists,
+    if !myopen!(kr, Int(trunc(a1)), name, is; formatted = !(rec.present[5] && rec.values[5] > 0f0))
+        (ext == "KCP" || ext == "ADD") ? errgro!(s, 31) : rpt(s, "(/T12,'**********   OPEN FAILED   **********')")
+    end
+    return
+end
+
+"""
+MYOPEN (myopen.f) with ISTAT `is`: false when the OPEN fails (KODE = 1).
+"""
+function myopen!(kr::KeywordReader, u::Int, name::String, is::Int; formatted::Bool = true)::Bool
+    # OPEN(STATUS=…, ERR=100): UNKNOWN creates a missing file, NEW creates it and fails if it exists,
     # OLD fails if it is missing, REPLACE creates/truncates. A failed OPEN leaves the unit unconnected (intree.f:163
     # then falls back to the keyfile-base .tre); only a .KCP/.ADD failure is an error (FVS31).
     # An unformatted OPEN (field 5) always fails: it carries BLANK=, which goes with FORMATTED only (myopen.f:49-50).
     # On a unit that has this very file already, OPEN goes on with it at its position, and gfortran refuses a STATUS other than OLD or
     # the one it was opened with. On a unit with another file it closes that one first, also when the new one then fails.
-    u = Int(trunc(a1)); old = get(kr.units, u, nothing); held = old == name
-    ok = (rec.present[5] && rec.values[5] > 0f0) ? false : held ? (is == 3 || (is == 1 && !get(kr.unit_old, u, false))) :
+    old = get(kr.units, u, nothing); held = old == name
+    ok = !formatted ? false : held ? (is == 3 || (is == 1 && !get(kr.unit_old, u, false))) :
          is == 3 ? isfile(name) : is == 2 ? !ispath(name) : true
-    held || (delete!(kr.written, something(old, "fort.$u")); delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u))
-    if !ok
-        (ext == "KCP" || ext == "ADD") ? errgro!(s, 31) : rpt(s, "(/T12,'**********   OPEN FAILED   **********')")
-        return
-    end
-    held && return                                                    # it stays where it is
+    held || close_unit!(kr, u)
+    ok || return false
+    held && return true                                               # it stays where it is
     if is == 5
         open(io -> nothing, name, "w")
     elseif !ispath(name)
@@ -4943,8 +4950,10 @@ function kw_open!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     end
     delete!(kr.written, name)                                         # writing starts at the top of the file
     kr.units[u] = name; kr.unit_old[u] = is != 1
-    return
+    return true
 end
+"CLOSE(UNIT=u)"
+close_unit!(kr::KeywordReader, u::Int) = (delete!(kr.written, get(kr.units, u, "fort.$u")); delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u); nothing)
 
 """TREEDATA's source file (base/intree.f:163-178): the file OPEN bound to unit ISTDAT if any, else the keyfile base
 name + `.TRE`/`.tre` (the default unit-2 file filopn.f opens, or intree's own fallback for an unconnected unit)."""
@@ -5439,8 +5448,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "CLOSE"                            # initre.f opt 85 (:8700-8730)
         if rec.present[1] && rec.values[1] > 0f0
             u = Int(trunc(rec.values[1])); switch_input!(kr, rec.values[2] > 0f0 ? Int(trunc(rec.values[2])) : IREAD)   # IREAD = I2
-            u == kr.iread || delete!(kr.written, get(kr.units, u, "fort.$u"))
-            u == kr.iread || (delete!(kr.units, u); delete!(kr.unit_pos, u); delete!(kr.streams, u))                    # CLOSE(UNIT=I)
+            u == kr.iread || close_unit!(kr, u)
         else
             kerr!(s, 4)                             # KEYDMP + ERRGRO(.TRUE.,4)
         end

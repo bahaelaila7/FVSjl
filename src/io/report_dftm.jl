@@ -1,6 +1,7 @@
 # The reports of the tussock moth model (dftm/): the option table of TMOPS (dftmin.f), the class table of each outbreak (tmcoup.f) and the
 # outbreak summary TMOUT appends to the main report. FVS collects them on unit JODFTM and copies that into the report at the end; with the
-# keyword DEBUG it writes them into the report as they arise. The dumps of DEBUG, DEBUTREE and PUNCH are not written.
+# keyword DEBUG it writes them into the report as they arise. DEBUTREE's list of the trees goes the same way, PUNCH's input of DFTMOD to the
+# unit of the card. The dumps of DEBUG are not written.
 
 "`WRITE(JODFTM,fmt) list`."
 function _dftm_w(s, d::DftmState, fmt::String, list...)
@@ -125,5 +126,43 @@ function mr_dftm!(s, d::DftmState)
         d.tmyrs[i] == 0 ? ffmt(io, "(I3,I9,' -',I5,T45,F10.3,T71,A3)", y..., d.tmprb[i], was) :
                           ffmt(io, "(I3,I9,' -',I5,I14,T45,F10.3,T71,A3)", y..., d.tmyrs[i], d.tmprb[i], was)
     end
+    return
+end
+
+"DEBUTREE: the head of TMBMAS' list (tmbmas.f FORMATs 610 and 630) ..."
+dftm_dump_head!(s, d::DftmState, m::Int, n::Int) = !d.tmdtre ? nothing : m == 2 ?
+    _dftm_w(s, d, "(//' DUMP FROM TMBMAS:  ITRN=',I4//'    I   IS  SLOPE    ASPECT        BA       TPROB  RELDEN       DBH        HT        DG        CR" *
+                  "       PCT    FBIOMS    PCNEWF ISP'/)", n) :
+    _dftm_w(s, d, "(//' DUMP FROM TMBMAS(IBMTYP=',I4,';ITRN=',I4,'):'//'    I   IS  ISP       DBH       PCT    FBIOMS    FERROR    PCNEWF    PERROR'/)", m, n)
+"... a line of it: place in the list, record, species and biomass with its random parts (FORMAT 640) ..."
+function dftm_dump_row!(s, d::DftmState, i::Int, is::Int, ik::Int, ferror::Float32, perror::Float32)
+    d.tmdtre || return
+    t = s.trees
+    _dftm_w(s, d, "(3I5,6F10.3)", i, is, t.species[ik], t.dbh[ik], t.crown_ratio[ik], d.fbioms[is], ferror, d.pcnewf[is], perror)
+    return
+end
+"... and every record after the outbreak, the hosts in the order of their classes (tmcoup.f FORMATs 470, 480)."
+function dftm_dump_trees!(s, d::DftmState, df::Vector{Int}, gf::Vector{Int}, prob::Vector{Float32}, wk2::Vector{Float32})
+    d.tmdtre || return
+    t = s.trees; ipt = Int[Int(s.scratch.idx1[k]) for k in 1:Int(t.n)]
+    for (sp, l) in ((Int(d.idfcod), df), (Int(d.igfcod), gf)); isempty(l) || copyto!(ipt, Int(s.control.sp_count_tab[sp, 1]), l, 1, length(l)); end
+    _dftm_w(s, d, "('DUMP OF INDIVIDUAL TREE RECORDS:'//,'  IPT IMC SPECIES',5X,'WK2',8X,'PROB',11X,'HT',10X,'HTG',10X,'DBH',11X,'DG',4X,'ICR',4X,'NORMHT',4X," *
+                  "'ITRUNC KUTKOD',//)")
+    for i in ipt
+        _dftm_w(s, d, "(I5,2I4,6F13.3,I4,2I10,I3)", i, t.mort_code[i], t.species[i], wk2[i], prob[i], t.height[i], t.ht_growth[i], t.dbh[i], t.diam_growth[i],
+                t.crown_pct[i], t.norm_ht[i], t.trunc[i], t.cut_code[i])
+    end
+    return
+end
+
+"PUNCH: the classes and the parameters DFTMOD starts from (tmcoup.f FORMATs 230, 250; dftmod.f 65, 66)."
+function dftm_punch!(s, d::DftmState, g::DftmInteg)
+    d.lpunch || return
+    w(f, l...) = unit_w!(s, d.jotmdk, f, l...); id = rpad(String(s.plot.stand_id), 26)
+    w("('LIST OF INPUT TO DFTMOD:')")
+    for i in 1:g.n; w("(I2,7F9.4,I3,4X,A4,1X,A26)", g.iz6[i], g.z4[i], g.z5[i], g.z2[i], g.z3[i], g.x5[i], g.x6[i], g.x7[i], i, id); end
+    w("(' LIST OF DFTMOD PARAMETERS:')")
+    g.b0[57] = Float32(g.n)                                            # ICOUNT
+    w("(6F12.7)", g.b0, g.r0, view(g.b1, 1:30))
     return
 end

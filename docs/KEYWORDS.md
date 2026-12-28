@@ -1046,7 +1046,7 @@ The direction and the target *metric* (BA vs TPA) are baked into the keyword **n
 
 ### The shared `THIN*` card layout
 
-A THIN card is `KEYWORD` in cols 1–8, then up to seven 10-column fields. `year`(1) is always the date (blank ⇒ cycle 1; 1 to 40 = cycle, else calendar year). Fields 2–7 are method parameters, and **which slot means what depends on the keyword family** (FVSjl's YAML schema names the canonical slots `year, target, cut_efficiency, dbh_min, dbh_max, species, plot`, but the engine reads three distinct layouts):
+A THIN card is `KEYWORD` in cols 1–8, then up to seven 10-column fields. `year`(1) is always the date (blank ⇒ cycle 1; 1 to 40 = cycle, else calendar year). Fields 2–7 are method parameters, and **which slot means what depends on the keyword family**; there are three layouts, and the YAML names of each keyword follow its own:
 
 | field | **THINBBA/ABA/BTA/ATA** (density thins) | **THINDBH / THINHT** (class-residual) | **THINSDI/CC/RDEN/PT** (index thins) |
 |---|---|---|---|
@@ -1055,14 +1055,14 @@ A THIN card is `KEYWORD` in cols 1–8, then up to seven 10-column fields. `year
 | 3 | **cut_efficiency** | class upper bound | **cut_efficiency** |
 | 4 | dbh_min (`≥`) | cut_efficiency | species (SPDECD) |
 | 5 | dbh_max (`<`) | species (SPDECD) | dbh_min (`≥`) |
-| 6 | ht_min *(YAML calls this `species`)* | residual TPA in class | dbh_max (`<`) |
-| 7 | ht_max *(YAML calls this `plot`)* | residual BA in class | direction (0 throughout / 1 below / 2 above) |
+| 6 | ht_min | residual TPA in class | dbh_max (`<`) |
+| 7 | ht_max | residual BA in class | direction (0 throughout / 1 below / 2 above) |
 
 - **target**(2) — the density the stand (or class) is thinned *down to*. Its units are the metric named by the keyword. A target ≥ current stocking cancels the cut.
 - **cut_efficiency**(3 or 4) — the fraction (0–1) of each **selected** tree's trees-per-acre actually removed (see CUTEFF). Blank ⇒ the global `CUTEFF` default (1.0). Where a residual target binds, the method computes its own efficiency (`remove/stock`) so the residual is hit exactly; efficiency only *caps* the cut when there is no target.
 - **dbh_min**(4)/**dbh_max**(5) — restrict the cut to a diameter window, inches; `≥ dbh_min` and `< dbh_max`. Default 0 / 999. On a density thin an *explicit* max `≤ dbh_min` (or `≤ 0`) is an empty class ⇒ no cut; on the SDI/CC/RDEN/PT/RDSL thins it is rejected at parse (ERRGRO 4, keyword ignored). Trees outside the window are untouched.
 - **species** (SPDECD-decoded, base/spdecd.f: `0`/blank/`ALL` = all, a positive integer = species **sequence index**, an SPGROUP name or `−N` for [SPGROUP](#species-groups) *N*, else the variant's **alpha** code matched on its first two characters — FVS does not decode FIA/PLANTS codes here; an unknown code or an index > MAXSP ⇒ ERRGRO 4 and the keyword is ignored) — only the class-residual and index thins read a species field; the four density thins ignore species selection (bias them with `SPECPREF`, protect species with `SPLEAVE`).
-- **ht_min/ht_max** (density thins only) — an optional total-height window, feet, applied like the DBH window. *Caveat: the current YAML schema labels these slots `species`/`plot`; on a density thin they are the height window, so avoid writing `species:`/`plot:` there.*
+- **ht_min/ht_max** (density thins only) — an optional total-height window, feet, applied like the DBH window.
 
 > **Note on `SALVAGE`.** The base-model `SALVAGE` thinning keyword is *abandoned* in FVS (`cuts.f`) and is a recognized no-op in FVSjl. The active salvage operation is the **Fire & Fuels (FFE)** `SALVAGE` keyword (removes standing dead / snags) — documented under [Fire & fuels](#fire--fuels-ffe).
 
@@ -4227,8 +4227,8 @@ TMPARMS           5.        3.      0.02
 *Overrides one upper-module (B0) coefficient.*
 
 #### PUNCH
-**What it does:** Enables a parameter/state dump of the DFTM model to a Fortran unit. Output
-only — no effect on the projection.
+**What it does:** Writes what each tussock moth outbreak starts from to a file: the tree classes and the model's parameters. The
+unit is that of an `OPEN` card, else the file is `fort.<unit>`. No effect on the projection.
 **Parameters:**
 - `unit`(1) — output unit number (>0 enables the dump).
 **Example:**
@@ -4248,7 +4248,7 @@ effect.
 
 #### DEBUG / DEBUTREE
 **What it does:** `DEBUG` turns on model debug output (and forces the report level to 2);
-`DEBUTREE` turns on per-tree debug output. Neither affects the projection.
+`DEBUTREE` adds two lists of the trees of each outbreak to the main report, the foliage biomass of each host and every record after the damage. Neither affects the projection.
 **Parameters:** *(none)*
 *Enables tussock-moth debug (`DEBUG`) or per-tree debug (`DEBUTREE`) output.*
 
@@ -5736,8 +5736,8 @@ NUMTRIP           3
   (initre.f:…)` comment is the authoritative field-by-field source — cross-checked against the
   FVS Fortran (`initre.f`, `cuts.f`, the `fm*.f` FFE, `volkey.f`/`sdefet.f`/`sdefln.f` volume,
   `esin.f`/`estab.f` establishment, `econ*` economics, `comprs.f`).
-- The named-parameter schema (`src/io/yaml_keywords.jl` `_KW_SCHEMA`) and the section grouping
-  (`_KW_SECTION` in the same file) are the machine-readable source for the YAML form; extend
+- The parameter names (`data/keyword_parameters.csv`) and the section grouping (`_KW_SECTION` in
+  `src/io/yaml_keywords.jl`) are the machine-readable source for the YAML form; extend
   them to add named params / a section for more keywords. A keyword without a schema entry
   still round-trips via the positional `keyword:`/`params:` form, and an unrecognized section
   falls into `other`. Where an example uses the positional `keyword:`/`params:` form, that

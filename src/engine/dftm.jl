@@ -1339,21 +1339,26 @@ function dftm_biomass!(s::StandState, ltrip::Bool)
     cyc = Int(c.cycle)
     scaldg = 10.0f0 / Float32(cyc > 0 ? c.cycle_year[cyc+1] - c.cycle_year[cyc] : inventory_ifint(s))
     copies = ltrip ? 3 : 1; m = Int(d.ibmtyp); tprob = m == 2 ? s.density.tprob : 0f0
+    dftm_dump_head!(s, d, m, n)
     for (on, sp, df) in ((d.ldf, Int(d.idfcod), true), (d.lgf, Int(d.igfcod), false))
         on || continue
         ipt = insect_sp_records(s, sp)
         m == 4 && rdpsrt!(length(ipt), t.dbh, ipt, false)
+        i0 = Int(c.sp_count_tab[sp, 1]) - 1
         (blo, bhi, plo, phi) = df ? (91f0, 400f0, 11f0, 42f0) : (125f0, 400f0, 15f0, 47f0)
-        for ik in ipt, j in 1:copies
+        for (k, ik) in enumerate(ipt), j in 1:copies
             is = j == 1 ? ik : n + 2ik + j - 3
             if m == 1
                 (fm, pm) = df ? (d.dffbio, d.dfpnew) : (d.gffbio, d.gfpnew)
                 pn[is] = dftm_tmbchl!(d, pm[1], pm[2]); fb[is] = dftm_tmbchl!(d, fm[1], fm[2])
+                dftm_dump_row!(s, d, i0 + k, is, ik, 0f0, 0f0)
                 continue
             elseif m == 2
                 cr = Float32(t.crown_pct[ik]) / 100.0f0; dgi = t.wk1[ik] * scaldg
                 (fb[is], pn[is]) = (df ? dftm_bmas2_df : dftm_bmas2_gf)(p.slope, p.aspect, p.basal_area, tprob, p.relative_density,
                                                                        t.dbh[ik], t.height[ik], dgi, cr, t.crown_ratio[ik])
+                d.tmdtre && _dftm_w(s, d, "(2I5,F7.3,11F10.3,I3)", i0 + k, is, p.slope, p.aspect, p.basal_area, tprob, p.relative_density, t.dbh[ik],
+                                    t.height[ik], t.wk1[ik], cr, t.crown_ratio[ik], fb[is], pn[is], t.species[ik])
                 continue
             end
             ferr = m == 4 ? dftm_tmbchl!(d, 0f0, df ? 56.885f0 : 57.590f0) : 0f0
@@ -1362,6 +1367,7 @@ function dftm_biomass!(s::StandState, ltrip::Bool)
             f = df ? 154.3661f0 + 1.3706f0 * pct + ferr : 174.7162f0 + 1.3794f0 * pct + ferr
             q = df ? 100.0f0 * (0.168298f0 + 0.002634f0 * pct) + perr : 100.0f0 * (0.324830f0 + 0.000723f0 * pct) + perr
             fb[is] = f > bhi ? bhi : f < blo ? blo : f; pn[is] = q > phi ? phi : q < plo ? plo : q
+            dftm_dump_row!(s, d, i0 + k, is, ik, ferr, perr)
         end
     end
     return
@@ -1419,7 +1425,8 @@ function dftm_cup!(s::StandState, prob::Vector{Float32}, wk2::Vector{Float32}, f
         eggs = dftm_alloc_eggs!(d, iz6, jclas2, dfmean, d.dfregg[2], gfmean, d.gfregg[2])
     end
     g = dftm_integ(iz6, z2, z3, x5, x6, eggs, z4, ones(Float32, ifin), d.b0, d.r0, d.b1)
-    dftmod!(g)
+    dftm_punch!(s, d, g)
+    dftmod!(g); copyto!(d.b0, g.b0); copyto!(d.b1, g.b1)               # /UPPER/, /LOWER/: the next outbreak's PUNCH shows what this one leaves
     itabs = zeros(Int, ifin); defol = zeros(Float32, ifin); dpm = zeros(Float32, ifin)
     for i in 1:ifin
         dpm[i] = max(g.dpcent[i, 1], g.dpcent[i, 2])
@@ -1456,6 +1463,8 @@ function dftm_cup!(s::StandState, prob::Vector{Float32}, wk2::Vector{Float32}, f
         dftm_class_row!(s, d, sums, i, iz6, length(recs[i]), z4[i], z2[i], z3[i], eggs[i], dpmax, defol[i], prmort, a)
     end
     dftm_host_rows!(s, d, sums)
+    d.lpunch && unit_w!(s, d.jotmdk, "('END OF PUNCH OUTPUT')")
+    dftm_dump_trees!(s, d, df, gf, prob, wk2)
     d.cyc_go = false
     return
 end
