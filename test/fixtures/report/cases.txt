@@ -368,7 +368,7 @@ keys~sn_htcal sn report/keys/sn_htcal.key
 keys~cs_nocalib cs report/keys/cs_nocalib.key
 keys~cs_htcal cs report/keys/cs_htcal.key
 keys~ls_rootcarbon ls report/keys/ls_rootcarbon.key
-keys~bc_db_zones bc report/keys/bc_db_zones.key stands.db report/bc_zones.db
+repaired~bc_db_zones bc report/keys/bc_db_zones.key stands.db report/bc_zones.db
 keys~bc_db_zones2 bc report/keys/bc_db_zones2.key stands.db report/bc_zones.db
 keys~bc_zones bc report/keys/bc_zones.key stands.db report/bc_zones.db
 keys~on_kw_ms2 on report/keys/on_kw_ms2.key stands.db kwcov_on/on/stands.db

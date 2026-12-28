@@ -1897,6 +1897,7 @@ oracles are unchanged. Regenerating the 134 older cs/ls/ne/sn cases with them ch
 | r2oldv.f:111 | 201DVEE746: LOG10(DIB-4) for DIB < 4 | r2oldv_aspen_top | nvel-13 |
 | honer.f:270, :324 | CxxDVEE315 and 318: SpeciesIndex unset. SIGFPE at :344 if evaluated first, else about 300 cubic feet for a 12-inch maple | honer_maples (`rep1228/FVS<v>_vol`) | nvel-14 |
 | honer.f:227-318 | CxxDVEE: the other SpeciesIndex values count groups, not the rows of the 29-row tables (white pine reads black spruce) | none, emulated | nvel-14 |
+| r8vol2.f:889-893 (TOTHT) | `THT = 47.49` for a tree of 47.5 ft and more, thinner than the 4-, 7- or 9-inch class top and with a low form class (47.5-57 ft by species). THT is the caller's height by reference, so VOLS and FMSVOL go on with 47.49: board call, CFTOPK, BFVOL, BFTOPK, FMSVOL's floor. Only 8x4, 8x7, 8x9CLKE and 8xxDVEE. Measured: BdFt 5 where the real height gives 10, TCuFt + 3 % on a broken top | none, reproduced (`natcrs_h`, r8vol.jl) | |
 
 The FVSsn private build does not trap underflow: the 8x8CLKE taper powers underflow close to the tip.
 
@@ -2817,6 +2818,15 @@ The memory is COMMON /OPCOM/, 0 at the start of the run, so the result does not 
 
 **Divergence from stock FVS:** none; FVSjl keeps IEVCOD, the constants and LREG as FVS does (`EvCode`, `EvLeft` in event_monitor.jl). docs/patches/evif_failed_condition.patch makes the message true.
 Tests: cards~ie_iffail (test_report.jl, eight stands), ie_iffail (test_debug_trace_base.jl). Upstream draft: fvs-97.
+
+## wpbr/brin.f:104 — DEBUG for BRIN stops the run (blister rust; 2026-12-28, repaired in the private build)
+
+BRIN writes `ICYC,PASKEY,ARRAY,TABLE` with FORMAT 10. ARRAY has 12 values, one for each field of a keyword card, but the format has places for 7 (`7F7.3`), so
+the eighth value meets the `20A8` of TABLE. gfortran: "Expected INTEGER or UNSIGNED for item 30 in formatted transfer, got CHARACTER". A DEBUG card with the name
+BRIN, or without names, before a BRUST card ends the run. No FVS of today links the blister rust model; the build of test/fixtures/brust/build_oracle.sh does.
+
+**Divergence from stock FVS:** FVSjl writes the line with `12F7.3` and goes on, so the other five DEBUG lines of BRIN appear too. Patch: docs/patches/livecrash_brin_debug_format.patch
+(applied by build_oracle.sh); FVSjl equals that build (test_debug_trace_extensions.jl, ie_rust_brin). Upstream draft: fvs-95.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

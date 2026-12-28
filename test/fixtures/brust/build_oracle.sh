@@ -13,6 +13,9 @@ ln -s "$T"/work/$v/obj/*.o "$W/obj/"
 for f in $L; do case $f in *.F77) cp "$T/fvs/$f" "$W/inc/";; esac; done
 for f in $L; do case $f in *.f)
   b=$(basename "$f" .f); [ -e "$W/obj/$b.o" ] || [ ! -f "$T/fvs/$f" ] || gfortran-16 $FL -I"$W/inc" "$T/fvs/$f" -o "$W/obj/$b.o";; esac; done
+if [ -e "$W/obj/brin.o" ]; then                  # the DEBUG text of BRIN: its format stops FVS (docs/patches/livecrash_brin_debug_format.patch)
+  tr -d '\r' < "$T/fvs/wpbr/brin.f" > "$W/brin.f"; patch -s "$W/brin.f" < "$(dirname "$0")/../../../docs/patches/livecrash_brin_debug_format.patch"
+  gfortran-16 $FL -I"$W/inc" "$W/brin.f" -o "$W/obj/brin.o"; fi
 for p in dfb/dfbgo:exdfb dftm/dftmgo:exdftm lpmpb/mpbgo:exmpb wsbwe/bwego:exbudl wpbr/brcank:exbrus; do
   if grep -q "^${p%%:*}\.f" <<<"$L"; then rm -f "$W/obj/${p##*:}.o"; fi; done
 printf '      SUBROUTINE PPECYC (I,L)\n      INTEGER I\n      LOGICAL L\n      L=.TRUE.\n      RETURN\n      END\n' > "$W/ppecyc.f"   # base/exppe.f of 2018

@@ -575,7 +575,12 @@ _ppk("BMPPIN") do P, r, k
         return
     end
     pw(P, "(/1X,A8,'   MULTI-STAND WESTWIDE PINE BEETLE OPTIONS:')", k)
-    P.wwpb === nothing && (P.wwpb = wwpb_ppe_init(P.variant))
+    if P.wwpb === nothing                                                # BMINIT: the DEBUG cards of the stand read last; ICYC is 1 after INSTND
+        tr = dbg(P.prev, "BMINIT", 1)
+        tr && pw(P, "(' Begin BMINIT: Cycle = ',I5)", 1)                 # bminit.f:64
+        P.wwpb = wwpb_ppe_init(P.variant)
+        tr && pw(P, "(' End BMINIT: Cycle = ',I5)", 1)                   # bminit.f:288
+    end
     P.wwpb.gp = P.gp
     io = WwpbPpinIO(w = (f, a...) -> pw(P, f, a...), dmp = r -> rpt_keydmp(P.ms, P.kr, r), unit = u -> unit_reader(P.kr, u), stem = basename(P.base),
                     err = (n, x) -> n == 1 ? xnokey!(P.ms, x, P.kr) : n == 2 ? _ppe_eof(P) : errgro!(P.ms, n; irecnt = P.kr.record_count))

@@ -92,11 +92,12 @@ function _trf_merch(d::Float32, mtopp::Float32, l32::Bool, cv4::Float32, cvt::Fl
 end
 
 """
-    nvel_tarif(eq, d, h, mtopp) -> NvelVol
+    nvel_tarif(eq, d, h, mtopp; rest) -> NvelVol
 
-PNWTARIF for one tree (`eq` = 516/532/616/632TRFW<fia>).
+PNWTARIF for one tree (`eq` = 516/532/616/632TRFW<fia>). `rest`, for the DEBUG text, takes CVTS, CVT and the CV4 of the last lines, which
+make the stump and tip volumes (pnwtarif.f:272-276).
 """
-function nvel_tarif(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32)::NvelVol
+function nvel_tarif(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32; rest = nothing)::NvelVol
     d < 1f0 && return _NVEL_ZERO
     spc = SubString(eq, 8, 10); l32 = SubString(eq, 2, 3) == "32"
     ba = d * d * 0.005454154f0
@@ -108,6 +109,7 @@ function nvel_tarif(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32):
                     ((1.033f0 * (1f0 + 1.382937f0 * fexp(-4.015292f0 * d / 10f0))) * (0.005454154f0 * (d * d) + 0.087266f0) - 0.174533f0))
             tarif <= 0f0 && (tarif = 0.01f0)
             ba = 0.005454154f0 * d * d
+            cvts = cvt / (0.9679f0 - 0.105f0 * fpow(0.5525f0, d - 1.5f0))
         else
             cvts = _trf_cvts6(spc, l32, d, h)
             cvts == -1f0 && return _NVEL_ZERO
@@ -117,6 +119,7 @@ function nvel_tarif(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32):
             cvt = cvts * (0.9679f0 - 0.105f0 * fpow(0.5525f0, d - 1.5f0))
         end
         cv4 = tarif * (ba - 0.087266f0) / 0.912733f0
+        rest === nothing || (rest .= (cvts, cvt, cv4))
         return _trf_merch(d, mtopp, l32, cv4, cvt, cv4, tarif)
     end
     if spc == "060"
@@ -134,12 +137,15 @@ function nvel_tarif(eq::AbstractString, d::Float32, h::Float32, mtopp::Float32):
         tarif = (cv4 * 0.912733f0) / (ba - 0.087266f0)
         tarif <= 0f0 && (tarif = 0.01f0)
         cvt = tarif * (0.9679f0 - 0.1051f0 * fpow(0.5523f0, d - 1.5f0)) * term / 0.912733f0
+        cvts = (cv4 * term) / (ba - 0.087266f0)
     else
         tt = (_trf_cf4(spc, td, h) * bat * h * 0.912733f0) / (bat - 0.087266f0)
         tt <= 0f0 && (tt = 0.01f0)
         tarif = 0.5f0 * ((td - d) * (td - d)) + (1f0 + 0.063f0 * ((td - d) * (td - d))) * tt
         tarif <= 0f0 && (tarif = 0.01f0)
         cvt = tarif * (0.9679f0 - 0.1051f0 * fpow(0.5523f0, d - 1.5f0)) * term
+        cvts = tarif * term
     end
+    rest === nothing || (rest .= (cvts, cvt, d < 5f0 ? 0f0 : cv4))
     return _trf_merch(d, mtopp, l32, d < 5f0 ? 0f0 : cv4, cvt, cv4, tarif)
 end

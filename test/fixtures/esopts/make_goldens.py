@@ -32,6 +32,10 @@ CASES.update({
     # PARMS forms (OPNEWC, evaluated when ESNUTR's OPGET fetches them): species index + an expression
     'ie_parms': ('ie', kw('HTADJ', 3, 'PARMS(3, 2*2.5)') + kw('SPECMULT', 3, 'PARMS(0, CYCLE/10)')),
     'ut_parms': ('ut', kw('HTADJ', 3, 'PARMS(0, 1.5+CYCLE)')),
+    # ... with a variable of the fire model: ESNUTR comes after FMMAIN (gradd.f:118, :229), so FIRE is 1 in the cycle of the fire
+    'ie_parms_fire': ('ie', kw('PLANT', 2, 'PARMS(3, 100+200*FIRE, 100, 0, 0, 0)') + kw('PLANT', 2, 'LP', 300) + kw('NATURAL', 2, 'WL', 50) +
+                      kw('HTADJ', 2, 'PARMS(0, 3*FIRE)') + kw('SPECMULT', 2, 'PARMS(0, 1+FIRE)'),
+                      'FMIN\n' + kw('SIMFIRE', 2, 8.0, 1, 70, 1) + 'END\n', False),
     # HTADJ -10 floors every planted height at XMIN (strp/estab.f:488-489, ls/estab.f:492-493): pins the XMIN tables —
     # SN species 73-90 (sn/blkdat.f:67-76; jl had 0) and every LS species (ls/blkdat.f:80-87; jl had 0.5)
     'sn_xmin': ('sn', kw('PLANT', 2, 'OH', 300) + kw('PLANT', 2, 'WK', 300) + kw('PLANT', 2, 'BK', 300) + kw('HTADJ', 1, 0, -10.0)),

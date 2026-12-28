@@ -1346,6 +1346,7 @@ function _compute_volumes_kernel!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record at VOLS entry; NATCRS (fvsvol.f) then stores the merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     lv = lv_any(s)                                         # VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl)
+    chgh = !isempty(c.voleq_cf)                            # a VOLEQNUM equation can change VOLS's H (r8vol.jl TOTHT)
     # vols.f IPASS=2 (ILOW=IREC2..MAXTRE): the cycle-0 input dead records are volumed too (IT=I ⇒ HT2TD); they sit
     # after the live records here and never feed the stand totals, only their FVS_TreeList rows.
     @inbounds for i in 1:(t.n + t.ndead)
@@ -1422,6 +1423,8 @@ function _compute_volumes_kernel!(s::StandState)
         # BFPFLG 0 ⇒ the separate board call; a legacy board method replaces that call (handled below).
         lvc = lv && lv_cubic_legacy(s, sp); lvb = lv && lv_board_legacy(s, sp)
         lvbb = lvb && (lvc || lv_veqnnb_blank(s, sp))      # no board call on a non-blank VEQNNB
+        d2h = d * d * h                                    # vols.f:158, ahead of NATCRS
+        chgh && (!lvc || (!lvb && !lv_veqnnc_blank(s, sp))) && (h = r8_call_h(veq[sp], _iforst, d, h))
         if !lvbb && ((lvc && lv_veqnnc_blank(s, sp)) ||
                     (bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
                                  bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])))
@@ -1429,6 +1432,7 @@ function _compute_volumes_kernel!(s::StandState)
                 lbf === nothing || empty!(lbf)            # BFLDIA = the board call's logs (fvsvol.f:496)
                 vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl || intl9, spflg = false, buf = _vbbuf, logbuf = _logbuf)
                 t.merch_top_bf[i] = _r8_oldclark(bfeq[sp]) || bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
+                chgh && (h = r8_call_h(bfeq[sp], _iforst, d, h))
                 bf = vb[10]; bfmax = vb[1]                # BFMAX = board-equation total (fvsvol.f BFVOL)
                 if bf_ht1prd < 10f0                       # Region-8: a < 10 ft board-top sawlog has
                     intl9 || (bf = 0f0)                   # no product — zero board feet (TVOL(2), not TVOL(10))
@@ -1448,7 +1452,7 @@ function _compute_volumes_kernel!(s::StandState)
                     t.merch_top_bf[i] = 0f0
                     scf = 0f0; mcf = d >= dbhmin[sp] ? v[7] : 0f0
                 end
-                bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
+                bf = gate ? bfvol_legacy(s, sp, d, h, d2h) : 0f0
                 lvc && (t.merch_top_bf[i] = 0f0)
                 lvbb && (bfmax = lvc ? 0f0 : v[1])                   # fvsvol.f:504 BFMAX=VMAX; a CFVOL cubic leaves it 0 (vols.f:174)
             elseif !gate

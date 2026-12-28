@@ -20,9 +20,11 @@ mutable struct NvelOut
     ierr::Int
     stump::Float32
     mtopp::Float32
+    dibat                # R8CLKDIB of an old R8CLARK equation, for the stump
+    h::Float32           # HTTOT where TOTHT changed it, else 0 (_r8_reset_h)
 end
 NvelOut(stump::Float32, mtopp::Float32) = NvelOut(zeros(Float32, 15), zeros(Float32, 7, 20), zeros(Float32, 21, 3), zeros(Float32, 20),
-                                                  zeros(Float32, 21), 0, 0f0, 0f0, 0f0, 0f0, 0, stump, mtopp)
+                                                  zeros(Float32, 21), 0, 0f0, 0f0, 0f0, 0f0, 0, stump, mtopp, nothing, 0f0)
 
 "The arguments of one VOLINITNVB call of NATCRS (fvsvol.f:289-296 cubic, :407-414 board)."
 struct NvelArg
@@ -182,6 +184,36 @@ function _nv_r9clark!(o::NvelOut, eq::AbstractString, a::NvelArg)
     v[15] = max(v[1] - v[4] - v[7], 0f0)
     v[14] = max(_r9_cuft(st, 0f0, stump), 0f0)
     return st
+end
+
+# R8CLARK (r8vol2.f:1605) for the 8g4, 8g7, 8g8 and 8g9 CLKE equations: `r8clark_old` hands its logs over to _nv_r8logs!, which is
+# R8LOGDIB, R9BDFT and R9LGCFT. Returns R8CLKDIB as a function of the height.
+function _nv_r8old!(o::NvelOut, eq::AbstractString, a::NvelArg)
+    v = o.vol; o.dibat = nothing
+    o.h = _r8_reset_h(eq, a.forst, a.d, a.h)
+    v2, v[4], v[7], v10 = r8clark_old(eq, a.d, a.h, o.mtopp, o.stump, a.prod == "01"; bfpflg = a.bfpflg, spflg = a.spflg, out = o)
+    v[2] = v2; v[10] = v10; v[12] = _nv_anint(v[12])
+    return o.dibat
+end
+function _nv_r8logs!(o::NvelOut, dibat, l1, n1::Int, l2, n2::Int, prod1::Bool, bfpflg::Bool, upsht::Float32, stump::Float32, trim::Float32, cfvol::Float32)
+    upsht > 0f0 || return
+    o.dibat = dibat
+    for i in 1:n1; o.loglen[i] = l1[i]; end
+    for i in 1:n2; o.loglen[n1 + i] = l2[i]; end
+    prod1 ? (o.nologp = n1; o.nologs = n2) : (o.nologs = n1)
+    o.tlogs = n1 + n2
+    if o.tlogs > 0
+        ht = 4.5f0
+        for i in 0:o.tlogs
+            i > 0 && (ht = (i == 1 ? stump : ht) + trim + o.loglen[i])
+            dib = dibat(ht)
+            (i == 0 || dib > 0f0) || continue
+            o.logdia[i + 1, 2] = dib; o.logdia[i + 1, 1] = Float32(trunc(Int, dib + 0.499f0)); o.bolht[i + 1] = ht
+        end
+    end
+    prod1 && bfpflg && _nv_r9bdft!(o, n1)
+    _nv_r9lgcft!(o, cfvol)
+    return
 end
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -489,6 +521,11 @@ function _nv_taper(s::StandState, sp::Int, eq::AbstractString, a::NvelArg)
     elseif mdl == "CZ2"
         k2 = _r2tap_sp(eq); k2 == 0 && return nothing
         dibt = x -> _nvel_taper_cap(r2tap_dib(k2, d, h, x), d)
+    elseif mdl == "JB2"                                                               # R1TAP: every species takes the lodgepole profile
+        sp8 = String(SubString(eq, 8, 10)); nf = r1tap_row(a.forst)
+        tot = sp8 == "108" ? 0.005454154f0 * r1tap_cff(nf, d, h) * d * d * h : r1tap_other(sp8, d, h, 0f0)[1]
+        return NvelTaper(Float32(_nv_anint(tot * 10f0)) * 1f-1, x -> _nvel_taper_cap(r1tap_dib(nf, d, h, x), d), zdob,
+                         (top, st) -> max(r1tap_ht(nf, d, h, top) - st, 0f0))
     else
         return nothing
     end
@@ -512,7 +549,8 @@ function _nv_profile!(o::NvelOut, s::StandState, sp::Int, eq::AbstractString, a:
     tp === nothing && (o.ierr = 1; return nothing)
     v = o.vol; v[1] = tp.v1
     cor, opt, minlen, merchl = _nv_mrules(eq, a)
-    maxlen = 16f0; trim = 0.5f0
+    maxlen = 16f0; trim = 0.5f0; jb2 = SubString(eq, 4, 6) == "JB2"
+    jb2 && a.reg == 1 && ((opt, maxlen, minlen, merchl) = (12, 20f0, 10f0, 10f0))    # mrules.f:82-100
     lmerch = tp.lmerch(o.mtopp, o.stump)
     o.ht1 = lmerch + o.stump
     lmerch < merchl && return tp
@@ -573,6 +611,12 @@ function _nv_profile!(o::NvelOut, s::StandState, sp::Int, eq::AbstractString, a:
         x = 0.00272708f0 * (ld[i, 1] * ld[i, 1] + ld[i + 1, 1] * ld[i + 1, 1]) * o.loglen[i]
         lv[4, i] = _nv_anint(x * 10f0) / 10f0
         v[4] += lv[4, i]
+    end
+    if jb2 && !endswith(eq, "108")                                                    # VOLRATIO (profile.f:547-556, :642-651)
+        mer = r1tap_other(String(SubString(eq, 8, 10)), d, h, o.mtopp)[2]; cub = 0f0
+        for i in 1:n; cub += 0.00272708f0 * (ld[i, 1] * ld[i, 1] + ld[i + 1, 1] * ld[i + 1, 1]) * o.loglen[i]; end
+        a.bfpflg && (v[2] = max(mer * (v[2] / cub), 0f0); v[10] = max(mer * (v[10] / cub), 0f0))
+        v[4] = max(mer, 0f0)
     end
     o.tlogs = n
     return tp
@@ -860,7 +904,7 @@ function _nv_stumpdib(o::NvelOut, eq::AbstractString, a::NvelArg, tp, r9)::Float
     mdl = SubString(eq, 4, 6)
     tp isa NvelTaper && return tp.dib(st)
     if mdl == "CLK"
-        return r9 isa _R9State ? _nv_dib(r9, eq[1] == '8', st) : 0f0
+        return r9 isa _R9State ? _nv_dib(r9, eq[1] == '8', st) : r9 === nothing ? 0f0 : r9(st)
     elseif mdl == "BEH"
         d17 = (d * Float32(a.fclass)) / 100f0
         if eq[1] == 'B'
@@ -883,8 +927,7 @@ end
 """
     nvel_out(s, sp, eq, a, stump, mtopp) -> NvelOut
 
-VOLINIT (volinit.f) for equation `eq` with everything it returns. An equation of a family that is not written out here gives its
-volumes from `nvel_volinit` and empty log arrays (docs/DEBUG_TRACE_GROWTH_VOLUME.md lists the families).
+VOLINIT (volinit.f) for equation `eq` with everything it returns.
 """
 function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump::Float32, mtopp::Float32)::NvelOut
     o = NvelOut(stump, mtopp); v = o.vol
@@ -893,8 +936,8 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
     if a.d < 1f0; o.ierr = 3; return o; end
     if length(eq) < 10; o.ierr = 1; return o; end
     mdl = SubString(eq, 4, 6); c1 = eq[1]; tp = nothing; r9 = nothing
-    if mdl == "CLK" && (c1 == '9' || (c1 == '8' && !_r8_oldclark(eq)))
-        r9 = _nv_r9clark!(o, eq, a)
+    if mdl == "CLK" && (c1 == '9' || c1 == '8')
+        r9 = _r8_oldclark(eq) ? _nv_r8old!(o, eq, a) : _nv_r9clark!(o, eq, a)
         if c1 == '8' ? (a.forst in (8, 9, 10) || (a.forst == 12 && a.idist != 2)) :
                        a.forst in (4, 5, 8, 11, 12, 14, 19, 20, 21, 22, 24, 30)
             v[2] = v[10]
@@ -910,7 +953,7 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
         return o                                                                      # volinit.f:201-219
     elseif (mdl == "CUR" || mdl == "DEM") && (startswith(eq, "A01") || startswith(eq, "A02") || (a.reg == 10 && _ak_r10_is_small(a.d, a.h)))
         _nv_r10vol!(o, eq, a)
-    elseif mdl in ("FW2", "F32", "WO2", "CZ2", "CUR", "DEM") || (mdl == "MAT" && a.reg == 4 && a.forst == 17)
+    elseif mdl in ("FW2", "F32", "WO2", "CZ2", "CUR", "DEM", "JB2") || (mdl == "MAT" && a.reg == 4 && a.forst == 17)
         tp = _nv_profile!(o, s, sp, eq, a)
     elseif mdl == "MAT"
         _nv_r4vol!(o, eq, a)
@@ -927,10 +970,22 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
             if r[6] > 0f0; x = r[6] / r[7] * 100f0; q = (98.461f0 - 1.394f0 * x + 0.004f0 * (x * x)) * 0.01f0 * q; end
             v[9] = _nv_r3(max(q, 0f0))
         end
-    elseif mdl == "DVE" && !(c1 in ('8', '9')) && eq != "223DVEW122"
+    elseif mdl == "DVE" && c1 == '8'                                                  # R8VOL (r8vol.f): no log arrays
+        r = nvel_r8vol(eq, _nv_spcd(eq), a.forst, a.d, a.h, a.prod == "01"; out = o)
+        v[2] = r[2]; v[4] = r[3]; v[7] = r[4]; o.ht1 = r[6]
+        o.h = _r8_reset_h(eq, a.forst, a.d, a.h)
+    elseif mdl == "DVE"
         _nv_dve!(o, eq, a)
+    elseif mdl == "TRF"                                                               # PNWTARIF has no log arrays among its arguments (volinit.f:298-300)
+        w = zeros(Float32, 3); r = nvel_tarif(eq, a.d, a.h, o.mtopp; rest = w)
+        v[1] = r.v1; v[2] = r.v2; v[4] = r.v4; v[7] = r.v7; v[10] = r.v10
+        v[14] = max(w[1] - w[2], 0f0); v[15] = max(w[2] - w[3], 0f0)
+    elseif mdl == "CZ3"                                                               # profile.f:239-242: FVS gives no upper-stem diameter
+        o.ierr = a.h < 5f0 ? 4 : 9
+    elseif mdl == "SN2"                                                               # volinit.f:485, r12vol.f:38: FVS gives no merch height
+        o.ierr = a.fclass == 0 ? 2 : a.d <= 1f0 ? 3 : 4
     else
-        _nv_other!(o, s, sp, eq, a)
+        o.ierr = 1
     end
     v[7] < 0f0 && (v[7] = 0f0)
     o.ierr > 0 && return o
@@ -959,13 +1014,4 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
     v[1] < 0f0 && (v[1] = 0f0)
     a.wdl && a.cull > 0f0 && (v[1] *= 1f0 - a.cull / 100f0; v[4] *= 1f0 - a.cull / 100f0)   # VOLINITNVB
     return o
-end
-
-function _nv_other!(o::NvelOut, s::StandState, sp::Int, eq::String, a::NvelArg)
-    if eq[1] in ('8', '9')
-        return
-    end
-    r = nvel_volinit(s, sp, eq, a.d, a.h, a.bark, NvelCall(a.bfpflg, o.mtopp, a.mtops, o.stump, a.live, a.brkht), zeros(Float32, 2))
-    v = o.vol; v[1] = r.v1; v[2] = r.v2; v[4] = r.v4; v[7] = r.v7; v[10] = r.v10; o.ht1 = r.ht1
-    return
 end

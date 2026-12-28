@@ -19,7 +19,8 @@ CFIM = E('CFIM', '/workspace/.fvsup/tmp/cfim1225/bin')
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ''
 
 WK = r'(IN BWESIT: OPGET.*WK3=|IN BWESIT: bwebms WK4=.{85}).*'                 # whole work arrays, set only in part: that part
-def mask(t): return [re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}', '#', re.sub(r'(HTTYPE,H,I1 =.*\S) +-?\d+ *$|(ENTERING NATCRS .*\S) +[TF] +[TF] +1 *$', r'\1\2', re.sub(WK, r'\1', l))).rstrip() for l in t.split('\n')]
+FMD = r'(ENTERING FMPOFL .*FMD=)\*{4}'                                         # FMMAIN's FMD, never set in CR, TT and UT without a fire: 0
+def mask(t): return [re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (ON \()?[0-9a-f]{8}', '#', re.sub(r'(HTTYPE,H,I1 =.*\S) +-?\d+ *$|(ENTERING NATCRS .*\S) +[TF] +[TF] +1 *$', r'\1\2', re.sub(FMD, r'\1   0', re.sub(WK, r'\1', l)))).rstrip() for l in t.split('\n')]
 
 def evmon(t):
     """The lines of EVMON and OPSAME with their second lines; IEVACT(IALNK,4:5) are places in an activity store of 2000, today 4000."""
