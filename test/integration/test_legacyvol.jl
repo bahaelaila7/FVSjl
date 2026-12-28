@@ -119,10 +119,11 @@ function _vq_db(out, v, loc, species, setl = "")
     SQLite.transaction(c) do
         for (i1, sp) in enumerate(species), (k, (d10, h)) in enumerate(sz)
             i = i1 - 1; n += 1
-            ht = (h * (1000 + 17 * (i % 7)) + 500) ÷ 1000; tk = k == length(sz) || endswith(sp, '^')   # 'LP*' dead, 'LP^' top-killed
+            ht = (h * (1000 + 17 * (i % 7)) * ('+' in sp ? 3 : 2) + 1000) ÷ 2000     # 'WO+' heights x 1.5
+            tk = k == length(sz) || endswith(sp, '^')                                  # 'LP*' dead, 'LP^' top-killed
             SQLite.execute(c, "INSERT INTO main.FVS_TREEINIT_COND (STAND_CN,STAND_ID,PLOT_ID,TREE_ID,TREE_COUNT,HISTORY,SPECIES," *
                 "DIAMETER,HT,HTTOPK,CRRATIO) VALUES (?,?,1,?,0.3,?,?,?,?,?,45)",
-                (cn, sid, n, endswith(sp, '*') ? 6 : 1, rstrip(sp, ['*', '^']), ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, tk ? (ht * 7 + 5) ÷ 10 : missing))
+                (cn, sid, n, endswith(sp, '*') ? 6 : 1, rstrip(sp, ['*', '^', '+']), ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, tk ? (ht * 7 + 5) ÷ 10 : missing))
         end
     end
     SQLite.close(c); rm(out * ".src")
@@ -133,7 +134,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 637
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 640
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()

@@ -115,7 +115,7 @@ end
 # BFVOL (<v>/bfvol.f) — the reachable branches. D, H (NORMHT/100 for a top-killed tree, ie/vols.f:146), D2H = D*D*H
 # (ie/vols.f:153). Returns BBFV; BTKFLG is .TRUE. on every reachable branch (bfvol.f :30/:300, ls/bfvol.f :30).
 # ---------------------------------------------------------------------------------------------------------------------
-function bfvol_legacy(s::StandState, sp::Integer, d::Float32, h::Float32)::Float32
+function bfvol_legacy(s::StandState, sp::Integer, d::Float32, h::Float32, d2h::Float32 = d * d * h)::Float32
     tab = LEGACY_VOL_TABS[variant_code(s.variant)]
     c = s.control
     if c.sp_methb[sp] == 5                                   # bfvol.f:101-102 IF(METHB.EQ.5) GO TO 300
@@ -126,8 +126,7 @@ function bfvol_legacy(s::StandState, sp::Integer, d::Float32, h::Float32)::Float
         return 0f0                                           # em/logs.f BV=0 ; ls/bfvol.f:300 RETURN (BBFV=0)
     end
     # (METHB 3/4 — the Region-6 log rules, RXDIBS+SCALEF — and 2/7 are remapped to 6 at keyword read: unreachable.)
-    d2h = d * d * h
-    bftopd = c.sp_bf_topd[sp]
+    bftopd = c.sp_bf_topd[sp]                                # (D2H is VOLS's, formed before NATCRS can change H)
     tsize = tab.ibtran[sp] > 0 ? d2h : d                     # bfvol.f:112-113
     vt = 0f0
     if tab.allen

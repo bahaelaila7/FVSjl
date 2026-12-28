@@ -120,14 +120,6 @@ const _VOLS_9000 = "(' IN VOLS, I=',I4,' TCF=',E15.6,' MCFV=',E15.6,/,'  WK5=',E
 const _VOLS_9000M = "(' IN VOLS, I=',I4,' VN=',E15.6,' WK1=',E15.6,' OMCCUR=',E15.6,' OBFCUR=',E15.6,/,'  WK5=',E15.6,' CFV=',E15.6," *
                     "' SPCAC=',3(E15.6,',')/'  SPCCC=',3(E15.6,','),' ISPC=',I2,' DBH=',E11.2,' NORMAL HT=',E11.2)"
 
-# H after NATCRS where FVSVOL's own text is off (the name VOLS alone)
-function _dbg_vols_h(s, sp::Int, d::Float32, h::Float32)::Float32
-    (h >= 47.5f0 && !s.control.fia_nvb) || return h
-    f = _natcrs_intfor(s); x = _nv_htafter(String(invref_voleq(s, sp)), f, d, h); x > 0f0 && (h = x)
-    d >= s.control.sp_bf_dbhmin[sp] && (x = _nv_htafter(String(_invref_bf_voleq(s, sp)), f, d, h); x > 0f0 && (h = x))
-    return h
-end
-
 """
     dbg_vols!(s, wk5 = nothing)
 
@@ -160,8 +152,8 @@ function dbg_vols!(s, wk5 = nothing)
         elseif !bc
             lvc = _lv_applies(s) && lv_cubic_legacy(s, sp); lvb = _lv_applies(s) && lv_board_legacy(s, sp)
             q = lvc ? (dbg_cfvol!(s, rec); nothing) : dbg_natcrs!(s, rec)
-            if q !== nothing; h = q[5]                                     # NVEL can change VOLS's H (_nv_totht_h)
-            elseif !lvc; h = _dbg_vols_h(s, sp, d, h); end
+            if q !== nothing; h = q[5]                                     # NVEL can change VOLS's H (_r8_reset_h)
+            elseif !lvc; h = natcrs_h(s, sp, d, h); end
             D && board && rptl(s, " BOARD SECTION, I,ISPC,D,H,METHB= ", it, sp, d, h, c.sp_methb[sp])
             if board && !lvb && !(c.sp_methc[sp] in (6, 10))               # vols.f:371-385
                 q = dbg_natcrs!(s, rec)

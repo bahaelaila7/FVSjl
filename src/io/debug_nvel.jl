@@ -21,7 +21,7 @@ mutable struct NvelOut
     stump::Float32
     mtopp::Float32
     dibat                # R8CLKDIB of an old R8CLARK equation, for the stump
-    h::Float32           # HTTOT where TOTHT changed it, else 0 (_nv_totht_h)
+    h::Float32           # HTTOT where TOTHT changed it, else 0 (_r8_reset_h)
 end
 NvelOut(stump::Float32, mtopp::Float32) = NvelOut(zeros(Float32, 15), zeros(Float32, 7, 20), zeros(Float32, 21, 3), zeros(Float32, 20),
                                                   zeros(Float32, 21), 0, 0f0, 0f0, 0f0, 0f0, 0, stump, mtopp, nothing, 0f0)
@@ -190,26 +190,10 @@ end
 # R8LOGDIB, R9BDFT and R9LGCFT. Returns R8CLKDIB as a function of the height.
 function _nv_r8old!(o::NvelOut, eq::AbstractString, a::NvelArg)
     v = o.vol; o.dibat = nothing
-    o.h = _nv_htafter(eq, a.forst, a.d, a.h)
+    o.h = _r8_reset_h(eq, a.forst, a.d, a.h)
     v2, v[4], v[7], v10 = r8clark_old(eq, a.d, a.h, o.mtopp, o.stump, a.prod == "01"; bfpflg = a.bfpflg, spflg = a.spflg, out = o)
     v[2] = v2; v[10] = v10; v[12] = _nv_anint(v[12])
     return o.dibat
-end
-# TOTHT (r8vol2.f:889-893) sets its height argument to 47.49 for a tree of 47.5 ft and more that is thinner than the class top and whose form
-# class is below the minimum. The argument is HTTOT, VOLS's own H: the board call and the lines after it show the changed height.
-function _nv_totht_h(eq::AbstractString, k::Int, d::Float32, h::Float32)::Float32
-    co, err = _r8clark_lookup(eq); err == 0 || return 0f0
-    u = _dibmen(co.sppIdx, k); spec = Int(_dibmen(co.sppIdx, 1))
-    (h >= 47.5f0 && (u <= 4f0 ? 16f0 : u <= 7f0 ? 49f0 : 81f0) > d^2 && !(spec in (221, 222, 544))) || return 0f0
-    return max(d * (co.A17 + co.B17 * (17.3f0 / h)^2), 0f0) < d * (co.spgrp in (100, 300) ? 67f0 : 69f0) * 0.01f0 ? 47.49f0 : 0f0
-end
-# the same for any equation number: only the old R8CLARK numbers and 8xxDVEE (r8vol.f:60-73) come to TOTHT. 0: H stays.
-function _nv_htafter(eq::AbstractString, forst::Int, d::Float32, h::Float32)::Float32
-    (h >= 47.5f0 && length(eq) >= 10 && eq[1] == '8') || return 0f0
-    SubString(eq, 4, 6) == "DVE" || return _r8_oldclark(eq) && eq[3] != '8' ? _nv_totht_h(eq, eq[3] == '4' ? 2 : 3, d, h) : 0f0
-    sp = _nv_spcd(eq)
-    _r8_forest_known(forst) && _r8_mhts(forst, sp, d, h) <= 0f0 || return 0f0
-    return _nv_totht_h(_r8_ceqn(lpad(forst, 2, '0'), "01", sp), 3, d, h)
 end
 function _nv_r8logs!(o::NvelOut, dibat, l1, n1::Int, l2, n2::Int, prod1::Bool, bfpflg::Bool, upsht::Float32, stump::Float32, trim::Float32, cfvol::Float32)
     upsht > 0f0 || return
@@ -989,7 +973,7 @@ function nvel_out(s::StandState, sp::Int, eq0::AbstractString, a::NvelArg, stump
     elseif mdl == "DVE" && c1 == '8'                                                  # R8VOL (r8vol.f): no log arrays
         r = nvel_r8vol(eq, _nv_spcd(eq), a.forst, a.d, a.h, a.prod == "01"; out = o)
         v[2] = r[2]; v[4] = r[3]; v[7] = r[4]; o.ht1 = r[6]
-        o.h = _nv_htafter(eq, a.forst, a.d, a.h)
+        o.h = _r8_reset_h(eq, a.forst, a.d, a.h)
     elseif mdl == "DVE"
         _nv_dve!(o, eq, a)
     elseif mdl == "TRF"                                                               # PNWTARIF has no log arrays among its arguments (volinit.f:298-300)

@@ -66,7 +66,8 @@ ie_jb and ie_jb2 are compared with a private FVSie with docs/patches/livecrash_n
 livecrash_nvel_r8clark_old.patch; the plain programs stop at the first such tree (profile.f:1403, r8vol2.f:1806).
 
 TOTHT (r8vol2.f:889) sets its height argument to 47.49 for a tree of 47.5 ft and more that is thinner than the class top and below the minimum form
-class. The argument is VOLS's H, so the board call, "BOARD SECTION" and "NORMAL HT" show 47.49 (sn_ck3, cs_r8v).
+class. The argument is VOLS's H, so the board call, "BOARD SECTION" and "NORMAL HT" show 47.49 (sn_ck3, cs_r8v). The volumes use it too (`natcrs_h` and
+`r8_call_h`, src/engine/r8vol.jl; VOLEQNUM cases sn_80804_y_thin, cs_905_y_thin, cs_905_y_thinv).
 
 ## Values live never sets
 
