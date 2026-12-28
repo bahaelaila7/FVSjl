@@ -77,6 +77,7 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
     # REGHMULT/REGDMULT (MULTS kinds 3/6): per-species regen height/diameter multipliers
     # (regent.f:233 HTGR·XRHGRO, :347/:350 DG·XRDGRO). cur_year = inventory + cycle·period.
     cur_year = current_cycle_year(s)   # IY schedule (TIMEINT/CYCLEAT-aware)
+    HD = dbg(s, "HTDBH")
     wyk = regent_wykoff_ctx(s)         # NOHTDREG Wykoff small-tree branch inputs (nothing by default)
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]; i1 == 0 && continue
@@ -119,6 +120,7 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
                 end
                 htg = max(htgr + ran * 0.1f0 * htgr, 0.1f0)
                 (h + htg) > sizcap[sp, 4] && (htg = max(sizcap[sp, 4] - h, 0.1f0))
+                HD && h + htg > 4.5f0 && regent_wykoff_dk(wyk, sp, d, h, h + htg) === nothing && dbg_htdbh_dk(s, sp, h, h + htg)
                 dg = _regent_dg(sd, c.bark_a, c.bark_b, sp, d, h, htg, scale2, dgmx, Int(p.forest_idx), xrdgro, wyk)
                 # regent.f:284-287: HK = H+HTG ≤ 4.5 ⇒ DG(K)=0 and DBH(K)=D+0.001·HK set DIRECTLY (outside bark, before
                 # MORTS/UPDATE). jl passed 0.001·HK through UPDATE's DBH += DG/BARK, i.e. ×1/BARK too much (MEASURED FVSsn_g16

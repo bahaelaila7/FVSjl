@@ -237,8 +237,14 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
     sd = s.coef.species; ifor = Int(p.forest_idx); avh = p.avg_height; pccf = s.density.point_ccf
     dgsd = ctl.dg_sd
     # ws/htgf.f is SPECIES-MAJOR (DO 40 ISPC … I=IND1(I3)); GB's ZZRAN draws must follow that order.
+    D = dbg(s, "HTGF"); hdr = 0                              # hdr: the last species whose 100F line is out
+    D && (_dbg_htgf_enter!(s); _dbg_htgf_begin!(s); _dbg_htgf_mults!(s))
     @inbounds for i in species_major_order(s)
         t.ht_growth[i] = 0f0
+        if D && Int(t.species[i]) != hdr
+            hdr = Int(t.species[i])
+            rpt(s, "(' IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE=',F10.4,I5,2F10.4,F6.0)", c.htg_cor[hdr], round(Int, p.latitude), p.elevation, p.slope, p.sp_site_index[hdr])
+        end
         t.tpa[i] <= 0f0 && continue
         isp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
         icr = Float32(t.crown_pct[i])
@@ -265,6 +271,13 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
                 hhe2 = _ws_alexander(sindx, agetem)
                 agefut < agetem && (hhe2 = ((hhe2 - 4.5f0) / agetem) * agefut + 4.5f0)
                 htg = hhe2 - hhe1                                  # ×RATIO(=1)·ADJUST(=1)
+                u1 = u2 = 0f0
+                if D
+                    u1 = 42.269377f0 * fpow(1f0 - fexp(-0.165687f0 * d), 1.184734f0) + 4.5f0
+                    u2 = 42.269377f0 * fpow(1f0 - fexp(-0.165687f0 * (d + dg / bark)), 1.184734f0) + 4.5f0
+                    rptl(s, " IN HTGF 1ST CALL TO GEMHT= ", hhe1, u1, sindx, d, ap, max(ap, 30f0), 0f0, 1f0)
+                    rptl(s, " IN HTGF 2ND CALL TO GEMHT= ", hhe2, u2, sindx, d + dg / bark, agefut, agetem, 0f0, 1f0)
+                end
                 zzran = 0f0
                 if dgsd > 0f0
                     while true
@@ -272,24 +285,29 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
                         (zzran > dgsd || zzran < -dgsd) || break
                     end
                 end
+                D && dgsd > 0f0 && rpt(s, "(' ','IN HTGF 9984 FORMAT',I5,2X,3(F10.4,2X))", i, htg, zzran, scale)
                 htg += zzran * 0.1f0
                 htg < 0.1f0 && (htg = 0.1f0)
+                D && rptl(s, " HTGF I,ISPC,XWT,HHE1,HHE2,HHU1,HHU2,HT,HTG = ", i, isp, 0f0, hhe1, hhe2, u1, u2, h, htg)
             end
             htg = htg * scale * xht * xht2                          # label 201
             htg *= mis_hg_mult(s, i)                                # ws/htgf.f:460 MISHGF
             t.temhtg[i] = htg                                       # :462 TEMHTG (copies: htgf_triple_cap!)
             t.ht_growth[i] = htgf_cap(htg, h, cap)                  # :466-469 SIZCAP(ISPC,4)
+            D && dbg_mark(s, i)
             continue
         elseif isp == 41
             # ── htgf CASE(41) MC — SO-variant Curtis potential ×(0.25·Hoerl CR + 0.75·Chapman-Richards RELHT).
             # FAITHFUL QUIRK: the normal path ends at label 161 without SCALE/XHT/SIZCAP (only the H≥HTMAX path
             # applies SCALE·XHT·XHT2), and HTMAX(41)=20 ft caps H+HTG.
             sitage, sitht, agmax, htmax = ws_findag(41, h, sindx, ifor, d, 0f0)
+            D && dbg_findag(s, s.variant, i, 41, d, 0f0, h)
             if h >= htmax
+                D && (rptl(s, " I,SCALE,HTG,HTMAX, H= ", i, scale, scale * xht * 0.1f0 * xht2, htmax, h); dbg_mark(s, i))
                 t.ht_growth[i] = scale * xht * 0.1f0 * xht2         # ws/htgf.f:518 SCALE*XHT*HTG*XHT2
                 continue
             end
-            local pothtg::Float32
+            local pothtg::Float32; hg = 0f0
             if sitage > agmax
                 pothtg = 0.10f0
             else
@@ -297,6 +315,10 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
                 hguess = (sindx - 4.5f0) / (0.6192f0 - 5.3394f0 / (sindx - 4.5f0) +
                          240.29f0 * fpow(agp10, -1.4f0) + (3368.9f0 / (sindx - 4.5f0)) * fpow(agp10, -1.4f0))
                 pothtg = (hguess + 4.5f0) - sitht
+                if D
+                    hg = hguess + 4.5f0
+                    rptl(s, " SINDX,ISPC,AGP10,I,HGUESS= "); rptl(s, sindx, isp, agp10, i, hg); rptl(s, " I,ISPC,AGP10,SITHT,HGUESS= ", i, isp, agp10, sitht, hg)
+                end
             end
             relht = avh > 0f0 ? h / avh : 0f0; relht > 1.5f0 && (relht = 1.5f0)
             xcr = Float32(t.crown_pct[i]) / 100f0
@@ -309,8 +331,11 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
             htgmod = 0.25f0 * hgmdcr + 0.75f0 * hgmdrh
             htgmod >= 2f0 && (htgmod = 2f0); htgmod <= 0f0 && (htgmod = 0.1f0)
             htg = pothtg * htgmod
+            D && (dbg_htgf_mod!(s, i, isp, avh, 15f0, 0.10f0, 1.10f0, -1.45f0; at = 1319);
+                  rpt(s, "(' HTGF',I5,13F9.2)", t.crown_pct[i], t.crown_ratio[i], ba, dg, h, pothtg, _dbg_bal(s, i), avh, htg, d, dbg_rmai(s), hg))
             (h + htg > htmax) && (htg = htmax - h)
             htg < 0.1f0 && (htg = 0.1f0)
+            D && (rptl(s, " I,SCALE,HTG,HTMAX, H= ", i, scale, htg, htmax, h); dbg_mark(s, i))
             t.ht_growth[i] = htg
             continue
         elseif isp in WS_HTG_CA
@@ -339,10 +364,13 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
                 htg = pothtg * (1.016605f0 * crmod * rhmod)
             end
             htg < 0.1f0 && (htg = 0.1f0)
+            D && _dbg_ws_ca!(s, i, isp, d, h, dg, sindx, htg)
             htg = scale * xht * htg * xht2
+            D && rptl(s, " I=", i, " D=", d, " DG=", dg, " H=", h, " HTG=", htg)
             htg *= mis_hg_mult(s, i)                                # ws/htgf.f:784 MISHGF
             t.temhtg[i] = htg                                       # :786 TEMHTG (copies: htgf_triple_cap!)
             t.ht_growth[i] = htgf_cap(htg, h, cap)                  # :790-793 SIZCAP(ISPC,4)
+            D && dbg_mark(s, i)
             continue
         end
 
@@ -355,24 +383,78 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
               WS_HGBAI2[isp] * bai + WS_HGLBA2[isp] * alba + WS_HGBLT2[isp] * bal +
               WS_HGBAD2[isp] * bal / d + WS_HGCR2[isp] * icr + WS_HGDSQ[isp] * d * d
         htg *= _ws_htg_mult(isp)
+        D && rpt(s, "(' IN HTGF I,ISPC,DBH,HT,ICR,DG,BA,BAL,HTG=',2I5,2F7.2,I5,4F7.2)", i, isp, d, h, t.crown_pct[i], dg, ba, bal, htg)
         htg < 0.5f0 && (htg = 0.5f0)                              # temporary DSQ-neg trap (Dixon 8-18-93)
         (dg < 1f0 && d > 30f0) && (htg *= dg)                     # small-DG large-tree damp
         if isp == 42 || isp == 6                                  # JP/OS BAI-based MAXHTG cap
             maxhtg = -2.16f0 + 4.22f0 * flog(bai)
             htg > maxhtg && (htg = maxhtg)
+            D && (dbg_statics(s)[:htgf_maxhtg] = maxhtg)
         end
         # HTMAX cap (oaks 28:33,40,43 use (D+DG+1)², else (D+DG+1)); floor 0.1.
         htmax = (isp in (28,29,30,31,32,33,40,43)) ?
             fexp(WS_MXHTG1[isp] + WS_MXHTG2[isp] / fpow(d + dg + 1f0, 2.0f0)) + 4.5f0 :   # ws/htgf.f:889 **2.0 = powf
             fexp(WS_MXHTG1[isp] + WS_MXHTG2[isp] / (d + dg + 1f0)) + 4.5f0
+        D && rpt(s, _F_WS_9131, i, isp, h, htg, h + htg, htmax, d, dg)
         (h + htg) > htmax && (htg = htmax - h)
         htg < 0.1f0 && (htg = 0.1f0)
+        D && rpt(s, "(' ','HTGF 140F I,ISPC,BAI,MAXHTG,HTG = ',2I5,3F10.4)", i, isp, bai, get(dbg_statics(s), :htgf_maxhtg, 0f0), htg)
         htg = htg * scale * xht * xht2                            # × SCALE·XHT·XHT2
         htg *= mis_hg_mult(s, i)                                  # ws/htgf.f:914 MISHGF (before TEMHTG)
         t.temhtg[i] = htg                                         # htgf.f:916 TEMHTG → the tripled copies (ws_triple_htg!)
         t.ht_growth[i] = htgf_cap(htg, h, ctl.sp_size_cap[isp, 4])   # :920-923 SIZCAP(ISPC,4)
+        D && (rpt(s, "(' IN HTGF CYCLE ',I5,2F10.1)", dbg_icyc(s), htg, scale); dbg_mark(s, i))
     end
+    D && _dbg_htgf_leave!(s)
     return s
+end
+
+const _F_WS_9131 = "(' IN HTGF 9131F ',2I5,6F10.3)"
+# ws/htgf.f:640-775 for a species of CASE(4,9:10,12,...), from FINDAG to format 902. HGUESS and AGP10 are reset for each record, XMOD and POTHTG are not
+# (RW and GS show those of the record before; so do the other CASEs, which set POTHTG in CASE(41) only).
+function _dbg_ws_ca!(s, i::Int, sp::Int, d::Float32, h::Float32, dg::Float32, si::Float32, htg::Float32)
+    p = s.plot; t = s.trees; m = dbg_statics(s); hg = ag = 0f0; jf = Int(p.forest_idx)
+    if sp == 4 || sp == 23
+        b = ws_bratio(s.coef.species, sp, d); g10 = h < 4.5f0 ? 0.1f0 : dg / b
+        rptl(s, " IN HTGF - RW/GS DEBUG", " I=", i, " ISPC=", sp, " D=", d, " BRAT=", b, " DGLT=", dg, " DG10=", g10)
+        l = fexp(1.412947f0 - 0.000204f0 * (d * d) + 0.31971f0 * flog(d) + 0.394005f0 * flog(si) + 0.399888f0 * flog(g10) - 0.451708f0 * flog(h))
+        x = h < 217f0 ? 1f0 : h < 380f0 ? max(1f0 - (h - 217f0) / (380f0 - 217f0), 0.1f0) : 0.1f0
+        rptl(s, "IN HTGF - RW/GS DEBUG", " H=", h, " HGBND=", x, " LTHTG=", l)
+        rptl(s, "IN HTGF - RW/GS DEBUG", " D=", d, " H=", h, " SI=", si, " DG10", g10, " HTG10YR=", l * x)
+    else
+        dbg_findag(s, s.variant, i, sp, d, 0f0, h)
+        a, b, amax, _ = ws_findag(sp, h, si, jf, d, 0f0)
+        if a > amax
+            m[:htgf_pothtg] = 0.10f0
+        else
+            ag = a + 10f0; hg = dbg_htcalc(s, s.variant, sp, si, ag); m[:htgf_pothtg] = hg - b
+            rpt(s, "(' IN GUESS AN AGE--I,ISPC,AGEP10,HGUESS,H ',2I5,3F10.2)", i, sp, ag, hg, h)
+        end
+        r = p.avg_height > 0f0 ? min(h / p.avg_height, 1f0) : 1f0; _dbg_pccf(s, i) < 100f0 && (r = 1f0)
+        m[:htgf_xmod] = 1.016605f0 * (1f0 - fexp(-4.26558f0 * (Float32(t.crown_pct[i]) / 100f0))) * fexp(2.54119f0 * (fpow(r, 0.250537f0) - 1f0))
+    end
+    rpt(s, "(' HTGF',I5,14F9.2)", t.crown_pct[i], t.crown_ratio[i], p.basal_area, dg, h, get(m, :htgf_pothtg, 0f0), p.avg_height, htg, d, dbg_rmai(s), hg, ag,
+        get(m, :htgf_xmod, 0f0), t.birth_age[i])
+    return
+end
+# ws/htgf.f: the lines of the two copies (labels 131, 141, 142 and format 9002; 9001 for GB, 9003 for the CA species, none of its own for MC)
+function _dbg_ws_copies!(s, stash, i::Int)
+    t = s.trees; sp = Int(t.species[i]); u = stash.htgU[i]; l = stash.htgL[i]
+    (t.tpa[i] <= 0f0) && return
+    if sp == 21
+        rpt(s, "('  LOWER HTG = ',F8.4,'  UPPER HTG = ',F8.4)", u, l)
+    elseif sp in WS_HTG_CA
+        rpt(s, "(' UPPER HTG =',F8.4,' LOWER HTG =',F8.4)", u, l)
+    elseif sp != 41
+        d = t.dbh[i]; h = t.height[i]; g = max(t.diam_growth[i], 0.01f0); j = s.trees.n + 2i - 1
+        for (k, dgc) in ((j, stash.dgU[i]), (j + 1, stash.dgL[i]))
+            x = d + dgc + 1f0; hc = t.temhtg[i] * dgc / g
+            mx = fexp(WS_MXHTG1[sp] + WS_MXHTG2[sp] / (sp in (28,29,30,31,32,33,40,43) ? fpow(x, 2.0f0) : x)) + 4.5f0
+            rpt(s, _F_WS_9131, k, sp, h, hc, h + hc, mx, d, dgc)
+        end
+    end
+    rpt(s, "(' UPPER HTG =',F8.4,' LOWER HTG =',F8.4)", u, l)
+    return
 end
 
 """

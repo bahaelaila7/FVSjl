@@ -35,6 +35,8 @@ function setup_growth!(s::StandState)
     # 645182389126144: A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF.
     (s.variant isa OregonCoast || s.variant isa Olympic) && (s.calib.organon_rvars = _organon_rvars_sitset(s, s.variant))
     mr_rdtout_place!(s)
+    dbg_icyc!(s, 1)                                   # fvs.f:179 ICYC=1 through CRATET
+    dbg_findag_note!(s); dbg_rmai_set!(s)
     mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
@@ -339,6 +341,8 @@ function setup_growth!(s::StandState)
     # unreset SDIDEF. AK FIA 10708179010497: resetting first gave XMAXPT 711.63 vs live 614.10 ⇒ crowns 1-3 pts high.
     sdi_max_check!(s)
     mr_orgtab!(s)                         # {oc,op}/cratet.f CALL ORGTAB
+    dbg_fill!(_ -> nothing, s)            # drop the RCON mark (dbg_rcon)
+    dbg_icyc!(s, 0)                       # fvs.f:213
     cwidth!(s)                            # fvs.f:207 CWIDTH — initial CRWDTH(I) after CRATET (IE/EM stored)
     wpbr_setup!(s)                        # fvs.f:361-362 BRSETP + BRPR, after CRATET: BRHTBC reads the dubbed ICR; inert without BRUST
     return s
@@ -1421,6 +1425,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     compressed = !_ppe_from2(s) && apply_compress!(s)
     if ncomcup > 0 || compressed
         mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))        # comcup.f:196-198
+        dbg_findag_all!(s, "COMCUP")
         findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
     end
@@ -1553,6 +1558,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     s.variant isa CentralIdaho && ci_triple_htg!(s, stash; scale = fint / htg_period(s.variant))
     s.variant isa Kootenai && kt_triple_htg!(s, stash; scale = fint / htg_period(s.variant))
     s.variant isa WestSierra && ws_triple_htg!(s, stash)   # ws/htgf.f:921-956 copy HTG = TEMHTG·DG(copy)/DG
+    dbg_htgf_copies!(s, stash)
     small_tree_growth!(s, stash, s.variant; fint = fint)  # REGENT overrides DG/HTG for small trees (SN <3", NE <5")
     let l = ppe_link(s); (l === nothing || l.proj === nothing) || l.proj(s, stash, fint); end     # HVPROJ (ppe_external.jl) ends the trial run here
     apply_fix_scalers!(s, stash, :fixdg, fint)   # FIXDG/FIXHTG: one-shot DG/HTG scalers,
@@ -2431,6 +2437,7 @@ function run_keyfile(keypath::AbstractString;
             continue
         end
         prev_stand[] === nothing || (s.control.cr_ispmap13_bh |= prev_stand[].control.cr_ispmap13_bh)
+        prev_stand[] === nothing || dbg_statics_carry!(s, prev_stand[])
         if prev_stand[] !== nothing                       # COMMON carried from the previous stand of the run
             pc = prev_stand[].control
             s.control.ev_x.xreg = copy(pc.ev_x.xreg); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL

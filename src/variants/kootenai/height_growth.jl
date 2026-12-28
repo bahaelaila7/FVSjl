@@ -38,7 +38,9 @@ function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
     h2cof  = KT_HGH2[iht]
     hdgcof = KT_HGLDD[iht]
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         t.ht_growth[i] = 0.0f0
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
@@ -56,6 +58,9 @@ function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
         htg = htg * scale * xht
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before SIZCAP
         t.ht_growth[i] = htgf_cap(htg, hti, ctl.sp_size_cap[sp, 4])   # kt/htgf.f:134-137 SIZCAP(ISPC,4)
+        if D                                                             # :123-129, :163
+            rpt(s, _F_HTGF_9000, htg, con, htcon, h2cof, d, t.dg_prev[i], KT_HGLH, hti + htg, hdgcof, i, sp); dbg_mark(s, i)
+        end
     end
     return s
 end

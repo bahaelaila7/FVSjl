@@ -64,6 +64,7 @@ function dgf!(s::StandState, ::BritishColumbia)
         dgccf1[sp] = BC_ZNKONST[i].CCFA
     end
     dds_prev = c.bc_dgf_dds                     # DGF's SAVEd local DDS (-fno-automatic) as the last call left it
+    D = dbg(s, "DGF")
     @inbounds for i in species_major_order(s)   # DO 20 ISPC / DO 10 I3=I1,I2 (IND1) — the order the stale DDS follows
         d = t.dbh[i]
         d <= 0f0 && continue
@@ -82,6 +83,7 @@ function dgf!(s::StandState, ::BritishColumbia)
         # crown caps in ICH/IDF for HW/BL/EP-OH (dgf.f:1925-1935)
         ((sp == 5 && inICH) || ((sp == 11 || sp == 15) && (inICH || inIDF))) && (cr = min(0.8f0, cr))
         wk2[i] = dds_prev = bc_v3_dds(sp, ip[sp], zone, d, bal, cr, conspp, bc_bratio(sp), dds_prev)
+        D && rpt(s, _F_DGF_CCF, i, sp, d * 2.54f0, bal, cr, relden, ba, wk2[i])          # dgf.f:2000: D in cm, BAL in m2/ha
     end
     c.bc_dgf_dds = dds_prev
     return s

@@ -25,6 +25,7 @@ function bm_dgcons!(s::StandState)
     xsite = p.sp_site_index[isisp]                                      # XSITE = SITEAR(ISISP)
     lsi = trunc(Int, xsite / 10f0)
     isic = lsi < 2 ? 1 : (lsi >= 5 ? 5 : (lsi >= 4 ? 4 : (lsi >= 3 ? 3 : 2)))
+    D = dbg(s, "DGF"); q = D ? dbg_rcon_open(s) : 0; jx = jh = 1
     @inbounds for sp in 1:18
         c.dg_ccf[sp] = BM_DGCCFA[sp]
         asptem = (sp == 6 || sp == 11 || sp == 12 || sp == 15) ? aspect - 0.7854f0 : aspect
@@ -60,6 +61,13 @@ function bm_dgcons!(s::StandState)
         c.atten[sp] = sp == 6 ? Float32(BM_IBSERV(isic, 1)) :
                       (sp == 11 || sp == 12) ? Float32(BM_IBSERV(isic, 2)) :
                       sp == 15 ? Float32(BM_IBSERV(isic, 3)) : BM_OBSERV[sp]
+        if D                                                       # bm/dgf.f:611, :653; the last SMMAPS species' INDXS and INDXH stay for the others
+            rpt(s, "(' DGF-9050F', 2I5, 14F8.4)", ifor, sp, dgcon, BM_DGFOR[ifor, sp], BM_DGEL[sp], BM_DGEL2[sp], temel, BM_DGSASP[sp], BM_DGCASP[sp], asptem,
+                BM_DGSLOP[sp], BM_DGSLSQ[sp], slope, BM_DGSITE[sp], p.sp_site_index[sp], tsite)
+            sp in (1,2,3,4,5,7,8,9,10,17) && (jx = Int(BM_SMMAPS[sp]); jh = Int(BM_SMMAPH[icl5, jx]) + 1)
+            rpt(s, "(' DGF-9060F', 5I5, /' ', 12F8.4,F8.0)", ifor, sp, jx, icl5, jh, c.sm_const[sp], BM_SMHAB[jh, jx], BM_SMFOR[ifor, jx], BM_SMEL[jx],
+                BM_SMEL2[jx], elev, BM_SMSASP[jx], BM_SMCASP[jx], asptem, BM_SMSLOP[jx], slope, c.dg_dsq[sp], c.atten[sp])
+        end
         if ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0
             dgcon += flog(ctl.dg_cor2[sp])                               # dgf.f:660 ALOG(COR2)
             sp in (1,2,3,4,5,7,8,9,10,17) && (c.sm_const[sp] += flog(ctl.dg_cor2[sp]))   # dgf.f:664
@@ -69,6 +77,7 @@ function bm_dgcons!(s::StandState)
         # the DBH update + UT/TT DDS call bm_bratio directly (dispatched on the variant).
         c.bark_a[sp] = sd[:bark2][sp]; c.bark_b[sp] = sd[:bark1][sp]
     end
+    D && dbg_rcon_close(s, q)
     return s
 end
 
@@ -82,7 +91,18 @@ function dgf!(s::StandState, ::BlueMountains)
     alba = ba > 0f0 ? flog(ba) : 0f0                              # dgf.f:370 ALOG(BA)
     rmai = bm_rmai(p)                                           # maical.f RMAI=ADJMAI(ISPNUM(ISISP),SITEAR(ISISP),10) ≤128 (CRATET) — WP(sp1) DDSL term (dgf.f:417)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    if D
+        _dbg_dgf_enter!(s)
+        rptl(s, " IN DGF,HTCON=", dbg_htcon(s)); rptl(s, " DGCON= ", view(c.dg_const, 1:18))
+    end
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        if D && dbg_newsp(t, ord, k)
+            j = Int(t.species[i])
+            rpt(s, "(' IN DGF 9002 ISPC,DGCON,COR,DGCCF,RELDEN,CONSPP,','SMCON,SMCONS,INDXS=',I5,7F10.5,I5)", j, c.dg_const[j], c.dg_cor[j], c.dg_ccf[j],
+                relden, c.dg_const[j] + c.dg_cor[j] + 0.01f0 * c.dg_ccf[j] * relden, c.sm_const[j], c.sm_const[j] + c.dg_cor[j], BM_SMMAPS[j])
+        end
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
         ald = flog(d)                                             # dgf.f ALOG(D)
@@ -100,12 +120,16 @@ function dgf!(s::StandState, ::BlueMountains)
                    BM_DGDBAL[sp] * bal / flog(d + 1f0) + BM_DGPCCF[sp] * pccf
             sp == 1 && (ddsl = ddsl + 0.00121f0 * bal + 0.00001f0 * 0.01f0 * rmai * relden - 0.0000016f0 * relden)   # dgf.f:412 left-assoc ((DDSL+a)+b)-c
             sp == 2 && (ddsl -= 0.000695f0 * ba)
+            D && rpt(s, "('0', 'DGF-9010F', 2I5, 14F8.4)", sp, pt, conspp, BM_DGLD[sp], c.dg_dsq[sp], d, BM_DGLBA[sp], alba, BM_DGCR[sp], BM_DGCRSQ[sp], cr,
+                     BM_DGDBAL[sp], bal, BM_DGPCCF[sp], pccf, relden)
             ddss = 0f0
             if d < 10f0
                 indxs = BM_SMMAPS[sp]
                 ddss = c.sm_const[sp] + c.dg_cor[sp] + BM_SMLD[indxs] * ald + BM_SMLBA[indxs] * alba +
                        cr * (BM_SMCR[indxs] + cr * BM_SMCRSQ[indxs]) + BM_SMDS[indxs] * d * d +
                        BM_SMDBAL[indxs] * bal / flog(d + 1f0) + BM_SMPCCF[indxs] * pccf
+                D && rpt(s, "(' DGF-9020F', I5, 13F8.4, I5)", indxs, c.sm_const[sp] + c.dg_cor[sp], BM_SMLD[indxs], BM_SMDS[indxs], d, BM_SMLBA[indxs], alba,
+                         BM_SMCR[indxs], BM_SMCRSQ[indxs], cr, BM_SMDBAL[indxs], bal, BM_SMPCCF[indxs], pccf, pt)
                 dsq = fexp(ddss)                                  # 5yr → 10yr adjust (dgf.f:449)
                 temdg = (sqrt(d * d + dsq) - d) * 2f0
                 dsqnew = fpow(temdg + d, 2f0) - d * d              # dgf.f:451 (TEMDG+D)**2. = powf, not x*x
@@ -115,6 +139,10 @@ function dgf!(s::StandState, ::BlueMountains)
             d >= 3f0 && (xwt = (10f0 - d) / 7f0)
             xwt < 0f0 && (xwt = 0f0)
             dds = xwt * ddss + (1f0 - xwt) * ddsl
+            if D
+                rpt(s, "(' DGF-9025F--D, XWT, DDSS, DDSL, DDS:', 5F10.5)", d, xwt, ddss, ddsl, dds)
+                rpt(s, "(' DGF-9030F',2I5,10F11.4)", i, sp, conspp, d, ba, cr, bal, pccf, relden, t.height[i], p.avg_height, c.sm_const[sp] + c.dg_cor[sp])
+            end
         elseif sp == 6 || sp == 11 || sp == 12 || sp == 15
             bark = bm_bratio(sd, sp, d)
             if sp == 6
@@ -126,6 +154,7 @@ function dgf!(s::StandState, ::BlueMountains)
                 df < dpp && (df = dpp)
                 diagr = (df - dpp) * bark
                 dds = diagr <= 0f0 ? -9.21f0 : flog(diagr * (2f0 * dpp * bark + diagr)) + conspp   # dgf.f:495
+                D && (rptl(s, " ISPC,D,DIAGR,DPP,BA,BARK,CONSPP= "); rptl(s, sp, d, diagr, dpp, ba, bark, conspp))
             elseif sp == 15
                 cr_raw = Float32(t.crown_pct[i])
                 si = p.sp_site_index[sp]
@@ -133,6 +162,10 @@ function dgf!(s::StandState, ::BlueMountains)
                 aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
                 cor2 = (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) ? s.control.dg_cor2[sp] : 1f0
                 dds = aspdg + flog(cor2) + c.dg_cor[sp]                   # dgf.f:504
+                if D
+                    dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
+                    rptl(s, " D,ASPDG,CR,BARK,SI= ", d, aspdg, cr_raw, bark, si); rptl(s, " COR2, COR= ", s.control.dg_cor2[sp], c.dg_cor[sp])
+                end
             else
                 # WB/LM simple Wykoff, BAL uses BA/100.
                 bal = (1f0 - pct / 100f0) * ba / 100f0
@@ -146,6 +179,7 @@ function dgf!(s::StandState, ::BlueMountains)
             dds = conspp + BM_DGLD[sp] * ald + cr * (BM_DGCR[sp] + cr * BM_DGCRSQ[sp]) +
                   c.dg_dsq[sp] * d * d + BM_DGDBAL[sp] * bal / flog(d + 1f0) +
                   BM_DGPCCF[sp] * pccf + BM_DGLBA[sp] * flog(ba) + BM_DGBAL[sp] * bal + BM_DGBA[sp] * ba
+            D && rpt(s, "('0','IN DGF 8000F',2I5,9F11.4)", i, sp, conspp, d, ba, cr, bal, pccf, relden, t.height[i], p.avg_height)
         end
         if nb !== nothing
             sp == 6 && dds < -9.21f0 && (dds = -9.21f0)
@@ -153,7 +187,9 @@ function dgf!(s::StandState, ::BlueMountains)
         end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        D && rpt(s, "(' DGF-9040F, I=',I4,',  ISPC=',I3,',  DDS=LN(DDS)=',F7.4)", i, sp, dds)
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end
 

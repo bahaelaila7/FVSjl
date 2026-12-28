@@ -162,6 +162,8 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees; ver = op_organon_version(s)), 3)
     err && (g = organon_common_growth(c, buf, isp_fvs, op_organon_dds))
+    D = dbg(s, "DGDRIV")
+    D && dbg_organon_dgdriv!(s, buf, wk2, stage, bhage, cyclg, th, err, op_organon_dds, op_organon_version(s))
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
     if g !== nothing
         @inbounds for i in 1:n
@@ -193,6 +195,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
         _misdg && (dg *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))   # op/dgdriv.f:550 MISDGF before DGBND
         t.diam_growth[i] = wc_dgbnd(sp, d, dg, sizcap[sp, 1], sizcap[sp, 3])   # op links wc/dgbnd.f
     end
+    D && dbg_organon_dgdriv_end!(s, view(t.dbh, 1:n), view(t.height, 1:n), Float32[wk2[i] for i in 1:n], Float32[t.diam_growth[i] for i in 1:n], cw, sfint)
     # Stash the ORGANON per-tree outputs for the cooperating hooks (op has no tripling ⇒ index-stable).
     # IORG is a SLOT-indexed COMMON array (op/dgdriv.f:231-256 sets 1..ITRN only): slots beyond this call's ITRN keep their
     # last value, which CROWN reads for trees ESTAB adds afterwards (op/crown.f:279 with CR2(I)=0, execute2.f:210) ⇒

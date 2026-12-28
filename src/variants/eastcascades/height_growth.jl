@@ -131,7 +131,11 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
     sd = s.coef.species
     avh = p.avg_height; ba = p.basal_area
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && (_dbg_htgf_enter1!(s); _dbg_htgf_begin!(s); _dbg_htgf_mults!(s))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        D && dbg_mark(s, -i)
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0.0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
@@ -143,6 +147,7 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
         d1 = d; d2 = d + dg/brat
         sitage, sitht, agmax, htmax, htmax2 = ec_findag(ispc, d1, d2, h, sindx)
         wcform = ispc in EC_HT_WCFORM
+        D && (rptl(s, " IN HTGF, CALLING FINDAG I= ", i); dbg_findag(s, s.variant, i, ispc, d1, d2, h))
         # HTMAX gate (ec/htgf.f SELECT before POTHTG)
         if wcform
             if h > htmax
@@ -180,8 +185,11 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
                 hg1 = 4.5f0 + maxg*fpow(1f0-fexp(-0.137428f0*d), 1.38994f0)
                 pothtg = hg2 - hg1
             end
+            D && (dbg_htcalc(s, s.variant, ispc, sindx, sitage + 10.0f0);
+                  rptl(s, " I,ISPC,AGP10,SITHT,HGUESS,POTHTG= ", i, ispc, sitage + 10.0f0, sitht, hguess, pothtg))
             pothtg < 0.1f0 && (pothtg = 0.1f0)
         end
+        D && dbg_htgf_mod!(s, i, ispc, avh, EC_HT_RHR[ispc], EC_HT_RHYXS[ispc], EC_HT_RHM[ispc], EC_HT_RHB[ispc]; at = 0)
         # modifiers
         cr = icr_pct/100f0
         hgmdcr = EC_HT_CRA * fpow(cr, EC_HT_CRB) * fexp(EC_HT_CRC*cr); hgmdcr > 1f0 && (hgmdcr = 1f0)
@@ -195,6 +203,10 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
         htgmod = 0.25f0*hgmdcr + 0.75f0*hgmdrh
         htgmod >= 2f0 && (htgmod = 2f0); htgmod <= 0f0 && (htgmod = 0.1f0)
         htg = pothtg*htgmod
+        if D                                               # HGUESS (static) of the tree before where this one skips HTCALC
+            m = dbg_statics(s); sitage >= agmax || (m[:htgf_hguess] = ec_htcalc(sindx, ispc, sitage + 10.0f0))
+            rpt(s, "(' HTGF',I5,14F9.2)", t.crown_pct[i], t.crown_ratio[i], ba, dg, h, pothtg, _dbg_bal(s, i), avh, htg, d, dbg_rmai(s), get(m, :htgf_hguess, 0f0))
+        end
         # cap at site max height
         temph = h + htg
         if wcform
@@ -204,10 +216,12 @@ function height_growth!(s::StandState, ::EastCascades; scale::Float32 = 1.0f0)
         end
         htg < 0.1f0 && (htg = 0.1f0)
         htg = scale*xht*htg*fexp(htcon)                  # ec/htgf.f:409 SCALE*XHT*HTG*EXP(HTCON)
+        D && rptl(s, " I=", i, " TEMPH=", temph, " D=", d, " DG=", dg, " H=", h, " HTG=", htg, " HTMAX2=", htmax2)
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         cap = s.control.sp_size_cap[ispc, 4]
         (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
         t.ht_growth[i] = htg
     end
+    D && (dbg_mark_last!(s); _dbg_htgf_leave!(s))
     return s
 end

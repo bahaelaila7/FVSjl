@@ -195,6 +195,7 @@ mutable struct TreeList
     # Per-SLOT shadow of KUTKOD above ITRN: ESTAB and ESUCKR never set the THINPRSC code, so a new record has the code that
     # the slot's last occupant (TREMOV's swap, tremov.f:72/102/179; INTREE; an earlier stand) left there.
     stale_cut::Vector{Int32}
+    stale_dg::Vector{Float32}     # ... and for DG: the trace of sn/dgf.f:377 lists DG(1:50), records or not
 end
 
 function TreeList(maxtre::Int = MAXTRE)
@@ -237,6 +238,7 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, maxtre),                 # stale_saw
         zeros(Bool, maxtre),                    # slot_lbirth
         zeros(Int32, maxtre),                   # stale_cut
+        zeros(Float32, maxtre),                 # stale_dg
     )
 end
 
@@ -361,6 +363,7 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
         t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
         t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]; t.stale_dbh[k] = t.dbh[src]
         t.stale_wk1[k] = t.wk1[src]; t.stale_saw[k] = t.saw_cuft_vol[src]; t.stale_cut[k] = t.cut_code[src]
+        t.stale_dg[k] = t.diam_growth[src]
         t.stale_ht2bf[k] = t.merch_top_bf[src]; t.stale_ht2cf[k] = t.merch_top_cf[src]
         t.stale_fvb6[1, k] = t.foliage_bio[src];  t.stale_fvb6[2, k] = t.abvgrd_carb[src]
         t.stale_fvb6[3, k] = t.merch_carb[src];   t.stale_fvb6[4, k] = t.cubsaw_carb[src]
@@ -386,7 +389,8 @@ function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)
     for (d, live, old) in ((t.stale_ht, prev.height, prev.stale_ht), (t.stale_htg, prev.ht_growth, prev.stale_htg),
                            (t.stale_pct, prev.crown_ratio, prev.stale_pct), (t.stale_wk1, prev.wk1, prev.stale_wk1),
                            (t.stale_dbh, prev.dbh, prev.stale_dbh), (t.stale_ht2bf, prev.merch_top_bf, prev.stale_ht2bf),
-                           (t.stale_ht2cf, prev.merch_top_cf, prev.stale_ht2cf), (t.stale_saw, prev.saw_cuft_vol, prev.stale_saw))
+                           (t.stale_ht2cf, prev.merch_top_cf, prev.stale_ht2cf), (t.stale_saw, prev.saw_cuft_vol, prev.stale_saw),
+                           (t.stale_dg, prev.diam_growth, prev.stale_dg))
         m = min(length(d), length(old))
         copyto!(d, 1, old, 1, m); copyto!(d, 1, live, 1, min(n, m))
     end

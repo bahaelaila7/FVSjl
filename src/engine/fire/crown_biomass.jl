@@ -265,6 +265,7 @@ function crown_biomass(s::StandState, sp::Integer, d::Float32, h::Float32, ic::I
                s.variant isa SoutheastAlaska ? pn_htdbh_height(_pn_htdbh_ifor(ifor), Int(sp), dmin) :
                s.variant isa Ontario ? _on_htdbh_height(Int(sp), dmin) :          # canada/on/htdbh.f MODE=0
                _htdbh_height(coef.species, sp, dmin, ifor; isne = s.variant isa Northeast)
+        s.variant isa Union{Southern,CentralStates,LakeStates,Northeast,Ontario} && dbg(s, "HTDBH") && dbg_htdbh(s, sp, 0, dmin)   # fmcrowe.f:270
         # FVS uses FMSVL2 = MAX(X, MCF) (merch cubic with the tiny-tree cone floor X=0.005454154·H), NOT
         # the gross cuft — gross over-counted the small-tree bole → crown size-2 over (sp33 d1.5-2.2 1.5-2×).
         # ON: fire/base/fmsvol.f's VARACD test leaves 'ON' on the MAX(X,TCF) branch (LMERCH=.FALSE.), TCF = OCFVOL.

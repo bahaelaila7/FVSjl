@@ -34,6 +34,8 @@ function ci_dgcons!(s::StandState)
     (icindx < 1 || icindx > 130) && (icindx = 1)
     (ifor < 1 || ifor > 6) && (ifor = 1)
     elev = p.elevation; slope = p.slope; asp = p.aspect
+    D = dbg(s, "DGF"); q = D ? dbg_rcon_open(s) : 0
+    D && rptl(s, " ICINDX", p.habitat_input, "SLOPE", slope, "ELEV", elev, "IFOR", p.forest_idx, "ASP", asp)      # ci/dgf.f:528
     @inbounds for sp in 1:CI_NSP
         xsite = p.sp_site_index[sp]
         lsi = trunc(Int, xsite / 10f0)
@@ -55,6 +57,9 @@ function ci_dgcons!(s::StandState)
         elseif sp == 15
             dgcon += 0.227307f0 * flog(xsite)
         end
+        D && rptl(s, " CONSTANT COMPONENTS ISPC = ", sp, "DGCON", dgcon, "DHAB", CI_DGHAB[maphab, sp], "DHAB", CI_DGHAB[maphab, sp],    # :583
+                  "DGFOR", CI_DGFOR[ispfor, sp], "DGEL", CI_DGEL[sp], "DGEL2", CI_DGEL2[sp], " SINASP", CI_DGSASP[sp], "COSASP", CI_DGCASP[sp],
+                  "DGSLOP", CI_DGSLOP[sp], "DGSLOSQ", CI_DGSLSQ[sp], "XSITE", xsite)
         # ATTEN (calibration observation count)
         if sp == 11 || sp == 12 || sp == 16
             c.atten[sp] = Float32(CI_IBSERV[isic, 1])
@@ -70,6 +75,7 @@ function ci_dgcons!(s::StandState)
         # linear-bark cache is not exact for CI's POWER model; DIAGR species use ci_bratio directly in dgf!.
         c.bark_a[sp] = 0f0; c.bark_b[sp] = 0.9f0
     end
+    D && dbg_rcon_close(s, q)
     return s
 end
 
@@ -83,7 +89,9 @@ function dgf!(s::StandState, ::CentralIdaho)
     logba = ba > 0f0 ? flog(ba) : 0f0
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration (aspen DGFASP)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
         pt_i = Int(t.plot_id[i])
@@ -101,6 +109,7 @@ function dgf!(s::StandState, ::CentralIdaho)
         if sp == 13
             cr = Float32(t.crown_pct[i]); bark = ci_bratio(sd, sp, d)
             aspdg = ci_dgfasp(d, cr, bark, si, rmsqd, ba)
+            D && dbg_dgfasp(s, d, cr, bark, si, rmsqd, ba, aspdg)
             cor2 = (ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0) ? ctl.dg_cor2[sp] : 1f0
             dds = aspdg + flog(cor2) + c.dg_cor[sp]
         elseif sp == 14
@@ -112,6 +121,7 @@ function dgf!(s::StandState, ::CentralIdaho)
             dds = diagr <= 0f0 ? -9.21f0 : flog(diagr * (2f0 * dpp * bark + diagr)) + conspp
         elseif sp == 15
             cr = Float32(t.crown_pct[i]) * 0.01f0
+            D && rptl(s, " BAL,BA,PCT(I)= ", bal, ba, t.crown_ratio[i])
             dds = conspp + CI_DGLD[sp] * ald + CI_DGBAL[sp] * bal +
                   cr * (CI_DGCR[sp] + cr * CI_DGCRSQ[sp]) + CI_DGDS[sp] * d * d +
                   CI_DGBA[sp] * bal / flog(d + 1f0) - 0.000981f0 * ba     # ci/dgf.f:461-463 (…−0.000981*BA)
@@ -137,6 +147,8 @@ function dgf!(s::StandState, ::CentralIdaho)
         end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        D && rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  BAL=',F7.2,',  CR=',F7.4/'     PCCF=',F9.3,',  BA=',F9.3,',  PBAL=',F9.3," *
+                    "',   LN(DDS)=',F7.4)", i, sp, d, bal, Float32(t.crown_pct[i]) * (sp == 13 ? 1f0 : 0.01f0), pccf, ba, pbal, dds)
     end
     return s
 end

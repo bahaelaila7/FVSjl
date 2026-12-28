@@ -222,7 +222,11 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
     avh = p.avg_height; ba = p.basal_area
     org_ran = length(c.op_hgro) == t.n && length(c.op_iorg) >= t.n           # ORGANON ran this cycle ⇒ IORG=1 trees take stashed HGRO
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && (_dbg_htgf_enter1!(s); _dbg_htgf_begin!(s); _dbg_htgf_mults!(s))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        D && dbg_mark(s, -i)
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
@@ -231,6 +235,7 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
         # Then GO TO 161: MISHGF and SIZCAP(ISPC,4) like every other record (op/htgf.f:171 → :450-461).
         if org_ran && c.op_iorg[i] == 1
             htg = scale * xht * c.op_hgro[i] * fexp(c.htg_cor[ispc])
+            D && rptl(s, " HTGF ORGANON I,ISP,DBH,HT,HTG,HGRO,", "SCALE,XHT,HTCON,IORG= ", i, ispc, d, h, htg, c.op_hgro[i], scale, xht, c.htg_cor[ispc], 1)
             htg *= mis_hg_mult(s, i)
             t.temhtg[i] = htg                      # op/htgf.f:456 TEMHTG (copies: htgf_triple_cap!)
             t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[ispc, 4])   # :460-463 SIZCAP (0 is a real cap)
@@ -241,6 +246,7 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
         htcon = c.htg_cor[ispc]
         brat = op_bratio(ispc, d)
         d2 = d + dg/brat
+        D && _dbg_wc_htgf!(s, i, ispc, d, d2, h, dg, brat, scale)
         local htg::Float32
         if ispc == 17                                        # REDWOOD — LTHTG special (op/htgf.f CASE 17)
             dg10 = h < 4.5f0 ? 0.1f0 : (dg*2f0)/brat
@@ -271,5 +277,6 @@ function height_growth!(s::StandState, ::Olympic; scale::Float32 = 1.0f0)
         t.temhtg[i] = htg                          # op/htgf.f:456 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[ispc, 4])   # :460-463 SIZCAP (0 is a real cap)
     end
+    D && (dbg_mark_last!(s); _dbg_htgf_leave!(s))
     return s
 end
