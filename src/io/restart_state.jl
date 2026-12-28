@@ -126,7 +126,7 @@ function common_of(K::KeyRun, code::Int, nrpts::Int = 0)::FvsCommon
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 4) > 0); ip = val(c, :IPINFO); setval!(c, :LOAD, s.estab.load && ip > 0 && ip != 5)   # esplt2.f:274
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
-    _w_fire!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_organon!(c, s); _w_ak!(c, s)
+    _w_fire!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s)
     return c
 end
 

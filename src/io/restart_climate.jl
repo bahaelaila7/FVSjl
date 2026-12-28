@@ -18,7 +18,7 @@ function _w_climate!(c::FvsCommon, K::KeyRun, code::Int)
     for (f, g) in _RST_CLSP; copyto!(c[f], getfield(q, g)); end
     # CLMORTS sets the calibration in cycle 1; FVSjl has it when the cycle begins.
     Int(s.control.cycle) == 0 && code != 6 && code != 5 ? fill!(c[:SPCALIB], 0f0) : for i in eachindex(q.spcalib); c[:SPCALIB][i] = c[:INDXSPECIES][i] == 0 ? 0f0 : q.spcalib[i]; end
-    mr_climrept(s) && val(c, :JCLREF) < 0 && setval!(c, :JCLREF, 0); q.dbs_stop && setval!(c, :ICLIM, 0)
+    mr_climrept(s) || setval!(c, :JCLREF, -1); q.dbs_stop && setval!(c, :ICLIM, 0)
     if code >= 5                                                                          # clgmult.f: for the report
         iy = c[:IY]; ic = Int(val(c, :ICYC)); ty = Float32(iy[ic]) + Float32(iy[ic+1] - iy[ic]) / 2f0; at(k, y) = algslp(y, d.years, view(d.attrs, :, ix[k]))
         x = get(ix, :pSite, 0) > 0 ? clim_xgsite(at(:pSite, ty), at(:pSite, Float32(iy[1]))) : 1f0

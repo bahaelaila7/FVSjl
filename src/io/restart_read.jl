@@ -113,7 +113,7 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         s.density.inv_dead = o == view(c[:IND], 1:n); s.density.ind_resorted = code >= 3 && c[:ONTREM][7] > 0f0
     else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end
     code == 7 || (_r_density!(c, s, code); _r_dist!(c, s))
-    _r_fire!(c, s, code; vol = K.col !== nothing); _r_climate!(c, s, code); _r_cover!(c, s, code); _r_organon!(c, s, code); _r_ak!(c, s)
+    _r_fire!(c, s, code; vol = K.col !== nothing); _r_climate!(c, s, code); _r_cover!(c, s, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
     return
 end
 
@@ -266,6 +266,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     r.qmd = qmd; r.ba = di(ba / g); r.topht = di(avh / g); r.ccf = di(ccf / g); r.sdi = di((s.control.zeide_sdi ? val(c, :SDIBC2) : val(c, :SDIBC)) / g)
     (r.at_qmd, r.at_ba, r.at_topht, r.at_ccf, r.at_sdi) = (r.qmd, r.ba, r.topht, r.ccf, r.sdi)
     rem = code >= 3 ? NamedTuple{(:tpa, :cuft, :mcuft, :scuft, :bdft)}(Tuple(c[f][7] for f in (:ONTREM, :OCVREM, :OMCREM, :OSCREM, :OBFREM))) : nothing
+    r.rem_tpa = r.rem_cuft = r.rem_mcuft = r.rem_scuft = r.rem_bdft = 0                 # the row in the file has the last cut before this cycle
     if rem !== nothing && rem.tpa > 0f0
         (q, _, b, h, f) = m.after
         r.tpa = di(tpa / g); r.rem_tpa = di(rem.tpa / g); r.rem_cuft = di(rem.cuft / g); r.rem_bdft = di(rem.bdft / g)

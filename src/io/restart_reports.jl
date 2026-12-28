@@ -8,7 +8,8 @@
 # The number of a report by FVSjl's key for it: a variable of the file and its element.
 const _GEN_ID = Dict{Symbol,Tuple{Symbol,Int}}(:dm1 => (:IDMSOUT, 1), :dm2 => (:IDMSOUT, 2), :dm3 => (:IDMSOUT, 3), :dm4 => (:IDMSOUT, 4), :strclass => (:IRREF, 1),
     :clim => (:JCLREF, 1), :burn => (:IDBRN, 1), :pot => (:IDPFLM, 1), :carb => (:IDCRPT, 1), :hrv => (:IDCHRV, 1), :cons => (:IDFUL, 1), :mort => (:IDMRT, 1),
-    :fuels => (:IDFLAL, 1), :snag => (:ISNGSM, 1), :dwv => (:IDDWRP, 1), :dwc => (:IDDWCV, 1), :soil => (:IDSHEAT, 1))
+    :fuels => (:IDFLAL, 1), :snag => (:ISNGSM, 1), :dwv => (:IDDWRP, 1), :dwc => (:IDDWCV, 1), :soil => (:IDSHEAT, 1),
+    :ec_sum => (:SUMTABLEID, 1), :ec_log => (:LOGTABLEID, 1))
 const _JOSCRT = 93                                                        # genrpt.f
 
 "NRPTS and the reports' numbers. They go on from the stand before, `first`, when that one has stopped, too: GENPRT, which begins anew, runs at a stand's end."

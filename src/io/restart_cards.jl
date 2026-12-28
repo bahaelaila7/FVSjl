@@ -90,7 +90,7 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
     end
     q = _act_prm(c, i, met); f = Any[date; q]
     if k == 216 || k == 215; f = Any[date; q[1:min(end, 6)]]                        # MCDEFECT, BFDEFECT
-    elseif k == 427; f = Any[date; q]                                               # TALLY
+    elseif k == 2607 || k == 2608; f = Any[date, "", q[1]]                           # SPECCST, SPECRVN: field 2 is a text
     end
     return (b, [_card(kw, f...)])
 end

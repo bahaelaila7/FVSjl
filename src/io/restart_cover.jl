@@ -15,7 +15,7 @@ const _RST_CVSHRV = (:ISSP => :issp, :SCV => :scv, :SHT => :sht, :SPB => :spb, :
 
 function _w_cover!(c::FvsCommon, s::StandState, code::Int)
     q = s.cover; (q isa CoverState && q.active && haskey(c, :COVOPT)) || return
-    setval!(c, :LCVGO, true); for (f, g) in _RST_CVS; setval!(c, f, getfield(q, g)); end
+    setval!(c, :LCVGO, true); setval!(c, :IP1, Int(val(c, :ICYC)) + 1); for (f, g) in _RST_CVS; setval!(c, f, getfield(q, g)); end
     k = q.calib; for (f, g) in _RST_CVCAL; setval!(c, f, getfield(k, g)); end
     for (f, g) in _RST_CVCALV; copyto!(c[f], getfield(k, g)); end
     q.sage == -1f0 && setval!(c, :SAGE, q.sage0); setval!(c, :NSHOW, length(q.show)); setval!(c, :LSHOW, !isempty(q.show)); copyto!(c[:ISHOW], q.show)
