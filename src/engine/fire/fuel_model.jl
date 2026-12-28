@@ -299,6 +299,8 @@ weights sum to 1. This is the input FMFINT integrates over for the surface fire.
 function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_basis::Bool = false,
                             year::Integer = 0, shrub_phase::Integer = 0, actcbh::Union{Nothing,Integer} = nothing)
     fs = s.fire; u = fs === nothing ? nothing : fs.user
+    tr = dbg_any(s) && _tr_on(s)
+    tr && _tr_fmcfmd_head(s, fire_basis)
     # FUELMODL (fmusrfm.f → fmcfmd.f:107-113 IF(LUSRFM)RETURN): once a forced fuel-model list is in force (from the cycle of its
     # FUELMODL activity on, until another one with model 0 / no valid pair) the FMCFMD auto-selection is skipped entirely. The
     # weights are sorted descending (RDPSRT), FMD = the top model if its weight > 1E-6 else 8, at most 4 models; STATFUEL
@@ -322,10 +324,12 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
     (u !== nothing && u.iflogic != 0) && return select_iflogic_models(s)           # FIRECALC 1 (FMCFMD2) / 2 (FM 89 from the modelled loads)
     models = _select_fuel_models_core(s, mois; fire_basis = fire_basis, actcbh = actcbh)
     (u !== nothing && !u.ldynfm && !isempty(models)) && (models = [(models[1][1], 1f0)])
+    tr && _tr_fmdyn(s, models)
     # FMSHRUB (nc/ws/ca/oc fmcfmd.f, after FMDYN).
     if shrub_phase > 0 && fmshrub_variant(s.variant)
         models = fmshrub!(s, year, shrub_phase, models; ldynfm = u === nothing || u.ldynfm)
     end
+    tr && _tr_fmcfmd_tail(s, models)
     return models
 end
 
@@ -528,7 +532,7 @@ wind; a post-selection block adds the natural-fuel candidates 10/12/13 (cover-ty
 `(sm, lg)` is the (SMALL, LARGE) down-wood point FMDYN resolves against.
 
 Activity-fuel (the 5-yr post-harvest model-11 fuel jump, SLCHNG/LATFUEL/AFWT) is `_ffe_afwt!`
-— natural stands take LATFUEL=false ⇒ AFWT=0 (same deferral as the SN/NE model-11 path).
+— natural stands take LATFUEL=false ⇒ AFWT=0.
 """
 function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
     t = s.trees; coef = s.coef; fs = s.fire
@@ -564,6 +568,9 @@ function ls_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     end
     lbfunder = bfc >= 500f0; lsmtrees = smc >= 500f0
     lcnunder = cnc >= 500f0; lbfwpund = bfwp >= 500f0
+    if dbgr(s, "FMCFMD")
+        trf(s, "(' FMCFMD FMAVH= ',F4.0)", fmavh); trf(s, "(' FMCFMD, LDRY=',L2,' LBFUNDER=',L2,' LSMTREES=',L2)", ldry, lbfunder, lsmtrees)
+    end
 
     # LT3: dead surface fuel 0–3″ (down-wood size classes 1–3, tons/ac)
     lt3 = 0f0
@@ -939,6 +946,9 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         for i in 1:8
             usba[i] > ybest && (usct = i; ybest = usba[i])
         end
+    end
+    if dbgr(s, "FMCFMD")
+        trf(s, "(' IN FMCFMD, ICT,LCUNDR=',I3,L2,' CTBA=',8F6.2/' USBA=',8F6.2)", ict, lcundr, ctba, usba); trl(s, "IFMST=", ifmst)
     end
     eqwt = zeros(Float32, _FMD_ICLSS)
     # GOTO-111 loopback (fmcfmd.f:407): some cover-type rules reassign ICT and re-dispatch.

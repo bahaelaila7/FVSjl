@@ -13,10 +13,8 @@
 # added here as later chunks need them (thinning, fire, econ, ...).
 # =============================================================================
 
-# Variant-AGNOSTIC no-ops: keywords inert in EVERY variant — pure I/O / echo / debug /
-# report control, plus report-table requests (no `.sum` effect anywhere; they request a
-# C6 DBS/.out table FVSjl doesn't emit yet). Acting on these is a reporting chunk, not a
-# simulation change. Variant-SPECIFIC no-op determinations live with each variant (see
+# Variant-AGNOSTIC no-ops for the PROJECTION: keywords that change no growth or `.sum` value in any variant — I/O, echo, debug and
+# report control, and requests for a report table. What they do to the reports is done where the report is written (src/io). Variant-SPECIFIC no-op determinations live with each variant (see
 # `variant_noop_keywords`) so they get re-verified per variant — the MANAGED bug (a real SN
 # growth effect once mislabeled inert) is why that split matters.
 const KNOWN_NOOP = Set([
@@ -457,9 +455,9 @@ function update_cccoef!(s::StandState, iba::Integer)
                     errgro!(s, 21); push!(acts.done, (key[2], icyc)); op_parms!(s, a.args, nothing); continue
                 end
                 e = ScheduledActivity(Int32(a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt), Int32(444),
-                                      (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), Float32(length(vals)))
+                                      (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), length(vals) == 1 ? 1f0 : 0f0)
                 push!(acts.ccadj, e); todo[k] = (key, e); op_parms!(s, a.args, vals)
-                isempty(vals) && continue
+                length(vals) == 1 || continue                # NP < 0 with more than MXPM = 1 (opfind.f OPGET)
                 v = vals[1]
             end
             (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)
@@ -2130,6 +2128,11 @@ ie_errs: with `MORTMULT 2000 CONIF 0.5`, SPGROUP CONIF = DF LP, live equals a ru
 fan-out drifted 2010+ by 17 TPA).
 """
 function active_mort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
+    if c.ev_x.api_mult !== nothing                         # set by the caller of the API (src/api)
+        qc = _mults_cycle(c, Int(year))
+        d1 = _api_multiplier(c, :mort, :d1, sp, qc, 0f0); d2 = _api_multiplier(c, :mort, :d2, sp, qc, 99999f0)
+        return (d1 <= dbh < d2) ? _api_multiplier(c, :mort, :value, sp, qc, 1f0) : 1f0
+    end
     isempty(c.multipliers) && return 1f0
     if _mort_group_card(c)
         qc = _mults_cycle(c, Int(year))
@@ -2967,6 +2970,7 @@ start but sequenced after every original activity (opexpn.f:93-100). Within a cy
 order) — OPSORT(IDATE, ISEQ). Returns 1.0 when none applies (the common case — short-circuited).
 """
 function active_multiplier(c::Control, kind::Symbol, sp::Integer, year::Integer)
+    c.ev_x.api_mult === nothing || return _api_multiplier(c, kind, :value, sp, _mults_cycle(c, Int(year)), 1f0)      # src/api
     isempty(c.multipliers) && return 1f0
     k = _mults_active_index(c, kind, sp, year)
     if (kind === :htg || kind === :bai) && _mort_group_card(c)     # an earlier cycle's MORTS may have overwritten XHMULT / XDMULT
@@ -3241,7 +3245,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     sched = s.control.schedule
     ltally = false                                    # esin.f LTALLY: a TALLY/TALLYONE/TALLYTWO was scheduled in this packet
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = "ESIN")
         blk_stop!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name)
@@ -3329,6 +3333,10 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 rpt_keydmp(s, kr, r); errgro!(s, 4); continue
             end
             isp = _spdecd_field(s, r, 2)
+            tr = dbg(s, "ESIN")
+            tr && rptl(s, string(_metric_estab(s.variant) ? " " : "", "IS,NSP(1,1),MAXSP,JOSTND,IRECNT,KEYWRDARRAY,KARD= "),
+                       isp === nothing ? -999 : isp, string(first(s.species.alpha[1], 2), "1 "), nspecies(s.variant), 16, kr.record_count,
+                       rpad(r.name, 8), r.values, r.fields)
             isp === nothing && (s.control.lsprut = false; continue)
             issp = coef_col(s.coef, :is_sprouting)
             _sprouter(sp) = 1 <= sp <= length(issp) && issp[sp] == 1f0
@@ -3336,6 +3344,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 rpt_keydmp(s, kr, _spdecd_card(s, r, 2, isp)); errgro!(s, 4)      # esin.f:703-705
                 s.control.lsprut = false; continue
             end
+            tr && rptl(s, _metric_estab(s.variant) ? " IS= " : "IS= ", isp)
             v = r.values
             smul = r.present[3] ? v[3] : 1f0; hmul = r.present[4] ? v[4] : 1f0
             dmin = r.present[5] ? v[5] : 0f0; dmax = r.present[6] ? v[6] : met ? 999f0 * CM_TO_IN : 999f0
@@ -3627,7 +3636,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     dbs_in = s.control.dbs_in_file                     # DSNIN persists (DBSCOM)
     mordat = false                                     # MORDAT: a TreeSQL was executed in this block
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         blk_stop!(s, kr, r) && continue                    # dbsin.f:71-76
         r.status == KW_EOF && break
         k = strip(r.name)
@@ -3660,7 +3669,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     _dbs_requests_off!(s)
                     rpt(s, "(T12,'********  ERROR: OUTPUT OPEN FAILED FOR DSN:',A)", fname)
                 elseif _metric_variant(s.variant)
-                    isfile(fname) || touch(fname)                        # sqlite3_open leaves an empty file
+                    isfile(fname) || dbs_memory_on() || touch(fname)                        # sqlite3_open leaves an empty file
                 else
                     dbs_force_case!(s)
                 end
@@ -4025,6 +4034,7 @@ function _fuelfoto!(s::StandState, rec::KeywordRecord)
     code = rec.present[2] ? Int(round(Float32(rec.values[2]), RoundNearestTiesAway)) : -1
     code < 1 && (code = -1)
     (ref > 0 && code > 0 && !haskey(_PHOTO, (ref, code))) && (code = -1)      # the per-reference CASE(n) `IF (NINT(PRMS(2)) .GT. max)` tests
+    (ref != -1 && code != -1 && dbg_any(s)) && _tr_fmphotocode(s, ref, code, _PHOTO_CODES[ref][2][code])
     rpt_on(s) && xe(s, :fmin, 4810, rec.name, ref, rpad(ref == -1 ? "UNKNOWN" : _PHOTOREF[ref], 40), code,
                     rpad(ref != -1 && code != -1 ? _PHOTO_CODES[ref][2][code] : "UNKNOWN", 13))
     if ref != -1 && code != -1
@@ -4330,7 +4340,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         end
     end
     while true
-        r = read_keyword!(kr; fmin = true)
+        r = read_keyword!(kr; fmin = true, ldebug = false)
         blk_stop!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name)
@@ -4766,7 +4776,7 @@ function kw_econ!(s::StandState, rec::KeywordRecord, kr::KeywordReader; if_block
     if_block && (ec.calc.if_capture = EconEvent[])         # OPMODE LMODE: event keywords captured as IF templates
     last = nothing
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         # ecin.f:62-68 only tests for the end of the file, and KEYRDR leaves the arguments alone on STOP: the last card is read again
         r.status == KW_STOP ? (last === nothing || (r = last)) : (last = r)
         r.status == KW_EOF && (blk_stop!(s, kr, r); break)
@@ -5554,7 +5564,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "WSBW";     kw_wsbwe!(s, rec, kr)      # Western Spruce Budworm block (keywds.f opt 8 'WSBW'; DEFOL/GENDEFOL/OBSCHED/DAMAGE/… → s.wsbwe)
     elseif kw == "COVER";    kw_coverin!(s, rec, kr)    # COVER understory/canopy-cover block (keywds.f opt 46 → CVIN; CANOPY/SHRUBS/COVER/… → s.cover; REPORT-ONLY, INERT for growth/mort)
     elseif kw == "BMIN";     kw_wwpbin!(s, rec, kr)     # Westwide Pine Beetle stand-level block (keywds.f opt 126; MAINOUT/TREEOUT/BKPOUT/VOLOUT/END → s.wwpb; rejected with FVS11, except in with_disabled_insects)
-    elseif kw == "MISTOE";   kw_mistoe!(s, rec); s.control.dm_block_open = true  # BC NEWSPRED/NISI dwarf-mistletoe (#196): activate DM extension
+    elseif kw == "MISTOE";   kw_mistoe!(s, rec); s.control.dm_block_open = true; dbg_any(s) && _tr_misin(s, true)  # BC NEWSPRED/NISI dwarf-mistletoe (#196): activate DM extension
     elseif kw == "NEWSPRED"; kw_newspred!(s, rec)      #   use the NISI spatial spread model (misin.f opt 12)
     elseif kw in _DM_TUNE_KEYWORDS && s.variant isa BritishColumbia   # metric/newmist/misin.f opts 13-30: NISI tuning
         kw_dmtune!(s, rec, kr, kw)                      #   (DMCRTHRD/DMSED/DMOPAQ/…/DMBCI/DMBCA; other variants' misin: FVS01)
@@ -5590,6 +5600,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         if kw == "END" && s.control.dm_block_open
             s.control.dm_block_open = false
             xe(s, :misin, 310, rec.name)
+            dbg_any(s) && _tr_misin(s, false)
         elseif !(kw in FVS_BASE_KEYWORDS)
             fndkey_miss!(s, rec, kr)
         end
@@ -5618,6 +5629,7 @@ function _process_errgro!(s::StandState, notrees::Bool)
         rpt_on(s) && (kw!(s, 106); rpt_esezcr(s))
         s.control.lstknt = Int32(0); s.control.nstknt = Int32(0)     # :291-292 LSTKNT=1 (IPTKNT 0), NSTKNT=0
     end
+    dbg_any(s) && _tr_dampro(s)                            # initre.f:298 DAMPRO
     rpt_on(s) && rpt_brsor(s)                              # initre.f:305 TRESOR
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
     (rpt_on(s) && !s.control.fatal) ? rpt_default1(s, () -> _process_location!(s)) : _process_location!(s)
@@ -5677,7 +5689,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
                       reason === :process && _process_errgro!(s, fl.notrees || s.control.lorgprep); reason)
     while true
         inblock = kr.at_end                          # the last keyword's block ran into the end of the file: its reader stops (FVS02)
-        rec = read_keyword!(kr)
+        rec = read_keyword!(kr; ldebug = s.control.dm_block_open ? "MISIN" : nothing)
         # (ON note: an earlier port zeroed fields 1-4 of every initre-read card for Ontario, emulating the
         # KEYRDR stack smash of the stale METRIC canada/on initre.f/esin.f/dbsin.f ARRAY/KARD/LNOTBK(7)
         # buffers vs keyrdr.f's NF=12. The live oracle FVSon_g16 was rebuilt 2026-09-02 with those buffers

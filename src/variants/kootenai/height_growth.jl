@@ -38,7 +38,9 @@ function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
     h2cof  = KT_HGH2[iht]
     hdgcof = KT_HGLDD[iht]
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         t.ht_growth[i] = 0.0f0
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
@@ -56,6 +58,9 @@ function height_growth!(s::StandState, ::Kootenai; scale::Float32 = 1.0f0)
         htg = htg * scale * xht
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before SIZCAP
         t.ht_growth[i] = htgf_cap(htg, hti, ctl.sp_size_cap[sp, 4])   # kt/htgf.f:134-137 SIZCAP(ISPC,4)
+        if D                                                             # :123-129, :163
+            rpt(s, _F_HTGF_9000, htg, con, htcon, h2cof, d, t.dg_prev[i], KT_HGLH, hti + htg, hdgcof, i, sp); dbg_mark(s, i)
+        end
     end
     return s
 end
@@ -140,6 +145,7 @@ function kt_dub_missing_heights!(s::StandState)
     # ---- SMHTRG (cratet.f:156): only when EVERY live record is under 3" ----
     if n > 0 && all(i -> t.dbh[i] < 3f0, 1:n)
         fill!(ispfl, 1)
+        tr = dbg(s, "CRATET"); xn = 0f0; den = 0f0   # SMHTRG prints under CRATET's DEBUG
         aa = 0f0; bb = 0f0                           # statics: a K1<3 species leaves them from the previous one
         for sp in 1:nsp
             k1 = 0; syy = 0f0; sxx = 0f0; sxy = 0f0; sx2 = 0f0; ind2 = Int[]
@@ -153,6 +159,7 @@ function kt_dub_missing_heights!(s::StandState)
                 push!(ind2, i)
             end
             any(i -> Int(t.species[i]) == sp, order) || continue       # ISCT(sp,1)≤0 ⇒ GO TO 500
+            tr && rptl(s, " SMSMYY=", syy, " SMSMXX=", sxx, " SMSMXY=", sxy, " SMSMX2=", sx2, " K2=", length(ind2))
             if k1 < 3 || !lhtdrg[sp]
                 ispfl[sp] = 0
             else
@@ -165,10 +172,13 @@ function kt_dub_missing_heights!(s::StandState)
                     bb <= 1f0 && (ispfl[sp] = 0)
                 end
             end
+            tr && rptl(s, " XN=", xn, " BB=", bb, " AA=", aa, " ISPC=", sp, " DEN=", den, " ISPFL=", ispfl[sp])
             for i in ind2                                               # DO 400
+                tr && rptl(s, " H=", t.height[i], " BB=", bb, " DEN=", den, " I=", i, " ISPC=", sp)
                 ispfl[sp] == 0 && continue
                 t.height[i] > 0f0 && continue
                 d = t.dbh[i]; h = aa + bb * d
+                tr && rptl(s, " I=", i, " D=", d, " H=", h)
                 if h < 1f0 || h > 20f0 * d
                     ispfl[sp] = 0
                 elseif d > 0.1f0 && h < 4.5f0

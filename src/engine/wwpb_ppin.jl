@@ -177,6 +177,8 @@ mutable struct WwpbPpe
     # bmppin.f SAVEd locals (stale-value semantics)
     prms::Vector{Float32}; temp::Float32; temp1::Float32; temp2::Float32; suplrecs::String
     gp::WwpbGP
+    # what the cards of beetle type 4 said, for _wwpb_species!: (place in HSPEC or 0 for IBADBB, its value before, species, value); (BMHIST line, size class, number)
+    both_hosts::Vector{NTuple{4,Int32}}; both_hist::Vector{Tuple{Int32,Float32,Float32}}
 end
 
 _pad26(s::AbstractString) = rpad(first(s, 26), 26)
@@ -214,7 +216,7 @@ function wwpb_ppe_init(v::AbstractVariant)
         Int32(0), fill("\0"^26, WWPB_MXSTND), zeros(Float32, WWPB_MXSTND, 3, 2),   # BMSTDS: COMMON, never initialized ⇒ NUL bytes
         Int32(0), String[], Float32[], String[],
         zeros(Float32, 8), 0f0, 0f0, 0f0, " "^26,
-        WwpbGP())
+        WwpbGP(), NTuple{4,Int32}[], Tuple{Int32,Float32,Float32}[])
     return p
 end
 
@@ -374,15 +376,15 @@ function _wwpb_stand_list!(p::WwpbPpe, kr::KeywordReader, io::WwpbPpinIO, u::Int
 end
 
 # HSPEC(i,j) = v with FVS's column-major storage: an out-of-range row (PBSPEC=4) aliases into the
-# next column; one past the end is IBADBB (the next PPBMCOM member).
+# next column; one past the end is IBADBB (the next PPBMCOM member). A species that does not exist writes over other memory
+# in FVS; FVSjl ignores it (docs/FVS_SOURCE_BUGS.md).
 function _wwpb_set_hspec!(p::WwpbPpe, i::Integer, j::Integer, v::Integer)
     flat = Int(i) + 3 * (Int(j) - 1)
+    (i == 4 && 1 <= j <= p.maxsp) && push!(p.both_hosts, flat <= 3 * p.maxsp ? (Int32(flat), p.hspec[flat], Int32(j), Int32(v)) : (Int32(0), p.ibadbb, Int32(j), Int32(v)))
     if 1 <= flat <= 3 * p.maxsp
         p.hspec[flat] = Int32(v)
     elseif flat == 3 * p.maxsp + 1
         p.ibadbb = Int32(v)
-    else
-        error("WWPB BMPPIN: HSPEC($i,$j) is outside the PPBMCOM block (FVS out-of-bounds write)")
     end
     return p
 end
@@ -423,7 +425,7 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
         return
     end
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         p.lbmdeb && io.dmp(r)
         r.status == KW_EOF && (io.err(2, r); error("WWPB BMPPIN: end of file inside a BMPPIN block (ERRGRO 2)"))
         r.status == KW_STOP && error("WWPB BMPPIN: STOP inside a BMPPIN block")
@@ -497,6 +499,8 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
                     continue
                 end
                 p.bmstds[p.bmcnt] = sup
+                (bspec == 1 || bspec == 4) && filter!(h -> h[1] != p.bmcnt, p.both_hist)        # the last card for the main beetle counts
+                bspec == 4 && push!(p.both_hist, 1 <= histsz <= WWPB_NSCL ? (p.bmcnt, Float32(histsz), max(histnum, 0f0)) : (p.bmcnt, -999f0, -999f0))
                 if 1 <= histsz <= WWPB_NSCL
                     _wwpb_set_bmini!(p, p.bmcnt, bspec, 1, Float32(histsz))
                     _wwpb_set_bmini!(p, p.bmcnt, bspec, 2, max(histnum, 0.0f0))
@@ -599,8 +603,7 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
             lnb[4] && (p.dbhmax = a[4])
             p.rslope = (p.repmax - 1.0f0) / (p.dbhmax - p.replac)
             b = 1.0f0 - (p.replac * p.rslope)
-            (ibsp == 0 && !lnb[1]) && (ibsp = 1)                    # see _wwpb_species!
-            1 <= ibsp <= 3 || error("WWPB REPRODN: beetle type $ibsp writes INC outside INC(3,NSCL) (FVS out-of-bounds)")
+            ibsp = clamp(ibsp, 1, 3)                                # as ATTRACT does (bmppin.f:577-578); FVS writes INC outside INC(3,NSCL)
             low = Int32(0)
             for i in 1:WWPB_NSCL
                 i > 1 && (low = p.upsiz[i-1])
@@ -865,11 +868,11 @@ function kw_bmppin!(p::WwpbPpe, kr::KeywordReader; stdids::Vector{String} = Stri
     return p
 end
 
-# BMINI(i,j,k) with FVS's column-major storage (BSPEC=4 aliases BMINI(i,1,k+1)).
+# BMINI(i,j,k) with FVS's column-major storage (BSPEC=4 aliases BMINI(i,1,k+1)); past its end, or beyond MXSTND stands, FVS
+# writes over other memory and FVSjl ignores the value.
 function _wwpb_set_bmini!(p::WwpbPpe, i::Integer, j::Integer, k::Integer, v::Float32)
     flat = Int(i) + WWPB_MXSTND * (Int(j) - 1) + 3 * WWPB_MXSTND * (Int(k) - 1)
-    1 <= flat <= length(p.bmini) || error("WWPB BMHIST: BMINI($i,$j,$k) out of bounds (FVS)")
-    p.bmini[flat] = v
+    1 <= flat <= length(p.bmini) && (p.bmini[flat] = v)
     return p
 end
 

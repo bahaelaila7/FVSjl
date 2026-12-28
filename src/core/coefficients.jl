@@ -71,7 +71,7 @@ end
 Read a variant's CSV files from `datadir`. Every non-code column of
 `species_coefficients.csv` becomes a per-species Float32 vector keyed by its header.
 """
-function load_species_coefficients(datadir::AbstractString)
+function load_species_coefficients(datadir::Union{DataDir,AbstractString})
     hdr, rows = _read_csv(joinpath(datadir, "species_coefficients.csv"))
     nsp = length(rows)
     ci = Dict(h => i for (i, h) in enumerate(hdr))

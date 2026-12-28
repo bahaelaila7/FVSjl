@@ -21,6 +21,9 @@ What the last column says:
 | Stop points 1 to 7 and -1, restart file | api/session.jl; io/summary.jl `sum_part1!` to `sum_part7!`; engine/simulate.jl `KeyRun` | test_cmdline.jl: stop \* | compares with live |
 | Pause without a file, a stand read twice, a wrong restart file | api/session.jl | test_cmdline.jl: the session | compares with the run without a stop |
 | SCREEN | io/report_screen.jl | test_cmdline.jl: run of \* | compares with live |
+| Attributes of trees, species, fuels, SVS objects and the event monitor; units; faults | api/attributes.jl | test_api.jl: get_a, get_f, misc, set_\* | compares with the Fortran library |
+| Trees and activities added by the caller, fvsCutNow | api/attributes.jl; engine/ppe_external.jl | test_api.jl: add_trees, activities, cut_now, cut_then | compares with the Fortran library |
+| Tables in memory, C calling forms, threads and signals | api/tables.jl, api/library.jl, build/library | build/library/test_library.py, by hand | compares with the goldens of test_api.jl |
 
 ## Main text report (.out)
 
@@ -38,6 +41,7 @@ What the last column says:
 | DELOTAB 1 to 4 | io/main_report.jl `_table_off` | test_report.jl: keys~ie_delotab1-4, ie_delotaball | compares with live; fails when the line is broken |
 | Regeneration, structure, climate tables | io/report_tables.jl | test_report.jl; test_whole_runs.jl | compares with live |
 | Fire tables, soil heating | io/report_fire.jl | test_report.jl: keys~ie_ffe_cards and the FFE families; test_whole_runs.jl: \*-fi | compares with live |
+| Soil heating model (FOFEM): temperatures, ignition, input limits and messages | engine/fire/fofem.jl | unit/test_fofem.jl | compares with FVS's own C source, called directly |
 | Mistletoe tables | io/report_mistletoe.jl | test_report.jl; test_whole_runs.jl: ie_m_ms | compares with live |
 | ECON tables; status of PLANTCST for a planting within a cycle | io/report_econ.jl; engine/econ_calc.jl | test_report.jl: keys~sn_econ_pl, sn_econ_pl_nt1, sn_econ_pl_nt2 | compares with live |
 | COVER tables; COVER without the shrub table | engine/cover.jl | test_report.jl: \*_cover, keys~ie_nocovout, ie_noshbout; test_kwmethods.jl: ie_cov\*, ie_cvn\* | compares with live |
@@ -47,6 +51,7 @@ What the last column says:
 | STATS tables | io/main_report.jl `mr_stats_row!` | test_report.jl; test_kwmethods.jl: bc_stats, on_stats, ie_stats | compares with live |
 | REUSCORD, REUSCORH, REUSCORR over two stands | engine/init.jl (COR2, HCOR2, RCOR2) | test_report.jl: keys~ie_reuscord, ie_reuscorh, ie_reuscorr | compares with live; fails when the line is broken |
 | Species codes of the variant after SPCODES | engine/species_translation.jl | test_report.jl: keys~nc_spcodes2; test_kwgap.jl | compares with live; fails when the line is broken |
+| DEBUG text of the extensions, the DEBUG cards of insect blocks and of landscape runs | io/debug_trace_fire.jl, _svs, _rd, _mist, _cover, _clim, _ins, _ppe.jl | test_debug_trace_extensions.jl | compares with live, with FVS with the insect or rust sources linked, and with the 2014 program; fails when a line is broken (see [DEBUG_TRACE_EXTENSIONS.md](DEBUG_TRACE_EXTENSIONS.md)) |
 
 ## Text files
 
@@ -110,6 +115,7 @@ What the last column says:
 | MORTMSB in every variant | variants/southern/mortality.jl `msb_mortality!` | test_sizecap.jl: \*_msb\*; test_mortmsb.jl; unit/test_fvsmodern.jl: nc_msbtie, on_msbtie | compares with live; fails when the line is broken |
 | Mortality search VARMRT | variants/southern/mortality.jl `_varmrt!` | unit/test_varmrt_search.jl | unit value from Fortran dump |
 | Height-diameter inverse, site curve, DGSM, OP habitat type (fvs-modern) | variants/klamath/regent.jl; variants/southeastalaska/regent.jl; engine/volume.jl `curtis_arney_dbh` | unit/test_fvsmodern.jl | compares with live; repaired build where stock FVS stops; fails when the line is broken |
+| Redwoods taller than the height limit | variants NC, WS, CA | test_report.jl: \*_tallrw | compares with live |
 
 ## Thinning
 
@@ -134,6 +140,7 @@ What the last column says:
 | Third tally keeps the inventory calibration | variants/inlandempire/establishment.jl | test_insects_repaired.jl: \*-t5 | repaired build; fails when the line is broken |
 | Plot numbers of the stand before (IPVEC) | engine/init.jl | test_kwmethods.jl: ie_ipvec; test_kt_match.jl | compares with live; fails when the line is broken |
 | Natural regeneration, tallies and COMPUTE from year 0 | engine/establishment.jl; engine/event_monitor.jl | test_act_dates.jl: \*_y0_estab, \*_y0_event | compares with live |
+| ADDTREES: empty, foreign and unfinished answer files | engine/establishment.jl `read_es2!` | test_addtrees_answer.jl | compares with live |
 
 ## Tree input
 
@@ -144,6 +151,7 @@ What the last column says:
 | A rejected last record keeps its values in the slot | engine/treeinput.jl | test_kwmethods.jl: ws_rejslot | compares with live; fails when the line is broken |
 | nX in a TREEFMT or CANFMT skips columns | io/treedata.jl | unit/test_fortran_format.jl; test_brust_reports.jl | compares with live; fails when the line is broken |
 | FVS35, a stand without stockable plots | engine/standstats.jl | test_plotdata.jl; test_kwmethods.jl: ws_rejslot | compares with live; fails when the line is broken |
+| The slot after a rejected last record, every value | core/trees.jl `carry_tree_slots!` | unit/test_undefined_memory.jl | unit value |
 | Unknown species codes, unused species slots | engine/treeinput.jl; engine/species_translation.jl | unit/test_fvsmodern.jl; test_kwfin_misc.jl | compares with live; fails when the line is broken |
 
 ## Root disease
@@ -153,6 +161,7 @@ What the last column says:
 | RDIN without a disease runs the model each cycle | engine/root_disease.jl `rd_linked` | test_rdin_keywords.jl: ie_i_type, ie_i_plant | compares with live; fails when the line is broken |
 | RRTYPE 1 with 3 or 4 | engine/root_disease.jl | test_rdin_keywords.jl; test_whole_runs.jl: ie_r_ann12 | compares with live; fails when the line is broken |
 | RDPR before cycle 1 | engine/root_disease.jl `_rd_inventory_pr!` | test_rdin_keywords.jl | compares with live; fails when the line is broken |
+| RRTREIN: records deleted in a cycle that triples, with and without a fire | engine/root_disease.jl `rd_rdel!`; engine/simulate.jl | test_report.jl: ie_rdtrip\* | compares with live |
 
 ## Fire
 
@@ -171,6 +180,9 @@ What the last column says:
 | Crown lift uses the coming cycle's length | io/summary.jl; engine/fire/fuel_additions.jl `compute_crown_lift!` | test_whole_runs.jl: \*_u-fi, \*_v-fi | compares with live; fails when the line is broken |
 | SNAGBRK by species group | engine/keyword_dispatch.jl | test_kwmethods.jl: \*_spfgrp1, \*_spbgrp, ie_spfgrp15 | compares with live; fails when the line is broken |
 | USECFIM and CFIMCALC (BC and ON) | engine/fire/cfim.jl | test_cfim.jl: kernel (53 calls) and cases | unit value from Fortran dump; repaired build |
+| CFIMdebug.txt | engine/fire/cfim.jl `_cfim_list!` | test_cfim.jl: cfimdebug.save | repaired build |
+| Volume of a salvaged western snag | engine/fire/snag.jl | test_kwmethods.jl: {ut,ie,cr,ws}_salv | compares with live |
+| SVIMAGES 1 | engine/svs.jl | test_svs_engine.jl: kt/simfire_1 | repaired build (live stops here) |
 
 ## Sites and zones
 
@@ -234,6 +246,7 @@ What the last column says:
 | Fire model after the insects | engine/simulate.jl | test_insects_repaired.jl: \*-fi, \*-fx; test_insects.jl | repaired build; fails when the line is broken |
 | Host tables of the variants for which FVS has none; which models run where | data/insect_hosts.csv; engine/insect_hosts.jl; io/errgro.jl `linked_insects` | unit/test_insect_hosts.jl; test_insects_repaired.jl: \*_hosts\* | FVS's own tables of other variants; private build with the same tables; fails when a table is broken |
 | Models without a host tree in the variant: FVS11 | io/errgro.jl | unit/test_insects_disabled.jl; test_kwcov_ext.jl | compares with live |
+| BC mistletoe with DMCAP below 2 | variants/britishcolumbia/newspred.jl `dm_pushback` | test_bc_dmtune.jl: cap\* | repaired build (live stops here) |
 
 ## Landscape runs (PPE)
 
@@ -247,6 +260,7 @@ What the last column says:
 | Westwide Pine Beetle, landscapes of one stand included | engine/wwpb.jl; engine/wwpb_landscape.jl | test_ppe_beetle_runs.jl; unit/test_wwpb\*.jl | 2014 program; unit value from Fortran dump |
 | Reports, yields, stand tables | io/ppe_yields.jl; io/ppe_tables.jl | test_ppe_landscape_runs.jl | 2014 program |
 | Database tables of a landscape run | engine/ppe_run.jl | test_ppe_landscape_dbs.jl | same rows as the single run |
+| Beetle fields outside FVS's arrays, BMPARM without a beetle or with type 4 | engine/wwpb_ppin.jl; engine/wwpb_ppe_drv.jl | unit/test_undefined_memory.jl; test_ppe_beetle_runs.jl | FVS has no defined answer |
 
 ## Database tables
 

@@ -119,6 +119,7 @@ function ws_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     sz, dn, cwhr_mod, cwhr_wt = ws_cwhr(s, cws)
     jss = _nc_findjss(sz, dn)                             # WS FINDJSS == NC's (verified)
     ift = _ws_ift(bapct, sitear)
+    _tr_fmcfmd_ift(s, ift, jss, _TR_WS_FTLABL)
 
     # base model from (IFT, JSS)
     if 1 <= ift <= 12 && 1 <= jss <= 18

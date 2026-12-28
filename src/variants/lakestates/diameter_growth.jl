@@ -94,7 +94,10 @@ function dgf!(s::StandState, ::LakeStates)
         qmd_eff[spc] = qcur
     end
 
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && _dbg_dgf_enter!(s)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]
         d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -118,6 +121,7 @@ function dgf!(s::StandState, ::LakeStates)
               balc[sp]   * bal +
               sitec[sp]  * p.sp_site_index[sp]
 
+        D && _dbg_csls_terms!(s, i, sp, d, reldbh, bage5, cr, q, bal, conspp, reldbhsq, dds)
         dds < -9.21f0 && (dds = -9.21f0)
         # OB→IB bark conversion (ls/dgf.f:288-291).
         # ls/dgf.f:453-459: the OB→IB conversion reads DBH(I) — the CURRENT dbh — not DIAM(I): during the LSTART calibration
@@ -134,9 +138,15 @@ function dgf!(s::StandState, ::LakeStates)
         # powf for both **2.0 (only the 2026-07-18 -O2 recompile of dgf.o folded them to X*X — ORACLE_SOURCE_AUDIT §9).
         dds = fpow(db + diagri, 2f0) - fpow(db, 2f0)
         dds = dds <= 0f0 ? -9.21f0 : flog(dds)
+        D && rptl(s, "IN DGF-I= ", i, " D=", d, " DIAGRO= ", diagro, " DIAGRI= ", diagri, " BARK= ", bark, " DDS= ", dds)
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        if D
+            rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DDS=',F7.4)", i, sp, dds)
+            rptl(s, " IN DGF, DG= ", dbg_dg50(s))
+        end
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end
 

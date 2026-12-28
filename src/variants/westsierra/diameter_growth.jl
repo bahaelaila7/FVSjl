@@ -198,6 +198,29 @@ const WS_CONSJP_GRP = Set{Int}([2,3,7,13,22])
 const WS_HARDWOOD_5YR = Set{Int}([28,29,30,31,32,33,34,35,36,37,38,39,40,43])
 const WS_DDSMAX_SP = Set{Int}([1,2,3,5,6,7,8,11,13,18,22,24,28,29,30,31,32,33,40,42,43])
 
+# ws/dgf.f:488-545: what DGF writes before its species loop. The stagnation values (RELSDI, DSTAG) are only shown: no species uses them (see case 21).
+function _ws_dgf_head!(s::StandState)
+    p, t = s.plot, s.trees
+    _dbg_dgf_enter!(s)
+    rpt(s, "(' DGCON =',/,11(1X,F10.5))", view(s.calib.dg_const, 1:43)...)
+    _dbg_dgf_points!(s, point_zeide!(s)[2])
+    sumd2 = sumtre = dgqmd = 0f0
+    if t.n > 0
+        dbh = dbg_dbh(s)
+        for i in 1:t.n; sumd2 += dbh[i] * dbh[i] * t.tpa[i]; sumtre += t.tpa[i]; end
+        rptl(s, " SUMD2,SUMTRE= ", sumd2, sumtre)
+        dgqmd = sqrt(sumd2 / sumtre)
+    end
+    (dbg_icyc(s) > 0 && p.basal_area > 0f0) || return
+    stdsdi = dgqmd > 0f0 ? sumtre * fpow(dgqmd / 10f0, 1.605f0) : 0f0
+    sdimax = s.control.lbamax ? stand_sdimax(s) : point_zeide!(s)[3]; relsdi = sdimax > 0f0 ? stdsdi / sdimax : 0f0
+    rptl(s, " STDSDI,SDIMAX,RELSDI= ", stdsdi, sdimax, relsdi)
+    relsdi = min(relsdi, 0.85f0)
+    rptl(s, " STAGNATION EFFECT= ", relsdi > 0.7f0 ? 3.33333f0 * (1f0 - relsdi) : 1f0)
+    rptl(s, " STAGNATION FLAGS = ", zeros(Int, 43))
+    return
+end
+
 function dgf!(s::StandState, ::WestSierra)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
@@ -206,7 +229,10 @@ function dgf!(s::StandState, ::WestSierra)
     slope = p.slope; asp = p.aspect
     cosa = fcos(asp)
     prdf = ws_point_prd_fn(s)                                     # ZRD/XMAXPT per point (ws/dgf.f:506-525)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && _ws_dgf_head!(s)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         isp = Int(t.species[i])
         pt_i = Int(t.plot_id[i])
@@ -254,6 +280,7 @@ function dgf!(s::StandState, ::WestSierra)
         elseif isp == 4 || isp == 23                             # GS/RW (Castle 2019 DGLT-exp)
             prd = prdf(pt_i)
             bark = ws_bratio(sd, isp, d)
+            D && dbg_dgf_rw!(s, isp, conspp, d, pbal, prd, cr, bark)
             dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, cosa, bark) + cor + flog(cor2_of(s, isp))
         elseif isp == 7                                          # RF (original WS)
             dds = conspp + 1.53339f0 * ald - 0.47442f0 * d * d / 1000f0 +
@@ -280,6 +307,12 @@ function dgf!(s::StandState, ::WestSierra)
         isp == 5 && (dds += 0.30f0 * (0.80f0 + 0.004f0 * (si - 50f0)))   # IC calibration bump
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        if D                                                     # ws/dgf.f:763-781
+            rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  PBAL=',F7.2,',  CRID=',F7.4/'  PBA=',F9.3,',   CONSPP=',F10.4,',  LN(DDS),=',F7.4)",
+                i, isp, d, pbal, crid, pba, conspp, dds)
+            icr > 0f0 && isp in WS_DDSMAX_SP && dds > WS_DDSMX1[isp] + WS_DDSMX2[isp] * flog(icr * dbg_dbh(s)[i]) &&
+                rpt(s, "(' ******WARNING DDS BOUND BEING INVOKED TREE,SPECIES=',2I5)", i, isp)
+        end
         # ⚠ ws/dgf.f computes a DDSMAX bound (:774-785) here, but the WK2(I)=DDS store (:761) precedes it
         # and WK2 is NEVER re-stored after the cap — the bound is DEAD CODE w.r.t. WK2 (a WS quirk; other
         # variants store WK2 after the cap). Faithful behaviour = do NOT cap wk2 (WS_DDSMX1/2 stay unused).
@@ -287,6 +320,7 @@ function dgf!(s::StandState, ::WestSierra)
         # ("DDS BOUND BEING INVOKED", DDSMAX = −3.71+1.25·ln(85·5.6) = 4.00) yet DGDRIV's WKI = 10.5241 =
         # sqrt(D²+exp(5.3774))−D on the UNcapped LN(DDS) 5.3774; the DG that live keeps (5.8302) is ws/dgbnd.f's.
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end
 

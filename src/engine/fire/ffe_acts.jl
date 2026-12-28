@@ -192,7 +192,7 @@ function _load_photo(path::AbstractString)
     end
     d
 end
-const _PHOTO = _load_photo(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_series.csv"))
+const _PHOTO = _load_photo(data_path("fire", "photo_series.csv"))
 
 # FMPHOTOCODE (fire/base/fmphotocode.f) code tables: reference ⇒ (compare width L, REFnCOD(1:N) padded to L). From
 # data/fire/photo_codes.csv (test/harness/fmphoto/gen_codes.py over the oracle source).
@@ -208,7 +208,7 @@ function _load_photo_codes(path::AbstractString)
     end
     return d
 end
-const _PHOTO_CODES = _load_photo_codes(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_codes.csv"))
+const _PHOTO_CODES = _load_photo_codes(data_path("fire", "photo_codes.csv"))
 
 # fmphotocode.f:353-364, in place in the caller's string: 13 characters, upper-cased, the dashes squeezed out.
 function fmphoto_squeeze(code::AbstractString)::String

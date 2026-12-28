@@ -44,7 +44,7 @@ nspecies(::OregonCoast) = 50
 # oc/common/PRGPRM.F77 MAXTRE 2000 → 3000 upstream (FVS 58f1b2a4 build clean-up) ⇒ the shared default MAXTRE=3000.
 htg_period(::OregonCoast) = 5f0     # /CONTRL/ YR = 5 (oc FINT=5) — ORGANON's native 5-yr step
 
-const OC_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "oregoncoast"))
+const OC_DATADIR = DataDir("oregoncoast")
 
 coefficients(::OregonCoast) = cached_coefficients("OC") do
     c = load_species_coefficients(OC_DATADIR)

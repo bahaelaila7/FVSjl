@@ -61,7 +61,7 @@ end
 
 "What the stand before leaves: the C++ static x2 in both builds, and in ON all of /CFIMCOM/ that this stand's keywords did not set."
 function cfim_carry!(c::CfimState, p::CfimState, v::AbstractVariant)
-    c.x2 = p.x2; c.nfmods = p.nfmods
+    c.x2 = p.x2; c.nfmods = p.nfmods; c.tp = p.tp; c.listed = p.listed
     v isa Ontario || return c
     if !c.set_use
         c.on = p.on; c.bd = p.bd; c.dc = p.dc
@@ -448,8 +448,8 @@ end
 CFIM_DRIVER for one fuel model: `input` = CFIM_INPUT(1:25), `fuel1` = FMINFO(1), its 1-hour fuel load (tons/acre); no other
 fuel-model value reaches a result (the BEHAVE spread rate, its fireline intensity and the burn-out time reaction_time are
 computed and then replaced). Returns the ignition `flag`, `ibyram` (W/m), `taur` (s), `ros` (m/s), `flamedepth`, `flameheight`,
-`flamelength` (m), the last particle temperature `tp` and the `x2` the next call starts from. The heating loop ends at the
-ignition (live goes on, which changes only the temperature in CFIMdebug.txt, a file FVSjl does not write).
+`flamelength` (m), the last particle temperature `tp` (NaN if no particle was heated) and the `x2` the next call starts from. The
+heating goes on after the ignition, as in FVS: CFIMdebug.txt shows the last temperature.
 """
 function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::Vector{Float64} = _CFIM_RAN)
     d(i) = Float64(input[i])
@@ -495,6 +495,7 @@ function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::V
     tp = ta
     c = ((_CFIM_CPDRY + fmc * _CFIM_CPWATER) * (373.0 - ta) + (fmc * _CFIM_LATENT) + _CFIM_CPDRY * (igtemp - 373.0)) / (igtemp - ta)
     veg = _CfimVegas()
+    flag = 0
     for _ in 1:iters
         xpos = xpos - ros * tstep
         convect = _cfim_convectflux(q, conv, xpos, tp) * psa
@@ -502,10 +503,23 @@ function cfim_driver(input::Vector{Float32}, fuel1::Float32, x2::Float64; ran::V
         rad = i12 * 1.0 * psa * 0.5 - psa * (1.0 * _CFIM_SB * dpow(tp, 4.0) - _CFIM_SB * dpow(ta, 4.0))
         qtotal = tstep * (rad + convect)
         tp = tp + qtotal / (rho_can * part_vol * c)
-        tp >= igtemp && return res(1, tp, x2)
-        isnan(tp) && break                             # NaN stays NaN: no ignition
+        tp >= igtemp && (flag = 1)
+        isnan(tp) && break                             # NaN stays NaN
     end
-    return res(0, tp, x2)
+    return res(flag, tp, x2)
+end
+
+# CFIMdebug.txt (cfim.cpp:210-235, :324-328), which every run with USECFIM writes in its folder: a header, then one line a call.
+function _cfim_list!(c::CfimState, r)
+    p = c.input
+    open("CFIMdebug.txt", c.listed ? "a" : "w") do io
+        c.listed || print(io, "wind\t slope\t temp\t StandHeight\t", "Moisture\t "^4, "Moisture\t", "CanBaseHt\t FMC\t SurfFuel\t",
+                          "Tp\t flag\t Byram\t taur\t ROS\t", "flamedepth\t flameheight\t FlameLength\n")
+        for i in (1:4..., 11:15..., 20, 22, 25); @printf(io, "%f\t", Float64(p[i])); end
+        @printf(io, "%f\t%d\t%f\t%f\t%f\t%f\t%f\t%f\n", c.tp, r.flag, r.ibyram, r.taur, r.ros, r.flamedepth, r.flameheight, r.flamelength)
+    end
+    c.listed = true
+    return
 end
 
 # ---- the Fortran side ---------------------------------------------------------------------------------------------------
@@ -519,6 +533,7 @@ MtoFT although FMBURN and FMPOFL go on with it as Btu/ft/min, the flame HEIGHT (
 flag (any fuel model) and the rate of spread (ft/min).
 """
 function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcbh::Integer, avh::Float32, atemp::Float32)
+    dbgr(s, "FMCFIM") && trf(s, "(' FMCFIM cycle=',i2,' iyr=',i5)", dbg_icyc(s), Int(current_cycle_year(s)))
     c = s.control.cfim; p = c.input
     mtoft = 3.28084f0; fttom = 0.3048f0
     p[6] = 600f0; p[18] = 18600f0
@@ -536,7 +551,8 @@ function fmcfim!(s, models, mois::AbstractMatrix{Float32}, uwind::Float32, actcb
         (fm == 0 || w <= 0f0) && continue
         load = fmgfmv(s, fm, mois)[1]
         r = cfim_driver(p, load[1, 1] * 43560f0 / 2000f0, c.x2)
-        c.x2 = r.x2
+        c.x2 = r.x2; isnan(r.tp) || (c.tp = r.tp)
+        _cfim_list!(c, r)
         canburn == 0 && (canburn = r.flag)
         flame = flame + Float32(r.flameheight) * w
         byram = byram + Float32(r.ibyram) * w
@@ -554,17 +570,17 @@ the crown fire's intensity from the surface fuel burned (`fuel` = CFIM_INPUT(25)
 fire. Only the text report prints it.
 """
 function fmcanc(cbd::Float32, canburn::Integer, ros::Float32, fwind::Float32, m1::Float32; fuel::Float32 = 0f0, tcload::Float32 = 0f0)
-    (cbd <= 0f0 || canburn == 0) && return (; cftype = "SURFACE", crburn = 0f0, rfinal = ros, fcls = 0)
+    (cbd <= 0f0 || canburn == 0) && return (; cftype = "SURFACE", crburn = 0f0, rfinal = ros, fcls = 0, cac = 0f0, crosa = 0f0)
     mwind = fwind * 1.609f0 * 1000f0 / (60f0 * 60f0)
     ccr = 3f0 / cbd
     crosa = 11.021f0 * fpow(mwind * 3.6f0, 0.8966f0) * fpow(cbd, 0.1901f0) * fexp(-0.1714f0 * m1)
     cac = crosa / ccr
     ta2kgm2 = (0.90718f0 / 0.4046945f0) * (1000f0 / 10000f0)
     cls(rate, crb) = (x = 300f0 * rate * (fuel + tcload * ta2kgm2 * crb); x < 10f0 ? 1 : x < 500f0 ? 2 : x < 2000f0 ? 3 : x < 4000f0 ? 4 : x < 10000f0 ? 5 : 6)
-    cac > 1f0 && return (; cftype = "ACTIVE", crburn = 1f0, rfinal = crosa * 3.28084f0, fcls = cls(crosa, 1f0))
+    cac > 1f0 && return (; cftype = "ACTIVE", crburn = 1f0, rfinal = crosa * 3.28084f0, fcls = cls(crosa, 1f0), cac, crosa)
     rosp = crosa * fexp(-cac)
     cfb = 1f0 - fexp(-0.23f0 * (crosa - (ros * 0.3048f0)))
-    return (; cftype = "PASSIVE", crburn = cfb, rfinal = rosp * 3.28084f0, fcls = cls(rosp, cfb))
+    return (; cftype = "PASSIVE", crburn = cfb, rfinal = rosp * 3.28084f0, fcls = cls(rosp, cfb), cac, crosa)
 end
 
 "The Canadian buildup index of FMCONS from the duff moisture and the drought code."

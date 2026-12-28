@@ -22,9 +22,11 @@ function setup_growth!(s::StandState)
 end
 "Between INITRE and stop point 7 (fvs.f:95-196): the establishment points and the cycle and activity schedule."
 function setup_schedule!(s::StandState)
+    dbg_setup!(s)
     esplt2!(s)                           # INITRE's last step (initre.f:553): the establishment points and their site data
     build_cycle_schedule!(s)             # CYCLEAT/TIMEINT → cycle-boundary year array (IY)
     mr_schedule!(s)                      # OPEXPN, OPCYCL, OPLIST and OPCSET(1) (fvs.f:154-183): the main report only
+    dbg_icyc!(s, 1)                      # fvs.f:179 ICYC=1 for CRATET, until :213
     s.control.acts.maxsp = Int32(nspecies(s.variant))
     # MISTOFF (misin.f:446 MISFLG=.FALSE.) ⇒ MISDAM loads no rating from the damage codes (misdam.f:64; FVS reads the
     # tree records after the keywords, so a MISTOFF anywhere in the stand's keyword set applies to every record).
@@ -44,16 +46,23 @@ function setup_calibrate!(s::StandState)
     # 645182389126144: A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF.
     (s.variant isa OregonCoast || s.variant isa Olympic) && (s.calib.organon_rvars = _organon_rvars_sitset(s, s.variant))
     mr_rdtout_place!(s)
+    dbg_sec!(s, :cratet)
+    rg_cratet_bare(s)
+    dbg_findag_note!(s)
     mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
+    dbg_sec!(s, :sitear)
     s.variant isa Utah && ut_cratet_site_adjust!(s)   # ut/cratet.f:99-150 50-yr-base SITEAR (TEMCCF on NOTRE-expanded PROB)
     s.variant isa Teton && tt_cratet_site_adjust!(s)  # tt/cratet.f:99-148 the same conversion, same NOTRE-expanded TEMCCF
     s.variant isa CentralIdaho && ci_cratet_site_adjust!(s)   # ci/cratet.f:127-168 WB/LM/PY, same TEMCCF
     s.variant isa BritishColumbia && bc_cratet_site_adjust!(s)   # canada/bc cratet.f:70-110 PY 50-yr-base SITEAR
+    dbg_sec!(s, :heights)
+    dbg_rmai_set!(s)                                  # MAICAL, after the site conversions
     dub_missing_heights!(s)              # CRATET — dub HT=0 / resolve broken-top NORMHT
     apply_growth_input_types!(s)         # GROWTH IDG/IHTG=1/3 — past DBH/HT field ⇒ increment
+    dbg_sec!(s, :setup)
     setup_volume_equations!(s)           # VOLEQDEF — per-species NVEL equation ids
     isempty(s.control.sp_bf_vol_eq) && (s.control.sp_bf_vol_eq = copy(s.species.vol_eq)) # VEQNNB = default
     apply_voleqnum_overrides!(s)         # VOLEQNUM — user cubic / board equation numbers
@@ -70,9 +79,11 @@ function setup_calibrate!(s::StandState)
     # 2012 TPA 1318 vs live 971 (FVSie_up). Read by the estb ESTAB ports (ie_autoes_establish!: IE/EM/KT/CI) and AK.
     s.trees.n < 1 && (s.estab.inadv = true; s.estab.inv_bare = true)
     snapshot_esb_inputs!(s)              # ESFLTR (fvs.f:201): freeze the AUTOES ESB inventory-calibration inputs
+    dbg_sec!(s, :esfltr)
     ak_esfltr!(s)                        # AK ESFLTR (fvs.f:201): inventory per-point overstory BAAINV/TPAAINV
     esfltr_best_trees!(s)                # ESFLTR best trees (esfltr.f:72-181): an inventory TALLYONE's IDSDAT + IESTAT flags
                                          # (small-tree TPACRE + per-point overstory BAAINV) BEFORE any growth
+    dbg_sec!(s, :setup)
     root_disease_setup!(s)               # WRD fvs.f RDMN1 init seam — inert unless an RDIN block is active
     mpb_sdlp!(s)                         # fvs.f:173 MPSDLP — INVMORT's infested and dead trees from the damage codes
     dfb_setup!(s)                        # DFB fvs.f DFBSCH init seam — RANSCHED auto-schedule; inert unless a DFB block is active
@@ -84,6 +95,7 @@ function setup_calibrate!(s::StandState)
     # the stand's measured past growth (ne/dgdriv.f:8-11), only the `dgf!(s, s.variant)` DDS prediction
     # differs — so it runs for NE too (it was wrongly skipped: net01 HAS measured DG ⇒ COR≠0). NE's DGCONS
     # is just the bark copy (ne/dgf.f:188 zeros DGCON/ATTEN); init_crown_ratios! is SN CRATET (NE DG uses BAL).
+    dbg_sec!(s, :rcon)
     dfint = s.control.growth_fint
     # DG-calibration TERM scale = YR/FINT (dgdriv.f:325). YR = the variant's NATIVE measurement period
     # (htg_period: 5 SN, 10 NE/CS), NOT a hardcoded 5 — the old `5f0/dfint` under/over-scaled NE/CS explicit
@@ -96,33 +108,48 @@ function setup_calibrate!(s::StandState)
     yr = htg_period(s.variant)
     dgscale = (s.control.growth_dg_set && dfint > 0f0) ? yr / dfint : 1f0
     if s.variant isa Southern
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                        # sets bark_a/bark_b + the SN DGCON
+        dbg_sec!(s, :crown)
+        dbg_sec!(s, :crown)
         init_crown_ratios!(s)             # CRATET — dub inventory crown (DENSE backdated-dbh CCF) before calibrate
         eastern_cratet_dead_pct!(s)       # the cycle-0 dead records' PCT from CRATET's dead-inclusive DENSE (TreeList)
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa Northeast
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # bark copy (BKRAT); DGCON/ATTEN = 0
         # D39: NE DG uses BAL not crown, so the inventory crown was never dubbed ⇒ the cycle-0 FVS_TreeList
         # reported PctCr=0 (live's NE CRATET dubs it). CRATET (crown dub + its backdated dead-inclusive DENSE) runs
         # BEFORE the DGDRIV calibration, which rewrites the measured DG the backdating reads — so dub first, as CS/LS do
         # (MEASURED live FVSne 259381087489998: dubbed after calibration every dead VP crown was 1 point high).
+        dbg_sec!(s, :crown)
         init_crown_ratios!(s)
         eastern_cratet_dead_pct!(s)       # cycle-0 dead records' PCT from CRATET's dead-inclusive DENSE (ne/cratet.f, as SN)
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa CentralStates
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # DGCON=0, ATTEN=OBSERV, bark copy (BKRAT)
+        dbg_sec!(s, :crown)
         _cs_init_crowns!(s)               # CRATET: dub missing crowns (backdated-dbh BA) before calibrate — cs/dgf.f reads CR
         eastern_cratet_dead_pct!(s)       # cycle-0 dead records' PCT from CRATET's dead-inclusive DENSE (cs/cratet.f, as SN)
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa LakeStates
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # DGCON=0, ATTEN=OBSERV, bark copy (BKRAT) — same as CS
+        dbg_sec!(s, :crown)
         _ls_init_crowns!(s)               # CRATET: dub missing crowns (ls/dgf.f reads CR); no-op when inventory crowns present
         eastern_cratet_dead_pct!(s)       # cycle-0 dead records' PCT from CRATET's dead-inclusive DENSE (ls/cratet.f, as SN)
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa CentralRockies
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # DGCON=0, ATTEN, bark inert; enables c.sigma=SIGMAR for DG serial-corr
         compute_density!(s)               # current-stand density before the CRATET DENSE/crown dub
         cr_misscr = cr_any_missing_crown(s)   # cratet.f:503-522 MISSCR, before the dub fills the crowns
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING (ICR=0) inventory crowns (cr/crown.f);
                                           # eastern variants call init_crown_ratios! here. Without it, 0.1" seedlings keep
                                           # crown_pct=0 ⇒ VARMRT CRI=0 ⇒ EFFTR (100−CRI)/100 = 20× too high ⇒ seedling
@@ -131,10 +158,13 @@ function setup_calibrate!(s::StandState)
                                           # height for un-aged trees, reading the :175 DENSE's BA/RELDEN snapshot and
                                           # CROWN's BADIST. Before calibration (FVS CRATET→DGDRIV order). Without it
                                           # htgf's AP floors to 1 ⇒ tall trees over-grow height 2-3× (the TopHt drift).
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa Kootenai
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # KT DGCON (DGHAB+DGFOR+elev/slope-aspect), ATTEN=OBSERV, bark=BKRAT
         compute_density!(s)               # current-stand density (BA/AVH/PCCF/PCT) + RELDEN before the dub
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # kt/cratet.f:598 `IF(MISSCR)CALL CROWN` — KT scans the live AND the
                                           # cycle-0 dead records for a missing crown and dubs them, against the
                                           # SAME backdated dead-inclusive DENSE as every other variant
@@ -144,18 +174,26 @@ function setup_calibrate!(s::StandState)
                                           # crown model ran off it. MEASURED on the KT WRD control fixture with the
                                           # live crowns blanked: worst |jl-live| was 31 TPA / 51 BA, the largest
                                           # LSTART-dub residual of any variant.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa InlandEmpire
+        dbg_sec!(s, :sitear)
         ie_cratet_site_adjust!(s)         # ie/cratet.f:80-118 LM/PY 50-yr-base SITEAR (TEMCCF from the tree list), once
+        dbg_sec!(s, :rcon)
+        dbg_rmai_set!(s)
         rcon_dgcons!(s, s.variant)                     # IE DGCON (DGHAB+DGFOR+MAPDSQ/MAPCCF+elev/slope-aspect+site adj), ATTEN=OBSERV
         compute_density!(s)               # current-stand density for the crown dub
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING (ICR=0) inventory crowns (ie/crown.f).
                                           # Was MISSING (like EM; #137 sibling) ⇒ missing-CR seedlings kept crown_pct=0
                                           # ⇒ ie regent HTG1=beta1+beta2·cr loses the crown term ⇒ never cross 4.5'
                                           # ⇒ DBH skipped ⇒ QMD frozen. IE's crown model already dubs d<3 at lstart.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa EasternMontana
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # EM DGCON/DGDSQ/DGCCF (DGHAB+DGFOR+MAPDSQ+elev/slope-aspect+site adj), ATTEN=OBSERV
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # em/cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN:
                                           # dub of MISSING (ICR=0) inventory crowns + the cycle-0 DEAD records
                                           # (em/crown.f DO 79). The shared helper also supplies the fvs.f:196
@@ -165,6 +203,7 @@ function setup_calibrate!(s::StandState)
                                           # crown_pct=0 ⇒ _em_smhtgf beta2·cr term = 0 ⇒ HTGR under-predicts ⇒
                                           # never cross 4.5' ⇒ DBH growth skipped ⇒ QMD frozen ⇒ dense self-thin
                                           # holds at the tiny-QMD target (#137). Live dubs these to CR 51-79%.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
         em_regent_aspen_calib!(s)         # aspen/PB (12,17): dub ABIRTH from height (cratet→pothtg) + seed the
                                           # REGENT small-tree HEIGHT self-calib HCOR (regent.f:1298-1365). Without
@@ -173,15 +212,18 @@ function setup_calibrate!(s::StandState)
                                           # 373796912489998: oracle 68 → jl 123). Runs after calibrate (dbh restored,
                                           # ht_growth = measured increment). The shared per-cycle attenuation decays CON.
     elseif s.variant isa Teton
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # TT DGCON (DGSIC·XSITE + DGFOR + aspect/slope/elev), DGDSQ, DGCCF, ATTEN, bark
         _tt_dub_ages!(s)                  # NC/OH (sp15,18) GENGYM height needs ABIRTH dubbed from height (cratet FINDAG,
                                           # IMODTY=4); no-op unless the stand has NC/OH. Other TT species use SBB (no age).
         compute_density!(s)               # density for the crown dub (fresh scalars for the ndead=0 path + dub_ages)
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # tt/cratet.f (== bm core: :242 `LBKDEN=IDG.LT.2; CALL DENSE` over live+dead
                                           # → :639 CROWN) — the shared backdated dead-inclusive DENSE, so DUBSCR reads the
                                           # BACKDATED point CCF / BA and the pre-dub AVHT40. TT's own dead-inclusive-only
                                           # init skipped the LBKDEN backdating: FIA 2783239010690 seedling DUBSCR TPCCF
                                           # 353.42 vs live 355.27 ⇒ CR .52695 vs .525 ⇒ ICR 53 vs 52 ⇒ SMHTGF drift.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa Utah
         # NB: the CRATET age-50 site-curve conversion (ut/cratet.f) is ALREADY applied once in site_setup!
@@ -189,17 +231,22 @@ function setup_calibrate!(s::StandState)
         # site index for the RM-29/RM-32/Meyer site species (1,2,4,5,7,8,9,10,23) — e.g. LP-site FIA stand
         # 3626079010690: raw 46 → 30 (correct=live) → 20.8 (wrong), dropping DGCON ~0.178 ⇒ conifer DG/BA
         # under-grew ~8%. utt01 masked it (DF site species, not in the conversion groups). Removed the dup call.
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # UT DGCON (DGSIC·XSITE + DGFOR + aspect/slope/elev), DGDSQ, DGCCF, ATTEN, bark
         compute_density!(s)               # density for the crown dub
         ut_misscr = ut_any_missing_crown(s)   # ut/cratet.f:622-644 MISSCR, before the dub fills the crowns
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING crowns (ut/crown.f) — was MISSING
                                           # (EM #137 sibling): missing-CR seedlings kept crown_pct=0 ⇒ ut regent VIGOR(CR)
                                           # lost the crown term ⇒ QMD freeze. UT crown model already dubs missing at lstart.
         _ut_dub_ages!(s; misscr = ut_misscr)  # ut/cratet.f:677 FINDAG after CROWN, on the CRATET-DENSE BA + backdated BAU
                                           # (CR-surrogate 17:19,22 htgf + aspen/oak/MC ABIRTH); no-op without aged species.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa BlueMountains
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # BM DGCON + SMCON (habitat-group SMHAB) + DGDSQ/DGCCF/ATTEN, POWER bark
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)          # CRATET (before DGDRIV): dead-inclusive DENSE → DUBSCR dub of missing-CR
                                           # inventory crowns. Without it dense read 0.1" seedlings keep crown_pct=0 ⇒
                                           # VIGOR floors at 0.30 ⇒ HTGR under-predicts ⇒ never cross 4.5' ⇒ DBH growth
@@ -208,90 +255,123 @@ function setup_calibrate!(s::StandState)
                                           # trees. BM height growth recomputes SITAGE fresh each cycle (doesn't read
                                           # ABIRTH), so this feeds ONLY the Climate-FVS DMORT BIRTHYR (clmorts.f:170);
                                           # inert for non-climate runs. Aged per-cycle at line ~861 (gradd.f:205).
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa CentralIdaho
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # CI DGCON (DGHAB via ICHBCL + DGFOR + elev/slope-aspect + site adj), ATTEN
         compute_density!(s)               # current-stand density for the crown dub
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING (ICR=0) inventory crowns (ci/crown.f).
                                           # Without it, 0.1" seedlings keep crown_pct=0 ⇒ rcr=1 starves the REGENT
                                           # small-tree height-growth crown term (CI_RG_CRSQ·rcr²) ⇒ seedlings never
                                           # reach breast height (4.5') ⇒ DBH growth skipped ⇒ small-tree DG ~35× low
                                           # (0.024 vs live 0.833) ⇒ mortality g-term too low ⇒ rip too HIGH (logistic
                                           # decreasing in g) ⇒ multi-cycle small-tree OVER-KILL. Mirrors the CR branch.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa BritishColumbia
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # BC V3 DGCON (ZNKONST/SSKONST via BEC PrettyName match) — chunk 3, V3 zones only
         compute_density!(s)               # current-stand density before the dub
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # canada/bc/cratet.f:529+ `IF(MISSCR)CALL CROWN` over the live AND the
                                           # cycle-0 dead records, against the same backdated dead-inclusive DENSE
                                           # (bc/cratet.f:206 `LBKDEN = IDG.LT.2`). jl had NO LSTART crown call for BC
                                           # at all — the same defect KT and OC had. Records of 2 cm and more take the V3 PCR model, smaller ones
                                           # DUBSCR (britishcolumbia/crown.jl).
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
         dm_init!(s)                       # #196 C1: seed NEWSPRED per-tree initial DMR from damage codes (inert until C6)
     elseif s.variant isa Klamath
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # NC DGCON (DGFOR/MAPLOC default + DGLAT2 site sp2/6/9 + redwood ln SITEAR) — chunk 3
         # NC calibration SCALE = YR/FINT_meas: NC's DG MODEL basis is 5-yr (blkdat YR=5.0) but the measured past-DG
         # period defaults to IFINT=10 (nct01 "TALLY 2 AT 10 YEARS") ⇒ SCALE=5/10=0.5 (dgdriv.f:419,328 TERM·SCALE).
         # When a GROWTH keyword sets the remeasurement FINT, dgscale=yr/dfint IS that YR/FINT_meas already (so use
         # it directly); only the NO-GROWTH default (dgscale=1) needs the 10-yr-measurement 0.5. Other western
         # variants have YR=IFINT ⇒ scale 1; NC is the unique YR=5-with-10yr-default-measurement case.
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # CRATET DENSE (DEAD-INCLUSIVE) → DUBSCR/Weibull dub of MISSING (ICR=0)
                                           # inventory crowns (nc/crown.f). Was MISSING (like IE #137/EM) ⇒ 0.1"
                                           # seedlings kept crown_pct=0 ⇒ htgr5 CR² term=0 ⇒ QMD frozen. Now dubs
                                           # them; the dead-inclusive AVH (standing-dead heights enter AVHT40)
                                           # feeds DUBSCR's BCR8·AVH term ⇒ correct seedling crown (else AVH≈
                                           # seedling height ⇒ crown ~4pts high ⇒ htgr5 over-growth ⇒ over-mort).
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = s.control.growth_dg_set ? dgscale : 0.5f0)
     elseif s.variant isa SoutheastAlaska
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # AK DGCON (0 + ln COR2 if READCORD), ATTEN=OBSERV; AK bark via ak_bratio in the driver
         compute_density!(s)               # current-stand density for the crown dub (point BA/BAL/TPA + point-Zeide inputs)
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET/DUBSCR dub of MISSING (ICR=0) inventory crowns (ak/crown.f);
                                           # D<1 seedlings draw a bounded-normal crown (ak/dubscr.f, RNG-aligned via bachlo).
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa WestCascades
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # WC DGCON (DGFOR/MAPLOC + elev/aspect + King's-SI WO transform) — chunk 3
         compute_density!(s)               # current-stand density (RELDEN) for the crown dub SCALE
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET dub of MISSING (ICR=0) inventory crowns
                                           # (wc/crown.f). Missing-CR seedlings would keep crown_pct=0 ⇒ the regent/
                                           # mortality crown term starves (EM #137 class). wct01's inventory crowns are
                                           # all present ⇒ this lstart pass bypasses every tree (verified vs the live
                                           # LSTART CROWN dump: ICR array unchanged), but it is on the setup path and
                                           # gates real-FIA seedling stands. d<1" missing crowns → wc/dubscr.f (bachlo).
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa PacificNorthwest
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # PN DGCON (20-group; SS g18, WO King's-SI g19, no JFOR remap) — chunk 3
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # pn/cratet.f:162-164 DENSE over live+dead (LBKDEN) → CROWN: Weibull
                                           # dub of missing live crowns + DUBSCR of D<1 AND of the cycle-0 DEAD records
                                           # (pn/crown.f DO 79). Was live-only density + no dead dub ⇒ the dead-record
                                           # BACHLO draws were never consumed ⇒ the whole DGSCOR stream ran 3 draws
                                           # behind live FVS (WRD fixture S248112: ctrl BA +62 by 2090).
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa EastCascades
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # EC DGCON (32-species uncompressed; WO King's-SI sp28, MH/OS ×3.281) — chunk 3
         compute_density!(s)               # current-stand density (RELDEN) for the crown dub SCALE
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET/DUBSCR dub of MISSING (ICR=0) inventory crowns (ec/crown.f)
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa CentralCalifornia
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # CA DGCON (50-species / 13-group-compressed; ln(SITEAR) form for GS/RW) — chunk 3
         compute_density!(s)               # current-stand density (RELDEN) for the crown dub SCALE
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. CRATET/DUBSCR dub of MISSING (ICR=0) inventory crowns (ca/crown.f)
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa SouthCentralOregon
         s.plot.mai_adj = _so_rmai(s)                   # so/cratet.f:86/129 MAICAL — CRATET only (RCON does not rerun it)
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # SO DGCON (33-species uncompressed; RMAI/maical + DGSIC/DGMAI Prognosis terms) — chunk 3
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # so/cratet.f:164-172 (identical to bm) backdated dead-inclusive DENSE →
                                           # CROWN: DUBSCR d<1 seedlings + the cycle-0 DEAD records (so/crown.f DO 79)
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa WestSierra
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # WS DGCON (43-species uncompressed; ws/dgf.f ENTRY DGCONS) — chunk 3
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # ws/cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN: Weibull
                                           # dub of missing crowns, ws/dubscr.f for d<1 seedlings AND the cycle-0 DEAD
                                           # records (DO 79). RELDEN is set by compute_density! for every variant now.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa OregonCoast
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # oc/cratet.f:461 RCON → oc/dgf.f ENTRY DGCONS (DGCON/DGDSQ, ATTEN=OBSERV)
         compute_density!(s)               # current-stand density (BA/AVH/PCCF/PCT) + RELDEN before the dub
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # oc/cratet.f:463-499 (== bm core) backdated dead-inclusive DENSE →
                                           # :856 `IF(MISSCR) CALL CROWN`. oc/crown.f LSTART dubs the records whose
                                           # crown is STILL missing after oc_organon_prepare! (which only reloads
@@ -299,23 +379,29 @@ function setup_calibrate!(s::StandState)
                                           # RW-GS logistic for d>=1, plus the cycle-0 DEAD records (DO 79 :448).
                                           # Was entirely MISSING ⇒ every IORG=0 seedling and every dead record kept
                                           # crown_pct=0, and the DO 79 DUBSCR draws were never consumed.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)   # oc/cratet.f:875 CALL DGDRIV (LSTART): the large-tree DG
                                           # self-calibration (oc/dgdriv.f:597-1080, == op/dgdriv.f but for the species
                                           # lists) — DO 105 inside-bark DG, DGF(WK3) on the backdated stand, COR/WCI/
                                           # SIGMA/VARDG. Was entirely MISSING ⇒ COR=0 for the FVS-native (IORG=0) trees
                                           # and the measured outside-bark DG kept in the cycle-0 tree list.
     elseif s.variant isa Olympic
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # op/dgf.f ENTRY DGCONS — per-species site DGCON (FVS-native IORG=0 trees)
         compute_density!(s)               # current-stand density (BA/AVH/PCCF/PCT) + RELDEN (op/ccfcal.f CCF)
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # cratet.f (== bm core) backdated dead-inclusive DENSE → CROWN. op/crown.f LSTART dub of MISSING inventory crowns
                                           # (Weibull rank d≥1; op/dubscr.f d<1); ORGANON-dubbed HT/CR already set by op_organon_prepare!.
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)     # op/dgdriv.f LSTART large-tree DG COR (SIGMAR/OBSERV/
                                           # PSIGSQ=0.0898, op_bratio in BOTH the backdating AND the TERM bark).
                                           # WF COR = +0.03379 bit-exact vs live FVSop_clean (op2c_dbg.out:344).
     elseif s.variant isa Ontario
+        dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # canada/on/dgf.f ENTRY DGCONS: DGCON=0, SMCON=0, ATTEN=OBSERV; Penner
                                           # large-tree DG reads its coeffs directly, bark via on_bratio in the driver.
         compute_density!(s)               # current-stand density before the CRATET DENSE
+        dbg_sec!(s, :crown)
         crown_init_lstart_dead_inclusive!(s)  # canada/on/cratet.f:159-161 `LBKDEN = IDG.LT.2; CALL DENSE` over the live
                                           # AND cycle-0 dead records (deleted only after it), then :501 `IF(MISSCR) CALL
                                           # CROWN` — the TWIGS dub (canada/on/crown.f, ON_BCR1..4) reads THAT density's
@@ -325,6 +411,7 @@ function setup_calibrate!(s::StandState)
         # That DENSE also leaves the cycle-0 dead records' BAPctile (cratet_dead_pct, backdated WK5 in the IND1-seeded
         # RDPSRT order); their PtBAL stays 0 — ptbal.f CASE('CS','LS','NE','ON') walks the live records only.
         fill!(s.calib.cratet_dead_ptbal, 0f0)
+        dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)   # canada/on/cratet.f → DGDRIV (LSTART, after CROWN/AVHT40):
                                           # dgdriv.f DO 155-202 — SIGMA=SIGMAR (on/blkdat.f), COR fit for measured-DG
                                           # species (FN≥FNMIN), else DO 191 OLDRN=BACHLO(0,SIGMA) bounded by DGSD·SIGMA
@@ -340,15 +427,21 @@ function setup_calibrate!(s::StandState)
     # the first attenuation. MEASURED FVSem_up (THINDBH 1990 clearcut, ESGENT trace): DF regen HTG 0.13676834 = 0.1·1.37
     # (DF SMALL TREE HEIGHT scale factor 1.37), jl 0.1.
     copyto!(s.calib.htg_cor_small, s.calib.htg_cor_init)
-    mr_calibration_htg!(s); mr_calibration_mis!(s)
+    dbg_sec!(s, :regent); mr_calibration_htg!(s)
+    dbg_sec!(s, :miscnt); dbg_any(s) && (_tr_misin_itype(s); _tr_miscnt(s))
+    mr_calibration_mis!(s)
     cratet_findag_dub!(s)                 # cratet.f "ESTIMATE MISSING TOTAL TREE AGES" (FINDAG → ABIRTH) for the
                                           # variants whose own growth never reads ABIRTH (Climate-FVS BIRTHYR only)
     # SDICHK — reset the species SDImax when the inventory is over-dense. Every variant's cratet.f calls it LAST
     # (after the CROWN dub, the DGDRIV/REGENT calibration and the final DENSE), so the dub and the calibration read the
     # unreset SDIDEF. AK FIA 10708179010497: resetting first gave XMAXPT 711.63 vs live 614.10 ⇒ crowns 1-3 pts high.
+    dbg_sec!(s, :miscnt)
     sdi_max_check!(s)
     mr_orgtab!(s)                         # {oc,op}/cratet.f CALL ORGTAB
+    dbg_icyc!(s, 0)                       # fvs.f:213
+    dbg_sec!(s, :cwidth)
     cwidth!(s)                            # fvs.f:207 CWIDTH — initial CRWDTH(I) after CRATET (IE/EM stored)
+    dbg_sec!(s, :vols)
     wpbr_setup!(s)                        # fvs.f:361-362 BRSETP + BRPR, after CRATET: BRHTBC reads the dubbed ICR; inert without BRUST
     return s
 end
@@ -772,6 +865,9 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
     return fm
 end
 
+# FMMAIN's DEBUG text at a seam behind MORTS, MISTOE and the insect models
+_tr_fmm_late(s, fint::Float32) = (dbg_any(s) && _oc_with_pre_dims(() -> tr_fmmain!(s, nothing, fint), s); nothing)
+
 # FMKILL's ICR=-FMICR travels with the record in FVS (the sign is part of ICR). jl keeps the kept crown %
 # in s.fire.crown_bypass, so a COMCUP swap-from-end must carry it too (composed with the RDTDEL hook).
 function _record_move_hook(s::StandState)
@@ -781,6 +877,11 @@ function _record_move_hook(s::StandState)
     return (iv, ir) -> (h === nothing || h(iv, ir); ev_wk2_move!(ex, iv, ir))
 end
 function _record_move_hook0(s::StandState)
+    h = _record_move_hook1(s)
+    (dbg_any(s) && s.variant isa BritishColumbia && dbg(s, "MISPUT")) || return h
+    return (iv, ir) -> (_tr_misput(s); _tr_misput(s); h === nothing || h(iv, ir))        # tremov.f:194-195 MISPUT
+end
+function _record_move_hook1(s::StandState)
     rd = rd_tdel_hook(s)
     # BRTDEL (tredel.f, alongside RDTDEL): WPBR per-slot state follows the moved record.
     br = (s.wpbr !== nothing && (s.wpbr isa WpbrState) && (s.wpbr::WpbrState).active) ? true : nothing
@@ -923,6 +1024,18 @@ function _oc_with_pre_dims(f, s::StandState; keep_crown_bypass::Bool = false)
     end
 end
 
+# PROB at SVMORT. The survivors plus the mortality can be an ULP off PROB, so where the cycle's own PROB (TRIPLE's shares of it)
+# is that number, take it; after a fire or a deletion of records the sum stands.
+function _svmort_prob(t, old_tpa::Vector{Float32}, tripled::Bool)::Vector{Float32}
+    p = Float32[t.tpa[i] + t.mort_pa[i] for i in 1:t.n]; n = tripled ? t.n ÷ 3 : t.n
+    length(old_tpa) == n && (!tripled || t.n == 3n) || return p
+    set(k, x) = abs(p[k] - x) <= 1f-6 * x && (p[k] = x)
+    for i in 1:n
+        tripled ? (set(i, old_tpa[i] * 0.60f0); set(n + 2i - 1, old_tpa[i] * 0.25f0); set(n + 2i, old_tpa[i] * 0.15f0)) : set(i, old_tpa[i])
+    end
+    return p
+end
+
 function _ffe_fmmain_fmprob!(s::StandState, old_tpa::Vector{Float32}, nlive::Int, tripled::Bool)
     (s.fire === nothing || !s.fire.active) && return nothing
     fp = s.trees.fm_prob
@@ -954,8 +1067,12 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         # Non-fire cycle with a deferred FFE annual loop (R6 variants, summary.jl): FMMAIN runs after GRINCR's
         # increment draws and before FMKILL/UPDATE apply the mortality (FMPROB = PROB), so run it here, ahead of the
         # mortality booking. jl's MORTS draws no main-stream RANN, so the state is FVS's FMMAIN state.
+        dbg_sec!(s, :fmmain)
         post_fire === nothing || post_fire(s)
+        dbg_any(s) && _mrep(s) !== nothing && (_mrep(s).e[:tr_morts] = true)
+        dbg_sec!(s, :morts)
         mortality!(s, s.variant; fint = fint, book_snags = book_snags)   # MORTS (FVS GRINCR order)
+        dbg_any(s) && _tr_fmkill_idle(s)
         return (0f0, false)        # non-fire OMORT is computed by the caller (pre-TRIPLE originals)
     end
     # FIRE CYCLE — FVS order: MORTS (GRINCR, on the ORIGINAL ITRN records — VARMRT distributes a stand
@@ -969,12 +1086,14 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # live kill 13.7% = rate(DMR 5), jl 8.0% = rate(DMR 4) from the pre-spread combine inside MORTS).
     dm_prev = s.control.dm_mrt_defer
     (mis_fire || insects) && (s.control.dm_mrt_defer = true)
+    dbg_sec!(s, :morts)
     mortality!(s, s.variant; fint = fint, book_snags = false)  # MORTS on the un-tripled stand
     s.control.dm_mrt_defer = dm_prev
     mk   = _morts_wk2(s, pre, nrec)                            # per-ORIGINAL density+bkgd+cap kill (MORTS WK2 itself)
     @inbounds for i in 1:nrec; t.tpa[i] = pre[i]; end          # restore PROB for the fire pass
     tripled = stash !== nothing
     if tripled                                                 # split TPA + the MORTS kill onto the 3 records
+        dbg_sec!(s, :triple)
         triple_records!(s, stash)                              # central=i, upper=nrec+2i-1, lower=nrec+2i
         mks = zeros(Float32, t.n)
         @inbounds for i in 1:nrec
@@ -1011,21 +1130,26 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     # that never reaches FMEFF, a first-cycle FUELMOVE) keeps WK2 = MAX(MORTS, 0) = MORTS itself as MortPA — not the PROB−survivor
     # difference (MEASURED FVSsn_up FUELMOVE 1990: FVS_TreeList MortPA off by the survivor's ULP).
     resize!(s.fire.firkil, n); fill!(s.fire.firkil, 0f0)
-    cba = ffe_fmmain_acts!(s, fint)                            # FMCBA/FMTRET/FMFMOV (fmmain.f:139-162, before FMBURN): PILEBURN kill → FIRKIL
-    _maybe_burn!(s, fint; fmcba = !cba)                        # FMBURN/FIRKIL — independent XRAN per record
+    dbg_sec!(s, :fmmain)
+    trd = dbg_any(s) && tr_fmmain!(s, nothing, fint)
+    cba = trd ? tr_hold(() -> ffe_fmmain_acts!(s, fint), s, true) : ffe_fmmain_acts!(s, fint)                            # FMCBA/FMTRET/FMFMOV (fmmain.f:139-162, before FMBURN): PILEBURN kill → FIRKIL
+    trd ? tr_hold(() -> _maybe_burn!(s, fint; fmcba = !cba), s, true) : _maybe_burn!(s, fint; fmcba = !cba)                        # FMBURN/FIRKIL — independent XRAN per record
     # FVS FMMAIN order: FMBURN (just done) → FMCRBOUT carbon report → annual fuel loop (FMSNAG/FMCWD/
     # FMCADD) — all BEFORE FMKILL's WK2 combine below. `post_fire` runs the carbon sample + the FFE annual
     # fuel update here so they see the post-fire, start-of-cycle fuel pools + fresh fire snags (#28).
+    dbg_sec!(s, :fmmain)
     post_fire === nothing || post_fire(s)
     # FMPROB as FMMAIN leaves it (fmmain.f:110 FMPROB=PROB on the tripled list, fmeff.f:547-548 less the fire kill, which
     # jl took off t.tpa) — what an ESCPRS compression later this cycle weights the FFE merge with (FMCMPR).
     if s.fire !== nothing && s.fire.active
         @inbounds for j in 1:t.n; t.fm_prob[j] = t.tpa[j]; end
     end
+    dbg_sec!(s, :fmkill1)
     extra = Vector{Float32}(undef, n)
     fkv   = zeros(Float32, n)                                  # FIRKIL per record as FMSADD still sees it
     mort  = 0f0
     akfk = length(s.fire.firkil) >= min(n, t.n)
+    dbg_any(s) && _tr_fmkill1(s, pre, mk, s.fire.firkil, s.fire.fmicr)
     @inbounds for j in 1:min(n, t.n)
         fk = pre[j] - t.tpa[j]                                 # fire kill (FIRKIL) on this record
         # FMKILL(1) reads FIRKIL itself (clamped ≤ PROB, fmkill.f:75) and WK2 = MAX(WK2,FIRKIL) is MortPA — not the
@@ -1044,6 +1168,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
     if tripled && s.wpbr !== nothing && (s.wpbr::WpbrState).active
         fm = copy(fm)                                          # (BRCRED takes its trees off the crown hand-back below)
         surv = Float32[t.tpa[j] for j in 1:n]
+        dbg_sec!(s, :brtreg)
         wpbr_brtreg!(s, fint, pre; ba = ba0, wk2_hint = Float32[pre[j] - surv[j] for j in 1:n])
         @inbounds for j in 1:n
             d = surv[j] - t.tpa[j]
@@ -1273,6 +1398,8 @@ SN/NE/CS/LS and OC/OP ESGENT runs inside establish! (its phase 2); AK's inside a
 """
 function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Float32)
     s.wpbr === nothing || wpbr_brestb_new!(s, nstart)   # BRESTB (estb estab.f:1265/1355/1445, strp :661) seeds the new hosts before ESGENT
+    ak = s.variant isa SoutheastAlaska                    # its trace of ESGENT is in ak_esgent!
+    ak || _phase2_esgent(s.variant) || esgent_head!(s, nstart + 1)
     # CR-only: esgent.f grows the just-established regen IN their creation cycle via REGENT (eastern leaves them
     # ungrown per GRADD order — bit-exact). Fixes the ESTAB 1-cycle-offset (TopHt lag) on cr_estab.
     s.variant isa CentralRockies && cr_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atrelden = c.at_relden,
@@ -1299,7 +1426,7 @@ function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Fl
         pccf_pre = c.pccf)                                                                                  # ca/esgent.f (strp)
     s.variant isa Klamath && nc_esgent!(s, nstart; fint = fint, avh_pre = c.st_avh, ba_pre = c.st_ba,
         pccf_pre = c.pccf)                                                                                  # nc/esgent.f (strp)
-    s.variant isa Ontario && on_esgent!(s, nstart; fint = fint, ba_pre = c.st_ba, pccf_pre = c.pccf)   # strp esgent.f → canada/on/regent.f LESTB
+    s.variant isa Ontario && on_esgent!(s, nstart; fint = fint, avh_pre = c.st_avh, ba_pre = c.st_ba, pccf_pre = c.pccf)   # strp esgent.f → canada/on/regent.f LESTB
     s.variant isa BritishColumbia && bc_esgent!(s, nstart; fint = fint, atba = c.at_ba, atccf = c.at_relden,
         atavh = c.at_avh, ba_pre = c.st_ba, relden_pre = c.st_relden, pccf_pre = c.pccf)   # strp/esgent.f → bc/regent.f LESTB
     s.variant isa CentralIdaho && ci_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atba = c.at_ba,
@@ -1313,7 +1440,8 @@ function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Fl
     s.variant isa InlandEmpire && ie_esgent!(s, nstart; fint = fint,
         atavh = c.at_avh, atba = c.at_ba, atrelden = c.at_relden,
         relden_pre = c.ie_relden, ba_pre = c.ie_ba, pccf_pre = c.pccf)   # IE western: grow birth-cycle regen (ie/esgent.f, #186; NIVAR). #194-class: start-of-cycle TEMAHT/TEMBA/TEMCCF for DADJ
-    _strp_abirth(s.variant) && esgent_add_gentim!(s, nstart, fint)   # strp/estab.f:707 (after ESGENT) ABIRTH += GENTIM
+    ak || esgent_records!(s, nstart + 1)
+    (_strp_abirth(s.variant) || s.variant isa _EAST) && esgent_add_gentim!(s, nstart, fint)   # strp/estab.f:707 (after ESGENT) ABIRTH += GENTIM
     return nothing
 end
 
@@ -1352,9 +1480,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                      fuel_period::Union{Nothing,Real} = nothing,
                      wwpb_barrier::Union{Nothing,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
-    dbg_icyc!(s, s.control.cycle + 1)                                                       # ICYC=ICYC+1 (fvs.f)
-    dbg(s, "MAIN") && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", dbg_icyc(s))            # fvs.f:384
-    dbg(s, "TREGRO") && rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", dbg_icyc(s), 0)  # tregro.f:37
+    dbg_icyc(s) == s.control.cycle + 1 || dbg_cycle!(s, Int(s.control.cycle) + 1)           # ICYC=ICYC+1; the .sum driver does it before SETSITE
     s.fire === nothing || empty!(s.fire.prob_prefire)                                       # the densities before a burn hold for its cycle only (FMPROB=PROB, fmmain.f:109)
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
@@ -1367,6 +1493,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # RDPSRT(DBH,IND) runs between CRATET and the first GRADD unless CUTS deleted records (ind_resorted). An unstable
     # IND1-seeded sort orders equal-DBH records differently from a fresh one (SN 238813815010854: Mort 1 ULP).
     _cratet_ind0 = _cratet_ind ? bm_cratet_ind!(s, Vector{Int32}(undef, s.trees.n)) : nothing
+    let x = s.control.ev_x.api_dense
+        (x isa NamedTuple && length(x.ind) == s.trees.n) && (_cratet_ind0 = copy(x.ind))
+    end
     s.density.ind_resorted = false
     # The driver's CUTS-entry TREDEL (cuts!, activities due) compacted the list without a following DENSE: FVS's cycle then reads
     # the last DENSE's PTBALT by slot (TREMOV does not move it), not this fresh recomputation over the compacted records.
@@ -1375,7 +1504,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         if d.ptbal_stale_n > 0
             copyto!(d.point_bal, 1, d.ptbal_stale, 1, d.ptbal_stale_n); d.ptbal_stale_n = 0
             # ... and its PCT, summed over the uncompacted list (another order among equal diameters ⇒ 1 ULP)
-            (s.control.cycle > 0 && length(d.pct_stale) == s.trees.n) && copyto!(s.trees.crown_ratio, 1, d.pct_stale, 1, s.trees.n)
+            ((s.control.cycle > 0 || s.control.ev_x.api_dense !== nothing) && length(d.pct_stale) == s.trees.n) && copyto!(s.trees.crown_ratio, 1, d.pct_stale, 1, s.trees.n)
         end
         if !isempty(d.dense_stale)
             p = s.plot; x = d.dense_stale; np = length(d.point_ba)
@@ -1433,7 +1562,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                                                            # cycle: normally already done by EVMON (evmon!), on the stale registers
     apply_setsite!(s)                                      # SETSITE (act 120): mid-run site change (RCON), before growth
     mr_op_setsite!(s)
-    apply_permafrost!(s)                                   # PRMFROST (act 445, grincr.f:206-221): LPERM
+    s.control.ev_x.api === nothing && apply_permafrost!(s) # PRMFROST (act 445, grincr.f:206-221): LPERM
     # FVS latches LTRIP (grincr.f:74) at cycle start from the CURRENT NOTRIP, BEFORE COMCUP (:391) may set
     # NOTRIP=.TRUE. So capture NOTRIP here: a COMPRESS this cycle suppresses tripling only from NEXT cycle.
     notrip_start = s.control.no_tripling
@@ -1455,16 +1584,21 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     cover_on && cover_grincr!(s.cover, s)                   # (a repeat after the .sum driver's own CUTS changes nothing)
     svs_grincr!(s)                                          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), before CUTS
     cuts_entry_tredel!(s)                                   # cuts.f:255-275 CUTS-entry zero-PROB TREDEL (+RDTDEL, +FMKILL crown carry)
+    dbg_sec!(s, :cuts)
     rem = cuts!(s; fint = fint)                             # CUTS — thin (accrues econ per cut tree; stashes AUTOES XTES)
     # grincr.f:305-320: CUTS, then DENSE only if a thin removed trees (ONTREM(7)>0), THEN ATAVH=AVH / ATBA=BA / ATCCF=RELDEN are
     # saved — all BEFORE COMCUP (grincr.f:391), whose DENSE (NDEL>0, comcup.f:103-140) refreshes the common AVH/BA/RELDEN. ESTAB's
     # REGENT(LESTB) reads the saved trio (TEMAHT/TEMBA/TEMCCF). MEASURED FVSkt_g16 196396140020004 simfire cycle 3: ATAVH 4.3969569 /
     # ATCCF 0.31797519 (the 517-record list) vs jl 4.3966694 / 0.3178981 (the 461 records left after COMCUP dropped 56 PROB<=1E-5 stubs).
-    rem.tpa > 0f0 && compute_density!(s)
+    api_stale = s.control.ev_x.api_dense !== nothing        # the API has changed the trees after the last DENSE: it stays the last one
+    dbg_sec!(s, :dense_cut)
+    (rem.tpa > 0f0 && !api_stale) && compute_density!(s)
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
+    dbg_any(s) && (_mrep(s).e[:rg_at] = (es_at_ba, es_at_relden, es_at_avh))           # for REGENT's trace
     cover_on && rem.tpa > 0f0 && cover_post_thin!(s.cover, s, rem.cuft, fint)
-    crown_sdi = stand_sdi_reineke(s)   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
+    api_sdiac = s.control.ev_x.api_dense isa NamedTuple ? s.control.ev_x.api_dense.sdiac : NaN32
+    crown_sdi = isnan(api_sdiac) ? stand_sdi_reineke(s) : api_sdiac   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
     s.density.sdiac = crown_sdi; s.density.atsdix = stand_sdimax(s); s.density.sdi_cycle = s.control.cycle
     save_prev!(s.trees)                                     # grincr.f:384-390
     # comcup.f:103-140 (identical in every variant build, called from the shared grincr.f:391): when COMCUP deletes
@@ -1472,6 +1606,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # does not carry PTBALT/PCT). AK FIA 644916319126144 cycle 4 — 25 PROB≤1E-5 records deleted, ES020605 moved into
     # slot 511, live PBAL 255.53 (its own) vs jl 351.94 (the deleted slot-511 record's) ⇒ WK2 −1.930 vs −2.002.
     ncomcup = count(i -> s.trees.tpa[i] <= 1f-5, 1:s.trees.n)
+    dbg_sec!(s, :comcup)
     svs_tdel!(s, 1f-5)                                      # SVTDEL (tredel.f:73) of the COMCUP deletions
     _dl = _dub_stash_live(s)
     comcup!(s.trees; onmove = _record_move_hook(s))         # COMCUP (grincr.f:391): PROB≤1E-5, after CUTS, before growth
@@ -1485,11 +1620,14 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     compressed = !_ppe_from2(s) && apply_compress!(s)
     if ncomcup > 0 || compressed
         mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))        # comcup.f:196-198
+        dbg_findag_all!(s, "COMCUP")
         findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
+        s.control.ev_x.api_dense = nothing; api_stale = false
     end
     _trim_crown_bypass!(s)
-    rem.tpa > 0f0 && compute_density!(s)                    # recompute post-thin density
+    (rem.tpa > 0f0 && !api_stale) && compute_density!(s)    # recompute post-thin density
+    s.control.ev_x.api_dense = nothing
     if s.fire !== nothing && s.fire.active
         ev_opeval!(s, :fmmain)                             # PARMS FFE activities: their OPGETs in FMMAIN (after EVMON phase 2)
         ffe_cycle_acts!(s)                                 # FMBURN/FMUSRFM activities of this cycle (DROUGHT, DEFULMOD, FUELMODL, FUELTRET, FIRECALC)
@@ -1543,6 +1681,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # not triple cycle 2 (ITRN 1392 > 500 at :226); gating on the post-thin count tripled it (2022 RD_Area 39.72 vs 39.22).
     (s.root_disease isa RootDiseaseState && rd_active(s.root_disease)) &&
         (trip = !notrip_start && Int(s.control.cycle) < Int(s.control.icl4) && max(nlive, itrn_grincr) <= RD_IRRTRE ÷ 3)
+    s.control.tripling = trip                                             # LTRIP
     # grincr.f:240/322 SDICAL(0,…) sets the common BAMAX = XMAX·0.5454154·PMSDIU every cycle (sdical.f:203-204, unless the
     # user BAMAX); MORTS's SDICAL overwrites it later, but a stand with no records at MORTS (bare-ground PLANT, cycle 1)
     # keeps this value for the cycle-end CROWN's PP RELSDI=BA/BAMAX (tt/crown.f:179-181). There CRATET skipped SDICHK
@@ -1573,7 +1712,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     ins = !noins ? insect_go!(s, fint, trip && !(s.variant isa OregonCoast || s.variant isa Olympic)) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378). OC and OP have ICL4 = 0
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
     mr_op_growth!(s); mr_op_mist!(s)
+    dbg_sec!(s, :dgdriv)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
+    stash === nothing || t.n == 0 || (dbg_line!(s, :triple, "(' CALLING TRIPLE, CYCLE=',I2)", dbg_icyc(s)); dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s)))
     # IE cycle-1 WK1 dub (dgdriv.f:755-795 LSTART "DUB IN DBH INCREMENT FOR TREES ON WHICH IT WAS NOT
     # MEASURED"): the calibration pass sets DG(I) per dgdriv.f:774-795, and that value becomes cycle-1 WK1
     # (dgdriv.f:142 WK1(I)=DG(I) before DGF recomputes DG). The FVS precedence, EXACTLY:
@@ -1607,7 +1748,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # already fixed. IE-only (only ie_esgent! consumes this trio; every other variant path is unchanged).
     # (es_at_avh / es_at_ba / es_at_relden = grincr.f:316-320 ATAVH/ATBA/ATCCF, captured right after CUTS above)
     @inbounds for i in 1:t.n; t.temhtg[i] = -1f0; end   # TEMHTG: set by each height_growth! at its LTRIP block
+    dbg_sec!(s, :htgf)
     height_growth!(s, s.variant; scale = fint / htg_period(s.variant))   # HTG scaled to cycle (YR: SN=5, NE=10)
+    dbg_any(s) && _tr_mishgf_end(s)
     htgf_triple_cap!(s, stash)   # htgf.f LTRIP: copies take TEMHTG capped against their future slot's stale HT
     # IE htgf.f (317-347) recomputes each TRIPLED large-tree copy's HTG from the copy's spread DG (the
     # NI-section species); height_growth! only computed the central record's HTG, leaving the copies flat.
@@ -1617,8 +1760,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     s.variant isa CentralIdaho && ci_triple_htg!(s, stash; scale = fint / htg_period(s.variant))
     s.variant isa Kootenai && kt_triple_htg!(s, stash; scale = fint / htg_period(s.variant))
     s.variant isa WestSierra && ws_triple_htg!(s, stash)   # ws/htgf.f:921-956 copy HTG = TEMHTG·DG(copy)/DG
+    dbg_htgf_copies!(s, stash)
+    dbg_sec!(s, :regent)
     small_tree_growth!(s, stash, s.variant; fint = fint)  # REGENT overrides DG/HTG for small trees (SN <3", NE <5")
     let l = ppe_link(s); (l === nothing || l.proj === nothing) || l.proj(s, stash, fint); end     # HVPROJ (ppe_external.jl) ends the trial run here
+    dbg_sec!(s, :fixdg)
     apply_fix_scalers!(s, stash, :fixdg, fint)   # FIXDG/FIXHTG: one-shot DG/HTG scalers,
     apply_fix_scalers!(s, stash, :fixhtg, fint)  # after all growth, before MORTS (grincr.f:451)
     # CR dwarf mistletoe spread/intensification (mistoe.f MISTOE, gradd.f:96 — after growth+FIXHTG, before
@@ -1649,7 +1795,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # (else the DM kill uses the pre-spread DMR). dm_mrt_defer keeps MORTS from applying the DM kill.
     # Fire cycles triple inside mortality_and_fire! and keep the previous order.
     mis_post = mis_defer && !_ffe_kill_due(s)
+    dbg_sec!(s, :mistoe)
     if !mis_defer
+        _tr_mistoe(s)
         # MISTOE (gradd.f:96) runs on the pre-UPDATE stand: OC's ORGANON hook has already grown HT/DBH/ICR inline, and the spread compares
         # DMTALL*0.7 against HT(I) (mistoe.f:402) — MEASURED FVSoc_tiered 645182389126144 TIMEINT 10: tree 52 takes the 2nd RANN (+3 ⇒ DMR 6)
         # on the pre-growth heights, jl (post-growth) took the else branch and desynced the stream.
@@ -1665,8 +1813,16 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # 374286168489998 SALVAGE cycle 0: the seam annual loop ran before the spread ⇒ 2025 Standing_Dead 3.243 vs live 3.783).
     # The insect models too (TMCOUP and BWECUP, gradd.f:101-108) come before it: FMMAIN sees their top-kill and crowns.
     seam_late = mis_post || (ins && !_ffe_kill_due(s))
+    dbg_sec!(s, :fmmain)
     fmm_late = seam_late && fmmain_hook !== nothing
+    if dbg_any(s) && !seam_late && !_ffe_kill_due(s)
+        _oc_with_pre_dims(s) do
+            done = tr_hold(() -> tr_fmmain!(s, stash, fint), s)
+            fmmain_hook === nothing || tr_hold(() -> fmmain_hook(s, stash), s, done)
+        end
+    else
     fmm_late || fmmain_hook === nothing || _oc_with_pre_dims(() -> fmmain_hook(s, stash), s)
+    end
     s.control.fatal && return nothing            # gradd.f:118-120 FMMAIN's fatal ERRGRO ⇒ GRADD/TREGRO/FVS RETURN
     # WRD RDTREG seam ORDERING. FVS runs the ENTIRE root-disease chain (RDCNTL: RDINSD/RDSPRD/RDINF/RDMORT/
     # RDSTP, then RDEND, then RDGROW) in GRADD (gradd.f:131) AFTER GRINCR's TRIPLE (grincr.f:543). MORTS only
@@ -1685,6 +1841,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # deferred to just after it (rd_fire_post). jl ran RDCNTL here on the un-tripled list, then skipped RDEND, RDGROW and
     # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
     rd_fire_post = rd_stand && (stash !== nothing) && _ffe_kill_due(s)
+    dbg_sec!(s, :rdtreg)
     (rd_post_triple || rd_fire_post) || root_disease_treg!(s, fint)  # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
     # FFE SIMFIRE this cycle? FVS computes MORTS (GRINCR) on the FULL pre-fire stand into WK2,
     # then GRADD's FMKILL sets WK2(I)=MAX(WK2(I),FIRKIL(I)) (fmkill.f:86) — a tree dies from
@@ -1719,7 +1876,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                  fuel_period === nothing || fuel_late ||
                      # FMMAIN's annual loop walks the TRIPLEd list (FMCADD over ITRN after grincr.f:543): a fire cycle is
                      # already tripled here; a non-fire (R6-deferred) tripling cycle runs it on the scratch tripled copy.
-                     ((pf_fire_cyc || stash === nothing) ? ffe_fuel_update!(st, fuel_period) :
+                     ((pf_fire_cyc || stash === nothing) ? ffe_fuel_update!(st, fuel_period; burnt = pf_fire_cyc) :
                       _pofl_with_fmmain_trees(() -> ffe_fuel_update!(st, fuel_period), st, stash)))) : nothing
     # FIRE cycle (FVS): MORTS on the originals → TRIPLE → fire on the tripled set → FMKILL MAX-combine.
     # mortality_and_fire! does that internally and returns its OMORT + `tripled` so we don't TRIPLE twice;
@@ -1749,7 +1906,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         fire_cyc ? (rd_fk = Float32[]) : (post_book = true)
     end
     rd_fp = rd_fire_post ? Float32[] : nothing
+    rd_prob = old_tpa               # PROB at RDTREG, by record: TRIPLE's split of it in a cycle that triples
     rd_ba0 = s.plot.basal_area      # PLOT BA as DENSE left it at the cycle start; mortality_and_fire! re-DENSEs post-fire
+    dbg_sec!(s, :morts)
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
                                            mis_fire = mis_defer && !mis_post, insects = ins, beetles = seam, full_prob_out = rd_fp, fkv_out = rd_fk)
     s.control.fatal && return nothing            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
@@ -1781,10 +1940,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         wk2i = _morts_wk2(s, old_tpa, nlive)
         @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
         oc_pest_stage!(() -> insect_gradd!(s, wk2i, fint; beetles = seam), s, fint)
-        fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
+        seam_late && _tr_fmm_late(s, fint)
+        fmm_late && (dbg_sec!(s, :fmmain); _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s))
         pofl_late && pofl_hook(s, nothing)
         s.control.fatal && return nothing
-        fuel_late && ffe_fuel_update!(s, fuel_period)
+        fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)
         kb = s.scratch.mort_killed
         length(kb) < nlive && resize!(kb, nlive)
         @inbounds for i in 1:nlive; kb[i] = wk2i[i]; t.tpa[i] = max(0f0, old_tpa[i] - wk2i[i]); end
@@ -1811,6 +1971,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # pre-UPDATE PROB (BRANN draws per tripled record) — see the post-triple blocks below (br_post).
     br_post = br_on && !tripled && stash !== nothing
     if !tripled && br_on && !br_post
+        dbg_sec!(s, :brtreg)
         oc_pest_stage!(() -> wpbr_brtreg!(s, fint, old_tpa; ba = rd_ba0), s, fint)
     end
     # tripled MORTS WK2 per record (triple.f WEIGHT split of the per-original kill) — BRTREG's WK2 input
@@ -1849,6 +2010,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             # the tripled full-PROB records, then survivors = PROB − WK2·weight and MISMRT MAX-combines the DM kill.
             wk2_u = _morts_wk2(s, old_tpa, nlive)
             @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
+            dbg_sec!(s, :triple)
             triple_records!(s, stash)
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]
@@ -1857,10 +2019,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             spread = () -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint);   # mistoe.f spread (rann! over ITRN×3)
                             dm_misinf!(s))                 # mistoe.f:517 MISINF
             ins ? insect_gradd!(s, wk2s, fint; mistoe = spread, beetles = seam) : spread()
-            fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
+            seam_late && _tr_fmm_late(s, fint)
+            fmm_late && (dbg_sec!(s, :fmmain); _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s))  # gradd.f:118 FMMAIN pass after MISTOE, on the tripled full-PROB list
             pofl_late && pofl_hook(s, nothing)   # gradd.f:118 FMMAIN (FMPOFL) after MISTOE, FMPROB = full PROB
             s.control.fatal && return nothing                        # gradd.f:119-120
-            fuel_late && ffe_fuel_update!(s, fuel_period)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
+            fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)   # fmmain.f:228 annual loop (same FMMAIN), tripled full PROB
             if wk2s === nothing
             @inbounds for i in 1:nlive
                 t.tpa[i]          = full_prob[i]          - wk2_u[i] * 0.60f0
@@ -1887,17 +2050,20 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             # re-apply the (proportionally-tripled) WK2 and let RDEND fold in the RD kill.
             wk2_u = _morts_wk2(s, old_tpa, nlive)                          # per-original MORTS kill (WK2)
             @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end       # restore full pre-mort PROB
+            dbg_sec!(s, :triple)
             triple_records!(s, stash)                                    # splits FULL PROB .60/.25/.15
             rd_triple_driver!(s.root_disease, stash.nlive)               # RDTRIP: split RD per-record arrays
             n2 = t.n
             full_prob = Float32[t.tpa[i] for i in 1:n2]                  # tripled pre-mort PROB (= RDTREG input)
+            rd_prob = full_prob
             spread = mis_post ? (() -> (with_ffert_htg(() -> _dm_spread!(s; fint = fint), s, fint); dm_misinf!(s))) : nothing   # gradd.f:96 MISTOE precedes :131 RDTREG
             wk2i = ins ? insect_gradd!(s, _wk2_trip(wk2_u, nlive), fint; mistoe = spread, beetles = seam) : nothing
             ins || spread === nothing || spread()
-            fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)  # gradd.f:118 FMMAIN pass after MISTOE
+            seam_late && _tr_fmm_late(s, fint)
+            fmm_late && (dbg_sec!(s, :fmmain); _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s))  # gradd.f:118 FMMAIN pass after MISTOE
             pofl_late && pofl_hook(s, nothing)                           # gradd.f:118 FMMAIN, before :131 RDTREG
             s.control.fatal && return nothing                        # gradd.f:119-120
-            fuel_late && ffe_fuel_update!(s, fuel_period)                # fmmain.f:228 annual loop (same FMMAIN)
+            fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)                # fmmain.f:228 annual loop (same FMMAIN)
             root_disease_treg!(s, fint)                                  # RDCNTL RDINSD/RDMORT/RDSTP on full PROB
             @inbounds for i in 1:nlive                                   # survivors = PROB − WK2 (triple.f WEIGHT split)
                 t.tpa[i]          = full_prob[i]          - wk2_u[i] * 0.60f0
@@ -1925,6 +2091,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             # observed reduction, else recovered from old−new TPA.
             wk2_u = _morts_wk2(s, old_tpa, nlive)
             @inbounds for i in 1:nlive; t.tpa[i] = old_tpa[i]; end
+            dbg_sec!(s, :triple)
             triple_records!(s, stash)          # TRIPLE splits the FULL pre-mortality PROB
             full_prob_p = br_post ? Float32[t.tpa[i] for i in 1:t.n] : Float32[]
             wk2i = nothing
@@ -1932,10 +2099,11 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                 full = Float32[t.tpa[i] for i in 1:3nlive]
                 wk2t = _wk2_trip(wk2_u, nlive)
                 wk2i = insect_gradd!(s, wk2t, fint; beetles = seam)
-                fmm_late && _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s)
+                seam_late && _tr_fmm_late(s, fint)
+                fmm_late && (dbg_sec!(s, :fmmain); _oc_with_pre_dims(() -> fmmain_hook(s, nothing), s))
                 pofl_late && pofl_hook(s, nothing)
                 s.control.fatal && return nothing
-                fuel_late && ffe_fuel_update!(s, fuel_period)
+                fuel_late && ffe_fuel_update!(s, fuel_period; burnt = pf_fire_cyc)
                 @inbounds for c in 1:3nlive
                     t.tpa[c] = max(0f0, full[c] - wk2t[c]); t.mort_pa[c] = wk2t[c]
                 end
@@ -1953,6 +2121,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
             end
             if br_post                         # gradd.f:126 BRTREG on the tripled full-PROB records
                 surv = Float32[t.tpa[i] for i in 1:t.n]
+                dbg_sec!(s, :brtreg)
                 wpbr_brtreg!(s, fint, full_prob_p; ba = rd_ba0, wk2_hint = wk2i === nothing ? _wk2_trip(wk2_u, nlive) : copy(wk2i))
                 @inbounds for c in 1:t.n       # a BR canker kill (WK2=PROB·0.99999) adds to OMORT/MortPA
                     d = surv[c] - t.tpa[c]
@@ -1960,6 +2129,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                 end
             end
         else
+            dbg_sec!(s, :triple)
             triple_records!(s, stash)          # TRIPLE after mortality (splits surviving TPA)
             # RD driver must be tripled in lockstep (rd/triple.f RDTRIP): FVS RDGROW runs on the
             # already-tripled list, so the RD per-record arrays are split .60/.25/.15 to match.
@@ -1991,7 +2161,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         book_mortality_snags!(s, bas, nb, fint; firkil = rd_fk)
     end
     if !insect_dg_done!(s)                 # (TMCOUP and BWECUP need both done, so those cycles ran them there)
+    dbg_sec!(s, :ffert)
     fertilizer_growth!(s; fint = fint)     # FFERT fertilizer DG/HTG boost (grincr.f:564, after TRIPLE)
+    dbg_sec!(s, :gradd)
     gradd_dg_scale!(s, fint)   # gradd.f:79-90 DG → FINT basis (after GRINCR, before MISTOE)
     end
     # MISTOE post-triple seam. FVS runs MISTOE at gradd.f:96 — in GRADD, AFTER GRINCR's MORTS+TRIPLE — so on a
@@ -2006,6 +2178,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # (start-of-cycle DMR, applied at diameter_growth!) is unchanged. Non-tripling cycles keep the pre-mortality
     # seam (MORTS/TRIPLE draw no rann! ⇒ identical RNG position) — byte-identical there.
     # (A fire tripling cycle runs it inside mortality_and_fire!, ahead of the burn — `mis_fire`.)
+    dbg_sec!(s, :htgstp)
     ev_opeval!(s, :gradd)                  # PARMS HTGSTOP/TOPKILL/CRNMULT/FIXCW: their OPGETs in GRADD (after FMMAIN)
     apply_defect_changes!(s)               # MCDEFECT/BFDEFECT: VOLKEY, in UPDATE's VOLS
     htgstp!(s; fint = fint)                # HTGSTOP/TOPKILL top damage (gradd.f:158, before UPDATE)
@@ -2015,14 +2188,18 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
        s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
         # rdtreg.f:213 IF (RRTINV) CALL RDRDEL — between RDEND and RDGROW: records left with no RD state are deleted
-        n_rdel = t.n
-        rd_rdel!(s.root_disease, s, old_tpa) > 0 && nlive == n_rdel && (nlive = t.n)
+        rd_fire_post && tripled && (rd_prob = rd_fp)
+        if rd_rdel!(s.root_disease, s, rd_prob) > 0        # UPDATE goes on with the records that are left and RDRDEL's new DBH sort; its DIST set TRM = 1 after TRIPLE
+            nlive = t.n; old_tpa = resize!(rd_prob, nlive); ind_key = Float32[]; _cratet_ind0 = nothing
+        end
         rd_grow_apply!(s.root_disease, s, fint)
     end
+    dbg_any(s) && rd_extension_linked(s.variant) && _tr_rdtreg(s, false)
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.
-    s.svs isa SVSState && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s)), s)
+    dbg_sec!(s, :svmort)
+    (s.svs isa SVSState || dbg_any(s)) && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s); prob = _svmort_prob(t, old_tpa, stash !== nothing)), s)
     return GrowCycle(fint, nlive, old_tpa, ind_key, _cratet_ind0, tripled, rd_fire_post, cover_on, es_at_avh, es_at_ba, es_at_relden,
                      crown_sdi, 0f0, 0f0)
 end
@@ -2037,6 +2214,7 @@ function grow_update!(s::StandState, gc::GrowCycle)
     # UPDATE's IND: OACC(7)/OMORT(7) (the .sum accretion/mortality) are PCTILE totals summed in this DBH order
     # (update.f:93, vols.f PCTILE). DBHDIST 1-2 also need the start-of-cycle DBH, only when an expression reads DBHDIST.
     ev_dd = :DBHDIST in s.control.ev_x.uses || _mrep(s) !== nothing
+    dbg_sec!(s, :update)
     mr_triple!(s, n == 3nlive && nlive > 0)
     upd_ind = _ev_update_ind(s, nlive, n; ind0 = _cratet_ind0, key = ind_key)
     # (OC grew DBH in EXECUTE already; UPDATE and ORGVOLS still see the cycle-start DBH)
@@ -2110,6 +2288,7 @@ function grow_update!(s::StandState, gc::GrowCycle)
     # UPDATE's IND order — each record divided by FINT first. Σ(record order)/FINT rounds differently once the total is
     # large: 2999 trees on one BAF-40 point accrete 18255.5 ⇒ live 18256, the record-order sum 18255.
     wk5, wk6 = update_accmort_wk(s, old_cfv2, old_tpa, fint, _lorgvols(s))
+    dbg_vols!(s, wk5)
     acc_tot = pctile_total(n, upd_ind, wk5)
     mort_tot = pctile_total(n, upd_ind, wk6)
     ev_dd && ev_accmort_dists!(s, upd_ind, ev_dbh0, wk5, wk6)
@@ -2132,7 +2311,11 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     # schedule its .es2 PLANT/NATURAL here, so the AUTOES tally (ie_autoes_establish!, NPNATS rule 6 + the NBEST
     # plant pool) sees them exactly like a keyword PLANT, and the .es1 summary excludes this cycle's sprouts.
     # (establish!'s own call is then a no-op: each 432 carries a `fired` guard.)
-    isempty(s.estab.addtrees) || addtrees_bridge!(s, Int32(current_cycle_year(s)), round(Int, fint))
+    (isempty(s.estab.addtrees) && !dbg_any(s)) || addtrees_bridge!(s, Int32(current_cycle_year(s)), round(Int, fint))
+    dbg_sec!(s, :cvbrow)
+    cover_on && dbg_line!(s, :cvbrow, "(' CALLING CVBROW, CYCLE=',I2)", dbg_icyc(s))
+    cover_on && dbg_line!(s, :cvcnop, "(' CALLING CVCNOP, CYCLE=',I3)", dbg_icyc(s))
+    cover_on && dbg_any(s) && tr_slot!(s, :cvcnop)
     cover_on && cover_cvbrow!(s.cover, s, stand_ba(s), stand_ccf(s))   # gradd.f:192-196: on the DENSE before ESNUTR
     # IE REGENT(LESTB) height growth reads RDNEXT/BANEXT = RELDEN/BA of the gradd.f:192 DENSE (regent.f:288-295 with
     # NTYR=5 ⇒ RDNEXT(1)=RELDEN): post-growth, BEFORE ESNUTR adds sprouts/AUTOES/PLANT (post-regen DENSE is :244).
@@ -2202,6 +2385,12 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     es_ov = (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
              s.variant isa OregonCoast || s.variant isa Olympic) ?
             (ba = stand_ba(s), avh = stand_top_height(s), qmd = stand_qmd(s)) : nothing
+    # BM/EC REGENT(LESTB) reads RELDEN/AVH of that same DENSE: before ESUCKR's sprouts and the new regeneration (measured:
+    # FVSec_up, stand 248652369489998, THINBTA and TALLYONE in cycle 2: CCF 6.0315, with the cycle's sprouts it was 7.1633).
+    es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?
+        (stand_ccf(s), stand_top_height(s)) : (0f0, 0f0)
+    dbg_sec!(s, :esnutr)
+    esn_trace_head!(s)
     mr_sprouts!(s)
     esuckr!(s; fint = fint)                 # ESNUTR — stump/root sprouts (LSPRUT; before ESTAB)
     es_avh_pre = s.plot.avg_height           # #194: ci/regent.f ATAVH = PRE-regen avg height (0 on bare) for the
@@ -2215,7 +2404,8 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     s.climate === nothing || clim_acts!(s, 2803)    # a bare stand never reached the growth driver's or mortality's own look
     (s.climate !== nothing && s.climate.active) && clim_acts!(s, 2801)
     (s.climate !== nothing && s.climate.active) &&
-        (s.climate.pending_report = climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint))
+        (_tr_clauestb(s, Int(s.control.cycle) + 1, fint);
+         s.climate.pending_report = tr_quiet(() -> climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint), s))
     # clauestb.f:53 CALL SDICAL(0,XMAX) runs for EVERY Climate-FVS cycle (only LCLIMATE gates it), so the common BAMAX
     # the cycle-end CROWN reads (ci/crown.f:219, tt/crown.f:179-181 RELSDI=BA/BAMAX) is re-set here from the post-growth,
     # post-mortality species BA mix (sdical.f:204, before CLMAXDEN) — not MORTS's pre-growth one. FIA CI 3371393010690
@@ -2225,11 +2415,8 @@ function grow_establish!(s::StandState, gc::GrowCycle)
         pm = s.plot.pct_sdimax_mort_hi > 0f0 ? s.plot.pct_sdimax_mort_hi : 0.85f0
         s.control.sdical_bamax = stand_sdimax(s) * 0.5454154f0 * pm
     end
-    (s.climate !== nothing && s.climate.active) && clim_autoestb!(s, Int(s.control.cycle) + 1, fint)
-    # BM REGENT(LESTB) reads RELDEN/AVH from the GRADD DENSE that precedes ESNUTR (gradd.f UPDATE→DENSE→ESNUTR):
-    # post-growth, PRE-regen. establish! recomputes density WITH the new seedlings, so snapshot it here.
-    es_bm_relden_pre, es_bm_avh_pre = (s.variant isa BlueMountains || s.variant isa EastCascades) ?
-        (stand_ccf(s), stand_top_height(s)) : (0f0, 0f0)
+    dbg_sec!(s, :clauestb)
+    (s.climate !== nothing && s.climate.active) && tr_quiet(() -> clim_autoestb!(s, Int(s.control.cycle) + 1, fint), s)
     # The ESGENT context: the per-variant REGENT(LESTB) inputs snapshotted above (the gradd.f:192 DENSE, the grincr.f ATAVH/
     # ATBA/ATCCF). ESTAB calls ESGENT at its end (estab.f:1493) and also MID-CALL when the list fills (estab.f:1183-1189,
     # strp :562-568, ak :1968-1974, before ESCPRS) — so establish!/ie_autoes_establish!/the chain below share it.
@@ -2242,8 +2429,12 @@ function grow_establish!(s::StandState, gc::GrowCycle)
               gradd_ba = es_gradd_ba, ov = es_ov)
     # esnutr.f:391 (strp :311): a user tally due this cycle (NTODO>0) with ITRN > MAXTRE*.7 compresses the list to NCLAS
     # before CALL ESTAB. AK runs its own ESNUTR (ak_esnutr!, ak/esnutr.f:402) after establish!.
+    dbg_sec!(s, :esnutr)
     esnutr_opts!(s)                         # SPECMULT/HTADJ due this cycle (esnutr.f:60-104, before the tallies)
+    esn_trace_decide!(s)
     s.variant isa SoutheastAlaska || esnutr_escprs!(s; ov = es_ov)
+    s.variant isa SoutheastAlaska || esn_trace_call!(s)
+    es_gradd_ba === nothing || estb_trace!(s, Float32(es_gradd_ba), Float32(fint))
     s.estab.itrnin = Int32(s.trees.n + 1)   # ITRNIN=ITRN+1 at ESTAB entry (estab.f:156); establish!/ie_autoes/ak advance it
     # AUTOES (IE/EM): the AUTOMATIC natural tally (esnutr.f scheduler → estab.f DO-99, indices 1..ITPP) must run
     # BEFORE establish! appends any scheduled PLANT/NATURAL trees (estab.f appends those at ITPP+1..ITPP+ITODO, AFTER
@@ -2267,9 +2458,12 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     es_nstart = Int(s.estab.itrnin) - 1                 # ITRNIN−1: the records ESTAB booked since its last ESCPRS (estab.f:1188/1493)
     s.estab.dense_snap = nothing                        # the esnutr.f:391 pre-ESCPRS DENSE view serves this ESTAB call only
     empty!(s.estab.dense_ind1)                          # likewise the pre-sprout-SPESRT IND1
+    estb_trace_booked!(s, es_nstart + 1)
     estab_esgent_chain!(s, es_nstart, es_ctx; fint = fint)   # ESGENT (estab.f:1493 IF(ITRN.GE.ITRNIN) CALL ESGENT(ITRNIN))
+    estab_trace_close!(s)
     regen_rpt_esgent!(s, es_nstart + 1, s.trees.n)          # esgent.f SUMPX/SUMPI (the closing ESGENT's records)
     regen_rpt_emit!(s)                                      # the ESTAB report section (DBS REGREPTS rows)
+    espsum_trace!(s)
     # dgdriv.f:142 WK1(I)=DG(I) runs at the START of the next cycle's DGDRIV over ALL records, so a tree born this
     # cycle enters next cycle's MORTS with WK1 = its birth-cycle DG (regent.f:941 LESTB NIVAR: DG(K)=DK). jl copies
     # dg_prev in the growth-apply loop above, which runs BEFORE establishment — so the new records kept WK1=0 and
@@ -2295,14 +2489,18 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     # See uses_estab_spesrt above for the per-variant measurement (UT/BM/TT measured-inert, excluded; CI included).
     uses_estab_spesrt(s.variant) && s.trees.n > es_nstart && spesrt_reorder!(s.trees)
     # SVESTB(1) (gradd.f:235): SVS objects for the records established this cycle (after ESNUTR, before ECCALC).
-    s.svs isa SVSState && svs_svestb!(s, 1; icyc = Int(s.control.cycle) + 1)
+    dbg_sec!(s, :svestb)
+    (s.svs isa SVSState || dbg_any(s)) && svs_svestb!(s, 1; icyc = Int(s.control.cycle) + 1)
     # ECCALC (gradd.f:239): after ESNUTR, before DENSE — this cycle's ECON cash flows + FVS_EconSummary row.
+    dbg_sec!(s, :eccalc)
     (s.econ !== nothing && s.econ.active) && econ_calc!(s, Int(s.control.cycle) + 1)
     compute_density!(s)                     # gradd.f DENSE-before-CROWN: refresh the POST-growth stand BA the
                                             # NE/CS crown model reads (was stale pre-growth ⇒ CS crown/DG drift).
                                             # SN's crown uses the pre-growth crown_sdi captured above, so unaffected.
+    dbg_sec!(s, :crown)
     crown_ratio_update_fvs!(s; fint = fint, crown_sdi = crown_sdi)  # CROWN — pre-growth Reineke RELSDI
     mr_op_crown!(s)
+    dbg_sec!(s, :cwidth)
     cwidth!(s)                              # gradd.f:254 CWIDTH — CRWDTH(I) after DENSE/CROWN (IE/EM stored)
     # gradd.f:267 — snapshot PCT into OLDPCT AFTER crown, so next cycle's crown DCR reads this cycle's PCT.
     # (IE crown uses OLDPCT in the backdated DCR term; other variants approximate OLDPCT≈PCT so this is inert.)
@@ -2327,6 +2525,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     # crown pass above DOES set the new trees' ICR this cycle (DGF/mortality read it next).
     # WPBR BRPR (fvs.f:408, after TREGRO/DISPLY): BRTSTA tree statuses + BRSTAT stand statistics that the
     # next cycle's BRCREM/BRECAN read. Inert (no-op) unless a BRUST block is active with host pines.
+    dbg_sec!(s, :tregro)
     resage!(s, s.control.cycle)              # fvs.f:406 RESAGE (after TREGRO/DISPLY, before MISPRT/RDPR/BRPR)
     s.wpbr !== nothing && wpbr_brpr!(s)
     s.control.total_removal = 0f0            # fvs.f:432 ONTREM(7)=0 for the next cycle
@@ -2343,12 +2542,12 @@ function grow_establish!(s::StandState, gc::GrowCycle)
         if s.trees.n > 0                                                            # rdpr.f:79 ITRN=0 ⇒ RETURN
             yr = cycle_year_at(s.control, Int(s.control.cycle) + 1)
             iage = stand_age_at(s, yr)
-            rd_pr!(s.root_disease, s, yr, iage)
+            _tr_late(rd_pr!, s, :tr_rdpr, s.root_disease, s, yr, iage)
             (s.root_disease.irdout && s.control.dbs_rd_detail) &&                  # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
                 push!(s.root_disease.det_rows, (yr, rd_det_report(s.root_disease, s, yr)))
         end
     end
-    dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
+    dbg_sec!(s, :tregro); dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
     s.control.cycle += Int32(1)
     return (; accretion = acc_tot / g, mortality = mort_tot / g)
 end
@@ -2427,7 +2626,7 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
     # The stand's DBS tables, each written at its FVS call point (dbs_write!, io/dbs_output.jl). The case is assigned and
     # the pre-projection tables written now — CRATET's DBSCALIB, STATS (fvs.f:317) and DBSREFERENCE (fvs.f:321: FVS_Cases +
     # FVS_InvReference), ahead of any SQLOUT the projection runs.
-    caseid = isempty(s.control.dbs_caseid) ? string(sid, "-", case) : s.control.dbs_caseid
+    caseid = isempty(s.control.dbs_caseid) ? dbs_new_caseid(s, case) : s.control.dbs_caseid
     met = _metric_variant(s.variant)
     dbo = DbsStandOut(s.control.dbs_out_file, caseid, String(sid), mid, s; met = met, east = s.variant isa Ontario,
                       sum_on = sum_on, tl_on = tl_on, cp_on = cp_on, cl_on = cl_on, al_on = al_on, fuels_db = _fuels_db,
@@ -2509,9 +2708,9 @@ function run_next!(K::KeyRun)::Symbol
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
     run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
-        rpt_on(s) && write(K.rep, take!(_mrep(s).out))
+        rpt_on(s) && write(K.rep, mr_take!(s))
         K.case += 1
-        usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? string(usid, "-", K.case) : s.control.dbs_caseid
+        usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? dbs_new_caseid(s, K.case) : s.control.dbs_caseid
         isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
         csid, cmid, ctitle, cwt, _ = case_fields(s)
         write_dbs_cases!(s.control.dbs_out_file, ucid, csid; mgmt_id = cmid,
@@ -2530,6 +2729,7 @@ end
 function run_schedule!(K::KeyRun)
     s = K.s::StandState; prev = K.prev
     prev === nothing || (s.control.cr_ispmap13_bh |= prev.control.cr_ispmap13_bh)
+    prev === nothing || dbg_statics_carry!(s, prev)
     if prev !== nothing                       # COMMON carried from the previous stand of the run
         pc = prev.control
         s.control.ev_x.xreg = copy(pc.ev_x.xreg); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
@@ -2567,10 +2767,11 @@ end
 function run_start!(K::KeyRun)
     s = K.s::StandState
     setup_calibrate!(s)
-    compute_volumes!(s)
+    compute_volumes!(s); dbg_vols!(s)
     mr_screen_head!(s)
     # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. BC and ON have
     # their own stats.f: 4 characteristics, metric units, no biomass.
+    dbg_inventory!(s)
     stats_res = inventory_stats(s)
     # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
     # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);
@@ -2579,7 +2780,7 @@ function run_start!(K::KeyRun)
         stem = isempty(s.control.svs_keystem) ?
                (isempty(K.keypath) ? "svs" : K.base) :
                s.control.svs_keystem
-        svs_start!(s, stem; nimage0 = K.svs_nimage, new_index = !K.svs_index_open)
+        _tr_late(() -> svs_start!(s, stem; nimage0 = K.svs_nimage, new_index = !K.svs_index_open), s, :tr_svstart)
         K.svs_index_open = true
     end
     sid = strip(s.plot.stand_id)
@@ -2603,11 +2804,14 @@ function run_finish!(K::KeyRun)::Bool
     # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
     fatal = s.control.fatal
     fatal || write(K.out, take!(K.sio))
-    if s.svs isa SVSState && !fatal           # MAIN's "End of projection" picture (fvs.f:463)
-        svs_end!(s); K.svs_nimage = (s.svs::SVSState).nimage
-        s.svs = nothing
+    if (s.svs isa SVSState || dbg_any(s)) && !fatal && !(dbg_any(s) && pop!(_mrep(s).e, :tr_svsend, false))   # MAIN's "End of projection" picture (fvs.f:463)
+        svs_end!(s)
     end
-    rpton = rpt_on(s); rpton && write(K.rep, take!(_mrep(s).out))
+    if s.svs isa SVSState && !fatal
+        K.svs_nimage = (s.svs::SVSState).nimage
+        s.control.ev_x.api === nothing && (s.svs = nothing)
+    end
+    rpton = rpt_on(s); rpton && write(K.rep, mr_take!(s))
     svs_shadow_end_stand!(s)                  # this stand's final ITRE/DBH, as the next stand finds them
     # FMCRBOUT's Stand Carbon Report (fmcrbout.f FORMATs 700-800) and COVER's CVOUT "CANOPY COVER STATISTICS" go to
     # JOSTND, the .out — FVS's .sum holds only the -999 header + summary rows (MEASURED every FVS*_g16 tiered .live.sum:
@@ -2654,7 +2858,7 @@ function run_finish!(K::KeyRun)::Bool
         fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT
         br_write_lists(s.wpbr)
     end
-    (rpton && !fatal) && (mr_genprt!(s); write(K.rep, take!(_mrep(s).out)))     # fvs.f:474 GENPRT
+    (rpton && !fatal) && (mr_genprt!(s); write(K.rep, mr_take!(s)))     # fvs.f:474 GENPRT
     fatal || K.csv_stands === nothing || push!(K.csv_stands, (String(sid), mid, strip(s.control.title), rows))
     # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE
     # (fvs.f:459) and every row not yet written — a fatal's per-cycle tables keep exactly what came before it.

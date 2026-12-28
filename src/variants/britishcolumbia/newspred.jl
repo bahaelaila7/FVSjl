@@ -266,10 +266,10 @@ const DM_RADIUS = 1
 const DM_VOLUME = 2
 
 # DMCYCL's DMCAP "pushback" (dmcycl.f:509-510) New = xPrv + (DMCAP − xPrv)·(1 − EXP((−1/DMCAP)·(xNow − xPrv))), with the
-# guard of the private oracle FVSbc_dmfix (docs/patches/livecrash_bc_dmcycl_dmcap.patch, docs/FVS_SOURCE_BUGS.md): the stock
-# line traps (SIGFPE) on −1/0 for DMCAP = 0 (a blank DMCAP field) and on an overflowing EXP or product when the pools shrink
-# by more than ~88.7·DMCAP. Every finite stock evaluation is reproduced bit-for-bit; the trapping cases keep xPrv (no change),
-# saturate (EXP underflow ⇒ 1−EXP = 1 exactly), or leave the pools unscaled (New = xNow ⇒ x = 1).
+# guard of the private oracle FVSbc_dmfix (docs/patches/livecrash_bc_dmcap_dmbci.patch, docs/FVS_SOURCE_BUGS.md). A loading above
+# DMCAP that falls comes out larger, more so every year, until EXP overflows (SIGFPE); −1/0 for DMCAP = 0 (a blank field) stops at
+# once. Every value of the stock formula is kept until the loading has run away (more than 1000·DMCAP): it is DMCAP then. DMCAP = 0: no
+# change keeps xPrv, a fall leaves the pools unscaled (New = xNow ⇒ x = 1); an EXP that underflows makes 1−EXP = 1 exactly.
 @inline function dm_pushback(cap::Float32, xprv::Float32, xnow::Float32)::Float32
     dif = xnow - xprv
     dif == 0f0 && return xprv
@@ -277,12 +277,10 @@ const DM_VOLUME = 2
         return dif > 0f0 ? xprv + (cap - xprv) : xnow
     end
     arg = (-1f0 / cap) * dif
-    arg > 88.72283f0 && return xnow
+    arg > 60f0 && return cap
     arg < -87f0 && return xprv + (cap - xprv)
-    e = 1f0 - fexp(arg)
-    c = cap - xprv
-    (abs(e) <= 1f0 || abs(c) <= floatmax(Float32) / abs(e)) || return xnow
-    return xprv + c * e
+    new = xprv + (cap - xprv) * (1f0 - fexp(arg))
+    return new > 1000f0 * cap ? cap : new
 end
 
 # --- DMRANN (dmrann.f) — the DM spatial RNG: a MINSTD/Park-Miller LCG (16807, 2^31-1) whose
@@ -661,7 +659,8 @@ end
 # year Spin of the spin-up the pools are rescaled to xOriginal/xNow. The biocontrol terms (BCMORT/BCSUPP from activity
 # 2010, DMINF_BC) are exact no-ops: no keyword schedules 2010 (DMBCA schedules 2004 in metric/newmist/misin.f:1414), so
 # BCMORT = BCSUPP = 1−EXP(0) = 0 and DMINF_BC stays 0.
-function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
+function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int, s = nothing)
+    tr = s !== nothing && dbg(s, "DMCYCL")
     n = size(ms.dminf, 1)
     maxsp = size(isct, 1)
     tvol = zeros(Float32, n, DM_CRTHRD)
@@ -701,6 +700,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
                 i = ind1[i3]
                 for j in 1:DM_CRTHRD
                     tv = tvol[i, j]
+                    tr && _tr_dmcycl1(s, i, j, m, ms.newspr[i, j], ms.newint[i, j], tv)
                     New = tv > DM_TINY ? (ms.newspr[i, j] + ms.newint[i, j]) / tv : DM_TINY
                     imm = ms.dminf[i, j, DM_IMMAT]; lat = ms.dminf[i, j, DM_LATENT]
                     spr = ms.dminf[i, j, DM_SUPRSD]; act = ms.dminf[i, j, DM_ACTIVE]
@@ -718,6 +718,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
                     xprv = ms.dminf[i, j, DM_ACTIVE] + ms.dminf[i, j, DM_SUPRSD]
                     newsat = dm_pushback(cap, xprv, xnow)
                     x = xnow > DM_TINY ? newsat / xnow : 1f0
+                    tr && _tr_dmcycl2(s, newsat, xnow, x)
                     imm *= x; lat *= x; spr *= x; act *= x; ded *= x
                     x = 1f0
                     if m == DM_SPIN && spin
@@ -732,6 +733,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
         end
     end
     ms.zpdn = true
+    tr && rpt(s, "('DMCYCL-999: leaving sub')")
     return ms
 end
 
@@ -971,6 +973,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     dm_cw!(s)                                    # DMMTRX→DMCW: DMTRCW = the stored CRWDTH (dmcw.f:85)
     dm_shap!(s)                                  # DMSHAP → ms.idmshp (crown shape; DMMTRX calls it first)
     dm_rdmx!(s)                                  # DMMTRX → ms.dmrdmx (crown frustum radius/volume)
+    _tr_dmmtrx(s)
     dm_fbrk!(s)                                  # DMFBRK → ms.brkpnt (crown-third breakpoints)
     shade = dm_fshd!(ms, species, prob, n)       # DMFSHD → per-MESH-band shade field
     # DMNTRD (dmtreg.f:261): on cyc≥2, remap the DMINF pools onto the moved crown-third breakpoints
@@ -983,6 +986,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     fill!(ms.newspr, 0f0); fill!(ms.newint, 0f0) # zero the spread/intensification accumulators
     ptr, index = dm_finf(s)                      # DMFINF → per-(species,DMR) pointer/index
     isct, ind1 = dm_species_index(species, n)    # ISCT/IND1 species grouping
+    dbg_any(s) && (o = _ind1_order(s); length(o) == n && copyto!(ind1, o))      # the trace follows IND1; no result depends on it
     totd = 0f0; @inbounds for i in 1:n; totd += prob[i]; end
     nbc = [dm_nb(m, totd, ms.dmclmp)[1] for m in 1:DM_MXTHRX]   # DMNB neighbour CDF vector per ring
 
@@ -1008,7 +1012,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
                         for vv in 1:length(idxs)
                             fill!(sprfld, 0f0)
                             v = Int(idxs[vv]); scnt = Int(knts[vv])
-                            dgfx = _dm_misdgf(s, v, j)    # dmtreg.f:384 MISDGF(v,j)
+                            dgfx = _tr_mdg(s, v, _dm_misdgf(s, v, j))    # dmtreg.f:384 MISDGF(v,j)
                             offset = dm_slop(ms, m, slope)
                             for r in 2:DM_BPCNT  # source crown-thirds → SprFld
                                 level = ms.dminf[v, r-1, DM_ACTIVE]
@@ -1044,7 +1048,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
         for jj in isct[j, 1]:isct[j, 2]
             v = Int(ind1[jj])
             fill!(intfld, 0f0)
-            dgfx = _dm_misdgf(s, v, j)           # dmtreg.f:463 MISDGF(v,j)
+            dgfx = _tr_mdg(s, v, _dm_misdgf(s, v, j))    # dmtreg.f:463 MISDGF(v,j)
             for r in 2:DM_BPCNT
                 level = ms.dminf[v, r-1, DM_ACTIVE]
                 level > 0f0 || continue
@@ -1070,7 +1074,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     end
 
     # --- DMCYCL + DMNDMR (DMTREG:509-510) ---
-    dm_cycl!(ms, isct, ind1, lastyr)
+    dm_cycl!(ms, isct, ind1, lastyr, s)
     dm_ndmr!(s)
     # DMMDMR(DMRATE, IMIST) (canada/newmist/mistoe.f:253): IMIST = DMRATE — the DMR the base MISDGF/MISHGF/MISMRT read.
     @inbounds for i in 1:n
@@ -1448,13 +1452,13 @@ function _kw_dmlight!(s::StandState, ms::MistletoeState, rec, kr)
     lrx = zeros(Float32, 2, 2, 4)
     ltnp = Int[0, 0]; lchk = [true, true]
     for _ in 1:4
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = "MISIN")
         # KEYRDR skips a blank record as a comment (keyrdr.f:73 RECORD.EQ.' '); jl's reader hands a length-0 line back as
         # a blank-name record, so skip it here. Only a keyword-column record with blank fields (e.g. the block's END)
         # or a '-999' stops the point list — MEASURED FVSbc_dbfix: a blank line after the points lets DMLIGHT swallow
         # MISTOE's END, and the DATABASE…END that follows is read as invalid MISTOE keywords (FVS01 ×4, no DM tables).
         while r.status != KW_EOF && isempty(r.raw)
-            r = read_keyword!(kr)
+            r = read_keyword!(kr; ldebug = "MISIN")
         end
         r.status == KW_EOF && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)   # metric/newmist/misin.f:943 (fatal)
         occursin("-999", r.name) && break

@@ -347,6 +347,7 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     # CI/TT/UT/CR (ci/tt/ut/cr fmsdit.f + FMSNAG/FMCWD/FMCADD, the same annual loop as IE/EM) were off this list ⇒ no
     # inventory snags and no fuel dynamics: S248112 no-fire DDW 2.40 flat vs live 4.65→4.34 (CI), Standing_Dead 0.
     if ffe_on
+        (dbg_any(s) && _mrep(s) !== nothing) && (_mrep(s).e[:tr_seed] = _tr_copy(s))    # FMSDIT books them in the first cycle
         ffe_seed_input_snags!(s)             # inventory snags from the input dead records (FMSADD ITYP=3)
         fill!(s.fire.crown_lift_annual, 0f0)
         snapshot_ffe_oldcrown!(s)            # FMOLDC at inventory: gives the 1st cycle's crown-lift a valid
@@ -520,6 +521,7 @@ function sum_part1!(run::SumRun)
                     final_row = last, mai_zero = mai_zero)
     s.control.ev_prev_row = s.control.ev_row             # EVTSTV group 3 reads IOSUM(·,ICYC−1) (evtstv.f:466-480)
     s.control.ev_row = r
+    s.control.ev_x.api === nothing || api_sum_begin!(s.control.ev_x.api::ApiCommon, c + 1, r)                       # src/api
     # COVER (report-only): the inventory CVBROW + CVCNOP (fvs.f:298-314), then each cycle end's CVCNOP (gradd.f:261; its
     # CVBROW ran in grow_cycle! before ESNUTR). FINT as CVCBMS sees it: at the inventory still the GROWTH/DG_MEASURE
     # period (initre.f:831, dbsstandin.f:701; default grinit.f), later the grown cycle's length (grincr.f:65-66).
@@ -558,7 +560,7 @@ function sum_part1!(run::SumRun)
     end
     if c > 0 && s.cover !== nothing && s.cover.active                    # COVER's CVCNOP of the cycle end (gradd.f:261)
         compute_density!(s)
-        cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1))
+        tr_fill!(() -> cover_cvcnop!(s.cover, s, cycle_period_at(s.control, c - 1)), s)
     end
     # A SIMFIRE cycle: the fire (inside grow_cycle!'s mortality_and_fire!) must consume + snag the
     # START-of-cycle fuels, so this cycle's pre-grow ffe_fuel_update! is WITHHELD and its period handed
@@ -567,6 +569,7 @@ function sum_part1!(run::SumRun)
     # FVS_DM_* dwarf-mistletoe summary (misprt.f MISPRT, fvs.f:337/410 — before the next EVMON): the START-OF-CYCLE stand state; the DM
     # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
     # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
+    dbg_any(s) && _tr_misprt(s, c == 0)
     if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
         _density_report!(s)
         nage = stand_age_at(s, r.year)
@@ -579,17 +582,24 @@ function sum_part1!(run::SumRun)
     end
     # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
     # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
+    dbg_any(s) && tr_late_release!(s, (:tr_svstart,))
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
+    dbg_any(s) && tr_late_release!(s)
     # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
     # the new site, BAMAX and SDImax.
     if !last
+        dbg_cycle!(s, c + 1)
         ev_opeval!(s, :grincr)
         apply_setsite!(s)
+        if s.control.ev_x.api !== nothing                                     # done with, before a caller at stop point 1 can add to them
+            s.control.setsite_cycle = s.control.cycle; mr_op_setsite!(s); apply_permafrost!(s)
+        end
     end
     # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
     # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
     # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
     c == 0 && mr_strclass_head!(s)
+    dbg_sec!(s, :sstage1)
     if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
         _density_report!(s)
         rep = structure_report(s)
@@ -612,6 +622,7 @@ function sum_part2!(run::SumRun)
     # EVMON phase 1 (grincr.f:270) ahead of this cycle's activity queries: an IF/THEN event that fires now schedules its
     # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
     # call it too; it runs once per cycle).
+    dbg_sec!(s, :evmon1)
     last || (ppe_hook!(s, 0); evmon!(s); ppe_hook!(s, 1))
     return true
 end
@@ -691,10 +702,13 @@ function sum_part3!(run::SumRun, wwpb_barrier)
     if !last
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
         hvproj = s.control.ev_x.ppe !== nothing && ppe_hvproj_trial(s)     # HVPROJ calls FMSDIT after CUTS (hvproj.f)
+        api = s.control.ev_x.api !== nothing && s.control.ev_x.ppe === nothing    # then it ran before stop point 1 (api_stop!)
+        dbg_any(s) && !hvproj && _tr_fmsdit_head(s)
         (ffe_on && hvproj) && (s.fire.fmcrow_on = true)      # so CUTS sees the CROWNW of the last cycle (none in the first): no slash of the trees cut there
-        (ffe_on && !hvproj) && ffe_snapshot_hpct!(s)
-        (ffe_on && !hvproj) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
-        (ffe_on && !hvproj) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
+        (ffe_on && !hvproj && !api) && ffe_snapshot_hpct!(s)
+        (ffe_on && !hvproj && !api) && ffe_fmsdit_fmprob!(s)         # fmsdit.f:81-84 FMPROB(I)=PROB(I), before CUTS
+        (ffe_on && !hvproj && !api) && ffe_fmcrow!(s)   # FMCROW at FMSDIT: per-record HPCT, GROW, CROWNW(I,0:5) (all variants)
+        (dbg_any(s) && ffe_on && !hvproj && s.control.cycle == Int32(0)) && _tr_fmsdit_snags(s)
         # apply this cycle's scheduled thin (CUTS) BEFORE growth; report the removed
         # + after-treatment columns on THIS row (matching the Fortran .sum). cuts! is
         # idempotent, so grow_cycle!'s own cuts! call below is then a no-op.
@@ -709,15 +723,20 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         # gradd, OLDTPA 4699.499 ⇒ the printed 4699.
         oldtpa = 0f0
         @inbounds for i in _dense_order(s); oldtpa += s.trees.tpa[i]; end
+        s.control.ev_x.api_dense isa NamedTuple && (oldtpa = s.control.ev_x.api_dense.tprob)
         s2_on && (s2b = summary2_before(s, oldtpa))
         mr_before!(s, oldtpa)
         # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
         # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
+        dbg_sec!(s, :rdmn2)
         root_disease_mn2!(s, Float32(per))
         s.control.ev_x.ppe === nothing || ppe_again!(s, 1, Float32(per), ffe_on)
         wwpb_barrier isa PPEWwpbSeam && wwpb_barrier.phase1(s)   # PPE: phase-1 GETSTD of the SVS common
         s.cover === nothing || cover_grincr!(s.cover, s)
+        dbg_sec!(s, :svout1)
         svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
+        api && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
+        dbg_sec!(s, :cuts)
         rem = cuts!(s; fint = Float32(per))
         if cutlist_collect !== nothing
             push!(cutlist_collect, (r.year, per, s.control.cutlist_capture))
@@ -729,13 +748,16 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         end
         update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
         # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
+        dbg_sec!(s, :sstage2)
         if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
             _density_report!(s)
             rep = structure_report(s; after_cuts = true)
             strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 1, rep))
             mr_strclass!(s, Int(r.year), 1, rep)
         end
+        dbg_sec!(s, :dense_cut)
         if rem.tpa > 0f0
+            s.control.ev_x.api_dense = nothing
             s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
             # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
             compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
@@ -777,6 +799,7 @@ function sum_part4!(run::SumRun)
     s = run.s; per = run.per; rem = run.rem; ffe_on = run.kw.ffe_on
     if run.c != run.kw.ncyc
         # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
+        dbg_sec!(s, :evmon2)
         evmon2!(s, rem)
         ppe_hook!(s, 2)
         s.control.ev_x.ppe === nothing || ppe_again!(s, 2, Float32(per), ffe_on)
@@ -791,6 +814,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
     snaginit_pending = run.snaginit_pending; fire_cycle = carbon_on && fire_this_cycle
     if c != run.kw.ncyc
         if tmoth                                                    # DFTMGO (grincr.f:415)
+            dbg_sec!(s, :dftmgo)
             dftm_go!(s)
             ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
             fire_this_cycle = _ffe_kill_due(s) && per > 1; fire_cycle = carbon_on && fire_this_cycle
@@ -869,6 +893,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                 push!(hrvcarbon_collect, (r.year, harvested_carbon_report(st, r.year, _fm_ichabt(st))))
             dbs_write!(dbs_out, _DBS_FMMAIN)
             (ev_ffe && pfr !== nothing) ? ev_fmmain!(st, Int(r.year), pfr) : ev_fmmain_pass!(st, Int(r.year))
+            dbg_any(st) && tr_release!(st)
             nothing
         end
         chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
@@ -913,6 +938,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                 seam_fuel && ffe_fuel_update!(st, per)
                 nothing
             end)
+        snaginit_pending && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
         run.gc = grow_increments!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                          fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
                          wwpb_barrier = wwpb_barrier)   # (PPE mode-2 LIVE seam)
@@ -920,6 +946,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
         if s.control.fatal
             # A fatal ERRGRO inside this cycle's FMMAIN (errgro_fatal!): TREGRO → fvs.f:387-388 RETURN. The projection ends
             # here — no further report rows, no summary row (the .sum and FVS_Summary are written only at the end).
+            dbg_flush!(s; upto = :fmmain)
             s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year))
             return false
         end
@@ -943,6 +970,8 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     last = c == ncyc
     if !last
         gr = grow_establish!(s, run.gc::GrowCycle)                   # advances cycle
+        dbg_flush!(s)
+        dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING DISPLY, CYCLE = ',I4)", dbg_icyc(s))        # fvs.f:399
         mr_cycle!(s, Int(r.year) + per, per, Int(r.age))             # EXTREE, DISPLY (fvs.f:398-405)
         r.accretion = _acc_mort(gr.accretion)
         r.mortality = _acc_mort(gr.mortality)
@@ -987,6 +1016,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     last ? (r.rem_scuft = prev_rem_scuft) : (prev_rem_scuft = r.rem_scuft)
     # metric/vbase/sumout.f: BC/ON print (and hand DBSSUMRY) the per-ha metric conversion of the IOSUM row.
     last && s.control.fvb.sumdb != 0 && fiavbc_sum_capture!(s, r.year, false, true)    # final DISPLY (ICYC > NCYC)
+    s.control.ev_x.api === nothing || api_sum_end!(s.control.ev_x.api::ApiCommon, c + 1, r, s.plot.sample_weight)   # src/api
     rout = met ? metric_sumout(r) : r
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)

@@ -82,6 +82,10 @@ end
     # BMPARM without the species is the mountain pine beetle (_wwpb_species!; FVS reads before the start of its arrays)
     u, v = (ppe_bm_run(joinpath(PPE_BM, "drv", "d_bkpk.key"), "d_bkpk"; edit = k -> replace(k, r"BMPARM            1\." => "BMPARM            " * x))[1] for x in ("1.", "  "))
     @test u.bml == v.bml != "" && u.bmc == v.bmc != ""
+    # type 4, both pine beetles, reads past the end of those arrays in FVS (_wwpb_both!): the hosts of both in one outbreak
+    w, x = (ppe_bm_run(joinpath(PPE_BM, "drv", "d_bkpk.key"), "d_bkpk"; edit = k -> replace(k, r"BMPARM            1\.                  7\.       10\." => y))[1]
+            for y in ("BMPARM            4.                  7.       10.", "BMPARM            1.                  7.\nBMPARM            2.                 10.\nBMPARM            4."))
+    @test u.bml == w.bml == x.bml && u.bmc == w.bmc == x.bmc
 end
 
 @testset "beetle and fire in a cycle that triples the records" begin
@@ -151,6 +155,14 @@ end
         @test x == y && !isempty(x)
     end
     @test files(d, "s1")[3:6] == files(dl, "s1")[3:6]
+    # Type 4, both pine beetles as one population (_wwpb_both!): ordinary run = landscape run = the hosts of types 1 and 2 on cards of their own
+    z = map(("BMPARM            4.                  7.       10.", "BMPARM            1.                  7.\nBMPARM            2.                 10.\nBMPARM            4.")) do y
+        four(t) = replace(t, r"BMPARM            1\.                  7\.       10\." => y)
+        l, dl = ppe_bm_run(joinpath(b, "s1.key"), "s1"; edit = four); x, d, _ = ppe_bm_one(joinpath(b, "s1.key"), "s1"; edit = four)
+        @test files(d, "s1") == files(dl, "s1") && !isempty(l.bml) && ppe_bm_rows(x, 1:28) == ppe_bm_rows(l.sum, 1:28)
+        files(d, "s1")
+    end
+    @test z[1] == z[2]
     # Two stands in one file: each has its own outbreak
     two(t) = (o = split(t, "STOP\n")[1]; o * replace(o, "STAND1" => "STAND2") * "STOP\n")
     z, d, _ = ppe_bm_one(joinpath(b, "s1.key"), "s1"; edit = two)

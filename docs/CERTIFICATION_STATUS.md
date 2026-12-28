@@ -67,6 +67,10 @@ the program version are masked.
 6 runs, 28 stops with restart and 29 command lines with live FVS in IE, SN, CS and BC. A stopped and restarted run gives what the run without a stop gives. FVS itself loses part of its state there
 (listed in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md)), and a restart file cannot be exchanged between the two programs.
 
+**The API and the shared libraries.** The routines of `base/apisubs.f`, `base/cmdline.f` and `dbsqlite/dbstables.f` exist as Julia functions and in shared libraries with
+the Fortran names ([LIBRARY.md](LIBRARY.md)). `test/integration/test_api.jl` compares 11 scripts each in IE, SN, CS and BC with the Fortran libraries: every attribute at every
+stop point, and runs in which trees, species values, event monitor variables and activities are changed. rFVS itself has not been run, because R was not available.
+
 Every code item is ported: the ones the project owner added on 2026-12-27 (blister rust text files, landscape runs, red alder plantations,
 leftover sawlog volumes, repaired insect models) are in the code. The revision of the final tests comes next.
 

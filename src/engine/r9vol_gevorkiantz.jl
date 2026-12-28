@@ -17,7 +17,7 @@
 # R9INIT height coefficients B(1..6) per (volume species VOLEQ(8:10), region∈{"LS","CS","NE"}) — r9init.f
 # SPEC_LIST × {LS,CS,NE}_B1..B6 (149 species × 3 regions).
 const _DVEE_HTCOEF = let
-    path = joinpath(@__DIR__, "..", "..", "data", "centralstates", "dvee_r9_height_coef.csv")
+    path = data_path("centralstates", "dvee_r9_height_coef.csv")
     d = Dict{Tuple{Int,String},NTuple{6,Float32}}()
     for (k, line) in enumerate(eachline(path))
         k == 1 && continue
@@ -32,7 +32,7 @@ end
 # R9_EQN '900DVEE' species tables per variant: (xxFIA ascending, xxSP) — voleqdef.f DATA LSFIA/LSSP, CSFIA/CSSP,
 # NEFIA/NESP, extracted verbatim to data/centralstates/dvee_r9_species_map.csv.
 const _DVEE_SPMAP = let
-    path = joinpath(@__DIR__, "..", "..", "data", "centralstates", "dvee_r9_species_map.csv")
+    path = data_path("centralstates", "dvee_r9_species_map.csv")
     d = Dict{String,Tuple{Vector{Int},Vector{Int}}}()
     for line in eachline(path)
         (startswith(line, "#") || startswith(line, "variant")) && continue

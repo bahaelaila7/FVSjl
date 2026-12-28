@@ -43,6 +43,7 @@ function ppe_bmsdit!(c, bm, i::Int, s, miy1::Int, hostf)
         jyr, ny, incr = q
         c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + ny), max(trunc(Int, incr), 1))
     end
+    _bmt(c, "(' IN BMSDIT: ISTND=',I4,'; IBMSTD=',I4,'; TOT BAH=',F10.3,'; TOT BANH=',F10.4)", i, ib, bm[ib].bah[WWPB_NSCL+1], bm[ib].banh[WWPB_NSCL+1])
     return ord
 end
 "Table `k` of BMIN (1 MAINOUT … 4 VOLOUT), if it is due in this cycle: its year, number of years and step. The activity is done then."
@@ -84,11 +85,13 @@ end
 "BMSETP for the cycle that ends in MIY(`micyc`); `say(format, items...)` prints its message on the stand's or the landscape's report."
 function ppe_bmsetp!(b::PpeBeetle, ids, miy, micyc::Int, say, s)
     c = b.ctx; c.stdids = ids; c.miy = miy; c.micyc = micyc
+    c.tr = c.p.lbmdeb ? say : nothing
     bmsetp!(c, b.bm)
-    if c.cancelled                                                        # species 4: not in FVS, see _wwpb_species!
+    if c.cancelled
         say("(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
-            (c.p.pbspec == 4 ? "'BEETLE SPECIES CODE 4 CANNOT BE SIMULATED.')" : "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')"), miy[micyc-1])
+            "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')", miy[micyc-1])
         rcdset!(s, 2)
+        _bmt_setp(c)
     end
     _wwpb_w!(c)
     return
@@ -142,6 +145,7 @@ function ppe_interact!(P::PpeRun)
         haskey(t.hv, :cycle) || continue
         P.istnd = ist; ppe_getstd!(P, t)
         _ppe_note_stand(P, k, t, 2; mode = md)
+        P.pdebug && pw(P, "(/' IN MAIN, PHASE 2; IPMODI=',I2,'; LEORUN=',L2,'; ISTND=',I6)", md, P.leorun, ist)
         x = pop!(t.hv, :cycle)::PpeCycleTask
         put!(x.go, nothing); fetch(x.task)
         P.hv.lhvall && hvfxlb!(P, ist)

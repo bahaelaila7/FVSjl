@@ -82,9 +82,15 @@ function height_growth!(s::StandState, ::Teton; scale::Float32 = 1.0f0)
     # cycle, each NC record gets its lineage neighbour's (measured bare TT PLANT: every NC HTG from 2022 permuted).
     # Every record reaches label 201 (tt/htgf.f:728-765) — PROB≤0, small and REGENT-grown species with HTG=0 — so
     # TEMHTG and the size cap apply to all of them (a record above the cap leaves HTGF with HTG=0.1).
+    D = dbg(s, "HTGF")
+    if D
+        rptl(s, "IN HTGF AT BEGINNING, HTCON=", view(c.htg_cor, 1:nspecies(s.variant)), " RMAI=", dbg_rmai(s), " ELEV=", elev)
+        rptl(s, " HTGF MULT= ", _dbg_xhmult(s), "  SCALE= ", scale)
+    end
     @inbounds for i in species_major_order(s)
         sp = Int(t.species[i]); h = t.height[i]
-        htg = _tt_htg_large(s, i, sp, scale, elev, relden, iage, cur_year, icyc, zon, ht_bau, agerng)
+        htg = _tt_htg_large(s, i, sp, scale, elev, relden, iage, cur_year, icyc, zon, ht_bau, agerng, D)
+        D && dbg_mark(s, i)
         t.temhtg[i] = htg                                # tt/htgf.f:735 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, h, ctl.sp_size_cap[sp, 4])   # :739-742 SIZCAP(ISPC,4)
     end
@@ -94,7 +100,7 @@ end
 # tt/htgf.f:277-734 one record's HTG up to TEMHTG (scaled, ·MISHGF, before the size cap); 0 for the records that skip
 # the model.
 function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Float32, relden::Float32, iage::Int,
-                       cur_year, icyc::Int, zon::Bool, ht_bau, agerng::Float32)::Float32
+                       cur_year, icyc::Int, zon::Bool, ht_bau, agerng::Float32, D::Bool = false)::Float32
     p, t, c, ctl = s.plot, s.trees, s.calib, s.control
     @inbounds begin
         t.tpa[i] <= 0f0 && return 0f0
@@ -109,8 +115,16 @@ function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Flo
             htg = fexp(con + 0.62144f0 * flog(t.diam_growth[i])) + 0.4809f0
             htg < 0.1f0 && (htg = 0.1f0)
             return _tt_htg_tail(ctl, sp, h, htg, scale, cur_year, mis_hg_mult(s, i))
-        elseif sp == 4 || sp == 11 || sp == 12 || sp == 13 || sp == 16
-            return 0f0                                   # PM/UJ/RM/BI/MC: height from REGENT
+        elseif sp == 13 || sp == 16
+            # BI/MC, tt/htgf.f:447-585: REGENT replaces it below its 99-inch limit
+            d < 1.5f0 && return 0f0
+            D && (rptl(s, " IN HTGF, CALLING FINDAG I= ", i);
+                  _dbg_mcbi!(s, i, sp, sp == 16 ? 20 : 21, scale, scale * active_multiplier(ctl, :htg, sp, cur_year) * fexp(c.htg_cor[sp])))
+            htg, top = _mcbi_htg_core(sp == 16 ? 20 : 21, p.sp_site_index[sp], h, p.avg_height, Float32(t.crown_pct[i]))
+            top && (htg = _tt_htg_tail(ctl, sp, h, htg, scale, cur_year))     # :463-465 scales here and again at label 201
+            return _tt_htg_tail(ctl, sp, h, htg, scale, cur_year, mis_hg_mult(s, i))
+        elseif sp == 4 || sp == 11 || sp == 12
+            return 0f0                                   # PM/UJ/RM: height from REGENT
         elseif sp == 15 || sp == 18
             # NC/OH: htgf CASE(15,18) = CR GENGYM IMODTY=4 (RM-32 spruce-fir) even-aged/uneven-aged height.
             # DBH<0.5 | HT≤4.5 → small (regent, HTG stays 0). ADJUST=0.78+0.0023·SITEAR; reuse _cr_htg_tree.
@@ -132,12 +146,12 @@ function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Flo
             return _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
                 bautba, pccfi, t.diam_growth[i], t.birth_age[i], agerng, ba,
                 Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, zzr; tt_ncoh = true,
-                mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
+                mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
         elseif !_tt_default_ht(sp)
             # unreachable: 10, 4/11/12/13/16, 15/18 above and _tt_default_ht cover all 18 TT species
             error("TT height_growth!: species index $sp outside 1:18")
         end
-        d < 1.5f0 && return 0f0                      # small tree → REGENT (chunk 6); HTG stays 0
+        d < (sp == 14 ? 1.0f0 : 1.5f0) && return 0f0   # tt/htgf.f:284-303; small tree → REGENT (chunk 6); HTG stays 0
         # SBB coefficient row
         iicr = trunc(Int, Float32(t.crown_pct[i]) / 10f0 + 0.5f0); iicr > 9 && (iicr = 9)
         keycr = iicr <= 2 ? 1 : (iicr <= 7 ? 2 : 3)
@@ -147,6 +161,7 @@ function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Flo
         cof4 = TT_HTCOF[k, 4]; cof5 = TT_HTCOF[k, 5]; cof6 = TT_HTCOF[k, 6]
         cof7 = TT_HTCOF[k, 7]; cof8 = TT_HTCOF[k, 8]; cof9 = TT_HTCOF[k, 9]
         htg = 0.1f0
+        D && rpt(s, "(' COFS= ',9F10.4)", cof1, cof2, cof3, cof4, cof5, cof6, cof7, cof8, cof9)
         # OOB check (label 180) — else the SBB
         if h > 4.5f0 && (_TT_XI1 + cof1) > d && (_TT_XI2 + cof2) > h && d > 0.1f0
             y1 = (d - _TT_XI1) / cof1
@@ -168,11 +183,13 @@ function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Flo
             # Z capped 2.0. jl omitted it ⇒ young DF under-grew height (TopHt -9% real-FIA). Mirrors CI/IE
             # (centralidaho/height_growth.jl:66-74). SCALE = FINT/YR, so ZADJ = 0.3564·DG·scale. The exposed BA
             # over-growth on such stands is the cornered DGSCOR straddle (deterministic DDS bit-exact vs FVStt_g16).
+            D && iage > 0 && icyc == 0 && rptl(s, " I, ISPC, IXAGE= ", i, sp, Int(iage + cur_year - Int(ctl.cycle_year[1])))
             if iage != 0 && icyc == 0
                 ixage = iage + cur_year - Int(ctl.cycle_year[1])
                 if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
                     zadj = 0.3564f0 * t.diam_growth[i] * scale
                     closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
+                    D && rpt(s, _F_SBB_9650Z, zbias, elev, Float32(ixage), zadj, scale * 10f0, 10f0, t.diam_growth[i], closur)
                     zadj *= closur
                     (iicr == 9 || iicr == 8) && (zadj *= 1.1f0)
                     z += zadj; z > 2.0f0 && (z = 2.0f0)
@@ -187,6 +204,7 @@ function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Flo
                 psi = cof8 * fpow((dia - _TT_XI1) / (_TT_XI1 + cof1 - dia), cof9) *
                       fexp(z * fpow(1f0 - cof7 * cof7, 0.5f0) / cof6)
                 hh = (psi / (1f0 + psi)) * cof2 + _TT_XI2
+                D && rpt(s, "(1X,'IN HTGF DIA=',F7.3,'DIA+10=',F7.3,'H=',F7.1,'DIA GR=',F8.3,'Z=',E15.8,'NEW H=',F8.1)", d, dia, h, t.diam_growth[i], z, hh)
                 hh < h && (hh = h)
                 htg = hh - h
                 htg < 0.1f0 && (htg = 0.1f0)

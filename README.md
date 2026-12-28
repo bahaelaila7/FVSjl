@@ -121,6 +121,12 @@ ln -s "$PWD/bin/FVS" FVSie                                       # the variant c
 ./FVSie --restart=stand.stop                                     # and go on
 ```
 
+Programs that load FVS's shared libraries (rFVS, Python's `ctypes`) can load FVSjl's instead ([docs/LIBRARY.md](docs/LIBRARY.md)):
+
+```bash
+julia build/library/build.jl <output directory> ie sn            # → FVSie.so, FVSsn.so and what they need
+```
+
 A YAML stand carries its own `variant:`; a `.key` defaults to SN unless you pass
 `--variant`. Or call the library directly:
 
@@ -169,6 +175,7 @@ Worked examples (thinning, multi-stand, multi-scenario, semantic YAML, FIA expor
   stand, convert `.key ↔ .yaml` / `.tre ↔ .csv`, and export FVS-ready FIA plots (by CN) to
   standalone files. Start here to *do* something.
 - **[docs/COMMAND_LINE.md](docs/COMMAND_LINE.md)** — FVS's command line, stop points and restart, and the same from Julia.
+- **[docs/LIBRARY.md](docs/LIBRARY.md)** — FVS's API (`base/apisubs.f`): read and change a stand while it runs, from Julia or through shared libraries with the Fortran names.
 - **[docs/KEYWORDS.md](docs/KEYWORDS.md)** — every keyword FVSjl recognizes, each with a full
   plain-English explanation of what it does, its parameters (position/units/defaults/codes),
   and a worked `.key` + `.yaml` example.

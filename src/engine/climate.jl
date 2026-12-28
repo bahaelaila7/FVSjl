@@ -389,6 +389,7 @@ DE* attributes + LDMORT gate — chunk-M2; the viability path drives the warming
 # terms are set on a bare stand too (live FVS_Climate: PP ViabMort 0.245 on a bare 1994 stand). The zero-tree return
 # of each mortality! routes through here.
 function _clim_mort_empty!(s::StandState, fint::Real)
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, Float32[], Float32(current_cycle_year(s)) + Float32(fint) / 2f0, fint)
     return s
@@ -405,6 +406,7 @@ function apply_climate_mort!(s::StandState, killed::AbstractVector{Float32}, thi
     # at cycle 1 and only establishes trees later). Defensive fallback if it was somehow not set yet.
     isempty(c.spcalib) && init_climate_spcalib!(s)
     # (1) Per-species viability FYRMORT (clmorts.f:79-126) — the SPMORT1/FYRMORT loop, presence-calibrated.
+    dbg_any(s) && _tr_clmorts(s, killed, ty, fi)
     fy = zeros(Float32, ns)
     fill!(c.spmort1, 0f0); fill!(c.spmort2, 0f0)               # reset the report accumulators this cycle
     @inbounds for sp in 1:ns
@@ -534,6 +536,7 @@ function clim_maxden_mult(s::StandState, thisyr::Real, clmxdenmult::Real)::Float
         sumwc += vc; weisumc += vc * sdidef
     end
     anycol || return 1f0
+    dbg_any(s) && (_mrep(s).e[:tr_cmd] = (maxf, maxc))
     sumwf += (1f0 - maxf); sumwc += (1f0 - maxc)
     fscore = sumwf > 0f0 ? weisumf / sumwf : 0f0
     cscore = sumwc > 0f0 ? weisumc / sumwc : 0f0
@@ -545,6 +548,7 @@ function clim_maxden_mult(s::StandState, thisyr::Real, clmxdenmult::Real)::Float
         v = 1.5819767f0 * (1f0 - fexp(-(cscore / fscore)))     # clmaxden.f:119 (REAL*4 EXP ⇒ expf)
         v < 0.15f0 ? 0.15f0 : v
     end
+    dbg_any(s) && (_mrep(s).e[:tr_cmd] = (_mrep(s).e[:tr_cmd]..., fscore, cscore, xx))
     m = 1f0 + (xx - 1f0) * Float32(clmxdenmult)
     return m < 0f0 ? 0f0 : m
 end
@@ -561,10 +565,13 @@ function clim_sdical_xmax(s::StandState, xmax::Real, fint::Real; icyc::Integer =
                           cyear::Real = current_cycle_year(s))::Float32
     c = s.climate
     (c === nothing || !c.active) && return Float32(xmax)
+    dbg_any(s) && _tr_clmaxden_head(s, Int(icyc), Float32(xmax))
     clim_acts!(s, 2804)                                               # before the ICYC test (clmaxden.f:36-49)
     icyc <= 1 && return Float32(xmax)
     cy = Float32(round(Int, cyear) + div(round(Int, fint), 2))
-    return Float32(xmax) * clim_maxden_mult(s, cy, c.mxdenmult)
+    x = Float32(xmax) * clim_maxden_mult(s, cy, c.mxdenmult)
+    dbg_any(s) && haskey(_mrep(s).e, :tr_cmd) && _tr_clmaxden_end(s, pop!(_mrep(s).e, :tr_cmd), x)
+    return x
 end
 
 """

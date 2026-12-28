@@ -186,6 +186,9 @@ end
 "The reports after the ACTIVITY SUMMARY, in FVS's order (fvs.f:307-329)."
 function mr_tables!(s)
     _mrep(s) === nothing && return
+    if dbg_any(s) && !s.control.fatal                                    # MAIN's SVOUT comes before ESOUT (fvs.f:463)
+        svs_end!(s); _mrep(s).e[:tr_svsend] = true
+    end
     mr_esout!(s)
     mr_fire_tables!(s)          # (GENPRT itself runs after COVER's and the insects' tables: `mr_genprt!` in simulate.jl)
     return

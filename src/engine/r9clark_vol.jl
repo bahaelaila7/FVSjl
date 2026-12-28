@@ -36,7 +36,7 @@ struct _R9Coef
 end
 
 const _R9COEF = let
-    path = joinpath(@__DIR__, "..", "..", "data", "northeast", "volume", "r9clark_coef.csv")
+    path = data_path("northeast", "volume", "r9clark_coef.csv")
     rows = _R9Coef[]
     for (k, line) in enumerate(eachline(path))
         k == 1 && continue
@@ -254,7 +254,7 @@ end
 # The r9cor correction (cf3 == cf4) and the DIB rounding (INT(dib+0.499)) are identical to International,
 # so Scribner differs ONLY in this per-log kernel (and each log is nint-rounded before the sum).
 const _R9_SCRBNR = let
-    path = joinpath(@__DIR__, "..", "..", "data", "lakestates", "scribner_factor.csv")
+    path = data_path("lakestates", "scribner_factor.csv")
     v = zeros(Float32, 120)
     for (k, line) in enumerate(eachline(path))
         k == 1 && continue
@@ -998,6 +998,7 @@ function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
     (m == Int32(5) || m == Int32(8)) && return ocfvol_r9(s, sp, d, h)
     lg = fmsvol_legacy(s, sp, d, h)                       # any other non-NVEL METHC: ls/cfvol.f ⇒ 0 (legacy_vol.jl)
     lg === nothing || return lg[1], lg[2]
+    d < 1f0 && return 0f0, 0f0                                                       # volinit.f:168
     fias = strip(string(s.coef.code_fia[sp])); fia = isempty(fias) ? 0 : parse(Int, fias)
     scfmind = md.sp_scf_dbhmin[sp]; topd = md.sp_top_diam[sp]
     ovc = _voleqnum_ov(md.voleq_cf, sp)                   # VOLEQNUM's cubic equation

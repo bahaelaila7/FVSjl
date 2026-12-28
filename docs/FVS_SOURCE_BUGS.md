@@ -1023,24 +1023,25 @@ The life-history pools are not bounded by DMCAP (YSM029-265 cycle 1: xPrv 2744.6
 observable loading falls (xNow < xPrv) the argument is (xPrv−xNow)/DMCAP: with DMCAP 1 tree 10 third 3 has
 xNow 2530.8, xPrv 2744.6 ⇒ EXP(213.8) overflows ⇒ SIGFPE (strict trap set) at dmcycl.f:510 ← dmtreg.f:509 ← mistoe.f:252
 ← gradd.f:96. DMCAP 0 — what a blank DMCAP field gives (misin.f opt 22: blank or < 0 ⇒ 0) — traps at once on −1.0/0.
-A release build gets ±Inf/NaN pools instead. FIX (guard, every finite stock evaluation bit-identical): no change
-(xNow = xPrv) keeps xPrv (EXP(0) = 1; avoids (−1/0)·0); DMCAP ≤ 0 takes the IEEE limits of the stock expression (growth:
-EXP(−Inf) = 0 ⇒ xPrv + (DMCAP − xPrv); decline: the overflow regime); an argument > 88.72283 or a product that would leave
-the REAL range leaves the pools unscaled (New = xNow ⇒ x = 1, the authors' own commented-out `isnan ⇒ x = 1.0` fallback at
-dmcycl.f:520-527/563-565); an argument < −87 gives 1.0 − EXP = 1.0 exactly without the underflow trap.
+A release build gets ±Inf/NaN pools instead.
 
-Patch (both): docs/patches/livecrash_bc_dmcap_dmbci.patch (`git apply`-clean on upstream-1220 9f4c056d). Private oracle
-`/workspace/.fvsup/tmp/bcdm/fix/FVSbc_dmfix` (build.sh there: relinks FVSbc_up's objects — the untouched relink reproduces
-FVSbc_up's sha256 — recompiling misin.o and dmcycl.o with the stock flags), sha256
-90f5752729f22c8460f3aaa8a6c4f4e48e340981f7683476b3b3bd48f8f1b5d3. Zero regression: identical .sum, FVS_DM_Stnd_Sum_Metric
-and FVS_DM_Spp_Sum_Metric to FVSbc_up on every non-trapping NEWSPRED case of test/fixtures/bcdm (and the earlier DMTABLE /
-DMBCA / DMITUNE-3 / DMCAP-6 / DMCAP-PL-2 / DMLIGHT runs). With the fix, `DMCAP 0` runs to completion and `DMBCI` runs
-(inert: BC agents act only through activity 2010, which nothing schedules — DMBCA files MISTHMOD's 2004). FVSjl ports the
-guard as `dm_pushback` (src/variants/britishcolumbia/newspred.jl); goldens cap0/bci come from FVSbc_dmfix.
-**OPEN:** `DMCAP 1` on YSM029-265 is still not runnable — past the dmcycl.f guard the pools leave the REAL*4 range and the
-patched oracle traps at dmadlv.f:283 (`Loss = VecWt * Op`); FVSjl stops with an InexactError (NaN → Int). Once DMCAP is far
-below the pool magnitude the NISI pools diverge, so there is no finite reference; no test case.
-Upstream draft: /workspace/.postswap/resume/upstream_bc_dmcap_dmbci.md.
+The exponential is the cause: for a loading above DMCAP that falls, `(DMCAP-xPrv)` and `1-EXP(+)` are both negative, so the
+new loading is larger than the old one, and more so the next year. The inventory gives a crown third a loading of up to 2, so any
+DMCAP below 2 leads there. MEASURED (FVSbc_up, the ten stands of test/fixtures/tiered/bc): nine of them stop with DMCAP 0.5, 1.0 and
+1.5, five with 1.9, none with 1.99; Fir.20 has no mistletoe.
+
+FIX: the stock value is kept until the loading is more than 1000·DMCAP (or the argument more than 60); it is then DMCAP. From there
+stock is about one simulated year from the overflow. DMCAP ≤ 0 takes the IEEE limits for growth (EXP(−Inf) = 0 ⇒ xPrv + (DMCAP − xPrv)) and
+leaves the pools unscaled for a fall; no change keeps xPrv; an argument < −87 gives 1.0 − EXP = 1.0 without the underflow trap.
+
+Patch (both): docs/patches/livecrash_bc_dmcap_dmbci.patch. Private oracle `/workspace/.fvsup/tmp/bcdm/fix2/FVSbc_dmfix` (build.sh there;
+sha256 05b28aa2506e37a66a42258c22098348f44ff5876c4da83bc3f65156c320986b). It runs DMCAP 0, 0.01, 0.1, 0.5, 1, 1.25, 1.5, 1.9, 2 and 3 on five stands,
+and its .sum is that of FVSbc_up in the 11 of these 50 runs that were made with both and that stock finishes. `DMBCI` runs (inert: BC agents
+act only through activity 2010, which nothing schedules; DMBCA files MISTHMOD's 2004). FVSjl: `dm_pushback`
+(src/variants/britishcolumbia/newspred.jl); goldens cap0, cap01, cap05, cap1, cap15 and bci come from FVSbc_dmfix.
+
+**Divergence from stock FVS:** with a DMCAP below 2 FVSjl runs where FVS stops; a runaway loading is set to DMCAP.
+Upstream draft: fvs-92 (/workspace/.postswap/resume/upstream_bc_dmcap_dmbci.md has the DMBCI part).
 
 ## fire/vbase/fmburn.f + fmpofl.f (and the canada/metric copies) scorch height 63/(140−T): T = 140 °F divides by zero ⇒ SIGFPE (FIXED: private oracle, 2026-12-23)
 
@@ -2372,7 +2373,7 @@ Three runs each of 32 cases on the unpatched FVSbc_up / FVSon_up (NOECHO, traps 
 
 Reproduced as they are: the intensity is divided by MtoFT only and then used as Btu/ft/min; the flame height is reported as flame length; the plume path
 length (`static x2`) grows over all calls of a run; FMPOFL uses FMBURN's ATEMP, not POTEMP; ON's CFIM COMMON starts at 0 and stays set for the next stands.
-Not written by FVSjl: CFIMdebug.txt.
+CFIMdebug.txt is written as FVS writes it (golden cfimdebug.save).
 
 **Divergence from stock FVS:** the fixed seed, one of the 10000 that stock draws from, and defined results where stock stops.
 
@@ -2716,6 +2717,30 @@ KT sets no default site species; MBACAL (base/mbacal.f) takes the species with t
 SDIMAX (555) and ECOREG, the variables before them in COMMON. FVSjl prints the same (case kt_bare). For the same reason the Event Monitor's SITE is 0 in KT without a site species, also when
 `SITECODE ALL` gave a site index, until a SETSITE; ported too (case kt_site). Repair of the header: docs/patches/unapplied_fvsstand_no_site_species.patch; upstream draft: fvs-73.
 
+## base/apisubs.f:127-128, 322-323, 506, 1334-1335, 1684-1685 — the API writes into the caller's strings (all variants; 2026-12-28, patch not applied to the shared oracles)
+
+fvsTreeAttr, fvsSpeciesAttr, fvsSVSObjData and fvsFFEAttrs pad the caller's name to 10 characters and the action to 4 in place (fvsEvmonAttr the action only). Shorter strings are written past their
+end, and a C program that passes string literals stops with a segmentation fault. Repair: docs/patches/unapplied_apisubs_names.patch (built and run for IE).
+
+**Divergence from stock FVS:** FVSjl's library leaves the caller's strings alone. Upstream draft: fvs-80.
+
+## base/apisubs.f — small faults of the attribute functions (all variants; 2026-12-28, patch not applied to the shared oracles, ported)
+
+- "agmd" has RFOLCRB's number, 237 instead of 238 (:693-696), so AGMD cannot be read or set.
+- "plotsize" and "bapctile" are stored through INT(): a plot size below 1 becomes 0.
+- A "set" that fvsTreeAttr refuses (codes 1, 2, 3) sets the caller's array to 0.
+- fvsAddTrees leaves KUTKOD, PLTSIZ, LBIRTH, HT2TD and PSCFV of the new records as an earlier record in that place left them.
+- fvsSummary returns rows of cycles that have not run; in a later stand of the run they are those of the stand before.
+
+FVSjl does the same. Repair of the first three, KUTKOD and PLTSIZ: docs/patches/unapplied_apisubs_small_faults.patch; upstream draft: fvs-81.
+
+## vbase/cuts.f:314, 649, 1201 — the cut code -1 of fvsCutNow stays on for the next thinning (all variants; 2026-12-28, not patched, ported)
+
+A THINPRSC with the cut code -1 (rFVS's fvsCutNow) takes from each record the share in WK6. KUTNOW is set to 0 only at the start of CUTS, and the amount
+cut is WK4\*WK2 for every method while it is -1. A thinning of another kind that follows in the same cycle therefore uses its sorting priority as the share: a thinning
+from below, whose priorities are negative, cuts nothing and is cancelled. IE, 2000: THINBTA to 200 trees removes 259 trees per acre, after a fvsCutNow none.
+FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-83.
+
 ## pg/putstd.f, getstd.f — a stop with a restart file loses part of the stand (all variants; 2026-12-28, not patched)
 
 `--stoppoint=code,year,file` stores COMMON with PUTSTD and `--restart=file` reads it with GETSTD. Compared with the same run without a stop (FVS{ie,sn,cs,bc}_up):
@@ -2747,6 +2772,39 @@ the table of the example trees. The file has its own format. Upstream draft: fvs
 - fvsRestart returns without setting its argument when the return code is not 0; FVS looks at the return code first, so nothing follows from it.
 
 Upstream draft: fvs-79.
+
+## Undefined memory in the stand pictures and the landscape beetle model (all variants with SVS; PPE 2014; 2026-12-28, not patched but for the first)
+
+FVS reads a value that nothing has set, or writes outside an array. What happens then depends on the build. FVSjl used to stop there; it now goes on with
+the value given here. Only SVIMAGES 1 was seen to stop FVS; the others were found by reading.
+
+| Where | What FVS does | FVSjl |
+|---|---|---|
+| fire/base/fmsvout.f:319, :335 | `SVIMAGES 1`: divides by NFMSVPX-1 = 0, SIGFPE (MEASURED, FVSkt_up) | One picture, "After the fire (01/01)". Patch docs/patches/fvs-90-fire-pictures-svimages-1.patch, golden kt/simfire_1 |
+| base/svsnad.f:503-532 | More dead trees than the 1000 places: when NDEAD is more than the snags found in the list, INDEX is sorted and read past the entries set | Only the entries set |
+| base/svsnad.f:624 | IBACK of a snag that has no object | No object is removed |
+| base/svsnad.f:405, :635 | The mortality code of the *next* tree is used; for the last one ISNADD(0) | For the last one, its own code |
+| base/svestb.f:339, svrmov.f | SVOBOL has no branch for objects other than trees and snags and leaves KODE unset | No overlap |
+| fire/base/fmsvtree.f | An object outside the plot takes FMY2(II) past the COMMON | The nearest part of the fire line |
+| base/svcwd.f | CWDPIL(IS2F) of an object without a piece | Not counted |
+| wwpb/bmsalv.f:78, :139 | SALVAGE whose smallest dead-wood class no live size class has: MINLIV stays -1, PBKILL(ISTD,-1) | From the first live class within the card's range |
+| wwpb/bmfmrt.f:203 | IQPTYP 0 (no host type in the stand): SDWP(ISTD,0,..) | Type 1, as bmcwin.f does |
+| wwpb/bmppin.f:479-484, :447, :733 | BMPARM with a tree species that does not exist, BMHIST and REPRODN with a beetle type above 3 | The value is ignored; REPRODN takes the nearest type, as ATTRACT does |
+| wwpb: BMPARM type 4, "both" | Read as an index into arrays of three beetle types. Only bmsdit.f, bmkill.f and bmslsh.f know a type 4: hosts of type 1 or of type 2, the smaller ISCMIN | One population with those hosts and that size class; the mean of the two types for the other parameters (equal unless cards change them) |
+
+**Divergence from stock FVS:** as in the table; everything FVS defines is unchanged. Tests: test_undefined_memory.jl, test_svs_engine.jl (kt/simfire_1),
+test_ppe_beetle_runs.jl. Upstream drafts: fvs-90 (SVIMAGES), fvs-91 (SVS), fvs-93 (beetles).
+
+## Four more places that use a variable nothing has set (found by the DEBUG and FIXMORT/CRNMULT runs, 2026-12-28, not patched)
+
+| Where | What happens (MEASURED, FVS<v>_up) | FVSjl |
+|---|---|---|
+| canada/on/crown.f:60-84, CRNMULT | ISPCC is never set; ls/crown.f has `ISPCC=IFIX(PRM(1))`. ON ignores the card at the start and stops with SIGSEGV in cycle 2 | Applies the card as LS does |
+| ak/morts.f:448-487, FIXMORT | The loop over the cards ends before the kill, so of two cards in one cycle only the last one acts. Without a card KPOINT, KBIG and ITODO are unset | The last card only, as FVS |
+| vbase/cuts.f:63, :887 | CCCDIF is declared and written with DEBUG, but never set: SIGFPE with THINSDI, THINCC, THINRDEN or THINPT | Writes the line without stopping |
+| op/sitset.f:164 | With DEBUG, SI is written before HTCALC has set it: SIGFPE | Writes the line without stopping |
+
+**Divergence from stock FVS:** only where stock stops. Upstream draft: fvs-94.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

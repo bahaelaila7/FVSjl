@@ -36,6 +36,7 @@ using Serialization
 include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
 using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
     ftan, fatan, fasin, facos, expf, logf, powf, log10f
+include("core/datadir.jl")                     # where the data files are
 include("core/parameters.jl")
 include("core/rng.jl")
 include("core/units.jl")
@@ -333,7 +334,7 @@ include("variants/westsierra/small_tree_growth.jl")        # WS small-tree HTG+D
 include("variants/westsierra/mortality.jl")                   # WS mortality VARMRT efficiency (ws/varmrt.f): _varmrt_efftr! (×0.1 default, GB ×0.01) — chunk 7
 include("variants/westsierra/volume.jl")                      # WS volume (ws VEQNNC): 500WO2W R5TAP + 500DVEW r5harv (reuse NC kernels) — chunk 8
 
-# --- olympic (OP) — ORGANON NWO (VERSION=2) follow-on to OC, MAXSP=39; foundation + DG_NWO core ---
+# --- olympic (OP) — ORGANON NWO and SMC, MAXSP=39 ---
 include("variants/olympic/olympic.jl")                        # OP (Olympic) singleton + registration (MAXSP 39, ORGANON NWO) — foundation
 include("variants/olympic/species.jl")                        # OP species map (orgspc OSPMAP ∘ SPGROUP_RUN SCODE2) → NWO group — validated
 include("variants/olympic/organon_diamgro_nwo.jl")            # OP ORGANON NWO diameter-growth core (DG_NWO_RUN) — VALIDATED bit-exact vs FVSop_clean
@@ -509,6 +510,21 @@ include("io/report_treelists.jl")
 include("io/echo_extensions.jl")
 include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
 include("io/debug_trace.jl")              # DEBUG: DBCHK and the writers of the trace
+include("io/debug_findag.jl")             # ... of FINDAG, HTCALC, FNDAG, POTHTG
+include("io/debug_growth.jl")             # ... of DGF, DGDRIV, HTGF: shared helpers
+include("io/debug_nvel.jl")               # ... what one VOLINIT call returns
+include("io/debug_volume.jl")             # ... of VOLS, FVSVOL and the volume equations
+include("io/debug_trace_ext.jl")          # DEBUG: replay for the extensions
+include("io/debug_trace_fire.jl")         # DEBUG: the trace of the fire model
+include("io/debug_trace_clim.jl")         # DEBUG: the trace of Climate-FVS
+include("io/debug_trace_cover.jl")        # DEBUG: the trace of COVER
+include("io/debug_trace_mist.jl")         # DEBUG: the trace of dwarf mistletoe
+include("io/debug_trace_rd.jl")           # DEBUG: the trace of the root disease model
+include("io/debug_trace_svs.jl")          # DEBUG: the trace of the Stand Visualization System
+include("io/debug_trace_ins.jl")          # DEBUG: the trace of the budworm and of blister rust
+include("io/debug_regen.jl")       # its FORMATs for REGENT, ESTAB and ESUCKR
+include("io/debug_estab.jl")       # and of estb/estab.f
+include("io/debug_estab_ak.jl")    # and of ak/estab.f
 include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")
@@ -518,6 +534,7 @@ include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant 
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
 include("engine/ppe_density.jl")       # PPE: NBDENEFF, the density of the neighbouring stands in growth and regeneration
 include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
+include("io/debug_trace_ppe.jl")          # DEBUG: the trace of the landscape extension
 include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
 include("engine/ppe_events.jl")        # PPE: events with several activity groups
 include("engine/ppe_dates.jl")         # PPE: the cycle in which a part of a split stand finds its activities
@@ -528,9 +545,12 @@ include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
 include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
 include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file
 include("io/ppe_keywords.jl")          # PPE: master keywords (ppin.f)
+include("api/tables.jl")                # the output tables in memory (dbsqlite/dbstables.f)
+include("api/attributes.jl")            # the FVS API (base/apisubs.f): attributes, activities, added trees
 
 include("io/report_screen.jl")         # SCREEN: the summary table that runs along on the terminal
 include("api/session.jl")              # the command line of FVS, its stop points and restart (cmdline.f, fvs.f, main.f90)
+include("api/library.jl")              # the same for a C, Fortran, Python or R caller of the compiled library
 
 export StandState, Southern, Northeast, CentralStates, LakeStates, CentralRockies, Kootenai, InlandEmpire, EasternMontana, Teton, Utah, BlueMountains, CentralIdaho, BritishColumbia, Klamath, OregonCoast, SoutheastAlaska, WestCascades, PacificNorthwest, EastCascades, AbstractVariant, variant_code, variant_from_code
 export load_species_coefficients!, init_blockdata!
@@ -544,6 +564,9 @@ export write_keyfile, write_tree_file, convert_yaml_to_key, convert_csv_to_tre, 
 export write_sum_csv, SUM_CSV_HEADER, yaml_variant_code, yaml_output_format
 export FvsSession, fvs_step!, fvs_stand, fvs_main, fvsSetCmdLine, fvsGetRtnCode, fvsSetRtnCode, fvsGetStoppointCodes, fvsSetStoppointCodes, fvsGetRestartCode
 export fvsRestart, fvsRestartLastStand, fvsGetKeywordFileName, fvsGetICCode, fvsStopPoint, fvsGetVersion, fvsGetBuildInfo
+export fvsDimSizes, fvsSummary, fvsTreeAttr, fvsSpeciesAttr, fvsEvmonAttr, fvsAddTrees, fvsSpeciesCode, fvsCutTrees, fvsStandID, fvsCloseFile
+export fvsAddActivity, fvsSVSDimSizes, fvsSVSObjData, fvsFFEAttrs, fvsUnitConversion
+export fvsSetMemoryTables, fvsTableList, fvsTableDims, fvsTableColumns, fvsTableNum, fvsTableTxt, fvsClearTable
 export initialize, initialize!, each_stand, run_landscape, run_landscape_files, run_keyfile, process_keywords!, load_trees!, strip_key_ext
 export dgcons!, dgf!, notre!, stand_tpa, stand_ba, stand_qmd, stand_sdi, stand_ccf, stand_top_height
 

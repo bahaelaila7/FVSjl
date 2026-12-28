@@ -478,7 +478,7 @@ eligible record gets `WK2 += PROB·PRPMRT`, `PRPMRT = (CRASH·ELIGBL·(WINSUC/(T
 function dfb_win_kernel!(order::AbstractVector{<:Integer}, isct::AbstractMatrix{<:Integer}, dbh::AbstractVector{Float32},
                          ht::AbstractVector{Float32}, prob::AbstractVector{Float32}, pct::AbstractVector{Float32},
                          wk2::AbstractVector{Float32}, ifvssp::AbstractVector{<:Integer}, rowdom::Float32, mwinht::Float32,
-                         crash::Float32, thresh::Float32, idfspc::Int)
+                         crash::Float32, thresh::Float32, idfspc::Int; tr::Union{Nothing,Function} = nothing)
     maxsp = length(ifvssp)
     eligbl = zeros(Float32, maxsp)
     totsuc = 0.0f0; spcnum = 0.0f0
@@ -495,16 +495,21 @@ function dfb_win_kernel!(order::AbstractVector{<:Integer}, isct::AbstractMatrix{
     telig = 0.0f0
     @inbounds for sp in 1:maxsp; telig += eligbl[sp]; end
     df9kil = 0.0f0; totkll = 0.0f0
+    tr === nothing || tr(0, telig, 0f0)
     telig >= thresh || return (df9kil, telig, totkll)
+    tr === nothing || tr(1, crash, totsuc)
     @inbounds for sp in 1:maxsp                       # DO 600
         eligbl[sp] > 0.0f0 || continue
         prp = (crash * eligbl[sp] * (DFB_WINSUC[ifvssp[sp]] / (totsuc / spcnum))) / eligbl[sp]
         prp > 0.95f0 && (prp = 0.95f0)
+        tr === nothing || tr(2, prp, 0f0, sp)
         for jj in isct[sp, 1]:isct[sp, 2]
             i = order[jj]
             elig(i) || continue
+            tr === nothing || tr(3, wk2[i], prob[i], i)
             wk2[i] = wk2[i] + prob[i] * prp
             prob[i] - wk2[i] < 1.0f-6 && (wk2[i] = prob[i] - 1.0f-6)
+            tr === nothing || tr(4, wk2[i], prob[i], i)
             (sp == idfspc && dbh[i] >= 9.0f0) && (df9kil = df9kil + wk2[i])
             totkll = totkll + wk2[i]
         end
@@ -536,7 +541,8 @@ function dfb_win!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
     t = s.trees
     crash, thresh = d.windthr[k][2], d.windthr[k][3]
     df9kil, telig, totkll = dfb_win_kernel!(s.scratch.idx1, c.sp_count_tab, t.dbh, t.height, prob, t.crown_ratio, wk2, ifvssp,
-                                    80.0f0, d.mwinht, crash, thresh, idfspc)
+                                    80.0f0, d.mwinht, crash, thresh, idfspc;
+                                    tr = d.debug && rpt_on(s) ? (k, a, b, i = 0) -> _dfb_win_debug(s, k, a, b, Int(i)) : nothing)
     if telig >= thresh
         op_done!(s, op_find!(s, 2210), cycle_year_at(c, cyc))
         if df9kil >= 1.0f0
@@ -706,6 +712,12 @@ Reads the IND1/ISCT of the caller's `species_sort!`.
 function dfb_go!(s::StandState)
     d = s.dfb
     (d === nothing || !d.active) && return nothing
+    d.debug && rptl(s, " ** ENTERING SUBROUTINE DFBGO")        # dfbgo.f:76 … :176
+    _dfb_go!(s, d)
+    d.debug && rptl(s, " ** LEAVING SUBROUTINE DFBGO")
+    return nothing
+end
+function _dfb_go!(s::StandState, d::DfbState)
     d.go = false
     idfspc = dfb_idfspc(s.variant)
     idfspc == 0 && return nothing
@@ -713,8 +725,13 @@ function dfb_go!(s::StandState)
     dfidx = insect_sp_records(s, idfspc)
     r = dfb_er(view(t.dbh, 1:t.n), view(t.tpa, 1:t.n), t.dbh[dfidx], t.tpa[dfidx], s.plot.basal_area)
     d.badf9 = r.badf9; d.ba9 = r.ba9
+    d.debug && (rptl(s, " ** ENTERING SUBROUTINE DFBER"); rptl(s, " ** LEAVING SUBROUTINE DFBER"))
     icyc = Int(s.control.cycle) + 1; yr = cycle_year_at(s.control, icyc - 1)
     protbk = d.lepi ? d.epiprb : dfb_prb(r.a45dbh, r.pbadf4, r.badf9, r.ba9)
+    if d.debug && !d.lepi                                      # dfbprb.f:62
+        rptl(s, "IN DFBPRB   *******************"); rptl(s, "A45DBH = ", r.a45dbh); rptl(s, "PBADF4 = ", r.pbadf4)
+        rptl(s, "BADF9  = ", r.badf9); rptl(s, "BA9    = ", r.ba9); rptl(s, "PROTBK = ", protbk); rptl(s, "LEAVING DFBPRB   **************")
+    end
     d.out.prob[icyc] = protbk; d.out.work[icyc] = false
     dfb_outbreak_due(d, s) || return nothing
     d.out.year[icyc] = yr
@@ -738,13 +755,16 @@ FVS `DFBDRV` (DFBMOD → DFBMRT) on the post-TRIPLE list at full PROB: DFKILL fr
 """
 function dfb_drv!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVector{Float32}, fint::Real)
     d = s.dfb::DfbState
+    d.debug && rptl(s, " ** ENTERING SUBROUTINE DFBDRV")       # dfbdrv.f:33, dfbmod.f:118, dfbmrt.f:78, :185
     numyrs = min(Int(d.ilenth), round(Int, fint), 10)          # dfbmod.f: min(ILENTH, IFINT), at most 10
     dfkill = dfb_mod(d, d.badf9, d.ba9, numyrs, Int(s.control.cycle) + 1)
+    d.debug && (rptl(s, " ** LEAVING SUBROUTINE DFBMOD"); rptl(s, " ** ENTERING SUBROUTINE DFBMRT"))
     df = insect_sp_records(s, dfb_idfspc(s.variant))
     tot = rpt_on(s) || d.out.xio !== nothing ? zeros(Float32, 20, 3) : nothing
     dfb_mrt!(wk2, prob, s.trees.dbh, df, dfkill, d.badf9, d.lbamod, d.okill; tot = tot, cfv = s.trees.cuft_vol)
     tot === nothing || isempty(df) || dfb_table!(s, d, prob, dfkill, tot)
     d.okill = 0.0f0
+    d.debug && (rptl(s, " ** LEAVING SUBROUTINE DFBMRT"); rptl(s, " ** LEAVING SUBROUTINE DFBDRV"))
     return nothing
 end
 
@@ -771,7 +791,7 @@ function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
     b = s.variant isa BritishColumbia ? :dfbin_m : :dfbin          # metric/dfb/dfbin.f
     metric = b === :dfbin_m
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         d.debug && r.status == KW_OK && rpt_keydmp(s, kr, r)        # keyrdr.f:168 LDEBUG
         blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break

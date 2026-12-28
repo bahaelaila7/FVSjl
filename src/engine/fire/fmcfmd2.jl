@@ -83,6 +83,8 @@ function fmcfmd2_select(s::StandState)::Vector{Tuple{Int,Float32}}
             ifcft = 3
         end
     end
+    d = dbgr(s, "FMCFMD2")
+    d && trf(s, "(' FMCFMD2 HERB= ',F7.2,' WOODY=',F7.2,' FBFFL=',F7.2,' 10hr=',F7.2,' 100hr=',F7.2,' IFCFT=',I3)", herb, woody, fbffl, cur[2], cur[3], ifcft)
     lfuelmon = falses(256)
     for m in _fm_picklist(_fm_larid(s.variant), ifcft); lfuelmon[m] = true; end
     if u.ifmset == 0
@@ -114,6 +116,7 @@ function fmcfmd2_select(s::StandState)::Vector{Tuple{Int,Float32}}
         savlive = usav[3] * wt[4] + usav[2] * wt[5]
         fbsav = savlive * wl + savdead * wd
     end
+    d && trf(s, "(' FMCFMD2 FBSAV= ',F8.2,' FBBD=',F7.2,' FBFFL=',F7.2)", fbsav, fbbd, fbffl)
     # per-model SAV / bulk density / fine-fuel load and the departure index (fmcfmd2.f:322-402)
     dindex = fill(9999f0, 256)
     for j in 1:256
@@ -139,6 +142,7 @@ function fmcfmd2_select(s::StandState)::Vector{Tuple{Int,Float32}}
         fmffl = (load[1, 1] + load[2, 1] + load[2, 2]) / 0.04591f0
         fmbd = (load[1, 1] + load[1, 2] + load[1, 3] + load[2, 1] + load[2, 2]) / depth
         dindex[j] = 0.25f0 * ((fbsav - fmsav) / 405.2f0)^2 + 0.25f0 * ((fbbd - fmbd) / 0.3992f0)^2 + 0.50f0 * ((fbffl - fmffl) / 3.051f0)^2
+        d && trf(s, "(' FMCFMD2 FM= ',I4,' FMSAV= ',F8.2,' FMBD=',F7.2,' FMFFL=',F7.2,' DINDEX=',F8.2)", j, fmsav, fmbd, fmffl, dindex[j])
     end
     neg = -dindex
     ifm = zeros(Int32, 256)
@@ -151,6 +155,9 @@ function fmcfmd2_select(s::StandState)::Vector{Tuple{Int,Float32}}
                 push!(lfm, m); push!(lowdi, dindex[m])
             end
         end
+    end
+    if d                                                            # LFM and LOWDI start at 0 (fmcfmd2.f:100-102)
+        trf(s, "(' FMCFMD2 LFM= ',4(1X,I4),' LOWDI=',4(1X,F8.2))", ntuple(i -> i <= length(lfm) ? lfm[i] : 0, 4), ntuple(i -> i <= length(lowdi) ? lowdi[i] : 0f0, 4))
     end
     j = min(length(lfm), 2)
     out = Tuple{Int,Float32}[]
@@ -170,6 +177,8 @@ function fmcfmd2_select(s::StandState)::Vector{Tuple{Int,Float32}}
         push!(out, (lfm[j], 1f0 - sumwt))
     end
     u.ldynfm || (out = [(out[1][1], 1f0)])
+    d && trf(s, "(' FMCFMD2 FMD= ',I4,' NFMODS= ',I3,' FMOD1=',I4,' FWT1=',F7.2,' FMOD2=',I4,' FWT2=',F7.2,' FMOD3=',I4,' FWT3=',F7.2,' FMOD4=',I4,' FWT4=',F7.2)",
+             out[1][1], length(out), ntuple(i -> i <= length(out) ? out[i] : (0, 0f0), 4)...)
     return out
 end
 
@@ -204,6 +213,7 @@ function fmcfmd3_load_fm89!(s::StandState)
     indd = count(>(0f0), xfml[1, :]); inl = count(>(0f0), xfml[2, :])
     (indd <= 0 && inl <= 0) && (lok = false)
     isnan(xdep) && (lok = false)
+    dbgr(s, "FMCFMD") && trf(s, "(' FMCFMD3, XDEP=',F7.3,' XEXT=',F7.3,' INDD=',I2,' INL=',I2)", xdep, xext, indd, inl)
     if lok
         load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4)
         xsur = Float32[u.usav[1] 109f0 30f0; u.usav[3] u.usav[2] 0f0]

@@ -254,6 +254,7 @@ function nc_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         ift = bapct[10] > bapct[4] ? 7 : 9                 # mixed pine / other softwood
     end
 
+    _tr_fmcfmd_ift(s, ift, jss, ("? ", "P ", "R ", "WE", "WW", "D ", "H ", "MP", "MC", "OS"))
     # R5 (forests 500-599 or ≥705) vs R6 — identical tables, so the KODFOR split is inert here.
     kodfor = Int(s.plot.user_forest_code)
     cwhrfmd = ((500 <= kodfor < 600) || kodfor >= 705) ? _NC_FMD_R5 : _NC_FMD_R6

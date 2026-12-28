@@ -277,7 +277,7 @@ function _load_faprop(path::AbstractString)
     end
     a
 end
-_faprop_path(dir) = joinpath(@__DIR__, "..", "..", "..", "data", dir, "fire_hwp_fate.csv")
+_faprop_path(dir) = data_path(dir, "fire_hwp_fate.csv")
 const _FAPROP = _load_faprop(_faprop_path("southern"))                    # SN
 # fmcblk.f carries its own FAPROP DATA per variant (generated from each FVS{v}_buildDir/fmcblk.f DATA statement by
 # /workspace/.postswap/wt4/faprop/gen.py, which reproduces the SN/CS/NE files exactly; ICHABT=1, fminit.f:916, reads the
@@ -505,10 +505,11 @@ BIOREM(1) = MAX(BIOREM(1) − LVCRWN, 0); BIOROOT += RBIO·(WK3−SSNG) per reco
 """
 function fmscut_removal!(s::StandState)
     fs = s.fire
+    dbg_any(s) && _tr_fmscut(s)
     (fs === nothing || !fs.active) && return s
     acc = fs.cut_acc
     if isempty(acc) || !haskey(s.coef.species, :v2t)
-        empty!(acc); fs.tonrmh = 0f0; return s
+        empty!(acc); fs.tonrmh = 0f0; dbg(s, "FMSCUT") && rpt(s, "(' FMSCUT, TONRMH= ',F12.3)", 0f0); return s
     end
     t = s.trees; v2t = coef_col(s.coef, :v2t)
     recs = sort!(collect(keys(acc)))
@@ -586,6 +587,7 @@ function fmscut_removal!(s::StandState)
         tonrmh = tonrmh + x * (v2t[sp] / 2000f0) * acc[i][1]
     end
     fs.tonrmh = (tonrmh - lvsnbm) + tkcrbm
+    dbg(s, "FMSCUT") && rpt(s, "(' FMSCUT, TONRMH= ',F12.3)", fs.tonrmh)
     biorem1 = biorem1 - lvcrwn
     fs.biorem1 = max(biorem1, 0f0)
     empty!(acc)

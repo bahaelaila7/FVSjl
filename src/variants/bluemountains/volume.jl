@@ -248,7 +248,7 @@ function bm_r6dibs(dbhob::Float32, fclass::Int, mtopp::Float32, th::Float32)
     end
     ld1 = zeros(Int, 21)
     for i in 1:20; ld1[i] = Int(floor(ld2[i] + 0.5f0)); end    # LOGDIA(:,1)=INT(LOGDIA(:,2)+0.5)
-    return xlogs, ld1, xl                                      # xl = XL(1:20) (r6vol.f XLEN → HT1PRD)
+    return xlogs, ld1, xl, ld2, sl                             # xl = XL(1:20) (r6vol.f XLEN → HT1PRD); ld2 = LOGDIA(:,2), sl = SCALEN (DEBUG text)
 end
 
 # r6vol1.f IFTR(K), K = KD+6 for a log diameter KD of 12 in or more. Entries 18-126 are for 12-120 in, 127-132 for 8-ft logs of 6-11 in.

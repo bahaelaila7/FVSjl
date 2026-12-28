@@ -267,7 +267,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     build_cycle_schedule!(s)                       # fvs.f:103-135 IY, NCYC
-    dftm_ops!(s)                                   # fvs.f:145 TMOPS
+    _tr_late(dftm_ops!, s, :tr_tmops, s; on = s.dftm !== nothing && rpt_on(s))          # fvs.f:145 TMOPS
     opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
     opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
     s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
@@ -277,7 +277,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     s.control.fatal && return :fatal
     rpt_sitset_model(s)
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)
-    rpt_on(s) && (rpt_sitset(s); rpt_default2(s))  # its tables, and the rest of INITRE (initre.f:470-553)
+    rpt_on(s) && (rpt_sitset(s); rpt_default2(s); tr_late_release!(s, (:tr_tmops,)))  # its tables, and the rest of INITRE (initre.f:470-553)
     htcons!(s, s.variant)                          # RCON → HTCONS: HTCON = ln(HCOR2) under READCORH
     return reason
 end
@@ -414,6 +414,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         s.variant isa Union{SoutheastAlaska,Klamath} && (_mrep(s).e[:jocalb] = kr.jocalb)
         prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM: no stand resets them
         kr.rep_state = s; kr.heading_done = false
+        dbg_new_stand!(s, kr)
     end
     rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
@@ -433,7 +434,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
         if isempty(s.control.error_msgs)
-            rpt_on(s) && (r.tail = take!(_mrep(s).out))
+            rpt_on(s) && (r.tail = mr_take!(s))
             r.code = s.control.error_code
             return nothing
         end

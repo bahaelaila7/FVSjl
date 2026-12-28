@@ -2619,7 +2619,7 @@ The **Fire and Fuels Extension (FFE)** bolts a fire/fuels/carbon model onto the 
 - **Fire behavior & effects** — a **scheduled fire** (`SIMFIRE`) or the hypothetical **potential fire** (`POTFIRE`) is run through a **fuel model** (a standard Rothermel fire-spread model that maps the fuel bed to spread rate and intensity) at a given **fuel moisture**, wind, and temperature, yielding a **flame length**, a **scorch height** (how high the crown is heated), fuel **consumption**, and tree **mortality** (larger/thicker-barked trees survive; small and thin-barked trees are killed and become snags).
 - **Carbon** — the FFE rolls the live biomass, standing/down dead wood, forest floor, and (optionally) removed/released carbon into a per-cycle **Stand Carbon Report**.
 
-**Variant note (SN).** Several FFE keywords are **recognized but inert in the Southern (SN) variant**: `DROUGHT` (drought-year fuel effects apply only to UT/CR/LS), and `SOILHEAT` plus the family of report-only keywords (`BURNREPT`, `FUELOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `DWDVLOUT`, …) whose text tables FVSjl does not print (the equivalent data is emitted via the DBS tables). Any FFE keyword *not* handled warns at parse time, because ignoring a model keyword would silently change results.
+**Variant note (SN).** `DROUGHT` is recognized but has no effect in the Southern (SN) variant: drought-year fuel effects apply only to UT, CR and LS. The report keywords (`BURNREPT`, `FUELOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `DWDVLOUT`, `SOILHEAT`, …) do not change the projection in any variant; their tables are in the main text report (`output = :mainout`) and, where FVS has one, in the database. A keyword FFE does not know gives FVS's warning.
 
 ### Fire event & behavior
 
@@ -3810,7 +3810,7 @@ WINDTHR        2010.       0.6       25.
 *Blows down 60 % of eligible dominant stems in 2010 if at least 25 stems/ac qualify.*
 
 #### DEBUG / NODEBUG
-**What it does:** `DEBUG` turns on the DFB model's debug output; `NODEBUG` turns it off. Neither
+**What it does:** `DEBUG` makes the DFB model write its debug text to the main report; `NODEBUG` turns it off. Neither
 affects the projection.
 **Parameters:** *(none)*
 **Example:**
@@ -4256,7 +4256,7 @@ effect.
 *Requests the tussock-moth outbreak date-list report.*
 
 #### DEBUG / DEBUTREE
-**What it does:** `DEBUG` turns on model debug output (and forces the report level to 2);
+**What it does:** `DEBUG` makes the model write its debug text to the main report (and forces the report level to 2);
 `DEBUTREE` adds two lists of the trees of each outbreak to the main report, the foliage biomass of each host and every record after the damage. Neither affects the projection.
 **Parameters:** *(none)*
 *Enables tussock-moth debug (`DEBUG`) or per-tree debug (`DEBUTREE`) output.*
@@ -4513,8 +4513,8 @@ LATITUDE        47.0
 *Sets the forest latitude to 47° for the population-dynamics model.*
 
 #### DEBUG / NODEBUG
-**What it does:** `DEBUG` turns on MPB debug output; `NODEBUG` turns it off. Neither affects the
-projection.
+**What it does:** `DEBUG` makes the MPB model write its debug text to the main report; `NODEBUG` turns it off. Neither
+affects the projection.
 **Parameters:** *(none)*
 *Enables (`DEBUG`) or disables (`NODEBUG`) mountain-pine-beetle debug output.*
 
@@ -5262,7 +5262,7 @@ Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
 | Keyword | Fields and effect |
 |---|---|
 | `DISPERSE` | Starts the model: (1) first year, (2) greatest number of years, default 50. |
-| `BMPARM` | (1) beetle, (2) generations per year, 1 to 5, (3)–(7) host species. |
+| `BMPARM` | (1) beetle: 1 mountain pine, 2 western pine, 3 *Ips*, 4 both pine beetles (FVS reads outside its arrays there; FVSjl runs them as one population), (2) generations per year, 1 to 5, (3)–(7) host species. |
 | `BMHIST` | Trees attacked before the start: (1) unit, (2) beetle. Records: stand id (columns 1-26), size class (31-40), trees per acre (41-50). |
 | `BMDAMAGE` | Attacks found in the inventories count, if the inventory is at most (1) years old, default 2. Without the card they do not. |
 | `ATTRACT` | (1) beetle, (2) smallest DBH that attracts, (3) multiplier for damaged trees, default 1, (4) factor from the distance unit to miles, (5) weight of the attraction, default 1, (6) greatest flight in miles, default 15. |
@@ -5700,8 +5700,8 @@ option 14, cvnohd.f). A unit that no OPEN card names becomes the file `fort.<uni
 *Writes the headerless cover lines.*
 
 #### DEBUG
-**What it does:** Enables COVER debug output (cvin.f option 7). A **no-op** on the FVSjl
-canopy-report path: the debug listing is not written.
+**What it does:** Nothing: FVS prints that COVER no longer processes `DEBUG` (cvin.f option 7). The debug text of the
+COVER routines comes from the base `DEBUG` card.
 ```yaml
 - cover:
     - DEBUG: {}
@@ -5947,4 +5947,4 @@ from `PPE_MoreActivities.txt`. Both programs must be on the search path; they ru
 | `ADDFILE` | (1) unit from which keywords are read next. |
 | `SYSTEM` | Next record: a command that is run (`run_landscape(…; system = false)` only notes it). |
 | `COMMENT` … `END` | Text. |
-| `DEBUG` / `NODEBUG` | (1) unit of the report. The debug text of FVS is not written. |
+| `DEBUG` / `NODEBUG` | (1) unit of the report. Writes the debug text of the landscape routines to the landscape report. |

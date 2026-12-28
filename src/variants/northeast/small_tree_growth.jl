@@ -32,6 +32,8 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
     avh = p.avg_height
     ebau = zeros(Float32, 50); ne_badist!(ebau, s)   # cycle-start BAL basis
+    tr = dbg(s, "REGENT")                             # regent.f DBCHK
+    tr && rg_head(s, s.variant, 0f0, 0f0, fint)
     species_sort!(s)
     trip = stash !== nothing
     nrec = trip ? 3 : 1
@@ -39,6 +41,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
     scale2 = NE_REGENT_YR / fint       # YR/FNT — convert the FNT-yr small-tree DG to the 10-yr basis
     random_on = s.control.dg_stddev_bound >= 1f0   # DGSD (default 2) ⇒ ±10% random
     cur_year = current_cycle_year(s)
+    HD = dbg(s, "HTDBH")
     wyk = regent_wykoff_ctx(s)         # NOHTDREG Wykoff small-tree branch inputs (nothing by default)
     @inbounds for sp in 1:nspecies(s.variant)
         i1 = isct[sp, 1]; i1 == 0 && continue
@@ -57,6 +60,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
             (d >= NE_REGENT_XMAX || t.tpa[i] <= 0f0) && continue
             h = t.height[i]
             # small-tree height increment (HGADJ=1)
+            htg1 = 0f0
             if htmax - h <= 1f0
                 htgr_s = 0.1f0
             else
@@ -66,9 +70,10 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
             end
             # BAL + relative-height modifier (regent.f:232-238; NO ·0.8, unlike large-tree HTGF)
             gmod = ne_balmod(b3_dg[sp], ebau, d)
-            relht = avh > 0f0 ? min(h / avh, 1f0) : 0f0
+            gmod0 = gmod; relht = avh > 0f0 ? min(h / avh, 1f0) : 0f0
             gmod = 1f0 - (1f0 - gmod) * (1f0 - relht)
-            htgr_s = max(htgr_s * gmod, 0.1f0)
+            htgr_m = htgr_s * gmod                   # HTGR before its floor, for the trace
+            htgr_s = max(htgr_m, 0.1f0)
             xwt = d <= NE_REGENT_XMIN ? 0f0 : (d - NE_REGENT_XMIN) / (NE_REGENT_XMAX - NE_REGENT_XMIN)
             # HTG(K) of the record being grown (regent.f label 2 re-runs the blend per triple): a copy's is HTGF's TEMHTG
             # capped against its future slot (htgf_triple_cap!), not the central's capped HTG(I)
@@ -81,6 +86,12 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
             dgkU = trip ? stash.dgU[i] : dgk
             dgkL = trip ? stash.dgL[i] : dgk
             for l in 0:(nrec - 1)
+                k = l == 0 ? i : t.n + 2i - 2 + l
+                if tr
+                    east_rg_site!(s, i, sp, d, h, htmax - h <= 1f0, htg1, fint, scale, scale2, p.basal_area)
+                    east_rg_bal!(s, i, sp, d, h, avh, gmod0, gmod, htgr_m)
+                    rpt(s, _EA_9982, xwt, htgr_s, l == 0 ? lh0 : l == 1 ? lhU : lhL, i, k)
+                end
                 htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # ne/regent.f XWT blend
                 dgk_l = l == 0 ? dgk : (l == 1 ? dgkU : dgkL)
                 ran = 0f0
@@ -91,9 +102,11 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                     end
                 end
                 htg = max(htgr + ran * 0.1f0 * htgr, 0.1f0)
+                tr && rpt(s, _EA_9985, htgr + ran * 0.1f0 * htgr, htg, i, k, false)
                 (h + htg) > sizcap[sp, 4] && (htg = max(sizcap[sp, 4] - h, 0.1f0))
                 # diameter increment: Wykoff HT→DBH inverse (DKK−DK), DDS-scaled, blended
                 hk = h + htg
+                tr && hk > 4.5f0 && east_rg_dk!(s, i, k, sp, d, h, htg, d, 0f0, xrdgro, scale2; dgk = dgk_l, xwt)
                 direct = -1f0                            # DBH(K) assigned directly (HK≤4.5), else −1
                 if hk <= 4.5f0
                     # ne/regent.f:290-293: DG(K)=0.0; DBH(K)=D+0.001*HK — REGENT sets the DBH itself, BEFORE MORTS/TRIPLE (grincr.f
@@ -102,6 +115,7 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                 else
                     bark = bark_ratio(c.bark_a, c.bark_b, sp, d)
                     w = regent_wykoff_dk(wyk, sp, d, h, hk)   # NOHTDREG-calibrated: Wykoff (ne/regent.f Wykoff block + LHTDRG/IABFLG gate)
+                    HD && w === nothing && dbg_htdbh_dk(s, sp, h, hk)
                     dkk = w === nothing ? _htdbh_dbh(sd, sp, hk, Int(p.forest_idx); db_floor = true, isne = true) : w[2]
                     dk  = w === nothing ? (h <= 4.5f0 ? d : _htdbh_dbh(sd, sp, h, Int(p.forest_idx); db_floor = true, isne = true)) : w[1]
                     if dk < 0f0 || dkk < 0f0
@@ -133,8 +147,10 @@ function small_tree_growth!(s::StandState, stash, ::Northeast; fint::Float32 = 1
                     stash.dgL[i] = dg; stash.htgL[i] = htg
                     direct >= 0f0 && (stash.dbhL[i] = direct)
                 end
+                tr && east_rg_end!(s, i, sp, h, dg)
             end
         end
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end

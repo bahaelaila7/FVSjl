@@ -238,7 +238,7 @@ function hvaloc!(P::PpeRun)
         # the trial thinning: the priorities are worked out before SELECTED is set to 0
         mem = _ppe_trial(P, t) do s, ph
             if ph == 1
-                w = ppweig(P, ist); d = s.control.ev_tstv; v(n) = (x = get(d, n, 0f0); isnan(x) ? 0f0 : x)
+                w = ppweig(P, ist; tr = true); d = s.control.ev_tstv; v(n) = (x = get(d, n, 0f0); isnan(x) ? 0f0 : x)
                 for k in 1:nx
                     hs.pri[k] = 0f0
                     t.ihvsta[k] == 0 && continue

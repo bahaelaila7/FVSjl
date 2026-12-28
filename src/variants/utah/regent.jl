@@ -32,7 +32,8 @@ const _UT_RG_REGYR = 10.0f0
 
 function small_tree_growth!(s::StandState, stash, ::Utah; fint::Float32 = 10.0f0)
     p, t, c = s.plot, s.trees, s.calib
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     sd = s.coef.species; slo = sd[:site_lo]; shi = sd[:site_hi]
     ba = p.basal_area; relden = p.relative_density; avh = p.avg_height
     dgsd = s.control.dg_sd
@@ -46,15 +47,17 @@ function small_tree_growth!(s::StandState, stash, ::Utah; fint::Float32 = 10.0f0
     wk4 = clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)
     cur_year = current_cycle_year(s)
     # ut/regent.f:183-223 is SPECIES-MAJOR (DO 30 ISPC … I=IND1(I3)); the per-tree ZZRAN draw must follow it.
+    tr && rpt(s, _RW_9982, avh, relden, xd, pctred); spl = 0
     @inbounds for i in species_major_order(s)
         sp = Int(t.species[i]); d = t.dbh[i]
+        tr && sp > spl && (spl = _rg_sp!(ut_rg_species!, s, spl, sp, false))
         (d >= UT_RG_XMAX[sp] || t.tpa[i] <= 0.0f0) && continue
         h = t.height[i]
         sitear = p.sp_site_index[sp]
         si = sitear; si > shi[sp] && (si = shi[sp]); si <= slo[sp] && (si = slo[sp] + 0.5f0)
         relsi = (si - slo[sp]) / (shi[sp] - slo[sp]); rsimod = 0.5f0 * (1.0f0 + relsi)
         sj = sitear
-        con = fexp(c.htg_cor_small[sp])                # RHCON(=1)·exp(HCOR)
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         # POTHTG + HTGR
         if _ut_rg_conifer(sp)
             pothtg = sj / 5.0f0
@@ -103,6 +106,7 @@ function small_tree_growth!(s::StandState, stash, ::Utah; fint::Float32 = 10.0f0
             lh = l == 0 ? large_htg : (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : large_htg)
             htg = htgk * (1.0f0 - xwt) + xwt * lh; htg < 0.1f0 && (htg = 0.1f0)
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
+            tr && ut_rg_tree!(s, i, l == 0 ? i : n + 2i - 2 + l, sp, d, h, false, false, pctred, con, xrhgro, xrdgro, scale, wk4 === nothing ? 1f0 : wk4[i], zzran, lh, bark, htg)
             # ut/regent.f:383 IF(D.GE.BKPT) GO TO 23 — for BKPT≤D<XMAX the record gets the regent (XWT-blended)
             # HEIGHT growth but KEEPS its large-tree DGDRIV diameter growth.
             below = d < UT_RG_BREAK[sp]
@@ -133,7 +137,9 @@ function small_tree_growth!(s::StandState, stash, ::Utah; fint::Float32 = 10.0f0
                 below && (stash.dgL[i] = dgk; stash.dbhL[i] = dbhk)
             end
         end
+        tr && rw_end!(s, i)
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -241,9 +247,12 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     ab = UT_RG_AB
     pctred = ab[1] + xd * (ab[2] + xd * (ab[3] + xd * (ab[4] + xd * (ab[5] + xd * ab[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr = dbg(s, "REGENT"); spl = 0
+    tr && (rg_head(s, s.variant, 0f0, 0f0); rpt(s, _RW_9982, avht, ccf, xd, pctred))
     order = sort(collect((nstart + 1):n); by = i -> (Int(t.species[i]), i))   # SPESRT order of the new records
     @inbounds for i in order
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
+        tr && sp > spl && (spl = _rg_sp!(ut_rg_species!, s, spl, sp, false))
         pt = Int(t.plot_id[i]); pccf = (1 <= pt <= length(pccfv)) ? pccfv[pt] : 0f0
         cr0 = 0.89722f0 - 0.0000461f0 * pccf                 # ut/regent.f:233-240
         ran = 0f0
@@ -254,12 +263,13 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         t.crown_pct[i] = icr; t.crown_ratio[i] = Float32(icr)
         d >= UT_RG_XMAX[sp] && continue
         xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
-        con = fexp(c.htg_cor_small[sp])                      # RHCON=1
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         sitear = p.sp_site_index[sp]
         si = sitear; si > shi[sp] && (si = shi[sp]); si <= slo[sp] && (si = slo[sp] + 0.5f0)
         rsimod = 0.5f0 * (1f0 + (si - slo[sp]) / (shi[sp] - slo[sp]))
         sj = sitear
         local htg::Float32
+        zzran = 0f0
         if lskiph
             htg = 0f0
         else
@@ -278,7 +288,6 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                 ((11 <= sp <= 17) || sp == 24) && (vigor = 1f0 - ((1f0 - vigor) / 3f0))
                 htgr = pothtg * pctred * vigor * con
             end
-            zzran = 0f0
             if dgsd >= 1f0
                 while true
                     zzran = bachlo(s.rng, 0f0, 1f0)
@@ -293,7 +302,8 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             if h + htg > cap; htg = cap - h; htg < 0.1f0 && (htg = 0.1f0); end
         end
         t.ht_growth[i] = htg
-        d >= UT_RG_BREAK[sp] && continue                     # regent.f:381 GO TO 23
+        tr && ut_rg_tree!(s, i, i, sp, d, h, true, lskiph, pctred, con, xrhgro, 1f0, scale, t.htimlt[i], zzran, 0f0, ut_bratio(sd, sp, d), htg)
+        d >= UT_RG_BREAK[sp] && (tr && rw_end!(s, i); continue)   # regent.f:381 GO TO 23
         hk = h + htg
         diam = UT_RG_DIAM[sp]
         local dbh::Float32, dg::Float32
@@ -333,7 +343,9 @@ function ut_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         end
         dg = dg_bound(nothing, nothing, sp, dbh, dg, s.control.sp_size_cap)   # DGBND
         t.dbh[i] = dbh; t.diam_growth[i] = dg
+        tr && rw_end!(s, i)
     end
+    tr && (_rg_sp!(ut_rg_species!, s, spl, Int(nspecies(s.variant)), false); rpt(s, _RG_9995, dbg_icyc(s)))
     @inbounds for i in (nstart + 1):n                       # esgent.f:51-65
         sp = Int(t.species[i])
         htemp = t.height[i] + t.ht_growth[i]

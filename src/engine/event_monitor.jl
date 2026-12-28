@@ -497,6 +497,8 @@ const _EV_G3 = Set(["ACC", "MORT", "PAI", "DTPA", "DTPA%", "DBA", "DBA%", "DCCF"
 
 # DENSE's stand sums (dense.f:155-297): TPROB, BA, RELDEN, RMSQD, AVH — as jl's .sum rows compute them.
 function _ev_dense(s::StandState; cycle0::Bool = false)
+    x = s.control.ev_x.api_dense
+    x === nothing || return (tprob = x.tprob, ba = x.ba, relden = x.relden, rmsqd = x.rmsqd, avh = x.avh)
     t = s.trees; tprob = 0f0
     @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end
     avh = stand_top_height(s; cratet_ind = cycle0 && _fvs_ind_lifecycle(s.variant))
@@ -676,7 +678,9 @@ end
 
 function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     c = s.control; p = s.plot; g = p.gross_space
-    d = c.ev_tstv; empty!(d); c.ev_tstv_cycle = Int32(fvscyc)
+    d = c.ev_tstv
+    c.ev_x.api === nothing || api_tstv!(c.ev_x.api::ApiCommon, s)                # an API caller still sees the last cycle's values
+    empty!(d); c.ev_tstv_cycle = Int32(fvscyc)
     dn = _ev_dense(s; cycle0 = fvscyc == 1)
     d["YEAR"] = Float32(yr)
     d["AGE"] = Float32(Int(p.stand_age) + (yr - Int(c.cycle_year[1])))       # TSTV1(2) = IAGE+IY(ICYC)−IY(1)
@@ -748,13 +752,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     if :DBHDIST in ex.uses                                                     # ONTCUR/OCVCUR/… = GRADD's (fvs.f:244)
         _ev_cur_dists!(s)
     end
-    if :STRSTAT in ex.uses && c.strclass_on                                    # SSTAGE(1) (grincr.f:251)
-        _ev_ostrst!(s, 1)
-    end
-    if :SSTAGEVAR in ex.uses                                                   # SSTAGE(1): EVSET4 B*, EVUST4 A*
-        @views fill!(ex.sstv[:, 2], NaN32)
-        c.strclass_on && _ev_sstv!(s, 1)
-    end
+    ex.api === nothing ? _ev_sstage!(s, 1) : _api_ev_stale!(s, 1)              # (the API has had SSTAGE run before stop point 1)
     q = c.ev_prev_row                                                          # group 3 (evtstv.f:466-480), ICYC ≥ 2
     if fvscyc >= 2
         occ, oaht = _ev_getorgv(s)
@@ -767,6 +765,17 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
         x = Float32(q.tpa); d["DTPA"] = tg - x; d["DTPA%"] = x > 0f0 ? tg / x * 100f0 : 0f0
         x = Float32(q.ba);  d["DBA"]  = bg - x; d["DBA%"]  = x > 0f0 ? bg / x * 100f0 : 0f0
         x = Float32(q.ccf); d["DCCF"] = rg - x; d["DCCF%"] = x > 0f0 ? rg / x * 100f0 : 0f0
+    end
+    return
+end
+
+# SSTAGE(1) (grincr.f:251): OSTRST, EVSET4 B*, EVUST4 A*; SSTAGE(2) (grincr.f:355)
+function _ev_sstage!(s::StandState, k::Int)
+    ex = s.control.ev_x; on = s.control.strclass_on
+    (on && :STRSTAT in ex.uses) && _ev_ostrst!(s, k)
+    if :SSTAGEVAR in ex.uses
+        k == 1 && @views fill!(ex.sstv[:, 2], NaN32)
+        on && _ev_sstv!(s, k)
     end
     return
 end
@@ -826,8 +835,7 @@ function _ev_load_g2!(s::StandState, rem)
     ex = c.ev_x
     :ACCFSP in ex.uses && (ex.accfsp = _ev_reldsp(s))                          # ACCFSP = RELDSP after CUTS (evtstv.f:528)
     (:DBHDIST in ex.uses && ex.cut) && _ev_res_dist!(s)                        # ONTRES (cuts.f:1845)
-    (:STRSTAT in ex.uses && c.strclass_on) && _ev_ostrst!(s, 2)                # SSTAGE(2) (grincr.f:355)
-    (:SSTAGEVAR in ex.uses && c.strclass_on) && _ev_sstv!(s, 2)
+    ex.api === nothing ? _ev_sstage!(s, 2) : _api_ev_stale!(s, 2)              # (… and before stop point 3)
     return
 end
 
@@ -1105,6 +1113,7 @@ end
 # built when something reads them).
 function _ev_scan_uses!(s::StandState)
     u = s.control.ev_x.uses; empty!(u)
+    s.control.ev_x.api === nothing || push!(u, :SSTAGEVAR, :SPMCDBH)             # fvsEvmonAttr and fvsTreeAttr can ask for them
     for (_, _, ast) in s.control.compute_defs; _ev_collect!(u, ast); end
     for c in s.control.conditionals
         _ev_collect!(u, c.cond)
@@ -1418,7 +1427,7 @@ const _EV_FFE_VARS = ("CROWNIDX", "CRBASEHT", "TORCHIDX", "CRBULKDN")
 _ev_fmatv(s::StandState) = s.fire !== nothing && s.fire.active
 
 # Whether this stand's expressions read anything FMMAIN's EVTSTV pass has to supply.
-_ev_ffe_used(s::StandState) = (u = _ev_scan_uses!(s); any(f -> f in u, _EV_FFE_FUNS) || _ev_ffe_vars_used(s))
+_ev_ffe_used(s::StandState) = s.control.ev_x.api !== nothing || (u = _ev_scan_uses!(s); any(f -> f in u, _EV_FFE_FUNS) || _ev_ffe_vars_used(s))
 function _ev_ffe_vars_used(s::StandState)
     hit = Ref(false)
     f(n) = n isa EvVar ? (n.name in _EV_FFE_VARS && (hit[] = true)) :
@@ -1654,6 +1663,7 @@ function _ev_treebio(s::StandState, istand::Int, ityp::Int, ipart::Int, J::Int,
         end
     end
     ((istand >= 0 || ityp != 0) && ipart == 2) && (r = 0f0)            # fmevmon.f:866
+    dbg_any(s) && tr_sec(() -> _tr_fmevtbm(s, istand, ityp, ipart, J, xld, xhd, xlh, xhh, r), s, :fmmain)
     return r
 end
 
@@ -1722,7 +1732,8 @@ function _ev_tbm_snap(s::StandState, vtrip::Bool)
         xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
         push!(live, (Float32(sp), d, h, pr, _fmsvl2_live_total(s, i, sp, d, h), xv[1], xv[2], xv[3], xv[4], xv[5], xv[6]))
     end
-    return (; sngcrn = crn, live)
+    dt = dbg_any(s) ? _tr_tbm_extra(s, live) : (Float32[], Float32[])    # HTDEAD, PROB
+    return (; sngcrn = crn, live, htdead = dt[1], prob = dt[2])
 end
 
 """
@@ -1736,16 +1747,22 @@ function ev_fmtrem!(s::StandState, recs, acc)
     ex = s.control.ev_x
     :TREEBIO in ex.uses || return
     t = s.trees
-    out = Vector{NTuple{12,Float32}}()
-    for i in recs
+    out = Vector{NTuple{12,Float32}}(); all = Vector{NTuple{12,Float32}}(); de = dbg_any(s)
+    for i in (de ? (1:t.n) : recs)
+        if de && !haskey(acc, i)                                         # FMTREM keeps every record; the text shows them all
+            sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
+            push!(all, (Float32(sp), d, h, 0f0, _fmsvl2_live_total(s, i, sp, d, h), 0f0, xv[1], xv[2], xv[3], xv[4], xv[5], xv[6]))
+            continue
+        end
         wk3, ssng, dsng, _, tkcrwn = acc[i]
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         pst = max(0f0, (wk3 - ssng) - dsng); pcr = tkcrwn
         pcr < 0.00001f0 && (pcr = 0f0); pst < 0.00001f0 && (pst = 0f0)
         xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
         push!(out, (Float32(sp), d, h, pst, _fmsvl2_live_total(s, i, sp, d, h), pcr, xv[1], xv[2], xv[3], xv[4], xv[5], xv[6]))
+        de && push!(all, out[end])
     end
-    ex.trem = (; cyc = Int32(s.control.cycle), recs = out)
+    ex.trem = (; cyc = Int32(s.control.cycle), recs = out, all)
     return
 end
 
@@ -2274,7 +2291,8 @@ function evmon!(s::StandState)
     mr_op_cycle!(s)                                     # OPCSET (grincr.f:73): the report's activity store
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
-    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing) && (mr_op_setsite!(s); return)   # LEVUSE
+    (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing &&
+     s.control.ev_x.api === nothing) && (mr_op_setsite!(s); return)   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)
@@ -2387,7 +2405,8 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
         # place among the schedule's cards (`pos` = cards read before it; earlier PARMS insertions shift it).
         ins = c.acts.parms_ins
         k = min(pos + count(<=(pos), ins) + 1, length(c.schedule) + 1)
-        insert!(c.schedule, k, ScheduledActivity(idt, tag, ntuple(p, 6), p(7)))
+        q = tag == 7 || tag == 9 ? (p(1), p(2), length(vals) == 1 ? 1f0 : 2f0, 0f0, 0f0, 0f0) : ntuple(p, 6)      # THINPRSC: NPS counts (_thinprsc!)
+        insert!(c.schedule, k, ScheduledActivity(idt, tag, q, p(7)))
         push!(ins, pos)
     elseif tag isa Tuple && tag[1] === :clim              # a Climate-FVS activity
         s.climate === nothing || push!(s.climate.acts, FFEAct(tag[2], idt, Int32(seq), Int32(-1), vals))
@@ -2429,9 +2448,9 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
     elseif tag === :prmfrost                              # grincr.f:209 OPGET(…,1,…,PRM)
         push!(c.acts.permafrost, ScheduledActivity(idt, Int32(445), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0)))
     elseif tag === :resage                                # resage.f IAGE = IFIX(PRMS(1)) − IDT + IY(1)
-        push!(c.acts.resage, ScheduledActivity(idt, Int32(443), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
+        push!(c.acts.resage, ScheduledActivity(idt, Int32(443), (p(1), Float32(seq), 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
     elseif tag === :ccadj                                 # sstage.f UPDATECCCOEF OPGET(…,1,…,NP,PRM)
-        push!(c.acts.ccadj, ScheduledActivity(idt, Int32(444), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
+        push!(c.acts.ccadj, ScheduledActivity(idt, Int32(444), (p(1), Float32(seq), 0f0, 0f0, 0f0, 0f0), length(vals) == 1 ? 1f0 : 0f0))      # OPGET(…,1,…): NP < 0 when there are more
     else                                                  # MULTS: PRM(1) species, PRM(2) value
         push!(c.multipliers, GrowthMultiplier(tag, idt, unsafe_trunc(Int32, p(1)), p(2)))
     end

@@ -125,6 +125,7 @@ so `t.dbh`/`t.height` are read-in and `t.ht_growth` is the increment — read di
 """
 function em_regent_aspen_calib!(s::StandState)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     n = t.n; n == 0 && return s
     dens = s.density
     slo = s.coef.species[:site_lo]; shi = s.coef.species[:site_hi]
@@ -181,6 +182,7 @@ function em_regent_aspen_calib!(s::StandState)
         end
     end
     pctred = _em_rg_pctred(avh, relden)
+    tr && rpt(s, _RW_9989, avh, relden, min(avh * (relden / 100f0), 300f0), pctred)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
     species_sort!(s)
     @inbounds for sp in 1:MAXSP
@@ -193,6 +195,7 @@ function em_regent_aspen_calib!(s::StandState)
         relsi = (shi[sp] > slo[sp]) ? (si - slo[sp]) / (shi[sp] - slo[sp]) : 0f0
         rsimod = 0.5f0 * (1f0 + relsi)
         snp = 0f0; snx = 0f0; sny = 0f0; nrec = 0
+        xq = relsi * 100f0                                 # X, which VIGOR's X=CR/100 replaces
         for k in Int(isct[sp, 1]):Int(isct[sp, 2])
             i = Int(ind1[k])
             t.tpa[i] <= 0f0 && continue
@@ -245,6 +248,7 @@ function em_regent_aspen_calib!(s::StandState)
                     vigor = 150f0 * fpow(x, 3f0) * fexp(-6f0 * x) + 0.3f0; vigor > 1f0 && (vigor = 1f0)   # em/regent.f:1290 (150.0*(X**3.0)*EXP(-6.0*X))+0.3
                     sp == 6 && (vigor = 1f0 - (1f0 - vigor) / 3f0)
                     if sp == 12 || sp == 17
+                        tr && rpt(s, _RG_9988, si, relsi, xq, sp, jj, 0f0)
                         ag1 = fpow(h * 12f0 * 2.54f0 / 26.9825f0, 0.8509f0)                # em/regent.f:1302 REAL**REAL = powf
                         h2 = (26.9825f0 * fpow(ag1 + 10f0, 1.1752f0)) / (2.54f0 * 12f0)   # :1304
                         edh = (h2 - h) * rsimod * rhcon[sp] * 0.75f0
@@ -252,15 +256,19 @@ function em_regent_aspen_calib!(s::StandState)
                         pothtg = crvar ? si / (15f0 - 4f0 * relsi) :
                                  (sp == 15 || sp == 16) ? (si / 10f0) * (si * 1.5f0 - h) / (si * 1.5f0) :
                                  sp == 6 ? ((si / 5f0) * (si * 1.5f0 - h) / (si * 1.5f0)) * 0.83f0 : 0f0
+                        tr && rpt(s, _RG_9988, si, relsi, xq, sp, jj, pothtg)
                         edh = pothtg * pctred * vigor * rhcon[sp]
                     end
                     edh *= 0.5f0
+                    tr && rpt(s, _RW_9990, x, vigor, edh); xq = x
                 end
             end
             edh_t = emvar ? (hk - h) * rhcon[sp] : nivar ? (hk - h) : ttvar ? (hk - h) * rhcon[sp] : edh
             pr = t.tpa[i]
             snp += pr; snx += edh_t * pr; sny += htg * scale3 * pr; nrec += 1
+            tr && rpt(s, _RG_9001, _nplt(s), i, sp, h, t.dbh[i], Int(t.crown_pct[i]), pctv[i], temccf, rhcon[sp], edh_t, htg * scale3)
         end
+        tr && rpt(s, _RG_9010, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nrec) && continue   # NCALHT (regent.f:1352)
         snx /= snp; sny /= snp
         cornew = snx != 0f0 ? sny / snx : 1f0
@@ -347,7 +355,8 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                             relden_now::Float32 = -1f0, ba_now::Float32 = -1f0,
                             pccf_now::Vector{Float32} = Float32[])
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && em_rg_head!(s, fint, lestb, itrnin)
+    n == 0 && return s
     rhcon = em_regcons!(s)                            # regent.f:1480 RHCON (NI constant for LL; 1.0/RCOR2 otherwise)
     # BA/RELDEN/PCCF = the /PLOT/ + /PDEN/ values of the last DENSE; for REGENT(LESTB) that is gradd.f:192's (pre-ESNUTR,
     # passed as *_now), not jl's post-booking recompute. Default (<0 / empty) ⇒ the current state.
@@ -390,6 +399,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
         end
     else
         @inbounds for j in 1:nper; banext[j] = ba; rdnext[j] = relden; end
+        tr && rptl(s, "NPER,BA,RELDEN= ", nper, ba, relden)
     end
     if !lestb && nper > 1
         @inbounds for i in 1:n
@@ -407,6 +417,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
             end
         end
     end
+    tr && rptl(s, "IN REGENT, NPER,RDNEXT,BANEXT= ", nper, rdnext[1:10]..., banext[1:10]...)
     wk3 = Float32[t.height[i] for i in 1:n]           # regent.f:301-302 WK3=HT, WK5=DBH
     wk5 = Float32[t.dbh[i] for i in 1:n]
     if lestb                                          # regent.f:287-299 DO 13: crown for each new record, STORAGE order
@@ -422,6 +433,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
             crn > 0.90f0 && (crn = 0.90f0); crn < 0.20f0 && (crn = 0.20f0)
             icn = trunc(Int32, (crn * 100f0) + 0.5f0)
             t.crown_pct[i] = icn                 # ICR only: PCT stays estab.f:1252's 0 (NIVAR BAL = full BAJ)
+            tr && rptl(s, "DUB CROWN ESTAB TREES I,PCCF,RAN,CR,I    CR= ", i, pcc, ran, crn, Int(icn))
         end
     end
     ah = lestb ? temaht : avh; r = lestb ? temccf : relden   # regent.f:311-317
@@ -429,6 +441,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
     x = ah * (r / 100.0f0); x > 300.0f0 && (x = 300.0f0)             # regent.f:324 X=AH*(R/100.)
     pctred = 1.11436f0 + x*(-0.011493f0 + x*(0.43012f-4 + x*(-0.72221f-7 + x*(0.5607f-10 - x*0.1641f-13))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && (rpt(s, _RW_9982, ah, r, x, pctred); rpt(s, _RG_8995, r, ah, delmax))
     # species-major ISCT/IND1 order (DO ISPC / DO I3=I1,I2 / I=IND1(I3)) — every REGENT loop walks it
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
     order = Int[]
@@ -440,7 +453,8 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
         end
     end
     pccf_of(i) = (pt = Int(t.plot_id[i]); (1 <= pt <= length(pccfv)) ? pccfv[pt] : 0f0)
-    bark_c = NaN32                                    # Fortran BARK — carried between trees (see the CR/UT DGK)
+    ax9 = 0f0; bx9 = 0f0                              # AX, BX for the trace: juniper prints the values of the tree before it
+    bark_c = 0f0                                      # Fortran BARK — carried between trees (see the CR/UT DGK)
     h1_c = 0f0                                        # Fortran H1 — carried into the assembly loop's NIVAR RELH
     dadj_c = 0f0
     # ---- subcycle loop (regent.f:337-679) ----
@@ -451,8 +465,10 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
         surv = fpowi(0.985f0, ky)
         ppccf = relden > 0.0f0 ? 1.0f0 + (rdj - relden) / relden : 0.0f0
         kfrac = Float32(kper[j]) / regyr
+        tsp = 0                                                # the species whose heading the trace has written
         for i in order
             sp = Int(t.species[i]); kind = _em_rg_kind(sp)
+            tr && tsp != sp && (tsp = sp; rptl(s, "NIVAR,TTVAR,UTVAR,CRVAR,LSKIPH= ", _rg_kinds(kind)..., lskiph))
             (kind == 4 || kind == 5) && j > 1 && continue      # regent.f:382 CR/UT: one pass only
             (kind == 1 || kind == 3 || kind == 4) && lskiph && continue   # regent.f:378
             xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
@@ -460,11 +476,13 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
             hcor = c.htg_cor_small[sp]
             con = kind == 2 ? rhcon[sp] + hcor : rhcon[sp] * fexp(hcor)   # regent.f:386-390
             d = t.dbh[i]; h = t.height[i]
+            tr && rptl(s, "ISPC,I,D,XMX,LESTB,ITRNIN= ", sp, i, d, EM_RG_XMAX[sp], lestb, itrnin)
             d >= EM_RG_XMAX[sp] && continue
             lestb && i < itrnin && continue
             pr = t.tpa[i]
             h1 = wk3[i]; d1 = wk5[i]; h1_c = h1
-            bal = baj * (100.0f0 - t.crown_ratio[i]) * 0.0001f0
+            pct = lestb ? 0f0 : t.crown_ratio[i]                 # estab.f:1252 PCT=0; no DENSE before ESGENT
+            bal = baj * (100.0f0 - pct) * 0.0001f0
             c1 = em_tree_ccf(sp, d) * pr                        # regent.f:445 CCFCAL(ISPC,D,H1,…)
             b1 = _EM_RG_BACON * d * d
             bark_c = em_bratio(sp, d)       # regent.f:447 BARK=BRATIO(ISPC,D,H)
@@ -480,6 +498,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                 elseif sp == 6
                     pothtg = (si / 10.0f0) * (si * 1.5f0 - h1) / (si * 1.5f0)
                 end
+                tr && rptl(s, "I,SI,H1,RELSI,POTHTG= ", i, si, h1, relsi, pothtg)
             end
             pccf = pccf_of(i)
             tpccf = pccf * ppccf; tpccf > 300.0f0 && (tpccf = 300.0f0); tpccf < 25.0f0 && (tpccf = 25.0f0)
@@ -490,6 +509,8 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                 relh > 1.0f0 && (relh = 1.0f0); relh < 0.0f0 && (relh = 0.0f0)
                 dadj_c = delmax * relh * relh - 2.0f0 * delmax * relh + 0.65f0
                 htgrl = con + _EM_RG_BH * flog(h1) + _EM_RG_BCCF * rdj + _EM_RG_BBAL * bal
+                tr && (ax9 = _EM_RG_AX; bx9 = _EM_RG_BX;
+                       rptl(s, "NI SECTION, I,AH,H1,RELH,DELMAX,DADJ,    CON,BH,BCCF,RDJ,BAL,HTGRL= ", i, ah, h1, relh, delmax, dadj_c, con, _EM_RG_BH, _EM_RG_BCCF, rdj, bal, htgrl))
                 h2 = h1 + fexp(htgrl) * kfrac * xrhgro
             elseif kind == 3                                     # TTVAR (regent.f:476-508): persistent ZRAND
                 if t.zrand[i] == -999f0
@@ -506,6 +527,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                     htg1 = beta1 + beta2 * cr
                     stddev = htg1 * (1.08720f0 - 0.00230f0 * cr)
                     htgrl = htg1 + t.zrand[i] * stddev
+                    tr && rptl(s, "TT SECTION, I,D,TPCCF,BETA1,BETA2,CR,    HTG1,STDDEV,ZRAND,HTGRL= ", i, d, tpccf, beta1, beta2, cr, htg1, stddev, t.zrand[i], htgrl)
                     htgrl <= 0.1f0 && (htgrl = 0.1f0; t.zrand[i] = -999f0)
                 end
                 h2 = h1 + htgrl * kfrac * xrhgro * con
@@ -523,8 +545,10 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                 else
                     htgrl = pothtg * pctred * vigor * con
                 end
+                tr && rptl(s, "CR/UT SECTION, I,POTHTG,PCTRED,", "VIGOR,CON,X,HTGRL= ", i, pothtg, pctred, vigor, con, xv, htgrl)
                 h2 = h1 + htgrl * fint / 10.0f0
             else                                                 # EMVAR (regent.f:544-545 → em/smhtgf.f)
+                tr && rptl(s, "EM SECTION CALLING SMHTGF,I,ISPC,CR,", "TPCCF= ", i, sp, cr, tpccf)
                 if t.zrand[i] == -999f0
                     while true
                         z = bachlo(s.rng, 0.0f0, 1.0f0); (z < -2.0f0 || z > 2.0f0) && continue
@@ -543,16 +567,21 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                     htgrr <= 0.1f0 && (htgrr = 0.1f0; t.zrand[i] = -999f0)
                 end
                 h2 = h1 + htgrr * kfrac * xrhgro * con
+                tr && rptl(s, "AFTER SMHTGF H1,HTGRR,H2,KPER,REGYR,", "XRHGRO,CON= ", h1, htgrr, h2, kper[j], regyr, xrhgro, con)
             end
             wk3[i] = h2
+            l1 = (j, kper[j], sp, i, h1, h2, _EM_RG_BCCF, rdj, _EM_RG_BBAL, bal, baj, pct)      # 8999
+            tr && rptl(s, "I,H1,H2,KPER,REGYR,", "XRHGRO,CON= ", i, h1, h2, kper[j], regyr, xrhgro, con)
             # subcycle diameter + density feedback (regent.f:571-660)
             d2 = d
             if kind == 2
-                (j >= nper || d >= 3.0f0 || h2 <= 4.5f0) && continue          # GO TO 14 (no WK5, no density)
+                (j >= nper || d >= 3.0f0 || h2 <= 4.5f0) && (tr && rpt(s, _IE_8999, l1...); continue)          # GO TO 14 (no WK5, no density)
                 d1v = EM_RG_DIAM[sp] + dadj_c
                 h1 > 4.5f0 && (d1v = _EM_RG_AX * fpow(h1 - 4.5f0, _EM_RG_BX) + dadj_c)
                 d2v = _EM_RG_AX * fpow(h2 - 4.5f0, _EM_RG_BX) + dadj_c
-                dgj = (d2v - d1v) * xrdgro; dgj < 0.0f0 && (dgj = 0.0f0)
+                dgj = (d2v - d1v) * xrdgro
+                tr && rptl(s, "NI SECTION, I,ISPC,AX,BX,DADJ,H1,D1,", "H2,D2,DGJ= ", i, sp, _EM_RG_AX, _EM_RG_BX, dadj_c, h1, d1v, h2, d2v, dgj)
+                dgj < 0.0f0 && (dgj = 0.0f0)
                 d2 = d + dgj
             elseif kind == 3
                 hless4 = h2 - 4.5f0
@@ -560,19 +589,24 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                 d2 = (dless3 + 0.3f0) * xrdgro
                 d2 < EM_RG_DIAM[sp] && (d2 = EM_RG_DIAM[sp])
                 wk5[i] = d2
-                (j >= nper || d >= 3.0f0 || h2 <= 4.5f0) && continue
+                tr && rptl(s, "TT SECTION, I,ISPC,CR,PCCF,H2,D2,", "XRDGRO= ", i, sp, cr, pccf, h2, d2, xrdgro)
+                (j >= nper || d >= 3.0f0 || h2 <= 4.5f0) && (tr && rpt(s, _IE_8999, l1...); continue)
             elseif kind == 4
                 d >= 1.0f0 && continue                                          # GO TO 15
                 h2 <= 4.5f0 && (d2 = d + 0.0001f0 * h2)
+                tr && rptl(s, "CR SECTION, I,D,D2,H2= ", i, d, d2, h2)
             elseif kind == 5
                 ((sp == 12 || sp == 17) && d >= 3.0f0) && continue
                 h2 <= 4.5f0 && (d2 = d + 0.001f0 * h2)
+                tr && rptl(s, "I,D,D2,H2,SITEAR= ", i, d, d2, h2, p.sp_site_index[sp])
             else
                 d2 = _em_smdgf(sp, h2, cr, pccf) * xrdgro                       # SMDGF on RAW PCCF, EVERY height
+                tr && (rptl(s, "CALLING SMDGF I,ISPC,H2,CR,PCCF= ", i, sp, h2, cr, pccf); rptl(s, "AFTER SMDGF D2,XRDGRO,DIAM= ", d2, xrdgro, EM_RG_DIAM[sp]))
                 d2 < EM_RG_DIAM[sp] && (d2 = EM_RG_DIAM[sp])
+                tr && rptl(s, "I,ISPC,CR,TPCCF,H2,D2= ", i, sp, cr, tpccf, h2, d2)
             end
             wk5[i] = d2
-            (kind == 3 && h2 < 4.5f0) && continue
+            (kind == 3 && h2 < 4.5f0) && (tr && rg_upd!(s, i, d2, banext[j+1], rdnext[j+1], l1); continue)
             if kind == 1
                 if j < nper && d < 3.0f0 && h2 > 4.5f0
                     c1e = em_tree_ccf(sp, d1) * pr; c2 = em_tree_ccf(sp, d2) * pr
@@ -584,11 +618,14 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                 rdnext[j+1] += Float32(ky) * (c2 - c1) / 10.0f0 * surv
                 banext[j+1] += (_EM_RG_BACON * d2 * d2 - b1) * pr * surv
             end
+            tr && rg_upd!(s, i, d2, banext[j+1], rdnext[j+1], l1)
         end
+        tr && rptl(s, "AFTER 16 NIVAR,TTVAR,UTVAR,CRVAR,EMVAR= ", _rg_kinds(_em_rg_kind(tsp))..., _em_rg_kind(tsp) == 1)
     end
     # ---- assembly (regent.f DO 30 ISPC / DO 25 I3, :686-1050) ----
     rmai_v = _em_rmai(s)
     ltrip = !lestb && stash !== nothing                # regent.f:1041 no tripling from ESTAB
+    tsp = 0
     @inbounds for i in order
         sp = Int(t.species[i]); kind = _em_rg_kind(sp)
         xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
@@ -596,6 +633,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
         xmx = EM_RG_XMAX[sp]; xmn = EM_RG_XMIN[sp]; diam = EM_RG_DIAM[sp]
         dgmx = kind == 1 ? fint * 0.2f0 : kind == 3 ? fint * EM_RG_DGMAX[sp] :
                kind == 4 ? EM_RG_DGMAX[sp] * fint / 10.0f0 : EM_RG_DGMAX[sp]
+        tr && tsp != sp && (tsp = sp; rptl(s, "ENTERING 25 LOOP, NIVAR,TTVAR,", "UTVAR,CRVAR,EMVAR,XMX,XMN,DGMX,LSKIPH= ", _rg_kinds(kind)..., kind == 1, xmx, xmn, dgmx, lskiph))
         d = t.dbh[i]; cr = Float32(t.crown_pct[i])
         d >= xmx && continue
         lestb && i < itrnin && continue
@@ -627,11 +665,13 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
         dg_in = (t.diam_growth[i], ltrip ? stash.dgU[i] : 0f0, ltrip ? stash.dgL[i] : 0f0)
         nrec = (ltrip && kind in (2, 4, 5)) ? 3 : 1
         for l in 0:(nrec - 1)
+            kk = l == 0 ? i : n + 2i - 2 + l                           # K
             dbhk = dbh0; dgk_out = dg_in[l+1]; dbh_set = false
             if lskiph && kind == 2                                   # regent.f:771-773 HTG(K)=0, GO TO 20
                 htgr = 0f0
             elseif kind == 1
                 hk = wk3[i]; dk = wk5[i]; htgr = hk - h
+                tr && rptl(s, "K,HK,DK,HTGR= ", kk, hk, dk, htgr)
             elseif kind == 2
                 zz = 0.0f0
                 while true
@@ -640,6 +680,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                     break
                 end
                 htgr = htgr1 * fexp(zz * _EM_RG_HSIGMA)
+                tr && rptl(s, "NI SECTION K,ZZRAN,HSIGMA,HTGR1,", "HTGR= ", kk, zz, _EM_RG_HSIGMA, htgr1, htgr)
             elseif kind == 4 || kind == 5
                 zz = 0.0f0
                 while true
@@ -649,9 +690,11 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                 end
                 kind == 5 && (htgr = (htgr + zz * 0.1f0) * xrhgro)
                 kind == 4 && (htgr = (htgr + zz * 0.2f0) * xrhgro)
-                htgr < 0.1f0 && (htgr = 0.1f0)
+                tr && rptl(s, "CR/UT SECTION K,ZZRAN,XRHGRO,", "SCALE,HTGR= ", kk, zz, xrhgro, scale, htgr)
+                htgr < 0.1f0 && (htgr = 0.1f0; tr && rptl(s, "CR/UT RESETTING HTGR ", "TO 0.1 FOOT"))
             end
             xwt = (d <= xmn || lestb) ? 0.0f0 : (d - xmn) / (xmx - xmn)   # regent.f:833-835 XWT=0 from ESTAB
+            (tr && !(lskiph && kind == 2)) && rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", kk, htgr, large[l+1], xwt)
             htgk = htgr * (1.0f0 - xwt) + xwt * large[l+1]
             (kind == 4 && htgk < 0.1f0) && (htgk = 0.1f0)
             cap = s.control.sp_size_cap[sp, 4]
@@ -668,6 +711,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                     dadj_c = delmax * relh * relh - 2.0f0 * delmax * relh + 0.65f0
                     d1v = diam + dadj_c
                     h > 4.5f0 && (d1v = _EM_RG_AX * fpow(h - 4.5f0, _EM_RG_BX) + dadj_c)
+                    tr && (ax9 = _EM_RG_AX; bx9 = _EM_RG_BX; rptl(s, "K,ISPC,AX,BX,DADJ,H,D1= ", kk, sp, ax9, bx9, dadj_c, h, d1v))
                 end
                 hkk = hk; hk = h + htgk; kind == 1 && (hk = hkk)
                 if kind != 3 && hk < 4.5f0
@@ -679,17 +723,20 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                     bark_c = em_bratio(sp, d)
                     dg = (dk - dkk) * bark_c
                     dds = dg * (2.0f0 * bark_c * d + dg) * scale
+                    tr && rptl(s, "K,D,DKK,DK,BARK,DDS,DG(K)= ", kk, d, dkk, dk, bark_c, dds, dg)
                     dg = sqrt(max(fpow(d * bark_c, 2.0f0) + dds, 0f0)) - bark_c * d
                     if lestb                                                # regent.f:895-898
                         dbhk = dk; dbh_set = true
                         dg > dgmx && (dg = dgmx)
                     end
+                    tr && rptl(s, "K,DBH,DG,DIAM= ", kk, dbhk, dg, diam)
                     ((dbhk + dg) < diam && hk >= 4.5f0) && (dg = diam - dbhk)
                     dgk_out = dg
                 else
                     dkk = 0f0; dgt = 0f0
                     if kind == 2
                         dk = _EM_RG_AX * fpow(hk - 4.5f0, _EM_RG_BX) + dadj_c
+                        tr && rptl(s, "K,ISPC,AX,BX,DADJ,HK,DK= ", kk, sp, _EM_RG_AX, _EM_RG_BX, dadj_c, hk, dk)
                         dk < diam && (dk = diam)
                         dk = dk + hk * 0.001f0
                     elseif kind == 4 || kind == 5
@@ -703,7 +750,9 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                             ax = c.ht_dbh_iabflg[sp] == 1 ? EM_RG_HT1[sp] : c.ht_dbh_aa[sp]
                             dk = (bx / (flog(hk - 4.5f0) - ax)) - 1.0f0; dk < 0.1f0 && (dk = 0.1f0)
                             dkk = h <= 4.5f0 ? d : (bx / (flog(h - 4.5f0) - ax)) - 1.0f0
+                            ax9 = ax; bx9 = bx
                         end
+                        tr && rpt(s, _RG_9986, ax9, bx9, sp, hk, bark_c, xrdgro, dk, dkk)
                     else                                                    # TTVAR
                         if hk >= 4.5f0
                             hless4 = h - 4.5f0
@@ -712,6 +761,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                             bark_c = em_bratio(sp, d)
                             dgt = (dk - dkk) * bark_c
                             dds = dgt * (2.0f0 * bark_c * d + dgt)
+                            tr && rptl(s, "K,D,DKK,DK,BARK,DDS,DG(K)= ", kk, d, dkk, dk, bark_c, dds, dgt)
                             dgt = sqrt(max(fpow(d * bark_c, 2.0f0) + dds, 0f0)) - bark_c * d
                         else
                             dgt = 0.0f0
@@ -763,12 +813,14 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
                     if dnew >= 3.0f0
                         if icrk == 0
                             crd = em_dubscr(s.rng, sp, dnew, hk, ba, pccf, avh, rmai_v, dgsd)
-                            icrk = trunc(Int, crd * 100.0f0 + 0.5f0)
+                            icrk = trunc(Int, crd * 100.0f0 + 0.5f0); cr = crd   # CR stays for the copies' lines
                         end
+                        tr && rptl(s, "AFTER DUBSCR K,ISPC,DNEW,HK,BA,CR,", "ICR= ", kk, sp, dnew, hk, ba, cr, icrk)
                         l == 0 && (t.crown_pct[i] = icrk)
                     end
                 end
             end
+            tr && rpt(s, _RG_9000, i, kk, sp, h, htgk, hk, dbhk, dgk_out)
             # store record K (central l=0 → the tree; copies → the TRIPLE stash)
             if l == 0
                 t.ht_growth[i] = htgk
@@ -813,7 +865,7 @@ function em_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                     relden_pre::Float32 = -1f0, ba_pre::Float32 = -1f0, pccf_pre::Vector{Float32} = Float32[])
     t = s.trees
     nstart >= t.n && return s
-    species_sort!(s)                                   # esgent.f:47 CALL SPESRT
+    spesrt_reorder!(t); species_sort!(s)               # esgent.f CALL SPESRT
     # REGENT(LESTB) reads the gradd.f:192 (pre-ESNUTR) DENSE: RELDEN/BA/PCCF passed in by grow_cycle! (see simulate.jl)
     small_tree_growth!(s, nothing, s.variant; fint = fint, lestb = true, itrnin = nstart + 1,
                        atba = atba, atccf = atccf, atavh = atavh,
