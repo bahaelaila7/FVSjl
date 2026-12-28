@@ -101,7 +101,7 @@ garbage there (measured: the small integer ICYC, a denormal that stops the trapp
 function _ak_regent_slot(s::StandState, sp::Int, h::Float32, d::Float32, bark::Float32, htgr0::Float32,
                          lthg::Float32, dglt::Float32, dbhk::Float32, con::Float32, scale1::Float32,
                          scale2::Float32, lestb::Bool, lskiph::Bool, xrhgro::Float32, xrdgro::Float32,
-                         dgsmr::Base.RefValue{Float32} = Ref(0f0))
+                         dgsmr::Base.RefValue{Float32} = Ref(0f0), k::Int = 0, i::Int = 0)   # k > 0: DEBUG lines of slot K of record I
     local htg::Float32
     if lskiph
         htg = 0f0
@@ -114,10 +114,12 @@ function _ak_regent_slot(s::StandState, sp::Int, h::Float32, d::Float32, bark::F
             end
         end
         htgr = (htgr0 + zzran * 0.1f0) * xrhgro * scale1 * con
+        k > 0 && ak_rg_htg!(s, i, sp, h, htgr0, zzran, xrhgro, scale1, htgr)
         xmn = AK_RG_XMIN[sp]
         xwt = (d <= xmn || lestb) ? 0f0 : (d - xmn) / (AK_RG_XMAX[sp] - xmn)
         lestb || (htgr = (htgr + lthg) / 2.0f0)
         htg = htgr * (1.0f0 - xwt) + xwt * lthg
+        k > 0 && rpt(s, _AK_9985, lestb, sp, d, xwt, htgr, lthg, htg, i, k)
         htg < 0.1f0 && (htg = 0.1f0)
         cap = s.control.sp_size_cap[sp, 4]
         if (h + htg) > cap
@@ -128,6 +130,7 @@ function _ak_regent_slot(s::StandState, sp::Int, h::Float32, d::Float32, bark::F
     xmn = AK_RG_XMIN[sp]
     xdwt = (d <= xmn || lestb) ? 0f0 : (d - xmn) / (AK_RG_DGMAX[sp] - xmn)
     hk = h + htg
+    k > 0 && rptl(s, "ISPC,H,HTG,HK,D= ", sp, h, htg, hk, d)
     local dg::Float32
     dbh_set = NaN32
     if hk <= 4.5f0
@@ -139,11 +142,16 @@ function _ak_regent_slot(s::StandState, sp::Int, h::Float32, d::Float32, bark::F
         if !s.control.ht_drag_sp[sp] || s.calib.ht_dbh_iabflg[sp] == 1
             dk = ak_regent_dinv(sp, hk)
             dkk = h <= 4.5f0 ? d : ak_regent_dinv(sp, h)
+            if k > 0
+                rptl(s, "INVENTORY EQN DUB", " K=", k, " ISPC=", sp, " H=", h, " HK=", hk, " DKK= ", dkk, " DK=", dk)
+                rptl(s, "ISPC,LHTDRG,IABFLG= ", sp, s.control.ht_drag_sp[sp], Int(s.calib.ht_dbh_iabflg[sp]))
+            end
         else
             bx = AK_HT2[sp]
             ax = s.calib.ht_dbh_iabflg[sp] == 1 ? AK_HT1[sp] : s.calib.ht_dbh_aa[sp]
             dk = bx / (flog(hk - 4.5f0) - ax) - 1.0f0
             dkk = h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1.0f0
+            k > 0 && rptl(s, "WYKOFF EQN DUB", " K=", k, " ISPC=", sp, " H=", h, " HK=", hk, " DKK= ", dkk, " DK=", dk)
         end
         if lestb
             dbh_set = dk < 0.1f0 ? 0.1f0 : dk
@@ -165,6 +173,8 @@ function _ak_regent_slot(s::StandState, sp::Int, h::Float32, d::Float32, bark::F
             dgsm = sqrt(fpow(d * bark, 2f0) + dds) - bark * d
             dgsmr[] = dgsm
             dg = dgsm * (1.0f0 - xdwt) + xdwt * dgk
+            k > 0 && rptl(s, " K=", k, " ISPC=", sp, " D=", d, " BARK=", bark, " DWT=", xdwt, " DGSM=", dgsm, " DGLT=", dgk, " DG(K)=", dg,
+                          " SCALE2=", scale2, " YR=", htg_period(s.variant), " FNT=", htg_period(s.variant) / scale2)
         end
         (dbhk + dg) < AK_RG_DIAM[sp] && (dg = AK_RG_DIAM[sp] - dbhk)
     end
@@ -180,9 +190,11 @@ end
 "ak/regent.f REGENT(.FALSE.,1) — the cycling small-tree growth (grincr.f:449, after DGDRIV/HTGF)."
 function small_tree_growth!(s::StandState, stash, ::SoutheastAlaska; fint::Float32 = 10.0f0)
     p, t = s.plot, s.trees
-    t.n == 0 && return s
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    t.n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     scale1 = fint / AK_RG_REGYR                        # SCALE1 = FNT/REGYR
     scale2 = htg_period(s.variant) / fint               # SCALE2 = YR/FNT (YR = 10, ak/blkdat.f)
+    tr && rptl(s, "SCALE DEBUG", " FNT=", fint, "REGYR ", AK_RG_REGYR, "SCALE1 ", scale1, "SCALE2 ", scale2)
     trip = stash !== nothing && !isempty(stash.dgU)
     yr_now = current_cycle_year(s)
     dgsmr = Ref(0f0)
@@ -205,7 +217,7 @@ function small_tree_growth!(s::StandState, stash, ::SoutheastAlaska; fint::Float
                    (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : lthg0)
             dglt = l == 0 ? t.diam_growth[i] : (l == 1 ? stash.dgU[i] : stash.dgL[i])
             htg, dbhs, dg, dgset = _ak_regent_slot(s, sp, h, d, bark, htgr0, lthg, dglt, d, con, scale1, scale2,
-                                                   false, false, xrhgro, xrdgro, dgsmr)
+                                                   false, false, xrhgro, xrdgro, dgsmr, !tr ? 0 : l == 0 ? i : t.n + 2i - 2 + l, i)
             if l == 0
                 t.ht_growth[i] = htg
                 if dgset
@@ -224,7 +236,9 @@ function small_tree_growth!(s::StandState, stash, ::SoutheastAlaska; fint::Float
                 stash.is_small[i] = true
             end
         end
+        tr && rw_end!(s, i)
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -247,6 +261,8 @@ function ak_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, pccf_pre
     yr_now = current_cycle_year(s)
     spesrt_reorder!(t)                                   # esgent.f:52 SPESRT
     newidx = filter(>(nstart), species_major_order(s))
+    tr = dbg(s, "REGENT")
+    tr && (rg_head(s, s.variant, 0f0, 0f0); rptl(s, "SCALE DEBUG", " FNT=", fnt, "REGYR ", AK_RG_REGYR, "SCALE1 ", scale1, "SCALE2 ", scale2))
     @inbounds for i in newidx
         sp = Int(t.species[i]); d = t.dbh[i]
         d >= AK_RG_XMAX[sp] && continue
@@ -271,11 +287,12 @@ function ak_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, pccf_pre
         con = _ak_rg_con(s, sp)
         htgr0 = lskiph ? 0f0 : ak_regent_htgr(sp, xsite, h)
         htg, dbhs, dg, dgset = _ak_regent_slot(s, sp, h, d, bark, htgr0, 0f0, t.diam_growth[i], d, con, scale1,
-                                               scale2, true, lskiph, xrhgro, xrdgro)
+                                               scale2, true, lskiph, xrhgro, xrdgro, Ref(0f0), tr ? i : 0, i)
         if dgset
             isnan(dbhs) || (t.dbh[i] = dbhs)
             t.diam_growth[i] = dg
         end
+        t.ht_growth[i] = htg; tr && rw_end!(s, i)
         # esgent.f:59-74
         wk4 = t.htimlt[i]
         htemp = h + htg
@@ -295,6 +312,7 @@ function ak_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, pccf_pre
             sumpx[sp] += t.tpa[i] * hn; sumpi[sp] += t.tpa[i]
         end
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -306,6 +324,7 @@ trapped to [0.0821,12.1825] (else 1). HCOR_init = ln(CORNEW); dgdriv attenuates 
 """
 function ak_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector, saved_dbh::AbstractVector)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s                       # IF(IFINTH.EQ.0) GOTO 95
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 10f0
@@ -321,11 +340,14 @@ function ak_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             s.control.growth_ihtg < 2 && (h = h - t.ht_growth[i])
             (saved_dbh[i] >= 3.0f0 || h < 0.01f0) && continue
             edh = ak_regent_htgr(sp, xsite, h)
+            tr && ak_rg_htcalc!(s, i, sp, h)
             pr = t.tpa[i]
             t.ht_growth[i] < 0.001f0 && continue
             term = t.ht_growth[i] * scale3
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
+            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, term)
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, n) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx

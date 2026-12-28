@@ -1172,3 +1172,17 @@ function ws_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, htgrr, con, x
     end
     return
 end
+
+# ak/regent.f
+const _AK_9985 = "(' IN REGENT 9985 FORMAT',' LESTB=',L3,'  ISPC=',I3,'  D=',F7.2,'  XWT=',F7.2,'  HTGR=',F7.4,'  LTHG=',F7.4,'  HTG=',F7.4,'  I=',I4, '  K=',I4)"
+"The height potential: HTCALC for the age, then the line of a tree at its height limit or HTCALC for the growth."
+function ak_rg_htcalc!(s, i, sp, h)
+    si = s.plot.sp_site_index[sp]; hm = ak_htcalc_htmax(sp, si)
+    dbg_htcalc(s, s.variant, 0, sp, 0f0, h)
+    hm - h <= 1f0 && return rptl(s, "HTI>=HTMAX , HTMAX ", hm)
+    dbg_htcalc(s, s.variant, 2, sp, ak_htcalc_age(sp, si, h), h)
+    return
+end
+function ak_rg_htg!(s, i, sp, h, htgr0, zz, xrhgro, scale1, htgr)
+    ak_rg_htcalc!(s, i, sp, h); rpt(s, _RW_9984, htgr0, zz, xrhgro, scale1); rptl(s, "IN REGENT AFTER 9984", " HTGR=", htgr)
+end
