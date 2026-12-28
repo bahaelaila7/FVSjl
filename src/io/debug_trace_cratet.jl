@@ -91,11 +91,14 @@ function _dbg_dub!(s, i::Integer, h::Float32, ax0::Float32, bx0::Float32, ondens
     end
     b = v isa Ontario ? " " : ""
     v isa Klamath || (dead && !(v isa WestSierra)) || rpt(s, "('$(b)CRATET DUBBED HEIGHT: AX,BX,D,H=',4F8.2)", ax, bx, d, hw)
+    v isa Union{CentralStates,LakeStates,Northeast,Ontario,Southern} && inv && dbg(s, "HTDBH") && _dbg_callee(() -> dbg_htdbh(s, sp, 0, d), s)
     inv && rptl(s, b * "INVENTORY EQN DUBBING IFOR,ISPC,D,H= ", ifor, sp, d, h)
     return
 end
 
-_dbg_htont(s) = (dbg(s, "HTONT", 1) && rpt(s, "(' ENTERING SUBROUTINE HTONT CYCLE =',I5)", dbg_icyc(s)); nothing)       # canada/on/htont.f:125
+# HTDBH and HTONT ask DBCHK themselves: their lines are written also when CRATET's own go nowhere (`dbg_cratet_heights!`).
+_dbg_callee(f, s) = (m = _mrep(s); o = m.out; m.out = get(m.e, :dub_out, o); f(); m.out = o; nothing)
+_dbg_htont(s) = (dbg(s, "HTONT", 1) && _dbg_callee(() -> rpt(s, "(' ENTERING SUBROUTINE HTONT CYCLE =',I5)", dbg_icyc(s)), s); nothing)       # canada/on/htont.f:125
 
 """
     dbg_cratet_heights!(s, h, ondens)
@@ -103,11 +106,13 @@ _dbg_htont(s) = (dbg(s, "HTONT", 1) && rpt(s, "(' ENTERING SUBROUTINE HTONT CYCL
 The loop over the species that dubs heights. `h[i]` = the height the dub gave record i (NaN: none), `ondens` = ON's CRATET density.
 """
 function dbg_cratet_heights!(s, h::Vector{Float32}, ondens)
+    dbg(s, "CRATET", 1) && return _dbg_cratet_heights!(s, h, ondens)
+    m = _mrep(s); o = m.out; m.e[:dub_out] = o; m.out = IOBuffer()
+    try _dbg_cratet_heights!(s, h, ondens) finally m.out = o; delete!(m.e, :dub_out) end
+    return
+end
+function _dbg_cratet_heights!(s, h::Vector{Float32}, ondens)
     v = s.variant; t = s.trees; ht1, ht2 = _dbg_ht12(s); c = s.calib
-    if !dbg(s, "CRATET", 1)                                                                       # ON with the name HTONT only
-        for i in eachindex(h); isnan(h[i]) || t.dbh[i] <= 0.1f0 || _dbg_htont(s); end
-        return
-    end
     ord = _ind1_order(s); nd = Int(t.ndead)
     two = v isa InlandEmpire || v isa EasternMontana || v isa CentralIdaho || v isa BritishColumbia
     each = !(two || v isa Teton || v isa CentralRockies)                                          # these print no line per tree

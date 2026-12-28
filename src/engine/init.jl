@@ -267,7 +267,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     build_cycle_schedule!(s)                       # fvs.f:103-135 IY, NCYC
-    dftm_ops!(s)                                   # fvs.f:145 TMOPS
+    _tr_late(dftm_ops!, s, :tr_tmops, s; on = s.dftm !== nothing && rpt_on(s))          # fvs.f:145 TMOPS
     opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
     opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
     s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
@@ -277,7 +277,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     s.control.fatal && return :fatal
     rpt_sitset_model(s)
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)
-    rpt_on(s) && (rpt_sitset(s); rpt_default2(s))  # its tables, and the rest of INITRE (initre.f:470-553)
+    rpt_on(s) && (rpt_sitset(s); rpt_default2(s); tr_late_release!(s, (:tr_tmops,)))  # its tables, and the rest of INITRE (initre.f:470-553)
     htcons!(s, s.variant)                          # RCON → HTCONS: HTCON = ln(HCOR2) under READCORH
     return reason
 end

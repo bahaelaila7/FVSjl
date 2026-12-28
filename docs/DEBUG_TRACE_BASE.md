@@ -26,7 +26,7 @@ blister rust (BRIN) and mistletoe (MISIN).
 | TREGRO, GRINCR, GRADD | base/, canada/bc/grincr.f; name TREGRO | 64 | 64 | test, all variants; SETSITE in IE SN | GRINCR's SETSITE table of BC (F8.0) is not compared |
 | CRATET | 23 files | 191 | 191 | test, all variants | |
 | SMHTRG | kt/smhtrg.f; caller CRATET | 4 | 4 | by hand, KT | |
-| HTONT | canada/on/htont.f | 1 | 1 | by hand, the calls of CRATET | the calls of HTGF are with HTGF |
+| HTONT | canada/on/htont.f | 1 | 1 | test, ON | |
 | DENSE, PTBAL | base/, metric/base, vbase/ | 17 | 17 | test, all variants | |
 | SDICAL, SDICLS, CCCLS, RDCLS, RDCLS2, RDSLTR | vbase/sdical.f | 28 | 28 | test, all variants; CCCLS, RDCLS, RDCLS2 and RDSLTR in IE SN | |
 | SDICHK, FORTYP, STKVAL | base/, metric/base, vbase/ | 28 | 28 | test, all variants | |
@@ -37,7 +37,7 @@ blister rust (BRIN) and mistletoe (MISIN).
 | VARMRT, BMTMRT, TTMRT, UTMRT, NWCMRT, SCOMRT | 9 + 5 files | 225 | 225 | test, by the stand each variant has | |
 | SEAMRT | ak/seamrt.f | 16 | 16 | test, AK | |
 | MSBMRT | base/msbmrt.f; caller MORTS | 8 | 8 | test, IE SN | |
-| SITSET | 24 files | 55 | 55 | test, all variants but OP | the lines of HTCALC inside: `_dbg_sit_htcalc` calls `dbg_htcalc` of the growth routines |
+| SITSET | 24 files | 55 | 55 | test, all variants but OP | |
 | HABTYP, ECOCLS | 18 files | 66 | 66 | test, the variants that have it | bm, ec: the LEAVING line after a parallel-code error (DEBUG has no value there) |
 | RCON | ie/rcon.f, em/rcon.f | 14 | 14 | test, all variants; after a SETSITE in IE SN | HCOR2 and RCOR2 (READCORH, READCORR) and version 2 of BC are not compared |
 | MAICAL | 7 files | 13 | 13 | test, IE EM BM SO TT UT CR | |
@@ -57,6 +57,7 @@ blister rust (BRIN) and mistletoe (MISIN).
 | CLCWD | clim/bc/clcwd.f | 2 | 0 | | linked in BC, its only call (fmcrbout.f:269) is a comment |
 | canada/on/cuts.f | | | | | not linked: ON is built with vbase/cuts.f |
 
+The lines HTCALC, FINDAG and HTDBH write when SITSET and CRATET call them, and those of CLMAXDEN when SDICAL does, are compared in the same cases.
 BALMOD, HTCALC, FINDAG, POTHTG, HTGR5, MIN (canada/bc) and OLDGRO write with the DEBUG of a growth or volume routine and are listed there.
 INITRE, KEYRDR, FNDKEY, CWCALC, ALGEVL and ALGKEY have no statement under DEBUG for JOSTND.
 

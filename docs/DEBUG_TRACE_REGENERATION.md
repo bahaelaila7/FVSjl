@@ -52,11 +52,11 @@ Not ported, other files with a DBCHK name near this area:
 | Routine | Statements | Why |
 |---|---|---|
 | RGNTSW (canada/on/rgntsw.f) | 4 | linked in ON, but nothing calls it (REGENT replaced it) |
-| RCON (ie/rcon.f, em/rcon.f) | 7 | a table of the site constants of all growth models (DGCON, ATTEN, HTCON, RHCON, CRCON, H2COF, HDGCOF), set up by CRATET and GRINCR: a base routine, not ported here |
+| RCON (ie/rcon.f, em/rcon.f) | 7 | a table of the site constants of all growth models (DGCON, ATTEN, HTCON, RHCON, CRCON, H2COF, HDGCOF), set up by CRATET and GRINCR: with the base routines, see DEBUG_TRACE_BASE.md |
 | writes to JOCALB in every regent.f | | the calibration statistics file, not the main report, and not under DEBUG |
 
 The lines HTCALC, FINDAG and BALMOD write with the DEBUG of REGENT, ESSUBH or ESTAB belong to the growth routines (`dbg_htcalc`, `dbg_findag`,
-`dbg_balmod`); the calls stand here, the test leaves the lines out.
+`dbg_balmod`); the calls stand here and the test compares their lines too.
 
 ## Values live never sets
 
@@ -69,6 +69,7 @@ FVSjl writes the value given here; the test leaves them out, except the last two
 | ak/estab.f:1017, "LOOPING BY NTIMES" | ITPP of the first plot of a later tally | a leftover number | 0 |
 | canada/on/regent.f, "HTMAX" | HTMAX of the first record ESTAB sends | a leftover number | 0 |
 | ut/regent.f, calibration, format 9988 | J | the same number in each run | that number |
+| cs, ls, ne/regent.f, last line of HTCALC | HTG1, and AGET in CS and NE, of the trees within a foot of HTMAX that come before the first tree with an age | a leftover number | 0 |
 | kt/smhtrg.f, "XN=" | XN, BB, AA, DEN of a first species with fewer than three heights | 0 | 0 |
 
 ## Where live stops

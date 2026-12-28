@@ -107,8 +107,12 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
     # em/htgf.f:163-428: PROB≤0 (copies HTG 0) and RM juniper (:231 GO TO 30 — HTG(I)=0, the copies' HTG(ITFN) never
     # written) leave the loop before TEMHTG; every other record reaches label 60 (the small ones with HTG=0) and so the
     # central cap (:386-389) and the LTRIP block (:391-422, htgf_triple_cap! / em_triple_htg!).
-    @inbounds for i in 1:t.n
-        htg = _em_htg_large(s, i, scale, avh, relden, iage, iy1, cur_year, icyc, ll_htcon, ll_h2cof, ll_hdgcof)
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && (_dbg_htgf_enter!(s); _dbg_htgf_begin!(s))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        htg = _em_htg_large(s, i, scale, avh, relden, iage, iy1, cur_year, icyc, ll_htcon, ll_h2cof, ll_hdgcof, D)
+        D && htg >= 0f0 && dbg_mark(s, i)
         if htg < 0f0
             t.ht_growth[i] = 0f0
         else
@@ -116,14 +120,18 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
             t.ht_growth[i] = htgf_cap(htg, t.height[i], sc[t.species[i], 4])   # :386-389 SIZCAP(ISPC,4)
         end
     end
+    D && rpt(s, "(' LEAVING SUBROUTINE HTGF  CYCLE =',I5)", dbg_icyc(s))
     return s
 end
 
 # em/htgf.f:164-380 one record's HTG up to TEMHTG (·SCALE·XHT·MISHGF, before the size cap); −1 for the records that
 # jump to label 30 (PROB≤0, RM juniper).
 function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, relden::Float32, iage::Int, iy1::Int,
-                       cur_year, icyc::Int, ll_htcon::Float32, ll_h2cof::Float32, ll_hdgcof::Float32)::Float32
+                       cur_year, icyc::Int, ll_htcon::Float32, ll_h2cof::Float32, ll_hdgcof::Float32, D::Bool = false)::Float32
     p, t = s.plot, s.trees
+    # em/htgf.f:366-374, statement 60: HTG·SCALE·XHT and format 9000
+    leave(g) = (D && rpt(s, "(' 9000 HTGF, HTG=',F8.4,' HTCON=',F8.4,' H2COF=',F12.8,' D =',F8.4/' WK1=',F8.4,' HTNEW=',F8.4,' HDGCOF=',F8.4,' I=',I4,' ISPC=',I2)",
+        g, t.species[i] == 5 ? ll_htcon : s.calib.htg_cor[t.species[i]], ll_h2cof, t.dbh[i], t.dg_prev[i], t.height[i] + g, ll_hdgcof, i, t.species[i]); g)
     @inbounds begin
         t.tpa[i] <= 0f0 && return -1f0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
@@ -131,7 +139,7 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
         (d <= 0f0 || h <= 0f0) && return 0f0
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # em/htgf.f:138 XHT=XHMULT (HTGMULT keyword)
         if sp <= 3 || (7 <= sp <= 10) || sp == 18          # main Wykoff conifers
-            h <= 4.5f0 && return 0f0                        # :187 GO TO 60 with HTG=0 (→ REGENT)
+            h <= 4.5f0 && return leave(0f0)                 # :187 GO TO 60 with HTG=0 (→ REGENT)
             cr = Float32(t.crown_pct[i]) / 100f0
             dg = t.diam_growth[i]
             si = p.sp_site_index[sp]                        # SI50 (DF) / SI100 (others), per site_setup!
@@ -142,9 +150,10 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             phtg = phtg * 0.706f0 * (1f0 - fexp(-10.19f0 * cr)) * fpow(1f0 - fexp(-(_EM_RALPH_DGC * dg)), 0.944f0) + 0.0265f0 * h
             rlhtmd = avh > 0f0 ? fexp(_EM_C3MOD * (fpow(h / avh, _EM_C4MOD) - 1f0)) : 1f0
             htmod = rlhtmd > 1f0 ? 1f0 : rlhtmd
+            D && _dbg_em_pot!(s, i, sp, h, avh, cr, dg, si, phtg, rlhtmd)
             htg = phtg * htmod
             htg < 0.1f0 && (htg = 0.1f0)
-            return htg * (scale * xht) * mis_hg_mult(s, i)   # htgf.f:366 HTG=SCALE*XHT*HTG; :380 ·MISHGF
+            return leave(htg * (scale * xht)) * mis_hg_mult(s, i)   # htgf.f:366 HTG=SCALE*XHT*HTG; :380 ·MISHGF
         elseif sp == 5
             # LL (NI form, em/htgf.f:222-226): CON = HTCON + H2COF·H² − 0.1997·lnD + 0.23315·lnH.
             dg = t.diam_growth[i]
@@ -152,7 +161,7 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             # htgf.f:224 HTG=EXP(CON+HDGCOF*ALOG(DG))+0.4809 — DG=0 ⇒ ALOG=−Inf ⇒ EXP=0 ⇒ 0.4809 (not 0.1)
             htg = (dg > 0f0 ? fexp(con + ll_hdgcof * flog(dg)) : 0f0) + 0.4809f0
             htg < 0.1f0 && (htg = 0.1f0)
-            return htg * (scale * xht) * mis_hg_mult(s, i)   # htgf.f:366 HTG=SCALE*XHT*HTG; :380 ·MISHGF
+            return leave(htg * (scale * xht)) * mis_hg_mult(s, i)   # htgf.f:366 HTG=SCALE*XHT*HTG; :380 ·MISHGF
         else
             # LM(4)/CO(11,13-16,19)/aspen(12,17) — Schreuder-Hafley SB height (em/htgf.f:236-358). COFLM for
             # sp4, COFAS otherwise. Young-tree accelerator at :311 DOES fire on FIA stands (IAGE=STAND_AGE, e.g. 18).
@@ -163,7 +172,7 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             cof6 = cof[6,k]; cof7 = cof[7,k]; cof8 = cof[8,k]; cof9 = cof[9,k]
             # bounds: outside the fitted SB range ⇒ HTG=0.1 (from regent for these small trees)
             if h <= 4.5f0 || (0.1f0 + cof1) <= d || (4.5f0 + cof2) <= h || d <= 0.1f0
-                return 0.1f0 * (scale * xht) * mis_hg_mult(s, i)
+                return leave(0.1f0 * (scale * xht)) * mis_hg_mult(s, i)
             end
             temd = d <= 0.2f0 ? 0.2f0 : d
             y1 = (temd - 0.1f0) / cof1; y2 = (h - 4.5f0) / cof2
@@ -182,6 +191,8 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
                 if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
                     zadj = 0.3564f0 * t.diam_growth[i] * scale
                     closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
+                    D && rpt(s, "(' ELEV',F6.1,'IXAGE',F5.0,'ZADJ',F10.4,'FINT',F6.0,'YR',F6.0,'DG',F10.3,'CLOSUR',F10.1)", p.elevation, Float32(ixage), zadj,
+                             scale * 10f0, 10f0, t.diam_growth[i], closur)
                     zadj *= closur
                     (iicr == 9 || iicr == 8) && (zadj *= 1.1f0)
                     z += zadj; z > 2.0f0 && (z = 2.0f0)
@@ -193,15 +204,26 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
                 psi = cof8 * fpow((dia - 0.1f0) / (0.1f0 + cof1 - dia), cof9) *
                       fexp(z * fpow(1f0 - cof7 * cof7, 0.5f0) / cof6)
                 hnew = (psi / (1f0 + psi)) * cof2 + 4.5f0
+                D && rpt(s, "(1X,'IN HTGF DIA=',F7.3,'DIA+10=',F7.3,'H=',F7.1,'DIA GR=',F8.3,'Z=',E15.8,'NEW H=',F8.1)", d, dia, hnew, t.diam_growth[i], z, hnew)
                 hnew < h && (hnew = h)
-                return (hnew - h) * (scale * xht) * mis_hg_mult(s, i)
+                return leave((hnew - h) * (scale * xht)) * mis_hg_mult(s, i)
             else
-                return 0.1f0 * (scale * xht) * mis_hg_mult(s, i)
+                return leave(0.1f0 * (scale * xht)) * mis_hg_mult(s, i)
             end
         end
     end
 end
 
+# em/htgf.f:189-214, the lines of the species that go through POTHTG; `phtg` is PHTG after the crown and diameter terms
+function _dbg_em_pot!(s, i::Int, sp::Int, h::Float32, avh::Float32, cr::Float32, dg::Float32, si::Float32, phtg::Float32, rlh::Float32)
+    t = s.trees; s5, s1 = sp == 3 ? (si, 0f0) : (0f0, si)
+    dbg_pothtg(s, i, sp, h, s5, s1); p0 = em_pothtg(sp, h, si, i, t)
+    rpt(s, "(' IN HTGF CALLING POTHTG ISPC,H,SI50,SI100,PHTG,ABIRTH=',I5,5F10.0)", sp, h, s5, s1, p0, t.birth_age[i])   # POTHTG has set ABIRTH
+    rpt(s, "(' I,ICR,DG,HT,PHTG',2I6,3E15.5)", i, t.crown_pct[i], dg, h, p0)
+    rpt(s, "(' IN HTGF 50F PHTG,C1MOD,C2MOD,CR,C3MOD,H,AVH,C4MOD =',8F10.5)", phtg, 1.117148f0, -4.26558f0, cr, _EM_C3MOD, h, avh, _EM_C4MOD)
+    rpt(s, "(' HTG SI50,100,H,AVH,CRMD,RLMD,PHTG,ISPC',7F10.2,I5)", s5, s1, h, avh, 1f0, rlh, phtg, sp)
+    return
+end
 # em/htgf.f:391-422 (LTRIP) — each tripled copy's LARGE-tree height increment. LL (sp 5, NI form) recomputes it from
 # the COPY's own DG, HTG(ITFN)=EXP(CON+HDGCOF·ln DG(ITFN))+0.4809 (floored 0.1, ·SCALE·XHT, SIZCAP on the slot's HT);
 # every other species copies the central's pre-cap TEMHTG (htgf_triple_cap!). REGENT's XWT blend

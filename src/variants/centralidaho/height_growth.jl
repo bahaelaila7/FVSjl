@@ -30,7 +30,9 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
     iage = Int(p.stand_age)
     cur_year = current_cycle_year(s); icyc = Int(ctl.cycle)
     fint = scale * 10f0
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D); dcon = D ? get(dbg_statics(s), :htgf_con, 0f0) : 0f0    # CON, a static: only the NI species set it
+    @inbounds for kk in 1:t.n
+        i = D ? Int(ord[kk]) : kk
         t.ht_growth[i] = 0.0f0
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i]); d = t.dbh[i]; hti = t.height[i]
@@ -46,10 +48,12 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
             # ci/htgf.f:312-436 CASE(15) MC: FINDAG (ci/findag.f CASE(15)) + SO-variant POTHTG·HTGMOD with
             # HGMDCR=(100·(ICR/100)**3.0)·EXP(−5·ICR/100) (:370, powf), SINDX=SITEAR(15), RELHT=HT/AVH; H≥HTMAX=20 ⇒
             # HTG=0.1 (:324-326, scaled only by the :452 tail). The same model as ut/htgf.f CASE(20).
+            D && (rptl(s, " IN HTGF, CALLING FINDAG I= ", i); _dbg_mcbi!(s, i, 15, 20, scale, 1f0))
             htg, _ = _mcbi_htg_core(20, p.sp_site_index[15], hti, p.avg_height, Float32(t.crown_pct[i]))
         elseif !_ci_is_weibull(sp)
             # DG ≤ 0 (e.g. MISTGMOD 0): EXP term 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)")
             con = htcon + h2cof * hti * hti + CI_HGLD[sp] * flog(d) + CI_HGLH * flog(hti)
+            dcon = con
             htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + CI_HTBIAS
             htg < 0.1f0 && (htg = 0.1f0)
         else
@@ -75,6 +79,8 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
                     if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
                         zadj = 0.3564f0 * dg * fint / 10f0
                         closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
+                        D && rpt(s, "(' ELEV',F6.1,'IXAGE',F5.0,'ZADJ',F10.4,'FINT',F6.0,'YR',F6.0,'DG',F10.3,'CLOSUR',F10.1)", p.elevation, Float32(ixage), zadj,
+                                 fint, 10f0, dg, closur)
                         zadj *= closur
                         (iicr == 9 || iicr == 8) && (zadj *= 1.1f0)
                         z += zadj; z > 2.0f0 && (z = 2.0f0)
@@ -85,6 +91,7 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
                 if (0.1f0 + c1) > dia
                     psi = c8 * fpow((dia - 0.1f0) / (0.1f0 + c1 - dia), c9) * fexp(z * fpow(1.0f0 - c7^2, 0.5f0) / c6)
                     h = ((psi / (1.0f0 + psi)) * c2) + 4.5f0
+                    D && rpt(s, "(1X,'IN HTGF DIA=',F7.3,'DIA+10=',F7.3,'H=',F7.1,'DIA GR=',F8.3,'Z=',E15.8,'NEW H=',F8.1)", d, dia, hti, dg, z, h)
                     h < hti && (h = hti)
                     htg = h - hti
                 else
@@ -99,9 +106,14 @@ function height_growth!(s::StandState, ::CentralIdaho; scale::Float32 = 1.0f0)
             htg = htg * scale * xht
         end
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
+        if D
+            rpt(s, "(' 9000 HTGF, HTG=',F8.4,' CON=',F8.4,' HTCON=',F8.4,' H2COF=',F12.8,' D*BARK=',F8.4/' WK1=',F8.4,' HGLH=',F8.4,' HTNEW=',F8.4,' HDGCOF=',F8.4,' I=',I4,' ISPC=',I2)",
+                htg, dcon, htcon, h2cof, d, t.dg_prev[i], CI_HGLH, hti + htg, hdgcof, i, sp); dbg_mark(s, i)
+        end
         t.temhtg[i] = htg                          # ci/htgf.f:464 TEMHTG (copies: htgf_triple_cap! / ci_triple_htg!)
         t.ht_growth[i] = htgf_cap(htg, hti, ctl.sp_size_cap[sp, 4])   # :478-481 SIZCAP(ISPC,4)
     end
+    D && (dbg_statics(s)[:htgf_con] = dcon)
     return s
 end
 

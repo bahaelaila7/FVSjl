@@ -177,6 +177,7 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
     scale2 = ON_REG_REGYR / fint                 # YR/FNT   = 1 at fint=10
     dgmx = ON_REG_DGMAX * scale                  # 5.0
     random_on = s.control.dg_sd >= 1f0           # DGSD (ON=2.0) ⇒ ±10% random effect
+    HD = dbg(s, "HTDBH")
     cur_year = current_cycle_year(s)
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]; i1 == 0 && continue
@@ -230,6 +231,7 @@ function small_tree_growth!(s::StandState, stash, ::Ontario; fint::Float32 = 10.
                 if hk <= 4.5f0
                     dg = 0f0; direct = d + 0.001f0 * hk  # regent.f: DG(K)=0.0; DBH(K)=D+0.001*HK (DGBND(0)=0)
                 else
+                    HD && !ht_calibrated(s, sp) && dbg_htdbh_dk(s, sp, h, hk)
                     dkk, dk = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk) :      # on/regent.f:303-337
                               (_on_htdbh_dbh(sp, hk), h <= 4.5f0 ? d : _on_htdbh_dbh(sp, h))
                     bark = on_bratio(sp, d, h)
@@ -347,6 +349,7 @@ function on_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, ba_pre::
         if hk <= 4.5f0
             dg = 0f0; dbh = d + 0.001f0 * hk
         else
+            ht_calibrated(s, sp) || dbg_htdbh_dk(s, sp, h, hk)
             dbh = ht_calibrated(s, sp) ? calibrated_dk_dkk(s, sp, d, h, hk)[1] : _on_htdbh_dbh(sp, hk)
             tr && on_rg_dk!(s, i, sp, d, h, hk, d, h <= 4.5f0 ? d : _on_htdbh_dbh(sp, h), dbh)
             (dbh < ON_REG_SNDBAL[sp] || hk < 4.5f0) && (dbh = ON_REG_SNDBAL[sp])   # regent.f:342 (regent.f's own DIAM DATA)

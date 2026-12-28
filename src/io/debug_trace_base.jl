@@ -34,7 +34,8 @@ _dbg_pmsdiu(s)::Float32 = (p = s.plot.pct_sdimax_mort_hi; p > 0f0 ? p : 0.85f0)
 
 "SDICAL (sdical.f:93-226); `dead`: ITRN still counts the dead records of the inventory."
 function dbg_sdical!(s, iwho::Int = 0; dead::Bool = false)
-    dbg(s, "SDICAL") || return
+    D = dbg(s, "SDICAL"); (D || dbg(s, "CLMAXDEN")) || return
+    m = _mrep(s); out = m.out; D || (m.out = IOBuffer())                    # the name CLMAXDEN alone: only the text of that call
     t = s.trees; p = s.plot; nd = dead ? Int(t.ndead) : 0; nsp = nspecies(s.variant); i2 = dbg_irec2(s); ls = dbg_lstart(s)
     rpt(s, "(' ENTERING SUBROUTINE SDICAL CYCLE =',I4,' ITRN=',I4,' IREC1=',I4,' IREC2=',I4)", dbg_icyc(s), t.n + nd, t.n, i2)
     np = trunc(Int, p.pi); ba = zeros(Float32, nsp); bap = zeros(Float32, nsp, max(np + 10, 1)); tot = 0f0
@@ -75,8 +76,10 @@ function dbg_sdical!(s, iwho::Int = 0; dead::Bool = false)
     end
     rptl(s, " CALLING CLMAXDEN,", " CURRENT SDI MAXIMUM = ", xmax)
     icyc = dbg_icyc(s)
+    m.out = out; m.e[:tr_sdical] = true
     icyc >= 1 && (xmax = clim_sdical_xmax(s, xmax, Float32(cycle_period_at(s.control, icyc - 1)); icyc = icyc))
-    rptl(s, " LEAVING SDICAL, SDI MAXIMUM = ", xmax)
+    m.e[:tr_sdical] = false
+    D && rptl(s, " LEAVING SDICAL, SDI MAXIMUM = ", xmax)
     return
 end
 
@@ -530,10 +533,12 @@ end
 function dbg_intree_rec!(s, rec, k::Int, irecrd::Int, db::Bool, npnvrs::Int)
     i = s.trees.n + 1; st = get(dbg_saved(s), :intree_stars, nothing)
     for _ in 0:(st === nothing || db ? 0 : st[k]); rptl(s, "IN DBSTREESIN"); end
+    c = pop!(dbg_saved(s), :treecols, nothing); c === nothing || rpt_dbs_treecols(s, c)
+    imc = db && 6 <= rec.history <= 9 ? (rec.history >= 8 ? 9 : 7) : rec.mort_code              # dbstreesin.f:244-247
     rptl(s, " ", i, " IRECRD=", irecrd, " ITREI=", rec.plot, " IDT=", rec.id, " PROB=", rec.tpa, " ITH=", rec.history, " CSPI=", first(rpad(rec.species_code, 8), 8),
          " DBH=", rec.dbh, " DG=", rec.diam_growth, " HT=", rec.height, " THT=", rec.top_height)
     pv = npnvrs == 1 ? ntuple(_ -> Int32(0), 5) : rec.plot_vars
-    rptl(s, " ", i, " HTG=", rec.ht_growth, " ICR=", rec.crown_pct, " IDAMCD=", rec.damage..., " IMC1=", rec.mort_code, " KUTKOD= ", rec.cut_code,
+    rptl(s, " ", i, " HTG=", rec.ht_growth, " ICR=", rec.crown_pct, " IDAMCD=", rec.damage..., " IMC1=", imc, " KUTKOD= ", rec.cut_code,
          " IPVARS=", pv..., " ABIRTH= ", max(rec.birth_age, 0f0), " DBSKODE=", db ? 1 : 0, " LBIRTH= ", rec.birth_age > 0f0)
     return
 end
@@ -541,6 +546,7 @@ end
 "DBSTREESIN's line of the read that ends the data (after `nrec` records)."
 function dbg_intree_last!(s, db::Bool, org::Bool, nrec::Int)
     (org || !dbg(s, "INTREE", 0)) && return
+    c = pop!(dbg_saved(s), :treecols, nothing); c === nothing || rpt_dbs_treecols(s, c)
     st = pop!(dbg_saved(s), :intree_stars, nothing)
     for _ in 0:(st === nothing || db || length(st) <= nrec ? 0 : st[nrec+1]); rptl(s, "IN DBSTREESIN"); end
     return
@@ -579,7 +585,7 @@ function dbg_dgf_calls!(s)
     v = s.variant
     v isa Union{InlandEmpire,EasternMontana,CentralRockies,Teton,Utah} && dbg_badist!(s, "DGF")
     w = pop!(dbg_saved(s), :wk4_dgf, nothing)
-    dbg(s, "SDICAL") || dbg(s, "SDICLS") || return
+    dbg(s, "SDICAL") || dbg(s, "SDICLS") || dbg(s, "CLMAXDEN") || return
     t = s.trees; now = s.calib.calib_dbh; old = t.dbh                                          # DGF(WK3) of the calibration: DBH itself is not backdated
     length(now) >= t.n && t.n > 0 && (t.dbh = [now; old[length(now)+1:end]])
     try _dbg_dgf_sdi!(s, w) finally t.dbh = old end

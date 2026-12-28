@@ -227,7 +227,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         bc_habtyp(_fia_str(d, "ECOREGION", "")) === nothing || (p.eco_unit = rpad(_fia_str(d, "ECOREGION", ""), 10))   # habtyp.f:170: else the BEC stays
     end
     # FVS 79e1b257 (Fiavbc warning adjustment) removed dbsstandin.f's unconditional CALL NVB_REGION_CHECK; the check now
-    # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, not modeled) ⇒ a DB stand no longer gets the
+    # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, fiavbc.jl) ⇒ a DB stand no longer gets the
     # FVS43 ECODIVISION warning (MEASURED new oracle FVScr_up 2463020010690 ECOREGION 321Aj: FVS_Error 3 rows, no FVS43).
     # CPVREF (dbsstandin.f:568-574): PV_REF_CODE > 0 ⇒ WRITE(CPVREF,'(I10)') (PVREF1/6 compare it ADJUSTL'd), ≤0 ⇒ blank.
     if _fia_present(d, "PV_REF_CODE")
@@ -749,6 +749,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         code = lstrip(code, ' ')
         if lfoto && !isempty(rstrip(code, ' '))
             fkod = fmphotocode(ref, code)
+            dbg_any(s) && _tr_fmphotocode(s, ref, fkod, fmphoto_squeeze(code))
             fkod != -1 ? (p.ffe_fuel_photo = Float32[ref, fkod]) : rcdset!(s, 2)   # fmphotocode.f:647-651 RCDSET 2
         end
     end
@@ -842,7 +843,9 @@ end
 function fia_treesql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
     rows = _fia_rows(s, dbpath, cmd)
     rows === nothing && return false
-    (rpt_on(s) && !isempty(rows)) && rpt_dbs_treecols(s, rows[1]["|COLS"])
+    if rpt_on(s) && !isempty(rows)
+        c = rows[1]["|COLS"]; dbg(s, "INTREE", 0) ? (dbg_saved(s)[:treecols] = c) : rpt_dbs_treecols(s, c)     # DBSTREESIN lists them at the first record
+    end
     apply_fia_trees!(s, rows)
     return true
 end

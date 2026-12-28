@@ -204,6 +204,7 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
     s.density.tpa_mort = sum(max(0f0, t.tpa[i] - killed[i]) for i in 1:n; init = 0f0)
     @label morts45
     # Climate-FVS mortality (ut/morts.f:769 CALL CLMORTS — after TPAMRT, before FIXMORT), THISYR = IY(ICYC)+FINT/2.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     apply_fixmort!(s, killed, n, fint)

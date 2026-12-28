@@ -3,6 +3,7 @@
 #   <v>_b    one stand of each variant, two cycles          <v>_cut  thinning cards          <v>_fix  FIXMORT and TREESZCP
 #   <v>_set  SETSITE and a scheduled SQLOUT                  <v>_str  STRCLASS and COMPRESS   <v>_ev   COMPUTE, IF and PARMS    <v>_fert  FERTILIZ
 #   <v>_msb  MORTMSB                                         <v>_int  INTREE, the tree records as read
+#   ie_cli, ie_cmx  Climate-FVS: SDICAL with CLMAXDEN    sn_hdb  HTDBH alone
 #   <v>_tst  EVTSTV in a stand without event monitor cards
 # The whole report is compared, 100 lines at a time. Where live stops with a run-time error inside its own trace ("stop"), FVSjl goes on and the
 # comparison ends at that line. Goldens: test/fixtures/debug/base/make_goldens.py. FVS_DEBUG_CASES=ie_b,sn_ev runs a selection; FVS_DEBUG_DUMP=dir
@@ -34,11 +35,10 @@ end
 # make_goldens.py's `norm`
 const _DGB_SUB = (r"\d\d-\d\d-20\d\dS? +\d\d:\d\d:\d\d" => "DATE", r"VERSION +[0-9a-f]{8}" => "VERSION", r"VERSION ON \([0-9a-f]{8}" => "VERSION ON (",
                   r"(VOLEQ,ERRFLAG= .*\S) +-?\d+$" => s"\1", r"(EQ I,XCHECK,X,P,RIP,FINT,WKI= +\d+) +\S+ *" => s"\1 ")
-const _DGB_DROP = r"(CUBIC|BOARD) SECTION|HTONT|HTCALC|HGUESS|FINDAG|POTH|SITEAR =|findag|MODE0,IVAR|^ +values:|GUESS AN AGE|DIFF,TOLER|^ {9} +\d+\.\d{4}( +\d+\.\d{4}){3,}$"
 function _dgb_norm(text)
     out = String[]
     for x in split(text, '\n')
-        l = String(rstrip(x)); occursin(_DGB_DROP, l) && continue
+        l = String(rstrip(x))
         for p in _DGB_SUB; l = replace(l, p); end
         push!(out, l)
     end

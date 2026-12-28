@@ -348,7 +348,7 @@ A CALC_EQVW failure (D < 1 or H < 5) returns all zeros, as FVS's ERRFLG RETURN d
 """
 function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn::Int, dbhob::Float32, httot::Float32,
                    mtopp::Float32, mtops::Float32, stump::Float32, prod::AbstractString, brkht::Float32, live::Char,
-                   cr::Float32, cull::Float32, decaycd::Int, fiaspcd::Int; ctype::Char = 'I', logs = nothing, prov::Int = 0)
+                   cr::Float32, cull::Float32, decaycd::Int, fiaspcd::Int; ctype::Char = 'I', logs = nothing, prov::Int = 0, out = nothing)
     fill!(drybio, 0f0)
     logs === nothing || empty!(logs)
     z = (0f0, 0f0, 0f0, 0f0, 0f0)
@@ -442,6 +442,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
     dibl = _fvb_nint(_nvb_diaatht(vtotob2, aob, bob, httot, 4.5f0) * rat)
     ldia = zeros(Float32, 20); lvol = zeros(Float32, 20)              # LOGDIA(2:21,1), LOGVOL(4,1:20) (nsvb.f:95-96)
     ht2 = stump
+    out === nothing || _nv_nvb_open!(out, _nvb_diaatht(vtotob2, aob, bob, httot, 4.5f0) * rat, stump, mtopp)   # out: DEBUG text (debug_nvel.jl)
     if lmerch >= merchl
         numseg = _nvb_numlog(opt, evod, lmerch, maxlen, minlen, trim)
         loglen, numseg = _nvb_segmnt(opt, evod, lmerch, maxlen, minlen, trim, numseg)
@@ -449,6 +450,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
                                               rat, totlogv)
         logst = numseg; nologp = numseg
         htsaw = ht2
+        out === nothing || _nv_nvb_logs!(out, 0, numseg, loglen, stump, trim, cor, h -> _nvb_diaatht(vtotob2, aob, bob, httot, h) * rat)
         rsaw = _nvb_calcratio(httot, htsaw, a, b)                     # nsvb.f:383-387
         vsawib = vtotib * rsaw - vstumpib
         vsawob = vtotob * rsaw - vstumpob
@@ -476,6 +478,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
     if lmerch >= minlent && ht2prd > merchl + stump + trim
         numseg = _nvb_numlog(opt, evod, lmerch, maxlen, minlen, trim)
         loglent, numseg = _nvb_segmnt(opt, evod, lmerch, maxlen, minlent, trim, numseg)
+        out === nothing || (out.nologs = numseg; logst + numseg > 20 && (out.ierr = 12); logst + numseg <= 20 && _nv_nvb_logs!(out, logst, numseg, loglent, ht2, trim, cor, h -> _nvb_diaatht(vtotob2, aob, bob, httot, h) * rat))
         if logst + numseg <= 20                                       # nsvb.f:440-450 (LOGST+NUMSEG > 20: ERRFLG2 12)
             ht2, dibl, totlogv = _nvb_calclogvol!(ldia, lvol, logst, numseg, dibl, ht2, vtotob2, trim, httot, loglent,
                                                   aob, bob, rat, totlogv)
@@ -525,6 +528,7 @@ function nvbc_fia!(drybio::AbstractVector{Float32}, voleq::AbstractString, regn:
             push!(logs, (ldia[k], lvol[k] > 0f0 ? lvol[k] : 0f0))
         end
     end
+    out === nothing || _nv_nvb_close!(out, lvol, cullk, vtotibsound, vstumpibsound, vtipibsound, max(vol4, 0f0), max(vol7, 0f0), nologp, regn, ht1prd, ht2prd)
     vsawibsound = vsawib * cullk
     vtwibsound = vtwib * cullk
     vsawibsound < 0f0 && (vsawibsound = 0f0)

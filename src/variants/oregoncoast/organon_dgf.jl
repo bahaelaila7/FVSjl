@@ -112,6 +112,14 @@ function oc_dgcons!(s::StandState)
         c.atten[sp] = OC_DGF_OBSERV[jspc]
         c.bark_a[sp] = 0f0; c.bark_b[sp] = 0f0   # OC uses oc_bratio directly (not the linear a+b·d)
     end
+    if dbg(s, "DGF")
+        for sp in 1:50
+            j = OC_DGF_MAPSPC[sp]
+            sasp = (OC_DGF_DGSASP[j]*sasp_sin + OC_DGF_DGCASP[j]*sasp_cos + OC_DGF_DGSLOP[j])*slope + OC_DGF_DGSLSQ[j]*slope*slope
+            rpt(s, "(' IN DGF 9030',13F9.5)", OC_DGF_DGFOR[OC_DGF_MAPLOC[ifor, j], j], OC_DGF_DGEL[j], elev, OC_DGF_DGSASP[j], aspect, OC_DGF_DGCASP[j],
+                OC_DGF_DGSLOP[j], slope, OC_DGF_DGSITE[j], p.sp_site_index[sp], c.dg_const[sp], sasp)
+        end
+    end
     apply_ldcor2_dgcon!(s, (23, 50))   # oc/dgf.f:471-477: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
 end
@@ -135,7 +143,10 @@ function dgf!(s::StandState, ::OregonCoast)
     @inbounds for i in 1:t.n; sp = Int(t.species[i]); (sp == 23 || sp == 50) && (has_rw = true; break); end
     prdf = has_rw ? ws_point_prd_fn(s) : (pt -> 0f0)
     cosasp = fcos(p.aspect)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && dbg_dgf_head!(s, view(c.dg_dsq, 1:50), point_zeide!(s)[2])
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i]); jspc = OC_DGF_MAPSPC[sp]
         cr = Float32(t.crown_pct[i])*0.01f0
@@ -149,6 +160,7 @@ function dgf!(s::StandState, ::OregonCoast)
             ptba = (1 <= pt <= length(dens.point_ba)) ? dens.point_ba[pt] : 0f0
             pbal = ptba*(1f0 - t.crown_ratio[i]/100f0); pbal < 0f0 && (pbal = bal)
             prd = prdf(pt)
+            D && dbg_dgf_rw!(s, sp, conspp, d, pbal, prd, cr, oc_bratio(sp, d))
             dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, p.slope, cosasp, oc_bratio(sp, d)) +
                   c.dg_cor[sp] + flog(cor2_of(s, sp))
         else
@@ -166,7 +178,9 @@ function dgf!(s::StandState, ::OregonCoast)
         dds = flog(fexp(dds)/2f0)                                # 10→5yr
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        D && dbg_dgf_8000!(s, i, sp, conspp, d, cr, bal, dds, false)
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end
 

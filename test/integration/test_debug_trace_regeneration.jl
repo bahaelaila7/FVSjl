@@ -20,9 +20,7 @@ using Test, FVSjl, SHA, SQLite
 
     # as mask() of make_goldens.py
     function mask(t)
-        for (a, b) in (r"\n +(ENTERING HTCALC|HTCALC |I[Nn] HTCALC).*" => "", r"\n +ISPC= .*(TRBA|OMEGA)=.*" => "",
-                       r"\n(?!.*CALLING FINDAG).*(FINDAG|IN GUESS AN AGE|DIFF,TOLER,H|SITE CURVE FLAT).*" => "",
-                       r"\n *\n CARD NUM = +\d+; KEYWORD FIELD.*\n.*PARAMETERS ARE.*\n +COL 11.*" => "", r"\n +FNDKEY.*" => "",
+        for (a, b) in (r"\n *\n CARD NUM = +\d+; KEYWORD FIELD.*\n.*PARAMETERS ARE.*\n +COL 11.*" => "", r"\n +FNDKEY.*" => "",
                        r"(\n  HTMAX) +-?\d\.\d+(E[-+]\d+)? *(?=\n)" => s"\1 #",
                        r"(ESTAB: IDT=)(\s+0|[3-9]\d{3}|\d{5}|-\d+|\*+);" => s"\1 #;",
                        r"(IN ESSUBH \(1\) DELAY=.{10,20}? N=) *-?\d+" => s"\1 #",
@@ -30,7 +28,13 @@ using Test, FVSjl, SHA, SQLite
                        r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON .)?[0-9a-f]{8}" => "#")
             t = replace(t, a => b)
         end
-        return [String(rstrip(l)) for l in split(t, '\n')]
+        out = String[]; unset = true
+        for l in split(t, '\n')
+            occursin("ENTERING SUBROUTINE REGENT", l) ? (unset = true) : occursin("IN HTCALC AGET=", l) ? (unset = false) :
+                unset && occursin(",HTG1,AGET=", l) && (l = chop(l; tail = 34))
+            push!(out, String(rstrip(l)))
+        end
+        return out
     end
     sha(x) = [string(length(x)); [bytes2hex(sha256(join(view(x, i:min(i + 99, length(x))), '\n')))[1:8] for i in 1:100:length(x)]]
 

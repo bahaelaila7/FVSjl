@@ -44,17 +44,21 @@ def keyfile(c):
     return HEAD % c['stand'] + f"{'DEBUG':<10}{'':>10}{'1':>10}\n{c['names']}\n" + '\n'.join(c['key']) + '\nECHOSUM\nPROCESS\nSTOP\n'
 
 def mask(t):
-    """Dates and versions; lines of other routines that get DEBUG from these (HTCALC, BALMOD, FINDAG); variables FVS has not set."""
-    for a, b in ((r'\n +(ENTERING HTCALC|HTCALC |I[Nn] HTCALC).*', ''), (r'\n +ISPC= .*(TRBA|OMEGA)=.*', ''),
-                 (r'\n(?!.*CALLING FINDAG).*(FINDAG|IN GUESS AN AGE|DIFF,TOLER,H|SITE CURVE FLAT).*', ''),
-                 (r'\n *\n CARD NUM = +\d+; KEYWORD FIELD.*\n.*PARAMETERS ARE.*\n +COL 11.*', ''), (r'\n +FNDKEY.*', ''),
+    """Dates and versions; variables FVS has not set."""
+    for a, b in ((r'\n *\n CARD NUM = +\d+; KEYWORD FIELD.*\n.*PARAMETERS ARE.*\n +COL 11.*', ''), (r'\n +FNDKEY.*', ''),
                  (r'(\n  HTMAX) +-?\d\.\d+(E[-+]\d+)? *(?=\n)', r'\1 #'),                     # ON REGENT: HTMAX of the first record
                  (r'(ESTAB: IDT=)(\s+0|[3-9]\d{3}|\d{5}|-\d+|\*+);', r'\1 #;'),                # ESNUTR: IDT without a tally card
                  (r'(IN ESSUBH \(1\) DELAY=.{10,20}? N=) *-?\d+', r'\1 #'),                    # AK ESSUBH: N
                  (r'(LOOPING BY NTIMES.*ITPP=) *-?\d+', r'\1 #'),                              # AK ESTAB: ITPP of the first plot
                  (r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON .)?[0-9a-f]{8}', '#')):
         t = re.sub(a, b, t)
-    return [l.rstrip() for l in t.split('\n')]
+    out = []; unset = True                       # CS LS NE REGENT: HTG1 and AGET of the trees ahead of the first one with an age
+    for l in t.split('\n'):
+        if 'ENTERING SUBROUTINE REGENT' in l: unset = True
+        elif 'IN HTCALC AGET=' in l: unset = False
+        elif unset and ',HTG1,AGET=' in l: l = l[:-34]
+        out.append(l.rstrip())
+    return out
 
 def sha(lines):
     return [str(len(lines))] + [hashlib.sha256('\n'.join(lines[i:i + 100]).encode('latin-1', 'replace')).hexdigest()[:8] for i in range(0, len(lines), 100)]

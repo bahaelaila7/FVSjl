@@ -334,7 +334,7 @@ include("variants/westsierra/small_tree_growth.jl")        # WS small-tree HTG+D
 include("variants/westsierra/mortality.jl")                   # WS mortality VARMRT efficiency (ws/varmrt.f): _varmrt_efftr! (×0.1 default, GB ×0.01) — chunk 7
 include("variants/westsierra/volume.jl")                      # WS volume (ws VEQNNC): 500WO2W R5TAP + 500DVEW r5harv (reuse NC kernels) — chunk 8
 
-# --- olympic (OP) — ORGANON NWO (VERSION=2) follow-on to OC, MAXSP=39; foundation + DG_NWO core ---
+# --- olympic (OP) — ORGANON NWO and SMC, MAXSP=39 ---
 include("variants/olympic/olympic.jl")                        # OP (Olympic) singleton + registration (MAXSP 39, ORGANON NWO) — foundation
 include("variants/olympic/species.jl")                        # OP species map (orgspc OSPMAP ∘ SPGROUP_RUN SCODE2) → NWO group — validated
 include("variants/olympic/organon_diamgro_nwo.jl")            # OP ORGANON NWO diameter-growth core (DG_NWO_RUN) — VALIDATED bit-exact vs FVSop_clean
@@ -516,6 +516,18 @@ include("io/debug_trace_crown.jl")
 include("io/debug_trace_cuts.jl")
 include("io/debug_trace_event.jl")
 include("io/debug_trace_habtyp.jl")
+include("io/debug_findag.jl")             # ... of FINDAG, HTCALC, FNDAG, POTHTG
+include("io/debug_growth.jl")             # ... of DGF, DGDRIV, HTGF: shared helpers
+include("io/debug_nvel.jl")               # ... what one VOLINIT call returns
+include("io/debug_volume.jl")             # ... of VOLS, FVSVOL and the volume equations
+include("io/debug_trace_ext.jl")          # DEBUG: replay for the extensions
+include("io/debug_trace_fire.jl")         # DEBUG: the trace of the fire model
+include("io/debug_trace_clim.jl")         # DEBUG: the trace of Climate-FVS
+include("io/debug_trace_cover.jl")        # DEBUG: the trace of COVER
+include("io/debug_trace_mist.jl")         # DEBUG: the trace of dwarf mistletoe
+include("io/debug_trace_rd.jl")           # DEBUG: the trace of the root disease model
+include("io/debug_trace_svs.jl")          # DEBUG: the trace of the Stand Visualization System
+include("io/debug_trace_ins.jl")          # DEBUG: the trace of the budworm and of blister rust
 include("io/debug_regen.jl")       # its FORMATs for REGENT, ESTAB and ESUCKR
 include("io/debug_estab.jl")       # and of estb/estab.f
 include("io/debug_estab_ak.jl")    # and of ak/estab.f
@@ -528,6 +540,7 @@ include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant 
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
 include("engine/ppe_density.jl")       # PPE: NBDENEFF, the density of the neighbouring stands in growth and regeneration
 include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
+include("io/debug_trace_ppe.jl")          # DEBUG: the trace of the landscape extension
 include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
 include("engine/ppe_events.jl")        # PPE: events with several activity groups
 include("engine/ppe_dates.jl")         # PPE: the cycle in which a part of a split stand finds its activities

@@ -159,8 +159,17 @@ function dgf!(s::StandState, ::Teton)
     logba = ba > 0f0 ? flog(ba) : 0f0   # PP CONSPP term uses raw ALOG(BA) (dgf.f:520; TEMBA clamp is dead code)
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #191: current RMSQD during calibration
     bau = any(j -> (sp = Int(t.species[j]); sp == 15 || sp == 18), 1:t.n) ? _tt_badist_bau(t) : nothing
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && (_dbg_dgf_enter!(s); rptl(s, " DGCON= ", view(c.dg_const, 1:18)))
     dstag = stag_dstag!(s)              # tt/dgf.f:447-505 (every call; HTGF reads it too)
-    @inbounds for i in 1:t.n
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        if D && dbg_newsp(t, ord, k)                       # tt/dgf.f:521, :533
+            j = Int(t.species[i]); con = c.dg_const[j] + c.dg_cor[j] + 0.01f0 * c.dg_ccf[j] * relden; j == 10 && (con -= 0.257322f0 * logba)
+            rpt(s, "(' IN DGF 9001 ISPC,DGCON,COR,DGCCF,RELDEN,CONSPP=',I5,5F10.5)", j, c.dg_const[j], c.dg_cor[j], c.dg_ccf[j], relden, con)
+            rpt(s, "(' DGF ISPC',I2,1X,6(E12.4,1X),3E10.4)", j, con, TT_DGLD[j], TT_DGBAL[j], TT_DGCR[j], TT_DGCRSQ[j], c.dg_dsq[j], TT_DGPCCF[j],
+                c.dg_ccf[j], TT_DGPCCF[j])
+        end
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
         conspp = c.dg_const[sp] + c.dg_cor[sp] + 0.01f0 * c.dg_ccf[sp] * relden
@@ -176,6 +185,7 @@ function dgf!(s::StandState, ::Teton)
             bark = tt_bratio(sp, d)                           # tt/dgf.f:545 BARK=BRATIO(ISPC,D,HT)
             si = p.sp_site_index[sp]
             aspdg = _tt_dgfasp(d, cr, bark, si, rmsqd, ba)
+            D && dbg_dgfasp(s, d, cr, bark, si, rmsqd, ba, aspdg)
             cor2 = (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) ? s.control.dg_cor2[sp] : 1f0
             dds = aspdg + flog(cor2) + c.dg_cor[sp]
             dds < -9.21f0 && (dds = -9.21f0)
@@ -213,6 +223,7 @@ function dgf!(s::StandState, ::Teton)
             ald = flog(d)
             cr  = Float32(t.crown_pct[i]) * 0.01f0
             bal = (1f0 - t.crown_ratio[i] / 100f0) * ba
+            D && rptl(s, " BAL,BA,PCT(I)= ", bal, ba, t.crown_ratio[i])
             ipccf = Int(t.plot_id[i])
             pccf = (1 <= ipccf <= length(dens.point_ccf)) ? dens.point_ccf[ipccf] : 0f0
             dds = conspp + TT_DGLD[sp] * ald + TT_DGBAL[sp] * bal + cr * (TT_DGCR[sp] + cr * TT_DGCRSQ[sp]) +
@@ -244,6 +255,11 @@ function dgf!(s::StandState, ::Teton)
         else
             # unreachable: the branches above cover all 18 TT species
             error("TT dgf!: species index $sp outside 1:18")
+        end
+        if D                                               # tt/dgf.f:636; CR stays from the tree before for PM, UJ, RM, NC and OH
+            m = dbg_statics(s); sp in (4, 11, 12, 15, 18) || (m[:dgf_cr] = Float32(t.crown_pct[i]) * (sp == 6 || sp == 14 ? 1f0 : 0.01f0))
+            rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  CR=',F7.4/'       RELDEN=',F9.3,',  BA=',F9.3,',   LN(DDS)=',F7.4)", i, sp, d,
+                get(m, :dgf_cr, 0f0), relden, ba, wk2[i])
         end
     end
     return s

@@ -125,10 +125,17 @@ function height_growth!(s::StandState, ::Ontario; scale::Float32 = 1.0f0)
         sumdbhsq += x
     end
     qmd10 = xtrees > 0f0 ? sqrt(sumdbhsq / xtrees) : 0f0
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    if D
+        rpt(s, "(' ENTERING SUBROUTINE HTGF CYCLE =',I5)", dbg_icyc(s))
+        rptl(s, "IN HTGF AT BEGINNING, HTCON=", view(s.calib.htg_cor, 1:nspecies(s.variant)), "RMAI=", dbg_rmai(s), "ELEV=", p.elevation)
+        rptl(s, "  BA,BA10= ", ba, ba10)
+    end
     ba10 < ba && (ba10 = ba)
 
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         t.ht_growth[i] = 0f0
         sp = Int(t.species[i])
         bark  = on_bratio(sp, t.dbh[i], t.height[i])
@@ -139,6 +146,11 @@ function height_growth!(s::StandState, ::Ontario; scale::Float32 = 1.0f0)
         htg < 0.1f0 && (htg = 0.1f0)                          # BALMOD GM=1.0 folded in
         xht  = active_multiplier(ctl, :htg, sp, cur_year)     # XHMULT (HTGMULT keyword; 1 default)
         xht2 = ctl.htg_cor2[sp]                               # HCOR2 (READCORH; 1 default)
+        D && rptl(s, "I=", i, "  ISPC=", sp, "  DBH=", t.dbh[i], " SITEAR(ISPC)=", p.sp_site_index[sp])
+        dbg(s, "HTONT") && for _ in 1:2; rpt(s, "(' ENTERING SUBROUTINE HTONT CYCLE =',I5)", dbg_icyc(s)); end
+        if D
+            rptl(s, "I=", i, "  HT10=", ht10, "  HTNOW=", htnow, "  HTG(I)=", htg, " XHT=", xht, " XHT2=", xht2); dbg_mark(s, i)
+        end
         htg = scale * xht * htg * xht2
         t.temhtg[i] = htg                                     # canada/on/htgf.f:117 TEMHTG (copies: htgf_triple_cap!)
         cap = ctl.sp_size_cap[sp, 4]                          # SIZCAP(sp,4) height cap (999 default)

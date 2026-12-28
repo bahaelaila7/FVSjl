@@ -673,8 +673,8 @@ const _CR_R2_KEEP1 = Set(["201", "2010", "20101", "20102", "202", "2020", "20202
     "20406", "20409", "204090", "2110", "20103"])
 const _CR_R2_KEEP2 = Set(["20201", "20304", "202030", "204", "20205", "20402", "203", "20404", "20302", "20407",
     "204091", "20306", "202", "20401", "202010", "20403", "202031", "204040", "20206", "20408", "20410"])
-_cr_habt(name::AbstractString) = get!(() -> [String(strip(l)) for l in readlines(joinpath(CR_DATADIR, name))[2:end]],
-                                      _R5HABT, joinpath(CR_DATADIR, name))
+const _CR_HABT = Dict{String,Vector{String}}()                    # by the path of the file, which set_root! can change
+_cr_habt(name::AbstractString) = (f = joinpath(CR_DATADIR, name); get!(() -> [String(strip(l)) for l in readlines(f)[2:end]], _CR_HABT, f))
 """
     cr_habtyp(pv, cpvref, kodtyp, kodfor) -> (kodtyp, itype, errs)
 

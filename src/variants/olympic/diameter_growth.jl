@@ -244,7 +244,16 @@ function op_dgcons!(s::StandState)
         si = ispc <= length(p.sp_site_index) ? p.sp_site_index[ispc] : 0f0
         si <= 0f0 && (si = 1f0)
         c.dg_const[ispc] = op_dgcon(ispc, ifor, elev, slope, asp, si)
-        c.atten[ispc] = ispc <= 20 ? OP_DG_OBSERV[ispc] : 0f0
+        c.atten[ispc] = ispc <= 20 && ispc in OP_DG_MAPSPC ? OP_DG_OBSERV[ispc] : 0f0      # no species has equation 17: ATTEN(17), redwood, stays 0
+    end
+    if dbg(s, "DGF")
+        for isp in 1:39
+            j = OP_DG_MAPSPC[isp]; x = p.sp_site_index[isp]
+            sasp = (OP_DGSASP[j]*fsin(asp) + OP_DGCASP[j]*fcos(asp) + OP_DGSLOP[j])*slope + OP_DGSLSQ[j]*slope*slope
+            j == 10 && (x *= 3.281f0); j == 19 && (x = -37.60812f0*flog(1f0 - fpow(x/114.24569f0, 0.4444f0)))
+            dbg_dgcons_9030!(s, isp, (OP_DGFOR[j, OP_DG_MAPLOC[j, ifor]], OP_DGEL[j], OP_DGEL2[j], OP_DGSASP[j], OP_DGCASP[j], OP_DGSLOP[j],
+                                      OP_DGSITE[j]), sasp, x)
+        end
     end
     apply_ldcor2_dgcon!(s, (17,))   # op/dgf.f:556-562: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s
@@ -265,7 +274,13 @@ function dgf!(s::StandState, ::Olympic)
     ba = p.basal_area; avh = p.avg_height
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 6) && (ifor = 1)
     rwz = nothing                                             # point Zeide (XMAXPT, ZRD) — computed once if a RW record exists
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    if D
+        rwz = point_zeide!(s)
+        dbg_dgf_head!(s, dbg_dgdsq(OP_DG_MAPSPC, j -> op_dg_dgdsq(findfirst(==(j), OP_DG_MAPSPC), ifor)), rwz[2])
+    end
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         ispc = Int(t.species[i])
         # op/dgf.f evaluates EVERY record (op/dgdriv.f:144 CALL DGF(DBH) before the ORGANON sequence; the LSTART
@@ -283,6 +298,7 @@ function dgf!(s::StandState, ::Olympic)
             diagr = d <= 18f0 ? cnst - 0.166496f0*d + 0.004618f0*d*d : cnst - (cnst/10f0)*(d - 18f0)
             diagr < 0.1f0 && (diagr = 0.1f0)
             wk2[i] = op_dgf_finish(flog(diagr*(2f0*d*bark + diagr)) + flog(cor2_of(s, ispc)) + cor)
+            D && dbg_dgf_8000!(s, i, ispc, c.dg_const[ispc] + cor, d, 0f0, 0f0, wk2[i], true)
             continue
         end
         pt_i = Int(t.plot_id[i])
@@ -302,12 +318,18 @@ function dgf!(s::StandState, ::Olympic)
             dds = rw_dglt_lndds(c.dg_const[ispc], d, pbal, prd, cr, p.slope, fcos(p.aspect), op_bratio(ispc, d)) +
                   cor + flog(cor2_of(s, ispc))
             wk2[i] = op_dgf_finish(dds)
+            if D
+                dbg_dgf_rw!(s, ispc, c.dg_const[ispc], d, pbal, prd, cr, op_bratio(ispc, d))
+                dbg_dgf_8000!(s, i, ispc, c.dg_const[ispc], d, cr, bal, wk2[i], false)
+            end
             continue
         end
         relht = avh > 0f0 ? min(t.height[i]/avh, 1.5f0) : 0f0
         conspp = ispc == 17 ? c.dg_const[ispc] : c.dg_const[ispc] + cor
         dgdsq = op_dg_dgdsq(ispc, ifor)
         wk2[i] = op_dgf_dds(ispc, conspp, dgdsq, d, cr, bal, pccf, relht, ba)
+        D && dbg_dgf_8000!(s, i, ispc, conspp, d, cr, bal, wk2[i], false)
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end

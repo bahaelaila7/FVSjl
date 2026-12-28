@@ -114,6 +114,7 @@ function notre!(s::StandState)
                 t.tree_id[i], i <= t.n ? i : variant_maxtre(s.variant) + 1 - (i - t.n), t.species[i], d, pr * p.gross_space)
         end
     end
+    dbg_any(s) && _tr_rdprin(s)
     if rpt_on(s)                                          # NOTRE's warnings follow OPLIST in FVS (fvs.f:166-170): mr_schedule! prints them
         o = _mrep(s).out; seekstart(o); b = read(o); truncate(o, mark); seekend(o); _mrep(s).e[:notre] = b[mark+1:end]
     end

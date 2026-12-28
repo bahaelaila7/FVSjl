@@ -32,13 +32,11 @@ def key(src, cyc, ncyc, cards, names):
 SUB = [(re.compile(r'\d\d-\d\d-20\d\dS? +\d\d:\d\d:\d\d'), 'DATE'), (re.compile(r'VERSION +[0-9a-f]{8}'), 'VERSION'), (re.compile(r'VERSION ON \([0-9a-f]{8}'), 'VERSION ON ('),
        (re.compile(r'(VOLEQ,ERRFLAG= .*\S) +-?\d+$'), r'\1'), (re.compile(r'(EQ I,XCHECK,X,P,RIP,FINT,WKI= +\d+) +\S+ *'), r'\1 ')]
 # HTCALC, FINDAG and POTHTG write under the name of the routine that calls them: they are in the tests of the growth routines
-DROP = re.compile(r'(CUBIC|BOARD) SECTION|HTONT|HTCALC|HGUESS|FINDAG|POTH|SITEAR =|findag|MODE0,IVAR|^ +values:|GUESS AN AGE|DIFF,TOLER|^ {9} +\d+\.\d{4}( +\d+\.\d{4}){3,}$')
 
 def norm(text):
     out = []
     for l in text.split('\n'):
         l = l.rstrip()
-        if DROP.search(l): continue
         for a, b in SUB: l = a.sub(b, l)
         out.append(l)
     while out and out[-1] == '': out.pop()

@@ -109,7 +109,7 @@ end
 
 "MORTS up to label 45. With SDICAL named and MORTS not, its own lines go to a buffer that is thrown away: every pass calls SDICAL."
 function dbg_morts!(s, v, fint::Float32)
-    D = dbg(s, "MORTS"); (D || dbg(s, "SDICAL")) || return
+    D = dbg(s, "MORTS"); (D || dbg(s, "SDICAL") || dbg(s, "CLMAXDEN")) || return
     m = _mrep(s); io = m.out
     D || (m.out = IOBuffer())
     try

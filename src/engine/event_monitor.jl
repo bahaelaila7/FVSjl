@@ -1698,6 +1698,7 @@ function _ev_treebio(s::StandState, istand::Int, ityp::Int, ipart::Int, J::Int,
         end
     end
     ((istand >= 0 || ityp != 0) && ipart == 2) && (r = 0f0)            # fmevmon.f:866
+    dbg_any(s) && tr_sec(() -> _tr_fmevtbm(s, istand, ityp, ipart, J, xld, xhd, xlh, xhh, r), s, :fmmain)
     return r
 end
 
@@ -1766,7 +1767,8 @@ function _ev_tbm_snap(s::StandState, vtrip::Bool)
         xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
         push!(live, (Float32(sp), d, h, pr, _fmsvl2_live_total(s, i, sp, d, h), xv[1], xv[2], xv[3], xv[4], xv[5], xv[6]))
     end
-    return (; sngcrn = crn, live)
+    dt = dbg_any(s) ? _tr_tbm_extra(s, live) : (Float32[], Float32[])    # HTDEAD, PROB
+    return (; sngcrn = crn, live, htdead = dt[1], prob = dt[2])
 end
 
 """
@@ -1780,16 +1782,22 @@ function ev_fmtrem!(s::StandState, recs, acc)
     ex = s.control.ev_x
     :TREEBIO in ex.uses || return
     t = s.trees
-    out = Vector{NTuple{12,Float32}}()
-    for i in recs
+    out = Vector{NTuple{12,Float32}}(); all = Vector{NTuple{12,Float32}}(); de = dbg_any(s)
+    for i in (de ? (1:t.n) : recs)
+        if de && !haskey(acc, i)                                         # FMTREM keeps every record; the text shows them all
+            sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
+            push!(all, (Float32(sp), d, h, 0f0, _fmsvl2_live_total(s, i, sp, d, h), 0f0, xv[1], xv[2], xv[3], xv[4], xv[5], xv[6]))
+            continue
+        end
         wk3, ssng, dsng, _, tkcrwn = acc[i]
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         pst = max(0f0, (wk3 - ssng) - dsng); pcr = tkcrwn
         pcr < 0.00001f0 && (pcr = 0f0); pst < 0.00001f0 && (pst = 0f0)
         xv = _ffe_crownw(s, i, sp, d, h, Int(round(t.crown_pct[i])))
         push!(out, (Float32(sp), d, h, pst, _fmsvl2_live_total(s, i, sp, d, h), pcr, xv[1], xv[2], xv[3], xv[4], xv[5], xv[6]))
+        de && push!(all, out[end])
     end
-    ex.trem = (; cyc = Int32(s.control.cycle), recs = out)
+    ex.trem = (; cyc = Int32(s.control.cycle), recs = out, all)
     return
 end
 

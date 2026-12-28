@@ -233,7 +233,8 @@ function mpb_colrun(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
                     zinmor::Vector{Float32}=MPB_ZINMOR0, prnoin::Vector{Float32}=MPB_PRNOIN0,
                     icyc::Int=0, lcurmr::Bool=false, linvmr::Bool=false,
                     currmr::Vector{Float32}=zeros(Float32,10),
-                    greinf::Vector{Float32}=zeros(Float32,10))
+                    greinf::Vector{Float32}=zeros(Float32,10), tr::Union{Nothing,Function}=nothing)
+    tr === nothing || tr("IN COLMOD, STOTAL=", foldl(+, start; init = 0f0))
     numyrs < 1 && (numyrs = 1)
     dtotal = 0f0; done = true
     DEAD  = zeros(Float32, numyrs, 10)
@@ -258,6 +259,8 @@ function mpb_colrun(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
         TDEAD[1]  += DEAD[1,i]
         TGREEN[1] += GREEN[1,i]
     end
+    tr === nothing || (tr("IN COLMOD, TDEAD(1)=", TDEAD[1], " TGREEN(1)=", TGREEN[1], " DTOTAL=", dtotal);
+                       tr("IN COLMOD, NUMYRS=", numyrs, " IBOUSE=", ibouse))
     @inbounds for k in 2:numyrs
         (TDEAD[k-1] <= 0.0005f0 || TGREEN[k-1] <= 0.0005f0) && (done = false; break)
         for j in 1:10
@@ -266,11 +269,13 @@ function mpb_colrun(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
                 if GREEN[1,j] < 0.03f0
                     pnew = 0.0f0
                 else
+                    tr === nothing || tr("IN COLMOD, PRNOIN(", j, ")=", prnoin[j], " WAYNE=", MPB_WAYNE[j], " GREEN=", GREEN[1,j])
                     pnew = fpow(prnoin[j], MPB_WAYNE[j] / GREEN[1,j])     # colmod.f:148 REAL**REAL = powf
                 end
                 pnew < MPB_PMIN[j] && (pnew = MPB_PMIN[j])
                 pnew > MPB_PMAX[j] && (pnew = MPB_PMAX[j])
             end
+            tr === nothing || tr("IN COLMOD, PNEW=", pnew, " GREEN=", GREEN[k-1,j], " DEAD=", DEAD[k-1,j])
             DEAD[k,j]  = GREEN[k-1,j] * (1.0f0 - fpow(pnew, DEAD[k-1,j]))   # colmod.f:160
             TDEAD[k]  += DEAD[k,j]
             GREEN[k,j] = GREEN[k-1,j] - DEAD[k,j]
@@ -278,6 +283,7 @@ function mpb_colrun(start::Vector{Float32}, numyrs::Int; ibouse::Int=0,
         end
         TDEAD[k] += TDEAD[k-1]
     end
+    tr === nothing || !done || tr("IN COLMOD, CALL EVSET4, TDEAD(10)=", numyrs < 10 ? 0f0 : TDEAD[10])
     return (green = GREEN, dead = DEAD, tgreen = TGREEN, tdead = TDEAD, dtotal = dtotal, done = done)
 end
 
@@ -513,6 +519,7 @@ function mpb_go!(s::StandState)
     idxlp == 0 && return nothing
     r = m.out; e = m.pop; icyc = Int(s.control.cycle) + 1; yr = Int(cycle_year_at(s.control, icyc - 1))
     r.prob[icyc] = m.lepi ? m.epiprb : 0f0
+    m.debug && _mpb_go_debug(s, m, icyc)
     ev_unset4!(s, 4)                                       # mpbgo.f:65 EVUST4(4)
     t = s.trees
     lpidx = insect_sp_records(s, idxlp)
@@ -527,6 +534,10 @@ function mpb_go!(s::StandState)
     e.nlp = length(lpidx); m.lpopdy && (e.tprob = s.density.tprob)
     m.lepi || (r.prob[icyc] = mpb_mpotpr(er.pbalpp, s.plot.relative_density, mpb_lp_ccf(s, idxlp), er.a45dbh, er.cntlp,
                                          Int(m.istdt), icyc, yr) * m.prbscl)
+    m.debug && !m.lepi && rpt(s, "(/,'ALL LPP/ACRE= ',E13.3,'; >4.5 LPP/ACRE= ',E13.3,'; AVE >4.5 DBH= ',E13.3,'; TOT BA= ',E13.3,//,'BALPP= ',E13.3," *
+                                  "'; PBALPP= ',E13.3,'; LPP-CCF= ',E13.3,'; TOT CCF= ',E13.3,'; PROB OUTBREAK= ',E13.3)", er.cntlp, er.tlp45, er.a45dbh,
+                              s.plot.basal_area, er.balpp, er.pbalpp, mpb_lp_ccf(s, idxlp), s.plot.relative_density,
+                              mpb_mpotpr(er.pbalpp, s.plot.relative_density, mpb_lp_ccf(s, idxlp), er.a45dbh, er.cntlp, Int(m.istdt), icyc, yr))      # mpotpr.f:93
     protbk = r.prob[icyc]
     ev_set4!(s, 6, protbk)
     if due || e.yr > 0
@@ -536,7 +547,10 @@ function mpb_go!(s::StandState)
         op_add!(s, yr, 555, yr)
     end
     r.work[icyc] = m.go
-    m.go && m.lpopdy && mpb_svdg!(s)
+    m.debug && rpt(s, "(/,'DUMP OF CONTROLING VARIABLES:',/T14,'TREES/ACRE  NUMBER OF TREE  NUMBER OF CLASSES',/,T29," *
+                      "'RECORDS      ACTUAL    REQUESTED'/'LODGEPOLE:   ',F10.3,I11,2I13,/,/,'T=SIMULATION WILL GO; F=NO GO   \" ',L1,' \"')",
+                   er.cntlp, e.nlp, min(e.nlp, Int(m.nclass)), m.nclass, m.go)                                       # mpbgo.f:150
+    m.go && (m.lpopdy || m.debug) && mpb_svdg!(s)          # mpbgo.f:164; without POPDYN only its DEBUG line matters
     return nothing
 end
 
@@ -553,14 +567,17 @@ function mpb_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
     lpidx = insect_sp_records(s, mpb_idxlp(s.variant))
     start = mpb_coldbh_start(t.dbh[lpidx], prob[lpidx])
     numyrs = max(1, min(Int(m.mpmxyr), round(Int, fint), 10))
+    m.debug && rpt(s, "('ENTER COLMOD (MPB), IYEAR=',I4,'; NPLT=',A26)", cycle_year_at(s.control, Int(s.control.cycle)), rpad(String(s.plot.stand_id), 26))
     k = mpb_colrun(start, numyrs; ibouse = Int(m.ibouse), zinmor = m.zinmor, prnoin = m.prnoin,
-                   icyc = Int(s.control.cycle) + 1, lcurmr = m.lcurmr, linvmr = m.linvmr, currmr = m.currmr, greinf = m.greinf)
+                   icyc = Int(s.control.cycle) + 1, lcurmr = m.lcurmr, linvmr = m.linvmr, currmr = m.currmr, greinf = m.greinf,
+                   tr = m.debug && rpt_on(s) ? (x...) -> rptl(s, x...) : nothing)
     k.done && ev_set4!(s, 4, numyrs < 10 ? 0f0 : k.tdead[10])                      # colmod.f:176 EVSET4(4,TDEAD(10)) — MPBTPAK
     prkill = mpb_prkill(start, @view k.green[numyrs, :])
     if rpt_on(s) || m.out.xio !== nothing
         vol = zeros(Float32, 10)
         for j in lpidx; c = mpb_colind(t.dbh[j]); vol[c] = vol[c] + prkill[c] * prob[j] * t.cuft_vol[j]; end
         mpb_col_tables!(s, m, prob, start, k, numyrs, vol)
+        m.debug && _mpb_col_debug(s, k, numyrs)
     end
     mpb_colmrt!(wk2, prob, t.dbh, lpidx, prkill)
     return nothing

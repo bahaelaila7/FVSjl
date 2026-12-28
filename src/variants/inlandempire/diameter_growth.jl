@@ -125,6 +125,16 @@ function ie_dgcons!(s::StandState)
     return s
 end
 
+# ie/dgf.f:406
+function _dbg_ie_dgf_head!(s, itype::Int, ifor::Int)
+    c = s.calib
+    dq = Float32[(k = Int(IE_MAPDSQ[ifor, sp]); IE_DGDS[1 <= k <= 4 ? k : 1, sp]) for sp in 1:IE_NSP]
+    cc = Float32[(k = Int(IE_MAPCCF[itype, sp]); IE_DGCCFA[1 <= k <= 5 ? k : 1, sp]) for sp in 1:IE_NSP]
+    rpt(s, "(" * join(("/,' $x',/12(1X,F9.5),/11(1X,F9.5)" for x in ("DGCON", "DGDSQ", "DGLD", "DGCR", "DGCRSQ", "DGCCF", "DGBAL")), ",") * ")",
+        view(c.dg_const, 1:IE_NSP)..., dq..., IE_DGLD..., IE_DGCR..., IE_DGCRSQ..., cc..., IE_DGBAL...)
+    return
+end
+
 """IE `dgf!` hook — fill scratch.wk[2,i] with the DDS per live tree (ie/dgf.f main body)."""
 function dgf!(s::StandState, ::InlandEmpire)
     dbg_any(s) && dbg_dgf_calls!(s)
@@ -139,7 +149,11 @@ function dgf!(s::StandState, ::InlandEmpire)
     (itype < 1 || itype > 30) && (itype = 1)
     (ifor  < 1 || ifor  > 11) && (ifor  = 1)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
-    @inbounds for i in 1:t.n
+    T = dbg_any(s); D = T && dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && _dbg_ie_dgf_head!(s, itype, ifor)
+    xbal, xcr = T ? (get(dbg_statics(s), :dgf_bal, 0f0), get(dbg_statics(s), :dgf_cr, 0f0)) : (0f0, 0f0)   # BAL, CR as the last tree left them
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]
         d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -165,10 +179,13 @@ function dgf!(s::StandState, ::InlandEmpire)
             bark = ie_bratio(sp, d)
             cr = Float32(t.crown_pct[i])                 # NOTE: ICR (percent), NOT *0.01
             aspdg = ie_dgfasp(d, cr, bark, si, rmsqd, ba)
+            D && dbg_dgfasp(s, d, cr, bark, si, rmsqd, ba, aspdg)
+            xcr = cr
             dds = aspdg + flog(ctl.dg_cor2[sp]) + c.dg_cor[sp]
         elseif sp == 19 || sp == 22
             # CO logic from CR
             bark = ie_bratio(sp, d)
+            xcr = Float32(t.crown_pct[i]) * 0.01f0
             dpp = d < 1f0 ? 1f0 : d
             df = 0.24506f0 + 1.01291f0 * dpp - 0.00084659f0 * ba + 0.00631f0 * si
             df > 36f0 && (df = 36f0)
@@ -181,6 +198,7 @@ function dgf!(s::StandState, ::InlandEmpire)
             # ORIGINAL NI SECTION
             cr = Float32(t.crown_pct[i]) * 0.01f0
             bal = (1f0 - t.crown_ratio[i] / 100f0) * ba100
+            xcr = cr; xbal = bal
             dds = conspp + IE_DGLD[sp] * ald + IE_DGBAL[sp] * bal +
                   cr * (IE_DGCR[sp] + cr * IE_DGCRSQ[sp]) +
                   dgdsq * d * d + IE_DGDBAL[sp] * bal / flog(d + 1f0)
@@ -191,7 +209,9 @@ function dgf!(s::StandState, ::InlandEmpire)
         end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        D && rpt(s, _F_DGF_CCF, i, sp, d, xbal, xcr, relden, ba, dds)
     end
+    T && (dbg_statics(s)[:dgf_bal] = xbal; dbg_statics(s)[:dgf_cr] = xcr)
     return s
 end
 

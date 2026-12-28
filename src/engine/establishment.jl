@@ -1389,6 +1389,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # SN REGENT(LESTB) (strp/esgent.f:48 → sn/regent.f:294-332) done here: a NOHTDREG-calibrated species takes the
                 # Wykoff DKK (LHTDRG ∧ IABFLG≠1), otherwise the inventory HTDBH inverse; DBH(K)<DIAM ⇒ DIAM (:329).
                 w = regent_wykoff_dk(regent_wykoff_ctx(s), sp, 0f0, 0f0, hht)
+                w === nothing && dbg_htdbh_dk(s, sp, 0f0, hht)
                 dbh = w === nothing ? _htdbh_dbh(sd, sp, hht, ifor) : w[2]
                 dbh < sd[:regent_min_diam][sp] && (dbh = sd[:regent_min_diam][sp])
                 dbh += 0.001f0 * hht
@@ -1408,6 +1409,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                     t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0
                     t.old_crown_pct[n] = 0f0; t.old_random[n] = 0f0
                     t.dg_prev[n] = 0f0; t.wk1[n] = 0f0; t.mort_pa[n] = 0f0; t.dmr[n] = Int32(0)
+                    dbg_any(s) && _tr_misput(s, true)     # MISPUTZ(ITRN,0)
                 end
                 t.tree_id[n]     = Int32(10000000 + (Int(s.control.cycle) + 1) * 10000 + n)   # IDTREE=IDCMP1+ICYC*10000+ITRN (estab.f:164-165,1440) ⇒ TreeList "ES" id
                 # IMC (TreeVal): estb/estab.f:1385-1386 — 1, but 2 for a planted tree NOT ranked best (NOTE≠1) while
@@ -1834,6 +1836,7 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 dgk = 0f0; dbhk = d0 + 0.001f0 * hk
             else
                 w = regent_wykoff_dk(regent_wykoff_ctx(s), sp, d0, h, hk)
+                w === nothing && dbg_htdbh_dk(s, sp, h, hk)
                 dbhk = w === nothing ? _htdbh_dbh(sd, sp, hk, ifor) : w[2]
                 dbhk < sn_rdiam[sp] && (dbhk = sn_rdiam[sp])
                 dbhk += 0.001f0 * hk; dgk = dbhk
@@ -1904,12 +1907,13 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 (h + htgr) > s.control.sp_size_cap[sp, 4] && (htgr = max(s.control.sp_size_cap[sp, 4] - h, 0.1f0))
             end
             hk = h + htgr
-            rt && east_rg_estab!(s, i, per, h, t.dbh[i], 0f0, ov_ba_pre, ov_avh_pre, flat, incr, ht1, g0, g1, hs, hr, htgr, pccf)
+            rt && east_rg_estab!(s, i, per, h, t.dbh[i], 0f0, ov_ba_pre, ov_avh_pre, flat, incr, ht1, g0, g1, hs, hr, htgr, pccf; qmd = ls_estab ? rmsqd_e : 0f0)
             if hk <= 4.5f0
                 dgk = 0f0; dbhk = t.dbh[i] + 0.001f0 * hk
             else
                 # {cs,ls,ne}/regent.f LESTB: DBH(K)=DKK — the Wykoff DKK for a NOHTDREG-calibrated species (LHTDRG ∧ IABFLG≠1).
                 w = regent_wykoff_dk(regent_wykoff_ctx(s), sp, t.dbh[i], h, hk)
+                w === nothing && dbg_htdbh_dk(s, sp, h, hk)
                 dbhk = w === nothing ? _htdbh_dbh(sd, sp, hk, ifor; isne = s.variant isa Northeast) : w[2]
                 dbhk < rdiam_e[sp] && (dbhk = rdiam_e[sp])
                 dbhk += 0.001f0 * hk; dgk = dbhk

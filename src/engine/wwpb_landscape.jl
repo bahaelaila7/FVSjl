@@ -581,7 +581,7 @@ end
 # supplies MSBA/WPBA. Deterministic given SPCLT (bmcspt! is deterministic).
 # -----------------------------------------------------------------------------
 function bmcnum!(st::WwpbStand, w::WwpbState, coeffs;
-                 ipson::Bool=false, usera::NTuple{3,Float32}=(1.0f0, 1.0f0, 1.0f0))
+                 ipson::Bool=false, usera::NTuple{3,Float32}=(1.0f0, 1.0f0, 1.0f0), tr = nothing)
     pbspec = Int(w.pbspec)
     msba = coeffs.msba; wpba = coeffs.wpba
     liscmin = (Int(w.iscmin[pbspec]), 0)
@@ -601,6 +601,7 @@ function bmcnum!(st::WwpbStand, w::WwpbState, coeffs;
         lmin = liscmin[ipass]
         for isiz in 1:WWPB_NSCL
             bmcspt!(st, w, isiz, ipass; ipson = ipson)
+            tr === nothing || tr(isiz, ipass)
             sptree = st.tree[isiz, 1] * st.spclt[isiz, ipass]
             spec += sptree
             if isiz >= lmin
@@ -725,8 +726,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
         aspec[2] = usera[3]; nzero[2] = selfa[3]
         ddwt[2]  = userc[3]; rmax[2]  = urmax[3]
     end
-    # (GPGET2 option-processor calls omitted: the ATTRACT-schedule keyword changes
-    #  are not modeled here — CBKPO… keep their WwpbLandscape values, as with LOK=F.)
+    # (GPGET2 310 and 311, the outside world's values of the year: `bmatct_ppe!`, before this call)
 
     attc = ls.attc; attbyk = ls.attbyk
     kl = zeros(Float32, 2); kls = zeros(Float32, 2); kav = zeros(Float32, 2)
@@ -1177,7 +1177,7 @@ end
 # DO 888) → PBKILL proportion→TPA + standing-dead-wood pool. Faithful to
 # bmistd.f. NZERO=1e-6. `sarea` = stand area (acres, from SPLAAR/the FVS stand).
 # -----------------------------------------------------------------------------
-function bmistd!(st::WwpbStand, w::WwpbState, coeffs; sarea::Float32)
+function bmistd!(st::WwpbStand, w::WwpbState, coeffs; sarea::Float32, tr = nothing)
     NZERO = 1.0f-6; NUNIT = 1.0f0 - NZERO
     msba = coeffs.msba; l2d = coeffs.l2d
     p = zeros(Float32, WWPB_NSCL)
@@ -1204,6 +1204,7 @@ function bmistd!(st::WwpbStand, w::WwpbState, coeffs; sarea::Float32)
         end
         st.bkp < 1.6f0 && (abeta = 1.0f0)
         beta = bmcbet!(abeta, 1, isiz1)
+        tr === nothing || tr(abeta)
 
         # ---- special-tree kills ----
         tbasp = 0.0f0

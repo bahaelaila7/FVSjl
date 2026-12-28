@@ -155,8 +155,7 @@ function dbg_ecocls!(s, pcom, rows, tab)
     return
 end
 # HTCALC writes with SITSET's DEBUG. Its trace (`dbg_htcalc`, io/debug_findag.jl) belongs to the growth routines.
-_dbg_sit_htcalc(s, isisp::Int, sindx::Float32, ag::Float32) =
-    isdefined(@__MODULE__, :dbg_htcalc) ? (getglobal(@__MODULE__, :dbg_htcalc)(s, s.variant, isisp, sindx, ag); nothing) : nothing
+_dbg_sit_htcalc(s, isisp::Int, sindx::Float32, ag::Float32) = (dbg_htcalc(s, s.variant, isisp, sindx, ag); nothing)
 "bm so nc: statement 9003, the HTCALC calls for every species, and 9025 (`si`)."
 function dbg_sitset_ref!(s, isisp::Int, sindx::Float32, siage, si)
     dbg(s, "SITSET") || return
