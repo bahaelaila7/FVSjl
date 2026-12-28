@@ -76,7 +76,8 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
         out = x.dbs_out_file; x.dbs_out_file = ":memory:"
         for (k, (f, j)) in _GEN_ID; haskey(c, f) && c[f][j] > 0 && gen_id!(s, k); end
         K.col = stand_collect!(s, inventory_stats(s); case = K.case, kwfile = K.kwfile, date = K.date, time = K.time)
-        x.dbs_out_file = out; K.col.dbo.path = out; K.sio = IOBuffer()
+        x.dbs_out_file = out; K.col.dbo.path = out; K.sio = IOBuffer(); o = K.col.dbo
+        o.met && o.dm !== nothing && isempty(o.dm) && val(c, :IDM1) != 0 && val(c, :IDM2) == 0 && (push!(o.dm, ()); o.done[:dm] = 1)    # DBSMIS2 has failed before the stop
         K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
                           variant = variant_code(s.variant), date = K.date, time = K.time, K.col.kw...)
         _r_state!(K, c, code); _r_run!(K, c, code)
@@ -130,8 +131,8 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
     else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end
     code == 7 || (_r_density!(c, s, code); _r_dist!(c, s))
     if code in (3, 4) && s.control.cycle > 0 && n > 0                        # no DENSE follows: the next one's values are those of the last, of before CUTS
-        d = s.density; copyto!(d.ptbal_stale, 1, c[:PTBALT], 1, n); d.ptbal_stale_n = n; d.pct_stale = c[:PCT][1:n]; np = length(d.point_ba)
-        d.dense_stale = vcat(Float32[val(c, f) for f in (:BA, :AVH, :RMSQD, :RELDEN, :TPROB)], c[:PTBAA][1:np], c[:PCCF][1:np], c[:PTPA][1:np])
+        d = s.density; copyto!(d.ptbal_stale, 1, c[:PTBALT], 1, n); d.ptbal_stale_n = n; d.pct_stale = c[:PCT][1:n]; np = length(d.point_ba); pt(f) = Float32[i <= length(c[f]) ? c[f][i] : 0f0 for i in 1:np]
+        d.dense_stale = vcat(Float32[val(c, f) for f in (:BA, :AVH, :RMSQD, :RELDEN, :TPROB)], pt(:PTBAA), pt(:PCCF), pt(:PTPA))
     end
     _r_fire!(c, s, code; vol = K.col !== nothing); _r_keys!(c, s, code); (code == 7 || K.run !== nothing) && _r_rd!(c, s, code); _r_climate!(c, s, code); _r_cover!(c, s, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
     return
@@ -142,6 +143,8 @@ function _r_site!(c::FvsCommon, s::StandState)
     p.habitat_code = _rst_from(fieldtype(PlotData, :habitat_code), val(c, :ICL5)); x.ev_x.hab_icl5 = val(c, :ICL5); x.ev_x.hab_kodtyp = val(c, :KODTYP)
     copyto!(x.ipvec, 1, c[:IPVEC], 1, min(length(x.ipvec), length(c[:IPVEC])))
     s.variant isa Kootenai && (p.forest_idx = val(c, :KOTFOR); p.habitat_code = val(c, :KKTYPE))
+    s.variant isa Southern && (p.eco_unit = " "^10)                                       # PCOM is not in the file: no ecological unit after a restart
+    s.variant isa EasternMontana && (p.habitat_code = val(c, :IEMTYP))                      # em/habtyp.f: the number in JTYPE
     s.variant isa CentralIdaho && (p.habitat_input = val(c, :ICINDX); p.ci_itype = val(c, :ITYPE))
     p.forest_type = val(c, :IFORTP); p.size_class = val(c, :ISZCL); p.stocking_class = val(c, :ISTCL); p.computed_age = val(c, :ICAGE)
     _r_estab!(c, s)

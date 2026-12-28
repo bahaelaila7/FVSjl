@@ -70,6 +70,7 @@ end
 function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
     a = Int(c[:IACT][i, 2]); b = Int(c[:IACT][i, 3]); (a > 0 && b >= a) || return Float32[]
     q = c[:PARMS][a:b]; k = Int(c[:IACT][i, 1]); m = met ? get(_OPLIST_METRIC_X, k, nothing) : nothing
+    k == 2506 && met && length(q) >= 3 && return Float32[q[1] / 0.6214f0; q[2]; (q[3] - 32f0) / 1.8f0; q[4:end]]      # SIMFIRE: miles per hour and Fahrenheit; oplist.f's factors are not fmin.f's
     m === nothing || for j in 1:min(length(q), length(m)); q[j] = _card_value(q[j], Float32(m[j])); end
     return q
 end

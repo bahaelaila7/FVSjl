@@ -81,7 +81,7 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     if size(fs.params.dkr, 1) == 11 || !_dkr_unset(s.variant) || fs.fuels_init; copyto!(c[:DKR], _ffe_dkr_current(s, fs)); end
     size(fs.params.prduff, 1) == 11 && copyto!(c[:PRDUFF], fs.params.prduff)
     _dkr_unset(s.variant) && fs.fuels_init && replace!(x -> x < 0f0 ? 0.02f0 : x, c[:PRDUFF])                    # ca, oc, op, so, ... fmcba.f, first fire year
-    c[:TODUFF] .= c[:DKR] .* c[:PRDUFF]
+    setval!(c, :NFMODS, s.control.cfim.nfmods); c[:TODUFF] .= c[:DKR] .* c[:PRDUFF]
     size(fs.params.setdecay, 1) == 11 && copyto!(c[:SETDECAY], fs.params.setdecay)
     for (f, g) in _RST_FMSP, (k, y) in getfield(fs.params, g); 1 <= k <= length(c[f]) && (c[f][k] = y); end
     for (k, y) in fs.params.snag_htx, j in 1:4; 1 <= k <= size(c[:HTX], 1) && (c[:HTX][k, j] = y[j]); end
@@ -123,6 +123,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     x.ffe_snagsum = val(c, :ISNGSM) >= 0; _mrep(s).e[:fm_headed] = Set{Symbol}(k for (k, f) in pairs(_FM_PAS) if val(c, f) > 0)
     for i in 1:n; g = c[:GROW][i]; t.ffe_grow[i] = code <= 2 && g < 1 ? g - 1 : g; end          # FMCROW runs again after stop point 2
     # rates
+    s.control.cfim.nfmods = val(c, :NFMODS)
     fs.params.dkr = copy(c[:DKR]); fs.params.prduff = copy(c[:PRDUFF]); fs.params.setdecay = copy(c[:SETDECAY]); fs.params.htr1 = val(c, :HTR1); unset = _dkr_unset(v) && !fs.fuels_init
     unset && all(==(-1f0), fs.params.dkr) && (fs.params.dkr = Matrix{Float32}(undef, 0, 0))
     for (f, g) in _RST_FMSP

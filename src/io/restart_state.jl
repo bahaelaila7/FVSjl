@@ -180,6 +180,7 @@ function _w_site!(c::FvsCommon, s::StandState)
     _rst_copy!(c[:IPVEC], x.ipvec)
     setval!(c, :KODFOR, _invref_kodfor(s))                                      # as FORKOD left it
     s.variant isa Kootenai && (setval!(c, :KOTFOR, s.plot.forest_idx); setval!(c, :KKTYPE, s.plot.habitat_code); setval!(c, :IFOR, kt_ifor(s.plot)))
+    s.variant isa EasternMontana && setval!(c, :IEMTYP, s.plot.habitat_code)
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
     s.variant isa BlueMountains && setval!(c, :ITYPE, bm_cur_itype(s.plot))
     s.variant isa BritishColumbia && setval!(c, :ITYPE, s.calib.bc_itype == 0 ? 4 : s.calib.bc_itype)
@@ -308,6 +309,7 @@ function _w_dbs!(c::FvsCommon, K::KeyRun)
     for (f, g) in _RST_DBS; setval!(c, f, getfield(x, g)); end
     for (f, g) in _RST_DBS_MODE; val(c, f) == 1 && setval!(c, f, getfield(x, g)); end
     x.dbs_summary2 && setval!(c, :ISUMARY, 2)
+    K.col !== nothing && K.col.dbo.met && get(K.col.dbo.done, :dm, 0) > 0 && setval!(c, :IDM2, 0)      # DBSMIS2 fails after its first row (metric/dbsqlite/dbsmis.f:450-454)
     haskey(c, :IVBCSUM) && (setval!(c, :IVBCSUM, x.fvb.sumdb); setval!(c, :IVBCTRELST, x.fvb.trldb); setval!(c, :IVBCCUTLST, x.fvb.cutdb); setval!(c, :IVBCATRLST, x.fvb.atrdb))
     setval!(c, :IINDBREF, !isempty(x.dbs_in_file)); setval!(c, :IOUTDBREF, !isempty(x.dbs_out_file))
     return
