@@ -382,7 +382,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
         setval!(c, :SDIBC, e); setval!(c, :SDIBC2, f)
     end
     code >= 3 && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
-    code == 5 && s.root_disease isa RootDiseaseState && s.root_disease.rrtinv && (setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi);
+    code == 5 && (setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi);
         m.ontrem <= 0f0 && setval!(c, :SDIBC, val(c, :SDIAC)))
     if code >= 5 && m.ontrem <= 0f0 && s.control.zeide_sdi && r !== nothing && trunc(Int, b / gs + 0.5f0) != r.sdi                                  # root disease has killed trees since: the row's value, rounded
         setval!(c, :SDIBC2, Float32(r.sdi) * gs); setval!(c, :SDIAC2, Float32(r.sdi) * gs)

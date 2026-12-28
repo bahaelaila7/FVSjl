@@ -132,7 +132,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
         d = getfield(fs.params, g); empty!(d); T = valtype(d)
         for k in 1:Int(nspecies(v)); y = c[f][k]; (g === :psoft_ovr ? y != 0 : y >= 0) && (d[Int32(k)] = T(y)); end
     end
-    h = c[:HTX]; empty!(fs.params.snag_htx); for k in 1:Int(nspecies(v)); q = (h[k, 1], h[k, 2], h[k, 3], h[k, 4]); any(!iszero, q) && (fs.params.snag_htx[Int32(k)] = q); end
+    h = c[:HTX]; empty!(fs.params.snag_htx); for k in 1:Int(nspecies(v)); q = (h[k, 1], h[k, 2], h[k, 3], h[k, 4]); (any(!iszero, q) || fmvinit_snag_htx(v, s.coef, k) !== nothing) && (fs.params.snag_htx[Int32(k)] = q); end
     for (i, q) in enumerate(fs.params.potf)
         c[:PRESVL][i, 1] == 1f0 && (q.mois = ntuple(j -> _percent(c[:PRESVL][i, j+1]), 7))
         q.wind = c[:PREWND][i]; q.temp = c[:POTEMP][i]; q.season = c[:POTSEAS][i]; q.pab = c[:POTPAB][i]

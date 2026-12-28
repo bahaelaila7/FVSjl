@@ -113,6 +113,8 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         _rst_load!(_rst_part(K, p), g, c[f])
     end
     met && _rst_load!(t, :merch_cuft_vol, c[:WK1])
+    # DGCONS has run again with SITEAR as CRATET left it, which CRATET's conversion to an age of 50 years has changed once more
+    code != 7 && s.variant isa Union{BlueMountains,EasternMontana,Teton,Utah} && (_rst_load!(s.calib, :dg_ccf, c[:DGCCF]); _rst_load!(s.calib, :dg_dsq, c[:DGDSQ]))
     code == 7 && (s.calib.input_seq = Int32.(1:n))                           # the live trees in the order they were read; the dead ones are not in the file
     s.control.cycle = max(val(c, :ICYC) - 1, 0)
     _r_site!(c, s); _r_strings!(c, K); _r_opcom!(c, s); _r_dbs!(c, s); _r_events!(c, s)
