@@ -7,7 +7,8 @@ Run from this directory:  python3 make_goldens.py [/path/to/oracles]     (refere
   prsc               THINPRSC, then planting, then THINPRSC again (new records take over the cut code of a deleted one)
   one                a single tree record with STRCLASS (SSTAGE takes SDIAC of the cycle before)
   scf                a stand with FIAVBC, then the same stand with BFVOLUME cards and plain (sawlog volume left in the tree slots)
-<v>_rd*, <v>_k_*, <v>_m_*, <v>_o_*, <v>_d_*: root disease runs (trees in <case>.tre or in the key), for RDTOUT's input summary.
+  ak_0_scf           the same with red alder of 7 to 14 inches, whose board equation ignores the 14 inch top; ak_0_scfm: with board method 5 and VOLEQNUM
+<v>_rd*, <v>_k_*, <v>_m_*, <v>_o_*, <v>_d_*: root disease runs (trees in <case>.tre or in the key), for RDTOUT's input summary; ie_r_ann12 with trees in the disease patches (RRTREIN).
 <case>.sql, where present, changes the copied stands.db first, one statement a line.
 Writes <case>.txt.gz (main report, version, date and time masked) and tables.sha256 (as in ../insects)."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile

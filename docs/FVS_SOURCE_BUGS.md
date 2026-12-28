@@ -2105,7 +2105,8 @@ cubic, so a cut without merchantable cubic reports none.
 
 The leftover also decides about board feet (ie/vols.f:361): below BFMIND, or at or below BFTOPD, a tree with SCFV 0 has none, but one with a
 leftover above 0 keeps the board volume of the cubic call, which is set from BFMIND up. So with BFVOLUME cards a tree between BFMIND and
-BFTOPD gets board feet that it would not get in a run of its own. FVSjl does the same.
+BFTOPD gets board feet that it would not get in a run of its own, if its volume equation ignores the board top (red alder in AK does). With
+an older board foot method (BFVOLUME field 7) that still is the volume of the equation, not of the method. FVSjl does the same.
 
 **Divergence from stock FVS:** none.
 
