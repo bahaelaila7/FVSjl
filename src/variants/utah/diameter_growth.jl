@@ -120,6 +120,7 @@ end
 
 # ut/dgf.f main body — per-tree WK2 = DDS (outside-bark). utt01 exercises CASE 1 (conifer) + CASE 6 (aspen).
 function dgf!(s::StandState, ::Utah)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density

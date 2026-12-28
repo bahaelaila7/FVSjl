@@ -514,9 +514,14 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     end
     # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
     # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
+    dbg_sdicls!(s)                                             # FVSSTD (fvsstd.f:80), fvs.f:344/:424
+    if last                                                    # fvs.f:441-457
+        dbg_icyc!(s, c + 1); dbg_sdicls!(s)
+    end
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
     # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
     # the new site, BAMAX and SDImax.
+    c == 0 && dbg_evtstv_first!(s)                             # fvs.f:369
     if !last
         dbg_cycle!(s, c + 1)
         ev_opeval!(s, :grincr)
@@ -526,7 +531,9 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
     # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
     c == 0 && mr_strclass_head!(s)
+    last || dbg_grincr_sdi!(s, false)                          # grincr.f:235-248
     dbg_sec!(s, :sstage1)
+    s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 1)
     if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
         _density_report!(s)
         rep = structure_report(s)
@@ -542,6 +549,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
     # call it too; it runs once per cycle).
     dbg_sec!(s, :evmon1)
+    last || dbg_evmon_open!(s, 1)
     last || (ppe_hook!(s, 0); evmon!(s); ppe_hook!(s, 1))
     fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
     fire_cycle = carbon_on && fire_this_cycle
@@ -643,6 +651,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
         # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
         dbg_sec!(s, :sstage2)
+        s.control.strclass_on && dbg_any(s) && dbg_sstage!(s, 2; after_cuts = true)
         if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
             _density_report!(s)
             rep = structure_report(s; after_cuts = true)
@@ -655,6 +664,8 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
             # its IND: CUTS's re-sort if a TREDEL deleted records, else (first cycle) still CRATET's
             compute_density!(s; cratet_ind = (_fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) &&
                                               !s.density.ind_resorted))
+            dbg_line!(s, :dense_cut, "(' CALLING DENSE (POST THIN), CYCLE=',I3)", dbg_icyc(s))
+            dbg_any(s) && dbg_dense!(s, _mr_ind(s))
             (s.cover !== nothing && s.cover.active) && cover_post_thin!(s.cover, s, rem.cuft, Float32(per))
             r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
             r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
@@ -677,6 +688,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
             prev_increment = 0f0   # this growing cycle had no removal
             cc_prev = false
         end
+        dbg_grincr_sdi!(s, true)                                   # grincr.f:332-338
         s2_on && (s2a = summary2_after(s, rem, s2b))
         mr_after!(s, Float32(rem.tpa))
         # CUTS's PRTRLS(2)/(3) + DBS_FIAVBC_CUTLST/ATRTLS (cuts.f:1738-1741) and the post-cut SSTAGE (grincr.f:355) are
@@ -684,6 +696,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
         dbs_write!(dbs_out, _DBS_PRE_EVMON2)
         # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
         dbg_sec!(s, :evmon2)
+        dbg_evmon_open!(s, 2)
         evmon2!(s, rem)
         ppe_hook!(s, 2)
         s.control.ev_x.ppe === nothing || ppe_again!(s, 2, Float32(per), ffe_on)

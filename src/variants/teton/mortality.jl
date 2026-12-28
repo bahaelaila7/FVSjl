@@ -158,6 +158,7 @@ end
 
 function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
+    dbg_any(s) && dbg_morts!(s, s.variant, fint)
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ morts.f still reaches CLMORTS
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     ba = p.basal_area

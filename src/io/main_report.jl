@@ -375,6 +375,7 @@ function mr_display!(s, jyr::Int, ifint::Int, ioage::Int; lstart::Bool = false, 
         ffmt(io, "(/I4,'  TREES',T19,5F7.1,F8.1,F9.0,' TREES   '," * _FMT_PCT * ")", jyr, d[1:7, 3], c(:ct))
         _mr_volume_block(io, s, (4, 5, 12, 6), (:cv, :mc, :sc, :bv))
     end
+    last || dbg_fortyp!(s)                                                # disply.f:219
     if !lstart
         dens(a) = met ? (a[1] * IN_TO_CM, a[2] / ACRE_TO_HA, a[3] * FT2PACRE_TO_M2PHA, a[4] * FT_TO_M, a[5]) : a
         push!(m.jotree, m.ontrem > 0f0 ? (2, ioage, dens(m.before), dens(m.after)) : (1, ioage, dens(m.before)))

@@ -127,6 +127,7 @@ end
 
 """IE `dgf!` hook — fill scratch.wk[2,i] with the DDS per live tree (ie/dgf.f main body)."""
 function dgf!(s::StandState, ::InlandEmpire)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, ctl = s.plot, s.trees, s.calib, s.control
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density

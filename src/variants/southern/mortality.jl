@@ -36,7 +36,6 @@ function sdi_max_check!(s::StandState)
     t = s.trees; n = t.n
     n == 0 && return s
     sdimax = stand_sdimax(s)
-    sdimax < 5f0 && return s
     p = s.plot
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     zeide = s.control.zeide_sdi
@@ -58,6 +57,8 @@ function sdi_max_check!(s::StandState)
     # warning jl doesn't emit. So dq0 here (decision + reset) must NOT be floored. (Was floored — a GAP
     # that diverged for dense sub-inch stands, QMD<0.3.)
     dq0 = sdi_mean_dbh(zeide, sumd2, sumdr, tprob)   # TEMD0 = DR016 : RMSQD (DENSE)
+    dbg_any(s) && dbg_sdichk!(s, sdimax, tprob, sqrt(sumd2 / tprob), sdi_mean_dbh(true, sumd2, sumdr, tprob), pmsdiu)
+    sdimax < 5f0 && return s
     const_v = sdimax / PRETZSCH_SDIK
     upmax = min(pmsdiu + 0.05f0, 1f0)
     temmax = const_v * fpow(dq0, SDI_EXP)                 # sdichk.f:81 CONST*(TEMD0**(-1.605))
@@ -363,15 +364,14 @@ function msb_mortality!(killed, s::StandState, n::Int, fint::Float32, yr::Float3
         (dbhend >= dlo && dbhend < dhi) && (tpacls = (tpacls + t.tpa[i]) - killed[i])
     end
     if tmore > tpacls
-        rpt(s, "(/,2('***************'/),'WARNING: FOR ALTERNATE MORTALITY, TPA IN DBH CLASS OF ',F8.1,' TREES/ACRE IS LESS THAN THE ADDITIONAL MORTALITY TPA'," *
-               "/,9X,' OF ',F8.1,' TREES/ACRE.  ALTERNATE MORTALITY CANCELLED.',/2('***************'/),/)", tpacls, tmore)
+        dbg(s, "MORTS") || _msb_cancelled!(s, tpacls, tmore)          # else in the trace, in its place
         @warn "MORTMSB: additional mortality target ($(round(tmore; digits=1)) TPA) exceeds the TPA in the DBH class " *
               "($(round(tpacls; digits=1))); alternate mortality cancelled this cycle."
     elseif tpacls > 0f0
         mflag = Int(ctl.msb_flag)
         # MFLMSB=3: exact efficiency; else EFFMSB, raised when it is too low to reach the target (sn/morts.f:663-677)
         eff = (mflag == 3 || tpacls * ctl.msb_eff < tmore) ? tmore / tpacls : ctl.msb_eff
-        (mflag != 3 && tpacls * ctl.msb_eff < tmore) && mr_msb_eff!(s, ctl.msb_eff, eff, "")
+        (mflag != 3 && tpacls * ctl.msb_eff < tmore && !dbg(s, "MORTS")) && mr_msb_eff!(s, ctl.msb_eff, eff, "")
         _msbmrt!(killed, s, n, eff, tmore, dlo, dhi, mflag, fint, bark)
     end
     return
@@ -386,6 +386,7 @@ Compute and apply periodic mortality, reducing `trees.tpa`. Combines background
 """
 function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
+    dbg_any(s) && dbg_morts!(s, v, fint)
     t.n == 0 && return _clim_mort_empty!(s, fint)   # bare stand: MORTS still reaches CLMORTS (report terms)
     pmsdil = p.pct_sdimax_mort_lo > 0f0 ? p.pct_sdimax_mort_lo : 0.55f0
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0

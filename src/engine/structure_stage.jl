@@ -216,7 +216,8 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
     return (data..., ord, strata = str, oks, covers, nstr, tprob, cover)
 end
 
-function structure_class(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false, ffe::Bool = false)
+function structure_class(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false, ffe::Bool = false, trace::Bool = ffe)
+    trace && dbg_any(s) && dbg_sstage!(s, 2; ffe, thresh)
     th = thresh
     # SDI and its maximum: before the cuts SDIBC / BTSDIX, after them SDIAC / ATSDIX, all of the list as it is now. FMSSTAGE
     # (`ffe`) takes SDIAC / ATSDIX as GRINCR stored them after this cycle's cuts, before any fire (sstage.f:149-151).

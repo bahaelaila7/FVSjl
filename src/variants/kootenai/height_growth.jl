@@ -140,6 +140,8 @@ function kt_dub_missing_heights!(s::StandState)
     # ---- SMHTRG (cratet.f:156): only when EVERY live record is under 3" ----
     if n > 0 && all(i -> t.dbh[i] < 3f0, 1:n)
         fill!(ispfl, 1)
+        D = dbg(s, "CRATET", 1); k0 = dbg_sec!(s, :dense_bk)
+        sv = D ? get!(() -> Dict{Symbol,Float32}(:xn => 0f0, :den => 0f0, :aa => 0f0, :bb => 0f0), dbg_saved(s), :smhtrg)::Dict{Symbol,Float32} : Dict{Symbol,Float32}()
         aa = 0f0; bb = 0f0                           # statics: a K1<3 species leaves them from the previous one
         for sp in 1:nsp
             k1 = 0; syy = 0f0; sxx = 0f0; sxy = 0f0; sx2 = 0f0; ind2 = Int[]
@@ -153,22 +155,28 @@ function kt_dub_missing_heights!(s::StandState)
                 push!(ind2, i)
             end
             any(i -> Int(t.species[i]) == sp, order) || continue       # ISCT(sp,1)≤0 ⇒ GO TO 500
+            D && rptl(s, " SMSMYY=", syy, " SMSMXX=", sxx, " SMSMXY=", sxy, " SMSMX2=", sx2, " K2=", length(ind2))
             if k1 < 3 || !lhtdrg[sp]
                 ispfl[sp] = 0
             else
                 xn = Float32(k1); den = xn * sx2 - sxx * sxx
+                D && (sv[:xn] = xn; sv[:den] = den)
                 if den == 0f0
                     ispfl[sp] = 0
                 else
                     bb = (xn * sxy - sxx * syy) / den
                     aa = (sx2 * syy - sxx * sxy) / den
+                    D && (sv[:aa] = aa; sv[:bb] = bb)
                     bb <= 1f0 && (ispfl[sp] = 0)
                 end
             end
+            D && rptl(s, " XN=", sv[:xn], " BB=", sv[:bb], " AA=", sv[:aa], " ISPC=", sp, " DEN=", sv[:den], " ISPFL=", ispfl[sp])
             for i in ind2                                               # DO 400
+                D && rptl(s, " H=", t.height[i], " BB=", sv[:bb], " DEN=", sv[:den], " I=", i, " ISPC=", sp)
                 ispfl[sp] == 0 && continue
                 t.height[i] > 0f0 && continue
                 d = t.dbh[i]; h = aa + bb * d
+                D && rptl(s, " I=", i, " D=", d, " H=", h)
                 if h < 1f0 || h > 20f0 * d
                     ispfl[sp] = 0
                 elseif d > 0.1f0 && h < 4.5f0
@@ -178,7 +186,10 @@ function kt_dub_missing_heights!(s::StandState)
                 end
             end
         end
+        dbg_sec!(s, k0)
     end
+    D = dbg(s, "CRATET", 1); k0 = dbg_sec!(s, :dub)
+    sr = D ? get!(() -> Dict{Symbol,Float32}(:xn => 0f0, :rad => 0f0), dbg_saved(s), :kt_cratet)::Dict{Symbol,Float32} : Dict{Symbol,Float32}()
     # ---- DO 150 ISPC ----
     # IERRCK/SOLN reset per species, K1/COUNTER once before DO 150 (oracle patch fvs-13: upstream never initialises
     # IERRCK and reads SOLN stale on its path). K1/COUNTER still carry into a species with no live records (:274-277).
@@ -195,7 +206,7 @@ function kt_dub_missing_heights!(s::StandState)
         if step1 <= 0f0
             ierrck = Int32(1)
         else
-            rad = sqrt(step1)
+            rad = sqrt(step1); D && (sr[:rad] = rad)
             soln = ((bb - rad) / (2f0 * KT_SMA[sp]))^2
             soln <= 0f0 && (soln = ((bb + rad) / (2f0 * KT_SMA[sp]))^2)
         end
@@ -219,11 +230,13 @@ function kt_dub_missing_heights!(s::StandState)
                 else
                     k1 += 1; xx = sqrt(d)
                     syy += h; sxx += xx; sxy += xx * h; sx2 += d
+                    D && rptl(s, "I=", i, " ISPC=", sp, " D=", d, " H=", h, " SQRTD=", xx, " SUMYY=", syy, " SUMXX=", sxx, " SUMXY=", sxy, " SUMX2=", sx2)
                 end
             end
             fitted = false
             if !(k1 < 3 || !lhtdrg[sp])
                 xn = Float32(k1)
+                D && (sr[:xn] = xn)
                 z1 = xn * sxy - sxx * syy; z2 = xn * sx2 - sxx * sxx
                 bb = (z1 == 0f0 || z2 == 0f0) ? 0f0 : (xn * sxy - sxx * syy) / (xn * sx2 - sxx * sxx)
                 z1 = sx2 * syy - sxx * sxy
@@ -239,7 +252,12 @@ function kt_dub_missing_heights!(s::StandState)
                 if d <= 0.1f0
                     h = 1.01f0
                 else
+                    D && rptl(s, "K1=", k1, " D=", d, " SMDBH=", KT_SMDBH[sp])
                     h = dub_h(sp, d, aa, bb)
+                    if D
+                        k1 < 3 || !lhtdrg[sp] || counter == 1f0 || rptl(s, "I=", ii, " AA=", aa, " BB=", bb, "SMA(ISPC)=", KT_SMA[sp])
+                        rptl(s, "d=", d, " XN=", sr[:xn], " AA=", aa, " H=", h, " SMA=", KT_SMA[sp], " RAD=", sr[:rad], " SOLN=", soln, " ISPC=", sp)
+                    end
                     h < 4.5f0 && (h = 4.5f0)
                     htkeep[ii] < 4.5f0 && (htkeep[ii] = 4.5f0)
                 end
@@ -247,8 +265,11 @@ function kt_dub_missing_heights!(s::StandState)
                     _kt_tkill_tail!(t, ii, h, false)                       # label 120
                 else
                     t.height[ii] = ispfl[sp] == 1 ? htkeep[ii] : h
+                    D && rptl(s, "ISPC=", sp, " II=", ii, " ISPFL=", ispfl[sp], " HT(II)=", t.height[ii], " HTKEEP(II)=", htkeep[ii], " H=", h)
                 end
             end
+            D && rpt(s, "('HEIGHT-DIAMETER COEFFICIENTS FOR SPECIES ',I2,':  INTERCEPT=',F10.6,'  SLOPE=',F10.6,/'DEFAULT COEFFICIENTS FOR THIS SPECIES',7X," *
+                        "':  INTERCEPT=',F10.6,'  SLOPE=',F10.6,' (9005 CRATET)')", sp, aa, bb, KT_BLK_HT1[sp], KT_BLK_HT2[sp])
         end
         for ii in deads                                                      # label 141, DO 145
             Int(t.species[ii]) == sp || continue
@@ -272,5 +293,6 @@ function kt_dub_missing_heights!(s::StandState)
             end
         end
     end
+    dbg_sec!(s, k0)
     return s
 end

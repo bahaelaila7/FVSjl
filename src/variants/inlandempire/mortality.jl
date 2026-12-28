@@ -45,6 +45,7 @@ function mortality!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0f0, book_
     oldfnt = morts_oldfnt(s)          # grincr.f:60-64 OLDFNT (cycle 1: FINT as read; later: the previous cycle's length)
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     sc = s.control.sp_size_cap
+    dbg_sdical!(s, 0); _morts_head!(s, bamax, sdimax); rows = dbg_rows(s, "MORTS", n)
     @inbounds for i in 1:n
         sp = Int(t.species[i]); pr = t.tpa[i]; pr <= 0f0 && continue
         d = t.dbh[i]; bark = ie_bratio(sp, d)
@@ -83,11 +84,14 @@ function mortality!(s::StandState, ::InlandEmpire; fint::Float32 = 10.0f0, book_
         gsc = (dgi / bark) * (fint / 10f0)
         if (dd + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1   # morts.f:326 (D+G) with the D≤0.5→0.5 clamped D
             wki = max(wki, pr * sc[sp, 2] * fint / 10f0)
+            rows === nothing || (dbg_row!(s, rows, i); _morts_cap(s, i, sp, dd, pr, sc, wki))
         end
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)
         killed[i] = wki
+        rows === nothing || (dbg_row!(s, rows, i); rpt(s, _MORTS_9000, i, sp, dd, gsc, reldbh, ba, pr, wki, pr - wki, wki * t.cuft_vol[i] / fint))
     end
+    rows === nothing || dbg_rows!(s, rows, _ind1_order(s), _morts_b5!(s, IE_MORT_PMSC))
     # Climate-FVS mortality (clmorts.f:369 CALL, after base mort, before booking): viability path, THISYR mid-cycle
     # (clmorts.f:78 THISYR=IY(ICYC)+FINT/2). Inert unless a CLIMATE keyword activated s.climate.
     (s.climate !== nothing && s.climate.active) &&

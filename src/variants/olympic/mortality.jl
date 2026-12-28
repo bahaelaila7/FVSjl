@@ -130,6 +130,7 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
     year   = current_cycle_year(s)
     fscale = fint / 5f0
     smc    = s.control.org_imodty == 3          # op/morts.f IMODTY (ORGINFO VERSION 3 = SMC)
+    rows = dbg_rows(s, "MORTS", n)
     is_stale = Int(t.species[n])            # op/morts.f:480 BARK=BRATIO(IS,...): IS is the stale ISP(ITRN)
     @inbounds for i in 1:n
         pr = t.tpa[i]; pr <= 0f0 && continue
@@ -182,22 +183,30 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
             rip = rip + OP_ALPHA[3] * relht
             rip = 1f0 / (1f0 + fexp(rip)); rip = 1f0 - rip
         end
+        if rows !== nothing
+            dbg_row!(s, rows, i); xc = dbg_xcheck(s, t.iestat[i], year, fint)
+            dbg_morts_eqn!(s, "IMRTMP", imr, i, ispc, rip, dd, cr, xsite1, xsite2, bal, ptbal, OP_BETA, OP_MCLASS, OP_MVALUES, OP_ALPHA)
+        end
         # MORTMULT window X (morts.f:458; XMMULT/XMDIA1/XMDIA2 ⇒ active_mort_mult, 1 outside window).
         x = active_mort_mult(s.control, ispc, year, dd)
         x = besttree_mort_x!(t, i, x, year, fint)          # op/morts.f:464-471 ESFLTR best-tree immunity
         rip < 0.001f0 && (rip = 0.001f0)                  # morts.f:475 minimum annual RIP
         wki = pr * (1f0 - fpow(1f0 - rip, fint)) * x
+        rows === nothing || rptl(s, "IN MORTS EQ I,XCHECK,X,P,RIP,FINT,WKI= ", i, xc, x, pr, rip, fint, wki)
         # SIZCAP up-cap (morts.f:480-488): G on the CURRENT DG and the stale-IS bark; inert at default 999.
         bark = op_bratio(is_stale, dd)
         g = (t.diam_growth[i] / bark) * fscale
         idmflg = round(Int, sizcap[ispc, 3])
         if (dd + g) >= sizcap[ispc, 1] && idmflg != 1
             wki = max(wki, pr * sizcap[ispc, 2] * fint / 5f0)
+            rows === nothing || _morts_cap(s, i, ispc, dd, pr, sizcap, wki)
         end
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)                        # morts.f:495 climate kill-all
         killed[i] = wki
+        rows === nothing || _morts_first!(s, i, wki)
     end
+    rows === nothing || dbg_rows!(s, rows, _ind1_order(s))
     return killed
 end
 
@@ -208,6 +217,18 @@ function mortality!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, book_snags:
     # (dbstrls.f DP=WK2/GROSPC), not the PROB−(PROB−WK2) round trip (±1-20 ULP).
     length(s.scratch.mort_killed) < n && resize!(s.scratch.mort_killed, n)
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
+    if dbg_any(s)
+        dbg_sdical!(s, 0)
+        dbg_morts_vwc_head!(s, fint, s.control.lbamax ? s.control.ba_max : stand_sdimax(s) * 0.5454154f0 * _dbg_pmsdiu(s), clim_sdical_xmax(s, stand_sdimax(s), fint), Float32[t.diam_growth[i] / op_bratio(Int(t.species[i]), t.dbh[i]) for i in 1:n])
+        if dbg(s, "MORTS")
+            sm = c.op_org_ran && length(c.op_mortexp) == n ? sum(view(c.op_mortexp, 1:n)) : 0f0
+            rptl(s, " IN MORTS SMORMT= ", sm)
+            sm > 0f0 && for i in _ind1_order(s)
+                w = c.op_mortexp[i] * (fint / 5f0); t.tpa[i] <= 0f0 && continue
+                rptl(s, " IN MORTS I,ISPC,D,WK2,IORG= ", Int(i), t.species[i], t.dbh[i], w, c.op_iorg[i]); _morts_first!(s, Int(i), min(w, t.tpa[i]))
+            end
+        end
+    end
     # op/morts.f SMORMT=ΣMORTEXP: the ORGANON rates only when EXECUTE ran AND produced some kill, else the native RIP.
     if c.op_org_ran && length(c.op_mortexp) == n && sum(view(c.op_mortexp, 1:n)) > 0f0
         # ORGANON MORTEXP for ALL records (op/morts.f:331-336): WKI = MORTEXP·(FINT/5), capped at PROB.

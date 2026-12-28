@@ -253,6 +253,7 @@ function climate_growth_wk4!(s::StandState, thisyr::Real)
     @inbounds for sp in 1:ns                                      # clgmult.f:203-209
         c.spgmult[sp] = spw[sp] > 0f0 ? c.spgmult[sp] / spw[sp] : 1f0
     end
+    dbg_wk4!(s, i -> wk4[i], Int(t.n))
     return wk4
 end
 

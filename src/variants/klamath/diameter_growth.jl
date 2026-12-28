@@ -160,6 +160,7 @@ end
 end
 
 function dgf!(s::StandState, ::Klamath)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)

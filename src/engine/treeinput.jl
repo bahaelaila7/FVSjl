@@ -37,7 +37,8 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
         path = isfile(trepath) ? trepath :
                (isfile(uppercase(trepath)) ? uppercase(trepath) : trepath)
         fields = parse_tree_format(s.control.tree_format)
-        isempty(fields) && !inline && return 0
+        isempty(fields) && !inline && return _dbg_no_trees(s, irdplv)
+        dbg_any(s) && (dbg_saved(s)[:istdat] = kr === nothing ? 2 : Int(kr.istdat); dbg_saved(s)[:intree_stars] = [0])
         # Line source: the external `.tre` file if present, else INLINE records that follow
         # TREEDATA in the .key itself (initre.f: TREEDATA with no separate file ⇒ records embedded
         # in the keyword stream, read until -999). `kr` is the keyword reader; consuming its `io`
@@ -66,16 +67,16 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
             end
             ls
         else
-            return 0
+            return _dbg_no_trees(s, irdplv)
         end
         isempty(fields) && return 0                                     # a blank TREEFMT: the records up to -999 are gone all the same
         records = TreeRecord[]
         for line in lines
-            startswith(line, '*') && continue                        # intree.f:180 RECORD(1:1); a blank record is read like any other
+            startswith(line, '*') && (dbg_any(s) && (dbg_saved(s)[:intree_stars][end] += 1); continue)                        # intree.f:180 RECORD(1:1); a blank record is read like any other
             occursin("-999", line) && break
             rec = parse_tree_record(fields, line)
             rec === nothing && break
-            push!(records, rec)
+            push!(records, rec); dbg_any(s) && push!(dbg_saved(s)[:intree_stars], 0)
         end
     end
 
@@ -83,6 +84,12 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
     # input (metric/base/intree.f:302-306). US-FIA DB ingest stays imperial (metric defaults false).
     return ingest_tree_records!(s, records; metric = s.variant isa BritishColumbia ||
                                                      s.variant isa Ontario, irdplv = irdplv)
+end
+
+"INTREE without a readable data set: only its DEBUG text."
+function _dbg_no_trees(s::StandState, irdplv::Integer)::Int
+    dbg_any(s) && (dbg_intree_open!(s, irdplv, false); dbg_intree_last!(s, false, false, 0); dbg_intree_leave!(s, 0, 0, false, false))
+    return 0
 end
 
 # The rest of a unit, one READ at a time: the reader stops at the -999 record, and the unit stays just after it.
@@ -147,6 +154,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     fold1 = !org && s.control.iptinv_set && p.points_inv == 1
     room() = t.n + length(dead) + ndead0 < maxtre
     noted = String[]; iscrn = 0                                 # INTREE's notes on the main report (io/echo_base.jl)
+    dbg_any(s) && dbg_intree_open!(s, irdplv, org); tr = dbg_any(s) && dbg(s, org ? "ORG_INTREE" : "INTREE", 0)
     room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = Int(s.control.lstknt)); return 0)   # MORDAT re-entry
     # a second read of the stand (TREEDATA twice): the dead records of the first wait at the end of the list, as in IREC2..MAXTRE
     seq0 = s.calib.input_seq; hold = 0
@@ -154,8 +162,9 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         hold = length(t.dbh) - ndead0
         for k in ndead0:-1:1; move_dead_record!(t, hold + k, n0 + k); end
     end
-    for rec in records
+    for (krec, rec) in enumerate(records)
         irecrd += 1; s.control.irecrd = Int32(irecrd)
+        tr && (org ? rptl(s, " ", t.n + 1, " IRECRD=", irecrd, dbg_saved(s)[:org_intree][krec]...) : dbg_intree_rec!(s, rec, krec, irecrd, db, npnvrs))
         rec.id > 9999999 && rpt(s, metric ? "(' IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')" : "('IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')")
         if db
             dec = rec.decay
@@ -257,6 +266,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)   # GO TO 10 check
     end
 
+    tr && dbg_intree_last!(s, db, org, length(records))
     if tail >= 0 && slot !== nothing && t.n < length(t.dbh)
         k = t.n + 1
         t.stale_icr[k], t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k], t.stale_cut[k] = slot
@@ -299,6 +309,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     isempty(records) || (fvb.last_ith = prev_ith)
     iscrn > 0 && rpt(s, "(/,T12,'**** NOTE: ',I5,' TREE RECORDS HAVE BEEN',' SCREENED OUT BY THE DIAMETER SCREEN.')", iscrn)
     db && ke(s, "(T12,'NUMBER ROWS PROCESSED:',I5)", irecrd)
+    dbg_any(s) && dbg_intree_leave!(s, irecrd, npts, db, org)
     return t.n - n0
 end
 

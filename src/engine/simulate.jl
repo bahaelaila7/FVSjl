@@ -36,6 +36,7 @@ function setup_growth!(s::StandState)
     # 645182389126144: A1 6.47888 live vs 6.5562 from the post-SDICHK SDIDEF.
     (s.variant isa OregonCoast || s.variant isa Olympic) && (s.calib.organon_rvars = _organon_rvars_sitset(s, s.variant))
     mr_rdtout_place!(s)
+    dbg_sec!(s, :sdicls); dbg_sdicls!(s; dead = true)                    # fvs.f:206
     dbg_sec!(s, :cratet)
     mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
     s.variant isa OregonCoast && oc_organon_prepare!(s)
@@ -49,6 +50,7 @@ function setup_growth!(s::StandState)
     dbg_sec!(s, :heights)
     dub_missing_heights!(s)              # CRATET — dub HT=0 / resolve broken-top NORMHT
     apply_growth_input_types!(s)         # GROWTH IDG/IHTG=1/3 — past DBH/HT field ⇒ increment
+    dbg_cratet_dense!(s)
     dbg_sec!(s, :setup)
     setup_volume_equations!(s)           # VOLEQDEF — per-species NVEL equation ids
     isempty(s.control.sp_bf_vol_eq) && (s.control.sp_bf_vol_eq = copy(s.species.vol_eq)) # VEQNNB = default
@@ -421,11 +423,15 @@ function setup_growth!(s::StandState)
     # (after the CROWN dub, the DGDRIV/REGENT calibration and the final DENSE), so the dub and the calibration read the
     # unreset SDIDEF. AK FIA 10708179010497: resetting first gave XMAXPT 711.63 vs live 614.10 ⇒ crowns 1-3 pts high.
     dbg_sec!(s, :miscnt)
+    dbg_cratet_dense2!(s)
     sdi_max_check!(s)
     mr_orgtab!(s)                         # {oc,op}/cratet.f CALL ORGTAB
+    dbg_cratet_end!(s)
     dbg_sec!(s, :cwidth)
+    dbg_any(s) && dbg_cwidth!(s)
     cwidth!(s)                            # fvs.f:207 CWIDTH — initial CRWDTH(I) after CRATET (IE/EM stored)
     dbg_sec!(s, :vols)
+    dbg_any(s) && dbg_volkey!(s)
     wpbr_setup!(s)                        # fvs.f:361-362 BRSETP + BRPR, after CRATET: BRHTBC reads the dubbed ICR; inert without BRUST
     return s
 end
@@ -666,6 +672,7 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     # OC grew DBH/HT inline in its DG driver (organon_apply_growth!): FFERT reads the pre-UPDATE DBH/HT (the stash), and the
     # fertilized DG/HTG are then re-applied by organon_ffert_update! (UPDATE + CROWN follow FFERT in FVS, gradd.f:180,250).
     oc = s.variant isa OregonCoast && length(s.calib.oc_dbh0) == t.n
+    tr = dbg(s, "FFERT") ? Dict{Int,Tuple{Float32,Float32}}() : nothing
     @inbounds for i in 1:t.n
         d = oc ? s.calib.oc_dbh0[i] : t.dbh[i]; d <= 0f0 && continue
         # ffert.f:150 BARKS=BRATIO(ISPC,D,HT(I)) — the variant's own bark ratio. The linear bark_a/bark_b cache is only
@@ -680,6 +687,13 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
         t.diam_growth[i] = sqrt(dib * dib + ddsit * yr / fint) - dib        # :163-164 DDSYR=DDSIT*YR/FINT
         htgit = (t.ht_growth[i] / yr) * (1.1626f0 * iflen * feff + ifint - iflen)
         t.ht_growth[i]   = htgit * yr / fint
+        tr === nothing || (tr[i] = (d, rdds))
+    end
+    if tr !== nothing                                # ffert.f:173, in its species-major order
+        for i in _ind1_order(s)
+            haskey(tr, i) && rpt(s, "(' IN FFERT I=',I4,', ISPC=',I3,', DBH=',F7.2,', DG(I)=',F7.4,', HTG(I)=',F7.4,', RDDS=',F7.2)", i, t.species[i], tr[i][1],
+                                 t.diam_growth[i], t.ht_growth[i], tr[i][2])
+        end
     end
     oc && organon_ffert_update!(s, fint)
     return s
@@ -1502,7 +1516,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # does not carry PTBALT/PCT). AK FIA 644916319126144 cycle 4 — 25 PROB≤1E-5 records deleted, ES020605 moved into
     # slot 511, live PBAL 255.53 (its own) vs jl 351.94 (the deleted slot-511 record's) ⇒ WK2 −1.930 vs −2.002.
     ncomcup = count(i -> s.trees.tpa[i] <= 1f-5, 1:s.trees.n)
-    dbg_sec!(s, :comcup)
+    dbg_sec!(s, :comcup); cup = dbg(s, "COMCUP")
+    cup && rpt(s, "(/' IN COMCUP (TOP): ITRN,NDEL=',2I6)", ncomcup == s.trees.n ? 0 : s.trees.n, ncomcup)
     svs_tdel!(s, 1f-5)                                      # SVTDEL (tredel.f:73) of the COMCUP deletions
     _dl = _dub_stash_live(s)
     comcup!(s.trees; onmove = _record_move_hook(s))         # COMCUP (grincr.f:391): PROB≤1E-5, after CUTS, before growth
@@ -1512,13 +1527,16 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # (cuts.f:255-275) and the COMCUP (comcup.f:56-70) deletions, after the thin and after ATAVH/ATBA/ATCCF were saved
     # (grincr.f:322-326) — LCMPRS = ITARG < ITRN counting the survivors only. Then, when it compressed or deleted
     # (comcup.f:100-140): SPESRT, the FINDAG dub of a missing ABIRTH, DENSE.
+    cup && dbg_comcup!(s)
     mr_op_compress!(s)
     compressed = !_ppe_from2(s) && apply_compress!(s)
     if ncomcup > 0 || compressed
         mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))        # comcup.f:196-198
         findag_dub_missing!(s)                              # comcup.f:174-189 FINDAG → ABIRTH where ABIRTH ≤ 0
         compute_density!(s)                                 # comcup.f:139 DENSE
+        dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
     end
+    cup && rpt(s, "(/' IN COMCUP (BOT): ITRN,NDEL=',2I6)", s.trees.n, ncomcup)
     _trim_crown_bypass!(s)
     rem.tpa > 0f0 && compute_density!(s)                    # recompute post-thin density
     if s.fire !== nothing && s.fire.active
@@ -1604,6 +1622,8 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     ins = !noins ? insect_go!(s, fint, trip) : insects_off!(s)   # MPBGO, DFBGO, BWEGO (grincr.f:413-426); not in PPE mode 2 (:378)
     rd_cycle_start!(s)                     # WRD: size driver (RDESTB for last cycle's regen) + WK1=DG snapshot (dgdriv.f)
     mr_op_growth!(s); mr_op_mist!(s)
+    s.variant isa Union{Southern,Northeast,CentralStates,LakeStates,Ontario,SoutheastAlaska} ||
+        dbg_wk4!(s, _ -> 1f0, Int(s.trees.n))                            # dgdriv.f CLGMULT(WK4)
     dbg_sec!(s, :dgdriv)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
     stash === nothing || t.n == 0 || (dbg_line!(s, :triple, "(' CALLING TRIPLE, CYCLE=',I2)", dbg_icyc(s)); dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s)))
@@ -2078,6 +2098,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     ev_dd = :DBHDIST in s.control.ev_x.uses || _mrep(s) !== nothing
     dbg_sec!(s, :update)
     mr_triple!(s, n == 3nlive && nlive > 0)
+    dbg_any(s) && dbg_update!(s, update_accmort_wk(s, old_cfv2, old_tpa, fint, true)[2])
     upd_ind = _ev_update_ind(s, nlive, n; ind0 = _cratet_ind0, key = ind_key)
     # (OC grew DBH in EXECUTE already; UPDATE and ORGVOLS still see the cycle-start DBH)
     ev_dbh0 = ev_dd ? _oc_with_pre_dims(() -> Float32[t.dbh[i] for i in 1:n], s) : Float32[]
@@ -2165,6 +2186,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # plant pool) sees them exactly like a keyword PLANT, and the .es1 summary excludes this cycle's sprouts.
     # (establish!'s own call is then a no-op: each 432 carries a `fired` guard.)
     isempty(s.estab.addtrees) || addtrees_bridge!(s, Int32(current_cycle_year(s)), round(Int, fint))
+    dbg_sec!(s, :dense); dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
     dbg_sec!(s, :cvbrow)
     cover_on && dbg_line!(s, :cvbrow, "(' CALLING CVBROW, CYCLE=',I2)", dbg_icyc(s))
     cover_on && dbg_line!(s, :cvcnop, "(' CALLING CVCNOP, CYCLE=',I3)", dbg_icyc(s))
@@ -2341,10 +2363,12 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     compute_density!(s)                     # gradd.f DENSE-before-CROWN: refresh the POST-growth stand BA the
                                             # NE/CS crown model reads (was stale pre-growth ⇒ CS crown/DG drift).
                                             # SN's crown uses the pre-growth crown_sdi captured above, so unaffected.
+    dbg_sec!(s, :dense2); dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
     dbg_sec!(s, :crown)
     crown_ratio_update_fvs!(s; fint = fint, crown_sdi = crown_sdi)  # CROWN — pre-growth Reineke RELSDI
     mr_op_crown!(s)
     dbg_sec!(s, :cwidth)
+    dbg_any(s) && dbg_cwidth!(s)
     cwidth!(s)                              # gradd.f:254 CWIDTH — CRWDTH(I) after DENSE/CROWN (IE/EM stored)
     # gradd.f:267 — snapshot PCT into OLDPCT AFTER crown, so next cycle's crown DCR reads this cycle's PCT.
     # (IE crown uses OLDPCT in the backdated DCR term; other variants approximate OLDPCT≈PCT so this is inert.)

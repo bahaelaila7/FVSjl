@@ -39,6 +39,7 @@ stores ACALIB on `s.calib.organon_acalib` for the growth path. No-op unless the 
 """
 function op_organon_prepare!(s::StandState)
     t = s.trees; n = t.n
+    dbg_prepare_open!(s, s.control.lorgprep)
     n == 0 && return nothing
     # --- CRATET setup-time eligibility gate (op/cratet.f:160-209) ---
     iorg = zeros(Int32, n); nbig6 = 0
@@ -60,6 +61,7 @@ function op_organon_prepare!(s::StandState)
         @inbounds for i in 1:n; c.op_iorg[i] = nbig6 == 0 ? Int32(0) : iorg[i]; end
     end
     # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF / INPFILE's LORGPREP: op/cratet.f:139 GO TO 261
+    s.control.lorganon && !s.control.lorgprep && dbg_prepare_in!(s, count(==(1), iorg), nbig6)
     (nbig6 == 0 || !s.control.lorganon || s.control.lorgprep) && return nothing
     # --- marshal ALL live records into the PREPARE buffer (op/cratet.f:216-241) ---
     species = Vector{Int32}(undef, n); dbh1 = Vector{Float32}(undef, n)
@@ -80,8 +82,10 @@ function op_organon_prepare!(s::StandState)
     bhage = ieven == 1 ? stage - 6 : 0                      # BREAST HEIGHT AGE (cratet.f:249)
     si_1, si_2 = _op_organon_site(s)                        # RAW SITEAR(16)/(19); PREPARE's own DF↔WH conv handles ≤0
     npts = max(1, Int(round(pival)))
+    dbg_prepare_trees!(s, count(==(1), iorg), species, dbh1, ht1or, cr1, expan1, stage, bhage)
     res = op_prepare_nwo(species, dbh1, ht1or, cr1, expan1, n, npts, stage, bhage, si_1, si_2; radgro = radgro,
                          ieven = ieven, ver = op_organon_version(s))
+    dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.acalib)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (op/cratet.f:338-354: only IORG=1 trees reloaded) ---
     @inbounds for i in 1:n

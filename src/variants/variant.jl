@@ -133,29 +133,37 @@ function sdi_pass_loop!(killed::AbstractVector{Float32}, s, n::Int, g1::Abstract
         end
     end
     wkii = s.scratch.mort_wkii; length(wkii) < n && resize!(wkii, n)
-    pass = 1
+    pass = 1; D = dbg(s, "MORTS"); wt = dbg_wkit2(s)
     while true
         sd2sqa = 0f0; sumdr10a = 0f0
         @inbounds for i in 1:n
             p = t.tpa[i]; wki = killed[i] * Float32(pass)
             wki > p && (wki = p)
-            wkii[i] = wki
+            wkii[i] = wki; wt === nothing || (wt[] = wki + wt[])
             d = t.dbh[i]
             d < dmin && continue
             g = g1[i]
             sd2sqa += (p - wki) * (d * d + (2f0 * d * g + g * g))
             zeide && (sumdr10a += (p - wki) * fpow(d + g, 1.605f0))
             ta += p - wki
+            D && rptl(s, "IN MORT PASS,I,DBH,WKI,WKIT2,SD2SQA,     SUMDR10A,TA=", pass, i, d, wki, wt[], sd2sqa, sumdr10a, ta)
         end
         dq10a = sqrt(sd2sqa / ta)
         baa = 0.005454154f0 * dq10a * dq10a * ta
         dq10a = zeide ? fpow(sumdr10a / ta, 1f0 / 1.605f0) : dq10a
         sdia = ta * fpow(dq10a / 10f0, 1.605f0)
+        if D && s.variant isa SoutheastAlaska
+            rptl(s, "IN MORTS:PASS,TA,SD2SQA,SUMDR10A,DQ10A", ",BAA,SDIA=", pass, ta, sd2sqa, sumdr10a, dq10a, baa, sdia)
+            rptl(s, " IN MORTS", " SDIA=", sdia, " SDIUPR=", sdilim, " BAA=", baa, " BAMAX=", balim, " PASS=", pass)
+        elseif D
+            rptl(s, "IN MORTS:PASS,TA,SD2SQA,SUMDR10A,DQ10A   ,BAA,SDIA=", pass, ta, sd2sqa, sumdr10a, dq10a, baa, sdia)
+        end
         ((sdia < sdilim && baa < balim) || pass > 100) && break
         pass += 1; ta = 0f0
     end
     pass > 1 && @inbounds(for i in 1:n; killed[i] = wkii[i]; end)
     @inbounds for i in 1:n; killed[i] > t.tpa[i] && (killed[i] = t.tpa[i]); end
+    D && dbg_morts_last!(s, killed, g1)
     return killed
 end
 function regenerate! end                  # cratet.f / regent.f

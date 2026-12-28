@@ -117,6 +117,7 @@ function mortality!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, book_snag
     oldfnt = morts_oldfnt(s)
     sc = s.control.sp_size_cap
     cur_year = current_cycle_year(s)
+    dbg_sdical!(s, 0); _morts_head!(s, bamax, sdimax); rows = dbg_rows(s, "MORTS", n)
     @inbounds for i in 1:n
         sp = Int(t.species[i]); pr = t.tpa[i]; pr <= 0f0 && continue
         d = t.dbh[i]; bark = KT_BKRAT[sp]
@@ -154,11 +155,14 @@ function mortality!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, book_snag
         gsc = (dgi / KT_BKRAT[sp]) * (fint / 10f0)
         if (dd + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1
             wki = max(wki, pr * sc[sp, 2] * fint / 10f0)
+            rows === nothing || (dbg_row!(s, rows, i); _morts_cap(s, i, sp, dd, pr, sc, wki))
         end
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)
         killed[i] = wki
+        rows === nothing || (dbg_row!(s, rows, i); rpt(s, _MORTS_9000, i, sp, dd, gsc, reldbh, ba, pr, wki, pr - wki, wki * t.cuft_vol[i] / fint))
     end
+    rows === nothing || dbg_rows!(s, rows, _ind1_order(s), _morts_b5!(s, KT_MORT_PMSC))
     # Dwarf-mistletoe mortality (mismrt.f): MAX-combine per-tree DM kill into killed[] before snags/removal,
     # same as the shared N-Rockies path (southern/mortality.jl). This variant has its own mortality! so it
     # must be wired here; inert on stands with no DM ratings (dmr==0 ⇒ per-tree no-op).

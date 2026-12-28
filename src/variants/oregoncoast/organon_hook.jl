@@ -361,6 +361,9 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
         @inbounds for i in 1:n; t.mort_pa[i] = s.scratch.mort_killed[i]; end
         return s
     end
+    if dbg_any(s)                                      # MORTS reads the DBH the hook has grown already
+        d1 = t.dbh[1:n]; length(c.oc_dbh0) == n && copyto!(t.dbh, 1, c.oc_dbh0, 1, n); dbg_morts!(s, s.variant, fint); copyto!(t.dbh, 1, d1, 1, n)
+    end
     length(s.scratch.mort_killed) < n && resize!(s.scratch.mort_killed, n)
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     # oc/morts.f:499 sets WK2(I)=MORTEXP(I)*(FINT/5.) UNclamped (only the local WKI is capped at PROB, :500) and nothing later

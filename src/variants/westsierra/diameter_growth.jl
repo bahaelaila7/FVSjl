@@ -199,6 +199,7 @@ const WS_HARDWOOD_5YR = Set{Int}([28,29,30,31,32,33,34,35,36,37,38,39,40,43])
 const WS_DDSMAX_SP = Set{Int}([1,2,3,5,6,7,8,11,13,18,22,24,28,29,30,31,32,33,40,42,43])
 
 function dgf!(s::StandState, ::WestSierra)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density; sd = s.coef.species
     wk2 = view(s.scratch.wk, 2, :)

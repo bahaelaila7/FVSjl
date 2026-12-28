@@ -320,6 +320,7 @@ end
 # ISTAGF, SDIMAX field 7). ELEV is dead in gemdg (RDANUW=ELEV).
 # =============================================================================
 function dgf!(s::StandState, ::CentralRockies)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, sd = s.plot, s.trees, s.calib, s.coef.species
     wk2 = view(s.scratch.wk, 2, :)
     imodty = Int(s.plot.model_type)

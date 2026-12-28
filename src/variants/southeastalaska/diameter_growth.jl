@@ -58,6 +58,7 @@ end
 
 # ak/dgf.f main body — per-tree WK2 = DDS.
 function dgf!(s::StandState, ::SoutheastAlaska)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     yr = htg_period(s.variant)                # /CONTRL/ YR = 10 (ak/blkdat.f DATA YR /10.0/), not the TIMEINT cycle length

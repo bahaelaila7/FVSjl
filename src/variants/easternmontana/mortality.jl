@@ -72,6 +72,7 @@ const _EM_POT = Float32[Float32(round(0.20 + 0.05 * k; digits = 2)) for k in 1:5
 
 function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t, ctl = s.plot, s.trees, s.control
+    dbg_any(s) && dbg_morts!(s, s.variant, fint)
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)
     ba = p.basal_area
     icyc = Int(ctl.cycle) + 1                                  # FVS ICYC

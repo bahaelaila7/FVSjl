@@ -258,6 +258,7 @@ DDS from the NWO engine (organon_nwo.jl) and are skipped here. RA/RW special for
 Requires `op_dgcons!(s)` to have filled `s.calib.dg_const`.
 """
 function dgf!(s::StandState, ::Olympic)
+    dbg_any(s) && dbg_dgf_calls!(s)
     p, t, c = s.plot, s.trees, s.calib
     dens = s.density
     wk2 = view(s.scratch.wk, 2, :)

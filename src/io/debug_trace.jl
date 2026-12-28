@@ -14,8 +14,13 @@
 mutable struct DbStack
     subnam::Vector{UInt8}                 # SUBNAM*255; DBINIT leaves the text behind ITOP in place
     itop::Int                             # ITOP
+    wk4::Vector{Float32}                  # values the trace prints that FVSjl does not keep (debug_trace_base.jl)
+    sdi::Vector{Float32}                  # BTSDIX, SDIBC, SDIBC2
+    ieqn::Base.RefValue{Int}              # IEQN of sdical.f
+    itodo::Base.RefValue{Int}             # ITODO of morts.f
+    saved::Dict{Symbol,Any}               # other SAVEd locals
 end
-DbStack() = DbStack(zeros(UInt8, 255), 0)
+DbStack() = DbStack(zeros(UInt8, 255), 0, zeros(Float32, 3001), zeros(Float32, 3), Ref(0), Ref(0), Dict{Symbol,Any}())
 const _DB_ALLSUB = "\$**SUB"              # ALLSUB (dbinit.f)
 
 _db_ch2(icyc::Int) = 0 <= icyc <= 99 || -9 <= icyc < 0 ? lpad(string(icyc), 2) : "**"      # ch2num.f: I2
@@ -197,8 +202,8 @@ const _DBG_STEPS = (
     (:dense2, "(' CALLING DENSE, CYCLE=',I2)"), (:crown, "(' CALLING CROWN, CYCLE=',I2,'  NPLT= ',A)"), (:cwidth, ""), (:cvcnop, ""), (:tregro, ""))
 
 # The same for fvs.f:167-215, CRATET above all. No headings: CRATET's DEBUG lines are written where they belong.
-const _DBG_SETUP = ((:setup, ""), (:sitear, ""), (:cratet, ""), (:mbacal, ""), (:maical, ""), (:rcon, ""), (:dense_bk, ""), (:heights, ""), (:crown, ""),
-    (:missing_cr, ""), (:dgdriv, ""), (:regent, ""), (:dense, ""), (:miscnt, ""), (:esfltr, ""), (:cwidth, ""), (:vols, ""))
+const _DBG_SETUP = ((:setup, ""), (:sdicls, ""), (:sitear, ""), (:cratet, ""), (:mbacal, ""), (:maical, ""), (:rcon, ""), (:dense_bk, ""), (:dead, ""), (:dub, ""), (:heights, ""), (:crown, ""),
+    (:missing_cr, ""), (:ages, ""), (:dgdriv, ""), (:ages2, ""), (:regent, ""), (:dense, ""), (:miscnt, ""), (:esfltr, ""), (:cwidth, ""), (:vols, ""))
 
 mutable struct DbgSections
     base::IOBuffer                        # the report itself
@@ -264,3 +269,24 @@ function dbg_flush!(s; upto::Union{Nothing,Symbol} = nothing)
     end
     return
 end
+
+# Lines a Fortran loop writes per tree in IND1 order, where FVSjl's loop runs in record order: each record's text is put aside and
+# written in Fortran's order at the end, `tail(species)` after the trees of a species. `nothing` (no DEBUG) makes every call a no-op.
+struct DbgRows
+    base::IOBuffer
+    rows::Vector{IOBuffer}
+end
+dbg_rows(s, name::String, n::Int) = dbg(s, name) ? DbgRows(_mrep(s).out, [IOBuffer() for _ in 1:n]) : nothing
+dbg_row!(s, ::Nothing, i) = nothing
+dbg_row!(s, r::DbgRows, i) = (_mrep(s).out = r.rows[i]; nothing)
+dbg_rows!(s, ::Nothing, ord, tail = nothing) = nothing
+function dbg_rows!(s, r::DbgRows, ord, tail = nothing)
+    _mrep(s).out = r.base; k = 0
+    for i in ord
+        sp = Int(s.trees.species[i]); tail !== nothing && k != 0 && sp != k && tail(k)
+        k = sp; write(r.base, take!(r.rows[i]))
+    end
+    tail !== nothing && k != 0 && tail(k)
+    return
+end
+dbg_saved(s)::Dict{Symbol,Any} = (_mrep(s).dbstk::DbStack).saved
