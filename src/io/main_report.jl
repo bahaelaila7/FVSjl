@@ -25,10 +25,13 @@ mutable struct MainReport
     op::OpCom                             # the option processor's activity store (opcom.jl)
     dbstk::Any                            # DbStack once a DEBUG card came (debug_trace.jl)
     icyc::Int                             # ICYC, for the trace
+    sec::Any                              # DbgSections while a traced cycle runs (debug_trace.jl)
+    kr::Any                               # the reader: JOSTND outlives the stand
+    parts::Vector{Tuple{Int,Vector{UInt8}}}  # (unit, text) before a DEBUG card moved JOSTND
 end
 const _NO_COMP = ntuple(_ -> (0f0, "---"), 4)
 MainReport(date, time) = MainReport(IOBuffer(), zeros(Int, 6), 1, 1f0, Dict{Symbol,NTuple{4,Tuple{Float32,String}}}(), nothing, Any[],
-                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}(), Any[], OpCom(), nothing, 0)
+                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}(), Any[], OpCom(), nothing, 0, nothing, nothing, Tuple{Int,Vector{UInt8}}[])
 
 @inline """
     rpt(s, format, list...)

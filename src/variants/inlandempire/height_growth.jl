@@ -46,7 +46,10 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
     cur_year = current_cycle_year(s)
     icyc = Int(ctl.cycle)
     fint = scale * 10f0                                    # SCALE=FINT/YR, YR=10 => FINT = scale*10
-    @inbounds for i in 1:t.n
+    T = dbg_any(s); D = T && dbg(s, "HTGF"); ord = dbg_ord(s, D);
+    xcon = T ? get(dbg_statics(s), :htgf_con, 0f0) : 0f0
+    @inbounds for kk in 1:t.n
+        i = D ? Int(ord[kk]) : kk
         t.ht_growth[i] = 0.0f0
         t.tpa[i] <= 0.0f0 && continue
         sp = Int(t.species[i])
@@ -62,6 +65,7 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
         if sp <= 12 || sp == 14 || sp == 23
             # DG ≤ 0 (e.g. MISTGMOD 0): EXP(CON+HDGCOF·ALOG(0)) = 0 ⇒ HTG = BIAS (patched FVS htgf.f; live traps ALOG(0) — docs/FVS_SOURCE_BUGS.md "htgf.f ALOG(DG)")
             con = htcon + h2cof * hti * hti + IE_HGLD[sp] * flog(d) + IE_HGLH * flog(hti)
+            xcon = con
             htg = (dg > 0.0f0 ? fexp(con + hdgcof * flog(dg)) : 0.0f0) + IE_HTBIAS
             htg < 0.1f0 && (htg = 0.1f0)
         elseif sp == 15 || sp == 16
@@ -93,6 +97,8 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
                     if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
                         zadj = 0.3564f0 * dg * fint / 10f0
                         closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
+                        D && rpt(s, "(' ELEV',F6.1,'IXAGE',F5.0,'ZADJ',F10.4,'FINT',F6.0,'YR',F6.0,'DG',F10.3,'CLOSUR',F10.1)", p.elevation,
+                                 Float32(ixage), zadj, fint, 10f0, dg, closur)
                         zadj = zadj * closur
                         (iicr == 9 || iicr == 8) && (zadj = zadj * 1.1f0)
                         z = z + zadj
@@ -104,6 +110,7 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
                 if (0.1f0 + c1) > dia
                     psi = c8 * fpow((dia - 0.1f0) / (0.1f0 + c1 - dia), c9) * fexp(z * fpow(1.0f0 - c7^2, 0.5f0) / c6)
                     h = ((psi / (1.0f0 + psi)) * c2) + 4.5f0
+                    D && rpt(s, "(1X,'IN HTGF DIA=',F7.3,'DIA+10=',F7.3,'H=',F7.1,'DIA GR=',F8.3,'Z=',E15.8,'NEW H=',F8.1)", d, dia, hti, dg, z, h)
                     h < hti && (h = hti)
                     htg = h - hti
                 else
@@ -121,7 +128,12 @@ function height_growth!(s::StandState, ::InlandEmpire; scale::Float32 = 1.0f0)
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         t.temhtg[i] = htg                          # ie/htgf.f:299 TEMHTG (copies: htgf_triple_cap! / ie_triple_htg!)
         t.ht_growth[i] = htgf_cap(htg, hti, ctl.sp_size_cap[sp, 4])   # :311-314 SIZCAP(ISPC,4)
+        if D                                                             # :303-309, :345
+            rpt(s, _F_HTGF_9000, htg, xcon, htcon, h2cof, d, t.dg_prev[i], IE_HGLH, hti + htg, hdgcof, i, sp)
+            dbg_mark(s, i)
+        end
     end
+    T && (dbg_statics(s)[:htgf_con] = xcon)
     return s
 end
 

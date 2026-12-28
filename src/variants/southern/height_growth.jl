@@ -73,15 +73,23 @@ function height_growth!(s::StandState, ::Southern; scale::Float32 = 1f0)
     # HTGMULT (MULTS kind 2): per-species height-growth multiplier — htgf.f:163,260 apply
     # XHT at HTG = HTG·XHT·SCALE·EXP(HTCON). cur_year = inventory year + cycle·period.
     cur_year = current_cycle_year(s)   # IY schedule (TIMEINT/CYCLEAT-aware)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && rptl(s, " ENTERING HTGF, CYCLE= ", dbg_icyc(s), " BA= ", p.basal_area)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         sp = t.species[i]; hti = t.height[i]
         t.ht_growth[i] = 0f0
-        t.tpa[i] <= 0f0 && continue
+        if t.tpa[i] <= 0f0
+            D && dbg_mark(s, i)
+            continue
+        end
         xht = active_multiplier(s.control, :htg, sp, cur_year)
         si = p.sp_site_index[sp]
         htmax = htcalc_htmax(bc, sp, si, montane)
         htcon = c.htg_cor[sp]
+        D && dbg_htcalc(s, s.variant, 0, sp, 0f0, hti)
         if htmax - hti <= 1f0
+            D && (rptl(s, " HTI>=HTMAX , ABIRTH= ", t.birth_age[i], " XHT=", xht, " HTCON=", htcon); dbg_mark(s, i))
             t.ht_growth[i] = 0.10f0 * xht * scale * fexp(htcon)
             t.temhtg[i] = t.ht_growth[i]                   # htgf.f TEMHTG (uncapped) → tripled copies
             sc4 = s.control.sp_size_cap[sp, 4]
@@ -100,13 +108,50 @@ function height_growth!(s::StandState, ::Southern; scale::Float32 = 1f0)
         fctrm  = -1f0 / (HTGF_RHM - 1f0)
         hgmdrh = HTGF_RHK * fpow(1f0 + fctrkx * fexp(fctrrb * fctrxb), fctrm)
         htgmod = clamp(0.25f0 * hgmdcr + 0.75f0 * hgmdrh, 0.1f0, 2f0)
+        if D                                               # htgf.f:203, :225, :248
+            dbg_htcalc(s, s.variant, 9, sp, aget, hti)
+            rptl(s, " HTGF,MAIN HT CALC, AGET,HTMAX,HTG1= ", aget, htmax, htg1)
+            rptl(s, " HTGF-HGMDRH FACTORS = ", sp, relht, fctrkx, fctrrb, fctrxb, fctrm)
+            rptl(s, " IN HTGF, HTGMOD= ", 0.25f0 * hgmdcr + 0.75f0 * hgmdrh, "ICR=", t.crown_pct[i], " ABIRTH= ", t.birth_age[i])
+        end
         htg = max(htg1 * htgmod, 0.1f0)
         t.ht_growth[i] = htg * xht * scale * fexp(htcon)
         t.temhtg[i] = t.ht_growth[i]                       # htgf.f TEMHTG (uncapped) → tripled copies
+        if D                                               # :262-281, before the SIZCAP test
+            fint = scale * HTGF_REGYR; g = t.ht_growth[i]
+            rptl(s, " I,ISPC,XHT,HTCON,SCALE,HTG= ", i, sp, xht, htcon, scale, g)
+            rptl(s, "ISPC5= ", sp, " I5= ", i, " ICYC= ", dbg_icyc(s), " FINT= ", fint)
+            rpt(s, _F_SN_HTGF, g, t.dbh[i], xht, t.birth_age[i], si, hti, t.wk1[i], hti + g, htgmod, relht, avh, htmax, scale, scale, hgmdcr, hgmdrh, rhb)
+            dbg_mark(s, i)
+        end
         # htgf.f:286-288 — large-tree height cap (SIZCAP[4], set by TREESZCP). Default 999.
         # A tree already past the cap still crawls by the 0.1 floor (never shrinks).
         sc4 = s.control.sp_size_cap[sp, 4]
         (hti + t.ht_growth[i]) > sc4 && (t.ht_growth[i] = max(sc4 - hti, 0.1f0))
     end
     return s
+end
+
+const _F_SN_HTGF = "(' 9000HTGF,HTG=',F8.4,'D=',F8.4,' XHT=',F8.4,' AGET=',F8.4/' SI =',F8.4,' HT(I)= ',F8.4,' WK1= ',f8.4,'HTNEW= ',F8.4," *
+    "' HTGMOD= ',F8.4/' RELHT= ',F8.4,' AVH= ',F8.4/' HTMAX= ',F10.3,' SCALE= ',F5.1,'SCALE2= ',F5.1,' HGMDCR=',F9.3,' HGMDRH=',F9.3,' RHB(ISPC)=',F6.2)"
+
+"The trace of one HTCALC call (sn/htcalc.f): MODE 0 the age for height `h`, 1 the height at `aget`, 9 the 5-year increment from `aget`. DEBUG is the caller's."
+function dbg_htcalc(s, ::Southern, mode::Int, sp::Integer, aget::Float32, h::Float32)
+    sd, p = s.coef.species, s.plot
+    bc = (sd[:ht_curve_b1], sd[:ht_curve_b2], sd[:ht_curve_b3], sd[:ht_curve_b4], sd[:ht_curve_b5])
+    montane = !isempty(p.eco_unit) && p.eco_unit[1] == 'M'
+    si = p.sp_site_index[sp]; b = _htcalc_coef(bc, sp, montane); htmax = htcalc_htmax(bc, sp, si, montane)
+    rptl(s, " ENTERING HTCALC, MODE=  ", mode)
+    rptl(s, " HTCALC B1,B2,B3,B4,B5,SI= ", b..., si)
+    rptl(s, " HTCALC HTMAX,H =", htmax, h)
+    htmax - h <= 1f0 && return
+    if mode <= 0
+        rptl(s, " HTCALC H,HB,AGET= ", h, 0f0, htcalc_age(bc, sp, si, h, montane))
+    elseif mode < 2
+        rptl(s, " HTCALC HB,AGET,H= ", 0f0, aget, htcalc_height(bc, sp, si, aget, montane))
+    else
+        h0 = htcalc_height(bc, sp, si, aget, montane); h5 = htcalc_height(bc, sp, si, aget + 5f0, montane)
+        rptl(s, " HTCALC HB,AGET,HTG0,HTGP5,HTG1= ", 0f0, aget, h0, h5, h5 - h0)
+    end
+    return
 end

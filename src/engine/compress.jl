@@ -663,6 +663,7 @@ in it (116, after the SPROUT cards), after the TALLY (118) or in ESTAB ahead of 
 function escprs!(s::StandState, itrgt::Int; rank::Int = 118, debug::Bool = false)
     compress!(s, itrgt, 0.5; wk2 = true)
     spesrt_reorder!(s.trees)
+    debug && dbg_findag_all!(s, "")                          # DEBUG is the caller's: ESNUTR, ESUCKR or ESTAB
     findag_dub_missing!(s)                                   # escprs.f:73-90
     # escprs.f:97-99 picks sample trees; every caller sets IFST=1 again when it is through (esnutr.f:123, :410)
     rpt_on(s) && (mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s)); mr_ifst!(s))

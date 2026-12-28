@@ -3245,7 +3245,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     sched = s.control.schedule
     ltally = false                                    # esin.f LTALLY: a TALLY/TALLYONE/TALLYTWO was scheduled in this packet
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = "ESIN")
         blk_stop!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name)
@@ -3636,7 +3636,7 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     dbs_in = s.control.dbs_in_file                     # DSNIN persists (DBSCOM)
     mordat = false                                     # MORDAT: a TreeSQL was executed in this block
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         blk_stop!(s, kr, r) && continue                    # dbsin.f:71-76
         r.status == KW_EOF && break
         k = strip(r.name)
@@ -4339,7 +4339,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         end
     end
     while true
-        r = read_keyword!(kr; fmin = true)
+        r = read_keyword!(kr; fmin = true, ldebug = false)
         blk_stop!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name)
@@ -4775,7 +4775,7 @@ function kw_econ!(s::StandState, rec::KeywordRecord, kr::KeywordReader; if_block
     if_block && (ec.calc.if_capture = EconEvent[])         # OPMODE LMODE: event keywords captured as IF templates
     last = nothing
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         # ecin.f:62-68 only tests for the end of the file, and KEYRDR leaves the arguments alone on STOP: the last card is read again
         r.status == KW_STOP ? (last === nothing || (r = last)) : (last = r)
         r.status == KW_EOF && (blk_stop!(s, kr, r); break)
@@ -5686,7 +5686,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
                       reason === :process && _process_errgro!(s, fl.notrees || s.control.lorgprep); reason)
     while true
         inblock = kr.at_end                          # the last keyword's block ran into the end of the file: its reader stops (FVS02)
-        rec = read_keyword!(kr)
+        rec = read_keyword!(kr; ldebug = s.control.dm_block_open ? "MISIN" : nothing)
         # (ON note: an earlier port zeroed fields 1-4 of every initre-read card for Ontario, emulating the
         # KEYRDR stack smash of the stale METRIC canada/on initre.f/esin.f/dbsin.f ARRAY/KARD/LNOTBK(7)
         # buffers vs keyrdr.f's NF=12. The live oracle FVSon_g16 was rebuilt 2026-09-02 with those buffers

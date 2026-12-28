@@ -509,6 +509,10 @@ include("io/report_treelists.jl")
 include("io/echo_extensions.jl")
 include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
 include("io/debug_trace.jl")              # DEBUG: DBCHK and the writers of the trace
+include("io/debug_findag.jl")             # ... of FINDAG, HTCALC, FNDAG, POTHTG
+include("io/debug_growth.jl")             # ... of DGF, DGDRIV, HTGF: shared helpers
+include("io/debug_nvel.jl")               # ... what one VOLINIT call returns
+include("io/debug_volume.jl")             # ... of VOLS, FVSVOL and the volume equations
 include("io/debug_regen.jl")       # its FORMATs for REGENT, ESTAB and ESUCKR
 include("io/debug_estab.jl")       # and of estb/estab.f
 include("io/debug_estab_ak.jl")    # and of ak/estab.f

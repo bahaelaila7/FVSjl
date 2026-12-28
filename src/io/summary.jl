@@ -583,6 +583,7 @@ function sum_part1!(run::SumRun)
     # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
     # the new site, BAMAX and SDImax.
     if !last
+        dbg_cycle!(s, c + 1)
         ev_opeval!(s, :grincr)
         apply_setsite!(s)
         if s.control.ev_x.api !== nothing                                     # done with, before a caller at stop point 1 can add to them
@@ -593,6 +594,7 @@ function sum_part1!(run::SumRun)
     # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).
     # dbsstrclass.f:122 writes no row when SSTAGE found no record over 0.00001 TPA (NTREES=0, sstage.f:220-233)
     c == 0 && mr_strclass_head!(s)
+    dbg_sec!(s, :sstage1)
     if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
         _density_report!(s)
         rep = structure_report(s)
@@ -615,6 +617,7 @@ function sum_part2!(run::SumRun)
     # EVMON phase 1 (grincr.f:270) ahead of this cycle's activity queries: an IF/THEN event that fires now schedules its
     # activities (a SIMFIRE, a COMPUTE, a thin …) into this cycle before anything asks what is due (cuts!/grow_cycle!
     # call it too; it runs once per cycle).
+    dbg_sec!(s, :evmon1)
     last || (ppe_hook!(s, 0); evmon!(s); ppe_hook!(s, 1))
     return true
 end
@@ -718,11 +721,14 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         mr_before!(s, oldtpa)
         # RDMN2 (grincr.f:225) precedes CUTS (grincr.f:302): the cut's RDSTR scales this cycle's PROBI slots and books its
         # stumps at the advanced ISTEP, and RDROOT reads the pre-cut OLDTPA/ORMSQD. Idempotent per cycle.
+        dbg_sec!(s, :rdmn2)
         root_disease_mn2!(s, Float32(per))
         s.control.ev_x.ppe === nothing || ppe_again!(s, 1, Float32(per), ffe_on)
         wwpb_barrier isa PPEWwpbSeam && wwpb_barrier.phase1(s)   # PPE: phase-1 GETSTD of the SVS common
         s.cover === nothing || cover_grincr!(s.cover, s)
+        dbg_sec!(s, :svout1)
         svs_grincr!(s)          # grincr.f:287 SVOUT "Beginning of cycle" (ICYC>1), after EVMON/ECSTATUS, before CUTS
+        dbg_sec!(s, :cuts)
         api && cuts_entry_tredel!(s; save_ptbal = true)                       # with nothing to cut, grow_cycle! does it: after stop points 3 and 4
         rem = cuts!(s; fint = Float32(per))
         if cutlist_collect !== nothing
@@ -735,12 +741,14 @@ function sum_part3!(run::SumRun, wwpb_barrier)
         end
         update_cccoef!(s, 2)    # SSTAGE(2, ICYC) entry (grincr.f:355, after CUTS)
         # FVS_StrClass AFTER-thin row (Removal_Code 1), post-cuts! (identical to the cd=0 row on a no-thin cycle).
+        dbg_sec!(s, :sstage2)
         if (strclass_collect !== nothing || mr_strclass_on(s)) && _sstage_ntrees(s) > 0
             _density_report!(s)
             rep = structure_report(s; after_cuts = true)
             strclass_collect === nothing || push!(strclass_collect, (Int(r.year), 1, rep))
             mr_strclass!(s, Int(r.year), 1, rep)
         end
+        dbg_sec!(s, :dense_cut)
         if rem.tpa > 0f0
             s.control.ev_x.api_dense = nothing
             s.density.ptbal_stale_n = 0      # grincr.f:305-312 post-thin DENSE: PTBALT is fresh (nothing stale to restore)
@@ -784,6 +792,7 @@ function sum_part4!(run::SumRun)
     s = run.s; per = run.per; rem = run.rem; ffe_on = run.kw.ffe_on
     if run.c != run.kw.ncyc
         # EVMON phase 2 (grincr.f:367, after CUTS): the after-thin variables (TSTV2) become known.
+        dbg_sec!(s, :evmon2)
         evmon2!(s, rem)
         ppe_hook!(s, 2)
         s.control.ev_x.ppe === nothing || ppe_again!(s, 2, Float32(per), ffe_on)
@@ -798,6 +807,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
     snaginit_pending = run.snaginit_pending; fire_cycle = carbon_on && fire_this_cycle
     if c != run.kw.ncyc
         if tmoth                                                    # DFTMGO (grincr.f:415)
+            dbg_sec!(s, :dftmgo)
             dftm_go!(s)
             ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
             fire_this_cycle = _ffe_kill_due(s) && per > 1; fire_cycle = carbon_on && fire_this_cycle
@@ -927,6 +937,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
         if s.control.fatal
             # A fatal ERRGRO inside this cycle's FMMAIN (errgro_fatal!): TREGRO → fvs.f:387-388 RETURN. The projection ends
             # here — no further report rows, no summary row (the .sum and FVS_Summary are written only at the end).
+            dbg_flush!(s; upto = :fmmain)
             s.control.fatal_year == 0 && (s.control.fatal_year = Int32(r.year))
             return false
         end
@@ -950,6 +961,8 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     last = c == ncyc
     if !last
         gr = grow_establish!(s, run.gc::GrowCycle)                   # advances cycle
+        dbg_flush!(s)
+        dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING DISPLY, CYCLE = ',I4)", dbg_icyc(s))        # fvs.f:399
         mr_cycle!(s, Int(r.year) + per, per, Int(r.age))             # EXTREE, DISPLY (fvs.f:398-405)
         r.accretion = _acc_mort(gr.accretion)
         r.mortality = _acc_mort(gr.mortality)

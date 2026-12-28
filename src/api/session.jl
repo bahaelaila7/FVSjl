@@ -355,7 +355,7 @@ function _flush_out!(ses::FvsSession)
     K = ses.run; K === nothing && return
     txt = take!(K.rep)
     s = K.s
-    s === nothing || !rpt_on(s) || append!(txt, take!(_mrep(s).out))
+    s === nothing || !rpt_on(s) || _mrep(s).sec !== nothing || append!(txt, mr_take!(s))       # DEBUG text of a cycle that is still running: at its end
     isempty(txt) && return
     isempty(ses.outfile) ? write(stdout, txt) : open(io -> write(io, txt), ses.outfile, "a")
     return

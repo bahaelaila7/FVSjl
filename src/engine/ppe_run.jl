@@ -427,6 +427,7 @@ function ppe_begin!(P::PpeRun, t::PpeStand)
     s = t.s
     ffe = s.fire !== nothing && s.fire.active
     db = _ppe_dbs_wanted(s)
+    dbg_inventory!(s)
     col = stand_collect!(s, inventory_stats(s); case = P.istnd, keypath = P.base, date = P.date, time = P.time, has_db = db,
                          all_pf = P.hv.ihvext == 1)                      # external selection wants FMPOFL's kill also without the report
     t.run = sum_begin(devnull, s; period = 10, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),

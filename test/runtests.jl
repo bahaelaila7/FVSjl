@@ -359,6 +359,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_fires.jl")        # several SIMFIREs, PILEBURN + SIMFIRE, FUELMODL / DEFULMOD records vs FVS{v}_up
     include("integration/test_errgro_fatal.jl")  # fatal ERRGRO(.FALSE.,n) stops the run: FVS02/04/10/13/38/39 (sn/ie/bc) vs FVS{v}_up
     include("integration/test_fiavbc.jl")       # FIAVBC NSVB volume/biomass/carbon (east/west/woodland/FFE/ECON/MRCHLMTS 1/OC/OP/BC/ON: .sum + every table) vs FVS{v}_up + NVBC driver
+    include("integration/test_debug_trace_growth_volume.jl")   # DEBUG text of DGF, DGDRIV, FINDAG, HTDBH, HTGF, VOLS, FVSVOL, CFVOL, NBOLT (24 variants) vs FVS{v}_up; no .sum changes
     include("integration/test_fmshrub.jl")      # FFE FMSHRUB shrub delay (NC/WS/CA/OC) + FMCFMD pre-fire FMTBA + exit status vs FVSws_up
     include("integration/test_exitstatus.jl")   # exit status (STOP 10*ICCODE) + FFERT/ESTAB/DBS-SQL/label/photo/COVER/CLIMDATA warning paths vs FVS{ie,bm}_up
     include("integration/test_dbscase.jl")   # FVS_Cases/FVS_Error rows: early DBSCASE(1) case, US DBSCASE(2) update, BC no update + no FVS38, pre-DBSINIT ERRGRO

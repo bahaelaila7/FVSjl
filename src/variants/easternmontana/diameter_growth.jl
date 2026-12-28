@@ -214,7 +214,14 @@ function dgf!(s::StandState, ::EasternMontana)
     ba = p.basal_area
     managed = p.managed == Int32(1)
     dum1 = managed ? 1f0 : 0f0; dum2 = managed ? 0f0 : 1f0
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    if D                                                       # em/dgf.f:441, :446
+        rpt(s, "(' ENTERING SUBROUTINE DGF  CYCLE =',I5)", dbg_icyc(s))
+        rpt(s, "(" * join(("/,' $x',/12(1X,F9.5),/7(1X,F9.5)" for x in ("DGCON", "DGDSQ", "DGLD", "DGCR", "DGCRSQ", "DGCCF", "DGBAL")), ",") * ")",
+            view(c.dg_const, 1:19)..., view(c.dg_dsq, 1:19)..., EM_DGLD..., EM_DGCR..., EM_DGCRSQ..., view(c.dg_ccf, 1:19)..., EM_DGBAL...)
+    end
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
         ald = flog(d)
@@ -252,6 +259,7 @@ function dgf!(s::StandState, ::EasternMontana)
             si = p.sp_site_index[sp]
             rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration
             aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
+            D && dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
             cor2 = (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) ? s.control.dg_cor2[sp] : 1f0
             dds = aspdg + flog(cor2) + c.dg_cor[sp]
             dds < -9.21f0 && (dds = -9.21f0)
@@ -288,9 +296,16 @@ function dgf!(s::StandState, ::EasternMontana)
                   EM_DGLCCF[sp] * alccf +
                   EM_DGPCC1[sp] * dum1 * pccf +                   # em/dgf.f:559-560 two separate terms
                   EM_DGPCC2[sp] * dum2 * pccf
+            D && rpt(s, "(/,' IN DGF AT LINE 178',9F12.5,/,' ',8F12.5,/,' ',5F12.5,//)", c.dg_const[sp], c.dg_cor[sp], c.dg_ccf[sp], relden,
+                     EM_DGLCCF[sp], _em_rmai(s), conspp, EM_DGLD[sp], ald, EM_DGBAL[sp], bal, cr, EM_DGCR[sp], EM_DGCRSQ[sp], c.dg_dsq[sp], d,
+                     EM_DGDBAL[sp], EM_DGPCCF[sp], pccf, dds, EM_DGLCCF[sp], alccf)
             dds < -9.21f0 && (dds = -9.21f0)
             wk2[i] = dds
         end
+        D && rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  BAL=',F7.2,',  CR=',F7.4/'       RELDEN=',F9.3,',  BA=',F9.3,',   LN(DDS)=',F7.4)",
+                 i, sp, d, sp == 4 || sp == 5 ? (1f0 - t.crown_ratio[i] / 100f0) * (ba / 100f0) : bal,
+                 sp == 12 || sp == 17 ? Float32(t.crown_pct[i]) : cr, relden, ba, wk2[i])
     end
+    D && rpt(s, "(' LEAVING SUBROUTING DGF  CYCLE =',I5)", dbg_icyc(s))
     return s
 end

@@ -379,13 +379,14 @@ end
 # ---- ESSUBH ({v}/essubh.f): I, HHT, DELAY before (d0) and after (dl) rounding, TRAGE before; AGE as the routine forms it ----
 _es_age(T, dl, trage) = max(T.fint - dl - T.gentim + trage, 1f0)
 essubh_trace!(s, v, T, sp, hs, d0, dl, trage) = nothing                     # CA CR NC OC TT UT WS BC ON: no DEBUG in it
-essubh_trace!(s, ::Southern, T, sp, hs, d0, dl, trage) =
-    rptl(s, " IN ESSUBH - TRAGE,AGE,TIME,DELAY,HHT= ", T.fint - dl, _es_age(T, dl, trage), T.fint, dl, hs)
+essubh_trace!(s, v::Southern, T, sp, hs, d0, dl, trage) = (dbg_htcalc(s, v, 1, sp, _es_age(T, dl, trage), 0f0);
+    rptl(s, " IN ESSUBH - TRAGE,AGE,TIME,DELAY,HHT= ", T.fint - dl, _es_age(T, dl, trage), T.fint, dl, hs))
 function essubh_trace!(s, v::Union{Northeast,CentralStates,LakeStates}, T, sp, hs, d0, dl, trage)
     si = s.plot.sp_site_index[sp]
     ca = Float32(v isa Northeast ? _NE_ESSUBH_REFAGE[sp] : v isa CentralStates ? _CS_ESSUBH_REFAGE[sp] : _LS_ESSUBH_REFAGE[sp])
     h = v isa Northeast ? ne_htcalc_height(sp, si, ca) : v isa CentralStates ? cs_htcalc_height(sp, si, ca) : ls_htcalc_height(sp, si, ca)
     rpt(s, "(' ENTERING SUBROUTINE ESSUBH  CYCLE =',I5)", dbg_icyc(s))
+    dbg_htcalc(s, v, 1, sp, ca, 0f0)
     rptl(s, " IN ESSUBH SI,CARAGE,TRAGE,H,HHT= ", si, ca, trage, h, hs)
     rptl(s, " IN ESSUBH DELAY,TIME,GENTIM,TRAGE= ", d0, T.fint, T.gentim, trage)
     rptl(s, " LEAVING ESSUBH AGE,TRAGE= ", _es_age(T, dl, trage), T.fint - dl)
@@ -462,9 +463,6 @@ function smhtgf_trace!(s, ::SouthCentralOregon, sp, hht, dtime; h::Float32 = 0f0
 end
 
 # ---- REGENT of SN, NE, CS and LS ({v}/regent.f, one text with small differences) --------------------------------------------------------
-# The lines of HTCALC and BALMOD, which get REGENT's DEBUG, belong to the trace of the large trees (debug_findag.jl); nothing without it.
-dbg_htcalc(s, v, args...; kw...) = nothing
-dbg_balmod(s, v, args...; kw...) = nothing
 const _EA_9982 = "('IN REGENT 9982 FORMAT',3(F10.4,2X),2I7)"
 const _EA_9983 = "('IN REGENT 9983 FORMAT',3(F10.4,2X),2I7)"
 const _EA_9985 = "('IN REGENT HTGR,HTG(K),I,K,LESTB= '/2(F10.4,2X),2I10,L10)"
@@ -473,26 +471,44 @@ const _EA_9991 = "('NPLT=',A8,',  I=',I5,',  ISPC=',I3,',  H=',F6.1,',  DBH=',F5
 const _NE_9991 = replace(_EA_9991, "' ICR= '" => "'ICR= '")
 const _EA_9992 = "(/'SUMS FOR SPECIES ',I2,':  SNP=',F10.2,';  SNX=',F10.2,';  SNY=',F10.2)"
 # FINT is the length of the cycle; before the first cycle the measurement period of the diameter growth (keyword GROWTH)
-rg_head(s, v::_EAST, ba::Float32, relden::Float32, fint::Float32 = s.control.growth_fint) = rpt(s, _RG_9980F, dbg_icyc(s), fint)
+function rg_head(s, v::_EAST, ba::Float32, relden::Float32, fint::Float32 = s.control.growth_fint)
+    m = dbg_statics(s); m[:rg_aget] = 0f0; m[:rg_htg1] = 0f0             # REGENT's AGET and HTG1: live never sets them before the first HTCALC
+    rpt(s, _RG_9980F, dbg_icyc(s), fint)
+end
 
-_east_age(::Southern, s, i, sp, h) = 0f0
-_east_age(::Northeast, s, i, sp, h) = ne_htcalc_age(sp, s.plot.sp_site_index[sp], h)
-_east_age(::CentralStates, s, i, sp, h) = cs_htcalc_age(sp, s.plot.sp_site_index[sp], h)
-_east_age(::LakeStates, s, i, sp, h) = ls_htcalc_age(sp, s.plot.sp_site_index[sp], h)
+"""
+The two calls of HTCALC for a record (`part` 0 the age for the height `h`, 9 the increment). Within a foot of HTMAX HTCALC leaves AGET and HTG1 alone: LS sets AGET to
+the age of the record and SN to 0 first, CS and NE keep what the call before left. `htg1` = HTGR as the caller passes it to the second call.
+"""
+function east_rg_htcalc!(s, v, i, sp, h, part::Int; htg1::Float32 = 0f0)
+    m = dbg_statics(s)
+    if part == 0
+        a, _, _, g = dbg_htcalc(s, v, 0, sp, v isa LakeStates ? s.trees.birth_age[i] : get(m, :rg_aget, 0f0), h; htg1 = get(m, :rg_htg1, 0f0))
+        m[:rg_aget] = a; m[:rg_htg1] = g
+    else
+        dbg_htcalc(s, v, 9, sp, m[:rg_aget], h; htg1)
+    end
+    return
+end
+function east_rg_htcalc!(s, v::Southern, i, sp, h, part::Int; htg1::Float32 = 0f0)
+    sd = s.coef.species; p = s.plot; bc = (sd[:ht_curve_b1], sd[:ht_curve_b2], sd[:ht_curve_b3], sd[:ht_curve_b4], sd[:ht_curve_b5])
+    mt = !isempty(p.eco_unit) && p.eco_unit[1] == 'M'; si = p.sp_site_index[sp]
+    dbg_htcalc(s, v, part, sp, part == 0 || htcalc_htmax(bc, sp, si, mt) - h <= 1f0 ? 0f0 : htcalc_age(bc, sp, si, h, mt), h)
+end
 "The site-curve lines of a record (sn/regent.f:204-240): `flat` = within a foot of HTMAX, `htgr` = HTCALC's increment."
 function east_rg_site!(s, i, sp, d, h, flat::Bool, htgr, fnt, scale, scale2, ba, ptccf = s.density.point_ccf[Int(s.trees.plot_id[i])])
     v = s.variant; ab = s.trees.birth_age[i]; ip = Int(s.trees.plot_id[i])
-    dbg_htcalc(s, v, 0, sp, 0f0, h)
+    east_rg_htcalc!(s, v, i, sp, h, 0)
     flat && return rptl(s, "HTI>=HTMAX , ABIRTH= ", ab)
-    dbg_htcalc(s, v, 9, sp, _east_age(v, s, i, sp, h), h)
+    east_rg_htcalc!(s, v, i, sp, h, 9)
     v isa Southern ? rptl(s, "I,ISPC,PTCCF,HGADJ,FNT,ABIRTH= ", i, sp, ptccf, 1f0, fnt, ab) :
                      rptl(s, "I,ISPC,HGADJ,FNT,ABIRTH= ", i, sp, 1f0, fnt, ab)
     rptl(s, "I,SCALE,SCALE2,HTGR,DBH,BA,IPCCF= ", i, scale, scale2, htgr, d, ba, ip)
     return
 end
 "BALMOD's result and the increment with it (ne/regent.f:232-240): `g0` as BALMOD returns it, `g` with the relative height."
-function east_rg_bal!(s, i, sp, d, h, avh, g0, g, htgr)
-    dbg_balmod(s, s.variant, i, sp, d)
+function east_rg_bal!(s, i, sp, d, h, avh, g0, g, htgr; ba = s.plot.basal_area, pct = s.trees.crown_ratio[i], qmd = s.plot.qmd)
+    s.variant isa Northeast || dbg_balmod(s, sp, d; ba, bal = (1f0 - pct / 100f0) * ba, qmd)
     rptl(s, "AFTER BALMOD GMOD,HT,AVH= ", g0, h, avh); rptl(s, "I,GMOD,HTGR= ", i, g, htgr)
     return
 end
@@ -547,11 +563,11 @@ BALMOD, `g0`, `g` BALMOD's result without and with the relative height, `hr` the
 to the DBH lines (LSKIPH).
 """
 function east_rg_estab!(s, i::Int, per::Int, h::Float32, d::Float32, dg0::Float32, ba::Float32, avh::Float32, flat::Bool, htgr::Float32, ht1::Float32, g0::Float32, g::Float32, hs::Float32, hr::Float32,
-                        htg::Float32, ptccf::Float32)
+                        htg::Float32, ptccf::Float32; qmd::Float32 = 0f0)
     sp = Int(s.trees.species[i]); fnt = Float32(per - 5); yr = s.variant isa Southern ? 5f0 : 10f0
     if per > 5
         east_rg_site!(s, i, sp, d, h, flat, htgr, fnt, fnt / yr, yr / fnt, ba, ptccf)
-        s.variant isa Southern || east_rg_bal!(s, i, sp, d, h, avh, g0, g, ht1)
+        s.variant isa Southern || east_rg_bal!(s, i, sp, d, h, avh, g0, g, ht1; ba, pct = 0f0, qmd)
         rpt(s, _EA_9982, 0f0, hs, 0f0, i, i); rpt(s, _EA_9985, hr, max(hr, 0.1f0), i, i, true)
     end
     h + htg > 4.5f0 && east_rg_dk!(s, i, i, sp, d, h, htg, d, 1f0, 0f0, 0f0; lestb = true)
@@ -722,7 +738,6 @@ function ut_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pctred, con, 
     rw_hardwood!(s, k, d, dk, dkk, htg, bark, xrdgro, UT_RG_DGMAX[sp] * scale, lh, ib)
     return
 end
-dbg_findag(s, v, args...; kw...) = nothing                              # until debug_findag.jl brings its own
 
 # ICR(K) of a copy is what its slot held before TRIPLE fills it.
 _rg_icr(s, i, k) = k == i ? Int(s.trees.crown_pct[i]) : Int(s.trees.stale_icr[k])
@@ -1494,11 +1509,11 @@ function on_rg_site!(s, i, k, sp, d, h, htmax, si, ba, pct, fnt, scale, scale2, 
     rptl(s, " IN REGENT 4 CALLING HTCALC"); rptl(s, " MODE0", 0); rptl(s, " IVAR", 3); rptl(s, " ISPC", sp); rptl(s, " SITEAR(ISPC)", si); rptl(s, " BA", ba)
     rptl(s, " YRS", 10f0); rptl(s, " H", h); rptl(s, " AGET", e[:on_aget]); rptl(s, " HTMAX", e[:on_htmax]); rptl(s, " HTMAX", e[:on_htmax])
     rptl(s, " JOSTND", 16); rptl(s, " DEBUG", true); rptl(s, " D2", s.trees.dbh[i]); rptl(s, " P2", pct)
-    dbg_htcalc(s, v, 0, sp, e[:on_aget], h); ag = _on_age!(s, sp, h, htmax)
+    dbg_htcalc(s, v, 0, sp, e[:on_aget], h; ivar = 3); ag = _on_age!(s, sp, h, htmax)
     if htmax - h <= 1f0
         rptl(s, " HTI>=HTMAX , ABIRTH= ", ab)
     else
-        dbg_htcalc(s, v, 9, sp, ag, h)
+        dbg_htcalc(s, v, 9, sp, ag, h; ivar = 3)
         rptl(s, " I,ISPC,HGADJ,FNT,ABIRTH= ", i, sp, 1f0, fnt, ab)
         rptl(s, " I,SCALE,SCALE2,HTGR,DBH,BA,IPCCF= ", i, scale, scale2, _on_onsthg(sp, d, h, si, bal) * 10f0, d, ba, Int(s.trees.plot_id[i]))
     end
@@ -1516,6 +1531,6 @@ end
 "A record of the calibration (:459-500): `hb` the height at the start of the period, `h` = HT(I), `htgr` before its floor."
 function on_rg_cal!(s, i, sp, hb, h, avh, htgr, htmax)
     e = _mrep(s).e; v = s.variant; rptl(s, " IN REGENT 8900 H =", hb)
-    for m in (0, 9); dbg_htcalc(s, v, m, sp, e[:on_aget], h); _on_age!(s, sp, h, htmax); end
+    for m in (0, 9); dbg_htcalc(s, v, m, sp, e[:on_aget], h; ivar = 3); _on_age!(s, sp, h, htmax); end
     rptl(s, " AFTER BALMOD GMOD,HT,AVH= ", 1f0, h, avh); rptl(s, " I,GMOD,HTGR= ", i, 1f0, htgr)
 end

@@ -200,7 +200,11 @@ function height_growth!(s::StandState, ::WestCascades; scale::Float32 = 1.0f0)
     sd = s.coef.species
     avh = p.avg_height; ba = p.basal_area; slope = p.slope; asp = p.aspect
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && (_dbg_htgf_enter1!(s); _dbg_htgf_begin!(s); _dbg_htgf_mults!(s))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        D && dbg_mark(s, -i)
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0.0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
@@ -210,6 +214,7 @@ function height_growth!(s::StandState, ::WestCascades; scale::Float32 = 1.0f0)
         htcon = c.htg_cor[ispc]                              # HTCON (0 baseline; +ln(HCOR2) if calibrated)
         et = Int(sd[:bark_imap][ispc]); brat = wc_bratio(sd[:bark1][ispc], sd[:bark2][ispc], et, d)
         d2 = d + dg/brat
+        D && _dbg_wc_htgf!(s, i, ispc, d, d2, h, dg, brat, scale)
         local htg::Float32
         if ispc == 17                                        # REDWOOD — LTHTG special (wc/htgf.f CASE 17)
             dg10 = h < 4.5f0 ? 0.1f0 : dg/brat
@@ -241,5 +246,6 @@ function height_growth!(s::StandState, ::WestCascades; scale::Float32 = 1.0f0)
         t.temhtg[i] = htg                          # wc/htgf.f:433 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[ispc, 4])   # :437-440 SIZCAP(ISPC,4)
     end
+    D && (dbg_mark_last!(s); _dbg_htgf_leave!(s))
     return s
 end

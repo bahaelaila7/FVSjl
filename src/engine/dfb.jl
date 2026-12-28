@@ -769,7 +769,7 @@ function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
     b = s.variant isa BritishColumbia ? :dfbin_m : :dfbin          # metric/dfb/dfbin.f
     metric = b === :dfbin_m
     while true
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = false)
         d.debug && r.status == KW_OK && rpt_keydmp(s, kr, r)        # keyrdr.f:168 LDEBUG
         blk_bad!(s, kr, r) && continue
         r.status == KW_EOF && break

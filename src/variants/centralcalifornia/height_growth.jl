@@ -85,10 +85,20 @@ function height_growth!(s::StandState, ::CentralCalifornia; scale::Float32 = 1.0
     ifor = Int(p.forest_idx)
     pccf = s.density.point_ccf
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && (_dbg_htgf_enter1!(s); _dbg_htgf_mults!(s))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         t.ht_growth[i] = 0f0
-        t.tpa[i] <= 0f0 && continue
+        if t.tpa[i] <= 0f0
+            D && (_dbg_ca_tem!(s, i, Int(t.species[i]), 0f0); dbg_mark(s, i))
+            continue
+        end
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dglt = t.diam_growth[i]
+        if D
+            _dbg_ca_htgf!(s, i, ispc, d, h, dglt, t.crown_pct[i], wc_bratio(sd[:bark1][ispc], sd[:bark2][ispc], Int(sd[:bark_imap][ispc]), d), scale)
+            dbg_mark(s, i)
+        end
         sindx = p.sp_site_index[ispc]
         htcon = c.htg_cor[ispc]
         local htg::Float32
@@ -129,5 +139,6 @@ function height_growth!(s::StandState, ::CentralCalifornia; scale::Float32 = 1.0
         (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
         t.ht_growth[i] = htg
     end
+    D && _dbg_htgf_leave!(s)
     return s
 end

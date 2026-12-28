@@ -479,6 +479,7 @@ function compute_volumes_orgvols!(s::StandState)
     # IPASS 1: I = 1..ITRN; IPASS 2: I = IREC2..MAXTRE — the dead records were stored from MAXTRE DOWN as read, so in jl's
     # read order (t.n+1 … t.n+t.ndead) that is the last-read first. The order matters only for the stale BBFV.
     nl = t.n; nd = t.ndead
+    D = dbg(s, "VOLS")
     ecl = econ_log_capture(s)                                        # organon/vols.f:290-291 ECVOL (no NVEL logs)
     @inbounds for k in 1:(nl + nd)
         i = k <= nl ? k : nl + nd - (k - nl - 1)
@@ -487,9 +488,12 @@ function compute_volumes_orgvols!(s::StandState)
         spp = op ? op_organon_fia(sp) : orgspc(sp)                   # vols.f:203 ORGSPC
         fcr = Float32(_orgv_vols_icr(t, i, byp, pre)) / 100f0        # vols.f:214 REAL(ICR)/100.0
         tcftd = spp >= 300 ? c.org_cftdhw : c.org_cftd               # vols.f:219-220
+        ir = k <= nl ? i : MAXTRE + 1 - (i - nl)
+        D && dbg_volcal!(s, ir, spp, tcftd, t.dbh[i], t.height[i], fcr)
         ok, mcf, bf = orgv_volcal!(c, vers, spp, tcftd, t.dbh[i], t.height[i], fcr)
         ok || (mcf = 0f0)
         ok && (bbfv = bf)
+        D && dbg_volcal_flags!(s, ir, vers, spp, t.dbh[i], t.height[i], fcr, bbfv)
         t.cuft_vol[i] = mcf                                          # vols.f:280-283 TCF = MCF; CFV = TCF
         t.merch_cuft_vol[i] = mcf
         t.saw_cuft_vol[i] = 0f0                                      # vols.f:194 SCFV(I) = 0
