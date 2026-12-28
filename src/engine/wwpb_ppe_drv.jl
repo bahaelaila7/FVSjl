@@ -1350,10 +1350,9 @@ function bmsalv!(c::WwpbPpeCtx, stands::Vector{WwpbStand}, iyr::Integer)
             bmslsh!(c, st, ipc, 1.0f0, vremov)
             st.volrem[2] = st.volrem[2] + vremov
         end
-        if minliv <= maxliv && minliv < 1
-            error("WWPB SALVAGE: no live size class maps to dead-wood class $(c.sv_minsc) — bmsalv.f:117 " *
-                  "would write PBKILL(ISTD,$minliv) out of bounds")
-        end
+        # No live size class has the smallest dead-wood class of the card: bmsalv.f:117 starts at PBKILL(ISTD,-1), outside the
+        # array; FVSjl starts at the first live class whose wood is in the card's range (docs/FVS_SOURCE_BUGS.md).
+        minliv < 1 && (minliv = something(findfirst(>=(c.sv_minsc), @view p.l2d[1:WWPB_NSCL]), WWPB_NSCL + 1))
         for isiz in minliv:maxliv                                    # DO 52
             st.pbkill[isiz] = st.pbkill[isiz] * (1 - effc)
             st.allkll[isiz] = st.allkll[isiz] * (1 - effc)
@@ -1753,13 +1752,9 @@ function bmfmrt!(c::WwpbPpeCtx, st::WwpbStand, istd::Integer, iyr::Integer, sh::
         j = Int(p.l2d[isiz])
         (ityp == 1 && j > 0) && (st.dwphos[1, j] = st.dwphos[1, j] + pmort[isiz, ityp] * st.tree[isiz, ityp])
         j = j + 1
-        jj = Int(st.iqptyp[ityp])
+        jj = max(Int(st.iqptyp[ityp]), 1)                            # 0 = never set: bmfmrt.f:203 writes outside SDWP
         add = pmort[isiz, ityp] * st.tree[isiz, ityp] * st.tvol[isiz, ityp]
-        if jj >= 1
-            st.sdwp[jj, j, 1] = st.sdwp[jj, j, 1] + add
-        elseif add != 0f0
-            error("WWPB bmfmrt: IQPTYP($istd,$ityp)=0 with killed volume — bmfmrt.f:203 writes SDWP out of bounds")
-        end
+        st.sdwp[jj, j, 1] = st.sdwp[jj, j, 1] + add
         (ityp == 1 && c.fm_cslp > 25.0f0) && (st.scorch[isiz] = 1.0f0 - pmort[isiz, ityp])
     end
     return st

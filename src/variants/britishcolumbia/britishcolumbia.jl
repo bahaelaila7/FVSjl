@@ -25,6 +25,6 @@ nspecies(::BritishColumbia) = 15
 variant_maxtre(::BritishColumbia) = 4000   # canada/bc PRGPRM.F77 PARAMETER (MAXTRE=4000)
 htg_period(::BritishColumbia) = 10f0
 
-const BC_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "britishcolumbia"))
+const BC_DATADIR = DataDir("britishcolumbia")
 
 coefficients(::BritishColumbia) = cached_coefficients(() -> load_species_coefficients(BC_DATADIR), "BC")

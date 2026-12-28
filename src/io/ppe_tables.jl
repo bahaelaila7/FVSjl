@@ -201,11 +201,11 @@ end
 
 "PPACTS (oplist.f): the accomplished activities of a stand on the labels and weights file, record type 2."
 function ppe_ppacts(P::PpeRun, i::Int, io::IO)
-    t = P.st[i]; o = _mrep(t.s).op; met = _metric_variant(t.s.variant); n = o.imgl - 1
+    t = P.st[i]; o = _mrep(t.s).op; n = o.imgl - 1
     for ii in 1:n
         i = Int(o.iopsrt[ii]); code = Int(o.iact[i, 1])
         (o.iact[i, 4] > 0 && (haskey(_OPLIST_KEY, code) || code == 33)) || continue
-        (ext, kw) = _oplist_key(met, code); j1 = Int(o.iact[i, 2]); j2 = Int(o.iact[i, 3])
+        (ext, kw) = _oplist_key(t.s.variant, code); j1 = Int(o.iact[i, 2]); j2 = Int(o.iact[i, 3])
         if code == 33
             k = trunc(Int, o.parms[j1+1]); k > 500 && (k -= 500)
             ext = "CMPU"; kw = rpad(get(get(_mrep(t.s).e, :ctstv5, Dict{Int,String}()), k, ""), 8); j2 = j1

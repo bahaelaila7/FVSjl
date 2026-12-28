@@ -44,7 +44,7 @@ nspecies(::Olympic) = 39
 htg_period(::Olympic) = 5f0     # /CONTRL/ YR = 5 (op FINT=5) — ORGANON's native 5-yr step
 organon_version(::Olympic) = 2  # MEASURED: sitset.f IMODTY=2 default ⇒ VERSION=2 (NWO)
 
-const OP_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "olympic"))
+const OP_DATADIR = DataDir("olympic")
 
 # op species table (op/blkdat.f JSP/FIAJSP/PLNJSP, 39 species) + op/bratio.f bark. Chunk 1 carries
 # the code columns + bark; the full merch/htdbh/crown/site coefficient columns are follow-ons (the

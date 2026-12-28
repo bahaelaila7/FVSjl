@@ -286,6 +286,9 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         t.ndead += 1
         push!(dead_seq, sq)
     end
+    for (k, (rec,)) in enumerate(dead)                          # intree.f:544-564 LBIRTH(IREC2), filled from MAXTRE down
+        k < length(t.slot_lbirth) - t.n && (t.slot_lbirth[end + 1 - k] = rec.birth_age > 0f0)
+    end
     # intree.f:544-546: the first dead record read goes to IREC2 = MAXTRE (IREC2 restarts at MAXTP1 for every read,
     # intree.f:88), so IDTREE(MAXTRE) = its id — kept until another load files a dead record there.
     t.ndead > 0 && (s.control.idtree_maxtre = Int32(t.tree_id[t.n + 1]))
@@ -322,8 +325,7 @@ above ITRN (TreeList.slot_lbirth, the reported TreeAge of the records that later
 never set it). Slot ITRN+1 instead takes Control.intree_tail when a record was read after the last live one.
 MEASURED FVSkt_up, 10 FIA stands in one keyfile: the bare stand 22404917010497 after 196396140020004 reports ActPt 2
 (the previous stand's IPVEC(1)) and its ES records the ages of the slots the previous stand left LBIRTH on; FVSjl wrote
-0/0 (single-stand runs: 0/0 on both). Not modelled: FVS's input-dead records sit at IREC2..MAXTRE with their own LBIRTH,
-which matters only to a following stand reaching those slots.
+0/0 (single-stand runs: 0/0 on both). The input-dead records leave theirs at MAXTRE, MAXTRE−1, …
 """
 function carry_intree_commons!(s::StandState, prev::StandState)
     c = s.control; pc = prev.control

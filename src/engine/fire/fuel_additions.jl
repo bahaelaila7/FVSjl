@@ -101,6 +101,18 @@ _fm_tfall_iestyle(v) = v isa InlandEmpire || v isa EasternMontana || v isa Koote
     return t3
 end
 
+"TFALL(sp,sz), sz 0 (foliage) to 5: the variant's own, or what a caller of the API has set (fvsFFEAttrs)."
+function fm_tfall(s::StandState, sp::Int, sz::Int)::Float32
+    a = s.control.ev_x.api_tfall
+    a === nothing || return a[sp, sz+1]
+    coef = s.coef; tft = _fm_tfall_table(s.variant)
+    tft === nothing || return tft[sp, sz+1]
+    _fm_tfall_iestyle(s.variant) && return _fm_tfall_ie(coef, sp, sz)
+    s.variant isa SouthCentralOregon && return _fm_tfall_so(coef, sp, sz, Int(s.plot.user_forest_code))
+    craw = Int(coef_col(coef, :tfall_cls)[sp])
+    return _fm_tfall(_ls_ffe(s.variant) ? craw : clamp(craw, 1, 6), sz, sp, s.variant)
+end
+
 """
     _fmscro_oldcrw_floor!(t, i, lo = 1)
 
@@ -125,7 +137,6 @@ to the down-wood pool as it falls. `xv` is the `crown_biomass` tuple (foliage, w
 """
 function fmscro!(s::StandState, sp::Integer, dbh::Float32, xv, density::Float32, dkcl::Integer; icall::Int = 1)
     fs = s.fire; coef = s.coef
-    craw = Int(coef_col(coef, :tfall_cls)[sp]); cls = clamp(craw, 1, 6)
     dcx = get(fs.params.snag_decayx_ovr, Int32(sp), coef_col(coef, :snag_decayx)[sp])  # SNAGDCAY override
     # so/fmvinit.f:228 leaves DECAYX = −1 until the first FMCBA (so/fmcba.f:931-982), which runs after the first cycle's CUTS:
     # there TSOFT, ILIFE and ANNUAL are negative and FMSCRO books nothing — the crowns of a first-cycle cut's standing loss
@@ -139,10 +150,7 @@ function fmscro!(s::StandState, sp::Integer, dbh::Float32, xv, density::Float32,
         # ILIFE = ceil(RLIFE), floor 1 (fmscro.f:126-131: INT(RLIFE) then +1 if truncated or ≤0) — NOT round.
         # TFALL(SP,SIZE) (fmscro.f:124): EC/WC/PN/OP read their own fmvinit table; the western variants' CSV tfall_cls
         # holds TFALL(I,3) (10/15/20), which the SN class lookup clamps to row 6 (open for IE/EM/CR/BM/… too).
-        tft = _fm_tfall_table(s.variant)
-        tf = tft !== nothing ? tft[sp, sz + 1] : _fm_tfall_iestyle(s.variant) ? _fm_tfall_ie(coef, sp, sz) :
-             s.variant isa SouthCentralOregon ? _fm_tfall_so(coef, Int(sp), sz, Int(s.plot.user_forest_code)) :
-             _fm_tfall(_ls_ffe(s.variant) ? craw : cls, sz, sp, s.variant)
+        tf = fm_tfall(s, Int(sp), sz)
         ilife = clamp(ceil(Int, min(tsoft, tf)), 1, 60)
         annual = amt / ilife
         # fmscro.f:160-170: mortality reconciliation (ICALL=4, FMKILL after the annual loop) books straight into CWD2B;
@@ -302,10 +310,12 @@ function snapshot_ffe_oldcrown!(s::StandState)
     return s
 end
 
-function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false)
+function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false, burnt::Bool = false)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
+    fl = fs.flive
     fmcba!(s; vtrip = vtrip)
+    (burnt && s.control.ev_x.api !== nothing) && (fs.flive = fl)              # FMCBA runs once, before the fire: what a caller sees until the next FMMAIN
     # FVS FMMAIN year-loop ORDER: FMSNAG (snag fall → bole into down wood) → FMCWD (decay) → FMCADD
     # (cwd2b crown fall + litterfall + woody breakage + crown-lift). The snag falldown MUST precede the
     # decay so the freshly-fallen bole is decayed in the same year it falls (else it over-accumulates by

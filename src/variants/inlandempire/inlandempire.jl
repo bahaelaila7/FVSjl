@@ -27,6 +27,6 @@ variant_code(::InlandEmpire) = "IE"
 nspecies(::InlandEmpire) = 23
 htg_period(::InlandEmpire) = 10f0
 
-const IE_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "inlandempire"))
+const IE_DATADIR = DataDir("inlandempire")
 
 coefficients(::InlandEmpire) = cached_coefficients(() -> load_species_coefficients(IE_DATADIR), "IE")

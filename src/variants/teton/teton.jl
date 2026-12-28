@@ -39,6 +39,6 @@ variant_code(::Teton) = "TT"
 nspecies(::Teton) = 18
 htg_period(::Teton) = 10f0     # /CONTRL/ YR = 10 (tt IFINT=10), like CR/KT/EM/NE/CS/LS
 
-const TT_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "teton"))
+const TT_DATADIR = DataDir("teton")
 
 coefficients(::Teton) = cached_coefficients(() -> load_species_coefficients(TT_DATADIR), "TT")

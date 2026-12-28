@@ -1110,6 +1110,8 @@ function apply_defect_changes!(s::StandState)
     sort!(due; by = e -> (act_year(s, e.year), e.year <= 0), alg = MergeSort)
     for e in due
         e.icflag == Int32(215) && c.fia_nvb && continue
+        # LCVOLS and LBVOLS come with the cards (initre.f:1458-1812, 4000-4010); without them VOLS leaves CFDEFT and BFDEFT alone
+        c.ev_x.api === nothing || (e.icflag == Int32(215) ? c.do_cuft_vol : c.do_bdft_vol) || continue
         v = e.params
         _set_defect!(c, e.icflag == Int32(215) ? c.sp_cf_defect : c.sp_bf_defect, unsafe_trunc(Int, v[1]),
                      (v[2], v[3], v[4], v[5], v[6]))

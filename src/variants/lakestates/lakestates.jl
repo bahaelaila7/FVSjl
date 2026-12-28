@@ -36,7 +36,7 @@ htg_period(::LakeStates) = 10f0   # /CONTRL/ YR = 10 (ls/blkdat.f:71), like NE/C
 mort_ri_scale(::LakeStates) = 0.5f0                      # background-rate halving (ls/morts.f:504), as NE/CS
 mort_dbh_threshold(s, ::LakeStates) = s.control.dbh_sdi  # ls/morts.f:203 IF(D.LT.DBHSDI), as CS
 
-const LS_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "lakestates"))
+const LS_DATADIR = DataDir("lakestates")
 
 "Cached Lake States coefficient load (first call reads `data/lakestates/*.csv`)."
 coefficients(::LakeStates) = cached_coefficients(() -> load_species_coefficients(LS_DATADIR), "LS")

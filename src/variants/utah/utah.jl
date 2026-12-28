@@ -43,6 +43,6 @@ variant_code(::Utah) = "UT"
 nspecies(::Utah) = 24
 htg_period(::Utah) = 10f0     # /CONTRL/ YR = 10 (ut FINT=10), like CR/KT/EM
 
-const UT_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "utah"))
+const UT_DATADIR = DataDir("utah")
 
 coefficients(::Utah) = cached_coefficients(() -> load_species_coefficients(UT_DATADIR), "UT")

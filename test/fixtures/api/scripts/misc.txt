@@ -1,0 +1,19 @@
+cmd --keywordfile={v}_a.key
+dims
+speciescodes
+units
+faults
+stop 7 -1
+faults
+addact 1990 200 1 2
+run
+stop 2 2000
+dims
+faults
+cvariants
+cut 0.5
+stand
+summary
+finish
+summary
+closefile {v}_a.out

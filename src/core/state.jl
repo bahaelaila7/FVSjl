@@ -181,6 +181,17 @@ Base.@kwdef mutable struct FiaVbc
     left_saw::Vector{Float32} = Float32[]        # SCFV an earlier FIAVBC stand left in this stand's records, during VOLS (west_bf_ok)
 end
 
+"""
+    ApiMult
+
+The /MULTCM/ arrays a caller of the API has set (fvsSpeciesAttr, src/api): (kind, `:value`/`:d1`/`:d2`) => (the first cycle, from 0,
+whose own MULTS or MORTMULT cards come after the set, one value per species).
+"""
+struct ApiMult
+    val::Dict{Tuple{Symbol,Symbol},Tuple{Int32,Vector{Float32}}}
+end
+ApiMult() = ApiMult(Dict{Tuple{Symbol,Symbol},Tuple{Int32,Vector{Float32}}}())
+
 Base.@kwdef mutable struct EvExtra
     rows::Vector{Any} = Any[]
     cur::NTuple{22,Int} = ntuple(_ -> 0, 22)
@@ -219,6 +230,12 @@ Base.@kwdef mutable struct EvExtra
     ppe_iy::Union{Nothing,Vector{Int32}} = nothing   # IY as INSTND made it from the master schedule (build_cycle_schedule! takes it over)
     ppe_dens::Union{Nothing,Tuple{Float32,Float32}} = nothing    # PDBAN, PDCCFN: what the neighbouring stands add to BA and CCF (hvnedn.f); nothing = LNEDNS false
     timeint_all::Bool = false                    # a TIMEINT card set every cycle's length (IY(2:) no longer -1; instnd.f IUSR)
+    api::Any = nothing                           # ApiCommon (src/api): a caller of the library interface drives this stand
+    case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)
+    api_dense::Any = nothing                      # the last DENSE's TPROB … AVH, when the API has changed the trees since (api_keep_dense!)
+    api_wk6::Vector{Float32} = Float32[]          # WK6 as the caller set it before CUTS: the shares THINPRSC takes with PRMS(2) = -1
+    api_mult::Union{Nothing,ApiMult} = nothing   # XDMULT … XRHMLT as the caller set them
+    api_tfall::Union{Nothing,Matrix{Float32}} = nothing   # TFALL(1:MAXSP,0:5) as the caller set it
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10
 end
 
@@ -238,8 +255,9 @@ mutable struct CutsTrial
     this::Float32                # THIS: what the current pass has cut (cuts.f:1146)
     chpr::Float32                # OPCHPR: the efficiency written back into the activity (NaN = none)
     opdone::Bool                 # the pass reached cuts.f:1014 OPDONE (REMOVE > 0), whatever it cut then
+    wk2_share::Bool              # KUTNOW = -1 (cuts.f:649): from here to the end of CUTS every method cuts WK4*WK2
 end
-CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32, false)
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32, false, false)
 
 "The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
 mutable struct CfimState

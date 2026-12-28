@@ -18,6 +18,7 @@ Start with the [project README](../README.md) for what FVSjl is and how to insta
 | [KEYWORDS.md](KEYWORDS.md) | every keyword, its fields and an example, in keyword-file and YAML form |
 | [FORMATS.md](FORMATS.md) | the input and output file formats |
 | [COMMAND_LINE.md](COMMAND_LINE.md) | the command line of FVS, its stop points and restart, and the session functions in Julia |
+| [LIBRARY.md](LIBRARY.md) | FVS's API from Julia, and the shared libraries that stand in for `FVS<v>.so` |
 | [TOOLS.md](TOOLS.md) | the command-line tools and scripts |
 
 ## How it works and how it is checked

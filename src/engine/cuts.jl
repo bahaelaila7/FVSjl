@@ -762,7 +762,7 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     @inbounds for i in 1:n
         _cut_eligible(s, i, ispcut, dlo, dhi, hlo, hhi, grps) || continue
         d = t.dbh[i]
-        prem = wk4[i] * cuteff
+        prem = wk4[i] * _cut_share(s, i, 0, cuteff)
         prem > wk4[i] && (prem = wk4[i])
         prem <= 0f0 && continue
         cut_v = lbarea ? prem * d * d * _BA_PER_TREE : prem
@@ -781,8 +781,8 @@ end
 # THINPRSC (cuts.f label 300 → 550, ICFLAG 7): removes the records PRE-MARKED with a cut code in the tree data, at cutting
 # efficiency CUTEFF = PRMS(1) (initre.f:1194-1196 fills a blank with EFF; an explicit 0 removes nothing). Selection
 # (cuts.f:1108-1121, WK2 at label 750): NPS = 1 (no 3rd field) ⇒ KUTKOD ≥ 2; NPS = 2 ⇒ KUTKOD = KUTNOW = IFIX(PRMS(2))
-# (initre.f:1201-1207; `params[3]` carries NPS). KUTNOW = −1 reads a WK6 the fvsCutNow API preloads with per-record
-# proportions (cuts.f:196-198) — not reachable from a keyword file, where WK6 holds the last pass's leftovers; nothing is
+# (initre.f:1201-1207; `params[3]` carries NPS). KUTNOW = −1 (rFVS's fvsCutNow) takes from each record the share the caller put
+# in WK6 (cuts.f:196-198, 1115-1116, 1201), whatever CUTEFF; from a keyword file WK6 holds the last pass's leftovers: nothing is
 # selected here. All species, all DBH, LNOCUT false, no SPLEAVE (LINCL is only tested at label 800). LSPECL ⇒ record order.
 # DO 1100 (cuts.f:1191-1399): PREM = WK4·CUTEFF capped at WK4, booked through _do1100_commit! (yarding loss, WK4) like every
 # other method; DO 1700 (_cuts_do1700!) then removes PROB − WK4 with the .0005 / 1E-5 rules and books TCUT/WK3/ESTUMP.
@@ -792,12 +792,15 @@ function _thinprsc!(s::StandState, act::ScheduledActivity)
     cuteff = act.params[1]
     nps = act.params[3] >= 2f0 ? 2 : 1
     kutnow = trunc(Int32, act.params[2])
-    (nps == 2 && kutnow == Int32(-1)) && return nothing
+    wk6 = s.control.ev_x.api_wk6; share = nps == 2 && kutnow == Int32(-1)
+    nps == 2 && (s.control.cuts.wk2_share = share)                       # KUTNOW, kept for the methods that follow (_cut_share)
+    (share && isempty(wk6)) && return nothing
     s.control.cuts.opdone = true
     wk4 = Float32[t.tpa[i] for i in 1:n]
     @inbounds for it in 1:n
-        (nps == 1 ? t.cut_code[it] >= Int32(2) : t.cut_code[it] == kutnow) || continue
-        prem = wk4[it] * cuteff
+        w = share && it <= length(wk6) ? wk6[it] : 0f0
+        (share ? w > 0f0 : nps == 1 ? t.cut_code[it] >= Int32(2) : t.cut_code[it] == kutnow) || continue
+        prem = wk4[it] * (share ? w : _cut_share(s, it, 0, cuteff))
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         _do1100_commit!(s, wk4, it, prem)
@@ -925,7 +928,7 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     @inbounds for it in order                        # cuts.f DO 1100: the trial thinning on WK4
         elig[it] || continue
         d = t.dbh[it]
-        prem = wk4[it] * cuteff
+        prem = wk4[it] * _cut_share(s, it, lbelow ? 1 : 2, cuteff)
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         cut_v = lbarea ? prem * d * d * _BA_PER_TREE : prem
@@ -1026,6 +1029,7 @@ function _cuts_trial_begin!(k::CutsTrial, t::TreeList)
     resize!(k.ind2, n); @inbounds for i in 1:n; k.ind2[i] = Int32(i); end
     k.tcut = k.cfcut = k.cmcut = k.sccut = k.bfcut = k.bacut = 0f0
     k.lpdbh = true                                      # cuts.f:317
+    k.wk2_share = false                                 # cuts.f:314 KUTNOW=0
     return nothing
 end
 
@@ -1055,6 +1059,15 @@ function _cuts_trivial_remainder!(k::CutsTrial, t::TreeList, wk4::Vector{Float32
     return nothing
 end
 
+"""
+    _cut_share(s, it, icut, cuteff) -> Float32
+
+The part of WK4 that a method takes from record `it` (cuts.f:1201-1205): CUTEFF, but WK2(IT) once a THINPRSC of this CUTS call had the cut code -1
+(fvsCutNow; KUTNOW is not reset). WK2 is 1 for the methods in record order (`icut` 0) and the sorting priority for the others (1 from below, 2 from above).
+"""
+@inline _cut_share(s::StandState, it::Integer, icut::Integer, cuteff::Float32)::Float32 =
+    !s.control.cuts.wk2_share ? cuteff : icut == 0 ? 1f0 : _cut_key(s, it, icut == 1)
+
 # THINMIST (cuts.f label 450, ICFLAG 13; parsed by initre.f option 122 → `_thin_params`). IDMCUT = IFIX(PRMS(1)),
 # DBHLO/DBHHI = PRMS(2)/PRMS(3) (DBHHI < DBHLO ⇒ 9999, cuts.f:935-938), CUTEFF = PRMS(4), REMOVE = 99999, LSPECL.
 # DO 850 (cuts.f:1048-1057): IDMR = MISGET(I) and LNOCUT = D < DBHLO .OR. D ≥ DBHHI .OR. (IDMR ≠ IDMCUT .AND.
@@ -1077,7 +1090,7 @@ function _thin_mist!(s::StandState, act::ScheduledActivity)
         idmr = t.dmr[i]
         d = t.dbh[i]
         (d < dbhlo || d >= dbhhi || (idmr != idmcut && idmcut != 0) || idmr == 0) && continue
-        prem = wk4[i] * cuteff
+        prem = wk4[i] * _cut_share(s, i, 0, cuteff)
         prem > wk4[i] && (prem = wk4[i])
         prem <= 0f0 && continue
         _do1100_commit!(s, wk4, i, prem)
@@ -1208,7 +1221,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
             xleft > 0.0005f0 || break                                 # cuts.f:1181-1183
             (jp > 0 && t.plot_id[it] != jp) && continue
             _cut_eligible(s, it, ispcut, dbhlo, dbhhi, 0f0, 999f0, grps) || continue
-            prem = wk4[it] * cuteff
+            prem = wk4[it] * _cut_share(s, it, icut, cuteff)
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             d = t.dbh[it]
@@ -1362,7 +1375,7 @@ function _thin_rden!(s::StandState, act::ScheduledActivity)
     @inbounds for it in ord
         remove - totcut > 0f0 || break
         _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-        prem = wk4[it] * cuteff
+        prem = wk4[it] * _cut_share(s, it, icut, cuteff)
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         d = t.dbh[it]
@@ -1565,7 +1578,7 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
             xleft > 0.0005f0 || break                   # cuts.f:1181-1189 (XLEFT only changes on a cut record)
             (jp > 0 && t.plot_id[it] != jp) && continue  # LINCL point test (cuts.f:1028)
             _cut_eligible(s, it, ispcut, dbhlo, dbhhi, 0f0, 999f0, grps) || continue   # LNOCUT (cuts.f:1083-1096)
-            prem = wk4[it] * cuteff                     # cuts.f:1197-1201
+            prem = wk4[it] * _cut_share(s, it, icut, cuteff)                     # cuts.f:1197-1201
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             cut = prem * silvah_treerd(s, t.species[it], t.dbh[it])   # cuts.f:1245-1247
@@ -1869,7 +1882,7 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         remove - totcut > 0f0 || break
         d = t.dbh[it]; d <= 0f0 && continue
         _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-        prem = wk4[it] * cef
+        prem = wk4[it] * _cut_share(s, it, icut, cef)
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         cut_v = prem * cw[it] * cw[it]
@@ -2084,7 +2097,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
         @inbounds for it in order
             remove - totcut > 0f0 || break
             elig(it, jp) || continue
-            prem = wk4[it] * cuteff
+            prem = wk4[it] * _cut_share(s, it, icut, cuteff)
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             # CUT in FVS's evaluation order (cuts.f:1204-1208 / :1225-1228): CUT=PREM; BA ⇒ PREM*D*D*0.005454154;
@@ -2239,7 +2252,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
             xleft > 0.0005f0 || break                    # cuts.f:1176-1180 (ITHNPA 5 gate)
             (jp == 0 || t.plot_id[it] == jp) || continue
             _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-            prem = wk4[it] * cuteff
+            prem = wk4[it] * _cut_share(s, it, icut, cuteff)
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             d = t.dbh[it]

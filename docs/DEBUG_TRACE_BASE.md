@@ -79,7 +79,8 @@ The programs FVS<v>_up trap undefined REAL values; one built without that goes o
 
 The programs FVS<v>_up stop with SIGSEGV at an ALSOTRY card (evtact.f:116), so the text of a stand with several activity groups was compared with
 FVSppe, the landscape program of 2014, which has that fault repaired. It writes one line more, "IN EVMON: PPEATV=", and so does FVSjl in a landscape run.
-The two runs differ in IEVACT(IALNK,4:5), places in an activity store of 2000 there and 4000 today, and in stands whose event has alternatives that split the stand:
-live writes EVMON's lines for each branch as it tries it, FVSjl once for the branch it keeps (60 of 1972 lines). LREG(1) of an event whose condition is undefined (IRC=1) is a leftover value; live's
-is the last one of any stand, FVSjl's the last one of the same stand (3 lines in each run).
+The two runs differ in three things. IEVACT(IALNK,4:5) are places in an activity store of 2000 there and 4000 today. Where the alternatives of an
+event split a stand, live writes EVMON's lines for each branch as it tries it, FVSjl once for the branch it keeps (60 of 1972 lines). LREG(1) of an
+event whose condition is undefined (IRC=1) is a leftover value: live's is the last one of any stand, FVSjl's of the same stand (3 lines in each run).
+
 In a run of single stands OPSAME adds the labels of a group it drops to the group it keeps; FVSjl does that for the text only.
