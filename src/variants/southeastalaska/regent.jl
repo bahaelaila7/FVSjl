@@ -254,6 +254,7 @@ function ak_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, pccf_pre
                     sumpx::Vector{Float32} = zeros(Float32, 23), sumpi::Vector{Float32} = zeros(Float32, 23))
     p, t = s.plot, s.trees
     nstart >= t.n && return s
+    esgent_head!(s, nstart + 1)
     lskiph = fint <= 5f0
     fnt = lskiph ? fint : fint - 5f0
     scale1 = fnt / AK_RG_REGYR
@@ -313,6 +314,7 @@ function ak_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, pccf_pre
         end
     end
     tr && rpt(s, _RG_9995, dbg_icyc(s))
+    esgent_records!(s, nstart + 1)
     return s
 end
 

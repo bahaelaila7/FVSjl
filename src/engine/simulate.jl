@@ -1226,7 +1226,8 @@ SN/NE/CS/LS and OC/OP ESGENT runs inside establish! (its phase 2); AK's inside a
 """
 function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Float32)
     s.wpbr === nothing || wpbr_brestb_new!(s, nstart)   # BRESTB (estb estab.f:1265/1355/1445, strp :661) seeds the new hosts before ESGENT
-    _phase2_esgent(s.variant) || esgent_head!(s, nstart + 1)
+    ak = s.variant isa SoutheastAlaska                    # its trace of ESGENT is in ak_esgent!
+    ak || _phase2_esgent(s.variant) || esgent_head!(s, nstart + 1)
     # CR-only: esgent.f grows the just-established regen IN their creation cycle via REGENT (eastern leaves them
     # ungrown per GRADD order — bit-exact). Fixes the ESTAB 1-cycle-offset (TopHt lag) on cr_estab.
     s.variant isa CentralRockies && cr_esgent!(s, nstart; fint = fint, atavh = c.at_avh, atrelden = c.at_relden,
@@ -1267,7 +1268,7 @@ function estab_esgent_chain!(s::StandState, nstart::Int, c::NamedTuple; fint::Fl
     s.variant isa InlandEmpire && ie_esgent!(s, nstart; fint = fint,
         atavh = c.at_avh, atba = c.at_ba, atrelden = c.at_relden,
         relden_pre = c.ie_relden, ba_pre = c.ie_ba, pccf_pre = c.pccf)   # IE western: grow birth-cycle regen (ie/esgent.f, #186; NIVAR). #194-class: start-of-cycle TEMAHT/TEMBA/TEMCCF for DADJ
-    esgent_records!(s, nstart + 1)
+    ak || esgent_records!(s, nstart + 1)
     (_strp_abirth(s.variant) || s.variant isa _EAST) && esgent_add_gentim!(s, nstart, fint)   # strp/estab.f:707 (after ESGENT) ABIRTH += GENTIM
     return nothing
 end
