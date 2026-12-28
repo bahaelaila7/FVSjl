@@ -636,7 +636,7 @@ _rg_9995(v) = !(v isa InlandEmpire || v isa EasternMontana || v isa Kootenai || 
 function rg_lstart_end!(s)
     (_rg_9995(s.variant) && dbg(s, "REGENT")) || return
     rpt(s, _RG_9995, dbg_icyc(s))
-    s.variant isa OregonCoast && (oc_rg_start!(s); oc_rg_list!(s, s.calib.op_iorg, true))
+    (s.variant isa OregonCoast || s.variant isa Olympic) && (oc_rg_start!(s); oc_rg_list!(s, s.calib.op_iorg, true))
 end
 
 # RELDM1 and PCT as REGENT's calibration prints them: what the backdating DENSE of CRATET left, live and dead (dense.f:239-262).
@@ -906,5 +906,111 @@ function oc_rg_list!(s, iorg, lstart::Bool = false)
         haskey(r, i) && ((_, h, _, _, hg, dg, d) = r[i])
         lstart && (dg = something(_cycle1_do220_dg(s, i), dg))
         rptl(s, " LEAVING REGENT I,ISP,DBH,DG,HT,HTG,IORG= ", i, Int(t.species[i]), d, dg, h, hg, i <= length(iorg) ? Int(iorg[i]) : 0)
+    end
+end
+
+# wc/regent.f (WC, PN) and op/regent.f with vwc/smhgdg.f
+"The ZZRAN the next slot will draw; the stream is left where it was."
+function _rg_peek_zz(s)
+    s.control.dg_sd >= 1f0 || return 0f0
+    r = deepcopy(s.rng)
+    while true; z = bachlo(r, 0f0, 1f0); -2f0 <= z <= 0.5f0 && return z; end
+end
+"The SMHGDG calls of one slot and the line after each; returns their sums (HTGR, DGR). `scale3` < 0: not the calibration."
+function wc_rg_smhgdg!(s, i, k, sp, h, d, cr, ptbal, ptba, avh, avht, fint, pct, scale3)
+    v = s.variant; si = s.plot.sp_site_index[sp]; op = v isa Olympic && scale3 < 0f0; hg = dg = 0f0
+    for l in 1:(op ? 1 : 2)
+        smhgdg_trace!(s, i, sp, h + hg, d + dg, 1, avh, fint; cr = cr, ptbal = ptbal, ptba = ptba, pct = pct)
+        a, b = _rg_smhgdg(v, sp, h + hg, d + dg, cr, ptbal, ptba, si, avht); l == 1 ? ((hg, dg) = (a, b)) : (hg += a; dg += b)
+        if op; rptl(s, " AFTER SMHGDG K,ISPC,D,H,HTGR,DGR,", "HK,DK = ", k, sp, d, h, hg, dg, h + hg, d + dg)
+        elseif l == 1
+            rptl(s, "1ST-K = ", k, ",    ISPC = ", sp, ",    HK = ", h + hg, ",    DK = ", d + dg, ",    HTGR = ", hg, ",    DGR = ", dg, ",    FINT = ", fint)
+        elseif scale3 < 0f0
+            rptl(s, " 2ND-K = ", k, ",    ISPC = ", sp, ",    HK = ", h + hg, ",    DK = ", d + dg, ",    HTGR = ", hg, ",    DGR = ", dg)
+        else
+            rptl(s, "2ND-K = ", k, ",    ISPC = ", sp, ",    HK = ", h + hg, ",    DK = ", d + dg, ",    HTGR = ", hg, ",    DGR = ", dg, ",    SCALE3 = ", scale3)
+        end
+    end
+    return hg, dg
+end
+"All lines of one slot; `lh` and `dg0` are HTG(K) and DG(K) before it, `avht` the mean top height SMHGDG works with, `htk` HT(K)."
+function wc_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, ptbal, ptba, avh, avht, fint, fnt, con, wk4, xrhgro, xrdgro, lh, dg0, zz, htk; org::Bool = false, pct = s.trees.crown_ratio[i])
+    v = s.variant; op = v isa Olympic; yr = _rg_regyr(v); scale = fnt / yr; scale2 = yr / fnt; sd = s.coef.species; rw = sp == 17
+    xmn = WC_RG_XMIN[sp]; dgr = htg = 0f0
+    if !lskiph
+        hg, dgr = wc_rg_smhgdg!(s, i, k, sp, h, d, Float32(s.trees.crown_pct[i]) * 0.01f0, ptbal, ptba, avh, avht, fint, pct, -1f0)
+        op ? rptl(s, " ZZRAN,XRHGRO,SCALE,FNT,CON,WK4(I)= ", zz, xrhgro, scale, fnt, con, wk4) :
+             rptl(s, " ZZRAN = ", zz, ",    XRHGRO = ", xrhgro, ",    SCALE = ", scale, ",    FNT = ", fnt, ",    CON = ", con, ",    WK4(I)= ", wk4)
+        htgr = max((hg + zz * 0.1f0) * xrhgro * scale * con * wk4, 0.1f0)
+        xwt = d <= xmn || lestb ? 0f0 : (d - xmn) / (WC_RG_XMAX[sp] - xmn); org && (xwt = 1f0)
+        htg = lh
+        if rw
+            lestb || (htgr = (htgr + lh) / 2f0)
+            htg = htgr * (1f0 - xwt) + xwt * lh
+            rptl(s, "IN REGENT - RW DEBUG: ", " LESTB=", lestb, " D=", d, " XWT=", xwt, " HTGR=", htgr, " LTHG=", lh, " HTG FINAL=", htg)
+        end
+        htg = max(htgr * (1f0 - xwt) + xwt * htg, 0.1f0)
+        rptl(s, " XWT = ", xwt, ",    HTGR = ", htgr, ",    HTG(K) = ", htg, ",    I = ", i, ",    K = ", k)
+        cap = s.control.sp_size_cap[sp, 4]; h + htg > cap && (htg = max(cap - h, 0.1f0))
+    end
+    (d >= WC_RG_DGMIN[sp] || org) && return
+    hk = h + htg; dbh = d; dg = 0f0
+    rptl(s, " K = ", k, ",    HK = ", hk, ",    H = ", h, ",    HTG(K)= ", htg)
+    if hk < 4.5f0; dbh = d + 0.001f0 * hk
+    else
+        dk = dkk = 0f0
+        if rw
+            lhd = s.control.ht_drag_sp[sp]; ib = Int(s.calib.ht_dbh_iabflg[sp])
+            _, _, dk, dkk = wyk_dk_dkk(s, sp, d, h, hk)
+            rptl(s, "WKY EQN DUBBING: ISPC = ", sp, ",    H = ", h, ",    HK = ", hk, ",    DK = ", dk, ",    DKK= ", dkk)
+            rptl(s, "ISPC = ", sp, ",    LHTDRG = ", lhd, ",    IABFLG= ", ib)
+            if !lhd || ib == 1
+                fi = op ? clamp(Int(s.plot.forest_idx), 1, 6) : _rg_ifor(v, Int(s.plot.forest_idx))
+                dk = _rg_htdbh_dbh(v, fi, sp, hk); dkk = h <= 4.5f0 ? d : _rg_htdbh_dbh(v, fi, sp, h)
+                rptl(s, "INVCA EQN DUBBING: IFOR = ", Int(s.plot.forest_idx), ",    ISPC = ", sp, ",    H = ", h, ",    HK = ", hk, ",    DK = ", dk, ",    DKK = ", dkk)
+                rptl(s, "ISPC = ", sp, ",    LHTDRG = ", lhd, ",    IABFLG= ", ib)
+            end
+        else; dg = dgr * scale * wk4
+        end
+        if lestb
+            dbh = rw ? max(dk, WC_RG_DIAM[sp]) + 0.001f0 * hk : max(dg, WC_RG_DIAM[sp]); rw && (dg = dbh)
+        else
+            bark = _rg_bratio(v, sd, sp, d); rptl(s, " BARK = ", bark, ",    XRDGRO = ", xrdgro)
+            neg = d < 0f0 || (rw ? dg0 : dg) < 0f0
+            if neg; dg = htg * 0.2f0 * bark * xrdgro; dbh = d + dg
+            elseif rw
+                xd = d <= xmn ? 0f0 : (d - xmn) / (7f0 - xmn); sm = max((dk - dkk) * bark * xrdgro, 0f0)
+                sm = sqrt(fpow(d * bark, 2f0) + sm * (2f0 * bark * d + sm) * scale2) - bark * d
+                rptl(s, "IN REGENT - RW/GS DEBUG", " D=", d, " XDWT=", xd, " DKK=", dkk, " DK=", dk, " BARK=", bark, " DGSM=", sm, " LTDG=", dg0)
+                dg = sm * (1f0 - xd) + dg0 * xd; rptl(s, "IN REGENT - RW/GS DEBUG", " DGSM FINAL=", dg)
+            else; dg = dg * bark * xrdgro
+            end
+            if neg || !rw
+                rptl(s, " K = ", k, ",    DBH(K) = ", dbh, ",    DG(K) = ", dg)
+                dg < 0f0 && (dg = 0.1f0); dg = min(dg, WC_RG_DGMAX[sp] * scale)
+                dg = sqrt(fpow(d * bark, 2f0) + dg * (2f0 * bark * d + dg) * scale2) - bark * d
+            end
+        end
+        dbh + dg < WC_RG_DIAM[sp] && (dg = WC_RG_DIAM[sp] - dbh)
+    end
+    rptl(s, " SCALE2 = ", scale2, ",    SCALE = ", scale, ",    YR = ", yr, ",    FNT = ", fnt, ",    FINT = ", fint)
+    rpt(s, "(' IN REGENT, K=',I4,',  ISPC=',I3,'  CUR HT=',F7.2,',  HT INC=',F7.4,',  NEW HT=',F7.2,',  CUR DBH=',F10.5,',  DBH INC=',F7.4)", k, sp, htk, htg, htk + htg, dbh, dg)
+    return
+end
+"The lines of a calibration record: EDH, and FORMAT 9991, which prints ATCCF (0 before the first cycle) as RELDEN and ends with SCALE3 and FINTH."
+wc_rg_edh!(s, edh) = rpt(s, "(' IN REGENT-EDH = ',2F10.4)", edh)
+wc_rg_cal!(s, i, sp, h, edh, term, scale3, finth) =
+    rpt(s, "('NPLT=',A26,',  I=',I5,',  ISPC=',I3,',  H=',F6.1,',  DBH=',F5.1,',  ICR',I5,',  PCT=',F6.1,',  RELDEN=',F6.1 / 13X,'RHCON=',F10.3,',  EDH=',F10.3,', TERM=',F10.3,' SCALE3= ',F6.1,' FINTH= ',F6.1)",
+        _nplt(s), i, sp, h, s.trees.dbh[i], Int(s.trees.crown_pct[i]), _rg_past(s)[2][i], 0f0, _rhcon(s, sp), edh, term, scale3, finth)
+"op/regent.f: the lines of REGENT's pass over the records, printed before it."
+function op_rg_growth!(s, fint, cw, org_ran::Bool)
+    t = s.trees; p = s.plot; c = s.calib; dens = s.density; yr = current_cycle_year(s)
+    avht = (5f0 / fint) * p.avg_height + ((fint - 5f0) / fint) * p.at_avg_ht
+    for i in species_major_order(s)
+        sp = Int(t.species[i]); d = t.dbh[i]
+        d >= WC_RG_XMAX[sp] && continue
+        wc_rg_tree!(s, i, i, sp, d, t.height[i], false, false, dens.point_bal[i], dens.point_ba[Int(t.plot_id[i])], p.avg_height, avht, fint, fint, _rhcon(s, sp) * fexp(c.htg_cor_small[sp]),
+                    cw === nothing ? 1f0 : cw[i], active_multiplier(s.control, :regh, sp, yr), active_multiplier(s.control, :regd, sp, yr), t.ht_growth[i], t.diam_growth[i], _rg_peek_zz(s), t.height[i];
+                    org = org_ran && c.op_iorg[i] == 1)
     end
 end

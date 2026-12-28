@@ -1707,7 +1707,9 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
     rt = s.variant isa _EAST && !isempty(created_pos) && dbg(s, "REGENT")     # REGENT(.TRUE.,ITRNIN)
     rt && rg_head(s, s.variant, 0f0, 0f0, Float32(per))
     ro = s.variant isa OregonCoast && !isempty(created_pos) && dbg(s, "REGENT")
-    ro && (rg_head(s, s.variant, 0f0, 0f0); oc_rg_start!(s); fnt = Float32(per > 5 ? per - 5 : per); ca_rg_scale!(s, fnt, 5f0))
+    rp = s.variant isa Olympic && !isempty(created_pos) && dbg(s, "REGENT")
+    (ro || rp) && (rg_head(s, s.variant, 0f0, 0f0); oc_rg_start!(s))
+    ro && ca_rg_scale!(s, Float32(per > 5 ? per - 5 : per), 5f0)
     newidx = sort(created_pos; by = i -> (Int(t.species[i]), i))
     # NE only: REGENT(LESTB) also GROWS each new seedling its creation cycle (esgent.f:48). SN's
     # essubh assigns the full height-at-age directly, so SN needs no growth here; NE's essubh gives
@@ -1920,6 +1922,12 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
             #   OP HK≥4.5: DG=DGR5·SCALE·WK4, DBH=DG floored to DIAM(sp).
             # then DGBND, then ESGENT (esgent.f:20-34: HTG·=WK4; WK4<1 rescales DBH/DG).
             sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
+            if rp
+                pb = ptba_op[Int(t.plot_id[i])]; fi = Float32(per); fnt = per > 5 ? fi - 5f0 : fi
+                wc_rg_tree!(s, i, i, sp, d, h, true, per <= 5, pb, pb, ov_avh_pre, (5f0 / fi) * ov_avh_pre + ((fi - 5f0) / fi) * s.plot.at_avg_ht, fi, fnt,
+                            _rhcon(s, sp) * fexp(s.calib.htg_cor_small[sp]), t.htimlt[i], active_multiplier(s.control, :regh, sp, Int(yr)), active_multiplier(s.control, :regd, sp, Int(yr)),
+                            0f0, 0f0, sp == 17 && per > 5 ? _rg_peek_zz(s) : 0f0, h; pct = 0f0)
+            end
             if op_estab && sp == 17
                 # op/regent.f redwood under LESTB (:247-262, :310-352): FINT>5 ⇒ HG5 from vwc/smhgdg.f's RW site curve (DGR5=0),
                 # HTGR=(HG5+0.1·ZZRAN)·XRHGRO·SCALE·CON·WK4, XWT=0 (the RW double blend is then HTGR); FINT≤5 ⇒ LSKIPH, HTG=0.
@@ -1938,6 +1946,7 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                     htg_e, dbhk, dgk, _ = _wc_regent_dg(s.variant, s, sp, h, d, 0f0, 0f0, wk4_e, scale_e, 1f0, true, ifor_e)
                 end
                 t.dbh[i] = dbhk; t.diam_growth[i] = dgk
+                rp && oc_rg_keep!(s, i, 0f0, h, 0f0, 0f0, htg_e, dgk, dbhk, false, true)
                 esgent_finish!(t, i, htg_e, _OP_ES_HHTMAX[sp])
                 continue
             end
@@ -1993,12 +2002,13 @@ function _estab_phase2!(s::StandState, created_pos::Vector{Int}, per::Int, yr, i
                 dgk = wc_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
             end
             t.dbh[i] = dbhk; t.diam_growth[i] = dgk
-            ro && (t.ht_growth[i] = htg_e; rw_end!(s, i); oc_rg_keep!(s, i, 0f0, h, 0f0, 0f0, htg_e, dgk, dbhk, false, true))
+            ro && (t.ht_growth[i] = htg_e; rw_end!(s, i))
+            (ro || rp) && oc_rg_keep!(s, i, 0f0, h, 0f0, 0f0, htg_e, dgk, dbhk, false, true)
             esgent_finish!(t, i, htg_e, oc_estab ? _OC_ES_HHTMAX[sp] : _OP_ES_HHTMAX[sp])
         end
     end
-    (rt || ro) && rpt(s, _RG_9995, dbg_icyc(s))
-    ro && oc_rg_list!(s, s.calib.op_iorg)
+    (rt || ro || rp) && rpt(s, _RG_9995, dbg_icyc(s))
+    (ro || rp) && oc_rg_list!(s, s.calib.op_iorg)
     return nothing
 end
 
