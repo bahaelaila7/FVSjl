@@ -57,13 +57,19 @@ mutable struct TreeList
     age_known  ::Vector{Bool}    # age known (input or a variant site-age dub; growth uses it)
     lbirth     ::Vector{Bool}    # tree age was INPUT (intree.f:190-194 LBIRTH; set only there, TRIPLE copies it) —
                                  # the FVS_TreeList/ATRTList TreeAge gate (dbstrls.f: TREAGE = LBIRTH ? ABIRTH : 0)
-    last_diam_year::Vector{Float32} # year of last observed diameter       (YRDLOS)
+    yard_loss  ::Vector{Float32} # in CUTS, the part of the record's cut lost in yarding, a proportion for FVSSTAND (YRDLOS, cuts.f:1393-1683)
 
     # --- volumes ---
     bdft_vol      ::Vector{Float32} # board-foot volume                    (BFV)
     cuft_vol      ::Vector{Float32} # total cubic-foot volume              (CFV)
     merch_cuft_vol::Vector{Float32} # merchantable cubic volume            (MCFV)
     saw_cuft_vol  ::Vector{Float32} # sawtimber cubic volume               (SCFV)
+    prev_cuft     ::Vector{Float32} # the values after the CUTS of the cycle before (grincr.f:384-390): CFV  (PTOCFV)
+    prev_merch    ::Vector{Float32} #                                      MCFV (PMRCFV)
+    prev_saw      ::Vector{Float32} #                                      SCFV (PSCFV)
+    prev_bdft     ::Vector{Float32} #                                      BFV  (PMRBFV)
+    prev_dbh      ::Vector{Float32} # DBH; at the inventory the past DBH of GROWTH 1 or 3 (intree.f:536), 0 once FVSSTAND wrote it (PDBH)
+    prev_ht       ::Vector{Float32} # HT, likewise                         (PHT)
     merch_top_bf  ::Vector{Float32} # board-foot merch top height          (HT2TD[,1])
     merch_top_cf  ::Vector{Float32} # cubic merch top height               (HT2TD[,2])
     cull          ::Vector{Float32} # cull fraction/volume                 (CULL)
@@ -200,7 +206,7 @@ function TreeList(maxtre::Int = MAXTRE)
         iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(),
         fz(), fz(), fz(), fz(), fz(), iz(), fz(), fz(), fz(),
         fz(), zeros(Bool, maxtre), zeros(Bool, maxtre), fz(),
-        fz(), fz(), fz(), fz(), fz(), fz(), fz(),
+        fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(),                                  # mort_pa
         fz(), fz(), dz(), fz(), fz(),
@@ -236,13 +242,26 @@ end
 
 @inline ntrees(t::TreeList) = t.n
 
+"A record that ESTAB or ESUCKR books has no values of the cycle before (estab.f:1238-1244, esuckr.f:340-346)."
+@inline zero_prev!(t::TreeList, i::Int) = @inbounds (t.prev_cuft[i] = t.prev_merch[i] = t.prev_saw[i] = t.prev_bdft[i] = t.prev_dbh[i] = t.prev_ht[i] = 0f0; nothing)
+
+"grincr.f:384-390, after CUTS and before COMCUP: what FVSSTAND and SPMCDBH's dead trees read as the cycle before."
+function save_prev!(t::TreeList)
+    n = t.n
+    copyto!(t.prev_cuft, 1, t.cuft_vol, 1, n); copyto!(t.prev_merch, 1, t.merch_cuft_vol, 1, n)
+    copyto!(t.prev_saw, 1, t.saw_cuft_vol, 1, n); copyto!(t.prev_bdft, 1, t.bdft_vol, 1, n)
+    copyto!(t.prev_dbh, 1, t.dbh, 1, n); copyto!(t.prev_ht, 1, t.height, 1, n)
+    return t
+end
+
 # Per-tree vector fields copied by `copy_tree!` (every Vector field of TreeList).
 const _TREE_VEC_FIELDS = (
     :species, :plot_id, :tree_id, :history, :mort_code, :cut_code, :special,
     :decay_code, :defect, :trunc, :norm_ht, :woodland_stems,
     :dbh, :height, :tpa, :diam_growth, :ht_growth, :crown_pct, :crown_ratio,
-    :crown_width, :plot_size, :birth_age, :age_known, :lbirth, :last_diam_year,
-    :bdft_vol, :cuft_vol, :merch_cuft_vol, :saw_cuft_vol, :merch_top_bf,
+    :crown_width, :plot_size, :birth_age, :age_known, :lbirth, :yard_loss,
+    :bdft_vol, :cuft_vol, :merch_cuft_vol, :saw_cuft_vol, :prev_cuft, :prev_merch, :prev_saw,
+    :prev_bdft, :prev_dbh, :prev_ht, :merch_top_bf,
     :merch_top_cf, :cull, :abvgrd_bio, :merch_bio, :cubsaw_bio, :foliage_bio,
     :abvgrd_carb, :merch_carb, :cubsaw_carb, :foliage_carb, :carbon_frac,
     :mort_pa, :old_crown_pct, :old_random, :sort_key,

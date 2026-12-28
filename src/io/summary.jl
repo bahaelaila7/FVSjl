@@ -429,6 +429,7 @@ function sum_step!(run::SumRun, c::Int; wwpb_barrier = nothing)
     # dbstrls.f binds PrdLen = IFINT: at the end of FVS cycle ICYC (year IY(ICYC+1) = jl cycle c's start) that is
     # the FINT of the cycle just grown (jl c−1) — so the terminal list reports the last cycle's length, not the
     # .sum final row's 0; the inventory list (c=0, before any growth) carries the first cycle's FINT.
+    mr_tree_lists!(s, 1, c)
     cycle_hook === nothing || cycle_hook(s, r.year, c == 0 ? per : cycle_period_at(s.control, c - 1), c)
     s.control.fvb.trldb != 0 && fiavbc_trl_capture!(s, r.year, c)   # fvs.f:339/423 DBS_FIAVBC_TRLS after PRTRLS(1)
     # Test-only observer (tiered suite bit-identity snapshots, test/harness/tiered/snapshot.jl): a callback in the

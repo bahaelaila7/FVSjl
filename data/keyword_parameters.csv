@@ -5,6 +5,10 @@ ADDTREES,2,offset
 ADDTREES,3,method
 ANNUCST,1,amount
 ASHDEPTH,1,depth
+ATRTLIST,1,date
+ATRTLIST,1,year
+ATRTLIST,2,unit
+ATRTLIST,3,headings
 AUTOESTB,1,cycle
 AUTOESTB,2,aestock
 AUTOESTB,3,aesntrees
@@ -82,6 +86,10 @@ CURRMORT,5,class5
 CURRMORT,6,class6
 CURRMORT,7,class7
 CUTEFF,1,proportion
+CUTLIST,1,date
+CUTLIST,1,year
+CUTLIST,2,unit
+CUTLIST,3,headings
 CYCLEAT,1,year
 CYCLEAT,1,date
 DEFULMOD,1,date
@@ -221,6 +229,9 @@ FUELTRET,1,year
 FUELTRET,2,treatment
 FUELTRET,3,harvest
 FUELTRET,4,depth_mult
+FVSSTAND,1,date
+FVSSTAND,1,year
+FVSSTAND,2,inventory
 GFBIOMAS,1,biomass_mean
 GFBIOMAS,2,biomass_sd
 GFBIOMAS,3,pctnew_mean
@@ -376,6 +387,7 @@ NUMCLASS,3,split_prop
 NUMCYCLE,1,cycles
 NUMTRIP,1,count
 OLENGTH,1,years
+OPEN,1,unit
 OUTPUT,1,print
 OUTPUT,2,unit
 PASSALL,1,confid
@@ -703,6 +715,13 @@ TOPKILL,5,prob
 TOPKILL,6,mean_severity
 TOPKILL,7,sd_severity
 TOPO,1,position
+TREELIST,1,date
+TREELIST,1,year
+TREELIST,2,unit
+TREELIST,3,headings
+TREELIST,4,inventory
+TREELIST,5,dead
+TREELIST,7,growth
 TREEOUT,1,date
 TREEOUT,1,year
 TREEOUT,2,nyears

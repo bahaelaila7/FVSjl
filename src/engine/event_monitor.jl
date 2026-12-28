@@ -734,7 +734,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["EVPHASE"] = 1f0
     d["HABTYPE"] = ev_icl5(s)                                                   # TSTV1(26) = ICL5 (evtstv.f:310)
     # TSTV1(35) = STNDSI if ISISP > 0 — STNDSI = SITEAR(ISISP) (initre.f:470 after SITSET; grincr.f:196 SETSITE)
-    d["SITE"] = (1 <= p.site_species <= length(p.sp_site_index)) ? p.sp_site_index[p.site_species] : 0f0
+    d["SITE"] = (!s.control.site_from_trees && 1 <= p.site_species <= length(p.sp_site_index)) ? p.sp_site_index[p.site_species] : 0f0
     d["CUT"] = 0f0
     d["FORTYP"] = Float32(p.forest_type); d["SIZCLS"] = Float32(p.size_class); d["STKCLS"] = Float32(p.stocking_class)
     d["PROPSTK"] = 1f0 / g
@@ -1945,8 +1945,8 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
         sump += tpa
         if L == 1;      acc += tpa
         elseif L == 2;  acc += tpa * d * d * 0.005454154f0
-        elseif L == 3;  acc += tpa * (cut ? ex.cutrecs[r].cfv : dead ? _ev_pvol(ex, r, 1) : t.cuft_vol[r])
-        elseif L == 4;  acc += tpa * (cut ? ex.cutrecs[r].bfv : dead ? _ev_pvol(ex, r, 3) : t.bdft_vol[r])
+        elseif L == 3;  acc += tpa * (cut ? ex.cutrecs[r].cfv : dead ? t.prev_cuft[r] : t.cuft_vol[r])
+        elseif L == 4;  acc += tpa * (cut ? ex.cutrecs[r].bfv : dead ? t.prev_bdft[r] : t.bdft_vol[r])
         elseif L == 5;  acc += tpa * d * d
         elseif L == 6;  acc += tpa * h
         elseif L == 7                                         # evldx.f:351-358 WORK1 = CRWDTH²·TPA·0.785398
@@ -1956,13 +1956,13 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
         # metric evldx.f:428-434: WK1 for live/cut — jl's ON/BC merch_cuft_vol — and PMRCFV for dead: ON's base/grincr.f:386
         # PMRCFV = MCFV ≡ 0, BC's own canada/bc/grincr.f:381 PMRCFV = WK1 (MEASURED FVSbc_up Fir.20 2040: 0.0151 m³/ha)
         elseif L == 9;  acc += tpa * (cut ? ex.cutrecs[r].mcfv :
-                                      dead ? (s.variant isa Ontario ? 0f0 : _ev_pvol(ex, r, 2)) : t.merch_cuft_vol[r])
+                                      dead ? (s.variant isa Ontario ? 0f0 : t.prev_merch[r]) : t.merch_cuft_vol[r])
         elseif L == 10; acc += tpa * (cut ? ex.cutrecs[r].dg : _ev_dg(s, r))        # DG(I) (evldx.f:370-372)
         elseif L == 11; d < c.dbh_stage || (acc += (stagea + stageb * fpow(d, 2f0)) * tpa)
         elseif L == 12; acc += (tpa * silvah_treerd(s, sp, d)) / g
         elseif L == 13; d < c.dbh_zeide || (acc += fpow(d / 10f0, 1.605f0) * tpa)
         elseif L == 14; d < c.dbh_stage || (acc += (tfac + dfac * fpow(d, 2f0)) * tpa)
-        elseif L == 15; acc += tpa * (cut ? ex.cutrecs[r].scfv : dead ? _ev_pvol(ex, r, 4) : t.saw_cuft_vol[r])
+        elseif L == 15; acc += tpa * (cut ? ex.cutrecs[r].scfv : dead ? t.prev_saw[r] : t.saw_cuft_vol[r])
         end
     end
     if ((1 <= L <= 4) || L == 9 || (11 <= L <= 14)) && jptgrp > 0 && c.ptgroup_assign[jptgrp, 1] > 0
@@ -2029,21 +2029,8 @@ function ev_wk2cut_start!(s::StandState)
     return w
 end
 
-# grincr.f:384-388 PTOCFV(I)=CFV(I) … for I = 1..ITRN after CUTS — what the next cycle's SPMCDBH dead option reads.
-function ev_save_pvol!(s::StandState)
-    ex = s.control.ev_x
-    :SPMCDBH in ex.uses || (isempty(ex.pvol) || empty!(ex.pvol); return)
-    t = s.trees
-    resize!(ex.pvol, t.n)
-    @inbounds for i in 1:t.n
-        ex.pvol[i] = (t.cuft_vol[i], t.merch_cuft_vol[i], t.bdft_vol[i], t.saw_cuft_vol[i])
-    end
-    return
-end
-# TREMOV (tremov.f:111-114,154-157) swaps the P-volumes of the moved and the deleted record.
-function ev_pvol_move!(ex, iv::Int, ir::Int)
-    pv = ex.pvol
-    (iv <= length(pv) && ir <= length(pv)) && ((pv[iv], pv[ir]) = (pv[ir], pv[iv]))
+# TREMOV (tremov.f:111-114,154-157) swaps WK2 of the moved and the deleted record.
+function ev_wk2_move!(ex, iv::Int, ir::Int)
     w = ex.wk2cut
     (w !== nothing && iv <= length(w) && ir <= length(w)) && ((w[iv], w[ir]) = (w[ir], w[iv]))
     return
@@ -2052,9 +2039,6 @@ end
 # WK2(I) as SPMCDBH's dead option reads it (evldx.f:309-313): the previous cycle's per-record mortality (MortPA),
 # or — after this cycle's CUTS ran a thinning — the removal priorities CUTS left in WK2 (cuts.f:1017-1102).
 _ev_wk2(s::StandState, i::Int) = (w = s.control.ev_x.wk2cut; w === nothing ? s.trees.mort_pa[i] : (i <= length(w) ? w[i] : 0f0))
-# PTOCFV/PMRCFV/PMRBFV/PSCFV(I) (grincr.f:384-388): the record's previous-cycle post-CUTS volume (k = 1 total, 2 merch,
-# 3 board, 4 sawlog), carried with the record through TRIPLE/TREDEL; 0 for a record established since.
-_ev_pvol(ex, i::Int, k::Int) = i <= length(ex.pvol) ? ex.pvol[i][k] : 0f0
 
 # One-argument intrinsics (algkey.f opcodes 22-34) and the functions of several arguments (opcodes 101NN-135NN; NN = the
 # argument count ALGCMP counts). RANN (opcode 900) is a variable: a fresh draw each time it is loaded.

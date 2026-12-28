@@ -27,7 +27,7 @@ function on_dub_dead_crowns!(s::StandState)
     t.ndead > 0 || return s
     sd = s.coef.species
     bcr1 = sd[:crown_bcr1]; bcr2 = sd[:crown_bcr2]; bcr3 = sd[:crown_bcr3]; bcr4 = sd[:crown_bcr4]
-    ba = on_cratet_dead_density(s)[2]
+    ba = on_cratet_dead_density(s; converted = true)[2]
     dub_dead_crowns!(s) do i
         sp = Int(t.species[i]); d = t.dbh[i]
         den = 1f0 + bcr2[sp] * ba

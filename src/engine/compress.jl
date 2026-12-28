@@ -501,6 +501,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
     end
     # comprs.f:800-929 PROB-weighted sums (REAL), first member then the rest in order.
     arrs = (t.bdft_vol, t.cuft_vol, t.merch_cuft_vol, t.saw_cuft_vol, t.cull,
+            t.prev_cuft, t.prev_merch, t.prev_saw, t.prev_bdft, t.prev_dbh, t.prev_ht,
             t.abvgrd_bio, t.merch_bio, t.cubsaw_bio, t.foliage_bio,
             t.abvgrd_carb, t.merch_carb, t.cubsaw_carb, t.foliage_carb, t.carbon_frac,
             t.merch_top_bf, t.merch_top_cf, t.diam_growth, t.ht_growth, t.old_crown_pct, t.crown_ratio,

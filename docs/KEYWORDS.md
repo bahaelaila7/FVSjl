@@ -64,7 +64,7 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
   - [Species groups](#species-groups) — SPGROUP
   - [Site & treatments](#site--treatments) — SETSITE · FERTILIZ
   - [Volume & merchandising](#volume--merchandising) — VOLUME · BFVOLUME · VOLEQNUM · MCDEFECT · BFDEFECT · MCFDLN · BFFDLN · DEFECT · FIAVBC · CFVOLEQU · BFVOLEQU
-  - [Output & database](#output--database) — ECHOSUM · DATABASE · DSNOUT · SUMMARY · TREELIDB · CUTLIST · COMPUTDB · STRCLASS
+  - [Output & database](#output--database) — ECHOSUM · DATABASE · DSNOUT · SUMMARY · TREELIDB · CUTLIST · TREELIST · ATRTLIST · FVSSTAND · COMPUTDB · STRCLASS
   - [Event monitor](#event-monitor) — IF · COMPUTE · THEN · ALSOTRY · ENDIF
   - [Fire & fuels (FFE)](#fire--fuels-ffe) — FMIN · SIMFIRE · FLAMEADJ · FIRECALC · MOISTURE · DROUGHT · CANCALC · USECFIM · CFIMCALC · FUELINIT · FUELSOFT · FUELMODL · DEFULMOD · FUELDCAY · FUELMULT · FUELPOOL · FUELMOVE · FUELTRET · DUFFPROD · PILEBURN · SNAGINIT · SNAGFALL · SNAGDCAY · SNAGBRK · SNAGPSFT · SNAGPBN · SALVAGE · SALVSP · FMORTMLT · CARBREPT · CARBCALC · POTFIRE · POTFMOIS · POTFWIND/TEMP/SEAS/PAB · SOILHEAT
   - [Economics (ECON)](#economics-econ) — ECON · STRTECON · ANNUCST · HRVVRCST · HRVRVN · TCONDMLT · all other cost, revenue and table cards
@@ -2333,7 +2333,7 @@ END
 *Adds a per-tree, per-cycle FVS_TreeList snapshot table alongside the summary in `out.db`.*
 
 #### CUTLIST
-**What it does:** `CUTLIST` requests the list of trees **removed** by thinning/harvest — the FVS_CutList table (dbscuts.f). Whenever a cut fires in a cycle, each removed record is captured and written as a row with the same fields as the tree list — tree id/index, species, removed TPA, DBH and its growth, height and height growth, crown ratio/width, BA percentile, point BAL, the four volumes, truncated height, the two merch heights, and tree age — keyed by cut year and period length. As a top-level keyword it enables the DBS FVS_CutList table (`dbs_cutlist = true`); the plain text-report form is a recognized report no-op.
+**What it does:** `CUTLIST` requests the list of trees **removed** by thinning/harvest — the FVS_CutList table (dbscuts.f). Whenever a cut fires in a cycle, each removed record is captured and written as a row with the same fields as the tree list — tree id/index, species, removed TPA, DBH and its growth, height and height growth, crown ratio/width, BA percentile, point BAL, the four volumes, truncated height, the two merch heights, and tree age — keyed by cut year and period length. As a top-level keyword it enables the DBS FVS_CutList table (`dbs_cutlist = true`) and, when the main text report is requested, writes the text list (next entry).
 **Parameters:** *(none)* — bare keyword; toggles emission of the FVS_CutList table.
 **Example:**
 ```text
@@ -2347,6 +2347,35 @@ THINBBA         2010       80.
     - THINBBA: { year: 2010, residual_basal_area: 80 }
 ```
 *Enables the FVS_CutList table so every tree removed by the 2010 thin-to-basal-area is recorded.*
+
+#### TREELIST, CUTLIST, ATRTLIST and FVSSTAND (text files)
+**What it does:** these cards write one line per tree record to a text file next to the keyword file. `TREELIST` lists the trees at the end of a cycle and those of the inventory with its dead trees, `CUTLIST` the trees removed, `ATRTLIST` the trees left after a treatment; all three go to `<key>.trl`. `FVSSTAND` writes the longer records that the FVSStand program reads, for the end of a cycle and for the removed trees, to `<key>.fst`. The lists of BC and ON are metric. FVSjl writes the files when the main text report is requested (`run_keyfile(...; output = :mainout)`); the files of an earlier run are deleted first, as FVS does.
+**Parameters of `TREELIST`:**
+- `date`(1) — cycle or year; 0 = every cycle (default 1)
+- `unit`(2) — unit number; default 3, `<key>.trl`. An `OPEN` card gives a unit another file, 16 is the main report, and a negative number asks for unformatted records.
+- `headings`(3) — headings: 0 = page headings; above 0 = none, but a first record (`-999`) with the stand; below 0 = neither
+- `inventory`(4) — 1 = no list of the inventory; 2 = only that list
+- `dead`(5) — above 0: list the trees that died (the trees per acre are 0, the mortality remains)
+- `growth`(7) — above 0: the list of the inventory has the estimated diameter growth in place of the measured one
+
+`CUTLIST` and `ATRTLIST` have fields 1–3 of these. `FVSSTAND` has `date`(1) and, as field 2, `inventory`.
+**Example:**
+```text
+OPEN              71
+trees.txt
+TREELIST           0        71
+CUTLIST            0
+FVSSTAND           0
+```
+```yaml
+- output:
+    - OPEN: { unit: 71 }
+    - raw: "trees.txt"
+    - TREELIST: { date: 0, unit: 71 }
+    - CUTLIST: { date: 0 }
+    - FVSSTAND: { date: 0 }
+```
+*The tree list of every cycle in `trees.txt`, the removed trees in `<key>.trl` and the FVSStand records in `<key>.fst`.*
 
 #### COMPUTDB
 **What it does:** `COMPUTDB` (inside a `DATABASE` block) enables the **FVS_Compute** table (dbscmpu.f): the per-cycle values of the event-monitor `COMPUTE` variables. Its schema is *dynamic* — one REAL column per named COMPUTE variable, in declaration order, created on first write — so the columns depend on the run's `COMPUTE` blocks. Each row is one growing cycle (`Year`), with a variable written NULL in cycles before it becomes active. This lets the user's derived quantities (e.g. a computed density index or ratio) be queried alongside the standard summary.

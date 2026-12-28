@@ -116,6 +116,7 @@ mutable struct PpeRun
     svs_n::Int; svs_com::Any         # NIMAGE, and the stand whose SVS arrays are the common ones
     pause_file::String
     save::Union{Nothing,Vector{UInt8}}
+    lists::Any                       # ListUnits: the files of TREELIST, CUTLIST, ATRTLIST, FVSSTAND and SNAGOUT (io/report_treelists.jl)
 end
 Base.deepcopy_internal(p::PpeRun, ::IdDict) = p        # a stand's link to the run stays the same when the stand is copied
 
@@ -127,8 +128,9 @@ mutable struct PpeLink
     hook::Any                        # called after the event monitor of each phase, on trial copies (ppe_policy.jl)
     ippcl::Int                       # EVMON's IPPCL: 2 = a trial, events take their first alternative
     proj::Any                        # HVPROJ: a trial run goes on to the fire model, where this is called (ppe_external.jl)
+    quiet::Bool                      # a trial, or a part of a cycle that is gone through again: no rows and no lists
 end
-PpeLink(P, i) = PpeLink(P, i, 0, nothing, 1, nothing)
+PpeLink(P, i) = PpeLink(P, i, 0, nothing, 1, nothing, false)
 ppe_link(s) = s.control.ev_x.ppe::Union{Nothing,PpeLink}
 
 function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVariant; faithful::Bool, date, time, pause_file)
@@ -141,7 +143,7 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                false, false, nothing, false,
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
-               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing)
+               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, delete_old_lists!(ListUnits(kr, String(base))))
     kr.rep_state = ms
     return P
 end
@@ -431,6 +433,7 @@ _ppe_dbs_wanted(s::StandState) = (c = s.control; c.dbs_caseid_set || (s.econ !==
 # A trial and the part of a cycle that a new branch goes through again write their rows to nowhere: FVS has written them already, or never does.
 const _PPE_NODB = ":memory:"
 function ppe_dbs_path!(s::StandState, run, path::String)
+    ppe_link(s) === nothing || (ppe_link(s).quiet = path == _PPE_NODB)
     o = run === nothing ? nothing : run.kw.dbs_out
     old = s.control.dbs_out_file
     o === nothing || (o.path = path)
@@ -477,7 +480,30 @@ function ppe_cycle!(P::PpeRun, t::PpeStand; seam = nothing)
     t.phase = 0                                                          # ISNKEY(,4)=0
     P.hv.lhvall && delete!(t.s.control.ev_x.tstv4, 9)                  # EVUST4(9): SELECTED is undefined
     t.icyc += 1
+    ppe_cycle_lists!(P, t)
     return
+end
+"""
+    ppe_cycle_lists!(P, t)
+
+PRTRLS(1) and FVSSTD(1) at the end of a cycle (grcend.f) or at the inventory. `sum_step!` writes them when the next cycle begins; by then a policy may
+have split the stand, and its parts would list the same trees again under their new numbers. So they are written now, from a copy that takes that step.
+"""
+function ppe_cycle_lists!(P::PpeRun, t::PpeStand)
+    e = _mrep(t.s).e; due = get(e, :lists_due, nothing); inv = t.icyc == 1     # the inventory's requests are looked up in the step itself
+    inv || (due !== nothing && !(isempty(due[1]) && !due[3])) || return
+    s2, r2 = _ppe_quiet_copy(P, t); ppe_link(s2).quiet = false
+    r2.kw = merge(r2.kw, (ncyc = t.icyc - 1,))
+    sum_step!(r2, t.icyc - 1)
+    inv ? (e[:inv_lists_out] = true) : mr_lists_written!(t.s)
+    return
+end
+"A copy of the stand whose reports and rows go nowhere."
+function _ppe_quiet_copy(P::PpeRun, t::PpeStand)
+    s2, r2 = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s2, r2, _PPE_NODB)
+    m = _mrep(s2); m.out = IOBuffer(); m.e[:gen] = IOBuffer[]; m.e[:genid] = Dict{Symbol,IOBuffer}(k => IOBuffer() for k in keys(_genids(t.s)))
+    m.e[:regt] = IOBuffer(); m.e[:prt_off] = true
+    return s2, r2
 end
 function ppe_grstnd!(P::PpeRun, t::PpeStand)
     ppe_svs_get!(P, t)
@@ -507,9 +533,7 @@ made on a copy of the stand (LDSUM(3) of an unfinished run, ppmain.f); `cut = tr
 """
 function ppe_rows(P::PpeRun, t::PpeStand; cut::Bool = false)
     t.done && return _mrep(t.s).sumrows
-    s2, r2 = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s2, r2, _PPE_NODB)
-    m = _mrep(s2); m.out = IOBuffer(); m.e[:gen] = IOBuffer[]; m.e[:genid] = Dict{Symbol,IOBuffer}(k => IOBuffer() for k in keys(_genids(t.s)))
-    m.e[:regt] = IOBuffer(); m.e[:prt_off] = true
+    s2, r2 = _ppe_quiet_copy(P, t); m = _mrep(s2)
     t.icyc == 1 || (s2.control.ev_x.ppe = nothing)
     r2.kw = merge(r2.kw, (ncyc = t.icyc - 1,))
     sum_step!(r2, t.icyc - 1)
@@ -550,6 +574,7 @@ end
 
 function ppe_copy_stand(P::PpeRun, t::PpeStand)
     s2, r2 = ppe_clone(P, t.s, t.run); ppe_dbs_path!(s2, r2, _PPE_NODB)
+    ppe_link(s2).quiet = false                                           # its text lists are written
     return PpeStand(s2, r2, t.stdid, t.mgmid, t.cisn, t.brchwt, t.area, t.samwt, t.phase, t.ipmode, t.labels === nothing ? nothing : copy(t.labels),
                     t.icyc, t.incyc, t.done, PpeChoice[], PpeChoice[], nothing, copy(t.ihvsta), t.irecnt, _ppe_hvcopy(t.hv))
 end
@@ -597,6 +622,7 @@ function ppe_main!(P::PpeRun)
         what = ppin!(P)                                                  # 20
         if what === :stand
             t = ppe_instnd!(P)
+            ppe_cycle_lists!(P, t)
             ppe_grstnd!(P, t)
             rows = ppe_rows(P, t)                                         # (keeps STOPRT's inventory record of INSTND, too)
             ppe_pparps!(P, t)
@@ -682,16 +708,16 @@ end
 function ppause!(P::PpeRun)
     P.lhist = false
     P.lrestr && pw(P, "(/' NOTE:  PROCESSING PAUSE AT THE END OF MASTER CYCLE',I3)", P.micyc)
-    keep = (P.kr, P.ms, P.files, P.log, P.save); m = _mrep(P.ms); out = m.out
+    keep = (P.kr, P.ms, P.files, P.log, P.save, P.lists); m = _mrep(P.ms); out = m.out
     # the reader, the report written so far and the other output units belong to the program that stops here
     io = IOBuffer()
     shared = IOBuffer()
     for t in P.st; _mrep(t.s).out = shared; end
-    P.kr = KeywordReader(IOBuffer()); P.ms = StandState(P.variant); P.files = Dict{Int,IOBuffer}(); P.log = IOBuffer(); P.save = nothing
+    P.kr = KeywordReader(IOBuffer()); P.ms = StandState(P.variant); P.files = Dict{Int,IOBuffer}(); P.log = IOBuffer(); P.save = nothing; P.lists = nothing
     try
         Serialization.serialize(io, P)
     finally
-        (P.kr, P.ms, P.files, P.log, P.save) = keep
+        (P.kr, P.ms, P.files, P.log, P.save, P.lists) = keep
         for t in P.st; _mrep(t.s).out = out; end
     end
     write(P.pause_file, take!(io))
@@ -701,7 +727,7 @@ end
 "PPEGET: take over the state of a paused run. The reader, the report and the open units stay those of this program."
 function ppeget!(P::PpeRun)
     Q = open(Serialization.deserialize, P.pause_file)::PpeRun
-    keep = (:kr, :base, :date, :time, :ms, :files, :log, :pause_file, :save, :lin1st)
+    keep = (:kr, :base, :date, :time, :ms, :files, :log, :pause_file, :save, :lin1st, :lists)
     for f in fieldnames(PpeRun); f in keep || setfield!(P, f, getfield(Q, f)); end
     out = ppo(P)
     for t in P.st
