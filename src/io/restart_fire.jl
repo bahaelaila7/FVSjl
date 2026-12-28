@@ -68,6 +68,8 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     x.ffe_snagsum && val(c, :ISNGSM) < 0 && setval!(c, :ISNGSM, 0)
     (setval!(c, :ISNAGB, fs.user.snagout_yrs[1]); setval!(c, :ISNAGE, fs.user.snagout_yrs[2]))
     e = _mrep(K.s::StandState).e; haskey(e, :snag_unit) && (setval!(c, :JSNOUT, e[:snag_unit]); setval!(c, :LSHEAD, get(e, :snag_head, false)))                         # fmsout.f:78
+    fs.covtyp_ict == 0 && setval!(c, :OLDICT, let v = variant_code(s.variant)           # fire/<v>/fmvinit.f, before the first FMCFMD
+        v in ("LS", "ON", "AK") ? 3 : v in ("OP", "PN", "WC") ? 2 : v in ("CR", "TT", "UT") ? 6 : v == "EC" ? 1 : 0; end)
     setval!(c, :OLDICT2, fs.oldict_top2[1]); c[:OLDICTWT] .= fs.oldict_top2[2:3]; c[:BIOREM][1] = fs.biorem1
     setval!(c, :RFINAL, x.ev_x.rfinal); iy = c[:IY]; ic = Int(val(c, :ICYC)); setval!(c, :IFMYR1, code >= 5 ? iy[ic] : -1); setval!(c, :IFMYR2, code >= 5 ? iy[ic+1] - 1 : ic > 1 ? iy[ic] - 1 : 0)
     setval!(c, :NYRS, ic >= 1 && (code >= 5 || ic > 1) ? (code >= 5 ? iy[ic+1] - iy[ic] : iy[ic] - iy[ic-1]) : 1)
