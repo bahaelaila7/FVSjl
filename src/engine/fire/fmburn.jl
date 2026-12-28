@@ -398,7 +398,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         rannput!(s.rng, _fire_rng_save)                   # RANNPUT(SAVESO): roll back the fire's RANN draws
         # fmeff.f:573-600 (ICALL=0): FMSVTOBJ(FIRTYPE), SVMORT(1,FIRKIL,IYR), TCWD2, FMSVOUT — the SVS fire pictures.
         # FIRTYPE (fmcfir.f:315-337 / fmburn.f:414-422): 1 active or conditional crown, 2 passive, 3 surface.
-        if s.svs isa SVSState
+        if s.svs isa SVSState || dbg_any(s)
             fir_type == "" && (fir_type = fire_type)
             svs_fire!(s, Int(year), flame, fir_type == "PASSIVE" ? 2 :
                       (fir_type == "ACTIVE" || fir_type == "COND_CRN") ? 1 :

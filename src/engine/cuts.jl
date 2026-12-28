@@ -272,6 +272,8 @@ function cuts!(s::StandState; fint::Float32 = 5f0)
     if sv isa SVSState && sv.salvtpa > 0f0
         rem.tpa <= 0f0 && svs_post_salvage!(s)
         sv.salvtpa = 0f0
+    elseif sv === nothing && dbg_any(s) && pop!(_mrep(s).e, :tr_salvtpa, 0f0)::Float32 > 0f0
+        rem.tpa <= 0f0 && svs_post_salvage!(s)
     end
     _cuts_prune!(s)                 # cuts.f:1870-2036 PRUNE, the last step of CUTS
     return rem
@@ -573,7 +575,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         (cl_armed && tcut_pos) && _cutlist_capture!(s)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
         (al_armed && tcut_pos) && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
-        (s.svs === nothing || !tcut_pos) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
+        (!tcut_pos || (s.svs === nothing && !dbg_any(s))) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
         tcut_pos && cheapo_vols!(s, :cut)                    # ECREMS (cuts.f:1759)
         fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
         # cuts.f:1535: with TCUT ≤ 0 CUTS leaves before PCTILE and DIST (a DIST would use up IFST = 1 and take its sample

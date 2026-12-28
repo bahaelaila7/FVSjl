@@ -2095,7 +2095,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.
     dbg_sec!(s, :svmort)
-    s.svs isa SVSState && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s)), s)
+    (s.svs isa SVSState || dbg_any(s)) && _oc_with_pre_dims(() -> svs_svmort!(s, 0, t.mort_pa, current_cycle_year(s)), s)
     # Per-record cycle-start CFV (tripled records inherit the originals' cycle-0 vol).
     n = t.n
     old_cfv2 = Float32[t.cuft_vol[i] for i in 1:n]
@@ -2361,7 +2361,7 @@ function grow_cycle!(s::StandState; fint::Float32 = 5f0,
     uses_estab_spesrt(s.variant) && s.trees.n > es_nstart && spesrt_reorder!(s.trees)
     # SVESTB(1) (gradd.f:235): SVS objects for the records established this cycle (after ESNUTR, before ECCALC).
     dbg_sec!(s, :svestb)
-    s.svs isa SVSState && svs_svestb!(s, 1; icyc = Int(s.control.cycle) + 1)
+    (s.svs isa SVSState || dbg_any(s)) && svs_svestb!(s, 1; icyc = Int(s.control.cycle) + 1)
     # ECCALC (gradd.f:239): after ESNUTR, before DENSE — this cycle's ECON cash flows + FVS_EconSummary row.
     dbg_sec!(s, :eccalc)
     (s.econ !== nothing && s.econ.active) && econ_calc!(s, Int(s.control.cycle) + 1)
@@ -2642,8 +2642,11 @@ function run_keyfile(keypath::AbstractString;
         # the per-cycle tables keep what was written before the fatal, and no later stand runs (MEASURED FVSsn_up FUELMODL 15).
         fatal = s.control.fatal
         fatal || write(out, take!(sio))
-        if s.svs isa SVSState && !fatal           # MAIN's "End of projection" picture (fvs.f:463)
-            svs_end!(s); svs_nimage[] = (s.svs::SVSState).nimage
+        if (s.svs isa SVSState || dbg_any(s)) && !fatal   # MAIN's "End of projection" picture (fvs.f:463)
+            svs_end!(s)
+        end
+        if s.svs isa SVSState && !fatal
+            svs_nimage[] = (s.svs::SVSState).nimage
             s.svs = nothing
         end
         rpton = rpt_on(s); rpton && write(rep, mr_take!(s))

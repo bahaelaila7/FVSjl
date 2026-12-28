@@ -414,18 +414,17 @@ end
 const _TR_FMMAIN = ("FMMAIN", "MAIN", "FMCBA", "FMPHOTOVAL", "FMTRET", "FMFMO", "FMBURN", "FMCFMD", "FMCFMD2", "FMDYN", "FMSHRUB", "FMMOIS", "FMFINT",
                     "FMGFMV", "FMCFIR", "FMPOCR", "FMSOILHEAT", "FMEFF", "FMCONS", "FMFOUT", "FMSOUT", "FMPOFL", "FMDOUT", "FMCRBOUT", "FMCHRVOUT",
                     "FMSNAG", "FMCWD", "FMCADD", "FMSADD", "FMSCRO", "FMSFALL", "FMSNGDK", "FMR6FALL", "FMR6HTLS", "FMR6SDCY", "FMSVSYNC", "FMSVOUT",
-                    "FMCANC", "FMCFIM", "FMKILL")
+                    "FMCANC", "FMCFIM", "FMKILL", "SVRMOV", "SVSNAD", "SVSNAGE", "SVOUT", "SVCWD")
 "FMMAIN's trace for this cycle (gradd.f:118): the text up to EVTSTV goes to the report, the annual loop's waits for `tr_release!`."
 function tr_fmmain!(s::StandState, stash, fint::Float32)
     any(n -> dbg(s, n) || dbg(s, n, 1), _TR_FMMAIN) || return false
     ini = s.fire !== nothing && get(_mrep(s).e, :tr_inipend, false)::Bool; first = ""
-    jsv = s.svs isa SVSState ? Int(s.svs.jsvout) : 0
-    rest = tr_replay(s) do c
+    rest = tr_replay(s; svs = true) do c
         c.wpbr = nothing
         stash === nothing || tr_void(() -> triple_records!(c, stash), c)
         _mrep(s).e[:tr_prob] = c.trees.tpa[1:c.trees.n]                   # PROB at FMKILL
         first = _tr_fmmain(c, fint, ini)
-        jsv == 0 && dbg(c, "FMSVSYNC") && trf(c, "(' IN FMSVSYNC, JSVOUT=',I4)", 0)
+        dbg(c, "FMSVSYNC") && _tr_fmsvsync(c)
     end
     tr_sec(() -> print(_mrep(s).out, first), s, :fmmain); tr_keep!(s, rest)
     return true

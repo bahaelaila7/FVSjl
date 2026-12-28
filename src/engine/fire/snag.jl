@@ -1191,9 +1191,10 @@ function _fmsalv!(s::StandState)::Bool
         end
         op_act!(s, 2520, a.params, yr; chpr = (a.params..., thisrm))     # fmsalv.f:286-288
         # fmsalv.f:294 SVSALV after the activity's OPDONE: the same salvage applied to the SVS snag objects.
-        s.svs === nothing || svs_svsalv!(s, yr, mindb, maxdb, maxag, oksoft, prop, proplv; isalvs = isalvs, isalvc = isalvc)
+        (s.svs === nothing && !dbg_any(s)) || svs_svsalv!(s, yr, mindb, maxdb, maxag, oksoft, prop, proplv; isalvs = isalvs, isalvc = isalvc)
     end
     (s.svs isa SVSState) && ((s.svs::SVSState).salvtpa = salvtpa)
+    dbg_any(s) && (_mrep(s).e[:tr_salvtpa] = salvtpa)
     if totvol > 0f0
         cwdcut = cutvol / totvol
         c2 = fs.cwd2b

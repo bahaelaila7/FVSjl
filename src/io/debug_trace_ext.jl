@@ -15,13 +15,13 @@ trf(s, f::String, list...) = (ffmt(_tr_out(s), f, list...); nothing)
 trl(s, list...) = (print(_tr_out(s), list_directed(list...)); nothing)
 
 # A copy of the stand with its own report store; the text of the report stays with the original.
-function _tr_copy(s::StandState)
+function _tr_copy(s::StandState; svs::Bool = false)
     x = s.control.ev_x; m = _mrep(s); ppe = x.ppe; sv = s.svs; out = m.out
     sec = m.sec                                                          # a replay has Fortran's order: no steps (`dbg_sec!`)
-    x.mrep = nothing; x.ppe = nothing; s.svs = nothing; m.out = IOBuffer(); m.sec = nothing
+    x.mrep = nothing; x.ppe = nothing; svs || (s.svs = nothing); m.out = IOBuffer(); m.sec = nothing
     try
         c = deepcopy(s); mc = deepcopy(m)
-        c.control.ev_x.mrep = mc
+        c.control.ev_x.mrep = mc; mc.e[:tr_copy] = true
         return c
     finally
         x.mrep = m; x.ppe = ppe; s.svs = sv; m.out = out; m.sec = sec
@@ -31,10 +31,10 @@ end
 """
     tr_replay(f, s) -> String
 
-Run `f(copy of s)` with the replay's trace on and return the trace text.
+Run `f(copy of s)` with the replay's trace on and return the trace text. The copy has no SVS objects unless `svs`.
 """
-function tr_replay(f, s::StandState)::String
-    c = _tr_copy(s)
+function tr_replay(f, s::StandState; svs::Bool = false)::String
+    c = _tr_copy(s; svs)
     _mrep(c).e[:trace] = _mrep(c).out                                    # the routines' own messages fall in their place
     f(c)
     return String(take!(_tr_out(c)))
