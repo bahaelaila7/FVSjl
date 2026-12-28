@@ -9,8 +9,8 @@ Test: `test/integration/test_debug_trace_extensions.jl`; keys, goldens and `make
 Notes for all tables:
 
 - A name on the card also answers for the names at its end: `FMEVMON` for EVMON, `FMCUTS` for CUTS, `CLMORTS` for MORTS, `MISDGF` for DGF.
-- Some routines ask for another name than their own, because the length in the call is wrong: `FMCFMD` for FMCFMD3, `FMFMO` for FMFMOV, `DMSU` for
-  DMSUM, `BWEDE` for BWEDEF.
+- Some routines ask for another name than their own: FMCFMD3 for `FMCFMD`; FMFMOV, DMSUM and BWEDEF, whose calls give a length that is too short,
+  for `FMFMO`, `DMSU` and `BWEDE`.
 - FVSjl runs some routines in another order than FVS or keeps only their results. Their text is then written by running the same functions on a copy
   of the stand in FVS's order (`tr_replay`, `src/io/debug_trace_ext.jl`); the projection does not change.
 - Where FVS prints a variable that it never set, FVSjl prints 0 or the value named in the remark.
