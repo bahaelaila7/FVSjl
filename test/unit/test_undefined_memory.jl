@@ -1,0 +1,65 @@
+# Places where FVS uses memory it never set, or writes outside an array, and FVSjl goes on with a defined value instead
+# (docs/FVS_SOURCE_BUGS.md, "Undefined memory in the stand pictures and the landscape beetle model"). There is no FVS result to
+# compare with; these tests fix what FVSjl does. SVIMAGES 1 has one (test_svs_engine.jl, kt/simfire_1), DMCAP too (test_bc_dmtune.jl).
+using Test, FVSjl
+
+function _um_stand()
+    s = FVSjl.each_stand(joinpath(@__DIR__, "..", "fixtures", "svs", "kt0.key"); variant = FVSjl.Kootenai())[1]
+    FVSjl.notre!(s); FVSjl.setup_growth!(s); FVSjl.svs_seed!(s.rng)
+    sv = FVSjl.SVSState("um", s); s.svs = sv
+    return s, sv
+end
+
+@testset "SVS: unset locals and rows outside the fire line" begin
+    s, sv = _um_stand(); t = s.trees; mx = FVSjl._SV_MXDEAD
+    # SVOBOL has no branch for an object that is neither tree nor snag: no overlap until a real test has set KODE
+    fill!(sv.iobjtp, 0); sv.nsvobj = 1; sv.iobjtp[1] = 3; sv.is2f[1] = 1; sv.xsloc[1] = 5f0; sv.ysloc[1] = 5f0
+    ipt = Int(t.plot_id[1])
+    @test FVSjl._svs_overlaps(sv, s, 5f0, 5f0, 1f0, ipt, -1) == 0
+    @test FVSjl._svs_overlaps(sv, s, 5f0, 5f0, 1f0, ipt, 1) == 1          # a KODE left by the object before is used, as in FVS
+    # FMY2(II): 1-20 the line, 21-40 OFFSET (the same COMMON), farther out the nearest part of the line
+    for k in 1:20; sv.fmy2[k] = k; sv.offset[k] = 100 + k; end
+    @test [FVSjl._svs_fmy2(sv, i) for i in (-3, 0, 1, 20, 21, 40, 41, 500)] == Float32[1, 1, 1, 20, 101, 120, 20, 20]
+
+    # SVSNAD without room: NDEAD says the list is full, but it holds two snags, one of them without an object
+    fill!(sv.istatus, 0); sv.ndead = mx; sv.ilyear = 2000
+    for (k, d) in ((1, 3f0), (2, 4f0))
+        sv.istatus[k] = 1; sv.isnsp[k] = 2; sv.odia[k] = sv.sngdia[k] = d; sv.olen[k] = sv.snglen[k] = 20f0
+        sv.crndia[k] = 5f0; sv.crnrto[k] = 40f0; sv.iyrcod[k] = 2000; sv.falldir[k] = -1f0; sv.oidtre[k] = 900 + k
+    end
+    fill!(sv.iobjtp, 0); sv.nsvobj = 3
+    sv.iobjtp[1] = 2; sv.is2f[1] = 2                                       # the object of snag 2; snag 1 has none
+    big = sortperm(t.dbh[1:t.n]; rev = true)[1:2]
+    for (k, r) in zip(2:3, big); sv.iobjtp[k] = -1; sv.is2f[k] = r; end
+    FVSjl._svsnad_noroom!(s, sv, 2000, [2, 3], 2, 0, 2000, 0, 10f0)
+    @test sort(sv.is2f[2:3]) == [1, 2] && sv.iobjtp[2:3] == [2, 2]         # both trees took a slot of the two small snags
+    @test sv.iobjtp[1] == 0                                                # and the one replaced object is gone
+    @test sort(sv.odia[1:2]) == sort(t.dbh[big])
+end
+
+@testset "SVS: snag tables exist for every variant" begin
+    for c in split("AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS")
+        s = FVSjl.StandState(FVSjl.variant_from_code(String(c)))
+        n = length(s.species.code2)
+        @test all(sp -> FVSjl._svs_htx(s, sp) isa NTuple{4,Float32}, 1:n)
+        @test FVSjl._snag_east_vol(s.variant) || FVSjl._ffe_west_vol(s.variant)
+    end
+end
+
+@testset "Landscape beetles: cards that point outside the arrays" begin
+    p = FVSjl.WwpbPpe(FVSjl.InlandEmpire())
+    h, b = copy(p.hspec), copy(p.bmini)
+    for (i, j) in ((1, 0), (2, -5), (4, p.maxsp + 1), (1, 400)); FVSjl._wwpb_set_hspec!(p, i, j, 1); end
+    @test p.hspec == h
+    FVSjl._wwpb_set_hspec!(p, 4, p.maxsp, 7); @test p.ibadbb == 7          # one past the end is IBADBB, as in FVS
+    FVSjl._wwpb_set_bmini!(p, FVSjl.WWPB_MXSTND, 4, 2, 5f0); @test p.bmini == b
+    FVSjl._wwpb_set_bmini!(p, 1, 2, 2, 5f0); @test p.bmini != b
+end
+
+@testset "Age flag of dead input trees" begin
+    s, _ = _um_stand(); q, _ = _um_stand()
+    m = length(s.trees.slot_lbirth)
+    s.trees.slot_lbirth[m] = true; s.trees.slot_lbirth[m - 1] = false
+    FVSjl.carry_intree_commons!(q, s)
+    @test q.trees.slot_lbirth[m] && !q.trees.slot_lbirth[m - 1]
+end

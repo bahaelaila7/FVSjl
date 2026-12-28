@@ -49,7 +49,7 @@ end
 
 @testset "CFIM driver vs the patched C++" begin
     ins = readlines(joinpath(_CFT_DIR, "kernel.in")); outs = readlines(joinpath(_CFT_DIR, "kernel.save"))
-    @test length(ins) == length(outs) == 53
+    @test length(ins) == length(outs) == 57     # 54-57: the particle inside the plume, whose profile points are more than 2 cm apart
     for (n, (a, b)) in enumerate(zip(ins, outs))
         v = parse.(Float64, split(a)); w = split(b); e = parse.(Float64, w[2:6])
         r = FVSjl.cfim_driver(Float32[v[1:25]; 0], Float32(v[26]), v[27])
