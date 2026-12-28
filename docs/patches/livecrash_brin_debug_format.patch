@@ -1,0 +1,12 @@
+diff --git a/wpbr/brin.f b/wpbr/brin.f
+--- a/wpbr/brin.f
++++ b/wpbr/brin.f
+@@ -103,7 +103,7 @@
+ 
+       IF(DEBUG) WRITE(JOSTND,10)ICYC,PASKEY,ARRAY,TABLE
+    10 FORMAT('Begin BRIN: Cycle= ',I5,/,' PASKEY=',A8,/,
+-     &' ARRAY=',7F7.3,/,' TABLE=',20A8)
++     &' ARRAY=',12F7.3,/,' TABLE=',20A8)
+ 
+ C.... Initializations.
+ 
