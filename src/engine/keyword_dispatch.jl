@@ -456,9 +456,9 @@ function update_cccoef!(s::StandState, iba::Integer)
                     errgro!(s, 21); push!(acts.done, (key[2], icyc)); op_parms!(s, a.args, nothing); continue
                 end
                 e = ScheduledActivity(Int32(a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt), Int32(444),
-                                      (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), Float32(length(vals)))
+                                      (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), length(vals) == 1 ? 1f0 : 0f0)
                 push!(acts.ccadj, e); todo[k] = (key, e); op_parms!(s, a.args, vals)
-                isempty(vals) && continue
+                length(vals) == 1 || continue                # NP < 0 with more than MXPM = 1 (opfind.f OPGET)
                 v = vals[1]
             end
             (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)

@@ -2684,6 +2684,13 @@ end, and a C program that passes string literals stops with a segmentation fault
 
 FVSjl does the same. Repair of the first three, KUTKOD and PLTSIZ: docs/patches/unapplied_apisubs_small_faults.patch; upstream draft: fvs-81.
 
+## vbase/cuts.f:314, 649, 1201 — the cut code -1 of fvsCutNow stays on for the next thinning (all variants; 2026-12-28, not patched)
+
+A THINPRSC with the cut code -1 (rFVS's fvsCutNow) takes from each record the share in WK6. KUTNOW is set to 0 only at the start of CUTS, and the amount
+cut is WK4\*WK2 for every method while it is -1. A thinning of another kind that follows in the same cycle therefore uses its sorting priority as the share.
+
+**Divergence from stock FVS:** in FVSjl the -1 counts for its own THINPRSC only. Found by reading; not run in live.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

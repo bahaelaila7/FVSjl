@@ -1394,7 +1394,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                                                            # cycle: normally already done by EVMON (evmon!), on the stale registers
     apply_setsite!(s)                                      # SETSITE (act 120): mid-run site change (RCON), before growth
     mr_op_setsite!(s)
-    apply_permafrost!(s)                                   # PRMFROST (act 445, grincr.f:206-221): LPERM
+    s.control.ev_x.api === nothing && apply_permafrost!(s) # PRMFROST (act 445, grincr.f:206-221): LPERM
     # FVS latches LTRIP (grincr.f:74) at cycle start from the CURRENT NOTRIP, BEFORE COMCUP (:391) may set
     # NOTRIP=.TRUE. So capture NOTRIP here: a COMPRESS this cycle suppresses tripling only from NEXT cycle.
     notrip_start = s.control.no_tripling

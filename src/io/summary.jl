@@ -585,6 +585,9 @@ function sum_part1!(run::SumRun)
     if !last
         ev_opeval!(s, :grincr)
         apply_setsite!(s)
+        if s.control.ev_x.api !== nothing                                     # done with, before a caller at stop point 1 can add to them
+            s.control.setsite_cycle = s.control.cycle; mr_op_setsite!(s); apply_permafrost!(s)
+        end
     end
     # FVS_StrClass (sstage.f → dbsstrclass.f): the SSTAGE structure classification, BEFORE-thin (Removal_Code
     # 0) at the cycle-top stand — grincr.f:251, ahead of EVMON(1,1) (grincr.f:270), so this cycle's SQLOUT sees it. The AFTER-thin (cd=1) row is captured post-cuts! below (non-last cycles).

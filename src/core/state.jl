@@ -233,6 +233,7 @@ Base.@kwdef mutable struct EvExtra
     api::Any = nothing                           # ApiCommon (src/api): a caller of the library interface drives this stand
     case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)
     api_dense::Any = nothing                      # the last DENSE's TPROB … AVH, when the API has changed the trees since (api_keep_dense!)
+    api_wk6::Vector{Float32} = Float32[]          # WK6 as the caller set it before CUTS: the shares THINPRSC takes with PRMS(2) = -1
     api_mult::Union{Nothing,ApiMult} = nothing   # XDMULT … XRHMLT as the caller set them
     api_tfall::Union{Nothing,Matrix{Float32}} = nothing   # TFALL(1:MAXSP,0:5) as the caller set it
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10

@@ -2397,7 +2397,8 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
         # place among the schedule's cards (`pos` = cards read before it; earlier PARMS insertions shift it).
         ins = c.acts.parms_ins
         k = min(pos + count(<=(pos), ins) + 1, length(c.schedule) + 1)
-        insert!(c.schedule, k, ScheduledActivity(idt, tag, ntuple(p, 6), p(7)))
+        q = tag == 7 || tag == 9 ? (p(1), p(2), length(vals) == 1 ? 1f0 : 2f0, 0f0, 0f0, 0f0) : ntuple(p, 6)      # THINPRSC: NPS counts (_thinprsc!)
+        insert!(c.schedule, k, ScheduledActivity(idt, tag, q, p(7)))
         push!(ins, pos)
     elseif tag isa Tuple && tag[1] === :clim              # a Climate-FVS activity
         s.climate === nothing || push!(s.climate.acts, FFEAct(tag[2], idt, Int32(seq), Int32(-1), vals))
@@ -2439,9 +2440,9 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
     elseif tag === :prmfrost                              # grincr.f:209 OPGET(…,1,…,PRM)
         push!(c.acts.permafrost, ScheduledActivity(idt, Int32(445), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0)))
     elseif tag === :resage                                # resage.f IAGE = IFIX(PRMS(1)) − IDT + IY(1)
-        push!(c.acts.resage, ScheduledActivity(idt, Int32(443), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
+        push!(c.acts.resage, ScheduledActivity(idt, Int32(443), (p(1), Float32(seq), 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
     elseif tag === :ccadj                                 # sstage.f UPDATECCCOEF OPGET(…,1,…,NP,PRM)
-        push!(c.acts.ccadj, ScheduledActivity(idt, Int32(444), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
+        push!(c.acts.ccadj, ScheduledActivity(idt, Int32(444), (p(1), Float32(seq), 0f0, 0f0, 0f0, 0f0), length(vals) == 1 ? 1f0 : 0f0))      # OPGET(…,1,…): NP < 0 when there are more
     else                                                  # MULTS: PRM(1) species, PRM(2) value
         push!(c.multipliers, GrowthMultiplier(tag, idt, unsafe_trunc(Int32, p(1)), p(2)))
     end

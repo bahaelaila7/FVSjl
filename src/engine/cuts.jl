@@ -762,8 +762,8 @@ end
 # THINPRSC (cuts.f label 300 → 550, ICFLAG 7): removes the records PRE-MARKED with a cut code in the tree data, at cutting
 # efficiency CUTEFF = PRMS(1) (initre.f:1194-1196 fills a blank with EFF; an explicit 0 removes nothing). Selection
 # (cuts.f:1108-1121, WK2 at label 750): NPS = 1 (no 3rd field) ⇒ KUTKOD ≥ 2; NPS = 2 ⇒ KUTKOD = KUTNOW = IFIX(PRMS(2))
-# (initre.f:1201-1207; `params[3]` carries NPS). KUTNOW = −1 reads a WK6 the fvsCutNow API preloads with per-record
-# proportions (cuts.f:196-198) — not reachable from a keyword file, where WK6 holds the last pass's leftovers; nothing is
+# (initre.f:1201-1207; `params[3]` carries NPS). KUTNOW = −1 (rFVS's fvsCutNow) takes from each record the share the caller put
+# in WK6 (cuts.f:196-198, 1115-1116, 1201), whatever CUTEFF; from a keyword file WK6 holds the last pass's leftovers: nothing is
 # selected here. All species, all DBH, LNOCUT false, no SPLEAVE (LINCL is only tested at label 800). LSPECL ⇒ record order.
 # DO 1100 (cuts.f:1191-1399): PREM = WK4·CUTEFF capped at WK4, booked through _do1100_commit! (yarding loss, WK4) like every
 # other method; DO 1700 (_cuts_do1700!) then removes PROB − WK4 with the .0005 / 1E-5 rules and books TCUT/WK3/ESTUMP.
@@ -773,12 +773,14 @@ function _thinprsc!(s::StandState, act::ScheduledActivity)
     cuteff = act.params[1]
     nps = act.params[3] >= 2f0 ? 2 : 1
     kutnow = trunc(Int32, act.params[2])
-    (nps == 2 && kutnow == Int32(-1)) && return nothing
+    wk6 = s.control.ev_x.api_wk6; share = nps == 2 && kutnow == Int32(-1)
+    (share && isempty(wk6)) && return nothing
     s.control.cuts.opdone = true
     wk4 = Float32[t.tpa[i] for i in 1:n]
     @inbounds for it in 1:n
-        (nps == 1 ? t.cut_code[it] >= Int32(2) : t.cut_code[it] == kutnow) || continue
-        prem = wk4[it] * cuteff
+        w = share && it <= length(wk6) ? wk6[it] : 0f0
+        (share ? w > 0f0 : nps == 1 ? t.cut_code[it] >= Int32(2) : t.cut_code[it] == kutnow) || continue
+        prem = wk4[it] * (share ? w : cuteff)
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         _do1100_commit!(s, wk4, it, prem)

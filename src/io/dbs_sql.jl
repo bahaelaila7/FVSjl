@@ -101,7 +101,7 @@ function dbs_new_caseid(s::StandState, n::Integer)::String
     _CASE_UUID[] || return string(strip(s.plot.stand_id), "-", n)
     x = s.control.ev_x
     if isempty(x.case_uuid)
-        h = string(Libc.rand(UInt64); base = 16, pad = 16) * string(Libc.rand(UInt64); base = 16, pad = 16)
+        h = bytes2hex(Libc.getrandom!(Vector{UInt8}(undef, 16)))
         x.case_uuid = string(h[1:8], '-', h[9:12], "-4", h[14:16], '-', "89ab"[1+mod(Int(h[17]), 4)], h[18:20], '-', h[21:32])
     end
     return x.case_uuid

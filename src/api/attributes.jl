@@ -100,6 +100,14 @@ end
 
 # ── trees ────────────────────────────────────────────────────────────────────
 
+# WK6 lasts from stop points 1 and 2 to CUTS, by slot (TREMOV does not move it).
+function _api_set_wk6!(v::ApiView, i::Int, x)
+    1 <= v.stop <= 2 || return
+    w = v.s.control.ev_x.api_wk6; length(w) == v.s.trees.n || (resize!(w, v.s.trees.n); fill!(w, 0f0))
+    w[i] = Float32(x)
+    return
+end
+
 # PROB(I) between GRINCR's TRIPLE and UPDATE, where the engine holds the survivors already: the PROB of the start of the
 # cycle, or TRIPLE's share of it (base/triple.f:67, :130; ITFN = NL+2I-1).
 function _api_prob(v::ApiView, i::Int)::Float32
@@ -167,7 +175,7 @@ const _API_TREE = Dict{String,Tuple{Function,Function}}(
     "crownwt0" => _api_crown(0), "crownwt1" => _api_crown(1), "crownwt2" => _api_crown(2), "crownwt3" => _api_crown(3),
     "crownwt4" => _api_crown(4), "crownwt5" => _api_crown(5), "id" => _api_ifield(:tree_id), "special" => _api_ifield(:special),
     "kutkod" => _api_ifield(:cut_code),
-    "wk6" => ((v, i) -> 0.0, (v, i, x) -> nothing))                    # a work array: what FVS returns has no meaning
+    "wk6" => ((v, i) -> (w = v.s.control.ev_x.api_wk6; i <= length(w) ? Float64(w[i]) : 0.0), _api_set_wk6!))   # a work array: only what the caller puts there has a meaning
 const API_TREE_NAMES = ["tpa", "mort", "dbh", "dg", "ht", "htg", "crwdth", "cratio", "species", "age", "plot", "tcuft", "mcuft",
     "scuft", "bdft", "defect", "ptbalt", "mgmtcd", "plotsize", "bapctile", "crownwt0", "crownwt1", "crownwt2", "crownwt3",
     "crownwt4", "crownwt5", "id", "special", "kutkod", "wk6"]
@@ -414,6 +422,7 @@ function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, th
         _ev_scan_uses!(s); _ev_sstage!(s, 1)
         _api_reldsp!(s)
     elseif stop == 3
+        empty!(ex.api_wk6)
         thinned && _api_reldsp!(s)
         a.sdi = (stand_sdimax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # grincr.f:332-333
         _ev_sstage!(s, 2)
