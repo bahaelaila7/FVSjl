@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate data/restart/layout.txt and data/restart/dims.txt, the description of FVS's restart file that src/api/restart_layout.jl reads.
+"""Regenerate data/restart/layout.txt and data/restart/dims.txt, the description of FVS's restart file that src/io/restart_layout.jl reads.
     python3 tools/restart/make_layout.py /path/to/fvs            (the source tree the programs are built from)
     python3 tools/restart/make_layout.py /path/to/fvs --check    also makes the layout from the reading routines (GETSTD ...) and prints how they differ
 
