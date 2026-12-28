@@ -191,7 +191,7 @@ calibration: per species with ≥ NCALHT(5) records of DBH<5 (current DBH), star
 EDH = SMHTGF(D,H,CR=ICR/10,BA,BAL=(100−PCT)/100·BA,SI,RELHT=HT/AVH — the CURRENT height, taken before the IHTG
 back-dating and not capped)·RHCON(1); HCOR = ALOG(CORNEW), trapped to 0 outside [0.0821, 12.1825]. BA/PCT are the
 cratet LBKDEN DENSE's (the crown-init snapshot), AVH the AVHT40 top height. Stored RAW in htg_cor_init; the shared
-ORGANON dgdriv attenuation (_organon_cor_attenuate!) turns it into the per-cycle HCOR.
+ORGANON dgdriv attenuation (dgdriv_attenuate_cor!) turns it into the per-cycle HCOR.
 """
 function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector, avh::Float32)

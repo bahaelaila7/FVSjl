@@ -930,12 +930,15 @@ function oc_rg_flush!(s, iorg, fint)
         haskey(r, i) || continue
         d, h, htg0, dg0, htg, dg, dbh, org, small = r[i]
         small || continue
-        sp = Int(t.species[i]); cr = Float32(cr0[i]) / 10f0; ba = s.plot.basal_area; bal = ((100f0 - t.crown_ratio[i]) / 100f0) * ba; avh = s.plot.avg_height
+        sp = Int(t.species[i]); cr = Float32(isempty(cr0) ? t.crown_pct[i] : cr0[i]) / 10f0; ba = s.plot.basal_area; bal = ((100f0 - t.crown_ratio[i]) / 100f0) * ba; avh = s.plot.avg_height
         relht = avh <= 0f0 ? 1f0 : min(h / avh, 1.05f0); si = s.plot.sp_site_index[sp]; g = oc_smhtgf(sp, d, h, cr, ba, bal, si, relht)
         ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, g, false)
         xwt = d <= CA_RG_XMIN[sp] ? 0f0 : (d - CA_RG_XMIN[sp]) / (CA_RG_XMAX[sp] - CA_RG_XMIN[sp])
-        ca_rg_tree!(s, i, i, sp, d, h, false, false, g, fexp(s.calib.htg_cor_small[sp]), 0f0, active_multiplier(s.control, :regh, sp, yr), active_multiplier(s.control, :regd, sp, yr),
-                    fint / 5f0, 5f0 / fint, xwt, htg0, dg0, oc_bratio(sp, d), htg, org)
+        for k in (i, t.n + 2i - 1, t.n + 2i)                       # the copies too, if they are there; 9987 is the record's alone
+            haskey(r, k) || continue
+            ca_rg_tree!(s, i, k, sp, d, h, false, false, g, fexp(s.calib.htg_cor_small[sp]), 0f0, active_multiplier(s.control, :regh, sp, yr), active_multiplier(s.control, :regd, sp, yr),
+                        fint / 5f0, 5f0 / fint, xwt, r[k][3], r[k][4], oc_bratio(sp, d), r[k][5], org)
+        end
         rpt(s, _RW_9987, i, sp, h, htg, h + htg, dbh, dg)
     end
     rpt(s, _RG_9995, dbg_icyc(s)); oc_rg_list!(s, iorg)
@@ -1045,15 +1048,19 @@ wc_rg_cal!(s, i, sp, h, dbh, edh, term, scale3, finth) =
     rpt(s, "('NPLT=',A26,',  I=',I5,',  ISPC=',I3,',  H=',F6.1,',  DBH=',F5.1,',  ICR',I5,',  PCT=',F6.1,',  RELDEN=',F6.1 / 13X,'RHCON=',F10.3,',  EDH=',F10.3,', TERM=',F10.3,' SCALE3= ',F6.1,' FINTH= ',F6.1)",
         _nplt(s), i, sp, h, dbh, Int(s.trees.crown_pct[i]), _rg_past(s)[2][i], 0f0, _rhcon(s, sp), edh, term, scale3, finth)
 "op/regent.f: the lines of REGENT's pass over the records, printed before it."
-function op_rg_growth!(s, fint, cw, org_ran::Bool)
+function op_rg_growth!(s, stash, fint, cw, org_ran::Bool)
     t = s.trees; p = s.plot; c = s.calib; dens = s.density; yr = current_cycle_year(s)
     avht = (5f0 / fint) * p.avg_height + ((fint - 5f0) / fint) * p.at_avg_ht
     for i in species_major_order(s)
         sp = Int(t.species[i]); d = t.dbh[i]
         d >= WC_RG_XMAX[sp] && continue
-        wc_rg_tree!(s, i, i, sp, d, t.height[i], false, false, dens.point_bal[i], dens.point_ba[Int(t.plot_id[i])], p.avg_height, avht, fint, fint, _rhcon(s, sp) * fexp(c.htg_cor_small[sp]),
-                    cw === nothing ? 1f0 : cw[i], active_multiplier(s.control, :regh, sp, yr), active_multiplier(s.control, :regd, sp, yr), t.ht_growth[i], t.diam_growth[i], _rg_peek_zz(s), t.height[i];
-                    org = org_ran && c.op_iorg[i] == 1)
+        for l in 0:(stash === nothing ? 0 : 2)                # the record and the slots of its copies, whose HT(K) is an earlier tree's
+            k = l == 0 ? i : t.n + 2i - 2 + l; hc = l > 0 && stash.htg_copy[i]
+            wc_rg_tree!(s, i, k, sp, d, t.height[i], false, false, dens.point_bal[i], dens.point_ba[Int(t.plot_id[i])], p.avg_height, avht, fint, fint, _rhcon(s, sp) * fexp(c.htg_cor_small[sp]),
+                        cw === nothing ? 1f0 : cw[i], active_multiplier(s.control, :regh, sp, yr), active_multiplier(s.control, :regd, sp, yr),
+                        hc ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : t.ht_growth[i], l == 0 ? t.diam_growth[i] : l == 1 ? stash.dgU[i] : stash.dgL[i], _rg_peek_zz(s),
+                        l == 0 ? t.height[i] : t.stale_ht[k]; org = org_ran && c.op_iorg[i] == 1)
+        end
     end
 end
 

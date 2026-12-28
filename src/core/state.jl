@@ -1114,8 +1114,8 @@ mutable struct Calibration
     # OP (Olympic) per-tree ORGANON stash for the COOPERATING hooks (op/dgdriv.f): diameter_growth!(::Olympic)
     # runs the ORGANON EXECUTE once and stashes IORG/HGRO/CR2/MORTEXP here; height_growth!/crown_ratio_update!/
     # mortality! consume them (HGRO for IORG=1, CR2 for IORG=1, MORTEXP for ALL trees when ORGANON ran). Sized
-    # to t.n and refilled each diameter_growth! call; empty ⇒ ORGANON did not run this cycle. OP has no tripling
-    # (ICL4=0) so per-index alignment across the cycle's hooks is stable.
+    # to t.n and refilled each diameter_growth! call; empty ⇒ ORGANON did not run this cycle. When records triple (NUMTRIP)
+    # organon_orgtrip! gives the copies their record's values. OC uses the same ones in a cycle that triples.
     op_iorg::Vector{Int32}
     op_hgro::Vector{Float32}
     op_cr2::Vector{Float32}

@@ -2947,6 +2947,21 @@ largest height is 0 (`MAXHT`), leaves SNGNEW of those trees set, and the next ca
 HTGF gives such trees 0.1 ft times the multipliers and FMEFF shortens their crowns; both are ported.
 Case: none in the tests, because live has no result there. Draft: fvs-102.
 
+## organon/orgtrip.f, oc/regent.f, op/regent.f — the copies of an ORGANON tree lose ORGANON's results (OC, OP with NUMTRIP; 2026-12-28, repaired in the private build)
+
+OC and OP do not triple by themselves (ICL4 = 0, {oc,op}/grinit.f), but a NUMTRIP card turns it on (base/grincr.f:77). TRIPLE then calls ORGTRIP for each copy, and ORGTRIP copies
+IORG, the mark of a tree that ORGANON grows, and nothing else of COMMON /ORGANON/. Three things follow (MEASURED with FVSoc_up and FVSop_up):
+
+1. CROWN takes the new crown ratio of a tree with IORG = 1 from CR2 (oc/crown.f:282, op/crown.f:280). CR2 of a copy is 0, so its crown falls to 1 percent in the cycle in which it is made.
+2. REGENT treats the copies in the cycle in which they are made, before TRIPLE, and asks IORG(K) with K the place of the copy, which is not set yet (oc/regent.f, op/regent.f, two places
+   each). The copies of a small ORGANON tree get the height and diameter growth of the FVS small tree model, the tree itself those of ORGANON.
+3. When EXECUTE returns an error in a later cycle, DGDRIV goes on with the DGRO of the last one. That of a copy is 0, and `ALOG` of 0 stops the run with SIGFPE (oc/dgdriv.f:448, op/dgdriv.f:436).
+
+Without NUMTRIP, and for stands without ORGANON's trees, nothing changes.
+
+**Divergence from stock FVS:** in FVSjl a copy has CR2, DGRO, HGRO, MORTEXP and IORG of its tree (`organon_orgtrip!`, `organon_regent_slots!`), as with docs/patches/organon_tripling.patch.
+The goldens of test/fixtures/ocop_numtrip with ORGANON's trees are from a private build with that patch, the others from stock. Upstream draft: fvs-103.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

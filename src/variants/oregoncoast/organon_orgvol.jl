@@ -508,7 +508,7 @@ end
 #   - FMKILL's crown hand-back (fmkill.f:92-94) left ICR = −FMICR; jl keeps FMICR in s.fire.crown_bypass (crown_pct = +FMICR);
 #   - HTGSTP (htgstp.f:189, gradd.f:158) left ICR = −NEW; jl stores that negative in crown_pct too;
 #   - otherwise the cycle-start crown. OP's crown_pct still holds it (CR2 is applied at CROWN). OC's growth hook writes the
-#     ORGANON CR2 crown inline, so OC reads the hook's cycle-start stash oc_cr0 (OC never triples: INDS(5)=0).
+#     ORGANON CR2 crown inline, so OC reads the hook's cycle-start stash oc_cr0 (a cycle that triples has none: ICR is still the old one).
 # A negative ICR fails VOLCAL's CR test (orgvol.f:105 TERROR(4)) — MCF = 0 and the stale BBFV.
 @inline function _orgv_vols_icr(t, i::Int, byp::Vector{Int32}, pre::Vector{Int32})
     i <= length(byp) && byp[i] != 0 && return -Int(byp[i])

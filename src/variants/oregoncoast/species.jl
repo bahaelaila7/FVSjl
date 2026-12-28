@@ -32,6 +32,7 @@ function init_blockdata!(s::StandState, v::OregonCoast)
     s.control.zeide_sdi = false        # OC uses STAGE SDI (oc/grinit.f:129 LZEIDE=.FALSE.)
     s.rng.s0 = Float64(OC_RNG_SEED); s.rng.ss = OC_RNG_SEED
     fill!(s.control.ht_drag_sp, false) # LHTDRG all .FALSE. (oc/grinit.f:105) — ht from ORGANON
+    s.control.icl4 = Int32(0)          # ICL4=0 (oc/grinit.f:186): no record tripling unless a NUMTRIP card asks for it
     s.control.dg_sd = 0.0f0            # DGSD=0 (oc/grinit.f:172) — no DG serial-corr
     s.control.dg_stddev_bound = 0.0f0  # the SAME DGSD (oc/grinit.f:172; FVS has ONE): it gates the dgdriv.f calibration OLDRN
                                        # seeding + DO 191 BACHLO draws and the ESTAB ±10% random — the BM/CI field-disconnect
