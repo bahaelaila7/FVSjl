@@ -1,9 +1,8 @@
-# FVS keywords — structured form. Order is significant (list).
-# Numbers are numbers; strings are quoted. See README for the schema.
+# FVS keywords — order is significant. Flat ordered list.
 keywords:
   - STDIDENT:
       id: "S2 growth/mortality multipliers"
-  - raw: "NOAUTOES"
+  - NOAUTOES: {}
   - DESIGN:
       number_of_plots: 11
       nonstockable_code: 1
@@ -21,23 +20,23 @@ keywords:
       year: 1990
   - NUMCYCLE:
       cycles: 5
-  - raw: "ECHOSUM"
+  - ECHOSUM: {}
   - BAIMULT:
-      year: 2000
+      date: 2000
       species: 0
       multiplier: 1.2
   - HTGMULT:
-      year: 2000
+      date: 2000
       species: 0
       multiplier: 1.1
   - MORTMULT:
-      year: 2010
+      date: 2010
       species: 0
       multiplier: 0.5
   - FIXMORT:
-      year: 2015
+      date: 2015
       species: 0
-      rate: 0.1
+      mort_rate: 0.1
   - TREEFMT:
       format: "(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,T52,I2,T66,5I1,T54,7I1,T75,F3.0)"
   - TREEDATA: {}

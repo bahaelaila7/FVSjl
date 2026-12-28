@@ -1,9 +1,10 @@
 # FVSjl keyword reference
 
-Every keyword FVSjl recognizes, grouped by purpose, with — for **each keyword** — a full
-explanation of *what it does* (the underlying forestry/model concept, not just a restatement
-of the name), its **named parameters** (field position, units, defaults, codes), and a
-**worked example** in both input forms.
+Every keyword of FVS, grouped by purpose. The common ones have an entry of their own: what the keyword does, its
+**named parameters** (field position, units, defaults, codes) and a **worked example** in both input forms. The others
+stand in **tables** — one row per keyword with its fields and its effect — with one example per table or group. In a
+table `(n)` is the number of the field; a keyword without named fields is written in YAML as `keyword: "NAME"` with
+`params: [ … ]`, or as `raw:`. A test (`test/unit/test_keyword_docs.jl`) checks that no keyword is missing here.
 
 A keyword can be written in **two equivalent forms** — FVSjl reads either and runs them
 identically:
@@ -33,12 +34,12 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
 > and DBS-database sections, this reference now itemizes the **extension-model** keywords too:
 > the [establishment packet](#establishment-packet--ingrowth-tally--site-prep) options, the
 > [bark-beetle & defoliator models](#insect-models--bark-beetles-dfb--dftm--mpb) (DFB/DFTM/MPB),
-> [dwarf mistletoe](#dwarf-mistletoe), [Western Root Disease](#western-root-disease-rrin),
+> [dwarf mistletoe](#dwarf-mistletoe), [Western Root Disease](#western-root-disease-rdin),
 > [WWPB / NEWSPRED](#western-pine-beetle--landscape-wwpb--newspred),
 > [FVS-Climate](#fvs-climate-climate), and [canopy & shrub COVER](#canopy--shrub-cover). Each
 > entry is written from the FVSjl parser and cross-checked against the Fortran keyword reader,
-> and says where a keyword has no effect on the projection (report-only cards). The ORGANON growth model (OC/OP) is
-> a *variant*, not a keyword. See [PORT_STATUS.md](PORT_STATUS.md) for validation status.
+> and says where a keyword has no effect on the projection (report-only cards). The [`ORGANON`](#organon-oc-op) block sets
+> options of the ORGANON growth model in OC and OP. See [PORT_STATUS.md](PORT_STATUS.md) for validation status.
 
 > There is also a **second, *semantic* YAML flavor** (`format: fvs-stand/v1`) that describes a
 > stand by intent (`invyr`, `numcycle`, `treatments`, `treelist`…) rather than mirroring the
@@ -53,33 +54,37 @@ number. Convert between the forms with `bin/fvsjl-translate.jl` (or
 
 - [The YAML form — order-aware hierarchy](#the-yaml-form--order-aware-hierarchy)
 - [Order-significant relationships](#order-significant-relationships-you-must-preserve)
-- **Keyword groups** (every keyword documented with explanation + parameters + example):
-  - [Stand identification & run setup](#stand-identification--run-setup) — STDIDENT · STDINFO · DESIGN · SITECODE · INVYEAR · NUMCYCLE · TIMEINT · CYCLEAT · TREEFMT · TREEDATA · NOTREES · TFIXAREA · MANAGED · RESETAGE · PROCESS · REWIND · STOP
+- **Keyword groups:**
+  - [Stand identification & run setup](#stand-identification--run-setup) — STDIDENT · STDINFO · DESIGN · SITECODE · INVYEAR · NUMCYCLE · TIMEINT · CYCLEAT · TREEFMT · TREEDATA · NOTREES · TFIXAREA · MANAGED · RESETAGE · PROCESS · REWIND · STOP · MGMTID · STANDCN · LOCATE · MODTYPE · SPCODES · DATASCRN · POINTREF · PTGROUP · STATS · SPLABEL · AGPLABEL · OPEN · CLOSE · ADDFILE · ENDFILE · ECHO/NOECHO · NOSUM · SCREEN/NOSCREEN · DELOTAB · SVS
   - [Density limits](#density-limits) — SDIMAX · SDICALC · BAMAX
-  - [Growth calibration & modifiers](#growth-calibration--modifiers) — GROWTH · NOCALIB · READCORD/H/R · REUSCORD/H/R · BAIMULT · HTGMULT · CRNMULT · REGDMULT · REGHMULT · DGSTDEV · SERLCORR · RANNSEED · FIXDG · FIXHTG · FIXMORT · MORTMULT · MORTMSB · TREESZCP · NOHTDREG · HTGSTOP · TOPKILL
-  - [Thinning & harvest](#thinning--harvest) — THINBBA · THINABA · THINBTA · THINATA · THINSDI · THINCC · THINHT · THINQFA · THINRDEN · THINDBH · THINPT · SETPTHIN · THINAUTO · THINPRSC · SPECPREF · LEAVESP · SPLEAVE · CUTEFF · MINHARV · SALVAGE · YARDLOSS
+  - [Growth calibration & modifiers](#growth-calibration--modifiers) — GROWTH · NOCALIB · READCORD/H/R · REUSCORD/H/R · BAIMULT · HTGMULT · CRNMULT · REGDMULT · REGHMULT · DGSTDEV · SERLCORR · RANNSEED · FIXDG · FIXHTG · FIXMORT · MORTMULT · MORTMSB · TREESZCP · NOHTDREG · HTGSTOP · TOPKILL · FIXCW · CWEQN · CCADJ · PRMFROST
+  - [Thinning & harvest](#thinning--harvest) — THINBBA · THINABA · THINBTA · THINATA · THINSDI · THINCC · THINHT · THINQFA · THINRDEN · THINDBH · THINPT · SETPTHIN · THINAUTO · THINPRSC · SPECPREF · LEAVESP · SPLEAVE · CUTEFF · MINHARV · SALVAGE · YARDLOSS · PRUNE · THINRDSL
   - [Establishment & regeneration](#establishment--regeneration) — ESTAB · PLANT · NATURAL · SPROUT · NOSPROUT · NOAUTOES
-  - [Establishment packet — ingrowth, tally & site prep](#establishment-packet--ingrowth-tally--site-prep) — STOCKADJ · TALLY/TALLYONE/TALLYTWO · THRSHOLD · INGROW/NOINGROW · AUTALLY/NOAUTALY · MINPLOTS · MECHPREP · BURNPREP · SPECMULT · HTADJ · ADDTREES · HABGROUP · OUTPUT · PASSALL · PLOTINFO
+  - [Establishment packet — ingrowth, tally & site prep](#establishment-packet--ingrowth-tally--site-prep) — STOCKADJ · TALLY/TALLYONE/TALLYTWO · THRSHOLD · INGROW/NOINGROW · AUTALLY/NOAUTALY · MINPLOTS · MECHPREP · BURNPREP · SPECMULT · HTADJ · ADDTREES · HABGROUP · OUTPUT · PASSALL · PLOTINFO · BUDWORM · EZCRUISE · ESRANSD
   - [Species groups](#species-groups) — SPGROUP
   - [Site & treatments](#site--treatments) — SETSITE · FERTILIZ
-  - [Volume & merchandising](#volume--merchandising) — VOLUME · BFVOLUME · VOLEQNUM · MCDEFECT · BFDEFECT · MCFDLN · BFFDLN
+  - [Volume & merchandising](#volume--merchandising) — VOLUME · BFVOLUME · VOLEQNUM · MCDEFECT · BFDEFECT · MCFDLN · BFFDLN · DEFECT · FIAVBC · CFVOLEQU · BFVOLEQU
   - [Output & database](#output--database) — ECHOSUM · DATABASE · DSNOUT · SUMMARY · TREELIDB · CUTLIST · TREELIST · ATRTLIST · FVSSTAND · COMPUTDB · STRCLASS
-  - [Event monitor](#event-monitor) — IF · COMPUTE
+  - [Event monitor](#event-monitor) — IF · COMPUTE · THEN · ALSOTRY · ENDIF
   - [Fire & fuels (FFE)](#fire--fuels-ffe) — FMIN · SIMFIRE · FLAMEADJ · FIRECALC · MOISTURE · DROUGHT · CANCALC · USECFIM · CFIMCALC · FUELINIT · FUELSOFT · FUELMODL · DEFULMOD · FUELDCAY · FUELMULT · FUELPOOL · FUELMOVE · FUELTRET · DUFFPROD · PILEBURN · SNAGINIT · SNAGFALL · SNAGDCAY · SNAGBRK · SNAGPSFT · SNAGPBN · SALVAGE · SALVSP · FMORTMLT · CARBREPT · CARBCALC · POTFIRE · POTFMOIS · POTFWIND/TEMP/SEAS/PAB · SOILHEAT
-  - [Economics (ECON)](#economics-econ) — ECON · STRTECON · ANNUCST · HRVVRCST · HRVRVN · TCONDMLT
+  - [Economics (ECON)](#economics-econ) — ECON · STRTECON · ANNUCST · HRVVRCST · HRVRVN · TCONDMLT · all other cost, revenue and table cards
   - **Extension models:**
     - [Insect models — bark beetles (DFB / DFTM / MPB)](#insect-models--bark-beetles-dfb--dftm--mpb) — DFB · DFTM · MPB blocks (MANSTART · RANSTART · MANSCHED · RANSCHED · RANNSEED · … + model-specific cards)
-    - [Dwarf mistletoe](#dwarf-mistletoe) — MISTOE · MISTPRT · MISTMULT · MISTPINF · MISTPREF · THINMIST · DMAUTO
-    - [Western Root Disease (RRIN)](#western-root-disease-rrin) — RDIN block · RRTYPE · RRINIT · SAREA · RSEED · BBCLEAR · report cards
+    - [Western spruce budworm (WSBW)](#western-spruce-budworm-wsbw) — WSBW block · DEFOL · GENDEFOL · OBSCHED · BWSPRAY · DAMAGE · …
+    - [White pine blister rust (BRUST)](#white-pine-blister-rust-brust) — BRUST block · RUSTINDX · RIBES · PRUNE · EXCISE · STOCK · CANKDATA · BROUT · …
+    - [Dwarf mistletoe](#dwarf-mistletoe) — MISTOE · MISTPRT · MISTMULT · MISTPINF · MISTPREF · THINMIST · DMAUTO · MISTGMOD · MISTHMOD · MISTMORT · MISTABLE · MISTOFF · DM… cards of the spatial model
+    - [Western Root Disease (RDIN)](#western-root-disease-rdin) — RDIN block · RRTYPE · RRINIT · SAREA · RSEED · BBCLEAR · report cards
     - [Western pine beetle & landscape (WWPB / NEWSPRED)](#western-pine-beetle--landscape-wwpb--newspred) — BMIN block · NEWSPRED
     - [FVS-Climate (CLIMATE)](#fvs-climate-climate) — CLIMATE block · CLIMDATA · GROWMULT · MORTMULT · MXDENMLT · AUTOESTB
     - [Canopy & shrub COVER](#canopy--shrub-cover) — COVER block · CANOPY · SHRUBS · SHRBLAYR · SHRUBHT · SHRUBPC · output toggles
   - [Compression & tripling](#compression--tripling) — COMPRESS · NOTRIPLE · NUMTRIP
+  - [ORGANON (OC, OP)](#organon-oc-op) — ORGANON block · ORGINFO · INPFILE · ORGVOLS · OSUCFVOL · OSUBFVOL · ORGOFF
   - [Landscape runs (PPE master keywords)](#landscape-runs-ppe-master-keywords) — ADDSTAND · PROJECT · YIELDS · MSPOLICY · BMPPIN · …
 
 > **Conventions.** In each entry the number in `(n)` after a parameter is its 1-based **field
 > position** on the `.key` card (field `n` at cols `10·n+1 … 10·n+10`); the same name is the
-> YAML key. `date`(1) blank ⇒ cycle 1; ≥ 1000 = calendar year, < 1000 = cycle. `species`
+> YAML key (the full list is `data/keyword_parameters.csv`; a name that is not in it stops the run with an error).
+> Keywords without named parameters are written `keyword: "NAME"` with `params: [...]`, one text per field. `date`(1) blank ⇒ cycle 1; ≥ 1000 = calendar year, < 1000 = cycle. `species`
 > accepts an alpha/FIA/PLANTS code, `0`/`ALL`, or `−N` for [SPGROUP](#species-groups) *N*.
 > The **structures** (the two YAML flavors, the tree `.tre`/`.csv`) are in [FORMATS.md](FORMATS.md).
 
@@ -161,8 +166,7 @@ STDIDENT
 LOBLOLLY01                Loblolly pine demo, Talladega NF
 ```
 ```yaml
-- STDIDENT: { id: "LOBLOLLY01" }
-- raw: "LOBLOLLY01                Loblolly pine demo, Talladega NF"
+- STDIDENT: { id: "LOBLOLLY01                Loblolly pine demo, Talladega NF" }
 ```
 *Names the stand `LOBLOLLY01` and titles it "Loblolly pine demo, Talladega NF".*
 
@@ -278,8 +282,8 @@ CYCLEAT     2013.
 **Example:**
 ```text
 TREEFMT
-(I4,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,2(1X,2F3.1),I1,3(F3.0,I1),6F3.0,
- F2.0,2I1,I2,2I3,2I1,F3.0)
+(I4,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,2(1X,2F3.1),I1,3(F3.0,I1),6F3.0,F2.0,
+2I1,I2,2I3,2I1,F3.0)
 ```
 ```yaml
 - TREEFMT: { format: "(I4,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,2(1X,2F3.1),I1,3(F3.0,I1),6F3.0,F2.0,2I1,I2,2I3,2I1,F3.0)" }
@@ -387,6 +391,53 @@ STOP
 - STOP: {}
 ```
 *Ends the keyword run.*
+
+### More run setup, input and printing keywords
+
+| Keyword | Fields and effect |
+|---|---|
+| `MGMTID` | Next record: management id, 4 characters, printed in the report headings and written to the tables. |
+| `STANDCN` | Next record: the control number of the stand in a database. It is written to `FVS_Cases` and replaces `%Stand_CN%` in SQL text. |
+| `LOCATE` | (1) latitude, (2) longitude, (3) state code, (4) county code. Blank = value of the forest. |
+| `MODTYPE` | (1) CR only: model type, 1 southwestern mixed conifer, 2 southwestern ponderosa pine, 3 Black Hills ponderosa pine, 4 spruce-fir, 5 lodgepole pine. (3) forest type; 1000 + the type keeps it for the whole run. |
+| `SPCODES` | (1) species, blank = all. Next record: new 4-character code of the species, or of all species (20 per record). The new codes are used to read the tree data. |
+| `DATASCRN` | (1) smallest and (2) largest DBH of the tree records to read (largest is excluded), (3) species they apply to, 0 = all. Other records are skipped. |
+| `POINTREF` | (1) 1 = point numbers in keywords are those of the tree data (default), 2 = FVS's own numbers 1, 2, 3 … |
+| `PTGROUP` | (1) name of a group of sample points, blank = `PTGROUP01`, … Next record(s): point numbers, up to 50; `&` at the end continues. Up to 30 groups. Used by the point thinnings. |
+| `STATS` | (1) significance level, default 0.05. Prints the statistics of the inventory (means, standard errors, confidence limits). |
+| `SPLABEL` | Next record(s): labels of the stand, separated by commas; `&` at the end continues; `ALL` = every label in use. |
+| `AGPLABEL` | Next record(s), inside `IF` … `THEN`: labels of this group of activities. The group is used only for stands that share a label with it. |
+| `OPEN` | (1) unit, and the status and format codes of FVS; next record: file name. Connects a file to a unit. |
+| `CLOSE` | (1) unit to close, (2) unit from which keywords are read next, default 15 = the keyword file. |
+| `ADDFILE` | (1) unit from which keywords are read from here on. |
+| `ENDFILE` | (1) unit, default the summary file: ends the file. |
+| `ECHO` / `NOECHO` | The keywords are listed in the text report (default) / are not. |
+| `NOSUM` | No summary table in the text report. |
+| `SCREEN` / `NOSCREEN` | Prints the summary table while the run goes on, (1) = unit / does not. No effect on results. |
+| `DELOTAB` | (1) table to leave out of the text report: 1 stand composition, 2 sample trees, 3 summary, 4 activity schedule; blank = all of them. |
+| `SVS` | Writes files for the Stand Visualization System. (1) plot shape: 0 square, 1 subdivided square (default), 2 round, 3 subdivided circle; (2) resolution of the ground file, default 100, 0 = none; (3) 1 = range poles; (4) 1 = subplot boundaries; (5) color of the ground, default 2, negative = uniform; (6) 1 = metric; (7) any value = run the model without writing files. |
+| `ANIN`, `RRIN` | Old root disease models. FVS prints that they are obsolete and goes on; use [`RDIN`](#western-root-disease-rdin). |
+
+```text
+MODTYPE            3
+MGMTID
+A001
+LOCATE         43.90    103.50
+PTGROUP   WETPLOTS
+1 4 7
+```
+```yaml
+- keyword: "MODTYPE"
+  params: ["3"]
+- MGMTID: {}
+- raw: "A001"
+- keyword: "LOCATE"
+  params: ["43.90", "103.50"]
+- keyword: "PTGROUP"
+  params: ["WETPLOTS"]
+- raw: "1 4 7"
+```
+*A Black Hills stand with management id A001, a location, and a named group of three sample points.*
 
 ## Density limits
 
@@ -614,7 +665,7 @@ base model doesn't capture). Not DBH-windowed.
 - `multiplier`(3) — the DDS multiplier (no default — supply it).
 **Example:**
 ```text
-BAIMULT       2010.0       11.0       1.2
+BAIMULT       2010.0      11.0       1.2
 ```
 ```yaml
 - BAIMULT: { date: 2010, species: 11, multiplier: 1.2 }
@@ -632,7 +683,7 @@ DBH-windowed.
 - `multiplier`(3) — the height-increment multiplier (no default).
 **Example:**
 ```text
-HTGMULT       2010.0        0.0      0.85
+HTGMULT       2010.0       0.0      0.85
 ```
 ```yaml
 - HTGMULT: { date: 2010, species: 0, multiplier: 0.85 }
@@ -653,7 +704,7 @@ report adjustment. Unlike `BAIMULT`/`HTGMULT`, `CRNMULT` **is** DBH-windowed, us
 - `dbh_max`(5) — window upper bound (closed). Default `99999`.
 **Example:**
 ```text
-CRNMULT       2005.0        0.0       1.1       5.0      20.0
+CRNMULT       2005.0       0.0       1.1       5.0      20.0
 ```
 ```yaml
 - CRNMULT: { date: 2005, species: 0, multiplier: 1.1, dbh_min: 5, dbh_max: 20 }
@@ -671,7 +722,7 @@ diameter development of regenerating cohorts. Not DBH-windowed.
 - `multiplier`(3) — the small-tree diameter-growth multiplier (no default).
 **Example:**
 ```text
-REGDMULT      2005.0        0.0       1.15
+REGDMULT      2005.0       0.0      1.15
 ```
 ```yaml
 - REGDMULT: { date: 2005, species: 0, multiplier: 1.15 }
@@ -688,7 +739,7 @@ REGENT small-tree height model. Not DBH-windowed.
 - `multiplier`(3) — the small-tree height-growth multiplier (no default).
 **Example:**
 ```text
-REGHMULT      2005.0       11.0       0.9
+REGHMULT      2005.0      11.0       0.9
 ```
 ```yaml
 - REGHMULT: { date: 2005, species: 11, multiplier: 0.9 }
@@ -766,7 +817,7 @@ shock (e.g. a drought year, a release treatment) confined to one cycle. DBH-wind
 - `dbh_max`(5) — window upper bound (half-open). Default `99999`.
 **Example:**
 ```text
-FIXDG         2015.0        0.0       0.7       0.0      12.0
+FIXDG         2015.0       0.0       0.7       0.0      12.0
 ```
 ```yaml
 - FIXDG: { date: 2015, species: 0, value: 0.7, dbh_min: 0, dbh_max: 12 }
@@ -786,7 +837,7 @@ DBH-windowed (`[dbh_min, dbh_max)`); same-cycle cards compound in order.
 - `dbh_max`(5) — window upper bound (half-open). Default `99999`.
 **Example:**
 ```text
-FIXHTG        2015.0       11.0       0.5
+FIXHTG        2015.0      11.0       0.5
 ```
 ```yaml
 - FIXHTG: { date: 2015, species: 11, value: 0.5 }
@@ -811,7 +862,7 @@ rate is controlled by the `combine` option. The rate is clamped to `[0,1]` unles
 - `point_flag`(7) — point/size-concentration flag; `≥ 10` concentrates the kill by tree size (10 from below, 20 from above), 1 onto points. Default `0`.
 **Example:**
 ```text
-FIXMORT       2020.0        0.0      0.25       6.0      99.0       2.0
+FIXMORT       2020.0       0.0      0.25       6.0      99.0       2.0
 ```
 ```yaml
 - FIXMORT: { date: 2020, species: 0, mort_rate: 0.25, dbh_min: 6, dbh_max: 99, combine: 2 }
@@ -833,7 +884,7 @@ DBH-windowed (`[dbh_min, dbh_max)`).
 - `dbh_max`(5) — window upper bound (half-open). Default `99999`.
 **Example:**
 ```text
-MORTMULT      2005.0       11.0       2.0       0.0       5.0
+MORTMULT      2005.0      11.0       2.0       0.0       5.0
 ```
 ```yaml
 - MORTMULT: { date: 2005, species: 11, multiplier: 2.0, dbh_min: 0, dbh_max: 5 }
@@ -927,7 +978,7 @@ increment is applied.
 - `sd_severity`(7) — STDPBR, standard deviation of the kill proportion (`≤ 0` ⇒ deterministic). Default `0`.
 **Example:**
 ```text
-HTGSTOP       2010.0        0.0       0.0      30.0       1.0       0.5       0.0
+HTGSTOP       2010.0       0.0       0.0      30.0       1.0       0.5       0.0
 ```
 ```yaml
 - HTGSTOP: { date: 2010, species: 0, ht_min: 0, ht_max: 30, prob: 1.0, mean_severity: 0.5, sd_severity: 0 }
@@ -953,12 +1004,31 @@ in `HTGSTOP` (`BACHLO(AVEPRB, STDPBR)`, `PRB`).
 - `sd_severity`(7) — STDPBR, standard deviation of the kill fraction (`≤ 0` ⇒ deterministic). Default `0`.
 **Example:**
 ```text
-TOPKILL       2010.0        0.0      25.0    9999.0       1.0       0.3       0.0
+TOPKILL       2010.0       0.0      25.0    9999.0       1.0       0.3       0.0
 ```
 ```yaml
 - TOPKILL: { date: 2010, species: 0, ht_min: 25, ht_max: 9999, prob: 1.0, mean_severity: 0.3, sd_severity: 0 }
 ```
 *In 2010, tops-kills 30 % of the height of every tree taller than 25 ft, recording a permanent broken top on large trees.*
+
+### Crown width, canopy cover and frozen ground
+
+| Keyword | Fields and effect |
+|---|---|
+| `FIXCW` | (1) date, (2) species, (3) multiplier of crown width, default 1, for trees with (4) DBH at least 0 and (5) below 999. |
+| `CWEQN` | (1) species, blank = all, (2) DBH where the equation changes. Next record, eight fields of 10 columns: `C0`–`C3` below that DBH, `C0`–`C3` above it. Crown width = C0 + C1·DBH + C2·DBH^C3. |
+| `CCADJ` | (1) date, (2) coefficient of crown overlap in percent canopy cover, default 1. Without a date it applies from the start of the run. |
+| `PRMFROST` | AK only. (1) date, (2) 1 = the stand is on permafrost, any other value = it is not. Changes the growth of the species that respond to it. |
+
+```text
+FIXCW           2010        DF       0.9       5.0
+```
+```yaml
+- keyword: "FIXCW"
+  params: ["2010", "DF", "0.9", "5.0"]
+```
+*From 2010 on, the crowns of Douglas-fir of 5 inches and more are 10 percent narrower.*
+
 ## Thinning & harvest
 
 Thinning keywords schedule a **cut** on a given cycle. FVSjl runs them in two passes each cutting cycle (mirroring FVS `cuts.f`): first the **modifiers** (`SPECPREF`, `SPLEAVE`/`LEAVESP`, `MINHARV`, `SETPTHIN`, `TCONDMLT`) set the state the methods read, then the **methods** (`THIN*`) actually remove trees. Same-cycle activities apply in input order.
@@ -1007,7 +1077,7 @@ A THIN card is `KEYWORD` in cols 1–8, then up to seven 10-column fields. `year
 - `ht_max`(7) — largest total height eligible, ft (`<`); blank ⇒ no upper limit. *(YAML slot named `plot`.)*
 **Example:**
 ```text
-THINBBA           2010        70.
+THINBBA         2010       70.
 ```
 ```yaml
 - THINBBA: { year: 2010, residual_basal_area: 70 }
@@ -1024,7 +1094,7 @@ THINBBA           2010        70.
 - `ht_min`(6) / `ht_max`(7) — optional height window, ft *(YAML slots `species`/`plot`)*.
 **Example:**
 ```text
-THINABA           2020        40.        1.0       12.
+THINABA         2020       40.       1.0       12.
 ```
 ```yaml
 - THINABA: { year: 2020, residual_basal_area: 40, cut_efficiency: 1.0, dbh_min: 12 }
@@ -1041,7 +1111,7 @@ THINABA           2020        40.        1.0       12.
 - `ht_min`(6) / `ht_max`(7) — optional height window, ft *(YAML slots `species`/`plot`)*.
 **Example:**
 ```text
-THINBTA           2015       300.
+THINBTA         2015      300.
 ```
 ```yaml
 - THINBTA: { year: 2015, residual_tpa: 300 }
@@ -1058,7 +1128,7 @@ THINBTA           2015       300.
 - `ht_min`(6) / `ht_max`(7) — optional height window, ft *(YAML slots `species`/`plot`)*.
 **Example:**
 ```text
-THINATA           2025       150.
+THINATA         2025      150.
 ```
 ```yaml
 - THINATA: { year: 2025, residual_tpa: 150 }
@@ -1076,7 +1146,7 @@ THINATA           2025       150.
 - `direction`(7) — 0 = throughout (proportional), 1 = from below, 2 = from above. Default 0.
 **Example:**
 ```text
-THINSDI           2030       200.         0.        0.        0.        1.
+THINSDI         2030      200.                   0                            1.
 ```
 ```yaml
 - THINSDI: { year: 2030, residual_sdi: 200, species: 0, direction: 1 }
@@ -1094,7 +1164,7 @@ THINSDI           2030       200.         0.        0.        0.        1.
 - `direction`(7) — 0 throughout / 1 below / 2 above. Default 0.
 **Example:**
 ```text
-THINCC            2035        60.         0.        0.        0.        1.
+THINCC          2035       60.                                                1.
 ```
 ```yaml
 - THINCC: { year: 2035, residual_ccf: 60, direction: 1 }
@@ -1113,7 +1183,7 @@ THINCC            2035        60.         0.        0.        0.        1.
 - `residual_ba`(7) — residual basal area left in the class (ft²/acre); if > 0 the target is BA, else TPA.
 **Example:**
 ```text
-THINHT            2012         0.       25.         .8        0.       50.
+THINHT          2012        0.       25.        .8                 50.
 ```
 ```yaml
 - THINHT: { year: 2012, ht_min: 0, ht_max: 25, cut_efficiency: 0.8, residual_tpa: 50 }
@@ -1134,7 +1204,7 @@ THINHT            2012         0.       25.         .8        0.       50.
 - units switch — one integer: `≤ 0` ⇒ target is basal area, `= 1` ⇒ trees/acre, `> 1` ⇒ SDI.
 **Example:**
 ```text
-THINQFA           2040        2.       20.         0.       1.3        2.       60.
+THINQFA         2040        2.       20.        0.       1.3        2.       60.
 1
 ```
 ```yaml
@@ -1155,7 +1225,7 @@ THINQFA           2040        2.       20.         0.       1.3        2.       
 - `direction`(7) — 0 throughout / 1 below / 2 above. Default 0.
 **Example:**
 ```text
-THINRDEN          2018        50.         0.        0.        0.        1.
+THINRDEN        2018       50.                                                1.
 ```
 ```yaml
 - THINRDEN: { year: 2018, residual_relsdi: 50, direction: 1 }
@@ -1174,7 +1244,7 @@ THINRDEN          2018        50.         0.        0.        0.        1.
 - `residual_ba`(7) — residual basal area left in the class, ft²/acre (if > 0 the target is BA).
 **Example:**
 ```text
-THINDBH           2015         0.       12.         .8
+THINDBH         2015        0.       12.        .8
 ```
 ```yaml
 - THINDBH: { year: 2015, dbh_min: 0, dbh_max: 12, cut_efficiency: 0.8 }
@@ -1192,8 +1262,8 @@ THINDBH           2015         0.       12.         .8
 - `direction`(7) — 0 throughout / 1 below / 2 above.
 **Example:**
 ```text
-SETPTHIN          2020         0.        2.
-THINPT            2020        40.         0.        0.        0.        0.        1.
+SETPTHIN        2020        0.        2.
+THINPT          2020       40.                                                1.
 ```
 ```yaml
 - SETPTHIN: { year: 2020, point: 0, metric: 2 }
@@ -1209,7 +1279,7 @@ THINPT            2020        40.         0.        0.        0.        0.      
 - `metric`(3) — residual metric code: `1` = trees/acre, `2` = basal area, `3` = SDI (Zeide), `4` = crown cover, `5` = Curtis relative density.
 **Example:**
 ```text
-SETPTHIN          2020         3.        1.
+SETPTHIN        2020        3.        1.
 ```
 ```yaml
 - SETPTHIN: { year: 2020, point: 3, metric: 1 }
@@ -1225,12 +1295,12 @@ SETPTHIN          2020         3.        1.
 - `cut_efficiency`(4) — fraction 0–1 removed per selected tree; blank ⇒ CUTEFF (1.0).
 **Example:**
 ```text
-THINAUTO          2000        50.       70.
+THINAUTO        2000       50.       70.
 ```
 ```yaml
-- THINAUTO: { year: 2000, cut_efficiency: 50 }
+- THINAUTO: { year: 2000, autmin: 50, autmax: 70 }
 ```
-*From 2000 on, whenever stocking reaches 70 % of full it is thinned from below back to 50 %.* (In the YAML schema fields 2–3 map to `cut_efficiency`; write the percents positionally if you need both `autmin` and `autmax`.)
+*From 2000 on, whenever stocking reaches 70 % of full it is thinned from below back to 50 %.*
 
 #### THINPRSC
 **What it does:** A **prescription** thin: it removes exactly the tree records the user **pre-marked** with a cut code in the input tree data (cut code ≥ 2), at `cut_efficiency`, across all species and diameters. Rather than a density rule, this replays a marked-tree cruise/marking — the model cuts the stems the field crew flagged.
@@ -1239,7 +1309,7 @@ THINAUTO          2000        50.       70.
 - `cut_efficiency`(2) — fraction 0–1 of each marked record removed; blank ⇒ CUTEFF (1.0). (A record left at ≤ 0.0005 residual is removed whole.)
 **Example:**
 ```text
-THINPRSC          2010         1.0
+THINPRSC        2010       1.0
 ```
 ```yaml
 - keyword: "THINPRSC"
@@ -1255,7 +1325,7 @@ THINPRSC          2010         1.0
 - `preference`(3) — integer priority added to the removal weight; higher ⇒ removed earlier.
 **Example:**
 ```text
-SPECPREF          2010        LP         5.
+SPECPREF        2010        LP        5.
 ```
 ```yaml
 - SPECPREF: { year: 2010, species: "LP", preference: 5 }
@@ -1270,10 +1340,10 @@ SPECPREF          2010        LP         5.
 - `leave_flag`(3) — `> 0` ⇒ protect (leave); `≤ 0` ⇒ clear the flag. Default protects when the species field is given.
 **Example:**
 ```text
-LEAVESP           2010        WO         1.
+LEAVESP         2010        WO        1.
 ```
 ```yaml
-- LEAVESP: { year: 2010, species: "WO" }
+- LEAVESP: { year: 2010, species: "WO", leave_flag: 1 }
 ```
 *Protects white oak from all thinning starting in 2010.*
 
@@ -1285,10 +1355,10 @@ LEAVESP           2010        WO         1.
 - `leave_flag`(3) — `> 0` protect, `≤ 0` clear.
 **Example:**
 ```text
-SPLEAVE           2010        -2         1.
+SPLEAVE         2010        -2        1.
 ```
 ```yaml
-- SPLEAVE: { year: 2010, species: -2 }
+- SPLEAVE: { year: 2010, species: -2, leave_flag: 1 }
 ```
 *Protects every species in [SPGROUP](#species-groups) 2 from thinning starting in 2010.*
 
@@ -1298,7 +1368,7 @@ SPLEAVE           2010        -2         1.
 - `proportion`(1) — default cut/affect fraction, 0–1. FVS default is 1.0.
 **Example:**
 ```text
-CUTEFF             0.9
+CUTEFF           0.9
 ```
 ```yaml
 - CUTEFF: { proportion: 0.9 }
@@ -1316,25 +1386,26 @@ CUTEFF             0.9
 - `bf_min`(6) — minimum removed board-foot volume, bd ft/acre.
 **Example:**
 ```text
-MINHARV           2010        20.
+MINHARV         2010       20.
 ```
 ```yaml
-- MINHARV: { year: 2010, min_volume: 20 }
+- MINHARV: { year: 2010, ba_min: 20 }
 ```
-*From 2010, any scheduled cut that would remove less than 20 ft²/acre of basal area is canceled outright.* (The YAML `min_volume` maps to field 2 / `ba_min`; set the other minimums positionally.)
+*From 2010, any scheduled cut that would remove less than 20 ft²/acre of basal area is canceled outright.*
 
-#### SALVAGE  *(base model — inert)*
-**What it does:** The base-model `SALVAGE` thinning keyword is **abandoned** in FVS (`cuts.f`) and is a recognized **no-op** in FVSjl — accepted without error so it doesn't fall through as an unknown keyword, but it removes nothing. The functioning salvage operation (removing standing dead trees / snags after mortality or fire) lives in the Fire & Fuels Extension; see the FFE `SALVAGE`/`SALVSP` keywords under [Fire & fuels](#fire--fuels-ffe).
+#### SALVAGE  *(outside `FMIN`: not a keyword)*
+**What it does:** Nothing. FVS took its base-model `SALVAGE` out of the keyword table, so that a `SALVAGE` card outside a block raises
+error FVS01 and is skipped; FVSjl does the same. To remove dead trees use [`SALVAGE` or `SALVSP` inside `FMIN`](#salvage-ffe).
 **Parameters:** *(none acted on — inert in the base model.)*
 **Example:**
 ```text
-SALVAGE           2010
+SALVAGE         2010
 ```
 ```yaml
 - keyword: "SALVAGE"
   params: ["2010"]
 ```
-*Recognized but has no effect in the base model; use the FFE SALVAGE keyword (inside an FMIN block) to actually salvage dead trees.*
+*Error FVS01, no effect; use the FFE SALVAGE keyword (inside an FMIN block) to actually salvage dead trees.*
 
 #### YARDLOSS
 **What it does:** Models **yarding / logging loss** — a fraction of the harvested volume that is left on site during extraction instead of being hauled out. It scales the **reported** removed merchantable, sawlog, and board-foot volumes by `(1 − PRLOST)` (total cubic and basal area still reflect the full physical removal), and routes the lost material into the fuel/down-wood pools, split into downed vs standing pieces. Used to make harvest-yield reporting reflect real extraction losses.
@@ -1345,13 +1416,21 @@ SALVAGE           2010
 - `prcrwn`(4) — the crown proportion of the loss, 0–1.
 **Example:**
 ```text
-YARDLOSS          2015        0.1        0.7        0.5
+YARDLOSS        2015       0.1       0.7       0.5
 ```
 ```yaml
 - keyword: "YARDLOSS"
   params: ["2015", "0.1", "0.7", "0.5"]
 ```
 *From 2015, 10 % of harvested merchantable/sawlog/board volume is lost in yarding (70 % of it downed, 30 % left as snags), reducing reported yields and adding to the down-wood pools.*
+
+### Pruning and the northeastern density thinning
+
+| Keyword | Fields and effect |
+|---|---|
+| `PRUNE` | (1) date, (2) method: 1 to a height of (3) feet, 2 (default) the same but at most the share (4) of the crown, 3 the same but not at all beyond that share, 4 the share (4) of the crown, 5 (3) feet off the crown, 6 and 7 like 2 and 3 with (3) as the length of the crown; (3) feet; (4) share, default 0.5; (5) species, (6) smallest DBH, (7) DBH below which trees are pruned, default 99. Raises the crown base. |
+| `THINRDSL` | NE only; elsewhere FVS prints that the keyword is not valid and goes on. Thins to a residual relative density of the SILVAH guide. Fields as in [`THINRDEN`](#thinrden): (1) date, (2) residual (required), (3) efficiency, (4) species, (5) smallest and (6) largest DBH, (7) 0 throughout, 1 from below, 2 from above. |
+
 ## Establishment & regeneration
 
 The Southern (SN) variant — like NE/CS/LS — implements a **partial, keyword-driven** establishment model: FVSjl does not spontaneously add ingrowth on its own. New trees enter the stand only where you explicitly schedule them inside an **establishment packet**. A packet is the block of cards bracketed by `ESTAB … END`: `ESTAB` opens it and carries the *date of the triggering disturbance* (a harvest, fire, site-prep, etc.); the `PLANT`, `NATURAL`, and `SPROUT` cards inside it each schedule one regeneration activity relative to that disturbance; `END` closes the packet. The bracket matters because the sub-keywords (`PLANT`/`NATURAL`/`SPROUT`/`NOSPROUT`/`TALLY`) are *establishment-extension* keywords read by the ESIN parser only **inside** a packet — a bare `SPROUT` at top level is an "INVALID KEYWORD" in stock FVS (FVSjl still tolerates the standalone `NOSPROUT`/`NOAUTOES` disable forms).
@@ -1840,6 +1919,15 @@ END
 
 > **Order & scope.** All of the above are read only between `ESTAB` and its `END`; cards apply in the order written and same-target cards resolve to whichever came **last** (e.g. a later all-species `SPECMULT 0` overwrites an earlier single-species multiplier). An unknown word in the block raises FVS01; a rejected field raises FVS04. `HABGROUP` and `OUTPUT` only affect the text report.
 
+### Age, budworm, survey and random numbers
+
+| Keyword | Fields and effect |
+|---|---|
+| `RESETAGE` | (1) date, (2) new stand age, as the [main keyword](#resetage). |
+| `BUDWORM` | (1) first and (2) last year of a budworm outbreak, up to 20 cards. The regeneration equations use the number of outbreak years in the five years before the disturbance and since it. |
+| `EZCRUISE` | Regeneration is predicted at the time of the disturbance or of the inventory. |
+| `ESRANSD` | (1) seed of the random numbers of the establishment model; 0 = from the clock, blank = the original seed. |
+
 ## Species groups
 
 A **named species group** lets you refer to several species at once with a single negative code. You define the group with `SPGROUP`, and thereafter any keyword's species field written as `−N` means "every member of the *N*-th group defined" (groups are numbered in definition order). This is the mechanism behind e.g. thinning "all oaks and hickories" with one card.
@@ -1881,7 +1969,7 @@ These keywords change the **site conditions or growth environment** partway thro
 - `sdimax`(7) — new maximum SDI; 0 ⇒ leave unchanged (overrides the BAMAX-derived value if both given).
 **Example:**
 ```text
-SETSITE       2020.0                             0        75.0
+SETSITE         2020                                      75         0
 ```
 ```yaml
 - site:
@@ -1898,11 +1986,11 @@ SETSITE       2020.0                             0        75.0
 - `efficacy`(5) — application efficacy multiplier scaling the response; default **1**.
 **Example:**
 ```text
-FERTILIZ      2015.0     200.0       0.0       0.0       1.0
+FERTILIZ        2015       200                             1
 ```
 ```yaml
 - site:
-    - FERTILIZ: { year: 2015, nitrogen: 200 }
+    - FERTILIZ: { year: 2015, nitrogen: 200, efficacy: 1 }
 ```
 *Applies 200 lb N/ac in 2015 at full efficacy, boosting diameter and height growth for the following 10 years.*
 
@@ -2011,7 +2099,7 @@ them (see `BFVOLUME`). This keyword has **no date field** — field 1 is the spe
 - `equation`(2) — the NVEL volume-equation id, a text token up to 10 characters (e.g. `841CLKE318`); a bare number is accepted too. Blank ⇒ the card is ignored.
 **Example:**
 ```text
-VOLEQNUM         131  841CLKE318
+VOLEQNUM         131841CLKE318
 ```
 ```yaml
 - VOLEQNUM: { species: 131, equation: "841CLKE318" }   # 131 = loblolly pine (FIA); NVEL Clark cubic eqn
@@ -2118,6 +2206,26 @@ BFFDLN          -1.0  -0.22314       1.0
   params: ["-1.0", "-0.22314", "1.0"]   # SPGROUP 1, B0=-0.22314, B1=1.0
 ```
 *Applies `VOLCOR = BFV·e^-0.22314 ≈ 0.80 BFV`, a ~20% board-foot (and sawtimber-cubic) reduction for every species in group 1, taken whenever it beats that species' other board-defect sources.*
+
+### Defect by diameter, FIA volumes and old equations
+
+| Keyword | Fields and effect |
+|---|---|
+| `DEFECT` | (1) 0 or blank both volumes, 1 cubic feet (east: pulpwood), 2 board feet (east: sawtimber); (2) species; (3) above 0 = ignore the defects in the tree data. Next record, eight fields of 10 columns: share of defect at 5, 10, 15, 20, 25, 30, 35 and 40 inches. |
+| `FIAVBC` | Cubic volumes, biomass and carbon by the FIA's national equations. (1) merchantability limits: 0 those of FIA (default), 1 those of the National Forest System; (3) species for the following limits: (4) smallest DBH, (5) top diameter, (6) stump height, and for sawlogs (7), (8), (9). Other keywords that change cubic volume or defect are then ignored. Field 2 is not used. |
+| `CFVOLEQU`, `BFVOLEQU` | BC and ON: (1) species, (2) size at which the equation changes and (3) its code; two more records of 14 coefficients of a cubic or board foot equation. Elsewhere FVS no longer uses them: it warns (FVS46, FVS45) and goes on. |
+
+```text
+DEFECT             1        PP
+      0.00      0.00      0.02      0.05      0.08      0.10      0.12      0.15
+```
+```yaml
+- keyword: "DEFECT"
+  params: ["1", "PP"]
+- raw: "      0.00      0.00      0.02      0.05      0.08      0.10      0.12      0.15"
+```
+*Cubic volume of ponderosa pine: no defect up to 10 inches, rising to 15 percent at 40 inches.*
+
 ## Output & database
 
 #### ECHOSUM
@@ -2230,7 +2338,7 @@ END
 **Example:**
 ```text
 CUTLIST
-THINBBA           2010      80.
+THINBBA         2010       80.
 ```
 ```yaml
 - output:
@@ -2243,14 +2351,14 @@ THINBBA           2010      80.
 #### TREELIST, CUTLIST, ATRTLIST and FVSSTAND (text files)
 **What it does:** these cards write one line per tree record to a text file next to the keyword file. `TREELIST` lists the trees at the end of a cycle and those of the inventory with its dead trees, `CUTLIST` the trees removed, `ATRTLIST` the trees left after a treatment; all three go to `<key>.trl`. `FVSSTAND` writes the longer records that the FVSStand program reads, for the end of a cycle and for the removed trees, to `<key>.fst`. The lists of BC and ON are metric. FVSjl writes the files when the main text report is requested (`run_keyfile(...; output = :mainout)`); the files of an earlier run are deleted first, as FVS does.
 **Parameters of `TREELIST`:**
-  - 1 — cycle or year; 0 = every cycle (default 1)
-  - 2 — unit number; default 3, `<key>.trl`. An `OPEN` card gives a unit another file, 16 is the main report, and a negative number asks for unformatted records.
-  - 3 — headings: 0 = page headings; above 0 = none, but a first record (`-999`) with the stand; below 0 = neither
-  - 4 — 1 = no list of the inventory; 2 = only that list
-  - 5 — above 0: list the trees that died (the trees per acre are 0, the mortality remains)
-  - 7 — above 0: the list of the inventory has the estimated diameter growth in place of the measured one
+- `date`(1) — cycle or year; 0 = every cycle (default 1)
+- `unit`(2) — unit number; default 3, `<key>.trl`. An `OPEN` card gives a unit another file, 16 is the main report, and a negative number asks for unformatted records.
+- `headings`(3) — headings: 0 = page headings; above 0 = none, but a first record (`-999`) with the stand; below 0 = neither
+- `inventory`(4) — 1 = no list of the inventory; 2 = only that list
+- `dead`(5) — above 0: list the trees that died (the trees per acre are 0, the mortality remains)
+- `growth`(7) — above 0: the list of the inventory has the estimated diameter growth in place of the measured one
 
-`CUTLIST` and `ATRTLIST` have fields 1–3 of these. `FVSSTAND` has field 1, and as field 2 the choice of `TREELIST`'s field 4.
+`CUTLIST` and `ATRTLIST` have fields 1–3 of these. `FVSSTAND` has `date`(1) and, as field 2, `inventory`.
 **Example:**
 ```text
 OPEN              71
@@ -2261,8 +2369,11 @@ FVSSTAND           0
 ```
 ```yaml
 - output:
-    - keyword: "TREELIST"
-      params: ["0", "71"]
+    - OPEN: { unit: 71 }
+    - raw: "trees.txt"
+    - TREELIST: { date: 0, unit: 71 }
+    - CUTLIST: { date: 0 }
+    - FVSSTAND: { date: 0 }
 ```
 *The tree list of every cycle in `trees.txt`, the removed trees in `<key>.trl` and the FVSStand records in `<key>.fst`.*
 
@@ -2313,6 +2424,73 @@ STRCLASS           1
 ```
 *Turns on structural-stage classification (default thresholds), enabling the BSCLASS/BCANCOV event-monitor variables.*
 
+### All keywords of the `DATABASE` block
+
+Each of these cards asks for one or more output tables. Field 1 is blank or 1 = the table and the text report, 2 = the table
+only (where FVS has a text report of it). In the metric variants (BC, ON) most table names end in `_Metric`. "Needs …" names
+the keyword that makes the model produce the numbers; without it the table stays empty.
+
+| Keyword | Table, fields |
+|---|---|
+| `SUMMARY` | `FVS_Summary`; (1) 2 = `FVS_Summary2`. |
+| `COMPUTDB` | `FVS_Compute`: the variables of `COMPUTE`. |
+| `TREELIDB`, `CUTLIDB`, `ATRTLIDB` | `FVS_TreeList`, `FVS_CutList`, `FVS_ATRTList`. Need `TREELIST`, `CUTLIST`, `ATRTLIST` outside the block. (2) species code: 1 FVS, 2 FIA, 3 PLANTS. |
+| `STRCLSDB` | `FVS_StrClass`. Needs `STRCLASS`. |
+| `CALBSTDB` | `FVS_CalibStats`: the scale factors found by calibration. |
+| `INVSTATS` | `FVS_Stats_Species`, `FVS_Stats_Stand`: statistics of the inventory. |
+| `REGREPTS` | `FVS_Regen_SitePrep`, `_HabType`, `_Tally`, `_Ingrow`, `_Sprouts`. |
+| `CLIMREDB` | `FVS_Climate`. Needs `CLIMATE`. |
+| `ECONRPTS` | `FVS_EconSummary`, `FVS_EconHarvestValue`; (1) 1 = only the first. Needs `ECON`. |
+| `POTFIRDB` | `FVS_PotFire` (east: `FVS_PotFire_East`), `FVS_PotFire_Cond`. Needs `POTFIRE`. |
+| `FUELSOUT` | `FVS_Fuels`. Needs `FUELOUT`. |
+| `FUELREDB` | `FVS_Consumption`. Needs `FUELREPT`. |
+| `BURNREDB` | `FVS_BurnReport`. Needs `BURNREPT`. |
+| `MORTREDB` | `FVS_Mortality`; (2) species code. Needs `MORTREPT`. |
+| `SNAGSUDB` | `FVS_SnagSum`. Needs `SNAGSUM`. |
+| `SNAGOUDB` | `FVS_SnagDet`; (2) species code. Needs `SNAGOUT`. |
+| `CARBREDB` | `FVS_Carbon`, `FVS_Hrv_Carbon`. Need `CARBREPT`, `CARBCUT`. |
+| `DWDVLDB`, `DWDCVDB` | `FVS_Down_Wood_Vol`, `FVS_Down_Wood_Cov`. Need `DWDVLOUT`, `DWDCVOUT`. |
+| `MISRPTS` | `FVS_DM_Spp_Sum`, `FVS_DM_Stnd_Sum`, `FVS_DM_Sz_Sum`: dwarf mistletoe. |
+| `RDSUM`, `RDDETAIL`, `RDBBMORT` | `FVS_RD_Sum`, `FVS_RD_Det`, `FVS_RD_Beetle`. Need `RDIN`. |
+| `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL` | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol`: Westwide Pine Beetle, landscape runs only. |
+| `VBCSUMDB`, `VBCTRLDB`, `VBCCUTDB`, `VBCATRDB` | `FVS_FIAVBC_Summary`, `_TreeList`, `_CutList`, `_ATRTList`. Need `FIAVBC`. |
+
+Input, and SQL of your own:
+
+| Keyword | Fields and effect |
+|---|---|
+| `DSNOUT` / `DSNIN` | Next record: name of the output / input database. The output name cannot be changed once a table has been opened. |
+| `STANDSQL`, `TREESQL` | Next records, up to `ENDSQL`: the query that gives the stand, the trees. Column names are those of `FVS_StandInit` and `FVS_TreeInit`. |
+| `SQLOUT`, `SQLIN` | Next records, up to `ENDSQL`: a command for the output / input database. (1) blank = run now, otherwise the date at which it runs. A query of the input database sets Event Monitor variables with the names of its columns. |
+| `STANDIN` | Next records, up to `ENDSQL`: names of columns to read from `FVS_StandInit` for this stand and inventory year. In stock FVS the query it builds never succeeds, so the keyword changes nothing; FVSjl does the same. |
+| `DRIVERS`, `DSNESTAB` | No longer supported by FVS. No effect. |
+
+```text
+DATABASE
+DSNOUT
+results.db
+SUMMARY            2
+CARBREDB
+SQLOUT          2020
+CREATE TABLE IF NOT EXISTS Notes (Stand TEXT);
+ENDSQL
+END
+```
+```yaml
+- output:
+    - DATABASE: {}
+    - DSNOUT: { filename: "results.db" }
+    - keyword: "SUMMARY"
+      params: ["2"]
+    - CARBREDB: {}
+    - keyword: "SQLOUT"
+      params: ["2020"]
+    - raw: "CREATE TABLE IF NOT EXISTS Notes (Stand TEXT);"
+    - raw: "ENDSQL"
+    - END: {}
+```
+*Writes the newer summary table and the carbon tables, and runs a command of your own in 2020.*
+
 ## Event monitor
 
 The **event monitor** (evmon.f) is FVS's per-cycle expression evaluator. Each cycle it can read *stand variables* — quantities describing the current stand — and evaluate arithmetic/logical expressions over them, so management can be made *conditional* on the stand's state rather than fixed to calendar years. Example stand variables include `BBA` (before-thin basal area per acre), `BSDI` (before-cut Reineke stand density index), `TPA` (trees per acre), `AGE` (stand age = inventory age + elapsed years), `CYCLE`, `YEAR`, the structural-stage variables from `STRCLASS` (`BSCLASS`/`BSTRDBH`/`BCANCOV` and their `A…` after-thin counterparts), and the constants `YES`/`NO`/`ALL`. Expressions support `+ - * /`, `**` exponentiation, the comparators `GT GE LT LE EQ NE`, and functions `FRAC INT MOD EXP SQRT ALOG ABS RANN`. Two constructs drive it: `IF…THEN…{activities}…ENDIF` schedules activities only in cycles where a condition is true, and `COMPUTE…END` defines named user variables (evaluated def-before-use) that later conditions can read.
@@ -2328,7 +2506,7 @@ The **event monitor** (evmon.f) is FVS's per-cycle expression evaluator. Each cy
 IF
 BBA GT 150
 THEN
-THINBBA                      100.       0.       0.       0.       999.
+THINBBA                    100                   0       999
 ENDIF
 ```
 ```yaml
@@ -2336,7 +2514,7 @@ ENDIF
     - IF: {}
     - raw: "BBA GT 150"
     - THEN: {}
-    - THINBBA: { year: 0, residual_basal_area: 100, cut_efficiency: 0, dbh_min: 0, dbh_max: 999 }
+    - THINBBA: { residual_basal_area: 100, dbh_min: 0, dbh_max: 999 }
     - ENDIF: {}
 ```
 *Each cycle, if before-thin basal area exceeds 150 ft²/ac, thins from below to a residual 100 ft²/ac.*
@@ -2355,7 +2533,7 @@ END
 IF
 HEAVY GT 0
 THEN
-THINBBA                      120.       0.       0.       0.       999.
+THINBBA                    120                   0       999
 ENDIF
 ```
 ```yaml
@@ -2367,10 +2545,19 @@ ENDIF
     - IF: {}
     - raw: "HEAVY GT 0"
     - THEN: {}
-    - THINBBA: { year: 0, residual_basal_area: 120, cut_efficiency: 0, dbh_min: 0, dbh_max: 999 }
+    - THINBBA: { residual_basal_area: 120, dbh_min: 0, dbh_max: 999 }
     - ENDIF: {}
 ```
 *Defines `DENSE` (a BA-to-SDI ratio) and the flag `HEAVY` every cycle, then thins to 120 ft²/ac basal area whenever `HEAVY` is set.*
+
+### `THEN`, `ALSOTRY`, `ENDIF`
+
+| Keyword | Fields and effect |
+|---|---|
+| `THEN` | Ends the condition of an `IF`. The keywords after it are scheduled when the condition becomes true; their date fields then count years from that moment. (1) share of the stand's weight this alternative gets in a landscape run. |
+| `ALSOTRY` | Starts another set of activities for the same condition. In a run of one stand only the first set is used; a [landscape run](#landscape-runs-ppe-master-keywords) goes on with one stand for each set. (1) as in `THEN`. |
+| `ENDIF` | Ends the `IF`. |
+
 ## Fire & fuels (FFE)
 
 The **Fire and Fuels Extension (FFE)** bolts a fire/fuels/carbon model onto the growth simulation. All of its keywords live **inside an `FMIN … END` block** — `FMIN` opens the extension (and activates it for the stand), the keywords in between configure it, and `END` closes the block (exactly like the `ESTAB … END` regeneration packet). Once active, the FFE tracks, every cycle:
@@ -2435,7 +2622,7 @@ END
 **Example:**
 ```text
 FMIN
-FLAMEADJ        2015                   1.50                 25.0
+FLAMEADJ        2015      1.50                25.0
 SIMFIRE         2015     15.00         2      75.0
 END
 ```
@@ -2472,7 +2659,7 @@ END
 **What it does:** Overrides the seven fuel-moisture values used by a scheduled fire on a given date, replacing the moisture-code table lookup with explicit percentages. Moisture is the water content (as % of dry weight) of each fuel class; drier fuels spread fire faster and burn more completely. The seven values cover the dead 1-/10-/100-hr and `3″+` woody classes, the duff, and the live woody and live herbaceous fuels.
 **Parameters:**
 - `date`(1) — date/cycle the override applies to; blank ⇒ cycle 1.
-- `1hr`(2), `10hr`(3), `100hr`(4), `3in+`(5), `duff`(6), `live_woody`(7), `live_herb`(8) — fuel moisture, %. Blank ⇒ 0, **except** a blank `live_herb`(8) defaults to the `live_woody`(7) value.
+- `1hr`(2), `10hr`(3), `100hr`(4), `3in_plus`(5), `duff`(6), `live_woody`(7), `live_herb`(8) — fuel moisture, %. Blank ⇒ 0, **except** a blank `live_herb`(8) defaults to the `live_woody`(7) value.
 **Example:**
 ```text
 FMIN
@@ -2579,7 +2766,7 @@ END
 #### FUELSOFT
 **What it does:** Sets the stand's initial **soft** (rotten/decayed) surface-fuel loadings, in tons/acre, for the nine woody size classes directly (classes 1–9). Soft fuels are the decayed counterpart of the hard pools — they hold more moisture, decay faster, and consume differently in a fire. Blank/`−1` keeps the model default.
 **Parameters:**
-- `s1`(1)…`s9`(9) — soft-fuel loading for woody size classes 1 through 9 (finest → coarsest), tons/ac; blank/`−1` ⇒ keep default.
+- `s1`(1), `s2`(2), `s3`(3), `s4`(4), `s5`(5), `s6`(6), `s7`(7), `s8`(8), `s9`(9) — soft-fuel loading for woody size classes 1 through 9 (finest → coarsest), tons/ac; blank/`−1` ⇒ keep default.
 **Example:**
 ```text
 FMIN
@@ -2598,7 +2785,7 @@ END
 **What it does:** Forces the fire to use one or more specified **standard fire-behavior fuel models** (instead of the FFE auto-selecting them from cover type and fuel load). A fuel model is a parameterized fuel bed (loadings, depth, surface-area ratios, moisture of extinction) that the Rothermel equations turn into spread rate and intensity. Up to four models can be blended with weights (normalized to sum 1) to represent a mixed fuel bed. The keyword always reads a **supplemental record** (the next line, two 10-column fields).
 **Parameters:**
 - `date`(1) — date/cycle; blank ⇒ cycle 1.
-- `(model#, weight)` pairs — fields 2–7 hold up to **3** pairs, the supplemental record a fourth; leave that line blank otherwise. If it cannot be read (for example because the next keyword stands there), the card is dropped with error FVS04. `model#` is a standard model 1–53; a blank/`≤0` weight defaults to `1`. Weights are normalized to sum 1. No valid model ⇒ auto-selection.
+- `model1`(2), `weight1`(3), `model2`(4), `weight2`(5), `model3`(6), `weight3`(7) — up to **3** pairs of model number and weight, the supplemental record a fourth; leave that line blank otherwise. If it cannot be read (for example because the next keyword stands there), the card is dropped with error FVS04. The model number is a standard model 1–53; a blank/`≤0` weight defaults to `1`. Weights are normalized to sum 1. No valid model ⇒ auto-selection.
 **Example:**
 ```text
 FMIN
@@ -2609,7 +2796,8 @@ END
 ```yaml
 - fire_and_fuels:
     - FMIN: {}
-    - FUELMODL: { date: 2010, models: [ {model: 9, weight: 0.70}, {model: 10, weight: 0.30} ] }
+    - FUELMODL: { date: 2010, model1: 9, weight1: 0.70, model2: 10, weight2: 0.30 }
+    - raw: ""
     - END: {}
 ```
 *From 2010, forces a 70/30 blend of standard fuel models 9 and 10.*
@@ -2618,8 +2806,8 @@ END
 **What it does:** Defines a new custom fuel model or alters an existing standard one, so the user can supply a site-specific fuel bed. It starts from a chosen standard model and overrides the fuel loadings, surface-area-to-volume ratios, bed depth, and moisture of extinction. Because a model has many parameters, this keyword reads a **supplemental record** (the next line, seven 10-column fields) for the remaining values. Any parameter left `−1`/blank keeps the base model's value.
 **Parameters:**
 - `date`(1) — date/cycle.
-- `model#`(2) — the fuel model number to define/alter.
-- fields 3–7 — dead 1-/10-/100-hr SAV, live SAV, dead 1-hr load (`PRMS(2–6)`).
+- `model`(2) — the fuel model number to define/alter.
+- `dead_1hr_sav`(3), `dead_10hr_sav`(4), `dead_100hr_sav`(5), `live_sav`(6), `dead_1hr_load`(7) — surface-to-volume ratios and the 1-hr load.
 - **supplemental line** (7×`F10`) — dead 10-/100-hr load, live-woody load, bed depth, moisture of extinction, live-herb SAV, live-herb load (`PRMS(7–13)`).
 - All overrides: `−1`/blank ⇒ keep the standard model's value.
 - Error FVS04, card dropped: unreadable record, no model number or one outside 1–256, a negative surface-to-volume ratio, no fuel at all, depth 0, moisture of extinction above 1.
@@ -2633,7 +2821,8 @@ END
 ```yaml
 - fire_and_fuels:
     - FMIN: {}
-    - DEFULMOD: { date: 2010, model: 14, dead_1hr_sav: 1800, dead_10hr_sav: 109, dead_100hr_sav: 30, live_sav: 1500, dead_1hr_load: 0.10, supplemental: [0.10, 0.05, 0.10, 1.0, 0.20, 1600, 0.03] }
+    - DEFULMOD: { date: 2010, model: 14, dead_1hr_sav: 1800, dead_10hr_sav: 109, dead_100hr_sav: 30, live_sav: 1500, dead_1hr_load: 0.10 }
+    - raw: "       0.10      0.05      0.10       1.0      0.20      1600      0.03"
     - END: {}
 ```
 *Redefines fuel model 14 with custom loadings, a 1.0-ft depth and 0.20 moisture of extinction.*
@@ -2754,7 +2943,7 @@ END
 **Example:**
 ```text
 FMIN
-DUFFPROD           1                                            0.10
+DUFFPROD           1                                                        0.10
 END
 ```
 ```yaml
@@ -3041,7 +3230,7 @@ END
 **What it does:** Sets the fuel **moisture** values for one Potential Fire weather scenario (severe or moderate), overriding the built-in scenario defaults. It supplies the seven moisture percentages (dead 1-/10-/100-hr, `3″+` woody, duff, live-woody, live-herb) used when computing that scenario's potential fire behavior.
 **Parameters:**
 - `scenario`(1) — `1` = severe, `2` = moderate. Default `1`.
-- fields 2–8 — the 7 moisture % (1hr, 10hr, 100hr, `3in+`, duff, live-woody, live-herb) for that scenario. A blank field uses the scenario's `FMMOIS` default; a blank live-herb(8) ⇒ the (resolved) live-woody value.
+- `1hr`(2), `10hr`(3), `100hr`(4), `3in_plus`(5), `duff`(6), `live_woody`(7), `live_herb`(8) — moisture in % for that scenario. A blank field uses the scenario's `FMMOIS` default; a blank live-herb(8) ⇒ the (resolved) live-woody value.
 **Example:**
 ```text
 FMIN
@@ -3100,7 +3289,52 @@ END
 ```
 *Requests the soil-heating report.*
 
-> **Report-only FFE keywords.** `BURNREPT`, `FUELOUT`, `SNAGOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `MOREOUT`, `LANDOUT`, `STATFUEL`, `MORTCLAS`, `SNAGCLAS`, `DWDVLOUT`, `DWDCVOUT`, `FMODLIST`, `FUELFOTO`, `CANFPROF`, `SVIMAGES`, `CARBCUT` (and `SOILHEAT`, above) do not change the projection. Their text tables are printed in the main text report (`run_keyfile(...; output = :mainout)`), and most of the data is also in the [DBS](#output--database) tables (`FVS_Carbon`, `FVS_Fuels`, `FVS_SnagSum`, `FVS_Down_Wood_Vol`/`_Cov`, `FVS_BurnReport`, `FVS_Consumption`, `FVS_Mortality`, `FVS_PotFire`). Any FFE keyword *not* documented above **warns at parse time**, because it is a model/override keyword whose omission would change results.
+### Fire reports and their classes
+
+These cards do not change the projection, except `FUELFOTO`, `FMODLIST` and `STATFUEL`. The text tables are printed in the
+main report (`run_keyfile(...; output = :mainout)`); most are also [database tables](#all-keywords-of-the-database-block).
+
+| Keyword | Fields and effect |
+|---|---|
+| `BURNREPT` | Conditions of each fire: moisture, wind, fuel models, flame length, scorch height, type of fire. |
+| `FUELREPT` | Fuel consumed by each fire, exposed mineral soil, smoke. |
+| `MORTREPT` | Trees killed by each fire, by species and diameter class. |
+| `MORTCLAS` | (1)–(7) lower DBH bounds of the classes of `MORTREPT`. |
+| `FUELOUT` | All fuels, year by year: surface fuel by size, snags, live trees, removals. |
+| `SNAGSUM` | Snag summary: hard and soft snags above six diameters. A negative field 1 turns it off. |
+| `SNAGOUT` | List of snags: (1) first date, (2) number of years, (4) unit, (5) headings. |
+| `SNAGCLAS` | (1)–(6) lower DBH bounds of the classes of `SNAGOUT`. |
+| `DWDVLOUT`, `DWDCVOUT` | Volume (cubic feet per acre), cover (percent) of down wood by size and hardness. |
+| `CARBCUT` | Carbon in harvested products: in use, in landfills, emitted. |
+| `CANFPROF` | Canopy fuel by height, one row per foot, to the database table `FVS_CanProfile`. |
+| `SVIMAGES` | (1) number of Stand Visualization System images per fire, default 3. Needs `SVS`. |
+| `FUELFOTO` | Initial fuels from a photo guide: (1) number of the guide, 1–32 without 4 and 10, (2) number of the photo in it. Both are required. |
+| `FMODLIST` | (1) date, (2) fuel model, (3) 0 = the model may be chosen, 1 = it may not, −1 = as by default. |
+| `STATFUEL` | One fuel model at a time instead of a weighted set of models. |
+| `LANDOUT` | For landscape runs; FVS refuses it in the keywords of a stand, and so does FVSjl. |
+| `MOREOUT` | Accepted; nothing in FVS reads it. |
+
+```text
+FMIN
+BURNREPT
+MORTREPT
+MORTCLAS         0.0       5.0      10.0      20.0
+FUELFOTO           2        12
+END
+```
+```yaml
+- fire_and_fuels:
+    - FMIN: {}
+    - BURNREPT: {}
+    - MORTREPT: {}
+    - keyword: "MORTCLAS"
+      params: ["0.0", "5.0", "10.0", "20.0"]
+    - keyword: "FUELFOTO"
+      params: ["2", "12"]
+    - END: {}
+```
+*Reports the conditions and the mortality of each fire, and starts with the fuels of photo 12 of guide 2.*
+
 ## Economics (ECON)
 
 The ECON keywords all live **inside an `ECON … END` block** and drive FVS's discounted cash-flow analysis of a stand's management. The block produces two outputs: `FVS_EconSummary` (the discounted **present net value** and its components) and, for the log-graded revenue units, `FVS_EconHarvestValue` (a per-species, per-DIB-class detail table). A **discount rate** is the annual interest rate used to bring future dollars back to today: a cost or revenue of `amt` occurring `t` years out is worth `amt / (1+rate)^t` now. Present net value (PNV) is discounted revenue minus discounted cost over the horizon (costs booked at the start of each year, revenues at the end). **SEV (soil expectation value / Faustmann land value)** is the present value of an infinite series of identical rotations — `net·(1+rate)^R / ((1+rate)^R − 1)` for rotation length `R` — i.e. what the bare land is worth if managed this way forever.
@@ -3223,6 +3457,44 @@ TCONDMLT       2000       5.0      10.0
 ```
 *Biases the year-2000 thinning to remove poorer-condition and special-status trees first, by adding 5×condition-code + 10×special-status to each tree's cut-priority weight.*
 
+### Further economics keywords
+
+Costs and revenues can grow or shrink with time. Where "rates" is given below, put `&` in that field; the next record then
+holds up to eight pairs of fields of 5 columns: yearly change in percent, number of years.
+
+| Keyword | Fields and effect |
+|---|---|
+| `ANNURVN` | Yearly revenue: (1) dollars per acre, (2) name, (3) rates. |
+| `HRVFXCST` | Fixed cost of each harvest: (1) dollars per acre, (2) name, (3) rates. |
+| `PCTFXCST` | The same for each pre-commercial thinning. |
+| `PCTVRCST` | Variable cost of pre-commercial thinning: fields of `HRVVRCST` (dollars, unit 1–3, smallest and largest DBH, rates). |
+| `PCTSPEC` | What counts as pre-commercial: a cut whose trees have a quadratic mean diameter below (1), or a volume per acre below (3), in the unit (2): 2 thousand board feet, 3 hundred cubic feet. |
+| `BURNCST`, `MECHCST` | Cost of a burn, of mechanical site preparation: (1) dollars per acre, (2) rates. |
+| `PLANTCST` | Cost of planting: (1) dollars, (2) unit, 6 per acre or 7 per thousand trees, (3) rates. At most two cards. |
+| `SPECCST`, `SPECRVN` | One cost, one revenue: (1) date, (2) name, (3) dollars per acre. |
+| `LBSCFV` | (1) pounds per cubic foot, (2) species: puts tons into the log stock table. |
+| `PRETEND` | Values harvests without removing the trees: (1) date, (2) for how many years, default 999. |
+| `NOTABLE` | (1) 1 = no economic tables in the text report, 2 = no log stock table. |
+
+```text
+ECON
+STRTECON        2000       4.0
+PLANTCST      250.00         6
+SPECCST         2005 ROAD             75.00
+PRETEND         2030        20
+END
+```
+```yaml
+- economics:
+    - ECON: {}
+    - raw: "STRTECON        2000       4.0"
+    - raw: "PLANTCST      250.00         6"
+    - raw: "SPECCST         2005 ROAD             75.00"
+    - raw: "PRETEND         2030        20"
+    - END: {}
+```
+*Planting at 250 dollars per acre, a road at 75 dollars per acre in 2005, and harvests from 2030 to 2050 that are only valued.*
+
 ## Insect models — bark beetles (DFB / DFTM / MPB)
 
 > **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs them. For `DFTM` and the
@@ -3282,7 +3554,7 @@ regional outbreaks via `RANSCHED`, a 4-year outbreak, 6.0 ± 2.0 DF killed/ac/yr
 ```text
 DFB
 MANSTART
-MANSCHED         2020.
+MANSCHED       2020.
 END
 ```
 ```yaml
@@ -3332,7 +3604,7 @@ date; whether *this* stand is affected then depends on `MANSTART`/`RANSTART`.
 - `date`(1) — outbreak date: calendar year (≥1000, fires in the cycle whose window contains it), 1-based cycle number (1–999), or `0` (every cycle). Default `1` (cycle 1).
 **Example:**
 ```text
-MANSCHED         2015.
+MANSCHED       2015.
 ```
 ```yaml
 - MANSCHED: { date: 2015 }
@@ -3351,7 +3623,7 @@ enclosing FVS cycle. The generated outbreak cycles are what the per-cycle gate t
 - `last_outbreak`(3) — `IPAST`, calendar year of the last recorded outbreak (the schedule counts forward from it). Default `1950`.
 **Example:**
 ```text
-RANSCHED           15.      0.04     1985.
+RANSCHED         15.      0.04     1985.
 ```
 ```yaml
 - RANSCHED: { wait: 15, event_prob: 0.04, last_outbreak: 1985 }
@@ -3367,7 +3639,7 @@ the `RANSCHED` schedule) while leaving the rest of the projection untouched.
 - `seed`(1) — RNG seed (forced odd). Default `55329`.
 **Example:**
 ```text
-RANNSEED        12345.
+RANNSEED      12345.
 ```
 ```yaml
 - RANNSEED: { seed: 12345 }
@@ -3384,7 +3656,7 @@ length, and that is the total DF kill distributed across the large-DF records.
 - `std_dev`(2) — `EXSTDV`, standard deviation of the kill draw. Default `2.0`.
 **Example:**
 ```text
-EXYRMORT          8.0       3.0
+EXYRMORT         8.0       3.0
 ```
 ```yaml
 - EXYRMORT: { expected: 8.0, std_dev: 3.0 }
@@ -3415,7 +3687,7 @@ share).
 - `probability`(1) — stand-inclusion probability, 0.0–1.0.
 **Example:**
 ```text
-STOPROB          0.75
+STOPROB         0.75
 ```
 ```yaml
 - STOPROB: { probability: 0.75 }
@@ -3449,7 +3721,7 @@ codes, so it stays 0 and the remaining kill is drawn.
 - `killed_tpa`(2) — `PREKLL`, DF trees/ac already killed by the beetle; blank ⇒ take the count from the tree list.
 **Example:**
 ```text
-CUROUTBK          2.        15.
+CUROUTBK          2.       15.
 ```
 ```yaml
 - CUROUTBK: { year_in_outbreak: 2, killed_tpa: 15 }
@@ -3470,7 +3742,7 @@ stems qualify, the event moves to the next cycle.
 - `min_stems`(3) — `MINDEN`, minimum eligible stems/ac for the event to occur. Default `0.0`.
 **Example:**
 ```text
-WINDTHR          2010.      0.6       25.
+WINDTHR        2010.       0.6       25.
 ```
 ```yaml
 - WINDTHR: { date: 2010, proportion: 0.6, min_stems: 25 }
@@ -3502,6 +3774,7 @@ DFBOUT
 ```
 ```yaml
 - DFBECHO: {}
+- raw: "DFBOUT"
 ```
 *Requests the DFB post-processor report (no state effect in FVSjl).*
 
@@ -3539,7 +3812,7 @@ cards the model runs on the Blue-Mountains default coefficients (both hosts on, 
 ```text
 DFTM
 MANSTART
-MANSCHED         2020.
+MANSCHED       2020.
 REPORT            1.
 END
 ```
@@ -3600,7 +3873,7 @@ outbreak depends on the start method (`MANSTART`/`CRTSTART`/`RANSTART`).
 - `date`(1) — outbreak date: year (≥1000), cycle (1–999), or `0` (every cycle). Default `1`.
 **Example:**
 ```text
-MANSCHED         2015.
+MANSCHED       2015.
 ```
 ```yaml
 - MANSCHED: { date: 2015 }
@@ -3617,7 +3890,7 @@ from the last recorded outbreak.
 - `last_outbreak`(3) — `TMPAST`, year of the last recorded outbreak. Default `1492`.
 **Example:**
 ```text
-RANSCHED           25.      0.08     1980.
+RANSCHED         25.      0.08     1980.
 ```
 ```yaml
 - RANSCHED: { wait: 25, event_prob: 0.08, last_outbreak: 1980 }
@@ -3659,7 +3932,7 @@ generator resets to the current default. Governs the `RANSTART`/`RANSCHED` draws
 - `seed`(1) — RNG seed (forced odd). Default `55329`; blank ⇒ reset to the current default.
 **Example:**
 ```text
-RANNSEED        24680.
+RANNSEED      24680.
 ```
 ```yaml
 - RANNSEED: { seed: 24680 }
@@ -3691,7 +3964,7 @@ resolution.
 - `split_prop`(3) — `TMPN1`, proportion splitting classes by tree difference. Default `0.5`.
 **Example:**
 ```text
-NUMCLASS          15.       15.
+NUMCLASS         15.       15.
 ```
 ```yaml
 - NUMCLASS: { df_classes: 15, gf_classes: 15 }
@@ -3719,7 +3992,7 @@ stand-outbreak probability methods (2 and 3).
 - `depth`(1) — soil ash depth, inches. Default `15.93`.
 **Example:**
 ```text
-ASHDEPTH         10.0
+ASHDEPTH        10.0
 ```
 ```yaml
 - ASHDEPTH: { depth: 10.0 }
@@ -3735,7 +4008,7 @@ Heller (elevation/slope/aspect/topo/crown), 2 = Mika-Moore (topo/ash/%grand-fir/
 - `scale`(2) — `PRBSCL`, probability scaling factor. Default `1.0`.
 **Example:**
 ```text
-PROBMETH          2.        1.0
+PROBMETH          2.       1.0
 ```
 ```yaml
 - PROBMETH: { method: 2, scale: 1.0 }
@@ -3769,7 +4042,7 @@ of foliage biomass and of percent-new-foliage used by the biomass methods that d
 - `pctnew_sd`(4) — percent-new-foliage standard deviation. (DF 12.6; GF 7.3)
 **Example:**
 ```text
-DFBIOMAS        220.0      60.0      28.0      12.0
+DFBIOMAS       220.0      60.0      28.0      12.0
 ```
 ```yaml
 - DFBIOMAS: { biomass_mean: 220, biomass_sd: 60, pctnew_mean: 28, pctnew_sd: 12 }
@@ -3819,7 +4092,7 @@ weights) applied when combining foliage classes.
 - `biomass_weight`(2) — biomass weight. Default `1.0`.
 **Example:**
 ```text
-WEIGHT            1.0       1.0
+WEIGHT           1.0       1.0
 ```
 ```yaml
 - WEIGHT: { pctnew_weight: 1.0, biomass_weight: 1.0 }
@@ -3833,7 +4106,7 @@ salvaged when defoliation exceeded a critical percentage.
 - `critical_defol`(1) — `TMDEFL`, critical defoliation percent triggering salvage. Default `50`.
 **Example:**
 ```text
-SALVAGE          60.0
+SALVAGE         60.0
 ```
 ```yaml
 - SALVAGE: { critical_defol: 60 }
@@ -3849,7 +4122,7 @@ life-phase / instar by the given efficacy (mapped into the population-model coef
 - `efficacy`(3) — kill efficacy 0.0–1.0. Default `0.95`.
 **Example:**
 ```text
-CHEMICAL          3.        4.       0.90
+CHEMICAL          3.        4.      0.90
 ```
 ```yaml
 - CHEMICAL: { phase: 3, instar: 4, efficacy: 0.90 }
@@ -3861,7 +4134,7 @@ CHEMICAL          3.        4.       0.90
 coefficients (`NPV2` → `B0(9..12)`; `NPV3` → `B0(15..18)`) that raise virus-induced larval
 mortality. Blank fields take the standard virus defaults (0.036 / 0.039 / 0.042 / 0.072).
 **Parameters:**
-- `c1`(1)…`c4`(4) — the four virus mortality coefficients.
+- `c1`(1), `c2`(2), `c3`(3), `c4`(4) — the four virus mortality coefficients.
 **Example:**
 ```text
 NPV2
@@ -3895,7 +4168,7 @@ is 1–6. A deep-tuning hook for the integrator.
 - `value`(3) — the coefficient value.
 **Example:**
 ```text
-TMPARMS           5.        3.       0.02
+TMPARMS           5.        3.      0.02
 ```
 ```yaml
 - TMPARMS: { row: 5, col: 3, value: 0.02 }
@@ -3965,7 +4238,7 @@ tables (10 size classes, up to 10 outbreak years).
 **Example:**
 ```text
 MPB
-MPBSTART         2020.
+MPBSTART       2020.
 END
 ```
 ```yaml
@@ -3985,7 +4258,7 @@ several outbreaks.
 - `date`(1) — outbreak date: year (≥1000), cycle (1–999), or `0` (every cycle). Default `1`.
 **Example:**
 ```text
-MPBSTART         2015.
+MPBSTART       2015.
 ```
 ```yaml
 - MPBSTART: { date: 2015 }
@@ -4002,7 +4275,7 @@ firing when the draw succeeds.
 - `start_date`(1) — `ISTDT`, start date: ≤40 ⇒ cycle number, >40 ⇒ calendar year. Default `1`.
 **Example:**
 ```text
-RANSTART            2.
+RANSTART          2.
 ```
 ```yaml
 - RANSTART: { start_date: 2 }
@@ -4045,7 +4318,7 @@ of the default path).
 - `seed`(1) — RNG seed (forced odd). Default `55329`.
 **Example:**
 ```text
-RANNSEED        13579.
+RANNSEED      13579.
 ```
 ```yaml
 - RANNSEED: { seed: 13579 }
@@ -4087,10 +4360,10 @@ NUMCLASS         10.
 of each class killed in the first outbreak year). Fields 1–7 set classes 1–7 on the card; a
 trailing record supplies classes 8–10.
 **Parameters:**
-- `class1`(1)…`class7`(7) — initial-mortality fraction for size classes 1–7 (classes 8–10 from the following record).
+- `class1`(1), `class2`(2), `class3`(3), `class4`(4), `class5`(5), `class6`(6), `class7`(7) — initial-mortality fraction for size classes 1–7 (classes 8–10 from the following record).
 **Example:**
 ```text
-INITMORT          0.        0.      0.004     0.013     0.021     0.035     0.05
+INITMORT          0.        0.     0.004     0.013     0.021     0.035      0.05
 ```
 ```yaml
 - INITMORT: { class1: 0, class2: 0, class3: 0.004, class4: 0.013, class5: 0.021, class6: 0.035, class7: 0.05 }
@@ -4102,10 +4375,10 @@ INITMORT          0.        0.      0.004     0.013     0.021     0.035     0.05
 per-class survival base raised to the running dead count in the epidemic recursion). Fields 1–7
 set classes 1–7; a trailing record supplies classes 8–10.
 **Parameters:**
-- `class1`(1)…`class7`(7) — Q survival value for size classes 1–7 (classes 8–10 from the following record).
+- `class1`(1), `class2`(2), `class3`(3), `class4`(4), `class5`(5), `class6`(6), `class7`(7) — Q survival value for size classes 1–7 (classes 8–10 from the following record).
 **Example:**
 ```text
-QVALUES           1.        1.      0.994     0.982     0.965     0.909     0.743
+QVALUES           1.        1.     0.994     0.982     0.965     0.909     0.743
 ```
 ```yaml
 - QVALUES: { class1: 1, class2: 1, class3: 0.994, class4: 0.982, class5: 0.965, class6: 0.909, class7: 0.743 }
@@ -4118,7 +4391,7 @@ and schedules a cycle-1 outbreak, so the first-cycle Cole epidemic starts from t
 attack rather than the natural initial mortality. Fields 1–7 set classes 1–7; a trailing record
 supplies classes 8–10. Sets the current-mortality mode (`LCURMR`).
 **Parameters:**
-- `class1`(1)…`class7`(7) — current mortality (trees/ac) for size classes 1–7 (classes 8–10 from the following record).
+- `class1`(1), `class2`(2), `class3`(3), `class4`(4), `class5`(5), `class6`(6), `class7`(7) — current mortality (trees/ac) for size classes 1–7 (classes 8–10 from the following record).
 **Example:**
 ```text
 CURRMORT          0.        0.        1.        2.        3.        1.        0.
@@ -4168,7 +4441,7 @@ resistance/emergence model. Inert on the default Cole path.
 - `latitude`(1) — forest latitude, degrees. Default `44.0`.
 **Example:**
 ```text
-LATITUDE         47.0
+LATITUDE        47.0
 ```
 ```yaml
 - LATITUDE: { latitude: 47.0 }
@@ -4186,26 +4459,148 @@ projection.
 **Parameters:** *(none)*
 *Terminates the mountain-pine-beetle keyword block.*
 
-#### Population-dynamics / pheromone-baiting keywords *(no effect on the default path)*
-**What it does:** The following `MPB` sub-keywords configure the beetle population-dynamics and
-pheromone-baiting sub-models and have **no effect on the default Cole rate-of-loss mortality
-path**. FVSjl recognizes them (and skips the trailing data records that several of them read),
-so they never register as unrecognized keywords, but they do not change the projection unless
-the population-dynamics path (`POPDYN`) runs: `PSFOUND`, `DCFOUND`, `AGGPHERM`, `REPPHERM`,
-`BETTER`, `AMP`, `ACTSRF`, `CRITAD`, `MPBECHO`, `BEETLES`, `HABSUIT`, `STNDSIZE`, `GENOTYPE`,
-`STRONG`, `EMERINC`, `AGGTHRES`, `MPBGRF`, `NOMPBGRF`, `PSDBHLIM`, `PSPKILL`, `DCPKILL`,
-`PARTIAL`.
-*Pheromone-baiting and population-dynamics tuning keywords — no effect on the default rate-of-loss mortality path.*
+#### Keywords of the population model of the mountain pine beetle
 
-# Disease, mistletoe & pine-beetle-landscape keywords
+These cards are read with either mortality model, but only the population model (`POPDYN`) uses them. "Yearly values" means:
+(1) number of records that follow, each with eight fields of 10 columns, one value per year of the outbreak, up to 30 years.
 
-Keyword documentation for the FVSjl **disease / pest** extensions: dwarf
-mistletoe, Western Root Disease (WRD), the NISI spatial mistletoe-spread model,
-and the Westwide Pine Beetle (WWPB / PPE landscape) beachhead. Fields use the
-FVS fixed-column convention — the keyword name occupies columns 1–10 and the
-numeric fields follow in 10-column groups: **field N = columns 10·N+1 … 10·N+10**
-(field 1 = cols 11–20, field 2 = cols 21–30, …). A blank field is "not present"
-and takes the keyword's documented default.
+| Keyword | Fields and effect |
+|---|---|
+| `BEETLES` | (1) beetles per acre at the start, default 500. |
+| `CRITAD` | (1) beetles per unit of bark surface that kill a tree, default 1.5. |
+| `AMP` | (1), (2) by how much a tree that sends out attractant seems larger, default 1200 and 600. |
+| `AGGTHRES` | Threshold at which beetles gather: (1) value 1.7, (2) largest 3.0, (3) smallest 1.7, (4) tolerance of the calibration 0.2. |
+| `GENOTYPE` | (1) number of genotypes, 1–3, default 2, (2)–(4) feet each can fly, default 3000, 500, 500. |
+| `STRONG` | (1) share of beetles in the first, strong genotype, default 0.95. |
+| `HABSUIT` | (1) suitability of the habitat, default 1. |
+| `STNDSIZE` | (1) size of the stand in acres, default 640. |
+| `EMERINC` | (1) number of steps in which beetles emerge, default 10. |
+| `BETTER` | (1)–(4) weight of each tree attribute when trees are put into classes, default 1 and 4. |
+| `ACTSRF` | Yearly values: bark surface actually killed, for calibration. |
+| `AGGPHERM`, `REPPHERM` | Yearly values: multipliers of the population for attracting, repelling pheromones. |
+| `PSFOUND`, `PSDBHLIM`, `PSPKILL` | Preventive spraying, yearly values: share of the target surface found and sprayed, smallest DBH treated, share of landing beetles killed. |
+| `DCFOUND`, `DCPKILL` | Direct control, yearly values: share of attacked trees sprayed, share of beetles killed. |
+| `PARTIAL` | (1) year of the outbreak the inventory was taken in, (2) bark surface of dead lodgepole pine, blank = computed. |
+| `MPBGRF` / `NOMPBGRF` | Prints the graphs of the outbreak in the text report (default) / does not. |
+| `MPBECHO` | Next record: name of a file for the numbers of the outbreak. |
+
+```text
+MPB
+POPDYN
+BEETLES         1000
+AGGPHERM           1
+       1.0       1.0       0.7       0.7       0.7       1.0       1.0       1.0
+END
+```
+```yaml
+- insects:
+    - MPB: {}
+    - POPDYN: {}
+    - keyword: "BEETLES"
+      params: ["1000"]
+    - keyword: "AGGPHERM"
+      params: ["1"]
+    - raw: "       1.0       1.0       0.7       0.7       0.7       1.0       1.0       1.0"
+    - END: {}
+```
+*The population model with 1000 beetles per acre at the start and pheromones in the third to fifth year.*
+
+---
+
+## Western spruce budworm (WSBW)
+
+Defoliation by the budworm lowers the growth of firs, spruces and Douglas-fir, kills trees and tops. You either give the
+defoliation (`DEFOL`) or let the population model BUDLITE compute it (`GENDEFOL`). It runs in **BM, CI, EC, EM, SO, TT and BC**.
+Elsewhere FVS and FVSjl leave the block unread without a message (each card in it then raises FVS01). FVSjl can run it although
+the released FVS programs no longer can; see [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+
+#### WSBW
+**What it does:** Opens the block; `END` closes it. The keywords in between:
+
+| Keyword | Fields and effect |
+|---|---|
+| `DEFOL` | (1) date, (2) species, 0 = all hosts, (3) part of the crown (tree size and third), 0 = all, defoliation in percent of (4) new, (5) one year old, (6) two years old, (7) older foliage. |
+| `SETPRBIO` | Foliage at the start: (1) date, (2) species, (3) part of the crown, share still there of (4) one year old, (5) two years old, (6) older foliage, default 1. |
+| `GENDEFOL` | Defoliation comes from BUDLITE. (1) 1 = an outbreak is going on, (2) year in which the last one started, default 1950. |
+| `OBSCHED` | When outbreaks come: (1) 1 start drawn from the regional record, end when there is little defoliation left (default); 2 start and end drawn; 3 from year (2) to (3), (4) to (5), (6) to (7); 4 the first from (2), then until the end of the run. |
+| `OUTBRLOC` | (1) region of that record: 1 Southwest, 2 Northwest (default), 3 Montana; (2) seed. |
+| `WEATHER` | (1) 1 = weather varies at random (default), 2 = averages; (2) unit, default 40; (3) seed; (4) source: 1 stations of the model (default, two more records), 2 a file of your own, 3 daily RAWS data (next records: file name, first and last year); (5) station, default 20; (6) state, default 7. |
+| `PARASITE`, `FQUALDEV`, `FQUALWT` | (1) 1 = during an outbreak parasitism rises, larvae take longer, pupae weigh less (default); 2 = it stays the same. |
+| `NEMULT` | (1) group of natural enemies 1–4, (2)–(4) multipliers of their effect, default 1. |
+| `BWSPRAY` | (1) 1 = in year (2), 2 = when defoliation exceeds (2) percent; (3) stage: 1 fourth, 2 fifth, 3 sixth instar; (4) percent killed; (5) greatest number per outbreak, default 1. |
+| `DAMAGE` / `NODAMAGE` | Table of the damage to each tree class / none (default). |
+| `PERDAM` / `NOPERDAM` | The same for each cycle / none (default). |
+| `BWOUTPUT` | (1)–(7) 1 = write `<stem>_WITHIN.TAB`, `_CANOPY`, `_DEFSUM`, `_PARAMS`, `_ANNUAL`, `_DEFOL`, `_DYNAMICS`. |
+| `RECOVERY` | FVS prints "under development". No effect. |
+| `TITLE` | Next record: title of the tables, 72 characters. |
+| `MGMTID`, `RANNSEED`, `STARTYR`, `OPEN`, `CLOSE`, `COMMENT` | Management id (next record), seed, first year for a run without FVS, files, text up to `END`. |
+
+```text
+WSBW
+DEFOL           2005         0         0        80        40        20        10
+DAMAGE
+END
+```
+```yaml
+- keyword: "WSBW"
+- keyword: "DEFOL"
+  params: ["2005", "0", "0", "80", "40", "20", "10"]
+- keyword: "DAMAGE"
+- END: {}
+```
+*In 2005 all hosts lose 80 percent of the new foliage and less of the older. The damage is printed.*
+
+---
+
+## White pine blister rust (BRUST)
+
+The blister rust model follows the cankers on white and sugar pine: new infections from the *Ribes* nearby, growth of the cankers
+along branch and stem, topkill and death of the tree. It runs in **CR, IE and SO**. Elsewhere the block is refused (FVS11), as in
+FVS. FVSjl can run it although the released FVS programs no longer can; see [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).
+
+#### BRUST
+**What it does:** Opens the block; `END` closes it. The keywords in between:
+
+| Keyword | Fields and effect |
+|---|---|
+| `RUSTINDX` | How strong the rust is. (1) rust index, default 0.015; (3) method: 0 the index stays the same (default), 1 computed once from basal area, 2 computed from basal area each cycle, 3 a bell-shaped curve over stand age, 4 a logarithmic curve over stand age. Methods 1 and 2: (4)–(6) shares of the three *Ribes* species, default 0, 0.5, 0.5. Methods 3 and 4 read a record of four values: smallest and largest index, age of the peak, shape; 0 = default. |
+| `RIBES` | *Ribes* bushes per acre: (1) date, 0 = now, then old and new number for each of three species: (2), (3) default 0, 0; (4), (5) 200, 75; (6), (7) 200, 75. |
+| `STOCK` | Kinds of planting stock: (1) date, 0 = now, (2) species, (3) type 1 wild, 2 F1, 3 F2, 4 GCOP, (4) share of the trees, (5) adjustment of the rust index for them. |
+| `DEVFACT` | (1) date, 0 = now, (2) species, (3)–(6) spread of the infection between trees for the stock types 1–4, 0.01 to 6. |
+| `GROWRATE` | Canker growth in centimeters per year: (1) species, 0 = all, (2) stock type, 0 = all, (3) on the stem, default 4.5, (4) on branches, default 5.0; 0.1 to 10. |
+| `INACT` | (1) date, 0 = now, share of cankers that become inactive each year (2) on branches, default 0.05, (3) on the stem, default 0.01. |
+| `PRUNE` | (1) year, default 1, (2) success, default 0.9, (3) 1 = prune infected trees that can be saved, (4) 1 = prune clean trees, (5) not 0 = remove only infected branches, so that the crown base stays. Without (3) and (4) the card is ignored. |
+| `PRNSPECS` | Limits for `PRUNE`: (1) date, 0 = now, (2) share of the tree height that may be pruned, default 0.5, (3) greatest height, default 8 ft, (4) smallest distance of a canker from the stem, default 6 in, (5) distance beyond which it is harmless, default 24 in. |
+| `EXCISE` | Cuts cankers out of the stem: (1) year, default 1, (2) success, default 0.5. |
+| `EXSPECS` | Limits for `EXCISE`: (1) date, 0 = now, (2) smallest DBH, default 3 in, (3) greatest height of the canker, 6 ft, (4) greatest girdling that can still be cut out, 50 percent, (5) girdling that kills the top, 100 percent, (6) smallest height of the canker, 3 in. |
+| `CANKDATA` | Canker inventory: (1) unit, default 55; 15 = the data follow in the keyword file, otherwise the next record names the file (blank = `<stem>.can`); (2) 1 = centimeters, otherwise feet and inches; (3) 1 = only the number of cankers is given, the model places them. |
+| `CANFMT` | Next record: Fortran format of those data. Default `(I7,1X,I1,1X,F3.0,1X,F5.1,1X,F5.1,1X,F4.0,1X,F4.0)`. |
+| `BROUT` | (1) summary table, 0 = off, default on; (2) table by diameter class, default off. |
+| `BRTLST`, `BRCLST` | List of trees, list of cankers: (1) cycle, 0 = all, (2) unit, default 56 / 57, (3) any value = the next record names the file, otherwise `<stem>.brt` / `<stem>.brc`. |
+| `BRSEED` | (1) seed of the random numbers of the model. |
+| `COMMENT` | Text up to `END`, copied into the report. |
+
+```text
+BRUST
+RUSTINDX       0.010
+RIBES              0       0.0       0.0     150.0      50.0     150.0      50.0
+PRUNE           2010       0.9         1         1
+BROUT              1         1
+END
+```
+```yaml
+- keyword: "BRUST"
+- keyword: "RUSTINDX"
+  params: ["0.010"]
+- keyword: "RIBES"
+  params: ["0", "0.0", "0.0", "150.0", "50.0", "150.0", "50.0"]
+- keyword: "PRUNE"
+  params: ["2010", "0.9", "1", "1"]
+- keyword: "BROUT"
+  params: ["1", "1"]
+- END: {}
+```
+*A site with a moderate rust index and few bushes; in 2010 infected and clean trees are pruned. Both tables are printed.*
 
 ---
 
@@ -4216,25 +4611,15 @@ crowns of conifers, robbing them of growth and eventually killing heavily
 infected trees. FVS rates each tree on the **Hawksworth 6-class Dwarf Mistletoe
 Rating (DMR, 0–6)** and applies rating-dependent multipliers to diameter growth,
 height growth, and mortality, while the infection spreads and intensifies from
-crown to crown over time. In FVSjl the *keyword-driven* dwarf-mistletoe control
-documented here is wired for the **British Columbia (BC)** variant — the seam
-that implements the #196 NEWSPRED / NISI spatial model (`mistoe*.jl`,
-`britishcolumbia/newspred.jl`). On every **other** variant these keywords are
-recorded in `unrecognized_keywords` and have no effect (the classic
-DMR-multiplier mistletoe model that CR/IE/… carry is seeded from the input
-damage codes internally, not from these cards). `MISTOE` opens the extension;
-`MISTPRT` requests the report; `NEWSPRED` (documented in the landscape section
-below) switches on the spatial model that `DMAUTO` parameterizes.
+crown to crown over time. The model runs in the 19 western variants, BC and AK included; SN, NE, CS, LS and ON
+refuse the block (FVS11), as FVS does. In the 19 variants the ratings of the damage codes in the tree data count even without
+this block; `MISTOFF` switches them off. In BC, `NEWSPRED` (in the landscape section below) replaces the spread model by
+the spatial one.
 
 #### MISTOE
-**What it does:** Activates the dwarf-mistletoe extension for the stand (BC
-variant). It sets the DM-active flag, which turns on the per-cycle infection /
-spread / growth-and-mortality-loss machinery and seeds each tree's initial DMR
-from its input damage codes (misdam.f codes 30–34: 30 generic, 31 LP, 32 WL, 33
-DF, 34 PP — the severity digit that follows becomes the 0–6 rating). It is the
-block-opener for the mistletoe keywords; by convention the sub-keywords
-(`MISTPRT`, `NEWSPRED`, `DMAUTO`) follow it and an `END` closes the group. On
-non-BC variants the card is recorded as unrecognized and does nothing.
+**What it does:** Opens the block of mistletoe keywords; `END` closes it. In BC it also switches the model on. The
+rating of each tree comes from its damage codes (30 any mistletoe, 31 lodgepole pine, 32 western larch, 33 Douglas-fir,
+34 ponderosa pine; the severity is the rating 0 to 6).
 **Parameters:** *(none — a bare activator; any date field is ignored)*
 **Example:**
 ```text
@@ -4248,7 +4633,7 @@ END
     - MISTPRT: {}
     - END: {}
 ```
-*Turns the BC dwarf-mistletoe extension on and requests the DM summary report.*
+*Prints the mistletoe tables.*
 
 #### MISTPRT
 **What it does:** Requests the dwarf-mistletoe summary reports — the by-DBH-class
@@ -4263,7 +4648,7 @@ threshold is stored only for BC.
 **Example:**
 ```text
 MISTOE
-MISTPRT            5.0
+MISTPRT          5.0
 END
 ```
 ```yaml
@@ -4293,7 +4678,7 @@ non-positive value actually overrides. Unset terms fall back in DMOPTS to
 ```text
 MISTOE
 NEWSPRED
-DMAUTO            2000     -0.45     -0.10
+DMAUTO          2000     -0.45     -0.10
 END
 ```
 ```yaml
@@ -4364,11 +4749,56 @@ dflt CUTEFF). `_thin_mist!` = DO 850 LNOCUT (cuts.f:1048-1057: outside [low, hig
 PREM = WK4·CUTEFF for every eligible record, DO 1700 removal. Live only where MISGET is real (mistoe/ variants with
 MISFLG on); NE/SN/CS/LS/ON link base/exmist.f (IDMR = 0) ⇒ no removal. Bit-exact vs live IE/UT/WC (test_thinmist).
 
-*The FVSjl mistletoe seam honors `MISTOE`/`MISTPRT`/`MISTMULT`/`MISTPINF`/`MISTPREF`/`NEWSPRED`/`DMAUTO` and `THINMIST`.*
+### Growth, mortality and switching mistletoe off
+
+| Keyword | Fields and effect |
+|---|---|
+| `MISTGMOD`, `MISTHMOD` | (1) date, (2) species, 0 = all. Next record: six values, the share of diameter growth, of height growth, that trees with rating 1 to 6 keep. |
+| `MISTMORT` | (1) date, (2) species, (3) multiplier of mistletoe mortality, default 1. |
+| `MISTABLE` | (1) date, (2) species: table by diameter class for that species in the text report. |
+| `MISTOFF` | The stand is projected without mistletoe. Also needed to switch off the ratings that come from the damage codes of the tree data. |
+
+```text
+MISTOE
+MISTGMOD        2000        DF
+      1.00      0.98      0.97      0.85      0.80      0.52
+MISTMORT        2000         0       0.5
+END
+```
+```yaml
+- dwarf_mistletoe:
+    - MISTOE: {}
+    - keyword: "MISTGMOD"
+      params: ["2000", "DF"]
+    - raw: "      1.00      0.98      0.97      0.85      0.80      0.52"
+    - keyword: "MISTMORT"
+      params: ["2000", "0", "0.5"]
+    - END: {}
+```
+*Other growth losses for Douglas-fir and half the mistletoe mortality for all species.*
+
+### Keywords of the spatial model (BC)
+
+They need `NEWSPRED`. In the other variants they are unknown words in the block (FVS01).
+
+| Keyword | Fields and effect |
+|---|---|
+| `DMSED` | (1) seed, 0 = from the clock. |
+| `DMCRTHRD` | Five records of three fields (10 columns): how ratings 1 to 5 are divided over the upper, middle and lower third of the crown. Each record must add up to its rating. |
+| `DMCLUMP` | (1) date, (2) variance divided by mean of the number of stems per plot: how clumped the trees stand. |
+| `DMOPAQ`, `DMOPQMLT` | How much foliage stops seeds: (1) species, (2) relative opacity, default 1; (1) multiplier for all species, default 0.20. |
+| `DMKTUNE` | (1) species, (2) rating from which a tree spreads seeds, 0 to 6. |
+| `DMSTUNE`, `DMITUNE`, `DMETUNE` | (1) species, (2) multiplier of spread to other trees, of increase within a tree, of both. A blank field 2 is 0. |
+| `DMFLOWER` | (1) species, (2) years until a mistletoe plant flowers, default 4. |
+| `DMDEATH` | (1) species, (2) yearly death rate of mistletoe plants, default 0.08. |
+| `DMCAP` | (1) species, (2) greatest density of infection, default 3. |
+| `DMLIGHT` | (1) species. Next records: points of two curves from light (0 to 1) to the share of latent plants that become active, x and y in fields 1 and 2, and of active plants that become latent, fields 3 and 4; at least two points each; ends with `-999`. |
+| `DMBCI`, `DMBCA` | Biological control. FVS refuses `DMBCA` (FVS25), so that `DMBCI` (agent, host, three records of effects) has no use; the same in FVSjl. |
+| `DMTABLE` | Accepted; nothing in FVS reads it. |
 
 ---
 
-## Western Root Disease (RRIN)
+## Western Root Disease (RDIN)
 
 The Western Root Disease (WRD) extension models the soil-borne root pathogens —
 **annosus (P- and S-type), Armillaria, and Phellinus (laminated) root rot** —
@@ -4379,12 +4809,11 @@ persists in the stumps and root systems to attack the next generation. WRD is
 modeled as a **supervisory block**: a header keyword opens it and a run of
 sub-keywords configures the disease type, the initial center geometry, the stand
 area, the RNG, the default bark-beetle coupling, and the report requests, until
-`END` closes the block. In stock FVS the block header is **`RRIN`** (keywds.f
-option 91); **FVSjl accepts it as `RDIN`** (dispatch → `kw_rdin!`). FVSjl's WRD
+`END` closes the block. The header is **`RDIN`**; `RRIN` belonged to an older model that FVS calls obsolete. FVSjl's WRD
 port is oracle-validated bit-exact against the live `FVSkt` binary (RDSUM
 summary + per-record mortality WK2 and diameter-growth loss).
 
-#### RDIN  *(stock FVS: `RRIN`)*
+#### RDIN
 **What it does:** Opens the Western Root Disease keyword block and activates WRD
 for the stand (`IROOT = 1`, loads the per-variant host crosswalk `IRTSPC`).
 Everything up to the matching `END` is read as WRD configuration. With no
@@ -4514,7 +4943,7 @@ BBCLEAR
 root-disease detail output, `RRECHO` the keyword echo, `SMCOUT` the
 spore-model-center output, `BBOUT` the bark-beetle output (each on its own
 unit). FVSjl writes them too, `RRECHO` and `SMCOUT` to their units (`fort.<n>` or the file an `OPEN` bound).
-`SPREAD`, `CARRY`, `PSTUMP` and `RRTREIN` are applied. An unknown word in the block raises FVS01; a block that ends
+The other keywords of the block are [below](#further-root-disease-keywords). An unknown word in the block raises FVS01; a block that ends
 with neither `RRTREIN` nor `RRINIT` raises FVS04.
 **Parameters:** *(the output unit for `RRECHO` / `SMCOUT`)*
 **Example:**
@@ -4531,10 +4960,10 @@ END
     - RRDOUT: {}
     - END: {}
 ```
-*Report-request stubs — accepted for compatibility, no effect on the projection.*
+*Armillaria with the detailed report. The report cards do not change the projection.*
 
 #### END
-**What it does:** Closes the `RDIN`/`RRIN` block (rdin.f option 9). At close it
+**What it does:** Closes the `RDIN` block (rdin.f option 9). At close it
 patches every not-explicitly-sized diseased area to `0.25 × SAREA` and finalizes
 the single-center flag (`LONECT`). Required to terminate the block.
 **Parameters:** *(none)*
@@ -4546,6 +4975,89 @@ END
 - END: {}
 ```
 *Ends the root-disease keyword block and applies default patch areas.*
+
+### Further root disease keywords
+
+"Disease" is 1 annosus of pines (P), 2 annosus of firs (S), 3 Armillaria, 4 *Phellinus*; blank = the active ones. In the
+metric variant lengths and diameters are in meters and centimeters.
+
+**Infection and death of trees**
+
+| Keyword | Fields and effect |
+|---|---|
+| `TTDMULT` | Multiplier of the time to death: (1) date, blank = only print the values, (2) disease, (3) species, (4) value. Species 0 = the next record holds one value for each species. |
+| `INFMULT` | Probability of infection: fields as in `TTDMULT`. |
+| `INFKILL` | Share of the roots that is infected when a tree dies: (1) disease, (2) species, blank = only print, 0 = values on the next record, (3) value. |
+| `INFSIMS` | (1) number of simulations of the infection inside centers, default 1, (2) any value = report, (3) its unit. |
+| `RRMINK` | (1)–(4) smallest number of years in which each disease kills a tree, default 0. |
+| `RRHOSTS` | (1) species, 0 = values on the next record, (2) annosus type of the species: 0 no host, 1 P, 2 S. |
+| `SDIRMULT` | Root radius depends on density: (1) SDI at which the multiplier is 1, default 369, (2) slope, default −0.0033. |
+
+**Centers and their spread**
+
+| Keyword | Fields and effect |
+|---|---|
+| `SPREAD` | (1) date, (2) 0 fixed rates, 1 computed each cycle, 2 computed and averaged, (3), (4) fixed rates in feet per year, (5) number of simulations, (6) disease. |
+| `TDISTN` | (1) year in which the pattern changes to the other one, (2) trees stand 0 at random (default), 1 in a lattice, (3) spread around the lattice points, default 1. |
+| `RRJUMP` | (1)–(4) by how many root radii the centers of each disease grow after a cut, default 0, 0, 1, 0. |
+| `PLREAD` | (1) disease. Next records: numbers of the sample points inside centers, ended by `-999`. |
+| `PLOTINF` | (1) disease. Next records: number of a sample point (4 columns), share of its trees infected (5 columns). |
+| `RRTREIN` | The start of the disease is taken from the damage codes of the tree data instead of `RRINIT`. |
+| `CARRY` | Accepted; FVS does not use it. |
+
+**Stumps and dead roots**
+
+| Keyword | Fields and effect |
+|---|---|
+| `STREAD` | One group of old stumps per card: (1) species, (2) size class, (3) number, (4) disease, (5) years since death. |
+| `TIMEDEAD` | (1)–(5) years since death of dead trees in the inventory, for DBH up to 12, 24, 48, 100 and above, default 5, 10, 15, 15, 15. |
+| `INFCOLO` | Share of the roots that the disease takes over after death: (1) species, blank = only print, 0 = values on the next record, (2) value, (3) disease. |
+| `INOCSPAN` | (1)–(4) shortest life of the disease in dead roots, in years. |
+| `INOCLIFE` | Decay of dead roots: (1) slope and (2) intercept, (3), (4) the radius at which it stops, (5), (6) years before it starts, (7) disease. |
+| `PSTUMP` | Pushes stumps out: (1) date, (2) share removed, default 1, (3) smallest diameter, default 0. |
+| `BORATE` | Borax on fresh stumps, annosus only: (1) date, (2) share protected, default 0.95, (3) smallest diameter. |
+| `SPORE` | New annosus centers from stumps: (1) date, (2) share of stumps, default 0.1, (3) smallest diameter, 14, (4) multiplier of the time to death, 3, (5) of the probability of infection, (6) disease. |
+
+**Bark beetles that follow the disease**
+
+| Keyword | Fields and effect |
+|---|---|
+| `BBTYPE1` | Attack when many trees are large: (1) date, (2) species, (3) smallest DBH, default 8, (4) smallest number of trees per acre, 150, (5) mortality, 0.1, (6) 1 = only one outbreak. |
+| `BBTYPE2` | After windthrow: the same fields; defaults 0, 10, 0.88. |
+| `BBTYPE3` | On infected trees: (1)–(4) the same, defaults 10 and 10, (5) smallest share of roots infected, 0.3, (6) 1 = only one outbreak, (7) mortality, 0.88. |
+| `BBTYPE4` | Fields of `BBTYPE3`, defaults 4, 1, 0.4, 0.75. Next record, three fields of 10 columns: mortality of trees without infection inside centers 0.3, at their edge 0.15, outside 0.01. |
+| `DNSCALC` | Density in `BBTYPE1`: (1) not 0 = stand density index instead of trees per acre, (2) 1 = only outside centers, (3) 1 = with standing dead trees, (4) slope, −2.5 to −0.5, default −1.605. |
+
+**Other**
+
+| Keyword | Fields and effect |
+|---|---|
+| `WINDTHR` | Windthrow inside and outside centers: (1) date, (2) share of the stems thrown, (3) smallest number of stems per acre for which it happens. |
+| `RRCOMP` | (1) number of records that may stand for the trees inside centers, 1 to 400, default 400. |
+| `OPEN` | Connects a file to a unit, as in the main keywords. |
+| `COMMENT` | Text up to `END`. |
+
+```text
+RDIN
+RRTYPE             3
+RRINIT             0        10        10        20       0.1        10         3
+SPREAD             1         0       0.0       1.5                             3
+PSTUMP          2010       0.9      10.0
+BBTYPE3         2005        DF
+END
+```
+```yaml
+- root_disease:
+    - RDIN: {}
+    - RRTYPE: { disease: 3 }
+    - raw: "RRINIT             0        10        10        20       0.1        10         3"
+    - raw: "SPREAD             1         0       0.0       1.5                             3"
+    - raw: "PSTUMP          2010       0.9      10.0"
+    - raw: "BBTYPE3         2005        DF"
+    - END: {}
+```
+*Armillaria that spreads at a fixed rate; 90 percent of the stumps of 10 inches and more are pushed out in 2010, and beetles may attack infected
+Douglas-fir in 2005.*
 
 ---
 
@@ -4577,6 +5089,13 @@ output-scheduling cards plus `END`. Each output card schedules a beetle report
 The tables are filled in a landscape run whose `BMPPIN` block starts an outbreak
 (`DISPERSE`). In a single-stand run no beetle runs and no `.bm*` file is opened.
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
+| Keyword | File and table |
+|---|---|
+| `MAINOUT` | `<stem>.bmm` or `FVS_BM_Main`: main numbers of the stand. |
+| `TREEOUT` | `<stem>.bmt` or `FVS_BM_Tree`: trees by size class. |
+| `BKPOUT` | `<stem>.bmb` or `FVS_BM_BKP`: beetle kill by size class. |
+| `VOLOUT` | `<stem>.bmv` or `FVS_BM_Vol`: volume by size class. |
+
 Sub-keywords (`MAINOUT` / `TREEOUT` / `BKPOUT` / `VOLOUT`) each take:
 - `date`(1) — start date/cycle (`IDT`), INT-truncated. Default **1**.
 - `nyears`(2) — number of years to print (`PRMS(1)`). Default **100**.
@@ -4614,7 +5133,7 @@ unrecognized.
 ```text
 MISTOE
 NEWSPRED
-DMAUTO            2000     -0.45     -0.10
+DMAUTO          2000     -0.45     -0.10
 END
 ```
 ```yaml
@@ -4634,6 +5153,72 @@ END
 > blocks**: an opening card (`CLIMATE` / `COVER`) starts the block, its sub-keyword cards
 > follow one per record, and `END` closes it. In the YAML keyfile form each block is a
 > single list whose first entry is the block keyword and whose last entry is `END`.
+
+### Keywords of the `BMPPIN` block (landscape runs)
+
+`BMPPIN` … `END` stands in the [master keyword file](#landscape-runs-ppe-master-keywords), after the stands. "Unit": blank = the records follow
+in the keyword file. Lists end with `-999`; lines that start with `*` are skipped. A list of stands holds one stand id per record;
+a card with such a list acts on those stands, without it on all. "Rating" is the attractiveness of a stand to beetles.
+Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
+
+**The outbreak**
+
+| Keyword | Fields and effect |
+|---|---|
+| `DISPERSE` | Starts the model: (1) first year, (2) greatest number of years, default 50. |
+| `BMPARM` | (1) beetle, (2) generations per year, 1 to 5, (3)–(7) host species. |
+| `BMHIST` | Trees attacked before the start: (1) unit, (2) beetle. Records: stand id (columns 1-26), size class (31-40), trees per acre (41-50). |
+| `BMDAMAGE` | Attacks found in the inventories count, if the inventory is at most (1) years old, default 2. Without the card they do not. |
+| `ATTRACT` | (1) beetle, (2) smallest DBH that attracts, (3) multiplier for damaged trees, default 1, (4) factor from the distance unit to miles, (5) weight of the attraction, default 1, (6) greatest flight in miles, default 15. |
+| `REPRODN` | (1) beetle, (2) DBH at which a tree gives as many beetles as attacked it, default 6, (3) greatest increase, 4, (4) DBH from which it applies, 36. |
+| `BKPKILL` | Bad years for the beetles: (1) date, (2) years, default 1, (3) beetle, (4) their reproduction then, default 0.35 (*Ips* 0.035), (5) that of *Ips* when all beetles are named, 0.035. |
+| `BMFDBK` | The outbreak dampens itself once the mean beetle kill of the landscape exceeds (1), default 50. |
+| `RVDENSE` | The rating does not depend on stand density. |
+| `IPSDV` | *Ips* weaken trees for the main beetle: (1) smallest and (2) largest DBH, (3) generations, (4) share that breeds in slash. |
+| `NONSTOCK` | (1) unit. List of stands without trees. |
+| `RANNSEED` | (1) seed. |
+
+**Weather, disturbance and other causes of death.** Those with (2) years act for that many years, default 20.
+
+| Keyword | Fields and effect |
+|---|---|
+| `VARYRAIN` | (1) date, (2) 0 = random drought, −1 = off, else a fixed change, (3) standard deviation, default 3, or the change, (4)–(7) effect of DBH 0, elevation 0, density −1, other 0. |
+| `WETSCORE` | (1) unit. Records: stand id, moisture score (31-40). |
+| `LIGHTN` | (1) date, (2) strikes per acre and year, default 0.002. |
+| `QWINDTH` | Windthrow: (1) date, (2) years, (3) smallest height, 8 ft, (4) smallest number of stems, 1, (5) share thrown, 0.4. FVS does not store field 5; FVSjl neither. |
+| `QFIRE` | (1) date, (2) years, (3) strength 1 to 4, default 3. |
+| `QDEFOL` | Defoliators: (1) date, (2) years, (3) mortality, 0.25, (4) smallest DBH, 8, (5) largest DBH, 30. |
+| `QRROT`, `QSRUST` | Root rot, stem rust: (1) yearly spread, 0 to 1. |
+| `OTHERBB` | Other bark beetles: (1) date, (2) years, (3) smallest DBH, (4) smallest number of stems, 10, (5) share attacked, 0.75, (6) greatest vigor attacked, 0.7. |
+| `QMORT` | Any other cause: (1) date, (2) years, (3) species, (4) smallest and (5) largest DBH, 0 and 100, (6) mortality, 0.5. |
+
+**Management**
+
+| Keyword | Fields and effect |
+|---|---|
+| `SANITIZE` | Cuts attacked trees: (1) date, (2) unit, (3) smallest DBH, 6, (4) largest, 999, (5) greatest vigor, 0, (6) smallest volume that is worth it, 10, (7) efficiency, 0.95. List of stands. |
+| `SALVAGE` | Cuts dead trees: (1) date, (2) unit, (3) smallest DBH, 10, (4) largest, 60, (5) most years dead, 2, (6) smallest volume, 10, (7) efficiency, 0.8. List of stands. |
+| `SLASHMGT` | (1) date, (2) unit, share of slash removed (3) below 3 inches, 0, (4) above, 0.8. List of stands. |
+| `RPHERO`, `APHERO` | Repelling, attracting pheromone: (1) date, (2) unit, (3) efficiency in percent, 75. List of stands. |
+| `SPRAY` | (1) date, (2) unit, (3) share protected. List of stands. |
+
+**Around the landscape**
+
+| Keyword | Fields and effect |
+|---|---|
+| `OWTYPE` | (1) 0 = there is nothing outside, (2) outside follows the average of the landscape, −1 = stays constant, (3) percent without trees. |
+| `OWVALUES` | (1) date, (2) beetle kill, (3) host basal area, (4) basal area and (5) density of damaged trees, (6) total basal area, (7) vigor; −1 = the average. |
+| `OWIPSDV` | The same for *Ips*: (1) date, (2) beetle kill, (3) basal area, (4), (5) damaged trees. |
+
+**Output**
+
+| Keyword | Fields and effect |
+|---|---|
+| `BMOUT` | (1) blank or 0 = file `<stem>.bmc`, one line per stand and year; (2) the same for `<stem>.bml`, the landscape. |
+| `BMTOTALS` | Read as `BMOUT`. |
+| `NOTOTAL` | No tables of the landscape. |
+| `BMDETAIL`, `BMDVOUT` | Obsolete; FVS prints a message. |
+| `DEBUG` / `NODEBUG`, `COMMENT` | Debug output, text up to `END`. |
 
 ---
 
@@ -4674,7 +5259,7 @@ STAND_CN,CGCM3_A2,2020,DDGDD,MAT
 0602010101,CGCM3_A2,2020,1234.0,7.1
 0602010101,CGCM3_A2,2030,1290.0,7.6
 -999
-GROWMULT           2.        DF        1.1
+GROWMULT          2.        DF       1.1
 END
 ```
 ```yaml
@@ -4683,10 +5268,10 @@ END
     - CLIMDATA:
         scenario: "CGCM3_A2"
         source: "*"                      # inline rows follow; "-999" ends them
-        raw:                             # attribute-header row, then data rows
-          - "STAND_CN,CGCM3_A2,2020,DDGDD,MAT"
-          - "0602010101,CGCM3_A2,2020,1234.0,7.1"
-          - "0602010101,CGCM3_A2,2030,1290.0,7.6"
+    - raw: "STAND_CN,CGCM3_A2,2020,DDGDD,MAT"     # attribute-header row, then data rows
+    - raw: "0602010101,CGCM3_A2,2020,1234.0,7.1"
+    - raw: "0602010101,CGCM3_A2,2030,1290.0,7.6"
+    - raw: "-999"
     - GROWMULT: { cycle: 2, species: "DF", value: 1.1 }
     - END: {}
 ```
@@ -4729,7 +5314,7 @@ species' diameter/height growth. Recorded in FVSjl as a `(cycle, species, value)
 - `value`(3) — growth multiplier applied to that species; blank ⇒ **1.0** (no change).
 **Example:**
 ```text
-GROWMULT           3.        LP        0.9
+GROWMULT          3.        LP       0.9
 ```
 ```yaml
 - climate:
@@ -4754,7 +5339,7 @@ event on `s.climate.mort_events`.
   cornered on the same OLDRN/DGSD growth straddle the `.sum` corners.
 **Example:**
 ```text
-MORTMULT           2.        AF        1.5
+MORTMULT          2.        AF       1.5
 ```
 ```yaml
 - climate:
@@ -4773,7 +5358,7 @@ on `s.climate.mxden_events`.
 - `value`(2) — maximum-density multiplier (`CLMXDENMULT`); blank ⇒ **1.0**.
 **Example:**
 ```text
-MXDENMLT           4.                  0.85
+MXDENMLT          4.      0.85
 ```
 ```yaml
 - climate:
@@ -4793,7 +5378,7 @@ threshold. Recorded as a `(cycle, aestock, aesntrees, nespecies)` event on
 - `nespecies`(4) — maximum number of species to add; blank ⇒ **4** (stock FVS caps this at the variant `MAXSP`).
 **Example:**
 ```text
-AUTOESTB           1.       50.       400.        3.
+AUTOESTB          1.       50.      400.        3.
 ```
 ```yaml
 - climate:
@@ -4884,7 +5469,7 @@ is present). This is the bit-exact-validated half of COVER.
 - `covopt`(1) — foliage-biomass equation option; blank ⇒ **2**. `1` = the equations that use tree age, `2` = those that use crown ratio, height and growth (cvcbms.f); both are ported.
 **Example:**
 ```text
-CANOPY
+CANOPY             2
 ```
 ```yaml
 - cover:
@@ -4942,13 +5527,12 @@ the by-species calibration flag.
 **Example:**
 ```text
 SHRUBHT
-      VASC   1.5      XETE   0.8      -999
+VASC   1.5XETE   0.8-999
 ```
 ```yaml
 - cover:
-    - SHRUBHT:
-        raw:
-          - "      VASC   1.5      XETE   0.8      -999"
+    - SHRUBHT: {}
+    - raw: "VASC   1.5XETE   0.8-999"
 ```
 *Calibrates observed heights of grouse whortleberry (1.5 ft) and beargrass (0.8 ft).*
 
@@ -4961,13 +5545,12 @@ is percent cover. Sets the by-species calibration flag.
 **Example:**
 ```text
 SHRUBPC
-      VASC  35.0      PHMA  20.0      -999
+VASC  35.0PHMA  20.0-999
 ```
 ```yaml
 - cover:
-    - SHRUBPC:
-        raw:
-          - "      VASC  35.0      PHMA  20.0      -999"
+    - SHRUBPC: {}
+    - raw: "VASC  35.0PHMA  20.0-999"
 ```
 *Calibrates observed cover of grouse whortleberry (35 %) and ninebark (20 %).*
 
@@ -4979,9 +5562,8 @@ FVS01.
 **Parameters:** *(one following record: up to 6 species abbreviations)*
 ```yaml
 - cover:
-    - SHOWSHRB:
-        raw:
-          - "      VASC      XETE      PHMA"
+    - SHOWSHRB: {}
+    - raw: "      VASC      XETE      PHMA"
 ```
 *Adds three indicator species to the shrub table.*
 
@@ -5116,6 +5698,41 @@ NUMTRIP           3
   certain calibration cards) still parse without error, and are noted inline where relevant.
 - Runnable end-to-end examples live in [`../examples/`](../examples/); the input **structures**
   (both YAML flavors, the tree `.tre`/`.csv`) are in [FORMATS.md](FORMATS.md).
+
+## ORGANON (OC, OP)
+
+In the variants **OC** and **OP** the equations of ORGANON grow the trees of the species it knows; FVS grows the others.
+Elsewhere FVS does not know the block.
+
+#### ORGANON
+**What it does:** Opens the block; `END` closes it. The keywords in between:
+
+| Keyword | Fields and effect |
+|---|---|
+| `ORGINFO` | (1) version: 1 southwest Oregon (OC), 2 northwest Oregon, 3 Stand Management Cooperative (OP); (2) 1 = even-aged, default; (3) 1 = mortality obeys the greatest density, default; calibrate (4) heights, (5) crown bases, (6) diameter growth, default 1 = yes. |
+| `INPFILE` | Next record: an ORGANON input file (`.INP`) with the stand and the trees. |
+| `ORGVOLS` | (1) 1 = volumes by the equations of Oregon State University. |
+| `OSUCFVOL` | For these, cubic feet: (1) top diameter of softwoods, 0 in, (2) stump, 0 ft, (3) top diameter of hardwoods, 0 in. |
+| `OSUBFVOL` | Board feet: (1) top diameter, 6 in, (2) trim, 8 in, (3) stump, 0 ft, (4) log length, 32 ft, (5) shortest log, 8 ft. |
+| `ORGOFF` | FVS grows all trees. |
+
+```text
+ORGANON
+ORGINFO            1         1         1
+ORGVOLS            1
+END
+```
+```yaml
+- keyword: "ORGANON"
+- keyword: "ORGINFO"
+  params: ["1", "1", "1"]
+- keyword: "ORGVOLS"
+  params: ["1"]
+- END: {}
+```
+*An even-aged stand in southwest Oregon, with ORGANON growth and Oregon State volumes.*
+
+---
 
 ## Landscape runs (PPE master keywords)
 

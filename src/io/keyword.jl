@@ -309,9 +309,20 @@ matching the YAML form). Lets a modern YAML keyword file be converted back for l
 # (e.g. "         BARE GROUND PLANT" — the 'B' is at col 10), the positional 10-col render
 # would DROP it, so it must be carried verbatim as raw. (Was: any blank-name ⇒ plain, which
 # silently truncated such ids through the .key→.yaml / .key→.key field round-trip.)
-_is_plain_keyword(rec::KeywordRecord) =
-    occursin(r"^[A-Za-z][A-Za-z0-9]*$", strip(rec.name)) ||
-    (isempty(strip(rec.name)) && strip(first(rec.raw, 10)) == "")
+#
+# A record read from a file must also give its words back: text in columns 9-10 ("LOBLOLLY01"), a number that runs over
+# a field boundary, or a title that starts like a keyword is carried verbatim.
+function _is_plain_keyword(rec::KeywordRecord)
+    (occursin(r"^[A-Za-z][A-Za-z0-9]*$", strip(rec.name)) ||
+     (isempty(strip(rec.name)) && strip(first(rec.raw, 10)) == "")) || return false
+    isempty(rec.raw) && return true
+    startswith(rec.raw, ' ') && !isempty(strip(first(rec.raw, 10))) && return false
+    return split(uppercase(rec.raw)) == split(uppercase(_card_text(rec)))
+end
+
+# The fixed-column text of a card: name in columns 1-8, field i in columns 10i+1 .. 10i+10.
+_card_text(rec::KeywordRecord) =
+    rstrip(rpad(strip(rec.name), 10) * join(rpad(strip(rec.fields[i]), 10) for i in 1:_last_present_field(rec)))
 
 # Render keyword records to fixed-column `.key` text (the inverse of KEYRDR decode).
 function _render_keyfile(io::IO, records::AbstractVector{KeywordRecord})
@@ -320,13 +331,7 @@ function _render_keyfile(io::IO, records::AbstractVector{KeywordRecord})
             println(io, rstrip(rec.raw))                # free-form line: emit verbatim
             continue
         end
-        name = strip(rec.name)
-        np = _last_present_field(rec)
-        line = rpad(name, 10)                           # cols 1-8 name (+ blank 9-10)
-        for i in 1:np
-            line *= rpad(strip(rec.fields[i]), 10)      # field i at cols 10i+1 .. 10i+10
-        end
-        println(io, rstrip(line))
+        println(io, _card_text(rec))
     end
 end
 

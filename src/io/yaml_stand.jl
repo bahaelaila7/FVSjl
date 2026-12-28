@@ -46,17 +46,16 @@ const _SEM_MAP = ["design"   => ("DESIGN", ["baf"=>1,"fixed_plot"=>2,"break_dbh"
 # param names; the cut activities schedule in the list's author order (same-year order
 # matters, so the list is preserved verbatim).
 const _SEM_TREAT = Dict(
-    "thinbba" =>("THINBBA", ["year"=>1,"ba"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"species"=>6,"plot"=>7]),
-    "thinaba" =>("THINABA", ["year"=>1,"ba"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"species"=>6,"plot"=>7]),
-    "thinbta" =>("THINBTA", ["year"=>1,"tpa"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"species"=>6,"plot"=>7]),
-    "thinata" =>("THINATA", ["year"=>1,"tpa"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"species"=>6,"plot"=>7]),
-    "thinsdi" =>("THINSDI", ["year"=>1,"sdi"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"species"=>6,"plot"=>7]),
-    "thincc"  =>("THINCC",  ["year"=>1,"ccf"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"species"=>6,"plot"=>7]),
-    "thinrden"=>("THINRDEN",["year"=>1,"rsdi"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"species"=>6,"plot"=>7]),
-    "thindbh" =>("THINDBH", ["year"=>1,"dmin"=>2,"dmax"=>3,"eff"=>4,"tpa"=>6,"species"=>7]),
-    "thinht"  =>("THINHT",  ["year"=>1,"hmin"=>2,"hmax"=>3,"eff"=>4,"tpa"=>6,"species"=>7]),
-    "thinauto"=>("THINAUTO",["year"=>1,"eff"=>2]),
-    "salvage" =>("SALVAGE", ["year"=>1,"dmin"=>2,"dmax"=>3,"eff"=>4,"species"=>5]),
+    "thinbba" =>("THINBBA", ["year"=>1,"ba"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"hmin"=>6,"hmax"=>7]),
+    "thinaba" =>("THINABA", ["year"=>1,"ba"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"hmin"=>6,"hmax"=>7]),
+    "thinbta" =>("THINBTA", ["year"=>1,"tpa"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"hmin"=>6,"hmax"=>7]),
+    "thinata" =>("THINATA", ["year"=>1,"tpa"=>2,"eff"=>3,"dmin"=>4,"dmax"=>5,"hmin"=>6,"hmax"=>7]),
+    "thinsdi" =>("THINSDI", ["year"=>1,"sdi"=>2,"eff"=>3,"species"=>4,"dmin"=>5,"dmax"=>6,"direction"=>7]),
+    "thincc"  =>("THINCC",  ["year"=>1,"ccf"=>2,"eff"=>3,"species"=>4,"dmin"=>5,"dmax"=>6,"direction"=>7]),
+    "thinrden"=>("THINRDEN",["year"=>1,"rsdi"=>2,"eff"=>3,"species"=>4,"dmin"=>5,"dmax"=>6,"direction"=>7]),
+    "thindbh" =>("THINDBH", ["year"=>1,"dmin"=>2,"dmax"=>3,"eff"=>4,"species"=>5,"tpa"=>6,"ba"=>7]),
+    "thinht"  =>("THINHT",  ["year"=>1,"hmin"=>2,"hmax"=>3,"eff"=>4,"species"=>5,"tpa"=>6,"ba"=>7]),
+    "thinauto"=>("THINAUTO",["year"=>1,"autmin"=>2,"autmax"=>3,"eff"=>4]),
 )
 
 # Regeneration list keywords (`regeneration:` entries `{plant|natural: {params}}`).
@@ -69,18 +68,6 @@ const _SEM_REGEN = Dict(
 # Build a card from {pos => text}; reuse the keyword-stream record builder.
 _sem_card(name, fld::AbstractDict{Int,String}) = _kw_record_from_fields(name, fld)
 
-# Map a `{param=>value}` body through a `[param=>pos]` schema → `{pos => fieldtext}`.
-function _sem_fields(body, schema)
-    fld = Dict{Int,String}()
-    body isa AbstractDict || return fld
-    pos = Dict(string(p.first) => p.second for p in schema)
-    for (k, v) in body
-        i = get(pos, string(k), 0)
-        i > 0 && v !== nothing && (fld[i] = _yaml_field_text(v))
-    end
-    return fld
-end
-
 # Append the cards for one list-of-`{kw: {params}}` (treatments / regeneration).
 function _emit_tagged_list!(recs, list, table)
     list === nothing && return
@@ -92,7 +79,7 @@ function _emit_tagged_list!(recs, list, table)
                 error("fvs-stand: unknown entry `$tag` (no semantic mapping; put it in raw_keywords)")
             end
             name, schema = spec
-            push!(recs, _sem_card(name, _sem_fields(body, schema)))
+            push!(recs, _sem_card(name, _named_fields(string(tag), something(body, Dict()), schema)))
         end
     end
 end
@@ -123,7 +110,7 @@ function _stand_records!(recs::Vector{KeywordRecord}, st::AbstractDict)
     for (k, spec) in _SEM_MAP
         b = g(k); b === nothing && continue
         name, schema = spec
-        push!(recs, _sem_card(name, _sem_fields(b, schema)))
+        push!(recs, _sem_card(name, _named_fields(k, b, schema)))
     end
     _emit_tagged_list!(recs, g("setsite"),
         Dict("setsite"=>("SETSITE",["year"=>1,"habitat"=>2,"bamax"=>3,"species"=>4,
