@@ -60,7 +60,7 @@ CASES.update({
 OUT = ('sn_main', 'ie_main', 'nc_opts', 'kt_site')
 def mask(t):
     t = re.sub(r"(VERSION (?:(?:ON|BC) \()?)[0-9a-f]{8}", r"\1########", t)
-    return re.sub(r"\d\d-\d\d-20\d\d( *)\d\d:\d\d:\d\d", r"##-##-####\1##:##:##", t)
+    return re.sub(r"\d\d-\d\d-20\d\d([ A-Z]*)\d\d:\d\d:\d\d", r"##-##-####\1##:##:##", t)
 for c, key in CASES.items():
     if sys.argv[2:] and c not in sys.argv[2:]: continue
     v = c[:2]; key += 'STOP\n'; open(f'{here}/{c}.key.in', 'w').write(key)

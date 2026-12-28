@@ -5,7 +5,7 @@ using Test, FVSjl, SQLite, DBInterface
 
 const _TRL_DIR = joinpath(@__DIR__, "..", "fixtures", "tree_lists")
 _trl_mask(t) = replace(replace(t, r"(VERSION (?:(?:ON|BC) \()?)[0-9a-f]{8}" => s"\1########"),
-                       r"\d\d-\d\d-20\d\d( *)\d\d:\d\d:\d\d" => s"##-##-####\1##:##:##")
+                       r"\d\d-\d\d-20\d\d([ A-Z]*)\d\d:\d\d:\d\d" => s"##-##-####\1##:##:##")
 
 function _trl_run(look, key::String, v; out = false)
     d = mktempdir()
