@@ -25,7 +25,13 @@ end
 "HABTYP(KARD2,ARRAY2) with its DEBUG lines; `f()` does the work and gives (ICL5, KODTYP)."
 function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::Int)
     v = s.variant
-    (dbg(s, "HABTYP") && _dbg_habtyp_has(v)) || return f()
+    early = v isa Union{BlueMountains,EastCascades}                                      # PVREF6 stands before DBCHK there: after its errors
+    if !(dbg(s, "HABTYP") && _dbg_habtyp_has(v))                                         # DEBUG still has the value of the last call
+        early && dbg_any(s) || return f()
+        x = take!(_mrep(s).out); write(_mrep(s).out, x); n0 = something(pop!(dbg_saved(s), :hab_mark, nothing), length(x))
+        occursin(r"FVS3[234]", String(x[min(n0, length(x))+1:end])) || (dbg_statics(s)[:hab_debug] = 0f0)
+        return f()
+    end
     m = _mrep(s); e = m.e; sv = dbg_saved(s); all = take!(m.out); n0 = min(something(pop!(sv, :hab_mark, nothing), length(all)), length(all))
     errs = all[n0+1:end]; write(m.out, view(all, 1:n0))                                  # ERRGRO's text of this call
     pv = occursin(r"FVS3[234]", String(copy(errs)))                                      # LPVXXX: no match in PVREF
@@ -42,7 +48,6 @@ function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::
         v isa Union{CentralRockies,Teton,Utah,WestSierra} ? rptl(s, "ENTERING HABTYP CYCLE,KODTYP,KODFOR,KARD2,ARRAY2,CPVREF= ", ic, kod, kf, k10, array2, cp) :
         rptl(s, "ENTERING HABTYP CYCLE,KODTYP,KODFOR,KARD2,ARRAY2= ", ic, kod, kf, k10, array2)
     if v isa Union{Southern,BlueMountains,EastCascades,PacificNorthwest,Olympic,WestCascades,LakeStates}
-        early = v isa Union{BlueMountains,EastCascades}                                  # PVREF6 stands before DBCHK there
         tab, _ = v isa Southern ? (SNECU, 122) : _ev_r6_table(v)
         ref = ref && !(v isa Southern)
         early || first_line()
@@ -62,7 +67,10 @@ function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::
             say(errs)
         end
         work(); say(msg); t = tab[r[2]]
-        pv && early && return r                                                          # DEBUG has no value yet
+        if early                                                                         # DEBUG is a saved local: after an error it is that of the last call
+            pv || (dbg_statics(s)[:hab_debug] = 1f0)
+            get(dbg_statics(s), :hab_debug, 0f0) == 0f0 && return r
+        end
         rptl(s, "LEAVING HABTYP KODTYP,ITYPE,ICL5,KARD2 PCOM =", r[2], r[2], r[1], a10(t), a8(t))
         return r
     end

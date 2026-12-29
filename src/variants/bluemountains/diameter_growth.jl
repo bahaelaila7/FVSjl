@@ -209,6 +209,7 @@ function bm_cycle0_dg(s::StandState)
     t, c = s.trees, s.calib
     sd = s.coef.species
     n = t.n
+    length(c.dub_wk2) == n && all(==(DG_DONE), c.dub_wk2) && return t.diam_growth[1:n]
     isct_s = copy(s.control.sp_count_tab); ind1_s = copy(s.scratch.idx1)
     wk2_s = s.scratch.wk[2, :]; cor_s = copy(c.dg_cor)
     @inbounds for sp in eachindex(c.dg_cor)

@@ -5839,40 +5839,10 @@ function rd_cycle_start!(s::StandState)
     d = rd.driver::RDDriver
     m = d.n
     m == n || (rd.driver = _rd_resize_driver!(rd, d, n, s))
-    # dgdriv.f:144 WK1(I)=DG(I) runs over EVERY record, last cycle's regeneration included (tt/dgdriv.f:149-151 DO 5
-    # I=1,ITRN, the same in every western dgdriv): ESTAB zeroes a booked record's WK1 (estab.f:650/1255) but its closing
-    # ESGENT → REGENT(LESTB) then gives it a DG — EM/IE regent.f:941 DG(K)=DK (carried in dg_prev), tt/regent.f:935-962
-    # (≤DGMX) + strp/esgent.f:57-62 — which the next DGDRIV copies. Only an ESUCKR sprout keeps DG=0 (esuckr.f:322).
-    # (MEASURED FVSem_g16 196378260020004 rootdis, RD_Sum 2042: record 393 WK1 0.5952508 live vs 0 jl ⇒ Live_Merch_CuFt
-    # 131.93132 vs 130.13326; FVStt_up TTRB PLANT LP 2005, RD_Sum 2022 Live_Merch_CuFt 262.808 live vs 23.734 when the
-    # cycle-1 regen was held at WK1=0.)
-    # WK1 is DGDRIV's start-of-cycle DG (dgdriv.f:144). At cycle 1 that is the calibration's DO-220 value — the measured
-    # increment, 0 at HT≤4.5, else the DGF dub — which EM/IE carry in dg_prev (em_cycle0_wk1!/ie_cycle0_wk1!, already
-    # applied here); afterwards dg_prev == diam_growth. The raw input DG left every unmeasured tree at 0 (MEASURED
-    # FVSem_g16 3087467010690 rootdis 1998: Live_Merch_CuFt = ΣTCLAS·WK1 live 472.71, jl 0).
-    # BM: bm/dgdriv.f:161 WK1(I)=DG(I) reads the same DO-220 array (:746-769), which bm_cycle0_dg rebuilds from the
-    # calibration stash — a MEASURED increment (DG>0, HT>4.5; inside-bark after the IDG=1/3 DO-105 BRATIO) is KEPT,
-    # only the unmeasured records get the DGF dub. (The old dub-only overwrite in diameter_growth! replaced measured
-    # DG too: FVSbm_g16 177426703020004 rootdis 2022 Live_Merch_CuFt live 14.767031, jl 7.051225 ⇒ 14.767029.)
-    # TT/CI: cycle 1's WK1 is likewise the DO-220 DG the calibration left (tt|ci/dgdriv.f WK1(I)=DG(I); 0 at HT<=4.5), which
-    # simulate.jl loads into dg_prev (tt_do220_dg/ci_do220_dg) just before this; t.diam_growth still holds the input DG, -1 for
-    # a missing increment (MEASURED FVStt_g16 1856089798290487 rootdis: a 1.01-ft LP seedling at 1349 TPA carried WK1=-1 ⇒
-    # Live_Merch_CuFt -1109.86 jl vs 10.205 live).
-    # KT: kt/dgdriv.f:131 WK1(I)=DG(I) after the kt/dgdriv.f:716-742 DO-220 calibration — the same seam (kt_do220_dg).
-    _do220_c0 = (s.variant isa Teton || s.variant isa CentralIdaho || s.variant isa Kootenai) && Int(s.control.cycle) == 0 &&
-                length(t.dg_prev) >= n
-    # CR/UT/SO/WS/EC/NC/WC/PN: the same dgdriv.f `WK1(I)=DG(I)` (e.g. nc/dgdriv.f:131, wc/dgdriv.f:128) — at cycle 1 the
-    # DO-220 DG of each build's LSTART calibration (do220_dg, the variant's BRATIO(ISPC,DBH,HT)), not the input increment
-    # or its −1 missing sentinel (tiered NC 15303130010497 rootdis 2015 Live_Merch_CuFt 115.76 live / 0 jl).
-    _west_c0 = (s.variant isa CentralRockies || s.variant isa Utah || s.variant isa SouthCentralOregon ||
-                s.variant isa WestSierra || s.variant isa EastCascades || s.variant isa Klamath ||
-                s.variant isa WestCascades || s.variant isa PacificNorthwest) && Int(s.control.cycle) == 0 &&
-               length(s.calib.dub_wk2) == n                 # (not the driver's size, which is still that before a thinning of this cycle)
-    wsrc = (s.variant isa EasternMontana || s.variant isa InlandEmpire || _do220_c0) ? t.dg_prev :
-           (s.variant isa BlueMountains && Int(s.control.cycle) == 0) ? bm_cycle0_dg(s) :
-           _west_c0 ? Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:n] :
-           t.diam_growth
-    rd.wk1 = Float32[(i <= length(wsrc) ? wsrc[i] : 0.0f0) for i in 1:n]
+    # dgdriv.f DO 5 `WK1(I)=DG(I)`, which load_wk1! has just done for every record: last cycle's regeneration with the DG of its
+    # closing ESGENT, a sprout with 0 (esuckr.f:322), and in cycle 1 the DG that the calibration's DO 220 leaves
+    # (_cycle1_do220_dg), or COMPRS after it.
+    rd.wk1 = t.wk1[1:n]
     return
 end
 

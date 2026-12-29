@@ -149,7 +149,7 @@ def make(variant, n, folder, seed, must=False):
         if rnd.random() < .35: f.append("NOAUTOES")
         if rnd.random() < .15: f.append(card("RANNSEED", rnd.randrange(1, 99999, 2)))
         for x in b:
-            used[x["cards"]] += 1; kw.update(x["keywords"]); f.append(move_years(fitted(x["cards"], variant), year - (x["year"] or 1990)))
+            used[x["cards"]] += 1; kw.update(x["keywords"]); f.append(move_years(fitted(re.sub(r"(?m)^PROCESS *\n?", "", x["cards"]) if form == "stopped" else x["cards"], variant), year - (x["year"] or 1990)))
         if rnd.random() < .06: f.append(cards_with_values(cn, year, variant, rnd))
         if cyc <= 2 and rnd.random() < .1: f.insert(0, "DEBUG")
         if rnd.random() < .3: f += treatment(year, rnd)

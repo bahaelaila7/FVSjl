@@ -959,6 +959,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     uttt = s.variant isa Teton || s.variant isa Utah
     # tt/ut fmcfmd.f:381-383: UT/TT call FMSSTAGE with the common TPAMIN/CCMIN/PCTSMX/SAWDBH/SSDBH/GAPPCT (the
     # STRCLASS/KSSTAG values), only CR hard-codes the Oct-04 workshop set (:388-398).
+    dbgr(s, "FMCFMD") && trf(s, "(' IN FMCFMD, ICT,LCUNDR=',I3,L2,' CTBA=',8F6.2/' USBA=',8F6.2)", ict, lcundr, ctba, usba)   # fmcfmd.f:371, ahead of FMSSTAGE
     ifmst = uttt ? structure_class(s; ffe = true).class :
                    structure_class(s; ffe = true, thresh = (20f0, 5f0, sawdbh, 5f0, 200f0, 30f0)).class
     tiny = 0f0                                     # TINY: set on a loopback into PJCT when SMALL ≤ 0
@@ -972,7 +973,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         end
     end
     if dbgr(s, "FMCFMD")
-        trf(s, "(' IN FMCFMD, ICT,LCUNDR=',I3,L2,' CTBA=',8F6.2/' USBA=',8F6.2)", ict, lcundr, ctba, usba); trl(s, "IFMST=", ifmst)
+        trl(s, "IFMST=", ifmst)
     end
     eqwt = zeros(Float32, _FMD_ICLSS)
     # GOTO-111 loopback (fmcfmd.f:407): some cover-type rules reassign ICT and re-dispatch.

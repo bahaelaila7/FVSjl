@@ -200,7 +200,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # fmburn.f:495-510 gates FMCFIR on VARACD alone: every variant but SN/CS runs it. LS/ON were missing from the old
         # explicit variant list ⇒ CRBURN 0 ⇒ no crowning kill (MEASURED FVSls_up 445333529489998 SIMFIRE 2025: CRBURN 0.1517,
         # OH CURKIL 954.57 = PMORT·FMPROB 919.54 + CRBURN·(FMPROB−919.54); jl 919.54 ⇒ 2035 TPA 556 vs 654).
-        if fire_carries && (byram > 0f0 || ci !== nothing) && !(s.variant isa Union{CentralStates,Southern})
+        if fire_carries && !(s.variant isa Union{CentralStates,Southern})      # also with an intensity of 0
             cf2 = ci === nothing ? canopy_bulk_density(s) : cfc
             # No canopy (CBD ≤ 0: no species counted in the canopy) ⇒ FMCFIR returns at once with CRBURN 0 and RFINAL as it
             # was (FFE COMMON); a user CRBURN then still takes the FINTEN branch below, on that RFINAL — a flame of 0 when no

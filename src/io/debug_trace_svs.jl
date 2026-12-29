@@ -7,14 +7,15 @@
 
 _tr_jsv(s)::Int = s.svs isa SVSState ? 90 : 0                        # svkey.f: JSVOUT, the unit of the index file
 # ISVINV, NIMAGE and ILYEAR of /SVDATA/ and /SVDEAD/, which only the pictures set: a stand without them has those of the stand before
-_tr_svleft(s)::NTuple{3,Int} = s.svs isa SVSState ? (s.svs.isvinv, s.svs.nimage, s.svs.ilyear) : get(_mrep(s).e, :svs_left, (0, 0, 0))
+_tr_svold(s) = s.svs isa SVSState ? s.svs::SVSState : get(_mrep(s).e, :svs_left, nothing)
+_tr_svleft(s)::NTuple{3,Int} = (x = _tr_svold(s); x === nothing ? (0, 0, 0) : (x.isvinv, x.nimage, x.ilyear))
 
 # svrmov.f:91; ISWTCH 1 fire, 2 mortality, 3 beetles, 4 cut
 _tr_svrmov_head(s, iswtch) = dbg(s, "SVRMOV") && rptl(s, "IN SVRMOV: JSVOUT=", _tr_jsv(s), " ISWTCH=", iswtch)
 # svout.f:86-119
 function _tr_svout_head(s, iyear, ifm, amsg; icyc = dbg_icyc(s))
     dbg(s, "SVOUT", icyc) || return
-    sv = s.svs isa SVSState ? s.svs::SVSState : nothing; n = sv === nothing ? 0 : sv.nsvobj
+    sv = _tr_svold(s); n = sv === nothing ? 0 : sv.nsvobj                 # the objects, too, are those of the stand before
     rpt(s, "(/' IN SVOUT: IYEAR=',I5,' AMSG=',A,' JSVOUT=',I3,' NSVOBJ=',I6,' JSVPIC=',I4,' NIMAGE=',I5,' IFMCLFG=',I5)", iyear, amsg, _tr_jsv(s), n,
         _TR_JSVPIC, _tr_svleft(s)[2], ifm)
     rpt(s, "(' ','ENTERING SVOUT, ICYC=',I2,', IYEAR=',I4,', ILYEAR=',I4,':', / ,' ',T5,'NDEAD=',I4,', NSVOBJ=',I6,//," * _TR_SNAGHEAD, icyc, iyear,

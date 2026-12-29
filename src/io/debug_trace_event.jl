@@ -347,7 +347,7 @@ function dbg_evtstv_open!(s, iuserv::Int, phase::Int)
     iuserv <= 0 && phase == 1 && !dbg(s, "EVTSTV") && return dbg_rdcls2!(s, 0, 0f0, 999f0, 1, 0)                     # evtstv.f:294
     dbg(s, "EVTSTV") || return
     dn = _ev_dense(s; cycle0 = dbg_icyc(s) <= 1); m = dbg_saved(s)
-    iuserv > 1 ? (dn = get(m, :evtstv_dense, dn)) : (m[:evtstv_dense] = dn)                                             # FMMAIN: DENSE has not run since
+    iuserv > 1 ? (dn = get(m, :evtstv_dense, merge(dn, (ba = s.plot.basal_area, rmsqd = s.plot.qmd)))) : (m[:evtstv_dense] = dn)                                             # FMMAIN: DENSE has not run since
     rpt(s, "(' IN EVTSTV,IUSERV=',I4,' ICYC=',I4,' GROSPC=',F5.3,' BA=',F7.3,' RMSQD=',F6.3)", iuserv, dbg_icyc(s), s.plot.gross_space, dn.ba, dn.rmsqd)
     if iuserv <= 0 && phase == 1
         yr = Int(current_cycle_year(s)); y1 = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)

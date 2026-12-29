@@ -73,6 +73,7 @@ function _r_keys!(c::FvsCommon, s::StandState, code::Int)
     # SPECMULT, HTADJ: only what differs from the start values
     haskey(c, :XESMLT) && (empty!(e.spec_mult); for (i, q) in enumerate(c[:XESMLT]); q == 1f0 || (e.spec_mult[i] = q); end)
     haskey(c, :HTADJ) && (empty!(e.ht_adj); for (i, q) in enumerate(c[:HTADJ]); q == 0f0 || (e.ht_adj[i] = q); end)
+    _mrep(s).e[:esn] = EsnTrace(val(c, :IDSDAT), val(c, :NTALLY), val(c, :IYRLRM), 0, 0, false, false, 0)               # ESNUTR's trace goes on
     if !_own_esnutr(s.variant) && (ic > 1 || code == 6); e.prep_idsdat = val(c, :IDSDAT); e.prep_ntally = val(c, :NTALLY); end
     # What became of the tallies and site preparations: the cards made one entry of the schedule of every activity, in their order.
     for ks in ((427, 428, 429), (430, 431), (491, 493))

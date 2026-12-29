@@ -19,6 +19,7 @@ UNSET = [("HTTYPE,H,I1 = ", re.compile(r"(HTTYPE,H,I1 = .*?) +-?\d+ *$", re.M)),
          ("LEAVING VOLS, I", re.compile(r"(LEAVING VOLS, I,CFV,BFV= +\d+) .*$", re.M)),                               # vols.f:502: ten places, also those without a tree ("IN VOLS" has the values of the trees)
          ("PFCOMP2", re.compile(r"( PFCOMP2) +\d\.\d+E\+(?:09|[1-3]\d) ")),                                               # ak/dgf.f:517: a local that only the species with a permafrost equation set
          ("MAP=", re.compile(r"(  TEMPH= .*? MAP=) +-?\d+ ")),                                                                # wc/htgf.f:409: MAPPHD is never set
+         ("ENTERING FMPOFL", re.compile(r"(ENTERING FMPOFL CYCLE = *\d+ IYR= *\d+ FMD=)(?:\*{4}|   0)(?= *$)", re.M)),                        # fmpofl.f:138: FMD before the first FMCFMD of the run
          ("-K = ", re.compile(r"((?:1ST|2ND)-K =) +(?:0|\d{7,}) ")),                                                         # wc/regent.f:528: K is not set in the calibration
          ("PROB(I),WK4(I)=", re.compile(r"(IN SDICLS I,IWHO,DBHSTAGE,PROB\(I\),WK4\(I\)= +\d+ +1 +\S+ +\S+) +\S+ *$", re.M))]  # sdicls.f: IWHO 1 does not use WK4
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")

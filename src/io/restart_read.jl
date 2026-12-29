@@ -165,7 +165,7 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
     f > 0f0 && f != inventory_fint(s) && (s.control.growth_fint = f; s.control.growth_dg_set = true)
     code == 7 && haskey(c, :IFINT) && (s.control.dbs_ifint = val(c, :IFINT)); s.control.growth_finth = val(c, :FINTH); s.control.growth_fintm = val(c, :FINTM)
     if s.control.cycle == 0 && code < 5                                  # cycle 1 takes DG(I) and OLDPCT(I) from the calibration, `_cycle1_do220_dg`
-        k = s.calib; k.dub_wk2 = fill(-100f0, n); k.dub_wk3 = t.dbh[1:n]; k.cratet_pct = t.old_crown_pct[1:n]
+        k = s.calib; dg_done!(s); k.cratet_pct = t.old_crown_pct[1:n]
         o = Vector{Int32}(undef, n); n > 0 && _rdpsrt!(view(t.dbh, 1:n), o)      # CRATET sorts anew when it has dead trees, else from IND1 (cratet.f)
         s.density.inv_dead = o == view(c[:IND], 1:n); s.density.ind_resorted = code >= 3 && c[:ONTREM][7] > 0f0
     else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end

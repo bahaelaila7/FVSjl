@@ -1236,12 +1236,18 @@ function load_wk1!(s::StandState)
     return s
 end
 
+"WK2 in the calibration stash of a record whose DG(I) already holds the result of the DO 220."
+const DG_DONE = -100f0
+"The DG of all records is that of the DO 220 (COMPRS has merged it, or it comes from a stop file)."
+dg_done!(s::StandState) = (n = s.trees.n; s.calib.dub_wk2 = fill(DG_DONE, n); s.calib.dub_wk3 = s.trees.dbh[1:n]; nothing)
+
 # DG(I) on record i as cycle 1 starts — CRATET's LSTART DO 220 result from the calibration stash (`nothing` ⇒ this
 # variant's cycle-1 WK1 is not taken from it: dg_prev stays, IE falls back to the measured DG in grow_cycle!).
 function _cycle1_do220_dg(s::StandState, i::Integer)::Union{Nothing,Float32}
     t = s.trees; v = s.variant; c = s.calib
     full = length(c.dub_wk2) == t.n
     full2 = full && length(c.dub_wk3) == t.n
+    full && c.dub_wk2[i] == DG_DONE && return t.diam_growth[i]           # COMPRS or a restart: DG(I) is already that of the DO 220
     sp = Int(t.species[i])
     # EM: the .tre carries a measured past DG (intree.f:151 reads DG(I) into diam_growth); FVS's cycle-1 WK1 is that
     # value verbatim (oracle FVSem_g16 WK1={1.0,2.3,0.6,0.7} == em_LM.tre DG field) unless the DO 220 replaced it
@@ -2751,7 +2757,7 @@ function run_next!(K::KeyRun)::Symbol
     s = next_stand!(K.reader)
     s === nothing && (K.icc = max(K.icc, K.reader.code); return :end)
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
-    (rpt_on(s) && K.s !== nothing && rpt_on(K.s)) && (_mrep(s).e[:svs_left] = _tr_svleft(K.s))
+    (rpt_on(s) && K.s !== nothing && rpt_on(K.s)) && (_mrep(s).e[:svs_left] = _tr_svold(K.s))
     run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
     svs_open_index!(K, s)
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
@@ -2850,7 +2856,7 @@ function run_finish!(K::KeyRun)::Bool
         svs_end!(s)
     end
     if s.svs isa SVSState && !fatal
-        K.svs_nimage = (s.svs::SVSState).nimage; rpt_on(s) && (_mrep(s).e[:svs_left] = _tr_svleft(s))
+        K.svs_nimage = (s.svs::SVSState).nimage; rpt_on(s) && (_mrep(s).e[:svs_left] = _tr_svold(s))
         s.control.ev_x.api === nothing && (s.svs = nothing)
     end
     rpton = rpt_on(s); rpton && write(K.rep, mr_take!(s))
