@@ -36,6 +36,9 @@ The same input files and the same numbers, in 24 regional variants from Alaska t
 Choose a piece of forest, say what happens to it, and see what comes of it, next to the same forest left alone. You need no knowledge of forestry: words with a dotted
 line below them are explained when you point at them. It runs on your own computer, with `fvsjl app`. [More about the app](app/README.md)
 
+Have a database of the national forest inventory (FIA)? Start the app with `--files` and its folder. The app reads the database where it is, and you pick stands
+[on a map](docs/images/app-map.png) or in a list.
+
 ## What it does
 
 You describe a **stand**, a piece of forest: its trees, its ground, and what you plan to do there. FVSjl works out how it grows over the next
