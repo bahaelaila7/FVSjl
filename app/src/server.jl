@@ -33,6 +33,13 @@ end
 same(a, b) = (x = codeunits(String(a)); y = codeunits(String(b)); length(x) == length(y) && reduce(|, (i ⊻ j for (i, j) in zip(x, y)); init = 0x00) == 0x00)
 cookie(req, port) = (m = match(Regex("(?:^|; *)fvsjl_key_$port=([a-z0-9]+)"), something(HTTP.header(req, "Cookie", ""), "")); m === nothing ? "" : m[1])
 
+"The bytes sent with a request, at most `MAX_UPLOAD`."
+function bytes_of(b)
+    b isa Vector{UInt8} && return b
+    out = UInt8[]; b isa HTTP.EmptyBody && return out; part = Vector{UInt8}(undef, 1 << 16)
+    while (n = HTTP.body_read!(b, part)) > 0; length(out) + n > MAX_UPLOAD && throw(Problem(413, "This file is too large.")); append!(out, view(part, 1:n)); end
+    return out
+end
 function handle(app::App, req)
     try
         guard(app, req)
@@ -54,13 +61,13 @@ function handle(app::App, req)
         for (method, pattern, f) in ROUTES
             length(pattern) == length(parts) && all(i -> startswith(pattern[i], ":") || pattern[i] == parts[i], eachindex(parts)) || continue
             method == req.method || (other = true; continue)
-            at = Dict{String,String}(pattern[i][2:end] => parts[i] for i in eachindex(parts) if startswith(pattern[i], ":")); b = req.body isa Vector{UInt8} ? req.body : Vector{UInt8}(read(req.body))
+            at = Dict{String,String}(pattern[i][2:end] => parts[i] for i in eachindex(parts) if startswith(pattern[i], ":")); b = bytes_of(req.body)
             r = Ask(at, q, b); return req.method == "GET" ? Base.invokelatest(f, app, r) : lock(() -> Base.invokelatest(f, app, r), app.lock)
         end
         throw(Problem(other ? 405 : 404, "The app does not know this request."))
     catch e
         e isa Problem && return as_json(merge(e.more, Dict("error" => e.message)); status = e.status)
-        @error "request failed" req.method req.target exception = (e, catch_backtrace())
+        @error "request failed" req.method req.target exception = (e, catch_backtrace()); flush(stderr)
         return as_json(Dict("error" => "Something went wrong inside the app. The window where it was started has the details."); status = 500)
     end
 end

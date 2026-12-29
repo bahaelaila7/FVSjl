@@ -111,7 +111,7 @@ function keyword_text(dir, plan; depth = 2, untreated = false)
             for o in OUTPUTS; on(o) && foreach(puts, o.db); end
             any(a -> a["kind"] == "money", acts) && puts("ECONRPTS           2"); puts("END")
             for l in ("DATABASE", "DSNIN", "../"^depth * "FVS_Data.db", "STANDSQL", "SELECT * FROM $(src[1]) WHERE $(src[3]) = '$(replace(id, "'" => "''"))'", "ENDSQL", "TREESQL", "SELECT * FROM $(src[2]) WHERE $(src[3]) = '$(replace(id, "'" => "''"))'", "ENDSQL", "END"); puts(l); end
-            for o in OUTPUTS; on(o) && foreach(puts, o.stand); end
+            for o in OUTPUTS; on(o) && foreach(l -> puts(variant in METRIC ? replace(l, "CARBCALC           0         0" => "CARBCALC           0         1") : l), o.stand); end   # metric regions: tonnes per hectare
             get(outputs, "text", true) === false && foreach(k -> puts(card("DELOTAB", k)), (1, 2, 4))
             foreach(puts, w.head)
             for (a, lines) in body
