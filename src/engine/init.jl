@@ -443,7 +443,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         # already sent through DBSERROR, though, so a stand with errors still leaves its FVS_Cases + FVS_Error rows
         # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
-        if isempty(s.control.error_msgs)
+        if isempty(s.control.error_msgs) && s.control.case_snap === nothing        # a case that DSNOUT or STANDSQL opened stays in the database
             r.report === nothing || (r.tail = mr_take!(s))
             r.code = s.control.error_code
             return nothing

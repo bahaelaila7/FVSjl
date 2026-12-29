@@ -233,11 +233,11 @@ function op_incr!(s, iy, icyc::Integer, ncyc::Integer)                  # OPINCR
 end
 
 "`CALL OPADD (IDT,IACTK,ISTUS,NPRMS,PRMS,KODE)` during the run (opadd.f); OPINCR must follow as in the caller."
-function op_add!(s, idt::Integer, iactk::Integer, istus::Integer, prms = (); rank::Integer = -1)
+function op_add!(s, idt::Integer, iactk::Integer, istus::Integer, prms = (); rank::Integer = _OP_OWN)
     o = _opcom(s); (o === nothing || idt <= 0) && return
     o.iseqdn += 1; o.iseq[o.imgl] = o.iseqdn
     i = op_new!(s, idt, iactk, prms)
-    (i > 0 && !o.lopevn) && (o.iact[o.imgl-1, 4] = istus; o.phase[o.imgl-1] = (o.cyc, rank >= 0 ? Int32(rank) : get(_OP_RANK, Int(iactk), Int32(40))))
+    (i > 0 && !o.lopevn) && (o.iact[o.imgl-1, 4] = istus; o.phase[o.imgl-1] = (o.cyc, rank != _OP_OWN ? Int32(rank) : get(_OP_RANK, Int(iactk), Int32(40))))
     return
 end
 
@@ -313,31 +313,32 @@ op_get(s, i::Integer) = (o = _opcom(s); k = Int(o.iptodo[i]);
                          (Int(o.iact[k, 1]), Int(o.idate[k]), o.iact[k, 2] > 0 ? o.parms[o.iact[k, 2]:o.iact[k, 3]] : Float32[]))
 # FVS stamps an activity with a running number (ISEQDN) when it is done, and activities of one year are listed in that order. The
 # engine reaches some consumers in another order than FVS within a cycle, so the place of the consumer in FVS's cycle counts first.
+const _OP_OWN = -100                                     # the rank of the activity's code; the places before cycle 1 (fvs.f:207-356) are negative
 const _OP_RANK = Dict{Int,Int32}(
     120 => 1, 445 => 2, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12, 2804 => 15,   # GRINCR … EVMON, ECSTATUS
     2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 249 => 24, 199 => 25, 198 => 25, 250 => 55, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, DGDRIV
     92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
     2001 => 80, 2006 => 81, 2003 => 82, 2150 => 83, 2151 => 83, 2153 => 83, 2157 => 83, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
     2549 => 88, 2538 => 89, 2525 => 90, 2529 => 91, 2539 => 92, 2550 => 93, 2506 => 94, 2507 => 95, 2505 => 96, 2512 => 97, 2522 => 98,
-    2430 => 26, 2414 => 106, 2415 => 107, 2416 => 107, 2417 => 107, 2432 => 107, 2403 => 108, 2431 => 109, 2401 => 109, 2402 => 109,         # RDSPUP; RDTREG
-    1001 => 105, 1002 => 105, 1003 => 105, 1004 => 105, 1005 => 105, 1006 => 105, 1007 => 105, 1008 => 105, 1009 => 105, 1010 => 105,   # BRTREG
+    2608 => 122, 2607 => 122, 2430 => 104, 2414 => 106, 2415 => 107, 2416 => 107, 2417 => 107, 2432 => 107, 2403 => 108, 2431 => 109, 2401 => 109, 2402 => 109,         # ECCALC (gradd.f:239); RDTREG (rdtreg.f:113-130; within CUTS rdspup.f:99)
+    1001 => 103, 1002 => 103, 1003 => 103, 1004 => 103, 1005 => 103, 1006 => 103, 1007 => 103, 1008 => 103, 1009 => 103, 1010 => 103,   # BRTREG
     110 => 110, 111 => 110, 215 => 111, 216 => 111, 900 => 112, 2802 => 113, 432 => 114, 95 => 115, 440 => 115, 442 => 115, 450 => 116,
     427 => 117, 428 => 117, 429 => 117, 491 => 118, 493 => 119, 430 => 120, 431 => 120, 81 => 125, 90 => 126,                 # ESNUTR, ESTAB, CROWN, CWIDTH
     443 => 130, 2007 => 131, 80 => 132, 204 => 133)                                                                           # FVS after GRADD
-function _op_mark!(o::OpCom, k::Int, idt::Integer, rank::Integer = -1)
+function _op_mark!(o::OpCom, k::Int, idt::Integer, rank::Integer = _OP_OWN)
     o.iseqdn += 1; o.iseq[k] = o.iseqdn; c = Int(o.iact[k, 1])
-    o.phase[k] = (o.cyc, rank >= 0 ? Int32(rank) : get(_OP_RANK, c, 200 <= c < 249 ? Int32(23) : Int32(40)))
+    o.phase[k] = (o.cyc, rank != _OP_OWN ? Int32(rank) : get(_OP_RANK, c, 200 <= c < 249 ? Int32(23) : Int32(40)))
     o.iact[k, 4] = idt == 0 ? 1 : idt
     return
 end
-function op_done!(s, i::Integer, idt::Integer; rank::Integer = -1)
+function op_done!(s, i::Integer, idt::Integer; rank::Integer = _OP_OWN)
     o = _opcom(s); (o === nothing || i > o.ktodo) && return
     _op_mark!(o, Int(o.iptodo[i]), idt, rank)
     return
 end
 op_del!(s, i::Integer) = (o = _opcom(s); (o === nothing || i > o.ktodo) || (o.iact[Int(o.iptodo[i]), 4] = -1); nothing)
 "Every activity of these codes due this cycle is done in `year` (a consumer that fires them all)."
-op_done_all!(s, year::Integer, codes::Integer...) = (_opcom(s) === nothing || (for i in 1:op_find!(s, codes...); op_done!(s, i, year); end); nothing)
+op_done_all!(s, year::Integer, codes::Integer...; rank::Integer = _OP_OWN) = (_opcom(s) === nothing || (for i in 1:op_find!(s, codes...); op_done!(s, i, year; rank); end); nothing)
 
 # This cycle's first activity `code` not yet done, preferably the one with these parameters (the engine names its own copy).
 function _op_row(o::OpCom, code::Integer, prms)
@@ -353,7 +354,7 @@ function _op_row(o::OpCom, code::Integer, prms)
     return first
 end
 "The engine has used (`year`), or refused (`year = -1`), its copy of one activity; `chpr` = parameters written back (OPCHPR)."
-function op_act!(s, code::Integer, prms, year::Integer; chpr = nothing, rank::Integer = -1)
+function op_act!(s, code::Integer, prms, year::Integer; chpr = nothing, rank::Integer = _OP_OWN)
     o = _opcom(s); o === nothing && return
     k = _op_row(o, code, prms); k == 0 && return
     if chpr !== nothing && o.iact[k, 2] >= 0
@@ -366,7 +367,7 @@ function op_act!(s, code::Integer, prms, year::Integer; chpr = nothing, rank::In
     return
 end
 "OPDON2 / OPDEL2 (opget2.f): the same for an activity of any cycle, by code and date."
-function op_dated!(s, code::Integer, date::Integer, prms, year::Integer; don2::Bool = false)      # don2: OPDON2 cancels, which takes a sequence number
+function op_dated!(s, code::Integer, date::Integer, prms, year::Integer; don2::Bool = false, rank::Integer = _OP_OWN)      # don2: OPDON2 cancels, which takes a sequence number
     o = _opcom(s); o === nothing && return
     best = 0
     for ii in 1:o.imgl-1
@@ -377,7 +378,7 @@ function op_dated!(s, code::Integer, date::Integer, prms, year::Integer; don2::B
         (best == 0 || m) && (best = k); m && break
     end
     best == 0 && return
-    year < 0 && !don2 ? (o.iact[best, 4] = -1) : _op_mark!(o, best, year)
+    year < 0 && !don2 ? (o.iact[best, 4] = -1) : _op_mark!(o, best, year, rank)
     return
 end
 "OPEVAL: the PARMS arguments `args` of a waiting activity have these values (`nothing`: undefined, the activity is deleted)."

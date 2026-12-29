@@ -31,7 +31,7 @@ function finalize_plot_counts!(s::StandState)
     (!c.fatal && !_metric_variant(s.variant) && p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
     # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
     # warning, once per stand.
-    if s.trees.n >= 1 && !c.lorgprep && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
+    if s.trees.n >= 1 && !c.lorgprep && !c.ev_x.notrees && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
        !any(m -> startswith(m, "FVS09"), c.error_msgs)
         errgro!(s, 9; irec1 = iptknt, irecrd = c.nstknt)
     end

@@ -33,6 +33,10 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - OC: the ages of the inventory trees on the forests of region 5 use the site curves and the age limit of that region.
 - A stand with dead trees only: their percentile in the tree list is 0 in the eastern variants too.
 - `FVS_Regen_Ingrow` is made only when there is ingrowth, and the mean height of sprouts is 0 when none came up.
+- The text output is closer to FVS: the order of the activities in the activity summary (fuel activities at the start of the pictures, `BORATE`, `SPECRVN`, `SPECCST`, `STRTECON`, `COVER`, `CRNMULT`), blank lines between keywords, the place of the `SHRUBS` warning and of the soil heating report, the values shown for a rejected `THINDBH`, `THINHT`, `BAIMULT`, `VOLUME` or `SETSITE` card, `HABGROUP` in variants without the full establishment model, and `DEFULMOD` for a fuel model that is not in the variant's table.
+- A management id with an apostrophe keeps it when the database was opened before the `MGMTID` card, and stand pictures without a stand name have FVS's title.
+- A stand cut off by `STOP` before `PROCESS` leaves its row in `FVS_Cases`, as in FVS, and the empty work files `_RegenRpt.txt` and `_genrpt.txt`; `_genrpt.txt` also stays, with the tables, after a run with the fire extension in which no report was asked for.
+- `NOTREES` with tree data in the database no longer gives the warning FVS09.
 
 ## 0.4.1
 

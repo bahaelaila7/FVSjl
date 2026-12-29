@@ -94,10 +94,14 @@ function mr_sprout_report!(s, year::Int, rows::Vector, total::Float32)
     return
 end
 
+"The variant is built with strp/ (sprouting only), not with estb/ (the full establishment model)."
+_strp(s) = !(s.variant isa Union{SoutheastAlaska,CentralIdaho,EasternMontana,InlandEmpire,Kootenai})
+
 # HABGROUP (esmsgs.f)
 function mr_habgroups!(s)
     rpt_on(s) || return
     write(_rgt(s), "HABITAT TYPE GROUPS USED IN THE REGENERATION ESTABLISHMENT MODEL\n\nGROUP   HABITAT TYPES\n-----   " * "-"^34 * "\n")
+    _strp(s) && (write(_rgt(s), "\n"); return)                 # strp/esmsgs.f:14-18 has the heading only
     for (k, t) in enumerate(ES_HABTYP)
         t = k == 15 ? "ABLA/ MEFE, ALSI\n        TSME/ CLUN, XETE, MEFE, STAM" : t
         write(_rgt(s), lpad(k, 4) * "    " * t * "\n")
@@ -119,7 +123,7 @@ function mr_esout!(s)
         f = pop!(lu.kr.units, _joregt(s)); (isfile(f) && filesize(f) == 0) && rm(f)
     end
     b === nothing && return
-    strp = !(s.variant isa Union{SoutheastAlaska,CentralIdaho,EasternMontana,InlandEmpire,Kootenai})      # strp/esout.f, else estb/esout.f
+    strp = _strp(s)                                             # strp/esout.f, else estb/esout.f
     for l in eachline(IOBuffer(take!(b))); r = rstrip(first(l, 132)); println(m.out, isempty(r) && strp ? " " : r); end
     return
 end
@@ -142,9 +146,33 @@ _genids(s) = get!(() -> Dict{Symbol,IOBuffer}(), _mrep(s).e, :genid)::Dict{Symbo
 gen_id!(s, key::Symbol) = (rpt_on(s) && !gen_has(s, key) && (_genids(s)[key] = gen_open!(s)); nothing)
 gen_has(s, key::Symbol) = haskey(_genids(s), key)
 gen_open!(s, key::Symbol) = _genids(s)[key]
+"GENRPT's scratch file, which FVS opens at its end (genrpt.f:39, :57)."
+_genrpt_file(lu) = lu.base * "_genrpt.txt"
+"A report writer that calls GETLUN opens the scratch file, also when it writes nothing (econ/eccalc.f:713 with NOTABLE)."
+mr_getlun!(s) = (rpt_on(s) && get!(_mrep(s).e, :gen0, ""); nothing)
 function mr_genprt!(s)
-    m = _mrep(s); g = pop!(m.e, :gen, nothing); g === nothing && return
+    m = _mrep(s); g = pop!(m.e, :gen, nothing); d = pop!(m.e, :gen0, nothing); lu = ppe_link(s) === nothing ? _list_units(s) : nothing
+    if g === nothing                                            # NRPTS = 0: GENPRT returns and the file stays (genrpt.f:73)
+        (lu === nothing || d === nothing) || open(io -> print(io, d), _genrpt_file(lu), "a")
+        return
+    end
+    lu === nothing || rm(_genrpt_file(lu); force = true)        # CLOSE (unit=JOSCRT,status='delete')
     for b in g, l in eachline(IOBuffer(take!(b))); println(m.out, rstrip(first(l, 140))); end
+    return
+end
+
+"""
+    mr_left_open!(s, kr)
+
+The files that stay when a stand ends before ESOUT and GENPRT: JOREGT's, which ESINIT opened at the first keyword ({v}/esinit.f, strp/esinit.f), and
+the scratch file when a keyword asked for a report number.
+"""
+function mr_left_open!(s, kr::KeywordReader)
+    (rpt_on(s) && kr.heading_done && ppe_link(s) === nothing) || return
+    lu = _list_units(s); lu === nothing && return
+    b = pop!(_mrep(s).e, :regt, nothing)
+    haskey(kr.units, _joregt(s)) || unit_write!(kr, _regen_file(lu), b === nothing ? "" : String(take!(b)))
+    haskey(_mrep(s).e, :gen) && touch(_genrpt_file(lu))
     return
 end
 

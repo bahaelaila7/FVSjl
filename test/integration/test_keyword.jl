@@ -26,7 +26,8 @@ end
         keypath = joinpath(Oracle.FVSSN_TESTS, keyname)
         isfile(keypath) || continue
         mine   = fvsjl_keywords(keypath)
-        theirs = Oracle.oracle_a_keywords(keypath)
+        # keyrdr.f:73: a blank record, also an empty one, is skipped like a comment; Oracle A gives the empty ones back as records
+        theirs = filter(r -> !isempty(r[1]) || any(r[3]), Oracle.oracle_a_keywords(keypath))
         @test length(mine) == length(theirs)
         nbad = 0
         nblank = 0

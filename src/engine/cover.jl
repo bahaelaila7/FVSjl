@@ -658,6 +658,16 @@ function _cover_crarea!(cv::CoverState, s::StandState, cw)
     return cv.crarea = a*0.785398f0
 end
 
+"CVBROW's test of the habitat type before cycle 1 (cvbrow.f:436-454): without a valid one the shrubs are off, with RCDSET 10. STATS prints after it (fvs.f:305, :317)."
+function cover_habitat!(s::StandState)::Bool
+    cv = s.cover; (cv !== nothing && cv.active && cv.lbrow) || return false
+    cv.ihtype == 0 && (cv.ihtype = _ev_cur_icl5(s))            # ICL5: the code the variant maps the stand's to
+    _cvb_habitat(cv.ihtype)[4] && return true
+    rpt(s, "(/'********  WARNING: ',I5,' IS AN INVALID HABITAT TYPE CODE FOR PROCESSING SHRUBS OPTIONS.')", cv.ihtype)
+    cv.lbrow = false; rcdset!(s, 10)
+    return false
+end
+
 """
     cover_cvbrow!(cv, s, ba, relden; lstart, lthin, ocvrem)
 
@@ -668,7 +678,7 @@ function cover_cvbrow!(cv::CoverState, s::StandState, ba::Float32, relden::Float
     c = s.control
     ip1 = lstart ? 1 : Int(c.cycle) + 2
     if !cv.lcov && any(d -> act_due(s, d), cv.idts)
-        for i in 1:op_find!(s, 900); op_done!(s, i, op_get(s, i)[2]; rank = lstart ? 0 : lthin ? 45 : 112); end        # the report's OPDONE (cvbrow.f:418): from fvs.f:305, grincr.f:346 or gradd.f:200
+        for i in 1:op_find!(s, 900); op_done!(s, i, op_get(s, i)[2]; rank = lstart ? -8 : lthin ? 45 : 112); end        # the report's OPDONE (cvbrow.f:418): from fvs.f:305, grincr.f:346 or gradd.f:200
         cv.lcov = true; cv.icvbgn = ip1                 # IP1 = ICYC+1 also from the post-thin call (cvbrow.f:404-416)
     end
     cv.iage = _cover_iage(s)
@@ -676,12 +686,8 @@ function cover_cvbrow!(cv::CoverState, s::StandState, ba::Float32, relden::Float
     cv.lbrow || return cv
     lsage = false
     if lstart
-        cv.ihtype == 0 && (cv.ihtype = _ev_cur_icl5(s))        # ICL5: the code the variant maps the stand's to
-        iov, iun, itun, ok = _cvb_habitat(cv.ihtype)
-        if !ok                                          # invalid habitat: shrubs off (cvbrow.f:446-454, RCDSET 10)
-            rpt(s, "(/'********  WARNING: ',I5,' IS AN INVALID HABITAT TYPE CODE FOR PROCESSING SHRUBS OPTIONS.')", cv.ihtype)
-            cv.lbrow = false; rcdset!(s, 10); return cv
-        end
+        cover_habitat!(s) || return cv
+        iov, iun, itun, _ = _cvb_habitat(cv.ihtype)
         cv.sage = cv.sage0 < 0.0f0 ? Float32(cv.iage) : cv.sage0
         cv.sage < 3.0f0 && (cv.sage = 3.0f0; lsage = true)
         cv.shrub_const = cvscon(s.plot.slope, s.plot.elevation, s.plot.aspect, iov, iun, cv.iphys,

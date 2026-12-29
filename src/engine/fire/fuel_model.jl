@@ -43,7 +43,7 @@ the dead moisture of extinction.
     haskey(_SB_FUEL_MODELS, Int(model)) && (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _sb_fuel_model(model)
     # a model no table defines (FUELMODL accepts 1-30 / 101-109 / 121-124 / … fmusrfm.f:84-104 — e.g. 15): fminit.f:166-181
     # leaves SURFVL(I,1,2)=109, (I,1,3)=30, (I,2,·)=1500, every FMLOAD, FMDEP and MOISEX zero ⇒ FMGFMV's fatal check.
-    Int(model) > size(ffm, 1) && return _undefined_fuel_model()
+    (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _undefined_fuel_model()
     return standard_fuel_model(s.coef, model)
 end
 

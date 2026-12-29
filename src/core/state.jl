@@ -240,6 +240,7 @@ Base.@kwdef mutable struct EvExtra
     ppe::Any = nothing                           # PpeLink (ppe_run.jl): this stand is one of a landscape run
     ppe_iy::Union{Nothing,Vector{Int32}} = nothing   # IY as INSTND made it from the master schedule (build_cycle_schedule! takes it over)
     ppe_dens::Union{Nothing,Tuple{Float32,Float32}} = nothing    # PDBAN, PDCCFN: what the neighbouring stands add to BA and CCF (hvnedn.f); nothing = LNEDNS false
+    notrees::Bool = false                        # INITRE's LNOTRE: NOTREES given, or no projectable tree record read (FVS08)
     timeint_all::Bool = false                    # a TIMEINT card set every cycle's length (IY(2:) no longer -1; instnd.f IUSR)
     api::Any = nothing                           # ApiCommon (src/api): a caller of the library interface drives this stand
     case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)

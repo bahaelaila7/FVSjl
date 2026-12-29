@@ -303,9 +303,12 @@ function dbg_sec!(s, k::Symbol)::Symbol
 end
 "fvs.f:296-316, ahead of STATS; the end of what `dbg_setup!` started."
 function dbg_inventory!(s)
-    dbg_any(s) || return
-    dbg_flush!(s); dbg_icyc!(s, 0); dbg(s, "MAIN", 0) || return
-    rpt(s, "(' CALLING CVBROW, CYCLE=',I2)", 0); rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0); rpt(s, "(' CALLING STATS, CYCLE = ',I2)", 0)
+    dbg_any(s) && (dbg_flush!(s); dbg_icyc!(s, 0))
+    d = dbg_any(s) && dbg(s, "MAIN", 0)
+    d && rpt(s, "(' CALLING CVBROW, CYCLE=',I2)", 0)
+    cover_habitat!(s)
+    d || return
+    rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0); rpt(s, "(' CALLING STATS, CYCLE = ',I2)", 0)
     return
 end
 # DEBUG in GRINCR and GRADD

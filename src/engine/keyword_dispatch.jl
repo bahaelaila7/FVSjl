@@ -1652,6 +1652,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
         (p1 < 0f0 && !(s.variant isa Ontario)) && (kerr!(s, 4); return nothing)   # (metric/vbase has no such test) initre.f THINPRSC (:3800ff) PRMS(1) < 0 ⇒ ERRGRO 4
         return (p1, f(3, 0f0), pr[3] ? 2f0 : 1f0, 0f0, 0f0, 0f0)   # PRMS(2)=KUTNOW + NPS (initre.f:1201-1208)
     elseif icflag == Int32(8) || icflag == Int32(12)
+        pr[3] || (v[3] = 999f0); pr[4] || (v[4] = eff)              # initre.f:1240-1241, ahead of SPDECD, whose KEYDMP shows them
         isp = _spdecd_field(s, rec, 5)
         isp === nothing && return nothing
         a6 = f(6, 0f0); a7 = f(7, 0f0)
@@ -1765,6 +1766,7 @@ function kw_setsite!(s::StandState, rec::KeywordRecord)
         _setsite_card_index!(s, s.variant, _ev_ifix(v[2]))
     end
     bamax  = pr[3] ? Float32(v[3]) : 0f0
+    pr[2] && (v[2] = prm1)                                      # initre.f:5716: SPDECD's KEYDMP shows it
     isp0   = _spdecd_field(s, rec, 4); isp0 === nothing && return   # initre.f:5731
     isp    = Float32(isp0)
     si     = pr[5] ? Float32(v[5]) : 0f0
@@ -1872,6 +1874,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         # (IFIX), ARRAY(3)=1.0 when blank (:6010), the species by SPDECD(2) — an alpha code, an index, ALL/blank/0, or
         # an SPGROUP name/−group; an undecodable code (ISP=−999: ERRGRO 4, spdecd.f:97-105) drops the card — then
         # OPNEW(IDT, 91/92/93/96, ARRAY(2..3)). MULTS (mults.f) applies it; see `active_multiplier`.
+        pr[3] || (v[3] = 1f0)                                       # initre.f:2363, ahead of SPDECD, whose KEYDMP shows it
         isp = _spdecd_field(s, rec, spfield)
         isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
@@ -2578,7 +2581,7 @@ function _vol_method(s::StandState, rec::KeywordRecord, ierr::Int)::Int32
     if !(s.variant isa BritishColumbia || s.variant isa Ontario) && m in (1, 2, 3, 4, 7, 8)
         rpt_on(s) && ke(s, ierr == 48 ? 4532 : 4601, _a8(rec.name), m)
         errgro!(s, ierr)
-        m = Int32(6)
+        m = Int32(6); rec.values[7] = 6f0                           # ARRAY(7)=6: SPDECD's KEYDMP shows it
     end
     return m
 end
@@ -5621,7 +5624,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
             kerr!(s, 4)                             # KEYDMP + ERRGRO(.TRUE.,4)
         end
     elseif kw == "NOTREES"                            # initre.f opt 82 (:2750-2753): LNOTRE and ESEZCR ⇒ INADV=1, also when
-        fl.notrees = true; s.estab.inadv = true       # trees are read all the same (TREEDATA, DATABASE)
+        fl.notrees = true; s.control.ev_x.notrees = true; s.estab.inadv = true       # trees are read all the same (TREEDATA, DATABASE)
     elseif kw == "NOAUTOES"; _esnoau!(s, kw)               # initre.f opt-72
     elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
     elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
