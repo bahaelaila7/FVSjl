@@ -9,7 +9,7 @@
 # width and crown length. Shapes and colors are simple: needle trees are pointed, broadleaved trees round.
 #
 # Options: --variant IE   the variant of the run, for species names (a code can mean different trees in different variants)
-#          -o DIR         folder for the images (default: beside the .svs file)
+#          -o DIR         folder for the images (default: beside the index or .svs file)
 #          --angle 30     direction to look from, in degrees
 #          --top 150      height in feet that must fit in the picture (default: the tallest tree); the same for all makes them comparable
 #          --title TEXT   title instead of the one in the file
@@ -45,15 +45,18 @@ function read_svs(path)
     Picture(title, sz .* k, metric, round_, objs)
 end
 
-"The pictures an index file lists, or the file itself."
+"The pictures an index file lists, or the file itself. FVS writes the index beside the keyword file and the pictures into the folder it was started in: both are looked at."
 function picture_files(path)
     endswith(path, "_index.svs") || return [path]
     out = String[]
     for l in eachline(path)
         m = match(r"\"([^\"]*\.svs)\"\s*$", l)
-        m === nothing || push!(out, joinpath(dirname(path), basename(m[1])))
+        m === nothing && continue
+        k = findfirst(isfile, [joinpath(dirname(path), basename(m[1])), basename(m[1])])
+        k === nothing || push!(out, k == 1 ? joinpath(dirname(path), basename(m[1])) : basename(m[1]))
     end
-    filter(isfile, unique(out))
+    isempty(out) && error("the pictures of $path are neither beside it nor in this folder")
+    unique(out)
 end
 
 # --- species --------------------------------------------------------------------------------------------------------------------------------
@@ -235,7 +238,7 @@ function main(args)
     v === nothing || haskey(FOLDER, v) || error("unknown variant $v")
     sp = species_table(v); num(k) = haskey(o, k) ? parse(Float64, o[k]) : nothing
     for f in files, p in picture_files(f)
-        out = joinpath(get(o, "-o", dirname(p)), replace(basename(p), r"\.svs(\.oracle)?$" => "") * ".svg")
+        out = joinpath(get(o, "-o", dirname(f)), replace(basename(p), r"\.svs(\.oracle)?$" => "") * ".svg")
         write(out, draw(read_svs(p), sp; angle = something(num("--angle"), 30.0), top = num("--top"), title = get(o, "--title", nothing), plain = haskey(o, "--plain")))
         println(out)
     end

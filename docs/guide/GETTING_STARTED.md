@@ -48,7 +48,7 @@ The first line says: in 2025 the stand is 45 years old and has 250 trees per acr
 
 ## 4. Look at it
 
-The run also wrote pictures of the stand. Turn them into images and open one in your browser:
+The run also wrote pictures of the stand, as `.svs` files. Turn them into images, and open `mystands/grow_001.svg` in your browser:
 
 ```bash
 fvsjl pictures --variant IE mystands/grow_index.svs
