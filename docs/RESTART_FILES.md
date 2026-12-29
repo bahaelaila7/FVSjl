@@ -67,7 +67,7 @@ In these places FVS stops, or loses a value that FVSjl has. FVSjl does not imita
 | Dead trees in the inventory, stop point 7 | Stops with a floating-point exception in most variants; goes on with species 0 in the others | Goes on without those trees |
 | AK, stop point 6, establishment | PTPAA is 0, so other trees are established | Computes PTPAA from the trees of the file |
 | BC, root disease, stop points 2 and 3 | Stops, or does not end | Goes on |
-| AK, EM, ON: sprouts of suckering species | Stops: `esuckr.f` divides by ASTPAR, which is not stored | Goes on |
+| AK, BC, EM, IE, ON: sprouts of suckering species | Stops: `esuckr.f` divides by ASTPAR, which is not stored | Goes on |
 | WC, stop point 6, no living trees | Stops at `morts.f:463` | Goes on |
 | COVER, stop point 6 | The row of that cycle's end is all 0: LCVATV is lost, `gradd.f:261` | Writes the row |
 

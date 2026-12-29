@@ -83,6 +83,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
         K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
                           variant = variant_code(s.variant), date = K.date, time = K.time, K.col.kw...)
         _r_state!(K, c, code); _r_run!(K, c, code)
+        x.fia_nvb && _r_biomass!(c, s, prev, code); code >= 5 && x.fvb.sumdb != 0 && fiavbc_sum_capture!(s, K.run.row.year, K.run.rem.tpa > 0f0, false)
         s.variant isa Northeast && (prev === nothing ? fill!(s.scratch.ne_ebau, 0f0) : copyto!(s.scratch.ne_ebau, prev.scratch.ne_ebau))      # EBAU of /TWIGCOM/ is not in the file
         for f in (:merch_top_bf, :merch_top_cf)                                            # HT2TD is not in the file
             a = getfield(s.trees, f)::Vector{Float32}; prev === nothing ? fill!(a, 0f0) : copyto!(a, getfield(prev.trees, f))
@@ -191,6 +192,7 @@ function _r_dbs!(c::FvsCommon, s::StandState)
     for (f, g) in _RST_DBS; setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
     for (f, g) in _RST_DBS_MODE; val(c, f) == 0 || setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
     x.dbs_summary2 = val(c, :ISUMARY) == 2; x.dbs_summary = val(c, :ISUMARY) == 1
+    x.cf_cruise_type = fstr(c, :CFCTYPE)
     if x.fia_nvb                                                                       # FIAVBC: its equations are made, its standards are in DBHMIN to SCFSTMP
         f = x.fvb; f.sitset_done = true; f.nvbeq = fill("", length(x.sp_methc)); f.mrchlmts = fstr(c, :CFCTYPE) == "F"
         for sp in 1:Int(nspecies(s.variant)); f.nvbeq[sp] = fstr(c, :VEQNNC, sp); end
@@ -289,6 +291,21 @@ function _r_computes!(K::KeyRun, c::FvsCommon, ic::Int)
     end
     q = K.col.kw.compute_collect; q === nothing && return
     for i in 1:ic-1; p = snapshot_compute!(s, iy[i], i - 1); isempty(p) || push!(q, (Int(iy[i]), p)); end
+    return
+end
+
+"""
+FIAVBC's totals (OAGBIOCUR, OAGBIOREM and the like) are not in the file: FVS goes on with what the stand before has left, 0 for the first one. EVMON has put
+those of the stand into TSTV1(51-58) before stop point 2, and FVS_FIAVBC_Summary takes them from there. FVSjl has one place for both.
+"""
+function _r_biomass!(c::FvsCommon, s::StandState, prev::Union{Nothing,StandState}, code::Int)
+    f = s.control.ev_sumf; g = s.plot.gross_space
+    old(k) = prev === nothing ? 0f0 : get(prev.control.ev_sumf, k, 0f0)
+    for (i, k) in enumerate(FIAVBC_BIO_FIELDS)
+        y = c[:TSTV1][50+i]; v = y * 2000f0 * g
+        f[k] = code < 2 ? old(k) : something(findfirst(==(y), (((nextfloat(v, j) / g) / 2000f0) for j in -9:9)), 10) |> j -> nextfloat(v, j - 10)
+        r = Symbol(:rem_, k); f[r] = old(r)
+    end
     return
 end
 

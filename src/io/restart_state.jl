@@ -365,6 +365,7 @@ function _w_dbs!(c::FvsCommon, K::KeyRun)
     for (f, g) in _RST_DBS_MODE; val(c, f) == 1 && setval!(c, f, getfield(x, g)); end
     x.dbs_summary2 && setval!(c, :ISUMARY, 2)
     K.col !== nothing && K.col.dbo.met && get(K.col.dbo.done, :dm, 0) > 0 && setval!(c, :IDM2, 0)      # DBSMIS2 fails after its first row (metric/dbsqlite/dbsmis.f:450-454)
+    setstr!(c, :CFCTYPE, x.cf_cruise_type)
     haskey(c, :IVBCSUM) && (setval!(c, :IVBCSUM, x.fvb.sumdb); setval!(c, :IVBCTRELST, x.fvb.trldb); setval!(c, :IVBCCUTLST, x.fvb.cutdb); setval!(c, :IVBCATRLST, x.fvb.atrdb))
     setval!(c, :IINDBREF, !isempty(x.dbs_in_file)); setval!(c, :IOUTDBREF, !isempty(x.dbs_out_file))
     return
@@ -427,6 +428,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     (s2b, s2a) = code < 3 || run.held === nothing ? (nothing, nothing) : (run.held.s2b, run.held.s2a)
     code >= 3 && (setval!(c, :ODR016, s2b === nothing ? now6 : s2b.dr016); setval!(c, :ATDR016, s2a === nothing ? now6 : s2a.dr016))
     if code in 2:6; for (k, f) in (4 => :cuft_vol, 5 => :merch_cuft_vol, 6 => :bdft_vol, 20 => :saw_cuft_vol); (k in (4, 6) || !_metric_variant(s.variant)) && (c[:TSTV1][k] = get(sf, f, 0f0) / s.plot.gross_space); end; end
+    s.control.fia_nvb && for (i, f) in enumerate(FIAVBC_BIO_FIELDS); c[:TSTV1][50+i] = (get(sf, f, 0f0) / s.plot.gross_space) / 2000f0; end             # evtstv.f:271-278
     for (k, f) in enumerate(_RST_TR); setval!(c, f, run.s2tr[k]); end
     # SDICAL, SDICLS before and after CUTS
     x = stand_sdimax(d); setval!(c, :BTSDIX, s2b === nothing ? x : s2b.sdimax); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
