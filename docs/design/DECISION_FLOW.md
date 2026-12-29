@@ -104,11 +104,12 @@ With the Parallel Processing Extension many stands grow side by side, one master
 
 ```mermaid
 flowchart TD
-    A[Read the master keywords] -->|ADDSTAND, SPLSTAND, ...| B[Read and calibrate one stand] --> A
+    A[Read the master keywords] -->|ADDSTAND, ...| B[Read and calibrate one stand] --> A
     A -->|PROJECT| C[Start of a master cycle]
-    C --> D[Harvest policies: rank the stands, choose which are cut<br/>pine beetle moves between stands]
+    C --> D[Harvest policies: rank the stands, choose which are cut]
     D --> E[Each stand: its own cycles up to the end of the master cycle<br/>an event may split a stand into alternatives]
-    E --> F{Pause or last cycle?}
+    E --> H[Stands with the pine beetle, together: growth, beetle moves between stands, update]
+    H --> F{Pause or last cycle?}
     F -->|no| C
     F -->|pause| A
     F -->|end| G[Reports: composite yields and single stands]

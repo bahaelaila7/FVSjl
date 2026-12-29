@@ -27,19 +27,18 @@ take a date ≤ 0 for every cycle. Convert between the forms with `bin/fvsjl-tra
 > in which keywords exist. Stock FVS has no variant keyword (you pick the `FVS<v>` binary); in
 > FVSjl the variant is a run option (`--variant <CODE>`, the YAML `variant:` key, or
 > `run_keyfile(...; variant=…)`) — see [FORMATS.md](FORMATS.md). A handful of keywords are
-> recognized but `.sum`-inert in a given variant (noted inline below). Species codes and
+> read but without effect in some variants (noted below). Species codes and
 > defaults in the examples are the Southern (SN) set unless stated; the *layout* is identical
 > across variants.
 >
 > **Extension-model keywords.** Beyond the core simulator, the FFE (fire/fuels/carbon), ECON,
-> and DBS-database sections, this reference now itemizes the **extension-model** keywords too:
+> and DBS-database sections, this reference has the keywords of the **extension models** too:
 > the [establishment packet](#establishment-packet--ingrowth-tally--site-prep) options, the
 > [bark-beetle & defoliator models](#insect-models--bark-beetles-dfb--dftm--mpb) (DFB/DFTM/MPB),
 > [dwarf mistletoe](#dwarf-mistletoe), [Western Root Disease](#western-root-disease-rdin),
 > [WWPB / NEWSPRED](#western-pine-beetle--landscape-wwpb--newspred),
 > [FVS-Climate](#fvs-climate-climate), and [canopy & shrub COVER](#canopy--shrub-cover). Each
-> entry is written from the FVSjl parser and cross-checked against the Fortran keyword reader,
-> and says where a keyword has no effect on the projection (report-only cards). The [`ORGANON`](#organon-oc-op) block sets
+> entry says where a keyword has no effect on the projection (report-only cards). The [`ORGANON`](#organon-oc-op) block sets
 > options of the ORGANON growth model in OC and OP. See [PORT_STATUS.md](../status/PORT_STATUS.md) for validation status.
 
 > There is also a **second, *semantic* YAML flavor** (`format: fvs-stand/v1`) that describes a
@@ -542,7 +541,7 @@ its model prediction and fits a per-species scale correction (the `COR` factor) 
 projection starts consistent with your data; `NOCALIB` skips that fit and uses the raw,
 uncalibrated coefficients instead. Use it when your DG measurements are unreliable or you
 want the pure regional model. (SN also clears the height self-calibration flag, but FVSjl
-does no large-tree height self-calibration, so the height side is already inert.)
+does no large-tree height self-calibration, so nothing is left to turn off for heights.)
 **Parameters:**
 - `species`(1) — species to un-calibrate: `0`/blank = all, `−N` = SPGROUP *N*, else a code. Default all.
 **Example:**
@@ -1399,7 +1398,7 @@ MINHARV         2010       20.
 #### SALVAGE  *(outside `FMIN`: not a keyword)*
 **What it does:** Nothing. FVS took its base-model `SALVAGE` out of the keyword table, so that a `SALVAGE` card outside a block raises
 error FVS01 and is skipped; FVSjl does the same. To remove dead trees use [`SALVAGE` or `SALVSP` inside `FMIN`](#salvage-ffe).
-**Parameters:** *(none acted on — inert in the base model.)*
+**Parameters:** *(none acted on — without effect in the base model.)*
 **Example:**
 ```text
 SALVAGE         2010
@@ -1561,18 +1560,16 @@ NOAUTOES
 
 ## Establishment packet — ingrowth, tally & site prep
 
-These are the remaining sub-keywords read **inside** an `ESTAB … END` packet by the establishment
-parser (`kw_estab!`, src/engine/keyword_dispatch.jl; ESIN reader estb/esin.f). Where `ESTAB`/`PLANT`/
+These are the remaining keywords of an `ESTAB … END` packet (esin.f). Where `ESTAB`/`PLANT`/
 `NATURAL`/`SPROUT`/`NOSPROUT` schedule *what* regenerates, these cards tune *how* the establishment/AUTOES
 model tallies ingrowth, replicates plots, prepares the site, and scales per-species occurrence and height —
 plus a few cards that only control what the text report prints. They all live between the `ESTAB` line and its `END`.
 
 #### STOCKADJ
-**What it does:** Sets the **stockability adjustment** — a multiplier on the establishment stocking probability. The AUTOES model draws each plot's regeneration off `PROB1 = logistic(PN + ESB − ESB1) · STOADJ` (estab.f:579), so `STOADJ < 1` thins the predicted natural regeneration and `STOADJ = 0` cancels it entirely (this is exactly what a `NATURAL` card implies — esin.f:1230 `NATURAL IMPLIES STOCKADJ = 0.0`). Default 1.0 is inert.
+**What it does:** Sets the **stockability adjustment** — a multiplier on the establishment stocking probability. The AUTOES model draws each plot's regeneration off `PROB1 = logistic(PN + ESB − ESB1) · STOADJ` (estab.f:579), so `STOADJ < 1` thins the predicted natural regeneration and `STOADJ = 0` cancels it entirely (this is exactly what a `NATURAL` card implies — esin.f:1230 `NATURAL IMPLIES STOCKADJ = 0.0`). The default 1.0 changes nothing.
 **Parameters:**
 - `date`(1) — the date/cycle the adjustment takes effect (`STOCKADJ <date> <mult>`).
-- `mult`(2) — stockability multiplier `STOADJ`. A **blank field 2 ⇒ 0.0** (which cancels natural-regeneration prediction — the oracle echo prints `MULTIPLIER= 0.00`); clamped to ≥ 0.001 before the multiply (estab.f:578). When no `STOCKADJ` card is present the multiplier is 1.0 (inert).
-> **Field layout (fixed 2026-09).** `esin.f` opt 13 reads **field 1 = date/cycle** (`IDT = IFIX`) and **field 2 = the multiplier**, scheduling it at activity 440 for that date (echo: `DATE/CYCLE=…; MULTIPLIER=…`). FVSjl now matches — validated against the live FVSie echo (`STOCKADJ 2000. 0.5` → `DATE/CYCLE= 2000; MULTIPLIER= 0.50`; the multiplier applies at the scheduled establishment cycle). Put the date in field 1 and the multiplier in field 2.
+- `mult`(2) — the multiplier. **Blank means 0**, which cancels the predicted natural regeneration. Without the card it is 1.
 **Example:**
 ```text
 ESTAB         2000.0
@@ -1790,7 +1787,7 @@ END
 *Broadcast-burns 75 % of the establishment plots in 2000.*
 
 #### SPECMULT
-**What it does:** Sets a per-species **establishment-occupancy multiplier** (`XESMLT`). The advance-regen occupancy each species contributes is `occ = OCURHT · XESMLT · OCURNF`, so `SPECMULT` scales a species' share of the regenerating stand linearly (e.g. ×2 doubles its predicted advance-regen probability). Default lookup 1.0 (inert). Scheduled by date (activity 95).
+**What it does:** Sets a per-species **establishment-occupancy multiplier** (`XESMLT`). The advance-regen occupancy each species contributes is `occ = OCURHT · XESMLT · OCURNF`, so `SPECMULT` scales a species' share of the regenerating stand linearly (e.g. ×2 doubles its predicted advance-regen probability). Default 1.0, no change. Scheduled by date (activity 95).
 **Parameters:**
 - `date`(1) — date/cycle field; the change applies from that cycle on.
 - `species`(2) — SPDECD selector: `0`/blank = **all** species, `−N` = SPGROUP group *N*, `> 0` = a single species index.
@@ -1810,7 +1807,7 @@ END
 *Doubles the establishment occupancy of species 3; a later `SPECMULT … 0 …` (all species) would overwrite it.*
 
 #### HTADJ
-**What it does:** Sets a per-species **height adjustment** (`HTADJ`) added to each established tree's height before the `XMIN`/`HHTMAX` clamps (estab.f). Positive shifts the regen cohort taller, negative shorter. Default lookup 0.0 (inert). Scheduled by date (activity 442).
+**What it does:** Sets a per-species **height adjustment** (`HTADJ`) added to each established tree's height before the `XMIN`/`HHTMAX` clamps (estab.f). Positive shifts the regen cohort taller, negative shorter. Default 0.0, no change. Scheduled by date (activity 442).
 **Parameters:**
 - `date`(1) — date/cycle field; the change applies from that cycle on.
 - `species`(2) — SPDECD selector: `0`/blank = all, `−N` = SPGROUP group *N*, `> 0` = a single species.
@@ -1827,10 +1824,10 @@ END
     - HTADJ: { date: 2000, species: 3, adj: 5.0 }
     - END: {}
 ```
-*Adds 5 ft to the established height of species 3's regeneration (validated ~bit-exact vs FVSci: Δmean 4.993 ft).*
+*Adds 5 ft to the established height of species 3's regeneration.*
 
 #### ADDTREES
-**What it does:** Bridges regeneration to an **external regeneration-model executable** (esin.f opt 28 → `estb/esaddt.f`, activity `432`). With `method = 1` the NEXT card is a shell command line (`CMDLN`). When the scheduled activity fires at the ESNUTR establishment seam, FVSjl writes a `.es1` stand-summary file (`<KWDFIL>_<NPLT>_<KDT>_<VARACD>.es1`; stand id, planting year, habitat/slope/aspect/elevation, before/after SDI & BA, per-species regen TPA), runs `CMDLN` (the external model reads the `.es1` and writes a `.es2`), then reads the model's `.es2` **activity block** and schedules each returned activity. A `.es2` is a first line `IKEEP` (1 = keep the file, else delete it after reading), then a block keyed by the stand id of free-format `IACTK IDT NPRMS PRMS…` records ending at an `End` line; `430`/`431` records route into the **already-validated PLANT/NATURAL** regen path — so the added trees come from a scheduled PLANT firing, not a raw tree reader. When the external model returns no `.es2` (or an empty block) the card is **inert** — it adds nothing. Only `method = 1` is wired (the in-tree data-base variants are a no-op in esaddt.f).
+**What it does:** Bridges regeneration to an **external regeneration-model executable** (esin.f opt 28 → `estb/esaddt.f`, activity `432`). With `method = 1` the NEXT card is a shell command line (`CMDLN`). When the scheduled activity fires at the ESNUTR establishment seam, FVSjl writes a `.es1` stand-summary file (`<KWDFIL>_<NPLT>_<KDT>_<VARACD>.es1`; stand id, planting year, habitat/slope/aspect/elevation, before/after SDI & BA, per-species regen TPA), runs `CMDLN` (the external model reads the `.es1` and writes a `.es2`), then reads the model's `.es2` **activity block** and schedules each returned activity. A `.es2` is a first line `IKEEP` (1 = keep the file, else delete it after reading), then a block keyed by the stand id of free-format `IACTK IDT NPRMS PRMS…` records ending at an `End` line; `430`/`431` records are treated like `PLANT` and `NATURAL` cards — so the added trees come from a scheduled PLANT firing, not a raw tree reader. When the external model returns no `.es2` (or an empty block) the card adds nothing. Only `method = 1` is wired (the in-tree data-base variants are a no-op in esaddt.f).
 **Parameters:**
 - `date`(1) — calendar year or cycle number (1 to 40) the bridge fires in (`IDT`); blank ⇒ cycle 1.
 - `offset`(2) — planting-year offset `IYR1` added to the cycle-end year to form the `IPYR` written into the `.es1`; default 0.
@@ -1853,7 +1850,7 @@ END
     - ADDTREES: { date: 1992, offset: 0, method: 1, command: "/path/to/regen_model" }
     - END: {}
 ```
-*Schedules the external regen model to run in 1992; the model's `.es2` PLANT/NATURAL records are scheduled into the validated regen path. Validated by a staged-read A/B vs live FVSie: `ADDTREES` + a staged `.es2` PLANT is **byte-identical to a native `PLANT` keyword** on both the oracle and FVSjl, and a null bridge (no `.es2`) is **byte-identical to the packet with no `ADDTREES` card**.*
+*Schedules the external regen model to run in 1992; the plantings in the `.es2` file it returns are then carried out.*
 
 #### HABGROUP
 **What it does:** Requests a printed listing of the **habitat-type groups** table (esin.f opt 14 → ESMSGS report). It is pure report control: the table goes to the main text report (`run_keyfile(...; output = :mainout)`), and the projection does not change.
@@ -2034,7 +2031,7 @@ only). Undated cards take effect immediately; a dated card is scheduled to its c
 - `dbh_min`(3) — DBHMIN, minimum DBH (in) for a tree to yield **merch cubic**. SN default ≈ 4″ (softwoods) / 4–6″ (some hardwoods); higher on North-Carolina forests.
 - `top_diam`(4) — TOPD, **merch-cubic** top diameter inside bark (in). Default 4.0″.
 - `stump`(5) — STMP, **merch-cubic** stump height (ft). Default 0.5.
-- `form_class`(6) — FRMCLS, Girard form class. Not read by the Clark taper path (inert in SN/NE/CS/LS).
+- `form_class`(6) — FRMCLS, Girard form class. Not read by the Clark taper path (without effect in SN/NE/CS/LS).
 - `method`(7) — METHC, cubic-volume method: 6 = Clark (default), 5 = CS Gevorkiantz/DVEE (Central-States only; ignored elsewhere).
 - `scf_min_dbh`(8) — SCFMIND, minimum DBH (in) to be **sawtimber**. SN default ≈ 10″ (softwood) / 12″ (hardwood).
 - `scf_top_dib`(9) — SCFTOPD, **sawtimber-cubic** top diameter inside bark (in). Default ≈ 7″ (softwood) / 9″ (hardwood).
@@ -2172,7 +2169,7 @@ For each tree the model computes a corrected volume `VOLCOR = exp(B0 + B1·ln(V)
 topwood cubic `V = MCFV − SCFV`, and the implied shrinkage `(V − VOLCOR)/V` (as a percent)
 competes — as a maximum — with the `MCDEFECT` DBH curve and the per-tree input defect for
 `ICDF`. The defaults B0 = 0, B1 = 1 give `VOLCOR = V`, i.e. no correction, so the model is
-inert until you set it. This keyword has **no date field** — field 1 is the species — and
+without effect until you set it. This keyword has **no date field** — field 1 is the species — and
 only the fields you supply are written (a blank B0 or B1 keeps its default).
 **Parameters:**
 - `species`(1) — `0`/`ALL`, alpha/FIA code, or `−N` for SPGROUP *N*.
@@ -2549,7 +2546,7 @@ END
 The **event monitor** (evmon.f) is FVS's per-cycle expression evaluator. Each cycle it can read *stand variables* — quantities describing the current stand — and evaluate arithmetic/logical expressions over them, so management can be made *conditional* on the stand's state rather than fixed to calendar years. Example stand variables include `BBA` (before-thin basal area per acre), `BSDI` (before-cut Reineke stand density index), `TPA` (trees per acre), `AGE` (stand age = inventory age + elapsed years), `CYCLE`, `YEAR`, the structural-stage variables from `STRCLASS` (`BSCLASS`/`BSTRDBH`/`BCANCOV` and their `A…` after-thin counterparts), and the constants `YES`/`NO`/`ALL`. Expressions support `+ - * /`, `**` exponentiation, the comparators `GT GE LT LE EQ NE`, and functions `FRAC INT MOD EXP SQRT ALOG ABS RANN`. Two constructs drive it: `IF…THEN…{activities}…ENDIF` schedules activities only in cycles where a condition is true, and `COMPUTE…END` defines named user variables (evaluated def-before-use) that later conditions can read.
 
 #### IF
-**What it does:** `IF` begins an event-monitor conditional. The lines after `IF`, up to a line reading `THEN`, form the condition expression (over the stand variables above); the keywords after `THEN`, up to `ENDIF`, are the activities to schedule if the condition is true. Each cycle the monitor re-evaluates the condition and, when it holds, fires the enclosed activities (e.g. a thinning) with their year filled in at that time. This is how a prescription like "thin to a target basal area whenever the stand exceeds a density threshold" is expressed. The enclosed activities carry no date of their own (field 1 blank) — the trigger cycle supplies the year — and unrecognized keywords inside the block (such as a nested `COMPUTE`) are currently skipped.
+**What it does:** `IF` begins an event-monitor conditional. The lines after `IF`, up to a line reading `THEN`, form the condition expression (over the stand variables above); the keywords after `THEN`, up to `ENDIF`, are the activities to schedule if the condition is true. Each cycle the monitor re-evaluates the condition and, when it holds, fires the enclosed activities (e.g. a thinning) with their year filled in at that time. This is how a prescription like "thin to a target basal area whenever the stand exceeds a density threshold" is expressed. The date field of an enclosed activity is a delay in years after the event; blank means the card's own default. A `COMPUTE` block may stand inside too: its variables are then computed when the event happens.
 **Parameters:**
 - condition (raw lines before `THEN`) — an event-monitor boolean expression, e.g. `BBA GT 150`.
 - activities (keyword cards between `THEN` and `ENDIF`) — the cards that schedule an activity, those of the extension blocks too (`FMIN`, `RDIN`, `BRUST`, `DFB`, `DFTM`, `MPB`, `WSBW`, `BMIN`, `COVER`, `MISTOE`, …). Field 1 (date) is the delay: the activity is dated that many years after the start of the cycle in which the event happens, blank meaning the card's own default. Fields 2-7 are the activity's own parameters. A card that only sets an option acts when it is read, also inside an event.
@@ -3076,7 +3073,7 @@ END
 *Makes loblolly-pine snags fall 1.5× faster, with all down by age 25.*
 
 #### SNAGDCAY
-**What it does:** Sets a per-species snag **decay-rate multiplier** (`DECAYX`), controlling how fast a hard snag decays into a soft (rotten) snag. Soft snags fall and break differently and count differently for fuel/carbon. Larger `DECAYX` decays snags faster. Defaults are roughly 0.07/0.21/0.35 across the decay classes. *(In SN snags do not lose height — `HTX = 0` — so the height-loss coupling is inert; `DECAYX` still drives the hard→soft transition, which is fully honored.)*
+**What it does:** Sets a per-species snag **decay-rate multiplier** (`DECAYX`), controlling how fast a hard snag decays into a soft (rotten) snag. Soft snags fall and break differently and count differently for fuel/carbon. Larger `DECAYX` decays snags faster. Defaults are roughly 0.07/0.21/0.35 across the decay classes. *(In SN snags do not lose height — `HTX = 0` — so only the change from hard to soft depends on `DECAYX`.)*
 **Parameters:**
 - `species`(1) — species (SPDECD; `0`/blank = all, `−N` = SPGROUP *N*).
 - `decayx`(2) — snag decay-rate multiplier (`DECAYX`), clamped `≥ 0`.
@@ -3156,7 +3153,7 @@ END
 *Accelerates post-fire snag fall over a 5-year window, dropping 80 % of small (< 6″) stems.*
 
 #### SALVAGE (FFE)
-**What it does:** Schedules a **salvage** operation that removes standing snags (dead-tree harvest) on a given date, within a DBH window and up to a maximum snag age, optionally restricted to hard or soft snags. A fraction is removed from the stand; a further proportion of the removed material can be **left on site as down wood** (adding to surface fuels) rather than hauled off. *(This is the functioning salvage keyword — the base-model `SALVAGE` under [Thinning](#thinning--harvest) is inert.)*
+**What it does:** Schedules a **salvage** operation that removes standing snags (dead-tree harvest) on a given date, within a DBH window and up to a maximum snag age, optionally restricted to hard or soft snags. A fraction is removed from the stand; a further proportion of the removed material can be **left on site as down wood** (adding to surface fuels) rather than hauled off. *(This is the functioning salvage keyword — the base-model `SALVAGE` under [Thinning](#thinning--harvest) does nothing.)*
 **Parameters:**
 - `date`(1) — date/cycle; blank ⇒ cycle 1.
 - `dbh_min`(2) — minimum snag DBH, in. Default `0`.
@@ -3493,7 +3490,7 @@ HRVRVN       600.00         4      18.0     SM
 *Prices log-graded board feet (BF_1000_LOG) at $180/$350/$525 per MBF for the 6"/12"/18" DIB classes, with sugar maple in the top class overriding to $600/MBF.*
 
 #### TCONDMLT
-**What it does:** A **cut modifier** (not a thinning method itself) that adjusts each tree's cut-priority weight during a thinning by its **tree-condition class and special status**. FVS ranks trees for removal by a weight `WK2 = size + species-preference + TCWT·IMC + SPCLWT·ISPECL + point-density terms`; `TCONDMLT` supplies the `TCWT` (management-condition-code multiplier), `SPCLWT` (special-status multiplier), and the optional per-point density weights (basal area, CCF, TPA). A larger weight means the tree is removed earlier, so positive/negative multipliers bias cutting toward or away from trees in certain condition or status classes. All weights default to 0, which leaves only the base size + species-preference ranking (i.e. `TCONDMLT` is inert until set). The point-density terms are faithful for a single point and only matter for multi-point, point-density thinning.
+**What it does:** A **cut modifier** (not a thinning method itself) that adjusts each tree's cut-priority weight during a thinning by its **tree-condition class and special status**. FVS ranks trees for removal by a weight `WK2 = size + species-preference + TCWT·IMC + SPCLWT·ISPECL + point-density terms`; `TCONDMLT` supplies the `TCWT` (management-condition-code multiplier), `SPCLWT` (special-status multiplier), and the optional per-point density weights (basal area, CCF, TPA). A larger weight means the tree is removed earlier, so positive/negative multipliers bias cutting toward or away from trees in certain condition or status classes. All weights default to 0, which leaves only the base size + species-preference ranking (i.e. `TCONDMLT` is without effect until set). The point-density terms are faithful for a single point and only matter for multi-point, point-density thinning.
 **Parameters:**
 - `date`(1) — schedule year, or cycle number if from 1 to 40 (blank ⇒ cycle 1).
 - `TCWT`(2) — weight multiplying the tree's management-condition code `IMC`. Default: 0.
@@ -3567,8 +3564,7 @@ END
 > In some of them no FVS program had the model. There the host tables come from those of other variants, species by species; "Insect models" in
 > [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) lists the variants and the choices. Nobody has fitted or tested the models there.
 
-FVS ships three western insect event-extensions that FVSjl ports as **supervisory keyword
-blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
+The three beetle and moth models are **keyword blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
 sub-keyword cards until a matching `END`, and populates a per-stand model state (`s.dfb`,
 `s.dftm`, `s.mpb`). All three are gated: a stand that carries no block projects
 byte-identically, and the mortality/growth-loss seam fires only when the model's minimum
@@ -3602,9 +3598,7 @@ Each cycle in which a regional outbreak is active and the stand meets the minimu
 expected number of DF trees killed per outbreak-year (`EXYRMORT`, a normal deviate), scales it
 by the DF share of ≥9″ basal area and the outbreak length, and distributes that kill across
 the ≥9″ Douglas-fir records — raising their periodic mortality to the greater of background or
-beetle mortality. The port is validated bit-exact (Float32) against a relinked oracle for
-every numeric path (`START` binning, stand statistics, the `BACHLO`/`DFBRAN` normal draw, the
-kill distribution, and windthrow).
+beetle mortality.
 
 #### DFB
 **What it does:** Opens the Douglas-fir beetle block and activates the model for the stand
@@ -3630,7 +3624,7 @@ END
 
 #### MANSTART
 **What it does:** Deterministic stand-inclusion: the stand is included in **every** regional
-outbreak (`ISMETH=1`), skipping the stochastic per-stand inclusion draw. This is the validated
+outbreak (`ISMETH=1`), skipping the stochastic per-stand inclusion draw. This is the
 deterministic outbreak path — pair it with `MANSCHED` for fully repeatable timing.
 **Parameters:** *(none)*
 **Example:**
@@ -3857,9 +3851,7 @@ outbreak cycle to a fixed 5-year base period, classifies the host trees into DFT
 classes, integrates the upper (regional) and lower (tree-class) population equations to a
 per-class percent branch-defoliation, then maps defoliation → foliage-biomass loss →
 diameter/height growth-loss, top-kill, and mortality back onto the host records. It is by far
-the most elaborate of the three models; its integrator, classification, biomass, damage
-functions, and RNG stream are validated bit-exact (Float32) against a relinked oracle, and the
-coupling seam is wired into the projection.
+the most elaborate of the three models.
 The block is far larger than DFB/MPB — most sub-keywords tune the population model's internal
 coefficient arrays (B0/R0/B1) or the egg/biomass distributions; the commonly-used ones are the
 start method, the schedule, the host toggles, the report level, and the RNG seed.
@@ -4284,8 +4276,7 @@ fires and the stand meets the minimum condition (≥1 LP record, ≥1 TPA of LP 
 bins the lodgepole by DBH size class, runs the Cole survival recursion over the outbreak years
 (initial mortality by class × a per-class Q survival raised to the running dead count), converts
 the class survival into a proportion killed, and raises each lodgepole record's periodic
-mortality accordingly. The default deterministic path is validated bit-exact (Float32) against
-a relinked oracle. An alternative **population-dynamics** path (`POPDYN`) models beetle
+mortality accordingly.  An alternative **population-dynamics** path (`POPDYN`) models beetle
 population and tree resistance; the FVS code behind it has faults, and FVSjl follows FVS with those repaired. Many sub-keywords
 belong only to the population-dynamics / pheromone-baiting model and have **no effect** on the
 default Cole mortality path — those are read (with their trailing data records) and do
@@ -4576,8 +4567,8 @@ END
 ## Western spruce budworm (WSBW)
 
 Defoliation by the budworm lowers the growth of firs, spruces and Douglas-fir, kills trees and tops. You either give the
-defoliation (`DEFOL`) or let the population model BUDLITE compute it (`GENDEFOL`). It runs in **BM, CI, EC, EM, SO, TT and BC**.
-Elsewhere FVS and FVSjl leave the block unread without a message (each card in it then raises FVS01). FVSjl can run it although
+defoliation (`DEFOL`) or let the population model BUDLITE compute it (`GENDEFOL`). It runs in **every variant but CS and SN**.
+There the block is left unread without a message, as in FVS (each card in it then raises FVS01). FVSjl can run it although
 the released FVS programs no longer can; see [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
 
 #### WSBW
@@ -4621,8 +4612,8 @@ END
 ## White pine blister rust (BRUST)
 
 The blister rust model follows the cankers on white and sugar pine: new infections from the *Ribes* nearby, growth of the cankers
-along branch and stem, topkill and death of the tree. It runs in **CR, IE and SO**. Elsewhere the block is refused (FVS11), as in
-FVS. FVSjl can run it although the released FVS programs no longer can; see [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
+along branch and stem, topkill and death of the tree. It runs in **every variant but AK**, which has no host tree; there the block is
+refused (FVS11). FVSjl can run it although the released FVS programs no longer can; see [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
 
 #### BRUST
 **What it does:** Opens the block; `END` closes it. The keywords in between:
@@ -4756,64 +4747,81 @@ END
 ```
 *Overrides the NISI spread-kernel decay terms (only negative values are honored).*
 
-#### MISTMULT  *(implemented)*
-**What it does:** In stock FVS the mistletoe block (misin.f opt 1) reads a
-per-species spread-probability tuning card: `MISTMULT` scales the dwarf-mistletoe
-increase/decrease probabilities (`YPLMLT`/`YNGMLT`), applied at mistoe.f:331/359
-as `PPLUS·=YPLMLT` / `PMINUS·=YNGMLT`.
-- `MISTMULT`: `date`(1), `species`(2, 0 = all hosts), `prob(+)_mult`(3, dflt 1), `prob(−)_mult`(4, dflt 1).
+#### MISTMULT
+**What it does:** Scales the yearly chances that the mistletoe rating of a tree goes up or down.
+**Parameters:**
+- `date`(1) — year or cycle from which it holds; blank = cycle 1. The latest card counts, one for a species before one for all.
+- `species`(2) — 0 or blank = all host species.
+- (3) — multiplier of the chance that the rating rises. Default 1.
+- (4) — multiplier of the chance that it falls. Default 1.
+**Example:**
+```text
+MISTMULT        2010         0       1.5       0.8
+```
+```yaml
+- keyword: "MISTMULT"
+  params: ["2010", "0", "1.5", "0.8"]
+```
+*From 2010 on mistletoe spreads faster and recedes more slowly.*
 
-**FVSjl implements this** (`kw_mistmult!`): the two multipliers are stored as
-`GrowthMultiplier` kinds `:dm_inc`/`:dm_dec` (date-onward, latest-wins,
-species-specific-beats-all — same precedence as MULTS) and threaded into
-`cr_mistoe!`/`ie_mistoe!` at the logistic-spread hook. It is RNG-safe (it scales
-the probability, never the `rann!` draw), so a `mult=1.0` (or absent) card is
-byte-identical. Validated vs the live `FVScr_clean` oracle: `mult=1.0` byte-identical
-to baseline, cyc0 DM report bit-exact with the card, and an `inc=2.0` card raises
-the DM rating + DM-mortality the same direction as the oracle (cyc1+ magnitude
-tracks the pre-existing DM-report AUTOES-regen projection straddle).
+#### MISTPINF
+**What it does:** Infects trees that have no mistletoe yet, once, in the cycle of the date (date 0: in every cycle).
+**Parameters:**
+- `date`(1) — year or cycle; blank = cycle 1.
+- `species`(2) — 0, blank or `ALL` = all host species.
+- (3) — share of the trees to infect, 0 to 1. Default 0.
+- (4) — highest rating given, 1 to 6. The trees get 1, 2, … up to it in turn. Default 1.
+- (5) — which trees first: 0 at random (default), 1 from the tallest down, 2 from the shortest up.
 
-#### MISTPINF  *(implemented — misin.f opt 10 → misinf.f MISINF, activity 2006)*
-**What it does:** Introduces a forced initial dwarf-mistletoe infection on a
-proportion of a species' trees at a chosen rating. Fields: `date`(1, blank ⇒
-cycle 1), `species`(2, SPDECD: 0/blank/`ALL` = all host species, else a code /
-sequence index), `proportion_to_infect`(3, dflt 0, range 0–1), `dmr_level`(4,
-dflt 1, DMR 1–6), `method`(5, dflt 0 — 0 = random, 1 = tallest→shortest, 2 =
-shortest→tallest). An out-of-range card is rejected at parse (as in `misin.f`).
-**Parsed by `kw_mistpinf!`** into `s.control.mistpinf` (a `ScheduledActivity`,
-activity 2006) and applied by **`dm_misinf!`** each cycle its date falls in
-(single-cycle, after the spread model — `mistoe.f:517`), setting the tree DMR
-(0-trees only) round-robin `1..LEVEL` over the chosen visit order. The random
-method draws the separate **MISRAN JRAN LCG** (`misran.f`, seed 123231) — never
-the main `rann!` stream, so a stand with **no `MISTPINF` card is byte-identical**.
+A value outside these ranges makes FVS skip the card with an error message; FVSjl does the same.
+**Example:**
+```text
+MISTPINF           1         0       0.5       3.0         1
+```
+```yaml
+- keyword: "MISTPINF"
+  params: ["1", "0", "0.5", "3.0", "1"]
+```
+*In the first cycle half of the host trees are infected, the tallest first, with ratings 1 to 3.*
 
-Validated vs live `FVScr_clean` on the 6-tree CR DM stand: with `LEVEL=1` and a
-proportion that saturates the uninfectable trees, the introduction cycle is
-**bit-exact** (Mean_DMR / Inf_TPA / Mort_TPA), for all three methods (order is
-irrelevant when every infected tree gets DMR 1). **Cornered** (`LEVEL>1` /
-partial proportion): FVS round-robins the rating over the *tripled* treelist —
-assigning DMR 1,2,3 across one tree's three sub-records — whereas FVSjl carries a
-single DMR per central record (the sub-records are materialized later, at
-`UPDATE`); the exact `LEVEL>1` rating spread and the random selection for a
-partial proportion straddle the oracle (same central-record-DMR / tripling gap
-the DM spread report documents), though the direction is correct.
+#### MISTPREF
+**What it does:** Makes the mistletoe rating count when trees are chosen for a thinning.
+**Parameters:**
+- `date`(1) — year or cycle; blank = cycle 1.
+- `species`(2) — 0, blank or `ALL` = every species.
+- next record — six numbers separated by blanks: what is added to the cutting priority of trees with rating 1 to 6. It stays in force.
 
-#### MISTPREF  *(implemented — misin.f opt 4 :400-490 → miscpf.f MISCPF, activity 2002)*
-**What it does:** Adds a dwarf-mistletoe-rating term to the thinning removal priority. Record 1: `date`(1,
-blank ⇒ cycle 1), `species`(2, SPDECD: 0/blank/`ALL` = every species, code or index; a group, a decode
-failure or an index > MAXSP ⇒ ERRGRO 4 and the next record is NOT consumed). Record 2 (list-directed): six
-preference values for DMR 1..6. **Parsed by `kw_mistpref!`** into `s.control.mistpref`; at each CUTS entry
-(cuts.f:423) **`_miscpf!`** folds the due cards into `PRFMST(ISPC,IDMR) = pref·MISFIT(ISPC)` (persistent), and
-`_cut_pref_wt` adds `PRFMIS(IS,IDMR)` to WK2 for IDMR > 0 (cuts.f:1080, non-LSPECL thins). Only the 19 mistoe/
-variants act; base/exmist.f variants (NE/SN/CS/LS/ON) leave the priority unchanged. Bit-exact vs live IE/UT/WC
-(test_thinmist `*_pref_*`).
+No effect in NE, SN, CS, LS and ON, which have no mistletoe model.
+**Example:**
+```text
+MISTPREF        2010         0
+0 0 100 200 300 400
+```
+```yaml
+- keyword: "MISTPREF"
+  params: ["2010", "0"]
+- raw: "0 0 100 200 300 400"
+```
+*Thinnings from 2010 on take the badly infected trees first.*
 
-#### THINMIST  *(implemented — initre.f opt 122 → cuts.f label 450, ICFLAG 13)*
-Removes trees by dwarf-mistletoe rating. Fields: `date`(1), `IDMCUT`(2, 0 = every infected record, 1..6 = only
-that DMR; < 0 or > 6 ⇒ 0), DBH low (3, dflt 0), DBH high (4, dflt 999; ≤ low ⇒ keyword ignored), efficiency (5,
-dflt CUTEFF). `_thin_mist!` = DO 850 LNOCUT (cuts.f:1048-1057: outside [low, high), wrong class, or IDMR = 0) then
-PREM = WK4·CUTEFF for every eligible record, DO 1700 removal. Live only where MISGET is real (mistoe/ variants with
-MISFLG on); NE/SN/CS/LS/ON link base/exmist.f (IDMR = 0) ⇒ no removal. Bit-exact vs live IE/UT/WC (test_thinmist).
+#### THINMIST
+**What it does:** A thinning that removes infected trees. It is a card of the main keyword file, not of the `MISTOE` block.
+**Parameters:**
+- `date`(1) — year or cycle; blank = cycle 1.
+- (2) — rating to remove, 1 to 6; 0 = every infected tree (default).
+- (3), (4) — smallest DBH, default 0, and largest DBH, default 999. If (4) is not above (3) the card is ignored.
+- (5) — share of each such tree record that is cut. Default: the value of `CUTEFF`.
+
+No effect in NE, SN, CS, LS and ON.
+**Example:**
+```text
+THINMIST        2010         0       5.0     999.0       0.9
+```
+```yaml
+- keyword: "THINMIST"
+  params: ["2010", "0", "5.0", "999.0", "0.9"]
+```
+*In 2010, 90 percent of the infected trees of 5 inches and more are cut.*
 
 ### Growth, mortality and switching mistletoe off
 
@@ -4875,9 +4883,7 @@ persists in the stumps and root systems to attack the next generation. WRD is
 modeled as a **supervisory block**: a header keyword opens it and a run of
 sub-keywords configures the disease type, the initial center geometry, the stand
 area, the RNG, the default bark-beetle coupling, and the report requests, until
-`END` closes the block. The header is **`RDIN`**; `RRIN` belonged to an older model that FVS calls obsolete. FVSjl's WRD
-port is oracle-validated bit-exact against the live `FVSkt` binary (RDSUM
-summary + per-record mortality WK2 and diameter-growth loss).
+`END` closes the block. The header is **`RDIN`**; `RRIN` belonged to an older model that FVS calls obsolete.
 
 #### RDIN
 **What it does:** Opens the Western Root Disease keyword block and activates WRD
@@ -5331,11 +5337,7 @@ let you *also* impose those multipliers directly, per species and per cycle:
 `MXDENMLT` scales the stand's maximum-density (SDImax/BAMAX) ceiling that drives
 density-dependent mortality, and `AUTOESTB` turns on climate-driven automatic
 establishment (spontaneous ingrowth when the stand falls below a stocking threshold).
-In FVSjl the CLIMATE parser (`kw_climate!`, clim/base/clin.f) parses the scenario table
-into `s.climate` (a `ClimateState`, active only when the data block has ≥1 attribute and
-≥1 year) and records the scheduled multiplier/establishment events; `CLIMREPT` asks for
-the text report only. The block is inert (no `s.climate`) if no
-stand-matching `CLIMDATA` block is read.
+`CLIMREPT` asks for the text report. The block has no effect if no `CLIMDATA` data for the stand are read.
 
 The opening `CLIMATE` card itself takes **no fields** — it only opens the block. FVSjl
 reads sub-keyword cards until `END` (or EOF).
@@ -5431,10 +5433,6 @@ event on `s.climate.mort_events`.
 - `species`(2) — species (alpha/FIA/numeric) or `ALL`/`0`/blank = all species.
 - `value`(3) — first mortality multiplier (`CLMRTMLT1`), on the viability mortality; blank ⇒ **1.0**.
 - `value2`(4) — second mortality multiplier (`CLMRTMLT2`), on the transfer-distance DMORT; blank ⇒ **1.0**.
-  **Implemented** (both weights parsed and applied): validated vs the live FVSie_clean oracle
-  (`FVS_Climate.dClimMort`) — the CLMRTMLT2=2.0 doubling reproduces the oracle bit-exact for the
-  deterministic dominant species (2040 DF/LP/PP/WL 0.20628→0.41256), late cycles/minor species
-  cornered on the same OLDRN/DGSD growth straddle the `.sum` corners.
 **Example:**
 ```text
 MORTMULT          2.        AF       1.5
@@ -5525,10 +5523,7 @@ tree list and stand density it computes and prints, at the end of the projection
 cover, by height class) plus, when the shrub option is enabled, **SHRUB STATISTICS**, a
 **SUMMARY**, and a shrub–small-conifer competition table. It **does not modify** any tree's
 DBH/height/growth/mortality and draws **no random numbers**: a run without the `COVER`
-keyword is byte-identical, and the only observable effect is the emitted report text
-(validated bit-exact for the canopy table against the live FVS oracle). In FVSjl the parser
-is `kw_coverin!` (covr/cvin.f); the report is scheduled as activity 900 at the requested
-date.
+keyword is byte-identical, and the only observable effect is the emitted report text.
 
 The opening `COVER` card both opens the block **and** schedules the report — field 1 is the
 date/cycle to emit it and field 2 is the output unit. Sub-keyword cards (`CANOPY`,
@@ -5562,9 +5557,9 @@ END
 **What it does:** Enables the **canopy model** (cvin.f option 2; one row per cycle, plus a POST-THIN row after a cut): per-tree crown width,
 crown shape, and foliage biomass, aggregated into the CANOPY COVER STATISTICS table. Sets
 the canopy flag and the foliage-biomass equation option `COVOPT` (default 2 when the card
-is present). This is the bit-exact-validated half of COVER.
+is present).
 **Parameters:**
-- `covopt`(1) — foliage-biomass equation option; blank ⇒ **2**. `1` = the equations that use tree age, `2` = those that use crown ratio, height and growth (cvcbms.f); both are ported.
+- `covopt`(1) — foliage-biomass equation option; blank ⇒ **2**. `1` = the equations that use tree age, `2` = those that use crown ratio, height and growth (cvcbms.f).
 **Example:**
 ```text
 CANOPY             2
@@ -5731,7 +5726,7 @@ reading; the scheduled report fires at the date on the `COVER` card.
 FVS represents a stand as a list of tree **records**, each carrying a species, diameter, height, and a trees-per-acre (TPA) expansion factor. Two mechanisms manage that list. **Record tripling** splits each record into three — a central record plus a slightly larger and a slightly smaller one, with the TPA divided roughly 0.60/0.25/0.15 — so a single inventory record represents a small spread of diameters. This better captures within-record variance and, crucially, drives the stochastic mortality and diameter-growth serial-correlation machinery in the early cycles. **Compression** goes the other way: when the record list grows too large (from tripling and regeneration), similar records are clustered — via a principal-component score over their attributes — and merged into representative classes to keep the projection fast.
 
 #### COMPRESS
-**What it does:** Schedules **tree-record compression** at a given date: the record list is clustered down to a target number of classes to speed the projection, with a fraction of the classes found by simple attribute breaks (Method 1) and the remainder by principal-component splitting (Method 2, `comprs.f`). Similar records are merged into representative classes (species, DBH, height, and TPA-weighted), reducing record count with minimal loss of stand structure. In FVSjl the full IBM-EIGEN PCA clustering algorithm is ported and validated bit-exact against Fortran. Compression also suppresses tripling in the following cycle (the merged records are already the working set).
+**What it does:** Schedules **tree-record compression** at a given date: the record list is clustered down to a target number of classes to speed the projection, with a fraction of the classes found by simple attribute breaks (Method 1) and the remainder by principal-component splitting (Method 2, `comprs.f`). Similar records are merged into representative classes (species, DBH, height, and TPA-weighted), reducing record count with minimal loss of stand structure. Compression also suppresses tripling in the following cycle (the merged records are already the working set).
 **Parameters:**
 - `date`(1) — schedule year, or cycle number if from 1 to 40. Default: 1.
 - `target`(2) — target number of records/classes to compress to. Default: MAXTRE/2 = 1500.
@@ -5774,28 +5769,9 @@ NUMTRIP           3
 
 ### Notes
 
-- Every keyword's fields, units, defaults, and codes above are taken from the FVSjl keyword
-  handlers in `src/engine/keyword_dispatch.jl` — each handler's `# OPTION n — NAME
-  (initre.f:…)` comment is the authoritative field-by-field source — cross-checked against the
-  FVS Fortran (`initre.f`, `cuts.f`, the `fm*.f` FFE, `volkey.f`/`sdefet.f`/`sdefln.f` volume,
-  `esin.f`/`estab.f` establishment, `econ*` economics, `comprs.f`).
-- The parameter names (`data/keyword_parameters.csv`) and the section grouping (`_KW_SECTION` in
-  `src/io/yaml_keywords.jl`) are the machine-readable source for the YAML form; extend
-  them to add named params / a section for more keywords. A keyword without a schema entry
-  still round-trips via the positional `keyword:`/`params:` form, and an unrecognized section
-  falls into `other`. Where an example uses the positional `keyword:`/`params:` form, that
-  keyword has no (or partial) named schema yet — the positional form is exact and lossless.
-- The hierarchical grouping is **order-preserving by construction**: the writer emits
-  consecutive same-section records as one block and never reorders, so flattening the blocks
-  reproduces the exact `.key` keyword sequence. The reader treats section names as labels only
-  — list order is authoritative. Both directions are lossless w.r.t. the dispatch-relevant
-  record (name, values, presence, field text); the original card's exact column padding is
-  not preserved (it carries no meaning the handlers use).
-- Keywords accepted but treated as `.sum`-inert no-ops in some variants (certain FFE cards in
-  SN — `DROUGHT`/`CANCALC` and the report-only family; the base-model `SALVAGE`;
-  certain calibration cards) still parse without error, and are noted inline where relevant.
-- Runnable end-to-end examples live in [`../examples/`](../../examples/); the input **structures**
-  (both YAML flavors, the tree `.tre`/`.csv`) are in [FORMATS.md](FORMATS.md).
+- An entry without parameter names is written in YAML in the positional form `keyword:` / `params:`. Names come from `data/keyword_parameters.csv`.
+- Section names in YAML are labels only; the order of the list is the order of the cards. Conversion in both directions keeps every value.
+- Files to try: [`examples/`](../../examples/). Tree files and the two YAML forms: [FORMATS.md](FORMATS.md).
 
 ## ORGANON (OC, OP)
 
