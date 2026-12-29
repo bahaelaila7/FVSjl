@@ -2810,7 +2810,7 @@ Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.
   stand with root disease (grincr.f:226, rd/rdtrp.f), because that model's arrays have 1500 places (rd/RDPARM.F77:14), and the branch passes over it. More than 500 records then become more than 1500. In
   COMMON /RDADD/ the variable PINT follows OAKL(3,IRRTRE); FVStt_up stops with SIGFPE at rd/rdinsd.f:270, the division FINT/PINT (seen: `rd_spore_rdrate/tt_borate`, stop point 3 in 2020; without the stop
   it runs through). That OAKL is written past its end follows from the order in memory and the number of records; the write itself was not watched. FVSjl keeps the limit of 500.
-  Setting LTRIP and calling RDTRP only where the restart code is 0 or 5, and storing LTRIP, would mend both.
+  LTRIP is stored (pg/putstd.f:403) and read again, but line 77 overwrites it. Leaving it alone when the restart code is 1 to 4 would mend both.
 - **The FVSSTAND file.** FSTOPEN, the file is open, is stored (pg/putstd.f:415), but the restarted run has no such file open: FVSSTD does not open it (vbase/fvsstd.f:117-125) and its records go to
   fort.27 instead of <key>.fst.
 
