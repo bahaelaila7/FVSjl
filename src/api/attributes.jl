@@ -116,7 +116,7 @@ end
 function _wk6_ptbal!(w::Vector{Float32}, s::StandState)
     t = s.trees; n = Int(t.n)
     (n == 0 || s.variant isa Union{CentralStates,LakeStates,Northeast,Ontario}) && return
-    np = maximum(Int(t.plot_id[i]) for i in 1:n); np > 1 || return
+    np = maximum(Int(t.plot_id[i]) for i in 1:n); np > 1 || (w[1] = 0f0; return)      # :115 IPNDX(1)=0
     k = zeros(Int32, np); for i in 1:n; k[t.plot_id[i]] += Int32(1); end
     c = Int32(0); for q in 1:np; w[q] = reinterpret(Float32, c); c += k[q]; end
     return

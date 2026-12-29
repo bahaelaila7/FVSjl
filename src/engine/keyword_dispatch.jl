@@ -3072,7 +3072,7 @@ end
 # OPTION — ESTAB…END establishment packet (esin.f). ESTAB opens the packet (field 1 =
 # date of disturbance); subsequent PLANT(430)/NATURAL(431) cards each schedule a regen
 # activity (year, species, TPA, %survival, age, height, shade); END closes it. Other
-# establishment keywords (TALLY/SPROUT/…) are recognized and skipped for now. At END a
+# establishment keywords have their own handlers below. At END a
 # TALLY(427) trigger is scheduled at the disturbance date and IDSDAT→-9999 (esin.f:100-117).
 # OPTION — CLIMATE…END Climate-FVS block (clin.f). Sub-keywords: CLIMDATA (scenario + `*`/file +
 # CSV records → the climate attribute matrix), GROWMULT/MORTMULT/MXDENMLT/AUTOESTB/CLIMREPT/SETATTR.
