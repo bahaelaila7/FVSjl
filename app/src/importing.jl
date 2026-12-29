@@ -5,19 +5,20 @@ upload_dir(dir, token) = (occursin(r"^[a-z0-9]{12}$", string(token)) || throw(Pr
 plain_file(name) = (n = replace(basename(replace(String(name), '\\' => '/')), r"[^A-Za-z0-9._ -]" => "_"); n = lstrip(n, ['.', ' ', '-']); isempty(n) ? "file" : String(last(n, 100)))
 
 "Keep a file and say what it is."
-function take_file(app::App, dir, name, bytes; token = nothing)
+function take_file(app::App, dir, name, bytes; token = nothing, format = "")
     isempty(bytes) && throw(Problem(400, "The file is empty."))
     up = joinpath(dir, "uploads"); mkpath(up)
     for f in readdir(up; join = true); time() - mtime(f) > 86400 && rm(f; recursive = true); end        # what nobody finished
     token === nothing && (token = randstring(vcat('a':'z', '0':'9'), 12); mkpath(joinpath(up, token))); d = upload_dir(dir, token)
     name = plain_file(name); write(joinpath(d, name), bytes)
-    return merge(Dict{String,Any}("token" => token, "name" => name), look_at(app, dir, d, name))
+    return merge(Dict{String,Any}("token" => token, "name" => name), look_at(app, dir, d, name; format))
 end
 
-function look_at(app, dir, d, name)
+function look_at(app, dir, d, name; format = "")
     p = joinpath(d, name); ext = lowercase(splitext(name)[2])
     if ext == ".tre"
-        ask(app.jobs, Dict("op" => "convert", "dir" => d, "from" => name, "to" => "from_tre.csv")); return trees_found(read(joinpath(d, "from_tre.csv"), String), "from_tre.csv")
+        ask(app.jobs, Dict("op" => "convert", "dir" => d, "from" => name, "to" => "from_tre.csv", "format" => replace(first(strip(format), 1000), r"\s+" => "")))
+        t = trees_found(read(joinpath(d, "from_tre.csv"), String), "from_tre.csv"); t["columns"] = true; t["odd"] = !any(s -> occursin(r"^[A-Za-z]", s) || length(s) == 3, t["species"]); return t      # FVS reads such a file by columns (keyword TREEFMT)
     elseif ext in (".csv", ".txt", ".tsv"); return trees_found(read(p, String), name)
     elseif ext in (".db", ".sqlite", ".sqlite3", ".db3"); return data_found(p)
     elseif ext in (".xlsx", ".xlsm"); new = joinpath(d, "from_sheets.db"); rm(new; force = true); sheets_to_db(read_xlsx(read(p)), new); return data_found(new)

@@ -36,7 +36,7 @@ function run(job)
 end
 function convert_(job)
     cd(job["dir"]); a, b = job["from"], job["to"]
-    if endswith(a, ".tre"); convert_tre_to_csv(a, b)
+    if endswith(a, ".tre"); f = get(job, "format", ""); isempty(f) ? convert_tre_to_csv(a, b) : convert_tre_to_csv(a, b; fmt = f)
     elseif endswith(a, ".yaml"); convert_yaml_to_key(a, b)
     else convert_key_to_yaml(a, b); end
     v = endswith(a, ".yaml") ? FVSjl.yaml_variant_code(a) : nothing

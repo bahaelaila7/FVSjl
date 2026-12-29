@@ -127,7 +127,7 @@ route((app, r) -> as_json(data_tables(dir(app, r))), "GET", "/api/p/:project/tab
 route((app, r) -> as_json(table_page(dir(app, r), get(r.q, "name", ""); q = get(r.q, "q", ""), offset = int(r, "offset", 0), limit = clamp(int(r, "limit", 50), 1, 1000))), "GET", "/api/p/:project/table")
 route((app, r) -> (b = body(r); change_table(dir(app, r), b["table"], get(b, "set", []), get(b, "add", []), get(b, "delete", [])); ok(done = true)), "POST", "/api/p/:project/table")
 route((app, r) -> (d = dir(app, r); download("FVS_Data.db", read(data_db(d)))), "GET", "/api/p/:project/data")
-route((app, r) -> as_json(take_file(app, dir(app, r), get(r.q, "name", "file"), r.bytes; token = get(r.q, "token", nothing))), "POST", "/api/p/:project/upload")
+route((app, r) -> as_json(take_file(app, dir(app, r), get(r.q, "name", "file"), r.bytes; token = get(r.q, "token", nothing), format = get(r.q, "format", ""))), "POST", "/api/p/:project/upload")
 route((app, r) -> as_json(finish_import(app, dir(app, r), r.at["project"], body(r))), "POST", "/api/p/:project/import")
 route("GET", "/api/p/:project/maps") do app, r
     d = joinpath(dir(app, r), "map"); isdir(d) || return as_json([]); as_json([Dict("id" => f[1:end-8], "data" => read_json(joinpath(d, f))) for f in readdir(d) if endswith(f, ".geojson")])
