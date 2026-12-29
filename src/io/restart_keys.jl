@@ -24,7 +24,10 @@ function _w_keys!(c::FvsCommon, K::KeyRun, code::Int)
     for (f, g) in _RST_LABEL; setval!(c, f, getfield(x, g)); end
     b = x.lbamax ? x.ba_max : x.sdical_bamax; b > 0f0 && setval!(c, :BAMAX, b)                      # sdical.f:203
     for (k, f) in (91 => :XDMULT, 92 => :XHMULT, 93 => :XRHMLT, 96 => :XRDMLT), (_, q) in _acts_done(c, k); _spread!(c, c[f], q[1], q[2]); end
-    for (_, q) in _acts_done(c, 94), (f, j) in ((:XMMULT, 2), (:XMDIA1, 3), (:XMDIA2, 4)); _spread!(c, c[f], q[1], q[j]); end
+    m = [:XDMULT, :XHMULT, :XMDIA1, :XMDIA2, :XMMULT]; ns = length(c[:XMMULT])             # /MULTCM/: morts.f has no loop over a group, whose number (< 0) is the index
+    for (_, q) in _acts_done(c, 94), (f, j) in ((5, 2), (3, 3), (4, 4))
+        q[1] < 0 ? (c[m[f-1]][ns+trunc(Int, q[1])] = q[j]) : _spread!(c, c[m[f]], q[1], q[j])
+    end
     haskey(c, :XESMLT) && for (sp, q) in s.estab.spec_mult; c[:XESMLT][sp] = q; end; haskey(c, :HTADJ) && for (sp, q) in s.estab.ht_adj; c[:HTADJ][sp] = q; end
     if code == 5                                                                          # VOLKEY (update.f) comes after this stop point; FVSjl has been there
         a = c[:IACT]; y = c[:IY][Int(val(c, :ICYC))]; now = false

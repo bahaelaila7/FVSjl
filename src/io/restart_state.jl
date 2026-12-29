@@ -200,6 +200,7 @@ function _w_site!(c::FvsCommon, s::StandState)
         (h1, h2) = eastern_wykoff_ht12(s); _rst_copy!(c[:HT1], h1); _rst_copy!(c[:HT2], h2)
     end
     s.variant isa EasternMontana && setval!(c, :IEMTYP, s.plot.habitat_code)
+    s.variant isa CentralRockies && 3 <= s.plot.model_type <= 5 && for sp in _CR_BARK_MT345_ZERO; c[:BARK1][sp] = c[:BARK2][sp] = 0f0; end          # cr/sitset.f:294
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
     s.variant isa BlueMountains && setval!(c, :ITYPE, bm_cur_itype(s.plot))
     s.variant isa BritishColumbia && setval!(c, :ITYPE, s.calib.bc_itype == 0 ? 4 : s.calib.bc_itype)
