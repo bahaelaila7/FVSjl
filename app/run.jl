@@ -4,6 +4,8 @@
 #   fvsjl app          (or, in the folder of the repository:  julia --project=app app/run.jl)
 #
 # Options:  --projects DIR   folder that holds the projects (default: FVSjl-projects in your home folder, or FVSJL_PROJECTS)
+#           --files DIR      a folder of yours that the app may read (and never changes), or FVSJL_FILES: its files can be chosen in the app without
+#                            sending them through the browser. Databases are read where they are, also very large ones.
 #           --port N         port (default 8425; the next free one if it is taken)
 #           --workers N      runs that may be computed at the same time (default 1; each needs about 1 to 2 GB of memory)
 #           --no-browser     only print the address
@@ -20,6 +22,7 @@ function options(args)
     while i <= length(args)
         a = args[i]
         if a == "--projects"; o[:projects] = value(a)
+        elseif a == "--files"; o[:files] = value(a); isdir(expanduser(o[:files])) || println(stderr, "There is no folder ", o[:files], "; the app starts without it.")
         elseif a == "--port"; o[:port] = number(a)
         elseif a == "--listen"; o[:listen] = value(a)
         elseif a == "--workers"; o[:workers] = number(a)

@@ -4,6 +4,7 @@ import { term, hint, findTerm, glossed } from "./gloss.js";
 import { S, P, variant, stands, firstPlanFor, speciesOf, unit, isMetric, refreshPlans, change, openPlan } from "./state.js";
 import { plot, PALETTE } from "./charts.js";
 import { enter } from "./main.js";
+import { folderList, bringStands } from "./source.js";
 
 const own = t => (t || "FVS_StandInit").toLowerCase() === "fvs_standinit"; const open_ = s => `#/stand/${encodeURIComponent(s.id)}/${s.table}`;
 export async function standsPage(main) {
@@ -20,27 +21,38 @@ export async function standsPage(main) {
 
 // ---- files -----------------------------------------------------------------------------------------------------------------------------------------------------
 const ACCEPT = ".csv,.txt,.tre,.db,.sqlite,.sqlite3,.xlsx,.zip,.key,.kcp,.yaml,.yml,.geojson,.json";
-export function dropZone(text = "Drop a file here: trees (.csv, .tre), a database or workbook of stands (.db, .xlsx), a keyword file (.key, .yaml) or a map (.geojson)") {
-  const i = h("input", { type: "file", accept: ACCEPT, multiple: true, hidden: true, onchange: e => bring(e.target.files) }); const z = h("div.drop", { style: { "margin-top": "1.4rem" } }, h("p", {}, text), h("button", { onclick: () => i.click() }, "Choose a file"), i); for (const t of ["dragenter", "dragover"]) z.addEventListener(t, e => { e.preventDefault(); z.classList.add("over"); }); z.addEventListener("dragleave", () => z.classList.remove("over")); z.addEventListener("drop", e => { e.preventDefault(); z.classList.remove("over"); bring(e.dataTransfer.files); }); return z;
+export function dropZone(into, text = "Drop a file here: trees (.csv, .tre), a database or workbook of stands (.db, .xlsx), a keyword file (.key, .yaml) or a map (.geojson)") {
+  const i = h("input", { type: "file", accept: ACCEPT, multiple: true, hidden: true, onchange: e => bring(e.target.files, into) }); const z = h("div.drop", { style: { "margin-top": "1.4rem" } }, h("p", {}, text), h("button", { onclick: () => i.click() }, "Choose a file"), i); for (const t of ["dragenter", "dragover"]) z.addEventListener(t, e => { e.preventDefault(); z.classList.add("over"); }); z.addEventListener("dragleave", () => z.classList.remove("over")); z.addEventListener("drop", e => { e.preventDefault(); z.classList.remove("over"); bring(e.dataTransfer.files, into); }); return [z, folderList(f => fromFolder(f, into))];
 }
 addEventListener("dragover", e => e.preventDefault()); addEventListener("drop", e => { if (e.target.closest?.(".drop") || !e.dataTransfer?.files.length) return; e.preventDefault(); bring(e.dataTransfer.files); });
 /** Bring files: look at them first, then ask only for what is missing. */
 let last = null;
 export const bring = guard(async (files, into) => {
+  if (!files && S.cat.files) return dialog({ title: into ? "Trees from a file" : "Bring a file", wide: true, cls: "bring", content: () => [dropZone(into)] });
+  for (const d of document.querySelectorAll("dialog.bring")) d.close();
   if (!files) { const i = h("input", { type: "file", accept: ACCEPT, multiple: true }); i.addEventListener("change", () => i.files.length && bring(i.files, into)); i.click(); return; }
   last = null; const list = [...files].sort((a, b) => /\.(key|ya?ml)$/i.test(a.name) - /\.(key|ya?ml)$/i.test(b.name)); let found, token; const t = busy(`Reading ${list.at(-1).name}…`); $("#toasts").append(t);
   try { for (const f of list) { found = await api(P("/upload") + qs({ name: f.name, token }), { method: "POST", raw: f }); token = found.token; } last = list.at(-1); } finally { t.remove(); } await ask(found, last, into);
 });
+/** A file of the folder the app was started with: it does not go through the browser. */
+const fromFolder = guard(async (file, into) => {
+  for (const d of document.querySelectorAll("dialog.bring")) d.close(); const t = busy(`Reading ${file.path}…`); $("#toasts").append(t); let f; try { f = await post(P("/take"), { path: file.path }); } finally { t.remove(); } await ask(f, null, into);
+});
 const finish = o => post(P("/import"), o);
-async function again(f, format, into) { const r = await api(P("/upload") + qs({ name: last.name, token: f.token, format }), { method: "POST", raw: last }); await ask(r, last, into); }
+async function again(f, format, into) { const r = f.folder ? await post(P("/take"), { path: f.folder, token: f.token, format }) : await api(P("/upload") + qs({ name: last.name, token: f.token, format }), { method: "POST", raw: last }); await ask(r, last, into); }
 async function ask(f, file, into) {
-  if (f.kind === "project") { if (await confirm("A saved project", "The file is a project that was saved with this app. It is opened beside your others.", "Open it")) { const r = await api("/projects/restore", { method: "POST", raw: file }); await enter(r.id); } return; }
+  if (f.kind === "project") { if (await confirm("A saved project", "The file is a project that was saved with this app. It is opened beside your others.", "Open it")) { const r = f.folder ? await post("/projects/restore/folder", { path: f.folder }) : await api("/projects/restore", { method: "POST", raw: file }); await enter(r.id); } return; }
   if (f.kind === "trees") return into ? intoStand(f, into) : newStand(f);
-  if (f.kind === "data" || f.kind === "stand_table") { const known = f.tables?.filter(t => t.rows > 0); const replace = h("input", { type: "checkbox" }); const go = await dialog({ title: "Bring in stands", content: close => [f.kind === "data" ? h("p", {}, `${f.name} has `, known.slice(0, 8).map((t, i) => [i ? ", " : "", h("b", {}, t.name), ` (${num(t.rows)})`]), ".") : h("p", {}, `${f.name} is a table of ${plural(f.count, "stand")}. Its trees can be brought afterwards.`), f.kind === "data" && h("label.check", {}, replace, "Replace all stands that are in the project now"), h("p.hint", {}, "Otherwise stands with a name that is already here are left as they are."), h("footer", {}, h("button", { onclick: () => close() }, "Cancel"), h("button.main", { onclick: () => close({ replace: replace.checked }) }, "Bring them"))] }); if (!go) return; const r = await finish({ kind: f.kind, token: f.token, file: f.file, replace: go.replace }); toast(`${plural(r.stands, "stand")} brought in.` + (r.skipped ? ` ${plural(r.skipped, "stand")} left out, the name is already here.` : "")); location.hash === "#/stands" ? dispatchEvent(new HashChangeEvent("hashchange")) : location.hash = "#/stands"; return; }
+  if (f.kind === "data") { const r = await bringStands(f); if (r) arrived(r); return; }
+  if (f.kind === "stand_table") { if (await confirm("Bring in stands", `${f.name} is a table of ${plural(f.count, "stand")}. Its trees can be brought afterwards. Stands with a name that is already here are left as they are.`, "Bring them")) arrived(await finish({ kind: f.kind, token: f.token, file: f.file })); return; }
   if (f.kind === "keywords") { const { keyfileImport } = await import("./keyfile.js"); return keyfileImport(f, finish); }
   if (f.kind === "lines") { if (!S.plan || S.plan.mode === "keywords") throw new Error("Open a plan first. The lines are added to it."); if (await confirm("Add these lines to the plan?", `${f.name} has ${plural(f.text.trim().split("\n").length, "line")} for a keyword file. They go into the plan “${S.plan.title}”.`, "Add them")) { change(p => p.activities.push({ id: "a" + Math.random().toString(36).slice(2, 8), kind: "text", title: f.name, values: { lines: f.text } })); location.hash = "#/plan/" + S.plan.id; } return; }
   if (f.kind === "climate") { if (await confirm("A table of climates", `${f.name} has ${plural(f.scenarios.length, "forecast")} (${f.scenarios.slice(0, 6).join(", ")}) for ${plural(f.stands, "stand")}. Plans can then use “The climate changes”.`, "Bring it in")) { await finish({ kind: "climate", token: f.token, file: f.file }); S.project = await api(P("")); toast("The climates are here."); } return; }
   if (f.kind === "map") { const s = h("select", {}, f.fields.map(x => h("option", { value: x.name, selected: /stand/i.test(x.name) }, `${x.name} (for example ${x.example.slice(0, 40)})`))); const go = await dialog({ title: "A map", content: close => [h("div.field", {}, h("label", {}, "Which property has the name of the stand? ", s)), h("footer", {}, h("button", { onclick: () => close() }, "Cancel"), h("button.main", { onclick: () => close(true) }, "Use this map"))] }); if (go) { await finish({ kind: "map", token: f.token, name: f.name, field: s.value }); location.hash === "#/map" ? dispatchEvent(new HashChangeEvent("hashchange")) : location.hash = "#/map"; } }
+}
+function arrived(r) {
+  toast(`${plural(r.stands, "stand")} brought in${r.trees ? ` with ${plural(r.trees, "tree")}` : ""}.` + (r.skipped ? ` ${plural(r.skipped, "stand")} left out, the name is already here.` : "") + (r.bare ? ` ${plural(r.bare, "stand has", "stands have")} no trees.` : ""));
+  location.hash === "#/stands" ? dispatchEvent(new HashChangeEvent("hashchange")) : location.hash = "#/stands";
 }
 async function intoStand(f, id) { const go = await dialog({ title: "Trees for " + id, content: close => [preview(f), columns(f, close, id), h("footer", {}, h("button", { onclick: () => close() }, "Cancel"), h("button", { onclick: () => close("add") }, "Add to the trees"), h("button.main", { onclick: () => close("replace") }, "Replace the trees"))] }); if (!go) return; await finish({ kind: "trees", token: f.token, file: f.file, into: id, replace: go === "replace" }); dispatchEvent(new HashChangeEvent("hashchange")); }
 const columns = (f, close, into) => { if (!f.columns) return; const i = h("textarea.mono", { rows: 2, placeholder: "(I4,T1,I7,F6.0,I1,A3,F4.1,…)", "aria-label": "Format of the columns" }); return h("details.more", { open: f.odd }, h("summary", {}, f.odd ? "The columns do not seem right" : "The columns are not right?"), h("p", {}, "A .tre file has no headings. Its keyword file may say where each value stands: the lines below the keyword TREEFMT. Copy them here."), i, h("p", {}, h("button.small", { type: "button", onclick: () => { close(); again(f, i.value, into).catch(oops); } }, "Read again"))); };
