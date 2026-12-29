@@ -6,6 +6,7 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 ## Unreleased
 
 - Runs that write many database tables are up to nine times faster: the rows of a table are written to the disk together and not one by one. The tables are the same.
+- When the output database cannot be used (the file is no database, or its folder is read-only), the run goes on without tables, as in FVS, and no longer stops with an error.
 
 ## 0.4.1
 

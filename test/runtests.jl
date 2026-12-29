@@ -320,6 +320,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_stagnation.jl")  # CR/TT/UT SDIMAX field 7 ISTAGF + DGF DSTAG (QMD/SDICAL RELSDI; LSTART IMC-7 dead) on DG/HTG vs FVS{ut,tt,cr}_up
     include("integration/test_dbssql.jl")  # DBS user SQL SQLIN/SQLOUT (dbsin.f 16/3, DBSIN_GETCMD, DBSEXECSQL, DBSPRSSQL, acts 101/102) vs FVSsn_up
     include("integration/test_dbs_timing.jl")  # DBS per-table write timing: dated SQLOUT snapshots of every table (phase 1/2, FMMAIN EVTSTV(IYR), stand 2) vs FVSsn_up/FVSie_up
+    include("unit/test_dbs_unusable.jl")       # a text file or a read-only folder as output database: the run goes on without tables
     include("integration/test_table_columns.jl")   # names, order and types of the columns of every FVS_* table vs FVS{v}_up; the FVS_BM_* tables vs their CREATE statements
     include("integration/test_dbsql.jl")   # StandSQL/TreeSQL: %token% substitution, empty queries, %Stand_CN%, GRINIT slope/aspect without a stand row vs FVS<v>_up
     include("integration/test_plotdata.jl")   # per-plot slope/aspect/habitat/topography/site prep: DB tree rows, TREEDATA field 2, PLOTINFO cards → ESPLT2 → ESTAB + FVS_Regen_HabType/SitePrep; SETSITE habitats (ITYPE 17) vs FVS<v>_up

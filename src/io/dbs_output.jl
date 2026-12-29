@@ -13,12 +13,22 @@
 using SQLite
 using DBInterface
 
+# Whether tables can be written to `path`: its folder exists and is writable (SQLite's journal goes there), and a file that is there is writable and empty or a database.
+# Where it is false every statement of FVS fails and the run goes on without tables; the writers then fill a database in memory that is dropped.
+function _dbs_usable(path::AbstractString)
+    _dbs_openable(path) || return false
+    (startswith(path, "file:") || path == ":memory:") && return true
+    iswritable(dirname(abspath(path))) || return false
+    isfile(path) || return true
+    return iswritable(path) && (filesize(path) == 0 || open(io -> read(io, 16), path) == codeunits("SQLite format 3\0"))
+end
+
 # Every DSNOUT writer opens through here. A warning with no DATABASE block now writes FVSOut.db (DBSERROR's forced case),
 # so stands run on parallel tasks from one cwd can share a file: wait out SQLite's lock instead of failing.
 function _dbs_out_db(dbpath::AbstractString)
     # A database that cannot be opened or written: FVS prints SQLite's message for every statement and goes on.
     dbs_memory_on() && return _dbs_begin!(SQLite.DB(_DBS_MEM_URI))                  # fvsSetMemoryTables (src/api/tables.jl)
-    db = (_dbs_openable(dbpath) && (!isfile(dbpath) || iswritable(dbpath))) ? SQLite.DB(dbpath) : SQLite.DB()
+    db = _dbs_usable(dbpath) ? SQLite.DB(dbpath) : SQLite.DB()
     SQLite.busy_timeout(db, 60_000)
     # FVSJL_DB_NOSYNC=1 (test runs and sweeps): no forced disk writes. The tables are the same; a power failure during the run can spoil the file.
     if get(ENV, "FVSJL_DB_NOSYNC", "") == "1"
