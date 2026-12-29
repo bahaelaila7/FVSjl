@@ -23,6 +23,18 @@ act(kind, values = Dict(); when = Dict("type" => "year", "year" => 2045), kw...)
 rows(o, of = "plan") = o[of]["mean"]; before(o) = (r = rows(o); r[findfirst(x -> x["stage"] == 1, r)]); after(o) = (r = rows(o); r[findfirst(x -> x["stage"] == 2, r)])
 
 @testset "web app" begin
+@testset "the start command" begin                                              # app/run.jl, as `fvsjl app` starts it
+    run_jl = joinpath(dirname(dirname(pathof(A))), "run.jl"); said = Channel{String}(Inf); d = mktempdir()
+    p = open(addenv(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $run_jl --no-browser --port 18427 --projects $d`, "FVSJLAPP_ENV" => "own"), "r")
+    @async (for l in eachline(p.out); put!(said, l); end; close(said))
+    timedwait(() -> !isopen(said) || any(l -> occursin("http://127", l), said.data), 240)
+    line = findfirst(l -> occursin("http://127", l), said.data); @test line !== nothing
+    if line !== nothing
+        url = strip(said.data[line]); @test HTTP.get(url; status_exception = false).status == 200
+        @test HTTP.get(first(split(url, '?')) * "api/projects"; status_exception = false, cookies = false).status == 401
+    end
+    sleep(3); kill(p, Base.SIGINT); @test timedwait(() -> process_exited(p), 60) == :ok; process_exited(p) || kill(p, Base.SIGKILL)      # Ctrl-C, with the connection of the requests still open
+end
 @testset "who may ask" begin
     @test ask("GET", "/api/projects"; headers = ["Host" => HOST])[1] == 401                                            # no key
     @test ask("GET", "/"; headers = ["Host" => HOST])[1] == 401

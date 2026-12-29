@@ -56,8 +56,11 @@ if get(ENV, "FVSJLAPP_ENV", "") != "own"                       # "own": the pack
     end
 end
 using FVSjlApp
-let F = FVSjlApp.FVSjl, new = setdiff(REGIONS, F.prepared_variants())
+let new = filter(r -> !isdir(joinpath(@__DIR__, "..", "variants", "FVSjl$r")), REGIONS)
     isempty(new) || println("Compiling the model for ", join(new, ", "), ". This takes some minutes and is done once.")
-    foreach(r -> F.prepare_variant(r) || println(stderr, "The region $r could not be prepared."), new)
+    for r in new                                               # in a process of its own: this one only answers the browser
+        success(pipeline(`$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) -e "using FVSjl; prepare_variant(ARGS[1]) || exit(1)" $r`; stdout, stderr)) ||
+            println(stderr, "The region $r could not be prepared.")
+    end
 end
 FVSjlApp.main(; OPTIONS...)
