@@ -25,6 +25,7 @@ What the last column says:
 | Attributes of trees, species, fuels, SVS objects and the event monitor; units; faults | api/attributes.jl | test_api.jl: get_a, get_f, misc, set_\* | compares with the Fortran library |
 | Trees and activities added by the caller, fvsCutNow | api/attributes.jl; engine/ppe_external.jl | test_api.jl: add_trees, activities, cut_now, cut_then | compares with the Fortran library |
 | Tables in memory, C calling forms, threads and signals | api/tables.jl, api/library.jl, build/library | build/library/test_library.py, by hand | compares with the goldens of test_api.jl |
+| Compiled code stored with the package (preference `precompile`) | precompile.jl | the full run of the suite uses it for all 24 variants | same results as without |
 
 ## Main text report (.out)
 
@@ -85,6 +86,9 @@ What the last column says:
 | CRNMULT also acts on later stands | engine/keyword_dispatch.jl `crn_left`, `crn_state` | test_act_dates.jl: \*_zero_crn; test_crnmult_oracle.jl; test_ppe_landscape_runs.jl: t4, t5 | compares with live; 2014 program |
 | TIMEINT for all cycles clears single cycle lengths | engine/keyword_dispatch.jl `kw_timeint!` | test_kwmethods.jl: ie_timeall; unit/test_report_echo_base.jl | compares with live; fails when the line is broken |
 | A card with PARMS keeps its year | engine/event_monitor.jl `_parms_store!` | test_kwfin_parms.jl | compares with live; fails when the line is broken |
+| Order of the cards of one date: undated cards, cards of events, activities with equal numbers | engine/keyword_dispatch.jl `opexpn_copies!`, `_op_order!`; io/opcom.jl | test_kwmethods.jl: \*_evmult, \*_evthin, \*_evparm, \*_evundt, \*_evlose, \*_evflam, \*_evmois | compares with live; the cases failed before the change |
+| Cards of the extension models inside IF…THEN belong to the event | engine/event_monitor.jl `_ev_put!`; engine/keyword_dispatch.jl `_EV_KINDS` | test_insects_repaired.jl: \*_ev_\*; test_kwmethods.jl: \*_evfcal, \*_evftrt; test_ppe_beetle_runs.jl: s1e | compares with live, the insect models with the repaired build |
+| Two fires in one cycle: the last one burns | engine/simulate.jl `_due_fire_index` | test_kwmethods.jl: \*_evfir2 | compares with live |
 | `=`, `&` and `\|` alone in an expression are user variables | engine/event_monitor.jl | test_kwmethods.jl: ie_sym1-3 | compares with live; fails when the line is broken |
 | ADDFILE with a unit number | engine/keyword_dispatch.jl | test_addfile.jl | compares with live |
 | DEBUG card without a report | engine/keyword_dispatch.jl | test_report.jl; test_kw_numeric.jl | compares with live |
