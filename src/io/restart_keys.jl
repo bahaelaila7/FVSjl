@@ -70,6 +70,8 @@ function _r_keys!(c::FvsCommon, s::StandState, code::Int)
     end
     if haskey(c, :PRFMST)
         a = x.acts; copyto!(view(x.prfmst, axes(c[:PRFMST])...), c[:PRFMST]); x.dm_flag = val(c, :DMFLAG) != 0; x.misflg = val(c, :MISFLG) != 0; x.mistprt_on = val(c, :PRTMIS) != 0
+        s.mistletoe isa MistletoeState && (s.mistletoe.prtmis = x.mistprt_on)
+        m = _mrep(s); m === nothing || val(c, :PRTTBL) == 0 || (m.e[:prttbl] = true; m.e[:mistbl] = BitVector(c[:MISTBL][1:Int(nspecies(s.variant))] .!= 0))      # MISTABLE
         if !isempty(a.mismod)
             a.mis_dmmmlt = c[:DMMMLT][:]; a.mis_dgp = permutedims(c[:DGPDMR]); a.mis_hgp = permutedims(c[:HGPDMR]); a.mis_cyc .= code >= 5 ? ic : ic - 1
         end

@@ -344,7 +344,9 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         code == 5 && for i in 1:n; t.tpa[i] = c[:PROB][i] - t.mort_pa[i]; end
         key = Float32[t.prev_dbh[i] for i in 1:n]
         code == 5 && apply_defect_changes!(s)                                    # VOLKEY (update.f) comes after this stop point
-        run.gc = GrowCycle(Float32(per), nl, old, key, nothing, lt, lt, s.cover isa CoverState && s.cover.active, m.after[4], m.after[3], m.after[5], val(c, :SDIAC), c[:OACC][7], c[:OMORT][7])
+        ind0 = Int32[i for i in view(c[:IND], 1:n) if 1 <= i <= nl]                    # UPDATE's order (update.f:93); TRIPLE has put the new records beside theirs
+        length(ind0) == nl || (ind0 = nothing)
+        run.gc = GrowCycle(Float32(per), nl, old, key, ind0, lt, lt, s.cover isa CoverState && s.cover.active, m.after[4], m.after[3], m.after[5], val(c, :SDIAC), c[:OACC][7], c[:OMORT][7])
     end
     return
 end

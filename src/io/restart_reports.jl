@@ -25,6 +25,7 @@ function _w_reports!(c::FvsCommon, K::KeyRun, first::Int)
         for (k, f) in ((:dm1, :IMOUT1), (:dm2, :IMOUT2), (:dm3, :IMOUT3), (:dm4, :IMOUT4)); gen_has(s, k) && setval!(c, f, _JOSCRT); end
         top = K.col.kw.dm_top4; setval!(c, :LSORT4, true); for i in 1:min(4, length(top)); c[:ISVSP4][i] = top[i]; end
     end
+    get(e, :prttbl, false)::Bool && (setval!(c, :PRTTBL, true); setval!(c, :FSTTBL, !gen_has(s, :dm4)); _rst_copy!(c[:MISTBL], e[:mistbl]))
     haskey(c, :DMRMIN) && s.variant isa BritishColumbia && setval!(c, :DMRMIN, s.mistletoe isa MistletoeState ? s.mistletoe.dmrmin : 0f0)
     return
 end
