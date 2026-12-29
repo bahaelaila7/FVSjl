@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the goldens of integration/test_restart_fvs.jl: restart files exchanged with the Fortran programs.
 Run from this directory:  JULIA='julia --project=../../..' python3 make_goldens.py [/path/to/oracles]     (reference: the shared FVS<v>_up)
-For each line of cases.in (<case> = variant_regime_stop+years):
+For each line of cases.in (<case> = variant_regime_stop+years, or +year):
   <case>.fvs.gz          the restart file FVS<v> has written at the stop point
   <case>.out.gz .sum.gz  report and summary of FVS<v> restarted from it in an empty folder, with version, date and time masked
   tables.sha256          the output tables of that run (as in ../whole_runs)
@@ -41,16 +41,20 @@ cases = []; root = tempfile.mkdtemp(); T = f'{here}/../tiered'
 for l in open(f'{here}/cases.in'):
     if l[0] == '#' or not l.strip(): continue
     v, stand, regime, code, dy = l.split(); td = f'{root}/{v}_{regime}_{code}{dy}'; os.mkdir(td); cases.append((os.path.basename(td), td, v, code))
-    c = sqlite3.connect(f'file:{T}/{v}/stands.db?mode=ro', uri=True)
-    year = int(dy) + int(c.execute('select INV_YEAR from FVS_STANDINIT_COND where STAND_CN=?', (stand,)).fetchone()[0])
-    open(f'{td}/s.key', 'w').write(open(f'{T}/{v}/{stand}_{regime}.key').read().replace('\r', '').replace('stands.db', 's.db'))
+    if '/' in stand:
+        year = dy; key = next(f for f in (f'{here}/../{stand}.key.in', f'{here}/../{stand}.key') if os.path.exists(f))
+        if os.path.exists(f'{here}/../{stand}.tre'): shutil.copy(f'{here}/../{stand}.tre', f'{td}/s.tre')
+    else:
+        c = sqlite3.connect(f'file:{T}/{v}/stands.db?mode=ro', uri=True); key = f'{T}/{v}/{stand}_{regime}.key'
+        year = int(dy) + int(c.execute('select INV_YEAR from FVS_STANDINIT_COND where STAND_CN=?', (stand,)).fetchone()[0])
+    open(f'{td}/s.key', 'w').write(open(key).read().replace('\r', '').replace('stands.db', 's.db'))
     shutil.copy(f'{T}/{v}/stands.db', f'{td}/s.db'); os.chmod(f'{td}/s.db', 0o644); open(f'{td}/stop', 'w').write(f'{v} {code} {year}')
 subprocess.run([*JULIA, f'{here}/write_stops.jl', *(c[1] for c in cases)], check=True, cwd=here)
 
 tab = []; names = []
 for case, td, v, code in cases:
     shutil.rmtree(f'{td}/live', ignore_errors=True); d = f'{td}/live'; os.mkdir(d)
-    for f in ('s.key', 's.db'): shutil.copy(f'{td}/{f}', d)
+    for f in ('s.key', 's.db', 's.tre'): os.path.exists(f'{td}/{f}') and shutil.copy(f'{td}/{f}', d)
     v_, c_, year = open(f'{td}/stop').read().split()
     rc = run(d, v, '--keywordfile=s.key', f'--stoppoint={code},{year},st.fvs'); st = f'{d}/st.fvs'
     assert rc in (0, 10, 20) and os.path.getsize(st) > 1000, (case, rc)

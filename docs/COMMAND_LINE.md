@@ -92,7 +92,7 @@ This file does not hold everything, and what it lacks is lost, as with FVS. [RES
 ## Where FVSjl differs from FVS
 
 FVS loses part of its state at a stop; FVSjl does not with its own format ([FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "pg/putstd.f, getstd.f"). `--keywordfile= name`, with a blank, never ends in FVS; FVSjl
-asks for the name. FVS leaves its scratch files `stand_RegenRpt.txt` and `stand_genrpt.txt` after a stop; FVSjl has none. The heading before the questions names the variant.
+asks for the name. FVS leaves its scratch files `stand_RegenRpt.txt` and `stand_genrpt.txt` after a stop; FVSjl has none, except with `--stopformat=fvs`, where the program that goes on needs them. The heading before the questions names the variant.
 
 ## From Julia
 
@@ -112,4 +112,4 @@ end
 The other functions have the names and meanings of base/cmdline.f: `fvsGetRtnCode`, `fvsSetRtnCode`, `fvsGetStoppointCodes`, `fvsGetRestartCode`, `fvsRestart`, `fvsRestartLastStand`,
 `fvsGetKeywordFileName`, `fvsGetICCode`. How the engine is cut at the stop points is described at the top of `src/api/session.jl`.
 
-Tests: `test/integration/test_cmdline.jl`, against live FVS for IE, SN, CS and BC.
+Tests: `test/integration/test_cmdline.jl`, against live FVS for IE, SN, CS and BC; `test/integration/test_restart_fvs.jl` for the restart files of the Fortran programs, all variants.

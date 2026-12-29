@@ -57,6 +57,7 @@ apart from the places in the next section. To lose nothing, use FVSjl's own form
 | NE: basal area by diameter class (EBAU), stop points 5 and 6 | Trees planted in that cycle grow as if they had no competition |
 | Period of the growth measurement, stop points 1 to 4 of the first cycle | The serial correlation of growth takes the length of the cycle |
 | Ecological region, and the biomass totals of FIAVBC | Not stored |
+| Files of OPEN cards | The units are closed: tree lists go to the end of `<keyword file>.trl`, the rows of FVSSTAND to `fort.27` |
 | Parts of the report on the scratch file | Not printed when no later table asks for them |
 
 ## Where FVSjl goes on otherwise than FVS
@@ -72,5 +73,7 @@ In these places FVS stops, or loses a value that FVSjl has. FVSjl does not imita
 | WC, stop point 6, no living trees | Stops at `morts.f:463` | Goes on |
 | A stand without RDIN after one with root disease | Goes on with the root disease of the stand before: `getstd.f:841` reads the model's data for a stand that has some and does not clear it for one that has none | Goes on without root disease |
 | COVER, stop point 6 | The row of that cycle's end is all 0: LCVATV is lost, `gradd.f:261` | Writes the row |
+
+When tree lists of several OPENed units go to the one `.trl` file after a restart, FVS loses part of the text, because each unit has its own position in the file; FVSjl writes all of it.
 
 Other stops of FVS on its own file have been seen in single cases (cuts of the mistletoe and Climate-FVS fixtures); FVSjl goes on there too.
