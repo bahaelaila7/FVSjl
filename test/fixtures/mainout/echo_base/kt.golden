@@ -1,0 +1,257 @@
+@@KEY bamax2
+STDIDENT
+Sbamax2
+NUMCYCLE           1
+BAMAX            210
+SDIMAX             1       400
+SITECODE           2        70
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- KOOTENAI, KANIKRV:20261220  E @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sbamax2
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BAMAX      MAXIMUM BASAL AREA=    210.00
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR SPECIES= WP  (CODE=   1); MAX SDI=  400.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+SITECODE   SITE INDEX SPECIES= WL  (CODE=   2);  SITE CODE FOR LARGE AND SMALL TREES=    70.0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   8
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           KOOTENAI HABITAT TYPE IS 571 FOR THIS PROJECTION.
+           INLAND EMPIRE HABITAT TYPE IS 570 FOR THIS PROJECTION.
+
+STDINFO    FOREST-LOCATION CODE=     114; HABITAT TYPE=570; AGE=    0; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 35.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      WP      WL      DF      GF      WH      RC      LP      ES      AF      PP
+SDI MAX      400     453     453     453     453     453     453     453     453     453
+
+SPECIES      OT
+SDI MAX      453
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  WP    I00FW2W119  I00FW2W119   WL    I00FW2W073  I00FW2W073   DF    I00FW2W202  I00FW2W202   GF    I00FW2W017  I00FW2W017
+  WH    I00FW2W260  I00FW2W260   RC    I00FW2W242  I00FW2W242   LP    I00FW2W108  I00FW2W108   ES    I00FW2W093  I00FW2W093
+  AF    I00FW2W019  I00FW2W019   PP    I00FW2W122  I00FW2W122   OT    I00FW2W260  I00FW2W260
+
+SITECODE   SITE INDEX INFORMATION:
+            WP=    0.;  WL=   70.;  DF=    0.;  GF=    0.;  WH=    0.;  RC=    0.;  LP=    0.;  ES=    0.; AF=    0.
+            PP=    0.;  OT=    0.
+           SITE SPECIES=WL CODE=    2
+           NOTE: SITE INDEX IS NOT USED IN THIS VARIANT.  VALUES ARE PRINTED FOR INFORMATIONAL PURPOSES.
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY stdbad
+STDIDENT
+Sstdbad
+NUMCYCLE           1
+STDINFO          999       999        50        45        20        10
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- KOOTENAI, KANIKRV:20261220  E @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sstdbad
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED FOR THIS PROJECTION IS 114
+
+           KOOTENAI HABITAT TYPE IS 571 FOR THIS PROJECTION.
+           INLAND EMPIRE HABITAT TYPE IS 570 FOR THIS PROJECTION.
+
+STDINFO    FOREST-LOCATION CODE=     114; HABITAT TYPE=570; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0; REFERENCE CODE=     ; ECOREGION=           ; STAND ORIGIN= 0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     114; HABITAT TYPE=570; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      WP      WL      DF      GF      WH      RC      LP      ES      AF      PP
+SDI MAX      841     841     841     841     841     841     841     841     841     841
+
+SPECIES      OT
+SDI MAX      841
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  WP    I00FW2W119  I00FW2W119   WL    I00FW2W073  I00FW2W073   DF    I00FW2W202  I00FW2W202   GF    I00FW2W017  I00FW2W017
+  WH    I00FW2W260  I00FW2W260   RC    I00FW2W242  I00FW2W242   LP    I00FW2W108  I00FW2W108   ES    I00FW2W093  I00FW2W093
+  AF    I00FW2W019  I00FW2W019   PP    I00FW2W122  I00FW2W122   OT    I00FW2W260  I00FW2W260
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY volbf8
+STDIDENT
+Svolbf8
+NUMCYCLE           1
+BFVOLUME           0         0         9         8         1         8         1         8
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- KOOTENAI, KANIKRV:20261220  E @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Svolbf8
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BFVOLUME   A DEPRECATED BOARD FOOT VOLUME CALCULATION METHOD (VOLUME METHOD      1) HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY)WILL BE USED FOR COMPUTATION OF BOARD FOOT VOLUMES
+
+********   FVS47 WARNING: A DEPRECATED BOARD-FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.
+
+BFVOLUME   THE FOLLOWING MERCHANTABILITY STANDARDS HAVE BEEN CHANGED FOR ALL SPECIES:
+                     MINIMUM DBH =  9.00
+                     TOP DIAMETER=  8.00
+                     STUMP HEIGHT=  1.00
+                     FORM CLASS  =  8.00
+                     METHOD OF VOLUME CALCULATION IS    6.
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           KOOTENAI HABITAT TYPE IS 571 FOR THIS PROJECTION.
+           INLAND EMPIRE HABITAT TYPE IS 570 FOR THIS PROJECTION.
+
+STDINFO    FOREST-LOCATION CODE=     114; HABITAT TYPE=570; AGE=    0; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  30.%
+           ELEVATION(100'S FEET)= 35.0;  REFERENCE CODE=     ; ECOREGION=
+
+SPECIES      WP      WL      DF      GF      WH      RC      LP      ES      AF      PP
+SDI MAX      841     841     841     841     841     841     841     841     841     841
+
+SPECIES      OT
+SDI MAX      841
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  WP    I00FW2W119  I00FW2W119   WL    I00FW2W073  I00FW2W073   DF    I00FW2W202  I00FW2W202   GF    I00FW2W017  I00FW2W017
+  WH    I00FW2W260  I00FW2W260   RC    I00FW2W242  I00FW2W242   LP    I00FW2W108  I00FW2W108   ES    I00FW2W093  I00FW2W093
+  AF    I00FW2W019  I00FW2W019   PP    I00FW2W122  I00FW2W122   OT    I00FW2W260  I00FW2W260
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------

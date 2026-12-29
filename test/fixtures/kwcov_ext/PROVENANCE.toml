@@ -1,4 +1,4 @@
-# kwcov_ext goldens — LIVE oracle: upstream-1220 builds (FVS 5fa2d247 + NVEL 3d9780d; docs/UPSTREAM_RECONCILE_2026-12.md)
+# kwcov_ext goldens — LIVE oracle: upstream-1220 builds (FVS 5fa2d247 + NVEL 3d9780d; docs/archive/audit/UPSTREAM_RECONCILE_2026-12.md)
 date = "2026-12-20"
 fvs_source_commit = "83498542aea5d29688aa433d2067e60f535371ff"   # /workspace/.fvsup branch upstream-1220
 nvel_commit = "efa131c"
@@ -15,4 +15,5 @@ build_flavour_ne = "stock_east"
 oracle_on = "/workspace/.fvsup/oracles/FVSon_up"
 sha256_on = "9db49e494b59ce505b60e1628b4854d2d7a8542ea83ed65a13463e3bfb76ecad"
 build_flavour_on = "on_g16"
+linked = "/workspace/.fvsup/tmp/ins1228/ref/bin/FVS<v>_S"   # 2026-12-28: *_brust_*, and *_wsbw_* but for cs (make_cases.jl <v> --only=...)
 command = "cd <dir> && FVS<v>_up --keywordfile=<stem>.key  (re-bless: regold.jl; original generator test/harness/kwcov_ext/make_cases.jl)"

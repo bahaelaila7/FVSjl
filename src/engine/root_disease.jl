@@ -12,15 +12,9 @@
 #   * rd_active                      (rd/rdatv.f gate  L = RRTINV .OR. RRMAN)
 #   * root_disease_setup! / _mn2! / _treg!  — the fvs.f/grincr.f/gradd.f engine seams,
 #                                     wired GATED + INERT (early-return unless active);
-#                                     the per-cycle MORTALITY body is Chunk 0 (pending).
-#
-# NOT in this file (Chunk 0 and later — deliberately deferred, see the port report):
-#   * rdblk1.f host-species coefficient tables (HABFAC/PKILLS/PNINF/PCOLO/DECFN/…)
-#   * rdsetp/rdinoc/rdarea/rdinf/rdmort/rdend/rdgrow mortality + growth-loss bodies
-#   * the RD RNG (rdrani/rdrann/rdranp) + random center placement (rdcloc)
-# These require a bit-exact FVS growth baseline for validation, which the KT engine
-# does not yet provide for the reference stand (a cornered growth straddle exceeds
-# the RD mortality signal). See docs and the port report for the measured boundary.
+#                                     the cycle work is in the rd_* functions further down.
+#   * the rdblk1.f tables, the RD random numbers (rdrani/rdrann/rdranp), the center, spread, infection, mortality and
+#     growth routines (rdsetp, rdcloc, rdinoc, rdarea, rdinf, rdmort, rdend, rdgrow, ...) and the reports.
 #
 # All references are to /workspace/ForestVegetationSimulator/rd/.
 
@@ -136,6 +130,7 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     ormsqd::Float32           # RMSQD = SQRT(ΣD·(D·P)/TPROB), species-major IND1); RDROOT's SDI effect reads them. −1 = unset
 
     ircomp::Int32             # IRCOMP — RDMN1(2) compression target (rdinit.f:699 400; RRCOMP keyword, rdin.f option 19)
+    pr_due::Bool              # the inventory RDPR (fvs.f:347) is still to come: rd_mn1_compress!
     setp_deferred::Bool       # manual init with ITRN>IRRTRE: RDMN1(2) compresses, then RDSETP (fvs.f:346), at cycle start
     skip_dense::Bool          # RDMN1 compressed without a DENSE: cycle 1's GRINCR (no thin) keeps the inventory DENSE
     inflag::Int32             # INFLAG (rdinit.f:697 0): stand-entry carryover flag — RDSTR sets 1 (3 = nested cut at AGECUR)
@@ -186,6 +181,7 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     dedage::Vector{Int32}     # DEDAGE(5) (rdinit.f:673-677): years dead of inventory stumps (RDPRIN, RRTREIN only) — TIMEDEAD
     irdplt::Matrix{Int32}     # IRDPLT(ITOTRR,50) (rdinit.f:422 0): diseased sub-plot ids — PLREAD (RDSETP NDPLTS)
     idobb::Int32              # IDOBB (rdinit.f:690 0): bark-beetle events scheduled (END schedules the defaults if ≤ 0)
+    bb1go::Bool; bb2go::Bool; wingo::Bool; reingo::Bool   # rdin.f: BBTYPE1, BBTYPE2, WINDTHR, DNSCALC seen (END's warnings)
     ibbout::Bool              # IBBOUT > 0 (BBOUT, rdin.f:2611): RDOAGM calls RDBOUT ⇒ FVS_RD_Beetle (DBSRD3) + the .out table
     bbout_lines::Vector{String}   # RDBOUT's general-report records as GENPRT prints them into the .out (genrpt.f: '(1X,I5,1X,A)'
                                   # read back, TRIM(RECORD(1:133)) written), in write order; empty until RDBOUT's ISTEP=2 GETID
@@ -223,6 +219,9 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     backing::Any              # ::Union{Nothing,RDDriver} — the per-record RD COMMON image past the live records: FVS's
                               # arrays are fixed-size, so a slot freed by TREDEL/COMPRS keeps its last values until a new
                               # record reuses it (RDESTB resets only part of it). See _rd_resize_driver!.
+    tr::Any                   # the stand, for the DEBUG trace (`_rdt`), or nothing
+    yrri::Vector{Float32}     # YRRI(1:3), RDINSD's last tree positions: RDSLP's trace shows them behind YHT and YDBH
+    testag::Float32           # RDCNTL's TESTAG, a saved local: only its last trace line reads it
     RootDiseaseState() = rd_init_defaults!(new())
 end
 
@@ -234,6 +233,7 @@ reduced center-init mortality path reads). Values verified against the live FVSk
 oracle's RDIN option echo.
 """
 function rd_init_defaults!(rd::RootDiseaseState)
+    rd.tr = nothing; rd.testag = 0f0; rd.yrri = zeros(Float32, 3)
     rd.prinf = zeros(Float32, RD_ITOTRR); rd.prinf_sp = Float32[]
     rd.oldtpa = -1f0; rd.ormsqd = -1f0
     rd.inflag = Int32(0); rd.agecur = 0f0; rd.rrjinc = zeros(Float32, RD_ITOTRR); rd.mn2_cyc = Int32(-1)
@@ -265,7 +265,7 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.rrtinv = false
     rd.lrtype = false
     rd.lbbon  = true
-    rd.bbclear = false
+    rd.bbclear = false; rd.bb1go = false; rd.bb2go = false; rd.wingo = false; rd.reingo = false
 
     rd.minrr = Int32(1)       # rdinit MINRR=1, MAXRR=2 (annosus) — overwritten by RRTYPE
     rd.maxrr = Int32(2)
@@ -275,7 +275,7 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.irhab = Int32(1)
     rd.istep = Int32(1)
     rd.ircomp = Int32(400)    # rdinit.f:699
-    rd.setp_deferred = false
+    rd.setp_deferred = false; rd.pr_due = false
     rd.skip_dense = false
 
     n = RD_ITOTRR
@@ -355,18 +355,23 @@ const _RD_TYPE_CHAR = ("P", "S", "A", "W") # CHTYPE (rd/rdpr.f DATA CHTYPE/'P','
 # The same call writes RDPR's general-report summary table (rdpr.f:111-139 head at ISTEP 1 + GETID(IDRDOUT(1)); FORMAT
 # 2098 rows for a diseased type, 2199 when the area just vanished, a 130-dash line after the types when one 2098 row was
 # written and MINRR ≠ MAXRR), RDDOUT's detail table first when RRDOUT is on (rdpr.f:107), and with RRECHO a FORMAT 4099
-# record per type to unit IRGEN(2). (rdpr.f:134-137's combined-pest LXNOTE note needs an MPB/DFB keyword block in the same
-# run, whose own .out tables FVSjl does not write: not ported.)
+# record per type to unit IRGEN(2). (rdpr.f:134-137 never prints its note on combined pest models: only mpbin.f and
+# dfbin.f call TXNOTE, each for its own LXNOTE; RDCOM's is never set.)
 function rd_pr!(rd::RootDiseaseState, s::StandState, yr::Integer, iage::Integer)
     d = rd.driver::RDDriver
     lm = _rd_lmtric(s)
     minrr = Int(rd.minrr); maxrr = Int(rd.maxrr)
     firstl = true                                            # rdpr.f:83
+    tr = _rdt(rd, "RDPR")
     for idi in minrr:maxrr                                   # rdpr.f DO 5000 IRRSP = MINRR,MAXRR: one row per type
         rd.irdout && _rd_dout_text!(rd, s, idi, yr)          # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
+        tr && _rdp(rd, "('IN RDPR ISTEP=',I5)", rd.istep)
         if Int(rd.istep) == 1 && idi == minrr                # rdpr.f:111 GETID(IDRDOUT(1)) + the table head
-            push!(rd.genrpt, :pr); _rd_pr_head!(rd, s, lm)
+            (push!(rd.genrpt, :pr); gen_id!(s, :pr)); _rd_pr_head!(rd, s, lm)
+        elseif tr
+            _rdp(rd, "('IN RDPR:ISTEP ICYC JYR=',3I5)", rd.istep, dbg_icyc(s), yr)
         end
+        tr && rd.parea[idi] > 0f0 && _tr_rdpr(rd, s, idi)
         L = (:pr in rd.genrpt) ? rd.pr_lines : String[]      # IDRDOUT(1) = 0 (no GETID yet) ⇒ GENPRT never prints them
         parea = rd.parea[idi]
         rr = idi <= length(d.rrrate) ? d.rrrate[idi] : 0f0
@@ -462,7 +467,7 @@ function _rd_dout_text!(rd::RootDiseaseState, s::StandState, idi::Int, yr::Integ
     lm = _rd_lmtric(s)
     minrr = Int(rd.minrr)
     if !(Int(rd.istep) > 1 || idi != minrr)                  # rddout.f:205-226
-        push!(rd.genrpt, :det)
+        (push!(rd.genrpt, :det); gen_id!(s, :det))
         push!(rd.det_lines, "", "", "", _rd_stars130(), _rd_genprt(" "^50 * "WESTERN ROOT DISEASE MODEL"), _rd_stars130(),
               _rd_standid_line(s),
               _rd_genprt(" "^32 * "DETAILED OUTPUT OF STAND ATTRIBUTES INSIDE ROOT DISEASE PATCHES"),
@@ -575,13 +580,13 @@ function rd_sum_report(rd::RootDiseaseState, s::StandState, year::Integer, iage:
     # jl 3187 vs live oracle 535 — measured via an instrumented rdpr.o). The INFECTION kernel already
     # walks the filtered host set (_rd_host_order skips IDI≠MAXRR), so this only aligns the DBS report.
     tun = 0.0f0; tin = 0.0f0; tdie = 0.0f0; tdvol = 0.0f0; bapa = 0.0f0; cfvpa = 0.0f0
-    irt = rd.irtspc; maxrr = Int(rd.maxrr)
+    irt = rd.irtspc
     # rdpr.f DO 800/750 walks species 1..MAXSP and, within each, IND1(ISCT(KSP,1):ISCT(KSP,2)) — the species-major
     # IND1 order, not record order (Float32 sums: MEASURED FVSem_g16 196378260020004 rootdis 2012 UnInf_TPA live
     # 310.47278, record-order 310.47272).
     @inbounds for i in _ind1_order(s)
         ksp = Int(t.species[i]); ksp == 0 && continue
-        idi_rec = maxrr < 3 ? Int(rd.idityp[Int(irt[ksp])]) : maxrr
+        idi_rec = idi < 3 ? Int(rd.idityp[Int(irt[ksp])]) : idi      # rdpr.f:186-187 tests IRRSP, not MAXRR (RRTYPE 1 with 3 or 4)
         (idi_rec <= 0 || idi_rec != idi) && continue         # rdpr.f:188 IDI≠IRRSP ⇒ skip
         tclas = d.probiu[i] + d.probit[i]
         tun   += d.probiu[i] / pden
@@ -782,7 +787,7 @@ end
 # Percentile-DBH vector for one attribute: compact (dbh,wt) → descending sort → PCTILE → RDDST.
 function _rd_pctile_dbh(dbh::Vector{Float32}, wt::Vector{Float32})
     isempty(dbh) && return zeros(Float32, 6)
-    ord = sortperm(dbh; rev = true)                # RDPSRT: INDEX(1)=largest DBH
+    ord = collect(1:length(dbh)); rdpsrt!(length(dbh), dbh, ord, false)   # its order of equal DBHs decides how PCTILE's sums round
     percnt = _rd_pctile(ord, wt)
     return _rd_dst(ord, percnt, dbh)
 end
@@ -1057,12 +1062,16 @@ function rd_area!(rd::RootDiseaseState, lstart::Bool)
     toler = 0.01f0
     itrn1(v, s) = trunc(Int, (v * s) + 0.5f0)        # rdarea.f ITRN1 = IFIX(r*s+0.5)
     itrn0(v, s) = trunc(Int, (v * s) - 0.3f0)        # rdarea.f ITRN0 = IFIX(r*s-0.3)
-    if nc <= 0
-        rd.parea[irrsp] = 0.0f0
-        return 0.0f0
-    end
     areai = rd.parea[irrsp]
     artem = areai
+    tr = _rdt(rd, "RDAREA")
+    tr && _rdp(rd, "(' AREAI ARTEM=',2F9.2)", areai, artem)
+    if nc <= 0
+        rd.parea[irrsp] = 0.0f0
+        tr && _rdp(rd, "(' NO PATCHES IN RDAREA ')")
+        return 0.0f0
+    end
+    tr && _rdp(rd, "(' IN RDAREA: PATCH INFORMATION '/I5,(3E15.7))", nc, (P[irrsp, i, j] for i in 1:nc for j in 1:3)...)
     ntry  = 0
     arcal = 0.0f0
     lmem  = falses(igrid, igrid)
@@ -1110,9 +1119,11 @@ function rd_area!(rd::RootDiseaseState, lstart::Bool)
         perdif = (areai - arcal) / areai
         delta  = artem - arcal
         (abs(perdif) <= toler || abs(delta) < toler) && break
+        arinc = artem * perdif
         artar = artem + artem * perdif                # ARINC=ARTEM·PERDIF; ARTAR=ARTEM+ARINC
         artem = artar
         artar = artar * 43560.0f0 / Float32(nc)
+        tr && _rdp(rd, "(' ARCAL ARINC ARTAR ARTEM=',2(2X,F9.2),2(2X,F12.2))", arcal, arinc, artar, artem)
         # Circles covering more than twice the target (one too small for the 75×75 grid) make ARTAR negative and upstream
         # SQRT traps (FVSie_up SIGFPE, RRINIT 1 center of 0.05 ac on SAREA 100): keep the area reached, as after 25 tries
         # (docs/patches/livecrash_rdarea_sqrt.patch).
@@ -1126,6 +1137,7 @@ function rd_area!(rd::RootDiseaseState, lstart::Bool)
     end
     rd.parea[irrsp] = arcal
     lstart && (rd.ooarea[irrsp] = arcal)
+    tr && _rdp(rd, "(' READY TO LEAVE - DTYPE=', I1, '  PAREA=',F9.2)", irrsp, arcal)
     return arcal
 end
 
@@ -1166,6 +1178,17 @@ RRINIT (manual) or RRTREIN (treelist) keyword.
 """
 rd_active(rd::RootDiseaseState) = rd.rrtinv || rd.rrman
 rd_active(::Nothing) = false
+
+"""
+    rd_linked(rd) -> Bool
+
+IROOT ≠ 0: an RDIN block was read. RDMN2, RDTREG, RDPR, RDESTB, RDTRIP and RDSTR test only this, so a block that
+activates nothing ("NEITHER TREELIST OR MANUAL INITIALIZATION SPECIFIED. ROOT DISEASE NOT ACTIVATED") still runs them on
+the RDINIT state (PAREA 25 acres, 20 centers, no infection); only RDMN1, RDTRP, RDCMPR and RDTDEL ask RDATV. The first
+cycle's RDAREA then sets the area to 0, and a cut can start real disease from its stumps.
+"""
+rd_linked(rd::RootDiseaseState) = rd.iroot != 0
+rd_linked(::Nothing) = false
 
 # -----------------------------------------------------------------------------
 # Host-species coefficient tables (rd/rdinit.f DATA blocks TEMP4/TEMP6/TEMP7,
@@ -1357,7 +1380,7 @@ function rd_iprp!(rd::RootDiseaseState, s::StandState, noplot::Int, pran::Vector
         totnum = t.tpa[i] * rd.parea[idi]
         totsp[ksp] += totnum
         habsp = rd.habfac[irt[ksp], idi, ihab]
-        ytk = rd_slp(t.dbh[i], xxinf, yyinf, nninf)
+        ytk = _rd_slpt(rd, t.dbh[i], xxinf, yyinf, nninf)
         if ytk > rd.xminkl[idi]
             ytk = (ytk - rd.xminkl[idi]) * habsp * RD_RRPSWT[irt[ksp]] + rd.xminkl[idi]
         end
@@ -1449,8 +1472,9 @@ this is a verified no-op that does not touch PROBI/PROBIU/FPROB/PROPI. The full
 stump-decay body activates once stumps exist (RRTREIN treelist-init / per-cycle
 mortality) — a later chunk. See the port report for the validated boundary.
 """
-function rd_inoc!(::RootDiseaseState, ::StandState, ::Bool)
-    # No stump-root inoculum records at manual-RRINIT LSTART ⇒ nothing to decay.
+function rd_inoc!(rd::RootDiseaseState, s::StandState, licall::Bool)
+    # No stump-root inoculum records at manual-RRINIT LSTART ⇒ nothing to decay. (`rd_build_driver!` decays an inventory's stumps.)
+    _rdt(rd, "RDINOC") && _tr_rdinoc(rd, s.trees.n, licall)
     return nothing
 end
 
@@ -1469,6 +1493,8 @@ function rd_setp!(rd::RootDiseaseState, s::StandState)
     rd_dam!(rd, s)                                 # initre.f:298 DAMPRO → RDDAM (IPRFL / IDPLOT)
     rd.rrtinv && rd_prin!(rd, s)                   # notre.f:87 RDPRIN (RRTREIN: PROB → FPROB/PROBI/PROBIU, dead stumps)
 
+    tr = _rdt(rd, "RDSETP")
+    tr && _rdp(rd, "(' ENTER RDSETP: CYCLE=',I4,' MINRR=',I1,' MAXRR=',I1)", dbg_icyc(s), minrr, maxrr)
     # rdsetp.f DO 300/200: NDPLTS = the non-zero diseased sub-plot ids PLREAD stored in IRDPLT (else 0).
     ndplts = zeros(Int, RD_ITOTRR)
     @inbounds for idi in minrr:maxrr, k in 1:50
@@ -1497,6 +1523,7 @@ function rd_setp!(rd::RootDiseaseState, s::StandState)
             rd.parea[irrsp] = rd.sarea * Float32(ndplts[irrsp]) / p.pi   # rdsetp.f:174 (PI = points)
             rd_cloc!(rd)
         end
+        tr && _rdp(rd, "(' IN RDSETP: PAREA=',4F10.2)", rd.parea[1:4]...)
         # RRGEN normalization (.NOT. RRTINV .AND. .NOT. LPLINF): PRKILL/PRUN densities → proportions; PLOTINF ⇒ 1.
         if !rd.rrtinv && !rd.lplinf
             rd.rrgen1[irrsp] = rd.prkill[irrsp] + rd.prun[irrsp]
@@ -1508,6 +1535,7 @@ function rd_setp!(rd::RootDiseaseState, s::StandState)
         elseif !rd.rrtinv && rd.lplinf
             rd.rrgen1[irrsp] = 1.0f0
         end
+        tr && _rdp(rd, "(' IN RDSETP: PI NDPLTS=',F3.0,4I5)", p.pi, ndplts[1:4]...)
     end
 
     # Distribute infection over species → PROPN by record (rdsetp.f:213-236): whole stand, or plot by plot (PLOTINF).
@@ -1545,35 +1573,49 @@ function rd_setp!(rd::RootDiseaseState, s::StandState)
             f = rd.iprfl[i]; base = Int(rd.irtspc[t.species[i]])
             if 1 <= f <= 3
                 tprop = rd.pkills[base, idi] * (f == 1 ? 0.1f0 : f == 2 ? 0.65f0 : 0.75f0)
+                tr && _rdl(rd, f == 1 ? "# Severity Code 1." : f == 2 ? "# Severity Code 2." : "# Severity Code 3.")
                 rd.propi[i] = rd_ranp!(rd, tprop)
+            else
+                tr && _rdl(rd, "# No Infection.")
             end
             pa = rd.parea[idi]; sa = rd.sarea
             if rd.lonect[idi] == 1 || sa == pa
+                tr && _rdp(rd, "(' # Run as 1 center, set PROBIU and PROBI.')")
                 rd.probiu[i] = rd.probiu[i] * pa; rd.probi[i] = rd.probi[i] * pa; rd.fprob[i] = 0.0f0
             elseif rd.lonect[idi] == 0
+                tr && _rdp(rd, "(' # No knowledge of patches, set PROBIU and PROBI.')")
+                tr && _rdp(rd, pa == sa ? "(' # No knowledge of patches, PAREA = SAREA.')" : "(' # No knowledge of patches, PAREA /= SAREA.')")
                 rd.probiu[i] = rd.probiu[i] * pa; rd.probi[i] = rd.probi[i] * pa
                 rd.fprob[i] = pa == sa ? 0.0f0 : (prob_i * sa - (rd.probiu[i] + rd.probi[i])) / (sa - pa)
             elseif rd.lonect[idi] == 2
+                tr && _rdp(rd, "(' # Run as multiple plots, set PROBIU, PROBI, and FPROB.')")
                 rd.probiu[i] = rd.probiu[i] * sa; rd.probi[i] = rd.probi[i] * sa
                 rd.fprob[i] = rd.fprob[i] * (sa / (sa - pa))
             end
+            tr && _tr_rdsetp(rd, s, i, "BEFORE-1")
         elseif !rd.lplinf || _rd_idplot(rd, i) > 0
             # Manual-RRINIT path / a PLOTINF plot ((.NOT. LPLINF .OR. IDPLOT>0) .AND. IDI≠0)
+            tr && _rdp(rd, "(' # Using only RRINIT, or tree record inside infected plot specified by PLOTINF set PROBIU, PROBI, and FPROB.')")
             rd.parea[idi] > 0.0f0 && (rd.propi[i] = rd_ranp!(rd, rd.rrincs[idi]))
             denom = rd.rrgen1[idi] + 0.00001f0
             rd.probi[i]  = rd.propn[i] * prob_i * rd.parea[idi] / denom
             rd.probiu[i] = (1.0f0 - rd.propn[i]) * prob_i * rd.parea[idi] / denom
             rd.fprob[i]  = prob_i
+            tr && _tr_rdsetp(rd, s, i, "BEFORE-2")
         else
             # rdsetp.f:425-441 a record outside the PLOTINF plots is outside the centers
+            tr && _rdp(rd, "(' # Using PLOTINF, this tree is in plot which is outside disease centers, set FPROB.')")
             rd.probi[i] = 0.0f0; rd.probiu[i] = 0.0f0
             rd.fprob[i] = (prob_i * rd.sarea - rd.probiu[i] - rd.probi[i]) / (rd.sarea - rd.parea[idi])
+            tr && _tr_rdsetp(rd, s, i, "BEFORE-2")
         end
         rd.probl[i]  = prob_i                       # PROBL(I) = PROB(I)
+        tr && _tr_rdsetp(rd, s, i, "AFTER   ")
     end
 
     rd_inoc!(rd, s, true)                           # rd/rdinoc.f (.TRUE.) — inert (no stumps)
     rd_prinf_store!(rd, s, reshape(rd.probi, :, 1, 1), reshape(rd.propi, :, 1, 1), 1, 1)   # rdsetp.f DO 2400 PROBI/PROPI(I,1,1)
+    tr && _rdl(rd, "EXIT RDSETP")
     return rd
 end
 
@@ -1598,37 +1640,44 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
     rd.iroot = Int32(1)                     # rdin.f: entry sets IROOT=1
 
     while true
-        r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
+        r = read_keyword!(kr; ldebug = "RDIN")
+        blk_bad!(s, kr, r) && continue
+        r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
         if k == "END"
-            rd_in_end!(rd)                  # rd/rdin.f option 9 (END)
-            (rd.rrtinv || rd.rrman) || errgro!(s, 4)     # rdin.f:1133-1139 neither tree-list nor manual initialization
+            rd_in_end!(rd, s, r)            # rd/rdin.f option 9 (END)
             break
         elseif k == "RRTYPE"                # rd/rdin.f option 42
-            rd_in_rrtype!(rd, r)
+            rd_in_rrtype!(rd, s, r)
         elseif k == "RRINIT"                # rd/rdin.f option 5
-            rd_in_rrinit!(rd, r; lmtric = _rd_lmtric(s))
+            rd_in_rrinit!(rd, s, r, kr; lmtric = _rd_lmtric(s))
         elseif k == "SAREA"                 # rd/rdin.f option 10
-            rd_in_sarea!(rd, r; lmtric = _rd_lmtric(s))
+            rd_in_sarea!(rd, s, r; lmtric = _rd_lmtric(s))
         elseif k == "RRCOMP"                # rd/rdin.f option 19: 0 < target ≤ 400, else 400
             v1 = r.present[1] ? r.values[1] : 0f0
-            rd.ircomp = (v1 > 400f0 || v1 <= 0f0) ? Int32(400) : Int32(trunc(Int, v1))
+            if v1 > 400f0 || v1 <= 0f0
+                rd.ircomp = Int32(400)
+                xw(s, :rdin, 1911, v1)          # the list lacks KEYWRD: A8 gets ARRAY(1)'s bytes and the record ends at F5.0
+            else
+                rd.ircomp = Int32(trunc(Int, v1))
+                xe(s, :rdin, 1921, r.name, rd.ircomp)
+            end
         elseif k == "RSEED"                 # rd/rdin.f option 25 — reseed the RD RNG
-            # ARRAY(1)==0 ⇒ GETSED clock-seed (non-deterministic; out of scope).
-            if r.present[1] && r.values[1] != 0.0f0
-                rd.dseed = Float64(r.values[1])
+            if r.present[1]                 # rdin.f:2130-2131: 0 asks GETSED for a seed from the clock
+                rd.dseed = Float64(r.values[1] == 0f0 ? getsed() : r.values[1])
                 rd_rani!(rd, rd.dseed)      # RDMN1(1) reseeds from DSEED after parse
             end
+            xe(s, :rdin, 2501, r.name, Float32(rd.dseed))
         elseif k == "BBCLEAR"               # rd/rdin.f option 41 — suppress default bark beetles
             rd.bbclear = true; rd.lbbon = false
+            xe(s, :rdin, 4101, r.name)
         elseif k == "SPREAD"                # rd/rdin.f :308-407 (activity 2401)
-            rd_in_spread!(rd, r; lmtric = _rd_lmtric(s))
+            rd_in_spread!(rd, s, r; lmtric = _rd_lmtric(s))
         elseif k == "SPORE"                 # rd/rdin.f option 31 :2349-2388 (activity 2431)
-            rd_in_spore!(rd, r; lmtric = _rd_lmtric(s))
+            rd_in_spore!(rd, s, r; lmtric = _rd_lmtric(s))
         elseif k == "BORATE"                # rd/rdin.f option 30 :2301-2347 (activity 2430)
-            rd_in_borate!(rd, r; lmtric = _rd_lmtric(s))
+            rd_in_borate!(rd, s, r; lmtric = _rd_lmtric(s))
         elseif k == "TTDMULT"               # rd/rdin.f option 6 :809-936
             rd_in_ttdmult!(rd, s, r, kr)
         elseif k == "INFMULT"               # rd/rdin.f option 7 :938-1078
@@ -1640,6 +1689,8 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             rd.isdout = Int32(0)
             r.present[2] && (rd.isdout = Int32(25); (r.present[3] && r.values[3] > 0f0) && (rd.isdout = Int32(trunc(Int, r.values[3]))))
             kr.rd_isdout = rd.isdout
+            xe(s, :rdin, 801, r.name, rd.ninsim)
+            rd.isdout > 0 && xe(s, :rdin, 802, rd.isdout)
         elseif k == "INFKILL"               # rd/rdin.f option 13 :1403-1495
             rd_in_infkill!(rd, s, r, kr)
         elseif k == "BBTYPE1"               # rd/rdin.f option 15 :1530-1658 (activity 2415)
@@ -1649,43 +1700,63 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "BBTYPE4"               # rd/rdin.f option 32 :2392-2508 (activity 2432)
             rd_in_bbtype!(rd, s, r, kr, 4; lmtric = _rd_lmtric(s))
         elseif k == "INOCSPAN"              # rd/rdin.f option 18 :1856-1876: XMINLF(IDI) = field IDI when given
-            for idi in 1:RD_ITOTRR; r.present[idi] && (rd.xminlf[idi] = r.values[idi]); end
+            for idi in 1:RD_ITOTRR
+                r.present[idi] || continue
+                rd.xminlf[idi] = r.values[idi]
+                xe(s, :rdin, 1830, r.name, _RD_DISTYP[idi+1], rd.xminlf[idi])
+            end
         elseif k == "TDISTN"                # rd/rdin.f option 22 :2035-2065
             r.values[1] > 0f0 && (rd.irgen4 = Int32(trunc(Int, r.values[1])))
             (r.values[2] == 0f0 || r.values[2] == 1f0) && (rd.irstyp = Int32(trunc(Int, r.values[2])))
             r.present[3] && (rd.rrsfrn = r.values[3])
+            xe(s, :rdin, rd.irstyp == 0 ? 2200 : 2201, r.name)
+            rd.irgen4 == 3000 || xe(s, :rdin, 2202, rd.irgen4)
+            (rd.irstyp == 1 || rd.irgen4 != 3000) && xe(s, :rdin, 2231, rd.rrsfrn)
         elseif k == "RRJUMP"                # rd/rdin.f option 23 :2067-2100: TNJUMP(IDI) = field IDI when given
-            for idi in 1:RD_ITOTRR; r.present[idi] && (rd.tnjump[idi] = r.values[idi]); end
+            xe(s, :rdin, 2301, r.name)
+            for idi in 1:RD_ITOTRR
+                r.present[idi] || continue
+                rd.tnjump[idi] = r.values[idi]
+                xe(s, :rdin, 2312, _RD_DISTYP[idi+1], rd.tnjump[idi])
+            end
         elseif k == "RRMINK"                # rd/rdin.f option 24 :2102-2122: XMINKL(IDI) = field IDI when given
-            for idi in 1:RD_ITOTRR; r.present[idi] && (rd.xminkl[idi] = r.values[idi]); end
+            for idi in 1:RD_ITOTRR
+                r.present[idi] || continue
+                rd.xminkl[idi] = r.values[idi]
+                xe(s, :rdin, 2401, r.name, rd.xminkl[idi], _RD_DISTYP[idi+1])
+            end
         elseif k == "PLREAD"                # rd/rdin.f option 26 :2139-2181
-            rd_in_plread!(rd, r, kr)
+            rd_in_plread!(rd, s, r, kr)
         elseif k == "INFCOLO"               # rd/rdin.f option 29 :2213-2299
             rd_in_infcolo!(rd, s, r, kr)
         elseif k == "DNSCALC"               # rd/rdin.f option 33 :2510-2567
-            rd_in_dnscalc!(rd, r; lmtric = _rd_lmtric(s))
+            rd_in_dnscalc!(rd, s, r; lmtric = _rd_lmtric(s))
         elseif k == "SDIRMULT"              # rd/rdin.f option 37 :2705-2736: SDNORM/SDISLP reset to 369/−0.0033, then fields
             lm = _rd_lmtric(s)
             rd.sdnorm = 369.0f0; rd.sdislp = -0.0033f0
             r.values[1] > 0f0 && (rd.sdnorm = lm ? r.values[1] / _RD_HAtoACR : r.values[1])
             r.present[2] && (rd.sdislp = lm ? r.values[2] * _RD_HAtoACR : r.values[2])
+            lm ? xe(s, :rdin, 3701, r.name, rd.sdnorm / ACRE_TO_HA, rd.sdislp * ACRE_TO_HA) : xe(s, :rdin, 3701, r.name, rd.sdnorm, rd.sdislp)
         elseif k == "TIMEDEAD"              # rd/rdin.f option 38 :2738-2770: DEDAGE(1:5) — read only by RDPRIN (RRTREIN)
             for j in 1:5; r.present[j] && (rd.dedage[j] = Int32(trunc(Int, r.values[j]))); end
+            xe(s, :rdin, _rd_lmtric(s) ? 3811 : 3801, r.name, rd.dedage[1:5])
         elseif k == "RRHOSTS"               # rd/rdin.f option 39 :2772-2875
             rd_in_rrhosts!(rd, s, r, kr)
         elseif k == "INOCLIFE"              # rd/rdin.f option 40 :2877-2958
-            rd_in_inoclife!(rd, r; lmtric = _rd_lmtric(s))
+            rd_in_inoclife!(rd, s, r; lmtric = _rd_lmtric(s))
         elseif k == "BBTYPE2"               # rd/rdin.f option 16 :1660-1753 (activity 2416)
             rd_in_bbtype2!(rd, s, r; lmtric = _rd_lmtric(s))
         elseif k == "WINDTHR"               # rd/rdin.f option 14 :1505-1528 (activity 2414)
-            rd_in_windthr!(rd, r)
+            rd_in_windthr!(rd, s, r)
         elseif k == "PSTUMP"                # rd/rdin.f option 3 :481-536 (activity 2403)
-            rd_in_pstump!(rd, r; lmtric = _rd_lmtric(s))
+            rd_in_pstump!(rd, s, r; lmtric = _rd_lmtric(s))
         elseif k == "STREAD"                # rd/rdin.f option 21 :1925-2033
             rd_in_stread!(rd, s, r)
-        elseif k == "CARRY" || k == "--RDv3--"
-            # rd/rdin.f option 2 :411-479 CARRY — every statement is commented out (GOTO 90): a no-op that reads nothing;
-            # option 27 :2183-2195 --RDv3-- — a placeholder (message only)
+        elseif uppercase(k) == "--RDV3--"
+            # the reader upper-cases the card, the TABLE has '--RDv3--': FNDKEY misses it like any unknown name
+            xnokey!(s, r, kr)
+        elseif k == "CARRY"
+            # rd/rdin.f option 2 :411-479 CARRY — every statement is commented out (GOTO 90): a no-op that reads nothing
         elseif k == "OPEN"                  # rd/rdin.f option 4 :538-556: blank fields ⇒ 24, 0, 3, 132, then base KEYOPN
             ro = KeywordRecord(r.name, r.raw, copy(r.fields), copy(r.values), copy(r.present), r.nfields, r.status, r.parms_field)
             for (j, dv) in ((1, 24f0), (2, 0f0), (3, 3f0), (4, 132f0))
@@ -1694,25 +1765,35 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             kw_open!(s, ro, kr)
         elseif k == "RRTREIN"               # rd/rdin.f option 28 :2197-2211: RRTINV — initialize from the tree list
             rd.rrtinv = true
+            xe(s, :rdin, 2856, r.name)
         elseif k == "PLOTINF"               # rd/rdin.f option 36 :2618-2703
-            rd_in_plotinf!(rd, r, kr)
+            rd_in_plotinf!(rd, s, r, kr)
         elseif k == "BBOUT"                 # rd/rdin.f option 35 :2587-2616: IBBOUT = 999 ⇒ RDOAGM calls RDBOUT
             rd.ibbout = true; kr.rd_ibbout = true
+            xe(s, :rdin, 3501, r.name)
         elseif k == "RRDOUT"                # rd/rdin.f option 12 :1395: IRDOUT = 1 ⇒ RDPR calls RDDOUT (rdpr.f:107) ⇒ DBSRD2
             rd.irdout = true
+            xe(s, :rdin, 1201, r.name)
         elseif k == "RRECHO"                # rd/rdin.f option 20 :1910-1911: IRGEN(2) = unit (field 1 > 0), IRGEN(7) = 1
             (r.present[1] && r.values[1] > 0f0) && (rd.irgen2 = Int32(trunc(Int, r.values[1])))
             rd.irgen7 = true
+            xe(s, :rdin, 2001, r.name, rd.irgen2)
         elseif k == "SMCOUT"                # rd/rdin.f option 34 :2576-2577: IMCOUT = 26, or field 1 when > 0
             rd.imcout = Int32(26)
             (r.present[1] && r.values[1] > 0f0) && (rd.imcout = Int32(trunc(Int, r.values[1])))
             kr.rd_imcout = rd.imcout
+            xe(s, :rdin, 3401, r.name, rd.imcout)
         elseif k == "COMMENT"               # rd/rdin.f option 11 :1361-1387: echo records up to one starting with 'END '
+            xe(s, :rdin, 1101, r.name)
             while !eof(kr.io)
-                rpad(uppercase(first(read_raw_line!(kr), 4)), 4) == "END " && break
+                l = rpad(read_raw_line!(kr), 80)
+                if uppercase(l[1:4]) == "END "
+                    xe(s, :rdin, 1105, l[1:4]); break
+                end
+                xe(s, :rdin, 1106, first(l, 80))
             end
         else
-            errgro!(s, 1; irecnt = kr.record_count)      # rdin.f:271-280 FNDKEY miss
+            xnokey!(s, r, kr)                            # rdin.f:271-280 FNDKEY miss
         end
     end
     # RDIOUT writes to unit ISDOUT: the file an OPEN bound to it, else gfortran's implicit connection fort.<unit>
@@ -1722,9 +1803,40 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
     return nothing
 end
 
-# OPNEW for an RD keyword: IDT = ARRAY(1) if given, else 1 (cycle 1); kept raw, resolved at OPFIND time (_ec_date).
-_rd_opnew!(rd::RootDiseaseState, r, iact::Int, prms::Vector{Float32}) =
-    (push!(rd.acts, (r.present[1] ? trunc(Int, r.values[1]) : 1, iact, prms)); push!(rd.act_done, false); rd)
+# OPNEW for an RD keyword: IDT = ARRAY(1) if given, else 1 (cycle 1); kept raw, resolved at OPFIND time (expn_date).
+_rd_opnew!(rd::RootDiseaseState, s::StandState, r, iact::Int, prms::Vector{Float32}) =
+    _rd_opnew!(rd, s, r.present[1] ? trunc(Int, r.values[1]) : 1, iact, prms)
+_rd_opnew!(rd::RootDiseaseState, s::StandState, idt::Int, iact::Int, prms::Vector{Float32}) =
+    (op_new!(s, idt, iact, prms); push!(rd.acts, (idt, iact, prms)); push!(rd.act_done, false); rd)
+
+# rdin.f:162-184 DISTYP(0:ITOTRR) and RRJSP
+const _RD_DISTYP = ("NON-HOST    ", "P-TYPE ANOS.", "S-TYPE ANOS.", "ARMILLARIA  ", "PHELLINUS   ")
+const _RD_RRJSP = lpad.(("WHITE PINE", "WESTERN LARCH", "DOUGLAS-FIR", "GRAND FIR", "WESTERN HEMLOCK", "W. REDCEDAR", "LODGEPOLE PINE",
+    "ENGELMANN SPRUCE", "SUBALPINE FIR", "PONDEROSA PINE", "MOUNTAIN HEMLOCK", "SUGAR PINE", "WHITE FIR", "INCENSE CEDAR", "RED FIR",
+    "P. SILVER FIR", "OTHER SOFTWOOD", "OTHER HARDWOOD", "ASPEN", "BLUE SPRUCE", "CORKBARK FIR", "WHITEBARK PINE", "LIMBER PINE",
+    "COTTONWOOD", "WHITE SPRUCE", "JUNIPER", "OTHER CONIFERS", "GIANT SEQUOIA", "BLACK OAK", "OTHER", "JEFFREY PINE", "TANOAK/CHINKAPIN",
+    "PINYON PINE", "YELLOW CEDAR", "REDWOOD", "SUBALPINE LARCH", "KNOBCONE PINE", "PACIFIC YEW", "NOBLE FIR", "NON-HOST"), 16)
+
+# The per-species tables of TTDMULT, INFMULT, INFKILL and INFCOLO: a line per disease type, then every species' value.
+function _rd_echo_table(s::StandState, rd::RootDiseaseState, f1::Int, f2::Int, f3::Int, irmin::Int, irmax::Int, val)
+    rpt_on(s) || return
+    for idi in irmin:irmax
+        xe(s, :rdin, f1, _RD_DISTYP[idi+1]); xe(s, :rdin, f2)
+        for ksp in 1:nspecies(s.variant); b = Int(rd.irtspc[ksp]); xe(s, :rdin, f3, _RD_RRJSP[b], val(b, idi)); end
+    end
+    return
+end
+
+_kard3(f) = rpad(first(lstrip(f), 3), 3)                                    # KARD(I) of a field SPDECD could not decode
+# The species of a BBTYPE card (rdin.f:1551-1580): KARD(2) and ISPC as the echo shows them; a bad species ⇒ message, the default host.
+function _rd_bb_species!(s::StandState, r, typ::Int, prms::Vector{Float32})
+    isp = Int(RD_RROBTS[typ]); dflt() = rpad(first(s.species.alpha[isp], 2), 3)
+    r.present[2] || return dflt(), isp
+    j = spdecd(s, r.fields[2]; kw = "BBTYPE$typ")
+    (j !== nothing && 1 <= j <= nspecies(s.variant)) && (prms[1] = Float32(j); return spkard(s, r.fields[2], j), Int(j))
+    xw(s, :rdin, 1510, j === nothing ? _kard3(r.fields[2]) : spkard(s, r.fields[2], j), something(j, -999))
+    return dflt(), isp
+end
 
 # OPFIND: the not-yet-done activities `iact` dated in this cycle (cycle numbers 1..MAXCYC are cycles, other dates calendar
 # years in the cycle whose window holds them), in date then scheduling order.
@@ -1733,9 +1845,9 @@ function _rd_opfind(rd::RootDiseaseState, s::StandState, iact::Int)
     due = Int[]
     @inbounds for (k, (idt, ia, _)) in enumerate(rd.acts)
         (rd.act_done[k] || ia != iact) && continue
-        _ec_cycle_of(s, _ec_date(s, idt)) == icyc && push!(due, k)
+        _ec_cycle_of(s, expn_date(s.control, idt)) == icyc && push!(due, k)
     end
-    sort!(due; by = k -> (_ec_date(s, rd.acts[k][1]), k))
+    sort!(due; by = k -> (expn_date(s.control, rd.acts[k][1]), k))
     return due
 end
 
@@ -1743,7 +1855,7 @@ end
 # model: 1 dynamic (IRSPTY 1), 2 dynamic-mean (IRSPTY 2), else static (IRSPTY 0) at fields 3/4 ft/yr (metric ×MTOFT);
 # field 5 = NMONT, clamped to [0,50]. IRSPTY itself is set here, at read time; the 2401 activity (RDCNTL :158-170) later
 # loads IRSPTY, RRRSET(MINRR), RRRSET(MAXRR) and NMONT from PRMS.
-function rd_in_spread!(rd::RootDiseaseState, r; lmtric::Bool = false)
+function rd_in_spread!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
     v = r.values; pr = r.present
     ipoint = Int(rd.minrr)
     pr[6] && (ipoint = trunc(Int, v[6]))
@@ -1759,51 +1871,63 @@ function rd_in_spread!(rd::RootDiseaseState, r; lmtric::Bool = false)
     prms[4] > 50f0 && (prms[4] = 50f0)
     pr[2] && (prms[1] = v[2])
     a2 = pr[2] ? v[2] : 0f0
+    idt = pr[1] ? trunc(Int, v[1]) : 1
     if a2 == 1f0
         rd.irspty = Int32(1)
+        xe(s, :rdin, 101, r.name, idt, _ifix(prms[4]))
     elseif a2 == 2f0
         rd.irspty = Int32(2)
+        xe(s, :rdin, 102, r.name, idt, _ifix(prms[4]))
     else
         rd.irspty = Int32(0)
         pr[3] && (prms[2] = lmtric ? v[3] * _RD_MtoFT : v[3])
         pr[4] && (prms[3] = lmtric ? v[4] * _RD_MtoFT : v[4])
+        u = lmtric ? FT_TO_M : 1f0
+        xe(s, :rdin, 100, r.name, idt)
+        if irmin == irmax
+            xe(s, :rdin, lmtric ? 113 : 103, _RD_DISTYP[irmin+1], prms[2] * u)
+        elseif irmax == irmin + 1
+            xe(s, :rdin, lmtric ? 114 : 104, _RD_DISTYP[irmin+1], prms[2] * u, _RD_DISTYP[irmax+1], prms[3] * u)
+        end
     end
-    _rd_opnew!(rd, r, 2401, prms)
+    _rd_opnew!(rd, s, r, 2401, prms)
     return nothing
 end
 
 # rd/rdin.f option 31 :2349-2388 SPORE: disease = INT(ARRAY(6)) (≠ 2 ⇒ 1); fields 2-5 = SPINF, SPDBH (metric ×CMTOIN),
 # SPYTK, SPTRAN, defaulting to the current values; PRMS(5) = the disease.
-function rd_in_spore!(rd::RootDiseaseState, r; lmtric::Bool = false)
+function rd_in_spore!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
     v = r.values; pr = r.present
     idi = trunc(Int, pr[6] ? v[6] : 0f0); idi != 2 && (idi = 1)
     prms = Float32[rd.spinf[idi], rd.spdbh[idi], rd.spytk[idi], rd.sptran[idi], idi]
     pr[2] && (prms[1] = v[2]); pr[3] && (prms[2] = v[3]); pr[4] && (prms[3] = v[4]); pr[5] && (prms[4] = v[5])
     (lmtric && pr[3]) && (prms[2] = v[3] * _RD_CMtoIN)
-    _rd_opnew!(rd, r, 2431, prms)
+    _rd_opnew!(rd, s, r, 2431, prms)
+    xe(s, :rdin, 3100, r.name, pr[1] ? trunc(Int, v[1]) : 1, prms[1], lmtric ? prms[2] * IN_TO_CM : prms[2], prms[3:5])
     return nothing
 end
 
 # rd/rdin.f option 30 :2301-2347 BORATE: ignored unless an annosus type is active; fields 2/3 = BOTRT, BODBH (metric
 # ×CMTOIN), defaulting to the current values; sets LBORAX(1).
-function rd_in_borate!(rd::RootDiseaseState, r; lmtric::Bool = false)
-    (rd.minrr > 2 && rd.maxrr > 2) && return nothing
+function rd_in_borate!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
+    (rd.minrr > 2 && rd.maxrr > 2) && (xw(s, :rdin, 3002); return nothing)
     v = r.values; pr = r.present
     prms = Float32[rd.botrt, rd.bodbh]
     pr[2] && (prms[1] = v[2]); pr[3] && (prms[2] = v[3])
     (lmtric && pr[3]) && (prms[2] = v[3] * _RD_CMtoIN)
-    _rd_opnew!(rd, r, 2430, prms)
+    _rd_opnew!(rd, s, r, 2430, prms)
+    xe(s, :rdin, 3010, r.name, pr[1] ? trunc(Int, v[1]) : 1, prms[1], lmtric ? prms[2] * IN_TO_CM : prms[2])
     rd.lborax[1] = true
     return nothing
 end
 
 # rd/rdin.f option 42 — RRTYPE: pick the active disease number(s) from ARRAY.
-function rd_in_rrtype!(rd::RootDiseaseState, r)
+function rd_in_rrtype!(rd::RootDiseaseState, s::StandState, r)
     rd.lrtype = true
     minrr = 0; maxrr = 0
     @inbounds for idi in 1:min(RD_ITOTRR, length(r.values))
         if r.present[idi]
-            ipoint = Int(nint(r.values[idi]))
+            ipoint = trunc(Int, r.values[idi])
             (ipoint < minrr || minrr == 0) && (minrr = ipoint)
             ipoint > maxrr && (maxrr = ipoint)
         end
@@ -1813,11 +1937,17 @@ function rd_in_rrtype!(rd::RootDiseaseState, r)
     maxrr = clamp(maxrr, 1, RD_ITOTRR)
     maxrr < minrr && (maxrr = minrr)
     # only one disease type modeled at a time, except the P+S annosus pair (1,2)
-    if maxrr != minrr && !(minrr == 1 && maxrr == 2)
+    if maxrr != minrr && minrr != 1 && maxrr != 2                  # rdin.f:3022: 1 with 3 or 4 passes, and IRRSP runs over 1..3/4
         maxrr = minrr
+        xw(s, :rdin, 4209)
     end
     rd.minrr = Int32(minrr)
     rd.maxrr = Int32(maxrr)
+    if minrr == maxrr
+        xe(s, :rdin, 4210, r.name, _RD_DISTYP[minrr+1])
+    elseif maxrr == minrr + 1
+        xe(s, :rdin, 4215, r.name, _RD_DISTYP[minrr+1], _RD_DISTYP[maxrr+1])
+    end
     return nothing
 end
 
@@ -1829,61 +1959,105 @@ end
 # (ha, trees/ha, m) and rdin.f converts them to the imperial internals (the same flag rdpr.f uses for the metric report).
 _rd_lmtric(s::StandState) = (s.variant isa BritishColumbia) || (s.variant isa Ontario)
 
-function rd_in_rrinit!(rd::RootDiseaseState, r; lmtric::Bool = false)
-    idi = Int(rd.minrr)
-    (length(r.present) >= 7 && r.present[7]) && (idi = clamp(Int(nint(r.values[7])), 1, RD_ITOTRR))
+function rd_in_rrinit!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader; lmtric::Bool = false)
+    v = r.values; pr = r.present
+    idi = pr[7] ? clamp(trunc(Int, v[7]), 1, RD_ITOTRR) : Int(rd.minrr)
     rd.rrman = true
-
-    rndcenters = !(r.present[1] && r.values[1] >= 1.0f0)   # ARRAY(1) < 1 ⇒ random
-    if rndcenters
-        (r.present[2]) && (rd.ncents[idi] = Int32(min(100, Int(nint(r.values[2])))))
-        if r.present[6]
-            rd.parea[idi] = lmtric ? Float32(r.values[6]) * _RD_HAtoACR : Float32(r.values[6])   # rdin.f:651-655
+    ln(n, list...) = xe(s, :rdin, n, list...)
+    pr[2] && (rd.ncents[idi] = Int32(trunc(Int, v[2])))
+    assigned = v[1] >= 1f0
+    if v[2] > 100f0
+        xw(s, :rdin, assigned ? 503 : 521); rd.ncents[idi] = Int32(100)
+    end
+    nc = Int(rd.ncents[idi])
+    if assigned                                             # rdin.f:591-634: a (3F7.1) record per center: X, Y, radius
+        for ic in 1:nc
+            line = rpad(eof(kr.io) ? "" : readline(kr.io), 21)
+            for k in 1:3; rd.pcents[idi, ic, k] = _rd_fread(line[7k-6:7k], 1) * (lmtric ? _RD_MtoFT : 1f0); end
+            for k in 1:2
+                rd.pcents[idi, ic, k] <= rd.dimen && continue
+                xw(s, :rdin, k == 1 ? 507 : 508, ic, rd.dimen); rd.pcents[idi, ic, k] = rd.dimen
+            end
+        end
+        rd.parea[idi] = -1f0; rd.lparea[idi] = true; rd.ipcflg[idi] = Int32(1)
+    else
+        if pr[6]
+            rd.parea[idi] = lmtric ? v[6] * _RD_HAtoACR : v[6]   # rdin.f:651-655
             rd.lparea[idi] = true
         end
         rd.ipcflg[idi] = Int32(0)
-        (rd.ncents[idi] == 1 && rd.parea[idi] == rd.sarea) && (rd.lonect[idi] = Int32(1))
-    else
-        # explicit-center branch (IPCFLG=1) reads center geometry records — Chunk 1.
-        (r.present[2]) && (rd.ncents[idi] = Int32(min(100, Int(nint(r.values[2])))))
-        rd.parea[idi] = -1.0f0; rd.lparea[idi] = true; rd.ipcflg[idi] = Int32(1)
+        (nc == 1 && rd.parea[idi] == rd.sarea) && (rd.lonect[idi] = Int32(1))
     end
-    # field 3/4 = infected/uninfected TPA in diseased area; field 5 = initial root-infection proportion
     # rdin.f:670-679: PRKILL/PRUN only when BOTH fields are given (LINIT); metric trees/ha ÷ HAtoACR.
-    if r.present[3] && r.present[4]
-        f = lmtric ? _RD_HAtoACR : 1.0f0
-        r.values[3] >= 0.0f0 && (rd.prkill[idi] = lmtric ? Float32(r.values[3]) / f : Float32(r.values[3]))
-        r.values[4] >= 0.0f0 && (rd.prun[idi]   = lmtric ? Float32(r.values[4]) / f : Float32(r.values[4]))
+    linit = pr[3] && pr[4]; f = lmtric ? _RD_HAtoACR : 1f0
+    if linit
+        v[3] >= 0f0 && (rd.prkill[idi] = lmtric ? v[3] / f : v[3])
+        v[4] >= 0f0 && (rd.prun[idi]   = lmtric ? v[4] / f : v[4])
     end
-    (r.present[5] && 0.0f0 <= r.values[5] <= 1.0f0) && (rd.rrincs[idi] = Float32(r.values[5]))
+    (pr[5] && 0f0 <= v[5] <= 1f0) && (rd.rrincs[idi] = v[5])
+    ln(assigned ? 551 : 541, r.name, _RD_DISTYP[idi+1])
+    if linit
+        lmtric ? ln(572, nc, rd.prkill[idi] / ACRE_TO_HA, rd.prun[idi] / ACRE_TO_HA) : ln(542, nc, rd.prkill[idi], rd.prun[idi])
+    else
+        ln(543, nc); ln(lmtric ? 575 : 576)
+        (pr[3] || pr[4]) && (assigned ? ln(544) : xw(s, :rdin, 544))
+    end
+    if assigned
+        ln(552, rd.rrincs[idi]); ln(553); ln(554)
+        for ic in 1:nc; ln(555, rd.pcents[idi, ic, :] .* (lmtric ? FT_TO_M : 1f0)); end
+    else
+        if rd.parea[idi] < 0f0
+            ln(571, rd.rrincs[idi])
+        else
+            lmtric ? ln(585, rd.rrincs[idi], rd.parea[idi] * ACRE_TO_HA) : ln(545, rd.rrincs[idi], rd.parea[idi])
+        end
+        rd.lonect[idi] == 1 && ln(547)
+    end
     return nothing
 end
 
 # rd/rdin.f option 10 — SAREA: stand area (acres). DIMEN = sqrt(SAREA)*208.7.
-function rd_in_sarea!(rd::RootDiseaseState, r; lmtric::Bool = false)
+function rd_in_sarea!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
     if r.present[1] && r.values[1] > 0.0f0
         rd.sarea = lmtric ? Float32(r.values[1]) * _RD_HAtoACR : Float32(r.values[1])   # rdin.f:1344-1345 (ha → acres)
         rd.dimen = sqrt(rd.sarea) * 208.7f0
+        lmtric ? xe(s, :rdin, 1012, r.name, rd.sarea * ACRE_TO_HA) : xe(s, :rdin, 1002, r.name, rd.sarea)
+    else
+        lmtric ? xw(s, :rdin, 1011, rd.sarea * ACRE_TO_HA) : xw(s, :rdin, 1001, rd.sarea)
     end
     return nothing
 end
 
 # rd/rdin.f option 9 — END: defaults not-set patch areas and finalizes LONECT.
 # (The default bark beetles are enabled via lbbon.)
-function rd_in_end!(rd::RootDiseaseState)
-    (rd.rrtinv || rd.rrman) || return nothing           # rdin.f:1133-1141 neither init method ⇒ GOTO 9000 (RD not activated)
+function rd_in_end!(rd::RootDiseaseState, s::StandState, r)
+    xe(s, :rdin, 901, r.name)
+    if !(rd.rrtinv || rd.rrman)                         # rdin.f:1133-1141 neither init method ⇒ GOTO 9000 (RD not activated)
+        xw(s, :rdin, 905); errgro!(s, 4); return nothing
+    end
+    rd.lrtype || xw(s, :rdin, 907)
     # rdin.f:1157-1247: no bark beetle scheduled (IDOBB ≤ 0) and no BBCLEAR ⇒ OPNEW types 1, 3 and 4 in cycle 1 with the
     # RROB* defaults (type 4's PRMS(6:8) = 0.3, 0.15, 0.01), every one repeating (ONLY1X 0).
     if rd.idobb <= 0 && rd.lbbon
-        _rd_bb_opnew!(rd, 1, 2415, Float32[RD_RROBTS[1], RD_RROBSC[1], RD_RROBOL[1], RD_RROBMR[1], 0])
-        _rd_bb_opnew!(rd, 1, 2417, Float32[RD_RROBTS[3], RD_RROBSC[3], RD_RROBOL[3], RD_RROBMR[3], RD_RROBRD[3], 0])
-        _rd_bb_opnew!(rd, 1, 2432, Float32[RD_RROBTS[4], RD_RROBSC[4], RD_RROBOL[4], RD_RROBMR[4], RD_RROBRD[4],
-                                           0.3, 0.15, 0.01, 0])
+        lm = _rd_lmtric(s)
+        xw(s, :rdin, 911)
+        m(p) = lm ? Float32[p[1]; p[2] * IN_TO_CM; p[3] / ACRE_TO_HA; p[4:end]] : p
+        p = Float32[RD_RROBTS[1], RD_RROBSC[1], RD_RROBOL[1], RD_RROBMR[1], 0]
+        rd.idobb += Int32(1); _rd_opnew!(rd, s, 1, 2415, p); xe(s, :rdin, lm ? 952 : 912, m(p)[1:4])
+        p = Float32[RD_RROBTS[3], RD_RROBSC[3], RD_RROBOL[3], RD_RROBMR[3], RD_RROBRD[3], 0]
+        rd.idobb += Int32(1); _rd_opnew!(rd, s, 1, 2417, p); xe(s, :rdin, lm ? 954 : 914, m(p)[1:5])
+        p = Float32[RD_RROBTS[4], RD_RROBSC[4], RD_RROBOL[4], RD_RROBMR[4], RD_RROBRD[4], 0.3, 0.15, 0.01, 0]
+        rd.idobb += Int32(1); _rd_opnew!(rd, s, 1, 2432, p); xe(s, :rdin, lm ? 956 : 916, m(p)[1:8])
     end
+    rd.bb2go && !rd.wingo && xw(s, :rdin, 920)
+    rd.idobb > 3 * nspecies(s.variant) && xw(s, :rdin, 919)
+    rd.reingo && !rd.bb1go && xw(s, :rdin, 921)
     @inbounds for idi in Int(rd.minrr):Int(rd.maxrr)
         rd.lparea[idi] || (rd.parea[idi] = 0.25f0 * rd.sarea)
-        (rd.lonect[idi] == 0 && rd.ncents[idi] == 1 && rd.parea[idi] == rd.sarea) &&
-            (rd.lonect[idi] = Int32(1))
+        if rd.lonect[idi] == 0 && rd.ncents[idi] == 1 && rd.parea[idi] == rd.sarea
+            rd.lonect[idi] = Int32(1)
+            rpt_echo(s) && rpt(s, "(' ')"); xe(s, :rdin, 547)
+        end
     end
     return nothing
 end
@@ -1894,13 +2068,14 @@ end
 # Species fields go through SPDECD (one species / 0 = all, read from a supplemental list-directed record / else ignored).
 # ----------------------------------------------------------------------------------------------------------------------
 
+# (The records RDIN reads itself do not count in IRECNT, except COMMENT's.)
 # A list-directed READ (IREAD,*) of `n` values (rdin.f TTDMULT/INFMULT/INFKILL/INFCOLO/RRHOSTS supplemental records):
 # values separated by blanks or commas, continued onto further records until `n` are read; `r*v` repeats v r times, an
 # empty value (`,,` or `r*`) leaves that element unchanged (`nothing`), `/` ends the read.
 function _rd_listread!(kr::KeywordReader, n::Int)
     out = Union{Nothing,Float64}[]
     while length(out) < n && !eof(kr.io)
-        line = read_raw_line!(kr)
+        line = readline(kr.io)
         stop = false
         i = 1; L = length(line); lastsep_comma = true          # a leading comma is a null value
         chars = collect(line)
@@ -1943,9 +2118,9 @@ end
 
 # IRMIN..IRMAX for a keyword whose disease-type field is `v`/`present` (rdin.f TTDMULT :823-848, INFMULT, INFKILL, INFCOLO,
 # INOCLIFE): IPOINT = INT(field) when given; INT(field) > ITOTRR ⇒ message + IPOINT 0; IPOINT > 0 ⇒ that type only.
-function _rd_irange(rd::RootDiseaseState, present::Bool, v::Float32)
+function _rd_irange(rd::RootDiseaseState, present::Bool, v::Float32, msg = () -> nothing)
     ipoint = present ? trunc(Int, v) : 0
-    trunc(Int, v) > RD_ITOTRR && (ipoint = 0)
+    trunc(Int, v) > RD_ITOTRR && (ipoint = 0; msg())
     ipoint > 0 ? (ipoint, ipoint) : (Int(rd.minrr), Int(rd.maxrr))
 end
 
@@ -1953,12 +2128,20 @@ end
 # table (used from IRGEN(8) on, rdtreg.f:99) is changed, else HABFAC(·,·,1). Field 3 one species ⇒ field 4; 0 ⇒ MAXSP
 # values from the next record(s) for IRMIN, copied to IRMIN+1..IRMAX; other ⇒ keyword ignored.
 function rd_in_ttdmult!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
-    r.present[1] || return nothing
+    function echo(irmin, irmax)
+        xe(s, :rdin, 620, r.name); xe(s, :rdin, 621); xe(s, :rdin, 622); xe(s, :rdin, 623); xe(s, :rdin, 624)
+        _rd_echo_table(s, rd, 680, 681, 631, irmin, irmax, (b, i) -> rd.habfac[b, i, 1])
+        rd.irgen8 == 3000 && return
+        xe(s, :rdin, 641, rd.irgen8); xe(s, :rdin, 623); xe(s, :rdin, 624)
+        _rd_echo_table(s, rd, 680, 681, 631, irmin, irmax, (b, i) -> rd.habfac[b, i, 2])
+        return
+    end
+    r.present[1] || (echo(Int(rd.minrr), Int(rd.maxrr)); return nothing)
     r.values[1] > 0f0 && (rd.irgen8 = Int32(trunc(Int, r.values[1])))
     ihb = rd.irgen8 != 3000 ? 2 : 1
-    irmin, irmax = _rd_irange(rd, r.present[2], r.values[2])
+    irmin, irmax = _rd_irange(rd, r.present[2], r.values[2], () -> (xw(s, :rdin, 602); xw(s, :rdin, 603)))
     isp = spdecd(s, length(r.fields) >= 3 ? r.fields[3] : ""; kw = "TTDMULT")
-    isp === nothing && return nothing
+    (isp === nothing || isp < 0) && (xw(s, :rdin, 610, r.name); return nothing)
     irt = rd.irtspc; nsp = nspecies(s.variant)
     if 1 <= isp <= nsp
         for idi in irmin:irmax; rd.habfac[irt[isp], idi, ihb] = r.values[4]; end
@@ -1969,6 +2152,7 @@ function rd_in_ttdmult!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReade
             rd.habfac[irt[ksp], idi, ihb] = rd.habfac[irt[ksp], irmin, ihb]
         end
     end
+    echo(irmin, irmax)
     return nothing
 end
 
@@ -1976,11 +2160,19 @@ end
 # PNINF; dated, SSSFAC = value / PNINF and RDTREG multiplies PNINF by SSSFAC in IRGEN(9) (rdtreg.f:100-106). The all-
 # species read then divides SSSFAC by PNINF for every type IRMIN..IRMAX (also when undated: SSSFAC 1 ⇒ 1/PNINF).
 function rd_in_infmult!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
-    r.present[1] || return nothing
+    function echo(irmin, irmax)
+        xe(s, :rdin, 721, r.name); xe(s, :rdin, 722); xe(s, :rdin, 723)
+        _rd_echo_table(s, rd, 780, 781, 725, irmin, irmax, (b, i) -> rd.pninf[b, i])
+        rd.irgen9 == 3000 && return
+        xe(s, :rdin, 726, rd.irgen9); xe(s, :rdin, 722); xe(s, :rdin, 723)
+        _rd_echo_table(s, rd, 780, 781, 725, irmin, irmax, (b, i) -> rd.pninf[b, i] * rd.sssfac[b, i])
+        return
+    end
+    r.present[1] || (echo(Int(rd.minrr), Int(rd.maxrr)); return nothing)
     r.values[1] > 0f0 && (rd.irgen9 = Int32(trunc(Int, r.values[1])))
-    irmin, irmax = _rd_irange(rd, r.present[2], r.values[2])
+    irmin, irmax = _rd_irange(rd, r.present[2], r.values[2], () -> (xw(s, :rdin, 702); xw(s, :rdin, 703)))
     isp = spdecd(s, length(r.fields) >= 3 ? r.fields[3] : ""; kw = "INFMULT")
-    isp === nothing && return nothing
+    (isp === nothing || isp < 0) && (xw(s, :rdin, 610, r.name); return nothing)
     irt = rd.irtspc; nsp = nspecies(s.variant); undated = rd.irgen9 == 3000
     if 1 <= isp <= nsp
         b = irt[isp]
@@ -2001,16 +2193,21 @@ function rd_in_infmult!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReade
             rd.pninf[b, idi] > 0f0 && (rd.sssfac[b, idi] = rd.sssfac[b, idi] / rd.pninf[b, idi])
         end
     end
+    echo(irmin, irmax)
     return nothing
 end
 
 # rdin.f option 13 INFKILL :1403-1495: field 2 blank ⇒ report only; field 1 the disease type; field 2 species (SPDECD):
 # one species ⇒ PKILLS = field 3 when given; 0 ⇒ MAXSP values (supplemental) for IRMIN, copied to the other types.
 function rd_in_infkill!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
-    r.present[2] || return nothing
-    irmin, irmax = _rd_irange(rd, r.present[1], r.values[1])
+    function echo(irmin, irmax)
+        xe(s, :rdin, 1331, r.name); xe(s, :rdin, 1332); xe(s, :rdin, 1333)
+        _rd_echo_table(s, rd, 1365, 1366, 1335, irmin, irmax, (b, i) -> rd.pkills[b, i])
+    end
+    r.present[2] || (echo(Int(rd.minrr), Int(rd.maxrr)); return nothing)
+    irmin, irmax = _rd_irange(rd, r.present[1], r.values[1], () -> (xw(s, :rdin, 1302, RD_ITOTRR, r.values[1]); xw(s, :rdin, 1303)))
     isp = spdecd(s, r.fields[2]; kw = "INFKILL")
-    isp === nothing && return nothing
+    (isp === nothing || isp < 0) && (xw(s, :rdin, 610, r.name); return nothing)
     irt = rd.irtspc; nsp = nspecies(s.variant)
     if 1 <= isp <= nsp
         r.present[3] && for idi in irmin:irmax; rd.pkills[irt[isp], idi] = r.values[3]; end
@@ -2019,14 +2216,19 @@ function rd_in_infkill!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReade
         for ksp in 1:nsp; vals[ksp] === nothing || (rd.pkills[irt[ksp], irmin] = Float32(vals[ksp])); end
         for idi in irmin+1:irmax, ksp in 1:nsp; rd.pkills[irt[ksp], idi] = rd.pkills[irt[ksp], irmin]; end
     end
+    echo(irmin, irmax)
     return nothing
 end
 
 # rdin.f option 29 INFCOLO :2213-2299: field 1 blank ⇒ report only; field 3 the disease type; field 1 species: one species
 # ⇒ PCOLO = field 2 when given; ANY other SPDECD result (0, a group, invalid) ⇒ MAXSP values (supplemental) for IRMIN.
 function rd_in_infcolo!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
-    r.present[1] || return nothing
-    irmin, irmax = _rd_irange(rd, r.present[3], r.values[3])
+    function echo(irmin, irmax)
+        xe(s, :rdin, 2931, r.name); xe(s, :rdin, 2932); xe(s, :rdin, 2933)
+        _rd_echo_table(s, rd, 2971, 2972, 2935, irmin, irmax, (b, i) -> rd.pcolo[b, i])
+    end
+    r.present[1] || (echo(Int(rd.minrr), Int(rd.maxrr)); return nothing)
+    irmin, irmax = _rd_irange(rd, r.present[3], r.values[3], () -> xw(s, :rdin, 2960, r.name, r.values[3], RD_ITOTRR))
     isp = something(spdecd(s, r.fields[1]; kw = "INFCOLO"), -999)
     irt = rd.irtspc; nsp = nspecies(s.variant)
     if 1 <= isp <= nsp
@@ -2036,6 +2238,7 @@ function rd_in_infcolo!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReade
         for ksp in 1:nsp; vals[ksp] === nothing || (rd.pcolo[irt[ksp], irmin] = Float32(vals[ksp])); end
         for idi in irmin+1:irmax, ksp in 1:nsp; rd.pcolo[irt[ksp], idi] = rd.pcolo[irt[ksp], irmin]; end
     end
+    echo(irmin, irmax)
     return nothing
 end
 
@@ -2043,19 +2246,39 @@ end
 # outside 0..ITOTRR ⇒ message, unchanged; else IDITYP = type only while MAXRR < 3. Species 0 ⇒ MAXSP integers from the
 # next record(s), each valid one (0..ITOTRR) stored whatever MAXRR is. Other species codes ⇒ keyword ignored.
 function rd_in_rrhosts!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
-    r.present[1] || return nothing
-    isp = spdecd(s, r.fields[1]; kw = "RRHOSTS")
-    isp === nothing && return nothing
     irt = rd.irtspc; nsp = nspecies(s.variant)
-    if 1 <= isp <= nsp
-        idi = r.present[2] ? trunc(Int, r.values[2]) : 1
-        (0 <= idi <= RD_ITOTRR && rd.maxrr < 3) && (rd.idityp[irt[isp]] = Int32(idi))
-    elseif isp == 0
-        vals = _rd_listread!(kr, nsp)
+    if r.present[1]
+        isp = something(spdecd(s, r.fields[1]; kw = "RRHOSTS"), -999)
+        if 1 <= isp <= nsp
+            idi = r.present[2] ? trunc(Int, r.values[2]) : 1; b = Int(irt[isp])
+            if 0 <= idi <= RD_ITOTRR
+                rd.maxrr < 3 && (rd.idityp[b] = Int32(idi))
+            else
+                xw(s, :rdin, 3965, _RD_RRJSP[b], idi)
+                d = rd.maxrr < 3 ? Int(rd.idityp[b]) : Int(rd.maxrr)
+                xw(s, :rdin, 3966, d, _RD_DISTYP[d+1])
+            end
+        elseif isp == 0
+            vals = _rd_listread!(kr, nsp)
+            for ksp in 1:nsp
+                val = vals[ksp]; val === nothing && continue
+                idi = trunc(Int, val); b = Int(irt[ksp])
+                if 0 <= idi <= RD_ITOTRR
+                    rd.idityp[b] = Int32(idi)
+                else
+                    xw(s, :rdin, 3965, _RD_RRJSP[b], idi)
+                    xw(s, :rdin, 3966, rd.idityp[b], _RD_DISTYP[rd.idityp[b]+1])
+                end
+            end
+        else                                                            # KARD(1) and ARRAY(1) as SPDECD left them
+            xw(s, :rdin, 3961, r.name, isp == -999 ? _kard3(r.fields[1]) : spkard(s, r.fields[1], isp),
+               isp == -999 ? _ifix(_raw_field(r, 1)) : isp)
+        end
+    end
+    if rpt_on(s)
+        xe(s, :rdin, 3971, r.name); xe(s, :rdin, 3972); xe(s, :rdin, 3973)
         for ksp in 1:nsp
-            v = vals[ksp]; v === nothing && continue
-            idi = trunc(Int, v)
-            0 <= idi <= RD_ITOTRR && (rd.idityp[irt[ksp]] = Int32(idi))
+            b = Int(irt[ksp]); xe(s, :rdin, 3975, _RD_RRJSP[b], _RD_DISTYP[(rd.maxrr < 3 ? Int(rd.idityp[b]) : Int(rd.maxrr))+1])
         end
     end
     return nothing
@@ -2064,8 +2287,8 @@ end
 # rdin.f option 40 INOCLIFE :2877-2958: field 7 the disease type; fields 1-6 = DECFN(·,1,1), DECFN(·,2,1), RSITFN(·,1),
 # RSITFN(·,2), YRSITF(·,1,1), YRSITF(·,2,1) when given, fields 1, 2, 5, 6 also to the DBH > 12 class (·,·,2). Metric
 # builds convert: ×MTOFT, ×MTOFT/CMTOIN, ÷CMTOIN.
-function rd_in_inoclife!(rd::RootDiseaseState, r; lmtric::Bool = false)
-    irmin, irmax = _rd_irange(rd, r.present[7], r.values[7])
+function rd_in_inoclife!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
+    irmin, irmax = _rd_irange(rd, r.present[7], r.values[7], () -> (xw(s, :rdin, 4010); xw(s, :rdin, 4020)))
     v = r.values; pr = r.present
     a2 = lmtric ? v[2] * _RD_MtoFT : v[2]
     a3 = lmtric ? v[3] * _RD_MtoFT / _RD_CMtoIN : v[3]
@@ -2080,12 +2303,17 @@ function rd_in_inoclife!(rd::RootDiseaseState, r; lmtric::Bool = false)
         pr[5] && (rd.yrsitf[idi, 1, 1] = a5; rd.yrsitf[idi, 1, 2] = a5)
         pr[6] && (rd.yrsitf[idi, 2, 1] = a6; rd.yrsitf[idi, 2, 2] = a6)
     end
+    for idi in irmin:irmax
+        e = Float32[rd.decfn[idi, 1, 2], rd.decfn[idi, 2, 2], rd.rsitfn[idi, 1], rd.rsitfn[idi, 2], rd.yrsitf[idi, 1, 2], rd.yrsitf[idi, 2, 2]]
+        lmtric && (e = Float32[e[1], e[2] * FT_TO_M, e[3] * FT_TO_M / IN_TO_CM, e[4] * FT_TO_M, e[5] / CM_TO_IN, e[6] * FT_TO_M])
+        xe(s, :rdin, 4050, r.name, _RD_DISTYP[idi+1], e)
+    end
     return nothing
 end
 
 # rdin.f option 26 PLREAD :2139-2181: field 1 the disease type (blank ⇒ MINRR); LONECT = 2; diseased sub-plot ids are read
 # list-directed, one READ per id (the rest of each record is skipped), until −999. RDSETP counts the non-zero ids (NDPLTS).
-function rd_in_plread!(rd::RootDiseaseState, r, kr::KeywordReader)
+function rd_in_plread!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
     idi = r.present[1] ? trunc(Int, r.values[1]) : Int(rd.minrr)
     rd.lonect[idi] = Int32(2)
     k = 0
@@ -2096,18 +2324,27 @@ function rd_in_plread!(rd::RootDiseaseState, r, kr::KeywordReader)
         k += 1
         k <= 50 && (rd.irdplt[idi, k] = Int32(id))
     end
+    p = rd.irdplt[idi, 1:min(k, 50)]
+    xe(s, :rdin, 2611, r.name, _RD_DISTYP[idi+1], p[1:min(k, 25)])
+    k > 25 && (xe(s, :rdin, 2612); xe(s, :rdin, 2613, p[26:end]))
     return nothing
 end
 
 # DNSCALC, rdin.f option 33 :2510-2567: REINGO; fields 1-3 (when given) set REINEK(1:3), each then 0 or 1 (method SDI /
 # outside-patch space / living + dead); field 4 the SDI slope when given and in [−2.5, −0.5] (metric ÷HAtoACR÷CMTOIN).
-function rd_in_dnscalc!(rd::RootDiseaseState, r; lmtric::Bool = false)
+function rd_in_dnscalc!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
     for i in 1:3
         r.present[i] && (rd.reinek[i] = r.values[i])
         rd.reinek[i] != 0f0 && (rd.reinek[i] = 1f0)
     end
     a4 = lmtric ? (r.values[4] / _RD_HAtoACR) / _RD_CMtoIN : r.values[4]
     (r.present[4] && a4 <= -0.5f0 && a4 >= -2.5f0) && (rd.reinek[4] = a4)
+    q = rd.reinek; rd.reingo = true
+    xe(s, :rdin, 3302, r.name)
+    xe(s, :rdin, 3303, q[1] == 0f0 ? "TREES/ACRE" : "REINEKE STAND DENSITY INDEX (SDI)")
+    xe(s, :rdin, 3303, q[2] == 0f0 ? "ENTIRE STAND" : "ONLY CLEAN (OUTSIDE DISEASE PATCHES)")
+    xe(s, :rdin, 3303, q[3] == 0f0 ? "ONLY LIVING TREES" : "ALL TREES (LIVING AND STANDING DEAD)")
+    q[1] != 0f0 && xe(s, :rdin, 3306, lmtric ? (q[4] / ACRE_TO_HA) / IN_TO_CM : q[4])
     return nothing
 end
 
@@ -2118,38 +2355,46 @@ function rd_in_bbtype2!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = f
     idt = pr[1] ? trunc(Int, v[1]) : 1
     prms = Float32[RD_RROBTS[2], RD_RROBSC[2], RD_RROBOL[2], RD_RROBMR[2], 0]
     rd.idobb += Int32(1)
-    if pr[2]
-        isp = spdecd(s, r.fields[2]; kw = "BBTYPE2")
-        (isp !== nothing && 1 <= isp <= nspecies(s.variant)) && (prms[1] = Float32(isp))
-    end
+    rd.bb2go = true
+    kd, isp = _rd_bb_species!(s, r, 2, prms)
     pr[5] && (prms[4] = v[5]); pr[6] && (prms[5] = v[6])
     pr[3] && (prms[2] = lmtric ? v[3] * _RD_CMtoIN : v[3])
     pr[4] && (prms[3] = lmtric ? v[4] / _RD_HAtoACR : v[4])
-    push!(rd.acts, (idt, 2416, prms)); push!(rd.act_done, false)
+    _rd_opnew!(rd, s, idt, 2416, prms)
+    xe(s, :rdin, lmtric ? 1611 : 1601, r.name, idt, kd, isp, lmtric ? prms[2] * IN_TO_CM : prms[2],
+       lmtric ? prms[3] / ACRE_TO_HA : prms[3], prms[4])
+    xe(s, :rdin, prms[5] == 1f0 ? 1560 : 1570)
     return nothing
 end
 
 # rdin.f option 14 WINDTHR :1505-1528 (activity 2414): PRMS = (proportion of eligible stems windthrown [ROWIND = 0],
 # minimum windthrown stems/acre for the event [ROWMIN = 0]); field 1 the date (blank ⇒ cycle 1).
-function rd_in_windthr!(rd::RootDiseaseState, r)
+function rd_in_windthr!(rd::RootDiseaseState, s::StandState, r)
     v = r.values; pr = r.present
     idt = pr[1] ? trunc(Int, v[1]) : 1
     prms = Float32[0, 0]
     pr[2] && (prms[1] = v[2]); pr[3] && (prms[2] = v[3])
-    push!(rd.acts, (idt, 2414, prms)); push!(rd.act_done, false)
+    rd.wingo = true
+    _rd_opnew!(rd, s, idt, 2414, prms)
+    xe(s, :rdin, 1401, r.name, idt, prms)
     return nothing
 end
 
 # rdin.f option 3 PSTUMP :481-536 (activity 2403): PRMS = (stump-pushing efficiency [PPUSH = 1], minimum stump DBH
 # [PRREM = 0]); field 2 replaces the efficiency only when in (0, 1], field 3 the DBH only when in (0, 999] (metric ×CMTOIN).
 # The activity is scheduled even when field 2 is out of bounds (message only).
-function rd_in_pstump!(rd::RootDiseaseState, r; lmtric::Bool = false)
+function rd_in_pstump!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
     v = r.values; pr = r.present
     idt = pr[1] ? trunc(Int, v[1]) : 1
     prms = Float32[1, 0]
     (v[2] <= 1f0 && v[2] > 0f0) && (prms[1] = v[2])
     (v[3] > 0f0 && v[3] <= 999f0) && (prms[2] = lmtric ? v[3] * _RD_CMtoIN : v[3])
-    push!(rd.acts, (idt, 2403, prms)); push!(rd.act_done, false)
+    _rd_opnew!(rd, s, idt, 2403, prms)
+    if v[2] <= 1f0 && v[2] > 0f0
+        xe(s, :rdin, lmtric ? 304 : 303, r.name, idt, prms[1], lmtric ? prms[2] * IN_TO_CM : prms[2])
+    else
+        xw(s, :rdin, 302, r.name, v[2], 1f0)
+    end
     return nothing
 end
 
@@ -2160,14 +2405,16 @@ end
 # (type IRRSP) to class (IRRSP, ISPS, ISL, max(1,ISTEP)); JRAGED(…, ISL, 1) = −JAGE when JAGE ≠ IYEAR (0 before the run).
 # The driver (stump arrays) is built at RDSETP, so the stump is kept as a pending RDSTP and replayed there in order.
 function rd_in_stread!(rd::RootDiseaseState, s::StandState, r)
-    all(i -> r.present[i], 1:4) || return nothing
-    isp = spdecd(s, r.fields[1]; kw = "STREAD")
-    (isp === nothing || !(1 <= isp <= nspecies(s.variant))) && return nothing
-    isl = trunc(Int, r.values[2]); (1 <= isl <= 5) || return nothing
-    den = r.values[3]; den < 0f0 && return nothing
-    irrsp = trunc(Int, r.values[4]); (1 <= irrsp <= RD_ITOTRR) || return nothing
+    all(i -> r.present[i], 1:4) || (xw(s, :rdin, 2101); return nothing)
+    isp = something(spdecd(s, r.fields[1]; kw = "STREAD"), -999)
+    kd = isp == -999 ? _kard3(r.fields[1]) : spkard(s, r.fields[1], isp)
+    (1 <= isp <= nspecies(s.variant)) || (xw(s, :rdin, 2102, kd, isp); return nothing)
+    isl = trunc(Int, r.values[2]); (1 <= isl <= 5) || (xw(s, :rdin, 2103, isl); return nothing)
+    den = r.values[3]; den < 0f0 && (xw(s, :rdin, 2104, den); return nothing)
+    irrsp = trunc(Int, r.values[4]); (1 <= irrsp <= RD_ITOTRR) || (xw(s, :rdin, 2105, irrsp); return nothing)
     jage = r.present[5] ? trunc(Int, r.values[5]) : 0
-    jage < 0 && return nothing
+    jage < 0 && (xw(s, :rdin, 2106, jage); return nothing)
+    xe(s, :rdin, 2131, r.name, kd, isp, isl, den, _RD_DISTYP[irrsp+1], jage)
     rd.irrsp = Int32(irrsp)
     base = Int(rd.irtspc[isp])
     diam = rd.stcut[isl] + 6.0f0
@@ -2197,7 +2444,7 @@ end
 function rd_push!(rd::RootDiseaseState, s::StandState, d)
     due = _rd_opfind(rd, s, 2403)
     isempty(due) && return
-    k = due[end]; rd.act_done[k] = true
+    k = due[end]; _rd_done!(rd, s, k)
     pr = rd.acts[k][3]; prop = pr[1]; diam = pr[2]
     @inbounds for idi in Int(rd.minrr):Int(rd.maxrr), i in 1:2, j in 1:5, k2 in 1:Int(rd.istep)
         d.dbhda[idi, i, j, k2] >= diam && (d.probda[idi, i, j, k2] = d.probda[idi, i, j, k2] * (1 - prop))
@@ -2267,11 +2514,12 @@ function rd_owin!(rd::RootDiseaseState, s::StandState, d, ind1::Vector{Int})
         y1 = Int(cycle_year_at(s.control, icyc - 1)); y2 = Int(cycle_year_at(s.control, icyc))
         for k in eachindex(rd.acts)
             idt, ia, pr = rd.acts[k]
-            (ia == 2414 && !rd.act_done[k] && _ec_date(s, idt) == y1) && (rd.acts[k] = (y2, ia, pr))
+            (ia == 2414 && !rd.act_done[k] && expn_date(s.control, idt) == y1) && (rd.acts[k] = (run_dated(y2), ia, pr))
         end
+        op_redt!(s, 2414, y1, y2)
         return (windsp = windsp, isteml = isteml, istemi = istemi, windwl = windwl, windwi = windwi)
     end
-    rd.act_done[kact] = true
+    _rd_done!(rd, s, kact)
     @inbounds for ispi in 1:nsp
         windsp[ispi, 3] = windn * (windsp[ispi, 3] / tbprob)
         (rocrl[ispi] == 0 && rocri[ispi] == 0) && continue
@@ -2309,28 +2557,33 @@ function rd_owin!(rd::RootDiseaseState, s::StandState, d, ind1::Vector{Int})
     return (windsp = windsp, isteml = isteml, istemi = istemi, windwl = windwl, windwi = windwi)
 end
 
-# A Fortran F<w>.<d> field read (no decimal point ⇒ implied <d> decimals; blank ⇒ 0).
-function _rd_fread(f::AbstractString, d::Int)
-    s = strip(f); isempty(s) && return 0.0f0
-    occursin('.', s) && return something(tryparse(Float32, s), 0.0f0)
-    v = tryparse(Int, s); v === nothing && return 0.0f0
+# A Fortran F<w>.<d> field read (no decimal point ⇒ implied <d> decimals; blank ⇒ 0; not a number ⇒ `bad`).
+function _rd_fread(f::AbstractString, d::Int; bad = 0.0f0)
+    s = replace(f, ' ' => ""); isempty(s) && return 0.0f0         # BLANK='NULL'
+    occursin('.', s) && return something(tryparse(Float32, s), Some(bad))
+    v = tryparse(Int, s); v === nothing && return bad
     return Float32(v) / Float32(10^d)
 end
 
 # rdin.f option 36 PLOTINF :2618-2703: field 1 the disease type (blank ⇒ MINRR); LONECT = 2, LPLINF; then records
 # (I4,F5.2) = sub-plot id and its proportion infected, until id −999 or 50 stored (the record that finds K = 50 is read
 # and dropped). RDDAM marks the trees on those plots (IDPLOT); RDSETP infects them by RDIPRP per plot.
-function rd_in_plotinf!(rd::RootDiseaseState, r, kr::KeywordReader)
+function rd_in_plotinf!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
     idi = r.present[1] ? trunc(Int, r.values[1]) : Int(rd.minrr)
     rd.lonect[idi] = Int32(2); rd.lplinf = true
     k = 0
     while !eof(kr.io)
-        line = rpad(read_raw_line!(kr), 9)
+        line = rpad(readline(kr.io), 9)
         id = trunc(Int, _rd_fread(line[1:4], 0)); prp = _rd_fread(line[5:9], 2)
         (id == -999 || k == 50) && break
         k += 1
         rd.ianplt[idi, k] = Int32(id); rd.plprop[idi, k] = prp
     end
+    m = min(k, 25)
+    xe(s, :rdin, 3611, r.name, _RD_DISTYP[idi+1], rd.ianplt[idi, 1:m])
+    k > 25 && (xe(s, :rdin, 3612); xe(s, :rdin, 3613, rd.ianplt[idi, 26:k]))
+    xe(s, :rdin, 3621, rd.plprop[idi, 1:m])
+    k > 25 && (xe(s, :rdin, 3622); xe(s, :rdin, 3633, rd.plprop[idi, 26:k]))
     return nothing
 end
 
@@ -2435,29 +2688,40 @@ FPROB = 0, RDKILL ≤ 0 and Σ OAKL ≤ 0 gets PROB = 0 and is deleted (TREDEL s
 tredel_compact!, IND re-sorted). Of the PCTILE/DIST/COMP refresh (rdrdel.f:138-140) only ONTCUR(7) is read before
 gradd.f:289 redoes it — by ESNUTR's LAUTAL removal fraction — so that is what is mirrored (`last_xtes`, below).
 """
-function rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Float32}...)
+rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Float32}...) = _tr_rd_hold(() -> _rd_rdel!(rd, s, extra...), s)::Int
+function _rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Float32}...)
     rd.rrtinv || return 0
     d = rd.driver; d === nothing && return 0
     t = s.trees; n = min(t.n, (d::RDDriver).n)
-    ivac = 0
-    @inbounds for it in species_major_order(s)
+    ivac = 0; tr = _rdt(rd, "RDRDEL")
+    ind1 = species_major_order(s)
+    tr && _tr_rdrdel1(rd, s, d)
+    tr && (ind1 = copy(ind1))
+    @inbounds for (jj, it) in enumerate(ind1)
         it <= n || continue
         if d.probiu[it] == 0.0f0 && d.probit[it] == 0.0f0 && d.fprob[it] == 0.0f0
             toakl = d.oakl[1, it] + d.oakl[2, it] + d.oakl[3, it]
             if d.rdkill[it] <= 0.0f0 && toakl <= 0.0f0
                 t.tpa[it] = -1.0f0; ivac += 1                 # PROB(IT) = 0, IND1(J) = −IT (marked for TREDEL)
+                tr && (ind1[jj] = -it)
             end
         end
+    end
+    if tr
+        _rdp(rd, "(' IN RDRDEL BEFORE DELETE: IVAC = ',I4/((' ITREE = ',I4,'; IND1(ITREE) = ',I4)))", ivac, (x for i in 1:t.n for x in (i, ind1[i]))...)
+        ivac == 0 && _tr_rdrdel3(rd, s, extra...)
     end
     ivac == 0 && return 0
     h = _record_move_hook(s)
     mv = (iv, ir) -> (h === nothing || h(iv, ir); for v in extra; (ir <= length(v) && iv <= length(v)) && (v[iv] = v[ir]); end)
+    dbg_vols_del!(s, -0.5f0)
     tredel_compact!(t; thresh = -0.5f0, onmove = mv)
     # the RD arrays are fixed-size COMMON: the driver now covers t.n records, the slots past it keep what RDTDEL left there
     # (an ESTAB record booked into one this cycle gets RDESTB's resets on top — `_rd_resize_driver!`)
     rd_truncate_driver!(s, t.n)
     @inbounds for k in (t.n + 1):(t.n + ivac); t.tpa[k] < 0f0 && (t.tpa[k] = 0f0); end
     s.density.ind_resorted = true
+    mr_ifst!(s); (rpt_on(s) && t.n > 0) && mr_ontcur!(s, _ev_dbh_order(s), isempty(extra) ? t.tpa : extra[1])     # :137-140 new sample trees
     # rdrdel.f:138-140 PCTILE/DIST/COMP after the RDPSRT: ONTCUR(1:7), WK3 and OSPCT are recomputed for the post-deletion
     # stand. Of these only ONTCUR(7) has a reader before gradd.f:289 recomputes them all: ESNUTR's LAUTAL removal fraction
     # XTPA = ONTREM(7)/ONTCUR(7) (esnutr.f:272, gradd.f:229). WK3 is next written by UPDATE's PCTILE (update.f:93) before any
@@ -2471,7 +2735,9 @@ function rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Flo
         tot = pctile_total(n, ind, Float32[i <= length(pre) ? pre[i] : t.tpa[i] for i in 1:n])
         xtpa = tot > 0f0 ? est.last_ontrem / tot : 0f0
         est.last_xtes = max(xtpa, est.last_xcuf)
+        dbg_any(s) && (_mrep(s).e[:esn_xtpa] = xtpa)
     end
+    tr && _tr_rdrdel2(rd, s); tr && _tr_rdrdel3(rd, s, extra...)
     return ivac
 end
 
@@ -2482,8 +2748,6 @@ const RD_RROBSC = Float32[8, 0, 10, 4]
 const RD_RROBOL = Float32[150, 10, 10, 1]
 const RD_RROBMR = Float32[0.1, 0.88, 0.88, 0.75]
 const RD_RROBRD = Float32[0.0, 0.0, 0.3, 0.4]
-_rd_bb_opnew!(rd::RootDiseaseState, idt::Integer, iact::Int, prms::Vector{Float32}) =
-    (rd.idobb += Int32(1); push!(rd.acts, (Int(idt), iact, prms)); push!(rd.act_done, false); rd)
 
 # rdin.f options 15/17/32 BBTYPE1/3/4 (:1530-1658, :1755-1854, :2392-2508): IDOBB += 1; OPNEW(field 1, else cycle 1) of
 # activity 2415/2417/2432 with PRMS = (host, min DBH, threshold, mortality, [min infection], [IU/F/O rates], ONLY1X)
@@ -2497,11 +2761,9 @@ function rd_in_bbtype!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader
            typ == 3 ? Float32[RD_RROBTS[3], RD_RROBSC[3], RD_RROBOL[3], RD_RROBMR[3], RD_RROBRD[3], 0] :
                       Float32[RD_RROBTS[4], RD_RROBSC[4], RD_RROBOL[4], RD_RROBMR[4], RD_RROBRD[4], 0.3, 0.15, 0.01, 0]
     rd.idobb += Int32(1)
-    if pr[2]
-        isp = spdecd(s, r.fields[2]; kw = "BBTYPE$typ")
-        (isp !== nothing && 1 <= isp <= nspecies(s.variant)) && (prms[1] = Float32(isp))   # SPDECD stores ISP in ARRAY(2)
-    end
+    kd, isp = _rd_bb_species!(s, r, typ, prms)
     if typ == 1
+        rd.bb1go = true
         pr[5] && (prms[4] = v[5]); pr[6] && (prms[5] = v[6])
     end
     pr[3] && (prms[2] = lmtric ? v[3] * _RD_CMtoIN : v[3])
@@ -2510,13 +2772,23 @@ function rd_in_bbtype!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader
         pr[5] && (prms[5] = v[5]); pr[6] && (prms[6] = v[6]); pr[7] && (prms[4] = v[7])
     elseif typ == 4
         pr[5] && (prms[5] = v[5]); pr[6] && (prms[9] = v[6]); pr[7] && (prms[4] = v[7])
-        line = eof(kr.io) ? "" : read_raw_line!(kr)                          # READ (IREAD,3202) T1,T2,T3 (3A10)
+        line = eof(kr.io) ? "" : readline(kr.io)                          # READ (IREAD,3202) T1,T2,T3 (3A10)
         for (j, k) in enumerate((6, 7, 8))
             f = j * 10 <= length(line) ? line[(j-1)*10+1:j*10] : (length(line) > (j-1)*10 ? line[(j-1)*10+1:end] : "")
             isempty(strip(f)) || (prms[k] = something(_g10_read(f), 0f0))
         end
     end
-    push!(rd.acts, (idt, typ == 1 ? 2415 : typ == 3 ? 2417 : 2432, prms)); push!(rd.act_done, false)
+    _rd_opnew!(rd, s, idt, typ == 1 ? 2415 : typ == 3 ? 2417 : 2432, prms)
+    d = lmtric ? prms[2] * IN_TO_CM : prms[2]; o = lmtric ? prms[3] * ACRE_TO_HA : prms[3]      # types 3 and 4 multiply (rdin.f:1828, 2475)
+    if typ == 1
+        lmtric && (o = prms[3] / ACRE_TO_HA)
+        xe(s, :rdin, rd.reingo ? (lmtric ? 1550 : 1540) : (lmtric ? 1530 : 1520), r.name, idt, kd, isp, d, o, prms[4])
+    elseif typ == 3
+        xe(s, :rdin, lmtric ? 1711 : 1701, r.name, idt, kd, isp, d, o, prms[4], prms[5])
+    else
+        xe(s, :rdin, lmtric ? 3213 : 3203, r.name, idt, kd, isp, d, o, prms[5], prms[4], prms[6:8])
+    end
+    xe(s, :rdin, prms[typ == 1 ? 5 : typ == 3 ? 6 : 9] == 1f0 ? 1560 : 1570)
     return nothing
 end
 
@@ -2535,12 +2807,8 @@ end
 # SArea 100; the instrumented .sum stayed byte-identical to FVSkt_clean). Driving the
 # kernel with the oracle's dumped entry state reproduces every exit value bit-exact.
 #
-# SCOPE BOUNDARY (see the port report): this is the mortality KERNEL. The ENTRY state
-# it consumes is produced upstream by the full RDCNTL spread chain (RDINSD inside-patch
-# aging into slot IT=ISTEP,IP=1 + RDINF new-infection into slot IT=ISTEP,IP=2, driven
-# by RDSPRD/RDAREA center growth), and the RRKILL it produces is applied to the .sum by
-# RDEND/RDGROW downstream — those remain later sub-chunks. RDSTP/RDSSIZ stump-list
-# bookkeeping (feeds next cycle's RDSHRK, not the RRKILL signal) is likewise deferred.
+# This is the mortality kernel. The state it reads comes from RDCNTL (RDINSD inside-patch aging into slot IT=ISTEP,IP=1
+# + RDINF new infection into slot IT=ISTEP,IP=2, driven by RDSPRD/RDAREA); RDEND/RDGROW apply its RRKILL.
 # -----------------------------------------------------------------------------
 
 # rd/rdinit.f spore-model per-disease defaults (no spore centers in the turnkey path,
@@ -2751,13 +3019,14 @@ Port of the .sum-relevant body of rd/rdmn2.f (called from GRINCR each cycle BEFO
 tripling): advance the time-slot counter ISTEP, add the cycle length to IYEAR, zero
 the per-record RRKILL accumulator (RDKILL is NOT zeroed — it carries to next cycle as
 PRANKL), then re-sum PROBI into PROBIT. Inert when RD is inactive or has no trees.
-(RDSHST stump-history + PROBIN carryover-model zeroing are deferred: no stumps / no
-carryover in the manual-RRINIT turnkey.)
+(RDSHST's history ROOTH/XMTH has no reader but RDCMPR, which only merges it, and PROBIN is
+set again before every use, rdcntl.f:313: both left out.)
 """
 function rd_mn2_advance!(rd::RootDiseaseState, rrkill::Vector{Float32},
                          probit::Vector{Float32}, probi::Array{Float32,3}, fint::Real)
     rd.iroot == 0 && return rd
     rd.istep += Int32(1)
+    _rdt(rd, "RDMN2") && _rdp(rd, "(' RDMN2 :  ICYC ISTEP=',2I5)", dbg_icyc(rd.tr), rd.istep)
     # rdmn2.f:61-66: no disease area left (TPAREA = 0) ⇒ return after ISTEP/IYEAR — RRKILL kept, no RDSUM/RDSHST
     tparea = 0f0
     @inbounds for idi in Int(rd.minrr):Int(rd.maxrr); tparea += rd.parea[idi]; end
@@ -2796,6 +3065,7 @@ function rd_end_kernel!(rd::RootDiseaseState,
     istep = Int(rd.istep); sarea = rd.sarea
     n = length(prob)
     fill!(dprob, 0.0f0)                              # rdend.f DO 27
+    tr = _rdt(rd, "RDEND")
     tparea = 0.0f0
     @inbounds for idi in minrr:maxrr; tparea += rd.parea[idi]; end
     (n == 0 || tparea == 0.0f0) && return wk2
@@ -2813,6 +3083,7 @@ function rd_end_kernel!(rd::RootDiseaseState,
         tdieou = pmort * diff
         wmess  = (tdieou + tdien + tdiun) / sarea
         wk2[i] = rd_end_newwk2(wk2[i], prob[i], rrkill[i], probit[i], tdiun, tdieou, sarea)
+        tr && _rdp(rd, "(' IN RDEND :  I WK2 PROB=',I4,2E15.8)", i, wk2[i], prob[i])
         # RROOTT/WK22 weighted root-radius average (next-cycle inoculum bookkeeping).
         rroott[i] = (rroott[i] * wk22[i] + rootl[i] * wk2[i]) /
                     (wk22[i] + wk2[i] + 0.00001f0)
@@ -2969,7 +3240,8 @@ function rd_sprd!(rd::RootDiseaseState, idi::Int;
                   rrsare::Float32, rrsdim::Float32, xminkl::Float32,
                   dbh::AbstractVector{Float32}, rootl::AbstractVector{Float32},
                   ffprob::AbstractVector{Float32}, ksp::AbstractVector{<:Integer},
-                  habsp::AbstractVector{Float32}, rrpswt::AbstractVector{Float32})
+                  habsp::AbstractVector{Float32}, rrpswt::AbstractVector{Float32}, trrec = nothing)
+    tr = trrec !== nothing && _rdt(rd, "RDSPRD")
     irt = rd.irtspc; xxinf = rd.xxinf; yyinf = rd.yyinf; nninf = Int(rd.nninf)
     rpint = Float32(pint); fintf = Float32(fint); nrf = Float32(nrstep)
     nrec = length(ffprob)
@@ -2991,12 +3263,14 @@ function rd_sprd!(rd::RootDiseaseState, idi::Int;
         # --- select trees for the simulated area (rdsprd.f DO 100/90/80) ---
         ntrees = 0
         for k in 1:nrec
+            tr && _rdp(rd, "(' PROBI PROBIU PROBIT FFPROB',4F10.2)", trrec(k)..., ffprob[k])
             ffprob[k] == 0.0f0 && continue
             rrsmen = ffprob[k] * rrsare
             numtre = ifix(rrsmen)
             ptre   = rrsmen - Float32(numtre)
             r      = rd_rann!(rd)
             r <= ptre && (numtre += 1)
+            tr && _rdp(rd, "(' FFPROB=',F10.2,'NUMTRE=',I4)", ffprob[k], numtre)
             numtre == 0 && continue
             for _kk in 1:numtre
                 ntrees += 1
@@ -3007,7 +3281,8 @@ function rd_sprd!(rd::RootDiseaseState, idi::Int;
                 rrsdbh[ntrees] = dbh[k]
                 rrsrad[ntrees] = rootl[k]
                 irssp[ntrees]  = k                 # store record index (ksp via ksp[k])
-                y0 = rd_slp(dbh[k], xxinf, yyinf, nninf)
+                y0 = _rd_slpt(rd, dbh[k], xxinf, yyinf, nninf)
+                tr && _rdp(rd, "(' RRSDBH,YTK=',2F10.2)", dbh[k], y0)
                 ytk[ntrees] = (y0 - xminkl) * habsp[k] * rrpswt[k] + xminkl
             end
         end
@@ -3165,11 +3440,13 @@ floated to the top and, via the `IPNT` pointer built from `shcent2`/`rrates`/
 """
 function rd_rate!(mcrate::AbstractVector{Float32}, ncents::Int, nscen::Int,
                   rrates::AbstractVector{Float32}, shcent2::AbstractVector{Float32},
-                  icensp::AbstractVector{<:Integer})
+                  icensp::AbstractVector{<:Integer}; rd = nothing, idi::Int = 0)
     nsim  = length(mcrate)
     rout  = Float32.(collect(rrates[1:ncents]))
     gcents = ncents - nscen
-    gcents <= 0 && return rout, 0.0f0
+    tr = rd !== nothing && _rdt(rd, "RDRATE")
+    tr && (_rdl(rd, "BEGIN RDRATE:  IRRSP=", idi, " NCENTS=", ncents); _rdl(rd, "IN RDRATE: GCENTS=", gcents, " NSIM=", nsim))
+    gcents <= 0 && (tr && _rdl(rd, "EXIT RDRATE: RRRATE=", 0f0); return rout, 0.0f0)
 
     rra  = zeros(Float32, 100)
     ipnt = collect(1:100)
@@ -3201,7 +3478,7 @@ function rd_rate!(mcrate::AbstractVector{Float32}, ncents::Int, nscen::Int,
             # FVStt_up/FVSie_up SIGFPE at rdrate.f:124. Stop at the last center; the read is skipped past GCENTS. LZERO is
             # unaffected: the first pass already reads the unassigned RRA(2) = 0 (GCENTS ≥ 2 here) ⇒ LZERO = .TRUE.
             for _j in 1:num
-                i > gcents && break
+                i > gcents && (tr && i <= 100 ? (rra[i] = mcrate[k]; i += 1; continue) : break)      # the surplus is only printed
                 rra[i] = mcrate[k]
                 i += 1
                 (i <= gcents && !lzero && rra[i] == 0.0f0) && (lzero = true)
@@ -3240,12 +3517,14 @@ function rd_rate!(mcrate::AbstractVector{Float32}, ncents::Int, nscen::Int,
         end
     end
 
+    tr && (_rdl(rd, "IN RDRATE: MCRATE=", rd.mc_rate); _rdl(rd, "IN RDRATE: RRA=", rra))
     trr = 0.0f0
     for i in 1:gcents
         rout[ipnt[i]] = rra[i]
         trr += rra[i]
     end
     rrrate = trr / (Float32(gcents) + 1.0f-9)
+    tr && (_rdl(rd, "IN RDRATE: TRR=", trr, " GCENTS=", gcents); _rdl(rd, "EXIT RDRATE: RRRATE=", rrrate))
     return rout, rrrate
 end
 
@@ -3351,6 +3630,7 @@ function rd_insd!(rd::RootDiseaseState, idi::Int, rriare::Float32, rridim::Float
     rrninf = zeros(Float32, n); polp = zeros(Float32, n)
     (itrn == 0 || parea == 0.0f0) && return rrninf, polp
 
+    tr = _rdt(rd, "RDINSD")
     @inbounds for _sim in 1:ninsim
         anuinf === nothing || (anuinf[_sim] = 0.0f0)          # rdinsd.f:130 ANUINF(IRRSP,NSIMS) = 0
         # --- select live-infected inoculum sources (DO 100/95/90/85/80) ---
@@ -3367,9 +3647,11 @@ function rd_insd!(rd::RootDiseaseState, idi::Int, rriare::Float32, rridim::Float
                 ptre   = rrimen - Float32(numtre)
                 r      = rd_rann!(rd)
                 r < ptre && (numtre += 1)          # rdinsd.f: R .LT. PTRE
+                tr && _rdp(rd, "(' RDINSD:  NUMTRE=',I6)", numtre)
                 numtre <= 0 && continue
                 for _kk in 1:numtre
                     irincs += 1
+                    tr && _rdp(rd, "(' RDINSD:  IRINCS=',I6)", irincs)
                     if irincs > RD_IRRTRE
                         irincs = RD_IRRTRE; capped = true; break
                     end
@@ -3383,7 +3665,8 @@ function rd_insd!(rd::RootDiseaseState, idi::Int, rriare::Float32, rridim::Float
         # RRIMEN = PROBD(irrsp,i,j)·RRIARE/(PAREA+1e-6); one rd_rann! per (i,j) with
         # PROBD>0, radius ROOTD(irrsp,i,j). PROBD≡0 at cycle 1 (no stumps) ⇒ no draws;
         # cyc2+ stumps (from RDMORT/RDEND, RDINUP-averaged) add inoculum here.
-        if probd !== nothing && !capped
+        capped = false                             # rdinsd.f:184 GOTO 110: a full list goes on to the first class with stumps
+        if probd !== nothing
             for i in 1:2, j in 1:5
                 rrimen = probd[i, j] * rriare / (parea + 1.0f-6)
                 rrimen == 0.0f0 && continue
@@ -3395,6 +3678,7 @@ function rd_insd!(rd::RootDiseaseState, idi::Int, rriare::Float32, rridim::Float
                 for _kk in 1:numtre
                     irincs += 1
                     if irincs > RD_IRRTRE
+                        rd.tr === nothing || rpt(rd.tr::StandState, "(' TOO MANY TREES AND STUMPS IN INSIDE                             SIMULATION')")
                         irincs = RD_IRRTRE; capped = true; break
                     end
                     push!(rrirad, rootd[i, j])
@@ -3410,6 +3694,7 @@ function rd_insd!(rd::RootDiseaseState, idi::Int, rriare::Float32, rridim::Float
         for it in 1:irincs
             xrri[it] = rd_rann!(rd) * rridim
             yrri[it] = rd_rann!(rd) * rridim
+            it <= 3 && (rd.yrri[it] = yrri[it])
         end
 
         # --- infect uninfected trees by simulated contact (DO 1000/900/800/750) ---
@@ -3456,20 +3741,14 @@ end
 # WRD 0b-3e — the per-cycle DRIVER (rd/rdtreg.f + rd/rdcntl.f) + stump lifecycle
 # (rd/rdstp.f, rd/rdssiz.f, rd/rdinup.f, rd/rdinoc.f) + the LIVE engine seam.
 #
-# `rd_control!` composes the already-validated kernels into one per-cycle driver
-# matching the RDTREG→RDCNTL call order for the manual-RRINIT turnkey (MINRR=MAXRR,
-# IRSPTY=1, IRIPTY=1, LONECT=0, INFLAG=0, IRSTYP=0, no bark beetles/windthrow):
+# `rd_control!` runs the kernels in the RDTREG→RDCNTL call order; in the simplest case:
 #
 #   RDTREG: FPROB (outside density) · ROOTL (rd_root) · RDOAGM (FFPROB min-carry;
 #           OAKL≡0) · RDCNTL{ DO525 RDINUP+RDINSD · DO75 RDSPRD+RDRATE · DO300
 #           grow-centers+RDZERO+RDAREA+RDINF · RDMORT(+RDSTP stumps) } · RDSUM
 #   [seam] RDEND (→ WK2 mortality, at FVS MORTS time) · RDGROW (→ DG/HTG) · RDINOC
 #
-# The deterministic no-op routines for this scenario are faithfully skipped:
-# RDTIM/RDJUMP (outputs unused w/o a cut), RDPUSH (no PSTUMP), RDSHST (windthrow-
-# only), RDSHRK (NSCEN≡0), the carryover model (INFLAG≡0), and RDOAGM's BB/wind
-# (BBCLEAR + no windthrow ⇒ OAKL≡0). Validated end-to-end at the .sum DELTA level
-# vs the live FVSkt oracle (rd.key − ctrl.key), cornered within the #206 straddle.
+# Bark beetles, windthrow, stump pushing and the stand-entry carryover have their own functions (rd_push!, _rd_carryover!, ...).
 # =============================================================================
 
 # rd/rdinit.f ISPS (wood type 1=resinous/2=non) + RSLOP (root-radius slope);
@@ -3510,6 +3789,9 @@ end
 # ⇒ idi is the record's disease type. Shared by RDMORT (RDKILL) and RDEND (DIENAT).
 function rd_stp!(rd::RootDiseaseState, d,
                  isp::Integer, dbh::Float32, rtd::Float32, den::Float32)
+    tr = _rdt(rd, "RDSTP")
+    tr && _rdp(rd, "(' Begin RDSTP : ICYC, ISL, IISP, DEN, DIAM, RTD = ',I5,I5,I5,F8.3,F8.3,F8.3)", dbg_icyc(rd.tr),
+               _rd_ssiz(dbh, rd.stcut), isp, den, dbh, rtd)
     den <= 0.0f0 && return
     base = Int(rd.irtspc[isp])
     maxrr = Int(rd.maxrr)
@@ -3521,10 +3803,16 @@ function rd_stp!(rd::RootDiseaseState, d,
     rotd = rtd * rd.pcolo[base, idi]
     old  = d.probda[idi, is, isl, ist]
     tst  = old + den
+    tr && _rdp(rd, "(' In RDSTP : IST, IS, ROTD, TST = ',2(' ',I5), 3(' ', F8.3))", ist, is, rotd, tst)
     @inbounds begin
         d.dbhda[idi, is, isl, ist]  = ((d.dbhda[idi, is, isl, ist]  * old) + (dbh  * den)) / tst
         d.rootda[idi, is, isl, ist] = ((d.rootda[idi, is, isl, ist] * old) + (rotd * den)) / tst
         d.probda[idi, is, isl, ist] = old + den
+        if tr
+            _rdp(rd, "(' In RDSTP : IDI, IS, ISL, IST = ', 4I5)", idi, is, isl, ist)
+            _rdp(rd, "(' End RDSTP : DBHDA, ROOTDA, PROBDA = ', 3(' ',F10.5))", d.dbhda[idi, is, isl, ist], d.rootda[idi, is, isl, ist],
+                 d.probda[idi, is, isl, ist])
+        end
     end
     return
 end
@@ -3593,7 +3881,7 @@ function rd_build_driver!(rd::RootDiseaseState, n::Int)
     end
     rd_sum!(d.probit, d.probi, Int(rd.istep))
     _rd_apply_stread!(rd, d)                         # STREAD inventory stumps (rdin.f option 21)
-    isempty(rd.stread_pend) || rd_inoc_decay!(rd, d, 0; licall = true)   # rdsetp.f RDINOC(.TRUE.) on those stumps
+    isempty(rd.stread_pend) || _rd_mute(() -> rd_inoc_decay!(rd, d, 0; licall = true), rd)   # rdsetp.f RDINOC(.TRUE.) on those stumps
     return d
 end
 
@@ -3653,6 +3941,7 @@ end
 # every center grows; ported faithfully). Compacts PCENTS/RRATES/SHCENT/ICENSP.
 function rd_zero_centers!(rd::RootDiseaseState, d::RDDriver, idi::Int)
     P = rd.pcents
+    _rdt(rd, "RDZERO") && _rdp(rd, "(' STARTING RDZERO')")
     icent = Int(rd.ncents[idi])
     @inbounds for icen in icent:-1:1
         P[idi, icen, 3] > 0.01f0 && continue
@@ -3682,7 +3971,10 @@ end
 function rd_inoc_decay!(rd::RootDiseaseState, d::RDDriver, fint::Real; licall::Bool = false)
     minrr = Int(rd.minrr); maxrr = Int(rd.maxrr); istep = Int(rd.istep)
     jint = trunc(Int, Float32(fint))
+    tr = _rdt(rd, "RDINOC")
+    tr && _rdp(rd, "(' Begin RDINOC, Cycle = ', I5,' LICALL=',L)", dbg_icyc(rd.tr), licall)
     @inbounds for idi in minrr:maxrr, i in 1:2, j in 1:5, k in 1:istep
+        tr && _rdl(rd, "IN RDINOC: IDI=", idi, " I=", i, " J=", j, " K=", k)
         (d.probda[idi,i,j,k] == 0.0f0 || d.dbhda[idi,i,j,k] == 0.0f0) && continue
         if licall                                   # JINT carries to later classes (rdinoc.f:110-113)
             jint = abs(Int(d.jraged[idi,i,j,k])); d.jraged[idi,i,j,k] = Int32(0)
@@ -3693,6 +3985,8 @@ function rd_inoc_decay!(rd::RootDiseaseState, d::RDDriver, fint::Real; licall::B
         jrsit = dbhda <= 12.0f0 ?
             trunc(Int, rd.yrsitf[idi,1,1]*dbhda + rd.yrsitf[idi,2,1]) :
             trunc(Int, rd.yrsitf[idi,1,2]*dbhda + rd.yrsitf[idi,2,2])
+        tr && _rdl(rd, "IN RDINOC: DBHDA=", dbhda, " JINT=", jint, " JRAGED=", d.jraged[idi,i,j,k], " ROTSIT=", rotsit, " JRSIT=", jrsit,
+                   "PROBDA=", d.probda[idi,i,j,k], " RSITFN1=", rd.rsitfn[idi,1], " RSITFN2=", rd.rsitfn[idi,2])
         if d.jraged[idi,i,j,k] <= 0
             if d.decrat[idi,i,j,k] <= 0.0f0
                 d.decrat[idi,i,j,k] = dbhda <= 12.0f0 ?
@@ -3700,6 +3994,8 @@ function rd_inoc_decay!(rd::RootDiseaseState, d::RDDriver, fint::Real; licall::B
                     (rd.decfn[idi,1,2]*d.rootda[idi,i,j,k] + rd.decfn[idi,2,2]) / RD_DSFAC[i]
                 droots = d.rootda[idi,i,j,k] - rotsit
                 tminlf = Float32(jrsit) + droots / d.decrat[idi,i,j,k]
+                tr && _rdl(rd, "IN RDINOC: DECRAT=", d.decrat[idi,i,j,k], " ROOTDA=", d.rootda[idi,i,j,k], " DROOTS=", droots,
+                           " TMINLF=", tminlf, " XMINLF=", rd.xminlf[idi])
                 tminlf < rd.xminlf[idi] &&
                     (d.decrat[idi,i,j,k] = droots / (rd.xminlf[idi] - Float32(jrsit)))
             end
@@ -3720,6 +4016,7 @@ function rd_inoc_decay!(rd::RootDiseaseState, d::RDDriver, fint::Real; licall::B
             d.jraged[idi,i,j,k] = Int32(0); d.rootda[idi,i,j,k] = 0.0f0
         end
     end
+    tr && _rdp(rd, "(' End RDINOC, Cycle = ', I5)", dbg_icyc(rd.tr))
     return
 end
 
@@ -3735,9 +4032,12 @@ end
 # beetle is tried again next cycle (an activity dated mid-cycle is never copied). RDBBDO then kills, per record, the
 # MAX rate of the listed beetles of its species with MINDBH ≤ DBH: inside-infected (IIRATE, or IURATE below MININF),
 # inside-uninfected (IURATE) and outside (ORATE, fringe OFRATE) stems, booking OAKL/BBKILL/RRKILL/RROBNK and stumps.
-# HOST is the variant species index (rdinit.f RROBTS defaults are indices: 10, 3, 4, 10). RDBB2 (BBTYPE2, needs
-# windthrow) is not ported.
+# HOST is the variant species index (rdinit.f RROBTS defaults are indices: 10, 3, 4, 10).
 # =============================================================================
+
+# OPDONE / OPDEL1 of activity `k`, here and in the report's store.
+_rd_done!(rd::RootDiseaseState, s::StandState, k::Int; del::Bool = false, rank::Int = -1) =
+    (rd.act_done[k] = true; op_act!(s, rd.acts[k][2], rd.acts[k][3], del ? -1 : Int(current_cycle_year(s)); rank); nothing)
 
 # OPCOPY(iact, IY(ICYC), IY(ICYC+1)) (base/opadd.f:95-139): every activity `iact` whose date is IY(ICYC), done or not,
 # is copied (not done) to IY(ICYC+1).
@@ -3746,9 +4046,10 @@ function _rd_opcopy!(rd::RootDiseaseState, s::StandState, iact::Int)
     y1 = Int(cycle_year_at(s.control, icyc - 1)); y2 = Int(cycle_year_at(s.control, icyc))
     @inbounds for k in 1:length(rd.acts)
         idt, ia, pr = rd.acts[k]
-        (ia == iact && _ec_date(s, idt) == y1) || continue
-        push!(rd.acts, (y2, ia, pr)); push!(rd.act_done, false)
+        (ia == iact && expn_date(s.control, idt) == y1) || continue
+        push!(rd.acts, (run_dated(y2), ia, pr)); push!(rd.act_done, false)
     end
+    op_copy!(s, iact, y1, y2)
     return
 end
 
@@ -3766,8 +4067,15 @@ function _rd_csd(rd::RootDiseaseState, s::StandState, d, ispi::Int, dbhlim::Floa
     reislp = rd.reinek[4]
     rrtype = maxrr < 3 ? Int(rd.idityp[Int(rd.irtspc[ispi])]) : maxrr
     parea_t = rrtype > 0 ? rd.parea[rrtype] : 0f0
-    (outsde && parea_t >= sarea) && return false
+    tr = _rdt(rd, "RDCSD")
+    if tr
+        _rdl(rd, "ENTER RDCSD: ISPI=", ispi, " DBHLIM=", dbhlim, "THRESH=", thresh, " CRIT=", false)
+        _rdl(rd, "IN RDCSD: METHOD=", sdi ? 2 : 1, " SPACE=", outsde ? 1 : 0, " DTYPE=", allx ? 0 : 1, " REISLP=", reislp)
+        _rdl(rd, "IN RDCSD: RRTYPE=", rrtype, " PAREA=", parea_t, " SAREA=", sarea)
+    end
+    (outsde && parea_t >= sarea) && (tr && _rdl(rd, "EXIT: RDCSD"); return false)
     twf = 2f0 / fintf
+    tr && _rdl(rd, sdi ? "IN RDCSD: CALC METHOD 2 - SDI" : "IN RDCSD: CALC METHOD 1 - STEMS")
     if !sdi
         nsum = 0f0; dosum = 0f0
         @inbounds for i in recs
@@ -3780,10 +4088,12 @@ function _rd_csd(rd::RootDiseaseState, s::StandState, d, ispi::Int, dbhlim::Floa
             end
         end
         totden = !outsde ? (nsum + dosum * (sarea - parea_t)) / sarea : dosum + nsum / (sarea - parea_t)
+        tr && (_rdl(rd, "IN RDCSD: DOSUM=", dosum, " NSUM=", nsum, " TOTDEN=", totden, " CRIT=", totden >= thresh); _rdl(rd, "EXIT: RDCSD"))
         return totden >= thresh
     end
     nsum = 0f0; basum = 0f0
     piby4 = 0.785398163f0; piaby4 = piby4 * sarea
+    tr && _rdl(rd, outsde ? "IN RDCSD: SPACE = OUTSIDE" : "IN RDCSD: SPACE = ALL")
     if !outsde
         @inbounds for i in 1:n
             pl = i <= length(rd.probl) ? rd.probl[i] : 0f0
@@ -3812,9 +4122,13 @@ function _rd_csd(rd::RootDiseaseState, s::StandState, d, ispi::Int, dbhlim::Floa
         end
         totden = nsum / rrfree
     end
-    nsum > 0f0 || return false
+    if !(nsum > 0f0)
+        tr && (_rdl(rd, "IN RDCSD: NSUM=", nsum, " ASD=", 0f0, " SDIVAL=", 0f0, " CRIT=", false); _rdl(rd, "EXIT: RDCSD"))
+        return false
+    end
     asd = sqrt(basum / (nsum * piby4))
     sdival = powf(10f0, (log10f(totden) - (reislp * log10f(asd))) + reislp)
+    tr && (_rdl(rd, "IN RDCSD: NSUM=", nsum, " ASD=", asd, " SDIVAL=", sdival, " CRIT=", sdival >= thresh); _rdl(rd, "EXIT: RDCSD"))
     return sdival >= thresh
 end
 
@@ -3842,11 +4156,14 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
     addbb!(b) = (length(bbs) < 3 * nsp ? push!(bbs, b) : (bbs[end] = b))   # NUMBB capped at 3·MAXSP (overwrites the last)
 
     for (iact, typ) in ((2415, 1), (2416, 2), (2417, 3), (2432, 4))
+        tr = typ == 1 && _rdt(rd, "RDBB1")
+        tr && _rdl(rd, "ENTER RDBB1")
         due = _rd_opfind(rd, s, iact)
-        isempty(due) && continue                       # NTODO ≤ 0 ⇒ RETURN before OPCOPY
+        isempty(due) && (tr && _rdl(rd, "EXIT RDBB1"); continue)       # NTODO ≤ 0 ⇒ RETURN before OPCOPY
         nocopy = false
-        for k in due
+        for (kr, k) in enumerate(due)
             pr = rd.acts[k][3]
+            tr && _rdl(rd, "IN RDBB1: RACE=", kr, " PRMS=", pr[1:5])
             ispi = trunc(Int, pr[1]); dbhlim = pr[2]; thresh = pr[3]
             once = trunc(Int, (typ == 1 || typ == 2) ? pr[5] : typ == 3 ? pr[6] : pr[9]) == 1
             recs = 1 <= ispi <= nsp ? _rd_sp_records(s, ind1, ispi) : Int[]
@@ -3869,7 +4186,7 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
                     spsuml < 1f-3 && (spsuml = 1f-3); spsumi < 1f-3 && (spsumi = 1f-3)
                     clcnt = (wnd.windsp[ispi, 1] * clsuml / spsuml) + (wnd.windsp[ispi, 2] * clsumi / spsumi)
                     (clcnt / sarea) < thresh && @goto next_race
-                    rd.act_done[k] = true
+                    _rd_done!(rd, s, k)
                     clkill = clcnt * pr[4]
                     tdens = 0f0
                     for i in recs; t.dbh[i] < dbhlim && continue; tdens += rd.probl[i]; end
@@ -3877,9 +4194,12 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
                     mort = clkill < tstem ? clkill / tstem : 1.0f0
                     addbb!((Float32(ispi), dbhlim, 0f0, mort, mort, mort, mort))
                 elseif typ == 1                        # rdbb1.f
-                    if _rd_csd(rd, s, d, ispi, dbhlim, thresh, fintf, proakl, prankl, recs)
-                        rd.act_done[k] = true
+                    crit = _rd_csd(rd, s, d, ispi, dbhlim, thresh, fintf, proakl, prankl, recs)
+                    tr && _rdl(rd, "IN RDBB1: CRIT=", crit)
+                    if crit
+                        _rd_done!(rd, s, k)
                         addbb!((Float32(ispi), dbhlim, 0f0, pr[4], pr[4], pr[4], pr[4]))
+                        tr && _rdl(rd, "IN RDBB1: NUMBB=", length(bbs))
                     end
                 else                                   # rdbb3.f / rdbb4.f
                     rrtype = _rrtype(ispi)
@@ -3897,7 +4217,7 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
                             typ == 4 && (stems = stems + (twf * (proakl[RD_DSII, i] + prankl[i])))
                         end
                         if (stems / pa) >= thresh
-                            rd.act_done[k] = true
+                            _rd_done!(rd, s, k)
                             if typ == 3
                                 addbb!((Float32(ispi), dbhlim, rrotex, 0f0, 0f0, 0f0, pr[4]))
                             else
@@ -3929,8 +4249,11 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
             once && (nocopy = true)
         end
         nocopy || _rd_opcopy!(rd, s, iact)
+        tr && _rdl(rd, "EXIT RDBB1")
     end
     isempty(bbs) && return
+    tr = _rdt(rd, "RDBBDO")
+    tr && _rdl(rd, "ENTER: RDBBDO")
     _ = iyc
 
     # --- RDBBDO: per record the MAX rate over the listed beetles of its species with MINDBH ≤ DBH ---
@@ -3938,6 +4261,7 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
         ispi = Int(t.species[i]); ispi == 0 && continue
         rrtype = _rrtype(ispi)
         dbhi = t.dbh[i]
+        tr && _rdl(rd, "IN: RDBBDO I=", i, " ISPI=", ispi, " RRTYPE=", rrtype)
         totded = 0.0f0
         for ik in 1:istep, ip in 1:2
             d.probi[i, ik, ip] == 0.0f0 && continue
@@ -3965,11 +4289,14 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
             for b in bbs
                 (Int(b[1]) == ispi && b[2] <= dbhi && b[6] > maxkl) && (maxkl = b[6])
             end
+            tr && _rdl(rd, "IN: RDBBDO PROBIU=", d.probiu[i], " MAXKL=", maxkl, " KILL INSIDE UNINFECTED")
             if maxkl > 0.0f0
                 numded = d.probiu[i] * maxkl
                 d.oakl[RD_DSIU, i]   += numded
                 d.bbkill[RD_DSIU, i] += numded
                 rrobnk[ispi]         += numded
+                tr && _rdl(rd, "IN: RDBBDO NUMDED=", numded, " DSIU=", RD_DSIU, " OAKL=", d.oakl[RD_DSIU, i], " BBKILL=",
+                           d.bbkill[RD_DSIU, i], " RROBNK=", rrobnk[ispi])
             end
         end
         if d.fprob[i] != 0.0f0
@@ -3992,6 +4319,7 @@ function rd_bark_beetles!(rd::RootDiseaseState, s::StandState, fint::Real,
         end
     end
     rd_sum!(d.probit, d.probi, istep)                  # rdbbdo.f: CALL RDSUM
+    tr && _rdl(rd, "EXIT: RDBBDO")
     return
 end
 
@@ -4028,7 +4356,7 @@ function rd_bout!(rd::RootDiseaseState, s::StandState, rrobnk::Vector{Float32})
     lm = _rd_lmtric(s)
     L = rd.bbout_lines
     if Int(rd.istep) == 2                               # rdbout.f:114-149 GETID + the table head
-        rd.bbout_id = true; push!(rd.genrpt, :bb)
+        rd.bbout_id = true; (push!(rd.genrpt, :bb); gen_id!(s, :bb))
         push!(L, "", "")                                # '(2(/1X,I5))' — the leading empty record has no id (IR = 0)
         stars = _rd_genprt("* "^63)
         push!(L, stars, _rd_genprt(" "^50 * "WESTERN ROOT DISEASE MODEL"), stars)
@@ -4205,6 +4533,7 @@ function _rd_inf_apply!(rd::RootDiseaseState, d::RDDriver, t, idi::Int, areanu::
     propi_new, probi_new, probiu_new =
         rd_inf_kernel!(rd, idi, areanu, ksp_o, fprob_o, pin_o, piu_o;
                        fint = fintf, pint = pint, sptran = rd.sptran[idi])   # SPTRAN(IDI) (rdinf.f:79)
+    tr = _rdt(rd, "RDINF")
     @inbounds for (kk, i) in enumerate(order)
         d.propi[i, istep, 2] = propi_new[kk]
         d.probi[i, istep, 2] = probi_new[kk]
@@ -4217,6 +4546,7 @@ function _rd_inf_apply!(rd::RootDiseaseState, d::RDDriver, t, idi::Int, areanu::
             propn  = d.oakl[RD_DSO, i] / (d.fprob[i] * (rd.sarea - rd.parea[idi] + areanu))
             rd_mrec!(rd, d, i, ksp_o[kk], t.dbh[i], propn * nuinsd, propn * addinf, propn * (nuinsd - addinf))
         end
+        tr && d.fprob[i] > 0.0f0 && _rdp(rd, "(' IN RDINF PROBI PROBIU',2F10.2)", d.probi[i, istep, 2], d.probiu[i])
     end
     return
 end
@@ -4285,10 +4615,10 @@ function rd_spup!(rd::RootDiseaseState, d, s::StandState, i::Integer, isl::Integ
         if rd.lborax[1]
             due = _rd_opfind(rd, s, 2430)
             if !isempty(due)
-                for k in due[2:end]; rd.act_done[k] = true; end         # OPDEL1
+                for k in due[2:end]; _rd_done!(rd, s, k; del = true); end       # OPDEL1
                 pr = rd.acts[due[1]][3]
                 rd.botrt = pr[1]; rd.bodbh = pr[2]
-                rd.act_done[due[1]] = true                              # OPDONE
+                _rd_done!(rd, s, due[1]; rank = 23)                     # OPDONE, within CUTS
             end
         end
         rd.lborax[2] = true
@@ -4298,8 +4628,9 @@ function rd_spup!(rd::RootDiseaseState, d, s::StandState, i::Integer, isl::Integ
         end
     end
     (rd.lborax[1] && diam >= rd.bodbh) && (adjbor = rd.botrt)         # rdspup.f:139
-    diam < rd.spdbh[idi] && return
-    st = rd.spst
+    tr = _rdt(rd, "RDSPUP")
+    diam < rd.spdbh[idi] && (tr && _tr_rdspup(rd, d, i, isl, iisp, tp, diam, rtd, idi, is, adjbor, 0f0, 0f0, 0f0, 0f0); return)
+    st = rd.spst; outtot = 0.0f0
     denout = d.fprob[i] * (1.0f0 - tp) * (rd.sarea - rd.parea[idi]) * rd.spinf[idi] * (1.0f0 - adjbor)
     if denout > 1.0f-4
         outtot = denout + st[1, idi, is, isl, 1]
@@ -4308,11 +4639,12 @@ function rd_spup!(rd::RootDiseaseState, d, s::StandState, i::Integer, isl::Integ
         st[1, idi, is, isl, 1] = st[1, idi, is, isl, 1] + denout
     end
     denuin = d.probiu[i] * (1.0f0 - tp) * rd.spinf[idi] * (1.0f0 - adjbor)
-    denuin <= 1.0f-4 && return
+    denuin <= 1.0f-4 && (tr && _tr_rdspup(rd, d, i, isl, iisp, tp, diam, rtd, idi, is, adjbor, denout, outtot, denuin, 0f0); return)
     uintot = denuin + st[4, idi, is, isl, 1]
     st[5, idi, is, isl, 1] = (st[5, idi, is, isl, 1] * st[4, idi, is, isl, 1] + diam * denuin) / uintot
     st[6, idi, is, isl, 1] = (st[6, idi, is, isl, 1] * st[4, idi, is, isl, 1] + rtd * denuin) / uintot
     st[4, idi, is, isl, 1] = st[4, idi, is, isl, 1] + denuin
+    tr && _tr_rdspup(rd, d, i, isl, iisp, tp, diam, rtd, idi, is, adjbor, denout, outtot, denuin, uintot)
     return
 end
 
@@ -4370,7 +4702,7 @@ function rd_spor!(rd::RootDiseaseState, d, cyear::Int32)
     for irrsp in Int(rd.minrr):Int(rd.maxrr)
         rd_inup!(rd, d, irrsp)
     end
-    st = rd.spst
+    st = rd.spst; tr = _rdt(rd, "RDSPOR")
     for ispint in 3:-1:2
         (rd.lspflg[ispint] && (cyear - rd.isdate[ispint]) > 5) || continue
         rd.lspflg[ispint] = false
@@ -4378,6 +4710,7 @@ function rd_spor!(rd::RootDiseaseState, d, cyear::Int32)
             den = st[4, idi, i, j, ispint]
             diam = st[5, idi, i, j, ispint]
             if !(diam < rd.spdbh[idi]) && !(den <= 1.0f-4)
+                tr && (_rdl(rd, "RDSPOR : SAME TYPE, INS STUMPS"); _rdl(rd, "IDI I J DEN", idi, i, j, den))
                 tst = d.probda[idi, i, j, ist] + den
                 d.dbhda[idi, i, j, ist] = (d.dbhda[idi, i, j, ist] * d.probda[idi, i, j, ist] + diam * den) / tst
                 d.rootda[idi, i, j, ist] = (d.rootda[idi, i, j, ist] * d.probda[idi, i, j, ist] + 0.5f0 *
@@ -4388,7 +4721,15 @@ function rd_spor!(rd::RootDiseaseState, d, cyear::Int32)
             if rcen > 1.0f-4
                 diam = st[2, idi, i, j, ispint]
                 rtd = st[3, idi, i, j, ispint]
+                if tr
+                    _rdl(rd, "RDSPOR :  BEFORE RRSPL2"); _rdl(rd, "IDI I J", idi, i, j)
+                    _rdl(rd, "DIAM RTD RCEN NCENTS(IDI)", diam, rtd, rcen, rd.ncents[idi])
+                end
                 _rd_spl2!(rd, d, rcen, idi, diam, rtd)
+                if tr
+                    _rdl(rd, "RDSPOR :  AFTER RRSPL2"); _rdl(rd, "NCENTS(IDI)", rd.ncents[idi]); _rdl(rd, "PCENTS 1,2,3 ICENSP")
+                    for jj in 1:Int(rd.ncents[idi]); _rdl(rd, rd.pcents[idi, jj, 1:3], d.icensp[idi, jj]); end
+                end
                 diam >= rd.spdbh[idi] && (rd.stnew = rcen)
                 stnew = rd.stnew
                 if !(stnew < 1)
@@ -4414,7 +4755,9 @@ function rd_spor!(rd::RootDiseaseState, d, cyear::Int32)
                 rd.spprop[irrsp] = 0.0f0
                 (spcen > 1.0f-4 && totcen > 1.0f-4) && (rd.spprop[irrsp] = spcen / totcen)
             end
+            tr && _rdl(rd, "RDSPOR :  BEF PAREA", irrsp, rd.parea[irrsp])
             rd_area!(rd, false)
+            tr && _rdl(rd, "RDSPOR :  AFT PAREA", irrsp, rd.parea[irrsp])
             (rd.lonect[irrsp] == 0 && rd.parea[irrsp] > 0) && (rd.lonect[irrsp] = Int32(2))
         end
         rd.irrsp = irrsp_cur                                  # RDCNTL DO 75 (rdcntl.f:173) re-sets IRRSP next
@@ -4443,7 +4786,9 @@ the removed trees ≥ SPDBH also become spore-infected stumps (RDSSIZ + RDSPUP),
 """
 function rd_str!(s::StandState, it::Integer, prem::Float32, preprb::Float32)
     rd = s.root_disease
-    (rd isa RootDiseaseState && rd_active(rd) && rd.iroot != 0 && preprb != 0.0f0) || return   # rdstr.f:57
+    dbg_any(s) && dbg(s, "RDSTR") && rd_extension_linked(s.variant) && (rpt(s, "(' ENTER RDSTR: CYCLE=',I5)", dbg_icyc(s));
+        ((rd isa RootDiseaseState && rd_linked(rd) && preprb != 0.0f0 && rd.driver !== nothing) || rptl(s, "EXIT RDSTR")))
+    (rd isa RootDiseaseState && rd_linked(rd) && preprb != 0.0f0) || return   # rdstr.f:57
     d = rd.driver
     d === nothing && return
     t = s.trees
@@ -4476,12 +4821,17 @@ function rd_str!(s::StandState, it::Integer, prem::Float32, preprb::Float32)
     d.probit[it] = pt
     icyc = Int(s.control.cycle) + 1
     testag = Float32(s.control.cycle_year[icyc])           # IY(ICYC)
+    tr = _rdt(rd, "RDSTR")
+    tr && _rdp(rd, "(' IN RDSTR: TESTAG AGECUR INFLAG=',2F6.0,I5)", testag, rd.agecur, rd.inflag)
     (testag == rd.agecur && rd.inflag != 0) && (rd.inflag = Int32(3))
-    rd.inflag != 0 && return
+    rd.inflag != 0 && (tr && _rdl(rd, "EXIT RDSTR"); return)
     rd.inflag = Int32(1)
+    tr && _rdp(rd, "(' IN RDSTR: SET INFLAG=1')")
     irg = icyc + 4                                         # IRGEN(1) = 4 (rdinit.f ITEMP3)
     ncyc = s.control.ncycle_eff > 0 ? Int(s.control.ncycle_eff) : Int(s.control.ncycle)
     irg <= ncyc && (rd.agecur = Float32(s.control.cycle_year[irg]))
+    tr && _rdp(rd, "(' IN RDSTR: AGECUR=',F6.0)", rd.agecur)
+    tr && _rdl(rd, "EXIT RDSTR")
     return
 end
 
@@ -4494,7 +4844,8 @@ end
 # RRATES = −REDAMT/FINT; once its inoculum is gone it waits out SHCENT(·,3) years and then collapses (RRATES = −radius/FINT).
 # NSCEN feeds RDSPRD's GCENTS and RDRATE; RDZERO drops collapsed centers.
 function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int}, fintf::Float32)
-    ncents = Int(rd.ncents[idi]); P = rd.pcents; sh = d.shcent
+    ncents = Int(rd.ncents[idi]); P = rd.pcents; sh = d.shcent; tr = _rdt(rd, "RDSHRK")
+    tr && _rdp(rd, "(' Begin RDSHRK, Cycle = ', I5)", dbg_icyc(rd.tr))
     tclas = 0.0f0
     @inbounds for i in order; tclas += d.probiu[i] + d.probit[i]; end     # rdshrk.f DO 800/750 (I=IND1(J))
     if tclas >= Float32(ncents)
@@ -4507,6 +4858,7 @@ function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int
             end
             d.nscen[idi] = Int32(0)
         end
+        tr && _rdp(rd, "(' End RDSHRK, Cycle = ', I5)", dbg_icyc(rd.tr))
         return
     end
     ishr = ncents - trunc(Int, tclas)
@@ -4560,8 +4912,11 @@ function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int
             end
         end
         knt = 1
+        tr && _rdl(rd, "IN RDSHRK: ISHR=", ishr, " NDIF=", nscen - ishr, " NSCEN(IDI)=", nscen, " (AT 700 LOOP)")
         @inbounds for _ in 1:(nscen - ishr)                              # DO 700
-            icen = ipnt[knt]; knt += 1
+            icen = ipnt[knt]
+            tr && _rdl(rd, "IN RDSHRK: I=", knt, " KNT=", knt, " ICEN=", icen)
+            knt += 1
             if sh[idi, icen, 2] > 0.0f0
                 sh[idi, icen, 1] = 0.0f0; sh[idi, icen, 2] = 0.0f0; sh[idi, icen, 3] = 0.0f0
                 d.rrates[idi, icen] = 0.0f0
@@ -4569,6 +4924,7 @@ function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int
             end
         end
     end
+    tr && _rdl(rd, "IN RDSHRK: NCENTS(IDI)=", ncents, " (AT 900 LOOP)")
     @inbounds for i in 1:ncents                                          # DO 900
         sh[idi, i, 2] == 0.0f0 && continue
         if sh[idi, i, 1] > 0.0f0
@@ -4587,6 +4943,7 @@ function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int
             sh[idi, i, 3] <= 0.0f0 && (d.rrates[idi, i] = -P[idi, i, 3] / fintf)
         end
     end
+    tr && _rdp(rd, "(' End RDSHRK, Cycle = ', I5)", dbg_icyc(rd.tr))
     return
 end
 
@@ -4616,15 +4973,26 @@ function _rd_cent!(rd::RootDiseaseState, d::RDDriver, irrsp::Int, probin::Float3
             break
         end
     end
+    tr = _rdt(rd, "RDCENT")
+    if tr                                                # PROBIN and PROBD (= CRNSTO) whole, in storage order
+        pin = Float32[Int(rd.minrr) <= k <= Int(rd.maxrr) ? probin : 0f0 for k in 1:RD_ITOTRR, _ in 1:2, _ in 1:5]
+        _rdp(rd, "(' IN RDCENT : PROBIN = ',(4E15.7))", pin...)
+        _rdp(rd, "(' IN RDCENT : PROBD = ',(4E15.7))", rd.crnsto...)
+        _rdp(rd, "(' IN RDCENT : NCELLS=',I5)", ncells)
+    end
     nstump > 100 && (nstump = 100)                       # rdcent.f:100 (IRFLAG ≠ 1)
     pcell = Float32(nstump) / (Float32(ncells) + 1.0f-6)
     pisize = sqrt(rd.parea[irrsp] * wstump / (3.14159f0 * Float32(nstump) + 1.0f-6)) * 208.7f0
+    if tr
+        _rdp(rd, "(' RDCENT : IRRSP PCELL PISIZE=',I2,2E15.8)", irrsp, pcell, pisize)
+        _rdp(rd, "(' RDCENT : NSTUMP NNCENT WSTUMP PAREA',2I5,2F15.8)", nstump, 3, wstump, rd.parea[irrsp])
+    end
     rd.ncents[irrsp] = Int32(0); rd.spprop[irrsp] = 0.0f0
     @inbounds for i in 1:nhash, j in 1:nhash
         inside[i, j] || continue
         npcell = trunc(Int, pcell)
         r = rd_rann!(rd)
-        r > pcell - Float32(trunc(Int, pcell)) || (npcell += 1)
+        r > pcell - Float32(trunc(Int, pcell)) || (npcell += 1; tr && _rdp(rd, "(' RDCENT : NPCELL=',I5)", npcell))
         npcell < 1 && continue
         for _ in 1:npcell
             rd.ncents[irrsp] >= 100 && return
@@ -4635,6 +5003,7 @@ function _rd_cent!(rd::RootDiseaseState, d::RDDriver, irrsp::Int, probin::Float3
             d.icensp[irrsp, k] = Int32(0)
         end
     end
+    tr && _rdp(rd, "(' RDCENT : NCENTS=',I5)", rd.ncents[irrsp])
     return
 end
 
@@ -4643,19 +5012,27 @@ end
 # and stores CRNSTO. In the AGECUR cycle, once MRAT ≥ RRGEN(1,7) = 0 (rdinit.f:401; its keyword is commented out,
 # rdin.f:452), every type's centers are rebuilt from CRNSTO (RDCENT + RDAREA), the area lost is moved out of PROBIU/FPROB
 # and the stump arrays PROBDA, and INFLAG/AGECUR are rearmed (INFLAG 3, a cut in the AGECUR cycle) or cleared.
-# IFRRC = 0 (rdinit.f:694) ⇒ PROBIN = PINSET = 1.0 (rdinit.f:749); the OPADD 2402 record it makes has no consumer.
+# IFRRC = 0 (rdinit.f:694) ⇒ PROBIN = PINSET = 1.0 (rdinit.f:749); its OPADD 2402 record is only for the activity summary.
 function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::Float32, orders, istep::Int,
                         fintf::Float32, pint::Float32)
+    tr = _rdt(rd, "RDCNTL")
+    tr && _rdp(rd, "(' RDCNTL : INFLAG=',I4)", rd.inflag)
     rd.inflag == 0 && return                                         # rdcntl.f:262
     icyc = Int(s.control.cycle) + 1
+    rd.testag = Float32(s.control.cycle_year[icyc])
+    tr && _rdp(rd, "(' RDCNTL : TESTAG AGECUR=',2F9.2)", rd.testag, rd.agecur)
     rd.agecur != Float32(s.control.cycle_year[icyc]) && return       # :265-270 TESTAG = IY(ICYC)
+    tr && _rdp(rd, "(' RDCNTL : RRRATE 1&2  RRGEN(1,7) =',3F9.2)", d.rrrate[1], d.rrrate[2], 0f0)
     mrat < 0.0f0 && return                                           # :273 MRAT < RRGEN(1,7)
     minrr = Int(rd.minrr); maxrr = Int(rd.maxrr)
     for irrsp in minrr:maxrr                                         # DO 411
         rd.irrsp = Int32(irrsp)
         _rd_cent!(rd, d, irrsp, 1.0f0)
+        tr && _rdp(rd, "(' RDCNTL AFTER CALL TO RDCENT: IRRSP NCENTS NNCENT',3I5)", irrsp, rd.ncents[irrsp], 3)
         rd_area!(rd, false)
+        tr && _rdp(rd, "(' RDCNTL AFTER CALL TO RDAREA: IRRSP, PAREA=',I2,E15.7)", irrsp, rd.parea[1])
     end
+    op_add!(s, trunc(Int, rd.agecur), 2402, trunc(Int, rd.agecur), (1f0, 3f0, 4f0))      # :304-308 PINSET, NNCENT, IRGEN(1) (rdinit.f)
     if rd.inflag == 3                                                # :416-427
         rd.inflag = Int32(1)
         irg = icyc + 4
@@ -4674,6 +5051,7 @@ function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::
             continue
         end
         n == 0 && continue                                           # :440 GOTO 482 (skips the OOAREA update)
+        tr && _rdp(rd, "(' RDCNTL : IRRSP  CARRYOVER AREA REDUCTION ',I2, E16.8)", irrsp, rradec)
         @inbounds for i in 1:n                                       # DO 420, record order
             idi = irrsp
             if irrsp < 3
@@ -4682,6 +5060,7 @@ function _rd_carryover!(rd::RootDiseaseState, s::StandState, d::RDDriver, mrat::
             idi != irrsp && continue
             ptmove = d.probiu[i] * rradec / (rd.ooarea[irrsp] + 1.0f-6)
             d.probiu[i] = d.probiu[i] - ptmove
+            tr && _rdp(rd, "(' IN RDCNTL : PROBIU',F10.2)", d.probiu[i])
             diff = rd.sarea - rd.parea[irrsp]
             if diff <= 1.0f-3
                 d.fprob[i] = 0.0f0
@@ -4724,6 +5103,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     irt = rd.irtspc; irhab = Int(rd.irhab); istep = Int(rd.istep)
     sarea = rd.sarea; fintf = Float32(fint); pint = 10.0f0
 
+    trt = _rdt(rd, "RDTREG"); tr = _rdt(rd, "RDCNTL")
     # TPAREA gate (rdtreg.f:38-42): no patch area AND no pending spore cohort ⇒ RDTREG returns. ITRN = 0 (a clearcut) does
     # NOT return: rdtreg.f:136 GOTO 9999 skips FPROB/ROOTL (empty loops here) and RDOAGM/RDTIM (skipped below) and still
     # runs RDPUSH + RDCNTL (spore release, shrinking centers, RDZERO/RDAREA) on the empty tree list.
@@ -4748,7 +5128,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         if !rd.lborax[2]
             due = _rd_opfind(rd, s, 2430)
             if !isempty(due)
-                pr = rd.acts[due[1]][3]; rd.botrt = pr[1]; rd.bodbh = pr[2]; rd.act_done[due[1]] = true
+                pr = rd.acts[due[1]][3]; rd.botrt = pr[1]; rd.bodbh = pr[2]; _rd_done!(rd, s, due[1])
             end
         else
             rd.lborax[2] = false
@@ -4790,8 +5170,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     # else: rdtreg.f GOTO 844 — FPROB unchanged (kept from RDSETP / previous cycle)
 
     # --- ROOTL: live-tree root radius (RDTREG DO 1001, rd_root) ---
-    yincpt = (rd.sdislp == 0.0f0 || rd.sdnorm == 0.0f0) ? 1.0f0 : 1.0f0 - (rd.sdnorm * rd.sdislp)
-    rd.yincpt = yincpt
+    yincpt = rd.yincpt                                       # RDSETP's (rdinit.f:786 1.0 in a model never activated)
     # rdtreg.f:168 RDLOAD(PROBL, PROB, ITRN): PROBL = the records' current PROB (RDCSD's SDI, RDBB2, RDCMPR read it)
     length(rd.probl) < n && append!(rd.probl, zeros(Float32, n - length(rd.probl)))
     @inbounds for i in 1:n; rd.probl[i] = t.tpa[i]; end
@@ -4811,6 +5190,8 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         base = Int(irt[ksp])
         d.rootl[i] = rd_root(t.dbh[i], t.height[i], RD_PROOT, RD_RSLOP[base],
                              rd.sdislp, yincpt, oldtpa, grospc, ormsqd, ba)
+        trt && _rdp(rd, "(' IN RDTREG: I PROB PROBI PROBIU FPROB',I5,4(1X,F8.2), ' ITR HT DBH ROOTL ', I4,3(1X,F7.3))", i, t.tpa[i], d.probi[i, 1, 1],
+                    d.probiu[i], d.fprob[i], i, t.height[i], t.dbh[i], d.rootl[i])
     end
 
     # rdtreg.f:136 `IF (ITRN .LE. 0) GOTO 9999`: no records (a clearcut) ⇒ RDOAGM (FFPROB, RDOWI in cycle 1, the OAKL/BBKILL
@@ -4842,12 +5223,14 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
         rd_sum!(d.probit, d.probi, istep)
     end
 
+    rd.tr !== nothing && dbg_any(s) && _tr_rdtim(rd, s)
     rd_push!(rd, s, d)                                 # rdtreg.f:196 RDPUSH (PSTUMP) — runs also when ITRN = 0
+    tr && _rdp(rd, "(' IN RDCNTL CYCLE=',I4)", dbg_icyc(s))
     # rdcntl.f:100-111: SPORE (2431) activities due this cycle set SPINF/SPDBH/SPYTK/SPTRAN of disease PRMS(5)
     @inbounds for k in _rd_opfind(rd, s, 2431)
         pr = rd.acts[k][3]; jr = trunc(Int, pr[5])
         rd.spinf[jr] = pr[1]; rd.spdbh[jr] = pr[2]; rd.spytk[jr] = pr[3]; rd.sptran[jr] = pr[4]
-        rd.act_done[k] = true
+        _rd_done!(rd, s, k)
     end
     # Each disease type works on its own hosts (IDI = IDITYP(IRTSPC(ISP)) for the annosus pair, rdinsd/rdinf/rdjump/
     # rdshrk/rdsprd `IF (IDI .NE. IRRSP)`), in IND1 order; DO 525/75/300 run IRRSP = MINRR..MAXRR.
@@ -4867,7 +5250,10 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
             totcen += rd.pcents[idi, icen, 3]^2
         end
         rd.spprop[idi] = spcen / (totcen + 1.0f-6)
+        tr && _rdp(rd, "(' RDCNTL BEFORE CALL TO RDINSD: IRRSP PAREA=',I2,E15.7)", idi, rd.parea[idi])
         rd_inup!(rd, d, idi)
+        tri = _rdt(rd, "RDINSD")
+        tri && _rdl(rd, " ENTER RDINSD: ICYC=", dbg_icyc(s))
         # rdinsd.f:32 returns only on ITRN = 0 or PAREA = 0: with no host of this type the stump classes (DO 605/600, PROBD)
         # still draw the RD stream (MEASURED FVStt_up clearcut + non-host regen, cycle 2: S0 advanced in RDINSD; jl skipped it)
         if rd.parea[idi] != 0.0f0 && n > 0
@@ -4875,6 +5261,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
             # rdinsd.f DO 443 I=1,ITRN: RECORD order (not IND1) over the active-type hosts — the Float32 sums feed RRIDIM
             # (MEASURED FVSbm_g16 177426703020004 rootdis cycle 2 RRIDIM 111.155777 live, 111.155792 in IND1 order)
             @inbounds for i in sort(order); smbi += d.probit[i]; smiu += d.probiu[i]; end
+            tri && _rdp(rd, "(' IN RDINSD:  SMIU SMBI PAREA=',3E15.7)", smiu, smbi, rd.parea[1:4]...)
             dennew = (smiu + smbi) / rd.parea[idi]
             @inbounds for i in 1:2, j in 1:5
                 dennew += d.probd[idi, i, j] / (rd.parea[idi] + 1.0f-9)
@@ -4882,6 +5269,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
             if dennew > 0.0f0
                 rriare = 100.0f0 / (dennew + 1.0f-9)          # RRGEN(idi,9)=100
                 rridim = sqrt(rriare) * 208.7f0
+                tri && _rdp(rd, "(' RDINSD: RRIARE RRIDIM RRGEN(9) DENNEW=',4F12.3)", rriare, rridim, 100f0, dennew)
                 ksp_o   = Int[Int(t.species[i]) for i in order]
                 rootl_o = Float32[d.rootl[i] for i in order]
                 probiu_o = Float32[d.probiu[i] for i in order]
@@ -4923,7 +5311,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
                 rd_sum!(d.probit, d.probi, istep)
             end
         end
-
+        tri && _rdl(rd, " EXIT RDINSD")
     end
     rd_iout!(rd, s)                                     # rdcntl.f:147 RDIOUT (INFSIMS field 2: the inside-center file)
     # rdcntl.f:151-153: after a recent stand entry, move the spore-infected stumps into the stump list / new centers
@@ -4934,7 +5322,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     if !isempty(due)
         pr = rd.acts[due[end]][3]
         rd.irspty = trunc(Int32, pr[1]); rd.rrrset[minrr] = pr[2]; rd.rrrset[maxrr] = pr[3]; rd.nmont = trunc(Int32, pr[4])
-        rd.act_done[due[end]] = true
+        _rd_done!(rd, s, due[end])
     end
     nmont = Int(rd.nmont)
     # ==== RDCNTL DO 75 — RDINUP, RDJUMP (rdjump.f), then the spread (or shrink) rate per center: LONECT = 1 ⇒ RRRATE = 0
@@ -4953,6 +5341,8 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
             continue
         end
         rd_shrk!(rd, d, idi, order, fintf)
+        trs = _rdt(rd, "RDSPRD")
+        trs && _rdl(rd, "ENTER RDSPRD")
         gcents = ncents - Int(d.nscen[idi])
         d.rrrate[idi] = 0.0f0                                   # rdsprd.f:29
         rd.sdrate[idi] = 0.0f0                                  # rdsprd.f:161-168 (RDSOUT's MC table)
@@ -4983,6 +5373,7 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
             mcrate = zeros(Float32, nmont)                      # rdsprd.f:31-35; NEWDEN ≤ 0 ⇒ GOTO 1020: RDRATE on zero MCRATE
             if newden > 0.0f0
                 rrsdim = sqrt(rrsare) * 208.7f0
+                trs && _rdp(rd, "(' RRSARE RRGEN(IRRSP,2),RRGEN(IRRSP,1)',4F10.2)", rrsare, 20f0, _tr_rrgen(rd)[idi])
                 ksp_o   = Int[Int(t.species[i]) for i in order]
                 dbh_o   = Float32[t.dbh[i] for i in order]
                 rootl_o = Float32[d.rootl[i] for i in order]
@@ -4996,7 +5387,8 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
                                      rrsare = rrsare, rrsdim = rrsdim, xminkl = rd.xminkl[idi],
                                      dbh = dbh_o, rootl = rootl_o, ffprob = ffp_o, ksp = ksp_o,
                                      habsp = habsp_o, rrpswt = rrps_o,
-                                     mctree = @view(rd.mc_tree[idi, :]), sprqmd = @view(rd.sprqmd[idi, :]))
+                                     mctree = @view(rd.mc_tree[idi, :]), sprqmd = @view(rd.sprqmd[idi, :]),
+                                     trrec = trs ? (k -> (d.probi[order[k], 1, 1], d.probiu[order[k]], d.probit[order[k]])) : nothing)
                 d.rrrate[idi] = mrate                           # rdsprd.f:565 the Monte-Carlo mean (IRSPTY 2 keeps it)
                 sd = 0.0f0                                      # rdsprd.f:567-572 SDRATE
                 for jt in 1:nmont
@@ -5009,14 +5401,15 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
                 rout, rrate = rd_rate!(mcrate, ncents, Int(d.nscen[idi]),   # rdsprd.f:576-582 RDRATE(NMONT)
                                        @view(d.rrates[idi, 1:ncents]),
                                        @view(d.shcent[idi, 1:ncents, 2]),
-                                       @view(d.icensp[idi, 1:ncents]))
+                                       @view(d.icensp[idi, 1:ncents]); rd = rd, idi = idi)
                 @inbounds for i in 1:ncents; d.rrates[idi, i] = rout[i]; end
                 d.rrrate[idi] = rrate
             end
         end
-
+        trs && _rdp(rd, "(' EXIT RDSPRD:  RRRATE=',F9.2)", d.rrrate[idi])
     end
     rd.irspty >= 1 && rd_sout!(rd, s)                        # rdcntl.f:201 IF (IRSPTY .GE. 1) CALL RDSOUT
+    tr && _rdp(rd, "(' RDCNTL: INFLAG RRRATE=',I3,4F9.2)", rd.inflag, d.rrrate[1:4]...)
     # rdcntl.f:206-214: MRAT = the larger of RRRATE(1), RRRATE(2); a stand-entry carryover (INFLAG 1/3, set by RDSTR) is
     # cancelled unless MRAT < 0 — with one type the other's RRRATE stays 0, so only RRTYPE 1 2 can carry over.
     mrat = d.rrrate[1]
@@ -5037,7 +5430,9 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
             rd.spprop[idi] = spcen / (totcen + 1.0f-6)
         end
         rd_zero_centers!(rd, d, idi)
+        tr && _rdp(rd, "(' RDCNTL BEFORE CALL TO RDAREA TYPE=', I1, ' PAREA=',E15.7)", idi, rd.parea[idi])
         rd_area!(rd, false)                                     # recompute PAREA from grown radii
+        tr && _rdp(rd, "(' RDCNTL AFTER CALL TO RDAREA TYPE=', I1, ' PAREA=',E15.7)", idi, rd.parea[idi])
         areanu = rd.parea[idi] - rd.ooarea[idi]
         rd.parea[idi] <= 0.0f0 && (rd.parea[idi] = 0.0f0)
         areanu <= 0.0f0 && (areanu = 0.0f0)
@@ -5050,15 +5445,19 @@ function rd_control!(rd::RootDiseaseState, s::StandState, fint::Real)
     # ==== RDMORT (+ RDSTP stump creation) ====
     isp_rec = Int[Int(t.species[i]) for i in 1:n]
     dbh_rec = Float32[t.dbh[i] for i in 1:n]
+    rd.tr !== nothing && dbg_any(s) && _tr_rdmort(rd, s, d, istep, fintf)
     rd_mort_kernel!(rd, d.probi, d.propi, d.rrkill, d.rdkill, dbh_rec, isp_rec, istep, fintf)
     # rdmort.f:112-177 books each killed record's stump (RDSTP) inside its species-major `DO 400 J=ISCT(KSP,1),ISCT(KSP,2);
     # I=IND1(J)` walk, so the stump-class weighted means (rdstp.f DBHDA/ROOTDA) accumulate in IND1 order, not record order
     # (MEASURED FVSem_g16 3087467010690 rootdis 1998: same 464 RDSTP calls, record order ⇒ Stumps_BA 28.005869 vs live 28.005877).
+    tr0 = rd.tr; rd.tr = nothing                                # RDSTP's text is in `_tr_rdmort`'s
     @inbounds for i in species_major_order(s)
         (i <= n && d.rdkill[i] > 0.0f0) && rd_stp!(rd, d, isp_rec[i], dbh_rec[i], d.rootl[i], d.rdkill[i])
     end
+    rd.tr = tr0
     rd_prinf_store!(rd, s, d.probi, d.propi, istep, 2)          # RDCNTL DO 800 (rdcntl.f:487-526), right after RDMORT
     rd_sum!(d.probit, d.probi, istep)
+    tr && _rdp(rd, "(' LEAVING RDCNTL : INFLAG, TESTAG, AGECUR = ',I5,2X,2F7.0)", rd.inflag, rd.testag, rd.agecur)
     return
 end
 
@@ -5074,6 +5473,7 @@ order). Gated: only the non-tripled, non-fire turnkey path calls this.
 """
 function rd_end_apply!(rd::RootDiseaseState, s::StandState, old_tpa::Vector{Float32};
                        wk2_in::Union{Nothing,Vector{Float32}} = nothing)
+    dbg_sec!(s, :rdtreg)
     d = rd.driver::RDDriver; t = s.trees; n = t.n
     minrr = Int(rd.minrr); maxrr = Int(rd.maxrr); istep = Int(rd.istep)
     tparea = 0.0f0
@@ -5090,10 +5490,12 @@ function rd_end_apply!(rd::RootDiseaseState, s::StandState, old_tpa::Vector{Floa
     isp_rec = Int[Int(t.species[i]) for i in 1:n]
     dbh_rec = Float32[t.dbh[i] for i in 1:n]
     # rd_end_kernel! mutates wk2 + driver PROBIU/FPROB/PROBI/PROBIT; OAKL/BBKILL≡0.
-    rd_end_kernel!(rd, wk2, prob, d.rrkill, d.rdkill, d.probit, d.probiu, d.fprob,
-                   d.probi, d.propi, isp_rec, d.rootl, d.wk22, d.rroott, d.dprob,
-                   d.oakl, d.bbkill; probda = d.probda, dbhda = d.dbhda, rootda = d.rootda,
-                   dbh = dbh_rec, driver = d)
+    _tr_rd_hold(s) do
+        rd_end_kernel!(rd, wk2, prob, d.rrkill, d.rdkill, d.probit, d.probiu, d.fprob,
+                       d.probi, d.propi, isp_rec, d.rootl, d.wk22, d.rroott, d.dprob,
+                       d.oakl, d.bbkill; probda = d.probda, dbhda = d.dbhda, rootda = d.rootda,
+                       dbh = dbh_rec, driver = d)
+    end
     @inbounds for i in 1:n
         t.tpa[i] = old_tpa[i] - wk2[i]
         t.tpa[i] < 0.0f0 && (t.tpa[i] = 0.0f0)
@@ -5109,7 +5511,8 @@ before the DBH/HT update. Reduces each infected host record's diameter and heigh
 growth by the infected-root proportion (post-RDEND PROBIU/FPROB/PROBIT), then decays
 the stump root radii for next cycle. Mutates `t.diam_growth`/`t.ht_growth`.
 """
-function rd_grow_apply!(rd::RootDiseaseState, s::StandState, fint::Real)
+rd_grow_apply!(rd::RootDiseaseState, s::StandState, fint::Real) = _tr_rd_hold(() -> _rd_grow_apply!(rd, s, fint), s)
+function _rd_grow_apply!(rd::RootDiseaseState, s::StandState, fint::Real)
     d = rd.driver::RDDriver; t = s.trees; n = t.n
     minrr = Int(rd.minrr); maxrr = Int(rd.maxrr)
     tparea = 0.0f0
@@ -5118,6 +5521,7 @@ function rd_grow_apply!(rd::RootDiseaseState, s::StandState, fint::Real)
         isp_rec = Int[Int(t.species[i]) for i in 1:n]
         dg  = Float32[t.diam_growth[i] for i in 1:n]
         htg = Float32[t.ht_growth[i]   for i in 1:n]
+        rd.tr !== nothing && dbg_any(s) && _tr_rdgrow(rd, d, isp_rec)
         rd_grow_kernel!(rd, dg, htg, Float32[t.tpa[i] for i in 1:n], d.probit, d.probiu,
                         d.fprob, d.probi, d.propi, isp_rec)
         @inbounds for i in 1:n
@@ -5133,8 +5537,9 @@ function rd_grow_apply!(rd::RootDiseaseState, s::StandState, fint::Real)
             rd.crnsto[idi, i, j] = d.probd[idi, i, j]
         end
     end
-    rd.treg_on = false
-    rd_inoc_decay!(rd, d, fint)                            # rd/rdinoc.f (.FALSE.)
+    on = rd.treg_on; rd.treg_on = false
+    # rdtreg.f:76-95 GOTO 300 (no patch area, no spores due) passes over RDINOC as well: the stumps are not aged in such a cycle
+    on && rd_inoc_decay!(rd, d, fint)                      # rd/rdinoc.f (.FALSE.)
     return
 end
 
@@ -5145,37 +5550,54 @@ end
 # per-cycle mortality/spread/growth-loss driver, .sum-visible.
 # -----------------------------------------------------------------------------
 
-"""
-    root_disease_setup!(s)
-
-fvs.f RDMN1 init seam (called once at stand setup). Inert unless RD is active.
-Chunk 0 will call the ported RDSETP here (center placement + initial infection).
-"""
-# BC's RDPR CFVPA sums WK1 = the VOLS merch volume (rd_sum_report); FVS reports the inventory row at fvs.f:347, after the
-# inventory VOLS (fvs.f:211), while jl books it at the RDMN1 setup seam before compute_volumes! — rebuild it once the
-# inventory volumes exist (the RD state is untouched in between: no growth, no RD step).
-function rd_refresh_inventory_report!(s::StandState)
-    rd = s.root_disease
-    (rd_active(rd) && s.variant isa BritishColumbia && s.control.dbs_rd_sum && length(rd.sum_rows) == 1 &&
-     rd.parea[Int(rd.minrr)] > 0f0) || return nothing
-    yr, _ = rd.sum_rows[1]
-    rd.sum_rows[1] = (yr, rd_sum_report(rd, s, yr, Int(s.plot.stand_age)))
+"The inventory call of RDPR (rdmn1.f, fvs.f:347)."
+function _rd_inventory_pr!(rd::RootDiseaseState, s::StandState)
+    rd.icyc = Int32(0)
+    fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
+    if s.trees.n > 0
+        d = rd.driver::RDDriver
+        rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
+        yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
+        rd_pr!(rd, s, yr, iage)
+        (rd.irdout && s.control.dbs_rd_detail) && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))   # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
+    end
     return nothing
 end
 
+"""
+    root_disease_setup!(s)
+
+fvs.f RDMN1 at stand set-up: RDSETP (center placement and initial infection). Nothing without a root disease block.
+"""
 function root_disease_setup!(s::StandState)
-    rd = s.root_disease
-    rd_active(rd) || return nothing
+    rd = s.root_disease; rd_tr!(rd, s)
+    trn = dbg_any(s) && rd_extension_linked(s.variant)
+    trn && _tr_rd_mn1(s, 1, true)
+    trn && !rd_linked(rd) && _tr_rd_mn1(s, 1, false)
+    rd_linked(rd) || return nothing
+    r = _root_disease_setup!(rd, s)
+    trn && _tr_rd_mn1(s, 1, false)
+    return r
+end
+function _root_disease_setup!(rd::RootDiseaseState, s::StandState)
+    if !rd_active(rd)                                        # rdmn1.f:98 .NOT. LGO: no RDRANI, no RDSETP, only RDPR's report
+        rd.rd_s0 = rd.rd_ss = 55329.0                          # never seeded: rdinit.f:801-802
+        rd.driver = rd_build_driver!(rd, s.trees.n)
+        rd.pr_due = true
+        return nothing
+    end
     # rd/rdmn1.f (fvs.f:346 RDMN1(2)): a MANUAL init (not RRTREIN) with ITRN > IRRTRE first COMPRS(IRCOMP,0.5) — only the
     # FVS tree variables, the RD arrays cannot hold the list — and runs RDSETP on the compressed list. That happens after the
     # inventory .sum row and tree list (fvs.f:340 PRTRLS(1)), so jl defers it to the first cycle start (rd_mn1_compress!).
     if !rd.rrtinv && s.trees.n > RD_IRRTRE && sum(rd.parea) != 0f0
         rd.setp_deferred = true
+        mr_rdtout!(s)                               # rdmn1.f:80 (RDMN1(1), before RDSETP)
         return nothing
     end
     # RDSETP → RDCLOC/RDAREA (center placement) + RDIPRP + per-record PROBI/PROBIU/
     # FPROB/PROPI + RDINOC(true) — the initial-infection state (LSTART, ISTEP=1).
-    rd_setp!(rd, s)
+    _tr_rd_setp(() -> rd_setp!(rd, s), rd, s)
+    mr_rdtout!(s)                                   # rdmn1.f:80: before RDSETP, which writes nothing and leaves RDDAM's and STREAD's lists
     rd.driver = rd_build_driver!(rd, s.trees.n)     # 3-D PROBI/PROPI + stump lists
     rd.icyc = Int32(0)
     # rdmn1.f:31-37 RRTREIN: RDSETP ran at RDMN1(1); RDMN1(2) then COMPRS(IRCOMP, 0.5) when ITRN > IRCOMP (RDCMPR merges
@@ -5185,17 +5607,10 @@ function root_disease_setup!(s::StandState)
         return nothing
     end
     # RDSUM: the inventory (1990/icyc=0) FVS_RD_Sum row — RDPR#1 at fvs.f:347, before the cycle
-    # loop (pre-projection: rdkill/probda/rrrate=0 ⇒ Mort/Stumps/Spread=0, Inf/UnInf/BA from the
-    # initial infection). Populate PROBIT (=Σ PROBI) first, as RDPR would.
+    # loop, after the inventory's volumes and mistletoe table: rd_mn1_compress! (pre-projection: rdkill/probda/rrrate=0
+    # ⇒ Mort/Stumps/Spread=0, Inf/UnInf/BA from the initial infection). Populate PROBIT (=Σ PROBI) first, as RDPR would.
     # rdpr.f:79 IF (ITRN .EQ. 0) RETURN — no tree records ⇒ no RDPR report row (a bare stand writes no FVS_RD_Sum).
-    fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
-    if s.trees.n > 0
-        d = rd.driver::RDDriver
-        rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
-        yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
-        rd_pr!(rd, s, yr, iage)
-        (rd.irdout && s.control.dbs_rd_detail) && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))   # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
-    end
+    rd.pr_due = true
     return nothing
 end
 
@@ -5208,8 +5623,13 @@ at the first cycle start (after the inventory outputs); COMPRS here leaves NOTRI
 MEASURED FVSbc_dbfix Fir.20 rootdis: 1540 records ⇒ "COMPRESS DONE IN 2020" to 400 (2030 tree list 1200 rows).
 """
 function rd_mn1_compress!(s::StandState)
+    trn = dbg_any(s) && rd_extension_linked(s.variant) && !haskey(_mrep(s).e, :tr_rdmn12)      # the cycle driver may call this twice
+    trn && (_mrep(s).e[:tr_rdmn12] = true; _tr_rd_mn1(s, 2, true))
     rd = s.root_disease
-    (rd isa RootDiseaseState && rd.setp_deferred) || return nothing
+    trn && !(rd isa RootDiseaseState && rd.setp_deferred) && _tr_rd_mn1(s, 2, false)
+    rd isa RootDiseaseState || return nothing
+    rd.pr_due && (rd.pr_due = false; _rd_inventory_pr!(rd, s))
+    rd.setp_deferred || return nothing
     rd.setp_deferred = false
     # COMPRS classifies on DG(I) (comprs.f:166), which at fvs.f:346 still holds the LSTART dgdriv.f DO 220 DG: the measured
     # increment, 0 at HT≤4.5, else the calibration-DGF dub (MEASURED FVSbc_instr Fir.20: 0.555/0.980/… live vs jl 0).
@@ -5221,6 +5641,8 @@ function rd_mn1_compress!(s::StandState)
     # records first, so compress! merges it as FVS does (seeding after the compression lost the backdated percentile).
     s.control.oldpct_preseeded = s.control.oldpct_preseeded || _seed_cycle1_oldpct!(s)
     compress!(s, Int(rd.ircomp), 0.5)
+    mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))             # rdmn1.f:201-206
+    y1 = Int(s.control.cycle_year[1]); op_add!(s, y1, 250, y1, (Int(rd.ircomp), 0.5f0); rank = 0)      # rdmn1.f:160-163
     # No DENSE follows (unlike COMCUP, comcup.f:91), and GRINCR re-DENSEs only after a thin (grincr.f:304): cycle 1's
     # DGF reads the inventory DENSE's BA/RELDEN/AVH and the PCT COMPRS merged (comprs.f:925). MEASURED FVSbc_instr Fir.20
     # rootdis cycle-1 DGDRIV WK2 ~1% off on all 400 records when jl re-DENSEd the compressed list.
@@ -5229,15 +5651,9 @@ function rd_mn1_compress!(s::StandState)
         rd_setp!(rd, s)
         rd.driver = rd_build_driver!(rd, s.trees.n)
     end
+    trn && _tr_rd_mn1(s, 2, false)
     rd.icyc = Int32(0)
-    fill!(rd.lyarea, 0f0)                                   # rdpr.f:73-77 ICYC 0 (before the ITRN test)
-    if s.trees.n > 0
-        d = rd.driver::RDDriver
-        rd_sum!(d.probit, d.probi, max(1, Int(rd.istep)))
-        yr = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
-        rd_pr!(rd, s, yr, iage)
-        (rd.irdout && s.control.dbs_rd_detail) && push!(rd.det_rows, (yr, rd_det_report(rd, s, yr)))   # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
-    end
+    _rd_inventory_pr!(rd, s)
     return nothing
 end
 
@@ -5246,11 +5662,11 @@ end
 
 grincr.f RDMN2 seam (each cycle, before tripling). Advances the time-slot counter
 ISTEP, zeroes the RRKILL accumulator, and re-sums PROBIT (rd/rdmn2.f). Live when RD
-is active. RDSHST (windthrow stump history) is inert here (no windthrow).
+is active. RDSHST: see rd_mn2_advance!.
 """
 function root_disease_mn2!(s::StandState, fint::Real)
     rd = s.root_disease
-    (rd_active(rd) && rd.iroot != 0) || return nothing
+    rd_linked(rd) || return nothing
     d = rd.driver
     d === nothing && return nothing
     s.trees.n == 0 && return nothing
@@ -5285,9 +5701,10 @@ just before the DBH update — both woven into `grow_cycle!`.
 """
 function root_disease_treg!(s::StandState, fint::Real)
     rd = s.root_disease
-    (rd_active(rd) && rd.iroot != 0) || return nothing
+    dbg_any(s) && rd_extension_linked(s.variant) && _tr_rdtreg(s, true)
+    rd_linked(rd) || return nothing
     rd.driver === nothing && return nothing
-    rd_control!(rd, s, fint)
+    _tr_rd_hold(() -> rd_control!(rd, s, fint), s)
     return nothing
 end
 
@@ -5408,7 +5825,7 @@ Start-of-cycle WRD bookkeeping, at the DGDRIV seam (before `diameter_growth!` ov
 """
 function rd_cycle_start!(s::StandState)
     rd = s.root_disease
-    (rd === nothing || !rd_active(rd) || rd.iroot == 0 || rd.driver === nothing) && return
+    (rd === nothing || !rd_linked(rd) || rd.driver === nothing) && return
     t = s.trees; n = t.n
     d = rd.driver::RDDriver
     m = d.n
@@ -5464,8 +5881,9 @@ PROBIT, PROBL, FFPROB, PROBI/PROPI over 1:ISTEP); RDKILL/OAKL/BBKILL are NOT mov
 FVS). ROOTH/XMTH are not carried by the jl driver. Gate = RDATV LGO + TPAREA≠0 (rdtdel.f).
 """
 function rd_tdel!(rd::RootDiseaseState, ivac::Int, irec::Int)
-    rd_active(rd) || return                           # RDATV: LGO = RRTINV .OR. RRMAN
     (irec <= length(rd.wk1) && ivac <= length(rd.wk1)) && (rd.wk1[ivac] = rd.wk1[irec])   # TREMOV WK1 (tremov.f:94)
+    _rdt(rd, "RDTDEL") && _tr_rdtdel(rd.tr, rd)
+    rd_active(rd) || return                           # RDATV: LGO = RRTINV .OR. RRMAN
     d = rd.driver
     d === nothing && return
     tparea = 0.0f0
@@ -5498,9 +5916,10 @@ end
 The `onmove` callback for `tredel_compact!`/`comcup!`: `rd_tdel!` bound to the stand's
 root-disease state when an RD driver exists, else `nothing` (no-RD stands unaffected).
 """
-rd_tdel_hook(s) = (s.root_disease !== nothing && rd_active(s.root_disease) &&
+rd_tdel_hook(s) = (s.root_disease !== nothing && rd_linked(s.root_disease) &&
                    s.root_disease.driver !== nothing) ?
-                  ((iv, ir) -> rd_tdel!(s.root_disease, iv, ir)) : nothing
+                  ((iv, ir) -> rd_tdel!(s.root_disease, iv, ir)) :
+                  dbg_any(s) && rd_extension_linked(s.variant) && dbg(s, "RDTDEL") ? ((_, _) -> _tr_rdtdel(s, s.root_disease)) : nothing
 
 """
     rd_cmpr!(s, classes, wk2)
@@ -5613,7 +6032,7 @@ merges their disease state the way the oracle's COMMON holds it. jl otherwise ap
 """
 function rd_estb_sync!(s::StandState)
     rd = s.root_disease
-    (rd isa RootDiseaseState && rd_active(rd) && rd.iroot != 0 && rd.driver !== nothing) || return
+    (rd isa RootDiseaseState && rd_linked(rd) && rd.driver !== nothing) || return
     d = rd.driver::RDDriver
     n = s.trees.n
     d.n < n || return
@@ -5634,7 +6053,7 @@ WK1 of a sprout is 0 (esuckr.f:326).
 """
 function rd_sprout_sync!(s::StandState)
     rd = s.root_disease
-    (rd isa RootDiseaseState && rd_active(rd) && rd.iroot != 0 && rd.driver !== nothing) || return
+    (rd isa RootDiseaseState && rd_linked(rd) && rd.driver !== nothing) || return
     d = rd.driver::RDDriver
     n = s.trees.n
     d.n < n || return
@@ -5676,7 +6095,7 @@ end
 # past the nlive-sized driver (garbage ⇒ nondeterministic growth-loss + volume
 # InexactError crashes). Called from grow_cycle! right after triple_records!.
 function rd_triple_driver!(rd::RootDiseaseState, nlive::Int)
-    (rd_active(rd) && rd.iroot != 0) || return
+    rd_linked(rd) || return
     d = rd.driver
     d === nothing && return
     nlive <= 0 && return

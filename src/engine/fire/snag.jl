@@ -191,13 +191,13 @@ end
 """
     fmsadd_bin!(s, items, year; yrdead = year, ityp, bolefn)
 
-One FMSADD call. `items` are the call's dead trees in FVS tree order as tuples (sp, d, hsee, ht, hdead, den, htrunc):
+One FMSADD call (`idx`, `firkil`, `scro`: the tree numbers, FIRKIL and FMSCRO for the DEBUG trace). `items` are the call's dead trees in FVS tree order as tuples (sp, d, hsee, ht, hdead, den, htrunc):
 `hsee` is FMSSEE's height (class MAXHT/MINHT), `ht` the HT(I) that picks HTCL, `hdead` the tree's HTDEAD contribution
 (ITYP=3: MAX(HT,NORMHT·.01), fmsadd.f:161; else HT) and `htrunc` its broken-top height (ITYP=3 only; ≤0 = none). DBHS
 and HTDEAD are density-weighted running means; for ITYP=3 the current height is overwritten by each tree (ITRUNC·.01 or
 the running HTDEAD), else it is HTDEAD. `bolefn(sp, dbhs, htdead)` gives the record's (bolevol, fallvol) in tons/stem.
 """
-function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year, ityp::Int, bolefn)
+function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year, ityp::Int, bolefn, idx = nothing, firkil = nothing, scro = nothing)
     fs = s.fire; isempty(items) && return s
     mn = Dict{Tuple{Int,Int},Float32}(); mx = Dict{Tuple{Int,Int},Float32}()
     for it in items
@@ -211,13 +211,14 @@ function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year
         push!(keys3, (k[1], k[2], 1))
         (mx[k] - mn[k]) > 20f0 && push!(keys3, (k[1], k[2], 2))
     end
+    recno = dbg_any(s) && _tr_on(s) ? _tr_fmsadd_trees(s, items, keys3, mn, mx, idx, firkil, ityp, scro) : nothing
     rec = Dict{NTuple{3,Int},Vector{Float32}}(k => Float32[0, 0, 0, -1] for k in keys3)   # dend, dbhs, htdead, htih
     for it in items
         den = it[6]; den > 0f0 || continue
         sp = it[1]; d = it[2]; dbhcl = _snag_dbhcl(d); k2 = (sp, dbhcl)
         mid = (mx[k2] - mn[k2]) > 20f0 ? (mx[k2] + mn[k2]) / 2f0 : 0f0
         htcl = (mid <= 0f0 || it[4] < mid) ? 1 : 2
-        r = rec[(sp, dbhcl, htcl)]
+        r = get(rec, (sp, dbhcl, htcl), nothing); r === nothing && continue      # no record for heights of 0 or less (fmsadd.f:115, :326)
         tot = r[1] + den
         r[3] = (r[3] * r[1] + it[5] * den) / tot
         r[2] = (r[2] * r[1] + d * den) / tot
@@ -242,6 +243,7 @@ function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year
                   htcur = ityp == 3 ? r[4] : r[3], yrdead = yrdead, slot = j)
         j == 0 && push!(ctx.taken, length(fs.snags.sp))
     end
+    recno === nothing || _tr_fmsadd_recs(s, keys3, recno)
     return s
 end
 
@@ -295,15 +297,16 @@ function ffe_east_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
         mcf = _snag_merch_cuft_on(s, sp, d, htd)
         vmax = _fm_cuft(s, sp, d, htd; merch = false)
     end
+    hv = fmsvol_h(s, sp, d, htd)                         # H as NATCRS left it
     if topkill && mcf > 0f0
         cc = s.control
         merch_std = (stmp = cc.sp_stump_ht, topd = cc.sp_top_diam, scfstmp = cc.sp_scf_stump,
                      scftop = cc.sp_scf_topd, bftopd = cc.sp_bf_topd, bfstmp = cc.sp_bf_stump)
         # fmsvol.f:109 BARK = BRATIO(JS,D,H): the variant bratio.f (SN Fort Bragg IFOR=20 via the calib bark)
-        _, mcf, _ = cftopk(merch_std, sp, d, htd, vmax, mcf, 0f0, vmax, variant_bratio(s, sp, d, htd),
+        _, mcf, _ = cftopk(merch_std, sp, d, hv, vmax, mcf, 0f0, vmax, variant_bratio(s, sp, d, htd),
                            unsafe_trunc(Int, xht * 100f0))
     end
-    return max(0.005454154f0 * htd, mcf)
+    return max(0.005454154f0 * hv, mcf)
 end
 function _snag_bole_tons(s::StandState, i::Int; soft::Bool = false)::Float32
     fs = s.fire; sn = fs.snags; coef = s.coef
@@ -363,8 +366,9 @@ const _FM_NZERO = 0.01f0    # NZERO: snag density treated as zero; DZERO = NZERO
 # TVOLI = FMSVL2(…,'D') at (DIAM, HTD), no top-kill (`_fm_tvoli`). One routine for every variant (fmcwd.f is shared).
 function _fm_cwd_split!(s::StandState, sp::Int, dbh::Float32, htd::Float32, dis::Float32, dih::Float32,
                         hiht_s::Float32, hiht_h::Float32, loht_s::Float32, loht_h::Float32;
-                        tvoli::Float32 = _fm_tvoli_floor(s, sp, dbh, htd))
+                        tvoli::Float32 = _fm_tvoli_floor(s, sp, dbh, htd), isng::Int = 0)
     (dis + dih) <= 0f0 && return
+    tr = isng > 0 && dbgr(s, "FMCWD"); sdiff = 0f0           # CWD3 has DEBUG = .FALSE.
     diam = dbh <= 0.1f0 ? 0.1f0 : dbh
     rhrat = ((htd * 12f0) - 54f0) / (0.5f0 * diam)
     bph = ntuple(j -> max(0.10f0, htd - (0.5f0 * _CWD_BP[j] * rhrat) / 12f0), Val(10))   # BPH(0:9) → 1:10
@@ -386,8 +390,14 @@ function _fm_cwd_split!(s::StandState, sp::Int, dbh::Float32, htd::Float32, dis:
             r2 = r1 * (1f0 - (hicut / htd)); p1 = ((r2 * r2) * (htd - hicut)) / (r1sq * htd)
             r2 = r1 * (1f0 - (locut / htd)); p2 = ((r2 * r2) * (htd - locut)) / (r1sq * htd)
             dif = max(0f0, p2 - p1) * tvoli
+            if tr                                            # fmcwd.f:398 (VHI, VLO stay 0)
+                sdiff += dif
+                trl(s, "R2=", sqrt(r2 * r2), "P1=", p1, "P2=", p2, " DIF=", dif, " OLDDIF=", 0f0, " SDIFF=", sdiff, " S2=", 0f0)
+            end
             dif = dif * den
             dif > 1f-6 && (s.fire.cwd[j, k, idc] += dif * v2t * scnv)
+            tr && trf(s, "(' I=',I4,' K=',I2,' LOCUT=',F7.3,' HICUT=',F7.3,' VHI=',F7.3,' VLO=',F7.3,' DIF=',F8.5,' ADD=',F10.6,' TVOLI=',F10.6)",
+                      isng, k, locut, hicut, 0f0, 0f0, dif, dif > 1f-6 ? dif * v2t * scnv : 0f0, tvoli)
         end
     end
     return
@@ -399,7 +409,7 @@ end
 # has no such floor — FMSVL2('D') of a 0.23" D / 2.07 ft BC snag is 0 live (private FVSbc_dbfix fmcwd.f trace, SkyRanch-2.0m simfire
 # 2029: TVOLI 0, 0, 8.4E-4, 0.1806 for the first four snags; the floor gave 0.0113, 0.0178, 0.0252 cuft/tree of extra down wood).
 _fm_tvoli_floor(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
-    s.variant isa BritishColumbia ? _fm_tvoli(s, sp, d, h) : max(0.005454154f0 * h, _fm_tvoli(s, sp, d, h))
+    s.variant isa BritishColumbia ? _fm_tvoli(s, sp, d, h) : max(_fm_xfloor(s, sp, d, h), _fm_tvoli(s, sp, d, h))
 _fm_tvoli(s::StandState, sp::Int, d::Float32, h::Float32)::Float32 =
     _ffe_west_vol(s.variant) ? ffe_west_nocut(s, sp, d, h)[1] : _snag_merch_cuft_on(s, sp, d, h)
 
@@ -431,16 +441,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
     # (no at_year) = cur, so all other callers are unchanged.
     eff = at_year === nothing ? cur : Int(at_year)
     fallen = 0f0
-    # Last qualifying burn year (scorch > PBSCOR) for the post-burn PBTIME fall window — snag- AND
-    # year-INDEPENDENT, so compute it ONCE here. (It used to be recomputed inside the per-snag × per-year
-    # loops, and `fs.burn_reports::Vector{Any}` boxes `.scorch`/`.year` on every access ⇒ ~1.4 MB per fire
-    # run; hoisting drops that to one pass. The `::` asserts de-box the Any-element field reads.)
-    byr = 0
-    let pbscor = fs.params.pb_scor
-        @inbounds for br in fs.burn_reports
-            (br.scorch::Float32) > pbscor && Int(br.year::Int) > byr && (byr = Int(br.year::Int))
-        end
-    end
+    byr = Int(fs.burnyr)
     @inbounds for i in (only === nothing ? eachindex(sn.sp) : (only:only))
         sp = sn.sp[i]
         # Advance the snag only by the years it has actually STOOD since death (capped at this step's
@@ -485,6 +486,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
             dfall = snag_fall_density(coef, sp, sn.dbh[i], sn.origden[i], denttl;
                                       fallx = fx, alldwn = ad, variant = s.variant,
                                       itype = _r6_itype(s), kodfor = Int(s.plot.user_forest_code))
+            _tr_fmsfall(s, eff, Int(sp), sn.dbh[i], denttl, fx)
             dfis = denttl > 0f0 ? sn.den_soft[i] * dfall / denttl : 0f0
             dfih = denttl > 0f0 ? sn.den_hard[i] * dfall / denttl : 0f0
             # Post-burn accelerated fall (FMSNAG fmsnag.f:200-214; rates FMSFALL fmsfall.f:102-119): snags
@@ -493,12 +495,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
             # snags fall RSOFT (PBSOFT=1 ⇒ ~all over PBTIME, via DZERO=NZERO/50); large hard snags are NOT
             # accelerated. Fire-killed snags are hard & mostly small, so the RSMAL·den_hard term drives the
             # post-fire fine down-wood pulse that was missing (fire_early 2005 lt3 1.4 vs live 13.4).
-            # BURNYR is the PERSISTENT last actual burn year (FVS keeps it across cycles for the PBTIME
-            # window); jl's `fire_year` is the SCHEDULED year and is cleared after firing, so derive the
-            # last burn from the accumulated burn_reports instead.
-            # Post-burn fall params (SNAGPBN-overridable; defaults = SN fmvinit.f:1100-1104). BURNYR is set
-            # at a fire only when the scorch height exceeds PBSCOR (fmburn.f:414) — derive the last qualifying
-            # burn from the accumulated burn_reports' scorch (fire_year is the scheduled year, cleared after firing).
+            # Post-burn fall params (SNAGPBN-overridable; defaults = SN fmvinit.f:1100-1104).
             p = fs.params
             if byr > 0
                 # fmsnag.f:182-190: in the burn year and the year after ((IYR−BURNYR) ≤ 1) FMSNAG STORES the record's
@@ -546,6 +543,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
                 dfih > sn.den_hard[i] - dz && (dfih = sn.den_hard[i])
             end
             sn.den_soft[i] -= dfis; sn.den_hard[i] -= dfih
+            _tr_cwd1(s, i, dfih, dfis)
             # Fallen-bole biomass into the down-wood pools, SPLIT by the snag's hard/soft state into the
             # matching CWD pool (FMCWD CWD1, fmcwd.f:K=1 soft DIS → cwd[:,1,:]; K=2 hard DIH → cwd[:,2,:]),
             # with the SCNV density conversion (fmcwd.f:61 SCNV=(0.80 soft,1.00 hard)): a SOFT (decayed)
@@ -558,7 +556,7 @@ function update_snags!(s::StandState, nyears::Integer; at_year::Union{Nothing,In
             if sn.height[i] > 0f0
                 # HIHT(1)=HTIS(I), HIHT(2)=HTIH(I) (fmcwd.f:164-165); TVOLI = FMSVL2('D') (the variant-aware cone floor)
                 _fm_cwd_split!(s, Int(sp), sn.dbh[i], sn.height[i], dfis, dfih, sn.htcur_soft[i], sn.htcur[i], 1.0f0, 0.10f0;
-                               tvoli = _fm_tvoli_floor(s, Int(sp), sn.dbh[i], sn.height[i]))
+                               tvoli = _fm_tvoli_floor(s, Int(sp), sn.dbh[i], sn.height[i]), isng = i)
             else    # jl-only: a snag with no recorded height (bare add_snag!) books its bole into the DBH class
                 kd = _cwd_size_class(sn.dbh[i])
                 fs.cwd[kd, 2, idc] += a * dfih; fs.cwd[kd, 1, idc] += a * dfis * 0.80f0
@@ -653,13 +651,16 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
     # SN/CS keep HTX=0 (sn/fmvinit.f:1089) yet FMSNAG still calls FMSNGHT for every standing pool: HTSNEW = HTCURR, then
     # fmsnght.f:164 `HTSNEW < 1.5 ⇒ 0` — a snag shorter than 1.5 ft is broken to fuel (CWD2) and its density zeroed
     # (fmsnag.f:262-270) in its first FMSNAG year. So the loop runs with HTX=0 for species without an entry.
-    (isempty(fs.params.snag_htx) && !_snag_htx0_default(s.variant)) && return
     sn = fs.snags; htxmap = fs.params.snag_htx
+    if isempty(htxmap) && !_snag_htx0_default(s.variant)
+        (dbg_any(s) && only !== nothing && sn.den_hard[only] + sn.den_soft[only] > 0f0) && _tr_cwd2(s, only)
+        return
+    end
     iyr = at_year === nothing ? Int(current_cycle_year(s)) : Int(at_year)
     # HTR1 (first-50%-height loss rate) is VARIANT-specific (fmvinit.f): SN/CS 0.01, NE 0.015, LS 0.1. HTR2
     # (after-50%) = 0.01 all four. jl formerly hardcoded 0.1 (the LS value) — inert for NE (snag_htx empty)
     # but a latent cross-variant bug; NE now populates snag_htx (=1.0), so its HTR1 must be its own 0.015.
-    HTR1 = _snag_htr1(s.variant); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
+    HTR1 = _snag_htr1(s); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
     ci75 = s.variant isa CentralIdaho
     # PN/WC/BM/EC/OP (+ SO's Oregon forests) FMSNGHT call FMR6HTLS (fmsnght.f:74-93) on EVERY call — one RANN per
     # FMSNGHT, i.e. per snag record per non-empty hard/soft pool — and use its SNHTLS loss whenever the pool's HTX is
@@ -696,12 +697,16 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
         (sn.den_hard[i] + sn.den_soft[i]) > 0f0 || continue
         x2h = 0f0; x2s = 0f0
         if r6 !== :none
-            sn.den_hard[i] > 0f0 && (x2h = r6_htls(r6, Int(sn.sp[i]), rann!(s.rng)))   # FMSNGHT(…,IHRD=1,…)
-            sn.den_soft[i] > 0f0 && (x2s = r6_htls(r6, Int(sn.sp[i]), rann!(s.rng)))   # FMSNGHT(…,IHRD=0,…)
+            if sn.den_hard[i] > 0f0                                                     # FMSNGHT(…,IHRD=1,…)
+                y = rann!(s.rng); x2h = r6_htls(r6, Int(sn.sp[i]), y); _tr_r6htls(s, r6, Int(sn.sp[i]), x2h, y)
+            end
+            if sn.den_soft[i] > 0f0                                                     # FMSNGHT(…,IHRD=0,…)
+                y = rann!(s.rng); x2s = r6_htls(r6, Int(sn.sp[i]), y); _tr_r6htls(s, r6, Int(sn.sp[i]), x2s, y)
+            end
         end
         htx = get(htxmap, Int32(sn.sp[i]), nothing)
         if htx === nothing
-            _snag_htx0_default(s.variant) || continue
+            _snag_htx0_default(s.variant) || (_tr_cwd2(s, i); continue)
             htx = (0f0, 0f0, 0f0, 0f0)
         end
         htd = sn.height[i]
@@ -709,6 +714,7 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
         # IHRD=1 / IHRD=0. They differ only where PSOFT>0 (SNAGPSFT) made a soft pool at creation.
         oldhth = -1f0; oldhts = -1f0
         newhth = sn.htcur[i]; newhts = sn.htcur_soft[i]
+        _tr_cwd2(s, i)
         (htd > 0f0) || continue
         if sn.den_hard[i] > 0f0 && sn.htcur[i] > 0f0
             oldhth = sn.htcur[i]; newhth = fmsnght(Int(sn.sp[i]), htx, htd, oldhth, false, x2h)
@@ -721,11 +727,11 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
             if _ffe_cwd2(s.variant)
                 # CWD2(I, DIH, DIS, OLDHTH, OLDHTS) (fmcwd.f:207-246): HIHT(1)=OLDHTS, HIHT(2)=OLDHTH, LOHT(1)=HTIS, LOHT(2)=HTIH —
                 # the same label-1000 split as CWD1 on TVOLI = FMSVL2('D') of (DBHS, HTDEAD)
-                _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], htd, sn.den_soft[i], sn.den_hard[i], oldhts, oldhth, newhts, newhth)
+                _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], htd, sn.den_soft[i], sn.den_hard[i], oldhts, oldhth, newhts, newhth; isng = i)
             elseif _snag_htx0_default(s.variant)
                 # SN/CS: the only CWD2 piece at HTX=0 is a <1.5-ft snag broken to fuel — same TVOLI basis as its CWD1 fall
                 _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], htd, sn.den_soft[i], sn.den_hard[i], oldhts, oldhth, newhts, newhth;
-                               tvoli = max(0.005454154f0 * htd, _fm_tvoli(s, Int(sn.sp[i]), sn.dbh[i], htd)))
+                               tvoli = _fm_tvoli_floor(s, Int(sn.sp[i]), sn.dbh[i], htd), isng = i)
             end
         end
         sn.htcur[i] = newhth; sn.htcur_soft[i] = newhts
@@ -759,9 +765,12 @@ function fmsnag_year!(s::StandState, iyr::Integer)
     fs = s.fire; sn = fs.snags
     isempty(sn.sp) && return s
     r6save = _snag_r6htls(s) === :none ? nothing : rannget(s.rng)
+    tr = dbgr(s, "FMSNAG"); trs = dbgr(s, "FMR6SDCY")
     @inbounds for i in eachindex(sn.sp)
+        tr && trl(s, "IN FMSNAG I=", i, " DENIS=", sn.den_soft[i], " DENIH=", sn.den_hard[i])
         update_snags!(s, 1; at_year = iyr, only = i)
         ffe_snag_height_loss!(s, 1; at_year = iyr, only = i)
+        (trs && sn.den_hard[i] > 0f0 && _snag_hard_flag(s, i, iyr)) && _tr_fmsngdk(s, Int(sn.sp[i]), sn.dbh[i])   # fmsnag.f:282-285
     end
     r6save === nothing || rannput!(s.rng, r6save)
     return s
@@ -812,13 +821,12 @@ function snag_summary(s::StandState)
         # NOT the factored `DECAYX·(1.24·D+13.82)`. At the age≈DKTIME near-tie boundary this sub-ULP order
         # difference flips boundary cohorts' hard/soft classification. (XMOD=1 for SN.)
         # …and FMSNAG never ran before the inventory year, so the inventory report still sees every snag HARD.
-        if !_snag_hard_flag(s, i, iyr)
-            ds += dh; dh = 0f0                              # initially-hard snag now reported SOFT (HARD flag false)
-        end
-        thd[7] += dh; tsf[7] += ds                          # slot 7 = total (all snags)
-        for c in 1:6
-            d >= snprcl[c] || continue
-            thd[c] += dh; tsf[c] += ds
+        # fmssum.f:52-70: DENIS and the softened DENIH are added one after the other (the REAL sum depends on it).
+        hard = _snag_hard_flag(s, i, iyr)
+        for c in 1:7                                        # slot 7 = total (all snags)
+            c == 7 || d >= snprcl[c] || continue
+            tsf[c] += ds
+            hard ? (thd[c] += dh) : (tsf[c] += dh)
         end
     end
     return (hard = Tuple(thd), soft = Tuple(tsf))
@@ -841,6 +849,7 @@ function snagout_window!(s::StandState)::Bool
     a = ffe_find(s, 2512)
     if !isempty(a)
         u.snagout_yrs = (iyr, unsafe_trunc(Int32, Float32(iyr) + a[1].params[1]))
+        rpt_on(s) && (e = _mrep(s).e; e[:snag_unit] = Int(a[1].params[3]); e[:snag_head] = a[1].params[4] == 0f0)   # JSNOUT, LSHEAD
         ffe_done!(s, a[1])
     end
     return u.snagout_yrs[1] <= iyr <= u.snagout_yrs[2]
@@ -952,19 +961,20 @@ end
 # volume). Tree order = FMSADD's I=1..MAXTRE over the dead block (last input record first).
 function _seed_input_snags_fmsadd!(s::StandState, yr::Integer)
     fs = s.fire; t = s.trees; coef = s.coef; sd = coef.species; ifor = Int(s.plot.forest_idx)
-    items = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
+    items = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; idx = Int[]      # idx: IREC2..MAXTRE, for the DEBUG trace
     @inbounds for i in (t.n + t.ndead):-1:(t.n + 1)
         den = t.tpa[i]; d = t.dbh[i]
-        (den > 0f0 && d >= 1f0) || continue
+        den > 0f0 || continue                                  # any DBH: FMSSEE and FMSADD have no lower limit
         sp = Int(t.species[i])
         h = t.height[i] > 0f0 ? t.height[i] : max(4.5f0, _htdbh_height(sd, sp, d, ifor; isne = s.variant isa Northeast))
         hd = t.norm_ht[i] > 0 ? max(h, t.norm_ht[i] * 0.01f0) : h
         hsee = t.trunc[i] > 0 ? t.trunc[i] * 0.01f0 : h       # cratet.f:482-488 FMSSEE HS (top-killed ⇒ ITRUNC·.01)
-        push!(items, (sp, d, hsee, h, hd, den, t.trunc[i] > 0 ? t.trunc[i] * 0.01f0 : -1f0))
+        push!(items, (sp, d, hsee, h, hd, den, t.trunc[i] > 0 ? t.trunc[i] * 0.01f0 : -1f0)); push!(idx, variant_maxtre(s.variant) + t.n + 1 - i)
         _, _, rbio = jenkins_biomass(coef, sp, d)
         fs.bioroot += rbio * den * (fs.user.crdcay > 0f0 ? fpowi(1f0 - fs.user.crdcay, 10) : 1f0)   # fmsadd.f:316 REAL**10 ⇒ libgcc __powisf2
     end
-    return fmsadd_bin!(s, items, yr; ityp = 3, bolefn = _r6_snag_bolefn(s))
+    return fmsadd_bin!(s, items, yr; ityp = 3, bolefn = _r6_snag_bolefn(s), idx = idx,
+                       scro = (k, i, den) -> _tr_fmscro(s, i, items[k][1], items[k][2], _TR_ZERO6, _TR_ZERO6, den, Int(yr), 3))
 end
 
 """
@@ -1006,17 +1016,23 @@ requests / FFE.
 function ffe_add_snaginit!(s::StandState)
     fs = s.fire
     (fs === nothing || !fs.active || isempty(fs.snaginit)) && return s
-    coef = s.coef; c = s.control; sd = coef.species
+    coef = s.coef
     v2t = coef_col(coef, :v2t); ifor = Int(s.plot.forest_idx)
     invyr = Int(current_cycle_year(s))
     s.control.merch_init || init_merch_standards!(s)
-    @inbounds for (spf, df, htdf, htcf, agef, denf) in fs.snaginit
+    tr = dbg_any(s) && _tr_on(s); nold = length(fs.snags.sp); io = IOBuffer()
+    @inbounds for (jdo, (spf, df, htdf, htcf, agef, denf)) in enumerate(fs.snaginit)
         sp = Int(spf); d = df; den = denf
-        (sp >= 1 && d >= 1f0 && den > 0f0) || continue
-        age = max(0, round(Int, agef))
-        yr = invyr - age                                     # death year = inventory − AGE (fmsnag.f:99)
-        h = htdf > 0f0 ? htdf : max(4.5f0, _htdbh_height(sd, sp, d, ifor; isne = s.variant isa Northeast))
-        htc = htcf > 0f0 ? htcf : h                          # HTIH (current top) → fall-cone truncation
+        if tr && dbg(s, "FMSNAG")
+            print(io, list_directed(" IN FMSNAG JDO=", jdo, " JSP=", sp))
+            ffmt(io, "(' IN FMSSEE, IT=',I4,' JSP=',I3,' D=',F7.3,' H=',F7.3,' SNUM=',F7.3,' ITYP=',I3)", 1, sp, d, htdf, den, 4)
+        end
+        tr && dbg(s, "FMSADD") && ffmt(io, "(' FMSADD CYCLE=',I2,' YEAR=',I5,' LFMON=',L2,' ITYP=',I5,' ITRN=',I5)", dbg_icyc(s),
+                                       trunc(Int, Float32(invyr) - agef), true, -jdo, s.trees.n)
+        (sp >= 1 && den > 0f0 && d >= 0f0 && htdf > 0f0) || continue   # without a height at death FMSADD makes no record (fmsadd.f:115)
+        yr = trunc(Int, Float32(invyr) - agef)               # fmsnag.f:97 INT(REAL(IYR) - AGE)
+        h = htdf
+        htc = htcf                                           # HTIH = PRMS(4), -1 if blank (fmsadd.f, end) → fall-cone truncation
         # Snag stem (bole) volume at death = the variant's MERCH cubic (FMSVOL), × V2T → biomass. NE uses the
         # R9 Clark merch (v4+v7, the same basis as the live-tree `merch_cuft_vol`); SN uses R8 Clark v[4]. Using
         # the SN R8 path for NE returns 0 (the NE vol_eq is not an R8 Clark string) ⇒ snag_bole_carbon then falls
@@ -1055,11 +1071,19 @@ function ffe_add_snaginit!(s::StandState)
         # each SNAGINIT is its own FMSADD(YEAR,-JDO) call (fmsnag.f:99): it may reuse an emptied record
         slot = _fmsadd_slot!(fs, _fmsadd_ctx(fs))
         add_snag!(fs, sp, d, den, yr; bolevol = bolevol, fallvol = fallvol, height = h, htcur = htc, slot = slot)
+        x = slot == 0 ? length(fs.snags.sp) : slot
+        fs.snags.htcur[x] = fs.snags.htcur_soft[x] = htc     # also -1 (blank field 4), which add_snag! takes as "not given"
+        tr && dbg(s, "FMCBIO", 1) && ffmt(io, "(' ENTERING FMCBIO CYCLE = ',I2)", 1)
+        if tr && dbg(s, "FMSADD")
+            sn = fs.snags
+            ffmt(io, "(' IN FMSADD, X=',I5,' DEND=',F10.3,' DENIH=',F10.3,' DENIS=',F10.3)", x, sn.origden[x], sn.den_hard[x], sn.den_soft[x])
+        end
         _, _, rbio = jenkins_biomass(coef, sp, d)
         # fmsadd.f:386-390: XDCAY=(1-CRDCAY)**PRMS(5) — a REAL exponent (libm powf), 1 when PRMS(5)<=0
         xd = (fs.user.crdcay > 0f0 && agef > 0f0) ? fpow(1f0 - fs.user.crdcay, Float32(agef)) : 1f0   # fmsadd.f:387
-        fs.bioroot += rbio * den * xd
+        push!(fs.user.bioroot_init, rbio * den * xd)            # FMSNAG adds it after FMCRBOUT's decay of the cycle (fmmain.f:206, :232)
     end
+    tr && (_mrep(s).e[:tr_snaginit] = (length(fs.snags.sp) - nold, String(take!(io))))      # written by _tr_fmsnag_head
     return s
 end
 
@@ -1080,6 +1104,7 @@ function _fmsalv!(s::StandState)::Bool
         a.icflag == Int32(2501) || continue
         act_due(s, a.year) || continue          # OPFIND: the activities of the CURRENT cycle (ffe_acts.jl)
         fs.salv_isalvs = Int32(round(a.params[1])); fs.salv_isalvc = Int32(round(a.params[2]))
+        op_act!(s, 2501, a.params, yr)
     end
     isalvs = Int(fs.salv_isalvs); isalvc = Int(fs.salv_isalvc)
     west = _ffe_west_vol(s.variant)
@@ -1089,17 +1114,19 @@ function _fmsalv!(s::StandState)::Bool
               ffe_east_snag_vol_at(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], soft ? sn.htcur_soft[i] : sn.htcur[i]) :
               _snag_bole_tons(s, i; soft = soft) / (v2t[sn.sp[i]] / 2000f0)    # FMSALV: FMSVOL(I,HTIS)/(I,HTIH)
     # FMSALV's salvage snag list (fmsalv.f:85-95: NSNAGSALV, SPSSALV/DBHSSALV/HARDSALV, SALVSPA = 0) for SALVVOL
-    evs = :SALVVOL in s.control.ev_x.uses
+    evs = :SALVVOL in s.control.ev_x.uses || :TREEBIO in s.control.ev_x.uses
     if evs
         ns = length(sn.sp)
         s.control.ev_x.salv = (sp = Int32[sn.sp[i] for i in 1:ns], dbh = Float32[sn.dbh[i] for i in 1:ns],
                                hard = Bool[_snag_hard_flag(s, i, yr) for i in 1:ns], hh = Float32[sn.htcur[i] for i in 1:ns],
+                               hd = Float32[sn.height[i] for i in 1:ns], hs = Float32[sn.htcur_soft[i] for i in 1:ns],
                                spa1 = zeros(Float32, ns), spa2 = zeros(Float32, ns),
                                vh = zeros(Float32, ns), vs = zeros(Float32, ns))
     end
-    totvol = 0f0
+    totvol = 0f0; trv = dbg_any(s) && any(a -> a.icflag in (2501, 2520) && act_due(s, a.year), s.control.schedule)      # fmsalv.f:97-98
     @inbounds for i in eachindex(sn.sp)
         (sn.den_soft[i] + sn.den_hard[i]) > 0f0 || continue
+        trv && _tr_salv_vol(s, i)
         sn.den_soft[i] > 0f0 && (totvol = totvol + sn.den_soft[i] * svol(i; soft = true))
         sn.den_hard[i] > 0f0 && (totvol = totvol + sn.den_hard[i] * svol(i))
     end
@@ -1111,6 +1138,7 @@ function _fmsalv!(s::StandState)::Bool
         mindb = max(0f0, mindb); maxdb = min(999f0, maxdb); maxag = max(0f0, maxag)
         (oksft > 2f0 || oksft < 0f0) && (oksft = 0f0)
         oksoft = Int(trunc(oksft)); prop = min(1f0, max(0f0, prop)); proplv = min(1f0, max(0f0, proplv))
+        thisrm = 0f0                                         # THISRM: the volume this activity removes
         @inbounds for i in eachindex(sn.sp)
             linc = _salv_included(s, Int(sn.sp[i]), isalvs)
             (sn.den_soft[i] + sn.den_hard[i]) <= 0f0 && continue
@@ -1119,6 +1147,7 @@ function _fmsalv!(s::StandState)::Bool
             (sn.den_hard[i] <= 0f0 && oksoft == 1) && continue
             (sn.den_soft[i] <= 0f0 && oksoft == 2) && continue
             ((yr - Int(sn.yrdead[i])) > maxag || sn.dbh[i] >= maxdb || sn.dbh[i] < mindb) && continue
+            dbg_any(s) && _tr_salv_vol(s, i; twice = true)
             isoftv = sn.den_soft[i] > 0f0 ? svol(i; soft = true) : 0f0
             ihardv = sn.den_hard[i] > 0f0 ? svol(i) : 0f0
             # fmsalv.f:225-228: DENIH(I) (the initially hard stems) is cut by the record's HARD(I) flag as the last FMSNAG left it: a snag
@@ -1135,11 +1164,14 @@ function _fmsalv!(s::StandState)::Bool
             sn.den_soft[i] <= 0f0 && (sn.den_soft[i] = 0f0); sn.den_hard[i] <= 0f0 && (sn.den_hard[i] = 0f0)
             salvtpa = salvtpa + cutdis + cutdih
             cutvol = cutvol + (cutdis * isoftv + cutdih * ihardv)
+            thisrm = thisrm + (cutdis * isoftv + cutdih * ihardv) * (1f0 - proplv)
             if sn.height[i] > 0f0                                                              # CWD1(I, DIH, DIS)
-                _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], cutdis * proplv, cutdih * proplv,
-                               sn.htcur_soft[i], sn.htcur[i], 1.0f0, 0.10f0;
-                               # CWD1 (fmsalv.f:261): TVOLI = FMSVL2(SP,DBHS,HTDEAD,-1,…,'D',LMERCH=.FALSE.) — the death-time stem volume, no top kill
-                               tvoli = _fm_tvoli_floor(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i]))
+                _tr_salv_cwd(s, i, cutdih * proplv, cutdis * proplv) do k
+                    _fm_cwd_split!(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], cutdis * proplv, cutdih * proplv,
+                                   sn.htcur_soft[i], sn.htcur[i], 1.0f0, 0.10f0;
+                                   # CWD1 (fmsalv.f:261): TVOLI = FMSVL2(SP,DBHS,HTDEAD,-1,…,'D',LMERCH=.FALSE.) — the death-time stem volume, no top kill
+                                   tvoli = _fm_tvoli_floor(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i]), isng = k)
+                end
             end
             fs.tonrms = fs.tonrms + (cutdis * isoftv + cutdih * ihardv) * (v2t[sn.sp[i]] / 2000f0) * (1f0 - proplv)
             # fmsalv.f:270-285: the salvage joins the harvested-wood C accounting — X = (CUTDIS·ISOFTV2 + CUTDIH·IHARDV2)·V2T·(1−PROPLV) with
@@ -1153,20 +1185,25 @@ function _fmsalv!(s::StandState)::Bool
                 # NATCRS at (DBHS, HTDEAD) then CFTOPK at INT(XHT·100) ⇒ VOL2HT = the trimmed MCF (fmsvol.f:152-153, no
                 # cone floor). jl booked no western salvage products: MEASURED FVSut_up 2402179010690 SALVAGE 2013
                 # FVS_Hrv_Carbon 2013 Products 0.0028948 live / 0 jl.
+                # BC's 8-argument FMSVL2 (see _fmscut_total) takes the 0 passed for ICR as LMERCH: the TOTAL volume.
+                lmerch = !(s.variant isa BritishColumbia)
                 sp_i = Int(sn.sp[i])
                 isoftv2 = cutdis > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur_soft[i];
-                                                              always = true, merch = true) : 0f0
+                                                              always = true, merch = lmerch) : 0f0
                 ihardv2 = cutdih > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur[i];
-                                                              always = true, merch = true) : 0f0
+                                                              always = true, merch = lmerch) : 0f0
                 accrue_harvest_carbon!(s, sp_i, sn.dbh[i],
                                        (cutdis * isoftv2 + cutdih * ihardv2) * (v2t[sp_i] / 2000f0) * (1f0 - proplv), yr)
             end
             fired = true
         end
+        op_act!(s, 2520, a.params, yr; chpr = (a.params..., thisrm))     # fmsalv.f:286-288
         # fmsalv.f:294 SVSALV after the activity's OPDONE: the same salvage applied to the SVS snag objects.
-        s.svs === nothing || svs_svsalv!(s, yr, mindb, maxdb, maxag, oksoft, prop, proplv; isalvs = isalvs, isalvc = isalvc)
+        (s.svs === nothing && !dbg_any(s)) || svs_svsalv!(s, yr, mindb, maxdb, maxag, oksoft, prop, proplv; isalvs = isalvs, isalvc = isalvc)
     end
     (s.svs isa SVSState) && ((s.svs::SVSState).salvtpa = salvtpa)
+    dbg_cuts_salv!(s, salvtpa)
+    dbg_any(s) && (_mrep(s).e[:tr_salvtpa] = salvtpa)
     if totvol > 0f0
         cwdcut = cutvol / totvol
         c2 = fs.cwd2b

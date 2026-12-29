@@ -10,7 +10,7 @@
 #   is b1+b2/D reciprocal) ⇒ WS needs THIS bespoke ws_bratio, NOT wc_bratio.
 # =============================================================================
 
-const WS_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "westsierra"))
+const WS_DATADIR = DataDir("westsierra")
 
 coefficients(::WestSierra) = cached_coefficients(() -> load_species_coefficients(WS_DATADIR), "WS")
 

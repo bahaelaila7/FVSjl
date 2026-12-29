@@ -1,0 +1,30 @@
+# case|keyword file|arguments|answers to the questions
+ie_nostop|s.key||
+ie_nostop|s.key||\n
+ie_nostop|s.key||none.key\n
+ie_nostop|s.key||s.key\n
+ie_nostop|s.key||s.key\n\n\n\n\n\n
+ie_nostop|s.key||s.key\nnone.tre\nx.out\ny.trl\nz.sum\nw.chp\n
+bc_two|s.key||\n
+sn_two|s.key||none.key\n
+ie_nostop|s.key|--keywordfile=none.key|
+ie_nostop|s.key|--keywordfile=S.KEY|
+ie_nostop|s.key|--KEYWORDFILE=s.key|
+ie_nostop|s.key|--keywordfile= s.key|
+ie_nostop|s.key|word --keywordfile=s.key|
+ie_nostop|s.key|--other=1 --keywordfile=s.key|
+ie_nostop|s.key|--other --keywordfile=s.key|
+ie_nostop|my.kit/s.key|--keywordfile=my.kit/s.key|
+ie_nostop|plain|--keywordfile=plain|
+ie_nostop|s.key|--restart=|
+ie_nostop|s.key|--restart=none.dat|
+ie_nostop|s.key|--keywordfile=s.key --restart=none.dat|
+ie_nostop|s.key|--keywordfile=s.key --stoppoint=2|
+ie_nostop|s.key|--keywordfile=s.key --stoppoint=2,20x|
+ie_nostop|s.key|--keywordfile=s.key --stoppoint=2*0|
+ie_nostop|s.key|--keywordfile=s.key --stoppoint=1/|
+ie_nostop|s.key|--keywordfile=s.key --stoppoint=9,-5|
+ie_nostop|s.key|--keywordfile=s.key --stoppoint=2,2015,no/dir/f|
+ie_nostop|s.key|--keywordfile=s.key --stoppoint=-3,2015|
+ie_nostop|s.key|--keywordfile=s.key --stoppoint=0,2015,st.fvs|
+ie_nostop|s.key|--stoppoint=2,2015,st.fvs --keywordfile=s.key|

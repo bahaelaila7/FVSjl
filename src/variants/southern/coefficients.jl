@@ -6,7 +6,7 @@
 # =============================================================================
 
 "Directory holding the Southern variant's coefficient CSVs."
-const SN_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "southern"))
+const SN_DATADIR = DataDir("southern")
 
 """
     coefficients(::Southern) -> SpeciesCoefficients

@@ -119,10 +119,11 @@ function _vq_db(out, v, loc, species, setl = "")
     SQLite.transaction(c) do
         for (i1, sp) in enumerate(species), (k, (d10, h)) in enumerate(sz)
             i = i1 - 1; n += 1
-            ht = (h * (1000 + 17 * (i % 7)) + 500) ÷ 1000; tk = k == length(sz) || endswith(sp, '^')   # 'LP*' dead, 'LP^' top-killed
+            ht = (h * (1000 + 17 * (i % 7)) * ('+' in sp ? 3 : 2) + 1000) ÷ 2000     # 'WO+' heights x 1.5
+            tk = k == length(sz) || endswith(sp, '^')                                  # 'LP*' dead, 'LP^' top-killed
             SQLite.execute(c, "INSERT INTO main.FVS_TREEINIT_COND (STAND_CN,STAND_ID,PLOT_ID,TREE_ID,TREE_COUNT,HISTORY,SPECIES," *
                 "DIAMETER,HT,HTTOPK,CRRATIO) VALUES (?,?,1,?,0.3,?,?,?,?,?,45)",
-                (cn, sid, n, endswith(sp, '*') ? 6 : 1, rstrip(sp, ['*', '^']), ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, tk ? (ht * 7 + 5) ÷ 10 : missing))
+                (cn, sid, n, endswith(sp, '*') ? 6 : 1, rstrip(sp, ['*', '^', '+']), ((d10 * (1000 + 13 * (i % 11)) + 500) ÷ 1000) / 10.0, ht, tk ? (ht * 7 + 5) ÷ 10 : missing))
         end
     end
     SQLite.close(c); rm(out * ".src")
@@ -133,7 +134,7 @@ const _VQ_GOLD = Dict(String(split(l)[1]) => String.(split(l)[2:end]) for l in e
 const _VQ_CASES = [c for c in split.(eachline(joinpath(_LV_DIR, "voleqnum_cases.txt")), '\t') if
                    isempty(get(ENV, "LV_ONLY", "")) || any(p -> startswith(c[1], p), split(ENV["LV_ONLY"], ','))]
 @testset "VOLEQNUM vs live" begin
-isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 611
+isempty(get(ENV, "LV_ONLY", "")) && @test length(_VQ_CASES) == length(_VQ_GOLD) == 643
 @testset "VOLEQNUM vs live: $(c[1])" for c in _VQ_CASES
     case, v, loc, ncyc, species, pre, cards, tail = String.(c[1:8])
     d = mktempdir()
@@ -161,11 +162,12 @@ end
 # nvel_kernel.sha256: family region forest prefix species rows hash; the grid is make_goldens.py's kern_rows.
 const _KD10 = (9, 10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211,
                236, 265, 297, 330, 360, 361, 409, 410, 452)
-function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp)
+function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp; tops = top == 0f0 ? 0f0 : 4f0,
+                   fclass = startswith(fam, "dfc") ? parse(Int, SubString(fam, 4)) : 78)
     F = FVSjl
     if fam == "dve" || startswith(fam, "dfc")
-        return F.r9_dvee_call(F._r9_veq(e), e, forest, d, h, prod01, top, top == 0f0 ? 0f0 : 4f0; bfpflg = bf, spflg = sp, live = true, bark = 0.9f0,
-                              fclass = fam == "dve" ? 78 : parse(Int, SubString(fam, 4)))
+        return F.r9_dvee_call(F._r9_veq(e), e, forest, d, h, prod01, top, tops; bfpflg = bf, spflg = sp, live = true, bark = 0.9f0,
+                              fclass = fclass)
     elseif fam == "clk"
         scr, v4, v7, itl, h1, h2 = F.r8clark_old(e, d, h, top, stump, prod01; bfpflg = bf, spflg = sp)
         return (0f0, forest == 8 ? itl : scr, v4, v7, itl, h1, h2)
@@ -173,7 +175,9 @@ function _kern_row(fam, reg, forest, e, d, h, top, stump, prod01, bf, sp)
         v = F.nvel_tarif(e, d, h, top); return (v.v1, v.v2, v.v4, v.v7, v.v10, v.ht1, 0f0)
     end
     it = Ref(0f0); ht = zeros(Float32, 2)
-    if fam == "beh"
+    if fam == "jb2"
+        v1, v2, v4, h1 = F.nvel_jb2_vol(e, reg, forest, d, h; board = bf, mtopp = top, stump = stump, intl = it); return (v1, v2, v4, 0f0, it[], h1, 0f0)
+    elseif fam == "beh"
         v1, v2, v4, ht[1] = F.r6_behre_vol(d, h, 0.9f0, 80, 0f0, nothing, nothing; mtopp = top, intl = it,
                                            zone = startswith(e, "632") ? 2 : 1, pnwfix = startswith(e, "628"))
     elseif fam == "ak"
@@ -200,7 +204,9 @@ function _kern_check(l)
     big = fam == "dve" || fam == "clk" || startswith(fam, "dfc"); s2 = fam == "clk" ? 0.5f0 : 1f0
     for (i, x) in enumerate(split(xs, ',')), k in (big ? (1 + (i - 1) % 4 : 4 : 38) : (1:38))
         d10 = _KD10[k]; d = Float32(d10 / 10); e = String(pre * x)
-        for h in (17, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100, 8 + d10 * 9 ÷ 10)[(d10 <= 70 ? 1 : 2):(fam == "clk" && d10 <= 90 ? 5 : 4)]
+        for h in (d10 <= 70 ? 17 : -1, fam == "jb2" ? 8 + d10 * 13 ÷ 100 : -1, 8 + d10 * 26 ÷ 100, 8 + d10 * 36 ÷ 100, 8 + d10 * 47 ÷ 100,
+                  fam == "clk" && d10 <= 90 ? 8 + d10 * 9 ÷ 10 : -1)
+            h < 0 && continue
             for (prod01, top, bf, sp, st) in (big ? ((false, 4f0, false, false, s2), (true, d10 < 90 ? 7.6f0 : 9f0, true, true, 1f0), (true, 9f0, true, false, 1f0),
                                                      (true, 6f0, false, true, 1f0), (true, 0f0, true, true, 1f0)) : ((false, 4.5f0, false, false, 1f0), (true, 6f0, true, false, 1f0)))
                 v = _kern_row(fam, r, f, e, d, Float32(h), top, st, prod01, bf, sp); rows += 1
@@ -220,16 +226,19 @@ end
         @test _kern_check(l)
     end
 end
-
-@testset "Numbers without a volume to match" begin
-    @test_throws ErrorException FVSjl.r9_dvee_call(FVSjl._r9_veq("C00DVEE315"), "C00DVEE315", 5, 14f0, 70f0, true, 9f0, 4f0; bfpflg = true, spflg = true,
-                                                   live = true, bark = 0.9f0, fclass = 78)                 # honer.f:270
-    @test_throws ErrorException FVSjl._voleq_require_ported(FVSjl.InlandEmpire(), "100JB2W202")            # profile.f:1403
-    @test FVSjl._voleq_require_ported(FVSjl.InlandEmpire(), "632BEHW202") === nothing
+@testset "NVEL kernels vs the driver, single trees at their limits: $(l[1:19])" for l in eachline(joinpath(_LV_DIR, "nvel_points.tsv"))
+    c = split(l, '\t'); f32(k) = parse(Float32, c[k])
+    v = _kern_row(c[1], c[1] == "clk" ? 8 : 9, parse(Int, c[2]), String(c[3]), f32(4), f32(5), f32(6), f32(12), c[9] == "01", c[10] == "1", c[11] == "1";
+                  tops = f32(7), fclass = parse(Int, c[8]))
+    w = [c[10] == "0" && q in (2, 5) ? 0x00000000 : reinterpret(UInt32, v[q] + 0f0) for q in 1:7]
+    @test uppercase.(string.(w; base = 16, pad = 8)) == split(c[13])
 end
 
 # ---- FORTYP's decision tree vs vbase/fortyp.f alone (make_goldens.py SET=fortyp, fortyp_driver.f; stands as in its ft_stands) ----
 const _FT_VAL = (0.4f0, 1f0, 2.5f0, 3f0, 5f0, 7.3f0, 10f0, 10.1f0, 12.3f0, 20f0, 25f0, 33.3f0, 50f0, 61.7f0)
+const _FT_SOFT = (1:58, 60:60, 62:79, 161:162); const _FT_HARD = (81:153, 156:160, 201:210, 180:180)
+const _FT_OAK = (81, 82, 83, 84, 86, 88, 89, 92, 93, 101, 106, 113, 120, 125, 201, 202, 203, 204, 206, 207)
+const _FT_ELM = (91, 97, 100, 104, 115, 116, 118, 123, 129, 130, 131, 135, 137, 208)
 function _ft_block(var::String, block::Int)
     x = 7919 * (block + 1)
     r(m) = (x = (x * 1103515245 + 12345) % 2^31; (x >> 12) % m)
@@ -246,6 +255,14 @@ function _ft_block(var::String, block::Int)
             fill!(s, 0f0)
             for v in q; s[1 + r(58)] = v; end
             for v in Iterators.reverse(q); s[81 + r(73)] = v; end
+        end
+        if block >= 30
+            q = Int[1 + r(400) for _ in 1:(3 + r(6))]
+            fill!(s, 0f0)
+            for (side, qq) in enumerate((q, reverse(q))), (i, v) in enumerate(qq)
+                gs = block < 40 ? (_FT_SOFT, _FT_HARD)[side][r(4) + 1] : (_FT_OAK, _FT_ELM)[side]
+                s[gs[1 + r(length(gs))]] = parse(Float32, string(round(0.1 * v - 0.001 * (block >= 40 && side == 2 && i == 1); digits = 3)))
+            end
         end
         kod = (0, 118, 505, 60505, 5050101, 80104)[r(6) + 1]; st = (1, 6, 53)[r(3) + 1]; cty = (0, 15, 7)[r(3) + 1]
         lat = (0f0, 40f0, 35f0, 43f0)[r(4) + 1]; lon = (0f0, 124f0, 120f0, 126f0)[r(4) + 1]

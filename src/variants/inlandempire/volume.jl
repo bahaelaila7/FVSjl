@@ -1,9 +1,8 @@
 # =============================================================================
 # volume.jl (inlandempire) — IE volume (chunk 8). Region-1 NVEL. Merch standards IDENTICAL to KT
 # (ie/grinit.f: TOPD=4.5/DBHMIN=7, sp7=6; BFTOPD=4.5/BFMIND=7, sp7=6; stump=1). sp1-14,23 use Flewelling
-# FW2 (I00FW2W<fia>, reuse cr_fw2_vol); sp15-22 (PM/RM/PY/AS/CO/MM/PB/OH) use DVE/Behre (reuse cr_dve_vol;
-# Behre sp17 deferred). VOLEQ strings DUMPED from the live binary (VOLEQDEF VAR='IE', forest 118).
-# NOTE: VOLEQDEF is forest-keyed; this is the forest-118 (iet01) default — a full voleqdef port covers all forests.
+# FW2 (I00FW2W<fia>, reuse cr_fw2_vol); sp15-22 (PM/RM/PY/AS/CO/MM/PB/OH) use DVE/Behre (cr_dve_vol; sp17 Behre). VOLEQ strings DUMPED from the live binary (VOLEQDEF VAR='IE', forest 118).
+# NOTE: VOLEQDEF is forest-keyed; this is the Region-1 list; Colville (Region 6) has its own below.
 # =============================================================================
 
 # IE per-species VOLEQ (dumped from live FVSie sitset VEQNNC, forest 118).
@@ -118,7 +117,6 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
     bcor, mopt = iregn == 6 ? ('N', 23) : ('Y', 22)
     # vols.f:86-90 zeroes HT2TD for every record; FVSVOL/NATCRS then fills the FW2 merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
-    fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)   # ie/vols.f:86-90 zeroes HT2TD in every MAXTRE slot
     htb = zeros(Float32, 2)
     ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
@@ -130,8 +128,8 @@ function compute_volumes!(s::StandState, ::InlandEmpire)
         dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
         topd = c.sp_top_diam[sp]; stump = c.sp_stump_ht[sp]
         bftopd = c.sp_bf_topd[sp]; bfstmp = c.sp_bf_stump[sp]
-        # ie/vols.f:351-363: D < BFMIND or D ≤ BFTOPD ⇒ BFV = 0 (label 150; SCFV is 0 outside FIAVBC)
-        bfgate(bf) = (!rawbf && (d < bfmind || d <= bftopd)) ? 0f0 : bf
+        # ie/vols.f:351-363: D < BFMIND or D ≤ BFTOPD ⇒ BFV = 0 (label 150)
+        bfgate(bf) = (!rawbf && !west_bf_ok(c, sp, d, i)) ? 0f0 : bf
         # vols.f:132,150-151: BARK=BRATIO(ISPC,DBH_start,H) before `D=D+DG(I)/BARK` ⇒ projected cycles use the stashed
         # start-of-cycle bark (t.vol_bark) for the merch tops / DBTBH / CFTOPK; grown-DBH bark at cycle 0 / dead records.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : ie_bratio(sp, d)

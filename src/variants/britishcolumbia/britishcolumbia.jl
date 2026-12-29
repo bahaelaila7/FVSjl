@@ -9,9 +9,7 @@
 #   • Bark: bc/bratio.f BARK2=0, IMAP=2 for all ⇒ constant BRATIO=BARK1 (IE-style, no branches).
 # Species JSP (15): PW LW FD BG HW CW PL SE BL PY EP AT AC OC OH (BC codes; first 10 FIA = IE conifers).
 # FIAJSP: 119 073 202 017 263 242 108 093 019 122 375 746 747 202 998
-# Oracle: /workspace/.bcwork/FVSbc_clean (relink_bc.sh + bc_stubs.o for 4 missing DBS output symbols).
-#
-# PORT IN PROGRESS — chunk 0 scaffold. Un-ported hooks error loudly (doctrine #5).
+# Checked against the live FVSbc_up; status: docs/status/CERTIFICATION_STATUS.md.
 # =============================================================================
 
 """
@@ -27,6 +25,6 @@ nspecies(::BritishColumbia) = 15
 variant_maxtre(::BritishColumbia) = 4000   # canada/bc PRGPRM.F77 PARAMETER (MAXTRE=4000)
 htg_period(::BritishColumbia) = 10f0
 
-const BC_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "britishcolumbia"))
+const BC_DATADIR = DataDir("britishcolumbia")
 
 coefficients(::BritishColumbia) = cached_coefficients(() -> load_species_coefficients(BC_DATADIR), "BC")

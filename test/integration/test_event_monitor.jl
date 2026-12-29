@@ -64,7 +64,7 @@ end
     else
         s, _ = FVSjl.initialize(key)
         notre!(s); FVSjl.setup_growth!(s); FVSjl.compute_volumes!(s); FVSjl.compute_density!(s)
-        bsdi = FVSjl._event_bsdi(s)
+        bsdi = FVSjl.stand_sdi_reineke(s)
         ctx = FVSjl.EventCtx(1, 1990, s)
         @test FVSjl._event_var("BSDI", ctx) == bsdi          # the variable dispatches to BSDI
         @test FVSjl._event_var("BSDI", ctx) != FVSjl._event_var("BBA", ctx)   # not the BA

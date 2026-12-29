@@ -34,7 +34,7 @@ function compute_volumes_bm!(s::StandState)
         # BRATIO(D_start) (simulate.jl growth apply); 0 at cycle 0 ⇒ current-DBH bark = FVS's LSTART bark.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : bm_bratio(sd, sp, d)
         dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
-        bfok = west_bf_ok(c, sp, d)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if mdl == "FW2"
             # Top-killed trees: full cubic uses NORMAL height (norm_ht), then cftopk trims (see r4_topkill; BM
             # TOPD=4.5). Missing this made a broken-top DF/PP ~3-4% low (stand 645243390).
@@ -110,7 +110,7 @@ end
 # FULL 18-species form-class tables (bm/formcl.f DATA MALHFC/OCHOFC/UMATFC/WLWHFC, dimensioned MAXSP=18 × 5).
 # Indexed by the BM SPECIES INDEX (1=WP 2=WL 3=DF 4=GF 5=MH 6=WJ 7=LP 8=ES 9=AF 10=PP 11=WB 12=LM 13=PY 14=YC
 # 15=AS 16=CW 17=OS 18=OH), NOT a FIA subset — the earlier 11-col FIAJSP table left woodland minors (WJ/PY/YC/
-# WB/LM/AS/CW/OH) defaulting to 80 (bmt01-DEFERRED). Stored [ifcdbh(1..5), sp(1..18)]; column-major from Fortran.
+# WB/LM/AS/CW/OH) defaulting to 80. Stored [ifcdbh(1..5), sp(1..18)]; column-major from Fortran.
 # Forest→table (formcl.f): 604→MALH 607→OCHO 614→UMAT 616→WLWH (iforst = kodfor%100 = 4/7/14/16).
 const BM_FCL_MALH = Int[78 78 78 76 75 60 80 77 78 78 80 80 56 56 77 76 60 77;
                         78 79 77 78 79 60 83 80 80 78 81 81 60 66 77 78 60 77;
@@ -248,8 +248,13 @@ function bm_r6dibs(dbhob::Float32, fclass::Int, mtopp::Float32, th::Float32)
     end
     ld1 = zeros(Int, 21)
     for i in 1:20; ld1[i] = Int(floor(ld2[i] + 0.5f0)); end    # LOGDIA(:,1)=INT(LOGDIA(:,2)+0.5)
-    return xlogs, ld1, xl                                      # xl = XL(1:20) (r6vol.f XLEN → HT1PRD)
+    return xlogs, ld1, xl, ld2, sl                             # xl = XL(1:20) (r6vol.f XLEN → HT1PRD); ld2 = LOGDIA(:,2), sl = SCALEN (DEBUG text)
 end
+
+# r6vol1.f IFTR(K), K = KD+6 for a log diameter KD of 12 in or more. Entries 18-126 are for 12-120 in, 127-132 for 8-ft logs of 6-11 in.
+# KD 121-126 therefore reads a half-log entry (live bug, reproduced); KD > 126 reads past the array in live (undefined, the board feet
+# print as asterisks). There FVSjl uses the last diameter in the table, 120 in (docs/patches/livecrash_r6vol1_table_end.patch).
+@inline _r6_iftr(k::Int) = k < 1 ? 0 : BM_IFTR[k > 132 ? 126 : k]
 
 # bm/NVEL r6vol1.f — ZONE-1 (IAPZ=1) per-log volumes from log small-end diameters:
 #   LOGVOL(1,i) Scribner board (IFTR integer table, (IFTR·16+500)÷1000), LOGVOL(4,i) merch cubic
@@ -259,13 +264,13 @@ function bm_r6vol1(dbhob::Float32, fclass::Int, xlogs::Float32, ld1::Vector{Int}
     logs = Int(floor(xlogs)); lv1 = zeros(Float32, 20); lv4 = zeros(Float32, 20)
     for i in 1:logs
         kd = ld1[i]; k = kd <= 11 ? kd : kd + 6
-        (k >= 1 && k <= 132) && (lv1[i] = Float32((BM_IFTR[k] * 16 + 500) ÷ 1000))
+        k >= 1 && (lv1[i] = Float32((_r6_iftr(k) * 16 + 500) ÷ 1000))
     end
     x = xlogs - Float32(logs)
     if x != 0.0f0                                             # fractional (8-ft) top log
         kd = ld1[logs+1]
         k = kd < 6 ? kd : (kd >= 12 ? kd + 6 : kd + 121)      # sequential-IF mapping (r6vol1.f:42-44)
-        (k >= 1 && k <= 132) && (lv1[logs+1] = Float32((BM_IFTR[k] * 8 + 500) ÷ 1000))
+        k >= 1 && (lv1[logs+1] = Float32((_r6_iftr(k) * 8 + 500) ÷ 1000))
     end
     f = 0.005454154f0
     lv4[1] = 0.06239f0 * dbhob^2 * (Float32(fclass) / 100f0)^2 + 0.025624f0 * dbhob^2
@@ -331,17 +336,16 @@ end
 # or butt log at its 16-ft scale; International 1/4" once per pair (32 ft) or single log (16 ft). `intl` ⇒ VOL(10).
 function r6vol1_zone2(dbhob::Float32, xlogs::Float32, ld1::Vector{Int}, intl)
     logs = trunc(Int, xlogs); lv1 = zeros(Float32, 20); lv4 = zeros(Float32, 20)
-    iftr(k) = 1 <= k <= 132 ? BM_IFTR[k] : 0
     for i in 1:2:logs
-        bot = (iftr(ld1[i] <= 11 ? ld1[i] : ld1[i] + 6) * 16 + 500) ÷ 1000
+        bot = (_r6_iftr(ld1[i] <= 11 ? ld1[i] : ld1[i] + 6) * 16 + 500) ÷ 1000
         kd = ld1[i + 1]
         if kd == 0
             lv1[i] = Float32(bot); intl_add!(intl, Float32(ld1[i]), 16f0)
             break
         end
-        top = (iftr(kd <= 11 ? kd : kd + 6) * 16 + 500) ÷ 1000
+        top = (_r6_iftr(kd <= 11 ? kd : kd + 6) * 16 + 500) ÷ 1000
         r = Float32(top) / (Float32(top) + Float32(bot))
-        v32 = (iftr(kd >= 6 ? kd + 6 : kd) * 32 + 500) ÷ 1000
+        v32 = (_r6_iftr(kd >= 6 ? kd + 6 : kd) * 32 + 500) ÷ 1000
         intl_add!(intl, Float32(kd), 32f0)
         t = trunc(Int, Float32(v32) * r + 0.5f0)
         lv1[i + 1] = Float32(t); lv1[i] = Float32(v32 - t)

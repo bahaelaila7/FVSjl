@@ -1,0 +1,467 @@
+--- a/ak/crown.f
++++ b/ak/crown.f
+@@ -521,5 +521,16 @@
+       DATA DHI/MAXSP*999.0/
+ 
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=999.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+ 
+--- a/bm/crown.f
++++ b/bm/crown.f
+@@ -452,4 +452,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/ca/crown.f
++++ b/ca/crown.f
+@@ -522,4 +522,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/canada/bc/crown.f
++++ b/canada/bc/crown.f
+@@ -723,6 +723,17 @@
+       ENDIF
+ 
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+ 
+ C     PRIVATE SUBROUTINE TO CALCULATE CROWN PROPORTION
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -186,6 +186,7 @@
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
+       CALL ESINIT
++      CALL CRNINI
+       CALL MPBINT
+       CALL DFBINT
+       CALL TMINIT
+--- a/canada/on/crown.f
++++ b/canada/on/crown.f
+@@ -285,4 +285,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/ci/crown.f
++++ b/ci/crown.f
+@@ -554,4 +554,15 @@
+       DATA DHI/MAXSP*99.0/
+ C
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/cr/crown.f
++++ b/cr/crown.f
+@@ -274,4 +274,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/cs/crown.f
++++ b/cs/crown.f
+@@ -291,4 +291,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/ec/crown.f
++++ b/ec/crown.f
+@@ -489,4 +489,15 @@
+       DATA DHI/MAXSP*99.0/
+ C
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/em/crown.f
++++ b/em/crown.f
+@@ -685,4 +685,15 @@
+    80 CONTINUE
+ C
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/ie/crown.f
++++ b/ie/crown.f
+@@ -757,4 +757,15 @@
+       CRCON(ISPC)=CRHAB(ICRHAB,ISPC)
+    80 CONTINUE
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/kt/crown.f
++++ b/kt/crown.f
+@@ -424,4 +424,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/ls/crown.f
++++ b/ls/crown.f
+@@ -286,4 +286,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -182,6 +182,7 @@
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
+       CALL ESINIT
++      CALL CRNINI
+       CALL MPBINT
+       CALL DFBINT
+       CALL TMINIT
+--- a/nc/crown.f
++++ b/nc/crown.f
+@@ -511,4 +511,15 @@
+       DATA DLOW/12*0.0/
+       DATA DHI/12*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,12
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/ne/crown.f
++++ b/ne/crown.f
+@@ -283,4 +283,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/oc/crown.f
++++ b/oc/crown.f
+@@ -557,4 +557,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/op/crown.f
++++ b/op/crown.f
+@@ -554,4 +554,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/pn/crown.f
++++ b/pn/crown.f
+@@ -532,4 +532,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/sn/crown.f
++++ b/sn/crown.f
+@@ -625,4 +625,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/so/crown.f
++++ b/so/crown.f
+@@ -435,4 +435,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/tt/crown.f
++++ b/tt/crown.f
+@@ -511,5 +511,16 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+ 
+--- a/ut/crown.f
++++ b/ut/crown.f
+@@ -498,5 +498,16 @@
+       DATA DHI/MAXSP*99.0/
+ C
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+ 
+--- a/vbase/initre.f
++++ b/vbase/initre.f
+@@ -180,6 +180,7 @@
+       CALL OPINIT
+       CALL RANSED(.FALSE.,WK6(1))
+       CALL ESINIT
++      CALL CRNINI
+       CALL MPBINT
+       CALL DFBINT
+       CALL TMINIT
+--- a/wc/crown.f
++++ b/wc/crown.f
+@@ -518,4 +518,15 @@
+       DATA DLOW/MAXSP*0.0/
+       DATA DHI/MAXSP*99.0/
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END
+--- a/ws/crown.f
++++ b/ws/crown.f
+@@ -704,4 +704,15 @@
+       DATA DHI/MAXSP*99.0/
+ C
+       RETURN
++C----------
++C  A NEW STAND STARTS WITHOUT THE CRNMULT CARDS OF THE LAST ONE.
++C----------
++      ENTRY CRNINI
++      DO ISPC=1,MAXSP
++        CRNMLT(ISPC)=1.0
++        DLOW(ISPC)=0.0
++        DHI(ISPC)=99.0
++        ICFLG(ISPC)=0
++      ENDDO
++      RETURN
+       END

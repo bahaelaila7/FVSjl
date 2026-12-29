@@ -6,20 +6,17 @@
 # bucketed into the cycle that contains it (opcycl.f:58-64); a date before the first cycle belongs to cycle 1. Activities are
 # returned in date order, ties in keyword order (OPSORT), and a done one (OPDONE) is not returned again.
 
-"True when the activity date `date` (calendar year, or a cycle number < 1000) falls in the current cycle of `s`."
+"True when the activity date `date` falls in the current cycle of `s` (`opexpn_due`)."
 function act_due(s::StandState, date::Integer)::Bool
     c = s.control; cyc = Int(c.cycle)
     cs = cycle_year_at(c, cyc); ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)
-    d = Int(date)
-    d <= 0 && return true                                      # a date ≤ 0 is expanded to every cycle (opexpn.f:50-80)
-    (0 < d < 1000) && return d == cyc + 1                      # cycle-number form (IY1.LE.MAXCYC)
-    return (cs <= d < ce) || (d < cs && cyc == 0)
+    return opexpn_due(c, date, cs, ce, cyc + 1)
 end
 
 "The activity's date as OPEXPN leaves it for the current cycle: a cycle number → that cycle's start year; a date ≤ 0 (a
 copy in every cycle, opexpn.f:50-100) → this cycle's start year IY(ICYC); else the calendar year."
 act_year(s::StandState, date::Integer)::Int =
-    Int(date) <= 0 ? Int(current_cycle_year(s)) : (Int(date) < 1000) ? cycle_year_at(s.control, Int(date) - 1) : Int(date)
+    date <= 0 ? Int(current_cycle_year(s)) : expn_date(s.control, date)
 
 "OPNEW for an FFE keyword: schedule activity `code` at `date` with parameter vector `params`."
 function ffe_schedule!(s::StandState, code::Integer, date::Integer, params::AbstractVector{<:Real})
@@ -38,10 +35,12 @@ them when it creates the state — still ahead of every FMIN card, as in FVS. Cl
 """
 function ffe_schedule_db_fuels!(s::StandState)
     s.fire === nothing && return nothing
+    s.control.ev_open isa EvOpen && s.control.ev_x.fmin_in_event && return nothing      # `_ev_capture!` does it after the block
     p = s.plot
     isempty(p.ffe_fuel_photo) || (ffe_schedule!(s, 2548, 1, p.ffe_fuel_photo); p.ffe_fuel_photo = Float32[])   # :1055
     isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
     isempty(p.ffe_fuel_soft) || (ffe_schedule!(s, 2553, 1, p.ffe_fuel_soft); p.ffe_fuel_soft = Float32[])
+    p.fuel_model_input >= 0 && (ffe_schedule!(s, 2538, 1, Float32[p.fuel_model_input]); p.fuel_model_input = Int32(-1))        # :1082 FUELMODL
     return nothing
 end
 
@@ -60,7 +59,11 @@ function acts_find(s::StandState, acts::Vector{FFEAct}, code::Integer)::Vector{F
 end
 
 "OPDONE: mark `a` done for this cycle."
-ffe_done!(s::StandState, a::FFEAct) = (a.dcyc = Int32(s.control.cycle); nothing)
+function ffe_done!(s::StandState, a::FFEAct; ok::Bool = true, rank::Integer = -1)
+    a.dcyc = Int32(s.control.cycle)
+    op_act!(s, a.code, a.params, ok ? Int(current_cycle_year(s)) : -1; rank)      # the report's OPDONE / OPDEL1
+    return nothing
+end
 
 # ---------------------------------------------------------------------------------------------------------------------------
 # FMUSRFM (fmusrfm.f): FIRECALC (2549), FUELMODL (2538) and FUELTRET (2525) activities of the current cycle → the persistent
@@ -91,7 +94,7 @@ function _fmusrfm_update!(s::StandState)
             u.lusrfm = false                                     # refused: not marked done, LUSRFM off
         else
             ffe_done!(s, a); u.lusrfm = true
-            q = copy(p)
+            q = Float32[p[1:np]...]; isodd(np) && (push!(q, 1f0); np += 1)      # fmusrfm.f: the default weight is 1
             sm = 0f0
             for i in 2:2:np; q[i] <= 0f0 && (q[i] = 1f0); sm += q[i]; end
             sm = 1f0 / sm
@@ -113,7 +116,7 @@ function _fmusrfm_update!(s::StandState)
             u.dpmod < 0f0 && (u.dpmod = _DPMULT[Int(u.ftreat) + 1][Int(u.hartyp)])
             u.iftyr = Int32(current_cycle_year(s))
         end
-        ffe_done!(s, a)                                          # OPDONE, or OPDEL1 for an invalid card
+        ffe_done!(s, a; ok = lok)                                # OPDONE, or OPDEL1 for an invalid card
     end
     if u.iftyr > 0
         if Int(current_cycle_year(s)) - Int(u.iftyr) > 5
@@ -131,7 +134,7 @@ function _fmburn_acts!(s::StandState)
     fs = s.fire; fs === nothing && return
     u = fs.user
     for a in ffe_find(s, 2529)
-        d = act_year(s, a.date)
+        d = act_card_date(s, 2529, Int(act_year(s, a.date)), a.params)      # JYR
         u.idryb = Int32(d); u.idrye = Int32(trunc(Float32(d) + a.params[1] - 1f0))
         ffe_done!(s, a)
         break
@@ -140,7 +143,7 @@ function _fmburn_acts!(s::StandState)
         p = a.params                                             # PRMS(1:13): model, SAV(3), live-woody SAV, loads, depth, mext, herb SAV/load
         ifmd = Int(trunc(p[1]))
         ffe_done!(s, a)
-        (1 <= ifmd <= size(s.coef.ffe_fuel_models, 1)) || continue
+        (1 <= ifmd <= 256) || continue                     # MXDFMD
         load0, sav0, depth0, mext0 = fuel_model_resolved(s, ifmd)
         xsur = zeros(Float32, 2, 3); xfml = zeros(Float32, 2, 3)
         for i in 2:4; xsur[1, i - 1] = p[i] < 0f0 ? sav0[1, i - 1] : p[i]; end
@@ -167,8 +170,15 @@ end
 function ffe_cycle_acts!(s::StandState)
     fs = s.fire
     (fs === nothing || !fs.active) && return
+    let yr = Int(current_cycle_year(s))
+        op_done_all!(s, yr, 2554); op_done_all!(s, yr, 2506)      # FMMAIN's FMORTMLT and FMBURN's SIMFIRE requests: every one of the cycle
+        s.control.cycle == Int32(0) && op_done_all!(s, yr, 2522)  # FMSNAG's SNAGINIT, the first year only
+    end
     _fmburn_acts!(s)
     _fmusrfm_update!(s)
+    # FMBURN calls FMCFMD3, and with FIRECALC 1 that calls FMCFMD2, every cycle, with or without a fire (fmburn.f:246; fmcfmd2.f, which
+    # returns before FMODLIST when the user gave the models)
+    fs.user.iflogic == Int32(1) && !fs.user.lusrfm && ffe_fmodlist!(s)
     return
 end
 
@@ -186,7 +196,7 @@ function _load_photo(path::AbstractString)
     end
     d
 end
-const _PHOTO = _load_photo(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_series.csv"))
+const _PHOTO = _load_photo(data_path("fire", "photo_series.csv"))
 
 # FMPHOTOCODE (fire/base/fmphotocode.f) code tables: reference ⇒ (compare width L, REFnCOD(1:N) padded to L). From
 # data/fire/photo_codes.csv (test/harness/fmphoto/gen_codes.py over the oracle source).
@@ -202,7 +212,19 @@ function _load_photo_codes(path::AbstractString)
     end
     return d
 end
-const _PHOTO_CODES = _load_photo_codes(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_codes.csv"))
+const _PHOTO_CODES = _load_photo_codes(data_path("fire", "photo_codes.csv"))
+
+# fmphotocode.f:353-364, in place in the caller's string: 13 characters, upper-cased, the dashes squeezed out.
+function fmphoto_squeeze(code::AbstractString)::String
+    c = collect(rpad(first(code, 13), 13))
+    for i in 1:13
+        ('a' <= c[i] <= 'z') && (c[i] = uppercase(c[i]))                    # UPCASE (base/upcase.f): a-z only
+        if c[i] == '-'
+            deleteat!(c, i); push!(c, ' ')                                   # CFOTOTMP(1:I-1)//CFOTOTMP(I+1:), blank-padded
+        end
+    end
+    return String(c)
+end
 
 """
     fmphotocode(ref, code) -> Int
@@ -213,13 +235,7 @@ string, −1 when the reference has no such code. The 13-character code is upper
 re-tested, exactly as the DO I=1,13 loop does — then CFOTOCODE(1:L) is matched against the reference's REFnCOD list.
 """
 function fmphotocode(ref::Integer, code::AbstractString)::Int
-    c = collect(rpad(first(code, 13), 13))
-    for i in 1:13
-        ('a' <= c[i] <= 'z') && (c[i] = uppercase(c[i]))                    # UPCASE (base/upcase.f): a-z only
-        if c[i] == '-'
-            deleteat!(c, i); push!(c, ' ')                                   # CFOTOTMP(1:I-1)//CFOTOTMP(I+1:), blank-padded
-        end
-    end
+    c = collect(fmphoto_squeeze(code))
     tab = get(_PHOTO_CODES, Int(ref), nothing)
     tab === nothing && return -1                                             # no CASE for the reference
     L, codes = tab

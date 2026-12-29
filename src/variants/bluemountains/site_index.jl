@@ -192,7 +192,7 @@ end
 # bm/sitset.f — set site species + SITEAR + SDIDEF from the eco-class (ECOCLS), then translate SI.
 const BM_FORMAX = 850f0
 function bm_sitset!(s::StandState)
-    p = s.plot
+    p = s.plot; dbg_sitset_in!(s)
     maxsp = nspecies(s.variant)
     nsiset = count(>(0f0), @view p.sp_site_index[1:maxsp])   # #species SI-set by keyword
     pcom = bm_habtyp(Int(p.habitat_code))
@@ -202,7 +202,7 @@ function bm_sitset!(s::StandState)
     # the PP-default community "CWG113" (measured: instrumented FVSbm returns PCOM=CWG113, ISISP=10, SDIDEF
     # PP=395/DF=446 for such stands). Default to it so the fallback matches live instead of zeroing.
     isempty(pcom) && (pcom = "CWG113")
-    rows = bm_ecocls(pcom)
+    rows = bm_ecocls(pcom); dbg_ecocls!(s, pcom, rows, BM_ECOCLS)
     # bm/sitset.f:121 `IF(ISISP.LE.0 .AND. ISFLAG.EQ.1) ISISP=ISEQ` — the ecoclass override fires ONLY when
     # ISISP is not already set. A DB SITE_SPECIES (dbsstandin.f) / SITECODE keyword sets ISISP on input, so live
     # KEEPS the user-provided site species; jl reset it to 0, clobbering e.g. a DB GF(4) with the ecoclass LP(10).
@@ -211,11 +211,11 @@ function bm_sitset!(s::StandState)
     for r in rows
         iseq = r.fvsseq
         iseq == 0 && continue
-        rsdi = min(r.sdimx, BM_FORMAX)
+        rsdi = min(r.sdimx, BM_FORMAX); hi = r.sdimx > BM_FORMAX
         (jsisp == 0 && r.iflag == 1) && (jsisp = iseq)
         (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
         (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
-        p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
+        p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, BM_FORMAX))
         if isisp > 0 && r.iflag == 1 && rsdi <= 0f0 && p.sp_sdi_def[isisp] <= 0f0
             p.sp_sdi_def[isisp] = rsdi
         end
@@ -251,15 +251,19 @@ function bm_sitset!(s::StandState)
                     (si[ispc] = slo + (tem - slossp)/(shissp - slossp)*(shi - slo))
             end
         end
+        dbg_sitset_ref!(s, isisp, sindx, siage, si)
     end
     @inbounds for i in 1:maxsp
         p.sp_site_index[i] == 0f0 && (p.sp_site_index[i] = si[i])
     end
     # SDIDEF fill (bm/sitset.f:236-244): default to site-species SDIDEF, capped at FORMAX.
     k = p.sp_sdi_def[isisp] > 0f0 ? isisp : jsisp
+    bamax = s.control.ba_max; pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0   # PMSDIU/100
     @inbounds for i in 1:maxsp
         p.sp_sdi_def[i] > 0f0 && continue
-        k > 0 && (p.sp_sdi_def[i] = min(p.sp_sdi_def[k], BM_FORMAX))
+        v = bamax > 0f0 ? bamax / (0.5454154f0 * pmsdiu) : k > 0 ? p.sp_sdi_def[k] : 0f0     # :195-203
+        v > BM_FORMAX && (v = BM_FORMAX; rpt_ntohi!(s, BM_FORMAX))
+        p.sp_sdi_def[i] = v
     end
     return s
 end

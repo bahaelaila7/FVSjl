@@ -266,6 +266,7 @@ function kt_regcons!(s::StandState)
         if sp == 11
             regch = KT_RG_RHGL[igl] + (KT_RG_RSAB[1] + KT_RG_RSAB[2]*ca + KT_RG_RSAB[3]*sa) * slope
             rhcon[sp] = regch + KT_RG_RHSC[sp] + KT_RG_RHHAB[sp, irhhab]
+            s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0 && (rhcon[sp] += flog(s.control.regh_cor2[sp]))   # regent.f:1031-1032
         else
             rhcon[sp] = KT_RG_HTFOR[sp, irhfor] +
                 (KT_RG_HTSLOP[sp] + KT_RG_HTSLSQ[sp]*slope + KT_RG_HTCASP[sp]*ca + KT_RG_HTSASP[sp]*sa) * slope +
@@ -291,6 +292,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                             atba::Float32 = -1f0, atccf::Float32 = -1f0, atavh::Float32 = -1f0,
                             ba_now::Float32 = -1f0, relden_now::Float32 = -1f0, pccf_now::Vector{Float32} = Float32[])
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
+    tr = dbg(s, "REGENT"); tr && kt_rg_head!(s, fint, lestb, itrnin)
     t.n == 0 && return s
     n = t.n
     rhcon = kt_regcons!(s)
@@ -374,6 +376,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
     # DELMAX (regent.f:313), R=RELDEN, AH=AVH
     ah = lestb ? temaht : avh                               # regent.f:306-312 ESTAB: R=TEMCCF, AH=TEMAHT
     delmax = (ah / 36.0f0) * (0.01232f0 * (lestb ? temccf : relden) - 1.75f0); delmax > 0.0f0 && (delmax = 0.0f0)
+    tr && rpt(s, "('R = ',F10.4,', AH = ',F10.4,', DELMAX = ',F10.4)", lestb ? temccf : relden, ah, delmax)
     # per-tree height accumulator (WK3), starts at HT
     wk3 = Float32[t.height[i] for i in 1:n]
     # ---- subcycle height loop (regent.f:321-460) ----
@@ -389,9 +392,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
             d >= KT_RG_XMAX[sp] && continue
             (lestb && i < itrnin) && continue                 # regent.f:376
             t.tpa[i] <= 0.0f0 && continue
-            # kt/regent.f:329-331 CON = RCOR2 (READCORR, LRCOR2) · EXP(HCOR)
-            con = ((s.control.lrcor2 && s.control.sp_rcor2[sp] > 0f0) ? s.control.sp_rcor2[sp] : 1f0) *
-                  fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # kt/regent.f:337-339 CON = RCOR2 (READCORR) · EXP(HCOR)
             h1 = wk3[i]
             pct = _pct(i)
             bal = baj * (100.0f0 - pct) * 0.01f0
@@ -400,22 +401,25 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
             pt = Int(t.plot_id[i]); pccf1 = _pccf(pt)
             htpc1 = managed ? KT_RG_HTPCC1[sp] : 0.0f0
             xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s))
+            tr && kt_rg_cr!(s, sp, cr, baj, bal, rhcon[sp], h1, htpc1, pccf1, alba)
             local htgrl::Float32
             if sp != 11
                 htgrl = rhcon[sp] + KT_RG_RHLH[sp]*h1 + (KT_RG_HTH2[sp]*KT_RG_HT2MOD[sp])*h1*h1 +
                         KT_RG_RHBAL[sp]*bal + KT_RG_RHBA[sp]*alba + htpc1*pccf1 +
                         (KT_RG_HTCR[sp] + KT_RG_HTCR2[sp]*cr)*cr
                 htgrl < 0.0f0 && (htgrl = 0.0f0)
-                wk3[i] = h1 + htgrl * (kpj / regyr) * xrhgro * con
+                wk3[i] = h1 + htgrl * (kpj / regyr) * xrhgro * con +
+                         ppe_regt_kt(s, sp, pccf1, bal, alba, htpc1, KT_RG_RHBAL[sp], KT_RG_RHBA[sp])      # PPE NBDENEFF
             else
                 htgrl = fexp(rhcon[sp] + KT_RG_RHLH[sp]*flog(h1) + KT_RG_RHCCF[sp]*rdj + KT_RG_RHBAL[sp]*balmh + c.htg_cor_small[sp])
                 htgrl < 0.0f0 && (htgrl = 0.0f0)
-                wk3[i] = h1 + htgrl * (kpj / regyr) * xrhgro
+                wk3[i] = h1 + htgrl * (kpj / regyr) * xrhgro * ppe_regt_kt(s, sp, rdj, balmh, alba, KT_RG_RHCCF[sp], KT_RG_RHBAL[sp], 0f0)
             end
             # kt/regent.f:411-447 — UPDATE DENSITY FOR NEXT SUBCYCLE: a small tree (D<3) whose subcycle height passed
             # 4.5 ft adds its dubbed-diameter BA/CCF increase (1.5%/yr mortality) to BANEXT/RDNEXT(J+1). jl skipped it,
             # so subcycle 2 saw a thinner stand (ktt01 BAJ 97.254 / RDJ 103.87 vs live 97.548 / 116.27) ⇒ HTGRL high.
             h2 = wk3[i]
+            tr && rptl(s, "HTGRL=", htgrl, " H2=", h2, " REGYR=", regyr, " XRHGRO=", xrhgro, " CON=", con)
             if j < nper && d < 3.0f0 && h2 > 4.5f0
                 pr = t.tpa[i]
                 relh = (h1 - 4.5f0) / (ah - 4.5f0); relh > 1.0f0 && (relh = 1.0f0); relh < 0.0f0 && (relh = 0.0f0)
@@ -432,12 +436,15 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                 xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
                 dgj = (d2 - d1) * xrdgro; dgj < 0.0f0 && (dgj = 0.0f0)
                 d2 = d + dgj
+                tr && rptl(s, "ISPC=", sp, " H1=", h1, " D1=", d1, " H2=", h2, " D2=", d2, " DGJ", dgj, " DADJ=", dadj, " D=", d, " XRDGRO=", xrdgro)
                 c1 = kt_tree_ccf(sp, d) * pr; c2 = kt_tree_ccf(sp, d2) * pr     # CCFCAL(…,P,…) = CCFT·P
                 b1 = 0.005454154f0 * d * d
                 f = fpowi(0.985f0, ky)
                 rdnext[j+1] += Float32(ky) * (c2 - c1) / 10.0f0 * f
                 banext[j+1] += (0.005454154f0 * d2 * d2 - b1) * pr * f
+                tr && rpt(s, "(' PDATE DENSITY: TREE = ',I4,', D2 = ',F8.4,', BANEXT(J+1) = ',F8.2,', RDNEXT(J+1) = ',F8.2)", i, d2, banext[j+1], rdnext[j+1])
             end
+            tr && rpt(s, _KT_8999, j, kper[j], sp, i, h1, h2, rdj, sp == 11 ? 0f0 : KT_RG_RHBAL[sp], bal, baj, pct)
         end
     end
     # ---- final: HTGR1 + ZZRAN + XWT blend + DG dub (kt/regent.f DO 30, species-sorted). A FRESH ZZRAN per
@@ -471,6 +478,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                 end
                 htgr = htgr1 + zzran * KT_RG_HSIGMA; htgr < 0.15f0 && (htgr = 0.15f0)
                 htg = htgr
+                tr && rptl(s, "XMN=", KT_RG_XMIN[sp], " K=", i, " XMX=", KT_RG_XMAX[sp], " HTGR=", htgr, " XWT=", 0f0, " HTG=", htg)
                 cap = s.control.sp_size_cap[sp, 4]
                 if h + htg > cap
                     htg = cap - h; htg < 0.1f0 && (htg = 0.1f0)
@@ -480,6 +488,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
             if d < 3f0
                 relh = (h - 4.5f0) / (ah - 4.5f0); relh > 1f0 && (relh = 1f0); relh < 0f0 && (relh = 0f0)
                 dadj = delmax*relh*relh - 2f0*delmax*relh + 0.65f0
+                tr && rptl(s, "ISPC=", sp, " I=", i, " D1=", kt_rg_d1(sp, h, dadj))
                 hk = h + htg
                 local dbhk::Float32, dgk::Float32
                 if hk < 4.5f0
@@ -488,12 +497,14 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                     dk = sp == 11 ? 0.0729f0*fpow(hk - 4.5f0, 1.1988f0) + dadj : KT_RG_HCON[sp]*hk + KT_RG_DCON[sp] + dadj
                     dk < KT_RG_DIAM[sp] && (dk = KT_RG_DIAM[sp])
                     dk = dk + hk*0.001f0
+                    tr && rptl(s, "ISPC=", sp, " HK=", hk, " DK=", dk)
                     dbhk = dk; dgk = dk
                     (dbhk + dgk) < KT_RG_DIAM[sp] && (dgk = KT_RG_DIAM[sp] - dbhk)
                 end
                 dgk = dg_bound(nothing, nothing, sp, dbhk, dgk, s.control.sp_size_cap)
                 t.dbh[i] = dbhk; t.diam_growth[i] = dgk
             end
+            tr && rpt(s, _RG_9000, i, i, sp, h, htg, d < 3f0 ? h + htg : wk3[i], t.dbh[i], t.diam_growth[i])
         end
         return s
     end
@@ -524,7 +535,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
         # DIAM floor and DGBND read DBH(K) (the pass's own slot = d unless direct-set). MEASURED FVSkt (update.f/
         # clauestb.f relink) 1627650292290487 climate: copy 18 DG 3E5BF0DB live from D=0.10741214 (the central's new
         # DBH) vs jl 3E5BF0DC from D=0.1 ⇒ DBH 1 ULP ⇒ FVS_Climate GF BA 2020 + GrowthMult 2030.
-        dcar = d
+        dcar = d; hkc = wk3[i]                              # HK, which only the D<3 step sets anew
         for l in 0:(nrec - 1)
             xwt = dcar <= xmn ? 0.0f0 : (dcar - xmn) / (xmx - xmn)
             small_d = dcar < 3.0f0
@@ -540,10 +551,13 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
             # kt_triple_htg! (htgf.f:139-161) put in htgU/htgL — read before this loop overwrites it below.
             lh = l == 0 ? large_htg : (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : large_htg)
             htg = htgr * (1.0f0 - xwt) + xwt * lh
+            kk = l == 0 ? i : n + 2i - 2 + l
+            tr && rptl(s, "XMN=", xmn, " K=", kk, " XMX=", xmx, " HTGR=", htgr, " XWT=", xwt, " HTG=", htg)
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
             dg_inc = 0.0f0; dbh_dir = -1.0f0
             if small_d
-                hk = h + htg
+                hk = h + htg; hkc = hk
+                tr && rptl(s, "ISPC=", sp, " I=", i, " D1=", d1)
                 if hk < 4.5f0
                     dbh_dir = 0.1f0 + KT_RG_DIAM[sp]*0.01f0 + hk*0.001f0   # kt/regent.f:562 (DBH set, DG=0)
                 else
@@ -551,6 +565,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                                     KT_RG_HCON[sp]*hk + KT_RG_DCON[sp] + dadj
                     dk < KT_RG_DIAM[sp] && (dk = KT_RG_DIAM[sp])           # kt/regent.f:582
                     dk = dk + hk*0.001f0
+                    tr && rptl(s, "ISPC=", sp, " HK=", hk, " DK=", dk)
                     dgk = (dk - d1) * xrdgro; dgk < 0.0f0 && (dgk = 0.0f0) # kt/regent.f:591 (DK−D1)·XRDGRO
                     dg0 = dgk * bark                                        # DG(K)=DGK·BARK (:599)
                     dds = dg0 * (2.0f0*bark*dcar + dg0) * scale             # :600 (carried D)
@@ -596,6 +611,7 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                 dg2 = sqrt((dK * barkK)^2 + dds2) - barkK * dK; dg2 < 0.0f0 && (dg2 = 0.0f0)
                 if dK + dg2 >= 3.0f0
                     crf = kt_dubscr_cr(sp, dK + dg2, h + htg, s.plot.basal_area, dgsd, s.rng)
+                    tr && kt_rg_dubscr!(s, i, kk, sp, dK + dg2, h, htg, crf)
                     if l == 0
                         temcr = crf * 100.0f0 + 0.5f0
                         icrK = Int(t.crown_pct[i])
@@ -608,6 +624,8 @@ function small_tree_growth!(s::StandState, stash, ::Kootenai; fint::Float32 = 10
                     end
                 end
             end
+            tr && rpt(s, _RG_9000, i, kk, sp, h, htg, hkc, dbh_dir >= 0.0f0 ? dbh_dir : d, dbh_dir >= 0.0f0 ? 0.0f0 : small_d ? dg_inc :
+                      l == 0 ? t.diam_growth[i] : l == 1 ? stash.dgU[i] : stash.dgL[i])
         end
     end
     return s
@@ -634,19 +652,18 @@ species and only updated when BAJ > 0 (as FVS). t.dbh is the backdated WK3 here.
 function kt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector)
     p, t, c = s.plot, s.trees, s.calib
-    t.n == 0 && return s
     ctl = s.control
+    tr = dbg(s, "REGENT"); tr && rptl(s, "ENTERING REGENT", "NPER=", Int(ctl.growth_ifinth) ÷ 5)
+    t.n == 0 && return s
     ctl.growth_ifinth == 0 && return s                  # regent.f:681 IF(IFINTH.EQ.0) GOTO 100
     rhcon = kt_regcons!(s)
-    if ctl.regh_cor2_on                                 # REGCON: sp11 + ln RCOR2 (1-10 carry RCOR2 as CON below)
-        length(ctl.regh_cor2) >= 11 && ctl.regh_cor2[11] > 0f0 && (rhcon[11] += flog(ctl.regh_cor2[11]))
-    end
     snap = c.cratet_relden > 0f0
     temba = snap ? c.cratet_ba : p.basal_area; temccf = snap ? c.cratet_relden : p.relative_density
     pccfv = (snap && !isempty(c.cratet_pccf)) ? c.cratet_pccf : s.density.point_ccf
     pctv = (snap && length(c.cratet_pct) >= t.n) ? c.cratet_pct : t.crown_ratio
     finth = ctl.growth_finth > 0f0 ? ctl.growth_finth : 5f0
     scale3 = KT_RG_REGYR / finth
+    tr && rptl(s, "FINTH=", finth)
     ntyr = Int(ctl.growth_ifinth); iyr = Int(KT_RG_REGYR)
     nper = ntyr ÷ iyr; (ntyr % iyr != 0) && (nper += 1); nper < 1 && (nper = 1)
     kper = zeros(Int, nper); itot = ntyr; nn = nper
@@ -672,7 +689,7 @@ function kt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     ihtg = ctl.growth_ihtg
     dum1 = p.managed == Int32(1) ? 1f0 : 0f0
     @inbounds for sp in 1:11
-        i1 = isct[sp, 1]; i1 == 0 && continue
+        i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
         alba = 0f0
         bhab = rhcon[sp]; blh = KT_RG_RHLH[sp]; bccf = KT_RG_RHCCF[sp]
@@ -705,14 +722,19 @@ function kt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                     hk += edh * con
                 else
                     edh = fexp(bhab + blh * flog(hk) + bccf * rdj + bbalmh * balmh)
+                    tr && rptl(s, "BALMH=", balmh, " RDJ=", rdj)
                     edh < 0f0 && (edh = 0f0)
                     hk += edh
                 end
+                tr && rptl(s, "BHAB=", bhab, " BLH=", blh, " HTHS2=", hths2, " PCCF1=", pccf1, " BBA=", bba, " BBAL=", bbal, " HTPC1=", htpc1, " HTCRS=", htcrs,
+                           " HTCRS2", htcrs2, " BCCF", bccf, " EDH=", edh, " HK=", hk, " BAJ=", baj, " ht=", t.height[i], " BAJ=", baj, " BAL=", bal, " PCT(I)=", pctv[i])
             end
             edh = hk - h
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
+            tr && rpt(s, _RG_9001, _nplt(s), i, sp, h, saved_dbh[i], Int(t.crown_pct[i]), pctv[i], temccf, bhab, edh, hg * scale3)
         end
+        tr && rpt(s, _RG_9010, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx
@@ -734,7 +756,7 @@ function kt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                     relden_pre::Float32 = -1.0f0, ba_pre::Float32 = -1.0f0, pccf_pre::Vector{Float32} = Float32[])
     t = s.trees
     nstart >= t.n && return s
-    species_sort!(s)                                   # esgent.f CALL SPESRT
+    spesrt_reorder!(t); species_sort!(s)               # esgent.f CALL SPESRT
     small_tree_growth!(s, nothing, s.variant; fint = fint, lestb = true, itrnin = nstart + 1,
                        atba = atba, atccf = atrelden, atavh = atavh, ba_now = ba_pre, relden_now = relden_pre,
                        pccf_now = pccf_pre)

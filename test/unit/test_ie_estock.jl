@@ -2,7 +2,7 @@
 # Oracle: FVSie_clean on iet01 stand-4 (SHELTERWOOD WITH AUTO REGENERATION) with a DEBUG keyword
 # dumps `PN FOR STOCKING= 0.2116` (estab.f:538) alongside its inputs (IHAB=10, IPREP=1, SLO=0.30,
 # ASPECT=5.498, ELEV=34, BAA=1, TIME=1, SQREGT=1). IHAB=10 → IEQ=3 (cedar/hemlock series).
-# See docs/AUTOES_CHUNK_PLAN.md for the full measured target set.
+# See docs/archive/plans/AUTOES_CHUNK_PLAN.md for the full measured target set.
 using Test
 using FVSjl
 using Printf

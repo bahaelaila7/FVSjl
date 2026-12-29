@@ -4,7 +4,7 @@
 # Oracle: FVSppbmp_dmp — the live PPE + Blue Mountains + WWPB link (bc6e2377^, bin/oldmakefile
 # FVSppbmp) with bmppin.f label 900 calling BMPDMP, which dumps every variable BMPPIN can set plus
 # the PPE global-option (GP) lists. test/fixtures/wwpb_ppin/make_goldens.py regenerates <case>.dump.
-# FVSjl reads the same master keyfile (ppe_read_master → kw_bmppin!) and must reproduce the dump
+# FVSjl reads the same master keyfile (ppin! → kw_bmppin!) and must reproduce the dump
 # byte-for-byte, one section per BMPPIN block.
 #   p01 every option with all fields blank (defaults)     p06 LIGHTN before DISPERSE (control)
 #   p02 explicit values (all 40 options)                  p07 stand-list keywords before any stand;
@@ -15,13 +15,14 @@
 # =============================================================================
 using Test
 using FVSjl
+isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_tools.jl"))
 const _WPDIR = joinpath(@__DIR__, "..", "fixtures", "wwpb_ppin")
 
 @testset "WWPB BMPPIN parse state vs FVSppbmp dump" begin
     cases = sort([f[1:end-4] for f in readdir(_WPDIR) if endswith(f, ".key")])
     @test length(cases) >= 10
     for c in cases
-        m = FVSjl.ppe_read_master(joinpath(_WPDIR, "$c.key"); dump = true)
+        m = ppe_beetle_keys(joinpath(_WPDIR, "$c.key"))
         want = read(joinpath(_WPDIR, "$c.dump"), String)
         got = join(m.dumps)
         if got != want

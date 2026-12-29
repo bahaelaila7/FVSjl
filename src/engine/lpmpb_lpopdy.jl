@@ -1,44 +1,33 @@
 # =============================================================================
-# lpmpb_lpopdy.jl — LPMPB LPOPDY population-dynamics path (mpbdrv.f/mpbmod.f + helpers).
+# lpmpb_lpopdy.jl — LPMPB's population-dynamics model of an epidemic (keyword POPDYN): mpbdrv.f, mpgr.f, surfce.f, mpbmod.f, tafit.f.
 #
-# The alternate MPB mortality path: the POPDYN keyword (mpbin.f opt 26) routes MPBCUP → MPBDRV
-# → GARBEL classify → SURFCE → MPBMOD (an 808-line DETERMINISTIC beetle-epidemic simulation) →
-# per-class survival → WK2 mortality. The default (Cole rate-of-loss, `mpb_apply!`) is separate.
-#
-# Every routine below is a faithful port of the Fortran, validated bit-exact (or, for BETIN, to
-# 1.56e-8 — sufficient because the epidemic drives class survival to ~1e-11, far below the
-# mortality-cap threshold) via g16 single-.o-swap dump-replay against FVSie_lpmpb. The array-based
-# signatures let the same code back both the golden-replay regression test (test/fixtures/lpopdy/)
-# and the live `mpb_lpopdy!` seam. See scratchpad/lpmpb/LPOPDY_HANDOFF.md for the full derivation.
+# FVS dropped the insect models in 2015 with faults in this path; this is the model as docs/patches/insects_mpb_popdyn.patch repairs it
+# (docs/FVS_SOURCE_BUGS.md, "Insect models"), compared with FVS built from that patch. BETIN is also checked on its own
+# (test/unit/test_lpopdy_chain.jl).
 # =============================================================================
 
-# --- LPMPB constants (mpbint.f defaults) ---
 const LPO_EPS    = 1.0e-6
 const LPO_BMIN   = 1.0e-10
-const LPO_NG     = 2
-const LPO_INCRS  = 10
-const LPO_IB     = 1
-const LPO_MPMXYR = 10
-const LPO_CE     = 1.0f0
 const LPO_SQFTPA = 43560.0f0
-const LPO_CF1    = 0.01f0
-const LPO_CF2    = 0.01f0
-const LPO_CF3    = 0.5f0
-const LPO_CRITAD = 1.5f0
-const LPO_AMP1   = 1200.0f0
-const LPO_AMP2   = 600.0f0
-const LPO_HS     = 1.0f0
-const LPO_TAFAC  = 1.7f0
-const LPO_TAMIN  = 1.7f0
-const LPO_TAMAX  = 3.0f0
-const LPO_STRBUG = 500.0f0
-const LPO_STRP   = 0.95f0
-const LPO_SEXRAT0 = 0.66f0                       # mpb block default (fort.785: 3F28F5C3)
-const LPO_EXCON  = 640.0f0
-const LPO_DST    = Float32[3000.0, 500.0, 500.0]
+const LPO_CE     = 1.0f0
+const LPO_CF     = (0.01f0, 0.01f0, 0.5f0)       # CF1, CF2, CF3 (mpbint.f)
 const LPO_PGRX   = Float32[0.0, 0.7, 1.0, 1.3, 1.5]   # mpbmod.f resistance table
 const LPO_TAY    = Float32[2.0, 2.1, 2.4, 2.7, 3.0]
-const LPO_BETTER = Float32[1.0, 4.0]             # GARBEL attr weights (DBH, phloem)
+const LPO_PCTCO  = 65.0f0
+
+"The epidemic MPBCOM and MPBMOD's saved locals carry from cycle to cycle."
+Base.@kwdef mutable struct MpbPop
+    yr::Int = 0                                    # MPBYR, the year of the epidemic; above 0 between cycles: it goes on
+    sadlpp::Float32 = 0f0                          # SADLPP, surface of dead lodgepole per acre
+    lgo::Bool = true; pass1::Bool = true
+    ta::Float32 = 0f0; by::Float32 = 0f0; p::Float32 = 0f0; sexrat::Float32 = 0.66f0
+    tm::Vector{Float32} = zeros(Float32, 30)       # trees killed so far, by class
+    resist::Float32 = 0f0; fm1::Vector{Float32} = zeros(Float32, 3)                # for DEBUG
+    pgr::Float32 = 0.9f0                           # MPGR
+    rec::Vector{Int} = Int[]; odg::Vector{Float32} = Float32[]; npyr::Int = 0      # MPSVDG
+    nlp::Int = 0; tprob::Float32 = 0f0             # ILP and TPROB, before tripling
+    plot::MpbPlot = MpbPlot()
+end
 
 # -----------------------------------------------------------------------------
 # BETIN incomplete-beta package (betin/forw/back/pqsml/mpbgam.f), Float64.
@@ -142,296 +131,332 @@ end
     return fexp(-3.17152f0 + 0.12591f0*flog(bai5) + 0.50932f0*flog(dbh) - 0.0077f0*ht)
 end
 
-# -----------------------------------------------------------------------------
-# GARBEL classifier (garbel.f + grpsum/grclas) — reduce NRECS trees → NACLAS classes.
-# Returns (mp1, mp2, ipt, clsprob, avgdbh, avgxpt) over `nclas` classes.
-# -----------------------------------------------------------------------------
-function mpb_garbel(dbh::Vector{Float32}, xpt::Vector{Float32}, prob::Vector{Float32}, nclass::Int)
-    nrecs = length(dbh)
-    naclas = min(nrecs, nclass)
-    pn1 = 0.5f0
-    ipt = collect(1:nrecs)
-    Pw = zeros(Float32, nrecs)
-    # GRPSUM: standardized weighted score accumulation (DBH wt 1, XPT wt 4).
-    function grpsum!(P, atr, wt)
-        xn = Float32(nrecs); ave = 0.0f0; stdv = 0.0f0
-        for ii in 1:nrecs
-            i = ipt[ii]; ave += atr[i]; stdv += atr[i]^2
-        end
-        stdv = (stdv - ave*ave/xn)/xn
-        stdv = stdv > 1.0f-9 ? sqrt(stdv) : 1.0f0
-        ave = ave/xn
-        for ii in 1:nrecs
-            i = ipt[ii]; P[i] += wt*(atr[i]-ave)/stdv
-        end
+"""
+    mpb_svdg!(s)
+
+MPSVDG (mpgr.f): the dominant lodgepole records (PCT 65 or more) with their diameter growth before this cycle's DGDRIV, and the years it covers.
+"""
+function mpb_svdg!(s::StandState)
+    e = (s.mpb::MpbState).pop; c = s.control; cyc = Int(c.cycle); t = s.trees
+    empty!(e.rec); empty!(e.odg)
+    cyc == 0 && c.growth_idg > 1 && return nothing                  # measured growth of the coming period: no ratio
+    for i in insect_sp_records(s, mpb_idxlp(s.variant))
+        t.crown_ratio[i] < LPO_PCTCO || (push!(e.rec, i); push!(e.odg, cyc == 0 ? something(_cycle1_do220_dg(s, i), t.diam_growth[i]) : t.diam_growth[i]))
     end
-    grpsum!(Pw, dbh, LPO_BETTER[1])
-    grpsum!(Pw, xpt, LPO_BETTER[2])
-    sort!(ipt, by = i -> -Pw[i])                 # RDPSRT descending
-    # method 1: NCL1 max-diff class boundaries (Fortran REAL→INT truncates)
-    ncl1 = trunc(Int, naclas*pn1 + 0.5f0); ncl1 < 1 && (ncl1 = 1)
-    ncl2 = naclas - ncl1
-    if !(nrecs - naclas > 5); ncl1 = naclas; ncl2 = 0; end
-    clasd = zeros(Float32, ncl1)
-    sz = max(naclas, ncl1) + ncl2 + 4
-    isc1 = zeros(Int, sz); isc2 = zeros(Int, sz)
-    nc1 = ncl1 - 1
-    ipt1 = ipt[1]
-    for I in 2:nrecs
-        ipt2 = ipt[I]
-        diffp = Pw[ipt1] - Pw[ipt2]
-        jset = ncl1
-        for J in 1:nc1
-            if diffp <= clasd[J+1]; jset = J; break; end
-            clasd[J] = clasd[J+1]; isc1[J] = isc1[J+1]
-        end
-        clasd[jset] = diffp; isc1[jset] = I
-        ipt1 = ipt2
-    end
-    isc1[1] = nrecs + 1
-    sort!(view(isc1, 1:ncl1))
-    I1 = 1
-    for J in 1:ncl1
-        I2 = isc1[J] - 1
-        isc1[J] = I2; isc2[J] = I2 - I1 + 1; I1 = I2 + 1
-    end
-    # method 2: split the ncl2 largest classes
-    for K in 1:ncl2
-        mx = 0; ibig = 0
-        for J in 1:ncl1
-            if isc2[J] > mx; mx = isc2[J]; ibig = J; end
-        end
-        ncl1 += 1
-        mxs = floor(Int, mx/2.0f0 + 0.5f0)
-        isc1[ncl1] = isc1[ibig]; isc1[ibig] -= mxs
-        isc2[ncl1] = mxs;        isc2[ibig] -= mxs
-    end
-    sort!(view(isc1, 1:ncl1))
-    I1 = 1
-    mp1 = zeros(Int, ncl1); mp2 = zeros(Int, ncl1)
-    for J in 1:ncl1
-        I2 = isc1[J]; mp1[J] = I1; mp2[J] = I2; I1 = I2 + 1
-    end
-    # STEP7 + GRCLAS: class PROB sum + PROB-weighted avg DBH/XPT
-    clsprob = zeros(Float32, ncl1); avgdbh = zeros(Float32, ncl1); avgxpt = zeros(Float32, ncl1)
-    for c in 1:ncl1
-        sp = 0.0f0
-        for jj in mp1[c]:mp2[c]; sp += prob[ipt[jj]]; end
-        clsprob[c] = sp
-        ad = 0.0f0; ax = 0.0f0
-        for jj in mp1[c]:mp2[c]
-            i = ipt[jj]; ad += dbh[i]*prob[i]; ax += xpt[i]*prob[i]
-        end
-        avgdbh[c] = sp > 1.0f-30 ? ad/sp : 0.0f0
-        avgxpt[c] = sp > 1.0f-30 ? ax/sp : 0.0f0
-    end
-    return (mp1, mp2, ipt, clsprob, avgdbh, avgxpt)
+    e.npyr = cyc == 0 ? inventory_ifint(s) : cycle_year_at(c, cyc) - cycle_year_at(c, cyc - 1)
+    (s.mpb::MpbState).debug && rpt(s, "(/,'IN PGR - ',I4,' TREE RECS SELECTED; PCTCO=',F8.3,' NPYR=',I3)", length(e.rec), LPO_PCTCO, e.npyr)       # mpgr.f:141
+    return nothing
 end
 
-"SURFLP (surflp.f): LP surface area from class-avg DBH."
-@inline mpb_surflp(d::Float32) = d > 5.0f0 ? 8.835f0*d - 40.82f0 : d*0.672f0
+"MPGR (mpgr.f): the periodic growth ratio of those records, new growth over old on a YR basis. (A record without past growth has none.)"
+function mpb_mpgr!(s::StandState, prob::AbstractVector{Float32})
+    e = (s.mpb::MpbState).pop; t = s.trees
+    e.pgr = 0.9f0
+    length(e.rec) > 2 || return nothing
+    scale = htg_period(s.variant) / Float32(e.npyr); sump = 0f0; avrat = 0f0    # YR (blkdat.f): 5 in OC and OP, else 10
+    debug = (s.mpb::MpbState).debug
+    for (j, (i, g)) in enumerate(zip(e.rec, e.odg))
+        d2 = t.dbh[i] * variant_bratio(s, t.species[i], t.dbh[i], t.height[i])
+        x = d2 * d2 - g * (2f0 * d2 - g) * scale
+        odg = x > 0.000001f0 ? d2 - sqrt(x) : 0f0
+        debug && rpt(s, "('J=',I4,' I=',I4,' D1=',F5.2,' D2=',F5.2,' FDG=',F4.2,' ODG=',F4.2,' PRB=',F6.3)", j, i, d2 - g, d2, t.diam_growth[i], odg, prob[i])
+        odg <= 0f0 && continue
+        sump = sump + prob[i]; avrat = avrat + (t.diam_growth[i] / odg * prob[i])
+    end
+    sump > 0f0 && (e.pgr = avrat / sump)
+    debug && rpt(s, "(/,'IN MPGR - ICYC=',I3,'; PGR=',F8.3,'; SUMP=',F8.3)", Int(s.control.cycle) + 1, e.pgr, sump)
+    return nothing
+end
 
-# -----------------------------------------------------------------------------
-# MPBMOD year-loop (mpbmod.f) — DETERMINISTIC epidemic; LGO path, LAGG/LREP/LPS/LDC=F.
-# Returns the per-class survivors TREES(I) (=CLASS(I,IMPROB) after the epidemic).
-# -----------------------------------------------------------------------------
-function mpb_mpbmod(trees0::Vector{Float32}, surf::Vector{Float32}, diam::Vector{Float32},
-                    phloem::Vector{Float32}, ta::Float32, efelev::Float32, eflat::Float32;
-                    tm::Union{Nothing,Vector{Float32}} = nothing)
-    naclas = length(trees0)
-    tprob = sum(trees0)
-    sexdbh = Float32[0.918f0 - 0.0168f0*diam[i] for i in 1:naclas]
-    efphlm = Float32[max(0.0f0, 16.67f0*phloem[i] - 0.667f0) for i in 1:naclas]
-    exodus = Float32[1.0f0 - fexp(-LPO_CE*LPO_DST[ig]*LPO_DST[ig]/(LPO_EXCON*LPO_SQFTPA)) for ig in 1:LPO_NG]
-    trees = copy(trees0)
-    by = LPO_STRBUG; pp = LPO_STRP; sexrat = LPO_SEXRAT0
-    mpbyr = 0; sadlpp = 0.0f0
-    ninc = LPO_INCRS + 1
-    agg = zeros(Float32, naclas, ninc); ad = zeros(Float32, ninc); amp = zeros(Float32, ninc)
-    bold = zeros(Float32, LPO_NG)
-    ec = Ref(0.0)                                # EMERG persistent C (the -fno-automatic static)
-    emerg(byv, t) = (t == 0 ? (ec[] = 1.0/2.0^LPO_INCRS) : (ec[] = ec[]*(LPO_INCRS - t + 1)/t); byv*Float32(ec[]))
-    # OS (total live surface) is computed ONCE at MPBMOD entry from the initial CLASS(I,IMPROB)
-    # (mpbmod.f:236-243, before the annual loop) — CONSTANT across the epidemic years, NOT recomputed.
-    os = 0.0f0
-    for I in 1:naclas; os += surf[I]*trees[I]; end
-    os += sadlpp
-    while true
-        mpbyr += 1
-        q = 1.0f0 - pp
-        geno = LPO_NG == 3 ? Float32[pp*pp, 2*pp*q, q*q] : Float32[pp, q]
-        b3sum = zeros(Float32, LPO_NG); fill!(bold, 0.0f0)
-        fill!(agg, 0.0f0); fill!(ad, 0.0f0); fill!(amp, 0.0f0)
-        for INC in 1:ninc
-            inc1 = INC - 1
-            e1 = 0.0f0
-            for I in 1:naclas; e1 += surf[I]*trees[I]; end
-            e3 = 0.0f0; ef3 = 0.0f0; tagg = 0.0f0
-            if INC > 1
-                for KK in LPO_IB:inc1
-                    amp[KK] = LPO_AMP1 - LPO_AMP2*ad[KK]*(1.0f0 - sexrat)
-                    amp[KK] < 0.0f0 && (amp[KK] = 0.0f0)
-                    for I in 1:naclas
-                        tagg += agg[I,KK]; e3 += surf[I]*agg[I,KK]; ef3 += surf[I]*agg[I,KK]*amp[KK]
+"SURFLP (surflp.f): surface to a 5-inch top of a lodgepole of diameter `d`."
+@inline mpb_surflp(d::Float32) = d > 5.0f0 ? 8.835f0 * d - 40.82f0 : d * 0.672f0
+
+# mpblkd<v>.f MPBSPM: the surface equation of each species (W white pine, L larch, D Douglas-fir, P ponderosa pine, . the host);
+# the variants without a file from data/insect_hosts.csv.
+mpb_spm(v) = v isa BlueMountains ? "WLDDLL.WDPLLLLDDLD" : v isa CentralIdaho ? "WLDDDD.WDPWLLLDLDLD" :
+    v isa CentralRockies ? "DDDDDLLLLL.LPLWLWWWDDDDDDDDDLLLLLLLPLD" : v isa EastCascades ? "WLDDDD.WDPDLLLDDLLLDDLDDDDDDDDLD" :
+    v isa EasternMontana ? "LLDLLL.WDPDDDDDDDLD" : v isa InlandEmpire ? "WLDDDD.WDPLWLLLLLDDDDDL" : v isa SouthCentralOregon ?
+    "WWDDLL.WDPLDDDDLLLDLLLDDDDDDDDDLD" : v isa Teton ? "WLDLWD.WDPLLLLDDLD" : v isa Utah ? "WLDDWD.WDPLLDLLLLDDDDDLD" :
+    v isa Kootenai ? "WLDDDD.WDPD" : (h = insect_hosts(v); h === nothing || isempty(h.mpb) ? "WLDDDD.WDPD" : h.mpb)
+
+"SURFCE (surfce.f): the surface to 5-inch tops of all trees that are not lodgepole, per acre (SNOHST)."
+function mpb_snohst(s::StandState, prob::AbstractVector{Float32})::Float32
+    t = s.trees; lp = mpb_idxlp(s.variant); sno = 0f0
+    for (sp, eq) in enumerate(mpb_spm(s.variant))
+        sp == lp && continue
+        for i in insect_sp_records(s, sp)
+            ld = flog(t.dbh[i]); h = t.height[i]; lh = flog(h); v = t.cuft_vol[i]
+            x = eq == 'W' ? 19.6794f0 + 0.2345f0 * h + 0.1363f0 * v + 0.8841f0 * (-1.8673f0 + 0.86f0 * ld + 1.07854f0 * lh) :
+                eq == 'L' ? 31.90062f0 - 0.12195784f0 * h + 0.071106f0 * v + 0.972312f0 * (-3.0779f0 + 0.062565f0 * ld + 1.46018f0 * lh) :
+                eq == 'D' ? 19.4183f0 + 0.2631f0 * h + 0.2593f0 * v + 0.8274f0 * (-1.73648f0 + 0.912291f0 * ld + 1.010666f0 * lh) :
+                            9.1767f0 + 0.4531f0 * h + 0.3719f0 * v + 0.7589f0 * (-1.51556f0 + 0.99399f0 * ld + 0.93723f0 * lh)
+            x >= 0f0 && (sno = sno + x * prob[i])
+        end
+    end
+    return sno
+end
+
+"EFELEV and EFLAT (mpbmod.f) from the elevation in hundreds of feet and the latitude."
+mpb_efelev(elev::Float32)::Float32 = clamp(2.62f0 - 2.70f-2 * (elev <= 0f0 ? 63f0 : elev), 0f0, 1f0)
+mpb_eflat(forlat::Float32)::Float32 = clamp(4.667f0 - 8.333f-2 * forlat, 0f0, 1.5f0)
+
+"PMSLP (pmslp.f): linear interpolation in a table; outside it the last value."
+function mpb_pmslp(xx::Float32, x::Vector{Float32}, y::Vector{Float32})::Float32
+    for i in 1:length(x)-1
+        x[i] <= xx <= x[i+1] && return y[i] + ((y[i+1] - y[i]) / (x[i+1] - x[i])) * (xx - x[i])
+    end
+    return y[end]
+end
+
+"TAFIT (tafit.f): the threshold at which a parabola through three trials reaches `y0`. (Its X01 and X02 keep the values of the call before.)"
+function mpb_tafit(q::MpbinOnly, x, y, y0::Float32, tamid::Float32; tr::Union{Nothing,Function} = nothing)::Float32
+    d = 0f0; x1 = x2 = -999f0
+    a = (y[1] - y[2]) / ((x[1] - x[3]) * (x[1] - x[2])) - (y[2] - y[3]) / ((x[2] - x[3]) * (x[1] - x[3]))
+    b = (y[2] - y[3] - a * (x[2]^2 - x[3]^2)) / (x[2] - x[3])
+    c = y[1] - a * x[1]^2 - b * x[1]
+    if a == 0f0
+        x0 = b == 0f0 ? x[1] : (y0 - c) / b                         # (three equal trials: 0/0 in stock FVS)
+    else
+        d = b^2 - 4f0 * a * (c - y0)
+        if d < 0f0
+            x0 = -b / (a + a)
+        else
+            x1 = (-b + sqrt(d)) / (2f0 * a); x2 = (-b - sqrt(d)) / (2f0 * a)
+            x0 = abs(tamid - x1) > abs(tamid - x2) ? x2 : x1
+        end
+    end
+    tr === nothing || tr(a, b, c, d, x0, x0, x1, x2)
+    return min(max(x0, q.tamin), q.tamax)
+end
+
+"""
+    mpb_mod!(s, m, class, surf, diam, phloem; snohst, tprob, elev, iy0, ifint, last) -> (survivors, MPBTPAK)
+
+MPBMOD (mpbmod.f): the epidemic, year by year, on the lodgepole classes (`class` trees per acre). It ends when fewer than one beetle per acre
+emerges or after MAXYEARS, or goes on in the next cycle (`m.pop.yr` stays above 0) when its next year is that cycle's first. With PARTIAL
+the threshold of aggregation is first fitted: three trials of the years the epidemic has already run, then TAFIT for the surface killed so far.
+"""
+function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32}, diam::Vector{Float32}, phloem::Vector{Float32};
+                  snohst::Float32 = 0f0, tprob::Float32 = sum(class), elev::Float32 = 0f0, iy0::Int = 0, ifint::Int = 10, last::Bool = true)
+    q = m.kw; e = m.pop; nc = length(class); ng = q.ng; ninc = q.incrs + 1; dst = q.dst
+    w(f, l...) = ins_w(s, m.out, m.debug, f, l...); db = m.debug && rpt_on(s)
+    yrs(n, i, x0) = haskey(q.yr, n) ? q.yr[n][i] : x0
+    lps = !isdisjoint(q.on, (2, 36, 37)); ldc = !isdisjoint(q.on, (3, 38)); lagg = 7 in q.on; lrep = 8 in q.on
+    efelev = mpb_efelev(elev); eflat = mpb_eflat(m.forlat)
+    start = e.yr == 0; graph = q.graph; sscum = e.sadlpp; tamid = 0f0; ntry = 0
+    xt = zeros(Float32, 3); yt = zeros(Float32, 3)
+    if start
+        e.lgo = q.nepiyr <= 0; e.pass1 = true
+        e.lgo || (tamid = (q.tamin + q.tamax) / 2f0; w("(//,'SADLPP = ',F10.2)", e.sadlpp))
+    end
+    if start && db                                                  # mpbmod.f:164-172
+        w("(//,'EFELEV = ',F4.2,'  EFLAT = ',F4.2)", efelev, eflat)
+        w("(//,'SWITCHES:   LAGG     LPS     LDC     LREP    MPBGRF',/,T7,5L8)", lagg, lps, ldc, lrep, graph && e.lgo)
+    end
+    trees = copy(class); agg = zeros(Float32, nc, ninc); ad = zeros(Float32, ninc); amp = zeros(Float32, ninc)
+    exodus = Float32[1f0 - fexp(-LPO_CE * dst[g] * dst[g] / (q.excon * LPO_SQFTPA)) for g in 1:ng]
+    sexdbh = Float32[0.918f0 - 0.0168f0 * d for d in diam]; efphlm = Float32[max(16.67f0 * x - 0.667f0, 0f0) for x in phloem]
+    while true                                                      # labels 8 and 25: a trial, or the epidemic itself
+        plotting = graph && e.lgo
+        if start
+            e.yr = 0; e.sexrat = 0.66f0; sscum = e.lgo ? e.sadlpp : 0f0
+            e.by = q.strbug; e.p = q.strp; fill!(e.tm, 0f0); fill!(e.fm1, 0f0)
+            if plotting
+                e.plot = mpb_plot(ng)
+                pt_int!(e.plot, 0, Float32(iy0), Float32[0, 0, e.by, 0, 0, 0, e.sexrat, e.p, 0, 0])
+            end
+        end
+        lastyr = max(e.yr - 1, 0)
+        if e.pass1
+            e.ta = q.tafac; resist = 0f0
+            if !(28 in q.on)                                        # LCRES: no threshold given with AGGTHRES
+                resist = mpb_pmslp(e.pgr, LPO_PGRX, LPO_TAY)
+                e.ta = min(max(resist, q.tamin), q.tamax)
+            end
+            e.resist = resist
+            w("(/,'PERIODIC GROWTH RATIO = ',F5.3,' RESIST = ',F5.2,'  THRESHOLD OF AGGREGATION = ',F5.2,/)", e.pgr, resist, e.ta)
+        end
+        copyto!(trees, class); os = 0f0
+        for i in 1:nc; os = os + surf[i] * trees[i]; end
+        e.lgo && (os = os + e.sadlpp)
+        if db                                                       # mpbmod.f:246
+            w("(//,'PHLOEM = ',20F6.3)", phloem...); w("(//,'EFPHLM = ',20F6.3)", efphlm...); w("(//,'SEXDBH = ',20F6.3)", sexdbh...)
+        end
+        if e.lgo || db
+            e.yr > 0 && w("(//,40('*'),10X,'STAND HAS BEEN UPDATED',10X,40('*'),//)")
+            w("(   T9,'DIAMETER CLASSES',5(T2,'ID',T40,10F9.2,/))", diam...)
+            w("(//,T9,'SURFACE AREA/TREE',5(T2,'IS',T40,10F9.2,/))", surf...)
+            w("(//,T9,'TREES/ACRE',5(T2,'IT',T40,10F9.2,/))", trees...)
+            if db
+                w("(//,'IE',T9,'EXODUS(',I1,') =',F8.5,';  FM1(',I1,') =',F8.5)", (x for g in 1:ng for x in (g, exodus[g], g, e.fm1[g]))...)
+                ng > 1 && w("(/,'%  **NOTE -- IN THE % LOSS TABLES BELOW, THE PROPORTION OF THE WHOLE POPULATION REPRESENTED',/,'%    BY EACH " *
+                            "GENOTYPE IS GIVEN IN THE ''EMERGENCE'' COLUMN.  ALL OTHER VALUES ARE % WITHIN A GENOTYPE.')")
+            end
+        end
+        while true                                                  # label 55: one year
+            icalyr = iy0 + e.yr - lastyr; e.yr += 1; y = e.yr
+            p = e.p; pq = 1f0 - p
+            geno = ng == 3 ? (p * p, 2f0 * p * pq, pq * pq) : (p, pq, 0f0)
+            lagg && (e.by = e.by + e.by * yrs(7, y, 0.9f0))
+            by = e.by; teb = ntuple(g -> by * geno[g], 3)
+            ((y == 1 && e.lgo) || db) && w("(//,'   YEAR ')")
+            db && w("('         INC   PIONEER     EFFECTIVE   LIVE (E1)   DEAD AND    AGG. (E3)  AMPLITUDE     # AGG.     RHO3      FM3''S:',/," *
+                    "16X,'DENSITY',2('     SURFACE'),'   NON-HOST SUR  SURFACE',/)")
+            bold = zeros(Float32, 3); b3sum = zeros(Float32, 3); anex = zeros(Float32, 3); anfml = zeros(Float32, 3, 3)
+            tkyr = zeros(Float32, nc); tb1 = 0f0; te1 = 0f0; cem = 0.0; tb1g = zeros(Float32, 3)
+            sprayed(i) = lps && diam[i] >= yrs(36, y, 10f0); found = yrs(2, y, 0f0); spkill = yrs(37, y, 0f0)
+            for inc in 1:ninc                                       # DO 220
+                e1 = 0f0; pse1 = 0f0
+                for i in 1:nc; e1 = e1 + surf[i] * trees[i]; sprayed(i) && (pse1 = pse1 + surf[i] * trees[i] * found); end
+                pse3 = 0f0; e3 = 0f0; ef3 = 0f0; tagg = 0f0; amp[inc] = 0f0
+                for k in 1:inc-1
+                    amp[k] = max(q.amp1 - q.amp2 * ad[k] * (1f0 - e.sexrat), 0f0)
+                    for i in 1:nc
+                        tagg = tagg + agg[i, k]; e3 = e3 + surf[i] * agg[i, k]; ef3 = ef3 + surf[i] * agg[i, k] * amp[k]
+                        sprayed(i) && (pse3 = pse3 + surf[i] * agg[i, k] * found)
+                    end
+                end
+                rho1 = 0f0; for i in 1:nc; rho1 = rho1 + trees[i]; end
+                pspe1 = e1 > 1f-30 ? pse1 / e1 : 1f0; pspe3 = e3 > 1f-30 ? pse3 / e3 : 1f0
+                e2 = os - (e1 + e3) + snohst; effs = e1 + e2 + ef3
+                rho = (rho1 / LPO_SQFTPA, max(tprob - tagg - rho1, 0f0) / LPO_SQFTPA, tagg / LPO_SQFTPA)
+                cem = inc == 1 ? 1.0 / 2^q.incrs : cem * (q.incrs - (inc - 1) + 1) / (inc - 1)      # EMERG (emerg.f)
+                bnew = Float32(by * cem)
+                b1inc = 0f0; b3inc = 0f0
+                for g in 1:ng
+                    b0 = geno[g] * bnew + bold[g]
+                    ex = b0 * exodus[g]; lrep && (ex = ex + ex * yrs(8, y, 0.9f0))
+                    b0 = b0 - ex
+                    fm(k) = (x = -LPO_CF[k] * 2f0 * sqrt(rho[k]) * dst[g] * dst[g] / dst[1]; x > -80f0 ? fexp(x) : 0f0)
+                    b1 = b0 * e1 / effs; b2 = b0 * e2 / effs; b3 = b0 * ef3 / effs
+                    f1 = b1 * fm(1); f2 = b2 * fm(2); f3 = b3 * fm(3)
+                    db && (e.fm1[g] = fm(1))
+                    b1 = b1 - f1; b2 = b2 - f2; b3 = b3 - f3
+                    lps && (b1 = b1 * (1f0 - pspe1 * spkill); b3 = b3 * (1f0 - pspe3 * spkill))
+                    bold[g] = b1 + b2; b1inc = b1inc + b1; b3inc = b3inc + b3; b3sum[g] = b3sum[g] + b3
+                    anex[g] = anex[g] + ex
+                    anfml[g, 1] = anfml[g, 1] + f1; anfml[g, 2] = anfml[g, 2] + f2; anfml[g, 3] = anfml[g, 3] + f3
+                    tb1g[g] = b1
+                end
+                pioden = e1 > 0f0 ? Float64(b1inc / e1) : 0.0
+                xx = 1.0 - ccall((:exp, "libm.so.6"), Float64, (Float64,), -pioden)                 # glibc DEXP
+                for i in 1:nc
+                    agg[i, inc] = 0f0
+                    dta = Float64(e.ta); dsmta = Float64(surf[i]) - dta + 1.0
+                    xx != 0.0 && dsmta > 0.0 && (agg[i, inc] = Float32(Float64(trees[i]) * mpb_betin(dta, dsmta, xx)))
+                    trees[i] = trees[i] - agg[i, inc]
+                end
+                ad[inc] = 0f0
+                ef3 > 0f0 && for k in 1:inc-1; ad[k] = ad[k] + amp[k] * b3inc / ef3; end
+                for g in 1:ng; tb1 = tb1 + tb1g[g]; end
+                te1 = te1 + e1
+            end
+            ss = 0f0; batk = 0f0; nby = 0f0; byt = 0f0
+            for inc in 1:ninc                                       # DO 280
+                a = ad[inc]; x = -0.117f0 * a
+                eggs = 630f0 * (1f0 - (x > -80f0 ? fexp(x) : 0f0))
+                for i in 1:nc
+                    psurv = 1f0 - fexp(-a * 0.04328f0)
+                    a >= 2.595f0 && (psurv = psurv * 6.812f0 * fexp(-1.191f0 * sqrt(a)))
+                    young = eggs * psurv * efelev * eflat * efphlm[i]
+                    if a >= q.critad
+                        kill = agg[i, inc]; tkyr[i] = tkyr[i] + kill; e.tm[i] = e.tm[i] + kill
+                        sk = surf[i] * kill; ss = ss + sk; batk = batk + sk * a
+                        byinc = young * sk * q.hs; byt = byt + byinc; nby = nby + byinc * sexdbh[i]
+                    else
+                        trees[i] = trees[i] + agg[i, inc]; agg[i, inc] = 0f0
                     end
                 end
             end
-            rho1 = 0.0f0
-            for I in 1:naclas; rho1 += trees[I]; end
-            e2 = os - (e1 + e3)                   # SNOHST=0
-            effs = e1 + e2 + ef3
-            rho3 = tagg/LPO_SQFTPA
-            rho2 = tprob - tagg - rho1; rho2 < 0.0f0 && (rho2 = 0.0f0); rho2 /= LPO_SQFTPA
-            rho1 /= LPO_SQFTPA
-            bnew = emerg(by, inc1)
-            b1inc = 0.0f0; b3inc = 0.0f0
-            for ig in 1:LPO_NG
-                b0 = geno[ig]*bnew + bold[ig]
-                exloss = b0*exodus[ig]
-                b0 -= exloss
-                b1 = b0*e1/effs; b2 = b0*e2/effs; b3 = b0*ef3/effs
-                fm(cf,rho) = (fmx = -cf*2.0f0*sqrt(rho)*LPO_DST[ig]*LPO_DST[ig]/LPO_DST[1]; fmx > -80.0f0 ? fexp(fmx) : 0.0f0)
-                b1 -= b1*fm(LPO_CF1,rho1); b2 -= b2*fm(LPO_CF2,rho2); b3 -= b3*fm(LPO_CF3,rho3)
-                bold[ig] = b1 + b2
-                b1inc += b1; b3inc += b3; b3sum[ig] += b3
-            end
-            pioden = Float64(b1inc/e1)
-            xx = 1.0 - ccall((:exp, "libm.so.6"), Float64, (Float64,), -pioden)  # glibc DEXP
-            for I in 1:naclas
-                agg[I,INC] = 0.0f0
-                dta = Float64(ta); dsmta = Float64(surf[I]) - dta + 1.0
-                if xx != 0.0 && dsmta > 0.0
-                    agg[I,INC] = Float32(Float64(trees[I])*mpb_betin(dta, dsmta, xx))
+            byt > 0f0 && (e.sexrat = nby / byt)
+            ldc && (nby = nby - nby * yrs(3, y, 0f0) * yrs(38, y, 0f0))
+            e.by = nby
+            b3all = 0f0; for g in 1:ng; b3all = b3all + b3sum[g]; end
+            b3all == 0f0 || (e.p = ng == 3 ? (b3sum[1] + 0.5f0 * b3sum[2]) / b3all : (b3sum[1] / b3all)^2)
+            sscum = sscum + ss
+            aden = ss > 0f0 ? batk / ss : 0f0; eden = ss > 0f0 ? byt / ss : 0f0
+            earat = batk > 0f0 ? nby / batk : 0f0; apd = tb1 / te1
+            plotting && pt_int!(e.plot, ninc, Float32(icalyr), Float32[ss, yrs(16, y, 0f0), nby, apd, aden, eden, e.sexrat, e.p, 0, 0])
+            db && w("(//,T3,I5,T10, 'DIAMETER CLASSES',5(T2,'DC',T40,10F9.2,/))", icalyr, diam...)
+            if e.lgo || db
+                sum3(v) = (x = 0f0; for g in 1:ng; x = x + v[g]; end; x)
+                pct(v, b) = abs(b) >= 1f-30 ? 100f0 * v / b : 0f0   # PERCNT
+                f(tag) = "(//,T3,I5,T10, '" * tag[1] * "',5(T2,'" * tag[2] * "',T40,10F9.2,/))"
+                w(f(("SURVIVING TREES/ACRE", "ST")), icalyr, trees...); w(f(("T/A KILLED THIS YEAR", "TK")), icalyr, tkyr...)
+                w("('0',T4,I5,T10, 'CUMULATIVE MORTALITY',5(T2,'CM',T40,10F9.2,/))", icalyr, view(e.tm, 1:nc)...)
+                w("(/,T39,'   EMERGENCE      EXODUS  MORTALITY1  MORTALITY2  MORTALITY3   SURVIVORS')")
+                col(g) = (teb[g], anex[g], anfml[g, 1], anfml[g, 2], anfml[g, 3], b3sum[g])
+                ng > 1 && for g in 1:ng; w("('B',I1,I5,T9,'BEETLES -- GENOTYPE ',I1,T40,6F12.3)", g, icalyr, g, col(g)...); end
+                tot = (by, sum3(anex), sum3(view(anfml, :, 1)), sum3(view(anfml, :, 2)), sum3(view(anfml, :, 3)), b3all)
+                w("('TB',I5,T9,'TOTAL BEETLES',T40,6F12.3,/,'B')", icalyr, tot...)
+                ng > 1 && for g in 1:ng
+                    x = col(g)
+                    w("('%',I1,I5,T9,'% GENOTYPE(',I1,')',T40,6F12.3)", g, icalyr, g, pct(x[1], by), (pct(v, x[1]) for v in x[2:6])...)
                 end
-                trees[I] -= agg[I,INC]
+                w("('%T',I5,T9,'% TOTAL',T40,6F12.3,/,'%')", icalyr, (pct(v, by) for v in tot)...)
+                w("('S ',I5,T9,'SURFACE KILLED =',F10.2,';','  CUMULATIVE SURFACE KILLED =',F10.2,';','  OFFSPRING =',F10.2,';','  NEXT P =',F8.5" *
+                  ",/,'D ',I5,T9,'ATTACK DENSITY =',F8.4,';',' EMERGENCE DENSITY =',F8.3,';',' EMERGENCE/ATTACK =',F8.3,';'," *
+                  "' PIONEER DENSITY =',F12.8)", icalyr, ss, sscum, nby, e.p, icalyr, aden, eden, earat, apd)
             end
-            if ef3 > 0.0f0
-                for KK in LPO_IB:inc1; ad[KK] += amp[KK]*b3inc/ef3; end
-            end
-        end
-        by = 0.0f0; byt = 0.0f0
-        for INC in 1:ninc
-            xeg = -0.117f0*ad[INC] > -80.0f0 ? fexp(-0.117f0*ad[INC]) : 0.0f0
-            eggs = 630.0f0*(1.0f0 - xeg)
-            for I in 1:naclas
-                psurv = 1.0f0 - fexp(-ad[INC]*0.04328f0)
-                ad[INC] >= 2.595f0 && (psurv = psurv*6.812f0*fexp(-1.191f0*sqrt(ad[INC])))
-                young = eggs*psurv*efelev*eflat*efphlm[I]
-                if ad[INC] >= LPO_CRITAD
-                    trkill = agg[I,INC]; skill = surf[I]*trkill
-                    tm === nothing || (tm[I] = tm[I] + trkill)       # mpbmod.f:561 TM(I) = TM(I) + TRKILL
-                    by += young*skill*LPO_HS*sexdbh[I]; byt += young*skill*LPO_HS
-                else
-                    trees[I] += agg[I,INC]; agg[I,INC] = 0.0f0
+            if e.lgo
+                tmmpb = 0f0; for i in 1:nc; tmmpb = tmmpb + e.tm[i]; end
+                w("('MPBTPAK=',F7.1)", tmmpb)
+                if !(nby >= 1f0 && e.yr < m.mpmxyr)
+                    e.yr = 0; e.sadlpp = 0f0; q.nepiyr = 0
+                    return trees, tmmpb
+                elseif icalyr == iy0 + ifint
+                    last || (e.sadlpp = sscum; return trees, tmmpb)
+                    w("(//,25('*'),'    NOTE:  EPIDEMIC IS EXTENDING PAST THE LAST TREE GROWTH CYCLE YEAR    ',25('*'))")
                 end
+            elseif !(nby >= 1f0 && e.yr < q.nepiyr)
+                break
             end
         end
-        byt > 0.0f0 && (sexrat = by/byt)
-        b3all = sum(b3sum)
-        if b3all != 0.0f0
-            pp = LPO_NG == 3 ? (b3sum[1] + 0.5f0*b3sum[2])/b3all : (b3sum[1]/b3all)^2
-        end
-        (by >= 1.0f0 && mpbyr < LPO_MPMXYR) || break
-    end
-    return trees
-end
-
-"EFELEV/EFLAT (mpbmod.f:150-162) from stand elevation (hundreds-ft) and forest latitude."
-@inline function mpb_efelev(elev::Float32)::Float32
-    e = elev <= 0.0f0 ? 63.0f0 : elev
-    v = 2.62f0 - 2.70f-2*e
-    v > 1.0f0 ? 1.0f0 : (v < 0.0f0 ? 0.0f0 : v)
-end
-@inline function mpb_eflat(forlat::Float32)::Float32
-    v = 4.667f0 - 8.333f-2*forlat
-    v < 0.0f0 ? 0.0f0 : (v > 1.5f0 ? 1.5f0 : v)
-end
-
-"PMSLP (pmslp.f): piecewise-linear interpolation with flat extrapolation."
-function mpb_pmslp(xx::Float32, x::Vector{Float32}, y::Vector{Float32})::Float32
-    n = length(x)
-    for i in 1:(n-1)
-        (xx < x[i] || xx > x[i+1]) && continue
-        return y[i] + ((y[i+1]-y[i])/(x[i+1]-x[i]))*(xx-x[i])
-    end
-    return y[n]
-end
-
-# -----------------------------------------------------------------------------
-# mpb_lpopdy! — the live LPOPDY seam (MPBDRV): phloem → GARBEL → SURFCE → MPBMOD → WK2 mortality.
-# Called from mpb_apply! when m.lpopdy and an outbreak is due this cycle. `ta` is the aggregation
-# threshold (MPGR resistance); `lpidx` are the LP tree record indices; mutates t.tpa.
-# -----------------------------------------------------------------------------
-function mpb_lpopdy!(t, old_tpa::AbstractVector{Float32}, lpidx::Vector{Int},
-                     ta::Float32, elev::Float32, forlat::Float32)
-    nlp = length(lpidx)
-    nlp == 0 && return nothing
-    dbh = Float32[t.dbh[i] for i in lpidx]
-    ht  = Float32[t.height[i] for i in lpidx]
-    dg  = Float32[t.diam_growth[i] for i in lpidx]
-    prob = Float32[old_tpa[i] for i in lpidx]
-    xpt = Float32[mpb_phloem_xpt(dbh[k], dg[k], ht[k]) for k in 1:nlp]
-    mp1, mp2, ipt, clsprob, avgdbh, avgxpt = mpb_garbel(dbh, xpt, prob, 10)
-    surf = Float32[mpb_surflp(avgdbh[c]) for c in 1:length(mp1)]
-    efelev = mpb_efelev(elev); eflat = mpb_eflat(forlat)
-    tm = zeros(Float32, length(mp1))                       # mpbmod.f:182 TM(I) = 0
-    surv = mpb_mpbmod(copy(clsprob), surf, avgdbh, avgxpt, ta, efelev, eflat; tm = tm)
-    # per-class SURVIV = survivors/pre; per tree WK2 = max(current, PROB·(1-SURVIV)); cap PROB-1e-6.
-    for c in 1:length(mp1)
-        surviv = clsprob[c] > 0.0f0 ? surv[c]/clsprob[c] : 0.0f0
-        dead = 1.0f0 - surviv
-        for jj in mp1[c]:mp2[c]
-            j = lpidx[ipt[jj]]                     # tree record index
-            prob_j = old_tpa[j]
-            wk2 = prob_j * dead
-            cur = old_tpa[j] - t.tpa[j]            # current period mortality already applied
-            wk2 < cur && (wk2 = cur)               # WK2=max(WK2, current)
-            (prob_j - wk2 < 1.0f-6) && (wk2 = prob_j - 1.0f-6)
-            t.tpa[j] = prob_j - wk2
+        ntry += 1; start = true; e.pass1 = false                    # label 420: the trials of PARTIAL
+        if ntry < 3
+            xt[ntry] = e.ta; yt[ntry] = sscum
+            e.ta = ntry == 1 ? (xt[1] < q.tamin + q.tatol ? tamid : q.tamin) : (xt[1] > q.tamax - q.tatol ? tamid : q.tamax)
+            db && w("(/,100('*'),//,'RESIST = ',F5.2,'  TA = ',5F5.2)", e.resist, e.ta)
+        else
+            xt[3] = e.ta; yt[3] = sscum
+            e.ta = mpb_tafit(q, xt, yt, e.sadlpp, tamid; tr = !db ? nothing : (x...) ->
+                             w("(//,'A,B,C,DISCRM =',1P4G12.4,'  XAVE,X0,X01,X02 =',4G12.4)", x...)); e.lgo = true
+            db && w("(/,100('*'),//,'RESIST = ',F5.2,'  TA = ',5F5.2)", e.resist, e.ta)
         end
     end
-    tmmpb = 0f0                                            # mpbmod.f:688-692 TMMPB = Σ TM(I), I = 1..NACLAS
-    for c in 1:length(tm); tmmpb = tmmpb + tm[c]; end
+end
+
+"""
+    mpb_drv!(s, prob, wk2) -> MPBTPAK
+
+MPBDRV (mpbdrv.f) on the tripled list: phloem thickness, the classes of GARBEL, the surfaces, the epidemic, and WK2 from each class's survival.
+"""
+function mpb_drv!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVector{Float32})
+    m = s.mpb::MpbState; e = m.pop; t = s.trees; c = s.control; cyc = Int(c.cycle)
+    e.yr == 0 && mpb_mpgr!(s, prob)
+    lp = insect_sp_records(s, mpb_idxlp(s.variant))
+    xpt = zeros(Float32, t.n)
+    for i in lp; xpt[i] = mpb_phloem_xpt(t.dbh[i], t.diam_growth[i], t.height[i]); end
+    m.debug && rpt(s, "('CALLING GARBEL (LP)')")
+    cl, diam, phloem, lo, hi = garbel!(lp, prob, (t.dbh, xpt), (m.kw.better[1], m.kw.better[2]), min(e.nlp, Int(m.nclass)), 0.5f0)
+    e.yr == 0 && mpb_head!(s, m)
+    y0 = cycle_year_at(c, cyc); surf = Float32[mpb_surflp(d) for d in diam]; sno = mpb_snohst(s, prob)
+    m.debug && rpt(s, "(/,'SNOHST (TOTAL NON-LPP SURFACE AREA TO 5 INCH TOPS) ',E14.7,//,'LPP SURFACE AREA BY CLASS . . .',//,3(10E13.3,/))",
+                   sno, surf...)                                                                                        # surfce.f:114
+    # mpbmod.f:154's default for an elevation of 0 never applies: STDINFO and the database take positive values only, and every variant sets one
+    left, tmmpb = mpb_mod!(s, m, cl, surf, diam, phloem; snohst = sno, tprob = e.tprob,
+                           elev = s.plot.elevation, iy0 = y0, ifint = cycle_year_at(c, cyc + 1) - y0, last = cyc + 1 >= _op_ncyc(s))
+    e.yr > 0 && (m.out.work[cyc+2] = true)
+    m.debug && rpt(s, "(/,'SURVIV . . .',//,3(10E13.3,/))", (left[k] / cl[k] for k in eachindex(cl))...)
+    for k in eachindex(cl)
+        dead = 1f0 - left[k] / cl[k]
+        for i in view(lp, lo[k]:hi[k])
+            x = prob[i] * dead
+            x > wk2[i] && (wk2[i] = x)
+            prob[i] - wk2[i] < 1f-6 && (wk2[i] = prob[i] - 1f-6)
+        end
+    end
+    m.debug && rpt(s, "(//,'MPBYR = ',I3,' MPBGRF = ',L2)", e.yr, m.kw.graph)
+    e.yr > 0 || !m.kw.graph || mpb_plot_report!(s, m)
     return tmmpb
-end
-
-# -----------------------------------------------------------------------------
-# MPGR (mpgr.f) — periodic growth ratio → aggregation threshold TA (resistance).
-# PGR = Σ(FDG/ODG·PROB)/ΣPROB over LP trees with PCT ≥ PCTCO(65); if NPGR≤2 → PGR=0.9.
-# FDG = current (projected) DG, ODG = prior/inventory DG rescaled to a yr basis. Then
-# TA = clamp(PMSLP(PGR, PGRX, TAY), TAMIN, TAMAX). Bark = BRATIO(7) inside-bark factor.
-#
-# ⚠ NOT yet wired into mpb_apply! (TA is hardcoded to the captured MPGR value 2.099609 for the
-# lp_popdy stand). Wiring it live needs: (1) a MpbState scratch to save each LP tree's MEASURED
-# DG (t.diam_growth at input) BEFORE grow_cycle!'s diameter_growth! (simulate.jl:600) overwrites
-# it with the projected DG — the MPSVDG-equivalent (mpgr.f:120 ENTRY MPSVDG, saved into XPT);
-# (2) the per-tree PCT (BA-percentile-in-larger-trees) for the PCTCO≥65 dominance gate; (3) NPYR
-# (last cycle's measurement period) + SCALE=YR/NPYR. The lp_popdy MPGR result is TA=2.0996 (PGR≈0.697).
-# -----------------------------------------------------------------------------
-const LPO_PCTCO = 65.0f0
-
-"MPGR periodic growth ratio (mpgr.f:60-98): PGR over dominant LP trees; fdg/odg/prob/pct per LP tree."
-function mpb_mpgr(fdg::Vector{Float32}, odg::Vector{Float32}, prob::Vector{Float32},
-                  pct::Vector{Float32}, bark::Vector{Float32}, dbh::Vector{Float32};
-                  scale::Float32 = 1.0f0)::Float32
-    sump = 0.0f0; avrat = 0.0f0; npgr = 0
-    @inbounds for i in eachindex(fdg)
-        pct[i] < LPO_PCTCO && continue
-        npgr += 1
-        prb = prob[i]; sump += prb
-        d2 = dbh[i]*bark[i]                       # inside-bark DBH
-        og = odg[i]
-        odds = og*(2.0f0*d2 - og)*scale           # old DDS on yr basis
-        x = d2*d2 - odds
-        ogy = x > 1.0f-6 ? d2 - sqrt(x) : 0.0f0   # ODG on yr basis
-        ogy > 0.0f0 && (avrat += fdg[i]/ogy*prb)
-    end
-    npgr <= 2 && return 0.9f0                      # mpgr.f:53 (≤2 selected LPP)
-    return avrat/sump
-end
-
-"TA aggregation threshold from PGR (mpbmod.f:228-231): PMSLP(PGR,PGRX,TAY) clamped [TAMIN,TAMAX]."
-@inline function mpb_lpopdy_ta(pgr::Float32)::Float32
-    ta = mpb_pmslp(pgr, LPO_PGRX, LPO_TAY)
-    ta < LPO_TAMIN ? LPO_TAMIN : (ta > LPO_TAMAX ? LPO_TAMAX : ta)
 end

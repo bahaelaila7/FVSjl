@@ -164,7 +164,7 @@ function ffe_live_carbon(s::StandState)
         # (vols.f:191-193). These give different merch cubics — e.g. carbon_ffe sp22 D10.4 H55 (norm 64.77):
         # FMSVL2 MCF = 11.2 (verified live via DEBUG FMDOUT), .sum merch_cuft_vol = 13.2. So for broken-top trees
         # (SN R8-Clark path) the stem merch is RECOMPUTED at the actual height to match FMSVL2; non-broken trees
-        # (299/300) keep merch_cuft_vol bit-exact. See docs/TOLERANCE_AUDIT.md 2026-07-05y.
+        # (299/300) keep merch_cuft_vol bit-exact. See docs/archive/audit/TOLERANCE_AUDIT.md 2026-07-05y.
         if _ffe_west_vol(s.variant)
             # Western FMSVOL ({v}/fmsvol.f:146-151): BIOLIVE's stem is FMSVL2 LMERCH=.FALSE. ⇒ MAX(X,TCF) (fmdout.f:247)
             # while the merch pool uses LMERCH=LVWEST=.TRUE. ⇒ MCF (fmcrbout.f:127) — both NATCRS on the actual
@@ -176,7 +176,7 @@ function ffe_live_carbon(s::StandState)
             continue
         end
         mcf = _ffe_stem_mcf(s, i, sp, d, h)
-        stem = max(0.005454154f0 * h, mcf) * v2t[sp]                  # MAX(X,MCF) × V2T = stem biomass (lb)
+        stem = max(_fm_xfloor(s, sp, d, h), mcf) * v2t[sp]                  # MAX(X,MCF) × V2T = stem biomass (lb)
         above += t.tpa[i] * (crown + stem) * _FM_P2T                   # BIOLIVE = crown + stem, lb→tons
         merch += t.tpa[i] * stem * _FM_P2T                             # merch = stem only (FMSVL2·V2T/2000)
     end
@@ -277,7 +277,7 @@ function _load_faprop(path::AbstractString)
     end
     a
 end
-_faprop_path(dir) = joinpath(@__DIR__, "..", "..", "..", "data", dir, "fire_hwp_fate.csv")
+_faprop_path(dir) = data_path(dir, "fire_hwp_fate.csv")
 const _FAPROP = _load_faprop(_faprop_path("southern"))                    # SN
 # fmcblk.f carries its own FAPROP DATA per variant (generated from each FVS{v}_buildDir/fmcblk.f DATA statement by
 # /workspace/.postswap/wt4/faprop/gen.py, which reproduces the SN/CS/NE files exactly; ICHABT=1, fminit.f:916, reads the
@@ -397,7 +397,7 @@ end
 
 # Is the cycle about to start a TRIPLE (grincr.f:74 LTRIP=(ICYC.LE.ICL4 .AND. ITRN.LE.MAXTRE/3 .AND. .NOT.NOTRIP))?
 _fm_will_triple(s::StandState) = !s.control.no_tripling && Int(s.control.cycle) < Int(s.control.icl4) &&
-                                 s.trees.n > 0 && s.trees.n <= (variant_maxtre(s.variant) - Int(s.trees.ndead)) ÷ 3
+                                 s.trees.n > 0 && s.trees.n <= variant_maxtre(s.variant) ÷ 3
 
 """
     fmdout_bio(s; vtrip=false) -> NamedTuple
@@ -472,7 +472,7 @@ end
 # MAX(X,TCF) for the western variants (BC: VN, no floor) — the call FMDOUT (fmdout.f:246) and FMSCUT (fmscut.f:107/167) make.
 function _fmsvl2_live_total(s::StandState, i::Integer, sp::Int, d::Float32, h::Float32;
                             snfam::Bool = variant_code(s.variant) in ("CS", "LS", "NE", "SN"))
-    return snfam ? max(0.005454154f0 * h, _ffe_stem_mcf(s, Int(i), sp, d, h)) :
+    return snfam ? max(_fm_xfloor(s, sp, d, h), _ffe_stem_mcf(s, Int(i), sp, d, h)) :
            _ffe_west_vol(s.variant) ? max(_ffe_xfloor(s.variant, h), ffe_west_nocut(s, sp, d, h)[1]) :
                    max(0.005454154f0 * h, s.trees.cuft_vol[i])
 end
@@ -486,8 +486,13 @@ end
         return _ffe_lvwest(s.variant) ? ffe_west_nocut(s, sp, d, h)[2] : max(0.005454154f0 * h, ffe_west_nocut(s, sp, d, h)[1])
     end
     _ffe_oc_merch_carbon(s) && return _ffe_stem_mcf(s, Int(i), sp, d, h)
-    return max(0.005454154f0 * h, _ffe_stem_mcf(s, Int(i), sp, d, h))
+    return max(_fm_xfloor(s, sp, d, h), _ffe_stem_mcf(s, Int(i), sp, d, h))
 end
+
+# FMSVL2 as FMSCUT calls it for LVSNBM and TONRMH (LMERCH = .FALSE.). BC's own fmsvol.f still has the 8-argument FMSVL2 where
+# FMSCUT passes 10: its LMERCHIN receives ICR(I), so a tree with a crown ratio gets the MERCH volume (docs/FVS_SOURCE_BUGS.md).
+_fmscut_total(s, i, sp, d, h) = s.variant isa BritishColumbia && Int(round(s.trees.crown_pct[i])) != 0 ?
+                                ffe_west_nocut(s, sp, d, h)[2] : _fmsvl2_live_total(s, i, sp, d, h)
 
 """
     fmscut_removal!(s)
@@ -500,10 +505,11 @@ BIOREM(1) = MAX(BIOREM(1) − LVCRWN, 0); BIOROOT += RBIO·(WK3−SSNG) per reco
 """
 function fmscut_removal!(s::StandState)
     fs = s.fire
+    dbg_any(s) && _tr_fmscut(s)
     (fs === nothing || !fs.active) && return s
     acc = fs.cut_acc
     if isempty(acc) || !haskey(s.coef.species, :v2t)
-        empty!(acc); fs.tonrmh = 0f0; return s
+        empty!(acc); fs.tonrmh = 0f0; dbg(s, "FMSCUT") && rpt(s, "(' FMSCUT, TONRMH= ',F12.3)", 0f0); return s
     end
     t = s.trees; v2t = coef_col(s.coef, :v2t)
     recs = sort!(collect(keys(acc)))
@@ -530,7 +536,7 @@ function fmscut_removal!(s::StandState)
             tkcrbm = tkcrbm + xv[isz + 1] * y
             lvcrwn = lvcrwn + xv[isz + 1] * z
         end
-        x = _fmsvl2_live_total(s, i, sp, d, h)
+        x = _fmscut_total(s, i, sp, d, h)
         lvsnbm = lvsnbm + x * (v2t[sp] / 2000f0) * (ssng + dsng)
         abio, _, rbio = jenkins_biomass(s.coef, sp, d; dbhmin = _jenkins_dbhmin(s, sp))
         fs.bioroot = fs.bioroot + rbio * (wk3 - ssng)                 # fmscut.f:119
@@ -577,10 +583,11 @@ function fmscut_removal!(s::StandState)
     tonrmh = 0f0
     @inbounds for i in recs
         sp = Int(t.species[i])
-        x = _fmsvl2_live_total(s, i, sp, t.dbh[i], t.height[i])
+        x = _fmscut_total(s, i, sp, t.dbh[i], t.height[i])
         tonrmh = tonrmh + x * (v2t[sp] / 2000f0) * acc[i][1]
     end
     fs.tonrmh = (tonrmh - lvsnbm) + tkcrbm
+    dbg(s, "FMSCUT") && rpt(s, "(' FMSCUT, TONRMH= ',F12.3)", fs.tonrmh)
     biorem1 = biorem1 - lvcrwn
     fs.biorem1 = max(biorem1, 0f0)
     empty!(acc)

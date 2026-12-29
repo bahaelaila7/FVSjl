@@ -90,7 +90,11 @@ function height_growth!(s::StandState, ::CentralStates; scale::Float32 = 1f0)
     avh = p.avg_height
     oldrn = t.old_random
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && rpt(s, "(' ENTERING SUBROUTINE HTGF CYCLE =',I5)", dbg_icyc(s))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        D && (_dbg_nc128_htgf!(s, i, Int(t.species[i]), scale); dbg_mark(s, i))
         sp = t.species[i]; hti = t.height[i]
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue

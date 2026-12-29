@@ -671,6 +671,7 @@ function compute_volumes_on!(s::StandState)
     dbhmin = c.sp_dbh_min; bfmind = c.sp_bf_dbhmin; bftopd = c.sp_bf_topd
     topd = c.sp_top_diam; stmp = c.sp_stump_ht
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)        # vols.f HT2TD = 0; NATCRS fills it
+    vntot = rpt_on(s) ? (_mrep(s).e[:onvn] = zeros(Float32, t.n + Int(t.ndead))) : nothing     # VN before the defect: SPCCC (canada/on/vols.f:180)
     # vols.f IPASS=2 (:372-378, ILOW=IREC2..MAXTRE): the cycle-0 inventory-dead records are volumed too (their
     # FVS_TreeList TCuM/MCuM/CCum); jl keeps them after the live block.
     @inbounds for i in 1:(t.n + Int(t.ndead))
@@ -738,6 +739,7 @@ function compute_volumes_on!(s::StandState)
         end
         # vols.f:186-337: the cubic/board DEFECT correction (input DEFECT digits, the MCDEFECT/BFDEFECT DBH curves, the
         # MCFDLN/BFFDLN log-linear forms), then DEFECT(I) is re-coded with the percentages APPLIED this cycle (11223344).
+        vntot === nothing || (vntot[i] = vn)
         cfv, wk1, bfv, dcode = _on_vols_defect(c, sp, d, vn, vm, bf, Int(t.defect[i]))
         t.cuft_vol[i] = cfv
         t.merch_cuft_vol[i] = wk1

@@ -1,5 +1,5 @@
 # PPE MXHRVP IHVEXT=1 (external harvest selection) — HVSEL's external-selection rule
-# bit-exact vs gfortran-16 driver-golden (scratchpad/ppe/mxhrvp/driver_hvsel_ext.f, the real
+# bit-exact vs gfortran-16 driver-golden (test/oracle/drivers/ppe/driver_hvsel_ext.f, the real
 # hvsel.f with IHVEXT=1 over the historical FVSppe objects). Under external selection the
 # priorities are supplied by an external program (staged read); HVSEL never selects a stand
 # whose supplied priority is ≤ 0, and the EXACT partial-cut is forced off.

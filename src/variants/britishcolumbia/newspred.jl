@@ -1,18 +1,16 @@
 # =============================================================================
 # newspred.jl (britishcolumbia) — BC NEWSPRED / NISI spatial dwarf-mistletoe (#196).
 # Port of canada/newmist (the New & Improved Spread & Intensification model).
-# See docs/BC_NEWSPRED_PORT_PLAN.md for the C0-C7 chunk plan + validation vehicle.
+# See docs/archive/plans/BC_NEWSPRED_PORT_PLAN.md for the C0-C7 chunk plan + validation vehicle.
 #
 # STATUS 2026-08-13 — FUNCTIONALLY COMPLETE end-to-end. C0-C6 all landed + wired:
 #   keyword (MISTOE/NEWSPRED/DMAUTO/MISTPRT, keyword_dispatch.jl:2399) → dm_init! seeds
 #   DMR (simulate.jl:142) → dm_tregro! DMTREG spatial spread + DMNDMR (simulate.jl:525) →
-#   ie_dm_growth_loss! DG loss (simulate.jl:514) + ie_dm_mortality_combine! DM mortality
+#   the MISDGF DG loss in the DG driver (`_misdrv`) + ie_dm_mortality_combine! DM mortality
 #   (britishcolumbia/mortality.jl) via t.dmr + the BC C6 tables (BC_MIS_*). All ~27
 #   components unit-validated + the weave smoke-tested (healthy neighbours acquire DM).
 #   ENGINE-ACTIVE only when the NEWSPRED/MISTOE keyword fires (ms.active||newmod); every
-#   non-DM BC run stays .sum-INERT (validated). REMAINING: DMNTRD (cyc≥2 crown-third infection
-#   remap, gated off on first entry) + YSM multi-cycle validation (DB path crash-blocked ⇒
-#   inline TREEDATA reproducer). See docs/BC_NEWSPRED_PORT_PLAN.md + [[fvsjl-bc-newspred-port]].
+#   non-DM BC run stays .sum-INERT (validated). See docs/archive/plans/BC_NEWSPRED_PORT_PLAN.md + [[fvsjl-bc-newspred-port]].
 # =============================================================================
 
 # --- DMCOM PARAMETERs (canada/newmist/DMCOM.F77) ---
@@ -268,10 +266,10 @@ const DM_RADIUS = 1
 const DM_VOLUME = 2
 
 # DMCYCL's DMCAP "pushback" (dmcycl.f:509-510) New = xPrv + (DMCAP − xPrv)·(1 − EXP((−1/DMCAP)·(xNow − xPrv))), with the
-# guard of the private oracle FVSbc_dmfix (docs/patches/livecrash_bc_dmcycl_dmcap.patch, docs/FVS_SOURCE_BUGS.md): the stock
-# line traps (SIGFPE) on −1/0 for DMCAP = 0 (a blank DMCAP field) and on an overflowing EXP or product when the pools shrink
-# by more than ~88.7·DMCAP. Every finite stock evaluation is reproduced bit-for-bit; the trapping cases keep xPrv (no change),
-# saturate (EXP underflow ⇒ 1−EXP = 1 exactly), or leave the pools unscaled (New = xNow ⇒ x = 1).
+# guard of the private oracle FVSbc_dmfix (docs/patches/livecrash_bc_dmcap_dmbci.patch, docs/FVS_SOURCE_BUGS.md). A loading above
+# DMCAP that falls comes out larger, more so every year, until EXP overflows (SIGFPE); −1/0 for DMCAP = 0 (a blank field) stops at
+# once. Every value of the stock formula is kept until the loading has run away (more than 1000·DMCAP): it is DMCAP then. DMCAP = 0: no
+# change keeps xPrv, a fall leaves the pools unscaled (New = xNow ⇒ x = 1); an EXP that underflows makes 1−EXP = 1 exactly.
 @inline function dm_pushback(cap::Float32, xprv::Float32, xnow::Float32)::Float32
     dif = xnow - xprv
     dif == 0f0 && return xprv
@@ -279,12 +277,10 @@ const DM_VOLUME = 2
         return dif > 0f0 ? xprv + (cap - xprv) : xnow
     end
     arg = (-1f0 / cap) * dif
-    arg > 88.72283f0 && return xnow
+    arg > 60f0 && return cap
     arg < -87f0 && return xprv + (cap - xprv)
-    e = 1f0 - fexp(arg)
-    c = cap - xprv
-    (abs(e) <= 1f0 || abs(c) <= floatmax(Float32) / abs(e)) || return xnow
-    return xprv + c * e
+    new = xprv + (cap - xprv) * (1f0 - fexp(arg))
+    return new > 1000f0 * cap ? cap : new
 end
 
 # --- DMRANN (dmrann.f) — the DM spatial RNG: a MINSTD/Park-Miller LCG (16807, 2^31-1) whose
@@ -323,9 +319,7 @@ end
 # tripling/regen, but dm_init! only sized to the inventory count). The PERSISTENT infection state
 # (dmr + dminf pools) is preserved for the existing records + zero-filled for new ones; the per-cycle
 # arrays (newspr/newint/brkpnt/idmshp/dmrdmx — all recomputed each cycle) are (re)allocated to n.
-# ⚠ NOTE: after TRIPLING the new records are copies of parents, so their DM pools should mirror the
-# parent's — that per-copy DMINF propagation is a DMNTRD-class refinement (deferred); new records here
-# start uninfected, so a tripled infected stand slightly under-counts DM until DMNTRD lands.
+# TRIPLE's copies carry the parent's DMR (MISPUT) with empty pools (MISPUTZ), which DMNTRD fills the next cycle.
 # DMMTRX→DMCW (canada/newmist/dmcw.f:85): DMTRCW(I) = CRWDTH(I) — the base crown width as metric/base/cwidth.f last stored
 # it (fvs.f:207 at load, gradd.f:254 at the end of the previous cycle; TRIPLE copies it to a record's copies). DMTREG runs
 # from GRADD's MISTOE (gradd.f:96), before this cycle's CWIDTH. BC's CRWDTH is the national cwcalc.f BCMAP width
@@ -665,7 +659,8 @@ end
 # year Spin of the spin-up the pools are rescaled to xOriginal/xNow. The biocontrol terms (BCMORT/BCSUPP from activity
 # 2010, DMINF_BC) are exact no-ops: no keyword schedules 2010 (DMBCA schedules 2004 in metric/newmist/misin.f:1414), so
 # BCMORT = BCSUPP = 1−EXP(0) = 0 and DMINF_BC stays 0.
-function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
+function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int, s = nothing)
+    tr = s !== nothing && dbg(s, "DMCYCL")
     n = size(ms.dminf, 1)
     maxsp = size(isct, 1)
     tvol = zeros(Float32, n, DM_CRTHRD)
@@ -705,6 +700,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
                 i = ind1[i3]
                 for j in 1:DM_CRTHRD
                     tv = tvol[i, j]
+                    tr && _tr_dmcycl1(s, i, j, m, ms.newspr[i, j], ms.newint[i, j], tv)
                     New = tv > DM_TINY ? (ms.newspr[i, j] + ms.newint[i, j]) / tv : DM_TINY
                     imm = ms.dminf[i, j, DM_IMMAT]; lat = ms.dminf[i, j, DM_LATENT]
                     spr = ms.dminf[i, j, DM_SUPRSD]; act = ms.dminf[i, j, DM_ACTIVE]
@@ -722,6 +718,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
                     xprv = ms.dminf[i, j, DM_ACTIVE] + ms.dminf[i, j, DM_SUPRSD]
                     newsat = dm_pushback(cap, xprv, xnow)
                     x = xnow > DM_TINY ? newsat / xnow : 1f0
+                    tr && _tr_dmcycl2(s, newsat, xnow, x)
                     imm *= x; lat *= x; spr *= x; act *= x; ded *= x
                     x = 1f0
                     if m == DM_SPIN && spin
@@ -736,6 +733,7 @@ function dm_cycl!(ms::MistletoeState, isct, ind1, lastyr::Int)
         end
     end
     ms.zpdn = true
+    tr && rpt(s, "('DMCYCL-999: leaving sub')")
     return ms
 end
 
@@ -799,7 +797,7 @@ const BC_MIS_PMC = reshape(Float32[
 # is re-apportioned. GATED to cyc≥2 (ms.ntdn) — the first DMTREG entry has no previous breakpoint yet
 # (dmtreg.f:261). Uses ms.pbrkpt (last cycle's BrkPnt) vs the current ms.brkpnt (dm_fbrk! this cycle).
 # `Mult` scales density down as the crown ENLARGES (fixed infection count spread over more crown). BC has
-# no biocontrol pools (DMINF_BC unported/zero) so only the DMINF DEAD_BC pools (1:DM_NPOOL) are remapped.
+# no biocontrol pools (DMINF_BC stays zero, see above) so only the DMINF DEAD_BC pools (1:DM_NPOOL) are remapped.
 # Deterministic (no RNG). A tripled/regen record has pbrkpt≡0 ⇒ Σpbrkpt==0 ⇒ it is skipped (no remap the
 # cycle it is born — MISPUTZ zeros its PBRKPT), exactly as the Fortran GOTO 100 divide-by-zero guard.
 function dm_ntrd!(s::StandState)
@@ -873,7 +871,7 @@ function _dm_acts_due(s::StandState, ms::MistletoeState, code::Integer)
         if d <= 0
             push!(due, (yr, typemax(Int32) + Int(a.seq), a))
         else
-            dd = _ec_date(s, d)
+            dd = expn_date(s.control, d)
             _ec_cycle_of(s, dd) == icyc && push!(due, (dd, Int(a.seq), a))
         end
     end
@@ -891,6 +889,7 @@ function dm_opts!(s::StandState, ms::MistletoeState)
         for a in due
             a.p1 != -999f0 && (ms.dmalph = a.p1)
             a.p2 != -999f0 && (ms.dmbeta = a.p2)
+            op_act!(s, 2009, (a.p1, a.p2), Int(current_cycle_year(s)); rank = 80)      # the report's OPDONE
         end
         _dm_acts_done!(ms, due)
         dm_compute_sf!(ms)                          # DMNAC(DMALPH,DMBETA)
@@ -899,6 +898,7 @@ function dm_opts!(s::StandState, ms::MistletoeState)
     if !isempty(due)
         for a in due
             ms.dmclmp = a.p1
+            op_act!(s, 2008, (a.p1,), Int(current_cycle_year(s)); rank = 80)
         end
         _dm_acts_done!(ms, due)
     elseif s.plot.points_inv > 1
@@ -975,6 +975,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     dm_cw!(s)                                    # DMMTRX→DMCW: DMTRCW = the stored CRWDTH (dmcw.f:85)
     dm_shap!(s)                                  # DMSHAP → ms.idmshp (crown shape; DMMTRX calls it first)
     dm_rdmx!(s)                                  # DMMTRX → ms.dmrdmx (crown frustum radius/volume)
+    _tr_dmmtrx(s)
     dm_fbrk!(s)                                  # DMFBRK → ms.brkpnt (crown-third breakpoints)
     shade = dm_fshd!(ms, species, prob, n)       # DMFSHD → per-MESH-band shade field
     # DMNTRD (dmtreg.f:261): on cyc≥2, remap the DMINF pools onto the moved crown-third breakpoints
@@ -987,6 +988,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     fill!(ms.newspr, 0f0); fill!(ms.newint, 0f0) # zero the spread/intensification accumulators
     ptr, index = dm_finf(s)                      # DMFINF → per-(species,DMR) pointer/index
     isct, ind1 = dm_species_index(species, n)    # ISCT/IND1 species grouping
+    dbg_any(s) && (o = _ind1_order(s); length(o) == n && copyto!(ind1, o))      # the trace follows IND1; no result depends on it
     totd = 0f0; @inbounds for i in 1:n; totd += prob[i]; end
     nbc = [dm_nb(m, totd, ms.dmclmp)[1] for m in 1:DM_MXTHRX]   # DMNB neighbour CDF vector per ring
 
@@ -1012,7 +1014,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
                         for vv in 1:length(idxs)
                             fill!(sprfld, 0f0)
                             v = Int(idxs[vv]); scnt = Int(knts[vv])
-                            dgfx = _dm_misdgf(s, v, j)    # dmtreg.f:384 MISDGF(v,j)
+                            dgfx = _tr_mdg(s, v, _dm_misdgf(s, v, j))    # dmtreg.f:384 MISDGF(v,j)
                             offset = dm_slop(ms, m, slope)
                             for r in 2:DM_BPCNT  # source crown-thirds → SprFld
                                 level = ms.dminf[v, r-1, DM_ACTIVE]
@@ -1048,7 +1050,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
         for jj in isct[j, 1]:isct[j, 2]
             v = Int(ind1[jj])
             fill!(intfld, 0f0)
-            dgfx = _dm_misdgf(s, v, j)           # dmtreg.f:463 MISDGF(v,j)
+            dgfx = _tr_mdg(s, v, _dm_misdgf(s, v, j))    # dmtreg.f:463 MISDGF(v,j)
             for r in 2:DM_BPCNT
                 level = ms.dminf[v, r-1, DM_ACTIVE]
                 level > 0f0 || continue
@@ -1074,7 +1076,7 @@ function dm_tregro!(s::StandState, lastyr::Int)
     end
 
     # --- DMCYCL + DMNDMR (DMTREG:509-510) ---
-    dm_cycl!(ms, isct, ind1, lastyr)
+    dm_cycl!(ms, isct, ind1, lastyr, s)
     dm_ndmr!(s)
     # DMMDMR(DMRATE, IMIST) (canada/newmist/mistoe.f:253): IMIST = DMRATE — the DMR the base MISDGF/MISHGF/MISMRT read.
     @inbounds for i in 1:n
@@ -1298,6 +1300,7 @@ end
 function kw_newspred!(s::StandState, rec)
     if s.variant isa BritishColumbia
         _dm_state!(s).newmod = true                         # misin.f opt 12: NEWMOD=.TRUE. (NISI spatial model)
+        xw(s, :misin, 1220, rec.name)
     else
         push!(s.control.unrecognized_keywords, "NEWSPRED")
     end
@@ -1315,31 +1318,28 @@ _dm_idt(rec) = _dm_p(rec, 1) ? Int32(trunc(_dm_f(rec, 1))) : Int32(1)     # IDT=
 _dm_push_act!(ms::MistletoeState, idt, code, p1, p2) =
     push!(ms.acts, DMActivity(Int32(idt), Int32(code), Float32(p1), Float32(p2), Int32(length(ms.acts) + 1)))
 
-# SPDECD(1,…) then the misin.f `IF (ISPL.EQ.-1) GOTO 50` / `IF (ISPL.GE.0.AND.ISPL.LE.MAXSP) … ELSE KEYDMP; ERRGRO(4)`
-# pattern of options 15-19/21/22/28: SPDECD's own −999 (it already raised ERRGRO 4) is not −1, so it reaches the ELSE
-# branch and ERRGRO 4 is raised again; a species group (ISPL < 0) is ERRGRO 4 too. Returns the species (0 = all) or
-# nothing when rejected.
-function _dm_species1(s::StandState, rec)
-    isp = _spdecd_field(s, rec, 1)
-    if isp === nothing || isp < 0 || isp > nspecies(s.variant)
-        errgro!(s, 4)
-        return nothing
-    end
-    return isp
+# SPDECD(1,…) then the misin.f `IF (ISPL.EQ.-1) GOTO 50` / `IF (ISPL.GE.0.AND.ISPL.LE.MAXSP) … ELSE KEYDMP; WRITE 8000;
+# ERRGRO(4)` pattern of options 15-19/21/22/28: SPDECD's own −999 (it already raised ERRGRO 4) is not −1, so it reaches the
+# ELSE branch and ERRGRO 4 is raised again; a species group is ERRGRO 4 too, except the first one (ISPL = −1), which drops the
+# card without a word. Returns the species (0 = all) or nothing when rejected.
+function _dm_species1(s::StandState, rec, kr)
+    isp = something(_spdecd_field(s, rec, 1), -999)
+    0 <= isp <= nspecies(s.variant) && return isp
+    isp == -1 || _dm_badcard!(s, _spdecd_card(s, rec, 1, isp), kr, 8000, isp, nspecies(s.variant))
+    return nothing
 end
+_dm_badcard!(s, rec, kr) = (rpt_keydmp(s, kr, rec); errgro!(s, 4); nothing)
+_dm_badcard!(s, rec, kr, msg...) = (rpt_keydmp(s, kr, rec); xw(s, :misin, msg...); errgro!(s, 4); nothing)
 _dm_setsp!(v::AbstractVector, isp::Int, x) = (isp > 0 ? (v[isp] = x) : fill!(v, x); v)
 
 # metric/newmist/misin.f options 13-30 (NISI tuning). Every card is live-validated by test/integration/test_bc_dmtune.jl
 # except these, which have no observable effect in the linked BC source (MEASURED vs FVSbc_up, YSM029-265: .sum and the DM
 # tables equal the plain NEWSPRED run):
 #  - DMTABLE (opt 25) sets LDETAIL, which no routine in FVSbc_sourceList reads.
-#  - DMBCA (opt 30) files activity 2004 — MISTHMOD's code, read by mistoe/mishgf.f — while the BC agents are applied by
-#    DMCYCL's activity 2010 (dmcycl.f:167), which no keyword schedules. MISHGF would take the card as "species = agent
-#    number (1..5), HGPDMR = PRM(2..7)" with PRM(4..7) never set by the 3-parameter OPNEW: undefined, and only reachable on
-#    infected PW/LW/FD/BG/HW (BC species 1..5). FVSjl schedules nothing (DMBCA's fields are only range-checked live).
+#  - DMBCA (opt 30) is always refused with FVS25 (below).
 #  - DMBCI (opt 29) loads the agent tables; they act only through activity 2010, so the run is unchanged once the stock
 #    echo crash is fixed (docs/FVS_SOURCE_BUGS.md). The three supplemental records ARE consumed (case bci).
-#  - DMSED 0 asks GETSED for a clock seed — not reproducible; FVSjl keeps the current stream.
+#  - DMSED 0 asks GETSED for a clock seed, so two runs differ, in FVS and here.
 #  - DMCAP far below the pool magnitude (DMCAP 1 on YSM029-265) drives the pools out of REAL*4 range: stock traps at
 #    dmcycl.f:510, the guarded FVSbc_dmfix at dmadlv.f:283 (IFld 1.5E38 + Loss 1.07E38); no finite reference exists.
 function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
@@ -1347,6 +1347,7 @@ function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
     if kw == "DMCRTHRD"
         # opt 13 (:613-641): five supplemental records READ(IREAD,'(3I10)') (IRECNT not advanced); the change is made only
         # if every row's three thirds sum to its DMR 1..5, else KEYDMP + ERRGRO 4.
+        xw(s, :misin, 1301, rec.name)
         dmt = zeros(Int32, 5, 3)
         for i in 1:5
             eof(kr.io) && break
@@ -1356,63 +1357,84 @@ function kw_dmtune!(s::StandState, rec, kr, kw::AbstractString)
                 dmt[i, k] = isempty(fld) ? Int32(0) : something(tryparse(Int32, fld), Int32(0))
             end
         end
-        if all(i -> dmt[i, 1] + dmt[i, 2] + dmt[i, 3] == i, 1:5)
-            @inbounds for i in 1:5, k in 1:3
-                ms.dmdmr[i + 1, k] = dmt[i, k]
+        ok = true
+        for i in 1:5
+            dmt[i, 1] + dmt[i, 2] + dmt[i, 3] == i || (ok = false; xw(s, :misin, 1311, i))
+        end
+        if ok
+            xw(s, :misin, 1307)
+            @inbounds for i in 1:5
+                xw(s, :misin, 1309, i, dmt[i, 1], dmt[i, 2], dmt[i, 3])
+                for k in 1:3; ms.dmdmr[i + 1, k] = dmt[i, k]; end
             end
         else
-            errgro!(s, 4)
+            _dm_badcard!(s, rec, kr)
         end
     elseif kw == "DMSED"
-        # opt 14 (:653-660): a 0 seed asks GETSED for a clock seed (non-deterministic, not reproduced: the stream keeps
-        # its seed); else DMRNSD(.TRUE., ARRAY(1)) — a blank field is ARRAY(1)=0 ⇒ seed 1.
-        (_dm_p(rec, 1) && _dm_f(rec, 1) == 0f0) && return
-        dm_rnsd_set!(ms, _dm_f(rec, 1))
+        # opt 14 (:653-660): a 0 seed asks GETSED for a clock seed; then DMRNSD(.TRUE., ARRAY(1)) — a blank field is
+        # ARRAY(1)=0 ⇒ seed 1.
+        x = _dm_p(rec, 1) && _dm_f(rec, 1) == 0f0 ? getsed() : _dm_f(rec, 1)
+        dm_rnsd_set!(ms, x)
+        xw(s, :misin, 1401, rec.name, x % 2f0 == 0f0 ? x + 1f0 : x)      # DMRNSD makes its argument odd
     elseif kw in ("DMOPAQ", "DMKTUNE", "DMSTUNE", "DMITUNE", "DMETUNE", "DMDEATH", "DMCAP", "DMFLOWER")
-        isp = _dm_species1(s, rec)
+        # blank field 2 ⇒ the default; a value out of range ⇒ a message and the same default
+        dflt = kw == "DMOPAQ" ? 1f0 : kw == "DMDEATH" ? 0.08f0 : kw == "DMFLOWER" ? 4f0 : 0f0
+        rec.present[2] || (rec.values[2] = dflt)
+        isp = _dm_species1(s, rec, kr)
         isp === nothing && return
-        if kw == "DMOPAQ"                                   # opt 15: blank ⇒ 1.0, < 0 ⇒ 1.0
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 1f0; x < 0f0 && (x = 1f0)
-            _dm_setsp!(ms.opaq, isp, x)
-        elseif kw == "DMKTUNE"                              # opt 16: blank ⇒ 0, outside 0..6 ⇒ 0; DMKTUN = INT
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 0f0; (x < 0f0 || x > 6f0) && (x = 0f0)
-            _dm_setsp!(ms.ktun, isp, Int32(trunc(x)))
-        elseif kw == "DMDEATH"                              # opt 21: blank ⇒ 0.08, outside 0..1 ⇒ 0.08
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 0.08f0; (x < 0f0 || x > 1f0) && (x = 0.08f0)
-            _dm_setsp!(ms.deth, isp, x)
-        elseif kw == "DMFLOWER"                             # opt 28: blank ⇒ 4, < 1 ⇒ 4; DMFLWR = NINT
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 4f0; x < 1f0 && (x = 4f0)
-            _dm_setsp!(ms.flwr, isp, nint(x))
-        else                                                # opts 17/18/19/22: blank ⇒ 0, < 0 ⇒ 0
-            x = _dm_p(rec, 2) ? _dm_f(rec, 2) : 0f0; x < 0f0 && (x = 0f0)
-            v = kw == "DMSTUNE" ? ms.stun : kw == "DMITUNE" ? ms.itun : kw == "DMETUNE" ? ms.etun : ms.cap
-            _dm_setsp!(v, isp, x)
+        x = rec.values[2]
+        lo, hi, msg = kw == "DMOPAQ" ? (0f0, Inf32, 8100) : kw == "DMKTUNE" ? (0f0, 6f0, 8150) : kw == "DMDEATH" ? (0f0, 1f0, 8600) :
+                      kw == "DMFLOWER" ? (1f0, Inf32, 8700) : (0f0, Inf32, 8150)
+        (x < lo || x > hi) && (xw(s, :misin, msg, x); x = dflt)
+        kard = spkard(s, rec.fields[1], isp)
+        if kw == "DMOPAQ"                                   # opt 15
+            _dm_setsp!(ms.opaq, isp, x); xw(s, :misin, 1501, rec.name, kard, isp, x)
+        elseif kw == "DMKTUNE"                              # opt 16: DMKTUN = INT
+            _dm_setsp!(ms.ktun, isp, Int32(trunc(x))); xw(s, :misin, 1601, rec.name, kard, isp, nint(x))
+        elseif kw == "DMDEATH"                              # opt 21
+            _dm_setsp!(ms.deth, isp, x); xw(s, :misin, 2101, rec.name, kard, isp, x)
+        elseif kw == "DMFLOWER"                             # opt 28: DMFLWR = NINT
+            _dm_setsp!(ms.flwr, isp, nint(x)); xw(s, :misin, 2801, rec.name, kard, isp, nint(x))
+        else                                                # opts 17/18/19/22
+            v, n = kw == "DMSTUNE" ? (ms.stun, 1701) : kw == "DMITUNE" ? (ms.itun, 1801) : kw == "DMETUNE" ? (ms.etun, 1901) : (ms.cap, 2201)
+            _dm_setsp!(v, isp, x); xw(s, :misin, n, rec.name, kard, isp, x)
         end
     elseif kw == "DMLIGHT"
         _kw_dmlight!(s, ms, rec, kr)
     elseif kw == "DMCLUMP"
         # opt 23 (:1176-1189): field 2 > DMTINY ⇒ OPNEW 2008 (DMOPTS sets DMCLMP), else KEYDMP + ERRGRO 4
         if _dm_p(rec, 2) && _dm_f(rec, 2) > DM_TINY
-            _dm_push_act!(ms, _dm_idt(rec), 2008, _dm_f(rec, 2), 0f0)
+            idt = _dm_idt(rec); x = _dm_f(rec, 2)
+            _dm_push_act!(ms, idt, 2008, x, 0f0)
+            op_new!(s, idt, 2008, (x,)); xw(s, :misin, 2301, rec.name, idt, x)
         else
-            errgro!(s, 4)
+            _dm_badcard!(s, rec, kr)
         end
     elseif kw == "DMAUTO"
         # opt 24 (:1196-1236): a blank or positive alpha/beta becomes −999 (kept by DMOPTS); OPNEW 2009
         a = _dm_p(rec, 2) ? _dm_f(rec, 2) : -999f0; a > 0f0 && (a = -999f0)
         b = _dm_p(rec, 3) ? _dm_f(rec, 3) : -999f0; b > 0f0 && (b = -999f0)
-        _dm_push_act!(ms, _dm_idt(rec), 2009, a, b)
+        idt = _dm_idt(rec)
+        _dm_push_act!(ms, idt, 2009, a, b)
+        op_new!(s, idt, 2009, (a, b))
+        a != -999f0 ? xw(s, :misin, 2401, rec.name, idt, a) : xw(s, :misin, 2402, rec.name, idt)
+        b != -999f0 ? xw(s, :misin, 2403, rec.name, idt, b) : xw(s, :misin, 2404, rec.name, idt)
     elseif kw == "DMTABLE"
         ms.ldetail = true                                   # opt 25: LDETAIL (no consumer in the linked source)
+        xw(s, :misin, 2501, rec.name)
     elseif kw == "DMOPQMLT"
         # opt 27 (:1260-1271): field 1 > 0 ⇒ DMOPQM, else KEYDMP + ERRGRO 4
-        (_dm_p(rec, 1) && _dm_f(rec, 1) > 0f0) ? (ms.opqm = _dm_f(rec, 1)) : errgro!(s, 4)
+        if _dm_p(rec, 1) && _dm_f(rec, 1) > 0f0
+            ms.opqm = _dm_f(rec, 1); xw(s, :misin, 2701, rec.name, ms.opqm)
+        else
+            _dm_badcard!(s, rec, kr)
+        end
     elseif kw == "DMBCI"
         _kw_dmbci!(s, ms, rec, kr)
     elseif kw == "DMBCA"
-        # opt 30 (:1407-1438): OPNEW(…,2004,3,…) — activity 2004 is MISTHMOD's (mishgf.f reads it as species/HGPDMR), while
-        # DMCYCL looks for 2010, so no biocontrol is ever applied; see docs (cornered). Fields only validated here.
-        nothing
+        # opt 30 (:1407-1438) tests IPRMPT, which this MISIN never sets: stock takes the "PARMS out of place" branch for
+        # every card (MEASURED FVSbc_up and FVSbc_dmfix, in four positions of the block), so the card has no effect.
+        rpt_keydmp(s, kr, rec); errgro!(s, 25)
     end
     return
 end
@@ -1423,17 +1445,22 @@ end
 # valid one replaces DMLtRx/DMLtnp — for every species when ISPL = 0. An invalid species reads no points (no ERRGRO).
 function _kw_dmlight!(s::StandState, ms::MistletoeState, rec, kr)
     isp = _spdecd_field(s, rec, 1)
-    (isp === nothing || isp < 0 || isp > nspecies(s.variant)) && return
+    if isp === nothing || isp < 0 || isp > nspecies(s.variant)
+        isp == -1 && return
+        isp = something(isp, -999)
+        rpt_keydmp(s, kr, _spdecd_card(s, rec, 1, isp)); xw(s, :misin, 8800, isp, nspecies(s.variant))
+        return
+    end
     lrx = zeros(Float32, 2, 2, 4)
     ltnp = Int[0, 0]; lchk = [true, true]
     for _ in 1:4
-        r = read_keyword!(kr)
+        r = read_keyword!(kr; ldebug = "MISIN")
         # KEYRDR skips a blank record as a comment (keyrdr.f:73 RECORD.EQ.' '); jl's reader hands a length-0 line back as
         # a blank-name record, so skip it here. Only a keyword-column record with blank fields (e.g. the block's END)
         # or a '-999' stops the point list — MEASURED FVSbc_dbfix: a blank line after the points lets DMLIGHT swallow
         # MISTOE's END, and the DATABASE…END that follows is read as invalid MISTOE keywords (FVS01 ×4, no DM tables).
         while r.status != KW_EOF && isempty(r.raw)
-            r = read_keyword!(kr)
+            r = read_keyword!(kr; ldebug = "MISIN")
         end
         r.status == KW_EOF && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)   # metric/newmist/misin.f:943 (fatal)
         occursin("-999", r.name) && break
@@ -1452,18 +1479,20 @@ function _kw_dmlight!(s::StandState, ms::MistletoeState, rec, kr)
         end
     end
     for i in 1:2
-        lchk[i] = true
+        errt = 0
         if ltnp[i] <= 1
-            lchk[i] = false; continue
+            errt = 1
+        elseif any(j -> lrx[i, 1, j] <= lrx[i, 1, j-1], 2:ltnp[i])
+            errt = 2
+        elseif any(j -> lrx[i, 1, j] < 0f0 || lrx[i, 1, j] > 1f0 || lrx[i, 2, j] < 0f0 || lrx[i, 2, j] > 1f0, 2:ltnp[i])
+            errt = 3
         end
-        for j in 2:ltnp[i]
-            lrx[i, 1, j] <= lrx[i, 1, j-1] && (lchk[i] = false; break)
-        end
-        lchk[i] || continue
-        for j in 2:ltnp[i]
-            if lrx[i, 1, j] < 0f0 || lrx[i, 1, j] > 1f0 || lrx[i, 2, j] < 0f0 || lrx[i, 2, j] > 1f0
-                lchk[i] = false; break
-            end
+        lchk[i] = errt == 0
+        rtype = i == 1 ? "FORWARD " : "BACKWARD"
+        lchk[i] ? xw(s, :misin, 2020, rec.name, rtype, isp) : ltnp[i] > 0 && xw(s, :misin, 2021, rec.name, rtype, isp, errt)
+        if ltnp[i] > 0
+            xw(s, :misin, 2025, rtype, ltnp[i]); xw(s, :misin, 2026)
+            for j in 1:ltnp[i]; xw(s, :misin, 2041, j, lrx[i, 1, j], lrx[i, 2, j]); end
         end
     end
     j1, k1 = isp == 0 ? (1, DM_BCMAXSP) : (isp, isp)
@@ -1488,8 +1517,8 @@ function _kw_dmbci!(s::StandState, ms::MistletoeState, rec, kr)
     i = unsafe_trunc(Int, _dm_f(rec, 1))
     (i < 1 || i > DM_MAXBC) && (lok = false)
     isp = _spdecd_field(s, rec, 2)
-    if !lok
-        errgro!(s, 4); return
+    if !lok || isp == -1                                    # ISPL = −1: the first species group
+        _dm_badcard!(s, _spdecd_card(s, rec, 2, something(isp, -999)), kr); return
     end
     rd() = (l = rpad(read_raw_line!(kr), 40); Float32[something(_g10_read(l[10k-9:10k]), 0f0) for k in 1:4])
     m = rd(); su = rd(); y = rd()
@@ -1500,6 +1529,8 @@ function _kw_dmbci!(s::StandState, ms::MistletoeState, rec, kr)
         ms.bchflf[i, k]  = fexp(flog(0.5f0) / ms.bcyr[i, k])
     end
     ms.bcspp[i] = isp === nothing ? Int32(-999) : Int32(isp)
+    xw(s, :misin, 2902, rec.name, i, isp === nothing ? rpad(first(lstrip(rec.fields[2]), 3), 3) : spkard(s, rec.fields[2], isp),
+       ms.bcspp[i], ms.bcmort[i, :], ms.bcsuprs[i, :], ms.bcyr[i, :])
     return
 end
 
@@ -1512,6 +1543,7 @@ function kw_mistprt!(s::StandState, rec)
     elseif given
         s.control.dmrmin = Float32(rec.values[1])
     end
+    xe(s, :misin, 620, rec.name, s.variant isa BritishColumbia ? _dm_state!(s).dmrmin * IN_TO_CM : s.control.dmrmin)
     return
 end
 
@@ -1519,9 +1551,8 @@ end
 # misdam.f: damage codes 30-34 are dwarf mistletoe (30 generic / 31 LP / 32 WL / 33 DF /
 # 34 PP); IMIST/DMRATE = the SEVERITY that follows the code, capped 0..6. jl already stores
 # the codes in `t.damage` (6×MAXTRE: dmg1/sev1/dmg2/sev2/dmg3/sev3). Runs once at BC setup
-# when the DM model is active. Sizes dmr/dminf to the live-record count. dminf COMPARTMENT
-# seeding (which life-history pool the initial rating enters) is deferred to C5.
-# Still .sum-INERT — nothing consumes dmr until C6.
+# when the DM model is active. Sizes dmr/dminf to the live-record count. The first
+# DMTREG seeds the DMINF pools (dm_tregro!).
 function dm_init!(s::StandState)
     ms = s.mistletoe
     (ms === nothing || !_dm_newsi(s, ms)) && return s
@@ -1802,3 +1833,5 @@ function dm_nb(rq::Int, d::Float32, dmclmp::Float32)
     end
     return (cnb, topend)
 end
+_seq_get(x::DMActivity) = Int(x.seq)
+_seq_put(x::DMActivity, q) = DMActivity(x.date, x.code, x.p1, x.p2, Int32(q))

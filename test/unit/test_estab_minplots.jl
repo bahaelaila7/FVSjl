@@ -10,7 +10,7 @@
 #   MINPLOTS default (50→idup 1, dupnpt 50):  43303 / 61997 / 49053
 #   MINPLOTS 100     (idup 2, dupnpt 100):     43303 / 31334 / 6152
 #   MINPLOTS 150     (idup 3, dupnpt 150):     43303 / 53059 / 15474
-# jl reproduces all three byte-for-byte (scratchpad/estab/task1). The critical fix was passing wk6 = DUPNPT (not
+# jl reproduces all three byte-for-byte (estab/task1 (work file, not kept)). The critical fix was passing wk6 = DUPNPT (not
 # the default 50) so the one-time WK6 site-prep prefix scales with IDUP; with the stale wk6=50 the idup>1 chain
 # desynced (jl 4681/17715 vs oracle 31334/6152).
 

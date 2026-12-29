@@ -40,7 +40,7 @@ end
     p2 = EC_HTDBH_P2[fidx, sp]; p3 = EC_HTDBH_P3[fidx, sp]; p4 = EC_HTDBH_P4[fidx, sp]
     hat3 = 4.5f0 + p2 * fexp(-1f0 * p3 * fpow(3.0f0, p4))
     if h >= hat3
-        return fexp(flog((flog(h - 4.5f0) - flog(p2)) / (-1f0 * p3)) * 1f0 / p4)   # htdbh.f:354 ALOG(..)*1./P4 = (x*1.)/P4
+        return curtis_arney_dbh(h - 4.5f0, p2, p3, p4)   # htdbh.f:354
     else
         return (((h - 4.51f0) * 2.7f0) / (hat3 - 4.51f0)) + 0.3f0
     end
@@ -67,12 +67,12 @@ const EC_RG_REGYR = 10.0f0
 @inline function ec_smhtgf(ispc::Int, h::Float32, dtime::Float32, si::Float32)::Float32
     if ispc == 1                                       # WP — Chapman-Richards
         c1=0.375045f0; c2=0.92503f0; c3=-0.020796f0; c4=2.48811f0
-        effage = flog((1f0 - fpow(c1/si*h, 1f0/c4))/c2)/c3; agepdt = effage + dtime
+        effage = smhtgf_effage((1f0 - fpow(c1/si*h, 1f0/c4))/c2, c3); agepdt = effage + dtime   # smhtgf.f:125
         return (si/c1)*fpow(1f0-c2*fexp(c3*agepdt), c4) - (si/c1)*fpow(1f0-c2*fexp(c3*effage), c4)
     elseif ispc == 5                                   # RC — Chapman-Richards
         c1=0.752842f0; c2=1.0f0; c3=-0.0174f0; c4=1.4711f0
         e = (1f0 - fpow(c1/si*h, 1f0/c4))/c2
-        effage = e > 0f0 ? flog(e)/c3 : 100f0; agepdt = effage + dtime
+        effage = smhtgf_effage(e, c3); agepdt = effage + dtime   # smhtgf.f:159-164
         return (si/c1)*fpow(1f0-c2*fexp(c3*agepdt), c4) - (si/c1)*fpow(1f0-c2*fexp(c3*effage), c4)
     elseif ispc == 2 || ispc == 17
         return ((-3.97245f0 + 0.50995f0*si)/(28.11668f0-0.05661f0*si))*dtime
@@ -126,6 +126,14 @@ end
 # (`.NOT.LHTDRG .OR. IABFLG==1`). jl used HTDBH for every species, so a DF whose Wykoff intercept AA was
 # calibrated (IABFLG=0) got the wrong seedling DBH.
 function _ec_regent_dk_dkk(s::StandState, ifor::Int, sp::Int, d::Float32, h::Float32, hk::Float32)
+    dk, dkk = _ec_form_dk_dkk(s, sp, d, h, hk)
+    if !s.control.ht_drag_sp[sp] || s.calib.ht_dbh_iabflg[sp] == 1
+        dk = ec_htdbh_dbh(ifor, sp, hk)
+        dkk = h <= 4.5f0 ? d : ec_htdbh_dbh(ifor, sp, h)
+    end
+    return (dk, dkk)
+end
+function _ec_form_dk_dkk(s::StandState, sp::Int, d::Float32, h::Float32, hk::Float32)
     sd = s.coef.species; c = s.calib
     local dk::Float32, dkk::Float32
     if sp == 11 || (13 <= sp <= 15) || (17 <= sp <= 30) || sp == 32      # WC logic
@@ -149,16 +157,13 @@ function _ec_regent_dk_dkk(s::StandState, ifor::Int, sp::Int, d::Float32, h::Flo
         dk = (bx / (flog(hk - 4.5f0) - ax)) - 1f0
         dkk = h <= 4.5f0 ? d : (bx / (flog(h - 4.5f0) - ax)) - 1f0
     end
-    if !s.control.ht_drag_sp[sp] || c.ht_dbh_iabflg[sp] == 1
-        dk = ec_htdbh_dbh(ifor, sp, hk)
-        dkk = h <= 4.5f0 ? d : ec_htdbh_dbh(ifor, sp, h)
-    end
     return (dk, dkk)
 end
 
 function small_tree_growth!(s::StandState, stash, ::EastCascades; fint::Float32 = 10.0f0)
     p, t, c = s.plot, s.trees, s.calib
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     cw = clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # CLGMULT WK4 (ec/regent.f:339); nothing ⇒ 1
     sd = s.coef.species
     avh = p.avg_height; dgsd = s.control.dg_sd
@@ -171,6 +176,7 @@ function small_tree_growth!(s::StandState, stash, ::EastCascades; fint::Float32 
     xden = avh * (relden / 100f0); xden > 300f0 && (xden = 300f0)
     pctred = Float32(EC_RG_AB[1] + xden*(EC_RG_AB[2] + xden*(EC_RG_AB[3] + xden*(EC_RG_AB[4] + xden*(EC_RG_AB[5] + xden*EC_RG_AB[6])))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9982, avh, relden, xden, pctred)
     # ec/regent.f:251-272 is SPECIES-MAJOR (DO 30 ISPC … I=IND1(I3)); the per-tree ZZRAN draw must follow it.
     @inbounds for i in species_major_order(s)
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -181,7 +187,7 @@ function small_tree_growth!(s::StandState, stash, ::EastCascades; fint::Float32 
         # to the site species' range, so on Mt Hood (site species GF, SHI 110) ES's SI 148 became 110 and its
         # seedlings grew 7.9 ft instead of live's 17.4 ft in one cycle.
         si = p.sp_site_index[sp]
-        con = fexp(c.htg_cor_small[sp])                  # RHCON=1 default ⇒ CON = exp(HCOR)
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         x = Float32(t.crown_pct[i]) / 100f0
         vigor = 150f0 * fpow(x, 3f0) * fexp(-6f0*x) + 0.3f0; vigor > 1f0 && (vigor = 1f0)
         pothtg = ec_smhtgf(sp, h, 10f0, si)
@@ -216,6 +222,8 @@ function small_tree_growth!(s::StandState, stash, ::EastCascades; fint::Float32 
             htg < 0.1f0 && (htg = 0.1f0)
             (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
             dg = 0f0; dbh_set = -1f0
+            tr && ec_rg_tree!(s, i, l == 0 ? i : n + 2i - 2 + l, sp, d, h, false, false, pothtg, vigor, pothtg * pctred * vigor * con, con, xrhgro, xrdgro, scale,
+                              cw === nothing ? 1f0 : cw[i], zzran, htgr, large, bark, htg)
             if d < 3f0
                 hk = h + htg
                 if hk <= 4.5f0
@@ -239,6 +247,7 @@ function small_tree_growth!(s::StandState, stash, ::EastCascades; fint::Float32 
                     dg = sqrt(fpow(d*bark, 2f0) + dds) - bark*d
                     (d + dg) < EC_RG_DIAM[sp] && (dg = EC_RG_DIAM[sp] - d)
                 end
+                tr && ec_rg_end!(s, i, sp, h, l == 0 ? htg : t.ht_growth[i], l == 0 && dbh_set >= 0f0 ? dbh_set : t.dbh[i], l == 0 ? dg : t.diam_growth[i])
                 dg = wc_dgbnd(sp, dbh_set >= 0f0 ? dbh_set : d, dg, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
             end
             if l == 0
@@ -259,6 +268,7 @@ function small_tree_growth!(s::StandState, stash, ::EastCascades; fint::Float32 
             end
         end
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -313,6 +323,7 @@ function ec_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
     xden = avht * (ccf / 100f0); xden > 300f0 && (xden = 300f0)
     pctred = Float32(EC_RG_AB[1] + xden*(EC_RG_AB[2] + xden*(EC_RG_AB[3] + xden*(EC_RG_AB[4] + xden*(EC_RG_AB[5] + xden*EC_RG_AB[6])))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr = dbg(s, "REGENT"); tr && (rg_head(s, s.variant, 0f0, 0f0); rpt(s, _RW_9982, avht, ccf, xden, pctred))
     newidx = sort(collect((nstart+1):t.n); by = i -> (Int(t.species[i]), i))   # SPESRT species-then-record
     @inbounds for i in newidx
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -330,8 +341,9 @@ function ec_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         local htg::Float32
         if lskiph
             htg = 0f0
+            tr && ec_rg_tree!(s, i, i, sp, d, h, true, true, 0f0, 0f0, 0f0, 0f0, 0f0, active_multiplier(s.control, :regd, sp, cur_year), scale, 0f0, 0f0, 0f0, 0f0, wc_bratio(sd, sp, d), 0f0)
         else
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             x = Float32(icr0) / 100f0
             vigor = 150f0 * fpow(x, 3f0) * fexp(-6f0*x) + 0.3f0; vigor > 1f0 && (vigor = 1f0)
             htgr = ec_smhtgf(sp, h, 10f0, p.sp_site_index[sp]) * pctred * vigor * con
@@ -342,6 +354,7 @@ function ec_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                 end
             end
             xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
+            htgr0 = htgr
             htgr = (htgr + zzran*0.1f0) * xrhgro * scale
             if sp in EC_HT_WCFORM
                 htgr *= t.htimlt[i]                      # :339 the WC-form species also take WK4(I) (HTIMLT) here
@@ -353,6 +366,8 @@ function ec_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             htg < 0.1f0 && (htg = 0.1f0)
             cap = s.control.sp_size_cap[sp, 4]
             (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))
+            tr && ec_rg_tree!(s, i, i, sp, d, h, true, false, ec_smhtgf(sp, h, 10f0, p.sp_site_index[sp]), vigor, htgr0, con, xrhgro, active_multiplier(s.control, :regd, sp, cur_year), scale, t.htimlt[i], zzran, htgr, 0f0,
+                              wc_bratio(sd, sp, d), htg)
         end
         if d < 3f0
             hk = h + htg
@@ -367,12 +382,14 @@ function ec_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                 dbh = dbh + 0.001f0*hk
                 t.dbh[i] = dbh; t.diam_growth[i] = dbh
             end
+            tr && ec_rg_end!(s, i, sp, h, htg, t.dbh[i], t.diam_growth[i])
         end
         # ec/esgent.f:51-65: HTG·WK4 (WK4 = HTIMLT, ec/estab.f:510-516,652 — 5/5.0001 for a start-of-cycle PLANT after
         # ec/essubh.f:52-58 rewrote DELAY/TRAGE), the WK4<1 DBH/DG rescale (DG from the NEW DBH, as written), HHTMAX cap.
         # MEASURED: every EC plant_cal/plant_cyc case had a QMD 1e-6-rel high (the WK4=1 increment).
         esgent_finish!(t, i, htg, EC_HHTMAX[sp])
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -385,6 +402,7 @@ mean EDH when N≥NCALHT(5), ≤0 ⇒ 1E−4, trapped to [0.0821, 12.1825] else 
 function ec_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s                  # regent.f IF(IFINTH.EQ.0) GOTO 95
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 5f0
@@ -393,8 +411,9 @@ function ec_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     x = avh * (relden / 100f0); x > 300f0 && (x = 300f0)
     pctred = Float32(EC_RG_AB[1] + x*(EC_RG_AB[2] + x*(EC_RG_AB[3] + x*(EC_RG_AB[4] + x*(EC_RG_AB[5] + x*EC_RG_AB[6])))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9989, avh, relden, x, pctred)
     @inbounds for sp in 1:size(isct, 1)
-        i1 = Int(isct[sp, 1]); i1 == 0 && continue
+        i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = Int(isct[sp, 2])
         rhcon = (s.control.regh_cor2_on && s.control.regh_cor2[sp] > 0f0) ? s.control.regh_cor2[sp] : 1f0
         snp = 0f0; snx = 0f0; sny = 0f0; nh = 0
@@ -407,10 +426,14 @@ function ec_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             vigor = 150f0 * fpow(xv, 3f0) * fexp(-6f0*xv) + 0.3f0; vigor > 1f0 && (vigor = 1f0)
             edh = ec_smhtgf(sp, h, EC_RG_REGYR, p.sp_site_index[sp]) * pctred * vigor * rhcon
             edh < 0.1f0 && (edh = 0.1f0)
-            hg = t.ht_growth[i]; hg < 0.001f0 && continue
+            hg = t.ht_growth[i]
+            tr && (ec_smhtgf_trace!(s, sp, ec_smhtgf(sp, h, EC_RG_REGYR, p.sp_site_index[sp])); rw_vigor!(s, i, false, edh))
+            hg < 0.001f0 && continue
+            tr && rw_cal!(s, i, sp, h, 0f0, edh, hg * scale3; dbh = saved_dbh[i])
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx

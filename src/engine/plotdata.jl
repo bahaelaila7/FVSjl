@@ -103,7 +103,7 @@ function kw_plotinfo!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     else
         e.nptids = Int32(n)                                   # :430
     end
-    return nothing
+    return n
 end
 
 "The 1-16 establishment habitat group of habitat code `code` (esplt2.f:46-53 / :231-238 IEND, MYGRUP; above 799 ⇒ 16)."
@@ -118,9 +118,9 @@ const ESPLT2_IEND = (269, 299, 319, 335, 385, 394, 399, 499, 509, 515, 519, 522,
 const ESPLT2_MYGRUP = (3, 1, 4, 2, 4, 3, 4, 3, 8, 6, 8, 7, 5, 7, 8, 9, 10, 6, 8, 5, 13, 16, 11, 14, 16, 12, 15, 12, 14, 15, 11,
                        15, 14)
 
-"ICL5 as ESPLT2 reads it. Outside the estb builds and AK (999, ak/habtyp.f:42) no output depends on IPHAB."
+"ICL5 as ESPLT2 reads it. Outside the estb builds and AK (999, ak/habtyp.f:42) only the DEBUG trace shows IPHAB."
 esplt2_icl5(s::StandState)::Int32 =
-    s.variant isa Union{InlandEmpire,EasternMontana,Kootenai,CentralIdaho} ? Int32(estb_habitat_code(s)) : Int32(999)
+    s.variant isa Union{InlandEmpire,EasternMontana,Kootenai,CentralIdaho} ? Int32(estb_habitat_code(s)) : Int32(ev_icl5(s))
 
 """
     carry_eshap!(s, prev)
@@ -163,6 +163,9 @@ function esplt2!(s::StandState)
     non = Int32[]
     nstand = 0                                                # NM: first entry of IPTIDS that takes the stand values (0: none)
     decode = false
+    tr = dbg(s, "ESPLT2")
+    tr && rpt(s, "(/'IN ESPLT2: IPINFO=',I3,' IPTKNT=',I4,' IPTINV=',I4,' NPTIDS=',I4,' NONSTK=',I4,' IHTYPE=',I3,' XXSLP=',F5.2,' XXASP=',F5.2)",
+              e.ipinfo, iptknt, p.points_inv, e.nptids, p.nonstockable, ihtype, xxslp, xxasp)
     if iptknt <= 0                                            # :73-89
         (e.nptids <= 0 || irec1 == 0) && (e.nptids = Int32(max(extra, 1)))
         for i in 1:Int(e.nptids); e.iptids[i] = Int32(i); end
@@ -229,6 +232,13 @@ function esplt2!(s::StandState)
     end
     s.estab.load = e.ipinfo > 0 && e.ipinfo != 5              # :274-275
     e.ipinfo == 5 && (e.ipinfo = Int32(3))
+    if tr                                                     # :276-288
+        rpt(s, _ESPLT2_180, e.ipinfo, e.nptids)
+        for k in 1:Int(e.nptids)
+            i = Int(e.iptids[k])
+            rpt(s, "(I5,4I6,2F7.2)", k, i, e.ipprep[i], e.iphys[i], e.iphab[i], e.pasp[i], e.pslo[i])
+        end
+    end
     return s
 end
 

@@ -1,0 +1,77 @@
+@@KEY un1
+STDIDENT
+TESTX     echo test
+INVYEAR       2000.0
+NUMCYCLE         2.0
+NOTREES
+DFB
+MANSTART
+MANSCHED        2005
+END
+MPB
+MPBSTART
+END
+WSBW
+DEFOL           2005
+END
+BRUST
+DEVFACT
+END
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         -- WESTSIDE CASCADRV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: x
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= TESTX                                 echo test
+
+INVYEAR    INVENTORY YEAR= 2000
+
+NUMCYCLE   NUMBER OF CYCLES=  2
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+DFB        DOUGLAS-FIR BEETLE OPTIONS:
+
+MANSTART   STAND IS INCLUDED IN ALL REGIONAL OUTBREAKS.
+
+MANSCHED   DATE/CYCLE=  2005; REGIONAL OUTBREAKS SCHEDULED BY USER.
+
+END        END OF DOUGLAS-FIR BEETLE OPTIONS.
+
+MPB        MOUNTAIN PINE BEETLE OPTIONS:
+
+MPBSTART   OUTBREAK MANUALLY SCHEDULED FOR CYCLE/YEAR    1
+
+END        END OF MOUNTAIN PINE BEETLE OPTIONS.
+
+WSBW       WESTERN SPRUCE BUDWORM OPTIONS:
+
+DEFOL      DATE/CYCLE= 2005; SPECIES= ALL ; CROWN CODE= 0.; NEW=   0.00; 1-YR=   0.00; 2-YR=   0.00; REMAINING=   0.00
+
+END        END OF BUDWORM OPTIONS.
+
+BRUST      BLISTER RUST KEYWORDS:
+
+DEVFACT    STAND DEVIATION FACTORS INITIALIZED FOR
+           TREE SPECIES =
+           STOCK TYPE 1 = 0.000
+           STOCK TYPE 2 = 0.330
+           STOCK TYPE 3 = 0.330
+           STOCK TYPE 4 = 0.330
+
+END        END OF BLISTER RUST KEYWORDS
+
+PROCESS    PROCESS THE STAND.

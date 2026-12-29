@@ -100,15 +100,16 @@ function point_zeide!(s::StandState)
 end
 
 # ak/dubscr.f — logistic crown for D<1 / missing CR with a bounded normal random error.
-@inline function ak_dubscr(rng, sp::Integer, d::Float32, h::Float32, prd::Float32, qmd::Float32)::Float32
+@inline function ak_dubscr(rng, sp::Integer, d::Float32, h::Float32, prd::Float32, qmd::Float32, st = nothing)::Float32
     cr = AK_CRINT[sp] + AK_CRHDR[sp] * flog(h * 12f0 / d) + AK_CRRD[sp] * prd + AK_CRDQMD[sp] * (d / qmd)
-    sd = AK_CRSD[sp]
+    cr0 = cr; sd = AK_CRSD[sp]
     fcr = bachlo(rng, 0f0, sd)
     while abs(fcr) > sd                          # dubscr.f label 10: reject |FCR|>SD
         fcr = bachlo(rng, 0f0, sd)
     end
     cr = 1f0 / (1f0 + fexp(cr + fcr))
     cr > 0.95f0 && (cr = 0.95f0); cr < 0.05f0 && (cr = 0.05f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), 0f0, cr0, fcr, cr; prd = Float32(prd), qmd = Float32(qmd))
     return cr
 end
 
@@ -133,9 +134,10 @@ function crown_ratio_update!(s::StandState, ::SoutheastAlaska; fint::Float32 = 1
         sp = Int(t.species[i]); (sp < 1 || sp > 23) && continue
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue           # inventory crown present ⇒ keep (ak/crown.f:217)
+        dbg_any(s) && dbg_crow!(s, i)
         dubbed = false
         d = t.dbh[i]; h = t.height[i]; ip = Int(t.plot_id[i])
-        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart, def_dhi = 999f0)
         inband = cdlow <= d <= cdhi                       # ak/crown.f:330/338/383 `.GE. DLOW .AND. .LE. DHI`
         # BAPLT = PTBAA(ITRE(I)): at LSTART the CRATET DENSE's PTBAL total (live + inventory-dead at READ DBH, the dead
         # PROB ×FINT/FINTM — calib.cratet_ptbaa), else the cycle's DENSE point BA.
@@ -146,9 +148,11 @@ function crown_ratio_update!(s::StandState, ::SoutheastAlaska; fint::Float32 = 1
         qmdplt <= 1f0 && (qmdplt = 1f0)
         xmp = (1 <= ip <= npt) ? xmaxpt[ip] : 0f0
         prd = xmp <= 0f0 ? 0f0 : ((1 <= ip <= npt) ? zrd[ip] : 0f0) / xmp
+        dbg_any(s) && dbg_crown_ak!(s, i, prd, baplt, tpaplt, qmdplt, (1 <= ip <= npt) ? zrd[ip] : 0f0, xmp)
         local icri::Int
         if d < 1f0 && lstart
-            cr = ak_dubscr(s.rng, sp, d, h, prd, qmdplt)
+            cr = ak_dubscr(s.rng, sp, d, h, prd, qmdplt, s)
+            dbg_any(s) && dbg_crown_dub!(s, i, cr)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
             inband && (icri = trunc(Int, Float32(icri) * cmult))   # ak/crown.f:383-384
             dubbed = true                              # label 58 sits BELOW statement 55
@@ -158,6 +162,8 @@ function crown_ratio_update!(s::StandState, ::SoutheastAlaska; fint::Float32 = 1
             x = 1f0 / (1f0 + fexp(x))
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
             crnew = Float32(trunc(Int, x * 100f0 + 0.5f0))
+            dbg_any(s) && dbg_crown_x!(s, i, x, crnew, icr, lstart)
+            dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
             if !(lstart || icr == 0)               # change limit +3%/yr, −1%/yr (ak/crown.f:319-334)
                 chg = crnew - Float32(icr)
                 pdifpy = chg / Float32(icr) / fint
@@ -202,7 +208,7 @@ function _ak_dead_crown_dub!(s::StandState)
     end
     dub_dead_crowns!(s) do i
         pt = Int(t.plot_id[i])
-        icri_round(ak_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], prd(pt), qmdplt_ak(pt)))
+        icri_round(ak_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], prd(pt), qmdplt_ak(pt), s))
     end
     return s
 end

@@ -1,0 +1,13 @@
+diff --git a/vie/cwcalc.f b/vie/cwcalc.f
+index 0883a82..7e8a162 100644
+--- a/vie/cwcalc.f
++++ b/vie/cwcalc.f
+@@ -1513,7 +1513,7 @@ C  103          PINUS ATTENUATA                     KNOBCONE PINE
+         IF (EL .LT.  12.) EL= 12.
+         IF (EL .GT.  49.) EL= 49.
+         IF (D .GE. OMIND) THEN
+-          CW= 4.0069*BF*(D**0.84628)*(H**(-0.29035))*(CL**0.13143)*
++          CW= 4.0069*BF*(D**0.84628)*(H**(-0.29035))*(CL**0.13143)
+      &       *(EXP(EL)**(-0.00842))
+         ELSE
+           CW= (4.0069*BF*(OMIND**0.84628)*(H**(-0.29035))*

@@ -224,6 +224,8 @@ function so_dgcons!(s::StandState)
     # ISIC: SITEAR(ISISP)/10 → 5 classes (so/dgf.f:790-796), for the IBSERV-classed species 11/16/24.
     lsi = Int(floor(xsite_isisp / 10f0))
     isic = lsi < 2 ? 1 : lsi >= 5 ? 5 : lsi
+    D = dbg(s, "DGF")
+    D && rptl(s, " IFOR= ", ifor)                                 # so/dgf.f:799
     @inbounds for isp in 1:33
         sitear = p.sp_site_index[isp]
         isfor = SO_MAPLOC[isp, ifor]
@@ -244,6 +246,9 @@ function so_dgcons!(s::StandState)
         c.atten[isp] = isp == 11 ? 1000f0 :
                        isp == 16 ? SO_IBSERV_16[isic] :
                        isp == 24 ? SO_IBSERV_24[isic] : SO_OBSERV[isp]
+        D && !(ifor == 10 && isp in SO_WSPR_SP) &&
+            rpt(s, "(' IN DGF 9030',20F10.5)", SO_DGFOR[isp, isfor], SO_DGEL[isp], elev, SO_DGEL2[isp], SO_DGSASP[isp], asp, SO_DGCASP[isp], SO_DGSLOP[isp],
+                slope, SO_DGSLSQ[isp], SO_DGMAI[isp], rmai, SO_DGSITE[isp], flog(xsite_isisp), sasp, dgcon)
         if ifor == 10 && isp in SO_WSPR_SP
             # so/dgf.f:812-924 Warm Springs (forest 799): WC/EC equations with translated site, Mt Hood location constants
             if isp == 1 || isp == 2                                 # WP & SP (WC)
@@ -266,6 +271,13 @@ function so_dgcons!(s::StandState)
                 c.atten[isp] = 0f0
             end
             c.dg_const[isp] = dgcon
+            if D                                                    # so/dgf.f:833-915
+                nm, xs, ssp = isp == 1 ? ("WP,SP", 1.96f0 * sitear, 0f0) : isp == 2 ? ("WP,SP", sitear, 0f0) : isp == 6 ? ("IC", 25f0 + 1.2f0 * sitear, 0f0) :
+                    isp == 7 ? ("LP", 12.25f0 + 1.325f0 * sitear, (-0.142328f0 * sina - 0.064328f0 * cosa - 0.097297f0) * slope + 0.094464f0 * slope * slope) :
+                    isp == 18 ? ("RC", sitear, 0f0) : ("OS", 3.5f0 + 1.45f0 * sitear, (0.679903f0 * sina - 0.023186f0 * cosa) * slope)
+                rptl(s, isp <= 2 ? " WSPR WP,SP: DGCON,SLOPE,ASPECT,ELEV,SITEAR,XSITE,SASP= " : " WSPR $nm: DGCON,SLOPE,ASPECT,ELEV,SITEAR,XSITE,SASP= ",
+                     dgcon, slope, asp, elev, sitear, xs, ssp)
+            end
         end
     end
     apply_ldcor2_dgcon!(s, ())   # so/dgf.f:1000-1001: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
@@ -283,7 +295,20 @@ function dgf!(s::StandState, ::SouthCentralOregon)
     ba = p.basal_area; avh = p.avg_height
     rmai = p.mai_adj; relden = p.relative_density
     alccf = relden > 0f0 ? flog(relden) : 0f0
-    @inbounds for i in 1:t.n
+    nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D); m = D ? dbg_statics(s) : nothing
+    if D
+        _dbg_dgf_enter!(s)
+        rptl(s, " IN DGF,HTCON=", dbg_htcon(s)); rptl(s, " DGCON= ", view(c.dg_const, 1:33))
+    end
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        if D && dbg_newsp(t, ord, k)
+            j = Int(t.species[i]); con = c.dg_const[j] + c.dg_cor[j]
+            Int(p.forest_idx) == 10 && j in SO_WSPR_SP || (con += 0.01f0 * SO_DGCCFA[j] * relden + 0.01f0 * SO_DGMACC[j] * rmai * relden)
+            rpt(s, "(' IN DGF 9002 ISPC,DGCON,COR,DGCCF,DGMACC,RELDEN,RMAI,','CONSPP=',I5,10F10.5)", j, c.dg_const[j], c.dg_cor[j], SO_DGCCFA[j],
+                SO_DGMACC[j], relden, rmai, con)
+        end
         d = t.dbh[i]; d <= 0f0 && continue
         isp = Int(t.species[i])
         pt_i = Int(t.plot_id[i])
@@ -309,17 +334,23 @@ function dgf!(s::StandState, ::SouthCentralOregon)
             df < dpp && (df = dpp)
             diagr = (df - dpp) * bark
             dds = diagr <= 0f0 ? -9.21f0 : flog(diagr * (2f0 * dpp * bark + diagr)) + conspp
+            D && (rptl(s, " ISPC,D,DIAGR,DPP,BA,BARK,CONSPP= "); rptl(s, isp, d, diagr, dpp, ba, bark, conspp))
         elseif isp == 24                                          # AS: aspen DGFASP (UT), raw crown pct
             cr_raw = Float32(t.crown_pct[i])
             rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250)
             aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
             dds = aspdg + flog(cor2_of(s, isp)) + cor
+            if D
+                m[:dgf_cr] = cr_raw; dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
+                rptl(s, " D,ASPDG,CR,BARK,SI= ", d, aspdg, cr_raw, bark, si); rptl(s, " COR2, COR= ", cor2_of(s, isp), cor)
+            end
         elseif isp == 22                                          # RA: red alder decreasing-increment eqn
             const0 = 3.250531f0 - 0.003029f0 * ba
             diagr = d <= 18f0 ? const0 - 0.166496f0 * d + 0.004618f0 * d * d :
                                 const0 - (const0 / 10f0) * (d - 18f0)
             diagr < 0.1f0 && (diagr = 0.1f0)
             dds = flog(diagr * (2f0 * d * bark + diagr)) + flog(cor2_of(s, isp)) + cor
+            D && (rptl(s, " RA-BARK,D,BA,DIAGR,COR2,COR,DDS= "); rptl(s, bark, d, ba, diagr, cor2_of(s, isp), cor, dds))
         elseif wspr                                               # so/dgf.f:624-688 Warm Springs WC/EC equations
             ld = flog(d); l1 = flog(d + 1f0)                     # Fortran order: (coef·BAL)/ALOG(D+1)
             dds = if isp == 1 || isp == 2                         # WP & SP (WC)
@@ -333,6 +364,13 @@ function dgf!(s::StandState, ::SouthCentralOregon)
                     0.003923f0 * bal / l1 - 0.000552f0 * pccf
             else                                                  # 32 OS (WC Alaska yellow cedar)
                 conspp + 0.816880f0 * ld + 2.471226f0 * cr - 0.0002536f0 * d * d - 0.005950f0 * bal / l1 - 0.000147f0 * ba
+            end
+            if D
+                m[:dgf_cr] = cr; m[:dgf_bal] = bal
+                rptl(s, " I,IFOR,ISPC,ICR,PCT,BA= ", i, p.forest_idx, isp, t.crown_pct[i], t.crown_ratio[i], ba)
+                nm = isp <= 2 ? "WP&SP" : isp == 6 ? "IC" : isp == 7 ? "LP" : isp == 18 ? "RC" : "OS"
+                x = isp == 6 || isp == 32
+                rptl(s, " WSPR $nm: I,CONSPP,D,CR,BAL,$(x ? "BA" : "PCCF"),DDS= ", i, conspp, d, cr, bal, x ? ba : pccf, dds)
             end
         else                                                      # GENERAL Wykoff ln(DDS)
             dummy = isp == 14 ? -0.799079f0 : 0f0                 # SF(14) DUMMY from EC
@@ -348,10 +386,26 @@ function dgf!(s::StandState, ::SouthCentralOregon)
                   dgdsq * d * d + SO_DGDBAL[isp] * balx / flog(d + 1f0) +
                   SO_DGPCCF[isp] * pccf + dglccf * alccf + dgpcf2 * (pccf * pccf) +
                   SO_DGHAH[isp] * relht + SO_DGLBA[isp] * flog(ba) + SO_DGBA[isp] * ba + dummy
+            if D
+                m[:dgf_cr] = cr; m[:dgf_bal] = balx
+                rptl(s, " I,IFOR,ISPC,ICR,PCT,BA= ", i, p.forest_idx, isp, t.crown_pct[i], t.crown_ratio[i], ba)
+                rptl(s, " BAL,BA,PCT(I)= ", bal, ba, t.crown_ratio[i])
+                rptl(s, " DGCON,COR,DGCCF,RELDEN,DGMACC,RMAI,CONSPP,DGLDS,ALD,DGBALS,BAL,CR,DGCRS,DGCRS2,DGDSQS,D,DGDBLS,DGPCCF,PCCF,DDS,DGLCCF,ALCCF,DGPCF2")
+                rpt(s, "(' IN DGF AT LINE 622',9F12.5/1X,8F12.5/1X,6F12.5/)", c.dg_const[isp], cor, SO_DGCCFA[isp], relden, SO_DGMACC[isp], rmai, conspp,
+                    SO_DGLD[isp], flog(d), SO_DGBAL[isp], balx, cr, SO_DGCR[isp], SO_DGCRSQ[isp], dgdsq, d, SO_DGDBAL[isp], SO_DGPCCF[isp], pccf,
+                    isp == 8 ? dds + 0.49649f0 * relht : dds, dglccf, alccf, dgpcf2)
+            end
             isp == 8 && (dds += 0.49649f0 * relht)                # ES HOAVH bonus
+        end
+        if nb !== nothing
+            isp == 11 && dds < -9.21f0 && (dds = -9.21f0)
+            dds += nb[i]
         end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        D && rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  BAL=',F7.2,',  CR=',F7.4/'       RELDEN=',F9.3,',  BA=',F9.3,', LN(DDS)=',F7.4)",
+                 i, isp, d, get(m, :dgf_bal, 0f0), get(m, :dgf_cr, 0f0), relden, ba, dds)       # JU and RA show BAL and CR of the tree before, AS BAL
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end

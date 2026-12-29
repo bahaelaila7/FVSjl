@@ -69,3 +69,36 @@ with open(os.path.join(here, 'wdbkwt.csv'), 'w') as f:
     for r in range(tot):
         f.write(','.join(w[12 * r:12 * r + 12]) + '\n')
 print('ok')
+
+def bsearch(codes, x):
+    """nsvb.f:1324-1338 as written."""
+    first, last = 1, len(codes)
+    while True:
+        half = (last - first + 1) // 2 + first
+        if codes[half - 1] == x: return half - 1
+        if first == last: return None
+        if codes[half - 1] < x: first = half
+        else: last = half - 1
+
+
+# dist_ecoprov.inc: NVB_EcoProv's district / forest / region tables (nsvb.f:1304-1376) -> ecoprov.csv, code RRFFDD, RFF or R
+txt = open(os.path.join(NVEL, 'dist_ecoprov.inc')).read()
+with open(os.path.join(here, 'ecoprov.csv'), 'w') as f:
+    f.write('level,code,prov\n')
+    for lev, arr, cnt in (('district', 'DistProv', 505), ('forest', 'ForstProv', 108), ('region', 'RegnProv', 9)):
+        v = data_blocks(txt, arr)
+        assert len(v) == 2 * cnt, (arr, len(v))
+        codes = [int(x) for x in v[0::2]]
+        for c in dict.fromkeys(codes):                     # the rows are not all in order: keep what the search finds
+            k = codes.index(c) if lev == 'region' else bsearch(codes, c)
+            if k is None: print('ecoprov:', arr, c, 'is in the table but not found by NVB_EcoProv')
+            else: f.write(f'{lev},{c},{int(v[2 * k + 1])}\n')
+
+# tables11.inc: the average crown ratio (%) by division, hardwood and softwood (NVB_AvgCR, nsvb.f:1252-1277) -> avgcr.csv
+txt = open(os.path.join(NVEL, 'tables11.inc')).read()
+h, sw = data_blocks(txt, 'DIVCRh'), data_blocks(txt, 'DIVCRs')
+assert len(h) == len(sw) == 86 and [int(x) for x in h[0::2]] == [int(x) for x in sw[0::2]]
+with open(os.path.join(here, 'avgcr.csv'), 'w') as f:
+    f.write('division,hardwood,softwood\n')
+    for d, a, b in zip(h[0::2], h[1::2], sw[1::2]):
+        f.write(f'{int(d)},{a},{b}\n')

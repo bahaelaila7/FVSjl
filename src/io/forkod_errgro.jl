@@ -90,6 +90,7 @@ ERRGRO(3) branch. (The variant's IFOR/IGL decode itself stays in its `xx_forkod!
 """
 function forkod_errgro!(s::StandState, kodfor::Integer)
     s.control.forkod_ran = true
-    _forkod_known(s, s.variant, Int(kodfor)) || errgro!(s, 3)
+    known = _forkod_known(s, s.variant, Int(kodfor))
+    rpt_on(s) ? rpt_forkod!(s, Int(kodfor), known) : known || errgro!(s, 3)
     return s
 end

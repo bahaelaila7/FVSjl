@@ -52,10 +52,16 @@ function dgf!(s::StandState, ::Kootenai)
     ba = p.basal_area
     lnba = ba > 0f0 ? flog(ba) : 0f0
     managed = p.managed == Int32(1)
-    @inbounds for i in 1:t.n
+    nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && rpt(s, "(/11(1X,F10.5))", view(c.dg_const, 1:11)..., KT_DGLD..., KT_DGCR..., KT_DGCRSQ..., KT_DGCCFA...)      # kt/dgf.f:282
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]
-        d <= 0f0 && continue
         sp = Int(t.species[i])
+        D && dbg_newsp(t, ord, k) &&
+            rptl(s, " DGCON=", c.dg_const[sp], " COR=", c.dg_cor[sp], "DGCCF=", KT_DGCCFA[sp], " RELDEN=", relden)
+        d <= 0f0 && continue
         rd = sp == 11 ? 0.01f0 * KT_DGCCFA[sp] * relden : KT_DGCCFA[sp] * relden
         conspp = c.dg_const[sp] + c.dg_cor[sp] + rd
         ald = flog(d)
@@ -73,8 +79,22 @@ function dgf!(s::StandState, ::Kootenai)
               KT_DGDS[sp]   * d * d +
               KT_DGLBA[sp]  * lnba +
               dgpc * pccf1
+        if nb !== nothing
+            dds += nb[i]
+        end
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        if D                                                   # kt/dgf.f:349-366
+            pc1 = KT_DGPCC1[sp] * (managed ? 1f0 : 0f0); pc2 = KT_DGPCC2[sp] * (managed ? 0f0 : 1f0)   # products: a zero keeps the sign it has in the DEBUG trace
+            rptl(s, " I=", i)
+            rptl(s, " CONSPP=", conspp, " DGLDS=", KT_DGLD[sp], " ALD=", ald, " D=", d, " CR=", cr, " DGCRS=", KT_DGCR[sp], " DGCRS2=", KT_DGCRSQ[sp],
+                 " DGDBLS=", KT_DGDBAL[sp], " BAL=", bal, " DGCCF2=", KT_CCFSQ[sp], " CCF2=", relden * relden, " DGD2=", KT_DGDS[sp],
+                 " DGLBAS=", KT_DGLBA[sp], " BA=", ba, " DGPC1=", pc1, " PCCF1=", pccf1, " DGPC2=", pc2, " DDS=", dds)
+            rpt(s, _F_DGF_CCF, i, sp, d, bal, cr, relden, ba, dds)
+            rptl(s, " CONSPP=", conspp, " PCT=", t.crown_ratio[i], " DGDBLS=", KT_DGDBAL[sp], " DGCCF2=", KT_CCFSQ[sp], " DGPC1=", pc1, " DGPC2=", pc2,
+                 "CRMAX=", ((7f0, 6f0, 8f0, 8f0, 8f0, 8f0, 7f0, 9f0, 9f0, 7f0, 9f0)[sp] * 10f0 - 5f0) / 100f0,             # ICRLIM
+                 " DBHCH=", sp == 7 ? 20f0 : sp == 11 ? 99f0 : 25f0)
+        end
     end
     return s
 end

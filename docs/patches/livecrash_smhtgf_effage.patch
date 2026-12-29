@@ -1,0 +1,68 @@
+diff --git a/bm/smhtgf.f b/bm/smhtgf.f
+index 6458c05..fa972f4 100644
+--- a/bm/smhtgf.f
++++ b/bm/smhtgf.f
+@@ -94,7 +94,12 @@ C
+           EFFAGE= 0.
+           AGEPDT= EFFAGE + DTIME
+         ELSEIF(MODE .EQ. 1) THEN
+-          EFFAGE= ALOG( (1.0 - (C1/SI * H)**(1/C4))/C2 ) / C3
++          EFFAGE= (1.0 - (C1/SI * H)**(1/C4))/C2
++          IF (EFFAGE.GT.0) THEN
++            EFFAGE= ALOG( EFFAGE ) / C3
++          ELSE
++            EFFAGE= 100.
++          ENDIF
+           AGEPDT= EFFAGE + DTIME
+         ENDIF
+ C
+diff --git a/ec/smhtgf.f b/ec/smhtgf.f
+index e5d86ba..72af511 100644
+--- a/ec/smhtgf.f
++++ b/ec/smhtgf.f
+@@ -122,7 +122,12 @@ C
+           EFFAGE= 0.
+           AGEPDT= EFFAGE + DTIME
+         ELSEIF(MODE .EQ. 1) THEN
+-          EFFAGE= ALOG( (1.0 - (C1/SI * H)**(1/C4))/C2 ) / C3
++          EFFAGE= (1.0 - (C1/SI * H)**(1/C4))/C2
++          IF (EFFAGE.GT.0) THEN
++            EFFAGE= ALOG( EFFAGE ) / C3
++          ELSE
++            EFFAGE= 100.
++          ENDIF
+           AGEPDT= EFFAGE + DTIME
+         ENDIF
+ C
+diff --git a/so/smhtgf.f b/so/smhtgf.f
+index c77ef23..553f558 100644
+--- a/so/smhtgf.f
++++ b/so/smhtgf.f
+@@ -69,7 +69,12 @@ C
+         EFFAGE= 0.
+         AGEPDT= EFFAGE + DTIME
+       ELSEIF(MODE .EQ. 1) THEN
+-        EFFAGE= ALOG( (1.0 - (C1/SI * H)**(1/C4))/C2 ) / C3
++        EFFAGE= (1.0 - (C1/SI * H)**(1/C4))/C2
++        IF (EFFAGE.GT.0) THEN
++          EFFAGE= ALOG( EFFAGE ) / C3
++        ELSE
++          EFFAGE= 100.
++        ENDIF
+         AGEPDT= EFFAGE + DTIME
+       ENDIF
+ C
+@@ -203,7 +208,12 @@ C----------
+         EFFAGE= 0.
+         AGEPDT= EFFAGE + DTIME
+       ELSEIF(MODE .EQ. 1) THEN
+-        EFFAGE= ALOG( (1.0 - (C1/SI * H)**(1/C4))/C2 ) / C3
++        EFFAGE= (1.0 - (C1/SI * H)**(1/C4))/C2
++        IF (EFFAGE.GT.0) THEN
++          EFFAGE= ALOG( EFFAGE ) / C3
++        ELSE
++          EFFAGE= 100.
++        ENDIF
+         AGEPDT= EFFAGE + DTIME
+       ENDIF
+ C

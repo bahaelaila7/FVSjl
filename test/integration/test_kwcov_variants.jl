@@ -24,7 +24,7 @@ const _KCV_VARIANT = Dict("ne" => FVSjl.Northeast(), "cs" => FVSjl.CentralStates
 # matches live exactly for the sampled trees. The residual ~1% on Saw-CuFt/BdFt is a SMALL boundary/ULP-class
 # effect on a few trees (grown DBH on a merch boundary under the override), NOT a systematic bug — the goal
 # permits ULP-class. Base stand + SN(R8) bit-exact. Not closed to bit-exact; tracked. See
-# docs/MODERNIZATION_R9_VOLUME_OVERRIDE_GAP.md (live-stamp findings).
+# docs/archive/audit/MODERNIZATION_R9_VOLUME_OVERRIDE_GAP.md (live-stamp findings).
 # 2026-10-06: cs_simfire / ls_simfire / cs_fixhtg / ls_estab (formerly ULP-class @test_broken) are bit-exact vs the live oracle (Unexpected Pass at
 #   1bd62684 and now: julia -e 'using Test,FVSjl; include("test/integration/test_kwcov_variants.jl")') — their entries are removed.
 const _KCV_BROKEN = Dict{String,String}(

@@ -1,0 +1,8 @@
+STRCLASS           1
+COMPUTE            0
+XA = SPMCDBH(1,0,0)
+XB = BBA + BSTRDBH
+XC = ACCFSP(1) + DBHDIST(1,2)
+XD = BSCLASS
+XE = AGE + SITE
+END

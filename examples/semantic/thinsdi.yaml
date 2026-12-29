@@ -1,9 +1,9 @@
 # Semantic stand format (format: fvs-stand/v1) — a stand described by INTENT, not by
 # mirroring the .key keyword stream. The converter unravels this into keyword records
-# in the canonical FVS order. Full field→keyword reference: docs/FORMATS.md.
+# in the canonical FVS order. Full field→keyword reference: docs/guide/FORMATS.md.
 #
 # Run it directly (the engine reads YAML), or unravel to .key for stock FVS:
-#   julia --project bin/fvsjl-translate.jl examples/semantic/thinsdi.yaml out.key
+#   fvsjl convert examples/semantic/thinsdi.yaml out.key
 #
 # The inventory is loaded from the companion `thinsdi.tre` (same base name); a
 # `thinsdi.csv` beside it would be used instead, with no TREEFMT needed.

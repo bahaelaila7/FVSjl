@@ -6,10 +6,10 @@
 # (SMHTGF) — modified by a crown/relative-height vigor term that the large-tree HTGF drops when
 # PCCF<100 — and then DERIVES the DBH from the resulting height (H-D function). The IORG=0 seedlings
 # were previously routed to the large-tree oc_htgf_native (organon_hook.jl), which over-grew their
-# height ~7ft/cycle (the RELHT suppression is removed there when PCCF<100) — see docs/OC_VARIANT_PORT_AUDIT.md.
+# height ~7ft/cycle (the RELHT suppression is removed there when PCCF<100) — see docs/archive/ports/OC.md.
 #
 # OC/OP are DGSD=0 ⇒ regent.f:234 ZZRAN=0 ⇒ the inventory small-tree path is fully DETERMINISTIC.
-# Validated vs the live FVSoc_clean scoped-DEBUG REGENT dump (oct01 stand-1, scratchpad/oc/): DF small
+# Validated vs the live FVSoc_clean scoped-DEBUG REGENT dump (oct01 stand-1, oc/ (work file, not kept)): DF small
 # trees CON=1.0 ⇒ HTGRR=HTGR=1.8110 (D=0.1,H=2.0); the large-tree htgf estimate for those trees = 9.05.
 # =============================================================================
 
@@ -108,7 +108,7 @@ const OC_HD_SPLINE = Float32[
 @inline function oc_hd_diam(sp::Int, h::Float32)::Float32
     p2 = OC_CURARN1[sp]; p3 = OC_CURARN2[sp]; p4 = OC_CURARN3[sp]; z = OC_HD_SPLINE[sp]
     hatz = 4.5f0 + p2*fexp(-p3*fpow(z, p4))
-    return h >= hatz ? fexp(flog((flog(h - 4.5f0) - flog(p2))/(-p3)) / p4) :
+    return h >= hatz ? curtis_arney_dbh(h - 4.5f0, p2, p3, p4) :
                        ((h - 4.51f0)*(z - 0.3f0))/(hatz - 4.51f0) + 0.3f0
 end
 # (oc_htdbh_height MODE=0 — height from DBH — is defined in organon_cratet.jl and reused by the FFE
@@ -161,14 +161,14 @@ estimate, blended in for 2 < D < XMAX via XWT. Returns the final HTG.
 """
 @inline function oc_regent_htg(sp::Int, d::Float32, h::Float32, crown_pct::Integer, pct::Float32,
                                ba::Float32, avh::Float32, si::Float32, hcor::Float32,
-                               htg_large::Float32, scale::Float32 = 1f0, xrhgro::Float32 = 1f0)::Float32
+                               htg_large::Float32, scale::Float32 = 1f0, xrhgro::Float32 = 1f0, zz::Float32 = 0f0)::Float32
     cr_regent = Float32(crown_pct)/10f0                 # regent CR = ICR/10
     bal = ((100f0 - pct)/100f0)*ba                      # oc/regent.f BAL=((100.0-PCT(I))/100.0)*BA (jl pct = t.crown_ratio)
     relht = avh > 0f0 ? h/avh : 1f0
     relht > 1.05f0 && (relht = 1.05f0)
     htgrr = oc_smhtgf(sp, d, h, cr_regent, ba, bal, si, relht)
     con = fexp(hcor)                                    # RHCON=1 (no small-tree-DG calib) · exp(HCOR)
-    htgr = ((htgrr*con)*xrhgro)*scale                   # (HTGR+ZZRAN*0.1)*XRHGRO*SCALE (regent.f:238), SCALE=FNT/REGYR; ZZRAN=0 for DGSD=0
+    htgr = ((htgrr*con + zz*0.1f0)*xrhgro)*scale                   # (HTGR+ZZRAN*0.1)*XRHGRO*SCALE (regent.f:238), SCALE=FNT/REGYR; ZZRAN `zz` = 0 for DGSD=0
     xmn = OC_REG_XMIN[sp]; xmx = OC_REG_XMAX[sp]
     xwt = d <= xmn ? 0f0 : (d - xmn)/(xmx - xmn)
     htg = if sp == 23 || sp == 50
@@ -191,11 +191,12 @@ calibration: per species with ≥ NCALHT(5) records of DBH<5 (current DBH), star
 EDH = SMHTGF(D,H,CR=ICR/10,BA,BAL=(100−PCT)/100·BA,SI,RELHT=HT/AVH — the CURRENT height, taken before the IHTG
 back-dating and not capped)·RHCON(1); HCOR = ALOG(CORNEW), trapped to 0 outside [0.0821, 12.1825]. BA/PCT are the
 cratet LBKDEN DENSE's (the crown-init snapshot), AVH the AVHT40 top height. Stored RAW in htg_cor_init; the shared
-ORGANON dgdriv attenuation (_organon_cor_attenuate!) turns it into the per-cycle HCOR.
+ORGANON dgdriv attenuation (dgdriv_attenuate_cor!) turns it into the per-cycle HCOR.
 """
 function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s                     # regent.f:414 IF(IFINTH.EQ.0) GOTO 95
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 5f0
@@ -203,7 +204,7 @@ function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     ba = c.cratet_ba
     pctv = length(c.cratet_pct) >= t.n ? c.cratet_pct : t.crown_ratio
     @inbounds for sp in 1:min(50, size(isct, 1))
-        i1 = isct[sp, 1]; i1 == 0 && continue
+        i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
         si = p.sp_site_index[sp]
         n = 0; snp = 0f0; snx = 0f0; sny = 0f0
@@ -215,12 +216,16 @@ function oc_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             relht = h / avh
             s.control.growth_ihtg < 2 && (h = h - t.ht_growth[i])
             (d >= 5f0 || h < 0.01f0) && continue
-            edh = oc_smhtgf(sp, d, h, cr, ba, bal, si, relht)    # ·RHCON(1)
+            edh = oc_smhtgf(sp, d, h, cr, ba, bal, si, relht)
+            tr && (ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, edh, true); rpt(s, _EDHRH, i, sp, edh * _rhcon(s, sp), _rhcon(s, sp)))
+            edh *= _rhcon(s, sp)
             t.ht_growth[i] < 0.001f0 && continue
             pr = t.tpa[i]
             term = t.ht_growth[i] * scale3
+            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, term; dbh = saved_dbh[i])
             snp += pr; snx += edh * pr; sny += term * pr; n += 1
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, n) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx

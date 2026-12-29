@@ -8,7 +8,7 @@
 # COUPLED: litter (size 10) decays at 0.65/yr (≈ gone in one 5-yr cycle), so the forest-floor pool only
 # holds up because annual litterfall replenishes it. So this routine is faithful on its own but the
 # grown-cycle Stand Carbon Report (DDW/Floor) only validates once FMCADD lands too — see
-# docs/FFE_FUEL_DYNAMICS_chunk_plan.md.
+# docs/archive/plans/FFE_FUEL_DYNAMICS_chunk_plan.md.
 
 # DKR — annual decay rate by [size class 1:11, decay class 1:4] (sn/fmvinit.f:70-104). Woody classes
 # 1-9 use 0.11 (decay class 1) or 0.11/0.11/0.09/0.07… (classes 2-4, which copy class 2); litter
@@ -259,7 +259,8 @@ const _FM_CAWMD = Int8[2,3,3,2,2,3,3,3,2,2, 2,2,2,3,2,3,3,2,3,1, 1,2,2,1,2,2,2,2
                        1,2,2,2,2,2,3,3,3,3, 1,1,2,2,2,2,2,2,2,1, 2,2,2,1,2,2,3,2,2,2, 2,2,2,2,3,3,1,2,2,2,
                        2,2,2,2,3,2,2,2,3,2]
 _fm_dkr_default(::CentralCalifornia) = _FM_DKR_NC
-function ca_adjusted_dkr(kodfor::Int, itype::Int, sitear::AbstractVector{Float32}, isisp::Int)::Matrix{Float32}
+function ca_adjusted_dkr(kodfor::Int, itype::Int, sitear::AbstractVector{Float32}, isisp::Int;
+                         user = nothing, sd = nothing)::Matrix{Float32}
     if 500 <= kodfor < 600
         dkr = copy(_FM_DKR_NC)
     else
@@ -267,12 +268,20 @@ function ca_adjusted_dkr(kodfor::Int, itype::Int, sitear::AbstractVector{Float32
         dkr = r6_adjusted_dkr(_FM_DKR_EC, Int(_FM_CAHMC[it]), Int(_FM_CAWMD[it]))
         dkr[10, :] .= 0.5f0; dkr[11, :] .= 0.002f0
     end
+    user === nothing || (dkr = _dkr_working(user, dkr))
     if kodfor < 600
         si = (1 <= isisp <= length(sitear)) ? sitear[isisp] : 0f0
-        dkr .*= nc_dcymlt(si)
+        d = nc_dcymlt(si); usersd = sd !== nothing && size(sd, 1) == 11
+        for i in eachindex(dkr); (usersd && sd[i] >= 0f0) || (dkr[i] *= d); end       # SETDECAY(I,J) .LT. 0
     end
     return dkr
 end
+
+# SO, CA and OC (fmvinit.f) start DKR and PRDUFF at -1: the rates are not known until FMCBA, so FUELMULT leaves -1 times its multiplier
+# and FUELDCAY / DUFFPROD the elements they set. FMCBA (so:856-877, ca/oc:703-722) then fills the working arrays from its own rates DKRT.
+_dkr_unset(v::AbstractVariant) = v isa SouthCentralOregon || v isa CentralCalifornia || v isa OregonCoast
+_dkr_working(user::Matrix{Float32}, dkrt::Matrix{Float32})::Matrix{Float32} =
+    map((d, t) -> d < 0f0 ? (-1.01f0 < d < -0.99f0 ? t : -1f0 * d * t) : d, user, dkrt)
 
 # BM has its OWN base decay table (bm/fmvinit.f:68-113) — NOT the CR table. Faster litter (0.65 vs CR 0.5)
 # and different woody rates; used as the base the habitat DKRADJ then scales (see bm_adjusted_dkr).
@@ -558,11 +567,12 @@ function apply_fuelmove!(s::StandState)::Bool
         act_due(s, a.year) || continue          # OPFIND: the activities of the CURRENT cycle (ffe_acts.jl)
         ifrm = Int(round(a.params[1])); ito = Int(round(a.params[2]))
         x = a.params[3]; y = a.params[4]; z = a.params[5]; q = a.params[6]
-        (0 <= ifrm <= 11 && 0 <= ito <= 11 && ifrm != ito && x >= 0f0 && 0f0 <= y <= 1f0 && z >= 0f0) || continue
+        (0 <= ifrm <= 11 && 0 <= ito <= 11 && ifrm != ito && x >= 0f0 && 0f0 <= y <= 1f0 && z >= 0f0) || (op_act!(s, 2530, a.params, -1); continue)
         fi = ifrm + 1; ti = ito + 1
-        xget = 0f0
+        xget = 0f0; f0 = 0f0
         if ifrm > 0
-            fsrc[fi] <= 0f0 && continue
+            fsrc[fi] <= 0f0 && (op_act!(s, 2530, a.params, -1); continue)
+            f0 = fsrc[fi]
             xget = q >= 0f0 ? max(x, y * fsrc[fi], fsrc[fi] - z, q - fsrc[ti]) : max(x, y * fsrc[fi], fsrc[fi] - z)
             xget > fsrc[fi] && (xget = fsrc[fi])
             fsrc[fi] -= xget
@@ -571,8 +581,11 @@ function apply_fuelmove!(s::StandState)::Bool
             xget = q >= 0f0 ? max(x, q - fsrc[ti]) : x
             fs.tonrmc = fs.tonrmc - xget                   # fmtret.f:320 imported
         end
+        chpr = ifrm > 0 ? (a.params[1], a.params[2], xget, xget / f0, f0 - xget, fsrc[ti] + xget) :      # fmtret.f:301-318
+                          (a.params[1], a.params[2], xget, 0f0, 0f0, ftrg[ti] + xget)
         ftrg[ti] += xget
         xget > 0f0 && (altered = true)
+        xget > 0f0 ? op_act!(s, 2530, a.params, yr; chpr = chpr) : op_act!(s, 2530, a.params, -1)
     end
     altered || return false
     @inbounds for j in 1:11
@@ -627,7 +640,8 @@ function fmcwd!(s::StandState, nyrs::Integer)
                 # fmcwd.f:117 TOSOFT = NYRS*(LOG(1-DKR(J,L)))/(LOG(0.64)) — REAL LOG = glibc logf (flog); Julia's own
                 # Float32 log differs by an ULP on some DKR (MEASURED FVSbm_g16 22960873010497 salvage 2007: CWD(1,4,1,2)
                 # 2.55130029 live vs 2.5513005 jl after the first FMCWD).
-                tosoft = clamp(n * flog(1f0 - dk) / flog(0.64f0), 0f0, 1f0) * cwd[J, 2, L]
+                # A rate of 1 or more (FUELMULT in SO/CA/OC, whose working rates have no cap) stops live here: LOG of 0 or less. All of it is soft then.
+                tosoft = (dk < 1f0 ? clamp(n * flog(1f0 - dk) / flog(0.64f0), 0f0, 1f0) : 1f0) * cwd[J, 2, L]
                 cwd[J, 1, L] += tosoft; cwd[J, 2, L] -= tosoft
                 cwd[J, 1, L] < 1f-9 && (cwd[J, 1, L] = 0f0)
                 cwd[J, 2, L] < 1f-9 && (cwd[J, 2, L] = 0f0)

@@ -15,6 +15,10 @@ ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles/FVSbc_
 PATCHED = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/tmp/bc_calib/FVSbc_calib'
 PATCHED_STANDS = {'sbpsmk', 'sbsdw1', 'sbscal', 'sbscal10', 'sbscal5', 'sbsepoh'}
 PATCHED_MULTI = {'carry_ich_epoh', 'carry_v2_epoh'}
+# carry_ich_sbs has fir records of 170 to 260 m, more than 50 logs: stock reads past its log arrays. Golden from the build with
+# docs/patches/divergence_bc_log_over50.patch (as test/fixtures/fm140).
+LOG50 = '/workspace/.fvsup/tmp/rep1228/bc/FVSbc_log50'
+LOG50_MULTI = {'carry_ich_sbs'}
 # stand -> tree set (FVS_TREEINIT_COND Stand_CN): V2blank 1540 small FD; V2big 300 trees of FD/LW/PL/SE/BL at
 # 20-100 cm (spans every MORTMOD SEIMORT ramp); V2py = V2blank with every 7th tree PY (pysi: PY site index 20 m).
 # The V3 stands (2026-12-24): sbsmm KAM-SBSmm/03 and sbsdk KAM-SBSdk/01 (SBS zone: logistic small-tree HTG over the SBSCC
@@ -127,7 +131,7 @@ with tempfile.TemporaryDirectory() as td:
             lines.append(f'{s} {y} {h}')
     for case, stands in MULTI.items():                 # one keyfile: the stand blocks in order, one STOP
         key = ''.join(stand_key(s, trees, f'{case}.out.db').replace('STOP\n', '') for s, trees in stands) + 'STOP\n'
-        run(case, key, PATCHED if case in PATCHED_MULTI else ORACLE)
+        run(case, key, PATCHED if case in PATCHED_MULTI else LOG50 if case in LOG50_MULTI else ORACLE)
         for s, _ in stands:
             for y, h in year_hashes(os.path.join(td, f'{case}.out.db'), s).items():
                 lines.append(f'{case}:{s} {y} {h}')

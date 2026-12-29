@@ -7,9 +7,8 @@
 # SICHG (per-species reference age SIAGE) + so_htcalc (the site-species height curve inverted to SIAGE).
 # so_htcalc is a per-species SELECT CASE of published site curves (Brickell WP / Cochran DF-WF-WL /
 # Dolph-red-fir + Dunning-Levitan SH-WO / Dahms LP / Alexander ES / Herman NF / Wiley WH / Curtis misc /
-# Harrington RA / Barrett SP-PP). sot01 gives SI=60 via STDINFO (NSISET>0) so the ECOCLS default path is
-# inert; the ECOCLS/SDIDEF default-lookup (for no-SI stands) is deferred (sot01 SDImax rides the species
-# sdimax column via stand_sdimax, Reineke).
+# Harrington RA / Barrett SP-PP). sot01 gives SI=60 via STDINFO (NSISET>0) so the ECOCLS defaults
+# (below, for stands without a site index) are not used there.
 # =============================================================================
 
 # so/forkod.f — location code → IFOR via the JFOR table (11 R6-Oregon/NE-Cal forests).
@@ -230,6 +229,7 @@ end
 # and seeded a 285 SDIDEF on R5 site species where FVS takes C5. Measured vs FVSso_g16 (STDINFO 601/60 CPS311:
 # live PP SI 85, jl 70).
 function so_sitset!(s::StandState)
+    dbg_sitset_in!(s)
     p = s.plot; maxsp = nspecies(s.variant)
     ifor = Int(p.forest_idx)
     r6 = ifor <= 3 || ifor == 10
@@ -240,14 +240,15 @@ function so_sitset!(s::StandState)
         all(isspace, s.control.sdi_method) && (s.control.zeide_sdi = false)   # IF(CALCSDI.EQ.' ')LZEIDE=.FALSE.
         rows = so_ecocls(so_habtyp(Int(p.habitat_code)))
         isempty(rows) && (rows = so_ecocls(SO_HAB_DEFAULT_PA))
+        dbg_ecocls!(s, "", rows, SO_ECOCLS)
         @inbounds for r in rows
             iseq = r.fvsseq; (iseq < 1 || iseq > maxsp) && continue
-            rsdi = min(r.sdimx, SO_FORMAX)
+            rsdi = min(r.sdimx, SO_FORMAX); hi = r.sdimx > SO_FORMAX
             (jsisp == 0 && r.iflag == 1) && (jsisp = iseq)
             (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
             (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
-            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
-            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi)
+            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, SO_FORMAX))
+            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi; hi && rpt_ntohi!(s, SO_FORMAX))
         end
         isisp <= 0 && (isisp = 10)                                    # R6 global default site species PP
         p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 70f0)
@@ -279,6 +280,7 @@ function so_sitset!(s::StandState)
             end
             si[ispc] = v
         end
+        dbg_sitset_ref!(s, isisp, sindx, siage, si)
     end
     @inbounds for i in 1:maxsp                                        # DO 35
         p.sp_site_index[i] == 0f0 && (p.sp_site_index[i] = si[i])
@@ -294,7 +296,7 @@ function so_sitset!(s::StandState)
             p.sp_sdi_def[i] = bamax / (0.5454154f0 * pmsdiu)
         elseif r6
             v = p.sp_sdi_def[k] * (SO_SDIDEF_C6[i] / SO_SDIDEF_C6[k])
-            v > SO_FORMAX && (v = SO_FORMAX)
+            v > SO_FORMAX && (v = SO_FORMAX; rpt_ntohi!(s, SO_FORMAX))
             p.sp_sdi_def[i] = v
         else
             p.sp_sdi_def[i] = SO_SDIDEF_C5[i]

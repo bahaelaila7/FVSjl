@@ -1,0 +1,2 @@
+STRCLASS           1
+COMPRESS           1       50.       50.

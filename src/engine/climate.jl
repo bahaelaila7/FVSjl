@@ -68,6 +68,7 @@ mutable struct ClimateState <: AbstractClimateState
     # The FVS_Climate rows for the current cycle, snapshotted where FVS writes them: CLAUESTB (gradd.f:223) — after
     # growth, mortality and the ABIRTH aging, BEFORE this cycle's ESNUTR/ESTAB. `nothing` until taken.
     pending_report::Union{Nothing,Vector{NamedTuple}}
+    dbs_stop::Bool            # ICLIM = 0 after a "--" row (_clim_db_rows!)
 end
 
 """
@@ -77,15 +78,13 @@ Port of the CLIMDATA inline read (clin.f:108-239). `lines` are the records after
 `ClimData`/scenario/`*` header (i.e. starting at the column-label line). Line 1 = header
 `Stand_ID,Scenario,Year,<labels…>` (first 3 dropped, trailing blanks trimmed → NATTRS).
 Subsequent rows `Stand_ID,Scenario,Year,<vals…>` are kept only when `Stand_ID==nplt` AND
-`Scenario==climname` (clin.f:142-143 skip otherwise — e.g. JUNK/other-stand rows). A new year
-beyond `MXCLYEARS` raises the "TOO MANY YEARS" error (clin.f:157). `-999` terminates.
+`Scenario==climname` (clin.f:142-143 skip otherwise — e.g. JUNK/other-stand rows). `-999` terminates. A new year beyond
+`MXCLYEARS` ends the read (clin.f:157): the record's number is returned instead.
 """
-function parse_climdata(lines::AbstractVector{<:AbstractString}, nplt::AbstractString, climname::AbstractString)::ClimateData
-    isempty(lines) && error("CLIMDATA: empty block")
+function parse_climdata(lines::AbstractVector{<:AbstractString}, nplt::AbstractString, climname::AbstractString)::Union{ClimateData,Int}
     _unq(x) = strip(x, ['"', ' '])          # strip surrounding whitespace AND quotes (file-based CSV is quoted)
     hdr = split(strip(lines[1]), ',')
-    length(hdr) < 4 && error("CLIMDATA: header has no attribute labels")
-    labels = String[_unq(x) for x in hdr[4:end]]
+    labels = String[first(_unq(x), 8) for x in hdr[4:end]]                # CHARACTER*8 ATTR_LABELS
     while !isempty(labels) && isempty(last(labels)); pop!(labels); end   # clin.f:132-136
     nattrs = length(labels)
     years = Int[]; rows = Vector{Float32}[]
@@ -100,7 +99,7 @@ function parse_climdata(lines::AbstractVector{<:AbstractString}, nplt::AbstractS
         row = Float32[parse(Float32, _unq(f[3 + k])) for k in 1:nattrs]
         iy = findfirst(==(yr), years)
         iy === nothing || (rows[iy] = row; continue)                      # clin.f:148-153, 182: the later row of a year stands
-        length(years) >= MXCLYEARS && error("TOO MANY YEARS IN CLIMATE DATA (>$MXCLYEARS)")  # clin.f:157
+        length(years) >= MXCLYEARS && return i                            # clin.f:157
         push!(years, yr)
         push!(rows, row)
     end
@@ -254,6 +253,7 @@ function climate_growth_wk4!(s::StandState, thisyr::Real)
     @inbounds for sp in 1:ns                                      # clgmult.f:203-209
         c.spgmult[sp] = spw[sp] > 0f0 ? c.spgmult[sp] / spw[sp] : 1f0
     end
+    dbg_wk4!(s, i -> wk4[i], Int(t.n))
     return wk4
 end
 
@@ -390,8 +390,10 @@ DE* attributes + LDMORT gate — chunk-M2; the viability path drives the warming
 # terms are set on a bare stand too (live FVS_Climate: PP ViabMort 0.245 on a bare 1994 stand). The zero-tree return
 # of each mortality! routes through here.
 function _clim_mort_empty!(s::StandState, fint::Real)
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, Float32[], Float32(current_cycle_year(s)) + Float32(fint) / 2f0, fint)
+    apply_fixmort!(s, Float32[], 0, Float32(fint))            # nothing to kill, but a FIXMORT due in this cycle is done
     return s
 end
 
@@ -406,6 +408,7 @@ function apply_climate_mort!(s::StandState, killed::AbstractVector{Float32}, thi
     # at cycle 1 and only establishes trees later). Defensive fallback if it was somehow not set yet.
     isempty(c.spcalib) && init_climate_spcalib!(s)
     # (1) Per-species viability FYRMORT (clmorts.f:79-126) — the SPMORT1/FYRMORT loop, presence-calibrated.
+    dbg_any(s) && _tr_clmorts(s, killed, ty, fi)
     fy = zeros(Float32, ns)
     fill!(c.spmort1, 0f0); fill!(c.spmort2, 0f0)               # reset the report accumulators this cycle
     @inbounds for sp in 1:ns
@@ -469,7 +472,7 @@ function ClimateState(v::AbstractVariant, invyr::Integer)
     return ClimateState(false, ClimateData(String[], Int[], zeros(Float32, 0, 0)), resolve_climate_indices(String[]),
                         climate_plant_symbols(v), ones(Float32, ns), ones(Float32, ns), ones(Float32, ns), Int(invyr),
                         FFEAct[], 1f0, 40f0, 500f0, Int32(4), false,
-                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing)
+                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing, false)
 end
 
 """
@@ -482,6 +485,7 @@ order OPFIND gives them: 2801 MORTMULT (clmorts.f:36-51), 2802 AUTOESTB (clauest
 function clim_acts!(s::StandState, code::Integer)
     c = s.climate::ClimateState
     isempty(c.acts) && return
+    code == 2804 && mr_op_cycle!(s)                                   # the cycle's first SDICAL may run before its first keyword
     for a in acts_find(s, c.acts, code)
         p = a.params
         length(p) == (code == 2803 ? 2 : code == 2804 ? 1 : 3) || continue
@@ -534,6 +538,7 @@ function clim_maxden_mult(s::StandState, thisyr::Real, clmxdenmult::Real)::Float
         sumwc += vc; weisumc += vc * sdidef
     end
     anycol || return 1f0
+    dbg_any(s) && (_mrep(s).e[:tr_cmd] = (maxf, maxc))
     sumwf += (1f0 - maxf); sumwc += (1f0 - maxc)
     fscore = sumwf > 0f0 ? weisumf / sumwf : 0f0
     cscore = sumwc > 0f0 ? weisumc / sumwc : 0f0
@@ -545,6 +550,7 @@ function clim_maxden_mult(s::StandState, thisyr::Real, clmxdenmult::Real)::Float
         v = 1.5819767f0 * (1f0 - fexp(-(cscore / fscore)))     # clmaxden.f:119 (REAL*4 EXP ⇒ expf)
         v < 0.15f0 ? 0.15f0 : v
     end
+    dbg_any(s) && (_mrep(s).e[:tr_cmd] = (_mrep(s).e[:tr_cmd]..., fscore, cscore, xx))
     m = 1f0 + (xx - 1f0) * Float32(clmxdenmult)
     return m < 0f0 ? 0f0 : m
 end
@@ -561,10 +567,13 @@ function clim_sdical_xmax(s::StandState, xmax::Real, fint::Real; icyc::Integer =
                           cyear::Real = current_cycle_year(s))::Float32
     c = s.climate
     (c === nothing || !c.active) && return Float32(xmax)
+    dbg_any(s) && _tr_clmaxden_head(s, Int(icyc), Float32(xmax))
+    clim_acts!(s, 2804)                                               # before the ICYC test (clmaxden.f:36-49)
     icyc <= 1 && return Float32(xmax)
-    clim_acts!(s, 2804)
     cy = Float32(round(Int, cyear) + div(round(Int, fint), 2))
-    return Float32(xmax) * clim_maxden_mult(s, cy, c.mxdenmult)
+    x = Float32(xmax) * clim_maxden_mult(s, cy, c.mxdenmult)
+    dbg_any(s) && haskey(_mrep(s).e, :tr_cmd) && _tr_clmaxden_end(s, pop!(_mrep(s).e, :tr_cmd), x)
+    return x
 end
 
 """
@@ -587,7 +596,7 @@ function clim_autoestb!(s::StandState, icyc::Integer, fint::Real)
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc)     # SDICAL XMAX (+CLMAXDEN from ICYC 2)
     rmsqd = max(5f0, stand_qmd(s))
     tmaxtrs = (xmax / 0.02483133f0) * fpow(rmsqd, -1.605f0)            # clauestb.f:55 XX**(-1.605) (powf)
-    tprob = 0f0; @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end   # TPROB = dense.f:182's IND1-order sum
+    tprob = stand_tprob(s)
     ptrees = tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
     (ptrees * aesntrees > 0f0) || return s
     ty = Float32(current_cycle_year(s)) + Float32(fint) / 2f0
@@ -613,10 +622,12 @@ function clim_autoestb!(s::StandState, icyc::Integer, fint::Real)
     @inbounds for sp in top
         trees = ptrees * ttoadd * (pot[sp] / ssum)
         trees <= 1f0 && continue
-        push!(s.control.schedule, ScheduledActivity(nextyr, Int32(431),
+        push!(s.control.schedule, ScheduledActivity(run_dated(nextyr), Int32(431),
                                                     (Float32(sp), trees, 100f0, 0f0, 0f0, 0f0)))
+        op_add!(s, nextyr, 431, 0, (sp, trees, 100f0, 0f0, 0f0, 0f0))
         s.estab.active = true    # activate the ESTAB packet so establish! processes the scheduled NATURAL regen
     end
+    op_incr!(s, _op_iy(s), Int(s.control.cycle) + 1, _op_ncyc(s))
     return s
 end
 
@@ -677,7 +688,20 @@ function climate_report(s::StandState; report_year::Real, fint::Real)
                     mort1 = c.spmort1[sp], mort2 = c.spmort2[sp], gmult = gm,
                     sitgm = fpow(Float32(xgsite), Float32(c.growmult[sp])), mxden = mxden, potestab = potestab[sp]))
     end
+    isempty(out) && push!(out, (sp = 0, viab = 0f0, ba = 0f0, tpa = 0f0, mort1 = 0f0, mort2 = 0f0, gmult = 0f0, sitgm = 0f0,
+                                mxden = mxden, potestab = 0f0))                  # clauestb.f:216-224 the "--" row
     return out
+end
+
+"""
+    _clim_db_rows!(c, rep) -> rows for FVS_Climate
+
+DBSCLSUM (dbsqlite/dbsclsum.f:56-79) finds no species for the "--" row and builds its INSERT from three names it never set: the
+statement fails and ICLIM = 0 stops the table for the rest of the stand (MEASURED FVSie_up, test_report_climate).
+"""
+function _clim_db_rows!(c::ClimateState, rep::Vector{NamedTuple})
+    c.dbs_stop |= any(r -> r.sp == 0, rep)
+    return c.dbs_stop ? NamedTuple[] : rep
 end
 
 # POTESTAB(I) per species (clauestb.f:80-113), with the AUTOESTB values in force (clinit.f's defaults without a card) — clauestb
@@ -690,7 +714,7 @@ function _climate_potestab(s::StandState, c, cd, ty::Real, fint::Real, icyc::Int
     xmax = clim_sdical_xmax(s, stand_sdimax(s), fint; icyc = icyc, cyear = Float32(ty) - Float32(fint) / 2f0)   # clauestb.f:37 SDICAL
     rmsqd = max(5f0, stand_qmd(s))
     tmaxtrs = (xmax / 0.02483133f0) * fpow(rmsqd, -1.605f0)
-    tprob = 0f0; @inbounds for i in _dense_order(s); tprob += t.tpa[i]; end   # TPROB = dense.f:182's IND1-order sum
+    tprob = stand_tprob(s)
     ptrees = tmaxtrs > 1f0 ? clamp(2f0 - 4f0 * (tprob / tmaxtrs), 0f0, 1f0) : 1f0
     (ptrees * aesntrees > 0f0) || return pot
     sc = zeros(Float32, ns)                                        # 0 = no viability column (clauestb.f:66 INDXSPECIES=0)
@@ -730,6 +754,8 @@ function resolve_climate_indices(labels::AbstractVector{<:AbstractString})::Dict
     @inbounds for (i, lab) in enumerate(labels)
         s = Symbol(strip(lab))
         haskey(idx, s) && (idx[s] = i)
+        # clin.f:228-238 leaves the loop once these are found: an mtwm or map column after them stays unknown
+        all(k -> k === :mtwm || k === :map || idx[k] > 0, want) && break
     end
     return idx
 end

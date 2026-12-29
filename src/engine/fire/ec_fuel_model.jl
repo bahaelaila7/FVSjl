@@ -55,7 +55,7 @@ function ec_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     qmd = y1 > 0f0 ? sqrt(x1 / y1) : 0f0
 
     # FMSSTAGE structure class → LSNGL (ec/fmcfmd.f:188-198): 0,1,2,5 single-stratum; 3,4,6 multi.
-    ifmst = structure_class(s).class
+    ifmst = structure_class(s; ffe = true).class
     lsngl = (ifmst == 0 || ifmst == 1 || ifmst == 2 || ifmst == 5)
 
     # cover-metagroup basal areas CTBA[1..15] (ec/fmcfmd.f:210-230).

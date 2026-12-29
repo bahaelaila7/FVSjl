@@ -126,6 +126,7 @@ ca_sitset!(s::StandState) = r6_ca_family_sitset!(s; r5sdi = CA_R5SDI, calcsdi_re
 # `IF(CALCSDI.EQ.' ')LZEIDE=.FALSE.` line, and the ORGANON DF↔PP site conversion between the R6 HGUESS and the fan —
 # oc/sitset.f:178-186). R5ADJ / R6ADJ / FORMAX and the ECOCLS (ca/ecocls.f) / HABTYP (ca/habtyp.f) tables are shared.
 function r6_ca_family_sitset!(s::StandState; r5sdi::Vector{Float32}, calcsdi_reset::Bool, organon_si::Bool)
+    dbg_sitset_in!(s)
     p = s.plot; maxsp = nspecies(s.variant)
     formax = CA_FORMAX
     ifor = Int(p.forest_idx)
@@ -138,18 +139,20 @@ function r6_ca_family_sitset!(s::StandState; r5sdi::Vector{Float32}, calcsdi_res
         pcom = ca_habtyp(Int(p.habitat_code))     # ICL5==0 ⇒ CWC221 (ca/sitset.f default, = habtyp's)
         rows = ca_ecocls(pcom)
         isempty(rows) && (rows = ca_ecocls("CWC221"))
+        dbg_ecocls!(s, "CWC221", rows, CA_ECOCLS)
         @inbounds for r in rows
             iseq = r.fvsseq; iseq == 0 && continue
-            rsdi = min(r.sdimx, formax)
+            rsdi = min(r.sdimx, formax); hi = r.sdimx > formax
             (jsisp == 0 && r.iflag == 1) && (jsisp = iseq)
             (isisp <= 0 && r.iflag == 1) && (isisp = iseq)
             (p.sp_site_index[iseq] <= 0f0 && nsiset == 0) && (p.sp_site_index[iseq] = r.site)
-            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi)
-            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi)
+            p.sp_sdi_def[iseq] <= 0f0 && (p.sp_sdi_def[iseq] = rsdi; hi && rpt_ntohi!(s, formax))
+            (isisp > 0 && r.iflag == 1 && p.sp_sdi_def[isisp] <= 0f0) && (p.sp_sdi_def[isisp] = rsdi; hi && rpt_ntohi!(s, formax))
         end
         isisp <= 0 && (isisp = 7)                  # R6 global default site sp = DF(7)
         p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 80f0)
         hguess = p.sp_site_index[isisp] / CA_R6ADJ[isisp]   # Hann-Scrivani DF SI
+        dbg(s, "SITSET") && rptl(s, "ISISP,SITEAR,R6ADJ,HGUESS= ", isisp, p.sp_site_index[isisp], CA_R6ADJ[isisp], hguess)
     else
         isisp <= 0 && (isisp = 7)
         p.sp_site_index[isisp] <= 0f0 && (p.sp_site_index[isisp] = 80f0)
@@ -157,6 +160,7 @@ function r6_ca_family_sitset!(s::StandState; r5sdi::Vector{Float32}, calcsdi_res
         jsisp = isisp
     end
     # oc/sitset.f:178-186 (ORGANON): SITEAR(7)/(18) from each other — after HGUESS, before the fan.
+    organon_si && dbg_sitset_org!(s, "BEFORE", 18, 7)
     if organon_si && (p.sp_site_index[7] > 0f0 || p.sp_site_index[18] > 0f0)
         if p.sp_site_index[7] <= 0f0
             p.sp_site_index[7] = 1.062934f0 * p.sp_site_index[18]
@@ -164,6 +168,7 @@ function r6_ca_family_sitset!(s::StandState; r5sdi::Vector{Float32}, calcsdi_res
             p.sp_site_index[18] = 0.940792f0 * p.sp_site_index[7]
         end
     end
+    organon_si && dbg_sitset_org!(s, "AFTER", 18, 7)
     adj = r6 ? CA_R6ADJ : CA_R5ADJ
     @inbounds for i in 1:maxsp
         p.sp_site_index[i] == 0f0 && (p.sp_site_index[i] = hguess * adj[i])
@@ -177,9 +182,9 @@ function r6_ca_family_sitset!(s::StandState; r5sdi::Vector{Float32}, calcsdi_res
     @inbounds for i in 1:maxsp
         p.sp_sdi_def[i] > 0f0 && continue
         if bamax > 0f0
-            v = bamax / (0.5454154f0 * pmsdiu); v > formax && (v = formax)
+            v = bamax / (0.5454154f0 * pmsdiu); v > formax && (v = formax; rpt_ntohi!(s, formax))
         elseif r6
-            v = p.sp_sdi_def[k]; v > formax && (v = formax)
+            v = p.sp_sdi_def[k]; v > formax && (v = formax; rpt_ntohi!(s, formax))
         else
             v = r5sdi[i]
         end

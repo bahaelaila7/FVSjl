@@ -1,6 +1,6 @@
 # Semantic stand format — MANY stands in one file (`stands:` list) + the raw_keywords
 # escape hatch. Each list entry is one self-contained stand; the converter emits one
-# PROCESS per stand and a single STOP at the end. Full reference: ../../docs/FORMATS.md
+# PROCESS per stand and a single STOP at the end. Full reference: ../../docs/guide/FORMATS.md
 #
 # Run all three stands (→ three blocks in the .sum):
 #   julia --project=. -e 'using FVSjl; print(run_keyfile("examples/semantic/multistand.yaml"))'

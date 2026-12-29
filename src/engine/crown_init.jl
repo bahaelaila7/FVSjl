@@ -8,6 +8,19 @@
 # WRD fixtures). `dub_dead_crowns!` is that block; the variant supplies DUBSCR as `dub(i) -> CR fraction`.
 # =============================================================================
 
+# ptbal.f:134-150 over CRATET's list (live + dead, t.tpa of the dead already notre-expanded): PTBALT per record, PTBAA per point.
+function _cratet_ptbal(s::StandState, ind, dbh_real, ntot::Int)
+    t = s.trees; xb = zeros(Float32, MAXPLT); ptb = zeros(Float32, ntot)
+    pif = s.plot.pi; gr = s.plot.gross_space
+    @inbounds for k in 1:ntot
+        ii = Int(ind[k]); ip = Int(t.plot_id[ii]); (1 <= ip <= MAXPLT) || continue
+        ptb[ii] = xb[ip]
+        d = dbh_real[ii]
+        xb[ip] = xb[ip] + (d * (d * t.tpa[ii])) * 0.005454154f0 * pif / gr
+    end
+    return ptb, xb
+end
+
 # The k-th dead record read sits at slot MAXTRE+1−k (intree.f:544): its PCT in the per-slot shadow, which the next stand of
 # the run inherits (carry_tree_slots!).
 _dead_slot_pct(t::TreeList, k::Int) = t.stale_pct[length(t.stale_pct) + 1 - k]
@@ -29,6 +42,7 @@ DUBSCR (use `icri_round`), but the crown-length forms (CR GEMCR, CI/EM/IE CL/H) 
 function dub_dead_crowns!(dub, s::StandState)
     t = s.trees; n = t.n
     t.ndead > 0 || return s
+    dbg_crown_rows!(s)                                                      # DEBUG: the live records' lines come first
     @inbounds for i in (n + Int(t.ndead)):-1:(n + 1)
         Int(t.crown_pct[i]) > 0 && continue
         icri = Int(dub(i))
@@ -112,7 +126,7 @@ function crown_init_lstart_dead_inclusive!(s::StandState)
     s.calib.cratet_wk3 = t.dbh[1:nlive]       # live WK3 of this DENSE (backdated when LBKDEN, else DBH)
     if t.ndead > 0
         @inbounds for i in (nlive + 1):(nlive + Int(t.ndead))
-            (t.history[i] == 8 || t.history[i] == 9) || continue
+            (lbkden && (t.history[i] == 8 || t.history[i] == 9)) || continue
             push!(saved, (i, t.dbh[i])); t.dbh[i] = 0f0
         end
     end
@@ -142,7 +156,8 @@ function crown_init_lstart_dead_inclusive!(s::StandState)
     # fixture with blanked crowns: live P rises monotonically with the read diameter (D 7.9→45.694,
     # 8.0→50.489, 8.2→54.573, 8.4→58.704) while jl's backdated order INVERTED it (50.92, 45.98, 32.92, 37.06).
     # Rebuild PCT with the real-diameter IND and the backdated weights.
-    if lbkden && t.n > 0                   # _pctile! indexes idx[1] unguarded; an empty stand (no live
+    # Without LBKDEN (IDG 2/3) the only pass runs PCTILE over that same IND (dense.f:268), with the current-DBH weights.
+    if t.n > 0                             # _pctile! indexes idx[1] unguarded; an empty stand (no live
                                            # records AND no dead ones) reaches here with t.n == 0
         # That IND is cratet.f:150-153's `IND=IND1; RDPSRT(ITRN,DBH,IND,.FALSE.)` — the one this DENSE runs on —
         # NOT bm_cratet_ind!'s: with standing-dead records that switches to the identity .TRUE. re-sort of
@@ -166,14 +181,7 @@ function crown_init_lstart_dead_inclusive!(s::StandState)
     # WK5 = DBH·(DBH·PROB) at the READ diameter (dead PROB ×FINT/FINTM), per point in IND (real-DBH RDPSRT) order,
     # XBALT += WK5·.005454154·PI/GROSPC (ptbal.f:144-145).
     let ntot = t.n
-        xb = zeros(Float32, MAXPLT); ptb = zeros(Float32, ntot)
-        pif = s.plot.pi; gr = s.plot.gross_space
-        @inbounds for k in 1:ntot
-            ii = Int(ind153[k]); ip = Int(t.plot_id[ii]); (1 <= ip <= MAXPLT) || continue
-            ptb[ii] = xb[ip]
-            d = dbh_real[ii]
-            xb[ip] = xb[ip] + (d * (d * t.tpa[ii])) * 0.005454154f0 * pif / gr
-        end
+        ptb, xb = _cratet_ptbal(s, ind153, dbh_real, ntot)
         c.cratet_ptbaa = xb
         c.cratet_live_ptbal = ptb[1:min(nlive, ntot)]
         if t.ndead > 0 && nlive == 0
@@ -229,7 +237,9 @@ function crown_init_lstart_dead_inclusive!(s::StandState)
     # The LSTART CROWN reads HTG(I) as read (the IHTG 1/3 past-height conversion comes later in cratet.f, ~:583).
     hin = c.cratet_htg_in; htg_swap = length(hin) == nlive
     htg_swap && @inbounds(for i in 1:nlive; hin[i], t.ht_growth[i] = t.ht_growth[i], hin[i]; end)
+    dbg_crown_lstart!(s, sdiac)
     crown_ratio_update!(s, s.variant; lstart = true, crown_sdi = sdiac)   # DUBSCR-dub live D<1 seedlings + Weibull-dub missing-CR overstory
+    dbg_crown_lend!(s)
     htg_swap && @inbounds(for i in 1:nlive; hin[i], t.ht_growth[i] = t.ht_growth[i], hin[i]; end)
     compute_density!(s; cratet_ind = true)  # restore live-only density; CRATET IND ⇒ cycle-0 PCT/AVH (cratet.f:692 DENSE)
     return s

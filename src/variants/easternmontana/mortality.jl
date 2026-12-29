@@ -72,6 +72,7 @@ const _EM_POT = Float32[Float32(round(0.20 + 0.05 * k; digits = 2)) for k in 1:5
 
 function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t, ctl = s.plot, s.trees, s.control
+    dbg_any(s) && dbg_morts!(s, s.variant, fint)
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)
     ba = p.basal_area
     icyc = Int(ctl.cycle) + 1                                  # FVS ICYC
@@ -237,40 +238,8 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
         (abs(d10 - d10n) > 0.1f0 && d10n > dia0) || break
         d10 = d10n
     end
-    # MORTMSB alternate "mature-stand breakup" mortality (em/morts.f:804-853 + msbmrt.f): inert unless MORTMSB set
-    # a non-zero self-thinning slope (default SLPMSB=0 ⇒ QMDMSB=999 never exceeded).
-    if ctl.msb_slope != 0f0 && sdimax >= 5f0 && d10 > ctl.msb_qmd && tn > 0f0
-        qmd = ctl.msb_qmd; slp = ctl.msb_slope
-        cepmsb = flog(const_ * fpow(qmd, -1.605f0)) - slp * flog(qmd)
-        tmmsb = fexp(cepmsb + slp * flog(d10)); tmore = tn - tmmsb * pmsdiu; tmore < 0f0 && (tmore = 0f0)
-        dlo = ctl.msb_dlo; dhi = ctl.msb_dhi
-        tpacls = 0f0                                  # em/morts.f:828-834, TPACLS=TPACLS+PROB-WK2 left to right
-        @inbounds for i in 1:n
-            dbhend = t.dbh[i] + (t.diam_growth[i] / em_bratio(Int(t.species[i]), t.dbh[i])) * fr10
-            (dbhend >= dlo && dbhend < dhi) && (tpacls = (tpacls + t.tpa[i]) - killed[i])
-        end
-        if tmore > tpacls
-            @warn "MORTMSB: additional mortality target exceeds the TPA in the DBH class; alternate mortality cancelled."
-        elseif tpacls > 0f0
-            mflag = Int(ctl.msb_flag)
-            temeff = mflag == 3 ? tmore / tpacls : (tpacls * ctl.msb_eff < tmore ? tmore / tpacls : ctl.msb_eff)
-            order = sortperm(view(t.dbh, 1:n); rev = true)
-            _msbmrt!(killed, t, order, n, temeff, tmore, dlo, dhi, mflag, s.calib.bark_a, s.calib.bark_b, fint)
-        end
-    end
-    # SIZCAP size-cap mortality floor (em/morts.f:857-869): D+G ≥ SIZCAP(IS,1) and no-mortality flag ≠ 1.
-    let sc = ctl.sp_size_cap
-        @inbounds for i in 1:n
-            sp = Int(t.species[i])
-            (sc[sp, 1] >= 999f0 || trunc(Int, sc[sp, 3]) == 1) && continue
-            d = t.dbh[i]; pr = t.tpa[i]
-            g = (t.diam_growth[i] / em_bratio(sp, d)) * fr10
-            if (d + g) >= sc[sp, 1]
-                killed[i] = max(killed[i], pr * sc[sp, 2] * fint / 10f0)
-                killed[i] > pr && (killed[i] = pr)
-            end
-        end
-    end
+    sdimax >= 5f0 && msb_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> em_bratio(sp, d), const_, d10, pmsdiu, dthresh)   # em/morts.f:798-866
+    size_cap_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> em_bratio(sp, d))      # em/morts.f:869-885
     # BA check (em/morts.f:874-943): residual BA ≤ BAMAX, scaling every record's kill by (1+ADJFAC) (≤100 passes).
     begin
         for _ in 1:100
@@ -295,6 +264,7 @@ function mortality!(s::StandState, ::EasternMontana; fint::Float32 = 10.0f0, boo
     s.density.tpa_mort = sum(t.tpa[i] - killed[i] for i in 1:n; init = 0f0)
     @label morts45
     # Climate-FVS mortality (em/morts.f:962 CALL CLMORTS — after TPAMRT, before FIXMORT): THISYR = IY(ICYC)+FINT/2.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(cur_year) + fint / 2f0, fint)
     # FIXMORT (morts.f): forced-mortality override after the BA check; then the dwarf-mistletoe MAX-combine.

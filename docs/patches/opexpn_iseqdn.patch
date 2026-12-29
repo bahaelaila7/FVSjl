@@ -1,0 +1,10 @@
+--- a/base/opexpn.f
++++ b/base/opexpn.f
+@@ -143,6 +143,7 @@
+    67 CONTINUE
+       IMG2=IMG3
+       IMGL=IMG2+1
++      ISEQDN=IMGL
+ C
+       RETURN
+    70 CONTINUE

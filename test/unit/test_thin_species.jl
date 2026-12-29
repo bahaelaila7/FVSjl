@@ -22,7 +22,7 @@ _thsp_rows(text) = [rstrip(l) for l in split(text, '\n') if occursin(r"^ *(19|20
 
 @testset "THIN* species field / initre defaults vs live FVS" begin
     cases = sort([splitext(f)[1] for f in readdir(THSP_DIR) if endswith(f, ".key")])
-    @test length(cases) == 59
+    @test length(cases) == 60
     for case in cases
         dir = mktempdir()
         key = read(joinpath(THSP_DIR, case * ".key"), String)

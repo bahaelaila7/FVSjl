@@ -16,8 +16,14 @@ using DBInterface
 # Every DSNOUT writer opens through here. A warning with no DATABASE block now writes FVSOut.db (DBSERROR's forced case),
 # so stands run on parallel tasks from one cwd can share a file: wait out SQLite's lock instead of failing.
 function _dbs_out_db(dbpath::AbstractString)
-    db = SQLite.DB(dbpath)
+    # A database that cannot be opened or written: FVS prints SQLite's message for every statement and goes on.
+    dbs_memory_on() && return SQLite.DB(_DBS_MEM_URI)                  # fvsSetMemoryTables (src/api/tables.jl)
+    db = (_dbs_openable(dbpath) && (!isfile(dbpath) || iswritable(dbpath))) ? SQLite.DB(dbpath) : SQLite.DB()
     SQLite.busy_timeout(db, 60_000)
+    # FVSJL_DB_NOSYNC=1 (test runs and sweeps): no forced disk writes. The tables are the same; a power failure during the run can spoil the file.
+    if get(ENV, "FVSJL_DB_NOSYNC", "") == "1"
+        for q in ("PRAGMA synchronous=OFF", "PRAGMA journal_mode=MEMORY"), _ in DBInterface.execute(db, q); end
+    end
     return db
 end
 
@@ -69,17 +75,13 @@ CREATE TABLE IF NOT EXISTS FVS_Cases(
   Groups text, RunDateTime text);
 """
 
-# FVSjl build identifiers written into FVS_Cases (the FVS Version / revision strings).
-const FVSJL_VERSION = "FVSjl0.1"
-const FVSJL_RV = "20260401"
 
 """
     write_dbs_cases!(dbpath, caseid, standid; ...)
 
 Register a case in the FVS_Cases table (dbscase.f) — the run metadata (stand/mgmt id, sampling
 weight, variant, keyword-file, version, timestamp) that keys every other DBS table. Written once
-per stand. The build/run metadata (Version/RV/RunDateTime/CaseID) is FVSjl/environment-specific
-and not a Fortran-parity field; the simulation fields (StandID/MgmtID/SamplingWt/Variant) match.
+per stand. Version is FVSjl's own, RV the date of the FVS source it reproduces; RunDateTime and CaseID belong to the run; the simulation fields (StandID/MgmtID/SamplingWt/Variant) match.
 """
 function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString;
                           mgmt_id::AbstractString = "NONE", variant::AbstractString = "SN",
@@ -91,7 +93,7 @@ function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standi
         _ensure_table!(db, _FVS_CASES_CREATE)
         DBInterface.execute(db, "INSERT OR REPLACE INTO FVS_Cases VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (caseid, stand_cn, standid, mgmt_id, title, keyword_file, _r9(sampling_wt),   # dbscase.f:268-275 list-directed SAMWT text
-             variant, FVSJL_VERSION, FVSJL_RV, groups, run_datetime))
+             variant, "FVSjl" * _FVSJL_VERSION, strip(FVS_VERSION_DATE), groups, run_datetime))
     finally
         SQLite.close(db)
     end
@@ -880,7 +882,7 @@ end
 # to match FVS's SQL_F_INTEGER binds; the DMR/DMI means are stored double.
 const _FVS_DM_STNDSUM_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_DM_Stnd_Sum(
-  CaseID char(36) not null, StandID char(26) not null, Year int null, Age int null,
+  CaseID text not null, StandID text not null, Year int null, Age int null,
   Stnd_TPA int null, Stnd_BA int null, Stnd_Vol int null,
   Inf_TPA int null, Inf_BA int null, Inf_Vol int null,
   Mort_TPA int null, Mort_BA int null, Mort_Vol int null,
@@ -895,7 +897,7 @@ CREATE TABLE IF NOT EXISTS FVS_DM_Spp_Sum(
 
 const _FVS_DM_SZSUM_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_DM_Sz_Sum(
-  CaseID char(36) not null, StandID char(26) not null, Year int null, Type text null,
+  CaseID text not null, StandID text not null, Year int null, Type text null,
   "0-3in" real null, "3-5in" real null, "5-7in" real null, "7-9in" real null, "9-11in" real null,
   "11-13in" real null, "13-15in" real null, "15-17in" real null, "17-19in" real null, "gt19in" real null)"""
 
@@ -1028,9 +1030,7 @@ CREATE TABLE IF NOT EXISTS FVS_BM_Main(
     write_dbs_bm_main!(dbpath, caseid, standid, rows) -> dbpath
 
 Write the WWPB per-year MAINOUT stand-summary to `FVS_BM_Main` (dbs/dbsbmmain.f, PPBMMAIN keyword). `rows`
-is the `(year, report)` collection where `report` is a `wwpb_main_report` NamedTuple. All 20 model columns
-are doubles; the aggregation is transcription-golden vs bmout.f (the outbreak state feeding it is jl's
-reconstructed harness, so values are cornered per the WWPB bar).
+is the `(year, report)` collection where `report` is the NamedTuple that `bmout!` makes. All 20 model columns are doubles.
 """
 function write_dbs_bm_main!(dbpath::AbstractString, caseid::AbstractString,
                             standid::AbstractString, rows::AbstractVector)
@@ -1055,7 +1055,7 @@ end
 
 # FVS_BM_Tree schema (dbs/dbsbmtree.f) — WWPB TREEOUT per-size-class detail: 5 groups × 10 classes
 # (TPA_SC, HOST, TKLD, SPCL, SAN). SAN = sanitation removal (0 absent a harvest keyword).
-_bm_cols(prefix) = join(("$(prefix)$(i) real null" for i in 1:WWPB_NSCL), ", ")
+_bm_cols(prefix) = replace(join(("$(prefix)$(i) real null" for i in 1:WWPB_NSCL), ", "), "_SC10 " => "_10 ")      # the tenth class is TPA_10, TV_10, HV_10, VK_10
 const _FVS_BM_TREE_CREATE = string("CREATE TABLE IF NOT EXISTS FVS_BM_Tree(",
     "CaseID text not null, StandID text null, Year Int null, ",
     _bm_cols("TPA_SC"), ", ", _bm_cols("HOST"), ", ", _bm_cols("TKLD"), ", ",
@@ -1071,7 +1071,7 @@ const _FVS_BM_VOL_CREATE = string("CREATE TABLE IF NOT EXISTS FVS_BM_Vol(",
     write_dbs_bm_tree!(dbpath, caseid, standid, rows) -> dbpath
 
 Write the WWPB TREEOUT per-size-class detail to `FVS_BM_Tree` (dbs/dbsbmtree.f, PPBMTREE). `rows` is the
-`(year, report)` collection (`report` = a `wwpb_main_report`). Groups TPA_SC/HOST/TKLD/SPCL from the
+`(year, report)` collection of `bmout!`. Groups TPA_SC/HOST/TKLD/SPCL from the
 per-class report vectors; SAN (sanitation) is 0 absent a harvest keyword.
 """
 function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
@@ -1089,7 +1089,7 @@ function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
             for v in r.host_sc; push!(vals, Float64(v)); end
             for v in r.tkld_sc; push!(vals, Float64(v)); end
             for v in r.spcl_sc; push!(vals, Float64(v)); end
-            append!(vals, san)
+            append!(vals, Float64.(get(r, :san_sc, san)))
             DBInterface.execute(stmt, vals)
         end
     finally
@@ -1152,7 +1152,7 @@ function write_dbs_bm_bkp!(dbpath::AbstractString, caseid::AbstractString,
         for (yr, r) in rows
             vals = Any[caseid, standid, Int(yr),
                 Float64(r.PreDispBKP), Float64(r.PostDispBKP),  # OLDBKP, NEWBKP
-                0.0, 0.0, 0.0, 0.0, 0.0, 0.0,                   # SELFBKP,TO_LS,FRM_LS,IN_OW,OUT2OW,PER_SURV (landscape)
+                Float64.(get(r, :flux, (0, 0, 0, 0, 0, 0)))..., # SELFBKP,TO_LS,FRM_LS,IN_OW,OUT2OW,PER_SURV (landscape)
                 Float64(r.bkp_strp), Float64(r.bkp_strp_sc),    # STRPBKP, STRP_SC (FINAL 1/2)
                 0.0, Float64(r.StandRV)]                        # REMBKP (no harvest), RV (=GRFSTD)
             for i in 1:9; push!(vals, Float64(r.bkp_dvrv[i])); end
@@ -1168,7 +1168,7 @@ end
 # FVS_RD_Sum schema (dbs/dbsrd.f DBSRD1) — WRD root-disease area summary (metric, per disease type).
 const _FVS_RD_SUM_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_RD_Sum(
-  CaseID text not null, StandID text null, Year Int null, Age Int null, RD_Type text null,
+  CaseID text not null, StandID text null, Year Int null, Age Int null, RD_Type char(1) null,
   Num_Centers Int null, RD_Area real null, Spread_Ft_per_Year real null, Stumps_per_Acre real null,
   Stumps_BA real null, Mort_TPA real null, Mort_CuFt real null, UnInf_TPA real null, Inf_TPA real null,
   Ave_Pct_Root_Inf real null, Live_Merch_CuFt real null, Live_BA real null,
@@ -1263,7 +1263,7 @@ end
 # DBH at 10/30/50/70/90/100 percentile points for killed + live(in-patch) trees, per-species TPA.
 const _FVS_RD_DET_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_RD_Det(
-  CaseID text not null, StandID text null, Year Int null, RD_Type text null, RD_Area real null,
+  CaseID text not null, StandID text null, Year Int null, RD_Type char(1) null, RD_Area real null,
   SpeciesFVS text null, SpeciesPLANTS text null, SpeciesFIA text null,
   Mort_10Pctile_DBH real null, Mort_30Pctile_DBH real null, Mort_50Pctile_DBH real null,
   Mort_70Pctile_DBH real null, Mort_90Pctile_DBH real null, Mort_100Pctile_DBH real null,
@@ -1679,8 +1679,7 @@ function write_dbs_hrvcarbon!(dbpath, caseid::AbstractString, standid::AbstractS
     return dbpath
 end
 
-# FVS_TreeList schema (dbstrls.f). The columns FVSjl fills directly; the few not yet
-# computed (TreeVal/SSCD/PtIndex/MortPA/MistCD/MDefect/BDefect/EstHt/ActPt) are nullable.
+# FVS_TreeList schema (dbstrls.f).
 const _FVS_TREELIST_CREATE = """
 CREATE TABLE IF NOT EXISTS FVS_TreeList(
   CaseID text not null, StandID text not null, Year int, PrdLen int, TreeId text,
@@ -1861,7 +1860,63 @@ function cwcalc_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Flo
     return crown_width(s.coef, s.species.code2[_cwcalc_species(s, sp)], d, h, Float32(crp), 0, p.latitude, p.longitude, p.elevation)
 end
 
-function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle::Int = -1)
+"""
+    _treelist_dead_row(s, i; estimated = false) -> (row, PTBALT(I))
+
+The `_treelist_row` of dead inventory record `i` (in t.n+1 : t.n+ndead). `estimated`: field 7 of TREELIST, DG(I) instead of WORK1(I).
+"""
+function _treelist_dead_row(s::StandState, i::Integer; estimated::Bool = false)
+    t = s.trees; c = s.coef; g = s.plot.gross_space
+    scale = s.plot.pi / g                                # point_basal_area! per-acre scale (PI/GROSPC)
+    sp = Int(t.species[i]); dd = t.dbh[i]; pid = Int(t.plot_id[i])
+    # PtBAL (dbstrls.f IPTBAL=NINT(PTBALT)): BA of larger records at this dead tree's point. FVS's
+    # PTBALT accumulates ALL records (live+dead) in descending DBH, so a dead tree's BAL includes the
+    # larger DEAD trees too (only stand BA/SDI excludes dead — that's a separate sum, so the .sum stays
+    # bit-exact). Ties: the descending sort is stable on array index, so a record of equal DBH is
+    # already accumulated iff its index is lower.
+    # PTBALT/PCT of a cycle-0 dead record are what CRATET's dead-inclusive DENSE left (crown_init snapshot);
+    # the recompute below is only the fallback for a path that never ran that DENSE.
+    kd = i - t.n
+    snap = kd <= length(s.calib.cratet_dead_ptbal)
+    dbal = 0f0
+    if snap
+        dbal = s.calib.cratet_dead_ptbal[kd]
+    elseif t.n == 0 || _r9_variant(s.variant)    # no live tree: CRATET ends before its DENSE
+        dbal = 0f0                               # ptbal.f:60-66 CASE('CS','LS','NE','ON'): PTBALT = 0
+    else
+        for j in 1:(t.n + t.ndead)
+            j == i && continue
+            (Int(t.plot_id[j]) == pid) || continue
+            (t.dbh[j] > dd || (t.dbh[j] == dd && j < i)) || continue
+            dbal += t.tpa[j] * BA_PER_TREE * t.dbh[j]^2 * scale
+        end
+    end
+    bal = dbal; dbal = Float32(round(Int, dbal, RoundNearestTiesAway))   # NINT(PTBALT(I))
+    dpct = kd <= length(s.calib.cratet_dead_pct) ? s.calib.cratet_dead_pct[kd] : t.crown_ratio[i]
+    cw = tree_crwdth(s, sp, dd, t.height[i], t.crown_pct[i])     # CW = CRWDTH(I), forest-grown
+    cw = fixcw_crwdth(s, sp, dd, cw)                              # cwidth.f:271-293 FIXCW on the IREC2 records too
+    df = Int(t.defect[i])
+    mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
+    estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
+    actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
+    # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
+    rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), _jsp(c, sp),
+        strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
+        Int(t.mort_code[i]), Int(t.special[i]), pid,
+        0.0, Float64((dead_prob(s, i, t.n) / g) / dead_fintr(s)),   # TPA=0, MortPA = mortality expansion
+        Float64(dd), estimated ? Float64(t.diam_growth[i]) : 0.0, Float64(t.height[i]),    # DBH, DG (WORK1 is 0 here, DG as read), Ht
+        0.0, Int(t.crown_pct[i]), Float64(cw),     # HtG=0, PctCr, CrWidth
+        _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,  # MistCD = MISGET(I,IDMR) (dbstrls.f:326)
+        Float64(dpct), Float64(dbal),              # BAPctile (PCT), PtBAL
+        Float64(t.cuft_vol[i]), Float64(t.merch_cuft_vol[i]), Float64(t.saw_cuft_vol[i]),
+        Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # TruncHt (ITRUNC+5)/100
+        estht, actpt,
+        Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]),
+        t.lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
+    return rimp, bal
+end
+
+function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle::Int = -1, estimated::Bool = false)
     t = s.trees; c = s.coef; pbal = s.density.point_bal
     g = s.plot.gross_space                      # TPA is per-acre = t.tpa/g (Fortran PROB/GROSPC)
     rows = Vector{Any}[]
@@ -1881,7 +1936,7 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     # cratet.f:582 runs DENSE again with LBKDEN=.FALSE. and dense.f:276-277 PCTILE overwrites PCT at the CURRENT diameters,
     # so the list reports the current-DBH PCT (t.crown_ratio) — no swap to the backdated snapshot.
     @inbounds for i in _ind1_order(s)
-        r = _treelist_row(s, i, Float64(t.tpa[i] / g), Float64(t.mort_pa[i] / g); cycle0 = cycle == 0)
+        r = _treelist_row(s, i, Float64(t.tpa[i] / g), Float64(t.mort_pa[i] / g); cycle0 = cycle == 0 && !estimated, cuts1 = cycle == 0)
         push!(rows, met ? _metric_treelist_row(r, t.trunc[i]) : r)
     end
     # CYCLE-0 DEAD RECORDS (dbstrls.f:308-440): at the inventory year only, FVS appends the input dead
@@ -1890,56 +1945,11 @@ function treelist_snapshot(s::StandState, year::Integer, prdlen::Integer; cycle:
     # a point-BAL evaluated against the LIVE stand. jl keeps the dead partition at t.n+1 : t.n+ndead
     # (treeinput.jl). Every variant.
     if cycle == 0 && t.ndead > 0
-        scale = s.plot.pi / g                            # point_basal_area! per-acre scale (PI/GROSPC)
         # dbstrls.f:319 DO I=IREC2,MAXTRE: ascending FVS index = the REVERSE of jl's dead storage (intree.f files them
         # from MAXTRE downward), so the last-read dead record is written first (MEASURED FVSop_tiered 30194263010497:
         # TreeIndex 1999 then 2000).
         @inbounds for i in (t.n + t.ndead):-1:(t.n + 1)
-            sp = Int(t.species[i]); dd = t.dbh[i]; pid = Int(t.plot_id[i])
-            # PtBAL (dbstrls.f IPTBAL=NINT(PTBALT)): BA of larger records at this dead tree's point. FVS's
-            # PTBALT accumulates ALL records (live+dead) in descending DBH, so a dead tree's BAL includes the
-            # larger DEAD trees too (only stand BA/SDI excludes dead — that's a separate sum, so the .sum stays
-            # bit-exact). Ties: the descending sort is stable on array index, so a record of equal DBH is
-            # already accumulated iff its index is lower.
-            # PTBALT/PCT of a cycle-0 dead record are what CRATET's dead-inclusive DENSE left (crown_init snapshot);
-            # the recompute below is only the fallback for a path that never ran that DENSE.
-            kd = i - t.n
-            snap = kd <= length(s.calib.cratet_dead_ptbal)
-            dbal = 0f0
-            if snap
-                dbal = s.calib.cratet_dead_ptbal[kd]
-            elseif _r9_variant(s.variant)
-                dbal = 0f0                               # ptbal.f:60-66 CASE('CS','LS','NE','ON'): PTBALT = 0
-            else
-                for j in 1:(t.n + t.ndead)
-                    j == i && continue
-                    (Int(t.plot_id[j]) == pid) || continue
-                    (t.dbh[j] > dd || (t.dbh[j] == dd && j < i)) || continue
-                    dbal += t.tpa[j] * BA_PER_TREE * t.dbh[j]^2 * scale
-                end
-            end
-            dbal = Float32(round(Int, dbal, RoundNearestTiesAway))   # NINT(PTBALT(I))
-            dpct = kd <= length(s.calib.cratet_dead_pct) ? s.calib.cratet_dead_pct[kd] : t.crown_ratio[i]
-            cw = tree_crwdth(s, sp, dd, t.height[i], t.crown_pct[i])     # CW = CRWDTH(I), forest-grown
-            cw = fixcw_crwdth(s, sp, dd, cw)                              # cwidth.f:271-293 FIXCW on the IREC2 records too
-            df = Int(t.defect[i])
-            mdef = div(df - div(df, 10000) * 10000, 100); bdef = df - div(df, 100) * 100
-            estht = t.norm_ht[i] > 0 ? Float64((Float32(t.norm_ht[i]) + 5f0) / 100f0) : Float64(t.height[i])
-            actpt = (1 <= pid <= length(s.control.ipvec)) ? Int(s.control.ipvec[pid]) : pid   # IPVEC(ITRE), carried COMMON
-            # intree.f:543-544: input dead records are stored from MAXTRE DOWNWARD (IREC2), so TreeIndex = MAXTRE+1-k.
-            rimp = Any[_fvs_tree_id(t.tree_id[i]), variant_maxtre(s.variant) + 1 - (i - t.n), _jsp(c, sp),
-                strip(c.code_plants[sp]), _fiajsp3(c.code_fia[sp]),
-                Int(t.mort_code[i]), Int(t.special[i]), pid,
-                0.0, Float64((dead_prob(s, i, t.n) / g) / dead_fintr(s)),   # TPA=0, MortPA = mortality expansion
-                Float64(dd), 0.0, Float64(t.height[i]),    # DBH, DG=0, Ht
-                0.0, Int(t.crown_pct[i]), Float64(cw),     # HtG=0, PctCr, CrWidth
-                _dm_report_variant(s.variant) ? Int(t.dmr[i]) : 0,  # MistCD = MISGET(I,IDMR) (dbstrls.f:326)
-                Float64(dpct), Float64(dbal),              # BAPctile (PCT), PtBAL
-                Float64(t.cuft_vol[i]), Float64(t.merch_cuft_vol[i]), Float64(t.saw_cuft_vol[i]),
-                Float64(t.bdft_vol[i]), mdef, bdef, div(Int(t.trunc[i]) + 5, 100),  # TruncHt (ITRUNC+5)/100
-                estht, actpt,
-                Float64(t.merch_top_cf[i]), Float64(t.merch_top_bf[i]),
-                t.lbirth[i] ? Float64(t.birth_age[i]) : 0.0]
+            rimp, _ = _treelist_dead_row(s, i; estimated)
             push!(rows, met ? _metric_treelist_row(rimp, t.trunc[i]) : rimp)
         end
     end
@@ -2492,13 +2502,6 @@ const _PRTRLS_ACT = (Int32(80), Int32(199), Int32(198))   # prtrls.f MYACT (IWHO
 
 _listact_ncyc(c::Control) = Int(c.ncycle_eff > 0 ? c.ncycle_eff : c.ncycle)
 
-# OPEXPN STEP01: a date in 1..MAXCYC is a cycle number ⇒ IY(date) (only if IY(date) is defined, i.e.
-# date ≤ NCYC+1; otherwise the raw number stays and is treated as a year).
-function _listact_year(c::Control, idt::Integer)
-    (1 <= idt <= MAXCYC && idt <= _listact_ncyc(c) + 1) || return Int(idt)
-    return Int(cycle_year_at(c, Int(idt) - 1))
-end
-
 # OPCYCL: the 1-based cycle an activity dated `yr` belongs to = the first cycle with yr < IY(i+1); 0 if past the end.
 function _listact_cycle(c::Control, yr::Integer)
     for i in 1:_listact_ncyc(c)
@@ -2524,20 +2527,24 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     out = Vector{Float32}[]
     isempty(c.list_acts) && return out
     code = _PRTRLS_ACT[iwho]
-    nall = count(a -> a.idt == 0, c.list_acts)
-    todo = Tuple{Int,Int,Int}[]                       # (date year, seq, index) — OPFIND order
+    nall = count(a -> a.idt <= 0, c.list_acts)
+    todo = NTuple{4,Int}[]                            # (date year, seq, index, cycle of the done mark) — OPFIND order
     kall = 0
     for (k, a) in enumerate(c.list_acts)
-        a.idt == 0 && (kall += 1)
+        a.idt <= 0 && (kall += 1)
         a.code == code || continue
-        (k, icyc) in c.list_done && continue
-        if a.idt == 0
-            # all-cycle copy: dated IY(icyc), sequence after every original (appended by OPEXPN)
-            push!(todo, (Int(cycle_year_at(c, icyc - 1)), length(c.list_acts) + (icyc - 1) * nall + kall, k))
+        if a.idt <= 0
+            # all-cycle copy: dated IY(q), sequence after every original (appended by OPEXPN); q is `icyc` unless the run has
+            # changed its cycles since (an inserted cycle has no copy)
+            for q in (isempty(c.iy_expn) ? (icyc:icyc) : (1:Int(c.iy_expn[end])))
+                yr = Int(expn_year(c, q))
+                (isempty(c.iy_expn) || _listact_cycle(c, yr) == icyc) || continue
+                (k, q) in c.list_done || push!(todo, (yr, length(c.list_acts) + (q - 1) * nall + kall, k, q))
+            end
         else
-            yr = _listact_year(c, a.idt)
+            yr = expn_date(c, a.idt)
             _listact_cycle(c, yr) == icyc || continue
-            push!(todo, (yr, Int(a.seq), k))
+            (k, icyc) in c.list_done || push!(todo, (yr, Int(a.seq), k, icyc))
         end
     end
     isempty(todo) && return out
@@ -2545,7 +2552,7 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
     ntodo = length(todo)
     tem = zeros(Float32, 6)
     dup = zeros(Float32, 5, 5); numreq = 0
-    for (itodo, (_, _, k)) in enumerate(todo)
+    for (itodo, (_, _, k, q)) in enumerate(todo)
         a = c.list_acts[k]
         nprms = length(a.params)
         for j in 1:min(nprms, 6)
@@ -2564,10 +2571,10 @@ function prtrls_requests!(s::StandState, iwho::Integer, icyc::Integer; lstart::B
         end
         if lstart                                     # prtrls.f:160-162
             (nprms >= 3 && tem[3] == 1f0) && continue
-            (nprms >= 3 && tem[3] == 2f0) && push!(c.list_done, (k, icyc))
+            (nprms >= 3 && tem[3] == 2f0) && push!(c.list_done, (k, q))
         else                                          # prtrls.f:164-173
             (nprms >= 3 && tem[3] == 2f0) && continue
-            push!(c.list_done, (k, icyc))
+            push!(c.list_done, (k, q))
         end
         push!(out, copy(tem))
         # prtrls.f:176-192: a database-only list flag (ITREELIST/ICUTLIST/IATRTLIST = 2) makes the matching DBS writer
@@ -2651,7 +2658,7 @@ const _DBS_FMMAIN     = (:error, :burn, :snagdet, :snagsum, :canprofile, :potfir
 # The stand-end order (the order the tables are first created when nothing was due earlier).
 const _DBS_ALL = (:error, :fiavbc_trl, :fiavbc_sum, :fiavbc_cut, :fiavbc_atr, :summary2, :summary, :treelist, :cutlist,
                   :atrtlist,
-                  :climate, :canprofile, :strclass, :dm, :bm, :rd_sum, :rd_beetle, :rd_det, :calibstats, :stats, :regen,
+                  :climate, :canprofile, :strclass, :dm, :rd_sum, :rd_beetle, :rd_det, :calibstats, :stats, :regen,
                   :fuels, :carbon, :snagsum, :snagdet, :dwdvol, :dwdcov, :burn, :potfire, :hrvcarbon, :compute,
                   :econ_sum, :econ_harv)
 
@@ -2746,15 +2753,6 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
             c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend; metric = met)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
         end
         _dbs_mark!(o, k, o.dm)
-    elseif k === :bm                                      # FVS_BM_Main/Tree/Vol/BKP (WWPB bmout.f) — written at the stand end
-        final || return
-        if s.wwpb !== nothing && !isempty((s.wwpb::WwpbState).main_rows)
-            bm_rows = (s.wwpb::WwpbState).main_rows
-            c.dbs_bm_main && write_dbs_bm_main!(p, id, sid, bm_rows)
-            c.dbs_bm_tree && write_dbs_bm_tree!(p, id, sid, bm_rows)
-            c.dbs_bm_vol && write_dbs_bm_vol!(p, id, sid, bm_rows)
-            c.dbs_bm_bkp && write_dbs_bm_bkp!(p, id, sid, bm_rows)
-        end
     elseif k in (:rd_sum, :rd_beetle, :rd_det)            # DBSRD1 (rdpr.f:255-269) / DBSRD3 (rdbout.f:298, RDTREG) / DBSRD2 (rddout.f:351)
         rd = s.root_disease
         rd === nothing && return

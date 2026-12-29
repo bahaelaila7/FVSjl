@@ -1,0 +1,10 @@
+DATABASE
+SQLOUT             1
+CREATE TABLE ZZ (A INT);
+EndSQL
+SQLOUT             1
+CREATE TABLE ZY
+ (A INT);
+EndSQL
+END
+SETSITE            1       122       200         0        70         0       500

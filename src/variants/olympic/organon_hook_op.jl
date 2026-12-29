@@ -14,9 +14,10 @@
 #                                     op_execute_nwo (IORG=1), fold DGRO→WK2, DDS→DG for all + DGBND;
 #                                     stash HGRO/CR2/MORTEXP on s.calib for the other hooks.
 #
-# OP is DGSD=0 AND ICL4=0 (op/grinit.f) ⇒ FULLY DETERMINISTIC: no OLDRN serial-correlation, no record
-# tripling, and DGSCOR returns FRM=1 (base/dgscor.f, DGSD<1). So the DDS→DG conversion is the plain
+# OP is DGSD=0 AND ICL4=0 (op/grinit.f) ⇒ FULLY DETERMINISTIC: no OLDRN serial-correlation, and DGSCOR
+# returns FRM=1 (base/dgscor.f, DGSD<1). So the DDS→DG conversion is the plain
 # DG=sqrt(d_ib²+exp(WK2+ln XDMULT))−d_ib with d_ib=DBH·op_bratio. Validated vs live FVSop_clean/g16.
+# Records triple only with a NUMTRIP card; then DDS is multiplied by EXP(FRM) for ORGANON's trees too (organon_trip_dg!).
 # =============================================================================
 
 _organon_rvars_sitset(s::StandState, ::Olympic) =
@@ -27,21 +28,6 @@ _op_organon_site(s::StandState) = (r = organon_rvars(s); (r[1], r[2]))
 
 "op/sitset.f:325-327 RVARS(3/4/5) = SDIDEF(16=DF), SDIDEF(3=GF), SDIDEF(19=WH) (MSDI_1/2/3)."
 _op_organon_msdi(s::StandState) = (r = organon_rvars(s); (r[3], r[4], r[5]))
-
-"op DGBND (op/dgbnd.f): DGMAX=7.92·exp(−0.03·min(DBH,150)) cap (RW sp17 exempt), then the SIZCAP cap."
-@inline function op_dgbnd(sp::Int, dbh::Float32, ddg::Float32, sizcap::AbstractMatrix)::Float32
-    if sp != 17
-        temdbh = dbh > 150f0 ? 150f0 : dbh
-        dgmax = 7.92f0 * fexp(-0.03f0 * temdbh)          # op/dgbnd.f EXP = expf
-        ddg > dgmax && (ddg = dgmax)
-        ddg < 0f0 && (ddg = 0f0)
-    end
-    if (dbh + ddg) > sizcap[sp, 1] && sizcap[sp, 3] < 1.5f0
-        ddg = sizcap[sp, 1] - dbh
-        ddg < 0.01f0 && (ddg = 0.01f0)
-    end
-    return ddg
-end
 
 """
     op_organon_prepare!(s)
@@ -54,6 +40,7 @@ stores ACALIB on `s.calib.organon_acalib` for the growth path. No-op unless the 
 """
 function op_organon_prepare!(s::StandState)
     t = s.trees; n = t.n
+    dbg_prepare_open!(s, s.control.lorgprep)
     n == 0 && return nothing
     # --- CRATET setup-time eligibility gate (op/cratet.f:160-209) ---
     iorg = zeros(Int32, n); nbig6 = 0
@@ -75,6 +62,7 @@ function op_organon_prepare!(s::StandState)
         @inbounds for i in 1:n; c.op_iorg[i] = nbig6 == 0 ? Int32(0) : iorg[i]; end
     end
     # no big-6 ⇒ PREPARE skipped (cratet.f:204-208); ORGOFF / INPFILE's LORGPREP: op/cratet.f:139 GO TO 261
+    s.control.lorganon && !s.control.lorgprep && dbg_prepare_in!(s, count(==(1), iorg), nbig6)
     (nbig6 == 0 || !s.control.lorganon || s.control.lorgprep) && return nothing
     # --- marshal ALL live records into the PREPARE buffer (op/cratet.f:216-241) ---
     species = Vector{Int32}(undef, n); dbh1 = Vector{Float32}(undef, n)
@@ -95,8 +83,10 @@ function op_organon_prepare!(s::StandState)
     bhage = ieven == 1 ? stage - 6 : 0                      # BREAST HEIGHT AGE (cratet.f:249)
     si_1, si_2 = _op_organon_site(s)                        # RAW SITEAR(16)/(19); PREPARE's own DF↔WH conv handles ≤0
     npts = max(1, Int(round(pival)))
+    dbg_prepare_trees!(s, count(==(1), iorg), species, dbh1, ht1or, cr1, expan1, stage, bhage)
     res = op_prepare_nwo(species, dbh1, ht1or, cr1, expan1, n, npts, stage, bhage, si_1, si_2; radgro = radgro,
                          ieven = ieven, ver = op_organon_version(s))
+    dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.acalib)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (op/cratet.f:338-354: only IORG=1 trees reloaded) ---
     @inbounds for i in 1:n
@@ -108,44 +98,23 @@ function op_organon_prepare!(s::StandState)
     return nothing
 end
 
-# {oc,op}/dgdriv.f:494-513 (identical in both ORGANON variants): `I1=ISCT(ISPC,1); IF(I1.EQ.0) GO TO 50` precedes the
-# attenuation, so a species with no records this cycle keeps its previous COR/HCOR. For LDGCAL species (all, by default)
-# COR=WCI+CORMLT·WCI and HCOR=WCI+CORMLT·DIFH (DIFH=HCOR_init−WCI, set at ICYC=1), CORMLT=EXP(-0.02773·SFINT) (expf).
-# SFINT=IY(ICYC+1)−IY(1) is the END-of-period clock; DGF already baked COR into WK2 before this runs, so the DG of
-# cycle N reads the COR attenuated at the end of cycle N−1 (`elapsed`), while the HCOR REGENT reads later in the same
-# cycle is the one just attenuated (`elapsed+sfint`) — the shared western driver's two clocks.
-function _organon_cor_attenuate!(s::StandState, elapsed::Float32, sfint::Float32)
-    c = s.calib
-    cormlt = fexp(-0.02773f0 * elapsed)
-    cormlt_h = fexp(-0.02773f0 * (elapsed + sfint))
-    species_sort!(s)
-    isct = s.control.sp_count_tab
-    @inbounds for sp in 1:MAXSP
-        (sp <= size(isct, 1) && isct[sp, 1] == 0) && continue
-        c.dg_cor[sp] = c.dg_cor_goal[sp] + cormlt * c.dg_cor_goal[sp]
-        c.htg_cor_small[sp] = c.dg_cor_goal[sp] + cormlt_h * (c.htg_cor_init[sp] - c.dg_cor_goal[sp])
-    end
-    return s
-end
-
 """
-    diameter_growth!(s, ::Olympic; sfint=5, tripling=false, kwargs...) -> nothing
+    diameter_growth!(s, ::Olympic; sfint=5, tripling=false, kwargs...) -> stash
 
 op/dgdriv.f per-cycle DGDRIV — the COOPERATING diameter driver. Fills `t.diam_growth` for EVERY tree
 from WK2 (op-native ln(DDS) for IORG=0; ORGANON DGRO-folded ln(DDS) for IORG=1) and stashes the
-ORGANON HGRO/CR2/MORTEXP on `s.calib` for height_growth!/crown_ratio_update!/mortality!. Returns
-`nothing` (no tripling: ICL4=0 on OP) so the shared `triple_records!` no-ops.
+ORGANON HGRO/CR2/MORTEXP on `s.calib` for height_growth!/crown_ratio_update!/mortality!. Returns what
+the copies take when the cycle triples (`trip_stash`, NUMTRIP), else `nothing` (ICL4=0 on OP).
 """
 function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                           tripling::Bool = false, kwargs...)
     organon_dgdriv_bare!(s)                                 # op/dgdriv.f:129-132 (ITRN=0 ⇒ INDS(4)=INDS(11)=1)
     t, c, p = s.trees, s.calib, s.plot
     n = t.n
-    # COR attenuation toward the calibration goal (dgdriv.f:508-513); dgf! reads c.dg_cor. Elapsed-time
-    # clock from the IY schedule (cormlt=1 at the first projection cycle). Inert (COR=0) when no calibration.
+    # COR attenuation toward the calibration goal (dgdriv.f:508-513), the shared rule; dgf! reads c.dg_cor, REGENT HCOR.
     elapsed = Float32(current_cycle_year(s) - Int(s.control.cycle_year[1]))
-    _organon_cor_attenuate!(s, elapsed, sfint)
-    op_dgcons!(s)                                           # ENTRY DGCONS — per-species site DGCON
+    dgdriv_attenuate_cor!(s, elapsed, sfint)
+    dbg_any(s) ? rpt_quiet(() -> op_dgcons!(s), s) : op_dgcons!(s)   # (Fortran runs it in CRATET only) # ENTRY DGCONS — per-species site DGCON
     dgf!(s, s.variant)                                      # WK2 = op-native ln(DDS) for IORG=0 trees
     wk2 = view(s.scratch.wk, 2, :)
     buf = op_build_organon_buffer!(s)                       # IORG gate + big-6 gate + /ORGANON/ buffer
@@ -177,6 +146,8 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees; ver = op_organon_version(s)), 3)
     err && (g = organon_common_growth(c, buf, isp_fvs, op_organon_dds))
+    D = dbg(s, "DGDRIV")
+    D && dbg_organon_dgdriv!(s, buf, wk2, stage, bhage, cyclg, th, err, op_organon_dds, op_organon_version(s))
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
     if g !== nothing
         @inbounds for i in 1:n
@@ -189,13 +160,16 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     cur_year = current_cycle_year(s)
     s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(cur_year) + sfint / 2f0)
+    dbg_any(s) && _tr_clgmult(s, Float32(cur_year) + Float32(sfint) / 2f0, cw)
     _misdg = _dm_effects_on(s)                      # dwarf mistletoe DG loss (misdgf.f, START-of-cycle DMR)
     _mmaxsp = _mis_tables(s.variant)[4]
     _mdgp = _misdg ? _mis_dgp(s) : _mis_tables(s.variant)[2]   # misdgf.f:98-148 MISTGMOD folded at the cycle's first MISDGF
+    stash, corr, pvmlt, vmlt = organon_trip_stash(s, tripling)
+    frm = stash === nothing ? organon_dgscor!(i -> wk2[i], s, corr, pvmlt, vmlt) : nothing      # a DGSTDEV card
     @inbounds for i in 1:n
         d = t.dbh[i]
         if d <= 0f0
-            t.diam_growth[i] = 0f0; continue
+            t.diam_growth[i] = 0f0; stash === nothing || (stash.dgU[i] = stash.dgL[i] = stash.rnU[i] = stash.rnL[i] = 0f0); continue
         end
         sp = isp_fvs[i]
         xbai = active_multiplier(s.control, :bai, sp, cur_year)
@@ -204,18 +178,26 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
         dib = d * bark
         dds = fexp(wk2[i] + xdgrow)
         cw === nothing || (dds *= cw[i])
+        if stash !== nothing
+            organon_trip_dg!(s, stash, i, sp, dib, dds, corr, pvmlt, vmlt, _misdg,   # op/dgdriv.f label 30
+                             _misdg ? ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])) : 1f0) do g
+                wc_dgbnd(sp, d, g, sizcap[sp, 1], sizcap[sp, 3])
+            end
+            continue
+        end
+        frm === nothing || (dds *= frm[i])
         dg = sqrt(dib * dib + dds) - dib
-        _misdg && (dg *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))   # op/dgdriv.f:550 MISDGF before DGBND
-        t.diam_growth[i] = op_dgbnd(sp, d, dg, sizcap)
+        _misdg && (dg *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))   # op/dgdriv.f:550 MISDGF before DGBND
+        t.diam_growth[i] = wc_dgbnd(sp, d, dg, sizcap[sp, 1], sizcap[sp, 3])   # op links wc/dgbnd.f
     end
-    # Stash the ORGANON per-tree outputs for the cooperating hooks (op has no tripling ⇒ index-stable).
+    D && dbg_organon_dgdriv_end!(s, view(t.dbh, 1:n), view(t.height, 1:n), Float32[wk2[i] for i in 1:n], Float32[t.diam_growth[i] for i in 1:n], cw, sfint,
+                                  stash, sp -> organon_trip_frm(s, sp, corr, pvmlt, vmlt), frm)
+    # Stash the ORGANON per-tree outputs for the cooperating hooks (TRIPLE: organon_orgtrip!).
     # IORG is a SLOT-indexed COMMON array (op/dgdriv.f:231-256 sets 1..ITRN only): slots beyond this call's ITRN keep their
     # last value, which CROWN reads for trees ESTAB adds afterwards (op/crown.f:279 with CR2(I)=0, execute2.f:210) ⇒
     # ICR=1. Grow-only stash; HGRO/CR2/MORTEXP are zeroed beyond NTREES by every EXECUTE, so they track n exactly.
     length(c.op_iorg) < n && resize!(c.op_iorg, n)
-    if length(c.op_hgro) != n
-        resize!(c.op_hgro, n); resize!(c.op_cr2, n); resize!(c.op_mortexp, n)
-    end
+    resize!(c.op_hgro, n); resize!(c.op_cr2, n); resize!(c.op_mortexp, n)
     @inbounds for i in 1:n
         c.op_iorg[i] = (g !== nothing) ? buf.iorg[i] : Int32(0)
         c.op_hgro[i] = (g !== nothing) ? g.hgro[i] : 0f0
@@ -223,7 +205,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
         c.op_mortexp[i] = (g !== nothing) ? g.deadexp[i] : 0f0
     end
     c.op_org_ran = (g !== nothing)
-    return nothing
+    return stash
 end
 
 """ORGANON VERSION for OP (op/sitset.f:60-70 `VERSION = IMODTY`, 2 = NWO unless ORGINFO set 3 = SMC; orin.f:145-149 clamps

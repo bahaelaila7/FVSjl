@@ -18,15 +18,11 @@
 # SCOPE: this ports the ORGANON *calibration* seam — the deterministic (DGSD=0) computation of
 # the ACALIB/TMPCAL height/crown/diameter calibration multipliers that ORGANON growth (C3-C6)
 # consumes — plus the ORGANON HT/CR *dubbing* (PRDHT/PRDCR) for valid ORGANON trees with missing
-# height/crown. VERSION=1 (SWO) ONLY. The NWO(2)/SMC(3)/RAP(4) branches (needed for OP=Olympic)
-# raise a clear error; their coefficient tables sit alongside SWO in the same Fortran and are a
-# thin OP follow-on.
+# height/crown. 
 #
-# NOT in scope here (measured, see docs/OC_VARIANT_PORT_AUDIT.md C2 verdict):
-#   • The DGCALIB (RAD=.TRUE.) diameter-growth calibration branch — it reuses the DG_SWO/bark/BAL
-#     machinery that is chunk C3; on inventory data with no radial-increment cores RAD=.FALSE.,
-#     so TMPCAL(3,*)=1.0 (organon/prepare.f:137-140) and the branch is not exercised. Deferred to
-#     C3 (a loud error fires if RADGRO>0 is ever passed).
+# Elsewhere:
+#   • The DGCALIB (RAD=.TRUE.) diameter-growth calibration from measured increments: organon_dgcalib
+#     (organon_diamgro.jl). Without increments TMPCAL(3,*)=1.0 (organon/prepare.f:137-140).
 #   • The FVS-native Wykoff HT-D dubbing for NON-valid-ORGANON trees (oc/cratet.f:587-804 via
 #     HTDBH) — that is shared-engine FVS machinery + OC Wykoff HT1/HT2 coefficients, NOT ORGANON.
 #     (This is what actually dubs the ocmin tree-20 LP record to HT=53.32 — measured, correcting
@@ -365,7 +361,7 @@ function organon_prepare_swo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0:
     # MEASURED live FVSoc_up, oct01 trees + 2 blank-height DF, forest 610: age 6 ⇒ ORGANON leaves the DF heights to
     # the FVS dub and all calibration ratios at 1.00 (TCuFt 1990 6500); age 60 ⇒ ORGANON dub + HT/DBH 0.79 (6295).
     # CKSP_EDIT (TERROR 1) is inert here: SPECIES = ORGSPC(ISP), always an SWO species.
-    berr = ntrees < 1 || ntrees > 2000 || npts <= 0 ||                          # SERROR 1, 3
+    berr = ntrees < 1 || ntrees > MAXTRE || npts <= 0 ||                        # SERROR 1, 3 (2000 in FVS, whose ORGANON arrays end there: docs/FVS_SOURCE_BUGS.md)
            (si_1 <= 0f0 && si_2 <= 0f0) ||                                       # SERROR 4
            (even && bhage <= 0) || (!even && bhage > 0) ||                       # SERROR 6, 7
            (even && (stage - bhage) <= 1) ||                                     # SERROR 8
@@ -552,6 +548,7 @@ and SWO (VERSION=1). Deterministic (DGSD=0).
 function oc_organon_prepare!(s::StandState)
     t = s.trees
     n = t.n
+    dbg_prepare_open!(s, s.control.lorgprep)
     n == 0 && return nothing
     # --- CRATET setup-time eligibility gate (oc/cratet.f:171-201) ---
     iorg   = zeros(Int32, n)
@@ -571,6 +568,7 @@ function oc_organon_prepare!(s::StandState)
     length(c.op_cr2) == n || resize!(c.op_cr2, n)
     fill!(c.op_cr2, 0f0)
     # ORGOFF / INPFILE's LORGPREP: oc/cratet.f:146 GO TO 261 (no PREPARE, IORG 0, ACALIB as set — 1 or the .INP file's)
+    s.control.lorganon && !s.control.lorgprep && dbg_prepare_in!(s, count(==(1), iorg), nbig6)
     if nbig6 == 0 || !s.control.lorganon || s.control.lorgprep
         fill!(c.op_iorg, Int32(0))       # cratet.f:216-218 zeroes IORG when ORGANON is skipped
         return nothing
@@ -604,8 +602,10 @@ function oc_organon_prepare!(s::StandState)
     npts = max(1, Int(round(pival)))
     # PREPARE reads MSDI_1/2/3 = RVARS(3/4/5) (organon/prepare.f:63-65) = SDIDEF(7)/SDIDEF(4)/SDIDEF(18) (oc/sitset.f:327-329).
     sdd = s.plot.sp_sdi_def
+    dbg_prepare_trees!(s, count(==(1), iorg), species, dbh1, ht1or, cr1, expan1, stage, bhage)
     res = organon_prepare_swo(species, dbh1, ht1or, cr1, expan1, radgro, n, npts, stage, bhage,
                               si_1, si_2, sdd[7], sdd[4], sdd[18], 0f0, ieven)
+    dbg_prepare_out!(s, count(==(1), iorg), iorg, dbh1, res.ht, res.cr, res.acalib)
     # --- write ORGANON-dubbed HT/CR back into the valid-ORGANON records that were MISSING them
     #     (oc/cratet.f:349-365: only IORG=1 trees are reloaded; KNTOHT/KNTOCR count the imputed ones) ---
     @inbounds for i in 1:n

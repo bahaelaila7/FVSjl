@@ -36,7 +36,8 @@ function ne_site_index_setup!(s::StandState)
     isisp <= 0 && (isisp = 27; p.site_species = Int32(27))
     sea[isisp] <= 0f0 && (sea[isisp] = 56f0)
     base = sea[isisp]
-    jsite = Int(ipoint[isisp])
+    jsite = Int(ipoint[isisp]); D = dbg(s, "SITSET")
+    D && rpt(s, "('MAIN REF SPECIES ',I5,' SITE INDEX ',F10.1)", isisp, base)
     @inbounds for ispc in 1:nspecies(v)
         sea[ispc] > 0.0001f0 && continue
         jspc = Int(ipoint[ispc])
@@ -48,6 +49,7 @@ function ne_site_index_setup!(s::StandState)
         else
             sea[ispc] = c + 1.104f0 * base
         end
+        D && rptl(s, "SDIDEF= ", p.sp_sdi_def[ispc], " JSPC= ", jspc, " JSITE= ", jsite)
     end
 
     # SDIDEF (sitset.f:491-498): per-species max SDI = SDICON unless BAMAX (or a keyword)

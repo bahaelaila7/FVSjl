@@ -4,7 +4,7 @@
 # Ported from: cr/*.f (the FVS Central Rockies variant). This is the FIRST WESTERN
 # variant (SN/NE/CS/LS are eastern). ~most of the Fortran is the shared, already-
 # implemented variant-agnostic engine; this directory holds only CR-specific
-# equations + data. Charter/doctrine: docs/CR_VARIANT_PORT_GOAL.md.
+# equations + data. Charter/doctrine: docs/archive/plans/CR_VARIANT_PORT_GOAL.md.
 #
 # Validation oracle: live Fortran relinked from bin/FVScr_buildDir/*.o
 # (tmp/oracles/FVScr_new). NO FVSjulia oracle — the live binary + Fortran source are
@@ -34,6 +34,6 @@ htg_period(::CentralRockies) = 10f0          # /CONTRL/ YR = 10 (cr/blkdat.f:126
 # Mortality = the shared morts.f driver: mort_ri_scale(::CentralRockies)=0.5 (species.jl; cr/morts.f:490 RI=0.5*RI) and the
 # default mort_dbh_threshold (LZEIDE ? DBHZEIDE : DBHSTAGE, cr/morts.f:204-205).
 
-const CR_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "centralrockies"))
+const CR_DATADIR = DataDir("centralrockies")
 
 coefficients(::CentralRockies) = cached_coefficients(() -> load_species_coefficients(CR_DATADIR), "CR")

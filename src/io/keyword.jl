@@ -50,6 +50,8 @@ end
 "Uppercase a keyword name (UPKEY)."
 upkey(s::AbstractString) = uppercase(s)
 
+const IREAD = 15             # the keyword file's unit (blkdat.f)
+
 """
     KeywordReader(io)
 
@@ -75,9 +77,28 @@ mutable struct KeywordReader
     rd_ibbout::Bool
     rd_isdout::Int32
     rd_imcout::Int32          # IMCOUT (rdin.f:2576 SMCOUT; never reset): RDSOUT's Monte-Carlo spread table unit
+    # Blister-rust BLOCK DATA (brblkd*.f) that BRINIT does not reset: BRSS (the last BRSEED), ICFMT (CANFMT), ICIN (CANKDATA).
+    br_seed::Float64
+    br_icfmt::String          # "" = the BLOCK DATA format
+    br_icin::Int32            # 0 = the BLOCK DATA unit
+    rep_state::Any            # the stand being read, when a main report is written (KEYRDR echoes comments on JOSTND)
+    name::String              # CKEYFN, the keyword file's name on the report
+    iread::Int                # IREAD, the unit `io` reads: IREAD, or the one ADDFILE or CLOSE named
+    icl1::Int                 # ICL1, the unit to go back to at the end of an ADDFILE file (0 = none)
+    streams::Dict{Int,IO}     # the units keywords were read from before, each where it stopped
+    insect_note::Bool         # LXN_ON (wsbwe/txnote.f): an insect model block of this run has already been read
+    bwe_run::Any              # BweRun: what the budworm model keeps from stand to stand
+    written::Set{String}      # the files that hold text of this run (unit_write!)
+    at_end::Bool              # KEYRDR met the end of `io`: a second one means a keyword block met it first
+    josume::Int               # JOSUME (blkdat.f: 13), the unit of the last CHEAPO card that named one; no stand resets it
+    jocalb::Int               # JOCALB: AK's and NC's grinit.f do not set it back to 0, so a CALBSTAT card serves the later stands too
+    unit_old::Dict{Int,Bool}  # units connected by an OPEN card: its STATUS was not UNKNOWN (gfortran keeps it as the connection's status)
+    jostnd::Int               # JOSTND, the unit of the main report (blkdat.f: 16) until a DEBUG card names another; no stand resets it
+    dbstk::Any                # COMMON /DBSTK/ (DbStack, debug_trace.jl): GRINIT's DBINIT leaves the names behind ITOP in place
 end
 KeywordReader(io::IO, record_count::Int, heading_done::Bool) =
-    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0))
+    KeywordReader(io, record_count, heading_done, Dict{Int,String}(), 2, Dict{Int,Int}(), false, Int32(0), Int32(0),
+                  55329.0, "", Int32(0), nothing, "", IREAD, 0, Dict{Int,IO}(), false, nothing, Set{String}(), false, 13, 0, Dict{Int,Bool}(), 16, nothing)
 function KeywordReader(io::IO)
     # Normalize line endings to LF so `readline` works for every style FVS accepts: LF (Unix),
     # CRLF (DOS, e.g. snt01.key), AND CR-only (old Mac, e.g. net01.key — 0 newlines, all CR). Without
@@ -86,8 +107,6 @@ function KeywordReader(io::IO)
     KeywordReader(IOBuffer(content), 0, false)
 end
 
-const IREAD = 15             # the keyword file's unit (blkdat.f)
-
 """
     unit_reader(kr, unit) -> next!
 
@@ -95,13 +114,30 @@ Sequential formatted READs of `unit` from where the previous reads left it: `nex
 of the file. `path` = the file bound to the unit; an unconnected unit is gfortran's `fort.<unit>`.
 """
 function unit_reader(kr::KeywordReader, unit::Int, path::AbstractString = get(kr.units, unit, "fort.$unit"))
-    lines = isfile(path) ? readlines(path) : String[]
+    lines = isfile(path) && !(path in kr.written) ? readlines(path) : String[]      # a unit the run has written to stands at its end
     return function ()
         pos = get(kr.unit_pos, unit, 0) + 1
         pos > length(lines) && return nothing
         kr.unit_pos[unit] = pos
         return lines[pos]
     end
+end
+
+"""
+    switch_input!(kr, unit)
+
+IREAD = `unit`: the next keywords come from that unit, from where its earlier reads stopped.
+"""
+function switch_input!(kr::KeywordReader, unit::Int)
+    unit == kr.iread && return
+    kr.streams[kr.iread] = kr.io
+    kr.io = get!(kr.streams, unit) do
+        next! = unit_reader(kr, unit); b = IOBuffer()
+        while (l = next!()) !== nothing; println(b, l); end
+        seekstart(b)
+    end
+    kr.iread = unit; kr.at_end = false
+    return
 end
 
 @inline _looks_numeric(field::AbstractString) =
@@ -150,9 +186,11 @@ keyword stream (and IRECNT record numbering) is identical to Fortran:
     empty (length-0) line is returned as a blank-name record;
   * `COMMENT … END` blocks are consumed; `STOP` and EOF are reported.
 """
-function read_keyword!(r::KeywordReader)
+function read_keyword!(r::KeywordReader; fmin::Bool = false,     # fmin: FMKEYRDR, which echoes COMMENT under NOECHO too
+                       ldebug::Union{Nothing,Bool,String} = nothing)     # LDEBUG: INITRE's DEBUG, a value, or the routine that asked DBCHK
+    lcom = false                                              # LCOM: a comment line was the last one echoed
     while true
-        eof(r.io) && return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0)
+        eof(r.io) && (r.at_end = true; return _record("", "", N_KEY_FIELDS, false, 0, KW_EOF, 0))
         record = readline(r.io)
         r.record_count += 1
 
@@ -164,23 +202,46 @@ function read_keyword!(r::KeywordReader)
         head8 = upkey(rpad(length(record) >= 8 ? record[1:8] : record, 8))
         # keyrdr.f:55-59: STOP is matched on the FULL 8-char field (TMP=RECORD(1:8), TMP.EQ.'STOP'), NOT a
         # 4-char prefix (that's END, keyrdr.f:92 TMP(1:4)). So "STOPPED"/"STOPxxx" must NOT trigger STOP.
-        head8 == "STOP    " && return _record("STOP", record, N_KEY_FIELDS, false, 0, KW_STOP, 0)
+        stop = head8 == "STOP    " && !fmin             # FMKEYRDR does not know STOP: a keyword like any other
+        stop && r.heading_done && rpt(r.rep_state, "(/' STOP')")
+        stop && return _record("STOP", record, N_KEY_FIELDS, false, 0, KW_STOP, 0)
 
         # first non-comment, non-heading-blank record prints the heading (keywd.f:76)
+        r.heading_done || rpt_options_heading(r.rep_state, r.name)
         r.heading_done = true
 
         # * comment or space-padded blank (but NOT a length-0 line) — skipped (keywd.f:89)
+        if rpt_on(r.rep_state) && (startswith(record, '*') || strip(record) == "")
+            lcom || rpt(r.rep_state, "(/)")
+            lcom = true
+            rpt(r.rep_state, "(T12,A)", isempty(rstrip(record)) ? " " : rstrip(first(record, 250), ' '))
+        else
+            lcom = false
+        end
         !isempty(record) && (record[1] == '*' || strip(record) == "") && continue
 
         if head8[1:7] == "COMMENT"                       # consume through END (keywd.f:103)
+            echo = rpt_on(r.rep_state) && (fmin || rpt_echo(r.rep_state))
+            echo && rpt(r.rep_state, "(/A)", head8)
             while !eof(r.io)
                 c = readline(r.io); r.record_count += 1
-                uppercase(rpad(length(c) >= 4 ? c[1:4] : c, 4)) == "END " && break
+                if uppercase(rpad(length(c) >= 4 ? c[1:4] : c, 4)) == "END "
+                    echo && rpt(r.rep_state, "(/A4)", "END ")
+                    break
+                end
+                echo && rpt(r.rep_state, "(T12,A)", rstrip(first(c, 250), ' '))
             end
             continue
         end
 
-        return _decode_keyword(record)                   # length-0 → blank-name record
+        rec = _decode_keyword(record)                    # length-0 → blank-name record
+        if rpt_on(r.rep_state)
+            _rpt_card!(r.rep_state, r, rec)
+            e = _mrep(r.rep_state).e; e[:kw] = (r, rec); e[:raw] = copy(rec.values)
+            (ldebug === nothing ? get(e, :debug, false)::Bool : ldebug isa Bool ? ldebug : dbg(r.rep_state, ldebug)) &&
+                _kdmp!(r.rep_state)                          # keyrdr.f:168 IF (LDEBUG) CALL KEYDMP
+        end
+        return rec
     end
 end
 
@@ -255,9 +316,20 @@ matching the YAML form). Lets a modern YAML keyword file be converted back for l
 # (e.g. "         BARE GROUND PLANT" — the 'B' is at col 10), the positional 10-col render
 # would DROP it, so it must be carried verbatim as raw. (Was: any blank-name ⇒ plain, which
 # silently truncated such ids through the .key→.yaml / .key→.key field round-trip.)
-_is_plain_keyword(rec::KeywordRecord) =
-    occursin(r"^[A-Za-z][A-Za-z0-9]*$", strip(rec.name)) ||
-    (isempty(strip(rec.name)) && strip(first(rec.raw, 10)) == "")
+#
+# A record read from a file must also give its words back: text in columns 9-10 ("LOBLOLLY01"), a number that runs over
+# a field boundary, or a title that starts like a keyword is carried verbatim.
+function _is_plain_keyword(rec::KeywordRecord)
+    (occursin(r"^[A-Za-z][A-Za-z0-9]*$", strip(rec.name)) ||
+     (isempty(strip(rec.name)) && strip(first(rec.raw, 10)) == "")) || return false
+    isempty(rec.raw) && return true
+    startswith(rec.raw, ' ') && !isempty(strip(first(rec.raw, 10))) && return false
+    return split(uppercase(rec.raw)) == split(uppercase(_card_text(rec)))
+end
+
+# The fixed-column text of a card: name in columns 1-8, field i in columns 10i+1 .. 10i+10.
+_card_text(rec::KeywordRecord) =
+    rstrip(rpad(strip(rec.name), 10) * join(rpad(strip(rec.fields[i]), 10) for i in 1:_last_present_field(rec)))
 
 # Render keyword records to fixed-column `.key` text (the inverse of KEYRDR decode).
 function _render_keyfile(io::IO, records::AbstractVector{KeywordRecord})
@@ -266,13 +338,7 @@ function _render_keyfile(io::IO, records::AbstractVector{KeywordRecord})
             println(io, rstrip(rec.raw))                # free-form line: emit verbatim
             continue
         end
-        name = strip(rec.name)
-        np = _last_present_field(rec)
-        line = rpad(name, 10)                           # cols 1-8 name (+ blank 9-10)
-        for i in 1:np
-            line *= rpad(strip(rec.fields[i]), 10)      # field i at cols 10i+1 .. 10i+10
-        end
-        println(io, rstrip(line))
+        println(io, _card_text(rec))
     end
 end
 
@@ -280,6 +346,7 @@ end
 keyfile_string(records::AbstractVector{KeywordRecord}) =
     (io = IOBuffer(); _render_keyfile(io, records); String(take!(io)))
 
+"`write_keyfile(records, path)`: writes keyword records as a keyword file with FVS's fixed columns."
 function write_keyfile(records::AbstractVector{KeywordRecord}, path::AbstractString)
     open(path, "w") do io
         _render_keyfile(io, records)

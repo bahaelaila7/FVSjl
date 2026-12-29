@@ -5,6 +5,7 @@
 #   ie_carryrd   RDPR's Live_Merch_CuFt reads WK1 of the dead records' slots, which the previous stand's DGDRIV left
 #   ci_carrypct  a dead record's BAPctile is the previous stand's PCT in its slot
 #   ws_carryhtg, ws_carry3  WS HTGF reads HTG in the slots above ITRN: the previous stand's
+#   ws_rejslot              a rejected last tree record (no DBH, IMC 8, HISTORY 6, site tree) keeps its HTG in slot ITRN+1; FVS35 before FVS14
 #   bc_mistsize  FVS_DM_Sz_Sum_Metric    bc_stats, on_stats  the metric STATS table (metric/base/stats.f)
 #   bc_dbfuel, on_dbfuel  FVS_StandInit's metric FUEL_ columns (cm names, tonnes/ha)
 #   ie_words*    unknown words and rejected fields inside ESTAB / RDIN / MISTOE blocks ⇒ FVS01 / FVS04
@@ -21,12 +22,30 @@
 #   ut_carB      a sampling weight on an exact tie in the .sum header (E15.7)
 #   ie_cutht2    a height-ranked thin resets the priorities for the next ones
 #   ie_cutorder  thins and SPECPREF / SPLEAVE out of date order   ie_cutht  a height range narrower than the DBH range ranks by HT (LPDBH)
-# Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25.
+#   ie_ecgrp*    HRVRVN for species groups by name: ecin.f:43 dimensions ISPGRP (10,52), not (30,92), so other species get the price;
+#                units 2-5, twelve groups (upstream issue 115)
+#   {sn,ie,wc}_spf*  the species field of the fire model's cards (spdecd.f): blank, unknown code, code, species group, FUELPOOL;
+#                a group writes to its own array slot (fmin.f), so SNAGFALL / SNAGDCAY by group change nothing
+#   {sn,ie,wc}_spb*  the same field on the base model's cards; ie_spbbad2: CWEQN, DEFECT, LBSCFV
+#   {ie,bc,on}_dwdsnag  a fire with the snag, down wood, fuel and canopy profile tables, in both systems of units   ie_stats  FVS_Stats_Species, FVS_Stats_Stand
+#   ie_sym*      `=`, `&`, `|` alone in an expression (COMPUTE, IF, PARMS); ie_sym1 ends with FVS39 and has no summary
+#   ie_timeall   TIMEINT 0 after a TIMEINT for one cycle
+#   ie_ipvec     a stand without trees after one with trees: ActPt of its planted trees is the plot number of the stand before (IPVEC)
+#   ie_dbreal    REAL cells in the integer columns INV_YEAR, AGE and NUM_PLOTS are cut off
+#   ie_ecgrplb   LBSCFV for a species group: the weight goes to the species ecin.f reads there
+#   ie_spfblk50  SNAGBRK with the 50 % years blank: they are read back from HTX (fmin.f:533)
+#   ie_fadj*     FLAMEADJ: multiplier, percent crowning, both, a given flame length (fmburn.f:500-583)
+#   ie_spfgrp15  SNAGBRK for groups 14 and 15 = the height loss of species MAXSP-g (AF, ES), which the stand has
+#   {sn,ie}_fix*  FIXMORT's options replace, add, max, multiply with the kill concentrated on points, on small or on large trees (field 7)
+#   *_formdef    MCFDLN and BFFDLN with coefficients other than 0 and 1
+#   {sn,ie}_evfire*  SIMFIRE of an event behind dated ones: which fire belongs to the event; ie_evfirep: with PARMS
+# KWMETHODS_CASES=<regular expression> runs some cases only.
+# Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25; ie_ecgrp*, *_spf*, *_spb* 2026-12-27.
 
 using Test, FVSjl, SQLite, SHA
 
 const _KWT_DIR = joinpath(@__DIR__, "..", "fixtures", "kwmethods")
-const _KWT_CASES = sort([f[1:end-7] for f in readdir(_KWT_DIR) if endswith(f, ".key.in")])
+const _KWT_CASES = sort([f[1:end-7] for f in readdir(_KWT_DIR) if endswith(f, ".key.in") && occursin(Regex(get(ENV, "KWMETHODS_CASES", "")), f[1:end-7])])
 _kwt_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _kwt_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _kwt_field(v::Integer) = string(v)
@@ -62,7 +81,7 @@ function _kwt_cover(txt)
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    @test length(_KWT_CASES) == 56
+    haskey(ENV, "KWMETHODS_CASES") || @test length(_KWT_CASES) == 145
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

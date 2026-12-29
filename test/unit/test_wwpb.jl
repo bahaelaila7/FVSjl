@@ -1,37 +1,13 @@
-# Westwide Pine Beetle (WWPB) model — the reachable BMIN stand-level output-block
-# reader (kw_wwpbin!) + the BMRANN MINSTD RNG + BLOCK-DATA/BMINIT defaults, with
-# the INERT-seam A/B.  WWPB is a landscape Parallel-Processing-Extension model
-# whose outbreak driver (BMDRV from ALSTD2) + FVS mortality hand-back (BMKILL/WK2
-# from PPMAIN) live in a PPE spatial harness that is ABSENT from this FVS tree —
-# every FVS*_buildDir links the base/exbm.f no-op stub and no sourceList compiles
-# wwpb/*.f.  So the outbreak is unreachable via any single-stand run; the only
-# reachable entry is the stand-level BMIN output block (keywds.f option 126,
-# initre.f `CALL BMIN`), which merely schedules .bm* report activities and applies
-# no mortality — hence faithfully inert.
-#
-# VALIDATED HERE:
-#   * BMRANN  — the full pristine wwpb/bmrann.f, seed 55329 → 8-draw Float32 hex
-#     stream, BIT-EXACT vs the standalone gfortran-16 driver over the PRISTINE
-#     Fortran (scratchpad/wwpb/driver_bmrann.f).  The first 6 draws coincide with
-#     DFTM's TMRANN — same MINSTD LCG (a=16807, m=2^31-1, ÷2^31), same seed.
-#   * BMRNSD  — reseed odd-forcing + LSET=false default-reset.
-#   * kw_wwpbin! — MAINOUT/TREEOUT/BKPOUT/VOLOUT/END parse into s.wwpb (flags +
-#     the OPNEW output requests with faithful IDT/nyears/incr field decode).
-#   * INERT seam — a stand carrying a WwpbState projects .sum-byte-identically to
-#     one with no BMIN block.
-#
-# DOCTRINE: like DFB/DFTM/WPBR, WWPB ships nowhere; a numeric oracle would be a
-# RELINK, but here the reachable numeric surface (the RNG) is small + self-
-# contained, so its golden comes from a tiny gfortran-16 driver over the pristine
-# Fortran.  The full beetle dynamics await a port of the absent PPE harness.
-
+# Westwide Pine Beetle: the keyword block BMIN, the random numbers of BMRANN, the defaults, and the routines that work on one stand, each
+# against small Fortran drivers of wwpb/*.f (gfortran). A stand with a BMIN block grows as one without: the beetle runs only in a landscape
+# run (test_ppe_beetle_runs.jl).
 using Test
 using FVSjl
 const _FW = FVSjl
 
 _hexw(x::Float32) = uppercase(string(reinterpret(UInt32, x); base = 16, pad = 8))
 
-# --- golden from scratchpad/wwpb/driver_bmrann.f over pristine wwpb/bmrann.f ---
+# --- golden from test/oracle/drivers/wwpb/driver_bmrann.f over pristine wwpb/bmrann.f ---
 const _G_BMRANN = ("3EDDB57A", "3F5AB21B", "3F630A07", "3F2734C9",
                    "3EF4FB2C", "3F4AF646", "3F6E7B68", "3F67EA59")
 
@@ -77,7 +53,8 @@ const _WWPB_BLOCK = "BMIN\n" *
 # A BMIN block that only names the extension (all defaults) — for the inert A/B.
 const _WWPB_MIN = "BMIN\nEND\n"
 
-@testset "Westwide Pine Beetle (WWPB) — BMIN block + BMRANN RNG (inert seam)" begin
+FVSjl.with_disabled_insects() do
+@testset "Westwide Pine Beetle (WWPB) — BMIN block, BMRANN, routines of one stand" begin
 
     @testset "BMRANN Lehmer stream (bit-exact vs pristine bmrann.f, seed 55329)" begin
         w = _FW.wwpb_defaults!(_FW.InlandEmpire())
@@ -165,24 +142,8 @@ const _WWPB_MIN = "BMIN\nEND\n"
         @test rows(wwpb_key) == base       # full BMIN block ⇒ still byte-identical (inert)
     end
 
-    @testset "WWPB DISPERSE outbreak fires end-to-end (kills lodgepole)" begin
-        # The DISPERSE keyword activates the reconstructed single-stand outbreak
-        # (wwpb_apply! → wwpb_outbreak_cycle! → bmkill!). On this LP-host stand the
-        # MPB kills lodgepole, so the .sum diverges from the inert BMIN-only run and
-        # shows lower live TPA. End-to-end composition of the ten bit-exact kernels;
-        # the outbreak magnitude is reconstruction, not bit-exact.
-        disp_key = joinpath(dir, "disp.key")
-        write(disp_key, _wwpb_head("WWPB DISP  ") *
-              "BMIN\nDISPERSE         1.0       5.0       3.0      20.0\nEND\n" *
-              "ECHOSUM\nPROCESS\nSTOP\n")
-        cp(joinpath(dir, "shared.tre"), joinpath(dir, "disp.tre"); force = true)
-        base = rows(ctrl_key); disp = rows(disp_key)
-        @test disp != base                                    # the outbreak alters the projection
-        @test parse(Float64, split(disp[end])[3]) < parse(Float64, split(base[end])[3])  # LP killed
-    end
-
     # -------------------------------------------------------------------------
-    # LANDSCAPE model (synthetic PPE harness, USER-approved) — chunk 1-2.
+    # The routines of one stand.
     # -------------------------------------------------------------------------
     @testset "BMDBHC — DBH → size class (bmdbhc.f vs UPSIZ breakpoints)" begin
         up = copy(FVSjl.WWPB_UPSIZ_DEFAULT)     # 3,6,9,12,15,18,21,25,30,50
@@ -210,9 +171,8 @@ const _WWPB_MIN = "BMIN\nEND\n"
         put!(2, 7,  8.0, 44.0, 40, 1.2, 10.0, 10.0)   # LP host, class 3
         put!(3, 3, 13.0, 60.0, 55, 0.9, 25.0, 15.0)   # DF nonhost, class 5
         t.n = 3
-        alpha(sp) = sp == 7 ? "LP" : (sp == 3 ? "DF" : "OT")
         st = FVSjl.WwpbStand()
-        FVSjl.bmsdit!(st, t, w, alpha)
+        FVSjl.bmsdit!(st, t, w, ==(7))
         # host TPA lands in class 3 (=30), nonhost in class 5 (=15)
         @test st.tree[3, 1] == 30.0f0
         @test st.tree[5, 2] == 15.0f0
@@ -247,7 +207,7 @@ const _WWPB_MIN = "BMIN\nEND\n"
     end
 
     @testset "BMCGRF — GRF/GRFSTD/RVDNST BIT-EXACT vs gfortran-16 driver (bmcgrf.f)" begin
-        # golden: scratchpad/wwpb/driver_bmcgrf.f over the pristine wwpb/bmcgrf.f,
+        # golden: test/oracle/drivers/wwpb/driver_bmcgrf.f over the pristine wwpb/bmcgrf.f,
         # gfortran-16. Stand: BAH(icls)=2+1.5·icls, BANH=0.5, RVDSC=0.90, RVDFOL=0
         # (→1), all other stressors 0, PBSPEC=1, LCDENS=T. Float32 hex (Z8.8).
         hx(x) = reinterpret(UInt32, x)
@@ -268,7 +228,7 @@ const _WWPB_MIN = "BMIN\nEND\n"
     end
 
     @testset "BMINIT coeffs — MSBA/UPBA/INC BIT-EXACT vs gfortran-16 (bminit.f)" begin
-        # golden: scratchpad/wwpb/driver_bminit.f (verbatim bminit.f MSBA/UPBA/INC
+        # golden: test/oracle/drivers/wwpb/driver_bminit.f (verbatim bminit.f MSBA/UPBA/INC
         # lines), gfortran-16, UPSIZ=3,6,9,12,15,18,21,25,30,50. Float32 hex.
         hx(x) = reinterpret(UInt32, x)
         c = FVSjl.wwpb_init_coeffs(copy(FVSjl.WWPB_UPSIZ_DEFAULT))
@@ -287,7 +247,7 @@ const _WWPB_MIN = "BMIN\nEND\n"
     end
 
     @testset "BMCBKP — BKP brood BIT-EXACT vs gfortran-16 driver (bmcbkp.f)" begin
-        # golden: scratchpad/wwpb/driver_bmcbkp.f over the pristine wwpb/bmcbkp.f
+        # golden: test/oracle/drivers/wwpb/driver_bmcbkp.f over the pristine wwpb/bmcbkp.f
         # (with GPGET2/GPADD stubbed to LOK=false ⇒ the normal, non-bad-year path),
         # gfortran-16. PBSPEC=1, NBGEN=1, NIBGEN=2, PBKILL(3)=10, PBKILL(5)=5, all
         # else 0 ⇒ BKP = Σ MSBA·PBKILL·INC(1,·). Float32 hex (Z8.8).
@@ -303,7 +263,7 @@ const _WWPB_MIN = "BMIN\nEND\n"
     end
 
     @testset "BMCSPT — special-tree proportion BIT-EXACT vs gfortran-16 (bmcspt.f)" begin
-        # golden: scratchpad/wwpb/driver_bmcspt.f over the pristine wwpb/bmcspt.f,
+        # golden: test/oracle/drivers/wwpb/driver_bmcspt.f over the pristine wwpb/bmcspt.f,
         # gfortran-16, PBSPEC=1. MEASURED: the nested overlap correction is dead
         # code (uninitialized JK loop never fires) ⇒ SPCLT = clamp(Σ SP, 0, 1) with
         # ==0→0 / ==1→1 short-circuits. Float32 hex.
@@ -322,7 +282,7 @@ const _WWPB_MIN = "BMIN\nEND\n"
     end
 
     @testset "BMCNUM — attractiveness numerator BIT-EXACT vs gfortran-16 (bmcnum.f)" begin
-        # golden: scratchpad/wwpb/driver_bmcnum.f over pristine bmcnum.f+bmcspt.f,
+        # golden: test/oracle/drivers/wwpb/driver_bmcnum.f over pristine bmcnum.f+bmcspt.f,
         # gfortran-16. PBSPEC=1, no special trees, USERA=1, REPPHE→1, SSBATK=0,
         # GRFSTD=0.8, BAH(i)=2+1.5i, BANH=0.5, TREE=50, ISCMIN(1)=3. Float32 hex.
         hx(x) = reinterpret(UInt32, x)
@@ -341,21 +301,8 @@ const _WWPB_MIN = "BMIN\nEND\n"
         @test st.repphe == 1.0f0              # 0 → 1
     end
 
-    @testset "BMATCT — single-stand BKP saturation BIT-EXACT vs gfortran-16 (bmatct.f)" begin
-        # golden: scratchpad/wwpb/driver_bmatct.f over pristine bmatct.f (SPLAAR/
-        # SPLALO/SPLADS/GPGET2 stubbed), gfortran-16, BMSTND=1, OUTOFF=T. The
-        # redistribution collapses to BKP = TFOOD·(1−exp(−ALPHA·BKP/(TFOOD+1e-6))),
-        # ALPHA=0.365 (SDD=0). BKP=100, TFOOD=50 ⇒ 50·(1−exp(−0.73)) ≈ 25.9.
-        hx(x) = reinterpret(UInt32, x)
-        st = FVSjl.WwpbStand(); w = FVSjl.wwpb_defaults!(v)
-        st.bkp = 100.0f0; st.bkpips = 0.0f0; st.tfood[1] = 50.0f0; st.tfood[2] = 0.0f0
-        FVSjl.bmatct_single!(st, w; sdd = 0.0f0, ipson = false)
-        @test hx(st.bkp)    == 0x41CF3C85     # saturated BKP into the stand
-        @test hx(st.bkpips) == 0x00000000     # NEWBKP(2)=0 ⇒ BKPIPS 0 (no Ips DV)
-    end
-
     @testset "BMCBET — beta-dist weights BIT-EXACT vs gfortran-16 (bmcbet.f AS245+AS63)" begin
-        # golden: scratchpad/wwpb/driver_bmcbet.f over the pristine wwpb/bmcbet.f
+        # golden: test/oracle/drivers/wwpb/driver_bmcbet.f over the pristine wwpb/bmcbet.f
         # (self-contained: ALNGAM AS245 + BETAIN AS63 are defined IN the file),
         # gfortran-16. Two ABETA/range cases. Float32 hex (Z8.8).
         hx(x) = reinterpret(UInt32, x)
@@ -373,7 +320,7 @@ const _WWPB_MIN = "BMIN\nEND\n"
     end
 
     @testset "BMISTD — stochastic kill kernel BIT-EXACT vs gfortran-16 (bmistd.f)" begin
-        # golden: scratchpad/wwpb/driver_bmistd.f over pristine bmistd.f+bmcbet.f+
+        # golden: test/oracle/drivers/wwpb/driver_bmistd.f over pristine bmistd.f+bmcbet.f+
         # bmrann.f (SPLAAR stubbed), gfortran-16, seed 55329, SAREA=1, GRF=1,
         # TVOL=10, no special trees. The exact BMRANN stream + bmcbet! + kill
         # phases must all match. Float32 hex (Z8.8).
@@ -400,52 +347,23 @@ const _WWPB_MIN = "BMIN\nEND\n"
     end
 
     @testset "BMKILL — BM→FVS mortality handback BIT-EXACT vs gfortran-16 (bmkill.f)" begin
-        # golden: scratchpad/wwpb/driver_bmkill.f over pristine bmkill.f+bmdbhc.f
+        # golden: test/oracle/drivers/wwpb/driver_bmkill.f over pristine bmkill.f+bmdbhc.f
         # (OPBISR/SVMORT stubbed), gfortran-16. 2 LP trees, class 3, PROB=25, WK2=2,
         # OTPA(3,host)=50. Reconciled WK2 = MFAST+MBTL. Float32 hex.
         hx(x) = reinterpret(UInt32, x)
-        alpha(sp) = sp == 7 ? "LP" : "OT"
         mktree() = (t = FVSjl.TreeList(10); t.species[1] = 7; t.species[2] = 7;
                     t.dbh[1] = 7.0f0; t.dbh[2] = 7.0f0; t.tpa[1] = 25.0f0; t.tpa[2] = 25.0f0;
                     t.n = 2; t)
+        p = FVSjl.wwpb_ppe_init(FVSjl.BlueMountains()); p.ibmyr1 = 1990; p.bmstnd = 1; p.pbspec = 1; p.hspec[1, 7] = 1
+        c = FVSjl.WwpbPpeCtx(p; miy = [1990, 2000, 2010], sarea = Float32[40]); c.bmsdix = [1]; c.stock = [true]
+        kill(tpbk) = begin
+            st = FVSjl.WwpbStand(); st.otpa[3,1] = 50.0f0; st.tpbk[3,1,3] = tpbk; wk2 = Float32[2.0, 2.0]
+            FVSjl.bmkill_ppe!(c, [st], 1, mktree(), wk2; order = [(7, [1, 2])], hspec = p.hspec); wk2
+        end
         # case A — beetle kill 30/50 of class 3 ⇒ WK2 = min(30/50,1)·25 ≈ 14.99999
-        stA = FVSjl.WwpbStand(); wA = FVSjl.wwpb_defaults!(v)
-        stA.otpa[3,1] = 50.0f0; stA.tpbk[3,1,3] = 30.0f0
-        wk2A = Float32[2.0, 2.0]; FVSjl.bmkill!(stA, wA, mktree(), wk2A, alpha)
-        @test hx(wk2A[1]) == 0x416FFFFF && hx(wk2A[2]) == 0x416FFFFF
+        @test hx.(kill(30.0f0)) == [0x416FFFFF, 0x416FFFFF]
         # case B — TPBK 60 > OTPA 50 ⇒ MBTL clamps to PROB, then PROB−WK2<1e-6 bound
-        stB = FVSjl.WwpbStand(); wB = FVSjl.wwpb_defaults!(v)
-        stB.otpa[3,1] = 50.0f0; stB.tpbk[3,1,3] = 60.0f0
-        wk2B = Float32[2.0, 2.0]; FVSjl.bmkill!(stB, wB, mktree(), wk2B, alpha)
-        @test hx(wk2B[1]) == 0x41C7FFFF     # 25 − 1e-6 (PROB bound)
-    end
-
-    @testset "WWPB outbreak orchestration — end-to-end composition (behavioral)" begin
-        # The reconstructed single-stand PPMAIN/BMDRV loop composing the ten
-        # bit-exact kernels. NOT bit-exact (the outer harness source is absent) —
-        # asserts the composition is COHERENT: seeded inventory damage drives a
-        # multi-year outbreak that produces beetle mortality scaling with the seed.
-        c = FVSjl.wwpb_init_coeffs(copy(FVSjl.WWPB_UPSIZ_DEFAULT))
-        alpha(sp) = sp == 7 ? "LP" : "OT"   # LP = lodgepole, the MPB host
-        mktree() = begin
-            t = FVSjl.TreeList(100)
-            p(i, sp, d, h, cr, htg, cfv, tp) = (t.species[i] = Int32(sp); t.dbh[i] = Float32(d);
-                t.height[i] = Float32(h); t.crown_pct[i] = Int32(cr); t.ht_growth[i] = Float32(htg);
-                t.cuft_vol[i] = Float32(cfv); t.tpa[i] = Float32(tp))
-            p(1, 7, 7.0, 45, 50, 1.0, 8.0, 60); p(2, 7, 13.0, 65, 45, 0.9, 25.0, 40)
-            p(3, 7, 19.0, 80, 40, 0.7, 60.0, 25); t.n = 3; t
-        end
-        runkill(seedtpa) = begin
-            st = FVSjl.WwpbStand(); w = FVSjl.wwpb_defaults!(v); t = mktree()
-            seed = zeros(Float32, 10); seed[3] = seedtpa
-            FVSjl.wwpb_outbreak_cycle!(st, w, c, t, alpha; sarea = 5.0f0, iyr1 = 1, iyr2 = 5,
-                                       seed_pbkill = seed)
-            wk2 = zeros(Float32, 3); FVSjl.bmkill!(st, w, t, wk2, alpha); sum(wk2)
-        end
-        m0, m8, m20 = runkill(0.0f0), runkill(8.0f0), runkill(20.0f0)
-        @test m0 == 0.0f0            # no seed ⇒ no outbreak (BKP starts at 0)
-        @test m8 > 0.0f0             # seeded damage drives real beetle mortality
-        @test m20 > m8               # bigger seed ⇒ bigger outbreak (monotone)
-        @test m20 < 125.0f0          # bounded by the stand (never over-kills)
+        @test hx(kill(60.0f0)[1]) == 0x41C7FFFF     # 25 − 1e-6 (PROB bound)
     end
 end
+end   # with_disabled_insects

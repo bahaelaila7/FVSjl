@@ -57,13 +57,19 @@ mutable struct TreeList
     age_known  ::Vector{Bool}    # age known (input or a variant site-age dub; growth uses it)
     lbirth     ::Vector{Bool}    # tree age was INPUT (intree.f:190-194 LBIRTH; set only there, TRIPLE copies it) —
                                  # the FVS_TreeList/ATRTList TreeAge gate (dbstrls.f: TREAGE = LBIRTH ? ABIRTH : 0)
-    last_diam_year::Vector{Float32} # year of last observed diameter       (YRDLOS)
+    yard_loss  ::Vector{Float32} # in CUTS, the part of the record's cut lost in yarding, a proportion for FVSSTAND (YRDLOS, cuts.f:1393-1683)
 
     # --- volumes ---
     bdft_vol      ::Vector{Float32} # board-foot volume                    (BFV)
     cuft_vol      ::Vector{Float32} # total cubic-foot volume              (CFV)
     merch_cuft_vol::Vector{Float32} # merchantable cubic volume            (MCFV)
     saw_cuft_vol  ::Vector{Float32} # sawtimber cubic volume               (SCFV)
+    prev_cuft     ::Vector{Float32} # the values after the CUTS of the cycle before (grincr.f:384-390): CFV  (PTOCFV)
+    prev_merch    ::Vector{Float32} #                                      MCFV (PMRCFV)
+    prev_saw      ::Vector{Float32} #                                      SCFV (PSCFV)
+    prev_bdft     ::Vector{Float32} #                                      BFV  (PMRBFV)
+    prev_dbh      ::Vector{Float32} # DBH; at the inventory the past DBH of GROWTH 1 or 3 (intree.f:536), 0 once FVSSTAND wrote it (PDBH)
+    prev_ht       ::Vector{Float32} # HT, likewise                         (PHT)
     merch_top_bf  ::Vector{Float32} # board-foot merch top height          (HT2TD[,1])
     merch_top_cf  ::Vector{Float32} # cubic merch top height               (HT2TD[,2])
     cull          ::Vector{Float32} # cull fraction/volume                 (CULL)
@@ -176,12 +182,21 @@ mutable struct TreeList
     # TREDEL's leftover (TREMOV swaps, tremov.f:65/133/172), 0 if never used — until a VOLS recomputes it (PROB > 0).
     # Rows: 1 foliage_bio, 2 abvgrd_carb, 3 merch_carb, 4 cubsaw_carb, 5 foliage_carb, 6 carbon_frac.
     stale_fvb6::Matrix{Float32}
+    # Per-SLOT shadow of SCFV above ITRN, the inventory-dead block at the top as in FVS (dead record k = slot MAXTRE+1−k).
+    # Only the eastern vols.f and LFIANVB assign SCFV (ie/vols.f:207-208), so in a western stand without FIAVBC every
+    # record keeps what a FIAVBC stand earlier in the run left in its slot (carry_tree_slots!, _compute_volumes_all!).
+    stale_saw::Vector{Float32}
     # Per-SLOT LBIRTH (the TreeAge gate of dbstrls/dbscuts/dbsatrtls: TREAGE = LBIRTH(I) ? ABIRTH(I) : 0). FVS sets
     # LBIRTH only at input (intree.f:190-194, the IREC1 live slots) and in TRIPLE (triple.f:82 LBIRTH(ITFN)=LBIRTH(I));
     # TREMOV (tremov.f), COMPRS and ESTAB never touch it, so it stays with the SLOT: a record TREDEL moves into a hole
     # reports the hole's flag, and a cohort record booked in a reused slot reports the flag its old occupant left.
     # Never copied by copy_tree!. (The per-record `lbirth` is kept for the input-dead records, intree.f:564.)
     slot_lbirth::Vector{Bool}
+    # Per-SLOT shadow of KUTKOD above ITRN: ESTAB and ESUCKR never set the THINPRSC code, so a new record has the code that
+    # the slot's last occupant (TREMOV's swap, tremov.f:72/102/179; INTREE; an earlier stand) left there.
+    stale_cut::Vector{Int32}
+    stale_dg::Vector{Float32}     # ... and for DG: the trace of sn/dgf.f:377 lists DG(1:50), records or not
+    ffe_oldcrw0::Vector{Float32}  # OLDCRW(I,0), the foliage of ffe_oldcrw: only the DEBUG trace shows it (fmscro.f:151)
 end
 
 function TreeList(maxtre::Int = MAXTRE)
@@ -193,7 +208,7 @@ function TreeList(maxtre::Int = MAXTRE)
         iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(), iz(),
         fz(), fz(), fz(), fz(), fz(), iz(), fz(), fz(), fz(),
         fz(), zeros(Bool, maxtre), zeros(Bool, maxtre), fz(),
-        fz(), fz(), fz(), fz(), fz(), fz(), fz(),
+        fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(), fz(),
         fz(),                                  # mort_pa
         fz(), fz(), dz(), fz(), fz(),
@@ -221,23 +236,40 @@ function TreeList(maxtre::Int = MAXTRE)
         zeros(Float32, maxtre),                 # fm_prob (fminit.f:947 FMPROB=0)
         zeros(Float32, maxtre),                 # stale_dbh
         zeros(Float32, 6, maxtre),              # stale_fvb6
+        zeros(Float32, maxtre),                 # stale_saw
         zeros(Bool, maxtre),                    # slot_lbirth
+        zeros(Int32, maxtre),                   # stale_cut
+        zeros(Float32, maxtre),                 # stale_dg
+        zeros(Float32, maxtre),                 # ffe_oldcrw0
     )
 end
 
 @inline ntrees(t::TreeList) = t.n
+
+"A record that ESTAB or ESUCKR books has no values of the cycle before (estab.f:1238-1244, esuckr.f:340-346)."
+@inline zero_prev!(t::TreeList, i::Int) = @inbounds (t.prev_cuft[i] = t.prev_merch[i] = t.prev_saw[i] = t.prev_bdft[i] = t.prev_dbh[i] = t.prev_ht[i] = 0f0; nothing)
+
+"grincr.f:384-390, after CUTS and before COMCUP: what FVSSTAND and SPMCDBH's dead trees read as the cycle before."
+function save_prev!(t::TreeList)
+    n = t.n
+    copyto!(t.prev_cuft, 1, t.cuft_vol, 1, n); copyto!(t.prev_merch, 1, t.merch_cuft_vol, 1, n)
+    copyto!(t.prev_saw, 1, t.saw_cuft_vol, 1, n); copyto!(t.prev_bdft, 1, t.bdft_vol, 1, n)
+    copyto!(t.prev_dbh, 1, t.dbh, 1, n); copyto!(t.prev_ht, 1, t.height, 1, n)
+    return t
+end
 
 # Per-tree vector fields copied by `copy_tree!` (every Vector field of TreeList).
 const _TREE_VEC_FIELDS = (
     :species, :plot_id, :tree_id, :history, :mort_code, :cut_code, :special,
     :decay_code, :defect, :trunc, :norm_ht, :woodland_stems,
     :dbh, :height, :tpa, :diam_growth, :ht_growth, :crown_pct, :crown_ratio,
-    :crown_width, :plot_size, :birth_age, :age_known, :lbirth, :last_diam_year,
-    :bdft_vol, :cuft_vol, :merch_cuft_vol, :saw_cuft_vol, :merch_top_bf,
+    :crown_width, :plot_size, :birth_age, :age_known, :lbirth, :yard_loss,
+    :bdft_vol, :cuft_vol, :merch_cuft_vol, :saw_cuft_vol, :prev_cuft, :prev_merch, :prev_saw,
+    :prev_bdft, :prev_dbh, :prev_ht, :merch_top_bf,
     :merch_top_cf, :cull, :abvgrd_bio, :merch_bio, :cubsaw_bio, :foliage_bio,
     :abvgrd_carb, :merch_carb, :cubsaw_carb, :foliage_carb, :carbon_frac,
     :mort_pa, :old_crown_pct, :old_random, :sort_key,
-    :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :wk1, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob)
+    :ffe_olddbh, :ffe_oldcr, :vol_bark, :dg_prev, :wk1, :dmr, :htimlt, :iestat, :zrand, :ffe_grow, :fm_prob, :ffe_oldcrw0)
 
 # Unrolled, type-stable copy of every per-tree vector field. The old `for f in _TREE_VEC_FIELDS`
 # loop passed a RUNTIME Symbol to `getfield(t, f)`, whose result type is `Any` — so each copied
@@ -282,11 +314,11 @@ books there inherits (fminit.f:970-971 zeroes them only once). So everything but
 `dst` keeps its fm_oldht/fm_oldcrl/ffe_oldcrw and its FMPROB (fm_prob: FMTDEL copies, never clears, fmtdel.f:38). No FFE pass reads a dead record's (they walk 1:t.n).
 """
 @inline function move_dead_record!(t::TreeList, dst::Int, src::Int)
-    oh = t.fm_oldht[dst]; ol = t.fm_oldcrl[dst]; fp = t.fm_prob[dst]
+    oh = t.fm_oldht[dst]; ol = t.fm_oldcrl[dst]; fp = t.fm_prob[dst]; o0 = t.ffe_oldcrw0[dst]
     @inbounds o1 = t.ffe_oldcrw[1, dst]; o2 = t.ffe_oldcrw[2, dst]; o3 = t.ffe_oldcrw[3, dst]
     @inbounds o4 = t.ffe_oldcrw[4, dst]; o5 = t.ffe_oldcrw[5, dst]
     copy_tree!(t, dst, src)
-    t.fm_oldht[dst] = oh; t.fm_oldcrl[dst] = ol; t.fm_prob[dst] = fp
+    t.fm_oldht[dst] = oh; t.fm_oldcrl[dst] = ol; t.fm_prob[dst] = fp; t.ffe_oldcrw0[dst] = o0
     @inbounds t.ffe_oldcrw[1, dst] = o1; t.ffe_oldcrw[2, dst] = o2; t.ffe_oldcrw[3, dst] = o3
     @inbounds t.ffe_oldcrw[4, dst] = o4; t.ffe_oldcrw[5, dst] = o5
     return t
@@ -332,7 +364,8 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
     @inbounds begin
         t.stale_icr[k] = t.crown_pct[src]; t.stale_ht[k] = t.height[src]
         t.stale_htg[k] = t.ht_growth[src]; t.stale_pct[k] = t.crown_ratio[src]; t.stale_dbh[k] = t.dbh[src]
-        t.stale_wk1[k] = t.wk1[src]
+        t.stale_wk1[k] = t.wk1[src]; t.stale_saw[k] = t.saw_cuft_vol[src]; t.stale_cut[k] = t.cut_code[src]
+        t.stale_dg[k] = t.diam_growth[src]
         t.stale_ht2bf[k] = t.merch_top_bf[src]; t.stale_ht2cf[k] = t.merch_top_cf[src]
         t.stale_fvb6[1, k] = t.foliage_bio[src];  t.stale_fvb6[2, k] = t.abvgrd_carb[src]
         t.stale_fvb6[3, k] = t.merch_carb[src];   t.stale_fvb6[4, k] = t.cubsaw_carb[src]
@@ -342,26 +375,31 @@ extensions that keep their own per-record arrays follow TREDEL (tredel.f:95 RDTD
 end
 
 """
-    carry_tree_slots!(t, prev; cleared = false)
+    carry_tree_slots!(t, prev; own_tail = false)
 
-/ARRAYS/ between the stands of one run: nothing zeroes HT, HTG, ICR, PCT, WK1, DBH, HT2TD or the FIAVBC arrays when a new
+/ARRAYS/ between the stands of one run: nothing zeroes HT, HTG, ICR, PCT, WK1, DBH, HT2TD, SCFV or the FIAVBC arrays when a new
 stand starts (initre.f:479 clears DEFECT only), so every slot this stand has not written yet still holds what the previous
 stand left there: its record's value for a slot ≤ its final ITRN, else its own leftover. The per-slot shadows (`stale_*`)
-start with that. `cleared`: INTREE used slot ITRN+1 for a dead (or rejected) last record and zeroed it (intree.f:591-610).
+start with that. `own_tail`: INTREE used slot ITRN+1 for a last record that did not stay live, and left there (`ingest_tree_records!`)
+0 for a dead one (intree.f:591-610), a rejected one's own HT, HTG, ICR and DBH (GO TO 30).
 Readers: ws/htgf.f CASE(41) (HTG), rd/rdpr.f:215 (WK1), dbstrls.f's dead rows (PCT), {bm,so}/regent.f (ICR), htgf.f's SIZCAP
-test (HT), so/smhtgf.f:234 (PCT), fmcba's DBH(14).
+test (HT), so/smhtgf.f:234 (PCT), fmcba's DBH(14), western VOLS (SCFV).
 """
-function carry_tree_slots!(t::TreeList, prev::TreeList; cleared::Bool = false)
-    n = prev.n
+function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)
+    n = prev.n; lo = t.n + 1
+    keep = own_tail && lo <= length(t.stale_ht) ? (t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo], t.stale_cut[lo]) : nothing
     for (d, live, old) in ((t.stale_ht, prev.height, prev.stale_ht), (t.stale_htg, prev.ht_growth, prev.stale_htg),
                            (t.stale_pct, prev.crown_ratio, prev.stale_pct), (t.stale_wk1, prev.wk1, prev.stale_wk1),
                            (t.stale_dbh, prev.dbh, prev.stale_dbh), (t.stale_ht2bf, prev.merch_top_bf, prev.stale_ht2bf),
-                           (t.stale_ht2cf, prev.merch_top_cf, prev.stale_ht2cf))
+                           (t.stale_ht2cf, prev.merch_top_cf, prev.stale_ht2cf), (t.stale_saw, prev.saw_cuft_vol, prev.stale_saw),
+                           (t.stale_dg, prev.diam_growth, prev.stale_dg))
         m = min(length(d), length(old))
         copyto!(d, 1, old, 1, m); copyto!(d, 1, live, 1, min(n, m))
     end
     copyto!(t.stale_icr, 1, prev.stale_icr, 1, min(length(t.stale_icr), length(prev.stale_icr)))
     copyto!(t.stale_icr, 1, prev.crown_pct, 1, min(n, length(t.stale_icr)))
+    copyto!(t.stale_cut, 1, prev.stale_cut, 1, min(length(t.stale_cut), length(prev.stale_cut)))
+    copyto!(t.stale_cut, 1, prev.cut_code, 1, min(n, length(t.stale_cut)))
     f6 = (prev.foliage_bio, prev.abvgrd_carb, prev.merch_carb, prev.cubsaw_carb, prev.foliage_carb, prev.carbon_frac)
     @inbounds for k in 1:min(size(t.stale_fvb6, 2), size(prev.stale_fvb6, 2)), j in 1:6
         t.stale_fvb6[j, k] = k <= n ? f6[j][k] : prev.stale_fvb6[j, k]
@@ -369,10 +407,13 @@ function carry_tree_slots!(t::TreeList, prev::TreeList; cleared::Bool = false)
     # WK1 belongs to the record in that slot until DGDRIV loads it: COMPRS merges it and TREMOV moves it before the
     # inventory RDPR reads it (rd/rdmn1.f:155 squeezes the stand to IRCOMP records at RD initialization).
     copyto!(t.wk1, 1, t.stale_wk1, 1, min(t.n, length(t.stale_wk1)))
-    lo = t.n + 1
-    if cleared && lo <= length(t.stale_ht)
-        t.stale_ht[lo] = 0f0; t.stale_htg[lo] = 0f0; t.stale_dbh[lo] = 0f0; t.stale_icr[lo] = Int32(0)
-    end
+    # SCFV: INTREE never sets it. A previous stand that ran no cycle still has its inventory-dead block (purge_inventory_dead!).
+    # (Its live records were laid over the shadow above; the dead slots sit at the top.)
+    top = length(t.stale_saw) + 1
+    @inbounds for k in 1:prev.ndead; t.stale_saw[top - k] = prev.saw_cuft_vol[n + k]; end
+    copyto!(t.saw_cuft_vol, 1, t.stale_saw, 1, t.n)
+    @inbounds for k in 1:t.ndead; t.saw_cuft_vol[t.n + k] = t.stale_saw[top - k]; end
+    keep === nothing || ((t.stale_ht[lo], t.stale_htg[lo], t.stale_dbh[lo], t.stale_icr[lo], t.stale_cut[lo]) = keep)
     return t
 end
 

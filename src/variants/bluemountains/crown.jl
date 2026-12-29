@@ -38,7 +38,6 @@ let
     global const BM_WEIBA  = col("WEIBA");  global const BM_WEIBB0 = col("WEIBB0"); global const BM_WEIBB1 = col("WEIBB1")
     global const BM_WEIBC0 = col("WEIBC0"); global const BM_WEIBC1 = col("WEIBC1")
     global const BM_CRC0   = col("C0");     global const BM_CRC1   = col("C1")
-    global const BM_CRNMLT = col("CRNMLT"); global const BM_CR_DLOW = col("DLOW"); global const BM_CR_DHI = col("DHI")
 end
 
 # --- bm/dubscr.f DUBSCR — crown-ratio dub for read-inventory D<1 (missing CR) + regen inserts. ---
@@ -100,12 +99,12 @@ end
     return rmai
 end
 
-@inline function bm_dubscr(rng, sp::Integer, d, h, ba, tpccf, avh, rmai)::Float32
+@inline function bm_dubscr(rng, sp::Integer, d, h, ba, tpccf, avh, rmai, st = nothing)::Float32
     hf = Float32(h); hf <= 0f0 && (hf = 0.1f0)
     cr = BM_BCR2[sp]*hf + BM_BCR1[sp]*Float32(d) + BM_BCR5[sp]*Float32(tpccf) +
          BM_BCR6[sp]*(Float32(avh)/hf) + BM_BCR8[sp]*Float32(avh) + BM_BCR3[sp]*Float32(ba) +
          BM_BCR9[sp]*(Float32(ba)*Float32(tpccf)) + BM_BCR10[sp]*Float32(rmai) + BM_BCR0[sp]
-    sd = BM_DUBSD[sp]
+    cr0 = cr; sd = BM_DUBSD[sp]
     fcr = 0f0
     while true                                             # dubscr.f label 10: reject |FCR|>SD
         fcr = bachlo(rng, 0f0, sd)
@@ -120,6 +119,7 @@ end
         cr = 1f0/(1f0 + fexp(cr + fcr))                     # dubscr.f:73 EXP = expf
     end
     cr < 0.05f0 && (cr = 0.05f0); cr > 0.95f0 && (cr = 0.95f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; tpccf = Float32(tpccf), avh = Float32(avh), rmai = Float32(rmai))
     return cr
 end
 
@@ -166,7 +166,7 @@ end
 function bm_cratet_ind!(s::StandState, idx::AbstractVector{Int32})
     t = s.trees; n = t.n
     dbhv = view(t.dbh, 1:n)
-    if t.ndead > 0
+    if t.ndead > 0 || s.density.inv_dead
         _rdpsrt!(dbhv, idx)                                   # cratet.f:270 RDPSRT(ITRN,DBH,IND,.TRUE.)
     else
         idx .= bm_cratet166_ind(s, dbhv, n, n)               # cratet.f:164-166 IND=IND1; RDPSRT(.FALSE.)
@@ -213,13 +213,13 @@ function crown_ratio_update!(s::StandState, ::BlueMountains; fint::Float32 = 10.
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (lstart && t.crown_pct[i] > 0) && continue
-        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart,
-                                           def_mult = BM_CRNMLT[sp], def_dlow = BM_CR_DLOW[sp],
-                                           def_dhi = BM_CR_DHI[sp])
+        dbg_any(s) && dbg_crow!(s, i)
+        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         if d < 1f0 && lstart                               # bm/crown.f:336 label 58 — D<1 missing-CR at LSTART → DUBSCR
             pt = Int(t.plot_id[i])
             tpccf = (1 <= pt <= length(p_pccf)) ? p_pccf[pt] : 0f0
-            cr = bm_dubscr(s.rng, sp, d, h, p.basal_area, tpccf, p.avg_height, rmai)
+            cr = bm_dubscr(s.rng, sp, d, h, p.basal_area, tpccf, p.avg_height, rmai, s)
+            dbg_any(s) && dbg_crown_dub!(s, i, cr)
             icri = trunc(Int, cr*100f0 + 0.5f0)
             (d >= cdlow && d <= cdhi) && (icri = trunc(Int, Float32(icri) * cmult))
             icri > 95 && (icri = 95)
@@ -242,7 +242,10 @@ function crown_ratio_update!(s::StandState, ::BlueMountains; fint::Float32 = 10.
         scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
         x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale
         x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-        crnew = (A + B * fpow(-1f0 * flog(1f0 - x), 1f0 / C)) * 10f0   # crown.f:133 B*((-1.0*ALOG(1-X))**(1.0/C)) — logf/powf
+        crn = A + B * fpow(-1f0 * flog(1f0 - x), 1f0 / C)   # crown.f:133 B*((-1.0*ALOG(1-X))**(1.0/C)) — logf/powf
+        dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
+        crnew = crn * 10f0
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, cdlow <= d <= cdhi, lstart, fint)
         if !(lstart || icr == 0)
             chg = crnew - Float32(icr); pdifpy = chg / Float32(icr) / fint
             pdifpy > 0.01f0 && (chg = Float32(icr) * 0.01f0 * fint)
@@ -283,7 +286,7 @@ function _bm_dead_crown_dub!(s::StandState, rmai::Float32)
     dub_dead_crowns!(s) do i
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(p_pccf)) ? p_pccf[pt] : 0f0
-        icri_round(bm_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], p.basal_area, tpccf, p.avg_height, rmai))
+        icri_round(bm_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], p.basal_area, tpccf, p.avg_height, rmai, s))
     end
     return s
 end

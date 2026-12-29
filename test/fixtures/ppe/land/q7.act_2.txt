@@ -1,0 +1,6 @@
+"StandID","Year","Selected"
+"STAND1", 2010, 1
+"STAND2", 2010, 1
+"STAND3", 2010, 1
+"STAND4", 2010, 2
+"STAND5", 2010, 1

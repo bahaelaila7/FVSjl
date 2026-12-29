@@ -29,21 +29,43 @@ const FVS_BASE_KEYWORDS = Set([
 # Extension IN keywords whose variant build links the ex*.f stub that raises ERRGRO(.TRUE.,11) (exclim.f CLIN,
 # excov.f CVIN, exmist.f MISIN, exrd.f RDIN — per bin/FVS<v>_buildDir). The stub reads nothing, so the block's
 # sub-keywords and its END reach the base reader (FVS01 each). (exbm/exbrus/exdfb/exdftm/exmpb are stubs in these
-# builds too, but jl runs those extensions — not switched here.)
-ext_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast}) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "MPB", "DFTM", "BRUST", "DFB")
+# builds too; see `disabled_insect_keywords`.)
+ext_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast}) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "DFTM")
 # ON additionally links the exfert.f / execon.f stubs (FFIN, ECIN; bin/FVSon_buildDir): FERTILIZ and ECON raise the same FVS11. (BGCIN, exbgc.f, is not
 # in the keyword table here — FVS01 at the opener, like every build.) MEASURED FVSon_tiered kwcov_ext on_{fertiliz,econ_*,mpb_*,dftm_*,brust_*,dfb_*}.
-ext_stub_keywords(::Ontario) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "MPB", "DFTM", "BRUST", "DFB", "FERTILIZ", "ECON")
-# exbudl.f BWEIN (WSBW budworm) is a SILENT stub in the CS/LS/NE/SN/ON builds: `IF (.TRUE.) RETURN` — no FVS11, nothing read, so the block's
-# sub-keywords and END reach the base reader (FVS01 each).
-ext_silent_stub_keywords(::Union{Southern,CentralStates,LakeStates,Northeast,Ontario}) = ("WSBW",)
-ext_silent_stub_keywords(::AbstractVariant) = ()
+ext_stub_keywords(::Ontario) = ("CLIMATE", "COVER", "MISTOE", "RDIN", "DFTM", "FERTILIZ", "ECON")
+# exbudl.f BWEIN (WSBW budworm) is a SILENT stub in every build: `IF (.TRUE.) RETURN` — no FVS11, nothing read, so the block's sub-keywords and
+# END reach the base reader (FVS01 each).
 ext_stub_keywords(::SoutheastAlaska) = ("CLIMATE", "RDIN")
 # BC links excov.f, execon.f and exfert.f (bin/FVSbc_sourceList.txt) — CVIN/ECIN/FFIN raise FVS11. MEASURED FVSbc_dbfix on
 # the SkyRanch-Control stand + an ECON / FERTILIZ block: FVS11 (+ FVS01 per ECON sub-keyword), .sum unchanged.
 ext_stub_keywords(::BritishColumbia) = ("COVER", "ECON", "FERTILIZ")
 ext_stub_keywords(::Union{CentralCalifornia,OregonCoast,Olympic}) = ("RDIN",)
 ext_stub_keywords(::AbstractVariant) = ()
+
+# Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs a model in every variant that has a tree of one of its host
+# species (`linked_insects`). The host tables are FVS's own where the last program of the variant, or its source, had them; the others are
+# in data/insect_hosts.csv (engine/insect_hosts.jl). DFTM, POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW) run with the repairs of docs/patches/insects_*.patch.
+# Elsewhere live's rejection stands: FVS11, and the block is not read. BMIN (Westwide Pine Beetle) runs in a landscape, and in an ordinary run
+# as a landscape of one stand (engine/wwpb_one.jl), in the variants with a host of the beetle. docs/FVS_SOURCE_BUGS.md "Insect models".
+disabled_insect_keywords(s) = (s.control.insects_all || wwpb_ppe_linked(s.variant)) ? () : ("BMIN",)
+
+# The models of each variant. FVS had them in the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC in the 2012 FVSbcc list; DFB in CR
+# (dfblkdcr.f) and all but MPB in KT (dfblkd.f, tminit.f, bwebk.f, bwebms.f, brblkd.f, written for NI, whose 11 species KT has) were in the source
+# but never linked. A model is left out only where the variant has no tree of its host species; the reason stands behind each line.
+linked_insects(::Klamath)                          = ("DFB", "WSBW", "BRUST", "DFTM")          # no lodgepole pine
+linked_insects(::SoutheastAlaska)                  = ("MPB", "WSBW", "DFTM")                   # no Douglas-fir, no white pine
+linked_insects(::Union{LakeStates,Northeast,Ontario}) = ("WSBW", "BRUST")                      # white spruce, eastern white pine
+linked_insects(::Union{CentralStates,Southern})    = ("BRUST",)                                # eastern white pine
+linked_insects(::AbstractVariant)                  = ("DFB", "MPB", "WSBW", "BRUST", "DFTM")
+unlinked_insect(s, kw) = kw in ("DFB", "MPB", "BRUST", "WSBW", "DFTM") && !s.control.insects_all && !(kw in linked_insects(s.variant))
+
+"""
+    with_disabled_insects(f)
+
+Run `f()` with BMIN and every insect model in every variant switched on, for the landscape module and tests of the ported code. Applies to every stand the current task reads inside `f`.
+"""
+with_disabled_insects(f) = task_local_storage(f, :fvsjl_disabled_insects, true)
 
 # Fortran Iw edit descriptor (right-justified; w asterisks on overflow).
 _fI(n::Integer, w::Int) = (t = string(n); length(t) > w ? "*"^w : lpad(t, w))
@@ -66,7 +88,20 @@ const _ERRGRO_TEXT = Dict{Int,String}(
     33 => "FVS33 WARNING:  PV CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.",
     34 => "FVS34 WARNING:  PV CODE/PV REFERENCE CODE COMBINATION WAS NOT RECOGNIZED; HABITAT/PLANT " *
           "ASSOCIATION/ECOREGION SET TO DEFAULT CODE.",
+    5 => "FVS05 ERROR: EXPRESSION IS TOO LONG.",
+    17 => "FVS17 ERROR:  EVENT MONITOR STORAGE AREA IS FULL.",
+    18 => "FVS18 ERROR:  ATTEMPT TO SCHEDULE A GROUP OF ACTIVITIES FAILED.",
+    19 => "FVS19 ERROR:  INCORRECT RECORD TYPE OR END OF DATA FOUND WHILE READING SAMPLE TREE SCRATCH FILE.",
+    20 => "FVS20 WARNING:  SAMPLE TREE AND STAND ATTRIBUTE TABLE SCRATCH FILE IS EMPTY; TABLE NOT PRINTED.",
+    23 => "FVS23 WARNING:  PLANT ASSOCIATION (FIELD 2) NOT RECOGNIZED.",
+    24 => "FVS24 WARNING:  MODEL TYPE (FIELD 2) NOT RECOGNIZED.",
+    26 => "FVS26 ERROR:  GENERAL REPORTS SCRATCH FILE CAN NOT BE OPENED.",
+    28 => "FVS28 ERROR:  MAXIMUM NUMBER OF 30 SPECIES GROUPS HAS ALREADY BEEN DEFINED; KEYWORD IGNORED.",
+    30 => "FVS30 ERROR:  KEYWORD WAS USED OUT OF REQUIRED SEQUENCE AND IS IGNORED.",
+    36 => "FVS36 WARNING:  EXCESSIVE TREE HEIGHT: UNABLE TO CALCULATE VOLUME FOR TREE RECORD, VOLUME SET TO ZERO",
+    53 => "FVS53 WARNING: INVALID ATTEMPT TO SET SCUFT IN MINHARV KEYWORD.  VALUE WILL BE IGNORED.",
     29 => "FVS29 ERROR:  A SPECIES CODE WAS NOT RECOGNIZED. THIS SPECIES WILL BE IGNORED.",   # errgro.f:3911
+    30 => "FVS30 ERROR:  KEYWORD WAS USED OUT OF REQUIRED SEQUENCE AND IS IGNORED.",                # errgro.f:4011
     31 => "FVS31 ERROR:  .KCP OR .ADD FILE CAN NOT BE OPENED.",                                  # errgro.f:4111
     40 => "FVS40 WARNING:  TREE RECORD REPRESENTING GREATER THAN 1000 TPA ENCOUNTERED. MAY CAUSE MATHEMATICAL ERRORS.",
     41 => "FVS41 WARNING:  INITIAL STAND STOCKING IS MORE THAN 5% ABOVE LIMIT, SDI MAXIMUM RESET.",
@@ -135,9 +170,90 @@ I outside 1..5 (RCDSET 10) falls through the computed GO TO to label 11 ⇒ STOP
 """
 fvs_exit_status(iccode::Integer) = iccode == 0 ? 0 : (1 <= iccode <= 5 ? 10 * Int(iccode) : 10)
 
+# base/errgro.f FORMATs 1110, 1210, … (main report); the first item is PREF.
+const _ERRGRO_FMT = String[
+    "( /A11,'FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=',I4)",
+    "( /A11,'FVS02 ERROR:  NO \"STOP\" RECORD IN KEYWORD FILE;  RECORDS READ=',I4,'; END-OF-FILE.')",
+    "( /A11,'FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.')",
+    "( /A11,'FVS04 ERROR:  A REQUIRED PARAMETER IS MISSING OR A PARAMETER IS INCORRECT; KEYWORD IGNORED.')",
+    "( /A11,'FVS05 ERROR: EXPRESSION IS TOO LONG.')",
+    "( /A11,'FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=',I4)",
+    "( /A11,'FVS07 WARNING:  A TREEFMT OR SPCODES RECORD FOLLOWS A TREEDATA RECORD.')",
+    "( /A11,'FVS08 WARNING:  TOO FEW PROJECTABLE TREE RECORDS.  PROJECTABLE RECORDS:',I2,';',/,28X,'TREE RECORDS:',I4,        ';  STAND ID: ',A26)",
+    "( /A11,'FVS09 WARNING:  PLOT COUNTS DO NOT MATCH DATA ON THE DESIGN RECORD; DESIGN RECORD DATA USED.',/        T29,'PLOT COUNT=',I4,'; NONSTOCKABLE COUNT=',I4)",
+    "( /A11,'FVS10 ERROR:  OPTION/ACTIVITY STORAGE AREA IS FULL;  REQUEST(S) IGNORED.')",
+    "( /A11,'FVS11 ERROR:  REQUESTED EXTENSION IS NOT PART OF THIS PROGRAM.')",
+    "( /A11,'FVS12 ERROR:  ERROR COMPILING EXPRESSION RENDERS IT USELESS.  IT WILL BE IGNORED.')",
+    "( /A11,'FVS13 ERROR:  THE MAXIMUM NUMBER OF USEABLE TREE RECORDS HAVE BEEN PROCESSED.  NUMBER READ =',I6,        '; PLOT COUNT =',I3)",
+    "( /A11,'FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.')",
+    "( /A11,'FVS15 ERROR:  ATTEMPT TO REDEFINE A RESERVED VARIABLE.  EXPRESSION IGNORED.')",
+    "( /A11,'FVS16 ERROR:  KEYWORD ENTERED IS USED IN WRONG CONTEXT AND WAS IGNORED.  RECORDS READ=',I4)",
+    "( /A11,'FVS17 ERROR:  EVENT MONITOR STORAGE AREA IS FULL.')",
+    "( /A11,'FVS18 ERROR:  ATTEMPT TO SCHEDULE A GROUP OF ACTIVITIES FAILED.')",
+    "( /A11,'FVS19 ERROR:  INCORRECT RECORD TYPE OR END OF DATA FOUND WHILE READING SAMPLE TREE SCRATCH FILE.')",
+    "( /A11,'FVS20 WARNING:  SAMPLE TREE AND STAND ATTRIBUTE TABLE SCRATCH FILE IS EMPTY; TABLE NOT PRINTED.')",
+    "( /A11,'FVS21 ERROR:  AN EXPRESSION WAS INCORRECTLY COMPUTED; ANSWER IS IGNORED.')",
+    "( /A11,'FVS22 ERROR:  OVER 9 ALTERNATIVE ACTIVITY GROUPS SPECIFIED, CURRENT GROUP MAY NOT BE SCHEDULED.')",
+    "( /A11,'FVS23 WARNING:  PLANT ASSOCIATION (FIELD 2) NOT RECOGNIZED.')",
+    "( /A11,'FVS24 WARNING:  MODEL TYPE (FIELD 2) NOT RECOGNIZED.')",
+    "( /A11,'FVS25 ERROR:  INCORRECT USE/PLACEMENT OF PARMS; KEYWORD IGNORED.')",
+    "( /A11,'FVS26 ERROR:  GENERAL REPORTS SCRATCH FILE CAN NOT BE OPENED.')",
+    "( /A11,'FVS27 WARNING:  CALCULATED CALIBRATION VALUE OUTSIDE REASONABLE RANGE. CALIBRATION OF THIS SPECIES BEING TURNED OFF.')",
+    "( /A11,'FVS28 ERROR:  MAXIMUM NUMBER OF 30 SPECIES GROUPS HAS ALREADY BEEN DEFINED; KEYWORD IGNORED.')",
+    "( /A11,'FVS29 ERROR:  A SPECIES CODE WAS NOT RECOGNIZED. THIS SPECIES WILL BE IGNORED.')",
+    "( /A11,'FVS30 ERROR:  KEYWORD WAS USED OUT OF REQUIRED SEQUENCE AND IS IGNORED.')",
+    "( /A11,'FVS31 ERROR:  .KCP OR .ADD FILE CAN NOT BE OPENED.')",
+    "( /A11,'FVS32 WARNING:  PV REFERENCE CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.')",
+    "( /A11,'FVS33 WARNING:  PV CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.')",
+    "( /A11,'FVS34 WARNING:  PV CODE/PV REFERENCE CODE COMBINATION WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.')",
+    "( /A11,'FVS35 WARNING:  THE NUMBER OF NONSTOCKABLE PLOTS EQUALS THE TOTAL NUMBER OF PLOTS. ',            /T29,'NUMBER OF NONSTOCKABLE PLOTS SET TO ZERO.')",
+    "( /A11,'FVS36 WARNING:  EXCESSIVE TREE HEIGHT: UNABLE TO CALCULATE VOLUME FOR TREE RECORD, VOLUME SET TO ZERO')",
+    "( /A11,'FVS37 ERROR:  MAXIMUM NUMBER OF 30 POINT GROUPS HAS ALREADY BEEN DEFINED; KEYWORD IGNORED.')",
+    "( /A11,'FVS38 ERROR:  MORE PLOTS FOUND IN TREE DATA THAN SPECIFIED IN STAND DATA; PROJECTION TERMINATED.')",
+    "( /A11,'FVS39 ERROR:  USER DEFINED COMPUTE VARIABLE NAME CONTAINS INVALID SPECIAL CHARACTERS. PROJECTION TERMINATED.')",
+    "( /A11,'FVS40 WARNING:  TREE RECORD REPRESENTING GREATER THAN 1000 TPA ENCOUNTERED. MAY CAUSE MATHEMATICAL ERRORS.')",
+    "( /A11,'FVS41 WARNING:  INITIAL STAND STOCKING IS MORE THAN 5% ABOVE LIMIT, SDI MAXIMUM RESET.')",
+    "( /A11,'FVS42 WARNING: IMPROPER FIELD INPUT IDENTIFIED. DEFAULT VALUE FOR FIELD WILL BE USED')",
+    "( /A11,'FVS43 WARNING: FIAVBC REQUESTED BUT ECODIVISION CODE NOT RECOGNIZED OR MISSING. USING \"0000\" BY DEFAULT')",
+    "( /A11,'FVS44 WARNING: STATE CODE MISSING FROM INPUT.  DEFAULT WOODLAND VOLUME EQUATIONS WILL BE USED FOR FIAVBC.')",
+    "( /A11,'FVS45 WARNING: BFVOLEQU KEYWORD NO LONGER ACTIVE')",
+    "( /A11,'FVS46 WARNING: CFVOLEQU KEYWORD NO LONGER ACTIVE')",
+    "( /A11,'FVS47 WARNING: A DEPRECATED BOARD-FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.  ',/T12, 'METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.' )",
+    "( /A11,'FVS48 WARNING: A DEPRECATED CUBIC FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.  ',/T12, 'METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.' )",
+    "(/A11,'FVS49 WARNING: VOLUME KEYWORD HAS BEEN RECOGNIZED '/, T12,'BUT HAS BEEN DEACTIVATED BY A PREVIOUS CALL TO USE FIAVBC ', /T12,'FOR COMPUTATION OF CUBIC FOOT VOLUMES')",
+    "( /A11,'FVS50 WARNING: DEFECT / MCDEFECT / MCFDLN KEYWORD HAS BEEN RECOGNIZED ',/T12, 'BUT HAS BEEN DEACTIVATED BY A PREVIOUS CALL TO USE FIAVBC FOR COMPUTATION OF CUBIC FOOT VOLUMES.',/T12, 'SETTING BOARD FOOT VALUES WITH DEFECT KEYWORD IS PERMITTED.')",
+    "(/A11,'FVS51 WARNING: BFFDLN KEYWORD HAS BEEN RECOGNIZED.', /T12,'DUE A PREVIOUS CALL TO USE FIAVBC, BFFDLN WILL ONLY APPLY TO COMPUTATION OF BOARD FOOT VOLUMES', /T12,'BUT WILL NOT AFFECT CUBIC SAWLOG VOLUMES')",
+    "(/A11,'FVS52 WARNING: USE OF DATABASE KEYWORDS VBCSUMDB, VBCTRLDB, VBCCUTDB, VBCATRDB',       /T12,'MUST INCLUDE USE OF BASE KEYWORD FIAVBC.')",
+    "(/A11,'FVS53 WARNING: INVALID ATTEMPT TO SET SCUFT IN MINHARV KEYWORD.  VALUE WILL BE IGNORED.')",
+    "( /A11,'FVS54 WARNING: INVALID SITE INDEX / SITE SPECIES CODE USED.  DEFAULT VALUE HAS BEEN USED')",
+    "( /A11,'FVS55 WARNING: VOLUME, BFVOLUME AND VOLEQNUM APPLY FROM THE START OF THE RUN.'/T13,'THE DATE/CYCLE AND ANY IF CONDITIONS ARE IGNORED.')",
+]
+
+# The message on the main report (errgro.f WRITE (JOSTND,nn10) PREF, …).
+function _errgro_report(s::StandState, n::Int, irecnt::Integer, irec1::Integer, irecrd::Integer)
+    (rpt_on(s) && !s.control.fatal && 1 <= n <= length(_ERRGRO_FMT)) || return
+    p = "********   "
+    if n in (1, 2, 6, 16); rpt(s, _ERRGRO_FMT[n], p, irecnt)
+    elseif n == 9; rpt(s, _ERRGRO_FMT[n], p, irec1, irecrd)
+    elseif n == 13; rpt(s, _ERRGRO_FMT[n], p, irecrd, irec1)
+    elseif n == 8; rpt(s, _ERRGRO_FMT[n], p, irec1, irecrd, rpad(first(s.plot.stand_id, 26), 26))
+    else; rpt(s, _ERRGRO_FMT[n], p)
+    end
+    return
+end
+
+"`f()` without its lines in the main report (they are written elsewhere, where FVS has them)."
+function rpt_quiet(f, s::StandState)
+    x = s.control.ev_x; m = x.mrep; x.mrep = nothing
+    try; f(); finally; x.mrep = m; end
+    return
+end
+
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
     # the ICCODE update precedes errgro.f:9000 (DBSERROR / fvsSetRtnCode), so it happens even after a fatal
-    1 <= ierrn <= length(ERRGRO_SEVERITY) && rcdset!(s, ERRGRO_SEVERITY[ierrn])
+    1 <= ierrn <= length(ERRGRO_SEVERITY) && !(ierrn == 21 && s.control.error_code == 1) &&
+        rcdset!(s, ERRGRO_SEVERITY[ierrn])                                  # (FVS21: errgro.f:258 `IF (ICCODE .LT. 1) ICCODE=2`)
+    _errgro_report(s, Int(ierrn), irecnt, irec1, irecrd)
     # After a fatal ERRGRO, FILClose has closed the output database (filopn.f:253 DBSCLOSE): DBSERROR finds no connection
     # and the row is lost (MEASURED FVSsn_up: the FVS09 initre.f:333 raises right after FVS38 is absent from FVS_Error).
     s.control.fatal && return s
@@ -146,6 +262,8 @@ function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Inte
         "FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=" * _fI(irecnt, 4)            # errgro.f:1111
     elseif ierrn == 2
         "FVS02 ERROR:  NO \"STOP\" RECORD IN KEYWORD FILE;  RECORDS READ=" * _fI(irecnt, 4) * "; END-OF-FILE."   # errgro.f:1211
+    elseif ierrn == 6
+        "FVS06 ERROR:  KEYWORD RECORD WAS INCORRECTLY READ. RECORDS READ=" * _fI(irecnt, 4)       # errgro.f:1611
     elseif ierrn == 16
         "FVS16 ERROR:  KEYWORD ENTERED IS USED IN WRONG CONTEXT AND WAS IGNORED.  RECORDS READ=" * _fI(irecnt, 4)   # errgro.f:2611
     elseif ierrn == 9
@@ -345,7 +463,7 @@ end
 # then HBDECD matches the code against PCOML, else the IHB = IFIX(ARRAY2) sequence number in 1..NPA; unresolved and
 # not LPVXXX ⇒ FVS14. The PVREF6 rows (incl. blank HABPVR) come from each build's pvref6.f (data/<v>/pvref6_all.csv).
 const _R6PV = Dict{Symbol,Any}()
-function _r6pv(key::Symbol, dir::AbstractString)
+function _r6pv(key::Symbol, dir::DataDir)
     get!(_R6PV, key) do
         m = Dict{Tuple{String,String},String}(); codes = Set{String}(); refs = Set{String}()
         for l in readlines(joinpath(dir, "pvref6_all.csv"))[2:end]
@@ -406,8 +524,8 @@ function _pvall(path::AbstractString)
         (m, codes, refs)
     end
 end
-const _R5HABT = Dict{String,Vector{String}}()
-_r5habt(dir::AbstractString) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
+const _R5HABT = Dict{Union{DataDir,String},Vector{String}}()
+_r5habt(dir::DataDir) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
                                     _R5HABT, dir)
 _crdecd(k::AbstractString, tab) = isempty(k) ? 0 : something(findfirst(==(uppercase(first(k, 8))), tab), 0)
 
@@ -442,7 +560,7 @@ end
 # KODFOR). The PVREF branches only fire while KODTYP ≤ 0; an unresolved code (the R5HABT/PCOML text loop and the
 # IHB sequence number both fail) is FVS14 unless LPVXXX.
 function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::Integer, kodfor::Int, ir5::Bool,
-                          ir6::Bool, dir::AbstractString, pcoml, dflt::NTuple{2,Int})
+                          ir6::Bool, dir::DataDir, pcoml, dflt::NTuple{2,Int})
     errs = Int[]; lpvxxx = false; k0 = String(strip(pv)); k = k0; r = String(strip(cpvref))
     a2 = Int(kodtyp); kod = Int(kodtyp)
     # the R5HABT/PCOML text loop (habtyp.f:268-283) compares KARD2(1:8) AS PASSED — STDINFO hands it the raw keyword field
@@ -547,8 +665,8 @@ const _CR_R2_KEEP1 = Set(["201", "2010", "20101", "20102", "202", "2020", "20202
     "20406", "20409", "204090", "2110", "20103"])
 const _CR_R2_KEEP2 = Set(["20201", "20304", "202030", "204", "20205", "20402", "203", "20404", "20302", "20407",
     "204091", "20306", "202", "20401", "202010", "20403", "202031", "204040", "20206", "20408", "20410"])
-_cr_habt(name::AbstractString) = get!(() -> [String(strip(l)) for l in readlines(joinpath(CR_DATADIR, name))[2:end]],
-                                      _R5HABT, joinpath(CR_DATADIR, name))
+const _CR_HABT = Dict{String,Vector{String}}()                    # by the path of the file, which set_root! can change
+_cr_habt(name::AbstractString) = (f = joinpath(CR_DATADIR, name); get!(() -> [String(strip(l)) for l in readlines(f)[2:end]], _CR_HABT, f))
 """
     cr_habtyp(pv, cpvref, kodtyp, kodfor) -> (kodtyp, itype, errs)
 

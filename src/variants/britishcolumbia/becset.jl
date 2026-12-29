@@ -90,7 +90,10 @@ end
 # sitset.f:244-251: the site series' BAMAX in ft²/ac; one the table does not define is 10 m²/ha with a warning (RCDSET 2).
 function bc_sitset_bamax(s::StandState, zone::AbstractString, subzone::AbstractString, iser::Integer)
     m = _bc_sitset_bamax_m2(zone, subzone, iser)
-    m <= 0f0 && (m = 10f0; rcdset!(s, 2))
+    if m <= 0f0
+        m = 10f0; rcdset!(s, 2)
+        rpt(s, "(/1X,' ******** WARNING: ',' MAXIMUM BASAL AREA UNDEFINED FOR ', A,': SET T0 ', F6.1)", _becname(s), m)
+    end
     return m * BC_M2pHAtoFT2pACR                 # m²/ha → ft²/ac
 end
 

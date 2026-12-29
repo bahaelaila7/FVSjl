@@ -1,8 +1,6 @@
 # =============================================================================
 # Douglas-fir Beetle (DFB) impact model — dfb/*.f
 # =============================================================================
-# PILOT port of the FVS insect/pathogen event-extension family (roadmap item 2).
-#
 # FVS structure (dfb/, 29 Fortran files):
 #   * DFBINT  (dfbint.f)  — one-time init of the DFBCOM defaults + RNG seed
 #                           (called from INITRE); ported here as `dfb_defaults!`.
@@ -35,22 +33,7 @@
 #                           BM, CI, CR, EC, IE, PN, TT, UT (+ generic dfblkd.f).
 #                           Every other variant links the base/exdfb.f NO-OP stub.
 #
-# SCOPE (complete): the keyword reader + the deterministic routines + the full mortality path
-# (DFBRAN/BACHLO/DFBMOD/DFBMRT) + all outbreak-activation modes — MANSTART/MANSCHED, RANSTART
-# (stochastic stand inclusion), RANSCHED (DFBSCH auto-scheduler), CUROUTBK (LINPRG in-progress
-# outbreak + DFBINV), and DFBWIN (windthrow). Every numeric path is validated BIT-EXACT (Float32)
-# by dump-replay against a relinked FVSie_dfb g16 oracle (scratchpad/dfb; instrumented .sum
-# byte-identical to the clean relink first), plus a PN variant-sweep smoke A/B. The end-to-end
-# .sum-DELTA is CORNERED by the documented IE growth straddle (the DFB math is exact on equal
-# inputs; the absolute BADF9/BA9/PCT/HT the modes read scale with the straddling cyc-1 growth).
-#
-# DETERMINISTIC vs STOCHASTIC split:
-#   DETERMINISTIC (dump-replay bit-exact): DFBIND, DFBDBH(START), DFBER(BA9, BADF9, A45DBH, PBADF4,
-#       LMIN), DFBPRB(PROTBK), the MANSTART/MANSCHED gate, DFBSCH's schedule, DFBWIN's windthrow
-#       kill, and the CUROUTBK user-PREKLL branch.
-#   STOCHASTIC (DFBRAN realization, .sum-DELTA straddle): the RANSTART inclusion draw (DFBGO,
-#       precedes BACHLO), the DFKILL magnitude (DFBMOD via BACHLO→DFBRAN), the CUROUTBK BACHLO
-#       branch, and RANSCHED's regional scheduling draws (seeded at ORSEED, not +1128).
+# Compared with the program built from today's dfb/ (test/fixtures/insects/build_reference.sh); see docs/FVS_SOURCE_BUGS.md, "Insect models".
 #
 # Float32 discipline: DFB's Fortran is REAL (Float32). Every arithmetic result
 # here is Float32 so the port is bit-identical to the oracle. The 0.005454154
@@ -64,13 +47,24 @@ const DFB_BAF = 0.005454154f0   # basal-area factor: BA = DFB_BAF·DBH²·TPA (d
 # CUROUTBK/LINPRG in-progress-outbreak branch of DFBMOD (1-based; IYOUT ∈ 1..4).
 const DFB_PERDD = (0.30f0, 0.80f0, 0.95f0, 1.00f0)
 
+"What DFB and LPMPB keep for their text reports (DFBCOM and MPBCOM: PRBDFB/PRBMPB, WORKIN, IDFBYR, LXNOTE) and the reports so far."
+Base.@kwdef mutable struct InsectRpt
+    io::IOBuffer = IOBuffer()                      # JODFB / JOMPB: a scratch unit copied to the main report at the end
+    xio::Union{Nothing,IOBuffer} = nothing         # JODFBX / JOMPBX: the file of DFBECHO / MPBECHO
+    xpath::String = ""
+    note::Bool = false                             # LXNOTE: this model's first heading carries the note on combined models
+    prob::Vector{Float32} = zeros(Float32, MAXCYC)
+    work::Vector{Bool} = fill(false, MAXCYC + 1)
+    year::Vector{Int} = zeros(Int, MAXCYC)         # IDFBYR
+end
+
 """
     DfbState
 
 Douglas-fir Beetle model state (FVS `DFBCOM`). Populated by `kw_dfbin!` and
 seeded with the `DFBINT` defaults by `dfb_defaults!`. `active` mirrors `LDFBON`
 (set true as soon as any DFB sub-keyword is read). The per-cycle engine seams
-(`dfb_win!`/`dfb_apply!`) and the pre-loop `dfb_setup!` are gated on `active`, so
+(`dfb_go!`/`dfb_win!`/`dfb_drv!`) and the pre-loop `dfb_setup!` are gated on `active`, so
 a stand without a DFB block projects byte-identically.
 """
 mutable struct DfbState <: AbstractDfbState
@@ -98,7 +92,11 @@ mutable struct DfbState <: AbstractDfbState
     linv::Bool          # LINV    — mortality-in-progress data comes from the treelist
     # scheduled manual outbreaks (MANSCHED IDT, OPNEW activity 2209) — matched by dfb_outbreak_due.
     mansched_years::Vector{Int32}
-    windthr_years::Vector{Int32}   # WINDTHR IDT (activity 2210) — matched by dfb_activity_due (DFBWIN)
+    ndated::Int                    # IDFBYR(41): MANSCHED dates above 40 read so far, those of an event's cards too
+    windthr::Vector{Tuple{Int32,Float32,Float32}}   # WINDTHR activities 2210: (IDT, PRPWIN, MINDEN), each with its own parameters
+    go::Bool                       # LDFBGO — this cycle's outbreak decision (DFBGO, grincr.f:418; DFBWIN may still set it)
+    badf9::Float32                 # BADF9 / BA9 as DFBER left them at the DFBGO call (DFBMOD and DFBMRT read them after growth)
+    ba9::Float32
     # RANSCHED (IDBSCH=2): the auto-scheduled regional-outbreak cycles (1-based FVS ICYC),
     # computed once before the cycle loop by DFBSCH (dfbsch.f) from the DFBRAN stream seeded at
     # ORSEED (NOT +1128). Empty on the MANSCHED path (mansched_years is used instead).
@@ -109,6 +107,7 @@ mutable struct DfbState <: AbstractDfbState
     # DFBCSD) that FVS applies once before the cycle loop. On the MANSTART/MANSCHED path DFBMOD's
     # BACHLO is the only DFBRAN consumer, so lazy-seeding at first draw is stream-identical.
     rng_s0::Float64
+    out::InsectRpt
 end
 
 """
@@ -142,10 +141,15 @@ function dfb_defaults!()
         false,          # linprg
         false,          # linv
         Int32[],        # mansched_years
-        Int32[],        # windthr_years
+        0,              # ndated
+        Tuple{Int32,Float32,Float32}[],   # windthr
+        false,          # go
+        0.0f0,          # badf9
+        0.0f0,          # ba9
         Int[],          # scheduled_cycles (RANSCHED)
         false,          # scheduled
         NaN,            # rng_s0 (DFBRAN S0) — lazy-seeded to ORSEED+1128 on first draw
+        InsectRpt(),
     )
 end
 
@@ -355,41 +359,40 @@ end
 # DFBMRT (dfbmrt.f) — distribute DFKILL to WK2 over the DF records with DBH ≥ 9 (DCLAS ≥ 5).
 # -----------------------------------------------------------------------------
 """
-    dfb_mrt!(t, old_tpa, dfidx, df_dbh, df_tpa, dfkill, badf9, lbamod, okill)
+    dfb_mrt!(wk2, prob, dbh, dfidx, dfkill, badf9, lbamod, okill)
 
-FVS `DFBMRT` (no-windthrow, OKILL≤0 path is the max-combine; OKILL>0 adds). For each Douglas-fir
-record (`dfidx` in IND1 order, `df_dbh`/`df_tpa` the cycle-start DBH/PROB) with `dfb_ind(DBH) ≥ 5`
-(DBH ≥ 9″): `TAMORT = DFKILL·(D·P/SUMDBH)` (DBH method, default) or `DFKILL·BA/BADF9` (BA method,
-MORTDIS), capped at `P`; `WK2 = OKILL>0 ? WK2+TAMORT : max(WK2,TAMORT)`, then capped at `PROB`.
-`WK2` is the current periodic mortality (`old_tpa − t.tpa`); the record's TPA is written back as
-`old_tpa − WK2`. Records with DBH < 9″ are untouched (byte-identical). SUMDBH accumulates in IND1
-order (Float32). Mutates `t.tpa` (and `t.mort_pa`).
+FVS `DFBMRT`: for every Douglas-fir record (`dfidx`, IND1 order) of 9" and more (DFBIND class ≥ 5), `TAMORT = DFKILL·(D·P/SUMDBH)`
+(default) or `DFKILL·BA/BADF9` (MORTDIS), at most `P`. `WK2 = WK2 + TAMORT` after a windthrow (`OKILL > 0`), else `max(WK2, TAMORT)`,
+then at most `PROB`. SUMDBH accumulates in IND1 order. `tot` (LIVEDF, DEADDF, CFTVOL by class) is filled for the report.
 """
-function dfb_mrt!(t, old_tpa::AbstractVector{Float32}, dfidx::AbstractVector{<:Integer},
-                  df_dbh::AbstractVector{Float32}, df_tpa::AbstractVector{Float32},
-                  dfkill::Float32, badf9::Float32, lbamod::Bool, okill::Float32)
+function dfb_mrt!(wk2::AbstractVector{Float32}, prob::AbstractVector{Float32}, dbh::AbstractVector{Float32},
+                  dfidx::AbstractVector{<:Integer}, dfkill::Float32, badf9::Float32, lbamod::Bool, okill::Float32;
+                  tot::Union{Nothing,Matrix{Float32}} = nothing, cfv::AbstractVector{Float32} = dbh)
     sumdbh = 0.0f0
     if !lbamod
-        @inbounds for k in eachindex(dfidx)
-            df_dbh[k] >= 9.0f0 && (sumdbh += df_tpa[k] * df_dbh[k])
+        @inbounds for j in dfidx
+            dbh[j] >= 9.0f0 && (sumdbh += prob[j] * dbh[j])
         end
     end
-    @inbounds for k in eachindex(dfidx)
-        dd = df_dbh[k]
-        dfb_ind(dd) < 5 && continue                 # DCLAS < 5 (DBH < 9″): no DFB kill
-        j = dfidx[k]; p = df_tpa[k]
-        tamort = lbamod ? dfkill * (DFB_BAF * dd * dd * p) / badf9 :
-                          dfkill * (dd * p / sumdbh)
-        tamort > p && (tamort = p)
-        wk2 = old_tpa[j] - t.tpa[j]                 # current MORTS periodic mortality
-        if okill > 0.0f0
-            wk2 += tamort                           # windthrow: add DFB to windthrow kill
-        elseif tamort > wk2
-            wk2 = tamort                            # else take the greater of DFB / background
+    tot === nothing || (tot[:, 1] = dfb_dbh_start(view(dbh, dfidx), view(prob, dfidx)))   # DFBDBH: LIVEDF starts as START
+    @inbounds for j in dfidx
+        p = prob[j]; dd = dbh[j]
+        tamort = 0.0f0
+        if dfb_ind(dd) >= 5
+            tamort = lbamod ? dfkill * (DFB_BAF * dd * dd * p) / badf9 : dfkill * (dd * p / sumdbh)
+            tamort > p && (tamort = p)
         end
-        wk2 > old_tpa[j] && (wk2 = old_tpa[j])      # WK2 > PROB → PROB
-        t.tpa[j] = old_tpa[j] - wk2
-        t.tpa[j] < 0.0f0 && (t.tpa[j] = 0.0f0)
+        if tot !== nothing
+            k = dfb_ind(dd)
+            tot[k, 1] = tot[k, 1] - tamort; tot[k, 2] = tot[k, 2] + tamort
+            tot[k, 3] = tot[k, 3] + tamort * cfv[j]
+        end
+        if okill > 0.0f0
+            wk2[j] = wk2[j] + tamort
+        elseif tamort > wk2[j]
+            wk2[j] = tamort
+        end
+        wk2[j] > p && (wk2[j] = p)
     end
     return nothing
 end
@@ -401,15 +404,16 @@ end
     dfb_idfspc(variant) -> Int
 
 The FVS species index of Douglas-fir for a DFB-linked variant (dfblkd<v>.f `IDFSPC`): 3 for
-BC/BM/CI/CR/EC/IE/TT/UT, 16 for PN. `0` (no DF species / DFB not linked) for every other variant,
-which keeps the DFB seam inert there.
+BC/BM/CI/CR/EC/IE/KT/TT/UT, 16 for PN; for the variants FVS has no file for, data/insect_hosts.csv. `0` (no Douglas-fir) keeps
+the DFB seam inert.
 """
 function dfb_idfspc(variant)::Int
     (variant isa BritishColumbia || variant isa BlueMountains || variant isa CentralIdaho ||
-     variant isa CentralRockies || variant isa EastCascades || variant isa InlandEmpire ||
+     variant isa CentralRockies || variant isa EastCascades || variant isa InlandEmpire || variant isa Kootenai ||
      variant isa Teton || variant isa Utah) && return 3
     variant isa PacificNorthwest && return 16
-    return 0
+    h = insect_hosts(variant)
+    return h === nothing ? 0 : h.idfspc
 end
 
 # -----------------------------------------------------------------------------
@@ -426,151 +430,144 @@ const DFB_WINSUC = Float32[
 # IFVSSP: FVS-species → DFB-species crosswalk (into WINSUC). Per-variant (dfblkd<v>.f). ROWDOM is
 # 80.0 for every species in every variant, MWINHT the DFBINT default 20.0 — carried as scalars.
 const _DFB_IFVSSP_IE = Int[1,2,3,4,5,6,7,8,9,10,11,22,23,36,33,26,38,19,24,30,30,18,17]
+const _DFB_IFVSSP_KT = Int[1,2,3,4,5,6,7,8,9,10,30]                      # dfblkd.f, "for the variants NI, CI, and KT"
+# dfblkdcr.f has no IFVSSP; dfbincr.f sets it for the 11 species a model type had before CR got its 38. The root disease model numbers its
+# species as the beetle does (1-39) and rd/rdblk1cr.f maps the 38 (IRTSPC); its 40, not a host, which only paper birch has, is OTH = 30 here, as in
+# dfblkdie.f (docs/patches/insects_dfb_cr.patch).
+const _DFB_IFVSSP_CR = Int[9,21,3,4,13,11,6,2,33,23,7,33,10,22,1,26,20,8,25,19,24,24,18,29,18,29,29,30,26,26,26,26,33,33,33,10,17,18]
 const _DFB_IFVSSP_PN = Int[16,13,4,9,15,8,39,34,14,8,7,31,12,1,10,3,35,6,5,11,18,18,
                            18,18,32,19,24,29,26,36,22,37,38,18,30,18,30,30,30]
+const _DFB_IFVSSP_BC = Int[1,2,3,4,5,6,7,8,9,10,19,19,24,3,19]
+const _DFB_IFVSSP_BM = Int[1,2,3,4,11,26,7,8,9,10,22,23,38,34,19,24,17,18]
+const _DFB_IFVSSP_CI = Int[1,2,3,4,5,6,7,8,9,10,22,38,19,26,30,23,24,17,18]
+const _DFB_IFVSSP_EC = Int[1,2,3,16,6,4,7,8,9,10,5,11,38,22,39,13,36,34,26,18,18,18,
+                           18,32,18,19,24,29,18,30,17,18]
+const _DFB_IFVSSP_TT = Int[22,23,3,33,20,19,7,8,9,10,26,26,18,18,24,30,17,18]
+const _DFB_IFVSSP_UT = Int[22,23,3,13,20,19,7,8,9,10,33,26,18,33,26,26,33,24,24,30,18,30,17,18]
 """
     dfb_ifvssp(variant) -> Vector{Int} | nothing
 
-The FVS-species → DFB-species (WINSUC) crosswalk for a DFB-linked variant (dfblkd<v>.f `IFVSSP`).
-Only IE and PN are tabled here (the two windthrow-validated variants); returns `nothing` elsewhere,
-which keeps DFBWIN inert for a variant whose table has not been ported.
+The FVS-species → DFB-species (WINSUC) crosswalk (dfblkd<v>.f `IFVSSP`, or data/insect_hosts.csv).
+`nothing` for a variant without one.
 """
 function dfb_ifvssp(variant)
     variant isa InlandEmpire     && return _DFB_IFVSSP_IE
     variant isa PacificNorthwest && return _DFB_IFVSSP_PN
-    return nothing
+    variant isa BritishColumbia  && return _DFB_IFVSSP_BC
+    variant isa CentralRockies   && return _DFB_IFVSSP_CR
+    variant isa Kootenai         && return _DFB_IFVSSP_KT
+    variant isa BlueMountains    && return _DFB_IFVSSP_BM
+    variant isa CentralIdaho     && return _DFB_IFVSSP_CI
+    variant isa EastCascades     && return _DFB_IFVSSP_EC
+    variant isa Teton            && return _DFB_IFVSSP_TT
+    variant isa Utah             && return _DFB_IFVSSP_UT
+    h = insect_hosts(variant)
+    return h === nothing || isempty(h.dfb) ? nothing : h.dfb
 end
 
 # -----------------------------------------------------------------------------
 # DFBWIN (dfbwin.f) — Douglas-fir Beetle windthrow: WK2 windthrow mortality + OKILL feed.
 # -----------------------------------------------------------------------------
 """
-    dfb_win_kernel!(species, dbh, ht, prob, pct, wk2, ifvssp, rowdom, mwinht, crash, thresh, idfspc, maxsp)
+    dfb_win_kernel!(order, isct, dbh, ht, prob, pct, wk2, ifvssp, rowdom, mwinht, crash, thresh, idfspc)
         -> (df9kil, telig)
 
-FVS `DFBWIN` (dfbwin.f) numeric core, on the scheduled-windthrow cycle. A tree record is *eligible*
-when `PCT ≥ ROWDOM(=80)` and `HT > MWINHT(=20)`. Accumulating over the FVS species blocks
-(`ISPI = 1..MAXSP`, in species-major / ascending-record order = IND1): `SPCNUM` = present species,
-`TOTSUC` = Σ WINSUC(IFVSSP(ISPI)) over present species, `ELIGBL(ISPI)` = Σ eligible PROB. If total
-eligible `TELIG ≥ THRESH(=MINDEN)` a windthrow fires: per species the eligible proportion killed is
-`PRPMRT = CRASH·WINSUC/(TOTSUC/SPCNUM)` capped at 0.95 (the `ELIGBL` factor cancels), each eligible
-record's `WK2 += PROB·PRPMRT` (capped at `PROB−1e-6`), and `DF9KIL` sums the Douglas-fir (`IDFSPC`)
-`WK2` for `DBH ≥ 9`. Returns `(DF9KIL, TELIG)`; mutates `wk2`. All Float32, accumulation in FVS order.
+FVS `DFBWIN` (dfbwin.f) numeric core. `order`/`isct` are IND1/ISCT. A record is eligible when `PCT ≥ ROWDOM(=80)` and
+`HT > MWINHT(=20)`; `ELIGBL(ISPI)` = Σ eligible PROB, `TOTSUC` = Σ WINSUC over the `SPCNUM` species present. When `TELIG ≥ THRESH` each
+eligible record gets `WK2 += PROB·PRPMRT`, `PRPMRT = (CRASH·ELIGBL·(WINSUC/(TOTSUC/SPCNUM)))/ELIGBL ≤ 0.95`, at most `PROB−1e-6`.
+`DF9KIL` = Σ WK2 of the eligible Douglas-fir of 9" and more. Mutates `wk2`.
 """
-function dfb_win_kernel!(species::AbstractVector{<:Integer}, dbh::AbstractVector{Float32},
-                         ht::AbstractVector{Float32}, prob::AbstractVector{Float32},
-                         pct::AbstractVector{Float32}, wk2::AbstractVector{Float32},
-                         ifvssp::AbstractVector{<:Integer}, rowdom::Float32, mwinht::Float32,
-                         crash::Float32, thresh::Float32, idfspc::Int, maxsp::Int)
-    n = length(species)
+function dfb_win_kernel!(order::AbstractVector{<:Integer}, isct::AbstractMatrix{<:Integer}, dbh::AbstractVector{Float32},
+                         ht::AbstractVector{Float32}, prob::AbstractVector{Float32}, pct::AbstractVector{Float32},
+                         wk2::AbstractVector{Float32}, ifvssp::AbstractVector{<:Integer}, rowdom::Float32, mwinht::Float32,
+                         crash::Float32, thresh::Float32, idfspc::Int; tr::Union{Nothing,Function} = nothing)
+    maxsp = length(ifvssp)
     eligbl = zeros(Float32, maxsp)
-    totsuc = 0.0f0
-    spcnum = 0.0f0
-    elig(i) = (pct[i] >= rowdom) & (ht[i] > mwinht)
-    @inbounds for sp in 1:maxsp                       # DO 300 ISPI=1,MAXSP (species-major, IND1 order)
-        present = false
-        for i in 1:n
-            species[i] == sp || continue
-            present = true
+    totsuc = 0.0f0; spcnum = 0.0f0
+    elig(i) = pct[i] >= rowdom && ht[i] > mwinht
+    @inbounds for sp in 1:maxsp                       # DO 300
+        isct[sp, 1] > 0 || continue
+        spcnum += 1.0f0
+        totsuc += DFB_WINSUC[ifvssp[sp]]
+        for jj in isct[sp, 1]:isct[sp, 2]
+            i = order[jj]
             elig(i) && (eligbl[sp] += prob[i])
-        end
-        if present                                    # ISCT(ISPI,1) > 0
-            spcnum += 1.0f0
-            totsuc += DFB_WINSUC[ifvssp[sp]]
         end
     end
     telig = 0.0f0
-    @inbounds for sp in 1:maxsp                        # DO 400: TELIG = Σ ELIGBL
-        telig += eligbl[sp]
-    end
-    df9kil = 0.0f0
-    if telig >= thresh                                 # windthrow occurs
-        avg = totsuc / spcnum
-        @inbounds for sp in 1:maxsp                     # DO 600 ISPI=1,MAXSP
-            prp = 0.0f0
-            if eligbl[sp] > 0.0f0
-                prp = crash * DFB_WINSUC[ifvssp[sp]] / avg   # ELIGBL cancels in PRPMRT
-                prp > 0.95f0 && (prp = 0.95f0)
-            end
-            for i in 1:n                                # DO 500 J=I1,I2 (IND1 order)
-                species[i] == sp || continue
-                elig(i) || continue
-                w = wk2[i] + prob[i] * prp
-                (prob[i] - w < 1.0f-6) && (w = prob[i] - 1.0f-6)
-                wk2[i] = w
-                (sp == idfspc && dbh[i] >= 9.0f0) && (df9kil += w)   # DF ≥9″ windthrown
-            end
+    @inbounds for sp in 1:maxsp; telig += eligbl[sp]; end
+    df9kil = 0.0f0; totkll = 0.0f0
+    tr === nothing || tr(0, telig, 0f0)
+    telig >= thresh || return (df9kil, telig, totkll)
+    tr === nothing || tr(1, crash, totsuc)
+    @inbounds for sp in 1:maxsp                       # DO 600
+        eligbl[sp] > 0.0f0 || continue
+        prp = (crash * eligbl[sp] * (DFB_WINSUC[ifvssp[sp]] / (totsuc / spcnum))) / eligbl[sp]
+        prp > 0.95f0 && (prp = 0.95f0)
+        tr === nothing || tr(2, prp, 0f0, sp)
+        for jj in isct[sp, 1]:isct[sp, 2]
+            i = order[jj]
+            elig(i) || continue
+            tr === nothing || tr(3, wk2[i], prob[i], i)
+            wk2[i] = wk2[i] + prob[i] * prp
+            prob[i] - wk2[i] < 1.0f-6 && (wk2[i] = prob[i] - 1.0f-6)
+            tr === nothing || tr(4, wk2[i], prob[i], i)
+            (sp == idfspc && dbh[i] >= 9.0f0) && (df9kil = df9kil + wk2[i])
+            totkll = totkll + wk2[i]
         end
     end
-    return (df9kil, telig)
+    return (df9kil, telig, totkll)
 end
 
 """
-    dfb_win!(s, old_tpa)
+    dfb_win!(s, prob, wk2)
 
-FVS `DFBWIN` engine seam (gradd.f:72, BEFORE `DFBDRV`), wired into the FVSjl mortality path just
-ahead of `dfb_apply!`. No-op unless a DFB block is active, a `WINDTHR` event is scheduled this cycle,
-and the variant has an IFVSSP table. When it fires it computes the windthrow kill (`dfb_win_kernel!`)
-over the current stand — `WK2` seeded from the background mortality (`old_tpa − t.tpa`), `PCT` from
-`t.crown_ratio`, `HT`/`DBH`/`PROB` current — writes the raised `WK2` back to `t.tpa`, and (when a
-regional outbreak is active this cycle and ≥1 large DF blew down) sets `OKILL = DF9KIL` so the
-following `dfb_apply!` runs the windthrow-add DFBMOD/DFBMRT path. Byte-identical when no windthrow
-is due. The end-to-end `.sum`-DELTA is CORNERED by the IE growth straddle (the cyc-2 PCT/HT/DBH the
-windthrow reads scale with cyc-1 growth); the windthrow math itself is bit-exact on equal inputs.
+FVS `DFBWIN` (gradd.f:72, before `DFBDRV`), on the post-TRIPLE list at full PROB. OPGET takes the last WINDTHR activity due this cycle, with
+that activity's own PRPWIN/MINDEN. A windthrow that kills at least 1 large Douglas-fir per acre starts the outbreak itself when a regional
+one is scheduled and DFBGO had declined it (dfbwin.f: no LMIN test, no draw), and feeds OKILL. Too few eligible trees: OPREDT moves the
+activities dated exactly IY(ICYC) to the next cycle.
 """
-function dfb_win!(s::StandState, old_tpa::Vector{Float32})
+function dfb_win!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVector{Float32})
     d = s.dfb
     (d === nothing || !d.active) && return nothing
-    dfb_activity_due(d.windthr_years, s) || return nothing    # OPFIND(2210): windthrow scheduled?
-    idfspc = dfb_idfspc(s.variant)
-    idfspc == 0 && return nothing
-    ifvssp = dfb_ifvssp(s.variant)
-    ifvssp === nothing && return nothing                      # variant table not ported ⇒ inert
-    t = s.trees; n = t.n
-    n == 0 && return nothing
-    maxsp = length(ifvssp)
-    species = Int[Int(t.species[i]) for i in 1:n]
-    dbh  = Float32[t.dbh[i] for i in 1:n]
-    ht   = Float32[t.height[i] for i in 1:n]
-    prob = Float32[old_tpa[i] for i in 1:n]                    # PROB
-    pct  = Float32[t.crown_ratio[i] for i in 1:n]             # PCT (stand BA percentile)
-    wk2  = Float32[old_tpa[i] - t.tpa[i] for i in 1:n]        # WK2 = background periodic mortality
-    crash  = d.prpwin                                          # PRMS(1) = PRPWIN
-    thresh = d.minden                                          # PRMS(2) = MINDEN
-    df9kil, telig = dfb_win_kernel!(species, dbh, ht, prob, pct, wk2, ifvssp,
-                                    80.0f0, d.mwinht, crash, thresh, idfspc, maxsp)
-    telig >= thresh || return nothing                          # no windthrow (reschedule; MINDEN>0 edge)
-    @inbounds for i in 1:n                                     # apply the raised WK2 to the surviving TPA
-        nt = old_tpa[i] - wk2[i]
-        nt < 0.0f0 && (nt = 0.0f0)
-        t.tpa[i] = nt
+    c = s.control; cyc = Int(c.cycle)
+    k = 0; kd = typemin(Int)                                   # OPFIND/OPGET(NTODO): the last by date, then input order
+    @inbounds for (i, a) in enumerate(d.windthr)
+        dfb_activity_due((a[1],), s) || continue
+        yr = act_year(s, a[1])
+        yr >= kd && (k = i; kd = yr)
     end
-    # OKILL: only when a regional outbreak is active this cycle (DFBGO) and ≥1 large DF blew down.
-    (df9kil >= 1.0f0 && dfb_outbreak_due(d, s)) && (d.okill = df9kil)
+    k == 0 && return nothing
+    idfspc = dfb_idfspc(s.variant); ifvssp = dfb_ifvssp(s.variant)
+    (idfspc == 0 || ifvssp === nothing) && return nothing      # no DFB block data for this variant
+    t = s.trees
+    crash, thresh = d.windthr[k][2], d.windthr[k][3]
+    df9kil, telig, totkll = dfb_win_kernel!(s.scratch.idx1, c.sp_count_tab, t.dbh, t.height, prob, t.crown_ratio, wk2, ifvssp,
+                                    80.0f0, d.mwinht, crash, thresh, idfspc;
+                                    tr = d.debug && rpt_on(s) ? (k, a, b, i = 0) -> _dfb_win_debug(s, k, a, b, Int(i)) : nothing)
+    if telig >= thresh
+        op_done!(s, op_find!(s, 2210), cycle_year_at(c, cyc))
+        if df9kil >= 1.0f0
+            if !d.go && dfb_outbreak_due(d, s)
+                d.go = true; d.out.work[cyc+1] = true
+                dfb_acts_done!(s, cycle_year_at(c, cyc))
+            end
+            d.go && (d.okill = df9kil)
+        end
+        dfb_win_report!(s, d, cyc + 1, totkll, df9kil)
+    else
+        iy0 = Int(cycle_year_at(c, cyc)); iy1 = run_dated(Int32(cycle_year_at(c, cyc + 1)))
+        @inbounds for i in eachindex(d.windthr)
+            a = d.windthr[i]
+            dfb_activity_due((a[1],), s) && act_year(s, a[1]) == iy0 && (a[1] > 0 ? (d.windthr[i] = (iy1, a[2], a[3])) : push!(d.windthr, (iy1, a[2], a[3])))
+        end
+        op_redt!(s, 2210, iy0, cycle_year_at(c, cyc + 1)); op_incr!(s, _op_iy(s), cyc + 1, _op_ncyc(s))
+    end
     return nothing
 end
 
-"""
-    dfb_activity_due(years, s) -> Bool
-
-OPFIND date-match for a DFB activity list (`years` = the scheduled IDT dates): `IDT == 0` every
-cycle; `0 < IDT < 1000` a 1-based cycle; `IDT ≥ 1000` a calendar year in this cycle's window. Shared
-by the MANSCHED outbreak gate and the WINDTHR event.
-"""
-function dfb_activity_due(years::AbstractVector{<:Integer}, s::StandState)::Bool
-    isempty(years) && return false
-    fvscyc = Int(s.control.cycle) + 1
-    cyc0 = Int(s.control.cycle)
-    cs = cycle_year_at(s.control, cyc0)
-    ce = cycle_year_at(s.control, cyc0 + 1); ce <= cs && (ce = cs + 1)
-    @inbounds for m in years
-        mi = Int(m)
-        mi == 0 && return true
-        (0 < mi < 1000) && mi == fvscyc && return true
-        (mi >= 1000) && (cs <= mi < ce) && return true
-    end
-    return false
-end
+"OPFIND for an insect model's activity list (`years` = the dates given on its cards): one of them is due this cycle."
+dfb_activity_due(years, s::StandState)::Bool = any(d -> act_due(s, Int(d)), years)
 
 # -----------------------------------------------------------------------------
 # DFBSCH (dfbsch.f) — RANSCHED auto-scheduler: draw the regional-outbreak cycles.
@@ -593,8 +590,17 @@ loop is skipped (only the seed reset applies) so this is a no-op there.
 function dfb_schedule!(d::DfbState, c)
     d.scheduled = true
     d.idbsch == Int32(2) || return nothing         # only RANSCHED walks the stream (else: seed reset only)
-    empty!(d.scheduled_cycles)
-    ncyc = Int(c.ncycle); ncyc < 1 && (ncyc = 1)
+    cyc = dfb_sch_cycles(d, c)[1]; n = max(Int(c.ncycle_eff), 1)
+    # The activity is dated IY(IYI), before OPEXPN: a year from 1 to 40 is then read as a cycle number, year 0 as every cycle (a run from year 0)
+    d.scheduled_cycles = sort!(unique(k for y in (Int(cycle_year_at(c, i - 1)) for i in cyc) for k in 1:n
+                                      if opexpn_due(c, y, cycle_year_at(c, k - 1), cycle_year_at(c, k), k)))
+    return nothing
+end
+
+"The walk itself: the outbreak cycles, and whether DFBSCH gave up because the event probability is too small (its message)."
+function dfb_sch_cycles(d::DfbState, c)::Tuple{Vector{Int},Bool}
+    cyc = Int[]
+    ncyc = max(Int(c.ncycle_eff), 1)
     iy(k) = Int(cycle_year_at(c, k - 1))            # IY(k), 1-based Fortran subscript
     invyr  = iy(1)
     ifinyr = iy(ncyc) + 10
@@ -613,21 +619,23 @@ function dfb_schedule!(d::DfbState, c)
                 found = true; break
             end
             nyr += 1
-            (iprev + iwait + nyr) >= ifinyr && return nothing   # past the run end (GOTO 1000)
-            nyr < 100 || return nothing              # DBEVNT too small: warning + exit
+            (iprev + iwait + nyr) >= ifinyr && return cyc, false   # past the run end (GOTO 1000)
+            nyr < 100 || return cyc, true              # DBEVNT too small: warning + exit
         end
-        found || return nothing
+        found || return cyc, false
         next = iprev + iwait + nyr                   # label 400
         next < invyr && (next = invyr)
         iprev = next
         i = i1                                        # find enclosing cycle: first IY(I) > NEXT
-        while i <= ncyc && iy(i) <= next
+        while i <= ncyc + 1 && iy(i) <= next      # IY goes on past the last cycle (fvs.f:110-114)
             i += 1
         end
         iyi = i - 1
-        push!(d.scheduled_cycles, iyi)               # OPNEW(2208) at IY(IYI) ⇒ regional outbreak in cycle IYI
+        iyi <= ncyc && push!(cyc, iyi)   # OPNEW(2208) at IY(IYI) ⇒ regional outbreak in cycle IYI (after the last cycle: never due)
         i1 = iyi
-        iyi >= ncyc && return nothing
+        iyi >= ncyc && return cyc, false
+        # RANSCHED 0 with a probability ≥ 1 stays in this year: live schedules it again until the activity table is full (OPNEW's KODE)
+        iwait <= 0 && dbevnt >= 1f0 && return cyc, false
     end
 end
 
@@ -666,9 +674,14 @@ function dfb_setup!(s::StandState)
     d = s.dfb
     (d === nothing || !d.active || d.scheduled) && return nothing
     dfb_schedule!(d, s.control)
-    # DFBINV: FVSjl's treelist carries no DFB damage/tree-history codes, so the killed-DF list is
-    # empty and PREKLL stays 0 (matches the oracle on stands without DFB damage codes).
-    dfb_inv!(d, Float32[])
+    # DFBDAM (dampro.f, live records then dead): damage 3 with severity ≥ 3 on a record of IMC 7
+    t = s.trees; killed = Float32[]
+    if d.linv
+        @inbounds for i in 1:(t.n + t.ndead)
+            any(k -> t.damage[k, i] == 3 && t.damage[k+1, i] >= 3, (1, 3, 5)) && t.mort_code[i] == 7 && push!(killed, t.tpa[i])
+        end
+    end
+    dfb_inv!(d, killed)
     return nothing
 end
 
@@ -679,10 +692,7 @@ end
     dfb_outbreak_due(d, s) -> Bool
 
 Whether a regional DFB outbreak activity (MANSCHED's code-2209, scheduled by dfbin.f option 9 at
-date `IDT`) is due this cycle — the OPFIND(2208/2209) test in `DFBGO`. Mirrors OPNEW/OPCYCL date
-matching (`_compute_due`): `IDT == 0` = every cycle; `0 < IDT < 1000` = a 1-based CYCLE number
-(fires when the FVS cycle equals it); `IDT ≥ 1000` = a calendar year (fires in the cycle whose
-[start,end) window contains it). A single MANSCHED thus fires in exactly one cycle (OPDONE).
+date `IDT`) is due this cycle — the OPFIND(2208/2209) test in `DFBGO` (`act_due`).
 """
 function dfb_outbreak_due(d::DfbState, s::StandState)::Bool
     # RANSCHED (IDBSCH=2): the DFBSCH-computed regional-outbreak cycles.
@@ -692,147 +702,169 @@ function dfb_outbreak_due(d::DfbState, s::StandState)::Bool
 end
 
 # -----------------------------------------------------------------------------
-# DFBDRV seam (dfbdrv.f: DFBDBH→DFBMOD→DFBMRT), gated by DFBGO — called from the grow/mortality
-# path (gradd.f:74) right after MORTS has set WK2, on the non-tripled cycle stand.
+# DFBGO (grincr.f:418, before growth) and DFBDRV (gradd.f:74, after TRIPLE and DFBWIN).
 # -----------------------------------------------------------------------------
 """
-    dfb_apply!(s, old_tpa, fint)
+    dfb_go!(s)
 
-The DFB cycle driver + gate (FVS `DFBGO` → `GRADD` `IF (LDFBGO) CALL DFBDRV`), wired into the
-FVSjl mortality path. No-op unless a `DFB` block is active AND a regional outbreak is due this
-cycle (MANSTART deterministic gate) AND the stand meets the minimum DF condition (`DFBER` LMIN).
-When it fires it computes `DFKILL` (`dfb_mod`) from the cycle-start DF statistics (`dfb_er` on
-`old_tpa`/cycle-start DBH) and distributes it to the per-record mortality (`dfb_mrt!`), raising
-`t.tpa` reductions on the large Douglas-fir. Byte-identical when no outbreak fires.
-
-MANSTART (ISMETH=1) is the validated deterministic path; RANSTART (ISMETH=2) draws a DFBRAN
-inclusion test against the stand-outbreak probability (stochastic) before DFKILL.
+FVS `DFBGO`: DFBER's stand statistics on the cycle-start list, then the outbreak decision `d.go`: a regional outbreak is scheduled
+(activity 2208/2209), the minimum conditions hold (LMIN) and, with RANSTART, a DFBRAN draw falls below the outbreak probability.
+Reads the IND1/ISCT of the caller's `species_sort!`.
 """
-function dfb_apply!(s::StandState, old_tpa::Vector{Float32}, fint::Real)
+function dfb_go!(s::StandState)
     d = s.dfb
     (d === nothing || !d.active) && return nothing
-    dfb_outbreak_due(d, s) || return nothing                 # OPFIND(2208/2209): outbreak scheduled?
+    d.debug && rptl(s, " ** ENTERING SUBROUTINE DFBGO")        # dfbgo.f:76 … :176
+    _dfb_go!(s, d)
+    d.debug && rptl(s, " ** LEAVING SUBROUTINE DFBGO")
+    return nothing
+end
+function _dfb_go!(s::StandState, d::DfbState)
+    d.go = false
     idfspc = dfb_idfspc(s.variant)
-    idfspc == 0 && return nothing                            # DFB not linked for this variant
-    t = s.trees; n = t.n
-    n == 0 && return nothing
-    # DF records in ascending record index (IND1 species-block order); cycle-start DBH/PROB.
-    dfidx = Int[i for i in 1:n if Int(t.species[i]) == idfspc]
-    isempty(dfidx) && return nothing
-    all_dbh = Float32[t.dbh[i] for i in 1:n]
-    df_dbh  = Float32[t.dbh[i] for i in dfidx]
-    df_tpa  = Float32[old_tpa[i] for i in dfidx]
-    # PLOT BA (stand basal area) from the cycle-start PROB.
-    ba = 0.0f0
-    @inbounds for i in 1:n
-        ba += DFB_BAF * all_dbh[i] * all_dbh[i] * old_tpa[i]
+    idfspc == 0 && return nothing
+    t = s.trees
+    dfidx = insect_sp_records(s, idfspc)
+    r = dfb_er(view(t.dbh, 1:t.n), view(t.tpa, 1:t.n), t.dbh[dfidx], t.tpa[dfidx], s.plot.basal_area)
+    d.badf9 = r.badf9; d.ba9 = r.ba9
+    d.debug && (rptl(s, " ** ENTERING SUBROUTINE DFBER"); rptl(s, " ** LEAVING SUBROUTINE DFBER"))
+    icyc = Int(s.control.cycle) + 1; yr = cycle_year_at(s.control, icyc - 1)
+    protbk = d.lepi ? d.epiprb : dfb_prb(r.a45dbh, r.pbadf4, r.badf9, r.ba9)
+    if d.debug && !d.lepi                                      # dfbprb.f:62
+        rptl(s, "IN DFBPRB   *******************"); rptl(s, "A45DBH = ", r.a45dbh); rptl(s, "PBADF4 = ", r.pbadf4)
+        rptl(s, "BADF9  = ", r.badf9); rptl(s, "BA9    = ", r.ba9); rptl(s, "PROTBK = ", protbk); rptl(s, "LEAVING DFBPRB   **************")
     end
-    r = dfb_er(all_dbh, old_tpa, df_dbh, df_tpa, ba)         # DFBER: BA9/BADF9/A45DBH/PBADF4/LMIN
-    r.lmin || return nothing                                 # minimum outbreak conditions not met
-    r.ba9 <= 0.0f0 && return nothing                         # guard the BADF9/BA9 division
-    # ISMETH=2 (RANSTART) stochastic stand-inclusion test, mirroring DFBGO's DFBRAN draw < PROTBK.
-    if d.ismeth == 2
-        protbk = d.lepi ? d.epiprb : dfb_prb(r.a45dbh, r.pbadf4, r.badf9, r.ba9)
-        dfb_rand!(d) < protbk || return nothing
-    end
-    # NUMYRS = min(ILENTH, IFINT) capped at 10; IFINT is the cycle length in years (fint).
-    numyrs = min(Int(d.ilenth), round(Int, fint))
-    numyrs > 10 && (numyrs = 10)
-    icyc = Int(s.control.cycle) + 1                          # FVS ICYC (1-based) — CUROUTBK fires only ICYC==1
-    dfkill = dfb_mod(d, r.badf9, r.ba9, numyrs, icyc)        # DFBMOD (DFBDBH's START not needed here)
-    dfb_mrt!(t, old_tpa, dfidx, df_dbh, df_tpa, dfkill, r.badf9, d.lbamod, d.okill)  # DFBMRT
-    d.okill = 0.0f0                                          # DFBMRT clears OKILL
+    d.out.prob[icyc] = protbk; d.out.work[icyc] = false
+    dfb_outbreak_due(d, s) || return nothing
+    d.out.year[icyc] = yr
+    r.lmin || return nothing
+    d.go = d.ismeth == 1 || dfb_rand!(d) < protbk
+    d.go && (d.out.work[icyc] = true; dfb_acts_done!(s, yr))
+    return nothing
+end
+
+"OPDONE of the regional outbreak found (dfbgo.f, dfbwin.f): RANSCHED's 2208, else MANSCHED's 2209; the last one found."
+function dfb_acts_done!(s::StandState, year::Integer)
+    n = op_find!(s, 2208); n == 0 && (n = op_find!(s, 2209))
+    n == 0 || op_done!(s, n, year)
+    return nothing
+end
+
+"""
+    dfb_drv!(s, prob, wk2, fint)
+
+FVS `DFBDRV` (DFBMOD → DFBMRT) on the post-TRIPLE list at full PROB: DFKILL from the go-stage BADF9/BA9, spread over the large Douglas-fir.
+"""
+function dfb_drv!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVector{Float32}, fint::Real)
+    d = s.dfb::DfbState
+    d.debug && rptl(s, " ** ENTERING SUBROUTINE DFBDRV")       # dfbdrv.f:33, dfbmod.f:118, dfbmrt.f:78, :185
+    numyrs = min(Int(d.ilenth), round(Int, fint), 10)          # dfbmod.f: min(ILENTH, IFINT), at most 10
+    dfkill = dfb_mod(d, d.badf9, d.ba9, numyrs, Int(s.control.cycle) + 1)
+    d.debug && (rptl(s, " ** LEAVING SUBROUTINE DFBMOD"); rptl(s, " ** ENTERING SUBROUTINE DFBMRT"))
+    df = insect_sp_records(s, dfb_idfspc(s.variant))
+    tot = rpt_on(s) || d.out.xio !== nothing ? zeros(Float32, 20, 3) : nothing
+    dfb_mrt!(wk2, prob, s.trees.dbh, df, dfkill, d.badf9, d.lbamod, d.okill; tot = tot, cfv = s.trees.cuft_vol)
+    tot === nothing || isempty(df) || dfb_table!(s, d, prob, dfkill, tot)
+    d.okill = 0.0f0
+    d.debug && (rptl(s, " ** LEAVING SUBROUTINE DFBMRT"); rptl(s, " ** LEAVING SUBROUTINE DFBDRV"))
     return nothing
 end
 
 # -----------------------------------------------------------------------------
 # kw_dfbin! (dfbin.f) — DFB keyword-block reader (initre option 100)
 # -----------------------------------------------------------------------------
+const DFBIN_TABLE = ["END", "CUROUTBK", "DEBUG", "DFBECHO", "MANSTART", "RANSTART", "RANNSEED", "RANSCHED", "MANSCHED", "WINDTHR", "STOPROB",
+                     "NODEBUG", "MORTDIS", "", "OLENGTH", "EXYRMORT"]   # dfbin.f DATA TABLE
+
 """
     kw_dfbin!(s, rec, kr)
 
 Parse the `DFBEETLE … END` block (dfb/dfbin.f). Faithfully sets the DFBCOM-
 equivalent state on `s.dfb` and consumes sub-keyword records up to `END`,
 exactly as FVS `DFBIN` does. `LDFBON` (active) is set true as soon as the block
-is entered. No per-cycle engine seam is wired yet, so this is INERT: a stand
-carrying a DfbState still projects byte-identically to one without DFB.
+is entered; the outbreak then runs in the projection (`dfb_*` in simulate.jl).
 
-Sub-keywords ported (state-setting): END, CUROUTBK, DEBUG, NODEBUG, MANSTART,
-RANSTART, RANNSEED, RANSCHED, MANSCHED, WINDTHR, STOPROB, MORTDIS, OLENGTH,
-EXYRMORT. (DFBECHO opens a post-processor report file — recognized, no state.)
-The MANSCHED/WINDTHR OPNEW activity-scheduler seam is deferred (years recorded).
+Every record is echoed in the main report as DFBIN writes it, and MANSCHED/WINDTHR file their activities (2209/2210).
 """
 function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
     s.dfb === nothing && (s.dfb = dfb_defaults!())
     d = s.dfb
-    d.active = true                       # dfbin.f: LDFBON = .TRUE.
-
+    d.out.note = !kr.insect_note; kr.insect_note = true            # dfbin.f:113 TXNOTE
+    b = s.variant isa BritishColumbia ? :dfbin_m : :dfbin          # metric/dfb/dfbin.f
+    metric = b === :dfbin_m
     while true
-        r = read_keyword!(kr)
-        (r.status == KW_EOF || r.status == KW_STOP) && break
-        k = strip(r.name)
-        isempty(k) && continue
-        if k == "END"                     # option 1
+        r = read_keyword!(kr; ldebug = false)
+        d.debug && r.status == KW_OK && rpt_keydmp(s, kr, r)        # keyrdr.f:168 LDEBUG
+        blk_bad!(s, kr, r) && continue
+        r.status == KW_EOF && break
+        n = findfirst(==(strip(r.name)), DFBIN_TABLE)
+        n === nothing && (xnokey!(s, r, kr); s.control.fatal = true; break)   # ERRGRO (.FALSE.,1)
+        d.active = true                                            # dfbin.f:149 LDFBON
+        v = r.values; p = r.present; nm = r.name
+        if n == 1                                                  # END
+            xe(s, b, 1010, nm)
             break
-        elseif k == "CUROUTBK"            # option 2
-            if r.present[1]
-                d.iyout = Int32(trunc(Int, r.values[1]))
-                d.linprg = true
-                if r.present[2]
-                    d.prekll = Float32(r.values[2])
+        elseif n == 2                                              # CUROUTBK
+            if p[1]
+                d.iyout = _ifix(v[1]); d.linprg = true
+                if p[2]
+                    xe(s, b, 1210, nm, d.iyout, _ifix(v[2]))
+                    d.prekll = metric ? v[2] / _EV_HAtoACR : v[2]
                 else
                     d.linv = true
+                    xe(s, b, 1220, nm, d.iyout)
                 end
             end
-        elseif k == "DEBUG"               # option 3
-            d.debug = true
-        elseif k == "DFBECHO"             # option 4 — post-processor report file (no state effect)
-            # DFBIN reads a supplemental file-name record here; the KeywordReader
-            # supplies the block records, so nothing to consume in the parse model.
-        elseif k == "MANSTART"            # option 5
-            d.ismeth = Int32(1)
-        elseif k == "RANSTART"            # option 6
-            d.ismeth = Int32(2)
-        elseif k == "RANNSEED"            # option 7
-            if r.present[1]
-                seed = Float32(r.values[1])
-                seed % 2.0f0 == 0.0f0 && (seed += 1.0f0)   # DFBNSD: force an ODD seed
-                d.orseed = seed
-            end
-        elseif k == "RANSCHED"            # option 8
+        elseif n == 3                                              # DEBUG
+            xe(s, b, 1310, nm); d.debug = true
+        elseif n == 4                                              # DFBECHO: a file-name record
+            f = eof(kr.io) ? "" : readline(kr.io)
+            d.out.xio = IOBuffer(); d.out.xpath = isempty(strip(f)) ? "DFBOUT" : String(strip(f))
+            xe(s, b, 1430, nm, rpad(isempty(strip(f)) ? "DFBOUT" : f, 80)[1:80])
+        elseif n == 5                                              # MANSTART
+            d.ismeth = Int32(1); xe(s, b, 1510, nm)
+        elseif n == 6                                              # RANSTART
+            d.ismeth = Int32(2); xe(s, b, 1610, nm)
+        elseif n == 7                                              # RANNSEED: DFBNSD makes the seed odd; blank restarts the old one
+            p[1] && (d.orseed = v[1] % 2f0 == 0f0 ? v[1] + 1f0 : v[1])
+            xe(s, b, 1710, nm, d.orseed)
+        elseif n == 8                                              # RANSCHED
             d.idbsch = Int32(2)
-            r.present[1] && (d.iwait  = Int32(trunc(Int, r.values[1])))
-            r.present[2] && (d.dbevnt = Float32(r.values[2]))
-            r.present[3] && (d.ipast  = Int32(trunc(Int, r.values[3])))
-        elseif k == "MANSCHED"            # option 9 — schedule regional outbreak at IDT (default 1)
+            p[1] && (d.iwait = _ifix(v[1])); p[2] && (d.dbevnt = v[2]); p[3] && (d.ipast = _ifix(v[3]))
+            xe(s, b, 1810, nm, d.iwait, d.dbevnt, d.ipast)
+        elseif n == 9                                              # MANSCHED
+            idt = p[1] ? _ifix(v[1]) : Int32(1)
             d.idbsch = Int32(1)
-            idt = r.present[1] ? Int32(trunc(Int, r.values[1])) : Int32(1)
             push!(d.mansched_years, idt)
-        elseif k == "WINDTHR"             # option 10
-            idt = r.present[1] ? Int32(trunc(Int, r.values[1])) : Int32(1)
-            r.present[2] && (d.prpwin = Float32(r.values[2]))
-            r.present[3] && (d.minden = Float32(r.values[3]))
-            push!(d.windthr_years, idt)
-        elseif k == "STOPROB"             # option 11
-            if 0.0f0 <= r.values[1] <= 1.0f0 && r.present[1]
-                d.lepi = true
-                d.epiprb = Float32(r.values[1])
+            k = idt > MAXCYC ? (d.ndated += 1) : 0                      # dfbin.f:315-319: the k-th date after 40 is noted at cycle k (DFBGO writes over it)
+            (idt > MAXCYC && k <= MAXCYC) && (d.out.year[k] = idt)
+            op_new!(s, idt, 2209)
+            xe(s, b, 1910, nm, idt)
+        elseif n == 10                                             # WINDTHR
+            idt = p[1] ? _ifix(v[1]) : Int32(1)
+            a1 = p[2] ? v[2] : d.prpwin; a2 = p[3] ? v[3] : d.minden
+            metric && (a2 = a2 / _EV_HAtoACR)                          # metric/dfb/dfbin.f:337, a blank field too
+            push!(d.windthr, (idt, a1, a2))
+            op_new!(s, idt, 2210, (a1, a2))
+            xe(s, b, 2010, nm, idt, a1, metric ? a2 * _EV_HAtoACR : a2)
+        elseif n == 11                                             # STOPROB
+            0f0 <= v[1] <= 1f0 || continue
+            if p[1]
+                d.lepi = true; d.epiprb = v[1]
+                xe(s, b, 2110, nm, d.epiprb)
+            else
+                xw(s, b, 2120, nm)
             end
-        elseif k == "NODEBUG"             # option 12
-            d.debug = false
-        elseif k == "MORTDIS"             # option 13
-            d.lbamod = true
-        elseif k == "OLENGTH"             # option 15
-            if 1.0f0 <= r.values[1] <= 10.0f0
-                d.ilenth = Int32(trunc(Int, r.values[1]))
-            end
-        elseif k == "EXYRMORT"            # option 16
-            r.present[1] && (d.expctd = Float32(r.values[1]))
-            r.present[2] && (d.exstdv = Float32(r.values[2]))
-        else
-            # DFB sub-keyword not recognized — record it so it can't hide as a
-            # silent gap (mirrors the RD/keyword-dispatch policy).
-            (!isempty(k) && isletter(first(k))) && push!(s.control.unrecognized_keywords, k)
+        elseif n == 12                                             # NODEBUG
+            xe(s, b, 2210, nm); d.debug = false
+        elseif n == 13                                             # MORTDIS
+            d.lbamod = true; xe(s, b, 2310, nm)
+        elseif n == 15                                             # OLENGTH (14 is a spare entry)
+            1f0 <= v[1] <= 10f0 && (d.ilenth = _ifix(v[1]))
+            xe(s, b, 2510, nm, d.ilenth)
+        elseif n == 16                                             # EXYRMORT
+            p[1] && (d.expctd = v[1]); p[2] && (d.exstdv = v[2])
+            xe(s, b, 2610, nm, d.expctd, d.exstdv)
         end
     end
     return nothing

@@ -147,6 +147,11 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
         v1, v4, v2 = nvel_cz2_vol(eq, d, h; mtopp = top, stump = stp, ht2td = htb, opt = opt, cor = cor, r7 = _natcrs_iregn(s) == 7,
                                   log_bf = lbf, log_ft3 = lft, intl = intl)
         return NvelVol(v1, v2, v4, 0f0, intl[], htb[k])
+    elseif mdl == "JB2"                                              # Byrne / Chojnacky (r1tap.f) through PROFILE
+        k5 = stand_kodfor(s); fst = k5 > 10000 ? k5 ÷ 100 - (k5 ÷ 10000) * 100 : k5 % 100          # fvsvol.f:89-95 INTFOR
+        v1, v2, v4, ht1 = nvel_jb2_vol(eq, _natcrs_iregn(s), Int(fst), d, h; board = b, mtopp = top, stump = stp,
+                                       log_bf = lbf, log_ft3 = lft, intl = intl)
+        return NvelVol(v1, v2, v4, 0f0, intl[], ht1)
     elseif mdl == "CZ3"                                              # three-point: FVS passes UPSHT1 = 0 ⇒ ERRFLAG 9 (profile.f:239-242)
         return _NVEL_ZERO
     elseif mdl == "SN2"                                              # R12VOL (r12vol.f:38): FVS passes HT1PRD = 0 ⇒ ERRFLAG 4, no volume
@@ -174,7 +179,7 @@ function nvel_volinit(s::StandState, sp::Int, eq::AbstractString, d::Float32, h:
     elseif mdl == "DVE"
         return nvel_dve(eq, d, h; board = b, live = call.live, mtopp = top, bark = bark, fclass = nvel_formclass(s, sp, d))
     end
-    error("NVEL volume equation $eq (species $sp) is not ported")
+    error("no NVEL volume equation has the number $eq (species $sp; VOLEQNUM accepts none: nvel_voleq_valid.jl)")
 end
 
 "NATCRS's return values for one tree (fvsvol.f:326-531), before VOLS's top-kill trims."
@@ -197,7 +202,7 @@ function natcrs_west(s::StandState, sp::Int, eqc::AbstractString, eqb::AbstractS
     mcf = merch ? max(vc.v4 + vc.v7, 0f0) : 0f0
     ht2cf = merch ? vc.ht1 : 0f0
     d >= c.sp_bf_dbhmin[sp] || return NatcrsVol(tcf, mcf, 0f0, tcf, ht2cf, 0f0)
-    vb = nvel_volinit(s, sp, eqb, d, h, bark, NvelCall(true, c.sp_bf_topd[sp], topd, c.sp_bf_stump[sp], live, brkht), htb;
+    vb = nvel_volinit(s, sp, eqb, d, h, bark, NvelCall(true, c.sp_bf_topd[sp], bf_call_mtops(c, sp, d), c.sp_bf_stump[sp], live, brkht), htb;
                       logs = lbf)
     bbfv = max(c.sp_methb[sp] == 9 ? vb.v10 : vb.v2, 0f0)            # fvsvol.f:514-520
     return NatcrsVol(tcf, mcf, bbfv, vb.v1 == 0f0 ? tcf : vb.v1, ht2cf, vb.ht1)
@@ -247,7 +252,7 @@ function natcrs_west!(s::StandState, ecl)
             lv_note!(s.scratch, i, r.bfmax, bark, h)                 # BFVOL's BFTOPK takes NATCRS's BFMAX
             nvb || ((tcf, mcf) = _west_cftopk(s, sp, merch, tcf, mcf, d, h, vmax, bark, itrunc))
         end
-        bf = west_bf_ok(c, sp, d) ? r.bbfv : 0f0
+        bf = west_bf_ok(c, sp, d, i) ? r.bbfv : 0f0
         tkill && bf > 0f0 && r.bfmax > 0f0 && (bf = bftopk(merch, sp, d, h, bf, r.bfmax, bark, itrunc))
         t.cuft_vol[i] = tcf; t.merch_cuft_vol[i] = mcf; t.saw_cuft_vol[i] = 0f0; t.bdft_vol[i] = bf
         t.merch_top_cf[i] = r.ht2cf; t.merch_top_bf[i] = r.ht2bf

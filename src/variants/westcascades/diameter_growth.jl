@@ -135,6 +135,15 @@ function wc_dgcons!(s::StandState)
         c.dg_const[isp] = WC_DGFOR[jspc, isfor] + WC_DGEL[jspc] * temel +
                           WC_DGEL2[jspc] * temel * temel + WC_DGSITE[jspc] * flog(max(xsite, 1f0)) + sasp
     end
+    if dbg(s, "DGF")
+        for isp in 1:39
+            j = WC_MAPSPC[isp]; x = p.sp_site_index[isp]
+            sasp = (WC_DGSASP[j] * sina + WC_DGCASP[j] * cosa + WC_DGSLOP[j]) * slope + WC_DGSLSQ[j] * slope * slope
+            j == 10 && (x *= 3.281f0); j == 18 && (x = -37.60812f0 * flog(1f0 - fpow((x / 114.24569f0), 0.4444f0)))
+            dbg_dgcons_9030!(s, isp, (WC_DGFOR[j, WC_MAPLOC[j, jfor]], WC_DGEL[j], WC_DGEL2[j], WC_DGSASP[j], WC_DGCASP[j], WC_DGSLOP[j],
+                                      WC_DGSITE[j]), sasp, x)
+        end
+    end
     # wc/dgf.f DGCONS: `ATTEN(JSPC)=OBSERV(JSPC)` — written at the GROUP index, but dgdriv.f:364 reads
     # XNOB=ATTEN(ISPC) by SPECIES. So species isp pooling weight = OBSERV(isp) iff isp is some group's
     # index, else the never-written COMMON 0. Faithful to that indexing (it is what FVS runs). ATTEN pools the
@@ -154,7 +163,11 @@ function dgf!(s::StandState, ::WestCascades)
     ba = p.basal_area; avh = p.avg_height
     slope = p.slope; asp = p.aspect
     _xmaxpt, _zrd, _ = point_zeide!(s)   # dgf.f:352-370 SDICAL + SDICLS (RW point relative density)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && dbg_dgf_head!(s, dbg_dgdsq(WC_MAPSPC, j -> WC_DGDS[j, WC_MAPDSQ[j, wc_jfor(Int(p.forest_idx))]]))
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? _zrd : nothing)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         isp = Int(t.species[i]); jspc = WC_MAPSPC[isp]
         pt_i = Int(t.plot_id[i])
@@ -176,6 +189,7 @@ function dgf!(s::StandState, ::WestCascades)
             pbal = ptba * pctfrac; pbal < 0f0 && (pbal = bal)
             prd = (1 <= pt_i <= length(_xmaxpt) && _xmaxpt[pt_i] > 0f0) ? _zrd[pt_i] / _xmaxpt[pt_i] : 0f0   # dgf.f PRD=ZRD/XMAXPT (point)
             et = Int(sd[:bark_imap][isp]); brat = wc_bratio(sd[:bark1][isp], sd[:bark2][isp], et, d)
+            D && dbg_dgf_rw!(s, isp, conspp, d, pbal, prd, cr, brat)
             dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, fcos(asp), brat) + cor + flog(cor2_of(s, isp))
         else                                           # DEFAULT — validated bit-exact vs live
             conspp = c.dg_const[isp] + cor
@@ -188,7 +202,9 @@ function dgf!(s::StandState, ::WestCascades)
         end
         dds < -9.21f0 && (dds = -9.21f0)               # shared final clamp (wc/dgf.f:445)
         wk2[i] = dds
+        D && dbg_dgf_8000!(s, i, isp, isp == 17 ? c.dg_const[isp] : c.dg_const[isp] + cor, d, cr, bal, dds, jspc == 13)
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end
 

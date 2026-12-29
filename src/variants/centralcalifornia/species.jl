@@ -6,7 +6,7 @@
 # dg_resid_sd (ca/blkdat.f SIGMAR). 50 species. Later chunks (site/crown/height/mort/vol) add their columns.
 # =============================================================================
 
-const CA_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "centralcalifornia"))
+const CA_DATADIR = DataDir("centralcalifornia")
 
 coefficients(::CentralCalifornia) = cached_coefficients(() -> load_species_coefficients(CA_DATADIR), "CA")
 

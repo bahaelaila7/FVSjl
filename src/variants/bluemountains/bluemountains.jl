@@ -31,6 +31,6 @@ variant_code(::BlueMountains) = "BM"
 nspecies(::BlueMountains) = 18
 htg_period(::BlueMountains) = 10f0     # /CONTRL/ YR = 10 (bm FINT=10)
 
-const BM_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "bluemountains"))
+const BM_DATADIR = DataDir("bluemountains")
 
 coefficients(::BlueMountains) = cached_coefficients(() -> load_species_coefficients(BM_DATADIR), "BM")

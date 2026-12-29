@@ -1,0 +1,10 @@
+--- a/base/ecvols.f
++++ b/base/ecvols.f
+@@ -161,6 +161,6 @@
+ C----------
+       CALL REVISE (VARACD,REV)
+       WRITE(JOSUME,8004) NPLT,MGMID,VARACD,REV
+- 8004     FORMAT('-999'/A26,T10,A4,2(1X,A))
++ 8004     FORMAT('-999'/A26,1X,A4,2(1X,A))
+       RETURN
+       END

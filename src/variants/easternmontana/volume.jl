@@ -15,7 +15,6 @@ function compute_volumes_em!(s::StandState)
     # R1ALLEN 375/740, R2OLDV 746) read no top or stump (dvest.f; r2oldv.f's PROD '01'·MTOPP≥6 split moves only VOL(4)/(7)).
     # vols.f:86-90 zeroes HT2TD for every record; FVSVOL/NATCRS then fills the FW2 merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
-    fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)   # ie/vols.f:86-90 zeroes HT2TD in every MAXTRE slot
     htb = zeros(Float32, 2)
     ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
@@ -65,7 +64,7 @@ function compute_volumes_em!(s::StandState)
         # em/vols.f:194-196,390-391: NATCRS ends with CTKFLG=BTKFLG=.TRUE. (fvsvol.f:531-532) for every equation,
         # DVE included ⇒ a top-killed (TKILL) woodland tree takes the CFTOPK/BFTOPK trim on its NORMHT volumes too
         # (MEASURED EM 684750664126144 cycle-0 dead AS D6.1 TruncHt 26: live TCuFt 2.2533, untrimmed jl 2.4).
-        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0
             vmax = tcf
             lv_note!(s.scratch, i, vmax, bark, h)

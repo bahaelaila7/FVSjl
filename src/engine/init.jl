@@ -53,7 +53,7 @@ end
 # no output preference, so for it the format comes only from the argument (else :sum).
 function _resolve_output(keypath::AbstractString, output::Union{Symbol,AbstractString,Nothing})
     norm(x) = (s = lowercase(strip(String(x)));
-               s in ("sum", "csv", "out") ? Symbol(s) : error("unknown output format '$x' (use :sum, :csv or :out)"))
+               s in ("sum", "csv", "out", "mainout") ? Symbol(s) : error("unknown output format '$x' (use :sum, :csv or :out)"))
     output === nothing || return norm(output)
     ext = lowercase(splitext(keypath)[2])
     if ext == ".yaml" || ext == ".yml"
@@ -178,6 +178,7 @@ function _grinit_location!(s::StandState)
     asp, slo = s.variant isa Kootenai ? (45f0, 30f0) : (0f0, 5f0)
     s.plot.aspect = asp * 0.0174533f0; s.plot.aspect_deg = trunc(Int32, asp)
     s.plot.slope = slo / 100f0;        s.plot.slope_raw = trunc(Int32, slo)
+    s.variant isa Union{InlandEmpire,BritishColumbia} && (s.plot.site_species = Int32(3))   # ISISP = 3 (ie/grinit.f:245, canada/bc/grinit.f:251)
     return s
 end
 
@@ -265,11 +266,19 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     reason === :process || return reason
     apply_label_sets!(s)                           # SPLABEL/AGPLABEL: drop events whose first group's labels miss the stand's
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
+    build_cycle_schedule!(s)                       # fvs.f:103-135 IY, NCYC
+    _tr_late(dftm_ops!, s, :tr_tmops, s; on = s.dftm !== nothing && rpt_on(s))          # fvs.f:145 TMOPS
+    opexpn_copies!(s)                              # the every-cycle copies, where something is scheduled during the run
     opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
     opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
+    s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
+    s.root_disease === nothing || opexpn_acts!(s, s.root_disease.acts, s.root_disease.act_done)
+    opexpn_econ!(s)
     # initre.f:331 FVS38 is fatal: INITRE runs on into closed files, then fvs.f:100-101 RETURNs before the projection.
     s.control.fatal && return :fatal
+    rpt_sitset_model(s)
     site_setup!(s, s.variant)                      # SITSET: fan site index to all species (variant-specific)
+    rpt_on(s) && (rpt_sitset(s); rpt_default2(s); tr_late_release!(s, (:tr_tmops,)))  # its tables, and the rest of INITRE (initre.f:470-553)
     htcons!(s, s.variant)                          # RCON → HTCONS: HTCON = ln(HCOR2) under READCORH
     return reason
 end
@@ -335,6 +344,7 @@ function setsite_rcon!(s::StandState)
     s.plot.rcon_itype3 = s.plot.rd_itype3        # the *CONS entries read ITYPE as it is now
     rcon_dgcons!(s, s.variant)
     htcons!(s, s.variant)
+    dbg_rcon!(s)
     return s
 end
 
@@ -369,15 +379,26 @@ mutable struct StandReader
     dbsinit::Bool                                  # DBSINIT has run in this process (state.jl dbs_inited)
     ncase::Int                                     # stands returned so far
     done::Bool
+    report::Union{Nothing,Tuple{String,String}}    # run date and time, when a main report is wanted
+    tail::Vector{UInt8}                            # the report of cards after the last PROCESS that make no stand
+    code::Int32                                    # and their ICCODE: 2 for a file without STOP
 end
-function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true)
+function StandReader(keypath::AbstractString; variant::Union{AbstractVariant,Nothing} = nothing, faithful::Bool = true,
+                     report::Union{Nothing,Tuple{String,String}} = nothing)
     variant = _resolve_variant(keypath, variant)   # explicit arg wins; else YAML `variant:`; else SN
     kr, base = _keyword_reader(keypath)
-    return StandReader(kr, base, variant, faithful, nothing, false, 0, false)
+    kr.name = _ckeyfn(keypath)
+    return StandReader(kr, base, variant, faithful, nothing, false, 0, false, report, UInt8[], Int32(0))
 end
 Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
 Base.eltype(::Type{StandReader}) = StandState
 Base.iterate(r::StandReader, _ = nothing) = (s = next_stand!(r); s === nothing ? nothing : (s, nothing))
+
+"Whether an IF card may follow (in this file or in one that ADDFILE names)."
+function _has_events(kr::KeywordReader)
+    p = position(kr.io); f = any(l -> occursin(r"^\s*(IF|ADDFILE)\b"i, l), eachline(kr.io)); seek(kr.io, p)
+    return f
+end
 
 "The next stand of the keyword file, or `nothing` after the last one."
 function next_stand!(r::StandReader)::Union{Nothing,StandState}
@@ -385,12 +406,28 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     kr = r.kr; prev = r.last
     s = StandState(r.variant; faithful = r.faithful)
     if prev !== nothing
+        s.variant isa BritishColumbia && (s.control.bc_crlnccf = bc_crlnccf_left(prev))
+        s.control.crn_left = crn_left(prev)
         s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
         s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
+        for f in (:dg_cor2, :htg_cor2, :regh_cor2)         # COR2, HCOR2, RCOR2 (base/keywds' BLOCK DATA only): GRINIT sets just their switches, so
+            copyto!(getfield(s.control, f), getfield(prev.control, f))   # REUSCORD, REUSCORH and REUSCORR find what READCOR* of an earlier stand read
+        end
     end
     s.control.dbs_inited = r.dbsinit
     s.control.dbs_case_no = r.ncase + 1
-    rc0 = kr.record_count
+    if r.report !== nothing                                                # LFLAG=.TRUE. (fvs.f:94): each stand starts a page
+        s.control.ev_x.mrep = MainReport(r.report...)
+        prev === nothing || (e = _mrep(s).e; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(prev.plot.model_type))   # still in COMMON
+        s.variant isa Union{SoutheastAlaska,Klamath} && (_mrep(s).e[:jocalb] = kr.jocalb)
+        prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM: no stand resets them
+        kr.rep_state = s; kr.heading_done = false
+        dbg_new_stand!(s, kr)
+    elseif _has_events(kr)                                                 # nothing is printed; `opexpn_copies!` says whether its numbers are needed
+        s.control.ev_x.mrep = MainReport("", ""); _mrep(s).e[:silent] = true
+    end
+    rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
+    prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
     r.dbsinit = s.control.dbs_inited
     r.done = reason !== :process
@@ -406,7 +443,11 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         # already sent through DBSERROR, though, so a stand with errors still leaves its FVS_Cases + FVS_Error rows
         # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
-        isempty(s.control.error_msgs) && return nothing
+        if isempty(s.control.error_msgs)
+            r.report === nothing || (r.tail = mr_take!(s))
+            r.code = s.control.error_code
+            return nothing
+        end
         # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
         if kr.record_count == rc0 && prev !== nothing
             s.plot.stand_id = prev.plot.stand_id

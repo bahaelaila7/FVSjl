@@ -13,9 +13,7 @@
 # Validated vs FVSbc_clean bctl FVS_TreeList_Metric (converted to imperial): the log-form
 # species (PW/FD) are bit-exact (800/800 each); the R6-m2 species (PL 10805) are bit-exact
 # at the oracle's ELEV≈1.476 (STDINFO 45 m → hundreds-ft), cornered only on the BC metric
-# elevation-unit feed (a separate, already-fixed BC-reader concern, commit 185833a).  BC is
-# the 19th (final western) variant past the eastern 0.5 default; note jl does not yet emit a
-# metric TreeList, so this dispatch is currently additive/inert but correct-when-emitted.
+# elevation-unit feed (a separate, already-fixed BC-reader concern, commit 185833a).
 # =============================================================================
 const _BC_CWMAP = ("11903","07303","20203","01703","26305","24205","10805","09303",
                    "01905","12203","37506","74605","74902","20203","37506")

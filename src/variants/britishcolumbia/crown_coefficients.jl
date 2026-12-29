@@ -93,13 +93,16 @@ function bc_crcons!(s::StandState)
         # crown.f:696-701: in SBSdw1, species 9/11/12 (BL/EP/AT) take the IDF coefficients of the SAME column I (IZN =
         # MRT_IDF for that I only, then IZN = OLDZN) — the column, not the species, so CRKONST(IDF)%SEQ is not consulted.
         zc = (dw1 && (j == 9 || j == 11 || j == 12)) ? _BC_CR_IDF : z
-        crcon[j] = zc.con[i] + zc.el[i]*elm + zc.el2[i]*elm*elm +
-                   zc.slp[i]*slp + zc.slp2[i]*slp*slp + zc.sasp[i]*sn*slp + zc.casp[i]*cs*slp   # (SASP*SIN)*SLOPE
+        crcon[j] = zc.con[i] + zc.el[i]*elm + zc.el2[i]*(elm*elm) +   # crown.f:705 (ELEV*100.*FTtoM)**2
+                   zc.slp[i]*slp + zc.slp2[i]*(slp*slp) + zc.sasp[i]*sn*slp + zc.casp[i]*cs*slp   # (SASP*SIN)*SLOPE
         crhtdbh[j] = zc.htdbh[i]; crht[j] = zc.ht[i]; crdbh2[j] = zc.dbh2[i]
         crbal[j] = zc.bal[i]; crlnccf[j] = zc.lnccf[i]; crsd[j] = sqrt(zc.see[i])
     end
     return (crcon, crhtdbh, crht, crdbh2, crbal, crlnccf, crsd)
 end
+
+"CRLNCCF as this projected stand leaves it for the next one of the run: CRCONS loads it for a version 3 zone only (crown.f:648-722)."
+bc_crlnccf_left(s::StandState) = s.control.unprocessed || bc_lv2atv(bc_stand_zone(s)[1]) ? s.control.bc_crlnccf : bc_crcons!(s)[6]
 
 """
     bc_crnmd(con, htdbh, ht, dbh2, bal, d_in, h_ft, bal_ftac) -> crown ratio ∈ (0,1)

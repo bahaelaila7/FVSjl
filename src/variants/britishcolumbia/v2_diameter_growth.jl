@@ -107,7 +107,9 @@ function bc_v2_dgf!(s::StandState)
         dgccf[sp] = BC_V2_DGCCFA[sp][BC_V2_MAPCCF[sp][it]]
         dgdsq[sp] = BC_V2_DGDS[sp][BC_V2_MAPDSQ[sp][ifr]]
     end
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]
         d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -118,6 +120,7 @@ function bc_v2_dgf!(s::StandState)
         bal = (1f0 - pct / 100f0) * ba100
         cr  = Float32(t.crown_pct[i]) * 0.01f0
         wk2[i] = bc_v2_dds(sp, d, bal, cr, conspp, dgdsq[sp])
+        D && rpt(s, _F_DGF_CCF, i, sp, d, bal, cr, relden, p.basal_area, wk2[i])
     end
     # The V2 branch runs in the same canada/bc/dgf.f DO 20 ISPC / DO 10 I3 loop as V3, so DGF's local DDS is left at the last
     # tree of the species-major order — what a later V3 stand's EP/OH outside IDF/ICH reads first (dgf.f:1950-1964; the

@@ -160,7 +160,11 @@ VQ_SZ = [(23, 14), (46, 28), (64, 33), (87, 52), (118, 61), (153, 88), (214, 97)
 VQ_SZON = [(51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 23), (455, 27), (648, 33), (305, 20)]     # cm / m
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
 VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca', 'on')}
-VQ_ORA.update({v: f'/workspace/.fvsup/tmp/volrest1225/FVS{v}_vol' for v in ('ak', 'cs', 'ls', 'ne', 'sn')})
+VQ_ORA['ak'] = '/workspace/.fvsup/tmp/volrest1225/FVSak_vol'
+# ... and with the JB2 and Honer maple repairs (livecrash_nvel_jb2_dib_unset.patch, livecrash_nvel_honer_maples.patch): build_vol.sh there.
+# ie, em, kt and ci: that patch as it is now, with the grand fir's coefficients for 100JB2W019
+VQ_ORA.update({v: f'/workspace/.fvsup/tmp/rep1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci', 'cs', 'ls', 'ne', 'sn')})
+VQ_ORA.update({v: f'/workspace/.fvsup/tmp/ins1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci')})
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -193,6 +197,8 @@ VQ_FAM = {
             6: [f'6{l}TRFW{x}' for x in TRF6 for l in (32, 16)]},
     'wo2': {5: [f'532WO2W{x}' for x in '202 122 117 015 020 081 116 108 211'.split()]},
     'sn2': {5: ['H00SN2W301', 'H00SN2W510', 'H00SN2W671', 'H01SN2W510']},
+    'jb2': {1: [f'100JB2W{x}' for x in '202 108 122 119 073 017'.split()]},
+    'hon': {9: ['C00DVEE318', 'C00DVEE315', 'C01DVEE318', 'C02DVEE315']},
     'cz': {2: ['200CZ2W202', '200CZ2W122', '200CZ2W093', '200CZ2W108', '203CZ2W122', '200CZ2W746', '200CZ2W019', '200CZ2W015',
                '200CZ3W202', '203CZ3W122']},
     'ak': {10: ['A00FW2W042', 'A00FW2W098', 'A00FW2W242', 'A00FW2W260', 'A02F32W042', 'A02F32W098', 'A02F32W242', 'A02F32W260',
@@ -200,7 +206,7 @@ VQ_FAM = {
                 'A32DEMW042', 'A32DEMW098', 'A32DEMW242', 'A61DEMW042', 'A61DEMW098', 'A61DEMW242']},
     'dve': {9: [f'{a}DVEE{x}' for a, y in (l.split(':') for l in DVE9.split()) for x in y.split(',')]},
     'clk': {8: [f'8{i % 7 + 1}{q}CLKE{x}' for i, (x, q) in enumerate(l.split(':') for l in CLK8.split())]}}
-VQ_FAM_FFE = {('cs', 'dve'), ('ls', 'dve'), ('sn', 'clk'), ('ie', 'beh'), ('wc', 'beh'), ('wc', 'trf'), ('ca', 'trf'), ('nc', 'wo2'), ('cr', 'cz'), ('ak', 'ak')}
+VQ_FAM_FFE = {('cs', 'dve'), ('ls', 'dve'), ('sn', 'clk'), ('ie', 'beh'), ('wc', 'beh'), ('wc', 'trf'), ('ca', 'trf'), ('nc', 'wo2'), ('cr', 'cz'), ('ak', 'ak'), ('ie', 'jb2'), ('ls', 'hon')}
 
 def fam_cases(spec):
     out = []
@@ -246,6 +252,15 @@ VQ_FFE = 'FMIN;SNAGSUM;CARBREPT;END;DATABASE;SNAGSUDB;CARBREDB;END'
 CLKM = [VE('LP', '814CLKE131', '811CLKE131'), VE('WO', '811CLKE802', '819CLKE802'), VE('RM', '814CLKE316', '811CLKE316'),
         VE('SP', '', '818CLKE110'), VE('SM', '818CLKE318'), VE('YP', '819CLKE621', '814CLKE621')]
 VQ_Y = {
+    # TOTHT (r8vol2.f:889-893) sets VOLS's H to 47.49 on trees thinner than the 7- or 9-inch class top, 47.5-57 ft tall, whose form
+    # class is low: such trees whole and top-killed, board standard 5 in. WO both numbers, SK cubic only, BO board only, CO and SO
+    # legacy board, PO softwood top, HI top-killed under DBHMIN (FMSVOL's floor)
+    'sn_80804_y_thin': ('sn', 80804, [], [VE('WO', '819CLKE813', '819CLKE813'), VE('SK', '819CLKE813'), VE('BO', '', '819CLKE813'), VE('CO', '819CLKE541'),
+                                          VE('PO', '817CLKE541', '819CLKE813'), VE('HI', '819CLKE541'), 'VOLUME||HI|9', 'BFVOLUME||ALL|5|5', 'BFVOLUME||CO|5|5|||1'], 1,
+                        'WO^ SK^ BO^ WO+ WO+^ SK+ SK+^ BO+ BO+^ CO+ CO+^ PO+ PO+^ HI+ HI+^'),
+    'cs_905_y_thin': ('cs', 905, [], [VE('WO', '801DVEE813', '801DVEE813'), VE('SK', '801DVEE813'), VE('BO', '', '801DVEE813'), VE('SO', '801DVEE541'),
+                                      'BFVOLUME||ALL|5|5', 'BFVOLUME||SO|5|5|||1'], 0, 'WO^ SK^ BO^ WO SK WO+ WO+^ SK+ SK+^ BO+ BO+^ SO+ SO+^'),
+    'cs_905_y_thinv': ('cs', 905, [], ['FIAVBC', VE('WO', '', '801DVEE813'), VE('SK', '', '801DVEE541'), 'BFVOLUME||ALL|5|5'], 1, 'WO^ SK^ WO SK WO+ WO+^ SK+ SK+^'),
     'ie_113_y_all': ('ie', 113, [], [VE('', '101DVEW202', '102DVEW202')], 0),
     'ie_113_y_allc': ('ie', 113, [], [VE('0', '102DVEW122')], 0),
     'ie_113_y_grp': ('ie', 113, [], ['SPGROUP|MYGRP', 'DF WL PP', VE('MYGRP', '101DVEW119', '102DVEW122')], 0),
@@ -262,6 +277,16 @@ VQ_Y = {
     'ie_113_y_leg2': ('ie', 113, [], [VM('0.0'), VB('5.0'), VE('DF', '101DVEW202', '102DVEW202')], 0),
     'ie_113_y_ffe': ('ie', 113, [], [VE('DF', '102DVEW202', '102DVEW202'), VE('WL', '101DVEW073'), VE('PP', '', '101DVEW122')], 1),
     'ie_113_y_then': ('ie', 113, [], ['IF', 'YEAR GT 0', 'THEN', VE('DF', '101DVEW202', '102DVEW202'), 'ENDIF'], 0),
+    # JB2: a 1" board top, where the squared diameter near the tip is negative (r1tap.f:252); METHB 9; the default region 1 with a forest of
+    # another region read later (mrules.f takes the log rules from the forest's region); CI's one forest of region 1
+    'ie_113_y_jb2t': ('ie', 113, [], ['BFVOLUME||ALL|1.0|1.0', VE('', '100JB2W108', '100JB2W202')], 0),
+    'ie_113_y_jb29': ('ie', 113, [], [VB('9.0'), VE('', '100JB2W122', '100JB2W073')], 0),
+    'ie_113_y_jb19': ('ie', 113, [], [VE('AF', '100JB2W019', '100JB2W019'), VE('DF', '100JB2W202', '100JB2W019')], 0),   # the grand fir's coefficients
+    'em_108_y_jb19': ('em', 108, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
+    'kt_113_y_jb19': ('kt', 113, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
+    'ci_117_y_jb19': ('ci', 117, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
+    'ie_621_y_jb2p': ('ie', 621, [VE('', '100JB2W119', '100JB2W108')], [], 0),
+    'ci_117_y_jb2': ('ci', 117, [], [VE('DF', '100JB2W202', '100JB2W202'), VE('PP', '100JB2W122', '100JB2W108'), VE('LP', '100JB2W108')], 1),
     'cr_206_y_pre': ('cr', 206, [VE('DF', '300DVEW202', '200FW2W202'), VE('PP', '200FW2W122', '300DVEW122'),
                                  VE('ES', '407FW2W093', '300DVEW093')], [], 0),
     'cr_206_y_ffe': ('cr', 206, [], [VE('DF', '200DVEW202', '200DVEW202'), VE('PP', '', '203DVEW122'), VE('ES', '407FW2W093')], 1),
@@ -430,8 +455,16 @@ def nocard_cases(spec):
             ch = list(dict.fromkeys(sp[(k * 5 + st * i) % n] for i in range(min(n, 14)))); m = len(ch)
             ch += [ch[i % m] for i in range(max(12 - m, 0))]
             out.append((f'{v}_{l}_n{k}', v, l, 3, ' '.join(ch), '', '', VQ_FFE, ''))
+    # LP and WJ with the same trees, so the same basal area: wc/fmcba.f:432 takes the cover type from RDPSRT's unstable order (WJ)
+    out.append(('wc_603_ntie', 'wc', 603, 3, ' '.join(['LP'] * 11 + ['WJ'] * 11), '', '', VQ_FFE, ''))
     # COMPRESS in cycle 2: COMCUP's DENSE moves AVH, BA and RELDEN off the values grincr.f:326-333 saved (ATAVH, ATBA, SDIAC) for REGENT, CROWN
     out += [(f'{v}_{l}_ncp', v, l, 3, ' '.join((list(dict.fromkeys(spec(v, l))) * 12)[:12]), '', 'COMPRESS|2|60|50', '', '') for v, l in first.items()]
+    # the same with 10-year cycles: OP's REGENT weights ATAVH by (FINT-5)/FINT (op/regent.f, vwc/smhgdg.f:250)
+    out.append(('op_609_ncpt', 'op', 609, 3, ' '.join((list(dict.fromkeys(spec('op', 609))) * 12)[:12]), '', 'TIMEINT|0|10;COMPRESS|2|60|50', '', ''))
+    # 120 records to 4 with a Reineke DBH limit of 8 in: the SDI saved before COMPRESS (grincr.f:333) goes to CROWN
+    out.append(('wc_603_ncps', 'wc', 603, 3, ' '.join(['DF', 'WH', 'LP'] * 4), '', 'SDIMAX|0|120;SDICALC|8|8;COMPRESS|2|4|50', '', ''))
+    # large RW and GS alone: the floor of 0.0001 under their background mortality rate (oc/morts.f:512)
+    out.append(('oc_611_nrw', 'oc', 611, 3, 'RW RW GS GS RW GS', '', '', '', ''))
     return out
 
 def on_cases():
@@ -473,12 +506,12 @@ def vq_db(out, v, loc, species, setl=''):
     sid = c.execute('SELECT STAND_ID FROM main.FVS_STANDINIT_COND').fetchone()[0]
     sz = VQ_SZON if v == 'on' else VQ_SZ[3:] if v in VQ_SKIP else VQ_SZ
     n = 0
-    for i, sp in enumerate(species):                               # 'LP*' = dead trees, 'LP^' = every tree top-killed
+    for i, sp in enumerate(species):            # 'LP*' = dead trees, 'LP^' = every tree top-killed, 'WO+' / 'WO+^' = heights x 1.5
         for k, (d10, h) in enumerate(sz):
             n += 1
-            ht = (h * (1000 + 17 * (i % 7)) + 500) // 1000
+            ht = (h * (1000 + 17 * (i % 7)) * (3 if '+' in sp else 2) + 1000) // 2000
             c.execute('INSERT INTO main.FVS_TREEINIT_COND (STAND_CN,STAND_ID,PLOT_ID,TREE_ID,TREE_COUNT,HISTORY,SPECIES,DIAMETER,HT,HTTOPK,CRRATIO) '
-                      'VALUES (?,?,1,?,0.3,?,?,?,?,?,45)', (r[0], sid, n, 6 if sp[-1] == '*' else 1, sp.rstrip('*^'), ((d10 * (1000 + 13 * (i % 11)) + 500) // 1000) / 10.0, ht,
+                      'VALUES (?,?,1,?,0.3,?,?,?,?,?,45)', (r[0], sid, n, 6 if sp[-1] == '*' else 1, sp.rstrip('*^+'), ((d10 * (1000 + 13 * (i % 11)) + 500) // 1000) / 10.0, ht,
                                                             (ht * 7 + 5) // 10 if k == len(sz) - 1 or sp[-1] == '^' else None))
     c.commit(); c.execute('DETACH src'); c.close()
     return r[0]
@@ -553,7 +586,7 @@ def vq_main(only):
 # SET=kernel: nvel_driver.f (VOLINITNVB alone) over a DBH x height grid that includes the equations' own class limits and top
 # diameters; one hash per equation prefix and forest. nvel_kernel.sha256: family region forest prefix last-3-digits rows hash.
 # Columns VOL(1), (2), (4), (7), (10), HT1PRD, HT2PRD as hex words (the board feet only where BFPFLG = 1).
-KDRV = os.environ.get('KDRV', '/workspace/.fvsup/tmp/volrest1225/nv/kdrv')      # built from nvel_driver.f and the guarded NVEL
+KDRV = os.environ.get('KDRV', '/workspace/.fvsup/tmp/rep1228/kd/kdrv1')      # built from nvel_driver.f and the guarded NVEL
 KD10 = [9, 10, 23, 36, 40, 41, 47, 50, 51, 59, 60, 61, 69, 70, 76, 83, 90, 91, 96, 104, 110, 118, 130, 149, 160, 177, 200, 210, 211, 236,
         265, 297, 330, 360, 361, 409, 410, 452]
 KDVE = ('925 907 908 911 912 921 101 102 105 106 200 201 202 210 300 301 A00 A01 A02 B00 B01 B02 C00 I00 811 821 831 841 851 861 871 '
@@ -564,10 +597,12 @@ def kern_groups():
     sps = lambda n: sorted(re.findall(r'"([^"]+)"', re.search(n + r' = Set\{String\}\(\((.*?)\)\)', src, re.S).group(1)))
     g = []
     for f in ('05', '24', '19'):
-        g += [('dve', 9, f, p + 'DVEE', [x for x in sps('_VOLEQ_R9SP') if not (p == 'C00' and x in ('315', '318'))] + KXTRA.get(p, [])) for p in KDVE if f == '05' or p[0] == '8']
+        g += [('dve', 9, f, p + 'DVEE', sps('_VOLEQ_R9SP') + KXTRA.get(p, [])) for p in KDVE if f == '05' or p[0] == '8']
     g += [(f'dfc{fc}', 9, '05', 'I00DVEE', ['129']) for fc in (9, 10)]          # the Johnson equation with a form class below / at 10
     for f in ('04', '08'):
         g += [('clk', 8, f, f'8{a}{q}CLKE', sps('_VOLEQ_R8SP')) for a in '1234567' for q in '4789']
+    g += [('jb2', 1, f, '100JB2W', ['108', '119', '073', '202', '017', '122']) for f in ('02', '03', '04', '08', '10', '14', '16', '17', '19', '20', '99')]
+    g += [('jb2', 6, '21', '100JB2W', ['108', '202'])]
     for fam, reg, f in (('beh', 6, '03'), ('trf', 6, '03'), ('trf', 5, '05'), ('wo2', 5, '05'), ('cz', 2, '06'), ('ak', 10, '04'), ('ak', 10, '05')):
         pre = {}
         for e in VQ_FAM[fam].get(reg, []): pre.setdefault(e[:7], set()).add(e[7:])
@@ -577,7 +612,7 @@ def kern_groups():
 big = lambda fam: fam in ('dve', 'clk') or fam[:3] == 'dfc'
 def kern_rows(fam, i):                        # the large families take every 4th diameter, from a start that moves with the species
     for d in KD10[i % 4::4] if big(fam) else KD10:
-        for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (26, 36, 47)] + [8 + d * 9 // 10] * (fam == 'clk' and d <= 90):
+        for h in [17] * (d <= 70) + [8 + d * k // 100 for k in (13,) * (fam == 'jb2') + (26, 36, 47)] + [8 + d * 9 // 10] * (fam == 'clk' and d <= 90):
             if big(fam):
                 s = 0.5 if fam == 'clk' else 1.0
                 for prod, top, bf, sp, st in (('02', 4.0, 0, 0, s), ('01', 7.6 if d < 90 else 9.0, 1, 1, 1.0), ('01', 9.0, 1, 0, 1.0), ('01', 6.0, 0, 1, 1.0), ('01', 0.0, 1, 1, 1.0)):   # top 0: the equation's own default
@@ -586,7 +621,46 @@ def kern_rows(fam, i):                        # the large families take every 4t
                 yield d, h, 4.5, 1.0, '02', 0, 0
                 yield d, h, 6.0, 1.0, '01', 1, 0
 
+# Single trees at the kernels' limits, where the grid does not reach: found by comparing each line of the kernels with a changed one.
+# Family forest equation DBH height MTOPP MTOPS formclass product BFPFLG SPFLG stump; nvel_points.tsv adds the seven result words.
+KPOINTS = [
+    ('dve', '05', '101DVEE108', 6.0, 45.0, 0.0, 4.0, 78, '01', 1, 1, 1.0),            # merch cubic below 0 without a top
+    ('dve', '05', '101DVEE119', 7.0, 45.0, 0.0, 4.0, 78, '01', 1, 1, 1.0),
+    ('dve', '05', '101DVEE119', 7.0, 45.0, 1.0, 4.0, 78, '01', 1, 1, 1.0),            # a top of 1 in
+    ('dve', '05', '925DVEE012', 1.0, 1.0, 0.1, 0.0, 78, '01', 1, 1, 1.0),             # Hahn: tops of 0 and 0.1 in
+    ('dve', '05', '925DVEE012', 5.0, 1.0, 0.0, 0.1, 78, '01', 1, 1, 1.0),
+    ('dve', '05', '925DVEE012', 5.0, 40.0, 4.0, 5.00005, 78, '01', 1, 1, 1.0),        # TOP/D = 1.00001
+    ('dve', '05', '925DVEE012', 5.0, 40.0, 5.00005, 4.0, 78, '01', 1, 1, 1.0),
+    ('dve', '05', '925DVEE012', 12.0, 1.3574017, 12.0, 12.0, 78, '01', 1, 1, 1.0),     # merch height of 0.1 and 0.101 ft
+    ('dve', '05', '925DVEE012', 12.0, 1.3709757, 12.0, 4.0, 78, '01', 1, 1, 1.0),
+    ('dve', '05', '925DVEE012', 6.0, 0.99, 4.0, 4.0, 78, '01', 1, 1, 1.0),            # below 1 ft (volinit.f:785)
+    ('dve', '05', 'C00DVEE012', 6.0, 30.0, 4.0, 0.5, 78, '01', 1, 1, 1.0),            # Honer: a top of 0.5 in, a height of 1 ft
+    ('dve', '05', 'C00DVEE012', 6.0, 1.0, 4.0, 4.0, 78, '01', 1, 1, 1.0),
+    ('dve', '05', 'I00DVEE129', 6.0, 17.2, 4.0, 4.0, 9, '01', 1, 1, 1.0),             # Johnson: form class 9, form class 80
+    ('dve', '05', 'I00DVEE129', 5.0, 40.0, 4.0, 4.0, 80, '01', 1, 1, 1.0),
+    ('clk', '08', '814CLKE100', 4.8223643, 45.10894, 4.0, 4.0, 78, '02', 1, 1, 0.5),  # Clark: heights at 17.3, 27.5 and 32.5 ft
+    ('clk', '08', '814CLKE107', 14.86601, 27.451408, 4.0, 4.0, 78, '02', 1, 1, 0.5),
+    ('clk', '08', '814CLKE100', 6.353008, 43.360035, 4.0, 4.0, 78, '01', 1, 1, 0.5),
+    ('clk', '08', '814CLKE100', 6.353008, 51.419567, 4.0, 4.0, 78, '01', 1, 1, 0.5),
+    ('clk', '08', '814CLKE460', 5.045581, 107.38481, 4.0, 4.0, 78, '02', 1, 1, 0.5),
+    ('clk', '08', '819CLKE316', 11.656297, 54.6034, 4.0, 4.0, 78, '02', 1, 1, 0.5),   # ... and 17.4747 ft
+    ('clk', '08', '817CLKE132', 11.325022, 25.754408, 4.0, 4.0, 78, '01', 1, 1, 0.5),
+    ('clk', '08', '817CLKE111', 7.743726, 78.470116, 4.0, 4.0, 78, '01', 1, 1, 0.5),
+    ('clk', '08', '818CLKE132', 7.5, 22.6, 0.0, 4.0, 78, '02', 0, 0, 0.5)]
+
+def kern_points():
+    inp = ''.join(f"{8 if fam == 'clk' else 9} '{f}' '{e} ' {top} {tops} {st} {d} {h} {fc} 0.9 0.9 '{prod}' {bf} {sp} 'F' 1 {e[7:]} 0\n"
+                  for fam, f, e, d, h, top, tops, fc, prod, bf, sp, st in KPOINTS)
+    o = subprocess.run(['timeout', '60', KDRV], input=inp, capture_output=True, text=True, check=True).stdout.splitlines()
+    assert len(o) == len(KPOINTS)
+    with open(os.path.join(here, 'nvel_points.tsv'), 'w') as f:
+        for q, l in zip(KPOINTS, o):
+            v = l.split()
+            if not q[9]: v[1] = v[4] = '00000000'
+            f.write('\t'.join(map(str, q)) + '\t' + ' '.join('00000000' if w == '80000000' else w for w in v) + '\n')
+
 def kern_main():
+    kern_points()
     out = []
     for fam, reg, f, p, xs in kern_groups():
         rows = [(x, *q) for i, x in enumerate(xs) for q in kern_rows(fam, i)]
@@ -608,6 +682,12 @@ def kern_main():
 FT_SRC = os.environ.get('FT_SRC', '/workspace/.fvsup/tmp/strict/fvs')
 FT_VAL = (0.4, 1.0, 2.5, 3.0, 5.0, 7.3, 10.0, 10.1, 12.3, 20.0, 25.0, 33.3, 50.0, 61.7)
 
+# blocks 30-39: equal stockings on every softwood and hardwood range of SFTWDS and HRDWDS; 40-49: the oak-hickory groups against the
+# elm-ash-cottonwood ones, 0.001 less (fortyp.f:827 takes the largest of the four totals less 0.001)
+FT_SOFT = (range(1, 59), (60,), range(62, 80), (161, 162)); FT_HARD = (range(81, 154), range(156, 161), range(201, 211), (180,))
+FT_OAK = (81, 82, 83, 84, 86, 88, 89, 92, 93, 101, 106, 113, 120, 125, 201, 202, 203, 204, 206, 207)
+FT_ELM = (91, 97, 100, 104, 115, 116, 118, 123, 129, 130, 131, 135, 137, 208)
+
 def ft_stands(block, n=5000):
     x = 7919 * (block + 1)
     def r(m):
@@ -620,6 +700,14 @@ def ft_stands(block, n=5000):
         if block >= 20:                                     # the same stockings on softwood and on hardwood groups: SFTWDS.GE.HRDWDS on the rounding
             q = [round(0.1 * (1 + r(400)), 1) for _ in range(3 + r(6))]
             S = [(1 + r(58), v) for v in q] + [(81 + r(73), v) for v in reversed(q)]
+        if block >= 30:
+            q = [1 + r(400) for _ in range(3 + r(6))]; S = []
+            f = lambda v, e=0: round(0.1 * v - 0.001 * e, 3)
+            for side, qq in enumerate((q, q[::-1])):
+                for i, v in enumerate(qq):
+                    if block < 40: g = (FT_SOFT, FT_HARD)[side][r(4)]
+                    else: g = (FT_OAK, FT_ELM)[side]
+                    S.append((g[r(len(g))], f(v, block >= 40 and side == 1 and i == 0)))
         yield (0, 118, 505, 60505, 5050101, 80104)[r(6)], (1, 6, 53)[r(3)], (0, 15, 7)[r(3)], (0.0, 40.0, 35.0, 43.0)[r(4)], (0.0, 124.0, 120.0, 126.0)[r(4)], S
 
 def ft_main():
@@ -628,7 +716,7 @@ def ft_main():
         for v, var in (('sn', 'SN'), ('ie', 'IE')):         # the two sides of fortyp.f:149 and :841
             subprocess.run(['gfortran-16', '-std=legacy', '-w', f'-I{FT_SRC}/{v}/common', f'-I{FT_SRC}/common', '-o', os.path.join(td, v),
                             os.path.join(here, 'fortyp_driver.f'), f'{FT_SRC}/vbase/fortyp.f'], cwd=td, check=True)
-            for b in range(24):
+            for b in (*range(24), 30, 31, 40):
                 inp = ''.join(' '.join(map(str, (*q[:5], len(q[5]), *(z for t in q[5] for z in t)))) + '\n' for q in ft_stands(b))
                 r = subprocess.run(['timeout', '60', os.path.join(td, v), var], input=inp, capture_output=True, text=True, check=True)
                 o = r.stdout.split(); assert len(o) == 5000
@@ -666,6 +754,7 @@ def crw_main():
 if __name__ == '__main__':
     if os.environ.get('SET') == 'fmcroww': crw_main(); sys.exit()
     if os.environ.get('SET') == 'fortyp': ft_main(); sys.exit()
+    if os.environ.get('SET') == 'points': kern_points(); sys.exit()
     if os.environ.get('SET') == 'kernel': kern_main(); sys.exit()
     only = os.environ.get('ONLY')
     if os.environ.get('SET', 'voleqnum') == 'voleqnum': vq_main(only)       # SET=voleqnum / SET=methods: one of the two sets

@@ -135,14 +135,9 @@ by the 11 FFE size classes (FUINI, fmcba.f). The first nine are down-wood size c
 then litter and duff.
 """
 @inline function ffe_dead_fuel_loading(coef::SpeciesCoefficients, ifortp::Integer)
-    # FFE (fire) is not ported for every variant: variants with their own dead-fuel loading branch
-    # (CR/IE/KT/EM/CI/TT/UT/BM in fmcba.jl, + NE/CS/LS) return before this generic path; SN uses this
-    # path with a loaded table. A variant that reaches here with an EMPTY ffe_fuel_dead never had its
-    # FFE fuel tables loaded (e.g. Klamath/NC, ported growth+volume only) — fail with an actionable
-    # message instead of an opaque BoundsError deep in the fuel-decay loop (fmcba.jl:133).
-    isempty(coef.ffe_fuel_dead) && error("FFE fire model is not supported for this variant: its FFE " *
-        "fuel-loading tables (ffe_fuel_dead) are not loaded. Remove the FFE keywords or port the " *
-        "variant's FFE fuel tables + fmcba dispatch branch.")
+    # Only SN reaches this path (its table is loaded with the coefficients); every other variant has its own branch in
+    # fmcba.jl. The check catches a coefficient set that was built without the table.
+    isempty(coef.ffe_fuel_dead) && error("ffe_dead_fuel_loading: the coefficients hold no FFE fuel table (ffe_fuel_dead)")
     ft = ffe_dead_fuel_type(ifortp)
     row = @view coef.ffe_fuel_dead[ft, :]
     return ntuple(i -> row[i], 11)
@@ -258,7 +253,7 @@ shrub from the rough-age × site-index curve, ×0.40 for piedmont/mountain (231*
 other units (use the flat `ffe_live_fuel_loading`). Rough age = years since the last burn, or
 (current − inventory year + 5) when unburned, clamped to [1, 20].
 """
-function ffe_live_fuel_override(s::StandState; burnyr_now::Integer = 0)
+function ffe_live_fuel_override(s::StandState)
     eu = s.plot.eco_unit
     (startswith(eu, "232") || startswith(eu, "231") || startswith(eu, "M221")) || return nothing
     # FULIV2 keys the shrub load off the SITE SPECIES' site index; with no site species designated
@@ -271,17 +266,8 @@ function ffe_live_fuel_override(s::StandState; burnyr_now::Integer = 0)
     # Rough age = years since the LAST ACTUAL burn (FULIV2 resets the understory rough age after a fire),
     # or inventory-based when nothing has burned yet. `fire.fire_year` is the SCHEDULED fire year — using
     # it pre-burn makes (iyr − fire_year) negative → clamps the age to 1 → wrong (too-young) shrub load
-    # (231Dd: jl 0.48 vs live 0.60/0.88). Derive the actual last-burn from the accumulated burn_reports
-    # (0 before any fire), the same fix as the fire-basis (sm,lg) timing.
-    # BURNYR (fmburn.f:470) is set only by a fire that CARRIES (FLAG(1)≠1) with SCH > PBSCOR. `burnyr_now` = the
-    # fire being burned now: sn/fmburn.f:589 re-runs FMCBA once BURNYR=IYR, so FMCONS burns the age-1 shrub load.
-    burnyr = Int(burnyr_now)
-    if s.fire !== nothing
-        pbscor = s.fire.params.pb_scor
-        for br in s.fire.burn_reports
-            (get(br, :carried, true)::Bool && (br.scorch::Float32) > pbscor) && (burnyr = max(burnyr, Int(br.year::Int)))
-        end
-    end
+    # (231Dd: jl 0.48 vs live 0.60/0.88). fmburn.f:589 re-runs FMCBA once BURNYR=IYR, so FMCONS burns the age-1 shrub load.
+    burnyr = s.fire === nothing ? -1 : Int(s.fire.burnyr)
     iyr = current_cycle_year(s); iy1 = Int(s.control.cycle_year[1])
     age = burnyr > 0 ? iyr - burnyr : iyr - iy1 + 5
     age = clamp(Float32(trunc(age)), 1f0, 20f0)

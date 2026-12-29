@@ -6,11 +6,17 @@ DSNin); @OUT@ is the output database. Writes <case>.sum.save, tables.sha256 (one
 SHA-256 over the rows ordered by every column, CaseID excluded, FVS_Error in rowid order; REAL as big-endian IEEE-754 double
 hex, INTEGER decimal, TEXT verbatim, NULL 'N'; 'absent' without the table) and, for the COVER cases, <case>.cover.save: the
 CVOUT tables from x.out (page heads, STAND ID lines and blank lines dropped, right-trimmed) followed by the CVNOHEAD records
-of fort.47. test/integration/test_kwmethods.jl reads FVSjl the same way."""
+of fort.47. test/integration/test_kwmethods.jl reads FVSjl the same way.
+The NOTRAP cases stop the trapping oracle (SIGFPE: an underflow in SNAGBRK, fmin.f:540-560; FUELPOOL by species group leaves an
+integer in a REAL array, fmcwd.f / fmcba.f), so they run with the traps off: LD_PRELOAD of a library whose
+_gfortran_set_fpe does nothing ($NOTRAP).  docs/FVS_SOURCE_BUGS.md, "Species groups on the fire model's snag keywords"."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in'))
+
+NOTRAP = {f'{v}_{c}' for v in ('sn', 'ie', 'wc') for c in ('spfcode', 'spfpool')} | {'ie_spfgrp15', 'ie_spfblk50'}
+NOTRAP_SO = os.environ.get('NOTRAP', '/workspace/.fvsup/tmp/notrap/notrap.so')
 
 def field(v):
     if v is None: return 'N'
@@ -43,9 +49,10 @@ with tempfile.TemporaryDirectory() as td:
         open(os.path.join(td, f'{case}.key'), 'w').write(key)
         for f in os.listdir(here):
             f.endswith('.db') and shutil.copy(os.path.join(here, f), td)
-        r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 300 {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
+        pre = f'LD_PRELOAD={NOTRAP_SO} ' if case in NOTRAP else ''
+        r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; {pre}timeout 300 {ODIR}/FVS{v}_up --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        assert r.returncode in (0, 10, 20), f'{case}: oracle rc {r.returncode}'
+        assert r.returncode in (0, 10, 20, 30), f'{case}: oracle rc {r.returncode}'
         rows = lambda t: [l for l in t.splitlines() if re.match(r'^(19|20)\d\d ', l)]
         sf, dst = os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save')
         if os.path.exists(sf):                       # NOTREES probes without ECHOSUM write no .sum

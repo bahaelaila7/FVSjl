@@ -116,8 +116,8 @@ end
     crown_ratio_update!(s, ::Kootenai; fint, lstart, ...)
 
 KT crown (kt/crown.f): DUB missing crowns at LSTART, UPDATE crowns each cycle. Large trees (D≥3) use the
-PCR/DCR change model; D<3 use DUBSCR (LSTART only; cycling keeps them). Bounds [5,95]. The LSTART dub carries a
-stochastic BACHLO (DGSD≥1) — RNG-cornered. Backdate P uses the current PCT (OLDPCT not yet threaded).
+PCR/DCR change model; D<3 use DUBSCR (LSTART only; cycling keeps them). Bounds [5,95]. The LSTART dub draws a
+BACHLO error when DGSD ≥ 1. The change model's P is OLDPCT (kt/crown.f:306-308, below).
 """
 function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, lstart::Bool = false, kwargs...)
     p, t, c = s.plot, s.trees, s.calib
@@ -143,6 +143,7 @@ function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, 
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
+        dbg_any(s) && dbg_crow!(s, i)
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         bark = variant_bratio(s, sp, d, h)
@@ -160,6 +161,7 @@ function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, 
             pp = t.crown_ratio[i]; pp < 0.01f0 && (pp = 0.01f0)
             pcr = xcrcon + b7*d + b8*d*d + b9*flog(d) + b10*h + b11*h*h + b12*flog(h) + b13*pp + b14*flog(pp)
             exppcr = fexp(pcr)
+            lstart && dbg_any(s) && dbg_crown_exp!(s, i, icr, exppcr, 0f0, bark, true)
             local chg::Float32
             if lstart
                 chg = exppcr
@@ -180,6 +182,7 @@ function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, 
                 pb < 0.01f0 && (pb = 0.01f0)
                 dcr = dcrcon + b7*db + b8*db*db + b9*flog(db) + b10*hb + b11*hb*hb + b12*flog(hb) + b13*pb + b14*flog(pb)
                 expdcr = fexp(dcr)
+                dbg_any(s) && dbg_crown_exp!(s, i, icr, exppcr, expdcr, bark, false)
                 chg = exppcr - expdcr
                 if icr > 0                                             # bound ±1%/yr (crown.f:329-332)
                     pdifpy = chg / Float32(icr) / fint * 100f0
@@ -194,7 +197,8 @@ function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, 
             lstart && (icri = topkill_icri(t, i, icri))
         else
             lstart || continue                                        # cycling: D<3 keeps its crown
-            icri = kt_dubscr(sp, d, h, ba, dgsd, s.rng)
+            crd = kt_dubscr_cr(sp, d, h, ba, dgsd, s.rng); icri = trunc(Int, crd * 100.0f0 + 0.5f0)
+            dbg_any(s) && dbg_crown_dub!(s, i, crd)
             inband && (icri = trunc(Int, Float32(icri) * cmult))     # kt/crown.f:369-370
         end
         icri > 95 && (icri = 95); (icri < 5 && cmult == 1f0) && (icri = 5)   # label 59

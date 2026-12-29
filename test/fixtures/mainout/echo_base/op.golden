@@ -1,0 +1,339 @@
+@@KEY bamax2
+STDIDENT
+Sbamax2
+NUMCYCLE           1
+BAMAX            210
+SDIMAX             1       400
+SITECODE           2        70
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         � ORGANON NWO&SMRV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sbamax2
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BAMAX      MAXIMUM BASAL AREA=    210.00
+
+SDIMAX
+
+           MAXIMUM PERMISSABLE STAND DENSITY INDEX WILL BE CHANGED FOR SPECIES= SF  (CODE=   1); MAX SDI=  400.
+           PERCENT OF MAX SDI TO INVOKE DENSITY RELATED MORTALITY= 55.0; PERCENT OF MAX SDI WHERE STAND REACHES MAX DENSITY= 85.0
+
+SITECODE   SITE INDEX SPECIES= WF  (CODE=   2);  SITE CODE FOR LARGE AND SMALL TREES=    70.0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   8
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 708
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CHS133
+
+STDINFO    FOREST-LOCATION CODE=     708; HABITAT TYPE= 40; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION(100'S FEET)=  7.0;  REFERENCE CODE=     ; ECOREGION=
+
+MODTYPE    KEYWORD NOW BEING PROCESSED
+           MODEL TYPE NOT RECOGNIZED. BEING SET TO   2= NORTHWEST OREGON            FOR FURTHER PROCESSING
+
+SPECIES      SF      WF      GF      AF      RF      SS      NF      YC      IC      ES
+SDI MAX      400     950     950     950     950     950     950     950     950     950
+
+SPECIES      LP      JP      SP      WP      PP      DF      RW      RC      WH      MH
+SDI MAX      950     950     950     950     950     950     950     950     950     950
+
+SPECIES      BM      RA      MA      TO      GC      AS      CW      WO      WJ      LL
+SDI MAX      950     950     950     950     950     950     950     950     950     950
+
+SPECIES      WB      KP      PY      DG      HT      CH      WI      __      OT
+SDI MAX      950     950     950     950     950     950     950     950     950
+
+*NOTE -- AT LEAST ONE DEFAULT MAXIMUM SDI EXCEEDED THE FOREST DEFAULT MAXIMUM. FOREST DEFAULT MAXIMUM OF  950. USED.
+          YOU MAY NEED TO SPECIFICALLY RESET VALUES FOR THESE SPECIES USING THE SDIMAX KEYWORD.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  SF    B00BEHW011  B00BEHW011   WF    B00BEHW015  B00BEHW015   GF    B00BEHW017  B00BEHW017   AF    B00BEHW015  B00BEHW015
+  RF    B00BEHW021  B00BEHW021   SS    B00BEHW098  B00BEHW098   NF    B00BEHW022  B00BEHW022   YC    B00BEHW042  B00BEHW042
+  IC    B00BEHW081  B00BEHW081   ES    B00BEHW093  B00BEHW093   LP    B00BEHW108  B00BEHW108   JP    B00BEHW116  B00BEHW116
+  SP    B00BEHW117  B00BEHW117   WP    B00BEHW119  B00BEHW119   PP    B00BEHW122  B00BEHW122   DF    B01BEHW202  B01BEHW202
+  RW    B00BEHW211  B00BEHW211   RC    B00BEHW242  B00BEHW242   WH    B00BEHW263  B00BEHW263   MH    B00BEHW260  B00BEHW260
+  BM    B00BEHW312  B00BEHW312   RA    B00BEHW351  B00BEHW351   MA    B00BEHW361  B00BEHW361   TO    B00BEHW631  B00BEHW631
+  GC    B00BEHW431  B00BEHW431   AS    B00BEHW999  B00BEHW999   CW    B00BEHW747  B00BEHW747   WO    B00BEHW800  B00BEHW800
+  WJ    B00BEHW242  B00BEHW242   LL    B00BEHW073  B00BEHW073   WB    B00BEHW119  B00BEHW119   KP    B00BEHW108  B00BEHW108
+  PY    B00BEHW231  B00BEHW231   DG    B00BEHW999  B00BEHW999   HT    B00BEHW999  B00BEHW999   CH    B00BEHW999  B00BEHW999
+  WI    B00BEHW999  B00BEHW999   __    B00BEHW999  B00BEHW999   OT    B00BEHW999  B00BEHW999
+
+SITECODE   SITE INDEX INFORMATION:
+            SF=  109.;  WF=   70.;  GF=   70.;  AF=  109.;  RF=   70.;  SS=   70.;  NF=  109.;  YC=  109.; IC=  109.
+            ES=  109.;  LP=   74.;  JP=  109.;  SP=  109.;  WP=  109.;  PP=  109.;  DF=   70.;  RW=  109.; RC=   70.
+            WH=   70.;  MH=   28.;  BM=   81.;  RA=   30.;  MA=   71.;  TO=   76.;  GC=   76.;  AS=   81.; CW=   92.
+            WO=   78.;  WJ=   25.;  LL=   70.;  WB=   76.;  KP=  109.;  PY=   27.;  DG=   65.;  HT=   27.; CH=   54.
+            WI=   54.;  __=  109.;  OT=  109.
+           SITE SPECIES=WF CODE=    2
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY stdbad
+STDIDENT
+Sstdbad
+NUMCYCLE           1
+STDINFO          999       999        50        45        20        10
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         � ORGANON NWO&SMRV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Sstdbad
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 708
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CHS133
+
+STDINFO    FOREST-LOCATION CODE=     708; HABITAT TYPE= 40; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0; REFERENCE CODE=     ; ECOREGION=           ; STAND ORIGIN= 0
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+STDINFO    FOREST-LOCATION CODE=     708; HABITAT TYPE= 40; AGE=   50; ASPECT AZIMUTH IN DEGREES=  45.; SLOPE=  20.%
+           ELEVATION(100'S FEET)= 10.0;  REFERENCE CODE=     ; ECOREGION=
+
+MODTYPE    KEYWORD NOW BEING PROCESSED
+           MODEL TYPE NOT RECOGNIZED. BEING SET TO   2= NORTHWEST OREGON            FOR FURTHER PROCESSING
+
+SPECIES      SF      WF      GF      AF      RF      SS      NF      YC      IC      ES
+SDI MAX      950     950     950     950     950     950     950     950     950     950
+
+SPECIES      LP      JP      SP      WP      PP      DF      RW      RC      WH      MH
+SDI MAX      950     950     950     950     950     950     950     950     950     950
+
+SPECIES      BM      RA      MA      TO      GC      AS      CW      WO      WJ      LL
+SDI MAX      950     950     950     950     950     950     950     950     950     950
+
+SPECIES      WB      KP      PY      DG      HT      CH      WI      __      OT
+SDI MAX      950     950     950     950     950     950     950     950     950
+
+*NOTE -- AT LEAST ONE DEFAULT MAXIMUM SDI EXCEEDED THE FOREST DEFAULT MAXIMUM. FOREST DEFAULT MAXIMUM OF  950. USED.
+          YOU MAY NEED TO SPECIFICALLY RESET VALUES FOR THESE SPECIES USING THE SDIMAX KEYWORD.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  SF    B00BEHW011  B00BEHW011   WF    B00BEHW015  B00BEHW015   GF    B00BEHW017  B00BEHW017   AF    B00BEHW015  B00BEHW015
+  RF    B00BEHW021  B00BEHW021   SS    B00BEHW098  B00BEHW098   NF    B00BEHW022  B00BEHW022   YC    B00BEHW042  B00BEHW042
+  IC    B00BEHW081  B00BEHW081   ES    B00BEHW093  B00BEHW093   LP    B00BEHW108  B00BEHW108   JP    B00BEHW116  B00BEHW116
+  SP    B00BEHW117  B00BEHW117   WP    B00BEHW119  B00BEHW119   PP    B00BEHW122  B00BEHW122   DF    B01BEHW202  B01BEHW202
+  RW    B00BEHW211  B00BEHW211   RC    B00BEHW242  B00BEHW242   WH    B00BEHW263  B00BEHW263   MH    B00BEHW260  B00BEHW260
+  BM    B00BEHW312  B00BEHW312   RA    B00BEHW351  B00BEHW351   MA    B00BEHW361  B00BEHW361   TO    B00BEHW631  B00BEHW631
+  GC    B00BEHW431  B00BEHW431   AS    B00BEHW999  B00BEHW999   CW    B00BEHW747  B00BEHW747   WO    B00BEHW800  B00BEHW800
+  WJ    B00BEHW242  B00BEHW242   LL    B00BEHW073  B00BEHW073   WB    B00BEHW119  B00BEHW119   KP    B00BEHW108  B00BEHW108
+  PY    B00BEHW231  B00BEHW231   DG    B00BEHW999  B00BEHW999   HT    B00BEHW999  B00BEHW999   CH    B00BEHW999  B00BEHW999
+  WI    B00BEHW999  B00BEHW999   __    B00BEHW999  B00BEHW999   OT    B00BEHW999  B00BEHW999
+
+SITECODE   SITE INDEX INFORMATION:
+            SF=  139.;  WF=   98.;  GF=   98.;  AF=  139.;  RF=   98.;  SS=   98.;  NF=  139.;  YC=  139.; IC=  139.
+            ES=  139.;  LP=   98.;  JP=  139.;  SP=  139.;  WP=  139.;  PP=  139.;  DF=   98.;  RW=  139.; RC=   98.
+            WH=   88.;  MH=   28.;  BM=  104.;  RA=   49.;  MA=   90.;  TO=   97.;  GC=   97.;  AS=  104.; CW=  118.
+            WO=   96.;  WJ=   32.;  LL=   98.;  WB=   97.;  KP=  139.;  PY=   35.;  DG=   83.;  HT=   35.; CH=   70.
+            WI=   70.;  __=  139.;  OT=  139.
+           SITE SPECIES=DF CODE=   16
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------
+@@KEY volbf8
+STDIDENT
+Svolbf8
+NUMCYCLE           1
+BFVOLUME           0         0         9         8         1         8         1         8
+NOTREES
+ZZCHECK
+PROCESS
+STOP
+@@KW
+
+
+     FOREST VEGETATION SIMULATOR     VERSION @                         � ORGANON NWO&SMRV:20261220    @  @
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY INPUT
+
+KEYWORD FILE NAME: s
+----------------------------------------------------------------------------------------------------------------------------------
+KEYWORD    PARAMETERS:
+--------   -----------------------------------------------------------------------------------------------------------------------
+
+STDIDENT
+           STAND ID= Svolbf8
+
+NUMCYCLE   NUMBER OF CYCLES=  1
+
+BFVOLUME   A DEPRECATED BOARD FOOT VOLUME CALCULATION METHOD (VOLUME METHOD      1) HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY)WILL BE USED FOR COMPUTATION OF BOARD FOOT VOLUMES
+
+********   FVS47 WARNING: A DEPRECATED BOARD-FOOT VOLUME COMPUTATION METHOD HAS BEEN REQUESTED.
+           METHOD CODE 6 (NATIONAL VOLUME ESTIMATOR LIBRARY) WILL BE USED BY DEFAULT.
+
+BFVOLUME   THE FOLLOWING MERCHANTABILITY STANDARDS HAVE BEEN CHANGED FOR ALL SPECIES:
+                     MINIMUM DBH =  9.00
+                     TOP DIAMETER=  8.00
+                     STUMP HEIGHT=  1.00
+                     FORM CLASS  =  8.00
+                     METHOD OF VOLUME CALCULATION IS    6.
+
+NOTREES    NO PROJECTABLE TREE RECORDS EXPECTED.
+           (EZCRUISE OPTION IN REGENERATION ESTABLISHMENT MODEL IS AUTOMATICALLY INVOKED.)
+
+ 'ZZCHECK ' :KEYWORD SPECIFIED
+
+********   FVS01 ERROR:  INVALID KEYWORD WAS SPECIFIED.  RECORDS READ=   6
+
+PROCESS    PROCESS THE STAND.
+@@DFLT
+----------------------------------------------------------------------------------------------------------------------------------
+
+                                                OPTIONS SELECTED BY DEFAULT
+
+----------------------------------------------------------------------------------------------------------------------------------
+
+TREEFMT    (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
+
+
+DESIGN     BASAL AREA FACTOR=   40.0; INVERSE OF FIXED PLOT AREA=  300.0; BREAK DBH=    5.0
+           NUMBER OF PLOTS=     1; NON-STOCKABLE PLOTS=     0; STAND SAMPLING WEIGHT=     1.00000
+           PROPORTION OF STAND CONSIDERED STOCKABLE=  1.000
+
+********   FVS03 WARNING:  FOREST CODE INDICATES THE GEOGRAPHIC LOCATION IS OUTSIDE THE RANGE OF THE MODEL.  DEFAULT CODE IS USED.
+
+********   FOREST CODE USED IN THIS PROJECTION IS 708
+
+********   FVS14 WARNING: HABITAT/PLANT ASSOCIATION/ECOREGION CODE WAS NOT RECOGNIZED; HABITAT/PLANT ASSOCIATION/ECOREGION SET TO DEFAULT CODE.
+
+           PLANT ASSOCIATION CODE USED IN THIS PROJECTION IS CHS133
+
+STDINFO    FOREST-LOCATION CODE=     708; HABITAT TYPE= 40; AGE=    0; ASPECT AZIMUTH IN DEGREES=   0.; SLOPE=   5.%
+           ELEVATION(100'S FEET)=  7.0;  REFERENCE CODE=     ; ECOREGION=
+
+MODTYPE    KEYWORD NOW BEING PROCESSED
+           MODEL TYPE NOT RECOGNIZED. BEING SET TO   2= NORTHWEST OREGON            FOR FURTHER PROCESSING
+
+SPECIES      SF      WF      GF      AF      RF      SS      NF      YC      IC      ES
+SDI MAX      950     950     950     950     950     950     950     950     950     950
+
+SPECIES      LP      JP      SP      WP      PP      DF      RW      RC      WH      MH
+SDI MAX      950     950     950     950     950     950     950     950     950     950
+
+SPECIES      BM      RA      MA      TO      GC      AS      CW      WO      WJ      LL
+SDI MAX      950     950     950     950     950     950     950     950     950     950
+
+SPECIES      WB      KP      PY      DG      HT      CH      WI      __      OT
+SDI MAX      950     950     950     950     950     950     950     950     950
+
+*NOTE -- AT LEAST ONE DEFAULT MAXIMUM SDI EXCEEDED THE FOREST DEFAULT MAXIMUM. FOREST DEFAULT MAXIMUM OF  950. USED.
+          YOU MAY NEED TO SPECIFICALLY RESET VALUES FOR THESE SPECIES USING THE SDIMAX KEYWORD.
+
+                                  NATIONAL VOLUME ESTIMATOR LIBRARY EQUATION NUMBERS
+SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT SPECIES  CUBIC FOOT BOARD FOOT
+------- ----------- ---------- ------- ----------- ---------- ------- ----------- ---------- ------- ----------- ----------
+  SF    B00BEHW011  B00BEHW011   WF    B00BEHW015  B00BEHW015   GF    B00BEHW017  B00BEHW017   AF    B00BEHW015  B00BEHW015
+  RF    B00BEHW021  B00BEHW021   SS    B00BEHW098  B00BEHW098   NF    B00BEHW022  B00BEHW022   YC    B00BEHW042  B00BEHW042
+  IC    B00BEHW081  B00BEHW081   ES    B00BEHW093  B00BEHW093   LP    B00BEHW108  B00BEHW108   JP    B00BEHW116  B00BEHW116
+  SP    B00BEHW117  B00BEHW117   WP    B00BEHW119  B00BEHW119   PP    B00BEHW122  B00BEHW122   DF    B01BEHW202  B01BEHW202
+  RW    B00BEHW211  B00BEHW211   RC    B00BEHW242  B00BEHW242   WH    B00BEHW263  B00BEHW263   MH    B00BEHW260  B00BEHW260
+  BM    B00BEHW312  B00BEHW312   RA    B00BEHW351  B00BEHW351   MA    B00BEHW361  B00BEHW361   TO    B00BEHW631  B00BEHW631
+  GC    B00BEHW431  B00BEHW431   AS    B00BEHW999  B00BEHW999   CW    B00BEHW747  B00BEHW747   WO    B00BEHW800  B00BEHW800
+  WJ    B00BEHW242  B00BEHW242   LL    B00BEHW073  B00BEHW073   WB    B00BEHW119  B00BEHW119   KP    B00BEHW108  B00BEHW108
+  PY    B00BEHW231  B00BEHW231   DG    B00BEHW999  B00BEHW999   HT    B00BEHW999  B00BEHW999   CH    B00BEHW999  B00BEHW999
+  WI    B00BEHW999  B00BEHW999   __    B00BEHW999  B00BEHW999   OT    B00BEHW999  B00BEHW999
+
+SITECODE   SITE INDEX INFORMATION:
+            SF=  139.;  WF=   98.;  GF=   98.;  AF=  139.;  RF=   98.;  SS=   98.;  NF=  139.;  YC=  139.; IC=  139.
+            ES=  139.;  LP=   98.;  JP=  139.;  SP=  139.;  WP=  139.;  PP=  139.;  DF=   98.;  RW=  139.; RC=   98.
+            WH=   88.;  MH=   28.;  BM=  104.;  RA=   49.;  MA=   90.;  TO=   97.;  GC=   97.;  AS=  104.; CW=  118.
+            WO=   96.;  WJ=   32.;  LL=   98.;  WB=   97.;  KP=  139.;  PY=   35.;  DG=   83.;  HT=   35.; CH=   70.
+            WI=   70.;  __=  139.;  OT=  139.
+           SITE SPECIES=DF CODE=   16
+
+INVENTORY POINT CROSS REFERENCE (FVS SEQUENTIAL POINT NUMBER = POINT NUMBER AS ENTERED IN THE INPUT DATA):
+  1=       0
+----------------------------------------------------------------------------------------------------------------------------------

@@ -116,14 +116,20 @@ end
 """
     _cwcalc_species(s, sp) -> Int
 
-The species whose equation ls|sn|cs/cwcalc.f evaluates for `sp`. Its SELECT CASE(NSP) has no default and CWEQ is a static
-local, so an empty species slot (CS 14/68/78, LS 44, NE 71; only a numeric species field reaches it) keeps the equation of the call before:
-in DENSE's species-major CCF loop the nearest lower species with live records.
+The species whose equation ls|sn|cs/cwcalc.f evaluates for `sp`. Its SELECT CASE(NSP) has no default and CWEQ is never
+initialized, so an empty species slot (CS 14/68/78, LS 44, NE 71; only a numeric species field reaches it) keeps the equation of
+the call before: in DENSE's species-major CCF loop that of the nearest lower real species with live records. A slot below every real
+species gets what the memory still holds: the end of the DENSE before (the highest real species), or no equation (CW 0) when the
+regeneration model ran in between, and in the DENSE after the growth routines (gradd.f:192) (measured, CS pairs of planted slots; docs/FVS_SOURCE_BUGS.md).
 """
 @inline function _cwcalc_species(s::StandState, sp::Integer)::Int
     _blank_slot(s, sp) || return Int(sp)
-    t = s.trees; q = 0
-    @inbounds for i in 1:t.n; k = Int(t.species[i]); (q < k < sp) && (q = k); end
+    t = s.trees; q = 0; h = 0
+    @inbounds for i in 1:t.n
+        k = Int(t.species[i]); _blank_slot(s, k) && continue
+        q < k < sp && (q = k); k > h && (h = k)
+    end
+    q == 0 && !s.control.cw_regen && (q = h)
     return q == 0 ? Int(sp) : q
 end
 
@@ -137,10 +143,14 @@ ls/on fmcfmd.f:337-470), which TRIPLE copies and COMPRS PROB-weights (comprs.f:9
 """
 function cwidth!(s::StandState)
     t = s.trees
-    prev = 0; east = !_has_forest_crwdth(s.variant)   # CWIDTH walks the records: an empty slot takes the previous record's equation
+    east = !_has_forest_crwdth(s.variant); prev = 0   # CWIDTH walks the records: an empty slot takes the previous record's equation
     @inbounds for i in 1:t.n
         sp = Int(t.species[i])
-        east && (_blank_slot(s, sp) ? (prev > 0 && (sp = prev)) : (prev = sp))
+        if east
+            if !_blank_slot(s, sp); prev = sp
+            elseif prev > 0; sp = prev
+            else; t.crown_width[i] = _cw_or(s, sp, t.dbh[i], 0.5f0); continue; end      # no equation yet: CW 0, at the 0.5 floor
+        end
         t.crown_width[i] = tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])
     end
     _fixcw!(s)

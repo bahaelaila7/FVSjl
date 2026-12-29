@@ -20,7 +20,7 @@ const _NVB_S5 = Ref{Union{Nothing,Dict{Tuple{Int,Int,Int},NTuple{2,Float32}}}}(n
 
 function _nvb_load_table(fname::AbstractString)
     d = Dict{Tuple{Int,Int,Int},Vector{Float32}}()   # (spcd,div,stdorg) -> raw fields 4..13
-    path = joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb", fname)
+    path = data_path("centralrockies", "nvb", fname)
     for (li, line) in enumerate(eachline(path))
         li == 1 && continue
         f = split(line, ',')
@@ -83,7 +83,7 @@ function _nvb_load_jk(tag::AbstractString)
     _NVB_JK[] === nothing && (_NVB_JK[] = Dict{String,Dict{Int,NTuple{4,Float32}}}())
     haskey(_NVB_JK[], tag) && return _NVB_JK[][tag]
     d = Dict{Int,NTuple{4,Float32}}()
-    for (li, line) in enumerate(eachline(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb", tag * "_jk.csv")))
+    for (li, line) in enumerate(eachline(data_path("centralrockies", "nvb", tag * "_jk.csv")))
         li == 1 && continue
         f = split(line, ','); length(f) < 5 && continue
         d[parse(Int, f[1])] = (parse(Float32, f[2]), parse(Float32, f[3]), parse(Float32, f[4]), parse(Float32, f[5]))
@@ -95,7 +95,7 @@ end
 function _nvb_spgrp(spcd::Int)::Int
     if _NVB_SPGRP[] === nothing
         d = Dict{Int,Int}()
-        for (li, line) in enumerate(eachline(joinpath(@__DIR__, "..", "..", "data", "centralrockies", "nvb", "ref_spgrp.csv")))
+        for (li, line) in enumerate(eachline(data_path("centralrockies", "nvb", "ref_spgrp.csv")))
             li == 1 && continue
             f = split(line, ','); d[parse(Int, f[1])] = parse(Int, f[2])
         end
@@ -239,7 +239,7 @@ function _nvb_numlog(opt::Int, evod::Int, lmerch::Float32, maxlen::Float32, minl
     return numseg
 end
 
-"SEGMNT (segmnt.f): per-segment lengths for the nominal-log options (OPT>=20). Returns (loglen, numseg)."
+"SEGMNT (segmnt.f): per-segment lengths. Returns (loglen, numseg)."
 function _nvb_segmnt(opt::Int, evod::Int, lmerch0::Float32, maxlen::Float32, minlen::Float32, trim::Float32, numseg::Int)
     loglen = zeros(Float32, 20)
     numseg == 0 && return (loglen, 0)
@@ -264,7 +264,7 @@ function _nvb_segmnt(opt::Int, evod::Int, lmerch0::Float32, maxlen::Float32, min
         return (loglen, numseg)
     end
     if opt < 20
-        # even/odd distribution (not used for CR OPT=22, ported for completeness)
+        # even/odd distribution (Region 1's OPT 12)
         avlen = trunc(Int, lmerch / numseg)
         leftov = lmerch - avlen * numseg
         for i in 1:numseg; loglen[i] = avlen; end
@@ -275,7 +275,25 @@ function _nvb_segmnt(opt::Int, evod::Int, lmerch0::Float32, maxlen::Float32, min
                 end
             end
         end
-        # (leftover redistribution omitted: CR never uses OPT<20)
+        if leftov > 0f0                                              # segmnt.f:98-153
+            isodd(numseg) && for i in 1:numseg
+                if leftov > 0f0 && loglen[i] > trunc(Int, loglen[i] / 2f0) * 2
+                    loglen[i] += 1f0; leftov -= 1f0
+                end
+            end
+            for _ in 1:501
+                leftov > 0f0 || break
+                for i in 1:numseg
+                    (leftov > 0f0 && loglen[i] < maxlen) || continue
+                    add = leftov >= 2f0 ? 2f0 : 1f0
+                    if loglen[i] == loglen[numseg]
+                        loglen[i] += add; leftov -= add
+                    elseif loglen[i] > loglen[i+1]
+                        loglen[i+1] += add; leftov -= add
+                    end
+                end
+            end
+        end
         return (loglen, numseg)
     end
     # nominal-log OPT>=20

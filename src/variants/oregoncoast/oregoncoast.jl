@@ -23,7 +23,7 @@
 # Oracle: /workspace/.ocwork/FVSoc_clean (relink_oc.sh, gfortran-16 + isoc23 shim). Growth runs
 # and the DGF debug dump is fully available; the run SIGSEGVs later in the FVS-native volume path
 # (fvsvol.f:530 via natcrs_ ← vols.f:319) — a VOLUME-stage crash that does NOT block growth
-# validation (documented in docs/OC_VARIANT_PORT_AUDIT.md).
+# validation (documented in docs/archive/ports/OC.md).
 #
 # PORT STATUS: complete — the ORGANON SWO growth subsystem (organon_*.jl: setup, DG, HTG, crown, mortality,
 # ORGVOLS) and the FVS-native hooks (crown.jl, volume, FFE) are ported; strict-oracle tests include
@@ -44,7 +44,7 @@ nspecies(::OregonCoast) = 50
 # oc/common/PRGPRM.F77 MAXTRE 2000 → 3000 upstream (FVS 58f1b2a4 build clean-up) ⇒ the shared default MAXTRE=3000.
 htg_period(::OregonCoast) = 5f0     # /CONTRL/ YR = 5 (oc FINT=5) — ORGANON's native 5-yr step
 
-const OC_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "oregoncoast"))
+const OC_DATADIR = DataDir("oregoncoast")
 
 coefficients(::OregonCoast) = cached_coefficients("OC") do
     c = load_species_coefficients(OC_DATADIR)
@@ -115,6 +115,6 @@ FVSoc_up dubs a missing-height DBH-0.1 GF to 4.6 ft; jl crashed). Runs once, at 
 """
 function organon_sitset_even_reset!(s::StandState)
     inds = s.control.org_inds
-    (s.plot.stand_age == 0 && inds[4] == 1) && (inds[4] = Int32(0))
+    (s.plot.stand_age == 0 && inds[4] == 1) && (inds[4] = Int32(0); rpt_on(s) && (_mrep(s).e[:itest] = true))
     return s
 end

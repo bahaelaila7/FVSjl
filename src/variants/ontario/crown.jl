@@ -9,7 +9,7 @@
 # constant (ON uses exp(BCR4·D) directly), matching the shared kernel's `fexp(bcr4·d)`.
 #
 # VALIDATED: the LSTART crown dub reproduces FVSon_g16's cyc0 ICR 8/8 given the oracle's crown-time
-# stand BA (scratchpad/on/check_crown_formula.jl). End-to-end cyc0 crown bit-exactness is gated on
+# stand BA (on/check_crown_formula.jl (work file, not kept)). End-to-end cyc0 crown bit-exactness is gated on
 # the metric plot/TPA expansion (stand BA/QMD), the documented next density blocker.
 # =============================================================================
 
@@ -27,7 +27,7 @@ function on_dub_dead_crowns!(s::StandState)
     t.ndead > 0 || return s
     sd = s.coef.species
     bcr1 = sd[:crown_bcr1]; bcr2 = sd[:crown_bcr2]; bcr3 = sd[:crown_bcr3]; bcr4 = sd[:crown_bcr4]
-    ba = on_cratet_dead_density(s)[2]
+    ba = on_cratet_dead_density(s; converted = true)[2]
     dub_dead_crowns!(s) do i
         sp = Int(t.species[i]); d = t.dbh[i]
         den = 1f0 + bcr2[sp] * ba
@@ -47,9 +47,8 @@ end
 # US-coded library ⇒ cw→0.5 ⇒ CCF≈15; this remap fixes it.
 #
 # ON_JSP2 is cwcalc.f's ISPC→US-code table (lines 74-81), verbatim. ON_CW_OPEN is the
-# IWHO=1 CWEQ each JSP2 code selects (cwcalc.f SELECT CASE). Only the species an ON
-# stand exercises are transcribed here; species whose cwcalc CASE is commented-out (CW
-# stays 0) — and any not yet transcribed — return 0, faithful to cwcalc's default.
+# IWHO=1 CWEQ each JSP2 code selects (cwcalc.f SELECT CASE). Species whose cwcalc
+# CASE is commented out keep CW = 0, cwcalc's default.
 # =============================================================================
 
 const ON_JSP2 = String[

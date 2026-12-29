@@ -38,6 +38,7 @@ end
 
 function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
+    dbg_any(s) && dbg_morts!(s, s.variant, fint)
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ morts.f still reaches CLMORTS
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
@@ -111,7 +112,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
         # total) by NWCMRT, recompute the post-mortality d10n, and re-iterate with d10=d10n until it converges
         # (|d10−d10n|≤0.1) or the QMD would fall below dia0. Up to 10 passes (morts.f:583 IPASS.EQ.10).
         d10 = dr10
-        @inbounds for _ in 1:10
+        @inbounds for ipass in 1:10
             tmd10 = const_ * fpow(d10, -1.605f0); tmd10 > 35000f0 && (tmd10 = 35000f0)
             tmd0  = const_ * fpow(dia0, -1.605f0); tmd0 > 35000f0 && (tmd0 = 35000f0)
             t85d10 = tmd10 * pmsdiu; t55d10 = tmd10 * pmsdil
@@ -159,10 +160,12 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
             end
             ttn <= 0f0 && break
             d10n = sdi_mean_dbh(zeide, sd2sqn, sdr, ttn)
-            (abs(d10 - d10n) <= 0.1f0 || d10n <= dia0) && break
+            (ipass == 10 || abs(d10 - d10n) <= 0.1f0 || d10n <= dia0) && break   # the 10th pass keeps its input D10 (GO TO 35)
             d10 = d10n
         end
+        msb_mortality!(killed, s, n, fint, yr, (sp, d, h) -> variant_bratio(s, sp, d, h), const_, d10, pmsdiu, dgate)   # nc/morts.f:597-665
     end
+    size_cap_mortality!(killed, s, n, fint, yr, (sp, d, h) -> variant_bratio(s, sp, d, h))      # nc/morts.f:667-683
     # BAMAX residual-BA cap (nc/morts.f:685-754 + sdical.f:203-208). When the user did
     # NOT set BAMAX, live caps residual BA at BAMAX = SDIMAX·0.5454154·PMSDIU (SDI max at
     # 10" DBH) and scales all mortality up proportionally (ADJFAC, iterated ≤100×) until
@@ -196,6 +199,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
     @label morts45
     # Climate-FVS mortality (nc/morts.f CALL CLMORTS — after the base mortality and TPAMRT, immediately before
     # FIXMORT), THISYR = IY(ICYC)+FINT/2. Inert unless a CLIMATE keyword activated s.climate.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     apply_fixmort!(s, killed, n, fint)

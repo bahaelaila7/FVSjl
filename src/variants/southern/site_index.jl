@@ -62,8 +62,9 @@ function site_index_setup!(s::StandState)
         isisp = 63; p.site_species = Int32(63); imapsp = 38
     end
     sea[isisp] <= 0f0 && (sea[isisp] = 70f0)
-    sea[isisp] < simin[isisp]  && (sea[isisp] = simin[isisp])
-    sea[isisp] >= simax[isisp] && (sea[isisp] = simax[isisp])
+    # sn/sitset.f:160-169: a value at or past either bound is set to it, with the message and FVS54
+    sea[isisp] <= simin[isisp] && (sea[isisp] = simin[isisp]; rpt_site_range(s, isisp); errgro!(s, 54))
+    sea[isisp] >= simax[isisp] && (sea[isisp] = simax[isisp]; rpt_site_range(s, isisp); errgro!(s, 54))
 
     rsisp = (sea[isisp] - simin[isisp]) / (simax[isisp] - simin[isisp])
     igrp  = Int(isngrp[imapsp])
@@ -79,10 +80,11 @@ function site_index_setup!(s::StandState)
         (c + d * mgspix - simin[msi]) / (simax[msi] - simin[msi])
     end
 
-    @inbounds for i in 1:MAXSP
+    @inbounds for i in 1:nspecies(s.variant)                     # (the arrays are longer than the 90 species of sn/sitset.f)
         if sea[i] == 0f0
             mi = Int(mapsi[i])
             sea[i] = mgrsi[mi] * (simax[i] - simin[i]) + simin[i]
+            dbg_sitset_sn!(s, i, sea[i], simin[i], simax[i])
             sea[i] <= simin[i] && (sea[i] = simin[i])
             sea[i] >= simax[i] && (sea[i] = simax[i])
         end

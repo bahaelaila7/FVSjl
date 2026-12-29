@@ -64,13 +64,17 @@ function org_intree!(s::StandState, path::AbstractString)::Bool
         end
     end
     ntrees = _field_int(hdr, _ORG_HDR.ntrees)
-    recs = TreeRecord[]; ocr = Int32[]
-    k = 0
+    recs = TreeRecord[]; ocr = Int32[]; tr = dbg_any(s) ? Tuple[] : nothing      # tr: the raw fields for ORG_INTREE's DEBUG line
+    k = 0; rows = Int[]; nrow = 0                                         # the record numbers IRECRD of the trees kept, then of all
     for l in lines[6:min(end, 5 + ntrees)]
+        nrow += 1
         r = rpad(l, 101)
         d = _field_float(r, _ORG_TREE.odbh)
+        tr === nothing || push!(tr, (" OSPP=", _field_int(r, FormatField(1, 3, :int, 0)), " OSPGP=", _field_int(r, FormatField(4, 5, :int, 0)), " OUSER=",
+            _field_int(r, FormatField(6, 7, :int, 0)), " ODBH=", d, " OHT=", _field_float(r, _ORG_TREE.oht), " OCR=", _field_float(r, _ORG_TREE.ocr),
+            " OEXPF=", _field_float(r, _ORG_TREE.oexpf), " ODGRO=", _field_float(r, _ORG_TREE.odgro), " OPOINT=", _field_int(r, _ORG_TREE.opoint)))
         (d < 0.0001f0 || d >= 999f0) && continue                         # LDELTR (org_intree.f:291-298, SDLO 0 / SDHI 999)
-        k += 1
+        k += 1; push!(rows, nrow)
         cspi = r[1:3]; cspi[1] == ' ' && (cspi = "0" * cspi[2:3])
         icr = round(Int32, _field_float(r, _ORG_TREE.ocr) * 100f0, RoundNearestTiesAway)
         push!(recs, TreeRecord(_field_int(r, _ORG_TREE.opoint), Int32(k), _field_float(r, _ORG_TREE.oexpf), Int32(1),
@@ -81,7 +85,8 @@ function org_intree!(s::StandState, path::AbstractString)::Bool
     t = s.trees; n0 = t.n
     lo, hi, sp = c.scrn_lo, c.scrn_hi, c.scrn_sp
     c.scrn_lo = 0f0; c.scrn_hi = 999f0; c.scrn_sp = 0                    # ORG_INTREE's own screen (SDLO/SDHI/ISDSP locals)
-    ingest_tree_records!(s, recs; org = true)
+    tr === nothing || (dbg_saved(s)[:org_intree] = tr)
+    ingest_tree_records!(s, recs; org = true, rows = push!(rows, nrow))
     c.scrn_lo, c.scrn_hi, c.scrn_sp = lo, hi, sp
     @inbounds for j in 1:(t.n - n0)
         i = n0 + j

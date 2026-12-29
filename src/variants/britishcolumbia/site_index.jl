@@ -13,7 +13,9 @@ function bc_site_index_setup!(s::StandState)
     # "MAXIMUM BASAL AREA FOR ICHmw2/01 IS SET BY DEFAULT TO 89.0 SQ M/HA"). 89/0.2295643 = 387.69 ft²/ac.
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     z, sz, ser, _ = bc_becset(s)                              # BEC zone (default ICHmw2/01); sitset BAMAX table
+    bc_v2_report!(s)                                          # sitset.f:38 CALL BECSET
     bamax = s.control.ba_max > 0f0 ? s.control.ba_max : bc_sitset_bamax(s, z, sz, bc_iseries(ser))
+    rpt_on(s) && (_mrep(s).e[:bamax] = bamax)
     @inbounds for sp in 1:15
         p.sp_sdi_def[sp] <= 0f0 && (p.sp_sdi_def[sp] = bamax / (0.5454154f0 * pmsdiu))
     end
@@ -33,8 +35,13 @@ function bc_cratet_site_adjust!(s::StandState)
         temccf += bc_tree_ccf(Int(t.species[i]), t.dbh[i], t.tpa[i])
     end
     temccf < 125f0 && (temccf = 125f0)
+    dbg_cratet_sitear!(s, false)
     si = p.sp_site_index[10]
     p.sp_site_index[10] = 9.89311f0 - 0.19177f0 * 50f0 + 0.00124f0 * 50f0^2 -
         0.00082f0 * (temccf - 125f0) * si + 0.01387f0 * 50f0 * si - 0.0000455f0 * 50f0^2 * si
+    dbg(s, "CRATET", 1) && for sp in 1:nspecies(s.variant)
+        rptl(s, "ISPC,SI,TEMCCF,H= ", sp, sp == 10 ? si : p.sp_site_index[sp], temccf, sp == 10 ? p.sp_site_index[10] : 0f0)
+    end
+    dbg_cratet_sitear!(s, true)
     return s
 end

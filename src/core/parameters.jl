@@ -9,7 +9,7 @@
 #
 # NOTE on variants: a few of these are variant-specific (MAXSP differs: sn=90,
 # base=23). For the Southern-only scope they are plain consts. When CS/NE/LS are
-# added these will move onto the variant trait (see docs/ARCHITECTURE.md) — until
+# added these will move onto the variant trait (see docs/design/ARCHITECTURE.md) — until
 # then, keeping them as consts is simplest and trim-friendliest.
 # =============================================================================
 

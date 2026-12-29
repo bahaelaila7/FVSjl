@@ -97,6 +97,7 @@ function tt_cratet_site_adjust!(s::StandState)
         temccf += tt_tree_ccf(Int(t.species[i]), t.dbh[i]) * t.tpa[i]   # CCFCAL MODE=1 × PROB
     end
     temccf < 125f0 && (temccf = 125f0)
+    dbg_cratet_sitear!(s, false)
     @inbounds for sp in 1:nspecies(s.variant)
         si = p.sp_site_index[sp]
         if sp == 1 || sp == 2 || sp == 7 || sp == 17          # Alexander-Tackle-Dahms (RM-29)
@@ -108,6 +109,7 @@ function tt_cratet_site_adjust!(s::StandState)
                 fpow(1f0 - fexp(-0.015701f0 * 50f0), 22.71944f0 * fpow(si, -0.63557f0))
         end
     end
+    dbg_cratet_sitear!(s, true; temccf, sps = (1, 2, 5, 7, 8, 9, 17))
     return s
 end
 

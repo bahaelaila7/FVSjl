@@ -123,7 +123,7 @@ Precision is Fortran's: COFA/COFB/COFC/COEFSEQ* are REAL*8 arrays DATA-initialis
 (CV6, BA, TARIF, the Scribner ratios, juniper, red alder) is single precision with glibc powf/expf/log10f.
 ⚠ These are the FULL (unbroken-height) volumes — the driver applies CFTOPK/BFTOPK (r4_topkill) for broken tops
 exactly as fvsvol.f:193/391 does for METHC=6 (both WO2W conifers AND DVE hardwoods go through NATCRS→CFTOPK)."
-function nc_r5harv_vol(voleq::AbstractString, d::Float32, h::Float32, mtopp::Float32; intl = nothing)
+function nc_r5harv_vol(voleq::AbstractString, d::Float32, h::Float32, mtopp::Float32; intl = nothing, split = nothing)
     length(voleq) < 10 && return (0f0, 0f0, 0f0)
     d < 1f0 && return (0f0, 0f0, 0f0)                  # r5harv.f:84 ERRFLAG=3
     spec = _nc_r5_spec(voleq[8:10])
@@ -204,6 +204,7 @@ function nc_r5harv_vol(voleq::AbstractString, d::Float32, h::Float32, mtopp::Flo
     intl === nothing || (intl[] = max(round(vol10, RoundNearestTiesAway), 0f0))   # dvest.f VOL(10) = ANINT(VOL(10))
     vol2 = round(vol2, RoundNearestTiesAway)           # dvest.f:170 VOL(2) = ANINT(VOL(2))
     vol7 < 0f0 && (vol7 = 0f0)                         # volinit.f:559 IF(VOL(7).LT.0.0) VOL(7)=0.0
+    split === nothing || (split[] = (vol4, vol7))      # VOL(4) and VOL(7) apart, for the DEBUG text
     return (vol1, max(vol4 + vol7, 0f0), max(vol2, 0f0))
 end
 
@@ -592,7 +593,7 @@ function compute_volumes_nc!(s::StandState)
         d >= bfmind && (t.merch_top_bf[i] = htb[2])
         tcf = max(tcf, 0f0)
         mcf = d >= dbhmin ? max(mcf, 0f0) : 0f0
-        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bf = (d >= bfmind && bfok) ? max(bf, 0f0) : 0f0
         tcf, mcf, bf = r4_topkill(t, i, sp, d, hv, bark, tcf, mcf, bf, ncmerch; sc = s.scratch)
         t.cuft_vol[i] = max(tcf, 0f0)

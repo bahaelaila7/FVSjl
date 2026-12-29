@@ -8,7 +8,7 @@
 # The aggregation is fully deterministic in the (validated) DM model quantities: per-tree TPA (PROB),
 # DMR (IMIST, seeded from damage codes 30-34), DBH, total cubic volume (CFV), and the per-tree DM
 # mortality rate (mismrt.f — ie_dm_mortality_rate / cr_dm_mortality_rate). Validated bit-exact vs the
-# relinked FVSie_clean .out mistletoe tables on scratchpad/dm/dm6 (cyc0: species DF DMR 2.4/DMI 3.1/
+# relinked FVSie_clean .out mistletoe tables on dm/dm6 (work file, not kept) (cyc0: species DF DMR 2.4/DMI 3.1/
 # INF 1110/MORT 56/%INF 75/%MORT 4/COMP 85; stand T1729/BA660/VOL14666/INF 1110·353·7854/MORT 56·17·382/
 # %64·54·3·3/DMR 2.0/DMI 3.1 — every column matches).
 
@@ -32,10 +32,12 @@ function _dm_report_active(s::StandState)::Bool
     s.variant isa BritishColumbia && s.mistletoe isa MistletoeState && s.mistletoe.newmod && return true
     ((_base_mistoe_on(s) || s.variant isa CentralRockies) && s.control.cycle > 0 && s.control.dm_flag) && return true
     t = s.trees
+    any = false
     @inbounds for i in 1:t.n
-        t.dmr[i] > 0 && return true
+        t.dmr[i] > 0 && (any = true; break)
     end
-    return false
+    s.control.cycle == 0 && (s.control.dm_flag = any)                  # misprt.f:266-375; it stays when MISTOE leaves early (ITRN = 0)
+    return any
 end
 
 "per-tree DM mortality proportion for the cycle (mismrt.f), dispatched to the active DM model"
@@ -192,5 +194,6 @@ function mistletoe_report(s::StandState; fint::Float32, top4::Vector{Int}, nage:
              stdmr = STDMR, stdmi = STDMI)
     dbhclass = (dctpa = DCTPA[1:10], dcinf = DCINF[1:10], dcmrt = DCMRT[1:10],
                 dcdmr = dcdmr, dcdmi = dcdmi)
-    return (nage = Int(nage), stand = stand, species = species, dbhclass = dbhclass)
+    sptot = (tpat = SPTPAT, tpai = SPTPAI, tpax = SPTPAX, tpam = SPTPAM, dmrs = SPDMRS)
+    return (nage = Int(nage), stand = stand, species = species, dbhclass = dbhclass, dmm = dmm, dmrmin = Float32(dmrmin), sptot = sptot)
 end

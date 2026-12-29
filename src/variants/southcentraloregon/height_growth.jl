@@ -87,7 +87,7 @@ end
 # so/htgf.f Johnson-SBB (Schreuder-Hafley) height growth for WB(16)/AS(24). Returns HTG (ft), 0.1 floor.
 @inline function _so_sbb_htg(ispc::Int, d::Float32, h::Float32, dg::Float32, bark::Float32,
                              icr::Int, elev::Float32, iage::Int, icyc::Int, pct::Float32,
-                             relden::Float32, fint::Float32, yr::Float32)::Float32
+                             relden::Float32, fint::Float32, yr::Float32, s = nothing, i::Int = 0)::Float32   # s: given when HTGF's DEBUG is on
     (d <= 0.1f0 || h <= 4.5f0) && return 0.1f0            # from REGENT; SBB undefined
     cof = ispc == 16 ? SO_HTGF_COF1 : SO_HTGF_COF6
     xi2 = 4.5f0; xi1 = 0.1f0
@@ -95,6 +95,10 @@ end
     iicr > 9 && (iicr = 9)
     keycr = iicr <= 2 ? 1 : iicr <= 7 ? 2 : 3             # GO TO(101,101,102,102,102,102,102,103,103),IICR (0 falls into 101)
     # bounds: SBB undefined if DBH/HT exceed the fitted range ⇒ HTG=0.1
+    if s !== nothing
+        rptl(s, " HTI, BARK= ", h, bark); rpt(s, "(' COFS= ',9F10.4)", view(cof, :, keycr)...)
+        ((xi1 + cof[1, keycr]) <= d || (xi2 + cof[2, keycr]) <= h) || _dbg_sbb_xi!(s, d, h, cof[1, keycr], cof[2, keycr])
+    end
     (h <= 4.5f0) && return 0.1f0
     ((xi1 + cof[1, keycr]) <= d) && return 0.1f0
     ((xi2 + cof[2, keycr]) <= h) && return 0.1f0
@@ -104,19 +108,23 @@ end
     fby2 = flog(y2 / (1.0f0 - y2))
     z = (cof[4, keycr] + cof[6, keycr] * fby2 - cof[7, keycr] * (cof[3, keycr] + cof[5, keycr] * fby1)) *
         fpow(1.0f0 - cof[7, keycr]^2, -0.5f0)
+    s === nothing || _dbg_sbb_y!(s, keycr, d, h, y1, y2, cof[1, keycr], cof[2, keycr])
     # ZBIAS is 0 for WB/AS (AZBIAS/BZBIAS all 0), except the AS elev-window ZADJ below.
     if ispc == 24
         zadj = 0.1f0 - 0.10273f0 * z + 0.00273f0 * z * z
         zadj < 0f0 && (zadj = 0f0)
         z = z + zadj
     end
+    s === nothing || _dbg_sbb_z!(s, i, keycr, d, y1, y2, fby1, fby2, z)
     # young small-lodgepole HTG accelerator (Targhee), only cyc1 with known age
     if !(icyc > 1 || iage <= 0)
         ixage = iage                                      # IAGE + IY(ICYC) − IY(1) = IAGE at cyc1 (stand age)
+        s === nothing || rptl(s, " I, ISPC, IXAGE= ", i, ispc, ixage)
         if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
             zadj = 0.3564f0 * dg * fint / yr
             closur = pct / 100.0f0
             relden < 100.0f0 && (closur = 1.0f0)
+            s === nothing || rpt(s, "('ELEV',F6.1,'AGE',F5.0,'ZADJ',F10.4,'FINT',F6.0,'YR',F6.0,'DG',F10.3,'CLOSUR',F10.1)", elev, Float32(ixage), zadj, fint, yr, dg, closur)
             zadj *= closur
             (iicr == 9 || iicr == 8) && (zadj *= 1.1f0)
             z += zadj
@@ -128,9 +136,11 @@ end
     psi = cof[8, keycr] * fpow((dia - xi1) / (xi1 + cof[1, keycr] - dia), cof[9, keycr]) *
           fexp(z * fpow(1.0f0 - cof[7, keycr]^2, 0.5f0) / cof[6, keycr])
     hht = (psi / (1.0f0 + psi)) * cof[2, keycr] + xi2
+    s === nothing || rpt(s, "(1X,'IN HTGF DIA=',F7.3,'DIA+10=',F7.3,'HTI',F7.1,'DIA GR=',F8.3,'Z=',E15.8,'NEW H=',F8.1)", d, dia, h, dg, z, hht)
     hht < h && (hht = h)
     htg = hht - h
     htg < 0.1f0 && (htg = 0.1f0)
+    s === nothing || rptl(s, " HHT, HTI, HTG(I)= ", hht, h, htg)
     return htg
 end
 
@@ -148,8 +158,16 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
     dens = s.density
     cur_year = current_cycle_year(s)
     sc = s.control.sp_size_cap
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && (_dbg_htgf_enter!(s); _dbg_htgf_begin!(s); _dbg_htgf_mults!(s))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
+        if D
+            dbg_mark(s, -i)
+            dbg_newsp(t, ord, k) && rptl(s, "HTGF- ISPC,IY(ICYC),XHT= ", ispc, cur_year, active_multiplier(s.control, :htg, ispc, cur_year))
+            t.tpa[i] <= 0f0 && rptl(s, " I,SCALE,HTG,HTMAX, H= ", i, scale, 0f0, 0f0, h)
+        end
         if t.tpa[i] <= 0f0                                 # so/htgf.f:178 PROB≤0 ⇒ 161 with HTG=0
             t.temhtg[i] = 0f0; t.ht_growth[i] = htgf_cap(0f0, h, sc[ispc, 4]); continue
         end
@@ -165,6 +183,8 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
         iage = Int(p.stand_age)
         sitage, sitht, agmax, htmax = so_findag(ispc, ifor, h, sindx)
 
+        D && (rptl(s, " IN HTGF, CALLING FINDAG I= ", i); dbg_findag(s, s.variant, i, ispc, d, 0f0, h))
+        D && _dbg_so_htc!(s, i, ispc, sitage, sitht, agmax, htmax, icr, pct, ba, dg, h, avh, d, pccf)
         htg = 0f0; done_161 = false
         local pothtg::Float32 = 0f0; to_1320 = false; skip_mod = false
         if ispc == 9 || ispc == 27                        # SH/WO — CA Ritchie&Hann method
@@ -202,7 +222,7 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
                 done_161 = true                                # GO TO 161
             elseif ispc == 16 || ispc == 24               # Johnson-SBB (no 1320 modifier)
                 bark = so_bratio(sd, ispc, d)
-                htg = _so_sbb_htg(ispc, d, h, dg, bark, icr, elev, iage, icyc, pct, relden, fint, yr)
+                htg = _so_sbb_htg(ispc, d, h, dg, bark, icr, elev, iage, icyc, pct, relden, fint, yr, D ? s : nothing, i)
                 skip_mod = true                            # GO TO 999
             elseif sitage > agmax
                 pothtg = 0.10f0
@@ -229,6 +249,10 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
             htgmod >= 2.0f0 && (htgmod = 2.0f0)
             htgmod <= 0.0f0 && (htgmod = 0.1f0)
             htg = pothtg * htgmod
+            if D
+                dbg_htgf_mod!(s, i, ispc, avh, SO_HTGF_RHR[ispc], SO_HTGF_RHYXS[ispc], SO_HTGF_RHM[ispc], SO_HTGF_RHB[ispc])
+                rpt(s, "(' HTGF',I5,13F9.2)", icr, pct, ba, dg, h, pothtg, _dbg_bal(s, i), avh, htg, d, dbg_rmai(s), get(dbg_statics(s), :htgf_hguess, 0f0))
+            end
         end
 
         # 999: cap at HTMAX, scale FINT/YR · XHT · exp(HTCON) (so/htgf.f:548; XHT = HTGMULT).
@@ -239,9 +263,34 @@ function height_growth!(s::StandState, ::SouthCentralOregon; scale::Float32 = 1.
             htg < 0.1f0 && (htg = 0.1f0)
             htg = scale * xht * htg * fexp(htcon)
         end
+        D && rptl(s, " I,SCALE,HTG,HTMAX, H= ", i, scale, htg, htmax, h)
         htg *= mis_hg_mult(s, i)                           # so/htgf.f:557 HTG·MISHGF
         t.temhtg[i] = htg                                  # :558 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, h, sc[ispc, 4])     # :562-565 SIZCAP(ISPC,4)
     end
+    D && (dbg_mark_last!(s); _dbg_htgf_leave!(s))
     return s
+end
+
+# so/htgf.f:205-441, the lines about HTCALC and HGUESS (a static: a record that skips HTCALC shows the one before)
+function _dbg_so_htc!(s, i, sp, a, b, amax, hmax, icr, pct, ba, dg, h, avh, d, pccf)
+    m = dbg_statics(s)
+    if sp == 16 || sp == 24
+        h >= hmax || a > amax || (m[:htgf_hguess] = 0f0)
+        return
+    end
+    (sp == 11 || a > amax || (h >= hmax && !(sp in (9, 10, 27)))) && return
+    ag = a + 10f0; si = s.plot.sp_site_index[sp]; w = sp == 9 || sp == 27
+    rptl(s, w ? " IN HTGF, CALLING HTCALC 1" : " IN HTGF, CALLING HTCALC 2")
+    g = m[:htgf_hguess] = dbg_htcalc(s, s.variant, sp, si, ag)
+    if w
+        rpt(s, "(' HTGF-91200,I,ISPC,AGEP10,HGUESS,H ',2I5,3F10.2)", i, sp, ag, g, h)
+        r = avh > 0f0 ? min(h / avh, 1f0) : 0f0; pccf < 100f0 && (r = 1f0)
+        x = (g - b) * (1.016605f0 * (1f0 - fexp(-4.26558f0 * (Float32(icr) / 100f0))) * fexp(2.54119f0 * (fpow(r, 0.250537f0) - 1f0)))
+        rpt(s, "(' HTGF',I5,13F9.2)", icr, pct, ba, dg, h, g - b, _dbg_bal(s, i), avh, max(x, 0.1f0), d, dbg_rmai(s), g)
+    else
+        rptl(s, " SINDX,ISPC,AGP10,I,HGUESS= "); rptl(s, si, sp, ag, i, g)
+        rptl(s, " I, ISPC, AGP10, SITHT,HGUESS= ", i, sp, ag, b, g)
+    end
+    return
 end

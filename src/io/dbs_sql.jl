@@ -94,6 +94,19 @@ function _fsql3_colreal(x)::Float32
     return 0f0
 end
 
+"Unique case ids, as FVS makes them (UUIDGEN), instead of `<stand id>-<number of the stand>`: the compiled library uses them, since its callers
+collect many runs in one database."
+const _CASE_UUID = Ref(false)
+function dbs_new_caseid(s::StandState, n::Integer)::String
+    _CASE_UUID[] || return string(strip(s.plot.stand_id), "-", n)
+    x = s.control.ev_x
+    if isempty(x.case_uuid)
+        h = bytes2hex(Libc.getrandom!(Vector{UInt8}(undef, 16)))
+        x.case_uuid = string(h[1:8], '-', h[9:12], "-4", h[14:16], '-', "89ab"[1+mod(Int(h[17]), 4)], h[18:20], '-', h[21:32])
+    end
+    return x.case_uuid
+end
+
 """
     dbs_flush_case!(s)
 
@@ -105,7 +118,7 @@ function dbs_flush_case!(s::StandState)
     c.dbs_caseid_set || return
     if isempty(c.dbs_caseid)
         q = c.case_snap
-        c.dbs_caseid = string(strip(s.plot.stand_id), "-", c.dbs_case_no)
+        c.dbs_caseid = dbs_new_caseid(s, c.dbs_case_no)
         write_dbs_cases!(c.dbs_out_file, c.dbs_caseid, q.stand_id; mgmt_id = q.mgmt_id, variant = variant_code(s.variant),
                          title = q.title, sampling_wt = q.sample_weight, stand_cn = something(c.case_cn, c.stand_cn),
                          groups = q.groups)
@@ -127,14 +140,17 @@ NULL ⇒ undefined, else fsql3_colreal. Returns 0 when it ran (dbsevm.f then OPD
 function dbsexecsql!(s::StandState, act::Int32, sql::AbstractString, lsched::Bool; ctx = nothing)::Int
     path = act == Int32(101) ? s.control.dbs_in_file : s.control.dbs_out_file
     isempty(path) && return 1                                         # IConn = -1 (not opened): the command is dropped
+    path == _PPE_NODB && return 0                                     # a part of a split stand repeats its cycle: done before the split
     cmd, kode = dbsprssql(s, sql, lsched; ctx = ctx)
+    kode == 0 && rpt(s, "(/T12,'SQL STMT: ',A/'********   ERROR: SQLOUT/SQLIN PARSING FAILED. ')", rstrip(cmd))
     kode == 0 && (rcdset!(s, 2); return 1)   # "SQLOUT/SQLIN PARSING FAILED", RCDSET(2,.TRUE.): exit code only — the run goes on
     lsched || dbs_flush_case!(s)
-    db = SQLite.DB(path)
+    db = (dbs_memory_on() && act != Int32(101)) ? SQLite.DB(_DBS_MEM_URI) : _dbs_openable(path) ? SQLite.DB(path) : SQLite.DB()          # not opened: every command fails
     try
         rows = try
             DBInterface.execute(db, cmd)
         catch e
+            rpt(s, "(/T12,'SQL STMT: ',A/'********   ERROR: SQLOUT/SQLIN PREPARE FAILED. ')", rstrip(cmd))
             rcdset!(s, 2)
             return 1                        # "SQLOUT/SQLIN PREPARE FAILED", RCDSET(2,.TRUE.)
         end

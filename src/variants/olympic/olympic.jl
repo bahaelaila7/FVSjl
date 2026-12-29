@@ -25,8 +25,8 @@
 # a VOLUME-stage crash that does not block growth validation.
 #
 # PORT STATUS: complete — the NWO ORGANON growth/crown/mortality/volume engine, FFE and calibration run end-to-end
-# and OP is in the tiered suite (bit-exact vs FVSop_up; docs/CERTIFICATION_STATUS.md). History of the port:
-# docs/OP_VARIANT_PORT_AUDIT.md.
+# and OP is in the tiered suite (bit-exact vs FVSop_up; docs/status/CERTIFICATION_STATUS.md). History of the port:
+# docs/archive/ports/OP.md.
 # =============================================================================
 
 """
@@ -42,13 +42,12 @@ variant_code(::Olympic) = "OP"
 nspecies(::Olympic) = 39
 # op/common/PRGPRM.F77 MAXTRE 2000 → 3000 upstream (FVS 58f1b2a4 build clean-up) ⇒ the shared default MAXTRE=3000.
 htg_period(::Olympic) = 5f0     # /CONTRL/ YR = 5 (op FINT=5) — ORGANON's native 5-yr step
-organon_version(::Olympic) = 2  # MEASURED: sitset.f IMODTY=2 default ⇒ VERSION=2 (NWO)
 
-const OP_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "olympic"))
+const OP_DATADIR = DataDir("olympic")
 
 # op species table (op/blkdat.f JSP/FIAJSP/PLNJSP, 39 species) + op/bratio.f bark. Chunk 1 carries
-# the code columns + bark; the full merch/htdbh/crown/site coefficient columns are follow-ons (the
-# FVS-native DGF/HTGF port uses its own hard-coded op/dgf.f + op/htgf.f tables, not this dict).
+# the code columns + bark; the merch, height, crown and site coefficients are
+# tables in the files that use them.
 coefficients(::Olympic) = cached_coefficients("OP") do
     c = load_species_coefficients(OP_DATADIR)
     # FFE columns not in fire_species_props.csv: dbh_min (BLM merch gate = 7) + is_sprouting (blkdat.f ISPSPE).

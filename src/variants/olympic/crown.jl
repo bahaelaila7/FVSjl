@@ -32,12 +32,12 @@ const OP_DUB_BCR2 = Float32[-0.016163,-0.018140,-0.009064,-0.009276,0.0,0.0]
 const OP_DUB_CRSD = Float32[1.3167,1.3756,1.9658,2.0426,0.5,0.5]
 
 "op/dubscr.f — d<1\" (or dead) missing-crown dub. Draws BACHLO(0,SD,RANN) rejecting |FCR|>SD."
-@inline function _op_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, prd::Real, qmdplt::Real)::Float32
+@inline function _op_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, prd::Real, qmdplt::Real, st = nothing)::Float32
     if sp == 17                                            # RW — logistic (op/dubscr.f:21-24)
         hdr = Float32(h) * 12f0 / Float32(d)
         cr = -1.021064f0 + 0.309296f0 * flog(max(hdr, 1f-6)) + 0.869720f0 * Float32(prd) -
              0.116274f0 * (Float32(d) / Float32(qmdplt))
-        sd = 0.15f0
+        cr0 = cr; sd = 0.15f0
         fcr = 0f0
         while true
             fcr = bachlo(rng, 0f0, sd); abs(fcr) > sd && continue; break
@@ -46,7 +46,7 @@ const OP_DUB_CRSD = Float32[1.3167,1.3756,1.9658,2.0426,0.5,0.5]
     else
         g = Int(OP_DUB_IMAP[sp])
         cr = OP_DUB_BCR0[g] + OP_DUB_BCR1[g] * Float32(h) + OP_DUB_BCR2[g] * Float32(ba)
-        sd = OP_DUB_CRSD[g]
+        cr0 = cr; sd = OP_DUB_CRSD[g]
         fcr = 0f0
         while true
             fcr = bachlo(rng, 0f0, sd); abs(fcr) > sd && continue; break
@@ -54,6 +54,7 @@ const OP_DUB_CRSD = Float32[1.3167,1.3756,1.9658,2.0426,0.5,0.5]
         cr = ((cr + fcr) - 1f0) * 10f0 / 100f0 + 1f0 / 100f0    # ((CR-1)*10+1)/100
     end
     cr > 0.95f0 && (cr = 0.95f0); cr < 0.05f0 && (cr = 0.05f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; prd = Float32(prd), qmd = Float32(qmdplt))
     return cr
 end
 
@@ -87,6 +88,7 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 39) && continue
         (lstart && t.crown_pct[i] > 0) && continue          # op/crown.f:226 keep inventory crown
+        dbg_any(s) && dbg_crow!(s, i)
         icr = Int(t.crown_pct[i])
         iorg = org_ran && i <= length(c.op_iorg) && c.op_iorg[i] == 1
         if rwpt === nothing
@@ -99,7 +101,8 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
         # op/crown.f:275 — d<1" at LSTART routes to statement 58 (DUBSCR).
         if d < 1f0 && lstart
             icr != 0 && continue                            # op/crown.f:407 IF(ICR.NE.0) GO TO 60
-            cr = _op_dubscr(s.rng, sp, d, h, ba, prd, qmdplt)
+            cr = _op_dubscr(s.rng, sp, d, h, ba, prd, qmdplt, s)
+            dbg_any(s) && dbg_crown_dub!(s, i, cr)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
             inband && (icri = trunc(Int, Float32(icri) * cmult))            # op/crown.f:412-414 DUBSCR band
             icri > 95 && (icri = 95)
@@ -113,9 +116,10 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
         relsdi > 1.5f0 && (relsdi = 1.5f0)
         acrnew = OP_CRC0[grp] + OP_CRC1[grp] * relsdi * 100f0
         local crnew::Float32
-        local chg::Float32 = 0f0
+        local chg::Float32 = 0f0; crw = 0f0
         if iorg                                             # ORGANON crown (op/crown.f:279-286)
             cr2 = organon_cr2_slot(c, i, i <= length(c.op_cr2))      # COMMON CR2 beyond the stash (organon_cr2_slot)
+            dbg_any(s) && dbg_crown_org!(s, i, cr2, icr, lstart)
             crnew = round(cr2 * 100f0, RoundNearestTiesAway)   # ANINT(CR2*100)
             chg = crnew - Float32(icr)
         elseif sp == 17                                     # RW logistic (op/crown.f CASE(17))
@@ -124,7 +128,8 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
             x = 1f0 / (1f0 + fexp(xl))
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
             crnew = x * 10f0                                # CASE(17): CRNEW = X*10
-            crnew *= 10f0
+            dbg_any(s) && (dbg_crown_rw!(s, i, prd, qmdplt); dbg_crown_x!(s, i, x, crnew, icr, lstart))
+            crnew *= 10f0; crw = crnew
             if !(lstart || icr == 0)
                 chg = crnew - Float32(icr)
                 pdifpy = chg / Float32(icr) / fint
@@ -140,7 +145,8 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
             x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale   # RANN path (d=0) inert here
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
             crnew = A + B * fpow(-flog(1f0 - x), 1f0 / C)   # op/crown.f:324 A+B*((-1.0*ALOG(1-X))**(1.0/C)) — logf/powf
-            crnew *= 10f0
+            dbg_any(s) && dbg_crown_x!(s, i, x, crnew, icr, lstart)
+            crnew *= 10f0; crw = crnew
             if !(lstart || icr == 0)
                 chg = crnew - Float32(icr)
                 pdifpy = chg / Float32(icr) / fint
@@ -149,6 +155,7 @@ function crown_ratio_update!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, ls
             end
         end
         # op/crown.f:347-352 statement 41 — CRNEW = ICR + CHG·CRNMLT in the DLOW/DHI band, else ICR + CHG.
+        iorg || dbg_any(s) && dbg_crown_tree!(s, i, crw, icr, cmult, inband, lstart, fint)
         if !(lstart || icr == 0) || iorg
             crnew = Float32(icr) + (inband ? chg * cmult : chg)
         end
@@ -181,7 +188,7 @@ function _op_dead_crown_dub!(s::StandState)
     prd, qmdplt, _ = point_crown_inputs(s; lstart = true)
     dub_dead_crowns!(s) do i
         pt = Int(t.plot_id[i])
-        icri_round(_op_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, prd(pt), qmdplt(pt)))
+        icri_round(_op_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area, prd(pt), qmdplt(pt), s))
     end
     return s
 end

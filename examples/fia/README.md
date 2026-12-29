@@ -3,7 +3,7 @@
 This folder shows how to turn **FVS-ready FIA plots (identified by their `STAND_CN`)** into
 self-contained stand files you can run, convert, and share — with **no database** needed to
 run them. The tool is [`bin/fvsjl-fia-export.jl`](../../bin/fvsjl-fia-export.jl); the full
-reference is [docs/TOOLS.md](../../docs/TOOLS.md).
+reference is [docs/guide/TOOLS.md](../../docs/guide/TOOLS.md).
 
 ## What's shipped here (no database required)
 
@@ -52,5 +52,5 @@ an `STDINFO` card cannot carry is the plot's `LATITUDE`/`LONGITUDE` (there are n
 fields), so a materialized stand falls back to the national-forest-table default — a
 Hopkins-index difference that can move the crown competition factor (`CCF`) by ~1 at cycle 0.
 `--validate` reports this precisely. For **byte-exact** FIA reproduction, run the CN through
-the `DATABASE` keyword block instead (see [docs/TOOLS.md §3](../../docs/TOOLS.md#3-run-directly-from-fvs-ready-fia-plots-cns));
+the `DATABASE` keyword block instead (see [docs/guide/TOOLS.md §3](../../docs/guide/TOOLS.md#3-run-directly-from-fvs-ready-fia-plots-cns));
 for **portable** files, use the export.

@@ -91,7 +91,7 @@ function ci_sitset!(s::StandState, icindx::Int, ifor::Int)
     isisp = Int(p.site_species)
     tem = 50.0f0
     (isisp > 0 && p.sp_site_index[isisp] > 0f0) && (tem = p.sp_site_index[isisp])
-    isisp == 0 && (isisp = 3)
+    isisp == 0 && (isisp = 3; p.site_species = Int32(3))   # ci/sitset.f:99
     slossp = slo_a[isisp]; shissp = shi_a[isisp]         # SITERANGE(isisp)
     @inbounds for i in 1:19
         tem < slossp && (tem = slossp)
@@ -134,12 +134,14 @@ function ci_cratet_site_adjust!(s::StandState)
         temccf += ci_tree_ccf(Int(t.species[i]), t.dbh[i]) * t.tpa[i]
     end
     temccf < 125f0 && (temccf = 125f0)
+    dbg_cratet_sitear!(s, false)
     @inbounds for sp in (11, 12, 16)
         si = p.sp_site_index[sp]
         p.sp_site_index[sp] = 9.89311f0 - 0.19177f0 * 50f0 + 0.00124f0 * 50f0^2 -
             0.00082f0 * (temccf - 125f0) * si + 0.01387f0 * 50f0 * si -
             0.0000455f0 * 50f0^2 * si
     end
+    dbg_cratet_sitear!(s, true; temccf, sps = (11, 12, 16))
     return s
 end
 

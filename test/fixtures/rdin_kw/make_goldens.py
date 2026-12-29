@@ -164,6 +164,13 @@ CASES.update({
     'o_vanish': ('big', _ann(0.2) + ['RRDOUT'] + ECHO, kw('THINBTA', 2003, 0.0) + '\n'),
     'o_tiny': ('big', _ann(0.05) + ECHO, ''),
 })
+# i_*: RDIN without a disease (no RRINIT/RRTREIN, so IROOT = 0): the model still runs each cycle and prints its summary table —
+# P rows only once RRTYPE is given, P and S rows without it (rdinit.f's MINRR/MAXRR). i_plant adds a thinning and planting.
+CASES.update({
+    'i_type': ('big', [kw('RRTYPE', 1), kw('SAREA', 100), 'RRDOUT'], ''),
+    'i_plant': ('big', [kw('SAREA', 100)], kw('THINDBH', 2012, 0.0, 999.0, 1.0, 0.0, 0.0) + '\n' + kw('ESTAB', 2012) + '\n' +
+                kw('PLANT', 2013, 'DF', 300, 90) + '\nEND\n'),
+})
 UNITS = {'o_echo': ['fort.24', 'fort.26'], 'o_echou': ['rdecho_test.txt', 'fort.34'], 'o_echom': ['fort.24', 'fort.26'],
          'm_ms': ['fort.24', 'fort.26'], 'o_vanish': ['fort.24', 'fort.26'], 'o_tiny': ['fort.24', 'fort.26']}
 VARIANTS = {'ie': ('118', '570', sorted(CASES) + ['m_ms', 'm_rr']),

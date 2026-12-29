@@ -152,18 +152,15 @@ function so_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     alg(x, x1, x2) = _cr_algslp2(x, Float32(x1), Float32(x2), 0f0, 1f0)   # ALGSLP(x,[x1,x2],[0,1],2)
 
     # FMSSTAGE structure class (IFMST) — only the LP (6,7) and juniper (8) groups use it.
-    ifmst = (ipag == 6 || ipag == 7 || ipag == 8) ? Int(structure_class(s).class) : 0
+    ifmst = (ipag == 6 || ipag == 7 || ipag == 8) ? Int(structure_class(s; ffe = true).class) : 0
     # ACTCBH (crown base height, ft; -1 = no canopy layer) feeds the LP groups (6,7): FMCFMD3 (fmcfmd2.f:630) and FMMAIN
     # (fmmain.f:188) both call FMPOCR just before FMCFMD. FMPOFL's caller passes the value of its own FMPOCR.
     cbh = !(ipag == 6 || ipag == 7) ? 0f0 : Float32(actcbh === nothing ? canopy_bulk_density(s).actcbh : actcbh)
     # DSTLG = MIN(IYR−HARVYR, IYR−BURNYR) (so/fmcfmd.f:415): years since the last harvest (fmscut.f HARVYR, 0 if none)
     # or the last carried burn with SCH > PBSCOR (fmburn.f BURNYR, −1 if none). MEASURED FVSso_g16 15184869010497
     # simfire 2020 (the fire year, PERCOV 40.5 < 45): live Fuel_Mod3 = 2 (DSTLG 0 ⇒ WT2=0 ⇒ FM2), jl FM6 from DSTLG=999.
-    dstlg = let yr = Int(current_cycle_year(s)), burnyr = -1, fs = s.fire
-        for br in fs.burn_reports
-            (get(br, :carried, true)::Bool && (br.scorch::Float32) > fs.params.pb_scor) && (burnyr = max(burnyr, Int(br.year::Int)))
-        end
-        Float32(min(yr - Int(fs.harvyr), yr - burnyr))
+    dstlg = let yr = Int(current_cycle_year(s)), fs = s.fire
+        Float32(min(yr - Int(fs.harvyr), yr - Int(fs.burnyr)))
     end
 
     if ipag == 1                          # DRY PONDEROSA PINE

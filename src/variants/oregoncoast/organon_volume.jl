@@ -6,7 +6,7 @@
 # `VOLEQ(1:1)=='B'` to BLMVOL. This file holds only the OC data: OC_VOLEQ and oc_formcl (oc/formcl.f).
 #
 # MEASURED vs FVSoc_clean TREELIST (ocmin cyc0): per-tree total cuft (e.g. DF D12.7/H67 → 30.1,
-# GF D6.2/H38 → 6.7, LP D11.5/H73 → 16.9). Board-foot (SCRIB) is C10b. See docs/OC_VARIANT_PORT_AUDIT.md.
+# GF D6.2/H38 → 6.7, LP D11.5/H73 → 16.9). Board-foot (SCRIB) is C10b. See docs/archive/ports/OC.md.
 # =============================================================================
 
 # oracle VOLEQDEF table (VAR='OC', REGN 7, FORST 11) — per FVS species index 1..50.
@@ -152,7 +152,7 @@ function compute_volumes_oc!(s::StandState)
             d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])
             d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = htb[2])
             mcf = d >= c.sp_dbh_min[sp]  ? v4 : 0f0
-            bfok = west_bf_ok(c, sp, d)                 # organon/vols.f:473-477 (else BFV = 0, no BFTOPK)
+            bfok = west_bf_ok(c, sp, d, i)                 # organon/vols.f:473-477 (else BFV = 0, no BFTOPK)
             bf  = (d >= c.sp_bf_dbhmin[sp] && bfok) ? v2 : 0f0
             if tkill && tcf > 0f0
                 vmax = tcf

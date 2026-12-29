@@ -176,6 +176,30 @@ sig2(r) = (strip(r.name), round.(r.values; digits=4), r.present)
     rm.([yml, key]; force=true)
 end
 
+@testset "semantic stand YAML: block cards inside their blocks, the variant's own tree format" begin
+    yml = tempname() * ".yaml"
+    write(yml, """
+    format: fvs-stand/v1
+    stand:
+      invyr: 1990
+      numcycle: 2
+      summary: true
+      estab: 2000
+      sprout: true
+      regeneration:
+        - plant: { year: 2000, species: LP, tpa: 300, survival: 90 }
+      treelist: {}
+    """)
+    nm(f) = [strip(r.name) for r in f if !isempty(strip(r.name))]
+    recs = FVSjl.read_keyword_records(yml); key = tempname() * ".key"
+    @test nm(recs) == ["INVYEAR", "NUMCYCLE", "DATABASE", "SUMMARY", "END", "ESTAB", "PLANT", "SPROUT", "END", "TREEDATA", "PROCESS", "STOP"]
+    @test recs[findfirst(r -> strip(r.name) == "ESTAB", recs)].values[1] == 2000
+    convert_yaml_to_key(yml, key); @test !occursin("TREEFMT", read(key, String))
+    csv = splitext(yml)[1] * ".csv"; write(csv, ""); convert_yaml_to_key(yml, key)     # its .tre is written in DEFAULT_TREE_FORMAT
+    @test occursin(r"TREEFMT[^\n]*\n\(I4,T1,I7,F6\.0.*\n.*\nTREEDATA", read(key, String))
+    rm.([yml, key, csv]; force = true)
+end
+
 @testset "semantic multi-stand + raw_keywords escape hatch" begin
     yml = tempname() * ".yaml"
     open(yml, "w") do io
@@ -324,4 +348,30 @@ end
         sum = FVSjl.run_keyfile(ntr; variant = FVSjl.Southern(), output = :sum)
         @test occursin("1990", sum)
     end
+end
+
+@testset "a converted tree file keeps every value" begin
+    d = mktempdir(); rec(plot, id; dbh = 8.5f0, crown = 5) = TreeRecord(plot, id, 2f0, 1, "DF", dbh, 0f0, 60f0, 0f0, 0f0, crown, (0, 0, 0, 0, 0, 0), 0, 0, (0, 0, 0, 0, 0), 0f0)
+    usual, wide = DEFAULT_TREE_FORMAT, FVSjl.WIDE_TREE_FORMAT
+    @test FVSjl.tree_format_for([rec(1, 1001), rec(2, 2011), rec(3, 3)]) == usual
+    # tree 11 of plot 1 was read back as plot 11, 53 percent crown as 3, 8.55 inches as 8.6
+    for r in (rec(1, 11), rec(1, 1001; crown = 53), rec(1, 1001; dbh = 8.55f0))
+        @test FVSjl.tree_format_for([r]) == wide && FVSjl.tree_file_keeps([r], wide)
+    end
+    yml = joinpath(d, "s.yaml"); f = joinpath(@__DIR__, "..", "..", "docs", "guide", "tutorials", "files")
+    cp(joinpath(f, "thin.yaml"), yml); cp(joinpath(f, "thin.csv"), joinpath(d, "s.csv"))
+    a = cd(() -> FVSjl.run_keyfile("s.yaml"), d); k = mktempdir()
+    convert_yaml_to_key(yml, joinpath(k, "s.key")); convert_csv_to_tre(joinpath(d, "s.csv"), joinpath(k, "s.tre"))
+    b = cd(() -> FVSjl.run_keyfile("s.key"; variant = FVSjl.InlandEmpire()), k)
+    @test split(a, '\n')[2:end] == split(b, '\n')[2:end]
+    @test_logs (:warn, r"do not fit") convert_csv_to_tre(joinpath(d, "s.csv"), joinpath(k, "t.tre"); fmt = usual)
+end
+
+@testset "a fire with stand pictures in a run that writes the summary only" begin
+    f = joinpath(@__DIR__, "..", "..", "docs", "guide", "tutorials", "files"); d = mktempdir()
+    cp(joinpath(f, "fire.yaml"), joinpath(d, "s.yaml")); cp(joinpath(f, "fire.csv"), joinpath(d, "s.csv"))
+    plain = cd(() -> FVSjl.run_keyfile("s.yaml"), d); n = count(endswith(".svs"), readdir(d))
+    @test occursin("2125", plain) && n > 12                                        # used to stop with an error in 2045
+    report = cd(() -> FVSjl.run_keyfile("s.yaml"; output = :mainout), d)
+    @test occursin("SUMMARY STATISTICS", report) && count(endswith(".svs"), readdir(d)) == n
 end

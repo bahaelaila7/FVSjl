@@ -11,7 +11,7 @@
 #      documented ±Float32 volume/SDI noise). NOTE: VOLUME's merch-top/stump params and the
 #      whole BFVOLUME keyword are wired but only partially reproduce Fortran for board feet —
 #      FVSjl derives board feet from the shared sawtimber R8 Clark call rather than a separate
-#      board-foot taper (see docs/DIVERGENCES.md); the DBHMIN gate is the clean, exact part.
+#      board-foot taper (see docs/design/DIVERGENCES.md); the DBHMIN gate is the clean, exact part.
 
 using Test, FVSjl
 

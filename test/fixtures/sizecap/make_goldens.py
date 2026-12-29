@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the TREESZCP height-cap goldens (initre.f option 123 -> SIZCAP(ISPC,4); every variant's large/small-tree
+"""Regenerate the TREESZCP and MORTMSB goldens. The height cap (initre.f option 123 -> SIZCAP(ISPC,4); every variant's large/small-tree
 htgf.f / regent.f: IF(HT+HTG > SIZCAP(ISPC,4)) HTG = max(SIZCAP-HT, 0.1), applied to each record and to its tripled
 copies) from the strict FVS<v>_up oracles. Run from anywhere:
     python3 make_goldens.py [/path/to/oracles]
@@ -7,7 +7,7 @@ Each case = one tiered FIA stand (test/fixtures/tiered/<v>/stands.db) projected 
 height cap sits below many of the stand's trees: <v>_cap (default tripling), <v>_capnt (NOTRIPLE) and <v>_capthin
 (a thin from above at the second tripling cycle, so the copies' future slots hold stale tall records), plus the
 keyword-form cases below. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256 (SHA-256
-over FVS_TreeList rows, every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim,
+over FVS_TreeList rows (BC and ON: their metric tables), every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim,
 NULL 'N'; '|'-joined, '\\n'-ended, ordered by Year,TreeIndex). test/integration/test_sizecap.jl hashes FVSjl alike."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
@@ -62,6 +62,29 @@ CASES.update({
                  kw('TREESZCP', 0, '', 2.0, '', 10.0)),
 })
 
+# The DBH cap (fields 2-4 -> SIZCAP(ISPC,1..3)): dgbnd.f holds the diameter growth at the cap and morts.f kills at least
+# P*SIZCAP(2)*FINT/YR of the trees that reach it (flag 1: no such kill). <v>_dcap: about 0.6 x the largest DBH, which many
+# trees reach (cm for BC and ON). <v>_dlow: 2 in, flag 0, 7-year cycles, so REGENT's DGBND call acts too.
+DCAP = {
+    'ak': 12.0, 'bc': 8.0, 'bm': 7.0, 'ca': 31.0, 'ci': 20.0, 'cr': 9.0, 'cs': 13.0, 'ec': 8.0, 'em': 10.0,
+    'ie': 12.0, 'kt': 18.0, 'ls': 9.0, 'nc': 31.0, 'ne': 11.0, 'oc': 28.0, 'on': 21.0, 'op': 33.0, 'pn': 18.0,
+    'sn': 9.0, 'so': 25.0, 'tt': 8.0, 'ut': 12.0, 'wc': 29.0, 'ws': 31.0}
+for v, dm in DCAP.items():
+    CASES[f'{v}_dcap'] = (v, STANDS[v][0], kw('TREESZCP', 0, dm, 0.4))
+    CASES[f'{v}_dlow'] = (v, STANDS[v][0], kw('TIMEINT', 0, 7) + kw('TREESZCP', 0, 5.0 if v in ('bc', 'on') else 2.0, 0.1))
+for v in ('em', 'nc', 'sn'):
+    CASES[f'{v}_dcapf'] = (v, STANDS[v][0], kw('TREESZCP', 0, DCAP[v], 0.4, 1.0))
+# MORTMSB (option 137, morts.f MSBMRT): (QMDMSB, DHIMSB) with slope -4, efficiency 0.5, DLOMSB 1; _msb1 MFLMSB 1 (from
+# above), _msb2 2 (from below), _msb3 3 (throughout). Only the variants whose morts.f calls MSBMRT.
+MSB = {
+    'bm': (1.4, 12.0), 'ca': (5.9, 18.0), 'cr': (2.6, 12.0), 'cs': (4.2, 13.0), 'ec': (0.8, 12.0), 'em': (2.8, 12.0),
+    'ls': (2.5, 12.0), 'nc': (2.6, 12.0), 'ne': (2.3, 12.0), 'oc': (5.5, 17.0), 'on': (6.7, 21.0), 'sn': (4.2, 13.0),
+    'so': (8.4, 26.0), 'tt': (3.9, 12.0), 'ut': (2.0, 12.0), 'ws': (5.4, 17.0)}
+for v, (q, dhi) in MSB.items():
+    for f in (1, 2, 3) if v in ('nc', 'on', 'sn', 'tt') else (1,):
+        CASES[f'{v}_msb{f}'] = (v, STANDS[v][0], kw('MORTMSB', q, -4.0, 0.5, 1.0, dhi, float(f)))
+TABLE = {'bc': 'FVS_TreeList_Metric', 'on': 'FVS_TreeList_East_Metric'}   # else FVS_TreeList
+
 def key_text(stand, cards):
     return (f'STDIDENT\n{stand}\nDATABASE\nDSNout\n@OUT@\nDSNin\n@DB@\nStandSQL\n'
             "SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nEndSQL\nTreeSQL\n"
@@ -88,14 +111,15 @@ if __name__ == '__main__':
         if only and not case.startswith(only): continue
         txt = key_text(st, cards)
         open(os.path.join(here, f'{case}.key.in'), 'w').write(txt)
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(dir='/dev/shm') as td:
             shutil.copy(os.path.join(here, '..', 'tiered', v, 'stands.db'), os.path.join(td, 'stands.db'))
             open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
-            subprocess.run(f'ulimit -c 0; timeout 600 {os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key', shell=True,
+            subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 600 {os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key', shell=True,
                            cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))
             if os.environ.get('KEEP'): shutil.copytree(td, os.path.join(os.environ['KEEP'], case), dirs_exist_ok=True)
             c = sqlite3.connect(os.path.join(td, f'{case}.out.db'))
-            lines.append(f'{case} FVS_TreeList {table_hash(c, "FVS_TreeList", "Year,TreeIndex")}')
+            t = TABLE.get(v, 'FVS_TreeList')
+            lines.append(f'{case} {t} {table_hash(c, t, "Year,TreeIndex")}')
     if not only: open(os.path.join(here, 'tables.sha256'), 'w').write('\n'.join(lines) + '\n')
     print('\n'.join(lines))

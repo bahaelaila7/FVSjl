@@ -36,7 +36,7 @@ struct _R9Coef
 end
 
 const _R9COEF = let
-    path = joinpath(@__DIR__, "..", "..", "data", "northeast", "volume", "r9clark_coef.csv")
+    path = data_path("northeast", "volume", "r9clark_coef.csv")
     rows = _R9Coef[]
     for (k, line) in enumerate(eachline(path))
         k == 1 && continue
@@ -254,7 +254,7 @@ end
 # The r9cor correction (cf3 == cf4) and the DIB rounding (INT(dib+0.499)) are identical to International,
 # so Scribner differs ONLY in this per-log kernel (and each log is nint-rounded before the sum).
 const _R9_SCRBNR = let
-    path = joinpath(@__DIR__, "..", "..", "data", "lakestates", "scribner_factor.csv")
+    path = data_path("lakestates", "scribner_factor.csv")
     v = zeros(Float32, 120)
     for (k, line) in enumerate(eachline(path))
         k == 1 && continue
@@ -503,7 +503,7 @@ function r9clark_cubic(spp::Int, dbhOb::Float32, htTot::Float32, prod::String,
                        spflg::Bool = true, ht1prd::Float32 = 0f0, ht2prd::Float32 = 0f0, clk::Bool = true)::Vector{Float32}
     # `clk` = false: VOLEQ(4:6) is not 'CLK' (ON, a DVEE number): mrules.f's default log rules. `spflg` = SPFLG of a prod-'01' call, `ht1prd`/`ht2prd` = merch heights given on entry (canada/on/varvol.f's second call).
     # `bftot`: vol[14] ← the separate board call's own TVOL(1) (NATCRS's BFMAX, fvsvol.f:484): the total cubic from BFSTMP
-    # (r9clark.f:222-228), not from the cubic call's STMP/SCFSTMP. (R9CLARK's own VOL(14), the stump volume, is not ported.)
+    # (r9clark.f:222-228), not from the cubic call's STMP/SCFSTMP. (R9CLARK's own VOL(14), the stump volume, is left out: fvsvol.f reads TVOL(1), (2), (4), (7) and (10) only.)
     # `log_ft3`/`log_bf` ← ECVOL (LOGDIA(I+1,1), LOGVOL(4|1,I)) of the cubic call / board call (`_r9_ecvol_logs!`).
     # `hts` (optional 3-slot buffer) ← [HT1PRD, HT2PRD, board HT1PRD] as r9clark.f returns them: HT1PRD = sawHt and
     # HT2PRD = plpHt after the MERCHL+TRIM+STUMP zeroing (r9clark.f:260-262, 320-322; HT1PRD stays 0 for prod '02'),
@@ -824,6 +824,7 @@ function compute_volumes_ne!(s::StandState)
         cf_nvb = nvbeq_form(ovc)                                          # METHC 10 (NVBEQDEF): never the board equation
         cf_nvb && (veqc = (-1, fia))
         cf_dvee = veqc[1] != 0
+        d2h = d * d * h                                                   # vols.f:158, ahead of NATCRS
         bf_tab = veqb[1]
         nob = lvb && (lvc || isempty(ovb))                                # no board call on a non-blank VEQNNB
         veq_eq = !(lvb && isempty(ovb)) && !(lvc && lv_veqnnc_blank(s, sp)) && veqc == veqb   # VEQNNB .EQ. VEQNNC
@@ -853,6 +854,7 @@ function compute_volumes_ne!(s::StandState)
                 t.merch_top_cf[i] = max(h1, h2)
                 bfpflg && (t.merch_top_bf[i] = h1)
             end
+            isempty(ovc) || md.fia_nvb || (lvc && lvb) || (h = r8_call_h(ovc, iforst, d, h))   # 8xxDVEE can change VOLS's H (r8vol.jl TOTHT)
             bfmax = 0f0                                                   # fvsvol.f:484 BFMAX = the board call's TVOL(1)
             if !bfpflg && d >= bfmind                                     # the separate board call (fvsvol.f:356-499)
                 if bf_tab != 0
@@ -860,6 +862,7 @@ function compute_volumes_ne!(s::StandState)
                                                                   bfpflg = true, spflg = false, live = i <= t.n,
                                                                   bark = _r9_vol_bark(s, i, sp, d), log_bf = lbf, fclass = nvel_formclass(s, sp, d))
                     t.merch_top_bf[i] = bh1
+                    isempty(ovb) || (h = r8_call_h(ovb, iforst, d, h))
                 else                                                      # VEQNNB '900CLKE': the Clark board
                     _vc = r9clark_cubic(veqb[2], d, h, prod01 ? "01" : "02", prod01 ? scftopd : topd, topd, 0f0,
                                         bftopd, bfstmp; board_scribner = bscrib,
@@ -911,6 +914,7 @@ function compute_volumes_ne!(s::StandState)
                                                               live = i <= t.n, bark = _r9_vol_bark(s, i, sp, d), log_bf = lbf, fclass = nvel_formclass(s, sp, d))
                 bf2 = methb == 9 ? tv10 : tv2
                 t.merch_top_bf[i] = bh1
+                isempty(ovb) || (h = r8_call_h(ovb, iforst, d, h))
             elseif own_bf
                 t.merch_top_bf[i] = own_ht
                 bf2 = own_v2; bfmax = own_max
@@ -930,7 +934,7 @@ function compute_volumes_ne!(s::StandState)
             if lvb
                 # NATCRS's board call on the blank VEQNNB: HT2TD(IT,1) 0, BFMAX 0 ⇒ VMAX (fvsvol.f:474-504); then BFVOL.
                 nob && (t.merch_top_bf[i] = 0f0; bfmax = 0f0)
-                bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
+                bf = gate ? bfvol_legacy(s, sp, d, h, d2h) : 0f0
             else
                 # cubic legacy, board NVEL: the board-section NATCRS (gate only) — its separate board call is the kernel's
                 # BFPFLG=0 board above; BFMAX = that call's TVOL(1).
@@ -970,6 +974,8 @@ function compute_volumes_ne!(s::StandState)
             mcf, scf, bf, icdf, ibdf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
                                               cfdef, bfdef, cff0, cff1, bff0, bff1, anydef_cf, anydef_bf)
             t.defect[i] = _defect_pack(Int(t.defect[i]), icdf, ibdf)   # vols.f:461
+        else
+            mcf = (mcf - scf) + scf                        # ie/vols.f:330, :446 (PULPV): not always the same number
         end
         t.cuft_vol[i]      = tcf
         t.merch_cuft_vol[i] = mcf
@@ -998,6 +1004,7 @@ function r9_natcrs_cuft(s::StandState, sp::Integer, d::Float32, h::Float32)
     (m == Int32(5) || m == Int32(8)) && return ocfvol_r9(s, sp, d, h)
     lg = fmsvol_legacy(s, sp, d, h)                       # any other non-NVEL METHC: ls/cfvol.f ⇒ 0 (legacy_vol.jl)
     lg === nothing || return lg[1], lg[2]
+    d < 1f0 && return 0f0, 0f0                                                       # volinit.f:168
     fias = strip(string(s.coef.code_fia[sp])); fia = isempty(fias) ? 0 : parse(Int, fias)
     scfmind = md.sp_scf_dbhmin[sp]; topd = md.sp_top_diam[sp]
     ovc = _voleqnum_ov(md.voleq_cf, sp)                   # VOLEQNUM's cubic equation

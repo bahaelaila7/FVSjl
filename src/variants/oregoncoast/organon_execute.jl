@@ -22,7 +22,7 @@
 # the WK2/DDS FVS loads; `oc_organon_dg` forms the inside-bark DG the StandState apply-loop consumes.
 #
 # MEASURED bit-exact vs the live FVSoc_clean oracle (scoped `DEBUG 1 / DGDRIV`, stand S248112 / ocmin,
-# 17 valid ORGANON trees) — the dgdriv `DGRO,BARK,DIAGR,DDS` dump. See docs/OC_VARIANT_PORT_AUDIT.md.
+# 17 valid ORGANON trees) — the dgdriv `DGRO,BARK,DIAGR,DDS` dump. See docs/archive/ports/OC.md.
 # =============================================================================
 
 # --- OC bark ratio (bin/FVSoc_buildDir/bratio.f — CA-family BARKB(5,29) + JBARK(50)) -----------
@@ -85,10 +85,10 @@ The shared FVS large-tree DDS→DG conversion for an ORGANON tree (`oc/dgdriv.f:
 XDMULT=WK4=1, OLDRN=0, FRM=1): `D=DBH·BARK`, `DG=√(D²+exp(DDS))−D`. The StandState apply-loop then
 grows the outside-bark DBH by `DG/BARK`. (DGBND capping is applied by the shared engine.)
 """
-@inline function oc_organon_dg(is::Integer, dbh::Float32, dds::Float32, wk4::Float32 = 1f0)
+@inline function oc_organon_dg(is::Integer, dbh::Float32, dds::Float32, wk4::Float32 = 1f0, frm::Float32 = 1f0)
     bark = oc_bratio(is, dbh)
     d = dbh*bark
-    return sqrt(d*d + fexp(dds)*wk4) - d          # DDS=EXP(WK2)·WK4 (WK4 = CLGMULT, 1 without CLIMATE)
+    return sqrt(d*d + fexp(dds)*wk4*frm) - d          # DDS=EXP(WK2)·WK4 (WK4 = CLGMULT, 1 without CLIMATE)
 end
 
 """
@@ -139,7 +139,7 @@ function organon_edit_run_error(buf::OrganonBuffer, spgrp::AbstractVector{<:Inte
         bhage::Int, babt::Float32, bart::AbstractVector{Float32}, yst::AbstractVector{Float32}, thin::Bool, cyclg::Int,
         site_1::Float32, site_2::Float32, msdi_1::Float32, msdi_2::Float32, msdi_3::Float32, acalib::AbstractMatrix{Float32})
     n = buf.ntrees
-    (n < 1 || n > 2000) && return true                                           # SERROR(1)
+    (n < 1 || n > MAXTRE) && return true                                         # SERROR(1); 2000 in FVS, see docs/FVS_SOURCE_BUGS.md
     (site_1 <= 0f0 && site_2 <= 0f0) && return true                              # SERROR(4)
     (even && bhage <= 0) && return true                                          # SERROR(6)
     (!even && bhage > 0) && return true                                          # SERROR(7)
@@ -193,7 +193,7 @@ end
     organon_cr2_slot(c, i, cur) -> Float32
 
 /ORGANON/ CR2(I) as {oc,op}/crown.f:279-286 reads it: this cycle's stash when `cur` (slot I written by the cycle's
-EXECUTE / PREPARE), else whatever the COMMON last held in that slot (`organon_com[3]`) — zeroed 1..2000 only by a completed
+EXECUTE / PREPARE), else whatever the COMMON last held in that slot (`organon_com[3]`) — zeroed only by a completed
 EXECUTE (execute2.f:210) and NOT by {oc,op}/grinit.f (which clears IORG/TREENO/.../TWARNING, not CR2), so an EDIT_RUN-error
 or no-big-6 cycle reads the previous EXECUTE's CR2, even one from the previous stand of the run.
 """
@@ -204,7 +204,7 @@ organon_cr2_slot(c, i::Integer, cur::Bool) =
     organon_common_store!(c, g, n; ran, lorganon)
 
 Keep `organon_com` in step with /ORGANON/: a completed EXECUTE writes DGRO/HGRO/MORTEXP(1..NTREES) and CR2(1..NTREES) after
-zeroing CR2(1..2000) (execute2.f:210, :411-433); a DGDRIV with no big-6 zeroes MORTEXP(1..ITRN) ({oc,op}/dgdriv.f:216-221);
+zeroing all of CR2 (execute2.f:210, :411-433); a DGDRIV with no big-6 zeroes MORTEXP(1..ITRN) ({oc,op}/dgdriv.f:216-221);
 an EDIT_RUN error writes nothing.
 """
 function organon_common_store!(c, g, n::Int; ran::Bool, nobig6::Bool)
@@ -221,6 +221,128 @@ function organon_common_store!(c, g, n::Int; ran::Bool, nobig6::Bool)
         @inbounds for i in 1:n; com[4][i] = 0f0; end
     end
     return c
+end
+
+"""
+    organon_trip_stash(s, trip) -> (stash, corr, pvmlt, vmlt)
+
+{oc,op}/dgdriv.f:111-118 (AUTCOR, in every growth cycle: VMLT is carried) and, when the cycle triples (grincr.f:77 LTRIP: a NUMTRIP
+card, ICL4 is 0 in {oc,op}/grinit.f), the places for what the two copies of each record take from DGDRIV, HTGF and REGENT. Without
+tripling and a DGSTDEV card every FRM is 1 and OLDRN 0 (DGSD = 0 in {oc,op}/grinit.f, base/dgscor.f); see `organon_dgscor!`.
+"""
+function organon_trip_stash(s::StandState, trip::Bool)
+    t = s.trees; n = t.n
+    corr, pvmlt, vmlt = dgdriv_autcor!(s)
+    v() = Vector{Float32}(undef, n)
+    st = trip && 3n + t.ndead <= length(t.dbh) ? trip_stash(n, v(), v(), v(), v()) : nothing
+    st === nothing && s.control.dg_stddev_bound < 1f0 && @inbounds(for i in 1:n; t.old_random[i] = 0f0; end)
+    return st, corr, pvmlt, vmlt
+end
+
+# {oc,op}/dgdriv.f: the species to which ORGANON itself gives an error term
+_organon_own_species(v, sp::Int) = v isa OregonCoast ? sp in (2, 3, 4, 7, 8, 16, 18, 24, 27, 30, 31, 34, 36, 37, 38, 39, 42, 46) :
+                                                      sp in (3, 16, 18, 19, 21, 22, 23, 28, 33, 34, 37)
+
+"""
+    organon_dgscor!(dds, s, corr, pvmlt, vmlt) -> FRM of each record, or nothing without a DGSTDEV card of 1 or more
+
+{oc,op}/dgdriv.f DO 50 / DO 40 without tripling: DGSCOR for the records in species order, `dds(i)` their WK2; FRM = 1 and OLDRN = 0 for
+ORGANON's species while ORGANON is on.
+"""
+function organon_dgscor!(dds::F, s::StandState, corr::Float32, pvmlt::Float32, vmlt::Float32) where {F}
+    sd = s.control.dg_stddev_bound; sd >= 1f0 || return nothing
+    t = s.trees; frm = ones(Float32, t.n)
+    @inbounds for i in species_major_order(s)
+        sp = Int(t.species[i])
+        if s.control.lorganon && _organon_own_species(s.variant, sp)
+            t.old_random[i] = 0f0
+        else
+            ssigma, rho, rhocp = dgdriv_sigma(s.calib.vardg[sp], corr, pvmlt, vmlt)
+            frm[i] = dgscor!(s.rng, t.old_random, i, ssigma, rho, rhocp, dds(i); dgsd = sd)
+        end
+    end
+    return frm
+end
+
+"""
+    organon_zzran!(s, trip, xmax) -> ZZRAN[slot, record], or nothing without a DGSTDEV card of 1 or more
+
+{oc,op}/regent.f label 3: one draw for each record with D < XMAX in species order and, when the cycle triples, for its upper and lower copy
+right after it (slots 1, 2, 3). ORGANON's trees draw too.
+"""
+function organon_zzran!(s::StandState, trip::Bool, xmax)
+    s.control.dg_sd >= 1f0 || return nothing
+    t = s.trees; z = zeros(Float32, 3, t.n)
+    @inbounds for i in species_major_order(s)
+        t.dbh[i] >= xmax[Int(t.species[i])] && continue
+        for l in 1:(trip ? 3 : 1)
+            while true; r = bachlo(s.rng, 0f0, 1f0); -2f0 <= r <= 0.5f0 && (z[l, i] = r; break); end
+        end
+    end
+    return z
+end
+
+"FRM, FRU and FRL of {oc,op}/dgdriv.f for species `sp`."
+@inline function organon_trip_frm(s::StandState, sp::Int, corr::Float32, pvmlt::Float32, vmlt::Float32)
+    ssigma, _, rhocp = dgdriv_sigma(s.calib.vardg[sp], corr, pvmlt, vmlt)
+    return DG_FM * ssigma * rhocp, DG_FU * ssigma * rhocp, DG_FL * ssigma * rhocp
+end
+
+"""
+    organon_trip_dg!(bnd, s, stash, i, sp, dib, dds, corr, pvmlt, vmlt, mis, mdg)
+
+{oc,op}/dgdriv.f label 30: DG(I) and the DG of its copies, all from record I's DDS, for every species, ORGANON's too. `mdg` is
+MISDGF(I,ISPC) if `mis`, `bnd(dg)` DGBND at DBH(I). Sets OLDRN(I) and the copies' (`stash.rnU`, `rnL`).
+"""
+@inline function organon_trip_dg!(bnd::F, s::StandState, stash, i::Int, sp::Int, dib::Float32, dds::Float32, corr::Float32,
+                                  pvmlt::Float32, vmlt::Float32, mis::Bool, mdg::Float32) where {F}
+    t = s.trees; frm, fru, frl = organon_trip_frm(s, sp, corr, pvmlt, vmlt)
+    rnpar = t.old_random[i]
+    dg(r) = (g = sqrt(dib * dib + dds * fexp(r)) - dib; bnd(mis ? g * _tr_mdg(s, i, mdg) : g))
+    r = frm + corr * rnpar; t.old_random[i] = r; t.diam_growth[i] = dg(r)
+    r = fru + corr * rnpar; stash.rnU[i] = r; stash.dgU[i] = dg(r)
+    r = frl + corr * rnpar; stash.rnL[i] = r; stash.dgL[i] = dg(r)
+    return
+end
+
+"""
+    organon_regent_slots!(f, s, stash, i, d)
+
+The loop of {oc,op}/regent.f over record I and, with LTRIP, its two copies (label 2 to label 23, K = I, ITRN+2I-1, ITRN+2I).
+`f(HTG(K), DG(K), slot) -> (HTG(K), DG(K), DBH(K))`, DBH(K) < 0 where REGENT leaves the diameter `d` of record I; slots 1, 2, 3 as in
+`organon_zzran!`.
+"""
+@inline function organon_regent_slots!(f::F, s::StandState, stash, i::Int, d::Float32) where {F}
+    t = s.trees
+    if stash !== nothing
+        c = stash.htg_copy[i]
+        hu, gu, du = f(c ? stash.htgU[i] : t.ht_growth[i], stash.dgU[i], 2)
+        hl, gl, dl = f(c ? stash.htgL[i] : t.ht_growth[i], stash.dgL[i], 3)
+        stash.htgU[i] = hu; stash.dgU[i] = gu; stash.dbhU[i] = du < 0f0 ? d : du
+        stash.htgL[i] = hl; stash.dgL[i] = gl; stash.dbhL[i] = dl < 0f0 ? d : dl
+        stash.is_small[i] = true
+    end
+    h, g, b = f(t.ht_growth[i], t.diam_growth[i], 1)
+    t.ht_growth[i] = h; t.diam_growth[i] = g; b < 0f0 || (t.dbh[i] = b)
+    return
+end
+
+"""
+    organon_orgtrip!(s, nlive)
+
+organon/orgtrip.f, called by TRIPLE for each copy: IORG(ITFN) = IORG(I). FVS copies nothing else of /ORGANON/, so CROWN finds CR2 = 0
+for the copies of an ORGANON tree and gives them a crown of 1 percent, and a DGDRIV whose EXECUTE stops with an input error takes
+LOG(0) of their DGRO. The copies get the record's CR2, DGRO, HGRO and MORTEXP here (docs/FVS_SOURCE_BUGS.md, organon_tripling.patch).
+"""
+function organon_orgtrip!(s::StandState, nlive::Int)
+    s.variant isa Union{OregonCoast,Olympic} || return s
+    c = s.calib
+    for v in (c.op_iorg, c.op_cr2, c.op_mortexp, c.organon_com...)
+        length(v) < nlive && continue
+        n0 = length(v); n0 < 3nlive && (resize!(v, 3nlive); fill!(view(v, n0+1:3nlive), zero(eltype(v))))
+        @inbounds for i in 1:nlive; v[nlive+2i-1] = v[nlive+2i] = v[i]; end
+    end
+    return s
 end
 
 """

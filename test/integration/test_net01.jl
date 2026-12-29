@@ -158,7 +158,7 @@ end
 # species; this rewrites net01.tre's 30 records to a diverse 30-species sample (conifers BF/WS/RS/
 # NS/RN/WP + hardwoods RM/SM/BM/YB/HI/AB/oaks…) and checks jl's cycle-0 stand against the live FVSne
 # oracle: TPA/BA exact, stand volume within ULP. Guards the per-species volume (R9 Clark + R9LOGS),
-# crown (CWCALC), and density coefficient loading for the broad species set. See docs/NE_AUDIT.md A2.
+# crown (CWCALC), and density coefficient loading for the broad species set. See docs/archive/audit/NE_AUDIT.md A2.
 @testset "net01 (NE) multi-species cycle-0 volume — vs live FVSne (audit A2)" begin
     if !isfile(_NET01_KEY)
         @test_skip "net01.key not available"
@@ -544,7 +544,7 @@ end
 # kills ~half the stand. LIVE-VALIDATED: pre-fire (1990/2010) and POST-FIRE (2020) rows BIT-EXACT — the fire
 # mortality on the diverse per-species bark/crown props is faithful. (Known minor residual: CCF at 2000 is
 # jl 117 / live 118 — an FFE-init-specific 1-unit blip the no-FFE divspp doesn't have; pre-fire, self-corrects
-# by 2010. Documented as an FFE-crown/density follow-up in docs/NE_SEMANTIC_AUDIT_ISSUES.md.)
+# by 2010. Documented as an FFE-crown/density follow-up in docs/archive/audit/NE_SEMANTIC_AUDIT_ISSUES.md.)
 @testset "NE FFE/SIMFIRE on 15 species — vs live FVSne (broadening)" begin
     key = joinpath(@__DIR__, "ne_fixtures", "ffe.key")
     if !isfile(key)

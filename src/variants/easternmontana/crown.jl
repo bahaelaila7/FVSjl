@@ -84,12 +84,12 @@ const EM_DUB_CRSD = Float32[0.5000, 0.5000, 0.6957, 0.5000, 0.8871, 0.0, 0.6124,
 records). One rejection-bounded BACHLO(0,CRSD) draw when DGSD>=1, then the logistic transform. RMAI is the
 MAICAL site MAI (em/maical.f ADJMAI(ISPNUM(ISISP), SITEAR(ISISP), 10), capped 128; grinit default 50)."""
 @inline function em_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, tpccf::Real, avh::Real,
-                           rmai::Real, dgsd::Real)::Float32
+                           rmai::Real, dgsd::Real, st = nothing)::Float32
     hf = Float32(h)
     cr = EM_DUB_BCR0[sp] + EM_DUB_BCR1[sp]*Float32(d) + EM_DUB_BCR2[sp]*hf + EM_DUB_BCR3[sp]*Float32(ba) +
          EM_DUB_BCR5[sp]*Float32(tpccf) + EM_DUB_BCR6[sp]*(Float32(avh)/hf) + EM_DUB_BCR8[sp]*Float32(avh) +
          EM_DUB_BCR9[sp]*(Float32(ba)*Float32(tpccf)) + EM_DUB_BCR10[sp]*Float32(rmai)
-    sd = EM_DUB_CRSD[sp]; fcr = 0f0
+    cr0 = cr; sd = EM_DUB_CRSD[sp]; fcr = 0f0
     while true
         fcr = dgsd >= 1f0 ? bachlo(rng, 0f0, sd) : 0f0
         abs(fcr) > sd && continue
@@ -98,6 +98,7 @@ MAICAL site MAI (em/maical.f ADJMAI(ISPNUM(ISISP), SITEAR(ISISP), 10), capped 12
     abs(cr + fcr) >= 86f0 && (cr = 86f0)
     cr = 1f0 / (1f0 + fexp(cr + fcr))
     cr > 0.95f0 && (cr = 0.95f0); cr < 0.05f0 && (cr = 0.05f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; tpccf = Float32(tpccf), avh = Float32(avh), rmai = Float32(rmai))
     return cr
 end
 
@@ -150,6 +151,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         icr = Int(t.crown_pct[i])
         (lstart && icr > 0) && continue
+        dbg_any(s) && dbg_crow!(s, i)
         icr < 0 && (t.crown_pct[i] = Int32(-icr); continue)
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         bark = variant_bratio(s, sp, d, h)
@@ -175,6 +177,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
             cl < 1.0f0 && (cl = 1.0f0)                     # crown.f:331
             cl > hf && (cl = hf)                           # crown.f:332
             crnew = (cl/hf)*100.0f0                        # crown.f:333-334 CR=CL/HF; CRNEW=CR*100
+            dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
             if !lstart || icr > 0                          # crown.f:450 bounded-change path (±1%/yr)
                 chg = crnew - Float32(icr)
                 pdifpy = chg/Float32(icr)/fint             # crown.f:452 (no *100; crnew already in %)
@@ -208,7 +211,8 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
             (!nivar && icr != 0) && continue
             pt_i = Int(t.plot_id[i])
             tpccf = (1 <= pt_i <= length(s.density.point_ccf)) ? s.density.point_ccf[pt_i] : 0f0
-            icri = icri_round(em_dubscr(s.rng, sp, d, h, ba, tpccf, p.avg_height, rmai_v, dgsd))
+            crd = em_dubscr(s.rng, sp, d, h, ba, tpccf, p.avg_height, rmai_v, dgsd, s); icri = icri_round(crd)
+            dbg_any(s) && dbg_crown_dub!(s, i, crd)
             inband && (icri = trunc(Int, Float32(icri) * cmult))   # crown.f:519-520
             icri > 95 && (icri = 95); (cmult == 1f0 && icri < 10) && (icri = 10); icri < 1 && (icri = 1)   # stmt 59
             t.crown_pct[i] = Int32(icri)
@@ -227,8 +231,10 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(t.n)) * scale : rann!(s.rng) * scale
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0
+            crn = A + B * fpow(-flog(1f0 - x), 1f0 / C); crnew = crn * 10f0
+            dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
             htg = t.ht_growth[i]
+            dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
             if !lstart || icr > 0                      # crown.f:527-543 stmt 53 tail (shared with CRVAR/LPIJU)
                 chg = crnew - Float32(icr)
                 pdifpy = chg / Float32(icr) / fint
@@ -256,6 +262,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
         pp = t.crown_ratio[i]; pp < 0.01f0 && (pp = 0.01f0)
         pcr = xcrcon + P[7]*d + P[8]*d*d + P[9]*flog(d) + P[10]*h + P[11]*h*h + P[12]*flog(h) + P[13]*pp + P[14]*flog(pp)
         exppcr = fexp(pcr)
+        lstart && dbg_any(s) && dbg_crown_exp!(s, i, icr, exppcr, 0f0, bark, true)
         if lstart
             icri = trunc(Int, icr + (inband ? cmult * exppcr : exppcr)*100f0 + 0.50005f0)   # crown.f:430-435
             dgsd >= 1.0f0 && (icri = trunc(Int, bachlo(s.rng, Float32(icri), _EM_CRSD)))
@@ -271,6 +278,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
             (pb <= 0f0 || (pb > t.crown_ratio[i] && s.control.total_removal > 0f0)) && (pb = t.crown_ratio[i])
             pb < 0.01f0 && (pb = 0.01f0)
             dcr = dcrcon + P[7]*db + P[8]*db*db + P[9]*flog(db) + P[10]*hb + P[11]*hb*hb + P[12]*flog(hb) + P[13]*pb + P[14]*flog(pb)
+            dbg_any(s) && dbg_crown_exp!(s, i, icr, exppcr, fexp(dcr), bark, false)
             chg = exppcr - fexp(dcr)
             if icr > 0
                 pdifpy = chg / Float32(icr) / fint * 100f0
@@ -279,6 +287,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
             end
             icri = trunc(Int, Float32(icr) + (inband ? cmult * chg : chg)*100f0 + 0.50005f0)   # crown.f:430-435
         end
+        dbg_any(s) && dbg_crown_cut!(s, i, icri, lstart)
         lstart && (icri = topkill_icri(t, i, icri))   # crown.f stmt 55 (crown_init.jl)
         icri > 95 && (icri = 95); (cmult == 1f0 && icri < 5) && (icri = 5)   # stmt 59 NIVAR, crown.f:528
         t.crown_pct[i] = Int32(icri)
@@ -302,7 +311,7 @@ function _em_dead_crown_dub!(s::StandState, ba::Float32, rmai_v::Float32, dgsd::
         end
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
-        icri_round(em_dubscr(s.rng, sp, d, h, ba, tpccf, p.avg_height, rmai_v, dgsd))
+        icri_round(em_dubscr(s.rng, sp, d, h, ba, tpccf, p.avg_height, rmai_v, dgsd, s))
     end
     return s
 end

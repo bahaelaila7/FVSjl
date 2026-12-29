@@ -17,7 +17,7 @@ using SQLite, DBInterface
 
 N   = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 12
 V   = length(ARGS) >= 2 ? ARGS[2] : "LS"
-QF  = length(ARGS) >= 3 ? ARGS[3] : "/workspace/FVSjl/docs/fia_dig_queue.csv"
+QF  = length(ARGS) >= 3 ? ARGS[3] : "/workspace/FVSjl/test/harness/fia/state/fia_dig_queue.csv"
 bin = BIN[V]; var = VAR[V]
 
 rows = Tuple{String,String,Int,Float64}[]

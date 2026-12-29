@@ -1,12 +1,12 @@
 # =============================================================================
 # WWPB multi-stand landscape dispersal (bmatct.f / bmdrv.f, MXSTND>1).
 #
-# GOLDEN: scratchpad/wwpb/driver_bmatct_multi.f relinks the PRISTINE wwpb/bmatct.f
+# GOLDEN: test/oracle/drivers/wwpb/driver_bmatct_multi.f relinks the PRISTINE wwpb/bmatct.f
 # (ppework wwpb/src) over a 4-stand landscape with three Outside-World regimes
 # (A: OW-off pure interstand redistribution; B: OW floating UFLOAT=-1; C: OW
 # fixed constants). The Float32 hex below are the gfortran-16 outputs (verbatim);
 # bmatct_multi! must reproduce every one BIT-EXACT. Oracle-free at test time.
-# Reproduce the golden: cd scratchpad/wwpb && gfortran-16 -std=legacy -w
+# Reproduce the golden: cd test/oracle/drivers/wwpb && gfortran-16 -std=legacy -w
 #   -fno-automatic -Iinc_multi driver_bmatct_multi.f
 #   /workspace/.ppework/wwpb/src/bmatct.f -o drv_bmatct_multi && ./drv_bmatct_multi
 # =============================================================================
@@ -129,78 +129,11 @@ const GOLD_E = [
     end
 end
 
-@testset "WWPB bmdrv_multi! collapses to single-stand at MXSTND=1" begin
-    # At MXSTND=1 / OUTOFF=T the multi-stand BMATCT self-cancels (PROP=1), so the
-    # bmdrv_multi! year loop must reproduce wwpb_outbreak_cycle! BIT-EXACT.
-    w = F.wwpb_defaults!(:ie)
-    coeffs = F.wwpb_init_coeffs(w.upsiz)
-
-    # a small synthetic treelist (one host-pine record + one nonhost).
-    mktrees() = (n=2,
-        species=Int32[7, 3],                # LP host (sp7), DF nonhost
-        dbh=Float32[12.0, 10.0],
-        tpa=Float32[40.0, 30.0],
-        height=Float32[60.0, 55.0],
-        crown_pct=Float32[40.0, 45.0],
-        ht_growth=Float32[1.0, 1.0],
-        cuft_vol=Float32[15.0, 12.0])
-    code = ["WP","L","DF","GF","WH","C","LP","S","AF","PP","OTH"]
-    spα(sp::Int) = (1 <= sp <= length(code)) ? code[sp] : ""
-
-    sarea = 40.0f0; seed = zeros(Float32, F.WWPB_NSCL); seed[3] = 5.0f0
-
-    # reference: single-stand outbreak
-    stRef = F.WwpbStand()
-    F.wwpb_outbreak_cycle!(stRef, w, coeffs, mktrees(), spα;
-                           sarea=sarea, iyr1=1, iyr2=3, seed_pbkill=copy(seed))
-
-    # multi-stand (single stand) via bmdrv_multi!
-    w2 = F.wwpb_defaults!(:ie)
-    st2 = F.WwpbStand()
-    F.bmsdit!(st2, mktrees(), w2, spα)
-    fill!(st2.rvdsc, 1.0f0); st2.pbkill .= seed
-    ls = F.WwpbLandscape(Float32[0.0], Float32[0.0], Float32[sarea], [true])
-    F.bmdrv_multi!(ls, [st2], w2, coeffs; area=Float32[sarea], iyr1=1, iyr2=3,
-                   outoff=true)
-
-    @test hx(st2.bkp) == hx(stRef.bkp)
-    @test all(hx.(st2.pbkill) .== hx.(stRef.pbkill))
-    @test all(hx.(vec(st2.tree)) .== hx.(vec(stRef.tree)))
-    @test all(hx.(vec(st2.tpbk)) .== hx.(vec(stRef.tpbk)))
-end
-
-@testset "PPE mode-2 landscape composition (ppe_landscape_mode2!)" begin
-    # The chunk-4 wiring: grow-to-mortality per-stand states → landscape dispersal →
-    # per-stand BMKILL handback. Verify it composes on a placed 2-stand landscape:
-    # BKP is redistributed across stands (interstand coupling that mode-1 cannot do),
-    # and BMKILL produces a per-record mortality.
-    w = F.wwpb_defaults!(:ie)
-    coeffs = F.wwpb_init_coeffs(w.upsiz)
-    code = ["WP","L","DF","GF","WH","C","LP","S","AF","PP","OTH"]
-    spα(sp::Int) = (1 <= sp <= length(code)) ? code[sp] : ""
-    mktrees(tpa) = (n=2, species=Int32[7,3], dbh=Float32[12.0,10.0], tpa=Float32[tpa,25.0],
-                    height=Float32[60.0,55.0], crown_pct=Float32[40.0,45.0],
-                    ht_growth=Float32[1.0,1.0], cuft_vol=Float32[15.0,12.0])
-    seedA = zeros(Float32, F.WWPB_NSCL); seedA[3] = 6.0f0
-
-    members = [
-        (trees=mktrees(50.0f0), area=100.0f0, xloc=0.0f0,    yloc=0.0f0, stock=true, sp_alpha=spα),
-        (trees=mktrees(40.0f0), area=120.0f0, xloc=800.0f0,  yloc=0.0f0, stock=true, sp_alpha=spα),
-    ]
-    kills, ls, stands = F.ppe_landscape_mode2!(members, w, coeffs; iyr1=1, iyr2=3,
-                        usera=(1.0f0,1.0f0,1.0f0), selfa=(1.0f0,1.0f0,1.0f0),
-                        userc=(100.0f0,100.0f0,100.0f0), urmax=(1.0f0,1.0f0,1.0f0),
-                        outoff=true, seed_pbkill=[copy(seedA), nothing])
-
-    @test length(kills) == 2
-    @test all(k -> length(k) == 2, kills)          # per-record WK2 for each stand
-    @test all(k -> all(isfinite, k), kills)
-    # interstand redistribution occurred: within URMAX the seeded stand's SELFBKP is a
-    # PROPER fraction of its total BKP (some pressure dispersed to the neighbor), so it
-    # is strictly less than the no-neighbor self-allocation (= area·BKP).
-    @test ls.n == 2
-    @test ls.selfbkp[1,1] > 0.0f0
-    @test ls.selfbkp[1,1] < ls.area[1] * 200.0f0   # loose upper bound; coupling present
-    # some mortality was produced on the seeded host stand
-    @test sum(kills[1]) > 0.0f0
+@testset "bmatct_multi! with one stand (bmatct.f, Outside World off)" begin
+    # golden: the same bmatct.f with BMSTND=1, OUTOFF=T: BKP = TFOOD*(1-exp(-ALPHA*BKP/(TFOOD+1e-6))), ALPHA=0.365 (SDD=0)
+    w = F.wwpb_defaults!(:ie); ls = F.WwpbLandscape(Float32[0], Float32[0], Float32[40], [true]); st = F.WwpbStand()
+    st.bkp = 100.0f0; st.tfood[1] = 50.0f0; st.numer[1] = 1000f0; st.grfstd = 1f0
+    u = (1f0, 1f0, 1f0)
+    F.bmatct_multi!(ls, [st], w; usera = u, selfa = u, userc = (100f0, 100f0, 100f0), urmax = u, outoff = true, ipson = false)
+    @test hx(st.bkp) == "41CF3C85" && hx(st.bkpips) == "00000000"
 end

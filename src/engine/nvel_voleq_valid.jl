@@ -3,6 +3,7 @@
 # searches of R1_EQN … R10_EQN). Extracted from the DATA statements over the searched index ranges (R5's search stops at
 # 107 of 108, so 632TRFW211 is not accepted; R7's stops at 44 of 45, so B00BEHW263 is not).
 # =============================================================================
+# 100JB2W019 is in voleqdef.f's list too, but stock's R1TAP has no coefficients for it: nvel_r1tap.jl `_R1OTH`.
 const _VOLEQ_R1 = Set{String}((
      "100FW2W202", "100JB2W017", "100JB2W019", "100JB2W073", "100JB2W108", "100JB2W122", "100JB2W202", "101DVEW017",
      "101DVEW019", "101DVEW060", "101DVEW073", "101DVEW090", "101DVEW108", "101DVEW119", "101DVEW122", "101DVEW202",
@@ -177,11 +178,4 @@ function voleqnum_check(v::AbstractVariant, region::Int, eq::AbstractString, kno
         return voleq_valid(5, eq), 5
     end
     return false, region
-end
-
-# The 'JB2' numbers (R1TAP) stop every live build with SIGFPE at the first tree volumed: PROFILE's total-cubic call leaves DIB
-# unset and profile.f:1403 tests it (docs/FVS_SOURCE_BUGS.md). FVSjl stops at the card.
-function _voleq_require_ported(v::AbstractVariant, eq::AbstractString)
-    SubString(eq, 4, 6) == "JB2" && error("VOLEQNUM: NVEL volume equation $eq stops FVS (volume/NVEL/profile.f:1403, DIB is never set); FVSjl has no volume for it")
-    return
 end

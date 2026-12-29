@@ -20,11 +20,13 @@ using DBInterface
 # database rejects ⇒ RCDSET 2 and nothing. The database is opened READ-ONLY (URI mode=ro, immutable=1): FVSjl only ever SELECTs
 # from it and must never create, modify or journal the source file.
 function _fia_rows(s::StandState, dbpath::AbstractString, sql::AbstractString)
-    db = SQLite.DB(startswith(dbpath, "file:") ? dbpath : "file:$(dbpath)?mode=ro&immutable=1")
+    # A DSNIN file that does not exist: sqlite3_open makes an empty one and every command fails on it (`no such table`).
+    db = startswith(dbpath, "file:") ? SQLite.DB(dbpath) : isfile(dbpath) ? SQLite.DB("file:$(dbpath)?mode=ro&immutable=1") : SQLite.DB()
     try
         return _fia_rows(db, sql)
     catch e
         e isa SQLite.SQLiteException || rethrow()
+        rpt_on(s) && rpt_dbs_sqlerr(s, sql, _dbs_openable(dbpath) ? e.msg : "unable to open database file")
         rcdset!(s, 2)
         return nothing
     finally
@@ -50,6 +52,7 @@ function _fia_rows(db::SQLite.DB, sql::AbstractString)
             # dbstreesin.f:197 CASE('HABITAT','PV_CODE'): one variable, so the later column of the row wins (a NULL one too)
             (key == "HABITAT" || key == "PV_CODE") && (d["HABITAT|PV_CODE"] = v)
         end
+        isempty(out) && (d["|COLS"] = keys)
         push!(out, d)
     end
     return out
@@ -60,7 +63,7 @@ _fia_present(d, k) = haskey(d, k) && d[k] !== missing && d[k] !== nothing
 # them. `_fia_num` accepts a real OR a numeric string (tryparse → nothing if unparseable → caller uses dv).
 _fia_num(x) = x isa AbstractString ? tryparse(Float64, strip(x)) : Float64(x)
 _fia_f32(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? Float32(v) : dv
-_fia_int(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? round(Int, v) : dv
+_fia_int(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? trunc(Int, v) : dv      # fsql3_colint: (int) of a REAL cell
 _fia_str(d, k, dv) = _fia_present(d, k) ? strip(string(d[k])) : dv
 # fsql3_coltext (dbsqlite/fvsqlite3.c:673-700) into a CHARACTER(mx): INTEGER cell "%d", FLOAT cell "%lf" (both snprintf'd to
 # mx−1 characters), TEXT cell its first mx bytes (an empty one = the NULL default), NULL ⇒ the CHAR(0) default — "" here.
@@ -93,6 +96,15 @@ end
 # alpha codes untouched. Without this, every FIA code < 100 mis-resolves to Other-Hardwood.
 _fia_spcode(c::AbstractString) = (s = strip(c); (!isempty(s) && all(isdigit, s) && length(s) <= 2) ? lpad(s, 3, '0') : String(s))
 
+# KODFOR = kod; CALL FORKOD: a code it does not know leaves the forest of the call before
+function _dbs_forkod!(s::StandState, kod::Integer)
+    prev = s.plot.user_forest_code; ran = s.control.forkod_ran
+    kod != 0 && (s.plot.user_forest_code = Int32(kod))
+    forkod_errgro!(s, kod)
+    ran && kod != 0 && _forkod_keep!(s, prev)
+    return
+end
+
 """
     apply_fia_stand!(s, d)
 
@@ -105,13 +117,17 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # The non-metric builds opened the case before this, so FVS_Cases keeps the older value (case_cn).
     if isempty(strip(c.stand_cn)) && _fia_present(d, "STAND_CN")
         c.stand_cn = String(first(strip(string(d["STAND_CN"])), 40))
+        ke(s, "(T12,'STAND_CN: ',A)", c.stand_cn)
     end
     # STAND_ID (dbsstandin.f:235-239, 496-502): the stand identification unless a STDIDENT card came first
     if isempty(strip(p.stand_id))
         p.stand_id = rpad(first(lstrip(_fia_coltext(d, "STAND_ID", 27)), 26), 26)
+        haskey(d, "STAND_ID") && ke(s, "(T12,'STAND_ID: ',A)", rstrip(p.stand_id))
     end
     # INV_YEAR (IY(1)) → first-cycle (start) year
     iy = _fia_int(d, "INV_YEAR", 0); iy > 0 && (c.cycle_year[1] = Int32(iy))
+    _dbi(d, "INV_YEAR") === nothing || _dbl(s, "INV_YEAR: ", "T34,I6", _dbi(d, "INV_YEAR"))
+    rpt_on(s) && rpt_dbs_stand1(s, d)
     # KODFOR (dbsstandin.f:525-556; metric/vdbsqlite/dbsstandin.f:602-631 the same): the REGION*100+FOREST composite
     # when both are present — KT/WS/SN widen it to RFFDD (×100 + DISTRICT) and KT further to RFFDDCCC (×1000 +
     # COMPARTMENT) — then a present LOCATION overrides it. FORKOD runs on each (and once with KODFOR=0 if neither
@@ -127,14 +143,15 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         if s.variant isa Kootenai
             kod *= 1000; _fia_present(d, "COMPARTMENT") && (kod += _fia_int(d, "COMPARTMENT", 0))
         end
-        forkod_errgro!(s, kod)
+        ke(s, "(T12,' COMPOSITE LOC: ',T32,I8)", kod)
+        _dbs_forkod!(s, kod)
     end
-    _fia_present(d, "LOCATION") && (kod = _fia_int(d, "LOCATION", 0); forkod_errgro!(s, kod))
+    _fia_present(d, "LOCATION") && (kod = _fia_int(d, "LOCATION", 0); _dbl(s, "LOCATION: ", "T32,I8", kod); _dbs_forkod!(s, kod))
     s.control.forkod_ran || forkod_errgro!(s, 0)
-    kod != 0 && (p.user_forest_code = Int32(kod))
     # Fort Bragg (forkod.f CASE 701): a region-7/forest-1 FIA code (composite LOCATION=701) is remapped to
     # NC Uwharrie 81110 (region 8) — forkod runs for every stand, incl. DB input. Without it VOLEQDEF sees
     # region 7 ⇒ no R8 Clark equation ⇒ zero volume. (Shared with kw_stdinfo!.)
+    rpt_on(s) && rpt_dbs_stand2(s, d)
     s.variant isa Southern && sn_forkod!(p)   # full sn/forkod.f (remap + district normalization / default trap)
     # AGE (IAGE)
     _fia_present(d, "AGE") && (p.stand_age = Int32(_fia_int(d, "AGE", 0)))
@@ -197,6 +214,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         ceco = strip(_fia_str(d, "ECOREGION", ""))
         p.eco_unit = rpad(resolve_eco_unit(ceco, something(tryparse(Int, ceco), 0)), 10)
         if !isempty(ceco)                        # Ecoregion_LI needs LEN_TRIM > 0 (dbsstandin.f:274)
+            dbg_hab_mark!(s)
             habtyp_errors!(s, ceco, "", something(tryparse(Int, ceco), 0))
             s.control.habtyp_done = true
         end
@@ -206,10 +224,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         # NOT route through the SN resolve_eco_unit (which mangles it to a garbage EUT code). Without this the
         # DB path leaves eco_unit blank ⇒ bc_becset DEFAULTS to ICHmw2/01 ⇒ WRONG DGCON for every non-ICH DB
         # stand (e.g. YSM029-271 is IDFdk3: ICH cedar-hemlock coeffs over-predict Pl DG on a dry IDF stand).
-        p.eco_unit = rpad(_fia_str(d, "ECOREGION", ""), 10)
+        bc_habtyp(_fia_str(d, "ECOREGION", "")) === nothing || (p.eco_unit = rpad(_fia_str(d, "ECOREGION", ""), 10))   # habtyp.f:170: else the BEC stays
     end
     # FVS 79e1b257 (Fiavbc warning adjustment) removed dbsstandin.f's unconditional CALL NVB_REGION_CHECK; the check now
-    # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, not modeled) ⇒ a DB stand no longer gets the
+    # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, fiavbc.jl) ⇒ a DB stand no longer gets the
     # FVS43 ECODIVISION warning (MEASURED new oracle FVScr_up 2463020010690 ECOREGION 321Aj: FVS_Error 3 rows, no FVS43).
     # CPVREF (dbsstandin.f:568-574): PV_REF_CODE > 0 ⇒ WRITE(CPVREF,'(I10)') (PVREF1/6 compare it ADJUSTL'd), ≤0 ⇒ blank.
     if _fia_present(d, "PV_REF_CODE")
@@ -221,7 +239,14 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     if _fia_present(d, "PV_CODE") && !isempty(strip(_fia_str(d, "PV_CODE", ""))) &&
        !(s.variant isa Southern && _fia_present(d, "ECOREGION"))
         chab = strip(_fia_str(d, "PV_CODE", ""))
+        dbg_hab_mark!(s)
         habtyp_errors!(s, chab, strip(p.pv_ref), something(tryparse(Int, chab), 0))   # READ(CHAB,'(I10)',ERR=40)
+        if s.variant isa BritishColumbia                    # canada/bc/habtyp.f: a PV_CODE that is a BEC string sets it, any other is error 3
+            if bc_habtyp(chab) === nothing; errgro!(s, 3)
+            elseif bc_habtyp(_fia_str(d, "ECOREGION", "")) === nothing          # the ECOREGION block comes later
+                p.eco_unit = rpad(chab, 10); rpt_on(s) && rpt_becname!(s, chab)
+            end
+        end
         s.variant isa Southern && (p.eco_unit = rpad(resolve_eco_unit(chab, something(tryparse(Int, chab), 0)), 10))   # sn/habtyp.f PCOM
         s.control.habtyp_done = true
     end
@@ -235,12 +260,16 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             ev_hab_zero!(s)
         elseif !isempty(chab)
             ev_hab_input!(s, chab, something(tryparse(Int, chab), 0), p.pv_ref)
+            rpt_on(s) && rpt_dbs_habitat(s, d)
         end
     end
-    if _fia_present(d, "ECOREGION") && !isempty(strip(_fia_str(d, "ECOREGION", "")))
+    # The metric reader blank-fills CECOREG before it compares it with NullChar (:320-321): an empty ECOREGION still runs HABTYP.
+    if (_fia_present(d, "ECOREGION") && !isempty(strip(_fia_str(d, "ECOREGION", "")))) || (s.variant isa BritishColumbia && haskey(d, "ECOREGION"))
         ceco = String(strip(_fia_str(d, "ECOREGION", "")))
-        s.variant isa Southern && ev_hab_input!(s, ceco, something(tryparse(Int, ceco), 0), p.pv_ref)
-        s.variant isa BritishColumbia && ev_hab_zero!(s)
+        s.variant isa Southern && (ev_hab_input!(s, ceco, something(tryparse(Int, ceco), 0), p.pv_ref); rpt_on(s) && rpt_dbs_habitat(s, d; eco = true))
+        if s.variant isa BritishColumbia                    # metric dbsstandin.f:704-714: HABTYP, whose failure is error 3
+            ev_hab_zero!(s); bc_habtyp(ceco) === nothing && errgro!(s, 3); rpt_on(s) && rpt_dbs_bec(s, ceco)
+        end
     end
     # PV_CODE (potential-vegetation / habitat-type code, e.g. 531) → habitat_code (KODTYP), the input to
     # habtyp. KT/western: the DG habitat term (KKTYPE→MAPHAB→DGHAB) needs it; site_setup!(::Kootenai) maps
@@ -645,8 +674,8 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         # converted in initre — _ON_KW_METRIC "SITECODE").
         (s.variant isa Ontario || s.variant isa BritishColumbia) && (si *= 3.28084f0)
         if si > 7f0                                # a real site index in feet
-            if isp >= 1
-                p.sp_site_index[isp] = si; p.site_index = si
+            if p.site_species >= 1                 # ISISP, a SITECODE card's or GRINIT's included (:776)
+                p.sp_site_index[p.site_species] = si; p.site_index = si
             else
                 fill!(p.sp_site_index, si); p.site_index = si
             end
@@ -720,32 +749,28 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         code = lstrip(code, ' ')
         if lfoto && !isempty(rstrip(code, ' '))
             fkod = fmphotocode(ref, code)
+            dbg_any(s) && _tr_fmphotocode(s, ref, fkod, fmphoto_squeeze(code))
             fkod != -1 ? (p.ffe_fuel_photo = Float32[ref, fkod]) : rcdset!(s, 2)   # fmphotocode.f:647-651 RCDSET 2
         end
     end
-    ffe_schedule_db_fuels!(s)
-    # FVS_StandInit FUEL_MODEL (dbsstandin.f:460): a fixed surface fuel model that FVS injects as a FUELMODL
-    # activity (fmusrfm.f LUSRFM), overriding FMCFMD auto-selection. 0/missing ⇒ auto-select (unchanged).
+    # FVS_StandInit FUEL_MODEL (dbsstandin.f:460): a fixed surface fuel model, scheduled as a FUELMODL activity of cycle 1
+    # (fmusrfm.f LUSRFM). Missing ⇒ none; 0 is scheduled too (:1143) and stands for no fixed model.
     if _fia_present(d, "FUEL_MODEL")
-        fm = _fia_int(d, "FUEL_MODEL", 0)
-        fm > 0 && (p.fuel_model_input = Int32(fm))
+        fm = _fia_int(d, "FUEL_MODEL", -1)
+        fm >= 0 && (p.fuel_model_input = Int32(fm))
     end
+    ffe_schedule_db_fuels!(s)
+    rpt_on(s) && rpt_dbs_stand3(s, d, hcols, hard, scols, soft)
     return s
 end
 
-"""
-    apply_fia_trees!(s, rows) -> Int
-
-Map FVS_TREEINIT_COND/PLOT rows into `TreeRecord`s (dbstreesin.f column reads) and
-ingest them via the shared `ingest_tree_records!` (same fixups as the .tre loader).
-TREE_COUNT is stored raw as `tpa` (PROB); `notre!` later expands it to trees/acre.
-"""
-function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
+"The rows of FVS_TREEINIT_COND/PLOT as tree records (the column reads of dbstreesin.f); `one_plot`: all trees are on plot 1. Also used by bin/fvsjl-fia-export.jl."
+function fia_tree_records(rows::Vector{Dict{String,Any}}; one_plot::Bool = false)
     recs = TreeRecord[]
     # dbstreesin.f:53/93: IPLOT=0, then PLOT_ID read with fsql3_colint(…,0) — a missing column or NULL value gives plot 0
     # (not 1); intree.f:322 then puts every tree on plot 1 only when IPTINV=1. (MEASURED FVSbc_dbfix Fir.20, NULL
     # Plot_ID, no NUM_PLOTS: FVS_TreeList_Metric PtIndex 0 on every record.)
-    _plot(d) = (s.control.iptinv_set && Int(s.plot.points_inv) == 1) ? 1 : _fia_colint(d, "PLOT_ID", 0)
+    _plot(d) = one_plot ? 1 : _fia_colint(d, "PLOT_ID", 0)
     for d in rows
         dbh = _fia_present(d, "DIAMETER") ? _fia_f32(d, "DIAMETER", 0f0) : _fia_f32(d, "DBH", 0f0)
         dmg = (Int32(_fia_colint(d, "DAMAGE1", 0)), Int32(_fia_colint(d, "SEVERITY1", 0)),
@@ -776,6 +801,18 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
         )
         push!(recs, rec)
     end
+    return recs
+end
+
+"""
+    apply_fia_trees!(s, rows) -> Int
+
+Map FVS_TREEINIT_COND/PLOT rows into `TreeRecord`s (dbstreesin.f column reads) and
+ingest them via the shared `ingest_tree_records!` (same fixups as the .tre loader).
+TREE_COUNT is stored raw as `tpa` (PROB); `notre!` later expands it to trees/acre.
+"""
+function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
+    recs = fia_tree_records(rows; one_plot = s.control.iptinv_set && Int(s.plot.points_inv) == 1)
     # Metric-variant DATABASE input (BC + ON): the FVS_TreeInit DB is METRIC (cm DBH, m HT, trees/ha).
     # Convert cm→in / m→ft on ingest exactly as the inline/.tre path (treeinput.jl:82); the trees/ha→
     # trees/acre expansion is applied just below (metric-DB only). Gated on the metric variants ⇒ US-FIA
@@ -786,19 +823,7 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
     s.control.fatal && return res                  # INTREE's FVS13 (errgro_fatal!): INITRE returns at once
     # TREE_COUNT is read raw (dbstreesin.f:100): the METRIC readers (BC/ON) convert the design factors instead (see
     # BASAL_AREA_FACTOR), so notre.f's expansion yields trees/acre.
-    p = s.plot
-    # initre.f:320-335 after INTREE: IPTKNT = the distinct plot ids INTREE met (IPVEC; one plot when IPTINV=1), NSTKNT
-    # the IMC1=8 nonstockable-plot records; IPTINV/NONSTK from the design (NUM_PLOTS / NONSTK_PLOTS, else the counts).
-    # A mismatch on a stand with projectable trees (not LNOTRE) is FVS09 (MEASURED FVScr_clean 742164474290487:
-    # NUM_PLOTS 4, trees on plots 1-3 ⇒ "PLOT COUNT=   3; NONSTOCKABLE COUNT=   0").
-    if s.trees.n >= 1 && !isempty(recs)
-        iptknt = Int(s.control.lstknt); nstknt = Int(s.control.nstknt)
-        iptinv = Int(p.points_inv) <= 0 ? iptknt : Int(p.points_inv)
-        iptinv > MAXPLT && (iptinv = iptknt)
-        # initre.f:330-333: FVS38 (fatal, raised by finalize_design! at PROCESS) precedes FVS09, whose row is then lost
-        fvs38 = !_metric_variant(s.variant) && iptinv > 1 && iptinv < iptknt   # no FVS38 in BC/ON (canada/bc/initre.f:335)
-        !fvs38 && (iptinv != iptknt || Int(p.nonstockable) != nstknt) && errgro!(s, 9; irec1 = iptknt, irecrd = nstknt)
-    end
+    # IPTINV / NONSTK against the counted plots (FVS38 / FVS09 / FVS35): finalize_plot_counts! at PROCESS (initre.f:323-357).
     return res
 end
 
@@ -812,6 +837,7 @@ nothing (:211 `if (iRet.ne.1) RETURN`): the stand keeps the keyword/default attr
 is opened (DBSCASE(1) is :216, before the row's STAND_CN is taken at :487).
 """
 function fia_standsql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
+    ke(s, "(/T12,'STAND-LEVEL DATA BASE READ:')")
     rows = _fia_rows(s, dbpath, cmd)
     rows === nothing && return false
     isempty(rows) && return true
@@ -823,6 +849,9 @@ end
 function fia_treesql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
     rows = _fia_rows(s, dbpath, cmd)
     rows === nothing && return false
+    if rpt_on(s) && !isempty(rows)
+        c = rows[1]["|COLS"]; dbg(s, "INTREE", 0) ? (dbg_saved(s)[:treecols] = c) : rpt_dbs_treecols(s, c)     # DBSTREESIN lists them at the first record
+    end
     apply_fia_trees!(s, rows)
     return true
 end

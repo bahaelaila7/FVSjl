@@ -107,6 +107,7 @@ function compute_volumes_op!(s::StandState)
             # on BFTOPD/BFSTMP, MCF gated D ≥ DBHMIN, BBFV D ≥ BFMIND, organon/vols.f:473-477 board gate, CFTOPK/BFTOPK
             # on the same standards. (Was: BLM top = species-1 TOPD for every species and the board call; Behre one MTOPP.)
             htb = zeros(Float32, 2)
+            nvb = eq !== nothing && startswith(strip(eq), "NVB")   # red alder on the Siuslaw (612)
             if eq === nothing
                 # BLM forests (708/709/712): the NVEL BLMVOL Behre-taper path.
                 bifor = Int(s.plot.forest_idx)
@@ -119,7 +120,10 @@ function compute_volumes_op!(s::StandState)
                 # same NVEL kernels PN uses, with pn/formcl.f (which OP links, indexed by the OP species number).
                 ifor = Int(s.plot.forest_idx)
                 se = strip(eq); mdl = length(se) >= 7 ? se[4:6] : "   "
-                if mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
+                if nvb
+                    tcf, v4, v2 = r6_nvb_natcrs(eq, d, htap, topbark, c, sp, htb, (tkill && i <= t.n) ? Int(t.trunc[i]) : 0;
+                                                lbf = lbf, lft = lft)
+                elseif mdl == "FW2" && (se[1] == 'F' || se[1] == 'f')
                     tcf, v4, v2, htb[1], htb[2] = west_fw2w_natcrs(eq, d, htap, topbark, c, sp, htb; lbf = lbf, lft = lft)
                 elseif mdl == "FW2"
                     tcf, v4, v2, htb[1], htb[2] = west_fw2_natcrs(eq, d, htap, c, sp, htb; bark = topbark, iregn = 6,
@@ -133,13 +137,14 @@ function compute_volumes_op!(s::StandState)
             d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])
             d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = htb[2])
             mcf = d >= c.sp_dbh_min[sp]   ? v4 : 0f0
-            bfok = west_bf_ok(c, sp, d)                 # organon/vols.f:473-477 (else BFV = 0, no BFTOPK)
+            bfok = west_bf_ok(c, sp, d, i)                 # organon/vols.f:473-477 (else BFV = 0, no BFTOPK)
             bf  = (d >= c.sp_bf_dbhmin[sp] && bfok) ? v2 : 0f0
             if tkill && tcf > 0f0
                 bark = t.vol_bark[i] > 0f0 ? t.vol_bark[i] : op_bratio(sp, d)
                 vmax = tcf
                 lv_note!(s.scratch, i, vmax, bark, htap)
-                tcf, mcf, _ = cftopk(merch, sp, d, htap, tcf, mcf, 0f0, vmax, bark, Int(t.trunc[i]))
+                # organon/vols.f:334: no CFTOPK for 'NVB' (BFTOPK still runs)
+                nvb || ((tcf, mcf, _) = cftopk(merch, sp, d, htap, tcf, mcf, 0f0, vmax, bark, Int(t.trunc[i])))
                 bfok && (bf = bftopk(merch, sp, d, htap, bf, vmax, bark, Int(t.trunc[i])))
             end
             t.cuft_vol[i] = tcf

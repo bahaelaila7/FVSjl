@@ -362,7 +362,7 @@ function compute_volumes_cr!(s::StandState)
             # by CalcRatio and caps HT1PRD itself (nsvb.f:218-221,331); vols.f:191 then skips CFTOPK for 'NVB'.
             brk = (i <= t.n && t.trunc[i] > 0 && h >= 4.5f0) ? Float32(t.trunc[i]) / 100f0 : 0f0
             if bfstmp == stump
-                cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, bftopd = bftopd, iregn = iregn,
+                cr_nvb_vol(eq, d, h; bark = vbark, topd = bf_call_mtops(c, sp, d), stump = stump, bftopd = bftopd, iregn = iregn,
                            brkht = brk, ht2td = htb, log_bf = lbf, log_ft3 = lft)   # TCF+MCF+board
             else                                       # the BF call's STUMP = BFSTMP (fvsvol.f:371)
                 vc = cr_nvb_vol(eq, d, h; bark = vbark, topd = topd, stump = stump, bftopd = bftopd, iregn = iregn,
@@ -388,7 +388,7 @@ function compute_volumes_cr!(s::StandState)
         scf = 0f0                              # CR is region 2/3: fvsvol.f sets SCF only for region 8/9
         # BdFt = BBFV = TVOL(2) Scribner for CR (METHB=6≠9), gated D≥BFMIND. DVE/NVB/FW2 all fill VOL(2).
         bf  = d >= bfmind ? (mdl == "DVE" ? cr_dve_vol(eq, d, h; unt = 1, fclass = nvel_formclass(s, sp, d))[2] : v[2]) : 0f0
-        bfok = west_bf_ok(c, sp, d)                    # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d, i)                    # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bfok || (bf = 0f0)
         # CFTOPK/BFTOPK (vols.f:145-196,394): broken-top trees (TKILL = H≥4.5 & ITRUNC=trunc>0) get their
         # FULL-height cubic + board volumes reduced to the standing broken stem via the Behre taper. VMAX=full

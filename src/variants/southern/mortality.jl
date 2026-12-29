@@ -36,7 +36,6 @@ function sdi_max_check!(s::StandState)
     t = s.trees; n = t.n
     n == 0 && return s
     sdimax = stand_sdimax(s)
-    sdimax < 5f0 && return s
     p = s.plot
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     zeide = s.control.zeide_sdi
@@ -58,6 +57,8 @@ function sdi_max_check!(s::StandState)
     # warning jl doesn't emit. So dq0 here (decision + reset) must NOT be floored. (Was floored — a GAP
     # that diverged for dense sub-inch stands, QMD<0.3.)
     dq0 = sdi_mean_dbh(zeide, sumd2, sumdr, tprob)   # TEMD0 = DR016 : RMSQD (DENSE)
+    dbg_any(s) && dbg_sdichk!(s, sdimax, tprob, sqrt(sumd2 / tprob), sdi_mean_dbh(true, sumd2, sumdr, tprob), pmsdiu)
+    sdimax < 5f0 && return s
     const_v = sdimax / PRETZSCH_SDIK
     upmax = min(pmsdiu + 0.05f0, 1f0)
     temmax = const_v * fpow(dq0, SDI_EXP)                 # sdichk.f:81 CONST*(TEMD0**(-1.605))
@@ -65,6 +66,9 @@ function sdi_max_check!(s::StandState)
     const_v2 = fexp(flog(tprob + 1f0) + 1.605f0 * flog(dq0)) / pmsdiu   # sdichk.f:87
     tem2 = const_v2 * PRETZSCH_SDIK
     @inbounds for i in 1:MAXSP; p.sp_sdi_def[i] = tem2; end
+    if rpt_on(s)                                           # sdichk.f:58-62, :91 UPLIM: DQ0 floored at 0.3, TMD0 at most 35000
+        mr_sdichk!(s, tprob, min(const_v * fpow(max(dq0, 0.3f0), SDI_EXP), 35000f0) * pmsdiu, sdimax, pmsdiu, tem2)
+    end
     # sdichk.f:106 CALL ERRGRO(.TRUE.,41) — absent from metric/base/sdichk.f (BC/ON print the metric warning, no FVS_Error row)
     _metric_variant(s.variant) || errgro!(s, 41)
     return s
@@ -160,6 +164,42 @@ quotient beyond Int64. (Compared in Float64, as the patch does in DOUBLE PRECISI
     return max(minstp, q < -2147483648f0 ? 0 : trunc(Int, q))
 end
 
+"""
+    size_cap_mortality!(killed, s, n, fint, yr, bark)
+
+The size-cap loop of morts.f (sn:683-699, nc:667-683, ca:673-689, em:868-884, canada/on:788-804, and the same lines in
+bm, cr, ec, oc, so, tt, ut, vls, ws): a tree whose DBH grows to SIZCAP(1) or more loses at least P·SIZCAP(2)·FINT/YR trees,
+unless SIZCAP(3)=1. The default cap is a real one: SIZCAP = (999, 1, 0), so a tree reaching 999 in dies.
+G = (DG/BARK)·(FINT/YR). `bark(sp, d, h)` = BRATIO.
+"""
+function size_cap_mortality!(killed, s::StandState, n::Int, fint::Float32, yr::Float32, bark::F) where {F}
+    t = s.trees; sc = s.control.sp_size_cap
+    @inbounds for i in 1:n
+        sp = Int(t.species[i]); d = t.dbh[i]; p = t.tpa[i]
+        g = _mort_g(t.diam_growth[i], bark(sp, d, t.height[i]), fint, yr)
+        if (d + g) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1
+            killed[i] = max(killed[i], p * sc[sp, 2] * fint / yr)
+            killed[i] > p && (killed[i] = p)
+        end
+    end
+    return
+end
+
+"""
+    _varmrt_passes(short, pass1) -> NPASS
+    _varmrt_step_up(temkil, temsum, pass1, minstp) -> step
+
+`NPASS=IFIX(SHORT/PASS1)+1` (cs/varmrt.f:257) and `NPASS=NPASS+MAX(MINSTP,IFIX((TEMKIL-TEMSUM)/PASS1))` (cs/varmrt.f:224)
+with the PASS1 = 0 guard. PASS1 = Σ PROB·EFFTR loses EFFTR for every record that is used up (`PASS1=PASS1-EFFTR(I)`),
+so it can cancel to 0 or to a rounding residue while trees and SHORT are left. Live then stops with SIGFPE: the
+quotient divides by zero or leaves INTEGER*4, or (1-EFFTR)**NPASS overflows for a very negative NPASS. jl goes to
+NPASS = 0 there, which guard A steps up from until the target is met. fvs-modern PR 157 raised the PASS1 = 0 case; it
+stops the search there, which leaves the cycle's kill short.
+"""
+@inline _varmrt_passes(short, pass1) = (q = short / pass1; abs(q) < 2147483648f0 ? trunc(Int, q) + 1 : 0)
+@inline _varmrt_step_up(temkil, temsum, pass1, minstp) =
+    (q = (temkil - temsum) / pass1; abs(q) < 2147483648f0 ? max(minstp, trunc(Int, q)) : minstp)
+
 # The 2026-12-25 VARMRT search guards (docs/patches/livecrash_varmrt_search.patch, all 16 copies: {sn,ne,cs,ls,cr,ca,ec,ws,
 # acd}/varmrt.f, canada/on/varmrt.f, ak/seamrt.f, bm/bmtmrt.f, nc/nwcmrt.f, so/scomrt.f, tt/ttmrt.f, ut/utmrt.f). TPAREM is
 # the TPA the passes can ever reach: Σ TPALFT over records with TPALFT > 0 and (1-EFFTR) < 1, the exact float limit of
@@ -197,9 +237,9 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
     # (varmrt.f:200 PASS1=PASS1-EFFTR(I)), and the stock oracles then run NPASS=IFIX(SHORT/PASS1)+1 ≤ 0, a negative
     # REAL**INTEGER guess ⇒ TEMSUM < 0 ⇒ ADJUST=TEMKIL/TEMSUM < 0 ⇒ NPASS stepped further down ⇒ GO TO 110 applies
     # XKILL = TEMWK2·ADJUST (negative × negative = an EXTRA kill). There is NO PASS1 guard and NO TEMSUM<0 guard in
-    # upstream {sn,ne,cs,ls,cr}/varmrt.f / ut,nc utmrt.f. TEMSUM == 0 (the SIGFPE div-by-zero), PASS1 == 0 (SHORT/0)
-    # and a step (TEMSUM-TEMKIL)/PASS1 past INTEGER*4 (IFIX invalid, see _varmrt_step_down) are crash paths; jl keeps
-    # ADJUST=1 / stops / goes to the apply step there. The private oracles' crash guard is
+    # upstream {sn,ne,cs,ls,cr}/varmrt.f / ut,nc utmrt.f. TEMSUM == 0 (the SIGFPE div-by-zero), PASS1 == 0 (SHORT/0,
+    # see _varmrt_passes) and a step (TEMSUM-TEMKIL)/PASS1 past INTEGER*4 (IFIX invalid, see _varmrt_step_down) are crash
+    # paths; jl keeps ADJUST=1 / searches on from NPASS=0 / goes to the apply step there. The private oracles' crash guard is
     # `IF(TEMSUM .EQ. 0.)` (FVS upstream-1220 9f4c056d); the July patch's `.LE. 0.` also skipped this negative-TEMSUM
     # path — MEASURED FIA CS 286469543489998 cycle 4: TEMSUM −4.904, ADJUST −0.4232, NEW NPASS −42 (2054 TPA 483,
     # the .LE. build 490). MEASURED FVSls_new FIA 18655882010661
@@ -220,6 +260,7 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
                     _varmrt_killable(efftr[i]) && (tparem += tpalft)
                 end
             end
+            (isfinite(temsum) || npass == 0) || (npass = 0; continue)    # (1-EFFTR)**NPASS overflow, the live SIGFPE (_varmrt_passes)
             minstp = npass > 50 ? 5 : (npass > 20 ? 2 : 1)
             if temsum == 0f0                         # _varmrt_temsum0 (docs/patches/livecrash_varmrt_search.patch, guard A)
                 tparem > 0f0 && (npass += minstp; iswtch = 2; continue)
@@ -234,7 +275,7 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
             elseif adjust > 1.2f0 && iswtch != 1
                 kilal = _varmrt_killall!(temwk2, efftr, tpa, killed, n, temkil, tparem)   # guard B
                 kilal && break
-                npass += max(minstp, trunc(Int, (temkil - temsum) / pass1)); iswtch = 2
+                npass += _varmrt_step_up(temkil, temsum, pass1, minstp); iswtch = 2
                 continue
             end
             break
@@ -254,36 +295,36 @@ function _varmrt!(killed::AbstractVector{Float32}, efftr::AbstractVector{Float32
             end
         end
         (short_v <= 0f0 || kilal) && break           # a kill-all round ends the search (guard B)
-        pass1 == 0f0 && break                        # SHORT/0 — the oracle's SIGFPE path
-        npass = trunc(Int, short_v / pass1) + 1
+        npass = _varmrt_passes(short_v, pass1)
     end
     return sumkil
 end
 
 """
-    _msbmrt!(killed, t, order, n, eff, t2kill, dlo, dhi, mflag, bark_a, bark_b, fint) -> sumkil
+    _msbmrt!(killed, s, n, eff, t2kill, dlo, dhi, mflag, fint, bark) -> sumkil
 
-MSBMRT (base/msbmrt.f): "mature-stand breakup" — inflict `t2kill` TPA of EXTRA mortality on records whose
-projected DBH falls in `[dlo, dhi)`, sweeping the DBH-`order` (descending) from above (mflag 1/3) or below
-(mflag 2), killing a proportion `eff` of each record's surviving TPA until the target is met. Accumulates into
-`killed[]` (FVS WK2). NOTE: msbmrt.f:72/93 projects DBH with `(DG/BARK)·(FINT/10)` — a different scaling from
-the morts.f TPACLS pre-check (FINT/5); both are ported verbatim.
+MSBMRT (base/msbmrt.f): "mature-stand breakup" — inflict `t2kill` TPA of EXTRA mortality on records whose end-of-cycle DBH
+is in [dlo, dhi), on top of what `killed` (FVS WK2) holds. The walk is FVS's IND (DBH descending): from above for MFLAG 1/3,
+from below for 2; each record loses EFFMRT of its survivors, or all of them when <1e-5 would be left. The DBH is projected
+with FINT/10 in every variant (msbmrt.f:72/93), not with the caller's FINT/YR. IND is the one live at MORTS (`density.morts_ind`):
+CRATET's in the first growth cycle unless CUTS re-sorted, later the gradd.f:186 RDPSRT(DBH,.TRUE.), which ran before REGENT raised the DBH
+of the trees below 4.5 ft (nc/regent.f DBH(K)=D+0.001*HK): one swapped seedling reorders the ties of the unstable sort. `bark(sp, d, h)` = BRATIO.
 """
-@inline function _msbmrt!(killed::AbstractVector{Float32}, t::TreeList, order::AbstractVector{<:Integer},
-                          n::Int, eff::Float32, t2kill::Float32, dlo::Float32, dhi::Float32, mflag::Integer,
-                          bark_a, bark_b, fint::Float32)
+function _msbmrt!(killed::AbstractVector{Float32}, s::StandState, n::Int, eff::Float32, t2kill::Float32,
+                  dlo::Float32, dhi::Float32, mflag::Integer, fint::Float32, bark::F) where {F}
+    t = s.trees
+    ind = s.density.morts_ind
+    if length(ind) != n                              # mortality! called outside grow_cycle!
+        ind = Vector{Int32}(undef, n); _rdpsrt!(view(t.dbh, 1:n), ind)
+    end
     sumkil = 0f0
-    # mflag 1/3 ⇒ from above (largest DBH first = order[1..n]); mflag 2 ⇒ from below (smallest first).
     ks = (mflag == 1 || mflag == 3) ? (1:1:n) : (n:-1:1)
     @inbounds for k in ks
-        ij = order[k]
-        d = t.dbh[ij]
-        bark = bark_ratio(bark_a, bark_b, t.species[ij], d)
-        dbhend = d + (t.diam_growth[ij] / bark) * (fint / 10f0)   # msbmrt.f:72/93 — FINT/10, not FINT/5
+        ij = Int(ind[k]); d = t.dbh[ij]
+        dbhend = d + (t.diam_growth[ij] / bark(Int(t.species[ij]), d, t.height[ij])) * (fint / 10f0)
         (dbhend >= dlo && dbhend < dhi) || continue
-        avail = t.tpa[ij] - killed[ij]
-        xkill = avail * eff
-        (avail - xkill < 0.00001f0) && (xkill = avail)            # take all if the remainder would be ~0
+        xkill = (t.tpa[ij] - killed[ij]) * eff
+        (t.tpa[ij] - killed[ij] - xkill) < 0.00001f0 && (xkill = t.tpa[ij] - killed[ij])
         xkill < 0f0 && (xkill = 0f0)
         (sumkil + xkill > t2kill) && (xkill = t2kill - sumkil)    # don't overshoot the target
         sumkil += xkill
@@ -291,6 +332,49 @@ the morts.f TPACLS pre-check (FINT/5); both are ported verbatim.
         sumkil >= t2kill && break
     end
     return sumkil
+end
+
+"""
+    msb_mortality!(killed, s, n, fint, yr, bark, const_v, d10, pmsdiu, dgate)
+
+The MORTMSB "mature-stand breakup" step of morts.f, label 35 to 353 (sn:613-681, nc:597-665, tt:735-803, ut:605-673, em:798-866
+and the same lines in the other MSBMRT variants; canada/on has its own metric form). Inert unless MORTMSB gave a slope
+(SLPMSB=0 leaves QMDMSB=999). `d10` is the D10 the convergence loop ended on (the last input, not the survivors' D10N): with a
+steep SLPMSB the boundary is about |SLPMSB| times as sensitive to it. TN is the survivor total over the trees of the SDI gate
+`dgate`. The kill lowers TPAMRT, so the next cycle's |T-TPAMRT|>1 test recalibrates the self-thinning line (IPATH=0).
+"""
+function msb_mortality!(killed, s::StandState, n::Int, fint::Float32, yr::Float32, bark::F, const_v::Float32,
+                        d10::Float32, pmsdiu::Float32, dgate::Float32) where {F}
+    ctl = s.control; t = s.trees
+    (ctl.msb_slope != 0f0 && d10 > ctl.msb_qmd) || return
+    tn = 0f0
+    @inbounds for i in 1:n
+        t.dbh[i] < dgate && continue
+        tn += t.tpa[i] - killed[i]
+    end
+    tn > 0f0 || return
+    qmd = ctl.msb_qmd; slp = ctl.msb_slope; dlo = ctl.msb_dlo; dhi = ctl.msb_dhi
+    cepmsb = flog(const_v * fpow(qmd, -1.605f0)) - slp * flog(qmd)   # sn/morts.f:371
+    tmmsb  = fexp(cepmsb + slp * flog(d10))                          # sn/morts.f:622
+    tmore  = max(tn - tmmsb * pmsdiu, 0f0)
+    tpacls = 0f0                                                     # sn/morts.f:647, (TPACLS+PROB)-WK2 left to right
+    @inbounds for i in 1:n
+        d = t.dbh[i]
+        dbhend = d + (t.diam_growth[i] / bark(Int(t.species[i]), d, t.height[i])) * (fint / yr)
+        (dbhend >= dlo && dbhend < dhi) && (tpacls = (tpacls + t.tpa[i]) - killed[i])
+    end
+    if tmore > tpacls
+        dbg(s, "MORTS") || _msb_cancelled!(s, tpacls, tmore)          # else in the trace, in its place
+        @warn "MORTMSB: additional mortality target ($(round(tmore; digits=1)) TPA) exceeds the TPA in the DBH class " *
+              "($(round(tpacls; digits=1))); alternate mortality cancelled this cycle."
+    elseif tpacls > 0f0
+        mflag = Int(ctl.msb_flag)
+        # MFLMSB=3: exact efficiency; else EFFMSB, raised when it is too low to reach the target (sn/morts.f:663-677)
+        eff = (mflag == 3 || tpacls * ctl.msb_eff < tmore) ? tmore / tpacls : ctl.msb_eff
+        (mflag != 3 && tpacls * ctl.msb_eff < tmore && !dbg(s, "MORTS")) && mr_msb_eff!(s, ctl.msb_eff, eff, "")
+        _msbmrt!(killed, s, n, eff, tmore, dlo, dhi, mflag, fint, bark)
+    end
+    return
 end
 
 """
@@ -302,6 +386,7 @@ Compute and apply periodic mortality, reducing `trees.tpa`. Combines background
 """
 function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
+    dbg_any(s) && dbg_morts!(s, v, fint)
     t.n == 0 && return _clim_mort_empty!(s, fint)   # bare stand: MORTS still reaches CLMORTS (report terms)
     pmsdil = p.pct_sdimax_mort_lo > 0f0 ? p.pct_sdimax_mort_lo : 0.55f0
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
@@ -446,74 +531,8 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
         msb_d10 = d10cur                # FVS keeps D10 = the converged input (not the survivor D10N)
     end
 
-    # MORTMSB alternate "mature-stand breakup" mortality (morts.f:374-375 + 618-681 + msbmrt.f). Inert unless
-    # the MORTMSB keyword set a non-zero self-thinning slope (msb_slope). It concentrates EXTRA kills in a DBH
-    # range to break up overmature stands; FVS then forces a self-thinning-line recalibration next cycle
-    # (IPATH=0) — here that happens naturally because the MSB kills lower s.density.tpa_mort (locked below), so
-    # next cycle's |T−TPAMRT|>1 reset test fires. Skipped when sdimax<5 (whole-stand-kill case, morts.f:343-345).
-    if s.control.msb_slope != 0f0 && sdimax >= 5f0
-        # TN = post-mortality survivor total over the threshold-filtered trees (morts.f:567-585). D10 is the
-        # CONVERGED self-thinning QMD (msb_d10 = FVS's loop variable D10), NOT a fresh survivor-QMD recompute —
-        # with a steep SLPMSB the TMMSB curve is ~|SLPMSB|× sensitive to D10, so the ≤0.1 convergence gap matters.
-        msb_tn = 0f0
-        @inbounds for i in 1:n
-            d = t.dbh[i]; d < dthresh && continue
-            pr = t.tpa[i] - killed[i]; pr <= 0f0 && continue
-            msb_tn += pr
-        end
-        if msb_d10 > s.control.msb_qmd && msb_tn > 0f0
-            qmd = s.control.msb_qmd; slp = s.control.msb_slope
-            const_v = sdimax / PRETZSCH_SDIK
-            cepmsb = flog(const_v * fpow(qmd, -1.605f0)) - slp * flog(qmd)   # morts.f:371 ALOG(CONST*(QMDMSB**(-1.605)))-SLPMSB*ALOG(QMDMSB)
-            tmmsb  = fexp(cepmsb + slp * flog(msb_d10))                 # morts.f:622 EXP(CEPMSB+SLPMSB*ALOG(D10))
-            tmore  = max(msb_tn - tmmsb * pmsdiu, 0f0)                  # morts.f:623-625 (T85MSB = TMMSB·PMSDIU)
-            dlo = s.control.msb_dlo; dhi = s.control.msb_dhi
-            # TPA available in the kill DBH range — DBH projected with FINT/YR, the VARIANT-NATIVE period:
-            # SN morts.f:645 = FINT/5, NE/CS morts.f:639 = FINT/10 (YR = htg_period). The old hardcoded FINT/5
-            # was right for SN but over-projected DBH 2× for NE/CS ⇒ wrong tpacls ⇒ wrong MSB cancel/efficiency
-            # (latent for SN, real for NE mortmsb). `_msbmrt!` separately keeps FINT/10 (base msbmrt.f:72, all variants).
-            # sn/morts.f:647 TPACLS=TPACLS+PROB(I)-WK2(I): (TPACLS+PROB)-WK2 left to right in REAL*4. Inline, not a
-            # closure-taking helper: a lambda capturing `t`/`_mbark` boxes them and makes all of mortality! allocate.
-            tpacls = 0f0
-            @inbounds for i in 1:n
-                d = t.dbh[i]
-                bark = _mbark(t.species[i], d, t.height[i])
-                dbhend = d + (t.diam_growth[i] / bark) * Float32(fint / yr)
-                (dbhend >= dlo && dbhend < dhi) && (tpacls = (tpacls + t.tpa[i]) - killed[i])
-            end
-            if tmore > tpacls
-                @warn "MORTMSB: additional mortality target ($(round(tmore; digits=1)) TPA) exceeds the TPA in " *
-                      "the DBH class ($(round(tpacls; digits=1))); alternate mortality cancelled this cycle."
-            elseif tpacls > 0f0
-                mflag = Int(s.control.msb_flag)
-                # MFLMSB=3 ⇒ exact efficiency; else use EFFMSB but bump it if too low to reach the target (morts.f:663-677).
-                temeff = mflag == 3 ? tmore / tpacls :
-                         (tpacls * s.control.msb_eff < tmore ? tmore / tpacls : s.control.msb_eff)
-                order = sortperm(view(t.dbh, 1:n); rev = true)         # IND: diameter-sorted, largest first
-                _msbmrt!(killed, t, order, n, temeff, tmore, dlo, dhi, mflag, bark_a, bark_b, fint)
-            end
-        end
-    end
-
-    # Size-cap mortality (SIZCAP, morts.f:691-694): a tree whose grown DBH reaches the
-    # per-species cap SIZCAP[1] (set by TREESZCP) gets a kill FLOOR of P·SIZCAP[2]·FINT/5
-    # (≤ P), unless the no-mortality flag SIZCAP[3] truncates to 1. Applied after VARMRT,
-    # before BAMAX. No-op unless TREESZCP set a cap (default SIZCAP[*,1]=999).
-    let sc = s.control.sp_size_cap
-        @inbounds for i in 1:n
-            sp = t.species[i]
-            (sc[sp, 1] >= 999f0 || trunc(Int, sc[sp, 3]) == 1) && continue
-            d = t.dbh[i]
-            # G is the OUTSIDE-bark, LINEARLY FINT-extrapolated 5-yr increment
-            # (sn/morts.f:692 — `(DG/BARK)·(FINT/5)`), same trajectory as the SDI
-            # self-thinning calc above. NOT the raw sqrt fint-year diam_growth.
-            g = _mort_g(t.diam_growth[i], _mbark(sp, d, t.height[i]), fint, yr)
-            if (d + g) >= sc[sp, 1]
-                kc = min(t.tpa[i] * sc[sp, 2] * fint / yr, t.tpa[i])
-                killed[i] < kc && (killed[i] = kc)
-            end
-        end
-    end
+    sdimax >= 5f0 && msb_mortality!(killed, s, n, fint, yr, _mbark, const_v, msb_d10, pmsdiu, dthresh)   # sn/morts.f:613-681
+    size_cap_mortality!(killed, s, n, fint, yr, _mbark)      # sn/morts.f:685-699, after VARMRT and before BAMAX
 
     # BAMAX enforcement (morts.f:555-615): if the residual basal area exceeds the
     # stand maximum BAMAX = SDImax·0.5454154·PMSDIU, scale up every record's kill by
@@ -559,6 +578,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # WK2=PROB·max(FYRMORT,DMORT)). THISYR = IY(ICYC)+FINT/2 (clmorts.f:78). Shared across every variant
     # routing through this driver (BM/CR/…); inert unless a CLIMATE keyword built s.climate AND the variant
     # defines climate_plant_symbols (empty ⇒ ns=0 ⇒ no-op). IE has its own mortality! that wires this itself.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
 
@@ -636,8 +656,7 @@ end
 
 function book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n::Int, fint::Real = 5f0;
                                firkil::Union{Nothing,AbstractVector{Float32}} = nothing)
-    # ORGANON variants (OC/OP) port growth+vol only — no SN snag/biomass coeffs (:v2t/:dkr_cls); skip FFE
-    # snag-booking when they are absent (FFE for those variants is a separate unported extension).
+    # This is the eastern FFE's booking; a western variant (no :v2t column) books its snags in its own FFE code.
     (s.fire === nothing || !s.fire.active || !haskey(s.coef.species, :v2t)) && return s
     t = s.trees; coef = s.coef; yr = current_cycle_year(s)
     # FVS dates ordinary-mortality snags at YRDEAD = IY(ICYC+1)−1 = cycle-END−1 (fmkill.f:140), used for the
@@ -645,6 +664,13 @@ function book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n:
     # StandDead falldown); `yrdead` carries the true death year for snag_summary's split only.
     yrdead = yr + Int(fint) - 1
     v2t = coef_col(coef, :v2t); dkr = coef_col(coef, :dkr_cls)
+    if dbg_any(s)
+        return _tr_fmkill_book!(s, basis, n, firkil, yr, yrdead)
+    end
+    return _book_mortality_snags!(s, basis, n, firkil, yr, yrdead)
+end
+function _book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n::Int, firkil, yr, yrdead)
+    t = s.trees; coef = s.coef; tr = dbg_any(s) && _tr_on(s)
     # FVS SNAG-RECORD BINNING (fmsadd.f, identical in all 24 builds): the standing-snag RECORD holds the DENSITY-WEIGHTED-
     # MEAN dbh/ht of its (sp, DBHCL, HTCL) class within THIS FMSADD call (fmsadd.f:133-153 never merges into prior-cycle
     # records), the bole (FMSVOL) and fall on that class mean; only the CROWN (FMSCRO, fmsadd.f:306) and ROOT (FMCBIO,
@@ -653,7 +679,7 @@ function book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n:
     # FMDOUT/CWD sums run in that record order) and the zero-initialized density-weighted DBHS/HTDEAD means (fmsadd.f:
     # 233-237, 334-340: even a class's first tree is averaged, (0·0+HT·SNGNEW)/SNGNEW). carbon_snt cyc3 StandDead
     # (43 records live vs 109 per-tree); FVSie_g16 11855985010690 2016 species-major 7,8,9 records.
-    items = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]
+    items = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; idx = Int[]
     @inbounds for i in 1:n
         (basis[i] > 0f0 && t.dbh[i] > 0f0) || continue
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; den = basis[i]
@@ -667,7 +693,9 @@ function book_mortality_snags!(s::StandState, basis::AbstractVector{Float32}, n:
         fmscro!(s, sp, d, xv, unfire, clamp(ffe_dkr_cls(s, sp), 1, 4); icall = 4)   # DKRCLS(SP), FUELPOOL-overridable (fmscro.f:73)   # FMKILL → FMSADD(…,4) mortality reconciliation
         _, _, rbio = jenkins_biomass(coef, sp, d)
         s.fire.bioroot += rbio * den
-        push!(items, (sp, d, h, h, h, den, -1f0))
+        push!(items, (sp, d, h, h, h, den, -1f0)); tr && push!(idx, i)
     end
-    return fmsadd_bin!(s, items, yr; yrdead = yrdead, ityp = 4, bolefn = _r6_snag_bolefn(s))
+    tr || return fmsadd_bin!(s, items, yr; yrdead = yrdead, ityp = 4, bolefn = _r6_snag_bolefn(s))
+    return fmsadd_bin!(s, items, yr; yrdead = yrdead, ityp = 4, bolefn = _r6_snag_bolefn(s), idx = idx, firkil = firkil,
+                       scro = (k, i, den) -> (cw = _tr_crownw(s, i); _tr_fmscro(s, i, items[k][1], items[k][2], cw, cw, den, Int(yrdead), 4)))
 end

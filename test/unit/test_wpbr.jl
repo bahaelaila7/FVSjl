@@ -8,7 +8,7 @@
 # VALIDATED HERE (bit-exact, 0 ULP unless noted):
 #   * BRANN  — the pristine brann.f MINSTD LCG (seed 55329) → 6-draw stream, and
 #     the BRNSED reseed semantics (even→forced-odd, LSET=false reset-to-SS).
-#     Goldens from scratchpad/wpbr/driver_brann.f (gfortran-16 over the exact
+#     Goldens from test/oracle/drivers/wpbr/driver_brann.f (gfortran-16 over the exact
 #     brann.f algorithm). The stream is IDENTICAL to DFB's DFBRAN and DFTM's
 #     TMRANN (same 16807/2^31-1 generator, same 55329 seed) — measured, not
 #     assumed. Never FFI'd — Julia's own wpbr_rand!/wpbr_seed!.
@@ -25,7 +25,7 @@
 #
 # DOCTRINE: WPBR ships nowhere (every FVS*_buildDir links the base/exbrus.f no-op
 # stub), so a numeric oracle is a RELINK (wpbr/*.o swapped for exbrus.o — recipe
-# in scratchpad/wpbr/build_ie_wpbr.sh, FVSie_wpbr). For chunk 0 the validated
+# in test/oracle/drivers/wpbr/build_ie_wpbr.sh, FVSie_wpbr). For chunk 0 the validated
 # numeric surface (the RNG) is self-contained, so the goldens come from a tiny
 # standalone gfortran-16 driver over the PRISTINE brann.f.
 
@@ -35,7 +35,7 @@ const _FW = FVSjl
 
 _hexw(x::Float32) = uppercase(string(reinterpret(UInt32, x); base = 16, pad = 8))
 
-# --- goldens from scratchpad/wpbr/driver_brann.f over pristine brann.f ---
+# --- goldens from test/oracle/drivers/wpbr/driver_brann.f over pristine brann.f ---
 const _G_BRANN   = ("3EDDB57A", "3F5AB21B", "3F630A07", "3F2734C9", "3EF4FB2C", "3F4AF646")
 const _G_SEED101 = "3A4F3718"      # even 100 → forced odd 101, first draw
 const _G_SEED55A = "39E1AE10"      # odd 55, first draw
@@ -120,6 +120,7 @@ const _WPBR_TRE_NOHOST = """
     end
 
     @testset "BRINIT/BRBLKD defaults + variant BRSPM crosswalk" begin
+        @test FVSjl.WpbrRec().upmark == 10000f0                  # brinit.f:237
         w = _FW.wpbr_defaults!(_FW.InlandEmpire())
         @test w.ibrdam == 36 && w.brpi == 3.14159f0
         @test w.brspc == ("WP", "LM") && w.brspm[1] == 1 && w.brspm[13] == 2
@@ -272,7 +273,7 @@ end
 # WPBR dynamics kernels — dump-replay BIT-EXACT vs the relinked (+g16-instrumented)
 # FVSie_wpbr oracle on the IE goldens stand (S248112, RUSTINDX 0.05, 3 WP hosts +
 # 2 DF). Goldens are the oracle's REAL*4 values printed in HEX (Z8 edit descriptor,
-# scratchpad/wpbr/instr2.py → unit 66; the instrumented .sum stays byte-identical
+# test/oracle/drivers/wpbr/instr2.py → unit 66; the instrumented .sum stays byte-identical
 # to the clean relink), so every golden round-trips to the exact IEEE Float32 bit
 # pattern (an F-format decimal is under-precise for large magnitudes → 1-ULP
 # artifacts). Inputs are fed to the Julia kernels from the SAME oracle hex, so this
@@ -392,7 +393,7 @@ end
 # equal-inputs discipline as the kernel goldens, now over the whole driver. On the
 # goldens stand (S248112, RUSTINDX 0.05, 3 WP hosts) the oracle kills exactly ONE
 # record (J=2, a small WP) in cycle 5 via a 100%-girdle bole canker: 2040 TPA 25→17.
-# Goldens (scratchpad/wpbr/cyc5_entry.txt) are the oracle's REAL*4 values printed
+# Goldens (wpbr/cyc5_entry.txt (work file, not kept)) are the oracle's REAL*4 values printed
 # E22.15 from an instrumented BRTREG/BRANN (the instrumented .sum stays byte-
 # identical to the clean relink). The end-to-end FVSjl .sum-DELTA is CORNERED by
 # the IE #206 OLDRN growth straddle (FVSjl-off 2040 TPA 29 vs oracle 25), so the

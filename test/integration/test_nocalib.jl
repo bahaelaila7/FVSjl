@@ -25,7 +25,7 @@ _nc_base(path) = [split(l) for l in eachline(path)
                       zeros(Float32, 12), [true, falses(11)...], 12, FVSjl.KW_OK, 0))
     @test !any(s.control.dg_calib_sp)
     # a single species code clears only that species
-    s2 = FVSjl.StandState(FVSjl.Southern())
+    s2 = FVSjl.StandState(FVSjl.Southern()); FVSjl.init_blockdata!(s2, s2.variant)      # the species codes SPDECD compares with
     FVSjl.kw_nocalib!(s2, FVSjl.KeywordRecord("NOCALIB ", "", ["LP", fill("", 11)...],
                       zeros(Float32, 12), [true, falses(11)...], 12, FVSjl.KW_OK, 0))
     @test count(!, s2.control.dg_calib_sp) == 1

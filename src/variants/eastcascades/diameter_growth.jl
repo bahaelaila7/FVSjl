@@ -101,6 +101,7 @@ function ec_dgcons!(s::StandState)
     ifor = Int(p.forest_idx)
     elev = p.elevation; slope = p.slope; asp = p.aspect
     sina = fsin(asp); cosa = fcos(asp)
+    D = dbg(s, "DGF")
     @inbounds for isp in 1:32
         si = p.sp_site_index[isp]
         isfor = EC_MAPLOC[isp, ifor]
@@ -122,6 +123,8 @@ function ec_dgcons!(s::StandState)
                 EC_DGSITE[isp] * flog(max(xsite, 1f0)) + sasp
         isp == 9 && (dgcon += 0.3835f0)                                             # AF constant
         c.dg_const[isp] = dgcon
+        D && dbg_dgcons_9030!(s, isp, (EC_DGFOR[isp, isfor], EC_DGEL[isp], EC_DGEL2[isp], EC_DGSASP[isp], EC_DGCASP[isp], EC_DGSLOP[isp], EC_DGSITE[isp]),
+                              sasp, xsite)
     end
     # ec/dgf.f:640 ATTEN(ISPC)=OBSERV(ISPC) — the calibrated-SIGMA pooling weight (dgdriv.f:554).
     @inbounds for isp in 1:32
@@ -138,7 +141,10 @@ function dgf!(s::StandState, ::EastCascades)
     wk2 = view(s.scratch.wk, 2, :)
     ba = p.basal_area; avh = p.avg_height
     rmai = s.plot.mai_adj; relden = s.plot.relative_density  # MH/OS CONSPP adjust (RMAI/RELDEN)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && dbg_dgf_head!(s, view(EC_DGDS, 1:32, 1))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         isp = Int(t.species[i])
         pt_i = Int(t.plot_id[i])
@@ -174,8 +180,11 @@ function dgf!(s::StandState, ::EastCascades)
             isp == 11 && (dds -= 0.000358f0 * relht)          # WH penalty
             isp == 28 && (dds -= 0.00326f0 * bal)             # WO BAL penalty
         end
+        D && rpt(s, "('0','IN DGF 8000F',2I5,10F11.4)", i, isp, conspp, d, ba, cr, bal, pccf, relden, t.height[i], avh, dds)
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        D && dbg_dgf_9001!(s, i, isp, dds)
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end

@@ -49,7 +49,7 @@ Only the last card of each kind applies (OPFIND count = J, OPGET(J)); an earlier
 fmburn.f:588 FMCBA(IYR,0) re-entry in the first year applies it. Each card is a whole replacement over the defaults, not a
 merge. ISWTCH is always 0 here (jl's SVSTART does not call FMCBA(IY(1),1)).
 """
-function fmcba_stfuel(s::StandState, deffuel)
+function fmcba_stfuel(s::StandState, deffuel; rank::Integer = -1)
     hard = Float32[Float32(deffuel[i]) for i in 1:11]; soft = zeros(Float32, 11)
     fa = ffe_find(s, 2548)
     if !isempty(fa)
@@ -57,6 +57,7 @@ function fmcba_stfuel(s::StandState, deffuel)
         if p[1] >= 0f0 && p[2] >= 0f0
             photo = get(_PHOTO, (Int(p[1]), Int(p[2])), nothing)      # FMPHOTOVAL(NINT(PRMS(1)), NINT(PRMS(2)))
             fv1 = -1f0
+            dbgr(s, "FMPHOTOVAL") && _tr_fmphotoval(s, Int(p[1]), Int(p[2]), photo)
             if photo !== nothing
                 @inbounds for i in 1:11
                     photo[1][i] >= 0f0 && (hard[i] = photo[1][i])
@@ -64,9 +65,15 @@ function fmcba_stfuel(s::StandState, deffuel)
                 end
                 fv1 = photo[1][1]
             end
-            fv1 >= 0f0 ? ffe_done!(s, a) : rcdset!(s, 2)               # sn/fmcba.f:305; else fmphotoval.f:2363-2367 RCDSET 2
+            if fv1 >= 0f0
+                ffe_done!(s, a; rank)                                       # sn/fmcba.f:305
+            else
+                rcdset!(s, 2)                                         # fmphotoval.f:2363-2367
+                rpt(s, "(/1X,'*** FFE MODEL WARNING: INCORRECT PHOTO REFERENCE OR PHOTO CODE ENTERED.',/1X)")
+            end
         else
             rcdset!(s, 2)                                             # sn/fmcba.f:307-311 "BOTH FIELDS ARE REQUIRED", RCDSET 2
+            rpt(s, "(/1X,'*** FFE MODEL WARNING: INCORRECT PHOTO REFERENCE OR PHOTO CODE ENTERED.  BOTH FIELDS ARE REQUIRED.',/1X)")
         end
     end
     fa = ffe_find(s, 2521)
@@ -82,13 +89,13 @@ function fmcba_stfuel(s::StandState, deffuel)
             (p[8] >= 0f0 && p[9] < 0f0) && (hard[2] = max(p[1] - p[8], 0f0))
         end
         p[10] >= 0f0 && (hard[7] = p[10]); p[11] >= 0f0 && (hard[8] = p[11]); p[12] >= 0f0 && (hard[9] = p[12])
-        ffe_done!(s, a)                                               # sn/fmcba.f:348
+        ffe_done!(s, a; rank)                                               # sn/fmcba.f:348
     end
     fa = ffe_find(s, 2553)
     if !isempty(fa)
         a = fa[end]; p = a.params
         @inbounds for i in 1:9; p[i] >= 0f0 && (soft[i] = p[i]); end  # sn/fmcba.f:354-362
-        ffe_done!(s, a)                                               # sn/fmcba.f:367
+        ffe_done!(s, a; rank)                                               # sn/fmcba.f:367
     end
     return hard, soft
 end
@@ -130,6 +137,12 @@ _so_sngcoe_california(kodfor::Integer) = (500 <= kodfor < 600) || kodfor == 701
 _so_sngcoe_ca_fall(sp::Integer) = sp in (3, 4, 8, 9, 12, 13, 14, 15, 17, 32) ? (0.882f0, 100f0) :
                                   sp in (6, 18, 20) ? (0.687f0, 100f0) : sp == 11 ? (0.687f0, 150f0) : (1.235f0, 100f0)
 
+# IF (HTX(I,J) .LT. 0.0) HTX(I,J) = default, element by element (a SNAGBRK card with blank fields leaves those at −1)
+function _so_htx_fill!(p::FFEParams, k::Int32, d::NTuple{4,Float32})
+    h = get(p.snag_htx, k, (-1f0, -1f0, -1f0, -1f0))
+    p.snag_htx[k] = ntuple(j -> h[j] < 0f0 ? d[j] : h[j], Val(4))
+    return
+end
 function _so_snag_params!(s::StandState)
     p = s.fire.params
     kodfor = Int(s.plot.user_forest_code)
@@ -142,13 +155,14 @@ function _so_snag_params!(s::StandState)
             haskey(p.snag_fallx_ovr, k) || (p.snag_fallx_ovr[k] = fx)
             haskey(p.snag_alldwn_ovr, k) || (p.snag_alldwn_ovr[k] = ad)
             haskey(p.snag_decayx_ovr, k) || (p.snag_decayx_ovr[k] = 999f0)
-            haskey(p.snag_htx, k) || (p.snag_htx[k] = (1f0, 0f0, 1f0, 0f0))
+            _so_htx_fill!(p, k, (1f0, 0f0, 1f0, 0f0))
         else
-            haskey(p.snag_htx, k) || (p.snag_htx[k] = (1f0, 1f0, 1f0, 1f0))
+            _so_htx_fill!(p, k, (1f0, 1f0, 1f0, 1f0))
         end
     end
     p.pb_soft < 0f0 && (p.pb_soft = ca ? 1f0 : 0f0)
     p.pb_smal < 0f0 && (p.pb_smal = ca ? 0.9f0 : 0f0)
+    p.so_snag_set = true
     return
 end
 
@@ -269,9 +283,11 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # year (SN 75, NE 1, CS 48, LS 3 red pine — fmcba.f "COVTYP.EQ.0" block), else keeps the previous
     # cover type (OLDCOVTYP). The default is a SPECIES index feeding DKRCLS/FULIVI; the hardcoded 75 was
     # SN-only and indexed a 0 decay-class on LS (dkr_cls[75]=0) ⇒ an @inbounds OOB write in the cwd fill.
+    tr = dbg_any(s) && _tr_on(s) && dbg(s, "FMCBA"); east = _tr_east(s.variant)
+    tr && east && trl(s, "PERCOV = ", (1f0 - fexp(-totcra / 43560f0)) * 100f0)       # {cs,ls,ne,sn}/fmcba.f, before the warning
     if covtyp == 0
         # fmcba.f "NO INITIAL BASAL AREA" (IYR = IY(1): jl's first FMCBA has no previous cover type) ⇒ RCDSET(2,.TRUE.)
-        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && rcdset!(s, 2)
+        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && (rcdset!(s, 2); mr_fmcba_warn!(s))
         # IE/KT/EM/BC keep no OLDCOVTYP: the habitat default applies in every bare cycle (ie/fmcba.f:279, kt:228, em:289-303,
         # canada/fire/bc:261).
         covtyp = (fs.covtyp != Int32(0) &&
@@ -353,7 +369,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     # the dead pool is reused by the first-year dead-fuel block below.
     so_ini = nothing
     if s.variant isa SouthCentralOregon
-        _cls = Int(structure_class(s).class)               # FMSSTAGE IFMST
+        _cls = Int(structure_class(s; ffe = true).class)               # FMSSTAGE IFMST
         _issx = _cls; _logmod = 1
         if _issx == 0
             _issx = 1; _logmod = 2                          # bare/unclassified ⇒ SI + regenerated logging model
@@ -381,6 +397,11 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     s.variant isa PacificNorthwest && (fs.flive = pn_live_fuel_loading(Int(covtyp), fs.percov))  # single COVTYP (pn/fmcba.f)
     s.variant isa EastCascades && (fs.flive = ec_live_fuel_loading(Int(covtyp), fs.percov))  # single COVTYP (ec/fmcba.f)
     _ak_fm && (fs.flive = ak_live_fuel_loading(Int(covtyp), fs.percov))   # ak/fmcba.f:253-257 FULIVI/FULIVE by COVTYP
+    if tr && s.variant isa SouthCentralOregon
+        trf(s, "(' IN FMCBA, COVTYP=',I3,' STRCLS=',I3,' PERCOV=',F6.3,' FCC=',I3,' FLIVE=',2F6.3)", covtyp, _issx, fs.percov, so_fcc_model(Int(covtyp), _issx, _logmod), fs.flive...)
+    elseif tr && !east
+        trf(s, "(' IN FMCBA, COVTYP=',I3,' PERCOV=',F6.2,' FLIVE(1&2)=',2F6.3)", covtyp, fs.percov, fs.flive...)
+    end
 
     # dead fuels: loaded once (first FFE year), distributed into decay classes by the species BA share
     # (fmcba.f:375-393). The "hard" (J=2) column comes from ffe_dead_fuel_loading; the "soft" (J=1) column
@@ -435,21 +456,23 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
             _si = (1 <= _ss <= length(s.plot.sp_site_index)) ? s.plot.sp_site_index[_ss] : 0f0
             fs.params.dkr = nc_adjusted_dkr(_si, _ffe_dkr_current(s, fs), fs.params.setdecay)
         end
+        _udkr = _dkr_unset(s.variant) && size(fs.params.dkr, 1) == 11 ? fs.params.dkr : nothing     # FUELMULT / FUELDCAY
+        _dkr_unset(s.variant) && size(fs.params.prduff, 1) == 11 && replace!(x -> x < 0f0 ? 0.02f0 : x, fs.params.prduff)
         # WS / CA first-FFE-year decay rates (ws/fmcba.f:541-581 DCYMLT; ca/fmcba.f:579-745 R5/R6 tables + DCYMLT).
         if s.variant isa WestSierra
             fs.params.dkr = ws_adjusted_dkr(s.plot.sp_site_index, Int(s.plot.site_species), _ffe_dkr_current(s, fs), fs.params.setdecay)
         end
-        if s.variant isa CentralCalifornia && size(fs.params.dkr, 1) != 11
+        if s.variant isa CentralCalifornia
             fs.params.dkr = ca_adjusted_dkr(Int(s.plot.user_forest_code), Int(s.plot.habitat_code),
-                                            s.plot.sp_site_index, Int(s.plot.site_species))
+                                            s.plot.sp_site_index, Int(s.plot.site_species); user = _udkr, sd = fs.params.setdecay)
         end
         # OC (oc/fmcba.f:575-737 == ca/fmcba.f): the same first-year decay rates — California forests (KODFOR 500-599) the flat
         # 0.025/0.0125 set, else the Oregon base × DKRADJ(CAHMC(ITYPE),CAWMD(ITYPE),K); KODFOR < 600 then ×DCYMLT (GETDUNN). ITYPE =
         # the habtyp index (`habitat_input`). The fixed mesic CWC221 default (_FM_DKR_OC) over-/under-decayed every other habitat:
         # MEASURED FVSoc_tiered 15148784010497 (CDC321: ITYPE 3, TEMP 2, MOIST 3) 2015 Forest_Down_Dead_Wood 0.454 live vs 0.436 jl.
-        if s.variant isa OregonCoast && size(fs.params.dkr, 1) != 11
+        if s.variant isa OregonCoast
             fs.params.dkr = ca_adjusted_dkr(Int(s.plot.user_forest_code), cur_itype(s.plot),
-                                            s.plot.sp_site_index, Int(s.plot.site_species))
+                                            s.plot.sp_site_index, Int(s.plot.site_species); user = _udkr, sd = fs.params.setdecay)
         end
         # EC decay-rate habitat adjustment (ec/fmcba.f:457-491): scale the EC base DKR by DKRADJ(TEMP,MOIST,K)
         # at the first FFE year (when the user hasn't set FuelDcay ⇒ params.dkr still empty).
@@ -471,12 +494,12 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         # SO decay-rate habitat adjustment (so/fmcba.f:764-836): scale the SO base DKR by DKRADJ(TEMP,MOIST,K)
         # from SOHMC/SOWMD at the first FFE year. The reference stand rides so/habtyp.f's DEFAULT plant
         # association CPS111 = ITYPE 49 (SI 70; same default the SO growth port's SITEAR/SDIDEF ride), giving
-        # TEMP=hot/MOIST=dry — explicit-habitat real-FIA stands need the full so/ecocls.f PA decode (documented
-        # follow-on, same deferral as growth). habitat_input>0 (a decoded PA) is honored when present.
-        if s.variant isa SouthCentralOregon && size(fs.params.dkr, 1) != 11
+        # TEMP=hot/MOIST=dry when the stand names no association.
+        if s.variant isa SouthCentralOregon
             _ity = cur_itype(s.plot); _ity <= 0 && (_ity = 49)
             _kf = Int(s.plot.user_forest_code)
-            fs.params.dkr = ((500 <= _kf < 600) || _kf == 701) ? so_california_dkr() : so_adjusted_dkr(_ity)
+            _rates = ((500 <= _kf < 600) || _kf == 701) ? so_california_dkr() : so_adjusted_dkr(_ity)
+            fs.params.dkr = _udkr === nothing ? _rates : _dkr_working(_udkr, _rates)
         end
         fs.fuels_init = true
         fmfmov_slchng!(s)   # first FMMAIN: FMFMOV runs right after FMCBA's load (X=0 ⇒ SLCHNG=0; OLARGE/OSMALL seeded)

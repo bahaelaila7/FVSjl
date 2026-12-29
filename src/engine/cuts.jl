@@ -87,12 +87,12 @@ Run any thinning/harvest scheduled for the current cycle's year. Reduces
 volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
 """
 # ESTUMP (estump.f): log one removed tree of a *sprouting* species for stump
-# sprouting, in removal order, gated on LSPRUT. `prem` is the removed TPA (less
-# standing snags, which FVSjl's basic cut path does not model ⇒ SSNG=0). The record
+# sprouting, in removal order, gated on LSPRUT. `prem` is the removed TPA; the stump
+# list gets it less the snags that YARDLOSS leaves standing (SSNG). The record
 # carries the stump DBH (= the cut tree's DBH), the point, and the sprout age ISHAG
 # (= IFINT, the cycle length). Only the 72 SN sprouting species (ISPSPE, is_sprouting
 # CSV flag) are logged — ESTUMP returns immediately for any other species. Consumed
-# by `esuckr!`; inert (write-only) until that loop is wired into the cycle (Chunk C2).
+# by `esuckr!`.
 @inline function _log_cut!(s::StandState, t, i::Integer, prem::Float32)
     prem > 0f0 || return
     sp = Int(t.species[i])
@@ -120,7 +120,7 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
         # not here in cut (IND2) order — float32 addition order matters at 1 ULP.
         # YARDLOSS cut-snags (cuts.f:1382-1386 + fmscut→FMSADD ITYP=2): of the yarding LOSS = prem·PRLOST,
         # a (1−PRDSNG) fraction becomes STANDING FFE snags (fs.snags → fall→down-wood via update_snags!) and
-        # PRDSNG becomes DOWNED. jl's cut path previously modelled SSNG=0, so cut trees never entered the FFE
+        # PRDSNG becomes DOWNED. Without it cut trees never enter the FFE
         # down-wood ⇒ the cwd fuel ran ~10% low ⇒ wrong dynamic fuel model ⇒ over-hot fire (D16). Book the
         # standing portion here (the ITYP=2 analog); gated on YARDLOSS (pl>0) so non-yarding cuts are untouched.
         pl = s.control.yardloss_prlost
@@ -136,6 +136,7 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
             # (the CWD3 of the downed portion is booked by fmscut_removal!, in record order, right after the slash)
         end
     end
+    s.control.lsprut || itrnrm_add!(s, sp)
     # ESTUMP cut log (sprouting species only, when sprouting is on). Variants whose coefficients define
     # no :is_sprouting column have no sprouters.
     (s.control.lsprut && (s.variant isa Ontario ? (sp in ON_SPROUT_SPP) :
@@ -162,13 +163,22 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
         @inbounds for i in 1:n; t.tpa[i] <= 1f-10 && (any = true; break); end
         if any && n <= length(d.point_bal)
             copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
+            if s.control.cycle > 0                           # the sums over the shorter list would round differently
+                point_density!(s)
+                d.dense_stale = vcat(Float32[stand_ba(s), stand_top_height(s), stand_qmd(s), stand_ccf(s), stand_tprob(s)], d.point_ba, d.point_ccf, d.point_tpa)
+            end
         end
     end
     svs_tdel!(s, 1f-10)                                      # SVTDEL (tredel.f:73)
     dl = _dub_stash_live(s)
     n0 = t.n
+    dbg_vols_del!(s, 1f-10)
     r = tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
     _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
+    t.n < n0 && mr_ifst!(s)                                  # cuts.f:276
+    if save_ptbal && d.ptbal_stale_n > 0 && t.n < n0
+        resize!(d.pct_stale, t.n); copyto!(d.pct_stale, 1, t.crown_ratio, 1, t.n)
+    end
     t.n < n0 && (d.ind_resorted = true)                      # cuts.f:301-302 IND re-sort after an IVAC>0 TREDEL
     return r
 end
@@ -179,6 +189,7 @@ end
 @inline function _do1100_commit!(s::StandState, wk4::AbstractVector{Float32}, it::Integer, prem::Float32)
     _cut_yard_loss!(s, it, prem)
     @inbounds wk4[it] -= prem
+    @inbounds s.trees.yard_loss[it] += prem * s.control.yardloss_prlost
     t = s.trees; k = s.control.cuts; y = 1f0 - s.control.yardloss_prlost
     @inbounds begin
         d = t.dbh[it]
@@ -187,7 +198,7 @@ end
         k.bfcut += prem * y * t.bdft_vol[it]
         k.sccut += prem * y * t.saw_cuft_vol[it]
         k.bacut += prem * d * d * 0.005454154f0
-        k.tcut  += prem
+        k.tcut  += prem; k.this += prem
     end
     return nothing
 end
@@ -224,14 +235,14 @@ end
 end
 
 # The YARDLOSS PRMS in force when CUTS reaches cut method `m`: the last activity 203 before it in OPSORT's (IDATE, ISEQ)
-# order (opmerg.f), else the cuts.f:367-370 entry values. A cycle-number date (< 1000) is the cycle's start year (OPCYCL);
+# order (opmerg.f), else the cuts.f:367-370 entry values. A cycle number is the cycle's start year;
 # ISEQ is the keyword order (= jl schedule order). THINAUTO (jl icflag 1) is not one of the dated activities: FVS runs the
 # automatic thin AFTER the whole activity list (cuts.f:1950-1956 IACTK=221, GO TO 50 — which does not reset PRLOST, that
 # is :367-370 before it), so every YARDLOSS of this CUTS, whatever its date in the cycle, is in force for it.
 # MEASURED FVSkt_up 196396140020004 THINAUTO 2012 + YARDLOSS 2025 (.4/.5/.7): the 2022 auto-thin's fuels move
 # (FVS_Fuels 2022 Surface_lt3 2.6247528 vs 2.6192913 without the YARDLOSS).
 function _yardloss_in_force!(s::StandState, acts, im::Integer, yr::Int32)
-    eff(a) = (0 < Int(a.year) < 1000) ? yr : a.year
+    eff(a) = Int32(act_year(s, a.year))
     km = acts[im].icflag == Int32(1) ? (typemax(Int32), typemax(Int)) : (eff(acts[im]), Int(im))
     c = s.control
     best = nothing; bk = (Int32(0), 0)
@@ -249,17 +260,26 @@ function _yardloss_in_force!(s::StandState, acts, im::Integer, yr::Int32)
 end
 
 # ICFLAGs of the cut METHODS cuts! applies (cuts.f GO TO (150,200,…) dispatch): THINAUTO 1, BTA/ATA/BBA/ABA 3-6, THINPRSC 7,
-# THINDBH 8, THINSDI 10, THINCC 11, THINHT 12, THINMIST 13, THINRDEN 14, THINPT 15, THINRDSL 16, THINQFA 17.
-const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(10), Int32(12), Int32(14), Int32(1),
+# THINDBH 8, xSALVAGE 9 (works as THINPRSC; the tussock moth schedules it), THINSDI 10, THINCC 11, THINHT 12, THINMIST 13, THINRDEN 14, THINPT 15, THINRDSL 16, THINQFA 17.
+const _CUT_METHOD_FLAGS = (Int32(3), Int32(4), Int32(5), Int32(6), Int32(7), Int32(8), Int32(9), Int32(10), Int32(12), Int32(14), Int32(1),
                            Int32(11), Int32(17), Int32(15), Int32(16), Int32(13))
 
 function cuts!(s::StandState; fint::Float32 = 5f0)
+    mr_op_cuts_entry!(s)
+    cheapo_vols!(s, :start)
+    dbg_any(s) && dbg_wk4_cuts!(s)
+    dbg_cuts_open!(s)
+    dbg_any(s) && _tr_fmsalv(s)                             # cuts.f:386, called in every run
     rem = _cuts!(s; fint = fint)
+    dbg_any(s) && (dbg_cuts_salv!(s, 0f0); _tr_miscpf(s))   # cuts.f:390, :423, for a CUTS without a due activity
+    mr_op_autos!(s)
     # cuts.f:2000-2010: an FFE salvage (SALVTPA > 0) in a CUTS that removed no live tree (TCUT ≤ 0) gets its own SVS picture.
     sv = s.svs
     if sv isa SVSState && sv.salvtpa > 0f0
         rem.tpa <= 0f0 && svs_post_salvage!(s)
         sv.salvtpa = 0f0
+    elseif sv === nothing && dbg_any(s) && pop!(_mrep(s).e, :tr_salvtpa, 0f0)::Float32 > 0f0
+        rem.tpa <= 0f0 && svs_post_salvage!(s)
     end
     _cuts_prune!(s)                 # cuts.f:1870-2036 PRUNE, the last step of CUTS
     return rem
@@ -280,14 +300,17 @@ function _cuts_prune!(s::StandState)
     fvscyc = Int32(Int(c.cycle) + 1)
     c.acts.prune_cycle == fvscyc && return
     c.acts.prune_cycle = fvscyc
+    D = dbg(s, "CUTS"); D && dbg_cuts_close!(s, op_find!(s, 249))
     any(a -> a.icflag == Int32(249) && act_due(s, a.year), c.schedule) || return
-    t = s.trees
+    t = s.trees; ip = 0; op_find!(s, 249)
     for a in _cycle_acts(s, ScheduledActivity[x for x in c.schedule if x.icflag == Int32(249)])
-        t.n <= 0 && continue                                             # OPDEL1
+        ip += 1
+        t.n <= 0 && (op_del!(s, ip); continue)                           # OPDEL1
         imeth = unsafe_trunc(Int, a.params[1]); feet = a.params[2]; pprop = a.params[3]
         ispec = unsafe_trunc(Int, a.params[4]); dlow = a.params[5]; dhi = a.params[6]
         ctcrwn = zeros(Float32, t.n)
         iprun = 0
+        D && rpt(s, "(' CUTS: PRUNE, IMETH=',I2,' FEET=',F7.2,' PPROP=',F7.2,' ISPEC=',I3,' DLOW=',F7.2,' DHI=',F7.2)", imeth, feet, pprop, ispec, dlow, dhi)
         @inbounds for i in 1:t.n
             sp_field_matches(c, ispec, t.species[i]) || continue
             (t.dbh[i] < dlow || t.dbh[i] >= dhi) && continue
@@ -325,8 +348,11 @@ function _cuts_prune!(s::StandState)
             end
             basnew = (1f0 - (Float32(t.crown_pct[i]) * 0.01f0)) * hti
             ctcrwn[i] = max(0f0, 1f0 - ((hti - basnew) / (hti - crbase)))
+            D && rpt(s, "(' CUTS: PRUNE, I=',I4,' IOLDCR=',I3,' ICR=',I3,' DIFF=',I3,' OLD&NEW BASE HT=',2F7.1,' CTCRWN=',F6.3)", i, ioldcr, t.crown_pct[i], ioldcr - t.crown_pct[i], crbase, basnew, ctcrwn[i])
         end
         iprun > 0 && _fmprun!(s, ctcrwn)
+        iprun > 0 ? op_done!(s, ip, current_cycle_year(s)) : op_del!(s, ip)
+        D && rpt(s, "(' CUTS: PRUNE, IPRUN=',I4)", iprun)
     end
     return
 end
@@ -335,7 +361,8 @@ end
 # category-2 down wood of its species' decay class (foliage → litter 10, sizes 1-5) — CTCRWN is the pruned crown FRACTION
 # and FVS does not weight it by PROB(I) (kept) — then FMCROW recomputes CROWNW for the new crown ratios.
 function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
-    fs = s.fire
+    fs = s.fire; d = dbg_any(s) && dbg(s, "FMPRUN")
+    d && rpt(s, "(' ENTERING FMPRUN CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), _tr_lfmon(s))
     (fs === nothing || !fs.active) && return
     t = s.trees
     @inbounds for i in 1:t.n
@@ -344,6 +371,7 @@ function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
         idc = ffe_dkr_cls(s, sp); x = ctcrwn[i] * _FM_P2T
         fs.cwd[10, 2, idc] += xv[1] * x
         for isz in 1:5; fs.cwd[isz, 2, idc] += xv[isz + 1] * x; end
+        d && rpt(s, "(' I=',I4,' CTCRWN=',F5.3,' DBH=',F7.2,' ISP=',I3,' IDC=',I2,' X=',E10.4,' CROWNW=',6F9.2)", i, ctcrwn[i], t.dbh[i], sp, idc, x, xv...)
     end
     ffe_fmcrow!(s)
     return
@@ -380,30 +408,29 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # schedule dated IY(ICYC)+delay — evmon!).
     # THINAUTO (icflag 1) is a RECURRING auto-thin: from the cycle its date falls in (LAUTON, cuts.f:549-556) it re-evaluates the
     # AUTMAX stocking gate every cycle (:1850), with the parameters of the last THINAUTO card reached (AUTMIN/AUTMAX/AUTEFF).
-    # A date < 1000 is a cycle number (FVS 1-based), not a calendar year: it fires in the
-    # cycle whose 1-based index equals the date (OPNEW/OPFIND date convention).
     fvscyc = Int(s.control.cycle) + 1
     acts = ScheduledActivity[a for a in sched
-                             if opcycl_hit(s.control, a.year, yr, ce) || (a.icflag == Int32(1) && (a.year < 1000 ? fvscyc >= a.year : a.year < ce)) ||
-                                (0 < Int(a.year) < 1000 && Int(a.year) == fvscyc)]
+                             if a.icflag == Int32(1) ? (a.year <= 0 || expn_date(s.control, a.year) < ce) :
+                                                    a.year > 0 && opexpn_due(s.control, a.year, yr, ce, fvscyc)]
     # opexpn.f:50-100: a base activity dated ≤ 0 (a non-blank 0 date field) is copied into EVERY cycle, dated IY(ICYC) and
     # sequenced after every original (ISEQ = its copy slot) — MEASURED FVSie_up THINBBA 0.0: thinned 2007 and 2017.
     for a in sched
-        (Int(a.year) <= 0 && a.icflag != Int32(1)) &&      # (THINAUTO's recurring clause already has it)
-            push!(acts, ScheduledActivity(yr, a.icflag, a.params, a.aux))
+        (Int(a.year) <= 0 && a.icflag != Int32(1) && opexpn_due(s.control, 0, yr, ce, fvscyc)) &&      # (THINAUTO's recurring clause already has it)
+            push!(acts, ScheduledActivity(run_dated(yr), a.icflag, a.params, a.aux))
     end
     # cuts.f:392-398 + :1850: any other cut method due this cycle (activities 223-237) sets LNOAUT, which suppresses THINAUTO.
     any(a -> a.icflag != Int32(1) && a.icflag in _CUT_METHOD_FLAGS, acts) && filter!(a -> a.icflag != Int32(1), acts)
     autos = filter(a -> a.icflag == Int32(1), acts)
     if length(autos) > 1
         last_auto = autos[end]
-        for a in autos; a.year >= last_auto.year && (last_auto = a); end
+        key(a) = (act_year(s, a.year), a.year <= 0)
+        for a in autos; key(a) >= key(last_auto) && (last_auto = a); end
         filter!(a -> a.icflag != Int32(1) || a === last_auto, acts)
     end
     isempty(acts) && return _NO_REMOVAL
     # OPFIND hands the cycle's activities out by date, then input order (opsort.f); THINAUTO runs after the DO 1400 loop
     # (cuts.f:1850 GO TO 50), so every modifier of the cycle precedes it whatever its date.
-    sort!(acts; by = a -> a.icflag == Int32(1) ? typemax(Int32) : (0 < Int(a.year) < 1000 ? yr : Int32(a.year)), alg = MergeSort)
+    sort!(acts; by = a -> a.icflag == Int32(1) ? typemax(Int) : act_year(s, a.year), alg = MergeSort)
     # SALVAGE/SALVSP/PILEBURN/FUELMOVE are FFE activities (fmsalv.f/fmtret.f/fmfmov.f), not cuts: a cycle whose only due
     # activities are those removes no tree, so the CUTS-entry zero-PROB TREDEL below must NOT run here — in FVS the start-of-
     # cycle DENSE (grincr.f) sees the uncompacted list and compaction happens later; compacting early re-ordered the
@@ -416,7 +443,12 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     cc0 = s.control
     cc0.yardloss_prlost = 0f0; cc0.yardloss_prdsng = 0f0; cc0.yardloss_prcrwn = 1f0
     if all(a -> a.icflag in (Int32(2501), Int32(2520), Int32(2523), Int32(2530), Int32(203), Int32(249)), acts)
+        if rpt_on(s) && any(a -> a.icflag == Int32(203), acts)         # a YARDLOSS without a cut is done all the same (cuts.f:1457)
+            ops = mr_cuts_open!(s, acts, yr)
+            for (i, a) in enumerate(acts); a.icflag == Int32(203) && mr_cut_done!(s, ops, i, a, yr, true); end
+        end
         (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
+    dbg_cuts_salv!(s, 0f0)
         return _NO_REMOVAL
     end
     # cuts.f:255-275 — CUTS ENTRY deletes the records that "GET HERE WITH ZERO PROB FROM PREVIOUS CYCLE MORTALITY"
@@ -434,18 +466,25 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     _cut_point_density!(s, acts)
     any(a -> a.icflag in _CUT_METHOD_FLAGS, acts) && cuts_entry_tredel!(s; save_ptbal = true)
     resize!(s.control.ev_wk3, s.trees.n); fill!(s.control.ev_wk3, 0f0)
+    fill!(view(s.trees.yard_loss, 1:s.trees.n), 0f0)          # YRDLOS (cuts.f:362)
     resize!(s.control.ev_dsng, s.trees.n); fill!(s.control.ev_dsng, 0f0)   # cuts.f:358-361 DSNG/SSNG zeroed per CUTS
     resize!(s.control.ev_ssng, s.trees.n); fill!(s.control.ev_ssng, 0f0)
     (sv = s.svs) isa SVSState && (fill!(sv.ssng, 0f0); fill!(sv.dsng, 0f0); fill!(sv.ctcrwn, 0f0))   # SVCUTS's, likewise
     # FMSALV (cuts.f:386): the FFE salvage runs at CUTS entry, BEFORE this cycle's thin — so it never salvages the
     # standing yarding-loss snags the thin is about to make (FMSCUT's FMSADD at cuts.f:1823).
     (s.fire !== nothing && s.fire.active) && apply_salvage!(s)
+    dbg_cuts_salv!(s, 0f0)
     # PASS 1 — MINHARV (cuts.f:400), which CUTS reads before its DO 1400 loop.
     cc = s.control
     @inbounds for act in acts
         if act.icflag == Int32(200)        # MINHARV (cuts.f:400): set the harvest-minimum thresholds
             cc.ba_min = act.params[1]; cc.tcf_min = act.params[2]; cc.cf_min = act.params[3]
-            cc.scf_min = act.params[4]; cc.bf_min = act.params[5]
+            if s.variant isa Union{Southern,CentralStates,LakeStates,Northeast} || cc.fia_nvb      # SCFMIN stays 0 elsewhere
+                cc.scf_min = act.params[4]
+            elseif act.params[4] > 0f0
+                errgro!(s, 53)
+            end
+            cc.bf_min = act.params[5]
         end
     end
     # ECON PRETEND (cuts.f:381 GETISPRETENDACTIVE): the trial thin is VALUED but never performed.
@@ -460,7 +499,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     autoes_pre_cuft = 0f0
     if s.variant isa InlandEmpire || s.variant isa EasternMontana || s.variant isa Kootenai || s.variant isa CentralIdaho ||
        s.variant isa SoutheastAlaska   # estb/ak esnutr.f LAUTAL (see the stash below)
-        @inbounds for i in 1:s.trees.n
+        ind = Vector{Int32}(undef, s.trees.n); _rdpsrt!(view(s.trees.dbh, 1:s.trees.n), ind)
+        @inbounds for k in s.trees.n:-1:1                        # PCTILE sums from the smallest tree up (gradd.f:289, 315)
+            i = Int(ind[k])
             autoes_pre_tpa  += s.trees.tpa[i]
             autoes_pre_cuft += s.trees.tpa[i] * s.trees.cuft_vol[i]   # ONCUR: OCVCUR(7) total cubic vol
         end
@@ -469,21 +510,26 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # SETPTHIN sets it in activity order (pass 2); ITHNPN/ITHNPA persist across cycles in s.control (CONTRL).
     pst = _PtState(0, false, false, 0, 0)
     _miscpf!(s, yr, ce)                                     # cuts.f:423 CALL MISCPF(PRFMIS)
+    dbg_any(s) && _tr_miscpf(s)
     # PASS 2 — cut METHODS.
     rem = _NO_REMOVAL
     applied = false
     last_ic = Int32(0)                                      # ICFLAG of the last cut method processed (cuts.f:535)
+    icut = Int32(0)                                         # ICUT of the last SDI, cover or density thinning (cuts.f:791)
     # cuts.f:460 TREES=ONTCUR(7): the stand TPA before any thinning, as PCTILE summed it (smallest DBH first) — not the record-
     # order sum (MEASURED FVSie_up rdin_kw ie_o_vanish THINBTA 2003 0: TREES 41B4FC79, record order 41B4FC75 = TCUT ⇒ REMTPA 0
     # and the label-1400 rule never fired in jl).
     trees0 = _ontcur_tpa(s)
+    dbg_cuts_trial!(s)
     k = s.control.cuts; _cuts_trial_begin!(k, s.trees)      # cuts.f:451-459 WK4 = PROB, CFCUT … TCUT = 0
+    ops = mr_cuts_open!(s, acts, yr)                        # the report's dispositions (OPFIND, cuts.f:403-429)
     @inbounds for (ai, act) in enumerate(acts)
         ic = act.icflag
         # only CUTS methods here; establishment (427/430/431), the SPECPREF (201) and
         # SETPTHIN (248) modifiers are consumed elsewhere.
         if ic == Int32(248)                                 # SETPTHIN (cuts.f:490-528), in activity order
             _setpthin!(s, act, pst)
+            mr_cut_done!(s, ops, ai, act, yr, pst.jpnum != 0 || pst.lptall)
             continue
         end
         # The modifiers take effect in activity order (cuts.f:1409-1430): one filed after a thin of the same cycle misses
@@ -495,25 +541,27 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             cc.total_wt = w(1); cc.special_wt = w(2)
             cc.thin_ba_wt = w(3); cc.thin_ccf_wt = w(4); cc.thin_tpa_wt = w(5)
         end
-        ic in _CUT_METHOD_FLAGS || continue
+        ic in _CUT_METHOD_FLAGS || (mr_cut_done!(s, ops, ai, act, yr, true); continue)
+        k.this = 0f0; k.chpr = NaN32; k.opdone = false
         _yardloss_in_force!(s, acts, ai, yr)                # YARDLOSS (203) processed before this method (cuts.f:1457)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
         last_ic = ic
-        ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true)   # cuts.f:797
+        ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true; icut = unsafe_trunc(Int32, act.params[6]))   # cuts.f:791, :797
         # each method makes its trial cut (DO 1100) on the WK4 the previous ones left; nothing is removed until DO 1700
         (ic == Int32(8) || ic == Int32(12)) ? _thindbh!(s, act) : # DBH-class / HT-class residual
-            ic == Int32(7)  ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
+            (ic == Int32(7) || ic == Int32(9)) ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
             ic == Int32(10) ? _thin_sdi!(s, act) :                     # THINSDI (Zeide target SDI)
             ic == Int32(14) ? _thin_rden!(s, act) :                    # THINRDEN (Curtis RD)
             ic == Int32(16) ? _thin_rdsl!(s, act) :                    # THINRDSL (SILVAH RD, NE only)
             ic == Int32(13) ? _thin_mist!(s, act) :                    # THINMIST (dwarf-mistletoe rating)
             ic == Int32(1)  ? _thin_auto!(s, act) :                    # THINAUTO (auto to normal stocking)
             ic == Int32(11) ? _thin_cc!(s, act) :                      # THINCC (crown cover)
-            ic == Int32(17) ? _thin_qfa!(s, act) :                     # THINQFA (Q-factor distribution)
+            ic == Int32(17) ? _thin_qfa!(s, act; icut) :                     # THINQFA (Q-factor distribution)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
+        mr_cut_done!(s, ops, ai, act, yr, k.this > 0f0, k.chpr, k.opdone)
     end
     # label 1400 on: the trial cuts are complete. WK4 = what they left, PROB back in place for the MINHARV test and DO 1700.
     t = s.trees; prob0 = k.prob0
@@ -530,29 +578,43 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
               k.sccut >= cc.scf_min
         if pretend || !met
             (met && last_ic != Int32(1)) && _cuts_do1700!(s, wk4; pretend = true)
+            last_ic == Int32(1) || (mr_cuts_cancel!(s, ops); fill!(view(s.trees.yard_loss, 1:s.trees.n), 0f0))  # cuts.f:1569-1583
             push!(s.control.years_cut, yr)   # evaluated: the 2nd (grow_cycle!) cuts! call must not value it again
             s.fire === nothing || (empty!(s.fire.pend_cut); empty!(s.fire.cut_acc))
             return _NO_REMOVAL
         end
+        dbg_cuts_1700!(s)
         _cuts_do1700!(s, wk4)
+        dbg_cuts_tree!(s, 0)
     end
     if applied
         push!(s.control.years_cut, yr)
         # cuts.f:1535 IF(TCUT.LE.0.0) GO TO 1950 skips PRTRLS(2)/(3) and the FIAVBC lists: a THINBTA whose stand is already
         # below target writes no after-treatment list. MEASURED FVScr_up 742164474290487 THINBTA 2024 100 (BA < 100): no
         # FVS_ATRTList / FVS_FIAVBC_ATRTList table (jl wrote every record).
-        (cl_armed && tcut_pos) && _cutlist_capture!(s, prob0)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
+        tcut_pos && for iwho in 2:3                            # the text of PRTRLS(2)/(3) and FVSSTD(2)
+            mr_op_lists!(s, iwho, Int(s.control.cycle) + 1); mr_tree_lists!(s, iwho, Int(s.control.cycle) + 1)
+        end
+        tcut_pos && fill!(view(s.trees.yard_loss, 1:s.trees.n), 0f0)                                                # cuts.f:1749-1751
+        (cl_armed && tcut_pos) && _cutlist_capture!(s)  # PRTRLS(2) → DBSCUTS (cuts.f:1740, after DO 1700, before TREDEL)
         (al_armed && tcut_pos) && _atrtlist_capture!(s)           # PRTRLS(3) → DBSATRTLS (cuts.f:1740, right after PRTRLS(2))
         (fvb_armed && tcut_pos) && fiavbc_cut_capture!(s, prob0, yr)   # DBS_FIAVBC_CUTLST / _ATRTLS (cuts.f:1739/1741)
-        (s.svs === nothing || !tcut_pos) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
-        fmscut_removal!(s)                          # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
-        rem = _cuts_pctile_removals!(s)             # ONTREM(7)/OCVREM(7)/OMCREM(7)/OSCREM(7)/OBFREM(7) (cuts.f:1772-1786)
+        (!tcut_pos || (s.svs === nothing && !dbg_any(s))) || svs_svcuts!(s)   # SVCUTS (cuts.f:1755): cut objects + "Post cutting" picture
+        tcut_pos && cheapo_vols!(s, :cut)                    # ECREMS (cuts.f:1759)
+        dbg_any(s) && dbg_cuts_fmscut!(s, false)
+        tcut_pos && fmscut_removal!(s)              # FMSCUT TONRMH/BIOREM(1) (cuts.f:1823, before TREDEL)
+        dbg_any(s) && dbg_cuts_fmscut!(s, true)
+        # cuts.f:1535: with TCUT ≤ 0 CUTS leaves before PCTILE and DIST (a DIST would use up IFST = 1 and take its sample
+        # trees from a removal of zero)
+        tcut_pos && (rem = _cuts_pctile_removals!(s))   # ONTREM(7)/OCVREM(7)/OMCREM(7)/OSCREM(7)/OBFREM(7) (cuts.f:1772-1786)
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
             n0 = s.trees.n
-            tredel_compact!(s.trees; onmove = _record_move_hook(s))
+            dbg_vols_del!(s, 0f0)
+            tredel_compact!(s.trees; onmove = dbg_any(s) ? _dbg_wk4_hook(s, _record_move_hook(s)) : _record_move_hook(s))
             _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
             s.trees.n < n0 && (s.density.ind_resorted = true)   # cuts.f:1839-1840 IND re-sort after an IVAC>0 TREDEL
+            mr_residual!(s, s.trees.n < n0)
         end
     end
     # FMSCUT's FMSADD(IY(ICYC),2) (fmscut.f:157, end of CUTS): bin this cut's standing yarding-loss snags
@@ -580,6 +642,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         xtpa = rem.tpa / autoes_pre_tpa
         xcuf = autoes_pre_cuft > 0f0 ? rem.cuft / autoes_pre_cuft : 0f0
         s.estab.last_xtes = max(xtpa, xcuf)
+        dbg_any(s) && (_mrep(s).e[:esn_xtpa] = xtpa)
         s.estab.last_ontrem = rem.tpa; s.estab.last_xcuf = xcuf     # for WRD RDRDEL's ONTCUR(7) refresh (rd_rdel!)
     end
     # ONTREM(7): this cycle's removed TPA (cuts.f), read by crown.f:479's OLDPCT reset; cleared at the cycle end
@@ -590,7 +653,7 @@ end
 
 # SPECPREF (cuts.f label_1200): set the per-species cut preference IORDER (added to
 # the RDPSRT priority, so a higher value ⇒ that species is removed first). params[1]
-# = species (>0 single, 0 all, <0 group via SPGROUP — group path pending), params[2]
+# = species (>0 single, 0 all, <0 SPGROUP group), params[2]
 # = preference value.
 function _apply_specpref!(s::StandState, act::ScheduledActivity)
     isp = unsafe_trunc(Int, act.params[1]); pref = unsafe_trunc(Int32, act.params[2])   # IFIX / INT
@@ -690,9 +753,13 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     grps = s.control.sp_groups                         # SPGROUP table (for ispcut<0)
     wk4 = wk4ext === nothing ? Float32[t.tpa[i] for i in 1:n] : wk4ext   # pre-thin PROB copy (THINQFA: the shared WK4)
     cstock = _clsstk(s, wk4, n, jtyp, ispcut, dlo, dhi, hlo, hhi, grps)
-    cstock <= 0f0 && return nothing
+    if cstock <= 0f0                                   # REMOVE stays 99999: DO 1100 cuts nothing, but leaves IND2 in record order
+        s.control.cuts.opdone = true
+        return wk4ext === nothing ? _cuts_trial_end!(s, 1:n, wk4) : nothing
+    end
     remove = cstock - (ctpa + cba)
-    remove <= 0f0 && return nothing
+    remove <= 0f0 && (wk4ext === nothing && (s.control.cuts.chpr = 0f0); return nothing)   # cuts.f:753 PRMS(3) = MAX(0,CUTEFF)
+    s.control.cuts.opdone = true
     # FVS removes PROB·CUTEFF (cuts.f:1204, PRMS(3)=field 4) per record, accumulating to the
     # REMOVE budget (=cstock−residual). With a residual target the budget binds, so the uniform
     # `remove/cstock` reaches the same total (the partial last record lands on it). With NO
@@ -700,13 +767,14 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     # there the input efficiency caps it (blank field ⇒ the global CUTEFF, default 1.0).
     eff_cap = (ctpa + cba) > 0f0 ? 1f0 : (_eff > 0f0 ? _eff : s.control.cut_eff)
     cuteff = min(eff_cap, remove / cstock)
+    (wk4ext === nothing && (ctpa + cba) > 0f0) && (s.control.cuts.chpr = cuteff)      # cuts.f:754 OPCHPR (PRMS(3))
 
     # removed totals (per-acre, gross): Σ prem·{1, CFV, MCFV, SCFV, BFV}
     totcut = 0f0
     @inbounds for i in 1:n
         _cut_eligible(s, i, ispcut, dlo, dhi, hlo, hhi, grps) || continue
         d = t.dbh[i]
-        prem = wk4[i] * cuteff
+        prem = wk4[i] * _cut_share(s, i, 0, cuteff)
         prem > wk4[i] && (prem = wk4[i])
         prem <= 0f0 && continue
         cut_v = lbarea ? prem * d * d * _BA_PER_TREE : prem
@@ -725,8 +793,8 @@ end
 # THINPRSC (cuts.f label 300 → 550, ICFLAG 7): removes the records PRE-MARKED with a cut code in the tree data, at cutting
 # efficiency CUTEFF = PRMS(1) (initre.f:1194-1196 fills a blank with EFF; an explicit 0 removes nothing). Selection
 # (cuts.f:1108-1121, WK2 at label 750): NPS = 1 (no 3rd field) ⇒ KUTKOD ≥ 2; NPS = 2 ⇒ KUTKOD = KUTNOW = IFIX(PRMS(2))
-# (initre.f:1201-1207; `params[3]` carries NPS). KUTNOW = −1 reads a WK6 the fvsCutNow API preloads with per-record
-# proportions (cuts.f:196-198) — not reachable from a keyword file, where WK6 holds the last pass's leftovers; nothing is
+# (initre.f:1201-1207; `params[3]` carries NPS). KUTNOW = −1 (rFVS's fvsCutNow) takes from each record the share the caller put
+# in WK6 (cuts.f:196-198, 1115-1116, 1201), whatever CUTEFF; from a keyword file WK6 holds the last pass's leftovers: nothing is
 # selected here. All species, all DBH, LNOCUT false, no SPLEAVE (LINCL is only tested at label 800). LSPECL ⇒ record order.
 # DO 1100 (cuts.f:1191-1399): PREM = WK4·CUTEFF capped at WK4, booked through _do1100_commit! (yarding loss, WK4) like every
 # other method; DO 1700 (_cuts_do1700!) then removes PROB − WK4 with the .0005 / 1E-5 rules and books TCUT/WK3/ESTUMP.
@@ -736,11 +804,15 @@ function _thinprsc!(s::StandState, act::ScheduledActivity)
     cuteff = act.params[1]
     nps = act.params[3] >= 2f0 ? 2 : 1
     kutnow = trunc(Int32, act.params[2])
-    (nps == 2 && kutnow == Int32(-1)) && return nothing
+    api = s.control.ev_x.api; wk6 = (api === nothing ? Float32[] : api.wk6)::Vector{Float32}; share = nps == 2 && kutnow == Int32(-1)
+    nps == 2 && (s.control.cuts.wk2_share = share)                       # KUTNOW, kept for the methods that follow (_cut_share)
+    (share && isempty(wk6)) && return nothing
+    s.control.cuts.opdone = true
     wk4 = Float32[t.tpa[i] for i in 1:n]
     @inbounds for it in 1:n
-        (nps == 1 ? t.cut_code[it] >= Int32(2) : t.cut_code[it] == kutnow) || continue
-        prem = wk4[it] * cuteff
+        w = share && it <= length(wk6) ? wk6[it] : 0f0
+        (share ? w > 0f0 : nps == 1 ? t.cut_code[it] >= Int32(2) : t.cut_code[it] == kutnow) || continue
+        prem = wk4[it] * (share ? w : _cut_share(s, it, 0, cuteff))
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         _do1100_commit!(s, wk4, it, prem)
@@ -761,22 +833,19 @@ end
 function _miscpf!(s::StandState, yr::Int32, ce::Int32)
     c = s.control
     isempty(c.mistpref) && return
-    fvscyc = Int(c.cycle) + 1
-    due(d) = d >= 1000 ? d < ce : d <= fvscyc
+    due(d) = d <= 0 || expn_date(c, d) < ce
     any(x -> due(Int(x[1])), c.mistpref) || return
     misfit = _dm_report_variant(s.variant) ?
-             (s.variant isa CentralRockies ? CR_DM_MISFIT : first(_mis_tables(s.variant))) : Int32[]
+             first(_mis_tables(s.variant)) : Int32[]
     mf(sp) = (1 <= sp <= length(misfit)) ? Float32(misfit[sp]) : 0f0
-    keep = similar(c.mistpref, 0)
-    for (d, isp, pr) in c.mistpref
-        if !due(Int(d))
-            push!(keep, (d, isp, pr)); continue
-        end
+    # OPSORT: by date; the copy of an undated card for this cycle after the cards of the same year, and again in every later cycle
+    todo = sort!([x for x in c.mistpref if due(Int(x[1]))]; by = x -> (act_year(s, x[1]), x[1] <= 0), alg = MergeSort)
+    for (_, isp, pr) in todo
         for sp in (isp == 0 ? (1:nspecies(s.variant)) : (Int(isp):Int(isp))), k in 1:6
             c.prfmst[sp, k] = pr[k] * mf(sp)
         end
     end
-    c.mistpref = keep
+    filter!(x -> x[1] <= 0 || !due(Int(x[1])), c.mistpref)
     return
 end
 
@@ -807,7 +876,7 @@ end
 # PTBAA / PCCF / PTPA for TCONDMLT's point weights, as the last DENSE (gradd.f:192/244, or CRATET's closing one at the first
 # cycle) left them in COMMON: over the list before the CUTS-entry TREDEL. The run's own density arrays are left untouched.
 function _cut_point_density!(s::StandState, acts)
-    (_cut_point_wts(s.control) || any(a -> a.icflag == Int32(202), acts)) || return
+    (_cut_point_wts(s.control) || acts === nothing || any(a -> a.icflag == Int32(202), acts)) || return
     k = s.control.cuts; d = s.density
     b0 = copy(d.point_ba); l0 = copy(d.point_bal); c0 = copy(d.point_ccf); p0 = copy(d.point_tpa)
     cratet = _fvs_ind_lifecycle(s.variant) && s.control.cycle == Int32(0) && !d.ind_resorted
@@ -838,14 +907,10 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     # "DELETED OR CANCELED"; jl had substituted EFF and cut 368 TPA).
     cuteff = cuteff_p
     target = max(0f0, target)
-    # A blank upper bound (parsed as 0) means "no upper limit" — guard with ≤ so the
-    # common sparse form (e.g. `THINBTA <yr> <tpa>`, blank dbhhi/hthi) selects all
-    # trees, not an empty [0,0) class. (Only an explicit dbhhi>dbhlo restricts.)
-    # A blank (≤0) upper bound is "no limit", independent of the lower bound — so a negative
-    # lower bound (e.g. HTLO=−1, FVS's effective "no lower limit") with a blank upper still
-    # selects all trees, not the empty [−1,0) class.
-    valmax = (dbhhi_p <= 0f0 || dbhhi_p <= dbhlo) ? 9999f0 : dbhhi_p
-    hthi   = (hthi_p  <= 0f0 || hthi_p  <= htlo)  ? 9999f0 : hthi_p
+    # cuts.f:606-628 take the class bounds as given (a blank upper one was read as 999), and CLSSTK/LNOCUT select
+    # D ≥ DBHLO .AND. D < DBHHI (same for HT): an upper bound ≤ the lower one is an EMPTY class ⇒ CSTOCK = 0 ⇒ REMOVE =
+    # −RSTOCK ≤ 0 ⇒ OPDEL1, no cut (MEASURED FVSne_up `THINBTA 2000 100 1.0 10.0 5.0` and `THINBBA 2000 60 _ 0.0 0.0`).
+    valmax = dbhhi_p; hthi = hthi_p
 
     wk4 = Float32[t.tpa[i] for i in 1:n]
     if remove_given === nothing                      # THINAUTO passes its REMOVE (cuts.f:590); else CLSSTK (:613-631)
@@ -856,6 +921,7 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
         remove = remove_given::Float32
     end
     remove <= 0f0 && return nothing
+    s.control.cuts.opdone = true
 
     # priority key = ±DBH (size) + IORDER[sp] species preference (SPECPREF). cuts.f:635
     # computes WK2 = xsz + IORDER + weights for ALL records (the condition/density
@@ -874,7 +940,7 @@ function _thin_sorted!(s::StandState, act::ScheduledActivity; remove_given::Unio
     @inbounds for it in order                        # cuts.f DO 1100: the trial thinning on WK4
         elig[it] || continue
         d = t.dbh[it]
-        prem = wk4[it] * cuteff
+        prem = wk4[it] * _cut_share(s, it, lbelow ? 1 : 2, cuteff)
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         cut_v = lbarea ? prem * d * d * _BA_PER_TREE : prem
@@ -921,13 +987,22 @@ function _cuts_pctile_removals!(s::StandState)
         a += pr; b += pr * t.cuft_vol[i]; m += p2 * t.merch_cuft_vol[i]
         sc += p2 * t.saw_cuft_vol[i]; bf += p2 * t.bdft_vol[i]
     end
+    # cuts.f:1777-1783: OSCREM is computed behind OMCREM's CMCUT > 0 test ⇒ a cut without merchantable cubic books no
+    # sawlog cubic, although SCFV can be > 0 (what an earlier FIAVBC stand left; ec01 FFE stand, THINDBH to 3").
+    s.control.cuts.cmcut > 0f0 || _metric_variant(s.variant) || (sc = 0f0)
     sf = s.control.ev_sumf
     sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
     s.control.fia_nvb && fiavbc_removals!(s, ind, wk3, prem2)   # cuts.f:1694-1701 WK8-WK15 + :1792-1808 PCTILE
+    mr_cut_comp!(s, wk3, prem2)
     _ev_removal_dists!(s, ind, wk3, prem2)          # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820) from the same WK5/WK7/WK6
+    dbg_wk4!(s, i -> i <= length(wk3) ? wk3[i] : 0f0, 3000)                     # grincr.f:306-308
     ev_cut_records!(s, wk3)                         # SPMCDBH cut option: WK4 = WK3 on the post-TREDEL slots (grincr.f:306)
     return (tpa = a, cuft = b, mcuft = m, scuft = sc, bdft = bf)
 end
+
+"WK6 as FVS leaves it, kept only for a caller of the library interface (src/api/attributes.jl), else `nothing`."
+api_wk6(s::StandState) = (a = s.control.ev_x.api; (a === nothing ? nothing : a.wk6)::Union{Nothing,Vector{Float32}})
+api_wk6!(s::StandState, x::Vector{Float32}) = (w = api_wk6(s); w === nothing || copyto!(w, 1, x, 1, min(length(x), length(w))); nothing)
 
 # It runs ONCE per CUTS, after every scheduled method's DO 1100 trial cut, over the IND2 the last of them left: RDSTR,
 # ESTUMP, ECHARV and the .0005 / 1E-5 rules see a record's TOTAL removal. jl used to run it per method (MEASURED FVSie_up with
@@ -937,6 +1012,8 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
     t = s.trees; k = s.control.cuts; order = k.ind2
     econ = _ec_cut_on(s)
     wk3 = s.control.ev_wk3
+    wk6 = api_wk6(s)
+    wk6 === nothing || pretend || fill!(view(wk6, 1:Int(t.n)), 0f0)      # cuts.f:1606
     wk2 = ev_wk2cut_start!(s)                              # DO 1700 zeroes WK2(IT) for every record (cuts.f:1604)
     @inbounds for i in eachindex(order)
         it = Int(order[i])
@@ -946,6 +1023,7 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
         if !pretend
             if !(p > 0.0005f0 || prem == 0f0)
                 prem = prob; t.tpa[it] = 0f0               # residual ≤ .0005: cut the whole record
+                t.yard_loss[it] += p * s.control.yardloss_prlost   # cuts.f:1638 (PRLOST = 0 without a YARDLOSS)
             else
                 prem < 0.00001f0 && continue              # trivial removal: not cut (label 1650)
                 t.tpa[it] = p
@@ -953,9 +1031,12 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
         end
         econ && econ_cut_harv!(s, i, it, prem)            # ECHARV (cuts.f:1651-1672)
         pretend && continue                               # cuts.f:1675
+        t.yard_loss[it] = prem <= 0f0 ? 0f0 : t.yard_loss[it] / prem   # cuts.f:1680-1684
         it <= length(wk3) && (wk3[it] = prem)             # WK3 (cuts.f:1688)
         wk2 === nothing || (wk2[it] = prem * t.cuft_vol[it])   # WK2(IT)=PREM*CFV(IT) (cuts.f:1686), SPMCDBH dead in phase 2
+        wk6 === nothing || (wk6[it] = _cut_prem2(s, it, prem) * t.bdft_vol[it])   # cuts.f:1685, :1691
         _log_cut!(s, t, it, prem)                         # ESTUMP (cuts.f:1713), in removal order
+        dbg_cuts_tree!(s, it)
         rd_str!(s, it, prem, p + prem)                    # RDSTR(IT,PREM,P+PREM) (cuts.f:1718; P is the pre-.0005 residual)
     end
     return nothing
@@ -968,6 +1049,7 @@ function _cuts_trial_begin!(k::CutsTrial, t::TreeList)
     resize!(k.ind2, n); @inbounds for i in 1:n; k.ind2[i] = Int32(i); end
     k.tcut = k.cfcut = k.cmcut = k.sccut = k.bfcut = k.bacut = 0f0
     k.lpdbh = true                                      # cuts.f:317
+    k.wk2_share = false                                 # cuts.f:314 KUTNOW=0
     return nothing
 end
 
@@ -997,6 +1079,15 @@ function _cuts_trivial_remainder!(k::CutsTrial, t::TreeList, wk4::Vector{Float32
     return nothing
 end
 
+"""
+    _cut_share(s, it, icut, cuteff) -> Float32
+
+The part of WK4 that a method takes from record `it` (cuts.f:1201-1205): CUTEFF, but WK2(IT) once a THINPRSC of this CUTS call had the cut code -1
+(fvsCutNow; KUTNOW is not reset). WK2 is 1 for the methods in record order (`icut` 0) and the sorting priority for the others (1 from below, 2 from above).
+"""
+@inline _cut_share(s::StandState, it::Integer, icut::Integer, cuteff::Float32)::Float32 =
+    !s.control.cuts.wk2_share ? cuteff : icut == 0 ? 1f0 : _cut_key(s, it, icut == 1)
+
 # THINMIST (cuts.f label 450, ICFLAG 13; parsed by initre.f option 122 → `_thin_params`). IDMCUT = IFIX(PRMS(1)),
 # DBHLO/DBHHI = PRMS(2)/PRMS(3) (DBHHI < DBHLO ⇒ 9999, cuts.f:935-938), CUTEFF = PRMS(4), REMOVE = 99999, LSPECL.
 # DO 850 (cuts.f:1048-1057): IDMR = MISGET(I) and LNOCUT = D < DBHLO .OR. D ≥ DBHHI .OR. (IDMR ≠ IDMCUT .AND.
@@ -1008,7 +1099,8 @@ end
 function _thin_mist!(s::StandState, act::ScheduledActivity)
     t = s.trees; n = t.n
     n == 0 && return nothing
-    _dm_report_variant(s.variant) || return nothing          # base/exmist.f MISGET: IDMR = 0 for every record
+    s.control.cuts.opdone = true
+    _dm_report_variant(s.variant) || return _cuts_trial_end!(s, 1:n, Float32[t.tpa[i] for i in 1:n])     # base/exmist.f MISGET: IDMR = 0 for every record
     idmcut = unsafe_trunc(Int32, act.params[1])
     dbhlo = act.params[2]; dbhhi = act.params[3]
     dbhhi < dbhlo && (dbhhi = 9999f0)
@@ -1018,7 +1110,7 @@ function _thin_mist!(s::StandState, act::ScheduledActivity)
         idmr = t.dmr[i]
         d = t.dbh[i]
         (d < dbhlo || d >= dbhhi || (idmr != idmcut && idmcut != 0) || idmr == 0) && continue
-        prem = wk4[i] * cuteff
+        prem = wk4[i] * _cut_share(s, i, 0, cuteff)
         prem > wk4[i] && (prem = wk4[i])
         prem <= 0f0 && continue
         _do1100_commit!(s, wk4, i, prem)
@@ -1100,7 +1192,7 @@ _pt_more(ps::PtSeq, k::Int, jp::Int, pinv::Int) =
 # whose A/B move with every removal, the old Zeide-only loop over- or under-cut (IE FIA stand 3356357010690 THINSDI
 # from below: live removes 467 TPA, the old jl 462).
 function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,PtSeq} = nothing,
-                    wk4ext::Union{Nothing,Vector{Float32}} = nothing)
+                    wk4ext::Union{Nothing,Vector{Float32}} = nothing, icut0::Integer = 0)
     t = s.trees; n = t.n
     n == 0 && return nothing
     target, prm2, ispcut_f, dbhlo, dbhhi_p, icut_f = act.params
@@ -1121,7 +1213,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
     sdiv(sd, sd2) = zeide ? sd2 : sd
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(points)
-        thinpt && (pts.n_done = k)
+        s.control.cuts.this = 0f0; thinpt && (pts.n_done = k)
         csdi = max(0f0, target)                                       # cuts.f:783-784
         sd, sd2, _, _ = _sdicls(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps, ord = ind1)
         sdic = sdiv(sd, sd2)
@@ -1131,8 +1223,8 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
                 cuteff = remove / sdic
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff                                    # cuts.f:890-895
-                    cutef1 = max(0f0, cuteff)
-                elseif !lspecl
+                    cutef1 = s.control.cuts.chpr = max(0f0, cuteff)
+                elseif !lspecl || icut0 > 0
                     cuteff = cutef1
                 end
             else
@@ -1142,14 +1234,14 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
             remove = sdic; cuteff = 1f0                               # cuts.f:926-928
         end
         (remove > 0f0 || (thinpt && _pt_more(pts, k, jp, pinv))) || break   # cuts.f:1002-1007
-        ran = true
+        ran = true; s.control.cuts.opdone = true
         totcut = 0f0
         xleft = 999999f0                                              # cuts.f:1141
         @inbounds for it in ord
             xleft > 0.0005f0 || break                                 # cuts.f:1181-1183
             (jp > 0 && t.plot_id[it] != jp) && continue
             _cut_eligible(s, it, ispcut, dbhlo, dbhhi, 0f0, 999f0, grps) || continue
-            prem = wk4[it] * cuteff
+            prem = wk4[it] * _cut_share(s, it, icut, cuteff)
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             d = t.dbh[it]
@@ -1225,7 +1317,11 @@ end
     @inbounds for i in ind1
         d = t.dbh[i]
         (jpnum > 0 && t.plot_id[i] != jpnum) && continue          # sdical.f:514
-        _cut_eligible(s, i, ispcut, dlo, dhi, 0f0, 999f0, sp_groups) || continue
+        # sdical.f:526-540: JSPEC = 0 takes every tree, a species left by SPLEAVE too (LEAVESP is tested only for a named species
+        # or group, as in SDICLS :308-321; CCCLS :374 and RDCLS2 :597 test it always).
+        sp = t.species[i]
+        ispcut == 0 || (!s.control.leave_species[sp] && _sp_in_cut(sp_groups, ispcut, sp)) || continue
+        (d < dlo || d >= dhi) && continue
         tpacre = jpnum > 0 ? wk4[i] * pins : wk4[i]               # sdical.f:520
         d >= dstage && (crd += (tpafac + diamfac * fpow(d, 2f0)) * tpacre)   # sdical.f:545 DBH(I)**2.0 = powf
     end
@@ -1277,11 +1373,12 @@ function _thin_rden!(s::StandState, act::ScheduledActivity)
         cuteff = remove / sdic
         cuteff > 1f0 && (cuteff = 1f0)
         # cuts.f:890-895: CUTEF1 < CUTEFF ⇒ PRMS(2)=CUTEFF (CUTEFF kept); else ICUT>0 ⇒ CUTEFF = CUTEF1
-        cutef1 < cuteff || (lspecl || (cuteff = cutef1))
+        cutef1 < cuteff ? (s.control.cuts.chpr = max(0f0, cuteff)) : (lspecl || (cuteff = cutef1))
     else                                                # cuts.f:911-930: CSDI ≤ 0 ⇒ REMOVE = SDIC, CUTEFF = 1
         remove = sdic; cuteff = 1f0
     end
     remove > 0f0 || return nothing                  # cuts.f:1000-1005 REMOVE ≤ 0 ⇒ OPDEL1
+    s.control.cuts.opdone = true
 
     ord = _cut_ind2(s, icut)
 
@@ -1298,7 +1395,7 @@ function _thin_rden!(s::StandState, act::ScheduledActivity)
     @inbounds for it in ord
         remove - totcut > 0f0 || break
         _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-        prem = wk4[it] * cuteff
+        prem = wk4[it] * _cut_share(s, it, icut, cuteff)
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         d = t.dbh[it]
@@ -1473,7 +1570,7 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
     cuteff = prm2                                       # cuts.f:567 label 125 CUTEFF = PRMS(2)
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(points)
-        thinpt && (pts.n_done = k)
+        s.control.cuts.this = 0f0; thinpt && (pts.n_done = k)
         csdi = max(0f0, target)                         # cuts.f:783-784
         sdic = silvah_rdcls2(s, wk4, ispcut, dbhlo, dbhhi; jpnum = jp, pins = pins, grps = grps)
         if csdi > 0f0
@@ -1482,7 +1579,7 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
                 cuteff = remove / sdic
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff                      # cuts.f:890-895
-                    cutef1 = max(0f0, cuteff)           # OPCHPR: PRMS(2) for the next point pass
+                    cutef1 = s.control.cuts.chpr = max(0f0, cuteff)           # OPCHPR: PRMS(2) for the next point pass
                 elseif !lspecl
                     cuteff = cutef1
                 end
@@ -1494,14 +1591,14 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
         end
         # cuts.f:1002-1007: REMOVE ≤ 0 ⇒ OPDEL1 → 1400 (no later point pass), unless LPTALL has points left.
         (remove > 0f0 || (thinpt && _pt_more(pts, k, jp, pinv))) || break
-        ran = true
+        ran = true; s.control.cuts.opdone = true
         totcut = 0f0
         xleft = 999999f0                                # cuts.f:1141
         @inbounds for it in ord
             xleft > 0.0005f0 || break                   # cuts.f:1181-1189 (XLEFT only changes on a cut record)
             (jp > 0 && t.plot_id[it] != jp) && continue  # LINCL point test (cuts.f:1028)
             _cut_eligible(s, it, ispcut, dbhlo, dbhhi, 0f0, 999f0, grps) || continue   # LNOCUT (cuts.f:1083-1096)
-            prem = wk4[it] * cuteff                     # cuts.f:1197-1201
+            prem = wk4[it] * _cut_share(s, it, icut, cuteff)                     # cuts.f:1197-1201
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             cut = prem * silvah_treerd(s, t.species[it], t.dbh[it])   # cuts.f:1245-1247
@@ -1564,7 +1661,7 @@ end
     end
     (totba <= 1f0 || temba <= 1f0) && return 0f0
     tmpmax = temba / totba
-    rmsqd = stand_qmd(s)
+    rmsqd = s.plot.qmd                                         # RMSQD of the last DENSE: the CUTS-entry TREDEL runs none
     return rmsqd > 2f0 ? 1f0 / ((0.02483133f0 / tmpmax) * fpow(rmsqd, 1.605f0)) :
                          1f0 / ((0.02483133f0 / tmpmax) * fpow(2f0, 1.605f0))
 end
@@ -1602,7 +1699,7 @@ function _autstk_quad(s::StandState, t::TreeList, wk4, n, jjsp, a1, a2, a3)
         g = Int(jjsp[sp])
         basp[g] = basp[g] + 0.0054542f0 * d * d * wk4[i]
     end
-    r = stand_qmd(s)
+    r = s.plot.qmd                                             # RMSQD (COMMON)
     totba = 0f0; sttpa = 0f0
     @inbounds for g in 1:ng
         if basp[g] == 0f0
@@ -1613,8 +1710,7 @@ function _autstk_quad(s::StandState, t::TreeList, wk4, n, jjsp, a1, a2, a3)
         end
         sttpa = g == 1 ? basp[g] * tpred : sttpa + basp[g] * tpred
     end
-    totba <= 0f0 && return 0f0
-    return sttpa / totba
+    return sttpa / totba                                       # 0/0 without basal area (FVS traps); see _thin_auto!
 end
 # ls/cutstk.f:31-35 (MAXSP 68) and canada/on/cutstk.f (the same groups + ON's 4 extra species, MAXSP 72)
 const _LS_AUTSTK_A1 = Float32[-.1433, -.3430, -.5453, -.0935, -.2996, -.1869]
@@ -1636,7 +1732,7 @@ function _autstk_cr(s::StandState)
     end
     tmpmax == 0f0 && (tmpmax = (m == 2 || m == 3) ? 408f0 : m == 4 ? 625f0 : m == 5 ? 573f0 : 473f0)
     temp = fpow(10f0, -slp)
-    r = stand_qmd(s)
+    r = s.plot.qmd                                             # RMSQD (COMMON)
     return r > 2f0 ? 1f0 / ((temp / tmpmax) * fpow(r, slp)) : 1f0 / ((temp / tmpmax) * fpow(2f0, slp))
 end
 
@@ -1668,42 +1764,42 @@ function _autstk_ne(s::StandState, t::TreeList, n)
     end
     spatot = sptpa[8]                                          # :89-93 (label 50)
     @inbounds for g in 1:7; sptpa[g] = sptpa[g] + 0.14286f0 * spatot; end
-    ormsqd = stand_qmd(s)
+    ormsqd = s.plot.old_qmd                                    # ORMSQD (COMMON, grincr.f:295)
     tpred = ntuple(g -> sptpa[g] == 0f0 ? 1f0 : powf(10f0, _NE_AUTSTK_B0[g] - 1.605f0 * log10f(ormsqd)), 7)   # :97-106
     rsd = ((((((sptpa[1] / tpred[1] + sptpa[2] / tpred[2]) + sptpa[3] / tpred[3]) + sptpa[4] / tpred[3]) +
               sptpa[5] / tpred[5]) + sptpa[6] / tpred[6]) + sptpa[7] / tpred[7])                         # :110-113
-    oldtpa = 0f0
-    @inbounds for i in _dense_order(s); oldtpa += t.tpa[i]; end   # TPROB: dense.f's IND1-order Σ PROB
-    return (100f0 / rsd) * oldtpa                              # :114-115
+    return (100f0 / rsd) * s.plot.old_tpa                              # :114-115
 end
 
-function _thin_auto!(s::StandState, act::ScheduledActivity)
-    t = s.trees; n = t.n
-    n == 0 && return nothing
-    p = act.params
-    autmin = p[1] > 0f0 ? p[1] : 45f0          # SN grinit defaults when fields blank
-    autmax = p[2] > 0f0 ? p[2] : 60f0
-    eff    = p[3] > 0f0 ? p[3] : s.control.cut_eff   # blank ⇒ EFF (CUTEFF default)
-    wk4 = Float32[t.tpa[i] for i in 1:n]
-    # CS uses a per-species-group quadratic normal-yield stocking (cs/cutstk.f); SN/NE use the Reineke SDIMAX form.
-    # AUTSTK (cutstk.f of the variant's build): cs/ls/canada-on normal-yield groups, cr GENGYM, else ie/cutstk.f (every
-    # western variant + SN), ne/cutstk.f Solomon groups (_autstk_ne).
+function _fulstk(s::StandState, t::TreeList, wk4, n)::Float32
     v = s.variant
-    fulstk = v isa Northeast ? _autstk_ne(s, t, n) :
+    return v isa Northeast ? _autstk_ne(s, t, n) :
              v isa CentralStates ? _autstk_quad(s, t, wk4, n, _CS_AUTSTK_JJSP, _CS_AUTSTK_A1, _CS_AUTSTK_A2, _CS_AUTSTK_A3) :
              v isa LakeStates    ? _autstk_quad(s, t, wk4, n, _LS_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
              v isa Ontario       ? _autstk_quad(s, t, wk4, n, _ON_AUTSTK_JJSP, _LS_AUTSTK_A1, _LS_AUTSTK_A2, _LS_AUTSTK_A3) :
              v isa CentralRockies ? _autstk_cr(s) : _autstk(s, t, wk4, n, s.plot.sp_sdi_def)
-    fulstk <= 0f0 && return nothing
+end
+function _thin_auto!(s::StandState, act::ScheduledActivity)
+    t = s.trees; n = t.n
+    n == 0 && return nothing
+    autmin, autmax, eff = act.params           # as given: an explicit 0 is no default (AUTMIN 0 thins to nothing)
+    wk4 = Float32[t.tpa[i] for i in 1:n]
+    # CS uses a per-species-group quadratic normal-yield stocking (cs/cutstk.f); SN/NE use the Reineke SDIMAX form.
+    # AUTSTK (cutstk.f of the variant's build): cs/ls/canada-on normal-yield groups, cr GENGYM, else ie/cutstk.f (every
+    # western variant + SN), ne/cutstk.f Solomon groups (_autstk_ne).
+    fulstk = _fulstk(s, t, wk4, n)
+    isnan(fulstk) && return nothing            # 0/0 in the normal-yield forms (no basal area), where FVS traps
+    # A stand of at most 1 sq ft basal area has FULSTK 0 in ie/cutstk.f: any stock is too much, and all of it goes.
     # cuts.f:578 STOCK = TREES − TCUT: TREES = ONTCUR(7) (:460), TCUT = 0 (the auto thin runs alone, :1950 → label 100)
     stock = _ontcur_tpa(s)
     stock < (autmax / 100f0) * fulstk && return nothing    # cuts.f:588 gate
     rstock = (autmin / 100f0) * fulstk
     remove = stock - rstock                                    # cuts.f:590 REMOVE = STOCK − RSTOCK (no CLSSTK)
     remove <= 0f0 && return nothing
+    s.control.cuts.opdone = true
     # from-below thin of REMOVE TPA — the THINBTA-below path (icflag 3, LBELOW) with REMOVE given.
     return _thin_sorted!(s, ScheduledActivity(act.year, Int32(3),
-                                              (rstock, eff, 0f0, 0f0, 0f0, 0f0)); remove_given = remove)
+                                              (rstock, eff, 0f0, 999f0, 0f0, 999f0)); remove_given = remove)
 end
 
 # THINCC (cuts.f label_400, ICFLAG 11): thin to a residual canopy cover %.
@@ -1771,8 +1867,10 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         rstock = ccc < 1f0 ? csdi + cradif : ccc > 1f0 ? csdi - cradif : csdi
         remove = area - rstock
         remove > 0f0 || return nothing
+        s.control.cuts.opdone = true
         cuteff = remove / area
         cuteff > 1f0 && (cuteff = 1f0)
+        cuteff_p < cuteff && (s.control.cuts.chpr = max(0f0, cuteff))
         ce = cuteff_p < cuteff ? cuteff : cuteff_p     # cuts.f:890-895 CUTEF1 vs CUTEFF (ICUT > 0 only uses `ce`)
     else                                                # cuts.f:911-933 CSDI ≤ 0: REMOVE = SDIC, CUTEFF = 1
         area > 0f0 || return nothing
@@ -1804,7 +1902,7 @@ function _thin_cc!(s::StandState, act::ScheduledActivity)
         remove - totcut > 0f0 || break
         d = t.dbh[it]; d <= 0f0 && continue
         _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-        prem = wk4[it] * cef
+        prem = wk4[it] * _cut_share(s, it, icut, cef)
         prem > wk4[it] && (prem = wk4[it])
         prem <= 0f0 && continue
         cut_v = prem * cw[it] * cw[it]
@@ -1827,7 +1925,9 @@ end
 # yielding a residual target per class (clstar2); then thins each class that has excess
 # down to its residual via the validated per-class residual path (_thindbh! for TPA/BA,
 # _thin_sdi! for SDI). aux carries QFATAR (0=BA, 1=TPA, 2=SDI).
-function _thin_qfa!(s::StandState, act::ScheduledActivity)
+# `icut`: cuts.f never sets ICUT for a THINQFA (label 350 on), and the SDI target reads it (:894): the direction of the last THINSDI,
+# THINCC, THINRDEN, THINRDSL or THINPT of this call stays in force. Without one ICUT is unset (docs/FVS_SOURCE_BUGS.md) and taken as 0.
+function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0)
     t = s.trees; n = t.n
     n == 0 && return nothing
     valmin, valmax_p, spec_f, qfac, diacw, tarqfa_p = act.params
@@ -1838,6 +1938,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
     (qfac <= 0f0 || diacw <= 0f0) && return nothing
     ndcls = Int(floor((valmax - valmin) / diacw))
     (ndcls < 1 || ndcls > 30) && return nothing
+    _dbg_cuts_on(s) || rpt_qfa_classes(s, valmin, valmax, diacw, ndcls)
 
     # diameter-class midpoints (top class centred at valmax−DIACW/2, descending)
     dcls = Vector{Float32}(undef, ndcls)
@@ -1874,6 +1975,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
     dinom = 0f0
     for i in 1:ndcls; dinom += clstar1[i] / fpowi(qfac, i-1); end
     dinom <= 0f0 && return nothing
+    s.control.cuts.opdone = true
     tpa1 = ctar0 / dinom
     ctar = ctar0
     for _iter in 1:200
@@ -1911,6 +2013,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
     # the sprout-record order/TPA) is in record order.
     for i in 1:ndcls
         (tpacls1[i] * clstar1[i] - clstar2[i]) > 1f-5 || continue
+        s.control.cuts.this = 0f0
         dlo = dcls[i] - diacw / 2f0; dhi = dcls[i] + diacw / 2f0
         if qfatar <= 1
             ctpa_t = qfatar <= 0 ? 0f0 : clstar2[i]
@@ -1919,7 +2022,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity)
                                            (dlo, dhi, 0f0, Float32(ispcut), ctpa_t, cba_t)); wk4ext = wk4)
         else
             _thin_sdi!(s, ScheduledActivity(act.year, Int32(10),          # CUTEF1 = CUTEFF = 1, LSPECL (cuts.f label 350)
-                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4)
+                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4, icut0 = icut)
         end
     end
     return _cuts_trial_end!(s, 1:n, wk4)
@@ -1982,7 +2085,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
     wk4 = Float32[t.tpa[i] for i in 1:n]
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(points)
-        ps.n_done = k
+        ps.n_done = k; s.control.cuts.this = 0f0
         sdic = 0f0
         @inbounds for i in sorder
             elig(i, jp) || continue
@@ -1998,7 +2101,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
                 cuteff = remove / sdic
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff
-                    cutef1 = max(0f0, cuteff)            # OPCHPR: PRMS(2) ratchets for the next point pass
+                    cutef1 = s.control.cuts.chpr = max(0f0, cuteff)            # OPCHPR: PRMS(2) ratchets for the next point pass
                 elseif !lspecl
                     cuteff = cutef1
                 end
@@ -2009,12 +2112,12 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
             remove = sdic; cuteff = 1f0
         end
         remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : break)   # cuts.f:1002-1007
-        ran = true
+        ran = true; s.control.cuts.opdone = true
         totcut = 0f0
         @inbounds for it in order
             remove - totcut > 0f0 || break
             elig(it, jp) || continue
-            prem = wk4[it] * cuteff
+            prem = wk4[it] * _cut_share(s, it, icut, cuteff)
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             # CUT in FVS's evaluation order (cuts.f:1204-1208 / :1225-1228): CUT=PREM; BA ⇒ PREM*D*D*0.005454154;
@@ -2143,7 +2246,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
     ord = _cut_ind2(s, icut)
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(ps.points)
-        ps.n_done = k
+        ps.n_done = k; s.control.cuts.this = 0f0
         csdi = max(0f0, target)
         sdic, _, _, tsumd2, tclknt = _rdcls(s, wk4, ispcut, valmin, valmax, grps; jpnum = jp, pins = pins)
         if csdi > 0f0
@@ -2152,7 +2255,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
                 cuteff = remove / sdic
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff
-                    cutef1 = max(0f0, cuteff)            # OPCHPR: PRMS(2) ratchets for the next point pass
+                    cutef1 = s.control.cuts.chpr = max(0f0, cuteff)            # OPCHPR: PRMS(2) ratchets for the next point pass
                 elseif !lspecl
                     cuteff = cutef1
                 end
@@ -2163,13 +2266,13 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
             remove = sdic; cuteff = 1f0
         end
         remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : break)   # cuts.f:1002-1007
-        ran = true
+        ran = true; s.control.cuts.opdone = true
         totcut = 0f0; xleft = 999999f0
         @inbounds for it in ord
             xleft > 0.0005f0 || break                    # cuts.f:1176-1180 (ITHNPA 5 gate)
             (jp == 0 || t.plot_id[it] == jp) || continue
             _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
-            prem = wk4[it] * cuteff
+            prem = wk4[it] * _cut_share(s, it, icut, cuteff)
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             d = t.dbh[it]
@@ -2218,14 +2321,13 @@ done) each write the removed-record rows — skipping a field-4 code-2 request (
 duplicate of an earlier request's parameters (DUPCHK), and stopping after the first when ICUTLIST=2 (database-only
 ⇒ DBSKODE=0 ⇒ RETURN). Requires DATABASE CUTLIDB (ICUTLIST>0, dbscuts.f:61).
 """
-function _cutlist_capture!(s::StandState, prob0::Vector{Float32})
+function _cutlist_capture!(s::StandState)
     c = s.control
     c.dbs_cutlist || return
     reqs = prtrls_requests!(s, 2, Int(c.cycle) + 1)    # OPFIND(199) in this cycle, DUPCHK, TEM(3)=2 skip, OPDONE, KODE=0 stop
     isempty(reqs) && return
     t = s.trees
-    removed = Float32[prob0[i] - t.tpa[i] for i in 1:min(t.n, length(prob0))]
-    rows = cutlist_rows(s, removed)
+    rows = cutlist_rows(s, view(c.ev_wk3, 1:t.n))
     for _ in reqs                                        # one DBSCUTS call per accomplished request
         append!(c.cutlist_capture, rows)
     end

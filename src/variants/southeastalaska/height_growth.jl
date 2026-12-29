@@ -13,7 +13,7 @@
 # then HTLO/HTHI bounding (HGBND∈[0.1,1]), min 0.1, and DG≤0.04 ⇒ HTG=0.1; finally
 #   HTG = SCALE·XHT·HTG·EXP(HTCON)·MISHGF, SCALE=FINT/YR (engine `scale`), size-cap.
 #
-# VALIDATED BIT-EXACT vs the live FVSak `DEBUG HTGF` dump on akt01 (see docs/AK_VARIANT_PORT_AUDIT.md).
+# VALIDATED BIT-EXACT vs the live FVSak `DEBUG HTGF` dump on akt01 (see docs/archive/ports/AK.md).
 # akt01 is all non-permafrost species (PFHMOD=1). The engine supplies DGLT = t.diam_growth[i] (the DDS→DG
 # inside-bark increment) exactly as ak/htgf.f reads DG(I) after DGF.
 # =============================================================================
@@ -60,7 +60,11 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
     temel = p.elevation * 100f0                  # TEMEL = ELEV·100
     lperm = s.control.permafrost                 # LPERM (PERMAFROST keyword; grincr.f sets it before DGDRIV/HTGF)
     cur_year = current_cycle_year(s)             # ak/htgf.f:222 CALL MULTS(2,IY(ICYC),XHMULT)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && (_dbg_htgf_enter!(s); _dbg_htgf_begin!(s)); isct1 = 0
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        D && dbg_newsp(t, ord, k) && (isct1 = k)
         sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
         dglt = t.diam_growth[i]                  # DGLT = DG(I) (inside-bark increment this cycle)
         # ak/htgf.f: HTG(I)=0; IF(DG(I).LE.0.)DG(I)=0.0001 — the DG array itself is bumped (it reaches the DBH
@@ -68,11 +72,15 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
         t.ht_growth[i] = 0f0
         dglt <= 0f0 && (t.diam_growth[i] = 0.0001f0)
         dgchk = t.diam_growth[i]
-        t.tpa[i] <= 0f0 && continue
+        if t.tpa[i] <= 0f0
+            D && dbg_mark(s, i)
+            continue
+        end
         xsite = p.sp_site_index[sp]              # XSITE = SITEAR(ISPC)
         brat = ak_bratio(sp, d)
         dg10 = dglt / brat                       # outside-bark DG
         h < 4.5f0 && (dg10 = 0.1f0)
+        D && rptl(s, " I=", i, " ISPC=", sp, " D=", d, " BRAT=", brat, " DGLT=", dglt, " DG10=", dg10)
         basehg = fexp(AK_HG_B1[sp] + AK_HG_B2[sp]*(d*d) + AK_HG_B3[sp]*flog(d) +     # B2*D**2 = B2*(D*D)
                       AK_HG_B4[sp]*temel + AK_HG_B5[sp]*flog(xsite) + AK_HG_B6[sp]*flog(dg10))
         pfhmod = 1.0f0
@@ -89,6 +97,11 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
         end
         pothtg = yr * basehg * pfhmod
         pothtg *= (sp == 14 || sp == 21 || sp == 23) ? 0.45f0 : (sp == 22 ? 0.65f0 : 1.0f0)
+        if D
+            rptl(s, "IN HTGF, ISPC= ", sp, " ISCT= ", isct1, " BASEHG=", basehg, " PFHMOD= ", pfhmod)
+            rpt(s, "(' IN HTGF: I=',I5,' ISPC=',I5,' DBH=',F7.4,' HT=',F8.4,' TEMEL=',F7.2,' XSITE=',F7.2,' DG10=',F7.4,' PFHMOD=',F7.4,' POTHTG=',F8.4)",
+                i, sp, d, h, temel, xsite, dg10, pfhmod, pothtg)
+        end
         # HTLO/HTHI bounding
         hgbnd = if h >= AK_HTLO[sp] && h < AK_HTHI[sp]
             b = 1f0 - (h - AK_HTLO[sp]) / (AK_HTHI[sp] - AK_HTLO[sp]); b < 0.1f0 ? 0.1f0 : b
@@ -100,6 +113,10 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
         htg = pothtg * hgbnd
         htg <= 0.1f0 && (htg = 0.1f0)
         dgchk <= 0.04f0 && (htg = 0.1f0)
+        if D
+            rptl(s, " HT=", h, " HTLO=", AK_HTLO[sp], " HTHI=", AK_HTHI[sp], " HGBND=", hgbnd)
+            rpt(s, "(' HTGF 120F HT,HTG,DBH,DG =',6F10.4)", h, htg, d, dgchk); dbg_mark(s, i)
+        end
         # ak/htgf.f:404 HTG=SCALE*XHT*HTG*EXP(HTCON), XHT=XHMULT(ISPC) (:235, HTGMULT); MISHGF=1
         xht = active_multiplier(s.control, :htg, sp, cur_year)
         htg = scale * xht * htg * fexp(c.htg_cor[sp])
@@ -109,5 +126,6 @@ function height_growth!(s::StandState, ::SoutheastAlaska; scale::Float32 = 1.0f0
         (h + htg > cap) && (htg = max(cap - h, 0.1f0))
         t.ht_growth[i] = htg
     end
+    D && rpt(s, "(' LEAVING SUBROUTINE HTGF  CYCLE =',I5)", dbg_icyc(s))
     return s
 end

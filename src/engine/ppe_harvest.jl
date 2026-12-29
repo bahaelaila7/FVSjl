@@ -2,14 +2,14 @@
 # PPE (Parallel Processing Extension) — MXHRVP multistand harvest scheduling.
 # =============================================================================
 # Faithful port of the PPBASE "multistand treatment scheduling" subsystem
-# (recovered source scratchpad/ppe/recovered/ppbase/hv*.f, from FVS rev bc6e2377^;
+# (recovered source ppe/recovered/ppbase/hv*.f (work file, not kept), from FVS rev bc6e2377^;
 # every `HV`-prefixed name = multistand policy simulation). A landscape harvest-flow
 # allocator: once per master cycle, for each user-defined harvest *policy* it selects
 # which stands to cut so a landscape TARGET is met, cutting stands in PRIORITY order.
 #
 # This file ports the DETERMINISTIC allocation kernels; each is validated bit-exact
 # against a gfortran-16 driver-golden over the pristine Fortran (the wwpb/bmatct recipe:
-# scratchpad/ppe/mxhrvp/driver_hvsel.f linked over the historical FVSppe objects).
+# test/oracle/drivers/ppe/driver_hvsel.f linked over the historical FVSppe objects).
 # The `MXHRVP=10` policy cap and the status-code legend are from PPHVCM.F77.
 #
 # Status codes (IHVSTA, per stand × policy — PPHVCM.F77):
@@ -53,7 +53,9 @@ function hvsel!(status::AbstractVector{<:Integer},
                 lhvmxc::Bool = false, hvmxcc::Float32 = 0.0f0,
                 areas::Union{Nothing,AbstractVector{Float32}} = nothing,
                 border = nothing,
-                ihvext::Bool = false)
+                ihvext::Bool = false,
+                isnsrt::Union{Nothing,AbstractVector{Int32}} = nothing, lodsrt::Bool = true,
+                units = nothing, policy1 = nothing, on_split = identity, on_cntg_error = nothing)
     n = length(status)
     hvpart = 0.0f0
     # hvin.f:153-157 — external selection (IHVEXT=1) forces the EXACT partial-cut off.
@@ -63,8 +65,9 @@ function hvsel!(status::AbstractVector{<:Integer},
     # HVSEL:95 — sort the stand priorities into descending order (RDPSRT, LODSRT=.TRUE.).
     # _rdpsrt! reads `priority` and fills `isnsrt` with the descending order; `priority`
     # is untouched. (LODSRT=.TRUE. ⇒ lseq=true initializes the index.)
-    isnsrt = Vector{Int32}(undef, n)
-    _rdpsrt!(priority, isnsrt; lseq = true)
+    # The landscape run hands over ISNSRT and sorts it again for each policy (LODSRT = .FALSE. after the first).
+    isnsrt === nothing && (isnsrt = Vector{Int32}(undef, n))
+    _rdpsrt!(priority, isnsrt; lseq = lodsrt)
 
     # HVSEL:100-105 — sum the yield due to thinning (status-1 candidates only). Float32.
     thnyld = 0.0f0
@@ -86,19 +89,34 @@ function hvsel!(status::AbstractVector{<:Integer},
     else
         # HVSEL:118-269 — walk the stands in descending-priority order, accumulating
         # harvest yield until the target is met.
+        # `units` (LHVUNT, the CMUNIT option): the management ids; stands with the id of the one selected go with it.
+        # `policy1` (LHIER): IHVSTA(:,1) when this is a later policy; a stand selected under policy 1 is not available.
         lmore = true
-        @inbounds for ii in 1:n
-            ist = Int(isnsrt[ii])
+        for ii in 1:n
+            ist1 = Int(isnsrt[ii])
             # HVSEL:126 — skip stands whose status is not ±1.
-            abs(status[ist]) != 1 && continue
-            # (LHIER hierarchy / LHVUNT coordinated-unit branches omitted — options off.)
-            # HVSEL:167-175 — external selection (IHVEXT=1): never select a stand whose
-            # externally-supplied priority is ≤ 0 (mark 2, skip to the next stand).
-            if ihvext && priority[ist] <= 0.0f0
-                status[ist] = 2
+            abs(status[ist1]) != 1 && continue
+            if policy1 !== nothing && abs(policy1[ist1]) == 3
+                status[ist1] = 2
                 continue
             end
-            if lmore
+            for jj in ii:((units !== nothing && units[ist1] != "NONE") ? n : ii)
+                ist = Int(isnsrt[jj])
+                if jj > ii
+                    abs(status[ist1]) == 2 && break
+                    abs(status[ist]) != 1 && continue
+                    units[ist1] != units[ist] && continue
+                end
+                # HVSEL:167-175 — external selection (IHVEXT=1): never select a stand whose
+                # externally-supplied priority is ≤ 0 (mark 2, skip to the next stand).
+                if ihvext && priority[ist] <= 0.0f0
+                    status[ist] = 2
+                    continue
+                end
+                if !lmore
+                    status[ist] = 2                                  # HVSEL:262 — past the target
+                    continue
+                end
                 # HVSEL:185-188 — if the selected-yield is ~0, don't cut it: mark 2.
                 if yield_sel[ist] < 0.000001f0
                     status[ist] = 2
@@ -108,46 +126,33 @@ function hvsel!(status::AbstractVector{<:Integer},
                 # (would-be-clearcut, status -1) stand would create more than HVMXCC
                 # contiguous clear-cut acres with the already-selected clearcut stands,
                 # do NOT select it: mark 2 and skip. Non-clearcut candidates (+1) return
-                # contig 0 from hvcntg and are never vetoed.
+                # contig 0 from hvcntg and are never vetoed. (HVCNTG gets II, not JJ.)
                 if lhvmxc
                     contig = hvcntg(ii, isnsrt, status, areas, border)
-                    if contig > hvmxcc
+                    if isnan(contig)                                 # an area is missing: the constraint is dropped
+                        on_cntg_error === nothing || on_cntg_error(); lhvmxc = false
+                    elseif contig > hvmxcc
                         status[ist] = 2
                         continue
                     end
                 end
                 # HVSEL:209 — proportion of THIS stand needed to meet the target.
                 pneed = (target - (thnyld + hrvyld)) / yield_sel[ist]
-                if pneed >= 0.999f0
+                if pneed >= 0.999f0 || (!lprtct && pneed > 0.5f0)
                     # HVSEL:217-224 — need (at least) the whole stand: select it (±3),
                     # add its harvest yield, remove its thinning yield from the pool.
+                    # Without EXACT more than half of the last stand is rounded up.
                     status[ist] = 3 * status[ist]
                     hrvyld += yield_sel[ist]
                     thnyld -= yield_notsel[ist]
+                elseif lprtct && pneed > 0.01f0                      # HVSEL:238-256
+                    status[ist] = 4                                  # part of the stand
+                    hrvyld += yield_sel[ist] * pneed
+                    hvpart = pneed; on_split(ist)
                 else
-                    # HVSEL:238-256 — only part of this (marginal) stand is needed.
-                    if lprtct
-                        if pneed > 0.01f0
-                            status[ist] = 4                       # partial cut + thin
-                            hrvyld += yield_sel[ist] * pneed
-                            hvpart = pneed
-                        else
-                            status[ist] = 2                       # too small — thin it
-                        end
-                    else
-                        if pneed > 0.5f0
-                            status[ist] = 3 * status[ist]         # round up: select
-                            hrvyld += yield_sel[ist]
-                            thnyld -= yield_notsel[ist]
-                        else
-                            status[ist] = 2                       # round down: don't
-                        end
-                    end
-                    lmore = false                                 # target reached
+                    status[ist] = 2
                 end
-            else
-                # HVSEL:262 — past the target: this stand is not needed.
-                status[ist] = 2
+                pneed >= 0.999f0 || (lmore = false)                  # target reached
             end
         end
     end
@@ -172,7 +177,7 @@ place so the stands forming a contiguous region with the subject are at the top 
 `areas[s]` = stand `s`'s area (acres); `border(i,j)::Float32` = the shared-border length of
 stands `i,j` (≥ 0 if they share a border, < 0 if not — SPNBBD's `X.GE.0.0` test). Returns
 the total contiguous area and `nneig`. Float32 area accumulation, bit-exact vs the Fortran
-(driver-golden scratchpad/ppe/mxhrvp/driver_spcntg.f). Grows the region breadth-first from
+(driver-golden test/oracle/drivers/ppe/driver_spcntg.f). Grows the region breadth-first from
 the subject: each contiguous stand `i` pulls in any not-yet-added stand `j` sharing a border
 (swapping it up into the contiguous block), until no frontier stand has an outside neighbor.
 """
@@ -239,24 +244,6 @@ arithmetic, so bit-exact by construction (hvccut.f:36-37).
 """
 hvccut(tstv2_1::Float32, tstv2_7::Float32, dctpa::Float32, dctop::Float32)::Int =
     (tstv2_1 < dctpa && tstv2_7 < dctop) ? -1 : 1
-
-"""
-    eval_policy_expr(expr, harvest; cycle=1, year=0, state=nothing) -> Float32
-
-Compile-and-evaluate a MXHRVP policy expression (TARGET / PRIORITY / CREDIT) — the
-`ALGCMP`+`ALGEVL` path (hvin.f/hvaloc.f) — by reusing the already-validated event-monitor
-parser (`parse_event_condition`) and evaluator (`eval_event`). `harvest::HarvestVars`
-supplies the PPE landscape/policy variables (AVB*/TOTALWT/OLDTARG/SELECTED); `state`
-(a `StandState`, optional) supplies per-stand variables (BBA/AGE/…) for PRIORITY/CREDIT.
-The evaluator's Float32 arithmetic is bit-exact to ALGEVL (validated by the event-monitor
-tests); this only widens the variable set. In hot paths parse the expression once with
-`parse_event_condition` and reuse the AST across stands via `eval_event(ast, ctx)`.
-"""
-function eval_policy_expr(expr::AbstractString, harvest::HarvestVars;
-                          cycle::Integer = 1, year::Integer = 0, state = nothing)::Float32
-    ast = parse_event_condition(expr)
-    return eval_event(ast, EventCtx(Int(cycle), Int(year), state, harvest))
-end
 
 # --- label-set membership (base FVS lbmemr.f/lb1mem.f) ----------------------
 # A stand's label set (SLSET) is a comma-space-delimited string of labels, e.g.
@@ -336,133 +323,4 @@ function lbunin(set1::AbstractString, set2::AbstractString)
         ip = ip + lenwrk + 2
     end
     return (union, kode)
-end
-
-# --- the MXHRVP master-cycle coordinator (hvaloc.f) ------------------------
-# MSPLABEL up to the '.' — the candidate-pool key (the part after '.' ties coordinated
-# policies to one pool; hvin.f LNHPLB(.,2)).
-_mslabel_base(lab::AbstractString) =
-    (i = findfirst('.', lab); i === nothing ? String(strip(lab)) : String(strip(lab[1:prevind(lab, i)])))
-
-"""
-    ppe_read_rdaccess(path) -> Dict{String,Float32}
-
-Port of the IHVEXT read-back — `SPRDRD` + `SPRDIS` (sprdrd.f/sprdis.f) reading the external
-selector's `PPE_FFERdAccess.txt` into a stand-id → priority map (which HVALOC assigns to
-`HVPRI`). Format `(A26,T30,F10.0)`: the stand id is columns 1-26 (trimmed), the priority
-value columns 30-39. A `-999` in the id column terminates; a blank id line is skipped; a
-blank value field maps to `-99999.0` (SPRDRD's missing-value sentinel). Bit-exact vs the
-gfortran-16 driver-golden scratchpad/ppe/mxhrvp/driver_sprd.f (the real SPRDRD/SPRDIS).
-"""
-function ppe_read_rdaccess(path::AbstractString)
-    d = Dict{String,Float32}()
-    for raw in eachline(path)
-        line = rpad(raw, 39)                       # pad so the fixed columns exist
-        id26 = line[1:26]
-        occursin("-999", id26) && break            # '-999' terminates (sprdrd.f:20)
-        id = strip(id26)
-        isempty(id) && continue                    # blank id skipped
-        valfield = strip(line[30:39])              # T30,F10.0
-        d[String(id)] = isempty(valfield) ? -99999.0f0 : parse(Float32, valfield)
-    end
-    return d
-end
-
-"""
-    ppe_run_landscape_harvest!(stands; variant, labels, mslabel, target_expr, priority_expr,
-                               credit_expr, master_years, period=5, lprtct=false) -> Vector
-
-The MXHRVP master-cycle coordinator (hvaloc.f) composed from the validated kernels. Per
-master-cycle year it selects which member stands to cut so the landscape `target_expr` is
-met, in `priority_expr` order — faithful to hvaloc.f with the constraint options OFF
-(LHVMXC max-contiguous-clearcut, LHVUNT coordinated units, LHIER hierarchy, IHVEXT external
-selection — deferred/documented).
-
-Each member `stands[i]` is a keyfile with area weight `.area`; `labels[i]` is its stand
-label set (SPLABEL). For each stand it projects once (the already-validated engine via
-`write_sum_file`) and, at each master-cycle year, runs the HVTHN1/HVHRV1 trial-cut — the
-stand's own scheduled cuts under `SELECTED=0` (→ HVTHIN, yield-if-not-selected) and
-`SELECTED=1` (→ HVYLDS, yield-if-selected) — then evaluates `credit_expr` and `priority_expr`
-(`eval_policy_expr`, the ALGEVL path). Candidacy is `lbmemr(mslabel, labels[i])`. Then per
-year: accumulate the area-weighted landscape stats, evaluate `target_expr`, and call `hvsel!`.
-
-Returns one NamedTuple per master year: `(year, target, stand_ids, priority, credit,
-selected, selected_resource, nonselected_supply, pct_of_target)` — the HVSEL selection table.
-"""
-function ppe_run_landscape_harvest!(stands::AbstractVector{PPEStand}; variant,
-        labels::AbstractVector{<:AbstractString}, mslabel::AbstractString,
-        target_expr::AbstractString, priority_expr::AbstractString, credit_expr::AbstractString,
-        master_years::AbstractVector{<:Integer}, period::Integer = 5, lprtct::Bool = false,
-        rdaccess::Union{Nothing,AbstractString} = nothing,
-        faithful::Bool = true)
-    # IHVEXT=1 external harvest selection (hvaloc.f/hvsel.f): when a road-access file is
-    # supplied, the per-stand PRIORITY is OVERRIDDEN by the external selector's values
-    # (SPRDRD/SPRDIS read of PPE_FFERdAccess.txt → HVPRI) and HVSEL runs in external mode
-    # (never selects a stand whose supplied priority is ≤ 0). The read-back file is the
-    # USER-approved staged read: stage the file the external selector would emit.
-    rdmap = rdaccess === nothing ? nothing : ppe_read_rdaccess(rdaccess)
-    n = length(stands)
-    length(labels) == n || error("ppe_run_landscape_harvest!: labels/stands length mismatch")
-    yrs = Int.(master_years); yrset = Set(yrs)
-    pri  = [Dict{Int,Float32}() for _ in 1:n]     # PRIORITY per master year
-    ythn = [Dict{Int,Float32}() for _ in 1:n]     # HVTHIN (SELECTED=0)
-    yhrv = [Dict{Int,Float32}() for _ in 1:n]     # HVYLDS (SELECTED=1)
-    ids  = Vector{String}(undef, n)
-    for (i, ps) in enumerate(stands)
-        got = false
-        for s in each_stand(ps.keyfile; variant = variant, faithful = faithful)
-            s.control.unprocessed && continue          # never reached PROCESS (each_stand)
-            notre!(s); setup_growth!(s); compute_volumes!(s)
-            ids[i] = String(strip(s.plot.stand_id)); got = true
-            # HVTHN1/HVHRV1: the stand's own scheduled cuts run under SELECTED=0 / SELECTED=1,
-            # then CREDIT is evaluated. A stand with no SELECTED-gated cut ⇒ CUTS is a no-op and
-            # both reduce to CREDIT(state); a SELECTED-gated cut makes HVYLDS ≠ HVTHIN.
-            hook = (st, yr, _pl, cy) -> begin
-                y = Int(yr)
-                if y in yrset
-                    pri[i][y]  = eval_policy_expr(priority_expr, HarvestVars(); state = st, cycle = Int(cy), year = y)
-                    ythn[i][y] = eval_policy_expr(credit_expr, HarvestVars(; selected = 0f0); state = st, cycle = Int(cy), year = y)
-                    yhrv[i][y] = eval_policy_expr(credit_expr, HarvestVars(; selected = 1f0); state = st, cycle = Int(cy), year = y)
-                end
-            end
-            write_sum_file(IOBuffer(), s; period = Int(period), stand_id = ids[i], mgmt_id = "NONE",
-                           variant = variant_code(s.variant), date = "x", time = "y", cycle_hook = hook)
-            break
-        end
-        got || error("ppe_run_landscape_harvest!: keyfile $(ps.keyfile) produced no stand")
-    end
-    base = _mslabel_base(mslabel)
-    out = NamedTuple[]
-    for y in yrs
-        cand = Int[i for i in 1:n if lbmemr(base, labels[i]) && haskey(yhrv[i], y)]
-        isempty(cand) && continue
-        prio = Float32[pri[c][y]  for c in cand]
-        ysel = Float32[yhrv[c][y] for c in cand]
-        ynot = Float32[ythn[c][y] for c in cand]
-        # IHVEXT=1: override the computed priorities with the external selector's values
-        # (by stand id), keyed exactly as SPRDIS looks them up.
-        if rdmap !== nothing
-            for (k, c) in enumerate(cand)
-                prio[k] = get(rdmap, strip(ids[c]), 0.0f0)
-            end
-        end
-        status = fill(1, length(cand))
-        # area-weighted landscape stats (TRGSTS/PTSTV1) for a stats-based TARGET; a constant
-        # TARGET (msp.key) ignores them. AVBBA is the weighted mean priority proxy here.
-        totalwt = sum(Float32(stands[c].area) for c in cand)
-        avbba = totalwt > 0f0 ?
-            sum(Float32(stands[c].area) * prio[k] for (k, c) in enumerate(cand)) / totalwt : 0f0
-        hv = HarvestVars(; avbba = avbba, totalwt = totalwt)
-        target = eval_policy_expr(target_expr, hv; year = y)
-        st2, hvpart, hrvyld, thnyld = hvsel!(status, prio, ysel, ynot, target;
-                                             lprtct = lprtct, ihvext = rdmap !== nothing)
-        sel = Bool[st2[k] != 2 for k in eachindex(cand)]          # status 3/4 = selected, 2 = not
-        partial = Int[st2[k] == 4 ? k : 0 for k in eachindex(cand)]  # the one status-4 stand (0 = none)
-        pct = target > 0f0 ? (hrvyld + thnyld) / target * 100f0 : 0f0
-        push!(out, (year = y, target = target, stand_ids = String[ids[c] for c in cand],
-                    priority = prio, credit_sel = ysel, credit_notsel = ynot,
-                    status = copy(st2), selected = sel, hvpart = hvpart,
-                    selected_resource = hrvyld, nonselected_supply = thnyld, pct_of_target = pct))
-    end
-    return out
 end

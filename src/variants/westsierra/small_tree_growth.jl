@@ -154,7 +154,8 @@ end
 
 function small_tree_growth!(s::StandState, stash, ::WestSierra; fint::Float32 = 10.0f0)
     p, t, c = s.plot, s.trees, s.calib
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     cw = clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # CLGMULT WK4 (ws/regent.f:359); nothing ⇒ 1
     sd = s.coef.species
     # AVH = the COMMON AVHT40 of the last DENSE (cycle start: CRATET's IND at cycle 0, gradd.f:186's after)
@@ -166,6 +167,7 @@ function small_tree_growth!(s::StandState, stash, ::WestSierra; fint::Float32 = 
     pctred = WS_RG_AB[1] + xden*(WS_RG_AB[2] + xden*(WS_RG_AB[3] + xden*(WS_RG_AB[4] +
              xden*(WS_RG_AB[5] + xden*WS_RG_AB[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9982, avh, relden, xden, pctred)
     trip = stash !== nothing && !isempty(stash.dgU)
     yr_now = current_cycle_year(s)                              # ws/regent.f MULTS(3/6, IY(ICYC))
     # ws/regent.f:255-277 is SPECIES-MAJOR (DO 30 ISPC … I=IND1(I3)); the per-tree ZZRAN draw must follow it.
@@ -176,7 +178,7 @@ function small_tree_growth!(s::StandState, stash, ::WestSierra; fint::Float32 = 
         icr = Float32(t.crown_pct[i])
         crf = icr / 10f0                                        # CR = ICR/10 passed to smhtgf
         si = p.sp_site_index[sp]
-        con = fexp(c.htg_cor_small[sp])                          # RHCON·fexp(HCOR); HCOR=0 ⇒ 1
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         xrhgro = active_multiplier(s.control, :regh, sp, yr_now)   # XRHGRO=XRHMLT(ISPC) (REGHMULT)
         xrdgro = active_multiplier(s.control, :regd, sp, yr_now)   # XRDGRO=XRDMLT(ISPC) (REGDMULT)
         # ws/regent.f:265-270 — GB(21)/MC(41) equations are 10-yr (UT/SO); every WS-native species' SMHTGF
@@ -200,6 +202,7 @@ function small_tree_growth!(s::StandState, stash, ::WestSierra; fint::Float32 = 
             bal = ((100f0 - t.crown_ratio[i]) / 100f0) * ba
             htgrr = ws_smhtgf(sp, d, crf, ba, bal, si, h)
         end
+        tr && ws_rg_pot!(s, i, sp, d, h, ba, ((100f0 - t.crown_ratio[i]) / 100f0) * ba, pctred, htgrr, false)
         xmn = WS_RG_XMIN[sp]; xmx = WS_RG_XMAX[sp]
         xwt = d <= xmn ? 0f0 : (d - xmn)/(xmx - xmn)
         cap = s.control.sp_size_cap[sp, 4]
@@ -235,6 +238,7 @@ function small_tree_growth!(s::StandState, stash, ::WestSierra; fint::Float32 = 
             end
             htg < 0.1f0 && (htg = 0.1f0)
             htg = htgf_cap(htg, h, cap)   # ws/regent.f:394-397 SIZCAP (0 is a real cap)
+            tr && ws_rg_tree!(s, i, l == 0 ? i : n + 2i - 2 + l, sp, d, h, false, false, htgrr, con, xrhgro, xrdgro, fnt, zzran, cw === nothing ? 1f0 : cw[i], lthg, dglt, htg)
             dbhk, dg = _ws_regent_dg(s, ifor, sp, msp, d, h, htg, si, bkpt, scale, scale2, dglt, xrdgro)
             if l == 0
                 t.ht_growth[i] = htg; t.diam_growth[i] = dg
@@ -246,7 +250,9 @@ function small_tree_growth!(s::StandState, stash, ::WestSierra; fint::Float32 = 
                 stash.is_small[i] = true
             end
         end
+        tr && rw_end!(s, i)
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -259,6 +265,7 @@ N≥NCALHT(5), ≤0 ⇒ 1E−4, trapped to [0.0821, 12.1825] else 1. HCOR = ln(C
 function ws_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s
     ba = c.cratet_ba; relden = c.cratet_relden
@@ -266,8 +273,9 @@ function ws_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     x = avh * (relden / 100f0); x > 300f0 && (x = 300f0)
     pctred = WS_RG_AB[1] + x*(WS_RG_AB[2] + x*(WS_RG_AB[3] + x*(WS_RG_AB[4] + x*(WS_RG_AB[5] + x*WS_RG_AB[6]))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9989, avh, relden, x, pctred)
     @inbounds for sp in 1:size(isct, 1)
-        i1 = Int(isct[sp, 1]); i1 == 0 && continue
+        i1 = Int(isct[sp, 1]); (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = Int(isct[sp, 2])
         si = p.sp_site_index[sp]
         regyr = (sp == 21 || sp == 41) ? 10f0 : 5f0
@@ -294,11 +302,15 @@ function ws_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             else
                 edh = ws_smhtgf(sp, d, cr, ba, bal, si, h)
             end
+            tr && ws_rg_pot!(s, i, sp, d, h, ba, bal, pctred, edh, true)
             edh *= rhcon
+            tr && rpt(s, _EDHRH, i, sp, edh, rhcon)
             hg = t.ht_growth[i]; hg < 0.001f0 && continue
+            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, hg * scale3; dbh = saved_dbh[i])
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue
         snx /= snp; sny /= snp
         cornew = sny / snx
@@ -341,6 +353,7 @@ function ws_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
     ifor = Int(p.forest_idx); dgsd = s.control.dg_sd
     yr_now = current_cycle_year(s)
+    tr = dbg(s, "REGENT"); tr && (rg_head(s, s.variant, 0f0, 0f0); rpt(s, _RW_9982, avht, ccf, xden, pctred))
     newidx = sort(collect((nstart + 1):t.n); by = i -> (Int(t.species[i]), i))   # esgent.f:49 SPESRT → IND1
     @inbounds for i in newidx
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -362,13 +375,12 @@ function ws_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
         msp = WS_RG_SMTMAP[sp]
         regyr = (sp == 21 || sp == 41) ? 10f0 : 5f0
         scale = fnt / regyr
-        local htg::Float32
+        local htg::Float32; htgrr = con = zzran = 0f0
         if lskiph
             htg = 0f0
         else
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
-            local htgrr::Float32
             if sp == 41
                 xv = icr / 100f0; vigor = 150f0*fpow(xv,3f0)*fexp(-6f0*xv) + 0.3f0; vigor > 1f0 && (vigor = 1f0)
                 pothtg = ((1.47043f0 + 0.23317f0*si) / (31.56252f0 - 0.05586f0*si)) * 10f0
@@ -381,8 +393,8 @@ function ws_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
             else
                 htgrr = ws_smhtgf(sp, d, crf, ba_pre, ba_pre, si, h)     # BAL=((100−PCT)/100)·BA, PCT=0
             end
+            tr && ws_rg_pot!(s, i, sp, d, h, ba_pre, ba_pre, pctred, htgrr, false)
             htgr = htgrr * con
-            zzran = 0f0
             if dgsd >= 1f0
                 while true
                     zzran = bachlo(s.rng, 0f0, 1f0)
@@ -394,6 +406,8 @@ function ws_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
             cap = s.control.sp_size_cap[sp, 4]
             htg = htgf_cap(htg, h, cap)   # ws/regent.f:394-397 SIZCAP (0 is a real cap)
         end
+        tr && ws_rg_tree!(s, i, i, sp, d, h, true, lskiph, htgrr, con, active_multiplier(s.control, :regh, sp, yr_now), active_multiplier(s.control, :regd, sp, yr_now), fnt, zzran,
+                          t.htimlt[i], 0f0, 0f0, htg)
         bkpt = sp == 21 ? 99f0 : (sp == 4 || sp == 23) ? 7f0 : 3f0
         if d < bkpt
             hk = h + htg
@@ -415,7 +429,9 @@ function ws_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
             dgk = ws_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
             t.dbh[i] = dbhk; t.diam_growth[i] = dgk
         end
+        t.ht_growth[i] = htg; tr && rw_end!(s, i)
         esgent_finish!(t, i, htg, _WS_ES_HHTMAX[sp])
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end

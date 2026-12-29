@@ -24,7 +24,7 @@ const _AK_VOL_JSP = Int[34, 34, 31, 0, 0, 0, 0, 33, 34, 32, 34, 34, 0, 0, 0, 0, 
 
 # AK species (1..23) → R10D2H equation group = the voleq(8:10) FIA code that VOLEQDEF assigns
 # (MEASURED from the live FVSak_clean VOLEQHEAD table: TA/WS/LS/BE/OS=094, PB/AB/AS=375,
-# BA/CW/WI/SU/OH=747). 0 = F32 (conifers) or CUR (AD/RA → A32CURW351, follow-on). These are the
+# BA/CW/WI/SU/OH=747). 0 = F32 (conifers) or CUR (AD/RA → A32CURW351, below). These are the
 # `A00DVEW###` woodland/interior species that dispatch grossvol MDL='DVE' → DVEST → R10D2H.
 # SF AF YC  TA WS LS BE  SS LP RC WH MH  OS  AD RA  PB  AB  BA  AS  CW  WI  SU  OH
 const _AK_DVE_GRP = Int[0, 0, 0, 94, 94, 94, 94, 0, 0, 0, 0, 0, 94, 0, 0, 375, 375, 747, 375, 747, 747, 747, 747]
@@ -833,10 +833,6 @@ end
 function compute_volumes_ak!(s::StandState)
     t = s.trees
     htb = zeros(Float32, 2)
-    # ie/vols.f:86-90 (linked by FVSak) zeroes HT2TD over ALL MAXTRE slots, so the per-slot stale HT2TD a TREDEL/ESCPRS
-    # left above ITRN (read by ak/estab.f's :2122/:2220 record blocks) survives only until the next VOLS (MEASURED
-    # FVSak_up escprs ak_t1: cycle-1 reused slots report the compress leftover, cycle-2 ones 0).
-    fill!(t.stale_ht2bf, 0f0); fill!(t.stale_ht2cf, 0f0)
     ecl = econ_log_capture(s)                        # ie/vols.f ECVOL per-log arrays (ECON units 4/5), else nothing
     @inbounds for i in 1:(t.n + t.ndead)
         # vols.f:88 zeroes HT2TD for every record, then vols.f:110 `IF(P.LE.0.0) GO TO 200` skips a record MORTS zeroed
@@ -866,7 +862,7 @@ function compute_volumes_ak!(s::StandState)
             t.merch_top_cf[i] = d >= m.dbhmin ? htb[1] : 0f0
             t.merch_top_bf[i] = d >= m.bfmind ? htb[2] : 0f0
         end
-        bfok = (1 <= sp <= 23) && west_bf_ok(s.control, sp, d)   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = (1 <= sp <= 23) && west_bf_ok(s.control, sp, d, i)   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bfok || (bf = 0f0)
         if tkill && tcf > 0f0 && 1 <= sp <= 23
             bark = bk > 0f0 ? bk : ak_bratio(sp, d)          # vols.f:150 BARK=BRATIO(ISPC,D,H)

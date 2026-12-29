@@ -9,7 +9,7 @@
 # were FROZEN at their cycle-0 inventory value; that starved the crown-vigor modifier CRMOD in the
 # FVS-native height-growth kernel (oc/htgf.f: HTG = POTHTG·1.016605·(1−exp(−4.26558·CR))·RHMOD), so
 # LP under-grew ~0.15 ft/cycle (oracle CR 0.35→0.53 over 10 cycles; jl stuck at 0.35). See
-# scratchpad/lp_height/VALIDATION.md for the per-tree A/B vs FVSoc_clean.
+# lp_height/VALIDATION.md (work file, not kept) for the per-tree A/B vs FVSoc_clean.
 #
 # Coefficients (oc/crown.f CRCONS DATA) indexed by the 17 OC crown groups; species→group via IMAP.
 # oc/crown.f uses LORGANON=.TRUE. for OC ⇒ the `.NOT.LORGANON`-guarded ICRI<10 bumps (crown.f:386,430)
@@ -74,13 +74,17 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
         (lstart && t.tpa[i] <= 0f0) && continue
         sp = Int(t.species[i]); (sp < 1 || sp > 50) && continue
         (lstart && t.crown_pct[i] > 0) && continue        # oc/crown.f:228 keep the inventory crown
+        dbg_any(s) && dbg_crow!(s, i)
         iorg = org_ran && i <= length(c.op_iorg) && c.op_iorg[i] == 1
         # Cycling: the IORG=1 crown is written straight from CR2 in the growth hook, so the record is done.
         # At LSTART the hook has not run: oc/crown.f:281 still takes the ORGANON CR2 for a MISSING crown.
         icr = Int(t.crown_pct[i])
         # trees the growth hook processed (slots 1..length(op_mortexp)) already carry CR2 in crown_pct; trees ESTAB added
         # after it fall through with the STALE slot IORG and CR2=0 (oc/crown.f:281-288, execute2.f:210).
-        (iorg && !lstart && i <= length(c.op_mortexp)) && continue
+        # (A cycle that triples has done nothing inline: there the crown comes from CR2 below, for the copies too.)
+        iorg && !lstart && dbg_any(s) && i <= length(c.op_mortexp) && i <= length(c.oc_cr0) &&
+            dbg_crown_org!(s, i, get(get(dbg_saved(s), :oc_cr2, Dict{Int,Float32}()), i, 0f0), Int(c.oc_cr0[i]), lstart)
+        (iorg && !lstart && i <= length(c.op_mortexp) && oc_inline(s)) && continue
         d = t.dbh[i]; h = t.height[i]
         pt = Int(t.plot_id[i]); prd = _prd(pt); qmdplt = _qmdplt(pt)
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
@@ -89,7 +93,8 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
         # bin/FVSoc_CmakeDir/FVSoc_sourceList.txt:71 `../../ca/dubscr.f`), NOT the Weibull path.
         if d < 1f0 && lstart
             icr != 0 && continue                          # oc/crown.f:409 IF(ICR.NE.0) GO TO 60
-            cr = _ca_dubscr(s.rng, sp, d, h, p.basal_area, prd, qmdplt)
+            cr = _ca_dubscr(s.rng, sp, d, h, p.basal_area, prd, qmdplt, s)
+            dbg_any(s) && dbg_crown_dub!(s, i, cr)
             icri = trunc(Int, cr * 100f0 + 0.5f0)
             inband && (icri = trunc(Int, Float32(icri) * cmult))          # oc/crown.f:415-417 DUBSCR band
             icri > 95 && (icri = 95)
@@ -106,6 +111,7 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
         local chg::Float32 = 0f0
         if iorg                                           # ORGANON crown (oc/crown.f:281-288) — LSTART only
             cr2 = organon_cr2_slot(c, i, (lstart || i <= length(c.op_mortexp)) && i <= length(c.op_cr2))   # COMMON CR2 beyond the stash
+            dbg_any(s) && dbg_crown_org!(s, i, cr2, icr, lstart)
             crnew = round(cr2 * 100f0, RoundNearestTiesAway)   # ANINT(CR2*100)
             chg = crnew - Float32(icr)
         elseif sp == 23 || sp == 50                       # RW/GS logistic (oc/crown.f CASE(23,50))
@@ -115,6 +121,7 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
             x = 1f0 / (1f0 + fexp(xl))
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
             crnew = x * 10f0 * 10f0                       # CASE(23,50): CRNEW = X*10, then ×10
+            dbg_any(s) && (dbg_crown_rw!(s, i, prd, qmdplt); dbg_crown_x!(s, i, x, x * 10f0, icr, lstart))
         else
             A = OC_WEIBA[grp]
             B = OC_WEIBB0[grp] + OC_WEIBB1[grp] * acrnew; B < 3f0 && (B = 3f0)
@@ -123,8 +130,10 @@ function crown_ratio_update!(s::StandState, ::OregonCoast; fint::Float32 = 5.0f0
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale   # RANN path (d=0)
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0   # oc/crown.f (-1.0*ALOG(1-X))**(1.0/C): powf
+            crn = A + B * fpow(-flog(1f0 - x), 1f0 / C); crnew = crn * 10f0   # oc/crown.f (-1.0*ALOG(1-X))**(1.0/C): powf
+            dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
         end
+        iorg || dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
         if !iorg && !(lstart || icr == 0)                 # ±1%/yr limit (crown.f:346-349)
             chg = crnew - Float32(icr)
             pdifpy = chg / Float32(icr) / fint
@@ -162,7 +171,7 @@ function _oc_dead_crown_dub!(s::StandState)
     dub_dead_crowns!(s) do i
         pt = Int(t.plot_id[i])
         icri_round(_ca_dubscr(s.rng, Int(t.species[i]), t.dbh[i], t.height[i], s.plot.basal_area,
-                              _prd(pt), _qmdplt(pt)))
+                              _prd(pt), _qmdplt(pt), s))
     end
     return s
 end

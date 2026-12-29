@@ -7,9 +7,8 @@
 #   SITEAR (per-sp) -> p.sp_site_index   (ie/sitset.f: MAPSIT(ITYPE,sp) default when 0)
 # Also sets IGL (geo-location) -> p.geo_location and the SDImax defaults (BAMAXA/SDIDEF).
 #
-# habtyp NUMERIC path only (STDINFO habitat code): the PVREF plant-association-reference
-# crosswalk + HBDECD Region-6 plant-community decode are deferred (fire only for CPVREF /
-# R6 inputs). Validated: kod=570 -> ITYPE=17, forest 118 -> IFOR=11 (live FVSie iet01).
+# This is habtyp's numeric path (STDINFO habitat code); the PVREF crosswalk and the HBDECD decode of plant-community
+# codes are in the shared habitat readers. Validated: kod=570 -> ITYPE=17, forest 118 -> IFOR=11 (live FVSie iet01).
 # =============================================================================
 
 # ie/habtyp.f + ie/blkdat.f JTYPE(95): habitat-code brackets (identical to KT_JTYPE).
@@ -141,12 +140,14 @@ function ie_cratet_site_adjust!(s::StandState)
         temccf += ie_tree_ccf(Int(t.species[i]), t.dbh[i]) * t.tpa[i]
     end
     temccf < 125f0 && (temccf = 125f0)
+    dbg_cratet_sitear!(s, false)
     @inbounds for sp in (13, 17)
         si = p.sp_site_index[sp]
         p.sp_site_index[sp] = 9.89311f0 - 0.19177f0 * 50f0 + 0.00124f0 * 50f0^2 -
             0.00082f0 * (temccf - 125f0) * si + 0.01387f0 * 50f0 * si -
             0.0000455f0 * 50f0^2 * si
     end
+    dbg_cratet_sitear!(s, true; temccf, sps = (13, 17))
     return s
 end
 

@@ -1,0 +1,51 @@
+cmd --keywordfile={v}_m.key
+stop 1 1990
+species
+setspecies baimult mul 1.3
+setspecies reghmult mul 1.2 2 1
+setspecies regdmult mul 0.7
+setspecies htgmult mul 0.8 3 1
+setspecies mortmult mul 1.6
+setspecies mortdia2 const 12
+setspecies maxht const 60 3 0
+setspecies maxdbh const 20 4 0
+setspecies minmort const 0.4 4 0
+species
+stop 5 1990
+species
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+stop 6 1990
+species
+stop 1 2000
+species
+stop 5 2000
+species
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+setspecies mcstmp const 1.5 2 0
+setspecies mctopd const 5 2 1
+setspecies mcmind const 7
+setspecies bfmind const 10
+setspecies bftopd const 8
+setspecies scfmind const 11
+setspecies bfmeth const 10
+setspecies spccf const 3
+stop 1 2010
+species
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+setspecies mortmult const 1
+setspecies baimult const 1
+stop 5 2010
+species
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+stop 5 2020
+species
+finish
+summary

@@ -35,7 +35,7 @@ using Test, FVSjl
     @test !any(s.control.ht_drag_sp)
 
     # INVOKE a single species (field 1 = a species code) flags only that species.
-    s2 = FVSjl.StandState(FVSjl.Southern())
+    s2 = FVSjl.StandState(FVSjl.Southern()); FVSjl.init_blockdata!(s2, s2.variant)      # the species codes SPDECD compares with
     idx = Int(first(FVSjl.resolve_species("SM", s2.variant, s2.species, s2.coef)))
     if idx > 0
         FVSjl.kw_nohtdreg!(s2, mkrec("SM", 1))

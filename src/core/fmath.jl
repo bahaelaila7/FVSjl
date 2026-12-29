@@ -24,22 +24,25 @@ const _POW = Ref{Ptr{Cvoid}}(C_NULL)
 const _ACTIVE = Ref{Bool}(false)
 
 "Compile deps/fvsmath.f90 to a shared lib with gfortran if not already present. Returns true on success."
-function _ensure_built()
-    isfile(_SO) && return true
+function _ensure_built(so = _SO, src = _SRC)
+    isfile(so) && return true
+    isfile(src) || return false
     gf = Sys.which("gfortran")
     gf === nothing && return false
     try
-        run(pipeline(`$gf -shared -fPIC -O2 -o $_SO $_SRC`; stdout = devnull, stderr = devnull))
+        run(pipeline(`$gf -shared -fPIC -O2 -o $so $src`; stdout = devnull, stderr = devnull))
     catch
         return false
     end
-    return isfile(_SO)
+    return isfile(so)
 end
 
-function __init__()
+"Use the companion library in `dir` (built there from its source if need be); without one, the Julia fallback."
+function load!(dir::AbstractString)
+    so = joinpath(dir, basename(_SO))
     try
-        _ensure_built() || return
-        lib = Libdl.dlopen(_SO)
+        _ensure_built(so, joinpath(dir, basename(_SRC))) || return
+        lib = Libdl.dlopen(so)
         _EXP[] = Libdl.dlsym(lib, :f32_exp)
         _LOG[] = Libdl.dlsym(lib, :f32_log)
         _POW[] = Libdl.dlsym(lib, :f32_pow)
@@ -49,6 +52,7 @@ function __init__()
     end
     return
 end
+__init__() = load!(dirname(_SO))
 
 "true when the gfortran companion is loaded and calls route to it (else Julia fallback)."
 @inline is_active() = _ACTIVE[]
@@ -128,5 +132,8 @@ const _LIBM = "libm.so.6"
 @inline dlog(x::Float64) = ccall((:log, _LIBM), Float64, (Float64,), x)
 @inline dpow(x::Float64, y::Float64) = ccall((:pow, _LIBM), Float64, (Float64, Float64), x, y)
 @inline dlog10(x::Float64) = ccall((:log10, _LIBM), Float64, (Float64,), x)
+@inline dsin(x::Float64) = ccall((:sin, _LIBM), Float64, (Float64,), x)
+@inline dcos(x::Float64) = ccall((:cos, _LIBM), Float64, (Float64,), x)
+@inline dtan(x::Float64) = ccall((:tan, _LIBM), Float64, (Float64,), x)
 
 end # module FMath

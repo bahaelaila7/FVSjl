@@ -8,37 +8,35 @@ Vegetation Simulator. It is a drop-in replacement for the live Fortran FVS — s
 ported and validated against the live relinked Fortran oracle, together with the
 extensions (FFE fire, FVS-Climate, WWPB beetle + PPE landscape, Western Root Disease,
 dwarf mistletoe, budworm/tussock/beetle insect models, COVER, Event Monitor, ECON,
-DBS database output, establishment). Validation status — see docs/PORT_STATUS.md:
-  * eastern SN/NE/CS/LS: EXHAUSTIVELY FIA-validated over the entire FVS-ready FIA
-    population (1,468,376 stands, 99.990% bit-exact-or-cornered — docs/fia_fullscale_results.md);
-  * the 20 western/non-eastern variants: validated bit-exact-or-cornered vs the live
-    relinked oracle per subsystem + large FIA sweeps; a full-population western sweep
-    to the eastern standard is under way.
+DBS database output, establishment). Validation status — see docs/status/PORT_STATUS.md:
+  * eastern SN/NE/CS/LS: checked over the whole FVS-ready FIA population (1,468,376 stands, docs/archive/sweeps/fia_fullscale_results.md);
+  * the other 20 variants: checked per subsystem and over large FIA samples.
 "cornered" = a divergence measured and reduced to a named floating-point primitive
 (the #206 OLDRN serial-correlation growth straddle, the RDPSRT self-thin tie-break,
 DGSCOR/volume ULP), not an unexplained difference.
 
-Design (see docs/ARCHITECTURE.md):
+Design (see docs/design/ARCHITECTURE.md):
   * all simulation state lives on an explicit `StandState` — no globals;
   * one state per stand/thread → safe parallelism;
   * pure numeric kernels + stateful orchestration → testable;
   * variants are dispatched via `AbstractVariant` singletons.
 
-Ported from the Fortran sources under /workspace/ForestVegetationSimulator and
-validated per subsystem/chunk against freshly-relinked live Fortran builds
-(FVS{v}_g16, gfortran-16). The doctrine is bit-exact-or-cornered vs the live oracle,
-gated by test/integration/test_multicycle.jl staying 339/11 byte-identical.
+Ported from the USDA Forest Service FVS sources and compared with live Fortran builds of the same sources, subsystem by
+subsystem: bit-exact, or a measured difference traced to a named floating-point operation. State of the checks:
+docs/status/CERTIFICATION_STATUS.md.
 """
 module FVSjl
 
 using Printf
 using SQLite
 using DBInterface
+using Serialization
 
 # --- core (order matters: parameters → rng/units/trees → variant → state) ----
 include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
-using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, fsin, fcos,
+using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
     ftan, fatan, fasin, facos, expf, logf, powf, log10f
+include("core/datadir.jl")                     # where the data files are
 include("core/parameters.jl")
 include("core/rng.jl")
 include("core/units.jl")
@@ -98,7 +96,7 @@ include("variants/britishcolumbia/species.jl")          # BC species block-data 
 include("variants/britishcolumbia/becset.jl")           # BC BEC-zone parse (habtyp) + sitset BAMAX table — chunk 2
 include("variants/britishcolumbia/site_index.jl")       # BC site/habitat (chunk 2): KODTYP→ITYPE + Stage SDImax
 include("variants/britishcolumbia/dg_coefficients.jl")  # BC V3 DG coeffs (ZNKONST/SSKONST) + matcher/DDS/bark — chunk 3
-include("variants/britishcolumbia/diameter_growth.jl")  # BC large-tree DDS hooks (bc_dgcons! + dgf!) — chunk 3 (not yet in simulate dispatch)
+include("variants/britishcolumbia/diameter_growth.jl")  # BC large-tree DDS hooks (bc_dgcons! + dgf!)
 include("variants/britishcolumbia/v2_sei.jl")           # BC V2 SEI recalibration (becset.f LLTDGOK/SEICON/V2SEICOR/JBECY/ITYPE)
 include("variants/britishcolumbia/v2_diameter_growth.jl") # BC V2-regime large-tree DDS formula (ESSF/MS/PP) — chunk 2b (task #133)
 include("variants/britishcolumbia/height_growth_coefficients.jl") # BC V3 HTG coeffs (LTHG/LTSP) + bc_v3_htg — chunk 4
@@ -110,7 +108,7 @@ include("variants/britishcolumbia/regent.jl")                   # BC small_tree_
 include("variants/britishcolumbia/mortality.jl")                # BC mortality!(::BritishColumbia): V3 FMRT tabular + LMRT logistic — chunk 7
 include("variants/britishcolumbia/volume.jl")                   # BC total cubic volume (Kozak taper: CFVOL→MIN→LOG) — chunk 8
 include("variants/britishcolumbia/newspred_shd.jl")             # BC NEWSPRED Shd1/ShdPtr encoded trajectory table (#196 C4)
-include("variants/britishcolumbia/newspred.jl")                 # BC NEWSPRED/NISI spatial dwarf-mistletoe (#196) — C1 state+consts (not yet engine-wired)
+include("variants/britishcolumbia/newspred.jl")                 # BC NEWSPRED/NISI spatial dwarf-mistletoe (#196)
 include("variants/britishcolumbia/crown_width.jl")           # BC FVS_TreeList crown width (national cwcalc.f BCMAP dispatch)
 include("variants/centralidaho/centralidaho.jl")     # CI singleton + registration (MAXSP 19) — chunk 0 scaffold
 include("variants/centralidaho/species.jl")          # CI species block-data init (ci/blkdat.f + grinit.f) — chunk 1
@@ -336,7 +334,7 @@ include("variants/westsierra/small_tree_growth.jl")        # WS small-tree HTG+D
 include("variants/westsierra/mortality.jl")                   # WS mortality VARMRT efficiency (ws/varmrt.f): _varmrt_efftr! (×0.1 default, GB ×0.01) — chunk 7
 include("variants/westsierra/volume.jl")                      # WS volume (ws VEQNNC): 500WO2W R5TAP + 500DVEW r5harv (reuse NC kernels) — chunk 8
 
-# --- olympic (OP) — ORGANON NWO (VERSION=2) follow-on to OC, MAXSP=39; foundation + DG_NWO core ---
+# --- olympic (OP) — ORGANON NWO and SMC, MAXSP=39 ---
 include("variants/olympic/olympic.jl")                        # OP (Olympic) singleton + registration (MAXSP 39, ORGANON NWO) — foundation
 include("variants/olympic/species.jl")                        # OP species map (orgspc OSPMAP ∘ SPGROUP_RUN SCODE2) → NWO group — validated
 include("variants/olympic/organon_diamgro_nwo.jl")            # OP ORGANON NWO diameter-growth core (DG_NWO_RUN) — VALIDATED bit-exact vs FVSop_clean
@@ -363,6 +361,7 @@ include("variants/ontario/mortality.jl")                      # ON MORTS (canada
 include("variants/ontario/volume.jl")                         # ON volume (canada/on vols.f+varvol.f METHC=8 + volont.f ZAK/HONER + Mowraski cull): compute_volumes_on! — per-tree GTV/GMV/NMV dump-replay bit-exact vs FVSon_g16
 
 # --- io ---------------------------------------------------------------------
+include("io/fortran_format.jl")
 include("io/treedata.jl")
 include("io/keyword.jl")
 include("io/csv_trees.jl")
@@ -377,23 +376,23 @@ include("engine/treeinput.jl")
 include("engine/organon_intree.jl")
 include("engine/keyword_dispatch.jl")
 include("engine/root_disease.jl")        # Western Root Disease (WRD) — Chunk −1 infra + reader + inert seam
+include("engine/insect_hosts.jl")         # host tables of the insect and rust models where FVS has none (data/insect_hosts.csv)
 include("engine/dfb.jl")                  # Douglas-fir Beetle (DFB) — beachhead: keyword reader + deterministic routines (inert seam)
 include("engine/dftm.jl")                 # Douglas-fir Tussock Moth (DFTM) — chunk 0: keyword reader + TMRANN RNG + TMOTPR (inert seam)
 include("engine/wpbr.jl")                 # White Pine Blister Rust (WPBR) — chunk 0: keyword reader + BRANN RNG + defaults (inert seam)
 include("engine/lpmpb.jl")                # Mountain Pine Beetle (LPMPB) — keyword reader + deterministic Cole rate-of-loss core (bit-exact) + gated mortality seam
 include("engine/lpmpb_lpopdy.jl")         # LPMPB LPOPDY population-dynamics path (GARBEL/SURFCE/MPBMOD epidemic) — deterministic, dump-replay validated
-include("engine/wsbwe.jl")                # Western Spruce Budworm (WSBWE) — beachhead: BWERAN RNG (bit-exact) + WSBW keyword reader (inert; defoliation effect seam deferred)
-include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr) — beachhead: CVCW crown-area dump-replay bit-exact; report path deferred (report-only, no RNG, INERT)
-include("engine/wwpb.jl")                 # Westwide Pine Beetle (WWPB) — beachhead: BMIN output-block reader + BMRANN RNG + defaults (inert; PPE outbreak driver absent)
-include("engine/wwpb_landscape.jl")       # WWPB landscape model (synthetic PPE harness, USER-approved): BMDBHC + WwpbStand state + BMSDIT FVS→BM bridge (additive/inert until seam)
-include("engine/ppe_landscape.jl")        # PPE (Parallel Processing Extension) multi-stand landscape — faithful port of the PPMAIN mode-1 master-cycle control structure (recovered source); C11SRT stand order + HXINDX neighbors wired, area-weighted PPEXCM PTSTV1(1..9) aggregates over run_keyfile stands (additive/inert)
-include("engine/ppe_sort.jl")             # PPE PPBASE C11SRT/C26SRT/CH8SRT character index QuickerSort (bit-exact vs gfortran-16 golden; master all-stand ordering) — recovered source, additive/inert
-include("engine/ppe_search.jl")           # PPE PPBASE C26BSR/CH8BSR/SPBSRX keyed binary search over the sort index (bit-exact) — additive/inert
+include("engine/wsbwe.jl")                # Western Spruce Budworm: keywords (BWEIN), DEFOL, the damage model (BWECUP)
+include("engine/insects.jl")               # the GRINCR (outbreak decision) and GRADD (damage) stages of the insect models
+include("engine/cover.jl")                # COVER understory/canopy-cover REPORT extension (covr/vcovr): report-only, no RNG
+include("engine/wwpb.jl")                # Westwide Pine Beetle: the BMIN block, random numbers, defaults
+include("engine/wwpb_landscape.jl")      # Westwide Pine Beetle: the state of a stand and the routines that work on it
+include("engine/ppe_sort.jl")            # PPE: C11SRT, C26SRT, CH8SRT
+include("engine/ppe_search.jl")          # PPE: C26BSR, CH8BSR, SPBSRX
 include("engine/wwpb_ppin.jl")            # WWPB multi-stand option processor (wwpb/bmppin.f) + PPE GP option lists (ppbase gp*.f); live oracle FVSppbmp (test/fixtures/wwpb_ppin)
-include("engine/ppe_master.jl")           # PPE master keyfile reader (ppbase/ppin.f subset: ADDSTAND/AREALOCS/BMPPIN/PROJECT)
 include("engine/wwpb_ppe_drv.jl")         # WWPB BMDRV routines consuming the BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt/bmpher/bmaph/bmpstc/bmdrgt/bmavg/bmagdw)
-include("engine/ppe_hxindx.jl")           # PPE PPBASE HXINDX hexagonal-grid neighbor indexing (inter-stand spread core; Float32-sqrt bit-exact) — additive/inert
-include("engine/ppe_add1.jl")             # PPE PPBASE ADD1 internal-stand-number digit increment (bit-exact) — additive/inert
+include("engine/ppe_hxindx.jl")          # PPE: HXINDX, the neighbours on a hexagonal grid
+include("engine/ppe_add1.jl")            # PPE: ADD1, the next internal stand number
 include("engine/climate.jl")
 include("io/fia_database.jl")            # DATABASE/DSNIN input: FIA "FVS-ready" SQLite → stand
 include("io/fia_translate.jl")           # raw FIADB (PLOT/COND/TREE/…) → FVS-ready records
@@ -419,6 +418,7 @@ include("engine/nvel_formclas.jl")     # GETFCLASS (formclas.f), form class 0 on
 include("engine/nvel_dve.jl")          # NVEL direct volume estimators (dvest.f): R1KEMP, R1ALLEN, R2OLDV, R6VOL2, R10D2H
 include("engine/nvel_tarif.jl")         # NVEL PNWTARIF (TRF equations)
 include("engine/nvel_r2tap.jl")         # NVEL R2TAP (CZ2 equations)
+include("engine/nvel_r1tap.jl")         # NVEL R1TAP (JB2 equations)
 include("engine/nvel_voleq_valid.jl")  # VOLEQDEF's equation-number lists (VOLEQNUM validity)
 include("engine/nvel_dvee9.jl")         # NVEL region-9 xxxDVEE numbers other than 900-906
 include("engine/r8vol.jl")              # NVEL old Region-8 Clark (top codes 4, 7, 8, 9) and 8xxDVEE
@@ -427,7 +427,7 @@ include("engine/standstats.jl")
 include("engine/event_monitor.jl")
 include("engine/ev_habtype.jl")           # HABTYPE = ICL5 (evtstv.f:310)
 include("engine/cuts.jl")
-include("engine/ppe_harvest.jl")          # PPE MXHRVP multistand harvest scheduling (hv*.f): hvsel!/hvccut deterministic kernels bit-exact vs gfortran-16 driver-goldens + eval_policy_expr (ALGCMP/ALGEVL over PPE PTSTV1 vars, reuses event_monitor); additive/inert until the master-cycle seam
+include("engine/ppe_harvest.jl")         # PPE: HVSEL, HVCCUT, SPCNTG and label sets
 include("engine/quickersort.jl")        # RDPSRT/IQRSRT (Scowen 1965) — faithful sorts for COMPRESS
 include("engine/compress.jl")            # COMPRESS (act 250) — PC-score tree-record clustering
 include("engine/structure_stage.jl")    # SSTAGE — stand structural-stage class (1-6)
@@ -466,6 +466,7 @@ include("engine/fire/fuel_decay.jl")     # FFE F3 — per-cycle surface-fuel dec
 include("engine/fire/fuel_additions.jl") # FFE F3 — annual fuel additions / litterfall (FMCADD)
 include("engine/fire/fire_effects.jl")   # FFE F6 — fire-caused tree mortality (FMEFF/FMBRKT)
 include("engine/fire/rothermel.jl")      # FFE F5 — Rothermel surface fire behavior (FMFINT)
+include("engine/fire/cfim.jl")           # FFE — CFIM crown fire initiation (USECFIM / CFIMCALC, BC and ON)
 include("engine/fire/fuel_moisture.jl")  # FFE F5b — fuel-moisture scenario + wind reduction (FMMOIS)
 include("engine/fire/fuel_model.jl")     # FFE F5b — dynamic fuel-model construction (FMCFMD3)
 include("engine/fire/fmshrub.jl")        # FFE — CA-variant shrub-delay model (FMSHRUB, NC/WS/CA/OC)
@@ -475,6 +476,7 @@ include("engine/fire/ca_fuel_model.jl")  # FFE F5d — CA California-CWHR fuel-m
 include("engine/fire/wc_fuel_model.jl")  # FFE F4b — WC FIRE-VPN cover-metagroup fuel-model selection (wc/fmcfmd.f)
 include("engine/fire/ec_fuel_model.jl")  # FFE F4  — EC FMDYN dynamic cover-metagroup fuel-model selection (ec/fmcfmd.f)
 include("engine/fire/so_fuel_model.jl")  # FFE F4  — SO FMDYN Oregon 8-plant-group fuel-model selection (so/fmcfmd.f)
+include("engine/fire/fofem.jl")          # FOFEM soil heating under burning duff (fire/fofem/*.c)
 include("engine/fire/fmburn.jl")         # FFE F5b — fire event driver (FMBURN/FMEFF) → kill TPA
 include("engine/fire/fmpofl.jl")         # FFE potential fire report (FMPOFL + FMCFIR/FMEFF/FMCONS/FMPTRH ICALL=1 shapes)
 include("engine/fire/carbon.jl")         # FFE F8 — standing live-tree carbon pools (FMCRBOUT)
@@ -490,17 +492,72 @@ include("io/errgro.jl")                # ERRGRO messages + FVS_Error (errgro.f/d
 include("io/forkod_errgro.jl")         # FVS03: which codes each variant forkod.f rejects + when FORKOD runs
 include("variants/lakestates/habtyp_errors.jl")   # ls/habtyp.f ERRGRO branches (LSNPC + PVREF9) — FVS14 default-habitat warning
 include("io/dbs_output.jl")
+include("io/opcodes.jl")
+include("io/opcom.jl")
+include("io/main_report.jl")
+include("io/report_calibration.jl")
+include("io/report_tables.jl")
+include("io/report_fire.jl")
+include("io/report_mistletoe.jl")
+include("io/report_econ.jl")
+include("io/report_blister.jl")
+include("io/report_dftm.jl")
+include("io/report_insects.jl")
+include("io/report_rootdis.jl")
+include("io/report_snags.jl")
+include("io/report_cheapo.jl")
+include("io/report_treelists.jl")
+include("io/echo_extensions.jl")
+include("io/echo_formats.jl")             # the FORMATs of INITRE and FORKOD (made by tools/make_echo_formats.py)
+include("io/debug_trace.jl")              # DEBUG: DBCHK and the writers of the trace
+include("io/debug_trace_base.jl")
+include("io/debug_trace_morts.jl")
+include("io/debug_trace_cratet.jl")
+include("io/debug_trace_crown.jl")
+include("io/debug_trace_cuts.jl")
+include("io/debug_trace_event.jl")
+include("io/debug_trace_habtyp.jl")
+include("io/debug_findag.jl")             # ... of FINDAG, HTCALC, FNDAG, POTHTG
+include("io/debug_growth.jl")             # ... of DGF, DGDRIV, HTGF: shared helpers
+include("io/debug_nvel.jl")               # ... what one VOLINIT call returns
+include("io/debug_volume.jl")             # ... of VOLS, FVSVOL and the volume equations
+include("io/debug_trace_ext.jl")          # DEBUG: replay for the extensions
+include("io/debug_trace_fire.jl")         # DEBUG: the trace of the fire model
+include("io/debug_trace_clim.jl")         # DEBUG: the trace of Climate-FVS
+include("io/debug_trace_cover.jl")        # DEBUG: the trace of COVER
+include("io/debug_trace_mist.jl")         # DEBUG: the trace of dwarf mistletoe
+include("io/debug_trace_rd.jl")           # DEBUG: the trace of the root disease model
+include("io/debug_trace_svs.jl")          # DEBUG: the trace of the Stand Visualization System
+include("io/debug_trace_ins.jl")          # DEBUG: the trace of the budworm and of blister rust
+include("io/debug_regen.jl")       # its FORMATs for REGENT, ESTAB and ESUCKR
+include("io/debug_estab.jl")       # and of estb/estab.f
+include("io/debug_estab_ak.jl")    # and of ak/estab.f
+include("io/echo_base.jl")                # what INITRE writes for the base keywords and the defaults
 include("io/dbs_sql.jl")                 # SQLOUT/SQLIN user SQL (dbsexecsql.f, dbsprssql.f, dbsevm.f)
 include("engine/simulate.jl")
 include("engine/svs.jl")                 # SVS (Stand Visualization System) data path — chunk 0
 include("variants/psigsq.jl")           # dgdriv.f PSIGSQ per variant (needs every variant type)
 include("engine/climate_plants.jl")    # Climate-FVS PLNJSP per western variant (needs every variant type)
 include("engine/climate_ages.jl")      # CRATET FINDAG ABIRTH dub for the variants whose growth never reads ABIRTH
+include("engine/ppe_density.jl")       # PPE: NBDENEFF, the density of the neighbouring stands in growth and regeneration
+include("engine/ppe_spatial.jl")       # PPE: locations, neighbours, road distances
+include("io/debug_trace_ppe.jl")          # DEBUG: the trace of the landscape extension
+include("engine/ppe_run.jl")           # PPE: the landscape program (ppbase/src/ppmain.f)
+include("engine/ppe_events.jl")        # PPE: events with several activity groups
+include("engine/ppe_dates.jl")         # PPE: the cycle in which a part of a split stand finds its activities
+include("engine/ppe_external.jl")      # PPE: selection by external programs, OPRDAT
+include("engine/ppe_interact.jl")      # PPE: mode 2 (interstand control, pine beetle), option templates
+include("engine/wwpb_one.jl")          # Westwide Pine Beetle in an ordinary run: a landscape of one stand
+include("engine/ppe_policy.jl")        # PPE: multistand harvest policies
+include("io/ppe_yields.jl")            # PPE: YIELDS, composites, labels and weights
+include("io/ppe_tables.jl")            # PPE: STNDTABS and the history file
+include("io/ppe_keywords.jl")          # PPE: master keywords (ppin.f)
+include("api/tables.jl")                # the output tables in memory (dbsqlite/dbstables.f)
+include("api/attributes.jl")            # the FVS API (base/apisubs.f): attributes, activities, added trees
 
-# --- more engine, extensions, cli are added in later chunks -----------------
-# include("engine/...")    # C2–C5
-# include("extensions/...")# C6–C8
-# include("cli.jl")        # C8
+include("io/report_screen.jl")         # SCREEN: the summary table that runs along on the terminal
+include("api/session.jl")              # the command line of FVS, its stop points and restart (cmdline.f, fvs.f, main.f90)
+include("api/library.jl")              # the same for a C, Fortran, Python or R caller of the compiled library
 
 export StandState, Southern, Northeast, CentralStates, LakeStates, CentralRockies, Kootenai, InlandEmpire, EasternMontana, Teton, Utah, BlueMountains, CentralIdaho, BritishColumbia, Klamath, OregonCoast, SoutheastAlaska, WestCascades, PacificNorthwest, EastCascades, AbstractVariant, variant_code, variant_from_code
 export load_species_coefficients!, init_blockdata!
@@ -512,7 +569,14 @@ export read_tree_records, read_trees_csv, write_trees_csv, convert_tre_to_csv, T
 export read_keyword_records, read_keywords_yaml, write_keywords_yaml, convert_key_to_yaml, read_keyfile_records
 export write_keyfile, write_tree_file, convert_yaml_to_key, convert_csv_to_tre, translate_io
 export write_sum_csv, SUM_CSV_HEADER, yaml_variant_code, yaml_output_format
-export initialize, initialize!, each_stand, run_keyfile, process_keywords!, load_trees!, strip_key_ext
+export FvsSession, fvs_step!, fvs_stand, fvs_main, fvsSetCmdLine, fvsGetRtnCode, fvsSetRtnCode, fvsGetStoppointCodes, fvsSetStoppointCodes, fvsGetRestartCode
+export fvsRestart, fvsRestartLastStand, fvsGetKeywordFileName, fvsGetICCode, fvsStopPoint, fvsGetVersion, fvsGetBuildInfo
+export fvsDimSizes, fvsSummary, fvsTreeAttr, fvsSpeciesAttr, fvsEvmonAttr, fvsAddTrees, fvsSpeciesCode, fvsCutTrees, fvsStandID, fvsCloseFile
+export fvsAddActivity, fvsSVSDimSizes, fvsSVSObjData, fvsFFEAttrs, fvsUnitConversion
+export fvsSetMemoryTables, fvsTableList, fvsTableDims, fvsTableColumns, fvsTableNum, fvsTableTxt, fvsClearTable
+export initialize, initialize!, each_stand, run_landscape, run_landscape_files, run_keyfile, process_keywords!, load_trees!, strip_key_ext
 export dgcons!, dgf!, notre!, stand_tpa, stand_ba, stand_qmd, stand_sdi, stand_ccf, stand_top_height
+
+include("precompile.jl")               # compiles the variants named in the preference "precompile" in advance; none by default
 
 end # module FVSjl

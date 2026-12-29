@@ -16,7 +16,7 @@ livecrash_bc_dmcap_dmbci.patch): stock FVSbc traps on DMCAP 0 (-1/0 at dmcycl.f:
 FVS_TreeList_Metric is not hashed (BC per-tree projected values carry an open 1-ULP drift)."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
-FIX = '/workspace/.fvsup/tmp/bcdm/fix/FVSbc_dmfix'
+FIX = '/workspace/.fvsup/tmp/bcdm/fix2/FVSbc_dmfix'
 here = os.path.dirname(os.path.abspath(__file__))
 TABLES = [('FVS_DM_Stnd_Sum_Metric', 'Year'), ('FVS_DM_Spp_Sum_Metric', 'Year,SpeciesFVS'), ('FVS_Error', 'rowid')]
 
@@ -54,6 +54,11 @@ CASES = {
     'cap6': (S, kw('DMCAP', 0, 6.0), 'up'),                  # opt 22
     'cap2pl': (S, kw('DMCAP', 'PL', 2.0), 'up'),
     'cap0': (S, kw('DMCAP', 0, 0.0), 'fix'),
+    'cap01': (S, kw('DMCAP', 0, 0.01), 'fix'),               # below 2 stock stops: a loading above the cap grows without end
+    'cap05': ('YSM029-246', kw('DMCAP', 0, 0.5), 'fix'),
+    'cap1': (S, kw('DMCAP', 0, 1.0), 'fix'),
+    'cap15': ('YSM029-250', kw('DMCAP', 0, 1.5), 'fix'),
+    'cap19': ('YSM029-250', kw('DMCAP', 0, 1.9), 'up'),      # the loading grows, but stock ends first
     'clump': (S, kw('DMCLUMP', 0, 3.0), 'up'),               # opt 23: date 0 = every cycle (OPEXPN)
     'clump2': (S, kw('DMCLUMP', 2, 0.5), 'up'),              #   cycle 2
     'auto': (S, kw('DMAUTO', 0, -2.0, -0.2), 'up'),          # opt 24

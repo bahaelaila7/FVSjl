@@ -4,10 +4,10 @@
 #
 # DOCTRINE: the deterministic routines are validated BIT-EXACT (Float32) against
 # an instrumented g16 build of the PRISTINE dfb/*.f Fortran. A standalone driver
-# (scratchpad/dfb/driver_dfb.f) links the real dfber.o/dfbprb.o/dfbdbh.o/dfbind.o
+# (test/oracle/drivers/dfb/driver_dfb.f) links the real dfber.o/dfbprb.o/dfbdbh.o/dfbind.o
 # (+ dfblkdbc.o block data), populates the ARRAYS/CONTRL/PLOT/DFBCOM commons with
 # the synthetic all-Douglas-fir stand below, and dumps Float32 bit patterns
-# (scratchpad/dfb/dfb_golden.txt). The golden hex constants embedded here are that
+# (test/oracle/drivers/dfb/dfb_golden.txt). The golden hex constants embedded here are that
 # dump verbatim; the Julia port must reproduce every bit.
 #
 # Golden stand (12 DF records, IND1 order = tree order):
@@ -89,11 +89,11 @@ MANSTART
 MANSCHED           2
 END
 """
-# DFB block scheduled beyond the 5-cycle run (MANSCHED 99) — no outbreak fires, so the seam is inert.
+# DFB block scheduled beyond the 5-cycle run (MANSCHED 40: cycle 40; 41 and more would be a year before the inventory, which cycle 1 takes, opcycl.f) — no outbreak fires, so the seam is inert.
 const _DFB_NEVER = """
 DFB
 MANSTART
-MANSCHED          99
+MANSCHED          40
 END
 """
 
@@ -154,7 +154,7 @@ END
     write(dfb_key,  _dfb_head("DFB PARSED ") * _DFB_BLOCK * "ECHOSUM\nPROCESS\nSTOP\n")
     cp(joinpath(dir, "shared.tre"), joinpath(dir, "ctrl.tre"))
     cp(joinpath(dir, "shared.tre"), joinpath(dir, "dfb.tre"))
-    v = FVSjl.Kootenai()   # engine-of-convenience: the DFB seam is variant-independent & inert
+    v = FVSjl.InlandEmpire()
 
     @testset "DFB keyword reader populates s.dfb (dfbin.f)" begin
         d = nothing
@@ -188,7 +188,7 @@ END
     # DFBRAN + BACHLO + DFBMOD + DFBMRT — dump-replay BIT-EXACT vs a relinked
     # FVSie_dfb g16 oracle (dfb/*.o swapped for the exdfb.o no-op; iet01 stand,
     # DFB MANSTART + MANSCHED 2, cycle-2 outbreak).  The golden hex constants are
-    # that oracle's stderr dump verbatim (scratchpad/dfb): the DFBRAN stream from
+    # that oracle's stderr dump verbatim (test/oracle/drivers/dfb): the DFBRAN stream from
     # the DFBSCH-reset seed ORSEED+1128 = 56457, DFBMOD's DFKILL, and DFBMRT's
     # per-record TAMORT.  Every bit must reproduce.
     # -------------------------------------------------------------------------
@@ -219,17 +219,14 @@ END
         badf9  = reinterpret(Float32, 0x41B78CB8)
         n = length(recs)
         old_tpa = copy(df_tpa)
-        t = (tpa = copy(df_tpa),)          # WK2_before = 0 (t.tpa == old_tpa) ⇒ WK2_after = TAMORT
-        _F.dfb_mrt!(t, old_tpa, collect(1:n), df_dbh, df_tpa, dfkill, badf9, false, 0.0f0)
-        # Compare the SURVIVING TPA the engine stores (old_tpa − TAMORT). Recovering WK2 as
-        # old_tpa − t.tpa would lose a ULP (Float32 catastrophic cancellation), so assert the
-        # stored t.tpa against old_tpa − TAMORT_gold — how DFBMRT applies WK2 to PROB.
+        wk2 = zeros(Float32, n)
+        _F.dfb_mrt!(wk2, df_tpa, df_dbh, collect(1:n), dfkill, badf9, false, 0.0f0)
         for k in 1:n
             if recs[k][3] === nothing
-                @test t.tpa[k] == old_tpa[k]   # DBH < 9″ (DCLAS < 5): untouched
+                @test wk2[k] == 0f0            # DBH < 9″ (DCLAS < 5): untouched
             else
                 tamort = reinterpret(Float32, parse(UInt32, recs[k][3]; base=16))
-                @test t.tpa[k] == old_tpa[k] - tamort   # WK2 == TAMORT, bit-exact
+                @test wk2[k] == tamort
             end
         end
     end
@@ -256,7 +253,7 @@ END
                          split(strip(FVSjl.run_keyfile(key; variant = vie, output = :sum)), '\n'))
 
     @testset "DFB seam INERT when no outbreak is scheduled in range" begin
-        @test ierows(ie_ctrl) == ierows(ie_never)   # MANSCHED 99 never fires ⇒ byte-identical
+        @test ierows(ie_ctrl) == ierows(ie_never)   # MANSCHED 40 never fires ⇒ byte-identical
     end
 
     @testset "DFB outbreak fires — extra Douglas-fir mortality is .sum-visible" begin
@@ -273,7 +270,7 @@ END
 
     # =========================================================================
     # ACTIVATION MODES — dump-replay BIT-EXACT vs relinked FVSie_dfb g16 oracle
-    # (scratchpad/dfb/mrun; instrumented DFBGO/DFBSCH/DFBMOD/DFBMRT/DFBWIN, each
+    # (dfb/mrun (work file, not kept); instrumented DFBGO/DFBSCH/DFBMOD/DFBMRT/DFBWIN, each
     #  instrumented .sum verified byte-identical to the clean relink first).
     # =========================================================================
     _fh(h) = reinterpret(Float32, parse(UInt32, h; base = 16))
@@ -377,8 +374,12 @@ END
         pct  = Float32[_fd(r[3]) for r in WIN]; ht  = Float32[_fd(r[4]) for r in WIN]
         dbh  = Float32[_fd(r[5]) for r in WIN]; prob = Float32[_fd(r[6]) for r in WIN]
         wk2  = Float32[_fd(r[7]) for r in WIN]
-        df9kil, telig = _F.dfb_win_kernel!(species, dbh, ht, prob, pct, wk2,
-                                           _F._DFB_IFVSSP_IE, 80.0f0, 20.0f0, 0.8f0, 0.0f0, 3, 23)
+        order = sortperm(species; alg = MergeSort)
+        isct = zeros(Int32, 23, 2)
+        for sp in unique(species)
+            isct[sp, 1] = findfirst(j -> species[j] == sp, order); isct[sp, 2] = findlast(j -> species[j] == sp, order)
+        end
+        df9kil, telig = _F.dfb_win_kernel!(order, isct, dbh, ht, prob, pct, wk2, _F._DFB_IFVSSP_IE, 80.0f0, 20.0f0, 0.8f0, 0.0f0, 3)
         @test _hex(telig)  == "41F6CA95"           # TELIG 30.848917
         @test _hex(df9kil) == "412E5589"           # DF9KIL = OKILL 10.895883
         # eligible (PCT≥80, HT>20) WK2 after windthrow: DF recs 15/17/22, GF 21, LP 1.
@@ -404,18 +405,18 @@ END
         df_dbh = Float32[_fh(r[1]) for r in recs]; df_tpa = Float32[_fh(r[2]) for r in recs]
         wk2in  = Float32[_fd(r[3]) for r in recs]
         old_tpa = copy(df_tpa)
-        t = (tpa = Float32[old_tpa[i] - wk2in[i] for i in 1:n],)
-        _F.dfb_mrt!(t, old_tpa, collect(1:n), df_dbh, df_tpa, _fh("41A9B72E"), _fh("41B78CB8"), false, 10.895883f0)
+        wk2 = copy(wk2in)
+        _F.dfb_mrt!(wk2, df_tpa, df_dbh, collect(1:n), _fh("41A9B72E"), _fh("41B78CB8"), false, 10.895883f0)
         for i in 1:n
-            @test t.tpa[i] == old_tpa[i] - _fh(recs[i][4])   # surviving TPA = PROB − WK2(windthrow+DFB)
+            @test wk2[i] == _fh(recs[i][4])
         end
     end
 
     @testset "DFBWIN/RANSCHED seams INERT when nothing is scheduled in range" begin
-        # WINDTHR 99 (out of the 5-cycle run) ⇒ no windthrow; MANSCHED 99 disables the default
+        # WINDTHR 40 (out of the 5-cycle run) ⇒ no windthrow; MANSCHED 40 disables the default
         # RANSCHED auto-scheduler (IDBSCH defaults to 2) and its outbreak is out of range ⇒ inert.
         win_never = _dfb_head("IE WIN NEVER") *
-                    "DFB\nMANSTART\nMANSCHED          99\nWINDTHR           99\nEND\n" *
+                    "DFB\nMANSTART\nMANSCHED          40\nWINDTHR           40\nEND\n" *
                     "ECHOSUM\nPROCESS\nSTOP\n"
         wn_key = joinpath(dir, "ie_winnever.key"); write(wn_key, win_never)
         cp(joinpath(dir, "shared.tre"), joinpath(dir, "ie_winnever.tre"))

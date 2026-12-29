@@ -14,7 +14,7 @@ const BA_PER_TREE = 0.005454154f0     # ft² of basal area per inch² of DBH
 """
     finalize_plot_counts!(state)
 
-initre.f:323-334: the final IPTINV / NONSTK and their FVS38 / FVS09. PROCESS runs it after FVS08 and before the default HABTYP
+initre.f:323-357: the final IPTINV / NONSTK and GROSPC with their FVS38 / FVS09 / FVS35. PROCESS runs it after FVS08 and before the default HABTYP
 (FVS14, initre.f:384-387); `finalize_design!` again for a deck that ended without PROCESS (nothing changes the second time).
 """
 function finalize_plot_counts!(s::StandState)
@@ -30,10 +30,17 @@ function finalize_plot_counts!(s::StandState)
     # BC and ON have no such check (canada/bc/initre.f:335, metric/vbase/initre.f:318: FVS09 only; MEASURED FVSbc_up).
     (!c.fatal && !_metric_variant(s.variant) && p.points_inv > 1 && p.points_inv < iptknt) && errgro_fatal!(s, 38)
     # initre.f:333-334: counts that disagree with the design (and projectable trees present, .NOT.LNOTRE) ⇒ FVS09
-    # warning, once per stand. The DBS tree reader (apply_fia_trees!) already raises it from the same counts.
+    # warning, once per stand.
     if s.trees.n >= 1 && !c.lorgprep && (p.points_inv != iptknt || p.nonstockable != c.nstknt) &&
        !any(m -> startswith(m, "FVS09"), c.error_msgs)
         errgro!(s, 9; irec1 = iptknt, irecrd = c.nstknt)
+    end
+    # initre.f:350-357 (canada/bc :349-356): GROSPC unless given, ahead of the default HABTYP's FVS14
+    if p.gross_space < 0f0                             # default (set to -1 at stand start)
+        pinv = Float32(p.points_inv); g = (pinv - Float32(p.nonstockable)) / pinv
+        g > 1f0 && (g = 1f0)
+        (pinv - Float32(p.nonstockable)) <= 0f0 && (g = 1f0; errgro!(s, 35))   # :353-356
+        p.gross_space = g
     end
     return nothing
 end
@@ -54,12 +61,6 @@ function finalize_design!(s::StandState)
     # vbase/initre.f:342 DBSCASE(2): a case row already INSERTed gets the final StandID/SamplingWt/Groups — US builds only
     # (the BC/ON INITRE has no such call), and not after a fatal ERRGRO above (FVS38: the run has stopped).
     (!_metric_variant(s.variant) && !c.fatal && c.case_snap !== nothing) && (c.case_snap = merge(c.case_snap, (updated = true,)))
-    if p.gross_space < 0f0                             # default (set to -1 at stand start)
-        g = (p.pi - Float32(p.nonstockable)) / p.pi
-        g > 1f0 && (g = 1f0)
-        (p.pi - Float32(p.nonstockable)) <= 0f0 && (g = 1f0; errgro!(s, 35))   # initre.f:353-356 (canada/bc :351-354)
-        p.gross_space = g
-    end
     p.gross_space = 1f0 / p.gross_space               # → reciprocal multiplier
     return s
 end
@@ -96,18 +97,26 @@ function notre!(s::StandState)
     if p.baf <= 0f0
         vp = 0f0; fp2 = -p.baf / p.pi
     end
-    brk = p.min_dbh_var_plot
+    brk = p.min_dbh_var_plot; mark = rpt_on(s) ? position(_mrep(s).out) : 0
     # expand live records and the dead partition (n+1:n+ndead) alike — dead trees
     # carry their expanded TPA into the backdated calibration BA.
-    @inbounds for i in 1:(t.n + t.ndead)
-        i == t.n + 1 && (vp *= fintr; fp *= fintr; fp2 *= fintr)   # notre.f:122-124: the dead pass
+    @inbounds for i in Iterators.flatten((1:t.n, t.n+Int(t.ndead):-1:t.n+1))      # DO 40 I=IREC2,MAXTRE: the last dead record read first
+        i == t.n + t.ndead && t.ndead > 0 && (vp *= fintr; fp *= fintr; fp2 *= fintr)   # notre.f:122-124: the dead pass
         pr = t.tpa[i]; d = t.dbh[i]
         pr <= 0f0 && (pr = 1f0)
         pr = d < brk ? pr * fp : pr * vp / (d * d) + pr * fp2
         pr <= 0f0 && (pr = 9.0f-25)
         t.tpa[i] = pr * p.gross_space
         i > t.n && (s.calib.notre_dead_prob[i - t.n] = t.tpa[i]; fintr != 1f0 && (t.tpa[i] /= fintr))   # tpa = PROB/(FINT/FINTM)
-        pr > 1000f0 && errgro!(s, 40)                     # notre.f:75-76 (P before GROSPC)
+        if pr > 1000f0                                    # notre.f:75-80 (P before GROSPC)
+            errgro!(s, 40)
+            rpt(s, "(/,'********   FVS40 WARNING:  TREE_ID=',I6,' TREE INDEX=',I4,' SPECIES=',I3,' DIAMETER=',F5.1,' TPA=',F8.2)",
+                t.tree_id[i], i <= t.n ? i : variant_maxtre(s.variant) + 1 - (i - t.n), t.species[i], d, pr * p.gross_space)
+        end
+    end
+    dbg_any(s) && _tr_rdprin(s)
+    if rpt_on(s)                                          # NOTRE's warnings follow OPLIST in FVS (fvs.f:166-170): mr_schedule! prints them
+        o = _mrep(s).out; seekstart(o); b = read(o); truncate(o, mark); seekend(o); _mrep(s).e[:notre] = b[mark+1:end]
     end
     # base species-sort key = original record index (FVS chain order pre-tripling);
     # tripling derives child keys so the per-tree RNG draw order matches the oracle.
@@ -152,6 +161,7 @@ end
 _dense_ind1(::AbstractVariant) = true
 _dense_order(s::StandState) = _dense_ind1(s.variant) ? _ind1_order(s) : (1:s.trees.n)
 
+"`stand_ba(state)`: basal area, square feet per acre."
 function stand_ba(s::StandState)
     t = s.trees; ba = 0f0
     if _dense_ind1(s.variant)
@@ -168,6 +178,14 @@ function stand_ba(s::StandState)
     return ba
 end
 
+"TPROB (dense.f:182): PROB summed species by species over IND1."
+function stand_tprob(s::StandState)
+    tprob = 0f0
+    @inbounds for i in _dense_order(s); tprob += s.trees.tpa[i]; end
+    return tprob
+end
+
+"`stand_qmd(state)`: quadratic mean diameter, inches."
 function stand_qmd(s::StandState)
     t = s.trees; sd2 = 0f0; tpa = 0f0
     @inbounds for i in _dense_order(s)
@@ -233,6 +251,7 @@ hit exactly 40 TPA. (Uses a sort — fine for once-per-cycle stats, not the hotp
 # base-code lifecycle, not a per-variant choice.
 _fvs_ind_lifecycle(v) = true
 
+"`stand_top_height(state)`: average height of the 40 thickest trees per acre, feet."
 function stand_top_height(s::StandState; cratet_ind::Bool = false, legacy_double::Bool = false)
     t = s.trees
     t.n == 0 && return 0f0
@@ -556,6 +575,7 @@ the `SDI = SPROB·A + B·SDSQ` Taylor form over `D ≥ DBHSTAGE` (sdical.f:281-3
 #           SDIC2 = SDIC2 + PROB*(DBH/10.)**1.605           (DBH>=DBHZEIDE)
 # disply.f:332-338 reports SDIC2 when LZEIDE else SDIC. DBH**2.0 / **1.605 are gfortran powf. CROWN's SDIAC is the
 # same SDIC pass (`stand_sdi_reineke`), whatever LZEIDE.
+"`stand_sdi(state)`: stand density index, by the method of the variant."
 function stand_sdi(s::StandState)
     t = s.trees
     t.n == 0 && return 0f0
@@ -709,6 +729,7 @@ function inventory_stats(s::StandState)
         push!(species, (sp, tottr[sp] / grospc, totba[sp] / grospc, totcf[sp] / grospc, totbf[sp] / grospc,
                         totbio[sp] / grospc, totcarb[sp] / grospc))
     end
+    mr_stats_species!(s, species, iptinv)
     met && (species = [(r[1], _stats_metric(1, r[2]), _stats_metric(4, r[3]), _stats_metric(2, r[4]), _stats_metric(3, r[5]),
                         0f0, 0f0) for r in species])
     yr = Int(s.control.cycle_year[1])                            # IYEAR = IY(1)
@@ -726,6 +747,7 @@ function inventory_stats(s::StandState)
             sm += st; smsq += st * st
         end
         if !(sm > 0f0)
+            mr_stats_row!(s, k, sm, sm)
             col == 2 && return nothing                             # stats.f:241-243 BA sum ≤ 0 ⇒ RETURN (no DB rows)
         else
             xbar = sm / pif
@@ -744,6 +766,7 @@ function inventory_stats(s::StandState)
             end
             idist[1, k] = xbar; idist[2, k] = sd; idist[3, k] = cv; idist[4, k] = fipt
             idist[5, k] = ul; idist[6, k] = uu; idist[7, k] = sep; idist[8, k] = seu
+            mr_stats_row!(s, k, xbar, sd, cv, iptinv, ul, uu, sep, seu)
         end
         col == 2 && (siglevel = (1f0 - c.stats_alpha) * 100f0)     # stats.f:263 SIGLEVEL after the BA block
     end

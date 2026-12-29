@@ -9,7 +9,7 @@
 # 1 ULP off BARK1 for most D and is amplified by BEHPRM into the broken-top cubic), 2 = (BARK1+BARK2·D)/D, 1 = POWER.
 # =============================================================================
 
-const EC_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "eastcascades"))
+const EC_DATADIR = DataDir("eastcascades")
 
 coefficients(::EastCascades) = cached_coefficients(() -> load_species_coefficients(EC_DATADIR), "EC")
 

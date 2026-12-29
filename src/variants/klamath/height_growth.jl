@@ -54,8 +54,15 @@ function height_growth!(s::StandState, ::Klamath; scale::Float32 = 1.0f0)
     dens = s.density; sd = s.coef.species
     avh = p.avg_height; slope = p.slope; asp = p.aspect
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
-        t.tpa[i] <= 0.0f0 && continue
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D); spw = 0                 # spw: the last species whose HTDIACOF line is out
+    D && (_dbg_htgf_enter!(s); _dbg_htgf_begin!(s))
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        D && (spw = _dbg_nc_htdiacof!(s, spw, Int(t.species[i])))
+        if t.tpa[i] <= 0.0f0
+            D && dbg_mark(s, i)
+            continue
+        end
         sp = Int(t.species[i]); h = t.height[i]; d = t.dbh[i]
         dglt = t.diam_growth[i]
         si = p.sp_site_index[sp]
@@ -75,9 +82,15 @@ function height_growth!(s::StandState, ::Klamath; scale::Float32 = 1.0f0)
             hgbnd = h < 217.0f0 ? 1.0f0 :
                     h < 380.0f0 ? max(1.0f0 - (h - 217.0f0) / (380.0f0 - 217.0f0), 0.1f0) : 0.1f0
             htg = lthtg * hgbnd
+            if D
+                rptl(s, " IN HTGF - RW DEBUG", " I=", i, " ISPC=", sp, " D=", d, " BRAT=", brat, " DGLT=", dglt * 2f0, " DG10=", dg10)
+                rptl(s, "IN HTGF - RW DEBUG", " H=", h, " HGBND=", hgbnd, " LTHTG=", lthtg)
+                rptl(s, "IN HTGF - RW DEBUG", " D=", d, " H=", h, " SI=", si, " DG10=", dg10, " HTG5YR=", htg)
+            end
         else                                           # DEFAULT — FINDAG + site-curve POTHTG
             sitage, sitht = nc_findag(h, sp, si)
             htmax = 300.0f0; agmax = 200.0f0
+            D && (rptl(s, " IN HTGF, CALLING FINDAG I= ", i); dbg_findag(s, s.variant, i, sp, d, 0f0, h))
             if h >= htmax
                 htg = 0.1f0                              # nc/htgf.f:218-222: GO TO 2600 — skips the HTG≤0.1⇒0.01 trap
             else
@@ -89,6 +102,7 @@ function height_growth!(s::StandState, ::Klamath; scale::Float32 = 1.0f0)
                 else
                     hguess = nc_htcalc(si, sp, sitage + 5.0f0)
                     pothtg = hguess - sitht
+                    D && (dbg_htcalc(s, s.variant, sp, si, sitage + 5.0f0); rptl(s, " AGP05, HGUESS, H= ", sitage + 5.0f0, hguess, h))
                 end
                 xmod = 1.0f0
                 if pccf >= 50.0f0
@@ -103,6 +117,8 @@ function height_growth!(s::StandState, ::Klamath; scale::Float32 = 1.0f0)
         end
         (sp != 12 && h >= 300.0f0) || (htg <= 0.1f0 && (htg = 0.01f0))
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # nc/htgf.f:91,105 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
+        D && (sp == 12 || h < 300.0f0) && rptl(s, " I,ISPC,XHT,SCALE,HTG,HTCON= ", i, sp, xht, scale, scale * xht * htg * fexp(htcon), htcon)
+        D && dbg_mark(s, i)
         htg = scale * xht * htg * fexp(htcon)           # nc/htgf.f:221/268 SCALE·XHT·HTG·EXP(HTCON); MISHGF=1 baseline
         htg *= mis_hg_mult(s, i)                   # htgf.f MISHGF (HGPDMR; MISTHMOD) before TEMHTG/SIZCAP
         t.temhtg[i] = htg                          # nc/htgf.f:277 TEMHTG (copies: htgf_triple_cap!)
@@ -110,5 +126,16 @@ function height_growth!(s::StandState, ::Klamath; scale::Float32 = 1.0f0)
         (h + htg > cap) && (htg = cap - h; htg < 0.1f0 && (htg = 0.1f0))   # nc/htgf.f:2600 SIZCAP, floored at 0.1
         t.ht_growth[i] = htg
     end
+    D && (_dbg_nc_htdiacof!(s, spw, nspecies(s.variant)); _dbg_htgf_leave!(s))
     return s
+end
+
+# nc/htgf.f:107 with its DATA HD1..HD4, written for every species, also those without trees
+function _dbg_nc_htdiacof!(s, from::Int, to::Int)
+    for sp in from+1:to
+        c = sp == 5 ? (4.4666f0, -0.00179f0, 0.002048f0, -7.9428f0) : sp == 7 ? (4.80758f0, -0.00224f0, -0.000513f0, -7.729644f0) :
+            sp == 8 || sp == 11 ? (4.9684f0, -0.004057f0, 0.000924f0, -10.45158f0) : (0f0, 0f0, 0f0, 0f0)
+        rptl(s, "HTDIACOF", sp, c...)
+    end
+    return max(from, to)
 end

@@ -105,6 +105,7 @@ function nc_dgcons!(s::StandState)
     c = s.calib; p = s.plot; sd = s.coef.species
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 7) && (ifor = 1)
     elev = p.elevation; slope = p.slope
+    D = dbg(s, "DGCONS")
     @inbounds for sp in 1:12
         si = p.sp_site_index[sp]
         if sp == 12                                   # redwood
@@ -120,6 +121,8 @@ function nc_dgcons!(s::StandState)
                     NC_DGSLSQ[sp] * slope * slope +
                     NC_DGSITE[sp] * flog(si3)
         end
+        D && rpt(s, "(' IN DGF 9030',7F10.5,/,' ',11X,7F10.5)", NC_DGFOR[sp, NC_MAPLOC[sp, ifor]], elev, NC_DGEL2[sp], NC_DGSASP[sp], p.aspect,
+                 NC_DGCASP[sp], NC_DGSLOP[sp], slope, NC_DGSLSQ[sp], p.mai_adj, dgcon, si, NC_DGSITE[sp])                         # nc/dgf.f:495
         # nc/dgf.f:504-510: READCORD/REUSCORD (LDCOR2) add LN(COR2) to DGCON — except RW, which applies LOG(COR2) in DGF.
         ctl = s.control
         (ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0 && sp != 12) && (dgcon += flog(ctl.dg_cor2[sp]))
@@ -172,7 +175,16 @@ function dgf!(s::StandState, ::Klamath)
     # nc/dgf.f:274-294: SDICAL(IWHO=2) loads XMAXPT, then per-point SDICLS (all species, DBH 0-500, IWHO=1) loads ZRD —
     # the point Zeide SDI behind the redwood PRD (dgf.f:358-362). The shared point_zeide! (same as wc/pn dgf, nc/crown).
     _xmaxpt, _zrd, _ = point_zeide!(s)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && _dbg_dgf_enter!(s)                                    # nc/dgf.f:264, :288-301
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? _zrd : nothing)
+    if D
+        rptl(s, "IN DGF,HTCON=", dbg_htcon(s), "RMAI=", p.mai_adj, "ELEV=", p.elevation, "RELDEN=", relden)
+        rpt(s, "(/11(1X,F10.5))", view(c.dg_const, 1:12)..., (NC_DGDS[sp, NC_MAPDSQ[sp, ifor]] for sp in 1:12)..., NC_DGLD..., NC_DGCR..., NC_DGCRSQ...,
+            NC_DGCCFA...)
+    end
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
         pt_i = Int(t.plot_id[i])
@@ -186,6 +198,8 @@ function dgf!(s::StandState, ::Klamath)
         crid = d < 2f0 ? 1.8f0 : ((icr * icr) / flog(d + 1f0)) / 1000f0
         alpba = ptba > 0f0 ? flog(ptba) : 0f0
         cor = c.dg_cor[sp]                             # COR additive calib (0 baseline)
+        D && rpt(s, "(' DGF PBA,D,BA,PBAL,PRD =',4F12.3)", ptba <= 0f0 ? ba : ptba, d, ba, pbal,
+                 1 <= pt_i <= length(_xmaxpt) && _xmaxpt[pt_i] > 0f0 ? _zrd[pt_i] / _xmaxpt[pt_i] : 0f0)
         if sp == 12                                    # REDWOOD
             si = p.sp_site_index[sp]
             # nc/dgf.f:358-362 PRD = ZRD(ITRE)/XMAXPT(ITRE) (0 when XMAXPT ≤ 0). Was a 0 placeholder ⇒ the −0.42078·PRD DGLT
@@ -193,6 +207,7 @@ function dgf!(s::StandState, ::Klamath)
             prd = (1 <= pt_i <= length(_xmaxpt) && _xmaxpt[pt_i] > 0f0) ? _zrd[pt_i] / _xmaxpt[pt_i] : 0f0
             conspp = c.dg_const[sp]
             brat = nc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
+            D && dbg_dgf_rw!(s, sp, conspp, d, pbal, prd, cr, brat)
             # nc/dgf.f:395 DDS = DDS + COR(ISPC) + LOG(COR2(ISPC))
             dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, fcos(asp), brat) + cor + flog(cor2_of(s, sp))
             dds = flog(fexp(dds) / 2f0)                    # redwood: TDDS/2 (nc/dgf.f:393-394)
@@ -201,6 +216,7 @@ function dgf!(s::StandState, ::Klamath)
             dds = conspp + NC_DGLD2[sp] * ald + NC_DGDSQ2[sp] * d * d / 1000f0 +
                   NC_DGCR2[sp] * crid + NC_DGDBA2[sp] * pbal / flog(d + 1f0) / 100f0 +
                   NC_DGBA2[sp] * alpba
+            D && rpt(s, "(' DGF DDS,CONSPP,ALD,ALPBA,CRID =',5F12.3)", dds, conspp, ald, alpba, crid)
             dds < -8.52f0 && (dds = -8.52f0)
             dds = flog(fexp(dds) / 2f0)                    # sp2/6/9: TDDS/2 (nc/dgf.f:410-411)
         else                                           # DEFAULT — NO TDDS/2 (nc/dgf.f has none here)
@@ -214,6 +230,9 @@ function dgf!(s::StandState, ::Klamath)
         end
         dds < -9.21f0 && (dds = -9.21f0)                # shared final clamp (nc/dgf.f:429)
         wk2[i] = dds
+        D && rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  BAL=',F7.2,',  CR=',F7.4/'       RELDEN=',F9.3,',  BA=',F9.3,',   LN(DDS)=',F7.4)",
+                 i, sp, d, bal, cr, relden, ba, dds)
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end

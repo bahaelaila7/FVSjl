@@ -6,7 +6,7 @@
 # 2.0→3.8 vs jl 2.0→10.7). FVS routes trees with DBH<XMAX(sp) to REGENT/SMHTGF instead. OC/OP are
 # DGSD=0 ⇒ the small-tree path is deterministic ⇒ bit-exact.
 #
-# Ground truth = the live FVSoc_clean scoped-DEBUG REGENT dump (oct01 stand-1 cyc0, scratchpad/oc/):
+# Ground truth = the live FVSoc_clean scoped-DEBUG REGENT dump (oct01 stand-1 cyc0, oc/ (work file, not kept)):
 # DF (firs eq, CON=1.0) HTGRR=HTGR=1.8110 for (D=0.1, H=2.0, ICR=55, SI=92, RELHT=H/AVH). Validated
 # 2026-08-20. HCOR (small-tree height calibration) is a follow-on (only GF calibrated here, ~+1.9%).
 # =============================================================================
