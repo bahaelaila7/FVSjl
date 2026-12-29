@@ -9,6 +9,8 @@ FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support f
 
 Before this release, 2,400 stands with random combinations of keywords, reports and extensions were run in all 24 variants and compared with FVS in every output file. The differences traced to FVSjl are corrected in this version, and the corrections were checked on 57 selected stands. The complete comparison will be repeated for the final certification of the variants, which is still in progress ([status](docs/status/CERTIFICATION_STATUS.md)).
 
+A further trial with 2,491 other combinations is being evaluated. 2,288 (92%) are equal to FVS in every output file; 148 differ or stop only in FVSjl, and the others stop in FVS itself. These combinations are deliberately unusual. The corrections will follow in version 0.4.3.
+
 Version 0.4.1 was not published; its changes are included here.
 
 ### New features
