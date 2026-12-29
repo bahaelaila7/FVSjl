@@ -114,6 +114,9 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         haskey(c, f) && f !== :ICL6 && !(p == 'o' && f !== :ICYC) || continue
         _rst_load!(_rst_part(K, p), g, c[f])
     end
+    for (g, w) in (:pct_sdimax_mort_lo => 55f0, :pct_sdimax_mort_hi => 85f0)              # in percent before the first SDICAL; 0 = GRINIT's
+        y = getfield(s.plot, g); y > 1f0 && setfield!(s.plot, g, y == w ? 0f0 : y / 100f0)
+    end
     met && _rst_load!(t, :merch_cuft_vol, c[:WK1])
     _r_equations!(c, s)
     # DGCONS has run again with SITEAR as CRATET left it, which CRATET's conversion to an age of 50 years has changed once more
@@ -186,7 +189,7 @@ function _r_dbs!(c::FvsCommon, s::StandState)
     x = s.control
     for (f, g) in _RST_DBS; setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
     for (f, g) in _RST_DBS_MODE; val(c, f) == 0 || setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
-    x.dbs_summary2 = val(c, :ISUMARY) == 2
+    x.dbs_summary2 = val(c, :ISUMARY) == 2; x.dbs_summary = val(c, :ISUMARY) == 1
     if x.fia_nvb                                                                       # FIAVBC: its equations are made, its standards are in DBHMIN to SCFSTMP
         f = x.fvb; f.sitset_done = true; f.nvbeq = fill("", length(x.sp_methc)); f.mrchlmts = fstr(c, :CFCTYPE) == "F"
         for sp in 1:Int(nspecies(s.variant)); f.nvbeq[sp] = fstr(c, :VEQNNC, sp); end
@@ -324,6 +327,14 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
     code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); ev_opeval!(s, :gradd))
     run.fire_now = code >= 3 && _ffe_kill_due(s) && per > 1
     clear = rem !== nothing && rem.tpa > 0f0 && m.after[3] == 0f0 && m.after[5] == 0f0 && (s.control.zeide_sdi ? val(c, :SDIAC2) : val(c, :SDIAC)) == 0f0
+    for (k, f) in enumerate(_RST_TR); run.s2tr[k] = val(c, f); end
+    if run.kw.s2_on && code >= 3                  # summary2_before, summary2_after
+        t = c[:TSTV1]; w = Float32[c[f][7] for (_, f) in _RST_SUMF_REM]
+        run.s2b = (tpa = val(c, :OLDTPA), ba = val(c, :OLDBA), rmsqd = val(c, :ORMSQD), dr016 = val(c, :ODR016), sdi = val(c, :SDIBC), sdi2 = val(c, :SDIBC2), sdimax = val(c, :BTSDIX),
+                   tcuft = t[4], mcuft = t[5], scuft = t[20], bdft = t[6])
+        run.s2a = (tpa = val(c, :ATTPA), ba = val(c, :ATBA), ccf = val(c, :ATCCF), avh = val(c, :ATAVH), rmsqd = val(c, :ATAVD), dr016 = val(c, :ATDR016), sdi = val(c, :SDIAC),
+                   sdi2 = val(c, :SDIAC2), sdimax = val(c, :ATSDIX), rem = w, rtpa = w[1] / g, rtcuft = w[2] / g, rmcuft = w[3] / g, rscuft = w[4] / g, rbdft = w[5] / g)
+    end
     run.held = (; h..., run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(r.rem_mcuft), run.s2b,
                 run.s2a, run.snaginit_pending)
     if code >= 5

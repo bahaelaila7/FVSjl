@@ -123,6 +123,10 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
     return (b, [_card(kw, f...)])
 end
 
+"The activities outside the events in the order of FVS (IOPSRT): a keyword for all cycles has its last one in its first place."
+function _card_order(c::FvsCommon)::Vector{Int}
+    n = Int(val(c, :IMGL)) - 1; o = Int.(c[:IOPSRT][1:n]); return isperm(o) ? o : collect(1:n)
+end
 "The cards of all activities and events of the record; `Vector{(block, lines)}` joined into one text, each block opened once per run of activities."
 function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     out = String[]; open = Ref("")
@@ -131,7 +135,7 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
         append!(out, l)
     end
     done() = put("", String[])
-    for i in 1:Int(val(c, :IMGL))-1; put(_act_cards(c, i, met)...); end
+    for i in _card_order(c); put(_act_cards(c, i, met)...); end
     done()
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for e in 1:Int(val(c, :IEVT))-1
@@ -153,9 +157,10 @@ function _check_cards(c::FvsCommon, s::StandState)
     o = _opcom(s); r = Any[]; p(P, A, i) = A[i, 2] > 0 ? P[Int(A[i, 2]):Int(A[i, 3])] : Float32[]
     ev = (Int(val(c, :IEPT))+1):size(c[:IACT], 1)
     n = Int(val(c, :IMGL)) - 1; (o.imgl - 1 == n && o.iept == val(c, :IEPT)) || push!(r, (:count, (n, Int(val(c, :IEPT))), (o.imgl - 1, o.iept)))
-    for i in Iterators.flatten((1:min(n, o.imgl - 1), max(o.iept + 1, first(ev)):last(ev)))
-        a = p(c[:PARMS], c[:IACT], i); b = p(o.parms, o.iact, i); k = c[:IACT][i, 1]; k == 33 && (a = a[2:2]; b = b[2:2])
-        (k == o.iact[i, 1] && c[:IDATE][i] == o.idate[i] && isequal(a, b)) || push!(r, (i, Int(k), Int(c[:IDATE][i]), a, Int(o.iact[i, 1]), Int(o.idate[i]), b))
+    ord = _card_order(c)
+    for j in Iterators.flatten((1:min(n, o.imgl - 1), max(o.iept + 1, first(ev)):last(ev)))
+        i = j <= n ? ord[j] : j; a = p(c[:PARMS], c[:IACT], i); b = p(o.parms, o.iact, j); k = c[:IACT][i, 1]; k == 33 && (a = a[2:2]; b = b[2:2])
+        (k == o.iact[j, 1] && c[:IDATE][i] == o.idate[j] && isequal(a, b)) || push!(r, (i, Int(k), Int(c[:IDATE][i]), a, Int(o.iact[j, 1]), Int(o.idate[j]), b))
     end
     return r
 end

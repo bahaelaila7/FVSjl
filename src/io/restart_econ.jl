@@ -28,7 +28,8 @@ function _w_econ!(c::FvsCommon, s::StandState)
     end
     for (p, y) in (:BURNCOST => q.burn, :MECHCOST => q.mech); setval!(c, Symbol(p, :AMT), y.amt); copyto!(c[Symbol(p, :RATE)], y.sched.rates); copyto!(c[Symbol(p, :DUR)], y.sched.durs); end
     for I in CartesianIndices(q.rev)
-        v = q.rev[I]; c[:HRVREVCNT][I] = length(v); for (k, y) in enumerate(q.rev_idx[I]); c[:HRVREVDIAINDX][I, k] = y; end
+        v = q.rev[I]; o = q.rev_idx[I]; length(o) == length(v) || (o = collect(1:length(v)); rdpsrt!(length(v), [r.dia for r in v], o, false))      # before cycle 1: ECSETP to come
+        c[:HRVREVCNT][I] = length(v); for (k, y) in enumerate(o); c[:HRVREVDIAINDX][I, k] = y; end
         for (k, y) in enumerate(v); (c[:HRVREVPRICE][I, k], c[:HRVREVDIA][I, k]) = (y.price, y.dia); c[:HRVREVRATE][I, k, :] .= y.sched.rates; c[:HRVREVDUR][I, k, :] .= y.sched.durs; end
     end
     setval!(c, :HRVCSTCNT, length(q.hrv_cst)); for (j, f) in enumerate(_RST_ECCST), (i, y) in enumerate(q.hrv_cst); c[f][i] = y[j]; end

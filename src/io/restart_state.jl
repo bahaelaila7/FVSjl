@@ -29,7 +29,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
                 ISTDORG stand_origin  ICNTY county  ISTATE state  JSPINDEF sp_format_default  NSITET n_site_trees  SITETR site_trees
                 ASPECT aspect  SLOPE slope  ELEV elevation  TLAT latitude  TLONG longitude  BAF baf  FPA fixed_plot_inv  BRK min_dbh_var_plot
                 TFPA total_fixed_plot  GROSPC gross_space  PI pi  SAMWT sample_weight  SITEAR sp_site_index  SDIDEF sp_sdi_def
-                STNDSI site_index  JSPIN sp_format  OLDTPA old_tpa  ORMSQD old_qmd  ATAVH at_avg_ht  ATBA at_ba",
+                STNDSI site_index  PMSDIL pct_sdimax_mort_lo  PMSDIU pct_sdimax_mort_hi  JSPIN sp_format  OLDTPA old_tpa  ORMSQD old_qmd  ATAVH at_avg_ht  ATBA at_ba",
         'c' => "ICL1 icl1  ICL2 icl2  ICL3 icl3  ICL4 icl4  ICL6 icl6  IDG growth_idg  IHTG growth_ihtg  IFINTH growth_ifinth  IPRINT es_iprint
                 IRECRD irecrd  LSTKNT lstknt  NSTKNT nstknt  NCYC ncycle_eff  NCALHT cal_ncalht  FNMIN cal_fnmin  IY cycle_year  IORDER cut_pref
                 METHC sp_methc  METHB sp_methb  MFLMSB msb_flag  QMDMSB msb_qmd  SLPMSB msb_slope  EFFMSB msb_eff  DLOMSB msb_dlo  DHIMSB msb_dhi
@@ -42,7 +42,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
                 STMP sp_stump_ht  SCFMIND sp_scf_dbhmin  SCFTOPD sp_scf_topd  SCFSTMP sp_scf_stump  BFMIND sp_bf_dbhmin  BFTOPD sp_bf_topd
                 BFSTMP sp_bf_stump  CFDEFT sp_cf_defect  BFDEFT sp_bf_defect  CFLA0 sp_cf_form0  CFLA1 sp_cf_form1  BFLA0 sp_bf_form0
                 BFLA1 sp_bf_form1  IPLGEM svs_iplgem  IGRID svs_igrid  IMETRIC svs_imetric  IRPOLES svs_irpoles  IDPLOTS svs_idplots
-                ICOLIDX svs_icolidx  JRAN dm_jran  DMRMIN dmrmin  ITHNPA ithnpa  ITHNPI ithnpi  ITHNPN ithnpn  LHTDRG ht_drag_sp",
+                ICOLIDX svs_icolidx  JRAN dm_jran  DMRMIN dmrmin  ITHNPA ithnpa  ITHNPI ithnpi  ITHNPN ithnpn  LHTDRG ht_drag_sp  LDGCAL dg_calib_sp",
         't' => "DBH dbh  HT height  PROB tpa  ISP species  ICR crown_pct  IDTREE tree_id  DG diam_growth  HTG ht_growth  PCT crown_ratio
                 CRWDTH crown_width  CFV cuft_vol  MCFV merch_cuft_vol  SCFV saw_cuft_vol  BFV bdft_vol  OLDRN old_random  OLDPCT old_crown_pct
                 ABIRTH birth_age  WK1 wk1  PDBH prev_dbh  PHT prev_ht  ITRE plot_id  IMC mort_code  PTOCFV prev_cuft  PMRCFV prev_merch
@@ -161,6 +161,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     for (f, p, g) in _RST_MAP
         haskey(c, f) || continue
         x = getfield(_rst_part(K, p), g)
+        f in (:PMSDIL, :PMSDIU) && x <= 0f0 && continue                       # SDIMAX without them: GRINIT's
         f === :IGL && x == 0 && continue                                      # a forest FORKOD does not know: GRINIT's
         x isa AbstractArray ? _rst_copy!(c[f], x, p == 't' && f !== :PHT ? n : typemax(Int)) : setval!(c, f, x)
     end
@@ -224,6 +225,7 @@ function _w_site!(c::FvsCommon, s::StandState)
     end
     s.variant isa EasternMontana && setval!(c, :IEMTYP, s.plot.habitat_code)
     _w_equations!(c, s)
+    _rst_copy!(c[:LHTCAL], x.dg_calib_sp)                                        # NOCALIB sets both
     setval!(c, :LFLAGV, s.plot.forest_type_const)
     s.variant isa CentralRockies && 3 <= s.plot.model_type <= 5 && for sp in _CR_BARK_MT345_ZERO; c[:BARK1][sp] = c[:BARK2][sp] = 0f0; end          # cr/sitset.f:294
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
@@ -362,6 +364,7 @@ function _w_dbs!(c::FvsCommon, K::KeyRun)
 end
 
 
+const _RST_TR = (:TRTPA, :TRTCUFT, :TRMCUFT, :TRSCUFT, :TRBDFT)      # disply.f:348-352
 # The density as the last DENSE before the stop point left it, and the values GRINCR keeps of the stand before and after CUTS.
 function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; m = _mrep(s); n = Int(s.trees.n); d = s
@@ -413,13 +416,18 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     for (f, y) in zip((:ORMSQD, :OLDTPA, :OLDBA, :OLDAVH, :RELDM1), bef); setval!(c, f, y); end
     code <= 2 && Int(s.control.cycle) == 0 && s.calib.cratet_oldba > 0f0 && setval!(c, :OLDBA, s.calib.cratet_oldba)
     for (f, y) in zip((:ATAVD, :ATTPA, :ATBA, :ATAVH, :ATCCF), aft); setval!(c, f, y); end
+    run = K.run::SumRun; sf = s.control.ev_sumf; now6 = _ev_dr016(d, val(c, :TPROB)); setval!(c, :DR016, now6)      # DBSSUMRY2 (dbssumry.f:270-320, 500-530)
+    (s2b, s2a) = code < 3 || run.held === nothing ? (nothing, nothing) : (run.held.s2b, run.held.s2a)
+    code >= 3 && (setval!(c, :ODR016, s2b === nothing ? now6 : s2b.dr016); setval!(c, :ATDR016, s2a === nothing ? now6 : s2a.dr016))
+    if code in 2:6; for (k, f) in (4 => :cuft_vol, 5 => :merch_cuft_vol, 6 => :bdft_vol, 20 => :saw_cuft_vol); (k in (4, 6) || !_metric_variant(s.variant)) && (c[:TSTV1][k] = get(sf, f, 0f0) / s.plot.gross_space); end; end
+    for (k, f) in enumerate(_RST_TR); setval!(c, f, run.s2tr[k]); end
     # SDICAL, SDICLS before and after CUTS
-    x = stand_sdimax(d); setval!(c, :BTSDIX, x); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
+    x = stand_sdimax(d); setval!(c, :BTSDIX, s2b === nothing ? x : s2b.sdimax); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
     if code == 6 && K.run.gc isa GrowCycle          # what CUTS left: PDBH and PROB of before growth
         nl = min(K.run.gc.nlive, length(K.run.gc.old_tpa)); d.trees.n = nl; copyto!(d.trees.dbh, 1, s.trees.prev_dbh, 1, nl); copyto!(d.trees.tpa, 1, K.run.gc.old_tpa, 1, nl)
         species_sort!(d)
     end
-    (a, b) = _sdicls(d, d.trees.tpa, 0, 0f0, 999f0); r = (K.run::SumRun).row; gs = s.plot.gross_space; q = K.run.s2b
+    (a, b) = _sdicls(d, d.trees.tpa, 0, 0f0, 999f0); r = (K.run::SumRun).row; gs = s.plot.gross_space; q = s2b
     if code in (1, 2) || r === nothing; setval!(c, :SDIBC, a); setval!(c, :SDIBC2, b)
     else                                            # the stand before CUTS is gone: the values of the summary row, which are rounded
         (e, f) = m.ontrem <= 0f0 ? (a, b) : q !== nothing ? (q.sdi, q.sdi2) : (Float32(r.sdi) * gs, Float32(r.sdi) * gs)
