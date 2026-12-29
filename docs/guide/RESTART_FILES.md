@@ -75,7 +75,7 @@ In these places FVS stops, or loses a value that FVSjl has. FVSjl does not imita
 | WC, stop point 6, no living trees | Stops at `morts.f:463` | Goes on |
 | A stand without RDIN after one with root disease | Goes on with the root disease of the stand before: `getstd.f:841` reads the model's data for a stand that has some and does not clear it for one that has none | Goes on without root disease |
 | SVS without the fire model | `putstd.f:868` stores the constants of the snags (fall rate, decay, height loss) with the fire model only, but the pictures use them without it (`svsnage.f`). They are 0 after the restart: the run stops in `fmsfall.f`, or dead trees are soft at once and keep their height | Goes on with the constants of the variant |
-| Root disease, more than 500 records, stop points 1 to 4 of a cycle that triples | `grincr.f:77` decides anew without the limit of the root disease model (`rdtrp.f`), whose arrays have 1500 places | Does not triple, as without the stop |
+| Root disease, more than 500 records, stop points 1 to 4 of a cycle that triples | `grincr.f:77` decides anew without the limit of the root disease model (`rdtrp.f`), whose arrays have 1500 places. The run stops in `rdinsd.f` or does not end | Does not triple, as without the stop |
 | COVER, stop point 6 | The row of that cycle's end is all 0: LCVATV is lost, `gradd.f:261` | Writes the row |
 
 FVS also ends (FVS19, status 40) in the run that writes the file, when a stand has stopped and a later one does not stop: `prtexm.f` finds the sample trees of the stopped stand on the scratch file. The
