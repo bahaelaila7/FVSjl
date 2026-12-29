@@ -1,0 +1,53 @@
+#!/usr/bin/env julia
+# The web app of FVSjl. Start it with
+#
+#   julia --project=app app/run.jl
+#
+# Options:  --projects DIR   folder that holds the projects (default: FVSjl-projects in your home folder, or FVSJL_PROJECTS)
+#           --port N         port (default 8425; the next free one if it is taken)
+#           --workers N      runs that may be computed at the same time (default 1; each needs about 1 to 2 GB of memory)
+#           --no-browser     only print the address
+#           --regions A,B    store the compiled model for these regions (variants of FVS, for example IE,SN) and start. It takes about 3 minutes for the first
+#                            region and one for each other, and is done once. Other regions work too, but are compiled at their first run after each start.
+using Pkg
+
+function options(args)
+    o = Dict{Symbol,Any}(); i = 1
+    value(name) = (i += 1; i <= length(args) ? args[i] : (println(stderr, name, " needs a value"); exit(2)))
+    number(name) = (v = tryparse(Int, value(name)); v === nothing ? (println(stderr, name, " needs a number"); exit(2)) : v)
+    while i <= length(args)
+        a = args[i]
+        if a == "--projects"; o[:projects] = value(a)
+        elseif a == "--port"; o[:port] = number(a)
+        elseif a == "--workers"; o[:workers] = number(a)
+        elseif a == "--regions"; o[:regions] = value(a)
+        elseif a == "--no-browser"; o[:browser] = false
+        elseif a in ("-h", "--help")
+            for l in eachline(@__FILE__); startswith(l, "#!") && continue; startswith(l, "#") || break; println(chopprefix(chopprefix(l, "#"), " ")); end
+            exit(0)
+        else
+            println(stderr, "Unknown option ", a, ". Try --help."); exit(2)
+        end
+        i += 1
+    end
+    return o
+end
+"Which regions are compiled in advance: a setting of FVSjl, kept in app/LocalPreferences.toml. At the first start it is the region of the example."
+function regions(wish)
+    f = joinpath(@__DIR__, "LocalPreferences.toml"); wish === nothing && isfile(f) && return
+    list = wish === nothing ? ["IE"] : unique(uppercase.(strip.(split(wish, ','; keepempty = false))))
+    known = "AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS"; bad = filter(!in(split(known)), list)
+    isempty(bad) || (println(stderr, "Unknown region: ", join(bad, ", "), ". Known are ", known); exit(2))
+    write(f, "[FVSjl]\nprecompile = [" * join(("\"$r\"" for r in list), ", ") * "]\n")
+end
+
+const OPTIONS = options(ARGS)
+if get(ENV, "FVSJLAPP_ENV", "") != "own"                       # "own": the packages come from another environment (for work on the app)
+    regions(pop!(OPTIONS, :regions, nothing)); Pkg.activate(@__DIR__; io = devnull)
+    if !isfile(joinpath(@__DIR__, "Manifest.toml"))
+        println("First start: fetching the packages the app needs and storing the compiled model. This happens once and takes some minutes."); Pkg.instantiate()
+    end
+    Pkg.precompile()
+end
+using FVSjlApp
+FVSjlApp.main(; OPTIONS...)
