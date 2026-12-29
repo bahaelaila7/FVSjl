@@ -2942,6 +2942,7 @@ function htgstp!(s::StandState; fint::Float32 = 5f0)
     t = s.trees
     species_sort!(s)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
+    held = s.fire === nothing ? Int32[] : s.fire.crown_bypass
     for ev in _cycle_acts(s, s.control.htgstp_events)       # OPFIND(2,MYACT) order: (date, input order)
         isp = unsafe_trunc(Int, ev.params[1]); ht1 = ev.params[2]; ht2 = ev.params[3]
         prb = ev.params[4]; aveprb = ev.params[5]; stdpbr = ev.params[6]
@@ -2990,7 +2991,7 @@ function htgstp!(s::StandState; fint::Float32 = 5f0)
                     end
                     t.height[i] = toph
                     iod = t.crown_pct[i]                    # crown reduction (skip if bug-adjusted <0)
-                    if iod >= 0
+                    if iod >= 0 && !(i <= length(held) && held[i] > 0)      # ICR is negative after a fire that shortened the crown too (fmkill.f:94)
                         cn = (Float32(iod) / 100f0) * h - h + toph
                         new = floor(Int32, cn / toph * 100f0 + 0.5f0)
                         new < 5 && (new = Int32(5))

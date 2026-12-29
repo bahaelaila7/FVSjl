@@ -111,10 +111,12 @@ const _CV_BINT2  = Float32[2.666072,1.756537,2.705866,3.115084,2.654572,3.059351
 # both routines), indexed by variant species number (1-based).  Transcribed mechanically from the Fortran
 # DATA blocks (trailing zeros dropped).  Dispatch = the cvshap.f/cvcbms.f SELECT CASE (VARACD) block.
 const _CV_MAP_NI = Int[1,2,3,4,5,6,7,8,9,10,11,6]                                       # KT, NC
-const _CV_MAP_AK = Int[8,6,4,11,5,6,7,8,9,2,2,2,11]                                     # AK
+# AK's list is the one of the 13-species variant and CA's and OC's ends at 49 (redwood is 50): beyond it FVS has 0 (AK) or reads past the end and takes
+# coefficients from outside its tables. Repaired here: AK 14-23 are hardwoods = WL (2), redwood = RC (6) like giant sequoia.
+const _CV_MAP_AK = Int[8,6,4,11,5,6,7,8,9,2,2,2,11, 2,2,2,2,2,2,2,2,2,2]                # AK
 const _CV_MAP_BM = Int[1,2,3,4,11,6,7,8,9,10,1,1,5,6,2,2,11,2]                         # BM (18 sp)
 const _CV_MAP_CA = Int[6,6,6,4,9,9,3,5,11,1,10,7,10,1,10,1,1,10,10,10,6,8,6,5,11,
-                       2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2]                 # CA, OC
+                       2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,6]               # CA, OC
 const _CV_MAP_CI = Int[1,2,3,4,5,6,7,8,9,10,1,5,2,6,2,1,2,11,2]                        # CI
 const _CV_MAP_CR = Int[9,9,3,4,4,11,6,2,1,1,7,10,10,1,1,6,8,8,8,2,2,2,2,2,2,2,2,2,
                        6,6,6,6,10,10,10,7,11,2]                                         # CR

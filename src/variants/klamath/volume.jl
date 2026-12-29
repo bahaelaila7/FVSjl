@@ -637,7 +637,7 @@ end
 # nc_snag_bole_cuft — the FFE snag-bole TOTAL cubic (FMSVOL→TCF) for NC. NC's `vol_eq` is EMPTY (it uses
 # the NVEL WO2W/DVE models in NC_VOL_EQ, not an R8-Clark string), so the shared _R8CLARK_VOL snag path
 # returns 0 ⇒ every NC snag bole collapses to the tiny cone floor ⇒ snag falldown adds ~nothing to the
-# >3" down-wood pool (the pool shrinks instead of growing). Mirror `cr_snag_bole_cuft`: return the total
+# >3" down-wood pool (the pool shrinks instead of growing). Return the total
 # cubic VOL(1) from NC's own volume model (FVS FMSVOL fmsvol.f:153 VOL2HT=MAX(X,TCF) for the western
 # NVEL variants ⇒ bole==fall==TCF). Used by _snag_merch_cuft_on + the input/SNAGINIT/fire snag paths.
 function nc_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Float32

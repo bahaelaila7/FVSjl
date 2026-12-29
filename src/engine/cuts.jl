@@ -175,6 +175,7 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     dbg_vols_del!(s, 1f-10)
     r = tredel_compact!(t; thresh = 1f-10, onmove = _record_move_hook(s))
     _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
+    _trim_crown_bypass!(s)
     t.n < n0 && mr_ifst!(s)                                  # cuts.f:276
     if save_ptbal && d.ptbal_stale_n > 0 && t.n < n0
         resize!(d.pct_stale, t.n); copyto!(d.pct_stale, 1, t.crown_ratio, 1, t.n)

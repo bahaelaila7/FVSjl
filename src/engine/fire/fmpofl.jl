@@ -382,6 +382,12 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
     env = potfire_env(s.variant)                     # (PREWND(1), POTEMP(1), PREWND(2), POTEMP(2))
     east = _pofl_east(s.variant)
     base_models = nothing
+    # FMMAIN calls FMCFMD3 a second time only with BURNYR = IYR (fmmain.f:189), which a fire sets when its scorch height is over PBSCOR
+    # (fmburn.f:414, 478): after a weaker fire the report has the fuel models of the fire.
+    kept = nothing
+    if fire_basis && Int(fs.burnyr) != Int(year) && !fs.user.lusrfm && !(fs.user.iflogic == 0 && _pofl_reselect(s.variant))
+        kept = _on_pofl_models(fs, Int(year)); isempty(kept) && (kept = nothing)
+    end
     sc = Vector{Any}(undef, 2)
     rfin = s.control.ev_x.rfinal                     # FFE COMMON RFINAL: FMCFIR sets it only past its CBD>0 return
     rfk = Float32[0f0, 0f0]
@@ -403,6 +409,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         tr && _tr_fmmois(s)
         models = tr_mute(s, tr && !(fs.user.iflogic == 0 && _pofl_reselect(s.variant))) do      # the others keep FMCFMD3's
         (s.variant isa Ontario && !fs.user.lusrfm && fs.user.iflogic == 0) ? _on_pofl_models(fs, Int(year)) :
+                 kept !== nothing ? kept :
                  (_pofl_reselect(s.variant) || base_models === nothing) ?
                  select_fuel_models(s, mois; fire_basis = fire_basis, year = year,
                                     shrub_phase = fire_basis ? 2 : 1, actcbh = cf.actcbh) : base_models   # post-burn FMCFMD3 (fmmain.f:190) = call 2

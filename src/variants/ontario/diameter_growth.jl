@@ -238,5 +238,7 @@ function on_do220_dg(s::StandState, i::Int)::Float32
     d = c.dub_wk3[i] * bark
     dg = sqrt(d * d + on_expf(c.dub_wk2[i] + t.old_random[i]) * sc) - d
     dg > d && (dg = d)
-    return _on_dgbnd(t.dbh[i], dg)
+    dg = _on_dgbnd(t.dbh[i], dg)
+    t.dbh[i] > 150f0 && (t.dbh[i] = 150f0)                       # canada/on/dgbnd.f:12 sets the argument DBH(I) itself
+    return dg
 end

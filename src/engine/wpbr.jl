@@ -1928,7 +1928,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     t = s.trees; n = t.n; n == 0 && return nothing
     w.setup_done || wpbr_setup!(s)
     if !s.control.gradd_dg_done                    # BRTREG reads DG and HTG after FFERT (grincr.f:564) and the change to FINT years (gradd.f:79)
-        fertilizer_growth!(s; fint = Float32(fint)); gradd_dg_scale!(s, Float32(fint)); s.control.gradd_dg_done = true
+        fertilizer_growth!(s; fint = Float32(fint), prob = old_tpa); gradd_dg_scale!(s, Float32(fint)); s.control.gradd_dg_done = true
     end
     blocks = _wpbr_host_blocks(s, w)
     ifint = max(1, Int(round(fint)))

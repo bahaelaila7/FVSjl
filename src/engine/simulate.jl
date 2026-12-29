@@ -657,7 +657,7 @@ efficacy. Carries over across cycles via `ifert_date`/`ifert_eff`. No-op until a
 fires (so default stands are unchanged). SN is outside the model's calibrated DF/GF range — Fortran
 warns but still applies the (species-agnostic) factor, so we match.
 """
-function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
+function fertilizer_growth!(s::StandState; fint::Float32 = 5f0, prob::AbstractVector{Float32} = s.trees.tpa)
     c = s.control; l = ppe_link(s)
     l === nothing || ((c.ifert_date, c.ifert_eff) = c.cycle == 0 ? (Int32(-1), 0f0) : l.P.ffcom)     # one FFCOM for all stands of a landscape run
     (l === nothing && isempty(c.fertilize_events) && c.ifert_date < 0) && return s
@@ -682,11 +682,11 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     iflen  = min(ifstrt + ifint, 10) - ifstrt        # years of fertilizer effect within this cycle
     iflen <= 0 && return s
     # ffert.f:99-133 — three warnings that only raise the exit code (RCDSET 1): a partial-cycle effect, a habitat (ICL5)
-    # other than 520/530, and DF+GF (species 3+4) under half of RELDEN (RELDSP from the current records, which are not
-    # updated yet, so it is DENSE's; a 0/0 is NaN and never warns).
+    # other than 520/530, and DF+GF (species 3+4) under half of RELDEN (RELDSP is DENSE's: PROB from
+    # before this cycle's mortality and fire, `prob`; a 0/0 is NaN and never warns).
     iflen != 10 && (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: FERTILIZER EFFECT IS BEING APPLIED FOR ',I2,' OF ',I2,' YEARS.  BIASED ESTIMATES MAY RESULT.')", iflen, ifint))
     _ev_cur_icl5(s) in (520, 530) || (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: HABITAT CODE:',I4,' IS OUTSIDE THE RANGE OF THE FERTILIZER MODEL.')", _ev_cur_icl5(s)))
-    let rsp = _ev_reldsp(s)
+    let rsp = _ev_reldsp(s, prob)
         (rsp[3] + rsp[4]) / s.plot.relative_density < 0.5f0 &&
             (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: SPECIES COMPOSITION IS OUTSIDE THE RANGE OF THE FERTILIZER MODEL.')"))
     end
@@ -2165,20 +2165,36 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
     # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
     fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)
+    if !insect_dg_done!(s)                 # (TMCOUP and BWECUP need both done, so those cycles ran them there)
+    dbg_sec!(s, :ffert)
+    fertilizer_growth!(s; fint = fint, prob = old_tpa)     # FFERT fertilizer DG/HTG boost (grincr.f:564, after TRIPLE)
+    dbg_sec!(s, :gradd)
+    gradd_dg_scale!(s, fint)   # gradd.f:79-90 DG → FINT basis (after GRINCR, before MISTOE)
+    end
+    # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
+    # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
+    # after RDEND). Non-tripled RD path only; no-RD stand is byte-identical (no-op).
+    if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
+       s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
+        # rdtreg.f:213 IF (RRTINV) CALL RDRDEL — between RDEND and RDGROW: records left with no RD state are deleted
+        rd_fire_post && tripled && (rd_prob = rd_fp)
+        if rd_rdel!(s.root_disease, s, rd_prob) > 0        # UPDATE goes on with the records that are left and RDRDEL's new DBH sort; its DIST set TRM = 1 after TRIPLE
+            nlive = t.n; old_tpa = resize!(rd_prob, nlive); ind_key = Float32[]; _cratet_ind0 = nothing
+        end
+        rd_grow_apply!(s.root_disease, s, fint)
+    end
+    dbg_any(s) && rd_extension_linked(s.variant) && _tr_rdtreg(s, false)
     # FMKILL(2) (fmkill.f:135-143): the non-fire tripling cycle's snags from the final post-TRIPLE WK2 per record — the
     # WK2 array itself (t.mort_pa), not PROB−survivor, which rounds to the survivor's ULP (FMSADD's density-weighted
     # HTDEAD then drifts: akffe YC 8.4"×5' ⇒ 4.9999995 live).
+    # Behind RDRDEL (RDTREG comes before FMKILL(2)): the kill of a record deleted there makes no snag.
     post_book && book_mortality_snags!(s, Float32[t.mort_pa[c] for c in 1:t.n], t.n, fint)
-    if rd_fk !== nothing        # fmkill.f:119-123: SNGNEW = WK2 − FIRKIL where FIRKIL < WK2, WK2 after RDEND
+    # fmkill.f:119-123: SNGNEW = WK2 − FIRKIL where FIRKIL < WK2, WK2 after RDEND. RDRDEL has already deleted records: TREMOV moves WK2 with
+    # its record, FMTDEL does not move FIRKIL, so a record that filled a gap is compared with the fire kill of the deleted one.
+    if rd_fk !== nothing
         nb = min(t.n, length(rd_fk))
         bas = Float32[t.mort_pa[c] > rd_fk[c] ? t.mort_pa[c] - rd_fk[c] : 0f0 for c in 1:nb]
         book_mortality_snags!(s, bas, nb, fint; firkil = rd_fk)
-    end
-    if !insect_dg_done!(s)                 # (TMCOUP and BWECUP need both done, so those cycles ran them there)
-    dbg_sec!(s, :ffert)
-    fertilizer_growth!(s; fint = fint)     # FFERT fertilizer DG/HTG boost (grincr.f:564, after TRIPLE)
-    dbg_sec!(s, :gradd)
-    gradd_dg_scale!(s, fint)   # gradd.f:79-90 DG → FINT basis (after GRINCR, before MISTOE)
     end
     # MISTOE post-triple seam. FVS runs MISTOE at gradd.f:96 — in GRADD, AFTER GRINCR's MORTS+TRIPLE — so on a
     # TRIPLING cycle the spread draws its per-host-tree rann! on the ALREADY-TRIPLED record list (ITRN×3). jl
@@ -2196,19 +2212,6 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     ev_opeval!(s, :gradd)                  # PARMS HTGSTOP/TOPKILL/CRNMULT/FIXCW: their OPGETs in GRADD (after FMMAIN)
     apply_defect_changes!(s)               # MCDEFECT/BFDEFECT: VOLKEY, in UPDATE's VOLS
     htgstp!(s; fint = fint)                # HTGSTOP/TOPKILL top damage (gradd.f:158, before UPDATE)
-    # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
-    # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
-    # after RDEND). Non-tripled RD path only; no-RD stand is byte-identical (no-op).
-    if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
-       s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
-        # rdtreg.f:213 IF (RRTINV) CALL RDRDEL — between RDEND and RDGROW: records left with no RD state are deleted
-        rd_fire_post && tripled && (rd_prob = rd_fp)
-        if rd_rdel!(s.root_disease, s, rd_prob) > 0        # UPDATE goes on with the records that are left and RDRDEL's new DBH sort; its DIST set TRM = 1 after TRIPLE
-            nlive = t.n; old_tpa = resize!(rd_prob, nlive); ind_key = Float32[]; _cratet_ind0 = nothing
-        end
-        rd_grow_apply!(s.root_disease, s, fint)
-    end
-    dbg_any(s) && rd_extension_linked(s.variant) && _tr_rdtreg(s, false)
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.

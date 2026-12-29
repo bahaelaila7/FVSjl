@@ -45,6 +45,9 @@ function r4vol_volumes(voleq::AbstractString, dbhob::Float32, httot::Float32, mt
     (dbhob < 1f0 || httot <= 4.5f0) && return (0f0, 0f0)
     tht = httot - 1f0
     tht <= 5f0 && return (dbhob * dbhob * httot * 0.00272708f0, 0f0)   # small tree (THT≤5): total=Smalian, merch=0 (r4vol.f:169-172 only sets VOL(1))
+    # r4vol.f:299-305,354-360,410-416: a board-foot log (M=1, bucked first) wider than 75 in sets ERRFLAG = 4 and VOL(1:15) = 0, the cubic
+    # volumes with it, and returns. MEASURED FVSut pilot UT-1-80: NC of 102.8 in, 1252 cubic feet at 93 in, 0 from there on.
+    (dbhob > 60f0 && _r4vol_board(voleq, dbhob, httot, mtopp, ht1prd, nothing) < 0f0) && return (0f0, 0f0)
     ii = _tt_r4_ii(strip(voleq)[8:10], strip(voleq)[1:3])
     ii == 0 && return (0f0, 0f0)
     ht67 = TT_R4C1[ii] * fpow(dbhob, TT_R4C2[ii]) * fpow(tht, TT_R4C3[ii])
@@ -123,6 +126,7 @@ function r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mtop
     if logs !== nothing
         bv = Float32[]
         bf = _r4vol_board(voleq, dbhob, httot, mtopp, ht1prd, bv, intl)
+        bf < 0f0 && return 0f0
         cl = NTuple{2,Float32}[]
         r4vol_volumes(voleq, dbhob, httot, mtopp, ht1prd; logs = cl)
         for (k, (dsm, _)) in enumerate(cl)
@@ -130,9 +134,10 @@ function r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mtop
         end
         return bf
     end
-    return _r4vol_board(voleq, dbhob, httot, mtopp, ht1prd, nothing, intl)
+    return max(_r4vol_board(voleq, dbhob, httot, mtopp, ht1prd, nothing, intl), 0f0)
 end
 
+# −1 for a log wider than 75 in (ERRFLAG = 4)
 function _r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mtopp::Float32, ht1prd::Float32,
                       bv, intl = nothing)::Float32
     (dbhob < 1f0 || httot <= 4.5f0) && return 0f0
@@ -172,6 +177,7 @@ function _r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mto
     volr4 = 0f0; dsm_prev = 0f0
     if numlgs > 1
         dsm1 = dsm_at(16.5f0)
+        _fint(dsm1 - 5f0) > 70 && return -1f0              # the widest log is the first one
         x = _scribc(_fint(dsm1 - 5f0), 8); volr4 += x      # SCRIBC(INT(DSM-5), INT(16/2)=8)
         bv === nothing || push!(bv, x * 10f0)              # r4vol.f:308 LOGVOL(1,NUM) = BFSCR*10
         intl_add!(intl, dsm1, 16f0)                        # r4vol.f INTL14(DSM(NUM),16.0,BFINT) — 16 ft for every log
@@ -184,6 +190,7 @@ function _r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mto
     end
     len_top = toplen - trm
     dsm_top = Float32(_fint(stumpd * fpow((tht - merlen) / tht, b) + 0.499f0))
+    _fint(dsm_top - 5f0) > 70 && return -1f0
     x = _scribc(_fint(dsm_top - 5f0), _fint(len_top / 2f0)); volr4 += x
     bv === nothing || push!(bv, x * 10f0)
     intl_add!(intl, dsm_top, 16f0)                          # the top log too: INTL14 gets 16.0, not LEN

@@ -435,10 +435,3 @@ function cr_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
         end
     return (max(v[1], 0f0), d >= c.sp_dbh_min[sp] ? max(v[4] + v[7], 0f0) : 0f0)
 end
-
-"CR total cubic on (d, h) with no top-kill (the FMCFMD oak-brush live bole basis)."
-function cr_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Float32
-    lg = h > 0f0 ? fmsvol_legacy(s, sp, d, h) : nothing    # METHC off NVEL: FMSVOL's CFVOL (legacy_vol.jl)
-    lg === nothing || return lg[1]
-    return cr_nocut_cuft(s, sp, d, h)[1]
-end

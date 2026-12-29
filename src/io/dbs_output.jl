@@ -1873,7 +1873,7 @@ function tree_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Float
     return cwcalc_crwdth(s, sp, d, h, crp)
 end
 "JSP(sp) as the DBS writers bind it: FVSjl marks an empty JSP slot (WC/PN/OP 6, 38) with \"__\", live has blanks."
-_jsp(c, sp)::String = (a = strip(c.code_alpha[sp]); a == "__" ? "" : String(a))
+_jsp(c, sp)::String = (a = rstrip(c.code_alpha[sp]); a == "__" ? "" : String(a))       # TRIM: a code read by SPCODES may begin with blanks
 "CWCALC(IWHO=0) alone — the value of a direct CWCALC call (no CWEQN override), e.g. ESUCKR's new sprouts (esuckr.f:314)."
 function cwcalc_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Float32
     _has_forest_crwdth(s.variant) && return _forest_crwdth(s, sp, d, h, crp)

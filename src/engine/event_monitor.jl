@@ -1083,6 +1083,14 @@ function _ev_reldsp(s::StandState)::Vector{Float32}
     end
     return v
 end
+"RELDSP of the last DENSE, before this cycle's mortality: `prob` = PROB of the first records of the list."
+function _ev_reldsp(s::StandState, prob::AbstractVector{Float32})::Vector{Float32}
+    t = s.trees; n = min(length(prob), t.n); keep = t.tpa[1:t.n]
+    @inbounds for i in 1:t.n; t.tpa[i] = i <= n ? prob[i] : 0f0; end
+    v = _ev_reldsp(s)
+    copyto!(t.tpa, keep)
+    return v
+end
 
 # BCCFSP(I) / ACCFSP(I) (evldx.f MYSTR 11200/11300): the before/after-thin CCF of species I, SPGROUP −I (summed in the
 # group's member order) or all species (I = 0, summed 1..MAXSP). ACCFSP is undefined in phase 1.

@@ -928,7 +928,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                         pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
                         pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
                         (ev_ffe && pfr !== nothing) && _ev_snap(st)
-                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant)
+                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant) && Int(st.fire.burnyr) == Int(r.year)
                         # the post-burn FMCFMD3 (fmmain.f:189-190) still calls FMSHRUB without a PotFire report
                         select_fuel_models(st, fuel_moisture(1, st.variant); fire_basis = true, year = Int(r.year),
                                            shrub_phase = 2)

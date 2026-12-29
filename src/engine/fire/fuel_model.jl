@@ -999,7 +999,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * pr * p2t
                 end
                 dbgr_vol(s) && _tr_fmsvol(s, spi, dd, hh2; dead = false, own = false)
-                bl += pr * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t RAW ⇒ ·P2T
+                bl += pr * v2t[spi] * p2t * _fmsvl2_live_total(s, i, spi, dd, hh2)  # bole; v2t RAW ⇒ ·P2T
             end
             x = psum > 1f-6 ? xh / psum : 0f0
             bd += _fmcfmd_snag_bd(s, Inf32)                                # snags (NO height filter for OBCT)
@@ -1155,7 +1155,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                 for j in 2:6
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * t.tpa[i] * p2t # wood j: current + OLDCRW(j-1)
                 end
-                bl += t.tpa[i] * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t is RAW ⇒ ·P2T
+                bl += t.tpa[i] * v2t[spi] * p2t * _fmsvl2_live_total(s, i, spi, dd, hh2)  # bole; v2t is RAW ⇒ ·P2T
             end
             bd = _fmcfmd_snag_bd(s, usht)                              # understory snags, by current height
             y = (bd + bl) > 1f-6 ? 100f0 * bd / (bd + bl) : 0f0

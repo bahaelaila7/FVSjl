@@ -38,13 +38,11 @@ function _fm_surface_inputs(s::StandState)
     end
     herb = fs.flive[1]
     woody = 0f0
-    pr = isempty(fs.prob_prefire) ? nothing : fs.prob_prefire     # FMPROB: the density the FFE year saw (before this cycle's burn kill)
     @inbounds for i in 1:t.n
         t.height[i] <= fs.user.canmht || continue
         sp = Int(t.species[i])
         xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(round(t.crown_pct[i])))
-        p = (pr !== nothing && i <= length(pr)) ? pr[i] : t.tpa[i]
-        woody = woody + (xv[1] + 0.5f0 * xv[2]) * p * _FM_P2T
+        woody = woody + (xv[1] + 0.5f0 * xv[2]) * t.tpa[i] * _FM_P2T    # FMPROB: after a burn without the trees it killed (fmeff.f:548)
     end
     woody = woody + fs.flive[2]
     return cur, herb, woody

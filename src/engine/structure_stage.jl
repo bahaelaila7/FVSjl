@@ -345,8 +345,8 @@ function structure_report_row(r::NamedTuple, co, year::Integer, cd::Integer; met
     mh(x) = metric ? unsafe_trunc(Int, Float32(round(Int, x)) * 0.3048f0) : round(Int, x)             # INT(IHTS*FTtoM)
     md(x) = metric ? Float32(x) * 2.54f0 : x
     f5(x) = (t = @sprintf("%5.1f", x); length(t) > 5 ? "*****" : t)                                   # F5.1 (trees past 1000 cm: BC)
-    blk(st) = @sprintf(" %s %3d %3d %3d %3d %3d", f5(md(st.dbh)), mh(st.nomht), mh(st.lght), mh(st.smht), mh(st.crnbase),
-                       round(Int, st.cover)) * " " * spcode(st.sp1) * " " * spcode(st.sp2) * @sprintf(" %1d", st.status)
+    i3(x) = (q = lpad(x, 3); length(q) > 3 ? "***" : q)                # I3
+    blk(st) = " " * f5(md(st.dbh)) * " " * join((i3(mh(st.nomht)), i3(mh(st.lght)), i3(mh(st.smht)), i3(mh(st.crnbase)), i3(round(Int, st.cover))), " ") * " " * spcode(st.sp1) * " " * spcode(st.sp2) * @sprintf(" %1d", st.status)
     line = @sprintf("%4d%3d", year, cd)
     for k in 1:3
         line *= k <= length(r.strata) ? blk(r.strata[k]) : "   0.0   0   0   0   0   0 --  --  0"

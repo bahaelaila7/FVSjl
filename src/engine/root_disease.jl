@@ -2717,6 +2717,7 @@ function _rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Fl
     dbg_vols_del!(s, -0.5f0)
     svs_tdel!(s, -0.5f0)                                      # SVTDEL (tredel.f:73): their pictures' objects go
     tredel_compact!(t; thresh = -0.5f0, onmove = mv)
+    _trim_crown_bypass!(s)                                    # trees ESTAB adds this cycle do not take over the crowns of burned ones
     # the RD arrays are fixed-size COMMON: the driver now covers t.n records, the slots past it keep what RDTDEL left there
     # (an ESTAB record booked into one this cycle gets RDESTB's resets on top — `_rd_resize_driver!`)
     rd_truncate_driver!(s, t.n)
