@@ -1954,8 +1954,10 @@ function ie_estab_indices(habitat_code::Integer, forest_code::Integer)
     return (ihab = ihtype, iser = iser, ifo = ifo, iphy = 3, iprep = 1)
 end
 
-"ICL5 as the estb establishment reads it (esplt2.f:46): the habitat code whose bracket is the plots' IPHAB."
-estb_habitat_code(s::StandState)::Int = s.variant isa EasternMontana ?
+"ICL5 as the estb establishment reads it (esplt2.f:46): the habitat code whose bracket is the plots' IPHAB. The keyword reader's
+own ICL5 (ev_habtype.jl) where there is one; a stand made without keywords has only its habitat code."
+estb_habitat_code(s::StandState)::Int = s.control.ev_x.hab_icl5 != _EV_HAB_UNSET ? Int(s.control.ev_x.hab_icl5) :
+    s.variant isa EasternMontana ?
     (s.control.icl5 > 0 ? Int(s.control.icl5) : Int(EM_JTYPE[clamp(Int(s.plot.habitat_code), 1, 118)])) :
     s.variant isa Kootenai ? (s.control.icl5 > 0 ? Int(s.control.icl5) : 571) : Int(s.plot.habitat_code)
 "IHTSER = MYHTS(IHAB) (estab.f:493), the ESSUBH habitat series."

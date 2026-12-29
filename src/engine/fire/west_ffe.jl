@@ -178,7 +178,8 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
         bark = KT_BKRAT[sp]                                    # kt/bratio.f BRATIO = BKRAT(IS)
         startswith(eq, "I") || return (0f0, 0f0, bark, false)
         c = s.control; tpd = c.sp_top_diam[sp]                 # NATCRS CF call: the species' TOPD/STMP/DBHMIN
-        w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = 1, sf_hs = true)
+        iregn = kt_iregn(s); bcor, mopt = iregn == 6 ? ('N', 23) : ('Y', 22)       # as compute_volumes_kt!: the region-6 rules on the Colville (621)
+        w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = iregn, board_cor = bcor, merch_opt = mopt, sf_hs = true)
         return (max(w[1], 0f0), d >= c.sp_dbh_min[sp] ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
     elseif v isa EastCascades                                  # ec: compute_volumes_ec! (FW2 westside / FW2 / 616BEHW)
         # ec/fmsvol.f = the shared western FMSVOL: NATCRS at (D,H), BRATIO(JS,D,H), no top-kill; CTKFLG=.TRUE. for

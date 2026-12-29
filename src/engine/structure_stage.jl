@@ -164,30 +164,30 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
     # INDEX: trees by height descending — RDPSRT(NTREES,HT,INDEX,.FALSE.) (sstage.f:269), the Quickersort tie
     # order (not a stable sort): equal-height records' order feeds the SSTGHP 95%-cover cutoff / PCTILE window.
     ord = collect(1:n); rdpsrt!(n, ht, ord, false)
-    # height-gap stratification: track the two largest gaps (sstage.f:300-388)
-    diff1 = 0.0; diff2 = 0.0; id1i1 = id1i2 = id2i1 = id2i2 = 0
-    iilg = 1; ilarge = ord[1]; sumprb = 0.0
+    # height-gap stratification: track the two largest gaps (sstage.f:300-388), in REAL
+    r(v) = Float32(v); diff1 = 0f0; diff2 = 0f0; id1i1 = id1i2 = id2i1 = id2i2 = 0
+    iilg = 1; ilarge = ord[1]; sumprb = 0f0
     @inbounds for ii in 2:n
         ismall = ord[ii]
-        x = ht[ilarge] * gappct * 0.01; x < 10.0 && (x = 10.0)
-        if ht[ismall] < ht[ilarge] - x
-            if tpa[ismall] + sumprb < 2.0
-                sumprb += tpa[ismall]
+        x = max(r(ht[ilarge]) * r(gappct) * 0.01f0, 10f0)
+        if r(ht[ismall]) < r(ht[ilarge]) - x
+            if r(tpa[ismall]) + sumprb < 2f0
+                sumprb += r(tpa[ismall])
             else
-                diff = ht[ilarge] - ht[ismall]
+                diff = r(ht[ilarge]) - r(ht[ismall])
                 if diff > diff1
                     diff2 = diff1; diff1 = diff
                     id2i1 = id1i1; id2i2 = id1i2; id1i1 = iilg; id1i2 = ii
                 elseif diff > diff2
                     diff2 = diff; id2i1 = iilg; id2i2 = ii
                 end
-                ilarge = ismall; iilg = ii; sumprb = 0.0
+                ilarge = ismall; iilg = ii; sumprb = 0f0
             end
         else
-            if tpa[ismall] + sumprb < 2.0
-                sumprb += tpa[ismall]
+            if r(tpa[ismall]) + sumprb < 2f0
+                sumprb += r(tpa[ismall])
             else
-                ilarge = ismall; iilg = ii; sumprb = 0.0
+                ilarge = ismall; iilg = ii; sumprb = 0f0
             end
         end
     end

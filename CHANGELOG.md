@@ -19,6 +19,11 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - `FVS_ATRTList` is made also when no tree is left after a treatment. The rows of `FVS_CalibStats` come in the order of FVS when the inventory has dead trees.
 - Volume of trees with a stump higher than breast height, and expressions with more than 399 variables: as in FVS.
 - Stand pictures: a fire in a stand without a canopy is drawn as the fire type calculated before it; a pile burn in the year of a fire no longer changes which trees the fire kills in the picture.
+- BC and ON: the measurement periods of growth and mortality are read from the database as whole years.
+- Mistletoe damage codes: of several codes on a tree, the last one counts; BC knows only its own codes.
+- `NOTREES` turns off the comparison of regeneration with the inventory also when trees are read all the same.
+- KT: the merchantable carbon of live trees on the Colville forest follows the rules of region 6; regeneration uses the habitat group of the plant association reference code.
+- The first stand picture of a stand without trees, the structure class of stands with small height gaps, and the stocking probability of species without trees: as in FVS.
 
 ## 0.4.1
 

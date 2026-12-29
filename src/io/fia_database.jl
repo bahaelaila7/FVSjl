@@ -610,8 +610,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     _fia_present(d, "DG_TRANS")     && (c.growth_idg   = Int32(_fia_int(d, "DG_TRANS", 0)))
     # dbsstandin.f:700-703 / :709-711: DG_MEASURE / HTG_MEASURE replace FINT / FINTH only when > 0 (else the
     # variant default stays); MORT_MEASURE always replaces FINTM but ≤ 0 ⇒ 5 (:715-718).
+    # The metric reader takes the three periods as whole numbers (metric/vdbsqlite/dbsstandin.f:398-410 fsql3_colint ⇒ 9.9 is 9).
+    period(n) = (v = _fia_f32(d, n, 0f0); on_db ? trunc(v) : v)
     if _fia_present(d, "DG_MEASURE")
-        v = _fia_f32(d, "DG_MEASURE", 0f0); v > 0f0 && (c.growth_fint = v)
+        v = period("DG_MEASURE"); v > 0f0 && (c.growth_fint = v)
         c.dbs_ifint = trunc(Int32, c.growth_fint)          # dbsstandin.f:702 IFINT = IFIX(FINT)
     end
     # The FIA-DB DG_TRANS/DG_MEASURE pair IS a GROWTH card — mark growth_dg_set so the DG calibration
@@ -621,11 +623,11 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     (_fia_present(d, "DG_TRANS") || _fia_present(d, "DG_MEASURE")) && (c.growth_dg_set = true)
     _fia_present(d, "HTG_TRANS")    && (c.growth_ihtg  = Int32(_fia_int(d, "HTG_TRANS", 0)))
     if _fia_present(d, "HTG_MEASURE")
-        v = _fia_f32(d, "HTG_MEASURE", 0f0); v > 0f0 && (c.growth_finth = v)
+        v = period("HTG_MEASURE"); v > 0f0 && (c.growth_finth = v)
         c.growth_ifinth = trunc(Int32, c.growth_finth)          # dbsstandin.f:711 IFINTH = IFIX(FINTH)
     end
     if _fia_present(d, "MORT_MEASURE")
-        v = _fia_f32(d, "MORT_MEASURE", 5f0); c.growth_fintm = v <= 0f0 ? 5f0 : v
+        v = period("MORT_MEASURE"); c.growth_fintm = v <= 0f0 ? 5f0 : v
     end
     # SITE_SPECIES (ISISP) + SITE_INDEX (SITEAR): assign to the site species only if given, else to all
     # species (dbsstandin.f:841). A SITE_INDEX ≤ 7 is a DUNNING site-CLASS code, NOT a site index in feet

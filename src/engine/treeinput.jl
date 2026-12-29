@@ -254,7 +254,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
 
         i = t.n + 1
         i > length(t.dbh) && break          # MAXTRE (the variant's allocated capacity)
-        _store_tree!(t, i, rec, idx, Int32(pj); metric=metric)
+        _store_tree!(t, i, rec, idx, Int32(pj); metric=metric, bc=s.variant isa BritishColumbia)
         _wdldstem!(s, i, idx)
         t.decay_code[i] = dec; rec_first && (fvb.first_slot = i)
         dub01 && (t.dbh[i] = 0.1f0)
@@ -282,7 +282,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     for (rec, idx, pj, sq, dub, dec, rfirst) in dead
         i = t.n + t.ndead + 1
         i > length(t.dbh) && break          # MAXTRE (the variant's allocated capacity)
-        _store_tree!(t, i, rec, idx, pj; metric=metric)
+        _store_tree!(t, i, rec, idx, pj; metric=metric, bc=s.variant isa BritishColumbia)
         _wdldstem!(s, i, idx)
         t.decay_code[i] = dec; rfirst && (fvb.first_slot = i)   # intree.f:567 DECAYCD(IREC2)=DECAYCD(I)
         dub && (t.dbh[i] = 0.1f0)
@@ -362,7 +362,7 @@ function _wdldstem!(s::StandState, i::Int, idx::Integer)
     return
 end
 
-function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric::Bool = false)
+function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric::Bool = false, bc::Bool = false)
     t.species[i]     = idx
     t.tree_id[i]     = rec.id
     t.tpa[i]         = rec.tpa
@@ -384,16 +384,16 @@ function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric:
     @inbounds for k in 1:6; t.damage[k, i]    = rec.damage[k];    end
 
     # Dwarf mistletoe rating from FIA damage codes (mistoe/misdam.f). Legacy FVS agents 30-34 carry
-    # the severity directly; FIA Arceuthobium agents map to severity (1-6) or default 3. First match wins.
+    # the severity directly; FIA Arceuthobium agents map to severity (1-6) or default 3. The last such code of the three wins; BC (canada/newmist/misdam.f) knows only 30-34.
     # 0 for non-mistletoe codes ⇒ inert for variants without a DM model. DM-reading variants: CR + the N-Rockies Wykoff cluster IE/KT/EM/BM/UT/TT/CI (shared mistoe.f model).
     @inbounds begin
         dm = Int32(0)
         for j in (1, 3, 5)
             ag = rec.damage[j]; sv = Int(rec.damage[j+1])
             if 30 <= ag <= 34
-                dm = Int32(clamp(sv, 0, 6)); break
-            elseif ag in _DM_FIA_CODES
-                dm = Int32((1 <= sv <= 6) ? sv : 3); break
+                dm = Int32(clamp(sv, 0, 6))
+            elseif ag in _DM_FIA_CODES && !bc
+                dm = Int32((1 <= sv <= 6) ? sv : 3)
             end
         end
         t.dmr[i] = dm

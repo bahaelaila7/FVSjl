@@ -2383,6 +2383,8 @@ _ev_code!(s) = (x = s.control.ev_x; x.code === nothing && (x.code = EvCode()); x
 function ev_carry!(s, prev)
     x = s.control.ev_x; p = prev.control.ev_x
     x.xreg = copy(p.xreg); x.lreg = copy(p.lreg); x.xureg = copy(p.xureg)
+    grown = prev.density.sdi_cycle >= 0; x.sumprb_set = p.sumprb_set
+    x.atsdix0 = grown ? prev.density.atsdix : p.atsdix0; x.fmkod0 = grown && prev.fire !== nothing && prev.fire.active ? p.hab_kodtyp : p.fmkod0
     p.code === nothing && return
     q = p.code::EvCode; e = _ev_code!(s)
     ev_tst5!(q, prev); copyto!(e.tst5, q.tst5)

@@ -5620,7 +5620,8 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         else
             kerr!(s, 4)                             # KEYDMP + ERRGRO(.TRUE.,4)
         end
-    elseif kw == "NOTREES";  fl.notrees = true       # bare stand — no tree-data read
+    elseif kw == "NOTREES"                            # initre.f opt 82 (:2750-2753): LNOTRE and ESEZCR ⇒ INADV=1, also when
+        fl.notrees = true; s.estab.inadv = true       # trees are read all the same (TREEDATA, DATABASE)
     elseif kw == "NOAUTOES"; _esnoau!(s, kw)               # initre.f opt-72
     elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
     elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list

@@ -213,6 +213,9 @@ Base.@kwdef mutable struct EvExtra
     age0::NTuple{3,Int32} = (Int32(-1), Int32(-1), Int32(0))      # landscape runs: the cycle whose row keeps the age from before the last RESETAGE; that reset's year and age (ldsum.f)
     fmmain_cycle::Int32 = Int32(-1)       # the cycle (0-based) of the last FMMAIN, which sets FIRE to 0 before anything burns (fmmain.f:57)
     rfinal::Float32 = 0f0
+    sumprb_set::Bool = false                     # metric/strp/estab.f SUMPRB is 1.1 since a tally with trees; kept from stand to stand
+    fmkod0::Int32 = Int32(0)                     # FMKOD and ATSDIX as the stand before this one left them (0 for the first): FMSDIT and GRINCR set them
+    atsdix0::Float32 = 0f0                       # in cycle 1, after SVSTART's FMCBA has read them for the first stand picture
     firtype::Int = 0                             # FIRTYPE (COMMON /FMFCOM/): 1 active or conditional crown, 2 passive, 3 surface; FMCFIR leaves it alone without a canopy
     pottyp::NTuple{2,Float32} = (0f0, 0f0)
     org_occ::Float32 = 0f0                       # ORGANON OCC / OAHT (EXECUTE2 OCC2/OAHT2; GETORGV ⇒ ORG%CC / ORGAHT)
