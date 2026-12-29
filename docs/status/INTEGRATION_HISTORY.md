@@ -4,6 +4,13 @@
 > current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md). Moved here unchanged from
 > those two files on 2026-12-27.
 
+## Version 0.4.1 of 2026-12-29 (`port-1229`, `app-1229`)
+
+FVSjl calls the C library's math functions directly; the small Fortran library it used before is gone, and macOS and Windows use the openlibm of Julia
+([what that means for the numbers](../design/DIVERGENCES.md)). The tiered suite was run again for all 24 variants: 12,483,632 values, 0 differences. The compiled library
+(IE, SN) was built again and passes its 28 checks, the short test on Linux its 7, the server tests of the web app their 136. The container was built without a Fortran
+compiler and tried with a read-only folder of data. macOS and Windows are tested only by GitHub.
+
 ## Phase-4 code integration of 2026-12-27 (`out-1227`)
 
 Full suite of 2026-12-29 (427 test files): 187,769 checks passed. Tiered suite: 24 variants, 2,488 cases, 12,483,632 values, 0 differences. 47 checks in 7 files failed;
