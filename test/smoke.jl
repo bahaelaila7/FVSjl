@@ -30,9 +30,12 @@ end
         jl(script, a...) = read(`$(Base.julia_cmd()) --startup-file=no --project=$ROOT $(joinpath(ROOT, "bin", script)) $a`, String)
         t = jl("fvsjl-run.jl", "grow.yaml"); r = rows(t); last_ = r[findlast(x -> x[1] == "2125", r)]
         @test near(last_[2], "145") && near(last_[3], "95") && near(last_[9], "11278")
-        @test isfile("grow_001.svs") && isfile("FVSOut.db")
-        db = SQLite.DB("FVSOut.db"); n = [String(x[1]) for x in execute(db, "SELECT name FROM sqlite_master WHERE type = 'table'")]; close(db); @test "FVS_TreeList" in n || "FVS_TreeList_East" in n
+        @test isfile("grow_001.svs")
         jl("fvsjl-svs.jl", "--variant", "IE", "grow_index.svs"); @test any(endswith(".svg"), readdir())
         jl("fvsjl-translate.jl", "grow.yaml", "again.key"); @test occursin("STDIDENT", read("again.key", String))
+    end
+    in_folder(joinpath(g, "database.yaml"), joinpath(g, "database.csv")) do
+        FVSjl.run_keyfile("database.yaml"); db = SQLite.DB("FVSOut.db"); count_(t) = first(execute(db, "SELECT count(*) FROM $t"))[1]
+        @test count_("FVS_Summary") == 11 && count_("FVS_Carbon") == 10 && count_("FVS_TreeList") > 1000; close(db)
     end
 end
