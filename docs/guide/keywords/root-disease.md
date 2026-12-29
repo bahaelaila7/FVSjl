@@ -1,17 +1,17 @@
 # Western Root Disease
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
 The Western Root Disease (WRD) extension models the soil-borne root pathogens —
 **annosus (P- and S-type), Armillaria, and Phellinus (laminated) root rot** —
 that spread through a stand as expanding **infection centers**. Roots of trees
 inside a center become infected; once the modeled proportion of a tree's root
 system reaches its species' lethal threshold the tree dies, and the infection
-persists in the stumps and root systems to attack the next generation. WRD is
+persists in the stumps and root systems and infects the next generation. WRD is
 modeled as a **supervisory block**: a header keyword opens it and a run of
 sub-keywords configures the disease type, the initial center geometry, the stand
 area, the RNG, the default bark-beetle coupling, and the report requests, until
-`END` closes the block. The header is **`RDIN`**; `RRIN` belonged to an older model that FVS calls obsolete.
+`END` closes the block. The header is **`RDIN`**; `RRIN` belonged to an older model that FVS declares obsolete.
 
 #### RDIN
 **What it does:** Opens the Western Root Disease keyword block and activates WRD
@@ -21,7 +21,7 @@ interior keywords the block still activates the extension with all defaults
 (random-center placement patched at `END`). This is the WRD analogue of the
 `FMIN`/`BMIN` block openers.
 
-**Parameters:** *(none — a bare block opener; `END` closes the block)*
+**Parameters:** *(none; `END` closes the block)*
 
 **Example:**
 ```text
@@ -103,7 +103,7 @@ infected + 20 uninfected host TPA and 10 % initial root infection.*
 **What it does:** Sets the total stand area used by the root-disease spatial model
 (rdin.f option 10). The center-spread geometry works in a square of side
 `DIMEN = √SAREA × 208.7` feet (√acres × feet/chain), so `SAREA` scales the whole
-disease landscape. Only a positive value is accepted.
+disease area. Only a positive value is accepted.
 
 **Parameters:**
 
@@ -121,7 +121,7 @@ SAREA            100
 #### RSEED
 **What it does:** Reseeds the root-disease Monte-Carlo RNG (rdin.f option 25) so a
 spread realization is reproducible. A non-zero value seeds the generator (`DSEED`
-→ `RDRANI`); a value of `0` takes a seed from the clock (`GETSED`), so two runs
+→ `RDRANI`); a value of a value of `0` uses a seed from the clock (`GETSED`), so two runs
 differ, as in FVS. A blank field changes nothing.
 
 **Parameters:**
@@ -158,8 +158,8 @@ BBCLEAR
 **What they do:** Request WRD diagnostic / echo outputs — `RRDOUT` the
 root-disease detail output, `RRECHO` the keyword echo, `SMCOUT` the
 spore-model-center output, `BBOUT` the bark-beetle output (each on its own
-unit). FVSjl writes them too, `RRECHO` and `SMCOUT` to their units (`fort.<n>` or the file an `OPEN` bound).
-The other keywords of the block are [below](#further-root-disease-keywords). An unknown word in the block raises FVS01; a block that ends
+unit). FVSjl also writes them, `RRECHO` and `SMCOUT` to their units (`fort.<n>` or the file an `OPEN` bound).
+The other keywords of the block are [below](#further-root-disease-keywords). An unrecognized keyword in the block raises FVS01; a block that ends
 with neither `RRTREIN` nor `RRINIT` raises FVS04.
 
 **Parameters:** *(the output unit for `RRECHO` / `SMCOUT`)*
@@ -218,7 +218,7 @@ metric variant lengths and diameters are in meters and centimeters.
 | Keyword | Fields and effect |
 |---|---|
 | `SPREAD` | (1) date, (2) 0 fixed rates, 1 computed each cycle, 2 computed and averaged, (3), (4) fixed rates in feet per year, (5) number of simulations, (6) disease. |
-| `TDISTN` | (1) year in which the pattern changes to the other one, (2) trees stand 0 at random (default), 1 in a lattice, (3) spread around the lattice points, default 1. |
+| `TDISTN` | (1) year in which the pattern changes to the other one, (2) tree positions: 0 random (default), 1 in a lattice, (3) spread around the lattice points, default 1. |
 | `RRJUMP` | (1)–(4) by how many root radii the centers of each disease grow after a cut, default 0, 0, 1, 0. |
 | `PLREAD` | (1) disease. Next records: numbers of the sample points inside centers, ended by `-999`. |
 | `PLOTINF` | (1) disease. Next records: number of a sample point (4 columns), share of its trees infected (5 columns). |
@@ -234,7 +234,7 @@ metric variant lengths and diameters are in meters and centimeters.
 | `INFCOLO` | Share of the roots that the disease takes over after death: (1) species, blank = only print, 0 = values on the next record, (2) value, (3) disease. |
 | `INOCSPAN` | (1)–(4) shortest life of the disease in dead roots, in years. |
 | `INOCLIFE` | Decay of dead roots: (1) slope and (2) intercept, (3), (4) the radius at which it stops, (5), (6) years before it starts, (7) disease. |
-| `PSTUMP` | Pushes stumps out: (1) date, (2) share removed, default 1, (3) smallest diameter, default 0. |
+| `PSTUMP` | Removes stumps: (1) date, (2) share removed, default 1, (3) smallest diameter, default 0. |
 | `BORATE` | Borax on fresh stumps, annosus only: (1) date, (2) share protected, default 0.95, (3) smallest diameter. |
 | `SPORE` | New annosus centers from stumps: (1) date, (2) share of stumps, default 0.1, (3) smallest diameter, 14, (4) multiplier of the time to death, 3, (5) of the probability of infection, (6) disease. |
 
@@ -276,5 +276,5 @@ END
     - raw: "BBTYPE3         2005        DF"
     - END: {}
 ```
-*Armillaria that spreads at a fixed rate; 90 percent of the stumps of 10 inches and more are pushed out in 2010, and beetles may attack infected
+*Armillaria that spreads at a fixed rate; 90 percent of the stumps of 10 inches and more are removed in 2010, and beetles may attack infected
 Douglas-fir in 2005.*

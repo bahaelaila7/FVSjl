@@ -1,11 +1,11 @@
 # Stand and run setup
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
 ## Stand identification & run setup
 
 #### STDIDENT
-**What it does:** Assigns the stand its identifying label and descriptive title. Unlike ordinary keywords, STDIDENT carries no fields on its own card — the identifier is read from the *next* line of the keyword file. The first whitespace-delimited token (up to 26 characters) becomes the stand ID (`NPLT`, the key that ties the run to its inventory and labels every `.sum`/database row); the remainder of the line (up to 72 characters) becomes the free-text title (`TITLE`) that is carried into the CSV/`.sum` output. It has no effect on the projection itself — it is pure bookkeeping.
+**What it does:** Assigns the stand its identifying label and descriptive title. Unlike ordinary keywords, STDIDENT carries no fields on its own card — the identifier is read from the *next* line of the keyword file. The first whitespace-delimited token (up to 26 characters) becomes the stand ID (`NPLT`, the key that ties the run to its inventory and labels every `.sum`/database row); the remainder of the line (up to 72 characters) becomes the free-text title (`TITLE`) that is carried into the CSV/`.sum` output. It has no effect on the projection.
 
 **Parameters:**
 
@@ -41,10 +41,10 @@ STDINFO      80106.      231.       60.      180.       35.       12.
 ```yaml
 - STDINFO: { forest_code: 80106, habitat: "231", stand_age: 60, aspect: 180, slope: 35, elevation: 12 }
 ```
-*Places a 60-year-old stand on Talladega NF (ecological unit 231), on a 35 % west-facing (180°) slope at 1200 ft.*
+*Places a 60-year-old stand on Talladega NF (ecological unit 231), on a 35 % south-facing (180°) slope at 1200 ft.*
 
 #### DESIGN
-**What it does:** Describes the inventory sampling design so FVS can expand the tree records to per-acre values. The **basal-area factor** (BAF) is the prism/angle-gauge constant: every tree tallied "in" on a variable-radius point represents BAF square feet of basal area per acre, so a larger tree stands for fewer trees/acre. The **break DBH** (BRK) is the threshold below which trees are tallied on a fixed small-tree subplot instead of the variable-radius point; `fixed_plot_area_inverse` (FPA) is the inverse of that subplot's area (e.g. 300 ⇒ 1/300-acre plots). The remaining fields count the sample points, flag nonstockable points, weight the sample, and give the stockable (gross) proportion of the stand.
+**What it does:** Describes the inventory sampling design so FVS can expand the tree records to per-acre values. The **basal-area factor** (BAF) is the prism/angle-gauge constant: every tree tallied "in" on a variable-radius point represents BAF square feet of basal area per acre, so a larger tree represents fewer trees/acre. The **break DBH** (BRK) is the threshold below which trees are tallied on a fixed small-tree subplot instead of the variable-radius point; `fixed_plot_area_inverse` (FPA) is the inverse of that subplot's area (e.g. 300 ⇒ 1/300-acre plots). The remaining fields count the sample points, flag nonstockable points, weight the sample, and give the stockable (gross) proportion of the stand.
 
 **Parameters:**
 
@@ -66,7 +66,7 @@ DESIGN        40.      300.        5.        1.
 *A single-point cruise: BAF-40 prism for trees ≥ 5" DBH, a 1/300-acre fixed subplot for smaller trees.*
 
 #### SITECODE
-**What it does:** Sets the **site index** — the height (in feet) that dominant/codominant trees of the site species reach at a reference base age — which is the model's core productivity measure: higher site index means faster diameter and height growth. Field 1 selects the species (0/blank = all species, −N = species group N, or a species sequence index), field 2 is the site-index value. The first SITECODE card whose field 1 is a real species (1…MAXSP) also fixes the *site species* (`ISISP`), the species whose site index represents the stand. Note FVS treats a field-2 value ≤ 5 as "not supplied" (SITEAR is only overwritten when the value exceeds 5).
+**What it does:** Sets the **site index** — the height (in feet) that dominant/codominant trees of the site species reach at a reference base age — which is the main productivity measure of the model: a higher site index means faster diameter and height growth. Field 1 selects the species (0/blank = all species, −N = species group N, or a species sequence index), field 2 is the site-index value. The first SITECODE card whose field 1 is a real species (1…MAXSP) also fixes the *site species* (`ISISP`), the species whose site index represents the stand. Note FVS treats a field-2 value ≤ 5 as "not supplied" (SITEAR is only overwritten when the value exceeds 5).
 
 **Parameters:**
 
@@ -115,7 +115,7 @@ NUMCYCLE       5.
 *Projects the stand for 5 cycles.*
 
 #### TIMEINT
-**What it does:** Sets the length (in years) of a projection cycle. Field 1 is a cycle index: 0 or blank means "apply this length uniformly to all cycles" (setting the global `FINT`/year), while a positive N sets only cycle N's length (stored as an individual override that the schedule builder cumulates into the boundary years). Cycle length matters because the growth models scale by it — diameter and height increments scale by FINT/5, and the autocorrelation / age bookkeeping key off it — so a 10-year cycle grows roughly twice the increment of a 5-year cycle. If field 2 is left blank the length defaults to 10 years. (SN is calibrated to 5-year cycles, NE to 10-year.)
+**What it does:** Sets the length (in years) of a projection cycle. Field 1 is a cycle index: 0 or blank means "apply this length uniformly to all cycles" (setting the global `FINT`/year), while a positive N sets only cycle N's length (stored as an individual override that the schedule builder cumulates into the boundary years). Cycle length matters because the growth models scale by it — diameter and height increments scale by FINT/5, and the autocorrelation and age calculations depend on it — so a 10-year cycle grows roughly twice the increment of a 5-year cycle. If field 2 is left blank the length defaults to 10 years. (SN is calibrated to 5-year cycles, NE to 10-year.)
 
 **Parameters:**
 
@@ -132,7 +132,7 @@ TIMEINT        0.       10.
 *Makes every cycle 10 years long.*
 
 #### CYCLEAT
-**What it does:** Requests an extra cycle boundary at a specific calendar year. FVS inserts the year as a new boundary strictly *inside* the run (it does not extend the end or move the start), which increases the effective cycle count and forces a reporting/growth-recomputation point at that year — useful to line the output up with a management event or a target reporting year. Duplicate and non-positive years are ignored.
+**What it does:** Requests an extra cycle boundary at a specific calendar year. FVS inserts the year as a new boundary strictly *inside* the run (it does not extend the end or move the start), which increases the effective cycle count and forces a reporting/growth-recomputation point at that year — used to align the output with a management event or a given reporting year. Duplicate and non-positive years are ignored.
 
 **Parameters:**
 
@@ -166,7 +166,7 @@ TREEFMT
 *Reads the `.tre` file with an explicit column layout instead of the default tree-record format.*
 
 #### TREEDATA
-**What it does:** Triggers reading of the stand's tree records. FVSjl loads `<stem>.tre` (fixed-column, parsed with the current TREEFMT) or the self-describing `<stem>.csv` (named columns, no TREEFMT needed), where `<stem>` is the keyword file's path with the extension stripped. If no TREEDATA keyword appears at all, FVS still reads the tree file once at the end of keyword processing — so TREEDATA is mainly explicit control of *when* the inventory is read; NOTREES suppresses the default read.
+**What it does:** Triggers reading of the stand's tree records. FVSjl loads `<stem>.tre` (fixed-column, parsed with the current TREEFMT) or the self-describing `<stem>.csv` (named columns, no TREEFMT needed), where `<stem>` is the keyword file's path with the extension stripped. If no TREEDATA keyword appears at all, FVS still reads the tree file once at the end of keyword processing — so TREEDATA mainly controls *when* the inventory is read; NOTREES suppresses the default read.
 
 **Parameters:** None.
 
@@ -180,7 +180,7 @@ TREEDATA
 *Reads the inventory tree list (`<stem>.tre` or `<stem>.csv`).*
 
 #### NOTREES
-**What it does:** Declares that the stand starts with no trees — a bare stand. It suppresses the automatic tree-file read that would otherwise happen at the end of keyword processing, so the projection begins from an empty tree list (typically to be populated by scheduled establishment: PLANT / NATURAL / ESTAB). Used to model afforestation or planting on open ground.
+**What it does:** Declares that the stand starts without trees (bare ground). It suppresses the automatic tree-file read that would otherwise happen at the end of keyword processing, so the projection begins from an empty tree list (typically to be populated by scheduled establishment: PLANT / NATURAL / ESTAB). Used to model afforestation or planting on open ground.
 
 **Parameters:** None.
 
@@ -210,7 +210,7 @@ TFIXAREA     300.
 *Expands the small-tree tally by 1/300 for the per-acre estimate.*
 
 #### MANAGED
-**What it does:** Flags the stand as managed/planted, which switches on the "planted/managed" diameter-growth term in the DGF large-tree growth model — a per-species increment `dg_planted[sp]` added to ln(DDS), so managed stands grow faster in diameter than the unmanaged default. A bare `MANAGED` card (or any field-2 value other than 0) sets the managed flag; an explicit field-2 value of 0 marks the stand unmanaged. A *dated* MANAGED (field 1 > 0) schedules the change (activity 82).
+**What it does:** Flags the stand as managed/planted, which activates the "planted/managed" diameter-growth term in the DGF large-tree growth model — a per-species increment `dg_planted[sp]` added to ln(DDS), so managed stands grow faster in diameter than the unmanaged default. A bare `MANAGED` card (or any field-2 value other than 0) sets the managed flag; an explicit field-2 value of 0 marks the stand unmanaged. A *dated* MANAGED (field 1 > 0) schedules the change (activity 82).
 
 **Parameters:**
 
@@ -227,7 +227,7 @@ MANAGED
 *Marks the stand as managed, enabling the planted-tree diameter-growth term.*
 
 #### RESETAGE
-**What it does:** Rebases the stand age so that at the activity's date the stand age equals field 2 — i.e. `age = age − date + start`. This is used when the inventoried age is wrong or when a regeneration event effectively resets the stand clock. Because the reset is applied after the cycle's summary row is written, the reset year's own `.sum` row keeps the old age and the new age takes effect on the following row. Field 1 may be a calendar year or a 1-based cycle number resolved against INVYEAR.
+**What it does:** Rebases the stand age so that at the activity's date the stand age equals field 2 — i.e. `age = age − date + start`. This is used when the inventoried age is wrong or when a regeneration event effectively resets the stand age. Because the reset is applied after the cycle's summary row is written, the reset year's own `.sum` row keeps the old age and the new age takes effect on the following row. Field 1 may be a calendar year or a 1-based cycle number resolved against INVYEAR.
 
 **Parameters:**
 
@@ -244,7 +244,7 @@ RESETAGE    2010.       40.
 *Sets the stand age to 40 years as of 2010, rebasing the age track from then on.*
 
 #### PROCESS
-**What it does:** Terminates the current stand's keyword block and runs its projection. Every keyword before PROCESS configures the stand; PROCESS closes that configuration and hands it to the growth engine. If the stand had no explicit TREEDATA and is not NOTREES, the tree file is read at this point before projecting. Multiple stands in one keyword file are separated by PROCESS cards.
+**What it does:** Terminates the current stand's keyword block and runs its projection. Every keyword before PROCESS configures the stand; PROCESS closes that configuration and passes it to the growth simulation. If the stand had no explicit TREEDATA and is not NOTREES, the tree file is read at this point before projecting. Multiple stands in one keyword file are separated by PROCESS cards.
 
 **Parameters:** None.
 
@@ -258,7 +258,7 @@ PROCESS
 *Closes this stand's keywords and projects it.*
 
 #### REWIND
-**What it does:** In stock FVS, rewinds an input unit so the next stand re-reads it from the beginning — `REWIND 2` re-reads the tree-data unit, which is the mechanism for giving several stands (scenarios) the same inventory. FVSjl does the same: the next stand reads that unit from its first record. The semantic YAML converter auto-emits it between stands for fidelity.
+**What it does:** In stock FVS, rewinds an input unit so the next stand re-reads it from the beginning — `REWIND 2` re-reads the tree-data unit, which is the mechanism for giving several stands (scenarios) the same inventory. FVSjl does the same: the next stand reads that unit from its first record. The semantic YAML converter writes it automatically between stands.
 
 **Parameters:**
 
@@ -306,14 +306,14 @@ STOP
 | `CLOSE` | (1) unit to close, (2) unit from which keywords are read next, default 15 = the keyword file. |
 | `ADDFILE` | (1) unit from which keywords are read from here on. |
 | `ENDFILE` | (1) unit, default the summary file: ends the file. |
-| `ECHO` / `NOECHO` | The keywords are listed in the text report (default) / are not. |
+| `ECHO` / `NOECHO` | The keywords are listed in the text report (default) / are not listed. |
 | `NOSUM` | No summary table in the text report. |
-| `SCREEN` / `NOSCREEN` | Prints the summary table while the run goes on, (1) = unit / does not. No effect on results. On the terminal (unit 6, the default) it appears when FVSjl runs as the program FVS ([COMMAND_LINE.md](../COMMAND_LINE.md)). |
-| `DEBUG` | Writes the debug text of FVS's routines to the text report. (1) cycle, blank or 0 = all; (2) any number: the next record names the routines, separated by blanks, `&` at the end continues (without it: all routines); (3) unit of the report. Several cards add up. No effect on results. The routines and what each of them writes: [DEBUG_TRACE_BASE.md](../../testing/DEBUG_TRACE_BASE.md). |
+| `SCREEN` / `NOSCREEN` | Prints the summary table during the run, (1) = unit / does not print it. No effect on results. On the terminal (unit 6, the default) it appears when FVSjl runs as the program FVS ([COMMAND_LINE.md](../COMMAND_LINE.md)). |
+| `DEBUG` | Writes the debug text of FVS's routines to the text report. (1) cycle, blank or 0 = all; (2) any number: the next record names the routines, separated by blanks, `&` at the end continues (without it: all routines); (3) unit of the report. Several cards are cumulative. No effect on results. The routines and what each of them writes: [DEBUG_TRACE_BASE.md](../../testing/DEBUG_TRACE_BASE.md). |
 | `NODEBUG` | Ends all `DEBUG` cards read so far. |
 | `DELOTAB` | (1) table to leave out of the text report: 1 stand composition, 2 sample trees, 3 summary, 4 activity schedule; blank = all of them. |
 | `SVS` | Writes files for the Stand Visualization System. (1) plot shape: 0 square, 1 subdivided square (default), 2 round, 3 subdivided circle; (2) resolution of the ground file, default 100, 0 = none; (3) 1 = range poles; (4) 1 = subplot boundaries; (5) color of the ground, default 2, negative = uniform; (6) 1 = metric; (7) any value = run the model without writing files. |
-| `ANIN`, `RRIN` | Old root disease models. FVS prints that they are obsolete and goes on; use [`RDIN`](root-disease.md). |
+| `ANIN`, `RRIN` | Old root disease models. FVS prints that they are obsolete and continues; use [`RDIN`](root-disease.md). |
 
 ```text
 MODTYPE            3
@@ -339,7 +339,7 @@ PTGROUP   WETPLOTS
 ## Density limits
 
 #### SDIMAX
-**What it does:** Overrides the maximum **Stand Density Index** (SDImax) and the self-thinning mortality band. SDI (Reineke) is `TPA·(QMD/10)^1.605` — the number of trees per acre a stand would have if its quadratic mean diameter were 10 inches, a scale-independent density measure; SDImax is the biological upper limit for the species/site at which density-dependent (self-thinning) mortality drives the stand. Field 1 selects the species (blank/0 = all, −N = group, else a species *sequence index* — a numeric field is the species index, not an FIA code), field 2 (> 0) pins that species' SDImax as a flagged user value the site setup then leaves untouched. Fields 5/6 set the lower/upper self-thinning percents (PMSDIL/PMSDIU): below the lower percent of SDImax there is no density mortality, and it ramps to full at the upper percent.
+**What it does:** Overrides the maximum **Stand Density Index** (SDImax) and the self-thinning mortality band. SDI (Reineke) is `TPA·(QMD/10)^1.605` — the number of trees per acre a stand would have if its quadratic mean diameter were 10 inches, a scale-independent density measure; SDImax is the biological upper limit for the species/site at which density-dependent (self-thinning) mortality drives the stand. Field 1 selects the species (blank/0 = all, −N = group, else a species *sequence index* — a numeric field is the species index, not an FIA code), field 2 (> 0) fixes the SDImax of that species as a user-defined value that the site setup does not change. Fields 5/6 set the lower/upper self-thinning percents (PMSDIL/PMSDIU): below the lower percent of SDImax there is no density mortality, and it increases to its full value at the upper percent.
 
 **Parameters:**
 
@@ -355,7 +355,7 @@ SDIMAX        11.      480.                            55.       85.
 ```yaml
 - SDIMAX: { species: 11, sdimax: 480, pct_lo: 55, pct_hi: 85 }
 ```
-*Caps species 11's SDImax at 480, with self-thinning mortality ramping between 55 % and 85 % of that.*
+*Caps species 11's SDImax at 480, with self-thinning mortality increasing between 55 % and 85 % of that value.*
 
 #### SDICALC
 **What it does:** Selects how Stand Density Index is computed and the minimum DBH each method counts. The **Reineke** method uses the single stand quadratic-mean-diameter formula `TPA·(QMD/10)^1.605`; the **Zeide** (summation) method instead sums each tree's `(d/10)^1.605` over the stand, which handles irregular diameter distributions better. Field 3 chooses the method (≥ 1 ⇒ Zeide, else Reineke), and fields 1/2 give the minimum DBH included by each method. The chosen method drives *both* the reported `.sum` SDI column and the SDImax self-thinning mortality, matching FVS's shared `LZEIDE` flag.
@@ -376,7 +376,7 @@ SDICALC        1.        3.        1.
 *Uses the Zeide summation SDI (counting trees ≥ 3" DBH) for both the report and self-thinning.*
 
 #### BAMAX
-**What it does:** Pins the stand's maximum **basal area** (BAMAX, ft²/acre — basal area is the cross-sectional area of tree stems at breast height summed per acre, a standard stocking measure). When set (> 0), the site setup derives every species' default SDImax from it as `BAMAX / (0.5454154·PMSDIU)` instead of from the per-species SDI constants, so the whole stand's density-driven self-thinning mortality is keyed to the user's maximum basal area. Without the keyword the SDImax stays dynamic (per-species defaults).
+**What it does:** Sets the stand's maximum **basal area** (BAMAX, ft²/acre — basal area is the cross-sectional area of tree stems at breast height summed per acre, a standard stocking measure). When set (> 0), the site setup derives every species' default SDImax from it as `BAMAX / (0.5454154·PMSDIU)` instead of from the per-species SDI constants, so the whole stand's density-driven self-thinning mortality is based on the specified maximum basal area. Without the keyword the SDImax remains dynamic (per-species defaults).
 
 **Parameters:**
 
@@ -393,10 +393,10 @@ BAMAX        300.
 
 ## Site & treatments
 
-These keywords change the **site conditions or growth environment** partway through a run, rather than the tree list directly. Schedule them at a date and they fire in the cycle that contains that date.
+These keywords change the **site conditions or growth environment** during a run rather than the tree list. They are scheduled at a date and take effect in the cycle that contains that date.
 
 #### SETSITE
-**What it does:** Schedules a **mid-run change to site parameters** (initre.f:13800, activity 120). You would schedule it to represent a site becoming more/less productive over time, or to correct a site index for a species after an event — anything that should change the growth potential without editing the tree records. When the scheduled cycle arrives, FVSjl updates the per-species **site index** (directly or as a percent change), and optionally the maximum basal area (`BAMAX`) and maximum SDI (`SDImax`), then re-seeds the site-dependent diameter-growth constants (the FVS `RCON`) so subsequent growth uses the new site. The habitat-type field (2) goes through the variant's HABTYP again when the change takes effect.
+**What it does:** Schedules a **mid-run change to site parameters** (initre.f:13800, activity 120). It represents a change in site productivity over time or a correction of the site index of a species after an event, that is, a change in growth potential without a change in the tree records. When the scheduled cycle arrives, FVSjl updates the per-species **site index** (directly or as a percent change), and optionally the maximum basal area (`BAMAX`) and maximum SDI (`SDImax`), then recomputes the site-dependent diameter-growth constants (the FVS `RCON`) so subsequent growth uses the new site. The habitat-type field (2) is decoded again by the HABTYP routine of the variant when the change takes effect.
 
 **Parameters:**
 
@@ -419,7 +419,7 @@ SETSITE         2020                                      75         0
 *In 2020, sets the site index of all species to 75 (direct value) and rebuilds the diameter-growth constants for the new site.*
 
 #### FERTILIZ
-**What it does:** Schedules a **fertilizer application** (ffin.f/ffert.f), modeling a 200-lb-nitrogen dose. When it fires, FVSjl applies a multiplicative boost to each tree's squared-diameter change (DDS) and height growth for up to **10 years** after application, scaled by the application efficacy and prorated to the cycle years falling inside that window; the effect carries across cycles until it expires. Only nitrogen at the single representable amount (200 lb) is modeled — the phosphorus/potassium fields are read but ignored — and only the efficacy multiplier actually feeds the response (activity 260). (SN lies outside the model's calibrated Douglas-fir/grand-fir range; stock FVS warns but still applies the species-agnostic factor, and FVSjl matches that.)
+**What it does:** Schedules a **fertilizer application** (ffin.f/ffert.f), modeling a 200-lb-nitrogen dose. When it takes effect, FVSjl applies a multiplicative increase to each tree's squared-diameter change (DDS) and height growth for up to **10 years** after application, scaled by the application efficacy and prorated to the cycle years falling inside that window; the effect carries across cycles until it expires. Only nitrogen at the single representable amount (200 lb) is modeled — the phosphorus/potassium fields are read but ignored — and only the efficacy multiplier affects the response (activity 260). (SN lies outside the model's calibrated Douglas-fir/grand-fir range; stock FVS warns but still applies the species-agnostic factor, as does FVSjl.)
 
 **Parameters:**
 
@@ -438,11 +438,11 @@ FERTILIZ        2015       200                             1
 ```
 *Applies 200 lb N/ac in 2015 at full efficacy, boosting diameter and height growth for the following 10 years.*
 
-*Both `SETSITE` and `FERTILIZ` are scheduled activities: a date that lands mid-cycle fires in the cycle **containing** it (OPCYCL bucketing), and the change persists from the cycle start — so place them at the year you want the effect to begin.*
+*Both `SETSITE` and `FERTILIZ` are scheduled activities: a date within a cycle takes effect in the cycle **containing** it (OPCYCL), and the change applies from the start of that cycle. Specify the year in which the effect is to begin.*
 
 ## Species groups
 
-A **named species group** lets you refer to several species at once with a single negative code. You define the group with `SPGROUP`, and thereafter any keyword's species field written as `−N` means "every member of the *N*-th group defined" (groups are numbered in definition order). This is the mechanism behind e.g. thinning "all oaks and hickories" with one card.
+A **named species group** is a reference to several species by a single negative code. The group is defined with `SPGROUP`; thereafter `−N` in the species field of any keyword means "every member of the *N*-th group defined" (groups are numbered in definition order). It can be used, for example, to thin all oaks and hickories with one card.
 
 #### SPGROUP
 **What it does:** Defines a species group (vbase/initre.f:4726). The keyword card's field 1 is the (optional) group **name**; the group's members are listed on the **next record** as space-separated species (alpha codes like `SM HI`, FIA numbers, or numeric indices). `ALL`/`0`/duplicates are skipped; up to 90 members, up to 30 groups total; a blank name auto-generates `GROUPnn`. Once defined, the group is referenced from any species field by its negative index `−N` (first group = −1, second = −2, …). Because the reference is by definition order, **every `SPGROUP` must be declared before the keyword that names it.**
@@ -470,10 +470,10 @@ THINDBH       2010.0       0.0      99.0      1.00        -1     100.0
 
 ## Compression & tripling
 
-FVS represents a stand as a list of tree **records**, each carrying a species, diameter, height, and a trees-per-acre (TPA) expansion factor. Two mechanisms manage that list. **Record tripling** splits each record into three — a central record plus a slightly larger and a slightly smaller one, with the TPA divided roughly 0.60/0.25/0.15 — so a single inventory record represents a small spread of diameters. This better captures within-record variance and, crucially, drives the stochastic mortality and diameter-growth serial-correlation machinery in the early cycles. **Compression** goes the other way: when the record list grows too large (from tripling and regeneration), similar records are clustered — via a principal-component score over their attributes — and merged into representative classes to keep the projection fast.
+FVS represents a stand as a list of tree **records**, each carrying a species, diameter, height, and a trees-per-acre (TPA) expansion factor. Two mechanisms manage that list. **Record tripling** splits each record into three — a central record plus a slightly larger and a slightly smaller one, with the TPA divided roughly 0.60/0.25/0.15 — so a single inventory record represents a small spread of diameters. This improves the representation of variance within records and is the basis of the stochastic mortality and diameter-growth serial-correlation machinery in the early cycles. **Compression** is the reverse process: when the record list grows too large (from tripling and regeneration), similar records are clustered — via a principal-component score over their attributes — and merged into representative classes to limit the computation time.
 
 #### COMPRESS
-**What it does:** Schedules **tree-record compression** at a given date: the record list is clustered down to a target number of classes to speed the projection, with a fraction of the classes found by simple attribute breaks (Method 1) and the remainder by principal-component splitting (Method 2, `comprs.f`). Similar records are merged into representative classes (species, DBH, height, and TPA-weighted), reducing record count with minimal loss of stand structure. Compression also suppresses tripling in the following cycle (the merged records are already the working set).
+**What it does:** Schedules **tree-record compression** at a given date: the record list is clustered to a target number of classes to reduce the computation time, with a fraction of the classes found by simple attribute breaks (Method 1) and the remainder by principal-component splitting (Method 2, `comprs.f`). Similar records are merged into representative classes (species, DBH, height, and TPA-weighted), reducing record count with minimal loss of stand structure. Compression also suppresses tripling in the following cycle (the merged records are already the working set).
 
 **Parameters:**
 
@@ -492,7 +492,7 @@ COMPRESS       2.0     200.0      60.0
 *At cycle 2, compresses the tree-record list to 200 classes, 60% of them by Method-1 attribute breaks and the rest by principal-component splitting.*
 
 #### NOTRIPLE
-**What it does:** **Disables record tripling** entirely for the stand by setting the tripling-cycle count (`ICL4`) to 0. With tripling off, each inventory record is projected as a single record with no diameter spread, so the deterministic early-cycle variance expansion does not happen. This is used when the input already resolves diameter distribution finely, or to reduce record count and runtime, at the cost of the extra within-record variance tripling would provide. Takes no fields.
+**What it does:** **Disables record tripling** entirely for the stand by setting the tripling-cycle count (`ICL4`) to 0. Without tripling, each inventory record is projected as a single record with no diameter spread, so the deterministic early-cycle variance expansion does not happen. This is used when the input already resolves diameter distribution finely, or to reduce record count and runtime, at the cost of the additional within-record variance that tripling provides. Takes no fields.
 
 **Parameters:** *(none — sets the tripling count `ICL4` to 0)*
 
@@ -503,10 +503,10 @@ NOTRIPLE
 ```yaml
 - NOTRIPLE: {}
 ```
-*Turns off record tripling so every tree record is projected as a single record with no diameter spread.*
+*Disables record tripling so every tree record is projected as a single record with no diameter spread.*
 
 #### NUMTRIP
-**What it does:** Sets **how many early cycles use record tripling** (the `ICL4` count). By default the first 2 cycles triple each record (spreading diameters and driving stochastic mortality); after that, growth switches to the stochastic serial-correlation path with the un-tripled list. `NUMTRIP` overrides that count — e.g. `NUMTRIP 3` extends tripling to the first 3 cycles, `NUMTRIP 0` is equivalent to `NOTRIPLE`. Use it to tune how long the variance-expansion tripling stays active.
+**What it does:** Sets **how many early cycles use record tripling** (the `ICL4` count). By default the first 2 cycles triple each record (spreading diameters and driving stochastic mortality); after that, growth switches to the stochastic serial-correlation path with the un-tripled list. `NUMTRIP` overrides that count — e.g. `NUMTRIP 3` extends tripling to the first 3 cycles, `NUMTRIP 0` is equivalent to `NOTRIPLE`. It determines the number of cycles in which tripling is active.
 
 **Parameters:**
 

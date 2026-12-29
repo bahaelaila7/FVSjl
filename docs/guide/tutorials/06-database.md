@@ -1,11 +1,11 @@
-# 6. Results in a database
+# 6. Database output
 
-**You will learn:** how to get at every single tree, and at the carbon in the stand. **Time:** 15 minutes. **Before:** [Thin the stand](02-thinning.md).
+**Objectives:** obtaining results for individual trees and for the carbon in the stand. **Time:** 15 minutes. **Prerequisites:** [Thinning](02-thinning.md).
 
-The summary has one line per cycle. A database holds the rest. It is one file, `FVSOut.db`, that Python, R, Excel and free programs such as
-[DB Browser for SQLite](https://sqlitebrowser.org) can open.
+The summary contains one line per cycle. More detailed results can be written to a database, the file `FVSOut.db`, which can be opened with Python, R, Excel and free programs such as
+[DB Browser for SQLite](https://sqlitebrowser.org).
 
-## Say what you want to keep
+## Selecting the output tables
 
 <!-- file database.yaml -->
 ```yaml
@@ -34,18 +34,18 @@ stand:
 ```
 <!-- end -->
 
-The block from `DATABASE` to `END` lists the tables. Two of them also need a request outside: `TREELIST` lists the trees, and `CARBREPT` works out
+The block from `DATABASE` to `END` lists the tables. Two of them also require a keyword outside the block: `TREELIST` lists the trees, and `CARBREPT` computes
 the carbon.
 
 ```bash
 fvsjl run mystands/database.yaml
 ```
 
-Now there is a `FVSOut.db` in the folder where you ran the command. A second run adds to it, so delete the file when you want to start fresh.
+The file `FVSOut.db` is created in the folder in which the command was started. A second run adds its results to the existing file; delete the file to start with an empty database.
 
-## Ask it questions
+## Querying the database
 
-You ask a database in SQL. Which species were there in 2025, and which are there a hundred years later?
+Databases are queried in SQL. The following query lists the species in 2025 and one hundred years later:
 
 ```sql
 SELECT Year, SpeciesFVS, round(sum(TPA)) AS trees, round(sum(TPA * DBH * DBH * 0.005454)) AS basal_area
@@ -67,9 +67,9 @@ FROM FVS_TreeList WHERE Year IN (2025, 2125) GROUP BY Year, SpeciesFVS ORDER BY 
 | 2125 | WL | 4 | 9 |
 <!-- end -->
 
-`TPA` says how many trees per acre a record stands for, so you always add up `TPA` and never count rows.
+`TPA` is the number of trees per acre that a record represents. The number of trees is therefore the sum of `TPA`, not the number of rows.
 
-How much [carbon](../GLOSSARY.md#carbon) is in the stand?
+The following table shows the [carbon](../GLOSSARY.md#carbon) in the stand:
 
 <!-- sql database | SELECT Year, Aboveground_Total_Live AS live_trees, Standing_Dead AS dead_trees, Forest_Down_Dead_Wood AS wood_on_ground, Forest_Floor AS litter, Total_Stand_Carbon AS total FROM FVS_Carbon -->
 | Year | live_trees | dead_trees | wood_on_ground | litter | total |
@@ -86,10 +86,10 @@ How much [carbon](../GLOSSARY.md#carbon) is in the stand?
 | 2115 | 63.6 | 7.9 | 10.6 | 4.1 | 103.9 |
 <!-- end -->
 
-The numbers are tons per acre. Between 2025 and 2035 the living trees gain only 3 tons, and later 7 tons in ten years: the thinning of 2035 took some
-away with the wood. Dead trees and wood on the ground hold more and more, because trees keep dying.
+The values are in tons per acre. The carbon in living trees increases by only 3 tons between 2025 and 2035, compared with 7 tons per decade later, because the thinning of 2035
+removed part of it with the wood. The carbon in dead trees and in wood on the ground increases continuously as a result of mortality.
 
-## From Python
+## Access from Python
 
 ```python
 import sqlite3
@@ -98,6 +98,6 @@ for year, carbon in db.execute("SELECT Year, Total_Stand_Carbon FROM FVS_Carbon"
     print(year, carbon)
 ```
 
-All tables and what they need: [Output and database](../keywords/output.md).
+All tables and the keywords they require are described in [Output and database](../keywords/output.md).
 
-**Next:** [Many stands at once](07-many-stands.md)
+**Next:** [Multiple stands](07-many-stands.md)

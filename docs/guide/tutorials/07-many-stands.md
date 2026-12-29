@@ -1,12 +1,12 @@
-# 7. Many stands at once
+# 7. Multiple stands
 
-**You will learn:** how to run a folder of stands on all processor cores. **Time:** 10 minutes. **Before:** [Your first stand](01-first-stand.md) and a little Julia.
+**Objectives:** running a folder of stands on all processor cores. **Time:** 10 minutes. **Prerequisites:** [First stand](01-first-stand.md) and basic knowledge of Julia.
 
-A forest has thousands of stands. They do not influence each other, so the computer can work on several at a time.
+A forest can consist of thousands of stands. Because the stands do not influence each other, several of them can be simulated at the same time.
 
-## The program
+## Script
 
-This is `many.jl` in your folder. It runs every `.yaml` file it finds and puts all summaries in one table:
+The script `many.jl` in the example folder runs every `.yaml` file in a folder and combines all summaries in one table:
 
 <!-- file many.jl -->
 ```julia
@@ -38,22 +38,22 @@ println(length(files), " stands on ", Threads.nthreads(), " threads: see all.csv
 julia --project -t auto mystands/many.jl mystands
 ```
 
-`-t auto` uses all cores. The results are the same as one after the other, to the last digit; a test of FVSjl checks this.
+`-t auto` uses all cores. The results are identical to those of sequential runs, to the last digit; this is verified by the test suite of FVSjl.
 
-::: warning One database for all?
-Runs that write `FVSOut.db` must not share a folder when they run at the same time. Leave the `DATABASE` block out, or give each its own file with `DSNOUT`.
+::: warning Database output of simultaneous runs
+Runs that write `FVSOut.db` must not share a folder when they run at the same time. Omit the `DATABASE` block, or specify a separate file for each run with `DSNOUT`.
 :::
 
-## Stands of the national inventory
+## Stands of the national forest inventory
 
-The US Forest Service measures plots all over the country and [publishes them](https://research.fs.usda.gov/products/dataandtools/fia-datamart)
-ready for FVS (FIA). Download the SQLite file of a state, and FVSjl writes any of its stands as files:
+The national forest inventory (FIA) of the US Forest Service measures plots throughout the country and [publishes them](https://research.fs.usda.gov/products/dataandtools/fia-datamart)
+in a format that FVS can read. After the SQLite file of a state has been downloaded, FVSjl can export any of its stands to files:
 
 ```bash
 fvsjl export SQLITE_FIADB_ID.db @stands.txt mystands --format yaml
 ```
 
-`stands.txt` has one stand number (`STAND_CN`) per line. The files are like those of the tutorials, so you can add a thinning to each and run them all.
-More about this: [Tools](../TOOLS.md).
+`stands.txt` contains one stand number (`STAND_CN`) per line. The exported files have the same form as those of the tutorials and can be modified and run in the same way.
+The export is described in detail in [Tools](../TOOLS.md).
 
-**Next:** [Step through a run](08-step-through.md)
+**Next:** [Stepwise simulation](08-step-through.md)

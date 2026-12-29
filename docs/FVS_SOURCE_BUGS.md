@@ -2768,7 +2768,7 @@ FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-8
   statistics to none.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
 
-Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.md](guide/COMMAND_LINE.md)). Read in the source, and seen in runs only where it says so:
+Found while FVS's file was being translated (see [RESTART_FILES.md](guide/RESTART_FILES.md)). Read in the source, and seen in runs only where it says so:
 
 - **Summary rows.** IOSUM has 22 values for a cycle, but PUTSTD and GETSTD see it as ROSUM(20,MAXCY1) (pg/putstd.f:734, getstd.f:722): the last rows are cut short, from about cycle 11 on.
 - **CRNMULT.** Its multipliers and DBH limits are local variables of CROWN, so a card used before the stop has no effect after it.
@@ -3037,6 +3037,14 @@ Patch: `docs/patches/livecrash_dgscor_endless.patch` (after 100,000 draws, the b
 
 **Divergence from stock FVS:** FVSjl stops after 100,000 draws and takes the bound, as the patched programs do. Upstream draft: fvs-110.
 
+## canada/on/morts.f:667, canada/on/volont.f — square roots of negative numbers (Ontario; 2026-12-29, not patched in the shared oracles)
+
+MORTS takes the root of SD2SQN/TN. In a stand that is dying out, rounding can leave SD2SQN slightly below 0. VOLONT solves the taper equation for the height of the merchantable top; for a
+diameter that the curve does not reach, three of its roots have negative arguments. FVSon stops with SIGFPE in both places; without the traps the volume or the mortality is NaN.
+Patch: `docs/patches/livecrash_on_sqrt.patch` (MORTS ends its loop as for TN = 0; VOLONT returns no merchantable height).
+
+**Divergence from stock FVS:** FVSjl does the same as the patched program. Upstream draft: fvs-111.
+
 ## Small faults seen in the sweep pilot (2026-12-29, not patched, ported)
 
 | Where | What FVS does |
@@ -3047,8 +3055,17 @@ Patch: `docs/patches/livecrash_dgscor_endless.patch` (after 100,000 draws, the b
 | fire/base/fmfint.f:112 | The heat content is 9000 for fuel model 106. The test reads FMOD(1), also in the call that computes model 10 for the crown fire: with 106 as the first model of the stand, model 10 gets 9000 too |
 | fire/so/fmcfmd.f:370 | The share of lodgepole pine is summed over the trees J, but the test is on `ISP(I)`, I being the species of the outer loop |
 | so/adjmai.f:71 | The search for a species ends at entry 32 of a table of 36: the codes 21, 22, 211 and 212 (red fir, noble fir, redwood, giant sequoia) are "illegal" and get no adjusted yield |
+| ne/fmcba.f:214 | On a stand without trees the size class is 5, which the table of starting fuels gives a meaning of its own only with `MODTYPE` |
+| oc/morts.f:499 | WK2 is not limited to PROB, so more trees can die than a record has; the snags are booked with that number |
+| base/cwidth.f | Crown widths from `CWEQN` are not limited to 99.9 ft, the limit of all other equations |
+| canada/on/dgbnd.f:12 | The routine changes the diameter of its caller for trees over the limit |
+| base/cuts.f | After `SETPTHIN` for a point without trees to cut, the next thinning is marked as deleted although it has cut trees |
+| fire/fmtdel.f | FIRKIL is not moved with a record when others are deleted, so the sprouts of a later fire see the wrong trees |
+| estb/esnutr.f:192, :244 | A tally more than 20 years after its disturbance leaves ESNUTR before `PLANT` and `NATURAL` of the same cycle are carried out |
+| base/opcset.f:35 | With 40 cycles the loop reads entry 41 of an array of 40 |
+| fire/base/fmevmon.f:312, :327 | DEBUG is tested but never set |
 
-**Divergence from stock FVS:** none; FVSjl gives the same numbers, except for the logs of nc/logs.f with an index outside the table, where FVS uses what is in memory. Upstream draft: fvs-109.
+**Divergence from stock FVS:** none; FVSjl gives the same numbers, except for the logs of nc/logs.f with an index outside the table, where FVS uses what is in memory. Upstream drafts: fvs-109, fvs-112.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

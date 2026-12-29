@@ -137,7 +137,7 @@ function _ut_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, zon::Bool
             if iage != 0 && icyc == 0
                 ixage = iage + cur_year - iy1
                 if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
-                    zadja = 0.3564f0 * t.diam_growth[i] * scale
+                    zadja = 0.3564f0 * t.diam_growth[i] * round(scale * 10f0) / 10f0      # .3564*DG(I)*FINT/YR, left to right
                     closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
                     D && rpt(s, _F_SBB_9650Z, zbias, elev, Float32(ixage), zadja, scale * 10f0, 10f0, t.diam_growth[i], closur)
                     zadja *= closur

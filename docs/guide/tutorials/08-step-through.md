@@ -1,12 +1,13 @@
-# 8. Step through a run
+# 8. Stepwise simulation
 
-**You will learn:** how to stop FVS every ten years, look at the trees, and decide what to do next. **Time:** 15 minutes. **Before:** some Julia.
+**Objectives:** stopping the simulation in every cycle, reading the state of the stand and scheduling treatments from a program. **Time:** 15 minutes. **Prerequisites:** basic knowledge of Julia.
 
-Keywords and rules cover most plans. Sometimes you need more: prices from a file, a neighbor's stand, an optimizer. Then let your program hold the reins.
+Keywords and rules are sufficient for most plans. Some applications require additional information or methods, such as prices from a file, the state of a neighboring stand or an optimization algorithm. In these
+cases a program can control the simulation.
 
-## The program
+## Script
 
-`decide.jl` stops in every cycle, looks at the stand, and thins it when it is too full:
+`decide.jl` stops in every cycle, reads the basal area of the stand, and schedules a thinning when it exceeds 150:
 
 <!-- file decide.jl -->
 ```julia
@@ -32,7 +33,7 @@ end
 ```
 <!-- end -->
 
-It reads a keyword file, so write one first:
+The script reads a keyword file, which must be created first:
 
 ```bash
 cd mystands
@@ -58,20 +59,20 @@ julia --project=.. decide.jl
 ```
 <!-- end -->
 
-It cuts in the same years as the rule in [tutorial 5](05-rules.md), because it asks the same question.
+The stand is thinned in the same years as in [tutorial 5](05-rules.md), because the same condition is used.
 
-## How it works
+## Functions used
 
 | Step | Function |
 |---|---|
-| start a run | `FvsSession`, `fvsSetCmdLine` |
-| say where to stop | `fvsSetStoppointCodes(ses, 2, -1)`: point 2, just before the cuts, in every cycle |
-| go on to the next stop | `fvs_step!`, 0 until all is done |
-| read a value of the stand | `fvsEvmonAttr`, with the names of the [event monitor](../keywords/events.md) |
-| read or change every tree | `fvsTreeAttr` |
-| order a treatment | `fvsAddActivity`, with FVS's number for the keyword |
+| starting a run | `FvsSession`, `fvsSetCmdLine` |
+| defining the stop points | `fvsSetStoppointCodes(ses, 2, -1)`: point 2, just before the cuts, in every cycle |
+| continuing to the next stop | `fvs_step!`, which returns 0 until the run is complete |
+| reading a value of the stand | `fvsEvmonAttr`, with the variable names of the [event monitor](../keywords/events.md) |
+| reading or changing every tree | `fvsTreeAttr` |
+| scheduling a treatment | `fvsAddActivity`, with the FVS activity number of the keyword |
 
-The functions have the names of FVS's own programming interface, so programs written for rFVS need few changes. The
-[library guide](../LIBRARY.md) lists the stopping points, and shows how to do all this from Python or R.
+The functions have the same names as those of the FVS programming interface, so programs written for rFVS require few changes. The
+[library guide](../LIBRARY.md) lists the stop points and describes access from Python and R.
 
-**You are through.** The [recipes](../RECIPES.md) have short answers to common tasks, and the [keywords](../KEYWORDS.md) have everything else.
+This is the last tutorial. The [recipes](../RECIPES.md) provide short examples for common tasks, and all keywords are described in the [keyword reference](../KEYWORDS.md).

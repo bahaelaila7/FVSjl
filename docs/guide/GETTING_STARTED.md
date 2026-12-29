@@ -1,19 +1,19 @@
-# Install and first run
+# Installation and first run
 
-You need a computer with Linux, about 2 GB of free disk space and a terminal. You do not need to know Julia or forestry.
-If you have Docker, [the container](DOCKER.md) saves you the installation.
+These instructions apply to Linux; [Windows](#installation-on-windows) is described at the end. An installation requires about 2 GB of free disk space and a terminal. No knowledge of Julia or forestry is required.
+The [container image](DOCKER.md) can be used instead of an installation if Docker is available.
 
-## 1. Install Julia
+## 1. Installing Julia
 
-Get it from [julialang.org/downloads](https://julialang.org/downloads/). Then check that it answers:
+Julia is available from [julialang.org/downloads](https://julialang.org/downloads/). Verify the installation:
 
 ```bash
 julia --version
 ```
 
-It should say 1.10 or newer. FVSjl is tested with 1.13 on Linux. It has not been tried on Windows or macOS.
+The version must be 1.10 or later. FVSjl is tested with Julia 1.13 on Linux and Windows; macOS has not been tested.
 
-## 2. Install FVSjl
+## 2. Installing FVSjl
 
 ```bash
 git clone https://github.com/bahaelaila7/FVSjl
@@ -21,15 +21,15 @@ cd FVSjl
 ./install.sh
 ```
 
-The installer fetches the packages and puts the command `fvsjl` on your path. If it says that a folder is not on your path yet, follow its line, or write `bin/fvsjl`
-instead of `fvsjl` in this folder.
+The script installs the required packages and adds the command `fvsjl` to the path. If it reports that a folder is not on the path, add the line it prints, or use
+`bin/fvsjl` instead of `fvsjl` in this folder.
 
-On Linux FVSjl uses the same math functions as FVS, so its numbers are the same to the last digit. macOS and Windows do not have them; there FVSjl uses those that come
-with Julia, and the last digits can differ. In rare cases a value differs by more, where the order of equally tall trees decides which tree stands for a layer. FVSjl has not been tried on these two systems yet.
+On Linux, FVSjl uses the same math functions as FVS, and its results are identical to the last digit. These functions are not available on macOS and Windows, where FVSjl
+uses those supplied with Julia and the last digits can differ. In rare cases a value differs by more, where the order of equally tall trees decides which tree represents a layer.
 
-## 3. Grow a forest
+## 3. Running the first stand
 
-Copy the example stands into a folder of your own and run the first one:
+Copy the example stands into a new folder and run the first one:
 
 ```bash
 mkdir mystands
@@ -38,7 +38,7 @@ fvsjl run mystands/grow.yaml
 ```
 
 **The first run of a [variant](VARIANTS.md) takes a few minutes.** A variant is the version of FVS for one region; this stand is in the Inland Empire, `IE`.
-Julia compiles the model of that region for your computer and keeps it, so the next run starts in seconds. Then a table appears: one line for every ten years.
+Julia compiles the model of that region and stores the result, so subsequent runs start within seconds. The output is a table with one line for every ten years:
 
 ```text
 2025  45   250  77  158  92  71  7.5  1956 ...
@@ -46,17 +46,17 @@ Julia compiles the model of that region for your computer and keeps it, so the n
 2045  65   216 137  244 150  87 10.8  4292 ...
 ```
 
-The first line says: in 2025 the stand is 45 years old and has 250 trees per acre. [Read the results](SUMMARY_TABLE.md) explains every column.
+The first line shows that the stand is 45 years old in 2025 and has 250 trees per acre. All columns are described in [The summary table](SUMMARY_TABLE.md).
 
-## 4. Look at it
+## 4. Viewing the results
 
-The easiest way to try things is the [web app](../../app/README.md). It opens in your browser with an example stand:
+The [web app](../../app/README.md) provides graphical access to the simulation. It opens in the browser with an example stand:
 
 ```bash
 fvsjl app
 ```
 
-The run also wrote pictures of the stand, as `.svs` files. Turn them into images, and open `mystands/grow_001.svg` in your browser:
+The run also writes pictures of the stand as `.svs` files. The following command converts them to images; `mystands/grow_001.svg` can then be opened in a browser:
 
 ```bash
 fvsjl pictures --variant IE mystands/grow_index.svs
@@ -64,7 +64,21 @@ fvsjl pictures --variant IE mystands/grow_index.svs
 
 ![One acre of young conifers in 2025, with a person for scale](tutorials/img/grow/01.svg)
 
-## Good to know
+## Installation on Windows
+
+Install [Julia](https://julialang.org/downloads/) and [Git](https://git-scm.com/downloads), then run in PowerShell:
+
+```powershell
+git clone https://github.com/bahaelaila7/FVSjl
+cd FVSjl
+julia --project=app -e "using Pkg; Pkg.instantiate()"
+julia --project=app app/run.jl                                              # the web app
+julia --project=. bin/fvsjl-run.jl docs/guide/tutorials/files/grow.yaml      # one stand on the command line
+```
+
+The `fvsjl` command itself is a shell script and is not available on Windows.
+
+## Managing variants and updates
 
 ```bash
 fvsjl variants            # which variants are prepared
@@ -72,11 +86,11 @@ fvsjl variants IE SN      # prepare these now, for example before a course; othe
 fvsjl update              # get the newest version of FVSjl
 ```
 
-Each prepared variant costs disk space, and time at the next update.
+Each prepared variant requires disk space, and additional time at the next update.
 
-## Where to go now
+## Next steps
 
-- [Your first stand](tutorials/01-first-stand.md): what is in the files you just ran, and how to change them
-- [Forests in ten minutes](FOREST_BASICS.md): the few ideas behind it all
-- You have FVS keyword files already? Run them the same way, `--variant` names the variant:
-  `fvsjl run stand.key --variant SN`. Or use FVSjl [in place of the FVS program](COMMAND_LINE.md).
+- [First stand](tutorials/01-first-stand.md): the contents of the example files and how to modify them
+- [Introduction to forest terms](FOREST_BASICS.md): the concepts used in the tutorials
+- Existing FVS keyword files are run in the same way, with `--variant` naming the variant: `fvsjl run stand.key --variant SN`. FVSjl can also be used
+  [in place of the FVS program](COMMAND_LINE.md).

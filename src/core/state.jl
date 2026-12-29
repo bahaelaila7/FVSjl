@@ -1326,10 +1326,11 @@ mutable struct Density
     atsdix::Float32
     tprobac::Float32
     sdi_cycle::Int32
+    btsdix::Float32              # BTSDIX of the last GRINCR (structure_class; 0 = none yet)
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1))
+                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1), 0.0f0)
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls

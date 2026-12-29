@@ -1,23 +1,23 @@
 # Fire, fuels and snags
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
-The **Fire and Fuels Extension (FFE)** bolts a fire/fuels/carbon model onto the growth simulation. All of its keywords live **inside an `FMIN … END` block** — `FMIN` opens the extension (and activates it for the stand), the keywords in between configure it, and `END` closes the block (exactly like the `ESTAB … END` regeneration packet). Once active, the FFE tracks, every cycle:
+The **Fire and Fuels Extension (FFE)** adds a model of fire, fuels and carbon to the growth simulation. All of its keywords are placed **inside an `FMIN … END` block**: `FMIN` opens the extension and activates it for the stand, the keywords inside the block configure it, and `END` closes the block (as in the `ESTAB … END` regeneration packet). Once active, the FFE tracks, every cycle:
 
 - **Surface fuel loadings** — dead woody debris on the ground, split into **size classes** by piece diameter: **1-hour** (`< ¼″`, the fast-drying fine fuels), **10-hour** (`¼–1″`), **100-hour** (`1–3″`), and **1000-hour** (`> 3″`, further binned 3–6″, 6–12″, 12–20″, 20–35″, 35–50″, `> 50″`), plus the **litter** (freshly-fallen needles/leaves) and **duff** (the decomposed organic layer beneath the litter) pools. Each pool exists in two states: **hard** (sound wood) and **soft** (rotten/decayed wood), which burn and decay differently.
-- **Snags** — standing dead trees. The model ages each snag cohort, letting it lose height (**breakage**), decay from hard to soft, and eventually **fall** over into the down-wood pools, where it feeds the surface fuels.
-- **Fuel dynamics** — fuels are added (tree mortality, crown-lift, litterfall), decayed (a fraction of each decayed pool passing to duff, the rest respired to the air), moved between pools, and treated (piling, crushing) year over year.
+- **Snags** — standing dead trees. The model ages each snag cohort, simulating height loss (**breakage**), decay from hard to soft, and eventual **fall** into the down-wood pools, where it adds to the surface fuels.
+- **Fuel dynamics** — fuels are added (tree mortality, crown-lift, litterfall), decayed (a fraction of each decayed pool is converted to duff, the rest is released to the air), moved between pools, and treated (piling, crushing) in annual steps.
 - **Fire behavior & effects** — a **scheduled fire** (`SIMFIRE`) or the hypothetical **potential fire** (`POTFIRE`) is run through a **fuel model** (a standard Rothermel fire-spread model that maps the fuel bed to spread rate and intensity) at a given **fuel moisture**, wind, and temperature, yielding a **flame length**, a **scorch height** (how high the crown is heated), fuel **consumption**, and tree **mortality** (larger/thicker-barked trees survive; small and thin-barked trees are killed and become snags).
-- **Carbon** — the FFE rolls the live biomass, standing/down dead wood, forest floor, and (optionally) removed/released carbon into a per-cycle **Stand Carbon Report**.
+- **Carbon** — the FFE combines the live biomass, standing/down dead wood, forest floor, and (optionally) removed/released carbon in a per-cycle **Stand Carbon Report**.
 
-**Variant note (SN).** `DROUGHT` is recognized but has no effect in the Southern (SN) variant: drought-year fuel effects apply only to UT, CR and LS. The report keywords (`BURNREPT`, `FUELOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `DWDVLOUT`, `SOILHEAT`, …) do not change the projection in any variant; their tables are in the main text report (`output = :mainout`) and, where FVS has one, in the database. A keyword FFE does not know gives FVS's warning.
+**Variant note (SN).** `DROUGHT` is recognized but has no effect in the Southern (SN) variant: drought-year fuel effects apply only to UT, CR and LS. The report keywords (`BURNREPT`, `FUELOUT`, `SNAGSUM`, `MORTREPT`, `FUELREPT`, `DWDVLOUT`, `SOILHEAT`, …) do not change the projection in any variant; their tables are in the main text report (`output = :mainout`) and, where FVS has one, in the database. An unrecognized keyword produces the FVS warning.
 
 ### Fire event & behavior
 
 #### FMIN
-**What it does:** Opens the Fire and Fuels Extension keyword block and activates the FFE for the stand. Everything up to the matching `END` is read as FFE configuration (the fire event, fuel loadings, snag parameters, and report requests). With no interior keywords the FFE still runs its fuel/snag dynamics from the default loadings; it just has no scheduled fire. This is the FFE analogue of the `ESTAB` and `ECON` block openers.
+**What it does:** Opens the Fire and Fuels Extension keyword block and activates the FFE for the stand. Everything up to the matching `END` is read as FFE configuration (the fire event, fuel loadings, snag parameters, and report requests). Without interior keywords the FFE simulates fuel and snag dynamics from the default loadings, but no fire is scheduled. This is the FFE analogue of the `ESTAB` and `ECON` block openers.
 
-**Parameters:** *(none — a bare block opener; `END` closes the block)*
+**Parameters:** *(none; `END` closes the block)*
 
 **Example:**
 ```text
@@ -34,13 +34,13 @@ END
 *Opens the FFE, schedules one fire in 2000, then closes the block.*
 
 #### SIMFIRE
-**What it does:** Schedules a simulated fire and specifies the weather it burns under. In the fire's cycle the FFE runs the fuel bed through the fuel model at the given wind/moisture/temperature to compute flame length, scorch height, fuel consumption, and fire-caused tree mortality (killed trees become snags). Each `SIMFIRE` card is its own event, so repeating the keyword schedules several fires. A bare `SIMFIRE` (no fields) fires in cycle 1 (the inventory year), not "never".
+**What it does:** Schedules a simulated fire and specifies the weather conditions. In the cycle of the fire the FFE applies the fuel model to the fuel bed at the given wind/moisture/temperature to compute flame length, scorch height, fuel consumption, and fire-caused tree mortality (killed trees become snags). Each `SIMFIRE` card is a separate event, so repeating the keyword schedules several fires. A `SIMFIRE` card without fields schedules a fire in cycle 1 (the inventory year).
 
 **Parameters:**
 
 - `date`(1) — calendar year, or a cycle number if `≤ MAXCYC`; blank ⇒ cycle 1.
 - `wind`(2) — 20-ft wind speed, mi/hr. Default `20`.
-- `moisture_code`(3) — fuel-dryness scenario, `1`=very dry … `4`=very moist. Default `1`. A code outside 1–4 (e.g. `9`) is a no-op that leaves moisture at the last (moderate, model-3) value.
+- `moisture_code`(3) — fuel-dryness scenario, `1`=very dry … `4`=very moist. Default `1`. A code outside 1–4 (e.g. `9`) has no effect and leaves the moisture at the last (moderate, model-3) value.
 - `temp`(4) — air temperature, °F (drives scorch). Default `70`.
 - `mort_code`(5) — `0` = no fire mortality, `1` = compute mortality. Default `1`.
 - `pct_burn`(6) — percent of the stand area that burns, %. Default `100`.
@@ -61,7 +61,7 @@ END
 *Burns 60 % of the stand in 2015 under a 15 mph wind, moderately-dry fuels, 75 °F, with mortality computed.*
 
 #### FLAMEADJ
-**What it does:** Adjusts the fire's computed flame length and the fraction of crown material consumed, letting the user tune fire intensity without changing the fuel bed. The flame multiplier scales the modeled flame length (and hence scorch and mortality); the crown-burn fraction sets what proportion of the tree crowns is consumed by the fire.
+**What it does:** Adjusts the fire's computed flame length and the fraction of crown material consumed, so that fire intensity can be adjusted without changing the fuel bed. The flame multiplier scales the modeled flame length (and hence scorch and mortality); the crown-burn fraction sets what proportion of the tree crowns is consumed by the fire.
 
 **Parameters:**
 
@@ -106,7 +106,7 @@ END
     - FIRECALC: { method: 0 }
     - END: {}
 ```
-*Explicitly selects the (default) old-FM-logic fire-behavior path — a no-op in SN.*
+*Explicitly selects the (default) old-FM-logic fire-behavior method, which has no effect in SN.*
 
 #### MOISTURE
 **What it does:** Overrides the seven fuel-moisture values used by a scheduled fire on a given date, replacing the moisture-code table lookup with explicit percentages. Moisture is the water content (as % of dry weight) of each fuel class; drier fuels spread fire faster and burn more completely. The seven values cover the dead 1-/10-/100-hr and `3″+` woody classes, the duff, and the live woody and live herbaceous fuels.
@@ -132,12 +132,12 @@ END
 ```
 *Sets explicit dry-fuel moistures for the 2015 fire (live herb defaults to the 90 % live-woody value).*
 
-#### DROUGHT  *(no-op in SN)*
-**What it does:** Marks a span of drought years that (in the UT/CR/LS variants) dry the fuel model and raise fire intensity. **Recognized but a no-op in SN** — the Southern FFE ("OZ-FFE") does not apply the drought adjustment (`fmvinit.f`: "not used in OZ-FFE"). Included so an SN key using it parses cleanly.
+#### DROUGHT  *(no effect in SN)*
+**What it does:** Marks a span of drought years that (in the UT/CR/LS variants) dry the fuel model and raise fire intensity. **Recognized but without effect in SN**: the Southern FFE ("OZ-FFE") does not apply the drought adjustment (`fmvinit.f`: "not used in OZ-FFE"). The keyword is accepted so that SN keyword files containing it can be read.
 
 **Parameters:**
 
-- `year_begin`(1), `year_end`(2) — first/last drought year (`IDRYB`/`IDRYE`). *Inert in SN.*
+- `year_begin`(1), `year_end`(2) — first/last drought year (`IDRYB`/`IDRYE`). *No effect in SN.*
 
 **Example:**
 ```text
@@ -151,7 +151,7 @@ END
     - DROUGHT: { year_begin: 2005, year_end: 2007 }
     - END: {}
 ```
-*Declares a 2005–2007 drought — recognized but has no effect in the SN variant.*
+*Declares a 2005–2007 drought; the keyword has no effect in the SN variant.*
 
 #### CANCALC
 **What it does:** Sets how the FFE computes canopy base height and canopy bulk density for the potential-fire and crown-fire calculations (fmin.f option 40).
@@ -174,14 +174,14 @@ END
 ```
 
 #### USECFIM
-**What it does:** BC and ON only (elsewhere the keyword is unknown: FVS01). Uses the crown fire initiation model CFIM for actual and potential fires, in place of the FFE's fireline intensity, flame length and crown fire type. Fuel consumption under 1 inch, of litter and of duff then follows the Canadian buildup index.
+**What it does:** BC and ON only (elsewhere the keyword is not recognized: FVS01). Uses the crown fire initiation model CFIM for actual and potential fires, in place of the FFE's fireline intensity, flame length and crown fire type. Fuel consumption under 1 inch, of litter and of duff then follows the Canadian buildup index.
 
 **Parameters** (blank ⇒ the default):
 - `bulk_density`(1) — duff bulk density, kg/m³ (80). `drought_code`(2) — drought code (300).
 - `fuel_density`(3) — kg/m³ (398). `sav_surface`(4) and `sav_canopy`(5) — surface-area-to-volume ratios, 1/m (3092, 5401).
 - `particle_diameter`(6) and `particle_length`(7) — canopy fuel particle, m (0.00074, 0.10).
 
-**Notes:** FVS stops at this card unless NOECHO is on, and seeds the model's random integral from the clock; FVSjl does neither (see [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md), CFIM). In ON the setting stays on for the stands that follow, as in FVS.
+**Notes:** FVS stops at this card unless NOECHO is active, and seeds the model's random integral from the clock; FVSjl does neither (see [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md), CFIM). In ON the setting remains active for the following stands, as in FVS.
 
 **Example:**
 ```text
@@ -194,7 +194,7 @@ END
 **What it does:** Sets the time steps of the CFIM model (USECFIM). Values under 1 become 1.
 
 **Parameters:** `time_step`(1) — seconds (1). `iterations`(2) — number of steps (150). `start`(3) — first distance between fire and canopy particle, m (8).
-**Notes:** without this card BC uses the defaults. ON has no iterations then, so the canopy ignites only when the flame reaches it.
+**Notes:** Without this card BC uses the defaults. In ON no iterations are carried out in this case, so the canopy ignites only when the flame reaches it.
 
 **Example:**
 ```text
@@ -207,7 +207,7 @@ END
 ### Fuel loadings & dynamics
 
 #### FUELINIT
-**What it does:** Sets the stand's initial **hard** (sound) surface-fuel loadings, in tons/acre, by piece-size class — overriding the FFE's modeled starting fuel bed. Use it to initialize a stand to a measured or known fuel load. Any field left blank (or `−1`) keeps the model default for that size class; the lumped `< 1″` field is split between the two finest classes unless they are given explicitly.
+**What it does:** Sets the stand's initial **hard** (sound) surface-fuel loadings, in tons/acre, by piece-size class — overriding the modeled initial fuel bed. It is used to initialize a stand with a measured or known fuel load. Any field left blank (or `−1`) keeps the model default for that size class; the lumped `< 1″` field is split between the two finest classes unless they are given explicitly.
 
 **Parameters:**
 
@@ -233,7 +233,7 @@ END
 *Initializes the hard woody, litter (3.5 t/ac) and duff (8 t/ac) fuel pools to measured values.*
 
 #### FUELSOFT
-**What it does:** Sets the stand's initial **soft** (rotten/decayed) surface-fuel loadings, in tons/acre, for the nine woody size classes directly (classes 1–9). Soft fuels are the decayed counterpart of the hard pools — they hold more moisture, decay faster, and consume differently in a fire. Blank/`−1` keeps the model default.
+**What it does:** Sets the stand's initial **soft** (rotten/decayed) surface-fuel loadings, in tons/acre, for the nine woody size classes directly (classes 1–9). Soft fuels are the decayed counterpart of the hard pools — they contain more moisture, decay faster and are consumed differently in a fire. Blank/`−1` keeps the model default.
 
 **Parameters:**
 
@@ -251,15 +251,15 @@ END
     - FUELSOFT: { s1: 0.30, s2: 0.50, s3: 0.80, s4: 0.60 }
     - END: {}
 ```
-*Seeds the four finest soft (rotten) woody-fuel classes with measured loadings.*
+*Initializes the four finest soft (rotten) woody-fuel classes with measured loadings.*
 
 #### FUELMODL
-**What it does:** Forces the fire to use one or more specified **standard fire-behavior fuel models** (instead of the FFE auto-selecting them from cover type and fuel load). A fuel model is a parameterized fuel bed (loadings, depth, surface-area ratios, moisture of extinction) that the Rothermel equations turn into spread rate and intensity. Up to four models can be blended with weights (normalized to sum 1) to represent a mixed fuel bed. The keyword always reads a **supplemental record** (the next line, two 10-column fields).
+**What it does:** Forces the fire to use one or more specified **standard fire-behavior fuel models** (instead of the FFE auto-selecting them from cover type and fuel load). A fuel model is a parameterized fuel bed (loadings, depth, surface-area ratios, moisture of extinction) from which the Rothermel equations compute spread rate and intensity. Up to four models can be combined with weights (normalized to sum 1) to represent a mixed fuel bed. The keyword always reads a **supplemental record** (the next line, two 10-column fields).
 
 **Parameters:**
 
 - `date`(1) — date/cycle; blank ⇒ cycle 1.
-- `model1`(2), `weight1`(3), `model2`(4), `weight2`(5), `model3`(6), `weight3`(7) — up to **3** pairs of model number and weight, the supplemental record a fourth; leave that line blank otherwise. If it cannot be read (for example because the next keyword stands there), the card is dropped with error FVS04. The model number is a standard model 1–53; a blank/`≤0` weight defaults to `1`. Weights are normalized to sum 1. No valid model ⇒ auto-selection.
+- `model1`(2), `weight1`(3), `model2`(4), `weight2`(5), `model3`(6), `weight3`(7) — up to **3** pairs of model number and weight, the supplemental record a fourth; otherwise leave that line blank. If it cannot be read (for example because it contains the next keyword), the card is rejected with error FVS04. The model number is a standard model 1–53; a blank/`≤0` weight defaults to `1`. Weights are normalized to sum 1. No valid model ⇒ auto-selection.
 
 **Example:**
 ```text
@@ -278,7 +278,7 @@ END
 *From 2010, forces a 70/30 blend of standard fuel models 9 and 10.*
 
 #### DEFULMOD
-**What it does:** Defines a new custom fuel model or alters an existing standard one, so the user can supply a site-specific fuel bed. It starts from a chosen standard model and overrides the fuel loadings, surface-area-to-volume ratios, bed depth, and moisture of extinction. Because a model has many parameters, this keyword reads a **supplemental record** (the next line, seven 10-column fields) for the remaining values. Any parameter left `−1`/blank keeps the base model's value.
+**What it does:** Defines a new custom fuel model or alters an existing standard one, so that a site-specific fuel bed can be specified. It starts from a chosen standard model and overrides the fuel loadings, surface-area-to-volume ratios, bed depth, and moisture of extinction. Because a model has many parameters, this keyword reads a **supplemental record** (the next line, seven 10-column fields) for the remaining values. Any parameter left `−1`/blank keeps the base model's value.
 
 **Parameters:**
 
@@ -287,7 +287,7 @@ END
 - `dead_1hr_sav`(3), `dead_10hr_sav`(4), `dead_100hr_sav`(5), `live_sav`(6), `dead_1hr_load`(7) — surface-to-volume ratios and the 1-hr load.
 - **supplemental line** (7×`F10`) — dead 10-/100-hr load, live-woody load, bed depth, moisture of extinction, live-herb SAV, live-herb load (`PRMS(7–13)`).
 - All overrides: `−1`/blank ⇒ keep the standard model's value.
-- Error FVS04, card dropped: unreadable record, no model number or one outside 1–256, a negative surface-to-volume ratio, no fuel at all, depth 0, moisture of extinction above 1.
+- Error FVS04, card rejected: unreadable record, no model number or one outside 1–256, a negative surface-to-volume ratio, no fuel at all, depth 0, moisture of extinction above 1.
 
 **Example:**
 ```text
@@ -306,7 +306,7 @@ END
 *Redefines fuel model 14 with custom loadings, a 1.0-ft depth and 0.20 moisture of extinction.*
 
 #### FUELDCAY
-**What it does:** Sets the annual **decay rate** of specific fuel size classes for one fuel decay class (the species-group decay speed, 1 = slow-rotting … 4 = fast). Decay is the fraction of a pool that breaks down each year; the FFE moves some of it to duff (see `DUFFPROD`) and respires the rest. Setting the decay-class ID to `≥ 5` copies decay-class 4's rates onto **all** classes. Woody/litter rates are capped at 1.0.
+**What it does:** Sets the annual **decay rate** of specific fuel size classes for one fuel decay class (the decay speed of a species group, 1 = slow … 4 = fast). Decay is the fraction of a pool that breaks down each year; the FFE transfers part of it to duff (see `DUFFPROD`) and releases the rest to the air. Setting the decay-class ID to `≥ 5` copies decay-class 4's rates onto **all** classes. Woody/litter rates are capped at 1.0.
 
 **Parameters:**
 
@@ -331,11 +331,11 @@ END
 *Sets per-size-class annual decay rates for decay class 2.*
 
 #### FUELMULT
-**What it does:** Scales the total fuel decay rate of every size class by a per-decay-class multiplier — a quick way to speed up or slow down overall fuel breakdown without re-specifying each rate. One multiplier per decay class (1–4); a blank field leaves that class unchanged. The resulting rates are capped at 1.0.
+**What it does:** Scales the total fuel decay rate of every size class by a per-decay-class multiplier, which increases or decreases overall fuel decay without specifying each rate again. One multiplier per decay class (1–4); a blank field leaves that class unchanged. The resulting rates are capped at 1.0.
 
 **Parameters:**
 
-- `class1`(1), `class2`(2), `class3`(3), `class4`(4) — decay-rate multiplier for decay classes 1–4; blank ⇒ leave as-is.
+- `class1`(1), `class2`(2), `class3`(3), `class4`(4) — decay-rate multiplier for decay classes 1–4; blank ⇒ unchanged.
 
 **Example:**
 ```text
@@ -352,7 +352,7 @@ END
 *Speeds up decay by 20 % for the slow classes and 50 % for the fast classes.*
 
 #### FUELPOOL
-**What it does:** Assigns a species to a fuel **decay class**, controlling how fast that species' dead wood rots once it becomes surface fuel or a fallen snag. The four decay classes range from slow-decaying (durable species) to fast-decaying. This routes each species' contributed debris to the right decay-rate set (`FUELDCAY`/`FUELMULT`).
+**What it does:** Assigns a species to a fuel **decay class**, controlling how fast that species' dead wood rots once it becomes surface fuel or a fallen snag. The four decay classes range from slow-decaying (durable species) to fast-decaying. This assigns the debris of each species to the corresponding set of decay rates (`FUELDCAY`/`FUELMULT`).
 
 **Parameters:**
 
@@ -371,10 +371,10 @@ END
     - FUELPOOL: { species: "LP", decay_class: 3 }
     - END: {}
 ```
-*Puts loblolly-pine dead wood into decay class 3.*
+*Assigns loblolly-pine dead wood to decay class 3.*
 
 #### FUELMOVE
-**What it does:** Transfers fuel from one size pool to another on a given date — used to model mechanical treatments (chipping, crushing, redistribution) that reshuffle the fuel bed among size classes. The transfer can be an absolute amount, a proportion of the source pool, with a floor to leave behind and a ceiling target for the destination.
+**What it does:** Transfers fuel from one size pool to another on a given date — used to model mechanical treatments (chipping, crushing, redistribution) that redistribute the fuel among size classes. The transfer can be an absolute amount or a proportion of the source pool, with a minimum amount to leave in the source and a maximum for the destination.
 
 **Parameters:**
 
@@ -401,7 +401,7 @@ END
 *In 2012 moves half of size-pool 3 into the duff pool (11).*
 
 #### FUELTRET
-**What it does:** Adjusts the surface-fuel **bed depth** after a fuel treatment (piling, lop-and-scatter, crushing), which changes fire spread and intensity. The depth multiplier can be given directly or looked up from the built-in `DPMULT` table keyed by treatment type and harvest type. A shallower bed (multiplier `< 1`) slows fire; a fluffed bed (`> 1`) speeds it.
+**What it does:** Adjusts the surface-fuel **bed depth** after a fuel treatment (piling, lop-and-scatter, crushing), which changes fire spread and intensity. The depth multiplier can be given directly or looked up from the built-in `DPMULT` table keyed by treatment type and harvest type. A shallower bed (multiplier `< 1`) reduces the spread rate; a deeper, looser bed (`> 1`) increases it.
 
 **Parameters:**
 
@@ -425,7 +425,7 @@ END
 *In 2012 applies treatment type 2 (a 0.75× depth reduction from the table).*
 
 #### DUFFPROD
-**What it does:** Sets the proportion of each decayed fuel pool that becomes **duff** (versus being respired to the air) as it breaks down — the split between building up the forest-floor organic layer and carbon loss. Specified per size class of one decay class (ID `≥ 5` copies class-4 values to all). Values are clamped to [0, 1]; the default is 0.02 (2 % to duff).
+**What it does:** Sets the proportion of each decayed fuel pool that becomes **duff** as it decays; the rest is released to the air. It determines the split between accumulation in the organic layer of the forest floor and carbon loss. Specified per size class of one decay class (ID `≥ 5` copies class-4 values to all). Values are clamped to [0, 1]; the default is 0.02 (2 % to duff).
 
 **Parameters:**
 
@@ -448,7 +448,7 @@ END
     - DUFFPROD: { decay_class: 1, all: 0.10 }
     - END: {}
 ```
-*Routes 10 % of all decayed woody material in decay class 1 into the duff pool.*
+*Transfers 10 % of all decayed woody material in decay class 1 to the duff pool.*
 
 #### PILEBURN
 **What it does:** Simulates a **jackpot or pile burn** — igniting concentrations of activity fuels (slash piles) rather than a broadcast surface fire. It consumes a share of the affected fuel and can kill a fraction of the trees near the piles. The parameters control how much of the stand is affected, how much fuel is treated/consumed, and the resulting tree mortality.
@@ -479,7 +479,7 @@ END
 ### Snags & salvage
 
 #### SNAGINIT
-**What it does:** Adds user-specified **snags** (standing dead trees) to the stand at the start of the run, letting you initialize known standing dead wood that the tree list does not carry. Each card describes one snag cohort by species, size, height at death and current top height (a snag whose current height is below its death height has already broken), age since death, and density. These snags then age, decay, break, and fall through the normal FFE snag dynamics.
+**What it does:** Adds user-specified **snags** (standing dead trees) to the stand at the start of the run, in order to represent known standing dead wood that is not part of the tree list. Each card describes one snag cohort by species, size, height at death and current top height (a snag whose current height is below its death height has already broken), age since death, and density. These snags then age, decay, break, and fall through the normal FFE snag dynamics.
 
 **Parameters:**
 
@@ -505,7 +505,7 @@ END
 *Adds 12 stems/ac of 14″ loblolly-pine snags, dead 8 years and already broken from 60 ft to a 50-ft top.*
 
 #### SNAGFALL
-**What it does:** Sets per-species snag **fall-rate** parameters — how quickly standing dead trees topple to the ground and become down wood. `FALLX` scales the rate of falling; `ALLDWN` is the snag age by which the last 5 % have fallen (i.e. essentially all are down). Faster fall shortens the standing-dead phase and feeds the surface fuels sooner.
+**What it does:** Sets per-species snag **fall-rate** parameters — how quickly standing dead trees fall and become down wood. `FALLX` scales the rate of falling; `ALLDWN` is the snag age by which the last 5 % have fallen (i.e. essentially all are down). Faster fall shortens the standing-dead phase and adds to the surface fuels earlier.
 
 **Parameters:**
 
@@ -550,7 +550,7 @@ END
 *Speeds loblolly-pine snag hard→soft decay to a 0.25 rate multiplier.*
 
 #### SNAGBRK
-**What it does:** Sets per-species snag **breakage** (height-loss) rates — how a standing dead tree loses its top over time, expressed as the years to lose 50 % of its height and the years to reach 30 % of its original height, separately for hard and soft snags. These are converted to the FFE's `HTX` height-loss coefficients. **By default (empty) `HTX = 0` in SN and NE — snags keep their full height** (no breakage); this keyword turns breakage on.
+**What it does:** Sets per-species snag **breakage** (height-loss) rates — how a standing dead tree loses its top over time, expressed as the years to lose 50 % of its height and the years to reach 30 % of its original height, separately for hard and soft snags. These are converted to the FFE's `HTX` height-loss coefficients. **By default (empty) `HTX = 0` in SN and NE — snags keep their full height** (no breakage); this keyword enables breakage.
 
 **Parameters:**
 
@@ -573,7 +573,7 @@ END
 *Turns on loblolly-pine snag breakage: hard snags lose 50 % of height by 20 yr, soft ones by 10 yr.*
 
 #### SNAGPSFT
-**What it does:** Sets the per-species proportion of newly-created snags that start out **soft** (already partly decayed) at the moment of death, rather than hard. Fire-killed or disease-killed trees can enter the snag pool already rotten; this fraction seeds them directly into the soft state, changing subsequent fall/decay/fuel behavior.
+**What it does:** Sets the per-species proportion of newly-created snags that start out **soft** (already partly decayed) at the moment of death, rather than hard. Fire-killed or disease-killed trees can enter the snag pool in a decayed state; this fraction is assigned directly to the soft state, which changes subsequent fall/decay/fuel behavior.
 
 **Parameters:**
 
@@ -620,7 +620,7 @@ END
 *Accelerates post-fire snag fall over a 5-year window, dropping 80 % of small (< 6″) stems.*
 
 #### SALVAGE (FFE)
-**What it does:** Schedules a **salvage** operation that removes standing snags (dead-tree harvest) on a given date, within a DBH window and up to a maximum snag age, optionally restricted to hard or soft snags. A fraction is removed from the stand; a further proportion of the removed material can be **left on site as down wood** (adding to surface fuels) rather than hauled off. *(This is the functioning salvage keyword — the base-model `SALVAGE` under [Thinning](thinning.md) does nothing.)*
+**What it does:** Schedules a **salvage** operation that removes standing snags (dead-tree harvest) on a given date, within a DBH window and up to a maximum snag age, optionally restricted to hard or soft snags. A fraction is removed from the stand; a further proportion of the removed material can be **left on site as down wood** (adding to surface fuels) instead of being removed from the site. *(This is the functional salvage keyword; the base-model `SALVAGE` under [Thinning](thinning.md) has no effect.)*
 
 **Parameters:**
 
@@ -653,7 +653,7 @@ END
 
 - `date`(1) — date/cycle; blank ⇒ cycle 1.
 - `species`(2) — species (SPDECD; `0`/`ALL`, index, or `−N` group).
-- `flag`(3) — `< 1` ⇒ cut-list (salvage these), `≥ 1` ⇒ leave-list (spare these).
+- `flag`(3) — `< 1` ⇒ cut-list (salvage these), `≥ 1` ⇒ leave-list (retain these).
 
 **Example:**
 ```text
@@ -672,7 +672,7 @@ END
 *Restricts the 2017 salvage to loblolly-pine snags only (a cut-list).*
 
 #### FMORTMLT
-**What it does:** Multiplies the **fire-caused mortality** probability for a species within a DBH window — a knob to calibrate how many trees a fire kills (independently of ordinary background mortality). It is applied as `PMORT = PMORT · FMORTMLT` when the fire computes per-tree kill. **Note its field order differs from the growth `*MULT` keywords: the multiplier comes before the species.**
+**What it does:** Multiplies the **fire-caused mortality** probability for a species within a DBH window. It calibrates the number of trees killed by a fire, independently of background mortality. It is applied as `PMORT = PMORT · FMORTMLT` when the fire computes per-tree kill. **Note its field order differs from the growth `*MULT` keywords: the multiplier comes before the species.**
 
 **Parameters:**
 
@@ -698,7 +698,7 @@ END
 ### Reports & potential fire
 
 #### CARBREPT
-**What it does:** Requests the per-cycle **Stand Carbon Report**, which tallies the stand's carbon pools — live above/below-ground biomass, standing dead (snags), down dead wood, forest floor (litter/duff), and (with a fire) released and removed carbon. It is a flag: it only turns on report-row collection; the FFE fuel/snag dynamics run regardless.
+**What it does:** Requests the per-cycle **Stand Carbon Report**, which tallies the stand's carbon pools — live above/below-ground biomass, standing dead (snags), down dead wood, forest floor (litter/duff), and (with a fire) released and removed carbon. It only enables the collection of report rows; the FFE fuel and snag dynamics are simulated in any case.
 
 **Parameters:** *(none — a flag)*
 
@@ -741,7 +741,7 @@ END
 *Reports carbon by the Jenkins method in metric tonnes/hectare.*
 
 #### POTFIRE
-**What it does:** Requests the **Potential Fire report**, which characterizes how a fire *would* behave in each cycle under specified severe and moderate weather **without actually burning the stand**. It reports the hypothetical flame length, scorch, mortality, and fuel consumption, so the user can gauge fire hazard as the stand and fuels evolve. `POTFLAME` is an accepted alias.
+**What it does:** Requests the **Potential Fire report**, which characterizes how a fire *would* behave in each cycle under specified severe and moderate weather **without actually burning the stand**. It reports the hypothetical flame length, scorch, mortality, and fuel consumption, so that the development of fire hazard with the stand and its fuels can be assessed. `POTFLAME` is an accepted alias.
 
 **Parameters:** *(none — a flag; the scenario weather is set by the `POTF*` keywords below)*
 
@@ -811,7 +811,7 @@ END
 *Sets 20/6 mph winds, 90/70 °F temperatures, and 100/50 % area-burned for the severe/moderate potential-fire scenarios.*
 
 #### SOILHEAT  *(report only)*
-**What it does:** Requests the **soil-heating report** — how deeply a fire heats the soil (relevant to root and seed-bank survival). FVS prints that report (FOFEM soil temperatures, `fmsoilheat.f`) after every simulated fire that spreads, asked for or not, and so does FVSjl in the main text report (`run_keyfile(...; output = :mainout)`). The projection does not change.
+**What it does:** Requests the **soil-heating report** — how deeply a fire heats the soil (relevant to root and seed-bank survival). FVS prints that report (FOFEM soil temperatures, `fmsoilheat.f`) after every simulated fire that spreads, whether requested or not; FVSjl does the same in the main text report (`run_keyfile(...; output = :mainout)`). The projection does not change.
 
 **Parameters:** *(none — a report flag)*
 
@@ -846,13 +846,13 @@ main report (`run_keyfile(...; output = :mainout)`); most are also [database tab
 | `SNAGCLAS` | (1)–(6) lower DBH bounds of the classes of `SNAGOUT`. |
 | `DWDVLOUT`, `DWDCVOUT` | Volume (cubic feet per acre), cover (percent) of down wood by size and hardness. |
 | `CARBCUT` | Carbon in harvested products: in use, in landfills, emitted. |
-| `CANFPROF` | Canopy fuel by height, one row per foot, to the database table `FVS_CanProfile`. |
+| `CANFPROF` | Canopy fuel by height, one row per foot, written to the database table `FVS_CanProfile`. |
 | `SVIMAGES` | (1) number of Stand Visualization System images per fire, default 3. Needs `SVS`. |
 | `FUELFOTO` | Initial fuels from a photo guide: (1) number of the guide, 1–32 without 4 and 10, (2) number of the photo in it. Both are required. |
-| `FMODLIST` | (1) date, (2) fuel model, (3) 0 = the model may be chosen, 1 = it may not, −1 = as by default. |
+| `FMODLIST` | (1) date, (2) fuel model, (3) 0 = the model may be selected, 1 = it may not be selected, −1 = default behavior. |
 | `STATFUEL` | One fuel model at a time instead of a weighted set of models. |
-| `LANDOUT` | For landscape runs; FVS refuses it in the keywords of a stand, and so does FVSjl. |
-| `MOREOUT` | Accepted; nothing in FVS reads it. |
+| `LANDOUT` | For landscape runs; FVS and FVSjl reject it in the keywords of a stand. |
+| `MOREOUT` | Accepted, but not used by FVS. |
 
 ```text
 FMIN

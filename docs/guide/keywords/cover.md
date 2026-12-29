@@ -1,6 +1,6 @@
 # Canopy and shrub cover
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
 The **COVER** extension is a **report-only** understory/canopy model. Given the projected
 tree list and stand density it computes and prints, at the end of the projection, a
@@ -17,7 +17,7 @@ date/cycle to emit it and field 2 is the output unit. Sub-keyword cards (`CANOPY
 
 #### COVER
 **What it does:** Opens the COVER block **and** schedules the cover report. Field 1 sets
-the date/cycle at which the report fires (activity 900); field 2 sets the data-set
+the date/cycle at which the report is written (activity 900); field 2 sets the data-set
 reference number (output unit) for the shrub/cover output. FVSjl marks cover active on the
 opening card, so a bare `COVER … END` with no inner cards still emits the canopy report.
 The same `COVER` card may also appear **inside** the block to (re)schedule the report.
@@ -201,8 +201,8 @@ option 14, cvnohd.f). A unit that no OPEN card names becomes the file `fort.<uni
 *Writes the headerless cover lines.*
 
 #### DEBUG
-**What it does:** Nothing: FVS prints that COVER no longer processes `DEBUG` (cvin.f option 7). The debug text of the
-COVER routines comes from the base `DEBUG` card.
+**What it does:** Has no effect: FVS prints that COVER no longer processes `DEBUG` (cvin.f option 7). The debug text of the
+COVER routines is requested with the base `DEBUG` card.
 ```yaml
 - cover:
     - DEBUG: {}
@@ -211,7 +211,7 @@ COVER routines comes from the base `DEBUG` card.
 
 #### END (COVER)
 **What it does:** Closes the COVER block. `END` (or EOF/end-of-keywords) stops sub-keyword
-reading; the scheduled report fires at the date on the `COVER` card.
+reading; the scheduled report is written at the date on the `COVER` card.
 ```yaml
     - END: {}
 ```

@@ -2894,7 +2894,7 @@ function run_finish!(K::KeyRun)::Bool
         fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT
         br_write_lists(s.wpbr)
     end
-    rpton && fatal && mr_left_open!(s, K.reader.kr)
+    rpton && fatal && (mr_fire_tables!(s; stopped = get(_mrep(s).e, :ffe_stop, 0)::Int); mr_left_open!(s, K.reader.kr))
     (rpton && !fatal) && (mr_genprt!(s); write(K.rep, mr_take!(s)))     # fvs.f:474 GENPRT
     fatal || K.csv_stands === nothing || push!(K.csv_stands, (String(sid), mid, strip(s.control.title), rows))
     # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE

@@ -78,6 +78,7 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32}; ye
         rpt(s, "('/ '/'/ *** FFE: FATAL PROBLEM: YEAR = ',I4/'/ *** FFE: FUEL MODEL = ',I2/" *
                "'/ *** FFE: NO LIVE OR DEAD CLASSES, NO FUEL SURF/VOL, OR NO DEPTH DEFINED'/" *
                "'/ *** FFE: CHECK \"DEFULMOD\" AND \"FUELMODL\" KEYWORD USE'/'/ *** FFE: EXITING')", year, Int(model))
+        rpt_on(s) && (_mrep(s).e[:ffe_stop] = year)
         errgro_fatal!(s, 4)
     end
     return (load, sav, depth, mext)

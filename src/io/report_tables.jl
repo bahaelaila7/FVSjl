@@ -145,13 +145,37 @@ end
 _genids(s) = get!(() -> Dict{Symbol,IOBuffer}(), _mrep(s).e, :genid)::Dict{Symbol,IOBuffer}
 gen_id!(s, key::Symbol) = (rpt_on(s) && !gen_has(s, key) && (_genids(s)[key] = gen_open!(s)); nothing)
 gen_has(s, key::Symbol) = haskey(_genids(s), key)
-gen_open!(s, key::Symbol) = _genids(s)[key]
+function gen_open!(s, key::Symbol)
+    b = _genids(s)[key]; push!(get!(() -> Tuple{IOBuffer,Int}[], _mrep(s).e, :genlog)::Vector{Tuple{IOBuffer,Int}}, (b, position(b)))
+    return b
+end
+"""
+The scratch file as the reports have written it so far, in the order of the writes: a heading of several lines between two `\$#*%` lines, a
+row behind the number of its report ("(1X,I5,1X,A)", genrpt.f:75-93).
+"""
+function _genrpt_text(s)::String
+    g = get(_mrep(s).e, :gen, IOBuffer[]); l = get(_mrep(s).e, :genlog, Tuple{IOBuffer,Int}[]); o = IOBuffer()
+    txt = IdDict(b => String(copy(b.data[1:b.size])) for b in g); stop = IdDict(b => b.size for b in g); seg = Tuple{Int,String}[]
+    for (b, p) in Iterators.reverse(l)
+        k = findfirst(x -> x === b, g); k === nothing && continue
+        p < stop[b] && push!(seg, (k, String(codeunits(txt[b])[p+1:stop[b]]))); stop[b] = p
+    end
+    ids = _genids(s)
+    for (k, t) in Iterators.reverse(seg)
+        id = lpad(k, 6); l = split(chomp(t), '\n')
+        h = length(l) == 1 ? 0 : something(findlast(x -> !occursin(r"^ *\d{4} ", x), l), 0)
+        h > 0 && any(q -> get(ids, q, nothing) === g[k], (:snag, :carb, :hrv)) && println(o)       # `/1X,I5` (fmssum.f, fmcrbout.f)
+        h > 0 && (println(o, id, " \$#*%"); foreach(x -> println(o, x), l[1:h]); println(o, "\$#*%"))
+        foreach(x -> println(o, id, " ", x), l[h+1:end])
+    end
+    return String(take!(o))
+end
 "GENRPT's scratch file, which FVS opens at its end (genrpt.f:39, :57)."
 _genrpt_file(lu) = lu.base * "_genrpt.txt"
 "A report writer that calls GETLUN opens the scratch file, also when it writes nothing (econ/eccalc.f:713 with NOTABLE)."
 mr_getlun!(s) = (rpt_on(s) && get!(_mrep(s).e, :gen0, ""); nothing)
 function mr_genprt!(s)
-    m = _mrep(s); g = pop!(m.e, :gen, nothing); d = pop!(m.e, :gen0, nothing); lu = ppe_link(s) === nothing ? _list_units(s) : nothing
+    m = _mrep(s); g = pop!(m.e, :gen, nothing); d = pop!(m.e, :gen0, nothing); delete!(m.e, :genlog); lu = ppe_link(s) === nothing ? _list_units(s) : nothing
     if g === nothing                                            # NRPTS = 0: GENPRT returns and the file stays (genrpt.f:73)
         (lu === nothing || d === nothing) || open(io -> print(io, d), _genrpt_file(lu), "a")
         return
@@ -172,7 +196,7 @@ function mr_left_open!(s, kr::KeywordReader)
     lu = _list_units(s); lu === nothing && return
     b = pop!(_mrep(s).e, :regt, nothing)
     haskey(kr.units, _joregt(s)) || unit_write!(kr, _regen_file(lu), b === nothing ? "" : String(take!(b)))
-    haskey(_mrep(s).e, :gen) && touch(_genrpt_file(lu))
+    haskey(_mrep(s).e, :gen) && open(io -> print(io, _genrpt_text(s)), _genrpt_file(lu), "a")
     return
 end
 

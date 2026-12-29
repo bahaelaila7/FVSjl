@@ -1,19 +1,19 @@
-# 3. Cut and plant
+# 3. Planting
 
-**You will learn:** how to clear a stand, plant a new one and see how long it takes to catch up. **Time:** 10 minutes.
-**Before:** [Thin the stand](02-thinning.md).
+**Objectives:** clearcutting a stand, planting a new one and comparing its volume with the untreated stand. **Time:** 10 minutes.
+**Prerequisites:** [Thinning](02-thinning.md).
 
-Now the opposite of a light hand: cut every tree in 2035 and plant western larch and Douglas-fir the year after.
+In this example all trees are cut in 2035, and western larch and Douglas-fir are planted in the following year.
 
-<StandPlayer runs="replant:Cut and replanted,grow:Left alone" start="2">
+<StandPlayer runs="replant:Cut and replanted,grow:No treatment" start="2">
 
 | 2035, after the cut | 2065 | 2125 |
 |---|---|---|
-| ![Bare ground with felled trees](img/replant/03.svg) | ![Young trees](img/replant/06.svg) | ![A tall forest again](img/replant/12.svg) |
+| ![Bare ground with felled trees](img/replant/03.svg) | ![Young trees](img/replant/06.svg) | ![A tall forest](img/replant/12.svg) |
 
 </StandPlayer>
 
-## The plan
+## Run file
 
 <!-- file replant.yaml -->
 ```yaml
@@ -39,11 +39,11 @@ stand:
 ```
 <!-- end -->
 
-- `thindbh` cuts by thickness. From 0 to 999 inches with [efficiency](../GLOSSARY.md#cutting-efficiency) 1 means: everything.
-- `estab: 2035` tells FVS that the ground was cleared in 2035.
-- Each `plant` line has a species, the seedlings per acre, and the percentage that survives. 200 larches with 90 percent make 180.
+- `thindbh` cuts by diameter. A range from 0 to 999 inches with an [efficiency](../GLOSSARY.md#cutting-efficiency) of 1 removes all trees.
+- `estab: 2035` specifies that the ground was cleared in 2035.
+- Each `plant` line specifies a species, the number of seedlings per acre and the survival in percent. 200 larches with 90 percent survival give 180.
 
-## What comes out
+## Results
 
 <!-- table replant | Year | Tpa | BA | TopHt | QMD | TCuFt | RTCuFt -->
 | Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft | Volume cut, cu ft |
@@ -61,20 +61,20 @@ stand:
 | 2125 | 144 | 258 | 108 | 18.1 | 9,209 | 0 |
 <!-- end -->
 
-![Wood in the stand over a hundred years, cut and replanted or left alone](img/replant_volume.svg)
+![Wood in the stand over a hundred years, cut and replanted or without treatment](img/replant_volume.svg)
 
-The planted stand has 315 trees per acre in 2045, about as thick as a thumb. It takes until about 2085 to hold as much wood as the old stand had
-when it was cut. After that it grows faster than the old one: young trees on open ground use the light better.
+The planted stand has 315 trees per acre in 2045, with an average diameter of about one inch. By about 2085 its volume exceeds that of the old stand at the time of
+the cut. From then on it grows faster than the old stand, because young trees on open ground use the available light more efficiently.
 
-Which plan makes more wood? Add the 3,056 cubic feet cut in 2035 to what stands there in 2125, and the new stand is ahead: 12,265 against 11,278. In
-board feet it is the other way round, because lumber comes from thick trees, and the old stand has those.
+Including the 3,056 cubic feet cut in 2035, the replanted stand produces more volume by 2125: 12,265 cubic feet, compared with 11,278 without treatment. In
+board feet the untreated stand produces more, because lumber is sawn from large trees.
 
-## Try it
+## Exercises
 
-1. Plant only larch. Which stand is taller in 2065?
-2. Plant 600 trees per acre instead of 350. How many are left in 2125?
+1. Plant only larch and compare the top heights in 2065.
+2. Plant 600 trees per acre instead of 350 and determine how many remain in 2125.
 3. Start from [bare ground](../GLOSSARY.md#bare-ground): remove `treatments` and `treelist`, add `- NOTREES: {}` under `raw_keywords`, and plant in 2026.
 
-More on seedlings, sprouts and preparing the ground: [Planting and regeneration](../keywords/regeneration.md).
+Seedlings, sprouts and site preparation are described in [Planting and regeneration](../keywords/regeneration.md).
 
 **Next:** [Fire](04-fire.md)

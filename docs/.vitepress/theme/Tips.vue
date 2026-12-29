@@ -11,7 +11,7 @@ function find(a) {
   if (t && G[t]) return { name: G[t].n, text: G[t].t, href: withBase(`/guide/GLOSSARY#${t}`), more: 'Glossary' }
   const k = a.getAttribute('href')?.match(/keywords\/([a-z-]+)(?:\.html)?#(.+)$/)
   const e = k && K[`${k[1]}#${k[2]}`]
-  if (e && e.text && a.textContent.trim().replace(/`/g, '') === e.name) return { name: e.name, text: e.text, href: a.href, more: 'All about it' }
+  if (e && e.text && a.textContent.trim().replace(/`/g, '') === e.name) return { name: e.name, text: e.text, href: a.href, more: 'Full description' }
 }
 async function show(a) {
   const e = find(a); if (!e) return

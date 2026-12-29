@@ -2545,12 +2545,14 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         dr = esrann!(s.rng)                                                   # estab.f:291 — advances shared ESS0
         seed0 = floor(Int, dr * 100000f0 + 0.5f0)
         est.es_seed = Float32(seed0)                                          # save for the continuation
-        final_seed = ie_autoes_plot_seeds(seed0, Int(dupnpt) + 1; wk6 = Int(dupnpt), body = body_es)[end]  # ESAVE_last (odd-forced)
-        est.es_stream = Float32(final_seed)
-        s.rng.es0 = Float64(final_seed)                                       # leave ESS0 at the post-tally ESAVE
     else
         seed0 = round(Int, est.es_seed)                                       # continuation reuses seed0
     end
+    # ESAVE_last (odd-forced), where every tally leaves ESS0 (estab.f:1075): after a continuation it is the same as before, unless the
+    # habitat (MAXTPP, the draws of a plot) has changed. MEASURED FVSkt KT-1-88: SETSITE 2073 530 before the second tally of 2063.
+    final_seed = ie_autoes_plot_seeds(seed0, Int(dupnpt) + 1; wk6 = Int(dupnpt), body = body_es)[end]
+    est.es_stream = Float32(final_seed)
+    s.rng.es0 = Float64(final_seed)
     # Per-plot post-ESAVE stream state + EMSQR for this ESTAB call's PLANT/NATURAL trees (DO 322 inside the
     # per-plot loop, estab.f:967-1075). Consumed by establish! (the scheduled-regen pass) in plot order NCOUNT.
     # Filled BEFORE the STOADJ<0.0001 early return: the no-stocking branch still reaches DO 322 via label 163.

@@ -1,8 +1,8 @@
 # 4. Fire
 
-**You will learn:** how to burn a stand, and how to test whether a thinning helps. **Time:** 15 minutes. **Before:** [Thin the stand](02-thinning.md).
+**Objectives:** simulating a fire and evaluating the effect of a previous thinning. **Time:** 15 minutes. **Prerequisites:** [Thinning](02-thinning.md).
 
-A wildfire reaches Bear Creek in 2045, on a dry day with 20 miles per hour of wind. Does it matter whether somebody thinned ten years earlier?
+In this example a wildfire occurs in the Bear Creek stand in 2045, on a dry day with a wind speed of 20 miles per hour. The tutorial compares the stand without thinning and the stand thinned ten years earlier.
 
 <StandPlayer runs="fire:Not thinned,fire_thin:Thinned in 2035" start="3">
 
@@ -10,12 +10,12 @@ A wildfire reaches Bear Creek in 2045, on a dry day with 20 miles per hour of wi
 
 </StandPlayer>
 
-Brown trees are [dead](../GLOSSARY.md#snag). They stay standing for years, then fall.
+Brown trees are [dead](../GLOSSARY.md#snag). They remain standing for several years before they fall.
 
-## The plan
+## Run file
 
-The fire has its own part of FVS, the [Fire and Fuels Extension](../GLOSSARY.md#ffe). `FMIN` opens it, `END` closes it, and what is
-between them is about fire:
+Fire is simulated by the [Fire and Fuels Extension](../GLOSSARY.md#ffe) of FVS. Its keywords are written between `FMIN`, which opens the block, and `END`, which
+closes it:
 
 ```yaml
   raw_keywords:
@@ -25,17 +25,17 @@ between them is about fire:
 ```
 
 - `wind` in miles per hour, `temp` in degrees Fahrenheit
-- `moisture_code` from 1, very dry, to 4, wet
+- `moisture_code` from 1 (very dry) to 4 (wet)
 
-`fire_thin.yaml` has the thinning of the last tutorial as well, and `PILEBURN`, which burns the cut branches in piles a year after. Without that, the
-branches lie on the ground and feed the fire.
+`fire_thin.yaml` also contains the thinning of the previous tutorial and `PILEBURN`, which burns the cut branches in piles one year later. Without this treatment the
+branches remain on the ground and increase the intensity of the fire.
 
-## What happened
+## Results
 
 Not thinned:
 
 <!-- table fire | Year | Tpa | BA | TopHt | QMD | TCuFt | Mort -->
-| Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft | [Dying](../GLOSSARY.md#mortality), cu ft a year |
+| Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft | [Mortality](../GLOSSARY.md#mortality), cu ft a year |
 | --- | --: | --: | --: | --: | --: | --: |
 | 2025 | 250 | 77 | 71 | 7.5 | 1,956 | 13 |
 | 2035 | 233 | 107 | 79 | 9.2 | 3,056 | 20 |
@@ -53,7 +53,7 @@ Not thinned:
 Thinned in 2035:
 
 <!-- table fire_thin | Year | Tpa | BA | TopHt | QMD | TCuFt | Mort -->
-| Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft | [Dying](../GLOSSARY.md#mortality), cu ft a year |
+| Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft | [Mortality](../GLOSSARY.md#mortality), cu ft a year |
 | --- | --: | --: | --: | --: | --: | --: |
 | 2025 | 250 | 77 | 71 | 7.5 | 1,956 | 13 |
 | 2035 | 233 | 107 | 79 | 9.2 | 3,056 | 13 |
@@ -70,23 +70,23 @@ Thinned in 2035:
 
 ![Trees per acre over the years, with and without thinning before the fire](img/fire_tpa.svg)
 
-Between 2045 and 2055 the crowded stand loses 83 of its 216 trees. Without a fire it would have lost 18. The thinned stand loses 30 of 109, a
-smaller share. It has fewer trees at the end, but thicker ones.
+Between 2045 and 2055 the unthinned stand loses 83 of its 216 trees; without a fire it would have lost 18. The thinned stand loses 30 of 109, a
+smaller share. At the end it has fewer trees with larger diameters.
 
-So the thinning helped a little. This fire killed the small trees first: the average diameter goes up in both stands.
-In worse weather or with more to burn, the difference can be large. That is what you use FVS for: to find out for *your* stand.
+In this example the effect of the thinning is small. The fire killed mainly small trees, so the average diameter increases in both stands.
+In more severe weather or with more fuel, the difference can be large. It should therefore be determined by simulation for each stand.
 
-Two things decide how many trees live:
+Two factors have a major influence on the survival of trees:
 
-- **Bark.** Thick bark protects the trunk. Large larches and ponderosa pines have it, lodgepole pine and grand fir do not.
-- **The way up.** Low branches and small trees carry flames from the ground into the crowns. A thinning from below takes this ladder away.
+- **Bark thickness.** Thick bark protects the trunk. Large larches and ponderosa pines have thick bark; lodgepole pine and grand fir do not.
+- **Ladder fuels.** Low branches and small trees carry flames from the ground into the crowns. A thinning from below removes them.
 
-## Try it
+## Exercises
 
-1. Make the day milder: `moisture_code: 3` and `wind: 5`. This is what a [prescribed fire](../GLOSSARY.md#prescribed-fire) looks like.
-2. Remove `PILEBURN`. Does the thinning still help?
-3. Move the fire to 2085. Do thicker trees come through?
+1. Simulate milder conditions with `moisture_code: 3` and `wind: 5`, which are typical of a [prescribed fire](../GLOSSARY.md#prescribed-fire).
+2. Remove `PILEBURN` and compare the mortality in the thinned stand.
+3. Move the fire to 2085 and examine whether larger trees survive.
 
-Fuel, moisture and the reports of the fire model: [Fire and fuels](../keywords/fire.md).
+Fuel, moisture and the reports of the fire model are described in [Fire, fuels and snags](../keywords/fire.md).
 
-**Next:** [Let the stand decide](05-rules.md)
+**Next:** [Conditional rules](05-rules.md)

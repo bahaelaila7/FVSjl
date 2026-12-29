@@ -277,13 +277,15 @@ function _fm_unasked(s, o)::String
     return join(r[3] for r in sort!(recs; by = r -> (r[1], r[2])))
 end
 
-function mr_fire_tables!(s)
+"`stopped`: a fire has ended the run in this year, after the snag summary and before the other tables of the year (fmmain.f)."
+function mr_fire_tables!(s; stopped::Int = 0)
     (s.fire === nothing || !s.fire.active) && return
     o = pop!(_mrep(s).e, :ffe, nothing); o === nothing && return
     haskey(_mrep(s).e, :gen) || (_mrep(s).e[:gen0] = _fm_unasked(s, o); return)
     for (key, (f!, kw)) in pairs(_FM_REPORTS)
         (gen_has(s, key) && !mr_dbonly(s, kw)) || continue
         rows = key in (:burn, :cons, :mort) ? s.fire.burn_reports : key === :pot ? o.pf : key === :hrv ? o.hc : o.carb
+        rows === nothing || stopped == 0 || key === :snag || (rows = filter(r -> Int(r[1]) < stopped, rows))
         (rows === nothing || isempty(rows)) || f!(gen_open!(s, key), s, rows)
     end
     return

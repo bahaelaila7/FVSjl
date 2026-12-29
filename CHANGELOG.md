@@ -51,6 +51,22 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - Stand pictures: a tree that dies in the cycle of a fire that scorched it is drawn as a snag without a crown.
 - Structure report: diameters over 999.9 are printed as `*****`.
 - The activity summary lists `FUELFOTO`, `SNAGOUT`, `SALVAGE` and `SALVSP` in the order in which FVS carries them out.
+- FVS restart files can be read; `--stopformat=fvs` writes them ([restart files](docs/guide/RESTART_FILES.md)).
+- Volume: runs with a `VOLUME` stump height above a broken top, and calibrations without a solution, no longer continue indefinitely. The cubic volume of logs over 75 inches (region 4) is calculated.
+- ON: trees up to 150 inches in diameter are supported.
+- Fire: the fuel model after all trees are cut, after a weak fire and directly after a fire with `FIRECALC` follows FVS; the oak-brush fuel models of UT, CR and TT use the correct live crown; `TOPKILL` and `FERTILIZ` after a fire are handled as in FVS; a pile burn and a wildfire in one cycle produce the correct number of sprouts; the starting fuels of an NE stand without trees are correct.
+- Root disease: snags of trees that the disease removes are recorded, crowns of new trees after a fire are correct, and spore centers follow FVS when cycles differ in length.
+- Thinning after `SETPTHIN`, and `THINRDSL` with a SILVAH forest type after another thinning, follow FVS.
+- Regeneration: a tally more than 20 years after its disturbance adds no trees, as in FVS; planted heights in WC and PN after a clearcut with sprouts are correct; the random numbers of a second tally follow a habitat type that `SETSITE` has changed; sprout and statistics tables use the codes of `SPCODES`.
+- `COMPRESS` in the first cycle in CI, and woody debris in stand pictures after `COMPRESS`, follow FVS.
+- OC and OP: snag counts, the crown calibration and the crown competition factor of ORGANON agree with FVS to the last digit.
+- `COVER`: the crown shapes of species in AK, CA and OC. `CWEQN` supports crown widths over 99.9 feet.
+- Salvaged carbon with alternative `VOLUME` methods agrees with FVS.
+- The structure class of the last report year uses the maximum density of the last cycle, as in FVS.
+- Height growth of young trees in TT, UT and EM, and the sum of residual trees in `SPMCDBH`, agree with FVS to the last digit.
+- A run that the fire extension stops leaves its report scratch file with the same content as FVS.
+- The documentation has been revised throughout.
+- Version 0.4.1 was not released separately; its changes are part of the next release.
 
 ## 0.4.1
 

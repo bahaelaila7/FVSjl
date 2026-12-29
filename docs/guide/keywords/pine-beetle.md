@@ -1,21 +1,21 @@
 # Westwide pine beetle
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
 The **Westwide Pine Beetle (WWPB)** model is a *landscape* Parallel-Processing
 Extension: it runs a bark-beetle **outbreak** — Mountain Pine Beetle, Western
 Pine Beetle, and Ips on lodgepole (sp 7) and ponderosa (sp 10) pine — across
 **many stands** with spatial location/area data and beetle **dispersal between
-stands**, then hands per-record mortality back to each stand's growth. In stock
-FVS the outbreak lives entirely in the PPE landscape driver (BMPPIN/BMDRV/BMKILL,
+stands**, and returns the mortality of each tree record to the growth model of each stand. In stock
+FVS the outbreak is implemented entirely in the PPE landscape driver (BMPPIN/BMDRV/BMKILL,
 activated by a `DISPERSE` card in the parallel-processing input); the shipped
 single-stand programs link the **no-op stub** `exbm.f`. In FVSjl the landscape
 model runs from a PPE master keyword file (`ADDSTAND`, `AREALOCS`,
 `BMPPIN` … `END`, `PROJECT`; see [Landscape runs](landscape.md)), as in
-the historical FVS program that still had it, and in an ordinary keyword file, where the stand
-is a landscape of its own ([below](#the-beetle-in-an-ordinary-run)). `NEWSPRED` is unrelated to the beetle — it is the BC dwarf-mistletoe
+the historical FVS program that included it, and in an ordinary keyword file, where the stand
+is treated as a separate landscape ([below](#the-beetle-in-an-ordinary-run)). `NEWSPRED` is unrelated to the beetle — it is the BC dwarf-mistletoe
 switch that activates the **NISI** spatial spread-and-intensification model
-(the model `DMAUTO`, above, parameterizes); it is grouped here as the other
+(the model that `DMAUTO`, see [Dwarf mistletoe](mistletoe.md), parameterizes); it is grouped here as the other
 spatial/landscape flag.
 
 #### BMIN
@@ -26,14 +26,14 @@ spatial/landscape flag.
 (keywds.f option 126) and marks WWPB active. Its only sub-keywords are the four
 output-scheduling cards plus `END`. Each output card schedules a beetle report
 (`.bmm`/`.bmt`/`.bmb`/`.bmv`) at a start date with a year window and increment.
-The tables are filled when a `BMPPIN` block starts an outbreak (`DISPERSE`): the landscape's,
-or in an ordinary run one among the stand's keywords. Without it no beetle runs and no
+The tables are filled when a `BMPPIN` block starts an outbreak (`DISPERSE`), either in the landscape file
+or, in an ordinary run, among the stand's keywords. Without it the beetle model is not run and no
 `.bm*` file is opened.
 
-**Parameters:** *(none — a bare block opener; `END` closes the block)*
+**Parameters:** *(none; `END` closes the block)*
 | Keyword | File and table |
 |---|---|
-| `MAINOUT` | `<stem>.bmm` or `FVS_BM_Main`: main numbers of the stand. |
+| `MAINOUT` | `<stem>.bmm` or `FVS_BM_Main`: main values of the stand. |
 | `TREEOUT` | `<stem>.bmt` or `FVS_BM_Tree`: trees by size class. |
 | `BKPOUT` | `<stem>.bmb` or `FVS_BM_BKP`: beetle kill by size class. |
 | `VOLOUT` | `<stem>.bmv` or `FVS_BM_Vol`: volume by size class. |
@@ -70,7 +70,7 @@ In FVS the outbreak is described in the landscape's master file. FVSjl also read
 | Card | Needed for |
 |---|---|
 | `AREALOCS` and its records up to `-999` | The area of the stand; form as in [Landscape runs](landscape.md). The id is that of the stand. Without an area the outbreak is cancelled. |
-| `BMPPIN` … `END` | The [options of the model](#keywords-of-the-bmppin-block-landscape-runs): `BMPARM` gives beetle and hosts, `DISPERSE` starts the outbreak. Without `DISPERSE` nothing happens. There can be several blocks. |
+| `BMPPIN` … `END` | The [options of the model](#keywords-of-the-bmppin-block-landscape-runs): `BMPARM` gives beetle and hosts, `DISPERSE` starts the outbreak. Without `DISPERSE` the block has no effect. Several blocks are allowed. |
 | `BMIN` … `END` | The tables. Not needed for the outbreak itself. |
 
 ```text
@@ -91,8 +91,8 @@ END
 PROCESS
 ```
 *Mountain pine beetle on lodgepole and ponderosa pine (species 7 and 10 in BM), on 40 acres, for up to 40 years from the first cycle on; the
-files `<stem>.bml`, `.bmc` (`BMOUT`) and `.bmm` (`MAINOUT`).* The results are those of a landscape run of the same stand. In a file with several stands each has its own
-outbreak and its own cards. The other insect models rest in a cycle in which the beetle runs, as in a landscape run.
+files `<stem>.bml`, `.bmc` (`BMOUT`) and `.bmm` (`MAINOUT`).* The results are those of a landscape run of the same stand. In a file with several stands each has a separate
+outbreak and separate cards. The other insect models are inactive in a cycle in which the beetle model runs, as in a landscape run.
 
 #### NEWSPRED
 **What it does:** Switches the BC dwarf-mistletoe extension to the **NISI**
@@ -102,7 +102,7 @@ kernel is tuned by `DMAUTO`. It is used **with** `MISTOE`, and (like the other D
 keywords) takes effect only on the BC variant; elsewhere it is recorded as
 unrecognized.
 
-**Parameters:** *(none — a bare switch)*
+**Parameters:** *(none)*
 
 **Example:**
 ```text
@@ -122,7 +122,7 @@ END
 
 ### Keywords of the `BMPPIN` block (landscape runs)
 
-`BMPPIN` … `END` stands in the [master keyword file](landscape.md), after the stands, or in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
+`BMPPIN` … `END` is placed in the [master keyword file](landscape.md), after the stands, or in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
 in the keyword file. Lists end with `-999`; lines that start with `*` are skipped. A list of stands holds one stand id per record;
 a card with such a list acts on those stands, without it on all. "Rating" is the attractiveness of a stand to beetles.
 Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
@@ -134,11 +134,11 @@ Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
 | `DISPERSE` | Starts the model: (1) first year, (2) greatest number of years, default 50. |
 | `BMPARM` | (1) beetle: 1 mountain pine, 2 western pine, 3 *Ips*, 4 both pine beetles (FVS reads outside its arrays there; FVSjl runs them as one population), (2) generations per year, 1 to 5, (3)–(7) host species. |
 | `BMHIST` | Trees attacked before the start: (1) unit, (2) beetle. Records: stand id (columns 1-26), size class (31-40), trees per acre (41-50). |
-| `BMDAMAGE` | Attacks found in the inventories count, if the inventory is at most (1) years old, default 2. Without the card they do not. |
+| `BMDAMAGE` | Attacks recorded in the inventories are included if the inventory is at most (1) years old, default 2. Without the card they are ignored. |
 | `ATTRACT` | (1) beetle, (2) smallest DBH that attracts, (3) multiplier for damaged trees, default 1, (4) factor from the distance unit to miles, (5) weight of the attraction, default 1, (6) greatest flight in miles, default 15. |
 | `REPRODN` | (1) beetle, (2) DBH at which a tree gives as many beetles as attacked it, default 6, (3) greatest increase, 4, (4) DBH from which it applies, 36. |
-| `BKPKILL` | Bad years for the beetles: (1) date, (2) years, default 1, (3) beetle, (4) their reproduction then, default 0.35 (*Ips* 0.035), (5) that of *Ips* when all beetles are named, 0.035. |
-| `BMFDBK` | The outbreak dampens itself once the mean beetle kill of the landscape exceeds (1), default 50. |
+| `BKPKILL` | Years with unfavorable conditions for the beetles: (1) date, (2) years, default 1, (3) beetle, (4) their reproduction in these years, default 0.35 (*Ips* 0.035), (5) that of *Ips* when all beetles are named, 0.035. |
+| `BMFDBK` | The outbreak is dampened once the mean beetle kill of the landscape exceeds (1), default 50. |
 | `RVDENSE` | The rating does not depend on stand density. |
 | `IPSDV` | *Ips* weaken trees for the main beetle: (1) smallest and (2) largest DBH, (3) generations, (4) share that breeds in slash. |
 | `NONSTOCK` | (1) unit. List of stands without trees. |
@@ -151,7 +151,7 @@ Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
 | `VARYRAIN` | (1) date, (2) 0 = random drought, −1 = off, else a fixed change, (3) standard deviation, default 3, or the change, (4)–(7) effect of DBH 0, elevation 0, density −1, other 0. |
 | `WETSCORE` | (1) unit. Records: stand id, moisture score (31-40). |
 | `LIGHTN` | (1) date, (2) strikes per acre and year, default 0.002. |
-| `QWINDTH` | Windthrow: (1) date, (2) years, (3) smallest height, 8 ft, (4) smallest number of stems, 1, (5) share thrown, 0.4. FVS does not store field 5; FVSjl neither. |
+| `QWINDTH` | Windthrow: (1) date, (2) years, (3) smallest height, 8 ft, (4) smallest number of stems, 1, (5) share thrown, 0.4. Field 5 is not stored by FVS or FVSjl. |
 | `QFIRE` | (1) date, (2) years, (3) strength 1 to 4, default 3. |
 | `QDEFOL` | Defoliators: (1) date, (2) years, (3) mortality, 0.25, (4) smallest DBH, 8, (5) largest DBH, 30. |
 | `QRROT`, `QSRUST` | Root rot, stem rust: (1) yearly spread, 0 to 1. |
@@ -162,17 +162,17 @@ Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
 
 | Keyword | Fields and effect |
 |---|---|
-| `SANITIZE` | Cuts attacked trees: (1) date, (2) unit, (3) smallest DBH, 6, (4) largest, 999, (5) greatest vigor, 0, (6) smallest volume that is worth it, 10, (7) efficiency, 0.95. List of stands. |
+| `SANITIZE` | Cuts attacked trees: (1) date, (2) unit, (3) smallest DBH, 6, (4) largest, 999, (5) greatest vigor, 0, (6) smallest volume required, 10, (7) efficiency, 0.95. List of stands. |
 | `SALVAGE` | Cuts dead trees: (1) date, (2) unit, (3) smallest DBH, 10, (4) largest, 60, (5) most years dead, 2, (6) smallest volume, 10, (7) efficiency, 0.8. List of stands. |
 | `SLASHMGT` | (1) date, (2) unit, share of slash removed (3) below 3 inches, 0, (4) above, 0.8. List of stands. |
 | `RPHERO`, `APHERO` | Repelling, attracting pheromone: (1) date, (2) unit, (3) efficiency in percent, 75. List of stands. |
 | `SPRAY` | (1) date, (2) unit, (3) share protected. List of stands. |
 
-**Around the landscape**
+**Surroundings of the landscape**
 
 | Keyword | Fields and effect |
 |---|---|
-| `OWTYPE` | (1) 0 = there is nothing outside, (2) outside follows the average of the landscape, −1 = stays constant, (3) percent without trees. |
+| `OWTYPE` | (1) 0 = no surroundings, (2) the surroundings follow the average of the landscape, −1 = stays constant, (3) percent without trees. |
 | `OWVALUES` | (1) date, (2) beetle kill, (3) host basal area, (4) basal area and (5) density of damaged trees, (6) total basal area, (7) vigor; −1 = the average. |
 | `OWIPSDV` | The same for *Ips*: (1) date, (2) beetle kill, (3) basal area, (4), (5) damaged trees. |
 

@@ -75,6 +75,10 @@ stop point, and runs in which trees, species values, event monitor variables and
 plantations, leftover sawlog volumes, repaired insect models, the text of the DEBUG keyword, the command line with stop points and restart, the shared libraries, and
 repairs where live FVS has no defined answer. [TEST_MAP.md](../testing/TEST_MAP.md) names the test of each.
 
+**Pilot of the final sweep (2026-12-29).** 2,400 stands, 100 in each variant, were run with random mixes of keywords, reports, fire and the extensions, and compared with FVS in every output file. Every difference has
+been traced: the faults of FVSjl are repaired, and the remaining differences are values that FVS never sets, or faults of FVS (listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). 52 of the stands are now a permanent test
+(`test/integration/test_pilot_cases.jl`). All 2,400 have not yet been repeated on the final code.
+
 There is no known fault that a normal run can meet. What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".
 

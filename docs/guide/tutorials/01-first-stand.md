@@ -1,12 +1,12 @@
-# 1. Your first stand
+# 1. First stand
 
-**You will learn:** what FVS needs to know about a stand, how to run it, and how to read what comes out. **Time:** 15 minutes.
-**Before:** [install FVSjl](../GETTING_STARTED.md) and copy the example files into `mystands`.
+**Objectives:** the input data of a stand, running the simulation, and interpreting the results. **Time:** 15 minutes.
+**Prerequisites:** [install FVSjl](../GETTING_STARTED.md) and copy the example files into `mystands`.
 
-Bear Creek is a made-up stand in the mountains of northern Idaho: 45 years old, a mix of Douglas-fir, grand fir, lodgepole pine, western larch and
-ponderosa pine. What will it look like in a hundred years if nobody touches it?
+The example stand, Bear Creek, is fictitious. It is located in the mountains of northern Idaho, is 45 years old and consists of Douglas-fir, grand fir, lodgepole pine, western larch and
+ponderosa pine. This tutorial simulates its development over one hundred years without management.
 
-<StandPlayer runs="grow:Left alone">
+<StandPlayer runs="grow:No treatment">
 
 | 2025 | 2075 | 2125 |
 |---|---|---|
@@ -14,25 +14,25 @@ ponderosa pine. What will it look like in a hundred years if nobody touches it?
 
 </StandPlayer>
 
-## Two files make a run
+## Input files
 
-**The trees**, `grow.csv`. A run reads the tree file that has its own name and lies beside it. It opens in any spreadsheet. Each row is a measured tree:
+**Tree file**, `grow.csv`. A run reads the tree file that has the same name and is located in the same folder. The file can be opened in any spreadsheet. Each row is a measured tree:
 
 | plot | id | tpa | history | species | dbh | height | crown_pct |
 |---|---|---|---|---|---|---|---|
 | 1 | 1001 | 3 | 1 | DF | 4.7 | 41 | 53 |
 | 1 | 1002 | 1 | 1 | DF | 8.7 | 58 | 52 |
 
-- `plot`: the [sample plot](../GLOSSARY.md#sample-plot) it stands on. There are four, each a tenth of an acre.
-- `id`: a number for the tree. Plot number times 1000 plus a count is the custom in FVS.
-- `tpa`: how many such trees were counted on the plot. The first row stands for three alike.
+- `plot`: the [sample plot](../GLOSSARY.md#sample-plot) of the tree. There are four plots of one tenth of an acre each.
+- `id`: the number of the tree. By convention in FVS, it is the plot number times 1000 plus a count.
+- `tpa`: the number of such trees counted on the plot. The first row represents three similar trees.
 - `history`: 1 means a living tree.
-- `species`: a [code](../GLOSSARY.md#species-code). DF is Douglas-fir. Each variant has its own list; this is the one of the [Inland Empire](../../variants/IE.md).
-- `dbh`: [thickness](../GLOSSARY.md#dbh) in inches, `height` in feet, `crown_pct` the [crown ratio](../GLOSSARY.md#crown-ratio).
+- `species`: a [code](../GLOSSARY.md#species-code). DF is Douglas-fir. Each variant has its own list; this example uses the list of the [Inland Empire](../../variants/IE.md).
+- `dbh`: [diameter at breast height](../GLOSSARY.md#dbh) in inches, `height` in feet, `crown_pct` the [crown ratio](../GLOSSARY.md#crown-ratio).
 
-The file has more columns, for damage, measured growth and so on. Leave them at 0 if you do not know them, but keep them all.
+The file contains further columns, for example for damage and measured growth. Enter 0 where values are unknown, but keep all columns.
 
-**The plan**, `grow.yaml`. It says where the stand is and what to do:
+**Run file**, `grow.yaml`. It describes the location of the stand and the simulation:
 
 <!-- file grow.yaml -->
 ```yaml
@@ -54,25 +54,25 @@ stand:
 
 | Line | Meaning |
 |---|---|
-| `variant` | which region's formulas to use |
+| `variant` | the region whose equations are used |
 | `invyr` | the year in which the trees were measured |
-| `numcycle` | how many [cycles](../GLOSSARY.md#cycle) to run. One is ten years here |
-| `noautoes` | do not let FVS add seedlings by itself; the stand has only the trees you see |
-| `design` | the sample plots: 4 of them, each 1/10 acre (`fixed_plot: 10`) |
-| `stdinfo` | the place: national forest 117 (Nez Perce), [habitat type](../GLOSSARY.md#habitat-type) 520, age 45, facing north, 15 percent [slope](../GLOSSARY.md#slope), 3,600 feet high |
-| `SVS` | write pictures |
-| `treelist` | read the trees from the file with the same name |
+| `numcycle` | the number of [cycles](../GLOSSARY.md#cycle), here of ten years each |
+| `noautoes` | disables the automatic addition of seedlings; the stand contains only the trees of the tree file |
+| `design` | the sample plots: 4 plots of 1/10 acre each (`fixed_plot: 10`) |
+| `stdinfo` | the site: national forest 117 (Nez Perce), [habitat type](../GLOSSARY.md#habitat-type) 520, age 45, facing north, 15 percent [slope](../GLOSSARY.md#slope), elevation 3,600 feet |
+| `SVS` | writes pictures of the stand |
+| `treelist` | reads the trees from the file with the same name |
 
-## Run it
+## Running the simulation
 
 ```bash
 fvsjl run mystands/grow.yaml
 ```
 
-These are the main columns:
+The main columns of the result are:
 
 <!-- table grow | Year | Tpa | BA | TopHt | QMD | TCuFt | Accret | Mort -->
-| Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft | [Growing](../GLOSSARY.md#accretion), cu ft a year | [Dying](../GLOSSARY.md#mortality), cu ft a year |
+| Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft | [Accretion](../GLOSSARY.md#accretion), cu ft a year | [Mortality](../GLOSSARY.md#mortality), cu ft a year |
 | --- | --: | --: | --: | --: | --: | --: | --: |
 | 2025 | 250 | 77 | 71 | 7.5 | 1,956 | 123 | 13 |
 | 2035 | 233 | 107 | 79 | 9.2 | 3,056 | 143 | 20 |
@@ -87,28 +87,28 @@ These are the main columns:
 | 2125 | 95 | 238 | 129 | 21.4 | 11,278 | 0 | 0 |
 <!-- end -->
 
-Read down the columns, and the story of the stand appears:
+The columns show the development of the stand:
 
-- **Trees per acre** fall from 250 to 95. Nobody cut them. They died, because there was no room for all.
-- **Basal area** rises fast at first, by 30 in ten years, and by only 6 at the end. The stand gets as full as this ground allows.
-- **Average diameter** nearly triples. Partly the trees grow, partly the small ones are gone.
-- **Dying** gets closer to **growing**. In 2025 a tenth of the new wood is lost again, in 2115 well over half.
+- **Trees per acre** decrease from 250 to 95. No trees were cut; the decrease is mortality caused by competition for space.
+- **Basal area** increases rapidly at first, by 30 in ten years, and by only 6 at the end, as the stand approaches the maximum density of the site.
+- **Average diameter** nearly triples, partly because the trees grow and partly because the small trees have died.
+- **Mortality** approaches **accretion**. In 2025 mortality is a tenth of the growth, in 2115 well over half.
 
-## Try it
+## Exercises
 
-Change one thing at a time, run again, and compare:
+Change one setting at a time, run the simulation again, and compare the results:
 
-1. Set `numcycle: 20`. What happens after 2125?
-2. Set `stdinfo … aspect: 180`: the same stand on a slope that faces south.
-3. Delete all rows with `GF` in the tree file. Grand fir bears shade best; who takes its place?
+1. Set `numcycle: 20` and examine the development after 2125.
+2. Set `stdinfo … aspect: 180` to place the same stand on a south-facing slope.
+3. Delete all rows with `GF` in the tree file. Grand fir is the most shade-tolerant species of the stand; determine which species replaces it.
 
-::: tip If it stops with an error
-The message names the line or the word it does not know. The most common causes are in [When something goes wrong](../TROUBLESHOOTING.md).
+::: tip Error messages
+The message names the line or the word that was not recognized. The most common causes are described in [Troubleshooting](../TROUBLESHOOTING.md).
 :::
 
 <details><summary>The same run as an FVS keyword file</summary>
 
-FVS itself reads cards with fixed columns. `fvsjl convert mystands/grow.yaml mystands/grow.key` writes this one:
+FVS reads keyword files with fixed columns. The command `fvsjl convert mystands/grow.yaml mystands/grow.key` writes the following file:
 
 <!-- key grow -->
 ```text
@@ -132,4 +132,4 @@ STOP
 
 </details>
 
-**Next:** [Thin the stand](02-thinning.md)
+**Next:** [Thinning](02-thinning.md)

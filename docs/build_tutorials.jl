@@ -19,7 +19,7 @@ const COLS = Dict("Year" => "Year", "Tpa" => "[Trees per acre](../GLOSSARY.md#tr
     "SDI" => "[SDI](../GLOSSARY.md#stand-density-index)", "TopHt" => "[Top height](../GLOSSARY.md#top-height), ft",
     "QMD" => "[Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in", "TCuFt" => "[Volume](../GLOSSARY.md#total-volume), cu ft",
     "BdFt" => "[Board feet](../GLOSSARY.md#board-foot)", "RTpa" => "Trees cut", "RTCuFt" => "Volume cut, cu ft", "RBdFt" => "Board feet cut",
-    "Mort" => "[Dying](../GLOSSARY.md#mortality), cu ft a year", "Accret" => "[Growing](../GLOSSARY.md#accretion), cu ft a year")
+    "Mort" => "[Mortality](../GLOSSARY.md#mortality), cu ft a year", "Accret" => "[Accretion](../GLOSSARY.md#accretion), cu ft a year")
 
 struct Run; name::String; dir::String; rows::Vector{Dict{String,String}}; end
 const RUNS = Dict{String,Run}()
@@ -107,9 +107,9 @@ end
 const CHARTS = [
     ("thin_ba", "How full the stand is", "basal area, sq ft per acre", "BA", ["grow" => "not thinned", "thin" => "small trees cut", "thin_above" => "big trees cut"], "ATBA"),
     ("thin_qmd", "How thick the average tree is", "inches at breast height", "QMD", ["grow" => "not thinned", "thin" => "small trees cut", "thin_above" => "big trees cut"], "ATQMD"),
-    ("replant_volume", "Wood in the stand", "cubic feet per acre", "TCuFt", ["grow" => "left alone", "replant" => "cut and replanted"], nothing),
+    ("replant_volume", "Wood in the stand", "cubic feet per acre", "TCuFt", ["grow" => "no treatment", "replant" => "cut and replanted"], nothing),
     ("fire_tpa", "Living trees", "per acre", "Tpa", ["fire" => "fire", "fire_thin" => "thinned, then fire", "grow" => "no fire"], nothing),
-    ("rule_ba", "Basal area", "sq ft per acre", "BA", ["grow" => "left alone", "rule" => "thinned by the rule"], "ATBA")]
+    ("rule_ba", "Basal area", "sq ft per acre", "BA", ["grow" => "no treatment", "rule" => "thinned by the rule"], "ATBA")]
 
 # --- pictures -------------------------------------------------------------------------------------------------------------------------------
 const PICTURED = ["grow", "thin", "thin_above", "replant", "fire", "fire_thin", "rule"]
