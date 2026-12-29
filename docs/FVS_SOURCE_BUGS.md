@@ -2804,10 +2804,13 @@ Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.
   rows in FVS_RD_Sum in the ordinary run and four (2032 to 2062) after the restart, and its trees grow differently. FVSjl goes on without the disease.
 - **A rejected IF (seen).** EVIF sets IEVNTS(IEVT,1)=ICOD (evif.f:65) before EVCOMP compiles the expression. When EVCOMP rejects it (FVS12) the codes stay behind ICOD, and putstd.f:306 stores IEVCOD only up to ICOD-1.
   After a restart the code of the event is 0, and every cycle gives FVS21 and exit status 20, which the ordinary run does not. A check that skips events whose IF was rejected would end both this and base/evif.f:65.
-- **Splitting of tree records with root disease (from the source, not run).** At the top of every call GRINCR sets LTRIP, whether each tree record is split into three, by MAXTRE/3 = 1000
-  records (base/grincr.f:77). RDTRP then lowers the limit to IRRTRE/3 = 500 for a stand with root disease (grincr.f:226, rd/rdtrp.f), because that model's arrays have 1500 places
-  (rd/RDPARM.F77:14). When a stopped run goes on, line 77 is done again, but the jump to labels 16 to 72 passes over RDTRP. A stand with root disease and 501 to 1000 records is then split in a cycle
-  in which records are split, and its 1503 to 3000 records do not fit the arrays of root disease. Calling RDTRP before the jump would mend it.
+- **Splitting of tree records after stop points 1 to 4 (seen).** At its top GRINCR sets LTRIP, whether each tree record is split into three, by MAXTRE/3 = 1000 records (base/grincr.f:77), and only
+  then branches on the restart code. When a stopped run goes on, line 77 is done again, with the trees there are by then. (1) After stop points 3 and 4 the thinning of the cycle is over: a stand that had too many
+  records before it is split after the restart, and not in the run without a stop (seen: EM, stop point 4 in 2030). FVSjl does as FVS when it reads such a file. (2) RDTRP lowers the limit to IRRTRE/3 = 500 for a
+  stand with root disease (grincr.f:226, rd/rdtrp.f), because that model's arrays have 1500 places (rd/RDPARM.F77:14), and the branch passes over it. More than 500 records then become more than 1500. In
+  COMMON /RDADD/ the variable PINT follows OAKL(3,IRRTRE); FVStt_up stops with SIGFPE at rd/rdinsd.f:270, the division FINT/PINT (seen: `rd_spore_rdrate/tt_borate`, stop point 3 in 2020; without the stop
+  it runs through). That OAKL is written past its end follows from the order in memory and the number of records; the write itself was not watched. FVSjl keeps the limit of 500.
+  Setting LTRIP and calling RDTRP only where the restart code is 0 or 5, and storing LTRIP, would mend both.
 - **The FVSSTAND file.** FSTOPEN, the file is open, is stored (pg/putstd.f:415), but the restarted run has no such file open: FVSSTD does not open it (vbase/fvsstd.f:117-125) and its records go to
   fort.27 instead of <key>.fst.
 
