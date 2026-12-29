@@ -1753,9 +1753,12 @@ records become snags), and write the "Inventory conditions" picture. With FFE on
 FMCBA(IY(1),1) dead-fuel load that SVSTART then zeroes (svstart.f:66-111) — run here on a copy of the fire state.
 """
 function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, new_index::Bool = true,
-                    common::Union{Nothing,SVSState} = nothing)
+                    common::Union{Nothing,SVSState} = nothing, left::Union{Nothing,SVSState} = nothing)
     s.control.svs_on || return nothing
     sv = SVSState(stem, s)
+    # /SVDATA/ and /SVDEAD/ are never cleared between stands: SVESTB(0) empties the snag and down-wood lists (svestb.f:468-478),
+    # but not when it returns at "TOO MANY OBJECTS" (:356-362), and then the last stand's snags keep their places
+    left === nothing || (svs_ppe_adopt!(sv, left); sv.sngcnwt = left.sngcnwt; sv.ndead = left.ndead; sv.ncwd = left.ncwd)
     common === nothing || svs_ppe_adopt!(sv, common)                     # PPE: one SVDATA/SVDEAD common for all stands
     sv.nimage = Int(nimage0)                                             # NIMAGE is never reset between stands (svout.f:172)
     left = dbg_any(s) ? get(_mrep(s).e, :svs_left, nothing) : nothing    # nor is ILYEAR: SVSNAD and SVOUT set it before a snag ages, so only the

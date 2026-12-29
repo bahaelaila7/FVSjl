@@ -1031,11 +1031,12 @@ function _oc_with_pre_dims(f, s::StandState; keep_crown_bypass::Bool = false)
 end
 
 # PROB at SVMORT. The survivors plus the mortality can be an ULP off PROB, so where the cycle's own PROB (TRIPLE's shares of it)
-# is that number, take it; after a fire or a deletion of records the sum stands.
+# is that number, take it; after a fire or a deletion of records the sum stands. PROB does not grow within a cycle: a larger sum
+# comes from a record with more deaths than trees (WK2 > PROB), whose survivors are cut off at 0 here.
 function _svmort_prob(t, old_tpa::Vector{Float32}, tripled::Bool)::Vector{Float32}
     p = Float32[t.tpa[i] + t.mort_pa[i] for i in 1:t.n]; n = tripled ? t.n ÷ 3 : t.n
     length(old_tpa) == n && (!tripled || t.n == 3n) || return p
-    set(k, x) = abs(p[k] - x) <= 1f-6 * x && (p[k] = x)
+    set(k, x) = (p[k] > x || abs(p[k] - x) <= 1f-6 * x) && (p[k] = x)
     for i in 1:n
         tripled ? (set(i, old_tpa[i] * 0.60f0); set(n + 2i - 1, old_tpa[i] * 0.25f0); set(n + 2i, old_tpa[i] * 0.15f0)) : set(i, old_tpa[i])
     end
@@ -2729,6 +2730,7 @@ mutable struct KeyRun
     col::Any                             # its `stand_collect!`
     sio::IOBuffer                        # its .sum text, kept only when the projection completes
     run::Union{Nothing,SumRun}
+    svs_left::Any                        # /SVDATA/ and /SVDEAD/ as the last stand with SVS left them (svs_start!)
 end
 function KeyRun(keypath::AbstractString, outfmt::Symbol; variant = nothing, faithful::Bool = true, date::AbstractString = "", time::AbstractString = "", kw...)
     want_rep = outfmt === :mainout ? (String(date), String(time)) : nothing
@@ -2740,7 +2742,7 @@ end
 KeyRun(reader::StandReader, lists, keypath::AbstractString, base::AbstractString, kwfile::AbstractString, outfmt::Symbol; period::Integer = 5,
        date::AbstractString = "", time::AbstractString = "") =
     KeyRun(keypath, base, kwfile, outfmt, Int(period), date, time, reader, lists, IOBuffer(), IOBuffer(), outfmt === :csv ? Tuple[] : nothing, 0, 0, false,
-           Dict{Int,CoverRow}(), CoverInd(0, Dict{Tuple{Int,Int},ShrubInd}()), nothing, Int32(0), nothing, nothing, IOBuffer(), nothing)
+           Dict{Int,CoverRow}(), CoverInd(0, Dict{Tuple{Int,Int},ShrubInd}()), nothing, Int32(0), nothing, nothing, IOBuffer(), nothing, nothing)
 
 "The number of SVS pictures so far; `K.s.svs` still has those of a stand that was left at a stop point."
 svs_pictures(K::KeyRun) = max(K.svs_nimage, K.s !== nothing && K.s.svs isa SVSState ? K.s.svs.nimage : 0)
@@ -2761,6 +2763,7 @@ function run_next!(K::KeyRun)::Symbol
     s === nothing && (K.icc = max(K.icc, K.reader.code); return :end)
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
     (rpt_on(s) && K.s !== nothing && rpt_on(K.s)) && (_mrep(s).e[:svs_left] = _tr_svold(K.s))
+    K.s !== nothing && K.s.svs isa SVSState && (K.svs_left = K.s.svs)
     run_code!(K); K.svs_nimage = svs_pictures(K); old = K.s; K.s = s; K.run = nothing; K.col = nothing
     svs_open_index!(K, s)
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
@@ -2840,7 +2843,7 @@ function run_start!(K::KeyRun)
     # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
     # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);
     # "End of projection" follows the projection below. Only stands with an SVS keyword (svs_on) write files.
-    s.control.svs_on && _tr_late(() -> svs_start!(s, svs_stem(K, s); nimage0 = K.svs_nimage, new_index = false), s, :tr_svstart)
+    s.control.svs_on && _tr_late(() -> svs_start!(s, svs_stem(K, s); nimage0 = K.svs_nimage, new_index = false, left = K.svs_left), s, :tr_svstart)
     col = stand_collect!(s, stats_res; case = K.case, kwfile = K.kwfile, date = K.date, time = K.time, all_rows = K.outfmt === :csv)
     sid = strip(s.plot.stand_id)
     mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
@@ -2866,7 +2869,7 @@ function run_finish!(K::KeyRun)::Bool
         svs_end!(s)
     end
     if s.svs isa SVSState && !fatal
-        K.svs_nimage = (s.svs::SVSState).nimage; rpt_on(s) && (_mrep(s).e[:svs_left] = _tr_svold(s))
+        K.svs_nimage = (s.svs::SVSState).nimage; K.svs_left = s.svs; rpt_on(s) && (_mrep(s).e[:svs_left] = _tr_svold(s))
         s.control.ev_x.api === nothing && (s.svs = nothing)
     end
     rpton = rpt_on(s); rpton && write(K.rep, mr_take!(s))
