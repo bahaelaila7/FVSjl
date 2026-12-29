@@ -38,7 +38,7 @@ stop points and restart files.
 julia build/library/build.jl <output directory> [variant ...]
 ```
 
-This needs Julia 1.13, gcc and gfortran (`CC` and `FC` name others) and, the first time, the network: PackageCompiler is not a dependency of FVSjl
+This needs Julia 1.13, gcc (`CC` names another compiler) and, the first time, the network: PackageCompiler is not a dependency of FVSjl
 and goes into an environment of its own in the output directory. The variants named are compiled in advance. Building takes long and much memory, so name only
 the variants you need. All 24 at once has not been tried.
 
@@ -48,7 +48,7 @@ The output directory then has
 |---|---|
 | `FVS<v>.so` | one small library per variant; it exports the routines by the names gfortran and `bind(C)` give them |
 | `fvsjl/lib` | `libfvsjl.so` (FVSjl, compiled) with the Julia runtime, and `libfvsjl_call.so`, the C code between the two |
-| `fvsjl/data`, `fvsjl/deps` | the coefficient tables and `libfvsmath.so` |
+| `fvsjl/data` | the coefficient tables |
 
 `FVS<v>.so` finds `fvsjl/` beside itself, so the directory can be moved as a whole. Neither Julia nor FVSjl's source is needed to use it.
 

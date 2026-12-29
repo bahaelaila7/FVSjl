@@ -426,7 +426,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
             ciobds = 2f0 * d * g + g * g              # morts.f:223-224 CIOBDS=(2.0*D*G+G*G); SD2SQ+P*(D*D+CIOBDS)
             sd2sq += pr * (d * d + ciobds)            #   (d² + (2dg+g²)) — NOT Julia's left-assoc (d²+2dg)+g²
             sdq0  += pr * fpow(d, 2f0)                # morts.f:225 P*(D)**2. — REAL exponent ⇒ gfortran powf(D,2.) (≠ D·D on ~0.07% of inputs), then ·P
-            sumdr0  += pr * fpow(d, 1.605f0)          # Zeide D**1.605 (morts.f) → FFI companion (gfortran powf)
+            sumdr0  += pr * fpow(d, 1.605f0)          # Zeide D**1.605 (morts.f) → C library
             sumdr10 += pr * fpow(d + g, 1.605f0)
             tt += pr
         end
@@ -446,7 +446,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # DQ0/DQ10/DR0/DR10 divide by the TRUE stand TPA (morts.f:249-258); the `IF(T.GT.35000.) T=35000.` clamp comes only
     # AFTER the DIA0<0.3 reset (morts.f:328) and feeds the SDI-target logic. MEASURED live FVSls_new FIA 176140322010661
     # (35,894 TPA seedlings): D10 0.5651 (true T) vs 0.5693 (clamped) ⇒ TN10 29334.9 vs 28988.3 ⇒ −346 TPA at cycle 1.
-    dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)   # (Σ..)**(1/1.605) → FFI (gfortran)
+    dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)   # (Σ..)**(1/1.605) → C library
     d10  = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt)
     dia0 < 0.3f0 && (d10 = 0.3f0 + d10 - dia0; dia0 = 0.3f0)
     tt > 35000f0 && (tt = 35000f0)
@@ -467,7 +467,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
         pr = t.tpa[i]; pr <= 0f0 && continue
         sp = t.species[i]
         # morts.f background-mortality rate: EXP(B0+B1·D) and (1-RI)**FINT are gfortran transcendentals — route
-        # via the FFI companion (doctrine #8), not native openlibm, so bg_tokill matches FVS bit-for-bit.
+        # via the C library (doctrine #8), not native openlibm, so bg_tokill matches FVS bit-for-bit.
         ri = ri_scale / (1f0 + fexp(mort_b0[sp] + mort_b1[sp] * t.dbh[i]))   # NE halves the rate (morts.f:504)
         # ws/morts.f:560-563, ca/morts.f:486-489: the redwood / giant-sequoia RI is floored at 0.0001 BEFORE the 0.5
         # halving (RI=1/(1+EXP(B0+B1·D)); IF(RI.LT.0.0001) RI=0.0001; RI=0.5·RI). ri_scale is a power of two, so

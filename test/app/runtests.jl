@@ -5,7 +5,7 @@
 # The page itself is tested by test/app/browser.mjs.
 using Test, FVSjlApp, HTTP, JSON, SQLite
 const A = FVSjlApp
-const APP_ROOT = mktempdir(); const app, server = A.open_app(; projects = APP_ROOT, port = 18425); const HOST = "127.0.0.1:$(app.port)"; const COOKIE = "fvsjl_key_$(app.port)=$(app.key)"
+const APP_ROOT = mktempdir(); const FILES = mktempdir(); const app, server = A.open_app(; projects = APP_ROOT, port = 18425, files = FILES); const HOST = "127.0.0.1:$(app.port)"; const COOKIE = "fvsjl_key_$(app.port)=$(app.key)"
 function ask(method, path; body = nothing, headers = ["Host" => HOST, "Cookie" => COOKIE, "X-FVSjl" => "app"], raw = nothing)
     r = A.handle(app, HTTP.Request(method, path, headers, raw !== nothing ? raw : body === nothing ? UInt8[] : Vector{UInt8}(JSON.json(body)))); t = HTTP.header(r, "Content-Type", "")
     return r.status, occursin("json", t) ? JSON.parse(String(copy(r.body)); dicttype = Dict{String,Any}) : r.body, r
@@ -69,6 +69,58 @@ end
     t = up("t.tre", read(joinpath(A.ROOT, "examples", "western_ie", "western_ie.tre"))); @test t["kind"] == "trees" && t["odd"]
     fmt = "(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,T52,I2,T66,5I1,T54,7I1,T75,F3.0)"; t = up("t.tre&format=" * HTTP.escapeuri(fmt), read(joinpath(A.ROOT, "examples", "western_ie", "western_ie.tre"))); @test !t["odd"] && "LP" in t["species"]
 end
+refuse_all() = fails("POST", "$P/take"; body = Dict("path" => "sub/mine.csv")) == 404
+"A database like the FIA's: `n` stands, every second one with 3 trees."
+function big_db(p, n; index = false, wal = false)
+    db = SQLite.DB(p); wal && A.query(db, "PRAGMA journal_mode = WAL"); A.exec(db, "CREATE TABLE FVS_STANDINIT_COND (STAND_CN VARCHAR(40), STAND_ID VARCHAR(26), VARIANT VARCHAR(11), INV_YEAR FLOAT, GROUPS TEXT, STATE FLOAT, COUNTY FLOAT, INV_PLOT_SIZE FLOAT, BASAL_AREA_FACTOR FLOAT, BRK_DBH FLOAT, NUM_PLOTS FLOAT, LATITUDE FLOAT, LONGITUDE FLOAT, FOREST_TYPE_FIA FLOAT, AGE FLOAT)"); A.exec(db, "CREATE TABLE FVS_TREEINIT_COND (STAND_CN TEXT, PLOT_ID INTEGER, TREE_ID INTEGER, TREE_COUNT REAL, SPECIES TEXT, DIAMETER REAL)")
+    A.exec(db, "WITH RECURSIVE i(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM i WHERE x < $n) INSERT INTO FVS_STANDINIT_COND SELECT 'cn' || x, 'S' || x, CASE x % 3 WHEN 0 THEN 'SN' ELSE 'IE' END, 2010 + x % 10, 'All_Conds Owner=' || (x % 4), CASE x % 3 WHEN 0 THEN 13 ELSE 16 END, x % 5, 1, 0, 999, 1, CASE WHEN x % 50 = 0 THEN NULL ELSE 30 + (x * 7919 % 1999) / 100.0 END, -120 + (x * 104729 % 3989) / 100.0, 200 + x % 3, x % 90 FROM i")
+    A.exec(db, "INSERT INTO FVS_TREEINIT_COND SELECT s.STAND_CN, 1, t.x, 1, 'DF', 5 + t.x FROM FVS_STANDINIT_COND s, (SELECT 1 x UNION SELECT 2 UNION SELECT 3) t WHERE s.rowid % 2 = 0"); index && A.exec(db, "CREATE INDEX i ON FVS_TREEINIT_COND (STAND_CN)"); close(db); return p
+end
+function read_until(token, o); r = api("POST", "$P/source/$token"; body = o); while r["state"] in ("running", "waiting"); sleep(0.05); r = api("GET", "$P/source/$token"); end; return r; end
+@testset "files of a folder, large databases" begin
+    @test isempty(api("GET", "/files")) && api("GET", "/catalog")["files"] == ""                                                       # empty: nothing is shown
+    mkpath(joinpath(FILES, "sub", "deep")); mkpath(joinpath(FILES, ".hidden")); big_db(joinpath(FILES, "plain.db"), 25_000); big_db(joinpath(FILES, "sub", "quick.db"), 3000; index = true); big_db(joinpath(FILES, "wal.db"), 40; wal = true)
+    write(joinpath(FILES, "sub", "mine.csv"), "plot,species,dbh\n1,DF,8.5\n"); write(joinpath(FILES, ".hidden", "x.csv"), "a"); write(joinpath(FILES, "photo.jpg"), "x"); write(joinpath(FILES, "notes.db"), "no database")
+    out = mktempdir(); write(joinpath(out, "secret.csv"), "species,dbh\nDF,5\n"); symlink(joinpath(out, "secret.csv"), joinpath(FILES, "link.csv")); symlink(out, joinpath(FILES, "way")); symlink(joinpath(FILES, "sub", "mine.csv"), joinpath(FILES, "inner.csv"))
+    cp(joinpath(A.ROOT, "docs", "guide", "tutorials", "files", "grow.csv"), joinpath(FILES, "sub", "run.csv")); write(joinpath(FILES, "sub", "run.key"), "STDIDENT\nA\nTREEDATA\nPROCESS\nSTOP\n"); before = Dict(f => (filesize(f), mtime(f)) for (d, _, l) in walkdir(FILES) for f in joinpath.(d, l))
+    foreach(d -> chmod(d, 0o555), (joinpath(FILES, "sub"), FILES))                                                                                                              # like a folder mounted read-only
+    try
+        names = [f["path"] for f in api("GET", "/files")]; @test names == ["inner.csv", "notes.db", "plain.db", "sub/mine.csv", "sub/quick.db", "sub/run.csv", "sub/run.key", "wal.db"]; @test api("GET", "/catalog")["files"] == FILES
+        take(p) = api("POST", "$P/take"; body = Dict("path" => p)); refused(p) = fails("POST", "$P/take"; body = Dict("path" => p))
+        for p in ("link.csv", "way/secret.csv", "../" * basename(out) * "/secret.csv", joinpath(out, "secret.csv"), "sub/../../x.csv", ".hidden/x.csv", "", "photo.jpg", "nothing.csv", "notes.db"); @test refused(p) in (400, 404); end
+        t = take("sub/mine.csv"); @test t["kind"] == "trees" && t["count"] == 1 && t["folder"] == "sub/mine.csv"; k = take("sub/run.key"); @test k["kind"] == "keywords" && k["trees_file"] == "run.csv"
+        # no index: about 25,000 stands, 10 are wanted
+        f = take("plain.db"); @test f["place"] && !f["all"] && f["kinds"][1]["count"] == 25_000 && !f["kinds"][1]["exact"] && !f["kinds"][1]["indexed"]; tk = f["token"]; T = "FVS_StandInit_Cond"; @test readdir(joinpath(APP_ROOT, P[4:end], "uploads", tk)) == ["source.json"]          # no copy
+        l = read_until(tk, Dict("op" => "list", "table" => T))["result"]; @test l["total"] == 25_000 && sum(x[4] for x in l["places"] if x[1] == "SN" && x[2] == 13) == 8333 && ["All_Conds", 25_000] in l["groups"]
+        fit(q) = read_until(tk, Dict("op" => "fit", "table" => T, "filter" => q))["result"]; @test fit(Dict("variant" => "IE", "state" => "16", "county" => "1"))["fit"] == count(x -> x % 3 != 0 && x % 5 == 1, 1:25_000); @test fit(Dict("group" => "Owner=3"))["fit"] == 6250; @test fit(Dict("names" => ["S7", "cn8", "nobody"])) == Dict("fit" => 2, "named" => 3, "found" => 2, "placed" => 2)
+        r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("variant" => "SN", "limit" => 10)))["result"]; @test r == Dict("stands" => 10, "trees" => 30, "bare" => 0)
+        @test api("POST", "$P/import"; body = Dict("kind" => "data", "token" => tk, "file" => "chosen.db"))["stands"] == 10; s = api("GET", "$P/stands?table=$T"); @test [x["name"] for x in s["stands"]] == ["S$i" for i in 6:6:60] && all(x -> x["trees"] == 3 && x["variant"] == "SN", s["stands"])
+        # the map: groups hold every stand in view once; the same stands by box, by line and by list; stands without a position are counted
+        tk = take("sub/quick.db")["token"]; look(op, q = Dict(); kw...) = read_until(tk, merge(Dict("op" => op, "table" => T, "filter" => q), Dict(String(k) => v for (k, v) in kw)))["result"]; sums(m) = sum(g[3] for g in m["groups"]; init = 0)
+        c = look("list"); @test c["placed"] == 2940 && [201, 1000] in c["types"] && first(c["years"]) == [2010, 300]; m = look("map"; box = [0, 0, 1, 1], cell = 0.01); @test sums(m) == m["view"] == 2940 && m["none"] == 60 && m["fit"] == 3000 && 1 < length(m["groups"]) < 200
+        w, n, e, s = m["whole"]; mid = [w + (e - w) / 3, n + (s - n) / 3, w + (e - w) / 2, n + (s - n) / 2]; q = Dict("variant" => "IE", "type" => 202, "from" => 2012, "to" => 2016); near = look("map", q; box = mid, cell = 1e-3); @test 0 < near["view"] <= 300 && sums(near) == near["view"] && sums(look("map"; box = mid, cell = 1e-4)) == look("map"; box = mid, cell = 1)["view"]
+        a = look("area", q; area = [[mid[1], mid[2]], [mid[3], mid[2]], [mid[3], mid[4]], [mid[1], mid[4]]], limit = 5000); l = look("page", q; box = mid, limit = 200); @test a["inside"] == l["total"] == near["view"] && [x["name"] for x in a["stands"]] == [x["name"] for x in l["stands"]] && all(x -> x["variant"] == "IE" && x["type"] == 202 && 2012 <= x["year"] <= 2016 && mid[1] <= x["x"] <= mid[3], l["stands"])
+        w, n, e, s = (w, n, e, s) .+ (-1e-3, -1e-3, 1e-3, 1e-3); tri = look("area"; area = [[w, n], [e, n], [w, s]], limit = 5000)["inside"]; @test 0 < tri < 2940 && tri + look("area"; area = [[e, n], [e, s], [w, s]], limit = 5000)["inside"] == 2940; g = near["groups"][1]; @test look("page", q; box = g[5:8])["total"] == g[3]                                             # a point of the map
+        few = look("area"; area = [[0, 0], [1, 0], [1, 1], [0, 1]], limit = 6, with_trees = true); @test few["sure"] && [x["name"] for x in few["stands"]] == ["S2", "S4", "S6", "S8", "S10", "S12"] && all(x -> x["trees"] == 3, few["stands"]); @test any(x -> x["name"] == "S50" && x["x"] === nothing, look("page"; offset = 40, limit = 20)["stands"])
+        r = look("copy", Dict("variant" => "SN", "rows" => [4, 7, 50], "with_trees" => false)); @test r == Dict("stands" => 3, "trees" => 6, "bare" => 1); @test look("copy", Dict("rows" => [4, 7, 50]))["stands"] == 2; for bad in (Dict("box" => ["a"]), Dict("box" => [1, 2])); @test read_until(tk, merge(Dict("op" => "map", "table" => T, "filter" => Dict()), bad))["state"] == "failed"; end
+        # the list of a large table is kept in a file of ours; a damaged or old one is not used
+        db_ = joinpath(FILES, "sub", "quick.db"); of = (db_, T, 1.0, 2); l = A.read_source(db -> A.list_stands(db, of, T, (_, _) -> nothing), db_); f = joinpath(mktempdir(), "x.stands"); A.keep_list(f, l); k = A.kept_list(f, of); @test all(x -> isequal(getfield(k, x), getfield(l, x)), fieldnames(A.Listing)); @test A.kept_list(f, (db_, T, 2.0, 2)) === nothing; write(f, read(f)[1:end÷2]); @test A.kept_list(f, of) === nothing
+        # the stands of the project, by the same questions
+        r = read_until("project", Dict("op" => "map", "table" => T, "filter" => Dict("q" => "S1"), "box" => [0, 0, 1, 1], "cell" => 1)); @test r["result"]["fit"] == 2 && sums(r["result"]) == 2; @test fails("POST", "$P/source/project"; body = Dict("op" => "copy", "table" => T)) == 400; api("DELETE", "$P/source/project")
+        # with an index; named stands come with or without trees; a wrong choice; what is there already stays
+        tk = take("sub/quick.db")["token"]; r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("names" => ["S1", "S2", "S6"])))["result"]; @test r == Dict("stands" => 3, "trees" => 6, "bare" => 1); @test api("POST", "$P/import"; body = Dict("kind" => "data", "token" => tk, "file" => "chosen.db")) == Dict("stands" => 2, "skipped" => 1)
+        tk = take("sub/quick.db")["token"]; @test read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("variant" => "IE", "limit" => 7)))["result"]["trees"] == 21; r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("variant" => "XX"))); @test r["state"] == "failed" && r["message"] == "No stand fits."
+        @test fails("POST", "$P/source/$tk"; body = Dict("op" => "copy", "table" => "sqlite_master", "filter" => Dict())) == 400; @test fails("POST", "$P/source/../x"; body = Dict("op" => "list")) in (400, 404)
+        api("DELETE", "$P/source/$tk"); @test fails("GET", "$P/source/$tk") == 404 && isempty(app.reader.workers) && !isdir(joinpath(APP_ROOT, P[4:end], "uploads", tk))                                                                              # stopped, nothing left
+        # a database in write-ahead mode, all of it; nothing appeared or changed in the folder
+        w = take("wal.db"); @test w["all"]; @test read_until(w["token"], Dict("op" => "copy", "all" => true))["result"] == Dict("stands" => 40, "trees" => 60, "bare" => 0); api("DELETE", "$P/source/$(w["token"])")
+        @test Dict(f => (filesize(f), mtime(f)) for (d, _, l) in walkdir(FILES) for f in joinpath.(d, l)) == before
+    finally foreach(d -> chmod(d, 0o755), (FILES, joinpath(FILES, "sub"))) end
+    u = api("POST", "$P/upload?name=quick.db"; raw = read(joinpath(FILES, "sub", "quick.db"))); @test u["all"] && !haskey(u, "place") && read_until(u["token"], Dict("op" => "fit", "table" => "FVS_StandInit_Cond", "filter" => Dict("state" => 13)))["result"]["fit"] == 1000           # the same choice for an upload
+    mv(joinpath(FILES, "wal.db"), joinpath(FILES, "busy.db")); write(joinpath(FILES, "busy.db-wal"), "x"); @test fails("POST", "$P/take"; body = Dict("path" => "busy.db")) in (400, 409)
+    for (x, _) in [(x["id"], 0) for x in api("GET", "$P/stands?table=FVS_StandInit_Cond")["stands"]]; api("DELETE", "$P/stand?id=$x&table=FVS_StandInit_Cond"); end
+    old = app.files; app.files = joinpath(FILES, "gone"); @test isempty(api("GET", "/files")) && api("GET", "/catalog")["files"] == "" && refuse_all(); app.files = nothing; @test isempty(api("GET", "/files")) && refuse_all(); app.files = old
+end
 @testset "plans become keyword files" begin
     c = api("GET", "/catalog")["activities"]; odd = String[]
     for a in c
@@ -103,4 +155,4 @@ end
     _, r, _ = run_plan(plan()); @test r["state"] == "done"                                                                                # the model runs again after a stop
 end
 end
-A.close!(app.jobs); close(server)
+A.close!(app.jobs); A.close!(app.reader); close(server)

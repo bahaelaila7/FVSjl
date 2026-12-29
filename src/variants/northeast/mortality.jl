@@ -23,7 +23,7 @@ function _varmrt_efftr!(efftr, s, ::Union{Northeast,CentralStates,LakeStates}, t
         # RELHTA**3.0 (ne/cs/ls varmrt.f:104) is a FLOAT-exponent power ⇒ gfortran powf, NOT x*x*x. jl's `^`
         # promotes to Float64-pow-then-round, which differs from powf on ~26% of non-integer relht (1-ULP PEFF,
         # ~1.5e-8) — a sub-ULP EFFTR seed the geometric progression amplifies into a different discrete kill.
-        # Route through the FFI companion (doctrine #8) to match FVS bit-for-bit.
+        # Route through the C library (doctrine #8) to match FVS bit-for-bit.
         peff = clamp(0.84525f0 - 0.01074f0 * relht + 0.0000002f0 * fpow(relht, 3f0), 0.01f0, 1f0)
         efftr[i] = peff * (1f0 - varadj[sp[i]]) * 0.1f0
         pass1 += tpa[i] * efftr[i]

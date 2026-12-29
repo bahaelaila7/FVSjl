@@ -33,8 +33,8 @@ using DBInterface
 using Serialization
 
 # --- core (order matters: parameters → rng/units/trees → variant → state) ----
-include("core/fmath.jl")                       # gfortran-identical exp/log/pow (doctrine #8)
-using .FMath: fexp, flog, fpow, fpowi, fexp_julia, flog_julia, fpow_julia, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
+include("core/fmath.jl")                       # exp/log/pow of the C library, as in FVS (doctrine #8)
+using .FMath: fexp, flog, fpow, fpowi, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
     ftan, fatan, fasin, facos, expf, logf, powf, log10f
 include("core/datadir.jl")                     # where the data files are
 include("core/parameters.jl")

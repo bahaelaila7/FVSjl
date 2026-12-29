@@ -10,7 +10,7 @@
 The **Forest Vegetation Simulator** of the USDA Forest Service, rewritten in Julia.<br>
 The same input files and the same numbers, in 24 regional variants from Alaska to Florida.
 
-[![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-2c8f5f)](CHANGELOG.md)
+[![Version 0.4.1](https://img.shields.io/badge/version-0.4.1-2c8f5f)](CHANGELOG.md)
 [![MIT license](https://img.shields.io/badge/license-MIT-2c8f5f)](LICENSE)
 [![Julia 1.13](https://img.shields.io/badge/Julia-1.13-9558b2)](https://julialang.org)
 [![24 variants](https://img.shields.io/badge/variants-24-8dbb2c)](docs/variants/)
@@ -35,6 +35,9 @@ The same input files and the same numbers, in 24 regional variants from Alaska t
 
 Choose a piece of forest, say what happens to it, and see what comes of it, next to the same forest left alone. You need no knowledge of forestry: words with a dotted
 line below them are explained when you point at them. It runs on your own computer, with `fvsjl app`. [More about the app](app/README.md)
+
+Have a database of the national forest inventory (FIA)? Start the app with `--files` and its folder. The app reads the database where it is, and you pick stands
+[on a map](docs/images/app-map.png) or in a list.
 
 ## What it does
 
@@ -65,7 +68,7 @@ have planned with FVS and its forerunner since the 1970s. One stand, left alone:
 - **Many stands at once**, on all cores of the computer, and [landscape runs](docs/design/PPE_PORT.md) in which stands act on each other.
 - **Models that current FVS programs no longer contain:** bark beetles, budworm, tussock moth and blister rust.
 
-**State:** version 0.4.0 is the first release, and the port is complete. No variant is certified yet: a last comparison on about two million stands of the
+**State:** version 0.4 is the first release, and the port is complete. No variant is certified yet: a last comparison on about two million stands of the
 national forest inventory (FIA) is still to come.
 
 ## Install
@@ -244,7 +247,7 @@ GitHub's "Cite this repository" button gives a ready citation, taken from [CITAT
   author  = {AlAila, BahaaEddin},
   title   = {{FVSjl}: a {Julia} port of the {Forest Vegetation Simulator}},
   year    = {2026},
-  version = {0.4.0},
+  version = {0.4.1},
   url     = {https://github.com/bahaelaila7/FVSjl}
 }
 ```

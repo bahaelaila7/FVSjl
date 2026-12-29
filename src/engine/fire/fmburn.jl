@@ -180,7 +180,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         end
         if !usrfl
             flame = ci !== nothing ? ci.flame :
-                    byram > 0f0 ? 0.45f0 * fpow(byram / 60f0, 0.46f0) : 0f0     # ^0.46 via gfortran companion (doctrine #8)
+                    byram > 0f0 ? 0.45f0 * fpow(byram / 60f0, 0.46f0) : 0f0     # ^0.46 via C library (doctrine #8)
             oldfl = flame
             flmult != 1f0 && (flame = oldfl * flmult)
         else

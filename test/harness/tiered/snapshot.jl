@@ -169,9 +169,6 @@ function detail(v, stem)
     wt = mktempdir(); rm(wt)
     run(`git -C $root worktree add --detach $wt $commit`)
     try
-        for f in ("deps/libfvsmath.so",)   # gitignored runtime artifact
-            isfile(joinpath(root, f)) && cp(joinpath(root, f), joinpath(wt, f); force = true)
-        end
         a = joinpath(mktempdir(), "blessed.tsv"); b = joinpath(mktempdir(), "now.tsv")
         run(`$(Base.julia_cmd()) --project=$wt $(joinpath(wt, "test/harness/tiered/snapshot.jl")) dump $v $stem $a`)
         dump_case(v, stem, b)

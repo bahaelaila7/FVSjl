@@ -73,7 +73,7 @@ function handle(app::App, req)
 end
 
 cached(f, app::App, k) = lock(() -> get!(f, app.cache, k), app.lock)
-route((app, r) -> as_json(merge(Dict("version" => fvsjl_version(), "projects_folder" => app.root), catalog_json())), "GET", "/api/catalog")
+route((app, r) -> as_json(merge(Dict("version" => fvsjl_version(), "projects_folder" => app.root, "files" => isempty(folder_files(app)) ? "" : app.files, "container" => in_container()), catalog_json())), "GET", "/api/catalog")
 route((app, r) -> as_json(cached(glossary, app, "glossary")), "GET", "/api/glossary")
 route((app, r) -> as_json(cached(keyword_help, app, "keywords")), "GET", "/api/keywords")
 route((app, r) -> as_json(cached(() -> species(r.at["variant"]), app, "species:" * r.at["variant"])), "GET", "/api/species/:variant")
@@ -85,7 +85,12 @@ route("POST", "/api/xlsx") do app, r
     b = body(r); download(get(b, "name", "table") * ".xlsx", xlsx_bytes([string(s["name"]) => (s["columns"], s["rows"]) for s in b["sheets"]]))
 end
 
+route((app, r) -> as_json(folder_files(app)), "GET", "/api/files")
+"In a container the folders have other names than on the computer."
+in_container() = isfile("/.dockerenv") || isfile("/run/.containerenv")
+
 # projects
+route((app, r) -> ok(id = restore_project(app, read(folder_file(app, get(body(r), "path", ""))))), "POST", "/api/projects/restore/folder")
 route((app, r) -> as_json(project_list(app)), "GET", "/api/projects")
 route((app, r) -> ok(id = get(body(r), "sample", false) === true ? sample_project(app) : create_project(app, get(body(r), "title", ""))), "POST", "/api/projects")
 route((app, r) -> ok(id = restore_project(app, r.bytes)), "POST", "/api/projects/restore")
@@ -128,6 +133,10 @@ route((app, r) -> as_json(table_page(dir(app, r), get(r.q, "name", ""); q = get(
 route((app, r) -> (b = body(r); change_table(dir(app, r), b["table"], get(b, "set", []), get(b, "add", []), get(b, "delete", [])); ok(done = true)), "POST", "/api/p/:project/table")
 route((app, r) -> (d = dir(app, r); download("FVS_Data.db", read(data_db(d)))), "GET", "/api/p/:project/data")
 route((app, r) -> as_json(take_file(app, dir(app, r), get(r.q, "name", "file"), r.bytes; token = get(r.q, "token", nothing), format = get(r.q, "format", ""))), "POST", "/api/p/:project/upload")
+route((app, r) -> (b = body(r); as_json(take_from_folder(app, dir(app, r), get(b, "path", ""); token = get(b, "token", nothing), format = get(b, "format", "")))), "POST", "/api/p/:project/take")
+route((app, r) -> as_json(read_stands(app, dir(app, r), r.at["token"], body(r))), "POST", "/api/p/:project/source/:token")
+route((app, r) -> (dir(app, r); as_json(reading(app, r.at["token"]))), "GET", "/api/p/:project/source/:token")
+route((app, r) -> (cancel_reading(app); r.at["token"] == "project" || rm(upload_dir(dir(app, r), r.at["token"]); recursive = true, force = true); ok(done = true)), "DELETE", "/api/p/:project/source/:token")
 route((app, r) -> as_json(finish_import(app, dir(app, r), r.at["project"], body(r))), "POST", "/api/p/:project/import")
 route("GET", "/api/p/:project/maps") do app, r
     d = joinpath(dir(app, r), "map"); isdir(d) || return as_json([]); as_json([Dict("id" => f[1:end-8], "data" => read_json(joinpath(d, f))) for f in readdir(d) if endswith(f, ".geojson")])
@@ -197,8 +206,8 @@ function user_key(root)
     f = joinpath(root, ".key"); isfile(f) && (k = strip(read(f, String)); occursin(r"^[a-z0-9]{32}$", k) && return String(k))
     k = randstring(RandomDevice(), vcat('a':'z', '0':'9'), 32); touch(f); chmod(f, 0o600); write(f, k); return k
 end
-function open_app(; projects = get(ENV, "FVSJL_PROJECTS", joinpath(homedir(), "FVSjl-projects")), port = 8425, workers = 1, listen = "127.0.0.1")
-    root = abspath(expanduser(projects)); mkpath(root); app = App(realpath(root), ReentrantLock(), Jobs(clamp(workers, 1, 16)), 0, user_key(root), Dict{String,Any}())
+function open_app(; projects = get(ENV, "FVSJL_PROJECTS", joinpath(homedir(), "FVSjl-projects")), port = 8425, workers = 1, listen = "127.0.0.1", files = get(ENV, "FVSJL_FILES", nothing))
+    root = abspath(expanduser(projects)); mkpath(root); app = App(realpath(root), ReentrantLock(), Jobs(clamp(workers, 1, 16)), 0, user_key(root), Dict{String,Any}(), Jobs(1; script = "reader.jl", least = 0), files === nothing || isempty(files) ? nothing : abspath(expanduser(files)))
     isempty(project_list(app)) && sample_project(app)
     server = nothing
     for p in port:port+20
@@ -218,5 +227,5 @@ function main(; browser = true, kw...)
     app, server = open_app(; kw...); url = address(app)
     println("\n  FVSjl is ready. Open this address in your browser:\n\n    ", url, "\n\n  Projects are in ", app.root, "\n  Press Ctrl-C to stop.\n"); flush(stdout)
     browser && show_browser(url); Base.exit_on_sigint(false)
-    try wait(server) catch e; e isa InterruptException || rethrow() finally close!(app.jobs); close(server) end
+    try wait(server) catch e; e isa InterruptException || rethrow() finally close!(app.jobs); close!(app.reader); close(server) end
 end

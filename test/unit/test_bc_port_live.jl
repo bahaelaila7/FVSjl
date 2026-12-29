@@ -130,7 +130,7 @@ end
 end
 
 # MISTOFF (mistoe/misin.f:446, metric/newmist/misin.f:480): MISFLG=.FALSE. ⇒ MISDAM loads no rating from the damage codes
-# (misdam.f:64) and BC's NEWSI stays off. Unported in every variant. Live golden: the tiered SkyRanch-Control stand (damage-
+# (misdam.f:64) and BC's NEWSI stays off. Live golden: the tiered SkyRanch-Control stand (damage-
 # code mistletoe) with a MISTOE/MISTOFF/END block, private FVSbc_dbfix .sum (test/fixtures/bc_port).
 @testset "MISTOFF keyword (misin.f MISFLG, misdam.f:64)" begin
     d = mktempdir(); fx = joinpath(@__DIR__, "..", "fixtures", "bc_port")

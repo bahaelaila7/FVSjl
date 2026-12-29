@@ -566,7 +566,7 @@ end
 "CALL SYSTEM: a command of the keyword file, or a program of the external selection, run in the folder of the keyword file."
 function ppe_system(P::PpeRun, cmd::AbstractString)
     for u in collect(keys(P.files)); _ppe_flush_unit!(P, u); end
-    P.lsystem ? run(ignorestatus(`sh -c $cmd`)) : pnote(P, "(' Note: SYSTEM calls are off: ',A)", String(cmd))
+    P.lsystem ? run(ignorestatus(Sys.iswindows() ? `cmd /c $cmd` : `sh -c $cmd`)) : pnote(P, "(' Note: SYSTEM calls are off: ',A)", String(cmd))
     return
 end
 _ppk("BMPPIN") do P, r, k

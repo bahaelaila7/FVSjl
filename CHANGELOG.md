@@ -3,6 +3,16 @@
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
 runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 
+## 0.4.1
+
+Contains everything of 0.4.0, below, and:
+
+- In the app, stands of a large FIA database are chosen on a map or in a list; the database is read where it is and never changed.
+- `fvsjl app --files DIR` and the folder `/files` of the container: the app reads your files from there, without an upload.
+- No Fortran compiler is needed. On macOS and Windows, not tried yet, last digits can differ from FVS ([why](docs/design/DIVERGENCES.md)).
+- A short test for Linux, macOS and Windows, and releases made by GitHub when a version is tagged.
+- The tests of 5-year cycles, of sprouts after a cut in Ontario and of root disease in stumps now compare every row with FVS. The results themselves did not change.
+
 ## 0.4.0
 
 The first release.

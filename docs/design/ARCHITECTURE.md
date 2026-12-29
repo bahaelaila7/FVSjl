@@ -23,7 +23,6 @@ work in one growth cycle, see [DECISION_FLOW.md](DECISION_FLOW.md).
 | `data/<name>/` | coefficient tables per variant (CSV), and `data/fire/` |
 | `bin/` | the program `FVS` and three command-line tools, see [TOOLS.md](../guide/TOOLS.md) |
 | `build/library/` | builds the shared libraries, see [LIBRARY.md](../guide/LIBRARY.md) |
-| `deps/` | `fvsmath.f90`, a small Fortran library with `exp`, `log` and `pow` |
 | `test/` | unit tests, integration tests, fixtures and the scripts that compare with live FVS |
 
 ## One stand, one state
@@ -112,10 +111,9 @@ tests the type (`s.variant isa …`). A new variant can therefore need changes i
 
 - Numbers are `Float32`, because FVS uses `REAL*4`. Where FVS uses `DOUBLE PRECISION`, `Float64`.
 - `nint` rounds halves away from zero, like Fortran `NINT`. Julia's `round` does not.
-- `flog`, `fexp` and `fpow` (`src/core/fmath.jl`) call the gfortran math functions through `deps/libfvsmath.so`. Julia's own `log`,
-  `exp` and `^` can differ in the last digit, and such differences grow over cycles. The library is built from
-  `deps/fvsmath.f90` on first use if `gfortran` is present. Without it FVSjl still runs, with Julia's functions, and can print
-  slightly different values.
+- `flog`, `fexp` and `fpow` (`src/core/fmath.jl`) call the C library's functions, as programs made by gfortran do. Julia's own `log`, `exp` and `^` can differ in
+  the last digit, and such differences grow over cycles. macOS and Windows do not have Linux's C library; there Julia's openlibm takes its place, and the last
+  printed digit can differ from FVS.
 - `FVSRng` gives the same random numbers in the same order as FVS.
 
 [FAITHFUL_ARTIFACTS.md](FAITHFUL_ARTIFACTS.md) lists code that looks odd but must stay as it is.

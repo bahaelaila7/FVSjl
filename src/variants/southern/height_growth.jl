@@ -33,7 +33,7 @@ htcalc_htmax(bc, sp::Integer, si::Real, montane::Bool=false) =
 ESSUBH to assign established-tree heights."
 function htcalc_height(bc, sp::Integer, si::Real, age::Real, montane::Bool=false)
     b1,b2,b3,b4,b5 = _htcalc_coef(bc, sp, montane); sif = Float32(si)
-    # htcalc.f SI**B2 / EXP / **(...) → FFI companion (gfortran) not native openlibm (doctrine #8).
+    # htcalc.f SI**B2 / EXP / **(...) → C library (gfortran) not native openlibm (doctrine #8).
     return (b1 * fpow(sif, b2)) * fpow(1f0 - fexp(b3 * Float32(age)), b4 * fpow(sif, b5))
 end
 

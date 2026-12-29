@@ -54,7 +54,7 @@ end
 "10-yr height increment from starting age `aget` (HTCALC mode 9)."
 function ne_htcalc_incr(sp::Integer, si::Real, aget::Real)
     b1,b2,b3,b4,b5,bh = _ne_htcoef(sp); sif = Float32(si); a = Float32(aget)
-    # SI**B2, **EX, EXP(B3*A) → FFI companion (gfortran) to match htcalc.f bit-for-bit.
+    # SI**B2, **EX, EXP(B3*A) → C library (gfortran) to match htcalc.f bit-for-bit.
     hmax = b1 * fpow(sif, b2); ex = b4 * fpow(sif, b5)
     h0  = bh + hmax * fpow(1f0 - fexp(b3 * a), ex)
     hp5 = bh + hmax * fpow(1f0 - fexp(b3 * (a + 10f0)), ex)
@@ -102,7 +102,7 @@ function height_growth!(s::StandState, ::Northeast; scale::Float32 = 1f0)
         gmod = (1f0 - (1f0 - gmod) * (1f0 - relht)) * 0.8f0
         htg = htg1 * (1f0 + oldrn[i]) * gmod
         htg < 0.1f0 && (htg = 0.1f0)
-        htg = scale * xht * htg * fexp(htcon)          # EXP(HTCON) htcalc.f → FFI companion (gfortran)
+        htg = scale * xht * htg * fexp(htcon)          # EXP(HTCON) htcalc.f → C library (gfortran)
         t.temhtg[i] = htg                              # ne/htgf.f:117 TEMHTG (copies: htgf_triple_cap!)
         # size cap (SIZCAP[sp,4], default 999 for NE — TREESZCP keyword only)
         sc4 = s.control.sp_size_cap[sp, 4]

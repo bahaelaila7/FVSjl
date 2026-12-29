@@ -2804,6 +2804,10 @@ Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.
   rows in FVS_RD_Sum in the ordinary run and four (2032 to 2062) after the restart, and its trees grow differently. FVSjl goes on without the disease.
 - **A rejected IF (seen).** EVIF sets IEVNTS(IEVT,1)=ICOD (evif.f:65) before EVCOMP compiles the expression. When EVCOMP rejects it (FVS12) the codes stay behind ICOD, and putstd.f:306 stores IEVCOD only up to ICOD-1.
   After a restart the code of the event is 0, and every cycle gives FVS21 and exit status 20, which the ordinary run does not. A check that skips events whose IF was rejected would end both this and base/evif.f:65.
+- **Splitting of tree records with root disease (from the source, not run).** At the top of every call GRINCR sets LTRIP, whether each tree record is split into three, by MAXTRE/3 = 1000
+  records (base/grincr.f:77). RDTRP then lowers the limit to IRRTRE/3 = 500 for a stand with root disease (grincr.f:226, rd/rdtrp.f), because that model's arrays have 1500 places
+  (rd/RDPARM.F77:14). When a stopped run goes on, line 77 is done again, but the jump to labels 16 to 72 passes over RDTRP. A stand with root disease and 501 to 1000 records is then split in a cycle
+  in which records are split, and its 1503 to 3000 records do not fit the arrays of root disease. Calling RDTRP before the jump would mend it.
 - **The FVSSTAND file.** FSTOPEN, the file is open, is stored (pg/putstd.f:415), but the restarted run has no such file open: FVSSTD does not open it (vbase/fvsstd.f:117-125) and its records go to
   fort.27 instead of <key>.fst.
 

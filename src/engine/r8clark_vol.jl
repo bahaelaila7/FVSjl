@@ -263,7 +263,7 @@ function _r9ht(R::Real, C::Real, E::Real, P::Real, B::Real, A::Real,
                totHt::Real, dbhIb::Real, dib17::Real, stmDib::Real)
     R = Float32(R); C = Float32(C); E = Float32(E); P = Float32(P); B = Float32(B); A = Float32(A)
     totHt = Float32(totHt); dbhIb = Float32(dbhIb); dib17 = Float32(dib17); stmDib = Float32(stmDib)
-    G = fpow(1f0 - 4.5f0/totHt, R)                       # Clark real powers via gfortran companion (doctrine #8)
+    G = fpow(1f0 - 4.5f0/totHt, R)                       # Clark real powers via C library (doctrine #8)
     W = (C + E/dbhIb^3) / (1f0 - G)
     X = fpow(1f0 - 4.5f0/totHt, P)
     Y = _r9_ypow(17.3f0, totHt, P)                       # r9clark.f:1310-1315 r9ht guard (NVEL 8ab71d4)

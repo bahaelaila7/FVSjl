@@ -339,7 +339,7 @@ function mpb_mod!(s, m::MpbState, class::Vector{Float32}, surf::Vector{Float32},
                     tb1g[g] = b1
                 end
                 pioden = e1 > 0f0 ? Float64(b1inc / e1) : 0.0
-                xx = 1.0 - ccall((:exp, "libm.so.6"), Float64, (Float64,), -pioden)                 # glibc DEXP
+                xx = 1.0 - dexp(Float64(-pioden))                 # glibc DEXP
                 for i in 1:nc
                     agg[i, inc] = 0f0
                     dta = Float64(e.ta); dsmta = Float64(surf[i]) - dta + 1.0

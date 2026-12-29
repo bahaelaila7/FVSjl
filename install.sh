@@ -9,7 +9,6 @@ case ${1:-} in -h|--help) sed -n '2,/^set -e/{/^#/s/^# \{0,1\}//p;}' "$0"; exit 
 if ! command -v "${JULIA:-julia}" >/dev/null; then
     echo "FVSjl needs Julia. Install it with this command, open a new terminal and start again:"; echo; echo "    curl -fsSL https://install.julialang.org | sh"; exit 1
 fi
-command -v gfortran >/dev/null || echo "Note: without gfortran the last printed digit can differ from FVS."
 
 if [ $# -gt 0 ]; then "$root/bin/fvsjl" variants "$@"; else JULIA_PKG_PRECOMPILE_AUTO=0 "${JULIA:-julia}" --startup-file=no --project="$root" -e 'using Pkg; Pkg.instantiate()'; fi
 
