@@ -59,7 +59,14 @@ passes strings. The eight names of the Fortran library that begin with `fvs` or 
 
 ### Size
 
-@@SIZE@@
+The directory with four variants compiled in advance (IE, SN, CS and BC) has a size of 424 MB:
+
+| Part | Size |
+|---|---|
+| Julia runtime and compiler | 280 MB |
+| Compiled code of FVSjl that all variants share | 50 MB |
+| Compiled models: 30 MB for IE, which includes shared code, and about 10 MB for each other variant | 58 MB |
+| Compiled packages, source code and coefficient tables | 36 MB |
 
 Further variants compiled in advance add about 10 MB each. The library runs on every 64-bit x86 processor; `FVSJL_CPU_TARGET` selects a specific one for the build.
 

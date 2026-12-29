@@ -238,8 +238,10 @@ function show_browser(url)
     catch; end
 end
 function main(; browser = true, kw...)
-    app, server = open_app(; kw...); url = address(app)
+    # Julia hands Ctrl-C to the task that runs on the first thread, when that thread is awake. So only this task is there (a connection's would swallow
+    # it), and it wakes several times a second.
+    app, server = fetch(Threads.@spawn :default open_app(; kw...)); url = address(app)
     println("\n  FVSjl is ready. Open this address in your browser:\n\n    ", url, "\n\n  Projects are in ", app.root, "\n  Press Ctrl-C to stop.\n"); flush(stdout)
     browser && show_browser(url); Base.exit_on_sigint(false)
-    try wait(server) catch e; e isa InterruptException || rethrow() finally close!(app.jobs); close!(app.reader); close(server) end
+    try while isopen(server); sleep(0.25); end catch e; e isa InterruptException || rethrow() finally close!(app.jobs); close!(app.reader); HTTP.forceclose(server) end       # an open page keeps its connection: close(server) would wait for it
 end

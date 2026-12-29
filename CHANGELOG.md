@@ -9,6 +9,8 @@ FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support f
 
 Before this release, 2,400 stands with random combinations of keywords, reports and extensions were run in all 24 variants and compared with FVS in every output file. The differences traced to FVSjl are corrected in this version, and the corrections were checked on 57 selected stands. The complete comparison will be repeated for the final certification of the variants, which is still in progress ([status](docs/status/CERTIFICATION_STATUS.md)).
 
+A further trial with 2,491 other combinations is being evaluated. 2,288 (92%) are equal to FVS in every output file; 148 differ or stop only in FVSjl, and the others stop in FVS itself. These combinations are deliberately unusual. The corrections will follow in version 0.4.3.
+
 Version 0.4.1 was not published; its changes are included here.
 
 ### New features
@@ -18,9 +20,10 @@ Version 0.4.1 was not published; its changes are included here.
 - **Documentation in the web app.** Help contains all pages of the documentation. The container image also provides them as a searchable website at `/docs/`.
 - **Simpler installation.** A Fortran compiler is no longer required.
 - **Windows.** Every release is tested on Windows as well as Linux. macOS has not been tested. On Windows and macOS the last digits of results can differ from those of FVS ([numerical differences](docs/design/DIVERGENCES.md)).
-- **All variants prepared.** The container image contains the compiled models of all 24 variants. In an installation from source, each variant is now stored separately: `fvsjl variants` adds a variant without compiling the others again and requires
+- **All variants prepared.** The container image contains the compiled models of all 24 variants and has a size of 694 MB ([what it consists of](docs/guide/DOCKER.md#size)). Future releases are planned to be smaller. In an installation from source, each variant is now stored separately: `fvsjl variants` adds a variant without compiling the others again and requires
   3 GB of memory per variant (`fvsjl variants ALL` for all).
-- **Smaller shared libraries.** The compiled library for two variants has a size of 389 MB instead of 640 MB, with the same functions.
+- **Smaller shared libraries.** The library with four variants compiled in advance has a size of 424 MB, including the Julia runtime; before, with two variants, one of its files alone had 640 MB. Each further variant adds about 10 MB. The functions are the same.
+- **Faster first runs.** A run with a new combination of output tables no longer waits for the compilation of the simulation cycle (about 17 seconds). A stand of a prepared variant starts in one to two seconds.
 - **Faster database output.** Runs that write many tables are up to nine times faster.
 
 ### Changes that can affect results
@@ -38,7 +41,8 @@ The previous version differed from FVS in the following cases; results can chang
 
 ### Stability
 
-- `fvsjl export` uses the variant that the database gives for each stand (previously SN for all), writes long coordinates correctly and accepts long lists of stands.
+- Ctrl-C ends the web app, and `docker stop` its container, also while a page is open in the browser.
+- `fvsjl export` uses the variant that the database gives for each stand (previously SN for all), writes long coordinates correctly and accepts long lists of stands. Stands without growth measurement periods in the database no longer stop it.
 - A misspelled section in a YAML stand file stops the run with an error; previously it was ignored.
 - Runs no longer stop or continue indefinitely in these cases: 40 cycles; an output database that cannot be opened or written; a `VOLUME` stump height above a broken top; `SERLCORR` values without a solution; ON stands with trees up to 150 inches or with very low stocking; root disease with more spore centers than disease centers.
 - `COVER`, `CLIMATE` or another extension that a variant does not include no longer invalidates the keywords of a later `MISTOE` block (BC, AK).

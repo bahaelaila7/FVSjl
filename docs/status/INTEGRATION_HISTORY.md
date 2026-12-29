@@ -13,8 +13,11 @@ FVSjl and the Fortran program read each other's restart files.
 Tests: the full suite passed in 405 of 406 files; the last one (DEBUG text of the extensions) was repaired and passes its 96 checks. The tiered suite passes for all 24 variants.
 The later changes (YAML reader, export tool, web app, documentation) were followed by: pilot stands 630 checks, interface of the library 129, file formats, keyword pages, export and guide, web app 148; all passed.
 
-Also new: the documentation as a website in the web app and the container, eleven tutorials, the use of the shared library from Python (same output with the Fortran library), a shared library of 389 MB instead of 640 MB
-(all checks passed). `fvsjl export` takes the variant from the database; before, it wrote SN for every stand.
+The container image with all 24 variants was built from the release's code and has 694 MB. Every variant ran a stand in it, and the web app in it ran a plan. The first run of a stand with a new combination of
+output tables took 32 seconds and takes 1.6 seconds now: the options of a run have one type, so Julia compiles the simulation cycle once. The tests that this change can affect were repeated.
+
+Also new: the documentation as a website in the web app and the container, eleven tutorials, the use of the shared library from Python (same output with the Fortran library), a shared library of 424 MB with four variants and the Julia runtime
+(all 51 checks passed). `fvsjl export` takes the variant from the database; before, it wrote SN for every stand.
 
 ## Version 0.4.1 of 2026-12-29 (`port-1229`, `app-1229`)
 

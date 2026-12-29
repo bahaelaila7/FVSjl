@@ -20,14 +20,20 @@ RUN sh /tmp/system.sh /system
 COPY build/container/runtime.sh /tmp/
 RUN sh /tmp/runtime.sh /usr/local/julia /opt/julia
 ENV PATH=/opt/julia/bin:$PATH
-COPY . /opt/FVSjl
-# The app's environment holds FVSjl too: with it for everything the model is compiled once. The registry is only needed to fetch packages.
-RUN cd /opt/FVSjl \
- && JULIA_PKG_PRECOMPILE_AUTO=0 julia --startup-file=no --project=app -e 'using Pkg; Pkg.instantiate()' \
- && julia --startup-file=no -g0 --project=app build/container/compile.jl \
- && FVSJL_PROJECT=/opt/FVSjl/app FVSJL_JOBS=$JOBS bin/fvsjl variants $VARIANTS \
- && julia --startup-file=no -g0 --project=app build/container/compile.jl clean \
- && rm -rf /opt/julia-depot/registries /opt/julia-depot/logs build \
+WORKDIR /opt/FVSjl
+COPY Project.toml Manifest.toml LICENSE ./
+COPY src src
+COPY data data
+COPY bin bin
+COPY docs docs
+COPY app app
+# The app's environment holds FVSjl too: with it for everything the model is compiled once.
+COPY build/container/compile.jl /tmp/
+RUN JULIA_PKG_PRECOMPILE_AUTO=0 julia --startup-file=no --project=app -e 'using Pkg; Pkg.instantiate()' \
+ && julia --startup-file=no -g0 --project=app /tmp/compile.jl
+RUN FVSJL_PROJECT=/opt/FVSjl/app FVSJL_JOBS=$JOBS bin/fvsjl variants $VARIANTS
+COPY build/container/clean.jl /tmp/
+RUN julia --startup-file=no -g0 --project=app /tmp/clean.jl final && rm docs/images/app.gif \
  && find /opt/julia-depot/artifacts -name '*.so*' -type f -exec strip {} +
 
 FROM docker.io/library/node:24-slim AS site
@@ -42,9 +48,10 @@ COPY --from=build /system /
 COPY --from=build /opt/julia /opt/julia
 COPY --from=build /opt/julia-depot /opt/julia-depot
 COPY --from=build /opt/FVSjl /opt/FVSjl
+COPY README.md /opt/FVSjl/
 COPY --from=site /src/app/site /opt/FVSjl/app/site
 # Julia writes into the first folder of its path: one that any user may use
-ENV PATH=/opt/julia/bin:/usr/local/bin:/usr/bin JULIA_DEPOT_PATH=/tmp/julia-depot:/opt/julia-depot JULIA_CPU_TARGET=generic HOME=/data FVSJL_PROJECTS=/data FVSJL_FILES=/files FVSJL_PROJECT=/opt/FVSjl/app FVSJL_PREPARE=no
+ENV LANG=C.UTF-8 PATH=/opt/julia/bin:/usr/local/bin:/usr/bin JULIA_DEPOT_PATH=/tmp/julia-depot:/opt/julia-depot JULIA_CPU_TARGET=generic HOME=/data FVSJL_PROJECTS=/data FVSJL_FILES=/files FVSJL_PROJECT=/opt/FVSjl/app FVSJL_PREPARE=no
 USER 1000:1000
 WORKDIR /work
 EXPOSE 8425

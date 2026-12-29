@@ -47,7 +47,7 @@ fix; it is not certification evidence, because the code has changed since.
    and whether breaking the source line on purpose made it fail.
 3. **Final merge** (done 2026-12-29): one uninterrupted full suite and the tiered suite for all variants, docs, master.
 4. **Pilot of the sweep** (done 2026-12-29): 2,400 stands with random mixes of keywords in all variants; the faults it found are repaired.
-5. **One final certification sweep** of the FIA stands on that frozen engine. The runs also record which functions they compile: this gives the list for the compiled library and the container, and the smallest
+5. **One final certification sweep** of the FIA stands on that frozen engine. A trial with 2,491 stands was completed on 2026-12-29; its findings are being corrected for version 0.4.3. The runs also record which functions they compile: this gives the list for the compiled library and the container, and the smallest
    set of stands that reaches every one of them, as a short test suite. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.
 6. Close what the sweep finds, re-check the corner entries, and certify.
