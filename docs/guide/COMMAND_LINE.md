@@ -21,7 +21,7 @@ precompile = ["IE", "SN"]
 ```
 
 The next start builds FVSjl with these variants, once: about 3 minutes and 230 MB for the first, 80 seconds and 40 MB for each other. After that the first IE stand of a program took 5 seconds instead of 150.
-Results do not change. What the made-up stand of the build (`src/precompile.jl`) does not reach is still compiled when it is needed. Every change of the source builds the
+Name only the variants you use: the build takes memory and time for each of them. All 24 at once needed more than 19 GB of memory (measured until it was stopped). Results do not change. What the made-up stand of the build (`src/precompile.jl`) does not reach is still compiled when it is needed. Every change of the source builds the
 package again, so leave the list empty while you work on the code.
 
 ## Arguments
