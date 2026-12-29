@@ -16,7 +16,7 @@ const guide = [
   { text: 'Tutorials', items: existsSync(join(docs, 'guide/tutorials')) ? folder('guide/tutorials') : [] },
   { text: 'Find an answer', items: have([page0('guide/RECIPES.md', 'Recipes'), page0('guide/TROUBLESHOOTING.md', 'When something goes wrong')]) },
   { text: 'Keywords', items: [page0('guide/KEYWORDS.md', 'All keywords'), { text: 'By topic', collapsed: true, items: ['run-setup', 'growth', 'thinning', 'regeneration', 'volume', 'output', 'events', 'fire', 'economics', 'insects', 'blister-rust', 'mistletoe', 'root-disease', 'pine-beetle', 'climate', 'cover', 'organon', 'landscape'].map(k => page(`guide/keywords/${k}.md`)) }, page0('guide/YAML_KEYWORDS.md', 'Keywords in YAML')] },
-  { text: 'Files and programs', items: have([page0('guide/FORMATS.md', 'File formats'), page0('guide/TOOLS.md', 'Tools'), page0('guide/DOCKER.md', 'Container'), page0('guide/COMMAND_LINE.md', 'FVS command line')]) },
+  { text: 'Files and programs', items: have([page0('guide/FORMATS.md', 'File formats'), page0('guide/TOOLS.md', 'Tools'), page0('guide/DOCKER.md', 'Container'), page0('guide/COMMAND_LINE.md', 'FVS command line'), page0('guide/RESTART_FILES.md', 'Restart files of FVS')]) },
   { text: 'Use it from a program', items: have([page0('guide/LIBRARY.md', 'Library guide'), page0('guide/API.md', 'Functions')]) },
   { text: 'Variants', collapsed: true, items: folder('variants') },
 ]

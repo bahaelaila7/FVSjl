@@ -30,6 +30,7 @@ package again, so leave the list empty (`precompile = []`) while you work on the
 | `--keywordfile=name` | The keyword file. |
 | `--stoppoint=code,year[,file]` | Stop at stop point `code` in the cycle that holds `year`. With a file name the stand is stored there. |
 | `--restart=file` | Go on with the stands stored in `file`. A keyword file named as well is ignored. |
+| `--stopformat=fvs` | Not of FVS, which passes over it: `--stoppoint` writes the restart file in the format of the Fortran program. Without it the file is FVSjl's own. |
 | `--version`, `--build-info` | Print the version, or six lines about it, and end. Only as the first argument. |
 
 They are read as cmdline.f reads them. The names are in lower case, there is no blank after `=`, and other arguments are passed over. An argument with `--` and no `=`
@@ -83,16 +84,26 @@ had left when it stopped, not at its end (this matters only for the few values F
 
 ## The restart file
 
-**It is FVSjl's own format. Fortran FVS cannot read it, and FVSjl cannot read Fortran's.** Fortran's file is a copy of its COMMON memory; a translation is being
-written separately (branch rst-1228) and is not part of this version. FVSjl's file is also bound to the version that wrote it: the source code of FVSjl and the version of
-Julia must be the same, else the program says so and ends. Use it to go on with a run, not to keep one. A file takes about 2 MB for each stand.
+There are two formats. `--restart` recognises them.
 
-Read only restart files you trust: like every file written with Julia's Serialization, one that was made for the purpose can run code.
+**FVSjl's own** is the default. It holds the whole state, so nothing is lost at the stop. It is bound to the version that wrote it: the source code of FVSjl and the version of
+Julia must be the same, else the program says so and ends. Use it to go on with a run, not to keep one. A file takes about 2 MB for each stand. Read only files you trust: like
+every file written with Julia's Serialization, one that was made for the purpose can run code.
+
+**That of the Fortran program** of the same variant is written with `--stopformat=fvs`, and read without any argument:
+
+```bash
+FVSie --keywordfile=stand.key --stoppoint=2,2030,stand.stop                          # Fortran
+./FVSie --restart=stand.stop                                                         # FVSjl goes on
+./FVSie --keywordfile=stand.key --stoppoint=2,2030,stand.stop --stopformat=fvs       # FVSjl; the Fortran program can go on
+```
+
+This file does not hold everything, and what it lacks is lost, as with FVS. [RESTART_FILES.md](RESTART_FILES.md) lists it, with the few places where FVSjl goes on otherwise than FVS.
 
 ## Where FVSjl differs from FVS
 
-FVS loses part of its state at a stop; FVSjl does not ([FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md), "pg/putstd.f, getstd.f"). `--keywordfile= name`, with a blank, never ends in FVS; FVSjl
-asks for the name. FVS leaves its scratch files `stand_RegenRpt.txt` and `stand_genrpt.txt` after a stop; FVSjl has none. The heading before the questions names the variant.
+FVS loses part of its state at a stop; FVSjl does not with its own format ([FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md), "pg/putstd.f, getstd.f"). `--keywordfile= name`, with a blank, never ends in FVS; FVSjl
+asks for the name. FVS leaves its scratch files `stand_RegenRpt.txt` and `stand_genrpt.txt` after a stop; FVSjl has none, except with `--stopformat=fvs`, where the program that goes on needs them. The heading before the questions names the variant.
 
 ## From Julia
 
@@ -112,4 +123,4 @@ end
 The other functions have the names and meanings of base/cmdline.f: `fvsGetRtnCode`, `fvsSetRtnCode`, `fvsGetStoppointCodes`, `fvsGetRestartCode`, `fvsRestart`, `fvsRestartLastStand`,
 `fvsGetKeywordFileName`, `fvsGetICCode`. How the engine is cut at the stop points is described at the top of `src/api/session.jl`.
 
-Tests: `test/integration/test_cmdline.jl`, against live FVS for IE, SN, CS and BC.
+Tests: `test/integration/test_cmdline.jl`, against live FVS for IE, SN, CS and BC; `test/integration/test_restart_fvs.jl` for the restart files of the Fortran programs, all variants.

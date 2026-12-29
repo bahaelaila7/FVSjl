@@ -556,6 +556,24 @@ include("api/tables.jl")                # the output tables in memory (dbsqlite/
 include("api/attributes.jl")            # the FVS API (base/apisubs.f): attributes, activities, added trees
 
 include("io/report_screen.jl")         # SCREEN: the summary table that runs along on the terminal
+include("io/restart_layout.jl")        # the restart file of the Fortran programs: its layout,
+include("io/restart_rcon.jl")          #   the site constants RCON leaves in COMMON,
+include("io/restart_bc.jl")            #   those of BC,
+include("io/restart_state.jl")         #   a stand of FVSjl as such a record,
+include("io/restart_fire.jl")          #   its fire model,
+include("io/restart_climate.jl")       #   Climate-FVS,
+include("io/restart_keys.jl")          #   what activities leave for the rest of the run,
+include("io/restart_rd.jl")            #   the root disease model,
+include("io/restart_cover.jl")         #   the COVER model,
+include("io/restart_econ.jl")          #   ECON,
+include("io/restart_organon.jl")       #   ORGANON,
+include("io/restart_ak.jl")            #   Alaska's establishment model,
+include("io/restart_svs.jl")           #   the objects of SVS,
+include("io/restart_events.jl")        #   its event monitor,
+include("io/restart_reports.jl")       #   the scratch files of its reports,
+include("io/restart_cards.jl")         #   its option processor as keyword cards,
+include("io/restart_read.jl")          #   a run made from a record,
+include("io/restart_file.jl")          # and such a file in a session
 include("api/session.jl")              # the command line of FVS, its stop points and restart (cmdline.f, fvs.f, main.f90)
 include("api/library.jl")              # the same for a C, Fortran, Python or R caller of the compiled library
 

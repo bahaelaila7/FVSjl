@@ -64,7 +64,8 @@ the program version are masked.
 
 **The command line.** FVSjl can be started with FVS's arguments and has its stop points and restart ([COMMAND_LINE.md](../guide/COMMAND_LINE.md)). `test/integration/test_cmdline.jl` compares
 6 runs, 28 stops with restart and 29 command lines with live FVS in IE, SN, CS and BC. A stopped and restarted run gives what the run without a stop gives. FVS itself loses part of its state there
-(listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)), and a restart file cannot be exchanged between the two programs.
+(listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). FVSjl also reads and writes the restart files of the Fortran program ([RESTART_FILES.md](../guide/RESTART_FILES.md)); `test/integration/test_restart_fvs.jl`
+compares both directions with live FVS.
 
 **The API and the shared libraries.** The routines of `base/apisubs.f`, `base/cmdline.f` and `dbsqlite/dbstables.f` exist as Julia functions and in shared libraries with
 the Fortran names ([LIBRARY.md](../guide/LIBRARY.md)). `test/integration/test_api.jl` compares 11 scripts each in IE, SN, CS and BC with the Fortran libraries: every attribute at every

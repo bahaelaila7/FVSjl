@@ -41,8 +41,8 @@ fix; it is not certification evidence, because the code has changed since.
    6. FVS's command line, stop points and restart, and shared libraries with the names of FVS's own routines (2026-12-28)
    7. answers where live FVS has none: two volume equations, BC trees of more than 50 logs, insect models in more variants (2026-12-28)
    8. NUMTRIP in OC and OP, and the order of cards and events in one year (2026-12-29)
+   9. restart files that FVS and FVSjl can exchange, in both directions ([RESTART_FILES.md](../guide/RESTART_FILES.md), 2026-12-29)
 
-   Restart files that FVS and FVSjl can exchange are a side project on the branch `rst-1228`; nothing waits for it.
 2. **Revision of the final tests** (done): each code item, keyword, table and report has a test, listed in [TEST_MAP.md](../testing/TEST_MAP.md) with what the test compares
    and whether breaking the source line on purpose made it fail.
 3. **Final merge** (done 2026-12-29): one uninterrupted full suite and the tiered suite for all variants, docs, master.

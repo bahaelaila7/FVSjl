@@ -95,7 +95,6 @@ Not there:
 | `fvsvol_`, `fvsoldfst_`, `fvsoldgro_`, `fvsoldsec_`, `fvsstd_`, `fvsbrucedemars_`, `fvshannbare_`, `fvssierralog_` | Internal routines of FVS and NVEL whose names begin with `fvs`. No API caller uses them. |
 | All other Fortran symbols (`grinit_`, `vollib_`, …) | A Fortran library exports every routine. FVSjl exports only the 56 of the API (`FVSjl.LIB_CALLS`). A program that takes NVEL's volume routines from `FVS<v>.so` needs the Fortran one. |
 | ACD (Acadian) | Not part of FVSjl. |
-| Exchange of restart files with Fortran FVS | Not in this version; being written separately (branch rst-1228). FVSjl has its own file ([COMMAND_LINE.md](COMMAND_LINE.md)). |
 | `<keyword file>_genrpt.txt`, `fort.1` | Scratch files that FVS leaves behind. FVSjl has none. |
 
 Different:
