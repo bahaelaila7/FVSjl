@@ -296,8 +296,8 @@ treelist:
 
 `format:` is **optional** — it's the `.tre` column *layout*, not something to hand-write.
 Omit it (`treelist: {}`) and the stand reads a `.csv` companion, which describes itself, or a `.tre` file in the variant's own
-default layout. When a stand with a `.csv` companion is converted to a `.key`, the tool puts a `TREEFMT` with `DEFAULT_TREE_FORMAT`
-before the first `TREEDATA`: the layout that the `.csv`→`.tre` conversion writes.
+default layout. When a stand with a `.csv` companion is converted to a `.key`, the tool puts a `TREEFMT`
+before the first `TREEDATA`, with the layout that the `.csv`→`.tre` conversion writes.
 Give `format:` when the `.tre` has another layout (see [§2](#2-tree-input--tre-and-csv)). `treelist:` always emits `TREEDATA`;
 the inventory itself is **not** inline — it comes from the companion file resolved by the
 keyfile's base name (covered next), so `treelist.format` never selects the *file*. (There is
@@ -378,9 +378,12 @@ plot,id,tpa,history,species,dbh,diam_growth,height,top_height,ht_growth,crown_pc
 
 The `.tre` FORMAT (the column layout) is **only** needed for fixed-column `.tre` files;
 a `.csv` carries its own column meaning in the header, so `TREEFMT` / `treelist.format`
-is irrelevant when a CSV companion is used. Override the `.tre` layout for translation
-with the CLI's `[tree-format]` argument; the default is `DEFAULT_TREE_FORMAT`
-(`src/io/treedata.jl`).
+is irrelevant when a CSV companion is used.
+
+When a `.csv` is converted to a `.tre`, the tool uses the usual layout if every value survives in it. That layout has one column for the
+crown (a class, not percent) and one decimal for the diameter, so many files need more room. Those get a wider layout
+(`WIDE_TREE_FORMAT` in `src/io/treedata.jl`), and the tool says so: the keyword file then needs the `TREEFMT` card with that layout, which the
+conversion of the keyword file writes too. A layout of your own goes into the `[tree-format]` argument; the tool warns if values are lost in it.
 
 ### The TREEFMT FORMAT string
 

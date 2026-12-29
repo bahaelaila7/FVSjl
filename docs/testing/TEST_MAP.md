@@ -2,7 +2,7 @@
 
 One row for each thing FVSjl was made to do like FVS in the integration of December 2026 ([INTEGRATION_HISTORY.md](../status/INTEGRATION_HISTORY.md), first section), then one for each database table.
 Source files are under `src/`. Test files are under `test/integration/`, unless they start with `unit/`; after the colon stand the cases (`*` for any text, `<v>` for a variant code).
-Keywords have their own list: [KEYWORDS.md](../guide/KEYWORDS.md) and `test/unit/test_keyword_docs.jl`. Split stands of landscape runs: `test_ppe_landscape_runs.jl`, cases s1 to s19.
+The tables and pictures of the user guide are checked by `test/unit/test_guide.jl`. Keywords have their own list: [KEYWORDS.md](../guide/KEYWORDS.md) and `test/unit/test_keyword_docs.jl`. Split stands of landscape runs: `test_ppe_landscape_runs.jl`, cases s1 to s19.
 
 What the last column says:
 
@@ -154,6 +154,7 @@ What the last column says:
 
 | Item | Source | Test | How it protects |
 |---|---|---|---|
+| Conversion between .csv and .tre keeps every value | io/treedata.jl `tree_format_for` | test_io_formats.jl | trees read back equal the trees written |
 | STOP or end of file without PROCESS reads no trees | engine/keyword_dispatch.jl | test_report.jl: keys~ie_stopcard, dbfail~ie_dbstop, ie_dbeof; test_exitstatus.jl | compares with live; fails when the line is broken |
 | A second TREEDATA card keeps the dead trees and the reading order | engine/treeinput.jl `ingest_tree_records!` | test_report.jl: repaired~ie_treedata2 | repaired build (live stops here); fails when the line is broken |
 | A rejected last record keeps its values in the slot | engine/treeinput.jl | test_kwmethods.jl: ws_rejslot | compares with live; fails when the line is broken |
@@ -198,6 +199,7 @@ What the last column says:
 |---|---|---|---|
 | BC: STDINFO, PV_CODE, ECOREGION change the zone only if readable | engine/keyword_dispatch.jl; io/fia_database.jl | test_report.jl: keys~bc_zones, bc_db_zones, bc_db_zones2 | compares with live; fails when the line is broken |
 | Site species of KT from the trees | engine/simulate.jl `mbacal!` | test_tree_lists.jl: kt_\*; test_cheapo_files.jl: kt_cal, kt_site_out | compares with live; fails when the line is broken |
+| STDINFO: habitat code with the code of its list, CA, OC, NC and SO | engine/keyword_dispatch.jl `r56_stdinfo_itype!` | test_stdinfo_pvref.jl | compares with live; fails when the line is broken |
 | SETSITE, habitat codes | engine/ev_habtype.jl | test_setsite_cuts.jl: ss_\*; test_plotdata.jl: ss_\* | compares with live |
 | COVER in CI uses the mapped habitat | engine/cover.jl | test_report.jl: ci~12276084010690_cover | compares with live; fails when the line is broken |
 
