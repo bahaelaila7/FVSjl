@@ -177,8 +177,6 @@ Read every record of a legacy `.key` file via the KEYRDR lexer, up to EOF or STO
 
 `write_keyfile(records, path)`: writes keyword records as a keyword file with FVS's fixed columns.
 
-`write_keyfile(records, path)`: writes keyword records as a keyword file with FVS's fixed columns.
-
 ## Step through a run
 
 A session stops where you say and can be asked and changed there. [Tutorial 8](tutorials/08-step-through.md) shows how. The names are those of FVS's own interface.
@@ -240,8 +238,6 @@ back from the restart file and FVS returns to its caller first.
 Read the stand that is running once more from the restart file. Returns the return code: 1 when it did not come from one.
 
 ### fvsGetRtnCode
-
-The return code: -1 before the start, 0 while the run goes on, 1 after an error, 2 when all stands are done.
 
 The return code: -1 before the start, 0 while the run goes on, 1 after an error, 2 when all stands are done.
 
@@ -434,17 +430,11 @@ Weighted reductions over the live trees. Pure (no mutation).
 
 `stand_ba(state)`: basal area, square feet per acre.
 
-`stand_ba(state)`: basal area, square feet per acre.
-
 ### stand_qmd
 
 `stand_qmd(state)`: quadratic mean diameter, inches.
 
-`stand_qmd(state)`: quadratic mean diameter, inches.
-
 ### stand_sdi
-
-`stand_sdi(state)`: stand density index, by the method of the variant.
 
 `stand_sdi(state)`: stand density index, by the method of the variant.
 
@@ -456,7 +446,5 @@ Crown competition factor (RELDEN): Σ over trees of the open-grown crown area
 (CCFCAL/ccfcal.f): `0.001803·crownwidth²·tpa` (or `0.001·tpa` for DBH ≤ 0.1).
 
 ### stand_top_height
-
-`stand_top_height(state)`: average height of the 40 thickest trees per acre, feet.
 
 `stand_top_height(state)`: average height of the 40 thickest trees per acre, feet.

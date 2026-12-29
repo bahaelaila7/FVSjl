@@ -2799,6 +2799,11 @@ Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.
   over what the cut trees left there; after a restart they start with 0. Seen in IE: live wood below 3 inches 0.03203 instead of 0.03206 tons per acre.
 - **COVER after stop point 6.** LCVATV, whether the cover model runs, is a local variable that TREGRO sets to false (base/tregro.f:28) and CVGO sets before the stop (base/gradd.f:197). A restart enters
   below that, at label 97, so CVCNOP is not called (gradd.f:261): the row for the end of that cycle in the canopy cover table is all 0.
+- **Root disease of the stand before (seen).** RDATV (rd/rdatv.f) answers RRTINV .OR. RRMAN. For a stand without RDIN that is false, so putstd.f:416 and 853 store nothing of the root disease model for it, and
+  getstd.f:841 reads nothing and clears nothing. After a restart such a stand goes on with the disease of the stand before it in the run: a third stand without RDIN, stopped at point 5 in 2022, has no
+  rows in FVS_RD_Sum in the ordinary run and four (2032 to 2062) after the restart, and its trees grow differently. FVSjl goes on without the disease.
+- **A rejected IF (seen).** EVIF sets IEVNTS(IEVT,1)=ICOD (evif.f:65) before EVCOMP compiles the expression. When EVCOMP rejects it (FVS12) the codes stay behind ICOD, and putstd.f:306 stores IEVCOD only up to ICOD-1.
+  After a restart the code of the event is 0, and every cycle gives FVS21 and exit status 20, which the ordinary run does not. A check that skips events whose IF was rejected would end both this and base/evif.f:65.
 - **The FVSSTAND file.** FSTOPEN, the file is open, is stored (pg/putstd.f:415), but the restarted run has no such file open: FVSSTD does not open it (vbase/fvsstd.f:117-125) and its records go to
   fort.27 instead of <key>.fst.
 
