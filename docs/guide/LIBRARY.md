@@ -39,8 +39,9 @@ julia build/library/build.jl <output directory> [variant ...]
 ```
 
 The build requires Julia 1.13, gcc (`CC` selects another compiler) and, the first time, network access: PackageCompiler is not a dependency of FVSjl
-and is installed in a separate environment in the output directory. The named variants are compiled in advance. Because the build requires considerable time and memory, name only
-the required variants. A build of all 24 variants has not been tested.
+and is installed in a separate environment in the output directory. The files of all 24 variants are always created. The named variants are
+compiled in advance and start immediately; the others are compiled when a process uses them for the first time, which takes one to several minutes. Without names, all variants are compiled in advance; this has not been
+tested and requires considerably more memory.
 
 The output directory then contains
 
@@ -70,7 +71,7 @@ The following values were measured on Linux x86-64, on a computer with 8 cores a
 Further variants increase the size and the build time. The library runs on every 64-bit x86 processor; `FVSJL_CPU_TARGET` selects a specific one for the build.
 
 The Fortran library of IE has a size of 13 MB and starts immediately. `build.jl` runs a synthetic stand of each variant during the build; all other
-functions, and the variants that were not named, are also available: Julia compiles their code when it is first needed in a process. This takes seconds for a function and several minutes for a variant. The libraries have been built on Linux only. Windows and macOS require changes to `build.jl` and `fvsjl_call.c`.
+functions are also available: Julia compiles them when they are first needed in a process, which takes seconds. The libraries have been built on Linux only. Windows and macOS require changes to `build.jl` and `fvsjl_call.c`.
 
 ### Notes for callers
 

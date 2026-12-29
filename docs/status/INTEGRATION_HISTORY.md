@@ -4,6 +4,18 @@
 > current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md). Moved here unchanged from
 > those two files on 2026-12-27.
 
+## Version 0.4.2 of 2026-12-29 (`sweep-0.4`, `rst-1228`, `sweep-text`, `app-docs`)
+
+The pilot of the final sweep: 2,400 stands with random mixes of keywords, reports and extensions, 100 in each variant, compared with FVS in all output files. The faults of FVSjl that it showed are
+repaired; 57 of the stands were kept and run again, 52 are equal and 5 differ for known reasons, 52 are now tests (`test/integration/test_pilot_cases.jl`). The 2,400 stands were not run again as a whole.
+FVSjl and the Fortran program read each other's restart files.
+
+Tests: the full suite passed in 405 of 406 files; the last one (DEBUG text of the extensions) was repaired and passes its 96 checks. The tiered suite passes for all 24 variants.
+TESTS_AFTER
+
+Also new: the documentation as a website in the web app and the container, eleven tutorials, the use of the shared library from Python (same output with the Fortran library), a shared library of 389 MB instead of 640 MB
+(all checks passed). `fvsjl export` takes the variant from the database; before, it wrote SN for every stand.
+
 ## Version 0.4.1 of 2026-12-29 (`port-1229`, `app-1229`)
 
 FVSjl calls the C library's math functions directly; the small Fortran library it used before is gone, and macOS and Windows use the openlibm of Julia

@@ -58,7 +58,7 @@ The routines of the FVS programming interface are available in three ways:
 julia build/library/build.jl lib IE
 ```
 
-The folder `lib` then contains `FVSie.so`. The build takes about half an hour and is required once. The library has the same functions as the one compiled from the Fortran source.
+The folder `lib` then contains `FVSie.so`. The build takes 10 to 30 minutes, requires about 14 GB of memory and is needed only once. The library has the same functions as the one compiled from the Fortran source.
 
 ### Python
 

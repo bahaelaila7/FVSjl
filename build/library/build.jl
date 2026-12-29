@@ -14,8 +14,9 @@ Sys.islinux() || @warn "only tried on Linux"
 const OUT = abspath(ARGS[1])
 const HERE = @__DIR__
 const ROOT = normpath(joinpath(HERE, "..", ".."))
-const VARIANTS = length(ARGS) > 1 ? lowercase.(ARGS[2:end]) :
-    split("ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws")
+const ALL = split("ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws")
+const VARIANTS = length(ARGS) > 1 ? lowercase.(ARGS[2:end]) : ALL        # compiled in advance; the others when a process first needs them
+all(in(ALL), VARIANTS) || (println("unknown variant among: ", join(VARIANTS, " ")); exit(2))
 const CC = get(ENV, "CC", "gcc")
 const WORK = joinpath(OUT, ".build")
 mkpath(WORK)
@@ -53,7 +54,7 @@ open(STUB, "w") do io
         println(io, "void $name(", join("void *" .* a, ", "), ") { void *v[] = {", join(a, ", "), "}; fvsjl_call(VARIANT, $k, v); }")
     end
 end
-for v in VARIANTS
+for v in ALL
     run(`$CC -O2 -fPIC -shared -DVARIANT=\"$v\" -Wl,-rpath,\$ORIGIN/fvsjl/lib -o $(joinpath(OUT, "FVS$v.so")) $STUB -L$(joinpath(ROOTDIR, "lib")) -lfvsjl_call`)
 end
-println("made ", length(VARIANTS), " libraries in ", OUT)
+println("made ", length(ALL), " libraries in ", OUT, "; compiled in advance: ", join(VARIANTS, " "))
