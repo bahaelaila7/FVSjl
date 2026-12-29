@@ -2023,6 +2023,7 @@ _variant_jfor(::AbstractVariant) = nothing
 
 function stand_kodfor(s)::Int
     v = s.variant; p = s.plot
+    v isa BritishColumbia && return 0                       # canada/bc/forkod.f, run by every PROCESS (bc initre.f:387)
     (v isa Ontario || v isa Southern) && return Int(p.user_forest_code)
     jf = _variant_jfor(v)
     jf === nothing && return Int(p.user_forest_code)
@@ -2250,6 +2251,7 @@ function write_dbs_atrtlist!(dbpath::AbstractString, caseid::AbstractString,
                                                         east ? "Ht2TDSBM" : "Ht2TDBM ") : _FVS_ATRTLIST_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", metric ? 34 : 35), ",") * ")")
         for (year, prdlen, rows) in cycles, r in rows
+            r === nothing && continue
             DBInterface.execute(stmt, (caseid, standid, Int(year), Int(prdlen), map(v -> v isa AbstractFloat ? _r9(v) : v, r)...))
         end
     finally

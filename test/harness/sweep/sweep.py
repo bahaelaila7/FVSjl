@@ -18,7 +18,7 @@ def plain(text):
     """The lines without what must differ: date, time, version, case number."""
     text = UUID.sub("<case>", text)
     text = re.sub(r"\d\d-\d\d-\d{4}(S?) +\d\d:\d\d:\d\d(\.\d+)?", r"<time>\1", text)          # TT's head line has a letter of the title behind the date
-    return [re.sub(r"VERSION +(ON +\()?[0-9a-f]{8} *(\) *)?--", r"VERSION \1--", l).rstrip() for l in text.replace("\r", "").split("\n")]
+    return [re.sub(r"VERSION +(ON +\()?[0-9a-f]{8} *(\) *)?(--)?", r"VERSION \1 ", l).rstrip() for l in text.replace("\r", "").split("\n")]
 
 
 def live(variant, d, limit):
@@ -59,9 +59,14 @@ def tables(path):
     c.close(); return out
 
 
+def list_units(key):
+    """The files' units that the tree list cards ask for. Two units with one file: FVS writes over its own text (gfortran keeps a place for each unit), FVSjl keeps all of it."""
+    return {float(l[20:30].strip() or 3) if re.fullmatch(r"[\d. ]*", l[20:30]) else 3.0 for l in key.split("\n") if l[:8].strip().upper() in ("TREELIST", "CUTLIST", "ATRTLIST")}
+
+
 def compare(a, b):
     """The places where two folders differ: [(file or table, column or kind, number, example)]."""
-    out = []; fa, fb = ({f for f in os.listdir(d) if f not in ("s.key", "stands.db", "jl_error.txt") and not f.startswith("fort.")} for d in (a, b))
+    out = []; key = open(a + "/s.key").read(); skip = {"s.trl"} if len(list_units(key)) > 1 else set(); fa, fb = ({f for f in os.listdir(d) if f not in ("s.key", "stands.db", "jl_error.txt") and f not in skip and not f.startswith("fort.")} for d in (a, b))
     for f in sorted(fa ^ fb): out.append((f, "only in " + ("live" if f in fa else "FVSjl"), 1, str(os.path.getsize(f"{a if f in fa else b}/{f}"))))
     for f in sorted(fa & fb):
         if f.endswith(".db"):
@@ -77,6 +82,7 @@ def compare(a, b):
                     if bad: out.append((t, col, len(bad), f"{bad[0][0]} {bad[0][1]}"))
         else:
             la, lb = (plain(open(f"{d}/{f}", errors="replace").read()) for d in (a, b))
+            if f == "s.out" and "\nDEBUG" not in key.upper(): la = [l for l in la if not l.startswith(" FMSVOL ISPC=")]       # SALVVOL prints these when FMEVSAL's DEBUG, never set (fmevmon.f:312), happens to be true
             bad = [(x, y) for x, y in zip(la, lb) if x != y]
             if len(la) != len(lb): out.append((f, "lines", abs(len(la) - len(lb)), f"{len(la)} {len(lb)}"))
             if bad: out.append((f, "text", len(bad), f"{bad[0][0].strip()[:110]} | {bad[0][1].strip()[:110]}"))

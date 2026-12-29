@@ -120,7 +120,7 @@ function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg =
     numseg == 0 && return (0f0, 0f0)
     # per-log endpoint raw DIBs (GETDIB TAPERMODEL); butt = dib at 4.5; top log forced ≥ MTOPP
     rawdib = zeros(Float32, numseg + 1)
-    rawdib[1] = dibat(4.5f0)
+    rawdib[1] = _butt_dib(dibat, stump)
     ht2 = stump
     @inbounds for i in 1:numseg
         ht2 += _AK_VOL_TRIM + loglen[i]

@@ -438,11 +438,6 @@ end
 function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::Float32 = s.control.cal_fnmin)
     t, c = s.trees, s.calib
     t.n > 0 && calbstat_head!(s)
-    # IREF (lnkchn.f:28-32, linked over the live records in physical = read order): the FVS_CalibStats row order.
-    empty!(c.cal_sp_order)
-    @inbounds for i in 1:t.n
-        sp = Int32(t.species[i]); sp in c.cal_sp_order || push!(c.cal_sp_order, sp)
-    end
     sd = s.coef.species
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     sigmar = s.variant isa Olympic ? OP_DG_SIGMAR :   # OP SIGMAR (op/blkdat.f); OP CSV has no dg_resid_sd column

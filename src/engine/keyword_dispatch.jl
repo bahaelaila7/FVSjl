@@ -5882,12 +5882,12 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # not in keywds.f's TABLE is ERRGRO(.TRUE.,1) FVS01 and is otherwise ignored.
         if wwpb_one_card(s, kw) && !s.control.dm_block_open
             kw_wwpb_one!(s, kw, rec, kr); continue
-        elseif kw in ext_stub_keywords(s.variant) || kw in disabled_insect_keywords(s)
+        elseif !s.control.dm_block_open && (kw in ext_stub_keywords(s.variant) || kw in disabled_insect_keywords(s))
             errgro!(s, 11); s.control.ext_stub_strict = true; continue
-        elseif unlinked_insect(s, kw)
+        elseif !s.control.dm_block_open && unlinked_insect(s, kw)
             kw == "WSBW" || errgro!(s, 11)                          # exbudl.f says nothing
             s.control.ext_stub_strict = true; continue
-        elseif s.control.ext_stub_strict && !(kw in FVS_BASE_KEYWORDS)
+        elseif s.control.ext_stub_strict && !s.control.dm_block_open && !(kw in FVS_BASE_KEYWORDS)
             fndkey_miss!(s, rec, kr); continue
         elseif s.control.dm_block_open && rec.status == KW_PARMS
             errgro!(s, 6; irecnt = kr.record_count); continue          # misin.f:135-142 (KODE < 0)

@@ -141,7 +141,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # FLAME>0), CRBURN (·.01, −1 = not set), SCH (−1 = not set); with no FLAMEADJ FLAME=−1, FLMULT=1, CRBURN=−1, SCH=−1.
     usrfl = flame_user > 0f0
     s.control.cfim.avh = s.plot.avg_height; s.control.cfim.atemp = atemp   # the FMPOFL of this year reads them too
-    fir_type = ""                            # the type behind FIRTYPE where it is not `fire_type` (USECFIM)
+    fir_type = ""                            # the crown fire type FMCANC sets (USECFIM)
     fire_type = "SURFACE"                    # FVS_BurnReport Fire_Type (fmcfir.f CFTMP); crown-fire branch overwrites
     # Effective crown-fraction-burned fed to the FMEFF crowning-kill term (fmeff.f:547-551, CURKIL = PMORT·FMPROB
     # + CRBURN·(FMPROB−PMORT·FMPROB)). FVS passes FMEFF the RESOLVED common CRBURN — the FMCFIR crown fraction
@@ -213,7 +213,6 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                 cr = _pofl_fmcfir(s, models, mois, fb, unsafe_trunc(Int, wind), fire_wind_reduction(fs.percov),
                                   cf2.cbd, cf2.actcbh, dpmod)
                 crb, hpa, fire_type = cr.crburn, fb.hpa, cr.cftype
-                fir_type = fire_type
                 # RFINAL is FFE COMMON: this FMCFIR (past its CBD>0 return) overwrites it, and the next FMPOFL scenario
                 # whose own FMCFIR returns early (CBD 0) reports it as POTSRATE(3|4) (MEASURED FVSbc_up Fir.20 after the
                 # 2030 SIMFIRE: 24.85 m/min — the burn's RFINAL — where jl kept the 2020 moderate scenario's 0.10).
@@ -403,10 +402,16 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # fmeff.f:573-600 (ICALL=0): FMSVTOBJ(FIRTYPE), SVMORT(1,FIRKIL,IYR), TCWD2, FMSVOUT — the SVS fire pictures.
         # FIRTYPE (fmcfir.f:315-337 / fmburn.f:414-422): 1 active or conditional crown, 2 passive, 3 surface.
         if s.svs isa SVSState || dbg_any(s)
-            fir_type == "" && (fir_type = fire_type)
-            svs_fire!(s, Int(year), flame, fir_type == "PASSIVE" ? 2 :
-                      (fir_type == "ACTIVE" || fir_type == "COND_CRN") ? 1 :
-                      fir_type == "USER_DEF" ? (crburn > 0f0 ? (crburn < 100f0 ? 2 : 1) : 3) : 3, fwind)
+            ft = s.control.ev_x.firtype                                     # as the last FMCFIR left it, also when there is no canopy
+            if (sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0) || (usrfl && crburn != -1f0 && !(s.variant isa Union{CentralStates,Southern}))
+                ft = crburn > 0f0 ? (crburn < 100f0 ? 2 : 1) : 3            # fmburn.f:414-422, :523-531
+            elseif s.variant isa Union{CentralStates,Southern}
+                ft = 3                                                      # fmburn.f:496
+            elseif fir_type != ""
+                ft = fir_type == "PASSIVE" ? 2 : 1                          # FMCANC (USECFIM)
+            end
+            s.control.ev_x.firtype = ft
+            svs_fire!(s, Int(year), flame, ft, fwind)
         end
         # FMSADD(IYR,1) (fmeff.f:608): bin the fire-killed trees into snag records (R6 variants, fmsadd_bin!)
         tr && _tr_fmsadd_head(s, Int(year), 1)

@@ -133,6 +133,7 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
         for (a, b) in (("SFRATE(FMOIS) = ", f.sfrate), ("SFRATE(2) = ", sfr2), ("RACT = ", ract), ("RINIT1 = ", rinit1), ("CRBURN = ", crburn)); trl(s, a, b); end
         trf(s, "(' FMCFIR FMOIS=',I2,' CFTMP=',A,' OINIT1=',F13.3,' OACT1=',F13.3,' RFINAL=',F13.3)", fmois, rpad(cftype, 8), oinit, oact, rfinal)
     end
+    s.control.ev_x.firtype = cftype == "PASSIVE" ? 2 : cftype == "SURFACE" ? 3 : 1
     return (; cftype, crburn, oinit, oact, rfinal)
 end
 

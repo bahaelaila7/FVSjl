@@ -4768,7 +4768,9 @@ function rd_spor!(rd::RootDiseaseState, d, cyear::Int32)
             st[k, idi, i, j, ispint + 1] = st[k, idi, i, j, ispint]
             st[k, idi, i, j, ispint] = 0.0f0
         end
-        rd.isdate[ispint + 1] = rd.isdate[ispint]; rd.isdate[ispint] = Int32(0)
+        # rdspor.f:249-250 stand inside the loops over the classes: the second of the 20 passes copies the 0 of the first, so an aged cohort
+        # has the date 0 and is released at the next call, however short the cycle.
+        rd.isdate[ispint + 1] = Int32(0); rd.isdate[ispint] = Int32(0)
         rd.lspflg[ispint + 1] = rd.lspflg[ispint]
         rd.lspflg[ispint] = false
     end
@@ -5859,10 +5861,10 @@ function rd_cycle_start!(s::StandState)
     _west_c0 = (s.variant isa CentralRockies || s.variant isa Utah || s.variant isa SouthCentralOregon ||
                 s.variant isa WestSierra || s.variant isa EastCascades || s.variant isa Klamath ||
                 s.variant isa WestCascades || s.variant isa PacificNorthwest) && Int(s.control.cycle) == 0 &&
-               length(s.calib.dub_wk2) == m
+               length(s.calib.dub_wk2) == n                 # (not the driver's size, which is still that before a thinning of this cycle)
     wsrc = (s.variant isa EasternMontana || s.variant isa InlandEmpire || _do220_c0) ? t.dg_prev :
            (s.variant isa BlueMountains && Int(s.control.cycle) == 0) ? bm_cycle0_dg(s) :
-           _west_c0 ? Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:m] :
+           _west_c0 ? Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:n] :
            t.diam_growth
     rd.wk1 = Float32[(i <= length(wsrc) ? wsrc[i] : 0.0f0) for i in 1:n]
     return

@@ -104,7 +104,7 @@ function nvel_jb2_vol(eq::AbstractString, reg::Int, forest::Int, d::Float32, h::
     loglen, numseg = _nvb_segmnt(opt, evod, lmerch, maxl, minl, trim, numseg)
     dibat(z) = _nvel_taper_cap(r1tap_dib(nf, d, h, z), d)
     dia = zeros(Float32, 21)                                         # GETDIB: LOGDIA(.,1)
-    stump > 4.5f0 || (dia[1] = _fw2_dclass(dibat(4.5f0)))
+    dia[1] = _fw2_dclass(_butt_dib(dibat, stump))
     ht2 = stump
     for i in 1:numseg
         ht2 = ht2 + trim + loglen[i]

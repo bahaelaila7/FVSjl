@@ -18,6 +18,9 @@ REPORTS = ["TREELIST         0.0", "CUTLIST          0.0", "ATRTLIST         0.0
 DATABASE = "DATABASE\nDSNOUT\nout.db\nDSNIN\nstands.db\nSTANDSQL\nSELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nENDSQL\nTREESQL\nSELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nENDSQL\nEND"
 
 
+INSECT = re.compile(r"^(DFB|MPB|DFTM|WSBW|BRUST)\b", re.M)      # FVSjl has these models also where the FVS programs were built without them: nothing to compare
+
+
 def card(k, *f):
     return (f"{k:<10}" + "".join(f"{x:10.1f}" if x is not None else " " * 10 for x in f)).rstrip()
 
@@ -50,7 +53,7 @@ def make(variant, n, folder, seed):
     stands = choose_stands(con, variant, n, rnd)
     acc = json.load(open(HERE + "/accepts.json")) if os.path.exists(HERE + "/accepts.json") else {}
     state = [("own" if variant in b["variants"] else "other") if variant in a["accepts"] else "crash" if variant in a["crashes"] else "refused" for b in lib for a in [acc.get(b["cards"], dict(accepts=[variant], crashes=[]))]]
-    group = {k: [b for b, t in zip(lib, state) if t == k] for k in ("own", "other", "refused", "crash")}
+    group = {k: [b for b, t in zip(lib, state) if t == k and not (k == "refused" and INSECT.search(b["cards"]))] for k in ("own", "other", "refused", "crash")}
     used, kw = collections.Counter(), collections.Counter()
 
     def pick():

@@ -12,6 +12,13 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - `FVS_Hrv_Carbon` is written only with `CARBREDB`, and `FVS_CalibStats` not for a stand without trees.
 - Potential fire report: a fuel model whose weight is zero is no longer listed.
 - Root disease with more spore centers than centers, and stand pictures after trees were removed from the list: no more reading outside of memory.
+- Root disease in the western variants: spore centers of the stumps of later years are kept or dropped as in FVS.
+- `COVER`, `CLIMATE` or another extension that a variant does not have no longer makes the keywords of a later `MISTOE` block unknown (BC, AK).
+- BC: the location code is 0 in `FVS_InvReference` and for the event monitor, as in FVS.
+- ON: trees with a negative number under a root in the volume equation no longer stop the run.
+- `FVS_ATRTList` is made also when no tree is left after a treatment. The rows of `FVS_CalibStats` come in the order of FVS when the inventory has dead trees.
+- Volume of trees with a stump higher than breast height, and expressions with more than 399 variables: as in FVS.
+- Stand pictures: a fire in a stand without a canopy is drawn as the fire type calculated before it; a pile burn in the year of a fire no longer changes which trees the fire kills in the picture.
 
 ## 0.4.1
 

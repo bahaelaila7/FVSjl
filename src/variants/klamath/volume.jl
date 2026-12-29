@@ -318,7 +318,7 @@ function nc_wo2w_merch(dibat, h::Float32; mtopp::Float32 = 6f0, mtops::Float32 =
     nsp = _nvb_numlog(opt, 2, lmp, 16f0, minlen, 0.5f0)
     nsp == 0 && return 0f0
     loglen_p, nsp = _nvb_segmnt(opt, 2, lmp, 16f0, minlen, 0.5f0, nsp)
-    dibl = _fw2_dclass(dibat(4.5f0)); ht2 = stump; vol4 = 0f0; lenms = 0f0
+    dibl = _fw2_dclass(_butt_dib(dibat, stump)); ht2 = stump; vol4 = 0f0; lenms = 0f0
     @inbounds for i in 1:nsp
         ht2 += 0.5f0 + loglen_p[i]; lenms += 0.5f0 + loglen_p[i]
         dib = dibat(ht2); (i == nsp && dib < mtopp) && (dib = mtopp)

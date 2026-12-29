@@ -2351,5 +2351,6 @@ function _atrtlist_capture!(s::StandState)
     for _ in reqs
         append!(c.atrtlist_capture, rows)
     end
+    isempty(rows) && push!(c.atrtlist_capture, nothing)     # every tree was removed: dbsatrtls.f:58 still creates the table
     return
 end

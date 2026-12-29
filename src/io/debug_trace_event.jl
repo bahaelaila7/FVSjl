@@ -168,7 +168,8 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
                      rpad(tok, 20), length(st), st[end])
             lstone = false
         else
-            k = _dbg_token(s, tok); push!(st, k); lstone = 1 <= k <= 9
+            k = _dbg_token(s, tok); k == 500 && return false             # EVMKV: its table is full (algcmp.f:414, GOTO 470)
+            push!(st, k); lstone = 1 <= k <= 9
         end
         return true
     end

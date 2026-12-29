@@ -50,6 +50,7 @@ function setup_calibrate!(s::StandState)
     dbg_sec!(s, :cratet)
     rg_cratet_bare(s)
     dbg_findag_note!(s)
+    s.calib.cal_sp_order = _cratet_iref(s)            # the order of the rows of FVS_CalibStats (dbscalib.f:124)
     mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
     dbg_sec!(s, :sitear)                              # the text of PREPARE stands ahead of the calibration table
     s.variant isa OregonCoast && oc_organon_prepare!(s)
@@ -1479,6 +1480,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                      wwpb_barrier::Union{Nothing,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
     dbg_icyc(s) == s.control.cycle + 1 || dbg_cycle!(s, Int(s.control.cycle) + 1)           # ICYC=ICYC+1; the .sum driver does it before SETSITE
+    s.svs isa SVSState && empty!(s.svs.prob_pile)
     s.fire === nothing || empty!(s.fire.prob_prefire)                                       # the densities before a burn hold for its cycle only (FMPROB=PROB, fmmain.f:109)
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
@@ -2634,7 +2636,8 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
     carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && (ctl0.ffe_snagsum || ctl0.ffe_snagout)) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
     # FVS 5315d09e: fmpofl.f no longer returns outside the POTFIRE window (IPFLMB/IPFLME) ⇒ DBSFMPF/DBSFMPFC run every
     # FMPOFL call; POTFIRDB alone requests the tables.
-    pf_rows = ((s.control.potfire_report_on || all_pf || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
+    # With stand pictures too: its FMCFIR leaves the FIRTYPE that a fire without a canopy is drawn with (fmsvfl.f:71).
+    pf_rows = ((s.control.potfire_report_on || all_pf || s.svs isa SVSState || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
                s.fire.active) ? Tuple[] : nothing
     hc_rows = (((has_db && ctl0.dbs_carbrept) || mr_wants(s, :hrv)) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
     rpt_on(s) && (_mrep(s).e[:ffe] = (; carb = carb_rows, pf = pf_rows, hc = hc_rows))

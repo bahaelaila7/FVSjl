@@ -69,6 +69,7 @@ mutable struct SVSState
     # SVMORT(0) (:164) comes after FMMAIN (:118) and FMKILL, and nothing resets FMPROB before the next FMSDIT
     fire_cycle::Int
     sngcnwt::Matrix{Float32}     # SNGCNWT(MXDEAD,0:3): CROWNW(0:3) of the tree when it died; only the API reads it (fvsSVSObjData)
+    prob_pile::Vector{Float32}   # PROB before this cycle's PILEBURN kill, which FVS takes off FMPROB only (fmtret.f:141-149)
 end
 
 function SVSState(stem::AbstractString, s::StandState)
@@ -87,7 +88,7 @@ function SVSState(stem::AbstractString, s::StandState)
              Float32[], Float32[], Float32[], 1, 0,
              zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
-             zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4))
+             zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4), Float32[])
 end
 
 @inline _svs_on(s::StandState) = s.svs isa SVSState
@@ -2194,7 +2195,7 @@ function _svs_fire!(s::StandState, iyr::Integer, flame::Float32, firtype::Intege
         sv.istatus[j] = st == 2 ? 5 : (st == 3 || st == 4) ? 6 : st
     end
     n = t.n
-    svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = fs.prob_prefire[1:n])   # fmeff.f:580
+    svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = length(sv.prob_pile) == n ? sv.prob_pile : fs.prob_prefire[1:n])   # fmeff.f:580: FIRKIL has the pile burn's kill, PROB is still whole
     _svs_fmprob_set!(sv, t.tpa, n)                                       # FMMAIN FMPROB=PROB − FMEFF's CURKIL (fmeff.f:547)
     sv.fire_cycle = Int(s.control.cycle)
     _svs_tcwd!(sv.tcwd2, fs.cwd)                                         # fmeff.f:582-598

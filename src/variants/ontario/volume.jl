@@ -305,6 +305,8 @@ end
 end
 
 # ── ZAKHT: height (ft) to the merch top diameter for the ZAK merch-vol call. ──
+# SQRT of a negative value is NaN in gfortran and goes on through the tests of volont.f:380 and varvol.f:349: no merchantable volume.
+@inline _on_sqrt(x::Float32)::Float32 = x < 0f0 ? NaN32 : sqrt(x)
 @inline function on_zakht(sp::Int, d_in::Float32, h_ft::Float32, bark::Float32, topd_in::Float32)
     d = d_in * ON_INtoCM
     h = h_ft * ON_FTtoM
@@ -340,7 +342,7 @@ end
           192f0*t21*b2*t30*t17 - 256f0*t21*t30*s*t43 +
           18f0*t21*b2*g2 + 18f0*t48*t22*s - 144f0*t21*s*t17 -
           144f0*t48*t30*g2*t5 + 27f0*t48*t30*t56 + 4f0*t35*t5
-    t62 = sqrt(ca_h * t60)
+    t62 = _on_sqrt(ca_h * t60)
     t69 = on_powf((9f0*t7*b2 - 72f0*t7*t9 + 27f0*t11*g2 +
                    27f0*t7*t13 + 2f0*t15 + 3f0*t3*t62)/t15/t43, 1f0/3f0)
     t71 = k*g2
@@ -350,13 +352,13 @@ end
     t79 = t73*ca_h
     t84 = 1f0/k
     t86 = 1f0/t69
-    t88 = sqrt((27f0*t6*t69 - 72f0*t71*t69 + 2f0*t74*t75*k*t17 +
+    t88 = _on_sqrt((27f0*t6*t69 - 72f0*t71*t69 + 2f0*t74*t75*k*t17 +
                 36f0*t79*b2 + 144f0*t79*t9 + 12f0*t73*k)*t84*t86)
     t90 = sqrt(6f0)
     t92 = t69*t88
     t99 = t88*t73
     t105 = t3*t69
-    t118 = sqrt((27f0*t6*t92 - 72f0*t71*t92 - t88*t74*t75*k*t17 -
+    t118 = _on_sqrt((27f0*t6*t92 - 72f0*t71*t92 - t88*t74*t75*k*t17 -
                  18f0*t99*t26 - 72f0*t99*ca_h*s*g2 - 6f0*t99*k -
                  324f0*t105*b2*k*g2 - 648f0*t105*ca_h*t17 +
                  81f0*t105*t22*k)*t84*t86/t88)

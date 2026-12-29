@@ -25,6 +25,17 @@ function _cal_iref(s, recs)
     return order, cnt
 end
 
+"""
+IREF as CRATET leaves it (cratet.f:225-241): the species in the order in which their first records, dead ones included, were read; numbered anew
+over the live records when a species has none.
+"""
+function _cratet_iref(s)
+    t = s.trees; n = t.n; nd = Int(t.ndead)
+    seq = length(s.calib.input_seq) == n + nd ? sortperm(s.calib.input_seq) : collect(1:n+nd)
+    order, _ = _cal_iref(s, seq); live, _ = _cal_iref(s, (i for i in seq if i <= n))
+    return n > 0 && length(live) != length(order) ? live : order
+end
+
 "cratet.f, from the headings to the count of missing crown ratios; the records must still be as read (ORGANON's PREPARE excepted)."
 function mr_calibration_open!(s)
     m = _mrep(s); m === nothing && return

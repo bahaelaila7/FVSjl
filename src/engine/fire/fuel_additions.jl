@@ -609,6 +609,7 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
     resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)
     is_sprout = coef_col(coef, :is_sprouting)
     pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; idx = Int[]
+    s.svs isa SVSState && (s.svs.prob_pile = t.tpa[1:t.n])
     @inbounds for i in 1:t.n
         trkil = t.tpa[i] * trmort
         if trkil >= t.tpa[i]
