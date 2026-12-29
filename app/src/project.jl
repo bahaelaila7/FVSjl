@@ -16,6 +16,8 @@ mutable struct App
     port::Int
     key::String                        # known only to the user who started the app, see server.jl
     cache::Dict{String,Any}
+    reader::Any                        # reads large databases, see source.jl
+    files::Union{Nothing,String}       # folder of the user that the app may read
 end
 
 const _NAME = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
