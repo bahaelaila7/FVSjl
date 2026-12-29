@@ -751,7 +751,7 @@ function write_dbs_error!(dbpath, caseid::AbstractString, standid::AbstractStrin
             DBInterface.execute(stmt, (caseid, sids === nothing ? standid : sids[k], rpad(first(m, 256), 256)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end

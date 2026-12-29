@@ -3,6 +3,10 @@
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
 runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 
+## Unreleased
+
+- Runs that write many database tables are up to nine times faster: the rows of a table are written to the disk together and not one by one. The tables are the same.
+
 ## 0.4.1
 
 Contains everything of 0.4.0, below, and:

@@ -17,14 +17,23 @@ using DBInterface
 # so stands run on parallel tasks from one cwd can share a file: wait out SQLite's lock instead of failing.
 function _dbs_out_db(dbpath::AbstractString)
     # A database that cannot be opened or written: FVS prints SQLite's message for every statement and goes on.
-    dbs_memory_on() && return SQLite.DB(_DBS_MEM_URI)                  # fvsSetMemoryTables (src/api/tables.jl)
+    dbs_memory_on() && return _dbs_begin!(SQLite.DB(_DBS_MEM_URI))                  # fvsSetMemoryTables (src/api/tables.jl)
     db = (_dbs_openable(dbpath) && (!isfile(dbpath) || iswritable(dbpath))) ? SQLite.DB(dbpath) : SQLite.DB()
     SQLite.busy_timeout(db, 60_000)
     # FVSJL_DB_NOSYNC=1 (test runs and sweeps): no forced disk writes. The tables are the same; a power failure during the run can spoil the file.
     if get(ENV, "FVSJL_DB_NOSYNC", "") == "1"
         for q in ("PRAGMA synchronous=OFF", "PRAGMA journal_mode=MEMORY"), _ in DBInterface.execute(db, q); end
     end
-    return db
+    return _dbs_begin!(db)
+end
+
+# All that a writer does between opening and `_dbs_close` is one transaction, as FVS has Begin and Commit around the rows of a table (dbs_fiavbc_trls.f:64, dbsatrtls.f:83). Without it
+# SQLite waits for the disk after every row. IMMEDIATE: runs that share a file wait for each other at the start and not in the middle, where SQLite would give up at once.
+_dbs_begin!(db) = (DBInterface.execute(db, "BEGIN IMMEDIATE"); db)
+"Keep what was written, also after an error, and close."
+function _dbs_close(db)
+    try; DBInterface.execute(db, "COMMIT"); finally; SQLite.close(db); end
+    return nothing
 end
 
 # Robust table creation: `CREATE TABLE IF NOT EXISTS` keeps a STALE table from an older jl
@@ -95,7 +104,7 @@ function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standi
             (caseid, stand_cn, standid, mgmt_id, title, keyword_file, _r9(sampling_wt),   # dbscase.f:268-275 list-directed SAMWT text
              variant, "FVSjl" * _FVSJL_VERSION, strip(FVS_VERSION_DATE), groups, run_datetime))
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -131,7 +140,7 @@ function write_dbs_summary!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, _dbs_row(r)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -178,7 +187,7 @@ function write_dbs_summary_metric!(dbpath::AbstractString, caseid::AbstractStrin
                 Float64(r.mai), r.fortype, r.sizecls, r.stockcls))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -219,7 +228,7 @@ function write_dbs_carbon!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(hasproperty(r, :removed) ? r.removed : 0f0), rel))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -264,7 +273,7 @@ function write_dbs_econharvest_rows!(dbpath::AbstractString, caseid::AbstractStr
                 String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), sticky...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -301,7 +310,7 @@ function write_dbs_econsummary!(dbpath::AbstractString, caseid::AbstractString, 
                 r.ft3, r.bf, Float64(r.rate), nn(r.given)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -350,7 +359,7 @@ function write_dbs_fuels!(dbpath::AbstractString, caseid::AbstractString,
                 round(Int, cv(f.removed), RoundNearestTiesAway)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -405,7 +414,7 @@ function write_dbs_snagsum!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(h[7] + f[7])))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -460,7 +469,7 @@ function write_dbs_snagdet!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -522,7 +531,7 @@ function write_dbs_strclass!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, Tuple(vals))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -584,7 +593,7 @@ function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
                 Int(n), Float64(cort), missing, missing, Float64(cort)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -648,7 +657,7 @@ function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standi
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -676,7 +685,7 @@ function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString,
                 String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(tpa)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -719,7 +728,7 @@ function write_dbs_summary2!(dbpath::AbstractString, caseid::AbstractString, sta
             DBInterface.execute(stmt, (caseid, standid, r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -803,7 +812,7 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -872,7 +881,7 @@ function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -941,7 +950,7 @@ function write_dbs_dm_stndsum!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(st.stdmr), Float64(st.stdmi)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -977,7 +986,7 @@ function write_dbs_dm_sppsum!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1009,7 +1018,7 @@ function write_dbs_dm_szsum!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1048,7 +1057,7 @@ function write_dbs_bm_main!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(r.TPA_SanRemvLv), Float64(r.TPA_SanRemLvDd), Float64(r.VolRemSan), Float64(r.VolRemSalv)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1093,7 +1102,7 @@ function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, vals)
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1120,7 +1129,7 @@ function write_dbs_bm_vol!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, vals)
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1160,7 +1169,7 @@ function write_dbs_bm_bkp!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, vals)
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1202,7 +1211,7 @@ function write_dbs_rd_sum!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(r.New_Inf_Prp_Ins), Float64(r.New_Inf_Prp_Exp), Float64(r.New_Inf_Prp_Tot)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1254,7 +1263,7 @@ function write_dbs_rd_beetle!(dbpath::AbstractString, caseid::AbstractString, st
                 Float64.(mout)..., Float64(ot), Float64(ol), Float64(tot)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1305,7 +1314,7 @@ function write_dbs_rd_det!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1342,7 +1351,7 @@ function write_dbs_canprofile!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1384,7 +1393,7 @@ function write_dbs_dwd_vol!(dbpath, caseid::AbstractString, standid::AbstractStr
                 Float64.(map(cv, dw.vol_hard))..., Float64.(map(cv, dw.vol_soft))...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1402,7 +1411,7 @@ function write_dbs_dwd_cov!(dbpath, caseid::AbstractString, standid::AbstractStr
                 Float64.(dw.cov_hard)..., Float64.(dw.cov_soft)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1455,7 +1464,7 @@ function write_dbs_burnreport!(dbpath, caseid::AbstractString, standid::Abstract
                 mw(1), ww(1), mw(2), ww(2), mw(3), ww(3), mw(4), ww(4)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1503,7 +1512,7 @@ function write_dbs_mortality!(dbpath, caseid::AbstractString, standid::AbstractS
                 clsvals(b.clskil, b.totcls)..., Float64(bam(b.killed_ba)), Float64(vom(b.killed_vol))))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1539,7 +1548,7 @@ function write_dbs_consumption!(dbpath, caseid::AbstractString, standid::Abstrac
                 Float64(cv(c.smoke25)), Float64(cv(c.smoke10))))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1618,7 +1627,7 @@ function write_dbs_potfire!(dbpath, caseid::AbstractString, standid::AbstractStr
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1643,7 +1652,7 @@ function write_dbs_potfire_cond!(dbpath, caseid::AbstractString, standid::Abstra
             DBInterface.execute(stmt, (caseid, standid, lab, Float64(w), t, map(Float64, c.mois)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1674,7 +1683,7 @@ function write_dbs_hrvcarbon!(dbpath, caseid::AbstractString, standid::AbstractS
                 Float64(r.stored), Float64(r.removed)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2158,7 +2167,7 @@ function write_dbs_invref!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, (loc ? (_invref_kodfor(s),) : ())..., r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2234,7 +2243,7 @@ function write_dbs_atrtlist!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, Int(year), Int(prdlen), map(v -> v isa AbstractFloat ? _r9(v) : v, r)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2342,7 +2351,7 @@ function write_dbs_cutlist!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, Int(year), Int(prdlen), map(v -> v isa AbstractFloat ? _r9(v) : v, r)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2374,7 +2383,7 @@ function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, row)
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2397,7 +2406,7 @@ function write_dbs_treelist!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, year, prdlen, r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2488,7 +2497,7 @@ function write_dbs_treelist_metric!(dbpath::AbstractString, caseid::AbstractStri
             DBInterface.execute(stmt, (caseid, standid, year, prdlen, r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
