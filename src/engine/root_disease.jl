@@ -4913,7 +4913,8 @@ function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int
         end
         knt = 1
         tr && _rdl(rd, "IN RDSHRK: ISHR=", ishr, " NDIF=", nscen - ishr, " NSCEN(IDI)=", nscen, " (AT 700 LOOP)")
-        @inbounds for _ in 1:(nscen - ishr)                              # DO 700
+        # NSCEN can be larger than NCENTS: rdshrk.f:258 then reads IPNT beyond the centers and with it SHCENT anywhere (FVSbm_up stops with a segmentation fault); there is no center to clear
+        @inbounds for _ in 1:min(nscen - ishr, ncents)                   # DO 700
             icen = ipnt[knt]
             tr && _rdl(rd, "IN RDSHRK: I=", knt, " KNT=", knt, " ICEN=", icen)
             knt += 1

@@ -71,7 +71,7 @@ function _fm_mort!(io, s, burns)
 end
 
 _fm_models(m, w) = (r = [(Int(m[k]), Int(w[k])) for k in eachindex(m) if m[k] != 0]; isempty(r) ? [(0, 0)] : r)
-_fm_models(m, w, nf::Int) = any(!=(0), m) ? _fm_models(m, w) : fill((0, 0), nf)
+_fm_models(m, w, nf::Int) = any(!=(0), m) ? [(Int(m[k]), Int(w[k])) for k in 1:min(nf, length(m))] : fill((0, 0), nf)
 function _fm_pot!(io, s, rows)
     met = _met(s); cfim = met && s.control.cfim.on; two = s.variant isa Southern || s.variant isa CentralStates; r32 = "-"^132
     _fm_head(io, s, :pot, 132, " "^40 * "POTENTIAL FIRE REPORT (BASED ON STOCKABLE AREA)")
@@ -118,9 +118,9 @@ function _fm_pot!(io, s, rows)
     println(io, r32)
     for (yr, r) in rows
         if two
-            list(m, w) = sprint(b -> ffmt(b, "(8I4)", _fm_models(m, w)...))[1:end-1]
+            list(m, w, nf) = sprint(b -> ffmt(b, "(8I4)", _fm_models(m, w, nf)...))[1:end-1]
             ffmt(io, "(I4,2(1X,F5.1),2X,I3,1X,F6.3,1X,2(2X,I3),1X,I5,1X,I6,2X,F4.2,1X,F5.2,2X,A,2X,A)", yr, r.surf_sev, r.surf_mod, Int(r.canopy_ht), r.cbd,
-                 Int(r.mort_ba_sev), Int(r.mort_ba_mod), Int(r.mort_vol_sev), Int(r.mort_vol_mod), r.smoke_sev, r.smoke_mod, rpad(list(r.smod, r.swt), 32), list(r.fmod, r.fwt))
+                 Int(r.mort_ba_sev), Int(r.mort_ba_mod), Int(r.mort_vol_sev), Int(r.mort_vol_mod), r.smoke_sev, r.smoke_mod, rpad(list(r.smod, r.swt, r.snfmods), 32), list(r.fmod, r.fwt, r.nfmods))
         elseif met
             ftm(x) = Float32(x) * 0.3048f0; vo(x) = _ffix(Float32(x) * 0.0699713f0); smk(x) = Float32(x) * _CONV_TONS
             if cfim            # FORMAT 69; the last three heading groups have no columns in the row
@@ -138,7 +138,7 @@ function _fm_pot!(io, s, rows)
         else
             ffmt(io, "(I4,2(1X,F5.1),2(1X,I3),1X,A1,2X,A1,2(1X,F4.2),2(1X,F6.1),1X,I3,1X,F6.3,2(2X,I3),1X,I5,1X,I6,1X,F4.2,1X,F5.2,2X,8(1X,I3))", yr, r.surf_sev, r.surf_mod,
                  _ffix(Float32(r.tot_sev) + 0.5f0), _ffix(Float32(r.tot_mod) + 0.5f0), first(r.type_sev, 1), first(r.type_mod, 1), r.ptorch_sev, r.ptorch_mod, r.torch_index, r.crown_index,
-                 Int(r.canopy_ht), r.cbd, Int(r.mort_ba_sev), Int(r.mort_ba_mod), Int(r.mort_vol_sev), Int(r.mort_vol_mod), r.smoke_sev, r.smoke_mod, _fm_models(r.fmod, r.fwt)...)
+                 Int(r.canopy_ht), r.cbd, Int(r.mort_ba_sev), Int(r.mort_ba_mod), Int(r.mort_vol_sev), Int(r.mort_vol_mod), r.smoke_sev, r.smoke_mod, _fm_models(r.fmod, r.fwt, r.nfmods)...)
         end
     end
 end
@@ -278,7 +278,10 @@ function fm_soilheat!(s, year::Int, mois::Matrix{Float32}, burnseas::Int, crburn
     rpt_on(s) || (first(fm_fofem(p)) == "" || rcdset!(s, 2); return)          # without the report FOFEM's message still sets the exit status
     _tr_fmsoilheat(s, year, burnseas, p)
     msg, tmp, d60, d275 = fm_fofem(p)
-    gen_id!(s, :soil)
+    if !gen_has(s, :soil)
+        gen_id!(s, :soil); n = get(_mrep(s).e, :gen_rdtreg, nothing)          # the number comes before those that RDTREG gave to its reports in this cycle
+        n === nothing || (g = _mrep(s).e[:gen]; insert!(g, n + 1, pop!(g)))
+    end
     if msg != ""
         rcdset!(s, 2)                                      # fmsoilheat.f:245
         # fofem_msg is an array of single characters: FORMAT (/' ******** ERROR: …:', A) starts over for each of them

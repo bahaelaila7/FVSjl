@@ -2703,10 +2703,9 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         _dbs_mark!(o, k, c.error_msgs)
     elseif k === :calibstats                              # DBSCALIB (dgdriv.f DBSCALIB(1) / regent.f DBSCALIB(2), CRATET)
         (c.dbs_calibstats && !(k in o.called)) || return
-        # canada/on's dgdriv.f/regent.f never call DBSCALIB; without projectable trees DGDRIV returns first everywhere and
-        # REGENT too in these builds (`IF (ITRN.LE.0) RETURN`; the others GO TO 91, whose DBSCALIB(2) makes an empty table).
-        (s.variant isa Ontario || (s.trees.n == 0 && s.variant isa Union{InlandEmpire,Kootenai,Klamath,CentralIdaho,
-            BritishColumbia,Teton,EasternMontana})) && return (push!(o.called, k); nothing)
+        # canada/on's dgdriv.f/regent.f never call DBSCALIB; without projectable trees both calls are jumped over in every variant (`IF (ITRN.LE.0)` RETURN or GO TO 91,
+        # behind DBSCALIB(2)), and there is no table.
+        (s.variant isa Ontario || s.trees.n == 0) && return (push!(o.called, k); nothing)
         write_dbs_calibstats!(p, id, sid, s.calib, s.coef; fnmin = c.cal_fnmin)
         push!(o.called, k)
     elseif k === :stats                                   # DBSSTATS (stats.f:447/456, fvs.f:317; ISTATS1/2)
@@ -2832,7 +2831,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         (first_call && o.pf[1][3]) && write_dbs_potfire_cond!(p, id, sid, o.pf[1][2].cond; metric = met)
         _dbs_mark!(o, k, o.pf)
     elseif k === :hrvcarbon                               # DBSFMHRPT (fmchrvout.f:126, fmmain.f:210)
-        o.hc === nothing && return
+        (o.hc === nothing || !c.dbs_carbrept) && return         # dbsfmhrpt.f:84 ICHRPT: CARBREDB, as for FVS_Carbon; the text report (CARBCUT) alone makes no table
         pend = _dbs_pending(o, k, o.hc)
         isempty(pend) || write_dbs_hrvcarbon!(p, id, sid, pend)
         _dbs_mark!(o, k, o.hc)

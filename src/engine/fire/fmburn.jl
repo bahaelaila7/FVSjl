@@ -509,7 +509,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     _sncs = s.variant isa Southern || s.variant isa CentralStates
     _alluser = sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0
     (flameadj && !(_sncs && fire_carries && !_alluser)) && (fire_type = "USER_DEF")
-    isempty(models) || (s.control.cfim.nfmods = length(models))
+    isempty(models) || (s.control.cfim.nfmods = _nfmods(models))
     if tr
         ifire = Int(fs.pburnyr) == Int(year) ? 2 : 1; fmd = isempty(models) ? 0 : Int(models[1][1]); ct = rpad(fire_type, 8)
         dbg(s, "FMBURN") && trf(s, "(' FMBURN CALLING FMFOUT, FLAME=',F7.2,' FMD=',I7,' IFIRE=',I2,' CFTMP=',A)", flame, fmd, ifire, ct)

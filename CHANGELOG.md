@@ -8,6 +8,10 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - Runs that write many database tables are up to nine times faster: the rows of a table are written to the disk together and not one by one. The tables are the same.
 - When the output database cannot be used (the file is no database, or its folder is read-only), the run goes on without tables, as in FVS, and no longer stops with an error.
 - A run of 40 cycles, the largest number, no longer stops with an error at its end.
+- SN, NC, OC and OP: the 40th cycle has 10 years, as in FVS, unless `TIMEINT` says otherwise.
+- `FVS_Hrv_Carbon` is written only with `CARBREDB`, and `FVS_CalibStats` not for a stand without trees.
+- Potential fire report: a fuel model whose weight is zero is no longer listed.
+- Root disease with more spore centers than centers, and stand pictures after trees were removed from the list: no more reading outside of memory.
 
 ## 0.4.1
 

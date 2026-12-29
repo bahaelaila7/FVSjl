@@ -1539,6 +1539,9 @@ function bm_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
 end
 
+"NFMODS (fmdyn.f:412-419, fmusrfm.f:173-181): the models before the first with a weight of at most 1E-6; the reports list only these."
+_nfmods(models) = min(4, something(findfirst(m -> m[2] <= 1f-6, models), length(models) + 1) - 1)
+
 """
     _fmdyn(sm, lg, eqwt) -> Vector{Tuple{Int,Float32}}
 

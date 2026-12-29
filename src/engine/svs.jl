@@ -1115,7 +1115,7 @@ function _svrmov!(s::StandState, sv::SVSState, prob::Vector{Float32}, remove::Ve
     end
     ntoadd = zeros(Int, itrn); fracad = zeros(Float32, itrn); nobts = zeros(Int, itrn)
     @inbounds for k in 1:sv.nsvobj                                       # :138-147
-        (sv.iobjtp[k] == 1 && sv.is2f[k] > 0) && (nobts[sv.is2f[k]] += 1)
+        (sv.iobjtp[k] == 1 && 0 < sv.is2f[k] <= itrn) && (nobts[sv.is2f[k]] += 1)          # a higher number counts in FVS for a record that is not there (NOBTS has MAXTRE places)
     end
     @inbounds for i in 1:itrn                                            # :151-183
         rmv = iswtch == 4 ? 0f0 : remove[i]

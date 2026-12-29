@@ -17,8 +17,8 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 def plain(text):
     """The lines without what must differ: date, time, version, case number."""
     text = UUID.sub("<case>", text)
-    text = re.sub(r"\d\d-\d\d-\d{4} +\d\d:\d\d:\d\d(\.\d+)?", "<time>", text)
-    return [re.sub(r"VERSION +\S+ +--", "VERSION --", l).rstrip() for l in text.replace("\r", "").split("\n")]
+    text = re.sub(r"\d\d-\d\d-\d{4}(S?) +\d\d:\d\d:\d\d(\.\d+)?", r"<time>\1", text)          # TT's head line has a letter of the title behind the date
+    return [re.sub(r"VERSION +(ON +\()?[0-9a-f]{8} *(\) *)?--", r"VERSION \1--", l).rstrip() for l in text.replace("\r", "").split("\n")]
 
 
 def live(variant, d, limit):

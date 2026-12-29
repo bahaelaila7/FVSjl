@@ -480,7 +480,8 @@ function build_cycle_schedule!(s::StandState)
     per = round(Int, c.year); per < 1 && (per = 5)
     iy = c.cycle_year
     @inbounds for k in 2:MAXCY1                         # cumulate per-cycle lengths → boundary years
-        len = c.cycle_lengths[k] > 0 ? Int(c.cycle_lengths[k]) : per
+        # the 40th cycle: GRINIT gives a length to IY(1:MAXCYC) and -1 to IY(MAXCY1), which fvs.f:112 makes 10, also in the variants whose cycles have 5 years; TIMEINT for all cycles sets it
+        len = c.cycle_lengths[k] > 0 ? Int(c.cycle_lengths[k]) : k == MAXCY1 && !c.ev_x.timeint_all ? 10 : per
         iy[k] = iy[k-1] + Int32(len)
     end
     for yr in c.cycleat_years                           # CYCLEAT insert (fvs.f:116-135)
@@ -1849,7 +1850,10 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
     rd_fire_post = rd_stand && (stash !== nothing) && _ffe_kill_due(s)
     dbg_sec!(s, :rdtreg)
-    (rd_post_triple || rd_fire_post) || root_disease_treg!(s, fint)  # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+    if !(rd_post_triple || rd_fire_post)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+        rpt_on(s) && _ffe_kill_due(s) && (_mrep(s).e[:gen_rdtreg] = length(get(_mrep(s).e, :gen, ())))     # FMMAIN comes before RDTREG (gradd.f:118/131): see fm_soilheat!
+        root_disease_treg!(s, fint)
+    end
     # FFE SIMFIRE this cycle? FVS computes MORTS (GRINCR) on the FULL pre-fire stand into WK2,
     # then GRADD's FMKILL sets WK2(I)=MAX(WK2(I),FIRKIL(I)) (fmkill.f:86) — a tree dies from
     # whichever is LARGER, density/background MORTS or fire, NOT both summed. The old code ran
@@ -1918,6 +1922,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     dbg_sec!(s, :morts)
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
                                            mis_fire = mis_defer && !mis_post, insects = ins, beetles = seam, full_prob_out = rd_fp, fkv_out = rd_fk)
+    rpt_on(s) && delete!(_mrep(s).e, :gen_rdtreg)
     s.control.fatal && return nothing            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
     if rd_fire_post && tripled
         # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then

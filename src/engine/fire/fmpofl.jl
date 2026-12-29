@@ -479,7 +479,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             eff = ((sc[1].pflam, sc[1].sch, sc[1].crburn, sc[1].burnseas, sc[1].psburn, sc[1].tsbase, sc[1].bcrown0),
                    (sc[2].pflam, sc[2].sch, sc[2].crburn, sc[2].burnseas, sc[2].psburn, sc[2].tsbase, sc[2].bcrown0)),
             cfim_sev = sc[1].cfim, cfim_mod = sc[2].cfim,
-            nfmods = isempty(sc[2].models) ? s.control.cfim.nfmods : length(sc[2].models),   # ON without a fire: FMUSRFM zeroed FMOD, NFMODS stays
+            snfmods = _nfmods(sc[1].models),
+            nfmods = isempty(sc[2].models) ? s.control.cfim.nfmods : _nfmods(sc[2].models),   # ON without a fire: FMUSRFM zeroed FMOD, NFMODS stays
             povolk_sev = 0f0, povolk_mod = 0f0,                                  # raw POVOLK (metric DBSFMPF converts)
             # the FMPOFL COMMON the POTSRATE/POTREINT/POTFTYPE/FUELMODS event-monitor functions read (fmpofl.f:207-220):
             # SFRATE, RFINAL (SN/CS never run FMCFIR and a CBD≤0 FMCFIR returns early ⇒ RFINAL keeps its last value, zero COMMON
