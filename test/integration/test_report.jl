@@ -34,3 +34,19 @@ end
         @test k === nothing
     end
 end
+
+@testset "files that stay beside the keyword file vs live" begin      # make_goldens.py `left`: GENRPT's and ESINIT's files, the stand pictures' titles, the case of a stand cut off by STOP
+    for f in filter(startswith("left_"), readdir(joinpath(_RP_DIR, "keys")))
+        k = f[1:end-4]; v = split(k, '_')[2]; d = mktempdir()
+        cp(joinpath(_RP_DIR, "keys", f), joinpath(d, "s.key")); symlink(joinpath(_RP_FIX, "tiered", v, "stands.db"), joinpath(d, "stands.db"))
+        cd(() -> FVSjl.run_keyfile("s.key"; variant = VAR[uppercase(v)], output = :mainout), d)
+        t = ""
+        for g in sort(readdir(d)); p = joinpath(d, g)
+            if endswith(g, r"pt\.txt|_index\.svs"); t *= "==== $g\n" * read(p, String)
+            elseif endswith(g, ".svs"); t *= "==== $g\n" * readline(p; keep = true)
+            elseif g == "out.db"; t *= "==== $g cases $(length(collect(FVSjl.DBInterface.execute(FVSjl.SQLite.DB(p), "SELECT 1 FROM FVS_Cases"))))\n"; end
+        end
+        @test (k, split(t, '\n')) == (k, split(read(`gzip -dc $(joinpath(_RP_DIR, "live", k * ".txt.gz"))`, String), '\n'))
+        rm(d; recursive = true, force = true)
+    end
+end

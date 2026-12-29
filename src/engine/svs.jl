@@ -1466,7 +1466,7 @@ function _svout!(s::StandState, sv::SVSState, iyear::Integer, ifmclfg::Integer, 
     io = IOBuffer()
     pltgeo = sv.imetric == 0 ? (sv.iplgem < 2 ? "#PLOTSIZE 208.71 208.71" : "#ROUNDPLOT 235.5") :
                                (sv.iplgem < 2 ? "#PLOTSIZE 100.00 100.00" : "#ROUNDPLOT 112.84")
-    print(io, "#TITLE Stand=", sv.stand, " Year=", _svs_i4(iyear), " ", amsg, "\n",
+    print(io, "#TITLE Stand=", rpad(sv.stand, 1), " Year=", _svs_i4(iyear), " ", amsg, "\n",
           "#TREEFORM ", _svs_treeform(s.variant), ".TRF\n#FORMAT 2\n", pltgeo, "\n")
     print(io, sv.imetric == 0 ? "#UNITS ENGLISH\n" : "#UNITS METRIC\n")
     print(io, ";                  trcl  stus             fang\n",
@@ -1499,8 +1499,8 @@ function _svout!(s::StandState, sv::SVSState, iyear::Integer, ifmclfg::Integer, 
     (tr && ifmclfg == 3) && _tr_svcdbh(s, sv, t.tpa, Float32[], 0)
     (dbg_any(s) && haskey(_mrep(s).e, :tr_copy)) && return pic                              # a replay for the trace writes no files
     open(pic, "w") do f; write(f, take!(io)); end
-    open(string(sv.stem, "_index.svs"), "a") do f                        # :201-202 / :210-211 FORMAT 10
-        print(f, "\"Stand=", sv.stand, " Year=", _svs_i4(iyear), " ", amsg, "\" \"", pic, "\"\n")
+    open(string(sv.stem, "_index.svs"), "a") do f                        # :201-202 / :210-211 FORMAT 10; NPLT(1:MAX(1,ISTLNB(NPLT))): one blank without a stand id
+        print(f, "\"Stand=", rpad(sv.stand, 1), " Year=", _svs_i4(iyear), " ", amsg, "\" \"", pic, "\"\n")
     end
     push!(sv.files, pic)
     return pic
@@ -2126,11 +2126,13 @@ function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     saved = deepcopy(s.fire)
     sched = deepcopy(s.control.schedule)
     pc = saved.shrub.prev_percov
+    m = _mrep(s); m === nothing || (m.e[:fmcba_svstart] = true)          # `ffe_done!`: ISWTCH = 1, no OPDONE ({v}/fmcba.f, e.g. ci/fmcba.f:474, :517, :537)
     try
         dbg_any(s) ? tr_direct(() -> _tr_fmcba_run(s), s) : fmcba!(s)
         pc = s.fire.percov
         f()
     finally
+        m === nothing || delete!(m.e, :fmcba_svstart)
         s.fire = saved
         s.control.schedule = sched
         # …except PERCOV, which nothing resets: cycle 1's FMCBA takes it as OPERCOV for the CCCHNG of the NC/WS/CA/OC

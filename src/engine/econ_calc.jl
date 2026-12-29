@@ -327,8 +327,10 @@ function econ_setp!(s::StandState)
     (ec === nothing || !ec.active) && return
     c = _ec_calc!(s)
     if c.econ_start_year == -9999                                        # no valid STRTECON keyword
-        push!(c.events, EconEvent(ECON_START_ACT, Int32(cycle_year_at(s.control, 0)),
-                                  Int32(length(c.events) + 1), Float32[0, 0, 0], Int32(0)))
+        # OPNEW's date is IY(1): in a run from year 0 that is a date for every cycle (ecsetp.f before opexpn.f:40-67)
+        for ic in 0:(cycle_year_at(s.control, 0) > 0 ? 0 : Int(s.control.ncycle_eff) - 1)
+            push!(c.events, EconEvent(ECON_START_ACT, Int32(run_dated(cycle_year_at(s.control, ic))), Int32(length(c.events) + 1), Float32[0, 0, 0], Int32(0)))
+        end
         c.econ_start_year = Int32(9999)
     end
     for i in axes(c.rev, 1), j in 1:ECON_MAX_REV_UNITS                   # RDPSRT descending-diameter index
@@ -354,7 +356,7 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
             for e in evs
                 at = expn_date(s.control, e.date); prm = e.params
                 idt = act_card_date(s, e.code, at, prm)
-                e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, at, e.params, idt)
+                e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, at, e.params, idt; rank = before_cuts == 0 ? 12 : 51)
             end
             c.econ_start_year = Int32(idt)
             c.pretend_start_year = c.econ_start_year
@@ -369,7 +371,7 @@ function econ_status!(s::StandState, icyc::Int, before_cuts::Int)
         (idt + before_cuts > c.pretend_end_year) && (c.pretend_start_year = Int32(idt + before_cuts))
         c.pretend_end_year = Int32(round(Int, e.params[1], RoundNearestTiesAway) + idt + before_cuts - 1)
         d = idt + before_cuts
-        e.done = Int32(d == 0 ? 1 : d); op_dated!(s, e.code, at, e.params, d)
+        e.done = Int32(d == 0 ? 1 : d); op_dated!(s, e.code, at, e.params, d; rank = before_cuts == 0 ? 12 : 51)
     end
     if before_cuts == 0 && c.pretend_start_year >= c.econ_start_year
         c.is_pretend_active = c.pretend_start_year <= iy && c.pretend_end_year >= iy
@@ -675,7 +677,7 @@ function econ_calc!(s::StandState, icyc::Int)
         for e in evs
             at = expn_date(s.control, e.date); prm = e.params
             idt = act_card_date(s, e.code, at, prm)
-            e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, at, e.params, idt)
+            e.done = Int32(idt == 0 ? 1 : idt); op_dated!(s, e.code, at, e.params, idt; rank = 121)
         end
         if idt > begin_year
             begin_time = begin_year - Int(c.start_year) + 1
@@ -981,6 +983,7 @@ function econ_calc!(s::StandState, icyc::Int)
             db && append!(c.hv_rows, hv)
             rep && mr_econ_harvest!(s, begin_year, pretend, hv, totals)
         end
+        mr_getlun!(s)                                                    # eccalc.f:713
         if c.dbs_econ > 0 || !c.no_output_tables
             row = (year = begin_year, period = end_time, pretend = pretend ? "YES" : "NO ",
                            cost_undisc = c.cost_undisc, rev_undisc = c.rev_undisc,

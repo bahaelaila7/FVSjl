@@ -12,6 +12,10 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - `FVS_Hrv_Carbon` is written only with `CARBREDB`, and `FVS_CalibStats` not for a stand without trees.
 - Potential fire report: a fuel model whose weight is zero is no longer listed.
 - Root disease with more spore centers than centers, and stand pictures after trees were removed from the list: no more reading outside of memory.
+- The text output is closer to FVS: the order of the activities in the activity summary (fuel activities at the start of the pictures, `BORATE`, `SPECRVN`, `SPECCST`, `STRTECON`, `COVER`, `CRNMULT`), blank lines between keywords, the place of the `SHRUBS` warning and of the soil heating report, the values shown for a rejected `THINDBH`, `THINHT`, `BAIMULT`, `VOLUME` or `SETSITE` card, `HABGROUP` in variants without the full establishment model, and `DEFULMOD` for a fuel model that is not in the variant's table.
+- A management id with an apostrophe keeps it when the database was opened before the `MGMTID` card, and stand pictures without a stand name have FVS's title.
+- A stand cut off by `STOP` before `PROCESS` leaves its row in `FVS_Cases`, as in FVS, and the empty work files `_RegenRpt.txt` and `_genrpt.txt`; `_genrpt.txt` also stays, with the tables, after a run with the fire extension in which no report was asked for.
+- `NOTREES` with tree data in the database no longer gives the warning FVS09.
 
 ## 0.4.1
 

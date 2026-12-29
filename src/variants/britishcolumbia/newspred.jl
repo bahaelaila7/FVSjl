@@ -1455,13 +1455,8 @@ function _kw_dmlight!(s::StandState, ms::MistletoeState, rec, kr)
     ltnp = Int[0, 0]; lchk = [true, true]
     for _ in 1:4
         r = read_keyword!(kr; ldebug = "MISIN")
-        # KEYRDR skips a blank record as a comment (keyrdr.f:73 RECORD.EQ.' '); jl's reader hands a length-0 line back as
-        # a blank-name record, so skip it here. Only a keyword-column record with blank fields (e.g. the block's END)
-        # or a '-999' stops the point list — MEASURED FVSbc_dbfix: a blank line after the points lets DMLIGHT swallow
-        # MISTOE's END, and the DATABASE…END that follows is read as invalid MISTOE keywords (FVS01 ×4, no DM tables).
-        while r.status != KW_EOF && isempty(r.raw)
-            r = read_keyword!(kr; ldebug = "MISIN")
-        end
+        # Only a card with blank fields (e.g. the block's END) or a '-999' stops the point list — MEASURED FVSbc_dbfix: a blank line after the points (KEYRDR
+        # skips it) lets DMLIGHT swallow MISTOE's END, and the DATABASE…END that follows is read as invalid MISTOE keywords (FVS01 ×4, no DM tables).
         r.status == KW_EOF && (errgro_fatal!(s, 2; irecnt = kr.record_count); return)   # metric/newmist/misin.f:943 (fatal)
         occursin("-999", r.name) && break
         p(k) = k <= length(r.present) && r.present[k]

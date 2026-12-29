@@ -58,7 +58,7 @@ const IREAD = 15             # the keyword file's unit (blkdat.f)
 Stateful reader over an open keyword file. `record_count` mirrors Fortran IRECNT
 (used in error messages / record numbering). `heading_done` mirrors the inverse of
 KEYRDR's `lflag` (the "heading printed yet" flag) — it gates a quirk where blank
-lines are skipped before the first keyword but returned as blank-name records after.
+lines are skipped without an echo before the first keyword.
 """
 mutable struct KeywordReader
     io::IO
@@ -182,8 +182,7 @@ Read the next keyword record. Mirrors keywd.f:KEYRDR control flow exactly so the
 keyword stream (and IRECNT record numbering) is identical to Fortran:
   * `!` comment lines are always skipped;
   * blank lines (any) are skipped *before* the first keyword (heading phase);
-  * after that, `*` comments and space-padded blanks are skipped, but a truly
-    empty (length-0) line is returned as a blank-name record;
+  * after that, `*` comments and blank lines are skipped (keyrdr.f:73 RECORD.EQ.' ');
   * `COMMENT … END` blocks are consumed; `STOP` and EOF are reported.
 """
 function read_keyword!(r::KeywordReader; fmin::Bool = false,     # fmin: FMKEYRDR, which echoes COMMENT under NOECHO too
@@ -210,7 +209,7 @@ function read_keyword!(r::KeywordReader; fmin::Bool = false,     # fmin: FMKEYRD
         r.heading_done || rpt_options_heading(r.rep_state, r.name)
         r.heading_done = true
 
-        # * comment or space-padded blank (but NOT a length-0 line) — skipped (keywd.f:89)
+        # * comment or blank line: echoed and skipped (keyrdr.f:73-81)
         if rpt_on(r.rep_state) && (startswith(record, '*') || strip(record) == "")
             lcom || rpt(r.rep_state, "(/)")
             lcom = true
@@ -218,7 +217,7 @@ function read_keyword!(r::KeywordReader; fmin::Bool = false,     # fmin: FMKEYRD
         else
             lcom = false
         end
-        !isempty(record) && (record[1] == '*' || strip(record) == "") && continue
+        (startswith(record, '*') || strip(record) == "") && continue
 
         if head8[1:7] == "COMMENT"                       # consume through END (keywd.f:103)
             echo = rpt_on(r.rep_state) && (fmin || rpt_echo(r.rep_state))
@@ -234,7 +233,7 @@ function read_keyword!(r::KeywordReader; fmin::Bool = false,     # fmin: FMKEYRD
             continue
         end
 
-        rec = _decode_keyword(record)                    # length-0 → blank-name record
+        rec = _decode_keyword(record)
         if rpt_on(r.rep_state)
             _rpt_card!(r.rep_state, r, rec)
             e = _mrep(r.rep_state).e; e[:kw] = (r, rec); e[:raw] = copy(rec.values)

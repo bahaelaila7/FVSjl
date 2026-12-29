@@ -49,7 +49,7 @@ Only the last card of each kind applies (OPFIND count = J, OPGET(J)); an earlier
 fmburn.f:588 FMCBA(IYR,0) re-entry in the first year applies it. Each card is a whole replacement over the defaults, not a
 merge. ISWTCH is always 0 here (jl's SVSTART does not call FMCBA(IY(1),1)).
 """
-function fmcba_stfuel(s::StandState, deffuel; rank::Integer = -1)
+function fmcba_stfuel(s::StandState, deffuel; rank::Integer = _OP_OWN)
     hard = Float32[Float32(deffuel[i]) for i in 1:11]; soft = zeros(Float32, 11)
     fa = ffe_find(s, 2548)
     if !isempty(fa)

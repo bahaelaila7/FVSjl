@@ -852,7 +852,7 @@ function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
         k3 = np >= 3 ? tem[3] : 0f0
         if lstart
             k3 == 1f0 && continue
-            k3 == 2f0 && op_done!(s, i, jyr; rank = 0)                        # before the options of cycle 1
+            k3 == 2f0 && op_done!(s, i, jyr; rank = -6)                       # before the options of cycle 1
         else
             k3 == 2f0 && continue
             op_done!(s, i, iwho == 1 ? jyr - 1 : jyr)
@@ -864,7 +864,7 @@ function mr_op_lists!(s, iwho::Int, icyc::Int; lstart::Bool = false)
     for i in 1:nreq
         p = op_get(s, i)[3]; k = isempty(p) ? 0f0 : p[1]
         k == (lstart ? 1f0 : 2f0) || (nfst += 1)
-        iwho == 1 && (lstart ? (k == 2f0 && op_done!(s, i, jyr; rank = 0)) : (k == 2f0 || op_done!(s, i, jyr - 1)))
+        iwho == 1 && (lstart ? (k == 2f0 && op_done!(s, i, jyr; rank = -5)) : (k == 2f0 || op_done!(s, i, jyr - 1)))
     end
     m.e[:lists_due] = (due, nfst, iwho != 2 && nreq > 0)                          # written by mr_tree_lists!
     return
@@ -880,10 +880,10 @@ end
 function mr_op_inventory!(s)
     _mrep(s) === nothing && return
     if s.control.crn_lstart_pass && s.trees.n > 0
-        for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]; rank = 0); end
+        for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]; rank = -9); end
     end
     # MISPRT's MISMRT(.FALSE.) (fvs.f:337, ICYC = 0): the MISTMORT cards of cycle 1 are done in IY(0), which is ITRN in COMMON /CONTRL/
-    (_op_mist(s) && any(i -> s.trees.dmr[i] > 0, 1:s.trees.n)) && op_done_all!(s, s.trees.n, 2003)
+    (_op_mist(s) && any(i -> s.trees.dmr[i] > 0, 1:s.trees.n)) && op_done_all!(s, s.trees.n, 2003; rank = -7)
     mr_op_lists!(s, 1, 1; lstart = true)
     return
 end

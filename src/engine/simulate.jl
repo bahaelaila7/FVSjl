@@ -1851,7 +1851,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     rd_fire_post = rd_stand && (stash !== nothing) && _ffe_kill_due(s)
     dbg_sec!(s, :rdtreg)
     if !(rd_post_triple || rd_fire_post)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
-        rpt_on(s) && _ffe_kill_due(s) && (_mrep(s).e[:gen_rdtreg] = length(get(_mrep(s).e, :gen, ())))     # FMMAIN comes before RDTREG (gradd.f:118/131): see fm_soilheat!
+        rpt_on(s) && (_mrep(s).e[:gen_rdtreg] = (Int(s.control.cycle), length(get(_mrep(s).e, :gen, ()))))     # FMMAIN comes before RDTREG (gradd.f:118/131): see `gen_id_fmmain!`
         root_disease_treg!(s, fint)
     end
     # FFE SIMFIRE this cycle? FVS computes MORTS (GRINCR) on the FULL pre-fire stand into WK2,
@@ -1922,7 +1922,6 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     dbg_sec!(s, :morts)
     (_, tripled) = mortality_and_fire!(s; fint = fint, stash = stash, post_fire = pf, book_snags = !post_book,
                                            mis_fire = mis_defer && !mis_post, insects = ins, beetles = seam, full_prob_out = rd_fp, fkv_out = rd_fk)
-    rpt_on(s) && delete!(_mrep(s).e, :gen_rdtreg)
     s.control.fatal && return nothing            # FMBURN's fatal (FMMAIN, gradd.f:118-120) ⇒ the cycle stops
     if rd_fire_post && tripled
         # gradd.f:131 RDTREG on the tripled list: RDTRIP the driver (triple.f), RDCNTL on the full pre-UPDATE PROB, then
@@ -2601,7 +2600,7 @@ tables themselves (`dbo`). With a database the stand's case and the tables of th
 function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractString = "", date::AbstractString = "", time::AbstractString = "",
                         kwfile::AbstractString = isempty(keypath) ? "" : first(splitext(basename(keypath))),
                         all_rows::Bool = false, all_pf::Bool = false, has_db::Bool = true)
-    has_db && _dbs_openable(isempty(s.control.dbs_out_file) ? "FVSOut.db" : s.control.dbs_out_file) && case_unquote!(s)   # DBSREFERENCE, below
+    has_db && s.control.case_snap === nothing && _dbs_openable(isempty(s.control.dbs_out_file) ? "FVSOut.db" : s.control.dbs_out_file) && case_unquote!(s)   # DBSREFERENCE, below; a card that comes after the case was opened keeps its apostrophe
     sid = strip(s.plot.stand_id); mid = String(strip(s.plot.mgmt_id))
     # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
     # snapshots and append them to the DSNOUT database, in addition to the text `.sum`.
@@ -2631,12 +2630,12 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
     # FVS 5315d09e: fmdout.f LPRINT2/LPRINT3 no longer test the DWDVLOUT/DWDCVOUT windows ⇒ the DB toggles alone.
     _ffe_tbls = has_db && (ctl0.dbs_carbrept || (ctl0.dbs_snagsum && ctl0.ffe_snagsum) ||
                            (ctl0.dbs_snagdet && ctl0.ffe_snagout) || ctl0.dbs_dwdvol || ctl0.dbs_dwdcov)
-    carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && (ctl0.ffe_snagsum || ctl0.ffe_snagout)) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+    carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && (ctl0.ffe_snagsum || ctl0.ffe_snagout)) || mr_unasked(s) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
     # FVS 5315d09e: fmpofl.f no longer returns outside the POTFIRE window (IPFLMB/IPFLME) ⇒ DBSFMPF/DBSFMPFC run every
     # FMPOFL call; POTFIRDB alone requests the tables.
-    pf_rows = ((s.control.potfire_report_on || all_pf || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
+    pf_rows = ((s.control.potfire_report_on || mr_unasked(s) || all_pf || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
                s.fire.active) ? Tuple[] : nothing
-    hc_rows = (((has_db && ctl0.dbs_carbrept) || mr_wants(s, :hrv)) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+    hc_rows = (((has_db && ctl0.dbs_carbrept) || mr_unasked(s) || mr_wants(s, :hrv)) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
     rpt_on(s) && (_mrep(s).e[:ffe] = (; carb = carb_rows, pf = pf_rows, hc = hc_rows))
     clim_rows = (s.control.dbs_climate && s.climate !== nothing && s.climate.active) ? Tuple[] : nothing
     cprof_rows = (s.control.dbs_canprofile && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
@@ -2738,7 +2737,7 @@ function run_next!(K::KeyRun)::Symbol
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
     run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
-        rpt_on(s) && write(K.rep, mr_take!(s))
+        rpt_on(s) && (mr_left_open!(s, K.reader.kr); write(K.rep, mr_take!(s)))
         K.case += 1
         usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? dbs_new_caseid(s, K.case) : s.control.dbs_caseid
         isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
@@ -2888,6 +2887,7 @@ function run_finish!(K::KeyRun)::Bool
         fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT
         br_write_lists(s.wpbr)
     end
+    rpton && fatal && mr_left_open!(s, K.reader.kr)
     (rpton && !fatal) && (mr_genprt!(s); write(K.rep, mr_take!(s)))     # fvs.f:474 GENPRT
     fatal || K.csv_stands === nothing || push!(K.csv_stands, (String(sid), mid, strip(s.control.title), rows))
     # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE

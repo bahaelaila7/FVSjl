@@ -236,13 +236,51 @@ const _FM_REPORTS = (burn = (_fm_burn!, "BURNREDB"), cons = (_fm_cons!, "FUELRED
                      fuels = (_fm_fuels!, "FUELSOUT"), dwv = (_fm_dwv!, "DWDVLDB"), dwc = (_fm_dwc!, "DWDCVDB"), snag = (_fm_snagsum!, "SNAGSUDB"),
                      carb = (_fm_carb!, "CARBREDB"), hrv = (_fm_hrv!, "CARBREDB"))
 "FMSSUM's GETID: the snag summary gets its number when its first row is written, not from the keyword."
-mr_snag_id!(s) = (rpt_on(s) && s.control.ffe_snagsum && !mr_dbonly(s, "SNAGSUDB") && gen_id!(s, :snag); nothing)
+mr_snag_id!(s) = (rpt_on(s) && s.control.ffe_snagsum && !mr_dbonly(s, "SNAGSUDB") && gen_id_fmmain!(s, :snag); nothing)
+"GETID in FMMAIN: the number comes before those that RDTREG gave to its reports in this cycle (gradd.f:118, :131)."
+function gen_id_fmmain!(s, key::Symbol)
+    (rpt_on(s) && !gen_has(s, key)) || return
+    gen_id!(s, key); c, n = get(_mrep(s).e, :gen_rdtreg, (-1, 0)); c == s.control.cycle || return
+    g = _mrep(s).e[:gen]; insert!(g, n + 1, pop!(g)); _mrep(s).e[:gen_rdtreg] = (c, n + 1)
+    return
+end
 "Is any of the reports `keys` requested (it has a number)?"
 mr_wants(s, keys::Symbol...) = rpt_on(s) && any(k -> gen_has(s, k), keys)
+
+"Does nobody ask for a report so far? Then the tables FFE writes in every cycle, with 0 for their number, stay in the scratch file (`mr_genprt!`)."
+mr_unasked(s) = rpt_on(s) && !haskey(_mrep(s).e, :gen) && ppe_link(s) === nothing && s.fire !== nothing && s.fire.active
+
+# The scratch file's text of these tables, cycle by cycle (fmpofl.f, fmdout.f, fmcrbout.f, fmchrvout.f). A record is `1X,I5,1X` and the line; the rules
+# of fmdout.f's FORMATs 705, 805 and 905 begin `I5` instead, FORMATs 130 and 699 (`/1X,I5`) have no blank after the number. A fire always takes
+# numbers (IDSHEAT), so BURNREPT, MORTREPT and FUELREPT never come here.
+function _fm_unasked(s, o)::String
+    recs = Tuple{Int,Int,String}[]
+    for (i, key) in enumerate((:pot, :fuels, :dwv, :dwc, :carb, :hrv))
+        f!, kw = _FM_REPORTS[key]
+        rows = key === :pot ? o.pf : key === :hrv ? o.hc : o.carb
+        (rows === nothing || mr_dbonly(s, kw)) && continue
+        for (n, row) in enumerate(rows)
+            l = split(chomp(sprint(f!, s, [row])), '\n')
+            h = findlast(x -> length(x) >= 110 && all(==('-'), x), l)::Int; io = IOBuffer()
+            n == 1 && for k in 1:h
+                if isempty(l[k])
+                    (k == 1 || key in (:carb, :hrv)) && println(io)
+                    println(io, "     0")
+                else
+                    println(io, key in (:fuels, :dwv, :dwc) && l[k][1] == ' ' && all(in(" -"), l[k]) ? "    0  " : "     0 ", l[k])
+                end
+            end
+            foreach(x -> println(io, "     0 ", x), l[h+1:end])
+            push!(recs, (Int(row[1]), i, String(take!(io))))
+        end
+    end
+    return join(r[3] for r in sort!(recs; by = r -> (r[1], r[2])))
+end
 
 function mr_fire_tables!(s)
     (s.fire === nothing || !s.fire.active) && return
     o = pop!(_mrep(s).e, :ffe, nothing); o === nothing && return
+    haskey(_mrep(s).e, :gen) || (_mrep(s).e[:gen0] = _fm_unasked(s, o); return)
     for (key, (f!, kw)) in pairs(_FM_REPORTS)
         (gen_has(s, key) && !mr_dbonly(s, kw)) || continue
         rows = key in (:burn, :cons, :mort) ? s.fire.burn_reports : key === :pot ? o.pf : key === :hrv ? o.hc : o.carb
@@ -278,10 +316,7 @@ function fm_soilheat!(s, year::Int, mois::Matrix{Float32}, burnseas::Int, crburn
     rpt_on(s) || (first(fm_fofem(p)) == "" || rcdset!(s, 2); return)          # without the report FOFEM's message still sets the exit status
     _tr_fmsoilheat(s, year, burnseas, p)
     msg, tmp, d60, d275 = fm_fofem(p)
-    if !gen_has(s, :soil)
-        gen_id!(s, :soil); n = get(_mrep(s).e, :gen_rdtreg, nothing)          # the number comes before those that RDTREG gave to its reports in this cycle
-        n === nothing || (g = _mrep(s).e[:gen]; insert!(g, n + 1, pop!(g)))
-    end
+    gen_id_fmmain!(s, :soil)
     if msg != ""
         rcdset!(s, 2)                                      # fmsoilheat.f:245
         # fofem_msg is an array of single characters: FORMAT (/' ******** ERROR: …:', A) starts over for each of them
