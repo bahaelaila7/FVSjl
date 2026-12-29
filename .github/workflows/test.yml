@@ -6,6 +6,8 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:              # docker.yml runs it before a release
+    inputs:
+      os: { type: string, required: false }
 
 permissions:
   contents: read
@@ -15,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.os || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

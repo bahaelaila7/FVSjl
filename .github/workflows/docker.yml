@@ -28,6 +28,8 @@ jobs:
   test:
     needs: version
     uses: ./.github/workflows/test.yml
+    with:                       # without macOS: GitHub often has no Mac free, and a release would wait for it
+      os: '["ubuntu-latest", "windows-latest"]'
 
   image:
     needs: test
