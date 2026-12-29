@@ -2965,6 +2965,22 @@ Without NUMTRIP, and for stands without ORGANON's trees, nothing changes.
 **Divergence from stock FVS:** in FVSjl a copy has CR2, DGRO, HGRO, MORTEXP and IORG of its tree (`organon_orgtrip!`, `organon_regent_slots!`), as with docs/patches/organon_tripling.patch.
 The goldens of test/fixtures/ocop_numtrip with ORGANON's trees are from a private build with that patch, the others from stock. Upstream draft: fvs-103.
 
+## base/opexpn.f:47, 114-147 — an event's card loses to an every-cycle card when no card has a date (all variants; 2026-12-29, not patched, ported)
+
+OPSORT orders the activities of one date by ISEQ, and what an event schedules gets the next number, ISEQDN+1. OPEXPN sets ISEQDN again after it has
+copied the cards without a date into every cycle, but only in the branch for a file that also has dated cards (:243). If no card has a date, ISEQDN
+stays at the number of cards plus one, while the copies have numbers up to cards times cycles. OPDONE and OPADD count on from there. So as long as
+the every-cycle cards are carried out in each cycle, the event's card still comes last and wins. If they are not, as with fire cards in cycles
+without a fire, the copies of a later cycle have higher numbers and the event's card has no effect.
+
+Example (IE, SN): `FLAMEADJ` and `MOISTURE` with date 0, and in cycle 4 an event with both cards and a `SIMFIRE`. The fire burns with the moistures
+of the every-cycle card. With any dated card in the file it burns with those of the event:
+in IE a flame of 10.1 ft with a neutral `HTGMULT 2012 0 1.0` in the file, 0.2 ft without it. Patch: `docs/patches/opexpn_iseqdn.patch` (ISEQDN is set
+after the copies in both branches); a private build with it gives the event's moistures in both variants, and the same summary as before in two cases
+with `BAIMULT`.
+
+**Divergence from stock FVS:** none; FVSjl keeps the same order (`opexpn_copies!`, `_op_put!`). Upstream draft: fvs-105.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

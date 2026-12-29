@@ -8,6 +8,8 @@
 - The switch `faithful=false` described below has no effect: `control.faithful` is stored, and no code reads it.
 - "Unavoidable drift" of the math functions is gone. FVSjl calls the gfortran functions (`src/core/fmath.jl`), and the tiered suite has no
   differences.
+- The log-linear form model (`MCFDLN`, `BFFDLN`) has a reference: with trees that have pulpwood the released programs run, and FVSjl equals them
+  (`test/fixtures/kwmethods`, cases `*_formdef`, in IE, NE and CR). The entries "Volume defect/form" and "MCFDLN / BFFDLN form model" are closed.
 - The rows of "Conditionally-gated branches absent from FVSjl" are ported: `COMPRESS`, regeneration, `MORTMSB`, `TREESZCP`, `FERTILIZ`,
   point and size concentration of `FIXMORT`, the event monitor, structure stage, fire, economics, mistletoe, other volume equations, and
   the insect models as described in [PORT_STATUS.md](PORT_STATUS.md#extensions). So is thinning, which one entry calls missing.
@@ -72,7 +74,7 @@ Format per entry:
   bit-exact-validated (see next entry). All invisible on snt01 (zero defect, default form coefs).
 - **Status:** MCDEFECT/BFDEFECT/per-tree DEFECT bit-exact; MCFDLN/BFFDLN form model ported but no oracle (below).
 
-### MCFDLN / BFFDLN form model: live Fortran FPE-crashes when activated (no oracle)
+### MCFDLN / BFFDLN form model: live Fortran FPE-crashes when activated (closed, see the top)
 - **Where (FVSjl):** `engine/volume.jl:compute_volumes!` (guards `temvol > 0` before the `log`)
 - **Where (Fortran):** `bin/FVSsn_buildDir/vols.f:306` — `VOLCOR=EXP(CFLA0+CFLA1*ALOG(TEMVOL))`
 - **Category:** Fortran build bug (blocks validation)

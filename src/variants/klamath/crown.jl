@@ -22,11 +22,7 @@ const NC_RDB = Float32[1.6667,1.8182,1.5571,1.7333,1.7250,1.7800,1.7600,1.7360,1
 
 # nc/dubscr.f — dub crown ratio for sub-1" inventory trees with MISSING crown (crown.f:265,377). Logistic on
 # BA / per-point PCCF / top-40 AVH / RMAI (=50, grinit.f:139); sp12 RW on HDR/PRD/D:QMDPLT. The FCR random
-# perturbation (BACHLO, |FCR|≤CRSD) is a small logit-scale jitter: for the dense-seedling regime the
-# deterministic logit is ≲−6 ⇒ CR clamps to 0.95 REGARDLESS of FCR, so the crown VALUE is RNG-independent and
-# bit-exact without a draw (jl's index-order crown loop can't reproduce FVS's species-grouped RANN order anyway,
-# and NOT drawing leaves jl's stream — and the gate — untouched). Rare non-clamped sub-1" trees are cornered on
-# the FCR ULP. Was SKIPPED entirely (crown_pct stayed 0 ⇒ htgr5 CR²=0 ⇒ seedlings never crossed 4.5' ⇒ no
+# perturbation (BACHLO, |FCR|≤CRSD) is drawn as in FVS (`nc_dubscr`). Was SKIPPED entirely (crown_pct stayed 0 ⇒ htgr5 CR²=0 ⇒ seedlings never crossed 4.5' ⇒ no
 # diameter ⇒ self-thinning never fired: the extreme-dense under-kill).
 const NC_BCR0  = Float32[-1.66949,-1.66949,-0.426688,-0.426688,-0.426688,-0.426688,-1.66949,-0.426688,-0.426688,-1.66949,-2.19723,0.0]
 const NC_BCR1  = Float32[-0.209765,-0.209765,-0.093105,-0.093105,-0.093105,-0.093105,-0.209765,-0.093105,-0.093105,-0.209765,0.0,0.0]
