@@ -13,6 +13,7 @@
 # (FVSJL_PREPARE=no leaves that out.) Without files, run, pictures, convert and export show their options. docs/guide/TOOLS.md explains them.
 set -e
 root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+project=${FVSJL_PROJECT:-$root}     # the Julia environment for run, convert and export
 jl() { "${JULIA:-julia}" --startup-file=no "$@"; }
 usage() { sed -n '2,/^set -e/{/^#/s/^# \{0,1\}//p;}' "$root/bin/fvsjl"; }
 command -v "${JULIA:-julia}" >/dev/null || { echo "Julia is not installed. Get it with:  curl -fsSL https://install.julialang.org | sh" >&2; exit 1; }
@@ -47,9 +48,9 @@ prepare() { # the variant of this run, prepared if it is not yet: --variant, els
 cmd=$1; shift
 case $cmd in
 run)       [ $# -gt 0 ] || { sed -n '3,/^# ====/{s/julia --project bin\/fvsjl-run.jl/fvsjl run/;s/^# \{0,1\}//p;}' "$root/bin/fvsjl-run.jl" | sed '$d'; exit 0; }
-           prepare "$@"; jl --project="$root" "$root/bin/fvsjl-run.jl" "$@" ;;
-convert)   jl --project="$root" "$root/bin/fvsjl-translate.jl" "$@" ;;
-export)    jl --project="$root" "$root/bin/fvsjl-fia-export.jl" "$@" ;;
+           prepare "$@"; jl --project="$project" "$root/bin/fvsjl-run.jl" "$@" ;;
+convert)   jl --project="$project" "$root/bin/fvsjl-translate.jl" "$@" ;;
+export)    jl --project="$project" "$root/bin/fvsjl-fia-export.jl" "$@" ;;
 pictures)  jl "$root/bin/fvsjl-svs.jl" "$@" ;;
 app)       jl --project="$root/app" "$root/app/run.jl" "$@" ;;
 variants)
@@ -61,6 +62,6 @@ variants)
 update)    git -C "$root" pull --ff-only && jl --project="$root" -e 'using Pkg; Pkg.instantiate(); using FVSjl' ;;
 version|--version) sed -n 's/^version = "\(.*\)"/FVSjl \1/p' "$root/Project.toml" ;;
 help|-h|--help) usage ;;
-*.key|*.KEY|*.yaml|*.yml) prepare "$cmd" "$@"; jl --project="$root" "$root/bin/fvsjl-run.jl" "$cmd" "$@" ;;
+*.key|*.KEY|*.yaml|*.yml) prepare "$cmd" "$@"; jl --project="$project" "$root/bin/fvsjl-run.jl" "$cmd" "$@" ;;
 *) echo "fvsjl does not know \"$cmd\"." >&2; usage >&2; exit 2 ;;
 esac

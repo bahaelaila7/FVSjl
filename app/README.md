@@ -14,7 +14,7 @@ fvsjl app
 
 The browser opens with an example, so you can try things at once. The app runs on your computer only; nothing is sent to the internet.
 
-**The first start takes some minutes**: Julia fetches the packages and compiles the model for the region of the example (Inland Empire, `IE`).
+It needs Julia 1.11 or newer. **The first start takes some minutes**: Julia fetches the packages and compiles the model for the region of the example (Inland Empire, `IE`).
 Later starts take a few seconds.
 
 FVS has regional versions, called variants, and all 24 work in the app. A region that is not prepared is compiled at its first run after each start, which takes

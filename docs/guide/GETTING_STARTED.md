@@ -1,6 +1,7 @@
 # Install and first run
 
 You need a computer with Linux, about 2 GB of free disk space and a terminal. You do not need to know Julia or forestry.
+If you have Docker, [the container](DOCKER.md) saves you the installation.
 
 ## 1. Install Julia
 
