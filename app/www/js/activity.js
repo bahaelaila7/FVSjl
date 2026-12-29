@@ -1,7 +1,7 @@
 // Adding and changing what happens to a stand.
 import { h, fill, icon, dialog, num, uid, copy, toast, later, api, put, guard, confirm, menu, add } from "./util.js";
 import { term, glossed, hint } from "./gloss.js";
-import { S, P, change, activityKind, periods, unit, speciesOf, isMetric } from "./state.js";
+import { S, P, change, tell, activityKind, periods, unit, speciesOf, isMetric } from "./state.js";
 import { form, describe, showError, segments, field } from "./fields.js";
 
 export const ownSpecies = () => [...new Set((S.first?.look?.trees || []).map(t => t.sp))];
@@ -18,7 +18,7 @@ export async function chooseActivity(year) {
     return [h("input", { type: "search", placeholder: "Search, for example “thin”, “fire”, “plant”", "aria-label": "Search what can happen", autofocus: true, oninput: e => { q = e.target.value; draw(); } }), out];
   } }); if (!kind) return; if (kind.saved) return addActivity(kind.saved.kind, year, kind.saved); return addActivity(kind.id, year);
 }
-export function addActivity(kindId, year, from) { const k = activityKind(kindId), a = { id: "a" + Math.random().toString(36).slice(2, 8), kind: kindId, values: copy(from?.values || {}) }; if (k.timed) a.when = from?.when && from.when.type === "condition" ? copy(from.when) : { type: "year", year }; if (from?.title) a.title = from.title; const need = k.fields.some(f => f.required && !a.values[f.name]?.length && !f.default?.length); if (need) a.on = false; change(p => p.activities.push(a), { run: !need }); return editActivity(a.id, need); }
+export function addActivity(kindId, year, from) { const k = activityKind(kindId), a = { id: "a" + Math.random().toString(36).slice(2, 8), kind: kindId, values: copy(from?.values || {}) }; if (k.timed) a.when = from?.when && from.when.type === "condition" ? copy(from.when) : { type: "year", year }; if (from?.title) a.title = from.title; const need = k.fields.some(f => f.required && !a.values[f.name]?.length && !f.default?.length); if (need) a.on = false; change(p => p.activities.push(a), { run: !need }); if (a.when?.type === "year") tell({ look: a.when.year }); return editActivity(a.id, need); }
 
 /** The panel of one activity. Changes show in the pictures and charts at once. */
 export function editActivity(id, fresh = false) {
