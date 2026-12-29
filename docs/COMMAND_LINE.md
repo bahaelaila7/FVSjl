@@ -20,7 +20,7 @@ you use, write a file `LocalPreferences.toml` beside `Project.toml`:
 precompile = ["IE", "SN"]
 ```
 
-The next start builds FVSjl with these variants, once; it takes some minutes and about 200 MB for each. After that the first IE stand of a program took 5 seconds instead of 150.
+The next start builds FVSjl with these variants, once: about 3 minutes and 230 MB for the first, 80 seconds and 40 MB for each other. After that the first IE stand of a program took 5 seconds instead of 150.
 Results do not change. What the made-up stand of the build (`src/precompile.jl`) does not reach is still compiled when it is needed. Every change of the source builds the
 package again, so leave the list empty while you work on the code.
 
