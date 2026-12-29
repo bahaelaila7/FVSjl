@@ -161,6 +161,8 @@ end
     (s.variant isa WestCascades || s.variant isa PacificNorthwest) && return sqrt(dd * dd + ex * sc) - dd
     dub = sqrt(dd * dd + ex * sc) - dd
     dub > dd && (dub = dd)
+    s.variant isa Olympic &&                                    # op/dgdriv.f:1065 with wc/dgbnd.f
+        return wc_dgbnd(sp, d, dub, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
     s.variant isa WestSierra &&
         return ws_dgbnd(sp, d, dub, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
     return dg_bound(nothing, nothing, sp, d, dub, s.control.sp_size_cap)
