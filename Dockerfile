@@ -6,14 +6,17 @@
 #   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" fvsjl run stand.key --variant IE
 #
 # Each variant is compiled in a step of its own (FVSjl.prepare_variant): 6 GB of memory for the first, 3 GB for each other. JOBS of them run at the same time.
-# build/container/ makes the Julia runtime and the compiled code small: no tables for debuggers. docs/guide/DOCKER.md has more.
+# build/container/ makes the image small: a Julia runtime and compiled code without tables for debuggers, and of the system only the C library and BusyBox
+# (sh, sed, ls and the like). docs/guide/DOCKER.md has more.
 FROM docker.io/library/julia:1.13-trixie AS build
 ARG VARIANTS=ALL
 ARG JOBS=3
 # "generic": the compiled code must run on other processors than the one it is built on
 ENV JULIA_DEPOT_PATH=/opt/julia-depot JULIA_CPU_TARGET=generic
 # "strip" is in binutils. (The option lets apt work in builds without root, where it cannot change its user.)
-RUN echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/10user && apt-get update && apt-get install -y --no-install-recommends binutils
+RUN echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/10user && apt-get update && apt-get install -y --no-install-recommends binutils busybox
+COPY build/container/system.sh /tmp/
+RUN sh /tmp/system.sh /system
 COPY build/container/runtime.sh /tmp/
 RUN sh /tmp/runtime.sh /usr/local/julia /opt/julia
 ENV PATH=/opt/julia/bin:$PATH
@@ -23,7 +26,7 @@ RUN cd /opt/FVSjl \
  && JULIA_PKG_PRECOMPILE_AUTO=0 julia --startup-file=no --project=app -e 'using Pkg; Pkg.instantiate()' \
  && julia --startup-file=no -g0 --project=app build/container/compile.jl \
  && FVSJL_PROJECT=/opt/FVSjl/app FVSJL_JOBS=$JOBS bin/fvsjl variants $VARIANTS \
- && julia --startup-file=no -g0 --project=app -e 'using FVSjlApp' \
+ && julia --startup-file=no -g0 --project=app build/container/compile.jl clean \
  && rm -rf /opt/julia-depot/registries /opt/julia-depot/logs build \
  && find /opt/julia-depot/artifacts -name '*.so*' -type f -exec strip {} +
 
@@ -31,17 +34,17 @@ FROM docker.io/library/node:24-slim AS site
 COPY docs /src/docs
 RUN cd /src/docs && npm ci --no-audit --no-fund && npm run app
 
-FROM docker.io/library/debian:trixie-slim
+FROM scratch
 LABEL org.opencontainers.image.source="https://github.com/bahaelaila7/FVSjl" \
       org.opencontainers.image.description="Forest Vegetation Simulator in Julia: web app and command line" \
       org.opencontainers.image.licenses="MIT"
-RUN ln -s /opt/FVSjl/bin/fvsjl /usr/local/bin/fvsjl && mkdir -p /data /work && chmod 1777 /data /work
+COPY --from=build /system /
 COPY --from=build /opt/julia /opt/julia
 COPY --from=build /opt/julia-depot /opt/julia-depot
 COPY --from=build /opt/FVSjl /opt/FVSjl
 COPY --from=site /src/app/site /opt/FVSjl/app/site
 # Julia writes into the first folder of its path: one that any user may use
-ENV PATH=/opt/julia/bin:/usr/local/bin:/usr/bin:/bin JULIA_DEPOT_PATH=/tmp/julia-depot:/opt/julia-depot JULIA_CPU_TARGET=generic HOME=/data FVSJL_PROJECTS=/data FVSJL_FILES=/files FVSJL_PROJECT=/opt/FVSjl/app FVSJL_PREPARE=no
+ENV PATH=/opt/julia/bin:/usr/local/bin:/usr/bin JULIA_DEPOT_PATH=/tmp/julia-depot:/opt/julia-depot JULIA_CPU_TARGET=generic HOME=/data FVSJL_PROJECTS=/data FVSJL_FILES=/files FVSJL_PROJECT=/opt/FVSjl/app FVSJL_PREPARE=no
 USER 1000:1000
 WORKDIR /work
 EXPOSE 8425

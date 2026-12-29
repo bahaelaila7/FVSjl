@@ -59,14 +59,14 @@ function example_calls(v)
             write("$v.key", join(example_stand(v, dir), "\n") * "\n"); cmd = "--keywordfile=$v.key"
             call(:fvssetcmdline_, cmd, length(cmd), 0); call(:fvssetstoppointcodes_, -1, -1)
             for step in 1:60
-                call(:fvs_, 0)[1][1] == 0 || break
+                rc = call(:fvs_, 0)[1][1]; rc == 2 && break                 # STOP
+                rc == 0 || error("the example of $v ended with $rc")        # library_call reports a fault and goes on; the preparation must not
                 n, _, _, _, m = int(:fvsdimsizes_, 7); w = zeros(max(n, 1)); ws = zeros(m); so = int(:fvssvsdimsizes_, 6)
-                for act in ("get", "set")
-                    foreach(nm -> text(:fvstreeattr_, nm, act, n, w), API_TREE_NAMES)
-                    foreach(nm -> nm in ("mcmeth", "bfmeth") || text(:fvsspeciesattr_, nm, act, ws), API_SPECIES_NAMES)
-                    foreach(nm -> text(:fvsffeattrs_, nm, act, m, ws), API_FFE_NAMES)
-                    foreach(nm -> text(:fvsevmonattr_, nm, act, 1.0), ("bba", "aba", "atpa", "fire", "bsclass", "myba", "mine"))
-                end
+                both(name, nm, x...) = foreach(act -> text(name, nm, act, x...), ("get", "set"))           # each is written back as it was read
+                foreach(nm -> both(:fvstreeattr_, nm, n, w), API_TREE_NAMES)
+                foreach(nm -> nm in ("mcmeth", "bfmeth") || both(:fvsspeciesattr_, nm, ws), API_SPECIES_NAMES)
+                foreach(nm -> both(:fvsffeattrs_, nm, m, ws), API_FFE_NAMES)
+                foreach(nm -> both(:fvsevmonattr_, nm, 1.0), ("bba", "aba", "atpa", "fire", "bsclass", "myba", "mine"))
                 for nm in API_SVS_NAMES
                     k = so[startswith(nm, "snag") ? 2 : startswith(nm, "cwd") ? 3 : 1]; text(:fvssvsobjdata_, nm, "get", k, zeros(max(k, 1)))
                 end

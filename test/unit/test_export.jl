@@ -12,7 +12,9 @@ module ExportTool; include(joinpath(@__DIR__, "..", "..", "bin", "fvsjl-fia-expo
     @test count("(EM, ", read(said, String)) == 2 && all(i -> isfile(joinpath(d, i * ".tre")), ids)
     @test all(l -> strip(l[31:40]) == "16" && strip(l[41:end]) == "79", filter(startswith("LOCATE"), readlines(joinpath(d, ids[1] * ".key"))))   # a long longitude stays in its ten columns
     con = ExportTool.SQLite.DB(joinpath(d, "none.db"))                       # a database without the variant of a stand: nothing is assumed
-    foreach(q -> ExportTool.DBInterface.execute(con, q), ["CREATE TABLE FVS_STANDINIT_COND (STAND_CN, VARIANT)", "CREATE TABLE FVS_TREEINIT_COND (STAND_CN)", "INSERT INTO FVS_STANDINIT_COND VALUES ('1', NULL)"])
-    ExportTool.SQLite.close(con); out = open(io -> redirect_stdio(() -> ExportTool.main([joinpath(d, "none.db"), "1", d]); stdout = io, stderr = io), said, "w")
+    foreach(q -> ExportTool.DBInterface.execute(con, q), ["CREATE TABLE FVS_STANDINIT_COND (STAND_CN, VARIANT)", "CREATE TABLE FVS_TREEINIT_COND (STAND_CN)", "INSERT INTO FVS_STANDINIT_COND VALUES ('1', NULL)",
+        "ALTER TABLE FVS_STANDINIT_COND ADD COLUMN INV_YEAR", "INSERT INTO FVS_STANDINIT_COND VALUES ('2', 'IE', 2010)"])
+    ExportTool.SQLite.close(con); out = open(io -> redirect_stdio(() -> ExportTool.main([joinpath(d, "none.db"), "1,2", d]); stdout = io, stderr = io), said, "w")
     @test occursin("the database gives no variant", read(said, String)) && !isfile(joinpath(d, "1.key"))
+    @test isfile(joinpath(d, "2.key"))                                       # a stand with hardly any data, such as no growth periods, does not stop the others
 end

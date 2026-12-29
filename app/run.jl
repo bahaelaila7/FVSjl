@@ -13,7 +13,6 @@
 #                            for your own computer only:  -p 127.0.0.1:8425:8425
 #           --regions A,B    store the compiled model for these regions (variants of FVS, for example IE,SN) and start. It takes about 3 minutes for the first
 #                            region and 2 for each other, and is done once. Other regions work too, but are compiled at their first run after each start.
-using Pkg
 
 function options(args)
     o = Dict{Symbol,Any}(); i = 1
@@ -49,11 +48,12 @@ end
 const OPTIONS = options(ARGS)
 const REGIONS = String[]
 if get(ENV, "FVSJLAPP_ENV", "") != "own"                       # "own": the packages come from another environment (for work on the app)
-    append!(REGIONS, regions(pop!(OPTIONS, :regions, nothing))); Pkg.activate(@__DIR__; io = devnull)
-    if !isfile(joinpath(@__DIR__, "Manifest.toml"))
-        println("First start: fetching the packages the app needs and storing the compiled model. This happens once and takes some minutes."); Pkg.instantiate()
+    append!(REGIONS, regions(pop!(OPTIONS, :regions, nothing))); Base.set_active_project(joinpath(@__DIR__, "Project.toml"))
+    fetched = isfile(joinpath(@__DIR__, "Manifest.toml"))
+    fetched || println("First start: fetching the packages the app needs and storing the compiled model. This happens once and takes some minutes.")
+    if !fetched || !Base.isprecompiled(Base.identify_package("FVSjlApp"))      # else the package manager is not needed, and not loaded
+        @eval using Pkg; fetched || @eval Pkg.instantiate(); @eval Pkg.precompile()
     end
-    Pkg.precompile()
 end
 using FVSjlApp
 let F = FVSjlApp.FVSjl, new = setdiff(REGIONS, F.prepared_variants())

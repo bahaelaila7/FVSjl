@@ -233,7 +233,7 @@ function main(args)
             gone = [k for k in sort(collect(keys(srows[1]))) if (startswith(k, "FUEL_") || k in ("PHOTO_REF", "PHOTO_CODE", "FOREST_TYPE", "MODEL_TYPE")) && _present(srows[1], k)]
             append!(gone, [k for k in ("CULL", "DECAYCD", "WDLND_STEMS") if any(t -> _present(t, k) && something(FVSjl._fia_num(t[k]), 0) != 0, trows)])
             # GROWTH does not set the period for the calibration of the height growth of small trees, which stays 5 years (initre.f option 13); the database does.
-            something(FVSjl._fia_num(_num(srows[1], "HTG_MEASURE")), 5) != 5 && push!(gone, "HTG_MEASURE (small trees)")
+            _present(srows[1], "HTG_MEASURE") && something(FVSjl._fia_num(srows[1]["HTG_MEASURE"]), 5) != 5 && push!(gone, "HTG_MEASURE (small trees)")
             foreach(k -> missing_in_files[k] = get(missing_in_files, k, 0) + 1, gone)
 
             if validate                                     # the files against the database reader, line by line

@@ -33,6 +33,7 @@ withenv(() -> julia("-e", "using Pkg; Pkg.instantiate()"), "JULIA_PKG_PRECOMPILE
 julia(joinpath(HERE, "..", "container", "compile.jl"))
 prepare(v) = julia("-e", "using FVSjl; prepare_variant(ARGS[1]; library = true) || exit(1)", v)
 prepare("ie"); asyncmap(prepare, setdiff(VARIANTS, ["ie"]); ntasks = parse(Int, get(ENV, "FVSJL_JOBS", "2")))      # ie holds what all variants share
+julia(joinpath(HERE, "..", "container", "compile.jl"), "clean")
 foreach(d -> rm(joinpath(SHARE, d); force = true, recursive = true), ("registries", "logs", "scratchspaces"))
 
 # The C part.

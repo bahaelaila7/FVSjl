@@ -38,40 +38,36 @@ establishment. `fvsGetRestartCode` is 100 at the end of a stand. Stop points and
 julia build/library/build.jl <output directory> [variant ...]
 ```
 
-The build requires Julia 1.13, gcc (`CC` selects another compiler) and, the first time, network access: PackageCompiler is not a dependency of FVSjl
-and is installed in a separate environment in the output directory. The files of all 24 variants are always created. The named variants are
-compiled in advance and start immediately; the others are compiled when a process uses them for the first time, which takes one to several minutes. Without names, all variants are compiled in advance; this has not been
-tested and requires considerably more memory.
+The build requires Linux, Julia 1.13, gcc (`CC` selects another compiler), 6 GB of memory and, the first time, network access. The files of all
+24 variants are always created. The named variants are compiled in advance and start immediately; the others are compiled when a process uses them
+for the first time, which takes one to several minutes. Without names, all variants are compiled in advance. `FVSJL_JOBS` sets the number of variants
+that are compiled at the same time (default 2, with 3 GB of memory each).
 
 The output directory then contains
 
 | | |
 |---|---|
 | `FVS<v>.so` | one small library per variant; it exports the routines by the names gfortran and `bind(C)` give them |
-| `fvsjl/lib` | `libfvsjl.so` (FVSjl, compiled) with the Julia runtime, and `libfvsjl_call.so`, the C code between the two |
-| `fvsjl/data` | the coefficient tables |
+| `fvsjl/lib` | the Julia runtime, and `libfvsjl_call.so`, the C code between the two |
+| `fvsjl/share/julia` | FVSjl with its coefficient tables, the packages it uses, and the compiled code: one file for the parts that all variants share and one for each variant |
 
-`FVS<v>.so` locates `fvsjl/` relative to its own location, so the directory can be moved as a whole. Neither Julia nor the FVSjl source code is required to use it.
+`FVS<v>.so` locates `fvsjl/` relative to its own location, so the directory can be moved as a whole. An installation of Julia or FVSjl is not required to use it.
 
 The calling conventions are those of the Fortran library: `fvs_`, `fvstreeattr_`, … take the address of every argument, with or without the hidden
 lengths of character arguments; `fvsTreeAttrC` and the corresponding functions take C strings; `CfvsTreeAttr` … take `char **`, as R's `.C`
 passes strings. The eight names of the Fortran library that begin with `fvs` or `Cfvs` but are not part of the API (`fvsvol_`, `fvsoldfst_` …) are not included.
 
-The following values were measured on Linux x86-64, on a computer with 8 cores and 30 GB of memory that was running other tasks at the same time:
+### Size
 
-| Library with the variants IE and SN | |
-|---|---|
-| Build time | 11 min |
-| Memory required by the build | about 14 GB |
-| `libfvsjl.so` | 389 MB |
-| The whole output directory | 677 MB |
-| Loading and the first call (Python) | 0.23 s |
-| Memory of a process after runs in two variants | 566 MB |
+@@SIZE@@
 
-Further variants increase the size and the build time. The library runs on every 64-bit x86 processor; `FVSJL_CPU_TARGET` selects a specific one for the build.
+Further variants compiled in advance add about 10 MB each. The library runs on every 64-bit x86 processor; `FVSJL_CPU_TARGET` selects a specific one for the build.
 
-The Fortran library of IE has a size of 13 MB and starts immediately. `build.jl` runs a synthetic stand of each variant during the build; all other
-functions are also available: Julia compiles them when they are first needed in a process, which takes seconds. The libraries have been built on Linux only. Windows and macOS require changes to `build.jl` and `fvsjl_call.c`.
+`build.jl` runs a synthetic stand of each variant during the build and stores the code that this requires. No function is left out: Julia compiles all other
+functions when they are first needed in a process, which takes seconds. For this reason the library contains the Julia compiler. Future releases are planned
+to be smaller: once the certification sweep has recorded which functions FVSjl uses, all of them can be compiled in advance, and the compiler can be left out.
+
+The libraries have been built on Linux only. Windows and macOS require changes to `build.jl` and `fvsjl_call.c`.
 
 ### Notes for callers
 
