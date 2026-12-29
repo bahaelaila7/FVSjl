@@ -11,13 +11,14 @@ The web app of FVSjl: a small server on this computer (127.0.0.1) and a page in 
     results.jl    reads the results database, pictures and reports
     texts.jl      glossary and keyword help from docs/guide
     zip.jl        zip and xlsx files
+    precompile.jl compiles the answers to the usual requests when the package is built
 """
 module FVSjlApp
-using HTTP, JSON, SQLite, CodecZlib
+using HTTP, JSON, SQLite, CodecZlib, PrecompileTools
 using SQLite: DBInterface
-using Dates, Printf, Random, UUIDs
+using Dates, Printf, Random
 
-const APP = normpath(joinpath(@__DIR__, ".."))
+const APP = normpath(joinpath(realpath(@__DIR__), ".."))
 const ROOT = normpath(joinpath(APP, ".."))
 
 "A mistake of the user or of the page, with the HTTP status to answer with."
@@ -27,7 +28,7 @@ end
 Problem(status, message; more...) = Problem(status, message, Dict{String,Any}(String(k) => v for (k, v) in more))
 Base.showerror(io::IO, e::Problem) = print(io, e.message)
 
-module Svs; include(joinpath(@__DIR__, "..", "..", "bin", "fvsjl-svs.jl")); end
+module Svs; include(joinpath(realpath(@__DIR__), "..", "..", "bin", "fvsjl-svs.jl")); end
 
 include("zip.jl")
 include("texts.jl")
@@ -39,4 +40,5 @@ include("jobs.jl")
 include("importing.jl")
 include("results.jl")
 include("server.jl")
+include("precompile.jl")
 end

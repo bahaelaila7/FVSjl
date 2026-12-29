@@ -78,7 +78,7 @@ function sample_project(app::App)
     id = create_project(app, "Bear Creek"; note = "Made-up stands to try things out."); d = project_dir(app, id)
     s = read_json(joinpath(APP, "samples", "bear_creek.json"))
     for st in s["stands"]
-        csv = st["trees"] == "tutorial" ? joinpath(GUIDE, "tutorials", "files", "bear_creek.csv") : joinpath(APP, "samples", st["trees"])
+        csv = st["trees"] == "tutorial" ? joinpath(GUIDE, "tutorials", "files", "grow.csv") : joinpath(APP, "samples", st["trees"])
         save_stand(d, nothing, st["stand"]); add_trees(d, st["stand"]["Stand_ID"], tree_rows(parse_csv(read(csv, String))))
     end
     for p in s["plans"]; new_plan(d, p); end

@@ -1,9 +1,19 @@
+name = "FVSjlApp"
+uuid = "8a4b7c52-6d0e-4f3b-9a51-c0de0f0e57a1"
+version = "0.4.0"
+
 [deps]
 CodecZlib = "944b1d66-785c-5afd-91f1-9de20f533193"
 FVSjl = "f5d3a1c2-9b4e-4a7d-8c61-2e0f7b9a4d33"
 HTTP = "cd3eb016-35fb-5094-929b-558a96fad6f3"
 JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 SQLite = "0aa819cd-b072-5ff4-a722-6bc24af294d9"
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
+Pkg = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 
 [sources]
 FVSjl = {path = ".."}
@@ -12,5 +22,6 @@ FVSjl = {path = ".."}
 CodecZlib = "0.7"
 HTTP = "2"
 JSON = "1"
+PrecompileTools = "1"
 SQLite = "1"
 julia = "1.11"
