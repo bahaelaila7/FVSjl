@@ -45,7 +45,7 @@ fix; it is not certification evidence, because the code has changed since.
    Restart files that FVS and FVSjl can exchange are a side project on the branch `rst-1228`; nothing waits for it.
 2. **Revision of the final tests** (done): each code item, keyword, table and report has a test, listed in [TEST_MAP.md](../testing/TEST_MAP.md) with what the test compares
    and whether breaking the source line on purpose made it fail.
-3. **Final merge**: one uninterrupted full suite and the tiered suite for all variants, docs, master.
+3. **Final merge** (done 2026-12-29): one uninterrupted full suite and the tiered suite for all variants, docs, master.
 4. **One final certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.
 5. Close what the sweep finds, re-check the corner entries, and certify.

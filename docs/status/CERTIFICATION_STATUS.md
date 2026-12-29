@@ -4,7 +4,7 @@ _Last updated 2026-12-29. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is 
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 **In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) and the DEBUG trace are ported and compared as well. No variant is certified yet: the full test suite on the final code and one last sweep of the FIA (Forest Inventory and Analysis) stands come first.
+(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2026-12-29. No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
 
 ## What "certified" means here
 

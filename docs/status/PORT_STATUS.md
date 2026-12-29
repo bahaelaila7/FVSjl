@@ -15,7 +15,7 @@ the Fortran program. "Live FVS" below means the Fortran program built from the c
 
 - All 24 variants are ported: growth, mortality, volume, regeneration, thinning.
 - All extensions of the current FVS source are ported; limits that are FVS's own are listed under [Known gaps](#known-gaps).
-- In the tiered suite all 24 variants equal live FVS in every compared cell (2,488 cases, last complete run 2026-12-25).
+- In the tiered suite all 24 variants equal live FVS in every compared cell (2,488 cases, last complete run 2026-12-29).
 - FVS's main text report (`.out`) is written by `run_keyfile(…; output = :mainout)` and compared line by line with live FVS
   (`test/integration/test_report.jl`, 423 cases). It is part of the certification.
 - The text files of TREELIST, CUTLIST and ATRTLIST (`.trl`), FVSSTAND (`.fst`) and SNAGOUT (`.sng`) are written with it
