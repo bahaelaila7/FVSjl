@@ -3024,9 +3024,18 @@ a segmentation fault at rdshrk.f:267. Patch: `docs/patches/livecrash_rdshrk_cent
 
 CFTOPK takes the volume between the stump and the break from the taper curve. A VOLUME card can set the stump higher than the break, or higher than the tree. BEHRE then takes the logarithm of a
 negative number. MEASURED: FVSls with `VOLUME 2029 0 1 4 8` (stump of 8 ft) stops with SIGFPE at behre.f:31, called by FMSVOL for a snag; without the traps the volume is NaN.
-Patch: `docs/patches/livecrash_cftopk_low_break.patch` (no merchantable volume when the break is not above the stump, and DTRUNC = 0 without a total volume, fvs-98).
+The same routine divides by zero for a tree with next to no volume: BHAT = 1 - AHAT is rounded, and AHAT + BHAT is 0. MEASURED: FVSut stops at behre.f:31 for a juniper snag of 1.1 inches and 2 ft (8.6E-11 cubic feet).
+Patch: `docs/patches/livecrash_cftopk_low_break.patch` (no merchantable volume when the break is not above the stump, no volume when AHAT + BHAT is 0, and DTRUNC = 0 without a total volume, fvs-98).
 
 **Divergence from stock FVS:** FVSjl gives such a tree no merchantable volume, as the patched programs do. Upstream draft: fvs-108.
+
+## base/dgscor.f:36-39 — the draw of the diameter growth error never ends (every variant with SERLCORR; 2026-12-29, not patched in the shared oracles)
+
+DGSCOR draws until RHO times the last error plus the new draw lies within DGSD standard deviations. With SERLCORR the carried part alone can be so large that no draw is ever accepted, since
+BACHLO returns at most 4.45 standard deviations. MEASURED: FVSut with `SERLCORR 0.80 0.45` (pilot UT-1-94) runs forever: RHO*OLDRN = -0.344, the bound is 0.113, the largest draw 0.235.
+Patch: `docs/patches/livecrash_dgscor_endless.patch` (after 100,000 draws, the bound itself).
+
+**Divergence from stock FVS:** FVSjl stops after 100,000 draws and takes the bound, as the patched programs do. Upstream draft: fvs-110.
 
 ## Small faults seen in the sweep pilot (2026-12-29, not patched, ported)
 

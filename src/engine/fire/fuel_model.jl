@@ -1471,12 +1471,7 @@ function bm_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # post-kill FMPROB. MEASURED FVSbm_g16 12827438010497 simfire 2015 PotFire fuel models 5/2 at 56/42 (= the
     # no-fire run); jl's post-kill density gave 79/17.
     pre = (fire_basis && length(fs.prob_prefire) == t.n) ? fs.prob_prefire : t.tpa
-    fmtba = zeros(Float32, 18); stndba = 0f0
-    @inbounds for i in 1:t.n
-        pre[i] > 0f0 || continue
-        sp = Int(t.species[i]); (1 <= sp <= 18) || continue
-        fmtba[sp] += pre[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    fmtba = fmcfmd_fmtba(s, 18); stndba = 0f0
     # bm/fmcfmd.f:128-131 STNDBA = Σ FMTBA(I) over the species (DO I=1,MAXSP), not a running per-record total
     # (MEASURED FVSbm_g16 12827438010497 2005: the record-order sum moved PRDF/PRPP ⇒ WT1 ⇒ EQWT(2)/(5) 2 ULP ⇒ FMDYN
     # weights 3 ULP ⇒ Torch_Index 69.88524 vs live 69.88519).

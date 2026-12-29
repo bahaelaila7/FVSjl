@@ -243,7 +243,12 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
                                                      (3.1415927f0 * cwrec[i] * cwrec[i] / 4f0 * pr)
     end
 
-    fs.fmtba = copy(tba)     # FMTBA (FMCOM) persists until the next FMCBA — FMCFMD's LPPDOM reads it (cr/tt/ut fmcfmd.f:805-820)
+    # FMTBA is summed under `IF (ITRN.GT.0)` (bm/fmcba.f:237-257, the same in every variant that has it): without a tree record
+    # FMCFMD reads that of the last year with trees. MEASURED FVSbm 41136536010497 (pilot BM-1-16, THINBTA of all trees in 2005,
+    # SIMFIRE 2014): fuel models 10/5/1 at 54/33/13. The variants with a local TBA (sn, cs, so, …) do not read `fs.fmtba` again.
+    _has_fmtba = !(s.variant isa Union{Southern,CentralStates,InlandEmpire,EasternMontana,Kootenai,SouthCentralOregon,BritishColumbia})
+    (t.n > 0 || !_has_fmtba || length(fs.fmtba) != nsp) &&
+        (fs.fmtba = copy(tba))     # FMTBA (FMCOM) persists until the next FMCBA — FMCFMD's LPPDOM reads it (cr/tt/ut fmcfmd.f:805-820)
     # cover type = the species with the most basal area; total BA for the decay split
     bamost = 0f0; covtyp = Int32(0); totba = 0f0
     @inbounds for ksp in 1:nsp

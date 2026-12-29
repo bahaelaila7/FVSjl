@@ -2139,14 +2139,14 @@ _svs_lfmon(s::StandState) = s.fire !== nothing && s.fire.active
 function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     saved = deepcopy(s.fire)
     sched = deepcopy(s.control.schedule)
-    pc = saved.shrub.prev_percov
+    pc = saved.shrub.prev_percov; tba = saved.fmtba
     x = s.control.ev_x; de = s.density; keep = (x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle)
     x.hab_kodtyp = x.fmkod0                                              # FMKOD, not yet this stand's (fmsdit.f:70)
     de.sdiac = stand_sdi_reineke(s); de.atsdix = x.atsdix0; de.tprobac = NaN32; de.sdi_cycle = s.control.cycle   # FMSSTAGE: XBAMAX = ATSDIX (sstage.f:150)
     m = _mrep(s); m === nothing || (m.e[:fmcba_svstart] = true)          # `ffe_done!`: ISWTCH = 1, no OPDONE ({v}/fmcba.f, e.g. ci/fmcba.f:474, :517, :537)
     try
         dbg_any(s) ? tr_direct(() -> _tr_fmcba_run(s), s) : fmcba!(s)
-        pc = s.fire.percov
+        pc = s.fire.percov; tba = s.fire.fmtba
         f()
     finally
         m === nothing || delete!(m.e, :fmcba_svstart)
@@ -2156,6 +2156,7 @@ function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
         # …except PERCOV, which nothing resets: cycle 1's FMCBA takes it as OPERCOV for the CCCHNG of the NC/WS/CA/OC
         # shrub-delay model (ca/fmcba.f:435, :515-520).
         s.fire.shrub.prev_percov = pc
+        s.fire.fmtba = tba                                              # …and FMTBA, for a stand cut bare in cycle 1 (fmcba!)
     end
     return nothing
 end

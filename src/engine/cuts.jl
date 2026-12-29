@@ -557,10 +557,11 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(13) ? _thin_mist!(s, act) :                    # THINMIST (dwarf-mistletoe rating)
             ic == Int32(1)  ? _thin_auto!(s, act) :                    # THINAUTO (auto to normal stocking)
             ic == Int32(11) ? _thin_cc!(s, act) :                      # THINCC (crown cover)
-            ic == Int32(17) ? _thin_qfa!(s, act; icut) :                     # THINQFA (Q-factor distribution)
+            ic == Int32(17) ? _thin_qfa!(s, act; icut, pst) :                     # THINQFA (Q-factor distribution)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
+        ic == Int32(15) || _points_after!(s, act, pst)
         mr_cut_done!(s, ops, ai, act, yr, k.this > 0f0, k.chpr, k.opdone)
     end
     # label 1400 on: the trial cuts are complete. WK4 = what they left, PROB back in place for the MINHARV test and DO 1700.
@@ -736,7 +737,7 @@ end
 # by HEIGHT (THINHT, ICFLAG 12) — VALMIN/VALMAX hold DBH or HT accordingly (cuts.f:637).
 # cuteff = remove/cstock is applied to each eligible record's TPA in record order until
 # the removal budget is spent (the last record is partial); the residual replaces PROB.
-function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,Vector{Float32}} = nothing)
+function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,Vector{Float32}} = nothing, jpnum::Int = 0)
     t = s.trees; n = t.n
     n == 0 && return nothing
     p1, p2, _eff, spf, ctpa_in, cba_in = act.params
@@ -772,6 +773,7 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     # removed totals (per-acre, gross): Σ prem·{1, CFV, MCFV, SCFV, BFV}
     totcut = 0f0
     @inbounds for i in 1:n
+        (jpnum > 0 && t.plot_id[i] != jpnum) && continue    # LINCL's point test; the class stock is the stand's (CLSSTK with 0)
         _cut_eligible(s, i, ispcut, dlo, dhi, hlo, hhi, grps) || continue
         d = t.dbh[i]
         prem = wk4[i] * _cut_share(s, i, 0, cuteff)
@@ -1173,8 +1175,9 @@ mutable struct PtSeq
     gcount::Int           # IPTGRP(g,1)
     jpts::Vector{Int}     # :group — JPT while each point is thinned (its group position + 1)
     n_done::Int           # points entered so far (the THINPT routine sets it; a break leaves JPT there)
+    thinpt::Bool          # false: another method repeated for the points (`_points_after!`): the class density is × (PI − NONSTK), the cut is not
 end
-PtSeq(points, mode) = PtSeq(points, mode, 0, Int[], 0)
+PtSeq(points, mode) = PtSeq(points, mode, 0, Int[], 0, true)
 _pt_more(ps::PtSeq, k::Int, jp::Int, pinv::Int) =
     ps.mode === :all ? jp < pinv : ps.mode === :group ? ps.jpts[k] < ps.gcount : false
 
@@ -1249,7 +1252,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
             sdic = sdiv(sd, sd2)
             w = zeide ? fpow(d / 10f0, 1.605f0) : (sa + sb * d * d)
             cut = prem * w
-            thinpt && (cut = cut * pins)
+            (thinpt && pts.thinpt) && (cut = cut * pins)
             xleft = sdic - (csdi + cut)
             xmore = sdic - csdi
             if !(xmore > cut)                                         # label 955
@@ -1500,13 +1503,13 @@ IND1 order) — 1 northern hardwood (≥65% BA in ISLFTM-1 species), 2 NH-hemloc
 3 Allegheny hardwood (NH, ≥25% in sp 54/42/46 and <50% hemlock), 4 oak-hickory (any ISLFTM-2 BA), 5 transition
 (NH+OH ≥ 65%), else 0. GRINCR recomputes it every cycle just before CUTS (grincr.f:232-235). 0 off NE.
 """
-function silvah_forest_type(s::StandState)::Int
+function silvah_forest_type(s::StandState, tpa::AbstractVector{Float32} = s.trees.tpa)::Int
     s.variant isa Northeast || return 0
     t = s.trees
     ba1 = 0f0; ba2 = 0f0; ba3 = 0f0; ba4 = 0f0; batot = 0f0
     @inbounds for i in _ind1_order(s)
         sp = Int(t.species[i]); d = t.dbh[i]
-        b = d * d * 0.0054542f0 * t.tpa[i]
+        b = d * d * 0.0054542f0 * tpa[i]
         batot += b
         m = _SILVAH_ISLFTM[sp]
         if m == 1
@@ -1554,7 +1557,7 @@ THINRDSL (cuts.f ICFLAG 16) — thin to a residual SILVAH relative density — a
 function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,PtSeq} = nothing)
     t = s.trees; n = t.n
     n == 0 && return nothing                        # cuts.f:560-562 ITRN = 0 ⇒ OPDEL1
-    silvah_forest_type(s) == 0 && return nothing    # cuts.f:777-781 (ISILFT from SILFTY, grincr.f:235)
+    silvah_forest_type(s, s.control.cuts.prob0) == 0 && return nothing    # cuts.f:777-781 (ISILFT from SILFTY before the cuts, grincr.f:235)
     target, prm2, ispcut_f, dbhlo, dbhhi, icut_f = act.params
     ispcut = Int(round(ispcut_f))
     icut   = Int(round(icut_f))
@@ -1602,7 +1605,7 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
             prem > wk4[it] && (prem = wk4[it])
             prem <= 0f0 && continue
             cut = prem * silvah_treerd(s, t.species[it], t.dbh[it])   # cuts.f:1245-1247
-            thinpt && (cut = cut * pins)                # cuts.f:1248
+            (thinpt && pts.thinpt) && (cut = cut * pins)   # cuts.f:1248
             xleft = remove - (totcut + cut)             # cuts.f:1251
             xmore = remove - totcut                     # cuts.f:1259-1266 (ICFLAG 16 / ITHNPA 6)
             if !(xmore > cut)                           # label 955 → the RDCLS2 search (cuts.f:1314-1362)
@@ -1927,7 +1930,7 @@ end
 # _thin_sdi! for SDI). aux carries QFATAR (0=BA, 1=TPA, 2=SDI).
 # `icut`: cuts.f never sets ICUT for a THINQFA (label 350 on), and the SDI target reads it (:894): the direction of the last THINSDI,
 # THINCC, THINRDEN, THINRDSL or THINPT of this call stays in force. Without one ICUT is unset (docs/FVS_SOURCE_BUGS.md) and taken as 0.
-function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0)
+function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0, pst::Union{Nothing,_PtState} = nothing)
     t = s.trees; n = t.n
     n == 0 && return nothing
     valmin, valmax_p, spec_f, qfac, diacw, tarqfa_p = act.params
@@ -2011,6 +2014,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0)
     # (CYCQFA re-enters label 352 → 355/550 → DO 1100); the removals are applied and ESTUMP-logged by ONE DO 1700 pass
     # over IT=IND2(I) = record order (LSPECL) after the last class — NOT class by class — so the stump list (and with it
     # the sprout-record order/TPA) is in record order.
+    jp = 0
     for i in 1:ndcls
         (tpacls1[i] * clstar1[i] - clstar2[i]) > 1f-5 || continue
         s.control.cuts.this = 0f0
@@ -2019,10 +2023,15 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0)
             ctpa_t = qfatar <= 0 ? 0f0 : clstar2[i]
             cba_t  = qfatar <= 0 ? clstar2[i] : 0f0
             _thindbh!(s, ScheduledActivity(act.year, Int32(8),
-                                           (dlo, dhi, 0f0, Float32(ispcut), ctpa_t, cba_t)); wk4ext = wk4)
+                                           (dlo, dhi, 0f0, Float32(ispcut), ctpa_t, cba_t)); wk4ext = wk4, jpnum = jp)
         else
             _thin_sdi!(s, ScheduledActivity(act.year, Int32(10),          # CUTEF1 = CUTEFF = 1, LSPECL (cuts.f label 350)
-                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4, icut0 = icut)
+                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4, icut0 = icut,
+                       pts = jp == 0 ? nothing : PtSeq([jp], :one, 0, Int[], 0, false))
+        end
+        if pst !== nothing && any(k -> (tpacls1[k] * clstar1[k] - clstar2[k]) > 1f-5, i+1:ndcls)
+            _qfa_next_class!(s, pst, qfatar) || break
+            jp = pst.jpnum
         end
     end
     return _cuts_trial_end!(s, 1:n, wk4)
@@ -2083,6 +2092,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
     # and scale no stocking (`IF(JPNUM.GT.0) TPA=TPA*(PI-FLOAT(NONSTK))`, cutstk.f:76/98) — the CUT is still ×(PI−NONSTK).
     elig(i, jp) = (jp == 0 || t.plot_id[i] == jp) && _cut_eligible(s, i, ispcut, valmin, valmax, 0f0, 999f0, grps)
     wk4 = Float32[t.tpa[i] for i in 1:n]
+    gate = !ps.thinpt && s.control.ithnpa in (Int32(5), Int32(6))      # cuts.f:1184: ITHNPA counts for THINCC, too
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(points)
         ps.n_done = k; s.control.cuts.this = 0f0
@@ -2113,9 +2123,9 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
         end
         remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : break)   # cuts.f:1002-1007
         ran = true; s.control.cuts.opdone = true
-        totcut = 0f0
+        totcut = 0f0; xleft = 999999f0
         @inbounds for it in order
-            remove - totcut > 0f0 || break
+            (gate ? xleft > 0.0005f0 : remove - totcut > 0f0) || break
             elig(it, jp) || continue
             prem = wk4[it] * _cut_share(s, it, icut, cuteff)
             prem > wk4[it] && (prem = wk4[it])
@@ -2125,7 +2135,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
             d = t.dbh[it]
             cut = ithnpa == 2 ? prem * d * d * 0.005454154f0 :
                   ithnpa == 4 ? prem * cwv[it] * cwv[it] : prem
-            cut = cut * pins
+            ps.thinpt && (cut = cut * pins)
             xleft = remove - (totcut + cut)
             if xleft < 0f0
                 prem = ((xleft + cut) / cut) * prem
@@ -2183,36 +2193,87 @@ function _thinpt_dispatch!(s::StandState, act::ScheduledActivity, pst::_PtState)
     ((c.ithnpn == Int32(0) && !pst.lptall) || c.ithnpa == Int32(0)) && return nothing
     ithnpa = c.ithnpa
     ithnpa > Int32(7) && return nothing
+    (all_, group) = _points_set(s, pst)
+    if (ithnpa == 6 && silvah_forest_type(s, s.control.cuts.prob0) == 0) || (ithnpa == 4 && act.params[1] >= 100f0)      # cancelled at its first point: LPTALL stays set
+        all_ && (pst.jpnum += 1)
+        group && (pst.jpt += 1; pst.jpnum = _pt_seq_index(s, Int(c.ptgroup_assign[pst.grp, pst.jpt])))
+        return nothing
+    end
+    (all_ || group) || return _thin_pt!(s, act, PtSeq([pst.jpnum], :one), ithnpa)
+    return _each_point!(ps -> _thin_pt!(s, act, ps, ithnpa), s, pst)
+end
+
+"LPTALL, and LPTGROUP with points left to do."
+_points_set(s::StandState, pst::_PtState) =
+    (pst.lptall, !pst.lptall && pst.lptgroup && pst.jpt <= Int(s.control.ptgroup_assign[pst.grp, 1]))
+
+"Runs `f` on the points still to be thinned, all of them (SETPTHIN 0) or those of the group, and leaves JPT and JPNUM where the loop ends."
+function _each_point!(f, s::StandState, pst::_PtState)
     pinv = Int(s.plot.points_inv)
     if pst.lptall
         ps = PtSeq(collect(pst.jpnum+1:max(pst.jpnum + 1, pinv)), :all)
         pst.lptall = false; pst.jpnum = pinv                # cuts.f:1503-1507: the loop ends with JPNUM = IPTINV
-        return _thin_pt!(s, act, ps, ithnpa)
-    elseif pst.lptgroup && pst.jpt <= Int(c.ptgroup_assign[pst.grp, 1])
-        cnt = Int(c.ptgroup_assign[pst.grp, 1])
-        pts = Int[]; jpts = Int[]; jpt = pst.jpt
-        while jpt <= cnt                                    # cuts.f:963-975 / :1509-1522
-            jpt += 1
-            k = _pt_seq_index(s, Int(c.ptgroup_assign[pst.grp, jpt]))
-            k == 0 && break                                 # an unmatched point ends this THINPT's group loop
-            push!(pts, k); push!(jpts, jpt)
-        end
-        if isempty(pts)
-            pst.jpt = jpt
-            return nothing
-        end
-        ps = PtSeq(pts, :group, cnt, jpts, 0)
-        r = _thin_pt!(s, act, ps, ithnpa)
-        nd = max(ps.n_done, 1)
-        # JPT/JPNUM where the loop left off: a cuts.f:1002-1007 stop keeps the group position (a later THINPT of the
-        # cycle resumes after it); running past the list leaves JPT on the unmatched point (or IPTGRP(g,1)+1).
-        pst.jpt = nd == length(pts) ? jpt : jpts[nd]
-        pst.jpnum = pts[nd]
-        return r
-    else
-        ps = PtSeq([pst.jpnum], :one)
+        return f(ps)
     end
-    return _thin_pt!(s, act, ps, ithnpa)
+    c = s.control; cnt = Int(c.ptgroup_assign[pst.grp, 1])
+    pts = Int[]; jpts = Int[]; jpt = pst.jpt
+    while jpt <= cnt                                        # cuts.f:963-975 / :1509-1522
+        jpt += 1
+        k = _pt_seq_index(s, Int(c.ptgroup_assign[pst.grp, jpt]))
+        k == 0 && break                                     # an unmatched point ends this THINPT's group loop
+        push!(pts, k); push!(jpts, jpt)
+    end
+    if isempty(pts)
+        pst.jpt = jpt
+        return nothing
+    end
+    ps = PtSeq(pts, :group, cnt, jpts, 0, true)
+    r = f(ps)
+    nd = max(ps.n_done, 1)
+    # JPT/JPNUM where the loop left off: a cuts.f:1002-1007 stop keeps the group position (a later THINPT of the
+    # cycle resumes after it); running past the list leaves JPT on the unmatched point (or IPTGRP(g,1)+1).
+    pst.jpt = nd == length(pts) ? jpt : jpts[nd]
+    pst.jpnum = pts[nd]
+    return r
+end
+
+"Label 1350 between two diameter classes of THINQFA (cuts.f:1500-1528): is the next class cut, too? It is not when label 400 takes over for a point."
+function _qfa_next_class!(s::StandState, pst::_PtState, qfatar::Int)::Bool
+    pst.lptall && return false
+    c = s.control
+    while _points_set(s, pst)[2]
+        raw = Int(c.ptgroup_assign[pst.grp, pst.jpt+1]); k = _pt_seq_index(s, raw)
+        (k > 0 && qfatar >= 2) && return false              # label 425 thins the point to an SDI: `_points_after!`
+        pst.jpt += 1; pst.jpnum = k > 0 ? k : raw
+        k == 0 && return true                               # no such point: on to the next class, for the trees of "point" `raw`
+        if pst.jpt >= Int(c.ptgroup_assign[pst.grp, 1])     # label 400 finds nothing to remove (cuts.f:1002-1007)
+            c.cuts.this = 0f0; return false
+        end
+    end
+    return true
+end
+
+"""
+    _points_after!(s, act, pst)
+
+Label 1350 (cuts.f:1500-1524) comes after every cut method, not only THINPT: with all points (SETPTHIN 0) or a point group still set, the method
+goes back to label 400 for each point, as if it were a density thinning. For THINSDI, THINCC, THINRDEN and THINRDSL that cuts every point to the
+same target once more. For the others SDIC is not computed: nothing is removed, and with THIS = 0 the activity is deleted although its first pass
+has cut. MEASURED FVSnc pilot NC-1-81: SETPTHIN 0, then THINBTA 300 cuts and is "DELETED OR CANCELED".
+"""
+function _points_after!(s::StandState, act::ScheduledActivity, pst::_PtState)
+    any(_points_set(s, pst)) || return nothing
+    (act.icflag == Int32(17) && act.aux < 2f0 && s.control.cuts.this == 0f0) && return nothing      # `_qfa_next_class!` ended it
+    k = s.control.cuts; ic = act.icflag; p = act.params
+    isnan(k.chpr) || (act = ScheduledActivity(act.year, ic, (p[1], k.chpr, p[3], p[4], p[5], p[6]), act.aux))    # OPCHPR: PRMS(2)
+    _each_point!(s, pst) do ps
+        k.this = 0f0; ps.n_done = length(ps.points); ps.thinpt = false
+        ic == Int32(10) || (ic == Int32(17) && act.aux == 2f0) ? _thin_sdi!(s, act; pts = ps) :
+            ic == Int32(11) ? _thin_pt_linear!(s, act, ps, Int32(4)) :
+            ic == Int32(14) ? _thin_pt_rd!(s, act, ps) :
+            ic == Int32(16) ? _thin_rdsl!(s, act; pts = ps) : nothing
+    end
+    return nothing
 end
 
 function _thin_pt!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithnpa::Int32)
@@ -2244,11 +2305,12 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
     pinv = Int(s.plot.points_inv)
     wk4 = Float32[t.tpa[i] for i in 1:n]
     ord = _cut_ind2(s, icut)
+    gate = ps.thinpt || s.control.ithnpa in (Int32(5), Int32(6))
     ran = false                                         # a DO 1100 was reached (cuts.f:1002-1007 leaves IND2 alone)
     for (k, jp) in enumerate(ps.points)
         ps.n_done = k; s.control.cuts.this = 0f0
         csdi = max(0f0, target)
-        sdic, _, _, tsumd2, tclknt = _rdcls(s, wk4, ispcut, valmin, valmax, grps; jpnum = jp, pins = pins)
+        sdic, tpafac, diamfac, tsumd2, tclknt = _rdcls(s, wk4, ispcut, valmin, valmax, grps; jpnum = jp, pins = pins)
         if csdi > 0f0
             if (sdic + _cut_cradif(s, csdi)) > csdi
                 remove = sdic - csdi
@@ -2269,7 +2331,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
         ran = true; s.control.cuts.opdone = true
         totcut = 0f0; xleft = 999999f0
         @inbounds for it in ord
-            xleft > 0.0005f0 || break                    # cuts.f:1176-1180 (ITHNPA 5 gate)
+            (gate ? xleft > 0.0005f0 : remove - totcut > 0f0) || break      # cuts.f:1176-1180 (ITHNPA 5 gate)
             (jp == 0 || t.plot_id[it] == jp) || continue
             _cut_eligible(s, it, ispcut, valmin, valmax, 0f0, 999f0, grps) || continue
             prem = wk4[it] * _cut_share(s, it, icut, cuteff)
@@ -2281,13 +2343,17 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
             cut = cut * pins
             xleft = sdic - (csdi + cut)
             xmore = sdic - csdi
+            if !ps.thinpt                                # THINRDEN (cuts.f:1232-1237, :1262-1264)
+                cut = (tpafac + diamfac * fpow(d, 2f0)) * prem
+                xleft = remove - (totcut + cut); xmore = remove - totcut
+            end
             if !(xmore > cut)                            # label 955
                 prem = (xmore / cut) * prem
                 prem > wk4[it] && (prem = wk4[it])
                 ipos = false; ineg = false; orgwk4 = wk4[it]
                 while !(ipos && ineg)
                     wk4[it] = orgwk4 - prem
-                    sdic, _, _, _, _ = _rdcls(s, wk4, ispcut, valmin, valmax, grps; jpnum = jp, pins = pins)
+                    sdic, tpafac, diamfac, _, _ = _rdcls(s, wk4, ispcut, valmin, valmax, grps; jpnum = jp, pins = pins)
                     diff = remove - sdic
                     abs(diff) > 0.01f0 || break
                     if diff < 0f0

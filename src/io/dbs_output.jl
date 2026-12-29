@@ -633,8 +633,7 @@ DBSSTATS (dbsstats.f) for the `inventory_stats` result `(year, species, stand)`:
 (stats.f:150-157, only when IPTINV > 1) and one TBL-1 FVS_Stats_Species row per species present (stats.f:160).
 BC/ON (metric/dbsqlite/dbsstats.f): FVS_Stats_Species_Metric with BoardM, CubicM, TreesPerHa, BasalArea.
 REAL*4 values are bound as DOUBLE (dbsstats.f:113-118 / 186-192); Sample_Size = NINT(IPTINV), Conf_Level_Percent =
-NINT(SIGLEVEL). Species codes: JSP / PLNJSP / FIAJSP of the species whose JSP matches SPECCD(1:2) (every FVS
-variant's JSP is ≤ 2 characters, so that is the row's own species).
+NINT(SIGLEVEL). Species codes: JSP / PLNJSP / FIAJSP of the last species whose JSP matches SPECCD(1:2) (ON has two species SA).
 """
 function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, stats, coef,
                           variant::AbstractVariant)
@@ -653,16 +652,14 @@ function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standi
             _ensure_table!(db, _FVS_STATS_SPECIES_METRIC_CREATE)
             stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species_Metric VALUES (" * join(fill("?", 10), ",") * ")")
             for (sp, tph, ba, cm, bm, _, _) in species
-                DBInterface.execute(stmt, (caseid, standid, yr, _jsp(coef, sp),
-                    String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(bm), Float64(cm),
+                DBInterface.execute(stmt, (caseid, standid, yr, _codes_by_label(coef, first(coef.code_alpha[sp], 2), sp)..., Float64(bm), Float64(cm),
                     Float64(tph), Float64(ba)))
             end
         elseif !isempty(species)
             _ensure_table!(db, _FVS_STATS_SPECIES_CREATE)
             stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species VALUES (" * join(fill("?", 12), ",") * ")")
             for (sp, tpa, ba, cf, bf, bio, carb) in species
-                DBInterface.execute(stmt, (caseid, standid, yr, _jsp(coef, sp),
-                    String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(tpa), Float64(ba),
+                DBInterface.execute(stmt, (caseid, standid, yr, _codes_by_label(coef, first(coef.code_alpha[sp], 2), sp)..., Float64(tpa), Float64(ba),
                     Float64(cf), Float64(bf), Float64(bio), Float64(carb)))
             end
         end
@@ -791,7 +788,7 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
                 _ensure_table!(db, "CREATE TABLE IF NOT EXISTS $tbl(CaseID text not null,StandID text not null," *
                     "Year int null,SpeciesFVS text null,SpeciesPLANTS text null,SpeciesFIA text null," *
                     (metric ? "SprtTph int" : "SprtTpa int") * ",SprtAveHt real)")
-                s1, s2, s3 = _regen_sp_codes(coef, v.sp)
+                s1, s2, s3 = _regen_sp_codes(s, v.sp)
                 h = Float64(v.ht)
                 DBInterface.execute(db, "INSERT INTO $tbl VALUES (?,?,?,?,?,?,?,?)",
                                     (caseid, standid, v.iyear + 1, s1, s2, s3, v.tpa, isnan(h) ? missing : h))
@@ -806,7 +803,7 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
                     c.regen_tally_off = true             # dbstally.f: fsql3_prepare fails ⇒ IREG4 = 0
                     continue
                 end
-                s1, s2, s3 = _regen_sp_codes(coef, v.sp)
+                s1, s2, s3 = _regen_sp_codes(s, v.sp)
                 vals = (v.iyear, v.ntally, s1, s2, s3, v.sumtpa, v.sumpct, v.besttpa, v.bestpct, Float64(v.aveht),
                         v.pastpa, v.paspct)
                 names = metric ? "TphAll,PctOfTotalAll,TphBest,PctOfTotalBest,AverageHt,TphLt76cm,PctOfTotalLt76cm" :
@@ -830,9 +827,13 @@ end
 
 # dbstally.f / dbssprt.f species columns: CSP = NSP(I,1) ("ALL" for the total row); the LAST species I with JSP(I) = CSP(1:2)
 # supplies JSP/PLNJSP/FIAJSP.
-function _regen_sp_codes(coef, sp::Int)
+function _regen_sp_codes(s::StandState, sp::Int)
     sp == 0 && return ("ALL", "ALL", "ALL")
-    key = rstrip(first(String(coef.code_alpha[sp]), 2))
+    return _codes_by_label(s.coef, _nsp2(s, sp), sp)             # CSP = NSP(I,1), which SPCODES leaves, sought among JSP, which it changes
+end
+"JSP, PLNJSP and FIAJSP of the last species whose JSP is the two-character `label`; without one (unset memory in FVS) those of species `sp`."
+function _codes_by_label(coef, label, sp::Int)
+    key = rstrip(label)
     j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), sp)
     return (_jsp(coef, j), String(strip(coef.code_plants[j])), String(_fiajsp3(coef.code_fia[j])))
 end

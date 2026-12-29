@@ -260,6 +260,7 @@ function cftopk(merch, sp::Integer, d::Float32, h::Float32,
     ahat, bhat, lcone = behre_params(vmax, d, h, bark)
     pht = 0f0; dtrunc = 0f0
     if tcf > 0f0
+        ahat + bhat <= 0f0 && return (0f0, 0f0, 0f0)              # next to no volume: BHAT = 1 - AHAT is rounded and FVS divides by zero
         volt = behre(ahat, bhat, 0f0, 1f0)
         pht = 1f0 - (Float32(itht) / 100f0) / h
         pht < 0f0 && (pht = 0f0)

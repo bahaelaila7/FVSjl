@@ -1,0 +1,32 @@
+--- a/base/dgscor.f
++++ b/base/dgscor.f
+@@ -24,7 +24,7 @@
+ COMMONS
+       EXTERNAL RANN
+ C
+-      INTEGER IT
++      INTEGER IT,NTRY
+       REAL RHOCP,RHO,FRM,SSIG,BACHLO,DDS
+ C
+ C----------
+@@ -34,10 +34,19 @@
+ C----------
+       FRM=0.0
+       IF (DGSD .LT. 1.0) GO TO 25
++      NTRY=0
+    20 CONTINUE
++      NTRY=NTRY+1
+       FRM=BACHLO(0.0,SSIG,RANN)
+       FRM=FRM*RHOCP+RHO*OLDRN(IT)
+-      IF(ABS(FRM).GT.DGSD*SSIG) GO TO 20
++C----------
++C   WHEN THE CARRIED PART ALONE LIES FAR OUTSIDE THE BOUND, NO DRAW
++C   IS EVER ACCEPTED: TAKE THE BOUND ITSELF.
++C----------
++      IF(ABS(FRM).GT.DGSD*SSIG) THEN
++        IF(NTRY.LT.100000) GO TO 20
++        FRM=SIGN(DGSD*SSIG,RHO*OLDRN(IT))
++      ENDIF
+    25 CONTINUE
+       DDS=WK2(IT)
+       IF(DDS.GT.5.0) THEN
