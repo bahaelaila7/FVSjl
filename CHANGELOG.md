@@ -7,7 +7,7 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 
 FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support for FVS restart files, and the complete documentation in the web app. It is recommended for all users.
 
-Before this release, 2,400 stands with random combinations of keywords, reports and extensions were run in all 24 variants and compared with FVS in every output file. The differences attributed to FVSjl are corrected in this version. The final certification of the variants is still in progress ([status](docs/status/CERTIFICATION_STATUS.md)).
+Before this release, 2,400 stands with random combinations of keywords, reports and extensions were run in all 24 variants and compared with FVS in every output file. The differences traced to FVSjl are corrected in this version, and the corrections were checked on 57 selected stands. The complete comparison will be repeated for the final certification of the variants, which is still in progress ([status](docs/status/CERTIFICATION_STATUS.md)).
 
 Version 0.4.1 was not published; its changes are included here.
 
