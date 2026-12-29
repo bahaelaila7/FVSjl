@@ -585,7 +585,7 @@ function sum_part1!(run::SumRun)
     end
     # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
     # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
-    dbg_any(s) && tr_late_release!(s, (:tr_svstart,))         # SVSTART comes before FVSSTD (fvs.f:333-337)
+    dbg_any(s) && tr_late_release!(s, c == 0 ? (:tr_svstart,) : (:tr_rdpr, :tr_br))      # before FVSSTD: SVSTART (fvs.f:333-337), after a cycle RDPR and BRPR (:404-417)
     dbg_sdicls!(s)                                             # FVSSTD (fvsstd.f:80), fvs.f:344/:424
     if last                                                    # fvs.f:441-457
         dbg_icyc!(s, c + 1); dbg_sdicls!(s)

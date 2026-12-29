@@ -8,7 +8,7 @@ reference is live FVS. If it crashes, or FVSjl differs from it, the build with t
 "repaired", and "first" keeps what was different from live FVS. --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
 compiled, and in each result how many of them the case was the first to need ("new").
 """
-import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subprocess, threading, time
+import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subprocess, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
 ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.fvsup/tmp/repaired1229")
@@ -17,6 +17,9 @@ UNLIKE = {"FVS_Cases": {"CaseID", "Version", "RunDateTime"}}                    
 UNSET = [("HTTYPE,H,I1 = ", re.compile(r"(HTTYPE,H,I1 = .*?) +-?\d+ *$", re.M)),                                   # fvsvol.f:202, :371: the statement that sets I1 is a comment
          ("ENTERING NATCRS", re.compile(r"(ENTERING NATCRS .*?) [TF] [TF]( +-?\d+ *)$", re.M)),                       # vols.f:183: CTKFLG and BTKFLG come from NATCRS, printed at its entry
          ("LEAVING VOLS, I", re.compile(r"(LEAVING VOLS, I,CFV,BFV= +\d+) .*$", re.M)),                               # vols.f:502: ten places, also those without a tree ("IN VOLS" has the values of the trees)
+         ("PFCOMP2", re.compile(r"( PFCOMP2) +\d\.\d+E\+(?:09|[1-3]\d) ")),                                               # ak/dgf.f:517: a local that only the species with a permafrost equation set
+         ("MAP=", re.compile(r"(  TEMPH= .*? MAP=) +-?\d+ ")),                                                                # wc/htgf.f:409: MAPPHD is never set
+         ("-K = ", re.compile(r"((?:1ST|2ND)-K =) +(?:0|\d{7,}) ")),                                                         # wc/regent.f:528: K is not set in the calibration
          ("PROB(I),WK4(I)=", re.compile(r"(IN SDICLS I,IWHO,DBHSTAGE,PROB\(I\),WK4\(I\)= +\d+ +1 +\S+ +\S+) +\S+ *$", re.M))]  # sdicls.f: IWHO 1 does not use WK4
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
@@ -82,7 +85,7 @@ def tables(path):
 
 def list_units(key):
     """The files' units that the tree list cards ask for. Two units with one file: FVS writes over its own text (gfortran keeps a place for each unit), FVSjl keeps all of it."""
-    return {float(l[20:30].strip() or 3) if re.fullmatch(r"[\d. ]*", l[20:30]) else 3.0 for l in key.split("\n") if l[:8].strip().upper() in ("TREELIST", "CUTLIST", "ATRTLIST")}
+    return {float(l[20:30]) if re.fullmatch(r" *\d+\.?\d* *", l[20:30]) else 3.0 for l in key.split("\n") if l[:8].strip().upper() in ("TREELIST", "CUTLIST", "ATRTLIST")}
 
 
 def compare(a, b):
@@ -157,7 +160,8 @@ if __name__ == "__main__":
         while sum(n[s] for s in ("different", "FVSjl stops")) < a.stop_at and shutil.disk_usage(folder).free > a.free * 1e9:
             try: x = q.get_nowait()
             except queue.Empty: break
-            r = one(x, w, folder, k, a.limit, a.keep)
+            try: r = one(x, w, folder, k, a.limit, a.keep)
+            except Exception: r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=None, jl=None, tl=0, tj=0, new=0, state="harness", error=traceback.format_exc()[-800:])
             with lock:
                 n[r["state"]] += 1
                 with open(path, "a") as h: h.write(json.dumps(r) + "\n")

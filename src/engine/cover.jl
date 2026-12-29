@@ -911,6 +911,34 @@ function cover_run_rows!(mem::Dict{Int,CoverRow}, cv::CoverState, years)
     return cv
 end
 
+const ShrubInd = NamedTuple{(:sp, :c, :h, :p),Tuple{Vector{Int},Vector{Float32},Vector{Float32},Vector{Float32}}}
+"SHOWSHRB in /CVCOM/: NSHOW, and INDSP, CIND, HIND, PIND by cycle and thinning."
+mutable struct CoverInd
+    n::Int
+    mem::Dict{Tuple{Int,Int},ShrubInd}
+end
+"""
+    cover_run_ind!(q, cv)
+
+CVINIT sets LSHOW back but not NSHOW (cvinit.f:39), and CVOUT asks for NSHOW (cvout.f:294): behind a stand with SHOWSHRB the later
+stands print that many indicator species, too, as an earlier CVSUM left them for the cycle (cvsum.f:266), or zero.
+"""
+function cover_run_ind!(q::CoverInd, cv::CoverState)
+    isempty(cv.show) || (q.n = length(cv.show))
+    q.n == 0 && return cv
+    for (k, r) in enumerate(cv.rows)
+        sh = r.shrub; sh === nothing && continue
+        if isempty(cv.show)
+            m = get(q.mem, (r.slot, r.ithn), nothing); at(f) = [m === nothing || j > length(m[f]) ? 0 : m[f][j] for j in 1:q.n]
+            sh = ShrubRow((getfield(sh, f) for f in 1:15)..., at(:sp), Float32.(at(:c)), Float32.(at(:h)), Float32.(at(:p)))
+            cv.rows[k] = CoverRow((f == 5 ? sh : getfield(r, f) for f in 1:19)...)
+        else
+            q.mem[(r.slot, r.ithn)] = (sp = sh.indsp, c = sh.cind, h = sh.hind, p = sh.pind)
+        end
+    end
+    return cv
+end
+
 function cover_report(cv::CoverState, io::IO, stand_id::AbstractString,
                       mgmt_id::AbstractString, title::AbstractString; s = nothing)
     rows = CoverRow[r for r in cv.rows if r.slot >= cv.icvbgn]

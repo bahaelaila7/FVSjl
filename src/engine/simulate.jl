@@ -2713,6 +2713,7 @@ mutable struct KeyRun
     case::Int
     svs_nimage::Int; svs_index_open::Bool          # SVS NIMAGE / the open _index.svs persist across stands (svout.f)
     cover_mem::Dict{Int,CoverRow}        # /CVCOM/ CVSUM arrays, kept from stand to stand (cover_run_rows!)
+    cover_ind::CoverInd                  # and SHOWSHRB's
     prev::Union{Nothing,StandState}      # the stand projected before, for what COMMON carries over
     icc::Int32                           # ICCODE (errgro.f / rcdset.f): one value for the whole run, never reset — the max over the stands' raises
     s::Union{Nothing,StandState}         # the stand that is running
@@ -2730,7 +2731,7 @@ end
 KeyRun(reader::StandReader, lists, keypath::AbstractString, base::AbstractString, kwfile::AbstractString, outfmt::Symbol; period::Integer = 5,
        date::AbstractString = "", time::AbstractString = "") =
     KeyRun(keypath, base, kwfile, outfmt, Int(period), date, time, reader, lists, IOBuffer(), IOBuffer(), outfmt === :csv ? Tuple[] : nothing, 0, 0, false,
-           Dict{Int,CoverRow}(), nothing, Int32(0), nothing, nothing, IOBuffer(), nothing)
+           Dict{Int,CoverRow}(), CoverInd(0, Dict{Tuple{Int,Int},ShrubInd}()), nothing, Int32(0), nothing, nothing, IOBuffer(), nothing)
 
 "The number of SVS pictures so far; `K.s.svs` still has those of a stand that was left at a stop point."
 svs_pictures(K::KeyRun) = max(K.svs_nimage, K.s !== nothing && K.s.svs isa SVSState ? K.s.svs.nimage : 0)
@@ -2750,6 +2751,7 @@ function run_next!(K::KeyRun)::Symbol
     s = next_stand!(K.reader)
     s === nothing && (K.icc = max(K.icc, K.reader.code); return :end)
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
+    (rpt_on(s) && K.s !== nothing && rpt_on(K.s)) && (_mrep(s).e[:svs_left] = _tr_svleft(K.s))
     run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
     svs_open_index!(K, s)
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
@@ -2848,7 +2850,7 @@ function run_finish!(K::KeyRun)::Bool
         svs_end!(s)
     end
     if s.svs isa SVSState && !fatal
-        K.svs_nimage = (s.svs::SVSState).nimage
+        K.svs_nimage = (s.svs::SVSState).nimage; rpt_on(s) && (_mrep(s).e[:svs_left] = _tr_svleft(s))
         s.control.ev_x.api === nothing && (s.svs = nothing)
     end
     rpton = rpt_on(s); rpton && write(K.rep, mr_take!(s))
@@ -2860,7 +2862,7 @@ function run_finish!(K::KeyRun)::Bool
         write_carbon_report_block(K.rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
     if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
         cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? K.rep : IOBuffer()
-        cover_run_rows!(K.cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1])
+        cover_run_rows!(K.cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1]); cover_run_ind!(K.cover_ind, cv)
         cover_report(cv, cio, String(sid), mid, rstrip(s.control.title); s = s)
         nh = join(l * "\n" for l in cover_nohead_lines(cv, String(sid), mid))
         for (path, txt) in ((cv.nohead_path, nh), (cv.rep_path, cio === K.rep ? "" : String(take!(cio))))

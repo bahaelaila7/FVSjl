@@ -6,6 +6,8 @@
 # =============================================================================
 
 _tr_jsv(s)::Int = s.svs isa SVSState ? 90 : 0                        # svkey.f: JSVOUT, the unit of the index file
+# ISVINV, NIMAGE and ILYEAR of /SVDATA/ and /SVDEAD/, which only the pictures set: a stand without them has those of the stand before
+_tr_svleft(s)::NTuple{3,Int} = s.svs isa SVSState ? (s.svs.isvinv, s.svs.nimage, s.svs.ilyear) : get(_mrep(s).e, :svs_left, (0, 0, 0))
 
 # svrmov.f:91; ISWTCH 1 fire, 2 mortality, 3 beetles, 4 cut
 _tr_svrmov_head(s, iswtch) = dbg(s, "SVRMOV") && rptl(s, "IN SVRMOV: JSVOUT=", _tr_jsv(s), " ISWTCH=", iswtch)
@@ -14,9 +16,9 @@ function _tr_svout_head(s, iyear, ifm, amsg; icyc = dbg_icyc(s))
     dbg(s, "SVOUT", icyc) || return
     sv = s.svs isa SVSState ? s.svs::SVSState : nothing; n = sv === nothing ? 0 : sv.nsvobj
     rpt(s, "(/' IN SVOUT: IYEAR=',I5,' AMSG=',A,' JSVOUT=',I3,' NSVOBJ=',I6,' JSVPIC=',I4,' NIMAGE=',I5,' IFMCLFG=',I5)", iyear, amsg, _tr_jsv(s), n,
-        _TR_JSVPIC, sv === nothing ? 0 : sv.nimage, ifm)
+        _TR_JSVPIC, _tr_svleft(s)[2], ifm)
     rpt(s, "(' ','ENTERING SVOUT, ICYC=',I2,', IYEAR=',I4,', ILYEAR=',I4,':', / ,' ',T5,'NDEAD=',I4,', NSVOBJ=',I6,//," * _TR_SNAGHEAD, icyc, iyear,
-        sv === nothing ? 0 : sv.ilyear, sv === nothing ? 0 : sv.ndead, n)
+        _tr_svleft(s)[3], sv === nothing ? 0 : sv.ndead, n)
     sv === nothing || _tr_snaglist(s, sv)
     rpt(s, "(' ','SNAG SVS OBJECTS CURRENTLY DEFINED:')")
     sv === nothing && return
@@ -90,9 +92,8 @@ end
 # svestb.f:67-69
 function _tr_svestb_head(s, i1::Integer, icyc::Integer)
     dbg(s, "SVESTB", icyc) || return
-    sv = s.svs
     ir2 = icyc == 0 ? variant_maxtre(s.variant) + 1 - Int(s.trees.ndead) : variant_maxtre(s.variant) + 1
-    rpt(s, "(/' IN SVESTB:  JSVOUT=',I3,' I1=',I6,' ICYC=',I3,' IREC2=',I5,' ISVINV=',I5)", _tr_jsv(s), i1, icyc, ir2, sv isa SVSState ? sv.isvinv : 0)
+    rpt(s, "(/' IN SVESTB:  JSVOUT=',I3,' I1=',I6,' ICYC=',I3,' IREC2=',I5,' ISVINV=',I5)", _tr_jsv(s), i1, icyc, ir2, _tr_svleft(s)[1])
 end
 # svestb.f:278-286: PROB is divided by ACRtoHA in English units too
 function _tr_svestb_need(s, ntoadd, nobts)
@@ -261,8 +262,8 @@ _tr_fmsvout_loads(s, a, tcwd2) =
 # fmsvsync.f: within FMMAIN's replay
 function _tr_fmsvsync(s)
     rpt(s, "(' IN FMSVSYNC, JSVOUT=',I4)", _tr_jsv(s)); sv = s.svs; sv isa SVSState || return
-    ns = nspecies(s.variant); a = zeros(Float32, 19, ns); b = zeros(Int, 19, ns); ft = 0f0; nt = 0; sn = s.fire.snags
-    for i in eachindex(sn.sp)
+    ns = nspecies(s.variant); a = zeros(Float32, 19, ns); b = zeros(Int, 19, ns); ft = 0f0; nt = 0; sn = s.fire === nothing ? nothing : s.fire.snags
+    for i in (sn === nothing ? (1:0) : eachindex(sn.sp))
         d = min(trunc(Int, sn.dbh[i] / 2f0 + 1f0), 19); p = Int(sn.sp[i])
         a[d, p] = a[d, p] + sn.den_soft[i] + sn.den_hard[i]; d >= 2 && (ft = ft + sn.den_soft[i] + sn.den_hard[i])
     end

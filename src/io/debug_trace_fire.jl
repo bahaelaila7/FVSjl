@@ -555,13 +555,13 @@ function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float
         vn = xht === nothing ? ffe_west_nocut(s, sp, d, h)[merch ? 2 : 1] : ffe_west_snag_vol_at(s, sp, d, h, xht; merch = merch)
         return (ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3)", sp, d, h, false, vn); nothing)
     end
-    x = 0.005454154f0 * h
+    x = 0.005454154f0 * h; lc = false                                       # LCONE: BEHPRM sets it, in CFTOPK
     if v isa Union{Southern,CentralStates,LakeStates,Northeast}
         vn, mcf = _r9_east(v) ? r9_natcrs_cuft(s, sp, d, h) : r8_natcrs_cuft(s, sp, d, h)[1:2]
         if xht !== nothing
             cc = s.control
             ms = (stmp = cc.sp_stump_ht, topd = cc.sp_top_diam, scfstmp = cc.sp_scf_stump, scftop = cc.sp_scf_topd, bftopd = cc.sp_bf_topd, bfstmp = cc.sp_bf_stump)
-            vn > 0f0 && ((vn, mcf, _) = cftopk(ms, sp, d, h, vn, mcf, 0f0, vn, variant_bratio(s, sp, d, h), unsafe_trunc(Int, xht * 100f0)))
+            vn > 0f0 && (lc = behre_params(vn, d, h, variant_bratio(s, sp, d, h))[3]; (vn, mcf, _) = cftopk(ms, sp, d, h, vn, mcf, 0f0, vn, variant_bratio(s, sp, d, h), unsafe_trunc(Int, xht * 100f0)))
         end
         vol = max(x, mcf)
     elseif _ffe_west_vol(v)
@@ -569,12 +569,13 @@ function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float
             vn, mcf = ffe_west_nocut(s, sp, d, h)
         else
             vn, mcf = _ffe_west_topkill(s, sp, d, h, xht, true)
+            v0, _, bark, trim = ffe_west_nocut(s, sp, d, h); lc = v0 > 0f0 && trim && behre_params(v0, d, h, bark)[3]
         end
         vol = merch ? mcf : max(x, vn)
     else
         vol = 0f0; vn = 0f0
     end
-    ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3,' VOL2HT=',F10.3)", sp, d, h, false, vn, vol)
+    ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3,' VOL2HT=',F10.3)", sp, d, h, lc, vn, vol)
     return
 end
 

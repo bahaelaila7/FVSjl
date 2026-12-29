@@ -781,7 +781,7 @@ function fia_tree_records(rows::Vector{Dict{String,Any}}; one_plot::Bool = false
         rec = TreeRecord(
             Int32(_plot(d)),                            # plot (ITREI) → subplot/IPVEC
             Int32(_fia_colint(d, "TREE_ID", 0)),        # id (IDTREE)
-            _fia_f32(d, "TREE_COUNT", 1f0),             # tpa (raw PROB; notre! expands)
+            _fia_f32(d, "TREE_COUNT", 0f0),             # tpa (raw PROB, 0 without a value: dbstreesin.f:100; notre! makes it 1 and expands)
             Int32(_fia_colint(d, "HISTORY", 1)),        # history (ITH; 1 = live default)
             _fia_spcode(_fia_str(d, "SPECIES", "OT")),  # species_code (FIA 3-digit / alpha / PLANTS)
             dbh,                                         # dbh

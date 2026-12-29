@@ -135,7 +135,7 @@ function dbg_vols!(s, wk5 = nothing)
     for k in 1:(t.n + t.ndead)
         live = k <= t.n
         i = live ? k : t.n + t.ndead + 1 - (k - t.n)                       # pass 2: IREC2..MAXTRE
-        it = live ? i : MAXTRE + 1 - (i - t.n)
+        it = live ? i : _dbg_maxtp1(v) - (i - t.n)
         p = t.tpa[i]; sp = Int(t.species[i])
         (sp < 1 || (live && p <= 0f0)) && continue
         d = t.dbh[i]; h = t.height[i]

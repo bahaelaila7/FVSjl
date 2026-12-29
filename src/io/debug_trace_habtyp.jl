@@ -48,13 +48,14 @@ function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::
         early || first_line()
         if ref
             k2 = a10(_ev_r6_pvref(v, String(k), cpvref)); (isempty(strip(k2)) && !(v isa LakeStates)) || (a2 = 0f0)
-            v isa Union{WestCascades,LakeStates} && rptl(s, "AFTER PVREF KARD2,ARRAY2= ", k2, a2)
+            for _ in 1:(v isa WestCascades ? 2 : v isa Union{LakeStates,PacificNorthwest,Olympic} ? 1 : 0)      # wc/habtyp.f:89, :92; in front of the errors
+                rptl(s, "AFTER PVREF KARD2,ARRAY2= ", k2, a2)
+            end
         end
         pv && say(errs)
         if !pv
             ref && early && (kod = 0; k10 = k2; array2 = a2)
             early && first_line()
-            ref && v isa Union{PacificNorthwest,Olympic,WestCascades} && rptl(s, "AFTER PVREF KARD2,ARRAY2= ", k2, a2)
             i, k2, a2 = _dbg_hbdecd(k2, a2, tab)
             rptl(s, "AFTER HAB DECODE,KODTYP= ", i)
             i <= 0 && rptl(s, "EXAMINING FOR INDEX, ARRAY2= ", a2)

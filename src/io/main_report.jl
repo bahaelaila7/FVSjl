@@ -781,7 +781,7 @@ end
 function mr_op_crown!(s)
     _mrep(s) === nothing && return
     # mistoe.f:522 `IF(DMFLAG) CALL MISMRT`: a MISTMORT card due while no host is infected is neither done nor taken
-    (get(_mrep(s).e, :mistoe, -1) == Int(s.control.cycle) && (s.control.dm_flag || (s.variant isa BritishColumbia && !_bc_newsi(s)))) &&
+    (get(_mrep(s).e, :mistoe, -1) == Int(s.control.cycle) && s.control.dm_flag) &&
         op_done_all!(s, Int(current_cycle_year(s)), 2003)
     t = s.trees; live = t.n > 0 && any(i -> t.tpa[i] > 0f0, 1:t.n)         # crown.f returns first when ITRN = 0 or TPROB ≤ 0
     live && for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end

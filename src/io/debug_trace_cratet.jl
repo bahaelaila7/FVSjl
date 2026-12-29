@@ -163,7 +163,7 @@ end
 "cratet.f DO 50: the records dead when the stand was read."
 function dbg_cratet_dead!(s)
     _dbg_cr(s) || return
-    t = s.trees; b = s.variant isa Ontario ? " " : ""
+    t = s.trees; b = s.variant isa Union{Ontario,BritishColumbia} ? " " : ""
     for i in t.n+Int(t.ndead):-1:t.n+1
         rpt(s, "('$(b)IN CRATET: DEAD TREE RECORD:  I=',I4,',  IMC=',I2,',  SPECIES=',I2,' (9003 CRATET)')", _dbg_rec(s, i), t.mort_code[i], t.species[i])
     end
