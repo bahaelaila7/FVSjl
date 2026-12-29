@@ -31,7 +31,7 @@ YAML this cannot happen. Look at the "options selected" part of the report: it r
 
 ## It is slow
 
-**Only the first run**: Julia translates FVSjl for your computer. [Keep the result](GETTING_STARTED.md#make-later-runs-start-fast).
+**Only the first run**: Julia translates FVSjl for your computer. [Keep the result](GETTING_STARTED.md#another-variant-a-new-version).
 
 **Every run**: start Julia once and run many stands in it, see [Many stands at once](tutorials/07-many-stands.md).
 

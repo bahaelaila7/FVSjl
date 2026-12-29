@@ -52,7 +52,7 @@ again; the rest is for special cases. New to this? Do [the first tutorial](tutor
 | write tables to a database | [`DATABASE`](keywords/output.md#database) |
 | get carbon | [`CARBREPT`](keywords/fire.md#carbrept) |
 | get costs and revenues | [`ECON`](keywords/economics.md#econ) |
-| get pictures of the stand | [`SVS`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords), drawn with [`bin/fvsjl-svs.jl`](TOOLS.md) |
+| get pictures of the stand | [`SVS`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords), drawn with [`fvsjl pictures`](TOOLS.md) |
 | set the smallest log and the defect | [`VOLUME`](keywords/volume.md#volume), [`BFVOLUME`](keywords/volume.md#bfvolume), [`MCDEFECT`](keywords/volume.md#mcdefect) |
 
 ## Topics
@@ -110,7 +110,7 @@ The same in YAML, where names replace columns:
 - THINBBA: { year: 2010, residual_basal_area: 80 }
 ```
 
-Both forms give the same run. `bin/fvsjl-translate.jl` turns one into the other ([TOOLS.md](TOOLS.md)). There are two kinds of YAML file. The
+Both forms give the same run. `fvsjl convert` turns one into the other ([TOOLS.md](TOOLS.md)). There are two kinds of YAML file. The
 [short one](FORMATS.md) describes a stand in plain names and is the best start; the [other](YAML_KEYWORDS.md) is an exact image of a keyword file.
 
 **The order counts.** Keywords take effect in the order they are written: a species group must be defined before a thinning uses it, and of two

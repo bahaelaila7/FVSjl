@@ -38,7 +38,7 @@ The block from `DATABASE` to `END` lists the tables. Two of them also need a req
 the carbon.
 
 ```bash
-julia --project bin/fvsjl-run.jl mystands/database.yaml
+fvsjl run mystands/database.yaml
 ```
 
 Now there is a `FVSOut.db` in the folder where you ran the command. A second run adds to it, so delete the file when you want to start fresh.

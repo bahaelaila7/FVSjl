@@ -14,7 +14,7 @@ form. The engine works on the parsed records, not on the file, so the forms can 
 Convert any of these with the CLI (direction inferred from the extensions):
 
 ```
-julia --project bin/fvsjl-translate.jl  <src>  <dst>  [tree-format]  [--flat]
+fvsjl convert <src>  <dst>  [tree-format]  [--flat]
 #   .key  ↔ .yaml          .tre ↔ .csv
 ```
 
@@ -619,14 +619,14 @@ both as flags (a YAML's `variant:`/`output_format:` are used when the flag is om
 overrides):
 
 ```bash
-julia --project bin/fvsjl-run.jl <key.{key,yaml}> [--variant CODE] [--output sum|csv|out] [-o out]
+fvsjl run <key.{key,yaml}> [--variant CODE] [--output sum|csv|out] [-o out]
 
 # legacy .key run as Southern, .sum to stdout (the defaults):
-julia --project bin/fvsjl-run.jl examples/multistand/multistand.key
+fvsjl run examples/multistand/multistand.key
 # same stand, modern CSV to a file:
-julia --project bin/fvsjl-run.jl examples/multistand/multistand.key --output csv -o out.csv
+fvsjl run examples/multistand/multistand.key --output csv -o out.csv
 # a .key run as Northeast (any of the 24 codes):
-julia --project bin/fvsjl-run.jl net01.key --variant NE
+fvsjl run net01.key --variant NE
 ```
 
 `--output mainout` prints FVS's whole main text report (`.out`); `--output out` prints only its carbon, cover and root disease tables.
@@ -649,21 +649,21 @@ julia --project=. -e 'using FVSjl; print(run_keyfile("examples/semantic/thinsdi.
 julia --project=. -e 'using FVSjl; write("out.sum", run_keyfile("examples/semantic/multistand.yaml"))'
 ```
 
-**Convert** (direction inferred from the extensions; `bin/fvsjl-translate.jl <src> <dst>`):
+**Convert** (direction inferred from the extensions; `fvsjl convert <src> <dst>`):
 
 ```bash
 JL='julia --project=.'
 
 # keywords: .key  ->  .yaml   (and back).  Works for BOTH yaml flavors on the way back.
-$JL bin/fvsjl-translate.jl examples/thinba/thinba.key      thinba.yaml      # keyword-stream YAML
-$JL bin/fvsjl-translate.jl examples/thinba/thinba.key      thinba.yaml --flat   # legacy flat list
-$JL bin/fvsjl-translate.jl thinba.yaml                     thinba.key       # YAML -> .key (stock FVS)
-$JL bin/fvsjl-translate.jl examples/semantic/thinsdi.yaml  thinsdi.key      # SEMANTIC YAML -> .key
+fvsjl convert examples/thinba/thinba.key      thinba.yaml      # keyword-stream YAML
+fvsjl convert examples/thinba/thinba.key      thinba.yaml --flat   # legacy flat list
+fvsjl convert thinba.yaml                     thinba.key       # YAML -> .key (stock FVS)
+fvsjl convert examples/semantic/thinsdi.yaml  thinsdi.key      # SEMANTIC YAML -> .key
 
 # trees: .tre  ->  .csv   (and back).  Pass the FORMAT for a non-default .tre layout:
 FMT='(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,T52,I2,T66,5I1,T54,7I1,T75,F3.0)'
-$JL bin/fvsjl-translate.jl examples/thinba/thinba.tre      thinba.csv "$FMT"
-$JL bin/fvsjl-translate.jl thinba.csv                      thinba.tre "$FMT"
+fvsjl convert examples/thinba/thinba.tre      thinba.csv "$FMT"
+fvsjl convert thinba.csv                      thinba.tre "$FMT"
 ```
 
 > A semantic-YAML → `.key` conversion **unravels** the declarative stand into keyword

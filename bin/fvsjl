@@ -1,0 +1,47 @@
+#!/bin/sh
+# fvsjl: one command for everything FVSjl does. ../install.sh puts it on your path.
+#
+#   fvsjl run stand.key --variant IE     grow a stand and print the summary (.key or .yaml)
+#   fvsjl app                            the web app, in your browser
+#   fvsjl pictures stand_index.svs       draw the stand pictures of a run
+#   fvsjl convert stand.key stand.yaml   turn FVS's files into readable ones, and back
+#   fvsjl export fia.db CN folder        take stands out of an FIA database
+#   fvsjl variants IE SN                 store the compiled model of these variants, so that runs start in seconds
+#   fvsjl variants                       show which are stored
+#   fvsjl update                         get the newest version
+#
+# Without files, run, pictures, convert and export show their options. docs/guide/TOOLS.md explains them.
+set -e
+root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+jl() { "${JULIA:-julia}" --startup-file=no "$@"; }
+usage() { sed -n '2,/^set -e/{/^#/s/^# \{0,1\}//p;}' "$root/bin/fvsjl"; }
+command -v "${JULIA:-julia}" >/dev/null || { echo "Julia is not installed. Get it with:  curl -fsSL https://install.julialang.org | sh" >&2; exit 1; }
+known=" AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS "
+
+[ $# -gt 0 ] || { usage; exit 0; }
+cmd=$1; shift
+case $cmd in
+run)       [ $# -gt 0 ] || { sed -n '3,/^# ====/{s/julia --project bin\/fvsjl-run.jl/fvsjl run/;s/^# \{0,1\}//p;}' "$root/bin/fvsjl-run.jl" | sed '$d'; exit 0; }
+           jl --project="$root" "$root/bin/fvsjl-run.jl" "$@" ;;
+convert)   jl --project="$root" "$root/bin/fvsjl-translate.jl" "$@" ;;
+export)    jl --project="$root" "$root/bin/fvsjl-fia-export.jl" "$@" ;;
+pictures)  jl "$root/bin/fvsjl-svs.jl" "$@" ;;
+app)       jl --project="$root/app" "$root/app/run.jl" "$@" ;;
+variants)
+    if [ $# -eq 0 ]; then
+        p=$(sed -n 's/^precompile = \[\(.*\)\]/\1/p' "$root/LocalPreferences.toml" 2>/dev/null | tr -d '",'); echo "Stored: ${p:-none}. Known:$known"; exit 0
+    fi
+    list=
+    for v in "$@"; do
+        v=$(echo "$v" | tr '[:lower:]' '[:upper:]')
+        case $known in *" $v "*) list="$list${list:+, }\"$v\"" ;; *) echo "There is no variant $v. Known:$known" >&2; exit 2 ;; esac
+    done
+    for d in "$root" "$root/app"; do [ ! -d "$d" ] || printf '[FVSjl]\nprecompile = [%s]\n' "$list" > "$d/LocalPreferences.toml"; done
+    echo "Compiling $(echo "$list" | tr -d '",'). This takes about 3 minutes for the first variant and one for each other, and is done once."
+    jl --project="$root" -e 'using Pkg; Pkg.instantiate(); using FVSjl' && echo "Done. Runs of these variants now start in seconds." ;;
+update)    git -C "$root" pull --ff-only && jl --project="$root" -e 'using Pkg; Pkg.instantiate(); using FVSjl' ;;
+version|--version) sed -n 's/^version = "\(.*\)"/FVSjl \1/p' "$root/Project.toml" ;;
+help|-h|--help) usage ;;
+*.key|*.KEY|*.yaml|*.yml) jl --project="$root" "$root/bin/fvsjl-run.jl" "$cmd" "$@" ;;
+*) echo "fvsjl does not know \"$cmd\"." >&2; usage >&2; exit 2 ;;
+esac

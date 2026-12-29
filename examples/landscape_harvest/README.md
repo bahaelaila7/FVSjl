@@ -4,7 +4,7 @@ An ordinary run treats each stand by itself. A landscape run projects many stand
 "thin about this much per decade, and take the fullest stands first". The model then picks the stands.
 
 ```bash
-julia --project bin/fvsjl-run.jl --landscape examples/landscape_harvest/landscape.key --variant EC
+fvsjl run --landscape examples/landscape_harvest/landscape.key --variant EC
 ```
 
 `landscape.key` holds three made-up stands, NORTH, RIVER and RIDGE; `landscape.tre` holds their trees, one list after the other.

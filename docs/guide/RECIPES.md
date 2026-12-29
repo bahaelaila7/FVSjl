@@ -46,13 +46,13 @@ Short answers. Each piece goes into the `stand:` part of a `.yaml` file; under `
 **A table for a spreadsheet**
 
 ```bash
-julia --project bin/fvsjl-run.jl stand.yaml --output csv -o stand_result.csv
+fvsjl run stand.yaml --output csv -o stand_result.csv
 ```
 
 **The full FVS report**
 
 ```bash
-julia --project bin/fvsjl-run.jl stand.yaml --output mainout -o stand.out
+fvsjl run stand.yaml --output mainout -o stand.out
 ```
 
 **Every tree in every cycle, in a database**: [tutorial 6](tutorials/06-database.md).
@@ -60,7 +60,7 @@ julia --project bin/fvsjl-run.jl stand.yaml --output mainout -o stand.out
 **Pictures**: add `- SVS: {}` under `raw_keywords`, run, then
 
 ```bash
-julia bin/fvsjl-svs.jl --variant IE stand_index.svs
+fvsjl pictures --variant IE stand_index.svs
 ```
 
 ## Files
@@ -68,8 +68,8 @@ julia bin/fvsjl-svs.jl --variant IE stand_index.svs
 **From an FVS keyword file to YAML, and back**
 
 ```bash
-julia --project bin/fvsjl-translate.jl stand.key stand.yaml
-julia --project bin/fvsjl-translate.jl stand.yaml stand.key
+fvsjl convert stand.key stand.yaml
+fvsjl convert stand.yaml stand.key
 ```
 
 The same for the trees, `.tre` and `.csv`.

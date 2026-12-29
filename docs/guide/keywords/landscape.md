@@ -5,7 +5,7 @@
 A landscape run projects many stands together, one *master cycle* at a time, so that they can share a harvest target, act on
 the growth of their neighbours, or pass pine beetles on. It is the Parallel Processing Extension that FVS had until 2014.
 The keywords stand in a **master keyword file**; between `ADDSTAND` and `PROCESS` it holds the ordinary keywords of one stand.
-Run it with `run_landscape(path; variant = …)` or `bin/fvsjl-run.jl --landscape master.key --variant EC`. Only the `.key` form
+Run it with `run_landscape(path; variant = …)` or `fvsjl run --landscape master.key --variant EC`. Only the `.key` form
 is read (no YAML). [PPE_PORT.md](../../design/PPE_PORT.md) lists what was compared with the program of 2014.
 
 ```text

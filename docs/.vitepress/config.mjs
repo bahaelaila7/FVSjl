@@ -32,10 +32,11 @@ export default defineConfig({
   base: process.env.DOCS_BASE ?? '/', lang: 'en-US', cleanUrls: true, metaChunk: true,
   srcExclude: ['archive/**', 'patches/**', 'README.md', 'node_modules/**'],
   ignoreDeadLinks: false,
-  head: [['meta', { name: 'theme-color', content: '#1f6b45' }], ['link', { rel: 'icon', type: 'image/svg+xml', href: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%231f7a4d' d='M16 2 25 14h-4l6 9H5l6-9H7z'/%3E%3Cpath fill='%236b5443' d='M14 23h4v7h-4z'/%3E%3C/svg%3E" }]],
+  head: [['meta', { name: 'theme-color', content: '#1f6b45' }], ['link', { rel: 'icon', type: 'image/svg+xml', href: (process.env.DOCS_BASE ?? '/') + 'icon.svg' }]],
   markdown: { config: extend, languageAlias: { fortran: 'fortran-fixed-form' }, theme: { light: 'github-light', dark: 'github-dark' }, image: { lazyLoading: true } },
   vite: { define: { __GLOSSARY__: JSON.stringify(Object.fromEntries(glossary().map(g => [g.id, { n: g.name, t: g.text }]))), __KEYWORDS__: JSON.stringify(keywords()) }, build: { chunkSizeWarningLimit: 4000 } },
   themeConfig: {
+    logo: '/icon.svg',
     nav: [{ text: 'Guide', link: '/guide/GETTING_STARTED', activeMatch: '^/guide/(?!KEYWORDS|keywords|LIBRARY|API|GLOSSARY)' }, { text: 'Keywords', link: '/guide/KEYWORDS', activeMatch: '^/guide/(KEYWORDS|keywords)' }, { text: 'Library', link: '/guide/LIBRARY', activeMatch: '^/guide/(LIBRARY|API)' }, { text: 'Glossary', link: '/guide/GLOSSARY' }, { text: 'About', link: '/status/CERTIFICATION_STATUS', activeMatch: '^/(status|design|testing|FVS)' }],
     sidebar: { '/guide/': guide, '/variants/': guide, '/': about },
     search: { provider: 'local', options: { detailedView: true, miniSearch: { searchOptions: { fuzzy: 0.2, prefix: true, boost: { title: 6, titles: 3, text: 1 } } } } },

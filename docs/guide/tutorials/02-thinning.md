@@ -27,8 +27,8 @@ Take `grow.yaml` and add the cut:
 `thin_above.yaml`:
 
 ```bash
-julia --project bin/fvsjl-run.jl mystands/thin.yaml
-julia --project bin/fvsjl-run.jl mystands/thin_above.yaml
+fvsjl run mystands/thin.yaml
+fvsjl run mystands/thin_above.yaml
 ```
 
 ## What the cut took
