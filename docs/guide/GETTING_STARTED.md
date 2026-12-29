@@ -48,6 +48,12 @@ The first line says: in 2025 the stand is 45 years old and has 250 trees per acr
 
 ## 4. Look at it
 
+The easiest way to try things is the [web app](../../app/README.md). It opens in your browser with an example stand:
+
+```bash
+fvsjl app
+```
+
 The run also wrote pictures of the stand, as `.svs` files. Turn them into images, and open `mystands/grow_001.svg` in your browser:
 
 ```bash

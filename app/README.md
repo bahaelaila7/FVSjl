@@ -6,10 +6,10 @@ knowledge of forestry: words with a dotted line below them are explained when yo
 
 ## Start
 
-You need Julia 1.11 or newer and this repository. In the folder of the repository:
+[Install FVSjl](../docs/guide/GETTING_STARTED.md), then:
 
 ```bash
-julia --project=app app/run.jl
+fvsjl app
 ```
 
 The browser opens with an example, so you can try things at once. The app runs on your computer only; nothing is sent to the internet.
@@ -17,14 +17,14 @@ The browser opens with an example, so you can try things at once. The app runs o
 **The first start takes some minutes**: Julia fetches the packages and compiles the model for the region of the example (Inland Empire, `IE`).
 Later starts take a few seconds.
 
-FVS has 24 regional versions, called variants. All of them work in the app. A region that is not stored in advance is compiled at its first run
-after each start, which takes minutes. Name the regions you use, and this is done once:
+FVS has regional versions, called variants, and all 24 work in the app. A region that is not prepared is compiled at its first run after each start, which takes
+minutes. Name the regions you use, and this is done once:
 
 ```bash
-julia --project=app app/run.jl --regions IE,SN
+fvsjl variants IE SN
 ```
 
-[Which variant is mine?](../docs/guide/VARIANTS.md) tells you the letters. Other options:
+[Which variant is mine?](../docs/guide/VARIANTS.md) tells you the letters. Options of `fvsjl app`:
 
 | Option | Meaning |
 |---|---|
@@ -66,7 +66,7 @@ A project is a folder of plain files. You can open them without the app:
 
 ## If something goes wrong
 
-- *“Preparing the model” takes minutes*: the region is being compiled, see `--regions`.
+- *“Preparing the model” takes minutes*: the region is being compiled. `fvsjl variants` keeps it.
 - *A stand gives an error*: the message says what FVS reported. [When something goes wrong](../docs/guide/TROUBLESHOOTING.md) has more.
 - *Access files (`.accdb`, `.mdb`)* cannot be read. Export the tables `FVS_StandInit` and `FVS_TreeInit` to Excel and bring that file.
 

@@ -22,9 +22,25 @@ The same input files and the same numbers, in 24 regional variants from Alaska t
 [Keywords](docs/guide/KEYWORDS.md) ·
 [Glossary](docs/guide/GLOSSARY.md) ·
 [Library](docs/guide/LIBRARY.md) ·
+[Web app](app/README.md) ·
 [All documentation](docs/README.md)
 
 </div>
+
+<p align="center">
+  <img src="docs/images/app.gif" alt="The web app: small trees are taken out of a stand, and pictures and numbers show what becomes of it next to the same stand left alone" width="840">
+</p>
+
+## The web app
+
+Choose a piece of forest, say what happens to it, and see what comes of it, next to the same forest left alone. You need no knowledge of forestry: words with a dotted
+line below them are explained when you point at them. It runs on your own computer, with `fvsjl app`. [More about the app](app/README.md)
+
+## What it does
+
+You describe a **stand**, a piece of forest: its trees, its ground, and what you plan to do there. FVSjl works out how it grows over the next
+decades: how many trees, how thick and how tall, how much wood, what burns, what dies. Foresters
+have planned with FVS and its forerunner since the 1970s. One stand, left alone:
 
 <table>
 <tr>
@@ -39,11 +55,6 @@ The same input files and the same numbers, in 24 regional variants from Alaska t
 </tr>
 </table>
 
-## What it does
-
-You describe a **stand**, a piece of forest: its trees, its ground, and what you plan to do there. FVSjl works out how it grows over the next
-decades: how many trees, how thick and how tall, how much wood, what burns, what dies. Foresters
-have planned with FVS and its forerunner since the 1970s.
 
 - **The same results as FVS.** 2,488 test cases with 12.5 million values are compared with programs built from the Fortran source, without a
   difference. FVSjl repeats FVS's faults too, so that the numbers agree. It departs only where FVS crashes, never ends or reads a value that was
@@ -72,6 +83,7 @@ This fetches the packages and puts the command `fvsjl` on your path. All variant
 ## Run
 
 ```bash
+fvsjl app                                          # the web app, in your browser
 fvsjl run docs/guide/tutorials/files/grow.yaml     # grow the stand in the pictures above for a hundred years
 fvsjl run stand.key --variant IE                   # a stand of your own, in FVS's files
 fvsjl                                              # everything it can do
@@ -97,7 +109,7 @@ txt = run_keyfile("stand.key"; variant = FVSjl.InlandEmpire())
 
 | You want to | Read |
 |---|---|
-| start, also without knowing forestry | [Install and first run](docs/guide/GETTING_STARTED.md), [forests in ten minutes](docs/guide/FOREST_BASICS.md) |
+| start, also without knowing forestry | [Web app](app/README.md), [Install and first run](docs/guide/GETTING_STARTED.md), [forests in ten minutes](docs/guide/FOREST_BASICS.md) |
 | learn by doing | eight [tutorials](docs/guide/tutorials/01-first-stand.md): thin, plant, burn, set rules, use a database, run many stands |
 | understand a word or a number | [Glossary](docs/guide/GLOSSARY.md), [read the results](docs/guide/SUMMARY_TABLE.md) |
 | look something up | [Keywords](docs/guide/KEYWORDS.md), [file formats](docs/guide/FORMATS.md), [recipes](docs/guide/RECIPES.md), [when something goes wrong](docs/guide/TROUBLESHOOTING.md) |

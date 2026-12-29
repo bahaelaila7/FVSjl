@@ -150,7 +150,7 @@ holds up to eight pairs of fields of 5 columns: yearly change in percent, number
 | `HRVFXCST` | Fixed cost of each harvest: (1) dollars per acre, (2) name, (3) rates. |
 | `PCTFXCST` | The same for each pre-commercial thinning. |
 | `PCTVRCST` | Variable cost of pre-commercial thinning: fields of `HRVVRCST` (dollars, unit 1–3, smallest and largest DBH, rates). |
-| `PCTSPEC` | What counts as pre-commercial: a cut whose trees have a quadratic mean diameter below (1), or a volume per acre below (3), in the unit (2): 2 thousand board feet, 3 hundred cubic feet. |
+| `PCTSPEC` | What counts as pre-commercial: a cut whose trees have a quadratic mean diameter below (1), or a volume per acre below (3), in the unit (2): 2 thousand board feet, 3 hundred cubic feet. **Without this card no costs and no income of any harvest are counted** (eccalc.f:210). To count every cut as a sale: `0.1`, `3`, `0.001`. |
 | `BURNCST`, `MECHCST` | Cost of a burn, of mechanical site preparation: (1) dollars per acre, (2) rates. |
 | `PLANTCST` | Cost of planting: (1) dollars, (2) unit, 6 per acre or 7 per thousand trees, (3) rates. At most two cards. |
 | `SPECCST`, `SPECRVN` | One cost, one revenue: (1) date, (2) name, (3) dollars per acre. |
