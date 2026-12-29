@@ -172,7 +172,7 @@ the design.
 | 🔄 | **4. Certification** | in progress |
 | ✅ | 4a. Initial certification sweep of the FIA stands (72% of 2.1 million stands; stopped 2026-12-23 so that the code could be finished first) | done |
 | ✅ | 4b. Finish the last code items, 135 in all: what the initial sweep found, the main text report (`.out`) and the DEBUG trace compared line by line, blister rust text files, complete landscape runs (PPE), repaired insect models, the command line with stop points and restart, shared libraries | done 2026-12-29 |
-| 🔄 | 4c. Full test suite and tiered suite on the final code | running |
+| ✅ | 4c. Full test suite and tiered suite on the final code | done 2026-12-29 |
 | ⬜ | 4d. Final certification sweep of the FIA stands on that frozen code | not started |
 | ⬜ | 4e. Close what the final sweep finds, re-check the documented numerical differences, certify | not started |
 | ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
