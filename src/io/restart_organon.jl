@@ -30,7 +30,7 @@ function _r_organon!(c::FvsCommon, s::StandState, code::Int)
     copyto!(th, 1, c[:YST], 1, 5); copyto!(th, 6, c[:BART], 1, 5); th[11] = val(c, :BABT)
     (th[12], th[13], th[14]) = (val(c, :OLDBA), Float32(code >= 5 ? ic : ic - 1), Float32(code >= 3 ? ic : ic - 1))
     x.ev_x.org_occ = val(c, :OCC); x.ev_x.org_oaht = val(c, :OAHT)
-    m = something(findlast(!iszero, c[:IORG]), 0); k.op_iorg = Int32.(c[:IORG][1:max(m, n)])
+    m = something(findlast(!iszero, c[:IORG]), 0); k.op_iorg = Int32.(c[:IORG][1:max(m, min(n, length(c[:IORG])))]); append!(k.op_iorg, zeros(Int32, max(n - length(k.op_iorg), 0)))      # the arrays of ORGANON have 2000 places
     k.organon_com = [c[f][1:min(length(c[f]), max(n, something(findlast(!iszero, c[f]), 0)))] for f in _RST_ORGCOM]
     if code >= 5 && s.variant isa Olympic                                                # HTGF, CROWN and MORTS take them from EXECUTE
         k.op_hgro = k.organon_com[2][1:n]; k.op_cr2 = k.organon_com[3][1:n]; k.op_mortexp = k.organon_com[4][1:n]

@@ -155,6 +155,7 @@ function _r_site!(c::FvsCommon, s::StandState)
     s.variant isa EasternMontana && (p.habitat_code = val(c, :IEMTYP))                      # em/habtyp.f: the number in JTYPE
     s.variant isa CentralIdaho && (p.habitat_input = val(c, :ICINDX); p.ci_itype = val(c, :ITYPE))
     p.forest_type = val(c, :IFORTP); p.size_class = val(c, :ISZCL); p.stocking_class = val(c, :ISTCL); p.computed_age = val(c, :ICAGE)
+    p.forest_type_const = val(c, :LFLAGV) != 0; p.forest_type_const && (p.user_forest_type = p.forest_type)            # MODTYPE with a forest type for the whole run
     _r_estab!(c, s)
     s.estab.load = val(c, :LOAD) != 0
     haskey(c, :IIFORTP) || (p.inv_forest_type = Int32(0))                                  # fortyp.f:1166; only the file of AK has it (ak/varput.f:45)
@@ -186,6 +187,10 @@ function _r_dbs!(c::FvsCommon, s::StandState)
     for (f, g) in _RST_DBS; setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
     for (f, g) in _RST_DBS_MODE; val(c, f) == 0 || setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
     x.dbs_summary2 = val(c, :ISUMARY) == 2
+    if x.fia_nvb                                                                       # FIAVBC: its equations are made, its standards are in DBHMIN to SCFSTMP
+        f = x.fvb; f.sitset_done = true; f.nvbeq = fill("", length(x.sp_methc)); f.mrchlmts = fstr(c, :CFCTYPE) == "F"
+        for sp in 1:Int(nspecies(s.variant)); f.nvbeq[sp] = fstr(c, :VEQNNC, sp); end
+    end
     if haskey(c, :IVBCSUM); x.fvb.sumdb = val(c, :IVBCSUM); x.fvb.trldb = val(c, :IVBCTRELST); x.fvb.cutdb = val(c, :IVBCCUTLST); x.fvb.atrdb = val(c, :IVBCATRLST); end
     return
 end

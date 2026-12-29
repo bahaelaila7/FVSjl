@@ -20,7 +20,10 @@ end
 const _RST_LABEL = (:LCVOLS => :do_cuft_vol, :LBVOLS => :do_bdft_vol, :LMORT => :mort_on)
 
 function _w_keys!(c::FvsCommon, K::KeyRun, code::Int)
-    s = K.s::StandState; x = s.control
+    s = K.s::StandState; x = s.control; a = c[:IACT]; ic = Int(val(c, :ICYC)); y0 = c[:IY][ic]; y1 = c[:IY][ic+1]
+    for i in 1:Int(val(c, :IMGL))-1                                                       # SETSITE, PRMFROST: at the top of GRINCR, done before the first stop point
+        a[i, 1] in (120, 445) && a[i, 4] == 0 && y0 <= c[:IDATE][i] < y1 && (a[i, 4] = y0)
+    end
     for (f, g) in _RST_LABEL; setval!(c, f, getfield(x, g)); end
     b = x.lbamax ? x.ba_max : x.sdical_bamax; b > 0f0 && setval!(c, :BAMAX, b)                      # sdical.f:203
     for (k, f) in (91 => :XDMULT, 92 => :XHMULT, 93 => :XRHMLT, 96 => :XRDMLT), (_, q) in _acts_done(c, k); _spread!(c, c[f], q[1], q[2]); end

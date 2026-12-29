@@ -42,7 +42,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
                 STMP sp_stump_ht  SCFMIND sp_scf_dbhmin  SCFTOPD sp_scf_topd  SCFSTMP sp_scf_stump  BFMIND sp_bf_dbhmin  BFTOPD sp_bf_topd
                 BFSTMP sp_bf_stump  CFDEFT sp_cf_defect  BFDEFT sp_bf_defect  CFLA0 sp_cf_form0  CFLA1 sp_cf_form1  BFLA0 sp_bf_form0
                 BFLA1 sp_bf_form1  IPLGEM svs_iplgem  IGRID svs_igrid  IMETRIC svs_imetric  IRPOLES svs_irpoles  IDPLOTS svs_idplots
-                ICOLIDX svs_icolidx  JRAN dm_jran  DMRMIN dmrmin  ITHNPA ithnpa  ITHNPI ithnpi  ITHNPN ithnpn",
+                ICOLIDX svs_icolidx  JRAN dm_jran  DMRMIN dmrmin  ITHNPA ithnpa  ITHNPI ithnpi  ITHNPN ithnpn  LHTDRG ht_drag_sp",
         't' => "DBH dbh  HT height  PROB tpa  ISP species  ICR crown_pct  IDTREE tree_id  DG diam_growth  HTG ht_growth  PCT crown_ratio
                 CRWDTH crown_width  CFV cuft_vol  MCFV merch_cuft_vol  SCFV saw_cuft_vol  BFV bdft_vol  OLDRN old_random  OLDPCT old_crown_pct
                 ABIRTH birth_age  WK1 wk1  PDBH prev_dbh  PHT prev_ht  ITRE plot_id  IMC mort_code  PTOCFV prev_cuft  PMRCFV prev_merch
@@ -224,6 +224,7 @@ function _w_site!(c::FvsCommon, s::StandState)
     end
     s.variant isa EasternMontana && setval!(c, :IEMTYP, s.plot.habitat_code)
     _w_equations!(c, s)
+    setval!(c, :LFLAGV, s.plot.forest_type_const)
     s.variant isa CentralRockies && 3 <= s.plot.model_type <= 5 && for sp in _CR_BARK_MT345_ZERO; c[:BARK1][sp] = c[:BARK2][sp] = 0f0; end          # cr/sitset.f:294
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
     s.variant isa BlueMountains && setval!(c, :ITYPE, bm_cur_itype(s.plot))
