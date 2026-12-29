@@ -183,8 +183,10 @@ function _grinit_location!(s::StandState)
 end
 
 function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString;
-                     inherited_format::AbstractString = "", inherited_seed::Union{Nothing,Float32} = nothing)
+                     inherited_format::AbstractString = "", inherited_seed::Union{Nothing,Float32} = nothing,
+                     inherited_jsp::Union{Nothing,Vector{String}} = nothing)
     load_species_coefficients!(s, s.variant)      # BLOCK DATA (species, TREFMT, RNG seed)
+    (inherited_jsp === nothing || inherited_jsp == s.coef.code_alpha) || set_jsp!(s, inherited_jsp)     # JSP is COMMON: what SPCODES made of it stays
     _init_merch_specs!(s)                         # grinit.f per-variant merch-spec defaults (before keywords)
     _grinit_location!(s)                          # grinit.f TLAT/TLONG/ELEV/ASPECT/SLOPE defaults (before LOCATE/STDINFO/DB)
     # TREFMT persists across stands in FVS (it lives in COMMON; INITRE never resets it —
@@ -409,7 +411,6 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     if prev !== nothing
         s.variant isa BritishColumbia && (s.control.bc_crlnccf = bc_crlnccf_left(prev))
         s.control.crn_left = crn_left(prev)
-        prev.coef.code_alpha == s.coef.code_alpha || set_jsp!(s, prev.coef.code_alpha)
         s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
         s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
         for f in (:dg_cor2, :htg_cor2, :regh_cor2)         # COR2, HCOR2, RCOR2 (base/keywds' BLOCK DATA only): GRINIT sets just their switches, so
@@ -432,7 +433,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
-                         inherited_seed = prev === nothing ? nothing : prev.rng.ss)
+                         inherited_seed = prev === nothing ? nothing : prev.rng.ss, inherited_jsp = prev === nothing ? nothing : prev.coef.code_alpha)
     r.dbsinit = s.control.dbs_inited
     r.done = reason !== :process
     if reason === :fatal

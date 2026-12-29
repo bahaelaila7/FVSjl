@@ -401,7 +401,7 @@ function ppe_instnd!(P::PpeRun)
     d = kr.dbstk::Union{Nothing,DbStack}                                 # GRINIT: DBINIT; each stand keeps its own /DBSTK/ (putstd.f, chput.f)
     d === nothing || (kr.dbstk = DbStack(copy(d.subnam), 0, d.wk4, d.sdi, d.ieqn, d.itodo, d.saved))      # the SAVEd locals are the program's
     reason = initialize!(s, kr, P.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
-                         inherited_seed = prev === nothing ? nothing : prev.rng.ss)
+                         inherited_seed = prev === nothing ? nothing : prev.rng.ss, inherited_jsp = prev === nothing ? nothing : prev.coef.code_alpha)
     ppe_template_merge!(s, tm)
     rcdset!(P.ms, Int(c.error_code))
     kr.rep_state = P.ms

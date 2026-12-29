@@ -2803,7 +2803,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
              k === :dwdcov ? c.dbs_dwdcov : k === :snagsum ? (c.dbs_snagsum && c.ffe_snagsum) : (c.dbs_snagdet && c.ffe_snagout)
         on || return
         pend = _dbs_pending(o, k, o.carb)
-        if final && fatal
+        if fatal
             # A projection fatal in FMMAIN's year fy (fmmain.f:196-198 FMPOFL's FMGFMV ERRGRO) comes after that year's FMSOUT/
             # FMSSUM but before FMDOUT/FMCRBOUT: its snag rows were written, its fuel/carbon rows never.
             fy = Int(c.fatal_year); snag = k === :snagsum || k === :snagdet

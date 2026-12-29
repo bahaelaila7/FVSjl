@@ -949,7 +949,7 @@ function rpt_species_note(s, noted::Vector{String}, code, idx::Int, fmt::Int)
     push!(noted, k)
     isempty(c) && return                                              # ANOSPC(1) is blank: a blank code (metric) counts as noted already
     rpt(s, _metric_variant(s.variant) ? "(T12,'NOTE: INPUT SPECIES CODE (',A8,') WAS SET TO (',A4,') FOR THIS PROJECTION.')" :
-        "(T12,'NOTE: INPUT SPECIES CODE (',A8,')WAS SET TO (',A4,') FOR THIS PROJECTION.')", k, idx > 0 ? rpad(strip(s.coef.code_alpha[idx]), 4) : "    ")
+        "(T12,'NOTE: INPUT SPECIES CODE (',A8,')WAS SET TO (',A4,') FOR THIS PROJECTION.')", k, idx > 0 ? _jsp4(s, idx) : "    ")
     return
 end
 

@@ -111,6 +111,7 @@ def compare(a, b):
         else:
             la, lb = (plain(open(f"{d}/{f}", errors="replace").read()) for d in (a, b))
             if f == "s.out" and "\nDEBUG" not in key.upper(): la = [l for l in la if not l.startswith(" FMSVOL ISPC=")]       # SALVVOL prints these when FMEVSAL's DEBUG, never set (fmevmon.f:312), happens to be true
+            if f == "s.out" and "\nDEBUG" not in key.upper(): la = [l for l in la if not l.startswith(" LEAVING HABTYP KODTYP")]       # DEBUG of the Region 6 HABTYP is not set when PVREF6 finds an error (ec/habtyp.f:87-111)
             bad = [(x, y) for x, y in zip(la, lb) if x != y]
             if len(la) != len(lb): out.append((f, "lines", abs(len(la) - len(lb)), f"{len(la)} {len(lb)}"))
             if bad: out.append((f, "text", len(bad), f"{bad[0][0].strip()[:110]} | {bad[0][1].strip()[:110]}"))

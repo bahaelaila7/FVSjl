@@ -635,7 +635,7 @@ function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, h
     r6 = _snag_r6htls(s)
     x2 = 0f0
     if r6 !== :none                                                      # fmsnght.f:75 / :91 CALL FMR6HTLS(KSP,X2)
-        y = rann!(s.rng); x2 = r6_htls(r6, Int(ksp), y); _tr_r6htls(s, r6, Int(ksp), x2, y)
+        y = rann!(s.rng); x2 = r6_htls(r6, Int(ksp), y); tr_real(() -> _tr_r6htls(s, r6, Int(ksp), x2, y), s)
     end
     htx = _svs_htx(s, ksp)
     i1, i2, sftmult = ihrd == 1 ? (1, 2, 1f0) : (3, 4, _snag_htxsft(s.variant))
@@ -667,7 +667,7 @@ _svs_so_ca(s::StandState) = s.variant isa SouthCentralOregon && !_svs_lfmon(s) &
 function _svs_fmsngdk(s::StandState, ksp::Integer, d::Float32)::Float32
     dcx = _svs_so_ca(s) ? 999f0 : coef_col(s.coef, :snag_decayx)[ksp]
     s.fire !== nothing && (dcx = get(s.fire.params.snag_decayx_ovr, Int32(ksp), dcx))
-    _tr_fmsngdk(s, Int(ksp), d)
+    tr_real(() -> _tr_fmsngdk(s, Int(ksp), d), s)
     return _snag_dktime(s, Int(ksp), d, dcx)
 end
 
@@ -695,7 +695,7 @@ function _svs_fmsfall(s::StandState, iyr::Integer, ksp::Integer, d::Float32, ori
     # R6 FMSFALL: FMR6SDCY/FMR6FALL read the habitat ITYPE and (SO) KODFOR from COMMON, as for the FFE snags (snag.jl)
     dfalln = snag_fall_density(coef, ksp, d, origden, denttl; fallx = fx, alldwn = ad, variant = s.variant,
                                itype = _r6_itype(s), kodfor = Int(s.plot.user_forest_code))
-    _tr_fmsfall(s, Int(iyr), Int(ksp), d, denttl, fx)
+    let fallx = fx; tr_real(() -> _tr_fmsfall(s, Int(iyr), Int(ksp), d, denttl, fallx), s); end
     return (dfalln, rsoft, rsmal)
 end
 

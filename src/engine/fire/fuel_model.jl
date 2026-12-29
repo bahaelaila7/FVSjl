@@ -93,6 +93,7 @@ function fm_sav11_carry!(s::StandState, prev::StandState)
     # trees goes by the species of the stand before it.
     e = s.control.ev_x; e.fmtba = prev.fire === nothing || isempty(prev.fire.fmtba) ? prev.control.ev_x.fmtba : copy(prev.fire.fmtba)
     s.fire === nothing || !isempty(s.fire.fmtba) || (s.fire.fmtba = copy(e.fmtba))
+    e.rfinal = prev.control.ev_x.rfinal                                       # RFINAL (FMFCOM): FMCFIR sets it only where there is a canopy
     return
 end
 

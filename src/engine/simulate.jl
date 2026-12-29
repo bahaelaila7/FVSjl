@@ -2442,7 +2442,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     (s.climate !== nothing && s.climate.active) && clim_acts!(s, 2801)
     (dbg_any(s) && !dbg(s, "CLAUESTB") && s.climate !== nothing && s.climate.active) && (k0 = dbg_sec!(s, :clauestb); dbg_sdical!(s, 0); dbg_sec!(s, k0))      # clauestb.f:53
     (s.climate !== nothing && s.climate.active) &&
-        (_tr_clauestb(s, Int(s.control.cycle) + 1, fint);
+        (tr_sec(() -> _tr_clauestb(s, Int(s.control.cycle) + 1, fint), s, :clauestb);
          s.climate.pending_report = tr_quiet(() -> climate_report(s; report_year = Int(current_cycle_year(s)), fint = fint), s))
     # clauestb.f:53 CALL SDICAL(0,XMAX) runs for EVERY Climate-FVS cycle (only LCLIMATE gates it), so the common BAMAX
     # the cycle-end CROWN reads (ci/crown.f:219, tt/crown.f:179-181 RELSDI=BA/BAMAX) is re-set here from the post-growth,

@@ -1075,9 +1075,10 @@ _ev_iosum_cur(r) = r === nothing ? ntuple(_ -> 0, 22) :
                 j == 18 ? r.fortype : j == 19 ? r.sizecls : j == 20 ? r.stockcls : j == 21 ? r.scuft : 0, 22)
 
 # RELDSP(1:MAXSP) (dense.f:151-199): Σ CCFCAL by species, IND1 order — EVTSTV copies it to BCCFSP (phase 1) / ACCFSP (2).
-function _ev_reldsp(s::StandState)::Vector{Float32}
+function _ev_reldsp(s::StandState; upto::Int = Int(s.trees.n))::Vector{Float32}
     v = zeros(Float32, nspecies(s.variant)); t = s.trees
     @inbounds for i in _ind1_order(s)
+        i <= upto || continue
         sp = Int(t.species[i])
         v[sp] = v[sp] + _tree_ccfp(s, Int(i))
     end
@@ -1087,7 +1088,7 @@ end
 function _ev_reldsp(s::StandState, prob::AbstractVector{Float32})::Vector{Float32}
     t = s.trees; n = min(length(prob), t.n); keep = t.tpa[1:t.n]
     @inbounds for i in 1:t.n; t.tpa[i] = i <= n ? prob[i] : 0f0; end
-    v = _ev_reldsp(s)
+    v = _ev_reldsp(s; upto = Int(n))                                     # a tree with PROB 0 counts in WS's CCFCAL (`IF(P .GT. 0.)CCFT = CCFT * P`)
     copyto!(t.tpa, keep)
     return v
 end

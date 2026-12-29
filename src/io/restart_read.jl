@@ -218,7 +218,11 @@ end
 
 "VOLEQNUM: a card for each equation of VEQNNC and VEQNNB that is not the one SITSET gives the species."
 function _r_voleq!(c::FvsCommon, s::StandState)
-    q = _sitset_copy(s); x = s.control
+    x = s.control
+    for sp in 1:Int(nspecies(s.variant))                                              # ECOREG is not in the file; NVBEQDEF's equations (METHC 10) have its division
+        y = fstr(c, :VEQNNC, sp); startswith(y, "NVB") && length(y) >= 7 && (s.plot.ecoregion = y[4:7]; break)
+    end
+    q = _sitset_copy(s)
     for sp in 1:Int(nspecies(s.variant)), board in (false, true)
         !board && x.fia_nvb && continue
         y = fstr(c, board ? :VEQNNB : :VEQNNC, sp); (isempty(y) || y == _veqnn(q, sp, board)) && continue

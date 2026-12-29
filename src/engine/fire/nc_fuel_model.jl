@@ -180,6 +180,7 @@ function _ca_cwhr(s::StandState, cws::Vector{Float32}, _NC_DBHBP, _NC_CCBP, _NC_
 
     # (6) density sub-model weights via FMDYN over CWXPTS (the S/P/M/D lines), point=(ccadj, ccnetavg)
     dyn = _fmdyn(ccadj, ccnetavg, ones(Float32, 4), _NC_CWXPTS; iptr = _NC_CWHR_IPTR, st = s)
+    (dbg_any(s) && _tr_on(s)) && _tr_fmdyn(s, dyn)
     for (idx, (m, w)) in enumerate(dyn)
         idx > 4 && break
         cwhr_mod[idx] = m; cwhr_wt[idx] = w

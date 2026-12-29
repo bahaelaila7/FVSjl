@@ -441,7 +441,7 @@ function mr_stats_species!(s, species, npt::Int)
     met ? ffmt(io, "(/2X,'SPECIES',T18,'NMV (CU M)',T31,'GTV (CU M)',T52,'TREES',T61,'BASAL AREA',/,'" * "-"^73 * "')") :
           ffmt(io, "(/2X,'SPECIES',T23,'TREES',T35,'BASAL AREA',T52,'CUBIC FEET',T69,'BOARD FEET',T86,'ABOVE GROUND BIOMASS',T113,'ABOVE GROUND CARBON'/,'" * "-"^131 * "')")
     for (sp, tpa, ba, cf, bf, bio, carb) in species
-        nm = (rpad(strip(s.coef.code_alpha[sp]), 4), _nsp2(s, sp))
+        nm = (_jsp4(s, sp), _nsp2(s, sp))
         # NMV is TOTBF taken as cubic feet, where FVS_Stats_Species gets TOTBF*0.
         met ? ffmt(io, "(1X,A4,'=',A4,T18,F10.1,T31,F10.1,T47,F10.1,T61,F10.1)", nm..., bf * FT3PACRE_TO_M3PHA, cf * FT3PACRE_TO_M3PHA, tpa / ACRE_TO_HA, ba * FT2PACRE_TO_M2PHA) :
               ffmt(io, "(1X,A4,'=',A4,T18,F10.1,T35,F10.1,T52,F10.1,T68,F10.1,T96,F10.1,T122,F10.1)", nm..., tpa, ba, cf, bf, bio, carb)

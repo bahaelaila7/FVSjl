@@ -345,7 +345,7 @@ N-Strata, Tot-Cov, and the class label. `cd` is the removal code (0 = before-thi
 """
 structure_report_row(s::StandState, year::Integer, cd::Integer) = structure_report_row(structure_report(s), s.coef, year, cd)
 function structure_report_row(r::NamedTuple, co, year::Integer, cd::Integer; metric::Bool = false)
-    spcode(i) = i > 0 ? rpad(strip(co.code_alpha[i]), 3) : "-- "
+    spcode(i) = i > 0 ? rpad(first(co.code_alpha[i], 3), 3) : "-- "              # JSP(1:3), as a SPCODES card gave it
     mh(x) = metric ? unsafe_trunc(Int, Float32(round(Int, x)) * 0.3048f0) : round(Int, x)             # INT(IHTS*FTtoM)
     md(x) = metric ? Float32(x) * 2.54f0 : x
     f5(x) = (t = @sprintf("%5.1f", x); length(t) > 5 ? "*****" : t)                                   # F5.1 (trees past 1000 cm: BC)
