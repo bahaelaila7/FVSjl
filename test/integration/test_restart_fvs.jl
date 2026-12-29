@@ -18,7 +18,7 @@ _rf_run(v, args) = redirect_stdio(() -> fvs_main(args; variant = variant_from_co
     gold = rg_gold(joinpath(_RF_DIR, "tables.sha256")); re = Regex(get(ENV, "RESTART_FVS", "."))
     names = Dict(first(split(l)) => split(l)[2:end] for l in eachline(joinpath(_RF_DIR, "names.txt")))
     cases = [split(l) for l in eachline(joinpath(_RF_DIR, "cases.in")) if !startswith(l, "#")]
-    @test length(cases) == length(names) == 32 && Set(c[1] for c in cases) == Set(FVSjl._RST_VARIANTS)
+    @test length(cases) == length(names) == 35 && Set(c[1] for c in cases) == Set(FVSjl._RST_VARIANTS)
     @testset "$(v)_$(regime)_$code$dy" for (v, stand, regime, code, dy) in cases
         case = "$(v)_$(regime)_$code$dy"; occursin(re, case) || continue
         T = joinpath(_RF_DIR, "..", "tiered", v); d = mktempdir(); f = joinpath(d, "st.fvs")
@@ -32,7 +32,7 @@ _rf_run(v, args) = redirect_stdio(() -> fvs_main(args; variant = variant_from_co
         # the other way
         e = mktempdir(); write(joinpath(e, "s.db"), read(joinpath(T, "stands.db")))
         k = '/' in stand ? joinpath(_RF_DIR, "..", stand) : joinpath(T, "$(stand)_$regime")
-        write(joinpath(e, "s.key"), replace(read(isfile("$k.key.in") ? "$k.key.in" : "$k.key", String), "\r" => "", "stands.db" => "s.db"))
+        write(joinpath(e, "s.key"), replace(read(isfile("$k.key.in") ? "$k.key.in" : "$k.key", String), "\r" => "", "stands.db" => "s.db", "@DB@" => "s.db", "@OUTDB@" => "out.db", "@OUT@" => "out.db"))
         isfile("$k.tre") && write(joinpath(e, "s.tre"), read("$k.tre"))
         cd(() -> _rf_run(v, ["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,$year,st.fvs"]), e)
         @test setdiff(rf_names(f, joinpath(e, "st.fvs"), v), names[case]) == []

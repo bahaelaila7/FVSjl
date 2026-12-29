@@ -16,7 +16,7 @@ const _RST_CVSHRV = (:ISSP => :issp, :SCV => :scv, :SHT => :sht, :SPB => :spb, :
 function _w_cover!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; q = s.cover; (q isa CoverState && q.active && haskey(c, :COVOPT)) || return
     if code == 6                                                                         # CVBROW of the end of the cycle comes before the stop point (gradd.f:200), in FVSjl after it
-        d = deepcopy(s); q = d.cover::CoverState; cover_cvbrow!(q, d, stand_ba(d), stand_ccf(d))
+        d = deepcopy(s); q = d.cover::CoverState; (dbg_any(s) && get(dbg_saved(s), :dense6, false)) || cover_cvbrow!(q, d, stand_ba(d), stand_ccf(d))
         a = _opcom(d).iact; for i in axes(a, 1); a[i, 1] == 900 && i <= size(c[:IACT], 1) && c[:IACT][i, 1] == 900 && (c[:IACT][i, 4] = a[i, 4]); end
     end
     setval!(c, :LCVGO, true); setval!(c, :IP1, Int(val(c, :ICYC)) + 1); for (f, g) in _RST_CVS; setval!(c, f, getfield(q, g)); end

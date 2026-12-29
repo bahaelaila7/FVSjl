@@ -32,3 +32,6 @@ bm act_dates/bm_zero_crn crnmult 6 2017
 ak whole_runs/ak_0_scfm volumes 3 2006
 ie snag_list/ie_table snagout 3 2016
 cs upstream_1220/kw/cs_emsym4 event 2 2000
+bc em_metric/bc_vars compute 4 2030
+cr forest_codes/cr_7101 dbhmax 3 2000
+sn dbs_timing/sn_timing sql 4 1982

@@ -2,7 +2,7 @@
 # restart_svs.jl — the objects of the Stand Visualization System in the restart file: the commons SVDATA, SVDEAD, SVRCOM (pg/putstd.f:362-364,774-820)
 # and, with the fire model, FMSVCM (fmppput.f).
 # Not in the file: NIMAGE, which FVS counts in <key>_index.svs when it opens that file again (svout.f:134-138), and SVMSAVE, which is empty after a
-# restart. SNGCNWT, the weights of a snag, are in it, but only the programming interface shows them: FVSjl does not keep them and writes zeros.
+# restart.
 # =============================================================================
 
 const _SVS_DEAD = (ISNSP = :isnsp, IYRCOD = :iyrcod, ISTATUS = :istatus, OIDTRE = :oidtre, CRNDIA = :crndia, CRNRTO = :crnrto, OLEN = :olen, ODIA = :odia,
@@ -23,6 +23,7 @@ function _w_svs!(c::FvsCommon, s::StandState, code::Int)
         x = getfield(sv, g); for i in 1:n; c[f][i] = x[i]; end
     end
     for j in 1:3, i in 1:sv.ndead; c[:SPROBS][i, j] = sv.sprobs[i, j]; end
+    for j in 1:4, i in 1:sv.ndead; c[:SNGCNWT][i, j] = sv.sngcnwt[i, j]; end
     copyto!(c[:SVSED0], 1, reinterpret(Float32, [s.rng.svs0]), 1, 2); copyto!(c[:SVSED1], 1, reinterpret(Float32, [s.rng.svs1]), 1, 2)
     if s.fire isa FireState && s.fire.active
         for (f, g) in pairs(_SVS_FIRE); x = getfield(sv, g); haskey(c, f) && copyto!(c[f], 1, x, 1, length(x)); end
@@ -45,6 +46,7 @@ function _r_svs!(c::FvsCommon, s::StandState, code::Int, stem::AbstractString, n
         x = getfield(sv, g); for i in 1:n; x[i] = c[f][i]; end
     end
     for j in 1:3, i in 1:sv.ndead; sv.sprobs[i, j] = c[:SPROBS][i, j]; end
+    for j in 1:4, i in 1:sv.ndead; sv.sngcnwt[i, j] = c[:SNGCNWT][i, j]; end
     s.rng.svs0 = reinterpret(Float64, c[:SVSED0][1:2])[1]; s.rng.svs1 = reinterpret(Float64, c[:SVSED1][1:2])[1]
     n = Int(s.trees.n); length(sv.fmprob) < n && resize!(sv.fmprob, n); copyto!(sv.fmprob, 1, s.trees.tpa, 1, n)
     if s.fire isa FireState && s.fire.active

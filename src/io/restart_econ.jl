@@ -64,7 +64,7 @@ function _r_econ!(c::FvsCommon, s::StandState)
         for i in 1:Int(s.trees.n); m = something(findfirst(!(>(0f0)), view(c[d], i, :)), size(c[d], 2) + 1) - 1; m > 0 && (t[i] = [(c[d][i, j], c[f][i, j]) for j in 1:m]); end
     end
     k = 0                                                                                 # the cards made one event of every ECON activity, in their order
-    for i in 1:Int(val(c, :IMGL))-1
+    for i in _act_order(c)
         (2605 <= c[:IACT][i, 1] <= 2609 && c[:IACT][i, 2] >= 0) || continue
         k += 1; k <= length(q.events) && q.events[k].code == c[:IACT][i, 1] && (q.events[k].done = c[:IACT][i, 4])
     end

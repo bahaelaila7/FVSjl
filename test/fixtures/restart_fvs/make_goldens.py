@@ -47,7 +47,7 @@ for l in open(f'{here}/cases.in'):
     else:
         c = sqlite3.connect(f'file:{T}/{v}/stands.db?mode=ro', uri=True); key = f'{T}/{v}/{stand}_{regime}.key'
         year = int(dy) + int(c.execute('select INV_YEAR from FVS_STANDINIT_COND where STAND_CN=?', (stand,)).fetchone()[0])
-    open(f'{td}/s.key', 'w').write(open(key).read().replace('\r', '').replace('stands.db', 's.db'))
+    open(f'{td}/s.key', 'w').write(open(key).read().replace('\r', '').replace('stands.db', 's.db').replace('@DB@', 's.db').replace('@OUTDB@', 'out.db').replace('@OUT@', 'out.db'))
     shutil.copy(f'{T}/{v}/stands.db', f'{td}/s.db'); os.chmod(f'{td}/s.db', 0o644); open(f'{td}/stop', 'w').write(f'{v} {code} {year}')
 subprocess.run([*JULIA, f'{here}/write_stops.jl', *(c[1] for c in cases)], check=True, cwd=here)
 

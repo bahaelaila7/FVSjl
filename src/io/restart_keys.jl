@@ -68,7 +68,7 @@ function _r_keys!(c::FvsCommon, s::StandState, code::Int)
     for (f, g) in _RST_LABEL; setfield!(x, g, val(c, f) != 0); end
     x.lbamax && (x.ba_max = val(c, :BAMAX)); x.sdical_bamax = val(c, :BAMAX)
     # CRNMULT: CRNMLT and the like are DATA of crown.f and not in the file, so what was carried out before the stop is without effect after it.
-    i = [i for i in 1:Int(val(c, :IMGL))-1 if c[:IACT][i, 1] == 81]; j = [j for (j, m) in enumerate(x.multipliers) if m.kind in (:crn, :crn_done)]
+    i = [i for i in _act_order(c) if c[:IACT][i, 1] == 81]; j = [j for (j, m) in enumerate(x.multipliers) if m.kind in (:crn, :crn_done)]
     for (p, q) in zip(i, j); m = x.multipliers[q]; c[:IACT][p, 4] > 0 && (x.multipliers[q] = GrowthMultiplier(:crn_done, m.year, m.species, m.value, m.d1, m.d2, m.oneshot)); end
     # SPECMULT, HTADJ: only what differs from the start values
     haskey(c, :XESMLT) && (empty!(e.spec_mult); for (i, q) in enumerate(c[:XESMLT]); q == 1f0 || (e.spec_mult[i] = q); end)
@@ -77,7 +77,7 @@ function _r_keys!(c::FvsCommon, s::StandState, code::Int)
     # What became of the tallies and site preparations: the cards made one entry of the schedule of every activity, in their order.
     for ks in ((427, 428, 429), (430, 431), (491, 493))
         st = ks[1] == 427 ? e.tally_status : e.prep_status
-        i = [i for i in 1:Int(val(c, :IMGL))-1 if c[:IACT][i, 1] in ks]; j = [j for (j, a) in enumerate(x.schedule) if a.icflag in ks]
+        i = [i for i in _act_order(c) if c[:IACT][i, 1] in ks]; j = [j for (j, a) in enumerate(x.schedule) if a.icflag in ks]
         for (p, q) in zip(i, j); v = c[:IACT][p, 4]; v == 0 ? delete!(st, q) : (st[q] = v); end
     end
     if haskey(c, :PRFMST)

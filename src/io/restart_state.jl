@@ -165,6 +165,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
         f === :IGL && x == 0 && continue                                      # a forest FORKOD does not know: GRINIT's
         x isa AbstractArray ? _rst_copy!(c[f], x, p == 't' && f !== :PHT ? n : typemax(Int)) : setval!(c, f, x)
     end
+    d = _mrep(s).dbstk; d isa DbStack && d.itop > 0 && (setval!(c, :ITOP, d.itop); setstr!(c, :SUBNAM, String(d.subnam[1:d.itop])))           # DEBUG
     s.variant isa CentralRockies && copyto!(c[:DBHMAX], 1, _cr_dbhmax_eff(s.coef.species[:dbh_max], Int(s.plot.model_type)), 1, length(c[:DBHMAX]))       # cr/sitset.f:319-475
     _w_from_acts!(c, s, code)
     if n > 0 && Int(s.control.cycle) == 0 && code < 5                    # dgdriv.f, DO 220: DG as CRATET leaves it
@@ -221,6 +222,7 @@ function _w_site!(c::FvsCommon, s::StandState)
     x.ev_x.hab_kodtyp == 0 || setval!(c, :KODTYP, x.ev_x.hab_kodtyp)
     _rst_copy!(c[:IPVEC], x.ipvec)
     setval!(c, :KODFOR, _invref_kodfor(s))                                      # as FORKOD left it
+    s.variant isa Southern && setval!(c, :IFOR, _dbg_ifor(s))                                      # 0 in a stand from the FIA database
     s.variant isa Kootenai && (setval!(c, :KOTFOR, s.plot.forest_idx); setval!(c, :KKTYPE, s.plot.habitat_code); setval!(c, :IFOR, kt_ifor(s.plot)))
     if s.variant isa Union{Southern,Northeast} && Int(s.plot.forest_idx) == (s.variant isa Southern ? 20 : 3)      # Fort Bragg, Allegheny: SITSET's own coefficients
         (h1, h2) = eastern_wykoff_ht12(s); _rst_copy!(c[:HT1], h1); _rst_copy!(c[:HT2], h2)
@@ -448,6 +450,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
         (e, f) = m.ontrem <= 0f0 ? (a, b) : q !== nothing ? (q.sdi, q.sdi2) : (Float32(r.sdi) * gs, Float32(r.sdi) * gs)
         setval!(c, :SDIBC, e); setval!(c, :SDIBC2, f)
     end
+    code >= 3 && dbg_any(s) && (setval!(c, :SDIBC, _mrep(s).dbstk.sdi[2]); setval!(c, :SDIBC2, _mrep(s).dbstk.sdi[3]))     # DEBUG keeps them
     code >= 3 && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
     code >= 5 && setval!(c, :LFIRE, s.cover isa CoverState && s.cover.active ? s.cover.lfire : run.fire_now)                  # FMMAIN; DENSE after it takes OLDBA
     code >= 5 && (K.run::SumRun).gc isa GrowCycle && (setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi);         # before COMCUP (grincr.f:333)

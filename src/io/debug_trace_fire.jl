@@ -313,7 +313,7 @@ end
 # GETID's number of a report in the GENRPT file, 0 without one
 function _tr_id(s, key::Symbol)::Int
     m = _mrep(s); g = get(m.e, :gen, nothing); (g === nothing || !gen_has(s, key)) && return 0
-    b = gen_open!(s, key)
+    b = get(() -> gen_open!(s, key), get(m.e, :fm_old, Dict{Symbol,IOBuffer}()), key)                 # :fm_old: restart_reports.jl
     return something(findfirst(x -> x === b, g), 0)
 end
 

@@ -55,7 +55,10 @@ end
 
 function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; for (k, f) in pairs(_FM_PAS); f === :ISNGSM || _fm_text(s, k) === nothing && !(k in get(_mrep(s).e, :fm_headed, ())) || setval!(c, f, 1); end
-    if code <= 2 && s.fire isa FireState && s.fire.active                      # FMSDIT, before stop point 1: FMPROB, FMCROW
+    # FMPOFL notes the heading as printed without the report, too; with DEBUG its FMMOIS writes a line (fmpofl.f:325)
+    (dbg_any(s) && !gen_has(s, :pot) && s.fire isa FireState && s.fire.active && s.control.cycle >= (code >= 5 ? 0 : 1)) && setval!(c, :IPFPAS, 1)
+    # FMSDIT comes before stop point 1: FMPROB, FMCROW. A library session and a run with DEBUG have done it there (`api_stop!`, `sum_part1!`).
+    if code <= 2 && s.fire isa FireState && s.fire.active && s.control.ev_x.api === nothing && !get(_mrep(s).e, :rdmn2_done, false)
         s = deepcopy(s); s.control.ev_x.mrep = nothing; ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s)
     end
     fs = s.fire; on = fs isa FireState && fs.active; setval!(c, :LFM, on); setval!(c, :LFMON, on); on || return
@@ -64,6 +67,7 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
         haskey(c, f) || continue
         y = getfield(_fire_part(s, p), g); y isa Union{AbstractArray,Tuple} ? _rst_copy!(c[f], y isa Tuple ? collect(y) : y) : setval!(c, f, y)
     end
+    fs.fuels_init && haskey(c, :ICHABT) && setval!(c, :ICHABT, _fm_ichabt(s))                          # FMCBA
     setval!(c, :LFMON2, !fs.fuels_init); setval!(c, :FMKOD, val(c, :KODTYP)); setval!(c, :FMSLOP, val(c, :SLOPE))
     x.ffe_snagsum && val(c, :ISNGSM) < 0 && setval!(c, :ISNGSM, 0)
     (setval!(c, :ISNAGB, fs.user.snagout_yrs[1]); setval!(c, :ISNAGE, fs.user.snagout_yrs[2]))
@@ -101,7 +105,7 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     # the trees' crowns
     for i in 1:n
         for k in 1:6; c[:CROWNW][i, k] = t.ffe_crownw[k, i]; end
-        for k in 1:5; c[:OLDCRW][i, k+1] = t.ffe_oldcrw[k, i]; end
+        c[:OLDCRW][i, 1] = t.ffe_oldcrw0[i]; for k in 1:5; c[:OLDCRW][i, k+1] = t.ffe_oldcrw[k, i]; end
         c[:OLDHT][i] = t.fm_oldht[i]; c[:OLDCRL][i] = t.fm_oldcrl[i]; c[:FMPROB][i] = t.fm_prob[i]; c[:FMICR][i] = i <= length(fs.fmicr) ? fs.fmicr[i] : t.crown_pct[i]
         i <= length(fs.firkil) && (c[:FIRKIL][i] = fs.firkil[i])
     end
@@ -155,7 +159,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     empty!(fs.fmicr); empty!(fs.firkil); fs.fmcrow_on = (fs.active && s.control.cycle >= 1) || any(!iszero, view(c[:CROWNW], 1:max(n, 1), :))   # a fire can leave crowns of 0
     for i in 1:n
         for k in 1:6; t.ffe_crownw[k, i] = c[:CROWNW][i, k]; end
-        for k in 1:5; t.ffe_oldcrw[k, i] = c[:OLDCRW][i, k+1]; end
+        t.ffe_oldcrw0[i] = c[:OLDCRW][i, 1]; for k in 1:5; t.ffe_oldcrw[k, i] = c[:OLDCRW][i, k+1]; end
         t.fm_oldht[i] = c[:OLDHT][i]; t.fm_oldcrl[i] = c[:OLDCRL][i]; t.fm_prob[i] = c[:FMPROB][i]
     end
     if code <= 4                                                            # what FMCADD drops of the crowns that have risen: `compute_crown_lift!`

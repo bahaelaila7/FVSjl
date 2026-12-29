@@ -78,6 +78,9 @@ function getstd_fvs!(ses, old)::Union{Nothing,KeyRun}
     (date, time) = _now(); (n, s) = old === nothing ? (1, nothing) : (old.case + 1, old.s)
     K = run_of(c, v, r.code, RestartRun(key, stem, stem2, date, time); case = n, prev = s, stumps = r.stumps)
     K.lists.fst_open = val(c, :FSTOPEN) != 0                              # FVSSTAND: the unit itself is not open any more, the rows go to fort.27 (fvsstd.f:113)
+    if r.code <= 2 && (ses.api !== nothing || dbg_any(K.s))                    # FMSDIT ran before stop point 1 and does not run again (`_r_state!` allows for that)
+        t = (K.s::StandState).trees; ffe_snapshot_hpct!(K.s); for i in 1:t.n; t.ffe_grow[i] < 0 && (t.ffe_grow[i] += Int32(1)); end
+    end
     empty!(r.biomass)                                                     # stop points 2 and 3: EVMON makes the variables of after the thinning with OAGBIOCUR, FVS_FIAVBC_Summary is of TSTV1
     x = (K.s::StandState).control; r.code in (2, 3) && x.fia_nvb && for f in FIAVBC_BIO_FIELDS; r.biomass[f] = x.ev_sumf[f]; x.ev_sumf[f] = s === nothing ? 0f0 : get(s.control.ev_sumf, f, 0f0); end
     _get_scratch!(K, c, stem)

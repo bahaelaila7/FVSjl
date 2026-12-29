@@ -56,6 +56,7 @@ apart from the places in the next section. To lose nothing, use FVSjl's own form
 | SN: the ecological unit (PCOM) | Other site constants, also after a later SETSITE |
 | NE: basal area by diameter class (EBAU), stop points 5 and 6 | Trees planted in that cycle grow as if they had no competition |
 | Period of the growth measurement, stop points 1 to 4 of the first cycle | The serial correlation of growth takes the length of the cycle |
+| Number of records before the thinning, stop points 3 and 4 of a cycle that can triple | `grincr.f:77` decides again: the records triple when no more than a third of the maximum are left, also if there were more before |
 | Ecological region, and the biomass totals of FIAVBC | Not stored |
 | Files of OPEN cards | The units are closed: tree lists go to the end of `<keyword file>.trl`, the rows of FVSSTAND to `fort.27` |
 | Parts of the report on the scratch file | Not printed when no later table asks for them |
@@ -72,10 +73,15 @@ In these places FVS stops, or loses a value that FVSjl has. FVSjl does not imita
 | AK, BC, EM, IE, ON: sprouts of suckering species | Stops: `esuckr.f` divides by ASTPAR, which is not stored | Goes on |
 | WC, stop point 6, no living trees | Stops at `morts.f:463` | Goes on |
 | A stand without RDIN after one with root disease | Goes on with the root disease of the stand before: `getstd.f:841` reads the model's data for a stand that has some and does not clear it for one that has none | Goes on without root disease |
+| SVS without the fire model | `putstd.f:868` stores the constants of the snags (fall rate, decay, height loss) with the fire model only, but the pictures use them without it (`svsnage.f`). They are 0 after the restart: the run stops in `fmsfall.f`, or dead trees are soft at once and keep their height | Goes on with the constants of the variant |
+| Root disease, more than 500 records, stop points 1 to 4 of a cycle that triples | `grincr.f:77` decides anew without the limit of the root disease model (`rdtrp.f`), whose arrays have 1500 places | Does not triple, as without the stop |
 | COVER, stop point 6 | The row of that cycle's end is all 0: LCVATV is lost, `gradd.f:261` | Writes the row |
 
 FVS also ends (FVS19, status 40) in the run that writes the file, when a stand has stopped and a later one does not stop: `prtexm.f` finds the sample trees of the stopped stand on the scratch file. The
 stands after it are not run and not stored. FVSjl runs and stores them.
+
+The DEBUG text goes on after a restart, too: the names of the DEBUG cards are in the file. Some lines cannot be the same as in another run of FVS, because FVS prints a variable that nobody has set (the
+random `IDT=` of ESNUTR, `H,I1=` of the volume routines, `TPACRE=` of ESTAB), and COVER at stop point 6 has the text of the row that FVS leaves out.
 
 When tree lists of several OPENed units go to the one `.trl` file after a restart, FVS loses part of the text, because each unit has its own position in the file; FVSjl writes all of it.
 
