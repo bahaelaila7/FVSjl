@@ -136,7 +136,7 @@ route((app, r) -> as_json(take_file(app, dir(app, r), get(r.q, "name", "file"), 
 route((app, r) -> (b = body(r); as_json(take_from_folder(app, dir(app, r), get(b, "path", ""); token = get(b, "token", nothing), format = get(b, "format", "")))), "POST", "/api/p/:project/take")
 route((app, r) -> as_json(read_stands(app, dir(app, r), r.at["token"], body(r))), "POST", "/api/p/:project/source/:token")
 route((app, r) -> (dir(app, r); as_json(reading(app, r.at["token"]))), "GET", "/api/p/:project/source/:token")
-route((app, r) -> (d = upload_dir(dir(app, r), r.at["token"]); cancel_reading(app); rm(d; recursive = true, force = true); ok(done = true)), "DELETE", "/api/p/:project/source/:token")
+route((app, r) -> (cancel_reading(app); r.at["token"] == "project" || rm(upload_dir(dir(app, r), r.at["token"]); recursive = true, force = true); ok(done = true)), "DELETE", "/api/p/:project/source/:token")
 route((app, r) -> as_json(finish_import(app, dir(app, r), r.at["project"], body(r))), "POST", "/api/p/:project/import")
 route("GET", "/api/p/:project/maps") do app, r
     d = joinpath(dir(app, r), "map"); isdir(d) || return as_json([]); as_json([Dict("id" => f[1:end-8], "data" => read_json(joinpath(d, f))) for f in readdir(d) if endswith(f, ".geojson")])
