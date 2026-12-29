@@ -13,7 +13,7 @@ only needed to give a stand to stock FVS or to make an old stand easier to read.
 | [`fvsjl convert`](#2-convert-between-forms--fvsjl-translate) | convert `.key ↔ .yaml` and `.tre ↔ .csv`, both ways |
 | [`fvsjl export`](#4-export-fvs-ready-fia-plots-to-files--fvsjl-fia-export) | export FVS-ready **FIA plots (by CN)** to standalone stand files |
 | `fvsjl pictures` | draw the `.svs` stand pictures of a run as `.svg` images |
-| `fvsjl variants` | store the compiled model of the variants you use, so that runs start in seconds |
+| `fvsjl variants` | show or choose the variants whose compiled model is kept, so that runs start in seconds |
 
 Two supporting references: **[FORMATS.md](FORMATS.md)** (the file formats — both YAML
 flavors, the tree `.tre`/`.csv`, the `.sum`) and **[KEYWORDS.md](KEYWORDS.md)** (every

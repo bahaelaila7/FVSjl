@@ -17,12 +17,11 @@ It should say 1.10 or newer. FVSjl is tested with 1.13 on Linux. It has not been
 ```bash
 git clone https://github.com/bahaelaila7/FVSjl
 cd FVSjl
-./install.sh IE
+./install.sh
 ```
 
-`IE` is the variant, the region of the example stands. Name the variants you will use, for example `./install.sh IE SN`; [Which variant is mine?](VARIANTS.md) tells
-you their letters. The installer fetches the packages, stores the compiled model of these variants, and puts the command `fvsjl` on your path. It takes a few
-minutes, once. If it says that a folder is not on your path yet, follow its line, or write `bin/fvsjl` instead of `fvsjl` in this folder.
+The installer fetches the packages and puts the command `fvsjl` on your path. If it says that a folder is not on your path yet, follow its line, or write `bin/fvsjl`
+instead of `fvsjl` in this folder.
 
 If `gfortran` is installed, FVSjl also builds a small math library on its first run; with it the last printed digit is the same as in FVS.
 
@@ -36,7 +35,8 @@ cp docs/guide/tutorials/files/* mystands/
 fvsjl run mystands/grow.yaml
 ```
 
-A table appears: one line for every ten years.
+**The first run of a [variant](VARIANTS.md) takes a few minutes.** A variant is the version of FVS for one region; this stand is in the Inland Empire, `IE`.
+Julia compiles the model of that region for your computer and keeps it, so the next run starts in seconds. Then a table appears: one line for every ten years.
 
 ```text
 2025  45   250  77  158  92  71  7.5  1956 ...
@@ -56,15 +56,15 @@ fvsjl pictures --variant IE mystands/grow_index.svs
 
 ![One acre of young conifers in 2025, with a person for scale](tutorials/img/grow/01.svg)
 
-## Another variant, a new version
+## Good to know
 
 ```bash
-fvsjl variants IE SN      # store the compiled model of these variants
+fvsjl variants            # which variants are prepared
+fvsjl variants IE SN      # prepare these now, for example before a course; others are dropped
 fvsjl update              # get the newest version of FVSjl
 ```
 
-A variant that is not stored works too, but Julia compiles it again at every start, which takes minutes. Name only the variants you need; each one
-costs time and memory.
+Each prepared variant costs disk space, and time at the next update.
 
 ## Where to go now
 

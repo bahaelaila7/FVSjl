@@ -12,8 +12,8 @@ fvsjl run --variant IE --keywordfile=stand.key       # the same
 `fvsjl run` takes FVS's arguments and its own (`stand.key --variant IE --output csv -o out.csv`, `--landscape`; [TOOLS.md](TOOLS.md)). With one of FVS's
 arguments, or with nothing but the variant, it is the program FVS. A `.yaml` file works as the keyword file too.
 
-Every start of the program compiles code before the first stand runs, which takes minutes, much longer than the stand itself. To store the compiled code of the variants
-you use:
+Julia compiles the model of a variant before its first stand runs, which takes minutes, much longer than the stand itself. `fvsjl run` keeps the compiled model, so this
+happens once for each variant. `bin/FVS` and Julia programs of your own do not; store the variants for them first:
 
 ```bash
 fvsjl variants IE SN

@@ -31,7 +31,7 @@ YAML this cannot happen. Look at the "options selected" part of the report: it r
 
 ## It is slow
 
-**Only the first run**: Julia translates FVSjl for your computer. [Keep the result](GETTING_STARTED.md#another-variant-a-new-version).
+**Only the first run**: Julia compiles the model of that region for your computer. `fvsjl run` keeps the result, so the next run starts in seconds ([more](GETTING_STARTED.md#good-to-know)).
 
 **Every run**: start Julia once and run many stands in it, see [Many stands at once](tutorials/07-many-stands.md).
 

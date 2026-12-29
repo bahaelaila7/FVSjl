@@ -64,22 +64,22 @@ You need Linux and [Julia](https://julialang.org/downloads/): `curl -fsSL https:
 ```bash
 git clone https://github.com/bahaelaila7/FVSjl
 cd FVSjl
-./install.sh IE
+./install.sh
 ```
 
-`IE` is a variant, the region your forest is in, here the Inland Empire. [Which variant is mine?](docs/guide/VARIANTS.md) The installer takes a few minutes: it
-compiles the model of that region and puts the command `fvsjl` on your path.
+This fetches the packages and puts the command `fvsjl` on your path. All variants are included.
 
 ## Run
 
 ```bash
 fvsjl run docs/guide/tutorials/files/grow.yaml     # grow the stand in the pictures above for a hundred years
 fvsjl run stand.key --variant IE                   # a stand of your own, in FVS's files
-fvsjl variants IE SN                               # add another region
 fvsjl                                              # everything it can do
 ```
 
-The result is a table with a row for each decade; [your first stand](docs/guide/tutorials/01-first-stand.md) explains it, and [examples/](examples/) has more to run.
+The first run of a [variant](docs/guide/VARIANTS.md), the region your forest is in, takes some minutes: Julia compiles its model and keeps it. After that runs start in
+seconds. The result is a table with a row for each decade; [your first stand](docs/guide/tutorials/01-first-stand.md) explains it, and [examples/](examples/)
+has more to run.
 
 In place of the FVS program, or from Julia:
 
