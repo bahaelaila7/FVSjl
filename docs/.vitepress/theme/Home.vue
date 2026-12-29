@@ -4,6 +4,7 @@ import StandPlayer from './StandPlayer.vue'
 const paths = [
   { h: 'New users', p: 'Learn the basic forest terms, then simulate the growth, thinning and burning of an example stand.', a: [['Introduction to forest terms', '/guide/FOREST_BASICS'], ['First tutorial', '/guide/tutorials/01-first-stand']] },
   { h: 'FVS users', p: 'Existing keyword files run without changes, give the same results and use the same command line.', a: [['Installation and first run', '/guide/GETTING_STARTED'], ['Keywords', '/guide/KEYWORDS']] },
+  { h: 'Landscape planning', p: 'Share a harvest target among many stands, limit contiguous clear cuts, or follow a beetle outbreak across a forest.', a: [['Landscape tutorials', '/guide/tutorials/09-landscape-harvest'], ['Landscape keywords', '/guide/keywords/landscape']] },
   { h: 'Developers', p: 'Run thousands of stands on all processor cores, or control the simulation of a stand step by step from a program.', a: [['Library guide', '/guide/LIBRARY'], ['Multiple stands', '/guide/tutorials/07-many-stands']] },
 ]
 </script>

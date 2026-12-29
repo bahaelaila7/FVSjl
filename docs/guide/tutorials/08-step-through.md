@@ -75,4 +75,4 @@ The stand is thinned in the same years as in [tutorial 5](05-rules.md), because 
 The functions have the same names as those of the FVS programming interface, so programs written for rFVS require few changes. The
 [library guide](../LIBRARY.md) lists the stop points and describes access from Python and R.
 
-This is the last tutorial. The [recipes](../RECIPES.md) provide short examples for common tasks, and all keywords are described in the [keyword reference](../KEYWORDS.md).
+**Next:** [Shared harvest target](09-landscape-harvest.md), the first of four tutorials on landscape runs

@@ -22,7 +22,9 @@ visualizations: `cd docs && npm install && npm run dev`.
 3. [The summary table](guide/SUMMARY_TABLE.md)
 4. Tutorials: [first stand](guide/tutorials/01-first-stand.md), [thinning](guide/tutorials/02-thinning.md), [planting](guide/tutorials/03-planting.md),
    [fire](guide/tutorials/04-fire.md), [conditional rules](guide/tutorials/05-rules.md), [databases](guide/tutorials/06-database.md),
-   [multiple stands](guide/tutorials/07-many-stands.md), [stepwise simulation](guide/tutorials/08-step-through.md)
+   [multiple stands](guide/tutorials/07-many-stands.md), [stepwise simulation](guide/tutorials/08-step-through.md); landscape runs:
+   [shared harvest target](guide/tutorials/09-landscape-harvest.md), [clear cuts and neighboring stands](guide/tutorials/10-landscape-neighbors.md),
+   [alternative treatments](guide/tutorials/11-landscape-alternatives.md), [pine beetle outbreak](guide/tutorials/12-landscape-beetles.md)
 
 Reference:
 

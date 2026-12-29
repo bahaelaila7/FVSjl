@@ -7,6 +7,7 @@
 #   <!-- table grow | Year | TPA -->     columns of the summary table        <!-- file grow.yaml -->   the file
 #   <!-- key grow -->                    the same run as a keyword file      <!-- sql carbon | SELECT ... -->  rows of the output database
 #   <!-- out decide.jl -->               what the script prints
+# Tutorials 9 to 12 (landscape runs): landscape_tutorials.jl, with the kinds `part`, `report`, `cuts`, `flow`, `branches` and `losses`.
 module Tutorials
 using FVSjl, SQLite, DBInterface, Printf
 include(joinpath(@__DIR__, "..", "bin", "fvsjl-svs.jl"))
@@ -52,7 +53,7 @@ function block(kind, name, rest)
     kind == "file" && return "```" * (endswith(name, ".yaml") ? "yaml" : endswith(name, ".jl") ? "julia" : "text") * "\n" * strip(read(joinpath(FILES, name), String)) * "\n```"
     kind == "out" && return script(name)
     kind == "key" && (o = joinpath(mktempdir(), "o.key"); FVSjl.convert_yaml_to_key(joinpath(FILES, "$name.yaml"), o); return "```text\n" * strip(read(o, String)) * "\n```")
-    error("unknown block $kind")
+    return land_block(kind, name, rest)
 end
 "What a script of the tutorials prints, in a folder with the first stand as `grow.key` and `grow.tre`."
 function script(name)
@@ -63,8 +64,8 @@ function script(name)
 end
 "The page with its blocks filled."
 function filled(text)
-    replace(text, r"(<!-- (table|file|key|sql|out) ([^|>]*?) *(?:\| *([^>]*?) *)?-->)\n.*?<!-- end -->"s => function (m)
-        h = match(r"<!-- (table|file|key|sql|out) ([^|]*?) *(?:\| *(.*?) *)?-->", m)
+    replace(text, r"(<!-- (table|file|key|sql|out|part|report|cuts|flow|branches|losses) ([^|>]*?) *(?:\| *([^>]*?) *)?-->)\n.*?<!-- end -->"s => function (m)
+        h = match(r"<!-- (table|file|key|sql|out|part|report|cuts|flow|branches|losses) ([^|]*?) *(?:\| *(.*?) *)?-->", m)
         rest = h[3] === nothing ? String[] : String.(strip.(split(h[3], '|')))
         h.match * "\n" * block(h[1], h[2], rest) * "\n<!-- end -->"
     end)
@@ -75,9 +76,8 @@ const INK = ("#1f7a4d", "#b45309", "#3b6fb6", "#8b3a62")                        
 function ticks(hi)
     s = 10.0^floor(log10(hi)); k = hi / s; st = k <= 1.5 ? s / 4 : k <= 3 ? s / 2 : k <= 7 ? s : 2s; 0:st:(ceil(hi / st) * st)
 end
-"Lines over the years; the lines carry their names. A cut shows as a vertical drop."
+"The lines of a column of the summary, one for each run. A cut shows as a vertical drop."
 function chart(title, unit, col, runs; after = nothing)
-    W, H, L, R, T, B = 760, 340, 58, 176, 48, 34
     data = map(runs) do (n, label)
         pts = Tuple{Float64,Float64}[]
         for x in run_stand(n).rows
@@ -86,6 +86,11 @@ function chart(title, unit, col, runs; after = nothing)
         end
         (label, pts)
     end
+    return lines(title, unit, data)
+end
+"Lines over the years; they carry their names. `data`: name => points."
+function lines(title, unit, data)
+    W, H, L, R, T, B = 760, 340, 58, 176, 48, 34
     xs = [p[1] for (_, q) in data for p in q]; ty = ticks(maximum(p[2] for (_, q) in data for p in q)); x0, x1 = extrema(xs)
     X(x) = L + (x - x0) / (x1 - x0) * (W - L - R); Y(y) = H - B - y / last(ty) * (H - T - B)
     io = IOBuffer(); alt = "$title, $unit: " * join((@sprintf("%s from %s to %s", l, comma(string(round(Int, q[1][2]))), comma(string(round(Int, q[end][2])))) for (l, q) in data), "; ")
@@ -132,15 +137,20 @@ function pictures()
     write(joinpath(IMG, "pictures.json"), "{" * join(json, ",\n ") * "}\n")
 end
 
+include("landscape_tutorials.jl")
+
 function main(args)
     check = "--check" in args; bad = String[]
+    for (f, t) in land_files()                                     # before the pages, which run them
+        p = joinpath(LAND, f); isfile(p) && read(p, String) == t || (check ? push!(bad, f) : (mkpath(LAND); write(p, t)))
+    end
     for f in filter(endswith(".md"), readdir(HERE))
         p = joinpath(HERE, f); s = read(p, String); t = filled(s)
         t == s || (check ? push!(bad, f) : write(p, t))
     end
     foreach(n -> read(joinpath(FILES, n * ".csv")) == read(joinpath(FILES, TREES)) || push!(bad, n * ".csv"), [PICTURED; "database"])
     check && (isempty(bad) || println("out of date: ", join(bad, ", ")); return isempty(bad) ? 0 : 1)
-    mkpath(IMG); foreach(c -> write(joinpath(IMG, c[1] * ".svg"), chart(c[2], c[3], c[4], c[5]; after = c[6])), CHARTS); pictures()
+    mkpath(IMG); foreach(c -> write(joinpath(IMG, c[1] * ".svg"), chart(c[2], c[3], c[4], c[5]; after = c[6])), CHARTS); foreach(((n, t),) -> write(joinpath(IMG, n * ".svg"), t), land_pictures()); pictures()
     println("tutorials written"); return 0
 end
 end

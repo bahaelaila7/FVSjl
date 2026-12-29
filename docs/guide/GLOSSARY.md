@@ -396,6 +396,9 @@ A part of FVS for a special subject, such as fire, insects, climate or costs. It
 ### Event monitor
 The part of FVS that evaluates conditions during a run, for example to thin the stand when it becomes too dense.
 
+### Landscape run
+A run that projects several stands together, so that they can share a harvest target or influence each other.
+
 ### Summary table
 *Also: summary statistics, .sum*
 

@@ -46,6 +46,7 @@ The previous version differed from FVS in the following cases; results can chang
 
 ### Documentation
 
+- Four new tutorials present [landscape runs](docs/guide/tutorials/09-landscape-harvest.md): a shared harvest target, limits for contiguous clear cuts, alternative treatments of a stand and the spread of a pine beetle outbreak.
 - All pages have been revised. Installation steps for Windows were added.
 - 52 stands of the comparison are now part of the test suite. Faults found in FVS during this work are described in [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
 

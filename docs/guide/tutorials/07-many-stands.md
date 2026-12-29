@@ -2,7 +2,8 @@
 
 **Objectives:** running a folder of stands on all processor cores. **Time:** 10 minutes. **Prerequisites:** [First stand](01-first-stand.md) and basic knowledge of Julia.
 
-A forest can consist of thousands of stands. Because the stands do not influence each other, several of them can be simulated at the same time.
+A forest can consist of thousands of stands. Because the stands do not influence each other, several of them can be simulated at the same time. Stands that share a harvest target or influence
+each other are simulated in a [landscape run](09-landscape-harvest.md).
 
 ## Script
 

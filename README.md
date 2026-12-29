@@ -65,8 +65,8 @@ example shows one stand without management:
 - **Drop-in replacement.** FVSjl reads FVS keyword and tree files and writes the same summary, database tables and reports. It supports
   [the FVS command line](docs/guide/COMMAND_LINE.md), including stop points and restart, and provides [shared libraries](docs/guide/LIBRARY.md) for rFVS and Python.
 - **Additional input formats.** Stands can also be defined in [YAML and CSV](docs/guide/FORMATS.md).
-- **Parallel and landscape simulation.** Independent stands run in parallel on all processor cores, and [landscape runs](docs/design/PPE_PORT.md) simulate
-  interacting stands.
+- **Parallel and landscape simulation.** Independent stands run in parallel on all processor cores, and [landscape runs](docs/guide/tutorials/09-landscape-harvest.md) simulate
+  interacting stands: shared harvest targets, limits for contiguous clear cuts, alternative treatments and beetle outbreaks.
 - **Restored models.** FVSjl includes bark beetle, budworm, tussock moth and blister rust models that current FVS releases no longer contain.
 
 **Status:** version 0.4 is the first release, and the port is complete. Certification of the variants is in progress; the final comparison on about two million
