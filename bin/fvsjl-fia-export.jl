@@ -105,15 +105,20 @@ function stand_setup_records(d::Dict{String,Any}, cn::AbstractString, var; numcy
     # ELEVATION in hundreds of ft; ELEVFT is feet ⇒ /100.
     elev = _present(d, "ELEVATION") ? _num(d, "ELEVATION") :
            (_present(d, "ELEVFT") ? Float64(_num(d, "ELEVFT", 0)) / 100 : nothing)
+    # The cards of BC and ON take metres (metric/vbase/initre.f: ARRAY(6)*MtoFT/100); a column ELEVATION is in metres there already.
+    var isa Union{BritishColumbia,FVSjl.Ontario} && !_present(d, "ELEVATION") && elev !== nothing && (elev = round(elev * 100 / 3.28084; digits = 2))
+    hab = _num(d, var isa Union{Southern,BritishColumbia} && _present(d, "ECOREGION") ? "ECOREGION" : "PV_CODE")
+    # BC writes its zone, for example KAM-IDFxh2/01, over fields 1 and 2 (canada/bc/initre.f: KARD(1)//KARD(2)).
+    bec = var isa BritishColumbia && hab isa AbstractString ? rpad(strip(hab), 20)[1:20] : nothing
     push!(recs, card("STDINFO";
-        f1 = (loc === nothing || Int(loc) == 0) ? nothing : Int(loc),   # forest_code
-        f2 = _num(d, var isa Union{Southern,BritishColumbia} && _present(d, "ECOREGION") ? "ECOREGION" : "PV_CODE"),   # habitat type; ecological unit in SN
+        f1 = bec !== nothing ? bec[1:10] : (loc === nothing || Int(loc) == 0) ? nothing : Int(loc),   # forest_code
+        f2 = bec !== nothing ? bec[11:20] : hab,                        # habitat type; ecological unit in SN
         f3 = _num(d, "AGE"),                                            # stand_age
         f4 = _num(d, "ASPECT"),                                         # aspect (deg)
         f5 = _num(d, "SLOPE"),                                          # slope (%)
         f6 = elev,                                                      # elevation (100 ft)
         f7 = _num(d, "PV_REF_CODE"),                                    # the list from which the habitat code is
-        f8 = _num(d, "ECOREGION"), f9 = _num(d, "STDORGCD")))           # ecoregion; planted or natural
+        f8 = var isa BritishColumbia ? nothing : _num(d, "ECOREGION"), f9 = _num(d, "STDORGCD")))           # ecoregion; planted or natural
     if _present(d, "LATITUDE") || _present(d, "LONGITUDE")
         push!(recs, card("LOCATE"; f1 = _num(d, "LATITUDE"), f2 = _num(d, "LONGITUDE"), f3 = _num(d, "STATE"), f4 = _num(d, "COUNTY")))
     end

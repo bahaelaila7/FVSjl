@@ -39,7 +39,7 @@ export default defineConfig({
     nav: [{ text: 'Guide', link: '/guide/GETTING_STARTED', activeMatch: '^/guide/(?!KEYWORDS|keywords|LIBRARY|API|GLOSSARY)' }, { text: 'Keywords', link: '/guide/KEYWORDS', activeMatch: '^/guide/(KEYWORDS|keywords)' }, { text: 'Library', link: '/guide/LIBRARY', activeMatch: '^/guide/(LIBRARY|API)' }, { text: 'Glossary', link: '/guide/GLOSSARY' }, { text: 'About', link: '/status/CERTIFICATION_STATUS', activeMatch: '^/(status|design|testing|FVS)' }],
     sidebar: { '/guide/': guide, '/variants/': guide, '/': about },
     search: { provider: 'local', options: { detailedView: true, miniSearch: { searchOptions: { fuzzy: 0.2, prefix: true, boost: { title: 6, titles: 3, text: 1 } } } } },
-    outline: { level: [2, 3], label: 'On this page' }, docFooter: { prev: 'Back', next: 'Next' },
+    outline: { level: [2, 4], label: 'On this page' }, docFooter: { prev: 'Back', next: 'Next' },
     socialLinks: [{ icon: 'github', link: 'https://github.com/bahaelaila7/FVSjl' }],
     footer: { message: 'FVSjl is a translation of the Forest Vegetation Simulator and the National Volume Estimator Library of the USDA Forest Service. It is not a product of the Forest Service.', copyright: 'MIT license' },
   },

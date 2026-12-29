@@ -1211,7 +1211,7 @@ end
 # so/ca/nc habtyp.f — STDINFO habitat decode for the mixed Region-5/Region-6 variants. FORKOD first (initre.f
 # STDINFO), then the region split on the post-FORKOD KODFOR:
 #   SO: R5 = 505,506,509,511,701,514   R6 = 601,602,620,799
-#   CA: R5 = KODFOR<600                R6 = KODFOR≥600
+#   CA, OC: R5 = KODFOR<600            R6 = KODFOR≥600
 #   NC: R5 = <600, 705, 800            R6 = 611, 712
 # R6: HBDECD against PCOML (numeric 1..NPA = sequence number, alpha = PA match); on KODTYP==0 the fallback
 # treats IFIX(ARRAY2) in NR5+1..NR5+NPA as a KODTYP (ITYPE = IHB−NR5, NR5=406) — e.g. SO 455 → PCOML(49).
@@ -1225,12 +1225,14 @@ function r56_stdinfo_itype!(s::StandState, field::AbstractString, array2::Real):
     elseif v isa CentralCalifornia
         ca_forkod!(p); kodfor = Int(p.user_forest_code)
         ir6 = kodfor >= 600; pcoml = CA_PCOML
+    elseif v isa OregonCoast                                                       # links ca/habtyp.f, pvref6.f and ecocls.f
+        ir6 = OC_JFOR[oc_forkod(p.user_forest_code)] >= 600; pcoml = CA_PCOML
     else
         kodfor = NC_JFOR[nc_forkod!(p)]
         ir6 = kodfor == 611 || kodfor == 712; pcoml = NC_PCOML
     end
     ir6 || return Int32(0)
-    isempty(p.pv_ref) || return s.control.ev_x.hab_kodtyp                         # PVREF6's code (or the default) through HABTYP
+    isempty(p.pv_ref) || return max(s.control.ev_x.hab_kodtyp - Int32(406), Int32(0))   # PVREF6's code (or the default) through HABTYP: KODTYP = ITYPE + NR5
     return Int32(r6_pcoml_index(field, array2, pcoml))
 end
 
@@ -1372,7 +1374,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
             # 900); jl read 0, fell back to CFS551, and took ITS SDI max of 815.
             pcoml = v isa WestCascades ? WC_PCOML : PN_PCOML
             p.habitat_code = hbdecd(rec.fields[2], rec.values[2], pcoml)
-        elseif v isa SouthCentralOregon || v isa CentralCalifornia || v isa Klamath
+        elseif v isa SouthCentralOregon || v isa CentralCalifornia || v isa OregonCoast || v isa Klamath
             # so/ca/nc habtyp.f: initre.f STDINFO runs `KODFOR=IFIX(ARRAY(1)); CALL FORKOD` BEFORE HABTYP, and
             # HABTYP picks the decode by the (post-FORKOD) KODFOR's region. Only the R6 forests consume the
             # habitat (sitset ECOCLS, gated on IFOR), so habitat_code carries ITYPE = the PCOML index there.

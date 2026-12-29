@@ -190,7 +190,7 @@ of just the requested CNs (one scan of the master, then O(log n) lookups). The m
 opened **read-only** (`mode=ro&immutable=1`) and never modified.
 
 **Check (`--validate`).** The tool also runs the same CN through the `DATABASE` reader (§3), compares the two `.sum` results line by line and shows the
-first line that differs. The database run always uses 10 cycles, so use `--validate` with the default `--numcycle`. In a check of 18 stands in IE and SN
+first line that differs. The database run always uses 10 cycles, so use `--validate` with the default `--numcycle`. In a check of 106 stands in all 24 variants
 all lines were the same, in FVSjl and in the Fortran program.
 
 Some columns have no place in these files: surface fuels (`FUEL_…`, `PHOTO_…`), `CULL`, `DECAYCD`, `WDLND_STEMS`, and the forest and model type.

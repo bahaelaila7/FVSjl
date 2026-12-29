@@ -6,7 +6,7 @@
 
 > **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs them. For `DFTM` and the
 > options `POPDYN` (MPB), `GENDEFOL` and `SETPRBIO` (WSBW) the FVS code has faults, and FVSjl follows FVS with those repaired; see "Insect
-> models" in [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md). `BMIN`: see [Western pine beetle](pine-beetle.md#western-pine-beetle--landscape-wwpb--newspred).
+> models" in [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md). `BMIN`: see [Western pine beetle](pine-beetle.md).
 >
 > **Where.** In every variant that has a host tree of the model:
 >
@@ -62,7 +62,9 @@ beetle mortality.
 (`LDFBON`). Every card up to the matching `END` is read as DFB configuration; with no interior
 cards the model runs on its defaults (stochastic stand inclusion via `RANSTART`, auto-scheduled
 regional outbreaks via `RANSCHED`, a 4-year outbreak, 6.0 ± 2.0 DF killed/ac/yr).
+
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
+
 **Example:**
 ```text
 DFB
@@ -83,7 +85,9 @@ END
 **What it does:** Deterministic stand-inclusion: the stand is included in **every** regional
 outbreak (`ISMETH=1`), skipping the stochastic per-stand inclusion draw. This is the
 deterministic outbreak path — pair it with `MANSCHED` for fully repeatable timing.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 MANSTART
@@ -98,7 +102,9 @@ MANSTART
 regional outbreak the model draws one `DFBRAN` uniform against the stand-outbreak probability
 `PROTBK` (the ≥9″ DF share of basal area, capped at 0.9, or the `STOPROB` value) and includes
 the stand only when the draw succeeds.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 RANSTART
@@ -113,8 +119,11 @@ RANSTART
 (sets the scheduling mode to manual, `IDBSCH=1`, and records an OPNEW activity 2209). Repeat
 the card to schedule several outbreaks. The outbreak fires in whichever cycle contains the
 date; whether *this* stand is affected then depends on `MANSTART`/`RANSTART`.
+
 **Parameters:**
+
 - `date`(1) — outbreak date: calendar year (fires in the cycle whose window contains it), 1-based cycle number (1–40), or `0` (every cycle). Default `1` (cycle 1).
+
 **Example:**
 ```text
 MANSCHED       2015.
@@ -130,10 +139,13 @@ Before the cycle loop, `DFBSCH` walks the `DFBRAN` stream (seeded at `ORSEED`) t
 draw as one year and firing an outbreak whenever a draw falls under the annual event
 probability, then waiting the minimum period before the next — snapping each outbreak to the
 enclosing FVS cycle. The generated outbreak cycles are what the per-cycle gate then matches.
+
 **Parameters:**
+
 - `wait`(1) — `IWAIT`, minimum years between regional outbreaks. Default `10`.
 - `event_prob`(2) — `DBEVNT`, annual probability that a regional outbreak begins. Default `0.05`.
 - `last_outbreak`(3) — `IPAST`, calendar year of the last recorded outbreak (the schedule counts forward from it). Default `1950`.
+
 **Example:**
 ```text
 RANSCHED         15.      0.04     1985.
@@ -148,8 +160,11 @@ RANSCHED         15.      0.04     1985.
 `ORSEED`). An even seed is bumped up by 1 to force an odd seed. Changing it changes every
 stochastic DFB realization (the `RANSTART` inclusion draw, the `EXYRMORT` normal deviate, and
 the `RANSCHED` schedule) while leaving the rest of the projection untouched.
+
 **Parameters:**
+
 - `seed`(1) — RNG seed (forced odd). Default `55329`.
+
 **Example:**
 ```text
 RANNSEED      12345.
@@ -164,9 +179,12 @@ RANNSEED      12345.
 killed per acre per outbreak-year. Each outbreak the model draws `BACHLO(mean, sd)` (a normal
 deviate on the `DFBRAN` stream), multiplies by the ≥9″ DF share of basal area and the outbreak
 length, and that is the total DF kill distributed across the large-DF records.
+
 **Parameters:**
+
 - `expected`(1) — `EXPCTD`, expected DF trees killed/ac/yr. Default `6.0`.
 - `std_dev`(2) — `EXSTDV`, standard deviation of the kill draw. Default `2.0`.
+
 **Example:**
 ```text
 EXYRMORT         8.0       3.0
@@ -180,8 +198,11 @@ EXYRMORT         8.0       3.0
 **What it does:** Sets the outbreak length in years (`ILENTH`), which scales the total kill:
 the per-year expected kill is multiplied by the number of outbreak years falling in the cycle
 (capped at 10). Values outside 1–10 are ignored.
+
 **Parameters:**
+
 - `years`(1) — outbreak length, 1–10 years. Default `4`.
+
 **Example:**
 ```text
 OLENGTH           6.
@@ -196,8 +217,11 @@ OLENGTH           6.
 `RANSTART` inclusion draw with a fixed user value (`EPIPRB`, `LEPI`). A value outside 0–1, or a
 blank field, is ignored (the model then computes the probability from the stand's DF basal-area
 share).
+
 **Parameters:**
+
 - `probability`(1) — stand-inclusion probability, 0.0–1.0.
+
 **Example:**
 ```text
 STOPROB         0.75
@@ -211,7 +235,9 @@ STOPROB         0.75
 **What it does:** Switches the mortality-distribution method from the default DBH-weighted
 allocation to the **basal-area** method (`LBAMOD`): the total DF kill is apportioned to each
 ≥9″ DF record by its share of ≥9″ DF basal area instead of its share of ΣDBH.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 MORTDIS
@@ -229,9 +255,12 @@ of the 4-year kill curve); field 2, if given, is the TPA of DF already killed (t
 kill is then computed deterministically). If field 2 is blank, the already-killed count is read
 from the tree list's beetle-damage codes (`LINV`) — in FVSjl the tree reader carries no such
 codes, so it stays 0 and the remaining kill is drawn.
+
 **Parameters:**
+
 - `year_in_outbreak`(1) — `IYOUT`, years the in-progress outbreak has already run (an outbreak >4 years old is assumed over ⇒ no further kill).
 - `killed_tpa`(2) — `PREKLL`, DF trees/ac already killed by the beetle; blank ⇒ take the count from the tree list.
+
 **Example:**
 ```text
 CUROUTBK          2.       15.
@@ -249,10 +278,13 @@ outbreak is also active that cycle and enough large Douglas-fir blow down, the d
 extra beetle mortality (`OKILL`) into the outbreak kill. When a regional outbreak is scheduled
 and enough large Douglas-fir blow down, the windthrow itself starts the outbreak. If too few
 stems qualify, the event moves to the next cycle.
+
 **Parameters:**
+
 - `date`(1) — windthrow date (year / cycle / `0`). Default `1`.
 - `proportion`(2) — `PRPWIN`, proportion of eligible stems to windthrow. Default `0.8`.
 - `min_stems`(3) — `MINDEN`, minimum eligible stems/ac for the event to occur. Default `0.0`.
+
 **Example:**
 ```text
 WINDTHR        2010.       0.6       25.
@@ -265,7 +297,9 @@ WINDTHR        2010.       0.6       25.
 #### DEBUG / NODEBUG
 **What it does:** `DEBUG` makes the DFB model write its debug text to the main report; `NODEBUG` turns it off. Neither
 affects the projection.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 DEBUG
@@ -279,7 +313,9 @@ DEBUG
 **What it does:** Requests the DFB post-processor output file (`JODFBX`); the following record
 names the file. FVSjl recognizes the keyword but produces no post-processor file, so it has no
 effect on the projection.
+
 **Parameters:** *(none read into model state — the supplemental record names the output file)*
+
 **Example:**
 ```text
 DFBECHO
@@ -293,6 +329,7 @@ DFBOUT
 
 #### END
 **What it does:** Closes the `DFB` block; keyword processing returns to the main stream.
+
 **Parameters:** *(none)*
 *Terminates the Douglas-fir-beetle keyword block.*
 
@@ -318,7 +355,9 @@ start method, the schedule, the host toggles, the report level, and the RNG seed
 stand. Every card up to the matching `END` is read as DFTM configuration; with no interior
 cards the model runs on the Blue-Mountains default coefficients (both hosts on, deterministic
 `MANSTART` start method, redistribution on, biomass method 4, report level 2).
+
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
+
 **Example:**
 ```text
 DFTM
@@ -340,7 +379,9 @@ END
 #### MANSTART
 **What it does:** Deterministic start method (`ITMETH=1`, the default): a scheduled regional
 outbreak always begins on this stand (no probability test).
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 MANSTART
@@ -353,7 +394,9 @@ MANSTART
 #### CRTSTART
 **What it does:** Critical-probability start method (`ITMETH=2`): a scheduled outbreak begins on
 this stand only when the model-computed stand-outbreak probability exceeds 0.5.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 CRTSTART
@@ -366,7 +409,9 @@ CRTSTART
 #### RANSTART
 **What it does:** Stochastic start method (`ITMETH=3`): a scheduled outbreak begins on this
 stand when a `TMRANN` random draw falls under the model-computed stand-outbreak probability.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 RANSTART
@@ -380,8 +425,11 @@ RANSTART
 **What it does:** Manually schedules a regional tussock-moth outbreak at a date (sets the
 schedule mode to manual, `ITMSCH=1`, OPNEW activity 810). Whether the stand then starts an
 outbreak depends on the start method (`MANSTART`/`CRTSTART`/`RANSTART`).
+
 **Parameters:**
+
 - `date`(1) — outbreak date: calendar year, cycle (1–40), or `0` (every cycle). Default `1`.
+
 **Example:**
 ```text
 MANSCHED       2015.
@@ -395,10 +443,13 @@ MANSCHED       2015.
 **What it does:** Auto-schedules regional outbreaks (`ITMSCH=2`): the model draws outbreak years
 off the `TMRANN` stream at the given annual probability and minimum spacing, counting forward
 from the last recorded outbreak.
+
 **Parameters:**
+
 - `wait`(1) — `TMWAIT`, minimum years between outbreaks. Default `30`.
 - `event_prob`(2) — `TMEVNT`, annual outbreak probability. Default `0.1`.
 - `last_outbreak`(3) — `TMPAST`, year of the last recorded outbreak. Default `1492`.
+
 **Example:**
 ```text
 RANSCHED         25.      0.08     1980.
@@ -411,7 +462,9 @@ RANSCHED         25.      0.08     1980.
 #### NODFRUN
 **What it does:** Turns off simulation on **Douglas-fir** (`LDF=false`); the outbreak then acts
 only on grand/white fir.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 NODFRUN
@@ -424,7 +477,9 @@ NODFRUN
 #### NOGFRUN
 **What it does:** Turns off simulation on **grand/white fir** (`LGF=false`); the outbreak acts
 only on Douglas-fir.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 NOGFRUN
@@ -439,8 +494,11 @@ NOGFRUN
 forced odd and stored as both the working state and the reseed default; with no value the
 generator resets to the current default. Governs the `RANSTART`/`RANSCHED` draws and the
 `RANLARVA` and normal-error biomass draws.
+
 **Parameters:**
+
 - `seed`(1) — RNG seed (forced odd). Default `55329`; blank ⇒ reset to the current default.
+
 **Example:**
 ```text
 RANNSEED      24680.
@@ -453,8 +511,11 @@ RANNSEED      24680.
 #### REPORT
 **What it does:** Sets the DFTM report verbosity (`ITMREP`); higher is more detailed. Does not
 affect the projected trees.
+
 **Parameters:**
+
 - `level`(1) — report level 0 / 1 / 2. Default `2`.
+
 **Example:**
 ```text
 REPORT            1.
@@ -469,10 +530,13 @@ REPORT            1.
 (`NCLAS`), and optionally the tree-difference proportion (`TMPN1`) that splits classes. The two
 class counts must sum to ≤100 or the card is ignored. More classes = finer defoliation
 resolution.
+
 **Parameters:**
+
 - `df_classes`(1) — Douglas-fir class count. Default `20`.
 - `gf_classes`(2) — grand-fir class count. Default `20`.
 - `split_prop`(3) — `TMPN1`, proportion splitting classes by tree difference. Default `0.5`.
+
 **Example:**
 ```text
 NUMCLASS         15.       15.
@@ -485,8 +549,11 @@ NUMCLASS         15.       15.
 #### TOPO
 **What it does:** Sets the stand topographic-position code used by the stand-outbreak
 probability (methods that read topography). Values >3 are ignored.
+
 **Parameters:**
+
 - `position`(1) — topographic position 1–3. Default `1`.
+
 **Example:**
 ```text
 TOPO              2.
@@ -499,8 +566,11 @@ TOPO              2.
 #### ASHDEPTH
 **What it does:** Sets the soil-ash depth (inches, `TMASHD`) used by the Mika-Moore
 stand-outbreak probability methods (2 and 3).
+
 **Parameters:**
+
 - `depth`(1) — soil ash depth, inches. Default `15.93`.
+
 **Example:**
 ```text
 ASHDEPTH        10.0
@@ -514,9 +584,12 @@ ASHDEPTH        10.0
 **What it does:** Selects the stand-outbreak conditional-probability method (`IPRBMT`): 1 =
 Heller (elevation/slope/aspect/topo/crown), 2 = Mika-Moore (topo/ash/%grand-fir/basal area),
 3 = Mika-Moore without the ash term; and an overall probability scale (`PRBSCL`).
+
 **Parameters:**
+
 - `method`(1) — probability method 1–3. Default `1`.
 - `scale`(2) — `PRBSCL`, probability scaling factor. Default `1.0`.
+
 **Example:**
 ```text
 PROBMETH          2.       1.0
@@ -531,8 +604,11 @@ PROBMETH          2.       1.0
 host tree its nominal-branch foliage biomass and percent-new-foliage feeding the defoliation
 integrator. Method 2 is the fully deterministic Hatch-Mika regression; methods 1/3/4 add normal
 errors drawn off the `TMRANN` stream. Out-of-range values are ignored.
+
 **Parameters:**
+
 - `method`(1) — biomass method 1–4. Default `4`.
+
 **Example:**
 ```text
 BIOMASS           2.
@@ -546,11 +622,14 @@ BIOMASS           2.
 **What it does:** Override the foliage-biomass and percent-new-foliage distribution parameters
 for Douglas-fir (`DFBIOMAS`) or grand/white fir (`GFBIOMAS`) — the mean and standard deviation
 of foliage biomass and of percent-new-foliage used by the biomass methods that draw them.
+
 **Parameters:**
+
 - `biomass_mean`(1) — foliage-biomass mean, g. (DF default 213.8; GF 227.0)
 - `biomass_sd`(2) — foliage-biomass standard deviation. (DF 64.2; GF 63.7)
 - `pctnew_mean`(3) — percent-new-foliage mean. (DF 26.9; GF 35.2)
 - `pctnew_sd`(4) — percent-new-foliage standard deviation. (DF 12.6; GF 7.3)
+
 **Example:**
 ```text
 DFBIOMAS       220.0      60.0      28.0      12.0
@@ -564,11 +643,14 @@ DFBIOMAS       220.0      60.0      28.0      12.0
 **What it does:** Sets a **random** egg-mass distribution (`IEGTYP=1`) for one host: the mean,
 within-tree variance, and between-tree variance of the egg count. Field 1 selects the host
 (1 = Douglas-fir, 2 = grand fir).
+
 **Parameters:**
+
 - `host`(1) — 1 = Douglas-fir, 2 = grand fir.
 - `mean`(2) — egg-mass mean. (DF default 9; GF 11)
 - `within`(3) — within-tree variance. (DF 2; GF 3)
 - `between`(4) — between-tree variance. Default `0`.
+
 **Example:**
 ```text
 RANLARVA          1.       10.        2.        0.
@@ -581,11 +663,14 @@ RANLARVA          1.       10.        2.        0.
 #### DETLARVA
 **What it does:** Sets a **deterministic** egg-mass distribution (`IEGTYP=2`) for one host: the
 egg counts in the three tree thirds. Field 1 selects the host (1 = DF, 2 = GF).
+
 **Parameters:**
+
 - `host`(1) — 1 = Douglas-fir, 2 = grand fir.
 - `top`(2) — top-third egg count. (DF default 11; GF 15)
 - `middle`(3) — middle-third egg count. (DF 9; GF 10)
 - `bottom`(4) — bottom-third egg count. (DF 7; GF 7)
+
 **Example:**
 ```text
 DETLARVA          2.       15.       10.        7.
@@ -598,9 +683,12 @@ DETLARVA          2.       15.       10.        7.
 #### WEIGHT
 **What it does:** Sets the two weighting factors (`WEIGHT`, percent-new-foliage and biomass
 weights) applied when combining foliage classes.
+
 **Parameters:**
+
 - `pctnew_weight`(1) — percent-new-foliage weight. Default `1.0`.
 - `biomass_weight`(2) — biomass weight. Default `1.0`.
+
 **Example:**
 ```text
 WEIGHT           1.0       1.0
@@ -613,8 +701,11 @@ WEIGHT           1.0       1.0
 #### SALVAGE
 **What it does:** Enables post-outbreak salvage (`ITMSLV=1`): after each outbreak, survivors are
 salvaged when defoliation exceeded a critical percentage.
+
 **Parameters:**
+
 - `critical_defol`(1) — `TMDEFL`, critical defoliation percent triggering salvage. Default `50`.
+
 **Example:**
 ```text
 SALVAGE         60.0
@@ -627,10 +718,13 @@ SALVAGE         60.0
 #### CHEMICAL
 **What it does:** Applies a larvicide treatment: reduces the tussock-moth survival for one
 life-phase / instar by the given efficacy (mapped into the population-model coefficient array).
+
 **Parameters:**
+
 - `phase`(1) — treatment phase 1–4. Default `3`.
 - `instar`(2) — larval instar 1–6. Default `4`.
 - `efficacy`(3) — kill efficacy 0.0–1.0. Default `0.95`.
+
 **Example:**
 ```text
 CHEMICAL          3.        4.      0.90
@@ -644,8 +738,11 @@ CHEMICAL          3.        4.      0.90
 **What it does:** Apply a nucleopolyhedrosis-virus override, setting four population-model
 coefficients (`NPV2` → `B0(9..12)`; `NPV3` → `B0(15..18)`) that raise virus-induced larval
 mortality. Blank fields take the standard virus defaults (0.036 / 0.039 / 0.042 / 0.072).
+
 **Parameters:**
+
 - `c1`(1), `c2`(2), `c3`(3), `c4`(4) — the four virus mortality coefficients.
+
 **Example:**
 ```text
 NPV2
@@ -658,8 +755,11 @@ NPV2
 #### REDIST / NOREDIST
 **What it does:** Control larval redistribution across the stand. `REDIST` turns it on and sets
 its coefficient (`B0(62)`); `NOREDIST` turns it off (coefficient 0).
+
 **Parameters:** (`REDIST`)
+
 - `coeff`(1) — redistribution coefficient (`B0(62)`); nonzero ⇒ redistribution on.
+
 **Example:**
 ```text
 NOREDIST
@@ -673,10 +773,13 @@ NOREDIST
 **What it does:** Sets a single element of the population-model coefficient arrays by (row,
 column). Rows 2–12 address `B0`, rows 19–21 address `R0`, rows 22–25 address `B1`; the column
 is 1–6. A deep-tuning hook for the integrator.
+
 **Parameters:**
+
 - `row`(1) — coefficient row (2–12 → B0, 19–21 → R0, 22–25 → B1).
 - `col`(2) — column 1–6.
 - `value`(3) — the coefficient value.
+
 **Example:**
 ```text
 TMPARMS           5.        3.      0.02
@@ -689,8 +792,11 @@ TMPARMS           5.        3.      0.02
 #### PUNCH
 **What it does:** Writes what each tussock moth outbreak starts from to a file: the tree classes and the model's parameters. The
 unit is that of an `OPEN` card, else the file is `fort.<unit>`. No effect on the projection.
+
 **Parameters:**
+
 - `unit`(1) — output unit number (>0 enables the dump).
+
 **Example:**
 ```text
 PUNCH            30.
@@ -703,23 +809,27 @@ PUNCH            30.
 #### DATELIST
 **What it does:** Requests a date-list report of scheduled outbreaks. Report-only; no state
 effect.
+
 **Parameters:** *(none read into model state)*
 *Requests the tussock-moth outbreak date-list report.*
 
 #### DEBUG / DEBUTREE
 **What it does:** `DEBUG` makes the model write its debug text to the main report (and forces the report level to 2);
 `DEBUTREE` adds two lists of the trees of each outbreak to the main report, the foliage biomass of each host and every record after the damage. Neither affects the projection.
+
 **Parameters:** *(none)*
 *Enables tussock-moth debug (`DEBUG`) or per-tree debug (`DEBUTREE`) output.*
 
 #### DFTMECHO
 **What it does:** Requests the DFTM post-processor output file; the following record names the
 file. Recognized (the supplemental record is consumed), no projection effect in FVSjl.
+
 **Parameters:** *(none read into model state — the supplemental record names the output file)*
 *Writes the DFTM report to that file as well (no effect on the projection).*
 
 #### END
 **What it does:** Closes the `DFTM` block; keyword processing returns to the main stream.
+
 **Parameters:** *(none)*
 *Terminates the Douglas-fir-tussock-moth keyword block.*
 
@@ -744,7 +854,9 @@ nothing there, as in FVS.
 (`LMPB1`). Every card up to the matching `END` is read as MPB configuration; with no interior
 cards the model runs the default Cole rate-of-loss path on its default class mortality/survival
 tables (10 size classes, up to 10 outbreak years).
+
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
+
 **Example:**
 ```text
 MPB
@@ -764,8 +876,11 @@ END
 `MPBON=1`); the two spellings are equivalent. When the cycle containing the date arrives and the
 stand meets the minimum condition, the outbreak fires deterministically. Repeat the card for
 several outbreaks.
+
 **Parameters:**
+
 - `date`(1) — outbreak date: calendar year, cycle (1–40), or `0` (every cycle). Default `1`.
+
 **Example:**
 ```text
 MPBSTART       2015.
@@ -781,8 +896,11 @@ eligible cycle the model computes the stand-outbreak probability (`MPOTPR`, a lo
 lodgepole basal-area share and stand relative density, requiring average LP DBH ≥6″, ≥25 % of
 BA in LP, ≥20 % of relative density in LP, and ≥40 LP TPA) and draws `MPRANN` against it,
 firing when the draw succeeds.
+
 **Parameters:**
+
 - `start_date`(1) — `ISTDT`, start date: ≤40 ⇒ cycle number, >40 ⇒ calendar year. Default `1`.
+
 **Example:**
 ```text
 RANSTART          2.
@@ -795,8 +913,11 @@ RANSTART          2.
 #### EPIPROB
 **What it does:** Overrides the model-computed stand-outbreak probability used by `RANSTART` with
 a fixed value (`EPIPRB`, `LEPI`). Values outside 0–1 are ignored.
+
 **Parameters:**
+
 - `probability`(1) — outbreak probability 0.0–1.0. Default `0.5`.
+
 **Example:**
 ```text
 EPIPROB          0.7
@@ -809,8 +930,11 @@ EPIPROB          0.7
 #### PRBSCALE
 **What it does:** Scales the model-computed stand-outbreak probability (`PRBSCL`) used by the
 `RANSTART` draw.
+
 **Parameters:**
+
 - `scale`(1) — probability scaling factor. Default `1.0`.
+
 **Example:**
 ```text
 PRBSCALE         0.8
@@ -824,8 +948,11 @@ PRBSCALE         0.8
 **What it does:** Sets the seed of the MPB model's random-number generator (`MPRANN`, `ORSEED`);
 an even seed is bumped to odd. Governs the `RANSTART` inclusion draw (the only stochastic branch
 of the default path).
+
 **Parameters:**
+
 - `seed`(1) — RNG seed (forced odd). Default `55329`.
+
 **Example:**
 ```text
 RANNSEED      13579.
@@ -839,8 +966,11 @@ RANNSEED      13579.
 **What it does:** Sets the maximum number of years the Cole epidemic runs in a projection cycle
 (`MPMXYR`); the effective outbreak length is the smaller of this and the cycle length, capped at
 10. Values outside 1–30 are ignored.
+
 **Parameters:**
+
 - `years`(1) — max outbreak years, 1–30. Default `10`.
+
 **Example:**
 ```text
 MAXYEARS          7.
@@ -854,8 +984,11 @@ MAXYEARS          7.
 **What it does:** Sets the number of lodgepole DBH size classes the model builds (`NCLASS`).
 Values outside 1–30 are ignored. (The Cole tables are 10-class; this sets the requested
 resolution.)
+
 **Parameters:**
+
 - `classes`(1) — number of size classes, 1–30. Default `10`.
+
 **Example:**
 ```text
 NUMCLASS         10.
@@ -869,8 +1002,11 @@ NUMCLASS         10.
 **What it does:** Overrides the Cole **initial mortality** by size class (`ZINMOR`, the fraction
 of each class killed in the first outbreak year). Fields 1–7 set classes 1–7 on the card; a
 trailing record supplies classes 8–10.
+
 **Parameters:**
+
 - `class1`(1), `class2`(2), `class3`(3), `class4`(4), `class5`(5), `class6`(6), `class7`(7) — initial-mortality fraction for size classes 1–7 (classes 8–10 from the following record).
+
 **Example:**
 ```text
 INITMORT          0.        0.     0.004     0.013     0.021     0.035      0.05
@@ -884,8 +1020,11 @@ INITMORT          0.        0.     0.004     0.013     0.021     0.035      0.05
 **What it does:** Overrides the Cole **Q survival** values by size class (`PRNOIN`, the
 per-class survival base raised to the running dead count in the epidemic recursion). Fields 1–7
 set classes 1–7; a trailing record supplies classes 8–10.
+
 **Parameters:**
+
 - `class1`(1), `class2`(2), `class3`(3), `class4`(4), `class5`(5), `class6`(6), `class7`(7) — Q survival value for size classes 1–7 (classes 8–10 from the following record).
+
 **Example:**
 ```text
 QVALUES           1.        1.     0.994     0.982     0.965     0.909     0.743
@@ -900,8 +1039,11 @@ QVALUES           1.        1.     0.994     0.982     0.965     0.909     0.743
 and schedules a cycle-1 outbreak, so the first-cycle Cole epidemic starts from the observed
 attack rather than the natural initial mortality. Fields 1–7 set classes 1–7; a trailing record
 supplies classes 8–10. Sets the current-mortality mode (`LCURMR`).
+
 **Parameters:**
+
 - `class1`(1), `class2`(2), `class3`(3), `class4`(4), `class5`(5), `class6`(6), `class7`(7) — current mortality (trees/ac) for size classes 1–7 (classes 8–10 from the following record).
+
 **Example:**
 ```text
 CURRMORT          0.        0.        1.        2.        3.        1.        0.
@@ -916,7 +1058,9 @@ CURRMORT          0.        0.        1.        2.        3.        1.        0.
 as successfully attacked (damage agent 2 / severity 3) are summed into the infested count per
 size class that seeds the cycle-1 epidemic. On stands without MPB damage codes this contributes
 nothing.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 INVMORT
@@ -933,8 +1077,11 @@ INVMORT
 `MPBDRV`/`MPGR` tree-resistance epidemic) instead of the default Cole rate-of-loss.
 `NOPOPDYN` selects the rate-of-loss path (the default) and optionally the Q-value bounding
 method: field 1 ≥1 selects the Bousfield-bounded Q, 0 the simple Q.
+
 **Parameters:** (`NOPOPDYN`)
+
 - `bound_method`(1) — `IBOUSE`: 0 = simple Q (default), ≥1 = Bousfield-bounded Q.
+
 **Example:**
 ```text
 NOPOPDYN          1.
@@ -951,8 +1098,11 @@ holds the last epidemic. FVSjl writes it with the main text report only.
 #### LATITUDE
 **What it does:** Sets the forest latitude (`FORLAT`) used by the population-dynamics
 resistance/emergence model. Inert on the default Cole path.
+
 **Parameters:**
+
 - `latitude`(1) — forest latitude, degrees. Default `44.0`.
+
 **Example:**
 ```text
 LATITUDE        47.0
@@ -965,11 +1115,13 @@ LATITUDE        47.0
 #### DEBUG / NODEBUG
 **What it does:** `DEBUG` makes the MPB model write its debug text to the main report; `NODEBUG` turns it off. Neither
 affects the projection.
+
 **Parameters:** *(none)*
 *Enables (`DEBUG`) or disables (`NODEBUG`) mountain-pine-beetle debug output.*
 
 #### END
 **What it does:** Closes the `MPB` block; keyword processing returns to the main stream.
+
 **Parameters:** *(none)*
 *Terminates the mountain-pine-beetle keyword block.*
 

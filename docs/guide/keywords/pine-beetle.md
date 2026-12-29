@@ -2,8 +2,6 @@
 
 [All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
 
-## Western pine beetle & landscape (WWPB / NEWSPRED)
-
 The **Westwide Pine Beetle (WWPB)** model is a *landscape* Parallel-Processing
 Extension: it runs a bark-beetle **outbreak** — Mountain Pine Beetle, Western
 Pine Beetle, and Ips on lodgepole (sp 7) and ponderosa (sp 10) pine — across
@@ -13,7 +11,7 @@ FVS the outbreak lives entirely in the PPE landscape driver (BMPPIN/BMDRV/BMKILL
 activated by a `DISPERSE` card in the parallel-processing input); the shipped
 single-stand programs link the **no-op stub** `exbm.f`. In FVSjl the landscape
 model runs from a PPE master keyword file (`ADDSTAND`, `AREALOCS`,
-`BMPPIN` … `END`, `PROJECT`; see [Landscape runs](landscape.md#landscape-runs-ppe-master-keywords)), as in
+`BMPPIN` … `END`, `PROJECT`; see [Landscape runs](landscape.md)), as in
 the historical FVS program that still had it, and in an ordinary keyword file, where the stand
 is a landscape of its own ([below](#the-beetle-in-an-ordinary-run)). `NEWSPRED` is unrelated to the beetle — it is the BC dwarf-mistletoe
 switch that activates the **NISI** spatial spread-and-intensification model
@@ -31,6 +29,7 @@ output-scheduling cards plus `END`. Each output card schedules a beetle report
 The tables are filled when a `BMPPIN` block starts an outbreak (`DISPERSE`): the landscape's,
 or in an ordinary run one among the stand's keywords. Without it no beetle runs and no
 `.bm*` file is opened.
+
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
 | Keyword | File and table |
 |---|---|
@@ -47,6 +46,7 @@ Sub-keywords (`MAINOUT` / `TREEOUT` / `BKPOUT` / `VOLOUT`) each take:
 where `MAINOUT` = stand main-summary (.bmm), `TREEOUT` = by-size-class tree
 detail (.bmt), `BKPOUT` = beetle-killing-potential/brood detail (.bmb), and
 `VOLOUT` = volume detail (.bmv).
+
 **Example:**
 ```text
 BMIN
@@ -69,7 +69,7 @@ In FVS the outbreak is described in the landscape's master file. FVSjl also read
 
 | Card | Needed for |
 |---|---|
-| `AREALOCS` and its records up to `-999` | The area of the stand; form as in [Landscape runs](landscape.md#landscape-runs-ppe-master-keywords). The id is that of the stand. Without an area the outbreak is cancelled. |
+| `AREALOCS` and its records up to `-999` | The area of the stand; form as in [Landscape runs](landscape.md). The id is that of the stand. Without an area the outbreak is cancelled. |
 | `BMPPIN` … `END` | The [options of the model](#keywords-of-the-bmppin-block-landscape-runs): `BMPARM` gives beetle and hosts, `DISPERSE` starts the outbreak. Without `DISPERSE` nothing happens. There can be several blocks. |
 | `BMIN` … `END` | The tables. Not needed for the outbreak itself. |
 
@@ -101,7 +101,9 @@ outbreak and its own cards. The other insect models rest in a cycle in which the
 kernel is tuned by `DMAUTO`. It is used **with** `MISTOE`, and (like the other DM
 keywords) takes effect only on the BC variant; elsewhere it is recorded as
 unrecognized.
+
 **Parameters:** *(none — a bare switch)*
+
 **Example:**
 ```text
 MISTOE
@@ -120,7 +122,7 @@ END
 
 ### Keywords of the `BMPPIN` block (landscape runs)
 
-`BMPPIN` … `END` stands in the [master keyword file](landscape.md#landscape-runs-ppe-master-keywords), after the stands, or in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
+`BMPPIN` … `END` stands in the [master keyword file](landscape.md), after the stands, or in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
 in the keyword file. Lists end with `-999`; lines that start with `*` are skipped. A list of stands holds one stand id per record;
 a card with such a list acts on those stands, without it on all. "Rating" is the attractiveness of a stand to beetles.
 Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.

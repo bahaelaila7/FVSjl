@@ -2,8 +2,6 @@
 
 [All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
 
-## Landscape runs (PPE master keywords)
-
 A landscape run projects many stands together, one *master cycle* at a time, so that they can share a harvest target, act on
 the growth of their neighbours, or pass pine beetles on. It is the Parallel Processing Extension that FVS had until 2014.
 The keywords stand in a **master keyword file**; between `ADDSTAND` and `PROCESS` it holds the ordinary keywords of one stand.

@@ -2,8 +2,6 @@
 
 [All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
 
-## White pine blister rust (BRUST)
-
 The blister rust model follows the cankers on white and sugar pine: new infections from the *Ribes* nearby, growth of the cankers
 along branch and stem, topkill and death of the tree. It runs in **every variant but AK**, which has no host tree; there the block is
 refused (FVS11). FVSjl can run it although the released FVS programs no longer can; see [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md).

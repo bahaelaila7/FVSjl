@@ -8,7 +8,7 @@ using FVSjl
 const DB = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
 variant_cfg(v) = v == "LS" ? ("/workspace/.fvsup/oracles/FVSls_up", FVSjl.LakeStates()) :
                  v == "SN" ? ("/workspace/.fvsup/oracles/FVSsn_up", FVSjl.Southern()) :
-                 v == "NE" ? ("/workspace/.fvsup/oracles/FVSne_up", FVSjl.NorthEast()) :
+                 v == "NE" ? ("/workspace/.fvsup/oracles/FVSne_up", FVSjl.Northeast()) :
                  v == "CS" ? ("/workspace/.fvsup/oracles/FVScs_up", FVSjl.CentralStates()) : error("variant $v")
 
 keyfile_text(cn) = """

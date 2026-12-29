@@ -2,8 +2,6 @@
 
 [All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
 
-## Dwarf mistletoe
-
 Dwarf mistletoe (*Arceuthobium*) is an obligate parasitic plant that infects the
 crowns of conifers, robbing them of growth and eventually killing heavily
 infected trees. FVS rates each tree on the **Hawksworth 6-class Dwarf Mistletoe
@@ -18,7 +16,9 @@ the spatial one.
 **What it does:** Opens the block of mistletoe keywords; `END` closes it. In BC it also switches the model on. The
 rating of each tree comes from its damage codes (30 any mistletoe, 31 lodgepole pine, 32 western larch, 33 Douglas-fir,
 34 ponderosa pine; the severity is the rating 0 to 6).
+
 **Parameters:** *(none — a bare activator; any date field is ignored)*
+
 **Example:**
 ```text
 MISTOE
@@ -40,9 +40,12 @@ DMR / DMI statistical tables (emitted through the DBS `FVS_DM_*` tables, e.g.
 counted in the DMR/DMI statistics. Setting the global `mistprt_on` flag makes the
 report request take effect on any variant that produces the DM tables; the DBH
 threshold is stored only for BC.
+
 **Parameters:**
+
 - `min_dbh`(1) — minimum tree DBH (inches) to include in the DMR/DMI statistics;
   values `< 0` are ignored. Default **1.0** (misin.f `DMRMIN`).
+
 **Example:**
 ```text
 MISTOE
@@ -66,12 +69,15 @@ treats a *positive or missing* value as "unset": a supplied value **> 0** is an
 input error that is replaced by the −999 sentinel and left unchanged, so only a
 non-positive value actually overrides. Unset terms fall back in DMOPTS to
 `alpha = −0.50`, `beta = 0.0`.
+
 **Parameters:**
+
 - `date`(1) — activation date/cycle (cycle number from 1 to 40, else year). Default cycle 1.
 - `alpha`(2) — like-class autocorrelation decay (`DMALPHA`). A value **> 0** is
   rejected (→ −999 unset). Unset ⇒ **−0.50**.
 - `beta`(3) — unlike-class autocorrelation decay (`DMBETA`). A value **> 0** is
   rejected (→ −999 unset). Unset ⇒ **0.0**.
+
 **Example:**
 ```text
 MISTOE
@@ -90,11 +96,14 @@ END
 
 #### MISTMULT
 **What it does:** Scales the yearly chances that the mistletoe rating of a tree goes up or down.
+
 **Parameters:**
+
 - `date`(1) — year or cycle from which it holds; blank = cycle 1. The latest card counts, one for a species before one for all.
 - `species`(2) — 0 or blank = all host species.
 - (3) — multiplier of the chance that the rating rises. Default 1.
 - (4) — multiplier of the chance that it falls. Default 1.
+
 **Example:**
 ```text
 MISTMULT        2010         0       1.5       0.8
@@ -107,7 +116,9 @@ MISTMULT        2010         0       1.5       0.8
 
 #### MISTPINF
 **What it does:** Infects trees that have no mistletoe yet, once, in the cycle of the date (date 0: in every cycle).
+
 **Parameters:**
+
 - `date`(1) — year or cycle; blank = cycle 1.
 - `species`(2) — 0, blank or `ALL` = all host species.
 - (3) — share of the trees to infect, 0 to 1. Default 0.
@@ -115,6 +126,7 @@ MISTMULT        2010         0       1.5       0.8
 - (5) — which trees first: 0 at random (default), 1 from the tallest down, 2 from the shortest up.
 
 A value outside these ranges makes FVS skip the card with an error message; FVSjl does the same.
+
 **Example:**
 ```text
 MISTPINF           1         0       0.5       3.0         1
@@ -127,12 +139,15 @@ MISTPINF           1         0       0.5       3.0         1
 
 #### MISTPREF
 **What it does:** Makes the mistletoe rating count when trees are chosen for a thinning.
+
 **Parameters:**
+
 - `date`(1) — year or cycle; blank = cycle 1.
 - `species`(2) — 0, blank or `ALL` = every species.
 - next record — six numbers separated by blanks: what is added to the cutting priority of trees with rating 1 to 6. It stays in force.
 
 No effect in NE, SN, CS, LS and ON, which have no mistletoe model.
+
 **Example:**
 ```text
 MISTPREF        2010         0
@@ -147,13 +162,16 @@ MISTPREF        2010         0
 
 #### THINMIST
 **What it does:** A thinning that removes infected trees. It is a card of the main keyword file, not of the `MISTOE` block.
+
 **Parameters:**
+
 - `date`(1) — year or cycle; blank = cycle 1.
 - (2) — rating to remove, 1 to 6; 0 = every infected tree (default).
 - (3), (4) — smallest DBH, default 0, and largest DBH, default 999. If (4) is not above (3) the card is ignored.
 - (5) — share of each such tree record that is cut. Default: the value of `CUTEFF`.
 
 No effect in NE, SN, CS, LS and ON.
+
 **Example:**
 ```text
 THINMIST        2010         0       5.0     999.0       0.9

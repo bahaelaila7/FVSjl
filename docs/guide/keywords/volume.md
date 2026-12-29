@@ -2,8 +2,6 @@
 
 [All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
 
-## Volume & merchandising
-
 FVSjl reports four stem volumes per tree, and these keywords control how each is
 computed. **Total cubic** is the whole-stem cubic-foot wood volume. **Merch(antable)
 cubic** and **sawtimber cubic** are the cubic-foot volumes of the *merchantable* portion
@@ -32,7 +30,9 @@ lowering the top DIB or min DBH makes more of each stem merchantable and raises 
 `Mcuft`/`Scuft`. Field 7 (`method`) selects the cubic model — 6 = Clark (the default and
 the only model SN/NE use), 5 = the Central-States Gevorkiantz/DVEE model (CS variant
 only). Undated cards take effect immediately; a dated card is scheduled to its cycle.
+
 **Parameters:**
+
 - `year`(1) — schedule year (1 to 40 = cycle number, else calendar year); blank ⇒ cycle 1.
 - `species`(2) — `0`/`ALL` = every species, a positive alpha/FIA/PLANTS code = one species, `−N` = [SPGROUP](run-setup.md#species-groups) *N*. Default `0`.
 - `dbh_min`(3) — DBHMIN, minimum DBH (in) for a tree to yield **merch cubic**. SN default ≈ 4″ (softwoods) / 4–6″ (some hardwoods); higher on North-Carolina forests.
@@ -43,6 +43,7 @@ only). Undated cards take effect immediately; a dated card is scheduled to its c
 - `scf_min_dbh`(8) — SCFMIND, minimum DBH (in) to be **sawtimber**. SN default ≈ 10″ (softwood) / 12″ (hardwood).
 - `scf_top_dib`(9) — SCFTOPD, **sawtimber-cubic** top diameter inside bark (in). Default ≈ 7″ (softwood) / 9″ (hardwood).
 - `scf_stump`(10) — SCFSTMP, **sawtimber-cubic** stump height (ft). Default 1.0.
+
 **Example:**
 ```text
 VOLUME      2010.0       0.0       5.0       4.0       0.5                          11.0       8.0       1.0
@@ -70,7 +71,9 @@ sawtimber-cubic rule. When the board standards (or the board equation via `VOLEQ
 diverge from the sawtimber ones, FVS recomputes board feet from a separate board taper
 call rather than riding the sawtimber call. The FVSjl SN Clark path carries only the
 three standards; the `form_class`/`method` fields are read but unused by that taper.
+
 **Parameters:**
+
 - `year`(1) — schedule year; blank ⇒ cycle 1.
 - `species`(2) — `0`/`ALL`, alpha/FIA code, or `−N` for SPGROUP *N*. Default `0`.
 - `bf_min_dbh`(3) — BFMIND, minimum DBH (in) for board feet. Default = the sawtimber-cubic min (≈ 10″ softwood / 12″ hardwood).
@@ -78,6 +81,7 @@ three standards; the `form_class`/`method` fields are read but unused by that ta
 - `bf_stump`(5) — BFSTMP, board-foot stump height (ft). Default 1.0.
 - `form_class`(6) — FRMCLS, form class; read but not used by the Clark taper path.
 - `method`(7) — METHB, board-volume method; read but not used by the Clark taper path.
+
 **Example:**
 ```text
 BFVOLUME    2010.0       0.0      12.0       8.0       1.0
@@ -101,9 +105,12 @@ species/region/model). The override is stored and applied **after** the defaults
 so it wins. Because board feet ride the sawtimber cubic call by default, changing the
 cubic equation also changes board feet unless a separate board equation/standard splits
 them (see `BFVOLUME`). This keyword has **no date field** — field 1 is the species.
+
 **Parameters:**
+
 - `species`(1) — the species to override: alpha/FIA/PLANTS code, or `−N` for SPGROUP *N* (applies the id to every member).
 - `equation`(2) — the NVEL volume-equation id, a text token up to 10 characters (e.g. `841CLKE318`); a bare number is accepted too. Blank ⇒ the card is ignored.
+
 **Example:**
 ```text
 VOLEQNUM         131841CLKE318
@@ -125,7 +132,9 @@ input defect, and the `MCFDLN` log-linear form model — so `MCDEFECT` only rais
 never lowers it. Blank fields are ALGSLP-filled (clamped/interpolated from the supplied
 points), **not** taken as 0. An undated card applies now; a dated card is scheduled to
 its cycle.
+
 **Parameters:**
+
 - `year`(1) — schedule year; blank/undated ⇒ apply immediately.
 - `species`(2) — `0`/`ALL`, alpha/FIA code, or `−N` for SPGROUP *N*. Default `0`.
 - `defect_5`(3) — cull **fraction** (0.0–1.0) at DBH 5″.
@@ -133,6 +142,7 @@ its cycle.
 - `defect_15`(5) — cull fraction at DBH 15″.
 - `defect_20`(6) — cull fraction at DBH 20″.
 - `defect_25`(7) — cull fraction at DBH 25″ (extended flat to 30/35/40″). Default curve is all 0 (no defect).
+
 **Example:**
 ```text
 MCDEFECT    2010.0       0.0      0.02      0.05      0.10      0.15      0.20
@@ -152,7 +162,9 @@ applied to sawtimber cubic even for trees too small to yield board feet, while t
 curve/form contributions only update where board feet exist. `IBDF` is again the max of
 the DBH curve, the per-tree input defect, and the `BFFDLN` form model. Board defect
 fractions are typically higher than cubic ones because sawtimber grading is stricter.
+
 **Parameters:**
+
 - `year`(1) — schedule year; blank/undated ⇒ apply immediately.
 - `species`(2) — `0`/`ALL`, alpha/FIA code, or `−N` for SPGROUP *N*. Default `0`.
 - `defect_5`(3) — cull **fraction** (0.0–1.0) at DBH 5″.
@@ -160,6 +172,7 @@ fractions are typically higher than cubic ones because sawtimber grading is stri
 - `defect_15`(5) — cull fraction at DBH 15″.
 - `defect_20`(6) — cull fraction at DBH 20″.
 - `defect_25`(7) — cull fraction at DBH 25″ (extended flat to 30/35/40″). Default curve is all 0.
+
 **Example:**
 ```text
 BFDEFECT    2010.0      -2.0      0.05      0.10      0.15      0.20      0.25
@@ -178,10 +191,13 @@ competes — as a maximum — with the `MCDEFECT` DBH curve and the per-tree inp
 `ICDF`. The defaults B0 = 0, B1 = 1 give `VOLCOR = V`, i.e. no correction, so the model is
 without effect until you set it. This keyword has **no date field** — field 1 is the species — and
 only the fields you supply are written (a blank B0 or B1 keeps its default).
+
 **Parameters:**
+
 - `species`(1) — `0`/`ALL`, alpha/FIA code, or `−N` for SPGROUP *N*.
 - `b0`(2) — B0, intercept of the log-linear form model. Default 0.
 - `b1`(3) — B1, slope on `ln(V)`. Default 1.
+
 **Example:**
 ```text
 MCFDLN           0.0  -0.10536       1.0
@@ -200,10 +216,13 @@ percent reduction competes (as a max) with the `BFDEFECT` DBH curve and the per-
 defect for `IBDF`, which then trims board feet and sawtimber cubic. Defaults B0 = 0,
 B1 = 1 make it a no-op. No date field — field 1 is the species; only supplied fields are
 written.
+
 **Parameters:**
+
 - `species`(1) — `0`/`ALL`, alpha/FIA code, or `−N` for SPGROUP *N*.
 - `b0`(2) — B0, intercept of the board log-linear form model. Default 0.
 - `b1`(3) — B1, slope on `ln(BFV)`. Default 1.
+
 **Example:**
 ```text
 BFFDLN          -1.0  -0.22314       1.0

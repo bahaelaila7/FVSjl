@@ -204,7 +204,10 @@ const _WSBWE_MIN = "WSBW\nDAMAGE\nEND\n"
         @test _FW.WSBWE_IBWSPM_BC == Int[7,6,2,3,7,7,7,5,4,7,7,7,7,2,7]
         @test _FW.WSBWE_IBIOMP_BC == Int[1,2,3,4,5,6,7,8,9,10,11,11,11,3,11]
         @test (_FW.WSBWE_IBWSPM_BC[2], _FW.WSBWE_IBWSPM_BC[3], _FW.WSBWE_IBWSPM_BC[4], _FW.WSBWE_IBWSPM_BC[8], _FW.WSBWE_IBWSPM_BC[9]) == (6, 2, 3, 5, 4)  # LW/FD/BG/SE/BL
-        @test _FW.wsbwe_ibwspm_for(_FW.InlandEmpire()) === nothing    # unsupported variant → inert
+        # IE: FVS has no table; data/insect_hosts.csv gives its species the classes that BM and CI have
+        ie = _FW.wsbwe_ibwspm_for(_FW.InlandEmpire())
+        @test length(ie) == 23 && ie == _FW.insect_hosts(_FW.InlandEmpire()).ibwspm && ie[[3, 4, 8, 9]] == [2, 3, 5, 4]    # DF/GF/ES/AF
+        @test _FW.wsbwe_ibwspm_for(_FW.Southern()) === nothing        # no host tree → no budworm
         # CI (Central Idaho, MAXSP=19): sp3=DF(2), sp4=GF(3), sp8=ES(5), sp9=AF(4). biomass +
         # host-defol coeffs byte-identical to EM (verified) ⇒ clean IBWSPM/IBIOMP swap.
         @test _FW.wsbwe_ibwspm_for(_FW.CentralIdaho()) === _FW.WSBWE_IBWSPM_CI
