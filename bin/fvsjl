@@ -6,7 +6,7 @@
 #   fvsjl pictures stand_index.svs       draw the stand pictures of a run
 #   fvsjl convert stand.key stand.yaml   turn FVS's files into readable ones, and back
 #   fvsjl export fia.db CN folder        take stands out of an FIA database
-#   fvsjl variants                       show which variants are prepared; "fvsjl variants IE SN" prepares these and no others
+#   fvsjl variants                       show which variants are prepared; "fvsjl variants IE SN" prepares these and drops others, "fvsjl variants ALL" all 24
 #   fvsjl update                         get the newest version
 #
 # The first run of a variant prepares it: Julia compiles the model, which takes some minutes, and keeps it. After that runs start in seconds.
@@ -19,14 +19,20 @@ usage() { sed -n '2,/^set -e/{/^#/s/^# \{0,1\}//p;}' "$root/bin/fvsjl"; }
 command -v "${JULIA:-julia}" >/dev/null || { echo "Julia is not installed. Get it with:  curl -fsSL https://install.julialang.org | sh" >&2; exit 1; }
 known=" AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS "
 
-stored() { sed -n 's/^precompile = \[\(.*\)\]/\1/p' "$root/LocalPreferences.toml" 2>/dev/null | tr -d '",'; }
-store() {   # writes the list of variants and builds FVSjl with them; a failed build puts the old list back
-    old=$(stored); list=
-    for v in "$@"; do list="$list${list:+, }\"$v\""; done
-    write_list "$list"
-    if ! jl --project="$root" -e 'using Pkg; Pkg.instantiate(); using FVSjl' >&2; then
-        list=; for v in $old; do list="$list${list:+, }\"$v\""; done; write_list "$list"; return 1
+base() { sed -n 's/^precompile = \[\(.*\)\]/\1/p' "$root/LocalPreferences.toml" 2>/dev/null | tr -d '",'; }                  # stored with FVSjl
+stored() { l=$(base); for d in "$root"/variants/FVSjl??; do [ -d "$d" ] && l="$l ${d##*FVSjl}"; done; echo $l; }                    # and in units of their own
+store() {   # prepares these variants. The first is stored with FVSjl, which holds what all of them share; each other one is a small unit that is loaded on demand
+    was=$(base); [ $# -gt 0 ] || return 0
+    first=${was:-$1}                                    # it stays when others are chosen: making it again would compile everything again
+    if [ "$(echo $first)" != "$(echo $was)" ]; then
+        list=; for v in $first; do list="$list${list:+, }\"$v\""; done; write_list "$list"
+        if ! jl --project="$project" -e 'using Pkg; Pkg.instantiate(); using FVSjl' >&2; then
+            list=; for v in $was; do list="$list${list:+, }\"$v\""; done; write_list "$list"; return 1
+        fi
     fi
+    rest=; for v in "$@"; do case " $first " in *" $v "*) ;; *) rest="$rest $v" ;; esac; done
+    [ -z "$rest" ] || printf '%s\n' $rest | xargs -n 1 -P "${FVSJL_JOBS:-1}" \
+        "${JULIA:-julia}" --startup-file=no --project="$project" -e 'using FVSjl; prepare_variant(ARGS[1]) ? println(stderr, ARGS[1], " is prepared") : exit(1)' >&2
 }
 write_list() { for d in "$root" "$root/app"; do [ ! -d "$d" ] || printf '[FVSjl]\nprecompile = [%s]\n' "$1" > "$d/LocalPreferences.toml"; done; }
 prepare() { # the variant of this run, prepared if it is not yet: --variant, else the "variant:" of a YAML file, else SN
@@ -41,7 +47,7 @@ prepare() { # the variant of this run, prepared if it is not yet: --variant, els
     case $known in *" $v "*) ;; *) return 0 ;; esac
     case " $(stored) " in *" $v "*) return 0 ;; esac
     echo "Preparing the variant $v. This takes some minutes and is done once; after that runs start in seconds." >&2
-    store $(stored) "$v" || echo "Preparing did not work. The run goes on without it." >&2
+    store $(base) "$v" || echo "Preparing did not work. The run goes on without it." >&2
 }
 
 [ $# -gt 0 ] || { usage; exit 0; }
@@ -55,9 +61,10 @@ pictures)  jl "$root/bin/fvsjl-svs.jl" "$@" ;;
 app)       jl --project="$root/app" "$root/app/run.jl" "$@" ;;
 variants)
     [ $# -gt 0 ] || { p=$(stored); echo "Prepared: ${p:-none}. Known:$known"; exit 0; }
-    l=$(echo "$*" | tr '[:lower:]' '[:upper:]')
+    l=$(echo "$*" | tr '[:lower:]' '[:upper:]'); [ "$l" != ALL ] || l="IE $(echo "$known" | sed 's/ IE / /')"
     for v in $l; do case $known in *" $v "*) ;; *) echo "There is no variant $v. Known:$known" >&2; exit 2 ;; esac; done
-    echo "Preparing $l. This takes about 3 minutes for the first variant and one or two for each other, and is done once."
+    echo "Preparing $l. This takes about 3 minutes for the first variant and 2 for each other, and is done once."
+    for d in "$root"/variants/FVSjl??; do case " $l " in *" ${d##*FVSjl} "*) ;; *) [ ! -d "$d" ] || rm -r "$d" ;; esac; done
     store $l && echo "Done. Runs of these variants now start in seconds." ;;
 update)    git -C "$root" pull --ff-only && jl --project="$root" -e 'using Pkg; Pkg.instantiate(); using FVSjl' ;;
 version|--version) sed -n 's/^version = "\(.*\)"/FVSjl \1/p' "$root/Project.toml" ;;

@@ -12,7 +12,7 @@
 #           --listen ADDR    network address to answer on (default 127.0.0.1, this computer only). 0.0.0.0 is for a container, whose port you then publish
 #                            for your own computer only:  -p 127.0.0.1:8425:8425
 #           --regions A,B    store the compiled model for these regions (variants of FVS, for example IE,SN) and start. It takes about 3 minutes for the first
-#                            region and one for each other, and is done once. Other regions work too, but are compiled at their first run after each start.
+#                            region and 2 for each other, and is done once. Other regions work too, but are compiled at their first run after each start.
 using Pkg
 
 function options(args)
@@ -44,8 +44,9 @@ function regions(wish)
     list = wish === nothing ? ["IE"] : unique(uppercase.(strip.(split(wish, ','; keepempty = false))))
     known = "AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS"; bad = filter(!in(split(known)), list)
     isempty(bad) || (println(stderr, "Unknown region: ", join(bad, ", "), ". Known are ", known); exit(2))
-    write(f, "[FVSjl]\nprecompile = [" * join(("\"$r\"" for r in list), ", ") * "]\n")
+    write(f, "[FVSjl]\nprecompile = [\"$(first(list))\"]\n"); append!(MORE, list[2:end]); return      # one with FVSjl, the others as units (src/precompile.jl)
 end
+const MORE = String[]
 
 const OPTIONS = options(ARGS)
 if get(ENV, "FVSJLAPP_ENV", "") != "own"                       # "own": the packages come from another environment (for work on the app)
@@ -56,4 +57,5 @@ if get(ENV, "FVSJLAPP_ENV", "") != "own"                       # "own": the pack
     Pkg.precompile()
 end
 using FVSjlApp
+foreach(r -> FVSjlApp.FVSjl.prepare_variant(r) || println(stderr, "The region $r could not be prepared."), MORE)
 FVSjlApp.main(; OPTIONS...)

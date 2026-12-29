@@ -39,16 +39,16 @@ All [commands](TOOLS.md) of `fvsjl` can be used in this way. An alias shortens t
 alias fvsjl='docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/bahaelaila7/fvsjl'
 ```
 
-## Other variants
+## Building the image
 
-All variants can be run, but a variant that is not included in the image is compiled at each start, which takes several minutes. To avoid this, build an image with the required variants in the folder of the
-repository:
+The published image contains the compiled models of all 24 variants. To build a smaller image, name the required variants in the folder of the repository:
 
 ```bash
 docker build -t fvsjl --build-arg VARIANTS="IE EM KT" .
 ```
 
-Each variant adds a few minutes to the build. Then use `fvsjl` instead of `ghcr.io/bahaelaila7/fvsjl` in the commands above.
+Then use `fvsjl` instead of `ghcr.io/bahaelaila7/fvsjl` in the commands above. The other variants can still be run in this image, but are compiled at each start, which takes about two minutes. The build compiles three variants at the same time
+and requires up to 9 GB of memory; `--build-arg JOBS=1` reduces this to 6 GB.
 
 ## Podman
 

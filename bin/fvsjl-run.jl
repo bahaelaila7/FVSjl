@@ -39,8 +39,9 @@ function fvs_program(rest, variant)
         f = k === nothing ? "" : split(rest[k], "="; limit = 2)[2]
         variant = isfile(f) ? FVSjl._resolve_variant(f, nothing) : Southern()
     end
+    load_variant(variant)
     try
-        return fvs_main(rest; variant = variant)
+        return Base.invokelatest(fvs_main, rest; variant = variant)
     catch e
         flush(stdout); println(stderr, "error: ", sprint(showerror, e)); return 2       # what gfortran's run-time errors end with
     end
@@ -93,16 +94,17 @@ function summary_run(args, named)
     end
     key = pos[1]
     isfile(key) || (println(stderr, "error: no such file: $key"); return 1)
+    try load_variant(FVSjl._resolve_variant(key, variant)) catch end          # an unknown variant is reported by the run
     if land
         try
-            return run_landscape_files(key; variant = variant)
+            return Base.invokelatest(run_landscape_files, key; variant = variant)
         catch e
             println(stderr, "error: ", sprint(showerror, e)); return 1
         end
     end
     local txt
     try
-        txt = run_keyfile(key; variant = variant, output = output)
+        txt = Base.invokelatest(run_keyfile, key; variant = variant, output = output)
     catch e
         println(stderr, "error: ", sprint(showerror, e)); return 1
     end

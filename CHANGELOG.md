@@ -5,7 +5,7 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 
 ## 0.4.2
 
-FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support for FVS restart files, and the complete documentation in the web app. It is recommended for all users.
+FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support for FVS restart files, eleven new tutorials, and the complete documentation in the web app. It is recommended for all users.
 
 Before this release, 2,400 stands with random combinations of keywords, reports and extensions were run in all 24 variants and compared with FVS in every output file. The differences traced to FVSjl are corrected in this version, and the corrections were checked on 57 selected stands. The complete comparison will be repeated for the final certification of the variants, which is still in progress ([status](docs/status/CERTIFICATION_STATUS.md)).
 
@@ -18,6 +18,8 @@ Version 0.4.1 was not published; its changes are included here.
 - **Documentation in the web app.** Help contains all pages of the documentation. The container image also provides them as a searchable website at `/docs/`.
 - **Simpler installation.** A Fortran compiler is no longer required.
 - **Windows.** Every release is tested on Windows as well as Linux. macOS has not been tested. On Windows and macOS the last digits of results can differ from those of FVS ([numerical differences](docs/design/DIVERGENCES.md)).
+- **All variants prepared.** The container image contains the compiled models of all 24 variants. In an installation from source, each variant is now stored separately: `fvsjl variants` adds a variant without compiling the others again and requires
+  3 GB of memory per variant (`fvsjl variants ALL` for all).
 - **Smaller shared libraries.** The compiled library for two variants has a size of 389 MB instead of 640 MB, with the same functions.
 - **Faster database output.** Runs that write many tables are up to nine times faster.
 

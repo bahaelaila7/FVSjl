@@ -33,7 +33,9 @@ const ROOTDIR = joinpath(OUT, "fvsjl")
 ENV["FVSJL_LIB_VARIANTS"] = join(VARIANTS, " ")
 create_library(PKG, ROOTDIR; lib_name = "fvsjl", precompile_execution_file = joinpath(HERE, "workload.jl"), incremental = true, force = true,
                # one processor target: the usual four multiply the size of the library and the memory of the build
-               cpu_target = get(ENV, "FVSJL_CPU_TARGET", "generic"), sysimage_build_args = `--strip-metadata`, include_transitive_dependencies = true)
+               cpu_target = get(ENV, "FVSJL_CPU_TARGET", "generic"), sysimage_build_args = `--strip-metadata`,
+               compress_sysimage = VERSION >= v"1.13",        # four fifths of the file is data that Julia unpacks when it loads the library
+               include_transitive_dependencies = true)
 cp(joinpath(ROOT, "data"), joinpath(ROOTDIR, "data"); force = true)
 # Names of internal symbols, a fifth of the file; nothing that runs is removed.
 Sys.which("strip") === nothing || run(`strip $(joinpath(ROOTDIR, "lib", "libfvsjl.so"))`)

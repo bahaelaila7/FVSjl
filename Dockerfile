@@ -1,21 +1,23 @@
-# FVSjl in a container: the command `fvsjl` and the web app, with the model of some variants compiled in advance.
+# FVSjl in a container: the command `fvsjl` and the web app, with the models of all variants compiled in advance.
 #
-#   docker build -t fvsjl .                                          the variants below
-#   docker build -t fvsjl --build-arg VARIANTS="IE" .                other ones; each takes a few minutes and about 0.7 GB of memory more
+#   docker build -t fvsjl .                                          all variants
+#   docker build -t fvsjl --build-arg VARIANTS="IE SN" .             only these; the others run too, and are compiled at each start
 #   mkdir -p ~/FVSjl-projects && docker run --rm --user "$(id -u):$(id -g)" -p 127.0.0.1:8425:8425 -v ~/FVSjl-projects:/data fvsjl      the web app
 #   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" fvsjl run stand.key --variant IE
 #
-# Any variant runs; one that is not named here is compiled at each start. docs/guide/DOCKER.md has more.
+# Each variant is compiled in a step of its own (FVSjl.prepare_variant): 6 GB of memory for the first, 3 GB for each other. JOBS of them run at the same time.
+# docs/guide/DOCKER.md has more.
 FROM docker.io/library/julia:1.13-trixie AS build
-ARG VARIANTS="SN NE LS CS IE CR PN WC"
+ARG VARIANTS=ALL
+ARG JOBS=3
 # "generic": the compiled code must run on other processors than the one it is built on
 ENV JULIA_DEPOT_PATH=/opt/julia-depot JULIA_CPU_TARGET=generic
 COPY . /opt/FVSjl
 # The app's environment holds FVSjl too: with it for everything the model is compiled once. The registry is only needed to fetch packages.
 RUN cd /opt/FVSjl \
- && list=$(for v in $VARIANTS; do printf '"%s", ' "$v"; done) \
- && printf '[FVSjl]\nprecompile = [%s]\n' "${list%, }" | tee LocalPreferences.toml > app/LocalPreferences.toml \
- && julia --startup-file=no --project=app -e 'using Pkg; Pkg.instantiate(); using FVSjlApp' \
+ && JULIA_PKG_PRECOMPILE_AUTO=0 julia --startup-file=no --project=app -e 'using Pkg; Pkg.instantiate()' \
+ && FVSJL_PROJECT=/opt/FVSjl/app FVSJL_JOBS=$JOBS bin/fvsjl variants $VARIANTS \
+ && julia --startup-file=no --project=app -e 'using FVSjlApp' \
  && rm -rf /opt/julia-depot/registries /opt/julia-depot/logs
 
 # The documentation as a website, which the app shows at /docs/
