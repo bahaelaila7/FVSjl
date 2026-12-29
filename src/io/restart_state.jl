@@ -222,7 +222,10 @@ function _w_site!(c::FvsCommon, s::StandState)
     x.ev_x.hab_kodtyp == 0 || setval!(c, :KODTYP, x.ev_x.hab_kodtyp)
     _rst_copy!(c[:IPVEC], x.ipvec)
     setval!(c, :KODFOR, _invref_kodfor(s))                                      # as FORKOD left it
-    s.variant isa Southern && setval!(c, :IFOR, _dbg_ifor(s))                                      # 0 in a stand from the FIA database
+    if s.variant isa Southern                                                                       # sn/forkod.f; IFOR is 0 in a stand from the FIA database
+        i = _dbg_ifor(s); k = Int(val(c, :KODFOR)); setval!(c, :IFOR, i)
+        setval!(c, :ISEFOR, i == 20 ? 701 : k ÷ 100 in (905, 908) ? 0 : k ÷ 100); setval!(c, :KODIST, mod(k, 100))
+    end
     s.variant isa Kootenai && (setval!(c, :KOTFOR, s.plot.forest_idx); setval!(c, :KKTYPE, s.plot.habitat_code); setval!(c, :IFOR, kt_ifor(s.plot)))
     if s.variant isa Union{Southern,Northeast} && Int(s.plot.forest_idx) == (s.variant isa Southern ? 20 : 3)      # Fort Bragg, Allegheny: SITSET's own coefficients
         (h1, h2) = eastern_wykoff_ht12(s); _rst_copy!(c[:HT1], h1); _rst_copy!(c[:HT2], h2)

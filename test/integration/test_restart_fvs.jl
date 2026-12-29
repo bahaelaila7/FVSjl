@@ -14,11 +14,20 @@ _rf_mask(t) = rg_mask(replace(t, r"RV:\S+" => "RV:#", r" \d{8}(?= +\d+ *$)"m => 
 _rf_file(f) = isfile(f) ? _rf_mask(read(f, String)) : ""
 _rf_run(v, args) = redirect_stdio(() -> fvs_main(args; variant = variant_from_code(uppercase(v))); stdout = devnull, stderr = devnull)
 
+"A folder with the keyword file and the stands of a case."
+function _rf_case(v, stand, regime)
+    T = joinpath(_RF_DIR, "..", "tiered", v); e = mktempdir(); write(joinpath(e, "s.db"), read(joinpath(T, "stands.db")))
+    k = '/' in stand ? joinpath(_RF_DIR, "..", stand) : joinpath(T, "$(stand)_$regime")
+    write(joinpath(e, "s.key"), replace(read(isfile("$k.key.in") ? "$k.key.in" : "$k.key", String), "\r" => "", "stands.db" => "s.db", "@DB@" => "s.db", "@OUTDB@" => "out.db", "@OUT@" => "out.db"))
+    isfile("$k.tre") && write(joinpath(e, "s.tre"), read("$k.tre"))
+    return e
+end
+
 @testset "restart files of FVS{v}_up, both ways" begin
     gold = rg_gold(joinpath(_RF_DIR, "tables.sha256")); re = Regex(get(ENV, "RESTART_FVS", "."))
     names = Dict(first(split(l)) => split(l)[2:end] for l in eachline(joinpath(_RF_DIR, "names.txt")))
     cases = [split(l) for l in eachline(joinpath(_RF_DIR, "cases.in")) if !startswith(l, "#")]
-    @test length(cases) == length(names) == 35 && Set(c[1] for c in cases) == Set(FVSjl._RST_VARIANTS)
+    @test length(cases) == length(names) == 37 && Set(c[1] for c in cases) == Set(FVSjl._RST_VARIANTS)
     @testset "$(v)_$(regime)_$code$dy" for (v, stand, regime, code, dy) in cases
         case = "$(v)_$(regime)_$code$dy"; occursin(re, case) || continue
         T = joinpath(_RF_DIR, "..", "tiered", v); d = mktempdir(); f = joinpath(d, "st.fvs")
@@ -30,11 +39,23 @@ _rf_run(v, args) = redirect_stdio(() -> fvs_main(args; variant = variant_from_co
         @test [t for (t, h) in get(gold, case, []) if rg_table_hash(db, t) != h] == []
         SQLite.close(db)
         # the other way
-        e = mktempdir(); write(joinpath(e, "s.db"), read(joinpath(T, "stands.db")))
-        k = '/' in stand ? joinpath(_RF_DIR, "..", stand) : joinpath(T, "$(stand)_$regime")
-        write(joinpath(e, "s.key"), replace(read(isfile("$k.key.in") ? "$k.key.in" : "$k.key", String), "\r" => "", "stands.db" => "s.db", "@DB@" => "s.db", "@OUTDB@" => "out.db", "@OUT@" => "out.db"))
-        isfile("$k.tre") && write(joinpath(e, "s.tre"), read("$k.tre"))
+        e = _rf_case(v, stand, regime)
         cd(() -> _rf_run(v, ["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,$year,st.fvs"]), e)
         @test setdiff(rf_names(f, joinpath(e, "st.fvs"), v), names[case]) == []
     end
+end
+
+# A session of the library runs FMSDIT ahead of stop point 1 (grincr.f:230), the command line after stop point 2: GROW counts the FMCROW since the fire.
+@testset "a library session writes and reads the same: $v $code" for (v, stand, code, year) in (("ie", "11855985010690", 1, 2026), ("sn", "156207237010854", 2, 1989))
+    (d, e) = (_rf_case(v, stand, "simfire") for _ in 1:2); a = ["--keywordfile=s.key", "--stopformat=fvs", "--stoppoint=$code,$year,st.fvs"]
+    lib(args) = redirect_stdio(; stdout = devnull, stderr = devnull) do
+        ses = FvsSession(; variant = variant_from_code(uppercase(v))); fvsSetCmdLine(ses, join(args, ' ')); while fvs_step!(ses) == 0; end
+    end
+    cd(() -> _rf_run(v, a), d); cd(() -> lib(a), e)
+    @test rf_names(joinpath(d, "st.fvs"), joinpath(e, "st.fvs"), v) == []
+    r = map((args -> _rf_run(v, args), lib)) do run
+        g = mktempdir(); cp(joinpath(d, "st.fvs"), joinpath(g, "st.fvs")); cp(joinpath(d, "s.db"), joinpath(g, "s.db")); cd(() -> run(["--restart=st.fvs"]), g)
+        (_rf_file(joinpath(g, "s.out")), _rf_file(joinpath(g, "s.sum")))
+    end
+    @test r[1] == r[2] && !isempty(r[1][2])
 end

@@ -35,3 +35,5 @@ cs upstream_1220/kw/cs_emsym4 event 2 2000
 bc em_metric/bc_vars compute 4 2030
 cr forest_codes/cr_7101 dbhmax 3 2000
 sn dbs_timing/sn_timing sql 4 1982
+ie restart_fvs/ie_pile pile 6 2026
+sn debug/extensions/sn_fire1 debug 3 1984
