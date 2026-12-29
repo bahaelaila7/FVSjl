@@ -558,11 +558,13 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
         ie_dm_mortality_combine!(killed, s, fint, n)
         isempty(dg_end) || @inbounds(for i in 1:n; t.dbh[i] = dg_end[i]; end)
     end
-    book_snags && book_mortality_snags!(s, killed, n, fint)
+    # FMKILL(2) books WK2 itself (fmkill.f:115): more snags than the record had trees where MORTEXP·FINT/5 > PROB (reproduced).
+    # MEASURED FVSoc (OC-1-30, 2066): SP 7 PROB 0.0678, snags 0.1088.
+    book_snags && book_mortality_snags!(s, Float32[max(killed[i], wk2_raw[i]) for i in 1:n], n, fint)
     @inbounds for i in 1:n
         t.tpa[i] = max(0f0, t.tpa[i] - killed[i])
+        wk2_raw[i] > killed[i] && (killed[i] = wk2_raw[i])   # WK2: grow_cycle!'s _morts_wk2 reads this buffer for MortPA/OMORT
         t.mort_pa[i] = killed[i]
-        wk2_raw[i] > killed[i] && (killed[i] = wk2_raw[i])   # grow_cycle!'s _morts_wk2 reads this buffer for MortPA/OMORT
     end
     return s
 end

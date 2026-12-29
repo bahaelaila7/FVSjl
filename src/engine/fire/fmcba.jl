@@ -225,7 +225,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         # the seam DBH 1.0777394 ⇒ PERCOV/WMULT ⇒ Midflame_Wind; FVSkt_g16 4718785010690 salvage; FVSsn_up 157577477010854
         # COMPRESS 1982: the merged CRWDTH ⇒ PERCOV ⇒ Flame_Len_Sev).
         cw = stored_crwdth(s, i)
-        (_nc_fm || _wc_fm || _pn_fm || _ec_fm) && (cw = clamp(cw, 0.5f0, 99.9f0))
+        # no limit here: CWCALC's 0.5 to 99.9 does not hold for a CWEQN equation (cwidth.f:48-60, nc/fmcba.f:276 CWIDTH=CRWDTH(I))
         cwrec[i] = cw
     end
     fs.cwrec = cwrec     # FMCFMD's CWHR reads this same CRWDTH(I) (ca/fmcfmd.f:230)

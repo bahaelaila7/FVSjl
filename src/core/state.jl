@@ -1595,6 +1595,7 @@ mutable struct Establishment
     prep_ntally::Int32
     prep_idsdat::Int32            # -99999 = not yet initialised from the ESTAB keyword's IDSDAT
     tally_status::Dict{Int,Int32} # schedule index of a 427/428/429 ⇒ year done (>0) / −1 deleted
+    tally_stale::Int32            # cycle year whose user tally came more than 20 years after its disturbance (esnutr.f GOTO 300: no ESTAB)
     # Per-plot ESRANN stream position for the PLANT/NATURAL trees of THIS cycle's ESTAB call (IE/EM, estb/estab.f).
     # FVS books the keyword trees INSIDE the per-plot loop (DO 322, estab.f:975) right after that plot's ESAVE draw
     # (:967) and before the ESRNSD(ESAVE) reseed (:1075), so plot NCOUNT's planted-height BACHLO draws continue the
@@ -1704,7 +1705,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
                                 Dict{Int32,Float32}(), Dict{Int32,Float32}(), Int32(50),
                                 5.0f0, AddTreesActivity[], NaN32, false, Float32[], Float32[],
-                                Dict{Int,Int32}(), Set{Int32}(), Int32(0), Int32(-99999), Dict{Int,Int32}(),
+                                Dict{Int,Int32}(), Set{Int32}(), Int32(0), Int32(-99999), Dict{Int,Int32}(), Int32(-99999),
                                 Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[], Int32[], Float32[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,

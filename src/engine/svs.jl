@@ -1378,7 +1378,14 @@ end
 function svs_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false)
     sv = s.svs; sv isa SVSState || return nothing
     t = s.trees
-    (t.n == 0 || sv.nsvobj == 0) && return nothing
+    t.n == 0 && return nothing
+    for mem in classes                                                   # FMCMPR (fmcmpr.f:58-89): FMPROB(IREC1) = the sum of the class (SVCWD reads it)
+        length(mem) < 2 && continue
+        k1 = minimum(mem); xp = sv.fmprob[k1]
+        for i in mem; i == k1 || (xp += sv.fmprob[i]); end
+        sv.fmprob[k1] = xp
+    end
+    sv.nsvobj == 0 && return nothing
     map = zeros(Int, t.n)
     for mem in classes
         length(mem) < 2 && continue

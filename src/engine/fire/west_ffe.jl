@@ -386,10 +386,10 @@ function _ffe_west_topkill(s::StandState, sp::Int, d::Float32, htd::Float32, htc
             c = s.control
             return _west_cftopk(s, sp, (stmp = c.sp_stump_ht, topd = c.sp_top_diam), tcf, mcf, d, htd, tcf, bark, unsafe_trunc(Int, htcur * 100f0))
         end
-        # CFTOPK reads the species' STMP/TOPD (WC/PN BLM forests TOPD 5); the other layer variants keep 1 / 4.5.
-        stmp, topd = (s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Ontario ||
-                      s.variant isa OregonCoast || s.variant isa Olympic) ?
-                     (s.control.sp_stump_ht[sp], s.control.sp_top_diam[sp]) : (1f0, 4.5f0)
+        # CFTOPK reads the species' STMP/TOPD, the VOLUME keyword's or the variant's own (ca/sitset.f:234 TOPD 6); a table that is
+        # still unset here means grinit's 1 / 4.5.
+        stmp = s.control.sp_stump_ht[sp]; stmp > 0f0 || (stmp = 1f0)
+        topd = s.control.sp_top_diam[sp]; topd > 0f0 || (topd = 4.5f0)
         vmax = s.variant isa Ontario ? on_fmsvol(s, sp, d, htd)[3] : tcf      # VMAX = VN except in ON's CFVOL
         tcf, mcf = cr_cftopk(tcf, mcf, d, htd, vmax, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
     end

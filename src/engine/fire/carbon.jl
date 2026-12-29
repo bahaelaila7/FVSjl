@@ -326,7 +326,8 @@ merch biomass (tons/ac, merch-cuft × V2T × removed TPA, or Jenkins merch × TP
 function accrue_harvest_carbon!(s::StandState, sp::Integer, dbh::Float32,
                                 merch_biomass::Float32, year::Integer)
     fs = s.fire
-    (fs === nothing || !fs.active || merch_biomass <= 0f0) && return
+    # a VOLUME method's merch cubic of a small dead stem can be negative (ie/cfvol.f:91-103); FATE takes it (fmsalv.f:280)
+    (fs === nothing || !fs.active || merch_biomass == 0f0) && return
     grp = Int(coef_col(s.coef, :biogrp)[sp]) > 5 ? 2 : 1     # 1 = softwood, 2 = hardwood
     cdbrk = fs.user.cdbrk[grp]                               # pulp/saw DBH break (fminit.f:919-920 9/11; CARBCALC 4/5)
     prod = dbh > cdbrk ? 2 : 1                               # 1 = pulpwood, 2 = sawtimber

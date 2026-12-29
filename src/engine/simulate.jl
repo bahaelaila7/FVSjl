@@ -2411,7 +2411,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     # PLANT RM in cycle 2: the post-thin overstory is < 40 TPA, so counting the sprouts lowered AVHT40 ⇒ RELHT up ⇒
     # planted RM 2033 AverageHt 19.13 vs live 18.94.
     es_ov = (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
-             s.variant isa OregonCoast || s.variant isa Olympic) ?
+             s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa WestCascades || s.variant isa PacificNorthwest) ?   # WC/PN: ESSUBH's AVH
             (ba = stand_ba(s), avh = stand_top_height(s), qmd = stand_qmd(s)) : nothing
     dbg_sec!(s, :esnutr)
     # BM/EC REGENT(LESTB) reads RELDEN/AVH of that same DENSE: before ESUCKR's sprouts and the new regeneration (measured:

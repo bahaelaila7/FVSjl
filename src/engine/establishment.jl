@@ -863,6 +863,10 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     isempty(s.estab.addtrees) || addtrees_bridge!(s, yr, per; trace = false)
     yr in s.estab.years_done && return false
     estab_ipinfo4(s) && return false        # esnutr.f:376-381 (strp :296): every plot nonstockable ⇒ GOTO 300, no ESTAB (PLANT too)
+    # estb/esnutr.f:192/244 (strp :179/:231): a user tally whose disturbance is more than 20 years back ⇒ GOTO 300 as well: no ESTAB at all.
+    # MEASURED FVSie (IE-1-51): TALLYONE 2030 2003, PLANT 2023-2025 ⇒ no trees. The estb seam has closed the tally already (tally_stale).
+    _ut = s.estab.tally_stale == yr ? nothing : esnutr_user_tally(s, Int(s.control.cycle) + 1, Int(yr) + per - 1)
+    (s.estab.tally_stale == yr || (_ut.chosen > 0 && _ut.stale)) && return false
     fvscyc = Int(s.control.cycle) + 1
     due = [a for a in s.control.schedule
            if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
@@ -1278,7 +1282,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 if sp == 17
                     2f0
                 else
-                    avht = (5f0 / Float32(per)) * s.plot.avg_height +
+                    avht = (5f0 / Float32(per)) * ov_avh_pre +            # the gradd.f DENSE's AVH, as in OP: 0 on a bare stand
                            ((Float32(per) - 5f0) / Float32(per)) * s.plot.at_avg_ht
                     hg5, _ = _rg_smhgdg(s.variant, sp, 1f0, 0.1f0, 0.5f0, 0f0, 0f0, si, avht)   # PN: no DF King SI
                     hht_wc = 1f0 + hg5
@@ -2133,7 +2137,7 @@ function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
             (ifind == 0 || Int(get(st, ifind, Int32(0))) <= idsdat) && (ntally = 1)   # KD.GT.0 .OR. IST.LE.IDSDAT
             ntally == 1 && _esn_msg(s, icyc, "(/'TALLYTWO CHANGED TO TALLYONE. YEAR=',I4)", kdt)
         end
-        stale && _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, ntally)
+        stale && (s.estab.tally_stale = Int32(current_cycle_year(s)); _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, ntally))
         return (chosen = chosen, ntodo = length(f), ntally = ntally, idsdat = idsdat, stale = stale, lone = true)
     end
     f = _esnutr_opfind(s, Int32(427), icyc)
@@ -2143,6 +2147,7 @@ function esnutr_user_tally(s::StandState, icyc::Integer, kdt::Integer)
     end
     isq == 0 && return (chosen = 0, ntodo = 0, ntally = 0, idsdat = 0, stale = false, lone = false)
     idsdat = ydate(best)
+    kdt + 1 - idsdat > 20 && (s.estab.tally_stale = Int32(current_cycle_year(s)))
     kdt + 1 - idsdat > 20 && _esn_msg(s, icyc, _ESN_STALE, idsdat, kdt, Int(_own_esnutr(s.variant) ? s.estab.ntally : s.estab.prep_ntally))   # NTALLY as the last tally left it
     return (chosen = f[isq], ntodo = isq, ntally = 1, idsdat = idsdat, stale = kdt + 1 - idsdat > 20, lone = false)
 end

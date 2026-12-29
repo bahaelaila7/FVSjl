@@ -280,7 +280,7 @@ function oc_ssum(spgrp::Vector{Int32}, dbh::Vector{Float32}, ht::Vector{Float32}
         ba = (dbh[i]*dbh[i]*ex)*0.005454154f0
         sba += ba
         mcw = oc_mcw_swo(g, dbh[i], ht[i])
-        ccf = 0.001803f0*mcw*mcw*expan[i]/Float32(npts)
+        ccf = 0.001803f0*(mcw*mcw)*expan[i]/Float32(npts)          # diamcal.f:539 MCW**2
         if dbh[i] > 50.0f0
             l = trunc(Int, dbh[i] - 49.0f0)
             l > 52 && (l = 52)
