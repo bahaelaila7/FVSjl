@@ -1,0 +1,183 @@
+--- a/base/svsnad.f
++++ b/base/svsnad.f
+@@ -523,6 +523,9 @@
+      >           'DEADOBJECTS=',IX
+          ENDIF
+ 
++         DO IDEAD=1,MXDEAD
++            IBACK(IDEAD)=0
++         ENDDO
+          DO ISVOBJ=1,NSVOBJ
+             IF (IOBJTP(ISVOBJ) .EQ. 2) THEN
+                IBACK(IS2F(ISVOBJ))=ISVOBJ
+--- a/dbsqlite/dbssprt.f
++++ b/dbsqlite/dbssprt.f
+@@ -67,7 +67,8 @@
+         CSP3="ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+--- a/dbsqlite/dbstally.f
++++ b/dbsqlite/dbstally.f
+@@ -93,7 +93,8 @@
+         CSP3 = "ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+@@ -204,7 +205,8 @@
+         CSP3 = "ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+--- a/dbsqlite/dbstrls.f
++++ b/dbsqlite/dbstrls.f
+@@ -317,6 +317,7 @@
+       ENDIF
+ 
+       DO I=IREC2,MAXTRE
++        IF (ISP(I).EQ.0) CYCLE
+ 
+         P =(PROB(I) / GROSPC) / (FINT/FINTM)
+         WRITE(TID,'(I8)') IDTREE(I)
+--- a/fire/vut/fmcfmd.f
++++ b/fire/vut/fmcfmd.f
+@@ -448,6 +448,7 @@
+               IF(J.GE.23 .AND. J.LE.27)THEN
+                 DO J2=I1,I2
+                   I = IND1(J)
++                  IF (J.GT.ITRN) I = IND1(J2)
+                   X = X + HT(I) * FMPROB(I)
+                   PSUM = PSUM + FMPROB(I)
+                 ENDDO
+--- a/metric/dbsqlite/dbssprt.f
++++ b/metric/dbsqlite/dbssprt.f
+@@ -115,7 +115,8 @@
+         CSP3="ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+--- a/metric/dbsqlite/dbstally.f
++++ b/metric/dbsqlite/dbstally.f
+@@ -137,7 +137,8 @@
+         CSP3 = "ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+@@ -249,7 +250,8 @@
+         CSP3 = "ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+--- a/metric/dbsqlite/dbstrls.f
++++ b/metric/dbsqlite/dbstrls.f
+@@ -396,6 +396,7 @@
+       ENDIF
+ 
+       DO I=IREC2,MAXTRE
++        IF (ISP(I).EQ.0) CYCLE
+ 
+         P =(PROB(I) / GROSPC) / (FINT/FINTM)
+         WRITE(TID,'(I8)') IDTREE(I)
+--- a/metric/vbase/prtrls.f
++++ b/metric/vbase/prtrls.f
+@@ -510,6 +510,7 @@
+       IF((IREC2.GE.MAXTP1).OR.(ITPLAB.EQ.3).OR.(ICYC.GE.1))GO TO 200
+ C
+       DO 150 I=IREC2,MAXTRE
++      IF (ISP(I).EQ.0) GO TO 150
+ C----------
+ C  WRITE HEADER FOR CASE WHERE NO LIVE TREES IN INVENTORY
+ C----------
+--- a/nc/logs.f
++++ b/nc/logs.f
+@@ -152,7 +152,8 @@
+             IDU = IDU - 5
+             N = 1
+             IF(S1.LT.SLN)N=2
+-            TBV = SF(IDU,N) * S1
++            IDU = MIN(MAX(IDU+4*(N-1),1),8)
++            TBV = SF(MOD(IDU-1,4)+1,(IDU-1)/4+1) * S1
+           ELSE
+             TBV=((.79*DU -2)*DU -4.)*FRAC
+           ENDIF
+--- a/pg/getstd.f
++++ b/pg/getstd.f
+@@ -96,6 +96,7 @@
+ C
+ C
+       INCLUDE 'SVDATA.F77'
++      INCLUDE 'GLBLCNTL.F77'
+ C
+ C
+       INCLUDE 'SVDEAD.F77'
+@@ -853,7 +854,7 @@
+ C
+ C     GET THE FIRE MODEL VARIABLES
+ C
+-      IF (LFM) CALL FMPPGET (WK3,IPNT,ILIMIT)
++      IF (LFM .OR. JSVOUT.NE.0) CALL FMPPGET (WK3,IPNT,ILIMIT)
+ 
+ C
+ C     GET THE ECONOMIC MODEL VARIABLES
+@@ -896,5 +897,10 @@
+         ENDIF
+       ENDIF
+ 
++      IF (originalRestartCode.EQ.7 .AND.
++     >    IREC2.LT.MAXTP1) THEN
++        IREC2 = MAXTP1
++        CALL SPESRT
++      ENDIF
+       RETURN
+       END
+--- a/pg/putstd.f
++++ b/pg/putstd.f
+@@ -865,7 +865,7 @@
+ C
+ C     WRITE THE FIRE MODEL VARIABLES
+ C
+-      IF (LFM) CALL FMPPPUT (WK3,IPNT,ILIMIT)
++      IF (LFM .OR. JSVOUT.NE.0) CALL FMPPPUT (WK3,IPNT,ILIMIT)
+ 
+ C
+ C     WRITE THE ECONOMIC MODEL VARIABLES
+--- a/vbase/prtrls.f
++++ b/vbase/prtrls.f
+@@ -442,6 +442,7 @@
+       IF((IREC2.GE.MAXTP1).OR.(ITPLAB.EQ.3).OR.(ICYC.GE.1))GO TO 200
+ C
+       DO 150 I=IREC2,MAXTRE
++      IF (ISP(I).EQ.0) GO TO 150
+ C----------
+ C  WRITE HEADER FOR CASE WHERE NO LIVE TREES IN INVENTORY
+ C----------

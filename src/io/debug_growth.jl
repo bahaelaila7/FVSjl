@@ -386,6 +386,7 @@ function dbg_oc_htgf!(s)
         else
             _dbg_ca_htgf!(s, r.i, r.sp, r.d, r.h, r.dg, r.icr, r.bark, r.scale)
         end
+        _tr_mishgf_of!(s, r.i)
     end
     dbg_mark_last!(s)
     _dbg_htgf_leave!(s)

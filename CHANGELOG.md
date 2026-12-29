@@ -3,6 +3,22 @@
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
 runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 
+## 0.4.3
+
+FVSjl 0.4.3 corrects the differences from FVS that the trial of the final certification sweep found: 2,491 stands with random combinations of keywords, reports and extensions in all 24 variants,
+each compared with FVS in every table, report, tree list and picture.
+
+### Changes that can affect results
+
+- **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
+- **Growth and mortality:** calibration with `READCORR` in SN, the eastern variants and OC; the site index of small aspen in BM, CI, EM, TT and UT after another stand; mortality limits of `SDIMAX` in WS, BC
+  and OP; sprouts after a stand without trees; percentiles after a cut in SO; last digits of root disease sums and of some volume equations.
+- **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
+- **Several stands in one run:** values that FVS keeps from one stand to the next (structure class settings, species codes, fuels, snags of the stand pictures) are kept in the same way.
+- **Stop and restart:** undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.
+- **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects.
+- **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
+
 ## 0.4.2
 
 FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support for FVS restart files, eleven new tutorials, and the complete documentation in the web app. It is recommended for all users.

@@ -88,13 +88,20 @@ end
 function _tr_mishgf(s, i::Int, m::Float32)
     (_tr_mis(s) && dbg(s, "MISHGF")) || return
     _mrep(s).e[:tr_mishgf_i] = i
-    dbg(s, "HTGF") ? _tr_mishgf1(s, i, m) : push!(get!(() -> Tuple{Int,Float32}[], _mrep(s).e, :tr_mishgf_l)::Vector{Tuple{Int,Float32}}, (i, m))
+    dbg(s, "HTGF") && !(s.variant isa OregonCoast) ? _tr_mishgf1(s, i, m) : push!(get!(() -> Tuple{Int,Float32}[], _mrep(s).e, :tr_mishgf_l)::Vector{Tuple{Int,Float32}}, (i, m))
     return
 end
 function _tr_mishgf1(s, i::Int, m::Float32)
     ic = dbg_icyc(s); t = s.trees; e = _mrep(s).e
     rpt(s, "(' Begin MISHGF: Cycle = ',I5,' MISCYC = ',L)", ic, get(e, :tr_mishgf, -1) == ic); e[:tr_mishgf] = ic
     rpt(s, "(' End MISHGF: Cycle, Tree record, IMIST, SPC, MISHGF = ',I5,I7,I3,I5,F6.2)", ic, i, t.dmr[i], t.species[i], m)
+end
+"OC grows its records in one loop of DGDRIV: the lines of record `i`, kept there, behind its lines of HTGF (oc/htgf.f:266)."
+function _tr_mishgf_of!(s, i::Int)
+    l = get(_mrep(s).e, :tr_mishgf_l, nothing); l === nothing && return
+    k = findfirst(x -> x[1] == i, l::Vector{Tuple{Int,Float32}}); k === nothing && return
+    _tr_mishgf1(s, l[k]...); deleteat!(l, k)
+    return
 end
 "A record whose increment is 0 reaches MISHGF as well (ut/htgf.f and tt/htgf.f label 201, cr/htgf.f label 161)."
 function _tr_mishgf0(s, i::Int)

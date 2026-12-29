@@ -4,14 +4,14 @@
   python3 test/harness/sweep/sweep.py <folder> [--processes N] [--only ID ...] [--keep] [--stop-at 100] [--trace]
 
 Every case gets a line in <folder>/results.jsonl: equal, different (with the places), or which program stopped. A run that was interrupted goes on where it was. The first
-reference is live FVS. If it crashes, or FVSjl differs from it, the build with the repairs of docs/patches is the second one (FVS_REPAIRED): a case that agrees with that is equal, "by" says
+reference is live FVS. If it crashes, or FVSjl differs from it, the build with the repairs of docs/patches (sweep_reference.patch and those before it) is the second one (FVS_REPAIRED): a case that agrees with that is equal, "by" says
 "repaired", and "first" keeps what was different from live FVS. --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
 compiled, and in each result how many of them the case was the first to need ("new").
 """
 import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subprocess, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
-ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.fvsup/tmp/repaired1229")
+ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.postswap/sweep-final/ref")
 UNLIKE = {"FVS_Cases": {"CaseID", "Version", "RunDateTime"}}                      # columns that hold the time or the program
 # What DEBUG prints of variables that FVS has not set, or not for this line. Each value is dropped on both sides; every other value of the line counts.
 UNSET = [("HTTYPE,H,I1 = ", re.compile(r"(HTTYPE,H,I1 = .*?) +-?\d+ *$", re.M)),                                   # fvsvol.f:202, :371: the statement that sets I1 is a comment

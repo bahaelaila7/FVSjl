@@ -3068,6 +3068,24 @@ Patch: `docs/patches/livecrash_on_sqrt.patch` (MORTS ends its loop as for TN = 0
 
 **Divergence from stock FVS:** none; FVSjl gives the same numbers, except for the logs of nc/logs.f with an index outside the table, where FVS uses what is in memory. Upstream drafts: fvs-109, fvs-112.
 
+## Faults found by the trial of the final sweep (2026-12-29, not patched in the shared oracles)
+
+| Where | What FVS does | FVSjl |
+|---|---|---|
+| dbsqlite/dbssprt.f:69-75, dbstally.f:95-101, :205-211 (also metric/dbsqlite) | The species columns of FVS_Regen_Sprouts and FVS_Regen_Tally are found by comparing the FVS code with JSP. After `SPCODES` JSP has the codes of the user, no species is found, and the three columns contain what is in memory | The codes of the species |
+| base/svsnad.f:624 | IBACK of a snag without an object is never set in this call. The value left by an earlier call removes an object that has nothing to do with it. Needs more than 1,000 dead trees in the pictures | No object is removed |
+| fire/vut/fmcfmd.f:450 (CR, oaks) | `IND1(J)`, J being the species, lies behind the end of the tree list when there are fewer trees than J; IND1 has the entries of an earlier list there | The oak itself; within the list as FVS |
+| so/smhtgf.f:234 | PCT is read with the species number as its index, so the height growth of small trees depends on the percentile of tree record 27, also when that record is empty and has the value of a deleted tree | Same as FVS |
+| canada/fire/bc: fmcwd.f:285, fmscut.f:107, :139, :167, fmcrbout.f:128 | More calls of FMSVL2 with ten arguments for eight: the crown ratio arrives as LMERCHIN, so the merchantable volume is used where the total volume is meant (yarding losses, harvested carbon) | Same as FVS |
+| op/morts.f:340, bc/htgf.f:1647, bc/regent.f:1407 | With DEBUG, RELDBH, CON and LSPPOK are written although nothing has set them for this tree | Written; the sweep does not compare these three values |
+
+**Divergence from stock FVS:** the first three rows, where FVS uses memory that nothing has set. Upstream draft: fvs-113.
+
+**The second reference of the sweep.** `docs/patches/sweep_reference.patch` applies FVSjl's rule to live FVS in these three places, in the logs of nc/logs.f:155 (see "Small faults seen in the sweep pilot")
+and in two faults of the restart files: the parameters of the snags are stored whenever there are stand pictures, not only with FFE (pg/putstd.f:868, getstd.f:856), and the dead trees of the inventory,
+whose records are not stored, are also not counted after a restart from stop point 7 (getstd.f, end). A case of the sweep that differs from live FVS counts as equal only if every output file
+agrees with this program.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`
