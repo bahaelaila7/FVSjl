@@ -2159,13 +2159,14 @@ function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     x = s.control.ev_x; de = s.density; keep = (x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle)
     x.hab_kodtyp = x.fmkod0                                              # FMKOD, not yet this stand's (fmsdit.f:70)
     de.sdiac = stand_sdi_reineke(s); de.atsdix = x.atsdix0; de.tprobac = NaN32; de.sdi_cycle = s.control.cycle   # FMSSTAGE: XBAMAX = ATSDIX (sstage.f:150)
-    m = _mrep(s); m === nothing || (m.e[:fmcba_svstart] = true)          # `ffe_done!`: ISWTCH = 1, no OPDONE ({v}/fmcba.f, e.g. ci/fmcba.f:474, :517, :537)
+    m = _mrep(s); told = m !== nothing && pop!(m.e, :fmcba_told, false)::Bool
+    m === nothing || (m.e[:fmcba_svstart] = true)          # `ffe_done!`: ISWTCH = 1, no OPDONE ({v}/fmcba.f, e.g. ci/fmcba.f:474, :517, :537)
     try
         dbg_any(s) ? tr_direct(() -> _tr_fmcba_run(s), s) : fmcba!(s)
         pc = s.fire.percov; tba = s.fire.fmtba
         f()
     finally
-        m === nothing || (delete!(m.e, :fmcba_svstart); delete!(m.e, :fmcba_told))       # FMMAIN's FMCBA warns again
+        m === nothing || (delete!(m.e, :fmcba_svstart); told ? (m.e[:fmcba_told] = true) : delete!(m.e, :fmcba_told))       # FMMAIN's FMCBA warns again
         s.fire = saved
         s.control.schedule = sched
         x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle = keep

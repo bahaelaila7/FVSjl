@@ -173,6 +173,7 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     done() = put("", String[])
     for i in 1:Int(val(c, :IMGL))-1; put(_act_cards(c, i, met)...); end
     done()
+    val(c, :LBSETS) != 0 && Int(val(c, :LENSLS)) > 0 && append!(out, ["SPLABEL"; _wrap(first(fstr(c, :SLSET), Int(val(c, :LENSLS))))])
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for e in 1:Int(val(c, :IEVT))-1
         push!(out, _card("IF", c[:IEVNTS][e, 3])); k0 = Int(c[:IEVNTS][e, 1])

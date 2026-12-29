@@ -477,6 +477,7 @@ function _take_run!(ses::FvsSession, K::KeyRun, old::Union{Nothing,KeyRun}, name
     dbg_restored!(s)
     s.control.error_code = Int32(0); K.icc = Int32(0)                       # ICCODE is not stored
     K.lists.screen = ses.screen
+    old === nothing && rpt_on(K.s) && (_mrep(K.s).e[:svs_closed] = true)      # NIMAGE is counted when the index is opened again, by the first picture (svout.f:134)
     ses.run = K; ses.variant = s.variant
     return
 end

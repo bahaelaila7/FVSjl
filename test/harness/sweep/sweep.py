@@ -23,6 +23,10 @@ UNSET = [("HTTYPE,H,I1 = ", re.compile(r"(HTTYPE,H,I1 = .*?) +-?\d+ *$", re.M)),
          ("CALLING ESTAB: IDT=", re.compile(r"(CALLING ESTAB: IDT=)(?: *0|\d{5}|-\d+|\*+)(?=;)", re.M)),                              # esnutr.f: IDT is set only by a disturbance or a tally of this call
          ("-K = ", re.compile(r"((?:1ST|2ND)-K =) +(?:0|\d{7,}) ")),                                                         # wc/regent.f:528: K is not set in the calibration
          ("PROB(I),WK4(I)=", re.compile(r"(IN SDICLS I,IWHO,DBHSTAGE,PROB\(I\),WK4\(I\)= +\d+ +1 +\S+ +\S+) +\S+ *$", re.M))]  # sdicls.f: IWHO 1 does not use WK4
+UNSET[-1:] = [UNSET[-1],
+         ("IN MORTS I,ISPC,D,WK2,IORG=", re.compile(r"(IN MORTS, I=.*?RELDBH=) *[\d.*]+", re.M)),                                # op/morts.f:340: RELDBH1 is not set for a tree with ORGANON's mortality
+         ("LV2ATV F", re.compile(r"( 9000 HTGF, HTG= *[\d.*]+ CON=) *[-\d.*]+", re.M)),                                        # bc/htgf.f:1647, regent.f:1407: of the version 2 equations
+         ("LV2ATV F", re.compile(r"(REGENT: LSPPOK) [TF]", re.M))]
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 

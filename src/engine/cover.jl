@@ -638,7 +638,9 @@ end
 
 "COVER's POST-THIN statistics (grincr.f:341-349), on the stand and DENSE a CUTS that removed trees left."
 function cover_post_thin!(cv::CoverState, s::StandState, ocvrem::Float32, fint::Float32)
+    dbg_head(s) && rpt(s, "(' CALLING CVBROW, CYCLE =',I2)", dbg_icyc(s))
     cover_cvbrow!(cv, s, s.plot.basal_area, s.plot.relative_density; lthin = true, ocvrem = ocvrem)
+    dbg_head(s) && rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", dbg_icyc(s))
     return cover_cvcnop!(cv, s, fint; lthin = true)
 end
 

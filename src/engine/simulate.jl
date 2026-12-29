@@ -1078,7 +1078,7 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         dbg_any(s) && _mrep(s) !== nothing && (_mrep(s).e[:tr_morts] = true)
         dbg_sec!(s, :morts)
         mortality!(s, s.variant; fint = fint, book_snags = book_snags)   # MORTS (FVS GRINCR order)
-        dbg_any(s) && _tr_fmkill_idle(s)
+        dbg_any(s) && _tr_fmkill_idle(s, book_snags)
         return (0f0, false)        # non-fire OMORT is computed by the caller (pre-TRIPLE originals)
     end
     # FIRE CYCLE — FVS order: MORTS (GRINCR, on the ORIGINAL ITRN records — VARMRT distributes a stand
@@ -1606,7 +1606,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
     dbg_any(s) && (_mrep(s).e[:rg_at] = (es_at_ba, es_at_relden, es_at_avh))           # for REGENT's trace
-    cover_on && rem.tpa > 0f0 && cover_post_thin!(s.cover, s, rem.cuft, fint)
+    cover_on && rem.tpa > 0f0 && (k0 = dbg_sec!(s, :cvcut); cover_post_thin!(s.cover, s, rem.cuft, fint); dbg_sec!(s, k0))     # grincr.f:334-339, behind SILFTY
     dbg_grincr_sdi!(s, true)                                # grincr.f:332-338
     api_sdiac = s.control.ev_x.api_dense isa NamedTuple ? s.control.ev_x.api_dense.sdiac : NaN32
     crown_sdi = isnan(api_sdiac) ? stand_sdi_reineke(s) : api_sdiac   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
@@ -1734,7 +1734,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
         dbg_wk4!(s, _ -> 1f0, Int(s.trees.n))                            # dgdriv.f CLGMULT(WK4)
     dbg_sec!(s, :dgdriv)
     stash = diameter_growth!(s, s.variant; tripling = trip, sfint = fint)  # DGs only; no records yet
-    stash === nothing || t.n == 0 || (dbg_line!(s, :triple, "(' CALLING TRIPLE, CYCLE=',I2)", dbg_icyc(s)); dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s)))
+    stash === nothing || t.n == 0 || (dbg_line!(s, :triple, "(' CALLING TRIPLE, CYCLE=',I2)", dbg_icyc(s)); s.variant isa BritishColumbia || dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s)))
     # IE cycle-1 WK1 dub (dgdriv.f:755-795 LSTART "DUB IN DBH INCREMENT FOR TREES ON WHICH IT WAS NOT
     # MEASURED"): the calibration pass sets DG(I) per dgdriv.f:774-795, and that value becomes cycle-1 WK1
     # (dgdriv.f:142 WK1(I)=DG(I) before DGF recomputes DG). The FVS precedence, EXACTLY:

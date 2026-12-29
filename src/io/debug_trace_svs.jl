@@ -17,7 +17,7 @@ function _tr_svout_head(s, iyear, ifm, amsg; icyc = dbg_icyc(s))
     dbg(s, "SVOUT", icyc) || return
     sv = _tr_svold(s); n = sv === nothing ? 0 : sv.nsvobj                 # the objects, too, are those of the stand before
     rpt(s, "(/' IN SVOUT: IYEAR=',I5,' AMSG=',A,' JSVOUT=',I3,' NSVOBJ=',I6,' JSVPIC=',I4,' NIMAGE=',I5,' IFMCLFG=',I5)", iyear, amsg, _tr_jsv(s), n,
-        _TR_JSVPIC, _tr_svleft(s)[2], ifm)
+        _TR_JSVPIC, pop!(_mrep(s).e, :svs_closed, false) ? 0 : _tr_svleft(s)[2], ifm)
     rpt(s, "(' ','ENTERING SVOUT, ICYC=',I2,', IYEAR=',I4,', ILYEAR=',I4,':', / ,' ',T5,'NDEAD=',I4,', NSVOBJ=',I6,//," * _TR_SNAGHEAD, icyc, iyear,
         _tr_svleft(s)[3], sv === nothing ? 0 : sv.ndead, n)
     sv === nothing || _tr_snaglist(s, sv)

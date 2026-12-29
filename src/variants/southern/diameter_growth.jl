@@ -1967,6 +1967,7 @@ function triple_records!(s::StandState, stash)
         kk = t.sort_key[i]
         t.sort_key[u] = 3 * kk; t.sort_key[i] = 3 * kk + 1; t.sort_key[l] = 3 * kk + 2
     end
+    s.variant isa BritishColumbia && dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s))      # behind the MISPUT of the copies
     t.n = 3 * nlive
     s.wpbr === nothing || wpbr_brtrip!(s, nlive)   # triple.f BRTRIP (WPBR per-slot state; inert w/o BRUST)
     organon_orgtrip!(s, nlive)                     # triple.f:103 ORGTRIP (OC, OP)

@@ -904,11 +904,12 @@ function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
         end
     end
 end
-# a stand without the fire model: FMKILL writes its two heads only
-function _tr_fmkill_idle(s)
+# a stand without the fire model: FMKILL writes its two heads only; without trees also the head of FMSADD (fmkill.f:129-143)
+function _tr_fmkill_idle(s, book::Bool)
     m = _mrep(s); m === nothing && return
     delete!(m.e, :tr_morts)
-    (_tr_lfmon(s) || !dbg(s, "FMKILL")) && return
-    for k in (:fmkill1, :fmkill2); tr_sec(() -> _tr_fmkill_head(s), s, k); end
+    on = _tr_lfmon(s); on && (s.trees.n > 0 || !book) && return               # else `_tr_fmkill_book!`
+    dbg(s, "FMKILL") && for k in (:fmkill1, :fmkill2); tr_sec(() -> _tr_fmkill_head(s), s, k); end
+    on && tr_sec(() -> tr_real(() -> _tr_fmsadd_head(s, Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1, 4), s), s, :fmkill2)
     return
 end
