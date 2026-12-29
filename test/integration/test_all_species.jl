@@ -3,7 +3,8 @@
 #   on_fire  the plantation conifers of ON (species 69-72) have the fire coefficients of species 1, 5, 6 and 9
 #   em_larch OLDPCT of cycle 1 is the percentile in CRATET's own order (em/cratet.f:481)
 #   ls_top, cs_top  merchantable cubic volume is PULPV + SCFV (ie/vols.f:330, :446), broken tops
-#   oc_2000  ORGANON with more than 2000 tree records
+#   o?_2000  ORGANON with more than 2000 tree records, in the calibration too
+#   o?_ntrip NUMTRIP takes 900 records past 2000
 #   *_snag   dead inventory trees below 1 inch, SNAGINIT with and without heights (fmsadd.f:115)
 # Compared: the main report and every output table. Goldens: test/fixtures/all_species/make_goldens.py.
 

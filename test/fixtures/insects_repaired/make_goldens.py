@@ -5,7 +5,7 @@ Run from this directory:  python3 make_goldens.py [/path/to/reference/bin [regul
 Reference: build_reference.sh's FVS<v>_S, FVS with the insect models linked and docs/patches/insects_*.patch applied.
 *_hosts_<model>* are the variants that have their host tables from data/insect_hosts.csv (docs/patches/insects_hosts.patch), one case for each
 variant and model and two with fire. In them, in cr_[34]_dfb* and in kt_[245]_* the TreeSQL gives the trees every species of the variant in turn.
-<v>_<n>_<block>[-<setting>].key.in: one stand of ../tiered/<v>/stands.db or ../insects/<v>_stands.db; settings nt NOTRIPLE, th THINBBA, fi SIMFIRE
+<v>_<n>_<block>[-<setting>].key.in: one stand of ../tiered/<v>/stands.db or ../insects/<v>_stands.db; settings nt NOTRIPLE, nm NUMTRIP 2, th THINBBA, fi SIMFIRE
 in cycles 1 and 3, fx the same with the fuel, snag, burn and carbon reports, t5 a 5-year first cycle, t5a 5-year cycles. The budworm's weather files are synthetic: w.dat (statistics and 25 years),
 raws.fwx.gz (daily records), state.dat (stands in for the station files that FVS looks for in c:/fvsbin).
 Writes <case>.txt.gz, the main report and every other text file of the run with version, date and time masked, and tables.sha256 as in

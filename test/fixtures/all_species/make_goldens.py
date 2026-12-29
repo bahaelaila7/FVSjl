@@ -2,13 +2,15 @@
 """Regenerate the goldens of the faults that stands with every species of a variant showed (item 129).
 Run from this directory:  python3 make_goldens.py [regular expression of cases]
 <v>_<what>.key.in is one stand of ../tiered/<v>/stands.db; in most of them the TreeSQL gives the trees every species in turn.
-Reference: FVS<v>_up. Two cases need a repaired program, built from copies of the sources with the patch named (REF below):
-on_fire (docs/patches/on_plantation_fire.patch) and oc_2000 (docs/patches/organon_maxtre.patch); FVSon_up and FVSoc_up stop with SIGFPE on them.
+Reference: FVS<v>_up. Some cases need a repaired program, built from copies of the sources with the patches named (REF below):
+on_fire (docs/patches/on_plantation_fire.patch), oc_2000, op_2000 (organon_maxtre.patch), oc_ntrip, op_ntrip (organon_maxtre.patch and
+organon_tripling.patch, ../ocop_numtrip/build_oracle.sh); FVSon_up, FVSoc_up and FVSop_up stop with SIGFPE or write past their arrays.
 Writes <case>.txt.gz, the main report with version, date and time masked, and tables.sha256 as in ../insects."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 UP = '/workspace/.fvsup/oracles/FVS%s_up'; REP = '/workspace/.fvsup/tmp/ins1228/rep129/'
-REF = {'on_fire': REP + 'FVSon_r', 'oc_2000': REP + 'FVSoc_3000'}
+ORGT = '/workspace/.fvsup/tmp/orgt1228/FVS%s_orgt'
+REF = {'on_fire': REP + 'FVSon_r', 'oc_2000': REP + 'FVSoc_3000', 'op_2000': ORGT % 'op', 'oc_ntrip': ORGT % 'oc', 'op_ntrip': ORGT % 'op'}
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ''
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in') and re.search(ONLY, f[:-7]))
 
