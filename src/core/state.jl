@@ -181,6 +181,17 @@ Base.@kwdef mutable struct FiaVbc
     left_saw::Vector{Float32} = Float32[]        # SCFV an earlier FIAVBC stand left in this stand's records, during VOLS (west_bf_ok)
 end
 
+"""
+    ApiMult
+
+The /MULTCM/ arrays a caller of the API has set (fvsSpeciesAttr, src/api): (kind, `:value`/`:d1`/`:d2`) => (the first cycle, from 0,
+whose own MULTS or MORTMULT cards come after the set, one value per species).
+"""
+struct ApiMult
+    val::Dict{Tuple{Symbol,Symbol},Tuple{Int32,Vector{Float32}}}
+end
+ApiMult() = ApiMult(Dict{Tuple{Symbol,Symbol},Tuple{Int32,Vector{Float32}}}())
+
 Base.@kwdef mutable struct EvExtra
     rows::Vector{Any} = Any[]
     cur::NTuple{22,Int} = ntuple(_ -> 0, 22)
@@ -189,6 +200,9 @@ Base.@kwdef mutable struct EvExtra
     deleted::Dict{Int,Int32} = Dict{Int,Int32}()
     ostrst::Matrix{Float32} = zeros(Float32, 33, 2)
     xreg::Vector{Float32} = Float32[]                # ALGEVL XREG (OPCOM COMMON): persists between evaluations and stands
+    lreg::Vector{Bool} = Bool[]                      # LREG from its first place up (the logical stack), and from its last place down (XREG's undefined flags)
+    xureg::Vector{Bool} = Bool[]
+    code::Any = nothing                              # EvCode (event_monitor.jl): IEVCOD and the constants of the expressions
     sql_rval::Float32 = 0f0                      # DBSPRSSQL's RVAL (dbs_sql.jl), carried from stand to stand
     sstv::Matrix{Float32} = fill(NaN32, 6, 2)     # SSTAGE EVSET4 16-19/24-25/40-45: class, DBHDOM, ICOVR, IHTLS, IHTSS, NSTR (B, A)
     dist::Matrix{Float32} = zeros(Float32, 7, 13)
@@ -196,6 +210,8 @@ Base.@kwdef mutable struct EvExtra
     uses::Set{Symbol} = Set{Symbol}()
     fm::Any = nothing
     ifmyr1::Int32 = Int32(0)
+    age0::NTuple{3,Int32} = (Int32(-1), Int32(-1), Int32(0))      # landscape runs: the cycle whose row keeps the age from before the last RESETAGE; that reset's year and age (ldsum.f)
+    fmmain_cycle::Int32 = Int32(-1)       # the cycle (0-based) of the last FMMAIN, which sets FIRE to 0 before anything burns (fmmain.f:57)
     rfinal::Float32 = 0f0
     pottyp::NTuple{2,Float32} = (0f0, 0f0)
     org_occ::Float32 = 0f0                       # ORGANON OCC / OAHT (EXECUTE2 OCC2/OAHT2; GETORGV ⇒ ORG%CC / ORGAHT)
@@ -206,7 +222,9 @@ Base.@kwdef mutable struct EvExtra
     tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
     cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
     wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
+    act_undated::Bool = false                    # no card has a date: `_op_order!`
     parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
+    fmin_in_event::Bool = false                  # the FMIN block being read starts the fire model inside an event
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     mrep::Any = nothing                          # MainReport (io/main_report.jl) when the .out report is requested
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
@@ -219,6 +237,11 @@ Base.@kwdef mutable struct EvExtra
     ppe_iy::Union{Nothing,Vector{Int32}} = nothing   # IY as INSTND made it from the master schedule (build_cycle_schedule! takes it over)
     ppe_dens::Union{Nothing,Tuple{Float32,Float32}} = nothing    # PDBAN, PDCCFN: what the neighbouring stands add to BA and CCF (hvnedn.f); nothing = LNEDNS false
     timeint_all::Bool = false                    # a TIMEINT card set every cycle's length (IY(2:) no longer -1; instnd.f IUSR)
+    api::Any = nothing                           # ApiCommon (src/api): a caller of the library interface drives this stand
+    case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)
+    api_dense::Any = nothing                      # the last DENSE's TPROB … AVH, when the API has changed the trees since (api_keep_dense!)
+    api_mult::Union{Nothing,ApiMult} = nothing   # XDMULT … XRHMLT as the caller set them
+    api_tfall::Union{Nothing,Matrix{Float32}} = nothing   # TFALL(1:MAXSP,0:5) as the caller set it
     ievt::Int = 1                                # IEVT (opinit.f:29): 1 + the events EVEND closed (evtact.f:266); evif.f:51 FVS10
 end
 
@@ -238,8 +261,9 @@ mutable struct CutsTrial
     this::Float32                # THIS: what the current pass has cut (cuts.f:1146)
     chpr::Float32                # OPCHPR: the efficiency written back into the activity (NaN = none)
     opdone::Bool                 # the pass reached cuts.f:1014 OPDONE (REMOVE > 0), whatever it cut then
+    wk2_share::Bool              # KUTNOW = -1 (cuts.f:649): from here to the end of CUTS every method cuts WK4*WK2
 end
-CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32, false)
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32, false, false)
 
 "The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
 mutable struct CfimState
@@ -254,8 +278,10 @@ mutable struct CfimState
     set_use::Bool              # USECFIM / CFIMCALC read in this stand (else ON keeps the values of the stand before)
     set_calc::Bool
     nfmods::Int                # NFMODS (FMCOM): the number of models the last FMCFMD call chose; ON keeps it over years and stands
+    tp::Float64                # cfim.cpp `static double Tp`: the last particle temperature, also of a call that heats no particle
+    listed::Bool               # bPrintOut: CFIMdebug.txt has its header
 end
-CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false, 0)
+CfimState() = CfimState(false, 0f0, 0f0, zeros(Float32, 26), 4.0, 0f0, 70f0, false, false, 0, 0.0, false)
 
 mutable struct Control
     faithful::Bool               # bit-exact Fortran mode (true) vs apply fixes (false)
@@ -419,9 +445,9 @@ mutable struct Control
     compute_defs::Vector{Tuple{Int32,String,EvNode}} # COMPUTE event-monitor variable definitions
                                              # (start year, NAME, parsed RHS expression AST)
     compute_vars::Dict{String,Float32}       # current COMPUTE variable values (EVMON user vars)
-    volume_events::Vector{ScheduledActivity} # VOLUME/BFVOLUME merch-standard overrides (volkey.f);
-                                             # icflag = activity (217 VOLUME cubic / 218 BFVOLUME bd-ft),
-                                             # params = species, then the merch standards for that path
+    volume_events::Vector{ScheduledActivity} # dated MCDEFECT (215) / BFDEFECT (216) cards (volkey.f)
+    volume_specs::Vector{ScheduledActivity}  # VOLUME (217) / BFVOLUME (218) cards: the merch standards from the start of the run on, never
+                                             # an activity (initre.f); params = species, then the standards of that path
     merch_init::Bool                         # whether the per-stand sp_* merch arrays are populated yet
     voleqnum_cards::Vector{Tuple{Vector{Int32},String,String,Bool}} # VOLEQNUM cards in read order: (species, field 2,
                                              # field 3, KODFOR known when the card was read); "" = blank field
@@ -808,7 +834,7 @@ function Control()
         ScheduledActivity[],                                    # fixmort_events (FIXMORT)
         Vector{Int32}[], String[],                              # sp_groups, sp_group_names (SPGROUP)
         Tuple{Int32,String,EvNode}[], Dict{String,Float32}(),   # compute_defs, compute_vars (COMPUTE)
-        ScheduledActivity[], false,                             # volume_events (VOLUME/BFVOLUME), merch_init
+        ScheduledActivity[], ScheduledActivity[], false,        # volume_events (MCDEFECT/BFDEFECT), volume_specs (VOLUME/BFVOLUME), merch_init
         Tuple{Vector{Int32},String,String,Bool}[], String[], String[],   # voleqnum_cards, voleq_cf, voleq_bf
         String[],                                               # sp_bf_vol_eq (board equation snapshot)
         zeros(Float32, 0, 0), zeros(Float32, 0, 0), zeros(Int8, MAXSP),   # cfvolequ, bfvolequ, on_r9_blank
@@ -1089,8 +1115,8 @@ mutable struct Calibration
     # OP (Olympic) per-tree ORGANON stash for the COOPERATING hooks (op/dgdriv.f): diameter_growth!(::Olympic)
     # runs the ORGANON EXECUTE once and stashes IORG/HGRO/CR2/MORTEXP here; height_growth!/crown_ratio_update!/
     # mortality! consume them (HGRO for IORG=1, CR2 for IORG=1, MORTEXP for ALL trees when ORGANON ran). Sized
-    # to t.n and refilled each diameter_growth! call; empty ⇒ ORGANON did not run this cycle. OP has no tripling
-    # (ICL4=0) so per-index alignment across the cycle's hooks is stable.
+    # to t.n and refilled each diameter_growth! call; empty ⇒ ORGANON did not run this cycle. When records triple (NUMTRIP)
+    # organon_orgtrip! gives the copies their record's values. OC uses the same ones in a cycle that triples.
     op_iorg::Vector{Int32}
     op_hgro::Vector{Float32}
     op_cr2::Vector{Float32}
@@ -1114,6 +1140,8 @@ mutable struct Calibration
     oc_nh0::Vector{Int32}            # OC: the cycle-start NORMHT, the ORGANON CR2 crown ANINT(CR2·100) and whether REGENT wrote
     oc_crnew::Vector{Float32}        #     DBH(K) itself — what `organon_ffert_update!` needs to redo the inline UPDATE/CROWN after
     oc_direct::Vector{Bool}          #     FFERT changed DG/HTG (grincr.f:574 runs FFERT after MORTS, before GRADD's UPDATE)
+    oc_pre::Bool                     # OC: the records hold the cycle-start DBH/HT/ICR just now (_oc_with_pre_dims)
+    oc_pest::Int8                    # OC: 1 = an insect or rust model is running on them, 2 = it has run and UPDATE has to be redone
     # FVS_CalibStats (dgdriv.f, DBSCALIB): the LARGE-tree DG-calibration sample stats, captured during the DGSCOR
     # calibration for the CALBSTDB DBS report. cal_ntree = NUMCAL (N calibration trees), cal_stdrat = STDRAT =
     # SQRT(SVAR/SIGMAR²), cal_wci = WC (the Bayes weight-to-input). ScaleFactor=exp(dg_cor), ReadCorMult=exp(dg_cor/WC).
@@ -1227,6 +1255,7 @@ Calibration() = Calibration(ones(Float32,MAXSP), ones(Float32,MAXSP),
     Float32[],                                                       # oc_dbh0 (OC start-of-cycle DBH)
     Int32(-1),                                                       # oc_cr0_cycle
     Int32[], Float32[], Bool[],                                      # oc_nh0, oc_crnew, oc_direct (FFERT redo)
+    false, Int8(0),                                                  # oc_pre, oc_pest
     zeros(Int32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),  # cal_ntree, cal_stdrat, cal_wci (CalibStats)
     zeros(Float32,MAXSP),                                            # cal_cortem (CalibStats ScaleFactor)
     Float32[], Float32[],                                            # dub_wk2, dub_wk3 (BM DO 220 dub stash)
@@ -1284,15 +1313,16 @@ mutable struct Density
     # BA, AVH, RMSQD, RELDEN, TPROB and, one point after the other, PTBAA, PCCF, PTPA of the same last DENSE (empty = none saved)
     dense_stale::Vector{Float32}
     tprob::Float32               # trees per acre as the last DENSE summed them (TPROB)
-    # SDIAC and ATSDIX as GRINCR stores them after CUTS (grincr.f:332-333) and the cycle they belong to (-1 = none yet). The
-    # FFE's FMSSTAGE reads them all cycle long, so a fire that kills trees does not change them.
+    # SDIAC and ATSDIX as GRINCR stores them after CUTS (grincr.f:332-333), TPROB as DENSE left it by then, and the cycle they
+    # belong to (-1 = none yet). The FFE's FMSSTAGE reads them all cycle long, so a fire that kills trees does not change them.
     sdiac::Float32
     atsdix::Float32
+    tprobac::Float32
     sdi_cycle::Int32
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, Int32(-1))
+                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1))
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls
@@ -1862,14 +1892,14 @@ mutable struct FFEUser
     dpmod::Float32
     pburned::Vector{Float32}   # BURNED(3,1:11) tons/ac consumed by PILEBURN (FMCONS BTYPE=1) since the last carbon/fuel report
     crdcay::Float32        # CRDCAY dead coarse-root decay rate (fminit.f:918 0.0425; CARBCALC field 3)
-    bioroot_init::Float32  # SNAGINIT's dead roots waiting for FMSNAG: BIOROOT gets them after the cycle's FMCRBOUT decay
+    bioroot_init::Vector{Float32}  # the dead roots of each SNAGINIT card, waiting for FMSNAG: BIOROOT gets them after the cycle's FMCRBOUT decay
     cdbrk::NTuple{2,Float32}   # CDBRK pulp/saw DBH break, softwood/hardwood (fminit.f:919-920 9/11; CARBCALC fields 4/5)
     ifuelmon::Vector{Int32}    # IFUELMON(1:MXDFMD) (fminit.f:832 = -1): FMODLIST per-model switch for FMCFMD2's pick list (0 = force on, 1 = force off)
     soiltp::Int32          # SOILTP (fminit.f:142 = 3 fine; SOILHEAT field 3): FOFEM's soil type 1-5
 end
 FFEUser() = FFEUser((Int32(9999), Int32(9999)), FFEAct[], true, Float32[0, 5, 10, 20, 30, 40, 50], Int32(0), Int32(0), Int32(0), 6f0, Int32(0), 30f0, 100f0,
                     Int32(0), Int32(2), (2000f0, 1800f0, 1500f0), (0.10f0, 0.75f0), 8000f0, false, zeros(Int32, 4),
-                    zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, 0f0, (9f0, 11f0), fill(Int32(-1), 256), Int32(3))
+                    zeros(Float32, 4), Int32(0), Int32(0), Int32(0), 1f0, zeros(Float32, 11), 0.0425f0, Float32[], (9f0, 11f0), fill(Int32(-1), 256), Int32(3))
 
 # CA-variant (NC/WS/CA/OC) shrub-delay model state — FMFCOM FM89YR/LATSHRB/LPRV89/PRV8/PRV9/CCCHNG (fminit.f:93-101),
 # advanced once per FMCFMD call by FMSHRUB (ws/fmshrub.f). `prev_percov` is OPERCOV (the PERCOV the previous FMCBA left,
@@ -2242,7 +2272,7 @@ esinit_defaults!(est, ::AbstractVariant) = est
     StandState(variant; faithful=true)
 
 Construct a fresh, zeroed stand state for `variant`. Fire/econ are left `nothing`
-until their keywords activate them. `faithful` is stored and has no effect (docs/DIVERGENCES.md).
+until their keywords activate them. `faithful` is stored and has no effect (docs/design/DIVERGENCES.md).
 """
 function StandState(variant::AbstractVariant; faithful::Bool = true)
     ctrl = Control()

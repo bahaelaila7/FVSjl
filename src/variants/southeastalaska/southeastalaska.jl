@@ -23,7 +23,7 @@
 # (/workspace/.akwork/FVSak_clean via relink_ak.sh, gfortran-16 + isoc23 shim). The
 # large-tree DGF ln(DDS) equation + coefficients are VERIFIED BIT-EXACT vs the live
 # oracle's `DEBUG DGF` per-tree dump on the akt01 reference stand (54 tree-records,
-# 0 mismatches; see docs/AK_VARIANT_PORT_AUDIT.md).
+# 0 mismatches; see docs/archive/ports/AK.md).
 #
 # PORT IN PROGRESS (chunk 0 beachhead): singleton + species + grinit constants + the
 # validated DGF equation/coefficients. Full engine integration (site_setup!/crown/
@@ -45,7 +45,7 @@ variant_code(::SoutheastAlaska) = "AK"
 nspecies(::SoutheastAlaska) = 23
 htg_period(::SoutheastAlaska) = 10f0     # /CONTRL/ YR = 10 (ak FINT=10), like CR/UT/KT/EM
 
-const AK_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "southeastalaska"))
+const AK_DATADIR = DataDir("southeastalaska")
 
 coefficients(::SoutheastAlaska) = cached_coefficients("AK") do
     c = load_species_coefficients(AK_DATADIR)

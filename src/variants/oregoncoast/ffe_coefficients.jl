@@ -3,7 +3,7 @@
 #
 # The ORGANON variants (OC/OP) ported growth+volume only; their coef.species lacks the FFE columns jl's
 # shared FFE reads (fmcba/crown_biomass/fuel). This is the OC crown-biomass chunk (extracted 2026-08-20
-# from bin/FVSoc_buildDir), the first of the NC-FFE-style OC/OP FFE port (see scratchpad/ocffe/FFE_PORT_HANDOFF.md).
+# from bin/FVSoc_buildDir), the first of the NC-FFE-style OC/OP FFE port (see test/oracle/drivers/ocffe/FFE_PORT_HANDOFF.md).
 #
 # OC_FFE_V2T   — fmvinit.f V2T (crown-biomass, LB/CUFT by species, from NI/SO variants). jl's crown_biomass
 #                multiplies by _FM_P2T=0.0005 (lb→tons, =1/2000), so these are the RAW V2T values.

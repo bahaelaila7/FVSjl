@@ -13,9 +13,7 @@
 # columns, and (4) this CA VARMRT efficiency. ca/varmrt.f PEFF is byte-identical to SN/EC's; only the
 # per-species VARADJ shade-tolerance differs (varmrt_varadj column, from ca/varmrt.f DATA VARADJ).
 #
-# NOTE (cornered): ca/morts.f floors RW/GS (sp 23/50) RI at 0.0001 before the ×0.5 halving. Their
-# group-7 background (B0=2.5968, B1=0.51261) already gives RI≈0 for any D>0, so the floor is inert on
-# any real stand and is not separately wired; cat01 (Sierra mixed-conifer) carries no coast redwood.
+# ca/morts.f:486-489 floors RI of RW/GS (sp 23/50) at 0.0001 before the ×0.5 halving: `mort_ri_floor_sp`.
 # =============================================================================
 
 # mort_ri_scale(::CentralCalifornia)=0.5 is defined in centralcalifornia.jl (ca/morts.f:495 RI=0.5·RI).

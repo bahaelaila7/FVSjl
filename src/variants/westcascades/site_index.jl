@@ -12,7 +12,7 @@
 # ★ VALIDATED end-to-end vs live FVSwc_clean wct01 (DEBUG SITSET): STDINFO forest 618 (Willamette→
 # IFOR 6) + habitat 52 → PCOML[52]='CFS551' → ECOCLS → site species DF(16), SITEAR(DF)=73,
 # SDIDEF=815. All 39 SITEAR bit-exact vs the live "AFTER SITE ADJUSTMENT FACTORS" dump; all SDI MAX
-# = 815. See docs/WC_VARIANT_PORT_AUDIT.md chunk 2.
+# = 815. See docs/archive/ports/WC.md chunk 2.
 # =============================================================================
 
 # --- wc/habtyp.f PCOML (139 KODTYP→PA code) + wc/ecocls.f ECOCLS (139 single-species rows), from CSV. ---
@@ -126,6 +126,7 @@ end
 const WC_FMSDI = Float32[950,950,900,850,825,870,885,870,825,850]   # wc/sitset.f FMSDI(IFOR) forest SDI cap
 
 function wc_sitset!(s::StandState)
+    dbg_sitset_in!(s)
     p = s.plot; sd = s.coef.species
     maxsp = nspecies(s.variant)
     formax = WC_FMSDI[clamp(Int(p.forest_idx), 1, length(WC_FMSDI))]
@@ -136,7 +137,7 @@ function wc_sitset!(s::StandState)
     # MAPFGS/MAPDRY) in FMCFMD. jl left it 0 ⇒ every WC/PN stand took the grass branch (DFCT ⇒ model 2).
     kod = Int(p.habitat_code)
     p.habitat_input = Int32((1 <= kod <= length(WC_PCOML)) ? kod : WC_HAB_DEFAULT)
-    rows = wc_ecocls(pcom)
+    rows = wc_ecocls(pcom); dbg_ecocls!(s, pcom, rows, WC_ECOCLS)
 
     isisp = (1 <= Int(p.site_species) <= maxsp) ? Int(p.site_species) : 0
     @inbounds for r in rows
@@ -163,10 +164,11 @@ function wc_sitset!(s::StandState)
     si = Vector{Float32}(undef, maxsp)
     @inbounds for ispc in 1:maxsp
         if p.sp_site_index[ispc] > 0f0               # SITECODE / site species already set — keep it
+            dbg_sitset_sp!(s, isisp, ispc, 0f0, nothing, 0f0)
             si[ispc] = p.sp_site_index[ispc]
             continue
         end
-        v = wc_htcalc(sindx, isisp, siage[ispc])
+        v = wc_htcalc(sindx, isisp, siage[ispc]); h = v
         if ispc == 20 && isisp != 20                          # MH: metric→ft, cap 28
             v = v / 3.281f0
             v > 28f0 && (v = 28f0)
@@ -175,6 +177,7 @@ function wc_sitset!(s::StandState)
         elseif ispc != isisp && redux[ispc] != 1f0
             v = v * redux[ispc]                               # misc-hardwood SI reductions (sp 21,23-27,29,31,33-37)
         end
+        dbg_sitset_sp!(s, isisp, ispc, siage[ispc], h, v)
         si[ispc] = v
     end
     @inbounds for i in 1:maxsp

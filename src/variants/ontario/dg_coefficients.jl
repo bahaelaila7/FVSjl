@@ -2,7 +2,7 @@
 # ontario/dg_coefficients.jl — Penner large-tree DG coefficient arrays (canada/on/dgf.f DATA).
 # 35 equations (MAXEQ); OSPMAP maps the 72 FVS species -> base growth equation; the 8 LQUAL
 # species use equation+1 when the tree carries a quality code (IMC==1, "AGS"/acceptable stock).
-# VALUES VERIFIED bit-exact via the g16 dgf-dump replay (scratchpad/on/replay_penner.jl: 8/8 DDS).
+# VALUES VERIFIED bit-exact via the g16 dgf-dump replay (test/oracle/drivers/on/replay_penner.jl: 8/8 DDS).
 # =============================================================================
 
 const ON_INtoCM = 2.54f0

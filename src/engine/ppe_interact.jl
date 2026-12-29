@@ -39,11 +39,28 @@ function ppe_bmsdit!(c, bm, i::Int, s, miy1::Int, hostf)
     bmsdit!(bm[ib], t, c.w, hostf; ispfll = p.ispfll, habtyp = Int(s.plot.habitat_code),
             slope = s.plot.slope, order = collect(ind1), lbmdam = lbm, micyc = c.micyc)
     for k in 1:4                                                      # the stand's own tables (BMIN), bmsdit.f:2000
-        n = op_find!(s, 2700 + k); n > 0 || continue
-        _, jyr, pr = op_get(s, n)
-        c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + pr[1]), max(trunc(Int, pr[2]), 1)); op_done!(s, n, jyr)
+        q = wwpb_table_due!(s, k); q === nothing && continue
+        jyr, ny, incr = q
+        c.bo_req[(k, ib)] = (jyr, trunc(Int, jyr + ny), max(trunc(Int, incr), 1))
     end
+    _bmt(c, "(' IN BMSDIT: ISTND=',I4,'; IBMSTD=',I4,'; TOT BAH=',F10.3,'; TOT BANH=',F10.4)", i, ib, bm[ib].bah[WWPB_NSCL+1], bm[ib].banh[WWPB_NSCL+1])
     return ord
+end
+"Table `k` of BMIN (1 MAINOUT … 4 VOLOUT), if it is due in this cycle: its year, number of years and step. The activity is done then."
+function wwpb_table_due!(s, k::Int)
+    if _opcom(s) !== nothing
+        n = op_find!(s, 2700 + k); n > 0 || return nothing
+        _, jyr, pr = op_get(s, n); op_done!(s, n, jyr)
+        return jyr, pr[1], pr[2]
+    end
+    s.wwpb === nothing && return nothing                                  # a run without the main report keeps no option store
+    c = s.control; n = Int(c.cycle) + 1; y1, y2 = Int(c.cycle_year[n]), Int(c.cycle_year[n+1]); r = nothing
+    for q in s.wwpb.outreqs
+        q.myact == 2700 + k || continue
+        d = q.idt > c.ncycle_eff && q.idt <= MAXCYC ? Int(q.idt) : expn_date(c, q.idt)
+        (y1 <= d < y2 && (r === nothing || d < r[1])) && (r = (d, Float32(q.nyears), Float32(q.incr)))
+    end
+    return r
 end
 "The host test of bmsdit.f and bmkill.f (HSPEC, PBSPEC)."
 ppe_hostf(pw) = sp -> begin
@@ -58,31 +75,36 @@ struct PpeBeetle
     hostf::Any
 end
 
+"The beetle's state before the first cycle. `ids`: the stands; `las`: the records of AREALOCS."
+function PpeBeetle(p::WwpbPpe, ids, las, miy, micyc::Int)
+    c = WwpbPpeCtx(p; miy, micyc, bmend = 0, sarea = zeros(Float32, length(ids)), stdids = ids, locs = las)
+    bm = [WwpbStand() for _ in 1:max(length(ids), WWPB_MXSTND)]
+    for st in bm; st.grfstd = 0f0; st.rvdnst = 0f0; end                    # BMCOM starts zeroed
+    return PpeBeetle(c, bm, ppe_hostf(p))
+end
+"BMSETP for the cycle that ends in MIY(`micyc`); `say(format, items...)` prints its message on the stand's or the landscape's report."
+function ppe_bmsetp!(b::PpeBeetle, ids, miy, micyc::Int, say, s)
+    c = b.ctx; c.stdids = ids; c.miy = miy; c.micyc = micyc
+    c.tr = c.p.lbmdeb ? say : nothing
+    bmsetp!(c, b.bm)
+    if c.cancelled
+        say("(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
+            "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')", miy[micyc-1])
+        rcdset!(s, 2)
+        _bmt_setp(c)
+    end
+    _wwpb_w!(c)
+    return
+end
 "BMSETP (alstd1.f), once per master cycle, whatever the modes of its stands."
 function ppe_bmsetp!(P::PpeRun)
     P.wwpb === nothing && return
     ids = [rpad(t.stdid, 26) for t in P.st]
     if P.wctx === nothing
-        c = WwpbPpeCtx(P.wwpb; miy = P.miy, micyc = P.micyc, bmend = 0, sarea = zeros(Float32, length(ids)), stdids = ids, locs = P.sp.las)
-        c.db = (a...) -> ppe_dbs_bm!(P, a...)
-        bm = [WwpbStand() for _ in 1:max(length(ids), WWPB_MXSTND)]
-        for st in bm; st.grfstd = 0f0; st.rvdnst = 0f0; end                # BMCOM starts zeroed
-        P.wctx = PpeBeetle(c, bm, ppe_hostf(P.wwpb))
+        P.wctx = PpeBeetle(P.wwpb, ids, P.sp.las, P.miy, P.micyc)
+        P.wctx.ctx.db = (a...) -> ppe_dbs_bm!(P, a...)
     end
-    b = P.wctx::PpeBeetle; c = b.ctx
-    c.stdids = ids; c.miy = copy(P.miy); c.micyc = P.micyc
-    bmsetp!(c, b.bm)
-    if c.cancelled
-        if P.wwpb.pbspec == 4                                             # not in FVS, see _wwpb_species!
-            pw(P, "(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
-                  "'BEETLE SPECIES CODE 4 CANNOT BE SIMULATED.')", P.miy[P.micyc-1])
-        else
-            pw(P, "(/' ******** ERROR:  MPB/WPB/I DISPERSAL',' MODEL RUN SCHEDULED FOR ',I4,' WAS CANCELLED '/T19," *
-                  "'DUE TO A LACK OF REQUIRED SPATIAL DATA.')", P.miy[P.micyc-1])
-        end
-        rcdset!(P.ms, 2)
-    end
-    _wwpb_w!(c)
+    ppe_bmsetp!(P.wctx::PpeBeetle, ids, copy(P.miy), P.micyc, (f, a...) -> pw(P, f, a...), P.ms)
     return
 end
 
@@ -123,10 +145,11 @@ function ppe_interact!(P::PpeRun)
         haskey(t.hv, :cycle) || continue
         P.istnd = ist; ppe_getstd!(P, t)
         _ppe_note_stand(P, k, t, 2; mode = md)
+        P.pdebug && pw(P, "(/' IN MAIN, PHASE 2; IPMODI=',I2,'; LEORUN=',L2,'; ISTND=',I6)", md, P.leorun, ist)
         x = pop!(t.hv, :cycle)::PpeCycleTask
         put!(x.go, nothing); fetch(x.task)
         P.hv.lhvall && hvfxlb!(P, ist)
-        P.leorun ? ppe_groend!(P, t) : ppe_svs_put!(P, t)
+        P.leorun ? ppe_groend!(P, t) : (ppe_svs_put!(P, t); _tr_putstd(P, ist, t))
     end
     return
 end
@@ -137,41 +160,43 @@ end
 
 "MSTRPT. LBDSET has given the groups without a label the stand's labels by then."
 function ppe_template_store!(P::PpeRun, s::StandState)
-    c = s.control; x = c.ev_x; fs = s.fire
+    c = s.control; x = c.ev_x
     P.template = deepcopy((
         lists = map(v -> v === nothing ? nothing : copy(v), _ev_containers(s)),
         conds = c.conditionals, names = c.compute_names, vars = c.compute_vars, ag = [g === nothing || isempty(g) ? c.stand_labels : g for g in c.ag_groups], lbsets = c.lbsets, labels = c.stand_labels,
-        seq = c.acts.seq, uses = x.uses, ievt = x.ievt, op = _mrep(s).op, ctstv5 = get(_mrep(s).e, :ctstv5, nothing),
-        ffe = fs === nothing ? nothing : fs.user.acts, econ = s.econ === nothing || s.econ.calc === nothing ? nothing : s.econ.calc.events))
+        seq = c.acts.seq, uses = x.uses, ievt = x.ievt, code = x.code, op = _mrep(s).op, ctstv5 = get(_mrep(s).e, :ctstv5, nothing),
+        econ = s.econ === nothing || s.econ.calc === nothing ? nothing : s.econ.calc.events))
     return
 end
 
 """
-MSTRGT, before the stand's keywords are read. Activities of extensions (fire, climate, economics) are put in by `ppe_template_merge!`
+MSTRGT, before the stand's keywords are read. Activities of extensions (`_EV_EXT` and economics) are put in by `ppe_template_merge!`
 when the keywords are read, if the stand uses the extension: FVS keeps them in the same store, but nothing looks at them otherwise.
 """
 function ppe_template_load!(P::PpeRun, s::StandState)
     P.template === nothing && return nothing
     tm = deepcopy(P.template); c = s.control; x = c.ev_x
     for (k, v, w) in zip(_EV_KINDS, _ev_containers(s), tm.lists)
-        (k in (:fire, :climate) || v === nothing || w === nothing) || append!(v, w)
+        (k in _EV_EXT || v === nothing || w === nothing) || append!(v, w)
     end
     append!(c.conditionals, tm.conds); append!(c.compute_names, tm.names); merge!(c.compute_vars, tm.vars)
     append!(c.ag_groups, tm.ag); c.lbsets = tm.lbsets; c.stand_labels = tm.labels
-    c.acts.seq = tm.seq; union!(x.uses, tm.uses); x.ievt = tm.ievt
+    c.acts.seq = tm.seq; union!(x.uses, tm.uses); x.ievt = tm.ievt; x.code = tm.code
     m = _mrep(s); m.op = tm.op; tm.ctstv5 === nothing || (m.e[:ctstv5] = tm.ctstv5)
     return tm
 end
 function ppe_template_merge!(s::StandState, tm)
     tm === nothing && return
-    i = findfirst(==(:fire), _EV_KINDS); j = findfirst(==(:climate), _EV_KINDS)
-    fs = s.fire
-    if fs !== nothing
-        tm.lists[i] === nothing || prepend!(fs.fire_schedule, tm.lists[i])
-        tm.ffe === nothing || prepend!(fs.user.acts, tm.ffe)
-        _fire_sync!(fs)
+    for (k, v, w) in zip(_EV_KINDS, _ev_containers(s), tm.lists)
+        (k in _EV_EXT && v !== nothing && w !== nothing) || continue
+        prepend!(v, w)
+        k === :fire && _fire_sync!(s.fire)
+        k === :rd && (fill!(resize!(s.root_disease.act_done, length(v)), false); opexpn_acts!(s, v, s.root_disease.act_done))
+        if k === :dftm
+            append!(s.dftm.acts, [(Int(expn_date(s.control, y)), 810, false) for y in w if y > 0]); sort!(s.dftm.acts; by = first, alg = MergeSort)
+        end
+        k === :wpbr && (fill!(resize!(s.wpbr.act_done, length(v)), false); opexpn_acts!(s, v, s.wpbr.act_done))
     end
-    (s.climate === nothing || tm.lists[j] === nothing) || prepend!(s.climate.acts, tm.lists[j])
     (s.econ === nothing || s.econ.calc === nothing || tm.econ === nothing) || prepend!(s.econ.calc.events, tm.econ)
     return
 end

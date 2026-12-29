@@ -4,11 +4,11 @@
 #
 # DOCTRINE: the deterministic routines are validated BIT-EXACT (Float32) against a
 # relinked FVSie_lpmpb oracle (IE object set, base/exmpb.f no-op stub replaced by
-# real lpmpb/*.o + wsbwe/txnote.o; scratchpad/lpmpb/build_ie_lpmpb.sh). An
+# real lpmpb/*.o + wsbwe/txnote.o; test/oracle/drivers/lpmpb/build_ie_lpmpb.sh). An
 # instrumented colmrt.o (g16 single-.o swap) dumps Float32 bit patterns for the IE
 # lodgepole host stand lp_on.key (MPBSTART cycle 1, POPDYN off), the instrumented
 # .sum data rows byte-identical to the clean relink. The golden hex constants
-# embedded here are that dump (scratchpad/lpmpb/lp_dbg.stderr) verbatim.
+# embedded here are that dump (test/oracle/drivers/lpmpb/lp_dbg.stderr) verbatim.
 #
 # Golden IE lodgepole stand — 18 LP records (IND1 order); ICYC=1, IFINT=10,
 # MPMXYR=10 ⇒ NUMYRS=10. DBH/PROB below; COLDBH bins them into START[1..10].
@@ -169,7 +169,7 @@ end
 # byte-identically (mirror the DFB/DFTM/WPBR inert-seam tests). ---
 @testset "LPMPB — inert seam" begin
     # (Full .sum-DELTA / run-based inert test belongs in the integration suite once
-    #  the engine seam is wired; see scratchpad/lpmpb/HANDOFF.md. The unit checks
+    #  the engine seam is wired; see test/oracle/drivers/lpmpb/HANDOFF.md. The unit checks
     #  above pin the mortality math bit-exact.)
     @test _F.mpb_defaults!().active == false
     @test _F.mpb_defaults!().lpopdy == false

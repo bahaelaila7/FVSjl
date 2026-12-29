@@ -4,7 +4,7 @@
 # (scoped `DEBUG 1 / CRATET`, stand S248112/ocmin, 27 records): the ORGANON `TMPCAL(k,grp)`
 # calibration multipliers, the DF↔PP site conversion, and the WF/ES species crosswalk.
 # ORGANON is deterministic (DGSD=0) ⇒ the bar is BIT-EXACT (within Float32 print precision),
-# NOT a straddle. See docs/OC_VARIANT_PORT_AUDIT.md (C2 verdict).
+# NOT a straddle. See docs/archive/ports/OC.md (C2 verdict).
 
 using Test
 using Printf

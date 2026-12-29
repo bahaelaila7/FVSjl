@@ -73,14 +73,26 @@ mutable struct FvsSession
     out_new::Bool                        # it is still to be created
     icc::Int                             # ICCODE
     ask::Union{Nothing,IO}               # where the answers to the prompts come from
+    api::Union{Nothing,ApiCommon}        # what the attribute functions (attributes.jl) keep from stand to stand; nothing: they are not used
 end
-FvsSession(; variant::AbstractVariant = Southern(), faithful::Bool = true, screen::Bool = true, ask::Union{Nothing,IO} = nothing) =
-    FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, FvsFile(), 0, 0, 0, 0, -1, 0, 0, 0, true, -1, nothing, "", true, 0, ask)
+FvsSession(; variant::AbstractVariant = Southern(), faithful::Bool = true, screen::Bool = true, ask::Union{Nothing,IO} = nothing, api::Bool = true) =
+    FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, FvsFile(), 0, 0, 0, 0, -1, 0, 0, 0, true, -1, nothing, "", true, 0, ask,
+               api ? ApiCommon() : nothing)
+
+"The stand as the attribute functions see it."
+function api_view(ses::FvsSession)
+    ses.api === nothing && error("this session was made with api = false")
+    K = ses.run
+    (K === nothing || K.s === nothing) && return ApiView(ses.variant, ses.api)
+    s = K.s::StandState; stop = ses.fvsRtnCode == 0 ? ses.restartcode : K.run === nothing ? 0 : 100       # (ICYC = 0: fvs.f:95)
+    return ApiView(s, s.variant, ses.api, stop, stop == 5 ? (K.run::SumRun).gc : nothing)
+end
 
 "The current stand, or `nothing`."
 fvs_stand(ses::FvsSession) = ses.run === nothing ? nothing : ses.run.s
 
 # ── cmdline.f: the codes ─────────────────────────────────────────────────────────────────────────────────────────────
+"The return code: -1 before the start, 0 while the run goes on, 1 after an error, 2 when all stands are done."
 fvsGetRtnCode(ses::FvsSession)::Int = ses.fvsRtnCode
 "A code other than 0 also closes the files (FILCLOSE)."
 function fvsSetRtnCode(ses::FvsSession, code::Integer)
@@ -348,7 +360,7 @@ function _flush_out!(ses::FvsSession)
     K = ses.run; K === nothing && return
     txt = take!(K.rep)
     s = K.s
-    s === nothing || !rpt_on(s) || append!(txt, take!(_mrep(s).out))
+    s === nothing || !rpt_on(s) || append!(txt, mr_take!(s; stopped = true))
     isempty(txt) && return
     isempty(ses.outfile) ? write(stdout, txt) : open(io -> write(io, txt), ses.outfile, "a")
     return
@@ -457,7 +469,10 @@ function _take_run!(ses::FvsSession, K::KeyRun, old::Union{Nothing,KeyRun}, name
     npic = K.svs_nimage = max(npic, K.svs_nimage); K.s.svs isa SVSState && (K.s.svs.nimage = npic)
     (K.date, K.time) = _now()
     s = K.s::StandState
+    a = s.control.ev_x.api
+    ses.api === nothing || (a isa ApiCommon ? (ses.api = a) : (s.control.ev_x.api = ses.api))
     m = _mrep(s); m.date = K.date; m.time = K.time
+    dbg_restored!(s)
     s.control.error_code = Int32(0); K.icc = Int32(0)                       # ICCODE is not stored
     K.lists.screen = ses.screen
     ses.run = K; ses.variant = s.variant
@@ -465,6 +480,13 @@ function _take_run!(ses::FvsSession, K::KeyRun, old::Union{Nothing,KeyRun}, name
 end
 
 # ── fvs.f ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+"The first year of cycle `c` + 1, and whether stop point `code` is due there: by `--stoppoint`, by `fvsSetStoppointCodes`."
+function _stops_due(ses::FvsSession, c::Int, code::Int)
+    ctl = ses.run.s.control; y1 = Int(cycle_year_at(ctl, c)); y2 = Int(cycle_year_at(ctl, c + 1))
+    due(k, y) = k != 0 && (k < 0 || k == code) && (y <= 0 || y1 <= y < y2)
+    return y1, ses.majorstopptyear != 0 && due(ses.majorstopptcode, ses.majorstopptyear), due(ses.minorstopptcode, ses.minorstopptyear)
+end
+
 """
     fvsStopPoint(ses, code) -> Bool
 
@@ -475,15 +497,14 @@ function fvsStopPoint(ses::FvsSession, code::Int)::Bool
     ses.stopstatcd = 0
     code == -1 && (ses.restartcode = 100; ses.stopstatcd = 2; return true)
     code in (4, 6) && restart_passed!(ses, code)
-    c = code == 7 ? 0 : ses.run.run.c; ctl = ses.run.s.control
-    y1 = Int(cycle_year_at(ctl, c)); y2 = Int(cycle_year_at(ctl, c + 1))
-    due(k, y) = k != 0 && (k < 0 || k == code) && (y <= 0 || y1 <= y < y2)
-    if ses.majorstopptyear != 0 && due(ses.majorstopptcode, ses.majorstopptyear)
+    (y1, major, minor) = _stops_due(ses, code == 7 ? 0 : ses.run.run.c, code)
+    (code < 7 && (major || minor)) && dbg_stop!(ses.run.s, code)
+    if major
         ses.jstash === nothing || _putstd!(ses, code, ses.majorstopptyear > 0 ? ses.majorstopptyear : y1)
         ses.stopstatcd = 1; ses.restartcode = code
         return true
     end
-    due(ses.minorstopptcode, ses.minorstopptyear) || return false
+    minor || return false
     ses.stopstatcd = 3; ses.restartcode = code
     return true
 end
@@ -511,19 +532,29 @@ function _fvs!(ses::FvsSession)::Int
         K === nothing && (_rcdset!(ses, 2); return ses.fvsRtnCode)          # a restart file only: there are no keywords to read
         r = run_next!(K)
         if r === :end
-            write(K.rep, K.reader.tail); empty!(K.reader.tail)
+            write(K.rep, K.reader.tail); empty!(K.reader.tail); K.run = nothing
             fvsSetRtnCode(ses, 2); return 2                                 # STOP (initre.f:138)
         elseif r === :skipped
             fvsSetRtnCode(ses, max(2, fvsGetICCode(ses))); return ses.fvsRtnCode
         end
+        K.s.control.ev_x.api = ses.api
         run_schedule!(K)
+        ses.api === nothing || api_stop!(ses.api::ApiCommon, K.s, 7)
         fvsStopPoint(ses, 7) && return 0
     end
+    k > 0 && dbg_resume!(K.s, k)
     (k == 0 || k == 7) && run_start!(K)
     r = K.run::SumRun
     while r.c <= r.kw.ncyc
-        r.c == r.kw.ncyc && r.part == 1 && fvsStopPoint(ses, -1)
+        if r.c == r.kw.ncyc && r.part == 1
+            ses.api === nothing || api_stop!(ses.api::ApiCommon, K.s, -1)
+            fvsStopPoint(ses, -1)
+        end
+        if r.part == 1 && r.c < r.kw.ncyc && dbg_any(K.s) && any(q -> any(_stops_due(ses, r.c, q)[2:3]), 1:2)
+            _mrep(K.s).e[:stop12] = true
+        end
         p = sum_advance!(r)
+        (p > 0 && ses.api !== nothing) && api_stop!(ses.api::ApiCommon, K.s, p; ffe = r.kw.ffe_on, thinned = p == 3 && r.rem.tpa > 0f0)
         p < 0 && break
         p == 0 ? (r.c < r.kw.ncyc && (ses.restartcode = 0)) : fvsStopPoint(ses, p) && return 0
     end
@@ -549,7 +580,7 @@ function fvs_main(args; variant::AbstractVariant = Southern(), ask::Union{Nothin
         a == "--version" && (println(fvsGetVersion()); return 0)
         a == "--build-info" && (println(fvsGetBuildInfo()); return 0)
     end
-    ses = FvsSession(; variant = variant, ask = ask)
+    ses = FvsSession(; variant = variant, ask = ask, api = false)
     try
         if fvsSetCmdLine(ses, fvs_join_args(args)) == 0
             while fvs_step!(ses) == 0; end

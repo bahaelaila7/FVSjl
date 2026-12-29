@@ -17,8 +17,8 @@
 # SCOPE: this ports the ORGANON diameter-growth core — the deterministic (DGSD=0) per-tree DGRO
 # that overwrites the FVS Wykoff LN(DDS) for the 18 valid ORGANON species. The FVS serial-corr is
 # suppressed on the ORGANON path (OLDRN=0, FRM=1; oc/dgdriv.f:549-550), so DGRO is a hard bit-exact
-# target with no RNG straddle. VERSION=1 (SWO) ONLY; NWO(2)/SMC(3)/RAP(4) (OP=Olympic) raise a
-# clear error — their coefficient branches sit alongside SWO in the same Fortran (thin OP follow-on).
+# target with no RNG straddle. This file has VERSION=1 (SWO);
+# NWO and SMC are in ../olympic/organon_diamgro_nwo.jl. FVS never runs RAP: op/sitset.f:58-70 takes 2 or 3, oc/grinit.f 1.
 #
 # DGCALIB / RAD deferral (from C2), now lifted: on FVS/FIA inventory there are no radial-increment
 # cores, so RAD=.FALSE. and TMPCAL(3,*)=1.0 (organon/prepare.f:137-140). `organon_dgcalib_swo`
@@ -27,7 +27,7 @@
 #
 # MEASURED bit-exact vs the live FVSoc_clean oracle (scoped `DEBUG 1 / DGDRIV`, stand S248112 /
 # ocmin, 27 records; 17 valid ORGANON trees) — the dgdriv `I,ISPC,DBH,DGRO,BARK,DIAGR,DDS=` growth
-# dump. See docs/OC_VARIANT_PORT_AUDIT.md (C3 verdict).
+# dump. See docs/archive/ports/OC.md (C3 verdict).
 # =============================================================================
 
 # --- DG_SWO DGPAR(18,11): B0,B1,B2,B3,B4,B5,B6,K1,K2,K3,K4 (species groups 1..18) --------------

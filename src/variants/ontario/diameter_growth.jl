@@ -4,7 +4,7 @@
 #   on_penner_dds(...)  — the core annual-iteration Penner DG.  *** VALIDATED BIT-EXACT ***
 #       replaying the g16 per-tree dump reproduces DBHM_final, DIAGR AND DDS 8/8 bit-exact
 #       (Float32-hex) across 8 distinct equations incl. both AGS/UGS quality species
-#       (scratchpad/on/replay_penner.jl vs /workspace/.onwork/FVSon_dgfdump).
+#       (test/oracle/drivers/on/replay_penner.jl vs /workspace/.onwork/FVSon_dgfdump).
 #   dgf!(s, ::Ontario) — per-tree wrapper writing WK2 = DDS from the stand context (SIM/BAM/QMDM metric,
 #       from dgcons/sitset); full-engine ON runs are in the tiered suite (bit-exact vs FVSon_up).
 #       The Penner shade-tolerant maple/beech HYBRID adjustment (canada/on/dgf.f:396-404 IF(LHYBRID)) is
@@ -161,6 +161,8 @@ function dgf!(s::StandState, ::Ontario)
         end
     end
 
+    D = dbg(s, "DGF")
+    D && _dbg_dgf_enter!(s)
     # --- Pass 2 (dgf.f DO 303): DDS with the leftover BARK, then WK2 = ln(DDS)+COR ---
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]
@@ -172,13 +174,19 @@ function dgf!(s::StandState, ::Ontario)
         for i3 in i1:i2
             i = ind1[i3]
             diagr = temd[i]
+            D && rptl(s, " I,DIAM,DIAGR,BARK= ", i, t.dbh[i], diagr, barklast)
             (cor2on && cor2 > 0f0) && (diagr *= cor2)
             diagr <= 0.0001f0 && (diagr = 0.0001f0)
             d = t.dbh[i]
             dds = diagr * (2f0 * d * barklast + diagr)
+            if D
+                rptl(s, " I,ISPC,COR2,DIAGR,LDCOR2= ", i, sp, ctl.dg_cor2[sp], diagr, cor2on)
+                rptl(s, " I,DIAGR,DIAM(I),BARK,DDS= ", i, diagr, d, barklast, dds)
+            end
             dds > 0f0 && (wk2[i] = on_logf(dds) + cor)
         end
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end
 

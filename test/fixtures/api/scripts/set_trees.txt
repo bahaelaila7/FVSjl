@@ -1,0 +1,46 @@
+cmd --keywordfile={v}_m.key
+stop 7 -1
+settree dbh mul 1.1 2 0
+settree cratio const 45 5 1
+setspecies spsiteindx add 5
+setspecies spsdi mul 0.9
+settree tpa mul 1.2 3 0
+stop 1 1990
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+settree dbh add 0.3 4 1
+stop 2 1990
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+evmon bsdimax bsdi bsdi2 asdimax asdi asdi2
+stop 3 1990
+settree tpa mul 0.8 3 1
+stop 4 1990
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+evmon bsdimax bsdi bsdi2 asdimax asdi asdi2
+settree special const 7 3 0
+stop 5 1990
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+settree dg mul 1.25 2 1
+settree htg add 0.5 2 1
+settree mort mul 2 3 0
+settree tpa mul 0.9 4 0
+trees tpa mort dg htg
+stop 6 1990
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+settree ht add 1 6 2
+settree tpa mul 1.1 5 0
+stop 1 2000
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+finish
+summary

@@ -350,11 +350,14 @@ end
     t.n = 2; t.species[1] = 3; t.species[2] = 3; t.dbh[1] = 10f0; t.dbh[2] = 12f0; t.tpa[1] = t.tpa[2] = 10f0
     c.dg_cor_goal[3] = 0.2f0; c.dg_cor[3] = 0.4f0                # present species: attenuated
     c.dg_cor_goal[5] = 0.1f0; c.dg_cor[5] = 0.17f0               # absent species: keeps its previous COR
-    # OC/OP share one implementation, `_organon_cor_attenuate!` ({oc,op}/dgdriv.f:494-513; CORMLT=EXP(-0.02773·SFINT)).
+    # One rule for every variant, `dgdriv_attenuate_cor!`: the COR a cycle uses is the one the DGDRIV before left, so the update
+    # belongs to a species with records at that DGDRIV ({oc,op}/dgdriv.f:494-513; CORMLT=EXP(-0.02773·SFINT)).
+    c.dg_cor_present[3] = true; c.dg_cor_present[5] = false
     m = FVSjl.fexp(-0.02773f0 * 25f0)
-    FVSjl._organon_cor_attenuate!(s, 25f0, 0f0)
+    FVSjl.dgdriv_attenuate_cor!(s, 25f0, 5f0)
     @test c.dg_cor[3] == 0.2f0 + m * 0.2f0
     @test c.dg_cor[5] == 0.17f0
+    @test c.dg_cor_present[3] && !c.dg_cor_present[5]
 end
 
 @testset "IE 1627682513290487 simfire FVS_PotFire: FMPOCR TCLOAD summed layer by layer (fmpocr.f:236-239)" begin

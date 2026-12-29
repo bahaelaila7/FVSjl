@@ -95,6 +95,14 @@ function ca_dgcons!(s::StandState)
                               CA_DGSITE[jspc] * flog(xsite) + sasp
         end
     end
+    if dbg(s, "DGF")
+        for isp in 1:50
+            j = CA_MAPSPC[isp]
+            sasp = (CA_DGSASP[j] * sina + CA_DGCASP[j] * cosa + CA_DGSLOP[j]) * slope + CA_DGSLSQ[j] * slope * slope
+            rpt(s, "(' IN DGF 9030',13F9.5)", CA_DGFOR[j, CA_MAPLOC[j, ifor]], CA_DGEL[j], elev, CA_DGSASP[j], asp, CA_DGCASP[j], CA_DGSLOP[j], slope,
+                CA_DGSITE[j], p.sp_site_index[isp], c.dg_const[isp], sasp)
+        end
+    end
     # ca/dgf.f:454 ATTEN(ISPC)=OBSERV(JSPC) — species-indexed, group value (dgdriv.f:554 SIGMA pooling).
     @inbounds for isp in 1:length(CA_MAPSPC)
         c.atten[isp] = CA_OBSERV[CA_MAPSPC[isp]]
@@ -111,7 +119,11 @@ function dgf!(s::StandState, ::CentralCalifornia)
     ba = p.basal_area; avh = p.avg_height
     slope = p.slope; asp = p.aspect; cosa = fcos(asp)
     prdf = ws_point_prd_fn(s)          # ca/dgf.f:290-306 SDICAL(IWHO=2) XMAXPT + per-point SDICLS ZRD (== ws/dgf.f)
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && dbg_dgf_head!(s, Float32[isp in CA_RWGS ? 0f0 : CA_DGDS[CA_MAPSPC[isp]] for isp in 1:50])
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? point_zeide!(s)[2] : nothing)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         isp = Int(t.species[i]); jspc = CA_MAPSPC[isp]
         pt_i = Int(t.plot_id[i])
@@ -127,6 +139,7 @@ function dgf!(s::StandState, ::CentralCalifornia)
             pbal < 0f0 && (pbal = bal)
             prd = prdf(pt_i)                                        # ca/dgf.f:339-344 PRD = ZRD(ITRE)/XMAXPT(ITRE)
             brat = wc_bratio(sd[:bark1][isp], sd[:bark2][isp], Int(sd[:bark_imap][isp]), d)
+            D && dbg_dgf_rw!(s, isp, conspp, d, pbal, prd, cr, brat)
             dds = rw_dglt_lndds(conspp, d, pbal, prd, cr, slope, cosa, brat) + cor + flog(cor2_of(s, isp))
         else                                                        # STANDARD Wykoff ln(DDS)
             conspp = c.dg_const[isp] + cor
@@ -141,6 +154,8 @@ function dgf!(s::StandState, ::CentralCalifornia)
         isp == 42 && (dds = flog(fexp(dds) * 2f0))                    # TANOAK: 5-yr → 10-yr basis
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        D && dbg_dgf_8000!(s, i, isp, isp in CA_RWGS ? c.dg_const[isp] : c.dg_const[isp] + cor, d, cr, bal, dds, false)
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end

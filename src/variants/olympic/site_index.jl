@@ -111,6 +111,7 @@ const OP_SITE_REDUX = Dict(21=>0.75f0, 23=>0.65f0, 24=>0.70f0, 25=>0.70f0, 26=>0
                            35=>0.25f0, 36=>0.50f0, 37=>0.50f0)
 
 function op_sitset!(s::StandState)
+    dbg_sitset_in!(s)
     p = s.plot
     maxsp = 39
     si = p.sp_site_index; sdi = p.sp_sdi_def
@@ -120,6 +121,7 @@ function op_sitset!(s::StandState)
     idx = op_habtyp_index(Int(p.habitat_code))
     p.habitat_input = Int32(idx)   # ITYPE for the FFE FIRE-VPN fuel-model selection (PNFGS→MAPFGS/MAPDRY)
     rsi, rsdimx, iseq = OP_ECOCLS[idx]
+    dbg(s, "SITSET") && dbg_ecocls!(s, PN_PCOML[idx], pn_ecocls(PN_PCOML[idx]), PN_ECOCLS)     # op links pn/ecocls.f
     rsdi = min(rsdimx, OP_FORMAX); hi = rsdimx > OP_FORMAX
 
     isisp = (1 <= Int(p.site_species) <= maxsp) ? Int(p.site_species) : 0
@@ -138,6 +140,7 @@ function op_sitset!(s::StandState)
     sindx0 = si[isisp]
     siage = op_sichg(isisp, sindx0)
 
+    dbg_sitset_org!(s, "BEFORE", 16, 19)
     # DF(16)↔WH(19) ORGANON site conversion, Nigh (1995) — op/sitset.f:148-154.
     if si[16] > 0f0 || si[19] > 0f0
         if si[16] <= 0f0
@@ -146,17 +149,20 @@ function op_sitset!(s::StandState)
             si[19] = -0.432f0 + 0.899f0*si[16]
         end
     end
+    dbg_sitset_org!(s, "AFTER", 16, 19)
 
     sindx = si[isisp]
     @inbounds for ispc in 1:maxsp
-        si[ispc] > 0f0 && continue
+        si[ispc] > 0f0 && (dbg_sitset_sp!(s, isisp, ispc, 0f0, nothing, 0f0); continue)
         v = op_htcalc(sindx, isisp, siage[ispc])               # site-SPECIES curve (op/htcalc.f)
+        h = v
         if ispc == 20 && isisp != 20
             v = v/3.281f0; v > 28f0 && (v = 28f0)              # MH metric, cap 28
         end
         haskey(OP_SITE_REDUX, ispc) && isisp != ispc && (v *= OP_SITE_REDUX[ispc])
         (ispc == 28 && isisp != 28) &&
             (v = 114.2f0*fpow(1f0 - fexp(-0.0266f0*v), 2.26f0))      # WO King-from-DF (op/sitset.f:196)
+        dbg_sitset_sp!(s, isisp, ispc, siage[ispc], h, v)
         si[ispc] = v
     end
 

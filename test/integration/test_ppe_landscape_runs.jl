@@ -24,13 +24,19 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     # one of them done twice; s6 two splits and a later event that puts the pointers right; s7 an event in the second phase; s8 a split in the last cycle;
     # s9 an event of the next cycle puts the pointers right before that cycle's activities are done; s10 two values of a COMPUTE variable; s11 undated cards;
     # s12-s14 dates that are no cycle numbers (41, 60, 100), and runs that start in year 10, where a date up to 40 may be either; s15 from year 1 in steps of 2
+    # s22, s23: PLANT and RESETAGE cards found a cycle early; the planting delay and the new age count from the card's date
     # t2 WSBWALL; t3 OPEN, ADDFILE
     # t4, t5 CRNMULT: crown.f's multiplier, limits and flag are the same storage for all stands, which take turns (t5 with a policy)
-    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s21", "t2", "t3", "t4", "t5")
+    for c in ("p1", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "m1", "m2", "m3", "q2", "q3", "q4", "q5", "q8", "q8b", "q9", "q10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s21", "s22", "s23", "t2", "t3", "t4", "t5")
         a, b = ppe_land_pair(c)
         @test length(a) == length(b)
         @test ppe_land_diff(a, b) == []
     end
+    # the example that users see: three stands, one harvest target
+    x = joinpath(pkgdir(FVSjl), "examples", "landscape_harvest", "landscape")
+    a, b = ppe_land_pair("example_harvest"; key = x * ".key", tre = x * ".tre")
+    @test length(a) == length(b)
+    @test ppe_land_diff(a, b) == []
     # p5: the weight of a branch by an expression. FVS keeps the expression of the stand before (IEVACT(,6) is never reset, evtact.f), so
     # a weight of 200 appears where none was given, and the composite (total weight 204) follows (docs/FVS_SOURCE_BUGS.md).
     a, b = ppe_land_pair("p5")
@@ -176,7 +182,7 @@ end
     @test length(pot(a)) == 10 && pot(a) == pot(b)
     # s18: MECHPREP and BURNPREP are looked up by their dates and keep them; PRETEND is found early but keeps its card's date (act_card_date).
     # The program of 2014 saves ECON's cards by stand but not its state (ecnput.f), so PRETEND of stand A stops the cuts of stand B, too: the
-    # activities of stand B, the last eleven, are not compared (docs/PPE_PORT.md).
+    # activities of stand B, the last eleven, are not compared (docs/design/PPE_PORT.md).
     a, b = ppe_land_pair("s18"); k = findlast(startswith("ACT BASE THINBBA 1991"), act(a))
     @test length(act(a)) == 55 && k == 45 && act(a)[1:k+5] == act(b)[1:k+5]
     @test count(startswith("ACT ECON PRETEND 2010 DONE IN 2010"), act(b)) == 3 && count(startswith("ACT ESTB BURNPREP 2020 NOT DONE"), act(b)) == 3

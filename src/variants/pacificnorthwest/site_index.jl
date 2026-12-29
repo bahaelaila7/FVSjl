@@ -119,6 +119,7 @@ end
 const PN_FMSDI = 950.0f0                           # pn/sitset.f DATA FORMAX/950./ (scalar, all forests)
 
 function pn_sitset!(s::StandState)
+    dbg_sitset_in!(s)
     p = s.plot; sd = s.coef.species
     maxsp = nspecies(s.variant)
     formax = PN_FMSDI
@@ -129,7 +130,7 @@ function pn_sitset!(s::StandState)
     # (pn/fmcba.f:622-630 MAPFGS/MAPDRY) feed to FMCFMD's forb/grass/shrub + wet flags (as OP already sets it).
     kod = Int(p.habitat_code)
     p.habitat_input = Int32((1 <= kod <= length(PN_PCOML)) ? kod : PN_HAB_DEFAULT)
-    rows = pn_ecocls(pcom)
+    rows = pn_ecocls(pcom); dbg_ecocls!(s, pcom, rows, PN_ECOCLS)
 
     isisp = (1 <= Int(p.site_species) <= maxsp) ? Int(p.site_species) : 0
     @inbounds for r in rows
@@ -155,9 +156,10 @@ function pn_sitset!(s::StandState)
     si = Vector{Float32}(undef, maxsp)
     @inbounds for ispc in 1:maxsp
         if p.sp_site_index[ispc] > 0f0
+            dbg_sitset_sp!(s, isisp, ispc, 0f0, nothing, 0f0)
             si[ispc] = p.sp_site_index[ispc]; continue
         end
-        v = pn_htcalc(sindx, isisp, siage[ispc])
+        v = pn_htcalc(sindx, isisp, siage[ispc]); h = v
         if ispc == 20 && isisp != 20
             v = v / 3.281f0; v > 28f0 && (v = 28f0)
         elseif ispc == 28 && isisp != 28
@@ -165,6 +167,7 @@ function pn_sitset!(s::StandState)
         elseif ispc != isisp && redux[ispc] != 1f0
             v = v * redux[ispc]
         end
+        dbg_sitset_sp!(s, isisp, ispc, siage[ispc], h, v)
         si[ispc] = v
     end
     @inbounds for i in 1:maxsp

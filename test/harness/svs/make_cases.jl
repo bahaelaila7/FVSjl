@@ -50,6 +50,9 @@ function cases(v)
         # round plots + SVIMAGES 4 ("During the fire" pictures, the round-plot flame line)
         "simfire_r"  => (nothing, 3, kw("SVS", "2.0", "0.0"),
                          [kw("FMIN"), kw("SVIMAGES", "4.0"), kw("SIMFIRE", "$(y2).0", "10.0", "1", "50.0"), "END"]),
+        # one picture per fire: live divides by NFMSVPX-1 = 0; goldens from FVSkt_svs (docs/patches/fvs-90-fire-pictures-svimages-1.patch)
+        "simfire_1"  => (nothing, 3, kw("SVS", "2.0", "0.0"),
+                         [kw("FMIN"), kw("SVIMAGES", "1.0"), kw("SIMFIRE", "$(y2).0", "10.0", "1", "50.0"), "END"]),
         # a cycle-1 fire, then SALVAGE of its snags (FMSALV → SVSALV, cuts.f "Post salvage" picture); SALVAGE fields
         # 2-5 (fmin.f:1009-1020): any DBH, dead < 20 years (default 5 would miss the 10-year-old fire snags), hard or soft
         "salvage"    => (nothing, 3, kw("SVS", "1.0", "0.0"),
@@ -161,7 +164,7 @@ function main(args)
             write(joinpath(work, "$c.key"), key)
             get(opt, :kwdir, false) && mkdir(joinpath(work, c))
             # photo: stand 1's unmatched code is FMPHOTOCODE's "INCORRECT PHOTO REFERENCE OR PHOTO CODE" ⇒ RCDSET(2) ⇒ STOP 20
-            run(Cmd(`sh -c "ulimit -c 0; exec $(ORACLE[v]) --keywordfile=$c.key"`; dir = work, ignorestatus = haskey(opt, :db)))
+            run(Cmd(`sh -c "ulimit -c 0; exec $(c == "simfire_1" ? "/workspace/.fvsup/tmp/svs1228/FVSkt_svs" : ORACLE[v]) --keywordfile=$c.key"`; dir = work, ignorestatus = haskey(opt, :db)))
             for f in readdir(dir)                       # drop this case's previous goldens (the file set may change)
                 occursin(Regex("^\\Q$(c)\\E_(\\d+\\.svs|index\\.svs|g\\d+_c\\d+(_\\d+)?\\.grd)\\.oracle\$"), f) && rm(joinpath(dir, f))
             end

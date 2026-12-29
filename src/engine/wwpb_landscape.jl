@@ -394,7 +394,7 @@ end
 # REPMAX above DBHMAX, INC(2,i)=INC(1,i), INC(3,i)=INC(1,1)·0.1 [Ips]. Defaults
 # RSLOPE=1/10, REPMAX=4, DBHMAX=36, REPLAC=6 ⇒ B=1−0.6=0.4 (keyword-overridable).
 # Depends only on UPSIZ ⇒ model-level (same for all stands). BIT-EXACT vs
-# gfortran-16 (scratchpad/wwpb/driver_bminit.f). Integer UPSIZ arithmetic where
+# gfortran-16 (test/oracle/drivers/wwpb/driver_bminit.f). Integer UPSIZ arithmetic where
 # the Fortran uses INTEGER UPSIZ (FLOAT(UPSIZ+LOW), UPSIZ²).
 # -----------------------------------------------------------------------------
 function wwpb_init_coeffs(upsiz::Vector{Float32};
@@ -531,7 +531,7 @@ end
 # bmcspt! (bmcspt.f) — proportion of "special" (beetle-attractive) trees in a
 # size class: pitch-outs, lightning strikes, top-kill/other-attack, scorch,
 # attractant pheromone (MPB/WPB pass 1; other-attack+pheromone for Ips pass 2).
-# MEASURED (scratchpad/wwpb/driver_bmcspt.f, gfortran-16): the Fortran's nested
+# MEASURED (test/oracle/drivers/wwpb/driver_bmcspt.f, gfortran-16): the Fortran's nested
 # inclusion-exclusion overlap correction (DO 1000..1115) is DEAD CODE — its
 # innermost `DO 1115 JK=JK+1,SPTCNT` never executes (JK uninitialized/≥SPTCNT in
 # the build), so no overlap is subtracted. Effective, bit-exact behavior:
@@ -581,7 +581,7 @@ end
 # supplies MSBA/WPBA. Deterministic given SPCLT (bmcspt! is deterministic).
 # -----------------------------------------------------------------------------
 function bmcnum!(st::WwpbStand, w::WwpbState, coeffs;
-                 ipson::Bool=false, usera::NTuple{3,Float32}=(1.0f0, 1.0f0, 1.0f0))
+                 ipson::Bool=false, usera::NTuple{3,Float32}=(1.0f0, 1.0f0, 1.0f0), tr = nothing)
     pbspec = Int(w.pbspec)
     msba = coeffs.msba; wpba = coeffs.wpba
     liscmin = (Int(w.iscmin[pbspec]), 0)
@@ -601,6 +601,7 @@ function bmcnum!(st::WwpbStand, w::WwpbState, coeffs;
         lmin = liscmin[ipass]
         for isiz in 1:WWPB_NSCL
             bmcspt!(st, w, isiz, ipass; ipson = ipson)
+            tr === nothing || tr(isiz, ipass)
             sptree = st.tree[isiz, 1] * st.spclt[isiz, ipass]
             spec += sptree
             if isiz >= lmin
@@ -626,7 +627,7 @@ end
 # MULTI-STAND landscape dispersal (bmatct.f full, MXSTND>1) — the interstand
 # spatial BKP redistribution. Faithful line-by-line
 # translation of wwpb/bmatct.f, validated BIT-EXACT vs the gfortran-16 driver
-# golden scratchpad/wwpb/driver_bmatct_multi.f (4-stand landscape, OW-off /
+# golden test/oracle/drivers/wwpb/driver_bmatct_multi.f (4-stand landscape, OW-off /
 # OW-floating / OW-fixed-constant). Transcendentals route through glibc
 # logf/expf/powf; SQRT is IEEE-correctly-rounded (= gfortran sqrtf). The spatial
 # data model (SPLAAR area, SPLALO location, SPLADS euclidean distance from the
@@ -725,8 +726,7 @@ function bmatct_multi!(ls::WwpbLandscape, stands::Vector{WwpbStand}, w::WwpbStat
         aspec[2] = usera[3]; nzero[2] = selfa[3]
         ddwt[2]  = userc[3]; rmax[2]  = urmax[3]
     end
-    # (GPGET2 option-processor calls omitted: the ATTRACT-schedule keyword changes
-    #  are not modeled here — CBKPO… keep their WwpbLandscape values, as with LOK=F.)
+    # (GPGET2 310 and 311, the outside world's values of the year: `bmatct_ppe!`, before this call)
 
     attc = ls.attc; attbyk = ls.attbyk
     kl = zeros(Float32, 2); kls = zeros(Float32, 2); kav = zeros(Float32, 2)
@@ -1101,7 +1101,7 @@ end
 # AS63 regularized incomplete beta I_x(p,q) (Float32). RECONSTRUCT-category: the
 # WWPB ALNGAM/BETAIN are absent from the tree (only declared in bmcbet.f). Ported
 # as the canonical Applied-Statistics AS63 algorithm, IDENTICAL arithmetic to the
-# Fortran driver stub (scratchpad/wwpb/driver_bmcbet.f) so BMCBET's own logic
+# Fortran driver stub (test/oracle/drivers/wwpb/driver_bmcbet.f) so BMCBET's own logic
 # validates bit-exact; the AS function itself is the shared reconstruction. `beta`
 # = log B(p,q) = lgammaf(p)+lgammaf(q)−lgammaf(p+q).
 # -----------------------------------------------------------------------------
@@ -1177,7 +1177,7 @@ end
 # DO 888) → PBKILL proportion→TPA + standing-dead-wood pool. Faithful to
 # bmistd.f. NZERO=1e-6. `sarea` = stand area (acres, from SPLAAR/the FVS stand).
 # -----------------------------------------------------------------------------
-function bmistd!(st::WwpbStand, w::WwpbState, coeffs; sarea::Float32)
+function bmistd!(st::WwpbStand, w::WwpbState, coeffs; sarea::Float32, tr = nothing)
     NZERO = 1.0f-6; NUNIT = 1.0f0 - NZERO
     msba = coeffs.msba; l2d = coeffs.l2d
     p = zeros(Float32, WWPB_NSCL)
@@ -1204,6 +1204,7 @@ function bmistd!(st::WwpbStand, w::WwpbState, coeffs; sarea::Float32)
         end
         st.bkp < 1.6f0 && (abeta = 1.0f0)
         beta = bmcbet!(abeta, 1, isiz1)
+        tr === nothing || tr(abeta)
 
         # ---- special-tree kills ----
         tbasp = 0.0f0

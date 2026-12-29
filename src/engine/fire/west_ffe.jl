@@ -363,11 +363,21 @@ function ffe_west_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
     # BC: every FMSVOL call passes XHT = HTIH/HTIS (> −1) ⇒ the CFVOL-truncated + CFTOPK-trimmed VN, no cone floor.
     # canada/fire/bc/fmsvol.f FMSVOL has no D<1in gate either (CFVOL for any D>0).
     s.variant isa BritishColumbia && return (d <= 0f0 ? 0f0 : bc_fmsvol(s, sp, d, htd, htcur)[merch ? 2 : 1])
-    w = ffe_west_nocut(s, sp, d, htd)
-    tcf, mcf, bark, trim = w
+    tcf, mcf = _ffe_west_topkill(s, sp, d, htd, htcur, always)
+    # `merch`: FMSVL2 with LMERCH = .TRUE. (LVWEST) returns the (trimmed) MCF, no cone floor (fmsvol.f:152-153).
+    merch && return mcf
+    return max(0.005454154f0 * htd, tcf)
+end
+# FMSVOL's (TCF, MCF) of (D, HTDEAD) with the bole cut at `htcur`.
+function _ffe_west_topkill(s::StandState, sp::Int, d::Float32, htd::Float32, htcur::Float32, always::Bool)
+    tcf, mcf, bark, trim = ffe_west_nocut(s, sp, d, htd)
     # `always`: fmsvol.f FMSVOL passes XHT=HTIH (> −1) ⇒ LTKIL ⇒ CFTOPK at INT(XHT·100)/100 on EVERY snag — even an
     # un-broken one (HTRUNC then truncates HTDEAD to 0.01 ft, and TCF·VOLTK/VOLT rounds).
     if (htcur < htd || always) && tcf > 0f0 && trim
+        if s.variant isa Kootenai                            # kt/cftopk.f: KTFCTR's merch share of the trimmed TCF
+            c = s.control
+            return _west_cftopk(s, sp, (stmp = c.sp_stump_ht, topd = c.sp_top_diam), tcf, mcf, d, htd, tcf, bark, unsafe_trunc(Int, htcur * 100f0))
+        end
         # CFTOPK reads the species' STMP/TOPD (WC/PN BLM forests TOPD 5); the other layer variants keep 1 / 4.5.
         stmp, topd = (s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Ontario ||
                       s.variant isa OregonCoast || s.variant isa Olympic) ?
@@ -375,9 +385,7 @@ function ffe_west_snag_vol_at(s::StandState, sp::Int, d::Float32, htd::Float32, 
         vmax = s.variant isa Ontario ? on_fmsvol(s, sp, d, htd)[3] : tcf      # VMAX = VN except in ON's CFVOL
         tcf, mcf = cr_cftopk(tcf, mcf, d, htd, vmax, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
     end
-    # `merch`: FMSVL2 with LMERCH = .TRUE. (LVWEST) returns the (trimmed) MCF, no cone floor (fmsvol.f:152-153).
-    merch && return mcf
-    return max(0.005454154f0 * htd, tcf)
+    return (tcf, mcf)
 end
 
 # ---------------------------------------------------------------------------------------------------------------

@@ -21,7 +21,7 @@
 # growth), so `organon_hg_swo` takes the DGRO vector from `organon_dg_swo`.
 #
 # MEASURED bit-exact vs the live FVSoc_clean oracle (scoped `DEBUG 1 / DGDRIV HTGF`, stand S248112 /
-# ocmin, 17 valid ORGANON trees) — the `HTGF ORGANON … HGRO …` dump. See docs/OC_VARIANT_PORT_AUDIT.md.
+# ocmin, 17 valid ORGANON trees) — the `HTGF ORGANON … HGRO …` dump. See docs/archive/ports/OC.md.
 # =============================================================================
 
 # --- HG_SWO HGPAR(5,8): P1..P8 (big-5 conifer groups DF,GW,PP,SP,IC only) ----------------------

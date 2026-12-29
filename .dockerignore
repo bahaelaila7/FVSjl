@@ -1,0 +1,15 @@
+# the image needs the model, the app and the texts of the guide that the app shows
+**
+!Project.toml
+!Manifest.toml
+!LICENSE
+!README.md
+!src
+!data
+!deps/fvsmath.f90
+!bin
+!app
+!docs/guide
+!docs/public
+app/Manifest*.toml
+app/LocalPreferences.toml

@@ -25,10 +25,13 @@ mutable struct MainReport
     op::OpCom                             # the option processor's activity store (opcom.jl)
     dbstk::Any                            # DbStack once a DEBUG card came (debug_trace.jl)
     icyc::Int                             # ICYC, for the trace
+    sec::Any                              # DbgSections while a traced cycle runs (debug_trace.jl)
+    kr::Any                               # the reader: JOSTND outlives the stand
+    parts::Vector{Tuple{Int,Vector{UInt8}}}  # (unit, text) before a DEBUG card moved JOSTND
 end
 const _NO_COMP = ntuple(_ -> (0f0, "---"), 4)
 MainReport(date, time) = MainReport(IOBuffer(), zeros(Int, 6), 1, 1f0, Dict{Symbol,NTuple{4,Tuple{Float32,String}}}(), nothing, Any[],
-                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}(), Any[], OpCom(), nothing, 0)
+                          ntuple(_ -> 0f0, 5), ntuple(_ -> 0f0, 5), 0f0, String(date), String(time), true, Dict{Symbol,Any}(), Any[], OpCom(), nothing, 0, nothing, nothing, Tuple{Int,Vector{UInt8}}[])
 
 @inline """
     rpt(s, format, list...)
@@ -372,6 +375,7 @@ function mr_display!(s, jyr::Int, ifint::Int, ioage::Int; lstart::Bool = false, 
         ffmt(io, "(/I4,'  TREES',T19,5F7.1,F8.1,F9.0,' TREES   '," * _FMT_PCT * ")", jyr, d[1:7, 3], c(:ct))
         _mr_volume_block(io, s, (4, 5, 12, 6), (:cv, :mc, :sc, :bv))
     end
+    (last && !_table_off(s, 2)) || dbg_fortyp!(s)                                                # disply.f:219
     if !lstart
         dens(a) = met ? (a[1] * IN_TO_CM, a[2] / ACRE_TO_HA, a[3] * FT2PACRE_TO_M2PHA, a[4] * FT_TO_M, a[5]) : a
         push!(m.jotree, m.ontrem > 0f0 ? (2, ioage, dens(m.before), dens(m.after)) : (1, ioage, dens(m.before)))
@@ -487,7 +491,8 @@ function _mr_avh(s, ind)
 end
 function mr_before!(s, oldtpa::Float32)
     m = _mrep(s); m === nothing && return
-    s.control.cycle == Int32(0) || (m.before = _mr_dens(s, oldtpa))
+    x = s.control.ev_x.api_dense                                            # the caller of the API has changed the trees since the last DENSE
+    s.control.cycle == Int32(0) || (m.before = x isa NamedTuple ? (x.rmsqd, oldtpa, x.ba, x.avh, x.relden) : _mr_dens(s, oldtpa))
     m.ontrem = 0f0
     return
 end
@@ -509,6 +514,7 @@ function mr_final!(s, ioage::Int)
     mr_oplist!(s, false)
     cheapo_label!(s)
     mr_fiavbc_warn!(s)
+    dbg_sstage_out!(s)                                                    # fvs.f:459, ahead of ESOUT
     mr_tables!(s)
     return
 end
@@ -567,7 +573,7 @@ end
 function _echosum!(s, josum::Int)
     lu = _list_units(s); lu === nothing && return
     m = _mrep(s); p = s.plot; b = IOBuffer(); w = p.sample_weight
-    write_sum_header(b, length(m.sumrows), rpad(first(strip(p.stand_id), 26), 26), rpad(first(p.mgmt_id, 4), 4), w <= 0f0 ? 1f0 : w, variant_code(s.variant), m.date, m.time, Int(p.pi); rev = FVS_VERSION_DATE)
+    write_sum_header(b, length(m.sumrows), rpad(first(strip(p.stand_id), 26), 26), rpad(first(p.mgmt_id, 4), 4), w <= 0f0 ? 1f0 : w, variant_code(s.variant), m.date, m.time, Int(p.pi))
     for r in m.sumrows; write_sum_row(b, r; metric = _metric_variant(s.variant)); end
     josum in (6, 16, _joregt(s)) || _input_unit(lu.kr, josum) || get!(lu.kr.units, josum, lu.base * ".sum")
     unit_w!(s, josum, "(A)", rstrip(String(take!(b)), '\n'))
@@ -575,9 +581,15 @@ function _echosum!(s, josum::Int)
 end
 
 # ── OPLIST (base/oplist.f, metric/base/oplist.f): ACTIVITY SCHEDULE before the run, ACTIVITY SUMMARY after it ─────────
-function _oplist_key(met::Bool, code::Int)
-    k = met ? get(_OPLIST_KEY_METRIC, code, nothing) : nothing
-    return k === nothing ? get(_OPLIST_KEY, code, ("BASE", "*UNKNOWN")) : k
+# The dummy extensions (base/exrd.f, excov.f, exclim.f, exmist.f) and the variants that link them (bin/FVS<v>_sourceList.txt): MISKEY, RDKEY … give this
+# name. Only a caller of the library can put such an activity there.
+const _OPLIST_DUMMY = Dict("RDIS" => ("*NO RROT", split("AK CA CS LS NE OC ON OP SN")), "COVR" => ("*NO COVR", split("BC CS LS NE ON SN")),
+                           "CLIM" => ("*NO CLIM", split("AK CS LS NE ON SN")), "MIST" => ("*NO MIST", split("CS LS NE ON SN")))
+function _oplist_key(v::AbstractVariant, code::Int)
+    k = _metric_variant(v) ? get(_OPLIST_KEY_METRIC, code, nothing) : nothing
+    k === nothing && (k = get(_OPLIST_KEY, code, ("BASE", "*UNKNOWN")))
+    d = get(_OPLIST_DUMMY, k[1], nothing)
+    return d !== nothing && uppercase(variant_code(v)) in d[2] ? (k[1], d[1]) : k
 end
 
 function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
@@ -618,7 +630,7 @@ function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
         for ii in i1:Int(o.imgpts[icy, 2])
             i = Int(o.iopsrt[ii]); code = Int(o.iact[i, 1]); idt = Int(o.idate[i])
             j1 = Int(o.iact[i, 2]); j2 = Int(o.iact[i, 3])
-            (ext, kw) = _oplist_key(met, code)
+            (ext, kw) = _oplist_key(s.variant, code)
             if code == 33                                                 # COMPUTE: the variable's name, its first parameter
                 k = trunc(Int, o.parms[j1+1]); k > 500 && (k -= 500)
                 ext = "CMPU"; kw = rpad(get(get(m.e, :ctstv5, Dict{Int,String}()), k, ""), 8); j2 = j1
@@ -723,6 +735,7 @@ function mr_cut_done!(s, ops::Vector{Int}, i::Int, act, yr::Integer, ok::Bool, e
     end
     (ok || ic == 1 || opdone) && _op_mark!(o, r, yr)                      # OPDONE; nothing cut then: OPDEL1 (cuts.f:1526)
     ok || ic == 1 || (o.iact[r, 4] = -1)
+    ic == 1 && opdone && !ok && !isempty(o.iptodo) && (o.iact[o.iptodo[1], 4] = -1)      # the automatic pass has KUT = 1 (cuts.f:1849-1856, :1526)
     return
 end
 "THINAUTO is done once its parameters are saved (cuts.f:549-556), in its turn among the activities, also when another cut keeps it from thinning."
@@ -772,7 +785,6 @@ function mr_op_crown!(s)
         op_done_all!(s, Int(current_cycle_year(s)), 2003)
     t = s.trees; live = t.n > 0 && any(i -> t.tpa[i] > 0f0, 1:t.n)         # crown.f returns first when ITRN = 0 or TPROB ≤ 0
     live && for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
-    op_done_all!(s, Int(current_cycle_year(s)), 90)
     return
 end
 # The dwarf mistletoe model (mistoe/): misdgf.f / mishgf.f at the first tree of DGDRIV / HTGF, then mistoe.f → misinf.f → mismrt.f

@@ -99,6 +99,7 @@ function ut_cratet_site_adjust!(s::StandState)
         temccf += ut_tree_ccf(Int(t.species[i]), t.dbh[i]) * t.tpa[i]
     end
     temccf < 125f0 && (temccf = 125f0)
+    dbg_cratet_sitear!(s, false)
     @inbounds for sp in 1:nspecies(s.variant)
         si = p.sp_site_index[sp]
         if sp == 1 || sp == 2 || sp == 7 || sp == 23          # Alexander-Tackle-Dahms RM-29
@@ -113,6 +114,7 @@ function ut_cratet_site_adjust!(s::StandState)
                 (1f0 + fexp(6.09478f0 - 0.96483f0 * flog(50f0) - 0.277025f0 * flog(si)))
         end
     end
+    dbg_cratet_sitear!(s, true; temccf, sps = (1, 2, 4, 5, 7, 8, 9, 10, 23))
     return s
 end
 

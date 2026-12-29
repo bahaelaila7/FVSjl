@@ -82,6 +82,7 @@ end
 """BC `small_tree_growth!` — V3 small-tree height + DBH increment (regent.f main body)."""
 function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float32 = 10.0f0)
     p, t = s.plot, s.trees
+    tr = dbg(s, "REGENT"); tr && bc_rg_head!(s, trunc(Int, fint), false, 1, p.at_ba, p.at_ccf, p.at_avg_ht, p.basal_area, p.relative_density)
     t.n == 0 && return s
     n = t.n
     zone, series = bc_stand_zone(s)
@@ -110,6 +111,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
     end
     # per-subcycle stand density from LARGE trees (regent.f:236-256, via bc_tree_ccf)
     banext = fill(ba, nper); rdnext = fill(relden, nper)
+    tr && rptl(s, "NPER,BA,RELDEN= ", nper, ba, relden)
     if nper > 1
         @inbounds for i in 1:n
             d1 = t.dbh[i]; d1 < 3.0f0 && continue
@@ -131,6 +133,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
         end
     end
     delmax = (avh/36f0)*(0.01232f0*relden - 1.75f0); delmax > 0f0 && (delmax = 0f0)
+    tr && rpt(s, _BC_8995, relden, avh, delmax)
     # regent.f:1252-1268: an SBS zone (V3) partitions the records' CCF once, before the subcycles.
     sbs = !v2 && bc_sthg_logistic(zone)
     sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, n) : (Float32[], Float32[], 0f0)
@@ -147,8 +150,10 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
     @inbounds for j in 1:nper
         baj = banext[j]; rdj = rdnext[j]; kpj = Float32(kper[j]); ky += kper[j]
         decay = fpowi(0.985f0, ky)                         # 0.985**KY = __powisf2
-        for i in sub_order
+        tr && rptl(s, "J,KY,BAJ,RDJ,RELDEN,PPCCF= ", j, ky, baj, rdj, relden, relden > 0f0 ? 1f0 + (rdj - relden) / relden : 0f0)
+        for (i3, i) in enumerate(sub_order)
             sp = Int(t.species[i]); d = t.dbh[i]
+            tr && (v2 || ip[sp] > 0) && bc_rg_rec!(s, sub_order, i3, i, sp, d, v2, false, 1)
             xmx_sp = v2 ? BC_RG_V2_XMAX[sp] : BC_RG_XMAX[sp]
             (d >= xmx_sp || t.tpa[i] <= 0f0 || (!v2 && ip[sp] < 1)) && continue
             h1 = wk3[i]; pct = t.crown_ratio[i]; pr = t.tpa[i]
@@ -161,6 +166,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
             xrhgro = active_multiplier(s.control, :regh, sp, current_cycle_year(s))
             h2 = h1 + incr * (kpj/regyr) * xrhgro
             wk3[i] = h2
+            tr && bc_rg_h2!(s, i, sp, j, kper[j], d, h1, h2, v2 ? (con_v2[sp] + BC_RG_V2_RHLH[sp]*flog(h1) + BC_RG_V2_RHCCF[sp]*rdj + BC_RG_V2_RHBAL[sp]*bal) : incr, v2, xrhgro, avh, delmax)
             # small-tree density contribution to RDNEXT(j+1)/BANEXT(j+1) (regent.f:1437-1458). Skip last subcycle
             # and D≥3in (large trees handled by the pre-loop projection); needs H2>4.5 for the power-form DBH.
             if j < nper && d < 3f0 && h2 > 4.5f0
@@ -175,7 +181,9 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
                 b1 = 0.005454154f0 * d * d
                 rdnext[j+1] += Float32(ky) * (c2 - c1) / 10f0 * decay
                 banext[j+1] += (0.005454154f0*d2*d2 - b1) * pr * decay
+                tr && bc_rg_upd!(s, i, sp, dadj, h1, d1pf, h2, d2pf, (d2pf - d1pf) * xrdgro, d2, banext[j+1], rdnext[j+1])
             end
+            tr && bc_rg_l1!(s, i, sp, j, kper[j], h1, h2, v2, rdj, bal, baj, pct)
         end
     end
     # final: HTGR1 + ZZRAN + blend + DBH-dub (regent.f:1490-1690), species order for RNG determinism.
@@ -205,6 +213,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
         # PL at 0.65 m (record 923) — copy 2823 gets XWT 0 after the original's reset, HTG 2.846 ft, keeps DBH 6 cm.
         dcur = d
         for l in 0:(nrec - 1)
+            kk = l == 0 ? i : n + 2i - 2 + l
             xwt = dcur <= xmn ? 0f0 : (dcur - xmn)/(xmx - xmn)
             small_d = dcur < 3.0f0
             zzran = 0f0
@@ -217,6 +226,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
             # V2: MULTIPLICATIVE error HTGR=HTGR1·exp(ZZRAN·HSIGMA) (regent.f:1544); V3: additive + ST_COEF.SD
             htgr = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) :
                         max(0f0, htgr1 + zzran * _bc_stg_sd(s, ip, sp))
+            tr && rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", kk, htgr, htg_large, xwt)
             htg = htgr*(1f0 - xwt) + xwt*htg_large
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
             dg = 0f0; dbhk = -1f0
@@ -225,6 +235,7 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
                 dadj = delmax*relh*relh - 2f0*delmax*relh + 0.65f0
                 d1 = bc_st_dbh(sp, h, dadj)                        # D1 (regent.f:1588-1589)
                 hk = h + htg
+                tr && bc_rg_d!(s, i, sp, dadj, h, d1, hk)
                 xrdgro = active_multiplier(s.control, :regd, sp, current_cycle_year(s))
                 if hk < 4.5f0
                     # regent.f:1593-1595 DBH(K)=0.1+DIAM(ISPC)*.01+HK*0.001; DG(K)=0 — set directly, and the
@@ -247,7 +258,9 @@ function small_tree_growth!(s::StandState, stash, ::BritishColumbia; fint::Float
                 dbhk < 0f0 && (d + dg) < BC_RG_DIAM[sp] && (dg = BC_RG_DIAM[sp] - d) # MIN-DIAMETER floor on DBH(K) (regent.f:1627-1629)
                 dg = dg_bound(nothing, nothing, sp, dbhk >= 0f0 ? dbhk : d, dg, s.control.sp_size_cap)   # DGBND (regent.f:1634, TREESZCP DBH cap)
                 dcur = dbhk >= 0f0 ? dbhk : d                     # regent.f:1638 D=DBH(K) (K's slot holds DBH(I) unless reset)
+                tr && bc_rg_dub!(s, i, kk, sp, dcur + dg, hk, v2, ba)
             end
+            tr && rpt(s, _BC_9000, i, kk, sp, h, htg, small_d ? h + htg : wk3[i], small_d ? dcur : d, small_d ? dg : l == 0 ? t.diam_growth[i] : l == 1 ? stash.dgU[i] : stash.dgL[i])
             if l == 0
                 t.ht_growth[i] = htg
                 small_d && (t.diam_growth[i] = dg)
@@ -309,15 +322,17 @@ const BC_RG_V2_HSIGMA = 0.59f0
 bc_v2_regch(aspect::Real, slope::Real) = BC_RG_V2_RHGL[2] +
     (BC_RG_V2_RSAB[1] + BC_RG_V2_RSAB[2]*fcos(Float32(aspect)) + BC_RG_V2_RSAB[3]*fsin(Float32(aspect))) * Float32(slope)
 
-"""V2 per-species RHCON = REGCH + RHSC(sp) + RHHAB(MAPHAB(ITYPE,sp),sp) (regent.f:2023-2024, no RCOR2)."""
+"""V2 per-species RHCON = REGCH + RHSC(sp) + RHHAB(MAPHAB(ITYPE,sp),sp) (regent.f:2023-2024)."""
 bc_v2_rhcon(sp::Integer, regch::Real, itype::Integer = 4) =
     Float32(regch) + BC_RG_V2_RHSC[sp] + BC_RG_V2_RHHAB[sp][BC_REGENT_MAPHAB[sp][itype]]
 
-"""The stand's V2 RHCON: `bc_v2_rhcon` at BECSET's ITYPE plus, for an SEI species, regent.f:2032-2035
+"""The stand's V2 RHCON: `bc_v2_rhcon` at BECSET's ITYPE, `ALOG(RCOR2)` of READCORR
+(regent.f:2025-2026) and, for an SEI species, regent.f:2032-2035
 `V2SEICOR = MAX(1E-6, V2SEICOR); RHCON += SEISHT·LOG(V2SEICOR)` (SEISHT = 1.0, htgf.f:1714)."""
 function bc_v2_rhcon_sei(s::StandState, sp::Integer, regch::Real)
     cb = bc_v2_bec!(s)
-    rh = bc_v2_rhcon(sp, regch, cb.bc_itype)
+    rh = bc_v2_rhcon(sp, regch, cb.bc_itype); c = s.control
+    c.regh_cor2_on && c.regh_cor2[sp] > 0f0 && (rh += flog(c.regh_cor2[sp]))
     if cb.bc_lltdgok[sp]
         cb.bc_v2seicor[sp] = max(1.0f-6, cb.bc_v2seicor[sp])
         rh += 1f0 * flog(cb.bc_v2seicor[sp])
@@ -367,6 +382,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
     temba = atba > 0f0 ? atba : ba
     temccf = atccf > 0f0 ? atccf : relden
     temaht = atavh
+    tr = dbg(s, "REGENT"); tr && bc_rg_head!(s, trunc(Int, fint), true, nstart + 1, temba, temccf, temaht, ba, relden)
     bayr = 0f0; ccfyr = 0f0
     if !lskiph
         bayr = (ba - temba) / Float32(itot); ccfyr = (relden - temccf) / Float32(itot)
@@ -378,6 +394,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
         banext[j] = temba + Float32(nyr) * bayr
         nyr += kper[j]
     end
+    tr && rptl(s, "AFTER 10 NPER,RDNEXT1-2, BANEXT1-2= ", nper, rdnext[1], nper > 1 ? rdnext[2] : 0f0, banext[1], nper > 1 ? banext[2] : 0f0)
     # DO 13 (storage order): crown dub of the new records; WK3=HT, WK5=DBH.
     @inbounds for i in (nstart + 1):t.n
         ipt = Int(t.plot_id[i])
@@ -388,9 +405,11 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
         cr = cr + 0.07985f0 * ran
         cr > 0.90f0 && (cr = 0.90f0); cr < 0.20f0 && (cr = 0.20f0)
         t.crown_pct[i] = Int32(trunc(Int, cr * 100f0 + 0.5f0))
+        tr && rptl(s, "DUB CROWN ESTAB TREES I,PCCF,RAN,CR,I    CR= ", i, pccf, ran, cr, Int(t.crown_pct[i]))
     end
     wk3 = Float32[t.height[i] for i in 1:t.n]
     delmax = (temaht / 36f0) * (0.01232f0 * temccf - 1.75f0); delmax > 0f0 && (delmax = 0f0)
+    tr && rpt(s, _BC_8995, temccf, temaht, delmax)
     sbs = !v2 && bc_sthg_logistic(zone)                                  # regent.f:1252-1268 over all ITRN records
     sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
     order = sort(collect((nstart + 1):t.n); by = i -> (Int(t.species[i]), i))   # esgent.f SPESRT → IND1 (new records)
@@ -398,8 +417,11 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
     @inbounds for j in 1:nper
         baj = banext[j]; rdj = rdnext[j]; kpj = Float32(kper[j]); ky += kper[j]
         decay = fpowi(0.985f0, ky)
-        for i in order
+        tr && rptl(s, "J,KY,BAJ,RDJ,RELDEN,PPCCF= ", j, ky, baj, rdj, relden, relden > 0f0 ? 1f0 + (rdj - relden) / relden : 0f0)
+        for (i3, i) in enumerate(tr ? sort(collect(1:t.n); by = i -> (Int(t.species[i]), i)) : order)    # the trace also lists the older records
             sp = Int(t.species[i]); d = t.dbh[i]
+            tr && (v2 || ip[sp] > 0) && bc_rg_rec!(s, nothing, i3, i, sp, d, v2, true, nstart + 1)
+            i <= nstart && continue
             (!v2 && ip[sp] < 1) && continue                                   # regent.f:1300 STG%FIT
             xmx = v2 ? BC_RG_V2_XMAX[sp] : BC_RG_XMAX[sp]
             d >= xmx && continue
@@ -416,6 +438,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
             h2 = h1 + incr * (kpj / regyr) * xrhgro
             wk3[i] = h2
+            tr && bc_rg_h2!(s, i, sp, j, kper[j], d, h1, h2, v2 ? (con_v2[sp] + BC_RG_V2_RHLH[sp]*flog(h1) + BC_RG_V2_RHCCF[sp]*rdj + BC_RG_V2_RHBAL[sp]*bal) : incr, v2, xrhgro, temaht, delmax)
             if j < nper && d < 3f0 && h2 > 4.5f0                               # regent.f:1437-1458
                 relh = abs(temaht - 4.5f0) < 0.01f0 ? 0f0 : clamp((h1 - 4.5f0)/(temaht - 4.5f0), 0f0, 1f0)
                 dadj = delmax*relh*relh - 2f0*delmax*relh + 0.65f0
@@ -427,7 +450,9 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
                 c1 = bc_tree_ccf(sp, d1pf, pr); c2 = bc_tree_ccf(sp, d2, pr)
                 rdnext[j+1] += Float32(ky) * (c2 - c1) / 10f0 * decay
                 banext[j+1] += (0.005454154f0*d2*d2 - 0.005454154f0*d*d) * pr * decay
+                tr && bc_rg_upd!(s, i, sp, dadj, h1, d1pf, h2, d2pf, (d2pf - d1pf) * xrdgro, d2, banext[j+1], rdnext[j+1])
             end
+            tr && bc_rg_l1!(s, i, sp, j, kper[j], h1, h2, v2, rdj, bal, baj, 0f0)
         end
     end
     # DO 30: HTGR1 + ZZRAN, XWT=0, size cap, DBH/DG (LESTB: DBH=DG=DK), DGBND.
@@ -446,12 +471,14 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
                 while true; zzran = bachlo(s.rng, 0f0, 1f0); (zzran <= 1f0 && zzran >= -1.5f0) && break; end
             end
             htg = v2 ? htgr1 * fexp(zzran * BC_RG_V2_HSIGMA) : max(0f0, htgr1 + zzran * _bc_stg_sd(s, ip, sp))
+            tr && rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", i, htg, 0f0, 0f0)
             cap = s.control.sp_size_cap[sp, 4]
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
         end
         t.ht_growth[i] = htg
         if d < 3f0
             hk = h + htg
+            tr && bc_rg_db!(s, i, sp, h, hk, temaht, delmax)
             if hk < 4.5f0
                 t.dbh[i] = 0.1f0 + BC_RG_DIAM[sp] * 0.01f0 + hk * 0.001f0
                 t.diam_growth[i] = 0f0
@@ -467,6 +494,7 @@ function bc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atba::Fl
             # DGBND (dgbnd.f): DBH+DG past SIZCAP(1) with SIZCAP(3)<1.5 ⇒ DG = SIZCAP(1)−DBH, ≥0.01
             t.diam_growth[i] = dg_bound(nothing, nothing, sp, t.dbh[i], t.diam_growth[i], s.control.sp_size_cap)
         end
+        tr && rpt(s, _BC_9000, i, i, sp, h, htg, d < 3f0 ? h + htg : wk3[i], t.dbh[i], t.diam_growth[i])
     end
     # esgent.f:50-70 — HTG·WK4, HT += HTG, WK4<1 DBH rescale, HHTMAX clamp (storage order).
     hhtmax = _BC_ES_HHTMAX

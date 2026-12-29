@@ -20,30 +20,8 @@ const _RG_RHOP   = 32.0f0      # oven-dry particle density (lb/ft³)
 const _RG_TMIN   = 0.0555f0    # total mineral content (fraction)
 const _RG_SILFRE = 0.01f0      # silica-free mineral content (fraction)
 
-"""
-    rothermel_surface_fire(load, sav, depth, mext_dead, mois;
-                           lhv=8000, wind=0, slope_tan=0) -> (; byram, flame, spread, sigma, xir)
-
-Rothermel surface fire behavior for one fuel model (FMFINT, fmfint.f). `load[2,4]` are
-fuel loads (lb/ft²), `sav[2,4]` the surface-area-to-volume ratios (1/ft), `mois[2,4]`
-the fuel moistures (fraction), all indexed [1=dead/2=live, class]. `depth` is bed depth
-(ft), `mext_dead` the dead moisture of extinction, `lhv` heat content (BTU/lb), `wind`
-midflame wind (mi/h), `slope_tan` slope tangent. Returns the Byram fireline intensity
-(BTU/ft/min), flame length (ft), rate of spread (ft/min), characteristic SAV, and
-reaction intensity. A fuel bed too moist to carry fire returns zeros.
-"""
-function rothermel_surface_fire(load::AbstractMatrix{Float32}, sav::AbstractMatrix{Float32},
-                                depth::Float32, mext_dead::Float32, mois::AbstractMatrix{Float32};
-                                lhv::Float32 = 8000f0, wind::Float32 = 0f0, slope_tan::Float32 = 0f0)
-    zero_out = (; byram = 0f0, flame = 0f0, spread = 0f0, sigma = 0f0, xir = 0f0,
-                rhobqig = 0f0, xio = 0f0, phis = 0f0, scbe = 0f0, bwind = 0f0)
-    # per-category class counts (a class is present when it carries load)
-    noclas = [count(j -> load[i, j] > 0f0, 1:4) for i in 1:2]
-    (noclas[1] == 0 && noclas[2] == 0) && return zero_out
-    # KMIN per category; with 1-based ranges `1:noclas` is empty when a category has no
-    # classes, matching the Fortran's KMAX≠0 guard (so IFINES(2)=0/NL=0 needs no special case).
-    ifines = (1, 1)
-
+# FMFINT's fuel classes in use: MPS, ISIZE and NOCLAS (fmfint.f:146-261)
+function _rg_class_order!(load, sav, noclas)
     # MPS is INTEGER(2,4) in FMFCOM (MPS(I,J)=SURFVL(IFMD,I,J) truncates)
     sav = Float32[Float32(trunc(Int32, sav[i, j])) for i in 1:2, j in 1:4]
     # fmfint.f:158-209 class order — NOT a true finest-first sort: a bubble sort of the FIRST NOCLAS(I) positions only (stable on SAV ties),
@@ -66,7 +44,6 @@ function rothermel_surface_fire(load::AbstractMatrix{Float32}, sav::AbstractMatr
     let ida = isize[1][2], idb = isize[1][3]
         load[1, ida] <= 0f0 && (isize[1][3] = ida; isize[1][2] = idb)
     end
-    mext = Float32[mext_dead, 0f0]
     for i in 1:2
         k = noclas[i]
         for kk in 1:noclas[i]
@@ -74,6 +51,35 @@ function rothermel_surface_fire(load::AbstractMatrix{Float32}, sav::AbstractMatr
         end
         noclas[i] = k
     end
+    return sav, isize
+end
+
+"""
+    rothermel_surface_fire(load, sav, depth, mext_dead, mois;
+                           lhv=8000, wind=0, slope_tan=0) -> (; byram, flame, spread, sigma, xir)
+
+Rothermel surface fire behavior for one fuel model (FMFINT, fmfint.f). `load[2,4]` are
+fuel loads (lb/ft²), `sav[2,4]` the surface-area-to-volume ratios (1/ft), `mois[2,4]`
+the fuel moistures (fraction), all indexed [1=dead/2=live, class]. `depth` is bed depth
+(ft), `mext_dead` the dead moisture of extinction, `lhv` heat content (BTU/lb), `wind`
+midflame wind (mi/h), `slope_tan` slope tangent. Returns the Byram fireline intensity
+(BTU/ft/min), flame length (ft), rate of spread (ft/min), characteristic SAV, and
+reaction intensity. A fuel bed too moist to carry fire returns zeros, except for `sigma`.
+"""
+function rothermel_surface_fire(load::AbstractMatrix{Float32}, sav::AbstractMatrix{Float32},
+                                depth::Float32, mext_dead::Float32, mois::AbstractMatrix{Float32};
+                                lhv::Float32 = 8000f0, wind::Float32 = 0f0, slope_tan::Float32 = 0f0)
+    zero_out = (; byram = 0f0, flame = 0f0, spread = 0f0, sigma = 0f0, xir = 0f0,
+                rhobqig = 0f0, xio = 0f0, phis = 0f0, scbe = 0f0, bwind = 0f0)
+    # per-category class counts (a class is present when it carries load)
+    noclas = [count(j -> load[i, j] > 0f0, 1:4) for i in 1:2]
+    (noclas[1] == 0 && noclas[2] == 0) && return zero_out
+    # KMIN per category; with 1-based ranges `1:noclas` is empty when a category has no
+    # classes, matching the Fortran's KMAX≠0 guard (so IFINES(2)=0/NL=0 needs no special case).
+    ifines = (1, 1)
+
+    sav, isize = _rg_class_order!(load, sav, noclas)
+    mext = Float32[mext_dead, 0f0]
 
     # weighting factors A (area), F (area fraction), FX (category fraction)
     A  = zeros(Float32, 2, 4); F = zeros(Float32, 2, 4); GS = zeros(Float32, 2, 4)
@@ -138,7 +144,8 @@ function rothermel_surface_fire(load::AbstractMatrix{Float32}, sav::AbstractMatr
         ir[i] = wo1 * lhv1 * mdcsa * barns
         i == 1 && (mdcsa1 = mdcsa)
     end
-    mdcsa1 <= 0f0 && return zero_out                     # dead fuel too moist to spread
+    # dead fuel too moist to spread; SIGMA still enters SSIGMA (fmfint.f:427, :513) and with it HPA
+    mdcsa1 <= 0f0 && return (; zero_out..., sigma = sigma)
 
     sigma == 0f0 && (sigma = 1f-9)
     rhop1 = sum1 / depth                                 # bulk density

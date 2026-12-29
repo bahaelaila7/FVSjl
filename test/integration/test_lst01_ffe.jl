@@ -158,7 +158,7 @@ end
         # renders 12.0 (internal ∈ [11.95,12.05]); jl 11.84 → the true gap is ≤~0.2, a sub-print-step
         # snag-fall/OLD-state PHASING effect on top of the 12.0 render boundary — effectively a print-ULP.
         # Prior "crown-lift-lag" / "curkil" / "hard-soft-split" attributions all REFUTED by the above; the
-        # computation is faithful. Bound = the ≤0.2 phasing+print-boundary width. See docs/TOLERANCE_AUDIT.md.
+        # computation is faithful. Bound = the ≤0.2 phasing+print-boundary width. See docs/archive/audit/TOLERANCE_AUDIT.md.
         # CONFIRMED live oracle (ran /tmp/FVSls_new on ffe_carb.key, 2026-07-05): 2003 Stand-Dead renders 12.0.
         # carb[2003][5] is parsed from jl's OWN rendered report (= 11.8 exactly), so state the EXACT tenth-gap
         # (float-clean, like the SN #28 fire_carbon case): jl 11.8 vs live 12.0 = exactly 2 tenths — the emergent

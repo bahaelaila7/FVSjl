@@ -4,12 +4,13 @@
 # The engine schedules and fires activities from its own containers. The report's ACTIVITY SCHEDULE and ACTIVITY SUMMARY (oplist.f)
 # list every activity in FVS's own order with its parameters and disposition, so the store is ported as FVS has it: the keyword
 # handlers record each CALL OPNEW / OPNEWC / OPCACT, the event monitor its OPSCHD, and each consumer its OPFIND / OPDONE / OPDEL1.
-# Everything here is a no-op unless a report was asked for, and never feeds back into the engine.
+# Everything here is a no-op unless a report was asked for, and never feeds back into the engine, but for the room it leaves an expression (`ev_compile`).
 # =============================================================================
 
 const _OP_MAXACT = 4000
 const _OP_MAXPRM = 7999
 const _OP_MXPTDO = 500
+const _OP_MAXCOD = 6000
 
 mutable struct OpCom
     iact::Matrix{Int32}            # IACT(MAXACT,5): code, first PARMS (0 none, <0 an expression), last PARMS, status, character data
@@ -32,10 +33,14 @@ mutable struct OpCom
     moved::Dict{Int,Int}           # landscape runs: activities that a cycle other than their own finds, with the date the engine has for them (engine/ppe_dates.jl)
     twice::Set{Int}                # and those that a cycle finds twice
     stale::Bool                    # IMGPTS is that of another part of the stand
+    icod::Int                      # ICOD, the next free place in IEVCOD; the instructions of each compiled expression with its place
+    codes::IdDict{Any,Tuple{Int,Vector{Int}}}
+    ifloc::Vector{Int}             # IEVNTS(·,1)
+    icact::Int                     # ICACT, the next free place in CACT
 end
 OpCom() = OpCom(zeros(Int32, _OP_MAXACT, 5), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT),
                 zeros(Int32, _OP_MAXACT), zeros(Int32, MAXCYC, 2), zeros(Float32, _OP_MAXPRM), Any[], Int32[], 0,
-                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false)
+                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false, 1, IdDict{Any,Tuple{Int,Vector{Int}}}(), Int[], 1)
 
 @inline _opcom(s) = (m = s.control.ev_x.mrep; m === nothing ? nothing : m.op::OpCom)
 
@@ -48,18 +53,29 @@ OpCom() = OpCom(zeros(Int32, _OP_MAXACT, 5), zeros(Int32, _OP_MAXACT), zeros(Int
 """
 function op_new!(s, idt::Integer, iactk::Integer, prms = ())
     o = _opcom(s); o === nothing && return 0
-    n = length(prms); ipend = o.impl + n - 1
-    (o.imgl <= o.iept + 1 && ipend <= o.itoprm) || return 0            # the FVS10 message is the engine's (errgro!)
+    n = length(prms); ipend = o.impl + n - 1; D = dbg_any(s); D && dbg_opnew!(s, o, idt, iactk, n, ipend, 0, true)
+    (o.imgl <= o.iept + 1 && ipend <= o.itoprm) || (D && dbg_opnew!(s, o, idt, iactk, n, ipend, 0, false); return 0)            # the FVS10 message is the engine's (errgro!)
     i = o.lopevn ? o.iept : o.imgl
     o.iact[i, 1] = iactk; o.iact[i, 4] = 0; o.iact[i, 5] = 0
     o.iact[i, 2] = n > 0 ? o.impl : 0; o.iact[i, 3] = n > 0 ? ipend : 0
     o.idate[i] = idt
     for p in prms; o.parms[o.impl] = Float32(p); o.impl += 1; end
     _op_filed!(o, i)
+    D && dbg_opnew!(s, o, idt, iactk, n, ipend, i, false)
     return i
 end
 function _op_filed!(o::OpCom, i::Int)
     o.lopevn ? (o.iept -= 1) : (o.iopsrt[o.imgl] = o.imgl; o.imgl += 1)
+    return
+end
+
+"`CALL OPCACT (KODE,CSTR)` (opcact.f): the character string of the activity filed last."
+function op_cact!(s, str::AbstractString)
+    o = _opcom(s); o === nothing && return
+    c = rstrip(str, ' '); n = ncodeunits(c)
+    dbg(s, "OPCACT") && rpt(s, "(' IN OPCACT: ICACT=',I4,' MXCACT=',I6,' LOPEVN=',L2,' IMPL=',I4,' IEPT=',I5,' CSTR=',A)",
+                            o.icact, 10000, o.lopevn, o.impl, o.iept, c)
+    n + o.icact > 10000 || (o.icact += n + 1)
     return
 end
 
@@ -212,6 +228,7 @@ function op_incr!(s, iy, icyc::Integer, ncyc::Integer)                  # OPINCR
     o = _opcom(s); o === nothing && return
     _op_sort!(o, o.iopsrt, o.imgl - 1); _op_cycl!(o, ncyc, iy); op_cset!(s, icyc)
     isempty(o.moved) || ppe_redate!(s)
+    _op_order!(s)
     return
 end
 
@@ -301,7 +318,7 @@ const _OP_RANK = Dict{Int,Int32}(
     2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 249 => 24, 199 => 25, 198 => 25, 250 => 55, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, DGDRIV
     92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
     2001 => 80, 2006 => 81, 2003 => 82, 2150 => 83, 2151 => 83, 2153 => 83, 2157 => 83, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
-    2549 => 88, 2538 => 89, 2525 => 90, 2529 => 91, 2539 => 92, 2506 => 93, 2507 => 94, 2505 => 95, 2550 => 96, 2512 => 97, 2522 => 98,
+    2549 => 88, 2538 => 89, 2525 => 90, 2529 => 91, 2539 => 92, 2550 => 93, 2506 => 94, 2507 => 95, 2505 => 96, 2512 => 97, 2522 => 98,
     2430 => 26, 2414 => 106, 2415 => 107, 2416 => 107, 2417 => 107, 2432 => 107, 2403 => 108, 2431 => 109, 2401 => 109, 2402 => 109,         # RDSPUP; RDTREG
     1001 => 105, 1002 => 105, 1003 => 105, 1004 => 105, 1005 => 105, 1006 => 105, 1007 => 105, 1008 => 105, 1009 => 105, 1010 => 105,   # BRTREG
     110 => 110, 111 => 110, 215 => 111, 216 => 111, 900 => 112, 2802 => 113, 432 => 114, 95 => 115, 440 => 115, 442 => 115, 450 => 116,

@@ -72,6 +72,8 @@ end
 _card(kw::AbstractString, f...) = rstrip(rpad(kw, 10) * join((lpad(x isa AbstractString ? x : x isa Integer ? string(x) : _num(Float32(x), 10), 10) for x in f)))
 const _CARD_BLOCK = Dict("ESTB" => "ESTAB", "FIRE" => "FMIN", "MIST" => "MISTOE", "RUST" => "BRUST", "ECON" => "ECON", "CLIM" => "CLIMATE", "COVR" => "COVER", "DBS " => "DATABASE")
 
+"Extension and keyword of the activity `k`."
+_act_key(met::Bool, k::Int) = get(met ? _OPLIST_KEY_METRIC : _OPLIST_KEY, k) do; get(_OPLIST_KEY, k, ("BASE", "*UNKNOWN")); end
 "The number on a card that the conversion `g` of the keyword makes `q` of."
 function _card_value(q::Float32, g)::Float32
     y = q == 0f0 ? q : q / Float32(g(1f0)); q < 0f0 && Float32(g(q)) == q && return q
@@ -89,7 +91,7 @@ function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
     q = c[:PARMS][a:b]; k = Int(c[:IACT][i, 1]); met || return q
     k == 2506 && length(q) >= 3 && return Float32[q[1] / 0.6214f0; q[2]; (q[3] - 32f0) / 1.8f0; q[4:end]]      # SIMFIRE: kilometres per hour and degrees Celsius
     # The conversions of the keywords, not those of the activity summary (metric/base/mcnvrt.f), which has other columns for some
-    conv = haskey(_CARD_METRIC, k) ? _CARD_METRIC[k] : get(_ON_KW_METRIC, strip(_oplist_key(met, k)[2]), ())
+    conv = haskey(_CARD_METRIC, k) ? _CARD_METRIC[k] : get(_ON_KW_METRIC, strip(_act_key(met, k)[2]), ())
     o = k in _CARD_NODATE ? 0 : 1
     for (f, g) in conv; o < f <= length(q) + o && (q[f-o] = _card_value(q[f-o], g)); end
     return q
@@ -113,7 +115,7 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
         e = q[3] > 0f0 ? _expr_text(c, Int(q[3])) : "0"
         return ("", [_card("COMPUTE", date); _wrap(string(fstr(c, :CTSTV5, v), " = ", e)); "END"])
     end
-    (ext, kw) = _oplist_key(met, k); ext == "FIRE" && val(c, :LFM) == 0 && return ("", String[])       # fuels of the input database, no fire model
+    (ext, kw) = _act_key(met, k); ext == "FIRE" && val(c, :LFM) == 0 && return ("", String[])       # fuels of the input database, no fire model
     k in (101, 102) && return ("DATABASE", [_card(k == 101 ? "SQLIN" : "SQLOUT", date); _sql_lines(c, Int(c[:IACT][i, 5])); "EndSQL"])
     ext == "RDIS" && return ("", String[])                                          # `_r_rd!` takes them from the record
     ext == "BASE" || haskey(_CARD_BLOCK, ext) || return ("", String[])               # the insect models: their state is not in the file, FVS goes on without them

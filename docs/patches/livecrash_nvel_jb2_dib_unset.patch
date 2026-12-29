@@ -20,7 +20,17 @@
              HT2 = 0.0
 --- a/volume/NVEL/r1tap.f
 +++ b/volume/NVEL/r1tap.f
-@@ -247,9 +247,13 @@
+@@ -147,7 +147,8 @@
+          SP = 3
+       ELSEIF(VOLEQ(8:10) .EQ. '202')THEN
+          SP = 4
+-      ELSEIF(VOLEQ(8:10) .EQ. '017')THEN
++C     SUBALPINE FIR AS GRAND FIR, AS IN R1ALLEN.F
++      ELSEIF(VOLEQ(8:10).EQ.'017' .OR. VOLEQ(8:10).EQ.'019')THEN
+          SP = 5
+       ELSEIF(VOLEQ(8:10) .EQ. '122')THEN
+          SP = 6
+@@ -247,9 +248,13 @@
                I2 = 0.0
                IF(HOVRH.LE.LPA2(NF))  I2 = 1.0
  
@@ -36,39 +46,3 @@
  
  C          ENDIF FOR MFLAG CHECKS
  
---- a/volume/NVEL/voleqdef.f
-+++ b/volume/NVEL/voleqdef.f
-@@ -166,7 +166,7 @@
-       CHARACTER*10 VOLEQ
-       CHARACTER*2 FORST,VAR
-       INTEGER SPEC,ERRFLAG
--      CHARACTER*10 EQNUM(81)
-+      CHARACTER*10 EQNUM(80)
-       INTEGER FIA(38), FIRST, HALF, LAST, DONE,FORNUM,I
- C SPECIES
- C Balsam fir,           White fir,           Grand fir,       Subalpine fir,   Western juniper,
-@@ -188,7 +188,7 @@
-      >                     749,  998,  999/
-      
-      
--      DATA (EQNUM(I),I=1,81)/
-+      DATA (EQNUM(I),I=1,80)/
-      >'I00FW2W012','102DVEW017','I00FW2W017','I00FW2W019','102DVEW060',
-      >'102DVEW106','I00FW2W019','I00FW2W073','I00FW2W093','102DVEW090',
-      >'102DVEW090','I00FW2W119','102DVEW108','102DVEW106','I00FW2W108',
-@@ -204,13 +204,12 @@
-      >'101DVEW019','100JB2W073','102DVEW073','101DVEW073','101DVEW999',
-      >'101DVEW260','102DVEW101','I12FW2W012','I11FW2W012','I13FW2W012',
-      >'I14FW2W012','I21FW2W012','I22FW2W012','102DVEW070','101DVEW240',
--     >'102DVEW240','102DVEW119','101DVEW119','103DVEW122','100JB2W019',
--     >'101DVEW090'/
-+     >'102DVEW240','102DVEW119','101DVEW119','103DVEW122','101DVEW090'/
- C
- C  SEARCH FOR VALID EQUATION NUMBER
- C
-       IF(SPEC.EQ.9999)THEN
--        DO I=1,81
-+        DO I=1,80
-         IF(VOLEQ.EQ.EQNUM(I))THEN
- C
- C  FOUND VALID EQUATION NUMBER

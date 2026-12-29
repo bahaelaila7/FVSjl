@@ -17,6 +17,7 @@ using DBInterface
 # so stands run on parallel tasks from one cwd can share a file: wait out SQLite's lock instead of failing.
 function _dbs_out_db(dbpath::AbstractString)
     # A database that cannot be opened or written: FVS prints SQLite's message for every statement and goes on.
+    dbs_memory_on() && return SQLite.DB(_DBS_MEM_URI)                  # fvsSetMemoryTables (src/api/tables.jl)
     db = (_dbs_openable(dbpath) && (!isfile(dbpath) || iswritable(dbpath))) ? SQLite.DB(dbpath) : SQLite.DB()
     SQLite.busy_timeout(db, 60_000)
     # FVSJL_DB_NOSYNC=1 (test runs and sweeps): no forced disk writes. The tables are the same; a power failure during the run can spoil the file.
@@ -74,17 +75,13 @@ CREATE TABLE IF NOT EXISTS FVS_Cases(
   Groups text, RunDateTime text);
 """
 
-# FVSjl build identifiers written into FVS_Cases (the FVS Version / revision strings).
-const FVSJL_VERSION = "FVSjl0.1"
-const FVSJL_RV = "20260401"
 
 """
     write_dbs_cases!(dbpath, caseid, standid; ...)
 
 Register a case in the FVS_Cases table (dbscase.f) — the run metadata (stand/mgmt id, sampling
 weight, variant, keyword-file, version, timestamp) that keys every other DBS table. Written once
-per stand. The build/run metadata (Version/RV/RunDateTime/CaseID) is FVSjl/environment-specific
-and not a Fortran-parity field; the simulation fields (StandID/MgmtID/SamplingWt/Variant) match.
+per stand. Version is FVSjl's own, RV the date of the FVS source it reproduces; RunDateTime and CaseID belong to the run; the simulation fields (StandID/MgmtID/SamplingWt/Variant) match.
 """
 function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString;
                           mgmt_id::AbstractString = "NONE", variant::AbstractString = "SN",
@@ -96,7 +93,7 @@ function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standi
         _ensure_table!(db, _FVS_CASES_CREATE)
         DBInterface.execute(db, "INSERT OR REPLACE INTO FVS_Cases VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (caseid, stand_cn, standid, mgmt_id, title, keyword_file, _r9(sampling_wt),   # dbscase.f:268-275 list-directed SAMWT text
-             variant, FVSJL_VERSION, FVSJL_RV, groups, run_datetime))
+             variant, "FVSjl" * _FVSJL_VERSION, strip(FVS_VERSION_DATE), groups, run_datetime))
     finally
         SQLite.close(db)
     end

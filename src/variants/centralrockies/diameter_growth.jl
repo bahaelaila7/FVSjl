@@ -274,6 +274,7 @@ function stag_dstag!(s::StandState)::Float32
     sumd2 = 0f0; sumtre = 0f0; dgqmd = 0f0
     nsp = length(p.sp_sdi_def)
     baxsp = s.scratch.sdi_baxsp; fill!(baxsp, 0f0); totba = 0f0
+    D = dbg(s, "DGF"); D && _dbg_dgf_sumd2!(s, dbh, lstart)
     if t.n > 0
         @inbounds for i in _ind1_order(s)
             d = dbh[i]; pr = t.tpa[i]
@@ -308,8 +309,11 @@ function stag_dstag!(s::StandState)::Float32
         end
         xmax = clim_sdical_xmax(s, xmax, cycle_period_at(s.control, Int(s.control.cycle)))   # sdical.f:216 CLMAXDEN
         relsdi = xmax > 0f0 ? stdsdi / xmax : 0f0
+        dbg_any(s) && dbg_dgf_sdimax!(s)
+        D && rptl(s, " STDSDI,SDIMAX,RELSDI= ", stdsdi, xmax, relsdi)
         relsdi > 0.85f0 && (relsdi = 0.85f0)
         relsdi > 0.7f0 && (dstag = 3.33333f0 * (1f0 - relsdi))
+        D && (rptl(s, " STAGNATION EFFECT= ", dstag); rptl(s, " STAGNATION FLAGS = ", Int[c.istagf[j] for j in 1:nspecies(s.variant)]))
     end
     c.dstag = dstag
     return dstag
@@ -332,6 +336,9 @@ function dgf!(s::StandState, ::CentralRockies)
     relden = p.relative_density
     dens   = s.density                                   # point_ba (PTBAA), point_ccf (PCCF)
     nsp    = nspecies(s.variant)
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && rptl(s, " ENTERING DGF CYCLE=", dbg_icyc(s))
+    dbg_any(s) && dbg_dgf_calls!(s)
     dstag  = stag_dstag!(s)                              # cr/dgf.f:108-165 (every call; HTGF reads it too)
 
     # --- BADIST (cr/badist.f): BA by dbh class -> BA-above-class (BAU), species BA (TBA) ---
@@ -365,7 +372,8 @@ function dgf!(s::StandState, ::CentralRockies)
     agerng = anyage ? abs(old - young) : 1000.0f0
 
     # --- per-tree DDS loop (dgf.f DO 10) ---
-    @inbounds for i in 1:t.n
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]
         wk2[i] = 0.0f0
         d <= 0.0f0 && continue                  # cr/dgf.f:182 DO 10 — the ONLY skip is D≤0; GEMDG runs for every
@@ -389,6 +397,10 @@ function dgf!(s::StandState, ::CentralRockies)
                        pbal, pccfi, relden, bal; dbhmax = dbhmax_v[sp], agerng = agerng,
                        istagf = Int(c.istagf[sp]), dstag = dstag)    # cr/gemdg.f:364 DIAGR·DSTAG under ISTAGF
         wk2[i] = dds + c.dg_cor[sp] + c.dg_const[sp]
+        if D                                                                       # cr/dgf.f:200, :209
+            rptl(s, " BEFORE CALL TO GEMDG", i, imodty, sp, bautba, spba, ssite, d, ba_v, bark, cr, slope, aspect, p.elevation, pbal, pccfi, relden, bal)
+            rptl(s, " AFTER CALL TO GEMDG", i, sp, dds, c.dg_cor[sp], c.dg_const[sp], wk2[i])
+        end
     end
     return s
 end

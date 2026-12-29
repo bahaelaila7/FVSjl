@@ -1,6 +1,6 @@
 # EM establishment base height (em/essubh.f — subsequent/planted "tallest" tree height). `em_essubh` is
 # HHT = EXP(PN + EMSQR·DILATE·BNORML·σ) with the engine's draws; `em_essubh_hht` is its HHT=EXP(PN) part, compared
-# with a FVSem debug dump on em_plant.key (DF: PN=0.156307, HHT=1.18492). See docs/ESTB_SUBSYSTEM_CHUNK_PLAN.md.
+# with a FVSem debug dump on em_plant.key (DF: PN=0.156307, HHT=1.18492). See docs/archive/plans/ESTB_SUBSYSTEM_CHUNK_PLAN.md.
 #
 # Inputs (em/estab.f:470-493): L=ALOG(AGE); B=BAA competition-BA clamp[1,400]; XC=SLO·cos(asp)/XS=SLO·sin(asp);
 # E=ELEV(100s ft); IHTSER=height series (`estb_ihtser`); IPHY=physiographic pos

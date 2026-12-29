@@ -1,0 +1,173 @@
+--- a/base/apisubs.f
++++ b/base/apisubs.f
+@@ -95,7 +95,7 @@
+       end
+ #endif
+ 
+-      subroutine fvsTreeAttr(name,nch,action,ntrees,attr,rtnCode)
++      subroutine fvsTreeAttr(namei,nch,actioni,ntrees,attr,rtnCode)
+       implicit none
+ 
+ c     set and/or gets the named tree attributes
+@@ -117,15 +117,22 @@
+       include "VARCOM.F77"
+ 
+ !DEC$ ATTRIBUTES DLLEXPORT,C,DECORATE,ALIAS:'FVSTREEATTR'::FVSTREEATTR
+-!DEC$ ATTRIBUTES REFERENCE :: NAME, NCH, ACTION, NTREES, ATTR, RTNCODE
++!DEC$ ATTRIBUTES REFERENCE :: NAMEI, NCH, ACTIONI, NTREES, ATTR, RTNCODE
+ 
+       integer :: nch,rtnCode,ntrees,ntest
+       real(kind=8)      :: attr(ntrees)
++      character(len=max(nch,0)) :: namei
++      character(len=3)  :: actioni
+       character(len=10) :: name
+       character(len=4)  :: action
+ 
+-      name=name(1:nch)
+-      action=action(1:3)
++      if (nch <= 0 .or. nch > 10) then
++        rtnCode = 4
++        return
++      endif
++
++      name=namei
++      action=actioni
+ 
+       rtnCode = 0
+       if (ntrees > MAXTRE) then
+@@ -277,7 +284,7 @@
+       end
+ #endif
+ 
+-      subroutine fvsSpeciesAttr(name,nch,action,attr,rtnCode)
++      subroutine fvsSpeciesAttr(namei,nch,actioni,attr,rtnCode)
+       implicit none
+ 
+ c     set and/or gets the named species attributes
+@@ -306,11 +313,13 @@
+ 
+ !DEC$ ATTRIBUTES DLLEXPORT,C,DECORATE:: FVSSPECIESATTR
+ !DEC$ ATTRIBUTES ALIAS:'FVSSPECIESATTR'::FVSSPECIESATTR
+-!DEC$ ATTRIBUTES REFERENCE :: NAME, NCH, ACTION, ATTR, RTNCODE
++!DEC$ ATTRIBUTES REFERENCE :: NAMEI, NCH, ACTIONI, ATTR, RTNCODE
+ 
+       integer :: nch,rtnCode
+       integer :: iold(MAXSP),inew(MAXSP)
+       real(kind=8)      :: attr(MAXSP)
++      character(len=max(nch,0)) :: namei
++      character(len=3)  :: actioni
+       character(len=10) :: name
+       character(len=4)  :: action
+ 
+@@ -319,8 +328,8 @@
+         return
+       endif
+ 
+-      name=name(1:nch)
+-      action=action(1:3)
++      name=namei
++      action=actioni
+ 
+       rtnCode = 0
+       if (action=="set") then
+@@ -474,7 +483,7 @@
+       end
+ #endif
+ 
+-      subroutine fvsEvmonAttr(name,nch,action,attr,rtnCode)
++      subroutine fvsEvmonAttr(namei,nch,actioni,attr,rtnCode)
+       implicit none
+ 
+ c     set and/or gets the named tree attributes
+@@ -492,18 +501,19 @@
+       include "OPCOM.F77"
+ 
+ !DEC$ ATTRIBUTES DLLEXPORT,C,DECORATE,ALIAS:'FVSEVMONATTR'::FVSEVMONATTR
+-!DEC$ ATTRIBUTES REFERENCE :: NAME, NCH, ACTION, ATTR, RTNCODE
++!DEC$ ATTRIBUTES REFERENCE :: NAMEI, NCH, ACTIONI, ATTR, RTNCODE
+ 
+       integer :: nch,rtncode,iv,i
+       real(kind=8)      :: attr
+-      character(len=9)  :: name
++      character(len=max(nch,0)) :: namei
++      character(len=3)  :: actioni
+       character(len=4)  :: action
+       character(len=8)  :: upname
+      
+       upname = ' '
+-      upname = name(1:nch)
++      upname = namei
+       
+-      action=action(1:3)
++      action=actioni
+       if (action=="get") attr = 0
+ 
+       rtncode = 0
+@@ -1296,7 +1306,7 @@
+       end
+ #endif
+ 
+-      subroutine fvsSVSObjData(name,nch,action,nobjs,attr,rtnCode)
++      subroutine fvsSVSObjData(namei,nch,actioni,nobjs,attr,rtnCode)
+       implicit none
+ 
+ c     set and/or gets the named SVS object attributes
+@@ -1319,10 +1329,12 @@
+       
+ !DEC$ ATTRIBUTES DLLEXPORT,C,DECORATE :: FVSSVSOBJDATA
+ !DEC$ ATTRIBUTES ALIAS:'FVSSVSOBJDATA':: FVSSVSOBJDATA
+-!DEC$ ATTRIBUTES REFERENCE :: NAME, NCH, ACTION, NOBJS, ATTR, RTNCODE
++!DEC$ ATTRIBUTES REFERENCE :: NAMEI, NCH, ACTIONI, NOBJS, ATTR, RTNCODE
+ 
+       integer :: nch,rtnCode,nobjs
+       real(kind=8)      :: attr(nobjs)
++      character(len=max(nch,0)) :: namei
++      character(len=3)  :: actioni
+       character(len=10) :: name
+       character(len=4)  :: action
+       
+@@ -1331,8 +1343,8 @@
+         return
+       endif
+         
+-      name=name(1:nch)
+-      action=action(1:3)
++      name=namei
++      action=actioni
+ 
+       rtnCode = 0
+       select case(name)
+@@ -1648,7 +1660,7 @@
+       end     
+ #endif
+ 
+-      subroutine fvsFFEAttrs(name,nch,action,nobjs,attr,rtnCode)
++      subroutine fvsFFEAttrs(namei,nch,actioni,nobjs,attr,rtnCode)
+       implicit none
+ 
+ c     set and/or gets the named FFE variables
+@@ -1669,10 +1681,12 @@
+ 
+ !DEC$ ATTRIBUTES DLLEXPORT,C,DECORATE :: FVSFFEATTRS
+ !DEC$ ATTRIBUTES ALIAS:'FVSFFEATTRS':: FVSFFEATTRS
+-!DEC$ ATTRIBUTES REFERENCE :: NAME, NCH, ACTION, NOBJS, ATTR, RTNCODE
++!DEC$ ATTRIBUTES REFERENCE :: NAMEI, NCH, ACTIONI, NOBJS, ATTR, RTNCODE
+ 
+       integer :: nch,rtnCode,nobjs
+       real(kind=8)      :: attr(nobjs)
++      character(len=max(nch,0)) :: namei
++      character(len=3)  :: actioni
+       character(len=10) :: name
+       character(len=4)  :: action
+       
+@@ -1681,8 +1695,8 @@
+         return
+       endif
+         
+-      name=name(1:nch)
+-      action=action(1:3)
++      name=namei
++      action=actioni
+ 
+       rtnCode = 0
+       

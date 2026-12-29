@@ -20,8 +20,8 @@ function _list_units(s)::Union{Nothing,ListUnits}
     lk = ppe_link(s); lk === nothing && return get(_mrep(s).e, :units, nothing)
     return lk.quiet ? nothing : lk.P.lists
 end
-"SAMWT and CISN of a list's first record: in a landscape run the stand's weight (PPWEIG) and its internal number (PPISN)."
-_list_weight(s) = (lk = ppe_link(s); lk === nothing ? (s.plot.sample_weight, " "^11) : (ppweig(lk.P, lk.istnd), lk.P.st[lk.istnd].cisn))
+"SAMWT and CISN of a list's first record: in a landscape run the stand's weight (PPWEIG, which has DEBUG text) and its internal number (PPISN)."
+_list_weight(s) = (lk = ppe_link(s); lk === nothing ? (s.plot.sample_weight, " "^11) : (ppweig(lk.P, lk.istnd; tr = true), lk.P.st[lk.istnd].cisn))
 
 "filopn.f:62-83: a run starts by deleting the lists that an earlier one left."
 delete_old_lists!(u::ListUnits) = (for x in (".trl", ".fst", ".sng"); rm(u.base * x; force = true); end; u)
@@ -74,7 +74,9 @@ function _list_directed(items...)::String
 end
 # REAL*4: nine digits, as F with four blanks after it from 0.1 up to 1E9, else with an exponent
 function _ld_real(x::Float32)::String
+    isfinite(x) || return lpad(isnan(x) ? "NaN" : x > 0 ? "Infinity" : "-Infinity", 16)
     x == 0f0 && return lpad(signbit(x) ? "-0.00000000" : "0.00000000", 12) * "    "
+    isfinite(x) || return lpad(isnan(x) ? "NaN" : x > 0 ? "Infinity" : "-Infinity", 16)
     a = abs(Float64(x)); e = parse(Int, split(@sprintf("%.8e", a), 'e')[2])       # the exponent after rounding to nine digits
     -1 <= e < 9 || return lpad(@sprintf("%.8E", Float64(x)), 16)
     return lpad(Printf.format(Printf.Format("%." * string(8 - e) * "f"), Float64(x)), 12) * "    "
@@ -197,8 +199,9 @@ function fvsstd_write!(s, iwho::Int, icyc::Int)
     isite = unsafe_trunc(Int32, met ? site * FT_TO_M : site)
     kage = icyc == 0 ? Int(s.plot.stand_age) : stand_age_at(s, jyr)              # IAGE as RESAGE left it
     kodfor = v isa Kootenai ? stand_kodfor(s) ÷ 100000 : stand_kodfor(s)
+    samwt, cisn = _list_weight(s)
     ffmt(io, "(' -999',3I5,3(1X,A),5X,3(1X,A),I3,E14.7,2(1X,A),5X,I4,12X,I9,1X,A3,I5,I2,I3,I5)", ip, icyc, jyr, rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(s.plot.mgmt_id, 4), 4), vara, dat, tim,
-         iwho == 1 ? "T" : "C", _list_ifint(s, iwho, icyc), _list_weight(s)[1], FVS_VERSION_DATE, _list_weight(s)[2], kage, kodfor,
+         iwho == 1 ? "T" : "C", _list_ifint(s, iwho, icyc), samwt, FVS_VERSION_DATE, cisn, kage, kodfor,
          isisp > 0 ? _fiajsp3(s.coef.code_fia[isisp]) : first(_ecoreg(s), 3), isite, Int(s.plot.points_inv), iba, ksdi)
     function line(r, i, tid, p, dp, dg, bal, pd, ph)
         x = _trl_values(s, r, i, tid, p, dp, dg, bal, met); k = met ? FT3_TO_M3 : 1f0

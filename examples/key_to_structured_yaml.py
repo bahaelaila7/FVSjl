@@ -154,7 +154,7 @@ def main(path, flat):
            '# an ordered sequence; sections only GROUP it (flattening top-to-bottom',
            '# reproduces the exact order). `treatments`, `species_groups` and',
            '# `event_monitor` are order-significant (define-before-use, same-cycle',
-           '# activities run in input order). See docs/KEYWORDS.md.',
+           '# activities run in input order). See docs/guide/KEYWORDS.md.',
            'stand:']
     cur = None
     for kind, payload in ents:

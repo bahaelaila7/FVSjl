@@ -8,7 +8,7 @@ set -u
 cd /workspace/FVSjl
 export BATCH=${BATCH:-2000}
 DIGCAP=${DIGCAP:-100}
-DIGQ=docs/fia_dig_queue.csv
+DIGQ=test/harness/fia/state/fia_dig_queue.csv
 SC=${SWEEP_WORK:-/workspace/FVSjl/.sweep_work}   # persistent /workspace volume (see run_expand_cycle.sh)
 mkdir -p $SC/expand
 LOGF=$SC/expand/cycle_last.log

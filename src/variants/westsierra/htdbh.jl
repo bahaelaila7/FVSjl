@@ -5,7 +5,7 @@
 # species' DK/DKK breast-height crossing — and it fires even with LHTDRG=false (regent condition
 # `.NOT.LHTDRG .OR. (LHTDRG.AND.IABFLG=1)` is TRUE when LHTDRG is false). CURARN(43,3)=P2/P3/P4, SPLINE(43)=Z.
 # Nonzero only for the CA-surrogate/GS/RW/MC species (the WS-native main species use the linear DK=AX+BX·HK
-# in regent, not this). MODE 0 (D→H, ws_htcalc-style) is a follow-on (not needed by regent's H→D path).
+# in regent, not this). MODE=0 (D→H) dubs heights in ws/cratet.f:451-592.
 # =============================================================================
 
 # ws/htdbh.f DATA CURARN(43,3) — Curtis-Arney P2 (col1), P3 (col2), P4 (col3); index = ISPC.

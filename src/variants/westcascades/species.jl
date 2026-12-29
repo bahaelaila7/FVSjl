@@ -16,7 +16,7 @@
 # Distinguishing infra is set by wc_grinit! (westcascades.jl): Reineke SDI, DGSD 1.7, seed 55329.
 # =============================================================================
 
-const WC_DATADIR = normpath(joinpath(@__DIR__, "..", "..", "..", "data", "westcascades"))
+const WC_DATADIR = DataDir("westcascades")
 
 coefficients(::WestCascades) = cached_coefficients(() -> load_species_coefficients(WC_DATADIR), "WC")
 

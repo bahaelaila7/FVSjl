@@ -67,3 +67,12 @@ const _XS_RC = Dict(String(a) => parse(Int, b) for (a, b) in (split(l) for l in 
     end
     rm(d; recursive = true, force = true)
 end
+
+# FOFEM refuses the fire's fuels: FMSOILHEAT writes its message and calls RCDSET(2,.TRUE.) (fire/vbase/fmsoilheat.f:243-245). FVSak_up ends with 20
+@testset "exit status after FOFEM's message (report $rep)" for rep in (true, false)
+    fx = joinpath(@__DIR__, "..", "fixtures", "tiered", "ak"); d = mktempdir(); st = Ref(-1)
+    cp(joinpath(fx, "666760633126144_simfire.key"), joinpath(d, "x.key")); cp(joinpath(fx, "stands.db"), joinpath(d, "stands.db"))
+    out = cd(() -> FVSjl.run_keyfile("x.key"; variant = FVSjl.variant_from_code("AK"), output = rep ? :mainout : nothing, status = st), d)
+    @test st[] == 20
+    @test occursin("FMSOILHEAT MESSAGE TEXT", out) == rep
+end

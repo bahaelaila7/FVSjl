@@ -3,7 +3,7 @@
 #
 # Many stands are projected side by side, one master cycle at a time. Source: the parent of commit bc6e2377 of
 # ForestVegetationSimulator (PPE was deleted there); file names below are of ppbase/src. The program is driven by the master
-# keywords (ppe_keywords.jl); docs/PPE_PORT.md lists every keyword and routine.
+# keywords (ppe_keywords.jl); docs/design/PPE_PORT.md lists every keyword and routine.
 #
 # FVS keeps one stand in COMMON and swaps stands through direct access files (PUTSTD/GETSTD). Here each stand is its own
 # `StandState` with its own `SumRun` (io/summary.jl), advanced by `sum_step!`, one call per stand cycle; the swapping
@@ -124,6 +124,7 @@ mutable struct PpeRun
     lists::Any                       # ListUnits: the files of TREELIST, CUTLIST, ATRTLIST, FVSSTAND and SNAGOUT (io/report_treelists.jl)
     nend::Int                        # stand cycles completed so far (GRCEND), and of the reports in `gen` with rows written there: where a row begins,
     ends::Dict{Int,Vector{NTuple{2,Int}}}    # and the number of the cycle that it closes (`ppe_row_end!`)
+    evcod::Any; evlast::Any          # IEVCOD, the constants and TSTV5 as the stands loaded so far have left them, and the last of these stands
 end
 Base.deepcopy_internal(p::PpeRun, ::IdDict) = p        # a stand's link to the run stays the same when the stand is copied
 
@@ -139,6 +140,8 @@ mutable struct PpeLink
 end
 PpeLink(P, i) = PpeLink(P, i, 0, nothing, 1, nothing, false)
 ppe_link(s) = s.control.ev_x.ppe::Union{Nothing,PpeLink}
+"PPBRPH (ppbrph.f): the phase in which a new branch was split off, 0 for a stand that starts its cycle in the ordinary way."
+ppe_phase(s) = (l = ppe_link(s); t = l.P.st[l.istnd]; isempty(t.todo) ? 0 : t.todo[end].phase)
 
 function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVariant; faithful::Bool, date, time, pause_file)
     ms = StandState(variant; faithful = faithful)
@@ -150,7 +153,7 @@ function PpeRun(kr::KeywordReader, base::AbstractString, variant::AbstractVarian
                false, false, nothing, false,
                true, true, true, true, true, false, false, 0, 0, 16, 14, " LBW", PPE_NSET, 0,
                (PPE_NSET, PPE_NSET), (PPE_NOTSET, PPE_NOTSET), "-1", "-1", String[], "", Any[],
-               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, zeros(Int32, _OP_MAXACT), Tuple{Float32,Float32,Float32,Bool}[], delete_old_lists!(ListUnits(kr, String(base))), 0, Dict{Int,Vector{NTuple{2,Int}}}())
+               PpePrt[], 0, zeros(Float32, 10), false, true, PpeSpace(), PpeHarvest(), -1, 0f0, 0f0, (Int32(-1), 0f0), WwpbGP(), nothing, Set{String}(), nothing, 0, nothing, String(pause_file), nothing, zeros(Int32, _OP_MAXACT), Tuple{Float32,Float32,Float32,Bool}[], delete_old_lists!(ListUnits(kr, String(base))), 0, Dict{Int,Vector{NTuple{2,Int}}}(), nothing, nothing)
     kr.rep_state = ms
     return P
 end
@@ -202,13 +205,28 @@ end
 
 # GETSTD also brings back IRECNT, the count of keyword records, as it was when the stand was stored: the counts in messages after PROJECT
 # and YIELDS go on from there.
-ppe_getstd!(P::PpeRun, t::PpeStand) = (P.kr.record_count = t.irecnt; ppe_opsrt!(t.s, _opcom(t.s)); nothing)
+ppe_getstd!(P::PpeRun, t::PpeStand) = (P.kr.record_count = t.irecnt; P.pdebug && _tr_econ(P, ppe_link(t.s).istnd, t.s, t.icyc, "ECNGET"); ppe_opsrt!(t.s, _opcom(t.s)); ppe_evcod!(P, t.s); nothing)
+# It brings back ICOD-1 places of IEVCOD, the constants from ITOPRM on and ITST5 places of TSTV5 (getstd.f:301, :688, :747); an IF that did
+# not compile can read behind them (`EvLeft`).
+function ppe_evcod!(P::PpeRun, s::StandState)
+    if P.evcod === nothing
+        (P.prev === nothing || P.prev.control.ev_x.code === nothing) && return
+        P.evcod = deepcopy(P.prev.control.ev_x.code)
+    end
+    q = P.evcod::EvCode; P.evlast === nothing || ev_tst5!(q, P.evlast)
+    P.evlast = s; ev_tst5!(q, s); s.control.ev_x.code === nothing && return
+    e = s.control.ev_x.code::EvCode; n = e.icod - 1; k = e.itoprm
+    copyto!(q.cod, 1, e.cod, 1, n); copyto!(e.cod, n + 1, q.cod, n + 1, length(q.cod) - n)
+    copyto!(q.con, k, e.con, k, length(q.con) - k + 1); copyto!(e.con, 1, q.con, 1, k - 1); copyto!(e.tst5, q.tst5)
+    return
+end
 
 # PPWEIG (ppweig.f): the weight of a stand in the composites.
-function ppweig(P::PpeRun, i::Int)::Float32
+function ppweig(P::PpeRun, i::Int; tr::Bool = false)::Float32
     t = P.st[i]
     w = P.lareas ? t.area : t.samwt
     w <= 0f0 && (w = 1f0)
+    tr && P.pdebug && _tr_ppweig(P, i, t.brchwt * w)
     return t.brchwt * w
 end
 
@@ -224,7 +242,8 @@ end
 
 # ── schedule (instnd.f, sched.f, inscyc.f, mstime.f) ───────────────────────────────────────────────────────────────
 "INSCYC (inscyc.f): make `ibound` years after IY(ifrom) a cycle boundary. Returns (ISPOT, NCYC); ISPOT 0 = it was one already."
-function ppe_inscyc!(iy::Vector{Int}, ncyc::Int, ifrom::Int, ibound::Int)
+function ppe_inscyc!(iy::Vector{Int}, ncyc::Int, ifrom::Int, ibound::Int; tr = nothing)
+    tr === nothing || return _tr_inscyc!(tr, iy, ncyc, ifrom, ibound)
     y = iy[ifrom] + ibound; ispot = 0; past = true
     for i in ifrom:ncyc+1
         ispot = i
@@ -250,6 +269,7 @@ function ppe_mstime!(P::PpeRun, ncyc::Int, iy1::Int)::Int
     P.lstyr || (P.lstyr = true; P.miy[1] = iy1)
     P.lmint = true
     for i in 2:MAXCY1; P.miy[i] += P.miy[i-1]; end
+    P.pdebug && pw(P, "(/' IN MSTIME, MNCYC =',I3,'; MIY ='/((1X,20I5)))", P.mncyc, P.miy[1:P.mncyc+1])
     return ncyc
 end
 
@@ -287,6 +307,11 @@ function ppe_schedule!(P::PpeRun, s::StandState)
     end
     # SCHED
     nc2 = ncyc + 1; ic2 = 1; mc2 = P.mncyc + 1
+    if P.pdebug                                                                           # sched.f:57
+        pw(P, "(/' IN SCHED: MNCYC=',I3,'; NCYC=',I3,'; MICYC=',I3,'; INCYC= ',I3,'; ICYC= ',I3)", P.mncyc, ncyc, P.micyc, 0, 1)
+        z = copy(iy); any(!=(0), @view z[ncyc+1:end]) || (z[ncyc+1:end] .= -1)            # an IY that INITRE left unset is -1
+        pw(P, "(' MIY=',20I5)", P.miy[1:mc2]); pw(P, "('  IY=',20I5)", z[1:nc2])
+    end
     for im2 in 1:mc2
         while true
             ic2 += 1                                                                      # 10
@@ -303,7 +328,7 @@ function ppe_schedule!(P::PpeRun, s::StandState)
             end
             iy[ic2] == miy[im2] && break
             iy[ic2] < miy[im2] && continue
-            _, ncyc = ppe_inscyc!(iy, ncyc, ic2 - 1, nyrs)
+            _, ncyc = ppe_inscyc!(iy, ncyc, ic2 - 1, nyrs; tr = P.pdebug ? (P, 1, 10) : nothing)
             nc2 += 1
             break
         end
@@ -311,6 +336,7 @@ function ppe_schedule!(P::PpeRun, s::StandState)
     k = findfirst(==(miy[mc2]), @view iy[2:MAXCY1])
     ncyc = k === nothing ? MAXCY1 - 1 : k
     j = findfirst(==(miy[1]), @view iy[1:MAXCYC])
+    P.pdebug && _tr_sched2(P, iy, ncyc, (j === nothing ? MAXCYC : j) - 1, 1, 1)
     return iy, ncyc, (j === nothing ? MAXCYC : j) - 1
 end
 
@@ -319,7 +345,7 @@ function ppe_sched2!(P::PpeRun, t::PpeStand)
     s = t.s; c = s.control
     iy = Int.(c.cycle_year); push!(iy, 0); ncyc = Int(c.ncycle_eff); n0 = ncyc
     myr = P.miy[P.micyc]
-    ispot, ncyc = ppe_inscyc!(iy, ncyc, t.icyc, myr - iy[t.icyc])
+    ispot, ncyc = ppe_inscyc!(iy, ncyc, t.icyc, myr - iy[t.icyc]; tr = P.pdebug ? (P, t.icyc, t.icyc > 1 ? iy[t.icyc] - iy[t.icyc-1] : 10) : nothing)
     if ispot == 0
         j = findfirst(i -> iy[i] == myr, t.icyc:MAXCYC)
         ispot = j === nothing ? MAXCYC : t.icyc + j - 1
@@ -332,7 +358,10 @@ function ppe_sched2!(P::PpeRun, t::PpeStand)
         pw(P, "(/' NOTE:',I3,' CYCLE(S) WAS(WERE) DELETED FROM INTERNAL',' STAND NUMBER ',A11,'; STAND ID: ',A26,'  MGMTID: ',A4/T9," *
               "'MASTER CYCLE NUMBER',I3,' COVERS YEARS',I5,' TO',I5)", idel, t.cisn, t.stdid, t.mgmid, P.micyc, P.miy[P.micyc-1], myr)
         # (INCYC is not reset: it counts the deleted cycles too, but mode 2 grows the stand by exactly one cycle)
+        P.pdebug && _tr_sched2(P, iy, ncyc, t.incyc, t.icyc, t.ipmode)
         t.incyc = t.icyc
+    elseif P.pdebug
+        _tr_sched2(P, iy, ncyc, t.incyc, t.icyc, t.ipmode)
     end
     if ncyc != n0 || any(iy[i] != c.cycle_year[i] for i in 1:MAXCY1)
         ppe_set_years!(s, iy, ncyc)
@@ -356,6 +385,7 @@ function ppe_instnd!(P::PpeRun)
     nostnd(P) + 1 > PPE_MXSTND && pperrp!(P, false, 4)
     ist = P.istnd = nostnd(P) + 1
     gp_adsd!(P.gp, ist)
+    P.pdebug && pw(P, "(/' IN INSTND, CALLING INITRE, ISTND =',I4)", ist)
     s = StandState(P.variant; faithful = P.faithful); c = s.control
     if prev !== nothing
         c.ak_forfound = prev.control.ak_forfound; c.dbs_out_file = prev.control.dbs_out_file; c.dbs_inited = prev.control.dbs_inited
@@ -368,6 +398,8 @@ function ppe_instnd!(P::PpeRun)
     kr.rep_state = s
     tm = P.ltmpac ? ppe_template_load!(P, s) : nothing
     prev === nothing || copyto!(c.ipvec, prev.control.ipvec)             # IPVEC, as in read_stand
+    d = kr.dbstk::Union{Nothing,DbStack}                                 # GRINIT: DBINIT; each stand keeps its own /DBSTK/ (putstd.f, chput.f)
+    d === nothing || (kr.dbstk = DbStack(copy(d.subnam), 0, d.wk4, d.sdi, d.ieqn, d.itodo, d.saved))      # the SAVEd locals are the program's
     reason = initialize!(s, kr, P.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
     ppe_template_merge!(s, tm)
     rcdset!(P.ms, Int(c.error_code))
@@ -405,7 +437,7 @@ end
 function ppe_carry_commons!(s::StandState, prev::StandState)
     c = s.control; pc = prev.control
     c.cr_ispmap13_bh |= pc.cr_ispmap13_bh
-    c.ev_x.xreg = copy(pc.ev_x.xreg); c.ev_x.sql_rval = pc.ev_x.sql_rval
+    ev_carry!(s, prev); c.ev_x.sql_rval = pc.ev_x.sql_rval
     copyto!(c.fm_tcwd, pc.fm_tcwd); cfim_carry!(c.cfim, pc.cfim, s.variant)
     carry_tree_slots!(s.trees, prev.trees; own_tail = c.intree_tail >= 0)
     op_carry_iseq!(s, prev)
@@ -427,6 +459,11 @@ function ppe_begin!(P::PpeRun, t::PpeStand)
     s = t.s
     ffe = s.fire !== nothing && s.fire.active
     db = _ppe_dbs_wanted(s)
+    dbg_inventory!(s)
+    if P.pdebug                                                          # instnd.f:307-328
+        pw(P, "(' CALLING CVBROW, CYCLE=',I2)", 0); pw(P, "(' CALLING CVCNOP, CYCLE =',I2)", 0); pw(P, "(' CALLING STATS, CYCLE=',I2)", 0)
+        pw(P, "(/' CALLING LDSUM & STOPRT FROM INSTND.')"); _tr_stoprt(P, "INITIAL", 2)
+    end
     col = stand_collect!(s, inventory_stats(s); case = P.istnd, keypath = P.base, date = P.date, time = P.time, has_db = db,
                          all_pf = P.hv.ihvext == 1)                      # external selection wants FMPOFL's kill also without the report
     t.run = sum_begin(devnull, s; period = 10, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
@@ -450,10 +487,14 @@ function ppe_dbs_path!(s::StandState, run, path::String)
 end
 "BMOUT's rows for FVS_BM_Main, _Tree, _BKP and _Vol (JBMDB): `k` = 1 to 4; true = the table only, the text file is left out."
 function ppe_dbs_bm!(P::PpeRun, k::Int, ist::Int, iyr::Int, r)
-    t = P.st[ist]; o = t.run.kw.dbs_out; c = t.s.control
+    t = P.st[ist]
+    return wwpb_dbs_row!(t.s, t.run, k, iyr, r)
+end
+function wwpb_dbs_row!(s::StandState, run, k::Int, iyr::Int, r)
+    o = run.kw.dbs_out; c = s.control
     (o === nothing || !((c.dbs_bm_main, c.dbs_bm_tree, c.dbs_bm_bkp, c.dbs_bm_vol)[k])) && return false
     (write_dbs_bm_main!, write_dbs_bm_tree!, write_dbs_bm_bkp!, write_dbs_bm_vol!)[k](o.path, o.caseid, o.sid, [(iyr, r)])
-    return mr_dbonly(t.s, ("PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL")[k])
+    return mr_dbonly(s, ("PPBMMAIN", "PPBMTREE", "PPBMBKP", "PPBMVOL")[k])
 end
 "DBSSUMRY (SUMOUT) and DBSCMPU (OPLIST) from YIELDS: the rows of a stand each time its yields are printed."
 function ppe_dbs_yields!(P::PpeRun, t::PpeStand, rows)
@@ -483,6 +524,10 @@ end
 "One stand cycle: GRINCR, GRADD, and GRCEND after it. `seam` = the rendezvous of a mode 2 cycle (the pine beetle)."
 function ppe_cycle!(P::PpeRun, t::PpeStand; seam = nothing)
     ppe_step!(P, t, t.icyc - 1; seam)
+    if P.pdebug                                                          # grcend.f:33, stoprt.f:95
+        pw(P, "(/,' IN GRCEND, CALLING LDSUM & STOPRT, CYCLE = ',I4,'; CISNUM=',A10)", t.icyc, t.cisn)
+        _tr_stoprt(P, "NORMAL", _mrep(t.s).ontrem > 0f0 ? 4 : 2)
+    end
     t.hv[:iend] = (P.nend += 1)                                          # GRCEND
     crn_keep!(P, t.s, Int(cycle_year_at(t.s.control, t.icyc - 1)), false)
     ppe_fmpofl!(P, t)
@@ -517,7 +562,12 @@ function _ppe_quiet_copy(P::PpeRun, t::PpeStand)
 end
 function ppe_grstnd!(P::PpeRun, t::PpeStand)
     ppe_svs_get!(P, t)
-    while t.icyc <= t.incyc; ppe_cycle!(P, t); end
+    tr() = P.pdebug && pw(P, "(/' IN GRSTND: CYCLE = ',I2,' INCYC=',I2)", t.icyc, t.incyc)
+    tr()
+    while t.icyc <= t.incyc
+        P.pdebug && pw(P, "(/' IN GRSTND, CALLING TREGRO, LTRIP=',L2)", t.s.control.tripling)
+        ppe_cycle!(P, t); tr()
+    end
     ppe_svs_put!(P, t)
     return
 end
@@ -527,7 +577,9 @@ function ppe_groend!(P::PpeRun, t::PpeStand)
     sum_step!(t.run, t.icyc - 1)
     dbs_write!(t.run.kw.dbs_out, filter(k -> !(k in (:summary, :compute)), _DBS_ALL); final = true)     # those two come from YIELDS
     t.done = true
+    P.pdebug && _tr_stoprt(P, "FINAL", 1)
     cheapo_vols!(t.s, :last); cheapo_label!(t.s)
+    _tr_putstd(P, P.istnd, t)
     _ppe_flush_reports!(P, t.s)
     (t.s.wpbr isa WpbrState && t.s.wpbr.active) && br_write_lists(t.s.wpbr)
     if !P.kr.heading_done; else
@@ -570,6 +622,7 @@ function ppe_pparps!(P::PpeRun, t::PpeStand)
     col = [ic <= nc ? 1 : 0 for ic in 1:3]
     isn() = lpad(ist, 4) * join(col) * "0000"
     t.cisn = isn()
+    P.pdebug && _tr_pparps(P, ist)
     rn2 = deepcopy(t.s.rng)            # both random number streams run on from one replication to the next, so that each has its own
     for _ in 1:n-1
         P.istnd += 1
@@ -579,6 +632,8 @@ function ppe_pparps!(P::PpeRun, t::PpeStand)
         u = ppe_copy_stand(P, t); u.cisn = isn(); u.s.control.ev_x.ppe.istnd = P.istnd
         u.s.rng = deepcopy(rn2)
         push!(P.st, u); push!(P.isnsrt, P.istnd)
+        _tr_putstd(P, P.istnd, u)
+        P.pdebug && _tr_pparps(P, P.istnd)
     end
     return
 end
@@ -613,9 +668,12 @@ end
 
 # LDAREA (ldarea.f): AREAS from the AREALOCS file.
 function ppe_ldarea!(P::PpeRun)
+    P.pdebug && pw(P, "(/' IN LDAREA, LAREAS=',L2)", P.lareas)
     P.lareas && return
     P.isnsrt = ppe_idsort(P)
-    ppe_splaex!(P.sp, [t.stdid for t in P.st], P.isnsrt) == 2 && return
+    irc = ppe_splaex!(P.sp, [t.stdid for t in P.st], P.isnsrt)
+    P.pdebug && pw(P, "(/' IN LDAREA, IRC FROM SPLAEX=',I2,' NOSTND=',I5)", irc, nostnd(P))
+    irc == 2 && return
     n = 0
     for (i, t) in enumerate(P.st)
         a = ppe_splaar(P.sp, i)
@@ -631,11 +689,13 @@ end
 function ppe_main!(P::PpeRun)
     while true
         what = ppin!(P)                                                  # 20
+        P.pdebug && pw(P, "(/' IN MAIN: LRESTR=',L2,'; LASTIN=',L2,'; ISTND=',I6)", P.lrestr, P.lastin, P.istnd)
         if what === :stand
             t = ppe_instnd!(P)
             ppe_cycle_lists!(P, t)
             ppe_grstnd!(P, t)
             rows = ppe_rows(P, t)                                         # (keeps STOPRT's inventory record of INSTND, too)
+            _tr_putstd(P, P.istnd, t)
             ppe_pparps!(P, t)
             pw(P, "(//' SUMMARY UP TO MASTER STARTING YEAR:')")
             ppe_sumout!(P, t, rows; title = t.s.control.title)
@@ -643,6 +703,7 @@ function ppe_main!(P::PpeRun)
             pnote(P, "(' Note: Stand',I7,' (ID: ',A,') completed initial processing.')", nostnd(P), rstrip(t.stdid))
             continue
         end
+        what === :project && P.pdebug && pw(P, "(/' IN MAIN, LPAUSE=',40L2)", P.lpause)
         what === :project && (gp_clos!(P.gp, 0); gp_cset!(P.gp, P.miy, P.mncyc))      # ALINIT
         while true
             ppe_ldarea!(P)                                               # 40
@@ -650,7 +711,9 @@ function ppe_main!(P::PpeRun)
             P.leorun = P.micyc > P.mncyc
             pnote(P, "(/' Note: Starting master cycle',I3,' of ',I3)", P.micyc - 1, P.mncyc)
             ppe_master_cycle!(P)
+            P.pdebug && pw(P, "(/' IN MAIN AT 209, LEORUN=',L2)", P.leorun)
             P.leorun && break
+            P.pdebug && pw(P, "(/' IN MAIN AT 210, MICYC=',I4,' LPAUSE(MICYC-1)=',L2)", P.micyc, P.lpause[P.micyc-1])
             P.lrestr = P.lpause[P.micyc-1]
             P.lrestr && break
         end
@@ -673,6 +736,7 @@ function ppe_master_cycle!(P::PpeRun)
     k = 0; mode2 = Int[]
     while (k += 1) <= nostnd(P)                                          # the list can grow while it is worked through
         ist = P.istnd = P.isnsrt[k]; t = P.st[ist]
+        P.pdebug && (_tr_ppmain55(P, k); pw(P, "(/' IN MAIN, CALLING GETSTD, CISNUM(',I6,')= ',A11)", ist, t.cisn))
         ppe_getstd!(P, t)
         if P.hv.lhvall
             v4 = t.s.control.ev_x.tstv4; old = get(v4, 9, nothing)
@@ -683,16 +747,18 @@ function ppe_master_cycle!(P::PpeRun)
         end
         ppe_oprdat!(P, t)
         ppe_mode!(P, t)                                                  # PPINTR
+        P.pdebug && pw(P, "(' IN PPINTR: ISTND,IPMODI= ',2I5)", ist, t.ipmode)
         _ppe_note_stand(P, k, t, 1)
         ppe_sched2!(P, t)
         if t.ipmode >= 2
-            ppe_phase1!(P, t); push!(mode2, ist)
+            ppe_phase1!(P, t); push!(mode2, ist); _tr_putstd(P, ist, t)
             continue
         end
         ppe_grstnd!(P, t)
         P.hv.lhvall && hvfxlb!(P, ist)
-        P.leorun && ppe_groend!(P, t)
+        P.leorun ? ppe_groend!(P, t) : _tr_putstd(P, ist, t)
     end
+    P.pdebug && (_tr_ppmain55(P, k); pw(P, "(/' IN MAIN (ALSTD2) NOSTND=',I5,'; IMDSUM= ',I8)", nostnd(P), count(t -> t.ipmode > 1, P.st)))
     isempty(mode2) || ppe_interact!(P)
     return
 end

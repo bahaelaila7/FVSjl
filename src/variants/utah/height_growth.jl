@@ -48,10 +48,14 @@ function height_growth!(s::StandState, ::Utah; scale::Float32 = 1.0f0)
     # Every record reaches label 201 (ut/htgf.f:729-762): the PROB≤0, small (→ REGENT) and woodland (CASE(11:16,24),
     # REGENT) records with HTG=0, so TEMHTG and the size cap below apply to them too — a record already above the cap
     # leaves HTGF with HTG=0.1 (REGENT then overwrites it for D<XMAX).
+    D = dbg(s, "HTGF")
+    D && rptl(s, " HTGF MULT= ", _dbg_xhmult(s), "  SCALE= ", scale)
     @inbounds for i in species_major_order(s)
         sp = Int(t.species[i]); h = t.height[i]
         htg = _ut_htg_large(s, i, sp, scale, zon, lsimap, ba, avh, dgsd, relden, iage, iy1, cur_year, icyc,
-                            ht_bau, agerng)
+                            ht_bau, agerng, D)
+        dbg_any(s) && _tr_mishgf0(s, i)
+        D && dbg_mark(s, i)
         t.temhtg[i] = htg                                           # ut/htgf.f:736 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, h, s.control.sp_size_cap[sp, 4])   # ut/htgf.f:740-743 SIZCAP(ISPC,4)
     end
@@ -62,7 +66,7 @@ end
 # the model (PROB≤0, the small trees and the woodland species left to REGENT).
 function _ut_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, zon::Bool, lsimap::Int, ba::Float32,
                        avh::Float32, dgsd::Float32, relden::Float32, iage::Int, iy1::Int, cur_year, icyc::Int,
-                       ht_bau, agerng::Float32)::Float32
+                       ht_bau, agerng::Float32, D::Bool = false)::Float32
     p, t, c = s.plot, s.trees, s.calib
     elev = p.elevation
     @inbounds begin
@@ -89,11 +93,16 @@ function _ut_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, zon::Bool
             end
             return _ut_htg_crsurr(sp, ssite, d, h, t.diam_growth[i], bark, bautba,
                 t.birth_age[i], agerng, ba, Float32(t.crown_ratio[i]), c.htg_cor[sp], scale,
-                zzr, xht; mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
+                zzr, xht; mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
         elseif sp == 20 || sp == 21
             # ut/htgf.f CASE(20,21) small gate = DEFAULT: DBH<1.0 → REGENT (HTG stays 0).
             d < 1.0f0 && return 0f0
             ssite = p.sp_site_index[sp]
+            if D
+                rptl(s, " IN HTGF, CALLING FINDAG I= ", i, " ISPC= ", sp, " D1= ", d, " D2= ", 0f0, " H= ", h, " SITAGE= ", 0f0, " SITHT= ", 0f0, " AGMAX= ", 0f0,
+                     " HTMAX= ", 0f0, " HTMAX2= ", 0f0, " DEBUG= ", true)
+                _dbg_mcbi!(s, i, sp, sp, scale, scale * xht * fexp(c.htg_cor[sp]))
+            end
             return _ut_htg_mcbi(sp, ssite, d, h, avh, Float32(t.crown_pct[i]), c.htg_cor[sp], scale, xht;
                                 mis = mis_hg_mult(s, i))
         end
@@ -108,18 +117,21 @@ function _ut_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, zon::Bool
         cof4 = UT_HTCOF[k, 4]; cof5 = UT_HTCOF[k, 5]; cof6 = UT_HTCOF[k, 6]
         cof7 = UT_HTCOF[k, 7]; cof8 = UT_HTCOF[k, 8]; cof9 = UT_HTCOF[k, 9]
         htg = 0.1f0
+        D && rpt(s, "(' COFS= ',9F10.4)", cof1, cof2, cof3, cof4, cof5, cof6, cof7, cof8, cof9)
         if h > 4.5f0 && (_UT_XI1 + cof1) > d && (_UT_XI2 + cof2) > h && d > 0.1f0
             y1 = (d - _UT_XI1) / cof1
             y2 = (h - _UT_XI2) / cof2
             fby1 = flog(y1 / (1f0 - y1))
             fby2 = flog(y2 / (1f0 - y2))
             z = (cof4 + cof6 * fby2 - cof7 * (cof3 + cof5 * fby1)) * fpow(1f0 - cof7 * cof7, -0.5f0)
+            D && _dbg_sbb_y!(s, k, d, h, y1, y2, cof1, cof2)
             zbias = zon ? UT_AZBIAS[sp] + UT_BZBIAS[sp] * (elev - 20f0) : 0f0
             (z - zbias >= 2f0 && zbias < 0f0) && (zbias = 0f0)
             z -= zbias
             zadj = 0.1f0 - 0.10273f0 * z + 0.00273f0 * z * z       # UT: unconditional (ut/htgf.f:661)
             zadj < 0f0 && (zadj = 0f0)
             z += zadj
+            D && (_dbg_sbb_z!(s, i, k, d, y1, y2, fby1, fby2, z); iage > 0 && icyc == 0 && rptl(s, " I, ISPC, IXAGE= ", i, sp, Int(iage + cur_year - iy1)))
             # ut/htgf.f:667-693 young-small-tree HTG accelerator (Targhee). Cycle-1 only, young (10<IXAGE<40),
             # small (D<9), Z<2. ZADJ=.3564·DG·FINT/YR·CLOSUR (CLOSUR=PCT/100, =1 if RELDEN<100), +10% for IICR 8/9.
             if iage != 0 && icyc == 0
@@ -127,6 +139,7 @@ function _ut_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, zon::Bool
                 if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
                     zadja = 0.3564f0 * t.diam_growth[i] * scale
                     closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
+                    D && rpt(s, _F_SBB_9650Z, zbias, elev, Float32(ixage), zadja, scale * 10f0, 10f0, t.diam_growth[i], closur)
                     zadja *= closur
                     (iicr == 9 || iicr == 8) && (zadja *= 1.1f0)
                     z += zadja; z > 2.0f0 && (z = 2.0f0)
@@ -138,10 +151,13 @@ function _ut_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, zon::Bool
                 psi = cof8 * fpow((dia - _UT_XI1) / (_UT_XI1 + cof1 - dia), cof9) *
                       fexp(z * fpow(1f0 - cof7 * cof7, 0.5f0) / cof6)
                 hh = (psi / (1f0 + psi)) * cof2 + _UT_XI2
+                D && rpt(s, "(1X,'IN HTGF DIA=',F7.3,'DIA+10=',F7.3,'H=',F7.1,'SITE=',F5.0,'DIA GR=',F8.3,'Z=',E15.8,'NEW H=',F8.1,I3)", d, dia, h,
+                         p.sp_site_index[Int(p.site_species)], t.diam_growth[i], z, hh, i)
                 hh < h && (hh = h)
                 htg = hh - h
                 sp == 5 && (htg *= 0.95f0)                          # BS spruce (ut/htgf.f:727)
                 htg < 0.1f0 && (htg = 0.1f0)
+                D && rptl(s, " I,HTG(I)= ", i, htg)
             end
         end
         # finalize (ut/htgf.f:730): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF. MISHGF=1, HTCON=htg_cor (0 for utt01).
@@ -179,7 +195,7 @@ Per-tree ut/htgf.f CASE(17:19,22) CR-surrogate height increment (GB/NC/FC/BE). E
 function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi::Float32, bark::Float32,
                         bautba::Float32, ap0::Float32, agerng::Float32, ba::Float32, pct::Float32,
                         htcon::Float32, scale::Float32, zzran::Float32, xht::Float32 = 1f0; mis::Float32 = 1f0,
-                        dstag::Union{Nothing,Float32} = nothing)::Float32
+                        dstag::Union{Nothing,Float32} = nothing, T = nothing, i::Int = 0)::Float32     # T: the stand when HTGF's DEBUG is on
     # ADJUST (ut/htgf.f:309-315) uses SITEAR(ISPC) directly (unfloored).
     adjust = sp == 17 ? 1.0f0 :
              sp == 22 ? 1.3f0 - 0.02f0 * (ssite - 15f0) :
@@ -194,7 +210,12 @@ function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi:
     dfut = d + dgi / bark
     hhe2 = _ut_hhe(agefut, tsite, bautba)
     hhu2 = _ut_hhu(sp, dfut, tsite, ba)
-    htg = (hhe2 - hhe1) * adjust
+    if T !== nothing
+        r = max(1f0 - bautba, 0.728f0)
+        rptl(T, " IN HTGF 1ST CALL TO GEMHT= ", hhe1, hhu1, tsite, d, ap, max(ap, 30f0), bautba, r)
+        rptl(T, " IN HTGF 2ND CALL TO GEMHT= ", hhe2, hhu2, tsite, dfut, agefut, max(agefut, 30f0), bautba, r)
+    end
+    htg = (hhe2 - hhe1) * adjust; xw = 0f0
     if agerng > 40f0 && ba >= 70f0
         if pct <= 10f0
             htg = hhu2 - hhu1
@@ -202,12 +223,14 @@ function _ut_htg_crsurr(sp::Int, ssite::Float32, d::Float32, hnow::Float32, dgi:
             hge = (hhe2 - hhe1) * adjust
             hgu = hhu2 - hhu1
             xwt = ((pct - 10f0) * (10f0 / 3f0)) / 100f0
-            htg = xwt * hge + (1f0 - xwt) * hgu
+            htg = xwt * hge + (1f0 - xwt) * hgu; xw = xwt
         end
     end
+    T !== nothing && T.control.dg_sd > 0f0 && rpt(T, _F_HTGF_9984, i, htg, zzran, scale)
     htg += zzran * 0.1f0                                       # ut/htgf.f:423
     dstag === nothing || (htg = htg * (dstag + 1f0) * 0.5f0)   # ut/htgf.f:428 ISTAGF ≠ 0 ⇒ HTG·(DSTAG+1)·0.5
     htg < 0.1f0 && (htg = 0.1f0)
+    T === nothing || rptl(T, " HTGF I,ISPC,XWT,HHE1,HHE2,HHU1,HHU2,HT,HTG = ", i, sp, xw, hhe1, hhe2, hhu1, hhu2, hnow, htg)
     # finalize (ut/htgf.f:730): HTG·SCALE·XHMULT·exp(HTCON)·MISHGF (the size cap follows TEMHTG in height_growth!)
     htg = htg * scale * xht * fexp(htcon)
     htg *= mis                                                 # ut/htgf.f:735 HTG·MISHGF
@@ -347,3 +370,5 @@ function _ut_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing, com
     end
     return s
 end
+
+const _F_HTGF_9984 = "(' ','IN HTGF 9984 FORMAT',I5,2X,3(F10.4,2X))"

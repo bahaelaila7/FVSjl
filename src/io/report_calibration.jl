@@ -47,6 +47,7 @@ function mr_calibration_open!(s)
     row(title, k; kw...) = _cal_row(s, title, "I4,2X", k; col = c0, kw...)
     row(["NUMBER OF RECORDS PER SPECIES"], [cnt[sp] for sp in order])
     if nd > 0
+        dbg_sec!(s, :dead); dbg_cratet_dead!(s)
         k = [count(i -> Int(t.species[i]) == sp && t.mort_code[i] == 7, n+1:n+nd) for sp in order]
         row(["NUMBER OF RECORDS CODED AS RECENT MORTALITY"], k)
         live, _ = _cal_iref(s, (i for i in seq if i <= n))
@@ -57,11 +58,15 @@ function mr_calibration_open!(s)
     end
     m.e[:iref] = order
     plain = v isa BlueMountains || v isa Teton || v isa WestSierra || v isa EastCascades
+    k0 = dbg_sec!(s, :heights)
     cn(f) = [count(i -> Int(t.species[i]) == sp && f(i), 1:n) for sp in order]
     row(["NUMBER OF RECORDS WITH MISSING HEIGHTS"], cn(i -> t.height[i] <= 0f0 && t.norm_ht[i] >= 0); plain)
     _cal_row(s, ["NUMBER OF RECORDS WITH BROKEN OR DEAD TOPS"], "I4,2X", cn(i -> t.norm_ht[i] < 0); plain,
              col = v isa SoutheastAlaska ? 549 : c0)                        # ak/cratet.f FORMAT 9007 has T549
+    dbg_sec!(s, :missing_cr)
     row(["NUMBER OF RECORDS WITH MISSING CROWN RATIOS"], cn(i -> t.crown_pct[i] <= 0); plain)
+    dbg_any(s) && dbg_cratet_calls!(s)
+    dbg_sec!(s, k0)
     return
 end
 
@@ -82,24 +87,30 @@ function mr_calibration_dg!(s, n::AbstractVector)
     return
 end
 
-"The rest of dgdriv.f's messages, then regent.f label 100: the small-tree calibration."
-function mr_calibration_htg!(s)
-    m = _mrep(s); m === nothing && return
-    s.trees.n == 0 && return calbstat_bare!(s)
-    # dgdriv.f DO 220: a measured increment past the current diameter inside bark (the reset itself: `_inventory_dg`, the variants' do220_dg)
+# dgdriv.f DO 220: a measured increment past the current diameter `dbh` inside bark (the reset itself: `_inventory_dg`, the variants' do220_dg)
+function mr_calibration_ib!(s, dbh::AbstractVector{Float32})
+    rpt_on(s) && s.control.growth_idg < 2 || return
     t = s.trees; b = _cal_lead(s.variant)
-    s.control.growth_idg < 2 && for i in 1:t.n
+    for i in 1:t.n
         (t.diam_growth[i] > 0f0 && t.height[i] > 4.5f0) || continue
-        ib = t.dbh[i] * variant_bratio(s, t.species[i], t.dbh[i], t.height[i])
+        ib = dbh[i] * variant_bratio(s, t.species[i], dbh[i], t.height[i])
         t.diam_growth[i] > ib && rpt(s, "(/'$(b)NOTE: FOR TREE ',I4,' DG (',F5.2,') IS GREATER THAN IB DBH (',F5.2,')'/'$(b)      DG RESET TO INSIDE BARK DBH.')",
                                      i, t.diam_growth[i], ib)
     end
+    return
+end
+
+"regent.f label 100: the small-tree calibration."
+function mr_calibration_htg!(s)
+    m = _mrep(s); m === nothing && return
+    s.trees.n == 0 && (rg_lstart_end!(s); return calbstat_bare!(s))
     ord = m.e[:iref]::Vector{Int}; c = s.calib; v = s.variant
     _cal_row(s, ["NUMBER OF RECORDS AVAILABLE FOR SCALING", "THE SMALL TREE HEIGHT INCREMENT MODEL"], "I4,2X", (c.cal_sm_n[sp] for sp in ord);
              col = (v isa Ontario || v isa OregonCoast || v isa Olympic) ? 49 : 48)
     _cal_row(s, ["INITIAL SCALE FACTORS FOR THE SMALL TREE", "HEIGHT INCREMENT MODEL"], "F5.2,1X", (c.cal_sm_cortem[sp] for sp in ord);
              col = v isa Ontario ? 49 : 48)
     calbstat_htg!(s, [(sp, Int(c.cal_sm_n[sp]), c.cal_sm_cortem[sp]) for sp in ord])
+    rg_lstart_end!(s)
     return
 end
 

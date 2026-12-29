@@ -1,12 +1,12 @@
 # =============================================================================
 # WWPB multi-stand landscape dispersal (bmatct.f / bmdrv.f, MXSTND>1).
 #
-# GOLDEN: scratchpad/wwpb/driver_bmatct_multi.f relinks the PRISTINE wwpb/bmatct.f
+# GOLDEN: test/oracle/drivers/wwpb/driver_bmatct_multi.f relinks the PRISTINE wwpb/bmatct.f
 # (ppework wwpb/src) over a 4-stand landscape with three Outside-World regimes
 # (A: OW-off pure interstand redistribution; B: OW floating UFLOAT=-1; C: OW
 # fixed constants). The Float32 hex below are the gfortran-16 outputs (verbatim);
 # bmatct_multi! must reproduce every one BIT-EXACT. Oracle-free at test time.
-# Reproduce the golden: cd scratchpad/wwpb && gfortran-16 -std=legacy -w
+# Reproduce the golden: cd test/oracle/drivers/wwpb && gfortran-16 -std=legacy -w
 #   -fno-automatic -Iinc_multi driver_bmatct_multi.f
 #   /workspace/.ppework/wwpb/src/bmatct.f -o drv_bmatct_multi && ./drv_bmatct_multi
 # =============================================================================

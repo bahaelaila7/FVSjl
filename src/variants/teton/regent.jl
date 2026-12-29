@@ -94,33 +94,7 @@ end
 function _tt_rg_cu_dg(sp::Int, civar::Bool, d::Float32, h::Float32, hk::Float32, htg::Float32,
                       bark::Float32, xrdgro::Float32, dgmx::Float32, scale2::Float32,
                       sj::Float32, lhtdrg::Bool, iabflg::Integer, aa::Float32)::Tuple{Float32,Float32}
-    local dk::Float32, dkk::Float32
-    if civar
-        # regent.f:821-829 CI PP height-diameter
-        dk = fexp(-1.10700f0 + 0.830144f0 * flog(hk))
-        dkk = h <= 4.5f0 ? d : fexp(-1.10700f0 + 0.830144f0 * flog(h))
-    elseif sp == 4 || sp == 11 || sp == 12
-        # regent.f:833-838 PM/UJ/RM: DKK floors to 0.1 BEFORE the H<4.5 ⇒ DKK=D override
-        dk = (hk - 4.5f0) * 10f0 / (sj - 4.5f0); dk < 0.1f0 && (dk = 0.1f0)
-        dkk = (h - 4.5f0) * 10f0 / (sj - 4.5f0); dkk < 0.1f0 && (dkk = 0.1f0)
-        h < 4.5f0 && (dkk = d)
-    elseif sp == 13 || sp == 16
-        # regent.f:853-901 BI/MC (SO/WC origin): linear dub, replaced by the inventory Curtis-Arney equation whenever
-        # the Wykoff calibration is off or did not happen (grinit LHTDRG(13/16)=.FALSE. ⇒ always).
-        dkk = 3.1020f0 + 0.0210f0 * h; dkk < 0f0 && (dkk = d)
-        dk = 3.1020f0 + 0.0210f0 * hk; dk < dkk && (dk = dkk + 0.01f0)
-        if !lhtdrg || iabflg == 1
-            p2, p3, p4 = sp == 16 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
-            hat3 = 4.5f0 + p2 * fexp(-p3 * fpow(3.0f0, p4))
-            dk = _tt_bimc_dk(hk, hat3, p2, p3, p4)
-            dkk = h <= 4.5f0 ? d : _tt_bimc_dk(h, hat3, p2, p3, p4)
-        end
-    else
-        # regent.f:903-913 MM/NC/OH Wykoff: BX=HT2, AX=HT1 (IABFLG=1) or the calibrated AA (IABFLG=0)
-        bx = TT_HT2[sp]; ax = iabflg == 1 ? TT_HT1[sp] : aa
-        dk = bx / (flog(hk - 4.5f0) - ax) - 1f0; dk < 0.1f0 && (dk = 0.1f0)
-        dkk = h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0
-    end
+    dk, dkk = _tt_rg_cu_dk(sp, civar, d, h, hk, sj, lhtdrg, iabflg, aa)
     local dg::Float32
     if civar                                        # regent.f:975-983
         h < 4.5f0 && (dkk = d)
@@ -159,6 +133,39 @@ function _tt_rg_cu_dg(sp::Int, civar::Bool, d::Float32, h::Float32, hk::Float32,
     arg = fpow(d * bark, 2f0) + dds                 # tt/regent.f:1046 (D*BARK)**2.0 = powf
     dg = sqrt(max(arg, 0f0)) - bark * d
     return (dg, bark)
+end
+
+# DBH of the heights HK and H, regent.f:820-917.
+@inline function _tt_rg_cu_dk(sp::Int, civar::Bool, d::Float32, h::Float32, hk::Float32,
+                              sj::Float32, lhtdrg::Bool, iabflg::Integer, aa::Float32)::Tuple{Float32,Float32}
+    local dk::Float32, dkk::Float32
+    if civar
+        # regent.f:821-829 CI PP height-diameter
+        dk = fexp(-1.10700f0 + 0.830144f0 * flog(hk))
+        dkk = h <= 4.5f0 ? d : fexp(-1.10700f0 + 0.830144f0 * flog(h))
+    elseif sp == 4 || sp == 11 || sp == 12
+        # regent.f:833-838 PM/UJ/RM: DKK floors to 0.1 BEFORE the H<4.5 ⇒ DKK=D override
+        dk = (hk - 4.5f0) * 10f0 / (sj - 4.5f0); dk < 0.1f0 && (dk = 0.1f0)
+        dkk = (h - 4.5f0) * 10f0 / (sj - 4.5f0); dkk < 0.1f0 && (dkk = 0.1f0)
+        h < 4.5f0 && (dkk = d)
+    elseif sp == 13 || sp == 16
+        # regent.f:853-901 BI/MC (SO/WC origin): linear dub, replaced by the inventory Curtis-Arney equation whenever
+        # the Wykoff calibration is off or did not happen (grinit LHTDRG(13/16)=.FALSE. ⇒ always).
+        dkk = 3.1020f0 + 0.0210f0 * h; dkk < 0f0 && (dkk = d)
+        dk = 3.1020f0 + 0.0210f0 * hk; dk < dkk && (dk = dkk + 0.01f0)
+        if !lhtdrg || iabflg == 1
+            p2, p3, p4 = sp == 16 ? (1709.7229f0, 5.8887f0, -0.2286f0) : (76.5170f0, 2.2107f0, -0.6365f0)
+            hat3 = 4.5f0 + p2 * fexp(-p3 * fpow(3.0f0, p4))
+            dk = _tt_bimc_dk(hk, hat3, p2, p3, p4)
+            dkk = h <= 4.5f0 ? d : _tt_bimc_dk(h, hat3, p2, p3, p4)
+        end
+    else
+        # regent.f:903-913 MM/NC/OH Wykoff: BX=HT2, AX=HT1 (IABFLG=1) or the calibrated AA (IABFLG=0)
+        bx = TT_HT2[sp]; ax = iabflg == 1 ? TT_HT1[sp] : aa
+        dk = bx / (flog(hk - 4.5f0) - ax) - 1f0; dk < 0.1f0 && (dk = 0.1f0)
+        dkk = h <= 4.5f0 ? d : bx / (flog(h - 4.5f0) - ax) - 1f0
+    end
+    return dk, dkk
 end
 
 # tt/regent.f loop 1 UTVAR height increment HTGRL (regent.f:463-491, 531-545) for a record of height H, crown CR (%).
@@ -255,6 +262,7 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                               saved_dbh::AbstractVector, temba::Float32, temccf::Float32,
                               pccfv::AbstractVector{Float32}, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rpt(s, _RG_9980, dbg_icyc(s))
     t.n == 0 && return s
     ctl = s.control
     ctl.growth_ifinth == 0 && return s                  # regent.f:1104 IF(IFINTH.EQ.0) GOTO 100
@@ -292,6 +300,8 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
     x = avh * (relden / 100f0); x > 300f0 && (x = 300f0)
     pctred = 1.11436f0 + x*(-0.011493f0 + x*(0.43012f-4 + x*(-0.72221f-7 + x*(0.5607f-10 - x*0.1641f-13))))
     pctred > 1.0f0 && (pctred = 1.0f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && rpt(s, _RW_9989, avh, relden, x, pctred)
+    jq = nper + 1                                       # J as the loops over the sub-periods leave it (trace)
     ihtg = ctl.growth_ihtg
     hst = 0f0                                           # FVS's REGENT-local H (static, 0 before any record)
     si6 = p.sp_site_index[6]
@@ -308,6 +318,7 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             si > shi && (si = shi); si <= slo && (si = slo + 0.5f0)
             rsimod = 0.5f0 * (1f0 + (si - slo) / (shi - slo))
             sj = p.sp_site_index[sp]
+            tr && rpt(s, _RW_9981, _site_rel(s, sp)..., _site_rel(s, sp)[2] * 100f0, sp, jq, 0f0)
         end
         snp = 0f0; snx = 0f0; sny = 0f0; nh = 0
         for k in i1:i2
@@ -325,6 +336,7 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             pccf_i = (1 <= ipccf <= length(pccfv)) ? pccfv[ipccf] : 0f0
             dropped = false
             for j in 1:nper
+                jq = j
                 rdj = rdnext[j]
                 ppccf = temccf <= 0f0 ? 0f0 : (rdj - temccf) / temccf
                 tpccf = pccf_i * ppccf
@@ -353,6 +365,7 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                             edh = _tt_smhtgf(sp, h, cr, tpccf, t.zrand[i], si6)
                         end
                         edh <= 0.1f0 && (edh = 0.1f0; t.zrand[i] = -999f0)
+                        tr && tt_smhtgf_trace!(s, i, sp, edh, saved_dbh[i], t.height[i])
                         sp == 6 && (edh *= rs6)
                     end
                     hk += edh
@@ -368,14 +381,18 @@ function tt_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                         edh = pothtg * pctred * vigor * rhcon[sp]
                     end
                     edh *= 0.5f0
+                    tr && rpt(s, _RW_9990, xv, vigor, edh)
                 end
             end
             dropped && continue
+            jq = nper + 1
             civar && (edh *= rhcon[sp])
             ttvar && (edh = (hk - h) * rhcon[sp])
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
+            tr && rpt(s, _RG_9001, _nplt(s), i, sp, h, saved_dbh[i], Int(t.crown_pct[i]), t.crown_ratio[i], temccf, rhcon[sp], edh, hg * scale3)
         end
+        tr && rpt(s, _RG_9010, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx
@@ -387,7 +404,8 @@ end
 
 function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f0)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && tt_rg_head!(s, trunc(Int, fint), false, 1)
+    n == 0 && return s
     cw = clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # CLGMULT WK4 (tt/regent.f:770); nothing ⇒ 1
     ba = p.basal_area; relden = p.relative_density
     dgsd = s.control.dg_sd; regyr = _TT_REGYR
@@ -400,7 +418,9 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
         kper[i] = itot ÷ nn; itot -= kper[i]; nn -= 1
     end
     # density projection to each subcycle from the large trees (d≥3) — EM/KT form
-    banext = fill(ba, nper); rdnext = fill(relden, nper)
+    banext = fill(ba, nper + 1); rdnext = fill(relden, nper + 1)
+    banext[nper+1] = 0f0; rdnext[nper+1] = 0f0        # only the trace reads the sums after the last sub-period
+    tr && rptl(s, "NPER,BA,RELDEN= ", nper, ba, relden)
     if nper > 1
         @inbounds for i in 1:n
             d1 = t.dbh[i]; d1 < 3.0f0 && continue
@@ -457,6 +477,7 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
     pctred = 1.11436f0 + xpr * (-0.011493f0 + xpr * (0.43012f-4 + xpr * (-0.72221f-7 +
              xpr * (0.5607f-10 - xpr * 0.1641f-13))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && tt_rg_pctred!(s, p.avg_height, relden, xpr, pctred)
     # REGENT locals that CARRY from the subcycle loop into the growth loop (statics under -fno-automatic): loop 2
     # never reassigns CON or XRHGRO, so the CIVAR/UTVAR per-record ZZRAN step (regent.f:753, 765-770) uses the values
     # of the LAST species loop 1 processed; BARK is reassigned only on some loop-2 paths (see _tt_rg_cu_dg).
@@ -488,7 +509,9 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
             # ONLY on the FIRST subcycle; only TTVAR conifers subcycle across all J. jl formerly subcycled aspen
             # every j ⇒ for a 10-yr cycle (nper=2) it DOUBLE-applied the Sheppard SMHTGF increment ⇒ aspen small-tree
             # height/DBH over-grew ~1.9× (11796095010690 +34% BA). At J=1 aspen SCALE=KPER(1)/REGYR=kpj/regyr matches.
+            tr && tt_rg_kinds!(s, sp, false, ntyr, kper[j], 1f0, false)
             ((sp == 6 || utvar || civar) && j > 1) && continue
+            tr && tt_rg_species!(s, sp)
             # regent.f:409-423: species constants — set even when every record of the species is ≥XMAX.
             # CON = RHCON·exp(HCOR) (RHCON=1, no REUSCORR): the REGENT small-tree HEIGHT self-calibration. For
             # aspen(6)/MM(14) HCOR = the CORNEW calibration seeded in tt_regent_hcor_init! and attenuated per-cycle
@@ -496,7 +519,7 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
             # woodland cluster (stand 325585226489998: oracle CON=0.4476).
             xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
             xrdgro = active_multiplier(s.control, :regd, sp, cur_year)
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             si = p.sp_site_index[sp]
             si > TT_SITEHI[sp] && (si = TT_SITEHI[sp]); si <= TT_SITELO[sp] && (si = TT_SITELO[sp] + 0.5f0)
             rsimod = 0.5f0 * (1f0 + (si - TT_SITELO[sp]) / (TT_SITEHI[sp] - TT_SITELO[sp]))
@@ -504,6 +527,7 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
             for i3 in Int(isct[sp, 1]):Int(isct[sp, 2])
                 i = zorder[i3]
                 d = t.dbh[i]; pr = t.tpa[i]
+                tr && rptl(s, "ISPC,I,D,XMX,LESTB,ITRNIN= ", sp, i, d, TT_RG_XMAX[sp], false, 1)
                 (d >= TT_RG_XMAX[sp] || pr <= 0f0) && continue
                 h = t.height[i]; h1 = wk3[i]; cr = Float32(t.crown_pct[i])
                 bark = tt_bratio(sp, d)                        # regent.f:461 BARK=BRATIO(ISPC,D,H)
@@ -514,22 +538,25 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                     rcr = Float32(iicr)
                     htgrl = 2.764559f0 - 0.009643f0 * ba + 0.025303f0 * rcr * rcr
                     wk3[i] = h1 + htgrl * (Float32(ntyr) / regyr) * xrhgro * con
+                    tr && (rptl(s, "CI SECTION, I,BA,RCR,HTGRL= ", i, ba, rcr, htgrl); tt_rg_h2!(s, i, h1, htgrl, wk3[i], kper[j], xrhgro, con, cw === nothing ? 1f0 : cw[i]))
                     continue
                 elseif utvar
                     htgrl = _tt_utvar_htgrl(sp, h, cr, sj, rsimod, pctred, con)
                     h2 = h1 + htgrl * (Float32(ntyr) / yr)        # regent.f:555 H2=H1+HTGRL·SCALE, SCALE=NTYR/YR
                     wk3[i] = h2
+                    tr && (tt_rg_ut!(s, i, sp, d, h, cr, rsimod, con, pctred, htgrl, false); tt_rg_h2!(s, i, h1, htgrl, h2, kper[j], xrhgro, con, cw === nothing ? 1f0 : cw[i]))
                     # regent.f:600-611: NC/OH (and BI) at/above BKPT keep D; a sub-4.5' seedling gets the 0.001·H2 nudge.
                     ((sp == 13 || sp == 15 || sp == 18) && d >= TT_RG_BREAK[sp]) && continue
                     d2 = d
                     h2 <= 4.5f0 && (d2 = d + 0.001f0 * h2)
                     wk5[i] = d2
                     # regent.f:622-624: the UTVAR record's CCF/BA change feeds the next subcycle's density.
-                    if j < nper
+                    if j < nper || tr
                         c1 = tt_tree_ccf(sp, d) * pr; c2 = tt_tree_ccf(sp, d2) * pr
                         rdnext[j+1] += Float32(ky) * (c2 - c1) / 10f0 * kymort
                         banext[j+1] += (_TT_BACON * d2 * d2 - _TT_BACON * d * d) * pr * kymort
                     end
+                    tr && tt_rg_l1!(s, i, sp, j, kper[j], d, d2, h1, h2, banext[j+1], rdnext[j+1], rdj, banext[j], t.crown_ratio[i])
                     continue
                 end
                 ttvar || continue
@@ -554,10 +581,15 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                 end
                 h2 = h1 + htgrl * (kpj / regyr) * xrhgro * con   # regent.f:553 H2=H1+HTGRL·SCALE·XRHGRO·CON
                 wk3[i] = h2
+                if tr
+                    tt_smhtgf_trace!(s, i, sp, sp == 6 && htgrl > 0.1f0 ? _tt_smhtgf(sp, h1, cr, tpccf, t.zrand[i], 100f0) : htgrl, d, h)
+                    tt_rg_h2!(s, i, h1, htgrl, h2, kper[j], xrhgro, con, cw === nothing ? 1f0 : cw[i])
+                end
                 d1s = wk5[i]                               # subcycle-START DBH (regent.f:461 D1=WK5(I)) for the density feedback
                 d2 = _tt_smdgf(esp, h2, cr, pccf) * xrdgro # SMDGF gets the RAW point CCF (regent.f:574), not stand relden
                 d2 < TT_RG_DIAM[sp] && (d2 = TT_RG_DIAM[sp])
                 wk5[i] = d2
+                tr && rptl(s, "TT SECTION, I,ISPC,CR,PCCF,H2,D2,", "XRDGRO= ", i, sp, cr, pccf, h2, d2, xrdgro)
                 # ★TT M331D woodland over-growth ROOT FIX (2026-09-03): small-tree density FEEDBACK (regent.f:581-593).
                 # During subcycle J<NPER, each grown small tree (D<3, grown H2>4.5) adds its CCF/BA INCREASE to the NEXT
                 # subcycle's projected density RDNEXT(J+1)/BANEXT(J+1). For the dense-seedling M331D woodland this
@@ -569,9 +601,12 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                     cc1f = tt_tree_ccf(sp, d1s) * pr; cc2f = tt_tree_ccf(sp, d2) * pr
                     rdnext[j+1] += Float32(ky) * (cc2f - cc1f) / 10f0 * kymort
                     banext[j+1] += _TT_BACON * (d2 * d2 - d1s * d1s) * pr * kymort
+                    tr && rpt(s, _RG_8997, i, d2, banext[j+1], rdnext[j+1])
                 end
+                tr && tt_rg_8999!(s, i, sp, j, kper[j], h1, h2, rdj, banext[j], t.crown_ratio[i])
             end
         end
+        tr && tt_rg_after16!(s)
     end
     # Loop 2 (regent.f:650-1076, DO 30 ISPC / DO 25 I3=IND1): the cycle increment of every record, species-major.
     # TTVAR copies take the central's values (regent.f:1069-1081); CIVAR/UTVAR re-run label 918 per tripled copy
@@ -587,6 +622,7 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
         xmx = TT_RG_XMAX[sp]; xmn = TT_RG_XMIN[sp]; bkpt = TT_RG_BREAK[sp]; diam = TT_RG_DIAM[sp]
         dgmx = TT_RG_DGMAX_RAW[sp]                  # UTVAR DGMX=DGMAX(ISPC); TTVAR's FINT·DGMAX binds only under ESTAB
         cap = s.control.sp_size_cap[sp, 4]
+        tr && tt_rg_kinds!(s, sp, true, ntyr, 0, fint, false)
         for i3 in Int(isct[sp, 1]):Int(isct[sp, 2])
             i = zorder[i3]
             d = t.dbh[i]
@@ -627,6 +663,7 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                 dgk = dg_bound(nothing, nothing, sp, d, dgk, s.control.sp_size_cap)   # regent.f:1055 DGBND
                 # DG is NOT XWT-blended: for D<BKPT the regent DG fully REPLACES the large-tree DG (BKPT=XMAX=3 for TTVAR).
                 d < bkpt && (t.diam_growth[i] = dgk)
+                tr && (pt = Int(t.plot_id[i]); tt_rg_con!(s, i, sp, dfl, h, htgr, htg, xwt, wk5[i], (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 100f0, scale2, t.dbh[i], t.diam_growth[i]))
                 # TTVAR copies (regent.f:1069-1081): DBH/DG/HT/HTG/ICR of the central — no per-copy spread.
                 if ltrip && i <= length(stash.dgU)
                     stash.dgU[i] = t.diam_growth[i]; stash.dgL[i] = t.diam_growth[i]
@@ -642,6 +679,7 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
             wk4i = cw === nothing ? 1f0 : cw[i]
             nrec = ltrip && i <= length(stash.htgU) ? 3 : 1
             for l in 0:(nrec - 1)
+                kk = l == 0 ? i : n + 2i - 2 + l; htgr0 = htgr; bark0 = bark
                 zzran = 0f0
                 if dgsd >= 1f0
                     while true
@@ -661,6 +699,7 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                 # then SIZCAP.
                 lh = l == 0 ? large_htg : (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : large_htg)
                 htg = htgr * (1f0 - xwt) + xwt * lh
+                tr && tt_rg_ran!(s, kk, civar, htgr0, zzran, xrhgro, con, wk4i, Float32(ntyr) / regyr, htgr, sp in (15, 18) ? (htgr0 + zzran * 0.2f0 * ntyr10) * xrhgro * wk4i : (htgr0 + zzran * 0.1f0 * ntyr10) * xrhgro, lh, xwt)
                 if h + htg > cap; htg = cap - h; htg < 0.1f0 && (htg = 0.1f0); end
                 # regent.f:814 IF(D.GE.BKPT) GO TO 23: the record keeps its large-tree DG (NC/OH BKPT=1, PP BKPT=3).
                 below = d < bkpt
@@ -677,6 +716,10 @@ function small_tree_growth!(s::StandState, stash, ::Teton; fint::Float32 = 10.0f
                         (d + dgk) < diam && (dgk = diam - d)         # regent.f:1049 DIAM floor
                     end
                     dgk = dg_bound(nothing, nothing, sp, dbhk, dgk, s.control.sp_size_cap)   # regent.f:1055 DGBND
+                end
+                if tr
+                    (below && !direct) && tt_rg_cu!(s, i, kk, sp, civar, d, h, hk, htg, bark0, xrdgro, dgmx, false, _rg_icr(s, i, kk))
+                    rpt(s, _TT_9000, i, kk, sp, h, htg, h + htg, dbhk, below ? dgk : l == 0 ? t.diam_growth[i] : l == 1 ? stash.dgU[i] : stash.dgL[i])
                 end
                 if l == 0
                     t.ht_growth[i] = htg
@@ -758,6 +801,7 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         kper[k] = div(itot, nn); itot -= kper[k]; nn -= 1
     end
     nper > 0 && (kper[nper] = itot)
+    tr = dbg(s, "REGENT"); tr && tt_rg_head!(s, trunc(Int, fint), true, nstart + 1)
     temba = atba > 0f0 ? atba : ba                          # regent.f:223-227
     temccf = atrelden > 0f0 ? atrelden : relden
     temaht = atavh >= 0f0 ? atavh : p.avg_height
@@ -780,12 +824,14 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         cr0 > 0.90f0 && (cr0 = 0.90f0); cr0 < 0.20f0 && (cr0 = 0.20f0)
         icr = trunc(Int32, cr0 * 100f0 + 0.5f0)
         t.crown_pct[i] = icr; t.crown_ratio[i] = Float32(icr)
+        tr && rptl(s, "DUB CROWN ESTAB TREES I,PCCF,RAN,CR,I    CR= ", i, _pccf(i), ran, cr0, Int(icr))
     end
     wk3 = Float32[t.height[i] for i in 1:n]; wk5 = Float32[t.dbh[i] for i in 1:n]
     xpr = temaht * (temccf / 100f0); xpr > 300f0 && (xpr = 300f0)       # regent.f:324-341
     pctred = 1.11436f0 + xpr * (-0.011493f0 + xpr * (0.43012f-4 + xpr * (-0.72221f-7 +
              xpr * (0.5607f-10 - xpr * 0.1641f-13))))
     pctred > 1f0 && (pctred = 1f0); pctred < 0.01f0 && (pctred = 0.01f0)
+    tr && tt_rg_pctred!(s, temaht, temccf, xpr, pctred)
     # SPESRT (esgent.f:44): species-major, ascending record within species, over every live record
     order = sort(collect(1:n); by = i -> (Int(t.species[i]), i))
     nsp = length(TT_RG_XMAX)
@@ -803,17 +849,20 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             ttvar = _tt_rg_default(sp); civar = sp == 10; utvar = _tt_rg_utvar(sp)
             scale = ttvar ? Float32(kper[j]) / regyr : civar ? Float32(ntyr) / regyr : Float32(ntyr) / yr
             lskiph || (scale2 = yr / Float32(ntyr))
+            tr && tt_rg_kinds!(s, sp, false, ntyr, kper[j], fint, lskiph)
             (ttvar && lskiph) && continue
             ((sp == 6 || utvar || civar) && j > 1) && continue
             xrhgro = active_multiplier(s.control, :regh, sp, cur_year)
             xrdgro = active_multiplier(s.control, :regd, sp, cur_year)
-            con = fexp(c.htg_cor_small[sp])                 # RHCON=1
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
             si = p.sp_site_index[sp]
             si > TT_SITEHI[sp] && (si = TT_SITEHI[sp]); si <= TT_SITELO[sp] && (si = TT_SITELO[sp] + 0.5f0)
             rsimod = 0.5f0 * (1f0 + (si - TT_SITELO[sp]) / (TT_SITEHI[sp] - TT_SITELO[sp]))
             sj = p.sp_site_index[sp]
+            tr && tt_rg_species!(s, sp)
             for i in recs[sp]
                 d = t.dbh[i]; h = t.height[i]
+                tr && rptl(s, "ISPC,I,D,XMX,LESTB,ITRNIN= ", sp, i, d, TT_RG_XMAX[sp], true, nstart + 1)
                 d >= TT_RG_XMAX[sp] && continue
                 i <= nstart && continue
                 pr = t.tpa[i]; h1 = wk3[i]; d1 = wk5[i]
@@ -838,6 +887,7 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                     iicr = div(Int(t.crown_pct[i]) - 1, 10) + 1; iicr > 9 && (iicr = 9)
                     rcr = Float32(iicr)
                     htgrl = 2.764559f0 - 0.009643f0 * ba + 0.025303f0 * rcr * rcr
+                    tr && rptl(s, "CI SECTION, I,BA,RCR,HTGRL= ", i, ba, rcr, htgrl)
                 elseif ttvar                                # tt/smhtgf.f (LESTB)
                     if t.zrand[i] == -999f0
                         z = 0f0
@@ -863,6 +913,7 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                         end
                         htgrl <= 0.1f0 && (htgrl = 0.1f0; t.zrand[i] = -999f0)
                     end
+                    tr && tt_smhtgf_trace!(s, i, sp, htgrl, d, h)
                     if sp == 6                              # regent.f:521-527 aspen RSIMOD from SITEAR(6)
                         relsi6 = (si6 - 30f0) / 70f0; relsi6 > 1f0 && (relsi6 = 1f0); relsi6 < 0f0 && (relsi6 = 0f0)
                         htgrl = htgrl * (0.5f0 * (1f0 + relsi6))
@@ -873,32 +924,37 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                     vigor > 1f0 && (vigor = 1f0)
                     (sp == 4 || sp == 11 || sp == 12) && (vigor = 1f0 - ((1f0 - vigor) / 3f0))
                     sp != 14 && (htgrl = pothtg * pctred * vigor * con)
+                    tr && tt_rg_ut!(s, i, sp, d, h, cr, rsimod, con, pctred, htgrl, true)
                 end
                 h2 = (civar || ttvar) ? h1 + htgrl * scale * xrhgro * con : h1 + htgrl * scale
                 wk3[i] = h2
+                tr && tt_rg_h2!(s, i, h1, htgrl, h2, kper[j], xrhgro, con, t.htimlt[i])
                 civar && continue                           # regent.f:569-572 D2=D, WK5 untouched
                 if ttvar                                    # regent.f:573-594
                     d2 = _tt_smdgf(sp, h2, cr, _pccf(i)) * xrdgro
                     d2 < TT_RG_DIAM[sp] && (d2 = TT_RG_DIAM[sp])
                     wk5[i] = d2
+                    tr && rptl(s, "TT SECTION, I,ISPC,CR,PCCF,H2,D2,", "XRDGRO= ", i, sp, cr, _pccf(i), h2, d2, xrdgro)
                     if j < nper && d < 3f0 && h2 > 4.5f0
                         c1f = tt_tree_ccf(sp, d1) * pr; c2f = tt_tree_ccf(sp, d2) * pr
                         rdnext[j+1] += Float32(ky) * (c2f - c1f) / 10f0 * kymort
                         banext[j+1] += (_TT_BACON * (d2 * d2 - d1 * d1)) * pr * kymort
+                        tr && rpt(s, _RG_8997, i, d2, banext[j+1], rdnext[j+1])
                     end
+                    tr && tt_rg_8999!(s, i, sp, j, kper[j], h1, h2, rdj, banext[j], 0f0)
                     continue
                 end
                 d2 = d                                      # UTVAR regent.f:598-622
                 ((sp == 13 || sp == 15 || sp == 18) && d >= TT_RG_BREAK[sp]) && continue
                 h2 <= 4.5f0 && (d2 = d + 0.001f0 * h2)
                 wk5[i] = d2
-                if j < nper
-                    c2 = tt_tree_ccf(sp, d2) * pr
-                    rdnext[j+1] += Float32(ky) * (c2 - c1) / 10f0 * kymort
-                    banext[j+1] += (_TT_BACON * d2 * d2 - b1) * pr * kymort
-                end
+                c2 = tt_tree_ccf(sp, d2) * pr
+                rdnext[j+1] += Float32(ky) * (c2 - c1) / 10f0 * kymort
+                banext[j+1] += (_TT_BACON * d2 * d2 - b1) * pr * kymort
+                tr && tt_rg_l1!(s, i, sp, j, kper[j], d, d2, h1, h2, banext[j+1], rdnext[j+1], rdj, banext[j], 0f0)
             end
         end
+        tr && tt_rg_after16!(s)
     end
     ntyr10 = Float32(ntyr) / 10f0
     @inbounds for sp in 1:nsp                               # loop 2 (DO 30 ISPC / DO 25 I3)
@@ -909,6 +965,7 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
         xrdgro = active_multiplier(s.control, :regd, sp, cur_year)
         dgmx = ttvar ? fint * TT_RG_DGMAX_RAW[sp] : TT_RG_DGMAX_RAW[sp]
         diam = TT_RG_DIAM[sp]; bkpt = TT_RG_BREAK[sp]; cap = s.control.sp_size_cap[sp, 4]
+        tr && tt_rg_kinds!(s, sp, true, ntyr, 0, fint, lskiph)
         for i in recs[sp]
             d = t.dbh[i]; cr = Float32(t.crown_pct[i])
             d >= TT_RG_XMAX[sp] && continue
@@ -946,11 +1003,18 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
                     end
                 end
                 htg = htgr                                  # XWT=0 under LESTB (regent.f:794)
+                if tr
+                    w4 = t.htimlt[i]; hg0 = hk - h
+                    ttvar ? rptl(s, "WEIGHTING K,HTGR,HTG,XWT= ", i, htgr, 0f0, 0f0) :
+                            tt_rg_ran!(s, i, civar, hg0, zzran, xrhgro, con, w4, scale, htgr, sp in (15, 18) ? (hg0 + zzran * 0.2f0 * ntyr10) * xrhgro * w4 : (hg0 + zzran * 0.1f0 * ntyr10) * xrhgro, 0f0, 0f0)
+                end
                 if h + htg > cap; htg = cap - h; htg < 0.1f0 && (htg = 0.1f0); end
             end
             t.ht_growth[i] = htg
-            d >= bkpt && continue                           # regent.f:814 GO TO 23
+            d >= bkpt && (tr && rpt(s, _TT_9000, i, i, sp, h, htg, h + htg, t.dbh[i], t.diam_growth[i]); continue)   # regent.f:814 GO TO 23
             hk = h + htg
+            tr && !ttvar && hk >= 4.5f0 && tt_rg_cu!(s, i, i, sp, civar, d, h, hk, htg, bark, xrdgro, dgmx, true, Int(t.crown_pct[i]))
+            tr && ttvar && hk >= 4.5f0 && tt_rg_dg!(s, i, sp, d, h, dk, _pccf(i), scale2)
             dbh = t.dbh[i]; dg = 0f0
             if !ttvar && hk < 4.5f0
                 dg = 0f0; dbh = d + 0.001f0 * hk
@@ -1000,6 +1064,7 @@ function tt_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0,
             end
             dg = dg_bound(nothing, nothing, sp, dbh, dg, s.control.sp_size_cap)   # DGBND
             t.dbh[i] = dbh; t.diam_growth[i] = dg
+            tr && rpt(s, _TT_9000, i, i, sp, h, htg, h + htg, dbh, dg)
         end
     end
     # esgent.f:51-65

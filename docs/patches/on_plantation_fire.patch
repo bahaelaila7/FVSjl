@@ -1,0 +1,47 @@
+--- a/fire/ls/fmvinit.f
++++ b/fire/ls/fmvinit.f
+@@ -174,7 +174,7 @@
+ C----------
+ C  JACK PINE
+ C----------
+-          CASE (1)
++          CASE (1,69)
+             V2T(I)     =  24.9
+             TFALLCLS(I) = 4
+             LEAFLF(I)  =  2.0
+@@ -210,7 +210,7 @@
+ C----------
+ C  EASTERN WHITE PINE
+ C----------
+-          CASE (5)
++          CASE (5,70)
+             V2T(I)     =  21.2
+             TFALLCLS(I) = 4
+             LEAFLF(I)  =  2.0
+@@ -219,7 +219,7 @@
+ C----------
+ C  WHITE SPRUCE
+ C----------
+-          CASE (6)
++          CASE (6,71)
+             V2T(I)     =  23.1
+             TFALLCLS(I) = 4
+             LEAFLF(I)  =  8.0
+@@ -246,7 +246,7 @@
+ C----------
+ C  BLACK SPRUCE
+ C----------
+-          CASE (9)
++          CASE (9,72)
+             V2T(I)     =  23.7
+             TFALLCLS(I) = 4
+             LEAFLF(I)  =  8.0
+@@ -787,7 +787,7 @@
+         END SELECT
+ C
+         SELECT CASE (I)
+-          CASE (1:14)
++          CASE (1:14,69:72)
+             LSW(I) = .TRUE.
+           CASE DEFAULT
+             LSW(I) = .FALSE.

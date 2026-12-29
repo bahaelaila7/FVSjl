@@ -1,78 +1,70 @@
 # FVSjl documentation
 
-Start with the [project README](../README.md) for what FVSjl is and how to install and run it.
+What FVSjl is and how to install it: the [project README](../README.md). What changed in each version: the [change log](../CHANGELOG.md).
 
-## Where things stand
+| Folder | For | Contents |
+|---|---|---|
+| [guide/](guide/) | people who run FVSjl | keywords, file formats, command line, library, tools |
+| [status/](status/) | what is done and tested | certification, port status, roadmap, history of merges |
+| [design/](design/) | people who work on the code | architecture, flow of a run, rules for porting |
+| [testing/](testing/) | people who check it | which test protects what |
+| [variants/](variants/) | one variant | a page for each of the 24 variants |
+| [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), [patches/](patches/) | users and developers of FVS | faults found in the Fortran source and the patches for them |
+| [archive/](archive/) | the curious | finished plans, audits, sweep reports and port records |
 
-| Document | What it tells you |
-|---|---|
-| [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) | what is compared with live FVS, the numbers per variant, what is not covered |
-| [ROADMAP.md](ROADMAP.md) | what is left to do, and how changes reach master |
-| [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md) | what each merge changed (record) |
-| [PORT_STATUS.md](PORT_STATUS.md) | the ported parts, extension by extension |
+## Guide
 
-## Using FVSjl
+New here? Read these in order. They are also a website with search, explanations of the technical words and stand pictures you can move through the
+years: `cd docs && npm install && npm run dev`.
 
-| Document | What it tells you |
-|---|---|
-| [KEYWORDS.md](KEYWORDS.md) | every keyword, its fields and an example, in keyword-file and YAML form |
-| [FORMATS.md](FORMATS.md) | the input and output file formats |
-| [COMMAND_LINE.md](COMMAND_LINE.md) | the command line of FVS, its stop points and restart, and the session functions in Julia |
-| [TOOLS.md](TOOLS.md) | the command-line tools and scripts |
+1. [Install and first run](guide/GETTING_STARTED.md)
+2. [Forests in ten minutes](guide/FOREST_BASICS.md): the forestry you need
+3. [Read the results](guide/SUMMARY_TABLE.md)
+4. Tutorials: [your first stand](guide/tutorials/01-first-stand.md), [thinning](guide/tutorials/02-thinning.md), [planting](guide/tutorials/03-planting.md),
+   [fire](guide/tutorials/04-fire.md), [rules](guide/tutorials/05-rules.md), [database](guide/tutorials/06-database.md),
+   [many stands](guide/tutorials/07-many-stands.md), [step through a run](guide/tutorials/08-step-through.md)
 
-## How it works and how it is checked
+To look something up:
 
-| Document | What it tells you |
-|---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | how the source code is organised |
-| [DECISION_FLOW.md](DECISION_FLOW.md), [DECISION_FLOW_DETAILED.md](DECISION_FLOW_DETAILED.md) | the order of steps in a run |
-| [DOCTRINE.md](DOCTRINE.md) | the rules for porting and for judging a difference |
-| [PORTING.md](PORTING.md) | how a Fortran routine becomes Julia code |
-| [Tiered suite](../test/harness/tiered/README.md) | the cell-by-cell comparison with live FVS |
-| [COVERAGE_MATRIX.md](COVERAGE_MATRIX.md) | which keywords have a test against live FVS |
-| [TEST_MAP.md](TEST_MAP.md) | which test protects which behaviour and which database table |
+- [Glossary](guide/GLOSSARY.md), [which variant is mine?](guide/VARIANTS.md), [recipes](guide/RECIPES.md), [when something goes wrong](guide/TROUBLESHOOTING.md)
+- [KEYWORDS.md](guide/KEYWORDS.md): every keyword, by task, by topic and from A to Z; [YAML_KEYWORDS.md](guide/YAML_KEYWORDS.md): the same in YAML files
+- [FORMATS.md](guide/FORMATS.md): the input and output files
+- [DOCKER.md](guide/DOCKER.md): the web app and the command without installing Julia
+- [TOOLS.md](guide/TOOLS.md): run a stand, convert its files, take stands from an FIA database
+- [COMMAND_LINE.md](guide/COMMAND_LINE.md): FVS's own command line, stop points and restart
+- [RESTART_FILES.md](guide/RESTART_FILES.md): restart files of the Fortran programs: what they hold, and what a run loses
+- [LIBRARY.md](guide/LIBRARY.md): FVS's API from Julia, and the shared libraries that stand in for `FVS<v>.so`; [API.md](guide/API.md): the functions
 
-## Differences from FVS and faults in FVS
+## Status
 
-| Document | What it tells you |
-|---|---|
-| [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md) | faults found in the Fortran source, and what FVSjl does about each |
-| [patches/](patches/) | the patches that go with them |
-| [DIVERGENCES.md](DIVERGENCES.md) | differences studied during the port |
-| [UPSTREAM_RECONCILE_2026-12.md](UPSTREAM_RECONCILE_2026-12.md) | how the December 2026 upstream changes were taken over |
+- [CERTIFICATION_STATUS.md](status/CERTIFICATION_STATUS.md): what is compared with live FVS, the numbers per variant, what is not covered
+- [PORT_STATUS.md](status/PORT_STATUS.md): variants and extensions, one by one
+- [ROADMAP.md](status/ROADMAP.md): what is left to do, and how changes reach master
+- [INTEGRATION_HISTORY.md](status/INTEGRATION_HISTORY.md): what each merge changed
+
+## Design
+
+- [ARCHITECTURE.md](design/ARCHITECTURE.md): how the source code is organised
+- [DECISION_FLOW.md](design/DECISION_FLOW.md): the steps of a run, with diagrams; [DECISION_FLOW_DETAILED.md](design/DECISION_FLOW_DETAILED.md): the branches inside each step
+- [call_graph.html](design/call_graph.html): the clickable call graph; download it and open it in a browser
+- [DOCTRINE.md](design/DOCTRINE.md): the rules for porting and for judging a difference
+- [PORTING.md](design/PORTING.md): how a Fortran routine becomes Julia code
+- [PPE_PORT.md](design/PPE_PORT.md): landscape runs, keyword by keyword and routine by routine
+- [DIVERGENCES.md](design/DIVERGENCES.md): differences studied during the port; [FAITHFUL_ARTIFACTS.md](design/FAITHFUL_ARTIFACTS.md): code that looks odd but must stay
+
+## Testing
+
+- [TEST_MAP.md](testing/TEST_MAP.md): which test protects which behaviour and which database table
+- [COVERAGE_MATRIX.md](testing/COVERAGE_MATRIX.md): which keywords have a test against live FVS
+- [Tiered suite](../test/harness/tiered/README.md): the cell-by-cell comparison with live FVS
+- DEBUG text, routine by routine: [base](testing/DEBUG_TRACE_BASE.md), [growth and volume](testing/DEBUG_TRACE_GROWTH_VOLUME.md), [regeneration](testing/DEBUG_TRACE_REGENERATION.md), [extensions](testing/DEBUG_TRACE_EXTENSIONS.md)
 
 ## Variants
 
-Each variant has a file with its current state, followed by the record of its port:
-
-| Variant | File |
+| Region | Variants |
 |---|---|
-| SN, Southern | [SN_STATUS.md](SN_STATUS.md) |
-| NE, Northeast | [NE_PORT_STATUS.md](NE_PORT_STATUS.md) |
-| CS, Central States | [CS_PORT_STATUS.md](CS_PORT_STATUS.md) |
-| LS, Lake States | [LS_VARIANT_PORT_SCOPE.md](LS_VARIANT_PORT_SCOPE.md) |
-| ON, Ontario | [ON_VARIANT_PORT_AUDIT.md](ON_VARIANT_PORT_AUDIT.md) |
-| CR, Central Rockies | [CR_VARIANT_PORT_AUDIT.md](CR_VARIANT_PORT_AUDIT.md) |
-| KT, Kootenai | [KT_VARIANT_PORT_AUDIT.md](KT_VARIANT_PORT_AUDIT.md) |
-| IE, Inland Empire | [IE_VARIANT_PORT_AUDIT.md](IE_VARIANT_PORT_AUDIT.md) |
-| EM, Eastern Montana | [EM_VARIANT_PORT_AUDIT.md](EM_VARIANT_PORT_AUDIT.md) |
-| BM, Blue Mountains | [BM_VARIANT_PORT_AUDIT.md](BM_VARIANT_PORT_AUDIT.md) |
-| TT, Tetons | [TT_VARIANT_PORT_AUDIT.md](TT_VARIANT_PORT_AUDIT.md) |
-| UT, Utah | [UT_VARIANT_PORT_AUDIT.md](UT_VARIANT_PORT_AUDIT.md) |
-| CI, Central Idaho | [CI_VARIANT_PORT_AUDIT.md](CI_VARIANT_PORT_AUDIT.md) |
-| CA, Inland California | [CA_VARIANT_PORT_AUDIT.md](CA_VARIANT_PORT_AUDIT.md) |
-| EC, East Cascades | [EC_VARIANT_PORT_AUDIT.md](EC_VARIANT_PORT_AUDIT.md) |
-| WC, West Cascades | [WC_VARIANT_PORT_AUDIT.md](WC_VARIANT_PORT_AUDIT.md) |
-| WS, Western Sierra | [WS_VARIANT_PORT_AUDIT.md](WS_VARIANT_PORT_AUDIT.md) |
-| SO, South Central Oregon | [SO_VARIANT_PORT_AUDIT.md](SO_VARIANT_PORT_AUDIT.md) |
-| NC, Klamath Mountains | [NC_VARIANT_PORT_AUDIT.md](NC_VARIANT_PORT_AUDIT.md) |
-| PN, Pacific Northwest Coast | [PN_VARIANT_PORT_AUDIT.md](PN_VARIANT_PORT_AUDIT.md) |
-| OC, Southwest Oregon, ORGANON | [OC_VARIANT_PORT_AUDIT.md](OC_VARIANT_PORT_AUDIT.md) |
-| OP, Northwest Oregon, ORGANON | [OP_VARIANT_PORT_AUDIT.md](OP_VARIANT_PORT_AUDIT.md) |
-| BC, British Columbia | [BC_VARIANT_PORT_AUDIT.md](BC_VARIANT_PORT_AUDIT.md) |
-| AK, Southeast Alaska | [AK_VARIANT_PORT_AUDIT.md](AK_VARIANT_PORT_AUDIT.md) |
-
-## Records
-
-The other files are finished plans, audits, sweep reports and work logs. They carry a "Historical record" note at the top and are
-kept for their reasoning and measurements. [audit/](audit/) holds the subsystem audits of June 2026.
+| East | [SN](variants/SN.md) Southern, [NE](variants/NE.md) Northeast, [CS](variants/CS.md) Central States, [LS](variants/LS.md) Lake States |
+| Rocky Mountains | [CR](variants/CR.md) Central Rockies, [KT](variants/KT.md) Kootenai, [IE](variants/IE.md) Inland Empire, [EM](variants/EM.md) Eastern Montana, [CI](variants/CI.md) Central Idaho, [TT](variants/TT.md) Tetons, [UT](variants/UT.md) Utah, [BM](variants/BM.md) Blue Mountains |
+| Pacific | [PN](variants/PN.md) Pacific Northwest Coast, [WC](variants/WC.md) West Cascades, [EC](variants/EC.md) East Cascades, [SO](variants/SO.md) South Central Oregon, [NC](variants/NC.md) Klamath Mountains, [CA](variants/CA.md) Inland California, [WS](variants/WS.md) Western Sierra Nevada, [AK](variants/AK.md) Southeast Alaska |
+| ORGANON | [OC](variants/OC.md) Southwest Oregon, [OP](variants/OP.md) Pacific Northwest |
+| Canada | [BC](variants/BC.md) British Columbia, [ON](variants/ON.md) Ontario |

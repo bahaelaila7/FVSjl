@@ -253,10 +253,14 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
     # PROB≤0 and small (→ REGENT) records reach label 161 with HTG=0 (cr/htgf.f:145-154), so TEMHTG and the size cap
     # (:327-357) apply to every record (one above the cap leaves HTGF with HTG=0.1).
     last = 0
+    D = dbg(s, "HTGF")
+    D && rpt(s, "( ' HTGF MULT=',F10.3,'SCALE=',F10.3)", _dbg_xhmult(s)..., scale)
     @inbounds for i in species_major_order(s)
         d = t.dbh[i]; hnow = t.height[i]; sp = Int(t.species[i])
         if t.tpa[i] <= 0.0f0 || d < 0.5f0 || hnow <= 4.5f0
             t.temhtg[i] = 0f0; t.ht_growth[i] = htgf_cap(0f0, hnow, s.control.sp_size_cap[sp, 4])
+            dbg_any(s) && _tr_mishgf0(s, i)
+            D && dbg_mark(s, i)
             continue
         end
         last = i
@@ -275,7 +279,8 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
         htg = _cr_htg_tree(imodty, sp, ssite, _CR_HTOSI[imodty, sp], d, hnow, bark,
             bau[icls] / ba, dens.point_ccf[Int(t.plot_id[i])], t.diam_growth[i], t.birth_age[i],
             agerng, ba, t.crown_ratio[i], c.htg_cor[sp], scale, xhmult, zzran;
-            mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing)
+            mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
+        D && dbg_mark(s, i)
         t.temhtg[i] = htg                                 # cr/htgf.f:327 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, hnow, s.control.sp_size_cap[sp, 4])   # :331-334 SIZCAP(ISPC,4)
     end
@@ -299,7 +304,7 @@ function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::
                       bark::Float32, bautba::Float32, pccfi::Float32, dgi::Float32, birth_age::Float32,
                       agerng::Float32, ba::Float32, pct::Float32, htcon::Float32, scale::Float32,
                       xhmult::Float32, zzran::Float32 = 0.0f0; tt_ncoh::Bool = false, mis::Float32 = 1f0,
-                      dstag::Union{Nothing,Float32} = nothing)::Float32
+                      dstag::Union{Nothing,Float32} = nothing, T = nothing, i::Int = 0)::Float32     # T: the stand when HTGF's DEBUG is on
     ap = _cr_bhage_adjust(birth_age, imodty, sp, ssite)
     hhe1, hhu1, ihtg, htgi = cr_gemht(imodty, ssite, d, hnow, sp, ba, ap, bautba, pccfi, dgi, bark)
     # TT NC/OH (tt/htgf.f:332-399) inlines GEMHT: the even-aged HHE is the IMODTY=4 curve (as above), but the uneven-aged
@@ -311,6 +316,11 @@ function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::
     tt_hhu(dp) = (-2.04f0 + 1.4534f0 * ssite) * fpow(1.0f0 - fexp(-0.058112f0 * dp), 1.8944f0 * fpow(tt_batem, -0.192979f0)) + 4.5f0
     tt_ncoh && (hhu1 = tt_hhu(d); ihtg = 0)
     local htg::Float32
+    e2 = u2 = xw = 0f0; e1 = hhe1
+    if T !== nothing && !tt_ncoh
+        rptl(T, " IN HTGF 1ST CALL TO GEMHT ARGS= ", imodty, 0f0, 0f0, ssite, d, hnow, sp, ba, ap, bautba, pccfi, dgi, bark, 0, 0f0)
+        rptl(T, " RETURN FROM 1ST GEMHT HHE1,HHU1,IHTG,", "HTGI= ", hhe1, hhu1, Int(ihtg), htgi)
+    end
     if ihtg == 1
         htg = htgi * adjust
     else
@@ -318,6 +328,14 @@ function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::
         dfut = d + dgi / bark
         hhe2, hhu2, _, _ = cr_gemht(imodty, ssite, dfut, hnow, sp, ba, agefut, bautba, pccfi, dgi, bark)
         tt_ncoh && (hhu2 = tt_hhu(dfut))
+        if T !== nothing && tt_ncoh
+            r = max(1f0 - bautba, 0.728f0)
+            rptl(T, " IN HTGF 1ST CALL TO GEMHT= ", hhe1, hhu1, ssite, d, ap, max(ap, 30f0), bautba, r)
+            rptl(T, " IN HTGF 2ND CALL TO GEMHT= ", hhe2, hhu2, ssite, dfut, agefut, max(agefut, 30f0), bautba, r)
+        elseif T !== nothing
+            rptl(T, " IN HTGF 2ND CALL TO GEMHT ARGS= ", imodty, 0f0, 0f0, ssite, dfut, hnow, sp, ba, agefut, bautba, pccfi, dgi, bark, Int(ihtg), htgi)
+            rptl(T, " RETURN FROM 2ND GEMHT HHE2,HHU2= ", hhe2, hhu2)
+        end
         if imodty == 3
             hhe2 = hhe1; hhe1 = hnow
         end
@@ -340,18 +358,21 @@ function _cr_htg_tree(imodty::Int, sp::Int, ssite::Float32, adjust::Float32, d::
                 hge = (hhe2 - hhe1) * adjust
                 hgu = hhu2 - hhu1
                 xwt = ((pct - 10.0f0) * (10.0f0 / 3.0f0)) / 100.0f0
-                htg = xwt * hge + (1.0f0 - xwt) * hgu
+                htg = xwt * hge + (1.0f0 - xwt) * hgu; xw = xwt
             end
         end
+        e1 = hhe1; e2 = hhe2; u2 = hhu2
         if sp == 20 || sp == 28
             temsi = ssite; temsi < 30.0f0 && (temsi = 30.0f0); temsi > 90.0f0 && (temsi = 90.0f0)
             htg = htg * (0.6253f0 + 0.00583f0 * temsi)
         end
     end
+    T !== nothing && T.control.dg_sd > 0f0 && rpt(T, _F_HTGF_9984, i, htg, zzran, scale)
     htg = htg + zzran * 0.1f0                          # ZZRAN stochastic increment (htgf.f:295)
     # htgf.f:300 (tt/htgf.f:434): ISTAGF ≠ 0 ⇒ HTG·(DSTAG+1)·0.5 — `dstag` passed only for a flagged species
     dstag === nothing || (htg = htg * (dstag + 1f0) * 0.5f0)
     htg < 0.1f0 && (htg = 0.1f0)                        # floor AFTER the random add (htgf.f:301)
+    T === nothing || rptl(T, " HTGF I,ISPC,XWT,HHE1,HHE2,HHU1,HHU2,HT,HTG = ", i, sp, xw, e1, e2, hhu1, u2, hnow, htg)
     htg = htg * fexp(htcon) * scale * xhmult            # HTCON calib × SCALE × XHMULT
     htg *= mis                                          # cr/htgf.f:326 HTG·MISHGF (MISTHMOD; 1 by default) = TEMHTG
     return htg
@@ -391,7 +412,7 @@ end
 # stop when HH≥RHT or |HH−RHT|<2, + breast-high adjust (fndag.f:9990). Aspen/birch/pinyon use a closed form.
 # Used by _cr_dub_ages! to dub ABIRTH for un-aged inventory trees (cratet.f:552) — else htgf's AP floors to 1
 # and tall trees over-grow height 2-3× (the TopHt divergence).
-function cr_fndag(imodty::Int, site::Float32, rht::Float32, bautba::Float32, relden::Float32, sp::Int)::Float32
+function cr_fndag(imodty::Int, site::Float32, rht::Float32, bautba::Float32, relden::Float32, sp::Int; T = nothing, i::Int = 0)::Float32
     if sp == 20 || sp == 28 || sp == 38 || sp == 14 ||
        (imodty == 3 && (sp == 21 || sp == 22 || sp == 16 || (29 <= sp <= 32) || sp == 37))
         agetem = fpow(rht * 12.0f0 * 2.54f0 / 26.9825f0, 0.8509f0)
@@ -420,11 +441,13 @@ function cr_fndag(imodty::Int, site::Float32, rht::Float32, bautba::Float32, rel
                  0.00082f0 * ccftem * site + 0.01387f0 * agetem * site - 0.0000455f0 * agetem * agetem * site
             hh *= max(1.0f0 - bautba, 0.742f0)
         elseif m == 1
+            T === nothing || rptl(T, " IN FNDAG1 I,SITE,RHT,BAUTBA,ISPC,", "AGETEM= ", i, site, rht, bautba, sp, agetem)
             hg = 109.559129f0 * fpow(1.0f0 - 0.975884f0 * fexp(-0.014377f0 * agetem), 1.289266f0) + 4.5f0
             hl = 72.512644f0 * fpow(1.0f0 - 0.876961f0 * fexp(-0.020066f0 * agetem), 2.016632f0)
             hh = -((hg - hl) * ((82.488f0 - site) / 26.279f0)) + hg
             hh *= max(1.0f0 - bautba, 0.768f0)
         else                                                   # m == 2
+            T === nothing || rptl(T, " IN FNDAG2 I,SITE,RHT,BAUTBA,ISPC,", "AGETEM= ", i, site, rht, bautba, sp, agetem)
             hg = 106.493954f0 * fpow(1.0f0 - 0.938775f0 * fexp(-0.016066f0 * agetem), 1.550720f0) + 4.5f0
             hl = 78.078735f0 * fpow(1.0f0 - 0.843715f0 * fexp(-0.020412f0 * agetem), 2.280435f0)
             hh = -((hg - hl) * ((81.5585f0 - site) / 21.7149f0)) + hg
@@ -489,6 +512,7 @@ function _cr_dub_ages!(s::StandState; misscr::Union{Nothing,Bool} = nothing, com
         bau = _cr_badist_bau(t)                        # CROWN's BADIST (LSTART ⇒ TDBH=WK3) over the live records
         @inbounds for i in 1:t.n; t.dbh[i] = saved_dbh[i]; end   # restore CURRENT dbh (ICLS + downstream use it)
     end
+    dbg_any(s) && (_mrep(s).e[:dbg_bau] = (bau, ba, relden))     # for FINDAG's trace
     @inbounds for i in 1:t.n
         ab = t.birth_age[i]
         (ab > 0.0f0 && (compress || ab <= 999.0f0)) && continue   # already aged (cratet.f:541; escprs.f:75 ≤0 only)

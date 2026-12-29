@@ -85,8 +85,15 @@ function card(name; kwargs...)
 end
 raw(t) = FVSjl._raw_record(String(t))
 
+"The variant's own letters for a species code of the database: a number on a card is a place in the variant's list, not an FIA code."
+function site_species(var, code::AbstractString)
+    s = StandState(var); load_species_coefficients!(s, var); c = uppercase(strip(FVSjl._fia_spcode(code))); same(a) = lstrip(strip(a), '0') == lstrip(c, '0') && !isempty(strip(a))
+    k = findfirst(j -> same(s.species.alpha[j]) || same(s.species.fia[j]) || same(s.species.plants[j]), 1:FVSjl.nspecies(var))
+    return k === nothing ? nothing : strip(s.species.alpha[k])
+end
+
 # ---- build the setup keyword records from a FVS_STANDINIT_COND row -----------
-function stand_setup_records(d::Dict{String,Any}, cn::AbstractString; numcycle::Int)
+function stand_setup_records(d::Dict{String,Any}, cn::AbstractString, var; numcycle::Int)
     recs = KeywordRecord[]
     push!(recs, card("STDIDENT")); push!(recs, raw(cn))
 
@@ -98,13 +105,23 @@ function stand_setup_records(d::Dict{String,Any}, cn::AbstractString; numcycle::
     # ELEVATION in hundreds of ft; ELEVFT is feet ⇒ /100.
     elev = _present(d, "ELEVATION") ? _num(d, "ELEVATION") :
            (_present(d, "ELEVFT") ? Float64(_num(d, "ELEVFT", 0)) / 100 : nothing)
+    # The cards of BC and ON take metres (metric/vbase/initre.f: ARRAY(6)*MtoFT/100); a column ELEVATION is in metres there already.
+    var isa Union{BritishColumbia,FVSjl.Ontario} && !_present(d, "ELEVATION") && elev !== nothing && (elev = round(elev * 100 / 3.28084; digits = 2))
+    hab = _num(d, var isa Union{Southern,BritishColumbia} && _present(d, "ECOREGION") ? "ECOREGION" : "PV_CODE")
+    # BC writes its zone, for example KAM-IDFxh2/01, over fields 1 and 2 (canada/bc/initre.f: KARD(1)//KARD(2)).
+    bec = var isa BritishColumbia && hab isa AbstractString ? rpad(strip(hab), 20)[1:20] : nothing
     push!(recs, card("STDINFO";
-        f1 = (loc === nothing || Int(loc) == 0) ? nothing : Int(loc),   # forest_code
-        f2 = _present(d, "ECOREGION") ? _num(d, "ECOREGION") : nothing, # habitat / eco unit
+        f1 = bec !== nothing ? bec[1:10] : (loc === nothing || Int(loc) == 0) ? nothing : Int(loc),   # forest_code
+        f2 = bec !== nothing ? bec[11:20] : hab,                        # habitat type; ecological unit in SN
         f3 = _num(d, "AGE"),                                            # stand_age
         f4 = _num(d, "ASPECT"),                                         # aspect (deg)
         f5 = _num(d, "SLOPE"),                                          # slope (%)
-        f6 = elev))                                                     # elevation (100 ft)
+        f6 = elev,                                                      # elevation (100 ft)
+        f7 = _num(d, "PV_REF_CODE"),                                    # the list from which the habitat code is
+        f8 = var isa BritishColumbia ? nothing : _num(d, "ECOREGION"), f9 = _num(d, "STDORGCD")))           # ecoregion; planted or natural
+    if _present(d, "LATITUDE") || _present(d, "LONGITUDE")
+        push!(recs, card("LOCATE"; f1 = _num(d, "LATITUDE"), f2 = _num(d, "LONGITUDE"), f3 = _num(d, "STATE"), f4 = _num(d, "COUNTY")))
+    end
 
     # DESIGN card: BAF / FPA / BRK / IPTINV / NONSTK / SAMWT / GROSPC.
     push!(recs, card("DESIGN";
@@ -119,7 +136,7 @@ function stand_setup_records(d::Dict{String,Any}, cn::AbstractString; numcycle::
     # SITECODE: site species (field 1) + site index (field 2).
     if _present(d, "SITE_INDEX")
         push!(recs, card("SITECODE";
-            f1 = _present(d, "SITE_SPECIES") ? _num(d, "SITE_SPECIES") : 0,
+            f1 = _present(d, "SITE_SPECIES") ? site_species(var, string(d["SITE_SPECIES"])) : 0,
             f2 = _num(d, "SITE_INDEX")))
     end
 
@@ -133,30 +150,13 @@ function stand_setup_records(d::Dict{String,Any}, cn::AbstractString; numcycle::
             f5 = _num(d, "MORT_MEASURE", 5)))
     end
 
+    _present(d, "MAX_BA")  && push!(recs, card("BAMAX";  f1 = _num(d, "MAX_BA")))
+    _present(d, "MAX_SDI") && push!(recs, card("SDIMAX"; f2 = _num(d, "MAX_SDI")))
     push!(recs, card("NUMCYCLE"; f1 = numcycle))
     push!(recs, card("ECHOSUM"))
-    push!(recs, card("TREEDATA"))
-    push!(recs, card("PROCESS"))
+    push!(recs, card("TREEDATA"; f2 = 2))                    # with the slope and aspect of the sample plots
+    push!(recs, card("PROCESS")); push!(recs, card("STOP"))
     return recs
-end
-
-# ---- build tree records from FVS_TREEINIT_COND rows (mirror apply_fia_trees!) -
-function tree_records(rows::Vector{Dict{String,Any}})
-    recs = TreeRecord[]
-    ci(d, k, dv) = (v = _num(d, k, dv); v === nothing ? Int32(dv) : Int32(round(Float64(v))))
-    cf(d, k, dv) = (v = _num(d, k, dv); v === nothing ? Float32(dv) : Float32(Float64(v)))
-    for d in rows
-        dbh = _present(d, "DIAMETER") ? cf(d, "DIAMETER", 0) : cf(d, "DBH", 0)
-        dmg = (ci(d,"DAMAGE1",0), ci(d,"SEVERITY1",0), ci(d,"DAMAGE2",0),
-               ci(d,"SEVERITY2",0), ci(d,"DAMAGE3",0), ci(d,"SEVERITY3",0))
-        sp = _present(d, "SPECIES") ? strip(string(_num(d, "SPECIES", "OT"))) : "OT"
-        push!(recs, TreeRecord(
-            ci(d,"PLOT_ID",1), ci(d,"TREE_ID",0), cf(d,"TREE_COUNT",1), ci(d,"HISTORY",1),
-            String(sp), dbh, cf(d,"DG",0), cf(d,"HT",0), cf(d,"HTTOPK",0), cf(d,"HTG",0),
-            ci(d,"CRRATIO",0), dmg, ci(d,"TREEVALUE",0), ci(d,"PRESCRIPTION",0),
-            (Int32(0),Int32(0),Int32(0),Int32(0),Int32(0)), cf(d,"AGE",0)))
-    end
-    recs
 end
 
 # ---- resolve the CN list from the positional argument -----------------------
@@ -205,8 +205,8 @@ function main(args)
             srows = _rows(db, STANDSQL, cn)
             if isempty(srows); println(stderr, "skip $cn: no FVS_STANDINIT_COND row"); nskip += 1; continue; end
             trows = _rows(db, TREESQL, cn)
-            recs  = stand_setup_records(srows[1], cn; numcycle = numcycle)
-            trees = tree_records(trows)
+            recs  = stand_setup_records(srows[1], cn, var; numcycle = numcycle)
+            trees = FVSjl.fia_tree_records(trows)       # as the engine reads them
             keyp  = joinpath(outdir, cn * keyext)
             treep = joinpath(outdir, cn * (fmt == "yaml" ? ".csv" : ".tre"))
             if fmt == "yaml"
@@ -216,44 +216,28 @@ function main(args)
                 write(keyp, "variant: $variant\n" * read(keyp, String))
                 write_trees_csv(trees, treep)
             else
-                write_keyfile(recs, keyp)
-                write_tree_file(trees, treep)
+                tf = FVSjl.tree_format_for(trees)                       # crown percent and exact diameters need the wide layout
+                k = findfirst(r -> strip(r.name) == "TREEDATA", recs); splice!(recs, k:k-1, FVSjl._treefmt_records(tf))
+                write_keyfile(recs, keyp); write_tree_file(trees, treep; fmt = tf)
             end
             nok += 1
             println("wrote $keyp  (+ $(length(trees)) trees → $treep)")
 
-            if validate
-                # Standalone run vs the DATABASE-reader run for the same CN → compare .sum rows.
-                # The trees and direct-measurement fields are exact, but STDINFO cards can't carry
-                # the FVS_STANDINIT lat/long ⇒ a possible ±1 crown-model (CCF) ULP on the setup. So
-                # report the per-row bit-exact count, not a strict all-or-nothing pass.
+            gone = [k for k in sort(collect(keys(srows[1]))) if (startswith(k, "FUEL_") || k in ("PHOTO_REF", "PHOTO_CODE", "FOREST_TYPE", "MODEL_TYPE")) && _present(srows[1], k)]
+            append!(gone, [k for k in ("CULL", "DECAYCD", "WDLND_STEMS") if any(t -> _present(t, k) && something(FVSjl._fia_num(t[k]), 0) != 0, trows)])
+            isempty(gone) || println("  not in the files, because they have no place for them: ", join(gone, ", "))
+
+            if validate                                     # the files against the database reader, line by line
                 a = _sum_rows(try FVSjl.run_keyfile(keyp; variant = var) catch e; "ERR:$e" end)
                 tmp = tempname() * ".key"; write(tmp, _dbreader_key(cn, dbpath))
                 b = _sum_rows(try FVSjl.run_keyfile(tmp; variant = var) catch e; "ERR:$e" end)
                 rm(tmp; force = true)
-                if isempty(a) || length(a) != length(b)
-                    println("  validate $cn: FAILED (standalone $(length(a)) vs DB $(length(b)) rows)"); nbad += 1
-                elseif a == b
-                    println("  validate $cn: standalone == DB-reader BIT-EXACT ✓ ($(length(a)) rows)")
+                n = count(k -> get(a, k, nothing) == get(b, k, nothing), 1:max(length(a), length(b)))
+                if !isempty(a) && n == length(a) == length(b)
+                    println("  validate $cn: all $n lines of the summary are the same as from the database")
                 else
-                    # The export's fidelity is the INITIAL state (cycle-0 row): the tree list and
-                    # direct-measurement fields are exact; only crown competition (CCF) can differ by
-                    # ~1 (STDINFO cards can't carry the DB lat/long → a Hopkins-index ULP). Later cycles
-                    # inherit the model's own dense-phase compounded-ULP, so we compare cycle 0.
-                    cols = ["TPA","BA","SDI","CCF","TopHt","QMD","TCuFt","MCuFt","SCuFt","BdFt"]
-                    fa = split(a[1]); fb = split(b[1]); diffs = String[]
-                    for k in 1:10
-                        (length(fa) < k+2 || length(fb) < k+2) && continue
-                        va = tryparse(Float64, fa[k+2]); vb = tryparse(Float64, fb[k+2])
-                        (va === nothing || vb === nothing || va == vb) && continue
-                        push!(diffs, "$(cols[k]) $va≠$vb")
-                    end
-                    if isempty(diffs)
-                        println("  validate $cn: cycle-0 (initial state) BIT-EXACT ✓; later cycles = model dense-phase ULP")
-                    else
-                        println("  validate $cn: cycle-0 faithful, differs only in [$(join(diffs, ", "))] " *
-                                "— crown-model ULP (STDINFO can't carry the DB lat/long); later cycles = model ULP")
-                    end
+                    k = findfirst(k -> get(a, k, nothing) != get(b, k, nothing), 1:max(length(a), length(b), 1))
+                    println("  validate $cn: DIFFERENT, $n of $(length(b)) lines are the same; first difference\n    files     ", get(a, k, "(none)"), "\n    database  ", get(b, k, "(none)")); nbad += 1
                 end
             end
         end

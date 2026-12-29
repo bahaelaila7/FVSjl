@@ -88,6 +88,10 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
     aved = wprob > 0f0 ? dsum / wprob : 0.0001f0
     # --- per-tree base kill WK2 ---
     is_last = Int(t.species[n])
+    if dbg_any(s)
+        dbg_sdical!(s, 0); dbg_morts_vwc_head!(s, fint, s.control.lbamax ? s.control.ba_max : stand_sdimax(s) * 0.5454154f0 * _dbg_pmsdiu(s), sdimax, g1)
+    end
+    rows = dbg_rows(s, "MORTS", n)
     @inbounds for i in 1:n
         pr = t.tpa[i]; pr <= 0f0 && continue
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -96,6 +100,10 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
         bal = (1.0f0 - Float32(t.crown_ratio[i]) / 100.0f0) * ba   # BA in larger trees (PCT percentile)
         ptbal = s.density.point_bal[i]
         rip = wc_mort_rip(sp, d, cr, bal, ptbal, t.height[i], avh, ba, xsite1, xsite2)
+        if rows !== nothing
+            dbg_row!(s, rows, i); xc = dbg_xcheck(s, t.iestat[i], current_cycle_year(s), fint)
+            dbg_morts_eqn!(s, "MORTMAP", WC_MORTMAP[sp], i, sp, rip, d, cr, xsite1, xsite2, bal, ptbal, WC_MORT_BETA, WC_MCLASS, WC_MORT_MVALUES, WC_MORT_ALPHA)
+        end
         rip < 0.001f0 && (rip = 0.001f0)                    # morts.f:425 floor
         # vwc/morts.f:427 (FVS 58f1b2a4 "Build clean up"): a near-certain annual rate (1−RIP < 0.001) is RESET to the
         # 0.001 floor (keeps (1−RIP)**FINT off the denormal/underflow range; it inverts such a tree to near-zero kill).
@@ -105,22 +113,27 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
         x = active_mort_mult(s.control, sp, current_cycle_year(s), d)
         x = besttree_mort_x!(t, i, x, current_cycle_year(s), fint)
         wki = pr * (1.0f0 - fpow((1.0f0 - rip), fint)) * x
+        rows === nothing || rptl(s, "IN MORTS EQ I,XCHECK,X,P,RIP,FINT,WKI= ", i, xc, x, pr, rip, fint, wki)
         # morts.f:428-436 SIZE CAP: a tree growing past SIZCAP(1) dies at least at SIZCAP(2)·FINT/10 per cycle
         # (unless SIZCAP(3)=1). G = DG/BARK·FINT/10 on the floored D; :432 BARK=BRATIO(IS,D,HT(I)) takes IS as DO 20 (:240)
         # left it, the LAST record's species (live bug, reproduced; op/morts.f:481 and ak/morts.f:345 the same).
         gsc = (t.diam_growth[i] / wc_bratio(sd, is_last, d)) * (fint / 10.0f0)
         if (d + gsc) >= s.control.sp_size_cap[sp, 1] && trunc(Int, s.control.sp_size_cap[sp, 3]) != 1
             wki = max(wki, pr * s.control.sp_size_cap[sp, 2] * fint / 10.0f0)
+            rows === nothing || _morts_cap(s, i, sp, d, pr, s.control.sp_size_cap, wki)
         end
         wki > pr && (wki = pr)
         sdimax < 5.0f0 && (wki = pr)                        # climate: site can't support trees
         killed[i] = wki
+        rows === nothing || _morts_first!(s, i, wki)
     end
+    rows === nothing || dbg_rows!(s, rows, _ind1_order(s))
     # --- density self-thin: scale kill by the smallest integer PASS s.t. SDIA<SDIMAX AND BAA<550 (vwc/morts.f:451-514) ---
     sdi_pass_loop!(killed, s, n, g1, sdimax, 550f0)
     @label morts45
     # Climate-FVS mortality (wc/morts.f CALL CLMORTS — after the base mortality and TPAMRT, immediately before
     # FIXMORT), THISYR = IY(ICYC)+FINT/2. Inert unless a CLIMATE keyword activated s.climate.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     apply_fixmort!(s, killed, n, fint)

@@ -1,0 +1,36 @@
+cmd --keywordfile={v}_m.key
+stop 1 2000
+addtrees 5
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+stop 2 2000
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+stop 5 2000
+addtrees 7
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+stop 6 2000
+addtrees 3
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+stop 1 2010
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+trees
+stop 3 2010
+addtrees 4
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+run
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species plot tcuft bdft ptbalt bapctile id kutkod mgmtcd
+evmon bba btpa aba rtpa myflag mybba
+finish
+summary

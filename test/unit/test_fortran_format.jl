@@ -18,6 +18,7 @@ using Test, FVSjl
     f(io, "(T6,'IT''S',3('-'),2(2('='),'+'),12X)")
     f(io, "('A',I2,/,(' B',3I2))", 1:7)
     f(io, "(F6.2,F10.4,F20.15)", 2.675, 2.675, 1 / 3)
+    f(io, "(' S: ',5D20.10)", 1.5, -0.25, 0.0, 1e123, 3.14159265358979e-7)
     got = split(String(take!(io)), '\n'); ref = split(read(joinpath(@__DIR__, "..", "fixtures", "fortran_format", "fmt_drv.golden"), String), '\n')
     @test length(got) == length(ref)
     for (g, r) in zip(got, ref); @test g == r; end

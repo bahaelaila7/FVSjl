@@ -1,0 +1,72 @@
+--- a/dftm/dftmgo.f
++++ b/dftm/dftmgo.f
+@@ -118,6 +118,8 @@
+       IDF = 0     
+       CNTDF = 0.0 
+       IF (.NOT. LDF) GO TO 100
++C     IDFCOD = 0: A VARIANT WITHOUT DOUGLAS-FIR (AK)
++      IF (IDFCOD .EQ. 0) GO TO 90
+       I1 = ISCT(IDFCOD,1)
+       IF (I1 .EQ. 0) GO TO 90
+       I2 = ISCT(IDFCOD,2)
+--- a/dftm/tmcoup.f
++++ b/dftm/tmcoup.f
+@@ -184,7 +184,8 @@
+ C
+ C     INITIALIZE KSPP.
+ C
+-      KSPP(1)(1:2) = NSP(IDFCOD,1)
++      KSPP(1)(1:2) = '--'
++      IF (IDFCOD .GT. 0) KSPP(1)(1:2) = NSP(IDFCOD,1)
+       KSPP(2)(1:2) = NSP(IGFCOD,1)
+       
+       DO 5 I=1,100
+--- a/dftm/tmotpr.f
++++ b/dftm/tmotpr.f
+@@ -64,6 +64,10 @@
+ C     CALCULATE MODEL PARAMETERS    
+ C     
+ 
++      IF (IDFCOD .EQ. 0) THEN
++         PROTBK = 0.0
++         GOTO 110
++      ENDIF
+       IF (ISCT(IDFCOD,1) .EQ. 0) THEN
+          PROTBK = 0.0
+          GOTO 110
+--- a/wsbwe/bwebms.f
++++ b/wsbwe/bwebms.f
+@@ -176,6 +176,11 @@
+ C  BRANCH ON DBH
+ C----------
+    15 IF (D .LT. 3.5) GO TO 20
++C     NO DIAMETER GROWTH: LOG(0) IN THE EQUATION, NO FOLIAGE
++      IF (DDS .LE. 0.0) THEN
++         TRFBMS(I) = 0.0
++         GO TO 100
++      ENDIF
+ C----------
+ C  COMPUTE FOLIAGE BIOMASS FOR TREES 3.5 INCHES AND LARGER
+ C----------
+--- a/wsbwe/bwepdm.f
++++ b/wsbwe/bwepdm.f
+@@ -637,11 +637,16 @@
+ C           Extremely high mortality is calculated when MFT and/or MFM is 0.0
+ C
+             IF (MFT .GT. 0.0 .AND. MFM .GT. 0.0) THEN
+-               PR = 1.0/(1.0 + EXP(
+-     &             B0(IHOST)+(B1(IHOST)*ELEV)+
++               PR = B0(IHOST)+(B1(IHOST)*ELEV)+
+      &            (B2(IHOST)*ELEV*ELEV)+(B3(IHOST)*PNTBA(ITRE(I)))+
+      &            (B4(IHOST)*PNTHBA(ITRE(I)))+(B5(IHOST)*MFT)+
+-     &            (B6(IHOST)*KTK)+(B7(IHOST)*MFT*MFM)) )
++     &            (B6(IHOST)*KTK)+(B7(IHOST)*MFT*MFM)
++C              AT 10,500 FEET AND ABOVE THE EXPONENTIAL CAN OVERFLOW
++               IF (PR .GT. 80.0) THEN
++                  PR = 0.0
++               ELSE
++                  PR = 1.0/(1.0 + EXP(PR))
++               ENDIF
+             ELSE
+                PR = 0.0
+             ENDIF

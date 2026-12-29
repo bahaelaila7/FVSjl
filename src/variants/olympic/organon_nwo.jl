@@ -21,7 +21,7 @@
 # The NWO species group (1..11 = DF,GF,WH,RC,PY,MD,BL,WO,RA,PD,WI) comes from op_spgroup_nwo
 # (species.jl). Big species IB=3 (DF,GF,WH → HTGRO1); groups 4..11 minor (HTGRO2). Bark ratio =
 # op_bratio (op/bratio.f, 39-species). VALIDATED bit-exact vs the live FVSop_clean oracle DGDRIV/
-# HTGF/CROWN/MORTS dumps, stand S248112 (27-tree buffer). See docs/OP_VARIANT_PORT_AUDIT.md.
+# HTGF/CROWN/MORTS dumps, stand S248112 (27-tree buffer). See docs/archive/ports/OP.md.
 # =============================================================================
 
 # --- op/bratio.f — OP (39-species) bark ratio BARKB(4,16)/JBARK(39) ----------------------------
@@ -903,7 +903,7 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
     # young even-aged stand (op/cratet.f:249 BHAGE = STAGE−6). SERROR 9 (MSDI > 1000) is not checked: the NWO
     # PREPARE here is not handed MSDI (RVARS(3-5) = SDIDEF, which never exceeds 1000).
     even0 = ieven == 1
-    berr = ntrees < 1 || ntrees > 2000 || npts <= 0 || (si_1 <= 0f0 && si_2 <= 0f0) ||
+    berr = ntrees < 1 || ntrees > MAXTRE || npts <= 0 || (si_1 <= 0f0 && si_2 <= 0f0) ||
            (even0 && bhage <= 0) || (!even0 && bhage > 0) || (even0 && (stage - bhage) <= 1)
     if !berr
         @inbounds for i in 1:ntrees

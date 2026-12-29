@@ -45,11 +45,14 @@ end
 # ak/dgf.f ENTRY DGCONS — ATTEN=OBSERV; DGCON=0 unless READCORD (LDCOR2) adds ln(COR2).
 function ak_dgcons!(s::StandState)
     c = s.calib; ctl = s.control
+    D = dbg(s, "DGCONS")
+    D && rptl(s, "ENTER DGCONS")
     @inbounds for sp in 1:23
         c.atten[sp] = AK_OBSERV[sp]
         dgcon = 0f0
         (ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0) && (dgcon += flog(ctl.dg_cor2[sp]))
         c.dg_const[sp] = dgcon
+        D && rpt(s, "(' IN DGF-DGCONS: ISPC, SITEAR(ISPC), DGCON(ISPC),','COR2(ISPC): ', I5,F7.1,2F10.3)", sp, s.plot.sp_site_index[sp], dgcon, ctl.dg_cor2[sp])
         # AK bark is applied inside dgf! via ak_bratio; expose (a,b) for the engine's DBH-update
         # step as the type-appropriate linear surrogate is NOT valid for AK — bark_a/b unused here.
     end
@@ -78,8 +81,27 @@ function dgf!(s::StandState, ::SoutheastAlaska)
     # (backdated during LSTART calibration, current during growth), matching FVS's per-pass SDICAL/SDICLS.
     xmaxpt, zrd, _ = point_zeide!(s)
     npt_prd = length(xmaxpt)
-    @inbounds for i in 1:t.n
-        d = t.dbh[i]; d <= 0f0 && continue
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    if D                                                       # ak/dgf.f:259-292
+        rpt(s, "(' ENTERING DGF  CYCLE =',I5)", dbg_icyc(s))
+        rptl(s, "IN DGF,HTCON=", dbg_htcon(s)); rptl(s, "RMAI=", dbg_rmai(s), "ELEV=", p.elevation, "RELDEN=", p.relative_density)
+        rpt(s, "(/11(1X,F10.5))", view(c.dg_const, 1:23)..., zeros(Float32, 23)..., AK_DGLD..., AK_DGLNCR..., AK_DGDBAL...)
+    end
+    dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? zrd : nothing)
+    sp0 = 0; dpf2 = D ? dbg_ak_pf2(s) : 0f0
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        d = t.dbh[i]
+        if D
+            sp = Int(t.species[i])
+            while sp0 < sp
+                sp0 += 1; rptl(s, " TOP OF SPECIES LOOP, ISPC= ", sp0, " ISCT= ", sp0 == sp ? k : 0)
+                sp0 == sp && rptl(s, "  SPECIES VARIABLES, TEMEL=", temel, " TEMSLP=", temslp, " ASPECT=", p.aspect, " TEMSASP=", temsasp,
+                                  " SSITE=", p.sp_site_index[sp], " LOG(SSITE)=", flog(p.sp_site_index[sp]))
+            end
+            rptl(s, " TOP OF TREE LOOP, I= ", i, " D= ", d)
+        end
+        d <= 0f0 && continue
         sp = Int(t.species[i])
         d2 = d * d
         cr = Float32(t.crown_pct[i])          # CR = REAL(ICR(I)) — crown ratio in PERCENT
@@ -90,6 +112,10 @@ function dgf!(s::StandState, ::SoutheastAlaska)
         dgcomp1 = AK_DGEL[sp]*temel + AK_DGSLOP[sp]*temslp + AK_DGSASP[sp]*temsasp + AK_DGLNSI[sp]*flog(ssite)
         dgcomp2 = AK_DGDISQ[sp]*d2 + AK_DGLD[sp]*flog(d) + AK_DGDBAL[sp]*pbal + AK_DGRD[sp]*prd + AK_DGLNCR[sp]*flog(cr)
         basedg = fexp(AK_DGCONB1[sp] + dgcomp2 + dgcomp1)
+        if D
+            rptl(s, "  TREE VARIABLES, D^2=", d2, " LOG(D)=", flog(d), " PBAL=", pbal, " PRD=", prd, " CR=", cr, " LOG(CR)=", flog(cr))
+            rptl(s, "  BASEDG EQN, DGCONB1=", AK_DGCONB1[sp], " DGCOMP1=", dgcomp1, " DGCOMP2=", dgcomp2, " BASEDG=", basedg)
+        end
         # permafrost modifier
         pfmod = 1.0f0
         if sp in AK_PERM_SP
@@ -102,7 +128,10 @@ function dgf!(s::StandState, ::SoutheastAlaska)
                 pfmod = fexp(AK_PFCON[sp] + pfcomp2 + pfcomp1) / basedg
                 pfmod < 1f0 && (pfmod = 1f0)
             end
+            D && (dpf2 = pfcomp2)
         end
+        D && rptl(s, "  PF MODIFIER, PFCON=", AK_PFCON[sp], " PFPRES=", AK_PFPRES, " PFCOMP1", sp in AK_PERM_SP ? AK_PFEL*temel + AK_PFSLOP*temslp + AK_PFSASP*temsasp : 0f0,
+                  " PFCOMP2", dpf2, " PFMOD= ", pfmod)          # PFCOMP2 of the last tree that had one
         dgpred = yr * basedg * pfmod * ak_dgmult(sp)
         brat = ak_bratio(sp, d)
         tempd1 = d * brat                     # current DIB
@@ -110,6 +139,16 @@ function dgf!(s::StandState, ::SoutheastAlaska)
         dds = flog(tempd2*tempd2 - tempd1*tempd1) + c.dg_cor[sp] + c.dg_const[sp]
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        if D
+            rptl(s, "  YR=", yr, " DGPRED=", dgpred)
+            rptl(s, " END OF TREE LOOP, BRAT=", brat, " TEMPD1=", tempd1, " DUP=", d + dgpred, " TEMPD2=", tempd2, " COR=", c.dg_cor[sp],
+                 " DGCON(ISPC)", c.dg_const[sp])
+            rptl(s, " DDS=", dds, "WK2(I)=", dds)
+        end
+    end
+    if D
+        for j in sp0+1:23; rptl(s, " TOP OF SPECIES LOOP, ISPC= ", j, " ISCT= ", 0); end
+        _dbg_dgf_leave!(s)
     end
     return s
 end

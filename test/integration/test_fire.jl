@@ -43,7 +43,7 @@ _f_rows(txt) = [split(strip(l)) for l in split(txt, "\n") if occursin(r"^(19|20)
                 # (FIXED): the fire sampled the fuel after an extra annual litterfall step instead of the
                 # start-of-cycle pools FMMAIN burns on (FMBURN before the annual loop, fmmain.f:170 vs :228),
                 # inflating SMALL → wrong FMDYN fuel-model weights → low flame/scorch → under-kill. Fix in
-                # io/summary.jl (stash fire_smlg at cycle start). See docs/audit/INDEX.md "FIRE UNDER-KILL".
+                # io/summary.jl (stash fire_smlg at cycle start). See docs/archive/audit/INDEX.md "FIRE UNDER-KILL".
                 @test j[3] == f[3]                          # TPA — bit-exact
                 # BA — now BIT-EXACT every cycle (the former ≤3 post-fire diameter-growth residual closed
                 # this campaign along with the volume/growth fixes; re-measured max|Δ|=0 all cycles).

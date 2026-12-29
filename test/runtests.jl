@@ -30,7 +30,8 @@ using FVSjl
     include("unit/test_dftm.jl")           # DFTM chunk 0: TMRANN RNG + TMOTPR + dftmin.f keyword reader bit-exact vs pristine dftm/*.f + INERT seam
     include("unit/test_wpbr.jl")           # WPBR chunk 0: BRANN RNG + brin.f keyword reader + BRINIT defaults bit-exact vs pristine wpbr/*.f + INERT seam
     include("unit/test_wwpb.jl") # WWPB: BMIN block, BMRANN, defaults and the routines of one stand, against small Fortran drivers
-    include("unit/test_insects_disabled.jl") # BMIN and the models a variant never had raise FVS11 and change nothing
+    include("unit/test_insects_disabled.jl") # insect models without a host tree in the variant raise FVS11 and change nothing
+    include("unit/test_insect_hosts.jl")     # data/insect_hosts.csv against FVS's own host tables; a model runs where the variant has a host tree
     include("unit/test_wwpb_ppin.jl")      # WWPB multi-stand option processor (wwpb/bmppin.f, all 40 options) + PPE GP option lists: parse state == live FVSppbmp_dmp BMPPIN dump byte-for-byte (10 master keyfiles)
     include("unit/test_wwpb_ppe_drv.jl")   # WWPB BMDRV routines consuming BMPPIN options (bmcwin/bmlite/bmobb/bmdfol/bmqmrt + bmpher/bmaph/bmpstc/bmdrgt/bmavg; QWINDTH/LIGHTN/OTHERBB/QDEFOL/QMORT/RPHERO/APHERO/SPRAY/VARYRAIN/WETSCORE): STATE INJECTION vs live FVSppbmp_sdmp, every call bit-exact + moves vs no-keyword control
     include("unit/test_wwpb_bmatct_multi.jl") # WWPB: bmatct.f, the dispersal between stands, against a Fortran driver
@@ -288,6 +289,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_estab_pccf.jl")     # regen crown ratio uses stand CCF (PCCF), not 0 — vs live FVS
     include("integration/test_estab_rng_d10.jl")  # D10: establishment :estab RNG stream (RAN window + WK6/NTALLY draws) vs live FVS
     include("integration/test_ie_addtrees.jl")    # ADDTREES (ESTAB opt 28, esaddt.f): external-regen bridge — writes .es1, runs CMDLN, reads back a .es2 activity block (OPRDAT) and schedules 430/431 into the validated PLANT path. Staged-read A/B vs live FVSie: bridge==direct PLANT keyword bit-exact (both sides) + null-bridge inert bit-exact (both sides)
+    include("integration/test_addtrees_answer.jl")   # ADDTREES: empty, foreign and unfinished answer files, report vs FVSie_up
     include("integration/test_thinprsc_fragment_d14.jl")  # D14: THINPRSC residual≤0.0005 whole-tree deletion (cuts.f:1632) vs live FVS
     include("integration/test_thinprsc_kutnow.jl")  # THINPRSC NPS=2 KUTNOW selection (cuts.f:1108-1121) through DO 1100/1700 (TCUT, WK3) vs FVSie_up
     include("integration/test_mistmod.jl")
@@ -300,6 +302,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_thindbh_cycledate.jl") # cuts: blank-date THINDBH = cycle-number date (initre.f:1189)
     include("unit/test_fire_biomass.jl")        # FFE-F1/F2/F3: biomass, crown fuels, surface fuels
     include("unit/test_fire_effects.jl")        # FFE-F6: fire-caused mortality (FMEFF/FMBRKT)
+    include("unit/test_fofem.jl")               # FOFEM soil heating: 258 calls of FVS's own C source, ignition and every input limit
     include("unit/test_rothermel.jl")           # FFE-F5: Rothermel surface fire behavior (FMFINT)
     include("unit/test_fmburn.jl")              # FFE-F5b: fire event driver (FMBURN/FMEFF) → kill TPA
     include("unit/test_carbon.jl")              # FFE-F8: standing live-tree carbon pools (FMCRBOUT)
@@ -343,12 +346,14 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwfin_misc.jl")   # FFE/ESTAB/DM keywords outside their block ⇒ FVS01 (sn_offblk) + HABTYP FVS14/FVS03 order (ca/nc/so/oc/ws/bc) vs FVS{v}_up
     include("integration/test_growth_periods.jl")  # GROWTH measurement types/periods on an inventory with dead trees (IDG 0 with FINT 7 / FINTM 5, IDG 2), all 24 variants vs live: .sum + SHA-256 of every output table
     include("integration/test_insects.jl")  # DFB / MPB / WSBW DEFOL outbreaks (11 western variants) vs FVS with the insect models linked: .sum + SHA-256 of every output table
+    include("integration/test_all_species.jl")       # stands with every species of a variant: fire, volume, OLDPCT, ORGANON with more than 2000 records, small snags
     include("integration/test_insects_repaired.jl")  # tussock moth, beetle POPDYN, budworm GENDEFOL and SETPRBIO vs FVS with docs/patches/insects_*.patch: reports, text files and tables
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
     include("integration/test_brust.jl")        # BRUST (white pine blister rust) options in IE / CR / SO vs the wpbr-linked strict oracle
     include("integration/test_whole_runs.jl")  # main report and tables of 45 runs vs FVS{v}_up: when FVS updates what it keeps between routines; RDTOUT; SCFV left over
     include("integration/test_brust_reports.jl")  # its text reports: BROUT, BRTLST, BRCLST, CANFMT
+    include("integration/test_api.jl")        # base/apisubs.f: attributes, activities, added trees, stop points vs the shared libraries FVS{ie,sn,cs,bc}.so, 44 cases
     include("integration/test_tree_lists.jl") # TREELIST, CUTLIST, ATRTLIST (.trl) and FVSSTAND (.fst) text files: every variant, all fields, units and OPEN, several stands, metric lists
     include("integration/test_snag_list.jl")  # FMIN SNAGOUT text file: names, units, years, metric
     include("integration/test_cheapo_files.jl")  # CHEAPO and CALBSTAT text files in all 24 variants: units, OPEN/CLOSE, cuts, activities
@@ -356,10 +361,12 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_fires.jl")        # several SIMFIREs, PILEBURN + SIMFIRE, FUELMODL / DEFULMOD records vs FVS{v}_up
     include("integration/test_errgro_fatal.jl")  # fatal ERRGRO(.FALSE.,n) stops the run: FVS02/04/10/13/38/39 (sn/ie/bc) vs FVS{v}_up
     include("integration/test_fiavbc.jl")       # FIAVBC NSVB volume/biomass/carbon (east/west/woodland/FFE/ECON/MRCHLMTS 1/OC/OP/BC/ON: .sum + every table) vs FVS{v}_up + NVBC driver
+    include("integration/test_debug_trace_growth_volume.jl")   # DEBUG text of DGF, DGDRIV, FINDAG, HTDBH, HTGF, VOLS, FVSVOL, CFVOL, NBOLT (24 variants) vs FVS{v}_up; no .sum changes
     include("integration/test_fmshrub.jl")      # FFE FMSHRUB shrub delay (NC/WS/CA/OC) + FMCFMD pre-fire FMTBA + exit status vs FVSws_up
     include("integration/test_exitstatus.jl")   # exit status (STOP 10*ICCODE) + FFERT/ESTAB/DBS-SQL/label/photo/COVER/CLIMDATA warning paths vs FVS{ie,bm}_up
     include("integration/test_dbscase.jl")   # FVS_Cases/FVS_Error rows: early DBSCASE(1) case, US DBSCASE(2) update, BC no update + no FVS38, pre-DBSINIT ERRGRO
     include("integration/test_ev_habtype.jl")   # Event Monitor HABTYPE = ICL5 (evtstv.f:310) vs FVS{v}_up: every variant, STDINFO/SETSITE/PROCESS/DB paths
+    include("integration/test_sum_cases.jl")   # summaries of small keyword files vs FVS{v}_up: STDINFO habitat + reference code; a stand without trees
     include("integration/test_keyword_coverage.jl")# C8: SN keyword-coverage drop-in (37 scenarios) vs live FVSsn + yaml==key
     include("integration/test_translate.jl")# C8: YML/CSV<->.key/.tre conversion tool round-trips (translate_io)
     include("integration/test_parallel.jl") # pillar-3: multi-stand parallel run == serial, bit-identical, all variants
@@ -372,6 +379,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_fia_reader.jl") # FIA "FVS-ready" DATABASE/DSNIN reader: cycle-0 bit-exact vs live
     include("integration/test_ocop_do220.jl")    # OC/OP cycle-1 CUTS DG = CRATET LSTART DO 220 dub (dgdriv.f:1055-1081, dbscuts.f:207) vs FVSoc_up/FVSop_up: .sum + SHA-256 CutList/TreeList/Summary
     include("integration/test_ocop_clearcut.jl")  # OC/OP ORGANON after a clearcut + PLANT: CRATET slot IORG, bare-ground INDS(4)/INDS(11) SUBMAX, no thin booking when ORGANON skips; .sum + SHA-256 TreeList/StrClass vs FVSoc_up/FVSop_up
+    include("integration/test_ocop_numtrip.jl")   # NUMTRIP in OC/OP (30 cases: ORGANON or not, REGENT, thinning, SIMFIRE, mistletoe, PLANT, TIMEINT 10, over MAXTRE/3), NOTRIPLE + NUMTRIP in IE, COR of a species that comes back; .sum + tables + DEBUG text vs FVS{oc,op,ie}
     include("unit/test_west_tail3.jl")      # west-tail round 3: live-fixture regressions (FUELDCAY SETDECAY semantics, all-dead crown dub, ...) vs FVS{v}_g16 goldens
     include("unit/test_west_tail4.jl")      # west-tail round 4: live-fixture regressions (BC V2 LSTART crown dub, ...) vs live goldens
     include("unit/test_upstream_1220.jl")   # Dec 2026 upstream reconcile (FVS 5fa2d247 + NVEL 3d9780d): tiered cases, keyfiles and the NSVB kernel grid vs the NEW oracles
@@ -399,11 +407,17 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_rd_spore_rdrate_live.jl")       # WRD SPORE/BORATE + rdrate.f 100-center boundary vs the patched FVS{tt,ie}_rdrate
     include("unit/test_ci_stoadj_live.jl")             # CI STOCKADJ on forests 406/413/414 (outside IFORCD): estab.f:217 STOADJ=0 vs FVSci_up
     include("unit/test_fortran_format.jl")
-    include("unit/test_keyword_docs.jl")                # every keyword of the FVS option tables has an entry in docs/KEYWORDS.md
+    include("unit/test_undefined_memory.jl")           # places where FVS reads unset values or outside its arrays: SVS, landscape beetles, slot ITRN+1
+    include("unit/test_keyword_docs.jl")                # every keyword of the FVS option tables has an entry in docs/guide/KEYWORDS.md
+    include("unit/test_guide.jl")        # the tables and listings of the tutorials, the function reference and the glossary links are up to date
+    include("integration/test_debug_trace_base.jl")     # DEBUG text of the base routines (docs/testing/DEBUG_TRACE_BASE.md) vs FVS{v}_up
+    include("integration/test_debug_trace_regeneration.jl")  # DEBUG text of REGENT, ESTAB and sprouting (docs/testing/DEBUG_TRACE_REGENERATION.md) vs FVS<v>_up, 24 variants
+    include("integration/test_debug_stop.jl")           # DEBUG text of runs that stop at points 1-6 and go on from the restart file vs FVS{ie,sn}_up
     include("integration/test_cmdline.jl")              # command line, stop points 1-7 and restart (cmdline.f, fvs.f) vs FVS{ie,sn,cs,bc}_up
     include("integration/test_restart_fvs.jl")          # restart files exchanged with the Fortran programs, both ways, 24 variants (pg/putstd.f, getstd.f)
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up
     include("integration/test_sizecap.jl")             # TREESZCP height cap SIZCAP(ISPC,4) in all 24 variants (central, tripled copies vs stale slots, NOTRIPLE, post-thin) vs FVS<v>_up: .sum + TreeList SHA-256
     include("integration/test_legacyvol.jl")           # VOLUME/BFVOLUME field 7 off NVEL (CFVOL ⇒ zero cubic; BFVOL regression/Allen + LOGS; blank VEQNNC/VEQNNB) in the 22 vbase variants vs FVS<v>_up: .sum + TreeList + InvReference SHA-256
+    include("integration/test_debug_trace_extensions.jl")  # DEBUG text of the extensions: fire, SVS, root disease, mistletoe, COVER, climate, insects, blister rust, landscape runs
 end

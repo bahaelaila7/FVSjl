@@ -214,6 +214,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         ceco = strip(_fia_str(d, "ECOREGION", ""))
         p.eco_unit = rpad(resolve_eco_unit(ceco, something(tryparse(Int, ceco), 0)), 10)
         if !isempty(ceco)                        # Ecoregion_LI needs LEN_TRIM > 0 (dbsstandin.f:274)
+            dbg_hab_mark!(s)
             habtyp_errors!(s, ceco, "", something(tryparse(Int, ceco), 0))
             s.control.habtyp_done = true
         end
@@ -226,7 +227,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         bc_habtyp(_fia_str(d, "ECOREGION", "")) === nothing || (p.eco_unit = rpad(_fia_str(d, "ECOREGION", ""), 10))   # habtyp.f:170: else the BEC stays
     end
     # FVS 79e1b257 (Fiavbc warning adjustment) removed dbsstandin.f's unconditional CALL NVB_REGION_CHECK; the check now
-    # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, not modeled) ⇒ a DB stand no longer gets the
+    # runs only from the variant sitset.f under LFIANVB (FIAVBC keyword, fiavbc.jl) ⇒ a DB stand no longer gets the
     # FVS43 ECODIVISION warning (MEASURED new oracle FVScr_up 2463020010690 ECOREGION 321Aj: FVS_Error 3 rows, no FVS43).
     # CPVREF (dbsstandin.f:568-574): PV_REF_CODE > 0 ⇒ WRITE(CPVREF,'(I10)') (PVREF1/6 compare it ADJUSTL'd), ≤0 ⇒ blank.
     if _fia_present(d, "PV_REF_CODE")
@@ -238,6 +239,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     if _fia_present(d, "PV_CODE") && !isempty(strip(_fia_str(d, "PV_CODE", ""))) &&
        !(s.variant isa Southern && _fia_present(d, "ECOREGION"))
         chab = strip(_fia_str(d, "PV_CODE", ""))
+        dbg_hab_mark!(s)
         habtyp_errors!(s, chab, strip(p.pv_ref), something(tryparse(Int, chab), 0))   # READ(CHAB,'(I10)',ERR=40)
         if s.variant isa BritishColumbia                    # canada/bc/habtyp.f: a PV_CODE that is a BEC string sets it, any other is error 3
             if bc_habtyp(chab) === nothing; errgro!(s, 3)
@@ -747,6 +749,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         code = lstrip(code, ' ')
         if lfoto && !isempty(rstrip(code, ' '))
             fkod = fmphotocode(ref, code)
+            dbg_any(s) && _tr_fmphotocode(s, ref, fkod, fmphoto_squeeze(code))
             fkod != -1 ? (p.ffe_fuel_photo = Float32[ref, fkod]) : rcdset!(s, 2)   # fmphotocode.f:647-651 RCDSET 2
         end
     end
@@ -761,19 +764,13 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     return s
 end
 
-"""
-    apply_fia_trees!(s, rows) -> Int
-
-Map FVS_TREEINIT_COND/PLOT rows into `TreeRecord`s (dbstreesin.f column reads) and
-ingest them via the shared `ingest_tree_records!` (same fixups as the .tre loader).
-TREE_COUNT is stored raw as `tpa` (PROB); `notre!` later expands it to trees/acre.
-"""
-function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
+"The rows of FVS_TREEINIT_COND/PLOT as tree records (the column reads of dbstreesin.f); `one_plot`: all trees are on plot 1. Also used by bin/fvsjl-fia-export.jl."
+function fia_tree_records(rows::Vector{Dict{String,Any}}; one_plot::Bool = false)
     recs = TreeRecord[]
     # dbstreesin.f:53/93: IPLOT=0, then PLOT_ID read with fsql3_colint(…,0) — a missing column or NULL value gives plot 0
     # (not 1); intree.f:322 then puts every tree on plot 1 only when IPTINV=1. (MEASURED FVSbc_dbfix Fir.20, NULL
     # Plot_ID, no NUM_PLOTS: FVS_TreeList_Metric PtIndex 0 on every record.)
-    _plot(d) = (s.control.iptinv_set && Int(s.plot.points_inv) == 1) ? 1 : _fia_colint(d, "PLOT_ID", 0)
+    _plot(d) = one_plot ? 1 : _fia_colint(d, "PLOT_ID", 0)
     for d in rows
         dbh = _fia_present(d, "DIAMETER") ? _fia_f32(d, "DIAMETER", 0f0) : _fia_f32(d, "DBH", 0f0)
         dmg = (Int32(_fia_colint(d, "DAMAGE1", 0)), Int32(_fia_colint(d, "SEVERITY1", 0)),
@@ -804,6 +801,18 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
         )
         push!(recs, rec)
     end
+    return recs
+end
+
+"""
+    apply_fia_trees!(s, rows) -> Int
+
+Map FVS_TREEINIT_COND/PLOT rows into `TreeRecord`s (dbstreesin.f column reads) and
+ingest them via the shared `ingest_tree_records!` (same fixups as the .tre loader).
+TREE_COUNT is stored raw as `tpa` (PROB); `notre!` later expands it to trees/acre.
+"""
+function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
+    recs = fia_tree_records(rows; one_plot = s.control.iptinv_set && Int(s.plot.points_inv) == 1)
     # Metric-variant DATABASE input (BC + ON): the FVS_TreeInit DB is METRIC (cm DBH, m HT, trees/ha).
     # Convert cm→in / m→ft on ingest exactly as the inline/.tre path (treeinput.jl:82); the trees/ha→
     # trees/acre expansion is applied just below (metric-DB only). Gated on the metric variants ⇒ US-FIA
@@ -840,7 +849,9 @@ end
 function fia_treesql!(s::StandState, dbpath::AbstractString, cmd::AbstractString)::Bool
     rows = _fia_rows(s, dbpath, cmd)
     rows === nothing && return false
-    (rpt_on(s) && !isempty(rows)) && rpt_dbs_treecols(s, rows[1]["|COLS"])
+    if rpt_on(s) && !isempty(rows)
+        c = rows[1]["|COLS"]; dbg(s, "INTREE", 0) ? (dbg_saved(s)[:treecols] = c) : rpt_dbs_treecols(s, c)     # DBSTREESIN lists them at the first record
+    end
     apply_fia_trees!(s, rows)
     return true
 end

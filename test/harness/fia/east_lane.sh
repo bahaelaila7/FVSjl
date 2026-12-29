@@ -25,7 +25,7 @@ for spec in "$@"; do
     if [ -s $cyc ]; then
       m=$E/lanes/$lane.$vl.ledger.csv; if [ ! -f $m ]; then cp $cyc $m; else tail -n +2 $cyc >> $m; fi
       ( flock 9; [ -s $DIGQ ] || head -1 $cyc > $DIGQ
-        julia --project=. test/harness/fia/filter_digworthy.jl $cyc $V docs/fia_cornered_clusters.tsv >> $DIGQ 2>>$E/lanes/$lane.filter.log ) 9>$E/dig.lock
+        julia --project=. test/harness/fia/filter_digworthy.jl $cyc $V test/harness/fia/state/fia_cornered_clusters.tsv >> $DIGQ 2>>$E/lanes/$lane.filter.log ) 9>$E/dig.lock
     fi
     echo $((cur+n)) > $cf
     echo "$(date +%T) $lane $V $cur→$((cur+n))/$hi $(tail -1 $E/lanes/$lane.run.log | cut -c1-110)" >> $E/lanes/$lane.progress

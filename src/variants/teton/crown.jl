@@ -66,12 +66,12 @@ const TT_BCR10 = Float32[0.014098,0.014098,-0.013115,0.0,-0.013115,-0.013115,0.0
 const TT_CRSD  = Float32[0.5,0.5,0.6957,0.2,0.6957,0.931,0.6124,0.6957,0.6957,0.8866,0.2,0.2,0.5,0.931,0.6957,0.5,0.2,0.6957]
 
 @inline function _tt_dubscr(rng, sp::Integer, d::Real, h::Real, ba::Real, tpccf::Real, avh::Real, tmai::Real,
-                            dgsd::Real)::Float32
+                            dgsd::Real, st = nothing)::Float32
     hf = Float32(h); hf <= 0f0 && (hf = 0.1f0)
     cr = TT_BCR0[sp] + TT_BCR1[sp]*Float32(d) + TT_BCR2[sp]*hf + TT_BCR3[sp]*Float32(ba) +
          TT_BCR5[sp]*Float32(tpccf) + TT_BCR6[sp]*(Float32(avh)/hf) + TT_BCR8[sp]*Float32(avh) +
          TT_BCR9[sp]*(Float32(ba)*Float32(tpccf)) + TT_BCR10[sp]*Float32(tmai)
-    sd = TT_CRSD[sp]
+    cr0 = cr; sd = TT_CRSD[sp]
     fcr = 0f0
     while true                                          # dubscr.f label 10: FCR=BACHLO(0,SD); reject |FCR|>SD
         # tt/dubscr.f:150 `IF (DGSD.GE.1.0) FCR=BACHLO(0.0,SD,RANN)` — no draw when DGSTDEV < 1 (jl always drew:
@@ -87,6 +87,7 @@ const TT_CRSD  = Float32[0.5,0.5,0.6957,0.2,0.6957,0.931,0.6124,0.6957,0.6957,0.
         cr = 1f0/(1f0 + fexp(cr + fcr))
     end
     cr < 0.05f0 && (cr = 0.05f0); cr > 0.95f0 && (cr = 0.95f0)
+    st === nothing || dbg_dubscr!(st, sp, Float32(d), Float32(h), Float32(ba), cr0, fcr, cr; tpccf = Float32(tpccf), avh = Float32(avh), rmai = Float32(tmai))
     return cr
 end
 
@@ -181,6 +182,7 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
         # TREDEL) gets its crown updated too — measured IE clim_iet (Climate kills every ES; FVS_TreeList 2070 PctCr).
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (lstart && t.crown_pct[i] > 0) && continue      # inventory crown present → keep (CROWN:222)
+        dbg_any(s) && dbg_crow!(s, i)
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # tt/crown.f:296/303/364 `.GE. DLOW .AND. .LE. DHI`
         # crown.f:237 — DBH<1" at LSTART routes to label 58 (small-tree dub), NOT the Weibull path.
@@ -190,10 +192,12 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
                 cl = 5.17281f0 + 0.32552f0*hf - 0.01675f0*p.basal_area
                 cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
                 icri = trunc(Int, (cl/hf)*100f0 + 0.5f0)
+                dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, 0f0)
             else                                        # label 58 CASE DEFAULT → DUBSCR
                 pt = Int(t.plot_id[i])
                 tpccf = (1 <= pt <= length(p_pccf)) ? p_pccf[pt] : 0f0
-                cr = _tt_dubscr(s.rng, sp, d, h, p.basal_area, tpccf, p.avg_height, rmai, s.control.dg_sd)
+                cr = _tt_dubscr(s.rng, sp, d, h, p.basal_area, tpccf, p.avg_height, rmai, s.control.dg_sd, s)
+                dbg_any(s) && dbg_crown_dub!(s, i, cr)
                 icri = trunc(Int, cr*100f0 + 0.5f0)
             end
             inband && (icri = trunc(Int, Float32(icri) * cmult))          # tt/crown.f:364-365
@@ -211,6 +215,7 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
                                           (-0.59373f0 + 0.67703f0*hf)
             cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
             crnew = (cl/hf)*100f0
+            dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, crnew)
         else
             # per-species Weibull params from mean crown ratio
             # tt/crown.f:178-192: PP (CASE 10) takes BA/BAMAX — the common BAMAX the last SDICAL left (MORTS's, or the
@@ -230,9 +235,12 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale   # d≤0 uses RANN (not in ttt01)
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0   # gfortran ALOG/** (glibc logf/powf)
+            crn = A + B * fpow(-flog(1f0 - x), 1f0 / C)   # gfortran ALOG/** (glibc logf/powf)
+            dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
+            crnew = crn * 10f0
         end
         # change bounded ±1%/yr (skip when lstart or icr==0 → CRNEW stands)
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
         if !(lstart || icr == 0)
             chg = crnew - Float32(icr)
             pdifpy = chg / Float32(icr) / fint
@@ -269,11 +277,11 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
             if sp == 15 || sp == 18
                 cl = 5.17281f0 + 0.32552f0 * h - 0.01675f0 * s.plot.basal_area
                 cl < 1f0 && (cl = 1f0); cl > h && (cl = h)
-                return trunc(Int, (cl / h) * 100f0 + 0.5f0)
+                (k = trunc(Int, (cl / h) * 100f0 + 0.5f0); dbg_any(s) && dbg_crown_hdead!(s, i, cl, k); return k)
             end
             tpccf = (1 <= iitre <= length(pccf)) ? pccf[iitre] : 0f0
             iitre = Int(t.plot_id[i])
-            icri_round(_tt_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, _tt_rmai(s), s.control.dg_sd))
+            icri_round(_tt_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, _tt_rmai(s), s.control.dg_sd, s))
         end
     end
     return s

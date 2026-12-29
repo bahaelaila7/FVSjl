@@ -107,6 +107,7 @@ function mortality!(s::StandState, ::BritishColumbia; fint::Float32 = 10.0f0, bo
     bamax = s.control.ba_max > 0f0 ? s.control.ba_max : sdimax0 * 0.5454154f0 * 0.85f0   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
     bamax <= 0f0 && (bamax = 1f0)
     # stand sums (morts.f:436-472): T, SD2SQ → DQ10; AVED (BA-weighted mean DBH, inches)
+    rows = dbg_any(s) ? dbg_bc_head!(s, bamax, sdimax) : nothing
     tt = 0f0; sd2sq = 0f0; dsum = 0f0; wprob = 0f0
     @inbounds for i in 1:n
         pr = t.tpa[i]; d = t.dbh[i]; sp = Int(t.species[i])
@@ -170,12 +171,17 @@ function mortality!(s::StandState, ::BritishColumbia; fint::Float32 = 10.0f0, bo
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)                        # climate death (morts.f:676-678)
         killed[i] = wki
+        rows === nothing || dbg_bc_tree!(s, rows, i, sp, d, gsc, reldbh, ba, pr, wki, (d + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1, fint)
     end
+    rows === nothing || dbg_bc_rows!(s, rows, zeros(Float32, 15))
     @label morts45
     # Climate-FVS mortality (bc/morts.f:711 CALL CLMORTS — after the base mortality, before FIXMORT / booking),
     # THISYR = IY(ICYC)+FINT/2. Inert unless a CLIMATE keyword activated s.climate.
+    rows === nothing || rptl(s, "IN MORTS: CALLING CLMORTS")
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
+    rows === nothing || rptl(s, "IN MORTS: RETURNED CLMORTS")
     apply_fixmort!(s, killed, n, fint)                    # bc/morts.f:716-995
     ie_dm_mortality_combine!(killed, s, fint, n)          # GRADD's MISTOE comes after MORTS: WK2 = max(WK2, PROB·rate) from each tree's DMR (mismrt.f)
     book_snags && book_mortality_snags!(s, killed, n, fint)
@@ -278,6 +284,7 @@ function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Boo
     cb = bc_v2_bec!(s)
     poten1 = BC_POT[BC_MORT_IPDG[cb.bc_itype, BC_MORT_IFOR]]; poten2 = BC_POT[BC_MORT_IPDG2[cb.bc_itype, BC_MORT_IFOR]]
     # stand sums (imperial; morts.f:436-472): DQ10, AVED (BA-weighted mean DBH, in)
+    rows = dbg_any(s) ? dbg_bc_head!(s, bamax, sdimax) : nothing
     tt = 0f0; sd2sq = 0f0; dsum = 0f0; wprob = 0f0
     @inbounds for i in 1:n
         pr = t.tpa[i]; d = t.dbh[i]; sp = Int(t.species[i])
@@ -335,12 +342,17 @@ function bc_v2_mortality!(s::StandState; fint::Float32 = 10.0f0, book_snags::Boo
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)
         killed[i] = wki
+        rows === nothing || dbg_bc_tree!(s, rows, i, sp, dd, gsc, reldbh, ba, pr, wki, (dd + gsc) >= sc[sp, 1] && trunc(Int, sc[sp, 3]) != 1, fint)
     end
+    rows === nothing || dbg_bc_rows!(s, rows, BC_PMSC)
     @label morts45
     # Climate-FVS mortality (bc/morts.f:711 CALL CLMORTS — after the base mortality, before FIXMORT / booking),
     # THISYR = IY(ICYC)+FINT/2. Inert unless a CLIMATE keyword activated s.climate.
+    rows === nothing || rptl(s, "IN MORTS: CALLING CLMORTS")
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
+    rows === nothing || rptl(s, "IN MORTS: RETURNED CLMORTS")
     apply_fixmort!(s, killed, n, fint)                    # bc/morts.f:716-995
     ie_dm_mortality_combine!(killed, s, fint, n)          # GRADD's MISTOE comes after MORTS: WK2 = max(WK2, PROB·rate) from each tree's DMR (mismrt.f)
     book_snags && book_mortality_snags!(s, killed, n, fint)

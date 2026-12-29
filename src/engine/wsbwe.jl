@@ -83,6 +83,7 @@ Base.@kwdef mutable struct BweCom
     jowe::Int = 40                                                      # the weather file's unit
     closed::Vector{Tuple{String,String}} = Tuple{String,String}[]       # a table BWERAWS closed: its file and what it held
     title::String = "GENERAL DEFOLIATION MODEL"; jowsbw::IOBuffer = IOBuffer()
+    dump::Any = nothing                                                 # BWESIT's local sums, while its DEBUG is on
 end
 
 """
@@ -266,11 +267,13 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
     e(n, l...) = xe(s, :bwein, n, l...)
     seed!(x) = (y = x % 2f0 == 0f0 ? x + 1f0 : x; q.s0 = Float64(y); y)        # BWERSD(.TRUE.,x), BWERGT
     host = wsbwe_ibwspm_for(s.variant)
+    db = dbg(s, "BWEIN", 0); db && rptl(s, "ENTER BWEIN: ICYC = ", 0); num = 0
     while true
         r = bwe_read_keyword!(s, kr); r === nothing && break
         n = findfirst(==(strip(r.name)), BWEIN_TABLE)
+        db && (num = _tr_bwein(s, r, num, n))
         if n === nothing
-            _xon(s) && rpt(s, "(/,'''',A8,''' :KEYWORD SPECIFIED')", r.name)     # bwefdk.f:85
+            _xon(s) && !db && rpt(s, "(/,'''',A8,''' :KEYWORD SPECIFIED')", r.name)     # bwefdk.f:85
             bweerr!(s, kr, 1); continue
         end
         v = r.values; p = r.present; nm = r.name
@@ -342,6 +345,7 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             e(1620, nm, w.iobloc, rpad(get(("Northern New Mexico", "Blue Mountains (PNW)", "Montana"), Int(w.iobloc), ""), 20), c.obseer)
         elseif n == 16; e(1720, nm)                                 # RECOVERY
         elseif n == 17                                              # WEATHER
+            db && rptl(s, "IN BWEIN: WSEED=", p[3] ? Float64(v[3] % 2f0 == 0f0 ? v[3] + 1f0 : v[3]) : c.wsd)
             w.iwopt = Int32(p[1] ? _ifix(v[1]) : 1); jowe = p[2] ? _ifix(v[2]) : 40; c.jowe = jowe
             p[4] && (w.iwsrc = Int32(_ifix(v[4]))); p[5] && (q.iwyr_station = _ifix(v[5])); p[6] && (q.istnum = _ifix(v[6]))
             c.iwyr = Int(cycle_year_at(s.control, 0))               # bwein.f:706 IWYR = IY(1) as it stands now: the first year record is the next year
@@ -420,6 +424,7 @@ function kw_wsbwe!(s::StandState, rec, kr::KeywordReader)
             end
         end
     end
+    db && rptl(s, "EXIT  BWEIN: ICYC = ", 0)
     return nothing
 end
 
@@ -488,6 +493,7 @@ background rate `max(BASE,PR)`, which `wsbwe_cup!` applies.
     e = WSBWE_B0[ih] + (WSBWE_B1[ih] * elev) + (WSBWE_B2[ih] * elev * elev) +
         (WSBWE_B3[ih] * pntba) + (WSBWE_B4[ih] * pnthba) + (WSBWE_B5[ih] * mft) +
         (WSBWE_B6[ih] * ktk) + (WSBWE_B7[ih] * mft * mfm)
+    e > 80f0 && return 0f0                       # docs/patches/insects_hosts.patch: from about 10,500 feet on, where EXP can overflow
     return 1.0f0 / (1.0f0 + wsbwe_exp(e))
 end
 
@@ -553,6 +559,7 @@ const WSBWE_IBIOMP_KT = Int[1,2,3,4,5,6,7,8,9,10,11]                         # b
 
 # Per-variant host/biomass dispatch (mirrors the insect-model `mpb_idxlp`/`dfb_idfspc`
 # per-variant dispatch). A variant is WSBWE-host-supported iff it returns non-nothing.
+_wsbwe_hosts(v, f::Symbol)::Union{Nothing,Vector{Int}} = (h = insect_hosts(v); h === nothing || isempty(h.ibwspm) ? nothing : getfield(h, f))
 wsbwe_ibwspm_for(v) = v isa EasternMontana    ? WSBWE_IBWSPM_EM :
                       v isa Teton             ? WSBWE_IBWSPM_TT :
                       v isa BlueMountains      ? WSBWE_IBWSPM_BM :
@@ -560,7 +567,7 @@ wsbwe_ibwspm_for(v) = v isa EasternMontana    ? WSBWE_IBWSPM_EM :
                       v isa EastCascades       ? WSBWE_IBWSPM_EC :
                       v isa BritishColumbia    ? WSBWE_IBWSPM_BC :
                       v isa Kootenai           ? WSBWE_IBWSPM_KT :
-                      v isa SouthCentralOregon ? WSBWE_IBWSPM_SO : nothing
+                      v isa SouthCentralOregon ? WSBWE_IBWSPM_SO : _wsbwe_hosts(v, :ibwspm)
 wsbwe_ibiomp_for(v) = v isa EasternMontana    ? WSBWE_IBIOMP_EM :
                       v isa Teton             ? WSBWE_IBIOMP_TT :
                       v isa BlueMountains      ? WSBWE_IBIOMP_BM :
@@ -568,7 +575,7 @@ wsbwe_ibiomp_for(v) = v isa EasternMontana    ? WSBWE_IBIOMP_EM :
                       v isa EastCascades       ? WSBWE_IBIOMP_EC :
                       v isa BritishColumbia    ? WSBWE_IBIOMP_BC :
                       v isa Kootenai           ? WSBWE_IBIOMP_KT :
-                      v isa SouthCentralOregon ? WSBWE_IBIOMP_SO : nothing
+                      v isa SouthCentralOregon ? WSBWE_IBIOMP_SO : _wsbwe_hosts(v, :ibiomp)
 const WSBWE_BINT2  = Float32[2.666072,1.756537,2.705866,3.115084,2.654572,3.059351,2.622505,3.300852,3.060169,2.452492,2.622505]
 const WSBWE_BINT12 = Float32[-1.94951,-4.73762,-2.05828,-2.43200,-4.17456,-2.24876,-3.13488,-2.93508,-1.60998,-2.74410,-2.63387]
 const WSBWE_BCL12  = Float32[1.22023,1.98479,1.25837,1.60270,2.00749,1.37600,1.62368,1.96125,1.32649,1.58171,1.35092]
@@ -795,6 +802,18 @@ trees and foliage by crown third. PRBIO, POFPOT and the five-year defoliation hi
 up to this cycle (IY(ICYC) ≤ IPRBYR). Without outbreak and DEFOL the commons keep what they had, and BWECUP goes on with that.
 """
 function wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32}, fint::Float32, ifint::Int)
+    dbg(s, "BWESIT") || return _wsbwe_sit!(s, w, prob, fint, ifint)
+    icyc = Int(s.control.cycle) + 1; x = w.com.dump = Dict{Symbol,Any}(:wk6 => zeros(Float32, 3), :htt => zeros(Float32, 7, 3), :crt => zeros(Float32, 7, 3))
+    rptl(s, "ENTER BWESIT: ICYC = ", icyc)
+    _wsbwe_sit!(s, w, prob, fint, ifint)
+    c = w.com; e = _mrep(s).e; f = get(x, :folnh, get(e, :tr_folnh, zeros(Float32, 9))); e[:tr_folnh] = f      # FOLNH: the last one computed
+    rptl(s, "IN BWESIT: WK6=", x[:wk6], zeros(Float32, MAXTRE - 3)); rptl(s, "IN BWESIT: FOLPOT=", c.folpot); rptl(s, "IN BWESIT: POFPOT=", w.pofpot)
+    rptl(s, "IN BWESIT: FOLADJ=", c.foladj); rptl(s, "IN BWESIT: FOLNH=", f); rptl(s, "IN BWESIT: BWTPHA=", c.bwtpha)
+    rptl(s, "IN BWESIT: HTT=", x[:htt]); rptl(s, "IN BWESIT: CRT=", x[:crt]); rptl(s, "EXIT BWESIT: ICYC = ", icyc)
+    c.dump = nothing
+    return nothing
+end
+function _wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32}, fint::Float32, ifint::Int)
     c = w.com; t = s.trees; ns = t.n; sp = t.species; ht = t.height; dbh = t.dbh; dg = t.diam_growth; icr = t.crown_pct
     ibwspm = wsbwe_ibwspm_for(s.variant); ibiomp = wsbwe_ibiomp_for(s.variant); oldtpa = s.plot.old_tpa; ormsqd = s.plot.old_qmd   # latch_itrn_grincr!
     icyc = Int(s.control.cycle); iy_start = cycle_year_at(s.control, icyc); PRBIO = w.prbio; POFPOT = w.pofpot
@@ -803,7 +822,7 @@ function wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32},
     due(d) = dfb_activity_due((trunc(Int, d),), s); year(d) = act_year(s, trunc(Int, d))
     empty!(c.sprays)
     for d in sort(filter(d -> due(d[1]), c.sprayw); by = d -> year(d[1]), alg = MergeSort)
-        push!(c.sprays, (year(d[1]), trunc(Int, d[2]), d[3]))
+        push!(c.sprays, (act_card_date(s, 2157, Int(year(d[1])), d[2:3]), trunc(Int, d[2]), d[3]))      # ISPYR = IDT
     end
     lprbin = false
     for d in sort(filter(d -> due(d[1]), w.setprb); by = d -> year(d[1]), alg = MergeSort)      # SETPRBIO
@@ -814,8 +833,11 @@ function wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32},
         (c1, c2, c3) = wsbwe_crown_range(trunc(Int, d[3]))
         for ic in c1:c3:c2, ih in is1:is2, ia in 2:4; PRBIO[ih, ic, ia] = d[ia+2]; end          # repaired: bwesit.f:210 reads WK3(IFAGE+2)
     end
-    for i in 1:op_find!(s, 2150, 2152, 2153, 2154, 2155, 2156, 2157, 2159)
+    nact = op_find!(s, 2150, 2152, 2153, 2154, 2155, 2156, 2157, 2159)
+    c.dump === nothing || rptl(s, "IN BWESIT: OPFIND NTODO=", nact)
+    for i in 1:nact
         (k, idt, prm) = op_get(s, i)
+        c.dump === nothing || rptl(s, "IN BWESIT: OPGET ITODO,IDT,IACTK,NP,WK3=", i, idt, k, length(prm), prm)      # (live goes on with the rest of WK3)
         if k == 2150
             y2 = cycle_year_at(s.control, icyc + 1); n = w.iyrend - y2 + 1
             w.defol_now ? op_del!(s, i) : n > 0 && (op_add!(s, y2, 2150, 0, (Float32(n),)); op_incr!(s, _op_iy(s), icyc + 1, _op_ncyc(s)))
@@ -850,7 +872,9 @@ function wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32},
                      0.690825f0*wsbwe_log(CL) - 0.142096f0*alntpa + 0.399244f0*wsbwe_log(RD))
         end
     end
+    c.dump === nothing || rptl(s, "IN BWESIT: bwebms WK4=", WK4)          # (live goes on with the rest of WK4)
     @inbounds for i in 1:ns; IFHOST[ibwspm[sp[i]]] = 1; end
+    c.dump === nothing || _tr_bwesit_trees!(s, c, prob, ibwspm, WK4)
     @inbounds for i in 1:ns
         (ihtc,icrc1,icrc2) = wsbwe_bwecrc(ht[i]); iszi = ihtc
         PROBI = prob[i]*2.47103f0
@@ -896,6 +920,12 @@ end
 FVS `BWEDR` (bwedr.f): one year. The foliage before feeding, then the DEFOL activities (BWEDEF) or the larvae (BWELIT), BWEAGE and BWEDAM.
 """
 function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
+    db = dbg(s, "BWEDR"); icyc = Int(s.control.cycle) + 1
+    if db
+        rptl(s, "ENTER BWEDR: NPLT,ICYC=", rpad(first(s.plot.stand_id, 8), 8), icyc)
+        rptl(s, " LCALBW=", w.lcalbw, " LDEFOL =", w.defol_now, " LREGO  =", w.lrego, " IYRCUR =", IYRCUR, " IYRST =", w.iyrst, " IYREND =", w.iyrend,
+             " IYRECV =", w.iyrecv)
+    end
     c = w.com; ibwspm = wsbwe_ibwspm_for(s.variant); PRBIO = w.prbio
     FOLPOT = c.folpot; FOLADJ = c.foladj; BWTPHA = c.bwtpha; IFHOST = c.ifhost; FNEW = c.fnew; FOLD1 = c.fold1; FOLD2 = c.fold2; FREM = c.frem
     TOTP=zeros(Float32,6,3)
@@ -910,6 +940,8 @@ function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
         end
     end
     if w.defol_now
+        db && rptl(s, "IN BWEDR: CALL BWEDEF")
+        dbg(s, "BWEDE") && _tr_bwedef(s, w, IYRCUR)
         for i in 1:op_find!(s, 2151)                                    # BWEDEF
             (_, idt, prm) = op_get(s, i)
             idt < IYRCUR || (idt == IYRCUR && !isempty(prm) && prm[1] > 0f0 && ibwspm[trunc(Int, prm[1])] > 6) ? op_del!(s, i) : idt == IYRCUR && op_done!(s, i, IYRCUR)
@@ -929,16 +961,19 @@ function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
         end
     elseif w.lrego
         kend = false
+        db && rptl(s, "IN BWEDR: KRECVR= ", w.krecvr, " IYRCUR, IYRST, IYREND= ", IYRCUR, w.iyrst, w.iyrend)
         if IYRCUR > w.iyrend && w.iyrend > 0
             kend = true; w.lcalbw = false
         elseif w.iyrend == -1 && w.lowyrs >= 3 && w.iobdur > 5 && IYRCUR >= w.iyrst
             kend = true; w.iyrend = Int32(IYRCUR - 1); w.lcalbw = false
         elseif IYRCUR >= w.iyrst && w.iyrst > 0                         # repaired: IYRST = 0 is "no more outbreaks" (OBSCHED 3)
+            db && rptl(s, "IN BWEDR: CALL BWELIT")
             wsbwe_bwelit!(s, w, IYRCUR); w.iobdur += Int32(1)
         end
         if kend
             w.kw.lp[5] && ffmt(c.p[5], "(4X,6('----------'))")
             _bwe_event!(w, Int(w.iyrend), 7, 0, 2); _bwe_p6gap!(s, w, IYRCUR)
+            db && rptl(s, "IN BWEDR: CALL BWEOB")
             wsbwe_bweob!(s, w)
             soon() = w.iyrst > 0 && Float32(w.iyrst) < cycle_year_at(s.control, Int(s.control.cycle)) + c.bwfint
             soon() && (w.lrego = true; w.lcalbw = true)
@@ -946,6 +981,7 @@ function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
             w.krecvr > w.iyrsrc && (w.lrego = IYRCUR >= w.iyrst || Float32(w.iyrst) < cycle_year_at(s.control, Int(s.control.cycle)) + c.bwfint; w.krecvr = Int32(0))
         end
     end
+    db && rptl(s, "IN BWEDR: CALL BWEAGE")
     # BWEAGE
     TOTR=zeros(Float32,6,3)
     for ihost in 1:6
@@ -1024,19 +1060,32 @@ function wsbwe_dr!(s::StandState, w::WsbweState, IYRCUR::Int)
         end
     end
     fill!(c.cdef, 0f0)
+    db && rptl(s, "IN BWEDR: CALL BWEDAM")
     wsbwe_dam!(s, w, IYRCUR, TOTP, TOTR)
     if !w.defol_now && w.lcalbw && IYRCUR >= w.iyrst                    # bwedr.f:253: the budworm's years in the activity list
+        db && rptl(s, "IN BWEDR: OPNEW 2150 YR=", IYRCUR)
         i = op_new!(s, IYRCUR, 2150); i > 0 && (_opcom(s).iact[i, 4] = IYRCUR)
+    elseif db && !w.defol_now && w.krecvr != 0
+        rptl(s, "IN BWEDR: OPNEW 2154 YR=", IYRCUR)
     end
+    db && rptl(s, "EXIT BWEDR: ICYC= ", icyc)
     return nothing
 end
 
 "FVS `BWEDAM` (bwedam.f): the growth of the hosts after a year's defoliation; DAMAGE reports the period."
 function wsbwe_dam!(s::StandState, w::WsbweState, IYRCUR::Int, TOTP, TOTR)
+    AVPRBO = zeros(Float32, 6, 3, 2)
+    dbg(s, "BWEDAM") || return _wsbwe_dam!(s, w, IYRCUR, TOTP, TOTR, AVPRBO)
+    icyc = Int(s.control.cycle) + 1
+    rptl(s, "ENTER BWEDAM: ICYC = ", icyc); rptl(s, "IN BWEDAM: TOTP = ", TOTP); rptl(s, "IN BWEDAM: TOTR = ", TOTR); rptl(s, "IN BWEDAM: AVPRBO = ", AVPRBO)
+    _wsbwe_dam!(s, w, IYRCUR, TOTP, TOTR, AVPRBO)
+    rptl(s, "IN BWEDAM: AVYRMX = ", w.com.avyrmx); rptl(s, "IN BWEDAM: AVPRBO = ", AVPRBO); rptl(s, "EXIT BWEDAM: ICYC= ", icyc)
+    return
+end
+function _wsbwe_dam!(s::StandState, w::WsbweState, IYRCUR::Int, TOTP, TOTR, AVPRBO::Array{Float32,3})
     c = w.com; PRBIO = w.prbio; CUMDEF = w.cumdef; APRBYR = w.aprbyr; RDDSM1 = w.rddsm1; RHTGM1 = w.rhtgm1; BWTPHA = c.bwtpha; IFHOST = c.ifhost
     CDEF = c.cdef; PEDDS = c.pedds; PEHTG = c.pehtg; BWMXCD = c.bwmxcd; AVYRMX = c.avyrmx; BWFINT = c.bwfint
     NCUMYR = Int(w.ncumyr); ICUMYR = Int(w.icumyr)
-    AVPRBO=zeros(Float32,6,3,2); 
     STREES=0.0f0
     for ihost in 1:6
         IFHOST[ihost]!=1 && continue
@@ -1191,18 +1240,26 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
     ww = s.wsbwe::WsbweState; c = ww.com
     ibwspm = wsbwe_ibwspm_for(s.variant)
     t = s.trees; ns = t.n; elev = s.plot.elevation
-    any(i -> ibwspm[t.species[i]] < 7, 1:ns) || return nothing
+    db = dbg(s, "BWECUP"); icyc = Int(s.control.cycle) + 1
+    host = any(i -> ibwspm[t.species[i]] < 7, 1:ns); db && _tr_bwecup(s, ibwspm, icyc, host)
+    host || return nothing
+    db && rptl(s, "IN BWECUP: CALL BWESIT")
     ifint  = round(Int, Float64(fint))
     iy_st  = cycle_year_at(s.control, Int(s.control.cycle))
     wsbwe_sit!(s, ww, prob, Float32(fint), ifint)
     nsp = 1
+    db && (rptl(s, "IN BWECUP: RETURN FROM BWESIT"); rptl(s, "IN BWECUP: LASTYR = ", iy_st + ifint - 1))
     for yr in iy_st:iy_st+ifint-1
         c.lspray = false
+        db && rptl(s, "IN BWECUP: IYEAR,IYRCUR= ", yr - iy_st + 1, yr)
         if nsp <= length(c.sprays) && c.sprays[nsp][1] == yr            # BWSPRAY 1
             (_, ww.kw.instsp, ww.kw.speff) = c.sprays[nsp]; c.lspray = true; nsp += 1
+            db && rptl(s, "IN BWECUP: LSPRAY,NSPYR,SPEFF=", true, nsp, ww.kw.speff)
             ww.kw.lp[4] && _bwe_event!(ww, yr, 7, 0, 11)
         end
+        db && rptl(s, "IN BWECUP: CALL BWEDR")
         wsbwe_dr!(s, ww, yr)
+        db && rptl(s, "IN BWECUP: CALL BWEEST")
         wsbwe_est!(s.estab.bw_hist, ww.aprbyr, c.ifhost, Int(ww.icumyr), yr)
     end
     PRBIO = ww.prbio; PEDDS = c.pedds; PEHTG = c.pehtg; AVYRMX = c.avyrmx; IFHOST = c.ifhost
@@ -1214,16 +1271,25 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
             strees = strees + c.bwtpha[ihost, itree]; sdef = sdef + c.cdef[ihost, itree] * c.bwtpha[ihost, itree]
         end
     end
-    ev_set4!(s, 5, strees > 0.0001f0 ? sdef / strees : 0f0)
+    sdef = strees > 0.0001f0 ? sdef / strees : 0f0
+    ev_set4!(s, 5, sdef)
     # NOBWYR/IBWYR/FA: an outbreak or a DEFOL covers the whole cycle (IBWYR2 is its last year), so FA = 0
     IBWYR = ifint; NOBWYR = 0; FA = 0.0f0
+    db && rptl(s, "IN BWECUP: CALL BWEPDM")
+    dp = dbg(s, "BWEPDM")
+    if dp
+        rptl(s, "ENTER BWEPDM: ICYC = ", icyc); rptl(s, "IN BWEPDM: IBWYR=", IBWYR, " IBWYR2=", c.ibwyr2, " NOBWYR=", NOBWYR, " FA=", FA)
+        rptl(s, "IN BWEPDM: PEDDS=", PEDDS); rptl(s, "IN BWEPDM: PEHTG=", PEHTG)
+    end
+    done() = (dp && (rptl(s, "IN BWEPDM: CALL EVSET4; SDEF=", sdef); rptl(s, "EXIT BWEPDM: ICYC= ", icyc));
+              db && (rptl(s, "IN BWECUP: CALL BWEPRB"); rptl(s, "EXIT BWECUP: ICYC= ", icyc)); nothing)
     ww.lbwpdm && ffmt(c.jowsbw, "(/'PERDAM: ',I4,'; ',A26,'; ',A4,' MORTALITY',T51,'DBH GROWTH',T65,'HT GROWTH',T79,'PROB',T86,'TOP'/'TREE',T14,'DBH  ORG HT',T27,'TREES',T35,'BASE'," *
         "T44,'USED',T51,'BASE',T58,'USED',T65,'BASE',T72,'USED',T78,'OF TOP',T86,'KILL'/ ' NO.',T7,'SP.',T13,'(IN)',T20,'(FT)',T27,'/ACRE',T34,'(/ACRE)'," *
         "T42,'(/ACRE)',T51,'(IN)',T58,'(IN)',T65,'(FT)',T72,'(FT)',T79,'KILL',T86,'(FT)'/'----  --- ',2(' ------'),3(' -------'),6(' ------'))",
         cycle_year_at(s.control, Int(s.control.cycle) + 1) - 1, _bwe_npl(s), rpad(s.plot.mgmt_id, 4)[1:4])
     if c.ibwyr2 == -1                                                   # no outbreak and no DEFOL (BWESIT stopped early)
         ww.iprbyr = Int32(0)
-        return nothing
+        return done()
     end
     # --- point basal areas (PNTBA all, PNTHBA host≥? bwepdm sums all; host uses IBWSPM<6) ---
     npt = Int(s.plot.points_inv)                        # IPTINV
@@ -1240,6 +1306,7 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
     @inbounds for ispi in 1:MAXSP
         isct[ispi,1] == 0 && continue
         ihost = ibwspm[ispi]
+        dp && rptl(s, "IN BWEPDM: IHOST=", ihost)
         ihost >= 6 && continue                 # nonhost or larch bypass
         for ii in isct[ispi,1]:isct[ispi,2]
             i = Int(ind1[ii])
@@ -1253,6 +1320,10 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
                     (PRBIO[ihost,IC2,3]*0.25f0)+(PRBIO[ihost,IC2,4]*0.25f0))*10.0f0)+0.5f0))
             ITR = Int(t.trunc[i]); NRM = Int(t.norm_ht[i])
             PCTK = ITR > 0 ? Float32(ITR ÷ NRM) : 0.0f0    # PCTK = ITRUNC(I)/NORMHT(I), an integer division
+            if dp
+                rptl(s, "IN BWEPDM: ICRC1=", ICRC1); rptl(s, "IN BWEPDM: MFT=", MFT, " PRBIO=", PRBIO[ihost, ICRC1, :])
+                rptl(s, "IN BWEPDM: MFM=", MFM, " PRBIO=", PRBIO[ihost, IC2, :]); rptl(s, "IN BWEPDM: CURRENT PCTK=", PCTK, " LTOPK=", true)
+            end
             IMC0 = Int(t.mort_code[i]); ICR0 = Int(t.crown_pct[i])
             HTG = HTGI; HNEW = H; FTK = 0f0                # HT(I); H stays the height at entry
             # --- topkill (LTOPK is always on) ---
@@ -1267,11 +1338,14 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
                     0.90f0*(1.0f0-wsbwe_exp(-(wsbwe_pow(0.60f0*(AVDEF+1.0f0),11.0f0))))
             end
             Xr = wsbwe_rand!(ww)
+            dp && rptl(s, "IN BWEPDM: I=", i, " HT=", H, " HTG=", HTGI, " ICR=", ICR0, " ISZI=", ISZI, " CRC1=", ICRC1, " CRC2=", wsbwe_bwecrc(H)[3],
+                       " AVDEF=", AVDEF, " PRTOPK=", PRTOPK, " RANX=", Xr)
             if Xr < PRTOPK
                 PART = (MFT>0.0f0 && MFM>0.0f0) ?
                     1.0f0/(1.0f0+wsbwe_exp(WSBWE_TK0[ihost]+WSBWE_TK1[ihost]*elev+WSBWE_TK2[ihost]*elev*elev+
                         WSBWE_TK3[ihost]*Float32(t.dmr[i])+WSBWE_TK4[ihost]*PCTK+WSBWE_TK5[ihost]*MFT+
                         WSBWE_TK6[ihost]*MFM+WSBWE_TK7[ihost]*MFM*PCTK+WSBWE_TK8[ihost]*MFT*MFM)) : 0.0f0
+                dp && rptl(s, "IN BWEPDM: PART=", PART)
                 PART > 0.9f0 && (PART = 0.9f0)
                 if PART > 0.0f0
                     FTKILL = H*PART; TOPH = H - FTKILL; FTK = FTKILL
@@ -1301,6 +1375,8 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
                     end
                 end
                 HTG = 0.0f0
+                dp && rptl(s, "IN BWEPDM: -TOPKILL- I=", i, " ISP=", ispi, " H=", H, " HT=", HNEW, " NORMHT=", NRM, " ITRUNC=", ITR, " DBH=", DBH,
+                           " BARK=", BARK, " PART=", PART, " FTKILL=", FTK)
             end
             # --- DG reduction ---
             DDS = DGI*(2.0f0*BARK*DBH+DGI)
@@ -1308,6 +1384,7 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
             DDS *= XD
             DGn = sqrt((DBH*BARK)^2 + DDS) - BARK*DBH
             DGn < 0.0f0 && (DGn = 0.0f0)
+            dp && rptl(s, "IN BWEPDM: DG(OLD)=", DGI, "  DG(NEW)=", DGn)
             # --- HTG reduction ---
             if HTG > 0.0f0
                 if PEDDS[ihost,ISZI] < 0.99f0
@@ -1317,13 +1394,17 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
                 end
                 HTG *= XH; HTG < 0.0f0 && (HTG = 0.0f0)
             end
+            dp && rptl(s, "IN BWEPDM: I=", i, " ISP=", ispi, " DBH,DG=", DBH, DGn, " HT,HTG=", HNEW, HTG)
             # --- mortality (Marsden) ---
             KTK = (ITR==0 || NRM==0) ? 0.0f0 :
                   10.0f0 - Float32(wsbwe_ifix(Float32(ITR)/Float32(NRM)*10.0f0 + 0.5f0))
             PR = wsbwe_mort_pr(ihost, elev, PNTBA[Int(t.plot_id[i])], PNTHBA[Int(t.plot_id[i])], MFT, MFM, KTK)
+            dp && rptl(s, "IN BWEPDM: KTK=", KTK, " ITRUNC=", ITR, " NORMHT=", NRM, " MFT=", MFT, " MFM=", MFM, " PR=", PR)
             BASE = wk2[i]/prob[i]
             PR = 1.0f0 - PR
+            dp && rptl(s, "IN BWEPDM: BASE=", BASE, " NOBWYR=", NOBWYR, " IBWYR=", IBWYR, " FA=", FA, " PR=", PR)
             PR = NOBWYR > 0 ? wsbwe_powi(PR, IBWYR)*wsbwe_pow(1.0f0-BASE, FA) : wsbwe_powi(PR, IBWYR)
+            dp && rptl(s, "IN BWEPDM: PR=", PR)
             PR = 1.0f0 - PR
             BASE > PR || (wk2[i] = prob[i]*min(PR, 0.98f0))
             # write back growth / topkill state
@@ -1339,7 +1420,7 @@ function wsbwe_cup!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractV
     end
     wsbwe_prb!(ww, c, IFHOST, ns, t.species, t.height, t.ht_growth, prob, ibwspm, c.ibwyr2 + 1)
     c.ibwyr2 = -1
-    return nothing
+    return done()
 end
 
 include("wsbwe_budlite.jl")

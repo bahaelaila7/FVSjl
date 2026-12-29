@@ -35,6 +35,7 @@ them when it creates the state — still ahead of every FMIN card, as in FVS. Cl
 """
 function ffe_schedule_db_fuels!(s::StandState)
     s.fire === nothing && return nothing
+    s.control.ev_open isa EvOpen && s.control.ev_x.fmin_in_event && return nothing      # `_ev_capture!` does it after the block
     p = s.plot
     isempty(p.ffe_fuel_photo) || (ffe_schedule!(s, 2548, 1, p.ffe_fuel_photo); p.ffe_fuel_photo = Float32[])   # :1055
     isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
@@ -133,7 +134,7 @@ function _fmburn_acts!(s::StandState)
     fs = s.fire; fs === nothing && return
     u = fs.user
     for a in ffe_find(s, 2529)
-        d = act_year(s, a.date)
+        d = act_card_date(s, 2529, Int(act_year(s, a.date)), a.params)      # JYR
         u.idryb = Int32(d); u.idrye = Int32(trunc(Float32(d) + a.params[1] - 1f0))
         ffe_done!(s, a)
         break
@@ -175,6 +176,9 @@ function ffe_cycle_acts!(s::StandState)
     end
     _fmburn_acts!(s)
     _fmusrfm_update!(s)
+    # FMBURN calls FMCFMD3, and with FIRECALC 1 that calls FMCFMD2, every cycle, with or without a fire (fmburn.f:246; fmcfmd2.f, which
+    # returns before FMODLIST when the user gave the models)
+    fs.user.iflogic == Int32(1) && !fs.user.lusrfm && ffe_fmodlist!(s)
     return
 end
 
@@ -192,7 +196,7 @@ function _load_photo(path::AbstractString)
     end
     d
 end
-const _PHOTO = _load_photo(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_series.csv"))
+const _PHOTO = _load_photo(data_path("fire", "photo_series.csv"))
 
 # FMPHOTOCODE (fire/base/fmphotocode.f) code tables: reference ⇒ (compare width L, REFnCOD(1:N) padded to L). From
 # data/fire/photo_codes.csv (test/harness/fmphoto/gen_codes.py over the oracle source).
@@ -208,7 +212,7 @@ function _load_photo_codes(path::AbstractString)
     end
     return d
 end
-const _PHOTO_CODES = _load_photo_codes(joinpath(@__DIR__, "..", "..", "..", "data", "fire", "photo_codes.csv"))
+const _PHOTO_CODES = _load_photo_codes(data_path("fire", "photo_codes.csv"))
 
 # fmphotocode.f:353-364, in place in the caller's string: 13 characters, upper-cased, the dashes squeezed out.
 function fmphoto_squeeze(code::AbstractString)::String

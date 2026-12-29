@@ -74,8 +74,10 @@ end
 
 function small_tree_growth!(s::StandState, stash, ::CentralCalifornia; fint::Float32 = 10.0f0)
     p, t, c = s.plot, s.trees, s.calib
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
+    n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     sd = s.coef.species
+    tr && ca_rg_scale!(s, fint, 10f0)
     # AVH = the COMMON AVHT40 of the last DENSE (cycle start: CRATET's IND at cycle 0, gradd.f:186's after)
     avh = p.avg_height; ba = p.basal_area; dgsd = s.control.dg_sd
     scale = fint / CA_RG_REGYR                       # SCALE = FNT/REGYR (non-estab FNT=FINT)
@@ -97,7 +99,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralCalifornia; fint::Flo
         relht > 1.05f0 && (relht = 1.05f0)
         si = p.sp_site_index[sp]
         bark = wc_bratio(sd[:bark1][sp], sd[:bark2][sp], Int(sd[:bark_imap][sp]), d)
-        con = fexp(c.htg_cor_small[sp])               # RHCON(=1)·fexp(HCOR)
+        con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])   # RHCON·EXP(HCOR)
         xrhgro = active_multiplier(s.control, :regh, sp, yr_now)   # XRHGRO=XRHMLT(ISPC) (REGHMULT)
         xrdgro = active_multiplier(s.control, :regd, sp, yr_now)   # XRDGRO=XRDMLT(ISPC) (REGDMULT)
         htgrr = ca_smhtgf(sp, d, h, cr, ba, bal, si, relht)
@@ -105,6 +107,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralCalifornia; fint::Flo
         xwt = d <= xmn ? 0f0 : (d - xmn)/(xmx - xmn)
         cap = s.control.sp_size_cap[sp, 4]
         large_htg = t.ht_growth[i]; dg_main = t.diam_growth[i]
+        tr && ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, htgrr, false)
         for l in 0:(trip ? 2 : 0)
             lthg = l == 0 ? large_htg : (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : large_htg)
             dglt = l == 0 ? dg_main : (l == 1 ? stash.dgU[i] : stash.dgL[i])
@@ -126,6 +129,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralCalifornia; fint::Flo
             end
             htg < 0.1f0 && (htg = 0.1f0)
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
+            tr && ca_rg_tree!(s, i, l == 0 ? i : n + 2i - 2 + l, sp, d, h, false, false, htgrr, con, zzran, xrhgro, xrdgro, scale, scale2, xwt, lthg, dglt, bark, htg)
             # --- small-tree DBH (only D<DGMIN; else GO TO 23 keeps the DGDRIV DG(K)) ---
             dbhk = -1f0; dgk = dglt
             if d < CA_RG_DGMIN[sp]
@@ -158,7 +162,9 @@ function small_tree_growth!(s::StandState, stash, ::CentralCalifornia; fint::Flo
                 stash.is_small[i] = true
             end
         end
+        tr && rw_end!(s, i)
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -172,6 +178,7 @@ htg_cor_init the shared dgdriv.f:175/196 attenuation turns into the applied CON.
 function ca_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::AbstractVector,
                               saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
+    tr = dbg(s, "REGENT"); tr && rg_head(s, s.variant, 0f0, 0f0)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s                  # regent.f:382 IF(IFINTH.EQ.0) GOTO 95
     ba = c.cratet_ba
@@ -192,11 +199,15 @@ function ca_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
             relht = h / avh
             s.control.growth_ihtg < 2 && (h = h - t.ht_growth[i])
             (d >= 5f0 || h < 0.01f0) && continue
-            edh = ca_smhtgf(sp, d, h, cr, ba, bal, si, relht) * rhcon
-            hg = t.ht_growth[i]; hg < 0.001f0 && continue
+            edh0 = ca_smhtgf(sp, d, h, cr, ba, bal, si, relht); edh = edh0 * rhcon
+            hg = t.ht_growth[i]
+            tr && (ca_smhtgf_trace!(s, sp, d, h, cr, ba, bal, si, relht, edh0, true); rpt(s, _EDHRH, i, sp, edh, rhcon))
+            hg < 0.001f0 && continue
+            tr && rw_cal!(s, i, sp, h, _rg_past(s)[1], edh, hg * scale3; dbh = saved_dbh[i])
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx
@@ -228,6 +239,7 @@ function ca_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, avh_pre:
     scale = fnt / CA_RG_REGYR
     dgsd = s.control.dg_sd
     yr_now = current_cycle_year(s)
+    tr = dbg(s, "REGENT"); tr && (rg_head(s, s.variant, 0f0, 0f0); ca_rg_scale!(s, fnt, 10f0))
     newidx = sort(collect((nstart + 1):t.n); by = i -> (Int(t.species[i]), i))   # esgent.f:49 SPESRT → IND1
     @inbounds for i in newidx
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -248,11 +260,11 @@ function ca_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, avh_pre:
         relht = avh_pre <= 0f0 ? 1f0 : h / avh_pre
         relht > 1.05f0 && (relht = 1.05f0)
         si = p.sp_site_index[sp]
-        local htg::Float32
+        local htg::Float32, htgrr::Float32, con::Float32, zzran::Float32
         if lskiph
             htg = 0f0
         else
-            con = fexp(c.htg_cor_small[sp])
+            con = _rhcon(s, sp) * fexp(c.htg_cor_small[sp])
             xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
             htgrr = ca_smhtgf(sp, d, h, cr, ba_pre, ba_pre, si, relht)
             htgr = htgrr * con
@@ -267,7 +279,11 @@ function ca_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, avh_pre:
             htg = htgr; htg < 0.1f0 && (htg = 0.1f0)
             cap = s.control.sp_size_cap[sp, 4]
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
+            tr && ca_smhtgf_trace!(s, sp, d, h, cr, ba_pre, ba_pre, si, relht, htgrr, false)
         end
+        tr && ca_rg_tree!(s, i, i, sp, d, h, true, lskiph, lskiph ? 0f0 : htgrr, lskiph ? 0f0 : con, lskiph ? 0f0 : zzran,
+                          active_multiplier(s.control, :regh, sp, yr_now), active_multiplier(s.control, :regd, sp, yr_now), scale, 0f0, 0f0, 0f0, 0f0,
+                          wc_bratio(s.coef.species[:bark1][sp], s.coef.species[:bark2][sp], Int(s.coef.species[:bark_imap][sp]), d), htg)
         if d < CA_RG_DGMIN[sp]
             hk = h + htg
             local dbhk::Float32, dgk::Float32
@@ -283,7 +299,9 @@ function ca_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, avh_pre:
             dgk = ca_dgbnd(sp, dbhk, dgk, s.control.sp_size_cap[sp, 1], s.control.sp_size_cap[sp, 3])
             t.dbh[i] = dbhk; t.diam_growth[i] = dgk
         end
+        t.ht_growth[i] = htg; tr && rw_end!(s, i)
         esgent_finish!(t, i, htg, _CA_ES_HHTMAX[sp])
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end

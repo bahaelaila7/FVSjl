@@ -48,3 +48,11 @@ _hcor_rows(txt) = [split(l) for l in split(txt, "\n")
         end
     end
 end
+
+@testset "variance of equal residuals (dgdriv.f:562)" begin
+    x = 0.1430206f0; dev = 0f0; devsq = 0f0
+    for _ in 1:6; dev += x; devsq += x^2; end
+    @test devsq - dev^2 / 6f0 < 0f0                       # rounding alone; live stops in SQRT
+    @test FVSjl._dg_svar(devsq, dev, 6f0) === 0f0
+    @test FVSjl._dg_svar(3f0, 1f0, 2f0) === 2.5f0
+end

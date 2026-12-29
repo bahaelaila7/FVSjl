@@ -10,7 +10,7 @@ insects_on(s::StandState) = (s.mpb !== nothing && (s.mpb::MpbState).active) || (
 """Records of species `sp` in IND1 order, from the last `species_sort!`."""
 function insect_sp_records(s::StandState, sp::Int)::Vector{Int}
     isct = s.control.sp_count_tab
-    isct[sp, 1] == 0 && return Int[]
+    (sp == 0 || isct[sp, 1] == 0) && return Int[]
     return Int[Int(s.scratch.idx1[k]) for k in isct[sp, 1]:isct[sp, 2]]
 end
 
@@ -23,7 +23,9 @@ function insect_go!(s::StandState, fint::Real, ltrip::Bool)::Bool
     insects_on(s) || return false
     species_sort!(s)
     tm = s.dftm !== nothing && s.dftm.active && s.dftm.cyc_go
-    mpb_go!(s); dfb_go!(s); wsbwe_go!(s, fint)
+    dbg_sec!(s, :mpbgo); mpb_go!(s); dbg_sec!(s, :dfbgo); dfb_go!(s); dbg_sec!(s, :bwego); wsbwe_go!(s, fint)
+    tm && dbg_line!(s, :tmbmas, "(' CALLING TMBMAS, CYCLE=',I2)", dbg_icyc(s))
+    dbg_sec!(s, :tmbmas)
     tm && dftm_biomass!(s, ltrip)
     d = s.dfb
     return tm || (s.mpb !== nothing && s.mpb.go) || (s.wsbwe !== nothing && s.wsbwe.go) ||
@@ -50,20 +52,27 @@ function insect_gradd!(s::StandState, wk2::Vector{Float32}, fint::Float32; misto
     prob = Float32[t.tpa[i] for i in 1:t.n]
     beetles === nothing || beetles(s, prob, wk2)           # ppmain.f: BMDRV and BMKILL, before GRADD
     species_sort!(s)                                       # REASS: IND1/ISCT of the tripled list
+    s.mpb !== nothing && s.mpb.active && s.mpb.go && dbg_line!(s, :gradd, "(' CALLING MPBCUP, CYCLE=',I2)", dbg_icyc(s))
+    dbg_sec!(s, :gradd)
     s.mpb !== nothing && s.mpb.active && s.mpb.go && mpb_cup!(s, prob, wk2, fint)
     if s.dfb !== nothing && s.dfb.active
         dfb_win!(s, prob, wk2)
         s.dfb.go && dfb_drv!(s, prob, wk2, fint)
     end
+    dbg_sec!(s, :mistoe)
     mistoe === nothing || mistoe()
     ie_dm_mismrt_post!(s, prob, fint; wk2 = wk2)           # mistoe.f:522
     copyto!(t.tpa, 1, prob, 1, t.n)
     w = s.wsbwe; bw = w !== nothing && w.active && w.go; tm = s.dftm !== nothing && s.dftm.active && s.dftm.cyc_go
     if bw || tm
+        dbg_sec!(s, :ffert)
         fertilizer_growth!(s; fint = fint)                 # grincr.f:564 FFERT and gradd.f:79 come before TMCOUP and BWECUP
+        dbg_sec!(s, :gradd)
         gradd_dg_scale!(s, fint)
         s.control.gradd_dg_done = true
-        tm && dftm_cup!(s, prob, wk2, fint)
+        dbg_sec!(s, :tmcoup)
+        tm && (dbg_line!(s, :tmcoup, "(' CALLING TMCOUP, CYCLE=',I2)", dbg_icyc(s)); dftm_cup!(s, prob, wk2, fint))
+        bw && dbg_line!(s, :tmcoup, "(' CALLING BWECUP, CYCLE=',I2)", dbg_icyc(s))
         bw && wsbwe_cup!(s, prob, wk2, fint)
     end
     return wk2

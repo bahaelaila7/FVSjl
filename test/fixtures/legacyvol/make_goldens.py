@@ -161,8 +161,10 @@ VQ_SZON = [(51, 5), (99, 8), (122, 10), (158, 13), (201, 15), (262, 19), (343, 2
 VQ_P = '/workspace/.fvsup/tmp/volbf1225'
 VQ_ORA = {v: f'{VQ_P}/FVS{v}_vol' for v in ('ak', 'ec', 'wc', 'ie', 'em', 'kt', 'sn', 'cs', 'ls', 'ne', 'pn', 'cr', 'ca', 'on')}
 VQ_ORA['ak'] = '/workspace/.fvsup/tmp/volrest1225/FVSak_vol'
-# ... and with the JB2 and Honer maple repairs (livecrash_nvel_jb2_dib_unset.patch, livecrash_nvel_honer_maples.patch): build_vol.sh there
+# ... and with the JB2 and Honer maple repairs (livecrash_nvel_jb2_dib_unset.patch, livecrash_nvel_honer_maples.patch): build_vol.sh there.
+# ie, em, kt and ci: that patch as it is now, with the grand fir's coefficients for 100JB2W019
 VQ_ORA.update({v: f'/workspace/.fvsup/tmp/rep1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci', 'cs', 'ls', 'ne', 'sn')})
+VQ_ORA.update({v: f'/workspace/.fvsup/tmp/ins1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci')})
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -250,6 +252,15 @@ VQ_FFE = 'FMIN;SNAGSUM;CARBREPT;END;DATABASE;SNAGSUDB;CARBREDB;END'
 CLKM = [VE('LP', '814CLKE131', '811CLKE131'), VE('WO', '811CLKE802', '819CLKE802'), VE('RM', '814CLKE316', '811CLKE316'),
         VE('SP', '', '818CLKE110'), VE('SM', '818CLKE318'), VE('YP', '819CLKE621', '814CLKE621')]
 VQ_Y = {
+    # TOTHT (r8vol2.f:889-893) sets VOLS's H to 47.49 on trees thinner than the 7- or 9-inch class top, 47.5-57 ft tall, whose form
+    # class is low: such trees whole and top-killed, board standard 5 in. WO both numbers, SK cubic only, BO board only, CO and SO
+    # legacy board, PO softwood top, HI top-killed under DBHMIN (FMSVOL's floor)
+    'sn_80804_y_thin': ('sn', 80804, [], [VE('WO', '819CLKE813', '819CLKE813'), VE('SK', '819CLKE813'), VE('BO', '', '819CLKE813'), VE('CO', '819CLKE541'),
+                                          VE('PO', '817CLKE541', '819CLKE813'), VE('HI', '819CLKE541'), 'VOLUME||HI|9', 'BFVOLUME||ALL|5|5', 'BFVOLUME||CO|5|5|||1'], 1,
+                        'WO^ SK^ BO^ WO+ WO+^ SK+ SK+^ BO+ BO+^ CO+ CO+^ PO+ PO+^ HI+ HI+^'),
+    'cs_905_y_thin': ('cs', 905, [], [VE('WO', '801DVEE813', '801DVEE813'), VE('SK', '801DVEE813'), VE('BO', '', '801DVEE813'), VE('SO', '801DVEE541'),
+                                      'BFVOLUME||ALL|5|5', 'BFVOLUME||SO|5|5|||1'], 0, 'WO^ SK^ BO^ WO SK WO+ WO+^ SK+ SK+^ BO+ BO+^ SO+ SO+^'),
+    'cs_905_y_thinv': ('cs', 905, [], ['FIAVBC', VE('WO', '', '801DVEE813'), VE('SK', '', '801DVEE541'), 'BFVOLUME||ALL|5|5'], 1, 'WO^ SK^ WO SK WO+ WO+^ SK+ SK+^'),
     'ie_113_y_all': ('ie', 113, [], [VE('', '101DVEW202', '102DVEW202')], 0),
     'ie_113_y_allc': ('ie', 113, [], [VE('0', '102DVEW122')], 0),
     'ie_113_y_grp': ('ie', 113, [], ['SPGROUP|MYGRP', 'DF WL PP', VE('MYGRP', '101DVEW119', '102DVEW122')], 0),
@@ -270,7 +281,10 @@ VQ_Y = {
     # another region read later (mrules.f takes the log rules from the forest's region); CI's one forest of region 1
     'ie_113_y_jb2t': ('ie', 113, [], ['BFVOLUME||ALL|1.0|1.0', VE('', '100JB2W108', '100JB2W202')], 0),
     'ie_113_y_jb29': ('ie', 113, [], [VB('9.0'), VE('', '100JB2W122', '100JB2W073')], 0),
-    'ie_113_y_jb19': ('ie', 113, [], [VE('AF', '100JB2W019', '100JB2W019'), VE('DF', '100JB2W202', '100JB2W019')], 0),   # no equation behind it: refused
+    'ie_113_y_jb19': ('ie', 113, [], [VE('AF', '100JB2W019', '100JB2W019'), VE('DF', '100JB2W202', '100JB2W019')], 0),   # the grand fir's coefficients
+    'em_108_y_jb19': ('em', 108, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
+    'kt_113_y_jb19': ('kt', 113, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
+    'ci_117_y_jb19': ('ci', 117, [], [VE('AF', '100JB2W019', '100JB2W019')], 0),
     'ie_621_y_jb2p': ('ie', 621, [VE('', '100JB2W119', '100JB2W108')], [], 0),
     'ci_117_y_jb2': ('ci', 117, [], [VE('DF', '100JB2W202', '100JB2W202'), VE('PP', '100JB2W122', '100JB2W108'), VE('LP', '100JB2W108')], 1),
     'cr_206_y_pre': ('cr', 206, [VE('DF', '300DVEW202', '200FW2W202'), VE('PP', '200FW2W122', '300DVEW122'),
@@ -492,12 +506,12 @@ def vq_db(out, v, loc, species, setl=''):
     sid = c.execute('SELECT STAND_ID FROM main.FVS_STANDINIT_COND').fetchone()[0]
     sz = VQ_SZON if v == 'on' else VQ_SZ[3:] if v in VQ_SKIP else VQ_SZ
     n = 0
-    for i, sp in enumerate(species):                               # 'LP*' = dead trees, 'LP^' = every tree top-killed
+    for i, sp in enumerate(species):            # 'LP*' = dead trees, 'LP^' = every tree top-killed, 'WO+' / 'WO+^' = heights x 1.5
         for k, (d10, h) in enumerate(sz):
             n += 1
-            ht = (h * (1000 + 17 * (i % 7)) + 500) // 1000
+            ht = (h * (1000 + 17 * (i % 7)) * (3 if '+' in sp else 2) + 1000) // 2000
             c.execute('INSERT INTO main.FVS_TREEINIT_COND (STAND_CN,STAND_ID,PLOT_ID,TREE_ID,TREE_COUNT,HISTORY,SPECIES,DIAMETER,HT,HTTOPK,CRRATIO) '
-                      'VALUES (?,?,1,?,0.3,?,?,?,?,?,45)', (r[0], sid, n, 6 if sp[-1] == '*' else 1, sp.rstrip('*^'), ((d10 * (1000 + 13 * (i % 11)) + 500) // 1000) / 10.0, ht,
+                      'VALUES (?,?,1,?,0.3,?,?,?,?,?,45)', (r[0], sid, n, 6 if sp[-1] == '*' else 1, sp.rstrip('*^+'), ((d10 * (1000 + 13 * (i % 11)) + 500) // 1000) / 10.0, ht,
                                                             (ht * 7 + 5) // 10 if k == len(sz) - 1 or sp[-1] == '^' else None))
     c.commit(); c.execute('DETACH src'); c.close()
     return r[0]

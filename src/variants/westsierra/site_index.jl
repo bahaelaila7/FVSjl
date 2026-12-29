@@ -13,8 +13,7 @@
 
 # ws/forkod.f — location code → IFOR. 5-digit KODFOR (≥40000): KFOR1=KODFOR÷100, MINLOC nearest JFOR.
 # 3-digit forest code (wst01 = 511): EXACT match KODFOR==JFOR(i). Then a post-remap SELECT CASE(IFOR)
-# folds NFs 7-11→3, 12→1, 13→5. (Tribal reservation pseudo-codes 7712…7860→specific IFOR = a follow-on;
-# wst01 is a plain forest code.) ⚠ EARLIER MINLOC-only ws_forkod! was WRONG (gave IFOR=13 for 511; the
+# folds NFs 7-11→3, 12→1, 13→5. Reservation codes 7712…7867: WS_FOR_RESERV. ⚠ EARLIER MINLOC-only ws_forkod! was WRONG (gave IFOR=13 for 511; the
 # SITEAR 43/43 check MISSED it because ws/htcalc.f ignores IFOR) — this is the exact-match + gate + remap.
 const WS_JFOR = Int[503, 511, 513, 515, 516, 517, 501, 502, 504, 507, 512, 519, 417]
 
@@ -151,6 +150,7 @@ function ws_sitset!(s::StandState)
     @inbounds for ispc in 1:maxsp
         si[ispc] = ws_htcalc(ifor, sindx, isisp, siage[ispc])
     end
+    dbg_sitset_ws!(s, isisp, sindx, view(siage, 1:maxsp), si)
     # Fan SITEAR (ws/sitset.f DO30): only the species whose SITEAR is still 0 (`IF(SITEAR(I) .EQ. 0.0)`) — a SITECODE
     # Dunning class (ws/dunn.f) or an all-species site index has already set the others (MEASURED FVSws_up
     # `SITECODE PP 1`: SP 81 = DUNN50(2)·0.90 kept, jl re-fanned it to 90 from the PP curve).

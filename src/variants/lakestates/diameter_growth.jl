@@ -94,7 +94,10 @@ function dgf!(s::StandState, ::LakeStates)
         qmd_eff[spc] = qcur
     end
 
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && _dbg_dgf_enter!(s)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]
         d <= 0f0 && continue
         sp = Int(t.species[i])
@@ -118,6 +121,7 @@ function dgf!(s::StandState, ::LakeStates)
               balc[sp]   * bal +
               sitec[sp]  * p.sp_site_index[sp]
 
+        D && _dbg_csls_terms!(s, i, sp, d, reldbh, bage5, cr, q, bal, conspp, reldbhsq, dds)
         dds < -9.21f0 && (dds = -9.21f0)
         # OB→IB bark conversion (ls/dgf.f:288-291).
         # ls/dgf.f:453-459: the OB→IB conversion reads DBH(I) — the CURRENT dbh — not DIAM(I): during the LSTART calibration
@@ -134,9 +138,15 @@ function dgf!(s::StandState, ::LakeStates)
         # powf for both **2.0 (only the 2026-07-18 -O2 recompile of dgf.o folded them to X*X — ORACLE_SOURCE_AUDIT §9).
         dds = fpow(db + diagri, 2f0) - fpow(db, 2f0)
         dds = dds <= 0f0 ? -9.21f0 : flog(dds)
+        D && rptl(s, "IN DGF-I= ", i, " D=", d, " DIAGRO= ", diagro, " DIAGRI= ", diagri, " BARK= ", bark, " DDS= ", dds)
         dds < -9.21f0 && (dds = -9.21f0)
         wk2[i] = dds
+        if D
+            rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DDS=',F7.4)", i, sp, dds)
+            rptl(s, " IN DGF, DG= ", dbg_dg50(s))
+        end
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end
 
@@ -173,15 +183,19 @@ function _ls_init_crowns!(s::StandState)
     if n == 0
         # cs|ls/crown.f IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74: an all-dead inventory still dubs the dead records'
         # crowns (DO 79) with the BA = 0 DENSE leaves when ITRN = 0 (see init_crown_ratios!).
+        dbg_crown_lstart!(s, 0f0)
         t.ndead > 0 && _cratet_dead_crown_dub!(s, 0f0)
+        dbg_crown_lend!(s)
         return s
     end
     # cratet.f:498-520 MISSCR: a missing crown on a live record OR on a cycle-0 dead record (IREC2..MAXTRE) calls CROWN.
     (any(@views t.crown_pct[1:n] .== 0) || any(@views t.crown_pct[(n + 1):(n + Int(t.ndead))] .<= 0)) || return s
     bd_ba = eastern_cratet_ba(s)       # COMMON BA of CRATET's backdated, dead-inclusive DENSE (cratet.f:168-170)
+    dbg_crown_lstart!(s, 0f0; ba = bd_ba, keep = dbg_any(s) ? t.crown_pct[1:n] : nothing)
     crown_ratio_update!(s, s.variant; ba_override = bd_ba, lstart = true)
     # crown.f DO 79 (cs/ls crown.f:259-279): the cycle-0 DEAD records with a missing crown get the same TWIGS form against
     # the same COMMON BA, CR = 10·(BCR1/(1+BCR2·BA) + BCR3·(1−EXP(BCR4·D))), ICRI = INT(CR+.5) (+ top-kill, [10,95]).
     _cratet_dead_crown_dub!(s, bd_ba)
+    dbg_crown_lend!(s)
     return s
 end

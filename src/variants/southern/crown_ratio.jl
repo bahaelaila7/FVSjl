@@ -109,7 +109,9 @@ function init_crown_ratios!(s::StandState)
         # sn|ne|cs|ls/crown.f IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74: an all-dead inventory still dubs the dead
         # records' crowns (DO 79). With ITRN = 0 DENSE leaves BA = 0 (MEASURED FVSne_tiered/FVScs/FVSls on an all-dead stand: the
         # eastern TWIGS dub PctCr equals the BA = 0 value of the formula for every record; SN's DUBSCR has no BA term).
+        dbg_crown_lstart!(s, 0f0)
         t.ndead > 0 && _cratet_dead_crown_dub!(s, 0f0)
+        dbg_crown_lend!(s)
         return s
     end
     n = t.n
@@ -154,12 +156,14 @@ function init_crown_ratios!(s::StandState)
     s.variant isa Northeast && (bd_ba = eastern_cratet_ba(s))
     compute_density!(s)                                 # rank/SDI use current dbh (as FVS CROWN)
     saved = copy(@view t.crown_pct[1:n])
+    dbg_crown_lstart!(s, stand_sdi_reineke(s); rel = bd_relden, ba = bd_ba, keep = saved)
     crown_ratio_update!(s, s.variant; fint = htg_period(s.variant), relden_override = bd_relden,
                         ba_override = bd_ba, lstart = true)
     @inbounds for i in 1:n
         saved[i] != 0 && (t.crown_pct[i] = saved[i])   # restore input crowns; keep only the estimated 0s
     end
     _cratet_dead_crown_dub!(s, bd_ba)             # crown.f DO 79 (below)
+    dbg_crown_lend!(s)
     return s
 end
 
@@ -235,6 +239,7 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
             cc = wc[sp]; cc < 2f0 && (cc = 2f0)
             Aw[sp] = wa[sp]; Bw[sp] = bb; Cw[sp] = cc; seen[sp] = true
         end
+        dbg_any(s) && dbg_crow!(s, i)
         icr_old = t.crown_pct[i]
         if icr_old < 0   # crown change already computed by the topkill/pest model
             t.crown_pct[i] = -icr_old   # (sn/crown.f:271): restore sign, bypass the recompute
@@ -246,12 +251,14 @@ function crown_ratio_update!(s::StandState, ::Southern; fint::Float32 = 5f0, cro
         # jl previously used a fixed 0.5, which both mis-set the regen crown AND skipped FVS's RANN draw
         # (desyncing the per-tree DGSCOR RNG stream on the regen path). Drawing in tree-loop order matches FVS.
         x = d > 0f0 ? Float32(isort[i]) / Float32(n) * scale : rann!(s.rng) * scale
+        dbg_any(s) && dbg(s, "CROWN") && rptl(s, " IN CROWN ACRNEW, A,B,C", _sn_acrnew(s, Int(sp), NaN32), Aw[sp], Bw[sp], Cw[sp])
         x = clamp(x, 0.05f0, 0.95f0)
         crnew = Aw[sp] + Bw[sp] * fpow(-flog(1f0 - x), 1f0 / Cw[sp])
         # CRNMULT (sn/crown.f:318-327): CHG·CRNMLT in the DLOW/DHI band, the LSTART / ICR=0 dub ×CRNMLT in band, and
         # the two ICRI<10 bumps only when the raw CRNMLT(ISPC)==1 (:346, :367).
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi
+        dbg_any(s) && (dbg_crown_x!(s, i, x, crnew, icr_old, lstart); dbg_crown_tree!(s, i, crnew, icr_old, cmult, inband, lstart, fint))
         # Limit change to ±1%/yr of the prior crown (crown.f:442-459).
         if icr_old != 0
             chg = crnew - Float32(icr_old)

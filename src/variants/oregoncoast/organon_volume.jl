@@ -6,7 +6,7 @@
 # `VOLEQ(1:1)=='B'` to BLMVOL. This file holds only the OC data: OC_VOLEQ and oc_formcl (oc/formcl.f).
 #
 # MEASURED vs FVSoc_clean TREELIST (ocmin cyc0): per-tree total cuft (e.g. DF D12.7/H67 → 30.1,
-# GF D6.2/H38 → 6.7, LP D11.5/H73 → 16.9). Board-foot (SCRIB) is C10b. See docs/OC_VARIANT_PORT_AUDIT.md.
+# GF D6.2/H38 → 6.7, LP D11.5/H73 → 16.9). Board-foot (SCRIB) is C10b. See docs/archive/ports/OC.md.
 # =============================================================================
 
 # oracle VOLEQDEF table (VAR='OC', REGN 7, FORST 11) — per FVS species index 1..50.

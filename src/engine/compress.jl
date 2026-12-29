@@ -32,7 +32,7 @@ const _CMP_STDFLOOR = (1.0, 0.1e-3, 0.1e-3, 5e-3, Float64(0.02f0))   # comprs.f:
 # so the eigenvectors (and thus the partition) are bit-reproducible against Fortran.
 #
 # `xtx` is the full 5×5 correlation matrix; only its upper triangle (i≤j) is read.
-function _ibm_eigen(xtx::Matrix{Float64}, n::Int)
+function _ibm_eigen(xtx::Matrix{Float64}, n::Int, ev = nothing)      # ev: takes the eigenvalues when they are wanted
     a = zeros(Float64, n * (n + 1) ÷ 2)                 # column-packed upper triangle
     @inbounds for j in 1:n, i in 1:j
         a[i + (j * j - j) ÷ 2] = xtx[i, j]
@@ -126,6 +126,7 @@ function _ibm_eigen(xtx::Matrix{Float64}, n::Int)
             end
         end
     end
+    ev === nothing || append!(ev, (a[i + (i * i - i) ÷ 2] for i in 1:n))
     return r
 end
 
@@ -163,6 +164,7 @@ splitting). No-op (returns false) unless `nclas < n`. Conserves total TPA exactl
 """
 function compress!(s::StandState, nclas::Int, pn1::Float64; wk2::Bool = false)::Bool
     t = s.trees
+    dbg(s, "COMPRS") && rpt(s, "(' IN COMPRS: NCLAS,ITRN=',2I6)", nclas, t.n)
     (nclas >= t.n || t.n < 2) && return false
     # FMKILL's crown hand-back is ICR = -FMICR (fmkill.f:92-94): the SIGN is part of ICR, so COMPRS classifies on it
     # (comprs.f:173/194/303 WK4/OBSERV/XICRI read ICR(I)), merges it (comprs.f:853/912 XICRI = ICR·XP, :959 NINT) and
@@ -191,7 +193,11 @@ function compress!(s::StandState, nclas::Int, pn1::Float64; wk2::Bool = false)::
 end
 
 function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool)::Bool
-    t = s.trees; n = t.n
+    t = s.trees; n = t.n; D = dbg(s, "COMPRS")
+    if D
+        p = 0f0; w = 0f0; for i in 1:n; p += t.tpa[i]; wk2 && (w += t.mort_pa[i]); end
+        rpt(s, "(' SUM OF PROB (BEFORE)= ',F10.4,' SUM OF MORT= ',F10.4)", p, w)
+    end
 
     # --- classification variables + standardization (comprs.f:160-236) ----------
     htv(i)  = Float64(t.height[i]);  icrv(i) = Float64(t.crown_pct[i])
@@ -216,6 +222,7 @@ function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool):
             for b in 1:a; xtx[a, b] += obs[a] * obs[b]; end
         end
     end
+    D && rpt(s, "(' IN COMPRS, SUMS: ',5D20.10)", xsum...)
     for a in 1:5, b in 1:a
         xtx[a, b] = (xtx[a, b] - xsum[a] * xsum[b] / n) / (n - 1)
         xtx[b, a] = xtx[a, b]
@@ -225,10 +232,21 @@ function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool):
     # --- eigen (faithful IBM-SSP EIGEN port) + sign-fix + scale -----------------
     # EIGEN returns eigenvectors column-wise in descending eigenvalue order, so PC1 is
     # column 1 (=R[1:5]) and PC2 is column 2 (=R[6:10]) — matching EIVECT(1:5)/(6:10).
-    R = _ibm_eigen(xtx, 5)
+    D && rpt(s, "(/' IN COMPRS: CORRELATIONS (WRITTEN IN VECTOR FORMAT)',' RANK = ',I2,5(/1X,5D20.12))", 5, (xtx[a, b] for a in 1:5 for b in 1:a)...)
+    ev = Float64[]
+    R = _ibm_eigen(xtx, 5, D ? ev : nothing)
     pc1 = R[1:5]; pc2 = R[6:10]
-    pc1[4] < 0 && (pc1 .= .-pc1)            # sign-fix on ln(DBH) loading (EIVECT(4))
-    pc2[2] > 0 && (pc2 .= .-pc2)            # sign-fix on ICR loading (EIVECT(7))
+    neg1 = pc1[4] < 0; neg2 = pc2[2] > 0
+    neg1 && (pc1 .= .-pc1)                  # sign-fix on ln(DBH) loading (EIVECT(4))
+    neg2 && (pc2 .= .-pc2)                  # sign-fix on ICR loading (EIVECT(7))
+    if D
+        neg1 && rpt(s, "(' IN COMPRS: SIGN CHANGE ON FIRST EIGENVECTOR.')")
+        neg2 && rpt(s, "(' IN COMPRS: SIGN CHANGE ON SECOND EIGENVECTOR.')")
+        rpt(s, "(' IN COMPRS: ALGTOL = ',E15.7)", _CMP_ALGTOL)
+        rpt(s, "(/' IN COMPRS: EIGENVALUES: ',5D20.12)", ev...)
+        rpt(s, "(/' IN COMPRS: EIGENVECTORS, RANK = ',I3,5(/1X,5D20.12))", 5, pc1..., pc2..., R[11:25]...)
+        rpt(s, "(' IN COMPRS: FIRST EIGENVALUE = ',D20.12)", ev[1])
+    end
     e1 = pc1 ./ stdv; e2 = pc2 ./ stdv      # scale by 1/STDDEV(k)
 
     # --- PC scores: WK3 = species/point base + PC1 + 4 ; WK4 = PC2 (comprs.f:121/301-318). WK3/WK4 are REAL: the base
@@ -285,6 +303,7 @@ function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool):
 
     # === STEP6: Method 2 — split the widest classes NCLS2 more times ============
     ncls2 = nclas - ncls1
+    D && rpt(s, "(' IN COMPRS: NCLAS=',I4,' PN1=',F5.2,' ITRN=',I4,' NCLS1=',I4,' NCLS2=',I4,' RNGMIN=',E14.6)", nclas, pn1, n, ncls1, ncls2, _CMP_RNGMIN)
     if ncls2 > 0
         # (B) per-class PC1 range (WK6), length (IND2), PC2 range (WK5/CMRANG).
         let i1 = 1
@@ -314,9 +333,11 @@ function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool):
             i2 = ind1[irec]
             xsmal = ltwo ? wk4[ind[i2]] : wk3[ind[i2]]
             # split point = class median, nudged DOWN off near-equal boundaries.
+            prang = 0f0
             if len <= 2
                 len = 1
             else
+                D && (prang = xrang / Float32(len - 1); dbg_saved(s)[:comprs_ln] = len)
                 len = (len + 1) ÷ 2
             end
             jk = ind2[irec] - len - 1
@@ -331,6 +352,7 @@ function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool):
                     len += 1
                 end
             end
+            D && rpt(s, "(' IN COMPRS: NEW WAY: XRANG,PRANG,LN,LEN,I1,I2=',2E15.7,4I5)", xrang, prang, get(dbg_saved(s), :comprs_ln, 0), len, i1, i2)
             # perform the split: upper part stays IREC, lower LEN records → class NCLS1+1.
             ncls1 += 1
             ind1[ncls1] = ind1[irec]
@@ -371,6 +393,8 @@ function _compress_records!(s::StandState, nclas::Int, pn1::Float64, wk2::Bool):
         end
     end
 
+    D && _dbg_classes!(s, classes, wk3, wk4, wk2)
+
     # --- merge each class into one PROB-weighted record (comprs.f:648-…) --------
     _merge_classes!(s, classes, wk2)
     return true
@@ -385,18 +409,18 @@ order, are stored in IREC1: FMPROB(IREC1) = ΣFMPROB; OLDHT, OLDCRL, OLDCRW(·,1
 GROW = INT(Σ GROW·FMPROB / ΣFMPROB) (truncated). ΣFMPROB = 0 zeroes them all and GROW = 0 (fmcmpr.f:99-108). The other
 members are left as they are (TREDEL/FMTDEL moves or abandons them). Called only when the fire model is on (LFMON).
 
-Not carried: OLDCRW(·,0) (fmoldc.f stores it but no routine reads it) and FMICR — jl keeps no FMICR array: every FMICR
+Not carried: FMICR — jl keeps no FMICR array: every FMICR
 read follows an FMICR(I)=ICR(I) reset (FMSDIT fmsdit.f:83 before the COMCUP call, FMMAIN fmmain.f:111 after it; the
 ESCPRS calls come after FMMAIN, next read after the next FMSDIT), so FMCMPR's FMICR mean (fmcmpr.f:70/84/98, which
 accumulates FMICR(IREC1)·XP for every member — IREC1, not IREC) is never observed.
 """
 function _fmcmpr_class!(t::TreeList, mem::Vector{Int})
-    fp = t.fm_prob; oh = t.fm_oldht; ol = t.fm_oldcrl; ocw = t.ffe_oldcrw; cw = t.ffe_crownw; gr = t.ffe_grow
+    fp = t.fm_prob; oh = t.fm_oldht; ol = t.fm_oldcrl; ocw = t.ffe_oldcrw; cw = t.ffe_crownw; gr = t.ffe_grow; oc0 = t.ffe_oldcrw0
     r1 = mem[1]
     @inbounds begin
         xp = fp[r1]; txp = xp                                        # fmcmpr.f:58-59
         txp4 = oh[r1] * xp; txp5 = ol[r1] * xp                       # :62-63
-        o1 = ocw[1, r1] * xp; o2 = ocw[2, r1] * xp; o3 = ocw[3, r1] * xp; o4 = ocw[4, r1] * xp; o5 = ocw[5, r1] * xp
+        o1 = ocw[1, r1] * xp; o2 = ocw[2, r1] * xp; o3 = ocw[3, r1] * xp; o4 = ocw[4, r1] * xp; o5 = ocw[5, r1] * xp; o0 = oc0[r1] * xp
         c0 = cw[1, r1] * xp; c1 = cw[2, r1] * xp; c2 = cw[3, r1] * xp; c3 = cw[4, r1] * xp; c4 = cw[5, r1] * xp
         c5 = cw[6, r1] * xp                                          # :64-67 TXP6/TXP7
         txp8 = Float32(gr[r1]) * xp                                  # :68 GROW (INTEGER) · XP
@@ -404,7 +428,7 @@ function _fmcmpr_class!(t::TreeList, mem::Vector{Int})
             r = mem[k]; xp = fp[r]
             txp += xp
             txp4 += oh[r] * xp; txp5 += ol[r] * xp
-            o1 += ocw[1, r] * xp; o2 += ocw[2, r] * xp; o3 += ocw[3, r] * xp; o4 += ocw[4, r] * xp; o5 += ocw[5, r] * xp
+            o1 += ocw[1, r] * xp; o2 += ocw[2, r] * xp; o3 += ocw[3, r] * xp; o4 += ocw[4, r] * xp; o5 += ocw[5, r] * xp; o0 += oc0[r] * xp
             c0 += cw[1, r] * xp; c1 += cw[2, r] * xp; c2 += cw[3, r] * xp; c3 += cw[4, r] * xp; c4 += cw[5, r] * xp
             c5 += cw[6, r] * xp
             txp8 += Float32(gr[r]) * xp
@@ -413,18 +437,37 @@ function _fmcmpr_class!(t::TreeList, mem::Vector{Int})
         if txp > 0f0                                                 # :90-98
             oh[r1] = txp4 / txp; ol[r1] = txp5 / txp
             ocw[1, r1] = o1 / txp; ocw[2, r1] = o2 / txp; ocw[3, r1] = o3 / txp; ocw[4, r1] = o4 / txp
-            ocw[5, r1] = o5 / txp
+            ocw[5, r1] = o5 / txp; oc0[r1] = o0 / txp
             cw[1, r1] = c0 / txp; cw[2, r1] = c1 / txp; cw[3, r1] = c2 / txp; cw[4, r1] = c3 / txp
             cw[5, r1] = c4 / txp; cw[6, r1] = c5 / txp
             gr[r1] = unsafe_trunc(Int32, txp8 / txp)                 # GROW(IREC1) = INT(TXP8/TXP)
         else                                                         # :99-107
-            oh[r1] = 0f0; ol[r1] = 0f0
+            oh[r1] = 0f0; ol[r1] = 0f0; oc0[r1] = 0f0
             for j in 1:5; ocw[j, r1] = 0f0; end
             for j in 1:6; cw[j, r1] = 0f0; end
             gr[r1] = Int32(0)
         end
     end
     return nothing
+end
+
+_dbg_cmpr_row(t::TreeList, k::Int) = (t.mort_code[k], t.species[k], t.crown_pct[k], t.trunc[k], t.norm_ht[k], t.dbh[k], t.height[k], t.crown_ratio[k],
+                                      t.diam_growth[k], t.cuft_vol[k], t.merch_top_cf[k], t.merch_top_bf[k], t.plot_id[k])
+# comprs.f:558-604: the DEBUG list of the classes, their records in IND order.
+function _dbg_classes!(s::StandState, classes, wk3::Vector{Float32}, wk4::Vector{Float32}, wk2::Bool)
+    t = s.trees; tss = 0f0
+    rpt(s, "(//' CLASS TREE#   SCORES',7X,'PROB',8x,'  MORT(WK2) IMC ','   ISP ICR ITRUNC NORMHT  DBH HT    PCT   DG   CFV ','       HT2TDBF HT2TDCF   ITRE')")
+    for mem in classes
+        xbar = 0f0; for k in mem; xbar += wk3[k]; end; xbar /= Float32(length(mem)); ss = 0f0
+        for k in mem
+            length(mem) > 1 && (ss += (wk3[k] - xbar)^2)
+            rpt(s, "(T8,I4,2E15.7,1X,F7.3,F9.5,I3,2I4,2I7,2(1X,F6.2),1X,F5.1,1X,F5.2,1X,F8.2,1X,F8.2,1X,F8.2,I6)", k, wk3[k], wk4[k], t.tpa[k],
+                wk2 ? t.mort_pa[k] : 0f0, _dbg_cmpr_row(t, k)...)
+        end
+        tss += ss
+    end
+    rpt(s, "(/' TOTAL WITHIN CLASS SUM OF SQUARES=',E15.6)", tss)
+    return
 end
 
 # Merge one class into a single record — comprs.f:600-930, in its REAL*4 arithmetic and member order.
@@ -435,7 +478,7 @@ end
 # untouched (GOTO 480). MEASURED FVSbc_instr Fir.20 rootdis RDMN1 COMPRS(400,0.5): the jl Float64 means were 1-2
 # ULP off on HT/DBH/PROB of ~130 of 400 records and ICR on 31 (NINT vs a rounded Float64 mean).
 function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
-    t = s.trees
+    t = s.trees; D = dbg(s, "COMPRS")
     mem = copy(mem_in)
     @inbounds for ii in 2:length(mem)                       # DO 210: IND(I1) ↔ IND(II) when IND(I1) > IND(II)
         mem[1] > mem[ii] && ((mem[1], mem[ii]) = (mem[ii], mem[1]))
@@ -464,6 +507,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
     t.mort_code[dst] = t.mort_code[sel]; t.iestat[dst] = t.iestat[sel]
     t.tree_id[dst] = Int32(20000000 + cycle_year_at(s.control, Int(s.control.cycle)))   # IY(MAX(1,ICYC)), ICYC = jl cycle+1 (0 ⇒ IY(1) at RDMN1)
     t.dmr[dst] = t.dmr[sel]
+    dbg_any(s) && _tr_misput(s)                            # comprs.f:750 MISPUT
     nrm(r) = Float32(t.norm_ht[r]) / 100f0
     if !ltrnk                                              # comprs.f:752-768
         hti = t.norm_ht[dst] > 0 ? nrm(dst) : t.height[dst]
@@ -519,6 +563,7 @@ function _merge_one!(s::StandState, mem_in::Vector{Int}, wk2::Bool = false)::Int
         dr = t.dbh[r]
         dbhi = k == 1 ? dr * dr * xp : dbhi + dr * dr * xp
         probi = k == 1 ? t.tpa[r] : probi + t.tpa[r]
+        D && rpt(s, k == 1 ? "(' IREC1=',I4,' PROB=',F7.3,' PROBI=',F7.3)" : "(' IREC =',I4,' PROB=',F7.3,' PROBI=',F7.3)", r, t.tpa[r], probi)
         wk2i = k == 1 ? t.mort_pa[r] : wk2i + t.mort_pa[r]   # WK2I (comprs.f:842/901, unweighted)
         xicri = k == 1 ? Float32(t.crown_pct[r]) * xp : xicri + Float32(t.crown_pct[r]) * xp
         # DECAYI / WDLDSTEMI are INTEGER: each assignment truncates the REAL expression.
@@ -561,8 +606,16 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     itrn = t.n
     rd_cmpr!(s, classes, wk2)                              # RDCMPR (comprs.f:672), before the record merges
     br_cmpr!(s, classes, wk2)                              # BRCMPR (comprs.f:677), after RDCMPR, before the record merges
+    dbg(s, "FMCMPR") && rpt(s, "(' ENTERING ROUTINE FMCMPR CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), _tr_lfmon(s))
     svs_cmpr!(s, classes, wk2)                             # SVCMP1/2/3 (comprs.f:686/745/923/1002): members → IREC1
-    dstc = Int[_merge_one!(s, mem, wk2) for mem in classes]   # merged record at dst=min(mem) = FVS IREC1 (survivor)
+    D = dbg(s, "COMPRS"); p = 0f0; w = 0f0; dstc = Int[]
+    for (icl, mem) in enumerate(classes)
+        k = _merge_one!(s, mem, wk2); push!(dstc, k); D || continue
+        m2 = wk2 ? t.mort_pa[k] : 0f0; p += t.tpa[k]; w += m2
+        rpt(s, "(1X,I6,I4,T43,F7.3,F9.5,I3,2I4,2I7,2(1X,F6.2),1X,F5.1,1X,F5.2,1X,F8.2,1X,F8.2,F8.2,I3)", icl, k, t.tpa[k], m2, _dbg_cmpr_row(t, k)...)
+    end
+    D && rpt(s, "(' SUM OF PROB (AFTER)= ',F10.4,' SUM OF MORT= ',F10.4)", p, w)
+    # merged record at dst=min(mem) = FVS IREC1 (survivor)
     # TREDEL order: survivor of class c at slot dstc[c]; every other 1..itrn slot is a vacancy. Fill smallest
     # vacancy with the largest survivor while IVAC ≤ IREC; slot_class[1..nc] after the swaps is the FVS order.
     slot_class = zeros(Int, itrn)
@@ -596,7 +649,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
     placed = falses(nc); temp = nc + 1                     # temp: a free slot (nc < itrn when compressing)
     # FMTDEL (fmtdel.f) COPIES the FFE arrays, so slot nc+1 keeps its own FFE values in FVS: restore them after its use
     # as the permutation's scratch slot (move_dead_record! keeps them too; FMOLDC/FMSDIT read a record booked there).
-    tfp = t.fm_prob[temp]; toh = t.fm_oldht[temp]; tol = t.fm_oldcrl[temp]; tgr = t.ffe_grow[temp]
+    tfp = t.fm_prob[temp]; toh = t.fm_oldht[temp]; tol = t.fm_oldcrl[temp]; tgr = t.ffe_grow[temp]; toc0 = t.ffe_oldcrw0[temp]
     tocw = t.ffe_oldcrw[:, temp]; tcw = t.ffe_crownw[:, temp]
     @inbounds for p0 in 1:nc
         (placed[p0] || perm[p0] == p0) && (placed[p0] = true; continue)
@@ -608,7 +661,7 @@ function _merge_classes!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool 
             copy_tree!(t, i, j); i = j
         end
     end
-    t.fm_prob[temp] = tfp; t.fm_oldht[temp] = toh; t.fm_oldcrl[temp] = tol; t.ffe_grow[temp] = tgr
+    t.fm_prob[temp] = tfp; t.fm_oldht[temp] = toh; t.fm_oldcrl[temp] = tol; t.ffe_grow[temp] = tgr; t.ffe_oldcrw0[temp] = toc0
     t.ffe_oldcrw[:, temp] = tocw; t.ffe_crownw[:, temp] = tcw
     if t.ndead > 0                                          # shift the dead block down behind the reps
         @inbounds for k in 1:t.ndead
@@ -660,14 +713,16 @@ into the survivor (comprs.f:665-667/958) — then SPESRT and the FINDAG dub of m
 OPADD activity-250 entry (escprs.f:95, :107-112) go to the main report; `rank` = its place among the activities of the cycle: before ESUCKR (115),
 in it (116, after the SPROUT cards), after the TALLY (118) or in ESTAB ahead of the PLANT cards (119).
 """
-function escprs!(s::StandState, itrgt::Int; rank::Int = 118)
+function escprs!(s::StandState, itrgt::Int; rank::Int = 118, debug::Bool = false)
     compress!(s, itrgt, 0.5; wk2 = true)
     spesrt_reorder!(s.trees)
+    debug && dbg_findag_all!(s, "")                          # DEBUG is the caller's: ESNUTR, ESUCKR or ESTAB
     findag_dub_missing!(s)                                   # escprs.f:73-90
     # escprs.f:97-99 picks sample trees; every caller sets IFST=1 again when it is through (esnutr.f:123, :410)
     rpt_on(s) && (mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s)); mr_ifst!(s))
     kdt = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1)) - 1
     op_add!(s, kdt, 250, kdt, (itrgt, 0.5f0); rank)          # escprs.f:107-112
+    debug && rpt_on(s) && ffmt(_rgt(s), _ESCPRS_10, s.trees.n > 0 ? s.trees.n + 1 : nspecies(s.variant) + 1, itrgt, kdt)      # unit JOREGT; I as the last DO loop left it
     return nothing
 end
 
@@ -695,6 +750,7 @@ function apply_compress!(s::StandState)::Bool
         # the stand is empty from the next row on)
         fill!(view(s.trees.tpa, 1:s.trees.n), 0f0)
         svs_tdel!(s, 1f-5)
+        dbg_vols_del!(s, 1f-5)
         comcup!(s.trees; onmove = _record_move_hook(s))
         s.control.no_tripling = true
         return true

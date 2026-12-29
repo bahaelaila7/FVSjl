@@ -20,7 +20,7 @@
 #     Manistee 924 ⇒ IFOR=3.
 #
 # VALIDATED bit-exact (Float32-hex) vs instrumented FVSon_g16 on ont01: SITEAR[1..72] +
-# SDIDEF[1..72] all 72/72, ISISP=3, PMSDIU=85, BAMAX=0 (scratchpad/on/validate_sitset.jl vs
+# SDIDEF[1..72] all 72/72, ISISP=3, PMSDIU=85, BAMAX=0 (on/validate_sitset.jl (work file, not kept) vs
 # /workspace/.onwork/FVSon_sitdump). The LONT branch is a faithful transcription but has no
 # top-height fixture yet ⇒ NOT dump-validated (inert for ont01 and all positive-SI stands).
 # =============================================================================

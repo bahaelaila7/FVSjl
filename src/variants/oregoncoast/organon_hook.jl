@@ -101,7 +101,7 @@ end
         end
     end
     t.dbh[i] = dbh_direct === nothing ? d0 + dg_upd/bark : dbh_direct     # update.f:115 DBH=DBH+DG/BRATIO
-    if orgcrown
+    if orgcrown && icr_old32 >= 0      # (a negative ICR is an insect model's own crown, which crown.f:229-236 keeps)
         # oc/crown.f:281-288,368-380,426-433 for an IORG=1 tree: CRNEW=ANINT(CR2·100), CHG=CRNEW-ICR, CRNEW=ICR+CHG, ICRI=INT(CRNEW+.5), then
         # (ICR>0) the CRMAX cap CRMAX=(HT·ICR/100+HTG)/(HT+HTG)·100 on the UPDATEd HT, ICRI>CRMAX ⇒ INT(CRMAX+.5) — ORGANON trees included —
         # then ICRI ≤ 95 and ≥ 1 (LORGANON=.TRUE. ⇒ no <10 bump). MEASURED FVSoc_tiered 645182389126144 econ MA 2033: ICR 1,
@@ -134,21 +134,107 @@ end
 FFERT (base/ffert.f:148-166) runs in GRINCR after MORTS/TRIPLE (grincr.f:574) and changes DG/HTG on the pre-UPDATE records;
 GRADD's UPDATE (gradd.f:180) and CROWN (:250) then apply them. OC applied UPDATE and the IORG=1 crown inline in the DG
 driver (`organon_apply_growth!`), so after FFERT rewrote `diam_growth`/`ht_growth` each record is re-applied from the
-cycle-start stash (oc_dbh0/oc_ht0/oc_nh0/oc_cr0, REGENT's direct DBH kept) with the fertilized increments. OC never triples.
+cycle-start stash (oc_dbh0/oc_ht0/oc_nh0/oc_cr0, REGENT's direct DBH kept) with the fertilized increments. In a cycle that
+triples nothing is applied inline (`oc_inline`).
 """
 function organon_ffert_update!(s::StandState, fint::Float32)
     t = s.trees; c = s.calib
     (length(c.oc_dbh0) == t.n && length(c.oc_direct) == t.n) || return s
-    orgran = c.op_org_ran
+    c.oc_pest == 1 && return s                                        # GRADD's insect models run next, on the pre-UPDATE records
+    _oc_redo_update!(s, fint)
+    return s
+end
+
+"UPDATE and CROWN of every record from the stash and the present DG/HTG, whose basis is `fint` years (5 when gradd.f:79 has scaled them)."
+function _oc_redo_update!(s::StandState, fint::Float32)
+    t = s.trees; c = s.calib; orgran = c.op_org_ran
     @inbounds for i in 1:t.n
         d0 = c.oc_dbh0[i]; d0 <= 0f0 && continue                      # ffert.f:151 D ≤ 0 skipped (inline loop too)
         sp = Int(t.species[i])
         direct = c.oc_direct[i]
         _oc_update_record!(s, i, sp, d0, reinterpret(Float32, c.oc_ht0[i]), c.oc_nh0[i], c.oc_cr0[i], oc_bratio(sp, d0),
-                           t.diam_growth[i], t.ht_growth[i], direct ? t.dbh[i] : nothing, c.oc_crnew[i],
+                           t.diam_growth[i], t.ht_growth[i], direct ? d0 : nothing, c.oc_crnew[i],
                            orgran && i <= length(c.op_iorg) && c.op_iorg[i] == 1, fint)
     end
     return s
+end
+
+"""
+    oc_pest_stage!(f, s, fint)
+
+Runs `f`, a GRADD stage of the insect or rust models (gradd.f:63-126). They read DBH, HT, NORMHT and ICR before UPDATE and change DG, HTG,
+HT, NORMHT and ICR. OC has already applied UPDATE and the ORGANON crown, so `f` gets the cycle-start values back, what it leaves becomes the
+stash, and UPDATE and CROWN are redone from it: here, or by `_oc_with_pre_dims` when the fire model's pass is under way.
+"""
+function oc_pest_stage!(f, s::StandState, fint::Float32)
+    t = s.trees; c = s.calib; n = t.n
+    (s.variant isa OregonCoast && length(c.oc_dbh0) == n && length(c.oc_direct) == n) || return f()
+    @inbounds for i in 1:n
+        c.oc_pre || (t.dbh[i] = c.oc_dbh0[i]; t.height[i] = reinterpret(Float32, c.oc_ht0[i]); t.crown_pct[i] = c.oc_cr0[i])
+        c.oc_dbh0[i] > 0f0 && (t.norm_ht[i] = c.oc_nh0[i])
+    end
+    c.oc_pest = 1
+    r = f()
+    @inbounds for i in 1:n
+        c.oc_dbh0[i] = t.dbh[i]; c.oc_ht0[i] = reinterpret(Int32, t.height[i]); c.oc_cr0[i] = t.crown_pct[i]; c.oc_nh0[i] = t.norm_ht[i]
+    end
+    c.oc_pest = c.oc_pre ? 2 : 0
+    c.oc_pre || _oc_redo_update!(s, s.control.gradd_dg_done ? 5f0 : fint)
+    return r
+end
+
+"""
+    oc_inline(s) -> Bool
+
+Did `organon_apply_growth!` grow the records in the DG driver (true), with the dimensions before in `oc_dbh0` and the like? In a cycle
+that triples it only sets DG; HTGF, REGENT, TRIPLE, UPDATE and CROWN follow in FVS's order, as in every other variant.
+"""
+oc_inline(s::StandState) = !isempty(s.calib.oc_dbh0)
+
+"oc/htgf.f:93-266 for one record: TEMHTG, its height growth after MISHGF and before the size cap. `hgro` counts where `org` (IORG=1)."
+@inline function _oc_htgf(s::StandState, i::Int, sp::Int, d0::Float32, h_old::Float32, dg::Float32, bark::Float32, org::Bool,
+                          hgro::Float32, yrscale::Float32)
+    t = s.trees
+    # HEIGHT (oc/htgf.f): ORGANON HGRO for IORG=1 (htgf.f:93-100 SCALE·XHT·HGRO·EXP(HTCON)); FVS-native HTGF
+    # otherwise; then ×MISHGF for every record (htgf.f:266).
+    mhg = mis_hg_mult(s, i)
+    xht = active_multiplier(s.control, :htg, sp, current_cycle_year(s))   # oc/htgf.f:70,80 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
+    # EXP(HTCON(ISPC)) (oc/htgf.f:96,256): HTCONS (htgf.f:323-326) sets HTCON=0, +ALOG(HCOR2) under READCORH (LHCOR2,
+    # HCOR2>0). OC has no large-tree height self-calibration, so EXP(HTCON)=1 exactly unless READCORH is in effect.
+    ehtcon = (s.control.htg_cor2_on && s.control.htg_cor2[sp] > 0f0) ? fexp(flog(s.control.htg_cor2[sp])) : 1f0
+    dbg(s, "HTGF") && dbg_oc_htgf_note!(s, _OcHtgf((i, sp, d0, h_old, dg, Int(t.crown_pct[i]), bark, org, hgro, yrscale)))
+    org && return (yrscale * xht * hgro * ehtcon) * mhg   # htgf.f:96 HTG=SCALE*XHT*HGRO*EXP(HTCON), SCALE=FINT/YR; then ×MISHGF
+    pt = Int(t.plot_id[i])
+    pccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
+    si = s.plot.sp_site_index[sp]
+    return (yrscale * xht * oc_htgf_native(sp, h_old, t.crown_pct[i], s.plot.avg_height, pccf, si;
+                                           ifor = Int(s.plot.forest_idx), d = d0, dg = dg, bark = bark) * ehtcon) * mhg   # htgf.f:256 SCALE·XHT·HTG·EXP(HTCON)
+end
+
+"""
+oc/regent.f:157-370 for one record, or a copy of it, with D < XMAX(sp), valid ORGANON trees (`org`) included: the small-tree height
+(SMHTGF·CON, blended by XWT with HTG(K) = `htg`; XWT=1 for IORG=1 so the ORGANON HTG stands), the 0.1-ft floor and SIZCAP(4); then, for
+D < DGMIN(sp), the HTDBH-curve diameter step (oc_regent_dg) from DG(K) = `dg`. Returns HTG(K), DG(K) and DBH(K) or nothing.
+"""
+@inline function _oc_regent(s::StandState, i::Int, sp::Int, d0::Float32, h_old::Float32, htg::Float32, dg::Float32, bark::Float32,
+                            org::Bool, yrscale::Float32, fint::Float32, zz::Float32 = 0f0)
+    t = s.trees; sizcap = s.control.sp_size_cap
+    if !org
+        htg = oc_regent_htg(sp, d0, h_old, t.crown_pct[i], t.crown_ratio[i],
+                            s.plot.basal_area, s.plot.avg_height, s.plot.sp_site_index[sp], s.calib.htg_cor_small[sp], htg, yrscale,
+                            active_multiplier(s.control, :regh, sp, current_cycle_year(s)), zz)   # regent.f:121,164 XRHGRO
+    end
+    htg < 0.1f0 && (htg = 0.1f0)
+    if (h_old + htg) > sizcap[sp, 4]
+        htg = sizcap[sp, 4] - h_old
+        htg < 0.1f0 && (htg = 0.1f0)
+    end
+    d0 < OC_REG_DGMIN[sp] || return htg, dg, nothing
+    dg, dbh_direct = oc_regent_dg(sp, d0, h_old, htg, bark, dg, 5f0/fint, org, sizcap,
+                                  active_multiplier(s.control, :regd, sp, current_cycle_year(s)),
+                                  (ht_calibrated(s, sp) && h_old + htg > 4.5f0) ?
+                                      calibrated_dk_dkk(s, sp, d0, h_old, h_old + htg) : nothing)   # regent.f:122,165 XRDGRO
+    return htg, dg, dbh_direct
 end
 
 """
@@ -158,16 +244,20 @@ Run the ORGANON SWO per-cycle growth on the `StandState` and copy the results in
 for the valid ORGANON trees (IORG=1): grow DBH by the bark-consistent `DG/oc_bratio`, HT by `HGRO`,
 set crown `ANINT(CR2·100)`, and reduce TPA by `MORTEXP·(FINT/5)`. Returns the `OrganonGrowth` for
 inspection. Deterministic (DGSD=0). Non-ORGANON records are left unchanged (see file header).
+
+With `tripling` (NUMTRIP) it sets DG of the records and of their copies and keeps ORGANON's HGRO, CR2 and MORTEXP; `height_growth!`,
+`small_tree_growth!`, the UPDATE loop and `crown_ratio_update!` do the rest. The second result is the copies' stash, or nothing.
 """
-function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 0,
-                               fint::Float32 = 5f0, msdi2::Float32 = msdi, msdi3::Float32 = msdi)
+organon_apply_growth!(s::StandState; kwargs...) = _organon_apply_growth!(s; kwargs...)[1]
+function _organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 0, tripling::Bool = false,
+                                fint::Float32 = 5f0, msdi2::Float32 = msdi, msdi3::Float32 = msdi)
     t = s.trees
     # oc/dgdriv.f:494-513 COR/HCOR attenuation toward the LSTART calibration goal WCI (shared with OP). DGF below reads
     # COR (CONSPP=DGCON+COR); REGENT reads HCOR. Inert (0) when no species calibrated.
-    _organon_cor_attenuate!(s, Float32(current_cycle_year(s) - Int(s.control.cycle_year[1])), fint)
+    dgdriv_attenuate_cor!(s, Float32(current_cycle_year(s) - Int(s.control.cycle_year[1])), fint)
     # oc/dgdriv.f: DGF runs for EVERY tree (WK2 = FVS-native ln DDS), on the ORIGINAL DBH, BEFORE any
     # growth is applied. Then the ORGANON EXECUTE overwrites WK2 for the valid ORGANON trees (IORG=1).
-    oc_dgcons!(s)                                    # per-species DGCON (site constants)
+    dbg_any(s) ? rpt_quiet(() -> oc_dgcons!(s), s) : oc_dgcons!(s)   # (Fortran runs DGCONS in CRATET only)  # per-species DGCON (site constants)
     dgf!(s, s.variant)                               # WK2 = FVS-native ln(DDS) for all trees
     wk2 = view(s.scratch.wk, 2, :)
     buf = build_organon_buffer!(s)                   # IORG gate + ORGANON input buffer (original DBH)
@@ -199,24 +289,38 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     (g !== nothing && _ev_wants_org(s)) &&
         ev_organon_sog!(s, buf, g.spgrp, oc_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees), 5)
     err && (g = organon_common_growth(s.calib, buf, isp_fvs, oc_organon_dds))
+    D = dbg(s, "DGDRIV"); dgd = D ? zeros(Float32, t.n) : Float32[]; wkd = D ? zeros(Float32, t.n) : Float32[]
+    dbd = D ? Float32[t.dbh[i] for i in 1:t.n] : Float32[]; htd = D ? Float32[t.height[i] for i in 1:t.n] : Float32[]
+    D && dbg_organon_dgdriv!(s, buf, wk2, stage, bhage, cyclg, th, err, oc_organon_dds, 1)
     fscale = fint/5f0
     yrscale = fint/5f0                               # SCALE=FINT/YR (htgf.f:63, regent.f:197), YR=5 for the ORGANON variants
     # oc/dgdriv.f:463 CALL CLGMULT(WK4) ⇒ :536 DDS=EXP(WK2+XDGROW)·WK4 for EVERY tree (ORGANON-folded or native).
     s.climate === nothing || clim_acts!(s, 2803)            # CLGMULT's GROWMULT cards (clgmult.f:36-49), before growth
     cw = climate_growth_wk4!(s, Float32(current_cycle_year(s)) + fint / 2f0)
+    dbg_any(s) && _tr_clgmult(s, Float32(current_cycle_year(s)) + Float32(fint) / 2f0, cw)
     _misdg = _dm_effects_on(s)                       # oc/dgdriv.f:562 MISDGF (misintoc.f DGPDMR)
     _mmaxsp = _mis_tables(s.variant)[4]
     _mdgp = _misdg ? _mis_dgp(s) : _mis_tables(s.variant)[2]   # misdgf.f:98-148 MISTGMOD folded at the cycle's first MISDGF
     sizcap = s.control.sp_size_cap
-    dbh0 = s.calib.oc_dbh0; resize!(dbh0, t.n)
-    ht0 = s.calib.oc_ht0; cr0 = s.calib.oc_cr0; resize!(ht0, t.n); resize!(cr0, t.n)
-    @inbounds for i in 1:t.n; ht0[i] = reinterpret(Int32, t.height[i]); cr0[i] = t.crown_pct[i]; end   # FFE reads PRE-growth HT/ICR
-    s.calib.oc_cr0_cycle = s.control.cycle         # ORGVOLS VOLS (UPDATE) reads this cycle-start ICR too (organon_orgvol.jl)
-    @inbounds for i in 1:t.n; dbh0[i] = t.dbh[i]; end
+    stash, corr, pvmlt, vmlt = organon_trip_stash(s, tripling)
+    trip = stash !== nothing; n0 = trip ? 0 : t.n
+    # a DGSTDEV card: all of DGDRIV's draws, then REGENT's (none lie between); with tripling REGENT draws in `small_tree_growth!`
+    frm = trip ? nothing : organon_dgscor!(i -> buf.iorg[i] == 1 && g !== nothing ? g.dds[i] : wk2[i], s, corr, pvmlt, vmlt)
+    zz = trip ? nothing : organon_zzran!(s, false, OC_REG_XMAX)
+    dbh0 = s.calib.oc_dbh0; resize!(dbh0, n0)
+    ht0 = s.calib.oc_ht0; cr0 = s.calib.oc_cr0; resize!(ht0, n0); resize!(cr0, n0)
+    @inbounds for i in 1:n0; ht0[i] = reinterpret(Int32, t.height[i]); cr0[i] = t.crown_pct[i]; end   # FFE reads PRE-growth HT/ICR
+    s.calib.oc_cr0_cycle = trip ? Int32(-1) : s.control.cycle         # ORGVOLS VOLS (UPDATE) reads this cycle-start ICR too (organon_orgvol.jl)
+    @inbounds for i in 1:n0; dbh0[i] = t.dbh[i]; end
+    tr = dbg(s, "REGENT"); tr && (oc_rg_start!(s); _mrep(s).e[:oc_zz] = zz)
     nh0 = s.calib.oc_nh0; crn = s.calib.oc_crnew; dir = s.calib.oc_direct
-    resize!(nh0, t.n); resize!(crn, t.n); resize!(dir, t.n)
+    resize!(nh0, n0); resize!(crn, n0); resize!(dir, n0)
     @inbounds for i in 1:t.n
-        d0 = t.dbh[i]; d0 <= 0f0 && continue
+        d0 = t.dbh[i]
+        if d0 <= 0f0
+            trip && (t.diam_growth[i] = stash.dgU[i] = stash.dgL[i] = stash.rnU[i] = stash.rnL[i] = 0f0)
+            continue
+        end
         sp = isp_fvs[i]
         iorg = buf.iorg[i] == 1
         # DIAMETER: DDS from ORGANON (IORG=1) or the FVS-native DGF (IORG=0); both → DG via the shared
@@ -225,57 +329,39 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         # oc/dgdriv.f:536-570: DDS=EXP(WK2+XDGROW)·WK4 (XDGROW=ALOG(XDMULT), the BAIMULT keyword), DG, ×MISDGF (dwarf
         # mistletoe, START-of-cycle DMR), then DGBND (oc/dgbnd.f: the SIZCAP cap only, no DGMAX envelope).
         xdgrow = flog(active_multiplier(s.control, :bai, sp, current_cycle_year(s)))
-        dg = oc_organon_dg(sp, d0, dds + xdgrow, cw === nothing ? 1f0 : cw[i])
-        _misdg && (dg *= ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])))
+        if trip                          # label 30, then HTGF, REGENT and the rest in their own places
+            organon_trip_dg!(s, stash, i, sp, d0 * oc_bratio(sp, d0), fexp(dds + xdgrow) * (cw === nothing ? 1f0 : cw[i]), corr, pvmlt, vmlt,
+                             _misdg, _misdg ? ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i])) : 1f0) do g
+                (d0 + g) > sizcap[sp, 1] && sizcap[sp, 3] < 1.5f0 ? max(sizcap[sp, 1] - d0, 0.01f0) : g
+            end
+            D && (dgd[i] = t.diam_growth[i]; wkd[i] = dds)
+            continue
+        end
+        dg = oc_organon_dg(sp, d0, dds + xdgrow, cw === nothing ? 1f0 : cw[i], frm === nothing ? 1f0 : frm[i])
+        _misdg && (dg *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
         if (d0 + dg) > sizcap[sp, 1] && sizcap[sp, 3] < 1.5f0
             dg = sizcap[sp, 1] - d0
             dg < 0.01f0 && (dg = 0.01f0)
         end
+        D && (dgd[i] = dg; wkd[i] = dds)
         bark = oc_bratio(sp, d0)
         dbh_direct = nothing
         t.vol_bark[i] = bark             # BRATIO(D_start) for CFTOPK/BFTOPK (vols.f:150); the shared
                                          # apply-loop skips OC so this pre-growth value survives.
-        # HEIGHT (oc/htgf.f): ORGANON HGRO for IORG=1 (htgf.f:93-100 SCALE·XHT·HGRO·EXP(HTCON)); FVS-native HTGF
-        # otherwise; then ×MISHGF for every record (htgf.f:266). CROWN: ANINT(CR2·100) for IORG=1 (oc/crown.f:282).
-        mhg = mis_hg_mult(s, i)
-        xht = active_multiplier(s.control, :htg, sp, current_cycle_year(s))   # oc/htgf.f:70,80 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
-        # EXP(HTCON(ISPC)) (oc/htgf.f:96,256): HTCONS (htgf.f:323-326) sets HTCON=0, +ALOG(HCOR2) under READCORH (LHCOR2,
-        # HCOR2>0). OC has no large-tree height self-calibration, so EXP(HTCON)=1 exactly unless READCORH is in effect.
-        ehtcon = (s.control.htg_cor2_on && s.control.htg_cor2[sp] > 0f0) ? fexp(flog(s.control.htg_cor2[sp])) : 1f0
+        org = iorg && g !== nothing
         h_old = t.height[i]
-        crnew_org = 0f0                  # ANINT(CR2·100) of a valid-ORGANON tree, finished after the height is known (below)
-        if iorg && g !== nothing
-            htg = (yrscale * xht * g.hgro[i] * ehtcon) * mhg   # htgf.f:96 HTG=SCALE*XHT*HGRO*EXP(HTCON), SCALE=FINT/YR; then ×MISHGF
+        htg = _oc_htgf(s, i, sp, d0, h_old, dg, bark, org, org ? g.hgro[i] : 0f0, yrscale)
+        crnew_org = 0f0                  # ANINT(CR2·100) of a valid-ORGANON tree (oc/crown.f:282), finished after the height is known (below)
+        if org
             crnew_org = round(g.cr2[i]*100f0, RoundNearestTiesAway)
-        else
-            pt = Int(t.plot_id[i])
-            pccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
-            si = s.plot.sp_site_index[sp]
-            htg = (yrscale * xht * oc_htgf_native(sp, h_old, t.crown_pct[i], s.plot.avg_height, pccf, si;
-                                                  ifor = Int(s.plot.forest_idx), d = d0, dg = dg, bark = bark) * ehtcon) * mhg   # htgf.f:256 SCALE·XHT·HTG·EXP(HTCON)
+            dbg_any(s) && (get!(() -> Dict{Int,Float32}(), dbg_saved(s), :oc_cr2)[i] = g.cr2[i])   # crown.f's ORG CROWN line
         end
-        htg = htgf_cap(htg, h_old, sizcap[sp, 4])   # oc/htgf.f:267-274 TEMHTG, then SIZCAP(ISPC,4) on HTG(I) (OC never triples)
-        # REGENT (oc/regent.f:157-370) for EVERY record with D < XMAX(sp), valid ORGANON trees included: the small-tree
-        # height (SMHTGF·CON, blended by XWT; XWT=1 for IORG=1 so the ORGANON HTG stands), the 0.1-ft floor and SIZCAP(4);
-        # then, for D < DGMIN(sp), the HTDBH-curve diameter step (oc_regent_dg).
+        htg = htgf_cap(htg, h_old, sizcap[sp, 4])   # oc/htgf.f:267-274 TEMHTG, then SIZCAP(ISPC,4) on HTG(I)
         if 1 <= sp <= 50 && d0 < OC_REG_XMAX[sp]
-            if !(iorg && g !== nothing)
-                si = s.plot.sp_site_index[sp]
-                htg = oc_regent_htg(sp, d0, h_old, t.crown_pct[i], t.crown_ratio[i],
-                                    s.plot.basal_area, s.plot.avg_height, si, s.calib.htg_cor_small[sp], htg, yrscale,
-                                    active_multiplier(s.control, :regh, sp, current_cycle_year(s)))   # regent.f:121,164 XRHGRO
-            end
-            htg < 0.1f0 && (htg = 0.1f0)
-            if (h_old + htg) > sizcap[sp, 4]
-                htg = sizcap[sp, 4] - h_old
-                htg < 0.1f0 && (htg = 0.1f0)
-            end
-            if d0 < OC_REG_DGMIN[sp]
-                dg, dbh_direct = oc_regent_dg(sp, d0, h_old, htg, bark, dg, 5f0/fint, iorg && g !== nothing, sizcap,
-                                              active_multiplier(s.control, :regd, sp, current_cycle_year(s)),
-                                              (ht_calibrated(s, sp) && h_old + htg > 4.5f0) ?
-                                                  calibrated_dk_dkk(s, sp, d0, h_old, h_old + htg) : nothing)   # regent.f:122,165 XRDGRO
-            end
+            htg0 = htg; dgk0 = dg
+            htg, dg, dbh_direct = _oc_regent(s, i, sp, d0, h_old, htg, dg, bark, org, yrscale, fint, zz === nothing ? 0f0 : zz[1, i])
+            tr && oc_rg_keep!(s, i, d0, h_old, htg0, dgk0, htg, dg, something(dbh_direct, d0), org, true)
+        elseif tr; oc_rg_keep!(s, i, d0, h_old, htg, dg, htg, dg, d0, org, false)
         end
         nh0[i] = t.norm_ht[i]; crn[i] = crnew_org; dir[i] = dbh_direct !== nothing
         _oc_update_record!(s, i, sp, d0, h_old, nh0[i], cr0[i], bark, dg, htg, dbh_direct, crnew_org,
@@ -285,6 +371,7 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
         # 15148784010497 plant_cyc cycle 3 MORTS ES014 D=0.10667 (REGENT) vs start 0.10261 ⇒ TOKILL 7.696978 vs 7.696754.
         dbh_direct === nothing || (dbh0[i] = dbh_direct)
     end
+    D && dbg_organon_dgdriv_end!(s, dbd, htd, wkd, dgd, cw, fint, stash, sp -> organon_trip_frm(s, sp, corr, pvmlt, vmlt), frm)
     # MORTALITY: stash ORGANON's MORTEXP; oc/morts.f:498-504 WK2(I)=MORTEXP(I)*(FINT/5.) for EVERY record when ORGANON
     # ran (SMORMT>0). mortality!(::OregonCoast) applies it in the MORTS slot (PROB is untouched until UPDATE in FVS).
     c0 = s.calib
@@ -300,7 +387,11 @@ function organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int = 
     # call (oc/crown.f:281 IF(LORGANON .AND. IORG(I).EQ.1) with CR2(I)=0 ⇒ ICR=1). Grow-only stash mirrors that.
     length(c.op_iorg) < t.n && resize!(c.op_iorg, t.n)
     @inbounds for i in 1:t.n; c.op_iorg[i] = buf.iorg[i]; end
-    return g
+    if trip                                   # HTGF and CROWN come later and take their part of EXECUTE's results from here
+        resize!(c.op_hgro, t.n); resize!(c.op_cr2, t.n)
+        @inbounds for i in 1:t.n; c.op_hgro[i] = g === nothing ? 0f0 : g.hgro[i]; c.op_cr2[i] = g === nothing ? 0f0 : g.cr2[i]; end
+    end
+    return g, stash
 end
 
 # --- Live growth hook (oc/dgdriv.f entry) — grow_cycle! integration ----------------------------
@@ -312,7 +403,8 @@ end
 # `small_tree_growth!` hooks are no-ops (the work is already done). This avoids the double-apply the
 # cooperating-hook split would risk, and is faithful: FVS's `oc/dgdriv.f`→EXECUTE likewise produces
 # DG/HTG/CR/MORTEXP in one call, which FVS then copies at dgf/htgf/crown/morts. Returns `nothing`
-# (no tripling: INDS(5)=0, DGSD=0 on OC).
+# (ICL4=0 on OC, INDS(5)=0). A cycle that triples (NUMTRIP) cannot go that way: the copies are made after MORTS
+# and grow by their own increments, so there the hooks below do their own part and the stash is returned.
 function diameter_growth!(s::StandState, ::OregonCoast; tripling::Bool = false,
                           sfint::Float32 = 5f0, kwargs...)
     organon_dgdriv_bare!(s)
@@ -321,16 +413,49 @@ function diameter_growth!(s::StandState, ::OregonCoast; tripling::Bool = false,
     # SDIDEF(4) (WF/GF), SDIDEF(18) (PP) — each its own value (they differ when the ecoclass gives species SDImax).
     rv = organon_rvars(s)
     # oc/dgdriv.f:177 CYCLG = ICYC-1 = the 0-based jl cycle (EXECUTE's CALIB decay, DG/HG thin + fert clocks).
-    organon_apply_growth!(s; fint=sfint, msdi=rv[3], msdi2=rv[4], msdi3=rv[5], cyclg=Int(s.control.cycle))
+    _, stash = _organon_apply_growth!(s; fint=sfint, msdi=rv[3], msdi2=rv[4], msdi3=rv[5], cyclg=Int(s.control.cycle), tripling=tripling)
     # DBH/HT/NORMHT already grown INLINE in organon_apply_growth!; the shared grow_cycle! apply-loop SKIPS OC
     # (simulate.jl) so it does NOT double-apply. We KEEP diam_growth/ht_growth (the applied increment) so the
     # FVS_TreeList DG/HtG columns are populated for OC (they were 0 on every projected cycle when zeroed here).
-    return nothing
+    return stash
 end
 
-# ORGANON did height/mortality/crown inside `diameter_growth!` → these shared hooks are no-ops for OC.
-height_growth!(s::StandState, ::OregonCoast; kwargs...) = s
-small_tree_growth!(s::StandState, stash, ::OregonCoast; kwargs...) = s
+# The records have their growth from `diameter_growth!`, except in a cycle that triples.
+function height_growth!(s::StandState, ::OregonCoast; scale::Float32 = 1f0, kwargs...)
+    if !oc_inline(s)
+        t = s.trees; c = s.calib
+        @inbounds for i in 1:t.n
+            d = t.dbh[i]; sp = Int(t.species[i]); t.ht_growth[i] = 0f0
+            (d <= 0f0 || t.tpa[i] <= 0f0) && continue                      # htgf.f:86-88
+            org = c.op_org_ran && c.op_iorg[i] == 1
+            g = _oc_htgf(s, i, sp, d, t.height[i], t.diam_growth[i], oc_bratio(sp, d), org, org ? c.op_hgro[i] : 0f0, scale)
+            t.temhtg[i] = g; t.ht_growth[i] = htgf_cap(g, t.height[i], s.control.sp_size_cap[sp, 4])
+        end
+    end
+    dbg_oc_htgf!(s)
+    return s
+end
+function small_tree_growth!(s::StandState, stash, ::OregonCoast; fint::Float32 = 5f0, kwargs...)
+    t = s.trees; c = s.calib; n = t.n; tr = dbg(s, "REGENT")
+    stash === nothing && (tr && oc_rg_flush!(s, c.op_iorg, fint, get(_mrep(s).e, :oc_zz, nothing)); return s)
+    zz = organon_zzran!(s, true, OC_REG_XMAX)
+    @inbounds for i in 1:n
+        d = t.dbh[i]; sp = Int(t.species[i]); d <= 0f0 && continue
+        org = c.op_org_ran && c.op_iorg[i] == 1; h = t.height[i]
+        if d >= OC_REG_XMAX[sp]
+            tr && oc_rg_keep!(s, i, d, h, t.ht_growth[i], t.diam_growth[i], t.ht_growth[i], t.diam_growth[i], d, org, false)
+            continue
+        end
+        k = Ref(0)
+        organon_regent_slots!(s, stash, i, d) do lh, dgk, l
+            hg, dg, db = _oc_regent(s, i, sp, d, h, lh, dgk, oc_bratio(sp, d), org, fint / 5f0, fint, zz === nothing ? 0f0 : zz[l, i])
+            tr && (k[] += 1; oc_rg_keep!(s, k[] == 3 ? i : n + 2i - 2 + k[], d, h, lh, dgk, hg, dg, something(db, d), org, true))
+            return (hg, dg, something(db, -1f0))
+        end
+    end
+    tr && oc_rg_flush!(s, c.op_iorg, fint, zz)
+    return s
+end
 # crown_ratio_update!(::OregonCoast) is the FVS-native rank-Weibull crown CHANGE for IORG=0 trees —
 # see variants/oregoncoast/crown.jl (was a no-op ⇒ IORG=0 crowns frozen ⇒ LP height under-grew).
 
@@ -361,10 +486,13 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
         @inbounds for i in 1:n; t.mort_pa[i] = s.scratch.mort_killed[i]; end
         return s
     end
+    if dbg_any(s)                                      # MORTS reads the DBH the hook has grown already
+        d1 = t.dbh[1:n]; length(c.oc_dbh0) == n && copyto!(t.dbh, 1, c.oc_dbh0, 1, n); dbg_morts!(s, s.variant, fint); copyto!(t.dbh, 1, d1, 1, n)
+    end
     length(s.scratch.mort_killed) < n && resize!(s.scratch.mort_killed, n)
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     # oc/morts.f:187-237: T = Σ PROB of the trees with DBH ≥ DBHSDI, in species order; T < 1 ⇒ GO TO 45, past ORGANON's kill and SIZCAP
-    tt = 0f0; dd = length(c.oc_dbh0) == n ? c.oc_dbh0 : t.dbh
+    tt = 0f0; dd = length(c.oc_dbh0) == n ? c.oc_dbh0 : t.dbh       # (a cycle that triples has not grown the DBH yet)
     @inbounds for sp in 1:nspecies(s.variant)
         i1 = s.control.sp_count_tab[sp, 1]; i1 == 0 && continue
         for k in i1:s.control.sp_count_tab[sp, 2]
@@ -392,11 +520,11 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     # end-of-cycle DBH D+G, G=(DG/BARK)*(FINT/5) on the pre-UPDATE D, reaches SIZCAP(1) loses at least P*SIZCAP(2)*FINT/5. MEASURED FVSoc_tiered
     # 645182389126144 TIMEINT 10: DF D21.7 → 23.22 lost 1.4502 of 6.857 TPA live (MORTEXP·2 = 0.031).
     d0v = c.oc_dbh0
-    if length(d0v) == n && !few
+    if !few
         sizcap = s.control.sp_size_cap
         @inbounds for i in 1:n
             sp = Int(t.species[i]); (sp < 1 || sp > size(sizcap, 1)) && continue
-            p = t.tpa[i]; d = d0v[i]
+            p = t.tpa[i]; d = dd[i]
             bark = oc_bratio(sp, d)
             g = (t.diam_growth[i] / bark) * (fint / 5f0)
             if (d + g) >= sizcap[sp, 1] && trunc(Int, sizcap[sp, 3]) != 1
@@ -409,6 +537,7 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
     end
     # Climate-FVS mortality (oc/morts.f:801 CALL CLMORTS, after the base kill WK2, before FIXMORT): CLMORTS
     # MAX-combines each record's climate rate into WK2 against the PRE-mortality PROB.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     # FIXMORT (oc/morts.f:808), after ORGANON's kill as after FVS's own, on the pre-UPDATE DBH
@@ -421,7 +550,7 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
         @inbounds for i in 1:n; killed[i] == k0[i] || (wk2_raw[i] = -1f0); end
     end
     # MISMRT (gradd.f:96 MISTOE → mistoe.f:522 → mismrt.f:185-191, misintoc.f APMC) MAX-combines the dwarf-mistletoe
-    # kill WK2=MAX(WK2,PROB·rate) on the pre-UPDATE DBH (the OC DG driver grew DBH inline; OC never triples, ICL4=0).
+    # kill WK2=MAX(WK2,PROB·rate) on the pre-UPDATE DBH (the OC DG driver grew DBH inline; a cycle that triples does it after TRIPLE).
     if _ie_mis_variant(s.variant) && _dm_effects_on(s) && any(i -> t.dmr[i] > 0, 1:n)
         d0 = c.oc_dbh0
         dg_end = (length(d0) == n) ? Float32[t.dbh[i] for i in 1:n] : Float32[]

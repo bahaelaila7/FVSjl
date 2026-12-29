@@ -21,7 +21,7 @@ const AK_DSURV = Float32[0.50,0.50,0.50,0.10,0.10,0.10,0.10,0.50,0.50,0.50,0.50,
 
 function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
-    n = t.n; n == 0 && return s
+    n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ ak/morts.f:200 GOTO 100 ⇒ FIXMORT; CLMORTS is a stub in AK (base/exclim.f)
     dens = s.density
     iyc = Int(current_cycle_year(s))
     # morts.f:192-193 PMSDIU as a fraction; morts.f:202 SDICAL(0,SDIMAX): stand BA-weighted SDIDEF, and sdical.f:203-209
@@ -44,6 +44,7 @@ function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, bo
     # the size-cap mortality, then WKI ≤ P and SDIMAX<5 ⇒ kill all.
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     is_last = Int(t.species[n])
+    dbg_any(s) && (dbg_sdical!(s, 0); dbg_morts_vwc_head!(s, fint, bamax, sdimax, g1)); D = dbg(s, "MORTS")
     @inbounds for i in species_major_order(s)
         pr = t.tpa[i]
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -52,24 +53,29 @@ function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, bo
         dtemp = d < AK_DSURV[sp] ? AK_DSURV[sp] : d
         rip = AK_BM1[sp] + AK_BM2[sp]*dtemp + AK_BM3[sp]*dtemp*dtemp + AK_BM4[sp]*ptbal + AK_BM5[sp]*ptbal/dtemp
         rip = fexp(rip) / (1 + fexp(rip))
+        D && rptl(s, "IN MORTS", " I=", i, " ISPC=", sp, " D=", d, " DTEMP=", dtemp, " PTBAL=", ptbal, " RIP=", rip)
         x = active_mort_mult(s.control, sp, iyc, d)
         x = besttree_mort_x!(t, i, x, iyc, fint)
         rip > 0.99999f0 && (rip = 0.99999f0)
         rip < 0.001f0 && (rip = 0f0)
         wki = pr * (1f0 - fpow(rip, fint)) * x                        # RIP**FINT (REAL**REAL = powf)
+        D && rptl(s, "IN MORTS EQ I,X,P,RIP,FINT,WKI= ", i, x, pr, rip, fint, wki)
         # ak/morts.f:345 BARK=BRATIO(IS,D,HT(I)): IS is what DO 20 (:226) left, the LAST record's species (live bug, reproduced)
         g = (t.diam_growth[i] / ak_bratio(is_last, d)) * (fint / 10f0)
         cap = s.control.sp_size_cap
         if (d + g) >= cap[sp, 1] && unsafe_trunc(Int, cap[sp, 3]) != 1
             wki = max(wki, pr * cap[sp, 2] * fint / 10f0)
+            D && _morts_cap(s, i, sp, d, pr, cap, wki)
         end
         wki > pr && (wki = pr)
         sdimax < 5f0 && (wki = pr)
         killed[i] = wki
+        D && _morts_first!(s, i, wki)
     end
     # morts.f 59/60/55 loop: scale every record's kill by PASS until the residual stand is below SDIUPR and BAMAX.
     sdi_pass_loop!(killed, s, n, g1, sdiupr, bamax)
     apply_fixmort!(s, killed, n, fint)
+    dbg(s, "MORTS") && (rptl(s, "ITODO,WK2= ", (_mrep(s).dbstk::DbStack).itodo[], killed[1:n]...); (_mrep(s).dbstk::DbStack).itodo[] = 0)       # ak/morts.f:728; ITODO is not set without a FIXMORT card
     # MISMRT (mistoe.f:522 → mismrt.f:185-191, misintak.f APMC): WK2=MAX(WK2,PROB·rate); deferred to post-TRIPLE on
     # a tripling cycle (dm_mrt_defer). Inert unless a record carries DMR.
     _ie_mis_variant(s.variant) && ie_dm_mortality_combine!(killed, s, fint, n)

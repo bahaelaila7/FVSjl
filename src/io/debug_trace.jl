@@ -8,12 +8,19 @@
 # The trace goes to the main report. It never changes a result: no random draw and no assignment may depend on it.
 # =============================================================================
 
-# COMMON /DBSTK/, /DBCHR/ (DBSTK.F77): names and cycles as text in SUBNAM(1:ITOP). Every {v}/grinit.f calls DBINIT, so it is per stand.
+# COMMON /DBSTK/, /DBCHR/ (DBSTK.F77): names and cycles as text in SUBNAM(1:ITOP). Every {v}/grinit.f calls DBINIT, which sets ITOP = 0 and
+# leaves the text: DBSCAN's INDEX looks at all of SUBNAM, so once a stand has a DEBUG card of its own, the names of earlier cards that its
+# own do not overwrite count again (also after NODEBUG). The stack belongs to the run (`KeywordReader.dbstk`).
 mutable struct DbStack
     subnam::Vector{UInt8}                 # SUBNAM*255; DBINIT leaves the text behind ITOP in place
     itop::Int                             # ITOP
+    wk4::Vector{Float32}                  # values the trace prints that FVSjl does not keep (debug_trace_base.jl)
+    sdi::Vector{Float32}                  # BTSDIX, SDIBC, SDIBC2
+    ieqn::Base.RefValue{Int}              # IEQN of sdical.f
+    itodo::Base.RefValue{Int}             # ITODO of morts.f
+    saved::Dict{Symbol,Any}               # other SAVEd locals
 end
-DbStack() = DbStack(zeros(UInt8, 255), 0)
+DbStack() = DbStack(zeros(UInt8, 255), 0, zeros(Float32, 3001), zeros(Float32, 3), Ref(0), Ref(0), Dict{Symbol,Any}())
 const _DB_ALLSUB = "\$**SUB"              # ALLSUB (dbinit.f)
 
 _db_ch2(icyc::Int) = 0 <= icyc <= 99 || -9 <= icyc < 0 ? lpad(string(icyc), 2) : "**"      # ch2num.f: I2
@@ -54,6 +61,42 @@ end
 # ICYC of /CONTRL/: 0 while the keywords are read and the stand is set up, then 1 to NCYC.
 dbg_icyc(s)::Int = s === nothing || _mrep(s) === nothing ? 0 : _mrep(s).icyc
 dbg_icyc!(s, icyc::Integer) = (m = _mrep(s); m === nothing || (m.icyc = Int(icyc)); nothing)
+
+# ── the unit of the report ───────────────────────────────────────────────────────────────────────────────────────────
+# Field 3 of a DEBUG card: JOSTND = that unit (initre.f:1068), for the rest of the run. What was written before stays in the main report.
+function mr_unit!(s, unit::Int)
+    m = _mrep(s); (m === nothing || m.kr === nothing || m.kr.jostnd == unit) && return
+    push!(m.parts, (m.kr.jostnd, take!(m.out))); m.kr.jostnd = unit
+    return
+end
+"The stand's report so far, as far as it belongs to the main report (unit 16); the rest goes to the files of its units.
+`stopped`: of the steps of a cycle that is still running only what `dbg_stop!` has written."
+function mr_take!(s; stopped::Bool = false)::Vector{UInt8}
+    m = _mrep(s); stopped || dbg_flush!(s); o = m.sec isa DbgSections ? m.sec.base : m.out
+    (m.kr === nothing || (isempty(m.parts) && m.kr.jostnd == 16)) && return take!(o)
+    push!(m.parts, (m.kr.jostnd, take!(o))); b = UInt8[]
+    for (u, x) in m.parts
+        u == 16 ? append!(b, x) : unit_text!(m.kr, u, x)
+    end
+    empty!(m.parts)
+    return b
+end
+function unit_text!(kr, unit::Int, x::Vector{UInt8})
+    isempty(x) && return
+    unit == 6 && (print(stdout, String(x)); return)
+    unit == 0 && (print(stderr, String(x)); return)
+    unit < 0 && return                                                    # gfortran stops: no such unit
+    unit_write!(kr, _input_unit(kr, unit) ? "fort.$unit" : get!(kr.units, unit, "fort.$unit"), String(x))
+    return
+end
+
+# fvs.f:60-86, before INITRE: the names of the stand before are still there, and a run ends in a call of FVS that finds STOP.
+function dbg_new_stand!(s, kr)
+    m = _mrep(s); m.kr = kr; d = kr.dbstk::Union{Nothing,DbStack}; d === nothing && return
+    _dbchk(d, "MAIN", 0) && print(m.out, list_directed("In FVS, IRSTRTCD=", 0, " IRTNCD=", 0))
+    d.itop = 0                                                            # GRINIT: DBINIT
+    return
+end
 
 "WRITE(JOSTND,*) list on the stand's main report."
 function rptl(s, list...)
@@ -100,9 +143,10 @@ end
 
 # initre.f option 20 (:1065-1088): DEBUG. dbprse.f reads the names, dball.f takes all routines. Field 1 = cycle, field 2 = names follow.
 function _kw_debug!(s, rec, kr)
+    rec.present[3] && mr_unit!(s, Int(_ifx(rec.values[3])))
     k = Int(_ifx(rec.values[1])); (k < 0 || k > MAXCYC) && (k = 0)
     k == 0 ? ke(s, 3010, _a8(rec.name)) : ke(s, 3020, _a8(rec.name), k)
-    m = _mrep(s); d = m === nothing ? DbStack() : something(m.dbstk, DbStack())
+    m = _mrep(s); kr.dbstk === nothing && (kr.dbstk = DbStack()); d = kr.dbstk::DbStack
     if !rec.present[2]                                      # DBALL
         k == 0 && (d.itop = 0)
         _dbadd!(d, _DB_ALLSUB, k)
@@ -139,3 +183,175 @@ function _dbprse!(s, d::DbStack, kr, icyc::Int)::Bool
     end
 end
 kw_nodebug!(s) = (m = _mrep(s); m === nothing || (m.dbstk === nothing || (m.dbstk.itop = 0); delete!(m.e, :debug)); nothing)      # option 51: DBINIT
+
+# ── the order of a cycle ─────────────────────────────────────────────────────────────────────────────────────────────
+# FVSjl does some steps of a cycle in another order than GRINCR and GRADD, or in one function what Fortran does in two. While a DEBUG card is
+# in force, the text of a cycle is therefore collected per step, `dbg_sec!(s, :morts)`, and put together in Fortran's order at the end of the
+# cycle. Without a DEBUG card `m.sec` is `nothing` and none of this happens. The headings are GRINCR's and GRADD's own trace lines.
+const _DBG_GRADD = "(/' IN GRADD, NPLT=',A26,'; ICYC=',I2,'; ISTOPRES=',I2)"
+const _DBG_STEPS = (
+    (:grincr, ""), (:rdmn2, ""), (:fmsdit, ""), (:sdical, ""), (:sstage1, ""), (:evmon1, ""), (:svout1, ""),
+    (:cuts, "(' CALLING CUTS, CYCLE=',I2)"), (:dense_cut, ""), (:cvcut, ""), (:sstage2, ""), (:evmon2, ""),
+    (:comcup, "(' CALLING COMCUP, CYCLE=',I3)"), (:dftmgo, "(' CALLING DFTMGO, CYCLE=',I2)"), (:mpbgo, "(' CALLING MPBGO, CYCLE=',I2)"),
+    (:dfbgo, "(' CALLING DFBGO, CYCLE=',I2)"), (:bwego, "(' CALLING BWEGO, CYCLE=',I2)"), (:tmbmas, ""),
+    (:dgdriv, "(' CALLING DGDRIV, CYCLE=',I2)"), (:htgf, "(' CALLING HTGF, CYCLE=',I2)"), (:regent, "(' CALLING REGENT, CYCLE=',I2)"),
+    (:fixdg, ""), (:morts, "(' CALLING MORTS, CYCLE=',I2)"), (:triple, ""), (:ffert, "(' CALLING FFERT, CYCLE=',I2)"),
+    (:gradd, _DBG_GRADD), (:mistoe, ""), (:tmcoup, ""),
+    (:fmmain, "(' CALLING FMMAIN, CYCLE=',I2)"), (:fmkill1, ""), (:brtreg, ""), (:rdtreg, ""), (:fmkill2, ""), (:htgstp, ""),
+    (:svmort, "(' CALLING SVMORT, CYCLE=',I2)"), (:update, "(' CALLING UPDATE, CYCLE=',I2)"), (:rdpsrt, "(' CALLING RDPSRT, CYCLE=',I2)"),
+    (:dense, "(' CALLING DENSE, CYCLE=',I2)"), (:cvbrow, ""), (:clauestb, "(' CALLING CLAUESTB, CYCLE=',I2)"),
+    (:esnutr, "(' CALLING ESNUTR, CYCLE=',I2)"), (:svestb, "(' CALLING SVESTB, CYCLE=',I2)"), (:eccalc, ""),
+    (:dense2, "(' CALLING DENSE, CYCLE=',I2)"), (:crown, "(' CALLING CROWN, CYCLE=',I2,'  NPLT= ',A)"), (:cwidth, ""), (:cvcnop, ""), (:tregro, ""))
+
+# The same for fvs.f:167-215, CRATET above all. No headings: CRATET's DEBUG lines are written where they belong.
+const _DBG_SETUP = ((:setup, ""), (:sdicls, ""), (:sitear, ""), (:cratet, ""), (:mbacal, ""), (:maical, ""), (:rcon, ""), (:dense_bk, ""), (:dead, ""), (:dub, ""), (:heights, ""), (:crown, ""),
+    (:missing_cr, ""), (:ages, ""), (:dgdriv, ""), (:ages2, ""), (:regent, ""), (:dense, ""), (:miscnt, ""), (:esfltr, ""), (:cwidth, ""), (:vols, ""))
+
+mutable struct DbgSections
+    base::IOBuffer                        # the report itself
+    steps::Tuple                          # _DBG_STEPS or _DBG_SETUP
+    text::Vector{IOBuffer}                # one per step
+    head::Bool                            # TREGRO's DEBUG, which GRINCR and GRADD get as an argument
+    skip::Any                             # steps GRINCR passed by, or written before a stop, whose first lines do not come
+    stopres::Int                          # ISTOPRES
+end
+DbgSections(base, steps, text, head) = DbgSections(base, steps, text, head, 1:0, 0)
+_dbg_step(d::DbgSections, k::Symbol) = findfirst(x -> x[1] === k, d.steps)
+
+"The start of TREGRO in cycle `icyc`: from here on the text is kept per step."
+function dbg_cycle!(s, icyc::Int)
+    dbg_icyc!(s, icyc)
+    dbg_any(s) || return
+    m = _mrep(s); m.sec === nothing || dbg_flush!(s)
+    dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", icyc)                  # fvs.f:384; DEBUG of fvs.f:105: cycle 0
+    h = dbg(s, "TREGRO"); h && _dbg_tregro_head(s, icyc, 0)
+    d = DbgSections(m.out, _DBG_STEPS, [IOBuffer() for _ in _DBG_STEPS], h); m.sec = d
+    dbg_sec!(s, :grincr)
+    h && _dbg_grincr_head(s, icyc, 0)
+    return
+end
+_dbg_tregro_head(s, icyc, istopres) = rpt(s, "(' IN TREGRO, ICYC=',I3,' ISTOPRES=',I3)", icyc, istopres)       # tregro.f:37
+# the last step ahead of each stop point (grincr.f, gradd.f: fvsStopPoint)
+const _DBG_STOPS = (:sstage1, :evmon1, :sstage2, :evmon2, :svmort, :cvbrow)
+"FVS returns at stop point `p`: the steps ahead of it are written now, the others when the run goes on."
+function dbg_stop!(s, p::Int)
+    m = _mrep(s); (m === nothing || !(m.sec isa DbgSections)) && return
+    d = m.sec::DbgSections; z = _dbg_step(d, _DBG_STOPS[p]); q = m.out
+    p in (3, 4) && (dbg_grincr_sdi!(s, true); dbg_saved(s)[:sdi_after] = true)       # `grow_cycle!` writes it after stop point 4
+    p == 6 && dbg_any(s) && (_grow_dense!(s, s.cover !== nothing && s.cover.active); dbg_saved(s)[:dense6] = true)
+    m.out = d.base
+    _dbg_steps!(s, d, 1:z); d.skip = 1:z
+    p >= 5 && _dbg_end_tregro(s)                                          # GRADD returns; TREGRO does not look why
+    m.out = q
+    return
+end
+"A stand read from a restart file: WK4 and IIFORTP are not in it, and it is a new object."
+function dbg_restored!(s)
+    dbg_any(s) || return
+    dbg_wk4!(s, _ -> 0f0, 3000); dbg_saved(s)[:iifortp] = 0; dbg_cuts_rekey!(s)
+    fill!(s.trees.stale_dg, 0f0); m = dbg_statics(s); for i in s.trees.n+1:10; delete!(m, _VOL10[i]); delete!(m, _VOL10[i+10]); end
+    return
+end
+"FVS goes on from stop point `p` (fvs.f:60-90, :384; the heads of TREGRO, GRINCR and GRADD)."
+function dbg_resume!(s, p::Int)
+    m = _mrep(s); (m === nothing || !dbg_any(s)) && return
+    d = m.sec; q = m.out; d isa DbgSections && (m.out = d.base); n = dbg_icyc(s)
+    dbg(s, "MAIN", 0) && rptl(s, "In FVS, IRSTRTCD=", p, " IRTNCD=", 0)
+    if d isa DbgSections && p <= 6
+        d.stopres = p
+        dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING TREGRO, CYCLE = ',I4)", n)
+        if d.head
+            _dbg_tregro_head(s, n, p)
+            p <= 4 ? _dbg_grincr_head(s, n, p) : rpt(s, _DBG_GRADD, rpad(s.plot.stand_id, 26), n, p)
+        end
+    end
+    m.out = q
+    return
+end
+_dbg_end_tregro(s) = dbg(s, "TREGRO") && rpt(s, "(' END OF TREGRO, CYCLE=',I2)", dbg_icyc(s))            # tregro.f:58
+_dbg_grincr_head(s, icyc, istopres) = rpt(s, "(/' IN GRINCR, ICYC=',I3,'; ISTOPRES=',I3,'; NPLT=',A)", icyc, istopres, rpad(s.plot.stand_id, 26))      # grincr.f:82
+"""
+A new branch of a stand (engine/ppe_events.jl) has caught up with the phase `ph` it was split off in; from here on its text goes to `out`. TREGRO and
+GRINCR start anew for it. In phase 1 it does all but EVMON(1,1) once more, in phase 2 it goes from FMSDIT to DGDRIV, but for EVMON(2,1).
+"""
+function dbg_unmute!(s, out::IO, ph::Int)
+    m = _mrep(s); d = m.sec
+    d isa DbgSections || (m.out = out; return)
+    a = _dbg_step(d, ph == 2 ? :sdical : :evmon1); z = _dbg_step(d, ph == 2 ? :evmon2 : :evmon1)
+    for i in a:z; truncate(d.text[i], 0); end
+    ph == 2 && (d.skip = a:_dbg_step(d, :tmbmas))
+    d.base = out; d.head || return
+    q = m.out; m.out = out; _dbg_tregro_head(s, dbg_icyc(s), 0); m.out = q
+    if ph == 2; k0 = dbg_sec!(s, :sdical); rpt(s, "(' IN GRINCR, IPH=',I3)", ph); dbg_sec!(s, k0); end
+    return
+end
+"The start of fvs.f:167-215."
+function dbg_setup!(s)
+    dbg_any(s) || return
+    m = _mrep(s); m.sec = DbgSections(m.out, _DBG_SETUP, [IOBuffer() for _ in _DBG_SETUP], false)
+    dbg_sec!(s, :setup)
+    return
+end
+"The text that follows belongs to step `k`; the step it left is returned. A step that the running part does not have changes nothing."
+function dbg_sec!(s, k::Symbol)::Symbol
+    s === nothing && return k
+    m = _mrep(s); (m === nothing || m.sec === nothing) && return k
+    d = m.sec::DbgSections; j = findfirst(x -> x === m.out, d.text); i = _dbg_step(d, k)
+    i === nothing || (m.out = d.text[i])
+    d.steps === _DBG_SETUP && i !== nothing && (m.icyc = k in (:setup, :cwidth, :vols) ? 0 : 1)      # fvs.f:179, :213
+    return j === nothing ? k : d.steps[j][1]
+end
+"fvs.f:296-316, ahead of STATS; the end of what `dbg_setup!` started."
+function dbg_inventory!(s)
+    dbg_any(s) || return
+    dbg_flush!(s); dbg_icyc!(s, 0); dbg(s, "MAIN", 0) || return
+    rpt(s, "(' CALLING CVBROW, CYCLE=',I2)", 0); rpt(s, "(' CALLING CVCNOP, CYCLE =',I2)", 0); rpt(s, "(' CALLING STATS, CYCLE = ',I2)", 0)
+    return
+end
+# DEBUG in GRINCR and GRADD
+dbg_head(s)::Bool = s !== nothing && (m = _mrep(s); m !== nothing && m.sec !== nothing && (m.sec::DbgSections).head)
+"A line of GRINCR or GRADD that not every cycle writes, in step `k`."
+function dbg_line!(s, k::Symbol, f::String, x...)
+    dbg_head(s) || return
+    k0 = dbg_sec!(s, k); rpt(s, f, x...); dbg_sec!(s, k0)
+    return
+end
+"The end of the cycle, or of the stand after a fatal error in step `upto`: the steps in Fortran's order."
+function dbg_flush!(s; upto::Union{Nothing,Symbol} = nothing)
+    m = _mrep(s); (m === nothing || m.sec === nothing) && return
+    d = m.sec::DbgSections; m.sec = nothing; m.out = d.base
+    _dbg_steps!(s, d, 1:(upto === nothing ? length(d.steps) : _dbg_step(d, upto)))
+    return
+end
+function _dbg_steps!(s, d::DbgSections, steps)
+    m = _mrep(s); n = dbg_icyc(s)
+    for i in steps
+        k, f = d.steps[i]
+        if d.head && f != "" && !(i in d.skip)
+            k === :gradd ? rpt(s, f, rpad(s.plot.stand_id, 26), n, d.stopres) : k === :crown ? rpt(s, f, n, rpad(s.plot.stand_id, 26)) : rpt(s, f, n)
+        end
+        write(m.out, take!(d.text[i]))
+    end
+    return
+end
+
+# Lines a Fortran loop writes per tree in IND1 order, where FVSjl's loop runs in record order: each record's text is put aside and
+# written in Fortran's order at the end, `tail(species)` after the trees of a species. `nothing` (no DEBUG) makes every call a no-op.
+struct DbgRows
+    base::IOBuffer
+    rows::Vector{IOBuffer}
+end
+dbg_rows(s, name::String, n::Int) = dbg(s, name) ? DbgRows(_mrep(s).out, [IOBuffer() for _ in 1:n]) : nothing
+dbg_row!(s, ::Nothing, i) = nothing
+dbg_row!(s, r::DbgRows, i) = (_mrep(s).out = r.rows[i]; nothing)
+dbg_rows!(s, ::Nothing, ord, tail = nothing) = nothing
+function dbg_rows!(s, r::DbgRows, ord, tail = nothing)
+    _mrep(s).out = r.base; k = 0
+    for i in ord
+        sp = Int(s.trees.species[i]); tail !== nothing && k != 0 && sp != k && tail(k)
+        k = sp; write(r.base, take!(r.rows[i]))
+    end
+    tail !== nothing && k != 0 && tail(k)
+    return
+end
+dbg_saved(s)::Dict{Symbol,Any} = (_mrep(s).dbstk::DbStack).saved

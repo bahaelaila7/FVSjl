@@ -1,0 +1,62 @@
+diff -ru a/oc/regent.f b/oc/regent.f
+--- a/oc/regent.f
++++ b/oc/regent.f
+@@ -246,7 +246,7 @@
+ C----------
+ C  IF THIS IS A VALID ORGANON TREE, HTG WAS SET IN HTGF
+ C----------
+-      IF(LORGANON .AND. (IORG(K) .EQ. 1)) XWT = 1.0
++      IF(LORGANON .AND. (IORG(I) .EQ. 1)) XWT = 1.0
+ C----------
+ C     COMPUTE WEIGHTED HEIGHT INCREMENT FOR NEXT TRIPLE.
+ C----------
+@@ -356,7 +356,7 @@
+ C  IF THIS IS A VALID ORGANON TREE, DG WAS SET IN DGDRIV AND IS ALREADY
+ C  ON A 5-YR BASIS
+ C----------
+-          IF(LORGANON .AND. (IORG(K) .EQ. 1)) XDWT = 1.0
++          IF(LORGANON .AND. (IORG(I) .EQ. 1)) XDWT = 1.0
+ C
+           DGSM=(DK-DKK)*BARK*XRDGRO
+           IF(DGSM .LT. 0.0) DGSM=0.0
+diff -ru a/op/regent.f b/op/regent.f
+--- a/op/regent.f
++++ b/op/regent.f
+@@ -284,7 +284,7 @@
+ C----------
+ C  IF THIS IS A VALID ORGANON TREE, HTG WAS SET IN HTGF
+ C----------
+-      IF(LORGANON .AND. (IORG(K) .EQ. 1)) XWT = 1.0
++      IF(LORGANON .AND. (IORG(I) .EQ. 1)) XWT = 1.0
+ C----------
+ C     COMPUTE WEIGHTED HEIGHT INCREMENT FOR NEXT TRIPLE.
+ C----------
+@@ -322,7 +322,7 @@
+ C  IF THIS IS A VALID ORGANON TREE, DG WAS SET IN DGDRIV AND IS ALREADY
+ C  ON A 5-YR BASIS
+ C----------
+-      IF(LORGANON .AND. (IORG(K) .EQ. 1)) GO TO 23
++      IF(LORGANON .AND. (IORG(I) .EQ. 1)) GO TO 23
+ C
+       IF(D.GE.DGMIN(ISPC)) GO TO 23
+       HK=H + HTG(K)
+diff -ru a/organon/orgtrip.f b/organon/orgtrip.f
+--- a/organon/orgtrip.f
++++ b/organon/orgtrip.f
+@@ -18,7 +18,15 @@
+ C
+       INTEGER I,ITFN
+ C
++C     THE COPIES TAKE THE OUTPUTS OF EXECUTE TOO: CROWN READS CR2, AND
++C     DGDRIV READS THE OTHERS AGAIN AFTER AN EXECUTE THAT RETURNED AN
++C     ERROR.
++C
+       IORG(ITFN)=IORG(I)
++      CR2(ITFN)=CR2(I)
++      DGRO(ITFN)=DGRO(I)
++      HGRO(ITFN)=HGRO(I)
++      MORTEXP(ITFN)=MORTEXP(I)
+ C
+       RETURN
+       END       
+\ No newline at end of file

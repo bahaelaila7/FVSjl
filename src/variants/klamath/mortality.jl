@@ -38,6 +38,7 @@ end
 
 function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
+    dbg_any(s) && dbg_morts!(s, s.variant, fint)
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ morts.f still reaches CLMORTS
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
@@ -198,6 +199,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
     @label morts45
     # Climate-FVS mortality (nc/morts.f CALL CLMORTS — after the base mortality and TPAMRT, immediately before
     # FIXMORT), THISYR = IY(ICYC)+FINT/2. Inert unless a CLIMATE keyword activated s.climate.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     apply_fixmort!(s, killed, n, fint)

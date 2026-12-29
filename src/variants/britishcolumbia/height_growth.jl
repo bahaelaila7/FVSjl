@@ -31,7 +31,9 @@ function height_growth!(s::StandState, ::BritishColumbia; scale::Float32 = 1.0f0
     @inbounds for sp in 1:nsp
         ip[sp] = bc_resolve_lthg(sp, series, zone)
     end
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
         sp = Int(t.species[i])
@@ -44,6 +46,12 @@ function height_growth!(s::StandState, ::BritishColumbia; scale::Float32 = 1.0f0
             xht = active_multiplier(ctl, :htg, sp, cur_year)         # XHMULT (HTGMULT keyword)
             y = scale * xht; y = y * mis_hg_mult(s, i)               # htgf.f:1612-1617 Y=SCALE*XHT; Y=Y*MISHGF(I,ISPC)
             t.ht_growth[i] = v3 * y                                  # htgf.f:1630 HTG(I)=V3HTG(...)*Y
+        end
+        if D                                                     # htgf.f:1647: HTCON, H2COF and HDGCOF belong to V2, here what the last V2 stand left; CON is not set (stack)
+            m = dbg_statics(s); g(k) = get(m, k, 0f0)
+            rpt(s, _F_HTGF_9000, t.ht_growth[i], 1.0744f0, g(Symbol(:htgf_htcon, sp)), g(:htgf_h2cof), d, t.dg_prev[i], BC_HTG_HGLH,
+                hti + t.ht_growth[i], g(:htgf_hdgcof), i, sp)
+            dbg_mark(s, i)
         end
         _bc_htg_sizcap!(s, i, sp)
     end
@@ -75,7 +83,13 @@ function bc_v2_height_growth!(s::StandState; scale::Float32 = 1.0f0)
         htcon[sp] = hghch + BC_HGSC[sp]
         ctl.htg_cor2[sp] > 0f0 && (htcon[sp] += flog(ctl.htg_cor2[sp]))   # LHCOR2 calib (htgf.f:1800)
     end
-    @inbounds for i in 1:t.n
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    if dbg_any(s)
+        m = dbg_statics(s); m[:htgf_h2cof] = h2cof; m[:htgf_hdgcof] = hdgcof
+        for sp in 1:nsp; m[Symbol(:htgf_htcon, sp)] = htcon[sp]; end
+    end
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         t.ht_growth[i] = 0f0
         t.tpa[i] <= 0f0 && continue
         sp = Int(t.species[i]); d = t.dbh[i]; hti = t.height[i]
@@ -86,6 +100,10 @@ function bc_v2_height_growth!(s::StandState; scale::Float32 = 1.0f0)
         xht = active_multiplier(ctl, :htg, sp, cur_year)      # XHMULT
         y = scale * xht; y = y * mis_hg_mult(s, i)            # htgf.f:1612-1617 Y=SCALE*XHT; Y=Y*MISHGF(I,ISPC)
         t.ht_growth[i] = (hexp + BC_HTG_BIAS) * y             # htgf.f:1622 HTG(I)=(EXP(...)+BIAS)*Y
+        if D
+            dbg_statics(s)[:htgf_con] = con; g = t.ht_growth[i]
+            rpt(s, _F_HTGF_9000, g, con, htcon[sp], h2cof, d, t.dg_prev[i], BC_HTG_HGLH, hti + g, hdgcof, i, sp); dbg_mark(s, i)
+        end
         _bc_htg_sizcap!(s, i, sp)
     end
     return s

@@ -22,7 +22,19 @@ function ppe_slcnd4(P::PpeRun, i)
     (!h.lhvall || isempty(P.slhplb)) && return true
     return any(k -> P.st[i].ihvsta[k] != 0 && P.slhplb == h.plab[k] && !(h.lhier && k == 1), 1:h.ixhrvp)
 end
-_ppe_selected(P) = [i for i in eachindex(P.st) if ppe_slcnd1(P, P.st[i].stdid, P.st[i].mgmid) && ppe_slcnd2(P, P.st[i].cisn) &&
+function _ppe_selected(P, nm::String = "")
+    (P.pdebug && nm != "") || return _ppe_selected0(P)
+    out = Int[]
+    for i in eachindex(P.st)
+        ok = true
+        for (k, f) in enumerate((() -> ppe_slcnd1(P, P.st[i].stdid, P.st[i].mgmid), () -> ppe_slcnd2(P, P.st[i].cisn), () -> ppe_slcnd3(P, i), () -> ppe_slcnd4(P, i)))
+            ok = f(); pw(P, "(' IN $nm AT CND',I1,', LPROC=',L2)", k, ok); ok || break
+        end
+        ok && (push!(out, i); pw(P, "(' IN $nm: NSEL=',I5,' ISTND=',I5)", length(out), i))
+    end
+    return out
+end
+_ppe_selected0(P) = [i for i in eachindex(P.st) if ppe_slcnd1(P, P.st[i].stdid, P.st[i].mgmid) && ppe_slcnd2(P, P.st[i].cisn) &&
                     ppe_slcnd3(P, i) && ppe_slcnd4(P, i)]
 
 # BYGRPS: the groups YIELDS works through, each a list of stands; `f(list)` is called for each, after the note that announces it.
@@ -57,9 +69,11 @@ function ppe_bygrps(f, P::PpeRun, sel::Vector{Int})
     elseif n == 3
         if isempty(P.slsplb)                                             # the union stays in SLSPLB: it also selects from now on
             first1 = true
-            for i in sel
+            for (k, i) in enumerate(sel)
                 l = P.st[i].labels
-                (l === nothing || isempty(l)) && continue
+                tr(u) = P.pdebug && pw(P, "(' IN BYGRPS: I=',I4,' ISNSRT(I)=',I4,' ITOP,IBOT=',2I4,' LNSETS=',I4/T13,'SLSPLB=',A)",
+                                       k, i, length(_ppe_lab(u)), 1, length(_ppe_lab(l)), _ppe_lab(u))
+                (l === nothing || isempty(l)) && (tr(P.slsplb); continue)
                 u = _lb_union(P.slsplb, l)
                 if any(!in(u), l)
                     # LBINTR of what fitted and the stand's set, as FVS prints it (these are the ones that WILL be processed)
@@ -68,7 +82,7 @@ function ppe_bygrps(f, P::PpeRun, sel::Vector{Int})
                              pw(P, "(T8,A)", w)
                     first1 = false
                 end
-                P.slsplb = u
+                P.slsplb = u; tr(u)
             end
         end
         for lab in P.slsplb
@@ -212,6 +226,7 @@ _cmround(x::Float32) = _ifix(x + 0.5f0)
 "CMPRT and CMPRT2: the composite table on the report (`prt`) and on unit JCPCMP."
 function ppe_cmprt(P::PpeRun, c::PpeComposite, prt::Bool)
     n = length(c.key); gone = falses(n)
+    P.pdebug && pw(P, "(' IN CMPRT, JPRT, JCOP=',2I4)", prt ? P.joprt : 0, P.jcpcmp)
     for i in 1:n-1                                                      # the uncut and cut rows of one year become one
         (gone[i] || c.key[i] ÷ 10 != c.key[i+1] ÷ 10) && continue
         c.all[i] .+= c.all[i+1]; c.prb[i] += c.prb[i+1]; c.hrv[i] += c.hrv[i+1]; gone[i+1] = true
@@ -266,17 +281,17 @@ end
 
 "YIELDS (yields.f)."
 function ppe_yields!(P::PpeRun)
-    sel = _ppe_selected(P)
+    sel = _ppe_selected(P, "YIELDS")
     isempty(sel) && return pperrp!(P, true, 8)
     ppe_bygrps(P, sel) do list
-        comp = PpeComposite(); any = false
+        comp = PpeComposite(); any = false; init = true
         for i in list
             t = P.st[i]; P.istnd = i; s = t.s; ppe_getstd!(P, t)
             if P.lacts || P.lsum
                 ppe_close_heading!(P); _grohed(ppo(P), s)
             end
             rows = ppe_rows(P, t; cut = !P.leorun)
-            w = ppweig(P, i)
+            w = ppweig(P, i; tr = true)
             pw(P, "(/' NOTE:  PROCESSING STAND NUMBER: ',A4,' STAND ID: ',A26,'  MGMT ID (AS INPUT): ',A4,/,'        PPE STAND WEIGHTING FACTOR: ',E15.7)",
                t.cisn[1:4], t.stdid, rpad(first(s.plot.mgmt_id, 4), 4), w)
             (P.lsum || P.lacts) && ppe_pplabs(P, i)
@@ -285,7 +300,10 @@ function ppe_yields!(P::PpeRun)
             ppe_sumout!(P, t, rows; title = s.control.title, weight = w, prt = P.lsum, copy = P.jcpsum)
             P.lacts && mr_oplist!(s, false)
             ppe_dbs_yields!(P, t, rows)
+            P.pdebug && pw(P, "(/' IN YIELDS: ISTND=',I4,' IKNT=',I3,' JCPCMP=',I3,' LINIT=',L2,' LCMPS=',L2,' LEORUN=',L2)", i, length(rows), P.jcpcmp,
+                           init, P.lcmps, P.leorun)
             if P.lcmps || (P.jcpcmp > 0 && P.leorun)
+                init = false
                 ppe_cmadds!(P, comp, rows, s.variant, w); any = true
             end
         end
@@ -311,7 +329,7 @@ function ppe_cvout!(P::PpeRun, r)
     b(4) && pw(P, "(T13,'DO NOT WRITE COVER OUTPUT WITHOUT HEADINGS.')")
     a[4] > 0f0 && pw(P, "(T13,'WRITE COVER OUTPUT WITHOUT HEADINGS.')")
     a[5] > 0f0 && pw(P, "(T13,'USE DATA SET REFERENCE NUMBER ',I4,' FOR ','\"CVNOHEAD\" OUTPUT FILE.')", _ifix(a[5]))
-    sel = _ppe_selected(P)
+    sel = _ppe_selected(P, "PPCVUT")
     isempty(sel) && return pperrp!(P, true, 8)
     for i in _byid(P, sel)
         t = P.st[i]; P.istnd = i; ppe_getstd!(P, t)

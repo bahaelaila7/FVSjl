@@ -126,6 +126,7 @@ function crown_ratio_update!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (sp < 1 || sp > 19) && continue
         (lstart && t.crown_pct[i] > 0) && continue
+        dbg_any(s) && dbg_crow!(s, i)
         cmult, cdlow, cdhi = crn_mult_band(s.control, sp, cur_year; lstart = lstart)
         inband = cdlow <= d <= cdhi                       # ci/crown.f:342/349/403 `.GE. DLOW .AND. .LE. DHI`
         # ci/crown.f:210-219 RELSDI per species: WB/PY/AS/MC/LM/.. (CASE 11:16) use the stand SDI over the species
@@ -149,6 +150,7 @@ function crown_ratio_update!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0
             pt = Int(t.plot_id[i])
             tpccf = (1 <= pt <= length(p_pccf)) ? p_pccf[pt] : 0f0
             cr = ci_dubscr(s.rng, sp, d, t.height[i], p.basal_area, tpccf, p.avg_height, _ci_temmai(s, sp), s.control.dg_sd)
+            dbg_any(s) && dbg_crown_dub!(s, i, cr)
             icri = trunc(Int, cr*100f0 + 0.5f0)
             inband && (icri = trunc(Int, Float32(icri) * cmult))          # ci/crown.f:403-404
             icri > 95 && (icri = 95); (cmult == 1f0 && icri < 10) && (icri = 10); icri < 1 && (icri = 1)
@@ -160,6 +162,7 @@ function crown_ratio_update!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0
             cl = -0.59373f0 + 0.67703f0 * hf
             cl < 1f0 && (cl = 1f0); cl > hf && (cl = hf)
             crnew = (cl / hf) * 100f0
+            sp == 14 && dbg_any(s) && dbg_crown_hf!(s, i, hf, cl, crnew)
         else
             acrnew = CI_CRC0[sp] + CI_CRC1[sp] * relsdi * 100f0
             A = CI_WEIBA[sp]
@@ -172,9 +175,11 @@ function crown_ratio_update!(s::StandState, ::CentralIdaho; fint::Float32 = 10.0
             scale > 1f0 && (scale = 1f0); scale < 0.30f0 && (scale = 0.30f0)
             x = d > 0f0 ? (Float32(isort[i]) / Float32(n)) * scale : rann!(s.rng) * scale
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = (A + B * fpow(-flog(1f0 - x), 1f0 / C)) * 10f0
+            crn = A + B * fpow(-flog(1f0 - x), 1f0 / C); crnew = crn * 10f0
+            dbg_any(s) && dbg_crown_x!(s, i, x, crn, icr, lstart)
         end
         # label 53 (ci/crown.f:325-370): limit the change to 1%/yr of ICR, CRNMULT band, round, CRMAX cap
+        dbg_any(s) && dbg_crown_tree!(s, i, crnew, icr, cmult, inband, lstart, fint)
         if !(lstart || icr == 0)
             chg = crnew - Float32(icr); pdifpy = chg / Float32(icr) / fint
             pdifpy > 0.01f0 && (chg = Float32(icr) * 0.01f0 * fint)

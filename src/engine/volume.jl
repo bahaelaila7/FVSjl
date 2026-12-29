@@ -485,6 +485,7 @@ function dub_missing_heights!(s::StandState)
         @inbounds for sp in 1:nmax
             (lhtdrg[sp] && k1[sp] >= 3) || continue
             a = sumx[sp] / Float32(k1[sp]); aa[sp] = a
+            s.variant isa WestSierra && dbg(s, "CRATET", 1) && (dbg_saved(s)[Symbol(:ws_aa, sp)] = (a, sumx[sp], Float32(k1[sp])))
             a >= 0f0 && (iabflg[sp] = Int32(0))                            # IABFLG=0 ⇒ calibrated Wykoff
         end
     end
@@ -505,7 +506,9 @@ function dub_missing_heights!(s::StandState)
         h = t.height[i]
         (h <= 0f0 || (t.norm_ht[i] != Int32(0) && h <= 0.1f0)) && (t.ht_growth[i] = 0f0)
     end
-    on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg))) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
+    trace = dbg(s, "CRATET", 1) || (s.variant isa Ontario && dbg(s, "HTONT", 1)) ||
+            (s.variant isa Union{CentralStates,LakeStates,Northeast,Ontario,Southern} && dbg(s, "HTDBH", 1)); hs = trace ? fill(NaN32, t.n + Int(t.ndead)) : Float32[]
+    on_dead = (s.variant isa Ontario && (t.ndead > 0 || any(lhtdrg) || trace)) ? on_cratet_dead_density(s) : (0f0, 0f0, 0f0)
     @inbounds for i in 1:(t.n + t.ndead)
         d = t.dbh[i]; sp = t.species[i]
         tkill = t.norm_ht[i] < 0
@@ -659,6 +662,7 @@ function dub_missing_heights!(s::StandState)
         # so a seedling keeps 1.01 ft (sub-breast-height). Only the Curtis-Arney/Wykoff branches (D>0.1) are
         # floored at 4.5. Without the `d>0.1` guard the floor clobbers 1.01→4.5, inflating dubbed seedling
         # heights and the AVH top-height on seedling-heavy stands (live-confirmed: DBH 0.1 → HT 1.01).
+        trace && !dead_measured && (hs[i] = h_v)
         d > 0.1f0 && h_v < 4.5f0 && (h_v = 4.5f0)
         if !tkill
             t.height[i] = h_v
@@ -690,6 +694,7 @@ function dub_missing_heights!(s::StandState)
     # IABFLG stays grinit.f:112's 1 for every species, so ci/regent.f:1022 (AX=HT1) and estb/esuckr.f:302 never read
     # AA. The fit flag above served only this dub. (FIA CI 531013883126144: aspen AA 3.73 fitted ⇒ jl REGENT DK from
     # the AA curve, DG 2.5 = DGMX vs live 1.04 with HT1 4.442.)
+    trace && (k0 = dbg_sec!(s, :dub); dbg_cratet_heights!(s, hs, on_dead); dbg_sec!(s, k0))
     s.variant isa CentralIdaho && fill!(iabflg, Int32(1))
     return s
 end
@@ -709,7 +714,7 @@ function init_merch_standards!(s::StandState)
     s.control.fia_nvb && fiavbc_merch!(s)   # FIAVBC: zeroed cubic standards + cards + FIA defaults (initre.f:440)
     # VOLUME/BFVOLUME change the standards when the card is READ (initre.f, FVS 5d725206 — they are no longer
     # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
-    # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
+    # them: replay the cards on top of the defaults. apply_volume_overrides! keeps
     # re-applying the same events each cycle (an idempotent overwrite).
     raw = rpt_on(s) ? (_mrep(s).e[:orgbf] = Any[nothing, nothing]) : nothing      # ORGTAB (cratet.f) prints BFMIND/BFTOPD ahead of VOLS's clamp
     _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code); raw = raw)
@@ -771,8 +776,7 @@ grinit_frmcls(v) = v isa SoutheastAlaska ? 32f0 :
 
 function _apply_readtime_volume_events!(c, v, kodfor::Int = 0; raw = nothing)
     rd = _sitset_redef(v)
-    for ev in c.volume_events
-        ev.year == Int32(0) || continue
+    for ev in c.volume_specs
         isp = round(Int, ev.params[1])
         if ev.icflag == Int32(217)
             c.fia_nvb && continue    # FIAVBC zeroed the cubic standards a VOLUME read before it set; later ones are refused
@@ -1079,7 +1083,7 @@ Re-apply the read-time VOLUME / BFVOLUME standards (since FVS 5d725206 these are
 init_merch_standards!). Overrides overwrite the per-stand `Control.sp_*` arrays and persist.
 """
 function apply_volume_overrides!(s::StandState)
-    isempty(s.control.volume_events) && return s
+    isempty(s.control.volume_specs) && return s
     s.control.merch_init || init_merch_standards!(s)
     _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code))
     return s
@@ -1106,6 +1110,8 @@ function apply_defect_changes!(s::StandState)
     sort!(due; by = e -> (act_year(s, e.year), e.year <= 0), alg = MergeSort)
     for e in due
         e.icflag == Int32(215) && c.fia_nvb && continue
+        # LCVOLS and LBVOLS come with the cards (initre.f:1458-1812, 4000-4010); without them VOLS leaves CFDEFT and BFDEFT alone
+        c.ev_x.api === nothing || (e.icflag == Int32(215) ? c.do_cuft_vol : c.do_bdft_vol) || continue
         v = e.params
         _set_defect!(c, e.icflag == Int32(215) ? c.sp_cf_defect : c.sp_bf_defect, unsafe_trunc(Int, v[1]),
                      (v[2], v[3], v[4], v[5], v[6]))
@@ -1339,6 +1345,7 @@ function _compute_volumes_kernel!(s::StandState)
     # vols.f:86-90 zeroes HT2TD for every record at VOLS entry; NATCRS (fvsvol.f) then stores the merch-top heights.
     fill!(t.merch_top_cf, 0f0); fill!(t.merch_top_bf, 0f0)
     lv = lv_any(s)                                         # VOLUME/BFVOLUME field 7 off NVEL (legacy_vol.jl)
+    chgh = !isempty(c.voleq_cf)                            # a VOLEQNUM equation can change VOLS's H (r8vol.jl TOTHT)
     # vols.f IPASS=2 (ILOW=IREC2..MAXTRE): the cycle-0 input dead records are volumed too (IT=I ⇒ HT2TD); they sit
     # after the live records here and never feed the stand totals, only their FVS_TreeList rows.
     @inbounds for i in 1:(t.n + t.ndead)
@@ -1415,6 +1422,8 @@ function _compute_volumes_kernel!(s::StandState)
         # BFPFLG 0 ⇒ the separate board call; a legacy board method replaces that call (handled below).
         lvc = lv && lv_cubic_legacy(s, sp); lvb = lv && lv_board_legacy(s, sp)
         lvbb = lvb && (lvc || lv_veqnnb_blank(s, sp))      # no board call on a non-blank VEQNNB
+        d2h = d * d * h                                    # vols.f:158, ahead of NATCRS
+        chgh && (!lvc || (!lvb && !lv_veqnnc_blank(s, sp))) && (h = r8_call_h(veq[sp], _iforst, d, h))
         if !lvbb && ((lvc && lv_veqnnc_blank(s, sp)) ||
                     (bfpflg0 && (bfmin[sp] != scfmin[sp] || bfstm[sp] != scfstmp[sp] ||
                                  bftop[sp] != scftop[sp] || bfeq[sp] != veq[sp])))
@@ -1422,6 +1431,7 @@ function _compute_volumes_kernel!(s::StandState)
                 lbf === nothing || empty!(lbf)            # BFLDIA = the board call's logs (fvsvol.f:496)
                 vb, bf_ht1prd, _ = _R8CLARK_VOL(bfeq[sp], d, h, bftop[sp], topd[sp], bfstm[sp], "01"; log_dib = lbf, intl_bf = _r8_intl || intl9, spflg = false, buf = _vbbuf, logbuf = _logbuf)
                 t.merch_top_bf[i] = _r8_oldclark(bfeq[sp]) || bf_ht1prd >= (8f0 + _R8_MRULES_TRIM) + bfstm[sp] ? bf_ht1prd : 0f0   # fvsvol.f:485 HT2TD(IT,1)=HT1PRD
+                chgh && (h = r8_call_h(bfeq[sp], _iforst, d, h))
                 bf = vb[10]; bfmax = vb[1]                # BFMAX = board-equation total (fvsvol.f BFVOL)
                 if bf_ht1prd < 10f0                       # Region-8: a < 10 ft board-top sawlog has
                     intl9 || (bf = 0f0)                   # no product — zero board feet (TVOL(2), not TVOL(10))
@@ -1441,7 +1451,7 @@ function _compute_volumes_kernel!(s::StandState)
                     t.merch_top_bf[i] = 0f0
                     scf = 0f0; mcf = d >= dbhmin[sp] ? v[7] : 0f0
                 end
-                bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0
+                bf = gate ? bfvol_legacy(s, sp, d, h, d2h) : 0f0
                 lvc && (t.merch_top_bf[i] = 0f0)
                 lvbb && (bfmax = lvc ? 0f0 : v[1])                   # fvsvol.f:504 BFMAX=VMAX; a CFVOL cubic leaves it 0 (vols.f:174)
             elseif !gate
@@ -1485,6 +1495,8 @@ function _compute_volumes_kernel!(s::StandState)
             mcf, scf, bf, icdf, ibdf = _apply_tree_defect(mcf, scf, bf, d, sp, Int(t.defect[i]),
                                               cfdef, bfdef, cff0, cff1, bff0, bff1, anydef_cf, anydef_bf)
             t.defect[i] = _defect_pack(Int(t.defect[i]), icdf, ibdf)   # vols.f:461
+        else
+            mcf = (mcf - scf) + scf                        # ie/vols.f:330, :446 (PULPV): not always the same number
         end
         t.cuft_vol[i]       = tcf
         t.merch_cuft_vol[i] = mcf

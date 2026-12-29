@@ -1,7 +1,7 @@
 # The reports of the tussock moth model (dftm/): the option table of TMOPS (dftmin.f), the class table of each outbreak (tmcoup.f) and the
 # outbreak summary TMOUT appends to the main report. FVS collects them on unit JODFTM and copies that into the report at the end; with the
-# keyword DEBUG it writes them into the report as they arise. DEBUTREE's list of the trees goes the same way, PUNCH's input of DFTMOD to the
-# unit of the card. The dumps of DEBUG are not written.
+# keyword DEBUG it writes them into the report as they arise, and more (`d.tmdebu`). DEBUTREE's list of the trees goes the same way, PUNCH's
+# input of DFTMOD to the unit of the card.
 
 "`WRITE(JODFTM,fmt) list`."
 function _dftm_w(s, d::DftmState, fmt::String, list...)
@@ -13,6 +13,27 @@ end
 function _dftm_wf(s, d::DftmState, fmt::String, list...)
     _dftm_w(s, d, fmt, list...)
     d.out.xio === nothing || ffmt(d.out.xio, fmt, list...)
+    return
+end
+
+"TMCOUP's DEBUG lines (tmcoup.f:224): the trees per acre of the hosts, as DFTMGO found them, and PROB."
+function _dftm_cup_debug(s, d::DftmState, prob::Vector{Float32})
+    rpt(s, "(//, 9('*'),'  TMCOUP . . .',/,'CNTDF = ',F10.4,' CNTGF = ',F10.4)", d.cnt...)
+    rpt(s, "('PROB . . .'//)"); rpt(s, "(10F13.3)", prob...)
+    return
+end
+"TMCOUP's dump of the classes before DFTMOD (tmcoup.f:409): the records in IPT (IND1, the hosts as GARBEL sorted them), the first and last of each class."
+function _dftm_class_debug(s, d::DftmState, df::Vector{Int}, gf::Vector{Int}, recs, iz6, z4, z2, z3, x5, x6, eggs)
+    ipt = Int[s.scratch.idx1[k] for k in 1:s.trees.n]; isct = s.control.sp_count_tab; isc = Int[]
+    for (v, sp) in ((df, Int(d.idfcod)), (gf, Int(d.igfcod))); isempty(v) || (ipt[isct[sp, 1]:isct[sp, 2]] = v); end
+    for (h, sp) in ((1, Int(d.idfcod)), (2, Int(d.igfcod)))
+        k = Int(isct[sp, 1]); for i in eachindex(recs); iz6[i] == h || continue; push!(isc, k, k + length(recs[i]) - 1); k += length(recs[i]); end
+    end
+    rpt(s, "(//,'IPT . . .',//,135(10I13,/))", ipt...); rpt(s, "(//,'CLASS SECTOR POINTERS (ISC) . . .',//,10(10I13,/))", isc...)
+    rpt(s, "(//,'IFIN= ',I6,'  NUMBER ACTUAL CLASSES (NACLAS)=',2I9,/,'DUMP OF COMMON AREA ''ICON''. . . ',//,T9,'IZ6',10X,'Z4',11X,'Z5',11X,'Z2'," *
+           "11X,'Z3',11X,'X5',11X,'X6',11X,'X7',6X,'JCLASS',/,5X,'SPECIES       PROB  BIOMAS/TREE       PCNEWF',7X,'FBIOMS     NEW BMAS     " *
+           "OLD BMAS',9X,'EGGS',/)", length(recs), d.naclas...)
+    for i in eachindex(recs); rpt(s, "(1X,I10,7F13.3,I10)", iz6[i], z4[i], 1f0, z2[i], z3[i], x5[i], x6[i], eggs[i], i); end
     return
 end
 
@@ -73,7 +94,7 @@ function dftm_class_head!(s, d::DftmState)
 end
 
 const _DFTM_ROW = "F7.1,2F7.1,F7.2,F9.1,F8.1,F7.1,F9.2,F7.2,F7.3,2F6.2,F8.2,F7.2,2F6.1)"
-_dftm_hosts(s, d) = (rpad(first(s.coef.code_alpha[Int(d.idfcod)], 2), 2), rpad(first(s.coef.code_alpha[Int(d.igfcod)], 2), 2))
+_dftm_hosts(s, d) = (d.idfcod == 0 ? "--" : rpad(first(s.coef.code_alpha[Int(d.idfcod)], 2), 2), rpad(first(s.coef.code_alpha[Int(d.igfcod)], 2), 2))
 
 """
 Class `i` of an outbreak: `a` holds Σ PROB × (DBH, HT, crown ratio, DG, HTG, DG loss, HTG loss, top-kill share, top-kill, crown base).

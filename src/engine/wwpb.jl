@@ -2,11 +2,11 @@
 # wwpb.jl — the Westwide Pine Beetle model (wwpb/*.f, prefix "bm"), stand part: the keyword block BMIN (bmin.f), the random numbers
 # (bmrann.f) and the defaults (bminit.f, bmblkd*.f).
 #
-# The beetles (mountain pine beetle, western pine beetle, Ips) live on a landscape: they run only under the Parallel Processing Extension.
+# The beetles (mountain pine beetle, western pine beetle, Ips) live on a landscape: in FVS they run only under the Parallel Processing Extension.
 #   BMIN    one stand's block; it only asks for output tables (MAINOUT, TREEOUT, BKPOUT, VOLOUT).
 #   BMPPIN  the landscape's block among the PPE master keywords (wwpb_ppin.jl); DISPERSE there starts the outbreak.
 #   BMDRV, BMKILL  the yearly model and its mortality (wwpb_ppe_drv.jl), called by the landscape run (ppe_interact.jl).
-# No program of single stands links the model, so an ordinary run rejects BMIN (io/errgro.jl).
+# In an ordinary run the stand is a landscape of its own: BMPPIN and AREALOCS stand among its keywords (wwpb_one.jl).
 #
 # Every real number is Float32, as in the Fortran.
 # =============================================================================
@@ -69,6 +69,7 @@ mutable struct WwpbState <: AbstractWwpbState
     # --- BMRANN LCG state (COMMON /BMRNCM/) ---
     rng_s0::Float64                    # BMS0 — current generator state (double, exact mod)
     rng_ss::Float32                    # BMSS — the reseed default (BMRNSD LSET=false resets to it)
+    one::Any                           # ordinary run: the landscape of this one stand (WwpbOne, wwpb_one.jl), from BMPPIN and AREALOCS
 end
 
 """
@@ -88,6 +89,7 @@ function wwpb_defaults!(variant)
         Int32(1),                               # pbspec (MPB)
         copy(WWPB_UPSIZ_DEFAULT), copy(WWPB_ISCMIN_DEFAULT),   # upsiz, iscmin
         Float64(WWPB_DEFAULT_SEED), WWPB_DEFAULT_SEED,         # rng_s0, rng_ss
+        nothing,
     )
 end
 
@@ -101,7 +103,7 @@ FVS `BMRANN`: `BMS1 = DMOD(16807·BMS0, 2147483647)`; `SEL = REAL(BMS1/214748364
 `BMS0 = BMS1`. `BMS0`/`BMS1` are DOUBLE, so the modular step is exact integer
 arithmetic (values < 2^31); only the returned uniform `SEL` truncates to Float32.
 IDENTICAL algorithm to DFTM's TMRANN and DFB's DFBRAN. Default seed 55329.
-NEVER FFI'd. Golden-validated bit-exact (scratchpad/wwpb/driver_bmrann.f).
+NEVER FFI'd. Golden-validated bit-exact (test/oracle/drivers/wwpb/driver_bmrann.f).
 """
 @inline function wwpb_rand!(w::WwpbState)::Float32
     s1 = rem(16807.0 * w.rng_s0, 2147483647.0)   # DMOD (exact, values < 2^31)
@@ -185,10 +187,11 @@ function kw_wwpbin!(s::StandState, rec, kr::KeywordReader)
     return nothing
 end
 
-# The echo of bmin.f and the option's activity (OPNEW), which BMSDIT looks for each cycle of a landscape run. bmin.f prints the unit number
-# before BMINIT has set it (0); this is the number BMINIT gives.
+# The echo of bmin.f and the option's activity (OPNEW), which BMSDIT looks for each cycle of a landscape run. The unit numbers (JBMAIN, JBMTRE,
+# JBMBKP, JBMVOL) are 0 until BMINIT (bminit.f:248-252) sets them, which the first BMPPIN calls (bmppin.f:141).
 function _wwpb_bmin_echo(s, k::String, o::Int, q::WwpbOutReq)
-    f = String(s.control.keyword_file) * (".bmm", ".bmt", ".bmb", ".bmv")[o]; u = (26, 27, 28, 30)[o]
+    f = String(s.control.keyword_file) * (".bmm", ".bmt", ".bmb", ".bmv")[o]
+    l = ppe_link(s); u = l !== nothing && l.P.wwpb === nothing ? 0 : (26, 27, 28, 30)[o]
     w = ("*MAIN*", "*DETAILED TREE*", "*DETAILED BKP*", "*DETAILED VOLUME*")[o]
     ke(s, "(/1X,A8,'   THE WWPB MODEL " * w * " OUTPUT FILE: ',A,'(UNIT REFERENCE #: ',I3,')'/T13,'WILL BEGIN',' PRINTING IN DATE/CYCLE ',I4,', FOR ',I4," *
           "' YEARS USING ',I2,' YEAR INCREMENTS.')", rpad(k, 8), rpad(basename(f), 250), u, Int(q.idt), Int(q.nyears), Int(q.incr))

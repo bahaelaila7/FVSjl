@@ -14,15 +14,15 @@
 #     HTM(m) = 1.3 + (B0 + BSI·SIM + BDBHQ·DBHQM + BBA·BAM)·(1 − exp(−B1·DBHM^B2)),  HT = HTM·MtoFT
 #     DBHM = DBH·INtoCM,  DBHQM = QMD·INtoCM,  BAM = BA·FT2pACRtoM2pHA,  SIM = SITEAR(ISISP)·FTtoM.
 # SIM uses the STAND site species (ISISP = p.site_species), constant across trees — NOT per-tree.
-# The Sharma–Parton branch (htont.f OSPMAP_SP) is all-zero in the shipped variant ⇒ never used, so it
-# is intentionally not ported. All 72 OSPMAP_P entries are >0 ⇒ the "don't grow" (+0.001) branch is
+# The Sharma–Parton branch (htont.f OSPMAP_SP) is all-zero in the shipped variant ⇒ never used, in
+# FVS either. All 72 OSPMAP_P entries are >0 ⇒ the "don't grow" (+0.001) branch is
 # unreachable on any real ON species; it is handled defensively (returns 0.001 ft, the -finit-local-zero
 # value FVS would produce) for a species outside the map.
 #
 # Transcendentals MUST be glibc single-precision expf/powf (via on_expf/on_powf in diameter_growth.jl):
 # native Julia exp/^ drift ~1 ULP; measured glibc = 0-mismatch. VALIDATED bit-exact (Float32-hex) vs
 # instrumented FVSon_g16 on ont01: HTNOW 8/8, HT10 8/8, final HTG 8/8, BA10 + QMD10 bit-exact
-# (scratchpad/on/replay_htont.jl vs /workspace/.onwork/FVSon_htgdump fort.773).
+# (on/replay_htont.jl (work file, not kept) vs /workspace/.onwork/FVSon_htgdump fort.773).
 # =============================================================================
 
 const ON_MtoFT = 3.28084f0   # common/METRIC.F77 (metres → feet)
@@ -125,10 +125,17 @@ function height_growth!(s::StandState, ::Ontario; scale::Float32 = 1.0f0)
         sumdbhsq += x
     end
     qmd10 = xtrees > 0f0 ? sqrt(sumdbhsq / xtrees) : 0f0
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    if D
+        rpt(s, "(' ENTERING SUBROUTINE HTGF CYCLE =',I5)", dbg_icyc(s))
+        rptl(s, "IN HTGF AT BEGINNING, HTCON=", view(s.calib.htg_cor, 1:nspecies(s.variant)), "RMAI=", dbg_rmai(s), "ELEV=", p.elevation)
+        rptl(s, "  BA,BA10= ", ba, ba10)
+    end
     ba10 < ba && (ba10 = ba)
 
     cur_year = current_cycle_year(s)
-    @inbounds for i in 1:t.n
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         t.ht_growth[i] = 0f0
         sp = Int(t.species[i])
         bark  = on_bratio(sp, t.dbh[i], t.height[i])
@@ -139,6 +146,11 @@ function height_growth!(s::StandState, ::Ontario; scale::Float32 = 1.0f0)
         htg < 0.1f0 && (htg = 0.1f0)                          # BALMOD GM=1.0 folded in
         xht  = active_multiplier(ctl, :htg, sp, cur_year)     # XHMULT (HTGMULT keyword; 1 default)
         xht2 = ctl.htg_cor2[sp]                               # HCOR2 (READCORH; 1 default)
+        D && rptl(s, "I=", i, "  ISPC=", sp, "  DBH=", t.dbh[i], " SITEAR(ISPC)=", p.sp_site_index[sp])
+        dbg(s, "HTONT") && for _ in 1:2; rpt(s, "(' ENTERING SUBROUTINE HTONT CYCLE =',I5)", dbg_icyc(s)); end
+        if D
+            rptl(s, "I=", i, "  HT10=", ht10, "  HTNOW=", htnow, "  HTG(I)=", htg, " XHT=", xht, " XHT2=", xht2); dbg_mark(s, i)
+        end
         htg = scale * xht * htg * xht2
         t.temhtg[i] = htg                                     # canada/on/htgf.f:117 TEMHTG (copies: htgf_triple_cap!)
         cap = ctl.sp_size_cap[sp, 4]                          # SIZCAP(sp,4) height cap (999 default)

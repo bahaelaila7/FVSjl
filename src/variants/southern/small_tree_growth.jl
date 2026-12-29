@@ -67,6 +67,8 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
     sizcap = s.control.sp_size_cap
     dlo_v = sd[:dg_bound_dbh_lo]; dhi_v = sd[:dg_bound_dbh_hi]
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
+    tr = dbg(s, "REGENT")                             # regent.f:97 DBCHK
+    tr && rg_head(s, s.variant, 0f0, 0f0, fint)
     species_sort!(s)
     trip = stash !== nothing
     nrec = trip ? 3 : 1
@@ -77,7 +79,9 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
     # REGHMULT/REGDMULT (MULTS kinds 3/6): per-species regen height/diameter multipliers
     # (regent.f:233 HTGR·XRHGRO, :347/:350 DG·XRDGRO). cur_year = inventory + cycle·period.
     cur_year = current_cycle_year(s)   # IY schedule (TIMEINT/CYCLEAT-aware)
+    HD = dbg(s, "HTDBH")
     wyk = regent_wykoff_ctx(s)         # NOHTDREG Wykoff small-tree branch inputs (nothing by default)
+    ddum = p.managed == 1 ? 1f0 : 0f0               # DDUM, in the trace only
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]; i1 == 0 && continue
         i2 = isct[sp, 2]
@@ -96,6 +100,7 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
             (d >= REGENT_XMAX || t.tpa[i] <= 0f0) && continue
             h = t.height[i]
             # base small-tree height increment (HGADJ=1; XRHGRO=REGHMULT)
+            htg1 = 0f0
             if htmax - h <= 1f0
                 htgr_s = 0.1f0
             else
@@ -109,6 +114,11 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
             lh0 = t.ht_growth[i]
             lhU = (trip && stash.htg_copy[i]) ? stash.htgU[i] : lh0; lhL = (trip && stash.htg_copy[i]) ? stash.htgL[i] : lh0
             for l in 0:(nrec - 1)
+                k = l == 0 ? i : t.n + 2i - 2 + l
+                if tr
+                    east_rg_site!(s, i, sp, d, h, htmax - h <= 1f0, htg1, fint, scale, scale2, p.basal_area)
+                    rpt(s, _EA_9982, xwt, htgr_s, l == 0 ? lh0 : l == 1 ? lhU : lhL, i, k)
+                end
                 htgr = max(htgr_s * (1f0 - xwt) + xwt * (l == 0 ? lh0 : (l == 1 ? lhU : lhL)), 0.1f0)   # sn/regent.f XWT blend
                 ran = 0f0
                 if random_on
@@ -118,11 +128,14 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
                     end
                 end
                 htg = max(htgr + ran * 0.1f0 * htgr, 0.1f0)
+                tr && rpt(s, _EA_9985, htgr + ran * 0.1f0 * htgr, htg, i, k, false)
                 (h + htg) > sizcap[sp, 4] && (htg = max(sizcap[sp, 4] - h, 0.1f0))
+                HD && !tr && h + htg > 4.5f0 && regent_wykoff_dk(wyk, sp, d, h, h + htg) === nothing && dbg_htdbh_dk(s, sp, h, h + htg)
                 dg = _regent_dg(sd, c.bark_a, c.bark_b, sp, d, h, htg, scale2, dgmx, Int(p.forest_idx), xrdgro, wyk)
                 # regent.f:284-287: HK = H+HTG ≤ 4.5 ⇒ DG(K)=0 and DBH(K)=D+0.001·HK set DIRECTLY (outside bark, before
                 # MORTS/UPDATE). jl passed 0.001·HK through UPDATE's DBH += DG/BARK, i.e. ×1/BARK too much (MEASURED FVSsn_g16
                 # 830602414290487 PLANT 2035: planted PI DBH 0.1052496 vs live 0.1043516, FVS_TreeList DG 0.0036 vs 0).
+                tr && h + htg > 4.5f0 && east_rg_dk!(s, i, k, sp, d, h, htg, d, ddum, xrdgro, scale2)
                 bump = (h + htg) <= 4.5f0 ? 0.001f0 * (h + htg) : 0f0
                 bump > 0f0 && (dg = 0f0)
                 # A seedling still BELOW breast height (HK = H+HTG ≤ 4.5) takes FVS's nominal DBH nudge only —
@@ -147,8 +160,10 @@ function small_tree_growth!(s::StandState, stash, ::Southern; fint::Float32 = 5f
                     stash.dgL[i] = dg; stash.htgL[i] = htg
                     bump > 0f0 && (stash.bumpL[i] = bump)
                 end
+                tr && east_rg_end!(s, i, sp, h, dg)
             end
         end
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end

@@ -130,8 +130,18 @@ function dgf!(s::StandState, ::Utah)
     isi_c = round(Int, p.sp_site_index[isisp]); isi_c = clamp(isi_c, 20, 60)
     isc = trunc(Int, isi_c / 10f0) - 1
     bau = nothing                                    # BADIST BAU, built on first CR-surrogate NC/FC/BE record
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && (_dbg_dgf_enter!(s); rptl(s, " DGCON= ", view(c.dg_const, 1:24)))
+    dbg_any(s) && dbg_dgf_calls!(s)
     dstag = stag_dstag!(s)                           # ut/dgf.f:452-507 (every call; HTGF reads it too)
-    @inbounds for i in 1:t.n
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
+        if D && dbg_newsp(t, ord, k)                       # ut/dgf.f:541, :555
+            j = Int(t.species[i]); cf = isc >= 4 && j == 8 ? -0.154870f0 : c.dg_ccf[j]; con = c.dg_const[j] + c.dg_cor[j] + 0.01f0 * cf * relden
+            rpt(s, "(' IN DGF 9001 ISPC,DGCON,COR,DGCCF,RELDEN,CONSPP=',I5,5F10.5)", j, c.dg_const[j], c.dg_cor[j], cf, relden, con)
+            rpt(s, "(' DGF ISPC',I2,1X,6(E12.4,1X),I5,3E10.4)", j, con, UT_DGLD[j], UT_DGBAL[j], UT_DGCR[j], UT_DGCRSQ[j], c.dg_dsq[j], isc, UT_DGPCCF[j],
+                cf, UT_DGPCCF[j])
+        end
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
         ald = flog(d)
@@ -158,6 +168,7 @@ function dgf!(s::StandState, ::Utah)
             si = p.sp_site_index[sp]
             rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration
             aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
+            D && dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
             cor2 = (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) ? s.control.dg_cor2[sp] : 1f0
             dds = aspdg + flog(cor2) + c.dg_cor[sp]
             dds < -9.21f0 && (dds = -9.21f0)
@@ -178,6 +189,7 @@ function dgf!(s::StandState, ::Utah)
         elseif sp == 20 || sp == 21
             # MC/BI Wykoff-plus (ut/dgf.f:589-599). BAL uses BA (not BA100); adds DGDBAL·BAL/ln(D+1) + DGBA·BA.
             bal = (1f0 - pct / 100f0) * ba
+            D && rptl(s, " BAL,BA,PCT(I)= ", bal, ba, pct)
             pt = Int(t.plot_id[i])
             pccf = (1 <= pt <= length(dens.point_ccf)) ? dens.point_ccf[pt] : 0f0
             dds = conspp + UT_DGLD[sp] * ald + UT_DGBAL[sp] * bal +
@@ -208,6 +220,11 @@ function dgf!(s::StandState, ::Utah)
             dds = diagr <= 0f0 ? -9.21f0 : flog(diagr * (2f0 * dpp * bark + diagr)) + c.dg_cor[sp] + c.dg_const[sp]
             dds < -9.21f0 && (dds = -9.21f0)
             wk2[i] = dds
+        end
+        if D                                               # ut/dgf.f:636
+            x = sp in (1, 2, 3, 4, 5, 7, 8, 9, 10, 23) ? ba100 : sp == 20 || sp == 21 ? ba : 0f0
+            rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  BAL=',F7.2,',  CR=',F7.4,',  BA=',F9.3,',   LN(DDS),=',F7.4)", i, sp, d,
+                (1f0 - pct / 100f0) * x, sp == 6 ? Float32(t.crown_pct[i]) : x > 0f0 ? cr : 0f0, ba, wk2[i])
         end
     end
     return s

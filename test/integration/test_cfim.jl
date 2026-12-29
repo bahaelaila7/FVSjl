@@ -49,7 +49,7 @@ end
 
 @testset "CFIM driver vs the patched C++" begin
     ins = readlines(joinpath(_CFT_DIR, "kernel.in")); outs = readlines(joinpath(_CFT_DIR, "kernel.save"))
-    @test length(ins) == length(outs) == 53
+    @test length(ins) == length(outs) == 57     # 54-57: the particle inside the plume, whose profile points are more than 2 cm apart
     for (n, (a, b)) in enumerate(zip(ins, outs))
         v = parse.(Float64, split(a)); w = split(b); e = parse.(Float64, w[2:6])
         r = FVSjl.cfim_driver(Float32[v[1:25]; 0], Float32(v[26]), v[27])
@@ -107,9 +107,9 @@ end
 @testset "CFIM carry between stands" begin
     for vc in ("BC", "ON")
         v = FVSjl.variant_from_code(vc)
-        p = FVSjl.CfimState(); p.on = true; p.bd = 60f0; p.dc = 200f0; p.input .= 1:26; p.x2 = 18.0
+        p = FVSjl.CfimState(); p.on = true; p.bd = 60f0; p.dc = 200f0; p.input .= 1:26; p.x2 = 18.0; p.tp = 431.5; p.listed = true
         c = FVSjl.CfimState(); FVSjl.cfim_init!(c, v); FVSjl.cfim_carry!(c, p, v)
-        @test c.x2 == 18.0
+        @test c.x2 == 18.0 && (c.tp, c.listed) == (431.5, true)
         @test (c.on, c.bd, c.dc) == (vc == "ON" ? (true, 60f0, 200f0) : (false, 80f0, 300f0))
         @test c.input[7:9] == (vc == "ON" ? Float32[7, 8, 9] : Float32[1, 150, 8])
         c = FVSjl.CfimState(); FVSjl.cfim_init!(c, v); c.set_use = c.set_calc = true; c.bd = 70f0; c.input[7] = 3f0
@@ -122,7 +122,9 @@ end
     @test length(_CFT_CASES) == 35
     d = mktempdir()
     types = Set{String}()
+    dbg = Dict(String(l[1:findfirst('\n', l)-1]) => String(l[findfirst('\n', l)+1:end]) for l in split(read(joinpath(_CFT_DIR, "cfimdebug.save"), String), "== "; keepempty = false))
     for c in _CFT_CASES
+        rm(joinpath(d, "CFIMdebug.txt"); force = true)
         vc = split(c, '_')[1]; v = FVSjl.variant_from_code(uppercase(vc))
         key = joinpath(d, "$c.key"); out = joinpath(d, "$c.out.db")
         write(key, replace(read(joinpath(_CFT_DIR, "$c.key.in"), String), "@OUT@" => out))
@@ -130,6 +132,8 @@ end
            joinpath(d, "$(vc)_stands.db"); force = true)
         sum_jl = cd(() -> FVSjl.run_keyfile(key; variant = v), d)
         @test (c, _cft_rows(sum_jl)) == (c, _cft_rows(read(joinpath(_CFT_DIR, "$c.sum.save"), String)))
+        f = joinpath(d, "CFIMdebug.txt")
+        @test (c, isfile(f) ? read(f, String) : "") == (c, get(dbg, c, ""))
         db = SQLite.DB(out)
         for (t, h) in _CFT_GOLD[c]
             @test (c, t, _cft_table_hash(db, t)) == (c, t, h)

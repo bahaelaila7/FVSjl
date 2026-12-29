@@ -193,10 +193,10 @@ end
 # D≥DGMIN (GO TO 23 leaves DG(K) as DGDRIV set it).
 @inline function _wc_regent_slot(v, s::StandState, sp::Int, h::Float32, d::Float32, hg::Float32, dgr::Float32,
                                  lh::Float32, con::Float32, wk4::Float32, scale::Float32, scale2::Float32,
-                                 lestb::Bool, ifor::Int, xrhgro::Float32 = 1f0, xrdgro::Float32 = 1f0)
+                                 lestb::Bool, ifor::Int, xrhgro::Float32 = 1f0, xrdgro::Float32 = 1f0, zz::Float32 = NaN32)
     dgsd = s.control.dg_sd
-    zzran = 0.0f0
-    if dgsd >= 1.0f0                                              # regent.f:257-260
+    zzran = isnan(zz) ? 0.0f0 : zz                                # op: drawn before (`organon_zzran!`)
+    if isnan(zz) && dgsd >= 1.0f0                                              # regent.f:257-260
         while true
             zzran = bachlo(s.rng, 0.0f0, 1.0f0)
             (zzran <= 0.5f0 && zzran >= -2.0f0) && break
@@ -276,7 +276,8 @@ small_tree_growth!(s::StandState, stash, v::WestCascades; fint::Float32 = 10.0f0
 
 function _wcpn_small_tree_growth!(s::StandState, stash, v; fint::Float32 = 10.0f0)
     p, t, c = s.plot, s.trees, s.calib
-    n = t.n; n == 0 && return s
+    n = t.n; tr = dbg(s, "REGENT"); tr && rg_head(s, v, 0f0, 0f0)
+    n == 0 && (tr && rpt(s, _RG_9995, dbg_icyc(s)); return s)
     cw = clim_wk4(s, Float32(current_cycle_year(s)) + fint / 2f0)   # CLGMULT WK4 (regent.f:266/371 ·WK4(I)); nothing ⇒ 1
     sd = s.coef.species; dens = s.density
     avh = p.avg_height
@@ -319,6 +320,11 @@ function _wcpn_small_tree_growth!(s::StandState, stash, v; fint::Float32 = 10.0f
         dbh_main = d
         for l in 0:(nrec - 1)
             lh = l == 0 ? large_htg : (stash.htg_copy[i] ? (l == 1 ? stash.htgU[i] : stash.htgL[i]) : large_htg)
+            if tr
+                k = l == 0 ? i : n + 2i - 2 + l
+                wc_rg_tree!(s, i, k, sp, d, h, false, false, ptbal, ptba, avh, avht, fint, fint, con, wk4, xrhgro, xrdgro, lh, l == 0 ? dg_main : l == 1 ? stash.dgU[i] : stash.dgL[i],
+                            _rg_peek_zz(s), l == 0 ? h : t.stale_ht[k])
+            end
             htg, dbhd, dgk, dgset = _wc_regent_slot(v, s, sp, h, d, hg, dgr, lh, con, wk4, scale, scale2, false, ifor,
                                                     xrhgro, xrdgro)
             if dbhd == -2.0f0                                  # redwood: + XDWT·DG(K) of this slot
@@ -357,6 +363,7 @@ function _wcpn_small_tree_growth!(s::StandState, stash, v; fint::Float32 = 10.0f
             end
         end
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -383,6 +390,7 @@ function wc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
     v = s.variant
     ifor = _rg_ifor(v, Int(p.forest_idx))
     yr_now = current_cycle_year(s)
+    tr = dbg(s, "REGENT"); tr && rg_head(s, v, 0f0, 0f0)
     newidx = filter(>(nstart), species_major_order(s))
     @inbounds for i in newidx
         sp = Int(t.species[i]); d = t.dbh[i]
@@ -402,6 +410,11 @@ function wc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
         wk4 = t.htimlt[i]
         xrhgro = active_multiplier(s.control, :regh, sp, yr_now)
         xrdgro = active_multiplier(s.control, :regd, sp, yr_now)
+        if tr
+            pb = (1 <= ip <= length(ptba_pre)) ? ptba_pre[ip] : 0f0
+            wc_rg_tree!(s, i, i, sp, d, h, true, lskiph, pb, pb, avh_pre, avht, fint, fnt, _rhcon(s, sp) * fexp(c.htg_cor_small[sp]), wk4, xrhgro, xrdgro, 0f0, 0f0,
+                        lskiph ? 0f0 : _rg_peek_zz(s), h; pct = 0f0)
+        end
         local htg::Float32, dbhk::Float32, dgk::Float32
         if lskiph                                              # regent.f:217-221: DGR=0, HTG=0, GO TO 4
             htg, dbhd, dgk, dgset = _wc_regent_dg(v, s, sp, h, d, 0f0, 0f0, wk4, scale, scale2, true, ifor, xrdgro)
@@ -435,6 +448,7 @@ function wc_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
         hn > _OP_ES_HHTMAX[sp] && (hn = _OP_ES_HHTMAX[sp])      # wc/blkdat.f:73 HHTMAX (= op)
         t.height[i] = hn
     end
+    tr && rpt(s, _RG_9995, dbg_icyc(s))
     return s
 end
 
@@ -459,6 +473,7 @@ function wcpn_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstr
                                 saved_dbh::AbstractVector, avh::Float32)
     p, t, c = s.plot, s.trees, s.calib
     v = s.variant
+    tr = dbg(s, "REGENT"); tr && rg_head(s, v, 0f0, 0f0)
     t.n == 0 && return s
     s.control.growth_ifinth == 0 && return s                  # regent.f:484 IF(IFINTH.EQ.0) GOTO 95
     finth = s.control.growth_finth > 0f0 ? s.control.growth_finth : 5f0
@@ -487,10 +502,14 @@ function wcpn_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstr
             hg2, _ = _rg_smhgdg(v, sp, h + hg1, d + dg1, cr, pbal, pba, si, avht)
             edh = (hg1 + hg2) * rhcon
             edh < 0.1f0 && (edh = 0.1f0)
-            hg = t.ht_growth[i]; hg < 0.001f0 && continue
+            hg = t.ht_growth[i]
+            tr && (wc_rg_smhgdg!(s, i, 0, sp, h, d, cr, pbal, pba, avh, avht, fint, _rg_past(s)[2][i], scale3); wc_rg_edh!(s, edh))
+            hg < 0.001f0 && continue
+            tr && wc_rg_cal!(s, i, sp, h, saved_dbh[i], edh, hg * scale3, scale3, finth)
             pr = t.tpa[i]
             snp += pr; snx += edh * pr; sny += hg * scale3 * pr; nh += 1
         end
+        tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT
         snx /= snp; sny /= snp
         cornew = sny / snx

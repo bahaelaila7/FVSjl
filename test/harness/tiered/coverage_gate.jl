@@ -9,7 +9,7 @@
 #   julia --project=. test/harness/tiered/coverage_gate.jl baseline
 #       measure + write test/fixtures/tiered/COVERAGE_BASELINE.tsv (covered functions, by variant) and
 #       test/fixtures/tiered/COVERAGE_GAPS.tsv (zero-coverage functions — the tracked known gap list) +
-#       docs/TIERED_COVERAGE_<date>.md (summary)
+#       docs/testing/TIERED_COVERAGE_<date>.md (summary)
 #   julia --project=. test/harness/tiered/coverage_gate.jl check
 #       measure + FAIL (exit 1) if a baseline-covered function is now uncovered (lost coverage), or a zero-coverage
 #       function is not listed in COVERAGE_GAPS.tsv (new untested code); prints functions newly covered (tighten).
@@ -106,7 +106,7 @@ function baseline()
         for g in gaps; println(io, g, '\t', "not exercised by tiered fixtures ($(join(vs, ",")))"); end
     end
     date = Base.Libc.strftime("%Y-%m-%d", Base.time())
-    md = normpath(joinpath(@__DIR__, "..", "..", "..", "docs", "TIERED_COVERAGE_$(date).md"))
+    md = normpath(joinpath(@__DIR__, "..", "..", "..", "docs", "testing", "TIERED_COVERAGE_$(date).md"))
     byfile = Dict{String,Vector{Int}}()
     for t in fns
         v = get!(byfile, dirname(t[1]) == "" ? t[1] : t[1], [0, 0]); v[1] += 1; fid(t) in allc && (v[2] += 1)

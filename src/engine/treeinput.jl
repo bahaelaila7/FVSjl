@@ -37,7 +37,8 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
         path = isfile(trepath) ? trepath :
                (isfile(uppercase(trepath)) ? uppercase(trepath) : trepath)
         fields = parse_tree_format(s.control.tree_format)
-        isempty(fields) && !inline && return 0
+        isempty(fields) && !inline && return _dbg_no_trees(s, irdplv)
+        dbg_any(s) && (dbg_saved(s)[:istdat] = kr === nothing ? 2 : Int(kr.istdat); dbg_saved(s)[:intree_stars] = [0])
         # Line source: the external `.tre` file if present, else INLINE records that follow
         # TREEDATA in the .key itself (initre.f: TREEDATA with no separate file ⇒ records embedded
         # in the keyword stream, read until -999). `kr` is the keyword reader; consuming its `io`
@@ -66,16 +67,16 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
             end
             ls
         else
-            return 0
+            return _dbg_no_trees(s, irdplv)
         end
         isempty(fields) && return 0                                     # a blank TREEFMT: the records up to -999 are gone all the same
         records = TreeRecord[]
         for line in lines
-            startswith(line, '*') && continue                        # intree.f:180 RECORD(1:1); a blank record is read like any other
+            startswith(line, '*') && (dbg_any(s) && (dbg_saved(s)[:intree_stars][end] += 1); continue)                        # intree.f:180 RECORD(1:1); a blank record is read like any other
             occursin("-999", line) && break
             rec = parse_tree_record(fields, line)
             rec === nothing && break
-            push!(records, rec)
+            push!(records, rec); dbg_any(s) && push!(dbg_saved(s)[:intree_stars], 0)
         end
     end
 
@@ -83,6 +84,12 @@ function load_trees!(s::StandState, trepath::AbstractString; kr = nothing, inlin
     # input (metric/base/intree.f:302-306). US-FIA DB ingest stays imperial (metric defaults false).
     return ingest_tree_records!(s, records; metric = s.variant isa BritishColumbia ||
                                                      s.variant isa Ontario, irdplv = irdplv)
+end
+
+"INTREE without a readable data set: only its DEBUG text."
+function _dbg_no_trees(s::StandState, irdplv::Integer)::Int
+    dbg_any(s) && (dbg_intree_open!(s, irdplv, false); dbg_intree_last!(s, false, false, 0); dbg_intree_leave!(s, 0, 0, false, false))
+    return 0
 end
 
 # The rest of a unit, one READ at a time: the reader stops at the -999 record, and the unit stays just after it.
@@ -102,11 +109,12 @@ Assign a `Vector{TreeRecord}` into the stand's `TreeList`, applying the intree.f
 per-record fixups (subplot/IPVEC numbering, dead-tree partition, species resolution,
 crown/defect/topkill/birth-age). Shared by the `.tre`/`.csv` file loader and the DBS
 database-input path (`fia_database.jl`) so both produce byte-identical tree state.
-`irdplv` > 0 (IRDPLV) hands each new plot's site fields to ESPLT1; `org` = vorganon/org_intree.f (no plot fold, NPNVRS=1).
+`irdplv` > 0 (IRDPLV) hands each new plot's site fields to ESPLT1; `org` = vorganon/org_intree.f (no plot fold, NPNVRS=1), `rows` the
+record numbers of `records` in that file and the number of all, as the screen drops trees before they come here.
 Returns the number of live trees appended.
 """
 function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric::Bool = false, db::Bool = false,
-                              irdplv::Integer = 0, org::Bool = false)
+                              irdplv::Integer = 0, org::Bool = false, rows::Vector{Int} = Int[])
     t = s.trees
     p = s.plot
     # intree.f:103 / :327-328: a second read of the stand starts after the points of the first and matches only its own
@@ -141,12 +149,13 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     # leave room for one more (IREC1+1 < IREC2), and a new plot must not be the (MAXPLT+1)th; else ERRGRO(.FALSE.,13) with
     # IRECRD records read and PLOT COUNT LSTKNT=IPTKNT. Fatal ⇒ the run stops (MEASURED FVSsn_up: 3000 live records ⇒
     # "NUMBER READ =  3000; PLOT COUNT =  1" though the file ends there; 2999 run; 501 one-tree plots ⇒ "501; …=501").
-    maxtre = variant_maxtre(s.variant); ndead0 = Int(t.ndead); irecrd = Int(s.control.irecrd)
+    maxtre = variant_maxtre(s.variant); ndead0 = Int(t.ndead); irecrd = Int(s.control.irecrd); irec0 = irecrd
     # intree.f:328-338 IPTINV=1: every plot folds onto the first one met, whose IPVEC becomes 1 when a second id appears (ESPLT1
     # has the first id by then); metric/base/intree.f:325 reads every id as 1.
     fold1 = !org && s.control.iptinv_set && p.points_inv == 1
     room() = t.n + length(dead) + ndead0 < maxtre
     noted = String[]; iscrn = 0                                 # INTREE's notes on the main report (io/echo_base.jl)
+    dbg_any(s) && dbg_intree_open!(s, irdplv, org); tr = dbg_any(s) && dbg(s, org ? "ORG_INTREE" : "INTREE", 0)
     room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = Int(s.control.lstknt)); return 0)   # MORDAT re-entry
     # a second read of the stand (TREEDATA twice): the dead records of the first wait at the end of the list, as in IREC2..MAXTRE
     seq0 = s.calib.input_seq; hold = 0
@@ -154,8 +163,9 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         hold = length(t.dbh) - ndead0
         for k in ndead0:-1:1; move_dead_record!(t, hold + k, n0 + k); end
     end
-    for rec in records
-        irecrd += 1; s.control.irecrd = Int32(irecrd)
+    for (krec, rec) in enumerate(records)
+        irecrd = org ? irec0 + rows[krec] : irecrd + 1; s.control.irecrd = Int32(irecrd)
+        tr && (org ? dbg_org_rows!(s, t.n + 1, irec0, krec == 1 ? 1 : rows[krec-1] + 1, rows[krec]) : dbg_intree_rec!(s, rec, krec, irecrd, db, npnvrs))
         rec.id > 9999999 && rpt(s, metric ? "(' IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')" : "('IN INTREE: TREE ID NUMBER IS LARGER THAN MAXIMUM',' ALLOWED')")
         if db
             dec = rec.decay
@@ -257,6 +267,11 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)   # GO TO 10 check
     end
 
+    if org
+        tr && dbg_org_rows!(s, t.n + 1, irec0, isempty(records) ? 1 : rows[end-1] + 1, rows[end])
+        irecrd = irec0 + rows[end]; s.control.irecrd = Int32(irecrd)
+    end
+    tr && dbg_intree_last!(s, db, org, org ? rows[end] : length(records))
     if tail >= 0 && slot !== nothing && t.n < length(t.dbh)
         k = t.n + 1
         t.stale_icr[k], t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k], t.stale_cut[k] = slot
@@ -275,6 +290,9 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         t.mort_code[i] = (rec.history == 8 || rec.history == 9) ? Int32(9) : Int32(7)
         t.ndead += 1
         push!(dead_seq, sq)
+    end
+    for (k, (rec,)) in enumerate(dead)                          # intree.f:544-564 LBIRTH(IREC2), filled from MAXTRE down
+        k < length(t.slot_lbirth) - t.n && (t.slot_lbirth[end + 1 - k] = rec.birth_age > 0f0)
     end
     # intree.f:544-546: the first dead record read goes to IREC2 = MAXTRE (IREC2 restarts at MAXTP1 for every read,
     # intree.f:88), so IDTREE(MAXTRE) = its id — kept until another load files a dead record there.
@@ -299,6 +317,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     isempty(records) || (fvb.last_ith = prev_ith)
     iscrn > 0 && rpt(s, "(/,T12,'**** NOTE: ',I5,' TREE RECORDS HAVE BEEN',' SCREENED OUT BY THE DIAMETER SCREEN.')", iscrn)
     db && ke(s, "(T12,'NUMBER ROWS PROCESSED:',I5)", irecrd)
+    dbg_any(s) && dbg_intree_leave!(s, irecrd, npts, db, org)
     return t.n - n0
 end
 
@@ -311,8 +330,7 @@ above ITRN (TreeList.slot_lbirth, the reported TreeAge of the records that later
 never set it). Slot ITRN+1 instead takes Control.intree_tail when a record was read after the last live one.
 MEASURED FVSkt_up, 10 FIA stands in one keyfile: the bare stand 22404917010497 after 196396140020004 reports ActPt 2
 (the previous stand's IPVEC(1)) and its ES records the ages of the slots the previous stand left LBIRTH on; FVSjl wrote
-0/0 (single-stand runs: 0/0 on both). Not modelled: FVS's input-dead records sit at IREC2..MAXTRE with their own LBIRTH,
-which matters only to a following stand reaching those slots.
+0/0 (single-stand runs: 0/0 on both). The input-dead records leave theirs at MAXTRE, MAXTRE−1, …
 """
 function carry_intree_commons!(s::StandState, prev::StandState)
     c = s.control; pc = prev.control

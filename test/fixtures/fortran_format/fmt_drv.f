@@ -30,4 +30,6 @@ C     Reference output for src/io/fortran_format.jl (test/unit/test_fortran_form
       D=2.675D0
       WRITE(*,908) D,D,1.D0/3.D0
   908 FORMAT(F6.2,F10.4,F20.15)
+      WRITE(*,909) 1.5D0,-0.25D0,0.D0,1.D123,3.14159265358979D-7
+  909 FORMAT(' S: ',5D20.10)
       END

@@ -112,31 +112,39 @@ const _BM_HT_COF6 = Float32[
 # bm/htgf.f CASE(11,12,15) (:260-425) — Johnson's SBB height growth for WB/LM/AS, the raw 10-yr HTG before the 999
 # tail (HTMAX cap, 0.1 floor, SCALE·XHT·EXP(HTCON)) that the caller applies. Out-of-fitted-range trees ⇒ 0.1 (:305-325).
 function _bm_sbb_htg(s::StandState, i::Int, sp::Int, d::Float32, h::Float32, relden::Float32,
-                     iage::Int, icyc::Int, cur_year::Integer, iy1::Integer)
+                     iage::Int, icyc::Int, cur_year::Integer, iy1::Integer, D::Bool = false)
     t = s.trees
     iicr = trunc(Int, Float32(t.crown_pct[i]) / 10f0 + 0.5f0); iicr > 9 && (iicr = 9); iicr < 1 && (iicr = 1)
     k = iicr <= 2 ? 1 : (iicr <= 7 ? 2 : 3)
     cof = (sp == 11 || sp == 12) ? _BM_HT_COF1 : _BM_HT_COF6
     cof1 = cof[1,k]; cof2 = cof[2,k]; cof3 = cof[3,k]; cof4 = cof[4,k]; cof5 = cof[5,k]
     cof6 = cof[6,k]; cof7 = cof[7,k]; cof8 = cof[8,k]; cof9 = cof[9,k]
+    if D && !(h <= 4.5f0 || d <= 0.1f0)
+        rptl(s, " HTI, BARK= ", h, bm_bratio(s.coef.species, sp, d)); rpt(s, "(' COFS= ',9F10.4)", view(cof, :, k)...)
+        ((0.1f0 + cof1) <= d || (4.5f0 + cof2) <= h) || _dbg_sbb_xi!(s, d, h, cof1, cof2)
+    end
     # small / out-of-fitted-range ⇒ HTG=0.1 (bm/htgf.f:278,305-325); REGENT overrides small trees anyway.
     (h <= 4.5f0 || d <= 0.1f0 || (0.1f0 + cof1) <= d || (4.5f0 + cof2) <= h) && return 0.1f0
     y1 = (d - 0.1f0) / cof1; y2 = (h - 4.5f0) / cof2
     fby1 = flog(y1 / (1f0 - y1)); fby2 = flog(y2 / (1f0 - y2))
     z = (cof4 + cof6 * fby2 - cof7 * (cof3 + cof5 * fby1)) * fpow(1f0 - cof7 * cof7, -0.5f0)
+    D && _dbg_sbb_y!(s, k, d, h, y1, y2, cof1, cof2)
     # ZBIAS: AZBIAS=BZBIAS=0 for all BM SBB species (bm/htgf.f:145-147) ⇒ ZBIAS≡0, inert.
     if sp == 12 || sp == 15                         # LM/AS bias correction (NOT WB) — bm/htgf.f:357
         zadj = 0.1f0 - 0.10273f0 * z + 0.00273f0 * z * z
         zadj < 0f0 && (zadj = 0f0)
         z += zadj
     end
+    D && _dbg_sbb_z!(s, i, k, d, y1, y2, fby1, fby2, z)
     # bm/htgf.f:365-390 young-small-tree HTG accelerator (Targhee). Cycle-1 only, young (10<IXAGE<40), D<9, Z<2.
     if iage > 0 && icyc == 0
         ixage = iage + cur_year - iy1
+        D && rptl(s, " I, ISPC, IXAGE= ", i, sp, Int(ixage))
         if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
             fint = Float32(cycle_period_at(s.control, icyc))
             zadja = 0.3564f0 * t.diam_growth[i] * fint / htg_period(s.variant)   # :375 ZADJ=.3564*DG(I)*FINT/YR
             closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
+            D && rpt(s, _F_SBB_9650Z, 0f0, s.plot.elevation, Float32(ixage), zadja, fint, htg_period(s.variant), t.diam_growth[i], closur)
             zadja *= closur
             (iicr == 9 || iicr == 8) && (zadja *= 1.1f0)
             z += zadja; z > 2.0f0 && (z = 2.0f0)
@@ -148,8 +156,10 @@ function _bm_sbb_htg(s::StandState, i::Int, sp::Int, d::Float32, h::Float32, rel
     psi = cof8 * fpow((dia - 0.1f0) / (0.1f0 + cof1 - dia), cof9) *
           fexp(z * fpow(1f0 - cof7 * cof7, 0.5f0) / cof6)
     hnew = (psi / (1f0 + psi)) * cof2 + 4.5f0
+    D && rpt(s, "(1X,'IN HTCALC DIA=',F7.3,'DIA+10=',F7.3,'HTI',F7.1,'DIA GR=',F8.3,'Z=',E15.8,'NEW H=',F8.1)", d, dia, h, t.diam_growth[i], z, hnew)
     hnew < h && (hnew = h)
     htg = hnew - h; htg < 0.1f0 && (htg = 0.1f0)
+    D && rptl(s, " I,HHT,HTI,HTG(I)= ", i, hnew, h, htg)
     return htg
 end
 
@@ -162,24 +172,28 @@ function height_growth!(s::StandState, ::BlueMountains; scale::Float32 = 1.0f0)
     iy1 = Int(s.control.cycle_year[1]); cur_year = current_cycle_year(s); icyc = Int(s.control.cycle)
     # Every record reaches label 161 (bm/htgf.f:540-571) — PROB≤0 ones with HTG=0 — so TEMHTG and the size cap apply
     # to all of them (a record above the cap leaves HTGF with HTG=0.1).
-    @inbounds for i in 1:t.n
-        htg = _bm_htg_large(s, i, scale, avh, relden, iage, iy1, cur_year, icyc)
+    D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
+    D && (_dbg_htgf_enter!(s); _dbg_htgf_begin!(s); _dbg_htgf_mults!(s))
+    @inbounds for kk in 1:t.n
+        i = D ? Int(ord[kk]) : kk
+        htg = _bm_htg_large(s, i, scale, avh, relden, iage, iy1, cur_year, icyc, D)
+        D && dbg_mark(s, i)
         t.temhtg[i] = htg                                  # bm/htgf.f:546 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, t.height[i], s.control.sp_size_cap[t.species[i], 4])   # :550-553 SIZCAP
     end
+    D && _dbg_htgf_leave!(s)
     return s
 end
 
 # bm/htgf.f:205-545 one record's HTG up to TEMHTG (scaled, ·MISHGF, before the size cap).
 function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, relden::Float32, iage::Int, iy1::Int,
-                       cur_year, icyc::Int)::Float32
+                       cur_year, icyc::Int, D::Bool = false)::Float32
     p, t, c = s.plot, s.trees, s.calib
     site_lo = s.coef.species[:site_lo]; site_hi = s.coef.species[:site_hi]
     @inbounds begin
         t.tpa[i] <= 0f0 && return 0f0
         sp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
         (d <= 0f0 || h <= 0f0) && return 0f0
-        sp == 6 && return 0f0                              # WJ(6) height from REGENT
         xht = active_multiplier(s.control, :htg, sp, cur_year)   # bm/htgf.f:183,201 MULTS(2)→XHT=XHMULT(ISPC) (HTGMULT)
         sindx = p.sp_site_index[sp]
         # bm/htgf.f:213-221: FINDAG runs for EVERY species (the SBB WB/LM/AS too) BEFORE the model split, so the
@@ -187,6 +201,8 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
         # (HTMAX = AHMAX+BHMAX·SI: 85 ft WB/LM, 75 ft AS, findag.f DATA).
         sitage, sitht, htmax, agmax = bm_findag(sp, h, sindx)
         htcon = fexp(c.htg_cor[sp])
+        D && dbg_findag(s, s.variant, i, sp, d, 0f0, h)
+        nine(g) = rpt(s, _F_BM_9000, g, c.htg_cor[sp], 0f0, t.wk1[i], h + g, i, sp)
         if h >= htmax
             slo = site_lo[sp]; shi = site_hi[sp]
             si = sindx; si > shi && (si = shi); si <= slo && (si = slo + 0.5f0)
@@ -198,11 +214,14 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
         # SITAGE>AGMAX (htgf.f:237) precedes the SELECT CASE; WB/LM get SITAGE=0 from FINDAG and AS's closed-form
         # SITAGE exceeds AGMAX only above HTMAX, so the SBB species never take it — the order is kept anyway.
         if sitage <= agmax && (sp == 11 || sp == 12 || sp == 15)
-            htg = _bm_sbb_htg(s, i, sp, d, h, relden, iage, icyc, cur_year, iy1)
+            htg = _bm_sbb_htg(s, i, sp, d, h, relden, iage, icyc, cur_year, iy1, D)
             (h + htg > htmax) && (htg = htmax - h)        # htgf.f:524-527 999: TEMPH=H+HTG > HTMAX ⇒ HTG=HTMAX−H
             htg < 0.1f0 && (htg = 0.1f0)                  # :528
+            D && nine(scale * xht * htg * htcon)
             return scale * xht * htg * htcon * mis_hg_mult(s, i)   # :529 SCALE*XHT*HTG*EXP(HTCON); :545 ·MISHGF
         end
+        # bm/htgf.f:250 WJ goes to label 999 with HTG=0 and leaves it with the 0.1 floor (REGENT replaces it below 99")
+        sp == 6 && (D && nine(scale * xht * 0.1f0 * htcon); return scale * xht * 0.1f0 * htcon * mis_hg_mult(s, i))
         # potential height growth
         local pothtg::Float32
         if sitage > agmax
@@ -210,6 +229,7 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             (sp == 10 || sp == 17) && (pothtg = max(-1.31f0 + 0.05f0 * sindx, 0.1f0))
         else
             pothtg = bm_htcalc(sindx, sp, sitage + 10f0) - sitht
+            D && (rptl(s, " ISPC,I,HT,AGP10= ", sp, i, h, sitage + 10f0); dbg_htcalc(s, s.variant, sp, sindx, sitage + 10f0))
             pothtg < 0.1f0 && (pothtg = 0.1f0)
         end
         # modifiers
@@ -228,9 +248,16 @@ function _bm_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
         htgmod >= 2f0 && (htgmod = 2f0)
         htgmod <= 0.1f0 && (htgmod = 0.1f0)
         htg = pothtg * htgmod
+        if D
+            dbg_htgf_mod!(s, i, sp, avh, BM_RHR[sp], BM_RHYXS[sp], BM_RHM[sp], BM_RHB[sp])
+            rpt(s, "(' HTGF',I5,13F9.2)", t.crown_pct[i], t.crown_ratio[i], p.basal_area, t.diam_growth[i], h, pothtg, _dbg_bal(s, i), avh, htg,
+                _dbg_pccf(s, i), t.birth_age[i], sitage > agmax ? 0f0 : bm_htcalc(sindx, sp, sitage + 10f0), htgmod)
+        end
         # cap at HTMAX, then scale + calibration
         (h + htg > htmax) && (htg = htmax - h)
         htg < 0.1f0 && (htg = 0.1f0)
+        D && nine(scale * xht * htg * htcon)
         return scale * xht * htg * htcon * mis_hg_mult(s, i)   # bm/htgf.f:529 SCALE*XHT*HTG*EXP(HTCON); :545 ·MISHGF
     end
 end
+const _F_BM_9000 = "(' 9000 HTGF, HTG=',F8.4,' HTCON=',F8.4,' H2COF=',F12.8,' WK1=',F8.4/,' HTNEW=',F8.4,' I=',I4,' ISPC=',I2)"

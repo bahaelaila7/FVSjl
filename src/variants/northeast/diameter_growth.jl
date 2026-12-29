@@ -65,23 +65,31 @@ end
 Outside-bark DBH increment (in) for tree `i` over one cycle — the 10 annual
 DGF steps. Pure (no calibration COR / bark here; the caller applies those).
 """
-function ne_diameter_increment(s::StandState, i::Integer, ebau::Vector{Float32})::Float32
+function ne_diameter_increment(s::StandState, i::Integer, ebau::Vector{Float32}, D::Bool = false)::Float32
     tr = s.trees; sp = Int(tr.species[i])
     sd = s.coef.species
     b1 = sd[:dg_b1][sp]; b2 = sd[:dg_b2][sp]; b3 = sd[:dg_b3][sp]
     sitear = s.plot.sp_site_index[sp]
     d0 = tr.dbh[i]; d0 <= 0f0 && return 0f0
     d = d0
-    @inbounds for _ in 1:10
+    @inbounds for loop in 1:10
         # ne/dgf.f:131-151 REAL*4 with gfortran's libm: EXP → expf, (QTRBA/.0054542)**.5 → powf(x,0.5) (gfortran does
         # not fold **.5 to sqrt without -funsafe-math). Native Julia exp/sqrt were 1 ULP off now and then, which the
         # 10-step iteration amplified (MEASURED live FVSne 9740818010661 cycle 2: WK2 15 ULP off on SM/sp93 records).
         potbag = b1 * sitear * (1f0 - fexp(-(b2 * d))) * 0.7f0
         gmod = ne_balmod(b3, ebau, d)
+        if D                                                    # ne/dgf.f:134-147; WRITE(16,*) goes to the report as well (JOSTND=16)
+            rptl(s, " ILOOP,I,ISPC,SITE,D,DGB1,DGB2,POTBAG= ", loop, i, sp, sitear, d, b1, b2, potbag)
+            rptl(s, "I=", i, " POTBAG=", potbag, " SITEAR=", sitear, " D=", d, " ISPC=", sp, " BAGMOD=", gmod, " PCT(I)=", tr.crown_ratio[i])
+            rptl(s, " AFTER BALMOD BAGMOD,HT,AVH= ", gmod, tr.height[i], s.plot.avg_height)
+            m = dbg_statics(s); m[:dgf_d] = d; m[:dgf_gmod] = gmod
+        end
         deld = potbag * gmod
+        D && rptl(s, " I,POTBAG,BAGMOD,DELD= ", i, potbag, gmod, deld)
         qtrba = deld + d * d * 0.0054542f0
         d = fpow(qtrba / 0.0054542f0, 0.5f0)
     end
+    D && (dbg_statics(s)[:dgf_temd] = d)
     return d - d0
 end
 
@@ -102,12 +110,16 @@ function ne_dgf!(s::StandState)
     ba = sd[:bark_intercept]; bb = sd[:bark_slope]
     ebau = zeros(Float32, 50); ne_badist!(ebau, s)
     copyto!(s.scratch.ne_ebau, ebau)              # /TWIGCOM/ EBAU persists until the next DGF (read by REGENT(LESTB))
-    @inbounds for i in 1:t.n
+    D = dbg(s, "DGF"); ord = dbg_ord(s, D)
+    D && _dbg_dgf_enter!(s)
+    @inbounds for k in 1:t.n
+        i = D ? Int(ord[k]) : k
         d = t.dbh[i]; d <= 0f0 && continue
         sp = Int(t.species[i])
         bark  = bark_ratio(ba, bb, sp, d)
         dib   = d * bark
-        diagr = ne_diameter_increment(s, i, ebau) * bark
+        diagr = ne_diameter_increment(s, i, ebau, D) * bark
+        D && rptl(s, " I,TEMD,DIAM,BARK,DIAGR= ", i, dbg_statics(s)[:dgf_temd], d, bark, diagr)
         # COR2 bark-growth compensation (dgf.f:158, LDCOR2-gated) THEN the DIAGR≥.0001 floor (dgf.f:159) —
         # the floor is NOT calibration-gated and guarantees DDS>0, so NE dgf has NO −9.21 clamp (dgf.f:169),
         # unlike SN's dgf!. (Was wrongly carrying the SN −9.21 isms; the floor bottoms WK2 near −8.6.)
@@ -115,7 +127,16 @@ function ne_dgf!(s::StandState)
         diagr < 0.0001f0 && (diagr = 0.0001f0)
         dds   = diagr * (2f0 * dib + diagr)
         wk2[i] = flog(dds) + c.dg_cor[sp]               # dgf.f:162 ALOG → logf
+        if D
+            m = dbg_statics(s)
+            rptl(s, " I,ISPC,COR2,DIAGR,LDCOR2= ", i, sp, ctl.dg_cor2[sp], diagr, ctl.dg_cor2_on)
+            rptl(s, " I,DIAGR,DIAM(I),BARK,DDS= ", i, diagr, d, bark, dds)
+            rptl(s, " DDS=", dds, m[:dgf_gmod], "  DDS=", dds, " DIAGR=", diagr)
+            rptl(s, " I,DDS,COR,WK2= ", i, dds, c.dg_cor[sp], wk2[i])
+            rpt(s, "(' IN DGF, I=',I4,',  ISPC=',I3,',  DBH=',F7.2,',  BA=',F9.3,',  LOG(DDS)=',F7.4)", i, sp, m[:dgf_d], s.plot.basal_area, dds)
+        end
     end
+    D && _dbg_dgf_leave!(s)
     return s
 end
 

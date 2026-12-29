@@ -43,29 +43,21 @@ ext_stub_keywords(::BritishColumbia) = ("COVER", "ECON", "FERTILIZ")
 ext_stub_keywords(::Union{CentralCalifornia,OregonCoast,Olympic}) = ("RDIN",)
 ext_stub_keywords(::AbstractVariant) = ()
 
-# Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs the models in the variants FVS last linked them in
-# (`linked_insects`), DFTM, POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW) with the repairs of docs/patches/insects_*.patch, and follows live's rejection (FVS11,
-# block unread) elsewhere and for BMIN (Westwide Pine Beetle), which needs the landscape module and whose stub (exbm.f) stops live.
-# docs/FVS_SOURCE_BUGS.md "Insect models".
-# In a landscape run BMIN is read in a variant that had a program with the beetle, and DFTM is rejected: every program of 2014 linked its stub.
-disabled_insect_keywords(s) = s.control.insects_all ? () : s.control.ev_x.ppe === nothing ? ("BMIN",) :
-    wwpb_ppe_linked(s.variant) ? ("DFTM",) : ("DFTM", "BMIN")
+# Every current FVS build links the ex*.f stubs for the insect and rust models. FVSjl runs a model in every variant that has a tree of one of its host
+# species (`linked_insects`). The host tables are FVS's own where the last program of the variant, or its source, had them; the others are
+# in data/insect_hosts.csv (engine/insect_hosts.jl). DFTM, POPDYN (MPB), GENDEFOL and SETPRBIO (WSBW) run with the repairs of docs/patches/insects_*.patch.
+# Elsewhere live's rejection stands: FVS11, and the block is not read. BMIN (Westwide Pine Beetle) runs in a landscape, and in an ordinary run
+# as a landscape of one stand (engine/wwpb_one.jl), in the variants with a host of the beetle. docs/FVS_SOURCE_BUGS.md "Insect models".
+disabled_insect_keywords(s) = (s.control.insects_all || wwpb_ppe_linked(s.variant)) ? () : ("BMIN",)
 
-# The insect and rust models by variant, from the last programs that had them: the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC
-# the 2012 FVSbcc list. Two more have their data in the source but were never linked: DFB in CR (dfblkdcr.f), and in KT all but MPB, from the files
-# without a variant in their name (dfblkd.f, tminit.f, bwebk.f, bwebms.f, brblkd.f). Those are written for NI, whose 11 species KT has, and FVSkt
-# was linked with NI's mpblkd.f. The other variants have no host-species map in FVS.
-linked_insects(::Union{BlueMountains,EastCascades,Teton}) = ("DFB", "MPB", "WSBW", "DFTM")
-linked_insects(::CentralIdaho)       = ("DFB", "MPB", "WSBW")
-linked_insects(::InlandEmpire)       = ("DFB", "MPB", "BRUST", "DFTM")
-linked_insects(::Utah)               = ("DFB", "MPB", "DFTM")
-linked_insects(::PacificNorthwest)   = ("DFB",)
-linked_insects(::CentralRockies)     = ("DFB", "MPB", "BRUST")
-linked_insects(::EasternMontana)     = ("MPB", "WSBW", "DFTM")
-linked_insects(::Kootenai)           = ("DFB", "MPB", "WSBW", "BRUST", "DFTM")
-linked_insects(::SouthCentralOregon) = ("MPB", "WSBW", "BRUST", "DFTM")
-linked_insects(::BritishColumbia)    = ("DFB", "WSBW")
-linked_insects(::AbstractVariant)    = ()
+# The models of each variant. FVS had them in the 2018 bin/FVS<v>x_sourceList.txt (bebb2771), and for BC in the 2012 FVSbcc list; DFB in CR
+# (dfblkdcr.f) and all but MPB in KT (dfblkd.f, tminit.f, bwebk.f, bwebms.f, brblkd.f, written for NI, whose 11 species KT has) were in the source
+# but never linked. A model is left out only where the variant has no tree of its host species; the reason stands behind each line.
+linked_insects(::Klamath)                          = ("DFB", "WSBW", "BRUST", "DFTM")          # no lodgepole pine
+linked_insects(::SoutheastAlaska)                  = ("MPB", "WSBW", "DFTM")                   # no Douglas-fir, no white pine
+linked_insects(::Union{LakeStates,Northeast,Ontario}) = ("WSBW", "BRUST")                      # white spruce, eastern white pine
+linked_insects(::Union{CentralStates,Southern})    = ("BRUST",)                                # eastern white pine
+linked_insects(::AbstractVariant)                  = ("DFB", "MPB", "WSBW", "BRUST", "DFTM")
 unlinked_insect(s, kw) = kw in ("DFB", "MPB", "BRUST", "WSBW", "DFTM") && !s.control.insects_all && !(kw in linked_insects(s.variant))
 
 """
@@ -259,7 +251,8 @@ end
 
 function errgro!(s::StandState, ierrn::Integer; irecnt::Integer = 0, irec1::Integer = 0, irecrd::Integer = 0)
     # the ICCODE update precedes errgro.f:9000 (DBSERROR / fvsSetRtnCode), so it happens even after a fatal
-    1 <= ierrn <= length(ERRGRO_SEVERITY) && rcdset!(s, ERRGRO_SEVERITY[ierrn])
+    1 <= ierrn <= length(ERRGRO_SEVERITY) && !(ierrn == 21 && s.control.error_code == 1) &&
+        rcdset!(s, ERRGRO_SEVERITY[ierrn])                                  # (FVS21: errgro.f:258 `IF (ICCODE .LT. 1) ICCODE=2`)
     _errgro_report(s, Int(ierrn), irecnt, irec1, irecrd)
     # After a fatal ERRGRO, FILClose has closed the output database (filopn.f:253 DBSCLOSE): DBSERROR finds no connection
     # and the row is lost (MEASURED FVSsn_up: the FVS09 initre.f:333 raises right after FVS38 is absent from FVS_Error).
@@ -470,7 +463,7 @@ end
 # then HBDECD matches the code against PCOML, else the IHB = IFIX(ARRAY2) sequence number in 1..NPA; unresolved and
 # not LPVXXX ⇒ FVS14. The PVREF6 rows (incl. blank HABPVR) come from each build's pvref6.f (data/<v>/pvref6_all.csv).
 const _R6PV = Dict{Symbol,Any}()
-function _r6pv(key::Symbol, dir::AbstractString)
+function _r6pv(key::Symbol, dir::DataDir)
     get!(_R6PV, key) do
         m = Dict{Tuple{String,String},String}(); codes = Set{String}(); refs = Set{String}()
         for l in readlines(joinpath(dir, "pvref6_all.csv"))[2:end]
@@ -531,8 +524,8 @@ function _pvall(path::AbstractString)
         (m, codes, refs)
     end
 end
-const _R5HABT = Dict{String,Vector{String}}()
-_r5habt(dir::AbstractString) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
+const _R5HABT = Dict{Union{DataDir,String},Vector{String}}()
+_r5habt(dir::DataDir) = get!(() -> [String(strip(l)) for l in readlines(joinpath(dir, "r5habt.csv"))[2:end]],
                                     _R5HABT, dir)
 _crdecd(k::AbstractString, tab) = isempty(k) ? 0 : something(findfirst(==(uppercase(first(k, 8))), tab), 0)
 
@@ -567,7 +560,7 @@ end
 # KODFOR). The PVREF branches only fire while KODTYP ≤ 0; an unresolved code (the R5HABT/PCOML text loop and the
 # IHB sequence number both fail) is FVS14 unless LPVXXX.
 function _r56_habtyp_errs(pv::AbstractString, cpvref::AbstractString, kodtyp::Integer, kodfor::Int, ir5::Bool,
-                          ir6::Bool, dir::AbstractString, pcoml, dflt::NTuple{2,Int})
+                          ir6::Bool, dir::DataDir, pcoml, dflt::NTuple{2,Int})
     errs = Int[]; lpvxxx = false; k0 = String(strip(pv)); k = k0; r = String(strip(cpvref))
     a2 = Int(kodtyp); kod = Int(kodtyp)
     # the R5HABT/PCOML text loop (habtyp.f:268-283) compares KARD2(1:8) AS PASSED — STDINFO hands it the raw keyword field
@@ -672,8 +665,8 @@ const _CR_R2_KEEP1 = Set(["201", "2010", "20101", "20102", "202", "2020", "20202
     "20406", "20409", "204090", "2110", "20103"])
 const _CR_R2_KEEP2 = Set(["20201", "20304", "202030", "204", "20205", "20402", "203", "20404", "20302", "20407",
     "204091", "20306", "202", "20401", "202010", "20403", "202031", "204040", "20206", "20408", "20410"])
-_cr_habt(name::AbstractString) = get!(() -> [String(strip(l)) for l in readlines(joinpath(CR_DATADIR, name))[2:end]],
-                                      _R5HABT, joinpath(CR_DATADIR, name))
+const _CR_HABT = Dict{String,Vector{String}}()                    # by the path of the file, which set_root! can change
+_cr_habt(name::AbstractString) = (f = joinpath(CR_DATADIR, name); get!(() -> [String(strip(l)) for l in readlines(f)[2:end]], _CR_HABT, f))
 """
     cr_habtyp(pv, cpvref, kodtyp, kodfor) -> (kodtyp, itype, errs)
 

@@ -25,12 +25,8 @@ const TT_PMDSQ = Float32[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
 const TT_VARADJ = Float32[0.80, 0.70, 0.55, 0.70, 0.50, 1.00, 0.90, 0.50, 0.60, 0.85,
                           0.70, 0.70, 0.70, 1.00, 0.90, 1.10, 0.75, 0.90]
 
-# tt/ttmrt.f — redistribute TOKILL across the treelist by PERCENTILE (PCT = t.crown_ratio) + species tolerance
-# (EFFTR), via a geometric progression converging to kill exactly TOKILL. OVERWRITES `killed`. If tokill==0
-# (below-SDI/background), TOKILL = Σ current killed (redistribute the background). NC/OH get the extra CRI factor.
-function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandState, n::Int)
-    t = s.trees
-    efftr = Vector{Float32}(undef, n); temwk2 = zeros(Float32, n)
+# tt/ttmrt.f:97-131 — the mortality efficiency of each record; returns PASS1.
+function _varmrt_efftr!(efftr, s, ::Teton, t::TreeList, n::Int)
     pass1 = 0f0
     @inbounds for i in 1:n
         pct = Float32(t.crown_ratio[i])                      # PCT (BA percentile)
@@ -41,6 +37,16 @@ function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandSt
                                             peff * TT_VARADJ[sp] * 0.01f0
         pass1 += t.tpa[i] * efftr[i]
     end
+    return pass1
+end
+
+# tt/ttmrt.f — redistribute TOKILL across the treelist by PERCENTILE (PCT = t.crown_ratio) + species tolerance
+# (EFFTR), via a geometric progression converging to kill exactly TOKILL. OVERWRITES `killed`. If tokill==0
+# (below-SDI/background), TOKILL = Σ current killed (redistribute the background). NC/OH get the extra CRI factor.
+function _tt_ttmrt!(killed::AbstractVector{Float32}, tokill::Float32, s::StandState, n::Int)
+    t = s.trees
+    efftr = Vector{Float32}(undef, n); temwk2 = zeros(Float32, n)
+    pass1 = _varmrt_efftr!(efftr, s, Teton(), t, n)
     if tokill == 0f0
         @inbounds for i in 1:n; tokill += killed[i]; end
     end
@@ -158,6 +164,7 @@ end
 
 function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
+    dbg_any(s) && dbg_morts!(s, s.variant, fint)
     n = t.n; n == 0 && return _clim_mort_empty!(s, fint)   # ITRN=0 ⇒ morts.f still reaches CLMORTS
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
     ba = p.basal_area
@@ -395,6 +402,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     @label morts45
     # Climate-FVS mortality (tt/morts.f CALL CLMORTS — after the base mortality and TPAMRT, immediately before
     # FIXMORT), THISYR = IY(ICYC)+FINT/2. Inert unless a CLIMATE keyword activated s.climate.
+    dbg_any(s) && _tr_clmorts_off(s)
     (s.climate !== nothing && s.climate.active) &&
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     apply_fixmort!(s, killed, n, fint)

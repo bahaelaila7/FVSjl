@@ -251,6 +251,22 @@ function mr_fire_tables!(s)
     return
 end
 
+# fofem_input of FMSOILHEAT (fmsoilheat.f:85-234)
+function _fm_soil_input(s, mois::Matrix{Float32}, crburn::Float32)
+    fs = s.fire; c = zeros(Float32, 11, 2)
+    @inbounds for j in 1:11, k in 1:2, l in 1:4; c[j, k] = c[j, k] + fs.cwd[j, k, l]; end
+    big(k) = (c[4, k], 0.5f0 * c[5, k], 0.5f0 * c[5, k] + c[6, k], c[7, k] + c[8, k] + c[9, k])
+    dc = ntuple(i -> fuel_moisture(i, s.variant)[1, 5], 4); m = mois[1, 5]; duff = c[11, 1] + c[11, 2]
+    v = s.variant
+    return FofemInput(c[1, 1] + c[1, 2], c[2, 1] + c[2, 2], c[3, 1] + c[3, 2], big(2), big(1), max(0.45f0, duff), duff / 12f0, c[10, 1] + c[10, 2],
+                      fs.flive[1], fs.flive[2], 0f0, 0f0, crburn * 100f0, mois[1, 2] * 100f0, mois[1, 4] * 100f0, m * 100f0,
+                      algslp(m, collect(dc), Float32[5, 10, 15, 25]),
+                      m <= (dc[1] + dc[2]) / 2f0 ? 1 : m <= (dc[2] + dc[3]) / 2f0 ? 2 : m <= (dc[3] + dc[4]) / 2f0 ? 3 : 4, Int(fs.user.soiltp),
+                      v isa Union{CentralStates,LakeStates,Northeast,Ontario} ? 4 : v isa Southern ? 3 :
+                      v isa Union{Klamath,Olympic,PacificNorthwest,WestCascades} ? 2 : 1,
+                      v isa Northeast ? 8 : v isa LakeStates ? 7 : 5)
+end
+
 """
     fm_soilheat!(s, year, mois, burnseas, crburn)
 
@@ -258,21 +274,13 @@ FMSOILHEAT (fire/vbase/fmsoilheat.f): every fire that carries reports its soil h
 FOFEM's message goes to the main output instead. The crown loads (TCLOAD) only enter FOFEM's 0-999 tons/acre checks and are passed as 0.
 """
 function fm_soilheat!(s, year::Int, mois::Matrix{Float32}, burnseas::Int, crburn::Float32)
-    fs = s.fire; c = zeros(Float32, 11, 2)
-    @inbounds for j in 1:11, k in 1:2, l in 1:4; c[j, k] = c[j, k] + fs.cwd[j, k, l]; end
-    big(k) = (c[4, k], 0.5f0 * c[5, k], 0.5f0 * c[5, k] + c[6, k], c[7, k] + c[8, k] + c[9, k])
-    dc = ntuple(i -> fuel_moisture(i, s.variant)[1, 5], 4); m = mois[1, 5]; duff = c[11, 1] + c[11, 2]
-    v = s.variant
-    p = FofemInput(c[1, 1] + c[1, 2], c[2, 1] + c[2, 2], c[3, 1] + c[3, 2], big(2), big(1), max(0.45f0, duff), duff / 12f0, c[10, 1] + c[10, 2],
-                   fs.flive[1], fs.flive[2], 0f0, 0f0, crburn * 100f0, mois[1, 2] * 100f0, mois[1, 4] * 100f0, m * 100f0,
-                   algslp(m, collect(dc), Float32[5, 10, 15, 25]),
-                   m <= (dc[1] + dc[2]) / 2f0 ? 1 : m <= (dc[2] + dc[3]) / 2f0 ? 2 : m <= (dc[3] + dc[4]) / 2f0 ? 3 : 4, Int(fs.user.soiltp),
-                   v isa Union{CentralStates,LakeStates,Northeast,Ontario} ? 4 : v isa Southern ? 3 :
-                   v isa Union{Klamath,Olympic,PacificNorthwest,WestCascades} ? 2 : 1,
-                   v isa Northeast ? 8 : v isa LakeStates ? 7 : 5)
+    p = _fm_soil_input(s, mois, crburn)
+    rpt_on(s) || (first(fm_fofem(p)) == "" || rcdset!(s, 2); return)          # without the report FOFEM's message still sets the exit status
+    _tr_fmsoilheat(s, year, burnseas, p)
     msg, tmp, d60, d275 = fm_fofem(p)
     gen_id!(s, :soil)
     if msg != ""
+        rcdset!(s, 2)                                      # fmsoilheat.f:245
         # fofem_msg is an array of single characters: FORMAT (/' ******** ERROR: …:', A) starts over for each of them
         for ch in msg; print(_mrep(s).out, "\n ******** ERROR: FMSOILHEAT MESSAGE TEXT:", ch, "\n"); end
         return

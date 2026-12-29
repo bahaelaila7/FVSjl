@@ -2,14 +2,14 @@
 # PPE (Parallel Processing Extension) — MXHRVP multistand harvest scheduling.
 # =============================================================================
 # Faithful port of the PPBASE "multistand treatment scheduling" subsystem
-# (recovered source scratchpad/ppe/recovered/ppbase/hv*.f, from FVS rev bc6e2377^;
+# (recovered source ppe/recovered/ppbase/hv*.f (work file, not kept), from FVS rev bc6e2377^;
 # every `HV`-prefixed name = multistand policy simulation). A landscape harvest-flow
 # allocator: once per master cycle, for each user-defined harvest *policy* it selects
 # which stands to cut so a landscape TARGET is met, cutting stands in PRIORITY order.
 #
 # This file ports the DETERMINISTIC allocation kernels; each is validated bit-exact
 # against a gfortran-16 driver-golden over the pristine Fortran (the wwpb/bmatct recipe:
-# scratchpad/ppe/mxhrvp/driver_hvsel.f linked over the historical FVSppe objects).
+# test/oracle/drivers/ppe/driver_hvsel.f linked over the historical FVSppe objects).
 # The `MXHRVP=10` policy cap and the status-code legend are from PPHVCM.F77.
 #
 # Status codes (IHVSTA, per stand × policy — PPHVCM.F77):
@@ -177,7 +177,7 @@ place so the stands forming a contiguous region with the subject are at the top 
 `areas[s]` = stand `s`'s area (acres); `border(i,j)::Float32` = the shared-border length of
 stands `i,j` (≥ 0 if they share a border, < 0 if not — SPNBBD's `X.GE.0.0` test). Returns
 the total contiguous area and `nneig`. Float32 area accumulation, bit-exact vs the Fortran
-(driver-golden scratchpad/ppe/mxhrvp/driver_spcntg.f). Grows the region breadth-first from
+(driver-golden test/oracle/drivers/ppe/driver_spcntg.f). Grows the region breadth-first from
 the subject: each contiguous stand `i` pulls in any not-yet-added stand `j` sharing a border
 (swapping it up into the contiguous block), until no frontier stand has an outside neighbor.
 """
