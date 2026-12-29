@@ -215,7 +215,7 @@ function op_cset!(s, icyc::Integer)
     o = _opcom(s); o === nothing && return
     o.cyc = icyc
     ppe_opsrt!(s, o)
-    o.img1 = Int(o.imgpts[icyc, 1]); o.img1 == 0 && return
+    o.img1 = icyc > MAXCYC ? 0 : Int(o.imgpts[icyc, 1]); o.img1 == 0 && return          # after the last cycle of a run of 40: opcset.f:35 reads beyond IMGPTS(MAXCYC,2); no activity is due there
     o.img2 = Int(o.imgpts[icyc, 2])
     for i in o.img1:o.img2; o.iopcyc[i] = o.iopsrt[i]; end
     ppe_opcset!(s, o)
