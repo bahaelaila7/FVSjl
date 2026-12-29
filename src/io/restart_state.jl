@@ -185,7 +185,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     end
     code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
-    _w_fire!(c, K, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s); _w_svs!(c, s, code)
+    _w_fire!(c, K, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s); _w_svs!(c, s, code)
     return c
 end
 
@@ -434,6 +434,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
         setval!(c, :SDIBC, e); setval!(c, :SDIBC2, f)
     end
     code >= 3 && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
+    code >= 5 && setval!(c, :LFIRE, s.cover isa CoverState && s.cover.active ? s.cover.lfire : run.fire_now)                  # FMMAIN; DENSE after it takes OLDBA
     code == 5 && (setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi);
         m.ontrem <= 0f0 && setval!(c, :SDIBC, val(c, :SDIAC)))
     if code >= 5 && m.ontrem <= 0f0 && s.control.zeide_sdi && r !== nothing && trunc(Int, b / gs + 0.5f0) != r.sdi                                  # root disease has killed trees since: the row's value, rounded

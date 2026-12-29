@@ -13,8 +13,12 @@ const _RST_CVROWV = (:CFBXHT => :cfbxht, :PCXHT => :pcxht, :PROXHT => :proxht, :
 const _RST_CVSHR = (:PGT0 => :pgt0, :CLOW => :clow, :CMED => :cmed, :CTALL => :ctall, :TOTLCV => :totlcv, :ASHT => :asht, :SBMASS => :sbmass, :TWIGS => :twigs, :ISTAGE => :istage)
 const _RST_CVSHRV = (:ISSP => :issp, :SCV => :scv, :SHT => :sht, :SPB => :spb, :SCOV => :scov, :INDSP => :indsp, :CIND => :cind, :HIND => :hind, :PIND => :pind)
 
-function _w_cover!(c::FvsCommon, s::StandState, code::Int)
-    q = s.cover; (q isa CoverState && q.active && haskey(c, :COVOPT)) || return
+function _w_cover!(c::FvsCommon, K::KeyRun, code::Int)
+    s = K.s::StandState; q = s.cover; (q isa CoverState && q.active && haskey(c, :COVOPT)) || return
+    if code == 6                                                                         # CVBROW of the end of the cycle comes before the stop point (gradd.f:200), in FVSjl after it
+        d = deepcopy(s); q = d.cover::CoverState; cover_cvbrow!(q, d, stand_ba(d), stand_ccf(d))
+        a = _opcom(d).iact; for i in axes(a, 1); a[i, 1] == 900 && i <= size(c[:IACT], 1) && c[:IACT][i, 1] == 900 && (c[:IACT][i, 4] = a[i, 4]); end
+    end
     setval!(c, :LCVGO, true); setval!(c, :IP1, Int(val(c, :ICYC)) + 1); for (f, g) in _RST_CVS; setval!(c, f, getfield(q, g)); end
     k = q.calib; for (f, g) in _RST_CVCAL; setval!(c, f, getfield(k, g)); end
     for (f, g) in _RST_CVCALV; copyto!(c[f], getfield(k, g)); end
@@ -24,7 +28,8 @@ function _w_cover!(c::FvsCommon, s::StandState, code::Int)
         iov, iun, itun, _ = _cvb_habitat(q.ihtype)
         for (f, y) in (:IOV => iov, :IUN => iun, :ITUN => itun, :INF => _cvb_inf(variant_code(s.variant), Int(s.plot.forest_idx)), :IGFHAB => q.ihtype == 520, :ICEHAB => q.ihtype == 530); setval!(c, f, y); end
     end
-    for r in q.rows
+    m = Int(val(c, :ICYC)) + 1                                                           # CVPUT writes cycles 1 to IP1, also those an earlier stand left (/CVCOM/ is not cleared)
+    for r in Iterators.flatten((sort!(CoverRow[r for r in values(K.cover_mem) if r.slot <= m]; by = r -> r.slot), q.rows))
         (i, j) = (r.slot, r.ithn); j == 2 && (c[:LTHIND][i] = 1); c[:ICVAGE][i] = r.icvage
         for (f, g) in _RST_CVROW; c[f][i, j] = getfield(r, g); end
         for (f, g) in _RST_CVROWV; for (m, y) in enumerate(getfield(r, g)); c[f][i, j, m] = y; end; end
@@ -39,31 +44,37 @@ function _w_cover!(c::FvsCommon, s::StandState, code::Int)
         code == 6 && (i = Int(val(c, :ICYC)) + 1; (c[:PGT0][i, 1], c[:TOTLCV][i, 1], c[:SBMASS][i, 1], c[:TWIGS][i, 1]) = (y.pgt0, y.totlcv, b, w))
     end
     copyto!(c[:TRECW], 1, c[:CRWDTH], 1, Int(s.trees.n))
+    for i in 1:m; K.cover_mem[i] = _cover_row(c, q, i, 1, true); end                         # what the next stand finds after this one has stopped
     return
 end
 
-function _r_cover!(c::FvsCommon, s::StandState, code::Int)
+"Cycle `i`, before (1) or after a cut (2), as CVSUM's arrays have it."
+function _cover_row(c::FvsCommon, q::CoverState, i::Int, j::Int, shrub::Bool)::CoverRow
+    w(f) = c[f][i, j, :]
+    h = shrub ? ShrubRow((c[f][i, j] for (f, _) in _RST_CVSHR)..., (w(f) for f in (:ISSP, :SCV, :SHT, :SPB, :SCOV, :TRSH))...,
+                         (w(f)[1:length(q.show)] for f in (:INDSP, :CIND, :HIND, :PIND))...) : nothing
+    return CoverRow(i, j, c[:IY][i], c[:TIMESD][i, j], h, (w(f) for f in (:TXHT, :PCXHT, :PROXHT, :VOLXHT, :CFBXHT))...,
+                    (c[f][i, j] for f in (:TRETOT, :TPCTCV, :TPROAR, :TCVOL, :TOTBMS, :STDHT, :SDIAM))..., c[:ICVAGE][i], w(:TRSH))
+end
+
+function _r_cover!(c::FvsCommon, K::KeyRun, code::Int)
     haskey(c, :LCVGO) && val(c, :LCVGO) != 0 || return
-    q = s.cover; q isa CoverState || (q = s.cover = CoverState()); q.active = true
+    s = K.s::StandState; q = s.cover; q isa CoverState || (q = s.cover = CoverState()); q.active = true
     for (f, g) in _RST_CVS; setfield!(q, g, _rst_from(fieldtype(CoverState, g), val(c, f))); end
     k = q.calib; for (f, g) in _RST_CVCAL; setfield!(k, g, _rst_from(fieldtype(ShrubCalib, g), val(c, f))); end
     for (f, g) in _RST_CVCALV; _rst_load!(k, g, c[f]); end
     k.computed = true; k.residc = 0f0; fill!(k.residh, 0f0); q.sage0 = q.sage; q.show = Int.(c[:ISHOW][1:Int(val(c, :NSHOW))])
     q.rep_path = q.joshrb == 16 ? "" : "fort.$(q.joshrb)"; q.lcvnoh && (q.nohead_path = "fort.$(q.jcvnoh)")
+    ic = Int(val(c, :ICYC)); empty!(K.cover_mem); for i in 1:ic+1; K.cover_mem[i] = _cover_row(c, q, i, 1, true); end      # CVGET brings them back over what is there
     code == 7 && return
     any(!iszero, c[:PCON]) && (q.shrub_const = ShrubConst(c[:PCON][:], (c[:TCON][1], c[:TCON][2]), c[:HCON][:], c[:CCON][:]))
-    ic = Int(val(c, :ICYC)); iy = c[:IY]; empty!(q.rows); w(f, i, j) = c[f][i, j, :]
-    q.lcov && for i in max(q.icvbgn, 1):ic, j in 1:2
+    empty!(q.rows)
+    q.lcov && q.icvbgn > 0 && for i in q.icvbgn:ic, j in 1:2
         j == 2 && c[:LTHIND][i] == 0 && continue
-        h = q.lbrow && c[:TIMESD][i, j] <= 40f0 ?
-            ShrubRow((c[f][i, j] for (f, _) in _RST_CVSHR)..., (w(f, i, j) for f in (:ISSP, :SCV, :SHT, :SPB, :SCOV, :TRSH))...,
-                     (w(f, i, j)[1:length(q.show)] for f in (:INDSP, :CIND, :HIND, :PIND))...) : nothing
-        push!(q.rows, CoverRow(i, j, iy[i], c[:TIMESD][i, j], h, (w(f, i, j) for f in (:TXHT, :PCXHT, :PROXHT, :VOLXHT, :CFBXHT))...,
-                               (c[f][i, j] for f in (:TRETOT, :TPCTCV, :TPROAR, :TCVOL, :TOTBMS, :STDHT, :SDIAM))..., c[:ICVAGE][i], w(:TRSH, i, j)))
+        push!(q.rows, _cover_row(c, q, i, j, q.lbrow && c[:TIMESD][i, j] <= 40f0))
     end
-    m = code == 6 ? ic + 1 : ic; q.tsd = Float32[c[:TIMESD][i, 1] for i in 1:m]; q.timesd = q.tsd[m]; q.iage = val(c, :IAGE); q.shrubs = nothing; q.lfire = val(c, :LFIRE) != 0
-    q.lcov && q.lbrow && q.timesd <= 40f0 && (q.shrubs = (ShrubCycle(c[:PGT0][m, 1], val(c, :TCOV), c[:PB][:], c[:SH][:], Float32[], c[:PBCV][:], Float32[], c[:TOTLCV][m, 1], Int[], c[:PCON][1]),
-                                                          c[:SBMASS][m, 1], c[:TWIGS][m, 1]))
+    q.tsd = Float32[c[:TIMESD][i, 1] for i in 1:ic]; q.timesd = c[:LTHIND][ic] != 0 ? c[:TIMESD][ic, 2] : q.tsd[ic]; q.iage = val(c, :IAGE); q.shrubs = nothing; q.lfire = val(c, :LFIRE) != 0
+    code == 6 && (q.sage -= c[:IY][ic+1] - c[:IY][ic])      # CVBROW, which FVS has called before this stop point, comes again with its CVCNOP. FVS leaves that out: LCVATV is lost (gradd.f:261)
     (q.oldtpa, q.ormsqd, q.ocvcur) = (val(c, :OLDTPA), val(c, :ORMSQD), c[:OCVCUR][7]); q.grincr_cyc = code >= 3 ? ic : 0
     return
 end

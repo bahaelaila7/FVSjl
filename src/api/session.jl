@@ -450,7 +450,8 @@ function _take_run!(ses::FvsSession, K::KeyRun, old::Union{Nothing,KeyRun}, name
         kr = K.reader.kr; kr0 = old.reader.kr
         union!(kr.written, kr0.written)
         for (u, f) in kr0.units; get!(kr.units, u, f); end
-        merge!(K.cover_mem, old.cover_mem)
+        own = K.s.cover isa CoverState && K.s.cover.active ? Int(K.s.control.cycle) + 2 : 0      # CVGET reads the cycles 1 to IP1
+        for (i, r) in old.cover_mem; i > own && (K.cover_mem[i] = r); end
         K.svs_index_open |= old.svs_index_open; K.case = max(K.case, old.case); npic = max(npic, svs_pictures(old))
     end
     npic = K.svs_nimage = max(npic, K.svs_nimage); K.s.svs isa SVSState && (K.s.svs.nimage = npic)

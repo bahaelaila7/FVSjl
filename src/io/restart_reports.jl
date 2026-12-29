@@ -127,4 +127,9 @@ function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
     return
 end
 "ESOUT and GENPRT delete them when they have printed them. ESOUT leaves the first alone after OUTPUT 0 (IPRINT, esout.f)."
-_drop_scratch(K::KeyRun) = foreach(k -> k === :regen && (K.s::StandState).control.es_iprint == 0 || rm(_scratch(K.base, k); force = true), (:regen, :gen))
+function _drop_scratch(K::KeyRun)
+    s = K.s::StandState; m = _mrep(s)
+    s.control.es_iprint == 0 || rm(_scratch(K.base, :regen); force = true)
+    m === nothing || isempty(get(m.e, :gen, ())) || rm(_scratch(K.base, :gen); force = true)       # GENPRT returns at once without a report: a later stand's text stays
+    return
+end

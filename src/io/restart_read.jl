@@ -145,7 +145,7 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         d = s.density; copyto!(d.ptbal_stale, 1, c[:PTBALT], 1, n); d.ptbal_stale_n = n; d.pct_stale = c[:PCT][1:n]; np = length(d.point_ba); pt(f) = Float32[i <= length(c[f]) ? c[f][i] : 0f0 for i in 1:np]
         d.dense_stale = vcat(Float32[val(c, f) for f in (:BA, :AVH, :RMSQD, :RELDEN, :TPROB)], pt(:PTBAA), pt(:PCCF), pt(:PTPA))
     end
-    _r_fire!(c, s, code; vol = K.col !== nothing); _r_keys!(c, s, code); (code == 7 || K.run !== nothing) && _r_rd!(c, s, code); _r_climate!(c, s, code); _r_cover!(c, s, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
+    _r_fire!(c, s, code; vol = K.col !== nothing); _r_keys!(c, s, code); (code == 7 || K.run !== nothing) && _r_rd!(c, s, code); _r_climate!(c, s, code); _r_cover!(c, K, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
     return
 end
 
@@ -344,7 +344,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         code == 5 && for i in 1:n; t.tpa[i] = c[:PROB][i] - t.mort_pa[i]; end
         key = Float32[t.prev_dbh[i] for i in 1:n]
         code == 5 && apply_defect_changes!(s)                                    # VOLKEY (update.f) comes after this stop point
-        run.gc = GrowCycle(Float32(per), nl, old, key, nothing, lt, lt, false, m.after[4], m.after[3], m.after[5], val(c, :SDIAC), c[:OACC][7], c[:OMORT][7])
+        run.gc = GrowCycle(Float32(per), nl, old, key, nothing, lt, lt, s.cover isa CoverState && s.cover.active, m.after[4], m.after[3], m.after[5], val(c, :SDIAC), c[:OACC][7], c[:OMORT][7])
     end
     return
 end
