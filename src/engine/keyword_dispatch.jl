@@ -1211,7 +1211,7 @@ end
 # so/ca/nc habtyp.f — STDINFO habitat decode for the mixed Region-5/Region-6 variants. FORKOD first (initre.f
 # STDINFO), then the region split on the post-FORKOD KODFOR:
 #   SO: R5 = 505,506,509,511,701,514   R6 = 601,602,620,799
-#   CA: R5 = KODFOR<600                R6 = KODFOR≥600
+#   CA, OC: R5 = KODFOR<600            R6 = KODFOR≥600
 #   NC: R5 = <600, 705, 800            R6 = 611, 712
 # R6: HBDECD against PCOML (numeric 1..NPA = sequence number, alpha = PA match); on KODTYP==0 the fallback
 # treats IFIX(ARRAY2) in NR5+1..NR5+NPA as a KODTYP (ITYPE = IHB−NR5, NR5=406) — e.g. SO 455 → PCOML(49).
@@ -1225,12 +1225,14 @@ function r56_stdinfo_itype!(s::StandState, field::AbstractString, array2::Real):
     elseif v isa CentralCalifornia
         ca_forkod!(p); kodfor = Int(p.user_forest_code)
         ir6 = kodfor >= 600; pcoml = CA_PCOML
+    elseif v isa OregonCoast                                                       # links ca/habtyp.f, pvref6.f and ecocls.f
+        ir6 = OC_JFOR[oc_forkod(p.user_forest_code)] >= 600; pcoml = CA_PCOML
     else
         kodfor = NC_JFOR[nc_forkod!(p)]
         ir6 = kodfor == 611 || kodfor == 712; pcoml = NC_PCOML
     end
     ir6 || return Int32(0)
-    isempty(p.pv_ref) || return s.control.ev_x.hab_kodtyp                         # PVREF6's code (or the default) through HABTYP
+    isempty(p.pv_ref) || return max(s.control.ev_x.hab_kodtyp - Int32(406), Int32(0))   # PVREF6's code (or the default) through HABTYP: KODTYP = ITYPE + NR5
     return Int32(r6_pcoml_index(field, array2, pcoml))
 end
 
@@ -1248,14 +1250,20 @@ function dbs_force_case!(s::StandState)
     _dbs_openable(c.dbs_out_file) || return s              # dbscase.f:151-199: no table can be made, CASEID stays blank
     c.case_cn === nothing && (c.case_cn = c.stand_cn)
     if c.case_snap === nothing                              # dbscase.f:256-258 REMOVEQUOTES: for the rest of the run, the reports included
-        nq(x) = replace(x, '\'' => ' ')
-        s.plot.stand_id = nq(s.plot.stand_id); s.plot.mgmt_id = nq(s.plot.mgmt_id); c.title = nq(c.title)
+        case_unquote!(s)
     end
     # dbscase.f:266-279: the row is INSERTed now, with NPLT/MGMID/ITITLE/SAMWT/SLSET as they stand
     c.case_snap === nothing && (c.case_snap = (stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
         title = String(strip(c.title)), sample_weight = s.plot.sample_weight,
         groups = _case_groups(c), updated = false))
     c.dbs_caseid_set = true
+    return s
+end
+
+"DBSCASE's REMOVEQUOTES (dbscase.f:255-258): apostrophes in the ids and the title become blanks, for the reports that follow too."
+function case_unquote!(s::StandState)
+    nq(x) = occursin('\'', x) ? replace(x, '\'' => ' ') : x
+    s.plot.stand_id = nq(s.plot.stand_id); s.plot.mgmt_id = nq(s.plot.mgmt_id); s.control.title = nq(s.control.title)
     return s
 end
 
@@ -1372,7 +1380,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
             # 900); jl read 0, fell back to CFS551, and took ITS SDI max of 815.
             pcoml = v isa WestCascades ? WC_PCOML : PN_PCOML
             p.habitat_code = hbdecd(rec.fields[2], rec.values[2], pcoml)
-        elseif v isa SouthCentralOregon || v isa CentralCalifornia || v isa Klamath
+        elseif v isa SouthCentralOregon || v isa CentralCalifornia || v isa OregonCoast || v isa Klamath
             # so/ca/nc habtyp.f: initre.f STDINFO runs `KODFOR=IFIX(ARRAY(1)); CALL FORKOD` BEFORE HABTYP, and
             # HABTYP picks the decode by the (post-FORKOD) KODFOR's region. Only the R6 forests consume the
             # habitat (sitset ECOCLS, gated on IFOR), so habitat_code carries ITYPE = the PCOML index there.
@@ -2531,8 +2539,8 @@ end
 # (`LNOTBK(1) .AND. ARRAY(1).NE.0.`) or placement between THEN and ENDIF (OPMODE) is ignored with the
 # ERRGRO(.TRUE.,55) warning. (Before 5d725206 a DATED card was OPNEW-scheduled with its blanks filled from the
 # standard in force at read time; that path, and jl's emulation of it, is gone.) Blank fields are carried as NaN
-# (skipped by _set_merch_sp!); the event is stored with year 0, which apply_volume_overrides! applies from the
-# first cycle (the inventory volumes use it too: init_merch_standards! replays the year-0 events).
+# (skipped by _set_merch_sp!). The cards are kept in `volume_specs`, apart from the activities, and apply from the inventory on
+# (init_merch_standards!, apply_volume_overrides!).
 _vol_date_given(rec::KeywordRecord) = length(rec.present) >= 1 && rec.present[1] && rec.values[1] != 0
 
 function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
@@ -2555,7 +2563,7 @@ function kw_volume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     pres(i) = length(rec.present) >= i && rec.present[i]
     fld = (3, 4, 5, 8, 9, 10)
     f = ntuple(k -> pres(fld[k]) ? Float32(v[fld[k]]) : NaN32, 6)
-    push!(s.control.volume_events,
+    push!(s.control.volume_specs,
           ScheduledActivity(Int32(0), Int32(217), (isp, f[1], f[2], f[3], f[4], f[5]), f[6]))
     return
 end
@@ -2608,7 +2616,7 @@ function kw_bfvolume!(s::StandState, rec::KeywordRecord; in_if::Bool = false)
     (_vol_date_given(rec) || in_if) && errgro!(s, 55)        # initre.f BFVOLUME: date / IF placement ignored
     pres(i) = length(rec.present) >= i && rec.present[i]
     f = ntuple(k -> pres(k + 2) ? Float32(v[k + 2]) : NaN32, 3)
-    push!(s.control.volume_events,
+    push!(s.control.volume_specs,
           ScheduledActivity(Int32(0), Int32(218), (isp, f[1], f[2], f[3], 0f0, 0f0), 0f0))
     return
 end
@@ -5381,10 +5389,6 @@ function _ev_done_flags!(s::StandState)
     return
 end
 
-# Keywords whose handlers append to a container but that FVS does not schedule under LOPEVN: the volume specifications apply
-# to the whole run (initre.f VOLUME/BFVOLUME: placement between THEN and ENDIF is ignored with FVS55).
-const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
-
 function _ev_capture!(f, s::StandState, kw::AbstractString)
     ev = s.control.ev_open
     lens = map(c -> c === nothing ? 0 : length(c), _ev_containers(s))
@@ -5394,7 +5398,6 @@ function _ev_capture!(f, s::StandState, kw::AbstractString)
     r = f()
     s.control.ev_x.fmin_in_event = false
     ev isa EvOpen || return r
-    kw in _EV_NOCAPTURE && return r
     for (k, c, n) in zip(_EV_KINDS, _ev_containers(s), lens)
         (c === nothing || length(c) <= n) && continue
         new = splice!(c, n+1:length(c))

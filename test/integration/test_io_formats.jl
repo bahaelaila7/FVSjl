@@ -349,3 +349,29 @@ end
         @test occursin("1990", sum)
     end
 end
+
+@testset "a converted tree file keeps every value" begin
+    d = mktempdir(); rec(plot, id; dbh = 8.5f0, crown = 5) = TreeRecord(plot, id, 2f0, 1, "DF", dbh, 0f0, 60f0, 0f0, 0f0, crown, (0, 0, 0, 0, 0, 0), 0, 0, (0, 0, 0, 0, 0), 0f0)
+    usual, wide = DEFAULT_TREE_FORMAT, FVSjl.WIDE_TREE_FORMAT
+    @test FVSjl.tree_format_for([rec(1, 1001), rec(2, 2011), rec(3, 3)]) == usual
+    # tree 11 of plot 1 was read back as plot 11, 53 percent crown as 3, 8.55 inches as 8.6
+    for r in (rec(1, 11), rec(1, 1001; crown = 53), rec(1, 1001; dbh = 8.55f0))
+        @test FVSjl.tree_format_for([r]) == wide && FVSjl.tree_file_keeps([r], wide)
+    end
+    yml = joinpath(d, "s.yaml"); f = joinpath(@__DIR__, "..", "..", "docs", "guide", "tutorials", "files")
+    cp(joinpath(f, "thin.yaml"), yml); cp(joinpath(f, "thin.csv"), joinpath(d, "s.csv"))
+    a = cd(() -> FVSjl.run_keyfile("s.yaml"), d); k = mktempdir()
+    convert_yaml_to_key(yml, joinpath(k, "s.key")); convert_csv_to_tre(joinpath(d, "s.csv"), joinpath(k, "s.tre"))
+    b = cd(() -> FVSjl.run_keyfile("s.key"; variant = FVSjl.InlandEmpire()), k)
+    @test split(a, '\n')[2:end] == split(b, '\n')[2:end]
+    @test_logs (:warn, r"do not fit") convert_csv_to_tre(joinpath(d, "s.csv"), joinpath(k, "t.tre"); fmt = usual)
+end
+
+@testset "a fire with stand pictures in a run that writes the summary only" begin
+    f = joinpath(@__DIR__, "..", "..", "docs", "guide", "tutorials", "files"); d = mktempdir()
+    cp(joinpath(f, "fire.yaml"), joinpath(d, "s.yaml")); cp(joinpath(f, "fire.csv"), joinpath(d, "s.csv"))
+    plain = cd(() -> FVSjl.run_keyfile("s.yaml"), d); n = count(endswith(".svs"), readdir(d))
+    @test occursin("2125", plain) && n > 12                                        # used to stop with an error in 2045
+    report = cd(() -> FVSjl.run_keyfile("s.yaml"; output = :mainout), d)
+    @test occursin("SUMMARY STATISTICS", report) && count(endswith(".svs"), readdir(d)) == n
+end

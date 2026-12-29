@@ -50,3 +50,11 @@ __pycache__/
 # work files
 scratchpad/
 .claude/
+# documentation website
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+
+# pictures of a run started in this folder, stands of the guide
+/*.svs
+/mystands/

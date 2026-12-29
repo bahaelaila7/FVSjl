@@ -13,7 +13,8 @@
 # still-ordered keyword stream — see docs/guide/KEYWORDS.md); pass `--flat` for the legacy
 # single `keywords:` list. The engine reads either form directly (run_keyfile /
 # read_tree_records), so this tool is for modernizing a legacy stand or producing a
-# legacy file for stock FVS. `tree-format` overrides the .tre FORMAT (default: SN).
+# legacy file for stock FVS. `tree-format` overrides the .tre FORMAT. Without it
+# trees that do not fit the usual layout are written in a wider one, which the .key made from the .yaml beside them names (TREEFMT).
 # =============================================================================
 using FVSjl
 
@@ -26,7 +27,7 @@ function main(args)
     end
     src, dst = pos[1], pos[2]
     isfile(src) || (println(stderr, "error: no such file: $src"); return 1)
-    tree_fmt = length(pos) >= 3 ? pos[3] : FVSjl.DEFAULT_TREE_FORMAT
+    tree_fmt = length(pos) >= 3 ? pos[3] : nothing
     try
         # `--flat` only affects the .key → .yaml direction; for that case route through
         # the writer with the flag, otherwise use the generic extension-driven translator.
@@ -41,6 +42,11 @@ function main(args)
         return 1
     end
     println("wrote ", dst)
+    if tree_fmt === nothing && lowercase(splitext(src)[2]) == ".csv" && lowercase(splitext(dst)[2]) == ".tre"
+        fmt = FVSjl.tree_format_for(FVSjl.read_trees_csv(src))
+        fmt == FVSjl.DEFAULT_TREE_FORMAT || println("These trees need a wider layout than usual. Put these lines before TREEDATA in the keyword file\n",
+            "(converting the .yaml beside the trees to .key does it for you):\n\nTREEFMT\n", fmt, "\n")
+    end
     return 0
 end
 

@@ -1,0 +1,249 @@
+code_fia,name
+10,fir
+11,Pacific silver fir
+12,balsam fir
+15,white fir
+17,grand fir
+18,corkbark fir
+19,subalpine fir
+20,California red fir
+21,Shasta red fir
+22,noble fir
+41,Port-Orford-cedar
+42,Alaska yellow-cedar
+43,Atlantic white-cedar
+57,juniper
+62,California juniper
+63,alligator juniper
+64,western juniper
+65,Utah juniper
+66,Rocky Mountain juniper
+68,eastern redcedar
+69,oneseed juniper
+71,tamarack
+72,subalpine larch
+73,western larch
+81,incense-cedar
+90,spruce
+91,Norway spruce
+92,Brewer spruce
+93,Engelmann spruce
+94,white spruce
+95,black spruce
+96,blue spruce
+97,red spruce
+98,Sitka spruce
+100,pine
+101,whitebark pine
+102,Rocky Mountain bristlecone pine
+103,knobcone pine
+104,foxtail pine
+105,jack pine
+106,twoneedle pinyon
+107,sand pine
+108,lodgepole pine
+109,Coulter pine
+110,shortleaf pine
+111,slash pine
+113,limber pine
+114,southwestern white pine
+115,spruce pine
+116,Jeffrey pine
+117,sugar pine
+118,Chihuahuan pine
+119,western white pine
+121,longleaf pine
+122,ponderosa pine
+123,Table Mountain pine
+124,Monterey pine
+125,red pine
+126,pitch pine
+127,gray pine
+128,pond pine
+129,eastern white pine
+130,Scotch pine
+131,loblolly pine
+132,Virginia pine
+133,singleleaf pinyon
+134,border pinyon
+137,Washoe pine
+142,Great Basin bristlecone pine
+143,Arizona pinyon
+201,bigcone Douglas-fir
+202,Douglas-fir
+211,redwood
+212,giant sequoia
+221,baldcypress
+222,pondcypress
+231,Pacific yew
+241,northern white-cedar
+242,western redcedar
+251,California torreya
+260,hemlock
+261,eastern hemlock
+263,western hemlock
+264,mountain hemlock
+298,other softwood
+299,other softwood
+311,southern sugar maple
+312,bigleaf maple
+313,boxelder
+314,black maple
+315,striped maple
+316,red maple
+317,silver maple
+318,sugar maple
+319,mountain maple
+321,Rocky Mountain maple
+322,bigtooth maple
+324,vine maple
+330,buckeye
+331,Ohio buckeye
+332,yellow buckeye
+333,California buckeye
+341,tree of heaven
+350,alder
+351,red alder
+352,white alder
+356,serviceberry
+361,Pacific madrone
+370,birch
+371,yellow birch
+372,sweet birch
+373,river birch
+374,water birch
+375,paper birch
+376,Alaska paper birch
+379,gray birch
+391,American hornbeam
+400,hickory
+401,water hickory
+402,bitternut hickory
+403,pignut hickory
+404,pecan
+405,shellbark hickory
+407,shagbark hickory
+408,black hickory
+409,mockernut hickory
+421,American chestnut
+431,giant chinquapin
+450,catalpa
+460,hackberry
+461,sugarberry
+462,common hackberry
+471,eastern redbud
+475,curlleaf mountain-mahogany
+478,birchleaf mountain-mahogany
+491,flowering dogwood
+492,Pacific dogwood
+500,hawthorn
+521,common persimmon
+531,American beech
+540,ash
+541,white ash
+542,Oregon ash
+543,black ash
+544,green ash
+545,pumpkin ash
+546,blue ash
+552,honeylocust
+555,loblolly-bay
+571,Kentucky coffeetree
+580,silverbell
+591,American holly
+600,walnut
+601,butternut
+602,black walnut
+611,sweetgum
+621,yellow-poplar
+631,tanoak
+641,Osage-orange
+650,magnolia
+651,cucumbertree
+652,southern magnolia
+653,sweetbay
+654,bigleaf magnolia
+660,apple
+680,mulberry
+690,tupelo
+691,water tupelo
+693,blackgum
+694,swamp tupelo
+701,eastern hophornbeam
+711,sourwood
+712,paulownia
+721,redbay
+730,California sycamore
+731,American sycamore
+740,cottonwood and poplar
+741,balsam poplar
+742,eastern cottonwood
+743,bigtooth aspen
+744,swamp cottonwood
+745,plains cottonwood
+746,quaking aspen
+747,black cottonwood
+748,Fremont cottonwood
+749,narrowleaf cottonwood
+760,cherry and plum
+761,pin cherry
+762,black cherry
+763,chokecherry
+768,bitter cherry
+800,oak
+801,California live oak
+802,white oak
+803,Arizona white oak
+804,swamp white oak
+805,canyon live oak
+806,scarlet oak
+807,blue oak
+809,northern pin oak
+810,Emory oak
+811,Engelmann oak
+812,southern red oak
+813,cherrybark oak
+814,Gambel oak
+815,Oregon white oak
+817,shingle oak
+818,California black oak
+819,turkey oak
+820,laurel oak
+821,valley oak
+822,overcup oak
+823,bur oak
+824,blackjack oak
+825,swamp chestnut oak
+826,chinkapin oak
+827,water oak
+828,Nuttall oak
+830,pin oak
+831,willow oak
+832,chestnut oak
+833,northern red oak
+834,Shumard oak
+835,post oak
+836,Delta post oak
+837,black oak
+838,live oak
+839,interior live oak
+843,silverleaf oak
+901,black locust
+920,willow
+922,black willow
+923,Bebb willow
+928,Scouler willow
+931,sassafras
+935,American mountain-ash
+950,basswood
+951,American basswood
+952,white basswood
+970,elm
+971,winged elm
+972,American elm
+974,Siberian elm
+975,slippery elm
+977,rock elm
+981,California-laurel
+998,other hardwood
+999,other tree

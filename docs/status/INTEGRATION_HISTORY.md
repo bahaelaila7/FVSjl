@@ -6,7 +6,10 @@
 
 ## Phase-4 code integration of 2026-12-27 (`out-1227`)
 
-@GATE@
+Full suite of 2026-12-29 (427 test files): 187,769 checks passed. Tiered suite: 24 variants, 2,488 cases, 12,483,632 values, 0 differences. 47 checks in 7 files failed;
+two were faults of FVSjl, repaired on `tidy-1229`: a VOLUME or BFVOLUME card inside IF … THEN was not applied (upstream_1220), and a run with a fire and stand pictures but without the
+main text report stopped with an error (svs_engine, svs_variants). The other four files (report, report_echo_base, core_resid, wsbwe) still expected the state before the insect
+models came to more variants and before the shared COR rule. After the repair the 7 files and all others that the later changes touch (77 in all) were run again and passed.
 
 | Area | What now matches live FVS |
 |---|---|

@@ -87,6 +87,7 @@ def groups(v):
     G['notre']=[c('NOTREES'),c('NOTREES')]
     ro=lambda p:[p%x for x in('0','1','2')]
     D=['SUMMARY','COMPUTDB','TREELIDB','CUTLIDB','ATRTLIDB','STRCLSDB','CALBSTDB','STATS1DB','VBCSUMDB','VBCTRLDB','VBCCUTDB','VBCATRDB','INVSTATS','RDSUM','RDDETAIL','RDBBMORT','DM_STND_SUM','ECONRPTS','POTFIRDB','FUELSOUT','FUELREDB','BURNREDB','MORTREDB','SNAGSUDB','SNAGOUDB','CARBREDB','DWDVLDB','DWDCVDB','CANFPROF','CLIMREDB','MISRPTS','BMPPIN','PPBMMAIN','PPBMTREE','PPBMBKP','PPBMVOL','STRCLASS','MORTRPT','CUTRPT','DEFECT','PPSTAND']
+    if v in('ie','cr','bc'): D=[x for x in D if not x.startswith('PPBM')]   # live refuses them (FVS11); FVSjl has the landscape pine beetle there
     G['dbs1']=[c('DATABASE'),c('DSNOUT'),'o1.db']+sum([[c(x),c(x,0),c(x,2)] for x in D],[])+['END']
     G['dbs2']=[c('DATABASE'),c('NOTDB'),c('DSNOUT'),'o2.db',c('SQLOUT',2),"UPDATE X SET Y='%StandID%'",'ENDSQL',c('SQLOUT'),'SELECT 1',' FROM Y','ENDSQL',c('DSNIN'),'stands.db',c('SQLIN',2),'SELECT Q FROM FVS_NONE','ENDSQL',c('SQLIN'),'','ENDSQL',c('STANDSQL'),"SELECT * FROM NOSUCHTABLE WHERE STAND_ID='%StandID%'",'ENDSQL',c('TREESQL'),'SELECT * FROM NOPE','ENDSQL',c('STANDSQL'),"SELECT NOCOL FROM FVS_STANDINIT_COND WHERE STAND_CN = '%Stand_CN%'",'ENDSQL',c('STANDSQL'),"SELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = 'none'",'ENDSQL',c('DSNOUT',1,1),'o2.db',c('COMPUTDB',1,1),c('CUTLIDB',2,1),'END']
     G['dbs3']=[c('DATABASE'),c('DSNIN'),'missing_file.db',c('STANDSQL'),"SELECT * FROM FVS_STANDINIT_COND",'ENDSQL','END',c('DATABASE'),'END']

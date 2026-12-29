@@ -6,23 +6,22 @@ FVSjl can be started like FVS (base/main.f90, base/cmdline.f), stops at the same
 ln -s /path/to/FVSjl/bin/FVS FVSie          # the variant comes from the name, as with FVS
 ./FVSie --keywordfile=stand.key
 
-julia --project bin/fvsjl-run.jl --variant IE --keywordfile=stand.key       # the same
+fvsjl run --variant IE --keywordfile=stand.key       # the same
 ```
 
-`bin/fvsjl-run.jl` takes FVS's arguments and its own (`stand.key --variant IE --output csv -o out.csv`, `--landscape`; [TOOLS.md](TOOLS.md)). With one of FVS's
+`fvsjl run` takes FVS's arguments and its own (`stand.key --variant IE --output csv -o out.csv`, `--landscape`; [TOOLS.md](TOOLS.md)). With one of FVS's
 arguments, or with nothing but the variant, it is the program FVS. A `.yaml` file works as the keyword file too.
 
-Every start of the program compiles code before the first stand runs, which takes minutes, much longer than the stand itself. To store the compiled code of the variants
-you use, write a file `LocalPreferences.toml` beside `Project.toml`:
+Julia compiles the model of a variant before its first stand runs, which takes minutes, much longer than the stand itself. `fvsjl run` keeps the compiled model, so this
+happens once for each variant. `bin/FVS` and Julia programs of your own do not; store the variants for them first:
 
-```toml
-[FVSjl]
-precompile = ["IE", "SN"]
+```bash
+fvsjl variants IE SN
 ```
 
-The next start builds FVSjl with these variants, once: about 3 minutes and 230 MB for the first, 80 seconds and 40 MB for each other. After that the first IE stand of a program took 5 seconds instead of 150.
-Results do not change. What the made-up stand of the build (`src/precompile.jl`) does not reach is still compiled when it is needed. Every change of the source builds the
-package again, so leave the list empty while you work on the code.
+This writes the variants into the file `LocalPreferences.toml` beside `Project.toml` (`precompile = ["IE", "SN"]` under `[FVSjl]`) and builds FVSjl with them, once: about 3 minutes and 230 MB for the first, 80 seconds and 40 MB for each other. After that the first IE stand of a program took 5 seconds instead of 150.
+Name only the variants you use: the build takes memory and time for each of them. All 24 at once needed more than 19 GB of memory (measured until it was stopped). Results do not change. What the made-up stand of the build (`src/precompile.jl`) does not reach is still compiled when it is needed. Every change of the source builds the
+package again, so leave the list empty (`precompile = []`) while you work on the code.
 
 ## Arguments
 

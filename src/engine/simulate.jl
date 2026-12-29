@@ -2596,6 +2596,7 @@ tables themselves (`dbo`). With a database the stand's case and the tables of th
 function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractString = "", date::AbstractString = "", time::AbstractString = "",
                         kwfile::AbstractString = isempty(keypath) ? "" : first(splitext(basename(keypath))),
                         all_rows::Bool = false, all_pf::Bool = false, has_db::Bool = true)
+    has_db && _dbs_openable(isempty(s.control.dbs_out_file) ? "FVSOut.db" : s.control.dbs_out_file) && case_unquote!(s)   # DBSREFERENCE, below
     sid = strip(s.plot.stand_id); mid = String(strip(s.plot.mgmt_id))
     # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
     # snapshots and append them to the DSNOUT database, in addition to the text `.sum`.
@@ -2807,9 +2808,9 @@ function run_start!(K::KeyRun)
         _tr_late(() -> svs_start!(s, stem; nimage0 = K.svs_nimage, new_index = !K.svs_index_open), s, :tr_svstart)
         K.svs_index_open = true
     end
+    col = stand_collect!(s, stats_res; case = K.case, kwfile = K.kwfile, date = K.date, time = K.time, all_rows = K.outfmt === :csv)
     sid = strip(s.plot.stand_id)
     mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
-    col = stand_collect!(s, stats_res; case = K.case, kwfile = K.kwfile, date = K.date, time = K.time, all_rows = K.outfmt === :csv)
     K.col = col; K.sio = IOBuffer()
     K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(sid), mgmt_id = mid, variant = variant_code(s.variant), date = K.date,
                       time = K.time, col.kw...)
@@ -2891,19 +2892,23 @@ function run_finish!(K::KeyRun)::Bool
 end
 
 """
-    run_keyfile(keypath; variant=Southern(), faithful=true, period=5) -> String
+    run_keyfile(keypath; variant = nothing, output = nothing, status = nothing, ...) -> String
 
-Full multi-stand run: project EVERY stand in `keypath` (the FVS `main.f` stand loop)
-and return the concatenated `.sum` text — one `-999` header + per-cycle rows per
-stand, nothing else (FVS's .sum). `output = :out` instead returns the report text FVS writes to the `.out`
-(JOSTND) that jl renders — the FFE Stand Carbon Report (fmcrbout.f, CARBREPT) and the COVER canopy statistics
-(cvout.f), the WRD BBOUT bark-beetle table (rdbout.f) — from the same single simulation; `output = :csv` the named-column summary; `report = io` also writes that
-report text to `io` whatever `output` returns. `output = :mainout` returns the whole main report (`.out`) and writes the text files of TREELIST, CUTLIST,
-ATRTLIST (`.trl`), FVSSTAND (`.fst`) and SNAGOUT (`.sng`) next to the keyword file. `status = Ref(0)` receives FVS's process exit status (main.f90:39-53:
-0, or 10·ICCODE — the highest ERRGRO severity / RCDSET code the run raised, see `rcdset!`). Each stand is set up (`notre!`/`setup_growth!`/`compute_volumes!`) and projected
-by `write_sum_file`, which runs the per-cycle loop including scheduled management
-(CUTS/ESTAB/fire). Stands are independent (`each_stand` gives each a fresh state with
-the tree format carried across), so this is also the unit of thread-parallelism.
+Run every stand of a keyword file (`.key` or `.yaml`) and return the results as text. The tree file has the same name and lies beside it.
+
+- `variant`: for example `InlandEmpire()`. Without it the `variant:` line of the `.yaml` file counts, else Southern.
+- `output`: what is returned
+  - `:sum`: FVS's summary, one line per cycle (the default)
+  - `:csv`: the same as a table with headings
+  - `:mainout`: FVS's main report (`.out`). The text files of TREELIST, CUTLIST, ATRTLIST (`.trl`), FVSSTAND (`.fst`) and SNAGOUT (`.sng`) are written next
+    to the keyword file
+  - `:out`: only the carbon, cover and bark beetle tables of the report
+- `status`: a `Ref(0)` that receives FVS's exit code: 0, 10 after a warning, 20 after an error, 30 after a severe one
+- `report`: a stream that receives the text of `:out` as well
+- `date`, `time`: the stamp in the header, for runs that must give the same text again
+
+Database tables, pictures and other files are written where the keywords say. Stands share nothing, so several calls can run at the same time in
+different threads.
 """
 function run_keyfile(keypath::AbstractString;
                      variant::Union{AbstractVariant,Nothing} = nothing,

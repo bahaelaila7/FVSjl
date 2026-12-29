@@ -389,5 +389,7 @@ Everything below was merged into `out-1227` with `git merge --no-ff`, each branc
 - DEBUG text: `dbg-1228`, `dbg1-1228` to `dbg4-1228`
 - command line, library, insects, tripling, events, stored code: `cli-1228`, `api-1228`, `ins-1228`, `tri-1228`, `evt-1229`, `pre-1229`
 
+- repairs after the full run, new order of `docs/`, user guide, installer, container: `tidy-1229`; the web app: `app-1229`
+
 All of them can be deleted once master is pushed, and so can every older branch on origin, which `out-1227` contains as well. **Keep:** `rst-1228` (restart files that FVS and FVSjl can
 exchange; unfinished side project, merged on its own later), `fia-east` (the sweep's branch), `gh-pages`, `gh-pages-redirect`.

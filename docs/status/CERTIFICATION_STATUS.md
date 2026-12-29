@@ -4,7 +4,7 @@ _Last updated 2026-12-29. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is 
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 **In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) and the DEBUG trace are ported and compared as well. No variant is certified yet: the full test suite on the final code and one last sweep of the FIA (Forest Inventory and Analysis) stands come first.
+(`.out`) and the DEBUG trace are ported and compared as well. The full test suite passed on 2026-12-29. No variant is certified yet: one last sweep of the FIA (Forest Inventory and Analysis) stands comes first.
 
 ## What "certified" means here
 
@@ -27,33 +27,33 @@ mistletoe, climate, root disease, economics, cover.
 
 | Group | Variant | Cases | Cells compared | Off |
 |---|---|---:|---:|---:|
-| Core | SN | 132 | 478,117 | 0 |
-|  | IE | 132 | 974,127 | 0 |
-|  | EM | 132 | 692,557 | 0 |
-|  | BM | 132 | 283,325 | 0 |
-| Western | TT | 110 | 511,958 | 0 |
-|  | NC | 110 | 246,850 | 0 |
-|  | PN | 110 | 513,395 | 0 |
-|  | EC | 110 | 317,671 | 0 |
-|  | WC | 110 | 345,365 | 0 |
-|  | SO | 110 | 823,342 | 0 |
-|  | UT | 110 | 520,506 | 0 |
-|  | KT | 110 | 666,684 | 0 |
-|  | CR | 110 | 435,352 | 0 |
-|  | CI | 110 | 216,098 | 0 |
-|  | AK | 90 | 433,208 | 0 |
-|  | CA | 100 | 439,154 | 0 |
-|  | WS | 110 | 564,828 | 0 |
-| Eastern | NE | 70 | 468,803 | 0 |
-|  | LS | 70 | 397,394 | 0 |
-|  | CS | 70 | 433,738 | 0 |
-|  | ON | 60 | 361,198 | 0 |
-| ORGANON | OC | 100 | 197,907 | 0 |
-|  | OP | 100 | 177,064 | 0 |
-| Canada | BC | 90 | 1,971,925 | 0 |
-| **All** | **24** | **2,488** | **12,470,566** | **0** |
+| Core | SN | 132 | 477,325 | 0 |
+|  | IE | 132 | 973,335 | 0 |
+|  | EM | 132 | 691,765 | 0 |
+|  | BM | 132 | 282,533 | 0 |
+| Western | TT | 110 | 511,298 | 0 |
+|  | NC | 110 | 246,190 | 0 |
+|  | PN | 110 | 512,717 | 0 |
+|  | EC | 110 | 317,011 | 0 |
+|  | WC | 110 | 344,705 | 0 |
+|  | SO | 110 | 822,676 | 0 |
+|  | UT | 110 | 519,846 | 0 |
+|  | KT | 110 | 666,024 | 0 |
+|  | CR | 110 | 434,692 | 0 |
+|  | CI | 110 | 215,438 | 0 |
+|  | AK | 90 | 432,626 | 0 |
+|  | CA | 100 | 438,543 | 0 |
+|  | WS | 110 | 564,129 | 0 |
+| Eastern | NE | 70 | 468,152 | 0 |
+|  | LS | 70 | 396,974 | 0 |
+|  | CS | 70 | 433,318 | 0 |
+|  | ON | 60 | 360,838 | 0 |
+| ORGANON | OC | 100 | 197,298 | 0 |
+|  | OP | 100 | 176,464 | 0 |
+| Canada | BC | 90 | 1,999,735 | 0 |
+| **All** | **24** | **2,488** | **12,483,632** | **0** |
 
-Cells counted on 2026-12-20. The last complete run, on 2026-12-25, had 0 differences in all 2,488 cases.
+The last complete run, on 2026-12-29, had 0 differences in all 2,488 cases.
 
 ## Known open items (2026-12-29)
 

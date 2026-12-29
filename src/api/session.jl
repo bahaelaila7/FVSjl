@@ -90,6 +90,7 @@ end
 fvs_stand(ses::FvsSession) = ses.run === nothing ? nothing : ses.run.s
 
 # ── cmdline.f: the codes ─────────────────────────────────────────────────────────────────────────────────────────────
+"The return code: -1 before the start, 0 while the run goes on, 1 after an error, 2 when all stands are done."
 fvsGetRtnCode(ses::FvsSession)::Int = ses.fvsRtnCode
 "A code other than 0 also closes the files (FILCLOSE)."
 function fvsSetRtnCode(ses::FvsSession, code::Integer)

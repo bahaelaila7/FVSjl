@@ -1,0 +1,2 @@
+// Before the page is drawn: light or dark, as chosen or as the system has it.
+(() => { let t = null; try { t = JSON.parse(localStorage.getItem("fvsjl.theme")); } catch { /* private window */ } const m = matchMedia("(prefers-color-scheme: dark)"), f = () => { let c = null; try { c = JSON.parse(localStorage.getItem("fvsjl.theme")); } catch { /* */ } document.documentElement.dataset.theme = c || (m.matches ? "dark" : "light"); }; void t; f(); m.addEventListener("change", f); })();

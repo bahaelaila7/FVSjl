@@ -140,7 +140,7 @@ end
 
 function write_sum_header(io::IO, nperiods::Integer, stand_id::AbstractString,
                           mgmt_id::AbstractString, sample_wt::Real, variant::AbstractString,
-                          date::AbstractString, time::AbstractString, nplots::Integer; cisn::AbstractString = "           ", rev::AbstractString = "")
+                          date::AbstractString, time::AbstractString, nplots::Integer; cisn::AbstractString = "           ", rev::AbstractString = FVS_VERSION_DATE)
     # sumout.f FORMAT 2 ('-999',I5,1X,A26,1X,A4,E15.7,5(1X,A),I3): the I5/I3 overflow to asterisks like the row fields
     @printf(io, "-999%s %-26s %-4s%s %-2s %-10s %-8s %-10s %-11s%s\n",
         _fi(nperiods, 5), stand_id, mgmt_id, _fortran_e15_7(Float32(sample_wt)), variant, date, time,

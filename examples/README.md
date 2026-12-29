@@ -18,6 +18,7 @@ fia/           163384065010854.{key,tre,yaml,csv}           ← a real FVS-ready
 western_ie/    western_ie.{key,tre,yaml,csv}                ← a WESTERN variant (Inland Empire) + THINBBA
 ffe_fire/      ffe_fire.{key,tre,yaml,csv}                  ← EXTENSION: FFE fire/fuels (SIMFIRE)
 regen/         regen.{key,tre,yaml,csv}                     ← EXTENSION: establishment / ingrowth (ESTAB)
+landscape_harvest/ landscape.{key,tre}                       ← three stands that share one harvest target (EC)
 convert_and_run.sh                            ← run + convert every form
 fia/export_and_run.sh                         ← FIA CNs → standalone files, then run/convert
 ```

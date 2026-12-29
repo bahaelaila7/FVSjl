@@ -366,6 +366,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_exitstatus.jl")   # exit status (STOP 10*ICCODE) + FFERT/ESTAB/DBS-SQL/label/photo/COVER/CLIMDATA warning paths vs FVS{ie,bm}_up
     include("integration/test_dbscase.jl")   # FVS_Cases/FVS_Error rows: early DBSCASE(1) case, US DBSCASE(2) update, BC no update + no FVS38, pre-DBSINIT ERRGRO
     include("integration/test_ev_habtype.jl")   # Event Monitor HABTYPE = ICL5 (evtstv.f:310) vs FVS{v}_up: every variant, STDINFO/SETSITE/PROCESS/DB paths
+    include("integration/test_sum_cases.jl")   # summaries of small keyword files vs FVS{v}_up: STDINFO habitat + reference code; a stand without trees
     include("integration/test_keyword_coverage.jl")# C8: SN keyword-coverage drop-in (37 scenarios) vs live FVSsn + yaml==key
     include("integration/test_translate.jl")# C8: YML/CSV<->.key/.tre conversion tool round-trips (translate_io)
     include("integration/test_parallel.jl") # pillar-3: multi-stand parallel run == serial, bit-identical, all variants
@@ -408,6 +409,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_fortran_format.jl")
     include("unit/test_undefined_memory.jl")           # places where FVS reads unset values or outside its arrays: SVS, landscape beetles, slot ITRN+1
     include("unit/test_keyword_docs.jl")                # every keyword of the FVS option tables has an entry in docs/guide/KEYWORDS.md
+    include("unit/test_guide.jl")        # the tables and listings of the tutorials, the function reference and the glossary links are up to date
     include("integration/test_debug_trace_base.jl")     # DEBUG text of the base routines (docs/testing/DEBUG_TRACE_BASE.md) vs FVS{v}_up
     include("integration/test_debug_trace_regeneration.jl")  # DEBUG text of REGENT, ESTAB and sprouting (docs/testing/DEBUG_TRACE_REGENERATION.md) vs FVS<v>_up, 24 variants
     include("integration/test_debug_stop.jl")           # DEBUG text of runs that stop at points 1-6 and go on from the restart file vs FVS{ie,sn}_up

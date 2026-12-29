@@ -1,0 +1,83 @@
+# FVSjl in the browser
+
+Choose a piece of forest, say what happens to it, and see what comes of it, next to the same forest left alone. You need no
+knowledge of forestry: words with a dotted line below them are explained when you point at them, and the whole
+[user guide](../docs/guide/GETTING_STARTED.md) is in the app under “Help”.
+
+## Start
+
+[Install FVSjl](../docs/guide/GETTING_STARTED.md), then:
+
+```bash
+fvsjl app
+```
+
+The browser opens with an example, so you can try things at once. The app runs on your computer only; nothing is sent to the internet.
+
+It needs Julia 1.11 or newer. **The first start takes some minutes**: Julia fetches the packages and compiles the model for the region of the example (Inland Empire, `IE`).
+Later starts take a few seconds.
+
+FVS has regional versions, called variants, and all 24 work in the app. A region that is not prepared is compiled at its first run after each start, which takes
+minutes. Name the regions you use, and this is done once:
+
+```bash
+fvsjl variants IE SN
+```
+
+[Which variant is mine?](../docs/guide/VARIANTS.md) tells you the letters. Options of `fvsjl app`:
+
+| Option | Meaning |
+|---|---|
+| `--projects DIR` | folder for the projects; else `FVSjl-projects` in your home folder |
+| `--port N` | port; else 8425, or the next free one |
+| `--workers N` | runs worked out at the same time; else 1. Each needs 1 to 2 GB of memory |
+| `--no-browser` | only print the address |
+
+Stop the app with Ctrl-C.
+
+## Use
+
+- **Plans.** Add what happens (“Take out the small trees”, “Plant trees”, “Wildfire on a hot, windy day”), in a year, again and again, or when the
+  stand needs it. Pictures, numbers and charts follow each change. Drag a pin on the time line to move it to another year.
+- **Stands.** Bring your own trees: a table (`.csv`, `.xlsx`) with species and diameter is enough. FVS databases (`.db`), tree files (`.tre`), keyword
+  files (`.key`, `.yaml`) and maps (`.geojson`) work too. Drop the file on the page.
+- **All results** (below the charts): every table, your own charts, trees by size, the text report of FVS and all files.
+- **Keyword file**: the plan in the language of FVS. You can go on writing it by hand; the plan you started from stays.
+- **Search** (Ctrl-K) finds activities, words, keywords, stands and pages.
+
+## Your files
+
+A project is a folder of plain files. You can open them without the app:
+
+| File | What it is |
+|---|---|
+| `FVS_Data.db` | stands and trees, in the tables FVS reads (SQLite) |
+| `plans/<name>/plan.json` | the plan |
+| `plans/<name>/run.key` | the keyword file that ran, with `run.out` and the results in `FVSOut.db` |
+| `plans/<name>/untreated/` | the same for the stand left alone |
+
+“Save as a file” on the page of projects makes one zip file of a project, for a backup or for someone else.
+
+## Safety
+
+- The app listens on `127.0.0.1` only. Its address holds a key, so other pages and other users of the computer cannot use it. Do not pass the address on.
+- Some lines of a keyword file reach further than the plan: `ADDTREES` runs a command, `SQLOUT` changes a database, `OPEN` reads other files. The app
+  shows you such lines and asks before it runs the file. Agree only if you trust where the file came from.
+
+## If something goes wrong
+
+- *“Preparing the model” takes minutes*: the region is being compiled. `fvsjl variants` keeps it.
+- *A stand gives an error*: the message says what FVS reported. [When something goes wrong](../docs/guide/TROUBLESHOOTING.md) has more.
+- *Access files (`.accdb`, `.mdb`)* cannot be read. Export the tables `FVS_StandInit` and `FVS_TreeInit` to Excel and bring that file.
+
+## For developers
+
+`src/server.jl` answers the page, `src/worker.jl` is a second process that runs the model, so that a run can be stopped. `src/catalog.jl` holds all
+activities, conditions and outputs. The page in `www/` has no build step. Tests:
+
+```bash
+julia --project=app test/app/runtests.jl                      # the server side, with real runs
+node test/app/browser.mjs "<address with key>" <folder>       # clicks through the page; needs playwright-core and a Chrome (CHROME=path)
+```
+
+What a user must be able to do, and where it is: [FVSOL_CONTROLS.md](FVSOL_CONTROLS.md).

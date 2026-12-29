@@ -14,11 +14,25 @@ What FVSjl is and how to install it: the [project README](../README.md). What ch
 
 ## Guide
 
-- [KEYWORDS.md](guide/KEYWORDS.md): every keyword, its fields and an example, in keyword-file and YAML form
+New here? Read these in order. They are also a website with search, explanations of the technical words and stand pictures you can move through the
+years: `cd docs && npm install && npm run dev`.
+
+1. [Install and first run](guide/GETTING_STARTED.md)
+2. [Forests in ten minutes](guide/FOREST_BASICS.md): the forestry you need
+3. [Read the results](guide/SUMMARY_TABLE.md)
+4. Tutorials: [your first stand](guide/tutorials/01-first-stand.md), [thinning](guide/tutorials/02-thinning.md), [planting](guide/tutorials/03-planting.md),
+   [fire](guide/tutorials/04-fire.md), [rules](guide/tutorials/05-rules.md), [database](guide/tutorials/06-database.md),
+   [many stands](guide/tutorials/07-many-stands.md), [step through a run](guide/tutorials/08-step-through.md)
+
+To look something up:
+
+- [Glossary](guide/GLOSSARY.md), [which variant is mine?](guide/VARIANTS.md), [recipes](guide/RECIPES.md), [when something goes wrong](guide/TROUBLESHOOTING.md)
+- [KEYWORDS.md](guide/KEYWORDS.md): every keyword, by task, by topic and from A to Z; [YAML_KEYWORDS.md](guide/YAML_KEYWORDS.md): the same in YAML files
 - [FORMATS.md](guide/FORMATS.md): the input and output files
+- [DOCKER.md](guide/DOCKER.md): the web app and the command without installing Julia
 - [TOOLS.md](guide/TOOLS.md): run a stand, convert its files, take stands from an FIA database
 - [COMMAND_LINE.md](guide/COMMAND_LINE.md): FVS's own command line, stop points and restart
-- [LIBRARY.md](guide/LIBRARY.md): FVS's API from Julia, and the shared libraries that stand in for `FVS<v>.so`
+- [LIBRARY.md](guide/LIBRARY.md): FVS's API from Julia, and the shared libraries that stand in for `FVS<v>.so`; [API.md](guide/API.md): the functions
 
 ## Status
 

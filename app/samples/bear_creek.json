@@ -1,0 +1,150 @@
+{
+ "stands": [
+  {
+   "trees": "tutorial",
+   "stand": {
+    "Stand_ID": "BEAR_CREEK",
+    "Variant": "IE",
+    "Inv_Year": 2025,
+    "Age": 45,
+    "Groups": "All_Stands Creek",
+    "Location": 117,
+    "PV_Code": "520",
+    "Aspect": 0,
+    "Slope": 15,
+    "ElevFt": 3600,
+    "Basal_Area_Factor": 0,
+    "Inv_Plot_Size": 10,
+    "Brk_DBH": 999,
+    "Num_Plots": 4,
+    "Latitude": 46.52,
+    "Longitude": -115.74,
+    "Sam_Wt": 32
+   }
+  },
+  {
+   "trees": "moose_ridge.csv",
+   "stand": {
+    "Stand_ID": "MOOSE_RIDGE",
+    "Variant": "IE",
+    "Inv_Year": 2025,
+    "Age": 28,
+    "Groups": "All_Stands Ridge",
+    "Location": 117,
+    "PV_Code": "520",
+    "Aspect": 200,
+    "Slope": 30,
+    "ElevFt": 4600,
+    "Basal_Area_Factor": 0,
+    "Inv_Plot_Size": 20,
+    "Brk_DBH": 999,
+    "Num_Plots": 5,
+    "Latitude": 46.545,
+    "Longitude": -115.7,
+    "Sam_Wt": 54
+   }
+  },
+  {
+   "trees": "cedar_hollow.csv",
+   "stand": {
+    "Stand_ID": "CEDAR_HOLLOW",
+    "Variant": "IE",
+    "Inv_Year": 2025,
+    "Age": 120,
+    "Groups": "All_Stands Creek",
+    "Location": 117,
+    "PV_Code": "530",
+    "Aspect": 340,
+    "Slope": 20,
+    "ElevFt": 3100,
+    "Basal_Area_Factor": 0,
+    "Inv_Plot_Size": 10,
+    "Brk_DBH": 999,
+    "Num_Plots": 5,
+    "Latitude": 46.505,
+    "Longitude": -115.77,
+    "Sam_Wt": 21
+   }
+  }
+ ],
+ "plans": [
+  {
+   "title": "Thin once",
+   "variant": "IE",
+   "table": "FVS_StandInit",
+   "stands": [
+    {
+     "id": "BEAR_CREEK"
+    }
+   ],
+   "seedlings": false,
+   "time": {
+    "end": 2125,
+    "step": 10
+   },
+   "mgmt": "THIN",
+   "outputs": {},
+   "activities": [
+    {
+     "id": "a1",
+     "kind": "thin_below",
+     "when": {
+      "type": "year",
+      "year": 2035
+     },
+     "values": {
+      "measure": "ba",
+      "ba": 80
+     }
+    }
+   ]
+  },
+  {
+   "title": "Harvest and plant",
+   "variant": "IE",
+   "table": "FVS_StandInit",
+   "stands": [
+    {
+     "id": "BEAR_CREEK"
+    }
+   ],
+   "seedlings": false,
+   "time": {
+    "end": 2125,
+    "step": 10
+   },
+   "mgmt": "CUT",
+   "outputs": {},
+   "activities": [
+    {
+     "id": "a1",
+     "kind": "clearcut",
+     "when": {
+      "type": "year",
+      "year": 2045
+     },
+     "values": {
+      "legacy": 5,
+      "legacy_dbh": 14
+     }
+    },
+    {
+     "id": "a2",
+     "kind": "plant",
+     "when": {
+      "type": "year",
+      "year": 2046
+     },
+     "values": {
+      "species": [
+       "DF",
+       "WL"
+      ],
+      "tpa": 200,
+      "survival": 85
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -764,19 +764,13 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     return s
 end
 
-"""
-    apply_fia_trees!(s, rows) -> Int
-
-Map FVS_TREEINIT_COND/PLOT rows into `TreeRecord`s (dbstreesin.f column reads) and
-ingest them via the shared `ingest_tree_records!` (same fixups as the .tre loader).
-TREE_COUNT is stored raw as `tpa` (PROB); `notre!` later expands it to trees/acre.
-"""
-function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
+"The rows of FVS_TREEINIT_COND/PLOT as tree records (the column reads of dbstreesin.f); `one_plot`: all trees are on plot 1. Also used by bin/fvsjl-fia-export.jl."
+function fia_tree_records(rows::Vector{Dict{String,Any}}; one_plot::Bool = false)
     recs = TreeRecord[]
     # dbstreesin.f:53/93: IPLOT=0, then PLOT_ID read with fsql3_colint(…,0) — a missing column or NULL value gives plot 0
     # (not 1); intree.f:322 then puts every tree on plot 1 only when IPTINV=1. (MEASURED FVSbc_dbfix Fir.20, NULL
     # Plot_ID, no NUM_PLOTS: FVS_TreeList_Metric PtIndex 0 on every record.)
-    _plot(d) = (s.control.iptinv_set && Int(s.plot.points_inv) == 1) ? 1 : _fia_colint(d, "PLOT_ID", 0)
+    _plot(d) = one_plot ? 1 : _fia_colint(d, "PLOT_ID", 0)
     for d in rows
         dbh = _fia_present(d, "DIAMETER") ? _fia_f32(d, "DIAMETER", 0f0) : _fia_f32(d, "DBH", 0f0)
         dmg = (Int32(_fia_colint(d, "DAMAGE1", 0)), Int32(_fia_colint(d, "SEVERITY1", 0)),
@@ -807,6 +801,18 @@ function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
         )
         push!(recs, rec)
     end
+    return recs
+end
+
+"""
+    apply_fia_trees!(s, rows) -> Int
+
+Map FVS_TREEINIT_COND/PLOT rows into `TreeRecord`s (dbstreesin.f column reads) and
+ingest them via the shared `ingest_tree_records!` (same fixups as the .tre loader).
+TREE_COUNT is stored raw as `tpa` (PROB); `notre!` later expands it to trees/acre.
+"""
+function apply_fia_trees!(s::StandState, rows::Vector{Dict{String,Any}})
+    recs = fia_tree_records(rows; one_plot = s.control.iptinv_set && Int(s.plot.points_inv) == 1)
     # Metric-variant DATABASE input (BC + ON): the FVS_TreeInit DB is METRIC (cm DBH, m HT, trees/ha).
     # Convert cm→in / m→ft on ingest exactly as the inline/.tre path (treeinput.jl:82); the trees/ha→
     # trees/acre expansion is applied just below (metric-DB only). Gated on the metric variants ⇒ US-FIA

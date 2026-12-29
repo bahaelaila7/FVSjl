@@ -112,6 +112,7 @@ function _stkval_stocking(st::StandState)
         # (as IFIA 998) but in no ITG group
         (1 <= grp <= 210) && !isempty(strip(fiajsp[ispc])) && (s[grp] += acc)
     end
+    st.trees.n <= 0 && return s, Int32(0), Int32(0)        # stkval.f:360-362: no trees, no classes (FORTYP makes them 5 where it runs on, :516-520)
     # stocking class (stkval.f:498) and size class (stkval.f:487-496)
     istcl = _stocking_class(totstk)
     iszcl = totstk < 10f0 ? 5 : szcl1 > totstk * 0.5f0 ? 3 : szcl2 > szcl3 ? 2 : 1
