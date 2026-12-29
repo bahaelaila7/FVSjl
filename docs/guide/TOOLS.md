@@ -167,7 +167,7 @@ CN** a self-contained stand that runs with **no database**:
 - `<outdir>/<CN>.key` + `<CN>.tre`  — legacy fixed-column (**default**)
 - `<outdir>/<CN>.yaml` + `<CN>.csv` — modern readable (`--format yaml`)
 
-The setup cards (`STDIDENT`/`STDINFO`/`DESIGN`/`SITECODE`/`INVYEAR`/`GROWTH`/`NUMCYCLE`) are
+The setup cards (`STDIDENT`/`STDINFO`/`LOCATE`/`DESIGN`/`SITECODE`/`INVYEAR`/`GROWTH`/`BAMAX`/`SDIMAX`/`NUMCYCLE`) are
 materialized from the `FVS_STANDINIT_COND` columns — the same fields the native reader
 consumes — and the tree records come straight from `FVS_TREEINIT_COND`. The output is
 portable: run it with `fvsjl-run`, convert it with `fvsjl-translate`, share it, archive it.
@@ -189,12 +189,12 @@ indexed on `STAND_CN`**, so the tool first builds a small **in-memory indexed wo
 of just the requested CNs (one scan of the master, then O(log n) lookups). The master is
 opened **read-only** (`mode=ro&immutable=1`) and never modified.
 
-**Check (`--validate`).** The tool also runs the same CN through the `DATABASE` reader (§3) and compares the two `.sum`
-results. The database run always uses 10 cycles, so use `--validate` with the default `--numcycle`. The tree list is copied
-field by field. The latitude and longitude of the stand are lost: `STDINFO` has no field for them, and the tool does not
-write the `LOCATE` card that could carry them. The exported stand then uses the default position of its national forest,
-which can change the crown competition factor (`CCF`) by about 1 at the first cycle, and small differences can follow later. For
-the exact FIA result use the `DATABASE` reader; for files that can be shared, use the export.
+**Check (`--validate`).** The tool also runs the same CN through the `DATABASE` reader (§3), compares the two `.sum` results line by line and shows the
+first line that differs. The database run always uses 10 cycles, so use `--validate` with the default `--numcycle`. In a check of 18 stands in IE and SN
+all lines were the same, in FVSjl and in the Fortran program.
+
+Some columns have no place in these files: surface fuels (`FUEL_…`, `PHOTO_…`), `CULL`, `DECAYCD`, `WDLND_STEMS`, and the forest and model type.
+The tool names those that the stand has. They matter for fire, biomass and the volume of rotten trees; use the `DATABASE` reader then.
 
 A worked, runnable demo is in [`examples/fia/export_and_run.sh`](../../examples/fia/export_and_run.sh).
 

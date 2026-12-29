@@ -346,6 +346,7 @@ end
 keyfile_string(records::AbstractVector{KeywordRecord}) =
     (io = IOBuffer(); _render_keyfile(io, records); String(take!(io)))
 
+"`write_keyfile(records, path)`: writes keyword records as a keyword file with FVS's fixed columns."
 function write_keyfile(records::AbstractVector{KeywordRecord}, path::AbstractString)
     open(path, "w") do io
         _render_keyfile(io, records)

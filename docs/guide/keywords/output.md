@@ -278,7 +278,7 @@ the keyword that makes the model produce the numbers; without it the table stays
 | `DWDVLDB`, `DWDCVDB` | `FVS_Down_Wood_Vol`, `FVS_Down_Wood_Cov`. Need `DWDVLOUT`, `DWDCVOUT`. |
 | `MISRPTS` | `FVS_DM_Spp_Sum`, `FVS_DM_Stnd_Sum`, `FVS_DM_Sz_Sum`: dwarf mistletoe. |
 | `RDSUM`, `RDDETAIL`, `RDBBMORT` | `FVS_RD_Sum`, `FVS_RD_Det`, `FVS_RD_Beetle`. Need `RDIN`. |
-| `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL` | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol`: Westwide Pine Beetle. |
+| `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL` | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol`: Westwide Pine Beetle. CS, LS, NE, ON and SN refuse them with error 11, as every released FVS does. |
 | `VBCSUMDB`, `VBCTRLDB`, `VBCCUTDB`, `VBCATRDB` | `FVS_FIAVBC_Summary`, `_TreeList`, `_CutList`, `_ATRTList`. Need `FIAVBC`. |
 
 Input, and SQL of your own:

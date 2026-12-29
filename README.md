@@ -88,6 +88,7 @@ Worked examples (thinning, multi-stand, multi-scenario, semantic YAML, FIA expor
 
 Everything is listed in **[docs/README.md](docs/README.md)**. The usual starting points:
 
+- **New to FVS or to forestry:** [install and first run](docs/guide/GETTING_STARTED.md), [forests in ten minutes](docs/guide/FOREST_BASICS.md), eight [tutorials](docs/guide/tutorials/01-first-stand.md), [glossary](docs/guide/GLOSSARY.md)
 - **Run stands:** [TOOLS.md](docs/guide/TOOLS.md), [KEYWORDS.md](docs/guide/KEYWORDS.md) (every keyword with an example), [FORMATS.md](docs/guide/FORMATS.md)
 - **Replace FVS in other programs:** [COMMAND_LINE.md](docs/guide/COMMAND_LINE.md), [LIBRARY.md](docs/guide/LIBRARY.md)
 - **How far it is tested:** [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md), [ROADMAP.md](docs/status/ROADMAP.md), one page per variant in [docs/variants/](docs/variants/)

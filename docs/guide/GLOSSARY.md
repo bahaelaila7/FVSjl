@@ -295,6 +295,13 @@ A dead tree that is still standing. Birds and bats live in snags; in time they l
 
 Dead trunks and branches that lie on the ground.
 
+### FFE
+
+*Also: Fire and Fuels Extension*
+
+The part of FVS that deals with fire. It keeps account of dead trees, fallen wood and litter, and works out how a fire would burn and which trees it
+kills. It also counts the carbon in the stand.
+
 ### Fuel
 *Also: fuels, surface fuel, fuel load*
 
