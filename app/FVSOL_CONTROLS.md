@@ -3,7 +3,7 @@
 A list of capabilities, so that nothing is missing that people can do in fvsOL, the web interface of the Forest Service. It says what a user can do, not how
 fvsOL does it. “Other way” means: possible, but by a different route than a button of its own. “No” gives the reason.
 
-Of 57 capabilities 49 are there, 5 are possible in another way, 3 are not.
+Of 59 capabilities 51 are there, 5 are possible in another way, 3 are not.
 
 | | Capability | | Where |
 |---|---|---|---|
@@ -67,12 +67,14 @@ Of 57 capabilities 49 are there, 5 are possible in another way, 3 are not.
 | 48 | Street or air photo below the map | no | it would tell a company where your stands are |
 | | **Data** | | |
 | 49 | Bring SQLite, Excel, zip, csv, tre; add or replace | yes | Stands → Bring a file |
-| 50 | Bring Access files (.accdb, .mdb) | no | the app has no reader for them; it says how to export to Excel |
-| 51 | See, change, add and delete rows of every table | yes | Data tables |
-| 52 | Bring a map | yes | drop a .geojson file |
-| 53 | Example data, empty project | yes | Projects |
+| 50 | Take files from a folder on disk, without sending them through the browser | yes | start option `--files`; Stands → Bring a file |
+| 51 | Choose stands from a very large database (FIA): region, state, county, group, names | yes | same; the database is read where it is |
+| 52 | Bring Access files (.accdb, .mdb) | no | the app has no reader for them; it says how to export to Excel |
+| 53 | See, change, add and delete rows of every table | yes | Data tables |
+| 54 | Bring a map | yes | drop a .geojson file |
+| 55 | Example data, empty project | yes | Projects |
 | | **Projects** | | |
-| 54 | Make, open, rename, copy, delete, back up, bring back, make room | yes | Projects |
-| 55 | Another folder for the projects | yes | start option `--projects` |
-| 56 | Take chart settings to another project | other way | copy `library/charts.json` in the project folder |
-| 57 | Help, glossary, keyword reference | yes | Help, Ctrl-K |
+| 56 | Make, open, rename, copy, delete, back up, bring back, make room | yes | Projects |
+| 57 | Another folder for the projects | yes | start option `--projects` |
+| 58 | Take chart settings to another project | other way | copy `library/charts.json` in the project folder |
+| 59 | Help, glossary, keyword reference | yes | Help, Ctrl-K |

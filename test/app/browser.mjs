@@ -1,11 +1,12 @@
 // Clicks through the app like a new user: look, add a thinning, see what changes, compare, write a keyword file, bring trees.
-//   node test/app/browser.mjs "http://127.0.0.1:8425/?key=..." [folder for pictures]
+//   node test/app/browser.mjs "http://127.0.0.1:8425/?key=..." [folder for pictures] [the folder of --files, to test that too; it writes two files there]
 // Needs the package playwright-core and a Chromium (CHROME=/path/to/it). Use a folder of projects that is only for the test: it makes and deletes plans.
 import { chromium } from 'playwright-core'
-const [url, out] = process.argv.slice(2); let n = 0; const bad = []
+import { writeFileSync, rmSync } from 'node:fs'
+const [url, out, files] = process.argv.slice(2); let n = 0; const bad = []
 const ok = (c, what) => { n++; if (!c) { bad.push(what); console.log('FAILED:', what) } }
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] }); const p = await b.newPage({ viewport: { width: 1360, height: 900 } }); const base = new URL(url).origin + '/'
-p.on('pageerror', e => ok(false, 'script error: ' + e.message)); p.on('console', m => m.type() === 'error' && !/40[09]|422/.test(m.text()) && ok(false, 'console: ' + m.text())); const shot = async name => out && p.screenshot({ path: `${out}/${name}.png` })
+p.on('pageerror', e => ok(false, 'script error: ' + e.message)); p.on('console', m => m.type() === 'error' && !/40[09]|422/.test(m.text()) && ok(false, 'console: ' + m.text() + ' ' + m.location().url)); const shot = async name => out && p.screenshot({ path: `${out}/${name}.png` })
 const go = async h => { await p.goto(base + h); await p.waitForLoadState('networkidle') }; const settled = async () => { await p.waitForTimeout(700); await p.waitForFunction(() => !document.querySelector('.status .spin') && !document.querySelector('.pictures.old'), null, { timeout: 60000 }); await p.waitForTimeout(250) }
 const fact = async (label, col) => parseFloat((await p.locator('.compare tbody tr', { hasText: label }).first().locator('td').nth(col).innerText()).replaceAll(',', '').replace('−', '-'))
 
@@ -49,6 +50,19 @@ await p.setViewportSize({ width: 390, height: 844 }); for (const x of ['#/stands
 await go(plan.split('/').slice(3).join('/').replace(/.*#/, '#')); await p.waitForSelector('.add'); await p.click('.add'); await p.waitForTimeout(400); ok(await p.locator('dialog.chooser').isVisible(), 'phone: the list of activities is seen'); await p.keyboard.press('Escape'); await p.click('text=Choose another stand'); await p.waitForTimeout(400); ok(await p.locator('dialog.wide').isVisible(), 'phone: the list of stands is seen'); await p.keyboard.press('Escape'); await p.setViewportSize({ width: 1360, height: 900 })
 // a pasted list of names
 await go(plan.split('/').slice(3).join('/').replace(/.*#/, '#')); await p.click('text=Choose another stand'); await p.waitForSelector('dialog .standrow'); await p.evaluate(() => { const d = new DataTransfer(); d.setData('text', 'BEAR_CREEK\nMOOSE_RIDGE\n'); document.querySelector('dialog input[type=search]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })) }); await p.waitForTimeout(700); ok(await p.locator('.standrow').count() === 2, 'a pasted list of names finds the stands'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForSelector('dialog', { state: 'detached' })
+// a folder on disk: a file and a large database, without sending them through the browser
+if (files) {
+  const { DatabaseSync } = await import('node:sqlite'); rmSync(files + '/many.db', { force: true }); writeFileSync(files + '/folder.csv', 'plot,species,dbh\n1,DF,8.5\n'); const d = new DatabaseSync(files + '/many.db')
+  d.exec(`CREATE TABLE FVS_StandInit (Stand_ID TEXT, Variant TEXT, Inv_Year INTEGER, State INTEGER, Groups TEXT); CREATE TABLE FVS_TreeInit (Stand_ID TEXT, Tree_ID INTEGER, Species TEXT, DBH REAL, Tree_Count REAL);
+    WITH RECURSIVE i(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM i WHERE x < 30000) INSERT INTO FVS_StandInit SELECT 'BIG' || x, iif(x % 3, 'IE', 'SN'), 2015, iif(x % 3, 16, 13), 'All' FROM i; INSERT INTO FVS_TreeInit SELECT Stand_ID, 1, 'DF', 9, 50 FROM FVS_StandInit`); d.close()
+  await p.setViewportSize({ width: 1360, height: 900 }); await go('#/stands'); await p.reload(); await p.waitForSelector('.files button'); ok(await p.locator('.files li').count() >= 2, 'the files of the folder are listed')
+  await p.locator('.files button', { hasText: 'folder.csv' }).click(); await p.waitForSelector('dialog[open]'); ok(/tree/i.test(await p.locator('dialog[open]').innerText()), 'a file of the folder opens the same dialog'); await p.keyboard.press('Escape'); await p.waitForTimeout(300)
+  await p.locator('.files button', { hasText: 'many.db' }).click(); await p.waitForSelector('#src-region'); await p.selectOption('#src-region', 'SN'); await p.waitForTimeout(500); ok(/^10,000 stands fit\. The first 100 with trees/.test(await p.locator('.fits').innerText()), 'the number of stands that fit'); await shot('choose')
+  await p.fill('#src-names', 'BIG3, BIG6\nBIG7'); await p.waitForTimeout(700); ok(/2 stands fit\. 2 of 3 names found/.test(await p.locator('.fits').innerText()), 'names are looked up'); await p.click('dialog >> text=Bring them'); await p.waitForSelector('.toast >> text=2 stands brought in with 2 trees', { timeout: 30000 }).catch(() => ok(false, 'the chosen stands are brought in'))
+  await p.waitForLoadState('networkidle');                             // the pictures of the stands that are now deleted
+  await p.evaluate(async () => { const id = (await (await fetch('/api/projects', { headers: { 'X-FVSjl': 'app' } })).json())[0].id; for (const s of ['BIG3', 'BIG6']) await fetch(`/api/p/${id}/stand?id=${s}`, { method: 'DELETE', headers: { 'X-FVSjl': 'app' } }) }); rmSync(files + '/many.db'); rmSync(files + '/folder.csv'); await go(plan.split('/').slice(3).join('/').replace(/.*#/, '#')); await p.waitForSelector('[aria-label="Menu of the plan"]')
+}
+
 // clean up
 const drop = async () => { await p.click('[aria-label="Menu of the plan"]'); await p.click('.menu >> text=Delete the plan'); await p.waitForTimeout(500) }; await drop(); ok(await p.locator('.toast >> text=Bring it back').count() > 0, 'a deleted plan can come back')
 await tidy(); await b.close(); console.log(`${n - bad.length} of ${n} checks passed`); process.exit(bad.length ? 1 : 0)

@@ -11,17 +11,17 @@ export function folderList(take) {
   if (!S.cat.files) return null; const box = h("section.folder", { "aria-label": "Files in your folder" });
   api("/files").then(files => {
     if (!files.length) return box.remove(); let q = ""; const list = h("ul.files"), more = h("p.quiet");
-    const draw = () => { const l = files.filter(f => f.path.toLowerCase().includes(q)); fill(list, l.slice(0, 100).map(f => { const cut = f.path.lastIndexOf("/") + 1; return h("li", {}, h("button", { onclick: () => take(f) }, icon(f.database ? "table" : "file", 20), h("span.name", {}, cut > 0 && h("small", {}, f.path.slice(0, cut)), f.path.slice(cut)), h("span.quiet", {}, size(f.size)), h("span.quiet.date", {}, f.changed))); })); fill(more, l.length > 100 ? `${num(l.length - 100)} more. Search to find them.` : !l.length ? "No file with this name." : ""); };
+    const draw = () => { const l = files.filter(f => f.path.toLowerCase().includes(q)); fill(list, l.slice(0, 100).map(f => { const cut = f.path.lastIndexOf("/") + 1; return h("li", {}, h("button", { onclick: () => take(f) }, icon(f.database ? "table" : "file", 20), h("span.name", {}, cut > 0 && h("small", {}, f.path.slice(0, cut)), f.path.slice(cut)), h("span.quiet", {}, size(f.size)), h("span.quiet.when", {}, f.changed))); })); fill(more, l.length > 100 ? `${num(l.length - 100)} more. Search to find them.` : !l.length ? "No file with this name." : ""); };
     fill(box, h("h3", {}, "Or take a file from your folder"), h("p.hint", {}, S.cat.container ? "The folder you gave to the container. " : ["The folder ", h("code", {}, S.cat.files), ". "], "The app only reads it. Databases are read where they are, however large."), files.length > 12 && h("input", { type: "search", placeholder: "Search the files", "aria-label": "Search the files", oninput: later(e => { q = e.target.value.trim().toLowerCase(); draw(); }, 150) }), list, more); draw();
   }).catch(oops); return box;
 }
 
 /** Bring stands from a database: all, or some that are chosen here. Resolves with the answer of the import, or nothing. */
 export async function bringStands(f) {
-  const where = P("/source/" + f.token), total = f.kinds.reduce((n, k) => n + k.count, 0); let brought, gone = false;
+  const where = P("/source/" + f.token), total = f.kinds.reduce((n, k) => n + k.count, 0); let brought, table, gone = false;
   const about = k => (k.exact ? "" : "about ") + num(k.count);
   await dialog({ title: "Bring in stands", onclose: () => { gone = true; brought || del(where).catch(() => 0); }, content: close => {
-    const box = h("div"), replace = h("input", { type: "checkbox" }), st = { some: !f.all || total > 500, table: f.kinds[0].table, limit: 100, with_trees: true, names: "" }; let list, listed, asked = 0;
+    const box = h("div"), replace = h("input", { type: "checkbox" }), st = { some: !f.all || total > 500, table: f.kinds[0].table, limit: 100, with_trees: true, names: "" }; let list, listed, asked = 0; const done = () => { table = st.some ? st.table : f.kinds[0].table; close(); };
     const kind = () => f.kinds.find(k => k.table === st.table);
     /** Wait for the reading process; shows how far it is. */
     const wait = async (body, back) => {
@@ -33,8 +33,8 @@ export async function bringStands(f) {
       if (gone) return; if (r.state !== "done") { const e = new Error(r.message || "The database could not be read."); if (back) back(); throw e; } return r.result;
     };
     const left = s => s < 90 ? plural(Math.max(5, Math.ceil(s / 5) * 5), "second") : plural(Math.round(s / 60), "minute");
-    const take = async body => { const r = await wait({ op: "copy", ...body }, draw); if (!r) return; fill(box, busy("Putting the stands into the project…")); brought = { ...r, ...await post(P("/import"), { kind: "data", token: f.token, file: "chosen.db", replace: replace.checked }) }; close(); };
-    const all = async () => { if (f.place) return take({ all: true }); fill(box, busy("Putting the stands into the project…")); brought = await post(P("/import"), { kind: "data", token: f.token, file: f.file, replace: replace.checked }); close(); };
+    const take = async body => { const r = await wait({ op: "copy", ...body }, draw); if (!r) return; fill(box, busy("Putting the stands into the project…")); brought = { ...r, ...await post(P("/import"), { kind: "data", token: f.token, file: "chosen.db", replace: replace.checked }) }; done(); };
+    const all = async () => { if (f.place) return take({ all: true }); fill(box, busy("Putting the stands into the project…")); brought = await post(P("/import"), { kind: "data", token: f.token, file: f.file, replace: replace.checked }); done(); };
     const filter = () => ({ variant: st.variant ?? null, state: st.state ?? null, county: st.county ?? null, group: st.group || null, names: st.names.split(/[\n\t;,]+/).map(x => x.trim().replace(/^"|"$/g, "")).filter(Boolean), limit: st.limit, with_trees: st.with_trees });
     const keep = () => [h("label.check", {}, replace, "Replace all stands that are in the project now"), h("p.hint", {}, "Otherwise stands with a name that is already here are left as they are.")];
     const go = f => () => f().catch(oops);
@@ -60,10 +60,10 @@ export async function bringStands(f) {
       fill(box, what, way, kinds, h("div.formgrid", {}, regions.length > 1 && pick("region", "Region", "All", regions, st.variant, v => { st.variant = v; st.state = st.county = undefined; }), states.length > 0 && pick("state", "State", "All", states, st.state, v => { st.state = v; st.county = undefined; }), counties.length > 0 && pick("county", "County, by its number", "All", counties, st.county, v => st.county = v),
         list.groups.length > 0 && h("div.field", {}, h("label", { for: gl }, "Group"), h("input", { id: gl, type: "text", list: gl + "l", autocomplete: "off", placeholder: "All", value: st.group || "", oninput: e => { st.group = e.target.value.trim(); count(); } }), h("datalist", { id: gl + "l" }, list.groups.map(([g, n]) => h("option", { value: g }, num(n))))),
         h("div.field", {}, h("label", { for: "src-most" }, "At most"), h("input", { id: "src-most", type: "number", min: 1, max: 5000, value: st.limit, oninput: e => { st.limit = Math.min(5000, Math.max(1, Math.round(+e.target.value) || 1)); count(); } }))),
-        h("div.field", {}, h("label", { for: "src-names" }, "Or the names of the stands"), h("textarea", { id: "src-names", rows: 2, spellcheck: "false", placeholder: "One per line, or with commas between them", value: st.names, oninput: e => { st.names = e.target.value; const n = filter().names.length; if (n > st.limit) { st.limit = Math.min(5000, n); document.getElementById("src-most").value = st.limit; } count(); } })),
-        trees && h("label.check", {}, h("input", { type: "checkbox", checked: st.with_trees, onchange: e => { st.with_trees = e.target.checked; count(); } }), "Leave out stands without trees"), says, !trees ? h("p.hint", {}, "The database has no trees for these stands.") : !kind().indexed && kind().count > 20000 && h("p.note", {}, icon("info", 18), h("span", {}, "This database has no index of its trees, so the app has to look through all of them. That can take several minutes. You can stop at any time.")), keep(), h("footer", {}, h("button", { onclick: () => close() }, "Cancel"), main)); count();
+        h("div.field", {}, h("label", { for: "src-names" }, "Only stands with these names"), h("textarea", { id: "src-names", rows: 2, spellcheck: "false", placeholder: "All. Or one name per line, or with commas", value: st.names, oninput: e => { st.names = e.target.value; const n = filter().names.length; if (n > st.limit) { st.limit = Math.min(5000, n); document.getElementById("src-most").value = st.limit; } count(); } })),
+        trees && h("label.check", {}, h("input", { type: "checkbox", checked: st.with_trees, onchange: e => { st.with_trees = e.target.checked; count(); } }), "Leave out stands without trees"), says, !trees ? h("p.hint", {}, "The database has no trees for these stands.") : !kind().indexed && kind().count > 200000 && h("p.note", {}, icon("info", 18), h("span", {}, "This database has no index of its trees, so the app has to look through all of them. That can take several minutes. You can stop at any time.")), keep(), h("footer", {}, h("button", { onclick: () => close() }, "Cancel"), main)); count();
     }
     draw(); return [box];
   } });
-  return brought;
+  return brought && { ...brought, table };
 }
