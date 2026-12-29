@@ -409,7 +409,7 @@ keys~ie_ffe_cards ie report/keys/ie_ffe_cards.key stands.db tiered/ie/stands.db
 keys~ie_estab_cards ie report/keys/ie_estab_cards.key stands.db tiered/ie/stands.db
 keys~ie_nocovout ie report/keys/ie_nocovout.key stands.db tiered/ie/stands.db
 keys~ie_noshbout ie report/keys/ie_noshbout.key stands.db tiered/ie/stands.db
-keys~ie_dbold ie report/keys/ie_dbold.key stands.db tiered/ie/stands.db
+keys~sn_dbold sn report/keys/sn_dbold.key stands.db tiered/sn/stands.db
 keys~ie_reuscord ie report/keys/ie_reuscord.key stands.db tiered/ie/stands.db
 keys~ie_reuscorh ie report/keys/ie_reuscorh.key stands.db tiered/ie/stands.db
 keys~ie_reuscorr ie report/keys/ie_reuscorr.key stands.db tiered/ie/stands.db

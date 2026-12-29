@@ -72,30 +72,33 @@ end
 
 Translate a modern `.yaml` keyword file back into a legacy fixed-column `.key` file
 (for feeding the original Fortran FVS). Semantic round-trip — see `write_keyfile`. A stand whose inventory is a `.csv` companion
-gets a TREEFMT of `DEFAULT_TREE_FORMAT`, the layout `convert_csv_to_tre` writes.
+gets the TREEFMT of the layout `convert_csv_to_tre` writes for it.
 """
 function convert_yaml_to_key(yaml::AbstractString, key::AbstractString)
     recs = read_keywords_yaml(yaml); at(k) = findfirst(r -> strip(r.name) == k, recs)
     if isfile(splitext(yaml)[1] * ".csv") && at("TREEFMT") === nothing && at("TREEDATA") !== nothing
-        splice!(recs, at("TREEDATA"):at("TREEDATA")-1, _treefmt_records(DEFAULT_TREE_FORMAT))
+        csv = splitext(yaml)[1] * ".csv"; fmt = filesize(csv) == 0 ? DEFAULT_TREE_FORMAT : tree_format_for(read_trees_csv(csv))
+        splice!(recs, at("TREEDATA"):at("TREEDATA")-1, _treefmt_records(fmt))
     end
     write_keyfile(recs, key)
 end
 
 """
-    convert_csv_to_tre(csv, tre; fmt=DEFAULT_TREE_FORMAT) -> tre
+    convert_csv_to_tre(csv, tre; fmt=nothing) -> tre
 
 Translate a modern `.csv` tree file back into a legacy fixed-column `.tre` file using
-FORMAT `fmt` (for feeding the original Fortran FVS). Semantic round-trip — see
-`write_tree_file`.
+FORMAT `fmt` (for feeding the original Fortran FVS). Without `fmt` the layout is FVS's usual one if that keeps every value, else
+`WIDE_TREE_FORMAT` (`tree_format_for`); the keyword file made by `convert_yaml_to_key` names the same one.
 """
 function convert_csv_to_tre(csv::AbstractString, tre::AbstractString;
-                            fmt::AbstractString = DEFAULT_TREE_FORMAT)
-    write_tree_file(read_trees_csv(csv), tre; fmt = fmt)
+                            fmt::Union{AbstractString,Nothing} = nothing)
+    recs = read_trees_csv(csv)
+    fmt === nothing || tree_file_keeps(recs, fmt) || @warn "some values do not fit this FORMAT and are lost or cut" fmt
+    write_tree_file(recs, tre; fmt = something(fmt, tree_format_for(recs)))
 end
 
 """
-    translate_io(src, dst; tree_fmt=DEFAULT_TREE_FORMAT) -> dst
+    translate_io(src, dst; tree_fmt=nothing) -> dst
 
 Translate one input file between the legacy and modern forms, picking the direction from
 the source/destination extensions: `.key`↔`.yaml` for keywords, `.tre`↔`.csv` for trees.
@@ -103,7 +106,7 @@ The engine reads either form directly; this is the user-facing converter (`bin/
 fvsjl-translate.jl`) for moving a stand to the readable format or back for legacy FVS.
 """
 function translate_io(src::AbstractString, dst::AbstractString;
-                      tree_fmt::AbstractString = DEFAULT_TREE_FORMAT)
+                      tree_fmt::Union{AbstractString,Nothing} = nothing)
     se = lowercase(splitext(src)[2]); de = lowercase(splitext(dst)[2])
     isyaml(e) = e == ".yaml" || e == ".yml"
     if se == ".key" && isyaml(de)
@@ -111,7 +114,7 @@ function translate_io(src::AbstractString, dst::AbstractString;
     elseif isyaml(se) && de == ".key"
         convert_yaml_to_key(src, dst)
     elseif se == ".tre" && de == ".csv"
-        convert_tre_to_csv(src, dst; fmt = tree_fmt)
+        convert_tre_to_csv(src, dst; fmt = something(tree_fmt, DEFAULT_TREE_FORMAT))
     elseif se == ".csv" && de == ".tre"
         convert_csv_to_tre(src, dst; fmt = tree_fmt)
     else

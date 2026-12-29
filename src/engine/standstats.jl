@@ -161,6 +161,7 @@ end
 _dense_ind1(::AbstractVariant) = true
 _dense_order(s::StandState) = _dense_ind1(s.variant) ? _ind1_order(s) : (1:s.trees.n)
 
+"`stand_ba(state)`: basal area, square feet per acre."
 function stand_ba(s::StandState)
     t = s.trees; ba = 0f0
     if _dense_ind1(s.variant)
@@ -184,6 +185,7 @@ function stand_tprob(s::StandState)
     return tprob
 end
 
+"`stand_qmd(state)`: quadratic mean diameter, inches."
 function stand_qmd(s::StandState)
     t = s.trees; sd2 = 0f0; tpa = 0f0
     @inbounds for i in _dense_order(s)
@@ -249,6 +251,7 @@ hit exactly 40 TPA. (Uses a sort — fine for once-per-cycle stats, not the hotp
 # base-code lifecycle, not a per-variant choice.
 _fvs_ind_lifecycle(v) = true
 
+"`stand_top_height(state)`: average height of the 40 thickest trees per acre, feet."
 function stand_top_height(s::StandState; cratet_ind::Bool = false, legacy_double::Bool = false)
     t = s.trees
     t.n == 0 && return 0f0
@@ -572,6 +575,7 @@ the `SDI = SPROB·A + B·SDSQ` Taylor form over `D ≥ DBHSTAGE` (sdical.f:281-3
 #           SDIC2 = SDIC2 + PROB*(DBH/10.)**1.605           (DBH>=DBHZEIDE)
 # disply.f:332-338 reports SDIC2 when LZEIDE else SDIC. DBH**2.0 / **1.605 are gfortran powf. CROWN's SDIAC is the
 # same SDIC pass (`stand_sdi_reineke`), whatever LZEIDE.
+"`stand_sdi(state)`: stand density index, by the method of the variant."
 function stand_sdi(s::StandState)
     t = s.trees
     t.n == 0 && return 0f0

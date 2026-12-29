@@ -19,6 +19,10 @@
 const DEFAULT_TREE_FORMAT =
     "(I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)"
 
+"A layout with room for every value, for trees that do not fit `DEFAULT_TREE_FORMAT` (see `tree_format_for`)."
+const WIDE_TREE_FORMAT =
+    "(I6,I9,F13.0,I2,1X,A8,5F11.0,I4,6I6,I3,I3,5I6,F8.0)"
+
 "One column field extracted from a Fortran FORMAT string."
 struct FormatField
     col1::Int        # first column (1-based, inclusive)
@@ -219,7 +223,29 @@ function _tree_field_text(f::FormatField, val)::String
     elseif f.kind == :int
         return string(round(Int, val))
     else
+        t = string(Float32(val))                                     # with its decimal point, as short as it reads back exactly, in fields without implied decimals
+        f.decimals == 0 && !isinteger(val) && length(t) <= f.col2 - f.col1 + 1 && return t
         return string(round(Int, Float64(val) * 10.0^f.decimals))   # implied-decimal integer
+    end
+end
+
+"""
+    tree_format_for(records) -> String
+
+The layout in which the trees can be written without losing anything: `DEFAULT_TREE_FORMAT`, FVS's own, or `WIDE_TREE_FORMAT`. The usual one
+has one column for the crown (a class, not percent), one decimal for the diameter, and the same columns for plot and tree number.
+A keyword file whose trees are in the wide layout needs a TREEFMT card, which `convert_yaml_to_key` writes.
+"""
+tree_format_for(records::AbstractVector{TreeRecord})::String = tree_file_keeps(records, DEFAULT_TREE_FORMAT) ? DEFAULT_TREE_FORMAT : WIDE_TREE_FORMAT
+
+"Whether trees written in FORMAT `fmt` are read back as they were."
+function tree_file_keeps(records::AbstractVector{TreeRecord}, fmt::AbstractString)::Bool
+    p = tempname()
+    try
+        back = read_tree_file(write_tree_file(records, p; fmt = fmt); fmt = fmt); same(a, b) = a == b || a isa AbstractString && strip(a) == strip(b)
+        return length(back) == length(records) && all(all(same.(_tree_field_values(a), _tree_field_values(b))) for (a, b) in zip(records, back))
+    finally
+        rm(p; force = true)
     end
 end
 
@@ -244,6 +270,8 @@ function write_tree_file(records::AbstractVector{TreeRecord}, path::AbstractStri
     minc2 = [minimum(g.col2 for g in fields if g.col1 == f.col1) for f in fields]
     # write widest-span fields first so the narrower overlapping field's value wins
     order = sortperm(eachindex(fields); by = n -> -(fields[n].col2 - fields[n].col1))
+    # plot and tree number that share columns (`I4,T1,I7`)
+    shared = length(fields) >= 2 && fields[1].kind == :int && fields[2].kind == :int && fields[1].col1 == fields[2].col1 && fields[1].col2 < fields[2].col2
     open(path, "w") do io
         for r in records
             vals = _tree_field_values(r)
@@ -263,6 +291,7 @@ function write_tree_file(records::AbstractVector{TreeRecord}, path::AbstractStri
                     # the F3.1 must sit in its own cols, not be pulled under the I1.
                     narrow = minc2[n] - f.col1 + 1
                     redge = length(txt) <= narrow ? minc2[n] : f.col2
+                    shared && n == 2 && vals[2] != vals[1] && (redge = f.col2)             # plot, then the tree within it: `   1` `001`
                     start = redge - length(txt) + 1
                 end
                 for (k, c) in enumerate(txt)

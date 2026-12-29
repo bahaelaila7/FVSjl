@@ -7,7 +7,7 @@
 # change. `dbgr`/`trf`/`trl` are `dbg`/`rpt`/`rptl` for text that is written in a replay only.
 # =============================================================================
 
-@inline _tr_on(s)::Bool = haskey(_mrep(s).e::Dict{Symbol,Any}, :trace)
+@inline _tr_on(s)::Bool = (m = _mrep(s); m !== nothing && haskey(m.e::Dict{Symbol,Any}, :trace))   # no report store: a run that writes the summary only
 @inline dbgr(s, sub::String)::Bool = dbg_any(s) && _tr_on(s) && dbg(s, sub)
 @inline dbgr(s, sub::String, icyc::Integer)::Bool = dbg_any(s) && _tr_on(s) && dbg(s, sub, icyc)
 _tr_out(s) = _mrep(s).e[:trace]::IOBuffer
