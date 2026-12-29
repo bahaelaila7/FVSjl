@@ -12,7 +12,17 @@ julia --project bin/fvsjl-run.jl --variant IE --keywordfile=stand.key       # th
 `bin/fvsjl-run.jl` takes FVS's arguments and its own (`stand.key --variant IE --output csv -o out.csv`, `--landscape`; [TOOLS.md](TOOLS.md)). With one of FVS's
 arguments, or with nothing but the variant, it is the program FVS. A `.yaml` file works as the keyword file too.
 
-Every start of the program compiles code before the first stand runs, which takes much longer than the stand itself. Put many stands in one keyword file, or run them from Julia.
+Every start of the program compiles code before the first stand runs, which takes minutes, much longer than the stand itself. To store the compiled code of the variants
+you use, write a file `LocalPreferences.toml` beside `Project.toml`:
+
+```toml
+[FVSjl]
+precompile = ["IE", "SN"]
+```
+
+The next start builds FVSjl with these variants, once; it takes some minutes and about 200 MB for each. After that the first IE stand of a program took 5 seconds instead of 150.
+Results do not change. What the made-up stand of the build (`src/precompile.jl`) does not reach is still compiled when it is needed. Every change of the source builds the
+package again, so leave the list empty while you work on the code.
 
 ## Arguments
 

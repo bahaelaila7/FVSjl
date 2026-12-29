@@ -12,27 +12,10 @@ function call(v, name::Symbol, args...)
 end
 int(v, name, n) = [r[1] for r in call(v, name, zeros(Int, n)...)]
 
-function stand(v, dir)
-    c = F.coefficients(F.variant_from_code(uppercase(v))); sp = [rpad(rstrip(a), 3)[1:3] for a in c.code_alpha]; n = length(sp)
-    open(joinpath(dir, "$v.tre"), "w") do io                                # intree.f: plot, tree, count, history, species, DBH, increment, height, crown
-        for i in 1:36
-            println(io, F.Printf.@sprintf("%4d%3d%6.1f1%s%4.1f%3.1f%3d   %4s%1d", 1 + i % 6, i, 6 + i % 5, sp[1+(5i)%n], 0.6 + 1.3 * (i % 13), 0.5 + 0.1 * (i % 7),
-                                          6 + 5 * (i % 13), "", 3 + i % 5))
-        end
-    end
-    kw(k, a...) = rpad(k, 10) * join(lpad(x, 10) for x in a)
-    head(nm) = ["STDIDENT", nm, kw("DESIGN", "", "", "", "6.0"), kw("INVYEAR", "2000."), kw("NUMCYCLE", "3."), "DATABASE", "DSNOUT", "w.db", "SUMMARY           2",
-                "TREELIDB          2", "COMPUTDB          2", "CARBREPT", "POTFIRDB          2", "FUELSOUT          2", "END", "COMPUTE            0", "MYBA = BBA", "END",
-                "FMIN", "POTFIRE", "CARBREPT", "FUELOUT", "CARBCUT", "SNAGOUT", "END", kw("THINBBA", "2010.", "60."), "TREELIST           0", "ECHOSUM", "STRCLASS           1"]
-    fmt = ["TREEFMT", "(I4,T1,I4,T8,F6.1,I1,A3,F4.1,F3.1,F3.0,T60,F3.0,T60,F3.1,T35,I1,", "T60,I2,T66,5I1,T66,7I1,T75,F3.0)", "TREEDATA", "PROCESS", ""]
-    fire = ["FMIN", kw("SIMFIRE", "2010."), "END", kw("SVS", "1"), "ESTAB", kw("PLANT", "2010.", "1.", "200."), "END"]
-    return vcat(head("ONE"), fmt, "REWIND           2.0", head("TWO"), fire, fmt, "STOP")
-end
-
 function drive(v)
     mktempdir() do dir
         cd(dir) do
-            write("$v.key", join(stand(v, dir), "\n") * "\n")
+            write("$v.key", join(F.example_stand(v, dir), "\n") * "\n")
             cmd = "--keywordfile=$v.key"
             call(v, :fvssetcmdline_, cmd, length(cmd), 0)
             call(v, :fvssetstoppointcodes_, -1, -1)
