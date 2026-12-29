@@ -11,38 +11,27 @@ _ev_names() = lock(_RST_LOCK) do
     _EVNAMES[] === nothing && (_EVNAMES[] = Dict{String,Int}(split(l)[1] => parse(Int, split(l)[2]) for l in eachline(joinpath(_RST_DIR, "evnames.txt")) if l[1] != '#'))
     _EVNAMES[]::Dict{String,Int}
 end
-const _EV_BINCODE = Dict(v => k for (k, v) in _ALG_BINSYM)
 
-"Appends the codes of `n`; returns where they start (what ALGCMP leaves)."
-function _w_expr!(c::FvsCommon, s::StandState, nodes, last::Int = 0)::Int
-    k = Int(val(c, :ICOD)); i0 = k; cod = c[:IEVCOD]; nm = _ev_names(); usr = s.control.compute_names
-    put(x) = (cod[k] = x; k += 1)
-    function constant(x::Float32)
-        p = c[:PARMS]; top = Int(val(c, :ITOPRM)); n = length(p)
-        j = findfirst(q -> isequal(p[q], x), top+1:n); j === nothing || return put(1000 + top + j)
-        p[top] = x; setval!(c, :ITOPRM, top - 1); put(1000 + top)
-    end
-    function var(v::String)
-        haskey(nm, v) && return put(nm[v]); i = findfirst(==(v), usr); i === nothing || return put(500 + i)        # also a group defined after the expression
-        a = _ev_alpha_const(v, s)                                                # algspp.f, algptg.f: -species, -(1000 + group), -(2000 + group of points)
-        a === nothing || return put(a > 0f0 ? -Int(a) : Int(a) - (rstrip(v) in s.control.sp_group_names ? 1000 : 2000))
-        put(112)
-    end
-    function walk(n)
-        if n isa EvHole
-        elseif n isa EvNum; constant(n.v)
-        elseif n isa EvVar; var(n.name)
-        elseif n isa EvUn; walk(n.a); put(n.op === :not ? 1 : 16)
-        elseif n isa EvBin; walk(n.a); walk(n.b); put(_EV_BINCODE[n.op])
-        elseif n isa EvFun; walk(n.a); put(nm[String(n.name)])
-        elseif n isa EvTime; foreach(walk, n.args); put(nm["TIME"] + length(n.args))
-        elseif n isa EvCall; foreach(walk, n.args); put(nm[String(n.name)] + length(n.args))
-        elseif n isa EvPostfix; foreach(walk, n.items)
-        end
-    end
-    foreach(walk, nodes); last == 0 || put(last); put(0); setval!(c, :ICOD, k)
-    return i0
+"IEVCOD and the constants at the end of PARMS, as ALGCMP has left them (`EvCode`)."
+function _w_codes!(c::FvsCommon, s::StandState)
+    e = _ev_code!(s); p = c[:PARMS]; cod = c[:IEVCOD]
+    for i in eachindex(cod); cod[i] = i <= length(e.cod) && e.cod[i] != _EVC_NONE ? e.cod[i] : 0; end
+    for i in e.itoprm+1:length(p); p[i] = isnan(e.con[i]) ? 0f0 : e.con[i]; end
+    setval!(c, :ICOD, e.icod); setval!(c, :ITOPRM, e.itoprm)
+    return
 end
+
+"""
+The other way, with the codes of the stand before behind them. Each expression gets the place it has in the file: the cards were compiled in an order of their own.
+"""
+function _r_codes!(c::FvsCommon, s::StandState, prev)
+    e = _ev_code!(s); n = Int(val(c, :ICOD)) - 1; p = c[:PARMS]; top = Int(val(c, :ITOPRM))
+    fill!(e.cod, _EVC_NONE); copyto!(e.cod, 1, c[:IEVCOD], 1, n); fill!(e.con, NaN32); copyto!(e.con, top + 1, p, top + 1, length(p) - top); e.icod = n + 1; e.itoprm = top
+    prev === nothing || ev_carry!(s, prev)
+    return
+end
+"The codes at `k`, with the 0 at their end."
+_codes_at(c::FvsCommon, k::Int) = (j = k; while c[:IEVCOD][j] != 0; j += 1; end; Int.(view(c[:IEVCOD], k:j)))
 
 """
 For each event of /OPCOM/ its place in `conditionals`, 0 for one whose expression EVCOMP has rejected: FVSjl does not keep that. It is found by the number of
@@ -61,13 +50,13 @@ end
 
 "/OPCOM/ beyond what the activity store has (opcom.jl): the events, the expressions, the test variables."
 function _w_events!(c::FvsCommon, s::StandState)
-    x = s.control; o = _opcom(s); ex = x.ev_x; nm = _ev_names()
+    x = s.control; o = _opcom(s); ex = x.ev_x; nm = _ev_names(); _w_codes!(c, s); at(n) = n isa EvLeft ? n.loc : haskey(o.codes, n) ? o.codes[n][1] : Int(val(c, :ICOD))
     # the events (IEVNTS) and their groups of activities (IEVACT)
     evc = _events_of(o, x.conditionals)
     for i in eachindex(evc)
         evc[i] == 0 && (c[:IEVNTS][i, 1] = val(c, :ICOD); c[:IEVNTS][i, 2] = -1; c[:IEVNTS][i, 3] = 1; continue)          # no codes: those of the next expression begin there
         e = x.conditionals[evc[i]]
-        c[:IEVNTS][i, 1] = _w_expr!(c, s, (e.cond,)); c[:IEVNTS][i, 2] = e.posted; c[:IEVNTS][i, 3] = e.iwait
+        c[:IEVNTS][i, 1] = at(e.cond); c[:IEVNTS][i, 2] = e.posted; c[:IEVNTS][i, 3] = e.iwait
         lab = e.aglabel
         lab === nothing || i > length(c[:LENAGL]) || (t = join(lab, ", "); setstr!(c, :AGLSET, t, i); c[:LENAGL][i] = length(t))
     end
@@ -88,23 +77,14 @@ function _w_events!(c::FvsCommon, s::StandState)
         setstr!(c, :CTSTV5, v, i); y = get(x.compute_vars, v, nothing)
         y === nothing || isnan(y) || (c[:TSTV5][i] = y; c[:LTSTV5][i] = 1)          # NaN: not defined
     end
-    # COMPUTE (33): PARMS has 0 or the year of the event, 500 + the number of the variable, where its expression starts
-    iact = c[:IACT]; p = c[:PARMS]; at = Dict{Any,Int}(); seen = Dict{Tuple{Int,Int},Int}()
-    code_of(d) = get!(() -> _w_expr!(c, s, (d,)), at, objectid(d))
-    function compute!(i, defs)
-        v = round(Int, p[iact[i, 2]+1]) - 500; 1 <= v <= length(x.compute_names) || return
-        date = Int(c[:IDATE][i]); q = [d for d in defs if d[2] == x.compute_names[v]]
-        same = [d for d in q if Int(d[1]) in (0, date)]; isempty(same) && (same = q); isempty(same) && return
-        j = seen[(v, date)] = get(seen, (v, date), 0) + 1
-        p[iact[i, 2]+2] = code_of(same[min(j, length(same))][3])
-    end
+    iact = c[:IACT]
     # SQLIN, SQLOUT (101, 102): the command in CACT from IACT(I,5) to a zero byte (opcact.f)
     # A command that failed is not done; the report's store marks the first of its kind instead (`mr_op_compute!`).
     function sql!(r, defs)
         n = Dict{Tuple{Int,Int},Int}(); seq = Int32[]; now = Int[]
         for i in r
             iact[i, 1] in (101, 102) || continue
-            date = Int(c[:IDATE][i]); q = [j for (j, d) in enumerate(defs) if d[3] isa EvSql && d[3].act == iact[i, 1] && Int(d[1]) in (0, date)]
+            date = Int(c[:IDATE][i]); q = [j for (j, d) in enumerate(defs) if d[3] isa EvSql && d[3].act == iact[i, 1] && (d[1] == 0 || act_year(s, d[1]) == date)]
             m = n[(iact[i, 1], date)] = get(n, (iact[i, 1], date), 0) + 1; m <= length(q) || continue
             j = q[m]; t = codeunits(defs[j][3].sql); q = Int(val(c, :ICACT)); q + length(t) < length(c[:CACT]) || return
             iact[i, 5] = q; copyto!(c[:CACT], q, t, 1, length(t)); c[:CACT][q+length(t)] = 0x00; setval!(c, :ICACT, q + length(t) + 1)
@@ -115,19 +95,15 @@ function _w_events!(c::FvsCommon, s::StandState)
         end
         length(now) == length(seq) && (c[:ISEQ][now] = sort!(seq))                             # OPDONE's numbers, in the order of the commands
     end
-    for i in 1:Int(o.imgl)-1; iact[i, 1] == 33 && iact[i, 2] > 0 && compute!(i, x.compute_defs); end
     sql!(1:Int(o.imgl)-1, x.compute_defs)
     for i in 1:min(g, length(o.ievact))
         (ev, _, a, b) = o.ievact[i]; (a == 0 || ev > length(evc) || evc[ev] == 0) && continue
-        empty!(seen); defs = [y for leg in x.conditionals[evc[ev]].legs for (k, y) in leg.items if k === :compute]
-        for r in Int(a):-1:Int(b); iact[r, 1] == 33 && iact[r, 2] > 0 && compute!(r, defs); end
+        defs = [y for leg in x.conditionals[evc[ev]].legs for (k, y) in leg.items if k === :compute]
         sql!(Int(a):-1:Int(b), defs)
     end
     # PARMS( ) as the parameters of an activity: IACT(I,2) = - the place of the codes
     for i in Iterators.flatten((1:Int(o.imgl)-1, Int(o.iept)+1:size(iact, 1)))
-        iact[i, 2] < 0 || continue
-        a = o.exprs[-iact[i, 2]]
-        iact[i, 2] = -get!(() -> _w_expr!(c, s, a isa EvNode ? (a,) : a, a isa EvNode ? 0 : nm["PARMS"] + length(a)), at, objectid(a))
+        iact[i, 2] < 0 && (iact[i, 2] = -at(o.exprs[-iact[i, 2]]))
     end
     setval!(c, :LEVUSE, true)                                          # also without events: EVTSTV makes the mean annual increment
     # the test variables EVTSTV loaded last

@@ -225,6 +225,7 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
                 j = length(tmp) - k + 1
                 tmp[j] == -10001 && (y == -10003 ? (nc += 1) : (j -= 1); break); emit!(tmp[j])
             end
+            nc > 98 && return fail()                                                     # algcmp.f:516
             resize!(tmp, j)
         else
             while true

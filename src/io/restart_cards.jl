@@ -46,9 +46,10 @@ function _expr_text(c::FvsCommon, k::Int)::String
     end
     return isempty(st) ? "NO" : st[end]
 end
-"""The code at `k` as ALGCMP leaves a malformed expression, `1/`, `AND`, `3 4`, which no other card gives exactly; `nothing` for a well-formed one."""
-function _malformed(c::FvsCommon, k::Int)::Union{Nothing,EvNode}
-    cod = c[:IEVCOD]; nm = _ev_codes(); h = EvHole(); r = EvNode[]; n = 0; bad = false
+"""The code at `k` as ALGCMP leaves a malformed expression, `1/`, `AND`, `3 4`, which no other card gives exactly, or one that `_expr_text` makes
+too long for a card with its brackets; `nothing` for any other."""
+function _malformed(c::FvsCommon, k0::Int)::Union{Nothing,EvNode}
+    k = k0; cod = c[:IEVCOD]; nm = _ev_codes(); h = EvHole(); r = EvNode[]; n = 0; bad = false
     while (i = Int(cod[k])) != 0
         k += 1; na = i in (1, 16) || 22 <= i <= 34 ? 1 : haskey(_EV_OPTEXT, i) ? 2 : i >= 10000 ? i % 100 : 0
         bad |= n < na; n += 1 - na
@@ -57,8 +58,10 @@ function _malformed(c::FvsCommon, k::Int)::Union{Nothing,EvNode}
                  i < 0 ? EvNum(i > -1000 ? -i : i + (i > -2000 ? 1000 : 2000)) : i == 900 ? EvVar("RANN") : 500 < i < 900 ? EvVar(fstr(c, :CTSTV5, i - 500)) :
                  i > 1000 ? EvNum(c[:PARMS][i-1000]) : EvVar(get(nm, i, "NO")))
     end
-    return bad || n != 1 && !isempty(r) ? EvPostfix(r) : nothing
+    return bad || n != 1 && !isempty(r) || !_fits(_expr_text(c, k0)) ? EvPostfix(r) : nothing
 end
+"Within ALGCMP's limits: MXEXPR characters, 50 brackets waiting (algcmp.f)."
+_fits(t::String) = length(t) <= 900 && maximum(accumulate(+, (ch == '(' ? 1 : ch == ')' ? -1 : 0 for ch in t)); init = 0) <= 40
 "`t` in records of at most `n` characters: a trailing & joins them."
 function _wrap(t::String, n::Int = 70)::Vector{String}
     r = String[]
@@ -112,7 +115,7 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
     k = Int(c[:IACT][i, 1]); date = Int(c[:IDATE][i]); a = Int(c[:IACT][i, 2])
     if k == 33
         q = _act_prm(c, i, met); v = round(Int, q[2]) - 500; v < 1 && (v += 500)
-        e = q[3] > 0f0 ? _expr_text(c, Int(q[3])) : "0"
+        e = q[3] > 0f0 ? _expr_text(c, Int(q[3])) : "0"; _fits(e) || (e = "0")
         return ("", [_card("COMPUTE", date); _wrap(string(fstr(c, :CTSTV5, v), " = ", e)); "END"])
     end
     (ext, kw) = _act_key(met, k); ext == "FIRE" && val(c, :LFM) == 0 && return ("", String[])       # fuels of the input database, no fire model
@@ -173,7 +176,7 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for e in 1:Int(val(c, :IEVT))-1
         push!(out, _card("IF", c[:IEVNTS][e, 3])); k0 = Int(c[:IEVNTS][e, 1])
-        append!(out, c[:IEVCOD][k0] == 0 ? ["1 EQ 2"] : _wrap(_expr_text(c, k0))); leg = 0            # no codes: `_exact_exprs!`
+        append!(out, c[:IEVCOD][k0] == 0 || !_fits(_expr_text(c, k0)) ? ["1 EQ 2"] : _wrap(_expr_text(c, k0))); leg = 0            # no codes: `_exact_exprs!`
         while g <= ng && c[:IEVACT][g, 1] == e
             leg += 1; push!(out, leg == 1 ? "THEN" : "ALSOTRY")
             n = Int(c[:LENAGL][g]); n > 0 && append!(out, ["AGPLABEL"; _wrap(first(fstr(c, :AGLSET, g), n))])
@@ -186,23 +189,26 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     return out
 end
 
-"The malformed expressions of COMPUTE and IF."
+"The place of the codes of each COMPUTE and IF, and the malformed expressions: an IF without a proper one runs what stands in IEVCOD (`EvLeft`)."
 function _exact_exprs!(c::FvsCommon, s::StandState)
-    x = s.control; a = c[:IACT]; P = c[:PARMS]; k = 0
-    expr(i) = a[i, 1] == 33 && a[i, 3] - a[i, 2] >= 2 && P[a[i, 2]+2] > 0f0 ? _malformed(c, Int(P[a[i, 2]+2])) : nothing
+    x = s.control; a = c[:IACT]; P = c[:PARMS]; k = 0; cod = _opcom(s).codes
+    function expr(i, d)
+        a[i, 1] == 33 && a[i, 3] - a[i, 2] >= 2 && P[a[i, 2]+2] > 0f0 || return d
+        q = Int(P[a[i, 2]+2]); y = something(_malformed(c, q), d[3]); cod[y] = (q, _codes_at(c, q)); return (d[1], d[2], y)
+    end
     for i in _act_order(c)
         a[i, 1] in (33, 101, 102) || continue; (k += 1) <= length(x.compute_defs) || return
-        y = expr(i); y === nothing || (d = x.compute_defs[k]; x.compute_defs[k] = (d[1], d[2], y))
+        x.compute_defs[k] = expr(i, x.compute_defs[k])
     end
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for (e, q) in enumerate(x.conditionals)
-        k0 = Int(c[:IEVNTS][e, 1]); y = c[:IEVCOD][k0] == 0 ? EvBad(2) : _malformed(c, k0)      # 0: what EVCOMP has rejected was behind ICOD, which the file ends with
-        y === nothing || (q.cond = y); leg = 0
+        k0 = Int(c[:IEVNTS][e, 1]); (q.cond isa EvLeft || c[:IEVCOD][k0] == 0 || _malformed(c, k0) !== nothing) && (q.cond = EvLeft(k0)); leg = 0      # 0: what EVCOMP has rejected was behind ICOD, where the file ends
+        cod[q.cond] = (k0, _codes_at(c, k0))
         while g <= ng && c[:IEVACT][g, 1] == e
             leg += 1; l = Int(c[:IEVACT][g, 4]) > 0 && leg <= length(q.legs) ? Int(c[:IEVACT][g, 4]) + 1 : 0
             l > 0 && for (j, (kind, z)) in enumerate(q.legs[leg].items)
                 kind === :compute || continue; l = something(findprev(i -> a[i, 1] in (33, 101, 102), axes(a, 1), l - 1), 0); l < Int(c[:IEVACT][g, 5]) && break
-                y = expr(l); y === nothing || (q.legs[leg].items[j] = :compute => (z[1], z[2], y))
+                q.legs[leg].items[j] = :compute => expr(l, z)
             end
             g += 1
         end

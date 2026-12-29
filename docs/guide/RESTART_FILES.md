@@ -25,7 +25,7 @@ It is a translation at the point where a stop file is written or read. The model
 | restart_file.jl | The session's side: header, stands one after the other |
 | restart_layout.jl | Bytes ⇄ named arrays in the shape COMMON has them |
 | restart_state.jl, restart_fire.jl, _climate, _cover, _econ, _rd, _organon, _ak, _bc, _svs, _keys | FVSjl's state ⇄ those arrays, for the stand and for each extension |
-| restart_events.jl | Expressions and events of the Event Monitor ⇄ the operation codes of FVS |
+| restart_events.jl | Events and test variables of the Event Monitor, and the operation codes of FVS (which FVSjl keeps as well) |
 | restart_rcon.jl | Constants of the site that FVS keeps in COMMON and FVSjl does not |
 | restart_reports.jl | The scratch file on which FVS collects the tables of the report |
 | restart_cards.jl, restart_read.jl | Reading: activities and events are written as keyword cards and go through FVSjl's keyword handlers; then the numbers of the file replace what the handlers and the setup have made |
@@ -69,6 +69,7 @@ In these places FVS stops, or loses a value that FVSjl has. FVSjl does not imita
 |---|---|---|
 | Dead trees in the inventory, stop point 7 | Stops with a floating-point exception in most variants; goes on with species 0 in the others | Goes on without those trees |
 | AK, stop point 6, establishment | PTPAA is 0, so other trees are established | Computes PTPAA from the trees of the file |
+| AK: PRMFROST done before the stop | The switch LPERM is not stored: growth goes on as without permafrost (`ak/dgf.f:503`, `ak/htgf.f:316`) | Goes on with permafrost, as the activity in the file says |
 | BC, root disease, stop points 2 and 3 | Stops, or does not end | Goes on |
 | AK, BC, EM, IE, ON: sprouts of suckering species | Stops: `esuckr.f` divides by ASTPAR, which is not stored | Goes on |
 | WC, stop point 6, no living trees | Stops at `morts.f:463` | Goes on |

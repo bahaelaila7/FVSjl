@@ -22,7 +22,7 @@ const _RST_LABEL = (:LCVOLS => :do_cuft_vol, :LBVOLS => :do_bdft_vol, :LMORT => 
 function _w_keys!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; x = s.control; a = c[:IACT]; ic = Int(val(c, :ICYC)); y0 = c[:IY][ic]; y1 = c[:IY][ic+1]
     for k in (120, 445), i in Int.(c[:IOPSRT][1:Int(val(c, :IMGL))-1])                    # SETSITE, PRMFROST: at the top of GRINCR, done before the first stop point
-        a[i, 1] == k && a[i, 4] == 0 && y0 <= c[:IDATE][i] < y1 || continue
+        a[i, 1] == k && a[i, 4] == 0 && (ic == 1 || y0 <= c[:IDATE][i]) && c[:IDATE][i] < y1 || continue            # an earlier date falls in the first cycle (opcycl.f)
         a[i, 4] = y0; setval!(c, :ISEQDN, val(c, :ISEQDN) + 1); c[:ISEQ][i] = val(c, :ISEQDN)            # OPDONE
     end
     for (f, g) in _RST_LABEL; setval!(c, f, getfield(x, g)); end

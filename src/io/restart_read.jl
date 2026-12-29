@@ -89,7 +89,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     lists = ListUnits(kr, r.stem); lists.base = r.stem2
     K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
     run_next!(K) === :stand || error("restart file: the stand cannot be made")
-    s = K.s::StandState; _exact_acts!(c, s); x = s.control
+    s = K.s::StandState; _exact_acts!(c, s); _r_codes!(c, s, prev); x = s.control
     prev === nothing || (x.crn_left = crn_left(prev))                                            # CRNMLT and the like of crown.f stay from stand to stand
     x.dbs_out_file = ""
     _r_state!(K, c, code); run_schedule!(K); _r_state!(K, c, code)
@@ -210,7 +210,9 @@ end
 function _r_opcom!(c::FvsCommon, s::StandState)
     o = _opcom(s); ex = [e for e in o.iact[:, 2] if e < 0]
     for (f, p, g) in _RST_MAP; p == 'o' && _rst_load!(o, g, c[f]); end
-    for (i, e) in zip([i for i in axes(o.iact, 1) if o.iact[i, 2] < 0], ex); o.iact[i, 2] = e; end                 # PARMS( ): FVSjl's number of the expressions
+    for (i, e) in zip([i for i in axes(o.iact, 1) if o.iact[i, 2] < 0], ex)                                         # PARMS( ): FVSjl's number of the expressions
+        k = -Int(o.iact[i, 2]); o.iact[i, 2] = e; o.codes[o.exprs[-e]] = (k, _codes_at(c, k))
+    end
     return
 end
 
@@ -384,6 +386,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         e = x.ev_x; x.evmon_cycle = x.ev_tstv_cycle = ic; x.acts.grincr_cycle = ic; x.ev_phase = code >= 4 ? 2 : 1; e.cut = rem !== nothing && rem.tpa > 0f0
         push!(e.rows, r); e.cur = _ev_iosum_cur(r); _ev_scan_uses!(s); (x.ev_tstv[" TPROB"], x.ev_tstv[" BA"]) = (tpa, ba)
     end
+    x.ev_x.fmmain_cycle = Int32(code >= 5 ? ic - 1 : ic - 2)                             # FIRE is that of the last FMMAIN
     # PARMS( ) of an activity FVS takes later in the cycle (opget.f): FVSjl has their values earlier.
     code >= 2 && (x.acts.grincr_cycle = ic - 1; ev_opeval!(s, :grincr); x.acts.grincr_cycle = ic; ev_opeval!(s, :cut))
     code >= 4 && ev_opeval!(s, :mult); code >= 5 && (ev_opeval!(s, :fmmain); ev_opeval!(s, :gradd))
