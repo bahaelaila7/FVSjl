@@ -1333,12 +1333,9 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # cubic), BC from IOSUM(5) (merch, structurally 0); the per-cycle rows (evtstv.f:360-418 CASE DEFAULT)
     # use IOSUM(5) for both. BCYMAI = (IOSUM+TOTREM)/AGE in REAL, left imperial here.
     mvol = (met && final_row && s.variant isa Ontario) ? vtot(:cuft_vol) : mcuft
-    # After a RESETAGE that rebased the age to ZERO, FVS shuts off MAI (disply.f:391-394 BCYMAI=0 when
-    # MAIFLG≠0; evtstv.f:396 sets it when ZERO=age−period==0, i.e. the age was reset to 0, and persists it).
-    # A RESETAGE to a NON-zero age keeps MAI on (e.g. s17_managed resets to 40 → MAI stays 62.5). Non-RESETAGE
-    # runs have ry<0 ⇒ untouched (bit-exact); bare-ground (NEWSTD) has no RESETAGE ⇒ its own MAI path unchanged.
+    # `mai_zero`: MAIFLG and NEWSTD of evtstv.f:356-400, also after a RESETAGE to 0 (none of them is set when the reset falls in the last cycle).
     # Only the first and the last row test AGE > 0 (`mai_zero`); evtstv.f:418 divides by a negative AGE too (after a clearcut).
-    mai = (mai_zero || (ry >= 0 && yr > ry && ra == 0)) ? 0f0 :
+    mai = mai_zero ? 0f0 :
           (age != 0 ? (met ? (Float32(mvol) + Float32(total_removed_merch)) / Float32(age) :
                             Float32(mcuft + total_removed_merch) / Float32(age)) : 0f0)
     SummaryRow(

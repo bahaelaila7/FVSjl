@@ -2998,6 +2998,20 @@ with `BAIMULT`.
 
 **Divergence from stock FVS:** none; FVSjl keeps the same order (`opexpn_copies!`, `_op_put!`). Upstream draft: fvs-105.
 
+## econ/ecvol.f:46, 55 — no limit at 20 logs: trees with more write over other memory (all variants with ECON; 2026-12-29, not patched in the shared oracles)
+
+ECVOL stores the diameter and the volume of every log of a tree for ECON. Both loops run until a diameter is 0. LOGDIA has 21 places, and its first 21 are full when a tree
+has 20 logs, so the loop goes on into the next column (the unrounded diameters) and stores "logs" 21 and up behind `logBfVol`, `logDibBf`, `logFt3Vol` and `logDibFt3`.
+What is there depends on the variant. MEASURED in the sweep pilot:
+
+- CS, two stands (trees over 170 ft): the run ends with a segmentation fault in ECVOL.
+- NE, one stand (red maples of 180 ft, `ECON`): no message, but diameters of about 25 land in `LSW`, the fire model's list of conifers. In 2202 beech and other hardwoods then
+  count as conifers, and FVS_CanProfile has 73 rows where a stand of hardwoods has none. A watch on the memory of LSW(40) shows ECVOL as the writer.
+
+Patch: `docs/patches/ecvol_log_limit.patch` (both loops end at MAX_LOGS). With it all three stands run, and FVSjl gives the same output.
+
+**Divergence from stock FVS:** FVSjl keeps the first 20 logs, as the patched program does. Upstream draft: fvs-106.
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`

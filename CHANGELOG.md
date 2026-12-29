@@ -43,6 +43,14 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - Snag volumes: red alder on the Siuslaw in OP, and other species on the Colville in KT.
 - SO: with stand pictures, the crowns of the inventory's dead trees are counted from the first year.
 - The potential fire report uses the stand density from before a fire of the same year, LS takes the season of the potential fire, and the crown fire test uses the heat content of FVS when the first fuel model is 106.
+- `RANNSEED` also holds for the stands that follow in the same run, as in FVS.
+- `SALVAGE` and `SALVSP` cards of one cycle work in the order given: a `SALVSP` no longer changes the salvage that stands before it.
+- Mean annual increment after a `RESETAGE` to 0 in the last cycle: as in FVS.
+- OP: the limit on the diameter growth of the first cycle, and the last digit of the potential height growth of ORGANON's trees.
+- EM, BM and SO: the warning about a site species that the yield table does not know is printed.
+- Stand pictures: a tree that dies in the cycle of a fire that scorched it is drawn as a snag without a crown.
+- Structure report: diameters over 999.9 are printed as `*****`.
+- The activity summary lists `FUELFOTO`, `SNAGOUT`, `SALVAGE` and `SALVSP` in the order in which FVS carries them out.
 
 ## 0.4.1
 

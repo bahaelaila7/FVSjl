@@ -257,7 +257,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # FUELFOTO 1 5 + FUELFOTO 3 20: pass 1 applies (3,20), the re-entry (1,5) (instrumented sn/fmcba.f:293).
         if Int(year) == Int(s.control.cycle_year[1])
             any(>(0f0), fs.fmtba) || mr_fmcba_warn!(s)        # sn/fmcba.f:238: the warning again
-            sth, sts = fmcba_stfuel(s, ffe_dead_fuel_loading(coef, Int(s.plot.forest_type)); rank = 99)
+            sth, sts = fmcba_stfuel(s, ffe_dead_fuel_loading(coef, Int(s.plot.forest_type)); rank = 97)
             tba = fs.fmtba; totba = 0f0
             @inbounds for v in tba; totba += v; end
             @inbounds for isz in 1:11; _fmcba_dead_add!(s, isz, sth[isz], sts[isz], tba, totba, fs.covtyp); end

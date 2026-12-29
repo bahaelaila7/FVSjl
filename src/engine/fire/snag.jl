@@ -1100,12 +1100,8 @@ function _fmsalv!(s::StandState)::Bool
     yr = Int(current_cycle_year(s)); fvscyc = Int(s.control.cycle) + 1
     fired = false
     salvtpa = 0f0                                # SALVTPA (fmsalv.f:204): the snag TPA this salvage removed
-    for a in s.control.schedule
-        a.icflag == Int32(2501) || continue
-        act_due(s, a.year) || continue          # OPFIND: the activities of the CURRENT cycle (ffe_acts.jl)
-        fs.salv_isalvs = Int32(round(a.params[1])); fs.salv_isalvc = Int32(round(a.params[2]))
-        op_act!(s, 2501, a.params, yr)
-    end
+    # OPFIND(2,(2501,2520)) (fmsalv.f:97, :126-138): SALVSP and SALVAGE of the CURRENT cycle in one list, by date and input order; a SALVSP holds from there on
+    todo = sort!([a for a in s.control.schedule if a.icflag in (Int32(2501), Int32(2520)) && act_due(s, a.year)]; by = a -> a.year, alg = MergeSort)
     isalvs = Int(fs.salv_isalvs); isalvc = Int(fs.salv_isalvc)
     west = _ffe_west_vol(s.variant)
     svol(i; soft = false) = (west && sn.height[i] > 0f0) ?
@@ -1123,7 +1119,7 @@ function _fmsalv!(s::StandState)::Bool
                                spa1 = zeros(Float32, ns), spa2 = zeros(Float32, ns),
                                vh = zeros(Float32, ns), vs = zeros(Float32, ns))
     end
-    totvol = 0f0; trv = dbg_any(s) && any(a -> a.icflag in (2501, 2520) && act_due(s, a.year), s.control.schedule)      # fmsalv.f:97-98
+    totvol = 0f0; trv = dbg_any(s) && !isempty(todo)      # fmsalv.f:97-98
     @inbounds for i in eachindex(sn.sp)
         (sn.den_soft[i] + sn.den_hard[i]) > 0f0 || continue
         trv && _tr_salv_vol(s, i)
@@ -1131,9 +1127,13 @@ function _fmsalv!(s::StandState)::Bool
         sn.den_hard[i] > 0f0 && (totvol = totvol + sn.den_hard[i] * svol(i))
     end
     cutvol = 0f0
-    for a in s.control.schedule
-        a.icflag == Int32(2520) || continue
-        act_due(s, a.year) || continue          # OPFIND: the activities of the CURRENT cycle (ffe_acts.jl)
+    for a in todo
+        if a.icflag == Int32(2501)
+            isalvs = trunc(Int, a.params[1]); isalvc = trunc(Int, a.params[2])
+            fs.salv_isalvs = Int32(isalvs); fs.salv_isalvc = Int32(isalvc)
+            op_act!(s, 2501, a.params, yr)
+            continue
+        end
         mindb, maxdb, maxag, oksft, prop, proplv = a.params
         mindb = max(0f0, mindb); maxdb = min(999f0, maxdb); maxag = max(0f0, maxag)
         (oksft > 2f0 || oksft < 0f0) && (oksft = 0f0)
