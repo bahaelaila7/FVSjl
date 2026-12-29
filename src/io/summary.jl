@@ -722,7 +722,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
     (; cutlist_collect, atrtlist_collect, strclass_collect, dbs_out, met, ffe_on, g, s2_on) = run.kw
     (; cc_prev, prev_increment, s2b, s2a) = run
     di(x) = trunc(Int, x + 0.5)
-    run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
+    run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s)   # OPCYCL: cycle range contains fire_year
     last && _sum_ffe_reports(run, fire_this_cycle)[1]()
     if !last
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
@@ -842,7 +842,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
             dbg_sec!(s, :dftmgo)
             dftm_go!(s)
             ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
-            fire_this_cycle = _ffe_kill_due(s) && per > 1; fire_cycle = carbon_on && fire_this_cycle
+            fire_this_cycle = _ffe_kill_due(s); fire_cycle = carbon_on && fire_this_cycle
             run.per = per; run.fire_now = fire_this_cycle
         end
         (_ffe_reports!, _ev_snap) = _sum_ffe_reports(run, fire_this_cycle)

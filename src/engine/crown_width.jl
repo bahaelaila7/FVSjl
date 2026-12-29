@@ -93,7 +93,7 @@ end
 """
     cweqn_crwdth(s, sp, d) -> Float32
 
-CWEQN user crown-width equation (initre.f option 9 → CWDCOM; cwidth.f:67-74, identical in every variant build):
+CWEQN user crown-width equation (initre.f option 9 → CWDCOM; cwidth.f:67-74; metric in BC and ON):
 `CW = CWDS0 + CWDS1·D + CWDS2·D**CWDS3` for D < CWTDBH, else the CWDL0-3 form — REPLACING CWCALC in CRWDTH(I) for a
 species with LSPCWE set, with no [0.5,99.9] clamp. NaN32 when the species has no user equation (⇒ caller uses CWCALC).
 Only the CRWDTH(I) array carries it; direct CWCALC calls (ESUCKR sprouts, esuckr.f:314) do not.
@@ -102,11 +102,11 @@ Only the CRWDTH(I) array carries it; direct CWCALC calls (ESUCKR sprouts, esuckr
     c = s.control
     (1 <= sp <= length(c.cweqn_on) && @inbounds(c.cweqn_on[sp])) || return NaN32
     k = @inbounds view(c.cweqn_coef, :, sp)
-    @inbounds if d < k[1]
-        return k[2] + k[3] * d + k[4] * fpow(d, k[5])      # cwidth.f:69-70 CWDS0+CWDS1*DBH+CWDS2*(DBH**CWDS3)
-    else
-        return k[6] + k[7] * d + k[8] * fpow(d, k[9])      # cwidth.f:72-73 CWDL0+CWDL1*DBH+CWDL2*(DBH**CWDL3)
-    end
+    met = _metric_variant(s.variant)                       # BC/ON, metric/base/cwidth.f:67-81: DM = DBH·INtoCM, CW·MtoFT
+    dm = met ? d * IN_TO_CM : d
+    cw = @inbounds d < k[1] ? k[2] + k[3] * dm + k[4] * fpow(dm, k[5]) :    # cwidth.f:69-70 CWDS0+CWDS1*DBH+CWDS2*(DBH**CWDS3)
+                              k[6] + k[7] * dm + k[8] * fpow(dm, k[9])      # cwidth.f:72-73 CWDL0+CWDL1*DBH+CWDL2*(DBH**CWDL3)
+    return met ? cw * M_TO_FT : cw
 end
 @inline _cw_or(s::StandState, sp::Integer, d::Float32, cw::Float32) = (u = cweqn_crwdth(s, sp, d); isnan(u) ? cw : u)
 

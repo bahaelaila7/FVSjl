@@ -443,11 +443,14 @@ function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.c
     tr = dbg(s, "SVESTB", icyc)
     t = s.trees; itrn = t.n
     fac = sv.imetric == 0 ? _SVS_DIAI_FACTOR : _SV_INtoM * 0.5f0
-    nplt = max(sv.isvinv, itrn == 0 ? 0 : maximum(Int(t.plot_id[i]) for i in 1:itrn))
+    # An object may still point behind the list, at a record that is gone: the arrays are MAXTRE and MAXPLT long
+    # (svestb.f:73-83), its counts are never read.
+    nrec = itrn; for k in 1:sv.nsvobj; sv.iobjtp[k] == 1 && (nrec = max(nrec, Int(sv.is2f[k]))); end
+    nplt = max(sv.isvinv, nrec == 0 ? 0 : maximum(Int(t.plot_id[i]) for i in 1:nrec))
     kode = -1                                                            # SVESTB's local KODE, unset at entry
     if itrn > 0
         ppp = zeros(Float32, nplt + 1); iplcnt = zeros(Int, nplt + 1)
-        nobts = zeros(Int, itrn); ntoadd = zeros(Int, itrn); fracad = zeros(Float32, itrn); itargn = fill(-1, itrn)
+        nobts = zeros(Int, nrec); ntoadd = zeros(Int, nrec); fracad = zeros(Float32, itrn); itargn = fill(-1, itrn)
         @inbounds for ii in 1:itrn                                       # svestb.f:91-98
             i = Int(t.plot_id[ii])
             ppp[i] = sv.imetric == 0 ? t.tpa[ii] + ppp[i] : (t.tpa[ii] / _SV_ACRtoHA) + ppp[i]
@@ -456,7 +459,7 @@ function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.c
         @inbounds for k in 1:sv.nsvobj                                   # svestb.f:104-119
             ii = sv.is2f[k]
             (ii > 0 && sv.iobjtp[k] == 1) || continue
-            iplcnt[Int(t.plot_id[ii])] += 1
+            ip = Int(t.plot_id[ii]); ip > 0 && (iplcnt[ip] += 1)
             nobts[ii] += 1
         end
         itotal = 0; iescyc0 = 0

@@ -24,6 +24,11 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - `NOTREES` turns off the comparison of regeneration with the inventory also when trees are read all the same.
 - KT: the merchantable carbon of live trees on the Colville forest follows the rules of region 6; regeneration uses the habitat group of the plant association reference code.
 - The first stand picture of a stand without trees, the structure class of stands with small height gaps, and the stocking probability of species without trees: as in FVS.
+- A fire in a cycle of one year: the main report and the tables follow the normal order of FVS.
+- BC and ON: `CWEQN` works in centimetres and metres.
+- Stand pictures: no more writing outside of memory when seedlings are added, and trees removed after a cut in a stand with root disease no longer stay in the picture.
+- ON: the mortality of a stand that is dying out ends as in FVS when a rounding gives the root of a negative number.
+- `IF` with an expression that does not compile, after a `COMPUTE` function with more than 99 arguments: the event is evaluated as in FVS.
 
 ## 0.4.1
 
