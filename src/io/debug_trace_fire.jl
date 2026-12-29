@@ -540,17 +540,18 @@ dbgr_vol(s, by::String = "")::Bool = dbg_any(s) && _tr_on(s) && (_tr_vol_on(s) |
 _tr_evsng(s, i::Int, h::Float32) = (sn = s.fire.snags; i <= length(sn.sp) && _tr_fmsvol(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], h; own = false, out = _mrep(s).out); nothing)
 function _tr_evsal(s, sv, i::Int, own::Bool)
     for (p, h) in ((sv.spa1[i], sv.hh[i]), (sv.spa2[i], sv.hs[i]))
-        p > 0f0 && _tr_fmsvol(s, Int(sv.sp[i]), sv.dbh[i], sv.hd[i], h; own, out = _mrep(s).out)
+        p > 0f0 && _tr_fmsvol(s, Int(sv.sp[i]), sv.dbh[i], sv.hd[i], h; own, shifted = true, out = _mrep(s).out)
     end
     return
 end
-function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; merch::Bool = false, dead::Bool = true, own::Bool = true, out::IO = _tr_out(s))
+function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; merch::Bool = false, dead::Bool = true, own::Bool = true, shifted::Bool = false, out::IO = _tr_out(s))
     v = s.variant
     if _tr_vol_on(s)                                                        # the volume routine it calls (`own`: FMSVOL's DEBUG)
         m = _mrep(s); q = m.out; m.out = out
         try dbg_fmsvol!(s, sp, d, h, xht; dead) finally m.out = q end
     end
     own || return
+    v isa BritishColumbia && shifted && return                              # two arguments too many (ICR, 'L'): LMERCH is taken as the unit, the line goes to fort.0 or fort.1
     if v isa BritishColumbia
         vn = xht === nothing ? ffe_west_nocut(s, sp, d, h)[merch ? 2 : 1] : ffe_west_snag_vol_at(s, sp, d, h, xht; merch = merch)
         return (ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3)", sp, d, h, false, vn); nothing)
@@ -751,7 +752,7 @@ function _tr_fmdout(c, iyr::Int)
     if dc || vo || dbg(c, "FMCBIO")
         for i in 1:t.n
             _tr_fmcbio(c)
-            c.control.carbon_method == 1 || !(dc || vo) || _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; merch = _ffe_lvwest(v), dead = false, own = dc)
+            c.control.carbon_method == 1 || !(dc || vo) || _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; merch = _ffe_lvwest(v), dead = false, own = dc, shifted = true)
         end
     end
     return
@@ -831,7 +832,7 @@ function _tr_fmscut(s)
     d && rpt(s, "(' ENTERING FMSCUT CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), lf)
     lf || return
     t = s.trees; fs = s.fire; acc = fs.cut_acc; bc = s.variant isa BritishColumbia
-    fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = bc && Int(round(t.crown_pct[i])) != 0, dead = false, own = d)
+    fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = bc && Int(round(t.crown_pct[i])) != 0, dead = false, own = d, shifted = true)
     vo = _tr_vol_on(s)
     tr_real(s) do
         (d || vo || dbg(s, "FMCBIO")) && for i in 1:t.n

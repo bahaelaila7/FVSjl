@@ -426,7 +426,7 @@ function mr_inventory!(s, year::Int, ifint::Int)
     m.before = (d[1], d[2], d[3], _mr_avh(s, ind), d[5])
     (get(m.e, :ppe, false)::Bool || _table_off(s, 1)) || mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
-    pop!(m.e, :fortyp, false) && ffmt(m.out, "(/' ********   WARNING, INITIAL USER INPUT FOREST TYPE DOES NOT MATCH FOREST TYPE CALCULATED BY MODEL')")      # fortyp.f:1146-1153, from DISPLY
+    (told = pop!(m.e, :fortyp_told, false); pop!(m.e, :fortyp, false) && !told) && ffmt(m.out, _FORTYP_WARN)      # fortyp.f:1146-1153, from DISPLY
     pop!(m.e, :svsfull, false) && rpt(s, "(//'********   STAND VISUALIZATION ERROR: TOO MANY OBJECTS')")
     mr_op_inventory!(s)
     m.e[:displayed] = true; pop!(m.e, :fmcba, false) && mr_fmcba_warn!(s)

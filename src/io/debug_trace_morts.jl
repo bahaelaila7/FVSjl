@@ -283,7 +283,7 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         tn = 0f0; s1 = 0f0; sr = 0f0; ipass += 1
         for i in 1:n
             d = t.dbh[i]; lo(d) && continue
-            g_ = gr(i); x = t.tpa[i] - wk2[i]
+            g_ = gr(i); x = t.tpa[i] - wk2[i]; g1 = g_
             s1 += x * (d * d + (2f0 * d * g_ + g_ * g_)); z && (sr += x * fpow(d + g_, 1.605f0)); tn += x
         end
         tn == 0f0 && break

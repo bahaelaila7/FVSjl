@@ -188,17 +188,16 @@ function dbg_sitset_ws!(s, isisp::Int, sindx::Float32, siage, si)
 end
 "ec pn wc op: the DO 30 loop; `h` = SI as HTCALC returns it, `x` = after the reductions; nothing for a species with a site index."
 function dbg_sitset_sp!(s, isisp::Int, isp::Int, ag::Float32, h::Union{Nothing,Float32}, x::Float32)
+    s.variant isa Olympic && h !== nothing && rpt_on(s) && (last = get(_mrep(s).e, :sitset_si, 0f0)::Float32; _mrep(s).e[:sitset_si] = x)      # SI, a static: also of a stand without DEBUG
     dbg(s, "SITSET") || return
     v = s.variant; sit = s.plot.sp_site_index[isisp]
     rptl(s, "IN SITSET ISISP,ISPC,SITEAR =", isisp, isp, sit)
     h === nothing && return
     v isa EastCascades && isp in EC_NATIVE_SP && return _dbg_sit_htcalc(s, isisp, sit, ag)
-    last = v isa Olympic ? get(dbg_saved(s), :sitset_si, 0f0)::Float32 : 0f0                      # op/sitset.f prints SI before it is set to 0
-    rptl(s, "CALLING HTCALC SINDX,ISISP,AG,SI=", sit, isisp, ag, last)
+    rptl(s, "CALLING HTCALC SINDX,ISISP,AG,SI=", sit, isisp, ag, v isa Olympic ? last : 0f0)              # op/sitset.f prints SI before it is set to 0
     _dbg_sit_htcalc(s, isisp, sit, ag)
     rptl(s, "RETURN FROM HTCALC,SINDX,ISISP,AG,SI=", sit, isisp, ag, h)
     v isa Union{PacificNorthwest,WestCascades} && rptl(s, "AFTER SITE ADJUSTMENT FACTORS,ISPC,SI=", isp, x)
-    v isa Olympic && (dbg_saved(s)[:sitset_si] = x)
     return
 end
 "oc, op: the ORGANON site indices (Douglas-fir and its partner) before and after the conversion."

@@ -230,7 +230,7 @@ function _exact_acts!(c::FvsCommon, s::StandState)
         end
         a[i, 1] == 2506 && s.fire !== nothing && for (k, e) in enumerate(s.fire.fire_schedule); e[1] == d && (s.fire.fire_schedule[k] = map(exact, e)); end
         a[i, 1] == 2538 && s.fire !== nothing && for (k, e) in enumerate(s.fire.fuelmodl); e[1] == d && (s.fire.fuelmodl[k] = (e[1], [(m, exact(w)) for (m, w) in e[2]])); end
-        s.fire !== nothing && for e in s.fire.user.acts; e.code == a[i, 1] && e.date == d && all(near(z, w) || z == w for (z, w) in zip(e.params, q)) && (for j in 1:min(length(q), length(e.params)); e.params[j] = q[j]; end); end
+        s.fire !== nothing && for e in s.fire.user.acts; e.code == a[i, 1] && (e.date == d || e.code in _CARD_NODATE) && all(near(z, w) || z == w for (z, w) in zip(e.params, q)) && (for j in 1:min(length(q), length(e.params)); e.params[j] = q[j]; end); end
         length(q) >= 2 && for (k, e) in enumerate(x.multipliers)
             (e.year == d && e.species == trunc(Int32, q[1]) && (near(e.value, q[2]) || length(q) >= 4 && (near(e.d1, q[3]) || near(e.d2, q[4])))) || continue
             x.multipliers[k] = GrowthMultiplier(e.kind, e.year, e.species, near(e.value, q[2]) ? q[2] : e.value, length(q) >= 4 && near(e.d1, q[3]) ? q[3] : e.d1, length(q) >= 4 && near(e.d2, q[4]) ? q[4] : e.d2, e.oneshot)
