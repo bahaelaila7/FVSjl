@@ -16,6 +16,8 @@ Open the address it prints, with the key at its end. Stop it with Ctrl-C.
 
 - Projects are ordinary files in `FVSjl-projects` in your home folder, with their keyword files, reports and result databases (`FVSOut.db`). They stay when the
   container is gone, and the app without Docker uses the same folder.
+- Large databases, such as those of the FIA, need not go through the browser. Give the container their folder, for reading only: add `-v /path/to/your/data:/files:ro` to the
+  command. The files then appear below “Bring a file”. A database is read where it is, and only the stands you choose, in a list or on a map, are copied into your project.
 - “Bring a file” takes files from anywhere on your computer, and “Save” puts results into your download folder. Both go through the browser, as on any web page.
 
 Keep `127.0.0.1` in the command. Without it, other computers in your network can reach the app.

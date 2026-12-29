@@ -26,7 +26,7 @@ RUN ln -s /opt/FVSjl/bin/fvsjl /usr/local/bin/fvsjl && mkdir -p /data /work && c
 COPY --from=build /opt/julia-depot /opt/julia-depot
 COPY --from=build /opt/FVSjl /opt/FVSjl
 # Julia writes into the first folder of its path: one that any user may use
-ENV JULIA_DEPOT_PATH=/tmp/julia-depot:/opt/julia-depot JULIA_CPU_TARGET=generic HOME=/data FVSJL_PROJECTS=/data FVSJL_PROJECT=/opt/FVSjl/app FVSJL_PREPARE=no
+ENV JULIA_DEPOT_PATH=/tmp/julia-depot:/opt/julia-depot JULIA_CPU_TARGET=generic HOME=/data FVSJL_PROJECTS=/data FVSJL_FILES=/files FVSJL_PROJECT=/opt/FVSjl/app FVSJL_PREPARE=no
 USER 1000:1000
 WORKDIR /work
 EXPOSE 8425
