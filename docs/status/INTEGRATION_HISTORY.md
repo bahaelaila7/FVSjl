@@ -13,7 +13,7 @@ FVSjl and the Fortran program read each other's restart files.
 Tests: the full suite passed in 405 of 406 files; the last one (DEBUG text of the extensions) was repaired and passes its 96 checks. The tiered suite passes for all 24 variants.
 The later changes (YAML reader, export tool, web app, documentation) were followed by: pilot stands 630 checks, interface of the library 129, file formats, keyword pages, export and guide, web app 148; all passed.
 
-Also new: the documentation as a website in the web app and the container, eleven tutorials, the use of the shared library from Python (same output with the Fortran library), a shared library of 389 MB instead of 640 MB
+Also new: the documentation as a website in the web app and the container, eleven tutorials, the use of the shared library from Python (same output with the Fortran library), a shared library of 410 MB with two variants and the Julia runtime
 (all checks passed). `fvsjl export` takes the variant from the database; before, it wrote SN for every stand.
 
 ## Version 0.4.1 of 2026-12-29 (`port-1229`, `app-1229`)

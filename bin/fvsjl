@@ -15,6 +15,7 @@ set -e
 root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 project=${FVSJL_PROJECT:-$root}     # the Julia environment for run, convert and export
 flags="--startup-file=no -g0"        # -g0: without tables for debuggers, which are half of the compiled code
+[ "${FVSJL_PREPARE:-}" != no ] || flags="$flags --compiled-modules=existing"      # use stored code, and do not store any
 jl() { "${JULIA:-julia}" $flags "$@"; }
 usage() { sed -n '2,/^set -e/{/^#/s/^# \{0,1\}//p;}' "$root/bin/fvsjl"; }
 command -v "${JULIA:-julia}" >/dev/null || { echo "Julia is not installed. Get it with:  curl -fsSL https://install.julialang.org | sh" >&2; exit 1; }

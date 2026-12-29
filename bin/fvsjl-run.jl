@@ -24,6 +24,7 @@
 # The companion tree file (`<stem>.csv`/`.tre`) is found by base name (see docs/guide/FORMATS.md).
 # =============================================================================
 using FVSjl
+Base.Experimental.@compiler_options compile=min optimize=0 infer=false      # this script is only read once: it need not be compiled (3 s)
 
 "The variant in the name the program was started by (bin/FVS passes it on), or `nothing`."
 function program_variant(name = get(ENV, "FVSJL_PROGRAM", PROGRAM_FILE))

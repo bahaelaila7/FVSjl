@@ -49,6 +49,14 @@ docker build -t fvsjl --build-arg VARIANTS="IE EM KT" .
 Then use `fvsjl` instead of `ghcr.io/bahaelaila7/fvsjl` in the commands above. The other variants can still be run in this image, but are compiled at each start, which takes about two minutes. The build compiles three variants at the same time
 and requires up to 9 GB of memory; `--build-arg JOBS=1` reduces this to 6 GB.
 
+### Size
+
+@@SIZE@@
+
+No function of FVSjl is left out: the image contains the Julia compiler, which compiles functions that were not compiled in advance when they are first needed.
+Future releases are planned to be smaller: once the certification sweep has recorded which functions FVSjl uses, all of them can be compiled in advance, and the compiler
+can be left out. Of the operating system the image contains only the C library and [BusyBox](https://busybox.net), which provides a shell and the usual commands.
+
 ## Podman
 
 Use `podman` instead of `docker`. To run a stand in the current folder, use `--userns=keep-id` instead of `--user …`, and on Fedora, RHEL and openSUSE `-v "$PWD:/work:Z"`.

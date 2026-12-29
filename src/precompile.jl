@@ -5,7 +5,7 @@
 # both. The unit of IE also holds what all variants share, and the others are built on it. Units hold native code only, about 10 MB each: no line numbers, and not
 # Julia's own form of the functions, which stays in FVSjl; so whatever the made-up stand does not reach is still compiled when a run needs it.
 
-"A made-up stand of variant `v` with a thinning, a fire, planting and most reports: writes `v`.tre into `dir` and returns the keyword records."
+"Made-up stands of variant `v`, with a thinning and most reports, with a fire and planting too, and with nothing: writes `v`.tre into `dir` and returns the keyword records."
 function example_stand(v, dir)
     c = coefficients(variant_from_code(uppercase(v))); sp = [rpad(rstrip(a), 3)[1:3] for a in c.code_alpha]; n = length(sp)
     open(joinpath(dir, "$v.tre"), "w") do io                                # intree.f: plot, tree, count, history, species, DBH, increment, height, crown
@@ -20,7 +20,8 @@ function example_stand(v, dir)
                 "FMIN", "POTFIRE", "CARBREPT", "FUELOUT", "CARBCUT", "SNAGOUT", "END", kw("THINBBA", "2010.", "60."), "TREELIST           0", "ECHOSUM", "STRCLASS           1"]
     fmt = ["TREEFMT", "(I4,T1,I4,T8,F6.1,I1,A3,F4.1,F3.1,F3.0,T60,F3.0,T60,F3.1,T35,I1,", "T60,I2,T66,5I1,T66,7I1,T75,F3.0)", "TREEDATA", "PROCESS", ""]
     fire = ["FMIN", kw("SIMFIRE", "2010."), "END", kw("SVS", "1"), "ESTAB", kw("PLANT", "2010.", "1.", "200."), "END"]
-    return vcat(head("ONE"), fmt, "REWIND           2.0", head("TWO"), fire, fmt, "STOP")
+    plain = ["STDIDENT", "THREE", kw("DESIGN", "", "", "", "6.0"), kw("INVYEAR", "2000."), kw("NUMCYCLE", "2."), "ECHOSUM"]                       # no fire model, no tables
+    return vcat(head("ONE"), fmt, "REWIND           2.0", head("TWO"), fire, fmt, "REWIND           2.0", plain, fmt, "STOP")
 end
 
 """

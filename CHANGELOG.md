@@ -20,7 +20,7 @@ Version 0.4.1 was not published; its changes are included here.
 - **Windows.** Every release is tested on Windows as well as Linux. macOS has not been tested. On Windows and macOS the last digits of results can differ from those of FVS ([numerical differences](docs/design/DIVERGENCES.md)).
 - **All variants prepared.** The container image contains the compiled models of all 24 variants. In an installation from source, each variant is now stored separately: `fvsjl variants` adds a variant without compiling the others again and requires
   3 GB of memory per variant (`fvsjl variants ALL` for all).
-- **Smaller shared libraries.** The compiled library for two variants has a size of 389 MB instead of 640 MB, with the same functions.
+- **Smaller shared libraries.** The library with two variants compiled in advance has a size of 410 MB, including the Julia runtime; before, one of its files alone had 640 MB. Each further variant adds about 10 MB. The functions are the same.
 - **Faster database output.** Runs that write many tables are up to nine times faster.
 
 ### Changes that can affect results
@@ -38,7 +38,7 @@ The previous version differed from FVS in the following cases; results can chang
 
 ### Stability
 
-- `fvsjl export` uses the variant that the database gives for each stand (previously SN for all), writes long coordinates correctly and accepts long lists of stands.
+- `fvsjl export` uses the variant that the database gives for each stand (previously SN for all), writes long coordinates correctly and accepts long lists of stands. Stands without growth measurement periods in the database no longer stop it.
 - A misspelled section in a YAML stand file stops the run with an error; previously it was ignored.
 - Runs no longer stop or continue indefinitely in these cases: 40 cycles; an output database that cannot be opened or written; a `VOLUME` stump height above a broken top; `SERLCORR` values without a solution; ON stands with trees up to 150 inches or with very low stocking; root disease with more spore centers than disease centers.
 - `COVER`, `CLIMATE` or another extension that a variant does not include no longer invalidates the keywords of a later `MISTOE` block (BC, AK).
