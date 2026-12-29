@@ -50,6 +50,16 @@ function _fm_surface_inputs(s::StandState)
     return cur, herb, woody
 end
 
+"FMODLIST (act 2550, fmcfmd2.f:109-117): IFUELMON(model) = 0 (force on) / 1 (force off)."
+function ffe_fmodlist!(s::StandState)
+    u = s.fire.user
+    for a in ffe_find(s, 2550)
+        m = Int(trunc(a.params[1])); (1 <= m <= 256) && (u.ifuelmon[m] = Int32(trunc(a.params[2])))
+        ffe_done!(s, a)
+    end
+    return
+end
+
 """
     fmcfmd2_select(s) -> Vector{Tuple{Int,Float32}}
 
@@ -61,10 +71,7 @@ forces models on/off, then the two lowest departure indices
 """
 function fmcfmd2_select(s::StandState)::Vector{Tuple{Int,Float32}}
     fs = s.fire; u = fs.user
-    for a in ffe_find(s, 2550)                                  # FMODLIST: IFUELMON(model) = 0 (force on) / 1 (force off)
-        m = Int(trunc(a.params[1])); (1 <= m <= 256) && (u.ifuelmon[m] = Int32(trunc(a.params[2])))
-        ffe_done!(s, a)
-    end
+    ffe_fmodlist!(s)
     cur, herb, woody = _fm_surface_inputs(s)
     fbffl = cur[1] + cur[10] + herb + woody
     ifcft = 4

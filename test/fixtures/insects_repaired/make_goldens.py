@@ -3,6 +3,8 @@
 models that no FVS program linked in CR (Douglas-fir beetle, cr_*_dfb*) and KT (kt_*).
 Run from this directory:  python3 make_goldens.py [/path/to/reference/bin [regular expression of cases]]
 Reference: build_reference.sh's FVS<v>_S, FVS with the insect models linked and docs/patches/insects_*.patch applied.
+*_ev_<model>: cards of the fire model and of every other extension inside IF … THEN: the activity comes when the event happens, field 1 is its
+delay, and the cards of the event CYCLE EQ 9 never act.
 *_hosts_<model>* are the variants that have their host tables from data/insect_hosts.csv (docs/patches/insects_hosts.patch), one case for each
 variant and model and two with fire. In them, in cr_[34]_dfb* and in kt_[245]_* the TreeSQL gives the trees every species of the variant in turn.
 <v>_<n>_<block>[-<setting>].key.in: one stand of ../tiered/<v>/stands.db or ../insects/<v>_stands.db; settings nt NOTRIPLE, nm NUMTRIP 2, th THINBBA, fi SIMFIRE

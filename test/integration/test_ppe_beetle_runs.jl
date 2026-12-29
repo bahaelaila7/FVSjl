@@ -99,7 +99,7 @@ end
 # The beetle in one stand as a landscape of one: a master file with AREALOCS, BMPPIN and one ADDSTAND.
 @testset "beetle: a landscape of one stand" begin
     b = joinpath(PPE_BM, "bmin"); rows = Dict()
-    for c in ("s1", "s1a", "s1n")                             # 40 acres, 400 acres, no area
+    for c in ("s1", "s1a", "s1n", "s1e")                      # 40 acres, 400 acres, no area, BMIN inside events
         r, d = ppe_bm_run(joinpath(b, c * ".key"), c)
         for x in ("bml", "bmc", "bmm", "bmt", "bmb", "bmv")
             f, g = joinpath(d, "$c.$x"), joinpath(b, "$c.$x")
@@ -134,7 +134,7 @@ end
 @testset "beetle: an ordinary run" begin
     b = joinpath(PPE_BM, "bmin"); ext = ("bml", "bmc", "bmm", "bmt", "bmb", "bmv")
     files(d, c) = [isfile(joinpath(d, "$c.$x")) ? read(joinpath(d, "$c.$x"), String) : "" for x in ext]
-    for c in ("s1", "s1a", "s1n"), output in (:mainout, :sum)
+    for c in ("s1", "s1a", "s1n", "s1e"), output in (:mainout, :sum)
         c == "s1a" && output === :sum && continue
         s, d, _ = ppe_bm_one(joinpath(b, c * ".key"), c; output)
         @test files(d, c) == files(b, c)

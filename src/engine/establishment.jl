@@ -1099,7 +1099,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         # (previously discarded on the no-treeht path), one for esdraw (the re-seed value).
         # estab.f:646-650 EMSQR = ±DRAW2 (sign from DRAW1<0.5). These two draws align with the live oracle only
         # for the FIRST plot; from plot 2 on, live's per-plot ESRANN count is inflated by the AUTOES natural-regen
-        # tally (STOADJ block + species tally, estab.f:651+) that jl does not model (that is #143). The IE PLANT
+        # tally (STOADJ block + species tally, estab.f:651+), which runs where `use_ps` holds, below. The IE PLANT
         # branch below now USES these two draws to form EMSQR (RNG-NEUTRAL — the draws were already taken); the CI
         # essubh disp stays 0 (#143-entangled, .sum-inert on cit01). The essubh MEAN (PN) is bit-exact vs live.
         _emd1 = esrann!(s.rng); _emd2 = esrann!(s.rng)

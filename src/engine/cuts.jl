@@ -87,12 +87,12 @@ Run any thinning/harvest scheduled for the current cycle's year. Reduces
 volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
 """
 # ESTUMP (estump.f): log one removed tree of a *sprouting* species for stump
-# sprouting, in removal order, gated on LSPRUT. `prem` is the removed TPA (less
-# standing snags, which FVSjl's basic cut path does not model ⇒ SSNG=0). The record
+# sprouting, in removal order, gated on LSPRUT. `prem` is the removed TPA; the stump
+# list gets it less the snags that YARDLOSS leaves standing (SSNG). The record
 # carries the stump DBH (= the cut tree's DBH), the point, and the sprout age ISHAG
 # (= IFINT, the cycle length). Only the 72 SN sprouting species (ISPSPE, is_sprouting
 # CSV flag) are logged — ESTUMP returns immediately for any other species. Consumed
-# by `esuckr!`; inert (write-only) until that loop is wired into the cycle (Chunk C2).
+# by `esuckr!`.
 @inline function _log_cut!(s::StandState, t, i::Integer, prem::Float32)
     prem > 0f0 || return
     sp = Int(t.species[i])
@@ -120,7 +120,7 @@ volumes, summed over the cut). Call at the top of `grow_cycle!`, before growth.
         # not here in cut (IND2) order — float32 addition order matters at 1 ULP.
         # YARDLOSS cut-snags (cuts.f:1382-1386 + fmscut→FMSADD ITYP=2): of the yarding LOSS = prem·PRLOST,
         # a (1−PRDSNG) fraction becomes STANDING FFE snags (fs.snags → fall→down-wood via update_snags!) and
-        # PRDSNG becomes DOWNED. jl's cut path previously modelled SSNG=0, so cut trees never entered the FFE
+        # PRDSNG becomes DOWNED. Without it cut trees never enter the FFE
         # down-wood ⇒ the cwd fuel ran ~10% low ⇒ wrong dynamic fuel model ⇒ over-hot fire (D16). Book the
         # standing portion here (the ITYP=2 analog); gated on YARDLOSS (pl>0) so non-yarding cuts are untouched.
         pl = s.control.yardloss_prlost

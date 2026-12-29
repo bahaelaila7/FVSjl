@@ -56,10 +56,10 @@ Format per entry:
   9→11, Region-8 zeroing — `test_bfvolume.jl`, cubic exact + board feet within Scribner noise).
 - **Status:** RESOLVED.
 
-### Volume defect/form: per-tree DEFECT input + CFLA/BFLA log-linear form model not ported
-- **Where (FVSjl):** `engine/volume.jl:compute_volumes!` (only the CFDEFT/MCDEFECT cubic path is ported)
+### Volume defect/form: per-tree DEFECT input + CFLA/BFLA log-linear form model
+- **Where (FVSjl):** `engine/volume.jl:compute_volumes!` 
 - **Where (Fortran):** `bin/FVSsn_buildDir/vols.f:294-332` (cubic), `:350-440` (board) — the SN volume driver
-- **Category:** modelling (deferred extension)
+- **Category:** modelling
 - **Gate:** always (no default scenario triggers it — snt01 has zero defect and default CFLA0=0/CFLA1=1)
 - **Description / evidence:** the SN volume defect/form correction has three inputs max'd into the
   defect percent `ICDF`: (1) the per-tree `DEFECT` field (digit-packed: `ICDF=DEFECT/1e6`,
@@ -156,9 +156,9 @@ scenario must set to make it execute and become Fortran-validatable.
 | BAIMULT/HTGMULT/MORTMULT/REGHMULT/REGDMULT (`MULTS` 1/2/4/3/6) | the keyword — ✅ ported (active_multiplier; bit-exact vs Fortran, test_multipliers.jl) | — |
 | FIXDG/FIXHTG | the keyword — ✅ ported (one-shot DG/HTG scaler + DBH window + tripled-record scaling; bit-exact, test_fix_scalers.jl) | — |
 | HTGSTOP/TOPKILL | the keyword — ✅ ported (htgstp! + crown negative-ICR bypass; deterministic + stochastic bit-exact through firing cycle, test_htgstp.jl) | — |
-| FIXMORT | the keyword — ✅ normal path ported (replace/add/max/mult + TPAMRT ordering; bit-exact, test_fixmort.jl); point/size concentration deferred | — |
+| FIXMORT | the keyword — ✅ normal path ported (replace/add/max/mult + TPAMRT ordering; bit-exact, test_fixmort.jl), point and size concentration too | — |
 | `FFERT` | the keyword (defaults inert) | — |
-| event-monitor expression eval `EV*`/`ALGEVL` | `COMPUTE`/`IF` keywords (basic IF/THEN works; full expr partial) | — |
+| event-monitor expression eval `EV*`/`ALGEVL` | `COMPUTE`/`IF` keywords — ✅ ported, with all functions and variables | — |
 | stand-structure stage `SSTAGE/ISSTAG/KSSTAG/COVOLP` | structure-class output (not in .sum growth math) | — |
 | fire `FM*` (~100), econ `EC*`, insects `MPB/DFB/TM/BWE`, mistletoe `MIS*` | FFE / econ / pest keywords | C7/C8 |
 | alt-variant volume eqs `FVSBRUCEDEMARS/FVSSIERRALOG/FVSOLDGRO/HANNBARE…` | a non-SN volume-equation number | — |

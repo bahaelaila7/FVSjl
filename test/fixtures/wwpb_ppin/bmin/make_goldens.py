@@ -2,7 +2,7 @@
 """Regenerate the goldens of the beetle's own tables (BMIN) and of landscapes of one stand from the reference program.
     python3 make_goldens.py [/path/to/FVSppbmp]
 FVSppbmp: ../build_fvsppbmp.sh. b1, b2: two stands. s1: one stand (AREALOCS, BMPPIN, one ADDSTAND) of 40 acres, s1a: the same with 400 acres,
-s1n: the same without AREALOCS, whose outbreak the program cancels. Writes <case>.bm? (files that are not empty) and for s* also <case>.ysum, the
+s1n: the same without AREALOCS, whose outbreak the program cancels, s1e: s1 with BMIN inside events. Writes <case>.bm? (files that are not empty) and for s* also <case>.ysum, the
 stand's summary as in ../drv/make_goldens.py. b3.echo: the lines of BMIN's options in the report."""
 import os, re, shutil, subprocess, sys, tempfile
 ORACLE = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/ppbmp/FVSppbmp'

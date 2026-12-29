@@ -14,8 +14,8 @@
 #     HTM(m) = 1.3 + (B0 + BSI·SIM + BDBHQ·DBHQM + BBA·BAM)·(1 − exp(−B1·DBHM^B2)),  HT = HTM·MtoFT
 #     DBHM = DBH·INtoCM,  DBHQM = QMD·INtoCM,  BAM = BA·FT2pACRtoM2pHA,  SIM = SITEAR(ISISP)·FTtoM.
 # SIM uses the STAND site species (ISISP = p.site_species), constant across trees — NOT per-tree.
-# The Sharma–Parton branch (htont.f OSPMAP_SP) is all-zero in the shipped variant ⇒ never used, so it
-# is intentionally not ported. All 72 OSPMAP_P entries are >0 ⇒ the "don't grow" (+0.001) branch is
+# The Sharma–Parton branch (htont.f OSPMAP_SP) is all-zero in the shipped variant ⇒ never used, in
+# FVS either. All 72 OSPMAP_P entries are >0 ⇒ the "don't grow" (+0.001) branch is
 # unreachable on any real ON species; it is handled defensively (returns 0.001 ft, the -finit-local-zero
 # value FVS would produce) for a species outside the map.
 #

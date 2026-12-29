@@ -520,8 +520,8 @@ end
 """
     apply_pileburn!(s) -> Bool
 
-PILEBURN (act 2523, fmtret.f): a scheduled jackpot/pile burn. The NET effect on the down-wood pools (jl
-does not model FVS's transient piled/unpiled CWD dimension) is to CONSUME the staged fraction of each fuel
+PILEBURN (act 2523, fmtret.f): a scheduled jackpot/pile burn. The piled pool CWD(2,…) exists only inside this
+routine, as nothing else reads it; the effect on the down wood is to CONSUME the staged fraction of each fuel
 size class — size 1-9: AFFECT·FULCON, litter/duff (10-11): AFFECT·ATREAT — times the FMCONS consumption
 fraction at medium moisture (FMOIS=3). Optionally kills TRMORT of every tree's TPA (→ snags + crown debris,
 the same booking as a fire kill). Params: type / AFFECT% / ATREAT% / FULCON% / TRMORT%. No-op without a due

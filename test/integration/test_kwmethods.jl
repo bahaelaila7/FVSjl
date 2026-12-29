@@ -81,7 +81,7 @@ function _kwt_cover(txt)
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    haskey(ENV, "KWMETHODS_CASES") || @test length(_KWT_CASES) == 135
+    haskey(ENV, "KWMETHODS_CASES") || @test length(_KWT_CASES) == 145
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

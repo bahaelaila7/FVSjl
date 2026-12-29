@@ -74,8 +74,8 @@ stop point, and runs in which trees, species values, event monitor variables and
 Every code item is ported: the ones the project owner added on 2026-12-27 (blister rust text files, landscape runs, red alder plantations,
 leftover sawlog volumes, repaired insect models) are in the code. The revision of the final tests comes next.
 
-There is no known fault that a normal run can meet. Small gaps that are known and
-not planned are listed under "What is not covered".
+There is no known fault that a normal run can meet. What is left out, and what could not be compared with a reference program, is listed under
+"What is not covered".
 
 Closed on 2026-12-27: the faults found through [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) (credited one by one in
 [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md)), the DBH cap and MORTMSB in every variant; USECFIM / CFIMCALC in BC and ON (fire/cfim.jl; all output tables of the test cases equal a private build with a fixed random
@@ -102,9 +102,9 @@ of a reused record slot, the fire model after an insect model in the same cycle)
 - **ACD (Acadian).** A separate variant in the FVS source tree. Out of scope by decision of the project owner.
 - **Insect and rust models without a host tree**: a model block gives FVS11, as in live, in a variant that grows none of its hosts (the Douglas-fir beetle in SN, for example). The table is in
   [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "Insect models". In the variants for which FVS never had the model, FVSjl agrees with a private build that has the same host tables; nobody has fitted the models there.
-- **Small gaps, each stopping with an error or noted in the bug file:**
-  - landscape runs (PPE, several stands together): complete, but the metric form and the pine beetle outside BM could not be compared
-    with a reference program ([PPE_PORT.md](PPE_PORT.md)).
+- **Ported, but without a reference program to compare with:** landscape runs (PPE, several stands together) in metric units, and their pine beetle outside BM
+  ([PPE_PORT.md](PPE_PORT.md)).
+- **DEBUG lines about storage positions:** 20 lines of the landscape trace give places in FVS's scratch files, which FVSjl does not have. Left out by decision of the project owner.
 
 Where live FVS has no defined answer, FVSjl gives that of a repaired build: the JB2 and Honer maple volume equations, BC trees of more than 50 logs, and the insect
 models. These are compared with private builds, not with a released program; each has a line "Divergence from stock FVS" in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md).

@@ -35,6 +35,7 @@ them when it creates the state — still ahead of every FMIN card, as in FVS. Cl
 """
 function ffe_schedule_db_fuels!(s::StandState)
     s.fire === nothing && return nothing
+    s.control.ev_open isa EvOpen && s.control.ev_x.fmin_in_event && return nothing      # `_ev_capture!` does it after the block
     p = s.plot
     isempty(p.ffe_fuel_photo) || (ffe_schedule!(s, 2548, 1, p.ffe_fuel_photo); p.ffe_fuel_photo = Float32[])   # :1055
     isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
@@ -175,6 +176,9 @@ function ffe_cycle_acts!(s::StandState)
     end
     _fmburn_acts!(s)
     _fmusrfm_update!(s)
+    # FMBURN calls FMCFMD3, and with FIRECALC 1 that calls FMCFMD2, every cycle, with or without a fire (fmburn.f:246; fmcfmd2.f, which
+    # returns before FMODLIST when the user gave the models)
+    fs.user.iflogic == Int32(1) && !fs.user.lusrfm && ffe_fmodlist!(s)
     return
 end
 
