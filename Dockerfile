@@ -10,7 +10,6 @@ FROM docker.io/library/julia:1.13-trixie AS build
 ARG VARIANTS="SN NE LS CS IE CR PN WC"
 # "generic": the compiled code must run on other processors than the one it is built on
 ENV JULIA_DEPOT_PATH=/opt/julia-depot JULIA_CPU_TARGET=generic
-RUN apt-get update && apt-get install -y --no-install-recommends gfortran && rm -rf /var/lib/apt/lists/*
 COPY . /opt/FVSjl
 # The app's environment holds FVSjl too: with it for everything the model is compiled once. The registry is only needed to fetch packages.
 RUN cd /opt/FVSjl \
@@ -23,8 +22,7 @@ FROM docker.io/library/julia:1.13-trixie
 LABEL org.opencontainers.image.source="https://github.com/bahaelaila7/FVSjl" \
       org.opencontainers.image.description="Forest Vegetation Simulator in Julia: web app and command line" \
       org.opencontainers.image.licenses="MIT"
-RUN apt-get update && apt-get install -y --no-install-recommends libgfortran5 libquadmath0 && rm -rf /var/lib/apt/lists/* \
- && ln -s /opt/FVSjl/bin/fvsjl /usr/local/bin/fvsjl && mkdir -p /data /work && chmod 1777 /data /work
+RUN ln -s /opt/FVSjl/bin/fvsjl /usr/local/bin/fvsjl && mkdir -p /data /work && chmod 1777 /data /work
 COPY --from=build /opt/julia-depot /opt/julia-depot
 COPY --from=build /opt/FVSjl /opt/FVSjl
 # Julia writes into the first folder of its path: one that any user may use

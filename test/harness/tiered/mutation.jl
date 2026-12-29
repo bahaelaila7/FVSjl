@@ -30,9 +30,6 @@ function run_mutation(m)
     wt = mktempdir(); rm(wt)
     run(pipeline(`git -C $ROOT worktree add --detach $wt HEAD`; stdout = devnull, stderr = devnull))
     try
-        for f in ("deps/libfvsmath.so",)
-            isfile(joinpath(ROOT, f)) && cp(joinpath(ROOT, f), joinpath(wt, f); force = true)
-        end
         p = joinpath(wt, file); s = read(p, String)
         n = count(old, s); n == 1 || return (id, kind, "INVALID (target occurs $n×)")
         write(p, replace(s, old => new))

@@ -11,9 +11,8 @@ struct DataDir
 end
 Base.joinpath(d::DataDir, parts::AbstractString...) = data_path(d.name, parts...)
 
-"`dir` holds `data/` and `deps/libfvsmath`: for a program that carries FVSjl compiled, away from its source."
+"`dir` holds `data/`: for a program that carries FVSjl compiled, away from its source."
 function set_root!(dir::AbstractString)
     _ROOT[] = abspath(dir)
-    FMath.load!(joinpath(_ROOT[], "deps"))
     return
 end
