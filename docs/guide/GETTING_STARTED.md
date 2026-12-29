@@ -83,7 +83,7 @@ The `fvsjl` command itself is a shell script and is not available on Windows.
 ```bash
 fvsjl variants            # which variants are prepared
 fvsjl variants IE SN      # prepare these now, for example before a course; others are dropped
-fvsjl variants ALL        # prepare all 24: about 50 minutes and 1.1 GB
+fvsjl variants ALL        # prepare all 24: about 50 minutes and 300 MB
 fvsjl update              # get the newest version of FVSjl
 ```
 

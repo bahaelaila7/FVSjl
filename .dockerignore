@@ -8,6 +8,7 @@
 !data
 !bin
 !app
+!build/container
 !docs
 docs/archive
 docs/patches

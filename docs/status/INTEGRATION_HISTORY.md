@@ -59,7 +59,7 @@ models came to more variants and before the shared COR rule. After the repair th
 | Answers where live FVS has none | the JB2 and Honer maple volume equations, BC trees of more than 50 logs, insect models in every variant with one of their hosts; each filed as a bug with a patch |
 | ORGANON | NUMTRIP and DGSTDEV in OC and OP |
 | Events | cards of the extension models inside IF…THEN belong to the event; cards of one date run in FVS's order, also when no card has a date (OPEXPN); two fires in one cycle |
-| Stored compiled code | the preference `precompile` keeps the compiled code of chosen variants with the package: a first run in IE takes 5 s instead of about 150 s |
+| Stored compiled code | `fvsjl variants` stores the compiled code of chosen variants, one unit for each (10 MB): a first run takes seconds instead of about 150 s |
 | Speed of tests | `FVSJL_DB_NOSYNC=1` writes output databases without forced disk writes |
 
 ## Phase-4 code integration of 2026-12-24/25 (`fields-1225`)

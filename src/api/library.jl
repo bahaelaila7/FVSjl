@@ -21,7 +21,7 @@ const LIB_CALLS = Tuple{Symbol,Int}[
 
 "The session of each variant's library: every Fortran library has its own COMMON."
 const _LIB_SESSIONS = Dict{String,FvsSession}()
-_lib_session(v::String) = get!(() -> FvsSession(; variant = variant_from_code(uppercase(v))), _LIB_SESSIONS, v)
+_lib_session(v::String) = get!(() -> (load_variant(v); FvsSession(; variant = variant_from_code(uppercase(v)))), _LIB_SESSIONS, v)
 
 const _PA = Ptr{Ptr{Cvoid}}
 _lp(a::_PA, i::Int) = unsafe_load(a, i)
@@ -62,7 +62,7 @@ printed, and FVS ends with return code 1.
 function library_call(v::String, k::Int, a::Ptr{Ptr{Cvoid}})::Nothing
     ses = _lib_session(v); name = LIB_CALLS[k][1]; _CASE_UUID[] = true
     try
-        _lib_call(ses, name, a)
+        Base.invokelatest(_lib_call, ses, name, a)                          # the code that load_variant has just loaded
     catch e
         Base.display_error(stderr, e, catch_backtrace())
         ses.fvsRtnCode = 1; ses.restartcode = 0; ses.icc = max(ses.icc, 4)
@@ -72,6 +72,10 @@ function library_call(v::String, k::Int, a::Ptr{Ptr{Cvoid}})::Nothing
     flush(stdout)
     return
 end
+
+library_entry(v::Cstring, k::Cint, a::_PA)::Cvoid = library_call(unsafe_string(v), Int(k), a)
+"The address of `library_entry`, for build/library/fvsjl_call.c."
+library_pointer() = @cfunction(library_entry, Cvoid, (Cstring, Cint, _PA))
 
 function _lib_call(ses::FvsSession, name::Symbol, a::_PA)::Nothing
     str = String(name); cc = startswith(str, "Cfvs"); c = cc || endswith(str, "C")        # C calling forms

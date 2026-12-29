@@ -2,7 +2,7 @@
 
 julia_version = "1.13.5"
 manifest_format = "2.1"
-project_hash = "c78a573b10b3f56c9ca6865cd1df05bb258c9e11"
+project_hash = "80e0ba1d8733814231f065b2f0232c8939010da7"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -41,10 +41,10 @@ uuid = "ade2ca70-3891-5945-98fb-dc099432e06a"
 version = "1.11.0"
 
 [[deps.FVSjl]]
-deps = ["DBInterface", "Libdl", "LinearAlgebra", "Parsers", "PrecompileTools", "Preferences", "Printf", "SQLite", "Serialization", "WeakRefStrings", "YAML"]
+deps = ["DBInterface", "Libdl", "LinearAlgebra", "Parsers", "PrecompileTools", "Printf", "SQLite", "Serialization", "WeakRefStrings", "YAML"]
 path = "."
 uuid = "f5d3a1c2-9b4e-4a7d-8c61-2e0f7b9a4d33"
-version = "0.4.0"
+version = "0.4.2"
 
 [[deps.InlineStrings]]
 git-tree-sha1 = "8f3d257792a522b4601c24a577954b0a8cd7334d"

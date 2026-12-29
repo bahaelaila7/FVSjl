@@ -21,7 +21,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           v=${TAG#v}
-          for f in Project.toml app/Project.toml build/library/FVSjlLib/Project.toml; do grep -qxF "version = \"$v\"" $f; done
+          for f in Project.toml app/Project.toml; do grep -qxF "version = \"$v\"" $f; done
           grep -qxF "version: $v" CITATION.cff
           grep -qxF "## $v" CHANGELOG.md
 

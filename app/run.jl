@@ -38,24 +38,26 @@ function options(args)
     end
     return o
 end
-"Which regions are compiled in advance: a setting of FVSjl, kept in app/LocalPreferences.toml. At the first start it is the region of the example."
+"Which regions are compiled in advance (FVSjl.prepare_variant). At the first start it is the region of the example."
 function regions(wish)
-    f = joinpath(@__DIR__, "LocalPreferences.toml"); wish === nothing && isfile(f) && return
     list = wish === nothing ? ["IE"] : unique(uppercase.(strip.(split(wish, ','; keepempty = false))))
     known = "AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS"; bad = filter(!in(split(known)), list)
     isempty(bad) || (println(stderr, "Unknown region: ", join(bad, ", "), ". Known are ", known); exit(2))
-    write(f, "[FVSjl]\nprecompile = [\"$(first(list))\"]\n"); append!(MORE, list[2:end]); return      # one with FVSjl, the others as units (src/precompile.jl)
+    return list
 end
-const MORE = String[]
 
 const OPTIONS = options(ARGS)
+const REGIONS = String[]
 if get(ENV, "FVSJLAPP_ENV", "") != "own"                       # "own": the packages come from another environment (for work on the app)
-    regions(pop!(OPTIONS, :regions, nothing)); Pkg.activate(@__DIR__; io = devnull)
+    append!(REGIONS, regions(pop!(OPTIONS, :regions, nothing))); Pkg.activate(@__DIR__; io = devnull)
     if !isfile(joinpath(@__DIR__, "Manifest.toml"))
         println("First start: fetching the packages the app needs and storing the compiled model. This happens once and takes some minutes."); Pkg.instantiate()
     end
     Pkg.precompile()
 end
 using FVSjlApp
-foreach(r -> FVSjlApp.FVSjl.prepare_variant(r) || println(stderr, "The region $r could not be prepared."), MORE)
+let F = FVSjlApp.FVSjl, new = setdiff(REGIONS, F.prepared_variants())
+    isempty(new) || println("Compiling the model for ", join(new, ", "), ". This takes some minutes and is done once.")
+    foreach(r -> F.prepare_variant(r) || println(stderr, "The region $r could not be prepared."), new)
+end
 FVSjlApp.main(; OPTIONS...)

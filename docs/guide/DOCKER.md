@@ -1,7 +1,6 @@
 # Container image
 
-The container image runs with Docker or Podman and requires neither an installation of Julia nor compilation. It contains the web app, the command `fvsjl` and the compiled models of the most
-frequently used variants (SN, NE, LS, CS, IE, CR, PN, WC). The image supports computers with an Intel or AMD processor.
+The container image runs with Docker or Podman and requires neither an installation of Julia nor compilation. It contains the web app, the command `fvsjl` and the compiled models of all 24 variants. The image supports computers with an Intel or AMD processor.
 
 ## Web app
 

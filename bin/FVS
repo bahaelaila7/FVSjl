@@ -2,4 +2,4 @@
 # The program FVS on FVSjl. The variant is taken from the name: link this file as FVSie, FVSsn, ... or give --variant XX.
 #   ln -s /path/to/FVSjl/bin/FVS FVSie;  ./FVSie --keywordfile=stand.key
 bin=$(dirname "$(readlink -f "$0")")
-FVSJL_PROGRAM=$(basename "$0") exec "${JULIA:-julia}" --startup-file=no --project="$bin/.." "$bin/fvsjl-run.jl" "$@"
+FVSJL_PROGRAM=$(basename "$0") exec "${JULIA:-julia}" --startup-file=no -g0 --project="$bin/.." "$bin/fvsjl-run.jl" "$@"

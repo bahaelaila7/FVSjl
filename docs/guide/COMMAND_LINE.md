@@ -19,8 +19,8 @@ step occurs once for each variant. `bin/FVS` and user-written Julia programs do 
 fvsjl variants IE SN
 ```
 
-The first variant is stored with FVSjl itself, in the file `LocalPreferences.toml` (`precompile = ["IE"]`), and includes the code that all variants share: about 3 minutes, 6 GB of memory and 230 MB on the disk. It is kept when other variants are chosen. Each further
-variant is a small unit in the folder `variants`: about 2 minutes, 3 GB of memory and 40 MB. `fvsjl variants ALL` prepares all 24. With `FVSJL_JOBS=3`, three variants are compiled at the same time.
+The compiled code is stored in the folder `variants`, one small package for each variant. IE is always included, because its package also contains the code that all variants share. It takes about 4 minutes, 6 GB of memory and 30 MB on the disk;
+each further variant takes about 2 minutes, 3 GB and 10 MB. `fvsjl variants ALL` prepares all 24. With `FVSJL_JOBS=3`, three variants are compiled at the same time.
 
 After this preparation, the first stand of a program finishes within seconds instead of minutes. The results are not affected. Code that the synthetic stand of the preparation (`src/precompile.jl`) does not reach is still compiled when
 it is first needed. In a Julia program, load the stored code of a variant before the first run:
@@ -29,6 +29,8 @@ it is first needed. In a Julia program, load the stored code of a variant before
 using FVSjl
 load_variant("SN")          # true if the variant is prepared; prepare_variant("SN") prepares it
 ```
+
+Start Julia with the option `-g0`, as `fvsjl` does. The compiled code is then stored without debugging information, which makes it considerably smaller; error messages do not include the line numbers of this code. Processes with and without `-g0` do not share compiled code.
 
 ## Arguments
 

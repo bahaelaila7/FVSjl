@@ -3,8 +3,8 @@ using Test, FVSjl
 @testset "units of variants" begin
     codes = FVSjl.VARIANT_CODES
     @test length(codes) == 24 && all(v -> FVSjl.variant_code(variant_from_code(String(v))) == v, codes)
-    ids = [Base.UUID(FVSjl._unit_uuid(v)) for v in codes]                    # valid and different
-    @test allunique(ids) && all(id -> endswith(string(id), r"[0-9a-f]{4}"), ids)
+    @test allunique(FVSjl._unit_id(v).uuid for v in codes)                   # valid and different
+    @test FVSjl.SHARED_UNIT in codes
     @test FVSjl._unit_code("sn") == "SN" == FVSjl._unit_code(Southern())
     @test_throws "There is no variant XX" load_variant("XX")
     @test_throws "There is no variant XX" prepare_variant("XX")
