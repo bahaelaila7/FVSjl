@@ -714,7 +714,7 @@ function init_merch_standards!(s::StandState)
     s.control.fia_nvb && fiavbc_merch!(s)   # FIAVBC: zeroed cubic standards + cards + FIA defaults (initre.f:440)
     # VOLUME/BFVOLUME change the standards when the card is READ (initre.f, FVS 5d725206 — they are no longer
     # scheduled; SITSET only fills a standard that is still ≤0), so the inventory (cycle-0) volumes already use
-    # them: replay the read-time (year-0) 217/218 events on top of the defaults. apply_volume_overrides! keeps
+    # them: replay the cards on top of the defaults. apply_volume_overrides! keeps
     # re-applying the same events each cycle (an idempotent overwrite).
     raw = rpt_on(s) ? (_mrep(s).e[:orgbf] = Any[nothing, nothing]) : nothing      # ORGTAB (cratet.f) prints BFMIND/BFTOPD ahead of VOLS's clamp
     _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code); raw = raw)
@@ -776,8 +776,7 @@ grinit_frmcls(v) = v isa SoutheastAlaska ? 32f0 :
 
 function _apply_readtime_volume_events!(c, v, kodfor::Int = 0; raw = nothing)
     rd = _sitset_redef(v)
-    for ev in c.volume_events
-        ev.year == Int32(0) || continue
+    for ev in c.volume_specs
         isp = round(Int, ev.params[1])
         if ev.icflag == Int32(217)
             c.fia_nvb && continue    # FIAVBC zeroed the cubic standards a VOLUME read before it set; later ones are refused
@@ -1084,7 +1083,7 @@ Re-apply the read-time VOLUME / BFVOLUME standards (since FVS 5d725206 these are
 init_merch_standards!). Overrides overwrite the per-stand `Control.sp_*` arrays and persist.
 """
 function apply_volume_overrides!(s::StandState)
-    isempty(s.control.volume_events) && return s
+    isempty(s.control.volume_specs) && return s
     s.control.merch_init || init_merch_standards!(s)
     _apply_readtime_volume_events!(s.control, s.variant, Int(s.plot.user_forest_code))
     return s

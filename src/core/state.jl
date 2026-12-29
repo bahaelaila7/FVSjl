@@ -445,9 +445,9 @@ mutable struct Control
     compute_defs::Vector{Tuple{Int32,String,EvNode}} # COMPUTE event-monitor variable definitions
                                              # (start year, NAME, parsed RHS expression AST)
     compute_vars::Dict{String,Float32}       # current COMPUTE variable values (EVMON user vars)
-    volume_events::Vector{ScheduledActivity} # VOLUME/BFVOLUME merch-standard overrides (volkey.f);
-                                             # icflag = activity (217 VOLUME cubic / 218 BFVOLUME bd-ft),
-                                             # params = species, then the merch standards for that path
+    volume_events::Vector{ScheduledActivity} # dated MCDEFECT (215) / BFDEFECT (216) cards (volkey.f)
+    volume_specs::Vector{ScheduledActivity}  # VOLUME (217) / BFVOLUME (218) cards: the merch standards from the start of the run on, never
+                                             # an activity (initre.f); params = species, then the standards of that path
     merch_init::Bool                         # whether the per-stand sp_* merch arrays are populated yet
     voleqnum_cards::Vector{Tuple{Vector{Int32},String,String,Bool}} # VOLEQNUM cards in read order: (species, field 2,
                                              # field 3, KODFOR known when the card was read); "" = blank field
@@ -834,7 +834,7 @@ function Control()
         ScheduledActivity[],                                    # fixmort_events (FIXMORT)
         Vector{Int32}[], String[],                              # sp_groups, sp_group_names (SPGROUP)
         Tuple{Int32,String,EvNode}[], Dict{String,Float32}(),   # compute_defs, compute_vars (COMPUTE)
-        ScheduledActivity[], false,                             # volume_events (VOLUME/BFVOLUME), merch_init
+        ScheduledActivity[], ScheduledActivity[], false,        # volume_events (MCDEFECT/BFDEFECT), volume_specs (VOLUME/BFVOLUME), merch_init
         Tuple{Vector{Int32},String,String,Bool}[], String[], String[],   # voleqnum_cards, voleq_cf, voleq_bf
         String[],                                               # sp_bf_vol_eq (board equation snapshot)
         zeros(Float32, 0, 0), zeros(Float32, 0, 0), zeros(Int8, MAXSP),   # cfvolequ, bfvolequ, on_r9_blank
