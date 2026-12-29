@@ -66,7 +66,7 @@ function _tr_fmsfall(s, iyr::Int, ksp::Int, dbh::Float32, denttl::Float32, fallx
     code = r6_ffe_code(s.variant); code === :none && return
     dbg_any(s) && _tr_on(s) || return
     kod = Int(s.plot.user_forest_code); so = code === :SO; d = dbg(s, "FMSFALL")
-    so && d && trf(s, "(' ','IN FMSFALL, IYR=',I4,', BURNYR=',I4,', KODFOR=',I4)", iyr, Int(s.fire.burnyr), kod)
+    so && d && trf(s, "(' ','IN FMSFALL, IYR=',I4,', BURNYR=',I4,', KODFOR=',I4)", iyr, _svs_burnyr(s), kod)
     (denttl <= 0f0 || (so && _so_california_fall(kod))) && return
     _tr_r6sdcy(s, code, ksp, dbh); _tr_r6fall(s, code, ksp, dbh)
     d || return

@@ -347,7 +347,7 @@ function kw_coverin!(s::StandState, rec, kr)
             cv.iphys  = (r.present[3] ? Int(trunc(r.values[3])) : 2)
             cv.idist  = (r.present[4] ? Int(trunc(r.values[4])) : 1)
             xe(s, :cvin, 9004, r.name)
-            iage = Int(s.plot.stand_age)
+            iage = stand_iage(s)
             r.present[1] ? xe(s, :cvin, 9104, cv.sage0) : iage <= 0 ? xe(s, :cvin, 9005) : xe(s, :cvin, 9205, iage)
             r.present[2] && xe(s, :cvin, 9003, cv.ihtype)
             (r.present[3] && 1 <= cv.iphys <= 5) && xe(s, :cvin, 4000 + cv.iphys, cv.iphys)
@@ -642,12 +642,6 @@ function cover_post_thin!(cv::CoverState, s::StandState, ocvrem::Float32, fint::
     return cover_cvcnop!(cv, s, fint; lthin = true)
 end
 
-"IAGE, as RESAGE (resage.f) last left it."
-function _cover_iage(s::StandState)
-    c = s.control; ry = Int(c.age_reset_year)
-    return ry >= 0 ? Int(c.age_reset_age) - ry + Int(c.cycle_year[1]) : Int(s.plot.stand_age)
-end
-
 # CVCW's CRAREA over the live records (cvcw.f); untouched without trees.
 function _cover_crarea!(cv::CoverState, s::StandState, cw)
     t = s.trees
@@ -683,7 +677,7 @@ function cover_cvbrow!(cv::CoverState, s::StandState, ba::Float32, relden::Float
         for i in 1:op_find!(s, 900); op_done!(s, i, op_get(s, i)[2]; rank = lstart ? -8 : lthin ? 45 : 112); end        # the report's OPDONE (cvbrow.f:418): from fvs.f:305, grincr.f:346 or gradd.f:200
         cv.lcov = true; cv.icvbgn = ip1                 # IP1 = ICYC+1 also from the post-thin call (cvbrow.f:404-416)
     end
-    cv.iage = _cover_iage(s)
+    cv.iage = stand_iage(s)
     cv.shrubs = nothing; cv.timesd = 0.0f0
     cv.lbrow || return cv
     lsage = false

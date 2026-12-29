@@ -262,7 +262,8 @@ end
 function dbg_prepare_crowns!(s)
     _dbg_cr(s) || return
     haskey(dbg_saved(s), :kntocr) || return
-    t = s.trees; ord = _mrep(s).e[:iref]::Vector{Int}; k = zeros(Int, 72)
+    ord = get(_mrep(s).e, :iref, nothing); ord === nothing && return           # a stand without trees: CRATET has jumped over all of this
+    t = s.trees; k = zeros(Int, 72)
     # KNT2 is indexed by IPTR when it is added up and by ISPC when it is printed.
     for (j, sp) in enumerate(ord); k[j] = count(i -> t.species[i] == sp && t.crown_pct[i] <= 0, 1:t.n); end
     for sp in 1:nspecies(s.variant)

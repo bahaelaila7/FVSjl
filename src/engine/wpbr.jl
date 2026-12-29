@@ -1945,7 +1945,7 @@ function wpbr_brtreg!(s::StandState, fint::Real, old_tpa::Vector{Float32}; wk2_h
     if w.rimeth == 2                   # BRIBA reads PLOT BA; after a fire FVS calls DENSE only later (gradd.f:192), so the caller gives the BA before it
         w.ridef = _wpbr_briba(s, w, ba)
     elseif w.rimeth >= 3
-        nage = Float32(s.plot.stand_age) + Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - cycle_year_at(s.control, 0))
+        nage = Float32(stand_iage(s)) + Float32(cycle_year_at(s.control, Int(s.control.cycle) + 1) - cycle_year_at(s.control, 0))
         # RIMETH 3 far from the peak age: EXP underflows and FVS stops (brical.f:60)
         x = _wf(nage - w.pkage)
         # RIMETH 4 at NAGE ≤ PKAGE: LOG of a non-positive number stops FVS (brical.f:63); the curve's limit there is MINRI

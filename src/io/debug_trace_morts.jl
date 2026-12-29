@@ -183,8 +183,8 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         end
         nul = _mrep(s).out; _mrep(s).out = io; dbg_sdical!(s, 0); _mrep(s).out = nul
         bamax = bm0; sx = clim_sdical_xmax(s, sx0, fint); cst = sx / 0.02483133f0
+        v isa EastCascades && rptl(s, "SDIMAX,BAMAX= ", sx, bamax)              # ec/morts.f:387
         rptl(s, "SDIMAX,CONST,BAMAX= ", sx, cst, bamax)
-        v isa EastCascades && rptl(s, "SDIMAX,BAMAX= ", sx, bamax)
         if sx < 5f0
             tn10 = 0f0
         else

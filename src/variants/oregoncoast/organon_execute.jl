@@ -117,7 +117,7 @@ end
 """
 function organon_dgdriv_ages(s::StandState)
     s.control.org_inds[4] == 1 || return 0, 0
-    stage = Int(s.plot.stand_age) + current_cycle_year(s) - Int(s.control.cycle_year[1])
+    stage = stand_iage(s) + current_cycle_year(s) - Int(s.control.cycle_year[1])
     return stage, stage - 5
 end
 

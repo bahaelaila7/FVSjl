@@ -953,7 +953,9 @@ function crown_ratio_update_fvs!(s::StandState; kwargs...)
     # every crown.f (sn/crown.f:100-107 …): ITRN > 0 with TPROB ≤ 0 — the whole stand died this cycle (a FIXMORT kill-all) —
     # only ICR=ABS(ICR), then RETURN: no crown change. MEASURED FVSsn_up FIXMORT 2020 ×1.5 all-kill: 2025 dead PctCr 31 (jl 32).
     dbg_any(s) && dbg_crown!(s, get(kwargs, :crown_sdi, 0f0), false)
-    if t.n > 0 && !any(i -> t.tpa[i] > 0f0, 1:t.n)
+    bare = !any(i -> t.tpa[i] > 0f0, 1:t.n)
+    bare && push!(s.control.ev_x.crn_bare, Int(s.control.cycle))
+    if t.n > 0 && bare
         if byp !== nothing && !isempty(byp)
             @inbounds for j in 1:min(length(byp), t.n); byp[j] != 0 && (t.crown_pct[j] = byp[j]); end
             empty!(byp)
@@ -2758,10 +2760,17 @@ function run_next!(K::KeyRun)::Symbol
     s === nothing && (K.icc = max(K.icc, K.reader.code); return :end)
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
     (rpt_on(s) && K.s !== nothing && rpt_on(K.s)) && (_mrep(s).e[:svs_left] = _tr_svold(K.s))
-    run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
+    run_code!(K); K.svs_nimage = svs_pictures(K); old = K.s; K.s = s; K.run = nothing; K.col = nothing
     svs_open_index!(K, s)
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
         rpt_on(s) && (mr_left_open!(s, K.reader.kr); write(K.rep, mr_take!(s)))
+        if !s.control.ev_x.kw_found && old !== nothing       # no DBSINIT: CASEID and the open database are the last stand's (dbscase.f:96)
+            id = isempty(old.control.dbs_caseid) ? dbs_new_caseid(old, K.case) : old.control.dbs_caseid; p = old.control.dbs_out_file
+            if dbs_has_case(p, id)
+                write_dbs_error!(p, id, "", s.control.error_msgs; sids = s.control.error_sids)
+                return :skipped
+            end
+        end
         K.case += 1
         usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? dbs_new_caseid(s, K.case) : s.control.dbs_caseid
         isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")

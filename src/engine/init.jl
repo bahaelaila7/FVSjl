@@ -409,6 +409,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     if prev !== nothing
         s.variant isa BritishColumbia && (s.control.bc_crlnccf = bc_crlnccf_left(prev))
         s.control.crn_left = crn_left(prev)
+        prev.coef.code_alpha == s.coef.code_alpha || set_jsp!(s, prev.coef.code_alpha)
         s.control.ak_forfound = prev.control.ak_forfound   # ak/forkod.f SAVEd FORFOUND (forkod_errgro.jl)
         s.control.dbs_out_file = prev.control.dbs_out_file # DSNOUT stays open across stands (DBSINIT does not reset it)
         for f in (:dg_cor2, :htg_cor2, :regh_cor2)         # COR2, HCOR2, RCOR2 (base/keywds' BLOCK DATA only): GRINIT sets just their switches, so
@@ -428,7 +429,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     elseif _has_events(kr)                                                 # nothing is printed; `opexpn_copies!` says whether its numbers are needed
         s.control.ev_x.mrep = MainReport("", ""); _mrep(s).e[:silent] = true
     end
-    rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
+    kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
     reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
                          inherited_seed = prev === nothing ? nothing : prev.rng.ss)
@@ -452,7 +453,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
             return nothing
         end
         # no keyword read ⇒ LFIRST stayed .TRUE., GRINIT never ran ⇒ NPLT is still the previous stand's
-        if kr.record_count == rc0 && prev !== nothing
+        if !s.control.ev_x.kw_found && prev !== nothing
             s.plot.stand_id = prev.plot.stand_id
             fill!(s.control.error_sids, String(strip(s.plot.stand_id)))   # the NPLT each DBSERROR saw
         end

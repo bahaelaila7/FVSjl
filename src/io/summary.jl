@@ -531,7 +531,7 @@ function sum_part1!(run::SumRun)
     if c == 0 && s.cover !== nothing && s.cover.active
         _density_report!(s)
         cover_cvbrow!(s.cover, s, s.plot.basal_area, s.plot.relative_density; lstart = true)
-        cover_cvcnop!(s.cover, s, inventory_fint(s))
+        cover_cvcnop!(s.cover, s, inventory_fint(s)); dbg_stats_head!(s)
     end
     c == 0 && mr_inventory!(s, Int(r.year), inventory_ifint(s))
     # DISPLY after the previous cycle's TREGRO (fvs.f:400): DBSSUMRY2's row of that cycle, with the classes FORTYP just
@@ -1248,6 +1248,11 @@ columns use FVS's truncate-after-+0.5 rounding (`_dtrunc`)."""
 # TSTV1(2)/IOSUM(2): the stand age at the current cycle's start (evtstv.f:260 IAGE+IY(ICYC)−IY(1)), rebased after a
 # RESETAGE (resage.f runs after DISPLY, so the reset row itself keeps the old age).
 _summary_age(s::StandState)::Int = stand_age_at(s, cycle_year_at(s.control, Int(s.control.cycle)))
+"IAGE, as RESAGE (resage.f:17) last left it."
+function stand_iage(s::StandState)::Int
+    c = s.control; ry = Int(c.age_reset_year)
+    return ry >= 0 ? Int(c.age_reset_age) - ry + Int(c.cycle_year[1]) : Int(s.plot.stand_age)
+end
 function stand_age_at(s::StandState, yr::Integer, ry::Integer = s.control.age_reset_year, ra::Integer = s.control.age_reset_age)::Int
     age = Int(s.plot.stand_age) + (yr - Int(s.control.cycle_year[1]))
     (ry >= 0 && yr > ry) && (age = Int(ra) + (yr - Int(ry)))

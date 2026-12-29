@@ -501,7 +501,7 @@ function _event_var_raw(name::AbstractString, ctx::EventCtx)::Float32
     # AGE = initial stand age + ELAPSED years (evtstv.f:260 TSTV1(2)=IAGE+IY(ICYC)−IY(1)); `stand_age` is
     # the fixed inventory age, so add (current year − inventory year), exactly as the .sum age does
     # (summary.jl). Was the bare `stand_age` — it omitted the elapsed term (a GAP; untested keyword path).
-    name == "AGE"  ? Float32(Int(ctx.state.plot.stand_age) + (ctx.year - Int(ctx.state.control.cycle_year[1]))) :
+    name == "AGE"  ? Float32(stand_iage(ctx.state) + (ctx.year - Int(ctx.state.control.cycle_year[1]))) :
     # PPE's variables (algkey.f 7001-7010, TSTV4 9): `ppe_ldx` above answers in a landscape run. Without PPE, EVLDX loads them as constants
     # PARMS(INSTR-1000) (evldx.f:47-52), an unused PARMS slot, 0.
     (name in _EV_PPE7 || name == "SELECTED" || name == "AVBACC" || name == "AVBMORT") ? 0f0 :
@@ -741,7 +741,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     empty!(d); c.ev_tstv_cycle = Int32(fvscyc)
     dn = _ev_dense(s; cycle0 = fvscyc == 1)
     d["YEAR"] = Float32(yr)
-    d["AGE"] = Float32(Int(p.stand_age) + (yr - Int(c.cycle_year[1])))       # TSTV1(2) = IAGE+IY(ICYC)−IY(1)
+    d["AGE"] = Float32(stand_iage(s) + (yr - Int(c.cycle_year[1])))       # TSTV1(2) = IAGE+IY(ICYC)−IY(1)
     d["BTPA"] = dn.tprob / g
     sf = c.ev_sumf
     for k in (:rem_tpa, :rem_cuft, :rem_mcuft, :rem_scuft, :rem_bdft); delete!(sf, k); end   # this cycle's CUTS fills them

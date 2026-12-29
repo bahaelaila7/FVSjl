@@ -107,6 +107,19 @@ function dbs_new_caseid(s::StandState, n::Integer)::String
     return x.case_uuid
 end
 
+"Whether FVS_Cases of the database `p` has a row of the case `id`."
+function dbs_has_case(p::AbstractString, id::AbstractString)::Bool
+    isfile(p) || return false
+    db = SQLite.DB(p)
+    try
+        return !isempty([1 for _ in DBInterface.execute(db, "SELECT 1 FROM FVS_Cases WHERE CaseID = ?", (id,))])
+    catch e
+        e isa SQLite.SQLiteException || rethrow(); return false                 # no such table
+    finally
+        close(db)
+    end
+end
+
 """
     dbs_flush_case!(s)
 

@@ -226,6 +226,7 @@ function dgf!(s::StandState, ::WestSierra)
     ba = p.basal_area; avh = p.avg_height
     slope = p.slope; asp = p.aspect
     cosa = fcos(asp)
+    lncor2(sp, x) = s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0 ? x + flog(s.control.dg_cor2[sp]) : x      # READCORD in CONSJP, too (ws/dgf.f:601, 604)
     prdf = ws_point_prd_fn(s)                                     # ZRD/XMAXPT per point (ws/dgf.f:506-525)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
     D && (_dbg_dgf_enter!(s); rpt(s, "(' DGCON =',/,11(1X,F10.5))", view(c.dg_const, 1:43)...))
@@ -292,11 +293,11 @@ function dgf!(s::StandState, ::WestSierra)
             (isp == 3 || isp == 13) && (dds -= 0.15032f0)        # WF/SF offset
             if d < 10f0                                           # small-tree sub-forms (JP / CONSJP grp)
                 if isp == 6
-                    consjp = ws_consjp(s, isp, si, cor)
+                    consjp = lncor2(isp, ws_consjp(s, isp, si, cor))
                     dds = consjp + 1.23864f0 * ald + 0.64311f0 * cr - 0.48754f0 * alba -
                           0.00189f0 * bal / flog(d + 1f0) - 0.00096f0 * pccf
                 elseif isp in WS_CONSJP_GRP
-                    consjp = cor + 0.233713f0 * flog(si) + 1.53962f0
+                    consjp = lncor2(isp, cor + 0.233713f0 * flog(si) + 1.53962f0)
                     dds = consjp - 0.52776f0 * alba + 1.64163f0 * ald -
                           0.00205f0 * bal / flog(d + 1f0) - 0.00105f0 * pccf
                 end

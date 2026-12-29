@@ -20,6 +20,7 @@ UNSET = [("HTTYPE,H,I1 = ", re.compile(r"(HTTYPE,H,I1 = .*?) +-?\d+ *$", re.M)),
          ("PFCOMP2", re.compile(r"( PFCOMP2) +\d\.\d+E\+(?:09|[1-3]\d) ")),                                               # ak/dgf.f:517: a local that only the species with a permafrost equation set
          ("MAP=", re.compile(r"(  TEMPH= .*? MAP=) +-?\d+ ")),                                                                # wc/htgf.f:409: MAPPHD is never set
          ("ENTERING FMPOFL", re.compile(r"(ENTERING FMPOFL CYCLE = *\d+ IYR= *\d+ FMD=)(?:\*{4}|   0)(?= *$)", re.M)),                        # fmpofl.f:138: FMD before the first FMCFMD of the run
+         ("CALLING ESTAB: IDT=", re.compile(r"(CALLING ESTAB: IDT=)(?: *0|\d{5}|-\d+|\*+)(?=;)", re.M)),                              # esnutr.f: IDT is set only by a disturbance or a tally of this call
          ("-K = ", re.compile(r"((?:1ST|2ND)-K =) +(?:0|\d{7,}) ")),                                                         # wc/regent.f:528: K is not set in the calibration
          ("PROB(I),WK4(I)=", re.compile(r"(IN SDICLS I,IWHO,DBHSTAGE,PROB\(I\),WK4\(I\)= +\d+ +1 +\S+ +\S+) +\S+ *$", re.M))]  # sdicls.f: IWHO 1 does not use WK4
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -92,6 +93,8 @@ def list_units(key):
 def compare(a, b):
     """The places where two folders differ: [(file or table, column or kind, number, example)]."""
     out = []; key = open(a + "/s.key").read(); skip = {"s.trl"} if len(list_units(key)) > 1 else set(); fa, fb = ({f for f in os.listdir(d) if f not in ("s.key", "s.tre", "stands.db", "jl_error.txt", "stop.rst") and f not in skip and not f.startswith("fort.")} for d in (a, b))
+    fa = {f for f in fa if f in fb or not (f.endswith("_RegenRpt.txt") and os.path.getsize(f"{a}/{f}") == 0)}      # a scratch file without a line that FVS leaves behind when the keywords end ahead of PROCESS
+    if os.path.exists(b + "/stop.rst"): fa.discard("s_genrpt.txt"); fb.discard("s_genrpt.txt")                          # the scratch file of the reports, kept from the first part of a stopped run: its reports are in s.out
     for f in sorted(fa ^ fb): out.append((f, "only in " + ("live" if f in fa else "FVSjl"), 1, str(os.path.getsize(f"{a if f in fa else b}/{f}"))))
     for f in sorted(fa & fb):
         if f.endswith(".db"):

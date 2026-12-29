@@ -222,7 +222,7 @@ end
 # MIN (canada/bc/min.f:98-156), which CFVOL of BC calls for a tree of 4.5 ft and more. Its headings say metric, its numbers are FVS's units.
 function dbg_min!(s, t::VolTree)
     (t.h >= 4.5f0 && dbg(s, "MIN")) || return
-    c = s.control; sp = t.sp; age = Int(s.plot.stand_age); sh = c.sp_stump_ht[sp]; td = c.sp_top_diam[sp]
+    c = s.control; sp = t.sp; age = stand_iage(s); sh = c.sp_stump_ht[sp]; td = c.sp_top_diam[sp]
     x = Float32(t.itrnc); x > 0f0 && (x = x / 100f0); x == 0f0 && (x = t.h)
     rpt(s, "(' Entering MIN')"); rpt(s, "(' Parameters:')")
     rpt(s, "(T8,'Input Species:',I10)", sp); rpt(s, "(T8,'Age:          ',I10)", age); rpt(s, "(T8,'FIZ:          ',I10)", 2)

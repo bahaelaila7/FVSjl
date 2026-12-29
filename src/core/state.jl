@@ -230,6 +230,9 @@ Base.@kwdef mutable struct EvExtra
     parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
     fmin_in_event::Bool = false                  # the FMIN block being read starts the fire model inside an event
     fm_sav11::Dict{Int32,Float32} = Dict{Int32,Float32}()   # SURFVL(I,1,1) of fuel models no table defines: FMINIT leaves the last stand's (fminit.f:166-181)
+    crn_bare::BitSet = BitSet()                  # cycles (from 0) whose CROWN call found no live tree and returned ahead of the CRNMULT activities (crown.f, `IF (ITRN.EQ.0) … RETURN`)
+    kw_found::Bool = false                       # .NOT. LFIRST: INITRE has found a keyword of this stand and set its variables (initre.f:172-196)
+    fmtba::Vector{Float32} = Float32[]           # FMTBA as the stands before left it
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     mrep::Any = nothing                          # MainReport (io/main_report.jl) when the .out report is requested
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO

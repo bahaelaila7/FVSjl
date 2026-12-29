@@ -749,6 +749,9 @@ function kw_defect!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return
 end
 
+"JSP, the species codes of the tree records and of the tables. No stand resets it, so that the codes of a SPCODES card serve the later stands too."
+set_jsp!(s::StandState, alpha) = (c = s.coef; s.coef = SpeciesCoefficients((f === :code_alpha ? copy(alpha) : getfield(c, f) for f in fieldnames(SpeciesCoefficients))...); nothing)
+
 # OPTION 50 — SPCODES (initre.f:2194-2240): replace species alpha codes JSP. Field 1 (SPDECD): a group (<0) ⇒ FVS04, no
 # record read; 0/ALL ⇒ `READ (IREAD,'(20A4)') JSP` — all MAXSP codes, 20 per record (format reversion reads
 # ⌈MAXSP/20⌉ records); a species ⇒ one record, its first 4 columns = JSP(IS). After the tree records (MORDAT) ⇒ FVS07
@@ -777,8 +780,7 @@ function kw_spcodes!(s::StandState, rec::KeywordRecord, kr::KeywordReader, morda
     isp == 0 && (kr.record_count -= cld(nsp, 20) - 1)                    # one READ of several records: IRECNT+1 (:2212)
     # The tree reader and every DBS/report writer label species by s.coef.code_alpha ⇒ give this stand its own copy carrying the new
     # JSP. s.species.alpha is NSP(:,1), which SPCODES leaves: SPDECD, ALGSPP and the tables of the main report keep FVS's codes.
-    c = s.coef
-    s.coef = SpeciesCoefficients((f === :code_alpha ? alpha : getfield(c, f) for f in fieldnames(SpeciesCoefficients))...)
+    set_jsp!(s, alpha)
     mordat && errgro!(s, 7)
     return
 end
@@ -2255,6 +2257,7 @@ function crn_state(c::Control, sp::Integer, year::Integer, lstart::Bool, def_dhi
     qc = _mults_cycle(c, Int(year))
     qs = lstart ? (0:0) : l === nothing ? (0:qc) : qc == 0 && c.crn_lstart_pass ? (1:0) : (qc:qc)
     for q in qs
+        !lstart && q in c.ev_x.crn_bare && continue                  # no live tree, no CRNMULT (ws/crown.f:174-189)
         # firings of cycle q in key order (date, every-cycle flag, k): repeated min-search (allocation-free, n small)
         last = (typemin(Int), -1, 0)
         while true
@@ -5897,7 +5900,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         kw = strip(rec.name)
         isempty(kw) && continue                      # blank-line record
         nkw += 1
-        kw in FVS_BASE_KEYWORDS && (s.control.dbs_inited = true)   # FNDKEY found ⇒ LFIRST: GRINIT … DBSINIT (initre.f:172-196)
+        kw in FVS_BASE_KEYWORDS && (s.control.dbs_inited = s.control.ev_x.kw_found = true)   # FNDKEY found ⇒ LFIRST: GRINIT … DBSINIT (initre.f:172-196)
         (kw in FVS_BASE_KEYWORDS && !s.control.dm_block_open) && echo_open!(s, rec, kw)
         # ex*.f stub IN entry (exrd.f RDIN, excov.f CVIN, exmist.f MISIN, exclim.f CLIN): ERRGRO(.TRUE.,11) and return
         # without reading the block, so every following record goes through the base reader (initre.f FNDKEY): a name

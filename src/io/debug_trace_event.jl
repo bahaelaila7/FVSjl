@@ -350,7 +350,7 @@ function dbg_evtstv_open!(s, iuserv::Int, phase::Int)
     iuserv > 1 ? (dn = get(m, :evtstv_dense, merge(dn, (ba = s.plot.basal_area, rmsqd = s.plot.qmd)))) : (m[:evtstv_dense] = dn)                                             # FMMAIN: DENSE has not run since
     rpt(s, "(' IN EVTSTV,IUSERV=',I4,' ICYC=',I4,' GROSPC=',F5.3,' BA=',F7.3,' RMSQD=',F6.3)", iuserv, dbg_icyc(s), s.plot.gross_space, dn.ba, dn.rmsqd)
     if iuserv <= 0 && phase == 1
-        yr = Int(current_cycle_year(s)); y1 = Int(s.control.cycle_year[1]); iage = Int(s.plot.stand_age)
+        yr = Int(current_cycle_year(s)); y1 = Int(s.control.cycle_year[1]); iage = stand_iage(s)
         rpt(s, "(' IN EVTSTV,IPHASE,ICYC=',2I4)", phase, dbg_icyc(s))
         rptl(s, " ICYC,IAGE,IY(ICYC),IY(1),TSTV102= ", dbg_icyc(s), iage, yr, y1, Float32(iage + yr - y1))
     end
@@ -360,7 +360,7 @@ end
 _dbg_t(d, j::Int, n::Int) = Float32[get(d, _DBG_TSTV[j][i], 0f0) for i in 1:n]
 function dbg_evtstv_g1!(s, yr::Int)
     dbg(s, "EVTSTV") || return
-    c = s.control; d = c.ev_tstv; ic = dbg_icyc(s); y1 = Int(c.cycle_year[1]); iage = Int(s.plot.stand_age); sv = dbg_saved(s)
+    c = s.control; d = c.ev_tstv; ic = dbg_icyc(s); y1 = Int(c.cycle_year[1]); iage = stand_iage(s); sv = dbg_saved(s)
     t = _dbg_t(d, 1, 50); t[19] = t[45] = t[47] = t[36] = 0f0
     ic < 1 && (t[13] = t[15] = t[16] = t[50] = 0f0)
     rpt(s, "(' TSTV1='/10(I3,E11.3))", Iterators.flatten(enumerate(t))...)
@@ -405,11 +405,13 @@ function dbg_evtstv_first!(s)
     keep = (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.wk2cut, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age)
     c.ev_tstv = Dict{String,Float32}(); c.ev_sumf = copy(c.ev_sumf); ex.rows = copy(ex.rows); ex.cutrecs = copy(ex.cutrecs)
     ex.dist = copy(ex.dist); ex.sstv = copy(ex.sstv)
+    fs = s.fire; snags = fs === nothing ? nothing : fs.snags; fs === nothing || (fs.snags = SnagList())      # NSNAG is 0 until GRINCR's FMSDIT (fmsdit.f:135)
     try
         dbg_evtstv_open!(s, -1, 1); _ev_load_g1!(s, 1, y); c.ev_tstv["SILVAHFT"] = 0f0      # ISILFT is 0 before GRINCR's SILFTY (grincr.f:232)
         dbg_evtstv_g1!(s, y)
     finally
         (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.wk2cut, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age) = keep
+        fs === nothing || (fs.snags = snags)
     end
     return
 end

@@ -468,7 +468,7 @@ _api_reldsp!(s::StandState) = (x = _ev_reldsp(s); copyto!(s.plot.sp_relden, 1, x
 function _api_time!(a::ApiCommon, s::StandState)
     y = Int(current_cycle_year(s))
     for d in (a.tstv, s.control.ev_tstv)
-        d["YEAR"] = Float32(y); d["AGE"] = Float32(Int(s.plot.stand_age) + (y - Int(s.control.cycle_year[1])))
+        d["YEAR"] = Float32(y); d["AGE"] = Float32(stand_iage(s) + (y - Int(s.control.cycle_year[1])))
         d["CYCLE"] = Float32(s.control.cycle + 1)
     end
     return

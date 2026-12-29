@@ -508,11 +508,9 @@ Absent species/strata are stored as "--" / 0 (matching the Fortran emitter).
 """
 function write_dbs_strclass!(dbpath::AbstractString, caseid::AbstractString,
                              standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
-    fvs(i)    = i > 0 ? _jsp(coef, i)  : "--"
-    # dbsstrclass.f:204-240 looks the 2-letter code up in JSP without leaving the loop: the LAST species with it (ON WI: 66)
-    lastsp(i) = something(findlast(==(coef.code_alpha[i]), coef.code_alpha), i)
-    plants(i) = i > 0 ? String(strip(coef.code_plants[lastsp(i)])) : "--"
-    fia(i)    = i > 0 ? String(_fiajsp3(coef.code_fia[lastsp(i)]))     : "--"
+    # dbsstrclass.f:204-240 looks the first two letters up in JSP without leaving the loop: the LAST species with them (ON WI: 66); without one the text stays "--"
+    codes(i) = i > 0 && _last_by_label(coef, first(coef.code_alpha[i], 2)) > 0 ? _codes_by_label(coef, first(coef.code_alpha[i], 2), i) : ("--", "--", "--")
+    fvs(i) = codes(i)[1]; plants(i) = codes(i)[2]; fia(i) = codes(i)[3]
     db = _dbs_out_db(dbpath)
     try
         # metric/dbsqlite/dbsstrclass.f (BC/ON): FVS_StrClass_Metric; metric/base/sstage.f:700-720 passes DBHS·INtoCM
@@ -831,10 +829,15 @@ function _regen_sp_codes(s::StandState, sp::Int)
     sp == 0 && return ("ALL", "ALL", "ALL")
     return _codes_by_label(s.coef, _nsp2(s, sp), sp)             # CSP = NSP(I,1), which SPCODES leaves, sought among JSP, which it changes
 end
+"The last species whose JSP is the two-character `label`, or 0. JSP is blank in the unused places (`__`) and where a SPCODES card left it blank."
+function _last_by_label(coef, label)::Int
+    key = rstrip(label); key == "__" && (key = "")
+    n = something(findlast(x -> !isempty(strip(x)), coef.code_plants), length(coef.code_alpha))          # MAXSP of the variant
+    return something(findlast(j -> _jsp(coef, j) == key, 1:n), 0)
+end
 "JSP, PLNJSP and FIAJSP of the last species whose JSP is the two-character `label`; without one (unset memory in FVS) those of species `sp`."
 function _codes_by_label(coef, label, sp::Int)
-    key = rstrip(label)
-    j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), sp)
+    j = _last_by_label(coef, label); j == 0 && (j = sp)
     return (_jsp(coef, j), String(strip(coef.code_plants[j])), String(_fiajsp3(coef.code_fia[j])))
 end
 
@@ -2383,20 +2386,17 @@ function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
     isempty(var_names) && return dbpath
     db = _dbs_out_db(dbpath)
     try
-        cols = join(("\"$v\" real null" for v in var_names), ", ")
-        DBInterface.execute(db, "CREATE TABLE IF NOT EXISTS FVS_Compute(" *
-            "CaseID text not null, StandID text not null, Year int null, $cols);")
-        have = Set(uppercase(String(r.name)) for r in DBInterface.execute(db, "PRAGMA table_info(FVS_Compute)"))
-        foreach(v -> uppercase(v) in have || DBInterface.execute(db, "ALTER TABLE FVS_Compute ADD COLUMN \"$v\" real;"), var_names)   # dbscmpu.f:126-138
-        ins = "INSERT INTO FVS_Compute (CaseID,StandID,Year" * join(",\"$v\"" for v in var_names) * ") VALUES (" * join(fill("?", length(var_names) + 3), ",") * ")"
-        stmt = DBInterface.prepare(db, ins)
+        # The names stand bare in the statements, as in dbscmpu.f:113-126, 138 and 226-233: a name that is no column name for SQLite
+        # ("&", TO, …) means no table at all, or (in a table made before) none of the rows which have it.
+        bare(sql, x = ()) = try DBInterface.execute(db, sql, x); true catch e; e isa SQLite.SQLiteException || rethrow(); false end
+        if isempty([1 for _ in DBInterface.execute(db, "SELECT name FROM sqlite_master WHERE name = 'FVS_Compute'")])
+            bare("CREATE TABLE FVS_Compute(CaseID text not null, StandID text not null, Year int null" * join(", $v real null" for v in var_names) * ");") || return dbpath
+        else
+            for v in var_names; bare("SELECT $v FROM FVS_Compute LIMIT 0;") || bare("ALTER TABLE FVS_Compute ADD COLUMN $v real;"); end      # dbscmpu.f:126-138
+        end
         for (year, snap) in rows
-            vals = Dict{String,Float32}(snap)
-            row = Any[caseid, standid, Int(year)]
-            for v in var_names
-                push!(row, haskey(vals, v) ? Float64(vals[v]) : missing)
-            end
-            DBInterface.execute(stmt, row)
+            vals = Dict{String,Float32}(snap); names = [v for v in var_names if haskey(vals, v)]
+            bare("INSERT INTO FVS_Compute (CaseID,StandID,Year" * join(",$v" for v in names) * ") VALUES (?,?,?" * ",?"^length(names) * ")", Any[caseid, standid, Int(year), (Float64(vals[v]) for v in names)...])
         end
     finally
         _dbs_close(db)
