@@ -282,6 +282,8 @@ function cftopk(merch, sp::Integer, d::Float32, h::Float32,
             s3 = stump^3
             dtrunc > dmrch && (mcf = mcf * (s3 - pht^3) / (s3 - htmrch^3))
         end
+        # A break below the stump (VOLUME with a high stump): BEHRE takes ALOG of a negative number and FVS stops (cftopk.f); nothing above the stump = 0
+        isnan(mcf) && (mcf = 0f0)
         mcf > tcf && (mcf = tcf); mcf < 0f0 && (mcf = 0f0)
         if scf > 0f0
             stump = 1f0 - merch.scfstmp[sp] / h
@@ -295,6 +297,7 @@ function cftopk(merch, sp::Integer, d::Float32, h::Float32,
                 s3 = stump^3
                 dtrunc > dmrch && (scf = scf * (s3 - pht^3) / (s3 - htmrch^3))
             end
+            isnan(scf) && (scf = 0f0)
             scf > mcf && (scf = mcf); scf < 0f0 && (scf = 0f0)
         end
     end
@@ -328,6 +331,7 @@ function bftopk(merch, sp::Integer, d::Float32, h::Float32, bbfv::Float32,
         else
             bbfv = bbfv * behre(ahat, bhat, pht, stump) / behre(ahat, bhat, htmrch, stump)
         end
+        isnan(bbfv) && (bbfv = 0f0)                                          # as in cftopk: a break below the stump
     end
     return bbfv
 end

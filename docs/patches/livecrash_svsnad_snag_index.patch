@@ -1,0 +1,45 @@
+--- a/base/svsnad.f
++++ b/base/svsnad.f
+@@ -65,7 +65,8 @@
+       INTEGER INDEX(MXDEAD)
+       INTEGER IBACK(MXDEAD)
+ 
+-      INTEGER ISWTCH,NSNGS,IYEAR,ITCYC,IYOFTD,IX,ISVOBJ,ISNAG,I,IXX,
++      INTEGER NSOLD,ISWTCH,NSNGS,IYEAR,ITCYC,IYOFTD,IX,ISVOBJ,ISNAG,I,
++     &        IXX,
+      >        IDEAD,HRATE2,ITIDIF,IIX,IPUT,J,K
+       REAL    X,CHPOS,XHMOD,Y,FACTOR,TEMP,SNDI,SNHT,SNCRTO,
+      >        SNCRDI,XPROB
+@@ -493,6 +494,7 @@
+ C
+          ILYEAR = IYEAR
+ C
++         NSOLD = IX
+ C        SORT SNASCO: ORIGINAL CODE USE IAPSRT, WHICH RETURNS INDEX TO AN
+ C        INTEGER VECTOR SORTED IN ASCENDING VECTOR; SINCE RDPSRT GIVES AN
+ C        INDEX TO A REAL VECTOR SORTED IN DESCENDING ORDER, THE RETURNED
+@@ -500,11 +502,11 @@
+ C        ASCENDING REAL VECTOR. THIS IS MAKES THE SMALLEST POSSIBLE CHANGE
+ C        TO THE CODE. - DR/ESSA
+ C
+-         CALL RDPSRT(NDEAD,SNASCO,INDEX,.FALSE.)
+-         IF (NDEAD .GT. 1) THEN
+-           K = NDEAD
++         CALL RDPSRT(IX,SNASCO,INDEX,.FALSE.)
++         IF (IX .GT. 1) THEN
++           K = IX
+            J = INDEX(K)
+-           DO I = 1, (NDEAD/2)
++           DO I = 1, (IX/2)
+              INDEX(K) = INDEX(I)
+              INDEX(I) = J
+              K = K-1
+@@ -527,7 +529,7 @@
+             ENDIF
+          ENDDO
+ 
+-         DO IDEAD=1,MXDEAD
++         DO IDEAD=1,NSOLD
+             IF (NSNGS.GT.ISNAG .AND. INDEX(IDEAD).NE.0) THEN
+                IF (ADDSCO(ISNADD(NSNGS-ISNAG)) .GT.
+      >              SNASCO(INDEX(IDEAD))) THEN
