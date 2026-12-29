@@ -788,7 +788,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
                                               !s.density.ind_resorted))
             dbg_line!(s, :dense_cut, "(' CALLING DENSE (POST THIN), CYCLE=',I3)", dbg_icyc(s))
             dbg_any(s) && dbg_dense!(s, _mr_ind(s))
-            (s.cover !== nothing && s.cover.active) && cover_post_thin!(s.cover, s, rem.cuft, Float32(per))
+            (s.cover !== nothing && s.cover.active) && (k0 = dbg_sec!(s, :cvcut); cover_post_thin!(s.cover, s, rem.cuft, Float32(per)); dbg_sec!(s, k0))   # behind SILFTY
             r.tpa = trunc(Int, oldtpa / g + 0.5f0)   # disply.f:318 (see OLDTPA above)
             r.rem_tpa  = di(rem.tpa / g);  r.rem_cuft  = di(rem.cuft / g)
             r.rem_mcuft = di(rem.mcuft / g); r.rem_scuft = di(rem.scuft / g)

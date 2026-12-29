@@ -123,7 +123,7 @@ function _ak_buck_lm(dibat, lmerch::Float32, mtop::Float32, stump::Float32, rg =
     rawdib[1] = _butt_dib(dibat, stump)
     ht2 = stump
     @inbounds for i in 1:numseg
-        ht2 += _AK_VOL_TRIM + loglen[i]
+        ht2 = ht2 + _AK_VOL_TRIM + loglen[i]
         rawdib[i + 1] = dibat(ht2)
     end
     rawdib[numseg + 1] < mtop && (rawdib[numseg + 1] = mtop)

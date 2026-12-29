@@ -530,7 +530,9 @@ function fmscut_removal!(s::StandState)
             fs.cwd[10, 2, idc] += xv[1] * xcr
             for isz in 1:5; fs.cwd[isz, 2, idc] += xv[isz + 1] * xcr; end
         end
-        dsng > 0f0 && _cwd3!(s, sp, d, dsng, h)
+        # fmcwd.f:285 passes FMSVL2 ten arguments too: BC's takes CRWNRTO as LMERCHIN, as _fmscut_total does
+        dsng > 0f0 && (s.variant isa BritishColumbia ? _cwd3!(s, sp, d, dsng, h; tvoli = _fmscut_total(s, i, sp, d, h)) :
+                                                       _cwd3!(s, sp, d, dsng, h))
         y = tkcrwn * _FM_P2T; z = (ctcrwn - dsng) * _FM_P2T
         tkcrbm = tkcrbm + xv[1] * y; lvcrwn = lvcrwn + xv[1] * z
         for isz in 1:5
@@ -551,7 +553,7 @@ function fmscut_removal!(s::StandState)
             # carries the record's ITRUNC/defect). MEASURED FVSbm_g16 1127619588290487 THINBBA 2031 FVS_Hrv_Carbon removed
             # 5.3868 live / 5.4477 jl with the stored MCFV; FVSak_g16 10706662010497 60.488 / 60.455.
             # CARBCALC method 1 (ICMETH, fmscut.f:142-144): X = MBIO*HRVTRE, the Jenkins merchantable biomass.
-            xh = s.control.carbon_method == 0 ? _fmsvl2_live_lmerch(s, i, sp, d, h) * (v2t[sp] / 2000f0) * hrvtre : mbio * hrvtre
+            xh = s.control.carbon_method == 0 ? (s.variant isa BritishColumbia ? _fmscut_total(s, i, sp, d, h) : _fmsvl2_live_lmerch(s, i, sp, d, h)) * (v2t[sp] / 2000f0) * hrvtre : mbio * hrvtre
             accrue_harvest_carbon!(s, sp, d, xh, Int(current_cycle_year(s)))
         end
     end

@@ -613,7 +613,8 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
             n0 = s.trees.n; pct = s.variant isa SouthCentralOregon ? _cuts_pct_left(s) : nothing
             dbg_vols_del!(s, 0f0)
-            tredel_compact!(s.trees; onmove = dbg_any(s) ? _dbg_wk4_hook(s, _record_move_hook(s)) : _record_move_hook(s))
+            mv = dbg_any(s) ? _dbg_wk4_hook(s, _record_move_hook(s)) : _record_move_hook(s)
+            tredel_compact!(s.trees; onmove = pct === nothing ? mv : _pct_move_hook(pct, mv))
             pct === nothing || for i in s.trees.n+1:n0; s.trees.stale_pct[i] = pct[i]; end       # so/smhtgf.f:234 reads PCT(27) of an empty slot
             _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
             s.trees.n < n0 && (s.density.ind_resorted = true)   # cuts.f:1839-1840 IND re-sort after an IVAC>0 TREDEL
@@ -1003,6 +1004,9 @@ function _cuts_pctile_removals!(s::StandState)
     ev_cut_records!(s, wk3)                         # SPMCDBH cut option: WK4 = WK3 on the post-TREDEL slots (grincr.f:306)
     return (tpa = a, cuft = b, mcuft = m, scuft = sc, bdft = bf)
 end
+
+"TREMOV exchanges the two records, PCT among them (tremov.f): the emptied slot holds the PCT of the record deleted."
+_pct_move_hook(pct::Vector{Float32}, mv) = (iv, ir) -> ((pct[iv], pct[ir]) = (pct[ir], pct[iv]); mv === nothing || mv(iv, ir); nothing)
 
 "PCT as the last PCTILE of a removal leaves it (cuts.f:1772-1807), which TREDEL does not clear in the slots it empties."
 function _cuts_pct_left(s::StandState)::Vector{Float32}

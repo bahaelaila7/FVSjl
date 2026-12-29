@@ -320,7 +320,7 @@ function nc_wo2w_merch(dibat, h::Float32; mtopp::Float32 = 6f0, mtops::Float32 =
     loglen_p, nsp = _nvb_segmnt(opt, 2, lmp, 16f0, minlen, 0.5f0, nsp)
     dibl = _fw2_dclass(_butt_dib(dibat, stump)); ht2 = stump; vol4 = 0f0; lenms = 0f0
     @inbounds for i in 1:nsp
-        ht2 += 0.5f0 + loglen_p[i]; lenms += 0.5f0 + loglen_p[i]
+        ht2 = ht2 + 0.5f0 + loglen_p[i]; lenms = lenms + 0.5f0 + loglen_p[i]
         dib = dibat(ht2); (i == nsp && dib < mtopp) && (dib = mtopp)
         dibs = _fw2_dclass(dib)
         lv4 = floor(0.00272708f0 * (dibl * dibl + dibs * dibs) * loglen_p[i] * 10f0 + 0.5f0) / 10f0
@@ -339,7 +339,7 @@ function nc_wo2w_merch(dibat, h::Float32; mtopp::Float32 = 6f0, mtops::Float32 =
             loglen_t, nst = _nvb_segmnt(opt, 2, tw, 16f0, minlen, 0.5f0, nst)
             dblt = dibl; ht2 = stump + lenms                 # butt = last primary small end
             @inbounds for i in 1:nst
-                ht2 += 0.5f0 + loglen_t[i]
+                ht2 = ht2 + 0.5f0 + loglen_t[i]
                 dib = dibat(ht2); (i == nst && dib < mtops) && (dib = mtops)
                 dibs = _fw2_dclass(dib)
                 vol7 += floor(0.00272708f0 * (dblt * dblt + dibs * dibs) * loglen_t[i] * 10f0 + 0.5f0) / 10f0

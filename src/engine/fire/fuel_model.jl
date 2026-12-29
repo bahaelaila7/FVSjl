@@ -1018,7 +1018,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
             x = psum > 1f-6 ? xh / psum : 0f0
             bd += _fmcfmd_snag_bd(s, Inf32)                                # snags (NO height filter for OBCT)
-            bd += lg + sm                                                   # + LARGE + SMALL down-wood
+            bd = bd + lg + sm                                               # + LARGE + SMALL down-wood
             y = (bd + bl) > 1f-6 ? 100f0 * bd / (bd + bl) : 0f0
             if x <= 2f0 || y <= 50f0
                 eqwt[5] = 1f0

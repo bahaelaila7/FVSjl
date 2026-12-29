@@ -842,7 +842,7 @@ function _tr_fmscut(s)
             d && _tr_fmssee(s, i, sp, t.dbh[i], t.height[i], ssng, 0)
             dsng > 0f0 && _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; own = false)                      # CWD3, fmcwd.f:285
             fmsvl(i); _tr_fmcbio(s)
-            (s.control.carbon_method == 1 || !((wk3 - ssng) - dsng > 0f0)) || _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; merch = _ffe_lvwest(s.variant), dead = false, own = d)
+            (s.control.carbon_method == 1 || !((wk3 - ssng) - dsng > 0f0)) || _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; merch = _ffe_lvwest(s.variant), dead = false, own = d, shifted = true)
         end
         yr = Int(current_cycle_year(s)); _tr_fmsadd_head(s, yr, 2)
         recs = [i for i in 1:t.n if haskey(acc, i) && acc[i][2] > 0f0]

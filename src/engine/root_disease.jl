@@ -1438,7 +1438,7 @@ function rd_iprp!(rd::RootDiseaseState, s::StandState, noplot::Int, pran::Vector
                         tmpprp[ksp] = treeno[ksp] / totsp[ksp]
                         if tmpprp[ksp] > 1.0f0
                             tmpprp[ksp] = 1.0f0; full[ksp] = true; numful[irrsp] += 1
-                            over += treeno[ksp] - totsp[ksp]
+                            over = over + treeno[ksp] - totsp[ksp]      # rdiprp.f:248, left to right
                         end
                     end
                 end
@@ -4852,7 +4852,7 @@ function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int
     ncents = Int(rd.ncents[idi]); P = rd.pcents; sh = d.shcent; tr = _rdt(rd, "RDSHRK")
     tr && _rdp(rd, "(' Begin RDSHRK, Cycle = ', I5)", dbg_icyc(rd.tr))
     tclas = 0.0f0
-    @inbounds for i in order; tclas += d.probiu[i] + d.probit[i]; end     # rdshrk.f DO 800/750 (I=IND1(J))
+    @inbounds for i in order; tclas = tclas + d.probiu[i] + d.probit[i]; end     # rdshrk.f DO 800/750 (I=IND1(J))
     if tclas >= Float32(ncents)
         if d.nscen[idi] > 0
             @inbounds for icen in 1:ncents
