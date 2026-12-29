@@ -175,7 +175,7 @@ _r9_cuft(st::_R9State, lowrHt::Float32, upprHt::Float32)::Float32 =
 function _r9_ht(st::_R9State, stmDib::Float32)::Float32
     totHt = st.totHt; dbhIb = st.dbhIb; dib17 = st.dib17
     r = st.r; c = st.c; e = st.e; p = st.p; b = st.b; a = st.a
-    G = fpow(1f0 - 4.5f0 / totHt, r)                       # Clark real powers **R/**P → FFI companion (doctrine #8)
+    G = fpow(1f0 - 4.5f0 / totHt, r)                       # Clark real powers **R/**P → C library (doctrine #8)
     W = (c + e / dbhIb^3) / (1f0 - G)
     X = fpow(1f0 - 4.5f0 / totHt, p)
     Y = _r9_ypow(17.3f0, totHt, p)                         # r9clark.f:1310-1315 r9ht guard (NVEL 8ab71d4)
@@ -217,7 +217,7 @@ function _r9_dib(st::_R9State, h::Float32)::Float32
     totHt = st.totHt; dbhIb = st.dbhIb; dib17 = st.dib17
     (r < 0f0 && abs(h - totHt) < 0.00001f0) && (h = h - 0.1f0)
     sttot = h / totHt
-    flog(1f0 - sttot) < (-20f0 / abs(r)) && (sttot = 1f0)   # ALOG + **R/**P → FFI companion (doctrine #8)
+    flog(1f0 - sttot) < (-20f0 / abs(r)) && (sttot = 1f0)   # ALOG + **R/**P → C library (doctrine #8)
     ds = 0f0; db = 0f0; dt = 0f0
     if h < 4.5f0
         ds = dbhIb^2 * (1f0 + (c + e / dbhIb^3) *

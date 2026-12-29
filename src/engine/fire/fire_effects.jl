@@ -280,8 +280,8 @@ function fire_tree_mortality(coef::SpeciesCoefficients, sp::Integer, dbh::Float3
     if 1 <= g <= 5
         charht = flame * 0.7f0                          # max (uphill) char height
         xm = -(_FM_MORTB0[g] + _FM_MORTB1[g] * dbh * 2.54f0 + _FM_MORTB2[g] * charht / 3.28f0)
-        mnmort = flog(1f0 / 0.000001f0 - 1f0)           # guard against exp() overflow (ALOG → FFI companion)
-        # fmeff.f mortality logistic EXP → FFI companion (gfortran), not native openlibm (doctrine #8): the
+        mnmort = flog(1f0 / 0.000001f0 - 1f0)           # guard against exp() overflow (ALOG → C library)
+        # fmeff.f mortality logistic EXP → C library (gfortran), not native openlibm (doctrine #8): the
         # per-tree fire-kill probability feeds the RANN gate, so a libm-exp ULP flips a near-threshold kill.
         return xm >= mnmort ? 0f0 : 1f0 / (1f0 + fexp(xm))
     else                                                # Reinhardt crown-scorch + bark

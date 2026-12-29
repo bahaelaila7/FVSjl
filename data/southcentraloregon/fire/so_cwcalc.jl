@@ -22,7 +22,7 @@
 #
 # Helpers: _cr_r6m2 (src/variants/centralrockies/crown.jl) = Crookston R6 model-2
 # a·D^b·H^c·CL^dd·(BA+1)^e·EXP(EL)^f with EL floor/cap, OMIND=1 small-D scaling and
-# CW cap; fexp/flog = gfortran-companion EXP/ALOG (src/core/fmath.jl).
+# CW cap; fexp/flog = C library EXP/ALOG (src/core/fmath.jl).
 # OMIND=1., MIND=5. (so/cwcalc.f DATA MIND/5./,OMIND/1./). Math faithful to gfortran.
 # =============================================================================
 function so_cwcalc(sp::Int, d::Float32, h::Float32, cr::Float32, barea::Float32, el::Float32, hi::Float32)::Float32

@@ -137,7 +137,7 @@ end
 # term B = (1-EXP(..))**0.966998  (correct), term C = 1-EXP(..)**0.966998  (EXP raised first) —
 # replicated faithfully (bm/htcalc.f:69-70).
 function bm_htcalc(sindx::Float32, ispc::Integer, ag::Float32)::Float32
-    # bm/htcalc.f with gfortran's REAL arithmetic throughout: EXP/ALOG = expf/logf (fmath shim), REAL**REAL = powf
+    # bm/htcalc.f with gfortran's REAL arithmetic throughout: EXP/ALOG = expf/logf (src/core/fmath.jl), REAL**REAL = powf
     # (fpow), REAL**INTEGER = libgcc __powisf2 (_ec_powi), Fortran left-to-right grouping. Julia's native exp/log and
     # Float32^Int (wider intermediate) drifted HGUESS ~5e-5 at some ages (GF: 41137352010497 SITHT(62) 79.69528 vs
     # live 79.69532776 ⇒ HTG off 1e-4 ⇒ merch-log flip). SQRT is exact IEEE (native).

@@ -12,7 +12,7 @@
 #       disable the hybrid model for BlueSource 09-Mar-2022"), so it is deliberately not ported.
 #
 # Transcendentals MUST be glibc single-precision logf/expf: the 10-iteration compounding makes
-# native Julia log/exp and the core/fmath shim drift ~1 ULP; measured glibc = 0-mismatch.
+# native Julia log/exp drift ~1 ULP; measured glibc = 0-mismatch.
 # =============================================================================
 
 const on_logf = logf       # glibc logf (FMath single libm binding)

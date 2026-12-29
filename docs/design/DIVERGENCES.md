@@ -6,7 +6,7 @@
 [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md), in the lines "Divergence from stock FVS". What changed since this file was written:
 
 - The switch `faithful=false` described below has no effect: `control.faithful` is stored, and no code reads it.
-- "Unavoidable drift" of the math functions is gone. FVSjl calls the gfortran functions (`src/core/fmath.jl`), and the tiered suite has no
+- "Unavoidable drift" of the math functions is gone. On Linux FVSjl calls the C library's functions, as FVS does (`src/core/fmath.jl`), and the tiered suite has no
   differences.
 - The log-linear form model (`MCFDLN`, `BFFDLN`) has a reference: with trees that have pulpwood the released programs run, and FVSjl equals them
   (`test/fixtures/kwmethods`, cases `*_formdef`, in IE, NE and CR). The entries "Volume defect/form" and "MCFDLN / BFFDLN form model" are closed.
