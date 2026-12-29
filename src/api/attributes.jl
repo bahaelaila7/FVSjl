@@ -26,9 +26,11 @@ mutable struct ApiCommon
     ba6::Float32
     flive1::Union{Nothing,NTuple{2,Float32}}     # FLIVE between SVSTART's FMCBA and the first FMMAIN
     sdi::NTuple{3,Float32}               # BTSDIX, SDIBC, SDIBC2 (from stop point 3 on ATSDIX, SDIAC, SDIAC2)
+    cfv5::Vector{Float32}                # CFV when UPDATE takes the mortality, before the new volumes
+    wk6::Vector{Float32}                 # WK6(MAXTRE), a work array several routines write to by slot; no record's move takes its slot along
 end
 ApiCommon() = ApiCommon(zeros(Int32, API_MXSUM, MAXCYC + 1), Dict{String,Float32}(), Dict{String,Float32}(), String[], Float32[], Float32[], 0f0,
-                        nothing, (0f0, 0f0, 0f0))
+                        nothing, (0f0, 0f0, 0f0), Float32[], zeros(Float32, MAXTRE))
 
 """
     ApiView(state, common; stop = 0, grow = nothing)
@@ -100,11 +102,29 @@ end
 
 # ── trees ────────────────────────────────────────────────────────────────────
 
-# WK6 lasts from stop points 1 and 2 to CUTS, by slot (TREMOV does not move it).
-function _api_set_wk6!(v::ApiView, i::Int, x)
-    1 <= v.stop <= 2 || return
-    w = v.s.control.ev_x.api_wk6; length(w) == v.s.trees.n || (resize!(w, v.s.trees.n); fill!(w, 0f0))
-    w[i] = Float32(x)
+# WK6 at the stop points: the engine keeps such values in their own places, so these write to the array what FVS's routines leave in it.
+# SSTAGE (base/sstage.f:236-277): the crown area of each record with more than 1E-5 trees.
+function _wk6_sstage!(w::Vector{Float32}, s::StandState)
+    s.control.strclass_on || return
+    for i in 1:s.trees.n
+        p = s.trees.tpa[i]; p > 0.00001f0 || continue
+        c = stored_crwdth(s, i); w[i] = c * c * p * 0.785398f0
+    end
+    return
+end
+# PTBAL, from DENSE (vbase/ptbal.f:21 EQUIVALENCE (WK6,IPNDX), :101-125): the records before each point, as integers.
+function _wk6_ptbal!(w::Vector{Float32}, s::StandState)
+    t = s.trees; n = Int(t.n)
+    (n == 0 || s.variant isa Union{CentralStates,LakeStates,Northeast,Ontario}) && return
+    np = maximum(Int(t.plot_id[i]) for i in 1:n); np > 1 || return
+    k = zeros(Int32, np); for i in 1:n; k[t.plot_id[i]] += Int32(1); end
+    c = Int32(0); for q in 1:np; w[q] = reinterpret(Float32, c); c += k[q]; end
+    return
+end
+# UPDATE (base/update.f:72-74), when PROB has the mortality out already.
+function _wk6_update!(w::Vector{Float32}, s::StandState, cfv::Vector{Float32})
+    t = s.trees; c = Int(s.control.cycle); fint = Float32(cycle_year_at(s.control, c + 1) - cycle_year_at(s.control, c))
+    for i in 1:t.n; w[i] = min(t.mort_pa[i], t.tpa[i] + t.mort_pa[i]) * (i <= length(cfv) ? cfv[i] : 0f0) / fint; end
     return
 end
 
@@ -175,7 +195,7 @@ const _API_TREE = Dict{String,Tuple{Function,Function}}(
     "crownwt0" => _api_crown(0), "crownwt1" => _api_crown(1), "crownwt2" => _api_crown(2), "crownwt3" => _api_crown(3),
     "crownwt4" => _api_crown(4), "crownwt5" => _api_crown(5), "id" => _api_ifield(:tree_id), "special" => _api_ifield(:special),
     "kutkod" => _api_ifield(:cut_code),
-    "wk6" => ((v, i) -> (w = v.s.control.ev_x.api_wk6; i <= length(w) ? Float64(w[i]) : 0.0), _api_set_wk6!))   # a work array: only what the caller puts there has a meaning
+    "wk6" => ((v, i) -> Float64(v.common.wk6[i]), (v, i, x) -> (v.common.wk6[i] = Float32(x))))
 const API_TREE_NAMES = ["tpa", "mort", "dbh", "dg", "ht", "htg", "crwdth", "cratio", "species", "age", "plot", "tcuft", "mcuft",
     "scuft", "bdft", "defect", "ptbalt", "mgmtcd", "plotsize", "bapctile", "crownwt0", "crownwt1", "crownwt2", "crownwt3",
     "crownwt4", "crownwt5", "id", "special", "kutkod", "wk6"]
@@ -400,7 +420,7 @@ function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, th
     if stop == 7
         init_merch_standards!(s)                                              # SITSET (initre.f)
         ex.api_dense = nothing; a.flive1 = nothing; empty!(a.pct6); empty!(a.pbal6)
-        _api_time!(a, s)
+        _api_time!(a, s); a.wk6[1] = 55329f0                                   # RANSED(.FALSE.,WK6(1)) (initre.f:181)
     elseif stop == 1
         empty!(a.pct6); empty!(a.pbal6)
         if c.cycle == 0
@@ -420,17 +440,20 @@ function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, th
         end
         a.sdi = (stand_sdimax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # SDICAL, SDICLS (grincr.f:245-246)
         _ev_scan_uses!(s); _ev_sstage!(s, 1)
-        _api_reldsp!(s)
+        _api_reldsp!(s); _wk6_ptbal!(a.wk6, s)
+        c.cycle == 0 && for i in 1:n; a.wk6[i] = reinterpret(Float32, s.trees.plot_id[i]); end       # ESFLTR (esfltr.f:50 EQUIVALENCE (WK6,IPLOT), :62)
+        _wk6_sstage!(a.wk6, s)
     elseif stop == 3
-        empty!(ex.api_wk6)
-        thinned && _api_reldsp!(s)
+        thinned && (_api_reldsp!(s); _wk6_ptbal!(a.wk6, s))
+        _wk6_sstage!(a.wk6, s)
         a.sdi = (stand_sdimax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # grincr.f:332-333
         _ev_sstage!(s, 2)
     elseif stop == 5
-        a.flive1 = nothing
+        a.flive1 = nothing; a.cfv5 = s.trees.cuft_vol[1:n]
     elseif stop == 6                                                          # RDPSRT and DENSE (gradd.f:186, :192)
         p = s.plot; pct = s.trees.crown_ratio[1:n]
         keep = (p.basal_area, p.avg_height, p.qmd, p.relative_density, p.site_species, c.site_from_trees); d0 = deepcopy(d)
+        _wk6_update!(a.wk6, s, a.cfv5); _wk6_ptbal!(a.wk6, s)
         compute_density!(s); _api_reldsp!(s)
         a.pct6 = s.trees.crown_ratio[1:n]; a.ba6 = p.basal_area; a.pbal6 = s.density.point_bal[1:n]
         s.density = d0; copyto!(s.trees.crown_ratio, 1, pct, 1, n)

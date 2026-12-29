@@ -804,7 +804,7 @@ function _thinprsc!(s::StandState, act::ScheduledActivity)
     cuteff = act.params[1]
     nps = act.params[3] >= 2f0 ? 2 : 1
     kutnow = trunc(Int32, act.params[2])
-    wk6 = s.control.ev_x.api_wk6; share = nps == 2 && kutnow == Int32(-1)
+    api = s.control.ev_x.api; wk6 = (api === nothing ? Float32[] : api.wk6)::Vector{Float32}; share = nps == 2 && kutnow == Int32(-1)
     nps == 2 && (s.control.cuts.wk2_share = share)                       # KUTNOW, kept for the methods that follow (_cut_share)
     (share && isempty(wk6)) && return nothing
     s.control.cuts.opdone = true
@@ -1000,6 +1000,10 @@ function _cuts_pctile_removals!(s::StandState)
     return (tpa = a, cuft = b, mcuft = m, scuft = sc, bdft = bf)
 end
 
+"WK6 as FVS leaves it, kept only for a caller of the library interface (src/api/attributes.jl), else `nothing`."
+api_wk6(s::StandState) = (a = s.control.ev_x.api; (a === nothing ? nothing : a.wk6)::Union{Nothing,Vector{Float32}})
+api_wk6!(s::StandState, x::Vector{Float32}) = (w = api_wk6(s); w === nothing || copyto!(w, 1, x, 1, min(length(x), length(w))); nothing)
+
 # It runs ONCE per CUTS, after every scheduled method's DO 1100 trial cut, over the IND2 the last of them left: RDSTR,
 # ESTUMP, ECHARV and the .0005 / 1E-5 rules see a record's TOTAL removal. jl used to run it per method (MEASURED FVSie_up with
 # WRD and two methods in 2003: RDSTR twice per record re-weights RROOTT/WK22 ⇒ FVS_RD_Sum, and two stumps per sprouter).
@@ -1008,6 +1012,8 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
     t = s.trees; k = s.control.cuts; order = k.ind2
     econ = _ec_cut_on(s)
     wk3 = s.control.ev_wk3
+    wk6 = api_wk6(s)
+    wk6 === nothing || pretend || fill!(view(wk6, 1:Int(t.n)), 0f0)      # cuts.f:1606
     wk2 = ev_wk2cut_start!(s)                              # DO 1700 zeroes WK2(IT) for every record (cuts.f:1604)
     @inbounds for i in eachindex(order)
         it = Int(order[i])
@@ -1028,6 +1034,7 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
         t.yard_loss[it] = prem <= 0f0 ? 0f0 : t.yard_loss[it] / prem   # cuts.f:1680-1684
         it <= length(wk3) && (wk3[it] = prem)             # WK3 (cuts.f:1688)
         wk2 === nothing || (wk2[it] = prem * t.cuft_vol[it])   # WK2(IT)=PREM*CFV(IT) (cuts.f:1686), SPMCDBH dead in phase 2
+        wk6 === nothing || (wk6[it] = _cut_prem2(s, it, prem) * t.bdft_vol[it])   # cuts.f:1685, :1691
         _log_cut!(s, t, it, prem)                         # ESTUMP (cuts.f:1713), in removal order
         dbg_cuts_tree!(s, it)
         rd_str!(s, it, prem, p + prem)                    # RDSTR(IT,PREM,P+PREM) (cuts.f:1718; P is the pre-.0005 residual)

@@ -918,6 +918,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                          # OCURNF column (empty ⇒ the scalar ihab/iphy/occ on every plot)
                          point_ihab::AbstractVector = Int32[], point_iphy::AbstractVector = Int32[],
                          occ_pt::AbstractMatrix = Array{Float32}(undef, 0, 0),
+                         wk6::Union{Nothing,Vector{Float32}} = nothing,   # WK6, for a caller of the library interface
                          rpt = nothing)   # RegenRpt of this ESTAB call (DBS REGREPTS): per-plot SUMPRB/SUMPRE/IHABT + book events
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     # /ESWSBW/ at an estab.f ESTIME site (es_estime). No windows ⇒ the scalar inputs, REGT = `rg`.
@@ -1145,9 +1146,10 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                 ipprep = ie_esetpr_sample(prep_sumup, wk6v, div(nplots, _id), _id)  # nptids = dupnpt/idup
                 ipprep_out === nothing || (resize!(ipprep_out, length(ipprep)); ipprep_out .= Int32.(ipprep))  # persist for continuations
             else
-                for _ in 1:wk6fill; ie_esrann!(rng); end                     # DO 183 draws still consumed (RNG unchanged)
+                wk6v = Float32[ie_esrann!(rng) for _ in 1:wk6fill]           # DO 183 draws still consumed (RNG unchanged)
                 _reuse_prep && (ipprep = Int[Int(x) for x in ipprep_in])     # reuse the NTALLY=1 IPPREP (estab.f:341)
             end
+            wk6 === nothing || copyto!(wk6, 1, wk6v, 1, min(length(wk6v), length(wk6)))
         end
         _emd1 = ie_esrann!(rng); _emd2 = ie_esrann!(rng)                     # EMSQR: sign@1 · magnitude@2
         emsqr = (_emd1 < 0.5f0 ? -1f0 : 1f0) * _emd2                         # estab.f:646-650
@@ -1256,6 +1258,7 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         for i in 1:10
             we[i] = pxcs[i] * ibest[i]; (ibest[i] == 1 && we[i] < 0.0001f0) && (we[i] = 0.0001f0)
         end
+        wk6 === nothing || copyto!(wk6, 1, we, 1, nsp)                       # DO 141, before the division by SUM
         twe = sum(we); twe > 0 && (we ./= twe)
         # ADV/SUBS + heights (estab.f DO 63 ICHOI[nsp] + DO 122 WK6[2·nsp]). Draw them in-order (identical RNG
         # consumption to the prior bulk discard), then — for the emit path — reproduce ESADVH/ESSUBH per best
@@ -1322,6 +1325,10 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
             end
         end
         wk6e = ntuple(_ -> ie_esrann!(rng), excess_draws)                    # excess-WK6 (2·MAXTPP[ihab])
+        if wk6 !== nothing                                                   # DO 122, DO 141, DO 123, one over the other
+            copyto!(wk6, nsp + 1, wk6d, nsp + 1, nsp)
+            for i in 1:excess_draws; wk6[i] = wk6e[i]; end
+        end
         # Per-plot tree records for the emit path: positions 1..numspe = best-species first trees (numeric order,
         # estab.f DO 146), numspe+1..itpp = excess trees (ESXCSH, filled in the excess loop below).
         e_sp = doemit ? zeros(Int, itpp) : Int[]
@@ -1965,7 +1972,7 @@ estb_ihtser(s::StandState)::Int = _IE_MYHTS[estab_habitat_group(estb_habitat_cod
 # ≥1 for a bare stand — TBAAA, estab.f). For a bare stand (BAA=1) this reproduces
 # the iet01 stand-4 ingrowth tally (583.65 TPA) purely from (habitat_code=570,
 # forest_code=118, ESSS=55329).
-function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Integer,
+function ie_autoes_run(; wk6::Union{Nothing,Vector{Float32}} = nothing, habitat_code::Integer, forest_code::Integer, seed0::Integer,
                        dupnpt::Real, slo::Real, aspect::Real, elev::Real, baa::Real,
                        time::Real = 1f0,
                        bw_hist::AbstractVector = NTuple{2,Int32}[], idsdat::Integer = -9999, kdt::Integer = 0,  # BUDWORM/ESTIME
@@ -2193,7 +2200,7 @@ function ie_autoes_run(; habitat_code::Integer, forest_code::Integer, seed0::Int
                             bw_hist = bw_hist, idsdat = Int(idsdat), kdt = Int(kdt), zprep = zprep, prob1 = prob1, dupnpt = Float32(dupnpt),
                             occ = occ, over = over, time = tm, is_ingro = is_ingro, nstore = nstore, pnn = pnn,
                             xstore = xstore, xstore_fresh = xstore_fresh,
-                            nsp = nsp, idup = Int(idup), tally_pt = tally_pt, wk6fill = Int(dupnpt),
+                            nsp = nsp, idup = Int(idup), tally_pt = tally_pt, wk6fill = Int(dupnpt), wk6 = wk6,
                             point_slope = point_slope, point_aspect = point_aspect, prep_sumup = prep_sumup,
                             prob1_prep = prob1_prep, is_ie = _estb, pasmax = pasmax, prob1_pt = prob1_pt,
                             emit = emit_recs, emit_plot = emit_plot, emit_best = emit_best, emit_abirth = emit_abirth, ph_dilate_out = ph_dil, ph_note_out = ph_note, ph_itpp_out = ph_itpp, time_h = time_h, ph_height = ph_height, ph_cancel = ph_cancel,
@@ -2963,7 +2970,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         b = es_estime(est.bw_hist, kd - unsafe_trunc(Int, th) + 1, kd, th)
         est.bw_plant = ((b.bwb4, b.bwaf), (b.bwb4, b.bwaf), (b.bwb4, b.bwaf))
     end
-    r = ie_autoes_run(habitat_code = ihab_code, forest_code = kodfor_es, point_ihab = ihab_es, point_iphy = iphy_es, nsp = nsp, 
+    r = ie_autoes_run(wk6 = api_wk6(s), habitat_code = ihab_code, forest_code = kodfor_es, point_ihab = ihab_es, point_iphy = iphy_es, nsp = nsp, 
                       rpt = est.rpt isa RegenRpt ? est.rpt : nothing,
                       seed0 = seed0, dupnpt = dupnpt, slo = es_slope, aspect = es_aspect,
                       elev = p.elevation, baa = clamp(baaa_pn, 1f0, 400f0), time = time, esb_shift = esb_shift,

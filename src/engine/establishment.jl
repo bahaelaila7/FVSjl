@@ -555,6 +555,7 @@ function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup:
     s.rng.es0 = Float64(esd)
     s.wpbr === nothing || wpbr_strp_prep!(s, ntally)
     wk6 = Float32[esrann!(s.rng) for _ in 1:(nptids * idup)]
+    api_wk6!(s, wk6)
     # The site preps IPPREP feed only TT's PP ESSUBH UPRE(IPREP) (tt/essubh.f) among the strp builds.
     # strp/estab.f:94-98: a call more than 20 yr past the inventory (KDT+1−IY(1)>20) clears LOAD for good.
     # The regeneration report prints them for every variant (no draw: WK6 is filled anyway).
@@ -1032,9 +1033,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             esd = s.estab.es_seed
             (esd % 2f0 == 0f0) && (esd += 1f0)                               # ESRNSD odd-force (esrann.f:56)
             s.rng.es0 = Float64(esd)
-            for _ in 1:(nptids * idup)                                       # WK6 site-prep fill (estab.f:202-205)
-                esrann!(s.rng)
-            end
+            api_wk6!(s, Float32[esrann!(s.rng) for _ in 1:(nptids * idup)])  # WK6 site-prep fill (estab.f:202-205)
         end
     end
     _strp_ipprep = (s.variant isa Teton && length(s.estab.es_ipprep) == nptids * idup) ? s.estab.es_ipprep : Int32[]

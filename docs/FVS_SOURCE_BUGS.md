@@ -2762,7 +2762,10 @@ FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-8
 - **The ecological unit in SN.** PCOM is a character variable that neither PUTSTD nor CHPUT stores; the restarted run goes on with blanks. HTCALC (sn/htcalc.f:150) then takes the height curve for
   yellow poplar outside the mountains, and FMCBA (fire/sn/fmcba.f:122-160) other live fuels. MEASURED FVSsn_up, stand 157577477010854 with yellow poplar in M221Aa, stopped at point 1 in 1977: in 1997
   the top height is 82 instead of 85 feet, with 17,368 instead of 18,119 board feet per acre. Live herbs and shrubs of the fuel reports are 0.01 and 0.03 instead of 0.00 and 1.12 tons per acre (snt01, 2008).
-- **SVS without FFE.** SVOUT calls FMSFALL for the snags, whose parameters are stored only when FFE is active: SIGFPE at fmsfall.f:138.
+- **SVS without FFE.** SVSNAGE calls FMSFALL, FMSNGHT and FMSNGDK for the snags (base/svsnage.f:185-399). Their parameters and NYRS are stored only when FFE is active (pg/putstd.f:868), so they are 0
+  after a restart: SIGFPE at fmsfall.f:138 in some stands of CS, EM, IE, OC, SO and WS; in others the snags are soft at once, lose no height and do not fall.
+- **CHEAPO and CALBSTAT.** LECON is stored (pg/putstd.f:388), but not the unit JOSUME, nor JOCALB: the restarted run writes the CHEAPO records to unit 13 whatever the card said, and the calibration
+  statistics to none.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
 
 Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.md](COMMAND_LINE.md)). Read in the source, and seen in runs only where it says so:

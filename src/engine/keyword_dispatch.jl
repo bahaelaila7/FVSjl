@@ -2846,7 +2846,7 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
             elseif ip == 2
                 xmore += max(0f0, p - killed[i]) * rate
             elseif ip == 3
-                tmp = max(killed[i], p * rate); tmp > killed[i] && (xmore += tmp - killed[i])
+                tmp = max(killed[i], p * rate); tmp > killed[i] && (xmore = xmore + tmp - killed[i])
             else
                 xmore += killed[i] * rate; killed[i] = 0f0
             end
@@ -2868,11 +2868,11 @@ function apply_fixmort!(s::StandState, killed::AbstractVector{Float32}, n::Int, 
         # returns true once XMORE is fully consumed (stop)
         take!(ix) = begin
             inwin(ix) || return false
-            avail = t.tpa[ix] - killed[ix]
-            if credit + avail <= xmore + 0.0001f0
-                credit += avail; @inbounds killed[ix] = t.tpa[ix]; false
+            tmp = credit + t.tpa[ix] - killed[ix]                   # from left to right (morts.f:918-925)
+            if tmp <= xmore || abs(tmp - xmore) < 0.0001f0
+                credit = tmp; killed[ix] = t.tpa[ix]; false
             else
-                @inbounds killed[ix] += xmore - credit; credit = xmore; true
+                killed[ix] = killed[ix] + xmore - credit; credit = xmore; true
             end
         end
         if kpoint == 0                       # SIZE only (morts.f:901)
@@ -4411,7 +4411,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             op_new!(s, idt, 2506, prm)
             push!(fs.fire_schedule, (Float32(fyear), swind, Float32(fmois), atemp,
                                      Float32(mortcode), psburn, Float32(burnseas)))
-            _fire_sync!(fs)
+            s.control.ev_open isa EvOpen || _fire_sync!(fs)          # of an event: `_ev_capture!` takes the last entry
         elseif k == "FLAMEADJ"                             # schedule act 2507 (fmin.f:365-440); consumed by FMBURN per cycle
             v = r.values
             idt = r.present[1] ? _ifix(v[1]) : 1
@@ -5378,7 +5378,7 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
         # The SIMFIRE activity exists (dated) from now on — the cycle's fire bookkeeping sees it before FMBURN's OPGET
         # evaluates its PRMS: a placeholder (NaN wind, the PARMS sequence number) that `_parms_store!` fills.
         push!(s.fire.fire_schedule, (Float32(idt), NaN32, Float32(s.control.acts.seq), 0f0, 0f0, 0f0, 0f0))
-        _fire_sync!(s.fire)
+        s.control.ev_open isa EvOpen || _fire_sync!(s.fire)
     end
     return
 end
@@ -5592,7 +5592,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
     elseif kw == "CUTLIST";  kw_listact!(s, rec, 199)  # schedule a cut list  (initre.f opt 92 → PRTRLS(2) from CUTS)
     elseif kw == "ATRTLIST"; kw_listact!(s, rec, 198)  # schedule an after-treatment list (opt 135 → PRTRLS(3))
     elseif kw == "STRCLASS"; kw_strclass!(s, rec)      # activate SSTAGE structural-stage classification (ksstag.f)
-    elseif kw == "NOHTDREG"; kw_nohtdreg!(s, rec)      # HT-DBH (LHTDRG) calibration control: suppress=no-op, invoke=warn
+    elseif kw == "NOHTDREG"; kw_nohtdreg!(s, rec)      # HT-DBH calibration (LHTDRG) per species
     elseif kw == "MORTMSB";  kw_mortmsb!(s, rec)       # alternate "mature-stand breakup" mortality (msbmrt.f)
     elseif kw == "RDIN" && rd_extension_linked(s.variant); kw_rdin!(s, rec, kr)   # Western Root Disease (WRD) block (RRTYPE/RRINIT/SAREA/… → s.root_disease); exrd.f-stub builds fall through
     elseif kw == "DFB";      kw_dfbin!(s, rec, kr)     # Douglas-fir Beetle block (keywds.f opt 100; MANSTART/MANSCHED/OLENGTH/EXYRMORT/… → s.dfb + gated DFBDRV mortality seam)

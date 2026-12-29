@@ -1,6 +1,6 @@
 # test_api.jl — the functions of base/apisubs.f (src/api) against the shared libraries of Fortran FVS: IE, SN, CS and BC. Each script of
 # test/fixtures/api/scripts is a sequence of API calls (test/helpers/api_script.jl); the golden <v>_<script>.txt.gz has what the calls returned
-# and what the run wrote (make_goldens.py). Not compared: "wk6", a work array that FVSjl does not have (docs/LIBRARY.md).
+# and what the run wrote (make_goldens.py).
 using Test, FVSjl
 using SHA: sha1
 include(joinpath(@__DIR__, "..", "helpers", "api_script.jl"))
@@ -30,7 +30,7 @@ function _api_case(v, script)
         end
     end
 end
-_api_keep(l) = !startswith(l, "tree wk6 ") && l != " Not yet implemented" && !isempty(l)
+_api_keep(l) = l != " Not yet implemented" && !isempty(l)
 
 @testset "API: attributes, activities and added trees against FVS<v>.so" begin
     FVSjl._CASE_UUID[] = true                                             # CaseID in the form FVS gives it, as in the shared library

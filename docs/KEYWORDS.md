@@ -1591,7 +1591,7 @@ END
 **What it does:** Schedules a **user establishment tally** at a date — a one-off request to run the establishment model (count/add regeneration) in the cycle containing that date, independent of the automatic disturbance/ingrowth tallies. FVSjl pushes a scheduled activity (code 427) at the date; the tally is honored inside the AUTOES scheduler's staleness window (`KDT+1 − IDSDAT ≤ 20`, esnutr.f). `TALLYONE` (code 428) and `TALLYTWO` (code 429) are the same mechanism keyed to establishment tally #1 vs #2 (a continuation), where `NTALLY = IACTK − 427`.
 **Parameters:**
 - `date`(1) — date/cycle of the tally (calendar year or cycle number from 1 to 40); **required** (a blank date is an error in FVS). Scheduled at `max(1, date)`.
-- `disturbance_date`(2) — date of the triggering disturbance (esin.f defaults it to the packet's `IDSDAT`); parsed by stock FVS but **not read** by FVSjl, which uses the packet's `ESTAB` date.
+- `disturbance_date`(2) — date of the triggering disturbance (esin.f defaults it to the packet's `IDSDAT`); a number below 1000 is a cycle. A tally more than 20 years after it is not made.
 **Example:**
 ```text
 ESTAB         2000.0

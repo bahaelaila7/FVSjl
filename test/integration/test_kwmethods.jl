@@ -36,12 +36,16 @@
 #   ie_spfblk50  SNAGBRK with the 50 % years blank: they are read back from HTX (fmin.f:533)
 #   ie_fadj*     FLAMEADJ: multiplier, percent crowning, both, a given flame length (fmburn.f:500-583)
 #   ie_spfgrp15  SNAGBRK for groups 14 and 15 = the height loss of species MAXSP-g (AF, ES), which the stand has
+#   {sn,ie}_fix*  FIXMORT's options replace, add, max, multiply with the kill concentrated on points, on small or on large trees (field 7)
+#   *_formdef    MCFDLN and BFFDLN with coefficients other than 0 and 1
+#   {sn,ie}_evfire*  SIMFIRE of an event behind dated ones: which fire belongs to the event; ie_evfirep: with PARMS
+# KWMETHODS_CASES=<regular expression> runs some cases only.
 # Goldens: test/fixtures/kwmethods/make_goldens.py, 2026-12-25; ie_ecgrp*, *_spf*, *_spb* 2026-12-27.
 
 using Test, FVSjl, SQLite, SHA
 
 const _KWT_DIR = joinpath(@__DIR__, "..", "fixtures", "kwmethods")
-const _KWT_CASES = sort([f[1:end-7] for f in readdir(_KWT_DIR) if endswith(f, ".key.in")])
+const _KWT_CASES = sort([f[1:end-7] for f in readdir(_KWT_DIR) if endswith(f, ".key.in") && occursin(Regex(get(ENV, "KWMETHODS_CASES", "")), f[1:end-7])])
 _kwt_rows(t) = [l for l in split(t, "\n") if occursin(r"^(19|20)\d\d ", l)]
 _kwt_field(v::Float64) = string(reinterpret(UInt64, v); base = 16, pad = 16)
 _kwt_field(v::Integer) = string(v)
@@ -77,7 +81,7 @@ function _kwt_cover(txt)
 end
 
 @testset "SDICALC, PARMS, slot carry-over, metric tables, COVER vs FVS{v}_up" begin
-    @test length(_KWT_CASES) == 113
+    haskey(ENV, "KWMETHODS_CASES") || @test length(_KWT_CASES) == 125
     d = mktempdir()
     for c in _KWT_CASES
         v = FVSjl.variant_from_code(uppercase(split(c, '_')[1]))

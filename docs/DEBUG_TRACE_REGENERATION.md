@@ -47,13 +47,13 @@ ESPREP, ESPSUB, ESPXCS, ESRANN, ESSPRT, ESTIME, ESTUMP.
 28 more statements have no text of their own (a list of values after a heading, a line of a table). A search for their text cannot show that they
 are reached; most follow directly on a heading that is.
 
-Not ported, other files with a DBCHK name near this area:
+RCON is in [DEBUG_TRACE_BASE.md](DEBUG_TRACE_BASE.md). What every regent.f writes to JOCALB is the file of the CALBSTAT keyword (src/io/report_cheapo.jl), not DEBUG text.
+
+Not ported, because nothing in FVS calls it:
 
 | Routine | Statements | Why |
 |---|---|---|
 | RGNTSW (canada/on/rgntsw.f) | 4 | linked in ON, but nothing calls it (REGENT replaced it) |
-| RCON (ie/rcon.f, em/rcon.f) | 7 | a table of the site constants of all growth models (DGCON, ATTEN, HTCON, RHCON, CRCON, H2COF, HDGCOF), set up by CRATET and GRINCR: with the base routines, see DEBUG_TRACE_BASE.md |
-| writes to JOCALB in every regent.f | | the calibration statistics file, not the main report, and not under DEBUG |
 
 The lines HTCALC, FINDAG and BALMOD write with the DEBUG of REGENT, ESSUBH or ESTAB belong to the growth routines (`dbg_htcalc`, `dbg_findag`,
 `dbg_balmod`); the calls stand here and the test compares their lines too.
