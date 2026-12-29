@@ -199,7 +199,7 @@ What the last column says:
 |---|---|---|---|
 | BC: STDINFO, PV_CODE, ECOREGION change the zone only if readable | engine/keyword_dispatch.jl; io/fia_database.jl | test_report.jl: keys~bc_zones, bc_db_zones, bc_db_zones2 | compares with live; fails when the line is broken |
 | Site species of KT from the trees | engine/simulate.jl `mbacal!` | test_tree_lists.jl: kt_\*; test_cheapo_files.jl: kt_cal, kt_site_out | compares with live; fails when the line is broken |
-| STDINFO: habitat code with the code of its list, CA, OC, NC and SO | engine/keyword_dispatch.jl `r56_stdinfo_itype!` | test_stdinfo_pvref.jl | compares with live; fails when the line is broken |
+| STDINFO: habitat code with the code of its list, CA, OC, NC and SO | engine/keyword_dispatch.jl `r56_stdinfo_itype!` | test_sum_cases.jl: \*_pvref\* | compares with live; fails when the line is broken |
 | SETSITE, habitat codes | engine/ev_habtype.jl | test_setsite_cuts.jl: ss_\*; test_plotdata.jl: ss_\* | compares with live |
 | COVER in CI uses the mapped habitat | engine/cover.jl | test_report.jl: ci~12276084010690_cover | compares with live; fails when the line is broken |
 

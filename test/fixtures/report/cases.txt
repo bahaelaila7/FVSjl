@@ -457,3 +457,4 @@ cards~ie_algcode ie report/keys/ie_algcode.key stands.db tiered/ie/stands.db
 cards~ie_algconst ie report/keys/ie_algconst.key stands.db tiered/ie/stands.db const.kcp report/keys/ie_algconst.add
 cards~ie_algnames ie report/keys/ie_algnames.key stands.db tiered/ie/stands.db
 cards~ie_iffail ie report/keys/ie_iffail.key stands.db tiered/ie/stands.db
+keys~ie_empty_quote ie report/keys/ie_empty_quote.key
