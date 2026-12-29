@@ -2,10 +2,10 @@
 # =============================================================================
 # fvsjl-run.jl — run an FVS stand and write its summary.
 #
-#   julia --project bin/fvsjl-run.jl <key.{key,yaml}> [--variant XX] [--output sum|csv|out] [-o out]
+#   julia --project bin/fvsjl-run.jl <key.{key,yaml}> [--variant XX] [--output sum|csv|out|mainout] [-o out]
 #   julia --project bin/fvsjl-run.jl --landscape <master.key> --variant XX
 #
-# `--landscape` runs a master keyword file (many stands together: ADDSTAND, PROJECT, YIELDS; docs/KEYWORDS.md, "Landscape runs") and
+# `--landscape` runs a master keyword file (many stands together: ADDSTAND, PROJECT, YIELDS; docs/guide/KEYWORDS.md, "Landscape runs") and
 # writes <stem>.out, <stem>.sum and the other files the keywords ask for next to it.
 #
 # Output goes to stdout (or a file with -o). Two run-level choices, because a legacy
@@ -15,13 +15,13 @@
 #   --output  sum|csv the summary format. `.sum` (legacy fixed-column) is the default; `csv`
 #                     is the modern named-column form. A YAML's `output_format:` is used when
 #                     omitted; an explicit --output overrides it. Default sum. `out` returns the report text FVS
-#                     writes to the `.out` (FFE Stand Carbon Report, COVER canopy statistics) — never in the .sum.
+#                     writes to the `.out` (FFE Stand Carbon Report, COVER canopy statistics) — never in the .sum; `mainout` the whole report.
 #
-# The command line of FVS works too (docs/COMMAND_LINE.md): --keywordfile=, --stoppoint=, --restart=, --version, --build-info, and the questions for
+# The command line of FVS works too (docs/guide/COMMAND_LINE.md): --keywordfile=, --stoppoint=, --restart=, --version, --build-info, and the questions for
 # the file names when there is no --keywordfile. The run then writes the files FVS writes (.out, .sum, .trl, ...) and ends with FVS's exit status.
 # The variant comes from --variant or, as with FVS, from the program's name: make a link named FVSie, FVSsn, ... to bin/FVS.
 #
-# The companion tree file (`<stem>.csv`/`.tre`) is found by base name (see docs/FORMATS.md).
+# The companion tree file (`<stem>.csv`/`.tre`) is found by base name (see docs/guide/FORMATS.md).
 # =============================================================================
 using FVSjl
 
@@ -87,7 +87,7 @@ function summary_run(args, named)
         end
     end
     if isempty(pos)
-        println(stderr, "usage: fvsjl-run <key.{key,yaml}> [--variant XX] [--output sum|csv|out] [-o outfile]")
+        println(stderr, "usage: fvsjl-run <key.{key,yaml}> [--variant XX] [--output sum|csv|out|mainout] [-o outfile]")
         println(stderr, "       fvsjl-run [--variant XX] --keywordfile=<key> [--stoppoint=code,year[,file]] | --restart=<file> | --version | --build-info")
         return 1
     end

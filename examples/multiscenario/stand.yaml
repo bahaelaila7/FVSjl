@@ -5,7 +5,7 @@
 # `stand.csv` (preferred) or `stand.tre`. To make stock FVS re-read that one file for each
 # scenario, the converter automatically emits a `REWIND 2` before every scenario after the
 # first (FVSjl re-reads implicitly, so it's a no-op there) — that's why the converted .key
-# matches live FVSsn. See ../../docs/FORMATS.md (§ "Multi-scenario runs").
+# matches live FVSsn. See ../../docs/guide/FORMATS.md (§ "Multi-scenario runs").
 #
 # Run all four scenarios (→ four blocks in the .sum, one per scenario):
 #   julia --project=. -e 'using FVSjl; print(run_keyfile("examples/multiscenario/stand.yaml"))'

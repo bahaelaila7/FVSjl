@@ -1,4 +1,4 @@
-# The DEBUG trace of the regeneration and small-tree routines (docs/DEBUG_TRACE_REGENERATION.md): the main output of a run with a DEBUG card
+# The DEBUG trace of the regeneration and small-tree routines (docs/testing/DEBUG_TRACE_REGENERATION.md): the main output of a run with a DEBUG card
 # naming those routines, against the strict FVS builds. The goldens (test/fixtures/debug/regeneration/<id>.sha, make_goldens.py) hold the
 # number of lines of the output and a hash of every 100 lines, so a difference is reported as the first differing block.
 using Test, FVSjl, SHA, SQLite

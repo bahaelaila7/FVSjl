@@ -21,7 +21,7 @@
 # The NWO species group (1..11 = DF,GF,WH,RC,PY,MD,BL,WO,RA,PD,WI) comes from op_spgroup_nwo
 # (species.jl). Big species IB=3 (DF,GF,WH → HTGRO1); groups 4..11 minor (HTGRO2). Bark ratio =
 # op_bratio (op/bratio.f, 39-species). VALIDATED bit-exact vs the live FVSop_clean oracle DGDRIV/
-# HTGF/CROWN/MORTS dumps, stand S248112 (27-tree buffer). See docs/OP_VARIANT_PORT_AUDIT.md.
+# HTGF/CROWN/MORTS dumps, stand S248112 (27-tree buffer). See docs/archive/ports/OP.md.
 # =============================================================================
 
 # --- op/bratio.f — OP (39-species) bark ratio BARKB(4,16)/JBARK(39) ----------------------------

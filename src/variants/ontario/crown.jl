@@ -9,7 +9,7 @@
 # constant (ON uses exp(BCR4·D) directly), matching the shared kernel's `fexp(bcr4·d)`.
 #
 # VALIDATED: the LSTART crown dub reproduces FVSon_g16's cyc0 ICR 8/8 given the oracle's crown-time
-# stand BA (scratchpad/on/check_crown_formula.jl). End-to-end cyc0 crown bit-exactness is gated on
+# stand BA (on/check_crown_formula.jl (work file, not kept)). End-to-end cyc0 crown bit-exactness is gated on
 # the metric plot/TPA expansion (stand BA/QMD), the documented next density blocker.
 # =============================================================================
 

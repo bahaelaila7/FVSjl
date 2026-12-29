@@ -1,0 +1,18 @@
+# Change log
+
+The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
+runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
+
+## 0.4.0
+
+The first release.
+
+- All 24 geographic variants of FVS and all extensions of its source tree, except the Acadian variant (ACD), which was left out by choice.
+- Input: keyword files and tree files of FVS, the same in readable form (YAML, CSV), and SQLite databases, FIA data included.
+- Output: the summary (`.sum`), the database tables, the main text report (`.out`), tree lists, stand pictures, and the text of the `DEBUG` keyword.
+- The command line of FVS with stop points and restart, and shared libraries with the names of FVS's own routines.
+- Landscape runs (Parallel Processing Extension) and the insect and disease models, which current FVS programs no longer contain.
+- 24 variants, 2,488 test cases and 12.5 million values compared with programs built from the Fortran source, without a difference.
+- Known limits: [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md), "What is not covered". Faults found in FVS, and what FVSjl does about each: [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+
+No variant is certified yet: the final sweep of the FIA stands runs on this version.

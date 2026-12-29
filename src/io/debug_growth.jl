@@ -6,7 +6,7 @@
 # they follow `dbg_ord`, so the lines come in Fortran's order:
 #     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
 #     for k in 1:t.n; i = D ? Int(ord[k]) : k
-# Table of all statements: docs/DEBUG_TRACE_GROWTH_VOLUME.md.
+# Table of all statements: docs/testing/DEBUG_TRACE_GROWTH_VOLUME.md.
 # =============================================================================
 
 const _NO_ORD = Int32[]

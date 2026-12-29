@@ -4,7 +4,7 @@ The PPE **multistand treatment scheduling** feature (MXHRVP): instead of treatin
 stand on its own schedule, you define a landscape harvest **policy** and the scheduler
 picks *which* stands to cut each master cycle to meet a landscape **target**, in
 **priority** order. Every `hv*.f` kernel is ported and validated bit-exact-or-cornered vs
-the historical `FVSppe` oracle (see `docs/PORT_STATUS.md` → PPE MXHRVP).
+the historical `FVSppe` oracle (see `docs/status/PORT_STATUS.md` → PPE MXHRVP).
 
 ```
 mxhrvp_harvest/

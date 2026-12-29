@@ -1,6 +1,6 @@
 # =============================================================================
 # io/debug_trace_event.jl — DEBUG text of SSTAGE and COVOLP, and of the event monitor and the option processor: ALGCMP, ALGEVL,
-# EVLDX, EVTSTV, EVMON, OPNEW, OPEVAL (docs/DEBUG_TRACE_BASE.md).
+# EVLDX, EVTSTV, EVMON, OPNEW, OPEVAL (docs/testing/DEBUG_TRACE_BASE.md).
 # =============================================================================
 
 "COVOLP (covolp.f) over `idx`, with its two lines when its caller's DEBUG is on."

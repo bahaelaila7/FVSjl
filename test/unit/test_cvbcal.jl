@@ -16,7 +16,7 @@
 #
 # Feeding the oracle's own pre-cal arrays isolates the calibration kernel exactly (the
 # end-to-end residual is a pre-existing 1-ULP upstream stand-BA difference; see
-# scratchpad/cover/cvbcal/staged/VALIDATION.md).  GOLDEN PROVENANCE:
+# cover/cvbcal/staged/VALIDATION.md (work file, not kept)).  GOLDEN PROVENANCE:
 # test/fixtures/cover/cvbcal/oracle_m{1,2}_dump.txt.
 #
 # Observed inputs mirror the keyfiles em_cal{1,2}.key:

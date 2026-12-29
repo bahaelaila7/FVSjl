@@ -8,14 +8,14 @@ Vegetation Simulator. It is a drop-in replacement for the live Fortran FVS — s
 ported and validated against the live relinked Fortran oracle, together with the
 extensions (FFE fire, FVS-Climate, WWPB beetle + PPE landscape, Western Root Disease,
 dwarf mistletoe, budworm/tussock/beetle insect models, COVER, Event Monitor, ECON,
-DBS database output, establishment). Validation status — see docs/PORT_STATUS.md:
-  * eastern SN/NE/CS/LS: checked over the whole FVS-ready FIA population (1,468,376 stands, docs/fia_fullscale_results.md);
+DBS database output, establishment). Validation status — see docs/status/PORT_STATUS.md:
+  * eastern SN/NE/CS/LS: checked over the whole FVS-ready FIA population (1,468,376 stands, docs/archive/sweeps/fia_fullscale_results.md);
   * the other 20 variants: checked per subsystem and over large FIA samples.
 "cornered" = a divergence measured and reduced to a named floating-point primitive
 (the #206 OLDRN serial-correlation growth straddle, the RDPSRT self-thin tie-break,
 DGSCOR/volume ULP), not an unexplained difference.
 
-Design (see docs/ARCHITECTURE.md):
+Design (see docs/design/ARCHITECTURE.md):
   * all simulation state lives on an explicit `StandState` — no globals;
   * one state per stand/thread → safe parallelism;
   * pure numeric kernels + stateful orchestration → testable;
@@ -23,7 +23,7 @@ Design (see docs/ARCHITECTURE.md):
 
 Ported from the USDA Forest Service FVS sources and compared with live Fortran builds of the same sources, subsystem by
 subsystem: bit-exact, or a measured difference traced to a named floating-point operation. State of the checks:
-docs/CERTIFICATION_STATUS.md.
+docs/status/CERTIFICATION_STATUS.md.
 """
 module FVSjl
 

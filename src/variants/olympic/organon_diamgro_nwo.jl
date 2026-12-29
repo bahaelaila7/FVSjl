@@ -20,7 +20,7 @@
 # ISPGRP,DBH,CR,SITE,SBAL1,SBA1,DG dumped as Z8 hex for lossless Float32 round-trip; stand S248112,
 # 73 tree-calls) reproduced HERE gives 72/73 BIT-EXACT and 1/73 at 1 ULP (the documented irreducible
 # libm exp/log intrinsic ULP). Species-group indexing via op_spgroup_nwo (species.jl). buildDir left
-# pristine (marker count 0). See docs/OP_VARIANT_PORT_AUDIT.md.
+# pristine (marker count 0). See docs/archive/ports/OP.md.
 # =============================================================================
 
 # organon/diagro.f DG_NWO_RUN DGPAR(11,11) — groups 1..11 = DF,GF,WH,RC,PY,MD,BL,WO,RA,PD,WI.

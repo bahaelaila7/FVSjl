@@ -3,7 +3,7 @@
 # Processes the CURRENT variant only (SN first; when SN's cursor reaches its population, advance to NE→CS→LS),
 # in the deterministic (ECOREGION,LOCATION,STAND_CN) order. Runs the live-vs-jl ledger differential on the next
 # BATCH stands, appends full detail to the scratchpad master ledger, advances the cursor ON SUCCESS, and appends
-# the DIG-WORTHY discrepancies (material, potentially-real-bug divergences) to docs/fia_dig_queue.csv.
+# the DIG-WORTHY discrepancies (material, potentially-real-bug divergences) to test/harness/fia/state/fia_dig_queue.csv.
 # The caller pauses the sweep to dig/fix when the dig-queue reaches ~200 rows.
 #
 # Dig-worthy = signature ∈ {UNCLASSIFIED, volume_persistent, structure_densephase} OR
@@ -19,7 +19,7 @@ cd /workspace/FVSjl
 SC=${SWEEP_WORK:-/workspace/FVSjl/.sweep_work}
 BATCH=${BATCH:-2000}
 CURD=test/harness/fia/expand
-DIGQ=docs/fia_dig_queue.csv
+DIGQ=test/harness/fia/state/fia_dig_queue.csv
 # Durable per-stand coverage DB (survives sessions / container restart; gitignored). ledger_fia.jl upserts every
 # stand's outcome (bit_exact | ulp_class | needs_dig) here as it runs — the cross-session dig worklist.
 export SWEEP_DB=${SWEEP_DB:-/workspace/FVSjl/data/fia_sweep.db}
@@ -63,7 +63,7 @@ if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
   # NON-SILENT skip: record the offset range whose UNREACHED tail was skipped, so coverage is explicit and a
   # targeted backfill can re-run this exact range (SKIP_DONE then runs only the uncovered stands, not the ones
   # the partial $cyc already ledgered). Turns a silent coverage gap into a documented, recoverable one.
-  SKIPLOG=docs/fia_skipped_ranges.csv
+  SKIPLOG=test/harness/fia/state/fia_skipped_ranges.csv
   [ -f $SKIPLOG ] || echo "variant,offset_start,offset_end,reason,cycle_to_s" > $SKIPLOG
   echo "$V,$cur,$((cur+emitted)),timeout,${CYCLE_TO:-480}" >> $SKIPLOG
   # fall through so any partial $cyc rows still get ledgered/filtered, but do not halt
@@ -86,11 +86,11 @@ if [ ! -f $master ]; then cp $cyc $master; else tail -n +2 $cyc >> $master; fi
 
 # extract dig-worthy discrepancies → committed dig-queue (create header if new). filter_digworthy.jl applies
 # the base dig-worthy rule AND drops stands whose (ecoregion,signature) is already cornered
-# (docs/fia_cornered_clusters.tsv) so the sweep advances past cornered clusters to NEW strata; UNCLASSIFIED and
+# (test/harness/fia/state/fia_cornered_clusters.tsv) so the sweep advances past cornered clusters to NEW strata; UNCLASSIFIED and
 # structure/density blow-ups (≥15% on a density col) are never dropped (escalation guard).
 [ -f $DIGQ ] || head -1 $cyc > $DIGQ
 n_before=$(($(wc -l < $DIGQ) - 1))
-julia --project=. test/harness/fia/filter_digworthy.jl $cyc $V docs/fia_cornered_clusters.tsv >> $DIGQ 2>>$SC/expand/${vl}_filter.log
+julia --project=. test/harness/fia/filter_digworthy.jl $cyc $V test/harness/fia/state/fia_cornered_clusters.tsv >> $DIGQ 2>>$SC/expand/${vl}_filter.log
 n_after=$(($(wc -l < $DIGQ) - 1))
 
 # advance cursor on success

@@ -3,8 +3,8 @@
 > These worked examples use the **Southern (SN)** variant to demonstrate the *workflows*
 > (thinning, multi-stand, multi-scenario, the semantic YAML form, FIA export). The keyword
 > grammar and every workflow are identical for all 24 variants — run any of them by passing
-> `--variant <CODE>` (or the YAML `variant:` key); see [../docs/PORT_STATUS.md](../docs/PORT_STATUS.md)
-> for the variant list and [../docs/KEYWORDS.md](../docs/KEYWORDS.md) for the shared keywords.
+> `--variant <CODE>` (or the YAML `variant:` key); see [../docs/PORT_STATUS.md](../docs/status/PORT_STATUS.md)
+> for the variant list and [../docs/guide/KEYWORDS.md](../docs/guide/KEYWORDS.md) for the shared keywords.
 
 Each example lives in its **own folder** and is provided in several equivalent forms:
 
@@ -26,7 +26,7 @@ fia/export_and_run.sh                         ← FIA CNs → standalone files, 
 > 163384065010854`) exported to standalone `.key`/`.tre` + `.yaml`/`.csv` by
 > [`bin/fvsjl-fia-export.jl`](../bin/fvsjl-fia-export.jl) — runnable with no database. To turn
 > your own list of CNs into files, see [`fia/README.md`](fia/README.md) and the CLI guide
-> [`../docs/TOOLS.md`](../docs/TOOLS.md).
+> [`../docs/guide/TOOLS.md`](../docs/guide/TOOLS.md).
 
 > **Multi-scenario runs.** `multiscenario/stand.yaml` projects one stand under four
 > treatments (control / light thin / heavy thin / thin-twice) — every scenario reads the
@@ -63,15 +63,15 @@ fia/export_and_run.sh                         ← FIA CNs → standalone files, 
 > the original Fortran produce the **same output** — they agree to within the ±1-cuft
 > single-precision tail (compare the data rows; the `-999` header timestamp differs per
 > run). The column-by-column `.sum` format is documented in
-> [`../docs/FORMATS.md`](../docs/FORMATS.md#4-the-sum-summary-output).
+> [`../docs/guide/FORMATS.md`](../docs/guide/FORMATS.md#4-the-sum-summary-output).
 
 > **Two YAML flavors.** The `thinba/thinsdi/multistand` folders hold the **keyword-stream**
 > YAML (an order-preserving image of the `.key`, documented below). The `semantic/` folder
 > holds the **semantic** YAML (`format: fvs-stand/v1`) — a stand described by *intent*
 > (`invyr`, `numcycle`, `treatments`, `treelist`) that the converter unravels into keyword
 > order. Full reference for both, the tree CSV/TREEFMT, and the species codes:
-> [`../docs/FORMATS.md`](../docs/FORMATS.md); every keyword + parameter:
-> [`../docs/KEYWORDS.md`](../docs/KEYWORDS.md).
+> [`../docs/guide/FORMATS.md`](../docs/guide/FORMATS.md); every keyword + parameter:
+> [`../docs/guide/KEYWORDS.md`](../docs/guide/KEYWORDS.md).
 
 ## Run & convert in one go
 
@@ -121,7 +121,7 @@ stand:
 Flattening the blocks top-to-bottom reproduces the **exact** keyword order — the
 grouping never reorders. A keyword with no schema, or a free-form continuation line,
 falls back to `keyword:`/`params:` or a verbatim `raw:` entry (still lossless). See
-[`../docs/KEYWORDS.md`](../docs/KEYWORDS.md) for the section list, the order-significant
+[`../docs/guide/KEYWORDS.md`](../docs/guide/KEYWORDS.md) for the section list, the order-significant
 relationships (SPGROUP→THIN, same-cycle order, COMPUTE def-before-use), and worked
 side-by-side examples.
 
@@ -136,7 +136,7 @@ python3 examples/key_to_structured_yaml.py examples/thinba/thinba.key > examples
 ### Parameter schema (the keywords used here)
 
 A full reference for **every** supported keyword (purpose + named parameters) is in
-[`../docs/KEYWORDS.md`](../docs/KEYWORDS.md).
+[`../docs/guide/KEYWORDS.md`](../docs/guide/KEYWORDS.md).
 
 
 | keyword | named parameters (in order) |

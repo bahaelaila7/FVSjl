@@ -241,7 +241,7 @@ function main(listfile, v, regime)
         SQLite.close(db)
     end
     plantyr_of(cn) = (regime == "plant" && haskey(invyr, cn)) ? invyr[cn] + period : 0
-    out = get(ENV, "LEDGER", "docs/fia_ledger.csv")
+    out = get(ENV, "LEDGER", ".sweep_work/fia_ledger.csv")
     newfile = !isfile(out)
     io = open(out, "a")
     newfile && println(io, "variant,regime,cn,n_cycles,bit_exact,div_cols,worst_col,worst_cycle,max_rel_pct,max_abs_diff,struct_max_rel_pct,vol_max_rel_pct,density_bitexact,converges,signature,struct_max_abs,vol_max_abs")

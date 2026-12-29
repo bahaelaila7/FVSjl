@@ -2272,7 +2272,7 @@ esinit_defaults!(est, ::AbstractVariant) = est
     StandState(variant; faithful=true)
 
 Construct a fresh, zeroed stand state for `variant`. Fire/econ are left `nothing`
-until their keywords activate them. `faithful` is stored and has no effect (docs/DIVERGENCES.md).
+until their keywords activate them. `faithful` is stored and has no effect (docs/design/DIVERGENCES.md).
 """
 function StandState(variant::AbstractVariant; faithful::Bool = true)
     ctrl = Control()

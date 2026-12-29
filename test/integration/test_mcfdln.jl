@@ -8,7 +8,7 @@
 # `vols.f:306` evaluates `ALOG(TEMVOL)` BEFORE the `TEMVOL==0` guard at `:308`, so any tree with
 # MCFV==SCFV (zero pulpwood) crashes it (verified: every non-default B1 cores-dumps). FVSjl
 # implements the model robustly (guards `temvol > 0`), so it can't be bit-exact-validated here; see
-# docs/DIVERGENCES.md. This test pins the two things that ARE checkable without the oracle:
+# docs/design/DIVERGENCES.md. This test pins the two things that ARE checkable without the oracle:
 #   1. the default (B1=1, B0=0) is a no-op — byte-identical to the same stand with no MCFDLN line;
 #   2. an activated form model (B1=0.9) deterministically lowers merch cubic in every cycle.
 

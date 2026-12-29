@@ -14,7 +14,7 @@
 #
 # This folder already ships one exported stand (CN 163384065010854) so you can inspect the
 # format WITHOUT a database. Pass a real FIA .db (e.g. SQLITE_FIADB_ENTIRE.db) to regenerate.
-# Full reference: docs/TOOLS.md.
+# Full reference: docs/guide/TOOLS.md.
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/../.."          # → the FVSjl project root

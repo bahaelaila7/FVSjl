@@ -3,7 +3,7 @@
 #
 # Ported from: ne/*.f (the FVS Northeast variant). ~93% of the Fortran is shared
 # with SN and already implemented variant-agnostically; this directory holds only
-# the NE-specific equations + data. See docs/NE_VARIANT_PORT_SCOPE.md.
+# the NE-specific equations + data. See docs/archive/plans/NE_VARIANT_PORT_SCOPE.md.
 #
 # Validation oracle: the live Fortran `bin/FVSne_buildDir/FVSne` + the committed
 # baseline `tests/FVSne/net01.sum.save` (the NE analog of snt01). NB FVSjulia

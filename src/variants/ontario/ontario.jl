@@ -15,7 +15,7 @@
 # Species JSP (72): PJ PS RN RP PW SW SN BF SB TA CE HE SO CR AB AR CW MV MR CB EW ES ER BY BD MH
 #   MB BE AW OW OP OB OC OR BO PN HB HP HU PG PT PB BW CH BT WB IW LB NC MM MS MT BB CA BH DF HT ML
 #   GB SY CP CC PL WI WI WI SS AM JP WP SP BP  (blkdat.f:104-171)
-# Checked against the live FVSon_up; status and open differences: docs/CERTIFICATION_STATUS.md.
+# Checked against the live FVSon_up; status and open differences: docs/status/CERTIFICATION_STATUS.md.
 # =============================================================================
 
 """

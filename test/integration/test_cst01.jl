@@ -115,7 +115,7 @@ end
                 @test (tpa, ba, sdi, ccf, topht) == (L[1], L[2], L[3], L[4], L[5])
                 @test round(Float32(qmd); digits=1) == Float32(L[6])
             else                                            # cycles 3–10: CS height-path Float32 residual (much reduced)
-                # ROOT (docs/TOLERANCE_AUDIT.md, CORRECTED 2026-07-05): NOT a "transcendental floor" — it was
+                # ROOT (docs/archive/audit/TOLERANCE_AUDIT.md, CORRECTED 2026-07-05): NOT a "transcendental floor" — it was
                 # two REAL op-order bugs in the CS HEIGHT path (balmod is height-only ⇒ DBH/BA stay bit-exact):
                 #   (1) cs/balmod.f:67 `(1.-TEMBA/210.)**.5` — FVS `**0.5` lowers to powf, jl used sqrt (differ
                 #       ~0.05%); fixed to fpow(x,0.5).  (2) htcalc.f:394 age inversion `(H-BH)/B1/SI**B2` +

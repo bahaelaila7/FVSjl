@@ -4,10 +4,10 @@
 #
 # DOCTRINE: the deterministic routines are validated BIT-EXACT (Float32) against
 # an instrumented g16 build of the PRISTINE dfb/*.f Fortran. A standalone driver
-# (scratchpad/dfb/driver_dfb.f) links the real dfber.o/dfbprb.o/dfbdbh.o/dfbind.o
+# (test/oracle/drivers/dfb/driver_dfb.f) links the real dfber.o/dfbprb.o/dfbdbh.o/dfbind.o
 # (+ dfblkdbc.o block data), populates the ARRAYS/CONTRL/PLOT/DFBCOM commons with
 # the synthetic all-Douglas-fir stand below, and dumps Float32 bit patterns
-# (scratchpad/dfb/dfb_golden.txt). The golden hex constants embedded here are that
+# (test/oracle/drivers/dfb/dfb_golden.txt). The golden hex constants embedded here are that
 # dump verbatim; the Julia port must reproduce every bit.
 #
 # Golden stand (12 DF records, IND1 order = tree order):
@@ -188,7 +188,7 @@ END
     # DFBRAN + BACHLO + DFBMOD + DFBMRT — dump-replay BIT-EXACT vs a relinked
     # FVSie_dfb g16 oracle (dfb/*.o swapped for the exdfb.o no-op; iet01 stand,
     # DFB MANSTART + MANSCHED 2, cycle-2 outbreak).  The golden hex constants are
-    # that oracle's stderr dump verbatim (scratchpad/dfb): the DFBRAN stream from
+    # that oracle's stderr dump verbatim (test/oracle/drivers/dfb): the DFBRAN stream from
     # the DFBSCH-reset seed ORSEED+1128 = 56457, DFBMOD's DFKILL, and DFBMRT's
     # per-record TAMORT.  Every bit must reproduce.
     # -------------------------------------------------------------------------
@@ -270,7 +270,7 @@ END
 
     # =========================================================================
     # ACTIVATION MODES — dump-replay BIT-EXACT vs relinked FVSie_dfb g16 oracle
-    # (scratchpad/dfb/mrun; instrumented DFBGO/DFBSCH/DFBMOD/DFBMRT/DFBWIN, each
+    # (dfb/mrun (work file, not kept); instrumented DFBGO/DFBSCH/DFBMOD/DFBMRT/DFBWIN, each
     #  instrumented .sum verified byte-identical to the clean relink first).
     # =========================================================================
     _fh(h) = reinterpret(Float32, parse(UInt32, h; base = 16))

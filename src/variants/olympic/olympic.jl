@@ -25,8 +25,8 @@
 # a VOLUME-stage crash that does not block growth validation.
 #
 # PORT STATUS: complete — the NWO ORGANON growth/crown/mortality/volume engine, FFE and calibration run end-to-end
-# and OP is in the tiered suite (bit-exact vs FVSop_up; docs/CERTIFICATION_STATUS.md). History of the port:
-# docs/OP_VARIANT_PORT_AUDIT.md.
+# and OP is in the tiered suite (bit-exact vs FVSop_up; docs/status/CERTIFICATION_STATUS.md). History of the port:
+# docs/archive/ports/OP.md.
 # =============================================================================
 
 """

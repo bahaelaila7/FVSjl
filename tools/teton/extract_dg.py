@@ -6,7 +6,7 @@
 2D (first-dim × MAXSP, Fortran column-major so flat = per-species blocks): DGFOR(5) DGSIC(5)
   DGDS(4) DGCCFC(5) IGCCFM(5) IBSERV(5) IDGSIM(5) MAPLOC(4) MAPDSQ(4) -> data/teton/dg_2d_<name>.csv
 Special: DGHAB(7) -> dg_dghab.csv ; ICHBCL(363) -> dg_ichbcl.csv (habitat→DGHAB-index map for PP).
-All count-validated. Faithful (programmatic). See docs/TT_VARIANT_PORT_AUDIT.md chunk 3.
+All count-validated. Faithful (programmatic). See docs/archive/ports/TT.md chunk 3.
 """
 import re, csv, os
 SRC = "/workspace/ForestVegetationSimulator/tt/dgf.f"

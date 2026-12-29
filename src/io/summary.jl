@@ -80,7 +80,7 @@ end
 # =============================================================================
 # CSV form of the .sum — the modern, named-column, machine-readable summary (the
 # output analog of the input .tre→.csv / .key→.yaml modernization). Same data as the
-# fixed-column .sum (columns documented in docs/FORMATS.md §4), flattened across stands
+# fixed-column .sum (columns documented in docs/guide/FORMATS.md §4), flattened across stands
 # with a leading StandID/MgmtID so it loads straight into pandas/R/a spreadsheet.
 # =============================================================================
 "Named-column header for the summary CSV (StandID/MgmtID/Title + the SUMOUT columns)."

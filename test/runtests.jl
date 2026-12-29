@@ -407,9 +407,9 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_ci_stoadj_live.jl")             # CI STOCKADJ on forests 406/413/414 (outside IFORCD): estab.f:217 STOADJ=0 vs FVSci_up
     include("unit/test_fortran_format.jl")
     include("unit/test_undefined_memory.jl")           # places where FVS reads unset values or outside its arrays: SVS, landscape beetles, slot ITRN+1
-    include("unit/test_keyword_docs.jl")                # every keyword of the FVS option tables has an entry in docs/KEYWORDS.md
-    include("integration/test_debug_trace_base.jl")     # DEBUG text of the base routines (docs/DEBUG_TRACE_BASE.md) vs FVS{v}_up
-    include("integration/test_debug_trace_regeneration.jl")  # DEBUG text of REGENT, ESTAB and sprouting (docs/DEBUG_TRACE_REGENERATION.md) vs FVS<v>_up, 24 variants
+    include("unit/test_keyword_docs.jl")                # every keyword of the FVS option tables has an entry in docs/guide/KEYWORDS.md
+    include("integration/test_debug_trace_base.jl")     # DEBUG text of the base routines (docs/testing/DEBUG_TRACE_BASE.md) vs FVS{v}_up
+    include("integration/test_debug_trace_regeneration.jl")  # DEBUG text of REGENT, ESTAB and sprouting (docs/testing/DEBUG_TRACE_REGENERATION.md) vs FVS<v>_up, 24 variants
     include("integration/test_debug_stop.jl")           # DEBUG text of runs that stop at points 1-6 and go on from the restart file vs FVS{ie,sn}_up
     include("integration/test_cmdline.jl")              # command line, stop points 1-7 and restart (cmdline.f, fvs.f) vs FVS{ie,sn,cs,bc}_up
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256

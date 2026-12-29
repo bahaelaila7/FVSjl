@@ -1,5 +1,5 @@
 # PPE MXHRVP multistand harvest scheduling — HVSEL bit-exact vs gfortran-16 driver-golden.
-# Goldens produced by scratchpad/ppe/mxhrvp/driver_hvsel.f (the real pristine hvsel.f linked
+# Goldens produced by test/oracle/drivers/ppe/driver_hvsel.f (the real pristine hvsel.f linked
 # over the historical FVSppe objects, bc6e2377^): each case feeds synthetic policy-1 inputs
 # (priority, yield-if-selected, yield-if-not, target, EXACT flag) and dumps IHVSTA + HVPART.
 using Test

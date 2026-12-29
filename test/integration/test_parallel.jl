@@ -5,7 +5,7 @@
 # Under the canonical single-threaded runner (`julia test/runtests.jl`) this degrades to a
 # determinism/reentrancy check (N fresh runs must all match the reference) — still meaningful: it
 # proves no run leaves hidden global state that perturbs the next. Run with `julia -t 8 …` to exercise
-# TRUE concurrency (the -t8 4-variant validation was recorded in docs/MODERNIZATION_AUDIT.md).
+# TRUE concurrency (the -t8 4-variant validation was recorded in docs/archive/audit/MODERNIZATION_AUDIT.md).
 
 using Test, FVSjl, Base.Threads
 

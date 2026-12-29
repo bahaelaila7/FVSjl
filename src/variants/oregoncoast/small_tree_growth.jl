@@ -6,10 +6,10 @@
 # (SMHTGF) — modified by a crown/relative-height vigor term that the large-tree HTGF drops when
 # PCCF<100 — and then DERIVES the DBH from the resulting height (H-D function). The IORG=0 seedlings
 # were previously routed to the large-tree oc_htgf_native (organon_hook.jl), which over-grew their
-# height ~7ft/cycle (the RELHT suppression is removed there when PCCF<100) — see docs/OC_VARIANT_PORT_AUDIT.md.
+# height ~7ft/cycle (the RELHT suppression is removed there when PCCF<100) — see docs/archive/ports/OC.md.
 #
 # OC/OP are DGSD=0 ⇒ regent.f:234 ZZRAN=0 ⇒ the inventory small-tree path is fully DETERMINISTIC.
-# Validated vs the live FVSoc_clean scoped-DEBUG REGENT dump (oct01 stand-1, scratchpad/oc/): DF small
+# Validated vs the live FVSoc_clean scoped-DEBUG REGENT dump (oct01 stand-1, oc/ (work file, not kept)): DF small
 # trees CON=1.0 ⇒ HTGRR=HTGR=1.8110 (D=0.1,H=2.0); the large-tree htgf estimate for those trees = 9.05.
 # =============================================================================
 

@@ -229,7 +229,7 @@ end
         # DEAD POOLS (BelowD/StandD/DDW) are BIT-EXACT across all cycles, asserted at print resolution on the
         # max residual (not hidden behind a loose tolerance). The former intermediate-cycle gap (crown-lift
         # applied one cycle late vs FVS same-cycle) is CLOSED by the FFE snag-dynamics + crown small-tree
-        # merch-bole fixes (see docs/FFE_FUEL_DYNAMICS_chunk_plan.md + FAITHFULNESS_AUDIT.md).
+        # merch-bole fixes (see docs/archive/plans/FFE_FUEL_DYNAMICS_chunk_plan.md + FAITHFULNESS_AUDIT.md).
         maxd(c) = maximum(abs(rows[i][c] - ft[i][c]) for i in 1:length(ft))
         @test maxd(5) == 0              # Belowground Dead — BIT-EXACT (input-snag root XDCAY = (1−CRDCAY)^10)
         # STAND-DEAD is now bit-exact: validated against the HIGH-PRECISION instrumented Fortran oracle
@@ -392,7 +392,7 @@ end
             @test round(Int, mv[3]*10) == round(Int, fv[3]*10)           # Merch — BIT-EXACT (rendered) all cycles
             # Aboveground = crown + stem. Cycle-0 (1990) is BIT-EXACT (both stem and crown exact) — asserted green.
             # At GROWN cycles a ≤0.6-ton crown deficit remains: the per-tree crown_pct (crown RATIO) timing residual
-            # — the SAME accepted grown-cycle crown-ratio-timing class as LS PERCOV / CS CCF (docs/TOLERANCE_AUDIT.md
+            # — the SAME accepted grown-cycle crown-ratio-timing class as LS PERCOV / CS CCF (docs/archive/audit/TOLERANCE_AUDIT.md
             # 2026-07-05u), NOT a stem/merch issue (stem is bit-exact above). It was previously MASKED by the +0.3
             # broken-top merch over-count (which offset the crown deficit ⇒ net ≤3); removing that faithful error
             # unmasks it. Per doctrine #9 (expose-don't-hide) the grown-cycle residual is a VISIBLE @test_broken vs

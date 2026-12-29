@@ -23,7 +23,7 @@
 # Oracle: /workspace/.ocwork/FVSoc_clean (relink_oc.sh, gfortran-16 + isoc23 shim). Growth runs
 # and the DGF debug dump is fully available; the run SIGSEGVs later in the FVS-native volume path
 # (fvsvol.f:530 via natcrs_ ← vols.f:319) — a VOLUME-stage crash that does NOT block growth
-# validation (documented in docs/OC_VARIANT_PORT_AUDIT.md).
+# validation (documented in docs/archive/ports/OC.md).
 #
 # PORT STATUS: complete — the ORGANON SWO growth subsystem (organon_*.jl: setup, DG, HTG, crown, mortality,
 # ORGVOLS) and the FVS-native hooks (crown.jl, volume, FFE) are ported; strict-oracle tests include

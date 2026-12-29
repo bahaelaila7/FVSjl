@@ -22,7 +22,7 @@
 # the WK2/DDS FVS loads; `oc_organon_dg` forms the inside-bark DG the StandState apply-loop consumes.
 #
 # MEASURED bit-exact vs the live FVSoc_clean oracle (scoped `DEBUG 1 / DGDRIV`, stand S248112 / ocmin,
-# 17 valid ORGANON trees) — the dgdriv `DGRO,BARK,DIAGR,DDS` dump. See docs/OC_VARIANT_PORT_AUDIT.md.
+# 17 valid ORGANON trees) — the dgdriv `DGRO,BARK,DIAGR,DDS` dump. See docs/archive/ports/OC.md.
 # =============================================================================
 
 # --- OC bark ratio (bin/FVSoc_buildDir/bratio.f — CA-family BARKB(5,29) + JBARK(50)) -----------

@@ -982,7 +982,7 @@ not both summed (fmkill.f:86); the EXCESS density kill over the fire kill is boo
 (fmkill.f:135). Non-fire cycles are byte-identical to a plain `mortality!` (fk≡0 ⇒ kill = mk).
 
 Factored out of `grow_cycle!` so the fire half can also be driven from the report path at the FVS
-sample phase (FMBURN before FMCRBOUT/annual loop) — see docs/audit/BACKLOG.md item 8 (#28).
+sample phase (FMBURN before FMCRBOUT/annual loop) — see docs/archive/audit/BACKLOG.md item 8 (#28).
 """
 # OC's ORGANON hook (organon_apply_growth!) applies DBH/HT/CR growth INLINE, so by the time FFE runs the stand is already
 # post-growth; in FVS, FMMAIN (FMBURN/FMEFF, FMCBA, the annual fuel loop) runs inside GRADD BEFORE UPDATE grows the trees

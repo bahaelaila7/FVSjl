@@ -1,5 +1,5 @@
 # PPE MXHRVP LHVMXC (max-contiguous-clearcut) — SPCNTG contiguous-acreage bit-exact vs
-# gfortran-16 driver-golden (scratchpad/ppe/mxhrvp/driver_spcntg.f, the real spcntg.f with
+# gfortran-16 driver-golden (test/oracle/drivers/ppe/driver_spcntg.f, the real spcntg.f with
 # stubbed SPLAAR/SPNBBD over a controlled area array + adjacency), plus the hvsel! LHVMXC veto.
 using Test
 using FVSjl: spcntg!, hvcntg, hvsel!

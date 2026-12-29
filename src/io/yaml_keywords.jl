@@ -195,7 +195,7 @@ function _write_hierarchical_yaml(io::IO, records::AbstractVector{KeywordRecord}
     println(io, "# an ordered sequence; sections only GROUP it (flattening top-to-bottom")
     println(io, "# reproduces the exact order). `treatments`, `species_groups` and")
     println(io, "# `event_monitor` are order-significant (define-before-use, same-cycle")
-    println(io, "# activities run in input order). See docs/KEYWORDS.md.")
+    println(io, "# activities run in input order). See docs/guide/KEYWORDS.md.")
     println(io, "stand:")
     cur = "other"           # current section name
     started = false
@@ -244,7 +244,7 @@ end
 # STRUCTURED keyword form: each list entry is a single-key map `{KEYWORD: {named
 # params}}`, parameters are NAMED, and values keep their YAML type (numbers stay
 # numbers). data/keyword_parameters.csv maps each keyword's parameter names (those of
-# docs/KEYWORDS.md) to the 1-based field of the card (FVS fields are positional, so e.g.
+# docs/guide/KEYWORDS.md) to the 1-based field of the card (FVS fields are positional, so e.g.
 # STDINFO's stand_origin is field 9). The first name of a field is the one written; the
 # others (`year` for `date`, older names) are read too. A name that is not in the list is
 # an error. A keyword without names is written in the positional or `raw` form.

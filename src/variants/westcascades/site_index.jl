@@ -12,7 +12,7 @@
 # ★ VALIDATED end-to-end vs live FVSwc_clean wct01 (DEBUG SITSET): STDINFO forest 618 (Willamette→
 # IFOR 6) + habitat 52 → PCOML[52]='CFS551' → ECOCLS → site species DF(16), SITEAR(DF)=73,
 # SDIDEF=815. All 39 SITEAR bit-exact vs the live "AFTER SITE ADJUSTMENT FACTORS" dump; all SDI MAX
-# = 815. See docs/WC_VARIANT_PORT_AUDIT.md chunk 2.
+# = 815. See docs/archive/ports/WC.md chunk 2.
 # =============================================================================
 
 # --- wc/habtyp.f PCOML (139 KODTYP→PA code) + wc/ecocls.f ECOCLS (139 single-species rows), from CSV. ---

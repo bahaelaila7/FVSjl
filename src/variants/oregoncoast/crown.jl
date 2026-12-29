@@ -9,7 +9,7 @@
 # were FROZEN at their cycle-0 inventory value; that starved the crown-vigor modifier CRMOD in the
 # FVS-native height-growth kernel (oc/htgf.f: HTG = POTHTG·1.016605·(1−exp(−4.26558·CR))·RHMOD), so
 # LP under-grew ~0.15 ft/cycle (oracle CR 0.35→0.53 over 10 cycles; jl stuck at 0.35). See
-# scratchpad/lp_height/VALIDATION.md for the per-tree A/B vs FVSoc_clean.
+# lp_height/VALIDATION.md (work file, not kept) for the per-tree A/B vs FVSoc_clean.
 #
 # Coefficients (oc/crown.f CRCONS DATA) indexed by the 17 OC crown groups; species→group via IMAP.
 # oc/crown.f uses LORGANON=.TRUE. for OC ⇒ the `.NOT.LORGANON`-guarded ICRI<10 bumps (crown.f:386,430)

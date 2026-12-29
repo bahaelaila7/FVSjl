@@ -2,7 +2,7 @@
 # test_ontario_regent.jl — ON sub-12cm REGENT small-tree growth (canada/on/regent.f).
 #
 # ONSTHG (the Penner-2010 annual small-tree height model, the ON-distinctive part of REGENT) is
-# BIT-EXACT vs an instrumented FVSon_g16 (onsthg.f dump, scratchpad/on/): per-tree HTG(annual) hex
+# BIT-EXACT vs an instrumented FVSon_g16 (onsthg.f dump, test/oracle/drivers/on/): per-tree HTG(annual) hex
 # matches for both the exp(-5)-clamped dense case (PJ) and the computed case (MH). The full
 # small_tree_growth! runs the ont_sm stand (8 trees, DBH 4-11 cm) without error; the deterministic
 # HTGR matches the oracle bit-exact on records where the [XMIN,XMAX] blend does not consume the

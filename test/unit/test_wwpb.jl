@@ -7,7 +7,7 @@ const _FW = FVSjl
 
 _hexw(x::Float32) = uppercase(string(reinterpret(UInt32, x); base = 16, pad = 8))
 
-# --- golden from scratchpad/wwpb/driver_bmrann.f over pristine wwpb/bmrann.f ---
+# --- golden from test/oracle/drivers/wwpb/driver_bmrann.f over pristine wwpb/bmrann.f ---
 const _G_BMRANN = ("3EDDB57A", "3F5AB21B", "3F630A07", "3F2734C9",
                    "3EF4FB2C", "3F4AF646", "3F6E7B68", "3F67EA59")
 
@@ -207,7 +207,7 @@ FVSjl.with_disabled_insects() do
     end
 
     @testset "BMCGRF — GRF/GRFSTD/RVDNST BIT-EXACT vs gfortran-16 driver (bmcgrf.f)" begin
-        # golden: scratchpad/wwpb/driver_bmcgrf.f over the pristine wwpb/bmcgrf.f,
+        # golden: test/oracle/drivers/wwpb/driver_bmcgrf.f over the pristine wwpb/bmcgrf.f,
         # gfortran-16. Stand: BAH(icls)=2+1.5·icls, BANH=0.5, RVDSC=0.90, RVDFOL=0
         # (→1), all other stressors 0, PBSPEC=1, LCDENS=T. Float32 hex (Z8.8).
         hx(x) = reinterpret(UInt32, x)
@@ -228,7 +228,7 @@ FVSjl.with_disabled_insects() do
     end
 
     @testset "BMINIT coeffs — MSBA/UPBA/INC BIT-EXACT vs gfortran-16 (bminit.f)" begin
-        # golden: scratchpad/wwpb/driver_bminit.f (verbatim bminit.f MSBA/UPBA/INC
+        # golden: test/oracle/drivers/wwpb/driver_bminit.f (verbatim bminit.f MSBA/UPBA/INC
         # lines), gfortran-16, UPSIZ=3,6,9,12,15,18,21,25,30,50. Float32 hex.
         hx(x) = reinterpret(UInt32, x)
         c = FVSjl.wwpb_init_coeffs(copy(FVSjl.WWPB_UPSIZ_DEFAULT))
@@ -247,7 +247,7 @@ FVSjl.with_disabled_insects() do
     end
 
     @testset "BMCBKP — BKP brood BIT-EXACT vs gfortran-16 driver (bmcbkp.f)" begin
-        # golden: scratchpad/wwpb/driver_bmcbkp.f over the pristine wwpb/bmcbkp.f
+        # golden: test/oracle/drivers/wwpb/driver_bmcbkp.f over the pristine wwpb/bmcbkp.f
         # (with GPGET2/GPADD stubbed to LOK=false ⇒ the normal, non-bad-year path),
         # gfortran-16. PBSPEC=1, NBGEN=1, NIBGEN=2, PBKILL(3)=10, PBKILL(5)=5, all
         # else 0 ⇒ BKP = Σ MSBA·PBKILL·INC(1,·). Float32 hex (Z8.8).
@@ -263,7 +263,7 @@ FVSjl.with_disabled_insects() do
     end
 
     @testset "BMCSPT — special-tree proportion BIT-EXACT vs gfortran-16 (bmcspt.f)" begin
-        # golden: scratchpad/wwpb/driver_bmcspt.f over the pristine wwpb/bmcspt.f,
+        # golden: test/oracle/drivers/wwpb/driver_bmcspt.f over the pristine wwpb/bmcspt.f,
         # gfortran-16, PBSPEC=1. MEASURED: the nested overlap correction is dead
         # code (uninitialized JK loop never fires) ⇒ SPCLT = clamp(Σ SP, 0, 1) with
         # ==0→0 / ==1→1 short-circuits. Float32 hex.
@@ -282,7 +282,7 @@ FVSjl.with_disabled_insects() do
     end
 
     @testset "BMCNUM — attractiveness numerator BIT-EXACT vs gfortran-16 (bmcnum.f)" begin
-        # golden: scratchpad/wwpb/driver_bmcnum.f over pristine bmcnum.f+bmcspt.f,
+        # golden: test/oracle/drivers/wwpb/driver_bmcnum.f over pristine bmcnum.f+bmcspt.f,
         # gfortran-16. PBSPEC=1, no special trees, USERA=1, REPPHE→1, SSBATK=0,
         # GRFSTD=0.8, BAH(i)=2+1.5i, BANH=0.5, TREE=50, ISCMIN(1)=3. Float32 hex.
         hx(x) = reinterpret(UInt32, x)
@@ -302,7 +302,7 @@ FVSjl.with_disabled_insects() do
     end
 
     @testset "BMCBET — beta-dist weights BIT-EXACT vs gfortran-16 (bmcbet.f AS245+AS63)" begin
-        # golden: scratchpad/wwpb/driver_bmcbet.f over the pristine wwpb/bmcbet.f
+        # golden: test/oracle/drivers/wwpb/driver_bmcbet.f over the pristine wwpb/bmcbet.f
         # (self-contained: ALNGAM AS245 + BETAIN AS63 are defined IN the file),
         # gfortran-16. Two ABETA/range cases. Float32 hex (Z8.8).
         hx(x) = reinterpret(UInt32, x)
@@ -320,7 +320,7 @@ FVSjl.with_disabled_insects() do
     end
 
     @testset "BMISTD — stochastic kill kernel BIT-EXACT vs gfortran-16 (bmistd.f)" begin
-        # golden: scratchpad/wwpb/driver_bmistd.f over pristine bmistd.f+bmcbet.f+
+        # golden: test/oracle/drivers/wwpb/driver_bmistd.f over pristine bmistd.f+bmcbet.f+
         # bmrann.f (SPLAAR stubbed), gfortran-16, seed 55329, SAREA=1, GRF=1,
         # TVOL=10, no special trees. The exact BMRANN stream + bmcbet! + kill
         # phases must all match. Float32 hex (Z8.8).
@@ -347,7 +347,7 @@ FVSjl.with_disabled_insects() do
     end
 
     @testset "BMKILL — BM→FVS mortality handback BIT-EXACT vs gfortran-16 (bmkill.f)" begin
-        # golden: scratchpad/wwpb/driver_bmkill.f over pristine bmkill.f+bmdbhc.f
+        # golden: test/oracle/drivers/wwpb/driver_bmkill.f over pristine bmkill.f+bmdbhc.f
         # (OPBISR/SVMORT stubbed), gfortran-16. 2 LP trees, class 3, PROB=25, WK2=2,
         # OTPA(3,host)=50. Reconciled WK2 = MFAST+MBTL. Float32 hex.
         hx(x) = reinterpret(UInt32, x)

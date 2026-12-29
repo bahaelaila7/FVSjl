@@ -103,7 +103,7 @@ FVS `BMRANN`: `BMS1 = DMOD(16807·BMS0, 2147483647)`; `SEL = REAL(BMS1/214748364
 `BMS0 = BMS1`. `BMS0`/`BMS1` are DOUBLE, so the modular step is exact integer
 arithmetic (values < 2^31); only the returned uniform `SEL` truncates to Float32.
 IDENTICAL algorithm to DFTM's TMRANN and DFB's DFBRAN. Default seed 55329.
-NEVER FFI'd. Golden-validated bit-exact (scratchpad/wwpb/driver_bmrann.f).
+NEVER FFI'd. Golden-validated bit-exact (test/oracle/drivers/wwpb/driver_bmrann.f).
 """
 @inline function wwpb_rand!(w::WwpbState)::Float32
     s1 = rem(16807.0 * w.rng_s0, 2147483647.0)   # DMOD (exact, values < 2^31)

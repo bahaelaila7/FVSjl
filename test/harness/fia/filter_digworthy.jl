@@ -1,6 +1,6 @@
 # filter_digworthy.jl — extract the DIG-WORTHY discrepancy rows from a cycle ledger CSV, EXCLUDING stands
 # whose (ECOREGION-prefix, signature) has already been cornered as an accepted taxonomy class
-# (docs/fia_cornered_clusters.tsv). This lets the full-population coverage sweep advance to NEW strata instead
+# (test/harness/fia/state/fia_cornered_clusters.tsv). This lets the full-population coverage sweep advance to NEW strata instead
 # of re-pausing every ~200 stands on an already-cornered cluster (e.g. the Appalachian 221H compounded-ULP /
 # count-straddle cluster). ESCALATION GUARD: an UNCLASSIFIED signature, or a STRUCTURE/density blow-up
 # (worst_col ∈ density/structure cols with max_rel ≥ 15%), is NEVER dropped — it re-surfaces for a manual trace
@@ -35,9 +35,9 @@ const ESCALATE_REL = 15.0
 const STRUCT_ABS_FLOOR = 10.0
 # TCuFt volume net also needs an ABSOLUTE floor (mirror of sweep_db dig_class): a real volume-equation bug moves
 # 1000s of cuft; a 15% on a tiny/degenerate stand (62 cuft on 412) is not. vol_max_abs is the TCuFt-column-only
-# absolute diff (ledger col 17). Also drop CNs a dig CORNERED to a named primitive (docs/fia_cornered_stands.txt).
+# absolute diff (ledger col 17). Also drop CNs a dig CORNERED to a named primitive (test/harness/fia/state/fia_cornered_stands.txt).
 const VOL_ABS_FLOOR = 300.0
-const CORNERED_STANDS_FILE = "/workspace/FVSjl/docs/fia_cornered_stands.txt"
+const CORNERED_STANDS_FILE = "/workspace/FVSjl/test/harness/fia/state/fia_cornered_stands.txt"
 function _cornered_cns()
     s = Set{String}(); isfile(CORNERED_STANDS_FILE) || return s
     for l in eachline(CORNERED_STANDS_FILE)
@@ -123,5 +123,5 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     length(ARGS) >= 2 || error("usage: filter_digworthy.jl <cycle.csv> <VARIANT> [cornered.tsv]")
-    main(ARGS[1], ARGS[2], length(ARGS) >= 3 ? ARGS[3] : "docs/fia_cornered_clusters.tsv")
+    main(ARGS[1], ARGS[2], length(ARGS) >= 3 ? ARGS[3] : "test/harness/fia/state/fia_cornered_clusters.tsv")
 end

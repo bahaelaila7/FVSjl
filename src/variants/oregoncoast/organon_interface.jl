@@ -14,7 +14,7 @@
 # MEASURED against the live FVSoc_clean oracle (scoped `DEBUG / CRATET DGDRIV`, stand S248112 /
 # ocmin, 27 records): the dgdriv `FOR EXECUTE` per-tree dump (I,TREENO,PTNO,DBH1,HT1OR,CR1,
 # SCR1B,EXPAN1,MGEXP,USER) and the CRATET `SPECIES` dump, with NVALID=17, NBIG6=17, gate=RUN.
-# See docs/OC_VARIANT_PORT_AUDIT.md (C1 verdict).
+# See docs/archive/ports/OC.md (C1 verdict).
 #
 # The two FVS fill seams (oc/cratet.f:226 setup, oc/dgdriv.f:268 per-cycle) share this exact
 # ORGSPC map + IORG/big-6 gate + DBH1/HT1OR/CR1 marshalling; they differ only in EXPAN1 (dgdriv

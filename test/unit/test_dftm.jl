@@ -15,10 +15,10 @@
 #
 # DOCTRINE: DFTM ships nowhere (every FVS*_buildDir links the base/exdftm.f
 # no-op stub), so a numeric oracle is a RELINK (dftm/*.o swapped for exdftm.o —
-# recipe in scratchpad/dftm/build_ie_dftm.sh).  For this chunk the validated
+# recipe in test/oracle/drivers/dftm/build_ie_dftm.sh).  For this chunk the validated
 # numeric surface is small and self-contained, so the goldens come from tiny
 # standalone gfortran-16 drivers over the PRISTINE Fortran / its exact formulas
-# (scratchpad/dftm/driver_tmrann.f, driver_tmotpr.f):
+# (test/oracle/drivers/dftm/driver_tmrann.f, driver_tmotpr.f):
 #   * TMRANN  — the full pristine tmrann.f, seed 55329 → 6-draw stream (bit-exact).
 #   * TMOTPR  — the three IPRBMT logistic formulas verbatim, fixed scalar inputs.
 #     These carry transcendentals (exp/cos/sin/sqrt/log); with the libfvsmath gfortran ops
@@ -36,7 +36,7 @@ _fromhex(h) = reinterpret(Float32, parse(UInt32, h; base = 16))
 # ULP distance between two Float32 (same sign, finite)
 _ulps(a::Float32, b::Float32) = abs(Int64(reinterpret(Int32, a)) - Int64(reinterpret(Int32, b)))
 
-# --- goldens from scratchpad/dftm drivers over pristine dftm/tmrann.f + tmotpr formulas ---
+# --- goldens from test/oracle/drivers/dftm drivers over pristine dftm/tmrann.f + tmotpr formulas ---
 const _G_TMRANN = ("3EDDB57A", "3F5AB21B", "3F630A07", "3F2734C9", "3EF4FB2C", "3F4AF646")
 const _G_OTPR_M1 = "3F2DE146"
 const _G_OTPR_M2 = "3DDC07CC"
@@ -147,7 +147,7 @@ END
     # DENSE DF/GF host stand (10 DF + 8 GF, DFTMGO L=T, INSCYC forced 5-yr cycle).
     # Goldens = Float32 hex from stderr TRANSFER dumps added to the pristine
     # dftm/{tmotpr,dftmgo,tmbmas}.o for the relink (the instrumented .sum is
-    # byte-identical to the clean relink; scratchpad/dftm/ovr/). These UPGRADE the
+    # byte-identical to the clean relink; dftm/ovr/ (work file, not kept)). These UPGRADE the
     # TMOTPR formula golden to a live oracle golden and add the DFTMGO gate + the
     # TMBMAS method-2 biomass goldens. All DETERMINISTIC (no TMRANN draw).
     # -------------------------------------------------------------------------

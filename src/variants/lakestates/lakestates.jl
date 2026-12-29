@@ -3,8 +3,8 @@
 #
 # Ported from: ls/*.f (the FVS Lake States variant). ~90%+ of the Fortran is shared
 # with SN/NE/CS and already implemented variant-agnostically; this directory holds
-# only the LS-specific equations + data. See docs/LS_VARIANT_PORT_SCOPE.md and
-# docs/LS_GOAL.md.
+# only the LS-specific equations + data. See docs/archive/ports/LS.md and
+# docs/archive/plans/LS_GOAL.md.
 #
 # Validation oracle: the live Fortran relinked from `bin/FVSls_buildDir/*.o`
 # (`test/harness/ls_oracle.sh`); canonical stand `tests/FVSls/lst01.key`. There is

@@ -1,4 +1,4 @@
-# test_upstream_1220.jl — the December 2026 upstream reconcile (docs/UPSTREAM_RECONCILE_2026-12.md), checked against
+# test_upstream_1220.jl — the December 2026 upstream reconcile (docs/archive/audit/UPSTREAM_RECONCILE_2026-12.md), checked against
 # goldens from the NEW oracles (/workspace/.fvsup/oracles/FVS{v}_up: FVS 5fa2d247 + NVEL 3d9780d).
 #   tiered/<v>/  tiered-fixture cases (same keys + stands.db as test/fixtures/tiered) with the new-oracle goldens;
 #                compared cell for cell by the tiered harness (compare_case), no allowlist.

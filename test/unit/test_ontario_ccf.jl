@@ -1,7 +1,7 @@
 # =============================================================================
 # test_ontario_ccf.jl — ON open-grown crown width (cwcalc.f IWHO=1) → CCF (ccfcal.f).
 #
-# Validated bit-exact vs an instrumented FVSon_g16 (scratchpad/on/instr_cw: cwcalc.f dumps
+# Validated bit-exact vs an instrumented FVSon_g16 (on/instr_cw (work file, not kept): cwcalc.f dumps
 # ISPC / D / CW / HI-inputs when IWHO=1). All 8 ont01 species reproduce the oracle's open-grown
 # crown width to the Float32 bit; the beech (ISPC 28) Hopkins term also nails the oracle's
 # TLAT=46.78 / TLONG=92.11 / ELEV=300 m→984.25 ft location (forkod.f US-Superior default +

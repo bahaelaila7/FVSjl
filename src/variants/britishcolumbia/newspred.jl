@@ -1,7 +1,7 @@
 # =============================================================================
 # newspred.jl (britishcolumbia) — BC NEWSPRED / NISI spatial dwarf-mistletoe (#196).
 # Port of canada/newmist (the New & Improved Spread & Intensification model).
-# See docs/BC_NEWSPRED_PORT_PLAN.md for the C0-C7 chunk plan + validation vehicle.
+# See docs/archive/plans/BC_NEWSPRED_PORT_PLAN.md for the C0-C7 chunk plan + validation vehicle.
 #
 # STATUS 2026-08-13 — FUNCTIONALLY COMPLETE end-to-end. C0-C6 all landed + wired:
 #   keyword (MISTOE/NEWSPRED/DMAUTO/MISTPRT, keyword_dispatch.jl:2399) → dm_init! seeds
@@ -10,7 +10,7 @@
 #   (britishcolumbia/mortality.jl) via t.dmr + the BC C6 tables (BC_MIS_*). All ~27
 #   components unit-validated + the weave smoke-tested (healthy neighbours acquire DM).
 #   ENGINE-ACTIVE only when the NEWSPRED/MISTOE keyword fires (ms.active||newmod); every
-#   non-DM BC run stays .sum-INERT (validated). See docs/BC_NEWSPRED_PORT_PLAN.md + [[fvsjl-bc-newspred-port]].
+#   non-DM BC run stays .sum-INERT (validated). See docs/archive/plans/BC_NEWSPRED_PORT_PLAN.md + [[fvsjl-bc-newspred-port]].
 # =============================================================================
 
 # --- DMCOM PARAMETERs (canada/newmist/DMCOM.F77) ---

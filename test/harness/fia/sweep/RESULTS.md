@@ -100,7 +100,7 @@ overrides** (setcubicdflts.f region-8): hardwood sawtimber top `SCFTOPD 9→11�
 `SCFMIND 12→15`, softwood `7→6.3`, `TOPD 4→3.5`. jl read a static merch CSV = the non-NC defaults only. The
 one-tree offender is a NC (FOREST=11) yellow-poplar. Fixed via `_sn_merch(spi,ifor,kodist)` (1:1 port,
 mirrors `_ne/_cs/_ls_merch`); SN joined the unified IFOR-aware branch; IFOR from `plot.forest_idx` when set
-(STDINFO Fort Bragg=20), else decoded from KODFOR for FIA stands. See audit S69 / `docs/COVERAGE_MATRIX.md`.
+(STDINFO Fort Bragg=20), else decoded from KODFOR for FIA stands. See audit S69 / `docs/testing/COVERAGE_MATRIX.md`.
 
 **Post-fix SN spread sweep** (400 rowid-spread treed SN stands, cycle-0 all-10-col vs freshly-relinked live):
 - **BIT-EXACT 286/292 both-produced = 97.9%** (was 93.8% pre-fix — the large-sawtimber NC volume class is gone).
