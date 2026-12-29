@@ -214,7 +214,13 @@ act("mistletoe_cut", "trouble", "Cut trees with dwarf mistletoe", "THINMIST", "m
     level = 2) do p, date, c; [card("THINMIST", date, p("rating"), or(p("dmin"), 0), or(p("dmax"), 999), pct(p("share")))]; end
 act("mistletoe_first", "trouble", "Trees with mistletoe go first", "MISTOE, MISTPREF", "mistletoe", "All later cuts take infected trees before healthy ones.", of_species(), fd("weight", "How strongly", "number", 100; min = 0, help = "Added to the priority for each step of the rating."); level = 2) do p, date, c
     block("MISTOE", card("MISTPREF", date, isempty(p("species")) ? 0 : c.species(p("species"))), join((Int(round(p("weight") * i)) for i in 1:6), " ")); end
-act("stumps", "trouble", "Stop root disease at the stumps", "RDIN, PSTUMP, BORATE", "stump", "Pulls stumps out, or treats them with borax, so that root disease does not spread. Needs the root disease model.",
+act("root_disease", "trouble", "Root disease is in the stand", "RDIN, RRTYPE, RRINIT, SAREA", "roots", "A fungus lives in the roots, spreads from tree to tree and kills them. The forest left alone has it too.",
+    fd("kind", "Which one", "choice", "3"; options = opt("3" => "Armillaria root rot", "4" => "Laminated root rot (Phellinus)", "1" => "Annosus of pines", "2" => "Annosus of firs and spruces"), term = "Root disease"), fd("centers", "Number of infected places", "slider", 5; min = 1, max = 100, step = 1),
+    fd("sick", "Sick trees there", "number", 20; unit = "trees/acre", min = 0), fd("sound", "Healthy trees there", "number", 50; unit = "trees/acre", min = 0), fd("roots", "Share of their roots that is infected", "slider", 10; unit = "%", min = 1, max = 100, step = 1, more = true),
+    fd("area", "Size of all these places", "number", 5; unit = "acre", min = 0.01), fd("stand", "Size of the stand", "number", 20; unit = "acre", min = 0.01); level = 2, timed = false) do p, date, c
+    or(p("area"), 1) <= or(p("stand"), 1) || throw(Problem(400, "The infected places cannot be larger than the stand."; field = "area"))
+    block("RDIN", [card("SAREA", p("stand")), card("RRTYPE", p("kind")), card("RRINIT", 0, p("centers"), p("sick"), p("sound"), pct(p("roots")), p("area"), p("kind"))]); end
+act("stumps", "trouble", "Stop root disease at the stumps", "RDIN, PSTUMP, BORATE", "stump", "Pulls stumps out, or treats them with borax, so that root disease does not spread. Add “Root disease is in the stand” too.",
     fd("how", "How", "choice", "pull"; options = opt("pull" => "pull the stumps out", "borate" => "put borax on fresh stumps"), term = "Root disease"), fd("share", "Of the stumps", "slider", 90; unit = "%", min = 5, max = 100, step = 5), fd("dmin", "Stumps from", "number", 0; unit = "in", min = 0); level = 2) do p, date, c
     block("RDIN", card(p("how") == "pull" ? "PSTUMP" : "BORATE", date, pct(p("share")), or(p("dmin"), 0))); end
 
@@ -234,16 +240,17 @@ act("site", "assume", "Better or poorer ground", "SETSITE", "mountain", "Changes
     fd("habitat", "Habitat type code", "number"; term = "Habitat type", more = true), fd("ba", "Maximum basal area", "number"; unit = "sq ft/acre", more = true), fd("sdi", "Maximum density index", "number"; more = true); level = 2) do p, date, c
     [card("SETSITE", date, p("habitat"), p("ba"), isempty(p("species")) ? 0 : c.species(p("species")), p("si"), p("how"), p("sdi"))]; end
 act("products", "assume", "What counts as usable wood", "VOLUME, BFVOLUME", "log", "Smallest diameters and stump height for merchantable wood and sawlogs.", of_species(), fd("dmin", "Usable from a diameter of", "number"; unit = "in", min = 0, term = "Merchantable volume"), fd("top", "up to where the stem is", "number"; unit = "in", min = 0, help = "Diameter inside the bark at the thin end."), fd("stump", "Stump height", "number"; unit = "ft", min = 0),
-    fd("sdmin", "Sawlogs from a diameter of", "number"; unit = "in", min = 0), fd("stop", "up to where the stem is", "number"; unit = "in", min = 0), fd("sstump", "Stump height for sawlogs", "number"; unit = "ft", min = 0, more = true); level = 2) do p, date, c
-    s = isempty(p("species")) ? 0 : c.species(p("species")); out = [card("VOLUME", date, s, p("dmin"), p("top"), p("stump"), nothing, nothing)]
-    saw = (p("sdmin"), p("stop"), p("sstump")); all(isnothing, saw) || (out[1] = rstrip(rpad(out[1], 80)); push!(out, card("BFVOLUME", date, s, saw...))); out; end
+    fd("sdmin", "Sawlogs from a diameter of", "number"; unit = "in", min = 0), fd("stop", "up to where the stem is", "number"; unit = "in", min = 0), fd("sstump", "Stump height for sawlogs", "number"; unit = "ft", min = 0, more = true); level = 2, timed = false) do p, date, c
+    s = isempty(p("species")) ? 0 : c.species(p("species")); out = [card("VOLUME", 0, s, p("dmin"), p("top"), p("stump"), nothing, nothing)]
+    saw = (p("sdmin"), p("stop"), p("sstump")); all(isnothing, saw) || (out[1] = rstrip(rpad(out[1], 80)); push!(out, card("BFVOLUME", 0, s, saw...))); out; end
 
 # ---- money ---------------------------------------------------------------------------------------------------------------------------------------------------------
 act("money", "money", "Count costs and income", "ECON, STRTECON, HRVRVN, HRVVRCST, HRVFXCST, ANNUCST, PLANTCST", "money", "Adds what the plan costs and earns, in today's dollars per acre.",
     fd("rate", "Interest", "number", 4; unit = "% a year", min = 0, max = 30, step = 0.5, term = "Present value"), fd("price", "Price of sawlogs", "number", 300; unit = "\$ per 1000 bd ft", min = 0, term = "Board foot"), fd("pdmin", "for trees from", "number", 9; unit = "in", min = 0, more = true),
     fd("cost", "Cutting and hauling", "number", 150; unit = "\$ per 1000 bd ft", min = 0), fd("fixed", "Cost of each harvest", "number", 50; unit = "\$/acre", min = 0), fd("plant", "Planting", "number"; unit = "\$ per 1000 trees", min = 0), fd("yearly", "Every year", "number", 3; unit = "\$/acre", min = 0),
     fd("sev", "Work out the value of the bare land", "choice", "no"; options = opt("no" => "no", "yes" => "yes"), more = true); timed = false) do p, date, c
-    l = [card("STRTECON", nothing, p("rate"), nothing, p("sev") == "yes" ? 1 : nothing)]; p("yearly") === nothing || push!(l, card("ANNUCST", p("yearly"))); p("fixed") === nothing || push!(l, card("HRVFXCST", p("fixed")))
+    # FVS counts harvests only when PCTSPEC says what a cut without sale is: here nearly none
+    l = [card("STRTECON", nothing, p("rate"), nothing, p("sev") == "yes" ? 1 : nothing), card("PCTSPEC", 0.1, 3, 0.001)]; p("yearly") === nothing || push!(l, card("ANNUCST", p("yearly"))); p("fixed") === nothing || append!(l, [card("HRVFXCST", p("fixed")), card("PCTFXCST", p("fixed"))])
     p("cost") === nothing || push!(l, card("HRVVRCST", p("cost"), 2, 0, 999)); p("price") === nothing || push!(l, card("HRVRVN", p("price"), 2, or(p("pdmin"), 0), "ALL")); p("plant") === nothing || push!(l, card("PLANTCST", p("plant"), 7)); block("ECON", l); end
 
 # ---- for experts ------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -300,10 +307,12 @@ const OUTPUTS = [
     (id = "fia", title = "Volume and biomass by the FIA's equations", help = "National equations, next to the usual ones.", term = "Biomass", on = false, stand = ["FIAVBC"], db = ["VBCSUMDB           2", "VBCTRLDB           2", "VBCCUTDB           2", "VBCATRDB           2"]),
     (id = "text", title = "The long text report", help = "All tables of FVS as text.", term = "", on = true, stand = String[], db = String[])]
 
+"What belongs to the stand or to the model and not to its treatment: the forest left alone has it too."
+background(a) = a.group in ("assume", "expert", "money") || a.id in ("fuel_bed", "root_disease")
 "The catalog as the page reads it."
 function catalog_json()
     Dict("groups" => [Dict("id" => g[1], "title" => g[2]) for g in ACTIVITY_GROUPS],
-        "activities" => [Dict("id" => a.id, "group" => a.group, "title" => a.title, "keywords" => a.keywords, "icon" => a.icon, "summary" => a.summary, "fields" => a.fields, "level" => a.level, "timed" => a.timed, "variants" => a.variants) for a in ACTIVITIES],
+        "activities" => [Dict("id" => a.id, "group" => a.group, "title" => a.title, "keywords" => a.keywords, "icon" => a.icon, "summary" => a.summary, "fields" => a.fields, "level" => a.level, "timed" => a.timed, "background" => background(a), "variants" => a.variants) for a in ACTIVITIES],
         "conditions" => [Dict("id" => c.id, "title" => c.title, "keywords" => c.keyword, "fields" => c.fields, "wait" => c.wait) for c in CONDITIONS],
         "outputs" => [Dict("id" => o.id, "title" => o.title, "help" => o.help, "term" => o.term, "on" => o.on) for o in OUTPUTS],
         "variants" => [Dict("code" => v[1], "name" => v[2], "cycle" => usual_cycle(v[1]), "metric" => v[1] in METRIC) for v in VARIANTS],

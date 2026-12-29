@@ -182,7 +182,12 @@ end
 
 "Save the form of a stand. `id`: its present name, `nothing` for a new one."
 function save_stand(dir, id, values)
-    v = Dict{String,Any}(values); text(k) = strip(string(something(get(v, k, nothing), ""))); name = String(text("Stand_ID"))
+    v = Dict{String,Any}(values)
+    if id !== nothing                                                # only what changed was sent: the rest stays
+        old = Dict(lowercase(k) => x for (k, x) in stand_detail(dir, id)["stand"])
+        for k in ("Stand_ID", "Variant", "Inv_Year", "Groups"); haskey(v, k) || (v[k] = get(old, lowercase(k), nothing)); end
+    end
+    text(k) = strip(string(something(get(v, k, nothing), ""))); name = String(text("Stand_ID"))
     occursin(r"^[^\s'\"%][^'\"%\r\n]{0,25}$", name) || throw(Problem(400, "The stand needs a name of 1 to 26 characters, without quotes and percent signs."; field = "Stand_ID"))
     variant = uppercase(text("Variant")); known_variant(variant) || throw(Problem(400, "Choose the region of the stand."; field = "Variant"))
     y = num(get(v, "Inv_Year", nothing)); y !== nothing && 1800 <= y <= 2200 || throw(Problem(400, "Give the year in which the trees were measured."; field = "Inv_Year"))

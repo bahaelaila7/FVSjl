@@ -89,7 +89,7 @@ function keyword_text(dir, plan; depth = 2, untreated = false)
     rows = Dict{String,Any}(); for part in Iterators.partition(unique(string(s["id"]) for s in chosen), 500), s in stand_list(dir; table, ids = collect(part), limit = 500)["stands"]; rows[s["id"]] = s; end
     out = IOBuffer(); line = 0; spans = Dict{String,Tuple{Int,Int}}(); puts(l) = (println(out, l); line += 1 + count('\n', l))
     time = something(get(plan, "time", nothing), Dict{String,Any}()); outputs = something(get(plan, "outputs", nothing), Dict{String,Any}()); mgmt = untreated ? "NONE" : first(rpad(replace(uppercase(string(get(plan, "mgmt", "PLAN"))), r"[^A-Z0-9]" => ""), 4), 4)
-    acts = [a for a in something(get(plan, "activities", nothing), []) if get(a, "on", true) && !(untreated && activity(get(a, "kind", "")).group in ("cut", "harvest", "grow", "fire", "trouble") && a["kind"] != "fuel_bed")]
+    acts = [a for a in something(get(plan, "activities", nothing), []) if get(a, "on", true) && !(untreated && !background(activity(get(a, "kind", ""))))]
     isempty(strip(mgmt)) && (mgmt = "PLAN"); title = first(one_line(get(plan, "title", "")), 72)
     for s in chosen
         id = string(s["id"]); st = get(rows, id, nothing); st === nothing && throw(Problem(400, "The stand “$(id)” of this plan is no longer in the project."))
