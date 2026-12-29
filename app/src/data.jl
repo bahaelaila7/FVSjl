@@ -112,6 +112,10 @@ function stand_list(dir; table = "", q = "", variant = "", groups = String[], al
         t = db_table(db, src[1]); cols = Dict(lowercase(c[1]) => c[1] for c in db_columns(db, t)); key = get(cols, lowercase(src[3]), nothing); key === nothing && return none
         pick(c) = haskey(cols, lowercase(c)) ? ident(cols[lowercase(c)]) : "NULL"
         cond = String[]; args = Any[]
+        if occursin(',', q)                                        # a list of names
+            names = unique(filter(!isempty, strip.(split(q, ',')))); length(names) > 5000 && throw(Problem(400, "At most 5000 names at once.")); marks = join(fill("?", length(names)), ",")
+            push!(cond, "($(ident(key)) IN ($marks) OR $(pick("Stand_ID")) IN ($marks))"); append!(args, String.(names)); append!(args, String.(names)); q = ""
+        end
         isempty(q) || (push!(cond, "($(ident(key)) LIKE ? ESCAPE '\\' OR $(pick("Stand_ID")) LIKE ? ESCAPE '\\')"); push!(args, "%$(like(q))%", "%$(like(q))%"))
         isempty(variant) || (push!(cond, "upper(trim($(pick("Variant")))) = ?"); push!(args, variant))
         if !isempty(groups)

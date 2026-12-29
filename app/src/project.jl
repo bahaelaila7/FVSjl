@@ -61,7 +61,7 @@ function project_info(app::App, id)
     d = project_dir(app, id); j = read_json(joinpath(d, "project.json")); plans = plan_list(d)
     t = [p["changed"] for p in plans]
     return Dict("id" => id, "title" => get(j, "title", id), "note" => get(j, "note", ""), "stands" => isfile(data_db(d)) ? stand_count(d) : 0, "plans" => length(plans),
-        "changed" => isempty(t) ? get(j, "created", "") : maximum(t), "folder" => d)
+        "changed" => isempty(t) ? get(j, "created", "") : maximum(t), "folder" => d, "climates" => isfile(climate_file(d)) ? climate_scenarios(parse_csv(read(climate_file(d), String))) : String[])
 end
 project_list(app::App) = sort!([project_info(app, n) for n in readdir(app.root) if occursin(_NAME, n) && isfile(joinpath(app.root, n, "project.json"))]; by = x -> x["changed"], rev = true)
 

@@ -38,10 +38,16 @@ function look_at(app, dir, d, name; format = "")
     throw(Problem(415, "The app does not know files of the kind “$(ext)”. It reads .csv, .tre, .key, .yaml, .db, .xlsx, .zip and .geojson."))
 end
 
+"The climates in a table for Climate-FVS: stand, scenario, year, then the attributes."
+climate_scenarios(csv) = unique(String(strip(r[2])) for r in csv[2:end] if length(r) > 3 && occursin(r"^[A-Za-z][\w.+-]{0,39}$", strip(r[2])))
+climate_file(dir) = joinpath(dir, "FVS_Climate.csv")
 function trees_found(text, file)
     csv = parse_csv(text); head = [replace(lowercase(h), r"[^a-z0-9]" => "") for h in csv[1]]
     if "variant" in head && "standid" in head && !("dbh" in head || "diameter" in head)
         return Dict("kind" => "stand_table", "file" => file, "count" => length(csv) - 1)
+    end
+    if "scenario" in head && "year" in head && length(head) > 4
+        s = climate_scenarios(csv); isempty(s) || return Dict("kind" => "climate", "file" => file, "count" => length(csv) - 1, "scenarios" => s, "stands" => length(unique(r[1] for r in csv[2:end])))
     end
     t = tree_rows(csv); sp = Dict{String,Int}(); for r in t; k = string(get(r, "Species", "?")); sp[k] = get(sp, k, 0) + 1; end
     names = unique(string(r["Stand_ID"]) for r in t if haskey(r, "Stand_ID"))
@@ -133,6 +139,7 @@ function finish_import(app::App, dir, id, o)
         f = joinpath(dir, "plans", pid, "files"); keep = [n for n in readdir(d) if !(lowercase(splitext(n)[2]) in (".key", ".yaml", ".yml", ".kcp"))]
         isempty(keep) || mkpath(f); for n in keep; e = lowercase(splitext(n)[2]); cp(joinpath(d, n), joinpath(f, e in (".tre", ".csv") ? "run" * e : n); force = true); end
         r = Dict("plan" => pid)
+    elseif kind == "climate"; cp(file(o["file"]), climate_file(dir); force = true); r = Dict("scenarios" => climate_scenarios(parse_csv(read(climate_file(dir), String))))
     elseif kind == "map"; j = read_json(file(o["name"])); n = new_name(joinpath(dir, "map"), splitext(o["name"])[1], "map"); j["app_id_field"] = get(o, "field", ""); put_json(joinpath(dir, "map", n * ".geojson"), j); r = Dict("map" => n)
     else throw(Problem(400, "Send the file again.")); end
     rm(d; recursive = true, force = true); return r

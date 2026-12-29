@@ -87,7 +87,7 @@ function keyword_text(dir, plan; depth = 2, untreated = false)
     chosen = get(plan, "stands", []); isempty(chosen) && throw(Problem(400, "Choose a stand first."))
     table = String(get(plan, "table", "FVS_StandInit")); src = stand_source(table); codes = Set(s["code"] for s in species(variant))
     rows = Dict{String,Any}(); for part in Iterators.partition(unique(string(s["id"]) for s in chosen), 500), s in stand_list(dir; table, ids = collect(part), limit = 500)["stands"]; rows[s["id"]] = s; end
-    out = IOBuffer(); line = 0; spans = Dict{String,Tuple{Int,Int}}(); puts(l) = (println(out, l); line += 1 + count('\n', l))
+    out = IOBuffer(); line = 0; spans = Dict{String,Tuple{Int,Int}}(); puts(l) = (l = replace(l, "@PROJECT/" => "../"^depth); println(out, l); line += 1 + count('\n', l))
     time = something(get(plan, "time", nothing), Dict{String,Any}()); outputs = something(get(plan, "outputs", nothing), Dict{String,Any}()); mgmt = untreated ? "NONE" : first(rpad(replace(uppercase(string(get(plan, "mgmt", "PLAN"))), r"[^A-Z0-9]" => ""), 4), 4)
     acts = [a for a in something(get(plan, "activities", nothing), []) if get(a, "on", true) && !(untreated && !background(activity(get(a, "kind", ""))))]
     isempty(strip(mgmt)) && (mgmt = "PLAN"); title = first(one_line(get(plan, "title", "")), 72)
@@ -152,7 +152,9 @@ function inspect(text, dir = nothing)
             from = i; sql = String[]; while i < length(lines) && !occursin(r"^\s*ENDSQL"i, lines[i+1]); i += 1; push!(sql, lines[i]); end; i += 1; s = strip(join(sql, " "))
             (k in ("SQLOUT", "SQLIN") || !occursin(r"^SELECT\s"i, s) || occursin(';', rstrip(s, [';', ' ']))) && warn(k, from, s)
         elseif k in ("IF", "COMPUTE"); while i < length(lines) && !occursin(k == "IF" ? r"^\s*THEN"i : r"^\s*END\b"i, lines[i+1]); i += 1; end; i += 1
-        elseif k == "ADDTREES" || k == "OPEN" || k == "ADDFILE" || k == "INPFILE" || k == "READHIST" || k == "CLIMDATA" || k == "WEATHER"; warn(k, i, next() == "" ? l : next())
+        elseif k == "CLIMDATA"; i += 1; f = next(); i += 1; f == "*" || occursin(r"^(\.\./){2,3}FVS_Climate\.csv$", f) || warn(k, i, f)
+            while f == "*" && i < length(lines) && !startswith(strip(lines[i]), "-999"); i += 1; end
+        elseif k == "ADDTREES" || k == "OPEN" || k == "ADDFILE" || k == "INPFILE" || k == "READHIST" || k == "WEATHER"; warn(k, i, next() == "" ? l : next())
         elseif !(k in all_ || k in ("STOP", "COMMENT", "THEN", "ENDIF", "END")) && startswith(l, r"[A-Za-z]{3}") && !occursin('=', l); push!(odd, Dict("line" => i, "text" => first(strip(l), 60)))
         end
     end

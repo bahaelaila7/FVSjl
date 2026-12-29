@@ -59,9 +59,12 @@ end
     api("POST", "$P/stand"; body = Dict("id" => "MINE", "values" => Dict("Age" => "33"))); @test api("GET", "$P/stand?id=MINE")["stand"]["Age"] == 33
     @test fails("POST", "$P/stand"; body = Dict("id" => nothing, "values" => Dict("Stand_ID" => "MINE", "Variant" => "IE"))) == 400; @test fails("POST", "$P/stand"; body = Dict("id" => "MINE", "values" => Dict("Age" => "old"))) == 400
     api("POST", "$P/groups"; body = Dict("ids" => ["MINE"], "add" => ["New"])); @test [x["id"] for x in api("GET", "$P/stands?groups=New")["stands"]] == ["MINE"]
+    @test api("GET", "$P/stands?q=" * HTTP.escapeuri("MINE, BEAR_CREEK,nobody"))["total"] == 2
     db = api("GET", "$P/data"); @test up("copy.db", db)["kind"] == "data"; x = A.xlsx_bytes(["FVS_StandInit" => (["Stand_ID", "Variant", "Inv_Year"], [["FROM_XLSX", "IE", 2020]]), "FVS_TreeInit" => (["Stand_ID", "Species", "DBH"], [["FROM_XLSX", "DF", 9.5]])])
     u = up("book.xlsx", x); @test u["kind"] == "data"; r = api("POST", "$P/import"; body = Dict("kind" => "data", "token" => u["token"], "file" => u["file"])); @test r == Dict("stands" => 1, "skipped" => 0); @test api("GET", "$P/stand?id=FROM_XLSX")["look"]["live"] == 1
     @test fails("POST", "$P/upload?name=x.accdb"; raw = UInt8[1]) == 415; @test fails("POST", "$P/upload?name=x.csv"; raw = Vector{UInt8}("a,b\n1,2\n")) == 400; api("DELETE", "$P/stand?id=FROM_XLSX"); @test fails("GET", "$P/stand?id=FROM_XLSX") == 404
+    c = up("clim.csv", "Stand,Scenario,Year,mat,map\nMINE,CGCM3_A2,1990,3.7,876\nMINE,CGCM3_A2,2030,4.9,860\n"); @test c["kind"] == "climate" && c["scenarios"] == ["CGCM3_A2"]; api("POST", "$P/import"; body = Dict("kind" => "climate", "token" => c["token"], "file" => c["file"])); @test api("GET", P)["climates"] == ["CGCM3_A2"]
+    @test occursin("../../FVS_Climate.csv", api("POST", "$P/keywords"; body = plan(act("climate", Dict("scenario" => "CGCM3_A2"))))["text"])
     y = up("thin.yaml", read(joinpath(A.GUIDE, "tutorials", "files", "thin.yaml"), String)); @test y["kind"] == "keywords" && occursin("THIN", y["text"]) && isempty(y["unknown"])
     t = up("t.tre", read(joinpath(A.ROOT, "examples", "western_ie", "western_ie.tre"))); @test t["kind"] == "trees" && t["odd"]
     fmt = "(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,T52,I2,T66,5I1,T54,7I1,T75,F3.0)"; t = up("t.tre&format=" * HTTP.escapeuri(fmt), read(joinpath(A.ROOT, "examples", "western_ie", "western_ie.tre"))); @test !t["odd"] && "LP" in t["species"]
