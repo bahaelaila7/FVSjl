@@ -1,6 +1,6 @@
 # =============================================================================
 # debug_regen.jl — FORMATs and small helpers of the DEBUG trace of REGENT and of the establishment and sprouting routines
-# (docs/DEBUG_TRACE_REGENERATION.md). The WRITE statements themselves stand in the routines.
+# (docs/testing/DEBUG_TRACE_REGENERATION.md). The WRITE statements themselves stand in the routines.
 # =============================================================================
 
 # FORMATs of REGENT's trace, the same text in several variants

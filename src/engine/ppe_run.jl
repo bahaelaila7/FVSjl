@@ -3,7 +3,7 @@
 #
 # Many stands are projected side by side, one master cycle at a time. Source: the parent of commit bc6e2377 of
 # ForestVegetationSimulator (PPE was deleted there); file names below are of ppbase/src. The program is driven by the master
-# keywords (ppe_keywords.jl); docs/PPE_PORT.md lists every keyword and routine.
+# keywords (ppe_keywords.jl); docs/design/PPE_PORT.md lists every keyword and routine.
 #
 # FVS keeps one stand in COMMON and swaps stands through direct access files (PUTSTD/GETSTD). Here each stand is its own
 # `StandState` with its own `SumRun` (io/summary.jl), advanced by `sum_step!`, one call per stand cycle; the swapping

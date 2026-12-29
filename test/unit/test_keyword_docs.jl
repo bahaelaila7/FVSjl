@@ -1,4 +1,4 @@
-# Every keyword of FVS has an entry in docs/KEYWORDS.md, in the section of its block: a heading, or the first cell of a table row.
+# Every keyword of FVS has an entry in docs/guide/KEYWORDS.md, in the section of its block: a heading, or the first cell of a table row.
 # test/fixtures/fvs_keywords.txt holds the option tables of the Fortran source (keywds.f and the reader of each block), read from the
 # source the oracles were built from. The tables FVSjl itself keeps must hold no keyword the list lacks.
 using Test, FVSjl
@@ -15,7 +15,7 @@ using Test, FVSjl
 
     # the documented names of each "## " section
     sections = Dict{String,Set{String}}(); cur = ""; code = false
-    for l in eachline(joinpath(root, "docs", "KEYWORDS.md"))
+    for l in eachline(joinpath(root, "docs", "guide", "KEYWORDS.md"))
         startswith(l, "```") && (code = !code)
         code && continue
         if startswith(l, "## ")
@@ -53,7 +53,7 @@ end
 _doc_cards(p) = [[strip(SubString(rpad(l, 130), 1, 10)); [(t = strip(SubString(rpad(l, 130), 10i + 1, 10i + 10)); something(tryparse(Float64, t), t)) for i in 1:12]]
                  for l in map(rstrip, p)]
 
-@testset "every example of docs/KEYWORDS.md and docs/FORMATS.md" begin
+@testset "every example of docs/guide/KEYWORDS.md and docs/guide/FORMATS.md" begin
     d = mktempdir(); y = joinpath(d, "a.yaml"); k = joinpath(d, "b.key")
     function cards(block)                            # a YAML example: whole document, section list, or entries
         whole = occursin(r"^(stand|stands|format|keywords):"m, block)
@@ -61,7 +61,7 @@ _doc_cards(p) = [[strip(SubString(rpad(l, 130), 1, 10)); [(t = strip(SubString(r
         write(y, whole ? block : (section ? "stand:\n" : "stand:\n  - x:\n") * join(((section ? "  " : "      ") * l for l in split(block, '\n')), '\n'))
         FVSjl.convert_yaml_to_key(y, k); readlines(k)
     end
-    doc = read(joinpath(@__DIR__, "..", "..", "docs", "KEYWORDS.md"), String); n = 0
+    doc = read(joinpath(@__DIR__, "..", "..", "docs", "guide", "KEYWORDS.md"), String); n = 0
     for m in eachmatch(r"(?:```text\n((?:(?!```).)*?)\n```\n)?```yaml\n((?:(?!```).)*?)```"s, doc)
         got = try cards(m[2]) catch e; sprint(showerror, e) end
         if got isa String || m[1] === nothing
@@ -73,7 +73,7 @@ _doc_cards(p) = [[strip(SubString(rpad(l, 130), 1, 10)); [(t = strip(SubString(r
         end
     end
     @test n > 235
-    for m in eachmatch(r"```yaml\n((?:(?!```).)*?)```"s, read(joinpath(@__DIR__, "..", "..", "docs", "FORMATS.md"), String))
+    for m in eachmatch(r"```yaml\n((?:(?!```).)*?)```"s, read(joinpath(@__DIR__, "..", "..", "docs", "guide", "FORMATS.md"), String))
         occursin("...", m[1]) && continue            # a sketch of the shape
         got = try cards(m[1]) catch e; sprint(showerror, e) end
         @test (m[1], got isa Vector) == (m[1], true)

@@ -22,7 +22,7 @@ earlier decision to keep FVSjl correct on those paths; each states its own outco
 faults were found through the [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) project; see "Faults found
 through the fvs-modern repository", where each entry says who found what.
 
-Faults of an older machine translation of FVS to Julia, not of FVS, are in [ORACLE_A_BUGS.md](ORACLE_A_BUGS.md).
+Faults of an older machine translation of FVS to Julia, not of FVS, are in [ORACLE_A_BUGS.md](archive/audit/ORACLE_A_BUGS.md).
 
 ---
 
@@ -44,7 +44,7 @@ Faults of an older machine translation of FVS to Julia, not of FVS, are in [ORAC
   (`econ_strtecon`, `econ_u5`) exhibit it. Affects only the `.sum` removal column; the ECON revenue
   TABLES themselves are bit-exact (validated separately).
 - **Disposition:** 📌 jl stays correct; NOT replicated (user decision 2026-07-03). Documented here + as
-  D36 in [DIVERGENCE_FIX_CAMPAIGN.md](DIVERGENCE_FIX_CAMPAIGN.md). Upstream-reportable to FVS maintainers.
+  D36 in [DIVERGENCE_FIX_CAMPAIGN.md](archive/audit/DIVERGENCE_FIX_CAMPAIGN.md). Upstream-reportable to FVS maintainers.
 
 ---
 
@@ -463,7 +463,7 @@ RESOLVED 2026-07-19: the loss is the 20-log limit, see "r9clark >20-log cap zero
 stand FVSne_up of 2026-12-27 gives 15284 total cubic feet in 2053 and board feet 0 from 2053 on.
 
 ## Three SIGFPE crash classes on real FIA inventory — FIXED with minimal source guards (2026-07-18)
-Full write-up + patches: `docs/FVS_LIVECRASH_AUDIT.md`, `docs/patches/livecrash_*.patch`. The FIA sweep recorded
+Full write-up + patches: `docs/archive/sweeps/FVS_LIVECRASH_AUDIT.md`, `docs/patches/livecrash_*.patch`. The FIA sweep recorded
 60 `live_crash` stands (SIGFPE on the shipped trapping build); the 12 that still reproduced collapse to 3
 unguarded-arithmetic root classes (backtraces named the *caller* frame — several `dgdriv:134/:353`/`grincr:437`
 are `CALL DGF`, and `grincr:449`→`regent:324` is `CALL HTDBH`). FVSjl runs all clean (correct side). Each trigger
@@ -2236,7 +2236,7 @@ KT needs only the source list. Reference: `test/fixtures/insects_repaired/build_
 outbreak (DISPERSE) and the area of the stand (AREALOCS) are given in the landscape's key file, and there is no default for them.
 
 **Divergence from stock FVS:** in an ordinary run FVSjl reads the landscape's cards AREALOCS and BMPPIN among the stand's keywords and runs the stand as a landscape of one, its cycles being the master cycles
-(`src/engine/wwpb_one.jl`; docs/KEYWORDS.md, "Westwide pine beetle"). Stock FVS answers FVS11 to BMIN and FVS01 to the two cards. The result is that of the landscape run of the same stand. Without the cards BMIN does
+(`src/engine/wwpb_one.jl`; docs/guide/KEYWORDS.md, "Westwide pine beetle"). Stock FVS answers FVS11 to BMIN and FVS01 to the two cards. The result is that of the landscape run of the same stand. Without the cards BMIN does
 nothing, as in the 2014 program: no outbreak starts, and one without an area is "cancelled due to a lack of required spatial data" (bmsetp.f). The area counts: with 400 acres instead of 40, sanitation
 and salvage remove 2414 cubic feet per acre in the first cycle instead of 2585 (test_ppe_beetle_runs, cases s1, s1a, s1n).
 
@@ -2768,7 +2768,7 @@ FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-8
   statistics to none.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
 
-Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.md](COMMAND_LINE.md)). Read in the source, and seen in runs only where it says so:
+Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.md](guide/COMMAND_LINE.md)). Read in the source, and seen in runs only where it says so:
 
 - **Summary rows.** IOSUM has 22 values for a cycle, but PUTSTD and GETSTD see it as ROSUM(20,MAXCY1) (pg/putstd.f:734, getstd.f:722): the last rows are cut short, from about cycle 11 on.
 - **CRNMULT.** Its multipliers and DBH limits are local variables of CROWN, so a card used before the stop has no effect after it.

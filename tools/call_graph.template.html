@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>FVSjl call graph</title>
+<script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<style>
+  :root { --bg:#fbfbf9; --panel:#fff; --ink:#1d2329; --muted:#5f6b76; --line:#d9dde1; --edge:#9aa4ad; --field:#f4f5f3; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171a; --panel:#1b1f23; --ink:#e4e7ea; --muted:#9aa5af; --line:#30363c; --edge:#6d7781; --field:#23282d; } }
+  * { box-sizing:border-box; } html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.5 system-ui,sans-serif; }
+  #wrap { display:flex; height:100%; } #cy { flex:1; min-width:0; } #side { width:370px; background:var(--panel); padding:16px 18px; overflow:auto; border-left:1px solid var(--line); }
+  h1 { font-size:17px; margin:0 0 2px; } h2 { font:600 15px ui-monospace,Menlo,Consolas,monospace; margin:0 0 4px; overflow-wrap:anywhere; } h3 { font-size:12px; margin:14px 0 4px; color:var(--muted); font-weight:600; }
+  p { margin:4px 0 10px; } .sub { color:var(--muted); font-size:12.5px; } a { color:inherit; }
+  input[type=search] { width:100%; background:var(--field); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font:inherit; }
+  button { background:var(--field); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:4px 9px; margin:0 4px 5px 0; cursor:pointer; font:inherit; font-size:12.5px; }
+  button:hover, button:focus-visible { border-color:var(--muted); } .area { display:flex; align-items:center; gap:7px; font-size:12.5px; margin:2px 0; cursor:pointer; }
+  .sw { width:12px; height:12px; border-radius:3px; } .doc { white-space:pre-wrap; font-size:12.5px; background:var(--field); border-radius:6px; padding:8px 10px; max-height:260px; overflow:auto; }
+  .src { font:12px ui-monospace,Menlo,Consolas,monospace; margin:2px 0; overflow-wrap:anywhere; } #detail { border-top:1px solid var(--line); margin-top:14px; padding-top:12px; } .calls button { font:12px ui-monospace,Menlo,Consolas,monospace; }
+  @media (max-width:800px) { #wrap { flex-direction:column; } #side { width:100%; height:50%; border-left:0; border-top:1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="cy"></div>
+  <div id="side">
+    <h1>FVSjl call graph</h1>
+    <p class="sub">__SUB__ Click a function to open or close what it calls. A solid arrow leads to the next call in the code, a dotted one into a function.</p>
+    <input id="q" type="search" list="names" placeholder="Find a function, then Enter" aria-label="Find a function"/><datalist id="names"></datalist>
+    <h3>Start at</h3><div id="start"></div>
+    <h3>Show</h3><div id="areas"></div>
+    <div id="detail"></div>
+  </div>
+</div>
+<script>
+const GRAPH = /*__GRAPH__*/{}, START = /*__START__*/[];
+const REPO = 'https://github.com/bahaelaila7/FVSjl/blob/master/';
+const AREA = { cycle:['Growth cycle','#4f8fd0'], variant:['Differs by variant','#d08a3c'], input:['Keywords and input','#7c8b99'], output:['Tables and reports','#a7a14a'], volume:['Volume','#9a7fc7'],
+  regen:['Regeneration','#5aa469'], fire:['Fire and fuels','#d0604f'], pests:['Insects and diseases','#b0668f'], econ:['Economics','#4aa3a3'], landscape:['Landscape runs','#6f79c9'],
+  other:['Climate, cover, structure, pictures','#7fae8f'], core:['State, math, library','#8f8577'], trace:['Echo and DEBUG text','#b9bec3'] };
+const hidden = new Set(['trace']), open = new Set(); let root = START[0][1];
+const el = id => document.getElementById(id), css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const kids = id => GRAPH[id].calls.filter(c => !hidden.has(GRAPH[c].area));
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+
+// The visible part as a tree: a function called from two open functions is drawn once, under the first.
+function elements() {
+  const pos = new Map([[root, null]]), queue = [root], out = [];
+  for (const id of queue) if (open.has(id)) for (const c of kids(id)) if (!pos.has(c)) { pos.set(c, id); queue.push(c); }
+  const place = new Map(); let row = 0;
+  (function walk(id, depth) {
+    const ch = [...pos.keys()].filter(k => pos.get(k) === id); const at = row;
+    place.set(id, [depth, at]); if (!ch.length) row++; ch.forEach(c => walk(c, depth + 1));
+  })(root, 0);
+  for (const [id] of pos) { const k = kids(id).length, [x, y] = place.get(id);
+    out.push({ data:{ id, label: id + (k ? (open.has(id) ? '  −' : '  +' + k) : ''), color: AREA[GRAPH[id].area][1], more: k > 0 && !open.has(id) ? 1 : 0 }, position:{ x: x * 270, y: y * 34 } }); }
+  for (const [id] of pos) if (open.has(id)) { const ch = kids(id); if (!ch.length) continue;
+    ch.forEach((c, i) => { const own = pos.get(c) === id, prev = i ? ch[i - 1] : id, ownPrev = !i || pos.get(prev) === id;
+      out.push(i && own && ownPrev ? { data:{ id:id+'>'+c, source:prev, target:c, kind:'next' } } : { data:{ id:id+'>'+c, source:id, target:c, kind:'in' } }); }); }
+  return out;
+}
+const cy = cytoscape({ container: el('cy'), wheelSensitivity: 0.25, minZoom: 0.05, maxZoom: 2.5, style: [
+  { selector:'node', style:{ label:'data(label)', 'font-size':12, 'font-family':'ui-monospace, Menlo, Consolas, monospace', shape:'round-rectangle', width:'label', height:22, padding:'5px', 'text-valign':'center', 'text-halign':'center', 'background-color':'data(color)', 'background-opacity':0.25, 'border-width':1.5, 'border-color':'data(color)', color:() => css('--ink') } },
+  { selector:'node[more = 1]', style:{ 'background-opacity':0.5 } }, { selector:'node:selected', style:{ 'border-width':3 } },
+  { selector:'edge', style:{ width:1.5, 'line-color':() => css('--edge'), 'target-arrow-color':() => css('--edge'), 'target-arrow-shape':'triangle', 'arrow-scale':0.8, 'curve-style':'bezier' } },
+  { selector:'edge[kind = "in"]', style:{ 'line-style':'dotted', 'curve-style':'taxi', 'taxi-direction':'rightward' } } ] });
+function draw(focus, fit) {
+  const was = focus && cy.$id(focus).length ? cy.$id(focus).renderedPosition() : null;
+  cy.elements().remove(); cy.add(elements());
+  const f = focus && cy.$id(focus);
+  if (f && f.length) { f.select(); if (was) { const now = f.renderedPosition(); cy.panBy({ x: was.x - now.x, y: was.y - now.y }); } }
+  if (fit) { cy.zoom(1); const p = cy.$id(focus || root).renderedPosition(); cy.panBy({ x: (focus && focus !== root ? cy.width() / 2 : 130) - p.x, y: (focus && focus !== root ? cy.height() / 2 : 60) - p.y }); }
+}
+function detail(id) {
+  const g = GRAPH[id], k = g.calls, by = Object.keys(GRAPH).filter(x => GRAPH[x].calls.includes(id));
+  const list = a => a.slice(0, 80).map(c => `<button data-f="${esc(c)}">${esc(c)}</button>`).join('') + (a.length > 80 ? ` and ${a.length - 80} more` : '');
+  el('detail').innerHTML = `<h2>${esc(id)}</h2><p class="sub"><span class="sw" style="display:inline-block;background:${AREA[g.area][1]}"></span> ${AREA[g.area][0]}</p>` +
+    (g.excerpt ? `<div class="doc">${esc(g.excerpt)}</div>` : '') + `<h3>${g.n > 1 ? g.n + ' methods' : 'Source'}</h3>` + g.at.map(([f, l]) => `<div class="src"><a href="${REPO}${f}#L${l}" target="_blank" rel="noopener">${f}:${l}</a></div>`).join('') +
+    (g.n > g.at.length ? `<p class="sub">and ${g.n - g.at.length} more</p>` : '') +
+    (k.length ? `<h3>Calls</h3><div class="calls">${list(k)}</div>` : '') + (by.length ? `<h3>Called by</h3><div class="calls">${list(by)}</div>` : '');
+}
+function pathTo(t) { const prev = new Map([[root, null]]), q = [root];
+  for (const n of q) { if (n === t) { const p = []; for (let c = t; c !== null; c = prev.get(c)) p.unshift(c); return p; } for (const c of kids(n)) if (!prev.has(c)) { prev.set(c, n); q.push(c); } } return null; }
+function go(id) { if (!GRAPH[id]) return false; if (hidden.delete(GRAPH[id].area)) areas();
+  const p = pathTo(id); if (p) p.slice(0, -1).forEach(x => open.add(x)); else { root = id; open.clear(); open.add(id); } draw(id, true); detail(id); return true; }
+function start(f) { root = f; open.clear(); open.add(f); draw(null, true); detail(f); }
+function areas() { el('areas').innerHTML = Object.entries(AREA).map(([a, [n, c]]) => `<label class="area"><input type="checkbox" data-a="${a}" ${hidden.has(a) ? '' : 'checked'}/><span class="sw" style="background:${c}"></span>${n}</label>`).join(''); }
+cy.on('tap', 'node', e => { const id = e.target.id(); if (kids(id).length) { open.has(id) ? open.delete(id) : open.add(id); } draw(id); detail(id); });
+el('areas').addEventListener('change', e => { const a = e.target.dataset.a; e.target.checked ? hidden.delete(a) : hidden.add(a); if (hidden.has(GRAPH[root].area)) { hidden.delete(GRAPH[root].area); areas(); } draw(null, true); });
+el('detail').addEventListener('click', e => { if (e.target.dataset.f) go(e.target.dataset.f); });
+el('start').innerHTML = START.map(([n, f]) => `<button data-s="${f}">${n}</button>`).join(''); el('start').addEventListener('click', e => { if (e.target.dataset.s) start(e.target.dataset.s); });
+el('names').innerHTML = Object.keys(GRAPH).sort().map(n => `<option value="${esc(n)}">`).join('');
+el('q').addEventListener('keydown', e => { if (e.key !== 'Enter') return; const v = e.target.value.trim(), t = v.toLowerCase().replace(/!$/, '');
+  const hit = GRAPH[v] ? v : Object.keys(GRAPH).find(k => k.toLowerCase().replace(/!$/, '') === t) || Object.keys(GRAPH).find(k => k.toLowerCase().includes(t)); e.target.setCustomValidity(hit && go(hit) ? '' : 'No function of that name'); e.target.reportValidity(); });
+areas(); start(root);
+</script>
+</body>
+</html>

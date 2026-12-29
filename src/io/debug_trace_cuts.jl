@@ -1,5 +1,5 @@
 # =============================================================================
-# io/debug_trace_cuts.jl — the DEBUG text of vbase/cuts.f, canada/on/cuts.f and base/cutqfa.f (docs/DEBUG_TRACE_BASE.md).
+# io/debug_trace_cuts.jl — the DEBUG text of vbase/cuts.f, canada/on/cuts.f and base/cutqfa.f (docs/testing/DEBUG_TRACE_BASE.md).
 #
 # FVSjl has one routine per cut method, CUTS one loop with 50 labels and a WRITE at most of them. What CUTS writes up to the
 # comparison with the harvest minimums (cuts.f:250-1564) is therefore worked out here, by the statements of cuts.f, on a copy of

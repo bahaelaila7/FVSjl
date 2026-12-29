@@ -21,7 +21,7 @@
 # blkdat.f HT1/HT2, htdbh.f IWYKCA/SNDBAL/SNALL, regent.f DIAM DATA). Transcendentals via glibc
 # logf/expf/powf (on_logf/on_expf/on_powf) for Float32 bit-exactness.
 #
-# VALIDATION (vs instrumented FVSon_g16 on the ont_sm small-tree stand, scratchpad/on/): **ONSTHG is
+# VALIDATION (vs instrumented FVSon_g16 on the ont_sm small-tree stand, test/oracle/drivers/on/): **ONSTHG is
 # bit-exact** — per-tree HTG(annual) hex matches for both the exp(-5)-clamped dense case and the
 # computed case; and the deterministic HTGR matches bit-exact on records where the [XMIN,XMAX] blend
 # does not consume the large-tree HTG (D≤XMIN ⇒ xwt=0). On records with xwt>0 the blended HTGR
@@ -32,7 +32,7 @@
 # `DG=√(D²+exp(WK2+OLDRN)·SCALE)−D` — the same cornered class as every western variant's cyc1. ont_sm
 # is a degenerate super-dense synthetic stand (BA >1000 m²/ha) built to exercise the branch; ont01
 # (all-large) → REGENT no-op, so multicycle 339/11 + ontario suite are byte-identical. Recipe:
-# scratchpad/on/REGENT_HANDOFF.md.
+# test/oracle/drivers/on/REGENT_HANDOFF.md.
 # =============================================================================
 
 include("_regent_data.jl")

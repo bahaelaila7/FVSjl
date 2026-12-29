@@ -1,6 +1,6 @@
 # precompile.jl — native code of whole variants, stored with the package.
 #
-# Julia compiles a function when it is first called, and nearly the whole time of a first run is that (docs/ARCHITECTURE.md). The preference "precompile"
+# Julia compiles a function when it is first called, and nearly the whole time of a first run is that (docs/design/ARCHITECTURE.md). The preference "precompile"
 # names the variants whose code is compiled once, when the package is built, and loaded after that. None by default: every change of a source
 # file builds the package again, with all the variants named. In LocalPreferences.toml beside the Project.toml of the environment:
 #     [FVSjl]

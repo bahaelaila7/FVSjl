@@ -228,10 +228,10 @@ end
 # CNs manually confirmed (by a both-sides dig) as genuine needs_dig even though the auto-guard scores them
 # ulp_class — a structure-divergent stand whose highest-RELATIVE column is a volume-threshold col (see slice 43p).
 # One CN per line; committed so the flag survives reclassify. Format: "<cn> # note".
-const MANUAL_NEEDSDIG_FILE = "/workspace/FVSjl/docs/fia_manual_needsdig.txt"
+const MANUAL_NEEDSDIG_FILE = "/workspace/FVSjl/test/harness/fia/state/fia_manual_needsdig.txt"
 # Symmetric to MANUAL_NEEDSDIG: CNs a both-sides dig CORNERED to a named primitive (doctrine bar met) even though
 # the conservative auto-guard still trips needs_dig on them. reclassify forces these to ulp_class. One CN/line.
-const CORNERED_STANDS_FILE = "/workspace/FVSjl/docs/fia_cornered_stands.txt"
+const CORNERED_STANDS_FILE = "/workspace/FVSjl/test/harness/fia/state/fia_cornered_stands.txt"
 function _read_cn_set(path)
     s = Set{String}()
     isfile(path) || return s

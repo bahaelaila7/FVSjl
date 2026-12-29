@@ -3,7 +3,7 @@
 # FVSVOL with its entries NATCRS, OCFVOL, OBFVOL (vvolume/fvsvol.f), CFVOL (ls/cfvol.f), NBOLT (<v>/nbolt.f), and Ontario's VARVOL,
 # GVRVOL and VOLONT (canada/on/varvol.f, ls/gvrvol.f, canada/on/volont.f). The text is written after `compute_volumes!`, tree by
 # tree in VOLS's order, from the stored results and from a second run of the equations (debug_nvel.jl); without DEBUG nothing here
-# runs. Table of all statements: docs/DEBUG_TRACE_GROWTH_VOLUME.md.
+# runs. Table of all statements: docs/testing/DEBUG_TRACE_GROWTH_VOLUME.md.
 # =============================================================================
 
 function _dbg_ifor(s)

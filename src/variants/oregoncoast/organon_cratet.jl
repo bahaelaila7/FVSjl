@@ -15,7 +15,7 @@
 # PREPARE's dub for a stand that DOES carry an ORGANON missing height is a follow-up.
 #
 # MEASURED vs the live FVSoc_clean oracle (ocmin CRATET dump): tree-20 LP (sp 12, D=8.5) →
-# H=53.3234 via `INVENTORY EQN DUBBING ISPC=12`. See docs/OC_VARIANT_PORT_AUDIT.md (C8).
+# H=53.3234 via `INVENTORY EQN DUBBING ISPC=12`. See docs/archive/ports/OC.md (C8).
 # =============================================================================
 
 # htdbh.f CURARN(50,3): P2,P3,P4 (Curtis-Arney), species order = OC/CA index 1..50.

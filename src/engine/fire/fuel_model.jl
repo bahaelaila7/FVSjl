@@ -890,7 +890,7 @@ dominant cover type (>50% BA, else mixed conifer), then per-cover-type rules bui
 candidate `eqwt`, plus the always-added natural-fuel candidates 10 & 12; `_fmdyn` resolves
 by the actual (SMALL,LARGE) fuel load. IN PROGRESS: MCCT (mixed conifer) fully ported +
 validated (crt01); the biomass-heavy cover types (OB/PP/WS/SF/LP/AS) and the exact FMSSTAGE
-structure class (`sstage.f`) are follow-ups — see docs/CR_VARIANT_PORT_AUDIT.md.
+structure class (`sstage.f`) are follow-ups — see docs/archive/ports/CR.md.
 """
 function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
     t = s.trees; fs = s.fire

@@ -8,7 +8,7 @@
 # COUPLED: litter (size 10) decays at 0.65/yr (≈ gone in one 5-yr cycle), so the forest-floor pool only
 # holds up because annual litterfall replenishes it. So this routine is faithful on its own but the
 # grown-cycle Stand Carbon Report (DDW/Floor) only validates once FMCADD lands too — see
-# docs/FFE_FUEL_DYNAMICS_chunk_plan.md.
+# docs/archive/plans/FFE_FUEL_DYNAMICS_chunk_plan.md.
 
 # DKR — annual decay rate by [size class 1:11, decay class 1:4] (sn/fmvinit.f:70-104). Woody classes
 # 1-9 use 0.11 (decay class 1) or 0.11/0.11/0.09/0.07… (classes 2-4, which copy class 2); litter

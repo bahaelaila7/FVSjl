@@ -4,7 +4,7 @@
 # Ported from: cr/*.f (the FVS Central Rockies variant). This is the FIRST WESTERN
 # variant (SN/NE/CS/LS are eastern). ~most of the Fortran is the shared, already-
 # implemented variant-agnostic engine; this directory holds only CR-specific
-# equations + data. Charter/doctrine: docs/CR_VARIANT_PORT_GOAL.md.
+# equations + data. Charter/doctrine: docs/archive/plans/CR_VARIANT_PORT_GOAL.md.
 #
 # Validation oracle: live Fortran relinked from bin/FVScr_buildDir/*.o
 # (tmp/oracles/FVScr_new). NO FVSjulia oracle — the live binary + Fortran source are

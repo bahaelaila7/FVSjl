@@ -1,5 +1,5 @@
 # test_debug_trace_base.jl — the DEBUG text of the base routines (main program, CRATET, density, crown, mortality, CUTS, SSTAGE, COMPRS, event monitor,
-# option processor, HABTYP, SITSET) against live (docs/DEBUG_TRACE_BASE.md).
+# option processor, HABTYP, SITSET) against live (docs/testing/DEBUG_TRACE_BASE.md).
 #   <v>_b    one stand of each variant, two cycles          <v>_cut  thinning cards          <v>_fix  FIXMORT and TREESZCP
 #   <v>_set  SETSITE and a scheduled SQLOUT                  <v>_str  STRCLASS and COMPRESS   <v>_ev   COMPUTE, IF and PARMS    <v>_fert  FERTILIZ
 #   <v>_msb  MORTMSB                                         <v>_int  INTREE, the tree records as read

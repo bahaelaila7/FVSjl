@@ -31,7 +31,7 @@ def key(src, cyc, ncyc, cards, names):
         out.append(l)
     return '\n'.join(out)
 
-# dates and versions; ERRFLAG (never set, sn/sitset.f:637-647) and XCHECK before the first tree of cr/sn mortality (docs/DEBUG_TRACE_BASE.md)
+# dates and versions; ERRFLAG (never set, sn/sitset.f:637-647) and XCHECK before the first tree of cr/sn mortality (docs/testing/DEBUG_TRACE_BASE.md)
 SUB = [(re.compile(r'\d\d-\d\d-20\d\dS? +\d\d:\d\d:\d\d'), 'DATE'), (re.compile(r'VERSION +[0-9a-f]{8}'), 'VERSION'), (re.compile(r'VERSION ON \([0-9a-f]{8}'), 'VERSION ON ('),
        (re.compile(r'(VOLEQ,ERRFLAG= .*\S) +-?\d+$'), r'\1'), (re.compile(r'(EQ I,XCHECK,X,P,RIP,FINT,WKI= +\d+) +\S+ *'), r'\1 '),
        (re.compile(r'(ITODO,IDATE,IACTK,NP,PRM=(?: +\d+){4}(?: +\S+){4}) +\S+$'), r'\1')]                       # PRM(5) of FIXCW, never set

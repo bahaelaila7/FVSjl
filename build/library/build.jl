@@ -1,4 +1,4 @@
-# build.jl — makes the shared libraries that programs written for FVS's own (FVSie.so, FVSsn.so, …) load instead. See docs/LIBRARY.md.
+# build.jl — makes the shared libraries that programs written for FVS's own (FVSie.so, FVSsn.so, …) load instead. See docs/guide/LIBRARY.md.
 #
 #     julia build/library/build.jl <output directory> [variant ...]
 #

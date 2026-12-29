@@ -10,7 +10,7 @@
 #   .tre  → .csv      tree records to named-column CSV          (and .csv → .tre)
 #
 # `.key → .yaml` emits the grouped `stand:` form by default (sections only group the
-# still-ordered keyword stream — see docs/KEYWORDS.md); pass `--flat` for the legacy
+# still-ordered keyword stream — see docs/guide/KEYWORDS.md); pass `--flat` for the legacy
 # single `keywords:` list. The engine reads either form directly (run_keyfile /
 # read_tree_records), so this tool is for modernizing a legacy stand or producing a
 # legacy file for stock FVS. `tree-format` overrides the .tre FORMAT (default: SN).

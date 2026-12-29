@@ -4,7 +4,7 @@
 #   on_penner_dds(...)  — the core annual-iteration Penner DG.  *** VALIDATED BIT-EXACT ***
 #       replaying the g16 per-tree dump reproduces DBHM_final, DIAGR AND DDS 8/8 bit-exact
 #       (Float32-hex) across 8 distinct equations incl. both AGS/UGS quality species
-#       (scratchpad/on/replay_penner.jl vs /workspace/.onwork/FVSon_dgfdump).
+#       (test/oracle/drivers/on/replay_penner.jl vs /workspace/.onwork/FVSon_dgfdump).
 #   dgf!(s, ::Ontario) — per-tree wrapper writing WK2 = DDS from the stand context (SIM/BAM/QMDM metric,
 #       from dgcons/sitset); full-engine ON runs are in the tiered suite (bit-exact vs FVSon_up).
 #       The Penner shade-tolerant maple/beech HYBRID adjustment (canada/on/dgf.f:396-404 IF(LHYBRID)) is

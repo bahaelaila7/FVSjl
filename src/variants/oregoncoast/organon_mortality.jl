@@ -21,7 +21,7 @@
 # start-of-growth BAL (BAL1/BALL1) and the SUBMAX A1/A2. OLDGRO(XIND=0) here is the PRE-growth OG.
 #
 # MEASURED bit-exact vs the live FVSoc_clean oracle (scoped `DEBUG 1 / DGDRIV HTGF CROWN MORTS`,
-# stand S248112 / ocmin, all 27 records) — the dgdriv `MORTEXP` dump. See docs/OC_VARIANT_PORT_AUDIT.md.
+# stand S248112 / ocmin, all 27 records) — the dgdriv `MORTEXP` dump. See docs/archive/ports/OC.md.
 # =============================================================================
 
 # --- PM_SWO MPAR(18,9): B0..B7 + POW (species groups 1..18) ------------------------------------

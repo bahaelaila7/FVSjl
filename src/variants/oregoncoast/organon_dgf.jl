@@ -13,7 +13,7 @@
 # ⇒ IFOR=9 (Medford). Load-bearing for DGCON's DGFOR location class (only DF's group-4 MAPLOC varies).
 #
 # MEASURED bit-exact vs FVSoc_clean DEBUG-DGF (ocmin): DGCON DF=1.14167/GF=0.07280/LP=0.44505/
-# BR=−0.02756; per-tree growth-cycle ln(DDS) for the 10 IORG=0 trees. See docs/OC_VARIANT_PORT_AUDIT.md (C9).
+# BR=−0.02756; per-tree growth-cycle ln(DDS) for the 10 IORG=0 trees. See docs/archive/ports/OC.md (C9).
 # =============================================================================
 
 # oc/forkod.f:61 JFOR (KODFOR → IFOR index). 518→IFOR 11 remaps to 5 (Trinity→Shasta-Trinity).

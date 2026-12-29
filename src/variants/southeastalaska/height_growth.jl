@@ -13,7 +13,7 @@
 # then HTLO/HTHI bounding (HGBND∈[0.1,1]), min 0.1, and DG≤0.04 ⇒ HTG=0.1; finally
 #   HTG = SCALE·XHT·HTG·EXP(HTCON)·MISHGF, SCALE=FINT/YR (engine `scale`), size-cap.
 #
-# VALIDATED BIT-EXACT vs the live FVSak `DEBUG HTGF` dump on akt01 (see docs/AK_VARIANT_PORT_AUDIT.md).
+# VALIDATED BIT-EXACT vs the live FVSak `DEBUG HTGF` dump on akt01 (see docs/archive/ports/AK.md).
 # akt01 is all non-permafrost species (PFHMOD=1). The engine supplies DGLT = t.diam_growth[i] (the DDS→DG
 # inside-bark increment) exactly as ak/htgf.f reads DG(I) after DGF.
 # =============================================================================

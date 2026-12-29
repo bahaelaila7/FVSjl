@@ -1,7 +1,7 @@
 # =============================================================================
 # dg_coefficients.jl (southeastalaska) — large-tree DG + permafrost + bark coefficient
 # arrays, transcribed verbatim from the ak/dgf.f and ak/bratio.f DATA statements and
-# VERIFIED bit-exact vs the live FVSak DGF DEBUG dump (docs/AK_VARIANT_PORT_AUDIT.md).
+# VERIFIED bit-exact vs the live FVSak DGF DEBUG dump (docs/archive/ports/AK.md).
 # All Float32[23], species-indexed (SF..OH).
 # =============================================================================
 

@@ -27,7 +27,7 @@
 #
 # MEASURED bit-exact vs the live FVSoc_clean oracle (scoped `DEBUG 1 / DGDRIV`, stand S248112 /
 # ocmin, 27 records; 17 valid ORGANON trees) — the dgdriv `I,ISPC,DBH,DGRO,BARK,DIAGR,DDS=` growth
-# dump. See docs/OC_VARIANT_PORT_AUDIT.md (C3 verdict).
+# dump. See docs/archive/ports/OC.md (C3 verdict).
 # =============================================================================
 
 # --- DG_SWO DGPAR(18,11): B0,B1,B2,B3,B4,B5,B6,K1,K2,K3,K4 (species groups 1..18) --------------

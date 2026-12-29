@@ -43,7 +43,7 @@ const _CR_FM_BARK_B1 = Float32[
 
 # N-Rockies western fire bark: plain DBH·B1[sp], per-species B1 (ie/fmbrkt.f, no special cases). KT's
 # 11 species are the first 11 of IE's 23 (KT⊂IE), so KT reuses this table truncated. EM/BM/UT/TT/CI add
-# their own western fmbrkt tables as their FFE lands (see docs/EXTENSIONS_ROLLOUT_PLAN.md).
+# their own western fmbrkt tables as their FFE lands (see docs/archive/plans/EXTENSIONS_ROLLOUT_PLAN.md).
 const _IE_FM_BARK_B1 = Float32[
     0.035, 0.063, 0.063, 0.046, 0.040, 0.035, 0.028, 0.036, 0.041, 0.063, 0.040,
     0.030, 0.030, 0.050, 0.030, 0.025, 0.025, 0.044, 0.038, 0.040, 0.027, 0.026, 0.040]

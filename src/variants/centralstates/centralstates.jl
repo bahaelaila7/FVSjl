@@ -3,8 +3,8 @@
 #
 # Ported from: cs/*.f (the FVS Central States variant). ~94% of the Fortran is
 # shared with SN/NE and already implemented variant-agnostically; this directory
-# holds only the CS-specific equations + data. See docs/CS_VARIANT_PORT_SCOPE.md
-# and docs/CS_GOAL.md.
+# holds only the CS-specific equations + data. See docs/archive/plans/CS_VARIANT_PORT_SCOPE.md
+# and docs/archive/plans/CS_GOAL.md.
 #
 # Validation oracle: the live Fortran relinked from `bin/FVScs_buildDir/*.o`
 # (`test/harness/cs_oracle.sh`); canonical stand `tests/FVScs/cst01.key`. There is

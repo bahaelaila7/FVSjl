@@ -12,7 +12,7 @@
 # anything else (or its absence) ⇒ the keyword-stream reader in yaml_keywords.jl.
 #
 # Keys mirror FVS keyword/parameter names (invyr, numcycle, thinsdi …) so an FVS
-# user maps them at a glance; full field→FVS-card mapping is in docs/FORMATS.md.
+# user maps them at a glance; full field→FVS-card mapping is in docs/guide/FORMATS.md.
 #
 # Coverage: the common keywords are modeled below; ANYTHING ELSE rides along in a
 # `raw_keywords:` list (the keyword-stream entry form) emitted just before the tree

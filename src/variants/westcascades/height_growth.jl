@@ -16,7 +16,7 @@
 # The DEFAULT branch potential is a 10-YEAR site-curve rise (AGP10 = SITAGE+10, wc/htgf.f:283),
 # so htg_period(WestCascades)=10 and the engine passes scale = FINT/10 (SCALE=FINT/YR, htgf.f:141).
 # MEASURED vs FVSwc_clean wct01 cycle-1 HTGF DEBUG: SCALE=1.0 at the 10-yr cycle, HTCON≡0 (no
-# height calibration), XHT≡1 (no HTGMULT).  See docs/WC_VARIANT_PORT_AUDIT.md (chunk-4 verdict).
+# height calibration), XHT≡1 (no HTGMULT).  See docs/archive/ports/WC.md (chunk-4 verdict).
 # =============================================================================
 
 # wc/htgf.f DATA — relative-height (RH) modifier coeffs by species shade tolerance (39 species).

@@ -8,7 +8,7 @@
 # height modifier (SMHMOD) scales POTHTG. IFOR=9 (>5) ⇒ the REGION-6 site curves (HTCALC CASE DEFAULT).
 #
 # MEASURED bit-exact vs FVSoc_clean DEBUG-HTGF (ocmin): LP tree-1 HTG=6.909, the 0.1"-regen GF/DF
-# HTG≈9. See docs/OC_VARIANT_PORT_AUDIT.md (C9 step 4).
+# HTG≈9. See docs/archive/ports/OC.md (C9 step 4).
 # =============================================================================
 
 """

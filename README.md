@@ -11,7 +11,7 @@ The validation doctrine is **bit-exact-or-cornered vs the live relinked Fortran 
 means a divergence that was *measured* and reduced to a named floating-point primitive
 (e.g. the `#206` OLDRN serial-correlation growth straddle, an RDPSRT self-thin tie-break,
 a DGSCOR/volume ULP) — not an unexplained difference. The full method is
-**[docs/DOCTRINE.md](docs/DOCTRINE.md)**.
+**[docs/design/DOCTRINE.md](docs/design/DOCTRINE.md)**.
 
 FVSjl is a translation of two USDA Forest Service works: the **Forest Vegetation Simulator** and the
 **National Volume Estimator Library (NVEL)**. Its models, equations, coefficients and behaviour all come from them.
@@ -19,7 +19,7 @@ See [Attribution](#attribution) for details.
 
 ## Roadmap progress
 
-✅ done · 🔄 in progress · ⬜ not started (updated 2026-12-29; details in [docs/ROADMAP.md](docs/ROADMAP.md))
+✅ done · 🔄 in progress · ⬜ not started (updated 2026-12-29; details in [docs/status/ROADMAP.md](docs/status/ROADMAP.md))
 
 | | Phase | Status |
 |:---:|---|---|
@@ -41,8 +41,8 @@ counterparts by the tiered suite. All 24 are at zero differing cells with an emp
 built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed: live crashes and endless loops,
 unset-variable reads, and BC/ON build fixes. Where that makes FVSjl differ from stock FVS, it is documented in
 [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). Certification is in progress: the code items are
-ported; one sweep of the FIA stands on the frozen engine follows. Latest integration on master: fields-1225 (2026-12-25). Full suite (378 files, 179,128 checks) and tiered check (all 24 variants, 2,488 cases, 0 differences) green on 2026-12-25 ([details](docs/CERTIFICATION_STATUS.md)). Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
-remaining work and estimates: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
+ported; one sweep of the FIA stands on the frozen engine follows. Latest integration on master: fields-1225 (2026-12-25). Full suite (378 files, 179,128 checks) and tiered check (all 24 variants, 2,488 cases, 0 differences) green on 2026-12-25 ([details](docs/status/CERTIFICATION_STATUS.md)). Per-variant numbers: **[docs/status/CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md)**;
+remaining work and estimates: **[docs/status/ROADMAP.md](docs/status/ROADMAP.md)**.
 
 | Cluster | Variants |
 |---|---|
@@ -91,11 +91,11 @@ per cycle vs freshly-relinked live FVS.
   cases are where **live FVS itself** SIGFPEs on extreme FIA geometry while FVSjl runs
   clean.
 - **Western / non-eastern.** The full-population sweep of the 15 FVS-ready non-eastern variants (688,903 stands) is run
-  once, on the frozen engine, under [docs/DOCTRINE.md](docs/DOCTRINE.md) (pause at ~100 unexplained divergences, dig each
+  once, on the frozen engine, under [docs/design/DOCTRINE.md](docs/design/DOCTRINE.md) (pause at ~100 unexplained divergences, dig each
   to a named primitive or a real bug, fix upstream-first, resume).
 - **Tiered integration suite — all 24 variants, 0 mismatches** against the strict live oracles: every `.sum` field and
   every cell of every output table, over the regime matrix (none / thin / plant / salvage / simfire / mistletoe / climate /
-  rootdis / econ / cover). Current state per variant: [docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md).
+  rootdis / econ / cover). Current state per variant: [docs/status/CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md).
 
 ## Install & run
 
@@ -112,7 +112,7 @@ julia --project bin/fvsjl-run.jl  stand.key  --variant IE   # Inland Empire (any
 julia --project bin/fvsjl-run.jl  stand.yaml --output csv -o out.csv
 ```
 
-Or use it as the program FVS, with FVS's own arguments, output files, stop points and restart ([docs/COMMAND_LINE.md](docs/COMMAND_LINE.md)):
+Or use it as the program FVS, with FVS's own arguments, output files, stop points and restart ([docs/guide/COMMAND_LINE.md](docs/guide/COMMAND_LINE.md)):
 
 ```bash
 ln -s "$PWD/bin/FVS" FVSie                                       # the variant comes from the name
@@ -121,7 +121,7 @@ ln -s "$PWD/bin/FVS" FVSie                                       # the variant c
 ./FVSie --restart=stand.stop                                     # and go on
 ```
 
-Programs that load FVS's shared libraries (rFVS, Python's `ctypes`) can load FVSjl's instead ([docs/LIBRARY.md](docs/LIBRARY.md)):
+Programs that load FVS's shared libraries (rFVS, Python's `ctypes`) can load FVSjl's instead ([docs/guide/LIBRARY.md](docs/guide/LIBRARY.md)):
 
 ```bash
 julia build/library/build.jl <output directory> ie sn            # → FVSie.so, FVSsn.so and what they need
@@ -154,53 +154,17 @@ julia --project bin/fvsjl-run.jl         out/163384065010854.key
 
 Worked examples (thinning, multi-stand, multi-scenario, semantic YAML, FIA export) are in
 [`examples/`](examples/). The three CLI tools and every workflow are in
-[docs/TOOLS.md](docs/TOOLS.md).
+[docs/guide/TOOLS.md](docs/guide/TOOLS.md).
 
 ## Documentation
 
-**Current status & method**
+Everything is listed in **[docs/README.md](docs/README.md)**. The usual starting points:
 
-- **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)** — the current per-variant tiered numbers
-  (cells off / compared), how work is gated, integration history, and the oracles.
-- **[docs/ROADMAP.md](docs/ROADMAP.md)** — phases, remaining work in priority order, estimates and risks.
-- **[docs/PORT_STATUS.md](docs/PORT_STATUS.md)** — the longer narrative: every variant, extension, and the FIA
-  full-population sweeps.
-- **[docs/DOCTRINE.md](docs/DOCTRINE.md)** — the validation doctrine and the fix-execution
-  method: bit-exact-or-cornered vs the live oracle, how to trace and fix a divergence,
-  and the FIA full-population sweep discipline.
-
-**Using FVSjl**
-
-- **[docs/TOOLS.md](docs/TOOLS.md)** — the three command-line tools and every workflow: run a
-  stand, convert `.key ↔ .yaml` / `.tre ↔ .csv`, and export FVS-ready FIA plots (by CN) to
-  standalone files. Start here to *do* something.
-- **[docs/COMMAND_LINE.md](docs/COMMAND_LINE.md)** — FVS's command line, stop points and restart, and the same from Julia.
-- **[docs/LIBRARY.md](docs/LIBRARY.md)** — FVS's API (`base/apisubs.f`): read and change a stand while it runs, from Julia or through shared libraries with the Fortran names.
-- **[docs/KEYWORDS.md](docs/KEYWORDS.md)** — every keyword FVSjl recognizes, each with a full
-  plain-English explanation of what it does, its parameters (position/units/defaults/codes),
-  and a worked `.key` + `.yaml` example.
-- **[docs/FORMATS.md](docs/FORMATS.md)** — the input formats: `.key`/`.yaml` (two YAML
-  flavors — an order-preserving keyword stream *and* a declarative `fvs-stand/v1`) and
-  `.tre`/`.csv`, plus how the keyword and tree files pair up, species groups, and variants.
-
-- **[docs/README.md](docs/README.md)** — the index of all documentation, including one file per variant.
-- **[docs/INTEGRATION_HISTORY.md](docs/INTEGRATION_HISTORY.md)** — what each merge into master contained.
-
-**Understanding the model**
-
-- **[docs/DECISION_FLOW.md](docs/DECISION_FLOW.md)** — a bird's-eye map of how a run
-  flows from input to output (the major routines and the conditions that gate them).
-- **[docs/decision_flow_fvsjl.html](docs/decision_flow_fvsjl.html)** — interactive
-  call-graph of **FVSjl** (click a node to expand its callees, hover for the code excerpt;
-  shape = scope, fill = port status). Open in a browser.
-- **[docs/decision_flow.html](docs/decision_flow.html)** — the same view of the **FVS
-  Fortran** semantics (the oracle FVSjl is validated against), for side-by-side reading.
-
-**Design**
-
-- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — how the code is shaped: explicit
-  state (no globals), pure kernels + stateful orchestration, Structure-of-Arrays tree
-  data, and variants via multiple dispatch.
+- **Run stands:** [TOOLS.md](docs/guide/TOOLS.md), [KEYWORDS.md](docs/guide/KEYWORDS.md) (every keyword with an example), [FORMATS.md](docs/guide/FORMATS.md)
+- **Replace FVS in other programs:** [COMMAND_LINE.md](docs/guide/COMMAND_LINE.md), [LIBRARY.md](docs/guide/LIBRARY.md)
+- **How far it is tested:** [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md), [ROADMAP.md](docs/status/ROADMAP.md), one page per variant in [docs/variants/](docs/variants/)
+- **How a run works:** [DECISION_FLOW.md](docs/design/DECISION_FLOW.md) with diagrams, [ARCHITECTURE.md](docs/design/ARCHITECTURE.md)
+- **What changed:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Why a rewrite
 
@@ -223,7 +187,7 @@ julia --project=. test/runtests.jl
 The main check is the **tiered suite** (`test/integration/test_tiered.jl`): 24 variants, 2,488 cases, every value of the `.sum`
 file and of the database tables compared with committed results of live FVS. The full suite adds tests of single keywords,
 extensions and routines, also against live FVS. The latest results are in
-**[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**.
+**[docs/status/CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md)**.
 
 ## Attribution
 
@@ -280,7 +244,7 @@ GitHub's "Cite this repository" button gives a ready citation, taken from [CITAT
   author  = {AlAila, BahaaEddin},
   title   = {{FVSjl}: a {Julia} port of the {Forest Vegetation Simulator}},
   year    = {2026},
-  version = {0.1.0},
+  version = {0.4.0},
   url     = {https://github.com/bahaelaila7/FVSjl}
 }
 ```

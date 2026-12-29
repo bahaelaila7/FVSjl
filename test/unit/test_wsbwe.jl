@@ -2,7 +2,7 @@
 # block reader (kw_wsbwe!) + the BWERAN MINSTD RNG + BWEINT/BLOCK-DATA defaults,
 # with the INERT-seam A/B.  WSBWE is a STAND-LEVEL defoliation model (BWEGO from
 # base GRINCR/GRADD, BWEINT from INITRE — no PPE dependency), so a stand oracle IS
-# relinkable and runs (scratchpad/wsbwe/FVSem_wsbwe = FVSem .o − base/exbudl.o +
+# relinkable and runs (wsbwe/FVSem_wsbwe (work file, not kept) = FVSem .o − base/exbudl.o +
 # wsbwe/*.o; WSBW-off ≡ stock is byte-identical, cksum-verified).  This beachhead
 # ports the reachable, self-contained numeric surface — the RNG — plus the block
 # reader; the defoliation → growth-loss/mortality effect path (BWEGO→BWEDR) is
@@ -11,7 +11,7 @@
 # VALIDATED HERE:
 #   * BWERAN  — pristine wsbwe/bweran.f, seed 55329 → 8-draw Float32 hex stream,
 #     BIT-EXACT vs the standalone gfortran-16 driver over the PRISTINE Fortran
-#     (scratchpad/wsbwe/driver_bweran.f).  IDENTICAL to LPMPB(MPRANN)/DFTM(TMRANN)/
+#     (test/oracle/drivers/wsbwe/driver_bweran.f).  IDENTICAL to LPMPB(MPRANN)/DFTM(TMRANN)/
 #     WWPB(BMRANN) — same MINSTD LCG (a=16807, m=2^31-1, ÷2^31), same seed 55329.
 #   * BWERSD  — reseed odd-forcing + LSET=false default-reset (bweran.f entries).
 #   * kw_wsbwe! — DEFOL/GENDEFOL/DAMAGE/OBSCHED parse into s.wsbwe.
@@ -24,7 +24,7 @@ const _FW = FVSjl
 
 _hexw(x::Float32) = uppercase(string(reinterpret(UInt32, x); base = 16, pad = 8))
 
-# --- golden from scratchpad/wsbwe/driver_bweran.f over pristine wsbwe/bweran.f ---
+# --- golden from test/oracle/drivers/wsbwe/driver_bweran.f over pristine wsbwe/bweran.f ---
 const _G_BWERAN = ("3EDDB57A", "3F5AB21B", "3F630A07", "3F2734C9",
                    "3EF4FB2C", "3F4AF646", "3F6E7B68", "3F67EA59")
 
@@ -135,7 +135,7 @@ const _WSBWE_MIN = "WSBW\nDAMAGE\nEND\n"
         # A WSBW block WITHOUT a DEFOL activity never enters wsbwe_cup! (wsbwe_go=false),
         # so it is byte-identical. (A firing DEFOL on a budworm-host stand now DOES change
         # the .sum — the effect path is LIVE; that path is validated end-to-end vs the live
-        # relinked oracle FVSem_wsbwe in scratchpad/wsbwe/ — see GOLDENS.md.)
+        # relinked oracle FVSem_wsbwe in test/oracle/drivers/wsbwe/ — see GOLDENS.md.)
         @test rows(min_key) == base        # WSBW/DAMAGE/END only (no DEFOL) ⇒ byte-identical
     end
 

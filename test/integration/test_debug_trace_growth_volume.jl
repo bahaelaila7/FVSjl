@@ -1,5 +1,5 @@
 # test_debug_trace_growth_volume.jl — the DEBUG text of the growth routines (DGF, DGDRIV, DGFASP, FINDAG, HTCALC, HTDBH, HTGF) and of the volume
-# routines (VOLS, FVSVOL with NATCRS, CFVOL, NBOLT, Ontario's VARVOL, GVRVOL and VOLONT) against live (docs/DEBUG_TRACE_GROWTH_VOLUME.md).
+# routines (VOLS, FVSVOL with NATCRS, CFVOL, NBOLT, Ontario's VARVOL, GVRVOL and VOLONT) against live (docs/testing/DEBUG_TRACE_GROWTH_VOLUME.md).
 #   <v>_g    growth, one stand of each variant          <v>_v    volume, the same stand
 #   <v>_h    HTDBH, called by the fire model            <v>_fia  volume under FIAVBC
 #   <v>_old  CFVOL and NBOLT through a VOLUME card      <v>_m5   the DVEE equations of CS, LS and NE        <v>_org  ORGVOLS

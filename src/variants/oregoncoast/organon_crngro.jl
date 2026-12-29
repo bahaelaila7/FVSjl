@@ -21,7 +21,7 @@
 # consumed the measured-then-ported DGRO). OG2 (end) uses DEADEXP=0-weighted (XIND=0) so needs none.
 #
 # MEASURED bit-exact vs the live FVSoc_clean oracle (scoped `DEBUG 1 / DGDRIV HTGF CROWN`, stand
-# S248112 / ocmin, 17 valid ORGANON trees) — the `ORG CROWN … CR2 …` dump. See docs/OC_VARIANT_PORT_AUDIT.md.
+# S248112 / ocmin, 17 valid ORGANON trees) — the `ORG CROWN … CR2 …` dump. See docs/archive/ports/OC.md.
 # =============================================================================
 
 # --- HCB_SWO HCBPAR(18,7): B0..B6 (height to crown base — DISTINCT from C2's A_HCB_SWO) ---------

@@ -1,6 +1,6 @@
 # ontario/site_coefficients.jl — SICOEF1/SICOEF2 (72x72) + BAMAX1(72) site-index
 # fan-out coefficients, transcribed from canada/on/sitset.f DATA blocks via a
-# dump of the compiled FVSon_g16 arrays (scratchpad/on/gen_site_coef.jl). The two
+# dump of the compiled FVSon_g16 arrays (on/gen_site_coef.jl (work file, not kept)). The two
 # matrices are sparse (616 nonzeros of 5184); built dense at load. SICOEF*[row,col]
 # matches Fortran SICOEF*(I,J); sitset uses row=ISISP and row=41 (aspen fallback).
 const ON_SICOEF_SP = Tuple{Int,Int,Float32,Float32}[

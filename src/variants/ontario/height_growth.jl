@@ -22,7 +22,7 @@
 # Transcendentals MUST be glibc single-precision expf/powf (via on_expf/on_powf in diameter_growth.jl):
 # native Julia exp/^ drift ~1 ULP; measured glibc = 0-mismatch. VALIDATED bit-exact (Float32-hex) vs
 # instrumented FVSon_g16 on ont01: HTNOW 8/8, HT10 8/8, final HTG 8/8, BA10 + QMD10 bit-exact
-# (scratchpad/on/replay_htont.jl vs /workspace/.onwork/FVSon_htgdump fort.773).
+# (on/replay_htont.jl (work file, not kept) vs /workspace/.onwork/FVSon_htgdump fort.773).
 # =============================================================================
 
 const ON_MtoFT = 3.28084f0   # common/METRIC.F77 (metres → feet)

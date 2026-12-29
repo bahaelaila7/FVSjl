@@ -1002,7 +1002,7 @@ end
 
 
 # ####################################################################################
-# SHRUB HALF (staged port; validated vs FVSem_g16 DEBUG goldens — see scratchpad/cover)
+# SHRUB HALF (staged port; validated vs FVSem_g16 DEBUG goldens — see test/oracle/drivers/cover)
 # ####################################################################################
 
 # ---- from cover_shrub.jl ----

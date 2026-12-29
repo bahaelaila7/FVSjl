@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Pillar-1 coverage report: full-population stratification (SN/NE/CS/LS) from the read-only FIA source DB.
-# Regenerates docs/fia_pillar1_coverage.md. Read-only (mode=ro) — safe to run alongside the sweep (no lock
+# Regenerates docs/archive/sweeps/fia_pillar1_coverage.md. Read-only (mode=ro) — safe to run alongside the sweep (no lock
 # contention: the sweep reads the same source DB and writes a SEPARATE fia_sweep.db; SQLite allows concurrent
 # readers). Documents that the FIA/FVS-compat sweep's coverage IS the stratified sample at full-population scale.
 # Usage: python3 test/harness/fia/pillar1_coverage.py
@@ -44,6 +44,6 @@ for v in ["SN", "NE", "CS", "LS"]:
     out.append("- site class: " + " ".join(f"{k}={sc[k]}({100*sc[k]//n}%)" for k in sorted(sc)))
     out.append("")
 out.insert(9, f"TOTAL across the 4 campaign variants: {grand} stands.\n")
-_docs = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "docs"))
+_docs = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "docs", "archive", "sweeps"))
 open(os.path.join(_docs, "fia_pillar1_coverage.md"), "w").write("\n".join(out) + "\n")
-print(f"wrote docs/fia_pillar1_coverage.md ({grand} stands across SN/NE/CS/LS)")
+print(f"wrote docs/archive/sweeps/fia_pillar1_coverage.md ({grand} stands across SN/NE/CS/LS)")

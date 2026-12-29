@@ -164,7 +164,7 @@ function ffe_live_carbon(s::StandState)
         # (vols.f:191-193). These give different merch cubics — e.g. carbon_ffe sp22 D10.4 H55 (norm 64.77):
         # FMSVL2 MCF = 11.2 (verified live via DEBUG FMDOUT), .sum merch_cuft_vol = 13.2. So for broken-top trees
         # (SN R8-Clark path) the stem merch is RECOMPUTED at the actual height to match FMSVL2; non-broken trees
-        # (299/300) keep merch_cuft_vol bit-exact. See docs/TOLERANCE_AUDIT.md 2026-07-05y.
+        # (299/300) keep merch_cuft_vol bit-exact. See docs/archive/audit/TOLERANCE_AUDIT.md 2026-07-05y.
         if _ffe_west_vol(s.variant)
             # Western FMSVOL ({v}/fmsvol.f:146-151): BIOLIVE's stem is FMSVL2 LMERCH=.FALSE. ⇒ MAX(X,TCF) (fmdout.f:247)
             # while the merch pool uses LMERCH=LVWEST=.TRUE. ⇒ MCF (fmcrbout.f:127) — both NATCRS on the actual

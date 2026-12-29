@@ -1,5 +1,5 @@
 # =============================================================================
-# io/debug_trace_cratet.jl — the DEBUG text of <v>/cratet.f (docs/DEBUG_TRACE_BASE.md).
+# io/debug_trace_cratet.jl — the DEBUG text of <v>/cratet.f (docs/testing/DEBUG_TRACE_BASE.md).
 # =============================================================================
 
 # CRATET prints with the ICYC = 1 of fvs.f:179.

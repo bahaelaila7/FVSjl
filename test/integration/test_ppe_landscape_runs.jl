@@ -177,7 +177,7 @@ end
     @test length(pot(a)) == 10 && pot(a) == pot(b)
     # s18: MECHPREP and BURNPREP are looked up by their dates and keep them; PRETEND is found early but keeps its card's date (act_card_date).
     # The program of 2014 saves ECON's cards by stand but not its state (ecnput.f), so PRETEND of stand A stops the cuts of stand B, too: the
-    # activities of stand B, the last eleven, are not compared (docs/PPE_PORT.md).
+    # activities of stand B, the last eleven, are not compared (docs/design/PPE_PORT.md).
     a, b = ppe_land_pair("s18"); k = findlast(startswith("ACT BASE THINBBA 1991"), act(a))
     @test length(act(a)) == 55 && k == 45 && act(a)[1:k+5] == act(b)[1:k+5]
     @test count(startswith("ACT ECON PRETEND 2010 DONE IN 2010"), act(b)) == 3 && count(startswith("ACT ESTB BURNPREP 2020 NOT DONE"), act(b)) == 3

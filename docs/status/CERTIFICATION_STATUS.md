@@ -1,0 +1,138 @@
+# FVSjl — certification status
+
+_Last updated 2026-12-29. Method: [DOCTRINE.md](../design/DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
+changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
+
+**In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
+(`.out`) and the DEBUG trace are ported and compared as well. No variant is certified yet: the full test suite on the final code and one last sweep of the FIA (Forest Inventory and Analysis) stands come first.
+
+## What "certified" means here
+
+A variant is certified when all of these hold on the exact master commit:
+
+1. The **tiered suite** (`test/integration/test_tiered.jl`, [test/harness/tiered/README.md](../../test/harness/tiered/README.md))
+   reports no unexplained cell. A cell is one value of the `.sum` file or of a database table that live FVS writes. It must
+   equal the live Fortran result at print precision. An exception needs an entry in
+   `test/fixtures/tiered/KNOWN_RESIDUALS.toml` with a measured cause; that list is empty today.
+2. The main text report (`.out`) equals live FVS as well, apart from dates, times and program version.
+3. The full test suite passes.
+4. The final certification sweep of the FIA stands has run on that code, and everything it found is fixed or explained.
+
+## Tiered suite
+
+Each variant has 10 to 12 stands, chosen to cover different conditions: FIA stands where the variant has them, FVS's own test
+databases for BC, and converted stands of a neighbouring variant for OC, OP and ON. Each stand runs under 6 to 11 management
+regimes, depending on what the variant's FVS build supports: none, thinning, salvage, planting (two date forms), fire,
+mistletoe, climate, root disease, economics, cover.
+
+| Group | Variant | Cases | Cells compared | Off |
+|---|---|---:|---:|---:|
+| Core | SN | 132 | 478,117 | 0 |
+|  | IE | 132 | 974,127 | 0 |
+|  | EM | 132 | 692,557 | 0 |
+|  | BM | 132 | 283,325 | 0 |
+| Western | TT | 110 | 511,958 | 0 |
+|  | NC | 110 | 246,850 | 0 |
+|  | PN | 110 | 513,395 | 0 |
+|  | EC | 110 | 317,671 | 0 |
+|  | WC | 110 | 345,365 | 0 |
+|  | SO | 110 | 823,342 | 0 |
+|  | UT | 110 | 520,506 | 0 |
+|  | KT | 110 | 666,684 | 0 |
+|  | CR | 110 | 435,352 | 0 |
+|  | CI | 110 | 216,098 | 0 |
+|  | AK | 90 | 433,208 | 0 |
+|  | CA | 100 | 439,154 | 0 |
+|  | WS | 110 | 564,828 | 0 |
+| Eastern | NE | 70 | 468,803 | 0 |
+|  | LS | 70 | 397,394 | 0 |
+|  | CS | 70 | 433,738 | 0 |
+|  | ON | 60 | 361,198 | 0 |
+| ORGANON | OC | 100 | 197,907 | 0 |
+|  | OP | 100 | 177,064 | 0 |
+| Canada | BC | 90 | 1,971,925 | 0 |
+| **All** | **24** | **2,488** | **12,470,566** | **0** |
+
+Cells counted on 2026-12-20. The last complete run, on 2026-12-25, had 0 differences in all 2,488 cases.
+
+## Known open items (2026-12-29)
+
+**The main text report (`.out`).** FVS prints a long report beside its data files: the echo of the keywords, the calibration factors, the
+activity log, the distribution of trees and volume by diameter, sample trees and the tables of the extensions. FVSjl writes it with
+`run_keyfile(…; output = :mainout)`. `test/integration/test_report.jl` compares 423 reports with live FVS line by line; only dates, times and
+the program version are masked.
+
+**The command line.** FVSjl can be started with FVS's arguments and has its stop points and restart ([COMMAND_LINE.md](../guide/COMMAND_LINE.md)). `test/integration/test_cmdline.jl` compares
+6 runs, 28 stops with restart and 29 command lines with live FVS in IE, SN, CS and BC. A stopped and restarted run gives what the run without a stop gives. FVS itself loses part of its state there
+(listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)), and a restart file cannot be exchanged between the two programs.
+
+**The API and the shared libraries.** The routines of `base/apisubs.f`, `base/cmdline.f` and `dbsqlite/dbstables.f` exist as Julia functions and in shared libraries with
+the Fortran names ([LIBRARY.md](../guide/LIBRARY.md)). `test/integration/test_api.jl` compares 11 scripts each in IE, SN, CS and BC with the Fortran libraries: every attribute at every
+stop point, and runs in which trees, species values, event monitor variables and activities are changed. rFVS itself has not been run, because R was not available.
+
+**Every code item is ported (135 of 135, 2026-12-29).** That includes what the project owner added since 2026-12-27: the blister rust text files, landscape runs, red alder
+plantations, leftover sawlog volumes, repaired insect models, the text of the DEBUG keyword, the command line with stop points and restart, the shared libraries, and
+repairs where live FVS has no defined answer. [TEST_MAP.md](../testing/TEST_MAP.md) names the test of each.
+
+There is no known fault that a normal run can meet. What is left out, and what could not be compared with a reference program, is listed under
+"What is not covered".
+
+Closed on 2026-12-27: the faults found through [fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern) (credited one by one in
+[FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)), the DBH cap and MORTMSB in every variant; USECFIM / CFIMCALC in BC and ON (fire/cfim.jl; all output tables of the test cases equal a private build with a fixed random
+seed, stock seeds from the clock; the text reports too); several SIMFIREs in one run; FUELMODL and DEFULMOD records; top-killed trees (TOPKILL, HTGSTOP) keep the reduced crown in every variant and the permanent-kill test uses the variant's
+own bark ratio; the species field of every keyword follows spdecd.f, species groups included; ECON prices by species group; FIAVBC with several stands in one
+run; the SO fire model's first year. Live cases for these are in test/fixtures/kwmethods and test/fixtures/fiavbc.
+
+Closed since 2026-12-25: GROWTH measurement periods with inventory dead (all variants), a tree file whose last record is rejected, the insect
+models, blister rust in IE and CR, and the LS planting stand that stops live (the underflow already described under VARMRT in FVS_SOURCE_BUGS.md; FVSjl equals the
+traps-off run).
+
+**Insect models.** The stock builds do not link them. FVSjl runs the Douglas-fir beetle, the mountain pine beetle, the budworm, the tussock moth and
+blister rust in every variant that has a host tree of the model. Where FVS has no host table for the variant, it is made of those of other variants (`data/insect_hosts.csv`). The tussock moth, POPDYN, GENDEFOL and SETPRBIO follow a repaired FVS (`docs/patches/insects_*.patch`),
+because the FVS code has faults. The westwide pine beetle (BMIN) runs in landscapes, and in an ordinary run as a landscape of one stand. Reasons and validation:
+[FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md), "Insect models".
+
+Also closed on 2026-12-27: the text reports of the blister rust model (BROUT, BRTLST, BRCLST, CANFMT); ORGANON volumes for red alder plantations
+(model type 4); sawlog volume left over from a FIAVBC stand in a western run; the root disease input summary in the main report; and values
+FVS keeps between routines that FVSjl had recomputed (stand density after a fire, relative density after CUTS drops empty records, the cut code
+of a reused record slot, the fire model after an insect model in the same cycle). Cases: test/fixtures/whole_runs.
+
+## What is not covered
+
+- **ACD (Acadian).** A separate variant in the FVS source tree. Out of scope by decision of the project owner.
+- **Insect and rust models without a host tree**: a model block gives FVS11, as in live, in a variant that grows none of its hosts (the Douglas-fir beetle in SN, for example). The table is in
+  [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md), "Insect models". In the variants for which FVS never had the model, FVSjl agrees with a private build that has the same host tables; nobody has fitted the models there.
+- **Ported, but without a reference program to compare with:** landscape runs (PPE, several stands together) in metric units, and their pine beetle outside BM
+  ([PPE_PORT.md](../design/PPE_PORT.md)).
+- **DEBUG lines about storage positions:** 20 lines of the landscape trace give places in FVS's scratch files, which FVSjl does not have. Left out by decision of the project owner.
+
+Where live FVS has no defined answer, FVSjl gives that of a repaired build: the JB2 and Honer maple volume equations, BC trees of more than 50 logs, and the insect
+models. These are compared with private builds, not with a released program; each has a line "Divergence from stock FVS" in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
+
+## Where FVSjl differs from stock FVS
+
+FVSjl reproduces live FVS, faults included, with one exception: where live crashes, never ends, or reads a variable that was
+never set, FVSjl completes the run. Each such place has a "Divergence from stock FVS" line in
+[FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
+
+## Oracles
+
+The reference programs ("oracles") are the FVS Fortran programs, one per variant: `/workspace/.fvsup/oracles/FVS<v>_up`. They
+are built from upstream FVS main `5fa2d247` and the volume library NVEL `3d9780de` (heads of December 2026) with the upstream
+compiler flags and only the patches that are needed:
+
+- `fvs-01` to `fvs-15` and `nvel-01` to `nvel-03`: crashes, variables read before they are set, and the interface and
+  source-list faults of BC and ON;
+- since 2026-12-25 the corrected mortality search (`fvs-02`, reported by Dr. Aaron Weiskittel, University of Maine) and the root
+  disease radius guard (`fvs-21`).
+
+The build script is `/workspace/.fvsup/tmp/strict/build_strict.sh`. Faults found later are patched only in private builds; the
+patches are in [patches/](../patches/) and the bug file names each build. Patch files named `unapplied_*` are proposals for
+faults that FVSjl reproduces.
+
+Some test cases stop the shared oracle on a floating-point trap although its result is usable. Those references come from the
+same program with the traps switched off; each `make_goldens.py` lists them by name (`NOTRAP`).
+
+The `PROVENANCE.toml` files of the tiered fixtures name the build of 2026-12-20 that wrote the references. The later builds
+were checked to give the same results on all tiered cases, except for intended changes in BC. Older oracle sets are described in
+[INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md). Shared oracle programs are never changed without the project owner's approval.

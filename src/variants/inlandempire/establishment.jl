@@ -176,7 +176,7 @@ end
 # FTEMP = 1/(1+exp(-(PN + ESB - ESB1)))·STOADJ (estab.f:579). Coefficients verbatim
 # from estock.f DATA statements. VALIDATED bit-exact vs live FVSie instrument on
 # iet01 stand-4: IHAB=10→IEQ=3, inputs {SLO=0.30, ASPECT=5.498, ELEV=34, BAA=1,
-# IPREP=1, TIME=1, SQREGT=1} → PN=0.2116 (oracle 0.2116). See docs/AUTOES_CHUNK_PLAN.md.
+# IPREP=1, TIME=1, SQREGT=1} → PN=0.2116 (oracle 0.2116). See docs/archive/plans/AUTOES_CHUNK_PLAN.md.
 # =============================================================================
 
 const _IE_ESTOCK_SHAB = Float32[1.14975, 0.070196, -0.115832, 0.0, 0.539949, -0.060377, 0.0,
@@ -293,7 +293,7 @@ end
 # ITPP≥k (else 0); the caller (estab.f) normalizes to a cumulative and draws the species count via RNG.
 # NOTE: XCOS=cos(aspect)·SLO, XSIN=sin(aspect)·SLO (estab.f:480-481) — the SLO-weighted aspect (distinct
 # from ESTOCK's plain XCOSAS/XSINAS). VALIDATED bit-exact vs live FVSie (iet01 stand-4, ISER=4/ITPP=2/TPP=2):
-# PSPE=(0.543, 0.393, 0, 0, 0, 0) = oracle. SPEHAB verbatim from esblkd.f. See docs/AUTOES_CHUNK_PLAN.md.
+# PSPE=(0.543, 0.393, 0, 0, 0, 0) = oracle. SPEHAB verbatim from esblkd.f. See docs/archive/plans/AUTOES_CHUNK_PLAN.md.
 # =============================================================================
 
 # SPEHAB[iser, j] (esblkd.f, ESCOM2 SPEHAB(5,4)) — series 1-5 (DF/GF/WRC/WH/SAF) × species-count index 1-4.
@@ -470,7 +470,7 @@ end
 # Same 10-species logistic × occupancy pattern as ie_espadv, with the EXCESS tables FHAB(16,10)/FPRE(4,10)
 # (esblkd.f:117-153). Quirks: WH(5) uses FPRE(IPREP,7) & has no FHAB; various per-species IFO/OVER/IPHY bumps.
 # VALIDATED BIT-EXACT (3 dp, all 10 sp) vs live FVSie (iet01 stand-4, TIME=1): PXCS=(.045 .005 .080 .327 .242
-# .194 .043 .001 .025 0) = oracle. See docs/AUTOES_CHUNK_PLAN.md.
+# .194 .043 .001 .025 0) = oracle. See docs/archive/plans/AUTOES_CHUNK_PLAN.md.
 # =============================================================================
 
 # FHAB[ihab, species] (16×10, esblkd.f DATA col-major). species WP WL DF GF WH RC LP ES AF PP.
@@ -1758,7 +1758,7 @@ end
 # AUTOES scheduler (esnutr.f) — decides, per cycle, whether the automatic
 # establishment tally fires and with what NTALLY. Mirrors the esnutr.f control
 # flow: (1) LAUTAL removal path, (2) 20-yr disturbance continuation, (3) LINGRW
-# ingrowth. Measured bit-exact on iet01 stand-4 (see docs/AUTOES_CHUNK_PLAN.md A3).
+# ingrowth. Measured bit-exact on iet01 stand-4 (see docs/archive/plans/AUTOES_CHUNK_PLAN.md A3).
 #
 # Returns (fire::Bool, ntally::Int) — `ntally` is the value ESTAB receives (99
 # for ingrowth, 1 for a removal disturbance, 2 for a continuation). Mutates

@@ -10,7 +10,7 @@
 #   3. CONVERT trees     .tre  <-> .csv
 #   4. UNRAVEL the semantic YAML (format: fvs-stand) -> .key for stock FVS
 #
-# Full reference: docs/FORMATS.md (formats) and docs/KEYWORDS.md (every keyword).
+# Full reference: docs/guide/FORMATS.md (formats) and docs/guide/KEYWORDS.md (every keyword).
 # =============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."          # → the FVSjl project root

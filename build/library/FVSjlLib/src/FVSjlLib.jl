@@ -1,4 +1,4 @@
-"What the compiled library holds: FVSjl and the two entries that fvsjl_call.c uses. See docs/LIBRARY.md."
+"What the compiled library holds: FVSjl and the two entries that fvsjl_call.c uses. See docs/guide/LIBRARY.md."
 module FVSjlLib
 using FVSjl
 

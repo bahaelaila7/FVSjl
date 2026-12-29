@@ -1,4 +1,4 @@
-# test_debug_trace_extensions.jl — the DEBUG text of the extensions against live FVS (docs/DEBUG_TRACE_EXTENSIONS.md).
+# test_debug_trace_extensions.jl — the DEBUG text of the extensions against live FVS (docs/testing/DEBUG_TRACE_EXTENSIONS.md).
 #   <v>_fire* ie_svs   the fire model, with a fire, treatments, salvage; the SVS files         ie_rd*    root disease
 #   <v>_mist           dwarf mistletoe (bc: the BC model)                                      ie_cover* ie_clim   COVER, Climate-FVS
 #   <v>_ins_*          the DEBUG cards of the insect blocks; the budworm by name               ie_rust_* blister rust
@@ -36,7 +36,7 @@ const _DXT_PPE = r"^ IN ([CD]?H?D?STASH|DSTASH|CHDSTH|CHSTSH|GETSTD|PUTSTD: ISTN
 # bm_wwpb_3: SDICAL of 2014 adds up the trees in record order, today's by species; the last digits of the mortality and of BMSDIT's basal areas follow.
 # IEVACT counts down from the size of the activity table, 2000 in 2014 and 4000 today.
 _dxt_ppe(t, c) = [replace(l, r"(ISNKEY\(ISTND,1:4\)=).*" => s"\1", r"(IEVACT\( *\d+,4&5\)=)[\d ]{8}" => s"\1") for l in ppe_norm(t) if !isempty(strip(l)) && !occursin(_DXT_PPE, l) && !(c == "bm_wwpb_3" && startswith(l, " IN BMSDIT: ISTND="))]
-# ec_land_econ: the stands of 2014 share their ECON totals (docs/PPE_PORT.md), so the two economic reports are left out.
+# ec_land_econ: the stands of 2014 share their ECON totals (docs/design/PPE_PORT.md), so the two economic reports are left out.
 const _DXT_ECON = r"^ +(SPECIES +MIN +MAX|SMALL-END DIB|-------  +---|YEAR = \d{4} - PRETEND|[A-Z]{2} +\d+\.\d +\d+\.\d  +\d|\d{4} +\d+ +(NO|YES) +-?\d|Totals )|^HARVEST VOLUME AND GROSS VALUE REPORT"
 function _dxt_land(c, v)
     d = mktempdir(); k = joinpath(d, "e.key"); write(k, read(joinpath(_DXT_DIR, "$c.key")))
