@@ -37,6 +37,12 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - A management id with an apostrophe keeps it when the database was opened before the `MGMTID` card, and stand pictures without a stand name have FVS's title.
 - A stand cut off by `STOP` before `PROCESS` leaves its row in `FVS_Cases`, as in FVS, and the empty work files `_RegenRpt.txt` and `_genrpt.txt`; `_genrpt.txt` also stays, with the tables, after a run with the fire extension in which no report was asked for.
 - `NOTREES` with tree data in the database no longer gives the warning FVS09.
+- `SNAGINIT` in a year with a fire: the snags come after that year's reports, as in FVS.
+- `CARBCALC` with the Jenkins method also applies to the harvested products.
+- `CRNMULT` for the inventory crowns only: the multiplier stays in force for a species without trees in the inventory, as in FVS.
+- Snag volumes: red alder on the Siuslaw in OP, and other species on the Colville in KT.
+- SO: with stand pictures, the crowns of the inventory's dead trees are counted from the first year.
+- The potential fire report uses the stand density from before a fire of the same year, LS takes the season of the potential fire, and the crown fire test uses the heat content of FVS when the first fuel model is 106.
 
 ## 0.4.1
 

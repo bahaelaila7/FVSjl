@@ -248,3 +248,6 @@ end
 # fmfint.f:108-115 heat content: model 106 (GR6) 9000, else ULHV under IFLOGIC=2, else 8000 BTU/lb
 _fm_lhv(s::StandState, fm::Integer)::Float32 =
     fm == 106 ? 9000f0 : (s.fire !== nothing && s.fire.user.iflogic == 2 ? s.fire.user.ulhv : 8000f0)
+# Its FTYP = 2, ICALL = 1 call computes model 10, but the test on 106 reads FMOD(INB), INB = 1: with 106 as the stand's first
+# model, model 10 gets 9000 as well.
+_fm10_lhv(s::StandState, models)::Float32 = _fm_lhv(s, isempty(models) ? 10 : Int(first(models)[1]))

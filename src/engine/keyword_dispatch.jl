@@ -2276,17 +2276,29 @@ function crn_state(c::Control, sp::Integer, year::Integer, lstart::Bool, def_dhi
             last = best
         end
         # crown.f statement 60 after the LSTART pass — which CRATET runs only `IF(MISSCR)`; with no missing crown cycle 1's
-        # activities fire in cycle 1's own (non-LSTART) CROWN and a DUB-FLAG multiplier simply persists.
-        (q == 0 && !lstart && icflg && c.crn_lstart_pass) && (mult = 1f0; icflg = false)
+        # activities fire in cycle 1's own (non-LSTART) CROWN and a DUB-FLAG multiplier simply persists. A species without
+        # records then never gets there (`IF(I1 .EQ. 0) GO TO 70`): its multiplier persists too.
+        (q == 0 && !lstart && icflg && c.crn_lstart_pass && _crn_at_start(c, sp)) && (mult = 1f0; icflg = false)
     end
     return (mult, dlow, dhi, icflg)
+end
+"Whether species `sp` had live records in CRATET's CROWN pass."
+_crn_at_start(c::Control, sp::Integer) = sp <= length(c.crn_lstart_sp) && c.crn_lstart_sp[sp]
+function crn_lstart_species!(s::StandState)
+    v = s.control.crn_lstart_sp
+    any(m -> m.kind === :crn, s.control.multipliers) || !isempty(s.control.crn_left) || s.control.ev_x.ppe !== nothing || return empty!(v)
+    fill!(resize!(v, MAXSP), false)
+    @inbounds for i in 1:s.trees.n
+        s.trees.species[i] > 0 && (v[s.trees.species[i]] = true)
+    end
+    return v
 end
 "Landscape runs: what CROWN leaves for the next stand, after the inventory's call (`lstart`) or that of the cycle which starts in `year`."
 function crn_keep!(P, s::StandState, year::Integer, lstart::Bool)
     c = s.control; (lstart && !c.crn_lstart_pass) && return
     (isempty(P.crn) && !any(m -> m.kind === :crn, c.multipliers)) && return
     x = [crn_state(c, sp, year, lstart, s.variant isa SoutheastAlaska ? 999f0 : 99f0) for sp in 1:MAXSP]
-    P.crn = lstart ? [i ? (1f0, lo, hi, false) : (m, lo, hi, i) for (m, lo, hi, i) in x] : x                       # crown.f statement 60
+    P.crn = lstart ? [i && _crn_at_start(c, sp) ? (1f0, lo, hi, false) : (m, lo, hi, i) for (sp, (m, lo, hi, i)) in enumerate(x)] : x                       # crown.f statement 60
     return
 end
 "CRNMLT, DLOW, DHI and ICFLG of every species as the projection of `s` leaves them for the next stand of the run; empty: the DATA values."

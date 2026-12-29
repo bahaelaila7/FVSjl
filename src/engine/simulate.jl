@@ -57,6 +57,7 @@ function setup_calibrate!(s::StandState)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
     (s.variant isa OregonCoast || s.variant isa Olympic) && (dbg_sec!(s, :heights); dbg_prepare_crowns!(s))
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
+    crn_lstart_species!(s)
     dbg_sec!(s, :sitear)
     s.variant isa Utah && ut_cratet_site_adjust!(s)   # ut/cratet.f:99-150 50-yr-base SITEAR (TEMCCF on NOTRE-expanded PROB)
     s.variant isa Teton && tt_cratet_site_adjust!(s)  # tt/cratet.f:99-148 the same conversion, same NOTRE-expanded TEMCCF
@@ -613,6 +614,7 @@ function compute_density!(s::StandState; cratet_ind::Bool = false)
     # RELDEN 1-2 ULP off (MEASURED FVSbc_dbfix SkyRanch-Control cycle-2 REGENT RELDEN 4135C00A live / 4135C073 jl ⇒ every
     # small-tree HTGRL 1-3 ULP low).
     s.plot.relative_density = stand_ccf(s)
+    s.variant isa SouthCentralOregon && s.fire !== nothing && _so_sngcoe_california(Int(s.plot.user_forest_code)) && _api_reldsp!(s)   # RELDSP: so/fmcfmd.f reads it
     return s
 end
 
@@ -860,7 +862,7 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
         s.fire.atemp = ev[4]; s.fire.mortcode = Int32(ev[5]); s.fire.psburn = ev[6]
         s.fire.burnseas = Int32(ev[7])
     end
-    compute_density!(s)
+    # no DENSE after FMBURN: BA, AVH, RELDEN and RMSQD stay the pre-fire ones until GRADD's (gradd.f:192)
     return fm
 end
 
@@ -1206,7 +1208,6 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         end
     end
     empty!(s.fire.fmicr)
-    compute_density!(s)
     return (mort, tripled)
 end
 

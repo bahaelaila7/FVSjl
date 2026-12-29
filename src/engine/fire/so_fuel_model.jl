@@ -65,16 +65,9 @@ function _so_r5_eqwt!(eqwt::Vector{Float32}, s::StandState, percov::Float32)
     t = s.trees; fs = s.fire
     alg(x, x1, x2) = _cr_algslp2(Float32(x), Float32(x1), Float32(x2), 0f0, 1f0)
     wd = _so_sospdm(s)
-    # RMSQD, AVH, RELDEN / RELDSP(7,9) of the current tree list (dense.f / avht40.f quantities)
-    tp = 0f0; sd2 = 0f0; relden = 0f0; rel7 = 0f0; rel9 = 0f0
-    ifor = Int(s.plot.forest_idx)
-    @inbounds for i in 1:t.n
-        p = t.tpa[i]; d = t.dbh[i]; tp += p; sd2 += d * (d * p)
-        c = so_tree_ccf(Int(t.species[i]), d, t.height[i]; ifor = ifor) * p
-        relden += c
-        t.species[i] == 7 && (rel7 += c); t.species[i] == 9 && (rel9 += c)
-    end
-    rmsqd = tp > 0f0 ? sqrt(sd2 / tp) : 0f0
+    # RMSQD, AVH, RELDEN, RELDSP(7,9): the last DENSE's, which a fire of this year does not change
+    relden = s.plot.relative_density; rel7 = s.plot.sp_relden[7]; rel9 = s.plot.sp_relden[9]
+    rmsqd = s.plot.qmd
     avh = s.plot.avg_height
     @inbounds for i in 1:33
         w = wd[i]; w > 0f0 || continue

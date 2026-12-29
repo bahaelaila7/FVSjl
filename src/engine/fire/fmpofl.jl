@@ -67,7 +67,7 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
     # FM10 at FWIND = SWIND·0.4 (fmcfir.f:122-143: FMFINT(…,2,HPA2,1) ⇒ FMGFMV(IYR,10), no interpolation)
     dbg_any(s) && _tr_fmfint(s, models, mois, Float32(swind) * 0.4f0, dpmod, 2, 1)
     load, sav, depth, mext = _fm10(s); depth *= dpmod            # FMGFMV(IYR,10) too applies DEPTH = DEPTH*DPMOD (fmgfmv.f:138)
-    r10 = rothermel_surface_fire(load, sav, depth, mext, mois; wind = Float32(swind) * 0.4f0, slope_tan = s.plot.slope, lhv = _fm_lhv(s, 10))
+    r10 = rothermel_surface_fire(load, sav, depth, mext, mois; wind = Float32(swind) * 0.4f0, slope_tan = s.plot.slope, lhv = _fm10_lhv(s, models))
     b = 0.02526f0 * fpow(f.ssigma, 0.54f0)                                            # fmcfir.f:146
     oact = 0f0
     if r10.xio < 1f0                                                                   # `IF (SIRXI(2) .LT. 00001)` — integer 1
@@ -398,8 +398,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         # that reads FWIND (CR/TT/UT LP, PP, MC branches) sees the SCENARIO wind, not the SIMFIRE/default fs.swind
         # (MEASURED FVStt_g16 1856089798290487 SALVAGE 2033: LP cover, >1000 TPA, FMAVH>10 — severe FMD 5, moderate FMD 8
         # live; jl took the severe wind for both ⇒ moderate Fuel_Mod1 5).
-        swind_save = fs.swind
-        fs.swind = typeof(fs.swind)(swind)
+        swind_save = fs.swind; seas_save = fs.burnseas
+        fs.swind = typeof(fs.swind)(swind); fs.burnseas = Int32(burnseas)      # and BURNSEAS = POTSEAS (LS's fuel models read it)
         tr && _tr_fmmois(s)
         models = tr_mute(s, tr && !(fs.user.iflogic == 0 && _pofl_reselect(s.variant))) do      # the others keep FMCFMD3's
         (s.variant isa Ontario && !fs.user.lusrfm && fs.user.iflogic == 0) ? _on_pofl_models(fs, Int(year)) :
@@ -407,7 +407,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
                  select_fuel_models(s, mois; fire_basis = fire_basis, year = year,
                                     shrub_phase = fire_basis ? 2 : 1, actcbh = cf.actcbh) : base_models   # post-burn FMCFMD3 (fmmain.f:190) = call 2
         end
-        fs.swind = swind_save
+        fs.swind = swind_save; fs.burnseas = seas_save
         if tr
             dbg(s, "FMPOFL") && trf(s, "(' IN FMPOFL CALLING FMFINT, FMOIS=',I2)", fmois)
             _tr_fmfint(s, models, mois, fwind, dpmod, fmois, 1; year = Int(year))

@@ -859,9 +859,6 @@ function sum_part5!(run::SumRun, wwpb_barrier)
         fire_this_cycle && _ffe_reports!()
         # SNAGINIT is processed at the top of FMSNAG (fmsnag.f:88-100), i.e. inside the annual loop that follows the
         # reports, so its snags first surface in the NEXT cycle's report.
-        if snaginit_pending && fire_this_cycle
-            ffe_add_snaginit!(s); snaginit_pending = false
-        end
         # FVS_Hrv_Carbon: collect AFTER this cycle's cut so year r.year's harvest is booked (KYR=1),
         # matching FMCHRVOUT. Habitat default 1 (SC); SE (2) applies to specific national forest codes.
         # FFE annual fuel loop BEFORE growth (report→fuel→grow). FVS interleaves the annual fuel steps
@@ -923,7 +920,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
         end
         chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
                     st.control.fatal && return nothing           # FMBURN's fatal: nothing more is written this year
-                    (fire_cycle || pf_fire || cp_fire) && compute_density!(st)
+                    # no DENSE here: BA, AVH, RELDEN and RMSQD stay those of before the fire until the next cycle's DENSE
                     fire_cycle && _carb_push(st)
                     cp_fire && push!(canprof_collect, (Int(r.year), canopy_crfill(st; fmicr = st.fire.fmicr)))
                     pfr = nothing
@@ -937,6 +934,8 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                                            shrub_phase = 2)
                     end
                     fm_end(st, pfr)
+                    snaginit_pending && (ffe_add_snaginit!(st); snaginit_pending = false)   # the FMSNAG of the annual loop that follows
+                    nothing
                 end) : nothing
         # PotFire tree-list half (FMEFF ICALL=1 + FMPOFL_FMPTRH) at the FMMAIN seam of a non-fire cycle: FVS's FMMAIN
         # RNG state and TRIPLEd record list; the fire behaviour was sampled on the year-start fuels in _ffe_reports!.
@@ -963,7 +962,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                 seam_fuel && ffe_fuel_update!(st, per)
                 nothing
             end)
-        snaginit_pending && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
+        snaginit_pending && !fire_this_cycle && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
         run.gc = grow_increments!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                          fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
                          wwpb_barrier = wwpb_barrier)   # (PPE mode-2 LIVE seam)

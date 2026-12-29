@@ -100,6 +100,9 @@ function oc_op_nocut_vol(s::StandState, sp::Int, d::Float32, h::Float32)
             v = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp, iregn = 6,
                            board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0)
+        elseif startswith(se, "NVB")                           # 612 red alder NSVB, as PN (BRKHT 0: LVD is ' ' for FMSVOL)
+            v = cr_nvb_vol(eq, d, h; bark = bark, topd = tpd, stump = stp, bftopd = c.sp_bf_topd[sp], iregn = 6, brkht = 0f0)
+            tcf = v[1]; v4 = v[4]
         else
             v1, _, v4, _ = r6_behre_vol(d, h, bark, op ? pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]) : ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), 0f0, nothing,
                                         nothing; mtopp = tpd)                  # (VOL1, VOL2, VOL4, HT1PRD)
@@ -174,10 +177,14 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     elseif v isa CentralRockies                                # cr: NVEL DVE / NVB / FW2 (compute_volumes_cr!)
         tcf, mcf = cr_nocut_cuft(s, sp, d, h)
         return (tcf, mcf, cr_bratio(s.coef.species, sp, d, Int(s.plot.model_type)), true)
-    elseif v isa Kootenai                                      # kt: FW2 only (compute_volumes_kt!)
+    elseif v isa Kootenai                                      # kt: FW2, 616BEHW (compute_volumes_kt!)
         bark = KT_BKRAT[sp]                                    # kt/bratio.f BRATIO = BKRAT(IS)
-        startswith(eq, "I") || return (0f0, 0f0, bark, false)
         c = s.control; tpd = c.sp_top_diam[sp]                 # NATCRS CF call: the species' TOPD/STMP/DBHMIN
+        if startswith(se, "616BEHW")                           # OT on the Colville, as compute_volumes_kt!
+            v1, _, v4, _ = r6_behre_vol(d, h, bark, frmcls_ifix(c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = tpd)
+            return (max(v1, 0f0), d >= c.sp_dbh_min[sp] ? max(v4, 0f0) : 0f0, bark, true)
+        end
+        startswith(eq, "I") || return (0f0, 0f0, bark, false)
         iregn = kt_iregn(s); bcor, mopt = iregn == 6 ? ('N', 23) : ('Y', 22)       # as compute_volumes_kt!: the region-6 rules on the Colville (621)
         w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = iregn, board_cor = bcor, merch_opt = mopt, sf_hs = true)
         return (max(w[1], 0f0), d >= c.sp_dbh_min[sp] ? max(w[4] + w[7], 0f0) : 0f0, bark, true)

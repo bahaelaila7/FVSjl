@@ -754,6 +754,7 @@ mutable struct Control
     # dead record lacks a crown. Only then do cycle 1's CRNMULT activities fire at LSTART and a DUB-FLAG entry get
     # reverted by crown.f statement 60; otherwise they fire in cycle 1's own CROWN and persist (see crn_mult_band).
     crn_lstart_pass::Bool
+    crn_lstart_sp::Vector{Bool}      # species with live records in that pass (ISCT(ISPC,1) > 0): the others never reach statement 60; empty: none
     crn_left::Vector{Tuple{Float32,Float32,Float32,Bool}}   # crown.f's SAVEd CRNMLT, DLOW, DHI, ICFLG at the start of the stand (crn_left(prev)); empty: the DATA values
     # CALBSTAT (initre.f:2757-2763 option 83) fields 2/3: FNMIN (min DG observations to calibrate the large-tree DG model,
     # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
@@ -904,6 +905,7 @@ function Control()
         Any[], false, false,                                     # regen_rows, regen_tally_off, dbs_summary2
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
+        Bool[],                                                  # crn_lstart_sp
         Tuple{Float32,Float32,Float32,Bool}[],                   # crn_left
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
         false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags

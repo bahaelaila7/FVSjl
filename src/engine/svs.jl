@@ -1745,6 +1745,8 @@ function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, n
     _svs_fmprob_set!(sv, s.trees.tpa, s.trees.n)                         # svstart.f:76 (= cycle 1's FMSDIT, grincr.f:230)
     iy1 = Int(current_cycle_year(s))
     if _svs_lfmon(s)
+        # svstart.f:80 is SO's first FMCBA: ALLDWN/DECAYX/FALLX are set before cycle 1's FMSDIT and CUTS (fuel_additions.jl fmscro!)
+        s.variant isa SouthCentralOregon && _so_snag_params!(s)
         _svs_with_fmcba_cwd(s, sv) do
             dbg_any(s) && _tr_svstart(s, s.fire.cwd)
             _svout!(s, sv, iy1, 0, "Inventory conditions"; icyc = 0)

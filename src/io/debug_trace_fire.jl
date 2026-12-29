@@ -243,7 +243,7 @@ function _tr_fmfint(s, models, mois, fwind::Float32, dpmod::Float32, ftyp::Int, 
         dg && trf(s, "(' FMGFMV, ND=',I2,' NL=',I2,' SUMPS=',F10.3,'DEPTH=',F7.3)", nd, nl, Float32(sum(trunc(Int, x) for x in view(sav, 1:2, 1:4))), depth)
         s.control.fatal && return
         depth *= dpmod
-        r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
+        r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = one ? _fm10_lhv(s, models) : _fm_lhv(s, fm))
         byram += r.byram * w; ssig += r.sigma * w; sxir += r.xir * w
         d || continue
         mps, isize = _rg_class_order!(load, sav, noclas)
