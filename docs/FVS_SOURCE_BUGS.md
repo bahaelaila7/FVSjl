@@ -2815,7 +2815,7 @@ Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.
   fort.27 instead of <key>.fst.
 
 **Divergence from stock FVS:** FVSjl stores the whole state, so the stopped and the restarted run together give what the run without a stop gives (test_cmdline.jl). Like FVS it leaves out
-the table of the example trees. The file has its own format; files of the Fortran FVS are neither read nor written yet. Upstream draft: fvs-78.
+the table of the example trees. The file has its own format. FVSjl also reads the files of the Fortran FVS, and writes them with `--stopformat=fvs`; what those cannot hold is lost there too (docs/guide/RESTART_FILES.md). Upstream draft: fvs-78.
 
 ## metric/dbsqlite/dbsmis.f:450-454 — FVS_DM_Stnd_Sum_Metric holds only the first year (BC, ON; not patched)
 
@@ -3011,6 +3011,35 @@ What is there depends on the variant. MEASURED in the sweep pilot:
 Patch: `docs/patches/ecvol_log_limit.patch` (both loops end at MAX_LOGS). With it all three stands run, and FVSjl gives the same output.
 
 **Divergence from stock FVS:** FVSjl keeps the first 20 logs, as the patched program does. Upstream draft: fvs-106.
+
+## rd/rdshrk.f:258 — more shrinking centers than centers (western variants with RDIN; 2026-12-29, not patched in the shared oracles)
+
+RDSHRK stops NSCEN - ISHR centers from shrinking and takes them from the list IPNT, which has only NCENTS entries. NSCEN, the number of shrinking centers, can be larger than NCENTS once
+centers have disappeared. The loop then uses whatever IPNT holds behind the list as an index into SHCENT and RRATES. MEASURED in the sweep pilot: FVSbm (BM-1-16) and FVSwc (WC-1-5) end with
+a segmentation fault at rdshrk.f:267. Patch: `docs/patches/livecrash_rdshrk_centers.patch` (at most NCENTS steps).
+
+**Divergence from stock FVS:** FVSjl stops at the last center, as the patched programs do. Upstream draft: fvs-107.
+
+## ie/cftopk.f, kt/cftopk.f — a tree that is broken below the stump (every variant with VOLUME; 2026-12-29, not patched in the shared oracles)
+
+CFTOPK takes the volume between the stump and the break from the taper curve. A VOLUME card can set the stump higher than the break, or higher than the tree. BEHRE then takes the logarithm of a
+negative number. MEASURED: FVSls with `VOLUME 2029 0 1 4 8` (stump of 8 ft) stops with SIGFPE at behre.f:31, called by FMSVOL for a snag; without the traps the volume is NaN.
+Patch: `docs/patches/livecrash_cftopk_low_break.patch` (no merchantable volume when the break is not above the stump, and DTRUNC = 0 without a total volume, fvs-98).
+
+**Divergence from stock FVS:** FVSjl gives such a tree no merchantable volume, as the patched programs do. Upstream draft: fvs-108.
+
+## Small faults seen in the sweep pilot (2026-12-29, not patched, ported)
+
+| Where | What FVS does |
+|---|---|
+| rd/rdspor.f:249-250 | ISDATE is shifted inside the loops over type, class and size, 20 times in all, so from the second pass on the 0 just written is copied: the year of the spore infection is lost |
+| fire/vut/fmcfmd.f:450 (CR, oaks) | The loop over the oaks counts with J2 but reads `IND1(J)`, J being the species: the average height of the oaks is that of one or two other trees |
+| nc/logs.f:151-155 | The board feet of a log with a small end of 9 inches or less come from the table SF(4,2) at INT(DU+.5) - 5. A small end under 5.5 inches gives index 0 or less, outside the table |
+| fire/base/fmfint.f:112 | The heat content is 9000 for fuel model 106. The test reads FMOD(1), also in the call that computes model 10 for the crown fire: with 106 as the first model of the stand, model 10 gets 9000 too |
+| fire/so/fmcfmd.f:370 | The share of lodgepole pine is summed over the trees J, but the test is on `ISP(I)`, I being the species of the outer loop |
+| so/adjmai.f:71 | The search for a species ends at entry 32 of a table of 36: the codes 21, 22, 211 and 212 (red fir, noble fir, redwood, giant sequoia) are "illegal" and get no adjusted yield |
+
+**Divergence from stock FVS:** none; FVSjl gives the same numbers, except for the logs of nc/logs.f with an index outside the table, where FVS uses what is in memory. Upstream draft: fvs-109.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 
