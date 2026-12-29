@@ -248,7 +248,10 @@ function _r_events!(c::FvsCommon, s::StandState)
     for (i, v) in enumerate(x.compute_names); c[:LTSTV5][i] != 0 ? (x.compute_vars[v] = c[:TSTV5][i]) : delete!(x.compute_vars, v); end
     for (i, e) in enumerate(x.conditionals); e.posted = c[:IEVNTS][i, 2]; end
     nm = _ev_codes()
-    for (k, f) in ((100, :TSTV1), (200, :TSTV2), (300, :TSTV3)), i in eachindex(c[f]); haskey(nm, k + i) && (x.ev_tstv[nm[k+i]] = c[f][i]); end
+    for (k, f) in ((100, :TSTV1), (200, :TSTV2), (300, :TSTV3))
+        (k == 200 && val(c, :IPHASE) < 2 || k == 300 && val(c, :ICYC) < 2) && continue                                # evldx.f:91-96: undefined; what is there comes from the cycle or the stand before
+        for i in eachindex(c[f]); haskey(nm, k + i) && (x.ev_tstv[nm[k+i]] = c[f][i]); end
+    end
     for i in eachindex(c[:LTSTV4]); c[:LTSTV4][i] != 0 && (ex.tstv4[i] = c[:TSTV4][i]); end
     return
 end

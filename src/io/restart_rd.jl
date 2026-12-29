@@ -49,7 +49,7 @@ function _r_rd!(c::FvsCommon, s::StandState, code::Int)
             x = getfield(rd, f); x isa Vector && isempty(x) ? setfield!(rd, f, T(vec(c[k])[1:min(n, length(c[k]))])) : _rst_copy!(x, c[k])
         end
     end
-    m = length(rd.prinf); copyto!(rd.prinf, 1, c[:PRINF], 1, m); rd.prinf_sp = c[:PRINF][m+1:end]; rd.probl = c[:PROBL][1:min(n, end)]
+    m = length(rd.prinf); copyto!(rd.prinf, 1, c[:PRINF], 1, m); rd.prinf_sp = zeros(Float32, max(length(s.coef.code_alpha), length(c[:PRINF]) - m)); copyto!(rd.prinf_sp, 1, c[:PRINF], m + 1, length(c[:PRINF]) - m); rd.probl = c[:PROBL][1:min(n, end)]
     rd.rd_oldprp = val(c, :OLDPRP); rd.rd_cdf = c[:CDF][:]; rd.rrgen1 = c[:RRGEN][:, 1]
     rd.rd_s0 = reinterpret(Float64, c[:SEED0][1:2])[1]; rd.rd_s1 = reinterpret(Float64, c[:SEED1][1:2])[1]; rd.rd_ss = val(c, :SS); rd.dseed = val(c, :DSEED)
     for (f, i) in _RD_IRGEN; setfield!(rd, f, c[:IRGEN][i]); end; rd.irgen7 = c[:IRGEN][7] != 0; rd.rowibp2 = c[:ROWIBP][1, 2]
