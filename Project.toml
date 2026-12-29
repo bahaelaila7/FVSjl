@@ -1,6 +1,6 @@
 name = "FVSjl"
 uuid = "f5d3a1c2-9b4e-4a7d-8c61-2e0f7b9a4d33"
-version = "0.4.1"
+version = "0.4.2"
 authors = ["BahaaEddin AlAila <bahaelaila7@gmail.com>"]
 
 [deps]
