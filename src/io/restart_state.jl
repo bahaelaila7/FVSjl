@@ -165,6 +165,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
         f === :IGL && x == 0 && continue                                      # a forest FORKOD does not know: GRINIT's
         x isa AbstractArray ? _rst_copy!(c[f], x, p == 't' && f !== :PHT ? n : typemax(Int)) : setval!(c, f, x)
     end
+    s.variant isa CentralRockies && copyto!(c[:DBHMAX], 1, _cr_dbhmax_eff(s.coef.species[:dbh_max], Int(s.plot.model_type)), 1, length(c[:DBHMAX]))       # cr/sitset.f:319-475
     _w_from_acts!(c, s, code)
     if n > 0 && Int(s.control.cycle) == 0 && code < 5                    # dgdriv.f, DO 220: DG as CRATET leaves it
         for i in 1:n; c[:DG][i] = something(_cycle1_do220_dg(s, i), t.diam_growth[i]); end

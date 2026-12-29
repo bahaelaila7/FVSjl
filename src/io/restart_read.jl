@@ -85,6 +85,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
                           variant = variant_code(s.variant), date = K.date, time = K.time, K.col.kw...)
         _r_state!(K, c, code); _r_run!(K, c, code)
         x.fia_nvb && _r_biomass!(c, s, prev, code)
+        s.density.sdi_cycle = code == 7 ? Int32(-1) : max(x.cycle - (code < 3), Int32(-1)); s.density.tprobac = s.density.tprob              # SDIAC, ATSDIX: grincr.f:332-333, after CUTS
         s.variant isa Northeast && (prev === nothing ? fill!(s.scratch.ne_ebau, 0f0) : copyto!(s.scratch.ne_ebau, prev.scratch.ne_ebau))      # EBAU of /TWIGCOM/ is not in the file
         for f in (:merch_top_bf, :merch_top_cf)                                            # HT2TD is not in the file
             a = getfield(s.trees, f)::Vector{Float32}; prev === nothing ? fill!(a, 0f0) : copyto!(a, getfield(prev.trees, f))
@@ -243,7 +244,8 @@ function _r_density!(c::FvsCommon, s::StandState, code::Int)
     # OLDBA, RELDM1 (grincr.f:293-294): FVSjl has the pair of this cycle from the end of the last one on
     p.old_ba = code <= 2 ? p.basal_area : val(c, :OLDBA); p.relative_density_prev = code <= 2 ? p.relative_density : val(c, :RELDM1)
     x = s.control; x.grincr_oldba = p.old_ba; x.grincr_reldm1 = p.relative_density_prev; x.oldpct_preseeded = true
-    x.itrn_grincr = val(c, :LTRIP) != 0 ? n : c.layout.par[:MAXTRE]; x.itrn_grincr_cycle = code >= 3 ? val(c, :ICYC) - 1 : -1
+    # LTRIP: up to stop point 4 GRINCR sets it anew, by the trees there are now (grincr.f:77); with root disease by the limit of its arrays, which FVS forgets (rdtrp.f, grincr.f:226)
+    x.itrn_grincr = val(c, :LTRIP) != 0 || (code <= 4 && !(s.root_disease isa RootDiseaseState && rd_active(s.root_disease))) ? n : c.layout.par[:MAXTRE]; x.itrn_grincr_cycle = code >= 3 ? val(c, :ICYC) - 1 : -1
     g = c[:WCI]; cor = c[:COR]; dh = c[:DIFH]
     if val(c, :ICYC) == 1 && code <= 4                                          # DGDRIV sets the goals in cycle 1 (dgdriv.f:166-171)
         for i in 1:min(length(g), length(k.htg_cor_init)); k.dg_cor_goal[i] = 0.5f0 * cor[i]; k.htg_cor_init[i] = c[:HCOR][i]; end
@@ -299,7 +301,7 @@ end
 "The COMPUTE definitions done (evtstv.f, OPDONE): the cards made one definition of every activity 33, in their order. Then the rows FVS_Compute gets at the end."
 function _r_computes!(K::KeyRun, c::FvsCommon, ic::Int)
     s = K.s::StandState; x = s.control; k = 0; iy = c[:IY]
-    for i in 1:Int(val(c, :IMGL))-1
+    for i in _act_order(c)
         a = c[:IACT]; a[i, 1] in (33, 101, 102) || continue; k += 1; a[i, 4] == 0 && continue
         a[i, 4] < 0 && (x.ev_x.deleted[k] = Int32(ic); continue)
         x.compute_done[k] = (Int32(count(<=(a[i, 4]), view(iy, 1:ic))), a[i, 1] == 33 ? c[:PARMS][Int(a[i, 2])] : NaN32)

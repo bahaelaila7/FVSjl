@@ -147,10 +147,13 @@ end
 places, in reverse. OPDONE has given the others new numbers in that order: they keep their places. `f` runs with them so, and then they go back: the
 place decides between two activities of the same date and number (opsort.f)."""
 function _in_order(f, c::FvsCommon)
-    n = Int(val(c, :IMGL)) - 1; r = collect(1:n); o = Int.(c[:IOPSRT][1:n]); isperm(o) || return f()
-    todo(i) = c[:IACT][i, 4] == 0
-    r[filter(todo, 1:n)] = filter(todo, o); issorted(r) || _move_acts!(c, r); y = f(); issorted(r) || _move_acts!(c, invperm(r))
+    r = _act_order(c); issorted(r) || _move_acts!(c, r); y = f(); issorted(r) || _move_acts!(c, invperm(r))
     return y
+end
+function _act_order(c::FvsCommon)::Vector{Int}
+    n = Int(val(c, :IMGL)) - 1; r = collect(1:n); o = Int.(c[:IOPSRT][1:n]); isperm(o) || return r
+    todo(i) = c[:IACT][i, 4] == 0
+    r[filter(todo, 1:n)] = filter(todo, o); return r
 end
 function _move_acts!(c::FvsCommon, r::Vector{Int})
     n = length(r); c[:IACT][1:n, :] = c[:IACT][r, :]; for f in (:IDATE, :ISEQ); c[f][1:n] = c[f][r]; end
@@ -187,7 +190,7 @@ end
 function _exact_exprs!(c::FvsCommon, s::StandState)
     x = s.control; a = c[:IACT]; P = c[:PARMS]; k = 0
     expr(i) = a[i, 1] == 33 && a[i, 3] - a[i, 2] >= 2 && P[a[i, 2]+2] > 0f0 ? _malformed(c, Int(P[a[i, 2]+2])) : nothing
-    for i in 1:Int(val(c, :IMGL))-1
+    for i in _act_order(c)
         a[i, 1] in (33, 101, 102) || continue; (k += 1) <= length(x.compute_defs) || return
         y = expr(i); y === nothing || (d = x.compute_defs[k]; x.compute_defs[k] = (d[1], d[2], y))
     end

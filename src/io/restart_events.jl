@@ -99,14 +99,21 @@ function _w_events!(c::FvsCommon, s::StandState)
         p[iact[i, 2]+2] = code_of(same[min(j, length(same))][3])
     end
     # SQLIN, SQLOUT (101, 102): the command in CACT from IACT(I,5) to a zero byte (opcact.f)
+    # A command that failed is not done; the report's store marks the first of its kind instead (`mr_op_compute!`).
     function sql!(r, defs)
-        k = 0
+        n = Dict{Tuple{Int,Int},Int}(); seq = Int32[]; now = Int[]
         for i in r
             iact[i, 1] in (101, 102) || continue
-            j = findnext(d -> d[3] isa EvSql && d[3].act == iact[i, 1], defs, k + 1); j === nothing && continue
-            k = j; t = codeunits(defs[j][3].sql); q = Int(val(c, :ICACT)); q + length(t) < length(c[:CACT]) || return
+            date = Int(c[:IDATE][i]); q = [j for (j, d) in enumerate(defs) if d[3] isa EvSql && d[3].act == iact[i, 1] && Int(d[1]) in (0, date)]
+            m = n[(iact[i, 1], date)] = get(n, (iact[i, 1], date), 0) + 1; m <= length(q) || continue
+            j = q[m]; t = codeunits(defs[j][3].sql); q = Int(val(c, :ICACT)); q + length(t) < length(c[:CACT]) || return
             iact[i, 5] = q; copyto!(c[:CACT], q, t, 1, length(t)); c[:CACT][q+length(t)] = 0x00; setval!(c, :ICACT, q + length(t) + 1)
+            defs === x.compute_defs || continue
+            y = Int(get(x.compute_done, j, (Int32(0), 0f0))[1])                                # the cycle it was done in
+            z = y == 0 || date > c[:IY][y+1] ? 0 : Int(defs[j][1]) == 0 ? date : Int(c[:IY][y])
+            iact[i, 4] == 0 || push!(seq, c[:ISEQ][i]); z == 0 ? (iact[i, 4] == 0 || (c[:ISEQ][i] = i)) : push!(now, i); iact[i, 4] = z
         end
+        length(now) == length(seq) && (c[:ISEQ][now] = sort!(seq))                             # OPDONE's numbers, in the order of the commands
     end
     for i in 1:Int(o.imgl)-1; iact[i, 1] == 33 && iact[i, 2] > 0 && compute!(i, x.compute_defs); end
     sql!(1:Int(o.imgl)-1, x.compute_defs)
