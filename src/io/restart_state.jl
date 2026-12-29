@@ -173,8 +173,9 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     # the periods of the growth measured; FINT is the length of the cycle from GRINCR on (`_w_density!`)
     if code == 7; f = inventory_fint(s); setval!(c, :FINT, f); setval!(c, :IFINT, inventory_ifint(s)); end
     s.control.growth_finth > 0f0 && setval!(c, :FINTH, s.control.growth_finth); s.control.growth_fintm > 0f0 && setval!(c, :FINTM, s.control.growth_fintm)
+    t = get(_mrep(s).e, :itable, nothing); t === nothing || copyto!(c[:ITABLE], t); c[:ITABLE][2] = 1                         # DELOTAB, and putstd.f:144
     setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 0) > 0); setval!(c, :LECON, _lecon(s)); setval!(c, :FSTOPEN, K.lists isa ListUnits && K.lists.fst_open); setval!(c, :LECBUG, get(_mrep(s).e, :lecbug, false)); setval!(c, :LOAD, s.estab.load)
-    _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s, code); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
+    _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s, code, code == 5 ? K.run.gc : nothing); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
     if code in (5, 6) && s.fire !== nothing                            # fmkill.f:94: the crown the fire left, negative until CROWN
         for (i, y) in enumerate(s.fire.crown_bypass); y != 0 && i <= s.trees.n && (c[:ICR][i] = -y); end
     end
@@ -185,7 +186,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     end
     code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
-    _w_fire!(c, K, code); _w_tstv4!(c, s, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s); _w_svs!(c, s, code)
+    _w_fire!(c, K, code); _w_tstv4!(c, s, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s, code); _w_ak!(c, s); _w_svs!(c, s, code)
     return c
 end
 
@@ -294,14 +295,20 @@ function _w_strings!(c::FvsCommon, K::KeyRun)
 end
 
 # SPESRT's chains: IND1 and ISCT; IND, the records by diameter.
-function _w_order!(c::FvsCommon, s::StandState, code::Int)
+function _w_order!(c::FvsCommon, s::StandState, code::Int, gc = nothing)
     t = s.trees; n = Int(t.n); n == 0 && return
     o = _ind1_order(s); copyto!(c[:IND1], 1, o, 1, n); sct = c[:ISCT]
     for (k, i) in enumerate(o); sp = t.species[i]; sct[sp, 1] == 0 && (sct[sp, 1] = k); sct[sp, 2] = k; end
-    copyto!(c[:IND], 1, _mr_ind(s), 1, n)
+    copyto!(c[:IND], 1, code == 5 ? _ind_grown(gc::GrowCycle, n) : _mr_ind(s), 1, n)
     copyto!(c[:RDTREE], 1, reinterpret(Float32, c[:IDTREE]), 1, n)
     code == 7 && _w_chains!(c, s)
     return
+end
+"IND between the growth and UPDATE: from the diameters of the start of the cycle (gradd.f:186 comes later); TRIPLE's records are around their own (reass.f:66-77)."
+function _ind_grown(g::GrowCycle, n::Int)
+    nl = g.nlive; o = g.cratet_ind0
+    o === nothing && (o = Vector{Int32}(undef, nl); rdpsrt!(nl, g.ind_key, o, true))
+    return n == 3nl ? Int32[k for i in o for k in (nl + 2i - 1, i, nl + 2i)] : o
 end
 # The species of the inventory in the order they were met, and the chain of each one's trees (lnkchn.f).
 function _w_chains!(c::FvsCommon, s::StandState)
@@ -447,7 +454,8 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     ic >= 1 && (setval!(c, :IFINT, iy[ic+1] - iy[ic]); setval!(c, :FINT, iy[ic+1] - iy[ic]))                                      # grincr.f:68
     setval!(c, :RMAI, _rmai(s, s.variant))
     # The metric builds have the merchantable volume in WK1 only (canada/{bc,on}/vols.f): MCFV and SCFV stay zero.
-    if _metric_variant(s.variant); fill!(c[:MCFV], 0f0); fill!(c[:SCFV], 0f0); code == 6 && _rst_copy!(c[:WK1], s.trees.merch_cuft_vol, n); end
+    if _metric_variant(s.variant); fill!(c[:MCFV], 0f0); fill!(c[:SCFV], 0f0); code in (5, 7) || _rst_copy!(c[:WK1], s.trees.merch_cuft_vol, n)          # bc/grincr.f:381 takes PMRCFV from it
+        s.variant isa Ontario && (fill!(c[:PMRCFV], 0f0); fill!(c[:PSCFV], 0f0)); end                       # MCFV of the cycle before (base/grincr.f:386)
     # AUTCOR's autocorrelations (base/autcor.f:44-48)
     phi = val(c, :BJPHI); th = val(c, :BJTHET); q = c[:BJRHO]
     q[1] = (1f0 - phi * th) * (phi - th) / (1f0 + th * (th - 2f0 * phi))

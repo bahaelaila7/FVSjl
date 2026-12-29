@@ -46,6 +46,7 @@ function _w_keys!(c::FvsCommon, K::KeyRun, code::Int)
     if haskey(c, :PRFMST)
         a = x.acts; ns = size(c[:PRFMST], 1); copyto!(c[:PRFMST], view(x.prfmst, 1:ns, :)); setval!(c, :DMFLAG, x.dm_flag); setval!(c, :MISFLG, x.misflg); setval!(c, :PRTMIS, x.mistprt_on)
         m = c[:MISFIT]; for (_, q) in _acts_done(c, 2001), (f, j) in ((:YPLMLT, 2), (:YNGMLT, 3)); _spread!(c, c[f], q[1], q[j]); q[j] == 0f0 || (c[f] .*= m); end
+        for (_, q) in _acts_done(c, 2002), j in 1:6; w = view(c[:PRFMST], :, j); _spread!(c, w, q[1], q[j+1]); q[1] > 0f0 ? (w[trunc(Int, q[1])] *= m[trunc(Int, q[1])]) : (w .*= m); end      # miscpf.f: every CUTS; `_miscpf!` only when something is cut
         a.mis_dmmmlt === nothing || copyto!(c[:DMMMLT], view(a.mis_dmmmlt, 1:ns)); a.mis_dgp === nothing || copyto!(c[:DGPDMR], permutedims(view(a.mis_dgp, :, 1:ns))); a.mis_hgp === nothing || copyto!(c[:HGPDMR], permutedims(view(a.mis_hgp, :, 1:ns)))
         ic = Int(val(c, :ICYC)); for i in 1:(code >= 5 ? ic : ic - 1), j in 1:2; c[:MISCYC][j, i] = 1; end
     end

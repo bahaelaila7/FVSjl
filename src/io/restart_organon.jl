@@ -6,7 +6,7 @@ const _RST_ORG = (:CFTD => :org_cftd, :CFSH => :org_cfsh, :CFTDHW => :org_cftdhw
                   :LOGML => :org_logml, :LORGANON => :lorganon, :LORGVOLS => :lorgvols)
 const _RST_ORGCOM = (:DGRO, :HGRO, :CR2, :MORTEXP)
 
-function _w_organon!(c::FvsCommon, s::StandState)
+function _w_organon!(c::FvsCommon, s::StandState, code::Int)
     haskey(c, :LORGANON) || return
     x = s.control; k = s.calib; th = k.organon_thin; r = organon_rvars(s)
     for (f, g) in _RST_ORG; setval!(c, f, getfield(x, g)); end
@@ -17,6 +17,10 @@ function _w_organon!(c::FvsCommon, s::StandState)
     setval!(c, :IMODTY, s.variant isa OregonCoast ? 1 : x.org_imodty == 3 ? 3 : 2); s.variant isa Olympic && setval!(c, :VERSION, op_organon_version(s))
     copyto!(c[:YST], 1, th, 1, 5); copyto!(c[:BART], 1, th, 6, 5); setval!(c, :BABT, th[11]); th[11] > 0f0 && (c[:INDS][7] = 1)
     setval!(c, :OCC, x.ev_x.org_occ); setval!(c, :OAHT, x.ev_x.org_oaht)
+    if code == 6 && s.variant isa OregonCoast && k.oc_cr0_cycle == x.cycle                 # CROWN, after this stop point, takes the ORGANON crown; EXECUTE's hook has done it
+        t = s.trees; byp = s.fire === nothing ? Int32[] : s.fire.crown_bypass
+        for i in 1:min(Int(t.n), length(k.oc_cr0), length(k.op_iorg)); k.op_iorg[i] == 1 && get(byp, i, 0) == 0 && (c[:ICR][i] = k.oc_cr0[i]); end
+    end
     _rst_copy!(c[:IORG], k.op_iorg); for (i, f) in enumerate(_RST_ORGCOM); _rst_copy!(c[f], k.organon_com[i]); end
     return
 end
@@ -37,6 +41,7 @@ function _r_organon!(c::FvsCommon, s::StandState, code::Int)
         k.op_org_ran = any(!iszero, k.op_mortexp)
     end
     if code == 5 && s.variant isa OregonCoast                                           # GRADD's UPDATE and CROWN of the ORGANON trees, as in EXECUTE
+        k.op_mortexp = k.organon_com[4][1:n]                                            # its length: the trees whose crown is done here
         t = s.trees; k.op_org_ran = any(!iszero, k.organon_com[4]); f = val(c, :FINT); k.oc_cr0_cycle = s.control.cycle
         k.oc_dbh0 = t.dbh[1:n]; k.oc_ht0 = reinterpret.(Int32, t.height[1:n]); k.oc_cr0 = t.crown_pct[1:n]; k.oc_nh0 = t.norm_ht[1:n]; k.oc_direct = fill(false, n)
         k.oc_crnew = Float32[i <= length(k.organon_com[3]) ? round(k.organon_com[3][i] * 100f0, RoundNearestTiesAway) : 0f0 for i in 1:n]

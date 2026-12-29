@@ -142,12 +142,16 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
 end
 
 """The activities outside the events, those still to be done in the order of FVS (IOPSRT): a keyword for all cycles has its last ones at its first
-places, in reverse. OPDONE has given the others new numbers in that order: they keep their places."""
-function _order_acts!(c::FvsCommon)
-    n = Int(val(c, :IMGL)) - 1; r = collect(1:n); o = Int.(c[:IOPSRT][1:n]); isperm(o) || return
+places, in reverse. OPDONE has given the others new numbers in that order: they keep their places. `f` runs with them so, and then they go back: the
+place decides between two activities of the same date and number (opsort.f)."""
+function _in_order(f, c::FvsCommon)
+    n = Int(val(c, :IMGL)) - 1; r = collect(1:n); o = Int.(c[:IOPSRT][1:n]); isperm(o) || return f()
     todo(i) = c[:IACT][i, 4] == 0
-    r[filter(todo, 1:n)] = filter(todo, o); issorted(r) && return
-    c[:IACT][1:n, :] = c[:IACT][r, :]; for f in (:IDATE, :ISEQ); c[f][1:n] = c[f][r]; end
+    r[filter(todo, 1:n)] = filter(todo, o); issorted(r) || _move_acts!(c, r); y = f(); issorted(r) || _move_acts!(c, invperm(r))
+    return y
+end
+function _move_acts!(c::FvsCommon, r::Vector{Int})
+    n = length(r); c[:IACT][1:n, :] = c[:IACT][r, :]; for f in (:IDATE, :ISEQ); c[f][1:n] = c[f][r]; end
     z = invperm(r); for f in (:IOPSRT, :IOPCYC), i in 1:n; k = c[f][i]; 1 <= k <= n && (c[f][i] = z[k]); end                    # places of activities (opcset.f)
     return
 end

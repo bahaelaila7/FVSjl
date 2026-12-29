@@ -61,8 +61,7 @@ FVS still has its values of what the file does not store.
 """
 function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun; case::Int = 1, prev::Union{Nothing,StandState} = nothing, stumps::Vector{CutRecord} = CutRecord[])::KeyRun
     v = lowercase(variant_code(variant))
-    _order_acts!(c)
-    kr = KeywordReader(IOBuffer(join(stand_cards(c, v), '\n') * "\n")); kr.name = _keyfn(r.stem)
+    kr = KeywordReader(IOBuffer(join(_in_order(() -> stand_cards(c, v), c), '\n') * "\n")); kr.name = _keyfn(r.stem)
     rd = StandReader(kr, r.stem2, variant, true, nothing, true, case - 1, false, (r.date, r.time), UInt8[], Int32(0))
     lists = ListUnits(kr, r.stem); lists.base = r.stem2
     K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
@@ -337,6 +336,7 @@ function _r_run!(K::KeyRun, c::FvsCommon, code::Int)
         run.s2a = (tpa = val(c, :ATTPA), ba = val(c, :ATBA), ccf = val(c, :ATCCF), avh = val(c, :ATAVH), rmsqd = val(c, :ATAVD), dr016 = val(c, :ATDR016), sdi = val(c, :SDIAC),
                    sdi2 = val(c, :SDIAC2), sdimax = val(c, :ATSDIX), rem = w, rtpa = w[1] / g, rtcuft = w[2] / g, rmcuft = w[3] / g, rscuft = w[4] / g, rbdft = w[5] / g)
     end
+    run.snaginit_pending &= ic == 1 && code < 5                       # FMSNAG has added the snags of SNAGINIT in the first cycle
     run.held = (; h..., run.s2pend, cc_prev = clear, prev_increment = rem === nothing ? 0f0 : Float32(r.rem_mcuft), run.s2b,
                 run.s2a, run.snaginit_pending)
     if code >= 5
