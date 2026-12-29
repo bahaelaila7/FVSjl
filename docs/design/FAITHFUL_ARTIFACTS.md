@@ -125,13 +125,13 @@ small-tree bounded-height redraw loops (`src/engine/establishment.jl`, `src/vari
 - **Validated:** yes.
 
 ## 9. Math functions: `exp`, `log`, `^`, `sin`, …  ·  FAITHFUL ARTIFACT (pervasive)
-`src/core/fmath.jl`, `deps/fvsmath.f90`
+`src/core/fmath.jl`
 
-- **What:** `fexp`, `flog` and `fpow` call the gfortran functions through a small library; `fsin`, `fcos` and others call glibc;
+- **What:** `fexp`, `flog` and `fpow` and `fsin`, `fcos` and others call the C library (glibc), as gfortran's programs do;
   `fpowi` repeats gfortran's integer power. The order of operations follows the Fortran.
 - **Canonical:** Julia's `exp`, `log`, `^`, and any order of terms.
 - **Why kept:** Julia's functions can differ from Fortran's in the last digit. In June 2026 this was thought to be unavoidable. With
-  the library it is not.
+  the same library it is not.
 - **Limit:** without `gfortran` the library cannot be built. FVSjl then uses Julia's functions and can print slightly different values.
 - **Validated:** yes (the tiered suite has no differences).
 

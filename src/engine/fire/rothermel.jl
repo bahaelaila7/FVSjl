@@ -150,7 +150,7 @@ function rothermel_surface_fire(load::AbstractMatrix{Float32}, sav::AbstractMatr
     sigma == 0f0 && (sigma = 1f-9)
     rhop1 = sum1 / depth                                 # bulk density
     beta1 = sum2 / depth                                 # packing ratio
-    # transcendentals routed through the gfortran companion (doctrine #8) so byram/flame/spread are
+    # transcendentals routed through the C library (doctrine #8) so byram/flame/spread are
     # bit-identical to FVS's libm — this whole chain compounds into the flame/scorch report.
     best  = 3.348f0 / fpow(sigma, 0.8189f0)              # optimum packing ratio
     rat   = beta1 / (best + 1f-9)

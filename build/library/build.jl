@@ -2,13 +2,12 @@
 #
 #     julia build/library/build.jl <output directory> [variant ...]
 #
-# A run needs about 14 GB of memory and up to half an hour, gcc (or $CC) and gfortran (or $FC), and, the first time, the network: PackageCompiler is not a
+# A run needs about 14 GB of memory and up to half an hour, gcc (or $CC), and, the first time, the network: PackageCompiler is not a
 # dependency of FVSjl and is added to an environment of its own, <output directory>/.build.
 #
 # <output directory>/FVS<v>.so        exports the routines of FVSjl.LIB_CALLS; a few KB each
 #                    fvsjl/lib        libfvsjl_call.so (fvsjl_call.c), libfvsjl.so (FVSjl compiled) and the Julia runtime
 #                    fvsjl/data       the coefficient tables
-#                    fvsjl/deps       libfvsmath.so
 using Pkg
 isempty(ARGS) && (println("usage: julia build.jl <output directory> [variant ...]"); exit(2))
 Sys.islinux() || @warn "only tried on Linux"
@@ -17,7 +16,7 @@ const HERE = @__DIR__
 const ROOT = normpath(joinpath(HERE, "..", ".."))
 const VARIANTS = length(ARGS) > 1 ? lowercase.(ARGS[2:end]) :
     split("ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws")
-const CC = get(ENV, "CC", "gcc"); const FC = get(ENV, "FC", "gfortran")
+const CC = get(ENV, "CC", "gcc")
 const WORK = joinpath(OUT, ".build")
 mkpath(WORK)
 
@@ -34,8 +33,6 @@ ENV["FVSJL_LIB_VARIANTS"] = join(VARIANTS, " ")
 create_library(PKG, ROOTDIR; lib_name = "fvsjl", precompile_execution_file = joinpath(HERE, "workload.jl"), incremental = true, force = true,
                cpu_target = get(ENV, "FVSJL_CPU_TARGET", PackageCompiler.default_app_cpu_target()), include_transitive_dependencies = true)
 cp(joinpath(ROOT, "data"), joinpath(ROOTDIR, "data"); force = true)
-mkpath(joinpath(ROOTDIR, "deps"))
-run(`$FC -shared -fPIC -O2 -o $(joinpath(ROOTDIR, "deps", "libfvsmath.so")) $(joinpath(ROOT, "deps", "fvsmath.f90"))`)
 
 # The C part.
 run(`$CC -O2 -fPIC -shared -fvisibility=hidden -Wl,-z,nodelete -Wl,-soname,libfvsjl_call.so -o $(joinpath(ROOTDIR, "lib", "libfvsjl_call.so"))

@@ -11,11 +11,12 @@ mutable struct Job
 end
 mutable struct Jobs
     n::Int; lock::ReentrantLock; queue::Vector{Job}; workers::Vector{Worker}; all::Dict{String,Job}; closed::Bool; note::String
+    script::String; least::Int                                 # the program of a worker; how many are kept waiting for work
 end
-Jobs(n) = Jobs(n, ReentrantLock(), Job[], Worker[], Dict{String,Job}(), false, "")
+Jobs(n; script = "worker.jl", least = 1) = Jobs(n, ReentrantLock(), Job[], Worker[], Dict{String,Job}(), false, "", script, least)
 
 function start_worker!(J::Jobs)
-    cmd = `$(Base.julia_cmd()) --startup-file=no --threads=1 -O1 --project=$(Base.active_project()) $(joinpath(APP, "src", "worker.jl"))`
+    cmd = `$(Base.julia_cmd()) --startup-file=no --threads=1 -O1 --project=$(Base.active_project()) $(joinpath(APP, "src", J.script))`
     p = open(pipeline(ignorestatus(setenv(cmd, merge(Dict(ENV), Dict("FVSJL_DB_NOSYNC" => "1")))); stderr = devnull), "r+")
     w = Worker(p, false, nothing); push!(J.workers, w)
     errormonitor(Threads.@spawn listen(J, w))
@@ -51,7 +52,7 @@ end
 function next!(J::Jobs)
     lock(J.lock) do
         J.closed && return
-        length(J.workers) < min(J.n, max(1, length(J.queue) + count(w -> w.job isa Job, J.workers))) && start_worker!(J)
+        length(J.workers) < min(J.n, max(J.least, length(J.queue) + count(w -> w.job isa Job, J.workers))) && start_worker!(J)
         for w in J.workers
             w.ready && w.job === nothing && !isempty(J.queue) || continue
             j = popfirst!(J.queue); j.state = "running"; j.started = time(); w.job = j

@@ -335,8 +335,7 @@ const _EM_CWMAP = ("10105","07303","20203","11301","07204","06602","10803","0930
 
 # Transcendentals routed DIRECTLY through glibc libm (logf/expf/powf), like WSBWE — the
 # gfortran-16 oracle's REAL*4 EXP/LOG/** resolve to these, so this is bit-exact vs
-# FVSem_g16 (verified 353/353).  The core/fmath shim is built by a *different* gfortran and
-# is ~1 ULP off here, so it is intentionally NOT used on this crown-width path.
+# FVSem_g16 (verified 353/353).
 const _emcw_log = logf   # glibc (FMath single libm binding)
 const _emcw_exp = expf
 const _emcw_pow = powf

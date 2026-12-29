@@ -1,0 +1,27 @@
+# A short test on Linux, macOS and Windows. The complete suite takes hours and runs by hand (docs/testing/TEST_MAP.md).
+name: Test
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:              # docker.yml runs it before a release
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13'
+      - run: julia --project -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project test/smoke.jl

@@ -4,12 +4,13 @@ const MAX_UPLOAD = 1_000_000_000
 upload_dir(dir, token) = (occursin(r"^[a-z0-9]{12}$", string(token)) || throw(Problem(400, "Send the file again.")); d = inside(dir, "uploads", token); isdir(d) || throw(Problem(404, "Send the file again.")); d)
 plain_file(name) = (n = replace(basename(replace(String(name), '\\' => '/')), r"[^A-Za-z0-9._ -]" => "_"); n = lstrip(n, ['.', ' ', '-']); isempty(n) ? "file" : String(last(n, 100)))
 
+new_upload(dir) = (token = randstring(vcat('a':'z', '0':'9'), 12); d = joinpath(dir, "uploads", token); mkpath(d); (token, d))
 "Keep a file and say what it is."
 function take_file(app::App, dir, name, bytes; token = nothing, format = "")
     isempty(bytes) && throw(Problem(400, "The file is empty."))
     up = joinpath(dir, "uploads"); mkpath(up)
     for f in readdir(up; join = true); time() - mtime(f) > 86400 && rm(f; recursive = true); end        # what nobody finished
-    token === nothing && (token = randstring(vcat('a':'z', '0':'9'), 12); mkpath(joinpath(up, token))); d = upload_dir(dir, token)
+    token === nothing && ((token, _) = new_upload(dir)); d = upload_dir(dir, token)
     name = plain_file(name); write(joinpath(d, name), bytes)
     return merge(Dict{String,Any}("token" => token, "name" => name), look_at(app, dir, d, name; format))
 end
@@ -55,12 +56,8 @@ function trees_found(text, file)
         "sample" => [[get(r, c, nothing) for c in ("Plot_ID", "Tree_Count", "Species", "DBH", "Ht", "CrRatio")] for r in first(t, 8)])
 end
 function data_found(p)
-    head = open(io -> read(io, 16), p); startswith(String(head), "SQLite format 3") || throw(Problem(400, "This is not an SQLite database."))
-    open_db(p) do db
-        t = [Dict("name" => t, "rows" => one(db, "SELECT count(*) FROM $(ident(t))")) for t in db_tables(db)]; low = lowercase.(getindex.(t, "name"))
-        any(s -> lowercase(s[1]) in low, STAND_TABLES) || throw(Problem(400, "There is no table of stands (FVS_StandInit) in this file. Tables: " * join((x["name"] for x in t), ", ") * "."))
-        Dict("kind" => "data", "file" => basename(p), "tables" => t)
-    end
+    kinds = read_source(look_source, p); put_json(joinpath(dirname(p), "source.json"), Dict("file" => basename(p)))
+    return Dict("kind" => "data", "file" => basename(p), "kinds" => kinds, "all" => true)
 end
 function sheets_to_db(sheets, p)
     db = SQLite.DB(p)
@@ -131,7 +128,7 @@ function finish_import(app::App, dir, id, o)
             end
         end
         r = Dict("stands" => done)
-    elseif kind == "data"; r = bring_data(dir, file(o["file"]); replace_ = get(o, "replace", false) === true)
+    elseif kind == "data"; cancel_reading(app); r = bring_data(dir, file(o["file"]); replace_ = get(o, "replace", false) === true)
     elseif kind == "stand_table"
         rows = parse_csv(read(file(o["file"]), String)); tmp = joinpath(d, "from_csv.db"); rm(tmp; force = true); sheets_to_db(["FVS_StandInit" => [Vector{Any}(x) for x in rows]], tmp); r = bring_data(dir, tmp)
     elseif kind in ("keywords", "lines")

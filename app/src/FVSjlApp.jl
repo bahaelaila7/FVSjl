@@ -5,6 +5,7 @@ The web app of FVSjl: a small server on this computer (127.0.0.1) and a page in 
     project.jl    projects and plans: folders with plain files
     data.jl       the stands and trees of a project (SQLite, tables FVS_StandInit and FVS_TreeInit)
     importing.jl  files the user brings: .csv .tre .key .yaml .db .xlsx .zip
+    source.jl     large databases and the folder of --files: read where they are, chosen stands are copied (reader.jl)
     catalog.jl    what can happen to a stand, in plain words, and the keywords behind it
     keyfile.jl    writes the keyword file of a plan; looks for keywords that reach outside the project
     jobs.jl       runs FVSjl in processes of their own (worker.jl): queue, progress, cancel
@@ -38,6 +39,7 @@ include("catalog.jl")
 include("keyfile.jl")
 include("jobs.jl")
 include("importing.jl")
+include("source.jl")
 include("results.jl")
 include("server.jl")
 include("precompile.jl")

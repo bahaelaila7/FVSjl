@@ -1502,7 +1502,7 @@ end
 
 "dgdriv.f:153-166 for one species: the standard deviations and the serial correlation of the DDS residual, SSIGMA, RHO and RHOCP."
 @inline function dgdriv_sigma(vardg::Float32, corr::Float32, pvmlt::Float32, vmlt::Float32)
-    # ssigma/rho `log` routed through the gfortran companion (flog) so SSIG matches FVS's ALOG bit-exactly
+    # ssigma/rho `log` routed through the C library (flog) so SSIG matches FVS's ALOG bit-exactly
     # (dgf.f). dgscor's rejection `|FRM|>DGSD·SSIG` is DISCONTINUOUS in SSIG — a libm-log ULP could flip a
     # borderline accept/reject and desync the draw stream — so matching FVS's exact log is the FAITHFUL choice.
     # Proven SAFE + inert (2026-07-05): snt01 bit-exact + full suite unchanged after routing ⇒ the old memory
@@ -1749,7 +1749,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
             # to the old ·1.0 ⇒ every non-BAIMULT scenario is untouched (verified 0-diff).
             dds5 = fexp(wk2[i] + xdgrow)                    # YR-yr DDS (BAIMULT: EXP(WK2+ln XDMULT)); YR=5 SN / 10 NE
             _cw === nothing || (dds5 *= _cw[i])             # ·WK4 (Climate-FVS TREEMULT; dgdriv.f:217)
-            # exp routed through the gfortran companion (fexp, doctrine #8): the tripled records carry
+            # exp routed through the C library (fexp, doctrine #8): the tripled records carry
             # OLDRN forward, so a 1-ULP openlibm-vs-libm exp diff COMPOUNDS across cycles (the timeint
             # non-native-cycle volume tail). ssigma/rho log IS now routed (flog, see above) — the old
             # "don't route, it desyncs the RNG" note was DISPROVEN (snt01 bit-exact, suite unchanged); it's
