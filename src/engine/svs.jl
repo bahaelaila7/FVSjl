@@ -871,6 +871,14 @@ function _svsnad_backdate!(sv::SVSState, idead::Int, imc::Int, iyear::Integer, f
     return nothing
 end
 
+# ICR(R): a tree that survived a fire of this cycle with a scorched crown carries it as -FMICR until the next CROWN (fmkill.f:94), so that
+# its snag has no crown in the pictures (svsnage.f:113)
+function _svs_icr(s::StandState, r::Integer)
+    byp = s.fire === nothing ? nothing : s.fire.crown_bypass
+    byp !== nothing && r <= length(byp) && byp[r] != 0 && return -Float32(byp[r])
+    return Float32(s.trees.crown_pct[r])
+end
+
 # One new snag slot IDEAD from object K = ISNADD(NSNGS−ISNAG) (svsnad.f:160-299 enough room; identical first-fill
 # loop of the not-enough-room branch, :330-470). R = IS2F(K) is the dying tree record.
 function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::Integer, iswtch::Integer,
@@ -884,7 +892,7 @@ function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::I
         x = svrann!(s.rng)
         sv.falldir[idead] = Float32(_ifix(360f0 * x + 0.5f0))
         sv.crnrto[idead] = 99f0
-        sv.olen[idead] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
+        sv.olen[idead] = t.height[r] * _svs_icr(s, r) * 0.01f0
         sv.snglen[idead] = sv.olen[idead]
         chpos = t.height[r] - sv.olen[idead]
         sv.xsloc[k] = sv.xsloc[k] + chpos * fsin(sv.falldir[idead] * 0.0174532778f0)
@@ -896,7 +904,7 @@ function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::I
     else                                                             # :189-220
         sv.olen[idead] = t.height[r]; sv.snglen[idead] = sv.olen[idead]
         sv.odia[idead] = t.dbh[r]; sv.sngdia[idead] = sv.odia[idead]
-        sv.crnrto[idead] = Float32(t.crown_pct[r])
+        sv.crnrto[idead] = _svs_icr(s, r)
         sv.crndia[idead] = _svs_crwdth(s, r)
         sv.oidtre[idead] = Int(t.tree_id[r])
         if sv.iobjtp[k] == -2
@@ -984,7 +992,7 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
             x = svrann!(s.rng)
             sv.falldir[j] = Float32(_ifix(360f0 * x + 0.5f0))
             sv.crnrto[j] = 99f0
-            sv.olen[j] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
+            sv.olen[j] = t.height[r] * _svs_icr(s, r) * 0.01f0
             sv.snglen[j] = sv.olen[j]
             chpos = t.height[r] - sv.olen[j]
             sv.xsloc[k] = sv.xsloc[k] + chpos * fsin(sv.falldir[j] * 0.0174532778f0)
@@ -996,7 +1004,7 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
         else                                                             # :586-624 (no fire/WWPB ISTATUS here)
             sv.olen[j] = t.height[r]; sv.snglen[j] = sv.olen[j]
             sv.odia[j] = t.dbh[r]; sv.sngdia[j] = sv.odia[j]
-            sv.crnrto[j] = Float32(t.crown_pct[r])
+            sv.crnrto[j] = _svs_icr(s, r)
             sv.crndia[j] = _svs_crwdth(s, r)
             sv.oidtre[j] = Int(t.tree_id[r])
             if sv.iobjtp[k] == -2

@@ -47,6 +47,8 @@ function mr_calibration_open!(s)
             rpt(s, "('SDI MAX ',10F8.0)", (s.plot.sp_sdi_def[k] for k in j:jj)...)
         end
     end
+    warn() = !dbg_any(s) && _adjmai_illegal(s) && _adjmai_warn!(s)                       # CRATET's MAICAL (with DEBUG: dbg_maical!)
+    n == 0 && warn()                                                                      # its first branch, ITRN = 0
     n + nd == 0 && return
     seq = length(s.calib.input_seq) == n + nd ? sortperm(s.calib.input_seq) : collect(1:n+nd)    # the order the records were read in
     order, cnt = _cal_iref(s, seq)
@@ -57,6 +59,7 @@ function mr_calibration_open!(s)
     names(order); under(min(length(order), 11))
     row(title, k; kw...) = _cal_row(s, title, "I4,2X", k; col = c0, kw...)
     row(["NUMBER OF RECORDS PER SPECIES"], [cnt[sp] for sp in order])
+    warn()
     if nd > 0
         dbg_sec!(s, :dead); dbg_cratet_dead!(s)
         k = [count(i -> Int(t.species[i]) == sp && t.mort_code[i] == 7, n+1:n+nd) for sp in order]
