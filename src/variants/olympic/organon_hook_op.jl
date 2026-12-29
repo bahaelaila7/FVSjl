@@ -165,6 +165,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
     _mmaxsp = _mis_tables(s.variant)[4]
     _mdgp = _misdg ? _mis_dgp(s) : _mis_tables(s.variant)[2]   # misdgf.f:98-148 MISTGMOD folded at the cycle's first MISDGF
     stash, corr, pvmlt, vmlt = organon_trip_stash(s, tripling)
+    frm = stash === nothing ? organon_dgscor!(i -> wk2[i], s, corr, pvmlt, vmlt) : nothing      # a DGSTDEV card
     @inbounds for i in 1:n
         d = t.dbh[i]
         if d <= 0f0
@@ -184,12 +185,13 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
             end
             continue
         end
+        frm === nothing || (dds *= frm[i])
         dg = sqrt(dib * dib + dds) - dib
         _misdg && (dg *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))   # op/dgdriv.f:550 MISDGF before DGBND
         t.diam_growth[i] = wc_dgbnd(sp, d, dg, sizcap[sp, 1], sizcap[sp, 3])   # op links wc/dgbnd.f
     end
     D && dbg_organon_dgdriv_end!(s, view(t.dbh, 1:n), view(t.height, 1:n), Float32[wk2[i] for i in 1:n], Float32[t.diam_growth[i] for i in 1:n], cw, sfint,
-                                  stash, sp -> organon_trip_frm(s, sp, corr, pvmlt, vmlt))
+                                  stash, sp -> organon_trip_frm(s, sp, corr, pvmlt, vmlt), frm)
     # Stash the ORGANON per-tree outputs for the cooperating hooks (TRIPLE: organon_orgtrip!).
     # IORG is a SLOT-indexed COMMON array (op/dgdriv.f:231-256 sets 1..ITRN only): slots beyond this call's ITRN keep their
     # last value, which CROWN reads for trees ESTAB adds afterwards (op/crown.f:279 with CR2(I)=0, execute2.f:210) ⇒

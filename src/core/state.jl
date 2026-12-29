@@ -222,6 +222,9 @@ Base.@kwdef mutable struct EvExtra
     tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
     cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
     wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
+    act_ip::IdDict{Any,Vector{Int}} = IdDict{Any,Vector{Int}}()     # of each activity store: which activity of the keyword file an entry is
+    act_n::Int = 0                               # activities read from the keyword file (IMGL-1)
+    act_undated::Any = nothing                   # ISEQ of the run when no card has a date (`opexpn_copies!`)
     parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
     ldx_k0::Int = 0                              # the register (XREG index) of an EVLDX call's first argument, XLDREG(1)
     mrep::Any = nothing                          # MainReport (io/main_report.jl) when the .out report is requested

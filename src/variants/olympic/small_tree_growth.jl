@@ -90,7 +90,8 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
     scale2 = htg_period(s.variant) / fint   # SCALE2 = YR/FNT (YR=5)
     dgmx = OP_REG_DGMAX * scale
     sizcap = s.control.sp_size_cap
-    tr && op_rg_growth!(s, stash, fint, cw, org_ran)
+    zz = organon_zzran!(s, stash !== nothing, OP_REG_XMAX)
+    tr && op_rg_growth!(s, stash, fint, cw, org_ran, zz)
     @inbounds for i in 1:n
         t.tpa[i] <= 0f0 && continue
         ispc = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]
@@ -98,7 +99,7 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
         d >= OP_REG_XMAX[ispc] && continue          # op/regent.f:202 D≥XMX ⇒ pure large-tree (skip)
         iorg = org_ran && c.op_iorg[i] == 1
         if ispc == 17
-            _op_rw_regent!(s, stash, i, d, h, iorg, cw, scale, scale2, sizcap)
+            _op_rw_regent!(s, stash, i, d, h, iorg, cw, scale, scale2, sizcap, zz)
             continue
         end
         # --- SMHGDG small-tree height/diameter (op/smhgdg.f) ---
@@ -113,12 +114,12 @@ function small_tree_growth!(s::StandState, stash, ::Olympic; fint::Float32 = 5.0
         wk4 = cw === nothing ? 1f0 : cw[i]          # op/regent.f:270-275 WK4(I) = the CLGMULT climate multiplier
         xrhgro = active_multiplier(s.control, :regh, ispc, current_cycle_year(s))   # regent.f:136,185 XRHGRO (REGHMULT)
         xrdgro = active_multiplier(s.control, :regd, ispc, current_cycle_year(s))   # regent.f:137,186 XRDGRO (REGDMULT)
-        htgr0 = hg5 * xrhgro * scale * con * wk4     # regent.f:275 (HTGR+ZZRAN*0.1)*XRHGRO*SCALE*CON*WK4(I), ZZRAN=0 (DGSD<1)
-        htgr = htgr0 < 0.1f0 ? 0.1f0 : htgr0
         # label 2 to 23 for the record and, when the cycle triples, for its two copies K=ITRN+2I-2+L (regent.f:476-478): D, H and SMHGDG
         # are record I's, HTG(K) and DG(K) the copy's own. IORG is the record's for the copies too (organon_tripling.patch: FVS reads
         # IORG(K), which ORGTRIP sets only later).
-        organon_regent_slots!(s, stash, i, d) do lh, dgk
+        organon_regent_slots!(s, stash, i, d) do lh, dgk, l
+            htgr = (hg5 + (zz === nothing ? 0f0 : zz[l, i]) * 0.1f0) * xrhgro * scale * con * wk4     # regent.f:275; ZZRAN = 0 without DGSTDEV
+            htgr < 0.1f0 && (htgr = 0.1f0)
             # --- HTG blend with the large-tree HTG (op/regent.f:282-304) ---
             xmn = OP_REG_XMIN[ispc]; xmx = OP_REG_XMAX[ispc]
             xwt = (d - xmn) / (xmx - xmn)
@@ -166,7 +167,7 @@ end
 @inline _rg_htdbh_dbh(::Olympic, ifor::Int, sp::Int, h::Float32) = pn_htdbh_dbh(ifor, sp, h)
 
 function _op_rw_regent!(s::StandState, stash, i::Int, d::Float32, h::Float32, iorg::Bool, cw, scale::Float32,
-                        scale2::Float32, sizcap)
+                        scale2::Float32, sizcap, zz)
     p, t, c = s.plot, s.trees, s.calib
     v = s.variant; sp = 17
     yr_now = current_cycle_year(s)
@@ -178,11 +179,11 @@ function _op_rw_regent!(s::StandState, stash, i::Int, d::Float32, h::Float32, io
     si = sp <= length(p.sp_site_index) ? p.sp_site_index[sp] : 0f0
     hg5, _ = wc_smhgdg(sp, h, d, 0f0, 0f0, 0f0, si, 0f0)             # vwc/smhgdg.f:207-235 (RW: H and SITEAR only)
     ifor = 1 <= p.forest_idx <= 6 ? Int(p.forest_idx) : 1            # as op_htdbh_height (op forkod IFOR)
-    organon_regent_slots!(s, stash, i, d) do lh, dgl
+    organon_regent_slots!(s, stash, i, d) do lh, dgl, l
         # regent.f:286 XWT=1 ⇒ both blends keep HTG(K); :324 GO TO 23 (DG from DGDRIV)
         iorg && return (htgf_cap(max(lh, 0.1f0), h, sizcap[sp, 4]), dgl, -1f0)
         htg, dbhd, dgk, dgset = _wc_regent_slot(v, s, sp, h, d, hg5, 0f0, lh, con, wk4, scale, scale2, false,
-                                                ifor, xrhgro, xrdgro)
+                                                ifor, xrhgro, xrdgro, zz === nothing ? 0f0 : zz[l, i])
         dgset || return (htg, dgl, -1f0)                                  # D ≥ DGMIN(17)=7 ⇒ GO TO 23
         if dbhd == -2f0                                                   # regent.f:425-431 DG = DGSM·(1−XDWT) + DG(K)·XDWT
             xmn = WC_RG_XMIN[sp]

@@ -2665,11 +2665,10 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
     defs = s.control.compute_defs; done = s.control.compute_done; dele = s.control.ev_x.deleted
     D = dbg_any(s); E = D && dbg(s, "EVTSTV"); it = 0
     E && rpt(s, "(/' IN EVTSTV; NTODO: ',I4)", op_find!(s, 33, 101, 102))
-    k = 0
-    while k < length(defs)                              # a def may add none here, but index explicitly (defs can grow)
-        k += 1
+    order = [k for k in eachindex(defs) if act_due(s, defs[k][1])]        # OPFIND: by date, every-cycle copies behind the dated, then card
+    length(order) > 1 && sort!(order; by = k -> (act_year(s, defs[k][1]), defs[k][1] <= 0), alg = MergeSort)
+    for k in order
         cd, nm, ast = defs[k]
-        act_due(s, cd) || continue
         d = get(done, k, nothing)
         (d !== nothing && d[1] == Int32(fvscyc)) && continue
         get(dele, k, Int32(-1)) == Int32(fvscyc) && continue
@@ -2698,58 +2697,70 @@ _ev_true(x::Float32) = !isnan(x) && x != 0f0
 # OPSCHD (opadd.f) for one fired event: its activities go to their normal stores dated IY(ICYC) + delay.
 _ev_schedule!(s::StandState, c, yr::Int) = _ev_schedule!(s, c.acts, c.items, yr)
 function _ev_schedule!(s::StandState, acts::Vector{ScheduledActivity}, items, yr::Int)
-    n = 0
+    n = 0; _op_sync!(s)
     ce = Int(cycle_year_at(s.control, Int(s.control.cycle) + 1))
+    base = length(s.control.schedule) - length(s.control.acts.parms_ins); kept = Int[]      # (`pos` does not count what PARMS cards inserted)
     for a in acts
+        _op_seqdn!(s)
         # SETSITE (120) is processed at the top of GRINCR (grincr.f:92 OPFIND), ahead of this EVMON: one dated inside the
         # current cycle is never accomplished (OPFIND searches only the current cycle's bucket; the cycle is past it).
-        (a.icflag == Int32(120) && yr + Int(a.year) < ce) && continue
+        (a.icflag == Int32(120) && yr + Int(a.year) < ce) && (push!(kept, 0); continue)
+        push!(kept, 1)
         p = a.params
         # opadd.f OPSCHD ISPACT (33, 427, 428, 429): PRMS(1) = IY(ICYC) (the tally's date of disturbance)
         Int32(427) <= a.icflag <= Int32(429) && (p = (Float32(yr), p[2], p[3], p[4], p[5], p[6]))
-        push!(s.control.schedule, ScheduledActivity(run_dated(Int32(yr) + a.year), a.icflag, p, a.aux))
+        _op_put!(s, s.control.schedule, ScheduledActivity(run_dated(Int32(yr) + a.year), a.icflag, p, a.aux), yr + Int(a.year), x -> x.year)
         n += 1
     end
     for (k, x) in items
-        _ev_put!(s, k, x, Int32(yr)); n += 1
+        _op_seqdn!(s)
+        _ev_put!(s, k, k === :parms ? merge(x, (pos = base + sum(kept[1:min(x.pos, end)]; init = 0),)) : x, Int32(yr)); n += 1
     end
     return n
 end
 
 _ev_redate(a::ScheduledActivity, yr::Int32) = ScheduledActivity(run_dated(yr + a.year), a.icflag, a.params, a.aux)
 
+"The next number behind those of the listed tree lists."
+_list_seq(c) = maximum(a -> Int(a.seq), c.list_acts; init = 0) + 1
+
 function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
     cc = s.control
+    sch!(v) = _op_put!(s, v, _ev_redate(x, yr), yr + Int(x.year), y -> y.year)
+    # its ISEQ (RESETAGE, CCADJ keep it with their parameters)
+    seq!(v) = (q = _op_seq(s, cc.acts.seq += Int32(1)); a = _ev_redate(x, yr);
+               push!(v, ScheduledActivity(a.year, a.icflag, (a.params[1], Float32(q), a.params[3:6]...), a.aux)))
     if k === :multipliers
-        push!(cc.multipliers, GrowthMultiplier(x.kind, run_dated(yr + x.year), x.species, x.value, x.d1, x.d2, x.oneshot))
-    elseif k === :htgstp;    push!(cc.htgstp_events, _ev_redate(x, yr))
-    elseif k === :fixmort;   push!(cc.fixmort_events, _ev_redate(x, yr))
-    elseif k === :fertilize; push!(cc.fertilize_events, _ev_redate(x, yr))
-    elseif k === :volume;    push!(cc.volume_events, _ev_redate(x, yr))
-    elseif k === :mistpinf;  push!(cc.mistpinf, _ev_redate(x, yr))
-    elseif k === :fixcw;      push!(cc.acts.fixcw, _ev_redate(x, yr))
-    elseif k === :permafrost; push!(cc.acts.permafrost, _ev_redate(x, yr))
-    elseif k === :resage;     push!(cc.acts.resage, _ev_redate(x, yr))
-    elseif k === :ccadj;      push!(cc.acts.ccadj, _ev_redate(x, yr))
-    elseif k === :mismod;     push!(cc.acts.mismod, _ev_redate(x, yr))
+        _op_put!(s, cc.multipliers, GrowthMultiplier(x.kind, run_dated(yr + x.year), x.species, x.value, x.d1, x.d2, x.oneshot), yr + Int(x.year), y -> y.year)
+    elseif k === :htgstp;    sch!(cc.htgstp_events)
+    elseif k === :fixmort;   sch!(cc.fixmort_events)
+    elseif k === :fertilize; sch!(cc.fertilize_events)
+    elseif k === :volume;    sch!(cc.volume_events)
+    elseif k === :mistpinf;  sch!(cc.mistpinf)
+    elseif k === :fixcw;      sch!(cc.acts.fixcw)
+    elseif k === :permafrost; sch!(cc.acts.permafrost)
+    elseif k === :resage;     seq!(cc.acts.resage)
+    elseif k === :ccadj;      seq!(cc.acts.ccadj)
+    elseif k === :mismod;     sch!(cc.acts.mismod)
     elseif k === :climate
-        push!(s.climate.acts, FFEAct(x.code, run_dated(yr + x.date), (cc.acts.seq += Int32(1)), Int32(-1), copy(x.params)))
-    elseif k === :mistpref;  push!(cc.mistpref, (run_dated(yr + x[1]), x[2], x[3]))
+        push!(s.climate.acts, FFEAct(x.code, run_dated(yr + x.date), _op_seq(s, cc.acts.seq += Int32(1)), Int32(-1), copy(x.params)))
+    elseif k === :mistpref;  _op_put!(s, cc.mistpref, (run_dated(yr + x[1]), x[2], x[3]), yr + Int(x[1]), y -> y[1])
     elseif k === :lists
-        push!(cc.list_acts, ListActivity(x.code, run_dated(yr + x.idt), copy(x.params), Int32(length(cc.list_acts) + 1)))
+        push!(cc.list_acts, ListActivity(x.code, run_dated(yr + x.idt), copy(x.params), _op_seq(s, _list_seq(cc))))
     elseif k === :compute
-        push!(cc.compute_defs, (run_dated(yr + x[1]), x[2], x[3]))
+        _op_put!(s, cc.compute_defs, (run_dated(yr + x[1]), x[2], x[3]), yr + Int(x[1]), y -> y[1])
     elseif k === :fire
         fs = s.fire
-        push!(fs.fire_schedule, (Float32(yr) + x[1], x[2], x[3], x[4], x[5], x[6], x[7]))
+        _op_put!(s, fs.fire_schedule, (Float32(yr) + x[1], x[2], x[3], x[4], x[5], x[6], x[7]), Int(yr) + trunc(Int, x[1]), y -> y[1])
         _fire_sync!(fs)
     elseif k === :addtrees
-        push!(s.estab.addtrees, AddTreesActivity(run_dated(yr + x.idt), x.iyr1, x.cmdln, false))
+        _op_put!(s, s.estab.addtrees, AddTreesActivity(run_dated(yr + x.idt), x.iyr1, x.cmdln, false), yr + Int(x.idt), y -> y.idt)
     elseif k === :parms
-        push!(cc.ev_x.parms_acts, (kw = x.kw, idt = run_dated(yr + x.idt), args = x.args, seq = x.seq, pos = length(cc.schedule)))
+        push!(cc.ev_x.parms_acts, (kw = x.kw, idt = run_dated(yr + x.idt), args = x.args, seq = x.kw == "SIMFIRE" ? x.seq : Int(_op_seq(s, cc.acts.seq += Int32(1))),      # (its number leads to its place among the fires)
+                                   pos = x.pos))
     elseif k === :econ
         ec = s.econ.calc
-        push!(ec.events, EconEvent(x.code, Int32(run_dated(yr + x.date)), Int32(length(ec.events) + 1), copy(x.params), Int32(0)))
+        push!(ec.events, EconEvent(x.code, Int32(run_dated(yr + x.date)), _op_seq(s, maximum(y -> Int(y.seq), ec.events; init = 0) + 1), copy(x.params), Int32(0)))
     else
         error("event monitor: no scheduler for activity store $k")
     end

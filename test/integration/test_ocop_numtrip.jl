@@ -1,5 +1,7 @@
 # test_ocop_numtrip.jl — NUMTRIP in OC and OP (ICL4 = 0 there, so only this card triples: base/grincr.f:77), NOTRIPLE with a NUMTRIP card in IE
 # (initre.f:2251 NOTRIP) and the attenuation of COR in OC and OP for a species that disappears and comes back ({oc,op}/dgdriv.f:494-513).
+# {oc,op}sd_*: DGSTDEV, 0 by default there: the random part of the growth ({oc,op}/dgdriv.f DGSCOR, regent.f label 3) with planting, tripling,
+# ORGANON off and the DEBUG text. OCOP_CASES=<regular expression> runs some cases only.
 # Goldens: test/fixtures/ocop_numtrip/make_goldens.py. Where an ORGANON tree triples they come from FVS with docs/patches/organon_tripling.patch.
 using Test, FVSjl, SHA, SQLite
 
@@ -24,6 +26,7 @@ using Test, FVSjl, SHA, SQLite
     end
     for block in split("\n" * read(joinpath(F, "cases.txt"), String), "\n== ")[2:end]
         head, key = split(block, '\n'; limit = 2); name, v, _ = split(head)
+        occursin(Regex(get(ENV, "OCOP_CASES", "")), name) || continue
         @testset "$name" begin
             mktempdir() do d
                 write(joinpath(d, "s.key"), rstrip(key, '\n') * "\n")

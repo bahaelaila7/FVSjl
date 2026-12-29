@@ -557,7 +557,7 @@ function dbg_organon_dgdriv!(s, buf, wk2, stage::Int, bhage::Int, cyclg::Int, th
     return
 end
 "DGDRIV after label 262: `wk2` LN(DDS), `dg` DG(I) after DGBND, `dbh` the diameters before growth; `frm(sp)` FRM, FRU, FRL when it triples."
-function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Float32}, cw, sfint::Float32, stash = nothing, frm = nothing)
+function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Float32}, cw, sfint::Float32, stash = nothing, frm = nothing, frv = nothing)
     t = s.trees; k = s.control; c = s.calib; y = current_cycle_year(s); xm(sp) = active_multiplier(k, :bai, sp, y)
     _dbg_dgdriv_head!(s, xm, sfint); species_sort!(s); tab = k.sp_count_tab
     for sp in 1:nspecies(s.variant)
@@ -568,7 +568,7 @@ function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Fl
             i = Int(s.scratch.idx1[j]); d = dbh[i] * variant_bratio(s, sp, dbh[i], ht[i])
             q = fexp(wk2[i] + flog(xm(sp))) * (cw === nothing ? 1f0 : cw[i])
             if stash === nothing
-                rpt(s, _F_DGD_TREE, i, sp, d, ht[i], sqrt(d * d + q) - d, dg[i], 1f0)
+                rpt(s, _F_DGD_TREE, i, sp, d, ht[i], sqrt(d * d + q) - d, dg[i], frv === nothing ? 1f0 : frv[i])
             else
                 m, fu, fl = frm(sp); u = t.n + 2i - 1
                 rpt(s, _F_DGD_TRIP, sp, d, ht[i], sqrt(d * d + q) - d, i, dg[i], m, u, stash.dgU[i], fu, u + 1, stash.dgL[i], fl)

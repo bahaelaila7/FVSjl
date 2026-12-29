@@ -767,9 +767,9 @@ _ffe_kill_due(s::StandState)::Bool = _fire_due(s) || _pile_kill_due(s) || _fmtre
 """
     _due_fire_index(s) -> Int
 
-Index into `s.fire.fire_schedule` of the earliest scheduled SIMFIRE whose year falls in the current
-cycle's range [cycle_start, cycle_end) (FVS OPCYCL bucketing), or 0 if none. Multiple SIMFIRE keywords
-(fire_repeat) each schedule their own event; this picks the one due THIS cycle. Falls back to the legacy
+Index into `s.fire.fire_schedule` of the SIMFIRE whose year falls in the current cycle's range
+[cycle_start, cycle_end) (FVS OPCYCL bucketing), or 0 if none. Of several in one cycle the last one, by date and then by
+sequence, sets the conditions (fmburn.f:275-291 fetches them all). Falls back to the legacy
 scalar `fire_year` when no schedule list is present (defensive — every SIMFIRE now populates the list).
 """
 function _due_fire_index(s::StandState)::Int
@@ -783,9 +783,9 @@ function _due_fire_index(s::StandState)::Int
         fy = Int(s.fire.fire_year)
         return (fy != 0 && opcycl_hit(fy, cs, ce, cyc + 1)) ? -1 : 0   # -1 = legacy scalar path
     end
-    best = 0                               # the first by date, then in input order (the schedule holds years: opexpn_fire!)
+    best = 0                               # (the schedule holds years: opexpn_fire!)
     @inbounds for i in 1:length(sched)
-        opcycl_hit(Int(sched[i][1]), cs, ce, cyc + 1) && (best == 0 || sched[i][1] < sched[best][1]) && (best = i)
+        opcycl_hit(Int(sched[i][1]), cs, ce, cyc + 1) && (best == 0 || sched[i][1] >= sched[best][1]) && (best = i)
     end
     return best
 end
@@ -847,10 +847,9 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
     @inbounds for i in 1:length(pre_tpa)
         fm += (pre_tpa[i] - t.tpa[i]) * pre_cfv[i]
     end
-    # One-shot: drop the just-fired event (index `di`, captured before firing — no deletions in between, so
-    # it is still valid) from the schedule; resync the scalars to the next pending fire so a later cycle's
+    # OPDONE for every SIMFIRE of the cycle (fmburn.f:280); resync the scalars to the next pending fire so a later cycle's
     # SIMFIRE (fire_repeat 2020 after 2000) still fires. Empty schedule ⇒ clear fire_year.
-    di > 0 && deleteat!(s.fire.fire_schedule, di)
+    di > 0 && (while (k = _due_fire_index(s)) > 0; deleteat!(s.fire.fire_schedule, k); isempty(s.fire.fire_schedule) && break; end)
     if isempty(s.fire.fire_schedule)
         s.fire.fire_year = Int32(0)
     else

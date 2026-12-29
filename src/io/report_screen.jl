@@ -4,7 +4,7 @@
 # src/api/session.jl, not in one of `run_keyfile`; another unit gets it in either.
 # =============================================================================
 
-_screen_unit(s) = (m = _mrep(s); m === nothing || !(get(m.e, :lscrn, false)::Bool) ? 0 : Int(get(m.e, :joscrn, 6)))
+_screen_unit(s) = (m = _mrep(s); m === nothing || haskey(m.e, :silent) || !(get(m.e, :lscrn, false)::Bool) ? 0 : Int(get(m.e, :joscrn, 6)))
 function _screen_w!(s, u::Int, f::String, list...)
     u == 6 && (l = _list_units(s); l === nothing || !l.screen) && return
     unit_w!(s, u, f, list...)

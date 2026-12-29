@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Goldens of NUMTRIP in OC and OP, of NOTRIPLE with NUMTRIP in IE, and of the attenuation of COR in OC and OP. Run in this directory:
+"""Goldens of NUMTRIP in OC and OP, of DGSTDEV there, of NOTRIPLE with NUMTRIP in IE, and of the attenuation of COR in OC and OP. Run in this directory:
     python3 make_goldens.py [folder of FVS<v>_up] [folder of FVS<v>_orgt]
 cases.txt holds the keyword files ('== name variant program'); the stands are those of ../tiered/<variant>/stands.db. Program `stock` is the
 shared FVS<v>_up, `patched` the build of build_oracle.sh (docs/patches/organon_tripling.patch): stock FVS loses ORGANON's results for the

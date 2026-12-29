@@ -193,10 +193,10 @@ end
 # D≥DGMIN (GO TO 23 leaves DG(K) as DGDRIV set it).
 @inline function _wc_regent_slot(v, s::StandState, sp::Int, h::Float32, d::Float32, hg::Float32, dgr::Float32,
                                  lh::Float32, con::Float32, wk4::Float32, scale::Float32, scale2::Float32,
-                                 lestb::Bool, ifor::Int, xrhgro::Float32 = 1f0, xrdgro::Float32 = 1f0)
+                                 lestb::Bool, ifor::Int, xrhgro::Float32 = 1f0, xrdgro::Float32 = 1f0, zz::Float32 = NaN32)
     dgsd = s.control.dg_sd
-    zzran = 0.0f0
-    if dgsd >= 1.0f0                                              # regent.f:257-260
+    zzran = isnan(zz) ? 0.0f0 : zz                                # op: drawn before (`organon_zzran!`)
+    if isnan(zz) && dgsd >= 1.0f0                                              # regent.f:257-260
         while true
             zzran = bachlo(s.rng, 0.0f0, 1.0f0)
             (zzran <= 0.5f0 && zzran >= -2.0f0) && break

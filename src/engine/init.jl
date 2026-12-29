@@ -268,6 +268,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     build_cycle_schedule!(s)                       # fvs.f:103-135 IY, NCYC
     _tr_late(dftm_ops!, s, :tr_tmops, s; on = s.dftm !== nothing && rpt_on(s))          # fvs.f:145 TMOPS
+    opexpn_copies!(s)                              # the every-cycle copies, where something is scheduled during the run
     opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
     opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
     s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
@@ -393,6 +394,12 @@ Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
 Base.eltype(::Type{StandReader}) = StandState
 Base.iterate(r::StandReader, _ = nothing) = (s = next_stand!(r); s === nothing ? nothing : (s, nothing))
 
+"Whether an IF card may follow (in this file or in one that ADDFILE names)."
+function _has_events(kr::KeywordReader)
+    p = position(kr.io); f = any(l -> occursin(r"^\s*(IF|ADDFILE)\b"i, l), eachline(kr.io)); seek(kr.io, p)
+    return f
+end
+
 "The next stand of the keyword file, or `nothing` after the last one."
 function next_stand!(r::StandReader)::Union{Nothing,StandState}
     r.done && return nothing
@@ -416,6 +423,8 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM: no stand resets them
         kr.rep_state = s; kr.heading_done = false
         dbg_new_stand!(s, kr)
+    elseif _has_events(kr)                                                 # nothing is printed; `opexpn_copies!` says whether its numbers are needed
+        s.control.ev_x.mrep = MainReport("", ""); _mrep(s).e[:silent] = true
     end
     rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
@@ -435,7 +444,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
         if isempty(s.control.error_msgs)
-            rpt_on(s) && (r.tail = mr_take!(s))
+            r.report === nothing || (r.tail = mr_take!(s))
             r.code = s.control.error_code
             return nothing
         end

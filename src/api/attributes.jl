@@ -725,7 +725,7 @@ function api_opadd!(s::StandState, idt::Int, code::Int, prms::Vector{Float32})
     c = s.control
     if code in (80, 198, 199)                                              # TREELIST, ATRTLIST, CUTLIST
         op_add!(s, idt, code, 0, prms)
-        push!(c.list_acts, ListActivity(Int32(code), run_dated(idt), prms, Int32(length(c.list_acts) + 1)))
+        push!(c.list_acts, ListActivity(Int32(code), run_dated(idt), prms, _op_seq(s, _list_seq(c))))
     else
         ppe_opadd!(s, idt, code, prms)
     end

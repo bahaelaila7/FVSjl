@@ -4182,6 +4182,77 @@ function _defulmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     return
 end
 
+"""
+    opexpn_copies!(s)
+
+OPEXPN (base/opexpn.f:50-243) for every activity store, when events or a caller of the library may schedule activities during the
+run: an activity dated ≤ 0 is taken out and copied once per cycle, dated IY(ICYC), behind the dated ones, as FVS does. What is
+scheduled later is appended (OPSCHD, OPADD: ISEQDN+1) and so follows the copies of its date. (Without either the consumers treat a
+date ≤ 0 as an activity of every cycle behind the dated ones, which is the same.)
+
+If no activity at all has a date, FVS sets ISEQDN before it makes the copies (opexpn.f:47 against :243): the copies of cycle `q`
+have ISEQ (q-1)·n + ip, `ip` the place among the `n` activities of the keyword file, and what the run schedules counts on from n+1.
+OPDONE and OPADD count there too, so an event's activity comes before copies of its date only if earlier activities were not done
+(fire cards without a fire). `ev_x.act_undated` then keeps what `_op_put!` needs for that order; ISEQDN itself is the report store's.
+"""
+function opexpn_copies!(s::StandState)
+    c = s.control; ex = c.ev_x
+    silent = _mrep(s) !== nothing && haskey(_mrep(s).e, :silent)
+    (isempty(c.conditionals) && ex.api === nothing) && (silent && (ex.mrep = nothing); return)
+    S = _act_stores(s); pa = ex.parms_acts; sched = c.schedule
+    dated(x) = trunc(Int, x) > 0
+    ncyc = Int(c.ncycle_eff); nn = max(ex.act_n, 1)
+    lone = !any(st -> any(x -> dated(st.date(x)), st.v), S) && !any(a -> a.idt > 0, pa) &&
+           !(s.dftm isa DftmState && any(>(0), s.dftm.mansched_years)) && !(s.mpb isa MpbState && any(>(0), s.mpb.outbreak_years))
+    silent && !lone && (ex.mrep = nothing)
+    e = lone ? (n = nn, k = Ref(0), ips = IdDict{Any,Vector{Int}}(), before = IdDict{Any,Dict{Int,Int}}()) : nothing
+    L0 = length(sched); isund = [a.year <= 0 for a in sched]
+    if !isempty(pa)                                                      # `pos`: the cards read before it, now in the new order of the schedule
+        nd = count(!, isund); nu = L0 - nd; d(p) = count(i -> !isund[i], 1:min(p, L0)); u(p) = count(i -> isund[i], 1:min(p, L0))
+        und = [a for a in pa if a.idt <= 0]; rest = [merge(a, (pos = d(a.pos),)) for a in pa if a.idt > 0]
+        empty!(pa); append!(pa, rest)
+        for q in 1:ncyc, a in und
+            push!(pa, merge(a, (idt = Int32(run_dated(cycle_year_at(c, q - 1))), pos = nd + (q - 1) * nu + u(a.pos))))
+        end
+    end
+    for st in S
+        v = st.v; ip0 = get(ex.act_ip, v, Int[])
+        und = [i for i in eachindex(v) if !dated(st.date(v[i]))]; isempty(und) && continue
+        sort!(und; by = i -> trunc(Int, st.date(v[i])))                  # stable: OPSORT by date, then card
+        orig = [v[i] for i in und]; ips = [i <= length(ip0) ? ip0[i] : i for i in und]
+        k0 = max(length(v), Int(c.acts.seq)); deleteat!(v, sort(und)); st.flags === nothing || deleteat!(st.flags, sort(und))
+        for q in 1:ncyc, (j, x) in enumerate(orig)
+            k0 += 1; seq = lone ? (q - 1) * nn + ips[j] : k0
+            y = st.fresh(x, seq)
+            (v === c.acts.resage || v === c.acts.ccadj) && (y = ScheduledActivity(y.year, y.icflag, (y.params[1], Float32(seq), y.params[3:6]...), y.aux))
+            push!(v, st.put(y, run_dated(Int(cycle_year_at(c, q - 1))))); st.flags === nothing || push!(st.flags, false)
+        end
+        lone || (c.acts.seq = max(c.acts.seq, oftype(c.acts.seq, k0)))
+        lone && (e.ips[v] = ips)
+    end
+    ex.act_undated = e
+    return
+end
+
+"The ISEQ of an activity scheduled during the run, `dflt` unless no card has a date."
+_op_seq(s::StandState, dflt::Integer) = (e = s.control.ev_x.act_undated; e === nothing ? Int32(dflt) : Int32(e.n + 1 + e.k[]))
+"ISEQDN as the store has it (OPDONE, OPADD) before something is scheduled."
+_op_sync!(s::StandState) = (e = s.control.ev_x.act_undated; o = _opcom(s); (e === nothing || o === nothing) || (e.k[] = o.iseqdn - e.n - 1); nothing)
+"One more activity scheduled during the run (ISEQDN = ISEQDN+1)."
+_op_seqdn!(s::StandState) = (e = s.control.ev_x.act_undated; e === nothing || (e.k[] += 1); nothing)
+
+"File an activity `x` scheduled during the run for the year `yr`: behind the others, or before the copies of its date with a higher ISEQ."
+function _op_put!(s::StandState, v::Vector, x, yr::Integer, date::F) where {F}
+    e = s.control.ev_x.act_undated; c = s.control
+    e === nothing && return push!(v, x)
+    ips = get(e.ips, v, nothing); q = findfirst(i -> cycle_year_at(c, i) == yr, 1:Int(c.ncycle_eff)-1)
+    (ips === nothing || q === nothing) && return push!(v, x)
+    nb = count(ip -> q * e.n + ip <= e.n + 1 + e.k[], ips); nb == length(ips) && return push!(v, x)
+    i = findfirst(y -> (d = trunc(Int, date(y)); d > 0 && expn_date(c, d) == yr), v); i === nothing && return push!(v, x)
+    m = get!(() -> Dict{Int,Int}(), e.before, v); b = get(m, q, 0); m[q] = b + 1
+    return insert!(v, min(i + nb + b, length(v) + 1), x)
+end
+
 # OPEXPN (fvs.f:155, after the keywords; opexpn.f:50-100) for SIMFIRE: a base SIMFIRE dated ≤ 0 becomes one fire per
 # cycle, dated IY(ICYC) and sequenced after the originals of that date (MEASURED FVSie_up SIMFIRE 0.0: 2007, 2017, 2027).
 function opexpn_fire!(s::StandState)
@@ -5263,11 +5334,26 @@ const _EV_KINDS = (:schedule, :multipliers, :htgstp, :fixmort, :fertilize, :volu
 # to the whole run (initre.f VOLUME/BFVOLUME: placement between THEN and ENDIF is ignored with FVS55).
 const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
 
+# The place among the activities of the keyword file (OPNEW's IMGL) of what a card has added to the stores. A MISTMULT card is two entries
+# of one activity, a SIMFIRE with PARMS an entry in each of two stores.
+function _act_number!(s::StandState, lens)
+    ex = s.control.ev_x
+    for (k, c, n) in zip(_EV_KINDS, _ev_containers(s), lens)
+        (c === nothing || length(c) <= n) && continue
+        ips = get!(() -> Int[], ex.act_ip, c); resize!(ips, n)
+        for i in n+1:length(c)
+            same = k === :multipliers ? c[i].kind === :dm_dec : k === :fire ? isnan(c[i][2]) : false
+            same || (ex.act_n += 1); push!(ips, ex.act_n)
+        end
+    end
+    return
+end
+
 function _ev_capture!(f, s::StandState, kw::AbstractString)
     ev = s.control.ev_open
     lens = map(c -> c === nothing ? 0 : length(c), _ev_containers(s))
     r = f()
-    ev isa EvOpen || return r
+    ev isa EvOpen || (_act_number!(s, lens); return r)
     kw in _EV_NOCAPTURE && return r
     for (k, c, n) in zip(_EV_KINDS, _ev_containers(s), lens)
         (c === nothing || length(c) <= n) && continue
@@ -5275,7 +5361,8 @@ function _ev_capture!(f, s::StandState, kw::AbstractString)
         if k === :schedule
             append!(ev.sink_acts, new)
         else
-            for x in new; push!(ev.sink_items, k => x); end
+            # a PARMS card: `pos` = the event's plain cards before it (`_ev_schedule!`)
+            for x in new; push!(ev.sink_items, k => (k === :parms ? merge(x, (pos = length(ev.sink_acts),)) : x)); end
         end
         k === :fire && _fire_sync!(s.fire)
     end

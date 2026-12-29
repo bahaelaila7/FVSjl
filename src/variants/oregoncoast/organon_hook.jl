@@ -217,12 +217,12 @@ oc/regent.f:157-370 for one record, or a copy of it, with D < XMAX(sp), valid OR
 D < DGMIN(sp), the HTDBH-curve diameter step (oc_regent_dg) from DG(K) = `dg`. Returns HTG(K), DG(K) and DBH(K) or nothing.
 """
 @inline function _oc_regent(s::StandState, i::Int, sp::Int, d0::Float32, h_old::Float32, htg::Float32, dg::Float32, bark::Float32,
-                            org::Bool, yrscale::Float32, fint::Float32)
+                            org::Bool, yrscale::Float32, fint::Float32, zz::Float32 = 0f0)
     t = s.trees; sizcap = s.control.sp_size_cap
     if !org
         htg = oc_regent_htg(sp, d0, h_old, t.crown_pct[i], t.crown_ratio[i],
                             s.plot.basal_area, s.plot.avg_height, s.plot.sp_site_index[sp], s.calib.htg_cor_small[sp], htg, yrscale,
-                            active_multiplier(s.control, :regh, sp, current_cycle_year(s)))   # regent.f:121,164 XRHGRO
+                            active_multiplier(s.control, :regh, sp, current_cycle_year(s)), zz)   # regent.f:121,164 XRHGRO
     end
     htg < 0.1f0 && (htg = 0.1f0)
     if (h_old + htg) > sizcap[sp, 4]
@@ -304,12 +304,15 @@ function _organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int =
     sizcap = s.control.sp_size_cap
     stash, corr, pvmlt, vmlt = organon_trip_stash(s, tripling)
     trip = stash !== nothing; n0 = trip ? 0 : t.n
+    # a DGSTDEV card: all of DGDRIV's draws, then REGENT's (none lie between); with tripling REGENT draws in `small_tree_growth!`
+    frm = trip ? nothing : organon_dgscor!(i -> buf.iorg[i] == 1 && g !== nothing ? g.dds[i] : wk2[i], s, corr, pvmlt, vmlt)
+    zz = trip ? nothing : organon_zzran!(s, false, OC_REG_XMAX)
     dbh0 = s.calib.oc_dbh0; resize!(dbh0, n0)
     ht0 = s.calib.oc_ht0; cr0 = s.calib.oc_cr0; resize!(ht0, n0); resize!(cr0, n0)
     @inbounds for i in 1:n0; ht0[i] = reinterpret(Int32, t.height[i]); cr0[i] = t.crown_pct[i]; end   # FFE reads PRE-growth HT/ICR
     s.calib.oc_cr0_cycle = trip ? Int32(-1) : s.control.cycle         # ORGVOLS VOLS (UPDATE) reads this cycle-start ICR too (organon_orgvol.jl)
     @inbounds for i in 1:n0; dbh0[i] = t.dbh[i]; end
-    tr = dbg(s, "REGENT"); tr && oc_rg_start!(s)
+    tr = dbg(s, "REGENT"); tr && (oc_rg_start!(s); _mrep(s).e[:oc_zz] = zz)
     nh0 = s.calib.oc_nh0; crn = s.calib.oc_crnew; dir = s.calib.oc_direct
     resize!(nh0, n0); resize!(crn, n0); resize!(dir, n0)
     @inbounds for i in 1:t.n
@@ -334,7 +337,7 @@ function _organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int =
             D && (dgd[i] = t.diam_growth[i]; wkd[i] = dds)
             continue
         end
-        dg = oc_organon_dg(sp, d0, dds + xdgrow, cw === nothing ? 1f0 : cw[i])
+        dg = oc_organon_dg(sp, d0, dds + xdgrow, cw === nothing ? 1f0 : cw[i], frm === nothing ? 1f0 : frm[i])
         _misdg && (dg *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
         if (d0 + dg) > sizcap[sp, 1] && sizcap[sp, 3] < 1.5f0
             dg = sizcap[sp, 1] - d0
@@ -356,7 +359,7 @@ function _organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int =
         htg = htgf_cap(htg, h_old, sizcap[sp, 4])   # oc/htgf.f:267-274 TEMHTG, then SIZCAP(ISPC,4) on HTG(I)
         if 1 <= sp <= 50 && d0 < OC_REG_XMAX[sp]
             htg0 = htg; dgk0 = dg
-            htg, dg, dbh_direct = _oc_regent(s, i, sp, d0, h_old, htg, dg, bark, org, yrscale, fint)
+            htg, dg, dbh_direct = _oc_regent(s, i, sp, d0, h_old, htg, dg, bark, org, yrscale, fint, zz === nothing ? 0f0 : zz[1, i])
             tr && oc_rg_keep!(s, i, d0, h_old, htg0, dgk0, htg, dg, something(dbh_direct, d0), org, true)
         elseif tr; oc_rg_keep!(s, i, d0, h_old, htg, dg, htg, dg, d0, org, false)
         end
@@ -368,7 +371,7 @@ function _organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int =
         # 15148784010497 plant_cyc cycle 3 MORTS ES014 D=0.10667 (REGENT) vs start 0.10261 ⇒ TOKILL 7.696978 vs 7.696754.
         dbh_direct === nothing || (dbh0[i] = dbh_direct)
     end
-    D && dbg_organon_dgdriv_end!(s, dbd, htd, wkd, dgd, cw, fint, stash, sp -> organon_trip_frm(s, sp, corr, pvmlt, vmlt))
+    D && dbg_organon_dgdriv_end!(s, dbd, htd, wkd, dgd, cw, fint, stash, sp -> organon_trip_frm(s, sp, corr, pvmlt, vmlt), frm)
     # MORTALITY: stash ORGANON's MORTEXP; oc/morts.f:498-504 WK2(I)=MORTEXP(I)*(FINT/5.) for EVERY record when ORGANON
     # ran (SMORMT>0). mortality!(::OregonCoast) applies it in the MORTS slot (PROB is untouched until UPDATE in FVS).
     c0 = s.calib
@@ -434,7 +437,8 @@ function height_growth!(s::StandState, ::OregonCoast; scale::Float32 = 1f0, kwar
 end
 function small_tree_growth!(s::StandState, stash, ::OregonCoast; fint::Float32 = 5f0, kwargs...)
     t = s.trees; c = s.calib; n = t.n; tr = dbg(s, "REGENT")
-    stash === nothing && (tr && oc_rg_flush!(s, c.op_iorg, fint); return s)
+    stash === nothing && (tr && oc_rg_flush!(s, c.op_iorg, fint, get(_mrep(s).e, :oc_zz, nothing)); return s)
+    zz = organon_zzran!(s, true, OC_REG_XMAX)
     @inbounds for i in 1:n
         d = t.dbh[i]; sp = Int(t.species[i]); d <= 0f0 && continue
         org = c.op_org_ran && c.op_iorg[i] == 1; h = t.height[i]
@@ -443,13 +447,13 @@ function small_tree_growth!(s::StandState, stash, ::OregonCoast; fint::Float32 =
             continue
         end
         k = Ref(0)
-        organon_regent_slots!(s, stash, i, d) do lh, dgk
-            hg, dg, db = _oc_regent(s, i, sp, d, h, lh, dgk, oc_bratio(sp, d), org, fint / 5f0, fint)
+        organon_regent_slots!(s, stash, i, d) do lh, dgk, l
+            hg, dg, db = _oc_regent(s, i, sp, d, h, lh, dgk, oc_bratio(sp, d), org, fint / 5f0, fint, zz === nothing ? 0f0 : zz[l, i])
             tr && (k[] += 1; oc_rg_keep!(s, k[] == 3 ? i : n + 2i - 2 + k[], d, h, lh, dgk, hg, dg, something(db, d), org, true))
             return (hg, dg, something(db, -1f0))
         end
     end
-    tr && oc_rg_flush!(s, c.op_iorg, fint)
+    tr && oc_rg_flush!(s, c.op_iorg, fint, zz)
     return s
 end
 # crown_ratio_update!(::OregonCoast) is the FVS-native rank-Weibull crown CHANGE for IORG=0 trees —

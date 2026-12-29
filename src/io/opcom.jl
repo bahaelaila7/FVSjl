@@ -233,6 +233,7 @@ end
 
 "`CALL OPADD (IDT,IACTK,ISTUS,NPRMS,PRMS,KODE)` during the run (opadd.f); OPINCR must follow as in the caller."
 function op_add!(s, idt::Integer, iactk::Integer, istus::Integer, prms = (); rank::Integer = -1)
+    idt > 0 && (_op_sync!(s); _op_seqdn!(s))
     o = _opcom(s); (o === nothing || idt <= 0) && return
     o.iseqdn += 1; o.iseq[o.imgl] = o.iseqdn
     i = op_new!(s, idt, iactk, prms)

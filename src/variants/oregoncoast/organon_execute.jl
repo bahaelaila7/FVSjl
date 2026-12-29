@@ -85,10 +85,10 @@ The shared FVS large-tree DDS→DG conversion for an ORGANON tree (`oc/dgdriv.f:
 XDMULT=WK4=1, OLDRN=0, FRM=1): `D=DBH·BARK`, `DG=√(D²+exp(DDS))−D`. The StandState apply-loop then
 grows the outside-bark DBH by `DG/BARK`. (DGBND capping is applied by the shared engine.)
 """
-@inline function oc_organon_dg(is::Integer, dbh::Float32, dds::Float32, wk4::Float32 = 1f0)
+@inline function oc_organon_dg(is::Integer, dbh::Float32, dds::Float32, wk4::Float32 = 1f0, frm::Float32 = 1f0)
     bark = oc_bratio(is, dbh)
     d = dbh*bark
-    return sqrt(d*d + fexp(dds)*wk4) - d          # DDS=EXP(WK2)·WK4 (WK4 = CLGMULT, 1 without CLIMATE)
+    return sqrt(d*d + fexp(dds)*wk4*frm) - d          # DDS=EXP(WK2)·WK4 (WK4 = CLGMULT, 1 without CLIMATE)
 end
 
 """
@@ -228,15 +228,58 @@ end
 
 {oc,op}/dgdriv.f:111-118 (AUTCOR, in every growth cycle: VMLT is carried) and, when the cycle triples (grincr.f:77 LTRIP: a NUMTRIP
 card, ICL4 is 0 in {oc,op}/grinit.f), the places for what the two copies of each record take from DGDRIV, HTGF and REGENT. Without
-tripling every FRM is 1 and OLDRN 0: ORGANON's species are set so and DGSCOR gives it for the others (DGSD = 0, base/dgscor.f).
+tripling and a DGSTDEV card every FRM is 1 and OLDRN 0 (DGSD = 0 in {oc,op}/grinit.f, base/dgscor.f); see `organon_dgscor!`.
 """
 function organon_trip_stash(s::StandState, trip::Bool)
     t = s.trees; n = t.n
     corr, pvmlt, vmlt = dgdriv_autcor!(s)
     v() = Vector{Float32}(undef, n)
     st = trip && 3n + t.ndead <= length(t.dbh) ? trip_stash(n, v(), v(), v(), v()) : nothing
-    st === nothing && @inbounds(for i in 1:n; t.old_random[i] = 0f0; end)
+    st === nothing && s.control.dg_stddev_bound < 1f0 && @inbounds(for i in 1:n; t.old_random[i] = 0f0; end)
     return st, corr, pvmlt, vmlt
+end
+
+# {oc,op}/dgdriv.f: the species to which ORGANON itself gives an error term
+_organon_own_species(v, sp::Int) = v isa OregonCoast ? sp in (2, 3, 4, 7, 8, 16, 18, 24, 27, 30, 31, 34, 36, 37, 38, 39, 42, 46) :
+                                                      sp in (3, 16, 18, 19, 21, 22, 23, 28, 33, 34, 37)
+
+"""
+    organon_dgscor!(dds, s, corr, pvmlt, vmlt) -> FRM of each record, or nothing without a DGSTDEV card of 1 or more
+
+{oc,op}/dgdriv.f DO 50 / DO 40 without tripling: DGSCOR for the records in species order, `dds(i)` their WK2; FRM = 1 and OLDRN = 0 for
+ORGANON's species while ORGANON is on.
+"""
+function organon_dgscor!(dds::F, s::StandState, corr::Float32, pvmlt::Float32, vmlt::Float32) where {F}
+    sd = s.control.dg_stddev_bound; sd >= 1f0 || return nothing
+    t = s.trees; frm = ones(Float32, t.n)
+    @inbounds for i in species_major_order(s)
+        sp = Int(t.species[i])
+        if s.control.lorganon && _organon_own_species(s.variant, sp)
+            t.old_random[i] = 0f0
+        else
+            ssigma, rho, rhocp = dgdriv_sigma(s.calib.vardg[sp], corr, pvmlt, vmlt)
+            frm[i] = dgscor!(s.rng, t.old_random, i, ssigma, rho, rhocp, dds(i); dgsd = sd)
+        end
+    end
+    return frm
+end
+
+"""
+    organon_zzran!(s, trip, xmax) -> ZZRAN[slot, record], or nothing without a DGSTDEV card of 1 or more
+
+{oc,op}/regent.f label 3: one draw for each record with D < XMAX in species order and, when the cycle triples, for its upper and lower copy
+right after it (slots 1, 2, 3). ORGANON's trees draw too.
+"""
+function organon_zzran!(s::StandState, trip::Bool, xmax)
+    s.control.dg_sd >= 1f0 || return nothing
+    t = s.trees; z = zeros(Float32, 3, t.n)
+    @inbounds for i in species_major_order(s)
+        t.dbh[i] >= xmax[Int(t.species[i])] && continue
+        for l in 1:(trip ? 3 : 1)
+            while true; r = bachlo(s.rng, 0f0, 1f0); -2f0 <= r <= 0.5f0 && (z[l, i] = r; break); end
+        end
+    end
+    return z
 end
 
 "FRM, FRU and FRL of {oc,op}/dgdriv.f for species `sp`."
@@ -266,19 +309,20 @@ end
     organon_regent_slots!(f, s, stash, i, d)
 
 The loop of {oc,op}/regent.f over record I and, with LTRIP, its two copies (label 2 to label 23, K = I, ITRN+2I-1, ITRN+2I).
-`f(HTG(K), DG(K)) -> (HTG(K), DG(K), DBH(K))`, DBH(K) < 0 where REGENT leaves the diameter `d` of record I.
+`f(HTG(K), DG(K), slot) -> (HTG(K), DG(K), DBH(K))`, DBH(K) < 0 where REGENT leaves the diameter `d` of record I; slots 1, 2, 3 as in
+`organon_zzran!`.
 """
 @inline function organon_regent_slots!(f::F, s::StandState, stash, i::Int, d::Float32) where {F}
     t = s.trees
     if stash !== nothing
         c = stash.htg_copy[i]
-        hu, gu, du = f(c ? stash.htgU[i] : t.ht_growth[i], stash.dgU[i])
-        hl, gl, dl = f(c ? stash.htgL[i] : t.ht_growth[i], stash.dgL[i])
+        hu, gu, du = f(c ? stash.htgU[i] : t.ht_growth[i], stash.dgU[i], 2)
+        hl, gl, dl = f(c ? stash.htgL[i] : t.ht_growth[i], stash.dgL[i], 3)
         stash.htgU[i] = hu; stash.dgU[i] = gu; stash.dbhU[i] = du < 0f0 ? d : du
         stash.htgL[i] = hl; stash.dgL[i] = gl; stash.dbhL[i] = dl < 0f0 ? d : dl
         stash.is_small[i] = true
     end
-    h, g, b = f(t.ht_growth[i], t.diam_growth[i])
+    h, g, b = f(t.ht_growth[i], t.diam_growth[i], 1)
     t.ht_growth[i] = h; t.diam_growth[i] = g; b < 0f0 || (t.dbh[i] = b)
     return
 end
