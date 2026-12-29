@@ -8,7 +8,7 @@ The examples of the keyword guide (docs/guide/keywords) are added for the keywor
 A block is what a fixture's keyword file holds besides the stand itself: the cards that live FVS is known to accept. It is stored with the variants whose fixtures have it,
 the first year of its stand (its dates are moved to the inventory year of the new stand) and its keywords.
 """
-import collections, glob, json, os, re
+import collections, glob, json, os, random, re
 
 HERE = os.path.dirname(os.path.abspath(__file__)); FIX = os.path.abspath(HERE + "/../../fixtures")
 VARIANTS = "ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws".split()
@@ -64,8 +64,28 @@ def strip_databases(b):
     return out
 
 
+OPENER = dict(ESTAB="ESTAB", COVER="COVER", CLIMATE="CLIMATE", DFB="DFB", MPB="MPB", DFTM="DFTM", FMIN="FMIN", RDIN="RDIN", MISTOE="MISTOE", BMIN="BMIN", ORGANON="ORGANON", BRUST="BRUST",
+              WSBW="WSBW", ECON="ECON")                                      # lists of fvs_keywords.txt that are blocks closed by END
+
+
+def names():
+    out = {}
+    for l in open(FIX + "/fvs_keywords.txt"):
+        if l.strip() and l[0] != "#": a, _, r = l.partition(":"); out[a.strip()] = r.split()
+    return out
+
+
+def wrap(b, lists):
+    """A guide example that shows only a keyword of a block, with the block around it."""
+    k = word(b[0])
+    if any(k[:8] == x.upper()[:8] for x in lists["main"]): return b
+    for a, o in OPENER.items():
+        if any(k[:8] == x.upper()[:8] for x in lists[a]): return [o] + b + ([] if word(b[-1]) == "END" else ["END"])
+    return b
+
+
 def library():
-    lib = {}
+    lib, lists = {}, names()
     for f in sorted(glob.glob(FIX + "/**/*.key", recursive=True)):
         rel = os.path.relpath(f, FIX); d = rel.split("/")[0]
         if d in SKIP_DIRS: continue
@@ -82,7 +102,17 @@ def library():
         for m in re.finditer(r"^```text\n(.*?)^```", open(f).read(), re.M | re.S):
             b, _ = block(m[1].split("\n")); b = strip_databases(b); ks = [word(l) for l in b if word(l)]
             if not ks or any(k[:8] in {x[:8] for x in FILES} for k in ks) or all(k[:8] in have for k in ks): continue
+            b = wrap(b, lists); ks = [word(l) for l in b if word(l)]
             lib.setdefault("\n".join(b), dict(variants=set(), year=None, source="guide:" + os.path.basename(f), keywords=sorted(set(ks))))
+    have = {k[:8] for e in lib.values() for k in e["keywords"]}
+    rnd = random.Random(4)                                                   # keywords of the blocks that are still missing: without fields, and with small numbers
+    for a, o in OPENER.items():
+        for k in lists[a]:
+            k = k.upper()
+            if k == "END" or k[:8] in {x[:8] for x in FILES} or k in ("COMMENT", "NODEBUG", "WEATHER", "OBSCHED", "CANKDATA") or k[:8] in have: continue
+            for n in range(3):
+                f = "".join(f"{rnd.choice([0, 1, 1, 2, 3, 5, 10, 0.5, 0.1]):10.1f}" for _ in range(rnd.randint(1, 4))) if n else ""
+                lib["\n".join([o, f"{k:<10}{f}".rstrip(), "END"])] = dict(variants=set(), year=None, source="made", keywords=[o, k, "END"])
     return [dict(cards=t, variants=sorted(e["variants"]), year=e["year"], source=e["source"], keywords=e["keywords"]) for t, e in lib.items()]
 
 
@@ -91,10 +121,7 @@ if __name__ == "__main__":
     with open(HERE + "/blocks.json", "w") as h: json.dump(lib, h, indent=0)
     n = collections.Counter(v for b in lib for v in b["variants"] or ["?"]); kw = collections.Counter(k for b in lib for k in b["keywords"])
     print(len(lib), "blocks;", len(kw), "different first words;", "by variant:", dict(sorted(n.items())))
-    names = {}
-    for l in open(FIX + "/fvs_keywords.txt"):
-        if l.strip() and l[0] != "#": a, _, r = l.partition(":"); names[a.strip()] = r.split()
     got = {k[:8] for k in kw}
-    for a, r in names.items():
+    for a, r in names().items():
         miss = [k for k in r if k.upper()[:8] not in got]
         print(f"  {a}: {len(r) - len(miss)} of {len(r)}; not in a block: {' '.join(miss)[:300]}")

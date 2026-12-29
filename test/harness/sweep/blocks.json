@@ -18366,66 +18366,80 @@
 ]
 },
 {
-"cards": "GROWMULT          3.        LP       0.9",
+"cards": "CLIMATE\nGROWMULT          3.        LP       0.9\nEND",
 "variants": [],
 "year": null,
 "source": "guide:climate.md",
 "keywords": [
+"CLIMATE",
+"END",
 "GROWMULT"
 ]
 },
 {
-"cards": "MXDENMLT          4.      0.85",
+"cards": "CLIMATE\nMXDENMLT          4.      0.85\nEND",
 "variants": [],
 "year": null,
 "source": "guide:climate.md",
 "keywords": [
+"CLIMATE",
+"END",
 "MXDENMLT"
 ]
 },
 {
-"cards": "AUTOESTB          1.       50.      400.        3.",
+"cards": "CLIMATE\nAUTOESTB          1.       50.      400.        3.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:climate.md",
 "keywords": [
-"AUTOESTB"
+"AUTOESTB",
+"CLIMATE",
+"END"
 ]
 },
 {
-"cards": "SETATTR           PSME       0.9       0.8       0.5       0.2",
+"cards": "CLIMATE\nSETATTR           PSME       0.9       0.8       0.5       0.2\nEND",
 "variants": [],
 "year": null,
 "source": "guide:climate.md",
 "keywords": [
+"CLIMATE",
+"END",
 "SETATTR"
 ]
 },
 {
-"cards": "SHRBLAYR        4.5       40.        2.0       25.",
+"cards": "COVER\nSHRBLAYR        4.5       40.        2.0       25.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:cover.md",
 "keywords": [
+"COVER",
+"END",
 "SHRBLAYR"
 ]
 },
 {
-"cards": "SHRUBHT\nVASC   1.5XETE   0.8-999",
+"cards": "COVER\nSHRUBHT\nVASC   1.5XETE   0.8-999\nEND",
 "variants": [],
 "year": null,
 "source": "guide:cover.md",
 "keywords": [
+"COVER",
+"END",
 "SHRUBHT",
 "VASC"
 ]
 },
 {
-"cards": "SHRUBPC\nVASC  35.0PHMA  20.0-999",
+"cards": "COVER\nSHRUBPC\nVASC  35.0PHMA  20.0-999\nEND",
 "variants": [],
 "year": null,
 "source": "guide:cover.md",
 "keywords": [
+"COVER",
+"END",
 "SHRUBPC",
 "VASC"
 ]
@@ -18493,76 +18507,92 @@
 ]
 },
 {
-"cards": "RANSTART",
+"cards": "DFB\nRANSTART\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
+"END",
 "RANSTART"
 ]
 },
 {
-"cards": "RANSCHED         15.      0.04     1985.",
+"cards": "DFB\nRANSCHED         15.      0.04     1985.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
+"END",
 "RANSCHED"
 ]
 },
 {
-"cards": "EXYRMORT         8.0       3.0",
+"cards": "DFB\nEXYRMORT         8.0       3.0\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
+"END",
 "EXYRMORT"
 ]
 },
 {
-"cards": "OLENGTH           6.",
+"cards": "DFB\nOLENGTH           6.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
+"END",
 "OLENGTH"
 ]
 },
 {
-"cards": "STOPROB         0.75",
+"cards": "DFB\nSTOPROB         0.75\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
+"END",
 "STOPROB"
 ]
 },
 {
-"cards": "MORTDIS",
+"cards": "DFB\nMORTDIS\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
+"END",
 "MORTDIS"
 ]
 },
 {
-"cards": "CUROUTBK          2.       15.",
+"cards": "DFB\nCUROUTBK          2.       15.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"CUROUTBK"
+"CUROUTBK",
+"DFB",
+"END"
 ]
 },
 {
-"cards": "DFBECHO\nDFBOUT",
+"cards": "DFB\nDFBECHO\nDFBOUT\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
 "DFBECHO",
-"DFBOUT"
+"DFBOUT",
+"END"
 ]
 },
 {
@@ -18579,164 +18609,200 @@
 ]
 },
 {
-"cards": "CRTSTART",
+"cards": "DFTM\nCRTSTART\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"CRTSTART"
+"CRTSTART",
+"DFTM",
+"END"
 ]
 },
 {
-"cards": "RANSCHED         25.      0.08     1980.",
+"cards": "DFB\nRANSCHED         25.      0.08     1980.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
+"END",
 "RANSCHED"
 ]
 },
 {
-"cards": "NODFRUN",
+"cards": "DFTM\nNODFRUN\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "NODFRUN"
 ]
 },
 {
-"cards": "NOGFRUN",
+"cards": "DFTM\nNOGFRUN\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "NOGFRUN"
 ]
 },
 {
-"cards": "REPORT            1.",
+"cards": "DFTM\nREPORT            1.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "REPORT"
 ]
 },
 {
-"cards": "NUMCLASS         15.       15.",
+"cards": "MPB\nNUMCLASS         15.       15.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"END",
+"MPB",
 "NUMCLASS"
 ]
 },
 {
-"cards": "TOPO              2.",
+"cards": "DFTM\nTOPO              2.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "TOPO"
 ]
 },
 {
-"cards": "ASHDEPTH        10.0",
+"cards": "DFTM\nASHDEPTH        10.0\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"ASHDEPTH"
+"ASHDEPTH",
+"DFTM",
+"END"
 ]
 },
 {
-"cards": "PROBMETH          2.       1.0",
+"cards": "DFTM\nPROBMETH          2.       1.0\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "PROBMETH"
 ]
 },
 {
-"cards": "DFBIOMAS       220.0      60.0      28.0      12.0",
+"cards": "DFTM\nDFBIOMAS       220.0      60.0      28.0      12.0\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"DFBIOMAS"
+"DFBIOMAS",
+"DFTM",
+"END"
 ]
 },
 {
-"cards": "RANLARVA          1.       10.        2.        0.",
+"cards": "DFTM\nRANLARVA          1.       10.        2.        0.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "RANLARVA"
 ]
 },
 {
-"cards": "DETLARVA          2.       15.       10.        7.",
+"cards": "DFTM\nDETLARVA          2.       15.       10.        7.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"DETLARVA"
+"DETLARVA",
+"DFTM",
+"END"
 ]
 },
 {
-"cards": "WEIGHT           1.0       1.0",
+"cards": "DFTM\nWEIGHT           1.0       1.0\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "WEIGHT"
 ]
 },
 {
-"cards": "CHEMICAL          3.        4.      0.90",
+"cards": "DFTM\nCHEMICAL          3.        4.      0.90\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"CHEMICAL"
+"CHEMICAL",
+"DFTM",
+"END"
 ]
 },
 {
-"cards": "NPV2",
+"cards": "DFTM\nNPV2\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "NPV2"
 ]
 },
 {
-"cards": "NOREDIST",
+"cards": "DFTM\nNOREDIST\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "NOREDIST"
 ]
 },
 {
-"cards": "TMPARMS           5.        3.      0.02",
+"cards": "DFTM\nTMPARMS           5.        3.      0.02\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "TMPARMS"
 ]
 },
 {
-"cards": "PUNCH            30.",
+"cards": "DFTM\nPUNCH            30.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFTM",
+"END",
 "PUNCH"
 ]
 },
@@ -18752,111 +18818,135 @@
 ]
 },
 {
-"cards": "MPBSTART       2015.",
+"cards": "MPB\nMPBSTART       2015.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"END",
+"MPB",
 "MPBSTART"
 ]
 },
 {
-"cards": "RANSTART          2.",
+"cards": "DFB\nRANSTART          2.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"DFB",
+"END",
 "RANSTART"
 ]
 },
 {
-"cards": "EPIPROB          0.7",
+"cards": "MPB\nEPIPROB          0.7\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"EPIPROB"
+"END",
+"EPIPROB",
+"MPB"
 ]
 },
 {
-"cards": "PRBSCALE         0.8",
+"cards": "MPB\nPRBSCALE         0.8\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"END",
+"MPB",
 "PRBSCALE"
 ]
 },
 {
-"cards": "MAXYEARS          7.",
+"cards": "MPB\nMAXYEARS          7.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"MAXYEARS"
+"END",
+"MAXYEARS",
+"MPB"
 ]
 },
 {
-"cards": "NUMCLASS         10.",
+"cards": "MPB\nNUMCLASS         10.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"END",
+"MPB",
 "NUMCLASS"
 ]
 },
 {
-"cards": "INITMORT          0.        0.     0.004     0.013     0.021     0.035      0.05",
+"cards": "MPB\nINITMORT          0.        0.     0.004     0.013     0.021     0.035      0.05\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"INITMORT"
+"END",
+"INITMORT",
+"MPB"
 ]
 },
 {
-"cards": "QVALUES           1.        1.     0.994     0.982     0.965     0.909     0.743",
+"cards": "MPB\nQVALUES           1.        1.     0.994     0.982     0.965     0.909     0.743\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"END",
+"MPB",
 "QVALUES"
 ]
 },
 {
-"cards": "CURRMORT          0.        0.        1.        2.        3.        1.        0.",
+"cards": "MPB\nCURRMORT          0.        0.        1.        2.        3.        1.        0.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"CURRMORT"
+"CURRMORT",
+"END",
+"MPB"
 ]
 },
 {
-"cards": "INVMORT",
+"cards": "MPB\nINVMORT\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"INVMORT"
+"END",
+"INVMORT",
+"MPB"
 ]
 },
 {
-"cards": "NOPOPDYN          1.",
+"cards": "MPB\nNOPOPDYN          1.\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
+"END",
+"MPB",
 "NOPOPDYN"
 ]
 },
 {
-"cards": "LATITUDE        47.0",
+"cards": "MPB\nLATITUDE        47.0\nEND",
 "variants": [],
 "year": null,
 "source": "guide:insects.md",
 "keywords": [
-"LATITUDE"
+"END",
+"LATITUDE",
+"MPB"
 ]
 },
 {
@@ -19055,6 +19145,2415 @@
 "source": "guide:volume.md",
 "keywords": [
 "VOLEQNUM"
+]
+},
+{
+"cards": "ESTAB\nBUDWORM\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"BUDWORM",
+"END"
+]
+},
+{
+"cards": "ESTAB\nBUDWORM          3.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"BUDWORM",
+"END"
+]
+},
+{
+"cards": "ESTAB\nBUDWORM          0.5       1.0       1.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"BUDWORM",
+"END"
+]
+},
+{
+"cards": "ESTAB\nEZCRUISE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"EZCRUISE",
+"END"
+]
+},
+{
+"cards": "ESTAB\nEZCRUISE        10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"EZCRUISE",
+"END"
+]
+},
+{
+"cards": "ESTAB\nEZCRUISE         0.0       2.0       0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"EZCRUISE",
+"END"
+]
+},
+{
+"cards": "ESTAB\nESRANSD\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"ESRANSD",
+"END"
+]
+},
+{
+"cards": "ESTAB\nESRANSD          3.0       1.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"ESRANSD",
+"END"
+]
+},
+{
+"cards": "ESTAB\nESRANSD          2.0       0.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ESTAB",
+"ESRANSD",
+"END"
+]
+},
+{
+"cards": "CLIMATE\nCLIMREPT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"CLIMATE",
+"CLIMREPT",
+"END"
+]
+},
+{
+"cards": "CLIMATE\nCLIMREPT         2.0       1.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"CLIMATE",
+"CLIMREPT",
+"END"
+]
+},
+{
+"cards": "CLIMATE\nCLIMREPT         5.0       1.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"CLIMATE",
+"CLIMREPT",
+"END"
+]
+},
+{
+"cards": "MPB\nPSFOUND\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSFOUND",
+"END"
+]
+},
+{
+"cards": "MPB\nPSFOUND          0.1       2.0       1.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSFOUND",
+"END"
+]
+},
+{
+"cards": "MPB\nPSFOUND          3.0       1.0       0.1       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSFOUND",
+"END"
+]
+},
+{
+"cards": "MPB\nDCFOUND\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"DCFOUND",
+"END"
+]
+},
+{
+"cards": "MPB\nDCFOUND          3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"DCFOUND",
+"END"
+]
+},
+{
+"cards": "MPB\nDCFOUND          0.1       2.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"DCFOUND",
+"END"
+]
+},
+{
+"cards": "MPB\nREPPHERM\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"REPPHERM",
+"END"
+]
+},
+{
+"cards": "MPB\nREPPHERM         3.0      10.0       0.5       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"REPPHERM",
+"END"
+]
+},
+{
+"cards": "MPB\nREPPHERM         3.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"REPPHERM",
+"END"
+]
+},
+{
+"cards": "MPB\nBETTER\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"BETTER",
+"END"
+]
+},
+{
+"cards": "MPB\nBETTER           1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"BETTER",
+"END"
+]
+},
+{
+"cards": "MPB\nBETTER           0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"BETTER",
+"END"
+]
+},
+{
+"cards": "MPB\nAMP\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"AMP",
+"END"
+]
+},
+{
+"cards": "MPB\nAMP              0.1       0.1       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"AMP",
+"END"
+]
+},
+{
+"cards": "MPB\nAMP              1.0       2.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"AMP",
+"END"
+]
+},
+{
+"cards": "MPB\nACTSRF\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"ACTSRF",
+"END"
+]
+},
+{
+"cards": "MPB\nACTSRF           2.0       0.5       3.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"ACTSRF",
+"END"
+]
+},
+{
+"cards": "MPB\nACTSRF          10.0       5.0       0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"ACTSRF",
+"END"
+]
+},
+{
+"cards": "MPB\nCRITAD\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"CRITAD",
+"END"
+]
+},
+{
+"cards": "MPB\nCRITAD           5.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"CRITAD",
+"END"
+]
+},
+{
+"cards": "MPB\nCRITAD           2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"CRITAD",
+"END"
+]
+},
+{
+"cards": "MPB\nMPBECHO\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"MPBECHO",
+"END"
+]
+},
+{
+"cards": "MPB\nMPBECHO          2.0       1.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"MPBECHO",
+"END"
+]
+},
+{
+"cards": "MPB\nMPBECHO          3.0       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"MPBECHO",
+"END"
+]
+},
+{
+"cards": "MPB\nHABSUIT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"HABSUIT",
+"END"
+]
+},
+{
+"cards": "MPB\nHABSUIT          0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"HABSUIT",
+"END"
+]
+},
+{
+"cards": "MPB\nHABSUIT          1.0       3.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"HABSUIT",
+"END"
+]
+},
+{
+"cards": "MPB\nSTNDSIZE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"STNDSIZE",
+"END"
+]
+},
+{
+"cards": "MPB\nSTNDSIZE         5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"STNDSIZE",
+"END"
+]
+},
+{
+"cards": "MPB\nSTNDSIZE         5.0       1.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"STNDSIZE",
+"END"
+]
+},
+{
+"cards": "MPB\nGENOTYPE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"GENOTYPE",
+"END"
+]
+},
+{
+"cards": "MPB\nGENOTYPE         3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"GENOTYPE",
+"END"
+]
+},
+{
+"cards": "MPB\nGENOTYPE         0.5       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"GENOTYPE",
+"END"
+]
+},
+{
+"cards": "MPB\nSTRONG\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"STRONG",
+"END"
+]
+},
+{
+"cards": "MPB\nSTRONG           3.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"STRONG",
+"END"
+]
+},
+{
+"cards": "MPB\nSTRONG           5.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"STRONG",
+"END"
+]
+},
+{
+"cards": "MPB\nEMERINC\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"EMERINC",
+"END"
+]
+},
+{
+"cards": "MPB\nEMERINC          0.0       0.5       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"EMERINC",
+"END"
+]
+},
+{
+"cards": "MPB\nEMERINC          5.0       3.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"EMERINC",
+"END"
+]
+},
+{
+"cards": "MPB\nAGGTHRES\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"AGGTHRES",
+"END"
+]
+},
+{
+"cards": "MPB\nAGGTHRES         2.0      10.0       2.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"AGGTHRES",
+"END"
+]
+},
+{
+"cards": "MPB\nAGGTHRES         0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"AGGTHRES",
+"END"
+]
+},
+{
+"cards": "MPB\nMPBGRF\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"MPBGRF",
+"END"
+]
+},
+{
+"cards": "MPB\nMPBGRF           1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"MPBGRF",
+"END"
+]
+},
+{
+"cards": "MPB\nMPBGRF           0.0       0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"MPBGRF",
+"END"
+]
+},
+{
+"cards": "MPB\nNOMPBGRF\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"NOMPBGRF",
+"END"
+]
+},
+{
+"cards": "MPB\nNOMPBGRF         2.0       5.0       0.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"NOMPBGRF",
+"END"
+]
+},
+{
+"cards": "MPB\nNOMPBGRF        10.0       2.0       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"NOMPBGRF",
+"END"
+]
+},
+{
+"cards": "MPB\nPSDBHLIM\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSDBHLIM",
+"END"
+]
+},
+{
+"cards": "MPB\nPSDBHLIM         2.0       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSDBHLIM",
+"END"
+]
+},
+{
+"cards": "MPB\nPSDBHLIM         0.5       0.0       2.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSDBHLIM",
+"END"
+]
+},
+{
+"cards": "MPB\nPSPKILL\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSPKILL",
+"END"
+]
+},
+{
+"cards": "MPB\nPSPKILL          2.0      10.0       2.0       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSPKILL",
+"END"
+]
+},
+{
+"cards": "MPB\nPSPKILL          0.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PSPKILL",
+"END"
+]
+},
+{
+"cards": "MPB\nDCPKILL\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"DCPKILL",
+"END"
+]
+},
+{
+"cards": "MPB\nDCPKILL          3.0       2.0       0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"DCPKILL",
+"END"
+]
+},
+{
+"cards": "MPB\nDCPKILL          2.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"DCPKILL",
+"END"
+]
+},
+{
+"cards": "MPB\nPARTIAL\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PARTIAL",
+"END"
+]
+},
+{
+"cards": "MPB\nPARTIAL          1.0       5.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PARTIAL",
+"END"
+]
+},
+{
+"cards": "MPB\nPARTIAL          1.0      10.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MPB",
+"PARTIAL",
+"END"
+]
+},
+{
+"cards": "DFTM\nDATELIST\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DATELIST",
+"END"
+]
+},
+{
+"cards": "DFTM\nDATELIST        10.0       1.0      10.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DATELIST",
+"END"
+]
+},
+{
+"cards": "DFTM\nDATELIST         5.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DATELIST",
+"END"
+]
+},
+{
+"cards": "DFTM\nDFTMECHO\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DFTMECHO",
+"END"
+]
+},
+{
+"cards": "DFTM\nDFTMECHO         5.0      10.0       0.1       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DFTMECHO",
+"END"
+]
+},
+{
+"cards": "DFTM\nDFTMECHO         5.0      10.0       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DFTMECHO",
+"END"
+]
+},
+{
+"cards": "DFTM\nREDIST\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"REDIST",
+"END"
+]
+},
+{
+"cards": "DFTM\nREDIST           3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"REDIST",
+"END"
+]
+},
+{
+"cards": "DFTM\nREDIST           0.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"REDIST",
+"END"
+]
+},
+{
+"cards": "DFTM\nNPV3\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"NPV3",
+"END"
+]
+},
+{
+"cards": "DFTM\nNPV3             3.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"NPV3",
+"END"
+]
+},
+{
+"cards": "DFTM\nNPV3             0.5       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"NPV3",
+"END"
+]
+},
+{
+"cards": "DFTM\nDEBUTREE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DEBUTREE",
+"END"
+]
+},
+{
+"cards": "DFTM\nDEBUTREE        10.0       2.0       0.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DEBUTREE",
+"END"
+]
+},
+{
+"cards": "DFTM\nDEBUTREE         0.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"DEBUTREE",
+"END"
+]
+},
+{
+"cards": "DFTM\nGFBIOMAS\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"GFBIOMAS",
+"END"
+]
+},
+{
+"cards": "DFTM\nGFBIOMAS        10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"GFBIOMAS",
+"END"
+]
+},
+{
+"cards": "DFTM\nGFBIOMAS         2.0       0.1       0.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"DFTM",
+"GFBIOMAS",
+"END"
+]
+},
+{
+"cards": "FMIN\nSNAGCLAS\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"FMIN",
+"SNAGCLAS",
+"END"
+]
+},
+{
+"cards": "FMIN\nSNAGCLAS         5.0       0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"FMIN",
+"SNAGCLAS",
+"END"
+]
+},
+{
+"cards": "FMIN\nSNAGCLAS         0.1       0.5       0.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"FMIN",
+"SNAGCLAS",
+"END"
+]
+},
+{
+"cards": "MISTOE\nMISTHMOD\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"MISTHMOD",
+"END"
+]
+},
+{
+"cards": "MISTOE\nMISTHMOD         1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"MISTHMOD",
+"END"
+]
+},
+{
+"cards": "MISTOE\nMISTHMOD         0.1       3.0       1.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"MISTHMOD",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCRTHRD\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCRTHRD",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCRTHRD         1.0       0.1       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCRTHRD",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCRTHRD         5.0       1.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCRTHRD",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMSED\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMSED",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMSED           10.0       2.0       3.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMSED",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMSED            0.5      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMSED",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMOPAQ\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMOPAQ",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMOPAQ           1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMOPAQ",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMOPAQ           5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMOPAQ",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMKTUNE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMKTUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMKTUNE         10.0       0.5       1.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMKTUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMKTUNE          0.5      10.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMKTUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMSTUNE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMSTUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMSTUNE          5.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMSTUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMSTUNE          1.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMSTUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMITUNE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMITUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMITUNE          5.0       3.0       0.1       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMITUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMITUNE          0.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMITUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMETUNE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMETUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMETUNE          0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMETUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMETUNE          0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMETUNE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMLIGHT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMLIGHT",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMLIGHT          0.1       1.0       0.1       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMLIGHT",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMLIGHT          3.0       5.0       2.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMLIGHT",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMDEATH\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMDEATH",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMDEATH          0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMDEATH",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMDEATH          0.1       0.5       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMDEATH",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCAP\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCAP",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCAP            0.5      10.0       1.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCAP",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCAP            5.0       1.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCAP",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCLUMP\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCLUMP",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCLUMP          1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCLUMP",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMCLUMP          3.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMCLUMP",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMTABLE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMTABLE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMTABLE          5.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMTABLE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMTABLE         10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMTABLE",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMOPQMLT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMOPQMLT",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMOPQMLT         5.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMOPQMLT",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMOPQMLT         1.0       3.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMOPQMLT",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMFLOWER\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMFLOWER",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMFLOWER         0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMFLOWER",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMFLOWER         5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMFLOWER",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMBCI\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMBCI",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMBCI            1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMBCI",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMBCI            0.5       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMBCI",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMBCA\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMBCA",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMBCA            1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMBCA",
+"END"
+]
+},
+{
+"cards": "MISTOE\nDMBCA            2.0       3.0      10.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"MISTOE",
+"DMBCA",
+"END"
+]
+},
+{
+"cards": "BMIN\nBKPOUT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BMIN",
+"BKPOUT",
+"END"
+]
+},
+{
+"cards": "BMIN\nBKPOUT           2.0       3.0       5.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BMIN",
+"BKPOUT",
+"END"
+]
+},
+{
+"cards": "BMIN\nBKPOUT           0.1       0.1       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BMIN",
+"BKPOUT",
+"END"
+]
+},
+{
+"cards": "BMIN\nVOLOUT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BMIN",
+"VOLOUT",
+"END"
+]
+},
+{
+"cards": "BMIN\nVOLOUT           0.1      10.0       5.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BMIN",
+"VOLOUT",
+"END"
+]
+},
+{
+"cards": "BMIN\nVOLOUT          10.0       0.0       3.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BMIN",
+"VOLOUT",
+"END"
+]
+},
+{
+"cards": "BRUST\nBRTLST\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"BRTLST",
+"END"
+]
+},
+{
+"cards": "BRUST\nBRTLST           0.1       5.0      10.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"BRTLST",
+"END"
+]
+},
+{
+"cards": "BRUST\nBRTLST           1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"BRTLST",
+"END"
+]
+},
+{
+"cards": "BRUST\nBRCLST\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"BRCLST",
+"END"
+]
+},
+{
+"cards": "BRUST\nBRCLST           0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"BRCLST",
+"END"
+]
+},
+{
+"cards": "BRUST\nBRCLST           3.0       1.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"BRCLST",
+"END"
+]
+},
+{
+"cards": "BRUST\nCANFMT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"CANFMT",
+"END"
+]
+},
+{
+"cards": "BRUST\nCANFMT           2.0       0.5       1.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"CANFMT",
+"END"
+]
+},
+{
+"cards": "BRUST\nCANFMT           1.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"BRUST",
+"CANFMT",
+"END"
+]
+},
+{
+"cards": "WSBW\nNODAMAGE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NODAMAGE",
+"END"
+]
+},
+{
+"cards": "WSBW\nNODAMAGE         0.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NODAMAGE",
+"END"
+]
+},
+{
+"cards": "WSBW\nNODAMAGE         0.1       0.1       3.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NODAMAGE",
+"END"
+]
+},
+{
+"cards": "WSBW\nPERDAM\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"PERDAM",
+"END"
+]
+},
+{
+"cards": "WSBW\nPERDAM           1.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"PERDAM",
+"END"
+]
+},
+{
+"cards": "WSBW\nPERDAM           0.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"PERDAM",
+"END"
+]
+},
+{
+"cards": "WSBW\nNOPERDAM\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NOPERDAM",
+"END"
+]
+},
+{
+"cards": "WSBW\nNOPERDAM         1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NOPERDAM",
+"END"
+]
+},
+{
+"cards": "WSBW\nNOPERDAM         0.0       3.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NOPERDAM",
+"END"
+]
+},
+{
+"cards": "WSBW\nGENDEFOL\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"GENDEFOL",
+"END"
+]
+},
+{
+"cards": "WSBW\nGENDEFOL        10.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"GENDEFOL",
+"END"
+]
+},
+{
+"cards": "WSBW\nGENDEFOL         0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"GENDEFOL",
+"END"
+]
+},
+{
+"cards": "WSBW\nOUTBRLOC\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"OUTBRLOC",
+"END"
+]
+},
+{
+"cards": "WSBW\nOUTBRLOC         0.0       0.1       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"OUTBRLOC",
+"END"
+]
+},
+{
+"cards": "WSBW\nOUTBRLOC         1.0       2.0       3.0       0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"OUTBRLOC",
+"END"
+]
+},
+{
+"cards": "WSBW\nRECOVERY\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"RECOVERY",
+"END"
+]
+},
+{
+"cards": "WSBW\nRECOVERY        10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"RECOVERY",
+"END"
+]
+},
+{
+"cards": "WSBW\nRECOVERY         1.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"RECOVERY",
+"END"
+]
+},
+{
+"cards": "WSBW\nNEMULT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NEMULT",
+"END"
+]
+},
+{
+"cards": "WSBW\nNEMULT           0.1       3.0      10.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NEMULT",
+"END"
+]
+},
+{
+"cards": "WSBW\nNEMULT          10.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"NEMULT",
+"END"
+]
+},
+{
+"cards": "WSBW\nBWOUTPUT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"BWOUTPUT",
+"END"
+]
+},
+{
+"cards": "WSBW\nBWOUTPUT         0.0       3.0       0.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"BWOUTPUT",
+"END"
+]
+},
+{
+"cards": "WSBW\nBWOUTPUT         1.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"BWOUTPUT",
+"END"
+]
+},
+{
+"cards": "WSBW\nPARASITE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"PARASITE",
+"END"
+]
+},
+{
+"cards": "WSBW\nPARASITE         0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"PARASITE",
+"END"
+]
+},
+{
+"cards": "WSBW\nPARASITE         2.0       0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"PARASITE",
+"END"
+]
+},
+{
+"cards": "WSBW\nFQUALDEV\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"FQUALDEV",
+"END"
+]
+},
+{
+"cards": "WSBW\nFQUALDEV         0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"FQUALDEV",
+"END"
+]
+},
+{
+"cards": "WSBW\nFQUALDEV         0.5      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"FQUALDEV",
+"END"
+]
+},
+{
+"cards": "WSBW\nFQUALWT\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"FQUALWT",
+"END"
+]
+},
+{
+"cards": "WSBW\nFQUALWT          1.0       0.1       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"FQUALWT",
+"END"
+]
+},
+{
+"cards": "WSBW\nFQUALWT          0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"FQUALWT",
+"END"
+]
+},
+{
+"cards": "WSBW\nTITLE\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"TITLE",
+"END"
+]
+},
+{
+"cards": "WSBW\nTITLE            3.0      10.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"TITLE",
+"END"
+]
+},
+{
+"cards": "WSBW\nTITLE            3.0       3.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"TITLE",
+"END"
+]
+},
+{
+"cards": "WSBW\nBWSPRAY\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"BWSPRAY",
+"END"
+]
+},
+{
+"cards": "WSBW\nBWSPRAY          5.0       1.0       2.0       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"BWSPRAY",
+"END"
+]
+},
+{
+"cards": "WSBW\nBWSPRAY          0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"WSBW",
+"BWSPRAY",
+"END"
+]
+},
+{
+"cards": "ECON\nANNURVN\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"ANNURVN",
+"END"
+]
+},
+{
+"cards": "ECON\nANNURVN          0.1       0.5       5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"ANNURVN",
+"END"
+]
+},
+{
+"cards": "ECON\nANNURVN          1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"ANNURVN",
+"END"
+]
+},
+{
+"cards": "ECON\nHRVFXCST\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"HRVFXCST",
+"END"
+]
+},
+{
+"cards": "ECON\nHRVFXCST         0.5\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"HRVFXCST",
+"END"
+]
+},
+{
+"cards": "ECON\nHRVFXCST         0.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"HRVFXCST",
+"END"
+]
+},
+{
+"cards": "ECON\nLBSCFV\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"LBSCFV",
+"END"
+]
+},
+{
+"cards": "ECON\nLBSCFV           5.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"LBSCFV",
+"END"
+]
+},
+{
+"cards": "ECON\nLBSCFV           3.0       1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"LBSCFV",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTFXCST\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTFXCST",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTFXCST         1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTFXCST",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTFXCST         3.0       0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTFXCST",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTSPEC\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTSPEC",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTSPEC          0.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTSPEC",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTSPEC          1.0       2.0       5.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTSPEC",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTVRCST\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTVRCST",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTVRCST         3.0      10.0      10.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTVRCST",
+"END"
+]
+},
+{
+"cards": "ECON\nPCTVRCST         1.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"PCTVRCST",
+"END"
+]
+},
+{
+"cards": "ECON\nSPECRVN\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"SPECRVN",
+"END"
+]
+},
+{
+"cards": "ECON\nSPECRVN          0.5       1.0       0.1       0.1\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"SPECRVN",
+"END"
+]
+},
+{
+"cards": "ECON\nSPECRVN          0.1       3.0       2.0\nEND",
+"variants": [],
+"year": null,
+"source": "made",
+"keywords": [
+"ECON",
+"SPECRVN",
+"END"
 ]
 }
 ]
