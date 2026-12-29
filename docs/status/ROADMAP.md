@@ -21,8 +21,8 @@ _The README shows this table as a checklist ("Roadmap progress"): change both to
 | 4 | Certification pass: initial FIA sweep (done: 72% of 2.1M stands, stopped 2026-12-23), then finish every code item, then one final FIA sweep of all variants on the frozen engine, close or justify each OPEN/CORNER entry, full suite on the final tip | **in progress**: all 135 code items are ported (2026-12-29). Next the full suite on the final code, then the one final sweep. See "Phase 4" below |
 | 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4 |
 
-**Versions.** 0.4.0 is phase 4: the first release, made from master before the final sweep. Each round of fixes during the sweep raises
-the last number (0.4.1, 0.4.2, …). Changes are listed in [CHANGELOG.md](../../CHANGELOG.md).
+**Versions.** 0.4.0 is phase 4: the first release, made from master before the final sweep. 0.4.1 adds the map of FIA stands and a build without a Fortran
+compiler. Each round of fixes during the sweep raises the last number (0.4.2, 0.4.3, …). Changes are listed in [CHANGELOG.md](../../CHANGELOG.md).
 
 ## Phase 4 — remaining work, in order
 

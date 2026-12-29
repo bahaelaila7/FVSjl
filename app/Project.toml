@@ -1,6 +1,6 @@
 name = "FVSjlApp"
 uuid = "8a4b7c52-6d0e-4f3b-9a51-c0de0f0e57a1"
-version = "0.4.0"
+version = "0.4.1"
 
 [deps]
 CodecZlib = "944b1d66-785c-5afd-91f1-9de20f533193"

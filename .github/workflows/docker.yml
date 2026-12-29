@@ -1,4 +1,4 @@
-# A version tag makes the release: v0.4.0 → the short test on Linux, macOS and Windows, then the container image as ghcr.io/<owner>/fvsjl (0.4.0, 0.4, latest),
+# A version tag makes the release: v0.4.1 → the short test on Linux, macOS and Windows, then the container image as ghcr.io/<owner>/fvsjl (0.4.1, 0.4, latest),
 # then the release on GitHub with the text of that version in CHANGELOG.md. If a step fails, the steps after it do not run and there is no release.
 # Started by hand it only tests, and builds and tries the image.
 name: Container image
@@ -21,7 +21,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           v=${TAG#v}
-          grep -qxF "version = \"$v\"" Project.toml
+          for f in Project.toml app/Project.toml build/library/FVSjlLib/Project.toml; do grep -qxF "version = \"$v\"" $f; done
           grep -qxF "version: $v" CITATION.cff
           grep -qxF "## $v" CHANGELOG.md
 

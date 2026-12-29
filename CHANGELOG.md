@@ -3,6 +3,16 @@
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
 runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 
+## 0.4.1
+
+Contains everything of 0.4.0, below, and:
+
+- In the app, stands of a large FIA database are chosen on a map or in a list; the database is read where it is and never changed.
+- `fvsjl app --files DIR` and the folder `/files` of the container: the app reads your files from there, without an upload.
+- No Fortran compiler is needed. On macOS and Windows, not tried yet, last digits can differ from FVS ([why](docs/design/DIVERGENCES.md)).
+- A short test for Linux, macOS and Windows, and releases made by GitHub when a version is tagged.
+- The tests of 5-year cycles, of sprouts after a cut in Ontario and of root disease in stumps now compare every row with FVS. The results themselves did not change.
+
 ## 0.4.0
 
 The first release.
@@ -11,12 +21,10 @@ The first release.
 - Input: keyword files and tree files of FVS, the same in readable form (YAML, CSV), and SQLite databases, FIA data included.
 - Output: the summary (`.sum`), the database tables, the main text report (`.out`), tree lists, stand pictures, and the text of the `DEBUG` keyword.
 - A web app (`fvsjl app`): plan what happens to a stand and see pictures, numbers and charts next to the same stand left alone.
-- In the app, stands of a large FIA database are chosen on a map or in a list; the database is read where it is and never changed.
 - A container image with the app and the command, `ghcr.io/bahaelaila7/fvsjl`.
 - `./install.sh` and one command, `fvsjl`, to run stands, draw pictures, convert files and store compiled variants.
 - The command line of FVS with stop points and restart, and shared libraries with the names of FVS's own routines.
 - Landscape runs (Parallel Processing Extension) and the insect and disease models, which current FVS programs no longer contain.
-- No Fortran compiler is needed. On macOS and Windows, not tried yet, last digits can differ from FVS ([why](docs/design/DIVERGENCES.md)).
 - 24 variants, 2,488 test cases and 12.5 million values compared with programs built from the Fortran source, without a difference.
 - Known limits: [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md), "What is not covered". Faults found in FVS, and what FVSjl does about each: [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
 
