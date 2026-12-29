@@ -47,7 +47,7 @@ say(event = "ready")
 for l in eachline(stdin)
     job = job_of(l); home = pwd()
     try
-        job["op"] == "run" ? run(job) : convert_(job)
+        job["op"] == "run" ? (load_variant(job["variant"]); Base.invokelatest(run, job)) : convert_(job)
     catch e
         say(event = "failed", message = readable(e))
     finally

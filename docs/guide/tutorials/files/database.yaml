@@ -16,6 +16,7 @@ stand:
     - TREELIST: { date: 0 }      # list the trees in every cycle
     - FMIN: {}
     - CARBREPT: {}               # work out the carbon
+    - CARBCUT: {}                # and the carbon in harvested wood
     - END: {}
   treatments:
     - thinbba: { year: 2035, ba: 80 }

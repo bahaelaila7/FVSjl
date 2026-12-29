@@ -27,7 +27,7 @@ What the last column says:
 | Trees and activities added by the caller, fvsCutNow | api/attributes.jl; engine/ppe_external.jl | test_api.jl: add_trees, activities, cut_now, cut_then | compares with the Fortran library |
 | Tables in memory, C calling forms, threads and signals | api/tables.jl, api/library.jl, build/library | build/library/test_library.py, by hand | compares with the goldens of test_api.jl |
 | A fresh installation on Linux, macOS and Windows | all | test/smoke.jl, on GitHub after each push to master | on Linux the summaries of snt01 and net01 equal live; elsewhere within 1 % or 2 units |
-| Compiled code stored with the package (preference `precompile`) | precompile.jl | the full run of the suite uses it for all 24 variants | same results as without |
+| Compiled code of single variants (`prepare_variant`, `load_variant`) | precompile.jl | units of variants: test/unit/test_precompile_units.jl, and test/app/container.sh for all 24 | same results as without |
 
 ## Main text report (.out)
 

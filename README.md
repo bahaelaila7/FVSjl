@@ -10,7 +10,7 @@
 A complete Julia implementation of the USDA Forest Service **Forest Vegetation Simulator** (FVS).<br>
 Compatible input files and matching results for 24 regional variants, from Alaska to Florida.
 
-[![Version 0.4.1](https://img.shields.io/badge/version-0.4.1-2c8f5f)](CHANGELOG.md)
+[![Version 0.4.2](https://img.shields.io/badge/version-0.4.2-2c8f5f)](CHANGELOG.md)
 [![MIT license](https://img.shields.io/badge/license-MIT-2c8f5f)](LICENSE)
 [![Julia 1.13](https://img.shields.io/badge/Julia-1.13-9558b2)](https://julialang.org)
 [![24 variants](https://img.shields.io/badge/variants-24-8dbb2c)](docs/variants/)
@@ -65,8 +65,8 @@ example shows one stand without management:
 - **Drop-in replacement.** FVSjl reads FVS keyword and tree files and writes the same summary, database tables and reports. It supports
   [the FVS command line](docs/guide/COMMAND_LINE.md), including stop points and restart, and provides [shared libraries](docs/guide/LIBRARY.md) for rFVS and Python.
 - **Additional input formats.** Stands can also be defined in [YAML and CSV](docs/guide/FORMATS.md).
-- **Parallel and landscape simulation.** Independent stands run in parallel on all processor cores, and [landscape runs](docs/design/PPE_PORT.md) simulate
-  interacting stands.
+- **Parallel and landscape simulation.** Independent stands run in parallel on all processor cores, and [landscape runs](docs/guide/tutorials/11-landscape-harvest.md) simulate
+  interacting stands: shared harvest targets, limits for contiguous clear cuts, alternative treatments and beetle outbreaks.
 - **Restored models.** FVSjl includes bark beetle, budworm, tussock moth and blister rust models that current FVS releases no longer contain.
 
 **Status:** version 0.4 is the first release, and the port is complete. Certification of the variants is in progress; the final comparison on about two million
@@ -124,7 +124,7 @@ txt = run_keyfile("stand.key"; variant = FVSjl.InlandEmpire())
 | Topic | Documents |
 |---|---|
 | Getting started | [Web app](app/README.md), [installation and first run](docs/guide/GETTING_STARTED.md), [introduction to forest terms](docs/guide/FOREST_BASICS.md) |
-| Tutorials | Eight [tutorials](docs/guide/tutorials/01-first-stand.md) covering thinning, planting, fire, conditional rules, databases and multi-stand runs |
+| Tutorials | Nineteen [tutorials](docs/guide/tutorials/01-first-stand.md): basics, own inventory data, economics, climate change, root disease, landscapes, databases, FIA stands, and use from Julia, Python and R |
 | Terms and results | [Glossary](docs/guide/GLOSSARY.md), [summary table](docs/guide/SUMMARY_TABLE.md) |
 | User reference | [Keywords](docs/guide/KEYWORDS.md), [file formats](docs/guide/FORMATS.md), [recipes](docs/guide/RECIPES.md), [troubleshooting](docs/guide/TROUBLESHOOTING.md) |
 | Integration with other software | [Command line](docs/guide/COMMAND_LINE.md), [library](docs/guide/LIBRARY.md), [API](docs/guide/API.md) |
@@ -180,7 +180,7 @@ are implemented as methods of common functions rather than as copies of source f
 | ✅ | 4b. Completion of the remaining 135 code items: findings of the initial sweep, the main text report (`.out`) and the DEBUG trace compared line by line, blister rust text files, complete landscape runs (PPE), repaired insect models, the command line with stop points and restart, shared libraries | done 2026-12-29 |
 | ✅ | 4c. Full test suite and tiered suite on the final code | done 2026-12-29 |
 | ✅ | 4d. Pilot of the final sweep: 2,400 stands with random mixes of keywords in all variants; its findings are repaired | done 2026-12-29 |
-| ⬜ | 4e. Final certification sweep of the FIA stands on the frozen code | not started |
+| 🔄 | 4e. Final certification sweep of the FIA stands on the frozen code | trial with 2,491 stands completed, its findings are being corrected |
 | ⬜ | 4f. Resolution of the findings, review of the documented numerical differences, certification | not started |
 | ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
 
@@ -251,7 +251,7 @@ Citation metadata is provided in [CITATION.cff](CITATION.cff) and through GitHub
   author  = {AlAila, BahaaEddin},
   title   = {{FVSjl}: a {Julia} port of the {Forest Vegetation Simulator}},
   year    = {2026},
-  version = {0.4.1},
+  version = {0.4.2},
   url     = {https://github.com/bahaelaila7/FVSjl}
 }
 ```

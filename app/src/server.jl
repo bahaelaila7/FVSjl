@@ -5,7 +5,7 @@
 # - the page may load nothing from elsewhere (Content-Security-Policy)
 
 const _TYPES = Dict(".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".svg" => "image/svg+xml", ".json" => "application/json", ".csv" => "text/csv; charset=utf-8",
-    ".db" => "application/vnd.sqlite3", ".zip" => "application/zip", ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".woff2" => "font/woff2", ".png" => "image/png", ".md" => "text/plain; charset=utf-8")
+    ".db" => "application/vnd.sqlite3", ".zip" => "application/zip", ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".woff2" => "font/woff2", ".jpg" => "image/jpeg", ".png" => "image/png", ".md" => "text/plain; charset=utf-8")
 const _SAFE = ["Content-Security-Policy" => "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options" => "nosniff", "Referrer-Policy" => "no-referrer", "Cross-Origin-Resource-Policy" => "same-origin", "Cache-Control" => "no-store"]
 reply(status, type, body; more = []) = HTTP.Response(status, [["Content-Type" => type]; _SAFE; more], body isa AbstractString ? Vector{UInt8}(codeunits(body)) : body)
@@ -40,6 +40,17 @@ function bytes_of(b)
     while (n = HTTP.body_read!(b, part)) > 0; length(out) + n > MAX_UPLOAD && throw(Problem(413, "This file is too large.")); append!(out, view(part, 1:n)); end
     return out
 end
+"A page or file of the documentation website. Its pages have small scripts in their text; the policy names each by its hash."
+function site_page(parts, slash::Bool; site = SITE)
+    isfile(joinpath(site, "index.html")) || throw(Problem(404, "This copy of FVSjl has no documentation website. The same pages are under Help."))
+    isempty(parts) && !slash && return HTTP.Response(303, ["Location" => "/docs/"; _SAFE], UInt8[])
+    f = inside(site, isempty(parts) ? "index.html" : joinpath(parts...)); isdir(f) && (f = joinpath(f, "index.html"))
+    found = isfile(f) || isfile(f *= ".html"); found || (f = joinpath(site, "404.html")); ext = lowercase(splitext(f)[2])
+    b = read(f); ext == ".html" || return reply(200, get(_TYPES, ext, "application/octet-stream"), b)
+    own = ["'sha256-" * base64encode(sha256(m[1])) * "'" for m in eachmatch(r"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>"s, String(copy(b)))]
+    safe = [k => k == "Content-Security-Policy" ? replace(v, "script-src 'self'" => "script-src 'self' " * join(own, ' ')) : v for (k, v) in _SAFE]
+    return HTTP.Response(found ? 200 : 404, [["Content-Type" => _TYPES[".html"]]; safe], b)
+end
 function handle(app::App, req)
     try
         guard(app, req)
@@ -53,6 +64,9 @@ function handle(app::App, req)
             return reply(401, _TYPES[".html"], read(joinpath(APP, "www", "key.html")))
         end
         parts = String[HTTP.unescapeuri(p) for p in split(path, '/'; keepempty = false)]
+        if !isempty(parts) && parts[1] == "docs"
+            req.method in ("GET", "HEAD") || throw(Problem(405, "This cannot be done here.")); return site_page(parts[2:end], endswith(path, "/"))
+        end
         if isempty(parts) || parts[1] != "api"
             req.method in ("GET", "HEAD") || throw(Problem(405, "This cannot be done here."))
             f = inside(joinpath(APP, "www"), isempty(parts) ? "index.html" : joinpath(parts...)); isfile(f) || throw(Problem(404, "There is no such page.")); return reply(200, get(_TYPES, lowercase(splitext(f)[2]), "application/octet-stream"), read(f))
@@ -77,9 +91,9 @@ route((app, r) -> as_json(merge(Dict("version" => fvsjl_version(), "projects_fol
 route((app, r) -> as_json(cached(glossary, app, "glossary")), "GET", "/api/glossary")
 route((app, r) -> as_json(cached(keyword_help, app, "keywords")), "GET", "/api/keywords")
 route((app, r) -> as_json(cached(() -> species(r.at["variant"]), app, "species:" * r.at["variant"])), "GET", "/api/species/:variant")
-route((app, r) -> as_json(guide_pages()), "GET", "/api/guide")
+route((app, r) -> as_json(Dict("pages" => guide_pages(), "site" => has_site())), "GET", "/api/guide")
 route("GET", "/api/guidepage") do app, r
-    p = inside(GUIDE, get(r.q, "path", "")); isfile(p) && lowercase(splitext(p)[2]) in (".md", ".svg", ".png", ".yaml", ".csv", ".key") || throw(Problem(404, "There is no such page of the guide.")); reply(200, get(_TYPES, splitext(p)[2], "text/plain; charset=utf-8"), read(p))
+    p = inside(DOCS, get(r.q, "path", "")); isfile(p) && lowercase(splitext(p)[2]) in (".md", ".svg", ".png", ".jpg", ".yaml", ".csv", ".key", ".py", ".jl") || throw(Problem(404, "There is no such page of the guide.")); reply(200, get(_TYPES, splitext(p)[2], "text/plain; charset=utf-8"), read(p))
 end
 route("POST", "/api/xlsx") do app, r
     b = body(r); download(get(b, "name", "table") * ".xlsx", xlsx_bytes([string(s["name"]) => (s["columns"], s["rows"]) for s in b["sheets"]]))
@@ -224,8 +238,10 @@ function show_browser(url)
     catch; end
 end
 function main(; browser = true, kw...)
-    app, server = open_app(; kw...); url = address(app)
+    # Julia hands Ctrl-C to the task that runs on the first thread, when that thread is awake. So only this task is there (a connection's would swallow
+    # it), and it wakes several times a second.
+    app, server = fetch(Threads.@spawn :default open_app(; kw...)); url = address(app)
     println("\n  FVSjl is ready. Open this address in your browser:\n\n    ", url, "\n\n  Projects are in ", app.root, "\n  Press Ctrl-C to stop.\n"); flush(stdout)
     browser && show_browser(url); Base.exit_on_sigint(false)
-    try wait(server) catch e; e isa InterruptException || rethrow() finally close!(app.jobs); close!(app.reader); close(server) end
+    try while isopen(server); sleep(0.25); end catch e; e isa InterruptException || rethrow() finally close!(app.jobs); close!(app.reader); HTTP.forceclose(server) end       # an open page keeps its connection: close(server) would wait for it
 end

@@ -388,6 +388,8 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     s2b = nothing; s2a = nothing; s2pend = nothing; s2acc = (0f0, 0f0)
     s2tr = zeros(Float32, 5)
     kw = (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on, tmoth, sw)
+    # One type for every choice of outputs, or Julia would compile the steps again for each combination of tables (17 s).
+    kw = NamedTuple{keys(kw),NTuple{length(kw),Any}}(values(kw))
     return SumRun(io, s, kw, snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr,
                   0, 1, nothing, 0, nothing, false, nothing, nothing, dest)
 end

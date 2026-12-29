@@ -2,7 +2,8 @@
 
 The web app lets users select a stand, define its management and compare the projection with the same stand left untreated. No knowledge of
 forestry is required: terms with a dotted underline are explained when the pointer is placed on them, and the complete
-[user guide](../docs/guide/GETTING_STARTED.md) is available in the app under “Help”.
+[user guide](../docs/guide/GETTING_STARTED.md) and all other documentation are available in the app under “Help”. The container
+image also contains it as a searchable website at `/docs/`; in an installation from source, `cd docs && npm ci && npm run app` adds it (Node.js required).
 
 ## Starting the app
 

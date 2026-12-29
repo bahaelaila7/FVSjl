@@ -122,7 +122,7 @@ END
 
 ### Keywords of the `BMPPIN` block (landscape runs)
 
-`BMPPIN` … `END` is placed in the [master keyword file](landscape.md), after the stands, or in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
+`BMPPIN` … `END` is placed in the [master keyword file](landscape.md): `DISPERSE`, the weather and other general options before the first stand, everything that names stands after the last one ([tutorial](../tutorials/14-landscape-beetles.md)). It can also be placed in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
 in the keyword file. Lists end with `-999`; lines that start with `*` are skipped. A list of stands holds one stand id per record;
 a card with such a list acts on those stands, without it on all. "Rating" is the attractiveness of a stand to beetles.
 Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
@@ -131,7 +131,7 @@ Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.
 
 | Keyword | Fields and effect |
 |---|---|
-| `DISPERSE` | Starts the model: (1) first year, (2) greatest number of years, default 50. |
+| `DISPERSE` | Starts the model: (1) first year, (2) greatest number of years, default 50. In a landscape run, place it before the first `ADDSTAND` and after all other dated keywords of the block; elsewhere it includes no stands. |
 | `BMPARM` | (1) beetle: 1 mountain pine, 2 western pine, 3 *Ips*, 4 both pine beetles (FVS reads outside its arrays there; FVSjl runs them as one population), (2) generations per year, 1 to 5, (3)–(7) host species. |
 | `BMHIST` | Trees attacked before the start: (1) unit, (2) beetle. Records: stand id (columns 1-26), size class (31-40), trees per acre (41-50). |
 | `BMDAMAGE` | Attacks recorded in the inventories are included if the inventory is at most (1) years old, default 2. Without the card they are ignored. |

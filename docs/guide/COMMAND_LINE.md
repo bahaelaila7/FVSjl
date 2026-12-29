@@ -19,9 +19,18 @@ step occurs once for each variant. `bin/FVS` and user-written Julia programs do 
 fvsjl variants IE SN
 ```
 
-This writes the variants into the file `LocalPreferences.toml` beside `Project.toml` (`precompile = ["IE", "SN"]` under `[FVSjl]`) and builds FVSjl with them once: about 3 minutes and 230 MB for the first variant, 80 seconds and 40 MB for each additional one. After that the first IE stand of a program took 5 seconds instead of 150.
-Name only the required variants, because the build needs memory and time for each of them. A build of all 24 variants required more than 19 GB of memory (measured until it was stopped). The results are not affected. Code that the synthetic stand of the build (`src/precompile.jl`) does not reach is still compiled when it is first needed. Every change of the source rebuilds the
-package; leave the list empty (`precompile = []`) during development.
+The compiled code is stored in the folder `variants`, one small package for each variant. IE is always included, because its package also contains the code that all variants share. It takes about 4 minutes, 6 GB of memory and 30 MB on the disk;
+each further variant takes about 2 minutes, 3 GB and 10 MB. `fvsjl variants ALL` prepares all 24. With `FVSJL_JOBS=3`, three variants are compiled at the same time.
+
+After this preparation, the first stand of a program finishes within seconds instead of minutes. The results are not affected. Code that the synthetic stand of the preparation (`src/precompile.jl`) does not reach is still compiled when
+it is first needed. In a Julia program, load the stored code of a variant before the first run:
+
+```julia
+using FVSjl
+load_variant("SN")          # true if the variant is prepared; prepare_variant("SN") prepares it
+```
+
+Start Julia with the option `-g0`, as `fvsjl` does. The compiled code is then stored without debugging information, which makes it considerably smaller; error messages do not include the line numbers of this code. Processes with and without `-g0` do not share compiled code.
 
 ## Arguments
 

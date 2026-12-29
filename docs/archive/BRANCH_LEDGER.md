@@ -393,4 +393,4 @@ Everything below was merged into `out-1227` with `git merge --no-ff`, each branc
 - C library called directly, macOS and Windows, short test for three systems, strict 5-year tests: `port-1229`
 
 All of them can be deleted once master is pushed, and so can every older branch on origin, which `out-1227` contains as well. The pilot repairs and the restart files that FVS and FVSjl can exchange: `sweep-0.4`, with
-`rst-1228` and `sweep-text` merged into it. **Keep:** `rst-1228` (by request of the project owner), `fia-east` (the sweep's branch), `gh-pages`, `gh-pages-redirect`.
+`rst-1228` and `sweep-text` merged into it; the documentation in the web app, the tutorials and the smaller library: `app-docs`. The final sweep and its corrections: `final-sweep` (in work). **Keep:** `rst-1228` (by request of the project owner), `fia-east` (the sweep's branch), `gh-pages`, `gh-pages-redirect`.

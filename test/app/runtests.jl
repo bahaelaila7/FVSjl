@@ -23,6 +23,18 @@ act(kind, values = Dict(); when = Dict("type" => "year", "year" => 2045), kw...)
 rows(o, of = "plan") = o[of]["mean"]; before(o) = (r = rows(o); r[findfirst(x -> x["stage"] == 1, r)]); after(o) = (r = rows(o); r[findfirst(x -> x["stage"] == 2, r)])
 
 @testset "web app" begin
+@testset "the start command" begin                                              # app/run.jl, as `fvsjl app` starts it
+    run_jl = joinpath(dirname(dirname(pathof(A))), "run.jl"); said = Channel{String}(Inf); d = mktempdir()
+    p = open(addenv(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) $run_jl --no-browser --port 18427 --projects $d`, "FVSJLAPP_ENV" => "own"), "r")
+    @async (for l in eachline(p.out); put!(said, l); end; close(said))
+    timedwait(() -> !isopen(said) || any(l -> occursin("http://127", l), said.data), 240)
+    line = findfirst(l -> occursin("http://127", l), said.data); @test line !== nothing
+    if line !== nothing
+        url = strip(said.data[line]); @test HTTP.get(url; status_exception = false).status == 200
+        @test HTTP.get(first(split(url, '?')) * "api/projects"; status_exception = false, cookies = false).status == 401
+    end
+    sleep(3); kill(p, Base.SIGINT); @test timedwait(() -> process_exited(p), 60) == :ok; process_exited(p) || kill(p, Base.SIGKILL)      # Ctrl-C, with the connection of the requests still open
+end
 @testset "who may ask" begin
     @test ask("GET", "/api/projects"; headers = ["Host" => HOST])[1] == 401                                            # no key
     @test ask("GET", "/"; headers = ["Host" => HOST])[1] == 401
@@ -50,6 +62,16 @@ end
     g = api("GET", "/glossary"); @test length(g) > 60 && all(t -> !isempty(t["paragraphs"]), g); names = Set(lowercase(n) for t in g for n in [t["term"]; t["also"]]); c = api("GET", "/catalog")
     used = Set(filter(!isempty, [[get(f, "term", "") for a in c["activities"] for f in a["fields"]]; [get(o, "term", "") for o in c["outputs"]]; [f["term"] for f in c["stand_fields"]]])); missing_ = [t for t in used if !(lowercase(t) in names)]; @test isempty(missing_)
     k = api("GET", "/keywords"); @test length(k["keywords"]) > 600; @test count(x -> isempty(x["help"]), k["keywords"]) < 60
+end
+@testset "documentation" begin
+    g = api("GET", "/guide"); paths = [x["path"] for x in g["pages"]]; @test g["site"] == A.has_site()
+    for p in ("guide/GETTING_STARTED.md", "guide/keywords/fire.md", "variants/README.md", "status/CERTIFICATION_STATUS.md", "FVS_SOURCE_BUGS.md"); @test p in paths || !isfile(joinpath(A.DOCS, p)); end
+    @test all(p -> fails("GET", "/guidepage?path=" * HTTP.escapeuri(p)) == 200, paths); @test !any(startswith("archive"), paths)
+    site = mktempdir(); mkpath(joinpath(site, "guide")); write(joinpath(site, "index.html"), "<script>a()</script><script type=\"module\" src=\"/docs/x.js\"></script>"); write(joinpath(site, "guide", "A.html"), "A"); write(joinpath(site, "404.html"), "no"); write(joinpath(site, "x.js"), "1")
+    get_(parts, slash = false) = (r = A.site_page(String.(parts), slash; site); (r.status, String(copy(r.body)), HTTP.header(r, "Content-Security-Policy", "")))
+    s, b, c = get_([], true); @test s == 200 && occursin("'sha256-" * A.base64encode(A.sha256("a()")) * "'", c) && count("sha256-", c) == 1 && !occursin("script-src 'self' 'unsafe", c)
+    @test get_([])[1] == 303 && get_(["guide", "A"])[1:2] == (200, "A") && get_(["x.js"])[1:2] == (200, "1") && get_(["none"])[1:2] == (404, "no"); @test_throws A.Problem get_(["..", "..", "etc", "passwd"])
+    @test ask("GET", "/docs/"; headers = ["Host" => HOST])[1] == 401 && ask("GET", "/docs/")[1] == (A.has_site() ? 200 : 404)
 end
 @testset "bringing stands" begin
     up(name, text) = api("POST", "$P/upload?name=$name"; raw = text isa String ? Vector{UInt8}(text) : text)

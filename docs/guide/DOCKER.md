@@ -1,7 +1,6 @@
 # Container image
 
-The container image runs with Docker or Podman and requires neither an installation of Julia nor compilation. It contains the web app, the command `fvsjl` and the compiled models of the most
-frequently used variants (SN, NE, LS, CS, IE, CR, PN, WC). The image supports computers with an Intel or AMD processor.
+The container image runs with Docker or Podman and requires neither an installation of Julia nor compilation. It contains the web app, the command `fvsjl` and the compiled models of all 24 variants. The image supports computers with an Intel or AMD processor.
 
 ## Web app
 
@@ -39,16 +38,35 @@ All [commands](TOOLS.md) of `fvsjl` can be used in this way. An alias shortens t
 alias fvsjl='docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/bahaelaila7/fvsjl'
 ```
 
-## Other variants
+## Building the image
 
-All variants can be run, but a variant that is not included in the image is compiled at each start, which takes several minutes. To avoid this, build an image with the required variants in the folder of the
-repository:
+The published image contains the compiled models of all 24 variants. To build a smaller image, name the required variants in the folder of the repository:
 
 ```bash
 docker build -t fvsjl --build-arg VARIANTS="IE EM KT" .
 ```
 
-Each variant adds a few minutes to the build. Then use `fvsjl` instead of `ghcr.io/bahaelaila7/fvsjl` in the commands above.
+Then use `fvsjl` instead of `ghcr.io/bahaelaila7/fvsjl` in the commands above. The other variants can still be run in this image, but are compiled at each start, which takes about two minutes. The build compiles three variants at the same time
+and requires up to 9 GB of memory; `--build-arg JOBS=1` reduces this to 6 GB.
+
+### Size
+
+The image with all 24 variants has an uncompressed size of 694 MB:
+
+| Part | Size |
+|---|---|
+| Julia runtime and compiler | 260 MB |
+| Compiled models of the 24 variants, about 10 MB each | 250 MB |
+| Compiled packages for the web app, databases and files | 80 MB |
+| Compiled code of FVSjl that all variants share | 50 MB |
+| Source code, coefficient tables, web app and documentation | 45 MB |
+| Operating system and libraries | 10 MB |
+
+The linker and the tools of the package manager are not included, so further Julia packages cannot be installed in the image.
+
+No function of FVSjl is left out: the image contains the Julia compiler, which compiles functions that were not compiled in advance when they are first needed.
+Future releases are planned to be smaller: once the certification sweep has recorded which functions FVSjl uses, all of them can be compiled in advance, and the compiler
+can be left out. Of the operating system the image contains only the C library and [BusyBox](https://busybox.net), which provides a shell and the usual commands.
 
 ## Podman
 

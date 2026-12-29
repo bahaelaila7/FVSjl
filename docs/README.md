@@ -20,9 +20,11 @@ visualizations: `cd docs && npm install && npm run dev`.
 1. [Installation and first run](guide/GETTING_STARTED.md)
 2. [Introduction to forest terms](guide/FOREST_BASICS.md)
 3. [The summary table](guide/SUMMARY_TABLE.md)
-4. Tutorials: [first stand](guide/tutorials/01-first-stand.md), [thinning](guide/tutorials/02-thinning.md), [planting](guide/tutorials/03-planting.md),
-   [fire](guide/tutorials/04-fire.md), [conditional rules](guide/tutorials/05-rules.md), [databases](guide/tutorials/06-database.md),
-   [multiple stands](guide/tutorials/07-many-stands.md), [stepwise simulation](guide/tutorials/08-step-through.md)
+4. Tutorials
+   - Basics: [first stand](guide/tutorials/01-first-stand.md), [thinning](guide/tutorials/02-thinning.md), [planting](guide/tutorials/03-planting.md), [fire](guide/tutorials/04-fire.md), [conditional rules](guide/tutorials/05-rules.md), [web app](guide/tutorials/06-web-app.md), [own inventory](guide/tutorials/07-own-inventory.md)
+   - Management questions: [economics](guide/tutorials/08-economics.md), [climate change](guide/tutorials/09-climate.md), [root disease and insects](guide/tutorials/10-root-disease.md)
+   - Landscapes: [shared harvest target](guide/tutorials/11-landscape-harvest.md), [clear cuts and neighboring stands](guide/tutorials/12-landscape-neighbors.md), [alternative treatments](guide/tutorials/13-landscape-alternatives.md), [pine beetle outbreak](guide/tutorials/14-landscape-beetles.md)
+   - Data and programs: [databases](guide/tutorials/15-database.md), [multiple stands](guide/tutorials/16-many-stands.md), [FIA stands](guide/tutorials/17-fia-stands.md), [stepwise simulation](guide/tutorials/18-step-through.md), [FVSjl for FVS users](guide/tutorials/19-fvs-users.md)
 
 Reference:
 

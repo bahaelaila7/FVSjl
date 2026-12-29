@@ -86,4 +86,4 @@ Computed values can be used in rules. The following rule also considers the aver
 
 Conditions are described in detail in [Event monitor](../keywords/events.md).
 
-**Next:** [Database output](06-database.md)
+**Next:** [Web app](06-web-app.md)

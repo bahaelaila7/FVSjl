@@ -191,6 +191,21 @@ The total wood volume a stand has produced, divided by its age. It increases, re
 ### Calibration
 The adjustment of the growth equations to the stand: FVS compares its predicted growth with the measured growth. It is carried out only if the tree list contains measured growth.
 
+### Present net value
+*Also: PNV, net present value*
+
+The income of a plan minus its costs, with all amounts converted to their value at the start by means of an interest rate.
+
+### Internal rate of return
+*Also: IRR*
+
+The interest rate at which the present net value of a plan is zero, that is, the interest that the investment earns.
+
+### Soil expectation value
+*Also: SEV, land expectation value*
+
+The value of bare land if the same plan is repeated on it indefinitely. It allows plans of different length to be compared.
+
 ### Record tripling
 *Also: tripling*
 
@@ -395,6 +410,9 @@ A part of FVS for a special subject, such as fire, insects, climate or costs. It
 
 ### Event monitor
 The part of FVS that evaluates conditions during a run, for example to thin the stand when it becomes too dense.
+
+### Landscape run
+A run that projects several stands together, so that they can share a harvest target or influence each other.
 
 ### Summary table
 *Also: summary statistics, .sum*

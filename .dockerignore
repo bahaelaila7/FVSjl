@@ -1,4 +1,4 @@
-# the image needs the model, the app and the texts of the guide that the app shows
+# the image needs the model, the app and the documentation that the app shows
 **
 !Project.toml
 !Manifest.toml
@@ -8,7 +8,13 @@
 !data
 !bin
 !app
-!docs/guide
-!docs/public
+!build/container
+!docs
+docs/archive
+docs/patches
+docs/node_modules
+docs/.vitepress/dist
+docs/.vitepress/cache
+app/site
 app/Manifest*.toml
 app/LocalPreferences.toml

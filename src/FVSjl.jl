@@ -595,6 +595,7 @@ export fvsSetMemoryTables, fvsTableList, fvsTableDims, fvsTableColumns, fvsTable
 export initialize, initialize!, each_stand, run_landscape, run_landscape_files, run_keyfile, process_keywords!, load_trees!, strip_key_ext
 export dgcons!, dgf!, notre!, stand_tpa, stand_ba, stand_qmd, stand_sdi, stand_ccf, stand_top_height
 
-include("precompile.jl")               # compiles the variants named in the preference "precompile" in advance; none by default
+export load_variant, prepare_variant
+include("precompile.jl")               # compiled code of whole variants, stored in advance; none by default
 
 end # module FVSjl

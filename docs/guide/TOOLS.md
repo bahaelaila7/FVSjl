@@ -164,6 +164,8 @@ fvsjl export <fia.db> <CN | @cnfile | CN1,CN2,…> [outdir] \
       [--variant CODE] [--format key|yaml] [--numcycle N] [--validate]
 ```
 
+`--variant` is needed only if the database does not give the variant of the stands (column `VARIANT`) or another one is to be used.
+
 Given an FVS-ready FIA SQLite database and one or more stand **CNs**, it writes for **each
 CN** a self-contained stand that runs with **no database**:
 
@@ -194,10 +196,11 @@ opened **read-only** (`mode=ro&immutable=1`) and never modified.
 
 **Check (`--validate`).** The tool also runs the same CN through the `DATABASE` reader (§3), compares the two `.sum` results line by line and shows the
 first line that differs. The database run always uses 10 cycles, so use `--validate` with the default `--numcycle`. In a check of 106 stands in all 24 variants
-all lines were the same, in FVSjl and in the Fortran program.
+all lines were the same, in FVSjl and in the Fortran program. In a later check of 40 stands in Idaho, 35 were the same; the other five differ because of the period of measured height growth (see below).
 
-Some columns cannot be represented in these files: surface fuels (`FUEL_…`, `PHOTO_…`), `CULL`, `DECAYCD`, `WDLND_STEMS`, and the forest and model type.
-The tool lists those that the stand contains. They affect fire, biomass and the volume of rotten trees; in these cases use the `DATABASE` reader.
+Some columns cannot be represented in these files: surface fuels (`FUEL_…`, `PHOTO_…`), `CULL`, `DECAYCD`, `WDLND_STEMS`, the forest and model type,
+and the period of measured height growth of small trees (`HTG_MEASURE`), for which FVS assumes 5 years in a keyword file.
+The tool lists those that the stands contain. They affect fire, biomass, the volume of rotten trees and the growth in the first cycles; in these cases use the `DATABASE` reader.
 
 A complete example is available in [`examples/fia/export_and_run.sh`](../../examples/fia/export_and_run.sh).
 

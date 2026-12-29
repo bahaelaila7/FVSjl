@@ -79,6 +79,9 @@ repairs where live FVS has no defined answer. [TEST_MAP.md](../testing/TEST_MAP.
 been traced: the faults of FVSjl are repaired, and the remaining differences are values that FVS never sets, or faults of FVS (listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). 52 of the stands are now a permanent test
 (`test/integration/test_pilot_cases.jl`). All 2,400 have not yet been repeated on the final code.
 
+**Trial of the final sweep (2026-12-29).** 2,491 stands with new combinations, in all variants, with the 0.4.2 code: 2,288 are equal in every output file, 136 differ, 12 stop only in FVSjl, 50 stop only in FVS and 5 in both.
+The findings are being corrected on the branch `final-sweep` and are not part of version 0.4.2. The sweep begins when no unexplained difference is left.
+
 There is no known fault that a normal run can meet. What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".
 

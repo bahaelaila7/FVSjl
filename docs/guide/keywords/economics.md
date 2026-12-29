@@ -99,7 +99,7 @@ HRVVRCST      20.00         1      12.0     999.0
 **Parameters:**
 
 - `amount`(1) — revenue (price) per unit ($/unit). Required. Default: 0.
-- `unit`(2) — unit code: **1** = per tree (TPA); **2** = BF_1000, per thousand board feet of the **whole tree**; **3** = FT3_100, per hundred cubic feet of the **whole tree**; **4** = BF_1000_LOG, per thousand board feet **log-graded** (each stem bucked into logs, valued by log small-end DIB class — Scribner board feet, `FVS_EconHarvestValue`); **5** = FT3_100_LOG, per hundred cubic feet **log-graded** (per-log cubic bucking by DIB class). Units 4/5 are report-only. Default: 0.
+- `unit`(2) — unit code: **1** = per tree (TPA); **2** = BF_1000, per thousand board feet of the **whole tree**; **3** = FT3_100, per hundred cubic feet of the **whole tree**; **4** = BF_1000_LOG, per thousand board feet **log-graded** (each stem bucked into logs, valued by log small-end DIB class — Scribner board feet, `FVS_EconHarvestValue`); **5** = FT3_100_LOG, per hundred cubic feet **log-graded** (per-log cubic bucking by DIB class). Units 4/5 are report-only. Default: 0. In CS, LS, NE and SN, unit 3 counts **sawtimber volume only** (cuts.f), so trees below sawtimber size bring no income; price them per tree (unit 1).
 - `dbh_lo`(3) — the class lower bound, inclusive: DBH for whole-tree units, or log-end **DIB** class bound for the log-graded units (inches). The upper bound is always taken from the next class (internally 999). Default: 0.
 - `species`(4) — species the price applies to: an alpha/FIA/PLANTS code, or `ALL`/blank = every species. Default: ALL.
 

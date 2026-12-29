@@ -55,7 +55,7 @@ fvsjl run stand.yaml --output csv -o stand_result.csv
 fvsjl run stand.yaml --output mainout -o stand.out
 ```
 
-**List of all trees in every cycle, in a database**: [tutorial 6](tutorials/06-database.md).
+**List of all trees in every cycle, in a database**: [tutorial 15](tutorials/15-database.md).
 
 **Pictures**: add `- SVS: {}` under `raw_keywords`, run the stand, and then enter
 

@@ -94,7 +94,13 @@ function _treefmt_records(s::String)                     # the TREEFMT card and 
     return KeywordRecord[_sem_card("TREEFMT", Dict{Int,String}()), _raw_record(s[1:cut]), _raw_record(s[cut+1:end])]
 end
 
+const _SEM_SECTIONS = Set{String}([first.(_SEM_FLAG); first.(_SEM_MAP); first.(_SEM_SCALAR); ["stdident", "setsite", "timeint", "cycleat", "sdimax", "spgroup", "growth",
+    "summary", "raw_keywords", "treatments", "estab", "regeneration", "sprout", "event_monitor", "treelist"]])
+
 function _stand_records!(recs::Vector{KeywordRecord}, st::AbstractDict)
+    for k in keys(st)                                    # a misspelled section must not vanish without a word
+        string(k) in _SEM_SECTIONS || error("fvs-stand: unknown entry `$k` of `stand:` (it can hold: $(join(sort!(collect(_SEM_SECTIONS)), ", ")))")
+    end
     g(k) = get(st, k, nothing)
     # 1. STDIDENT (+ its id line)
     if g("stdident") !== nothing
