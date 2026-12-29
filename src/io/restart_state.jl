@@ -408,6 +408,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
         end
         d = deepcopy(s); d.control.ev_x.mrep = nothing
         n == 3nl && (d.trees.n = nl)
+        copyto!(d.trees.dbh, 1, s.trees.prev_dbh, 1, Int(d.trees.n)); copyto!(d.trees.height, 1, s.trees.prev_ht, 1, Int(d.trees.n))      # DENSE came before REGENT changes DBH
         for i in 1:Int(d.trees.n); d.trees.tpa[i] = n == 3nl && length(g.old_tpa) >= nl ? g.old_tpa[i] : p[i]; end
         compute_density!(d)
         for (f, a) in ((:PCT, d.trees.crown_ratio), (:PTBALT, d.density.point_bal)); for i in 1:n; c[f][i] = a[parent(i)]; end; end

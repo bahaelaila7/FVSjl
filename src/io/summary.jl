@@ -913,7 +913,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
         # FMMAIN, whether or not an FFE event-monitor function is used (a SQLOUT that failed to PREPARE in both EVMON
         # phases is retried here: MEASURED FVSsn_up, a 1972 SELECT on FVS_Carbon sees the 1972 row).
         fm_end = function (st, pfr)
-            hrvcarbon_collect === nothing || st.fire === nothing || !st.fire.active ||
+            hrvcarbon_collect === nothing || st.fire === nothing || !st.fire.active || st.control.fatal ||          # fmmain.f:199: FMMAIN ends after a fatal FMPOFL
                 push!(hrvcarbon_collect, (r.year, harvested_carbon_report(st, r.year, _fm_ichabt(st))))
             dbs_write!(dbs_out, _DBS_FMMAIN)
             (ev_ffe && pfr !== nothing) ? ev_fmmain!(st, Int(r.year), pfr) : ev_fmmain_pass!(st, Int(r.year))

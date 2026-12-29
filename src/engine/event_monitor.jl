@@ -1093,10 +1093,11 @@ function _ev_reldsp(s::StandState; upto::Int = Int(s.trees.n))::Vector{Float32}
 end
 "RELDSP of the last DENSE, before this cycle's mortality: `prob` = PROB of the first records of the list."
 function _ev_reldsp(s::StandState, prob::AbstractVector{Float32})::Vector{Float32}
-    t = s.trees; n = min(length(prob), t.n); keep = t.tpa[1:t.n]
+    t = s.trees; n = min(length(prob), t.n); keep = t.tpa[1:t.n]; d = t.dbh[1:n]; h = t.height[1:n]
+    copyto!(t.dbh, 1, t.prev_dbh, 1, n); copyto!(t.height, 1, t.prev_ht, 1, n)       # REGENT has changed the DBH of small trees since
     @inbounds for i in 1:t.n; t.tpa[i] = i <= n ? prob[i] : 0f0; end
     v = _ev_reldsp(s; upto = Int(n))                                     # a tree with PROB 0 counts in WS's CCFCAL (`IF(P .GT. 0.)CCFT = CCFT * P`)
-    copyto!(t.tpa, keep)
+    copyto!(t.tpa, keep); copyto!(t.dbh, d); copyto!(t.height, h)
     return v
 end
 

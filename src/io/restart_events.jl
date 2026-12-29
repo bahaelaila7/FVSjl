@@ -57,15 +57,18 @@ function _w_events!(c::FvsCommon, s::StandState)
         evc[i] == 0 && (c[:IEVNTS][i, 1] = val(c, :ICOD); c[:IEVNTS][i, 2] = -1; c[:IEVNTS][i, 3] = 1; continue)          # no codes: those of the next expression begin there
         e = x.conditionals[evc[i]]
         c[:IEVNTS][i, 1] = at(e.cond); c[:IEVNTS][i, 2] = e.posted; c[:IEVNTS][i, 3] = e.iwait
-        lab = e.aglabel
-        lab === nothing || i > length(c[:LENAGL]) || (t = join(lab, ", "); setstr!(c, :AGLSET, t, i); c[:LENAGL][i] = length(t))
     end
+    # SPLABEL's set, or the union of the groups' (lbdset.f)
+    sl = x.stand_labels
+    sl === nothing && x.lbsets && (sl = foldl(_lb_union, (l for l in x.ag_groups if l !== nothing); init = String[]))
+    setval!(c, :LBSETS, x.lbsets); sl === nothing || (t = join(sl, ", "); setstr!(c, :SLSET, t); setval!(c, :LENSLS, length(t)))
     leg = 0; ev0 = Int32(0); g = Int(o.ieva) - 1
     for i in 1:min(g, length(o.ievact))
         (ev, _, a, b) = o.ievact[i]; leg = ev == ev0 ? leg + 1 : 1; ev0 = ev
         c[:IEVACT][i, 1] = ev; c[:IEVACT][i, 3] = leg; c[:IEVACT][i, 4] = a; c[:IEVACT][i, 5] = b
         ev <= length(evc) && evc[ev] > 0 && x.conditionals[evc[ev]].posted >= 0 && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
-        c[:LENAGL][i] == 0 && (c[:LENAGL][i] = -1)
+        lab = i <= length(x.ag_groups) ? x.ag_groups[i] : nothing; lab === nothing && x.lbsets && (lab = sl)       # LBDSET: a group without labels has the stand's
+        lab === nothing ? (c[:LENAGL][i] = -1) : (t = join(lab, ", "); setstr!(c, :AGLSET, t, i); c[:LENAGL][i] = length(t))
     end
     # ISEQ: the running numbers in the order in which FVS reaches the consumers, as mr_oplist! gives them out for the summary
     num = [i for i in 1:Int(o.imgl)-1 if o.phase[i] != (0, 0)]; ord = get(_mrep(s).e, :evt_ord, nothing); q = sort(o.iseq[num])

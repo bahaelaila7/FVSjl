@@ -599,6 +599,7 @@ function tr_fmmain!(s::StandState, stash, fint::Float32)
         _mrep(s).e[:tr_prob] = c.trees.tpa[1:c.trees.n]                   # PROB at FMKILL
         first = _tr_fmmain(c, fint, ini)
         dbg(c, "FMSVSYNC") && _tr_fmsvsync(c)
+        get(_mrep(c).e, :fmcba_told, false)::Bool && (_mrep(s).e[:fmcba_told] = true)
     end
     tr_sec(() -> print(_mrep(s).out, first), s, :fmmain); tr_keep!(s, rest)
     return true

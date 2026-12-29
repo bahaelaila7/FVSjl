@@ -656,6 +656,7 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
         _, _, rbio = jenkins_biomass(coef, sp, d)
         fs.bioroot += rbio * trkil                                                 # fmsadd.f:320 (XDCAY 1)
     end
+    s.svs isa SVSState && (_svs_fmprob_set!(s.svs, t.tpa, t.n); s.svs.fire_cycle = Int(s.control.cycle))     # the FMPROB which SVCWD reads at the end of the cycle
     _tr_fmsadd_head(s, yr, 1)
     isempty(pend) || fmsadd_bin!(s, pend, yr; ityp = 1, bolefn = _r6_snag_bolefn(s), idx = idx, firkil = fs.firkil)   # FMSADD(IYR,1) (fmtret.f:166)
     fmkill_stumps!(s, round(Int32, cyclen))                                       # PBURNYR = IYR (fmtret.f:137) ⇒ ISHAG = the cycle length

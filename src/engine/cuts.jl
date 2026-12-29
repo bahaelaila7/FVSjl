@@ -1189,8 +1189,9 @@ mutable struct PtSeq
     jpts::Vector{Int}     # :group — JPT while each point is thinned (its group position + 1)
     n_done::Int           # points entered so far (the THINPT routine sets it; a break leaves JPT there)
     thinpt::Bool          # false: another method repeated for the points (`_points_after!`): the class density is × (PI − NONSTK), the cut is not
+    gone::Bool            # the last point had nothing to remove: OPDEL1 and GO TO 1400 (cuts.f:1006), past the end of the loop
 end
-PtSeq(points, mode) = PtSeq(points, mode, 0, Int[], 0, true)
+PtSeq(points, mode, gcount = 0, jpts = Int[], n_done = 0, thinpt = true) = PtSeq(points, mode, gcount, jpts, n_done, thinpt, false)
 _pt_more(ps::PtSeq, k::Int, jp::Int, pinv::Int) =
     ps.mode === :all ? jp < pinv : ps.mode === :group ? ps.jpts[k] < ps.gcount : false
 
@@ -1249,7 +1250,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
         else
             remove = sdic; cuteff = 1f0                               # cuts.f:926-928
         end
-        (remove > 0f0 || (thinpt && _pt_more(pts, k, jp, pinv))) || break   # cuts.f:1002-1007
+        (remove > 0f0 || (thinpt && _pt_more(pts, k, jp, pinv))) || (thinpt && (pts.gone = true); break)   # cuts.f:1002-1007
         ran = true; s.control.cuts.opdone = true
         totcut = 0f0
         xleft = 999999f0                                              # cuts.f:1141
@@ -1606,7 +1607,7 @@ function _thin_rdsl!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,P
             remove = sdic; cuteff = 1f0                 # cuts.f:926-928
         end
         # cuts.f:1002-1007: REMOVE ≤ 0 ⇒ OPDEL1 → 1400 (no later point pass), unless LPTALL has points left.
-        (remove > 0f0 || (thinpt && _pt_more(pts, k, jp, pinv))) || break
+        (remove > 0f0 || (thinpt && _pt_more(pts, k, jp, pinv))) || (thinpt && (pts.gone = true); break)
         ran = true; s.control.cuts.opdone = true
         totcut = 0f0
         xleft = 999999f0                                # cuts.f:1141
@@ -2134,7 +2135,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
         else
             remove = sdic; cuteff = 1f0
         end
-        remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : break)   # cuts.f:1002-1007
+        remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : (ps.gone = true; break))   # cuts.f:1002-1007
         ran = true; s.control.cuts.opdone = true
         totcut = 0f0; xleft = 999999f0
         @inbounds for it in order
@@ -2225,8 +2226,8 @@ function _each_point!(f, s::StandState, pst::_PtState)
     pinv = Int(s.plot.points_inv)
     if pst.lptall
         ps = PtSeq(collect(pst.jpnum+1:max(pst.jpnum + 1, pinv)), :all)
-        pst.lptall = false; pst.jpnum = pinv                # cuts.f:1503-1507: the loop ends with JPNUM = IPTINV
-        return f(ps)
+        r = f(ps); pst.lptall = ps.gone; pst.jpnum = pinv   # cuts.f:1503-1507: the loop ends with JPNUM = IPTINV; LPTALL goes off only here
+        return r
     end
     c = s.control; cnt = Int(c.ptgroup_assign[pst.grp, 1])
     pts = Int[]; jpts = Int[]; jpt = pst.jpt
@@ -2284,7 +2285,7 @@ function _points_after!(s::StandState, act::ScheduledActivity, pst::_PtState)
         ic == Int32(10) || (ic == Int32(17) && act.aux == 2f0) ? _thin_sdi!(s, act; pts = ps) :
             ic == Int32(11) ? _thin_pt_linear!(s, act, ps, Int32(4)) :
             ic == Int32(14) ? _thin_pt_rd!(s, act, ps) :
-            ic == Int32(16) ? _thin_rdsl!(s, act; pts = ps) : nothing
+            ic == Int32(16) ? _thin_rdsl!(s, act; pts = ps) : (ps.gone = true; nothing)
     end
     return nothing
 end
@@ -2340,7 +2341,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
         else
             remove = sdic; cuteff = 1f0
         end
-        remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : break)   # cuts.f:1002-1007
+        remove > 0f0 || (_pt_more(ps, k, jp, pinv) ? continue : (ps.gone = true; break))   # cuts.f:1002-1007
         ran = true; s.control.cuts.opdone = true
         totcut = 0f0; xleft = 999999f0
         @inbounds for it in ord
