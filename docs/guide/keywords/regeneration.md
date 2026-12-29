@@ -8,8 +8,11 @@ The Southern (SN) variant — like NE/CS/LS — implements a **partial, keyword-
 
 #### ESTAB
 **What it does:** Opens an establishment packet and reads cards until `END`. Field 1 is the *date of the disturbance* that this regeneration responds to (`IDSDAT`), which anchors the timing of every `PLANT`/`NATURAL` inside (age/height are grown from it via the ESNUTR/ESSUBH delay-and-generation-time logic). At `END`, FVSjl schedules a `TALLY` establishment trigger (activity 427) at the disturbance date and marks the packet's date sentinel so downstream defaulting applies. The packet is what makes regeneration *conditional on a disturbance year* rather than a free-standing planting.
+
 **Parameters:**
+
 - `date`(1) — calendar year or cycle number (1 to 40) of the disturbance the packet responds to; blank ⇒ treated as unset (defaulted downstream). No other fields.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -28,7 +31,9 @@ END
 
 #### PLANT
 **What it does:** Schedules a **planting** — an operator-established cohort (`MANAGD`/artificial regeneration) of a chosen species at a given date. FVSjl creates the seedling records at that cycle: it spreads `tpa · survival_pct/100` across the inventory point replicates, drawing an established height per replicate from the species' establishment height-at-age curve (ESSUBH) plus a BACHLO random draw, then back-solves DBH. A planted cohort also flips the managed-stand flag that feeds the `dg_planted` diameter-growth term. Species must resolve (alpha code like `LP`, an FIA number, or a numeric sequence index) or the card silently plants nothing.
+
 **Parameters:**
+
 - `year`(1) — planting year or cycle number (1 to 40); blank ⇒ cycle 1.
 - `species`(2) — species to plant: 2-letter alpha code (e.g. `LP`), FIA number, or numeric sequence index (SPDECD-decoded). Required; unresolved ⇒ no trees.
 - `tpa`(3) — trees per acre established (before survival). **Must be > 0** or the card is skipped (esin.f:143).
@@ -36,6 +41,7 @@ END
 - `age`(5) — age of the planting stock at establishment, years; default 0 (seedling). Feeds the ESSUBH base-height computation.
 - `height`(6) — override established height, feet; default 0 ⇒ model-derived height.
 - `shade`(7) — shade/tolerance code carried for the seedling; default 0.
+
 **Example:**
 ```text
 ESTAB         2005.0
@@ -52,7 +58,9 @@ END
 
 #### NATURAL
 **What it does:** Schedules **natural regeneration** — seedlings arriving on their own (seed-fall/advance regeneration) after the disturbance, as opposed to operator planting. It uses the identical field layout and creation path as `PLANT`, but does **not** set the managed-stand flag, and its established heights are drawn on the natural-height acceptance window (estab.f) rather than the planted path. Use it to represent expected volunteer ingrowth of a species you did not plant.
+
 **Parameters:**
+
 - `year`(1) — regeneration year or cycle number (1 to 40); blank ⇒ cycle 1.
 - `species`(2) — species (alpha/FIA/numeric index, SPDECD-decoded). Required.
 - `tpa`(3) — trees per acre; **must be > 0** or skipped.
@@ -60,6 +68,7 @@ END
 - `age`(5) — seedling age at establishment, years; default 0.
 - `height`(6) — override height, feet; default 0 ⇒ model-derived.
 - `shade`(7) — shade/tolerance code; default 0.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -78,13 +87,16 @@ END
 
 #### SPROUT
 **What it does:** Enables (and parameterizes) **stump sprouting** — vegetative regeneration where cut or killed hardwood stumps re-sprout. It is an establishment sub-keyword read inside an `ESTAB` packet (esin.f option 26). By itself it sets the sprouting flag `LSPRUT = true`; its fields optionally scale the sprout **count** and **height** and restrict which parent-stump diameters sprout. Species selection is variant-aware: FVSjl validates the chosen species (or every member of a species group) against the variant's known sprouters (`is_sprouting`/ISPSPE) — a species that cannot sprout, a group where not all members sprout, or the −999 "no-species" sentinel instead **disables** sprouting. A bare `SPROUT <date>` (blank species ⇒ 0 ⇒ ALL) enables all-species sprouting.
+
 **Parameters:**
+
 - `date`(1) — activation date (year or cycle).
 - `species`(2) — SPDECD selector: `0`/blank = all sprouting species, `−N` = SPGROUP group *N*, `> 0` = a single species; must be a valid sprouter or sprouting is turned off.
 - `smult`(3) — sprout-count multiplier applied to the parent; default **1**.
 - `hmult`(4) — sprout-height multiplier; default **1**.
 - `dbh_lo`(5) — lower parent-stump DBH bound for the override window, inches; default **0**.
 - `dbh_hi`(6) — upper parent-stump DBH bound, inches; default **999**.
+
 **Example:**
 ```text
 ESTAB         2010.0
@@ -101,7 +113,9 @@ END
 
 #### NOSPROUT
 **What it does:** Disables stump sprouting (`LSPRUT = false`, esin.f option 27). It is the explicit "off" switch for the sprouting process — the counterpart to `SPROUT`. FVSjl accepts it both **inside** an `ESTAB` packet (its native ESIN position) and as a standalone top-level card.
+
 **Parameters:** *(none)* — a date field, if present, is ignored.
+
 **Example:**
 ```text
 NOSPROUT
@@ -114,7 +128,9 @@ NOSPROUT
 
 #### NOAUTOES
 **What it does:** Disables **automatic establishment** — the model's would-be spontaneous ingrowth/auto stump-sprouting (estab.f `LFLAG`). In FVSjl this clears the same sprouting/auto-establishment flag (`LSPRUT = false`), so no trees are added except those you schedule with `PLANT`/`NATURAL`/`SPROUT`. Note the SN variant is already a *partial, keyword-driven* model with no full automatic ingrowth, so `NOAUTOES` chiefly documents intent and suppresses any auto stump-sprouting; the deliberately scheduled regeneration in a packet is unaffected.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 NOAUTOES
@@ -136,9 +152,12 @@ plus a few cards that only control what the text report prints. They all live be
 
 #### STOCKADJ
 **What it does:** Sets the **stockability adjustment** — a multiplier on the establishment stocking probability. The AUTOES model draws each plot's regeneration off `PROB1 = logistic(PN + ESB − ESB1) · STOADJ` (estab.f:579), so `STOADJ < 1` thins the predicted natural regeneration and `STOADJ = 0` cancels it entirely (this is exactly what a `NATURAL` card implies — esin.f:1230 `NATURAL IMPLIES STOCKADJ = 0.0`). The default 1.0 changes nothing.
+
 **Parameters:**
+
 - `date`(1) — the date/cycle the adjustment takes effect (`STOCKADJ <date> <mult>`).
 - `mult`(2) — the multiplier. **Blank means 0**, which cancels the predicted natural regeneration. Without the card it is 1.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -155,9 +174,12 @@ END
 
 #### TALLY
 **What it does:** Schedules a **user establishment tally** at a date — a one-off request to run the establishment model (count/add regeneration) in the cycle containing that date, independent of the automatic disturbance/ingrowth tallies. FVSjl pushes a scheduled activity (code 427) at the date; the tally is honored inside the AUTOES scheduler's staleness window (`KDT+1 − IDSDAT ≤ 20`, esnutr.f). `TALLYONE` (code 428) and `TALLYTWO` (code 429) are the same mechanism keyed to establishment tally #1 vs #2 (a continuation), where `NTALLY = IACTK − 427`.
+
 **Parameters:**
+
 - `date`(1) — date/cycle of the tally (calendar year or cycle number from 1 to 40); **required** (a blank date is an error in FVS). Scheduled at `max(1, date)`.
 - `disturbance_date`(2) — date of the triggering disturbance (esin.f defaults it to the packet's `IDSDAT`); a number below 1000 is a cycle. A tally more than 20 years after it is not made.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -174,9 +196,12 @@ END
 
 #### TALLYONE
 **What it does:** Schedules establishment **tally #1** (activity 428, `NTALLY = 1` — the disturbance tally) at a date. Same field layout and scheduling path as `TALLY`; distinguished only by its activity code so the AUTOES bookkeeping treats it as the first tally of a disturbance sequence rather than a continuation.
+
 **Parameters:**
+
 - `date`(1) — date/cycle of the tally; required.
 - `disturbance_date`(2) — disturbance date (defaults to the packet `IDSDAT`); parsed by FVS, unused by FVSjl.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -193,9 +218,12 @@ END
 
 #### TALLYTWO
 **What it does:** Schedules establishment **tally #2** (activity 429, `NTALLY = 2` — the continuation tally) at a date, i.e. a follow-up counting pass after `TALLY`/`TALLYONE` that books only the increment over the prior tally. Same field layout as `TALLY`.
+
 **Parameters:**
+
 - `date`(1) — date/cycle of the continuation tally; required.
 - `disturbance_date`(2) — disturbance date (defaults to `IDSDAT`); parsed by FVS, unused by FVSjl.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -214,9 +242,12 @@ END
 
 #### THRSHOLD
 **What it does:** Sets the **removal-fraction thresholds** that gate automatic (AUTOES) tallies after a thinning. When a within-cycle thin removes at least `THRES1` of the stand it triggers a single regeneration tally; a removal reaching `THRES2` triggers a full tally sequence (a heavier disturbance persists into the next cycle). Lets you tune how aggressive a harvest must be before the model adds regeneration.
+
 **Parameters:**
+
 - `lower_pct`(1) — lower removal percent → `THRES1 = field/100`, clamped to **[0.025, 0.950]**; default **10 %** (0.10). Blank ⇒ unchanged.
 - `upper_pct`(2) — upper removal percent → `THRES2 = field/100`, clamped to **[0.050, 0.975]**; default **30 %** (0.30). Blank ⇒ unchanged.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -233,7 +264,9 @@ END
 
 #### INGROW
 **What it does:** Enables **automatic ingrowth** (`LINGRW = true`) — the model's periodic addition of ingrowth trees on the estab-gap rule. It is the "on" switch (the default is already on); use it to re-enable ingrowth after a `NOINGROW`, or to document intent.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -250,7 +283,9 @@ END
 
 #### NOINGROW
 **What it does:** Disables **automatic ingrowth** (`LINGRW = false`), so no periodic ingrowth trees are added — only the tallies/plantings you schedule explicitly enter the stand. A `NATURAL` card implies `NOINGROW` (esin.f:1230).
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -267,7 +302,9 @@ END
 
 #### AUTALLY
 **What it does:** Enables **automatic tallies** after thinnings (`LAUTAL = true`) — the AUTOES trigger that runs a regeneration tally whenever a thin removes at least the `THRSHOLD` fraction of the stand. The "on" switch (default on); the counterpart to `NOAUTALY`.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -284,7 +321,9 @@ END
 
 #### NOAUTALY
 **What it does:** Disables **automatic tallies** after thinnings (`LAUTAL = false`), so a heavy harvest does not itself trigger a regeneration tally. A `NATURAL` card implies `NOAUTALY` (esin.f:1230).
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -301,8 +340,11 @@ END
 
 #### MINPLOTS
 **What it does:** Sets the **minimum number of establishment plots to project** (`MINREP`). The establishment model replicates the inventory points up to this target — `DUPNPT = NPTIDS · ceil(MINREP / NPTIDS)` plots are looped — which sets the length of the ESRANN establishment random-draw stream. Raising it therefore changes both plot replication and the RNG sequence (measured model-affecting: on the under-stocked IE fixture `MINPLOTS 100` shifts the tally-2 seed 61997 → 31334). Default 50 (esinit.f).
+
 **Parameters:**
+
 - `minplots`(1) — minimum plots to project (`MINREP`); values **< 20 are raised to 20** (esin.f:587-588). Default **50**.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -319,9 +361,12 @@ END
 
 #### MECHPREP
 **What it does:** Schedules **mechanical site preparation** (activity 493). On the disturbance tally, a fraction of the replicated establishment plots is flagged as mechanically prepped, and each prepped plot draws its regeneration from a site-prep-specific species/advance mix (the per-plot `IPPREP` sampled off the WK6 site-prep RNG vector; estb/esetpr.f + estab.f:373-399). Represents scarification/scalping done to favor regeneration.
+
 **Parameters:**
+
 - `date`(1) — date/cycle of the site prep; scheduled at `max(1, date)`.
 - `pct_plots`(2) — percent of plots to prepare, **0–100** (clamped); default **0**.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -338,9 +383,12 @@ END
 
 #### BURNPREP
 **What it does:** Schedules **broadcast-burn site preparation** (activity 491). Identical mechanism to `MECHPREP` but assigns the burn site-prep code to the sampled plots, so their regeneration is drawn from the burn-prep species/advance mix. Represents prescribed slash/broadcast burning to prepare a seedbed.
+
 **Parameters:**
+
 - `date`(1) — date/cycle of the burn prep; scheduled at `max(1, date)`.
 - `pct_plots`(2) — percent of plots to prepare, **0–100** (clamped); default **0**.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -357,10 +405,13 @@ END
 
 #### SPECMULT
 **What it does:** Sets a per-species **establishment-occupancy multiplier** (`XESMLT`). The advance-regen occupancy each species contributes is `occ = OCURHT · XESMLT · OCURNF`, so `SPECMULT` scales a species' share of the regenerating stand linearly (e.g. ×2 doubles its predicted advance-regen probability). Default 1.0, no change. Scheduled by date (activity 95).
+
 **Parameters:**
+
 - `date`(1) — date/cycle field; the change applies from that cycle on.
 - `species`(2) — SPDECD selector: `0`/blank = **all** species, `−N` = SPGROUP group *N*, `> 0` = a single species index.
 - `mult`(3) — occupancy multiplier `XESMLT`; **negative values are set to 0** (esin.f:305); default **1.0**.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -377,10 +428,13 @@ END
 
 #### HTADJ
 **What it does:** Sets a per-species **height adjustment** (`HTADJ`) added to each established tree's height before the `XMIN`/`HHTMAX` clamps (estab.f). Positive shifts the regen cohort taller, negative shorter. Default 0.0, no change. Scheduled by date (activity 442).
+
 **Parameters:**
+
 - `date`(1) — date/cycle field; the change applies from that cycle on.
 - `species`(2) — SPDECD selector: `0`/blank = all, `−N` = SPGROUP group *N*, `> 0` = a single species.
 - `adj`(3) — height adjustment, feet, added to the established height; default **0.0**.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -397,11 +451,14 @@ END
 
 #### ADDTREES
 **What it does:** Bridges regeneration to an **external regeneration-model executable** (esin.f opt 28 → `estb/esaddt.f`, activity `432`). With `method = 1` the NEXT card is a shell command line (`CMDLN`). When the scheduled activity fires at the ESNUTR establishment seam, FVSjl writes a `.es1` stand-summary file (`<KWDFIL>_<NPLT>_<KDT>_<VARACD>.es1`; stand id, planting year, habitat/slope/aspect/elevation, before/after SDI & BA, per-species regen TPA), runs `CMDLN` (the external model reads the `.es1` and writes a `.es2`), then reads the model's `.es2` **activity block** and schedules each returned activity. A `.es2` is a first line `IKEEP` (1 = keep the file, else delete it after reading), then a block keyed by the stand id of free-format `IACTK IDT NPRMS PRMS…` records ending at an `End` line; `430`/`431` records are treated like `PLANT` and `NATURAL` cards — so the added trees come from a scheduled PLANT firing, not a raw tree reader. When the external model returns no `.es2` (or an empty block) the card adds nothing. Only `method = 1` is wired (the in-tree data-base variants are a no-op in esaddt.f).
+
 **Parameters:**
+
 - `date`(1) — calendar year or cycle number (1 to 40) the bridge fires in (`IDT`); blank ⇒ cycle 1.
 - `offset`(2) — planting-year offset `IYR1` added to the cycle-end year to form the `IPYR` written into the `.es1`; default 0.
 - `method`(3) — `1` = run an external program (the only portable path; reads the next card as `CMDLN`). Other/blank ⇒ no in-tree effect.
 - *(next card, method = 1 only)* — the verbatim external command line (`CMDLN`); FVSjl appends the `.es1` filename before running it.
+
 **Example:**
 ```text
 ESTAB         1992
@@ -423,7 +480,9 @@ END
 
 #### HABGROUP
 **What it does:** Requests a printed listing of the **habitat-type groups** table (esin.f opt 14 → ESMSGS report). It is pure report control: the table goes to the main text report (`run_keyfile(...; output = :mainout)`), and the projection does not change.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -440,9 +499,12 @@ END
 
 #### OUTPUT
 **What it does:** Controls the **establishment `.out` report** (esin.f opt 6): field 1 is the print flag and field 2 the output unit. It is pure report control: it acts on the main text report (`run_keyfile(...; output = :mainout)`) only.
+
 **Parameters:**
+
 - `print`(1) — output flag (`0` = no output, `1` = normal output); negatives forced to 0.
 - `unit`(2) — Fortran output unit (`JOREGT`); the unit of the main report puts the tables there as they are made.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -459,8 +521,11 @@ END
 
 #### PASSALL
 **What it does:** Sets `PASMAX`, the maximum number of excess regeneration trees passed per plot and species (esin.f:551-558). A plot's `EXCESS` trees become `INT(EXCESS/5+1)` records of `min(EXCESS, PASMAX)/records` trees each (estab.f:1318-1321). No random draw depends on it. The automatic ingrowth tally sets `PASMAX` to 15 itself (estab.f:249), so the card acts on the dated tallies.
+
 **Parameters:**
+
 - `confid`(1) — the maximum. Default 5.0; values below 1.0 and a blank field become 1.0.
+
 **Example:**
 ```text
 ESTAB         2000.0
@@ -476,9 +541,12 @@ END
 
 #### PLOTINFO
 **What it does:** Says that per-plot site cards (ID, slope, aspect, habitat, physiography, site preparation) follow, and reads them (esin.f option 10 → esplt1/esplt2).
+
 **Parameters:**
+
 - `unit`(1) — input unit to read the plot cards from (`≥ 1`; default: the keyword file).
 - *(following records)* — one per plot: `(ID, slope, aspect, habitat, physio, prep)`.
+
 **Example:**
 ```text
 ESTAB         2000.0

@@ -1,12 +1,14 @@
 #!/usr/bin/env julia
 # The web app of FVSjl. Start it with
 #
-#   julia --project=app app/run.jl
+#   fvsjl app          (or, in the folder of the repository:  julia --project=app app/run.jl)
 #
 # Options:  --projects DIR   folder that holds the projects (default: FVSjl-projects in your home folder, or FVSJL_PROJECTS)
 #           --port N         port (default 8425; the next free one if it is taken)
 #           --workers N      runs that may be computed at the same time (default 1; each needs about 1 to 2 GB of memory)
 #           --no-browser     only print the address
+#           --listen ADDR    network address to answer on (default 127.0.0.1, this computer only). 0.0.0.0 is for a container, whose port you then publish
+#                            for your own computer only:  -p 127.0.0.1:8425:8425
 #           --regions A,B    store the compiled model for these regions (variants of FVS, for example IE,SN) and start. It takes about 3 minutes for the first
 #                            region and one for each other, and is done once. Other regions work too, but are compiled at their first run after each start.
 using Pkg
@@ -19,6 +21,7 @@ function options(args)
         a = args[i]
         if a == "--projects"; o[:projects] = value(a)
         elseif a == "--port"; o[:port] = number(a)
+        elseif a == "--listen"; o[:listen] = value(a)
         elseif a == "--workers"; o[:workers] = number(a)
         elseif a == "--regions"; o[:regions] = value(a)
         elseif a == "--no-browser"; o[:browser] = false

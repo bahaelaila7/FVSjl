@@ -1,116 +1,129 @@
-# FVSjl
+<div align="center">
 
-FVSjl is the **Forest Vegetation Simulator (FVS)** of the USDA Forest Service, rewritten in Julia. It reads the same keyword and
-tree files, runs all 24 geographic variants with their extensions, and writes the same summary, database tables and reports. The aim
-is a drop-in replacement: the same input gives the same printed numbers.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg">
+  <img src="docs/public/logo.svg" alt="FVSjl" width="420">
+</picture>
 
-- **Same results.** Every value of the summary and the database tables is compared with programs built from the Fortran source:
-  2,488 cases, 12.5 million values, no difference. The main text report is compared line by line. FVSjl repeats FVS's faults too,
-  so that the numbers agree. It departs only where FVS crashes, never ends or reads a value that was never set; each such place is
-  listed in [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
-- **Same interfaces.** FVS's command line with stop points and restart, and shared libraries with the names of FVS's own routines.
-- **More besides.** Stands as readable YAML and CSV files, many stands on parallel threads, and models that current FVS programs no longer
-  contain: insects, blister rust and landscape runs.
+### See how a forest grows, before it does
 
-FVSjl is a translation of two works of the USDA Forest Service, FVS and the **National Volume Estimator Library (NVEL)**. Its models,
-equations and coefficients all come from them; see [Attribution](#attribution). It is not a product of the Forest Service.
+The **Forest Vegetation Simulator** of the USDA Forest Service, rewritten in Julia.<br>
+The same input files and the same numbers, in 24 regional variants from Alaska to Florida.
 
-**State:** version 0.4.0, the first release. The port is complete. No variant is certified yet: a last comparison on about two million
-stands of the national forest inventory (FIA) is still to come.
+[![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-2c8f5f)](CHANGELOG.md)
+[![MIT license](https://img.shields.io/badge/license-MIT-2c8f5f)](LICENSE)
+[![Julia 1.13](https://img.shields.io/badge/Julia-1.13-9558b2)](https://julialang.org)
+[![24 variants](https://img.shields.io/badge/variants-24-8dbb2c)](docs/variants/)
+[![Certification in progress](https://img.shields.io/badge/certification-in_progress-d9a514)](docs/status/CERTIFICATION_STATUS.md)
 
-## Install & run
+**[Install](#install)** ·
+[Guide](docs/guide/GETTING_STARTED.md) ·
+[Tutorials](docs/guide/tutorials/01-first-stand.md) ·
+[Keywords](docs/guide/KEYWORDS.md) ·
+[Glossary](docs/guide/GLOSSARY.md) ·
+[Library](docs/guide/LIBRARY.md) ·
+[Web app](app/README.md) ·
+[All documentation](docs/README.md)
 
-Tested with Julia 1.13 on Linux. With `gfortran` installed, FVSjl builds a small library of its math functions on first use; without it
-the last printed digit can differ from FVS.
+</div>
+
+<p align="center">
+  <img src="docs/images/app.gif" alt="The web app: small trees are taken out of a stand, and pictures and numbers show what becomes of it next to the same stand left alone" width="840">
+</p>
+
+## The web app
+
+Choose a piece of forest, say what happens to it, and see what comes of it, next to the same forest left alone. You need no knowledge of forestry: words with a dotted
+line below them are explained when you point at them. It runs on your own computer, with `fvsjl app`. [More about the app](app/README.md)
+
+## What it does
+
+You describe a **stand**, a piece of forest: its trees, its ground, and what you plan to do there. FVSjl works out how it grows over the next
+decades: how many trees, how thick and how tall, how much wood, what burns, what dies. Foresters
+have planned with FVS and its forerunner since the 1970s. One stand, left alone:
+
+<table>
+<tr>
+<td><img src="docs/guide/tutorials/img/grow/01.svg" alt="The stand in 2025: many thin trees"></td>
+<td><img src="docs/guide/tutorials/img/grow/06.svg" alt="The stand in 2075: fewer and larger trees"></td>
+<td><img src="docs/guide/tutorials/img/grow/11.svg" alt="The stand in 2125: few, tall trees"></td>
+</tr>
+<tr>
+<td align="center"><b>2025</b><br>250 trees per acre, 71 feet tall</td>
+<td align="center"><b>2075</b><br>161 trees, 106 feet</td>
+<td align="center"><b>2125</b><br>93 trees, 129 feet</td>
+</tr>
+</table>
+
+
+- **The same results as FVS.** 2,488 test cases with 12.5 million values are compared with programs built from the Fortran source, without a
+  difference. FVSjl repeats FVS's faults too, so that the numbers agree. It departs only where FVS crashes, never ends or reads a value that was
+  never set, and [those places are listed](docs/FVS_SOURCE_BUGS.md).
+- **It takes FVS's place.** It reads FVS's keyword and tree files and writes the same summary, tables and reports. It has
+  [FVS's command line](docs/guide/COMMAND_LINE.md), with stop points and restart, and [shared libraries](docs/guide/LIBRARY.md) for rFVS and Python.
+- **Easier files.** Stands can also be [YAML and CSV](docs/guide/FORMATS.md) files that you can read and edit in any program.
+- **Many stands at once**, on all cores of the computer, and [landscape runs](docs/design/PPE_PORT.md) in which stands act on each other.
+- **Models that current FVS programs no longer contain:** bark beetles, budworm, tussock moth and blister rust.
+
+**State:** version 0.4.0 is the first release, and the port is complete. No variant is certified yet: a last comparison on about two million stands of the
+national forest inventory (FIA) is still to come.
+
+## Install
+
+You need Linux and [Julia](https://julialang.org/downloads/): `curl -fsSL https://install.julialang.org | sh`. Then:
 
 ```bash
-git clone https://github.com/bahaelaila7/FVSjl && cd FVSjl
-julia --project -e 'using Pkg; Pkg.instantiate()'
+git clone https://github.com/bahaelaila7/FVSjl
+cd FVSjl
+./install.sh
 ```
 
-Julia compiles what a stand needs when it first runs it, so a first run takes a few minutes. The compiled code can be kept, and then it takes
-seconds: see [COMMAND_LINE.md](docs/guide/COMMAND_LINE.md).
+This fetches the packages and puts the command `fvsjl` on your path. All variants are included.
 
-Run a stand from the command line:
+**With Docker** you need neither Julia nor the repository. This starts the web app; open the address it prints. [More about the container](docs/guide/DOCKER.md)
 
 ```bash
-# A .key defaults to Southern; pass --variant <CODE> for any other variant.
-julia --project bin/fvsjl-run.jl  stand.key                 # prints the summary (SN)
-julia --project bin/fvsjl-run.jl  stand.key  --variant IE   # Inland Empire (any of the 24 codes)
-julia --project bin/fvsjl-run.jl  stand.yaml --output csv -o out.csv
+docker run --rm -p 127.0.0.1:8425:8425 -v fvsjl:/data ghcr.io/bahaelaila7/fvsjl
 ```
 
-Or use it as the program FVS, with FVS's own arguments, output files, stop points and restart ([docs/guide/COMMAND_LINE.md](docs/guide/COMMAND_LINE.md)):
+## Run
 
 ```bash
-ln -s "$PWD/bin/FVS" FVSie                                       # the variant comes from the name
-./FVSie --keywordfile=stand.key                                  # → stand.out, stand.sum, stand.trl, tables, ...
-./FVSie --keywordfile=stand.key --stoppoint=2,2030,stand.stop    # stop before the thinnings of 2030
-./FVSie --restart=stand.stop                                     # and go on
+fvsjl app                                          # the web app, in your browser
+fvsjl run docs/guide/tutorials/files/grow.yaml     # grow the stand in the pictures above for a hundred years
+fvsjl run stand.key --variant IE                   # a stand of your own, in FVS's files
+fvsjl                                              # everything it can do
 ```
 
-Programs that load FVS's shared libraries (rFVS, Python's `ctypes`) can load FVSjl's instead ([docs/guide/LIBRARY.md](docs/guide/LIBRARY.md)):
+The first run of a [variant](docs/guide/VARIANTS.md), the region your forest is in, takes some minutes: Julia compiles its model and keeps it. After that runs start in
+seconds. The result is a table with a row for each decade; [your first stand](docs/guide/tutorials/01-first-stand.md) explains it, and [examples/](examples/)
+has more to run.
+
+In place of the FVS program, or from Julia:
 
 ```bash
-julia build/library/build.jl <output directory> ie sn            # → FVSie.so, FVSsn.so and what they need
+ln -s "$PWD/bin/FVS" FVSie                         # the variant comes from the name
+./FVSie --keywordfile=stand.key                    # FVS's arguments and output files
 ```
-
-A YAML stand carries its own `variant:`; a `.key` defaults to SN unless you pass
-`--variant`. Or call the library directly:
 
 ```julia
 using FVSjl
-txt = run_keyfile("stand.key"; variant = FVSjl.InlandEmpire())   # returns the .sum text
+txt = run_keyfile("stand.key"; variant = FVSjl.InlandEmpire())
 ```
-
-Convert between the legacy fixed-column forms and the modern readable forms (lossless,
-either direction — inferred from the extensions):
-
-```bash
-julia --project bin/fvsjl-translate.jl  stand.key  stand.yaml   # .key ⇄ .yaml
-julia --project bin/fvsjl-translate.jl  stand.tre  stand.csv    # .tre ⇄ .csv
-```
-
-Export **FVS-ready FIA plots** (by `STAND_CN`) from an FIA SQLite database to standalone
-stand files that run with no database:
-
-```bash
-# one CN → out/<CN>.key + out/<CN>.tre  (or --format yaml for .yaml + .csv)
-julia --project bin/fvsjl-fia-export.jl  fia.db  163384065010854  out/
-julia --project bin/fvsjl-run.jl         out/163384065010854.key
-```
-
-Worked examples (thinning, multi-stand, multi-scenario, semantic YAML, FIA export) are in
-[`examples/`](examples/). The three CLI tools and every workflow are in
-[docs/guide/TOOLS.md](docs/guide/TOOLS.md).
 
 ## Documentation
 
-Everything is listed in **[docs/README.md](docs/README.md)**. The usual starting points:
+| You want to | Read |
+|---|---|
+| start, also without knowing forestry | [Web app](app/README.md), [Install and first run](docs/guide/GETTING_STARTED.md), [forests in ten minutes](docs/guide/FOREST_BASICS.md) |
+| learn by doing | eight [tutorials](docs/guide/tutorials/01-first-stand.md): thin, plant, burn, set rules, use a database, run many stands |
+| understand a word or a number | [Glossary](docs/guide/GLOSSARY.md), [read the results](docs/guide/SUMMARY_TABLE.md) |
+| look something up | [Keywords](docs/guide/KEYWORDS.md), [file formats](docs/guide/FORMATS.md), [recipes](docs/guide/RECIPES.md), [when something goes wrong](docs/guide/TROUBLESHOOTING.md) |
+| replace FVS in another program | [Command line](docs/guide/COMMAND_LINE.md), [library](docs/guide/LIBRARY.md), [functions](docs/guide/API.md) |
+| know how far it is tested | [Certification status](docs/status/CERTIFICATION_STATUS.md), [port status](docs/status/PORT_STATUS.md), [one page per variant](docs/variants/) |
+| work on the code | [Architecture](docs/design/ARCHITECTURE.md), [flow of a run](docs/design/DECISION_FLOW.md), [which test protects what](docs/testing/TEST_MAP.md) |
 
-- **New to FVS or to forestry:** [install and first run](docs/guide/GETTING_STARTED.md), [forests in ten minutes](docs/guide/FOREST_BASICS.md), eight [tutorials](docs/guide/tutorials/01-first-stand.md), [glossary](docs/guide/GLOSSARY.md)
-- **Run stands:** [TOOLS.md](docs/guide/TOOLS.md), [KEYWORDS.md](docs/guide/KEYWORDS.md) (every keyword with an example), [FORMATS.md](docs/guide/FORMATS.md)
-- **Replace FVS in other programs:** [COMMAND_LINE.md](docs/guide/COMMAND_LINE.md), [LIBRARY.md](docs/guide/LIBRARY.md)
-- **How far it is tested:** [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md), [ROADMAP.md](docs/status/ROADMAP.md), one page per variant in [docs/variants/](docs/variants/)
-- **How a run works:** [DECISION_FLOW.md](docs/design/DECISION_FLOW.md) with diagrams, [ARCHITECTURE.md](docs/design/ARCHITECTURE.md)
-- **What changed:** [CHANGELOG.md](CHANGELOG.md)
-
-## Roadmap progress
-
-✅ done · 🔄 in progress · ⬜ not started (updated 2026-12-29; details in [docs/status/ROADMAP.md](docs/status/ROADMAP.md))
-
-| | Phase | Status |
-|:---:|---|---|
-| ✅ | **1. Port** every variant's base model and extensions | done |
-| ✅ | **2. Tiered suite** with live Fortran reference results for all 24 variants | done 2026-10-05 |
-| ✅ | **3. Zero differences** in the tiered suite for all 24 variants | done 2026-11-09 |
-| 🔄 | **4. Certification** | in progress |
-| ✅ | 4a. Initial certification sweep of the FIA stands (72% of 2.1 million stands; stopped 2026-12-23 so that the code could be finished first) | done |
-| ✅ | 4b. Finish the last code items, 135 in all: what the initial sweep found, the main text report (`.out`) and the DEBUG trace compared line by line, blister rust text files, complete landscape runs (PPE), repaired insect models, the command line with stop points and restart, shared libraries | done 2026-12-29 |
-| 🔄 | 4c. Full test suite and tiered suite on the final code | running |
-| ⬜ | 4d. Final certification sweep of the FIA stands on that frozen code | not started |
-| ⬜ | 4e. Close what the final sweep finds, re-check the documented numerical differences, certify | not started |
-| ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
+The guide is also a website with search, explained words and stand pictures you can move through the years: `cd docs && npm install && npm run dev`.
 
 ## Variants
 
@@ -139,12 +152,29 @@ The Acadian variant (ACD) of the FVS source tree is left out by choice. There is
 
 Which extension runs in which variant: [PORT_STATUS.md](docs/status/PORT_STATUS.md).
 
-## Why a rewrite
+## Why a rewrite?
 
 In Fortran, FVS keeps a stand in about 1,300 global variables that every subroutine can change. In FVSjl a stand is one value that is
 passed from function to function. So separate runs can share a process and use all processor cores, a single formula can be tested alone,
 and the variants are methods of the same functions instead of copies of the same files. [ARCHITECTURE.md](docs/design/ARCHITECTURE.md) explains
 the design.
+
+## Roadmap progress
+
+✅ done · 🔄 in progress · ⬜ not started (updated 2026-12-29; details in [docs/status/ROADMAP.md](docs/status/ROADMAP.md))
+
+| | Phase | Status |
+|:---:|---|---|
+| ✅ | **1. Port** every variant's base model and extensions | done |
+| ✅ | **2. Tiered suite** with live Fortran reference results for all 24 variants | done 2026-10-05 |
+| ✅ | **3. Zero differences** in the tiered suite for all 24 variants | done 2026-11-09 |
+| 🔄 | **4. Certification** | in progress |
+| ✅ | 4a. Initial certification sweep of the FIA stands (72% of 2.1 million stands; stopped 2026-12-23 so that the code could be finished first) | done |
+| ✅ | 4b. Finish the last code items, 135 in all: what the initial sweep found, the main text report (`.out`) and the DEBUG trace compared line by line, blister rust text files, complete landscape runs (PPE), repaired insect models, the command line with stop points and restart, shared libraries | done 2026-12-29 |
+| 🔄 | 4c. Full test suite and tiered suite on the final code | running |
+| ⬜ | 4d. Final certification sweep of the FIA stands on that frozen code | not started |
+| ⬜ | 4e. Close what the final sweep finds, re-check the documented numerical differences, certify | not started |
+| ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
 
 ## Test
 

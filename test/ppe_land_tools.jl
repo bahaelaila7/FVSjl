@@ -40,9 +40,9 @@ function ppe_norm(text::AbstractString)
 end
 
 "Run a case in a directory of its own (q8b continues the run that q8 paused) and return both reports, normalised."
-function ppe_land_pair(c::String; variant = EastCascades(), tre = "ecpp.tre")
+function ppe_land_pair(c::String; variant = EastCascades(), key = joinpath(PPE_LAND.fix, c * ".key"), tre = joinpath(PPE_LAND.fix, "ecpp.tre"))
     d = mktempdir(PPE_LAND.root); PPE_LAND.dir[c] = d
-    k = joinpath(d, "e.key"); cp(joinpath(PPE_LAND.fix, c * ".key"), k); cp(joinpath(PPE_LAND.fix, tre), joinpath(d, "e.tre"))
+    k = joinpath(d, "e.key"); cp(key, k); cp(isabspath(tre) ? tre : joinpath(PPE_LAND.fix, tre), joinpath(d, "e.tre"))
     for f in readdir(PPE_LAND.fix); startswith(f, c * "@") && cp(joinpath(PPE_LAND.fix, f), joinpath(d, split(f, '@')[2])); end      # <case>@<file>
     c == "q8b" && cp(joinpath(PPE_LAND.dir["q8"], "e.ppe"), joinpath(d, "e.ppe"))
     r = withenv("PATH" => joinpath(PPE_LAND.fix, "tools") * (c == "q7" ? ":" * joinpath(PPE_LAND.fix, "tools2") : "") * ":" * ENV["PATH"]) do

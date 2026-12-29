@@ -50,7 +50,7 @@ The US Forest Service measures plots all over the country and [publishes them](h
 ready for FVS (FIA). Download the SQLite file of a state, and FVSjl writes any of its stands as files:
 
 ```bash
-julia --project bin/fvsjl-fia-export.jl SQLITE_FIADB_ID.db @stands.txt mystands --format yaml
+fvsjl export SQLITE_FIADB_ID.db @stands.txt mystands --format yaml
 ```
 
 `stands.txt` has one stand number (`STAND_CN`) per line. The files are like those of the tutorials, so you can add a thinning to each and run them all.

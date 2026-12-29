@@ -29,6 +29,7 @@ To look something up:
 - [Glossary](guide/GLOSSARY.md), [which variant is mine?](guide/VARIANTS.md), [recipes](guide/RECIPES.md), [when something goes wrong](guide/TROUBLESHOOTING.md)
 - [KEYWORDS.md](guide/KEYWORDS.md): every keyword, by task, by topic and from A to Z; [YAML_KEYWORDS.md](guide/YAML_KEYWORDS.md): the same in YAML files
 - [FORMATS.md](guide/FORMATS.md): the input and output files
+- [DOCKER.md](guide/DOCKER.md): the web app and the command without installing Julia
 - [TOOLS.md](guide/TOOLS.md): run a stand, convert its files, take stands from an FIA database
 - [COMMAND_LINE.md](guide/COMMAND_LINE.md): FVS's own command line, stop points and restart
 - [LIBRARY.md](guide/LIBRARY.md): FVS's API from Julia, and the shared libraries that stand in for `FVS<v>.so`; [API.md](guide/API.md): the functions

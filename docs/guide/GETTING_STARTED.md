@@ -1,6 +1,7 @@
 # Install and first run
 
 You need a computer with Linux, about 2 GB of free disk space and a terminal. You do not need to know Julia or forestry.
+If you have Docker, [the container](DOCKER.md) saves you the installation.
 
 ## 1. Install Julia
 
@@ -12,16 +13,18 @@ julia --version
 
 It should say 1.10 or newer. FVSjl is tested with 1.13 on Linux. It has not been tried on Windows or macOS.
 
-## 2. Get FVSjl
+## 2. Install FVSjl
 
 ```bash
 git clone https://github.com/bahaelaila7/FVSjl
 cd FVSjl
-julia --project -e 'using Pkg; Pkg.instantiate()'
+./install.sh
 ```
 
-The last line fetches the few packages FVSjl needs. If `gfortran` is installed, FVSjl also builds a small math library on its first run; with it
-the last printed digit is the same as in FVS.
+The installer fetches the packages and puts the command `fvsjl` on your path. If it says that a folder is not on your path yet, follow its line, or write `bin/fvsjl`
+instead of `fvsjl` in this folder.
+
+If `gfortran` is installed, FVSjl also builds a small math library on its first run; with it the last printed digit is the same as in FVS.
 
 ## 3. Grow a forest
 
@@ -30,10 +33,11 @@ Copy the example stands into a folder of your own and run the first one:
 ```bash
 mkdir mystands
 cp docs/guide/tutorials/files/* mystands/
-julia --project bin/fvsjl-run.jl mystands/grow.yaml
+fvsjl run mystands/grow.yaml
 ```
 
-**The first run takes a few minutes**, because Julia translates FVSjl for your computer. Then a table appears: one line for every ten years.
+**The first run of a [variant](VARIANTS.md) takes a few minutes.** A variant is the version of FVS for one region; this stand is in the Inland Empire, `IE`.
+Julia compiles the model of that region for your computer and keeps it, so the next run starts in seconds. Then a table appears: one line for every ten years.
 
 ```text
 2025  45   250  77  158  92  71  7.5  1956 ...
@@ -45,28 +49,33 @@ The first line says: in 2025 the stand is 45 years old and has 250 trees per acr
 
 ## 4. Look at it
 
-The run also wrote pictures of the stand. Turn them into images and open one in your browser:
+The easiest way to try things is the [web app](../../app/README.md). It opens in your browser with an example stand:
 
 ```bash
-julia bin/fvsjl-svs.jl --variant IE mystands/grow_index.svs
+fvsjl app
+```
+
+The run also wrote pictures of the stand, as `.svs` files. Turn them into images, and open `mystands/grow_001.svg` in your browser:
+
+```bash
+fvsjl pictures --variant IE mystands/grow_index.svs
 ```
 
 ![One acre of young conifers in 2025, with a person for scale](tutorials/img/grow/01.svg)
 
-## Make later runs start fast
+## Good to know
 
-Keep the translated code. Write this into a file `LocalPreferences.toml` in the folder `FVSjl`, with the [variants](VARIANTS.md) you use:
-
-```toml
-[FVSjl]
-precompile = ["IE"]
+```bash
+fvsjl variants            # which variants are prepared
+fvsjl variants IE SN      # prepare these now, for example before a course; others are dropped
+fvsjl update              # get the newest version of FVSjl
 ```
 
-The next start takes some minutes once more. After that a run starts in seconds. Name only the variants you need; each one costs time and memory.
+Each prepared variant costs disk space, and time at the next update.
 
 ## Where to go now
 
 - [Your first stand](tutorials/01-first-stand.md): what is in the files you just ran, and how to change them
 - [Forests in ten minutes](FOREST_BASICS.md): the few ideas behind it all
 - You have FVS keyword files already? Run them the same way, `--variant` names the variant:
-  `julia --project bin/fvsjl-run.jl stand.key --variant SN`. Or use FVSjl [in place of the FVS program](COMMAND_LINE.md).
+  `fvsjl run stand.key --variant SN`. Or use FVSjl [in place of the FVS program](COMMAND_LINE.md).

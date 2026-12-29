@@ -36,8 +36,8 @@ It reads a keyword file, so write one first:
 
 ```bash
 cd mystands
-julia --project=.. ../bin/fvsjl-translate.jl grow.yaml grow.key
-julia --project=.. ../bin/fvsjl-translate.jl grow.csv grow.tre
+fvsjl convert grow.yaml grow.key
+fvsjl convert grow.csv grow.tre
 julia --project=.. decide.jl
 ```
 

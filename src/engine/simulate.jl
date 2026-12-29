@@ -2596,6 +2596,7 @@ tables themselves (`dbo`). With a database the stand's case and the tables of th
 function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractString = "", date::AbstractString = "", time::AbstractString = "",
                         kwfile::AbstractString = isempty(keypath) ? "" : first(splitext(basename(keypath))),
                         all_rows::Bool = false, all_pf::Bool = false, has_db::Bool = true)
+    has_db && _dbs_openable(isempty(s.control.dbs_out_file) ? "FVSOut.db" : s.control.dbs_out_file) && case_unquote!(s)   # DBSREFERENCE, below
     sid = strip(s.plot.stand_id); mid = String(strip(s.plot.mgmt_id))
     # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
     # snapshots and append them to the DSNOUT database, in addition to the text `.sum`.
@@ -2807,9 +2808,9 @@ function run_start!(K::KeyRun)
         _tr_late(() -> svs_start!(s, stem; nimage0 = K.svs_nimage, new_index = !K.svs_index_open), s, :tr_svstart)
         K.svs_index_open = true
     end
+    col = stand_collect!(s, stats_res; case = K.case, kwfile = K.kwfile, date = K.date, time = K.time, all_rows = K.outfmt === :csv)
     sid = strip(s.plot.stand_id)
     mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)
-    col = stand_collect!(s, stats_res; case = K.case, kwfile = K.kwfile, date = K.date, time = K.time, all_rows = K.outfmt === :csv)
     K.col = col; K.sio = IOBuffer()
     K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(sid), mgmt_id = mid, variant = variant_code(s.variant), date = K.date,
                       time = K.time, col.kw...)

@@ -197,12 +197,12 @@ function user_key(root)
     f = joinpath(root, ".key"); isfile(f) && (k = strip(read(f, String)); occursin(r"^[a-z0-9]{32}$", k) && return String(k))
     k = randstring(RandomDevice(), vcat('a':'z', '0':'9'), 32); touch(f); chmod(f, 0o600); write(f, k); return k
 end
-function open_app(; projects = get(ENV, "FVSJL_PROJECTS", joinpath(homedir(), "FVSjl-projects")), port = 8425, workers = 1)
+function open_app(; projects = get(ENV, "FVSJL_PROJECTS", joinpath(homedir(), "FVSjl-projects")), port = 8425, workers = 1, listen = "127.0.0.1")
     root = abspath(expanduser(projects)); mkpath(root); app = App(realpath(root), ReentrantLock(), Jobs(clamp(workers, 1, 16)), 0, user_key(root), Dict{String,Any}())
     isempty(project_list(app)) && sample_project(app)
     server = nothing
     for p in port:port+20
-        try server = HTTP.serve!(q -> handle(app, q), "127.0.0.1", p; max_body_bytes = MAX_UPLOAD, verbose = false); app.port = HTTP.port(server); break
+        try server = HTTP.serve!(q -> handle(app, q), listen, p; max_body_bytes = MAX_UPLOAD, verbose = false); app.port = HTTP.port(server); break
         catch e; (e isa Problem || p == port + 20) && rethrow() end
     end
     lock(() -> start_worker!(app.jobs), app.jobs.lock)

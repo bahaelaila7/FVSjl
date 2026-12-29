@@ -2,8 +2,6 @@
 
 [All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
 
-## Western Root Disease (RDIN)
-
 The Western Root Disease (WRD) extension models the soil-borne root pathogens —
 **annosus (P- and S-type), Armillaria, and Phellinus (laminated) root rot** —
 that spread through a stand as expanding **infection centers**. Roots of trees
@@ -22,7 +20,9 @@ Everything up to the matching `END` is read as WRD configuration. With no
 interior keywords the block still activates the extension with all defaults
 (random-center placement patched at `END`). This is the WRD analogue of the
 `FMIN`/`BMIN` block openers.
+
 **Parameters:** *(none — a bare block opener; `END` closes the block)*
+
 **Example:**
 ```text
 RDIN
@@ -53,10 +53,13 @@ Only one disease is modeled at a time, with the single exception of the
 supplied fields for the min/max disease number, clamps them to the valid range
 `1…ITOTRR`, and collapses any other multi-type request down to the single
 minimum type.
+
 **Parameters:**
+
 - `disease`(1…) — one or more disease-type numbers in successive fields
   (`1` = annosus P, `2` = annosus S, `3` = Armillaria, `4` = Phellinus…). Blank
   ⇒ type 1. Multiple values other than the `{1,2}` annosus pair collapse to the minimum.
+
 **Example:**
 ```text
 RRTYPE             3
@@ -74,7 +77,9 @@ set the number of centers, the infected and uninfected host TPA inside the
 diseased area, the initial root-infection proportion, and the diseased-area
 acreage; field 7 optionally overrides the disease type for this init (else
 `MINRR`). Center count is capped at 100.
+
 **Parameters:**
+
 - `placement`(1) — `< 1` (or blank) ⇒ **random** center placement (`IPCFLG = 0`);
   `≥ 1` ⇒ explicit-center geometry branch (`IPCFLG = 1`).
 - `n_centers`(2) — number of infection centers (`NCENTS`), capped at **100**.
@@ -83,6 +88,7 @@ acreage; field 7 optionally overrides the disease type for this init (else
 - `root_prop`(5) — initial proportion of roots infected (`RRINCS`), range **0–1**; out-of-range ignored.
 - `area`(6) — diseased-area size, acres (`PAREA`). Blank ⇒ patched at `END` to `0.25 × SAREA`.
 - `disease`(7) — disease type for this init; blank ⇒ `MINRR` (the `RRTYPE` minimum).
+
 **Example:**
 ```text
 RRINIT             0        10        10        20       0.1        10         3
@@ -98,8 +104,11 @@ infected + 20 uninfected host TPA and 10 % initial root infection.*
 (rdin.f option 10). The center-spread geometry works in a square of side
 `DIMEN = √SAREA × 208.7` feet (√acres × feet/chain), so `SAREA` scales the whole
 disease landscape. Only a positive value is accepted.
+
 **Parameters:**
+
 - `acres`(1) — stand area, acres (`SAREA`); must be `> 0`. Sets `DIMEN = √SAREA × 208.7`.
+
 **Example:**
 ```text
 SAREA            100
@@ -114,8 +123,11 @@ SAREA            100
 spread realization is reproducible. A non-zero value seeds the generator (`DSEED`
 → `RDRANI`); a value of `0` takes a seed from the clock (`GETSED`), so two runs
 differ, as in FVS. A blank field changes nothing.
+
 **Parameters:**
+
 - `seed`(1) — RNG seed. Non-zero ⇒ deterministic reseed; `0` ⇒ a seed from the clock; blank ⇒ no change.
+
 **Example:**
 ```text
 RSEED          55329
@@ -130,7 +142,9 @@ RSEED          55329
 (rdin.f option 41): clears the auto-enabled bark-beetle-on-root-disease flag
 (`LBBON = false`), so beetle-driven mortality of root-diseased trees is not added
 on top of the direct root-disease kill.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 BBCLEAR
@@ -147,7 +161,9 @@ spore-model-center output, `BBOUT` the bark-beetle output (each on its own
 unit). FVSjl writes them too, `RRECHO` and `SMCOUT` to their units (`fort.<n>` or the file an `OPEN` bound).
 The other keywords of the block are [below](#further-root-disease-keywords). An unknown word in the block raises FVS01; a block that ends
 with neither `RRTREIN` nor `RRINIT` raises FVS04.
+
 **Parameters:** *(the output unit for `RRECHO` / `SMCOUT`)*
+
 **Example:**
 ```text
 RDIN
@@ -168,7 +184,9 @@ END
 **What it does:** Closes the `RDIN` block (rdin.f option 9). At close it
 patches every not-explicitly-sized diseased area to `0.25 × SAREA` and finalizes
 the single-center flag (`LONECT`). Required to terminate the block.
+
 **Parameters:** *(none)*
+
 **Example:**
 ```text
 END

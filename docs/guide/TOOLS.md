@@ -2,15 +2,18 @@
 
 _Last checked against the code on 2026-12-29._
 
-FVSjl has three command-line tools in `bin/`. They run a stand, convert its files between the old and the new form, and
-write stands from an FIA (Forest Inventory and Analysis) database to files. FVSjl reads both forms directly. Conversion is
+The command `fvsjl` runs a stand, converts its files between the old and the new form, draws its pictures, and
+writes stands from an FIA (Forest Inventory and Analysis) database to files. [Install and first run](GETTING_STARTED.md) puts it on your path;
+`fvsjl` alone lists what it can do. FVSjl reads both forms directly. Conversion is
 only needed to give a stand to stock FVS or to make an old stand easier to read.
 
-| tool | what it does |
+| command | what it does |
 |------|--------------|
-| [`bin/fvsjl-run.jl`](#1-run-a-stand--fvsjl-run) | run a stand (`.key`/`.yaml` + `.tre`/`.csv`) and write its `.sum`/CSV summary |
-| [`bin/fvsjl-translate.jl`](#2-convert-between-forms--fvsjl-translate) | convert `.key ↔ .yaml` and `.tre ↔ .csv`, both ways |
-| [`bin/fvsjl-fia-export.jl`](#4-export-fvs-ready-fia-plots-to-files--fvsjl-fia-export) | export FVS-ready **FIA plots (by CN)** to standalone stand files |
+| [`fvsjl run`](#1-run-a-stand--fvsjl-run) | run a stand (`.key`/`.yaml` + `.tre`/`.csv`) and write its `.sum`/CSV summary |
+| [`fvsjl convert`](#2-convert-between-forms--fvsjl-translate) | convert `.key ↔ .yaml` and `.tre ↔ .csv`, both ways |
+| [`fvsjl export`](#4-export-fvs-ready-fia-plots-to-files--fvsjl-fia-export) | export FVS-ready **FIA plots (by CN)** to standalone stand files |
+| `fvsjl pictures` | draw the `.svs` stand pictures of a run as `.svg` images |
+| `fvsjl variants` | show or choose the variants whose compiled model is kept, so that runs start in seconds |
 
 Two supporting references: **[FORMATS.md](FORMATS.md)** (the file formats — both YAML
 flavors, the tree `.tre`/`.csv`, the `.sum`) and **[KEYWORDS.md](KEYWORDS.md)** (every
@@ -18,8 +21,8 @@ keyword). Runnable examples are under [`../examples/`](../../examples/) (see
 [`examples/convert_and_run.sh`](../../examples/convert_and_run.sh) and
 [`examples/fia/`](../../examples/fia/)).
 
-Every command below assumes you are in the project root and prefixes Julia with
-`julia --project=.` (abbreviated `$JL`).
+The examples are run in the folder of the repository. Without the command, `fvsjl run` is `julia --project bin/fvsjl-run.jl`, and in the same way
+`convert` is `bin/fvsjl-translate.jl`, `export` is `bin/fvsjl-fia-export.jl` and `pictures` is `bin/fvsjl-svs.jl`.
 
 ---
 
@@ -40,7 +43,7 @@ mixing (`x.yaml` + `x.tre`) also works. If both tree files exist, the `.csv` is 
 > **Does the driver understand YAML/CSV directly?** **Yes.** `_keyword_reader` dispatches on
 > the extension — `.yaml`/`.yml` → the YAML reader, else the `.key` lexer — and
 > `read_tree_records` dispatches `.csv` → the CSV reader, else `.tre`. So
-> `run_keyfile("stand.yaml")` and `bin/fvsjl-run.jl stand.yaml` run a modern stand with **no
+> `run_keyfile("stand.yaml")` and `fvsjl run stand.yaml` run a modern stand with **no
 > conversion step**. The YAML also carries its own `variant:` / `output_format:`, so a
 > `.yaml` is self-describing (a `.key` is not — it needs `--variant` at run time).
 
@@ -49,7 +52,7 @@ mixing (`x.yaml` + `x.tre`) also works. If both tree files exist, the `.csv` is 
 ## 1. Run a stand — `fvsjl-run`
 
 ```bash
-$JL bin/fvsjl-run.jl <stand.{key,yaml}> [--variant CODE] [--output sum|csv|out|mainout] [-o outfile]
+fvsjl run <stand.{key,yaml}> [--variant CODE] [--output sum|csv|out|mainout] [-o outfile]
 ```
 
 The same script takes the arguments of FVS (`--keywordfile=`, `--stoppoint=`, `--restart=`): see [COMMAND_LINE.md](COMMAND_LINE.md).
@@ -62,13 +65,13 @@ neither a variant nor an output preference, so those are flags; a `.yaml`'s `var
 
 ```bash
 # legacy .key (reads thinba.tre beside it), .sum to stdout — the defaults:
-$JL bin/fvsjl-run.jl examples/thinba/thinba.key
+fvsjl run examples/thinba/thinba.key
 
 # modern: YAML keywords + CSV trees, no conversion, modern CSV summary to a file:
-$JL bin/fvsjl-run.jl examples/semantic/thinsdi.yaml --output csv -o thinsdi.sum.csv
+fvsjl run examples/semantic/thinsdi.yaml --output csv -o thinsdi.sum.csv
 
 # a .key run as Northeast:
-$JL bin/fvsjl-run.jl net01.key --variant NE
+fvsjl run net01.key --variant NE
 ```
 
 `--output` choices:
@@ -92,7 +95,7 @@ run stops with a Julia error.
 ## 2. Convert between forms — `fvsjl-translate`
 
 ```bash
-$JL bin/fvsjl-translate.jl <src> <dst> [tree-format] [--flat]
+fvsjl convert <src> <dst> [tree-format] [--flat]
 ```
 
 Direction is inferred from the extensions. The round-trip is **lossless** (a re-converted
@@ -100,15 +103,15 @@ file simulates byte-identically):
 
 ```bash
 # keywords: legacy .key  ->  order-aware hierarchical YAML   (and back)
-$JL bin/fvsjl-translate.jl examples/thinba/thinba.key   thinba.yaml
-$JL bin/fvsjl-translate.jl thinba.yaml                  thinba.key      # --flat for a flat list
+fvsjl convert examples/thinba/thinba.key   thinba.yaml
+fvsjl convert thinba.yaml                  thinba.key      # --flat for a flat list
 
 # trees:    legacy .tre   ->  named-column CSV               (and back)
-$JL bin/fvsjl-translate.jl examples/thinba/thinba.tre   thinba.csv
-$JL bin/fvsjl-translate.jl thinba.csv                   thinba.tre
+fvsjl convert examples/thinba/thinba.tre   thinba.csv
+fvsjl convert thinba.csv                   thinba.tre
 
 # the SEMANTIC YAML (format: fvs-stand/v1) unravels to a .key for stock FVS:
-$JL bin/fvsjl-translate.jl examples/semantic/thinsdi.yaml  thinsdi.key
+fvsjl convert examples/semantic/thinsdi.yaml  thinsdi.key
 ```
 
 `tree-format` (3rd arg) overrides the `.tre` FORTRAN FORMAT for `.tre ↔ .csv` on a stand
@@ -148,7 +151,7 @@ PROCESS
 STOP
 ```
 
-Run it like any other keyfile: `$JL bin/fvsjl-run.jl fromcn.key`. To run *many* CNs this way
+Run it like any other keyfile: `fvsjl run fromcn.key`. To run *many* CNs this way
 without hand-writing a query per CN — or to get **portable files** that no longer need the
 database — use the export tool below.
 
@@ -157,7 +160,7 @@ database — use the export tool below.
 ## 4. Export FVS-ready FIA plots to files — `fvsjl-fia-export`
 
 ```bash
-$JL bin/fvsjl-fia-export.jl <fia.db> <CN | @cnfile | CN1,CN2,…> [outdir] \
+fvsjl export <fia.db> <CN | @cnfile | CN1,CN2,…> [outdir] \
       [--variant CODE] [--format key|yaml] [--numcycle N] [--validate]
 ```
 
@@ -174,14 +177,14 @@ portable: run it with `fvsjl-run`, convert it with `fvsjl-translate`, share it, 
 
 ```bash
 # one CN → a standalone legacy stand you can run anywhere:
-$JL bin/fvsjl-fia-export.jl SQLITE_FIADB_ENTIRE.db 163384065010854 out/
-$JL bin/fvsjl-run.jl out/163384065010854.key            # runs with no DB
+fvsjl export SQLITE_FIADB_ENTIRE.db 163384065010854 out/
+fvsjl run out/163384065010854.key            # runs with no DB
 
 # a list of CNs → modern yaml/csv, self-describing variant, with a fidelity check:
-$JL bin/fvsjl-fia-export.jl SQLITE_FIADB_ENTIRE.db @cns.txt out/ --format yaml --validate
+fvsjl export SQLITE_FIADB_ENTIRE.db @cns.txt out/ --format yaml --validate
 
 # a comma-separated list, run as Central States, 20 cycles:
-$JL bin/fvsjl-fia-export.jl fia.db 100,101,102 out/ --variant CS --numcycle 20
+fvsjl export fia.db 100,101,102 out/ --variant CS --numcycle 20
 ```
 
 **Performance.** The FVS-ready master (e.g. `SQLITE_FIADB_ENTIRE.db`, ~1.5 M rows) is **not
@@ -190,7 +193,7 @@ of just the requested CNs (one scan of the master, then O(log n) lookups). The m
 opened **read-only** (`mode=ro&immutable=1`) and never modified.
 
 **Check (`--validate`).** The tool also runs the same CN through the `DATABASE` reader (§3), compares the two `.sum` results line by line and shows the
-first line that differs. The database run always uses 10 cycles, so use `--validate` with the default `--numcycle`. In a check of 18 stands in IE and SN
+first line that differs. The database run always uses 10 cycles, so use `--validate` with the default `--numcycle`. In a check of 106 stands in all 24 variants
 all lines were the same, in FVSjl and in the Fortran program.
 
 Some columns have no place in these files: surface fuels (`FUEL_…`, `PHOTO_…`), `CULL`, `DECAYCD`, `WDLND_STEMS`, and the forest and model type.
@@ -204,18 +207,18 @@ A worked, runnable demo is in [`examples/fia/export_and_run.sh`](../../examples/
 
 ```bash
 # RUN
-$JL bin/fvsjl-run.jl stand.key                          # legacy
-$JL bin/fvsjl-run.jl stand.yaml                          # modern (self-describing)
-$JL bin/fvsjl-run.jl stand.key --variant NE --output csv -o s.csv
+fvsjl run stand.key                          # legacy
+fvsjl run stand.yaml                          # modern (self-describing)
+fvsjl run stand.key --variant NE --output csv -o s.csv
 
 # CONVERT (both ways)
-$JL bin/fvsjl-translate.jl stand.key  stand.yaml         # keywords .key <-> .yaml
-$JL bin/fvsjl-translate.jl stand.tre  stand.csv          # trees    .tre <-> .csv
+fvsjl convert stand.key  stand.yaml         # keywords .key <-> .yaml
+fvsjl convert stand.tre  stand.csv          # trees    .tre <-> .csv
 
 # FROM FIA CNs
-$JL bin/fvsjl-fia-export.jl fia.db 163384065010854 out/                 # -> out/<CN>.key + .tre
-$JL bin/fvsjl-fia-export.jl fia.db @cns.txt out/ --format yaml --validate  # -> .yaml + .csv
-$JL bin/fvsjl-run.jl out/163384065010854.key            # then run the exported stand
+fvsjl export fia.db 163384065010854 out/                 # -> out/<CN>.key + .tre
+fvsjl export fia.db @cns.txt out/ --format yaml --validate  # -> .yaml + .csv
+fvsjl run out/163384065010854.key            # then run the exported stand
 ```
 
 ## Developer scripts

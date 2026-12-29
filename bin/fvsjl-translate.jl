@@ -42,6 +42,11 @@ function main(args)
         return 1
     end
     println("wrote ", dst)
+    if tree_fmt === nothing && lowercase(splitext(src)[2]) == ".csv" && lowercase(splitext(dst)[2]) == ".tre"
+        fmt = FVSjl.tree_format_for(FVSjl.read_trees_csv(src))
+        fmt == FVSjl.DEFAULT_TREE_FORMAT || println("These trees need a wider layout than usual. Put these lines before TREEDATA in the keyword file\n",
+            "(converting the .yaml beside the trees to .key does it for you):\n\nTREEFMT\n", fmt, "\n")
+    end
     return 0
 end
 

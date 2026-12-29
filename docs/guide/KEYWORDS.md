@@ -52,7 +52,7 @@ again; the rest is for special cases. New to this? Do [the first tutorial](tutor
 | write tables to a database | [`DATABASE`](keywords/output.md#database) |
 | get carbon | [`CARBREPT`](keywords/fire.md#carbrept) |
 | get costs and revenues | [`ECON`](keywords/economics.md#econ) |
-| get pictures of the stand | [`SVS`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords), drawn with [`bin/fvsjl-svs.jl`](TOOLS.md) |
+| get pictures of the stand | [`SVS`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords), drawn with [`fvsjl pictures`](TOOLS.md) |
 | set the smallest log and the defect | [`VOLUME`](keywords/volume.md#volume), [`BFVOLUME`](keywords/volume.md#bfvolume), [`MCDEFECT`](keywords/volume.md#mcdefect) |
 
 ## Topics
@@ -110,7 +110,7 @@ The same in YAML, where names replace columns:
 - THINBBA: { year: 2010, residual_basal_area: 80 }
 ```
 
-Both forms give the same run. `bin/fvsjl-translate.jl` turns one into the other ([TOOLS.md](TOOLS.md)). There are two kinds of YAML file. The
+Both forms give the same run. `fvsjl convert` turns one into the other ([TOOLS.md](TOOLS.md)). There are two kinds of YAML file. The
 [short one](FORMATS.md) describes a stand in plain names and is the best start; the [other](YAML_KEYWORDS.md) is an exact image of a keyword file.
 
 **The order counts.** Keywords take effect in the order they are written: a species group must be defined before a thinning uses it, and of two
@@ -128,10 +128,10 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | Keyword | Topic | What it does |
 |---|---|---|
 | [`ACTSRF`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Yearly values: bark surface actually killed, for calibration |
-| [`ACTSUM`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
-| [`ADDFILE`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit from which keywords are read next |
+| [`ACTSUM`](keywords/landscape.md#) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
+| [`ADDFILE`](keywords/landscape.md#) | Landscape runs | Unit from which keywords are read next |
 | [`ADDFILE`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Unit from which keywords are read from here on |
-| [`ADDSTAND`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Number of copies of the stand, each with random numbers of its own |
+| [`ADDSTAND`](keywords/landscape.md#) | Landscape runs | Number of copies of the stand, each with random numbers of its own |
 | [`ADDTREES`](keywords/regeneration.md#addtrees) | Planting and regeneration | Bridges regeneration to an external regeneration-model executable |
 | [`AGGPHERM`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Yearly values: multipliers of the population for attracting, repelling pheromones |
 | [`AGGTHRES`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Threshold at which beetles gather |
@@ -142,7 +142,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`ANNUCST`](keywords/economics.md#annucst) | Economics | Adds a fixed annual management cost ($/ac/yr) that accrues every year of the analysis horizon … |
 | [`ANNURVN`](keywords/economics.md#further-economics-keywords) | Economics | Yearly revenue |
 | [`APHERO`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Repelling, attracting pheromone |
-| [`AREALOCS`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit, (2) factor for x and y, (3) factor for the area |
+| [`AREALOCS`](keywords/landscape.md#) | Landscape runs | Unit, (2) factor for x and y, (3) factor for the area |
 | [`AREALOCS`](keywords/pine-beetle.md#the-beetle-in-an-ordinary-run) | Westwide pine beetle | The area of the stand; form as in Landscape runs |
 | [`ASHDEPTH`](keywords/insects.md#ashdepth) | Bark beetles, tussock moth and budworm | Sets the soil-ash depth (inches, `TMASHD`) used by the Mika-Moore stand-outbreak probability methods (2 … |
 | [`ATRTLIDB`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_TreeList`, `FVS_CutList`, `FVS_ATRTList` |
@@ -150,7 +150,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`ATTRACT`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Beetle, (2) smallest DBH that attracts, (3) multiplier for damaged trees, default 1, (4) factor from the … |
 | [`AUTALLY`](keywords/regeneration.md#autally) | Planting and regeneration | Enables automatic tallies after thinnings (`LAUTAL = true`) — the AUTOES trigger that runs a … |
 | [`AUTOESTB`](keywords/climate.md#autoestb) | Climate-FVS | Turns on climate-driven automatic establishment — the model adds ingrowth on its own when stand stocking … |
-| [`AUTOID`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Makes management ids |
+| [`AUTOID`](keywords/landscape.md#) | Landscape runs | Makes management ids |
 
 ### B
 
@@ -182,7 +182,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`BMIN`](keywords/pine-beetle.md#the-beetle-in-an-ordinary-run) | Westwide pine beetle | The tables |
 | [`BMOUT`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Blank or 0 = file `<stem>.bmc`, one line per stand and year |
 | [`BMPARM`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Beetle: 1 mountain pine, 2 western pine, 3 *Ips*, 4 both pine beetles (FVS reads outside its arrays there |
-| [`BMPPIN`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | The Westwide Pine Beetle for all stands (every variant but CS, LS, NE, ON and SN, which give error 11) |
+| [`BMPPIN`](keywords/landscape.md#) | Landscape runs | The Westwide Pine Beetle for all stands (every variant but CS, LS, NE, ON and SN, which give error 11) |
 | [`BMPPIN`](keywords/pine-beetle.md#the-beetle-in-an-ordinary-run) | Westwide pine beetle | The options of the model |
 | [`BMTOTALS`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Read as `BMOUT` |
 | [`BORATE`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | Borax on fresh stumps, annosus only |
@@ -198,10 +198,10 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`BURNREPT`](keywords/fire.md#fire-reports-and-their-classes) | Fire, fuels and snags | Conditions of each fire: moisture, wind, fuel models, flame length, scorch height, type of fire |
 | [`BWOUTPUT`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | 1 = write `<stem>_WITHIN.TAB`, `_CANOPY`, `_DEFSUM`, `_PARAMS`, `_ANNUAL`, `_DEFOL`, `_DYNAMICS` |
 | [`BWSPRAY`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | 1 = in year (2), 2 = when defoliation exceeds (2) percent |
-| [`BYMGMID`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
-| [`BYMSPLB`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
-| [`BYSPLAB`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
-| [`BYSTAND`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
+| [`BYMGMID`](keywords/landscape.md#) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
+| [`BYMSPLB`](keywords/landscape.md#) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
+| [`BYSPLAB`](keywords/landscape.md#) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
+| [`BYSTAND`](keywords/landscape.md#) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
 
 ### C
 
@@ -229,17 +229,17 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`CLIMREDB`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_Climate` |
 | [`CLIMREPT`](keywords/climate.md#climrept) | Climate-FVS | Requests the Climate-FVS output report, printed in the main text report (run_keyfile(...; output = … |
 | [`CLOSE`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Management id (next record), seed, first year for a run without FVS, files, text up to `END` |
-| [`CLOSE`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit |
+| [`CLOSE`](keywords/landscape.md#) | Landscape runs | Unit |
 | [`CLOSE`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Unit to close, (2) unit from which keywords are read next, default 15 = the keyword file |
-| [`CMUNIT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Stands with one management id are chosen together / one by one (default) |
-| [`COMPID`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: 4 characters that name the composite tables, the label records |
-| [`COMPOSIT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
+| [`CMUNIT`](keywords/landscape.md#) | Landscape runs | Stands with one management id are chosen together / one by one (default) |
+| [`COMPID`](keywords/landscape.md#) | Landscape runs | Next record: 4 characters that name the composite tables, the label records |
+| [`COMPOSIT`](keywords/landscape.md#) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
 | [`COMPRESS`](keywords/run-setup.md#compress) | Stand and run setup | Schedules tree-record compression at a given date: the record list is clustered down to a target number … |
 | [`COMPUTDB`](keywords/output.md#computdb) | Output and database | `COMPUTDB` (inside a `DATABASE` block) enables the FVS_Compute table: the per-cycle values of the … |
 | [`COMPUTDB`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_Compute`: the variables of `COMPUTE` |
 | [`COMPUTE`](keywords/events.md#compute) | Event monitor | `COMPUTE` opens an event-monitor user-variable block, read as `NAME = expression` assignments until a … |
-| [`COPYCOMP`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit, default 4 = `.sum`: the same tables without headings |
-| [`COPYSUM`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit, default 4 = `.sum`: the same tables without headings |
+| [`COPYCOMP`](keywords/landscape.md#) | Landscape runs | Unit, default 4 = `.sum`: the same tables without headings |
+| [`COPYSUM`](keywords/landscape.md#) | Landscape runs | Unit, default 4 = `.sum`: the same tables without headings |
 | [`COVER`](keywords/cover.md#cover) | Canopy and shrub cover | Opens the COVER block and schedules the cover report |
 | [`CRITAD`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Beetles per unit of bark surface that kill a tree, default 1.5 |
 | [`CRNMULT`](keywords/growth.md#crnmult) | Growth and mortality | Multiplies the crown-ratio change of the selected species, adjusting how quickly crowns recede or expand … |
@@ -251,7 +251,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`CUTLIST`](keywords/output.md#cutlist) | Output and database | `CUTLIST` requests the list of trees removed by thinning/harvest — the FVS_CutList table |
 | [`CUTLIST`](keywords/output.md#treelist-cutlist-atrtlist-and-fvsstand-text-files) | Output and database | These cards write one line per tree record to a text file next to the keyword file |
 | [`CVNOHEAD`](keywords/cover.md#cvnohead) | Canopy and shrub cover | Also writes the cover data, one line per row and without headings, to the unit in field 1 |
-| [`CVOUTPUT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Prints the `COVER` reports |
+| [`CVOUTPUT`](keywords/landscape.md#) | Landscape runs | Prints the `COVER` reports |
 | [`CWEQN`](keywords/growth.md#crown-width-canopy-cover-and-frozen-ground) | Growth and mortality | Species, blank = all, (2) DBH where the equation changes |
 | [`CYCLEAT`](keywords/run-setup.md#cycleat) | Stand and run setup | Requests an extra cycle boundary at a specific calendar year |
 
@@ -269,11 +269,11 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`DEBUG`](keywords/insects.md#debug--nodebug) | Bark beetles, tussock moth and budworm | Makes the DFB model write its debug text to the main report |
 | [`DEBUG`](keywords/insects.md#debug--debutree) | Bark beetles, tussock moth and budworm | Makes the model write its debug text to the main report (and forces the report level to 2) |
 | [`DEBUG`](keywords/insects.md#debug--nodebug-1) | Bark beetles, tussock moth and budworm | Makes the MPB model write its debug text to the main report |
-| [`DEBUG`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit of the report |
+| [`DEBUG`](keywords/landscape.md#) | Landscape runs | Unit of the report |
 | [`DEBUG`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Debug output, text up to `END` |
 | [`DEBUG`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Writes the debug text of FVS's routines to the text report |
 | [`DEBUTREE`](keywords/insects.md#debug--debutree) | Bark beetles, tussock moth and budworm | Makes the model write its debug text to the main report (and forces the report level to 2) |
-| [`DEFCCUT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | A stand is clear cut below (1) a top height, default 10 ft, and (2) a density, default 60 trees per acre |
+| [`DEFCCUT`](keywords/landscape.md#) | Landscape runs | A stand is clear cut below (1) a top height, default 10 ft, and (2) a density, default 60 trees per acre |
 | [`DEFECT`](keywords/volume.md#defect-by-diameter-fia-volumes-and-old-equations) | Volume and merchandising | 0 or blank both volumes, 1 cubic feet (east: pulpwood), 2 board feet (east: sawtimber) |
 | [`DEFOL`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Date, (2) species, 0 = all hosts, (3) part of the crown (tree size and third), 0 = all, defoliation in … |
 | [`DEFULMOD`](keywords/fire.md#defulmod) | Fire, fuels and snags | Defines a new custom fuel model or alters an existing standard one, so the user can supply a … |
@@ -327,13 +327,13 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`ECON`](keywords/economics.md#econ) | Economics | Opens (and, with its matching `END`, closes) the economic-analysis block |
 | [`ECONRPTS`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_EconSummary`, `FVS_EconHarvestValue` |
 | [`EMERINC`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Number of steps in which beetles emerge, default 10 |
-| [`ENDFILE`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit |
+| [`ENDFILE`](keywords/landscape.md#) | Landscape runs | Unit |
 | [`ENDFILE`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Unit, default the summary file: ends the file |
 | [`ENDIF`](keywords/events.md#then-alsotry-endif) | Event monitor | Ends the `IF` |
 | [`EPIPROB`](keywords/insects.md#epiprob) | Bark beetles, tussock moth and budworm | Overrides the model-computed stand-outbreak probability used by `RANSTART` with a fixed value (`EPIPRB` … |
 | [`ESRANSD`](keywords/regeneration.md#age-budworm-survey-and-random-numbers) | Planting and regeneration | Seed of the random numbers of the establishment model; 0 = from the clock, blank = the original seed |
 | [`ESTAB`](keywords/regeneration.md#estab) | Planting and regeneration | Opens an establishment packet and reads cards until `END` |
-| [`EXACT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Split the last stand so that the target is met exactly (default) / take whole stands |
+| [`EXACT`](keywords/landscape.md#) | Landscape runs | Split the last stand so that the target is met exactly (default) / take whole stands |
 | [`EXCISE`](keywords/blister-rust.md#brust) | White pine blister rust | Cuts cankers out of the stem |
 | [`EXSPECS`](keywords/blister-rust.md#brust) | White pine blister rust | Limits for `EXCISE` |
 | [`EXYRMORT`](keywords/insects.md#exyrmort) | Bark beetles, tussock moth and budworm | Sets the mean and standard deviation of the number of Douglas-fir trees killed per acre per outbreak-year |
@@ -410,7 +410,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`INOCLIFE`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | Decay of dead roots |
 | [`INOCSPAN`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | Shortest life of the disease in dead roots, in years |
 | [`INPFILE`](keywords/organon.md#organon) | ORGANON | Next record: an ORGANON input file (`.INP`) with the stand and the trees |
-| [`INTERACT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Year whose master cycle is done in two phases, so that stands see each other in the middle of the cycle |
+| [`INTERACT`](keywords/landscape.md#) | Landscape runs | Year whose master cycle is done in two phases, so that stands see each other in the middle of the cycle |
 | [`INVMORT`](keywords/insects.md#invmort) | Bark beetles, tussock moth and budworm | Uses inventoried attack data from the tree list (`LINVMR`): trees flagged as successfully attacked … |
 | [`INVSTATS`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_Stats_Species`, `FVS_Stats_Stand`: statistics of the inventory |
 | [`INVYEAR`](keywords/run-setup.md#invyear) | Stand and run setup | Records the calendar year of the inventory, i.e. the year the tree list was measured |
@@ -420,12 +420,12 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 
 | Keyword | Topic | What it does |
 |---|---|---|
-| [`LABWTS`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit: writes labels and weights of the stands |
-| [`LABWTSID`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: 4 characters that name the composite tables, the label records |
+| [`LABWTS`](keywords/landscape.md#) | Landscape runs | Unit: writes labels and weights of the stands |
+| [`LABWTSID`](keywords/landscape.md#) | Landscape runs | Next record: 4 characters that name the composite tables, the label records |
 | [`LANDOUT`](keywords/fire.md#fire-reports-and-their-classes) | Fire, fuels and snags | For landscape runs |
 | [`LATITUDE`](keywords/insects.md#latitude) | Bark beetles, tussock moth and budworm | Sets the forest latitude (`FORLAT`) used by the population-dynamics resistance/emergence model |
 | [`LBSCFV`](keywords/economics.md#further-economics-keywords) | Economics | Pounds per cubic foot, (2) species: puts tons into the log stock table |
-| [`LDMGMTID`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit of records "stand id, new management id (columns 10-13)", ended by `-999` |
+| [`LDMGMTID`](keywords/landscape.md#) | Landscape runs | Unit of records "stand id, new management id (columns 10-13)", ended by `-999` |
 | [`LEAVESP`](keywords/thinning.md#leavesp) | Thinning and harvest | Marks a species as protected (leave) — a "leave" species is excluded from *every* thin: its trees count … |
 | [`LIGHTN`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Date, (2) strikes per acre and year, default 0.002 |
 | [`LOCATE`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Latitude, (2) longitude, (3) state code, (4) county code |
@@ -475,10 +475,10 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`MPBECHO`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Next record: name of a file for the numbers of the outbreak |
 | [`MPBGRF`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Prints the graphs of the outbreak in the text report (default) / does not |
 | [`MPBSTART`](keywords/insects.md#mpbstart--manstart) | Bark beetles, tussock moth and budworm | Schedule a mountain-pine-beetle outbreak at a date (OPNEW activity 555, `MPBON=1`); the two spellings … |
-| [`MSPOLICY`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Opens a policy |
-| [`MSTRCYCS`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Number of master cycles, 1 to 40 |
-| [`MSTRINT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Master cycle, blank = all |
-| [`MXCLRCUT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Largest contiguous clear cut in acres, default 40 |
+| [`MSPOLICY`](keywords/landscape.md#) | Landscape runs | Opens a policy |
+| [`MSTRCYCS`](keywords/landscape.md#) | Landscape runs | Number of master cycles, 1 to 40 |
+| [`MSTRINT`](keywords/landscape.md#) | Landscape runs | Master cycle, blank = all |
+| [`MXCLRCUT`](keywords/landscape.md#) | Landscape runs | Largest contiguous clear cut in acres, default 40 |
 | [`MXDENMLT`](keywords/climate.md#mxdenmlt) | Climate-FVS | Applies a climate-caused maximum-density multiplier starting at a cycle |
 
 ### N
@@ -486,26 +486,26 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | Keyword | Topic | What it does |
 |---|---|---|
 | [`NATURAL`](keywords/regeneration.md#natural) | Planting and regeneration | Schedules natural regeneration — seedlings arriving on their own (seed-fall/advance regeneration) after … |
-| [`NBDENEFF`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Stand size in acres, default 1 |
-| [`NEIGHBOR`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit, (2) factor |
+| [`NBDENEFF`](keywords/landscape.md#) | Landscape runs | Stand size in acres, default 1 |
+| [`NEIGHBOR`](keywords/landscape.md#) | Landscape runs | Unit, (2) factor |
 | [`NEMULT`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Group of natural enemies 1–4, (2)–(4) multipliers of their effect, default 1 |
-| [`NEWEIGHT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: internal stand number (columns 2-11) and its new branch weight (columns 21-30) |
+| [`NEWEIGHT`](keywords/landscape.md#) | Landscape runs | Next record: internal stand number (columns 2-11) and its new branch weight (columns 21-30) |
 | [`NEWSPRED`](keywords/pine-beetle.md#newspred) | Westwide pine beetle | Switches the BC dwarf-mistletoe extension to the NISI (New Interference / spatial … |
-| [`NOACTSUM`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
+| [`NOACTSUM`](keywords/landscape.md#) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
 | [`NOAUTALY`](keywords/regeneration.md#noautaly) | Planting and regeneration | Disables automatic tallies after thinnings (`LAUTAL = false`), so a heavy harvest does not itself … |
 | [`NOAUTOES`](keywords/regeneration.md#noautoes) | Planting and regeneration | Disables automatic establishment — the model's would-be spontaneous ingrowth/auto stump-sprouting |
-| [`NOAUTOID`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Makes management ids |
-| [`NOBYGRP`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
+| [`NOAUTOID`](keywords/landscape.md#) | Landscape runs | Makes management ids |
+| [`NOBYGRP`](keywords/landscape.md#) | Landscape runs | Groups the output of `YIELDS`, with a composite table for each group |
 | [`NOCALIB`](keywords/growth.md#nocalib) | Growth and mortality | Turns off FVS's diameter-growth *self-calibration* (`LDGCAL`) for a species |
-| [`NOCMUNIT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Stands with one management id are chosen together / one by one (default) |
-| [`NOCOMPOS`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
-| [`NOCOPCMP`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit, default 4 = `.sum`: the same tables without headings |
-| [`NOCOPSUM`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit, default 4 = `.sum`: the same tables without headings |
+| [`NOCMUNIT`](keywords/landscape.md#) | Landscape runs | Stands with one management id are chosen together / one by one (default) |
+| [`NOCOMPOS`](keywords/landscape.md#) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
+| [`NOCOPCMP`](keywords/landscape.md#) | Landscape runs | Unit, default 4 = `.sum`: the same tables without headings |
+| [`NOCOPSUM`](keywords/landscape.md#) | Landscape runs | Unit, default 4 = `.sum`: the same tables without headings |
 | [`NOCOVOUT`](keywords/cover.md#nocovout) | Canopy and shrub cover | Suppresses the canopy-cover output section |
 | [`NODAMAGE`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Table of the damage to each tree class / none (default) |
 | [`NODEBUG`](keywords/insects.md#debug--nodebug) | Bark beetles, tussock moth and budworm | Makes the DFB model write its debug text to the main report |
 | [`NODEBUG`](keywords/insects.md#debug--nodebug-1) | Bark beetles, tussock moth and budworm | Makes the MPB model write its debug text to the main report |
-| [`NODEBUG`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit of the report |
+| [`NODEBUG`](keywords/landscape.md#) | Landscape runs | Unit of the report |
 | [`NODEBUG`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Debug output, text up to `END` |
 | [`NODEBUG`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Ends all `DEBUG` cards read so far |
 | [`NODFRUN`](keywords/insects.md#nodfrun) | Bark beetles, tussock moth and budworm | Turns off simulation on Douglas-fir (`LDF=false`); the outbreak then acts only on grand/white fir |
@@ -513,23 +513,23 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`NOGFRUN`](keywords/insects.md#nogfrun) | Bark beetles, tussock moth and budworm | Turns off simulation on grand/white fir (`LGF=false`); the outbreak acts only on Douglas-fir |
 | [`NOHTDREG`](keywords/growth.md#nohtdreg) | Growth and mortality | Switches the per-species height–diameter (HT-DBH) calibration (`LHTDRG`) |
 | [`NOINGROW`](keywords/regeneration.md#noingrow) | Planting and regeneration | Disables automatic ingrowth (`LINGRW = false`), so no periodic ingrowth trees are added — only the … |
-| [`NOLABWTS`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit: writes labels and weights of the stands |
+| [`NOLABWTS`](keywords/landscape.md#) | Landscape runs | Unit: writes labels and weights of the stands |
 | [`NOMPBGRF`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Prints the graphs of the outbreak in the text report (default) / does not |
 | [`NONSTOCK`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Unit |
 | [`NOPERDAM`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | The same for each cycle / none (default) |
 | [`NOPOPDYN`](keywords/insects.md#popdyn--nopopdyn) | Bark beetles, tussock moth and budworm | `POPDYN` switches to the beetle population-dynamics path (`LPOPDY`, the `MPBDRV`/`MPGR` tree-resistance … |
 | [`NOREDIST`](keywords/insects.md#redist--noredist) | Bark beetles, tussock moth and budworm | Control larval redistribution across the stand |
 | [`NOSCREEN`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Prints the summary table while the run goes on, (1) = unit / does not |
-| [`NOSELECT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Reports all stands again |
+| [`NOSELECT`](keywords/landscape.md#) | Landscape runs | Reports all stands again |
 | [`NOSHBOUT`](keywords/cover.md#noshbout) | Canopy and shrub cover | Suppresses the shrub output section |
-| [`NOSMPTRE`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Stand composition and sample tree tables from the history file |
-| [`NOSNDCMP`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Stand composition and sample tree tables from the history file |
+| [`NOSMPTRE`](keywords/landscape.md#) | Landscape runs | Stand composition and sample tree tables from the history file |
+| [`NOSNDCMP`](keywords/landscape.md#) | Landscape runs | Stand composition and sample tree tables from the history file |
 | [`NOSPROUT`](keywords/regeneration.md#nosprout) | Planting and regeneration | Disables stump sprouting |
-| [`NOSUM`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
+| [`NOSUM`](keywords/landscape.md#) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
 | [`NOSUM`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | No summary table in the text report |
 | [`NOSUMOUT`](keywords/cover.md#nosumout) | Canopy and shrub cover | Suppresses the summary output section |
 | [`NOTABLE`](keywords/economics.md#further-economics-keywords) | Economics | 1 = no economic tables in the text report, 2 = no log stock table |
-| [`NOTEXACT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Split the last stand so that the target is met exactly (default) / take whole stands |
+| [`NOTEXACT`](keywords/landscape.md#) | Landscape runs | Split the last stand so that the target is met exactly (default) / take whole stands |
 | [`NOTOTAL`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | No tables of the landscape |
 | [`NOTREES`](keywords/run-setup.md#notrees) | Stand and run setup | Declares that the stand starts with no trees — a bare stand |
 | [`NOTRIPLE`](keywords/run-setup.md#notriple) | Stand and run setup | Disables record tripling entirely for the stand by setting the tripling-cycle count (`ICL4`) to 0 |
@@ -547,7 +547,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`OBSCHED`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | When outbreaks come |
 | [`OLENGTH`](keywords/insects.md#olength) | Bark beetles, tussock moth and budworm | Sets the outbreak length in years (`ILENTH`), which scales the total kill: the per-year expected kill is … |
 | [`OPEN`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Management id (next record), seed, first year for a run without FVS, files, text up to `END` |
-| [`OPEN`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit |
+| [`OPEN`](keywords/landscape.md#) | Landscape runs | Unit |
 | [`OPEN`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | Connects a file to a unit, as in the main keywords |
 | [`OPEN`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Unit, and the status and format codes of FVS; next record: file name |
 | [`ORGANON`](keywords/organon.md#organon) | ORGANON | Opens the block |
@@ -570,7 +570,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`PARASITE`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | 1 = during an outbreak parasitism rises, larvae take longer, pupae weigh less (default); 2 = it stays … |
 | [`PARTIAL`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Year of the outbreak the inventory was taken in, (2) bark surface of dead lodgepole pine, blank = … |
 | [`PASSALL`](keywords/regeneration.md#passall) | Planting and regeneration | Sets `PASMAX`, the maximum number of excess regeneration trees passed per plot and species |
-| [`PAUSE`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Saves everything and stops: now, or after master cycle (1) |
+| [`PAUSE`](keywords/landscape.md#) | Landscape runs | Saves everything and stops: now, or after master cycle (1) |
 | [`PCTFXCST`](keywords/economics.md#further-economics-keywords) | Economics | The same for each pre-commercial thinning |
 | [`PCTSPEC`](keywords/economics.md#further-economics-keywords) | Economics | What counts as pre-commercial: a cut whose trees have a quadratic mean diameter below (1), or a volume … |
 | [`PCTVRCST`](keywords/economics.md#further-economics-keywords) | Economics | Variable cost of pre-commercial thinning: fields of `HRVVRCST` (dollars, unit 1–3, smallest and largest … |
@@ -594,14 +594,14 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`PPBMMAIN`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol` |
 | [`PPBMTREE`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol` |
 | [`PPBMVOL`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol` |
-| [`PPSINIT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Starts over with no stands and the default options |
+| [`PPSINIT`](keywords/landscape.md#) | Landscape runs | Starts over with no stands and the default options |
 | [`PRBSCALE`](keywords/insects.md#prbscale) | Bark beetles, tussock moth and budworm | Scales the model-computed stand-outbreak probability (`PRBSCL`) used by the `RANSTART` draw |
 | [`PRETEND`](keywords/economics.md#further-economics-keywords) | Economics | Values harvests without removing the trees |
 | [`PRMFROST`](keywords/growth.md#crown-width-canopy-cover-and-frozen-ground) | Growth and mortality | AK only |
 | [`PRNSPECS`](keywords/blister-rust.md#brust) | White pine blister rust | Limits for `PRUNE` |
 | [`PROBMETH`](keywords/insects.md#probmeth) | Bark beetles, tussock moth and budworm | Selects the stand-outbreak conditional-probability method (`IPRBMT`): 1 = Heller … |
 | [`PROCESS`](keywords/run-setup.md#process) | Stand and run setup | Terminates the current stand's keyword block and runs its projection |
-| [`PROJECT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Projects all stands |
+| [`PROJECT`](keywords/landscape.md#) | Landscape runs | Projects all stands |
 | [`PRUNE`](keywords/blister-rust.md#brust) | White pine blister rust | Year, default 1, (2) success, default 0.9, (3) 1 = prune infected trees that can be saved, (4) 1 = prune … |
 | [`PRUNE`](keywords/thinning.md#pruning-and-the-northeastern-density-thinning) | Thinning and harvest | Date, (2) method: 1 to a height of (3) feet, 2 (default) the same but at most the share (4) of the … |
 | [`PSDBHLIM`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Preventive spraying, yearly values: share of the target surface found and sprayed, smallest DBH treated … |
@@ -639,7 +639,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`RANSTART`](keywords/insects.md#ranstart) | Bark beetles, tussock moth and budworm | Stochastic stand inclusion (`ISMETH=2`, the default) |
 | [`RANSTART`](keywords/insects.md#ranstart-1) | Bark beetles, tussock moth and budworm | Stochastic start method (`ITMETH=3`): a scheduled outbreak begins on this stand when a `TMRANN` random … |
 | [`RANSTART`](keywords/insects.md#ranstart-2) | Bark beetles, tussock moth and budworm | Stochastic-inclusion outbreak method (`LRANST`): starting at a given date, each eligible cycle the model … |
-| [`RDACCESS`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit, (2) factor |
+| [`RDACCESS`](keywords/landscape.md#) | Landscape runs | Unit, (2) factor |
 | [`RDBBMORT`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_RD_Sum`, `FVS_RD_Det`, `FVS_RD_Beetle` |
 | [`RDDETAIL`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_RD_Sum`, `FVS_RD_Det`, `FVS_RD_Beetle` |
 | [`RDIN`](keywords/root-disease.md#rdin) | Western Root Disease | Opens the Western Root Disease keyword block and activates WRD for the stand (`IROOT = 1`, loads the … |
@@ -647,7 +647,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`READCORD`](keywords/growth.md#readcord) | Growth and mortality | Reads a table of per-species large-tree diameter-growth corrections (`COR2`) |
 | [`READCORH`](keywords/growth.md#readcorh) | Growth and mortality | Reads a table of per-species large-tree height-growth corrections (`HCOR2`) |
 | [`READCORR`](keywords/growth.md#readcorr) | Growth and mortality | Reads a table of per-species small-tree height-growth corrections (`RCOR2`) |
-| [`READHIST`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit: reads the history file of an earlier run for `STNDTABS` |
+| [`READHIST`](keywords/landscape.md#) | Landscape runs | Unit: reads the history file of an earlier run for `STNDTABS` |
 | [`RECOVERY`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | FVS prints "under development" |
 | [`REDIST`](keywords/insects.md#redist--noredist) | Bark beetles, tussock moth and budworm | Control larval redistribution across the stand |
 | [`REGDMULT`](keywords/growth.md#regdmult) | Growth and mortality | Multiplies small-tree (regeneration) diameter growth for the selected species from the given date — the … |
@@ -658,11 +658,11 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`REPRODN`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Beetle, (2) DBH at which a tree gives as many beetles as attacked it, default 6, (3) greatest increase … |
 | [`RESETAGE`](keywords/regeneration.md#age-budworm-survey-and-random-numbers) | Planting and regeneration | Date, (2) new stand age, as the main keyword |
 | [`RESETAGE`](keywords/run-setup.md#resetage) | Stand and run setup | Rebases the stand age so that at the activity's date the stand age equals field 2 — i.e |
-| [`RESTORE`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Continues from that file |
+| [`RESTORE`](keywords/landscape.md#) | Landscape runs | Continues from that file |
 | [`REUSCORD`](keywords/growth.md#reuscord) | Growth and mortality | Re-enables the previously-read `READCORD` diameter corrections without reading a new block — the … |
 | [`REUSCORH`](keywords/growth.md#reuscorh) | Growth and mortality | Re-enables the previously-read `READCORH` height corrections without reading a new block (the … |
 | [`REUSCORR`](keywords/growth.md#reuscorr) | Growth and mortality | Re-enables the previously-read `READCORR` small-tree height corrections without reading a new block (the … |
-| [`REWIND`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Unit |
+| [`REWIND`](keywords/landscape.md#) | Landscape runs | Unit |
 | [`REWIND`](keywords/run-setup.md#rewind) | Stand and run setup | In stock FVS, rewinds an input unit so the next stand re-reads it from the beginning — `REWIND 2` … |
 | [`RIBES`](keywords/blister-rust.md#brust) | White pine blister rust | *Ribes* bushes per acre |
 | [`RPHERO`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Repelling, attracting pheromone |
@@ -695,11 +695,11 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`SDICALC`](keywords/run-setup.md#sdicalc) | Stand and run setup | Selects how Stand Density Index is computed and the minimum DBH each method counts |
 | [`SDIMAX`](keywords/run-setup.md#sdimax) | Stand and run setup | Overrides the maximum Stand Density Index (SDImax) and the self-thinning mortality band |
 | [`SDIRMULT`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | Root radius depends on density |
-| [`SELISN`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: first and last stand id (columns 1-26, 29-54), management id (1-4, 11-14), internal number … |
-| [`SELMGMID`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: first and last stand id (columns 1-26, 29-54), management id (1-4, 11-14), internal number … |
-| [`SELMSPLB`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: labels; only stands with one of them, or of that policy, are reported |
-| [`SELSPLAB`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: labels; only stands with one of them, or of that policy, are reported |
-| [`SELSTAND`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: first and last stand id (columns 1-26, 29-54), management id (1-4, 11-14), internal number … |
+| [`SELISN`](keywords/landscape.md#) | Landscape runs | Next record: first and last stand id (columns 1-26, 29-54), management id (1-4, 11-14), internal number … |
+| [`SELMGMID`](keywords/landscape.md#) | Landscape runs | Next record: first and last stand id (columns 1-26, 29-54), management id (1-4, 11-14), internal number … |
+| [`SELMSPLB`](keywords/landscape.md#) | Landscape runs | Next record: labels; only stands with one of them, or of that policy, are reported |
+| [`SELSPLAB`](keywords/landscape.md#) | Landscape runs | Next record: labels; only stands with one of them, or of that policy, are reported |
+| [`SELSTAND`](keywords/landscape.md#) | Landscape runs | Next record: first and last stand id (columns 1-26, 29-54), management id (1-4, 11-14), internal number … |
 | [`SERLCORR`](keywords/growth.md#serlcorr) | Growth and mortality | Sets the two ARMA(1,1) serial-correlation parameters of the stochastic diameter growth. "Serial … |
 | [`SETATTR`](keywords/climate.md#setattr) | Climate-FVS | Replaces the values of one climate attribute for the first four years of the `CLIMDATA` table |
 | [`SETPRBIO`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Foliage at the start |
@@ -714,7 +714,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`SITECODE`](keywords/run-setup.md#sitecode) | Stand and run setup | Sets the site index — the height (in feet) that dominant/codominant trees of the site species reach at a … |
 | [`SLASHMGT`](keywords/pine-beetle.md#keywords-of-the-bmppin-block-landscape-runs) | Westwide pine beetle | Date, (2) unit, share of slash removed (3) below 3 inches, 0, (4) above, 0.8 |
 | [`SMCOUT`](keywords/root-disease.md#rrdout--rrecho--smcout--bbout--report-requests) | Western Root Disease | Request WRD diagnostic / echo outputs — `RRDOUT` the root-disease detail output, `RRECHO` the keyword … |
-| [`SMPTRE`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Stand composition and sample tree tables from the history file |
+| [`SMPTRE`](keywords/landscape.md#) | Landscape runs | Stand composition and sample tree tables from the history file |
 | [`SNAGBRK`](keywords/fire.md#snagbrk) | Fire, fuels and snags | Sets per-species snag breakage (height-loss) rates — how a standing dead tree loses its top over time … |
 | [`SNAGCLAS`](keywords/fire.md#fire-reports-and-their-classes) | Fire, fuels and snags | Lower DBH bounds of the classes of `SNAGOUT` |
 | [`SNAGDCAY`](keywords/fire.md#snagdcay) | Fire, fuels and snags | Sets a per-species snag decay-rate multiplier (`DECAYX`), controlling how fast a hard snag decays into a … |
@@ -726,7 +726,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`SNAGPSFT`](keywords/fire.md#snagpsft) | Fire, fuels and snags | Sets the per-species proportion of newly-created snags that start out soft (already partly decayed) at … |
 | [`SNAGSUDB`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_SnagSum` |
 | [`SNAGSUM`](keywords/fire.md#fire-reports-and-their-classes) | Fire, fuels and snags | Snag summary: hard and soft snags above six diameters |
-| [`SNDCMP`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Stand composition and sample tree tables from the history file |
+| [`SNDCMP`](keywords/landscape.md#) | Landscape runs | Stand composition and sample tree tables from the history file |
 | [`SOILHEAT`](keywords/fire.md#soilheat--report-only) | Fire, fuels and snags | Requests the soil-heating report — how deeply a fire heats the soil (relevant to root and seed-bank … |
 | [`SPCODES`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Species, blank = all |
 | [`SPECCST`](keywords/economics.md#further-economics-keywords) | Economics | One cost, one revenue |
@@ -746,13 +746,13 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`STANDIN`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | Next records, up to `ENDSQL`: names of columns to read from `FVS_StandInit` for this stand and inventory … |
 | [`STANDSQL`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | Next records, up to `ENDSQL`: the query that gives the stand, the trees |
 | [`STARTYR`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Management id (next record), seed, first year for a run without FVS, files, text up to `END` |
-| [`STARTYR`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | First year of the master schedule |
+| [`STARTYR`](keywords/landscape.md#) | Landscape runs | First year of the master schedule |
 | [`STATFUEL`](keywords/fire.md#fire-reports-and-their-classes) | Fire, fuels and snags | One fuel model at a time instead of a weighted set of models |
 | [`STATS`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Significance level, default 0.05 |
 | [`STDIDENT`](keywords/run-setup.md#stdident) | Stand and run setup | Assigns the stand its identifying label and descriptive title |
 | [`STDINFO`](keywords/run-setup.md#stdinfo) | Stand and run setup | Supplies the stand's location, site, and topography attributes |
 | [`STNDSIZE`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Size of the stand in acres, default 640 |
-| [`STNDTABS`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Stand composition and sample tree tables from the history file |
+| [`STNDTABS`](keywords/landscape.md#) | Landscape runs | Stand composition and sample tree tables from the history file |
 | [`STOCK`](keywords/blister-rust.md#brust) | White pine blister rust | Kinds of planting stock |
 | [`STOCKADJ`](keywords/regeneration.md#stockadj) | Planting and regeneration | Sets the stockability adjustment — a multiplier on the establishment stocking probability |
 | [`STOP`](keywords/run-setup.md#stop) | Stand and run setup | Ends the entire run |
@@ -762,12 +762,12 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`STREAD`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | One group of old stumps per card |
 | [`STRONG`](keywords/insects.md#keywords-of-the-population-model-of-the-mountain-pine-beetle) | Bark beetles, tussock moth and budworm | Share of beetles in the first, strong genotype, default 0.95 |
 | [`STRTECON`](keywords/economics.md#strtecon) | Economics | Sets the start of the economic analysis, the discount rate, and how the soil expectation value (SEV) is … |
-| [`SUMMARY`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
+| [`SUMMARY`](keywords/landscape.md#) | Landscape runs | Summary table and activity summary of each stand; table of all selected stands together, weighted by … |
 | [`SUMMARY`](keywords/output.md#summary) | Output and database | `SUMMARY` (inside a `DATABASE` block) enables the FVS_Summary table, the SQLite mirror of the text … |
 | [`SUMMARY`](keywords/output.md#all-keywords-of-the-database-block) | Output and database | `FVS_Summary` |
 | [`SVIMAGES`](keywords/fire.md#fire-reports-and-their-classes) | Fire, fuels and snags | Number of Stand Visualization System images per fire, default 3 |
 | [`SVS`](keywords/run-setup.md#more-run-setup-input-and-printing-keywords) | Stand and run setup | Writes files for the Stand Visualization System |
-| [`SYSTEM`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Next record: a command that is run (`run_landscape(…; system = false)` only notes it) |
+| [`SYSTEM`](keywords/landscape.md#) | Landscape runs | Next record: a command that is run (`run_landscape(…; system = false)` only notes it) |
 
 ### T
 
@@ -778,7 +778,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`TALLYTWO`](keywords/regeneration.md#tallytwo) | Planting and regeneration | Schedules establishment tally #2 (activity 429, `NTALLY = 2` — the continuation tally) at a date, i.e. a … |
 | [`TCONDMLT`](keywords/economics.md#tcondmlt) | Economics | A cut modifier (not a thinning method itself) that adjusts each tree's cut-priority weight during a … |
 | [`TDISTN`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | Year in which the pattern changes to the other one, (2) trees stand 0 at random (default), 1 in a … |
-| [`TEMPLATE`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | The options of the next stand are kept and given to every later stand |
+| [`TEMPLATE`](keywords/landscape.md#) | Landscape runs | The options of the next stand are kept and given to every later stand |
 | [`TFIXAREA`](keywords/run-setup.md#tfixarea) | Stand and run setup | Sets the total fixed-plot area (`TFPA`) used when expanding the small-tree (DBH < break) sample to a … |
 | [`THEN`](keywords/events.md#then-alsotry-endif) | Event monitor | Ends the condition of an `IF` |
 | [`THINABA`](keywords/thinning.md#thinaba) | Thinning and harvest | Thins from above to a residual basal area |
@@ -801,7 +801,7 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`TIMEINT`](keywords/run-setup.md#timeint) | Stand and run setup | Sets the length (in years) of a projection cycle |
 | [`TITLE`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Next record: title of the tables, 72 characters |
 | [`TMPARMS`](keywords/insects.md#tmparms) | Bark beetles, tussock moth and budworm | Sets a single element of the population-model coefficient arrays by (row, column) |
-| [`TMPLINIT`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Forgets the template |
+| [`TMPLINIT`](keywords/landscape.md#) | Landscape runs | Forgets the template |
 | [`TOPKILL`](keywords/growth.md#topkill) | Growth and mortality | A scheduled top-damage event that *top-kills* part of a tree's height — a stronger disturbance than … |
 | [`TOPO`](keywords/insects.md#topo) | Bark beetles, tussock moth and budworm | Sets the stand topographic-position code used by the stand-outbreak probability (methods that read … |
 | [`TREEDATA`](keywords/run-setup.md#treedata) | Stand and run setup | Triggers reading of the stand's tree records |
@@ -843,13 +843,13 @@ contradicting cards the later one wins. More in [YAML_KEYWORDS.md](YAML_KEYWORDS
 | [`WINDTHR`](keywords/insects.md#windthr) | Bark beetles, tussock moth and budworm | Schedules a windthrow event at a given date (OPNEW activity 2210) |
 | [`WINDTHR`](keywords/root-disease.md#further-root-disease-keywords) | Western Root Disease | Windthrow inside and outside centers |
 | [`WSBW`](keywords/insects.md#wsbw) | Bark beetles, tussock moth and budworm | Opens the block |
-| [`WSBWALL`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Prints that the option is not available |
+| [`WSBWALL`](keywords/landscape.md#) | Landscape runs | Prints that the option is not available |
 
 ### Y
 
 | Keyword | Topic | What it does |
 |---|---|---|
 | [`YARDLOSS`](keywords/thinning.md#yardloss) | Thinning and harvest | Models yarding / logging loss — a fraction of the harvested volume that is left on site during … |
-| [`YIELDS`](keywords/landscape.md#landscape-runs-ppe-master-keywords) | Landscape runs | Prints the reports that are switched on, for the selected stands |
+| [`YIELDS`](keywords/landscape.md#) | Landscape runs | Prints the reports that are switched on, for the selected stands |
 
 <!-- end of A-Z -->

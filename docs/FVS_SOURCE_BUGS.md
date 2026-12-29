@@ -2792,10 +2792,15 @@ Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.
   183 square feet of basal area in 2015, 5529 instead of 5563 cubic feet in 2025.
 - **Root disease in BC (seen, cause not found).** The file holds the right values, but the restarted run shrinks the disease centre (radius 328.06 to 318.06 feet; without a stop it stays), and then
   stops with SIGFPE at rd/rdarea.f:133 or, in another stand, had not ended after 60 seconds.
-- **More restarts that stop (seen).** ESUCKR divides by ASTPAR, the aspen stems cut, which ESTUMP adds up and PUTSTD does not store: AK, EM and ON after a cut of aspen. And at stop point 6 with no living
+- **More restarts that stop (seen).** ESUCKR divides by ASTPAR, the aspen stems cut, which ESTUMP adds up and PUTSTD does not store: AK, EM, ON, IE and BC after a cut of aspen
+  (vestb/essprt.f:268, ENTRY ASSPTN; the esuckr.f of CA, CI, CR, TT, UT and WC divide in the same way). And at stop point 6 with no living
   trees left, WC in vwc/morts.f:463, which divides by TA = 0.
 - **The leftovers above ITRN.** OLDCRW, the crowns of the year before, and the tree arrays are stored for ITRN records only (pg/fmppput.f:250). Without a stop the trees that ESTAB plants after a cut take
   over what the cut trees left there; after a restart they start with 0. Seen in IE: live wood below 3 inches 0.03203 instead of 0.03206 tons per acre.
+- **COVER after stop point 6.** LCVATV, whether the cover model runs, is a local variable that TREGRO sets to false (base/tregro.f:28) and CVGO sets before the stop (base/gradd.f:197). A restart enters
+  below that, at label 97, so CVCNOP is not called (gradd.f:261): the row for the end of that cycle in the canopy cover table is all 0.
+- **The FVSSTAND file.** FSTOPEN, the file is open, is stored (pg/putstd.f:415), but the restarted run has no such file open: FVSSTD does not open it (vbase/fvsstd.f:117-125) and its records go to
+  fort.27 instead of <key>.fst.
 
 **Divergence from stock FVS:** FVSjl stores the whole state, so the stopped and the restarted run together give what the run without a stop gives (test_cmdline.jl). Like FVS it leaves out
 the table of the example trees. The file has its own format; files of the Fortran FVS are neither read nor written yet. Upstream draft: fvs-78.

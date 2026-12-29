@@ -2,8 +2,6 @@
 
 [All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
 
-## ORGANON (OC, OP)
-
 In the variants **OC** and **OP** the equations of ORGANON grow the trees of the species it knows; FVS grows the others.
 Elsewhere FVS does not know the block.
 

@@ -2,8 +2,6 @@
 
 [All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
 
-## FVS-Climate (CLIMATE)
-
 **Climate-FVS** feeds a stand's projected climate into the growth engine. From a table of
 per-year, per-attribute climate *scores* (a scenario such as `CGCM3_A2`, one row per
 calendar year, one column per climate attribute — read via `CLIMDATA`), the model derives
@@ -24,7 +22,9 @@ reads sub-keyword cards until `END` (or EOF).
 opening card carries no parameters; all climate configuration is on the cards inside the
 block. The block only takes effect for a stand once a stand-matching `CLIMDATA` block has
 supplied at least one attribute-year of scores.
+
 **Parameters:** *(none on the opening card)*
+
 **Example:**
 ```text
 CLIMATE
@@ -63,10 +63,13 @@ the first data row's header names the attributes. Only rows matching this stand'
 this scenario are kept; the surrounding quotes on quoted CSV fields are stripped. A block
 whose year count exceeds the model maximum (`MXCLYEARS`) is rejected (treated as no data).
 The last stand-matching, non-empty block wins.
+
 **Parameters:** *(read as free-form records, not fixed columns)*
+
 - *line 1* — scenario name (matched against column 2 of the data rows).
 - *line 2* — `*` for inline data (ended by a `-999` line) **or** a CSV filename.
 - *data rows* — `STAND_CN, scenario, year, attr…`; first row's trailing labels name the climate attributes; only this stand + scenario rows are retained.
+
 **Example:**
 ```text
 CLIMDATA
@@ -84,10 +87,13 @@ climate_scores.csv
 species) starting at a cycle (clin.f option 5, activity 2803). The factor multiplies the
 species' diameter/height growth. Recorded in FVSjl as a `(cycle, species, value)` event on
 `s.climate.grow_events`.
+
 **Parameters:**
+
 - `cycle`(1) — schedule cycle/date; blank ⇒ 1.
 - `species`(2) — species: 2-letter alpha code, FIA/numeric index, or `ALL`/`0`/blank = all species (SPDECD-decoded).
 - `value`(3) — growth multiplier applied to that species; blank ⇒ **1.0** (no change).
+
 **Example:**
 ```text
 GROWMULT          3.        LP       0.9
@@ -104,11 +110,14 @@ species) starting at a cycle (clin.f option 3, activity 2801). `CLMRTMLT1` scale
 viability-driven mortality (SPMORT1/FYRMORT); `CLMRTMLT2` scales the climate transfer-distance
 mortality (SPMORT2/DMORT, clmorts.f:223/237). Recorded as a `(cycle, species, CLMRTMLT1, CLMRTMLT2)`
 event on `s.climate.mort_events`.
+
 **Parameters:**
+
 - `cycle`(1) — schedule cycle/date; blank ⇒ 1.
 - `species`(2) — species (alpha/FIA/numeric) or `ALL`/`0`/blank = all species.
 - `value`(3) — first mortality multiplier (`CLMRTMLT1`), on the viability mortality; blank ⇒ **1.0**.
 - `value2`(4) — second mortality multiplier (`CLMRTMLT2`), on the transfer-distance DMORT; blank ⇒ **1.0**.
+
 **Example:**
 ```text
 MORTMULT          2.        AF       1.5
@@ -125,9 +134,12 @@ cycle (clin.f option 6, activity 2804). It scales the stand's maximum-density ce
 (`CLMXDENMULT` — the SDImax/BAMAX limit that governs density-dependent mortality), so a
 value < 1 makes the stand self-thin at lower density. Recorded as a `(cycle, value)` event
 on `s.climate.mxden_events`.
+
 **Parameters:**
+
 - `cycle`(1) — schedule cycle/date; blank ⇒ 1.
 - `value`(2) — maximum-density multiplier (`CLMXDENMULT`); blank ⇒ **1.0**.
+
 **Example:**
 ```text
 MXDENMLT          4.      0.85
@@ -143,11 +155,14 @@ MXDENMLT          4.      0.85
 activity 2802) — the model adds ingrowth on its own when stand stocking is below a
 threshold. Recorded as a `(cycle, aestock, aesntrees, nespecies)` event on
 `s.climate.autoestb_events`.
+
 **Parameters:**
+
 - `cycle`(1) — schedule cycle/date; blank ⇒ 1.
 - `aestock`(2) — stocking threshold, **percent**, below which auto-establishment fires; blank ⇒ **40.0**.
 - `aesntrees`(3) — base number of trees/acre to add; blank ⇒ **500.0**.
 - `nespecies`(4) — maximum number of species to add; blank ⇒ **4** (stock FVS caps this at the variant `MAXSP`).
+
 **Example:**
 ```text
 AUTOESTB          1.       50.      400.        3.
@@ -161,6 +176,7 @@ AUTOESTB          1.       50.      400.        3.
 #### CLIMREPT
 **What it does:** Requests the Climate-FVS output report (clin.f option 7), printed in
 the main text report (`run_keyfile(...; output = :mainout)`); the same data goes to `FVS_Climate` with `CLIMREDB` in a `DATABASE` block.
+
 **Parameters:** *(none)*
 ```yaml
 - climate:
@@ -171,9 +187,12 @@ the main text report (`run_keyfile(...; output = :mainout)`); the same data goes
 #### SETATTR
 **What it does:** Replaces the values of one climate attribute for the first four years of the `CLIMDATA` table (clin.f:534-560).
 It must follow `CLIMDATA` (else FVS30), and the name must be one of the table's column names (else FVS04).
+
 **Parameters:**
+
 - `attribute`(1) — column name, as in the `CLIMDATA` header.
 - `value1`..`value4`(2-5) — the values for the first four climate years. All four are written: a blank field sets 0.
+
 **Example:**
 ```text
 SETATTR           PSME       0.9       0.8       0.5       0.2

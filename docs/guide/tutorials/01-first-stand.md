@@ -66,7 +66,7 @@ stand:
 ## Run it
 
 ```bash
-julia --project bin/fvsjl-run.jl mystands/grow.yaml
+fvsjl run mystands/grow.yaml
 ```
 
 These are the main columns:
@@ -108,7 +108,7 @@ The message names the line or the word it does not know. The most common causes 
 
 <details><summary>The same run as an FVS keyword file</summary>
 
-FVS itself reads cards with fixed columns. `julia --project bin/fvsjl-translate.jl mystands/grow.yaml mystands/grow.key` writes this one:
+FVS itself reads cards with fixed columns. `fvsjl convert mystands/grow.yaml mystands/grow.key` writes this one:
 
 <!-- key grow -->
 ```text
