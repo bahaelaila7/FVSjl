@@ -1,9 +1,9 @@
-# 9. Shared harvest target
+# 11. Shared harvest target
 
 **Objectives:** projecting several stands together and distributing one harvest target over them. **Time:** 15 minutes. **Prerequisites:** [Conditional rules](05-rules.md).
 
 In the previous tutorials each stand is simulated on its own. A *landscape run* projects all stands together, one period at a time, so that they can share a target, take account of their
-neighbors or exchange beetles. This function corresponds to the Parallel Processing Extension of FVS, which was part of FVS until 2014. Tutorials 9 to 12 present its main capabilities.
+neighbors or exchange beetles. This function corresponds to the Parallel Processing Extension of FVS, which was part of FVS until 2014. Tutorials 11 to 14 present its main capabilities.
 
 ## The landscape
 
@@ -169,4 +169,4 @@ remaining volume is not sufficient. A target of 700,000 board feet per decade ca
 
 All keywords are described in [Landscape runs](../keywords/landscape.md).
 
-**Next:** [Clear cuts and neighboring stands](10-landscape-neighbors.md)
+**Next:** [Clear cuts and neighboring stands](12-landscape-neighbors.md)

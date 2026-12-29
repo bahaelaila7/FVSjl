@@ -21,7 +21,7 @@ The r9clark recipe generalizes. To dump the board-type dispatch (Slice S43 — t
 `VOL(2)=VOL(10)` International swap), recompile `fvsvol.f` (+ `mrules_mod.f`) — it only
 needs the `.F77` COMMON includes from the buildDir, no module-version cascade:
 
-```
+```bash
 BD=/workspace/ForestVegetationSimulator/bin/FVSls_buildDir
 cd /tmp/fia_val/dbgbuild
 cp "$BD"/fvsvol.f "$BD"/mrules_mod.f "$BD"/*.F77 .

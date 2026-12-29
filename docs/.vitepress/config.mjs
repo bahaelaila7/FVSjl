@@ -13,7 +13,8 @@ const have = l => l.filter(x => existsSync(join(docs, x.link.slice(1) + '.md')))
 
 const guide = [
   { text: 'Getting started', items: have([page0('guide/GETTING_STARTED.md', 'Installation and first run'), page0('guide/FOREST_BASICS.md', 'Introduction to forest terms'), page0('guide/SUMMARY_TABLE.md', 'The summary table'), page0('guide/VARIANTS.md', 'Variant selection'), page0('guide/GLOSSARY.md', 'Glossary')]) },
-  { text: 'Tutorials', items: existsSync(join(docs, 'guide/tutorials')) ? folder('guide/tutorials') : [] },
+  { text: 'Tutorials', items: [['Basics', 1, 7], ['Management questions', 8, 10], ['Landscapes', 11, 14], ['Data and programs', 15, 19]].map(([text, a, b]) =>
+    ({ text, collapsed: false, items: folder('guide/tutorials').filter(x => { const n = parseInt(x.link.split('/').pop()); return n >= a && n <= b }) })) },
   { text: 'Help', items: have([page0('guide/RECIPES.md', 'Recipes'), page0('guide/TROUBLESHOOTING.md', 'Troubleshooting')]) },
   { text: 'Keywords', items: [page0('guide/KEYWORDS.md', 'All keywords'), { text: 'By topic', collapsed: true, items: ['run-setup', 'growth', 'thinning', 'regeneration', 'volume', 'output', 'events', 'fire', 'economics', 'insects', 'blister-rust', 'mistletoe', 'root-disease', 'pine-beetle', 'climate', 'cover', 'organon', 'landscape'].map(k => page(`guide/keywords/${k}.md`)) }, page0('guide/YAML_KEYWORDS.md', 'Keyword files as YAML')] },
   { text: 'Files and tools', items: have([page0('guide/FORMATS.md', 'File formats'), page0('guide/TOOLS.md', 'Tools'), page0('guide/DOCKER.md', 'Container image'), page0('guide/COMMAND_LINE.md', 'FVS command line'), page0('guide/RESTART_FILES.md', 'FVS restart files')]) },

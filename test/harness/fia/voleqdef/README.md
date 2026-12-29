@@ -9,7 +9,7 @@ against any `bin/FVS??_buildDir/voleqdef.o`) for all forests × species and prin
 authoritative equation ids. `r4_eqn_authoritative.txt` is its output.
 
 Reproduce / re-validate:
-```
+```bash
 gfortran-16 -o dumpr4 dump_r4_eqn.f90 \
     /workspace/ForestVegetationSimulator/bin/FVSut_buildDir/voleqdef.o
 ./dumpr4 > r4_eqn_authoritative.txt

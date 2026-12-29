@@ -69,6 +69,30 @@ the cut. From then on it grows faster than the old stand, because young trees on
 Including the 3,056 cubic feet cut in 2035, the replanted stand produces more volume by 2125: 12,265 cubic feet, compared with 11,278 without treatment. In
 board feet the untreated stand produces more, because lumber is sawn from large trees.
 
+## Natural regeneration
+
+In the Inland Empire variant, FVSjl can also add the seedlings that establish themselves after a disturbance. This function is active unless `noautoes: true` disables it. In `natural.yaml` the stand is cut in
+2035 and nothing is planted:
+
+<!-- table natural | Year | Tpa | BA | TopHt | QMD | TCuFt -->
+| Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft |
+| --- | --: | --: | --: | --: | --: |
+| 2025 | 250 | 77 | 71 | 7.5 | 1,956 |
+| 2035 | 233 | 107 | 79 | 9.2 | 3,056 |
+| 2045 | 389 | 0 | 8 | 0.5 | 0 |
+| 2055 | 735 | 16 | 37 | 2.0 | 261 |
+| 2065 | 569 | 53 | 63 | 4.1 | 1,124 |
+| 2075 | 628 | 114 | 78 | 5.8 | 2,854 |
+| 2085 | 513 | 177 | 90 | 8.0 | 4,988 |
+| 2095 | 509 | 227 | 97 | 9.0 | 7,042 |
+| 2105 | 386 | 264 | 103 | 11.2 | 8,895 |
+| 2115 | 369 | 286 | 109 | 11.9 | 10,320 |
+| 2125 | 277 | 302 | 113 | 14.1 | 11,537 |
+<!-- end -->
+
+Many more trees grow than after planting, and of several species, but they are smaller. Automatic regeneration is available in the
+variants AK, CI, EM, IE and KT. In the others, seedlings are specified with `NATURAL`. Stumps of species that sprout, such as oaks and maples, produce new shoots without a keyword.
+
 ## Exercises
 
 1. Plant only larch and compare the top heights in 2065.

@@ -122,7 +122,7 @@ END
 
 ### Keywords of the `BMPPIN` block (landscape runs)
 
-`BMPPIN` … `END` is placed in the [master keyword file](landscape.md): `DISPERSE`, the weather and other general options before the first stand, everything that names stands after the last one ([tutorial](../tutorials/12-landscape-beetles.md)). It can also be placed in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
+`BMPPIN` … `END` is placed in the [master keyword file](landscape.md): `DISPERSE`, the weather and other general options before the first stand, everything that names stands after the last one ([tutorial](../tutorials/14-landscape-beetles.md)). It can also be placed in an [ordinary run](#the-beetle-in-an-ordinary-run) among the stand's keywords. "Unit": blank = the records follow
 in the keyword file. Lists end with `-999`; lines that start with `*` are skipped. A list of stands holds one stand id per record;
 a card with such a list acts on those stands, without it on all. "Rating" is the attractiveness of a stand to beetles.
 Beetle species: 1 mountain pine beetle, 2 western pine beetle, 3 *Ips*.

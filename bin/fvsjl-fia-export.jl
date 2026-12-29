@@ -18,13 +18,13 @@
 #
 # Usage:
 #   julia --project bin/fvsjl-fia-export.jl <fia.db> <CN | @cnfile | CN1,CN2,…> [outdir] \
-#         [--variant SN|NE|CS|LS] [--format key|yaml] [--numcycle N] [--validate]
+#         [--variant CODE] [--format key|yaml] [--numcycle N] [--validate]
 #
 #   <cnfile>     a file with one CN per line (blank lines / # comments ignored). A leading
 #                '@' marks a file; a bare comma-separated list is also accepted.
 #   outdir       output directory (created; default '.').
-#   --variant    which variant the stands are (default SN). Written into the .yaml header;
-#                a .key carries no variant (pass --variant to fvsjl-run to run it).
+#   --variant    the variant to use for all stands. Default: the one the database gives for each stand (column VARIANT).
+#                Written into the .yaml header; a .key carries no variant (pass --variant to fvsjl-run to run it).
 #   --format     key (default; .key + .tre) or yaml (.yaml + .csv).
 #   --numcycle   NUMCYCLE cycles to write into each stand (default 10).
 #   --validate   after writing, run each exported stand AND the same CN via a DATABASE
@@ -61,7 +61,12 @@ function _ftext(x)
     x === nothing && return ""
     x isa AbstractString && return strip(x)
     xf = Float64(x)
-    isinteger(xf) ? string(Int(round(xf))) : string(Float32(xf))
+    isinteger(xf) && return string(Int(round(xf)))
+    t = string(Float32(xf)); digits = 7
+    while length(t) > 10 && digits > 0                       # a field of a card has ten columns; a longer number would move those after it
+        digits -= 1; t = string(round(xf; digits))
+    end
+    return t
 end
 
 # Open the master DB READ-ONLY (never write/journal the source), fetch a row Dict.
@@ -161,7 +166,7 @@ end
 
 # ---- resolve the CN list from the positional argument -----------------------
 function cn_list(arg::AbstractString)
-    if startswith(arg, "@") || isfile(arg)
+    if startswith(arg, "@") || (!occursin(',', arg) && isfile(arg))    # a long list is no file name
         path = startswith(arg, "@") ? arg[2:end] : arg
         return [strip(l) for l in eachline(path)
                 if !isempty(strip(l)) && !startswith(strip(l), "#")]
@@ -170,7 +175,7 @@ function cn_list(arg::AbstractString)
 end
 
 function main(args)
-    pos = String[]; variant = "SN"; fmt = "key"; numcycle = 10; validate = false
+    pos = String[]; variant = nothing; fmt = "key"; numcycle = 10; validate = false
     i = 1
     while i <= length(args)
         a = args[i]
@@ -186,24 +191,26 @@ function main(args)
     end
     if length(pos) < 2
         println(stderr, "usage: fvsjl-fia-export <fia.db> <CN|@cnfile|CN1,CN2,…> [outdir] " *
-                        "[--variant SN|NE|CS|LS] [--format key|yaml] [--numcycle N] [--validate]")
+                        "[--variant CODE] [--format key|yaml] [--numcycle N] [--validate]")
         return 1
     end
     dbpath = pos[1]; cns = cn_list(pos[2]); outdir = length(pos) >= 3 ? pos[3] : "."
     isfile(dbpath) || (println(stderr, "error: no such database: $dbpath"); return 1)
     fmt in ("key", "yaml") || (println(stderr, "error: --format must be key or yaml"); return 1)
     mkpath(outdir)
-    var = variant_from_code(variant)
     keyext = fmt == "yaml" ? ".yaml" : ".key"
 
     # Build a small INDEXED in-memory working set for the requested CNs (fast on the
     # unindexed master; the master is opened read-only and never modified).
     db = indexed_workset(dbpath, cns)
-    nok = 0; nskip = 0; nbad = 0
+    nok = 0; nskip = 0; nbad = 0; missing_in_files = Dict{String,Int}()
     try
         for cn in cns
             srows = _rows(db, STANDSQL, cn)
             if isempty(srows); println(stderr, "skip $cn: no FVS_STANDINIT_COND row"); nskip += 1; continue; end
+            code = something(variant, _num(srows[1], "VARIANT"), Some(nothing))
+            code === nothing && (println(stderr, "skip $cn: the database gives no variant; name one with --variant"); nskip += 1; continue)
+            code = uppercase(strip(string(code))); var = variant_from_code(code)
             trows = _rows(db, TREESQL, cn)
             recs  = stand_setup_records(srows[1], cn, var; numcycle = numcycle)
             trees = FVSjl.fia_tree_records(trows)       # as the engine reads them
@@ -213,7 +220,7 @@ function main(args)
                 write_keywords_yaml(recs, keyp)
                 # Make the .yaml self-describing: prepend a top-level `variant:` the reader
                 # (yaml_variant_code) picks up, so it runs as this variant without a --variant flag.
-                write(keyp, "variant: $variant\n" * read(keyp, String))
+                write(keyp, "variant: $code\n" * read(keyp, String))
                 write_trees_csv(trees, treep)
             else
                 tf = FVSjl.tree_format_for(trees)                       # crown percent and exact diameters need the wide layout
@@ -221,11 +228,13 @@ function main(args)
                 write_keyfile(recs, keyp); write_tree_file(trees, treep; fmt = tf)
             end
             nok += 1
-            println("wrote $keyp  (+ $(length(trees)) trees → $treep)")
+            println("wrote $keyp  ($code, $(length(trees)) trees → $treep)")
 
             gone = [k for k in sort(collect(keys(srows[1]))) if (startswith(k, "FUEL_") || k in ("PHOTO_REF", "PHOTO_CODE", "FOREST_TYPE", "MODEL_TYPE")) && _present(srows[1], k)]
             append!(gone, [k for k in ("CULL", "DECAYCD", "WDLND_STEMS") if any(t -> _present(t, k) && something(FVSjl._fia_num(t[k]), 0) != 0, trows)])
-            isempty(gone) || println("  not in the files, because they have no place for them: ", join(gone, ", "))
+            # GROWTH does not set the period for the calibration of the height growth of small trees, which stays 5 years (initre.f option 13); the database does.
+            something(FVSjl._fia_num(_num(srows[1], "HTG_MEASURE")), 5) != 5 && push!(gone, "HTG_MEASURE (small trees)")
+            foreach(k -> missing_in_files[k] = get(missing_in_files, k, 0) + 1, gone)
 
             if validate                                     # the files against the database reader, line by line
                 a = _sum_rows(try FVSjl.run_keyfile(keyp; variant = var) catch e; "ERR:$e" end)
@@ -244,6 +253,7 @@ function main(args)
     finally
         SQLite.close(db)
     end
+    isempty(missing_in_files) || println("not in the files, because they have no place for them (number of stands): ", join(("$k $n" for (k, n) in sort(collect(missing_in_files))), ", "))
     println(stderr, "exported $nok stand(s) to $outdir/ ($nskip skipped" *
                     (validate ? ", $nbad validation mismatches" : "") * ")")
     return nbad == 0 ? 0 : 2
@@ -274,4 +284,4 @@ PROCESS
 STOP
 """
 
-exit(main(ARGS))
+abspath(PROGRAM_FILE) == @__FILE__() && exit(main(ARGS))

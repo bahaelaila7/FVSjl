@@ -1,6 +1,6 @@
-# 10. Clear cuts and neighboring stands
+# 12. Clear cuts and neighboring stands
 
-**Objectives:** limiting the size of contiguous clear cuts. **Time:** 10 minutes. **Prerequisites:** [Shared harvest target](09-landscape-harvest.md).
+**Objectives:** limiting the size of contiguous clear cuts. **Time:** 10 minutes. **Prerequisites:** [Shared harvest target](11-landscape-harvest.md).
 
 Forest regulations often limit the size of a clear cut. Two adjacent stands that are cut at the same time count as one opening. A landscape run can take this into account because it knows which
 stands share a border.
@@ -110,4 +110,4 @@ top height is below 10 feet and it has fewer than 60 trees per acre; `DEFCCUT` c
 - `RDACCESS`: the distance of each stand to a road is available in expressions, for example `PRIORITY= 10-RDACCESS`.
 - `CMUNIT`: stands with the same management identification are treated together.
 
-**Next:** [Alternative treatments](11-landscape-alternatives.md)
+**Next:** [Alternative treatments](13-landscape-alternatives.md)

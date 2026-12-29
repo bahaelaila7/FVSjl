@@ -65,7 +65,7 @@ example shows one stand without management:
 - **Drop-in replacement.** FVSjl reads FVS keyword and tree files and writes the same summary, database tables and reports. It supports
   [the FVS command line](docs/guide/COMMAND_LINE.md), including stop points and restart, and provides [shared libraries](docs/guide/LIBRARY.md) for rFVS and Python.
 - **Additional input formats.** Stands can also be defined in [YAML and CSV](docs/guide/FORMATS.md).
-- **Parallel and landscape simulation.** Independent stands run in parallel on all processor cores, and [landscape runs](docs/guide/tutorials/09-landscape-harvest.md) simulate
+- **Parallel and landscape simulation.** Independent stands run in parallel on all processor cores, and [landscape runs](docs/guide/tutorials/11-landscape-harvest.md) simulate
   interacting stands: shared harvest targets, limits for contiguous clear cuts, alternative treatments and beetle outbreaks.
 - **Restored models.** FVSjl includes bark beetle, budworm, tussock moth and blister rust models that current FVS releases no longer contain.
 
@@ -124,7 +124,7 @@ txt = run_keyfile("stand.key"; variant = FVSjl.InlandEmpire())
 | Topic | Documents |
 |---|---|
 | Getting started | [Web app](app/README.md), [installation and first run](docs/guide/GETTING_STARTED.md), [introduction to forest terms](docs/guide/FOREST_BASICS.md) |
-| Tutorials | Eight [tutorials](docs/guide/tutorials/01-first-stand.md) covering thinning, planting, fire, conditional rules, databases and multi-stand runs |
+| Tutorials | Nineteen [tutorials](docs/guide/tutorials/01-first-stand.md): basics, own inventory data, economics, climate change, root disease, landscapes, databases, FIA stands, and use from Julia, Python and R |
 | Terms and results | [Glossary](docs/guide/GLOSSARY.md), [summary table](docs/guide/SUMMARY_TABLE.md) |
 | User reference | [Keywords](docs/guide/KEYWORDS.md), [file formats](docs/guide/FORMATS.md), [recipes](docs/guide/RECIPES.md), [troubleshooting](docs/guide/TROUBLESHOOTING.md) |
 | Integration with other software | [Command line](docs/guide/COMMAND_LINE.md), [library](docs/guide/LIBRARY.md), [API](docs/guide/API.md) |

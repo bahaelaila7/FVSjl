@@ -1,6 +1,6 @@
-# 11. Alternative treatments
+# 13. Alternative treatments
 
-**Objectives:** comparing several treatments of a stand in one run. **Time:** 10 minutes. **Prerequisites:** [Shared harvest target](09-landscape-harvest.md).
+**Objectives:** comparing several treatments of a stand in one run. **Time:** 10 minutes. **Prerequisites:** [Shared harvest target](11-landscape-harvest.md).
 
 In a landscape run, a stand can be divided into parts that are treated differently from a given moment. Each part continues as a stand of its own. This allows alternatives to be compared from the same starting
 point without separate files.
@@ -81,4 +81,4 @@ By default all parts have the same weight. The first field of `ALSOTRY` changes 
 Alternatives can depend on a policy. With the condition `SELECTED EQ 1`, only the stands selected in a period are divided. A policy with `EXACT` uses the same mechanism: it divides the last
 selected stand into a part that is cut and a part that is not.
 
-**Next:** [Pine beetle outbreak](12-landscape-beetles.md)
+**Next:** [Pine beetle outbreak](14-landscape-beetles.md)

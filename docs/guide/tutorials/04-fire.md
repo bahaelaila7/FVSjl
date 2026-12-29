@@ -81,6 +81,34 @@ Two factors have a major influence on the survival of trees:
 - **Bark thickness.** Thick bark protects the trunk. Large larches and ponderosa pines have thick bark; lodgepole pine and grand fir do not.
 - **Ladder fuels.** Low branches and small trees carry flames from the ground into the crowns. A thinning from below removes them.
 
+## Prescribed fire
+
+A fire can also be a treatment. In moist conditions and light wind it consumes dead wood and kills mainly small trees. `fire_rx.yaml` contains such a fire in 2035, followed by the same wildfire in 2045:
+
+```yaml
+    - SIMFIRE: { date: 2035, wind: 6, moisture_code: 3, temp: 65 }     # prescribed fire: moist fuels, light wind
+    - SIMFIRE: { date: 2045, wind: 20, moisture_code: 1, temp: 85 }
+```
+
+<!-- table fire_rx | Year | Tpa | BA | TopHt | QMD | TCuFt | Mort -->
+| Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | [Basal area](../GLOSSARY.md#basal-area), sq ft | [Top height](../GLOSSARY.md#top-height), ft | [Average diameter](../GLOSSARY.md#quadratic-mean-diameter), in | [Volume](../GLOSSARY.md#total-volume), cu ft | [Mortality](../GLOSSARY.md#mortality), cu ft a year |
+| --- | --: | --: | --: | --: | --: | --: |
+| 2025 | 250 | 77 | 71 | 7.5 | 1,956 | 13 |
+| 2035 | 233 | 107 | 79 | 9.2 | 3,056 | 107 |
+| 2045 | 128 | 94 | 87 | 11.6 | 2,954 | 74 |
+| 2055 | 85 | 90 | 94 | 13.9 | 3,096 | 16 |
+| 2065 | 80 | 106 | 101 | 15.6 | 3,902 | 21 |
+| 2075 | 75 | 121 | 107 | 17.2 | 4,711 | 27 |
+| 2085 | 70 | 134 | 112 | 18.7 | 5,482 | 32 |
+| 2095 | 66 | 146 | 117 | 20.2 | 6,214 | 38 |
+| 2105 | 61 | 155 | 121 | 21.6 | 6,850 | 43 |
+| 2115 | 57 | 163 | 125 | 23.0 | 7,437 | 45 |
+| 2125 | 53 | 170 | 129 | 24.3 | 7,986 | 0 |
+<!-- end -->
+
+In this stand the prescribed fire itself kills many trees, because most of them are still thin-barked. The wildfire then kills 43 of the remaining 128, about the same share as without treatment.
+The thinning was more effective here. In stands of older trees with thick bark, prescribed fire gives a different result.
+
 ## Exercises
 
 1. Simulate milder conditions with `moisture_code: 3` and `wind: 5`, which are typical of a [prescribed fire](../GLOSSARY.md#prescribed-fire).

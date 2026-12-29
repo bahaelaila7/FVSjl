@@ -13,7 +13,7 @@ form. The engine works on the parsed records, not on the file, so the forms can 
 
 Convert any of these with the CLI (direction inferred from the extensions):
 
-```
+```bash
 fvsjl convert <src>  <dst>  [tree-format]  [--flat]
 #   .key  ↔ .yaml          .tre ↔ .csv
 ```
@@ -108,7 +108,7 @@ stand:
 
 is converted by `fvsjl-translate stand.yaml stand.key` to:
 
-```
+```text
 STDIDENT
 SN THINSDI — thin to residual SDI 200 in 2010
 NOAUTOES
@@ -137,7 +137,7 @@ keywords in the following fixed order, which satisfies every FVS ordering
 constraint (STDIDENT first; species groups before the treatments that reference them;
 COMPUTE before IF; tree list and PROCESS last):
 
-```
+```text
 stdident → control flags → design → stdinfo → sitecode/setsite → invyr →
 numcycle/timeint/cycleat → density (sdimax/bamax/sdicalc) → spgroup →
 growth modifiers → echosum/summary → raw_keywords → treatments →
@@ -193,7 +193,7 @@ regeneration → event_monitor → treelist (TREEFMT/TREEDATA) → PROCESS
 | `spgroup`      | `{ name, species: [codes…] }` → `SPGROUP <name>` + a member line                  |
 
 The entries of `sdimax`, `setsite` and `timeint` repeat the name as their tag, for example
-`sdimax: [ { sdimax: { species: LP, sdimax: 400 } } ]`. An unknown tag stops the run with an error.
+`sdimax: [ { sdimax: { species: LP, sdimax: 400 } } ]`. An unknown tag or an unknown entry of `stand:` stops the run with an error.
 
 **Treatment params** (FVS-term keys; `year` is field 1, blank ⇒ cycle 1):
 
@@ -244,7 +244,7 @@ stand:
 
 is converted to (groups first, in definition order, followed by the treatments that reference them):
 
-```
+```text
 SPGROUP   OAKHIC
 WO RO BO HI
 SPGROUP   SOFTWD
@@ -368,7 +368,7 @@ the species code stored stripped). `.tre ↔ .csv` round-trips through
 `read_tree_records` / `write_trees_csv` reproduce the same records, so the engine yields
 identical results from either.
 
-```
+```csv
 # trees.csv
 plot,id,tpa,history,species,dbh,diam_growth,height,top_height,ht_growth,crown_pct,damage1,damage2,damage3,damage4,damage5,damage6,mort_code,cut_code,pest1,pest2,pest3,pest4,pest5,birth_age
 1,1,5,1,131,9.1,0,46,0,0,40,0,0,0,0,0,0,0,0,0,0,0,0,0,0
@@ -390,13 +390,13 @@ specific **column ranges**. These are defined by a Fortran **FORMAT string**, th
 string that FVS uses on a `TREEFMT` card (the `treelist.format` value in the semantic YAML),
 and it is parsed by `src/io/treedata.jl`. The default layout of every variant except BC and ON is:
 
-```
+```text
 (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
 ```
 
 BC and ON read metric trees (cm and m) with one decimal, so their default has wider fields:
 
-```
+```text
 (I4,T1,I7,F6.0,I1,A3,F5.1,F4.1,2F5.1,F5.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
 ```
 
@@ -602,7 +602,7 @@ inventory (row 1 of each), then diverging by treatment.
 The same data can be written as a **CSV with named columns**: one header row, then one row per stand and cycle. The
 first three columns are `StandID`, `MgmtID` and `Title`, so several stands fit in one table:
 
-```
+```csv
 StandID,MgmtID,Title,Year,Age,Tpa,BA,SDI,CCF,TopHt,QMD,TCuFt,MCuFt,SCuFt,BdFt,RTpa,RTCuFt,RMCuFt,RSCuFt,RBdFt,ATBA,ATSDI,ATCCF,ATTopHt,ATQMD,PrdLen,Accret,Mort,MAI,ForType,SizeCls,StkCls
 SCENARIO1,NONE,control - no action,1990,60,536,77,160,218,63,5.1,1368,1149,68,285,0,0,0,0,0,77,160,218,63,5.1,5,112,9,19.1,520,2,2
 ```

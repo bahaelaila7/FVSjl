@@ -34,7 +34,7 @@ establishment. `fvsGetRestartCode` is 100 at the end of a stand. Stop points and
 
 ## The shared libraries
 
-```
+```bash
 julia build/library/build.jl <output directory> [variant ...]
 ```
 
@@ -58,17 +58,19 @@ passes strings. The eight names of the Fortran library that begin with `fvs` or 
 
 The following values were measured on Linux x86-64, on a computer with 8 cores and 30 GB of memory that was running other tasks at the same time:
 
-| | IE, SN, CS, BC | IE, SN |
-|---|---|---|
-| Build time | 29 min | 30 min |
-| Peak memory of the build | 14.1 GB | 13.6 GB |
-| `libfvsjl.so` | 745 MB | 640 MB |
-| The whole output directory | 1.0 GB | 0.9 GB |
-| Loading two variants and the first call (Python) | 0.24 s | 0.35 s |
-| Memory of a process after runs in two variants | 534 MB | 529 MB |
+| Library with the variants IE and SN | |
+|---|---|
+| Build time | 11 min |
+| Memory required by the build | about 14 GB |
+| `libfvsjl.so` | 389 MB |
+| The whole output directory | 677 MB |
+| Loading and the first call (Python) | 0.23 s |
+| Memory of a process after runs in two variants | 566 MB |
 
-The Fortran library of IE has a size of 13 MB and starts immediately. `build.jl` runs a synthetic stand of each variant during the build; code that this run does not reach is compiled when a
-caller first needs it, which takes seconds. The libraries have been built on Linux only. Windows and macOS require changes to `build.jl` and `fvsjl_call.c`.
+Further variants increase the size and the build time. The library runs on every 64-bit x86 processor; `FVSJL_CPU_TARGET` selects a specific one for the build.
+
+The Fortran library of IE has a size of 13 MB and starts immediately. `build.jl` runs a synthetic stand of each variant during the build; all other
+functions, and the variants that were not named, are also available: Julia compiles their code when it is first needed in a process. This takes seconds for a function and several minutes for a variant. The libraries have been built on Linux only. Windows and macOS require changes to `build.jl` and `fvsjl_call.c`.
 
 ### Notes for callers
 
@@ -80,7 +82,56 @@ caller first needs it, which takes seconds. The libraries have been built on Lin
 - A process can contain only one Julia runtime. The library cannot be used together with JuliaCall or juliacall in the same process.
 - An error inside FVSjl is printed on standard error and ends FVS with return code 1.
 
+### Python
+
+No package is required: `ctypes` of the Python standard library loads the library. The module [`fvs.py`](tutorials/files/python/fvs.py) of the tutorial files contains the calls for the most common tasks:
+
+```python
+from fvs import FVS
+
+fvs = FVS("lib/FVSie.so")
+fvs.start("--keywordfile=stand.key")
+fvs.stop_at(2, -1)                      # stop point 2 in every cycle
+
+while fvs.run():                        # to the next stop
+    if fvs.at_end_of_stand():
+        continue
+    dbh, tpa = fvs.trees("dbh"), fvs.trees("tpa")
+    print(int(fvs.value("year")), fvs.value("bba"), max(dbh), sum(tpa))
+    fvs.trees("special", [1 if d > 20 else 0 for d in dbh])       # change an attribute
+    fvs.add_activity(int(fvs.value("year")), 225, [100, 1, 0, 999, 0, 999])
+```
+
+| Function of `fvs.py` | Routine of the library |
+|---|---|
+| `start(command_line)` | `fvsSetCmdLine` |
+| `stop_at(point, year)` | `fvsSetStoppointCodes` |
+| `run()` | `FVS`; returns `False` when all stands are finished |
+| `at_end_of_stand()` | `fvsGetRestartCode` |
+| `sizes()` | `fvsDimSizes` |
+| `trees(name)`, `trees(name, values)` | `fvsTreeAttr`, get and set |
+| `value(name)` | `fvsEvmonAttr`: variables of the Event Monitor, such as `bba` or `year` |
+| `add_activity(year, code, parameters)` | `fvsAddActivity`; `225` is `THINBBA` |
+
+Rules for calls that the module does not contain:
+
+- The Fortran routines have lower-case names with an underscore (`fvsdimsizes_`). They take the address of every argument (`byref(c_int(…))`) and, for text, its length as an additional last argument.
+- The routines that end with `C`, such as `fvsTreeAttrC`, take C strings and are easier to use for names. Provide a buffer with space (`create_string_buffer(name, 32)`), because the Fortran library pads names in place.
+- One process holds one run per variant. Use separate processes to run stands in parallel; with `multiprocessing`, select the start method "spawn".
+
+The same module works with the library compiled from the Fortran source. A complete example is given in [tutorial 19](tutorials/19-fvs-users.md#python).
+
 ### rFVS
+
+In R, rFVS loads the library of a variant from a folder:
+
+```r
+library(rFVS)
+fvsLoad("FVSie", bin = "lib")
+fvsSetCmdLine("--keywordfile=stand.key")
+fvsRun(2, 2055)                          # to stop point 2 in 2055
+trees <- fvsGetTreeAttrs(c("dbh", "tpa"))
+```
 
 rFVS itself has not been tested with these libraries, because R was not available; its source is not part of the FVS repository. The following was verified: the
 library exports every API name of `FVSie.so` as `bin/makefile` builds it, and the calls of `tests/APIviaR/Rapi.R` have counterparts in the scripts of

@@ -1,0 +1,32 @@
+format: fvs-stand/v1
+variant: SN                      # Southern
+stand:
+  stdident: "PINE pine30"
+  invyr: 2025
+  numcycle: 7
+  timeint: [ { timeint: { cycle: 0, length: 5 } } ]           # cycles of five years
+  noautoes: true
+  design: { fixed_plot: 1, break_dbh: 999, plots: 1 }
+  stdinfo: { forest: 80103, age: 0, aspect: 0, slope: 5, elev: 5 }     # Talladega National Forest, Alabama
+  sitecode: { species: LP, index: 80 }                        # loblolly pine reaches 80 feet in 50 years
+  raw_keywords:
+    - NOTREES: {}                # bare ground, no tree file
+    - DATABASE: {}
+    - ECONRPTS: {}               # write the economic tables to FVSOut.db
+    - END: {}
+    - ECON: {}
+    - raw: "STRTECON        2025         4                   1"     # start, interest rate in percent, 1 = also compute SEV
+    - raw: "PCTSPEC          0.1         3     0.001"               # count every cut as a sale
+    - raw: "PLANTCST         180         6"                         # planting, dollars per acre
+    - raw: "ANNUCST            5"                                   # tax and administration, dollars per acre and year
+    - raw: "HRVRVN           0.8         1         5       ALL"     # dollars per tree from 5 inches
+    - raw: "HRVRVN           2.5         1         8       ALL"     # dollars per tree from 8 inches
+    - raw: "HRVRVN             0         1        10       ALL"     # from 10 inches the wood is sold by volume:
+    - raw: "HRVRVN            65         3        10       ALL"     # dollars per 100 cubic feet from 10 inches
+    - raw: "HRVRVN            90         3        13       ALL"     # dollars per 100 cubic feet from 13 inches
+    - END: {}
+  treatments:
+    - thindbh: { year: 2055, dmin: 0, dmax: 999, eff: 1 }     # final harvest
+  estab: 2025
+  regeneration:
+    - plant: { year: 2025, species: LP, tpa: 500, survival: 90 }

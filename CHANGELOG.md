@@ -18,6 +18,7 @@ Version 0.4.1 was not published; its changes are included here.
 - **Documentation in the web app.** Help contains all pages of the documentation. The container image also provides them as a searchable website at `/docs/`.
 - **Simpler installation.** A Fortran compiler is no longer required.
 - **Windows.** Every release is tested on Windows as well as Linux. macOS has not been tested. On Windows and macOS the last digits of results can differ from those of FVS ([numerical differences](docs/design/DIVERGENCES.md)).
+- **Smaller shared libraries.** The compiled library for two variants has a size of 389 MB instead of 640 MB, with the same functions.
 - **Faster database output.** Runs that write many tables are up to nine times faster.
 
 ### Changes that can affect results
@@ -35,6 +36,8 @@ The previous version differed from FVS in the following cases; results can chang
 
 ### Stability
 
+- `fvsjl export` uses the variant that the database gives for each stand (previously SN for all), writes long coordinates correctly and accepts long lists of stands.
+- A misspelled section in a YAML stand file stops the run with an error; previously it was ignored.
 - Runs no longer stop or continue indefinitely in these cases: 40 cycles; an output database that cannot be opened or written; a `VOLUME` stump height above a broken top; `SERLCORR` values without a solution; ON stands with trees up to 150 inches or with very low stocking; root disease with more spore centers than disease centers.
 - `COVER`, `CLIMATE` or another extension that a variant does not include no longer invalidates the keywords of a later `MISTOE` block (BC, AK).
 
@@ -46,7 +49,9 @@ The previous version differed from FVS in the following cases; results can chang
 
 ### Documentation
 
-- Four new tutorials present [landscape runs](docs/guide/tutorials/09-landscape-harvest.md): a shared harvest target, limits for contiguous clear cuts, alternative treatments of a stand and the spread of a pine beetle outbreak.
+- **Eleven new tutorials.** Four present [landscape runs](docs/guide/tutorials/11-landscape-harvest.md): a shared harvest target, limits for contiguous clear cuts, alternative treatments of a stand and the spread of a pine beetle outbreak. The others cover the [web app](docs/guide/tutorials/06-web-app.md), [your own inventory](docs/guide/tutorials/07-own-inventory.md), [economics](docs/guide/tutorials/08-economics.md), [climate change](docs/guide/tutorials/09-climate.md), [root disease](docs/guide/tutorials/10-root-disease.md), [FIA stands](docs/guide/tutorials/17-fia-stands.md) and [FVSjl for FVS users](docs/guide/tutorials/19-fvs-users.md).
+- The [library guide](docs/guide/LIBRARY.md#python) describes the use from Python, with a small module that also works with the Fortran library.
+- Code blocks show their language.
 - All pages have been revised. Installation steps for Windows were added.
 - 52 stands of the comparison are now part of the test suite. Faults found in FVS during this work are described in [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
 

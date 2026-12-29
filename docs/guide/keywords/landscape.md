@@ -44,8 +44,8 @@ are removed, added up over the stands.*
 Credits are added up per stand and are not multiplied by its area: with `AREALOCS`, use for example `CREDIT= (BBDFT-ABDFT)*STNDAREA`. A credit must depend on the
 treatment. For an area target use `CREDIT= SELECTED*STNDAREA`; with `CREDIT= STNDAREA` no stand is selected.
 
-Tutorials: [shared harvest target](../tutorials/09-landscape-harvest.md), [clear cuts and neighboring stands](../tutorials/10-landscape-neighbors.md),
-[alternative treatments](../tutorials/11-landscape-alternatives.md), [pine beetle outbreak](../tutorials/12-landscape-beetles.md).
+Tutorials: [shared harvest target](../tutorials/11-landscape-harvest.md), [clear cuts and neighboring stands](../tutorials/12-landscape-neighbors.md),
+[alternative treatments](../tutorials/13-landscape-alternatives.md), [pine beetle outbreak](../tutorials/14-landscape-beetles.md).
 
 "Unit" means a data set reference number, connected to a file by `OPEN`; records without a unit follow in the keyword file. A
 number in `(n)` is the field on the card.

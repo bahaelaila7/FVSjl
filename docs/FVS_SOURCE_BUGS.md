@@ -234,7 +234,7 @@ RESOLVED since: `docs/patches/r9clark_D38_allsites.patch` guards all these place
 
 **Symptom.** Live FVScs SIGFPE-crashes under **THINBBA** on CS FIA stands that carry tiny post oak (FIA 835/836 → CS
 species 57 PO / 58 DO). Backtrace (all crashers, FVScs_up @ upstream-1220 9f4c056d):
-```
+```text
 essprt.f:217 (SIGFPE) ← esuckr.f:239 ← esnutr.f:119 ← gradd.f:229 ← tregro.f:52 ← fvs.f:386 ← main.f90:33
 ```
 **Root cause (corrected 2026-12-21: EXP OVERFLOW, not divide-by-zero).** `vstrp/essprt.f` CS CASE(57,58):
@@ -305,7 +305,7 @@ cycles). FVSjl equals live with the traps off in every table.
 
 **Symptom.** Live FVScs / FVSls SIGFPE in VARMRT on PLANT-regime FIA stands (cycle 4, after the planted cohort and the
 inventory trees enter the density-mortality search). Backtraces (FVS{cs,ls}_up @ upstream-1220 9f4c056d):
-```
+```text
 CS 224878157010661@plant: varmrt.f:175 (SIGFPE) ← morts.f:556 ← grincr.f:545 ← tregro.f:43 ← fvs.f:386 ← main.f90:33
 LS 224710613010661@plant: varmrt.f:172 (SIGFPE) ← morts.f ← grincr.f ← tregro.f ← fvs.f ← main.f90
 ```
@@ -920,7 +920,7 @@ is ported from the reading (zero crown, test_core_resid.jl) — unreachable live
 ## base/triple.f:94-99 — six FIAVBC arrays are written to slot ITRN instead of the new copy ITFN (EMULATED, no patch)
 TRIPLE copies every per-record attribute of record I to its two new copies ITFN = ITRN+2I−1 and ITRN+2I, but six of the
 FIAVBC (LFIANVB) arrays use the wrong subscript:
-```
+```fortran
       FOLI_BIO(ITRN) = FOLI_BIO(I)          ! triple.f:94  (ABVGRD_BIO/MERCH_BIO/CUBSAW_BIO above use ITFN)
       ABVGRD_CARB(ITRN) = ABVGRD_CARB(I)    ! :95
       MERCH_CARB(ITRN) = MERCH_CARB(I)      ! :96
@@ -3064,6 +3064,7 @@ Patch: `docs/patches/livecrash_on_sqrt.patch` (MORTS ends its loop as for TN = 0
 | estb/esnutr.f:192, :244 | A tally more than 20 years after its disturbance leaves ESNUTR before `PLANT` and `NATURAL` of the same cycle are carried out |
 | base/opcset.f:35 | With 40 cycles the loop reads entry 41 of an array of 40 |
 | fire/base/fmevmon.f:312, :327 | DEBUG is tested but never set |
+| vbase/initre.f, option 13 (GROWTH) | The line that sets IFINTH is commented out, so the calibration of the height growth of small trees (LSTART in regent.f) takes the measured growth as that of 5 years, whatever period the keyword gives. The column HTG_MEASURE of the database does set it (dbsstandin.f), so the same stand gives different growth from a keyword file and from a database |
 
 **Divergence from stock FVS:** none; FVSjl gives the same numbers, except for the logs of nc/logs.f with an index outside the table, where FVS uses what is in memory. Upstream drafts: fvs-109, fvs-112.
 

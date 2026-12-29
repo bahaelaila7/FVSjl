@@ -42,6 +42,9 @@ basis. The past-DBH readings (`idg` = 1 or 3) and other periods are applied too.
 - `htg_period`(4) — FINTH, the height-growth measurement period in years. Default `5`.
 - `mort_period`(5) — FINTM, the mortality-observation period in years. Default `5`.
 
+The calibration of the height growth of **small trees** always assumes a period of 5 years when the period is given with this keyword; only the column `HTG_MEASURE` of a database sets it.
+This is the behavior of FVS. If heights were measured over another period, convert the height growth of small trees to 5 years.
+
 **Example:**
 ```text
 GROWTH           2.0       5.0       0.0

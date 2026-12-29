@@ -1,4 +1,4 @@
-# 8. Stepwise simulation
+# 18. Stepwise simulation
 
 **Objectives:** stopping the simulation in every cycle, reading the state of the stand and scheduling treatments from a program. **Time:** 15 minutes. **Prerequisites:** basic knowledge of Julia.
 
@@ -75,4 +75,4 @@ The stand is thinned in the same years as in [tutorial 5](05-rules.md), because 
 The functions have the same names as those of the FVS programming interface, so programs written for rFVS require few changes. The
 [library guide](../LIBRARY.md) lists the stop points and describes access from Python and R.
 
-**Next:** [Shared harvest target](09-landscape-harvest.md), the first of four tutorials on landscape runs
+**Next:** [FVSjl for FVS users](19-fvs-users.md)

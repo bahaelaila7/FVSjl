@@ -33,7 +33,7 @@ cannot occur in YAML. The "options selected" part of the report shows the values
 
 **First run only**: Julia compiles the model of the region. `fvsjl run` stores the result, so the next run starts within seconds ([details](GETTING_STARTED.md#managing-variants-and-updates)).
 
-**Every run**: start Julia once and run many stands in the same process, as described in [Multiple stands](tutorials/07-many-stands.md).
+**Every run**: start Julia once and run many stands in the same process, as described in [Multiple stands](tutorials/16-many-stands.md).
 
 ## Differences from FVS
 

@@ -5,7 +5,7 @@
 # - the page may load nothing from elsewhere (Content-Security-Policy)
 
 const _TYPES = Dict(".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".svg" => "image/svg+xml", ".json" => "application/json", ".csv" => "text/csv; charset=utf-8",
-    ".db" => "application/vnd.sqlite3", ".zip" => "application/zip", ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".woff2" => "font/woff2", ".png" => "image/png", ".md" => "text/plain; charset=utf-8")
+    ".db" => "application/vnd.sqlite3", ".zip" => "application/zip", ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".woff2" => "font/woff2", ".jpg" => "image/jpeg", ".png" => "image/png", ".md" => "text/plain; charset=utf-8")
 const _SAFE = ["Content-Security-Policy" => "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options" => "nosniff", "Referrer-Policy" => "no-referrer", "Cross-Origin-Resource-Policy" => "same-origin", "Cache-Control" => "no-store"]
 reply(status, type, body; more = []) = HTTP.Response(status, [["Content-Type" => type]; _SAFE; more], body isa AbstractString ? Vector{UInt8}(codeunits(body)) : body)
@@ -93,7 +93,7 @@ route((app, r) -> as_json(cached(keyword_help, app, "keywords")), "GET", "/api/k
 route((app, r) -> as_json(cached(() -> species(r.at["variant"]), app, "species:" * r.at["variant"])), "GET", "/api/species/:variant")
 route((app, r) -> as_json(Dict("pages" => guide_pages(), "site" => has_site())), "GET", "/api/guide")
 route("GET", "/api/guidepage") do app, r
-    p = inside(DOCS, get(r.q, "path", "")); isfile(p) && lowercase(splitext(p)[2]) in (".md", ".svg", ".png", ".yaml", ".csv", ".key") || throw(Problem(404, "There is no such page of the guide.")); reply(200, get(_TYPES, splitext(p)[2], "text/plain; charset=utf-8"), read(p))
+    p = inside(DOCS, get(r.q, "path", "")); isfile(p) && lowercase(splitext(p)[2]) in (".md", ".svg", ".png", ".jpg", ".yaml", ".csv", ".key", ".py", ".jl") || throw(Problem(404, "There is no such page of the guide.")); reply(200, get(_TYPES, splitext(p)[2], "text/plain; charset=utf-8"), read(p))
 end
 route("POST", "/api/xlsx") do app, r
     b = body(r); download(get(b, "name", "table") * ".xlsx", xlsx_bytes([string(s["name"]) => (s["columns"], s["rows"]) for s in b["sheets"]]))

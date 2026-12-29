@@ -49,5 +49,5 @@ Columns 1 to 12 describe the stand **before** the cut of that year. A thinning i
 
 ## More detailed output
 
-The summary contains averages only. For individual trees, dead wood, carbon or fire, write the results [to a database](tutorials/06-database.md), or request the full
+The summary contains averages only. For individual trees, dead wood, carbon or fire, write the results [to a database](tutorials/15-database.md), or request the full
 text report with `--output mainout`. This is the main report of FVS, with tables and notes on every keyword.

@@ -1,0 +1,17 @@
+format: fvs-stand/v1
+variant: IE                      # Inland Empire: northern Idaho, eastern Washington, western Montana
+stand:
+  stdident: "BEAR_CREEK healthy_larch"
+  invyr: 2025                    # the year the trees were measured
+  numcycle: 10                   # ten cycles of ten years
+  noautoes: true                 # no automatic seedlings
+  design: { fixed_plot: 10, break_dbh: 999, plots: 4 }        # four plots of 1/10 acre
+  stdinfo: { forest: 117, habitat: 520, age: 45, aspect: 0, slope: 15, elev: 36 }
+  echosum: true
+  raw_keywords:
+  treatments:
+    - thindbh: { year: 2035, dmin: 0, dmax: 999, eff: 1 }
+  estab: 2035
+  regeneration:
+    - plant: { year: 2036, species: WL, tpa: 350, survival: 90 }
+  treelist: {}

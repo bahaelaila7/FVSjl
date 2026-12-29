@@ -179,7 +179,7 @@ Read every record of a legacy `.key` file via the KEYRDR lexer, up to EOF or STO
 
 ## Step through a run
 
-A session stops where you say and can be asked and changed there. [Tutorial 8](tutorials/08-step-through.md) shows how. The names are those of FVS's own interface.
+A session stops where you say and can be asked and changed there. [Tutorial 18](tutorials/18-step-through.md) shows how. The names are those of FVS's own interface.
 
 ### FvsSession
 

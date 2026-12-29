@@ -1,6 +1,6 @@
-# 12. Pine beetle outbreak
+# 14. Pine beetle outbreak
 
-**Objectives:** simulating the spread of an insect outbreak between stands. **Time:** 15 minutes. **Prerequisites:** [Shared harvest target](09-landscape-harvest.md).
+**Objectives:** simulating the spread of an insect outbreak between stands. **Time:** 15 minutes. **Prerequisites:** [Shared harvest target](11-landscape-harvest.md).
 
 The Westwide Pine Beetle model simulates an outbreak of mountain pine beetle, western pine beetle or *Ips* year by year. Beetles that emerge from killed trees fly to other stands. Their choice depends on the distance
 and on the condition of the trees there.
@@ -113,4 +113,4 @@ They are described with all other options in [Westwide pine beetle](../keywords/
 
 All keywords are described in [Landscape runs](../keywords/landscape.md).
 
-This is the last tutorial. The [recipes](../RECIPES.md) provide short examples for common tasks, and all keywords are described in the [keyword reference](../KEYWORDS.md).
+**Next:** [Database output](15-database.md)

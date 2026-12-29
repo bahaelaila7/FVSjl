@@ -1,13 +1,15 @@
 # build_tutorials.jl — runs the stands of docs/guide/tutorials/files and writes what the tutorial pages show of them: pictures, charts, tables.
 #
 #   julia --project docs/build_tutorials.jl            writes everything
+#   julia --project docs/build_tutorials.jl 08 17      only these pages, no pictures
 #   julia --project docs/build_tutorials.jl --check    changes nothing; status 1 if a table or listing in a page is out of date
 #
 # In a page the text between `<!-- table grow: ... -->` and `<!-- end -->` (also `file`, `key`, `sql`, `out`) is replaced:
 #   <!-- table grow | Year | TPA -->     columns of the summary table        <!-- file grow.yaml -->   the file
 #   <!-- key grow -->                    the same run as a keyword file      <!-- sql carbon | SELECT ... -->  rows of the output database
 #   <!-- out decide.jl -->               what the script prints
-# Tutorials 9 to 12 (landscape runs): landscape_tutorials.jl, with the kinds `part`, `report`, `cuts`, `flow`, `branches` and `losses`.
+# landscape_tutorials.jl: the landscape runs, with the kinds `part`, `report`, `cuts`, `flow`, `branches` and `losses`.
+# question_tutorials.jl: `econ`, `runs` and `county`.
 module Tutorials
 using FVSjl, SQLite, DBInterface, Printf
 include(joinpath(@__DIR__, "..", "bin", "fvsjl-svs.jl"))
@@ -29,7 +31,7 @@ const RUNS = Dict{String,Run}()
 function run_stand(name)
     get!(RUNS, name) do
         d = mktempdir(); cp(joinpath(FILES, "$name.yaml"), joinpath(d, "$name.yaml"))
-        cp(joinpath(FILES, "$name.csv"), joinpath(d, "$name.csv"))
+        foreach(f -> isfile(joinpath(FILES, f)) && cp(joinpath(FILES, f), joinpath(d, f)), ("$name.csv", "climate_table.csv"))   # bare ground has no trees
         csv = split(strip(cd(() -> FVSjl.run_keyfile("$name.yaml"; output = :csv), d)), '\n'); h = split(csv[1], ',')
         Run(name, d, [Dict(String.(h) .=> String.(split(l, ','))) for l in csv[2:end]])
     end
@@ -50,10 +52,10 @@ end
 function block(kind, name, rest)
     kind == "table" && return table(name, rest)
     kind == "sql" && return sql(name, join(rest, " | "))
-    kind == "file" && return "```" * (endswith(name, ".yaml") ? "yaml" : endswith(name, ".jl") ? "julia" : "text") * "\n" * strip(read(joinpath(FILES, name), String)) * "\n```"
+    kind == "file" && return "```" * (endswith(name, ".yaml") ? "yaml" : endswith(name, ".jl") ? "julia" : endswith(name, ".py") ? "python" : "text") * "\n" * strip(read(joinpath(FILES, name), String)) * "\n```"
     kind == "out" && return script(name)
     kind == "key" && (o = joinpath(mktempdir(), "o.key"); FVSjl.convert_yaml_to_key(joinpath(FILES, "$name.yaml"), o); return "```text\n" * strip(read(o, String)) * "\n```")
-    return land_block(kind, name, rest)
+    return question_block(kind, name, rest)
 end
 "What a script of the tutorials prints, in a folder with the first stand as `grow.key` and `grow.tre`."
 function script(name)
@@ -64,11 +66,13 @@ function script(name)
 end
 "The page with its blocks filled."
 function filled(text)
-    replace(text, r"(<!-- (table|file|key|sql|out|part|report|cuts|flow|branches|losses) ([^|>]*?) *(?:\| *([^>]*?) *)?-->)\n.*?<!-- end -->"s => function (m)
-        h = match(r"<!-- (table|file|key|sql|out|part|report|cuts|flow|branches|losses) ([^|]*?) *(?:\| *(.*?) *)?-->", m)
+    new = replace(text, r"(<!-- (table|file|key|sql|out|part|report|cuts|flow|branches|losses|econ|runs|county) ([^|>]*?) *(?:\| *((?:(?!-->).)*?) *)?-->)\n.*?<!-- end -->"s => function (m)
+        h = match(r"<!-- (table|file|key|sql|out|part|report|cuts|flow|branches|losses|econ|runs|county) ([^|]*?) *(?:\| *(.*?) *)?-->", m)
         rest = h[3] === nothing ? String[] : String.(strip.(split(h[3], '|')))
         h.match * "\n" * block(h[1], h[2], rest) * "\n<!-- end -->"
     end)
+    m = match(r"<!-- (\w+ [^\n]*)-->\n<!-- end -->", new); m === nothing || error("a block without contents: ", m[1])
+    return new
 end
 
 # --- charts ---------------------------------------------------------------------------------------------------------------------------------
@@ -138,19 +142,21 @@ function pictures()
 end
 
 include("landscape_tutorials.jl")
+include("question_tutorials.jl")
 
 function main(args)
-    check = "--check" in args; bad = String[]
+    check = "--check" in args; bad = String[]; only = filter(!startswith("-"), args); wanted(f) = isempty(only) || any(o -> startswith(f, o), only)
     for (f, t) in land_files()                                     # before the pages, which run them
         p = joinpath(LAND, f); isfile(p) && read(p, String) == t || (check ? push!(bad, f) : (mkpath(LAND); write(p, t)))
     end
-    for f in filter(endswith(".md"), readdir(HERE))
+    for f in filter(f -> endswith(f, ".md") && wanted(f), readdir(HERE))
         p = joinpath(HERE, f); s = read(p, String); t = filled(s)
         t == s || (check ? push!(bad, f) : write(p, t))
     end
-    foreach(n -> read(joinpath(FILES, n * ".csv")) == read(joinpath(FILES, TREES)) || push!(bad, n * ".csv"), [PICTURED; "database"])
+    foreach(n -> read(joinpath(FILES, n * ".csv")) == read(joinpath(FILES, TREES)) || push!(bad, n * ".csv"), [PICTURED; "database"; "climate"; "climate_plant"; "disease"; "disease_fir"; "disease_larch"; "healthy_fir"; "healthy_larch"; "fire_rx"; "natural"])
+    isempty(only) || check || return 0
     check && (isempty(bad) || println("out of date: ", join(bad, ", ")); return isempty(bad) ? 0 : 1)
-    mkpath(IMG); foreach(c -> write(joinpath(IMG, c[1] * ".svg"), chart(c[2], c[3], c[4], c[5]; after = c[6])), CHARTS); foreach(((n, t),) -> write(joinpath(IMG, n * ".svg"), t), land_pictures()); pictures()
+    mkpath(IMG); foreach(c -> write(joinpath(IMG, c[1] * ".svg"), chart(c[2], c[3], c[4], c[5]; after = c[6])), [CHARTS; QUESTION_CHARTS]); foreach(((n, t),) -> write(joinpath(IMG, n * ".svg"), t), land_pictures()); pictures()
     println("tutorials written"); return 0
 end
 end

@@ -4,7 +4,11 @@ import { glossary } from './data.mjs'
 const REPO = 'https://github.com/bahaelaila7/FVSjl/blob/master/'
 const TAGS = /^<\/?(StandPlayer|Home|a|b|br|details|summary|div|span|img|sub|sup|kbd|p|table|tr|td|th|em|strong|code|!--)\b/
 
+// the name of the language in the corner of a code block; plain text has none
+const LANGUAGE = { julia: 'Julia', python: 'Python', r: 'R', bash: 'Shell', powershell: 'PowerShell', yaml: 'YAML', sql: 'SQL', csv: 'CSV', fortran: 'Fortran', bibtex: 'BibTeX' }
 export function extend(md) {
+  const fence = md.renderer.rules.fence
+  md.renderer.rules.fence = (...a) => fence(...a).replace(/<span class="lang">([^<]*)<\/span>/, (_, l) => `<span class="lang">${LANGUAGE[l] ?? (l === 'text' ? '' : l)}</span>`)
   // --- text that only looks like HTML
   const esc = md.utils.escapeHtml
   for (const r of ['html_inline', 'html_block']) {

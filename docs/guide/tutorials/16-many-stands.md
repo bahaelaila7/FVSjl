@@ -1,9 +1,9 @@
-# 7. Multiple stands
+# 16. Multiple stands
 
 **Objectives:** running a folder of stands on all processor cores. **Time:** 10 minutes. **Prerequisites:** [First stand](01-first-stand.md) and basic knowledge of Julia.
 
 A forest can consist of thousands of stands. Because the stands do not influence each other, several of them can be simulated at the same time. Stands that share a harvest target or influence
-each other are simulated in a [landscape run](09-landscape-harvest.md).
+each other are simulated in a [landscape run](11-landscape-harvest.md).
 
 ## Script
 
@@ -45,16 +45,4 @@ julia --project -t auto mystands/many.jl mystands
 Runs that write `FVSOut.db` must not share a folder when they run at the same time. Omit the `DATABASE` block, or specify a separate file for each run with `DSNOUT`.
 :::
 
-## Stands of the national forest inventory
-
-The national forest inventory (FIA) of the US Forest Service measures plots throughout the country and [publishes them](https://research.fs.usda.gov/products/dataandtools/fia-datamart)
-in a format that FVS can read. After the SQLite file of a state has been downloaded, FVSjl can export any of its stands to files:
-
-```bash
-fvsjl export SQLITE_FIADB_ID.db @stands.txt mystands --format yaml
-```
-
-`stands.txt` contains one stand number (`STAND_CN`) per line. The exported files have the same form as those of the tutorials and can be modified and run in the same way.
-The export is described in detail in [Tools](../TOOLS.md).
-
-**Next:** [Stepwise simulation](08-step-through.md)
+**Next:** [Stands of the national forest inventory](17-fia-stands.md)

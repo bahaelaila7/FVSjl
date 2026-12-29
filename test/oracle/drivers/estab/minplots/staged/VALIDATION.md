@@ -64,7 +64,7 @@ change is IE-AUTOES only and inert at the default MINREP=50). `test_ie_estock.jl
 still pass (dupnpt=50 compose bit-exact 583.7).
 
 ## Reproduce
-```
+```text
 # oracle .sum A/B (MINPLOTS moves it; PASSALL does not):
 for k in base minplots100 passall1 passall100; do echo $PWD/$k.key | /workspace/.iework/FVSie_g16; done
 # oracle per-tally seed chain:

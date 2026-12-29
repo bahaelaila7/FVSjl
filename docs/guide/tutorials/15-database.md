@@ -1,4 +1,4 @@
-# 6. Database output
+# 15. Database output
 
 **Objectives:** obtaining results for individual trees and for the carbon in the stand. **Time:** 15 minutes. **Prerequisites:** [Thinning](02-thinning.md).
 
@@ -27,6 +27,7 @@ stand:
     - TREELIST: { date: 0 }      # list the trees in every cycle
     - FMIN: {}
     - CARBREPT: {}               # work out the carbon
+    - CARBCUT: {}                # and the carbon in harvested wood
     - END: {}
   treatments:
     - thinbba: { year: 2035, ba: 80 }
@@ -89,6 +90,21 @@ The following table shows the [carbon](../GLOSSARY.md#carbon) in the stand:
 The values are in tons per acre. The carbon in living trees increases by only 3 tons between 2025 and 2035, compared with 7 tons per decade later, because the thinning of 2035
 removed part of it with the wood. The carbon in dead trees and in wood on the ground increases continuously as a result of mortality.
 
+The keyword `CARBCUT` adds the carbon in the harvested wood, in the table `FVS_Hrv_Carbon`. After the thinning of 2035:
+
+<!-- sql database | SELECT Year, Products AS in_products, Landfill AS in_landfills, Energy AS burned_for_energy, Emissions AS emitted, Merch_Carbon_Stored AS still_stored FROM FVS_Hrv_Carbon WHERE Year BETWEEN 2035 AND 2085 -->
+| Year | in_products | in_landfills | burned_for_energy | emitted | still_stored |
+| --- | --- | --- | --- | --- | --- |
+| 2035 | 1.3 | 0 | 0.4 | 0.2 | 1.3 |
+| 2045 | 0.8 | 0.2 | 0.5 | 0.3 | 1.0 |
+| 2055 | 0.6 | 0.3 | 0.6 | 0.3 | 0.9 |
+| 2065 | 0.5 | 0.4 | 0.6 | 0.3 | 0.9 |
+| 2075 | 0.4 | 0.4 | 0.7 | 0.4 | 0.8 |
+| 2085 | 0.4 | 0.4 | 0.7 | 0.4 | 0.8 |
+<!-- end -->
+
+`burned_for_energy` and `emitted` are sums since the harvest. Part of the carbon remains in products and landfills for decades. The total of a stand and its products is the sum of `Total_Stand_Carbon` and `Merch_Carbon_Stored`.
+
 ## Access from Python
 
 ```python
@@ -100,4 +116,4 @@ for year, carbon in db.execute("SELECT Year, Total_Stand_Carbon FROM FVS_Carbon"
 
 All tables and the keywords they require are described in [Output and database](../keywords/output.md).
 
-**Next:** [Multiple stands](07-many-stands.md)
+**Next:** [Multiple stands](16-many-stands.md)
