@@ -278,7 +278,6 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     end
     killed = 0f0; killed_ba = 0f0; killed_vol = 0f0
     v2t = coef_col(coef, :v2t)
-    is_sprout = coef_col(coef, :is_sprouting)            # ESTUMP sprout-species filter (fmkill.f:80 → estump.f)
     # BCROWN (fmeff.f:118-130): crown material burned, tons/ac → BURNCR (FVS_Consumption Consumption_Crowns + smoke).
     # A crown fire first burns CRBURN·PSBURN/100 of the crown debris still waiting to fall (CWD2B) — before this
     # fire's kills are pooled, so only earlier material burns. Only when FMEFF runs (the fire carries).
@@ -354,20 +353,6 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             ck_fire[i] = curkil; fs.firkil[i] += curkil            # FIRKIL(I) = FIRKIL(I) + CURKIL(I) (fmeff.f:546)
             t.tpa[i] -= curkil
             t.tpa[i] < 0f0 && (t.tpa[i] = 0f0)
-            # Fire-killed sprouting trees feed the ESUCKR stump-sprout pool exactly as cutting does: FVS
-            # fmkill.f:80 (ICALL=1, in GRADD after the fire) calls ESTUMP(ISP,DBH,FIRKIL,ITRE,ISHAG) for every
-            # record with FIRKIL>0.00001 — the SAME pool cuts.f:1713 fills. ISHAG = IY(ICYC+1)−BURNYR (yrs
-            # fire→cycle-end = sprout age); live stamp: SIMFIRE is booked at BURNYR=cycle-start ⇒ ISHAG = cyclen
-            # (=fint). Gated by LSPRUT (NOAUTOES/NOSPROUT turn it off) + the per-species is_sprouting flag, so
-            # NOAUTOES keeps the fire kill but suppresses the post-fire sprouts (the 456→177 TPA difference).
-            # esuckr! (simulate.jl, after the fire) then sprouts them. cut_log was freshly cleared by cuts! this
-            # cycle and cuts! runs BEFORE the fire, so these records append cleanly alongside any harvest cuts.
-            s.control.lsprut || curkil <= 0.00001f0 || itrnrm_add!(s, sp)
-            if s.control.lsprut && is_sprout[sp] == 1f0 && curkil > 0.00001f0     # fmkill.f:78 IF (FIRKIL(I) .GT. 0.00001) CALL ESTUMP
-                push!(s.control.cut_log,
-                      (species = Int32(sp), dstmp = d, prem = curkil,
-                       plot = Int32(t.plot_id[i]), ishag = _ishag))
-            end
             killed += curkil
             killed_ba += curkil * 0.005454154f0 * d * d   # fire-killed basal area (ft²/ac, fmfout.f:303)
             # fmfout.f:304-308: CS/LS/NE/SN report merch cubic (MCFV) killed, every other variant TOTAL cubic (CFV)
@@ -399,6 +384,9 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             fs.bioroot += rbio * curkil
         end
         rannput!(s.rng, _fire_rng_save)                   # RANNPUT(SAVESO): roll back the fire's RANN draws
+        # FMKILL(1) (fmkill.f:80, in GRADD after the fire): ESTUMP for every record with FIRKIL > 0.00001, the pool cuts.f:1713 fills too;
+        # without LSPRUT (NOAUTOES, NOSPROUT) no sprouts follow.
+        fmkill_stumps!(s, _ishag)
         # fmeff.f:573-600 (ICALL=0): FMSVTOBJ(FIRTYPE), SVMORT(1,FIRKIL,IYR), TCWD2, FMSVOUT — the SVS fire pictures.
         # FIRTYPE (fmcfir.f:315-337 / fmburn.f:414-422): 1 active or conditional crown, 2 passive, 3 surface.
         if s.svs isa SVSState || dbg_any(s)

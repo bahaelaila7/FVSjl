@@ -5678,7 +5678,9 @@ function root_disease_mn2!(s::StandState, fint::Real)
     rd.mn2_cyc == s.control.cycle && return nothing          # already run this cycle (ahead of the driver's CUTS)
     rd.mn2_cyc = s.control.cycle
     rd.icyc += Int32(1)
-    rd.iyear += Int32(trunc(Int, Float32(fint)))             # rdmn2.f:59 IYEAR = IYEAR + INT(XFINT)
+    # rdmn2.f:59 IYEAR = IYEAR + INT(XFINT), XFINT = OLDFNT (grincr.f:225): the length of the cycle BEFORE, in cycle 1 its own (grincr.f:63-67)
+    _ic = Int(s.control.cycle) + 1
+    rd.iyear += Int32(_ic > 1 ? cycle_year_at(s.control, _ic - 1) - cycle_year_at(s.control, _ic - 2) : trunc(Int, Float32(fint)))
     # grincr.f:281/285 OLDTPA=TPROB, ORMSQD=RMSQD from the cycle-start DENSE (just run by compute_density!) — before CUTS,
     # REGENT's small-tree DBH and the tripling; rd_control!'s RDROOT reads these, not a sum over its (grown) records.
     let t = s.trees, tp = 0f0, sd2 = 0f0, ind1 = _dense_ind1(s.variant)
