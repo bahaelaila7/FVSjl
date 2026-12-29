@@ -23,10 +23,10 @@ function _w_expr!(c::FvsCommon, s::StandState, nodes, last::Int = 0)::Int
         p[top] = x; setval!(c, :ITOPRM, top - 1); put(1000 + top)
     end
     function var(v::String)
-        haskey(nm, v) && return put(nm[v])
+        haskey(nm, v) && return put(nm[v]); i = findfirst(==(v), usr); i === nothing || return put(500 + i)        # also a group defined after the expression
         a = _ev_alpha_const(v, s)                                                # algspp.f, algptg.f: -species, -(1000 + group), -(2000 + group of points)
         a === nothing || return put(a > 0f0 ? -Int(a) : Int(a) - (rstrip(v) in s.control.sp_group_names ? 1000 : 2000))
-        i = findfirst(==(v), usr); put(i === nothing ? 112 : 500 + i)
+        put(112)
     end
     function walk(n)
         if n isa EvHole
@@ -112,5 +112,60 @@ function _w_events!(c::FvsCommon, s::StandState)
     end
     for (k, y) in ex.tstv4; (c[:TSTV4][k] = y; c[:LTSTV4][k] = 1); end
     isempty(ex.bccfsp) || _rst_copy!(c[:BCCFSP], ex.bccfsp); isempty(ex.accfsp) || _rst_copy!(c[:ACCFSP], ex.accfsp)
+    return
+end
+
+const _RST_SST = ((16, 17), (18, 19), (24, 25), (40, 41), (42, 43), (44, 45))      # sstage.f:627-649: class, DBHDOM, ICOVR, XHTLS, XHTSS, XNSTR before and after CUTS
+
+"The event monitor's variables of the fire model and of SSTAGE (EVSET4), and the trees FMTREM keeps of the last removal for TREEBIO."
+function _w_tstv4!(c::FvsCommon, s::StandState, code::Int)
+    x = s.control; e = x.ev_x; code == 7 && return
+    set!(k, y) = isnan(y) || (c[:TSTV4][k] = y; c[:LTSTV4][k] = 1)
+    if haskey(c, :BURNYR) && _ev_fmatv(s)
+        y = e.ifmyr1; code <= 4 && (e.ifmyr1 = Int32(-1))              # FMSDIT comes before stop point 1 (grincr.f:230)
+        for (k, n) in ((20, "FIRE"), (21, "MINSOIL"), (23, "FIREYEAR")); set!(k, _ev_fire_var(n, s)); end
+        e.ifmyr1 = y
+    end
+    if x.strclass_on
+        v = copy(e.sstv); code == 1 && (_ev_sstv!(s, 1); e.sstv[:, 2] .= NaN32); code == 3 && _ev_sstv!(s, 2)      # SSTAGE before stop points 1 and 3 (grincr.f:251, 355)
+        for (i, ks) in enumerate(_RST_SST), j in 1:2; set!(ks[j], e.sstv[i, j]); end
+        copyto!(e.sstv, v)
+    end
+    if e.trem !== nothing && haskey(c, :PREMST)                         # fmevmon.f:376-424
+        setval!(c, :LREMT, true); setval!(c, :ICYCRM, Int(e.trem.cyc) + 1); setval!(c, :ITRNL, length(e.trem.recs))
+        for (i, r) in enumerate(e.trem.recs)
+            c[:ISPCC][i] = Int32(r[1]); c[:DBHC][i] = r[2]; c[:HTC][i] = r[3]; c[:PREMST][i] = r[4]; c[:PREMCR][i] = r[6]
+            for j in 1:6; c[:CROWNWC][i, j] = r[6+j]; end
+        end
+    end
+    if e.salv !== nothing && code in (3, 4) && haskey(c, :SALVSPA)       # fmsalv.f:85-95, 245-246
+        q = e.salv; n = s.fire.snags; setval!(c, :NSNAGSALV, length(q.sp))
+        for i in eachindex(q.sp)
+            c[:SPSSALV][i] = q.sp[i]; c[:DBHSSALV][i] = q.dbh[i]; c[:HARDSALV][i] = q.hard[i]; c[:HTIHSALV][i] = q.hh[i]; c[:HTISSALV][i] = n.htcur_soft[i]
+            c[:HTDEADSALV][i] = n.height[i]; c[:SALVSPA][i, 1] = q.spa1[i]; c[:SALVSPA][i, 2] = q.spa2[i]
+        end
+    end
+    return
+end
+
+function _r_tstv4!(c::FvsCommon, s::StandState, code::Int)
+    x = s.control; e = x.ev_x; code == 7 && return
+    x.strclass_on && for (i, ks) in enumerate(_RST_SST), j in 1:2; e.sstv[i, j] = c[:LTSTV4][ks[j]] != 0 ? c[:TSTV4][ks[j]] : NaN32; end
+    if code in (3, 4) && haskey(c, :SALVSPA) && (n = Int(val(c, :NSNAGSALV))) > 0 && e.salv === nothing
+        _ev_scan_uses!(s)
+        :SALVVOL in e.uses && (e.salv = (sp = Int32.(c[:SPSSALV][1:n]), dbh = c[:DBHSSALV][1:n], hard = c[:HARDSALV][1:n] .!= 0, hh = c[:HTIHSALV][1:n],
+            spa1 = c[:SALVSPA][1:n, 1], spa2 = c[:SALVSPA][1:n, 2], vh = Float32[_ev_fmsvol(s, i, c[:HTIHSALV][i]) for i in 1:n], vs = Float32[_ev_fmsvol(s, i, c[:HTISSALV][i]) for i in 1:n]))
+    end
+    (haskey(c, :PREMST) && val(c, :LREMT) != 0 && Int(val(c, :ICYCRM)) == Int(val(c, :ICYC)) && e.trem === nothing) || return
+    l = [i for i in 1:Int(val(c, :ITRNL)) if c[:PREMST][i] > 0f0 || c[:PREMCR][i] > 0f0]; isempty(l) && return
+    _ev_scan_uses!(s); :TREEBIO in e.uses || return
+    sp = Int.(c[:ISPCC][l]); d = c[:DBHC][l]; h = c[:HTC][l]; q = s
+    if !(_ffe_west_vol(s.variant) || variant_code(s.variant) in ("CS", "LS", "NE", "SN"))      # their stem volume comes from the tree list
+        q = deepcopy(s); q.control.ev_x.mrep = nothing; t = q.trees; t.n = length(l)
+        for i in eachindex(l); t.species[i] = sp[i]; t.dbh[i] = d[i]; t.height[i] = h[i]; t.tpa[i] = 1f0; end
+        compute_volumes!(q)
+    end
+    e.trem = (; cyc = Int32(Int(val(c, :ICYCRM)) - 1), recs = NTuple{12,Float32}[(Float32(sp[k]), d[k], h[k], c[:PREMST][i], _fmsvl2_live_total(q, k, sp[k], d[k], h[k]),
+              c[:PREMCR][i], ntuple(j -> c[:CROWNWC][i, j], 6)...) for (k, i) in enumerate(l)])
     return
 end

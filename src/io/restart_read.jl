@@ -61,6 +61,7 @@ FVS still has its values of what the file does not store.
 """
 function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun; case::Int = 1, prev::Union{Nothing,StandState} = nothing, stumps::Vector{CutRecord} = CutRecord[])::KeyRun
     v = lowercase(variant_code(variant))
+    _order_acts!(c)
     kr = KeywordReader(IOBuffer(join(stand_cards(c, v), '\n') * "\n")); kr.name = _keyfn(r.stem)
     rd = StandReader(kr, r.stem2, variant, true, nothing, true, case - 1, false, (r.date, r.time), UInt8[], Int32(0))
     lists = ListUnits(kr, r.stem); lists.base = r.stem2
@@ -145,7 +146,7 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         d = s.density; copyto!(d.ptbal_stale, 1, c[:PTBALT], 1, n); d.ptbal_stale_n = n; d.pct_stale = c[:PCT][1:n]; np = length(d.point_ba); pt(f) = Float32[i <= length(c[f]) ? c[f][i] : 0f0 for i in 1:np]
         d.dense_stale = vcat(Float32[val(c, f) for f in (:BA, :AVH, :RMSQD, :RELDEN, :TPROB)], pt(:PTBAA), pt(:PCCF), pt(:PTPA))
     end
-    _r_fire!(c, s, code; vol = K.col !== nothing); _r_keys!(c, s, code); (code == 7 || K.run !== nothing) && _r_rd!(c, s, code); _r_climate!(c, s, code); _r_cover!(c, K, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
+    _r_fire!(c, s, code; vol = K.col !== nothing); K.run === nothing || _r_tstv4!(c, s, code); _r_keys!(c, s, code); (code == 7 || K.run !== nothing) && _r_rd!(c, s, code); _r_climate!(c, s, code); _r_cover!(c, K, code); _r_econ!(c, s); _r_organon!(c, s, code); _r_ak!(c, s)
     return
 end
 

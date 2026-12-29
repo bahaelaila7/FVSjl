@@ -29,7 +29,7 @@ end
 "The expression whose codes start at `k` (those of a list of arguments end with `PARMS`)."
 function _expr_text(c::FvsCommon, k::Int)::String
     cod = c[:IEVCOD]; p = c[:PARMS]; nm = _ev_codes(); st = String[]
-    pop(n) = (n <= length(st) || error("restart file: the event monitor's code at $k"); a = st[end-n+1:end]; resize!(st, length(st) - n); a)
+    pop(n) = (n <= length(st) || return fill("0", n); a = st[end-n+1:end]; resize!(st, length(st) - n); a)      # too few operands: `_malformed`
     while (i = Int(cod[k])) != 0
         k += 1
         if i < 0; push!(st, i > -1000 ? string(-i) : string("(", i + (i > -2000 ? 1000 : 2000), ")"))      # a species, a group of species or points (algevl.f:112-122)
@@ -45,6 +45,19 @@ function _expr_text(c::FvsCommon, k::Int)::String
         end
     end
     return isempty(st) ? "NO" : st[end]
+end
+"""The code at `k` as ALGCMP leaves a malformed expression, `1/`, `AND`, `3 4`, which no other card gives exactly; `nothing` for a well-formed one."""
+function _malformed(c::FvsCommon, k::Int)::Union{Nothing,EvNode}
+    cod = c[:IEVCOD]; nm = _ev_codes(); h = EvHole(); r = EvNode[]; n = 0; bad = false
+    while (i = Int(cod[k])) != 0
+        k += 1; na = i in (1, 16) || 22 <= i <= 34 ? 1 : haskey(_EV_OPTEXT, i) ? 2 : i >= 10000 ? i % 100 : 0
+        bad |= n < na; n += 1 - na
+        push!(r, i == 1 ? EvUn(:not, h) : i == 16 ? EvUn(:neg, h) : haskey(_EV_OPTEXT, i) ? EvBin(_ALG_BINSYM[i], h, h) : 22 <= i <= 34 ? EvFun(Symbol(nm[i]), h, EvNum(0f0)) :
+                 i >= 10000 ? (nm[i-na] == "TIME" ? EvTime(EvNode[h for _ in 1:na]) : EvCall(_EV_CALL[nm[i-na]], EvNode[h for _ in 1:na])) :
+                 i < 0 ? EvNum(i > -1000 ? -i : i + (i > -2000 ? 1000 : 2000)) : i == 900 ? EvVar("RANN") : 500 < i < 900 ? EvVar(fstr(c, :CTSTV5, i - 500)) :
+                 i > 1000 ? EvNum(c[:PARMS][i-1000]) : EvVar(get(nm, i, "NO")))
+    end
+    return bad || n != 1 && !isempty(r) ? EvPostfix(r) : nothing
 end
 "`t` in records of at most `n` characters: a trailing & joins them."
 function _wrap(t::String, n::Int = 70)::Vector{String}
@@ -128,9 +141,15 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
     return (b, [_card(kw, f...)])
 end
 
-"The activities outside the events in the order of FVS (IOPSRT): a keyword for all cycles has its last one in its first place."
-function _card_order(c::FvsCommon)::Vector{Int}
-    n = Int(val(c, :IMGL)) - 1; o = Int.(c[:IOPSRT][1:n]); return isperm(o) ? o : collect(1:n)
+"""The activities outside the events, those still to be done in the order of FVS (IOPSRT): a keyword for all cycles has its last ones at its first
+places, in reverse. OPDONE has given the others new numbers in that order: they keep their places."""
+function _order_acts!(c::FvsCommon)
+    n = Int(val(c, :IMGL)) - 1; r = collect(1:n); o = Int.(c[:IOPSRT][1:n]); isperm(o) || return
+    todo(i) = c[:IACT][i, 4] == 0
+    r[filter(todo, 1:n)] = filter(todo, o); issorted(r) && return
+    c[:IACT][1:n, :] = c[:IACT][r, :]; for f in (:IDATE, :ISEQ); c[f][1:n] = c[f][r]; end
+    z = invperm(r); for f in (:IOPSRT, :IOPCYC), i in 1:n; k = c[f][i]; 1 <= k <= n && (c[f][i] = z[k]); end                    # places of activities (opcset.f)
+    return
 end
 "The cards of all activities and events of the record; `Vector{(block, lines)}` joined into one text, each block opened once per run of activities."
 function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
@@ -140,7 +159,7 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
         append!(out, l)
     end
     done() = put("", String[])
-    for i in _card_order(c); put(_act_cards(c, i, met)...); end
+    for i in 1:Int(val(c, :IMGL))-1; put(_act_cards(c, i, met)...); end
     done()
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for e in 1:Int(val(c, :IEVT))-1
@@ -162,17 +181,39 @@ function _check_cards(c::FvsCommon, s::StandState)
     o = _opcom(s); r = Any[]; p(P, A, i) = A[i, 2] > 0 ? P[Int(A[i, 2]):Int(A[i, 3])] : Float32[]
     ev = (Int(val(c, :IEPT))+1):size(c[:IACT], 1)
     n = Int(val(c, :IMGL)) - 1; (o.imgl - 1 == n && o.iept == val(c, :IEPT)) || push!(r, (:count, (n, Int(val(c, :IEPT))), (o.imgl - 1, o.iept)))
-    ord = _card_order(c)
-    for j in Iterators.flatten((1:min(n, o.imgl - 1), max(o.iept + 1, first(ev)):last(ev)))
-        i = j <= n ? ord[j] : j; a = p(c[:PARMS], c[:IACT], i); b = p(o.parms, o.iact, j); k = c[:IACT][i, 1]; k == 33 && (a = a[2:2]; b = b[2:2])
-        (k == o.iact[j, 1] && c[:IDATE][i] == o.idate[j] && isequal(a, b)) || push!(r, (i, Int(k), Int(c[:IDATE][i]), a, Int(o.iact[j, 1]), Int(o.idate[j]), b))
+    for i in Iterators.flatten((1:min(n, o.imgl - 1), max(o.iept + 1, first(ev)):last(ev)))
+        a = p(c[:PARMS], c[:IACT], i); b = p(o.parms, o.iact, i); k = c[:IACT][i, 1]; k == 33 && (a = a[2:2]; b = b[2:2])
+        (k == o.iact[i, 1] && c[:IDATE][i] == o.idate[i] && isequal(a, b)) || push!(r, (i, Int(k), Int(c[:IDATE][i]), a, Int(o.iact[i, 1]), Int(o.idate[i]), b))
     end
     return r
 end
 
+"The malformed expressions of COMPUTE and IF."
+function _exact_exprs!(c::FvsCommon, s::StandState)
+    x = s.control; a = c[:IACT]; P = c[:PARMS]; k = 0
+    expr(i) = a[i, 1] == 33 && a[i, 3] - a[i, 2] >= 2 && P[a[i, 2]+2] > 0f0 ? _malformed(c, Int(P[a[i, 2]+2])) : nothing
+    for i in 1:Int(val(c, :IMGL))-1
+        a[i, 1] in (33, 101, 102) || continue; (k += 1) <= length(x.compute_defs) || return
+        y = expr(i); y === nothing || (d = x.compute_defs[k]; x.compute_defs[k] = (d[1], d[2], y))
+    end
+    g = 1; ng = Int(val(c, :IEVA)) - 1
+    for (e, q) in enumerate(x.conditionals)
+        y = _malformed(c, Int(c[:IEVNTS][e, 1])); y === nothing || (q.cond = y); leg = 0
+        while g <= ng && c[:IEVACT][g, 1] == e
+            leg += 1; l = Int(c[:IEVACT][g, 4]) > 0 && leg <= length(q.legs) ? Int(c[:IEVACT][g, 4]) + 1 : 0
+            l > 0 && for (j, (kind, z)) in enumerate(q.legs[leg].items)
+                kind === :compute || continue; l = something(findprev(i -> a[i, 1] in (33, 101, 102), axes(a, 1), l - 1), 0); l < Int(c[:IEVACT][g, 5]) && break
+                y = expr(l); y === nothing || (q.legs[leg].items[j] = :compute => (z[1], z[2], y))
+            end
+            g += 1
+        end
+    end
+    return
+end
+
 "The numbers of the record in place of those the handlers made of the cards, where a card of 10 characters or its unit has lost the last digit."
 function _exact_acts!(c::FvsCommon, s::StandState)
-    x = s.control; a = c[:IACT]; near(p, q) = p != q && isapprox(p, q; rtol = 1f-5)
+    _exact_exprs!(c, s); x = s.control; a = c[:IACT]; near(p, q) = p != q && isapprox(p, q; rtol = 1f-5)
     lists = Vector{ScheduledActivity}[getfield(o, f) for o in (x, x.acts, x.ev_x) for f in fieldnames(typeof(o)) if fieldtype(typeof(o), f) === Vector{ScheduledActivity}]
     for i in 1:size(a, 1)
         (a[i, 2] > 0 && a[i, 3] >= a[i, 2] && (i < val(c, :IMGL) || i > val(c, :IEPT))) || continue

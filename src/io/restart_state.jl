@@ -185,7 +185,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     end
     code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
-    _w_fire!(c, K, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s); _w_svs!(c, s, code)
+    _w_fire!(c, K, code); _w_tstv4!(c, s, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s); _w_svs!(c, s, code)
     return c
 end
 
@@ -368,7 +368,7 @@ const _RST_TR = (:TRTPA, :TRTCUFT, :TRMCUFT, :TRSCUFT, :TRBDFT)      # disply.f:
 # The density as the last DENSE before the stop point left it, and the values GRINCR keeps of the stand before and after CUTS.
 function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; m = _mrep(s); n = Int(s.trees.n); d = s
-    code == 7 || _rst_copy!(c[:WK2], code < 5 ? Float32[_ev_wk2(s, i) for i in 1:n] : s.trees.mort_pa, n)      # before growth: the dead of the last cycle (evldx.f:310)
+    code == 7 || _rst_copy!(c[:WK2], 1 < code < 5 ? Float32[_ev_wk2(s, i) for i in 1:n] : s.trees.mort_pa, n)      # before growth: the dead of the last cycle (evldx.f:310)
     code in (3, 4) && setval!(c, :ATSDIX, stand_sdimax(s))                              # grincr.f:332, before the stop point
     if code == 6                                    # DENSE after UPDATE: FVSjl has the points' density of before
         d = deepcopy(s); d.control.ev_x.mrep = nothing; compute_density!(d); dt = d.trees; dd = d.density
