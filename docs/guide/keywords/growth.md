@@ -1,12 +1,12 @@
 # Growth and mortality
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
-These keywords adjust FVS's growth, mortality, and calibration machinery. Two broad
-families live here: **calibration controls** (how FVS tunes its diameter/height-growth
-equations to your inventory, and the large-/small-tree correction terms `COR`) and
+These keywords adjust the growth, mortality and calibration calculations of FVS. They form two
+groups: **calibration controls** (how FVS adjusts its diameter/height-growth
+equations to the inventory, and the large-/small-tree correction terms `COR`) and
 **modifiers** (multipliers, one-shot scalers, forced mortality, size caps, and top-damage
-events that bend the projection).
+events that modify the projection).
 
 > **Shared DBH-window convention.** Several cards carry a `dbh_min`(4)/`dbh_max`(5) pair
 > that restricts the effect to trees inside it. FVS uses a **half-open** window `[dbh_min,
@@ -21,17 +21,17 @@ events that bend the projection).
 
 > **Multiplier precedence.** For the persistent multipliers (`BAIMULT`, `HTGMULT`,
 > `MORTMULT`, `CRNMULT`, `REGDMULT`, `REGHMULT`) the most recent card dated on or before
-> the cycle wins, and a species-specific card beats an all-species (`species = 0`) card of
-> the same date. The multiplier persists from its date onward; there is no useful default
-> for the multiplier field itself — a blank reads `0.0` (which zeroes growth), so always
-> supply it.
+> the cycle applies, and a species-specific card takes precedence over an all-species (`species = 0`) card of
+> the same date. The multiplier persists from its date onward; the multiplier field has no useful
+> default: a blank field is read as `0.0`, which sets growth to zero. Always
+> specify the multiplier.
 
 #### GROWTH
 **What it does:** Declares the *type and measurement period* of the input growth data that
-FVS uses when it self-calibrates its diameter- and height-growth equations to your stand
-(the `LSTART`/calibration pass). It does not itself add growth — it tells the calibrator
-how to read the DG/HTG fields on the tree records (an increment vs. a past diameter) and
-over how many years they were measured, so the fitted correction (`COR`) is on the right
+FVS uses when it self-calibrates its diameter- and height-growth equations to the stand
+(the `LSTART`/calibration pass). It does not add growth; it specifies for the calibration
+how to interpret the DG/HTG fields on the tree records (an increment vs. a past diameter) and
+over how many years they were measured, so the fitted correction (`COR`) has the correct
 basis. The past-DBH readings (`idg` = 1 or 3) and other periods are applied too.
 
 **Parameters:**
@@ -41,6 +41,9 @@ basis. The past-DBH readings (`idg` = 1 or 3) and other periods are applied too.
 - `ihtg`(3) — height-data type (analogous to `idg`). Default `0`.
 - `htg_period`(4) — FINTH, the height-growth measurement period in years. Default `5`.
 - `mort_period`(5) — FINTM, the mortality-observation period in years. Default `5`.
+
+The calibration of the height growth of **small trees** always assumes a period of 5 years when the period is given with this keyword; only the column `HTG_MEASURE` of a database sets it.
+This is the behavior of FVS. If heights were measured over another period, convert the height growth of small trees to 5 years.
 
 **Example:**
 ```text
@@ -52,17 +55,17 @@ GROWTH           2.0       5.0       0.0
 *Declares the diameter-growth field as a 5-year increment and supplies no measured height growth.*
 
 #### NOCALIB
-**What it does:** Turns **off** FVS's diameter-growth *self-calibration* (`LDGCAL`) for a
-species. Normally FVS compares the growth implied by your inventory's DG measurements to
+**What it does:** Disables the diameter-growth *self-calibration* of FVS (`LDGCAL`) for a
+species. Normally FVS compares the growth implied by the DG measurements of the inventory to
 its model prediction and fits a per-species scale correction (the `COR` factor) so the
-projection starts consistent with your data; `NOCALIB` skips that fit and uses the raw,
-uncalibrated coefficients instead. Use it when your DG measurements are unreliable or you
-want the pure regional model. (SN also clears the height self-calibration flag, but FVSjl
-does no large-tree height self-calibration, so nothing is left to turn off for heights.)
+projection starts consistent with the data; `NOCALIB` omits this fit and uses the raw,
+uncalibrated coefficients instead. It is appropriate when the DG measurements are unreliable or
+the uncalibrated regional model is required. (SN also clears the height self-calibration flag, but FVSjl
+does no large-tree height self-calibration, so there is no height calibration to disable.)
 
 **Parameters:**
 
-- `species`(1) — species to un-calibrate: `0`/blank = all, `−N` = SPGROUP *N*, else a code. Default all.
+- `species`(1) — species to exclude from calibration: `0`/blank = all, `−N` = SPGROUP *N*, else a code. Default all.
 
 **Example:**
 ```text
@@ -77,8 +80,8 @@ NOCALIB          0.0
 **What it does:** Reads a table of per-species **large-tree diameter-growth corrections**
 (`COR2`). Each value is added as `ln(COR2)` to the diameter-growth constant `DGCON`
 *before* calibration (dgf.f), so it directly scales the large-tree DDS (diameter-squared
-growth) of that species — a way to hand-tune large-tree diameter growth up or down when
-you have local knowledge the regional model lacks. The correction terms are read from the
+growth) of that species and can be used to adjust
+large-tree diameter growth to local information that is not included in the regional model. The correction terms are read from the
 **continuation line(s)** that follow the keyword, `8F10.0` (eight 10-column fields per
 line), one value per species in species-index order; a blank field reads `0.0` and (being
 `≤ 0`) applies no correction.
@@ -102,7 +105,7 @@ READCORD
 **What it does:** Re-enables the previously-read `READCORD` diameter corrections **without
 reading a new block** — the multi-stand carry-over form. In a run that projects several
 stands, one stand's `READCORD` table can be reused by a later stand with a bare `REUSCORD`
-card, avoiding re-typing the values.
+card, so that the values do not have to be entered again.
 
 **Parameters:** None.
 
@@ -155,7 +158,7 @@ REUSCORH
 #### READCORR
 **What it does:** Reads a table of per-species **small-tree height-growth corrections**
 (`RCOR2`). The value is the small-tree height constant `RHCON` — a multiplier on the
-seedling/sapling (REGENT) height-growth constant (regent.f), so it tunes the height growth
+seedling/sapling (REGENT) height-growth constant (regent.f), so it adjusts the height growth
 of the smallest trees, below the large-tree model's DBH threshold. Same continuation-block
 layout as the other `READCOR*` cards.
 
@@ -193,15 +196,15 @@ REUSCORR
 **What it does:** Multiplies **large-tree diameter growth** — specifically the diameter-
 squared / basal-area increment (`DDS`) — of the selected species from the given date
 onward. FVS applies it as `ln(multiplier)` added to `ln(DDS)` (dgdriv.f), so a multiplier
-of `1.20` grows diameters 20 % faster in the DDS sense. Use it to nudge diameter growth for
-a species or the whole stand (e.g. to reflect a fertilization or genetic-gain effect the
-base model doesn't capture). Not DBH-windowed.
+of `1.20` increases growth in terms of DDS by 20 %. It is used to adjust the diameter growth of
+a species or the whole stand (e.g. to reflect a fertilization or genetic-gain effect that the
+base model does not include). Not DBH-windowed.
 
 **Parameters:**
 
 - `date`(1) — cycle/year the multiplier takes effect. Default cycle 1.
 - `species`(2) — target species (`0` = all). Default all.
-- `multiplier`(3) — the DDS multiplier (no default — supply it).
+- `multiplier`(3) — the DDS multiplier (no default; must be specified).
 
 **Example:**
 ```text
@@ -260,7 +263,7 @@ CRNMULT       2005.0       0.0       1.1       5.0      20.0
 #### REGDMULT
 **What it does:** Multiplies **small-tree (regeneration) diameter growth** for the selected
 species from the given date — the seedling/sapling analogue of `BAIMULT`, applied inside
-the REGENT small-tree model rather than the large-tree DDS model. Useful for tuning early
+the REGENT small-tree model rather than the large-tree DDS model. It is used to adjust the early
 diameter development of regenerating cohorts. Not DBH-windowed.
 
 **Parameters:**
@@ -302,8 +305,8 @@ REGHMULT      2005.0      11.0       0.9
 **What it does:** Sets `DGSD`, the number of standard deviations to which the **stochastic
 serial-correlation diameter-growth variation** is bounded. FVS adds a random, serially-
 correlated perturbation to each tree's diameter growth (the `DGSCOR` machinery); `DGSD`
-caps how far that perturbation can stray from the mean. The default is `2.0`; setting
-`DGSD < 1` turns the random variation **off** entirely, giving deterministic diameter
+limits the deviation of that perturbation from the mean. The default is `2.0`; setting
+`DGSD < 1` disables the random variation entirely, giving deterministic diameter
 growth — the usual choice for reproducible, non-Monte-Carlo runs.
 
 **Parameters:**
@@ -317,12 +320,12 @@ DGSTDEV          0.0
 ```yaml
 - DGSTDEV: { value: 0 }
 ```
-*Turns off the stochastic diameter-growth variation (deterministic growth).*
+*Disables the stochastic diameter-growth variation (deterministic growth).*
 
 #### SERLCORR
 **What it does:** Sets the two ARMA(1,1) **serial-correlation** parameters of the stochastic
 diameter growth. "Serial correlation" means a tree that grew faster than predicted one
-cycle tends to keep doing so the next — the perturbations are correlated through time
+cycle tends to do so in the next as well: the perturbations are correlated over time
 rather than independent. Field 1 is the autoregressive term `BJPHI` and field 2 the
 moving-average term `BJTHET`; together they define the autocorrelation series (`autcor`),
 so changing them alters the per-cycle variance/covariance of the DG perturbations.
@@ -351,7 +354,7 @@ a blank field restarts the stream from its saved seed.
 
 **Parameters:**
 
-- `seed`(1) — RNG seed. Non-zero ⇒ install that seed (forced odd); `0` ⇒ a seed from the clock (GETSED), so two runs differ, as in FVS; blank ⇒ restart from the saved seed.
+- `seed`(1) — RNG seed. Non-zero ⇒ install that seed (forced odd); `0` ⇒ a seed from the clock (GETSED), so that two runs differ, as in FVS; blank ⇒ restart from the saved seed.
 
 **Example:**
 ```text
@@ -365,10 +368,10 @@ RANNSEED     55329.0
 #### FIXDG
 **What it does:** A **one-shot** diameter-growth scaler. In the single cycle whose year
 range contains the keyword date, it multiplies the diameter increment (`DG`) of every
-matching tree by `value`, then reverts — unlike `BAIMULT`, which persists. It fires after
+matching tree by `value`; unlike `BAIMULT`, it does not persist. It is applied after
 all growth is computed but before mortality, so the mortality model sees the scaled growth,
-and the tripled upper/lower records get the same factor. Use it to model a one-time growth
-shock (e.g. a drought year, a release treatment) confined to one cycle. DBH-windowed
+and the tripled upper/lower records receive the same factor. It is used to model a one-time change
+in growth (e.g. a drought year, a release treatment) confined to one cycle. DBH-windowed
 (`[dbh_min, dbh_max)`); multiple `FIXDG` cards in the same cycle compound in keyword order.
 
 **Parameters:**
@@ -386,12 +389,12 @@ FIXDG         2015.0       0.0       0.7       0.0      12.0
 ```yaml
 - FIXDG: { date: 2015, species: 0, value: 0.7, dbh_min: 0, dbh_max: 12 }
 ```
-*In the 2015 cycle only, cuts diameter growth to 70 % for all trees under 12" DBH (a one-year drought shock).*
+*In the 2015 cycle only, cuts diameter growth to 70 % for all trees under 12" DBH (a one-year drought).*
 
 #### FIXHTG
 **What it does:** The one-shot height-growth analogue of `FIXDG`: in the cycle containing
-the date, multiply the height increment (`HTG`) of every matching tree by `value`, then
-revert. Same firing point (after growth, before mortality) and same tripled-record handling.
+the date, multiply the height increment (`HTG`) of every matching tree by `value`,
+without a lasting effect. The point of application (after growth, before mortality) and the treatment of tripled records are the same.
 DBH-windowed (`[dbh_min, dbh_max)`); same-cycle cards compound in order.
 
 **Parameters:**
@@ -414,21 +417,21 @@ FIXHTG        2015.0      11.0       0.5
 #### FIXMORT
 **What it does:** A **one-shot forced-mortality override** applied in the cycle containing
 the date, after the normal BA/self-thinning mortality (morts.f). It sets or adjusts the
-periodic mortality rate for matching trees to a user value — a way to inject a specific
-kill (a known insect/disease event, a sanitation cut modeled as mortality) instead of
-relying on the background mortality model. How the given rate combines with the model's own
+periodic mortality rate for matching trees to a user-defined value. It is used to represent specific
+mortality (a known insect or disease event, a sanitation cut modeled as mortality) in place of
+the background mortality model. How the given rate combines with the model's own
 rate is controlled by the `combine` option. The rate is clamped to `[0,1]` unless
 `combine = 3` (multiply). DBH-windowed (`[dbh_min, dbh_max)`).
 
 **Parameters:**
 
-- `date`(1) — cycle/year the override fires. Default cycle 1.
+- `date`(1) — cycle/year in which the override is applied. Default cycle 1.
 - `species`(2) — target species (`0` = all). Default all.
 - `mort_rate`(3) — the mortality rate/period, meaning set by `combine`.
 - `dbh_min`(4) — window lower bound (half-open). Default `0`.
 - `dbh_max`(5) — window upper bound (half-open). Default `999`.
 - `combine`(6) — how to apply the rate: `0` replace the model rate (default), `1` add, `2` take the max, `3` multiply. (When absent, rate is capped at 1.)
-- `point_flag`(7) — point/size-concentration flag; `≥ 10` concentrates the kill by tree size (10 from below, 20 from above), 1 onto points. Default `0`.
+- `point_flag`(7) — point/size-concentration flag; `≥ 10` concentrates the mortality by tree size (10 from below, 20 from above), 1 onto points. Default `0`.
 
 **Example:**
 ```text
@@ -442,8 +445,8 @@ FIXMORT       2020.0       0.0      0.25       6.0      99.0       2.0
 #### MORTMULT
 **What it does:** Multiplies the **background mortality rate** of matching trees from the
 given date onward (morts.f) — a persistent scaler, unlike the one-shot `FIXMORT`. A
-multiplier above 1 kills faster, below 1 slower; combined with the DBH window it can, e.g.,
-elevate mortality only in a small-diameter class. Use it to represent a chronic stressor
+multiplier above 1 increases mortality, below 1 decreases it; combined with the DBH window it can, e.g.,
+elevate mortality only in a small-diameter class. It is used to represent a chronic stress factor
 (ongoing disease pressure) or to reduce mortality where the base model over-predicts.
 DBH-windowed (`[dbh_min, dbh_max)`).
 
@@ -466,12 +469,12 @@ MORTMULT      2005.0      11.0       2.0       0.0       5.0
 
 #### MORTMSB
 **What it does:** Enables the alternate **"mature-stand breakup"** mortality model — a
-DBH-range kill routine (`msbmrt.f`) that replaces the normal density-driven mortality once
+DBH-range mortality routine (`msbmrt.f`) that replaces the normal density-driven mortality once
 the stand's quadratic mean diameter reaches a threshold, modeling the accelerating breakup
 of an old, large-tree stand. The six fields set the QMD trigger, the slope of the breakup
 mortality relationship, an efficiency, the DBH window it acts on, and a method flag. Field
-validation mirrors FVS exactly: any out-of-range field prints an error and **resets all six
-parameters to their MSB-off defaults** (so a bad card disables the alternate model rather
+validation is identical to that of FVS: any out-of-range field prints an error and **resets all six
+parameters to their MSB-off defaults** (so an invalid card disables the alternate model rather
 than partially applying it).
 
 **Parameters:**
@@ -490,16 +493,16 @@ MORTMSB         20.0      -3.0      0.90       5.0      40.0       1.0
 ```yaml
 - MORTMSB: { qmd: 20, slope: -3.0, efficiency: 0.90, dbh_min: 5, dbh_max: 40, method: 1 }
 ```
-*Switches on mature-stand-breakup mortality once QMD reaches 20", applied to trees of 5–40" DBH with slope −3.0.*
+*Enables mature-stand-breakup mortality once QMD reaches 20", applied to trees of 5–40" DBH with slope −3.0.*
 
 #### TREESZCP  *(SIZCAP)*
 **What it does:** Imposes a per-species **maximum tree size** (a diameter cap, and
 optionally a height cap). Once a tree reaches the cap, FVS stops it from growing past the
 limit — the cap governs diameter growth (dgbnd), height growth (htgf), and, unless the
 no-mortality flag is set, applies an annual mortality rate to the capped trees (a size-cap
-mortality floor in morts.f). Use it to keep a species from growing to unrealistic sizes on
-a good site, or to model a species that "tops out". There is **no date field** — the cap
-holds for the whole projection. (`SIZCAP` is the internal array name; the recognized
+mortality floor in morts.f). It is used to prevent unrealistic tree sizes on
+productive sites, or to model a species with a limited maximum size. There is **no date field** — the cap
+applies to the whole projection. (`SIZCAP` is the internal array name; the recognized
 keyword is `TREESZCP`.)
 
 **Parameters:**
@@ -507,7 +510,7 @@ keyword is `TREESZCP`.)
 - `species`(1) — target species: `0` = all, `−N` = SPGROUP *N*, else a code. Default all.
 - `dbh_cap`(2) — maximum DBH (in). Default `999`.
 - `mort_rate`(3) — annual mortality rate applied to trees at the cap. Default `1`.
-- `no_mort_flag`(4) — IDMFLG; if set, suppress the cap mortality (grow-cap only). Default `0`.
+- `no_mort_flag`(4) — IDMFLG; if set, no mortality is applied at the cap (growth limit only). Default `0`.
 - `ht_cap`(5) — maximum height (ft); `> 0` to activate. Default `999`.
 
 **Example:**
@@ -520,10 +523,10 @@ TREESZCP        11.0      30.0      0.05       0.0     120.0
 *Caps species 11 at 30" DBH and 120 ft tall, applying a 5 % annual mortality to trees that reach the cap.*
 
 #### NOHTDREG
-**What it does:** Switches the per-species **height–diameter (HT-DBH) calibration** (`LHTDRG`). Despite the "NO" in its
-name it works both ways: field 2 > 0 turns the calibration on, blank or zero turns it off. With it on, a species with at
-least three measured heights gets its own Wykoff intercept, and that curve then fills in missing heights, gives small and
-newly established trees their diameter, and sets sprout diameters. All 24 variants support both settings.
+**What it does:** Enables or disables the per-species **height–diameter (HT-DBH) calibration** (`LHTDRG`). Contrary to its
+name, it has both functions: field 2 > 0 enables the calibration, blank or zero disables it. If it is enabled, a species with at
+least three measured heights receives a separate Wykoff intercept, and the resulting curve is used to estimate missing heights, the
+diameters of small and newly established trees, and sprout diameters. All 24 variants support both settings.
 
 **Parameters:**
 
@@ -539,21 +542,21 @@ NOHTDREG         0.0       0.0
 ```yaml
 - NOHTDREG: { species: 0, invoke: 0 }
 ```
-*Turns the HT-DBH calibration off for all species (already the default in SN).*
+*Disables the HT-DBH calibration for all species (already the default in SN).*
 
 #### HTGSTOP
 **What it does:** A scheduled **top-damage event** that *scales height growth* (htgstp.f,
-activity 110) — a way to model a top-damaging disturbance (ice, wind, browse) that stunts
+activity 110). It represents a disturbance (ice, wind, browsing) that reduces
 height development without necessarily killing the top. In the cycle containing the date,
 for each matching-species tree whose **height** falls in the window `(HT1, HT2]`, the height
 increment is multiplied by a kill proportion `PKIL` drawn from `BACHLO(AVEPRB, STDPBR)`
 (deterministic and equal to `AVEPRB` when `STDPBR ≤ 0`); a per-tree probability `PRB < 1`
-can let some trees escape via an RNG draw. Runs after tripling/mortality, before the height
+allows some trees to remain unaffected, based on a random draw. It is applied after tripling/mortality, before the height
 increment is applied.
 
 **Parameters:**
 
-- `date`(1) — cycle/year the event fires. Default cycle 1.
+- `date`(1) — cycle/year of the event. Default cycle 1.
 - `species`(2) — target species: `0`/negative = all/group. Default all.
 - `ht_min`(3) — HT1, lower height bound (ft, exclusive). Default `0`.
 - `ht_max`(4) — HT2, upper height bound (ft, inclusive). Default `9999`.
@@ -582,7 +585,7 @@ in `HTGSTOP` (`BACHLO(AVEPRB, STDPBR)`, `PRB`).
 
 **Parameters:**
 
-- `date`(1) — cycle/year the event fires. Default cycle 1.
+- `date`(1) — cycle/year of the event. Default cycle 1.
 - `species`(2) — target species: `0`/negative = all/group. Default all.
 - `ht_min`(3) — HT1, lower height bound (ft, exclusive). Default `0`.
 - `ht_max`(4) — HT2, upper height bound (ft, inclusive). Default `9999`.
@@ -597,9 +600,9 @@ TOPKILL       2010.0       0.0      25.0    9999.0       1.0       0.3       0.0
 ```yaml
 - TOPKILL: { date: 2010, species: 0, ht_min: 25, ht_max: 9999, prob: 1.0, mean_severity: 0.3, sd_severity: 0 }
 ```
-*In 2010, tops-kills 30 % of the height of every tree taller than 25 ft, recording a permanent broken top on large trees.*
+*In 2010, top-kills 30 % of the height of every tree taller than 25 ft, recording a permanent broken top on large trees.*
 
-### Crown width, canopy cover and frozen ground
+### Crown width, canopy cover and permafrost
 
 | Keyword | Fields and effect |
 |---|---|

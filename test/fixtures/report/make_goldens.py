@@ -5,8 +5,8 @@ reads a file and that file (relative to test/fixtures). The tree file with the k
 hold nearly every kind of line FVS printed there. A name's tables come from the tests of the folder that holds its keyword file.
 Run from this directory:  python3 make_goldens.py [/path/to/oracle/dir] [name filter]
 Runs FVS<v>_up (USECFIM cases: FVS<v>_cfim, docs/FVS_SOURCE_BUGS.md) in a scratch directory and writes live/<name>.out.gz; the version, run date and
-run time are masked."""
-import gzip, os, re, shutil, subprocess, sys, tempfile
+run time are masked. keys/left_*.key: see `left`."""
+import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 FLT = sys.argv[2] if len(sys.argv) > 2 else ''
@@ -46,7 +46,22 @@ def run(l):
         with open(os.path.join(here, 'live', name + '.out.gz'), 'wb') as g: g.write(gzip.compress(mask(out), 9, mtime=0))
     return f'{name} rc={rc}'
 
+def left(k):
+    """keys/left_<v>_<name>.key: the work files that stay (_genrpt, _RegenRpt), the stand pictures' index and the first line of the pictures, and
+    the number of cases in the database"""
+    v = k.split('_')[1]; d = tempfile.mkdtemp(); os.symlink(f'{R}/tiered/{v}/stands.db', d + '/stands.db'); shutil.copy(f'{here}/keys/{k}.key', d + '/s.key')
+    rc = subprocess.run(f'ulimit -c 0; ulimit -f 200000; exec timeout 60 {ODIR}/FVS{v}_up --keywordfile=s.key', shell=True, cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+    t = ''
+    for f in sorted(os.listdir(d)):
+        if f.endswith(('pt.txt', '_index.svs')): t += f'==== {f}\n' + open(f'{d}/{f}').read()
+        elif f.endswith('.svs'): t += f'==== {f}\n' + open(f'{d}/{f}').readline()
+        elif f == 'out.db': t += f'==== {f} cases {sqlite3.connect(d + "/" + f).execute("select count(*) from FVS_Cases").fetchone()[0]}\n'
+    shutil.rmtree(d)
+    with open(f'{here}/live/{k}.txt.gz', 'wb') as g: g.write(gzip.compress(t.encode(), 9, mtime=0))
+    print(k, 'rc', rc)
+
 os.makedirs(os.path.join(here, 'live'), exist_ok=True)
+for k in sorted(f[:-4] for f in os.listdir(here + '/keys') if f.startswith('left_') and FLT in f): left(k)
 L = [l for l in open(os.path.join(here, 'cases.txt')) if l.strip() and FLT in l]
 with ThreadPoolExecutor(5) as ex:
     for r in ex.map(run, L):

@@ -64,7 +64,8 @@ the program version are masked.
 
 **The command line.** FVSjl can be started with FVS's arguments and has its stop points and restart ([COMMAND_LINE.md](../guide/COMMAND_LINE.md)). `test/integration/test_cmdline.jl` compares
 6 runs, 28 stops with restart and 29 command lines with live FVS in IE, SN, CS and BC. A stopped and restarted run gives what the run without a stop gives. FVS itself loses part of its state there
-(listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)), and a restart file cannot be exchanged between the two programs.
+(listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). FVSjl also reads and writes the restart files of the Fortran program ([RESTART_FILES.md](../guide/RESTART_FILES.md)); `test/integration/test_restart_fvs.jl`
+compares both directions with live FVS.
 
 **The API and the shared libraries.** The routines of `base/apisubs.f`, `base/cmdline.f` and `dbsqlite/dbstables.f` exist as Julia functions and in shared libraries with
 the Fortran names ([LIBRARY.md](../guide/LIBRARY.md)). `test/integration/test_api.jl` compares 11 scripts each in IE, SN, CS and BC with the Fortran libraries: every attribute at every
@@ -73,6 +74,13 @@ stop point, and runs in which trees, species values, event monitor variables and
 **Every code item is ported (135 of 135, 2026-12-29).** That includes what the project owner added since 2026-12-27: the blister rust text files, landscape runs, red alder
 plantations, leftover sawlog volumes, repaired insect models, the text of the DEBUG keyword, the command line with stop points and restart, the shared libraries, and
 repairs where live FVS has no defined answer. [TEST_MAP.md](../testing/TEST_MAP.md) names the test of each.
+
+**Pilot of the final sweep (2026-12-29).** 2,400 stands, 100 in each variant, were run with random mixes of keywords, reports, fire and the extensions, and compared with FVS in every output file. Every difference has
+been traced: the faults of FVSjl are repaired, and the remaining differences are values that FVS never sets, or faults of FVS (listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). 52 of the stands are now a permanent test
+(`test/integration/test_pilot_cases.jl`). All 2,400 have not yet been repeated on the final code.
+
+**Trial of the final sweep (2026-12-29).** 2,491 stands with new combinations, in all variants, with the 0.4.2 code: 2,288 are equal in every output file, 136 differ, 12 stop only in FVSjl, 50 stop only in FVS and 5 in both.
+The findings are being corrected on the branch `final-sweep` and are not part of version 0.4.2. The sweep begins when no unexplained difference is left.
 
 There is no known fault that a normal run can meet. What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".

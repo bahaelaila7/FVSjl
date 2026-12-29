@@ -19,7 +19,7 @@ national forests. No RNG — fully reproducible.
 | LS      |    400,649 |     500 |                 96 |                 8 |
 
 ## Regenerate
-```
+```bash
 julia --project=. test/harness/fia/extract_sample.jl <SN|NE|CS|LS> 500 test/harness/fia/manifests/<v>_manifest.txt
 ```
 `extract_sample.jl` is the extraction script (read-only on the DB). Run the projection differential over a

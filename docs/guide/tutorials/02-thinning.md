@@ -1,29 +1,29 @@
-# 2. Thin the stand
+# 2. Thinning
 
-**You will learn:** how to cut trees, and how to compare two plans fairly. **Time:** 15 minutes. **Before:** [Your first stand](01-first-stand.md).
+**Objectives:** scheduling a thinning and comparing alternative plans. **Time:** 15 minutes. **Prerequisites:** [First stand](01-first-stand.md).
 
-Bear Creek gets crowded. What if we cut some trees in 2035? There are two simple ways. Cut the **small** trees
-([thinning from below](../GLOSSARY.md#thinning-from-below)), or cut the **big** ones ([thinning from above](../GLOSSARY.md#thinning-from-above)). Both
-times we stop when a [basal area](../GLOSSARY.md#basal-area) of 80 is left.
+The density of the Bear Creek stand increases over time. This tutorial compares two thinnings in 2035: one removes the **small** trees
+([thinning from below](../GLOSSARY.md#thinning-from-below)), the other the **large** trees ([thinning from above](../GLOSSARY.md#thinning-from-above)). Both
+reduce the stand to a [basal area](../GLOSSARY.md#basal-area) of 80.
 
-<StandPlayer runs="thin:Small trees cut,thin_above:Big trees cut,grow:Not thinned" start="2">
+<StandPlayer runs="thin:Small trees cut,thin_above:Large trees cut,grow:Not thinned" start="2">
 
-| Small trees cut | Big trees cut |
+| Small trees cut | Large trees cut |
 |---|---|
-| ![After cutting the small trees](img/thin/03.svg) | ![After cutting the big trees](img/thin_above/03.svg) |
+| ![After cutting the small trees](img/thin/03.svg) | ![After cutting the large trees](img/thin_above/03.svg) |
 
 </StandPlayer>
 
-## One more line in the plan
+## Adding a treatment
 
-Take `grow.yaml` and add the cut:
+Add the thinning to `grow.yaml`:
 
 ```yaml
   treatments:
     - thinbba: { year: 2035, ba: 80 }      # from below, down to 80 square feet per acre
 ```
 
-`thinbba` is short for "thin from below to a basal area". For the big trees write `thinaba` ("above"). Both are in your folder, as `thin.yaml` and
+`thinbba` stands for "thin from below to a basal area"; `thinaba` thins from above. Both plans are included in the example files as `thin.yaml` and
 `thin_above.yaml`:
 
 ```bash
@@ -31,9 +31,9 @@ fvsjl run mystands/thin.yaml
 fvsjl run mystands/thin_above.yaml
 ```
 
-## What the cut took
+## Removals
 
-To reach the same basal area, **117 small trees** had to go, or only **25 big ones**. The 25 gave more than twice the lumber:
+The same basal area is reached by removing **117 small trees** or **25 large trees**. The 25 large trees yield more than twice the lumber:
 
 <!-- table thin | Year | Tpa | RTpa | RTCuFt | RBdFt | ATBA | ATQMD -->
 | Year | [Trees per acre](../GLOSSARY.md#trees-per-acre) | Trees cut | Volume cut, cu ft | Board feet cut | ATBA | ATQMD |
@@ -67,29 +67,29 @@ To reach the same basal area, **117 small trees** had to go, or only **25 big on
 | 2125 | 92 | 0 | 0 | 0 | 231 | 21.5 |
 <!-- end -->
 
-(The columns show the state before the cut, then the cut, then basal area and diameter after it.)
+The columns show the stand before the cut, the removals, and the basal area (ATBA) and average diameter (ATQMD) after the cut.
 
-## What it did in the long run
+## Long-term effects
 
 ![Basal area over a hundred years for the three plans](img/thin_ba.svg)
 
 ![Average diameter over a hundred years for the three plans](img/thin_qmd.svg)
 
-Three things are worth seeing:
+The results show the following:
 
-- **Cutting small trees gives thicker trees**: 24.8 inches on average in 2125, against 21.4 without a cut.
-- **Cutting big trees leaves almost no trace** after a hundred years. The small ones took their place, and the income came early.
-- **Thinning hardly makes more wood.** With what was cut added, cutting big trees gives 6 percent more than leaving the stand alone, and cutting small trees
-  17 percent less. People thin for thicker trees, earlier income, healthier trees or less fire.
+- **Cutting small trees results in larger diameters**: 24.8 inches on average in 2125, compared with 21.4 without a thinning.
+- **Cutting large trees has almost no lasting effect** on the stand after a hundred years. The smaller trees take their place, and the income is obtained early.
+- **Thinning does not substantially increase total wood production.** Including the removals, cutting large trees gives 6 percent more volume than the untreated stand, and cutting small trees
+  17 percent less. Common reasons for thinning are larger trees, earlier income, healthier trees and a lower fire hazard.
 
-This is why you always run **the same stand without the treatment** as well. Without it, you would have believed the thinning made the trees grow.
+For this reason, always simulate **the same stand without the treatment** as a reference. Without this comparison, the growth of the stand could be attributed to the thinning.
 
-## Try it
+## Exercises
 
-1. Thin harder: `ba: 50`. Does the stand ever catch up?
-2. Thin twice: add a second line for 2075.
-3. Keep the pines: add `species` to choose what is cut. `thindbh: { year: 2035, dmin: 0, dmax: 999, species: GF }` cuts the grand firs only.
+1. Thin more heavily with `ba: 50` and compare the basal area with that of the untreated stand.
+2. Thin twice by adding a second line for 2075.
+3. Retain the pines by selecting the species to cut: `thindbh: { year: 2035, dmin: 0, dmax: 999, species: GF }` cuts only grand fir.
 
-All ways to cut are on the page [Thinning and harvest](../keywords/thinning.md).
+All harvest keywords are described in [Thinning and harvest](../keywords/thinning.md).
 
-**Next:** [Cut and plant](03-planting.md)
+**Next:** [Planting](03-planting.md)

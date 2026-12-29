@@ -297,7 +297,7 @@ function ev_hab_process!(s::StandState)
     x = s.control.ev_x
     x.hab_forkod = true                                                          # initre.f:383 IF(KODFOR.EQ.0) CALL FORKOD
     if x.hab_kodtyp == 0 && !(s.variant isa BritishColumbia)
-        icl5, kod = _ev_habtyp_rpt(s, "", "", 0f0, _ev_cur_icl5(s), 0)
+        icl5, kod = _ev_habtyp_rpt(s, "", String(strip(s.plot.pv_ref)), 0f0, _ev_cur_icl5(s), 0)   # CPVREF may stand from the database: ICL5 = 0
         _ev_hab_store!(s, icl5, kod)
         s.variant isa CentralIdaho || (x.setsite_hab = Int32(0))                 # em:122 / kt:113 set the index; ci:80 leaves ICINDX
     end

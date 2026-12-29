@@ -18,11 +18,11 @@ _The README shows this table as a checklist ("Roadmap progress"): change both to
 | 1 | Port every variant's base model + extensions | **done** |
 | 2 | Tiered suite with live goldens for every variant | **done** 2026-10-05 (CS/LS/NE/ON/OC/OP were the last six; BC on 10-04) |
 | 3 | Drive every variant's tiered cells to zero or to named corners | **done** 2026-11-09 (integ-1109a: 24/24 at 0, allowlist empty; merged to master 2026-12-20) |
-| 4 | Certification pass: initial FIA sweep (done: 72% of 2.1M stands, stopped 2026-12-23), then finish every code item, then one final FIA sweep of all variants on the frozen engine, close or justify each OPEN/CORNER entry, full suite on the final tip | **in progress**: all 135 code items are ported (2026-12-29). Next the full suite on the final code, then the one final sweep. See "Phase 4" below |
-| 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4 |
+| 4 | Certification pass: initial FIA sweep (done: 72% of 2.1M stands, stopped 2026-12-23), then finish every code item, then one final FIA sweep of all variants on the frozen engine, close or justify each OPEN/CORNER entry, full suite on the final tip | **in progress**: all 135 code items are ported and the faults found by the pilot of the sweep are repaired (2026-12-29). Next the one final sweep. See "Phase 4" below |
+| 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4. Includes code that Julia can compile completely in advance (`--trim`), for a library of a few MB: 506 places are to be changed |
 
-**Versions.** 0.4.0 is phase 4: the first release, made from master before the final sweep. 0.4.1 adds the map of FIA stands and a build without a Fortran
-compiler. Each round of fixes during the sweep raises the last number (0.4.2, 0.4.3, …). Changes are listed in [CHANGELOG.md](../../CHANGELOG.md).
+**Versions.** 0.4.0 is phase 4: the first release, made from master before the final sweep. 0.4.1 was not published. 0.4.2 contains the corrections from the pilot of the final sweep, FVS restart files,
+the map of FIA stands and a build without a Fortran compiler. Each round of corrections during the sweep raises the last number (0.4.3, 0.4.4, …). Changes are listed in [CHANGELOG.md](../../CHANGELOG.md).
 
 ## Phase 4 — remaining work, in order
 
@@ -41,14 +41,16 @@ fix; it is not certification evidence, because the code has changed since.
    6. FVS's command line, stop points and restart, and shared libraries with the names of FVS's own routines (2026-12-28)
    7. answers where live FVS has none: two volume equations, BC trees of more than 50 logs, insect models in more variants (2026-12-28)
    8. NUMTRIP in OC and OP, and the order of cards and events in one year (2026-12-29)
+   9. restart files that FVS and FVSjl can exchange, in both directions ([RESTART_FILES.md](../guide/RESTART_FILES.md), 2026-12-29)
 
-   Restart files that FVS and FVSjl can exchange are a side project on the branch `rst-1228`; nothing waits for it.
 2. **Revision of the final tests** (done): each code item, keyword, table and report has a test, listed in [TEST_MAP.md](../testing/TEST_MAP.md) with what the test compares
    and whether breaking the source line on purpose made it fail.
 3. **Final merge** (done 2026-12-29): one uninterrupted full suite and the tiered suite for all variants, docs, master.
-4. **One final certification sweep** of the FIA stands on that frozen engine. A stand that times out or crashes is a dig item, not a skip:
+4. **Pilot of the sweep** (done 2026-12-29): 2,400 stands with random mixes of keywords in all variants; the faults it found are repaired.
+5. **One final certification sweep** of the FIA stands on that frozen engine. A trial with 2,491 stands was completed on 2026-12-29; its findings are being corrected for version 0.4.3. The runs also record which functions they compile: this gives the list for the compiled library and the container, and the smallest
+   set of stands that reaches every one of them, as a short test suite. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.
-5. Close what the sweep finds, re-check the corner entries, and certify.
+6. Close what the sweep finds, re-check the corner entries, and certify.
 
 Out of scope: ACD (Acadian), a separate variant in the FVS tree that the project owner decided to leave out.
 What is not covered is listed in [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md).

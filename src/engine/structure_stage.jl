@@ -164,30 +164,30 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
     # INDEX: trees by height descending — RDPSRT(NTREES,HT,INDEX,.FALSE.) (sstage.f:269), the Quickersort tie
     # order (not a stable sort): equal-height records' order feeds the SSTGHP 95%-cover cutoff / PCTILE window.
     ord = collect(1:n); rdpsrt!(n, ht, ord, false)
-    # height-gap stratification: track the two largest gaps (sstage.f:300-388)
-    diff1 = 0.0; diff2 = 0.0; id1i1 = id1i2 = id2i1 = id2i2 = 0
-    iilg = 1; ilarge = ord[1]; sumprb = 0.0
+    # height-gap stratification: track the two largest gaps (sstage.f:300-388), in REAL
+    r(v) = Float32(v); diff1 = 0f0; diff2 = 0f0; id1i1 = id1i2 = id2i1 = id2i2 = 0
+    iilg = 1; ilarge = ord[1]; sumprb = 0f0
     @inbounds for ii in 2:n
         ismall = ord[ii]
-        x = ht[ilarge] * gappct * 0.01; x < 10.0 && (x = 10.0)
-        if ht[ismall] < ht[ilarge] - x
-            if tpa[ismall] + sumprb < 2.0
-                sumprb += tpa[ismall]
+        x = max(r(ht[ilarge]) * r(gappct) * 0.01f0, 10f0)
+        if r(ht[ismall]) < r(ht[ilarge]) - x
+            if r(tpa[ismall]) + sumprb < 2f0
+                sumprb += r(tpa[ismall])
             else
-                diff = ht[ilarge] - ht[ismall]
+                diff = r(ht[ilarge]) - r(ht[ismall])
                 if diff > diff1
                     diff2 = diff1; diff1 = diff
                     id2i1 = id1i1; id2i2 = id1i2; id1i1 = iilg; id1i2 = ii
                 elseif diff > diff2
                     diff2 = diff; id2i1 = iilg; id2i2 = ii
                 end
-                ilarge = ismall; iilg = ii; sumprb = 0.0
+                ilarge = ismall; iilg = ii; sumprb = 0f0
             end
         else
-            if tpa[ismall] + sumprb < 2.0
-                sumprb += tpa[ismall]
+            if r(tpa[ismall]) + sumprb < 2f0
+                sumprb += r(tpa[ismall])
             else
-                ilarge = ismall; iilg = ii; sumprb = 0.0
+                ilarge = ismall; iilg = ii; sumprb = 0f0
             end
         end
     end
@@ -223,7 +223,11 @@ function structure_class(s::StandState; thresh = s.control.strclass_thresh, afte
     # (`ffe`) takes SDIAC / ATSDIX as GRINCR stored them after this cycle's cuts, before any fire (sstage.f:149-151).
     # MEASURED FVScr_up 31673493010690 2003: after the SIMFIRE XSDI is still 463.3. TPROB is DENSE's in the same way.
     kept = ffe && s.density.sdi_cycle == s.control.cycle
-    sdimx = kept ? s.density.atsdix : stand_sdimax(s)
+    # The last report (fvs.f:450-459) has a new SDIBC but still the BTSDIX of the last cycle's GRINCR. MEASURED FVSne NE-1-64 2082: 184.3
+    # against 0.30 x 615.2, not x 613.0 => class 1.
+    last = !ffe && !after_cuts && s.control.cycle >= s.control.ncycle_eff && s.density.btsdix > 0f0
+    sdimx = kept ? s.density.atsdix : last ? s.density.btsdix : stand_sdimax(s)
+    last || ffe || after_cuts || (s.density.btsdix = sdimx)
     xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s)
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])
     st = _ss_strata(s; thresh = thresh, after_cuts, tprobac = kept ? s.density.tprobac : NaN32)
@@ -344,8 +348,9 @@ function structure_report_row(r::NamedTuple, co, year::Integer, cd::Integer; met
     spcode(i) = i > 0 ? rpad(strip(co.code_alpha[i]), 3) : "-- "
     mh(x) = metric ? unsafe_trunc(Int, Float32(round(Int, x)) * 0.3048f0) : round(Int, x)             # INT(IHTS*FTtoM)
     md(x) = metric ? Float32(x) * 2.54f0 : x
-    blk(st) = @sprintf(" %5.1f %3d %3d %3d %3d %3d", md(st.dbh), mh(st.nomht), mh(st.lght), mh(st.smht), mh(st.crnbase),
-                       round(Int, st.cover)) * " " * spcode(st.sp1) * " " * spcode(st.sp2) * @sprintf(" %1d", st.status)
+    f5(x) = (t = @sprintf("%5.1f", x); length(t) > 5 ? "*****" : t)                                   # F5.1 (trees past 1000 cm: BC)
+    i3(x) = (q = lpad(x, 3); length(q) > 3 ? "***" : q)                # I3
+    blk(st) = " " * f5(md(st.dbh)) * " " * join((i3(mh(st.nomht)), i3(mh(st.lght)), i3(mh(st.smht)), i3(mh(st.crnbase)), i3(round(Int, st.cover))), " ") * " " * spcode(st.sp1) * " " * spcode(st.sp2) * @sprintf(" %1d", st.status)
     line = @sprintf("%4d%3d", year, cd)
     for k in 1:3
         line *= k <= length(r.strata) ? blk(r.strata[k]) : "   0.0   0   0   0   0   0 --  --  0"

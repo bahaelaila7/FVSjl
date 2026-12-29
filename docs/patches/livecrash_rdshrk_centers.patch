@@ -1,0 +1,11 @@
+--- a/rd/rdshrk.f
++++ b/rd/rdshrk.f
+@@ -250,7 +250,7 @@
+ C....    that will no longer shrink.  Also, set the spread rate to zero.
+ 
+          KNT = 1
+-         NDIF = NSCEN(IDI) - ISHR
++         NDIF = MIN(NSCEN(IDI) - ISHR, NCENTS(IDI))
+ 
+          IF (DEBUG) WRITE (JOSTND,*) 'IN RDSHRK: ISHR=',ISHR,
+      &      ' NDIF=',NDIF,' NSCEN(IDI)=',NSCEN(IDI),' (AT 700 LOOP)'

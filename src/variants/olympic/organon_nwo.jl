@@ -238,8 +238,8 @@ end
 @inline function op_b_hg(si::Float32, ht::Float32, gp::Float32)
     x1 = 13.25f0 - si/20.0f0
     x2 = 63.25f0 - si/20.0f0
-    b2 = -0.447762f0 - 0.894427f0*si/100.0f0 + 0.793548f0*fpow(si/100.0f0, 2.0f0) -
-         0.171666f0*fpow(si/100.0f0, 3.0f0)
+    b2 = -0.447762f0 - 0.894427f0*si/100.0f0 + 0.793548f0*(si/100.0f0)^2 -
+         0.171666f0*(si/100.0f0)^3
     b1 = flog(4.5f0/si)/(fpow(x1, b2) - fpow(x2, b2))
     xx1 = flog(ht/si)/b1 + fpow(x2, b2)
     geage = xx1 > 0.0f0 ? fpow(xx1, 1.0f0/b2) - x1 : 500.0f0
@@ -268,8 +268,8 @@ end
 
 "organon/start2.f B_H40 — Bruce (1981) dominant top height at age (for HDCALIB HT40)."
 @inline function op_b_h40(age::Float32, si::Float32)
-    a2 = -0.447762f0 - 0.894427f0*si/100.0f0 + 0.793548f0*fpow(si/100.0f0, 2.0f0) -
-         0.17166f0*fpow(si/100.0f0, 3.0f0)
+    a2 = -0.447762f0 - 0.894427f0*si/100.0f0 + 0.793548f0*(si/100.0f0)^2 -
+         0.17166f0*(si/100.0f0)^3
     a1 = flog(4.5f0/si)/(fpow(13.25f0 - si/20.0f0, a2) - fpow(63.25f0 - si/20.0f0, a2))
     return si*fexp(a1*(fpow(age + 13.25f0 - si/20.0f0, a2) - fpow(63.25f0 - si/20.0f0, a2)))
 end
@@ -400,7 +400,7 @@ function op_ssum(spgrp::Vector{Int32}, dbh::Vector{Float32}, ht::Vector{Float32}
         ba = (dbh[i]*dbh[i]*ex)*0.005454154f0
         sba += ba
         mcw = op_mcw_nwo(g, dbh[i], ht[i]; ver = ver)
-        ccf = 0.001803f0*mcw*mcw*expan[i]/Float32(npts)
+        ccf = 0.001803f0*(mcw*mcw)*expan[i]/Float32(npts)          # diamcal.f:539 MCW**2
         if dbh[i] > 50.0f0
             l = trunc(Int, dbh[i] - 49.0f0); l > 52 && (l = 52)
             for k in 1:500; ccfl[k] += ccf; end

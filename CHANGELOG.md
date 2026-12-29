@@ -1,17 +1,74 @@
 # Change log
 
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
-runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
+runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
+
+## 0.4.2
+
+FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support for FVS restart files, eleven new tutorials, and the complete documentation in the web app. It is recommended for all users.
+
+Before this release, 2,400 stands with random combinations of keywords, reports and extensions were run in all 24 variants and compared with FVS in every output file. The differences traced to FVSjl are corrected in this version, and the corrections were checked on 57 selected stands. The complete comparison will be repeated for the final certification of the variants, which is still in progress ([status](docs/status/CERTIFICATION_STATUS.md)).
+
+A further trial with 2,491 other combinations is being evaluated. 2,288 (92%) are equal to FVS in every output file; 148 differ or stop only in FVSjl, and the others stop in FVS itself. These combinations are deliberately unusual. The corrections will follow in version 0.4.3.
+
+Version 0.4.1 was not published; its changes are included here.
+
+### New features
+
+- **Restart files.** FVSjl reads the restart files of the Fortran program and writes them with `--stopformat=fvs` ([restart files](docs/guide/RESTART_FILES.md)).
+- **FIA databases in the web app.** Stands of a large FIA database can be selected on a map or in a list. The database is read in place and is never modified. `fvsjl app --files DIR`, or the folder `/files` of the container, makes local files available without an upload.
+- **Documentation in the web app.** Help contains all pages of the documentation. The container image also provides them as a searchable website at `/docs/`.
+- **Simpler installation.** A Fortran compiler is no longer required.
+- **Windows.** Every release is tested on Windows as well as Linux. macOS has not been tested. On Windows and macOS the last digits of results can differ from those of FVS ([numerical differences](docs/design/DIVERGENCES.md)).
+- **All variants prepared.** The container image contains the compiled models of all 24 variants and has a size of 694 MB ([what it consists of](docs/guide/DOCKER.md#size)). Future releases are planned to be smaller. In an installation from source, each variant is now stored separately: `fvsjl variants` adds a variant without compiling the others again and requires
+  3 GB of memory per variant (`fvsjl variants ALL` for all).
+- **Smaller shared libraries.** The library with four variants compiled in advance has a size of 424 MB, including the Julia runtime; before, with two variants, one of its files alone had 640 MB. Each further variant adds about 10 MB. The functions are the same.
+- **Faster first runs.** A run with a new combination of output tables no longer waits for the compilation of the simulation cycle (about 17 seconds). A stand of a prepared variant starts in one to two seconds.
+- **Faster database output.** Runs that write many tables are up to nine times faster.
+
+### Changes that can affect results
+
+The previous version differed from FVS in the following cases; results can change accordingly.
+
+- **Growth:** height growth of young trees in TT, UT and EM (last digit); diameter growth limits of small trees with `TREESZCP` in CR and in the first cycle of OP; tree ages in OC on the forests of region 5; `COMPRESS` in the first cycle in CI; crown calibration and crown competition factor of ORGANON in OC and OP.
+- **Regeneration:** a tally more than 20 years after its disturbance adds no trees; planted heights in WC and PN after a clearcut with sprouts; random numbers of a second tally after `SETSITE` has changed the habitat type; habitat group of the plant association reference code in KT; stocking probability of species without trees.
+- **Thinning and salvage:** thinning after `SETPTHIN`; `THINRDSL` with a SILVAH forest type after another thinning; `SALVAGE` and `SALVSP` are applied in the order given.
+- **Fire and fuels:** fuel models after a complete removal of the trees, after a weak fire and directly after a fire with `FIRECALC`; oak-brush fuel models in UT, CR and TT; starting fuels of NE stands without trees; `TOPKILL` and `FERTILIZ` after a fire; sprouts after a pile burn and a wildfire in one cycle; snags from `SNAGINIT` in the year of a fire; potential fire report in the year of a fire.
+- **Root disease:** snags of trees killed by the disease, crowns of new trees after a fire, and spore centers when cycles differ in length or centers exceed their number.
+- **Carbon and volume:** harvested carbon with the Jenkins method and with alternative `VOLUME` methods; merchantable carbon in KT on the Colville forest; snag volumes in OP (red alder, Siuslaw) and KT (Colville); logs over 75 inches in region 4; trees with a stump higher than breast height.
+- **Cover, mistletoe and structure:** crown shapes of `COVER` in AK, CA and OC; `CWEQN` with widths over 99.9 feet, and in metric units in BC and ON; several mistletoe damage codes on one tree; the structure class of the last report year and of stands with small height gaps.
+- **Run control:** `RANNSEED` applies to all following stands of a run; the 40th cycle has 10 years in SN, NC, OC and OP; `NOTREES`, `CRNMULT` and the measurement periods of BC and ON follow FVS; the event monitor evaluates very long expressions as FVS does.
+
+### Stability
+
+- Ctrl-C ends the web app, and `docker stop` its container, also while a page is open in the browser.
+- `fvsjl export` uses the variant that the database gives for each stand (previously SN for all), writes long coordinates correctly and accepts long lists of stands. Stands without growth measurement periods in the database no longer stop it.
+- A misspelled section in a YAML stand file stops the run with an error; previously it was ignored.
+- Runs no longer stop or continue indefinitely in these cases: 40 cycles; an output database that cannot be opened or written; a `VOLUME` stump height above a broken top; `SERLCORR` values without a solution; ON stands with trees up to 150 inches or with very low stocking; root disease with more spore centers than disease centers.
+- `COVER`, `CLIMATE` or another extension that a variant does not include no longer invalidates the keywords of a later `MISTOE` block (BC, AK).
+
+### Reports, tables and stand pictures
+
+- `FVS_ATRTList`, `FVS_CalibStats`, `FVS_Hrv_Carbon`, `FVS_InvReference` and `FVS_Regen_Ingrow` are written under the same conditions and with the same content as in FVS. Sprout and statistics tables use the codes of `SPCODES`.
+- The text report follows FVS in the order of the activity summary, the display of rejected cards, warnings, blank lines and values that exceed their field. A run that ends early leaves the same work files.
+- Stand pictures follow FVS after fires, cuts with root disease, `COMPRESS` and added seedlings, and for stands without trees.
+
+### Documentation
+
+- **Eleven new tutorials.** Four present [landscape runs](docs/guide/tutorials/11-landscape-harvest.md): a shared harvest target, limits for contiguous clear cuts, alternative treatments of a stand and the spread of a pine beetle outbreak. The others cover the [web app](docs/guide/tutorials/06-web-app.md), [your own inventory](docs/guide/tutorials/07-own-inventory.md), [economics](docs/guide/tutorials/08-economics.md), [climate change](docs/guide/tutorials/09-climate.md), [root disease](docs/guide/tutorials/10-root-disease.md), [FIA stands](docs/guide/tutorials/17-fia-stands.md) and [FVSjl for FVS users](docs/guide/tutorials/19-fvs-users.md).
+- The [library guide](docs/guide/LIBRARY.md#python) describes the use from Python, with a small module that also works with the Fortran library.
+- Code blocks show their language.
+- All pages have been revised. Installation steps for Windows were added.
+- 52 stands of the comparison are now part of the test suite. Faults found in FVS during this work are described in [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+
+### Updating
+
+- Installation from source: `fvsjl update`
+- Container: `docker pull ghcr.io/bahaelaila7/fvsjl:0.4.2`
 
 ## 0.4.1
 
-Contains everything of 0.4.0, below, and:
-
-- In the app, stands of a large FIA database are chosen on a map or in a list; the database is read where it is and never changed.
-- `fvsjl app --files DIR` and the folder `/files` of the container: the app reads your files from there, without an upload.
-- No Fortran compiler is needed. On macOS and Windows, not tried yet, last digits can differ from FVS ([why](docs/design/DIVERGENCES.md)).
-- A short test for Linux, macOS and Windows, and releases made by GitHub when a version is tagged.
-- The tests of 5-year cycles, of sprouts after a cut in Ontario and of root disease in stumps now compare every row with FVS. The results themselves did not change.
+Not published separately. Its changes are included in 0.4.2.
 
 ## 0.4.0
 

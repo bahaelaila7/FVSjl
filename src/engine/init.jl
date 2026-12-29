@@ -183,7 +183,7 @@ function _grinit_location!(s::StandState)
 end
 
 function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString;
-                     inherited_format::AbstractString = "")
+                     inherited_format::AbstractString = "", inherited_seed::Union{Nothing,Float32} = nothing)
     load_species_coefficients!(s, s.variant)      # BLOCK DATA (species, TREFMT, RNG seed)
     _init_merch_specs!(s)                         # grinit.f per-variant merch-spec defaults (before keywords)
     _grinit_location!(s)                          # grinit.f TLAT/TLONG/ELEV/ASPECT/SLOPE defaults (before LOCATE/STDINFO/DB)
@@ -196,6 +196,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     # ADDTREES bridge (esaddt.f) builds its `.es1`/`.es2` filenames from. `base_path` is already
     # `strip_key_ext(keypath)`, matching FVS's KWDFIL exactly.
     s.control.keyword_file = String(base_path)
+    inherited_seed === nothing || (s.rng.ss = inherited_seed)             # SS stays in COMMON (rann.f:51-62): RANNSEED holds for the stands that follow
     ranseed!(s.rng, false, s.rng.ss)              # INITRE: RANSED(false,...) → reset to seed
     s.plot.gross_space = -1f0                      # GRINIT reset (sn/grinit.f:156)
     # GRINIT SAMWT = -1E25 (every <variant>/grinit.f, e.g. canada/bc/grinit.f:233): a stand whose DESIGN/DB leaves the
@@ -428,7 +429,8 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     end
     rc0 = kr.record_count; kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)
-    reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format)
+    reason = initialize!(s, kr, r.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
+                         inherited_seed = prev === nothing ? nothing : prev.rng.ss)
     r.dbsinit = s.control.dbs_inited
     r.done = reason !== :process
     if reason === :fatal
@@ -443,7 +445,7 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         # already sent through DBSERROR, though, so a stand with errors still leaves its FVS_Cases + FVS_Error rows
         # (MEASURED FVSop_up: keyfile without STOP ⇒ an extra case, StandID blank after REWIND, carrying FVS02).
         reason === :eof && errgro!(s, 2; irecnt = kr.record_count)
-        if isempty(s.control.error_msgs)
+        if isempty(s.control.error_msgs) && s.control.case_snap === nothing        # a case that DSNOUT or STANDSQL opened stays in the database
             r.report === nothing || (r.tail = mr_take!(s))
             r.code = s.control.error_code
             return nothing

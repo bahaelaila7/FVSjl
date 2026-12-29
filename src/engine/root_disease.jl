@@ -2715,7 +2715,9 @@ function _rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Fl
     h = _record_move_hook(s)
     mv = (iv, ir) -> (h === nothing || h(iv, ir); for v in extra; (ir <= length(v) && iv <= length(v)) && (v[iv] = v[ir]); end)
     dbg_vols_del!(s, -0.5f0)
+    svs_tdel!(s, -0.5f0)                                      # SVTDEL (tredel.f:73): their pictures' objects go
     tredel_compact!(t; thresh = -0.5f0, onmove = mv)
+    _trim_crown_bypass!(s)                                    # trees ESTAB adds this cycle do not take over the crowns of burned ones
     # the RD arrays are fixed-size COMMON: the driver now covers t.n records, the slots past it keep what RDTDEL left there
     # (an ESTAB record booked into one this cycle gets RDESTB's resets on top — `_rd_resize_driver!`)
     rd_truncate_driver!(s, t.n)
@@ -4036,7 +4038,7 @@ end
 # =============================================================================
 
 # OPDONE / OPDEL1 of activity `k`, here and in the report's store.
-_rd_done!(rd::RootDiseaseState, s::StandState, k::Int; del::Bool = false, rank::Int = -1) =
+_rd_done!(rd::RootDiseaseState, s::StandState, k::Int; del::Bool = false, rank::Int = _OP_OWN) =
     (rd.act_done[k] = true; op_act!(s, rd.acts[k][2], rd.acts[k][3], del ? -1 : Int(current_cycle_year(s)); rank); nothing)
 
 # OPCOPY(iact, IY(ICYC), IY(ICYC+1)) (base/opadd.f:95-139): every activity `iact` whose date is IY(ICYC), done or not,
@@ -4768,7 +4770,9 @@ function rd_spor!(rd::RootDiseaseState, d, cyear::Int32)
             st[k, idi, i, j, ispint + 1] = st[k, idi, i, j, ispint]
             st[k, idi, i, j, ispint] = 0.0f0
         end
-        rd.isdate[ispint + 1] = rd.isdate[ispint]; rd.isdate[ispint] = Int32(0)
+        # rdspor.f:249-250 stand inside the loops over the classes: the second of the 20 passes copies the 0 of the first, so an aged cohort
+        # has the date 0 and is released at the next call, however short the cycle.
+        rd.isdate[ispint + 1] = Int32(0); rd.isdate[ispint] = Int32(0)
         rd.lspflg[ispint + 1] = rd.lspflg[ispint]
         rd.lspflg[ispint] = false
     end
@@ -4913,7 +4917,8 @@ function rd_shrk!(rd::RootDiseaseState, d::RDDriver, idi::Int, order::Vector{Int
         end
         knt = 1
         tr && _rdl(rd, "IN RDSHRK: ISHR=", ishr, " NDIF=", nscen - ishr, " NSCEN(IDI)=", nscen, " (AT 700 LOOP)")
-        @inbounds for _ in 1:(nscen - ishr)                              # DO 700
+        # NSCEN can be larger than NCENTS: rdshrk.f:258 then reads IPNT beyond the centers and with it SHCENT anywhere (FVSbm_up stops with a segmentation fault); there is no center to clear
+        @inbounds for _ in 1:min(nscen - ishr, ncents)                   # DO 700
             icen = ipnt[knt]
             tr && _rdl(rd, "IN RDSHRK: I=", knt, " KNT=", knt, " ICEN=", icen)
             knt += 1
@@ -5642,7 +5647,7 @@ function rd_mn1_compress!(s::StandState)
     s.control.oldpct_preseeded = s.control.oldpct_preseeded || _seed_cycle1_oldpct!(s)
     compress!(s, Int(rd.ircomp), 0.5)
     mr_ifst!(s); mr_ontcur!(s, _ev_dbh_order(s))             # rdmn1.f:201-206
-    y1 = Int(s.control.cycle_year[1]); op_add!(s, y1, 250, y1, (Int(rd.ircomp), 0.5f0); rank = 0)      # rdmn1.f:160-163
+    y1 = Int(s.control.cycle_year[1]); op_add!(s, y1, 250, y1, (Int(rd.ircomp), 0.5f0); rank = -4)      # rdmn1.f:160-163
     # No DENSE follows (unlike COMCUP, comcup.f:91), and GRINCR re-DENSEs only after a thin (grincr.f:304): cycle 1's
     # DGF reads the inventory DENSE's BA/RELDEN/AVH and the PCT COMPRS merged (comprs.f:925). MEASURED FVSbc_instr Fir.20
     # rootdis cycle-1 DGDRIV WK2 ~1% off on all 400 records when jl re-DENSEd the compressed list.
@@ -5673,7 +5678,9 @@ function root_disease_mn2!(s::StandState, fint::Real)
     rd.mn2_cyc == s.control.cycle && return nothing          # already run this cycle (ahead of the driver's CUTS)
     rd.mn2_cyc = s.control.cycle
     rd.icyc += Int32(1)
-    rd.iyear += Int32(trunc(Int, Float32(fint)))             # rdmn2.f:59 IYEAR = IYEAR + INT(XFINT)
+    # rdmn2.f:59 IYEAR = IYEAR + INT(XFINT), XFINT = OLDFNT (grincr.f:225): the length of the cycle BEFORE, in cycle 1 its own (grincr.f:63-67)
+    _ic = Int(s.control.cycle) + 1
+    rd.iyear += Int32(_ic > 1 ? cycle_year_at(s.control, _ic - 1) - cycle_year_at(s.control, _ic - 2) : trunc(Int, Float32(fint)))
     # grincr.f:281/285 OLDTPA=TPROB, ORMSQD=RMSQD from the cycle-start DENSE (just run by compute_density!) — before CUTS,
     # REGENT's small-tree DBH and the tripling; rd_control!'s RDROOT reads these, not a sum over its (grown) records.
     let t = s.trees, tp = 0f0, sd2 = 0f0, ind1 = _dense_ind1(s.variant)
@@ -5858,10 +5865,10 @@ function rd_cycle_start!(s::StandState)
     _west_c0 = (s.variant isa CentralRockies || s.variant isa Utah || s.variant isa SouthCentralOregon ||
                 s.variant isa WestSierra || s.variant isa EastCascades || s.variant isa Klamath ||
                 s.variant isa WestCascades || s.variant isa PacificNorthwest) && Int(s.control.cycle) == 0 &&
-               length(s.calib.dub_wk2) == m
+               length(s.calib.dub_wk2) == n                 # (not the driver's size, which is still that before a thinning of this cycle)
     wsrc = (s.variant isa EasternMontana || s.variant isa InlandEmpire || _do220_c0) ? t.dg_prev :
            (s.variant isa BlueMountains && Int(s.control.cycle) == 0) ? bm_cycle0_dg(s) :
-           _west_c0 ? Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:m] :
+           _west_c0 ? Float32[do220_dg(s, i, t.dbh[i], variant_bratio(s, t.species[i], t.dbh[i], t.height[i])) for i in 1:n] :
            t.diam_growth
     rd.wk1 = Float32[(i <= length(wsrc) ? wsrc[i] : 0.0f0) for i in 1:n]
     return

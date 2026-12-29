@@ -168,7 +168,9 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
                      rpad(tok, 20), length(st), st[end])
             lstone = false
         else
-            k = _dbg_token(s, tok); push!(st, k); lstone = 1 <= k <= 9
+            k = _dbg_token(s, tok)                                       # 500: no number here
+            k == 500 && !_ev_known(s, tok) && return false               # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
+            push!(st, k); lstone = 1 <= k <= 9
         end
         return true
     end
@@ -223,8 +225,12 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
             j = 0
             for k in 1:length(tmp)
                 j = length(tmp) - k + 1
-                tmp[j] == -10001 && (y == -10003 ? (nc += 1) : (j -= 1); break); emit!(tmp[j])
+                if tmp[j] == -10001
+                    y == -10003 ? (nc += 1) : (j -= 1); nc > 98 && return fail(); break         # algcmp.f:516 GOTO 446
+                end
+                emit!(tmp[j])
             end
+            nc > 98 && return fail()                                                     # algcmp.f:516
             resize!(tmp, j)
         else
             while true

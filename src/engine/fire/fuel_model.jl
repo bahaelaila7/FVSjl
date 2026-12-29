@@ -43,7 +43,7 @@ the dead moisture of extinction.
     haskey(_SB_FUEL_MODELS, Int(model)) && (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _sb_fuel_model(model)
     # a model no table defines (FUELMODL accepts 1-30 / 101-109 / 121-124 / … fmusrfm.f:84-104 — e.g. 15): fminit.f:166-181
     # leaves SURFVL(I,1,2)=109, (I,1,3)=30, (I,2,·)=1500, every FMLOAD, FMDEP and MOISEX zero ⇒ FMGFMV's fatal check.
-    Int(model) > size(ffm, 1) && return _undefined_fuel_model()
+    (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _undefined_fuel_model()
     return standard_fuel_model(s.coef, model)
 end
 
@@ -78,6 +78,7 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32}; ye
         rpt(s, "('/ '/'/ *** FFE: FATAL PROBLEM: YEAR = ',I4/'/ *** FFE: FUEL MODEL = ',I2/" *
                "'/ *** FFE: NO LIVE OR DEAD CLASSES, NO FUEL SURF/VOL, OR NO DEPTH DEFINED'/" *
                "'/ *** FFE: CHECK \"DEFULMOD\" AND \"FUELMODL\" KEYWORD USE'/'/ *** FFE: EXITING')", year, Int(model))
+        rpt_on(s) && (_mrep(s).e[:ffe_stop] = year)
         errgro_fatal!(s, 4)
     end
     return (load, sav, depth, mext)
@@ -978,24 +979,28 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             eqwt[5] = 1f0
         else
             p2t = _FM_P2T; v2t = coef_col(s.coef, :v2t)
-            # X = BA(FMPROB)-weighted avg height of oak species (23–27). NOTE: live uses a buggy IND1(J)
-            # index (species-sort-order dependent) that in dominant-oak stands reads oak trees anyway; we
-            # compute the INTENDED avg oak height. In mixed stands with Y>50 (the only X-dependent path)
-            # this can diverge from live's buggy X — a documented bounded residual (rare dead-oak case).
+            # X: the mean height of the oaks (UT species 13, CR 23-27; TT has none: GO TO 60 with X = 0), over IND1. FVS bug, kept: the
+            # CR loop takes IND1(J) with J the species (ut/fmcfmd.f:446), one tree of the list for all trees of that species. Behind the
+            # end of the list, where IND1 is left from before, FVSjl takes the oak itself.
             xh = 0f0; psum = 0f0; bl = 0f0; bd = 0f0
+            if !(s.variant isa Teton)
+                ut = s.variant isa Utah; ind1 = _ind1_order(s)
+                @inbounds for i in ind1
+                    j = Int(t.species[i]); (ut ? j == 13 : 23 <= j <= 27) || continue
+                    k = ut || j > length(ind1) ? i : ind1[j]
+                    xh += t.height[k] * t.tpa[k]; psum += t.tpa[k]
+                end
+            end
             @inbounds for i in 1:t.n
                 t.tpa[i] > 0f0 || continue
                 spi = Int(t.species[i]); dd = t.dbh[i]; hh2 = t.height[i]; pr = t.tpa[i]
-                # oak species for X (tt/ut/cr fmcfmd.f OBCT): UT sp 13, CR 23-27, TT has no oak (GO TO 60 ⇒ X=0)
-                _oak = s.variant isa Utah ? spi == 13 : s.variant isa Teton ? false : (23 <= spi <= 27)
-                _oak && (xh += hh2 * pr; psum += pr)
                 xv = _ffe_crownw(s, i, spi, dd, hh2, Int(t.crown_pct[i]))   # BL over ALL trees (NO USHT filter)
                 bl += xv[1] * pr * p2t
                 for j in 2:6
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * pr * p2t
                 end
                 dbgr_vol(s) && _tr_fmsvol(s, spi, dd, hh2; dead = false, own = false)
-                bl += pr * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t RAW ⇒ ·P2T
+                bl += pr * v2t[spi] * p2t * _fmsvl2_live_total(s, i, spi, dd, hh2)  # bole; v2t RAW ⇒ ·P2T
             end
             x = psum > 1f-6 ? xh / psum : 0f0
             bd += _fmcfmd_snag_bd(s, Inf32)                                # snags (NO height filter for OBCT)
@@ -1151,7 +1156,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
                 for j in 2:6
                     bl += (xv[j] + t.ffe_oldcrw[j - 1, i]) * t.tpa[i] * p2t # wood j: current + OLDCRW(j-1)
                 end
-                bl += t.tpa[i] * v2t[spi] * p2t * cr_snag_bole_cuft(s, spi, dd, hh2)  # bole; v2t is RAW ⇒ ·P2T
+                bl += t.tpa[i] * v2t[spi] * p2t * _fmsvl2_live_total(s, i, spi, dd, hh2)  # bole; v2t is RAW ⇒ ·P2T
             end
             bd = _fmcfmd_snag_bd(s, usht)                              # understory snags, by current height
             y = (bd + bl) > 1f-6 ? 100f0 * bd / (bd + bl) : 0f0
@@ -1176,9 +1181,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     end                                            # end GOTO-111 loopback loop
     # ALL CR cover-type fuel-model rules are now ported: OBCT/PJCT/PPCT(both PERCOV branches)/WSCT/SFCT/
     # LPCT/MCCT/ASCT(dominant + LCUNDR-COVOLP + MCCT/OBCT/PJCT loopback), plus the GOTO-111 loopback infra
-    # (PPCT FWIND>7 Y≤50 → USCT OBCT/PJCT; ASCT → MCCT/OBCT/PJCT). Bounded residuals (documented): the OBCT
-    # FWIND>7 buggy-IND1(J) avg-oak-height X (only affects the rare Y>50 mixed-stand blend; dominant-oak
-    # agrees). SFCT/WSCT residuals near the model-8-vs-10 boundary track the F3 down-wood-fuel
+    # (PPCT FWIND>7 Y≤50 → USCT OBCT/PJCT; ASCT → MCCT/OBCT/PJCT). SFCT/WSCT residuals near the model-8-vs-10 boundary track the F3 down-wood-fuel
     # magnitude (jl cwd pools), not these rules.
     # Post-activity window (cr/fmcfmd.f:1033-1039) and the always-added natural-fuel candidates (:1045-1046).
     afwt = _ffe_afwt!(s, eqwt)
@@ -1469,12 +1472,7 @@ function bm_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     # post-kill FMPROB. MEASURED FVSbm_g16 12827438010497 simfire 2015 PotFire fuel models 5/2 at 56/42 (= the
     # no-fire run); jl's post-kill density gave 79/17.
     pre = (fire_basis && length(fs.prob_prefire) == t.n) ? fs.prob_prefire : t.tpa
-    fmtba = zeros(Float32, 18); stndba = 0f0
-    @inbounds for i in 1:t.n
-        pre[i] > 0f0 || continue
-        sp = Int(t.species[i]); (1 <= sp <= 18) || continue
-        fmtba[sp] += pre[i] * t.dbh[i] * t.dbh[i] * 0.0054542f0
-    end
+    fmtba = fmcfmd_fmtba(s, 18); stndba = 0f0
     # bm/fmcfmd.f:128-131 STNDBA = Σ FMTBA(I) over the species (DO I=1,MAXSP), not a running per-record total
     # (MEASURED FVSbm_g16 12827438010497 2005: the record-order sum moved PRDF/PRPP ⇒ WT1 ⇒ EQWT(2)/(5) 2 ULP ⇒ FMDYN
     # weights 3 ULP ⇒ Torch_Index 69.88524 vs live 69.88519).
@@ -1538,6 +1536,9 @@ function bm_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     eqwt[10] = 1f0 - afwt; eqwt[12] = 1f0 - afwt; eqwt[13] = 1f0
     return _fmdyn(sm, lg, eqwt, fmd_xpts(s.variant); st = s)
 end
+
+"NFMODS (fmdyn.f:412-419, fmusrfm.f:173-181): the models before the first with a weight of at most 1E-6; the reports list only these."
+_nfmods(models) = min(4, something(findfirst(m -> m[2] <= 1f-6, models), length(models) + 1) - 1)
 
 """
     _fmdyn(sm, lg, eqwt) -> Vector{Tuple{Int,Float32}}

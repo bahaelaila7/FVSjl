@@ -50,17 +50,19 @@ function setup_calibrate!(s::StandState)
     dbg_sec!(s, :cratet)
     rg_cratet_bare(s)
     dbg_findag_note!(s)
+    s.calib.cal_sp_order = _cratet_iref(s)            # the order of the rows of FVS_CalibStats (dbscalib.f:124)
     mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
     dbg_sec!(s, :sitear)                              # the text of PREPARE stands ahead of the calibration table
     s.variant isa OregonCoast && oc_organon_prepare!(s)
     s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
     (s.variant isa OregonCoast || s.variant isa Olympic) && (dbg_sec!(s, :heights); dbg_prepare_crowns!(s))
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
+    crn_lstart_species!(s)
     dbg_sec!(s, :sitear)
     s.variant isa Utah && ut_cratet_site_adjust!(s)   # ut/cratet.f:99-150 50-yr-base SITEAR (TEMCCF on NOTRE-expanded PROB)
     s.variant isa Teton && tt_cratet_site_adjust!(s)  # tt/cratet.f:99-148 the same conversion, same NOTRE-expanded TEMCCF
     s.variant isa CentralIdaho && ci_cratet_site_adjust!(s)   # ci/cratet.f:127-168 WB/LM/PY, same TEMCCF
-    dbg(s, "MAICAL") && dbg_maical!(s)
+    dbg_any(s) && dbg_maical!(s)
     s.variant isa BritishColumbia && bc_cratet_site_adjust!(s)   # canada/bc cratet.f:70-110 PY 50-yr-base SITEAR
     dbg_sec!(s, :heights)
     dbg_rmai_set!(s)                                  # MAICAL, after the site conversions
@@ -480,7 +482,8 @@ function build_cycle_schedule!(s::StandState)
     per = round(Int, c.year); per < 1 && (per = 5)
     iy = c.cycle_year
     @inbounds for k in 2:MAXCY1                         # cumulate per-cycle lengths → boundary years
-        len = c.cycle_lengths[k] > 0 ? Int(c.cycle_lengths[k]) : per
+        # the 40th cycle: GRINIT gives a length to IY(1:MAXCYC) and -1 to IY(MAXCY1), which fvs.f:112 makes 10, also in the variants whose cycles have 5 years; TIMEINT for all cycles sets it
+        len = c.cycle_lengths[k] > 0 ? Int(c.cycle_lengths[k]) : k == MAXCY1 && !c.ev_x.timeint_all ? 10 : per
         iy[k] = iy[k-1] + Int32(len)
     end
     for yr in c.cycleat_years                           # CYCLEAT insert (fvs.f:116-135)
@@ -611,6 +614,7 @@ function compute_density!(s::StandState; cratet_ind::Bool = false)
     # RELDEN 1-2 ULP off (MEASURED FVSbc_dbfix SkyRanch-Control cycle-2 REGENT RELDEN 4135C00A live / 4135C073 jl ⇒ every
     # small-tree HTGRL 1-3 ULP low).
     s.plot.relative_density = stand_ccf(s)
+    s.variant isa SouthCentralOregon && s.fire !== nothing && _so_sngcoe_california(Int(s.plot.user_forest_code)) && _api_reldsp!(s)   # RELDSP: so/fmcfmd.f reads it
     return s
 end
 
@@ -653,7 +657,7 @@ efficacy. Carries over across cycles via `ifert_date`/`ifert_eff`. No-op until a
 fires (so default stands are unchanged). SN is outside the model's calibrated DF/GF range — Fortran
 warns but still applies the (species-agnostic) factor, so we match.
 """
-function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
+function fertilizer_growth!(s::StandState; fint::Float32 = 5f0, prob::AbstractVector{Float32} = s.trees.tpa)
     c = s.control; l = ppe_link(s)
     l === nothing || ((c.ifert_date, c.ifert_eff) = c.cycle == 0 ? (Int32(-1), 0f0) : l.P.ffcom)     # one FFCOM for all stands of a landscape run
     (l === nothing && isempty(c.fertilize_events) && c.ifert_date < 0) && return s
@@ -678,11 +682,11 @@ function fertilizer_growth!(s::StandState; fint::Float32 = 5f0)
     iflen  = min(ifstrt + ifint, 10) - ifstrt        # years of fertilizer effect within this cycle
     iflen <= 0 && return s
     # ffert.f:99-133 — three warnings that only raise the exit code (RCDSET 1): a partial-cycle effect, a habitat (ICL5)
-    # other than 520/530, and DF+GF (species 3+4) under half of RELDEN (RELDSP from the current records, which are not
-    # updated yet, so it is DENSE's; a 0/0 is NaN and never warns).
+    # other than 520/530, and DF+GF (species 3+4) under half of RELDEN (RELDSP is DENSE's: PROB from
+    # before this cycle's mortality and fire, `prob`; a 0/0 is NaN and never warns).
     iflen != 10 && (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: FERTILIZER EFFECT IS BEING APPLIED FOR ',I2,' OF ',I2,' YEARS.  BIASED ESTIMATES MAY RESULT.')", iflen, ifint))
     _ev_cur_icl5(s) in (520, 530) || (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: HABITAT CODE:',I4,' IS OUTSIDE THE RANGE OF THE FERTILIZER MODEL.')", _ev_cur_icl5(s)))
-    let rsp = _ev_reldsp(s)
+    let rsp = _ev_reldsp(s, prob)
         (rsp[3] + rsp[4]) / s.plot.relative_density < 0.5f0 &&
             (rcdset!(s, 1); rpt(s, "(/' ***** WARNING: SPECIES COMPOSITION IS OUTSIDE THE RANGE OF THE FERTILIZER MODEL.')"))
     end
@@ -858,7 +862,7 @@ function _maybe_burn!(s::StandState, fint::Float32; fmcba::Bool = true)::Float32
         s.fire.atemp = ev[4]; s.fire.mortcode = Int32(ev[5]); s.fire.psburn = ev[6]
         s.fire.burnseas = Int32(ev[7])
     end
-    compute_density!(s)
+    # no DENSE after FMBURN: BA, AVH, RELDEN and RMSQD stay the pre-fire ones until GRADD's (gradd.f:192)
     return fm
 end
 
@@ -1204,7 +1208,6 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         end
     end
     empty!(s.fire.fmicr)
-    compute_density!(s)
     return (mort, tripled)
 end
 
@@ -1478,6 +1481,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
                      wwpb_barrier::Union{Nothing,PPEWwpbSeam} = nothing,
                      fmmain_hook::Union{Nothing,Function} = nothing)
     dbg_icyc(s) == s.control.cycle + 1 || dbg_cycle!(s, Int(s.control.cycle) + 1)           # ICYC=ICYC+1; the .sum driver does it before SETSITE
+    s.svs isa SVSState && empty!(s.svs.prob_pile)
     s.fire === nothing || empty!(s.fire.prob_prefire)                                       # the densities before a burn hold for its cycle only (FMPROB=PROB, fmmain.f:109)
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))   # rd/rdmn1.f RDMN1(2) (fvs.f:356): RD's >IRRTRE compression + RDSETP
     # BM: the first grow cycle's DGDRIV reads the PCT that CRATET's DENSE (cratet.f:692) built over CRATET's IND
@@ -1849,7 +1853,10 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # the RD report and never RDTRIPped the driver (the report-time resize booked the tripled parts as RDESTB regen).
     rd_fire_post = rd_stand && (stash !== nothing) && _ffe_kill_due(s)
     dbg_sec!(s, :rdtreg)
-    (rd_post_triple || rd_fire_post) || root_disease_treg!(s, fint)  # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+    if !(rd_post_triple || rd_fire_post)                             # WRD gradd.f RDTREG seam — inert unless an RDIN block is active
+        rpt_on(s) && (_mrep(s).e[:gen_rdtreg] = (Int(s.control.cycle), length(get(_mrep(s).e, :gen, ()))))     # FMMAIN comes before RDTREG (gradd.f:118/131): see `gen_id_fmmain!`
+        root_disease_treg!(s, fint)
+    end
     # FFE SIMFIRE this cycle? FVS computes MORTS (GRINCR) on the FULL pre-fire stand into WK2,
     # then GRADD's FMKILL sets WK2(I)=MAX(WK2(I),FIRKIL(I)) (fmkill.f:86) — a tree dies from
     # whichever is LARGER, density/background MORTS or fire, NOT both summed. The old code ran
@@ -2158,20 +2165,36 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # FMMAIN's FMPROB(I)=PROB(I) (fmmain.f:109-113) on a non-fire cycle: the pre-mortality PROB, split by TRIPLE (triple.f:67/130
     # PROB·.25/.15, PROB·.60) when the cycle triples — the weight of an ESCPRS compression's FFE merge (FMCMPR) later this cycle.
     fire_cyc || _ffe_fmmain_fmprob!(s, old_tpa, nlive, stash !== nothing)
+    if !insect_dg_done!(s)                 # (TMCOUP and BWECUP need both done, so those cycles ran them there)
+    dbg_sec!(s, :ffert)
+    fertilizer_growth!(s; fint = fint, prob = old_tpa)     # FFERT fertilizer DG/HTG boost (grincr.f:564, after TRIPLE)
+    dbg_sec!(s, :gradd)
+    gradd_dg_scale!(s, fint)   # gradd.f:79-90 DG → FINT basis (after GRINCR, before MISTOE)
+    end
+    # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
+    # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
+    # after RDEND). Non-tripled RD path only; no-RD stand is byte-identical (no-op).
+    if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
+       s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
+        # rdtreg.f:213 IF (RRTINV) CALL RDRDEL — between RDEND and RDGROW: records left with no RD state are deleted
+        rd_fire_post && tripled && (rd_prob = rd_fp)
+        if rd_rdel!(s.root_disease, s, rd_prob) > 0        # UPDATE goes on with the records that are left and RDRDEL's new DBH sort; its DIST set TRM = 1 after TRIPLE
+            nlive = t.n; old_tpa = resize!(rd_prob, nlive); ind_key = Float32[]; _cratet_ind0 = nothing
+        end
+        rd_grow_apply!(s.root_disease, s, fint)
+    end
+    dbg_any(s) && rd_extension_linked(s.variant) && _tr_rdtreg(s, false)
     # FMKILL(2) (fmkill.f:135-143): the non-fire tripling cycle's snags from the final post-TRIPLE WK2 per record — the
     # WK2 array itself (t.mort_pa), not PROB−survivor, which rounds to the survivor's ULP (FMSADD's density-weighted
     # HTDEAD then drifts: akffe YC 8.4"×5' ⇒ 4.9999995 live).
+    # Behind RDRDEL (RDTREG comes before FMKILL(2)): the kill of a record deleted there makes no snag.
     post_book && book_mortality_snags!(s, Float32[t.mort_pa[c] for c in 1:t.n], t.n, fint)
-    if rd_fk !== nothing        # fmkill.f:119-123: SNGNEW = WK2 − FIRKIL where FIRKIL < WK2, WK2 after RDEND
+    # fmkill.f:119-123: SNGNEW = WK2 − FIRKIL where FIRKIL < WK2, WK2 after RDEND. RDRDEL has already deleted records: TREMOV moves WK2 with
+    # its record, FMTDEL does not move FIRKIL, so a record that filled a gap is compared with the fire kill of the deleted one.
+    if rd_fk !== nothing
         nb = min(t.n, length(rd_fk))
         bas = Float32[t.mort_pa[c] > rd_fk[c] ? t.mort_pa[c] - rd_fk[c] : 0f0 for c in 1:nb]
         book_mortality_snags!(s, bas, nb, fint; firkil = rd_fk)
-    end
-    if !insect_dg_done!(s)                 # (TMCOUP and BWECUP need both done, so those cycles ran them there)
-    dbg_sec!(s, :ffert)
-    fertilizer_growth!(s; fint = fint)     # FFERT fertilizer DG/HTG boost (grincr.f:564, after TRIPLE)
-    dbg_sec!(s, :gradd)
-    gradd_dg_scale!(s, fint)   # gradd.f:79-90 DG → FINT basis (after GRINCR, before MISTOE)
     end
     # MISTOE post-triple seam. FVS runs MISTOE at gradd.f:96 — in GRADD, AFTER GRINCR's MORTS+TRIPLE — so on a
     # TRIPLING cycle the spread draws its per-host-tree rann! on the ALREADY-TRIPLED record list (ITRN×3). jl
@@ -2189,19 +2212,6 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     ev_opeval!(s, :gradd)                  # PARMS HTGSTOP/TOPKILL/CRNMULT/FIXCW: their OPGETs in GRADD (after FMMAIN)
     apply_defect_changes!(s)               # MCDEFECT/BFDEFECT: VOLKEY, in UPDATE's VOLS
     htgstp!(s; fint = fint)                # HTGSTOP/TOPKILL top damage (gradd.f:158, before UPDATE)
-    # WRD rd/rdgrow.f (+ tail rd/rdinoc.f decay): reduce the per-record DG/HTG by the infected-
-    # root proportion, on the PRE-DBH-update increments (FVS RDGROW runs in RDTREG before UPDATE,
-    # after RDEND). Non-tripled RD path only; no-RD stand is byte-identical (no-op).
-    if (!tripled || rd_fire_post) && (s.root_disease !== nothing) && rd_linked(s.root_disease) &&
-       s.root_disease.iroot != 0 && s.root_disease.driver !== nothing
-        # rdtreg.f:213 IF (RRTINV) CALL RDRDEL — between RDEND and RDGROW: records left with no RD state are deleted
-        rd_fire_post && tripled && (rd_prob = rd_fp)
-        if rd_rdel!(s.root_disease, s, rd_prob) > 0        # UPDATE goes on with the records that are left and RDRDEL's new DBH sort; its DIST set TRM = 1 after TRIPLE
-            nlive = t.n; old_tpa = resize!(rd_prob, nlive); ind_key = Float32[]; _cratet_ind0 = nothing
-        end
-        rd_grow_apply!(s.root_disease, s, fint)
-    end
-    dbg_any(s) && rd_extension_linked(s.variant) && _tr_rdtreg(s, false)
     # SVMORT(0,WK2,IY(ICYC)) (gradd.f:164, after HTGSTP, before UPDATE): this cycle's mortality → SVS snags, on the
     # pre-UPDATE dims. PROB there is the pre-mortality PROB; jl's t.tpa already holds the survivors.
     # OC grew its records inline (organon_apply_growth!): SVSNAD sizes the snags on the cycle-start DBH/HT/ICR as FVS does.
@@ -2401,7 +2411,7 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     # PLANT RM in cycle 2: the post-thin overstory is < 40 TPA, so counting the sprouts lowered AVHT40 ⇒ RELHT up ⇒
     # planted RM 2033 AverageHt 19.13 vs live 18.94.
     es_ov = (s.variant isa Northeast || s.variant isa CentralStates || s.variant isa LakeStates ||
-             s.variant isa OregonCoast || s.variant isa Olympic) ?
+             s.variant isa OregonCoast || s.variant isa Olympic || s.variant isa WestCascades || s.variant isa PacificNorthwest) ?   # WC/PN: ESSUBH's AVH
             (ba = stand_ba(s), avh = stand_top_height(s), qmd = stand_qmd(s)) : nothing
     dbg_sec!(s, :esnutr)
     # BM/EC REGENT(LESTB) reads RELDEN/AVH of that same DENSE: before ESUCKR's sprouts and the new regeneration (measured:
@@ -2596,7 +2606,7 @@ tables themselves (`dbo`). With a database the stand's case and the tables of th
 function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractString = "", date::AbstractString = "", time::AbstractString = "",
                         kwfile::AbstractString = isempty(keypath) ? "" : first(splitext(basename(keypath))),
                         all_rows::Bool = false, all_pf::Bool = false, has_db::Bool = true)
-    has_db && _dbs_openable(isempty(s.control.dbs_out_file) ? "FVSOut.db" : s.control.dbs_out_file) && case_unquote!(s)   # DBSREFERENCE, below
+    has_db && s.control.case_snap === nothing && _dbs_openable(isempty(s.control.dbs_out_file) ? "FVSOut.db" : s.control.dbs_out_file) && case_unquote!(s)   # DBSREFERENCE, below; a card that comes after the case was opened keeps its apostrophe
     sid = strip(s.plot.stand_id); mid = String(strip(s.plot.mgmt_id))
     # DBS output (DATABASE block): collect this stand's summary rows and/or per-cycle tree
     # snapshots and append them to the DSNOUT database, in addition to the text `.sum`.
@@ -2626,12 +2636,13 @@ function stand_collect!(s::StandState, stats_res; case::Int, keypath::AbstractSt
     # FVS 5315d09e: fmdout.f LPRINT2/LPRINT3 no longer test the DWDVLOUT/DWDCVOUT windows ⇒ the DB toggles alone.
     _ffe_tbls = has_db && (ctl0.dbs_carbrept || (ctl0.dbs_snagsum && ctl0.ffe_snagsum) ||
                            (ctl0.dbs_snagdet && ctl0.ffe_snagout) || ctl0.dbs_dwdvol || ctl0.dbs_dwdcov)
-    carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && (ctl0.ffe_snagsum || ctl0.ffe_snagout)) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+    carb_rows = ((ctl0.carbon_report_on || (rpt_on(s) && (ctl0.ffe_snagsum || ctl0.ffe_snagout)) || mr_unasked(s) || mr_wants(s, :fuels, :dwv, :dwc) || _fuels_db || _ffe_tbls) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
     # FVS 5315d09e: fmpofl.f no longer returns outside the POTFIRE window (IPFLMB/IPFLME) ⇒ DBSFMPF/DBSFMPFC run every
     # FMPOFL call; POTFIRDB alone requests the tables.
-    pf_rows = ((s.control.potfire_report_on || all_pf || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
+    # With stand pictures too: its FMCFIR leaves the FIRTYPE that a fire without a canopy is drawn with (fmsvfl.f:71).
+    pf_rows = ((s.control.potfire_report_on || mr_unasked(s) || all_pf || s.svs isa SVSState || (has_db && s.control.dbs_potfire)) && s.fire !== nothing &&
                s.fire.active) ? Tuple[] : nothing
-    hc_rows = (((has_db && ctl0.dbs_carbrept) || mr_wants(s, :hrv)) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
+    hc_rows = (((has_db && ctl0.dbs_carbrept) || mr_unasked(s) || mr_wants(s, :hrv)) && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
     rpt_on(s) && (_mrep(s).e[:ffe] = (; carb = carb_rows, pf = pf_rows, hc = hc_rows))
     clim_rows = (s.control.dbs_climate && s.climate !== nothing && s.climate.active) ? Tuple[] : nothing
     cprof_rows = (s.control.dbs_canprofile && s.fire !== nothing && s.fire.active) ? Tuple[] : nothing
@@ -2733,7 +2744,7 @@ function run_next!(K::KeyRun)::Symbol
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
     run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
-        rpt_on(s) && write(K.rep, mr_take!(s))
+        rpt_on(s) && (mr_left_open!(s, K.reader.kr); write(K.rep, mr_take!(s)))
         K.case += 1
         usid = String(strip(s.plot.stand_id)); ucid = isempty(s.control.dbs_caseid) ? dbs_new_caseid(s, K.case) : s.control.dbs_caseid
         isempty(s.control.dbs_out_file) && (s.control.dbs_out_file = "FVSOut.db")
@@ -2883,6 +2894,7 @@ function run_finish!(K::KeyRun)::Bool
         fatal || mr_blister!(s, s.wpbr)                   # fvs.f:472 BRROUT
         br_write_lists(s.wpbr)
     end
+    rpton && fatal && (mr_fire_tables!(s; stopped = get(_mrep(s).e, :ffe_stop, 0)::Int); mr_left_open!(s, K.reader.kr))
     (rpton && !fatal) && (mr_genprt!(s); write(K.rep, mr_take!(s)))     # fvs.f:474 GENPRT
     fatal || K.csv_stands === nothing || push!(K.csv_stands, (String(sid), mid, strip(s.control.title), rows))
     # Stand end: FVS_Summary / FVS_Compute (disply.f:410-412 SUMOUT/OPLIST at the final DISPLY), the final SSTAGE

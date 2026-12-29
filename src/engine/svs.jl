@@ -69,6 +69,7 @@ mutable struct SVSState
     # SVMORT(0) (:164) comes after FMMAIN (:118) and FMKILL, and nothing resets FMPROB before the next FMSDIT
     fire_cycle::Int
     sngcnwt::Matrix{Float32}     # SNGCNWT(MXDEAD,0:3): CROWNW(0:3) of the tree when it died; only the API reads it (fvsSVSObjData)
+    prob_pile::Vector{Float32}   # PROB before this cycle's PILEBURN kill, which FVS takes off FMPROB only (fmtret.f:141-149)
 end
 
 function SVSState(stem::AbstractString, s::StandState)
@@ -87,7 +88,7 @@ function SVSState(stem::AbstractString, s::StandState)
              Float32[], Float32[], Float32[], 1, 0,
              zeros(Float32, 6), zeros(Float32, _SV_NFLPTS), zeros(Float32, _SV_NFLPTS),
              zeros(Float32, _SV_NFLPTS), 0f0, 0, 0f0, 0, Int(c.svs_nfmsvpx), 0f0, String[],
-             zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4))
+             zeros(Float32, length(s.trees.tpa)), -1, zeros(Float32, _SV_MXDEAD, 4), Float32[])
 end
 
 @inline _svs_on(s::StandState) = s.svs isa SVSState
@@ -442,11 +443,14 @@ function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.c
     tr = dbg(s, "SVESTB", icyc)
     t = s.trees; itrn = t.n
     fac = sv.imetric == 0 ? _SVS_DIAI_FACTOR : _SV_INtoM * 0.5f0
-    nplt = max(sv.isvinv, itrn == 0 ? 0 : maximum(Int(t.plot_id[i]) for i in 1:itrn))
+    # An object may still point behind the list, at a record that is gone: the arrays are MAXTRE and MAXPLT long
+    # (svestb.f:73-83), its counts are never read.
+    nrec = itrn; for k in 1:sv.nsvobj; sv.iobjtp[k] == 1 && (nrec = max(nrec, Int(sv.is2f[k]))); end
+    nplt = max(sv.isvinv, nrec == 0 ? 0 : maximum(Int(t.plot_id[i]) for i in 1:nrec))
     kode = -1                                                            # SVESTB's local KODE, unset at entry
     if itrn > 0
         ppp = zeros(Float32, nplt + 1); iplcnt = zeros(Int, nplt + 1)
-        nobts = zeros(Int, itrn); ntoadd = zeros(Int, itrn); fracad = zeros(Float32, itrn); itargn = fill(-1, itrn)
+        nobts = zeros(Int, nrec); ntoadd = zeros(Int, nrec); fracad = zeros(Float32, itrn); itargn = fill(-1, itrn)
         @inbounds for ii in 1:itrn                                       # svestb.f:91-98
             i = Int(t.plot_id[ii])
             ppp[i] = sv.imetric == 0 ? t.tpa[ii] + ppp[i] : (t.tpa[ii] / _SV_ACRtoHA) + ppp[i]
@@ -455,7 +459,7 @@ function svs_svestb!(s::StandState, i1::Integer; icyc::Integer = Int(s.control.c
         @inbounds for k in 1:sv.nsvobj                                   # svestb.f:104-119
             ii = sv.is2f[k]
             (ii > 0 && sv.iobjtp[k] == 1) || continue
-            iplcnt[Int(t.plot_id[ii])] += 1
+            ip = Int(t.plot_id[ii]); ip > 0 && (iplcnt[ip] += 1)
             nobts[ii] += 1
         end
         itotal = 0; iescyc0 = 0
@@ -867,6 +871,14 @@ function _svsnad_backdate!(sv::SVSState, idead::Int, imc::Int, iyear::Integer, f
     return nothing
 end
 
+# ICR(R): a tree that survived a fire of this cycle with a scorched crown carries it as -FMICR until the next CROWN (fmkill.f:94), so that
+# its snag has no crown in the pictures (svsnage.f:113)
+function _svs_icr(s::StandState, r::Integer)
+    byp = s.fire === nothing ? nothing : s.fire.crown_bypass
+    byp !== nothing && r <= length(byp) && byp[r] != 0 && return -Float32(byp[r])
+    return Float32(s.trees.crown_pct[r])
+end
+
 # One new snag slot IDEAD from object K = ISNADD(NSNGS−ISNAG) (svsnad.f:160-299 enough room; identical first-fill
 # loop of the not-enough-room branch, :330-470). R = IS2F(K) is the dying tree record.
 function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::Integer, iswtch::Integer,
@@ -880,7 +892,7 @@ function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::I
         x = svrann!(s.rng)
         sv.falldir[idead] = Float32(_ifix(360f0 * x + 0.5f0))
         sv.crnrto[idead] = 99f0
-        sv.olen[idead] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
+        sv.olen[idead] = t.height[r] * _svs_icr(s, r) * 0.01f0
         sv.snglen[idead] = sv.olen[idead]
         chpos = t.height[r] - sv.olen[idead]
         sv.xsloc[k] = sv.xsloc[k] + chpos * fsin(sv.falldir[idead] * 0.0174532778f0)
@@ -892,7 +904,7 @@ function _svsnad_fill!(s::StandState, sv::SVSState, idead::Int, k::Int, iyear::I
     else                                                             # :189-220
         sv.olen[idead] = t.height[r]; sv.snglen[idead] = sv.olen[idead]
         sv.odia[idead] = t.dbh[r]; sv.sngdia[idead] = sv.odia[idead]
-        sv.crnrto[idead] = Float32(t.crown_pct[r])
+        sv.crnrto[idead] = _svs_icr(s, r)
         sv.crndia[idead] = _svs_crwdth(s, r)
         sv.oidtre[idead] = Int(t.tree_id[r])
         if sv.iobjtp[k] == -2
@@ -980,7 +992,7 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
             x = svrann!(s.rng)
             sv.falldir[j] = Float32(_ifix(360f0 * x + 0.5f0))
             sv.crnrto[j] = 99f0
-            sv.olen[j] = t.height[r] * Float32(t.crown_pct[r]) * 0.01f0
+            sv.olen[j] = t.height[r] * _svs_icr(s, r) * 0.01f0
             sv.snglen[j] = sv.olen[j]
             chpos = t.height[r] - sv.olen[j]
             sv.xsloc[k] = sv.xsloc[k] + chpos * fsin(sv.falldir[j] * 0.0174532778f0)
@@ -992,7 +1004,7 @@ function _svsnad_noroom!(s::StandState, sv::SVSState, iyear::Integer, isnadd::Ve
         else                                                             # :586-624 (no fire/WWPB ISTATUS here)
             sv.olen[j] = t.height[r]; sv.snglen[j] = sv.olen[j]
             sv.odia[j] = t.dbh[r]; sv.sngdia[j] = sv.odia[j]
-            sv.crnrto[j] = Float32(t.crown_pct[r])
+            sv.crnrto[j] = _svs_icr(s, r)
             sv.crndia[j] = _svs_crwdth(s, r)
             sv.oidtre[j] = Int(t.tree_id[r])
             if sv.iobjtp[k] == -2
@@ -1115,7 +1127,7 @@ function _svrmov!(s::StandState, sv::SVSState, prob::Vector{Float32}, remove::Ve
     end
     ntoadd = zeros(Int, itrn); fracad = zeros(Float32, itrn); nobts = zeros(Int, itrn)
     @inbounds for k in 1:sv.nsvobj                                       # :138-147
-        (sv.iobjtp[k] == 1 && sv.is2f[k] > 0) && (nobts[sv.is2f[k]] += 1)
+        (sv.iobjtp[k] == 1 && 0 < sv.is2f[k] <= itrn) && (nobts[sv.is2f[k]] += 1)          # a higher number counts in FVS for a record that is not there (NOBTS has MAXTRE places)
     end
     @inbounds for i in 1:itrn                                            # :151-183
         rmv = iswtch == 4 ? 0f0 : remove[i]
@@ -1366,7 +1378,14 @@ end
 function svs_cmpr!(s::StandState, classes::Vector{Vector{Int}}, wk2::Bool = false)
     sv = s.svs; sv isa SVSState || return nothing
     t = s.trees
-    (t.n == 0 || sv.nsvobj == 0) && return nothing
+    t.n == 0 && return nothing
+    for mem in classes                                                   # FMCMPR (fmcmpr.f:58-89): FMPROB(IREC1) = the sum of the class (SVCWD reads it)
+        length(mem) < 2 && continue
+        k1 = minimum(mem); xp = sv.fmprob[k1]
+        for i in mem; i == k1 || (xp += sv.fmprob[i]); end
+        sv.fmprob[k1] = xp
+    end
+    sv.nsvobj == 0 && return nothing
     map = zeros(Int, t.n)
     for mem in classes
         length(mem) < 2 && continue
@@ -1466,7 +1485,7 @@ function _svout!(s::StandState, sv::SVSState, iyear::Integer, ifmclfg::Integer, 
     io = IOBuffer()
     pltgeo = sv.imetric == 0 ? (sv.iplgem < 2 ? "#PLOTSIZE 208.71 208.71" : "#ROUNDPLOT 235.5") :
                                (sv.iplgem < 2 ? "#PLOTSIZE 100.00 100.00" : "#ROUNDPLOT 112.84")
-    print(io, "#TITLE Stand=", sv.stand, " Year=", _svs_i4(iyear), " ", amsg, "\n",
+    print(io, "#TITLE Stand=", rpad(sv.stand, 1), " Year=", _svs_i4(iyear), " ", amsg, "\n",
           "#TREEFORM ", _svs_treeform(s.variant), ".TRF\n#FORMAT 2\n", pltgeo, "\n")
     print(io, sv.imetric == 0 ? "#UNITS ENGLISH\n" : "#UNITS METRIC\n")
     print(io, ";                  trcl  stus             fang\n",
@@ -1499,8 +1518,8 @@ function _svout!(s::StandState, sv::SVSState, iyear::Integer, ifmclfg::Integer, 
     (tr && ifmclfg == 3) && _tr_svcdbh(s, sv, t.tpa, Float32[], 0)
     (dbg_any(s) && haskey(_mrep(s).e, :tr_copy)) && return pic                              # a replay for the trace writes no files
     open(pic, "w") do f; write(f, take!(io)); end
-    open(string(sv.stem, "_index.svs"), "a") do f                        # :201-202 / :210-211 FORMAT 10
-        print(f, "\"Stand=", sv.stand, " Year=", _svs_i4(iyear), " ", amsg, "\" \"", pic, "\"\n")
+    open(string(sv.stem, "_index.svs"), "a") do f                        # :201-202 / :210-211 FORMAT 10; NPLT(1:MAX(1,ISTLNB(NPLT))): one blank without a stand id
+        print(f, "\"Stand=", rpad(sv.stand, 1), " Year=", _svs_i4(iyear), " ", amsg, "\" \"", pic, "\"\n")
     end
     push!(sv.files, pic)
     return pic
@@ -1741,6 +1760,8 @@ function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, n
     _svs_fmprob_set!(sv, s.trees.tpa, s.trees.n)                         # svstart.f:76 (= cycle 1's FMSDIT, grincr.f:230)
     iy1 = Int(current_cycle_year(s))
     if _svs_lfmon(s)
+        # svstart.f:80 is SO's first FMCBA: ALLDWN/DECAYX/FALLX are set before cycle 1's FMSDIT and CUTS (fuel_additions.jl fmscro!)
+        s.variant isa SouthCentralOregon && _so_snag_params!(s)
         _svs_with_fmcba_cwd(s, sv) do
             dbg_any(s) && _tr_svstart(s, s.fire.cwd)
             _svout!(s, sv, iy1, 0, "Inventory conditions"; icyc = 0)
@@ -2125,17 +2146,24 @@ _svs_lfmon(s::StandState) = s.fire !== nothing && s.fire.active
 function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
     saved = deepcopy(s.fire)
     sched = deepcopy(s.control.schedule)
-    pc = saved.shrub.prev_percov
+    pc = saved.shrub.prev_percov; tba = saved.fmtba
+    x = s.control.ev_x; de = s.density; keep = (x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle)
+    x.hab_kodtyp = x.fmkod0                                              # FMKOD, not yet this stand's (fmsdit.f:70)
+    de.sdiac = stand_sdi_reineke(s); de.atsdix = x.atsdix0; de.tprobac = NaN32; de.sdi_cycle = s.control.cycle   # FMSSTAGE: XBAMAX = ATSDIX (sstage.f:150)
+    m = _mrep(s); m === nothing || (m.e[:fmcba_svstart] = true)          # `ffe_done!`: ISWTCH = 1, no OPDONE ({v}/fmcba.f, e.g. ci/fmcba.f:474, :517, :537)
     try
         dbg_any(s) ? tr_direct(() -> _tr_fmcba_run(s), s) : fmcba!(s)
-        pc = s.fire.percov
+        pc = s.fire.percov; tba = s.fire.fmtba
         f()
     finally
+        m === nothing || delete!(m.e, :fmcba_svstart)
         s.fire = saved
         s.control.schedule = sched
+        x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle = keep
         # …except PERCOV, which nothing resets: cycle 1's FMCBA takes it as OPERCOV for the CCCHNG of the NC/WS/CA/OC
         # shrub-delay model (ca/fmcba.f:435, :515-520).
         s.fire.shrub.prev_percov = pc
+        s.fire.fmtba = tba                                              # …and FMTBA, for a stand cut bare in cycle 1 (fmcba!)
     end
     return nothing
 end
@@ -2194,7 +2222,7 @@ function _svs_fire!(s::StandState, iyr::Integer, flame::Float32, firtype::Intege
         sv.istatus[j] = st == 2 ? 5 : (st == 3 || st == 4) ? 6 : st
     end
     n = t.n
-    svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = fs.prob_prefire[1:n])   # fmeff.f:580
+    svs_svmort!(s, 1, fs.firkil[1:n], Int(iyr); prob = length(sv.prob_pile) == n ? sv.prob_pile : fs.prob_prefire[1:n])   # fmeff.f:580: FIRKIL has the pile burn's kill, PROB is still whole
     _svs_fmprob_set!(sv, t.tpa, n)                                       # FMMAIN FMPROB=PROB − FMEFF's CURKIL (fmeff.f:547)
     sv.fire_cycle = Int(s.control.cycle)
     _svs_tcwd!(sv.tcwd2, fs.cwd)                                         # fmeff.f:582-598

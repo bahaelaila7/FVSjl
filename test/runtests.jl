@@ -320,6 +320,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_stagnation.jl")  # CR/TT/UT SDIMAX field 7 ISTAGF + DGF DSTAG (QMD/SDICAL RELSDI; LSTART IMC-7 dead) on DG/HTG vs FVS{ut,tt,cr}_up
     include("integration/test_dbssql.jl")  # DBS user SQL SQLIN/SQLOUT (dbsin.f 16/3, DBSIN_GETCMD, DBSEXECSQL, DBSPRSSQL, acts 101/102) vs FVSsn_up
     include("integration/test_dbs_timing.jl")  # DBS per-table write timing: dated SQLOUT snapshots of every table (phase 1/2, FMMAIN EVTSTV(IYR), stand 2) vs FVSsn_up/FVSie_up
+    include("unit/test_dbs_unusable.jl")       # a text file or a read-only folder as output database: the run goes on without tables
     include("integration/test_table_columns.jl")   # names, order and types of the columns of every FVS_* table vs FVS{v}_up; the FVS_BM_* tables vs their CREATE statements
     include("integration/test_dbsql.jl")   # StandSQL/TreeSQL: %token% substitution, empty queries, %Stand_CN%, GRINIT slope/aspect without a stand row vs FVS<v>_up
     include("integration/test_plotdata.jl")   # per-plot slope/aspect/habitat/topography/site prep: DB tree rows, TREEDATA field 2, PLOTINFO cards → ESPLT2 → ESTAB + FVS_Regen_HabType/SitePrep; SETSITE habitats (ITYPE 17) vs FVS<v>_up
@@ -347,6 +348,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_growth_periods.jl")  # GROWTH measurement types/periods on an inventory with dead trees (IDG 0 with FINT 7 / FINTM 5, IDG 2), all 24 variants vs live: .sum + SHA-256 of every output table
     include("integration/test_insects.jl")  # DFB / MPB / WSBW DEFOL outbreaks (11 western variants) vs FVS with the insect models linked: .sum + SHA-256 of every output table
     include("integration/test_all_species.jl")       # stands with every species of a variant: fire, volume, OLDPCT, ORGANON with more than 2000 records, small snags
+    include("integration/test_pilot_cases.jl")       # stands on which the pilot of the final sweep found a fault: a random mix of keywords each
     include("integration/test_insects_repaired.jl")  # tussock moth, beetle POPDYN, budworm GENDEFOL and SETPRBIO vs FVS with docs/patches/insects_*.patch: reports, text files and tables
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
@@ -410,10 +412,13 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_undefined_memory.jl")           # places where FVS reads unset values or outside its arrays: SVS, landscape beetles, slot ITRN+1
     include("unit/test_keyword_docs.jl")                # every keyword of the FVS option tables has an entry in docs/guide/KEYWORDS.md
     include("unit/test_guide.jl")        # the tables and listings of the tutorials, the function reference and the glossary links are up to date
+    include("unit/test_export.jl")       # fvsjl export: files from an inventory database
+    include("unit/test_precompile_units.jl")  # stored code of single variants: codes, UUIDs, errors
     include("integration/test_debug_trace_base.jl")     # DEBUG text of the base routines (docs/testing/DEBUG_TRACE_BASE.md) vs FVS{v}_up
     include("integration/test_debug_trace_regeneration.jl")  # DEBUG text of REGENT, ESTAB and sprouting (docs/testing/DEBUG_TRACE_REGENERATION.md) vs FVS<v>_up, 24 variants
     include("integration/test_debug_stop.jl")           # DEBUG text of runs that stop at points 1-6 and go on from the restart file vs FVS{ie,sn}_up
     include("integration/test_cmdline.jl")              # command line, stop points 1-7 and restart (cmdline.f, fvs.f) vs FVS{ie,sn,cs,bc}_up
+    include("integration/test_restart_fvs.jl")          # restart files exchanged with the Fortran programs, both ways, 24 variants (pg/putstd.f, getstd.f)
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up
     include("integration/test_sizecap.jl")             # TREESZCP height cap SIZCAP(ISPC,4) in all 24 variants (central, tripled copies vs stale slots, NOTRIPLE, post-thin) vs FVS<v>_up: .sum + TreeList SHA-256

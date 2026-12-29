@@ -326,7 +326,8 @@ merch biomass (tons/ac, merch-cuft × V2T × removed TPA, or Jenkins merch × TP
 function accrue_harvest_carbon!(s::StandState, sp::Integer, dbh::Float32,
                                 merch_biomass::Float32, year::Integer)
     fs = s.fire
-    (fs === nothing || !fs.active || merch_biomass <= 0f0) && return
+    # a VOLUME method's merch cubic of a small dead stem can be negative (ie/cfvol.f:91-103); FATE takes it (fmsalv.f:280)
+    (fs === nothing || !fs.active || merch_biomass == 0f0) && return
     grp = Int(coef_col(s.coef, :biogrp)[sp]) > 5 ? 2 : 1     # 1 = softwood, 2 = hardwood
     cdbrk = fs.user.cdbrk[grp]                               # pulp/saw DBH break (fminit.f:919-920 9/11; CARBCALC 4/5)
     prod = dbh > cdbrk ? 2 : 1                               # 1 = pulpwood, 2 = sawtimber
@@ -538,7 +539,7 @@ function fmscut_removal!(s::StandState)
         end
         x = _fmscut_total(s, i, sp, d, h)
         lvsnbm = lvsnbm + x * (v2t[sp] / 2000f0) * (ssng + dsng)
-        abio, _, rbio = jenkins_biomass(s.coef, sp, d; dbhmin = _jenkins_dbhmin(s, sp))
+        abio, mbio, rbio = jenkins_biomass(s.coef, sp, d; dbhmin = _jenkins_dbhmin(s, sp))
         fs.bioroot = fs.bioroot + rbio * (wk3 - ssng)                 # fmscut.f:119
         biorem1 = biorem1 + abio * ((wk3 - ssng) - dsng)
         # FATE (fmscut.f:127-145, ICMETH=0): HRVTRE = WK3−SSNG−DSNG; X = FMSVL2(…'L', LMERCH)·V2T·HRVTRE, LMERCH = LVWEST —
@@ -549,8 +550,9 @@ function fmscut_removal!(s::StandState)
             # fmscut.f:136-141 FMSVL2(...,'L',LMERCH=LVWEST): a fresh no-top-kill volume, not the stored VOLS MCFV (which
             # carries the record's ITRUNC/defect). MEASURED FVSbm_g16 1127619588290487 THINBBA 2031 FVS_Hrv_Carbon removed
             # 5.3868 live / 5.4477 jl with the stored MCFV; FVSak_g16 10706662010497 60.488 / 60.455.
-            xf = _fmsvl2_live_lmerch(s, i, sp, d, h)
-            accrue_harvest_carbon!(s, sp, d, xf * (v2t[sp] / 2000f0) * hrvtre, Int(current_cycle_year(s)))
+            # CARBCALC method 1 (ICMETH, fmscut.f:142-144): X = MBIO*HRVTRE, the Jenkins merchantable biomass.
+            xh = s.control.carbon_method == 0 ? _fmsvl2_live_lmerch(s, i, sp, d, h) * (v2t[sp] / 2000f0) * hrvtre : mbio * hrvtre
+            accrue_harvest_carbon!(s, sp, d, xh, Int(current_cycle_year(s)))
         end
     end
     # FMSADD(IY(ICYC),2) (fmscut.f:157), DO 50 I=1,ITRN (fmsadd.f:263): per record with SNGNEW = SSNG(I) > 0,

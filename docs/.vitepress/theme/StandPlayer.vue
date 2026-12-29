@@ -1,5 +1,5 @@
 <script setup>
-// The pictures of one or more runs with a slider over the years. `runs="grow:Left alone,thin:Thinned"`.
+// The pictures of one or more runs with a slider over the years. `runs="grow:No treatment,thin:Thinned"`.
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { pictures } from './pictures.js'
 const props = defineProps({ runs: { type: String, required: true }, start: { type: [String, Number], default: 0 }, bare: Boolean })
@@ -25,12 +25,12 @@ onBeforeUnmount(stop)
 
 <template>
   <figure class="stand" :class="{ bare }">
-    <div v-if="list.length > 1" class="runs" role="radiogroup" aria-label="Which run to show">
+    <div v-if="list.length > 1" class="runs" role="radiogroup" aria-label="Displayed run">
       <button v-for="(r, i) in list" :key="r.k" type="button" role="radio" :aria-checked="i === run" @click="stop(); run = i">{{ r.label }}</button>
     </div>
     <div class="scene"><img :src="pic.src" :alt="`The stand in ${say}`" width="960" height="560"></div>
     <div class="controls">
-      <button type="button" class="play" :aria-label="playing ? 'Pause' : 'Play the years'" @click="play">
+      <button type="button" class="play" :aria-label="playing ? 'Pause' : 'Play'" @click="play">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="playing" d="M7 5h4v14H7zM13 5h4v14h-4z" /><path v-else d="M8 5v14l11-7z" /></svg>
       </button>
       <label class="sr" :for="id">Year</label>
@@ -40,7 +40,7 @@ onBeforeUnmount(stop)
     <dl class="numbers">
       <div><dt><a class="term" href="#" data-term="trees-per-acre">Trees per acre</a></dt><dd>{{ pic.trees }}</dd></div>
       <div><dt><a class="term" href="#" data-term="basal-area">Basal area</a></dt><dd>{{ pic.ba }} <small>sq ft</small></dd></div>
-      <div><dt><a class="term" href="#" data-term="quadratic-mean-diameter">Average thickness</a></dt><dd>{{ pic.diameter }} <small>in</small></dd></div>
+      <div><dt><a class="term" href="#" data-term="quadratic-mean-diameter">Average diameter</a></dt><dd>{{ pic.diameter }} <small>in</small></dd></div>
       <div><dt><a class="term" href="#" data-term="top-height">Top height</a></dt><dd>{{ pic.height }} <small>ft</small></dd></div>
     </dl>
     <div class="fallback"><slot /></div>

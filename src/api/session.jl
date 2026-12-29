@@ -22,8 +22,9 @@
 #   5            gradd.f, after the mortality, before UPDATE           sum_part5!
 #   6            gradd.f, after UPDATE, before the establishment       sum_part6!
 #
-# RESTART FILE: FVSjl's own format, not exchangeable with Fortran FVS, and read only by the build that wrote it (`_BUILD_ID`: the engine's source and
+# RESTART FILE: FVSjl's own format, read only by the build that wrote it (`_BUILD_ID`: the engine's source and
 # the Julia version). A first line that names it, a header, then for each stopped stand the names of the files written so far and its KeyRun.
+# Restart files of the Fortran programs are read, too, and written with `--stopformat=fvs`: src/io/restart_file.jl.
 #
 # The members of `FvsSession` are those of common/GLBLCNTL.F77, with their names and values.
 # =============================================================================
@@ -56,6 +57,7 @@ mutable struct FvsSession
     fvsRtnCode::Int                      # -1: the command line has not been read
     jstash::Union{Nothing,IOStream}      # the file stands are stored to
     jdstash::Union{Nothing,IOStream}     # the file they are read back from
+    fvsfile::FvsFile                     # restart files of the Fortran programs (src/io/restart_file.jl)
     minorstopptcode::Int                 # fvsSetStoppointCodes: stop without storing
     minorstopptyear::Int
     majorstopptcode::Int                 # --stoppoint
@@ -74,7 +76,7 @@ mutable struct FvsSession
     api::Union{Nothing,ApiCommon}        # what the attribute functions (attributes.jl) keep from stand to stand; nothing: they are not used
 end
 FvsSession(; variant::AbstractVariant = Southern(), faithful::Bool = true, screen::Bool = true, ask::Union{Nothing,IO} = nothing, api::Bool = true) =
-    FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, 0, 0, 0, 0, -1, 0, 0, 0, true, -1, nothing, "", true, 0, ask,
+    FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, FvsFile(), 0, 0, 0, 0, -1, 0, 0, 0, true, -1, nothing, "", true, 0, ask,
                api ? ApiCommon() : nothing)
 
 "The stand as the attribute functions see it."
@@ -211,7 +213,7 @@ function fvsSetCmdLine(ses::FvsSession, line::AbstractString)::Int
     ses.keywordfile = ""; ses.stopptfile = ""; ses.restartfile = ""; ses.fvsRtnCode = 0; ses.restartcode = 0
     ses.minorstopptcode = ses.minorstopptyear = ses.majorstopptcode = ses.majorstopptyear = 0
     ses.stopstatcd = 0; ses.originalRestartCode = 0; ses.readFilePos = -1; ses.oldstopyr = -1; ses.firstWrite = true
-    ses.run = nothing; ses.outfile = ""; ses.out_new = true; ses.icc = 0
+    ses.run = nothing; ses.outfile = ""; ses.out_new = true; ses.icc = 0; ses.fvsfile = FvsFile()
     cmd = _bytes_line(line); n = length(cmd)
     n == 0 && return _filopn!(ses)
     i = 1
@@ -236,6 +238,8 @@ function fvsSetCmdLine(ses::FvsSession, line::AbstractString)::Int
         elseif name == "--restart="
             ses.restartcode = 1
             isempty(val) || (ses.restartfile = _f250(val))
+        elseif name == "--stopformat="                                      # not of FVS, which passes over it
+            stop_format!(ses, val) || return ses.fvsRtnCode
         end
         i = iend + 1
     end
@@ -365,7 +369,7 @@ end
 "FILCLOSE. The other files are open only while they are written."
 function _filclose!(ses::FvsSession)
     _flush_out!(ses)
-    ses.jstash === nothing || ses.firstWrite || (_put_frame(ses.jstash, ses.run, UInt8[]); flush(ses.jstash))
+    ses.jstash === nothing || ses.firstWrite || ses.fvsfile.write || (_put_frame(ses.jstash, ses.run, UInt8[]); flush(ses.jstash))
     return
 end
 
@@ -378,6 +382,7 @@ _put_frame(io, K::KeyRun, blob) =
 
 "PUTSTD: the stand that has just stopped at stop point `code`, for which `year` was asked."
 function _putstd!(ses::FvsSession, code::Int, year::Int)
+    ses.fvsfile.write && (putstd_fvs!(ses, code, year); return crn_at_stop!(ses.run.s, code))
     K = ses.run::KeyRun; s = K.s::StandState; io = ses.jstash::IOStream; kr = K.reader.kr
     if ses.firstWrite
         write(io, _RESTART_MAGIC)
@@ -395,7 +400,7 @@ function _putstd!(ses::FvsSession, code::Int, year::Int)
     finally
         (K.prev, K.reader.last, kr.rep_state, kr.io, kr.streams) = keep
     end
-    _put_frame(io, K, take!(b)); flush(io)
+    _put_frame(io, K, take!(b)); flush(io); crn_at_stop!(s, code)
     return
 end
 
@@ -407,7 +412,8 @@ function _open_restart!(ses::FvsSession)::Bool
     ses.jdstash = io
     eof(io) && return bad(" Premature end of data on file=" * f)
     if read(io, ncodeunits(_RESTART_MAGIC)) != codeunits(_RESTART_MAGIC)
-        ses.icc = 2; return bad(" The file is not a restart file of FVSjl (those of the Fortran FVS programs cannot be read), file=" * f)
+        open_fvs!(ses, io) && return _restarting!(ses)
+        ses.icc = 2; return bad(" The file is not a restart file of FVSjl or of FVS, file=" * f)
     end
     h = try; split(String(_get_blob(io)), '\n'; limit = 4); catch e; e isa EOFError || rethrow(); return bad(" Premature end of data on file=" * f); end
     if h[1] != _BUILD_ID
@@ -416,7 +422,10 @@ function _open_restart!(ses::FvsSession)::Bool
                    "\n   file: " * h[1] * "\n   this: " * _BUILD_ID)
     end
     ses.restartcode = parse(Int, h[2]); ses.oldstopyr = parse(Int, h[3]); ses.keywordfile = h[4]
-    println(" Restarting from file=", f, " Year=", _fi(ses.oldstopyr, 5), " Stop point code=", lpad(ses.restartcode, 2))
+    return _restarting!(ses)
+end
+function _restarting!(ses::FvsSession)::Bool
+    println(" Restarting from file=", ses.restartfile, " Year=", _fi(ses.oldstopyr, 5), " Stop point code=", lpad(ses.restartcode, 2))
     ses.originalRestartCode = ses.restartcode; ses.stopstatcd = 1
     return true
 end
@@ -426,6 +435,7 @@ function _getstd!(ses::FvsSession)
     io = ses.jdstash::IOStream; old = ses.run
     old === nothing || (_flush_out!(ses); ses.icc = max(ses.icc, Int(run_code!(old))))
     eof(io) && return fvsSetRtnCode(ses, 2)
+    ses.fvsfile.reading && return (K = getstd_fvs!(ses, old); K === nothing ? fvsSetRtnCode(ses, 2) : _take_run!(ses, K, old, Set{String}(), 0))
     pos = position(io); names = Set{String}(); blob = UInt8[]; npic = 0
     try
         _get_blob(io); blob = _get_blob(io)
@@ -442,16 +452,21 @@ function _getstd!(ses::FvsSession)
     end
     isempty(blob) && return fvsSetRtnCode(ses, 2)                           # the last frame has only the names
     (K, i4) = Serialization.deserialize(IOBuffer(blob))
-    K = K::KeyRun; _GETSED_I4[] = i4
+    _GETSED_I4[] = i4
+    return _take_run!(ses, K::KeyRun, old, names, npic)
+end
+"The run read back takes the place of `old`; the stands of its file have written to the files `names` and `npic` pictures."
+function _take_run!(ses::FvsSession, K::KeyRun, old::Union{Nothing,KeyRun}, names::Set{String}, npic::Int)
     union!(K.reader.kr.written, names)
     if old !== nothing                                                      # stands of this program came before
         kr = K.reader.kr; kr0 = old.reader.kr
         union!(kr.written, kr0.written)
         for (u, f) in kr0.units; get!(kr.units, u, f); end
-        merge!(K.cover_mem, old.cover_mem)
+        own = K.s.cover isa CoverState && K.s.cover.active ? Int(K.s.control.cycle) + 2 : 0      # CVGET reads the cycles 1 to IP1
+        for (i, r) in old.cover_mem; i > own && (K.cover_mem[i] = r); end
         K.svs_index_open |= old.svs_index_open; K.case = max(K.case, old.case); npic = max(npic, svs_pictures(old))
     end
-    K.svs_nimage = npic; K.s.svs isa SVSState && (K.s.svs.nimage = npic)
+    npic = K.svs_nimage = max(npic, K.svs_nimage); K.s.svs isa SVSState && (K.s.svs.nimage = npic)
     (K.date, K.time) = _now()
     s = K.s::StandState
     a = s.control.ev_x.api
@@ -481,6 +496,7 @@ file was named; then those of `fvsSetStoppointCodes`. -1 marks the end of the st
 function fvsStopPoint(ses::FvsSession, code::Int)::Bool
     ses.stopstatcd = 0
     code == -1 && (ses.restartcode = 100; ses.stopstatcd = 2; return true)
+    code in (4, 6) && restart_passed!(ses, code)
     (y1, major, minor) = _stops_due(ses, code == 7 ? 0 : ses.run.run.c, code)
     (code < 7 && (major || minor)) && dbg_stop!(ses.run.s, code)
     if major
@@ -542,6 +558,7 @@ function _fvs!(ses::FvsSession)::Int
         p < 0 && break
         p == 0 ? (r.c < r.kw.ncyc && (ses.restartcode = 0)) : fvsStopPoint(ses, p) && return 0
     end
+    restart_ends!(ses)
     run_finish!(K) || fvsSetRtnCode(ses, fvsGetICCode(ses))
     return ses.fvsRtnCode
 end

@@ -58,7 +58,7 @@ task's premise ("per-plot PROB1 should differ by prep") is measurably false here
 
 ### C. jl's disturbance-tally seed stream is DESYNCED from the oracle
 On `h_base.key` (THINBTA 2029 + ESTAB):
-```
+```text
 oracle:  cyc1 ingrowth  ESDRAW=43303
          cyc2 DISTURB   ESDRAW=61997   (+ cyc3 continuation 61997)
 jl:      cyc2 DISTURB   seed0 =43303   (+ cyc3 continuation 43303)
@@ -93,7 +93,7 @@ divergence (C) — a pre-existing establishment-scheduling/timing issue, out of 
 for the site-prep keyword itself.
 
 ## Reproduce
-```
+```text
 # oracle (already relinked): dumps → /workspace/.iework/estabdump.txt
 cd /workspace/FVSjl/test/oracle/drivers/estab/mechprep
 echo h_mech100.key | /workspace/.iework/FVSie_estabdump   # ZSETPR/ZIPPREP/ZPROB

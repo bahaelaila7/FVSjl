@@ -20,13 +20,14 @@ What the last column says:
 | Arguments, questions for file names, exit status, names of the output files | api/session.jl `fvsSetCmdLine`, `_filopn!`, `fvs_main` | test_cmdline.jl: command \* | compares with live |
 | Stop points 1 to 7 and -1, restart file | api/session.jl; io/summary.jl `sum_part1!` to `sum_part7!`; engine/simulate.jl `KeyRun` | test_cmdline.jl: stop \* | compares with live |
 | Pause without a file, a stand read twice, a wrong restart file | api/session.jl | test_cmdline.jl: the session | compares with the run without a stop |
+| Restart files of the Fortran program, reading and writing (`--stopformat=fvs`) | io/restart_\*.jl; data/restart | test_restart_fvs.jl | compares with live, both directions |
 | DEBUG text of runs that stop and go on | io/debug_trace.jl `dbg_stop!`, `dbg_resume!`, `dbg_restored!` | test_debug_stop.jl | compares with live |
 | SCREEN | io/report_screen.jl | test_cmdline.jl: run of \* | compares with live |
 | Attributes of trees, species, fuels, SVS objects and the event monitor; units; faults | api/attributes.jl | test_api.jl: get_a, get_f, misc, set_\* | compares with the Fortran library |
 | Trees and activities added by the caller, fvsCutNow | api/attributes.jl; engine/ppe_external.jl | test_api.jl: add_trees, activities, cut_now, cut_then | compares with the Fortran library |
 | Tables in memory, C calling forms, threads and signals | api/tables.jl, api/library.jl, build/library | build/library/test_library.py, by hand | compares with the goldens of test_api.jl |
 | A fresh installation on Linux, macOS and Windows | all | test/smoke.jl, on GitHub after each push to master | on Linux the summaries of snt01 and net01 equal live; elsewhere within 1 % or 2 units |
-| Compiled code stored with the package (preference `precompile`) | precompile.jl | the full run of the suite uses it for all 24 variants | same results as without |
+| Compiled code of single variants (`prepare_variant`, `load_variant`) | precompile.jl | units of variants: test/unit/test_precompile_units.jl, and test/app/container.sh for all 24 | same results as without |
 
 ## Main text report (.out)
 

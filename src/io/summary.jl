@@ -388,6 +388,8 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     s2b = nothing; s2a = nothing; s2pend = nothing; s2acc = (0f0, 0f0)
     s2tr = zeros(Float32, 5)
     kw = (; collect_rows, cycle_hook, compute_collect, cutlist_collect, atrtlist_collect, carbon_collect, potfire_collect, hrvcarbon_collect, climate_collect, canprof_collect, strclass_collect, dm_collect, dm_top4, summary2_collect, dbs_out, met, ncyc, ev_ffe, carbon_on, ffe_on, g, s2_on, tmoth, sw)
+    # One type for every choice of outputs, or Julia would compile the steps again for each combination of tables (17 s).
+    kw = NamedTuple{keys(kw),NTuple{length(kw),Any}}(values(kw))
     return SumRun(io, s, kw, snaginit_pending, maiflg, newstd, agelst, totrem, cc_prev, prev_increment, prev_rem_scuft, s2b, s2a, s2pend, s2acc, s2tr,
                   0, 1, nothing, 0, nothing, false, nothing, nothing, dest)
 end
@@ -722,7 +724,7 @@ function sum_part3!(run::SumRun, wwpb_barrier)
     (; cutlist_collect, atrtlist_collect, strclass_collect, dbs_out, met, ffe_on, g, s2_on) = run.kw
     (; cc_prev, prev_increment, s2b, s2a) = run
     di(x) = trunc(Int, x + 0.5)
-    run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s) && per > 1   # OPCYCL: cycle range contains fire_year
+    run.fire_now = fire_this_cycle = !last && _ffe_kill_due(s)   # OPCYCL: cycle range contains fire_year
     last && _sum_ffe_reports(run, fire_this_cycle)[1]()
     if !last
         # FMSDIT (grincr.f:227, before CUTS): FMCROW's height percentiles for this cycle's CROWNW.
@@ -842,7 +844,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
             dbg_sec!(s, :dftmgo)
             dftm_go!(s)
             ncyc = Int(s.control.ncycle_eff); run.kw = merge(run.kw, (ncyc = ncyc,)); per = cycle_period_at(s.control, c); r.period = per
-            fire_this_cycle = _ffe_kill_due(s) && per > 1; fire_cycle = carbon_on && fire_this_cycle
+            fire_this_cycle = _ffe_kill_due(s); fire_cycle = carbon_on && fire_this_cycle
             run.per = per; run.fire_now = fire_this_cycle
         end
         (_ffe_reports!, _ev_snap) = _sum_ffe_reports(run, fire_this_cycle)
@@ -859,9 +861,6 @@ function sum_part5!(run::SumRun, wwpb_barrier)
         fire_this_cycle && _ffe_reports!()
         # SNAGINIT is processed at the top of FMSNAG (fmsnag.f:88-100), i.e. inside the annual loop that follows the
         # reports, so its snags first surface in the NEXT cycle's report.
-        if snaginit_pending && fire_this_cycle
-            ffe_add_snaginit!(s); snaginit_pending = false
-        end
         # FVS_Hrv_Carbon: collect AFTER this cycle's cut so year r.year's harvest is booked (KYR=1),
         # matching FMCHRVOUT. Habitat default 1 (SC); SE (2) applies to specific national forest codes.
         # FFE annual fuel loop BEFORE growth (report→fuel→grow). FVS interleaves the annual fuel steps
@@ -923,7 +922,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
         end
         chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
                     st.control.fatal && return nothing           # FMBURN's fatal: nothing more is written this year
-                    (fire_cycle || pf_fire || cp_fire) && compute_density!(st)
+                    # no DENSE here: BA, AVH, RELDEN and RMSQD stay those of before the fire until the next cycle's DENSE
                     fire_cycle && _carb_push(st)
                     cp_fire && push!(canprof_collect, (Int(r.year), canopy_crfill(st; fmicr = st.fire.fmicr)))
                     pfr = nothing
@@ -931,12 +930,14 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                         pfr = fmpofl_report(st, Int(r.year); cyclen = per, fire_basis = true)
                         pfr === nothing || push!(potfire_collect, (r.year, pfr, c == 0))   # c==0 ⇒ ICYC 1 (DBSFMPFC)
                         (ev_ffe && pfr !== nothing) && _ev_snap(st)
-                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant)
+                    elseif fire_this_cycle && st.fire !== nothing && st.fire.active && fmshrub_variant(st.variant) && Int(st.fire.burnyr) == Int(r.year)
                         # the post-burn FMCFMD3 (fmmain.f:189-190) still calls FMSHRUB without a PotFire report
                         select_fuel_models(st, fuel_moisture(1, st.variant); fire_basis = true, year = Int(r.year),
                                            shrub_phase = 2)
                     end
                     fm_end(st, pfr)
+                    snaginit_pending && (ffe_add_snaginit!(st); snaginit_pending = false)   # the FMSNAG of the annual loop that follows
+                    nothing
                 end) : nothing
         # PotFire tree-list half (FMEFF ICALL=1 + FMPOFL_FMPTRH) at the FMMAIN seam of a non-fire cycle: FVS's FMMAIN
         # RNG state and TRIPLEd record list; the fire behaviour was sampled on the year-start fuels in _ffe_reports!.
@@ -963,7 +964,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                 seam_fuel && ffe_fuel_update!(st, per)
                 nothing
             end)
-        snaginit_pending && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
+        snaginit_pending && !fire_this_cycle && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
         run.gc = grow_increments!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                          fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
                          wwpb_barrier = wwpb_barrier)   # (PPE mode-2 LIVE seam)
@@ -1334,12 +1335,9 @@ function summary_row(s::StandState; period::Int = 0, total_removed_merch::Real =
     # cubic), BC from IOSUM(5) (merch, structurally 0); the per-cycle rows (evtstv.f:360-418 CASE DEFAULT)
     # use IOSUM(5) for both. BCYMAI = (IOSUM+TOTREM)/AGE in REAL, left imperial here.
     mvol = (met && final_row && s.variant isa Ontario) ? vtot(:cuft_vol) : mcuft
-    # After a RESETAGE that rebased the age to ZERO, FVS shuts off MAI (disply.f:391-394 BCYMAI=0 when
-    # MAIFLG≠0; evtstv.f:396 sets it when ZERO=age−period==0, i.e. the age was reset to 0, and persists it).
-    # A RESETAGE to a NON-zero age keeps MAI on (e.g. s17_managed resets to 40 → MAI stays 62.5). Non-RESETAGE
-    # runs have ry<0 ⇒ untouched (bit-exact); bare-ground (NEWSTD) has no RESETAGE ⇒ its own MAI path unchanged.
+    # `mai_zero`: MAIFLG and NEWSTD of evtstv.f:356-400, also after a RESETAGE to 0 (none of them is set when the reset falls in the last cycle).
     # Only the first and the last row test AGE > 0 (`mai_zero`); evtstv.f:418 divides by a negative AGE too (after a clearcut).
-    mai = (mai_zero || (ry >= 0 && yr > ry && ra == 0)) ? 0f0 :
+    mai = mai_zero ? 0f0 :
           (age != 0 ? (met ? (Float32(mvol) + Float32(total_removed_merch)) / Float32(age) :
                             Float32(mcuft + total_removed_merch) / Float32(age)) : 0f0)
     SummaryRow(

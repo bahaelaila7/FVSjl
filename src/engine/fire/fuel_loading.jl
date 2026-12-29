@@ -121,7 +121,9 @@ STKVAL stand size class (`plot.size_class`, 1=saw/2=pole/3=seedling). NE live fu
 """
 @inline function ne_dead_fuel_loading(s::StandState)
     iffeft = _ne_iffeft(Int(s.plot.forest_type))
-    iszcl = clamp(Int(s.plot.size_class), 1, 3)
+    # ne/fmcba.f:214 takes ISZCL as it is: a bare stand with a MODTYPE has 5 and so reads a row of the next forest type (reproduced;
+    # MEASURED FVSne NOTREES + MODTYPE 1201: type 2, class 5 ⇒ row 8). Aspen-birch would read row 32 of 31, outside the table: class 3 there.
+    iszcl = Int(s.plot.size_class); (iszcl < 1 || iffeft == 10) && (iszcl = clamp(iszcl, 1, 3))
     ft = iffeft == 11 ? 31 : (iffeft - 1) * 3 + iszcl
     row = @view s.coef.ffe_fuel_dead[ft, :]
     return ntuple(i -> row[i], 11)

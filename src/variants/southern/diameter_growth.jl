@@ -438,11 +438,6 @@ end
 function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::Float32 = s.control.cal_fnmin)
     t, c = s.trees, s.calib
     t.n > 0 && calbstat_head!(s)
-    # IREF (lnkchn.f:28-32, linked over the live records in physical = read order): the FVS_CalibStats row order.
-    empty!(c.cal_sp_order)
-    @inbounds for i in 1:t.n
-        sp = Int32(t.species[i]); sp in c.cal_sp_order || push!(c.cal_sp_order, sp)
-    end
     sd = s.coef.species
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b
     sigmar = s.variant isa Olympic ? OP_DG_SIGMAR :   # OP SIGMAR (op/blkdat.f); OP CSV has no dg_resid_sd column
@@ -1689,7 +1684,8 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
     # ci_do220_dg BEFORE this call (the measured increment when there is one, the DGF(WK3) dub with the calibration
     # OLDRN otherwise) — this block used to overwrite that with the cycle-1 DGF dub for every record, discarding the
     # measured DG (FIA 753188889290487 LP WK1 1.08 → 0.47 ⇒ cycle-1 LP kill 2× live).
-    if s.variant isa CentralIdaho && Int(s.control.cycle) == 0 && length(c.dub_wk2) != nlive
+    # (COMPRESS makes fewer records than the stash has and puts their merged DG on dg_prev itself.)
+    if s.variant isa CentralIdaho && Int(s.control.cycle) == 0 && length(c.dub_wk2) != nlive && all(iszero, view(t.dg_prev, 1:nlive))
         _ci_scap = s.control.sp_size_cap
         @inbounds for i in 1:nlive
             if t.height[i] <= 4.5f0
@@ -1790,6 +1786,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                 crv && (dgc - wkicr > glim) && (dgc = wkcap)
                 _misdrv && (dgc *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
                 t.diam_growth[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgc, size_cap, _wcbnd, _wsbnd, _onbnd)
+                (_onbnd && t.dbh[i] > 150f0) && (t.dbh[i] = 150f0)      # canada/on/dgbnd.f:12 sets the argument DBH(I) itself
                 ru = fru + corr * rnpar; rnU[i] = ru
                 dgu = sqrt(d_ib * d_ib + dds5 * fexp(ru)) - d_ib
                 crv && !utcap && ((_cr_dg ? dgu : dgc) - wkicr > glim) && (dgu = wkcap)
@@ -1825,6 +1822,7 @@ function diameter_growth!(s::StandState, ::AbstractVariant; sfint::Float32 = 5f0
                 _misdrv && (dgc *= _tr_mdg(s, i, ie_dm_dg_mult(_mdgp, _mmaxsp, sp, Int(t.dmr[i]))))
                 _bc_v2 && (dgc *= bc_v2_seimort(s.calib, sp, t.dbh[i]))
                 t.diam_growth[i] = _dgbnd(dlo_v, dhi_v, sp, t.dbh[i], dgc, size_cap, _wcbnd, _wsbnd, _onbnd)
+                (_onbnd && t.dbh[i] > 150f0) && (t.dbh[i] = 150f0)      # canada/on/dgbnd.f:12 sets the argument DBH(I) itself
                 if D                                       # 9000; SN adds MISDGF(I,ISPC)
                     wki = sqrt(d_ib * d_ib + dds5) - d_ib
                     _sn_dg ? rpt(s, _F_DGD_TREE_SN, i, sp, d_ib, t.height[i], wki, t.diam_growth[i], frm,

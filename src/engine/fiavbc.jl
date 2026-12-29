@@ -1374,7 +1374,7 @@ function write_dbs_fiavbc!(dbpath::AbstractString, caseid::AbstractString, stand
             DBInterface.execute(stmt, (caseid, standid, r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end

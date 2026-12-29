@@ -13,18 +13,37 @@
 using SQLite
 using DBInterface
 
+# Whether tables can be written to `path`: its folder exists and is writable (SQLite's journal goes there), and a file that is there is writable and empty or a database.
+# Where it is false every statement of FVS fails and the run goes on without tables; the writers then fill a database in memory that is dropped.
+function _dbs_usable(path::AbstractString)
+    _dbs_openable(path) || return false
+    (startswith(path, "file:") || path == ":memory:") && return true
+    iswritable(dirname(abspath(path))) || return false
+    isfile(path) || return true
+    return iswritable(path) && (filesize(path) == 0 || open(io -> read(io, 16), path) == codeunits("SQLite format 3\0"))
+end
+
 # Every DSNOUT writer opens through here. A warning with no DATABASE block now writes FVSOut.db (DBSERROR's forced case),
 # so stands run on parallel tasks from one cwd can share a file: wait out SQLite's lock instead of failing.
 function _dbs_out_db(dbpath::AbstractString)
     # A database that cannot be opened or written: FVS prints SQLite's message for every statement and goes on.
-    dbs_memory_on() && return SQLite.DB(_DBS_MEM_URI)                  # fvsSetMemoryTables (src/api/tables.jl)
-    db = (_dbs_openable(dbpath) && (!isfile(dbpath) || iswritable(dbpath))) ? SQLite.DB(dbpath) : SQLite.DB()
+    dbs_memory_on() && return _dbs_begin!(SQLite.DB(_DBS_MEM_URI))                  # fvsSetMemoryTables (src/api/tables.jl)
+    db = _dbs_usable(dbpath) ? SQLite.DB(dbpath) : SQLite.DB()
     SQLite.busy_timeout(db, 60_000)
     # FVSJL_DB_NOSYNC=1 (test runs and sweeps): no forced disk writes. The tables are the same; a power failure during the run can spoil the file.
     if get(ENV, "FVSJL_DB_NOSYNC", "") == "1"
         for q in ("PRAGMA synchronous=OFF", "PRAGMA journal_mode=MEMORY"), _ in DBInterface.execute(db, q); end
     end
-    return db
+    return _dbs_begin!(db)
+end
+
+# All that a writer does between opening and `_dbs_close` is one transaction, as FVS has Begin and Commit around the rows of a table (dbs_fiavbc_trls.f:64, dbsatrtls.f:83). Without it
+# SQLite waits for the disk after every row. IMMEDIATE: runs that share a file wait for each other at the start and not in the middle, where SQLite would give up at once.
+_dbs_begin!(db) = (DBInterface.execute(db, "BEGIN IMMEDIATE"); db)
+"Keep what was written, also after an error, and close."
+function _dbs_close(db)
+    try; DBInterface.execute(db, "COMMIT"); finally; SQLite.close(db); end
+    return nothing
 end
 
 # Robust table creation: `CREATE TABLE IF NOT EXISTS` keeps a STALE table from an older jl
@@ -95,7 +114,7 @@ function write_dbs_cases!(dbpath::AbstractString, caseid::AbstractString, standi
             (caseid, stand_cn, standid, mgmt_id, title, keyword_file, _r9(sampling_wt),   # dbscase.f:268-275 list-directed SAMWT text
              variant, "FVSjl" * _FVSJL_VERSION, strip(FVS_VERSION_DATE), groups, run_datetime))
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -131,7 +150,7 @@ function write_dbs_summary!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, _dbs_row(r)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -178,7 +197,7 @@ function write_dbs_summary_metric!(dbpath::AbstractString, caseid::AbstractStrin
                 Float64(r.mai), r.fortype, r.sizecls, r.stockcls))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -219,7 +238,7 @@ function write_dbs_carbon!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(hasproperty(r, :removed) ? r.removed : 0f0), rel))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -264,7 +283,7 @@ function write_dbs_econharvest_rows!(dbpath::AbstractString, caseid::AbstractStr
                 String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), sticky...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -301,7 +320,7 @@ function write_dbs_econsummary!(dbpath::AbstractString, caseid::AbstractString, 
                 r.ft3, r.bf, Float64(r.rate), nn(r.given)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -350,7 +369,7 @@ function write_dbs_fuels!(dbpath::AbstractString, caseid::AbstractString,
                 round(Int, cv(f.removed), RoundNearestTiesAway)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -405,7 +424,7 @@ function write_dbs_snagsum!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(h[7] + f[7])))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -460,7 +479,7 @@ function write_dbs_snagdet!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -522,7 +541,7 @@ function write_dbs_strclass!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, Tuple(vals))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -584,7 +603,7 @@ function write_dbs_calibstats!(dbpath::AbstractString, caseid::AbstractString,
                 Int(n), Float64(cort), missing, missing, Float64(cort)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -614,8 +633,7 @@ DBSSTATS (dbsstats.f) for the `inventory_stats` result `(year, species, stand)`:
 (stats.f:150-157, only when IPTINV > 1) and one TBL-1 FVS_Stats_Species row per species present (stats.f:160).
 BC/ON (metric/dbsqlite/dbsstats.f): FVS_Stats_Species_Metric with BoardM, CubicM, TreesPerHa, BasalArea.
 REAL*4 values are bound as DOUBLE (dbsstats.f:113-118 / 186-192); Sample_Size = NINT(IPTINV), Conf_Level_Percent =
-NINT(SIGLEVEL). Species codes: JSP / PLNJSP / FIAJSP of the species whose JSP matches SPECCD(1:2) (every FVS
-variant's JSP is ≤ 2 characters, so that is the row's own species).
+NINT(SIGLEVEL). Species codes: JSP / PLNJSP / FIAJSP of the last species whose JSP matches SPECCD(1:2) (ON has two species SA).
 """
 function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, stats, coef,
                           variant::AbstractVariant)
@@ -634,21 +652,19 @@ function write_dbs_stats!(dbpath::AbstractString, caseid::AbstractString, standi
             _ensure_table!(db, _FVS_STATS_SPECIES_METRIC_CREATE)
             stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species_Metric VALUES (" * join(fill("?", 10), ",") * ")")
             for (sp, tph, ba, cm, bm, _, _) in species
-                DBInterface.execute(stmt, (caseid, standid, yr, _jsp(coef, sp),
-                    String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(bm), Float64(cm),
+                DBInterface.execute(stmt, (caseid, standid, yr, _codes_by_label(coef, first(coef.code_alpha[sp], 2), sp)..., Float64(bm), Float64(cm),
                     Float64(tph), Float64(ba)))
             end
         elseif !isempty(species)
             _ensure_table!(db, _FVS_STATS_SPECIES_CREATE)
             stmt = DBInterface.prepare(db, "INSERT INTO FVS_Stats_Species VALUES (" * join(fill("?", 12), ",") * ")")
             for (sp, tpa, ba, cf, bf, bio, carb) in species
-                DBInterface.execute(stmt, (caseid, standid, yr, _jsp(coef, sp),
-                    String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(tpa), Float64(ba),
+                DBInterface.execute(stmt, (caseid, standid, yr, _codes_by_label(coef, first(coef.code_alpha[sp], 2), sp)..., Float64(tpa), Float64(ba),
                     Float64(cf), Float64(bf), Float64(bio), Float64(carb)))
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -667,6 +683,7 @@ DBSINGROW (dbsingrow.f): `rows` = the stand's `(KDT, TTOTTP, [(species, TOTTPA).
 species (TOTTPA > 0, species order). Codes JSP / PLNJSP / FIAJSP of the species whose JSP equals NSP(M,1)(1:2).
 """
 function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, rows, coef)
+    all(r -> isempty(r[3]), rows) && return dbpath    # DBSINGROW is called for a species with trees only (estab.f:1628)
     db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_REGEN_INGROW_CREATE)
@@ -676,7 +693,7 @@ function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString,
                 String(strip(coef.code_plants[sp])), String(_fiajsp3(coef.code_fia[sp])), Float64(tpa)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -719,7 +736,7 @@ function write_dbs_summary2!(dbpath::AbstractString, caseid::AbstractString, sta
             DBInterface.execute(stmt, (caseid, standid, r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -771,7 +788,7 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
                 _ensure_table!(db, "CREATE TABLE IF NOT EXISTS $tbl(CaseID text not null,StandID text not null," *
                     "Year int null,SpeciesFVS text null,SpeciesPLANTS text null,SpeciesFIA text null," *
                     (metric ? "SprtTph int" : "SprtTpa int") * ",SprtAveHt real)")
-                s1, s2, s3 = _regen_sp_codes(coef, v.sp)
+                s1, s2, s3 = _regen_sp_codes(s, v.sp)
                 h = Float64(v.ht)
                 DBInterface.execute(db, "INSERT INTO $tbl VALUES (?,?,?,?,?,?,?,?)",
                                     (caseid, standid, v.iyear + 1, s1, s2, s3, v.tpa, isnan(h) ? missing : h))
@@ -786,7 +803,7 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
                     c.regen_tally_off = true             # dbstally.f: fsql3_prepare fails ⇒ IREG4 = 0
                     continue
                 end
-                s1, s2, s3 = _regen_sp_codes(coef, v.sp)
+                s1, s2, s3 = _regen_sp_codes(s, v.sp)
                 vals = (v.iyear, v.ntally, s1, s2, s3, v.sumtpa, v.sumpct, v.besttpa, v.bestpct, Float64(v.aveht),
                         v.pastpa, v.paspct)
                 names = metric ? "TphAll,PctOfTotalAll,TphBest,PctOfTotalBest,AverageHt,TphLt76cm,PctOfTotalLt76cm" :
@@ -803,16 +820,20 @@ function write_dbs_regen_rows!(dbpath::AbstractString, caseid::AbstractString, s
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
 
 # dbstally.f / dbssprt.f species columns: CSP = NSP(I,1) ("ALL" for the total row); the LAST species I with JSP(I) = CSP(1:2)
 # supplies JSP/PLNJSP/FIAJSP.
-function _regen_sp_codes(coef, sp::Int)
+function _regen_sp_codes(s::StandState, sp::Int)
     sp == 0 && return ("ALL", "ALL", "ALL")
-    key = rstrip(first(String(coef.code_alpha[sp]), 2))
+    return _codes_by_label(s.coef, _nsp2(s, sp), sp)             # CSP = NSP(I,1), which SPCODES leaves, sought among JSP, which it changes
+end
+"JSP, PLNJSP and FIAJSP of the last species whose JSP is the two-character `label`; without one (unset memory in FVS) those of species `sp`."
+function _codes_by_label(coef, label, sp::Int)
+    key = rstrip(label)
     j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), sp)
     return (_jsp(coef, j), String(strip(coef.code_plants[j])), String(_fiajsp3(coef.code_fia[j])))
 end
@@ -872,7 +893,7 @@ function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -941,7 +962,7 @@ function write_dbs_dm_stndsum!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(st.stdmr), Float64(st.stdmi)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -977,7 +998,7 @@ function write_dbs_dm_sppsum!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1009,7 +1030,7 @@ function write_dbs_dm_szsum!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1048,7 +1069,7 @@ function write_dbs_bm_main!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(r.TPA_SanRemvLv), Float64(r.TPA_SanRemLvDd), Float64(r.VolRemSan), Float64(r.VolRemSalv)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1093,7 +1114,7 @@ function write_dbs_bm_tree!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, vals)
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1120,7 +1141,7 @@ function write_dbs_bm_vol!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, vals)
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1160,7 +1181,7 @@ function write_dbs_bm_bkp!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, vals)
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1202,7 +1223,7 @@ function write_dbs_rd_sum!(dbpath::AbstractString, caseid::AbstractString,
                 Float64(r.New_Inf_Prp_Ins), Float64(r.New_Inf_Prp_Exp), Float64(r.New_Inf_Prp_Tot)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1254,7 +1275,7 @@ function write_dbs_rd_beetle!(dbpath::AbstractString, caseid::AbstractString, st
                 Float64.(mout)..., Float64(ot), Float64(ol), Float64(tot)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1305,7 +1326,7 @@ function write_dbs_rd_det!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1342,7 +1363,7 @@ function write_dbs_canprofile!(dbpath::AbstractString, caseid::AbstractString,
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1384,7 +1405,7 @@ function write_dbs_dwd_vol!(dbpath, caseid::AbstractString, standid::AbstractStr
                 Float64.(map(cv, dw.vol_hard))..., Float64.(map(cv, dw.vol_soft))...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1402,7 +1423,7 @@ function write_dbs_dwd_cov!(dbpath, caseid::AbstractString, standid::AbstractStr
                 Float64.(dw.cov_hard)..., Float64.(dw.cov_soft)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1455,7 +1476,7 @@ function write_dbs_burnreport!(dbpath, caseid::AbstractString, standid::Abstract
                 mw(1), ww(1), mw(2), ww(2), mw(3), ww(3), mw(4), ww(4)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1503,7 +1524,7 @@ function write_dbs_mortality!(dbpath, caseid::AbstractString, standid::AbstractS
                 clsvals(b.clskil, b.totcls)..., Float64(bam(b.killed_ba)), Float64(vom(b.killed_vol))))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1539,7 +1560,7 @@ function write_dbs_consumption!(dbpath, caseid::AbstractString, standid::Abstrac
                 Float64(cv(c.smoke25)), Float64(cv(c.smoke10))))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1618,7 +1639,7 @@ function write_dbs_potfire!(dbpath, caseid::AbstractString, standid::AbstractStr
             end
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1643,7 +1664,7 @@ function write_dbs_potfire_cond!(dbpath, caseid::AbstractString, standid::Abstra
             DBInterface.execute(stmt, (caseid, standid, lab, Float64(w), t, map(Float64, c.mois)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1674,7 +1695,7 @@ function write_dbs_hrvcarbon!(dbpath, caseid::AbstractString, standid::AbstractS
                 Float64(r.stored), Float64(r.removed)))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -1852,7 +1873,7 @@ function tree_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Float
     return cwcalc_crwdth(s, sp, d, h, crp)
 end
 "JSP(sp) as the DBS writers bind it: FVSjl marks an empty JSP slot (WC/PN/OP 6, 38) with \"__\", live has blanks."
-_jsp(c, sp)::String = (a = strip(c.code_alpha[sp]); a == "__" ? "" : String(a))
+_jsp(c, sp)::String = (a = rstrip(c.code_alpha[sp]); a == "__" ? "" : String(a))       # TRIM: a code read by SPCODES may begin with blanks
 "CWCALC(IWHO=0) alone — the value of a direct CWCALC call (no CWEQN override), e.g. ESUCKR's new sprouts (esuckr.f:314)."
 function cwcalc_crwdth(s::StandState, sp::Int, d::Float32, h::Float32, crp)::Float32
     _has_forest_crwdth(s.variant) && return _forest_crwdth(s, sp, d, h, crp)
@@ -2004,6 +2025,7 @@ _variant_jfor(::AbstractVariant) = nothing
 
 function stand_kodfor(s)::Int
     v = s.variant; p = s.plot
+    v isa BritishColumbia && return 0                       # canada/bc/forkod.f, run by every PROCESS (bc initre.f:387)
     (v isa Ontario || v isa Southern) && return Int(p.user_forest_code)
     jf = _variant_jfor(v)
     jf === nothing && return Int(p.user_forest_code)
@@ -2158,7 +2180,7 @@ function write_dbs_invref!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, (loc ? (_invref_kodfor(s),) : ())..., r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2231,10 +2253,11 @@ function write_dbs_atrtlist!(dbpath::AbstractString, caseid::AbstractString,
                                                         east ? "Ht2TDSBM" : "Ht2TDBM ") : _FVS_ATRTLIST_CREATE)
         stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", metric ? 34 : 35), ",") * ")")
         for (year, prdlen, rows) in cycles, r in rows
+            r === nothing && continue
             DBInterface.execute(stmt, (caseid, standid, Int(year), Int(prdlen), map(v -> v isa AbstractFloat ? _r9(v) : v, r)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2342,7 +2365,7 @@ function write_dbs_cutlist!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, Int(year), Int(prdlen), map(v -> v isa AbstractFloat ? _r9(v) : v, r)...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2374,7 +2397,7 @@ function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, row)
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2397,7 +2420,7 @@ function write_dbs_treelist!(dbpath::AbstractString, caseid::AbstractString,
             DBInterface.execute(stmt, (caseid, standid, year, prdlen, r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2488,7 +2511,7 @@ function write_dbs_treelist_metric!(dbpath::AbstractString, caseid::AbstractStri
             DBInterface.execute(stmt, (caseid, standid, year, prdlen, r...))
         end
     finally
-        SQLite.close(db)
+        _dbs_close(db)
     end
     return dbpath
 end
@@ -2684,10 +2707,9 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         _dbs_mark!(o, k, c.error_msgs)
     elseif k === :calibstats                              # DBSCALIB (dgdriv.f DBSCALIB(1) / regent.f DBSCALIB(2), CRATET)
         (c.dbs_calibstats && !(k in o.called)) || return
-        # canada/on's dgdriv.f/regent.f never call DBSCALIB; without projectable trees DGDRIV returns first everywhere and
-        # REGENT too in these builds (`IF (ITRN.LE.0) RETURN`; the others GO TO 91, whose DBSCALIB(2) makes an empty table).
-        (s.variant isa Ontario || (s.trees.n == 0 && s.variant isa Union{InlandEmpire,Kootenai,Klamath,CentralIdaho,
-            BritishColumbia,Teton,EasternMontana})) && return (push!(o.called, k); nothing)
+        # canada/on's dgdriv.f/regent.f never call DBSCALIB; without projectable trees both calls are jumped over in every variant (`IF (ITRN.LE.0)` RETURN or GO TO 91,
+        # behind DBSCALIB(2)), and there is no table.
+        (s.variant isa Ontario || s.trees.n == 0) && return (push!(o.called, k); nothing)
         write_dbs_calibstats!(p, id, sid, s.calib, s.coef; fnmin = c.cal_fnmin)
         push!(o.called, k)
     elseif k === :stats                                   # DBSSTATS (stats.f:447/456, fvs.f:317; ISTATS1/2)
@@ -2813,7 +2835,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         (first_call && o.pf[1][3]) && write_dbs_potfire_cond!(p, id, sid, o.pf[1][2].cond; metric = met)
         _dbs_mark!(o, k, o.pf)
     elseif k === :hrvcarbon                               # DBSFMHRPT (fmchrvout.f:126, fmmain.f:210)
-        o.hc === nothing && return
+        (o.hc === nothing || !c.dbs_carbrept) && return         # dbsfmhrpt.f:84 ICHRPT: CARBREDB, as for FVS_Carbon; the text report (CARBCUT) alone makes no table
         pend = _dbs_pending(o, k, o.hc)
         isempty(pend) || write_dbs_hrvcarbon!(p, id, sid, pend)
         _dbs_mark!(o, k, o.hc)

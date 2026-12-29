@@ -234,7 +234,7 @@ RESOLVED since: `docs/patches/r9clark_D38_allsites.patch` guards all these place
 
 **Symptom.** Live FVScs SIGFPE-crashes under **THINBBA** on CS FIA stands that carry tiny post oak (FIA 835/836 → CS
 species 57 PO / 58 DO). Backtrace (all crashers, FVScs_up @ upstream-1220 9f4c056d):
-```
+```text
 essprt.f:217 (SIGFPE) ← esuckr.f:239 ← esnutr.f:119 ← gradd.f:229 ← tregro.f:52 ← fvs.f:386 ← main.f90:33
 ```
 **Root cause (corrected 2026-12-21: EXP OVERFLOW, not divide-by-zero).** `vstrp/essprt.f` CS CASE(57,58):
@@ -305,7 +305,7 @@ cycles). FVSjl equals live with the traps off in every table.
 
 **Symptom.** Live FVScs / FVSls SIGFPE in VARMRT on PLANT-regime FIA stands (cycle 4, after the planted cohort and the
 inventory trees enter the density-mortality search). Backtraces (FVS{cs,ls}_up @ upstream-1220 9f4c056d):
-```
+```text
 CS 224878157010661@plant: varmrt.f:175 (SIGFPE) ← morts.f:556 ← grincr.f:545 ← tregro.f:43 ← fvs.f:386 ← main.f90:33
 LS 224710613010661@plant: varmrt.f:172 (SIGFPE) ← morts.f ← grincr.f ← tregro.f ← fvs.f ← main.f90
 ```
@@ -920,7 +920,7 @@ is ported from the reading (zero crown, test_core_resid.jl) — unreachable live
 ## base/triple.f:94-99 — six FIAVBC arrays are written to slot ITRN instead of the new copy ITFN (EMULATED, no patch)
 TRIPLE copies every per-record attribute of record I to its two new copies ITFN = ITRN+2I−1 and ITRN+2I, but six of the
 FIAVBC (LFIANVB) arrays use the wrong subscript:
-```
+```fortran
       FOLI_BIO(ITRN) = FOLI_BIO(I)          ! triple.f:94  (ABVGRD_BIO/MERCH_BIO/CUBSAW_BIO above use ITFN)
       ABVGRD_CARB(ITRN) = ABVGRD_CARB(I)    ! :95
       MERCH_CARB(ITRN) = MERCH_CARB(I)      ! :96
@@ -2768,7 +2768,7 @@ FVSjl does the same (`_cut_share`; test_api.jl, cut_then). Upstream draft: fvs-8
   statistics to none.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
 
-Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.md](guide/COMMAND_LINE.md)). Read in the source, and seen in runs only where it says so:
+Found while FVS's file was being translated (see [RESTART_FILES.md](guide/RESTART_FILES.md)). Read in the source, and seen in runs only where it says so:
 
 - **Summary rows.** IOSUM has 22 values for a cycle, but PUTSTD and GETSTD see it as ROSUM(20,MAXCY1) (pg/putstd.f:734, getstd.f:722): the last rows are cut short, from about cycle 11 on.
 - **CRNMULT.** Its multipliers and DBH limits are local variables of CROWN, so a card used before the stop has no effect after it.
@@ -2804,15 +2804,18 @@ Found while FVS's file was being translated (branch rst-1228, see [COMMAND_LINE.
   rows in FVS_RD_Sum in the ordinary run and four (2032 to 2062) after the restart, and its trees grow differently. FVSjl goes on without the disease.
 - **A rejected IF (seen).** EVIF sets IEVNTS(IEVT,1)=ICOD (evif.f:65) before EVCOMP compiles the expression. When EVCOMP rejects it (FVS12) the codes stay behind ICOD, and putstd.f:306 stores IEVCOD only up to ICOD-1.
   After a restart the code of the event is 0, and every cycle gives FVS21 and exit status 20, which the ordinary run does not. A check that skips events whose IF was rejected would end both this and base/evif.f:65.
-- **Splitting of tree records with root disease (from the source, not run).** At the top of every call GRINCR sets LTRIP, whether each tree record is split into three, by MAXTRE/3 = 1000
-  records (base/grincr.f:77). RDTRP then lowers the limit to IRRTRE/3 = 500 for a stand with root disease (grincr.f:226, rd/rdtrp.f), because that model's arrays have 1500 places
-  (rd/RDPARM.F77:14). When a stopped run goes on, line 77 is done again, but the jump to labels 16 to 72 passes over RDTRP. A stand with root disease and 501 to 1000 records is then split in a cycle
-  in which records are split, and its 1503 to 3000 records do not fit the arrays of root disease. Calling RDTRP before the jump would mend it.
+- **Splitting of tree records after stop points 1 to 4 (seen).** At its top GRINCR sets LTRIP, whether each tree record is split into three, by MAXTRE/3 = 1000 records (base/grincr.f:77), and only
+  then branches on the restart code. When a stopped run goes on, line 77 is done again, with the trees there are by then. (1) After stop points 3 and 4 the thinning of the cycle is over: a stand that had too many
+  records before it is split after the restart, and not in the run without a stop (seen: EM, stop point 4 in 2030). FVSjl does as FVS when it reads such a file. (2) RDTRP lowers the limit to IRRTRE/3 = 500 for a
+  stand with root disease (grincr.f:226, rd/rdtrp.f), because that model's arrays have 1500 places (rd/RDPARM.F77:14), and the branch passes over it. More than 500 records then become more than 1500. In
+  COMMON /RDADD/ the variable PINT follows OAKL(3,IRRTRE); FVStt_up stops with SIGFPE at rd/rdinsd.f:270, the division FINT/PINT (seen: `rd_spore_rdrate/tt_borate`, stop point 3 in 2020; without the stop
+  it runs through). That OAKL is written past its end follows from the order in memory and the number of records; the write itself was not watched. FVSjl keeps the limit of 500.
+  LTRIP is stored (pg/putstd.f:403) and read again, but line 77 overwrites it. Leaving it alone when the restart code is 1 to 4 would mend both.
 - **The FVSSTAND file.** FSTOPEN, the file is open, is stored (pg/putstd.f:415), but the restarted run has no such file open: FVSSTD does not open it (vbase/fvsstd.f:117-125) and its records go to
   fort.27 instead of <key>.fst.
 
 **Divergence from stock FVS:** FVSjl stores the whole state, so the stopped and the restarted run together give what the run without a stop gives (test_cmdline.jl). Like FVS it leaves out
-the table of the example trees. The file has its own format; files of the Fortran FVS are neither read nor written yet. Upstream draft: fvs-78.
+the table of the example trees. The file has its own format. FVSjl also reads the files of the Fortran FVS, and writes them with `--stopformat=fvs`; what those cannot hold is lost there too (docs/guide/RESTART_FILES.md). Upstream draft: fvs-78.
 
 ## metric/dbsqlite/dbsmis.f:450-454 — FVS_DM_Stnd_Sum_Metric holds only the first year (BC, ON; not patched)
 
@@ -2994,6 +2997,76 @@ after the copies in both branches); a private build with it gives the event's mo
 with `BAIMULT`.
 
 **Divergence from stock FVS:** none; FVSjl keeps the same order (`opexpn_copies!`, `_op_put!`). Upstream draft: fvs-105.
+
+## econ/ecvol.f:46, 55 — no limit at 20 logs: trees with more write over other memory (all variants with ECON; 2026-12-29, not patched in the shared oracles)
+
+ECVOL stores the diameter and the volume of every log of a tree for ECON. Both loops run until a diameter is 0. LOGDIA has 21 places, and its first 21 are full when a tree
+has 20 logs, so the loop goes on into the next column (the unrounded diameters) and stores "logs" 21 and up behind `logBfVol`, `logDibBf`, `logFt3Vol` and `logDibFt3`.
+What is there depends on the variant. MEASURED in the sweep pilot:
+
+- CS, two stands (trees over 170 ft): the run ends with a segmentation fault in ECVOL.
+- NE, one stand (red maples of 180 ft, `ECON`): no message, but diameters of about 25 land in `LSW`, the fire model's list of conifers. In 2202 beech and other hardwoods then
+  count as conifers, and FVS_CanProfile has 73 rows where a stand of hardwoods has none. A watch on the memory of LSW(40) shows ECVOL as the writer.
+
+Patch: `docs/patches/ecvol_log_limit.patch` (both loops end at MAX_LOGS). With it all three stands run, and FVSjl gives the same output.
+
+**Divergence from stock FVS:** FVSjl keeps the first 20 logs, as the patched program does. Upstream draft: fvs-106.
+
+## rd/rdshrk.f:258 — more shrinking centers than centers (western variants with RDIN; 2026-12-29, not patched in the shared oracles)
+
+RDSHRK stops NSCEN - ISHR centers from shrinking and takes them from the list IPNT, which has only NCENTS entries. NSCEN, the number of shrinking centers, can be larger than NCENTS once
+centers have disappeared. The loop then uses whatever IPNT holds behind the list as an index into SHCENT and RRATES. MEASURED in the sweep pilot: FVSbm (BM-1-16) and FVSwc (WC-1-5) end with
+a segmentation fault at rdshrk.f:267. Patch: `docs/patches/livecrash_rdshrk_centers.patch` (at most NCENTS steps).
+
+**Divergence from stock FVS:** FVSjl stops at the last center, as the patched programs do. Upstream draft: fvs-107.
+
+## ie/cftopk.f, kt/cftopk.f — a tree that is broken below the stump (every variant with VOLUME; 2026-12-29, not patched in the shared oracles)
+
+CFTOPK takes the volume between the stump and the break from the taper curve. A VOLUME card can set the stump higher than the break, or higher than the tree. BEHRE then takes the logarithm of a
+negative number. MEASURED: FVSls with `VOLUME 2029 0 1 4 8` (stump of 8 ft) stops with SIGFPE at behre.f:31, called by FMSVOL for a snag; without the traps the volume is NaN.
+The same routine divides by zero for a tree with next to no volume: BHAT = 1 - AHAT is rounded, and AHAT + BHAT is 0. MEASURED: FVSut stops at behre.f:31 for a juniper snag of 1.1 inches and 2 ft (8.6E-11 cubic feet).
+Patch: `docs/patches/livecrash_cftopk_low_break.patch` (no merchantable volume when the break is not above the stump, no volume when AHAT + BHAT is 0, and DTRUNC = 0 without a total volume, fvs-98).
+
+**Divergence from stock FVS:** FVSjl gives such a tree no merchantable volume, as the patched programs do. Upstream draft: fvs-108.
+
+## base/dgscor.f:36-39 — the draw of the diameter growth error never ends (every variant with SERLCORR; 2026-12-29, not patched in the shared oracles)
+
+DGSCOR draws until RHO times the last error plus the new draw lies within DGSD standard deviations. With SERLCORR the carried part alone can be so large that no draw is ever accepted, since
+BACHLO returns at most 4.45 standard deviations. MEASURED: FVSut with `SERLCORR 0.80 0.45` (pilot UT-1-94) runs forever: RHO*OLDRN = -0.344, the bound is 0.113, the largest draw 0.235.
+Patch: `docs/patches/livecrash_dgscor_endless.patch` (after 100,000 draws, the bound itself).
+
+**Divergence from stock FVS:** FVSjl stops after 100,000 draws and takes the bound, as the patched programs do. Upstream draft: fvs-110.
+
+## canada/on/morts.f:667, canada/on/volont.f — square roots of negative numbers (Ontario; 2026-12-29, not patched in the shared oracles)
+
+MORTS takes the root of SD2SQN/TN. In a stand that is dying out, rounding can leave SD2SQN slightly below 0. VOLONT solves the taper equation for the height of the merchantable top; for a
+diameter that the curve does not reach, three of its roots have negative arguments. FVSon stops with SIGFPE in both places; without the traps the volume or the mortality is NaN.
+Patch: `docs/patches/livecrash_on_sqrt.patch` (MORTS ends its loop as for TN = 0; VOLONT returns no merchantable height).
+
+**Divergence from stock FVS:** FVSjl does the same as the patched program. Upstream draft: fvs-111.
+
+## Small faults seen in the sweep pilot (2026-12-29, not patched, ported)
+
+| Where | What FVS does |
+|---|---|
+| rd/rdspor.f:249-250 | ISDATE is shifted inside the loops over type, class and size, 20 times in all, so from the second pass on the 0 just written is copied: the year of the spore infection is lost |
+| fire/vut/fmcfmd.f:450 (CR, oaks) | The loop over the oaks counts with J2 but reads `IND1(J)`, J being the species: the average height of the oaks is that of one or two other trees |
+| nc/logs.f:151-155 | The board feet of a log with a small end of 9 inches or less come from the table SF(4,2) at INT(DU+.5) - 5. A small end under 5.5 inches gives index 0 or less, outside the table |
+| fire/base/fmfint.f:112 | The heat content is 9000 for fuel model 106. The test reads FMOD(1), also in the call that computes model 10 for the crown fire: with 106 as the first model of the stand, model 10 gets 9000 too |
+| fire/so/fmcfmd.f:370 | The share of lodgepole pine is summed over the trees J, but the test is on `ISP(I)`, I being the species of the outer loop |
+| so/adjmai.f:71 | The search for a species ends at entry 32 of a table of 36: the codes 21, 22, 211 and 212 (red fir, noble fir, redwood, giant sequoia) are "illegal" and get no adjusted yield |
+| ne/fmcba.f:214 | On a stand without trees the size class is 5, which the table of starting fuels gives a meaning of its own only with `MODTYPE` |
+| oc/morts.f:499 | WK2 is not limited to PROB, so more trees can die than a record has; the snags are booked with that number |
+| base/cwidth.f | Crown widths from `CWEQN` are not limited to 99.9 ft, the limit of all other equations |
+| canada/on/dgbnd.f:12 | The routine changes the diameter of its caller for trees over the limit |
+| base/cuts.f | After `SETPTHIN` for a point without trees to cut, the next thinning is marked as deleted although it has cut trees |
+| fire/fmtdel.f | FIRKIL is not moved with a record when others are deleted, so the sprouts of a later fire see the wrong trees |
+| estb/esnutr.f:192, :244 | A tally more than 20 years after its disturbance leaves ESNUTR before `PLANT` and `NATURAL` of the same cycle are carried out |
+| base/opcset.f:35 | With 40 cycles the loop reads entry 41 of an array of 40 |
+| fire/base/fmevmon.f:312, :327 | DEBUG is tested but never set |
+| vbase/initre.f, option 13 (GROWTH) | The line that sets IFINTH is commented out, so the calibration of the height growth of small trees (LSTART in regent.f) takes the measured growth as that of 5 years, whatever period the keyword gives. The column HTG_MEASURE of the database does set it (dbsstandin.f), so the same stand gives different growth from a keyword file and from a database |
+
+**Divergence from stock FVS:** none; FVSjl gives the same numbers, except for the logs of nc/logs.f with an index outside the table, where FVS uses what is in memory. Upstream drafts: fvs-109, fvs-112.
 
 ## Comparing the stands on which live stops: the traps-off rerun
 

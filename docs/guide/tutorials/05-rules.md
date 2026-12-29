@@ -1,17 +1,17 @@
-# 5. Let the stand decide
+# 5. Conditional rules
 
-**You will learn:** how to write a rule instead of a date. **Time:** 10 minutes. **Before:** [Thin the stand](02-thinning.md).
+**Objectives:** scheduling treatments by a condition instead of a date. **Time:** 10 minutes. **Prerequisites:** [Thinning](02-thinning.md).
 
-"Thin in 2035" is a plan for one stand. "Thin whenever it gets too crowded" is a plan for all stands. FVS can follow such rules. The part that does it is
-called the [event monitor](../GLOSSARY.md#event-monitor).
+A treatment with a fixed date is suitable for a single stand. A rule, such as thinning when the density exceeds a given value, can be applied to many stands. Rules are evaluated by
+the [event monitor](../GLOSSARY.md#event-monitor) of FVS.
 
-<StandPlayer runs="rule:Thinned by the rule,grow:Left alone">
+<StandPlayer runs="rule:Thinned by the rule,grow:No treatment">
 
 ![Basal area with the rule](img/rule_ba.svg)
 
 </StandPlayer>
 
-## The rule
+## Defining a rule
 
 <!-- file rule.yaml -->
 ```yaml
@@ -36,13 +36,13 @@ stand:
 ```
 <!-- end -->
 
-Read it aloud: *if the basal area before a cut is greater than 150, then thin from below to 100.*
+The rule states: *if the basal area before a cut is greater than 150, then thin from below to 100.*
 
-- `BBA` is the basal area at the start of the cycle ("before"). FVS knows many such words: `BTPA` for the trees per acre, `AGE`, `YEAR` and more.
-- `GT` means "greater than". `LT` is "less than", `EQ` "equal", and you can join conditions with `AND` and `OR`.
-- The thinning has no year. It happens in the cycle in which the condition is true.
+- `BBA` is the basal area at the start of the cycle, before any cut. FVS provides many such variables, for example `BTPA` (trees per acre), `AGE` and `YEAR`.
+- `GT` means "greater than", `LT` "less than" and `EQ` "equal". Conditions can be combined with `AND` and `OR`.
+- The thinning has no year. It is carried out in the cycle in which the condition is true.
 
-## What happens
+## Results
 
 ![Basal area over a hundred years: the rule thins twice](img/rule_ba.svg)
 
@@ -62,11 +62,11 @@ Read it aloud: *if the basal area before a cut is greater than 150, then thin fr
 | 2125 | 29 | 123 | 27.8 | 0 | 0 | 123 |
 <!-- end -->
 
-The rule fires in 2055 and again in 2095, when the basal area has passed 150. In 2045 it was 137: not yet.
+The thinning is carried out in 2055 and in 2095, when the basal area exceeds 150. In 2045 the basal area is 137, and the condition is not met.
 
-## A name of your own
+## User-defined variables
 
-You can compute values and use them in rules. This one looks at the average diameter too, and thins only when the trees are worth it:
+Computed values can be used in rules. The following rule also considers the average diameter and thins only when the trees have reached a certain size:
 
 ```yaml
     - COMPUTE: { date: 0 }                  # 0: in every cycle
@@ -79,11 +79,11 @@ You can compute values and use them in rules. This one looks at the average diam
     - ENDIF: {}
 ```
 
-## Try it
+## Exercises
 
-1. Change 150 to 120. How often does it fire now?
-2. Let it happen once only, with a condition on the year: `BBA GT 150 AND YEAR LT 2080`.
+1. Change 150 to 120 and determine how often the stand is thinned.
+2. Limit the thinning to a single occurrence with a condition on the year: `BBA GT 150 AND YEAR LT 2080`.
 
-All about conditions: [Event monitor](../keywords/events.md).
+Conditions are described in detail in [Event monitor](../keywords/events.md).
 
-**Next:** [Results in a database](06-database.md)
+**Next:** [Web app](06-web-app.md)

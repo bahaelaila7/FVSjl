@@ -100,6 +100,9 @@ function oc_op_nocut_vol(s::StandState, sp::Int, d::Float32, h::Float32)
             v = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = stp, iregn = 6,
                            board_cor = 'N', merch_opt = 23, sf_hs = true)
             tcf = max(v[1], 0f0); v4 = max(v[4] + v[7], 0f0)
+        elseif startswith(se, "NVB")                           # 612 red alder NSVB, as PN (BRKHT 0: LVD is ' ' for FMSVOL)
+            v = cr_nvb_vol(eq, d, h; bark = bark, topd = tpd, stump = stp, bftopd = c.sp_bf_topd[sp], iregn = 6, brkht = 0f0)
+            tcf = v[1]; v4 = v[4]
         else
             v1, _, v4, _ = r6_behre_vol(d, h, bark, op ? pn_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]) : ca_formcl(sp, ifor, d; frmcls = c.sp_form_class[sp]), 0f0, nothing,
                                         nothing; mtopp = tpd)                  # (VOL1, VOL2, VOL4, HT1PRD)
@@ -174,11 +177,16 @@ function ffe_west_nocut(s::StandState, sp::Int, d::Float32, h::Float32)
     elseif v isa CentralRockies                                # cr: NVEL DVE / NVB / FW2 (compute_volumes_cr!)
         tcf, mcf = cr_nocut_cuft(s, sp, d, h)
         return (tcf, mcf, cr_bratio(s.coef.species, sp, d, Int(s.plot.model_type)), true)
-    elseif v isa Kootenai                                      # kt: FW2 only (compute_volumes_kt!)
+    elseif v isa Kootenai                                      # kt: FW2, 616BEHW (compute_volumes_kt!)
         bark = KT_BKRAT[sp]                                    # kt/bratio.f BRATIO = BKRAT(IS)
-        startswith(eq, "I") || return (0f0, 0f0, bark, false)
         c = s.control; tpd = c.sp_top_diam[sp]                 # NATCRS CF call: the species' TOPD/STMP/DBHMIN
-        w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = 1, sf_hs = true)
+        if startswith(se, "616BEHW")                           # OT on the Colville, as compute_volumes_kt!
+            v1, _, v4, _ = r6_behre_vol(d, h, bark, frmcls_ifix(c.sp_form_class[sp]), 0f0, nothing, nothing; mtopp = tpd)
+            return (max(v1, 0f0), d >= c.sp_dbh_min[sp] ? max(v4, 0f0) : 0f0, bark, true)
+        end
+        startswith(eq, "I") || return (0f0, 0f0, bark, false)
+        iregn = kt_iregn(s); bcor, mopt = iregn == 6 ? ('N', 23) : ('Y', 22)       # as compute_volumes_kt!: the region-6 rules on the Colville (621)
+        w = cr_fw2_vol(eq, d, h; bark = bark, topd = tpd, bftopd = tpd, stump = c.sp_stump_ht[sp], iregn = iregn, board_cor = bcor, merch_opt = mopt, sf_hs = true)
         return (max(w[1], 0f0), d >= c.sp_dbh_min[sp] ? max(w[4] + w[7], 0f0) : 0f0, bark, true)
     elseif v isa EastCascades                                  # ec: compute_volumes_ec! (FW2 westside / FW2 / 616BEHW)
         # ec/fmsvol.f = the shared western FMSVOL: NATCRS at (D,H), BRATIO(JS,D,H), no top-kill; CTKFLG=.TRUE. for
@@ -378,10 +386,10 @@ function _ffe_west_topkill(s::StandState, sp::Int, d::Float32, htd::Float32, htc
             c = s.control
             return _west_cftopk(s, sp, (stmp = c.sp_stump_ht, topd = c.sp_top_diam), tcf, mcf, d, htd, tcf, bark, unsafe_trunc(Int, htcur * 100f0))
         end
-        # CFTOPK reads the species' STMP/TOPD (WC/PN BLM forests TOPD 5); the other layer variants keep 1 / 4.5.
-        stmp, topd = (s.variant isa WestCascades || s.variant isa PacificNorthwest || s.variant isa Ontario ||
-                      s.variant isa OregonCoast || s.variant isa Olympic) ?
-                     (s.control.sp_stump_ht[sp], s.control.sp_top_diam[sp]) : (1f0, 4.5f0)
+        # CFTOPK reads the species' STMP/TOPD, the VOLUME keyword's or the variant's own (ca/sitset.f:234 TOPD 6); a table that is
+        # still unset here means grinit's 1 / 4.5.
+        stmp = s.control.sp_stump_ht[sp]; stmp > 0f0 || (stmp = 1f0)
+        topd = s.control.sp_top_diam[sp]; topd > 0f0 || (topd = 4.5f0)
         vmax = s.variant isa Ontario ? on_fmsvol(s, sp, d, htd)[3] : tcf      # VMAX = VN except in ON's CFVOL
         tcf, mcf = cr_cftopk(tcf, mcf, d, htd, vmax, bark, unsafe_trunc(Int, htcur * 100f0), stmp, topd)
     end

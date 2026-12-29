@@ -1,10 +1,10 @@
 # Recipes
 
-Short answers. Each piece goes into the `stand:` part of a `.yaml` file; under `raw_keywords` any FVS keyword works.
+This page provides short examples for common tasks. Each example belongs in the `stand:` section of a `.yaml` file; `raw_keywords` accepts any FVS keyword.
 
-## Cutting
+## Harvest
 
-**Thin whenever the stand gets too full**
+**Thinning when the stand exceeds a given density**
 
 ```yaml
   raw_keywords:
@@ -15,23 +15,23 @@ Short answers. Each piece goes into the `stand:` part of a `.yaml` file; under `
     - ENDIF: {}
 ```
 
-**Cut one species only**
+**Cutting a single species**
 
 ```yaml
   treatments:
     - thindbh: { year: 2035, dmin: 0, dmax: 999, species: GF }
 ```
 
-**Cut everything above 16 inches**
+**Cutting all trees above 16 inches**
 
 ```yaml
   treatments:
     - thindbh: { year: 2035, dmin: 16, dmax: 999 }
 ```
 
-**Clear and plant**: [tutorial 3](tutorials/03-planting.md).
+**Clearcutting and planting**: [tutorial 3](tutorials/03-planting.md).
 
-## Time
+## Cycle length
 
 **Five-year cycles instead of ten**
 
@@ -43,21 +43,21 @@ Short answers. Each piece goes into the `stand:` part of a `.yaml` file; under `
 
 ## Output
 
-**A table for a spreadsheet**
+**Table for a spreadsheet**
 
 ```bash
 fvsjl run stand.yaml --output csv -o stand_result.csv
 ```
 
-**The full FVS report**
+**Full FVS report**
 
 ```bash
 fvsjl run stand.yaml --output mainout -o stand.out
 ```
 
-**Every tree in every cycle, in a database**: [tutorial 6](tutorials/06-database.md).
+**List of all trees in every cycle, in a database**: [tutorial 15](tutorials/15-database.md).
 
-**Pictures**: add `- SVS: {}` under `raw_keywords`, run, then
+**Pictures**: add `- SVS: {}` under `raw_keywords`, run the stand, and then enter
 
 ```bash
 fvsjl pictures --variant IE stand_index.svs
@@ -65,17 +65,17 @@ fvsjl pictures --variant IE stand_index.svs
 
 ## Files
 
-**From an FVS keyword file to YAML, and back**
+**Converting an FVS keyword file to YAML and back**
 
 ```bash
 fvsjl convert stand.key stand.yaml
 fvsjl convert stand.yaml stand.key
 ```
 
-The same for the trees, `.tre` and `.csv`.
+Tree files are converted in the same way, between `.tre` and `.csv`.
 
-**Run FVSjl in place of the FVS program**: [FVS command line](COMMAND_LINE.md).
+**Using FVSjl in place of the FVS program**: [FVS command line](COMMAND_LINE.md).
 
-## Do not find it?
+## Further information
 
-The [keyword page](KEYWORDS.md) starts with a list of tasks, and the search at the top of this site knows every keyword.
+The [keyword page](KEYWORDS.md) begins with a list of tasks. The search function of this website covers every keyword.

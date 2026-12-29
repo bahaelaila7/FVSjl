@@ -17,7 +17,7 @@ FVS writes a one-cycle stand summary to `<stem>_<StandID>_<Year>_<Var>.es1`, run
 (`OPRDAT`) and schedules its activities (430=PLANT / 431=NATURAL → the validated regen
 path). The script reads the `.es1` (field order per esaddt.f) and emits a `.es2`.
 
-```
+```text
 # FVS keyfile:
 ADDTREES        1992         0         1
 python3 /abs/path/examples/external_programs/addtrees_regen.py
@@ -35,7 +35,7 @@ in `(A26, T30, F10.0)` columns. HVSEL then cuts stands in descending priority, a
 selects a stand whose supplied priority is ≤ 0 (off-road / inaccessible). The script reads a
 plain stand table and writes that file.
 
-```
+```bash
 python3 ihvext_selector.py stands.txt [out_dir]   # -> out_dir/PPE_FFERdAccess.txt
 ```
 

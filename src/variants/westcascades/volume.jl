@@ -250,7 +250,7 @@ function _wc_fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32; hs
     _nvel_over20logs(lmerch, _WC_R6_MAXLEN, _WC_R6_TRIM) && return 0f0   # profile.f:378-382 ERRFLAG 12
     ns = _nvb_numlog(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM); ns == 0 && return 0f0
     loglen, ns = _nvb_segmnt(opt, _WC_R6_EVOD, lmerch, _WC_R6_MAXLEN, _WC_R6_MINLEN, _WC_R6_TRIM, ns)
-    dibl = _fw2_dclass(dibat(4.5f0)); ht2 = stump; vol4 = 0f0
+    dibl = _fw2_dclass(_butt_dib(dibat, stump)); ht2 = stump; vol4 = 0f0
     @inbounds for i in 1:ns
         ht2 += _WC_R6_TRIM + loglen[i]; dib = dibat(ht2)
         (i == ns && dib < mtop) && (dib = mtop)
@@ -400,7 +400,7 @@ function _cur_profile_logs(d::Float32, h::Float32, dibat, mtop::Float32, stump::
     numseg == 0 && return 0f0
     loglen, numseg = _nvb_segmnt(23, 2, lmerch, 16f0, 2f0, 0.5f0, numseg)
     raw = zeros(Float32, numseg + 1)
-    raw[1] = dibat(4.5f0)                                             # STUMP ≤ 4.5: butt large end at DBH
+    raw[1] = _butt_dib(dibat, stump)
     ht2 = d > 36f0 ? d / 36f0 : stump
     @inbounds for i in 1:numseg
         ht2 += 0.5f0 + loglen[i]

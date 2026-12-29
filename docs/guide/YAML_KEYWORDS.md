@@ -1,12 +1,12 @@
 # Keyword files as YAML
 
-## The YAML form — order-aware hierarchy
+## Hierarchical form
 
-> **Order matters in FVS.** The keyword stream is an *ordered sequence*: activities schedule
+> **The order of keywords is significant in FVS.** The keyword stream is an *ordered sequence*: activities are scheduled
 > in input order, later keywords override earlier ones, and several keywords depend on the
-> state a *prior* keyword established. The YAML form therefore stays an ordered list end-to-end
-> — the hierarchy only **groups** that ordered stream into named, readable sections; it never
-> reorders it.
+> state set by a *preceding* keyword. The YAML form is therefore an ordered list throughout.
+> The hierarchy only **groups** the keywords into named sections; it never
+> changes their order.
 
 The default (hierarchical) shape is a `stand:` map whose value is an **ordered list of section
 blocks**, each block an **ordered list of keyword entries**:
@@ -30,13 +30,13 @@ stand:
 ```
 
 **Flattening the blocks top-to-bottom reproduces the exact keyword order** — grouping is
-strictly order-preserving (a section may appear more than once, e.g. `setup` above, precisely
-so the original interleaving is kept). Section names are *labels only* on read; the list order
-is the source of truth.
+strictly order-preserving (a section may appear more than once, e.g. `setup` above,
+so that the original sequence is retained). When a file is read, section names serve only as labels; the list order
+determines the result.
 
 Each entry is one of:
 
-| entry form | when used | example |
+| entry form | use | example |
 |---|---|---|
 | `KEYWORD: { named: …, params: … }` | keyword is in the schema and every present field maps to a name | `THINBBA: { year: 2005, residual_basal_area: 90 }` |
 | `keyword: "NAME"` + `params: [ … ]` | no schema, or a field has no name (positional, still lossless) | `keyword: "VOLEQNUM"`, `params: ["0", "203.0"]` |
@@ -45,9 +45,9 @@ Each entry is one of:
 A legacy **flat** form is also accepted (and emitted with `--flat`): a single ordered
 `keywords:` list of those same entries — no `stand:`/sections.
 
-### Order-significant relationships you must preserve
+### Order-dependent keywords
 
-These are the places where *relative order changes the result*. The hierarchical form keeps
+In the following cases the *relative order changes the result*. The hierarchical form keeps
 each in a single contiguous, ordered block:
 
 | relationship | rule | section |

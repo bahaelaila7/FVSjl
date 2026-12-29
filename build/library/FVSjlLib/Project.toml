@@ -1,6 +1,0 @@
-name = "FVSjlLib"
-uuid = "7f0b6a52-2c4d-4a40-9d0e-6f6b1c1d5a10"
-version = "0.4.1"
-
-[deps]
-FVSjl = "f5d3a1c2-9b4e-4a7d-8c61-2e0f7b9a4d33"

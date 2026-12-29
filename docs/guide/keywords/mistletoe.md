@@ -1,23 +1,23 @@
 # Dwarf mistletoe
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
 Dwarf mistletoe (*Arceuthobium*) is an obligate parasitic plant that infects the
-crowns of conifers, robbing them of growth and eventually killing heavily
+crowns of conifers. It reduces their growth and eventually kills heavily
 infected trees. FVS rates each tree on the **Hawksworth 6-class Dwarf Mistletoe
 Rating (DMR, 0–6)** and applies rating-dependent multipliers to diameter growth,
 height growth, and mortality, while the infection spreads and intensifies from
 crown to crown over time. The model runs in the 19 western variants, BC and AK included; SN, NE, CS, LS and ON
-refuse the block (FVS11), as FVS does. In the 19 variants the ratings of the damage codes in the tree data count even without
-this block; `MISTOFF` switches them off. In BC, `NEWSPRED` (in the landscape section below) replaces the spread model by
+reject the block (FVS11), as FVS does. In the 19 variants the ratings of the damage codes in the tree data are used even without
+this block; `MISTOFF` disables them. In BC, `NEWSPRED` (in the landscape section below) replaces the spread model by
 the spatial one.
 
 #### MISTOE
-**What it does:** Opens the block of mistletoe keywords; `END` closes it. In BC it also switches the model on. The
+**What it does:** Opens the block of mistletoe keywords; `END` closes it. In BC it also activates the model. The
 rating of each tree comes from its damage codes (30 any mistletoe, 31 lodgepole pine, 32 western larch, 33 Douglas-fir,
 34 ponderosa pine; the severity is the rating 0 to 6).
 
-**Parameters:** *(none — a bare activator; any date field is ignored)*
+**Parameters:** *(none; any date field is ignored)*
 
 **Example:**
 ```text
@@ -64,7 +64,7 @@ END
 **What it does:** Sets the two decay terms of the NISI double-exponential
 **spatial-autocorrelation** kernel — how strongly an infected crown's seed rain
 falls off with distance for like-class (`alpha`) versus unlike-class (`beta`)
-targets. It only matters when the NISI spatial model is on (`NEWSPRED`). FVS
+targets. It has an effect only when the NISI spatial model is active (`NEWSPRED`). FVS
 treats a *positive or missing* value as "unset": a supplied value **> 0** is an
 input error that is replaced by the −999 sentinel and left unchanged, so only a
 non-positive value actually overrides. Unset terms fall back in DMOPTS to
@@ -92,14 +92,14 @@ END
     - DMAUTO: { date: 2000, alpha: -0.45, beta: -0.10 }
     - END: {}
 ```
-*Overrides the NISI spread-kernel decay terms (only negative values are honored).*
+*Overrides the NISI spread-kernel decay terms (only negative values are accepted).*
 
 #### MISTMULT
 **What it does:** Scales the yearly chances that the mistletoe rating of a tree goes up or down.
 
 **Parameters:**
 
-- `date`(1) — year or cycle from which it holds; blank = cycle 1. The latest card counts, one for a species before one for all.
+- `date`(1) — year or cycle from which it applies; blank = cycle 1. The latest card applies; a card for a species takes precedence over one for all species.
 - `species`(2) — 0 or blank = all host species.
 - (3) — multiplier of the chance that the rating rises. Default 1.
 - (4) — multiplier of the chance that it falls. Default 1.
@@ -115,7 +115,7 @@ MISTMULT        2010         0       1.5       0.8
 *From 2010 on mistletoe spreads faster and recedes more slowly.*
 
 #### MISTPINF
-**What it does:** Infects trees that have no mistletoe yet, once, in the cycle of the date (date 0: in every cycle).
+**What it does:** Infects trees without mistletoe once, in the cycle of the date (date 0: in every cycle).
 
 **Parameters:**
 
@@ -138,13 +138,13 @@ MISTPINF           1         0       0.5       3.0         1
 *In the first cycle half of the host trees are infected, the tallest first, with ratings 1 to 3.*
 
 #### MISTPREF
-**What it does:** Makes the mistletoe rating count when trees are chosen for a thinning.
+**What it does:** Includes the mistletoe rating in the selection of trees for a thinning.
 
 **Parameters:**
 
 - `date`(1) — year or cycle; blank = cycle 1.
 - `species`(2) — 0, blank or `ALL` = every species.
-- next record — six numbers separated by blanks: what is added to the cutting priority of trees with rating 1 to 6. It stays in force.
+- next record — six numbers separated by blanks: what is added to the cutting priority of trees with rating 1 to 6. The values remain in effect.
 
 No effect in NE, SN, CS, LS and ON, which have no mistletoe model.
 
@@ -158,7 +158,7 @@ MISTPREF        2010         0
   params: ["2010", "0"]
 - raw: "0 0 100 200 300 400"
 ```
-*Thinnings from 2010 on take the badly infected trees first.*
+*Thinnings from 2010 on remove the heavily infected trees first.*
 
 #### THINMIST
 **What it does:** A thinning that removes infected trees. It is a card of the main keyword file, not of the `MISTOE` block.
@@ -182,14 +182,14 @@ THINMIST        2010         0       5.0     999.0       0.9
 ```
 *In 2010, 90 percent of the infected trees of 5 inches and more are cut.*
 
-### Growth, mortality and switching mistletoe off
+### Growth, mortality and disabling mistletoe
 
 | Keyword | Fields and effect |
 |---|---|
 | `MISTGMOD`, `MISTHMOD` | (1) date, (2) species, 0 = all. Next record: six values, the share of diameter growth, of height growth, that trees with rating 1 to 6 keep. |
 | `MISTMORT` | (1) date, (2) species, (3) multiplier of mistletoe mortality, default 1. |
 | `MISTABLE` | (1) date, (2) species: table by diameter class for that species in the text report. |
-| `MISTOFF` | The stand is projected without mistletoe. Also needed to switch off the ratings that come from the damage codes of the tree data. |
+| `MISTOFF` | The stand is projected without mistletoe. Also required to disable the ratings derived from the damage codes of the tree data. |
 
 ```text
 MISTOE
@@ -212,7 +212,7 @@ END
 
 ### Keywords of the spatial model (BC)
 
-They need `NEWSPRED`. In the other variants they are unknown words in the block (FVS01).
+These keywords require `NEWSPRED`. In the other variants they are not recognized in the block (FVS01).
 
 | Keyword | Fields and effect |
 |---|---|
@@ -226,5 +226,5 @@ They need `NEWSPRED`. In the other variants they are unknown words in the block 
 | `DMDEATH` | (1) species, (2) yearly death rate of mistletoe plants, default 0.08. |
 | `DMCAP` | (1) species, (2) greatest density of infection, default 3. |
 | `DMLIGHT` | (1) species. Next records: points of two curves from light (0 to 1) to the share of latent plants that become active, x and y in fields 1 and 2, and of active plants that become latent, fields 3 and 4; at least two points each; ends with `-999`. |
-| `DMBCI`, `DMBCA` | Biological control. FVS refuses `DMBCA` (FVS25), so that `DMBCI` (agent, host, three records of effects) has no use; the same in FVSjl. |
-| `DMTABLE` | Accepted; nothing in FVS reads it. |
+| `DMBCI`, `DMBCA` | Biological control. FVS rejects `DMBCA` (FVS25), so `DMBCI` (agent, host, three records of effects) has no effect; FVSjl behaves in the same way. |
+| `DMTABLE` | Accepted, but not used by FVS. |

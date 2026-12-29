@@ -1,4 +1,4 @@
-/* fvsjl_call.c - the bridge between the libraries FVS<v>.so and libfvsjl.so, which holds FVSjl and the Julia runtime.
+/* fvsjl_call.c - the bridge between the libraries FVS<v>.so and Julia, which runs FVSjl.
 
    One thread of its own runs all Julia code: Julia needs a stack it knows and can only be started once in a process, and the
    callers (R, Python) may call from any thread. A call hands over the routine's number and the addresses of its arguments and
@@ -23,7 +23,7 @@ static pthread_cond_t change = PTHREAD_COND_INITIALIZER;
 static enum { IDLE, READY, DONE } state = IDLE;
 static struct { const char *variant; int k; void **args; } job;
 static pid_t owner = 0; /* the process whose thread runs Julia */
-static char failure[1024];
+static char failure[4400];
 
 static void keep_env(const char *name, char **old) {
     const char *v = getenv(name);
@@ -45,20 +45,35 @@ static call_fn start_julia(void) {
         snprintf(failure, sizeof failure, "this process already runs Julia; there can be only one");
         return NULL;
     }
-    snprintf(path, sizeof path, "%s/libfvsjl.so", dir);
+    snprintf(path, sizeof path, "%s/libjulia.so", dir);
     void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
     if (!h) { snprintf(failure, sizeof failure, "%s", dlerror()); return NULL; }
-    void (*init)(int, char **) = (void (*)(int, char **))dlsym(h, "init_julia");
-    void (*root)(const char *) = (void (*)(const char *))dlsym(h, "fvsjl_set_root");
-    call_fn call = (call_fn)dlsym(h, "fvsjl_library_call");
-    if (!init || !root || !call) { snprintf(failure, sizeof failure, "%s is not the library of FVSjl", path); return NULL; }
-    char *depot, *load;
-    keep_env("JULIA_DEPOT_PATH", &depot); keep_env("JULIA_LOAD_PATH", &load);
-    static char *argv[] = {"fvsjl", "--handle-signals=no", "--threads=1,0", "--gcthreads=1", "--startup-file=no", NULL};
-    init(5, argv);
-    restore_env("JULIA_DEPOT_PATH", depot); restore_env("JULIA_LOAD_PATH", load);
+    void (*parse)(int *, char ***) = (void (*)(int *, char ***))dlsym(h, "jl_parse_opts");
+    void (*init)(const char *, const char *) = (void (*)(const char *, const char *))dlsym(h, "jl_init_with_image_file");
+    void *(*eval)(const char *) = (void *(*)(const char *))dlsym(h, "jl_eval_string");
+    void *(*address)(void *) = (void *(*)(void *))dlsym(h, "jl_unbox_voidpointer");
+    if (!parse || !init || !eval || !address) { snprintf(failure, sizeof failure, "%s is not the Julia that build.jl puts here", path); return NULL; }
+    /* Julia, its packages and FVSjl come from this directory only, whatever the caller's environment says. */
+    static const char *names[] = {"JULIA_DEPOT_PATH", "JULIA_LOAD_PATH", "JULIA_PROJECT"};
+    char *old[3], sys[4200];
+    for (int i = 0; i < 3; i++) keep_env(names[i], &old[i]);
+    snprintf(sys, sizeof sys, "%s/julia/sys.so", dir);
     *strrchr(dir, '/') = 0; /* <root> */
-    root(dir);
+    snprintf(path, sizeof path, "%s/share/julia", dir); setenv(names[0], path, 1);
+    snprintf(path, sizeof path, "%s/share/julia/FVSjl:@stdlib", dir); setenv(names[1], path, 1);
+    unsetenv(names[2]);
+    static char *words[] = {"fvsjl", "--handle-signals=no", "--threads=1,0", "--gcthreads=1", "--startup-file=no", "-g0", NULL}; /* -g0 as in build.jl */
+    char **argv = words;
+    int argc = 6;
+    parse(&argc, &argv);
+    snprintf(path, sizeof path, "%s/bin", dir);
+    init(path, sys);
+    /* Two steps: what the first one loads can be named from the second one on. */
+    void *p = eval("try import FVSjl; true catch e; Base.display_error(stderr, e, catch_backtrace()) end") ?
+              eval("isdefined(Main, :FVSjl) ? (FVSjl.set_root!(joinpath(Sys.BINDIR, \"..\", \"share\", \"julia\", \"FVSjl\")); FVSjl.library_pointer()) : C_NULL") : NULL;
+    for (int i = 0; i < 3; i++) restore_env(names[i], old[i]);
+    call_fn call = p ? (call_fn)address(p) : NULL;
+    if (!call) snprintf(failure, sizeof failure, "FVSjl in %s could not be loaded", dir);
     return call;
 }
 

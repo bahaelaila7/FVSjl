@@ -426,8 +426,11 @@ function mortality!(s::StandState, ::Ontario; fint::Float32 = 10.0f0, book_snags
             tn += pr
         end
         tn == 0f0 && break                            # IF(TN .EQ. 0.0) GO TO 35
-        d10n = zeide ? on_powf(sumdr10n / tn, 1f0 / 1.605f0) : sqrt(sd2sqn / tn)
-        D && rptl(s, " MORTS CHECK DIA. IPASS,DQ10,DR10,", "DQ10N,DR10N= ", ipass, dq10, dr10, sqrt(sd2sqn / tn), zeide ? d10n : 0f0)
+        # P=PROB−WK2 of a dying stand can leave a sum a rounding below 0: SQRT stops the program there (or gives NaN, and
+        # DIFF.GT.0.2 is false: GO TO 35, what is done here)
+        q = sd2sqn / tn; dq10n = q < 0f0 ? NaN32 : sqrt(q)
+        d10n = zeide ? on_powf(sumdr10n / tn, 1f0 / 1.605f0) : dq10n
+        D && rptl(s, " MORTS CHECK DIA. IPASS,DQ10,DR10,", "DQ10N,DR10N= ", ipass, dq10, dr10, dq10n, zeide ? d10n : 0f0)
         ipass == 10 && break                          # IF(IPASS .EQ. 10) GO TO 35
         D && rptl(s, " DIFFS. DQ10,D10,D10N", "DIFF= ", dq10, d10cur, abs(d10cur - d10n), d10n)
         abs(d10cur - d10n) > 0.2f0 || break

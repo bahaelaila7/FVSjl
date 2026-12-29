@@ -6,14 +6,14 @@ FVSjl reads a stand from **keyword** input (what to run) plus **tree** input (th
 inventory). Each comes in a legacy fixed-column Fortran form and a modern readable
 form. The engine works on the parsed records, not on the file, so the forms can be exchanged.
 
-| Role     | Legacy (stock FVS)        | Modern readable                                  |
+| Role     | Legacy (stock FVS)        | Modern                                           |
 |----------|---------------------------|--------------------------------------------------|
 | Keywords | `.key` fixed-column cards | `.yaml` — **two** flavors (see below)            |
 | Trees    | `.tre` fixed-column       | `.csv` named-header columns                      |
 
 Convert any of these with the CLI (direction inferred from the extensions):
 
-```
+```bash
 fvsjl convert <src>  <dst>  [tree-format]  [--flat]
 #   .key  ↔ .yaml          .tre ↔ .csv
 ```
@@ -22,24 +22,24 @@ There are **two YAML keyword flavors**, distinguished by the top-level `format:`
 
 1. **Keyword-stream YAML** (no `format:`, or `stand:`/`keywords:` as an ordered list) —
    an order-preserving image of the `.key` keyword stream, grouped into sections. It
-   round-trips a `.key` **losslessly**. Documented in [KEYWORDS.md](KEYWORDS.md).
+   round-trips a `.key` **losslessly**. Documented in [YAML_KEYWORDS.md](YAML_KEYWORDS.md).
 2. **Semantic stand YAML** (`format: fvs-stand/v1`) — a declarative description of a
-   stand by *intent* (`invyr`, `numcycle`, `treatments`, `treelist`…). The converter
-   **unravels** it into keyword records in the canonical FVS order. Documented here.
+   stand by named settings (`invyr`, `numcycle`, `treatments`, `treelist`…). The converter
+   expands it into keyword records in the canonical FVS order. Documented here.
 
 Both are read by the same entry points (`read_keyword_records`, `each_stand`,
-`run_keyfile`); the discriminator picks the reader automatically.
+`run_keyfile`); the reader is selected automatically by the `format:` key.
 
 ## Contents
 
 - [1. Semantic stand YAML (`fvs-stand/v1`)](#1-semantic-stand-yaml--format-fvs-standv1)
-  - [Shape](#shape) · [Worked example](#worked-example) · [Emission order](#emission-order-how-the-stand-is-unraveled)
-  - [Field → FVS-keyword reference](#field--fvs-keyword-reference) · [`raw_keywords:` escape hatch](#the-raw_keywords-escape-hatch) · [`treelist:` block](#the-treelist-block)
+  - [Shape](#shape) · [Worked example](#worked-example) · [Emission order](#emission-order)
+  - [Field → FVS-keyword reference](#field--fvs-keyword-reference) · [`raw_keywords:` list](#the-raw_keywords-list) · [`treelist:` block](#the-treelist-block)
 - [2. Tree input — `.tre` and `.csv`](#2-tree-input--tre-and-csv)
   - [Tree CSV schema](#tree-csv-schema) · [The TREEFMT FORMAT string](#the-treefmt-format-string)
 - [3. Species codes](#3-species-codes)
 - [4. The `.sum` summary output](#4-the-sum-summary-output)
-- [Running & converting — commands](#running--converting--commands)
+- [Commands for running and converting](#commands-for-running-and-converting)
 
 For the **keywords** themselves (every keyword + every parameter), see
 [KEYWORDS.md](KEYWORDS.md). Runnable examples are in [`../examples/`](../../examples/).
@@ -49,9 +49,8 @@ For the **keywords** themselves (every keyword + every parameter), see
 ## 1. Semantic stand YAML — `format: fvs-stand/v1`
 
 The keyword-stream form still mirrors `.key` ordering. The **semantic** form does not:
-a stand is a self-contained map of named settings, and the tool emits the keywords in
-the right order for you. Keys mirror **FVS keyword/parameter names** (so an FVS user
-maps them at a glance).
+a stand is a self-contained map of named settings, and the tool writes the keywords in
+the required order. The keys correspond to the **FVS keyword and parameter names**.
 
 ### Shape
 
@@ -76,8 +75,8 @@ A single `STOP` is appended after the last stand; each stand gets its own `PROCE
 **`variant:`** names the FVS geographic model: any of the 24 two-letter codes (table in
 [PORT_STATUS.md](../status/PORT_STATUS.md#variants)), or the long name for most of them (`Southern`, `Lake States`,
 `Inland California`, …; the full list is `variant_from_code` in `src/variants/variant.jl`). In stock FVS the
-variant is the program you run, not a keyword, so it is **not** written into a converted `.key`.
-An explicit `run_keyfile(...; variant=…)` argument wins; then the file's `variant:`; then `SN`. The
+variant is determined by the program, not by a keyword, so it is **not** written into a converted `.key`.
+An explicit `run_keyfile(...; variant=…)` argument takes precedence, followed by the file's `variant:` and the default `SN`. The
 keyword-stream YAML accepts the same top-level `variant:` key. The base keywords are the same in all variants.
 Some extension keywords are rejected in variants whose FVS program does not contain the extension; see
 [PORT_STATUS.md](../status/PORT_STATUS.md#extensions).
@@ -107,9 +106,9 @@ stand:
     format: "(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,...)"
 ```
 
-unravels (`fvsjl-translate stand.yaml stand.key`) to exactly:
+is converted by `fvsjl-translate stand.yaml stand.key` to:
 
-```
+```text
 STDIDENT
 SN THINSDI — thin to residual SDI 200 in 2010
 NOAUTOES
@@ -128,25 +127,24 @@ STOP
 ```
 
 The numeric field **text** is the natural value (`11`, not `11.0`); FVS parses both to
-the same number, so the simulation is byte-identical. The semantic form is *semantic*,
-not a byte-image of a particular `.key`.
+the same number, so the simulation is byte-identical. The semantic form describes the content of a stand;
+it is not a byte-level image of a particular `.key`.
 
-### Emission order (how the stand is "unraveled")
+### Emission order
 
-Keys may appear in any order in the YAML (it is a map); the converter emits the
-keywords in this fixed canonical order, which satisfies every hard FVS ordering
+Keys may appear in any order in the YAML map. The converter writes the
+keywords in the following fixed order, which satisfies every FVS ordering
 constraint (STDIDENT first; species groups before the treatments that reference them;
 COMPUTE before IF; tree list and PROCESS last):
 
-```
+```text
 stdident → control flags → design → stdinfo → sitecode/setsite → invyr →
 numcycle/timeint/cycleat → density (sdimax/bamax/sdicalc) → spgroup →
 growth modifiers → echosum/summary → raw_keywords → treatments →
 regeneration → event_monitor → treelist (TREEFMT/TREEDATA) → PROCESS
 ```
 
-`treatments` is emitted in the **author order of the list** — same-year cut activities
-run in input order in FVS, so the list order is preserved verbatim.
+`treatments` are written in the **order of the list**, because FVS carries out cuts of the same year in input order.
 
 ### Field → FVS-keyword reference
 
@@ -159,7 +157,7 @@ run in input order in FVS, so the list order is preserved verbatim.
 | `bamax`    | `BAMAX`     | 1     | `rannseed`  | `RANNSEED`  | 1     |
 | `sdicalc`  | `SDICALC`   | 1     | `tfixarea`  | `TFIXAREA`  | 1     |
 
-**Flags** — `key: true` emits the bare card; `false`/absent emits nothing:
+**Flags** — `key: true` writes the card without fields; `false` or an absent key writes nothing:
 
 | YAML key   | FVS keyword | YAML key   | FVS keyword |
 |------------|-------------|------------|-------------|
@@ -195,7 +193,7 @@ run in input order in FVS, so the list order is preserved verbatim.
 | `spgroup`      | `{ name, species: [codes…] }` → `SPGROUP <name>` + a member line                  |
 
 The entries of `sdimax`, `setsite` and `timeint` repeat the name as their tag, for example
-`sdimax: [ { sdimax: { species: LP, sdimax: 400 } } ]`. An entry with an unknown tag stops with an error.
+`sdimax: [ { sdimax: { species: LP, sdimax: 400 } } ]`. An unknown tag or an unknown entry of `stand:` stops the run with an error.
 
 **Treatment params** (FVS-term keys; `year` is field 1, blank ⇒ cycle 1):
 
@@ -218,16 +216,16 @@ A name that is not in the table stops the run with an error. Until 2026-12-28 su
 the thinning cards stood for the wrong field (`species` and `plot` of `thinbba`, `dmin`, `dmax` and `species` of `thinsdi`,
 `species` of `thindbh`, …); the same was true of the keyword-stream form. Check YAML files written by hand before that date.
 
-Any `species` field above accepts the same codes as the keywords do: an **alpha/FIA/PLANTS
-code**, `0`/`ALL` for every species, or **`−N`** to mean "every member of the *N*-th
+Any `species` field above accepts the same codes as the keywords do: the **two-letter FVS code**, the **species
+number** of the variant, `0`/`ALL` for every species, or **`−N`** to mean "every member of the *N*-th
 [species group](keywords/run-setup.md#species-groups)" (first `spgroup:` = `−1`, second = `−2`, …).
 
-### Species groups (`spgroup:`) — define once, thin as a set
+### Species groups (`spgroup:`)
 
 `spgroup:` (a single group `{name, species:[…]}`, or a **list** of them) defines named
-groups you can then aim a treatment at with the negative code `−N`. The converter emits
-each group as a `SPGROUP` card + a member line, **before** the treatments — satisfying
-FVS's rule that a group must be declared before the card that references it. Groups are
+groups that a treatment can reference with the negative code `−N`. The converter writes
+each group as a `SPGROUP` card and a member line **before** the treatments, because
+FVS requires a group to be declared before the card that references it. Groups are
 numbered in the order they appear.
 
 ```yaml
@@ -244,9 +242,9 @@ stand:
     - thindbh: { year: 2015, dmin: 0, dmax: 99, species: -2, ba: 80 }    # thin the pine group to 80 ft²/ac
 ```
 
-unravels to (groups first, in definition order, then the treatments that name them):
+is converted to (groups first, in definition order, followed by the treatments that reference them):
 
-```
+```text
 SPGROUP   OAKHIC
 WO RO BO HI
 SPGROUP   SOFTWD
@@ -260,10 +258,10 @@ THINDBH   2015      0         99                  -2                  80
 selects `SOFTWD`. (In the order-preserving keyword-stream YAML the same thing is written
 as an explicit `species_groups:` section — see [KEYWORDS.md](keywords/run-setup.md#species-groups).)
 
-### The `raw_keywords:` escape hatch
+### The `raw_keywords:` list
 
-The schema above models the common keywords. **Anything else** — the full keyword
-space (FFE/`FMIN`, `ECON`, the event monitor, any control card) — rides along in a
+The schema above covers the common keywords. **All other keywords** (FFE/`FMIN`, `ECON`,
+the event monitor and all control cards) are specified in a
 `raw_keywords:` list, written in the **keyword-stream entry form** (named `{KW: {…}}`,
 positional `{keyword:, params:}`, or verbatim `{raw:}`):
 
@@ -281,7 +279,7 @@ stand:
     - END: {}
 ```
 
-`raw_keywords` are emitted **after** the setup and growth cards and **before** the treatments — the right place for extension blocks (`ECON`, FFE/`FMIN`) and the
+`raw_keywords` are emitted **after** the setup and growth cards and **before** the treatments, which is the required position for extension blocks (`ECON`, FFE/`FMIN`) and the
 event monitor, which need only to precede `PROCESS`. (A keyword with a same-stand
 ordering dependency on the modeled treatments, e.g. an `SPGROUP` a later `THIN` names,
 should use the modeled `spgroup:` key or the keyword-stream YAML form instead.)
@@ -294,27 +292,27 @@ treelist:
 # treelist: {}                    # just emit TREEDATA (inherit the format / use a .csv companion)
 ```
 
-`format:` is **optional** — it's the `.tre` column *layout*, not something to hand-write.
-Omit it (`treelist: {}`) and the stand reads a `.csv` companion, which describes itself, or a `.tre` file in the variant's own
-default layout. When a stand with a `.csv` companion is converted to a `.key`, the tool puts a `TREEFMT`
+`format:` is **optional**; it is the column layout of the `.tre` file.
+If it is omitted (`treelist: {}`), the stand reads a `.csv` companion, which is self-describing, or a `.tre` file in the default layout of the
+variant. When a stand with a `.csv` companion is converted to a `.key`, the tool puts a `TREEFMT`
 before the first `TREEDATA`, with the layout that the `.csv`→`.tre` conversion writes.
-Give `format:` when the `.tre` has another layout (see [§2](#2-tree-input--tre-and-csv)). `treelist:` always emits `TREEDATA`;
+Specify `format:` if the `.tre` has a different layout (see [§2](#2-tree-input--tre-and-csv)). `treelist:` always emits `TREEDATA`;
 the inventory itself is **not** inline — it comes from the companion file resolved by the
 keyfile's base name (covered next), so `treelist.format` never selects the *file*. (There is
-no `data:`/`file:` key — every stand reads the one companion, which is what makes a
-multi-scenario run work.)
+no `data:`/`file:` key; every stand reads the same companion file, which is the basis of
+multi-scenario runs.)
 
 ### Multi-scenario runs (several stands, one inventory)
 
 A `stands:` list describes **N scenarios of the same stand** — each entry is the same
 inventory under a different treatment. They all read the **one** companion tree file
-(`<keyfile>.csv`/`.tre`, by base name). Stock FVS reads that file sequentially, so on its
-own only the first scenario would get trees; the converter therefore emits a **`REWIND 2`**
-before every scenario after the first (this rewinds the tree-data unit so the next stand
-re-reads it — exactly the pattern in FVS's own `snt01.key`). FVSjl re-reads the file for
+(`<keyfile>.csv`/`.tre`, by base name). Stock FVS reads that file sequentially, so only the
+first scenario would receive trees; the converter therefore writes a **`REWIND 2`**
+before every scenario after the first. This rewinds the tree-data unit so that the next stand
+reads it again, as in the FVS example `snt01.key`. FVSjl re-reads the file for
 every stand, so `REWIND` has no effect there and the stream is correct for both. An example is
-`examples/multiscenario/`: all scenarios start from the same 536 trees per acre. To give scenarios *different* inventories you'd use separate
-keyfiles, each with its own companion.
+`examples/multiscenario/`: all scenarios start from the same 536 trees per acre. Scenarios with *different* inventories require separate
+keyword files, each with its own companion.
 
 ---
 
@@ -328,7 +326,7 @@ the keyword file's base name** (input path minus extension):
 * `<base>.tre` — the fixed-column Fortran file, sliced by the current `TREEFMT`
   (default: the layout of the variant, see [below](#the-treefmt-format-string)).
 
-FVSjl reads trees from other places too, as FVS does: from a file opened with an `OPEN` card, from records written
+As in FVS, trees can also be read from other sources: from a file opened with an `OPEN` card, from records written
 in the keyword file itself, and from an SQLite database with a `DATABASE` block (see [TOOLS.md](TOOLS.md)).
 
 So `thinsdi.yaml` (or `.key`) loads `thinsdi.csv` if it exists, otherwise `thinsdi.tre`.
@@ -338,7 +336,7 @@ is chosen independently of the keyword form.** Any combination works:
 | keyword file   | tree companion   | notes                                           |
 |----------------|------------------|-------------------------------------------------|
 | `.key`         | `.tre`           | stock-FVS layout                                |
-| `.yaml` (either)| `.csv`          | fully modern; `TREEFMT` is ignored for CSV      |
+| `.yaml` (either)| `.csv`          | `TREEFMT` is ignored for CSV                    |
 | `.yaml`        | `.tre`           | needs `treelist.format` / a `TREEFMT` keyword   |
 
 ### Tree CSV schema
@@ -370,7 +368,7 @@ the species code stored stripped). `.tre ↔ .csv` round-trips through
 `read_tree_records` / `write_trees_csv` reproduce the same records, so the engine yields
 identical results from either.
 
-```
+```csv
 # trees.csv
 plot,id,tpa,history,species,dbh,diam_growth,height,top_height,ht_growth,crown_pct,damage1,damage2,damage3,damage4,damage5,damage6,mort_code,cut_code,pest1,pest2,pest3,pest4,pest5,birth_age
 1,1,5,1,131,9.1,0,46,0,0,40,0,0,0,0,0,0,0,0,0,0,0,0,0,0
@@ -380,25 +378,25 @@ The `.tre` FORMAT (the column layout) is **only** needed for fixed-column `.tre`
 a `.csv` carries its own column meaning in the header, so `TREEFMT` / `treelist.format`
 is irrelevant when a CSV companion is used.
 
-When a `.csv` is converted to a `.tre`, the tool uses the usual layout if every value survives in it. That layout has one column for the
-crown (a class, not percent) and one decimal for the diameter, so many files need more room. Those get a wider layout
-(`WIDE_TREE_FORMAT` in `src/io/treedata.jl`), and the tool says so: the keyword file then needs the `TREEFMT` card with that layout, which the
-conversion of the keyword file writes too. A layout of your own goes into the `[tree-format]` argument; the tool warns if values are lost in it.
+When a `.csv` is converted to a `.tre`, the tool uses the standard layout if it can represent every value. That layout has one column for the
+crown (a class, not percent) and one decimal for the diameter, so many files require wider columns. For these the tool uses a wider layout
+(`WIDE_TREE_FORMAT` in `src/io/treedata.jl`) and prints a message: the keyword file then needs the `TREEFMT` card with that layout, which the
+conversion of the keyword file also writes. A custom layout is specified in the `[tree-format]` argument; the tool warns if values would be lost.
 
 ### The TREEFMT FORMAT string
 
-A `.tre` file is fixed-column: each tree is one line, and a tree's fields sit in
-specific **column ranges**. A Fortran **FORMAT string** says where. It is the same
-string FVS uses on a `TREEFMT` card (the `treelist.format` value in the semantic YAML),
+A `.tre` file has fixed columns: each tree is one line, and its fields occupy
+specific **column ranges**. These are defined by a Fortran **FORMAT string**, the same
+string that FVS uses on a `TREEFMT` card (the `treelist.format` value in the semantic YAML),
 and it is parsed by `src/io/treedata.jl`. The default layout of every variant except BC and ON is:
 
-```
+```text
 (I4,T1,I7,F6.0,I1,A3,F4.1,F3.1,2F3.0,F4.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
 ```
 
 BC and ON read metric trees (cm and m) with one decimal, so their default has wider fields:
 
-```
+```text
 (I4,T1,I7,F6.0,I1,A3,F5.1,F4.1,2F5.1,F5.1,I1,3(I2,I2),2I1,I2,2I3,2I1,F3.0)
 ```
 
@@ -419,9 +417,9 @@ the 25 fields in the [Tree CSV schema](#tree-csv-schema) order (`plot, id, tpa, 
 the default reads `plot` from cols 1–4 (`I4`), then `T1` jumps **back to column 1** and
 `id` is read from cols 1–7 (`I7`) — the layout **overlaps** the 4-col
 plot and the 7-col id (a small id sits inside the plot's columns; a wide id fills the
-full 7). `tpa` is then `F6.0` from cols 8–13, and so on. To author a `.tre` by hand,
-match each value to its descriptor's columns; or just use the `.csv` form, which needs
-no FORMAT at all.
+full 7). `tpa` is then `F6.0` from cols 8–13, and so on. When a `.tre` file is written by hand,
+each value must be placed in the columns of its descriptor. The `.csv` form requires
+no FORMAT.
 
 ---
 
@@ -531,7 +529,7 @@ number, `0` or `ALL` for every species, or the name or negative number of a
 
 The **FIA** column is the standard USDA-FS Forest Inventory & Analysis species code; the
 **PLANTS** column is the USDA PLANTS symbol (the scientific-name identifier). The common
-names are a convenience gloss — the codes are authoritative. (Common-name spelling is not
+names are given for information only; the codes are authoritative. (Common-name spelling is not
 parsed; only the FVS/FIA/PLANTS codes are accepted in the `species` field.)
 
 ---
@@ -599,12 +597,12 @@ For a multi-scenario file the blocks appear in scenario order; e.g.
 `examples/multiscenario/stand.fvsjl.sum` has four blocks, all starting from the identical
 inventory (row 1 of each), then diverging by treatment.
 
-### The modern CSV summary (`output_format: csv`)
+### CSV summary (`output_format: csv`)
 
 The same data can be written as a **CSV with named columns**: one header row, then one row per stand and cycle. The
 first three columns are `StandID`, `MgmtID` and `Title`, so several stands fit in one table:
 
-```
+```csv
 StandID,MgmtID,Title,Year,Age,Tpa,BA,SDI,CCF,TopHt,QMD,TCuFt,MCuFt,SCuFt,BdFt,RTpa,RTCuFt,RMCuFt,RSCuFt,RBdFt,ATBA,ATSDI,ATCCF,ATTopHt,ATQMD,PrdLen,Accret,Mort,MAI,ForType,SizeCls,StkCls
 SCENARIO1,NONE,control - no action,1990,60,536,77,160,218,63,5.1,1368,1149,68,285,0,0,0,0,0,77,160,218,63,5.1,5,112,9,19.1,520,2,2
 ```
@@ -629,14 +627,14 @@ fvsjl run examples/multistand/multistand.key --output csv -o out.csv
 fvsjl run net01.key --variant NE
 ```
 
-`--output mainout` prints FVS's whole main text report (`.out`); `--output out` prints only its carbon, cover and root disease tables.
+`--output mainout` prints the complete main text report of FVS (`.out`); `--output out` prints only its carbon, cover and root disease tables.
 
 ---
 
-## Running & converting — commands
+## Commands for running and converting
 
 The engine reads a `.key` **or** a `.yaml` (either flavor) directly; the tree companion
-(`.tre`/`.csv`) is found by base name. A runnable script that exercises all of the below
+(`.tre`/`.csv`) is found by base name. A script that demonstrates all of the following commands
 is [`../examples/convert_and_run.sh`](../../examples/convert_and_run.sh).
 
 **Run a stand** (prints the `.sum`):
@@ -666,6 +664,6 @@ fvsjl convert examples/thinba/thinba.tre      thinba.csv "$FMT"
 fvsjl convert thinba.csv                      thinba.tre "$FMT"
 ```
 
-> A semantic-YAML → `.key` conversion **unravels** the declarative stand into keyword
+> A semantic-YAML → `.key` conversion expands the declarative stand into keyword
 > cards in the canonical order; `.key` → YAML emits the order-preserving keyword-stream
-> form (there is no `.key` → *semantic* direction — the semantic form is for authoring).
+> form (conversion from `.key` to the *semantic* form is not supported).

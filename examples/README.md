@@ -8,7 +8,7 @@
 
 Each example lives in its **own folder** and is provided in several equivalent forms:
 
-```
+```text
 thinba/      thinba.key   thinba.tre   thinba.yaml   thinba.csv
 thinsdi/     thinsdi.key  thinsdi.tre  thinsdi.yaml  thinsdi.csv
 multistand/  multistand.key  …  .tre  …  .yaml  …  .csv

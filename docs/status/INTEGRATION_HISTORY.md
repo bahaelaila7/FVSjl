@@ -4,6 +4,21 @@
 > current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md). Moved here unchanged from
 > those two files on 2026-12-27.
 
+## Version 0.4.2 of 2026-12-29 (`sweep-0.4`, `rst-1228`, `sweep-text`, `app-docs`)
+
+The pilot of the final sweep: 2,400 stands with random mixes of keywords, reports and extensions, 100 in each variant, compared with FVS in all output files. The faults of FVSjl that it showed are
+repaired; 57 of the stands were kept and run again, 52 are equal and 5 differ for known reasons, 52 are now tests (`test/integration/test_pilot_cases.jl`). The 2,400 stands were not run again as a whole.
+FVSjl and the Fortran program read each other's restart files.
+
+Tests: the full suite passed in 405 of 406 files; the last one (DEBUG text of the extensions) was repaired and passes its 96 checks. The tiered suite passes for all 24 variants.
+The later changes (YAML reader, export tool, web app, documentation) were followed by: pilot stands 630 checks, interface of the library 129, file formats, keyword pages, export and guide, web app 148; all passed.
+
+The container image with all 24 variants was built from the release's code and has 694 MB. Every variant ran a stand in it, and the web app in it ran a plan. The first run of a stand with a new combination of
+output tables took 32 seconds and takes 1.6 seconds now: the options of a run have one type, so Julia compiles the simulation cycle once. The tests that this change can affect were repeated.
+
+Also new: the documentation as a website in the web app and the container, eleven tutorials, the use of the shared library from Python (same output with the Fortran library), a shared library of 424 MB with four variants and the Julia runtime
+(all 51 checks passed). `fvsjl export` takes the variant from the database; before, it wrote SN for every stand.
+
 ## Version 0.4.1 of 2026-12-29 (`port-1229`, `app-1229`)
 
 FVSjl calls the C library's math functions directly; the small Fortran library it used before is gone, and macOS and Windows use the openlibm of Julia
@@ -47,7 +62,7 @@ models came to more variants and before the shared COR rule. After the repair th
 | Answers where live FVS has none | the JB2 and Honer maple volume equations, BC trees of more than 50 logs, insect models in every variant with one of their hosts; each filed as a bug with a patch |
 | ORGANON | NUMTRIP and DGSTDEV in OC and OP |
 | Events | cards of the extension models inside IF…THEN belong to the event; cards of one date run in FVS's order, also when no card has a date (OPEXPN); two fires in one cycle |
-| Stored compiled code | the preference `precompile` keeps the compiled code of chosen variants with the package: a first run in IE takes 5 s instead of about 150 s |
+| Stored compiled code | `fvsjl variants` stores the compiled code of chosen variants, one unit for each (10 MB): a first run takes seconds instead of about 150 s |
 | Speed of tests | `FVSJL_DB_NOSYNC=1` writes output databases without forced disk writes |
 
 ## Phase-4 code integration of 2026-12-24/25 (`fields-1225`)

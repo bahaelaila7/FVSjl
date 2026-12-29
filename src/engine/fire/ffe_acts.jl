@@ -59,9 +59,10 @@ function acts_find(s::StandState, acts::Vector{FFEAct}, code::Integer)::Vector{F
 end
 
 "OPDONE: mark `a` done for this cycle."
-function ffe_done!(s::StandState, a::FFEAct; ok::Bool = true, rank::Integer = -1)
+function ffe_done!(s::StandState, a::FFEAct; ok::Bool = true, rank::Integer = _OP_OWN)
     a.dcyc = Int32(s.control.cycle)
-    op_act!(s, a.code, a.params, ok ? Int(current_cycle_year(s)) : -1; rank)      # the report's OPDONE / OPDEL1
+    m = _mrep(s)
+    (m !== nothing && haskey(m.e, :fmcba_svstart)) || op_act!(s, a.code, a.params, ok ? Int(current_cycle_year(s)) : -1; rank)      # the report's OPDONE / OPDEL1
     return nothing
 end
 

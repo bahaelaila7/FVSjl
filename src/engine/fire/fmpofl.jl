@@ -67,7 +67,7 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
     # FM10 at FWIND = SWIND·0.4 (fmcfir.f:122-143: FMFINT(…,2,HPA2,1) ⇒ FMGFMV(IYR,10), no interpolation)
     dbg_any(s) && _tr_fmfint(s, models, mois, Float32(swind) * 0.4f0, dpmod, 2, 1)
     load, sav, depth, mext = _fm10(s); depth *= dpmod            # FMGFMV(IYR,10) too applies DEPTH = DEPTH*DPMOD (fmgfmv.f:138)
-    r10 = rothermel_surface_fire(load, sav, depth, mext, mois; wind = Float32(swind) * 0.4f0, slope_tan = s.plot.slope, lhv = _fm_lhv(s, 10))
+    r10 = rothermel_surface_fire(load, sav, depth, mext, mois; wind = Float32(swind) * 0.4f0, slope_tan = s.plot.slope, lhv = _fm10_lhv(s, models))
     b = 0.02526f0 * fpow(f.ssigma, 0.54f0)                                            # fmcfir.f:146
     oact = 0f0
     if r10.xio < 1f0                                                                   # `IF (SIRXI(2) .LT. 00001)` — integer 1
@@ -133,6 +133,7 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
         for (a, b) in (("SFRATE(FMOIS) = ", f.sfrate), ("SFRATE(2) = ", sfr2), ("RACT = ", ract), ("RINIT1 = ", rinit1), ("CRBURN = ", crburn)); trl(s, a, b); end
         trf(s, "(' FMCFIR FMOIS=',I2,' CFTMP=',A,' OINIT1=',F13.3,' OACT1=',F13.3,' RFINAL=',F13.3)", fmois, rpad(cftype, 8), oinit, oact, rfinal)
     end
+    s.control.ev_x.firtype = cftype == "PASSIVE" ? 2 : cftype == "SURFACE" ? 3 : 1
     return (; cftype, crburn, oinit, oact, rfinal)
 end
 
@@ -381,6 +382,12 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
     env = potfire_env(s.variant)                     # (PREWND(1), POTEMP(1), PREWND(2), POTEMP(2))
     east = _pofl_east(s.variant)
     base_models = nothing
+    # FMMAIN calls FMCFMD3 a second time only with BURNYR = IYR (fmmain.f:189), which a fire sets when its scorch height is over PBSCOR
+    # (fmburn.f:414, 478): after a weaker fire the report has the fuel models of the fire.
+    kept = nothing
+    if fire_basis && Int(fs.burnyr) != Int(year) && !fs.user.lusrfm && !(fs.user.iflogic == 0 && _pofl_reselect(s.variant))
+        kept = _on_pofl_models(fs, Int(year)); isempty(kept) && (kept = nothing)
+    end
     sc = Vector{Any}(undef, 2)
     rfin = s.control.ev_x.rfinal                     # FFE COMMON RFINAL: FMCFIR sets it only past its CBD>0 return
     rfk = Float32[0f0, 0f0]
@@ -397,16 +404,17 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
         # that reads FWIND (CR/TT/UT LP, PP, MC branches) sees the SCENARIO wind, not the SIMFIRE/default fs.swind
         # (MEASURED FVStt_g16 1856089798290487 SALVAGE 2033: LP cover, >1000 TPA, FMAVH>10 — severe FMD 5, moderate FMD 8
         # live; jl took the severe wind for both ⇒ moderate Fuel_Mod1 5).
-        swind_save = fs.swind
-        fs.swind = typeof(fs.swind)(swind)
+        swind_save = fs.swind; seas_save = fs.burnseas
+        fs.swind = typeof(fs.swind)(swind); fs.burnseas = Int32(burnseas)      # and BURNSEAS = POTSEAS (LS's fuel models read it)
         tr && _tr_fmmois(s)
         models = tr_mute(s, tr && !(fs.user.iflogic == 0 && _pofl_reselect(s.variant))) do      # the others keep FMCFMD3's
         (s.variant isa Ontario && !fs.user.lusrfm && fs.user.iflogic == 0) ? _on_pofl_models(fs, Int(year)) :
+                 kept !== nothing ? kept :
                  (_pofl_reselect(s.variant) || base_models === nothing) ?
                  select_fuel_models(s, mois; fire_basis = fire_basis, year = year,
                                     shrub_phase = fire_basis ? 2 : 1, actcbh = cf.actcbh) : base_models   # post-burn FMCFMD3 (fmmain.f:190) = call 2
         end
-        fs.swind = swind_save
+        fs.swind = swind_save; fs.burnseas = seas_save
         if tr
             dbg(s, "FMPOFL") && trf(s, "(' IN FMPOFL CALLING FMFINT, FMOIS=',I2)", fmois)
             _tr_fmfint(s, models, mois, fwind, dpmod, fmois, 1; year = Int(year))
@@ -479,7 +487,8 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
             eff = ((sc[1].pflam, sc[1].sch, sc[1].crburn, sc[1].burnseas, sc[1].psburn, sc[1].tsbase, sc[1].bcrown0),
                    (sc[2].pflam, sc[2].sch, sc[2].crburn, sc[2].burnseas, sc[2].psburn, sc[2].tsbase, sc[2].bcrown0)),
             cfim_sev = sc[1].cfim, cfim_mod = sc[2].cfim,
-            nfmods = isempty(sc[2].models) ? s.control.cfim.nfmods : length(sc[2].models),   # ON without a fire: FMUSRFM zeroed FMOD, NFMODS stays
+            snfmods = _nfmods(sc[1].models),
+            nfmods = isempty(sc[2].models) ? s.control.cfim.nfmods : _nfmods(sc[2].models),   # ON without a fire: FMUSRFM zeroed FMOD, NFMODS stays
             povolk_sev = 0f0, povolk_mod = 0f0,                                  # raw POVOLK (metric DBSFMPF converts)
             # the FMPOFL COMMON the POTSRATE/POTREINT/POTFTYPE/FUELMODS event-monitor functions read (fmpofl.f:207-220):
             # SFRATE, RFINAL (SN/CS never run FMCFIR and a CBD≤0 FMCFIR returns early ⇒ RFINAL keeps its last value, zero COMMON

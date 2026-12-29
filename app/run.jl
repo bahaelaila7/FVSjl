@@ -12,8 +12,7 @@
 #           --listen ADDR    network address to answer on (default 127.0.0.1, this computer only). 0.0.0.0 is for a container, whose port you then publish
 #                            for your own computer only:  -p 127.0.0.1:8425:8425
 #           --regions A,B    store the compiled model for these regions (variants of FVS, for example IE,SN) and start. It takes about 3 minutes for the first
-#                            region and one for each other, and is done once. Other regions work too, but are compiled at their first run after each start.
-using Pkg
+#                            region and 2 for each other, and is done once. Other regions work too, but are compiled at their first run after each start.
 
 function options(args)
     o = Dict{Symbol,Any}(); i = 1
@@ -38,22 +37,30 @@ function options(args)
     end
     return o
 end
-"Which regions are compiled in advance: a setting of FVSjl, kept in app/LocalPreferences.toml. At the first start it is the region of the example."
+"Which regions are compiled in advance (FVSjl.prepare_variant). At the first start it is the region of the example."
 function regions(wish)
-    f = joinpath(@__DIR__, "LocalPreferences.toml"); wish === nothing && isfile(f) && return
     list = wish === nothing ? ["IE"] : unique(uppercase.(strip.(split(wish, ','; keepempty = false))))
     known = "AK BC BM CA CI CR CS EC EM IE KT LS NC NE OC ON OP PN SN SO TT UT WC WS"; bad = filter(!in(split(known)), list)
     isempty(bad) || (println(stderr, "Unknown region: ", join(bad, ", "), ". Known are ", known); exit(2))
-    write(f, "[FVSjl]\nprecompile = [" * join(("\"$r\"" for r in list), ", ") * "]\n")
+    return list
 end
 
 const OPTIONS = options(ARGS)
+const REGIONS = String[]
 if get(ENV, "FVSJLAPP_ENV", "") != "own"                       # "own": the packages come from another environment (for work on the app)
-    regions(pop!(OPTIONS, :regions, nothing)); Pkg.activate(@__DIR__; io = devnull)
-    if !isfile(joinpath(@__DIR__, "Manifest.toml"))
-        println("First start: fetching the packages the app needs and storing the compiled model. This happens once and takes some minutes."); Pkg.instantiate()
+    append!(REGIONS, regions(pop!(OPTIONS, :regions, nothing))); Base.set_active_project(joinpath(@__DIR__, "Project.toml"))
+    fetched = isfile(joinpath(@__DIR__, "Manifest.toml"))
+    fetched || println("First start: fetching the packages the app needs and storing the compiled model. This happens once and takes some minutes.")
+    if !fetched || !Base.isprecompiled(Base.identify_package("FVSjlApp"))      # else the package manager is not needed, and not loaded
+        @eval using Pkg; fetched || @eval Pkg.instantiate(); @eval Pkg.precompile()
     end
-    Pkg.precompile()
 end
 using FVSjlApp
+let new = filter(r -> !isdir(joinpath(@__DIR__, "..", "variants", "FVSjl$r")), REGIONS)
+    isempty(new) || println("Compiling the model for ", join(new, ", "), ". This takes some minutes and is done once.")
+    for r in new                                               # in a process of its own: this one only answers the browser
+        success(pipeline(`$(Base.julia_cmd()) --startup-file=no --project=$(@__DIR__) -e "using FVSjl; prepare_variant(ARGS[1]) || exit(1)" $r`; stdout, stderr)) ||
+            println(stderr, "The region $r could not be prepared.")
+    end
+end
 FVSjlApp.main(; OPTIONS...)

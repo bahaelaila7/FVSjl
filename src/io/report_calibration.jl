@@ -25,6 +25,17 @@ function _cal_iref(s, recs)
     return order, cnt
 end
 
+"""
+IREF as CRATET leaves it (cratet.f:225-241): the species in the order in which their first records, dead ones included, were read; numbered anew
+over the live records when a species has none.
+"""
+function _cratet_iref(s)
+    t = s.trees; n = t.n; nd = Int(t.ndead)
+    seq = length(s.calib.input_seq) == n + nd ? sortperm(s.calib.input_seq) : collect(1:n+nd)
+    order, _ = _cal_iref(s, seq); live, _ = _cal_iref(s, (i for i in seq if i <= n))
+    return n > 0 && length(live) != length(order) ? live : order
+end
+
 "cratet.f, from the headings to the count of missing crown ratios; the records must still be as read (ORGANON's PREPARE excepted)."
 function mr_calibration_open!(s)
     m = _mrep(s); m === nothing && return
@@ -36,6 +47,8 @@ function mr_calibration_open!(s)
             rpt(s, "('SDI MAX ',10F8.0)", (s.plot.sp_sdi_def[k] for k in j:jj)...)
         end
     end
+    warn() = !dbg_any(s) && _adjmai_illegal(s) && _adjmai_warn!(s)                       # CRATET's MAICAL (with DEBUG: dbg_maical!)
+    n == 0 && warn()                                                                      # its first branch, ITRN = 0
     n + nd == 0 && return
     seq = length(s.calib.input_seq) == n + nd ? sortperm(s.calib.input_seq) : collect(1:n+nd)    # the order the records were read in
     order, cnt = _cal_iref(s, seq)
@@ -46,6 +59,7 @@ function mr_calibration_open!(s)
     names(order); under(min(length(order), 11))
     row(title, k; kw...) = _cal_row(s, title, "I4,2X", k; col = c0, kw...)
     row(["NUMBER OF RECORDS PER SPECIES"], [cnt[sp] for sp in order])
+    warn()
     if nd > 0
         dbg_sec!(s, :dead); dbg_cratet_dead!(s)
         k = [count(i -> Int(t.species[i]) == sp && t.mort_code[i] == 7, n+1:n+nd) for sp in order]

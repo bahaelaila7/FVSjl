@@ -12,23 +12,24 @@ const folder = d => readdirSync(join(docs, d)).filter(f => f.endsWith('.md')).so
 const have = l => l.filter(x => existsSync(join(docs, x.link.slice(1) + '.md')))
 
 const guide = [
-  { text: 'Start here', items: have([page0('guide/GETTING_STARTED.md', 'Install and first run'), page0('guide/FOREST_BASICS.md', 'Forests in ten minutes'), page0('guide/SUMMARY_TABLE.md', 'Read the results'), page0('guide/VARIANTS.md', 'Which variant is mine?'), page0('guide/GLOSSARY.md', 'Glossary')]) },
-  { text: 'Tutorials', items: existsSync(join(docs, 'guide/tutorials')) ? folder('guide/tutorials') : [] },
-  { text: 'Find an answer', items: have([page0('guide/RECIPES.md', 'Recipes'), page0('guide/TROUBLESHOOTING.md', 'When something goes wrong')]) },
-  { text: 'Keywords', items: [page0('guide/KEYWORDS.md', 'All keywords'), { text: 'By topic', collapsed: true, items: ['run-setup', 'growth', 'thinning', 'regeneration', 'volume', 'output', 'events', 'fire', 'economics', 'insects', 'blister-rust', 'mistletoe', 'root-disease', 'pine-beetle', 'climate', 'cover', 'organon', 'landscape'].map(k => page(`guide/keywords/${k}.md`)) }, page0('guide/YAML_KEYWORDS.md', 'Keywords in YAML')] },
-  { text: 'Files and programs', items: have([page0('guide/FORMATS.md', 'File formats'), page0('guide/TOOLS.md', 'Tools'), page0('guide/DOCKER.md', 'Container'), page0('guide/COMMAND_LINE.md', 'FVS command line')]) },
-  { text: 'Use it from a program', items: have([page0('guide/LIBRARY.md', 'Library guide'), page0('guide/API.md', 'Functions')]) },
+  { text: 'Getting started', items: have([page0('guide/GETTING_STARTED.md', 'Installation and first run'), page0('guide/FOREST_BASICS.md', 'Introduction to forest terms'), page0('guide/SUMMARY_TABLE.md', 'The summary table'), page0('guide/VARIANTS.md', 'Variant selection'), page0('guide/GLOSSARY.md', 'Glossary')]) },
+  { text: 'Tutorials', items: [['Basics', 1, 7], ['Management questions', 8, 10], ['Landscapes', 11, 14], ['Data and programs', 15, 19]].map(([text, a, b]) =>
+    ({ text, collapsed: false, items: folder('guide/tutorials').filter(x => { const n = parseInt(x.link.split('/').pop()); return n >= a && n <= b }) })) },
+  { text: 'Help', items: have([page0('guide/RECIPES.md', 'Recipes'), page0('guide/TROUBLESHOOTING.md', 'Troubleshooting')]) },
+  { text: 'Keywords', items: [page0('guide/KEYWORDS.md', 'All keywords'), { text: 'By topic', collapsed: true, items: ['run-setup', 'growth', 'thinning', 'regeneration', 'volume', 'output', 'events', 'fire', 'economics', 'insects', 'blister-rust', 'mistletoe', 'root-disease', 'pine-beetle', 'climate', 'cover', 'organon', 'landscape'].map(k => page(`guide/keywords/${k}.md`)) }, page0('guide/YAML_KEYWORDS.md', 'Keyword files as YAML')] },
+  { text: 'Files and tools', items: have([page0('guide/FORMATS.md', 'File formats'), page0('guide/TOOLS.md', 'Tools'), page0('guide/DOCKER.md', 'Container image'), page0('guide/COMMAND_LINE.md', 'FVS command line'), page0('guide/RESTART_FILES.md', 'FVS restart files')]) },
+  { text: 'Programming interface', items: have([page0('guide/LIBRARY.md', 'Library guide'), page0('guide/API.md', 'Function reference')]) },
   { text: 'Variants', collapsed: true, items: folder('variants') },
 ]
 function page0(p, text) { return { text, link: '/' + p.replace(/\.md$/, '') } }
 const about = [
-  { text: 'Is it right?', items: have([page0('status/CERTIFICATION_STATUS.md', 'What is checked'), page0('status/PORT_STATUS.md', 'What is ported'), page0('FVS_SOURCE_BUGS.md', 'Faults found in FVS'), page0('status/ROADMAP.md', 'Roadmap'), page0('status/INTEGRATION_HISTORY.md', 'History of merges')]) },
-  { text: 'How it is built', items: folder('design') },
-  { text: 'Tests', items: folder('testing') },
+  { text: 'Validation', items: have([page0('status/CERTIFICATION_STATUS.md', 'Certification status'), page0('status/PORT_STATUS.md', 'Port status'), page0('FVS_SOURCE_BUGS.md', 'Faults found in FVS'), page0('status/ROADMAP.md', 'Roadmap'), page0('status/INTEGRATION_HISTORY.md', 'Integration history')]) },
+  { text: 'Design', items: folder('design') },
+  { text: 'Testing', items: folder('testing') },
 ]
 
 export default defineConfig({
-  title: 'FVSjl', description: 'See how a forest grows. The Forest Vegetation Simulator in Julia: guide, tutorials and reference.',
+  title: 'FVSjl', description: 'Forest growth and yield simulation: the Forest Vegetation Simulator in Julia. Guide, tutorials and reference.',
   base: process.env.DOCS_BASE ?? '/', lang: 'en-US', cleanUrls: true, metaChunk: true,
   srcExclude: ['archive/**', 'patches/**', 'README.md', 'node_modules/**'],
   ignoreDeadLinks: false,
@@ -40,8 +41,8 @@ export default defineConfig({
     nav: [{ text: 'Guide', link: '/guide/GETTING_STARTED', activeMatch: '^/guide/(?!KEYWORDS|keywords|LIBRARY|API|GLOSSARY)' }, { text: 'Keywords', link: '/guide/KEYWORDS', activeMatch: '^/guide/(KEYWORDS|keywords)' }, { text: 'Library', link: '/guide/LIBRARY', activeMatch: '^/guide/(LIBRARY|API)' }, { text: 'Glossary', link: '/guide/GLOSSARY' }, { text: 'About', link: '/status/CERTIFICATION_STATUS', activeMatch: '^/(status|design|testing|FVS)' }],
     sidebar: { '/guide/': guide, '/variants/': guide, '/': about },
     search: { provider: 'local', options: { detailedView: true, miniSearch: { searchOptions: { fuzzy: 0.2, prefix: true, boost: { title: 6, titles: 3, text: 1 } } } } },
-    outline: { level: [2, 4], label: 'On this page' }, docFooter: { prev: 'Back', next: 'Next' },
+    outline: { level: [2, 4], label: 'On this page' }, docFooter: { prev: 'Previous', next: 'Next' },
     socialLinks: [{ icon: 'github', link: 'https://github.com/bahaelaila7/FVSjl' }],
-    footer: { message: 'FVSjl is a translation of the Forest Vegetation Simulator and the National Volume Estimator Library of the USDA Forest Service. It is not a product of the Forest Service.', copyright: 'MIT license' },
+    footer: { message: 'FVSjl is a Julia implementation of the Forest Vegetation Simulator and the National Volume Estimator Library of the USDA Forest Service. It is not a product of the Forest Service.', copyright: 'MIT license' },
   },
 })

@@ -1,0 +1,1700 @@
+|AA|R MAXSP
+|ABIRTH|R MAXTRE
+|ABVGRD_BIO|R MAXTRE
+|ABVGRD_CARB|R MAXTRE
+oc op|ACALIB|R 3 18
+|ACCFSP|R MAXSP
+|ACTCBH|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|AESNTREES|R
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|AESTOCK|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|AGECUR|R
+|AGELST|R
+cr|AGERNG|R
+|AGLSET|C 250 MAXEVA
+|AHAT|R
+|ALLDWN|R MAXSP
+|ALLSUB|C 6
+|ALPHA|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ANNCOSTAMT|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ANNCOSTCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ANNCOSTDUR|I MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ANNCOSTRATE|R MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ANNREVAMT|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ANNREVCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ANNREVDUR|I MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ANNREVRATE|R MAX_KEYWORDS MAX_RATES
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ANUINF|R ITOTRR 50
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|AREANU|R ITOTRR
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ASHT|R MAXCY1 2
+|ASPECT|R
+|ATAVD|R
+|ATAVH|R
+|ATBA|R
+|ATCCF|R
+|ATDR016|R
+|ATEMP|I
+|ATSDIX|R
+|ATTEN|R MAXSP
+|ATTPA|R
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ATTRS|R MXCLYEARS MXCLATTRS
+|AUTEFF|R
+|AUTMAX|R
+|AUTMIN|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|AVGBHT|R 3
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|AVGBPC|R 3
+|AVH|R
+|B0ACCF|R MAXSP
+|B0ASTD|R MAXSP
+|B0BCCF|R MAXSP
+|B1ACCF|R MAXSP
+|B1BCCF|R MAXSP
+|B1BSTD|R MAXSP
+|BA|R
+|BAA|R
+|BAAA|R MAXPLT
+|BAAINV|R MAXPLT
+|BAALN|R
+|BAASQ|R
+oc op|BABT|R
+|BAF|R
+cr|BAINIT|R
+|BAMAX|R
+|BAMIN|R
+|BARANK|R MAXSP
+cr|BARK1|R MAXSP
+cr|BARK2|R MAXSP
+oc op|BART|R 5
+cr|BAU|R 41
+|BB|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|BB1GO|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|BB2GO|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|BBKILL|R 4 IRRTRE
+|BCCFSP|R MAXSP
+cr|BCLAS|R MAXSP 41
+|BCYMAI|R MAXCY1
+bc|BEC%FULLNAME|C 7
+bc|BEC%PRETTYNAME|C 15
+bc|BEC%REGION|C 3
+bc|BEC%SERIES|C 5
+bc|BEC%SUBZONE|C 3
+bc|BEC%ZONE|C 4
+|BFCTYPE|C 1
+|BFDEFT|R 9 MAXSP
+|BFLA0|R MAXSP
+|BFLA1|R MAXSP
+|BFMIN|R
+|BFMIND|R MAXSP
+|BFSTMP|R MAXSP
+|BFTOPD|R MAXSP
+|BFV|R MAXTRE
+|BFVEQL|R 7 MAXSP
+|BFVEQS|R 7 MAXSP
+oc op|BHAGE|I
+|BHAT|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|BHTCF|R 31
+|BIOCON|R 2
+|BIODDW|R
+|BIOFLR|R
+|BIOLIVE|R
+|BIOREM|R 2
+|BIOROOT|R
+|BIOSHRB|R
+|BIOSNAG|R
+|BJPHI|R
+|BJRHO|R 40
+|BJTHET|R
+|BKRAT|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|BODBH|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|BOTRT|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|BPCCF|R 31
+oc op|BRCNT|I 2000 3
+oc op|BRDIA|I 2000 40
+cr|BREAK|R MAXSP
+oc op|BRHT|I 2000 40
+|BRK|R
+|BTRAN|R MAXSP
+|BTSDIX|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|BURNCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|BURNCOSTAMT|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|BURNCOSTDUR|I MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|BURNCOSTRATE|R MAX_RATES
+|BURNCR|R
+|BURNED|R 3 MXFLCL
+|BURNLV|R 2
+|BURNSEAS|I
+|BURNYR|I
+|BWAF|R
+|BWB4|R
+|CACT|C 1 MXCACT
+|CALCSDI|C 7
+|CANCLS|R 4
+|CANMHT|R
+|CARBVAL|R 17
+|CARB_FRAC|R MAXTRE
+|CASEID|C 36
+|CATCHUP|R NFLPTS
+|CBD|R
+|CBHCUT|R
+|CCCHNG|R
+|CCCOEF|R
+|CCCOEF2|R
+|CCCRIT|R
+|CCMIN|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CCON|R 31
+|CDBRK|R 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|CDF|R 1001
+|CDMB|C 1
+|CEPMRT|R
+|CEPMSB|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CFBXHT|R MAXCY1 2 16
+|CFCTYPE|C 1
+|CFDEFT|R 9 MAXSP
+|CFIM_BD|R
+|CFIM_DC|R
+|CFIM_INPUT|R 26
+|CFIM_ON|L
+|CFLA0|R MAXSP
+|CFLA1|R MAXSP
+|CFMIN|R
+oc op|CFSH|R
+oc op|CFTD|R
+oc op|CFTDHW|R
+|CFV|R MAXTRE
+|CFVEQL|R 7 MAXSP
+|CFVEQS|R 7 MAXSP
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CIND|R MAXCY1 2 6
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CLGROWMULT|R MAXSP
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CLHABINDX|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CLMRTMLT1|R MAXSP
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CLMRTMLT2|R MAXSP
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CLMXDENMULT|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CLOW|R MAXCY1 2
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CMED|R MAXCY1 2
+|CONFID|R
+|COR|R MAXSP
+|COR2|R MAXSP
+|CORFAC|R 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|CORINF|R ITOTRR 2
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|COSTDISC|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|COSTUNDISC|R
+|COVMLT|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|COVOPT|I
+|COVTYP|I
+|COVYR|R
+|CPVREF|C 10
+oc op|CR1|R 2000
+oc op|CR2|R 2000
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CRAREA|R
+bc|CRBAL|R MAXSP
+|CRBURN|R
+oc op|CRCHNG|R 2000
+|CRCON|R MAXSP
+bc|CRDBH2|R MAXSP
+|CRDCAY|R
+bc|CRHT|R MAXSP
+bc|CRHTDBH|R MAXSP
+bc|CRLNCCF|R MAXSP
+|CRNDIA|R MXDEAD
+|CRNRTO|R MXDEAD
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|CRNSTO|R ITOTRR 2 5
+|CROWNW|R MAXTRE 0:5
+|CROWNWC|R MAXTRE 0:5
+bc|CRSD|R MAXSP
+|CRWDTH|R MAXTRE
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CRXHT|R 16
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CSPARR|C 2 MAXSP
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CTALL|R MAXCY1 2
+|CTRAN|R MAXSP
+|CTSTV5|C 8 MXTST5
+|CUBSAW_BIO|R MAXTRE
+|CUBSAW_CARB|R MAXTRE
+|CULL|R MAXTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|CURAGE|R
+|CURKIL|R MAXTRE
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CVAVG|R 3
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CVFRAC|R 3
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CVPUT%IHTYPE|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|CVPUT%IPHYS|I
+|CWD|R 3 MXFLCL 2 5
+|CWD2B|R 4 0:5 TFMAX
+|CWD2B2|R 4 0:5 TFMAX
+|CWDCOV|R 3 10 2 5
+|CWDCUT|R
+|CWDDIA|R MXCWD
+|CWDDIR|R MXCWD
+|CWDL0|R MAXSP
+|CWDL1|R MAXSP
+|CWDL2|R MAXSP
+|CWDL3|R MAXSP
+|CWDLEN|R MXCWD
+|CWDNEW|R 2 MXFLCL
+|CWDPIL|R MXCWD
+|CWDS0|R MAXSP
+|CWDS1|R MAXSP
+|CWDS2|R MAXSP
+|CWDS3|R MAXSP
+|CWDVOL|R 3 10 2 5
+|CWDWT|R MXCWD
+|CWTDBH|R MAXSP
+oc op|CYCLG|I
+|DBCN|C 40
+|DBH|R MAXTRE
+oc op|DBH1|R 2000
+oc op|DBH2|R 2000
+|DBHC|R MAXTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DBHD|R ITOTRR 2 5
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DBHDA|R ITOTRR 2 5 41
+|DBHDOM|R
+|DBHIO|R 6
+cr|DBHMAX|R MAXSP
+|DBHMIN|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DBHOUT|R ITOTRR 2 5 3
+|DBHS|R MXSNAG
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|DBHSQ|R
+|DBHSSALV|R MXSNAG
+|DBHSTAGE|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DBHUIN|R ITOTRR 2 5 3
+|DBHZEIDE|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DBIFAC|R ITOTSP
+|DECAYCD|I MAXTRE
+|DECAYX|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DECFN|R ITOTRR 2 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DECRAT|R ITOTRR 2 5 41
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DEDAGE|I 5
+|DEFECT|I MAXTRE
+|DEND|R MXSNAG
+|DENIH|R MXSNAG
+|DENIS|R MXSNAG
+|DEPTH|R
+|DG|R MAXTRE
+bc|DGBAL1|R MAXSP
+|DGCCF|R MAXSP
+bc|DGCCF1|R MAXSP
+|DGCON|R MAXSP
+bc|DGCR1|R MAXSP
+bc|DGDBAL1|R MAXSP
+bc|DGDBAL2|R MAXSP
+|DGDSQ|R MAXSP
+bc|DGDSQ1|R MAXSP
+|DGIO|R 6
+bc|DGLD1|R MAXSP
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|DGPDMR|R MAXSP 7
+oc op|DGRO|R 2000
+|DGSD|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DGTOT|R
+|DHIMSB|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DICLAS|R 4
+|DIFH|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DIMEN|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|DISCOUNTRATE|R
+|DKR|R MXFLCL 4
+|DKRCLS|I MAXSP
+|DKRDEF|R 4
+|DLOMSB|R
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|DMFLAG|L
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|DMMMLT|R MAXSP
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|DMMTPA|R MAXTRE
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|DMPLT|I MAXPLT
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|DMRMIN|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|DOSEV|L
+|DPMOD|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DPROB|R IRRTRE 4 2
+|DR016|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DSEED|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|DSFAC|R 2
+|DSNIN|C 256
+|DSNOUT|C 256
+|DSPDBH|R MAXSP 19
+cr|DSTAG|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ECONSTARTYEAR|I
+|EFF|R
+|EFFMSB|R
+|ELEV|R
+|ELEVSQ|R
+|ESA|R
+|ESB|R
+|ESB1|R MAXPLT
+|ESDRAW|R
+|ESSEED|R 2
+oc op|EXPAN1|R 2000
+oc op|EXPAN2|R 2000
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|EXPINF|R ITOTRR 2
+|EXPOSR|R
+|FALLDIR|R MXDEAD
+|FALLX|R MAXSP
+|FATE|R 2 2 MAXCYC
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|FFPROB|R IRRTRE 2
+|FINT|R
+|FINTH|R
+|FINTM|R
+|FIRACR|R 2
+|FIRKIL|R MAXTRE
+|FIRTYPE|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FIXHRVAMT|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FIXHRVCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FIXHRVDUR|I MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FIXHRVRATE|R MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FIXPCTAMT|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FIXPCTCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FIXPCTDUR|I MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FIXPCTRATE|R MAX_KEYWORDS MAX_RATES
+|FL|R MAXSP
+|FLAG|I 3
+|FLAMEHT|R
+|FLIVE|R 2
+|FLPART|R
+|FM|R MAXSP
+|FM89YR|I
+|FMACRE|R 14
+|FMDEP|R MXDFMD
+|FMDUSR|I 4
+|FMICR|I MAXTRE
+|FMKOD|I
+|FMLOAD|R MXDFMD 2 7
+|FMOD|I MXFMOD
+|FMPROB|R MAXTRE
+|FMSLOP|R
+|FMTBA|R MAXSP
+|FMY1|R NFLPTS
+|FMY2|R NFLPTS
+|FNMIN|R
+|FOLI_BIO|R MAXTRE
+|FOLI_CARB|R MAXTRE
+|FOLMC|R
+|FPA|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|FPROB|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|FRINGE|R ITOTRR
+|FRMCLS|R MAXSP
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|FSTMIS|L
+|FSTOPEN|L
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|FSTTBL|L
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|FT3_100|3
+|FTREAT|I
+|FU|R MAXSP
+|FUAREA|R 5 4
+|FWG|R 2 7
+|FWIND|R
+|FWT|R MXFMOD
+|FWTUSR|R 4
+|GAPPCT|R
+|GMULT|R 2
+|GROSPC|R
+|GROW|I MAXTRE
+|H2COF|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|HABFAC|R ITOTSP ITOTRR 2
+|HARD|L MXSNAG
+|HARDSALV|L MXSNAG
+|HARTYP|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HARVEST|R TPA:FT3_100
+|HARVYR|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HASREVAMT|L MAXSP MAX_REV_UNITS
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|HCON|R 31
+|HCOR|R MAXSP
+|HCOR2|R MAXSP
+|HDGCOF|R
+|HGHCH|R
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|HGPDMR|R MAXSP 7
+oc op|HGRO|R 2000
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|HIND|R MAXCY1 2 6
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|HOST|I 3*MAXSP
+|HRATE|R MAXSP
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVCOSTBF|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVCOSTFT3|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVCOSTTPA|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVCSTAMT|R MAX_COSTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVCSTCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVCSTKEYWD|I MAX_COSTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVCSTTIME|I MAX_COSTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVCSTTYP|I MAX_COSTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVREVCNT|I MAXSP MAX_REV_UNITS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVREVDIA|R MAXSP MAX_REV_UNITS MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVREVDIAINDX|I MAXSP MAX_REV_UNITS MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVREVDUR|I MAXSP MAX_REV_UNITS MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVREVPRICE|R MAXSP MAX_REV_UNITS MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVREVRATE|R MAXSP MAX_REV_UNITS MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVRVNAMT|R MAX_HARVESTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVRVNCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVRVNKEYWD|I MAX_HARVESTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVRVNSP|I MAX_HARVESTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVRVNTIME|I MAX_HARVESTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|HRVRVNUNITS|I MAX_HARVESTS
+|HSIG|R MAXSP
+|HT|R MAXTRE
+|HT1|R MAXSP
+oc op|HT1OR|R 2000
+|HT2|R MAXSP
+oc op|HT2OR|R 2000
+|HTADJ|R MAXSP
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|HTAVG|R 3
+|HTC|R MAXTRE
+|HTCON|R MAXSP
+|HTDEAD|R MXSNAG
+|HTDEADSALV|R MXSNAG
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|HTFRAC|R 3
+|HTG|R MAXTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|HTIFAC|R ITOTSP
+|HTIH|R MXSNAG
+|HTIHSALV|R MXSNAG
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|HTIMP|R
+|HTIO|R 6
+|HTIS|R MXSNAG
+|HTISSALV|R MXSNAG
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|HTMAX|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|HTMIN|R
+|HTR1|R
+|HTR2|R
+|HTT1|R MAXSP 9
+ak|HTT11|R MAXSP
+ak|HTT12|R MAXSP
+ak|HTT13|R MAXSP
+|HTT2|R MAXSP 9
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|HTTOT|R
+|HTX|R MAXSP 4
+|HTXSFT|R
+|IABFLG|I MAXSP
+|IACT|I MAXACT 5
+|IADDCMPU|I
+|IAGE|I
+|IALN|I 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IANPLT|I ITOTRR 50
+|IASPEC|I
+|IATRTLIST|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IBBOUT|I
+|IBEGIN|I MAXSP
+|IBLK|I
+|IBMBKP|I
+|IBMMAIN|I
+|IBMTREE|I
+|IBMVOL|I
+|IBRPAS|I
+|IBTAVH|I MAXCY1
+|IBTCCF|I MAXCY1
+|IBTRAN|I MAXSP
+|IBURN|I
+|ICACT|I
+|ICAGE|I
+|ICALIB|I
+|ICANPR|I
+|ICANSP|I
+|ICBHMT|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ICEHAB|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ICENSP|I ITOTRR 100
+|ICFLAG|I
+|ICHABT|I
+|ICHPAS|I
+|ICHRPT|I
+ci tt|ICINDX|I
+|ICL1|I
+|ICL2|I
+|ICL3|I
+|ICL4|I
+|ICL5|I
+|ICL6|I
+|ICLIM|I
+|ICMETH|I
+|ICMETRC|I
+|ICMRPT|I
+|ICNTY|I
+|ICOD|I
+|ICOLIDX|I
+|ICOMPUTE|I
+|ICR|I MAXTRE
+|ICRHAB|I
+|ICRPAS|I
+|ICTRAN|I MAXSP
+|ICUTLIST|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ICVAGE|I MAXCY1
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ICVBGN|I
+|ICYC|I
+|ICYCRM|I
+|IDATE|I MAXACT
+|IDBRN|I
+|IDBSECON|I
+|IDCHRV|I
+|IDCPAS|I
+|IDCRPT|I
+|IDDWCV|I
+|IDDWRP|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IDEDD0|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IDEDD5|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IDEMAPDD5|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IDEMTCM|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IDEMTWM|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IDESDI|I
+|IDFLAL|I
+|IDFUL|I
+|IDG|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IDIST|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IDITYP|I ITOTSP
+|IDM1|I
+|IDM2|I
+|IDM3|I
+|IDM5|I
+|IDM6|I
+|IDMRT|I
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IDMSOUT|I 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IDOBB|I
+|IDPFLM|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IDPLOT|I MAXTRE
+|IDPLOTS|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IDRDOUT_1|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IDRDOUT_2|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IDRDOUT_3|I
+|IDRYB|I
+|IDRYE|I
+|IDSDAT|I
+|IDSHEAT|I
+|IDTREE|I MAXTRE
+|IDWDCOV|I
+|IDWDVOL|I
+|IDWPAS|I
+em|IEMTYP|I
+|IEPT|I
+oc op|IERROR|I
+|IESTAT|I MAXTRE
+|IEVA|I
+|IEVACT|I MAXEVA 6
+|IEVCOD|I MAXCOD
+|IEVNTS|I MAXEVT 3
+|IEVT|I
+|IFAPAS|I
+|IFINT|I
+|IFINTH|I
+|IFLOGIC|I
+|IFLPAS|I
+|IFMSET|I
+|IFMTYP|I
+|IFMYR1|I
+|IFMYR2|I
+|IFO|I
+|IFOR|I
+|IFORTP|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IFRRC|I
+|IFST|I
+ak|IFT0|I
+|IFTYR|I
+|IFUELC|I
+|IFUELMON|I MXDFMD
+|IFUELS|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IGFHAB|I
+|IGFOR|I
+|IGL|I
+|IGRID|I
+|IHAB|I
+|IHTG|I
+|IHTYPE|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IIEND|I
+ak|IIFORTP|I
+|IINDBREF|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IIRATE|R 3*MAXSP
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ILAYR|I 31
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ILEND|I
+|ILGNUM|I
+|ILYEAR|I
+|IMC|I MAXTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IMCOUT|I
+|IMETRIC|I
+|IMG1|I
+|IMG2|I
+|IMGL|I
+|IMGPTS|I MAXCYC 2
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IMIST|I MAXTRE
+|IMODTY|I
+|IMORTCNT|I
+|IMORTF|I
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IMOUT1|I
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IMOUT2|I
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IMOUT3|I
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IMOUT4|I
+|IMPL|I
+|IMRPAS|I
+|INADV|I
+|IND|I MAXTRE
+|IND1|I MAXTRE
+|IND2|I MAXTRE
+oc op|INDS|I 30
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|INDSP|I MAXCY1 2 6
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|INDXSPECIES|I MAXSP
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|INF|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|INFISD|I ITOTRR 50
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|INFLAG|I
+|INS|I 6
+|IOBJTP|I MXSVOB
+|IOBJTPTMP|I MXSVOB
+|IOICR|I 6
+|IOLDBA|I MAXCY1
+|IONSP|C 3 6
+|IOPCYC|I MAXACT
+|IOPSRT|I MAXACT
+|IORDER|I MAXSP
+oc op|IORG|I 2000
+|IOSPAC|C 3 4
+|IOSPBR|C 3 4
+|IOSPBV|C 3 4
+|IOSPCT|C 3 4
+|IOSPCV|C 3 4
+|IOSPMC|C 3 4
+|IOSPMO|C 3 4
+|IOSPMR|C 3 4
+|IOSPRT|C 3 4
+|IOSPSC|C 3 4
+|IOSPSR|C 3 4
+|IOSPTT|C 3 4
+|IOSPTV|C 3 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IOUNIT|I
+|IOUTDBREF|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IOV|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IP1|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IPCFLG|I ITOTRR
+|IPFPAS|I
+|IPHAB|I MAXPLT
+|IPHASE|I
+|IPHREG|I
+|IPHY|I
+|IPHYS|I MAXPLT
+|IPINFO|I
+|IPLGEM|I
+|IPOTFIRE|I
+|IPOTFIREC|I
+|IPPREP|I MAXPLT
+|IPREP|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IPRFL|I MAXTRE
+|IPRINT|I
+|IPTGRP|I 30 52
+|IPTIDS|I MAXPLT
+|IPTINV|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IPUSH|I
+|IPVEC|I MAXPLT
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRCOMP|I
+|IRD1|I
+|IRD2|I
+|IRD3|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRDOUT|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRDPLT|I ITOTRR 50
+|IREC1|I
+|IREC2|I
+|IRECNT|I
+|IRECRD|I
+|IREF|I MAXSP
+|IREG1|I
+|IREG2|I
+|IREG3|I
+|IREG4|I
+|IREG5|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRFLAG|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRGEN|I 10
+|IRGIN|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRHAB|I
+|IRHHAB|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRINIT|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRIPTY|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IROOT|I
+|IRPOLES|I
+|IRREF|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRRSP|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRRTRE|1500
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRSNYR|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRSPTY|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRSTYP|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRTSPC|I MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IRUNIT|I
+|IS2F|I MXSVOB
+|IS2FTMP|I MXSVOB
+|ISALVC|I
+|ISALVS|I
+|ISCT|I MAXSP 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ISDATE|I 3
+|ISDET|I
+|ISDI|I MAXCY1
+|ISDIAT|I MAXCY1
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ISDOUT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ISECONTOBE|L
+sn|ISEFOR|I
+|ISEQ|I MAXACT
+|ISEQDN|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ISFIRSTECON|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ISHAPE|I MAXTRE
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ISHOW|I 6
+|ISILFT|I
+|ISISP|I
+|ISLOP|I
+|ISMALL|I
+|ISNAGB|I
+|ISNAGE|I
+|ISNGSM|I
+|ISNSP|I MXDEAD
+|ISP|I MAXTRE
+|ISPCC|I MAXTRE
+|ISPCCF|I
+|ISPDSQ|I
+|ISPECL|I MAXTRE
+|ISPFOR|I
+|ISPGRP|I 30 92
+|ISPHAB|I
+|ISPOUT17|I
+|ISPOUT21|I
+|ISPOUT23|I
+|ISPOUT30|I
+|ISPOUT31|I
+|ISPOUT6|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|ISPRETENDACTIVE|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ISPS|I ITOTSP
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ISSP|I MAXCY1 2 12
+|ISSUM|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ISTAGE|I MAXCY1 2
+|ISTAGF|I MAXSP
+|ISTATE|I
+|ISTATS1|I
+|ISTATS2|I
+|ISTATUS|I MXDEAD
+|ISTCL|I
+|ISTDAT|I
+|ISTDORG|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ISTEMI|I IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ISTEML|I IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ISTEP|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ISTFLG|I
+|ISTRCL|I
+|ISTRCLAS|I
+|ISUMARY|I
+|ISVINV|I
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ISVSP4|I 4
+|ISZCL|I
+|ITABLE|I 7
+oc op|ITEST|I
+|ITHNPA|I
+|ITHNPI|I
+|ITHNPN|I
+|ITITLE|C 72
+|ITOP|I
+|ITOPRM|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ITOTRR|4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ITOTSP|40
+|ITRE|I MAXTRE
+|ITREEIN|I
+|ITREELIST|I
+|ITRN|I
+|ITRNL|I
+|ITRNRM|I
+|ITRUNC|I MAXTRE
+|ITST5|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|ITUN|I
+|ITYPE|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IUN|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IURATE|R 3*MAXSP
+|IVBCATRLST|I
+|IVBCCUTLST|I
+|IVBCSUM|I
+|IVBCTRELST|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXD100|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXDD0|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXDD5|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXGSDD5|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXGSP|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXMAP|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXMAT|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXMMIN|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXMTCM|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXMTWM|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|IXPSITE|I
+|IY|I MAXCY1
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|IYEAR|I
+|IYRCOD|I MXDEAD
+|IYRLRM|I
+|I_CMPU|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|JCENSP|I ITOTRR 100
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|JCLREF|I
+oc op|JCORE|I 2000 40
+|JCOUT|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|JCVNOH|I
+|JFROUT|I 3
+|JLOUT|I 3
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|JOSHRB|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|JRAGED|I ITOTRR 2 5 41
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|JRAN|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|JRSIT|I
+|JSNOUT|I
+|JSPIN|I MAXSP
+|JSPINDEF|I
+|JSVOUT|I
+|JSVPIC|I
+|KDTOLD|I
+|KEYFNAME|C 256
+kt|KKTYPE|I
+|KODFOR|I
+sn|KODIST|I
+|KODTYP|I
+|KOLIST|I
+kt|KOTFOR|I
+|KOUNT|I MAXSP
+|KPTR|I MAXSP
+|KUTKOD|I MAXTRE
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LAESTB|L
+|LANHED|L
+|LARGE|R
+|LATFUEL|L
+|LATSHRB|L
+|LAUTAL|L
+|LAUTON|L
+|LBAMAX|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LBBON|L
+|LBKDEN|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LBORAX|L 2
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LBROW|L
+|LBSETS|L
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|LBSFT3AMT|R MAXSP
+|LBVOLS|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LCAL1|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LCAL2|L
+|LCALC|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LCALIB|L
+|LCLM|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LCNOP|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LCOV|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LCOVER|L
+|LCVGO|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LCVNOH|L
+|LCVOLS|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LCVSUM|L
+|LDCOR2|L
+|LDGCAL|L MAXSP
+|LDHEAD|L
+|LDUBDG|L
+|LDYNFM|L
+|LEAFLF|R MAXSP
+|LEAVESP|L MAXSP
+|LECBUG|L
+|LECON|L
+|LENAGL|I MAXEVA
+|LENSLS|I
+|LENSTRINGS|I 3
+|LEN_DBCN|40
+|LEVUSE|L
+|LFIA|L
+|LFIANVB|L
+|LFIRE|L
+|LFIXSD|L
+|LFLAG|L
+|LFLAGV|L
+|LFLBRN|L
+|LFM|L
+|LFMON|L
+|LFMON2|L
+|LFROUT|L 3
+|LHCOR2|L
+|LHEAD|L
+|LHTCAL|L MAXSP
+|LHTDRG|L MAXSP
+|LIMBRK|R
+|LINGRW|L
+bc|LLTDGOK|L MAXSP
+bc|LMHTDUB|L MAXSP
+|LMORED|L
+|LMORT|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LMTRIC|L
+|LOAD|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|LOGBFVOL|R MAXTRE MAX_LOGS
+|LOGDIA|R 21 3
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|LOGDIBBF|R MAXTRE MAX_LOGS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|LOGDIBFT3|R MAXTRE MAX_LOGS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|LOGFT3VOL|R MAXTRE MAX_LOGS
+oc op|LOGLL|R
+oc op|LOGML|R
+oc op|LOGSH|R
+oc op|LOGTA|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|LOGTABLEID|I
+oc op|LOGTD|R
+|LOGVOL|R 7 20
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LONECT|I ITOTRR
+|LOPEVN|L
+oc op|LORGANON|L
+oc op|LORGPREP|L
+oc op|LORGVOLS|L
+|LOWDBH|R 7
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LPAREA|L ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LPLINF|L
+|LPRNT|L
+|LPRV89|L
+|LRCOR2|L
+|LREG|L MXLREG
+|LREMT|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LRTYPE|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LSAGE|L
+|LSCRN|L
+|LSHEAD|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LSHOW|L
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LSHRUB|L
+|LSITE|L
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LSORT4|L
+|LSPCWE|L MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LSPFLG|L 3
+|LSPRUT|L
+|LSTART|L
+|LSTATS|L
+|LSTKNT|I
+|LSUMRY|L
+|LSW|L MAXSP
+bc|LTH%A1|R MAXSP
+bc|LTH%B1|R MAXSP
+bc|LTH%B2|R MAXSP
+bc|LTH%B3|R MAXSP
+bc|LTH%C|R MAXSP
+bc|LTH%CN|R MAXSP
+bc|LTH%CNSI|R MAXSP
+bc|LTH%DBH1|R MAXSP
+bc|LTH%DBH2|R MAXSP
+bc|LTH%DG|R MAXSP
+bc|LTH%DG2|R MAXSP
+bc|LTH%FIT|L MAXSP
+bc|LTH%HT2|R MAXSP
+bc|LTH%MLT|R MAXSP
+bc|LTH%PRETTYNAME|C 15
+bc|LTH%SI|R MAXSP
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|LTHIND|L MAXCY1
+|LTRIP|L
+|LTSTV4|L MXTST4
+|LTSTV5|L MXTST5
+|LUSRFM|L
+bc|LV2ATV|L
+bc|LV2HDR|L
+bc|LV2HTCP|L
+|LVWEST|L
+|LWRD|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|LXNOTE|L
+|LZEIDE|L
+|MAIFLG|I
+|MANAGD|I
+|MAXACT|4000
+|MAXCOD|6000
+|MAXCY1|41
+|MAXCYC|40
+|MAXEVA|160
+|MAXEVT|150
+|MAXHT|R MAXSP 19
+|MAXLEN|I
+bc on tt|MAXPLT|200
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so ut wc ws|MAXPLT|500
+|MAXPRM|7999
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|MAXRR|I
+|MAXSDI|I MAXSP
+ne|MAXSP|108
+kt|MAXSP|11
+nc|MAXSP|12
+bc|MAXSP|15
+bm tt|MAXSP|18
+ci em|MAXSP|19
+ak ie|MAXSP|23
+ut|MAXSP|24
+ec|MAXSP|32
+so|MAXSP|33
+cr|MAXSP|38
+op pn wc|MAXSP|39
+ws|MAXSP|43
+ca oc|MAXSP|50
+ls|MAXSP|68
+on|MAXSP|72
+sn|MAXSP|90
+cs|MAXSP|96
+|MAXSTR|20
+|MAXTOP|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MAXTRE|3000
+bc|MAXTRE|4000
+on|MAXTRE|6000
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MAX_COSTS|640
+ca oc|MAX_HARVESTS|1000
+ls|MAX_HARVESTS|1360
+sn|MAX_HARVESTS|1800
+cs|MAX_HARVESTS|1920
+ne|MAX_HARVESTS|2160
+kt|MAX_HARVESTS|220
+nc|MAX_HARVESTS|240
+bm tt|MAX_HARVESTS|360
+ci em|MAX_HARVESTS|380
+ak ie|MAX_HARVESTS|460
+ut|MAX_HARVESTS|480
+ec|MAX_HARVESTS|640
+so|MAX_HARVESTS|660
+cr|MAX_HARVESTS|760
+op pn wc|MAX_HARVESTS|780
+ws|MAX_HARVESTS|860
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MAX_KEYWORDS|8
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MAX_LOGS|20
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MAX_PLANT_COSTS|2
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MAX_RATES|8
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MAX_REV_UNITS|5
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MAX_YEARS|800
+|MCFV|R MAXTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|MCRATE|R ITOTRR 50
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|MCTREE|I ITOTRR 50
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MECHCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MECHCOSTAMT|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MECHCOSTDUR|I MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|MECHCOSTRATE|R MAX_RATES
+|MERCH_BIO|R MAXTRE
+|MERCH_CARB|R MAXTRE
+|METH|I
+|METHB|I MAXSP
+|METHC|I MAXSP
+|MEXT|R 3
+|MFLMSB|I
+oc op|MGEXP|R 2000
+|MGMID|C 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|MINDBH|R 3*MAXSP
+|MINHT|R MAXSP 19
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|MININF|R 3*MAXSP
+|MINREP|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|MINRR|I
+|MINSOL|R
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|MISCYC|L 2 MAXCYC
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|MISFIT|I MAXSP
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|MISFLG|L
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|MISTBL|L MAXSP
+|MODE|I
+|MOIS|R 2 5
+|MOISEX|R MXDFMD
+|MORDAT|L
+bc|MORT%BAL|R MAXSP
+bc|MORT%CON|R MAXSP
+bc|MORT%DBH|R MAXSP
+bc|MORT%DBHSQ|R MAXSP
+bc|MORT%FIT|L MAXSP
+bc|MORT%INVDBH|R MAXSP
+bc|MORT%PRETTYNAME|C 15
+bc|MORT%RDBH|R MAXSP
+bc|MORT%SPH|R MAXSP
+bc|MORT%SQRTBA|R MAXSP
+oc op|MORTEXP|R 2000
+|MPS|I 2 4
+bc|MRT_BA_UB|5
+bc|MRT_DBH_UB|4
+bc|MRT_PY|9
+oc op|MSDI_1|R
+oc op|MSDI_2|R
+oc op|MSDI_3|R
+|MXCACT|10000
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|MXCLATTRS|130
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|MXCLYEARS|4
+|MXCWD|5000
+|MXDEAD|1000
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|MXDENMLT|R
+|MXDFMD|256
+|MXFLCL|11
+|MXFMOD|5
+|MXLREG|400
+|MXSNAG|2000
+|MXSVOB|15000
+|MXTST1|80
+|MXTST2|50
+|MXTST3|50
+|MXTST4|50
+|MXTST5|399
+|NAMGRP|C 10 30
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|NATTRS|I
+|NBFDEF|I MAXTRE
+|NCALHT|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NCENTS|I ITOTRR
+|NCFDEF|I MAXTRE
+|NCWD|I
+|NCYC|I
+|ND|I
+|NDEAD|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|NESPECIES|I
+|NEWSTD|I
+|NFLPTS|20
+|NFMODS|I
+|NFMSVPX|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NINSIM|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|NKLASS|I
+|NL|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NMONT|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NNCENT|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NNDEC|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NNDMX|I
+|NNID|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NNINF|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|NOLOGSTOCKTABLE|L
+|NONSTK|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|NOOUTPUTTABLES|L
+|NORMHT|I MAXTRE
+|NOTRIP|L
+|NPLT|C 26
+oc op|NPR|I 2000
+|NPTGRP|I
+|NPTIDS|I
+oc op|NPTS|I
+|NRPTS|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NRSTEP|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NSCEN|I ITOTRR
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|NSHOW|I
+|NSITET|I
+|NSNAG|I
+|NSNAGSALV|I
+|NSPGRP|I
+|NSTKNT|I
+|NSTORE|I MAXPLT
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NSTUMP|I
+|NSVOBJ|I
+|NTALLY|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NTREES|I
+oc op|NTREES1|I
+oc op|NTREES2|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NUMBB|I
+|NUMSP|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|NUMTRE|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|NYEARS|I
+|NYRS|I
+|NZERO|R
+|OACC|R 7
+oc op|OAHT|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|OAKL|R 3 IRRTRE
+|OBFCUR|R 7
+|OBFREM|R 7
+oc op|OCC|R
+ak|OCURFT|R MAXSP 14
+|OCVCUR|R 7
+|OCVREM|R 7
+|ODIA|R MXDEAD
+|ODR016|R
+|OFFSET|R NFLPTS
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|OFRATE|R 3*MAXSP
+|OIDTRE|I MXDEAD
+|OLARGE|R
+|OLDAVH|R
+|OLDBA|R
+|OLDCOVTYP|I
+|OLDCRL|R MAXTRE
+|OLDCRW|R MAXTRE 0:5
+|OLDFNT|R
+|OLDHT|R MAXTRE
+|OLDICT|I
+|OLDICT2|I
+|OLDICTWT|R 2
+|OLDPCT|R MAXTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|OLDPRP|R
+|OLDRN|R MAXTRE
+|OLDTIM|R
+|OLDTPA|R
+|OLEN|R MXDEAD
+|OMCCUR|R 7
+|OMCREM|R 7
+|OMORT|R 7
+|ONTCUR|R 7
+|ONTREM|R 7
+|ONTRES|R 7
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|OOAREA|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ORATE|R 3*MAXSP
+|ORMSQD|R
+|OSCCUR|R 7
+|OSCREM|R 7
+|OSMALL|R
+|OSPAC|R 4
+|OSPBR|R 4
+|OSPBV|R 4
+|OSPCT|R 4
+|OSPCV|R 4
+|OSPMC|R 4
+|OSPMO|R 4
+|OSPMR|R 4
+|OSPRT|R 4
+|OSPSC|R 4
+|OSPSR|R 4
+|OSPTT|R 4
+|OSPTV|R 4
+|OSTRST|R 33 2
+|OVER|R MAXSP MAXPLT
+|PADV|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PAREA|R ITOTRR
+|PARMS|R MAXPRM
+|PASP|R MAXPLT
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PB|R 31
+|PBAWT|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PBCV|R 31
+|PBFALL|R MXDEAD
+|PBFRIH|R MXSNAG
+|PBFRIS|R MXSNAG
+|PBRNCR|R
+|PBSCOR|R
+|PBSIZE|R
+|PBSMAL|R
+|PBSOFT|R
+|PBTIME|R
+|PBURN|R
+|PBURNYR|I
+|PCCF|R MAXPLT
+|PCCFWT|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PCENTS|R ITOTRR 100 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PCOLO|R ITOTSP ITOTRR
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PCON|R 31
+|PCT|R MAXTRE
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PCTBF|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PCTFT3|R MAX_KEYWORDS
+|PCTIO|R 6
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PCTMINDBH|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PCTMINUNITS|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PCTMINVOLUME|R
+|PCTSMX|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PCTTPA|R MAX_KEYWORDS
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PCXHT|R MAXCY1 2 16
+|PDBH|R MAXTRE
+|PERCOV|R
+|PFLACR|R 4 3
+|PFLAM|R 4
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PGT0|R MAXCY1 2
+|PHT|R MAXTRE
+|PI|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PIND|R MAXCY1 2 6
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PINSET|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PINT|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PISIZE|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PKILLS|R ITOTSP ITOTRR
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PLNTCOSTAMT|R MAX_PLANT_COSTS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PLNTCOSTCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PLNTCOSTDUR|I MAX_PLANT_COSTS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PLNTCOSTRATE|R MAX_PLANT_COSTS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PLNTCOSTUNITS|I MAX_PLANT_COSTS
+|PLPROB|R MAXPLT
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PLPROP|R ITOTRR 50
+|PLSIZ|I 2
+|PLTSIZ|R MAXTRE
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PMCSP|R MAXSP 3
+|PMECH|R
+|PMRBFV|R MAXTRE
+|PMRCFV|R MAXTRE
+|PMSDIL|R
+|PMSDIU|R
+oc op|PN|R 5
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PNINF|R ITOTSP ITOTRR
+|PNN|R MAXPLT
+|POTCONS|R 3 3
+|POTEMP|R 2
+|POTEN|R
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|POTESTAB|R MAXSP
+|POTFSR|R 4
+|POTKIL|R 4
+|POTPAB|R 2
+|POTRINT|R 2
+|POTSEAS|I 2
+|POTTYP|I 2
+|POTVOL|R 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PPUSH|R
+oc op|PRAGE|I 2000 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PRANKL|R IRRTRE
+|PRBIO|R 6
+oc op|PRCR|R 2000 3
+oc op|PRDBH|R 2000 3
+|PRDUFF|R MXFLCL 4
+|PREMCR|R MAXTRE
+|PREMST|R MAXTRE
+|PRESVL|R 2 8
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PRETENDENDYEAR|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|PRETENDSTARTYEAR|I
+|PREWND|R 2
+oc op|PREXP|R 2000 3
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PRFMST|R MAXSP 6
+oc op|PRHT|R 2000 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PRINF|R ITOTRR+MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PRKILL|R ITOTRR
+oc op|PRLH|R 2000 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROAKL|R 3 IRRTRE
+|PROB|R MAXTRE
+|PROB1|R MAXPLT
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROBD|R ITOTRR 2 5
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROBDA|R ITOTRR 2 5 41
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROBI|R IRRTRE 41 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROBIN|R ITOTRR 2 5
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROBIT|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROBIU|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROBL|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROOT|R ITOTSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROP1|R 82
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PROPI|R IRRTRE 41 2
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PROXHT|R MAXCY1 2 16
+|PRPILE|R MXFLCL
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PRPTOT|R ITOTRR+MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PRREM|R
+|PRSNAG|R
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PRTMIS|L
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|PRTTBL|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PRUN|R ITOTRR
+|PRV8|R
+|PRV9|R
+|PSCFV|R MAXTRE
+|PSLO|R MAXPLT
+|PSOFT|R MAXSP
+|PSUB|R MAXSP
+|PTBAA|R MAXPLT
+|PTBALT|R MAXTRE
+|PTGNAME|C 10 30
+oc op|PTNO|I 2000
+|PTOCFV|R MAXTRE
+|PTPA|R MAXPLT
+|PTPAWT|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|PTRE|R
+|PXCS|R MAXSP
+|QDBHAT|R MAXCY1
+|QMDMSB|R
+|QSDBT|R MAXCY1
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RADINF|R 50 2
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|RATE|R
+|RCOR2|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RDKILL|R IRRTRE
+|RDTREE|R MAXTRE
+|REGCH|R
+|REGNBK|R
+|REGT|R
+|REIN|R 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|REINEK|R 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|REINGO|L
+|RELDEN|R
+|RELDM1|R
+|RELDSP|R MAXSP
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|REVDISC|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|REVUNDISC|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|REVVOLUME|R MAXSP MAX_REV_UNITS MAX_KEYWORDS
+|RFINAL|R
+|RHCON|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RINNF|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RINUF|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RISTU|R ITOTRR
+|RMAI|R
+|RMSQD|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROCRI|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROCRL|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROOT4|R 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROOTD|R ITOTRR 2 5
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROOTDA|R ITOTRR 2 5 41
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROOTH|R 4 IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROOTL|R IRRTRE
+|ROSUM|R 20 MAXCY1
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROTSIT|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROWDOM|R ITOTSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROWIBP|R ITOTSP 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROWIND|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|ROWMIN|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRATES|R ITOTRR 100
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRGEN|R ITOTRR 10
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRIARE|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRIDIM|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRIMEN|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRINCS|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRIRAD|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRJINC|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRKILL|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRMAN|L
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRNEW|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RROBMR|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RROBNK|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RROBOL|R 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RROBRD|R 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RROBSC|R 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RROBTS|R 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RROOTT|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRPSWT|R ITOTSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRRATE|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRRSET|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRSARE|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRSDBH|R 50
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRSFRN|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRSRAD|R 50
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RRTINV|L
+|RSEED|R 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RSITFN|R ITOTRR 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RSLOP|R ITOTSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RTOUT|R ITOTRR 2 5 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|RTUIN|R ITOTRR 2 5 3
+oc op|RVARS|R 30
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SAGE|R
+|SALVSPA|R MXSNAG 2
+|SAMWT|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SAREA|R
+|SAWDBH|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SBMASS|R MAXCY1 2
+|SCBE|R 3
+|SCCF|R
+|SCFMIN|R
+|SCFMIND|R MAXSP
+|SCFSTMP|R MAXSP
+|SCFTOPD|R MAXSP
+|SCFV|R MAXTRE
+|SCH|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SCOV|R MAXCY1 2 11
+oc op|SCR1B|R 2000
+oc op|SCR2B|R 2000
+oc op|SCRCHNG|R 2000
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SCV|R MAXCY1 2 12
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SD2XHT|R 16
+|SDIAC|R
+|SDIAC2|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SDIAM|R MAXCY1 2
+|SDIBC|R
+|SDIBC2|R
+|SDIDEF|R MAXSP
+|SDIMAX|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SDISLP|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SDNORM|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SDRATE|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SEED0|R 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SEED1|R 2
+cr|SEEDS|R
+bc|SEICON|R MAXSP
+bc|SEISHT|R
+oc op|SERROR|I 35
+|SETDECAY|R MXFLCL 4
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|SEVANNCST|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|SEVANNRVN|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|SEVINPUT|R
+|SFRATE|R 3
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SH|R 31
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SHCENT|R ITOTRR 100 3
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SHRBHT|R 31
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SHRBPC|R 31
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SHT|R MAXCY1 2 12
+|SIGMA|R MAXSP
+|SIGMAR|R MAXSP
+|SIRXI|R 3
+|SITEAR|R MAXSP
+cr|SITEHI|R MAXSP
+cr|SITELO|R MAXSP
+|SITETR|R MAXSTR 6
+oc op|SITE_1|R
+oc op|SITE_2|R
+|SIZCAP|R MAXSP 4
+|SLCHNG|R
+|SLCRIT|R
+|SLO|R
+|SLOPE|R
+|SLPMRT|R
+|SLPMSB|R
+|SLSET|C 250
+|SMALL|R
+|SMCON|R MAXSP
+|SMOKE|R 2
+|SNGCNWT|R MXDEAD 0:3
+|SNGDIA|R MXDEAD
+|SNGLEN|R MXDEAD
+|SNGNEW|R MAXTRE
+|SNPRCL|R 6
+|SOILTP|I
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SPB|R MAXCY1 2 12
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SPCALIB|R MAXSP
+|SPCLWT|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SPDBH|R ITOTRR
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|SPECCSTCNT|I
+oc op|SPECIES|I 2000
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|SPECRVNCNT|I
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SPGMULT|R MAXSP
+|SPHIS|R 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SPINF|R ITOTRR
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SPMORT1|R MAXSP
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SPMORT2|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SPPROP|R ITOTRR
+|SPROBS|R MXDEAD 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SPRQMD|R ITOTRR 50
+|SPS|I MXSNAG
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SPSITGM|R MAXSP
+|SPSSALV|I MXSNAG
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SPTRAN|R ITOTRR
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SPVIAB|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SPYTK|R ITOTRR
+|SQBWAF|R
+|SQREGT|R
+|SRHOBQ|R 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SS|R
+|SSDBH|R
+|SSIGMA|R 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|SSSFAC|R ITOTSP ITOTRR
+oc op|STAGE|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|STARTYEAR|I
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|STCUT|R 5
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|STDHT|R MAXCY1 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|STEMSI|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|STEMSL|R MAXSP
+bc|STG%BAL|R MAXSP
+bc|STG%CCF|R MAXSP
+bc|STG%CCFSL|R MAXSP
+bc|STG%CON|R MAXSP
+bc|STG%EXPMLT|R MAXSP
+bc|STG%FIT|L MAXSP
+bc|STG%HCCFL|R MAXSP
+bc|STG%HT|R MAXSP
+bc|STG%LNHT|R MAXSP
+bc|STG%PRETTYNAME|C 15
+bc|STG%SD|R MAXSP
+|STMP|R MAXSP
+|STNDSI|R
+|STOADJ|R
+oc op|STOR|R 30
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|STOUT|R ITOTRR 2 5 3
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|STUIN|R ITOTRR 2 5 3
+|SUBNAM|C 255
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|SUMCVR|R
+|SUMPI|R MAXSP
+|SUMPRB|R
+|SUMPRE|R 5
+|SUMPX|R MAXSP
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|SUMTABLEID|I
+|SURFVL|I MXDFMD 2 4
+|SVSED0|R 2
+|SVSED1|R 2
+|SVSS|R
+oc op|SWARNING|I 9
+|SXIR|R 3
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TALLSH|R
+cr|TBA|R MAXSP
+|TCFMIN|R
+cr|TCLAS|R MAXSP 41
+|TCLOAD|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TCON|R 2
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TCOV|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TCVOL|R MAXCY1 2
+|TCWD|R 6
+|TCWD2|R 6
+|TCWT|R
+oc op|TERROR|I 2000 6
+|TFALL|R MAXSP 0:5
+|TFMAX|60
+|TFPA|R
+|THRES1|R
+|THRES2|R
+|TIME|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TIMESD|R MAXCY1 2
+|TLAT|R
+|TLONG|R
+bc|TMRT|R MRT_PY MRT_BA_UB MRT_DBH_UB
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|TNJUMP|R ITOTRR
+|TODUFF|R MXFLCL 4
+|TONRMC|R
+|TONRMH|R
+|TONRMS|R
+|TOPD|R MAXSP
+|TOTACR|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TOTBMS|R MAXCY1 2
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TOTLCV|R MAXCY1 2
+|TOTREM|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|TPA|1
+|TPAAINV|R MAXPLT
+|TPACRE|R
+|TPAMIN|R
+|TPAMRT|R
+cr|TPAT|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TPCTCV|R MAXCY1 2
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TPROAR|R MAXCY1 2
+|TPROB|R
+|TRBDFT|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TRECW|R MAXTRE
+oc op|TREENO|I 2000
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TRETOT|R MAXCY1 2
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TRFBMS|R MAXTRE
+|TRM|R
+|TRMCUFT|R
+|TRSCUFT|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TRSH|R MAXCY1 2 11
+|TRTCUFT|R
+|TRTPA|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|TSTEMS|R
+|TSTV1|R MXTST1
+|TSTV2|R MXTST2
+|TSTV3|R MXTST3
+|TSTV4|R MXTST4
+|TSTV5|R MXTST5
+oc op|TWARNING|I 2000
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TWIGS|R MAXCY1 2
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|TXHT|R MAXCY1 2 16
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|TXP12|R 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|TXP8|R 82
+|UBD|R 2
+|ULHV|R
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|UNDISCCOST|R MAX_YEARS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|UNDISCREV|R MAX_YEARS
+|USAV|R 3
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|USEMRT|L
+oc op|USER|I 2000
+bc|V2SEICOR|R MAXSP
+|V2T|R MAXSP
+|VARACD|C 2
+|VARDG|R MAXSP
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARHRVAMT|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARHRVCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARHRVDBHHI|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARHRVDBHLO|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARHRVDUR|I MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARHRVRATE|R MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARHRVUNITS|I MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARPCTAMT|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARPCTCNT|I
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARPCTDBHHI|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARPCTDBHLO|R MAX_KEYWORDS
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARPCTDUR|I MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARPCTRATE|R MAX_KEYWORDS MAX_RATES
+ak bm ca ci cr cs ec em ie kt ls nc ne oc op pn sn so tt ut wc ws|VARPCTUNITS|I MAX_KEYWORDS
+|VEQNNB|C 11 MAXSP
+|VEQNNC|C 11 MAXSP
+oc op|VERSION|I
+|VMLT|R
+|VMLTYR|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|VOLXHT|R MAXCY1 2 16
+|WCI|R MAXSP
+|WDLDSTEM|I MAXTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|WINDN|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|WINDSP|R MAXSP 4
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|WINDWI|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|WINDWL|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|WINGO|L
+|WK1|R MAXTRE
+|WK2|R MAXTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|WK22|R IRRTRE
+|X1R1S|R MAXPLT
+|X2R2S|R MAXPLT
+|XCOS|R
+|XCOSAS|R
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|XCV|R 31
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|XDBH|R 2
+|XDMULT|R MAXSP
+|XESMLT|R MAXSP
+|XHMULT|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|XHT|R 2
+bc|XHT1B|R MAXSP
+bc|XHT2B|R MAXSP
+ak|XMAXPT|R MAXPLT
+|XMDIA1|R MAXSP
+|XMDIA2|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|XMINKL|R ITOTRR
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|XMINLF|R ITOTRR
+|XMMULT|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|XMTH|R 4 IRRTRE
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|XPB|R 31
+|XRDMLT|R MAXSP
+|XRHMLT|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|XRRI|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|XRRS|R 50
+ak bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|XSH|R 31
+|XSIN|R
+|XSINAS|R
+|XSLOC|R MXSVOB
+|XSTORE|R MAXPLT
+|XTES|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|XXINF|R 5
+|Y1A1S|R MAXPLT
+|Y2A2S|R MAXPLT
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|YDBH|R 2
+bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|YEARS|I MXCLYEARS
+|YHFHTH|R MAXSP
+|YHFHTS|R MAXSP
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|YHT|R 2
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|YINCPT|R
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|YNGMLT|R MAXSP
+ak bc bm ca ci cr ec em ie kt nc oc op pn so tt ut wc ws|YPLMLT|R MAXSP
+|YR|R
+|YRDEAD|I MXSNAG
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|YRRI|R IRRTRE
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|YRRS|R 50
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|YRSITF|R ITOTRR 2 2
+oc op|YSF|R 5
+|YSLOC|R MXSVOB
+oc op|YST|R 5
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|YTKILL|R
+bc bm ci cr ec em ie kt nc pn so tt ut wc ws|YYINF|R 5
+bc|ZBRSH|R
+|ZBURN|R
+|ZMECH|R
+|ZRAND|R MAXTRE

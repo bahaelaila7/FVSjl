@@ -1,9 +1,9 @@
 # Output and database
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
 #### ECHOSUM
-**What it does:** `ECHOSUM` requests that FVS write the stand-summary table (the `.sum` file) to output. The `.sum` file is FVS's canonical fixed-column projection report: one row per cycle giving the start-of-period and after-treatment stand statistics — year, age, trees/acre, basal area, SDI, CCF, top height, QMD, total and merchantable cubic and board-foot volumes, periodic and mean annual increment, mortality, and the sampling weight. FVSjl computes this table in every run and returns it with `run_keyfile(...; output = :sum)`. With the main text report (`output = :mainout`) `ECHOSUM` also writes it to a file, as FVS does: `<keyword file>.sum`, or the file an `OPEN` card gave the unit. The modern CSV form of the same table carries the extra `Title` column that the fixed-column `.sum` drops.
+**What it does:** `ECHOSUM` requests that FVS write the stand-summary table (the `.sum` file) to output. The `.sum` file is FVS's canonical fixed-column projection report: one row per cycle giving the start-of-period and after-treatment stand statistics — year, age, trees/acre, basal area, SDI, CCF, top height, QMD, total and merchantable cubic and board-foot volumes, periodic and mean annual increment, mortality, and the sampling weight. FVSjl computes this table in every run and returns it with `run_keyfile(...; output = :sum)`. With the main text report (`output = :mainout`) `ECHOSUM` also writes it to a file, as FVS does: `<keyword file>.sum`, or the file an `OPEN` card gave the unit. The modern CSV form of the same table carries the additional `Title` column that the fixed-column `.sum` does not contain.
 
 **Parameters:**
 
@@ -19,9 +19,9 @@ ECHOSUM
 *Requests the per-cycle `.sum` stand-summary table for the stand.*
 
 #### CHEAPO
-**What it does:** writes the text file of the old CHEAPO economics program (`ecvols.f`, `ecopls.f`): in each cycle, for every 1-inch
+**What it does:** Writes the text file of the former CHEAPO economics program (`ecvols.f`, `ecopls.f`): in each cycle, for every 1-inch
 DBH class from the largest down and every species in it, total cubic, merchantable cubic and board foot volume, trees and basal area
-per acre, first of the stand (`1`) and, when trees are cut, of the trees cut (`2`). After the run come the PLANT, MECHPREP, BURNPREP,
+per acre, first of the stand (`1`) and, when trees are cut, of the trees cut (`2`). These are followed after the run by the PLANT, MECHPREP, BURNPREP,
 PRUNE, CHEMICAL, NPV2 and NPV3 activities that were carried out, and a label with stand, management id and variant. The numbers are
 in inches, cubic feet and acres in every variant, also in BC and ON, where the merchantable volume is 0, as in FVS. FVSjl writes the file only
 with the main text report (`run_keyfile(...; output = :mainout)`).
@@ -30,9 +30,9 @@ with the main text report (`run_keyfile(...; output = :mainout)`).
 
 - `unit`(1) — file unit, 13 if no card has named one. It also applies to the later stands of the run. The file is the one an `OPEN` card
   gave the unit, otherwise `fort.<unit>` in the working directory. Units that FVS itself uses: 16 is the main text report; 17 the regeneration
-  report, so the text comes before the regeneration tables in the main report; 3 (tree lists) and 4 (`ECHOSUM`) share one file with these, `fort.3` or
+  report, so the text precedes the regeneration tables in the main report; 3 (tree lists) and 4 (`ECHOSUM`) share one file with these, `fort.3` or
   `fort.4` if the card writes first, else `<keyword file>.trl` or `.sum`. A unit that is read from (15, the keyword file, and 2 when it holds the tree
-  data) is left alone, and the text goes to `fort.<unit>`; FVS writes into that file. The same holds for unit 8, where FVS stops.
+  data) is not modified, and the text is written to `fort.<unit>`; FVS writes into that file. The same applies to unit 8, where FVS stops.
 - `debug`(6) — any value: also print the sums of each class in the main text report.
 
 **Example:**
@@ -49,10 +49,10 @@ CHEAPO          50.0
 *Writes the classes of the stand and of each cut to `stand42_cheapo.txt` (the `OPEN` card names the file of unit 50).*
 
 #### CALBSTAT
-**What it does:** writes the calibration statistics to a text file (`dgdriv.f`, `regent.f`): a heading with the stand and its site, a line
+**What it does:** Writes the calibration statistics to a text file (`dgdriv.f`, `regent.f`): a heading with the stand and its site, a line
 `CAL: LD` for each species whose large-tree diameter growth was calibrated (number of trees, scale factor, ratio of standard errors,
-weight) and a line `CAL: SH` for small-tree height growth (number, scale factor). The card also decides how
-many measured trees a calibration needs. The same statistics go to the table `FVS_CalibStats` with `CALBSTDB`. As with `CHEAPO`, the file is
+weight) and a line `CAL: SH` for small-tree height growth (number, scale factor). The card also determines how
+many measured trees a calibration needs. The same statistics are written to the table `FVS_CalibStats` with `CALBSTDB`. As with `CHEAPO`, the file is
 written only with the main text report.
 
 **Parameters:**
@@ -171,7 +171,7 @@ END
 *Adds a per-tree, per-cycle FVS_TreeList snapshot table alongside the summary in `out.db`.*
 
 #### CUTLIST
-**What it does:** `CUTLIST` requests the list of trees **removed** by thinning/harvest — the FVS_CutList table (dbscuts.f). Whenever a cut fires in a cycle, each removed record is captured and written as a row with the same fields as the tree list — tree id/index, species, removed TPA, DBH and its growth, height and height growth, crown ratio/width, BA percentile, point BAL, the four volumes, truncated height, the two merch heights, and tree age — keyed by cut year and period length. As a top-level keyword it enables the DBS FVS_CutList table (`dbs_cutlist = true`) and, when the main text report is requested, writes the text list (next entry).
+**What it does:** `CUTLIST` requests the list of trees **removed** by thinning/harvest — the FVS_CutList table (dbscuts.f). Whenever a cut is carried out in a cycle, each removed record is captured and written as a row with the same fields as the tree list — tree id/index, species, removed TPA, DBH and its growth, height and height growth, crown ratio/width, BA percentile, point BAL, the four volumes, truncated height, the two merch heights, and tree age — keyed by cut year and period length. As a top-level keyword it enables the DBS FVS_CutList table (`dbs_cutlist = true`) and, when the main text report is requested, writes the text list (next entry).
 
 **Parameters:** *(none)* — bare keyword; toggles emission of the FVS_CutList table.
 
@@ -189,11 +189,11 @@ THINBBA         2010       80.
 *Enables the FVS_CutList table so every tree removed by the 2010 thin-to-basal-area is recorded.*
 
 #### TREELIST, CUTLIST, ATRTLIST and FVSSTAND (text files)
-**What it does:** these cards write one line per tree record to a text file next to the keyword file. `TREELIST` lists the trees at the end of a cycle and those of the inventory with its dead trees, `CUTLIST` the trees removed, `ATRTLIST` the trees left after a treatment; all three go to `<key>.trl`. `FVSSTAND` writes the longer records that the FVSStand program reads, for the end of a cycle and for the removed trees, to `<key>.fst`. The lists of BC and ON are metric. FVSjl writes the files when the main text report is requested (`run_keyfile(...; output = :mainout)`); the files of an earlier run are deleted first, as FVS does.
+**What it does:** These cards write one line per tree record to a text file next to the keyword file. `TREELIST` lists the trees at the end of a cycle and those of the inventory with its dead trees, `CUTLIST` the trees removed, `ATRTLIST` the trees left after a treatment; all three are written to `<key>.trl`. `FVSSTAND` writes the longer records that the FVSStand program reads, for the end of a cycle and for the removed trees, to `<key>.fst`. The lists of BC and ON are metric. FVSjl writes the files when the main text report is requested (`run_keyfile(...; output = :mainout)`); the files of an earlier run are deleted first, as FVS does.
 
 **Parameters of `TREELIST`:**
 - `date`(1) — cycle or year; 0 = every cycle (default 1)
-- `unit`(2) — unit number; default 3, `<key>.trl`. An `OPEN` card gives a unit another file, 16 is the main report, and a negative number asks for unformatted records.
+- `unit`(2) — unit number; default 3, `<key>.trl`. An `OPEN` card gives a unit another file, 16 is the main report, and a negative number requests unformatted records.
 - `headings`(3) — headings: 0 = page headings; above 0 = none, but a first record (`-999`) with the stand; below 0 = neither
 - `inventory`(4) — 1 = no list of the inventory; 2 = only that list
 - `dead`(5) — above 0: list the trees that died (the trees per acre are 0, the mortality remains)
@@ -220,7 +220,7 @@ FVSSTAND           0
 *The tree list of every cycle in `trees.txt`, the removed trees in `<key>.trl` and the FVSStand records in `<key>.fst`.*
 
 #### COMPUTDB
-**What it does:** `COMPUTDB` (inside a `DATABASE` block) enables the **FVS_Compute** table (dbscmpu.f): the per-cycle values of the event-monitor `COMPUTE` variables. Its schema is *dynamic* — one REAL column per named COMPUTE variable, in declaration order, created on first write — so the columns depend on the run's `COMPUTE` blocks. Each row is one growing cycle (`Year`), with a variable written NULL in cycles before it becomes active. This lets the user's derived quantities (e.g. a computed density index or ratio) be queried alongside the standard summary.
+**What it does:** `COMPUTDB` (inside a `DATABASE` block) enables the **FVS_Compute** table (dbscmpu.f): the per-cycle values of the event-monitor `COMPUTE` variables. Its schema is *dynamic* — one REAL column per named COMPUTE variable, in declaration order, created on first write — so the columns depend on the run's `COMPUTE` blocks. Each row is one growing cycle (`Year`), with a variable written NULL in cycles before it becomes active. User-defined quantities (e.g. a computed density index or ratio) can therefore be queried together with the standard summary.
 
 **Parameters:** *(none)* — bare sub-keyword; sets `dbs_compute = true`.
 
@@ -249,11 +249,11 @@ END
 *Records the per-cycle value of the user variable `STOCK` into the FVS_Compute table.*
 
 #### STRCLASS
-**What it does:** `STRCLASS` activates the stand **structural-stage classification** (SSTAGE, ksstag.f) and can override its classification thresholds. The classifier assigns the stand to a structural stage (e.g. stand-initiation, stem-exclusion, understory-reinitiation, old-forest single/multi-story) from canopy cover, the size (DBH) of the uppermost stratum, and gap/sawtimber percentages. Turning it on makes six event-monitor variables available for conditional logic — `BSCLASS`/`ASCLASS` (structural class before/after thin), `BSTRDBH`/`ASTRDBH` (uppermost-stratum DBH), and `BCANCOV`/`ACANCOV` (canopy cover). FVSjl always computes the class when `STRCLASS` is present and writes the database table FVS_StrClass; a normal run does not print the text table.
+**What it does:** `STRCLASS` activates the stand **structural-stage classification** (SSTAGE, ksstag.f) and can override its classification thresholds. The classifier assigns the stand to a structural stage (e.g. stand-initiation, stem-exclusion, understory-reinitiation, old-forest single/multi-story) from canopy cover, the size (DBH) of the uppermost stratum, and gap/sawtimber percentages. It makes six event-monitor variables available for conditional logic — `BSCLASS`/`ASCLASS` (structural class before/after thin), `BSTRDBH`/`ASTRDBH` (uppermost-stratum DBH), and `BCANCOV`/`ACANCOV` (canopy cover). FVSjl always computes the class when `STRCLASS` is present and writes the database table FVS_StrClass; a normal run does not print the text table.
 
 **Parameters:**
 
-- `print`(1) — print code; 0 = compute but don't print, else compute and print (FVSjl always computes and never prints).
+- `print`(1) — print code; 0 = compute without printing, else compute and print (FVSjl always computes and never prints).
 - `GAPPCT`(2) — gap-percent threshold. Default: internal.
 - `SSDBH`(3) — stem-exclusion DBH threshold. Default: internal.
 - `SAWDBH`(4) — sawtimber DBH threshold. Default: internal.
@@ -273,9 +273,9 @@ STRCLASS           1
 
 ### All keywords of the `DATABASE` block
 
-Each of these cards asks for one or more output tables. Field 1 is blank or 1 = the table and the text report, 2 = the table
+Each of these cards requests one or more output tables. Field 1 is blank or 1 = the table and the text report, 2 = the table
 only (where FVS has a text report of it). In the metric variants (BC, ON) most table names end in `_Metric`. "Needs …" names
-the keyword that makes the model produce the numbers; without it the table stays empty.
+the keyword that causes the model to produce the values; without it the table remains empty.
 
 | Keyword | Table, fields |
 |---|---|
@@ -299,17 +299,17 @@ the keyword that makes the model produce the numbers; without it the table stays
 | `DWDVLDB`, `DWDCVDB` | `FVS_Down_Wood_Vol`, `FVS_Down_Wood_Cov`. Need `DWDVLOUT`, `DWDCVOUT`. |
 | `MISRPTS` | `FVS_DM_Spp_Sum`, `FVS_DM_Stnd_Sum`, `FVS_DM_Sz_Sum`: dwarf mistletoe. |
 | `RDSUM`, `RDDETAIL`, `RDBBMORT` | `FVS_RD_Sum`, `FVS_RD_Det`, `FVS_RD_Beetle`. Need `RDIN`. |
-| `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL` | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol`: Westwide Pine Beetle. CS, LS, NE, ON and SN refuse them with error 11, as every released FVS does. |
+| `PPBMMAIN`, `PPBMTREE`, `PPBMBKP`, `PPBMVOL` | `FVS_BM_Main`, `_Tree`, `_BKP`, `_Vol`: Westwide Pine Beetle. CS, LS, NE, ON and SN reject them with error 11, as every released FVS does. |
 | `VBCSUMDB`, `VBCTRLDB`, `VBCCUTDB`, `VBCATRDB` | `FVS_FIAVBC_Summary`, `_TreeList`, `_CutList`, `_ATRTList`. Need `FIAVBC`. |
 
-Input, and SQL of your own:
+Input and user-defined SQL:
 
 | Keyword | Fields and effect |
 |---|---|
 | `DSNOUT` / `DSNIN` | Next record: name of the output / input database. The output name cannot be changed once a table has been opened. |
 | `STANDSQL`, `TREESQL` | Next records, up to `ENDSQL`: the query that gives the stand, the trees. Column names are those of `FVS_StandInit` and `FVS_TreeInit`. |
 | `SQLOUT`, `SQLIN` | Next records, up to `ENDSQL`: a command for the output / input database. (1) blank = run now, otherwise the date at which it runs. A query of the input database sets Event Monitor variables with the names of its columns. |
-| `STANDIN` | Next records, up to `ENDSQL`: names of columns to read from `FVS_StandInit` for this stand and inventory year. In stock FVS the query it builds never succeeds, so the keyword changes nothing; FVSjl does the same. |
+| `STANDIN` | Next records, up to `ENDSQL`: names of columns to read from `FVS_StandInit` for this stand and inventory year. In stock FVS the generated query never succeeds, so the keyword has no effect; FVSjl behaves in the same way. |
 | `DRIVERS`, `DSNESTAB` | No longer supported by FVS. No effect. |
 
 ```text
@@ -336,4 +336,4 @@ END
     - raw: "ENDSQL"
     - END: {}
 ```
-*Writes the newer summary table and the carbon tables, and runs a command of your own in 2020.*
+*Writes the newer summary table and the carbon tables, and runs a user-defined SQL command in 2020.*

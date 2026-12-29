@@ -1,0 +1,20 @@
+format: fvs-stand/v1
+variant: NE                      # Northeast
+stand:
+  stdident: "SUGAR_HILL measured"
+  invyr: 2025
+  numcycle: 5
+  noautoes: true
+  # trees of 5 inches and more: prism with factor 10; smaller trees: plots of 1/300 acre; five points
+  design: { baf: 10, fixed_plot: 300, break_dbh: 5, plots: 5 }
+  stdinfo: { forest: 920, age: 80, aspect: 90, slope: 20, elev: 14 }      # Green Mountain
+  sitecode: { species: SM, index: 60 }
+  echosum: true
+  raw_keywords:
+    - GROWTH: { idg: 0, dg_period: 10 }        # diam_growth: growth of the last ten years
+    - CALBSTAT: {}
+    - DATABASE: {}
+    - CALBSTDB: {}
+    - INVSTATS: {}
+    - END: {}
+  treelist: {}

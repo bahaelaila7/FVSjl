@@ -80,7 +80,11 @@ is the std-dev bound on the variation (DGSD, default 2; `<1` ⇒ no random varia
     frm = 0f0
     if dgsd >= 1f0
         bound = Float32(dgsd) * Float32(ssig)
+        # Bounded, unlike dgscor.f:36-39: with SERLCORR the carried part alone can lie so far outside the bound that no draw is accepted, and FVS
+        # runs forever (MEASURED FVSut pilot UT-1-94, SERLCORR .8 .45: RHO*OLDRN = -.344, bound .113, BACHLO's largest value .251).
+        tries = 0
         while true
+            (tries += 1) > 100_000 && (frm = copysign(bound, Float32(rho) * oldrn[it]); break)
             frm = bachlo(rng, 0f0, Float32(ssig))
             frm = frm * Float32(rhocp) + Float32(rho) * oldrn[it]
             abs(frm) > bound || break

@@ -586,6 +586,30 @@ function apply_pileburn!(s::StandState)::Bool
 end
 
 """
+    fmkill_stumps!(s, ishag)
+
+FMKILL(1) (fmkill.f:76-81): one ESTUMP per record with FIRKIL > 0.00001. FIRKIL is the sum of this cycle's pile burn and fire, so after a pile
+burn the fire books the stumps again in place of the pile burn's. MEASURED FVSca 23941566010900 PILEBURN 3 + SIMFIRE 3: 11 stumps, not 22.
+"""
+function fmkill_stumps!(s::StandState, ishag::Int32)
+    fs = s.fire; t = s.trees; log = s.control.cut_log; is_sprout = coef_col(s.coef, :is_sprouting)
+    cyc = Int32(s.control.cycle)
+    fs.stump_cyc == cyc && resize!(log, max(0, length(log) - Int(fs.fire_stumps)))
+    n0 = length(log)
+    @inbounds for i in 1:min(t.n, length(fs.firkil))
+        fk = fs.firkil[i]; sp = Int(t.species[i])
+        fk > 0.00001f0 || continue
+        if !s.control.lsprut
+            itrnrm_add!(s, sp)
+        elseif is_sprout[sp] == 1f0
+            push!(log, (species = Int32(sp), dstmp = t.dbh[i], prem = fk, plot = Int32(t.plot_id[i]), ishag = ishag))
+        end
+    end
+    fs.fire_stumps = Int32(length(log) - n0); fs.stump_cyc = cyc
+    return nothing
+end
+
+"""
     ffe_pile_kill!(s, cyclen)
 
 FMTRET's tree kill (fmtret.f:138-166), at its FMMAIN point (fmmain.f:158 — after FMMAIN's FMPROB=PROB / FIRKIL=0 and FMCBA,
@@ -607,8 +631,8 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
     fmcba && fmcba!(s)
     t = s.trees; coef = s.coef; yr = Int(current_cycle_year(s))
     resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)
-    is_sprout = coef_col(coef, :is_sprouting)
     pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; idx = Int[]
+    s.svs isa SVSState && (s.svs.prob_pile = t.tpa[1:t.n])
     @inbounds for i in 1:t.n
         trkil = t.tpa[i] * trmort
         if trkil >= t.tpa[i]
@@ -631,14 +655,10 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
         trkil > 0f0 && _fmscro_oldcrw_floor!(t, i)                                 # fmscro.f:146 (past FMSCRO's DSNAGS≤0 RETURN)
         _, _, rbio = jenkins_biomass(coef, sp, d)
         fs.bioroot += rbio * trkil                                                 # fmsadd.f:320 (XDCAY 1)
-        # FMKILL(1) ESTUMP (fmkill.f:76-78) for FIRKIL > 0.00001; PBURNYR = IYR (fmtret.f:137) ⇒ ISHAG = the cycle length
-        if s.control.lsprut && is_sprout[sp] == 1f0 && trkil > 0.00001f0
-            push!(s.control.cut_log, (species = Int32(sp), dstmp = d, prem = trkil,
-                                      plot = Int32(t.plot_id[i]), ishag = round(Int32, cyclen)))
-        end
     end
     _tr_fmsadd_head(s, yr, 1)
     isempty(pend) || fmsadd_bin!(s, pend, yr; ityp = 1, bolefn = _r6_snag_bolefn(s), idx = idx, firkil = fs.firkil)   # FMSADD(IYR,1) (fmtret.f:166)
+    fmkill_stumps!(s, round(Int32, cyclen))                                       # PBURNYR = IYR (fmtret.f:137) ⇒ ISHAG = the cycle length
     compute_density!(s)
     return true
 end

@@ -189,7 +189,7 @@ function _em_htg_large(s::StandState, i::Int, scale::Float32, avh::Float32, reld
             if iage != 0 && icyc == 0
                 ixage = iage + cur_year - iy1
                 if ixage < 40 && ixage > 10 && d < 9.0f0 && z <= 2.0f0
-                    zadj = 0.3564f0 * t.diam_growth[i] * scale
+                    zadj = 0.3564f0 * t.diam_growth[i] * round(scale * 10f0) / 10f0      # .3564*DG(I)*FINT/YR, left to right
                     closur = relden < 100.0f0 ? 1.0f0 : Float32(t.crown_ratio[i]) / 100.0f0
                     D && rpt(s, "(' ELEV',F6.1,'IXAGE',F5.0,'ZADJ',F10.4,'FINT',F6.0,'YR',F6.0,'DG',F10.3,'CLOSUR',F10.1)", p.elevation, Float32(ixage), zadj,
                              scale * 10f0, 10f0, t.diam_growth[i], closur)

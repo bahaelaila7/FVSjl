@@ -7,7 +7,7 @@ UT also keeps its species). The other cases use the stands as they are: units an
 trees or with dead ones only, units of FVS itself (2, 3, 4, 17), long ids, each kind of cut, activities, RESETAGE, fire, the debug output, NOCALIB, KT's site species, a run from year 0."""
 import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1]); tiered = here + '/../tiered'
-SKIP = ('s.key', 's.fst', 's_genrpt.txt', 'fort.1')       # fort.1: debug lines of BC's FMSVOL; _genrpt: a work file
+SKIP = ('s.key', 's.fst', 'fort.1')       # fort.1: debug lines of BC's FMSVOL
 
 def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON \()?[0-9a-f]{8}|\b20\d{6} ', '#', l).rstrip() for l in t.split('\n'))
 def K(name, *f): return f'{name:<10}' + ''.join(f'{"" if x is None else x:>10}' for x in f) + '\n'

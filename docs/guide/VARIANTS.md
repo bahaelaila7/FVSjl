@@ -1,9 +1,9 @@
-# Which variant is mine?
+# Variant selection
 
-Trees in Alabama do not grow like trees in Alaska. FVS has a [variant](GLOSSARY.md#variant) for each region, with its own species, formulas and site
-classes. Pick the one in which your stand lies, and write its two letters into the file: `variant: IE`.
+Tree growth differs between regions. FVS provides a [variant](GLOSSARY.md#variant) for each region, with its own species, equations and site
+classes. Select the variant of the region in which the stand is located, and specify its two-letter code in the file: `variant: IE`.
 
-| Where the stand is | Variant |
+| Location of the stand | Variant |
 |---|---|
 | **East** | |
 | Alabama, Arkansas, Florida, Georgia, Kentucky, Louisiana, Mississippi, North and South Carolina, Oklahoma, Tennessee, Texas, Virginia | [SN](../variants/SN.md) Southern |
@@ -32,9 +32,9 @@ classes. Pick the one in which your stand lies, and write its two letters into t
 | British Columbia | [BC](../variants/BC.md) British Columbia |
 | Ontario | [ON](../variants/ON.md) Ontario |
 
-Near a border the table is too coarse. The number of the national forest decides there, since every variant knows certain forests only. The Forest
-Service has [maps](https://www.fs.usda.gov/fvs/).
+The table is approximate near the borders of regions. In these areas the number of the national forest determines the variant, because each variant supports certain forests only. The Forest
+Service provides [maps](https://www.fs.usda.gov/fvs/).
 
-In Canada's variants the input and the results are metric.
+The Canadian variants use metric units for input and results.
 
-Each page lists the species and what is special about the variant.
+The page of each variant lists its species and particularities.

@@ -14,6 +14,8 @@
 *.dylib
 *.dll
 LocalPreferences.toml
+# compiled variants (FVSjl.prepare_variant)
+/variants/
 
 # Editor / OS
 .DS_Store
@@ -53,6 +55,7 @@ scratchpad/
 docs/node_modules/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+app/site/
 
 # pictures of a run started in this folder, stands of the guide
 /*.svs

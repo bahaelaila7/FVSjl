@@ -251,6 +251,8 @@ stem, using the Behre form-class taper. `h` = NORMHT (full predicted height), `i
 function cr_cftopk(tcf::Float32, mcf::Float32, d::Float32, h::Float32, vmax::Float32,
                    bark::Float32, itht::Int, stmp::Float32, topd::Float32)
     ahat, bhat, lcone = _behprm(vmax, d, h, bark)
+    # next to no volume (UT juniper of 1.1 in, 2 ft: 9E-11): BHAT = 1 - AHAT is rounded and FVS divides by zero
+    (tcf > 0f0 && ahat + bhat <= 0f0) && return (0f0, 0f0)
     htrunc = Float32(itht) / 100f0
     pht = 1f0 - htrunc / h; pht < 0f0 && (pht = 0f0)
     dtrunc = pht / (ahat * pht + bhat)
@@ -271,7 +273,7 @@ function cr_cftopk(tcf::Float32, mcf::Float32, d::Float32, h::Float32, vmax::Flo
             if dtrunc > dmrch
                 volt = _behre(htmrch, stump, ahat, bhat)
                 voltk = _behre(pht, stump, ahat, bhat)
-                mcf = mcf * voltk / volt
+                mcf = pht < stump ? mcf * voltk / volt : 0f0       # broken below the stump (cftopk)
             end
         else
             s3 = stump * stump * stump
@@ -432,11 +434,4 @@ function cr_nocut_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::NTuple{2
             return (0f0, 0f0)
         end
     return (max(v[1], 0f0), d >= c.sp_dbh_min[sp] ? max(v[4] + v[7], 0f0) : 0f0)
-end
-
-"CR total cubic on (d, h) with no top-kill (the FMCFMD oak-brush live bole basis)."
-function cr_snag_bole_cuft(s::StandState, sp::Int, d::Float32, h::Float32)::Float32
-    lg = h > 0f0 ? fmsvol_legacy(s, sp, d, h) : nothing    # METHC off NVEL: FMSVOL's CFVOL (legacy_vol.jl)
-    lg === nothing || return lg[1]
-    return cr_nocut_cuft(s, sp, d, h)[1]
 end

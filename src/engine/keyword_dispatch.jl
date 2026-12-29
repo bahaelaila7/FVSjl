@@ -1652,6 +1652,7 @@ function _thin_params(s::StandState, rec::KeywordRecord, icflag::Int32)
         (p1 < 0f0 && !(s.variant isa Ontario)) && (kerr!(s, 4); return nothing)   # (metric/vbase has no such test) initre.f THINPRSC (:3800ff) PRMS(1) < 0 ⇒ ERRGRO 4
         return (p1, f(3, 0f0), pr[3] ? 2f0 : 1f0, 0f0, 0f0, 0f0)   # PRMS(2)=KUTNOW + NPS (initre.f:1201-1208)
     elseif icflag == Int32(8) || icflag == Int32(12)
+        pr[3] || (v[3] = 999f0); pr[4] || (v[4] = eff)              # initre.f:1240-1241, ahead of SPDECD, whose KEYDMP shows them
         isp = _spdecd_field(s, rec, 5)
         isp === nothing && return nothing
         a6 = f(6, 0f0); a7 = f(7, 0f0)
@@ -1765,6 +1766,7 @@ function kw_setsite!(s::StandState, rec::KeywordRecord)
         _setsite_card_index!(s, s.variant, _ev_ifix(v[2]))
     end
     bamax  = pr[3] ? Float32(v[3]) : 0f0
+    pr[2] && (v[2] = prm1)                                      # initre.f:5716: SPDECD's KEYDMP shows it
     isp0   = _spdecd_field(s, rec, 4); isp0 === nothing && return   # initre.f:5731
     isp    = Float32(isp0)
     si     = pr[5] ? Float32(v[5]) : 0f0
@@ -1872,6 +1874,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         # (IFIX), ARRAY(3)=1.0 when blank (:6010), the species by SPDECD(2) — an alpha code, an index, ALL/blank/0, or
         # an SPGROUP name/−group; an undecodable code (ISP=−999: ERRGRO 4, spdecd.f:97-105) drops the card — then
         # OPNEW(IDT, 91/92/93/96, ARRAY(2..3)). MULTS (mults.f) applies it; see `active_multiplier`.
+        pr[3] || (v[3] = 1f0)                                       # initre.f:2363, ahead of SPDECD, whose KEYDMP shows it
         isp = _spdecd_field(s, rec, spfield)
         isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
@@ -2273,17 +2276,29 @@ function crn_state(c::Control, sp::Integer, year::Integer, lstart::Bool, def_dhi
             last = best
         end
         # crown.f statement 60 after the LSTART pass — which CRATET runs only `IF(MISSCR)`; with no missing crown cycle 1's
-        # activities fire in cycle 1's own (non-LSTART) CROWN and a DUB-FLAG multiplier simply persists.
-        (q == 0 && !lstart && icflg && c.crn_lstart_pass) && (mult = 1f0; icflg = false)
+        # activities fire in cycle 1's own (non-LSTART) CROWN and a DUB-FLAG multiplier simply persists. A species without
+        # records then never gets there (`IF(I1 .EQ. 0) GO TO 70`): its multiplier persists too.
+        (q == 0 && !lstart && icflg && c.crn_lstart_pass && _crn_at_start(c, sp)) && (mult = 1f0; icflg = false)
     end
     return (mult, dlow, dhi, icflg)
+end
+"Whether species `sp` had live records in CRATET's CROWN pass."
+_crn_at_start(c::Control, sp::Integer) = sp <= length(c.crn_lstart_sp) && c.crn_lstart_sp[sp]
+function crn_lstart_species!(s::StandState)
+    v = s.control.crn_lstart_sp
+    any(m -> m.kind === :crn, s.control.multipliers) || !isempty(s.control.crn_left) || s.control.ev_x.ppe !== nothing || return empty!(v)
+    fill!(resize!(v, MAXSP), false)
+    @inbounds for i in 1:s.trees.n
+        s.trees.species[i] > 0 && (v[s.trees.species[i]] = true)
+    end
+    return v
 end
 "Landscape runs: what CROWN leaves for the next stand, after the inventory's call (`lstart`) or that of the cycle which starts in `year`."
 function crn_keep!(P, s::StandState, year::Integer, lstart::Bool)
     c = s.control; (lstart && !c.crn_lstart_pass) && return
     (isempty(P.crn) && !any(m -> m.kind === :crn, c.multipliers)) && return
     x = [crn_state(c, sp, year, lstart, s.variant isa SoutheastAlaska ? 999f0 : 99f0) for sp in 1:MAXSP]
-    P.crn = lstart ? [i ? (1f0, lo, hi, false) : (m, lo, hi, i) for (m, lo, hi, i) in x] : x                       # crown.f statement 60
+    P.crn = lstart ? [i && _crn_at_start(c, sp) ? (1f0, lo, hi, false) : (m, lo, hi, i) for (sp, (m, lo, hi, i)) in enumerate(x)] : x                       # crown.f statement 60
     return
 end
 "CRNMLT, DLOW, DHI and ICFLG of every species as the projection of `s` leaves them for the next stand of the run; empty: the DATA values."
@@ -2578,7 +2593,7 @@ function _vol_method(s::StandState, rec::KeywordRecord, ierr::Int)::Int32
     if !(s.variant isa BritishColumbia || s.variant isa Ontario) && m in (1, 2, 3, 4, 7, 8)
         rpt_on(s) && ke(s, ierr == 48 ? 4532 : 4601, _a8(rec.name), m)
         errgro!(s, ierr)
-        m = Int32(6)
+        m = Int32(6); rec.values[7] = 6f0                           # ARRAY(7)=6: SPDECD's KEYDMP shows it
     end
     return m
 end
@@ -2927,6 +2942,7 @@ function htgstp!(s::StandState; fint::Float32 = 5f0)
     t = s.trees
     species_sort!(s)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
+    held = s.fire === nothing ? Int32[] : s.fire.crown_bypass
     for ev in _cycle_acts(s, s.control.htgstp_events)       # OPFIND(2,MYACT) order: (date, input order)
         isp = unsafe_trunc(Int, ev.params[1]); ht1 = ev.params[2]; ht2 = ev.params[3]
         prb = ev.params[4]; aveprb = ev.params[5]; stdpbr = ev.params[6]
@@ -2975,7 +2991,7 @@ function htgstp!(s::StandState; fint::Float32 = 5f0)
                     end
                     t.height[i] = toph
                     iod = t.crown_pct[i]                    # crown reduction (skip if bug-adjusted <0)
-                    if iod >= 0
+                    if iod >= 0 && !(i <= length(held) && held[i] > 0)      # ICR is negative after a fire that shortened the crown too (fmkill.f:94)
                         cn = (Float32(iod) / 100f0) * h - h + toph
                         new = floor(Int32, cn / toph * 100f0 + 0.5f0)
                         new < 5 && (new = Int32(5))
@@ -5620,7 +5636,8 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         else
             kerr!(s, 4)                             # KEYDMP + ERRGRO(.TRUE.,4)
         end
-    elseif kw == "NOTREES";  fl.notrees = true       # bare stand — no tree-data read
+    elseif kw == "NOTREES"                            # initre.f opt 82 (:2750-2753): LNOTRE and ESEZCR ⇒ INADV=1, also when
+        fl.notrees = true; s.control.ev_x.notrees = true; s.estab.inadv = true       # trees are read all the same (TREEDATA, DATABASE)
     elseif kw == "NOAUTOES"; _esnoau!(s, kw)               # initre.f opt-72
     elseif kw == "THINQFA"; kw_thinqfa!(s, rec, kr)   # 2-record keyword
     elseif kw == "SPGROUP"; kw_spgroup!(s, rec, kr)   # species group: name + next-record species list
@@ -5882,12 +5899,12 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
         # not in keywds.f's TABLE is ERRGRO(.TRUE.,1) FVS01 and is otherwise ignored.
         if wwpb_one_card(s, kw) && !s.control.dm_block_open
             kw_wwpb_one!(s, kw, rec, kr); continue
-        elseif kw in ext_stub_keywords(s.variant) || kw in disabled_insect_keywords(s)
+        elseif !s.control.dm_block_open && (kw in ext_stub_keywords(s.variant) || kw in disabled_insect_keywords(s))
             errgro!(s, 11); s.control.ext_stub_strict = true; continue
-        elseif unlinked_insect(s, kw)
+        elseif !s.control.dm_block_open && unlinked_insect(s, kw)
             kw == "WSBW" || errgro!(s, 11)                          # exbudl.f says nothing
             s.control.ext_stub_strict = true; continue
-        elseif s.control.ext_stub_strict && !(kw in FVS_BASE_KEYWORDS)
+        elseif s.control.ext_stub_strict && !s.control.dm_block_open && !(kw in FVS_BASE_KEYWORDS)
             fndkey_miss!(s, rec, kr); continue
         elseif s.control.dm_block_open && rec.status == KW_PARMS
             errgro!(s, 6; irecnt = kr.record_count); continue          # misin.f:135-142 (KODE < 0)

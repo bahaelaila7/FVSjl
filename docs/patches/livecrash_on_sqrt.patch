@@ -1,0 +1,55 @@
+--- a/canada/on/morts.f
++++ b/canada/on/morts.f
+@@ -663,7 +663,7 @@
+       ENDIF
+       TN=TN+P
+    30 CONTINUE
+-      IF(TN .EQ. 0.0)GO TO 35
++      IF(TN .EQ. 0.0 .OR. SD2SQN/TN .LT. 0.0)GO TO 35
+       DQ10N=SQRT(SD2SQN/TN)
+       IF(LZEIDE)THEN
+         DR10N=(SUMDR10N/TN)**(1./1.605)
+--- a/canada/on/volont.f
++++ b/canada/on/volont.f
+@@ -356,6 +356,11 @@
+      &    192.*T21*B2(J)*T30*T17 - 256.*T21*T30*S*T43 +
+      &     18.*T21*B2(J)*G2(J) + 18.*T48*T22*S - 144.*T21*S*T17 -
+      &    144.*T48*T30*G2(J)*T5 + 27.*T48*T30*T56 + 4.*T35*T5
++C     NO HEIGHT WITH THIS DIAMETER: NO MERCHANTABLE VOLUME (ZHT = 0).
++      IF (CA_H * T60 .LT. 0.0) THEN
++        ZHT = 0.0
++        RETURN
++      ENDIF
+       T62 = SQRT(CA_H * T60)
+       T69 = ((9.*T7*B2(J) - 72.*T7*T9 + 27.*T11*G2(J) +
+      &        27.*T7*T13 + 2.*T15 + 3.*T3*T62)/T15/T43)**(1.0/3.0)
+@@ -366,16 +371,26 @@
+       T79 = T73*CA_H
+       T84 = 1.0/K
+       T86 = 1.0/T69
+-      T88 = SQRT((27*T6*T69 - 72*T71*T69 + 2*T74*T75*K*T17 +
+-     &            36*T79*B2(J) + 144*T79*T9 + 12*T73*K)*T84*T86)
++      T88 = (27*T6*T69 - 72*T71*T69 + 2*T74*T75*K*T17 +
++     &            36*T79*B2(J) + 144*T79*T9 + 12*T73*K)*T84*T86
++      IF (T88 .LE. 0.0) THEN
++        ZHT = 0.0
++        RETURN
++      ENDIF
++      T88 = SQRT(T88)
+       T90 = SQRT(6.0)
+       T92 = T69*T88
+       T99 = T88*T73
+       T105 = T3*T69
+-      T118 = SQRT((27.*T6*T92 - 72.*T71*T92 - T88*T74*T75*K*T17 -
++      T118 = ((27.*T6*T92 - 72.*T71*T92 - T88*T74*T75*K*T17 -
+      &             18.*T99*T26 - 72.*T99*CA_H*S*G2(J) - 6.*T99*K -
+      &           324.*T105*B2(J)*K*G2(J) - 648.*T105*CA_H*T17 +
+      &             81.*T105*T22*K)*T84*T86/T88)
++      IF (T118 .LT. 0.0) THEN
++        ZHT = 0.0
++        RETURN
++      ENDIF
++      T118 = SQRT(T118)
+       R = -B2(J)*T1/4.0 - T3*T1*T88/36.0 + T90*T1*T118/36.0
+ 
+       ZHT = H*(1-R)

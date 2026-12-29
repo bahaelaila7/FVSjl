@@ -458,3 +458,9 @@ cards~ie_algconst ie report/keys/ie_algconst.key stands.db tiered/ie/stands.db c
 cards~ie_algnames ie report/keys/ie_algnames.key stands.db tiered/ie/stands.db
 cards~ie_iffail ie report/keys/ie_iffail.key stands.db tiered/ie/stands.db
 keys~ie_empty_quote ie report/keys/ie_empty_quote.key
+ci~notrees ci report/keys/ci_notrees.key stands.db tiered/ci/stands.db
+ls~defulmod ls report/keys/ls_defulmod.key stands.db tiered/ls/stands.db
+sn~cards3 sn report/keys/sn_cards3.key stands.db tiered/sn/stands.db
+sn~year0 sn report/keys/sn_year0.key stands.db tiered/sn/stands.db
+so~shrubs so report/keys/so_shrubs.key stands.db tiered/so/stands.db
+tt~orders tt report/keys/tt_orders.key stands.db tiered/tt/stands.db

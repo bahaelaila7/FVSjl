@@ -96,6 +96,7 @@ end
     # a name the keyword lacks stops the run, in both forms
     @test_throws "THINBBA has no parameter `speces`" tokey("stand:\n  - x:\n      - THINBBA: { year: 2010, speces: 3 }\n")
     @test_throws "thinbba has no parameter `species`" tokey("format: fvs-stand/v1\nstand:\n  treatments:\n    - thinbba: { year: 2010, ba: 80, species: 3 }\n")
+    @test_throws "unknown entry `thinning` of `stand:`" tokey("format: fvs-stand/v1\nstand:\n  thinning:\n    - thinbba: { year: 2010, ba: 80 }\n")
     # initre.f: the species of THINSDI is field 4, the diameters 5 and 6, the direction 7
     @test tokey("format: fvs-stand/v1\nstand:\n  treatments:\n    - thinsdi: { year: 2010, sdi: 200, species: 3, dmin: 5, dmax: 9, direction: 1 }\n")[1] ==
           "THINSDI   2010      200                 3         5         9         1"

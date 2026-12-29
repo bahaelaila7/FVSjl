@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vitepress dev .",
     "build": "vitepress build .",
+    "app": "DOCS_BASE=/docs/ vitepress build . --outDir ../app/site",
     "preview": "vitepress preview ."
   },
   "devDependencies": {

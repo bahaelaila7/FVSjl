@@ -1,0 +1,22 @@
+--- a/econ/ecvol.f
++++ b/econ/ecvol.f
+@@ -43,7 +43,8 @@
+       if (isCubic) then
+          logFt3Vol(treeId,:) = 0.0
+          logDibFt3(treeId,:) = 0.0
+-         do while (LOGDIA(logId+1,1) > 0.0)                              !Log loop, logId+1=top 1st log,
++         do while (logId <= MAX_LOGS)                                    !Log loop, logId+1=top 1st log,
++            if (.not. LOGDIA(logId+1,1) > 0.0) exit
+             logDibFt3(treeId,logId) = LOGDIA(logId+1,1)                  !1=scaling dib vs 2=predicted dib
+              if (LOGVOL(4,logId) > 0.0)                                  !Cubic-foot volumes requested for logs
+      &                         logFt3Vol(treeId,logId) = LOGVOL(4,logId) !4=gross cubic-feet
+@@ -52,7 +53,8 @@
+       else                                                               !BF volume
+          logBfVol(treeId,:) = 0.0                                        !Need to zero possibly previously computed logs
+          logDibBf(treeId,:) = 0.0
+-         do while (LOGDIA(logId+1,1) > 0.0)                              !Log loop, logId+1=top 1st log,
++         do while (logId <= MAX_LOGS)                                    !Log loop, logId+1=top 1st log,
++            if (.not. LOGDIA(logId+1,1) > 0.0) exit
+             logDibBf(treeId,logId) = LOGDIA(logId+1,1)                   !1=scaling dib vs 2=predicted dib
+             if (LOGVOL(1,logId) > 0.0)                                   !Board-foot volumes requested for logs
+      &                          logBfVol(treeId,logId) = LOGVOL(1,logId) !1=gross board-feet

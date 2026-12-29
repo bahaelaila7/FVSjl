@@ -141,7 +141,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     # FLAME>0), CRBURN (·.01, −1 = not set), SCH (−1 = not set); with no FLAMEADJ FLAME=−1, FLMULT=1, CRBURN=−1, SCH=−1.
     usrfl = flame_user > 0f0
     s.control.cfim.avh = s.plot.avg_height; s.control.cfim.atemp = atemp   # the FMPOFL of this year reads them too
-    fir_type = ""                            # the type behind FIRTYPE where it is not `fire_type` (USECFIM)
+    fir_type = ""                            # the crown fire type FMCANC sets (USECFIM)
     fire_type = "SURFACE"                    # FVS_BurnReport Fire_Type (fmcfir.f CFTMP); crown-fire branch overwrites
     # Effective crown-fraction-burned fed to the FMEFF crowning-kill term (fmeff.f:547-551, CURKIL = PMORT·FMPROB
     # + CRBURN·(FMPROB−PMORT·FMPROB)). FVS passes FMEFF the RESOLVED common CRBURN — the FMCFIR crown fraction
@@ -213,7 +213,6 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
                 cr = _pofl_fmcfir(s, models, mois, fb, unsafe_trunc(Int, wind), fire_wind_reduction(fs.percov),
                                   cf2.cbd, cf2.actcbh, dpmod)
                 crb, hpa, fire_type = cr.crburn, fb.hpa, cr.cftype
-                fir_type = fire_type
                 # RFINAL is FFE COMMON: this FMCFIR (past its CBD>0 return) overwrites it, and the next FMPOFL scenario
                 # whose own FMCFIR returns early (CBD 0) reports it as POTSRATE(3|4) (MEASURED FVSbc_up Fir.20 after the
                 # 2030 SIMFIRE: 24.85 m/min — the burn's RFINAL — where jl kept the 2020 moderate scenario's 0.10).
@@ -258,7 +257,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # FUELFOTO 1 5 + FUELFOTO 3 20: pass 1 applies (3,20), the re-entry (1,5) (instrumented sn/fmcba.f:293).
         if Int(year) == Int(s.control.cycle_year[1])
             any(>(0f0), fs.fmtba) || mr_fmcba_warn!(s)        # sn/fmcba.f:238: the warning again
-            sth, sts = fmcba_stfuel(s, ffe_dead_fuel_loading(coef, Int(s.plot.forest_type)); rank = 99)
+            sth, sts = fmcba_stfuel(s, ffe_dead_fuel_loading(coef, Int(s.plot.forest_type)); rank = 97)
             tba = fs.fmtba; totba = 0f0
             @inbounds for v in tba; totba += v; end
             @inbounds for isz in 1:11; _fmcba_dead_add!(s, isz, sth[isz], sts[isz], tba, totba, fs.covtyp); end
@@ -279,7 +278,6 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     end
     killed = 0f0; killed_ba = 0f0; killed_vol = 0f0
     v2t = coef_col(coef, :v2t)
-    is_sprout = coef_col(coef, :is_sprouting)            # ESTUMP sprout-species filter (fmkill.f:80 → estump.f)
     # BCROWN (fmeff.f:118-130): crown material burned, tons/ac → BURNCR (FVS_Consumption Consumption_Crowns + smoke).
     # A crown fire first burns CRBURN·PSBURN/100 of the crown debris still waiting to fall (CWD2B) — before this
     # fire's kills are pooled, so only earlier material burns. Only when FMEFF runs (the fire carries).
@@ -355,20 +353,6 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             ck_fire[i] = curkil; fs.firkil[i] += curkil            # FIRKIL(I) = FIRKIL(I) + CURKIL(I) (fmeff.f:546)
             t.tpa[i] -= curkil
             t.tpa[i] < 0f0 && (t.tpa[i] = 0f0)
-            # Fire-killed sprouting trees feed the ESUCKR stump-sprout pool exactly as cutting does: FVS
-            # fmkill.f:80 (ICALL=1, in GRADD after the fire) calls ESTUMP(ISP,DBH,FIRKIL,ITRE,ISHAG) for every
-            # record with FIRKIL>0.00001 — the SAME pool cuts.f:1713 fills. ISHAG = IY(ICYC+1)−BURNYR (yrs
-            # fire→cycle-end = sprout age); live stamp: SIMFIRE is booked at BURNYR=cycle-start ⇒ ISHAG = cyclen
-            # (=fint). Gated by LSPRUT (NOAUTOES/NOSPROUT turn it off) + the per-species is_sprouting flag, so
-            # NOAUTOES keeps the fire kill but suppresses the post-fire sprouts (the 456→177 TPA difference).
-            # esuckr! (simulate.jl, after the fire) then sprouts them. cut_log was freshly cleared by cuts! this
-            # cycle and cuts! runs BEFORE the fire, so these records append cleanly alongside any harvest cuts.
-            s.control.lsprut || curkil <= 0.00001f0 || itrnrm_add!(s, sp)
-            if s.control.lsprut && is_sprout[sp] == 1f0 && curkil > 0.00001f0     # fmkill.f:78 IF (FIRKIL(I) .GT. 0.00001) CALL ESTUMP
-                push!(s.control.cut_log,
-                      (species = Int32(sp), dstmp = d, prem = curkil,
-                       plot = Int32(t.plot_id[i]), ishag = _ishag))
-            end
             killed += curkil
             killed_ba += curkil * 0.005454154f0 * d * d   # fire-killed basal area (ft²/ac, fmfout.f:303)
             # fmfout.f:304-308: CS/LS/NE/SN report merch cubic (MCFV) killed, every other variant TOTAL cubic (CFV)
@@ -400,13 +384,22 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
             fs.bioroot += rbio * curkil
         end
         rannput!(s.rng, _fire_rng_save)                   # RANNPUT(SAVESO): roll back the fire's RANN draws
+        # FMKILL(1) (fmkill.f:80, in GRADD after the fire): ESTUMP for every record with FIRKIL > 0.00001, the pool cuts.f:1713 fills too;
+        # without LSPRUT (NOAUTOES, NOSPROUT) no sprouts follow.
+        fmkill_stumps!(s, _ishag)
         # fmeff.f:573-600 (ICALL=0): FMSVTOBJ(FIRTYPE), SVMORT(1,FIRKIL,IYR), TCWD2, FMSVOUT — the SVS fire pictures.
         # FIRTYPE (fmcfir.f:315-337 / fmburn.f:414-422): 1 active or conditional crown, 2 passive, 3 surface.
         if s.svs isa SVSState || dbg_any(s)
-            fir_type == "" && (fir_type = fire_type)
-            svs_fire!(s, Int(year), flame, fir_type == "PASSIVE" ? 2 :
-                      (fir_type == "ACTIVE" || fir_type == "COND_CRN") ? 1 :
-                      fir_type == "USER_DEF" ? (crburn > 0f0 ? (crburn < 100f0 ? 2 : 1) : 3) : 3, fwind)
+            ft = s.control.ev_x.firtype                                     # as the last FMCFIR left it, also when there is no canopy
+            if (sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0) || (usrfl && crburn != -1f0 && !(s.variant isa Union{CentralStates,Southern}))
+                ft = crburn > 0f0 ? (crburn < 100f0 ? 2 : 1) : 3            # fmburn.f:414-422, :523-531
+            elseif s.variant isa Union{CentralStates,Southern}
+                ft = 3                                                      # fmburn.f:496
+            elseif fir_type != ""
+                ft = fir_type == "PASSIVE" ? 2 : 1                          # FMCANC (USECFIM)
+            end
+            s.control.ev_x.firtype = ft
+            svs_fire!(s, Int(year), flame, ft, fwind)
         end
         # FMSADD(IYR,1) (fmeff.f:608): bin the fire-killed trees into snag records (R6 variants, fmsadd_bin!)
         tr && _tr_fmsadd_head(s, Int(year), 1)
@@ -509,7 +502,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     _sncs = s.variant isa Southern || s.variant isa CentralStates
     _alluser = sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0
     (flameadj && !(_sncs && fire_carries && !_alluser)) && (fire_type = "USER_DEF")
-    isempty(models) || (s.control.cfim.nfmods = length(models))
+    isempty(models) || (s.control.cfim.nfmods = _nfmods(models))
     if tr
         ifire = Int(fs.pburnyr) == Int(year) ? 2 : 1; fmd = isempty(models) ? 0 : Int(models[1][1]); ct = rpad(fire_type, 8)
         dbg(s, "FMBURN") && trf(s, "(' FMBURN CALLING FMFOUT, FLAME=',F7.2,' FMD=',I7,' IFIRE=',I2,' CFTMP=',A)", flame, fmd, ifire, ct)

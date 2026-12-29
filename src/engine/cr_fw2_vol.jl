@@ -525,6 +525,9 @@ end
     return Float32((x - Float32(c)) > 0.501f0 ? c + 1 : c)
 end
 
+# Large end of the butt log: the diameter at breast height; with a stump above 4.5 feet GETDIB leaves LOGDIA(1,.) at 0 (profile.f:1105).
+@inline _butt_dib(dibat, stump::Float32)::Float32 = stump > 4.5f0 ? 0f0 : dibat(4.5f0)
+
 "FW2 merch cubic VOL(4) (profile.f MERLEN→NUMLOG/SEGMNT→GETDIB→CUPFLG loop): buck stump→merch-top,
 sum per-log Smalian .00272708·(DIBL²+DIBS²)·LEN with inch-class DIBs (butt = dib at breast height),
 each log 0.1-rounded. `mtop` = inside-bark merch top = TOPD·BARK."
@@ -537,7 +540,7 @@ function _fw2_merch_cuft(dibat, h::Float32, mtop::Float32, stump::Float32, minle
     numseg = _nvb_numlog(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM)
     numseg == 0 && return 0f0
     loglen, numseg = _nvb_segmnt(opt, _NVB_R3_EVOD, lmerch, _NVB_R3_MAXLEN, minlen, _NVB_R3_TRIM, numseg)
-    dibl = _fw2_dclass(dibat(4.5f0))           # butt log large end = DIB class at breast height
+    dibl = _fw2_dclass(_butt_dib(dibat, stump))
     ht2 = stump; vol4 = 0f0
     @inbounds for i in 1:numseg
         ht2 += _NVB_R3_TRIM + loglen[i]

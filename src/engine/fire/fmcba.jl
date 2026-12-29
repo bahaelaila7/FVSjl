@@ -49,7 +49,7 @@ Only the last card of each kind applies (OPFIND count = J, OPGET(J)); an earlier
 fmburn.f:588 FMCBA(IYR,0) re-entry in the first year applies it. Each card is a whole replacement over the defaults, not a
 merge. ISWTCH is always 0 here (jl's SVSTART does not call FMCBA(IY(1),1)).
 """
-function fmcba_stfuel(s::StandState, deffuel; rank::Integer = -1)
+function fmcba_stfuel(s::StandState, deffuel; rank::Integer = _OP_OWN)
     hard = Float32[Float32(deffuel[i]) for i in 1:11]; soft = zeros(Float32, 11)
     fa = ffe_find(s, 2548)
     if !isempty(fa)
@@ -225,7 +225,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
         # the seam DBH 1.0777394 ⇒ PERCOV/WMULT ⇒ Midflame_Wind; FVSkt_g16 4718785010690 salvage; FVSsn_up 157577477010854
         # COMPRESS 1982: the merged CRWDTH ⇒ PERCOV ⇒ Flame_Len_Sev).
         cw = stored_crwdth(s, i)
-        (_nc_fm || _wc_fm || _pn_fm || _ec_fm) && (cw = clamp(cw, 0.5f0, 99.9f0))
+        # no limit here: CWCALC's 0.5 to 99.9 does not hold for a CWEQN equation (cwidth.f:48-60, nc/fmcba.f:276 CWIDTH=CRWDTH(I))
         cwrec[i] = cw
     end
     fs.cwrec = cwrec     # FMCFMD's CWHR reads this same CRWDTH(I) (ca/fmcfmd.f:230)
@@ -243,7 +243,12 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
                                                      (3.1415927f0 * cwrec[i] * cwrec[i] / 4f0 * pr)
     end
 
-    fs.fmtba = copy(tba)     # FMTBA (FMCOM) persists until the next FMCBA — FMCFMD's LPPDOM reads it (cr/tt/ut fmcfmd.f:805-820)
+    # FMTBA is summed under `IF (ITRN.GT.0)` (bm/fmcba.f:237-257, the same in every variant that has it): without a tree record
+    # FMCFMD reads that of the last year with trees. MEASURED FVSbm 41136536010497 (pilot BM-1-16, THINBTA of all trees in 2005,
+    # SIMFIRE 2014): fuel models 10/5/1 at 54/33/13. The variants with a local TBA (sn, cs, so, …) do not read `fs.fmtba` again.
+    _has_fmtba = !(s.variant isa Union{Southern,CentralStates,InlandEmpire,EasternMontana,Kootenai,SouthCentralOregon,BritishColumbia})
+    (t.n > 0 || !_has_fmtba || length(fs.fmtba) != nsp) &&
+        (fs.fmtba = copy(tba))     # FMTBA (FMCOM) persists until the next FMCBA — FMCFMD's LPPDOM reads it (cr/tt/ut fmcfmd.f:805-820)
     # cover type = the species with the most basal area; total BA for the decay split
     bamost = 0f0; covtyp = Int32(0); totba = 0f0
     @inbounds for ksp in 1:nsp

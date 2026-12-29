@@ -1,16 +1,16 @@
 # Bark beetles, tussock moth and budworm
 
-[All keywords](../KEYWORDS.md) · [How to read an entry](../KEYWORDS.md#how-to-read-an-entry)
+[All keywords](../KEYWORDS.md) · [Reading an entry](../KEYWORDS.md#reading-an-entry)
 
 ## Insect models — bark beetles (DFB / DFTM / MPB)
 
-> **What runs.** Current FVS programs no longer link these models and answer their keywords with FVS11. FVSjl runs them. For `DFTM` and the
-> options `POPDYN` (MPB), `GENDEFOL` and `SETPRBIO` (WSBW) the FVS code has faults, and FVSjl follows FVS with those repaired; see "Insect
-> models" in [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md). `BMIN`: see [Western pine beetle](pine-beetle.md).
+> **Availability.** Current FVS programs no longer include these models and reject their keywords with FVS11. FVSjl includes them. For `DFTM` and the
+> options `POPDYN` (MPB), `GENDEFOL` and `SETPRBIO` (WSBW) the FVS code contains faults; FVSjl follows FVS with these faults repaired; see "Insect
+> models" in [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md). `BMIN`: see [Westwide pine beetle](pine-beetle.md).
 >
-> **Where.** In every variant that has a host tree of the model:
+> **Variants.** Each model is available in every variant that contains a host species:
 >
-> | Block | Runs in | FVS11, no host tree |
+> | Block | Available in | FVS11, no host species |
 > |---|---|---|
 > | `DFB` | BC BM CA CI CR EC EM IE KT NC OC OP PN SO TT UT WC WS | AK CS LS NE ON SN |
 > | `DFTM` | the same and AK (subalpine fir) | CS LS NE ON SN |
@@ -18,19 +18,19 @@
 > | `WSBW` | every variant but CS and SN | CS SN (no message, as in stock FVS) |
 > | `BRUST` | every variant but AK | AK |
 >
-> In some of them no FVS program had the model. There the host tables come from those of other variants, species by species; "Insect models" in
-> [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md) lists the variants and the choices. Nobody has fitted or tested the models there.
+> For some of these variants no FVS program included the model. In these cases the host tables are derived from those of other variants, species by species; "Insect models" in
+> [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md) lists the variants and the choices. The models have not been fitted or tested for these variants.
 
 The three beetle and moth models are **keyword blocks**: each is opened by a single block keyword (`DFB`, `DFTM`, or `MPB`), reads its own
 sub-keyword cards until a matching `END`, and populates a per-stand model state (`s.dfb`,
 `s.dftm`, `s.mpb`). All three are gated: a stand that carries no block projects
-byte-identically, and the mortality/growth-loss seam fires only when the model's minimum
+byte-identically, and mortality and growth loss are applied only when the model's minimum
 stand conditions are met **and** an outbreak is scheduled or drawn for the current cycle.
-Each model reads its own private double-precision MINSTD random-number stream (seed 55329,
+Each model uses a separate double-precision MINSTD random-number stream (seed 55329,
 `RANNSEED`), never the FVS `ZRAND` stream, so its stochastic paths are reproducible
 independently of the rest of the projection.
 
-Use these when you want to project a named bark-beetle or defoliator outbreak on a host
+These keywords simulate an outbreak of a specific bark beetle or defoliator in a host
 stand: the **Douglas-fir beetle** (`DFB`) kills large (≥9″) Douglas-fir through a normal-draw
 "expected trees killed" model; the **Douglas-fir tussock moth** (`DFTM`) is a coupled
 population/defoliation model that converts percent-defoliation into growth-loss, top-kill, and
@@ -43,7 +43,7 @@ model runs only on variants whose host species is present.
 > mountain-pine-beetle opener is `MPB`. Everything up to the block's `END` is that model's
 > configuration. In the YAML form each block is one mapping key (`douglas_fir_beetle:` /
 > `tussock_moth:` / `mountain_pine_beetle:`) whose value is the ordered list of sub-keyword
-> entries, closed by `END` — exactly like the `ESTAB`/`FMIN`/`ECON` blocks.
+> entries, closed by `END`, as in the `ESTAB`/`FMIN`/`ECON` blocks.
 
 ---
 
@@ -63,7 +63,7 @@ beetle mortality.
 cards the model runs on its defaults (stochastic stand inclusion via `RANSTART`, auto-scheduled
 regional outbreaks via `RANSCHED`, a 4-year outbreak, 6.0 ± 2.0 DF killed/ac/yr).
 
-**Parameters:** *(none — a bare block opener; `END` closes the block)*
+**Parameters:** *(none; `END` closes the block)*
 
 **Example:**
 ```text
@@ -84,7 +84,7 @@ END
 #### MANSTART
 **What it does:** Deterministic stand-inclusion: the stand is included in **every** regional
 outbreak (`ISMETH=1`), skipping the stochastic per-stand inclusion draw. This is the
-deterministic outbreak path — pair it with `MANSCHED` for fully repeatable timing.
+deterministic outbreak method; combine it with `MANSCHED` for fully repeatable timing.
 
 **Parameters:** *(none)*
 
@@ -117,12 +117,12 @@ RANSTART
 #### MANSCHED
 **What it does:** Manually schedules a regional Douglas-fir-beetle outbreak at a given date
 (sets the scheduling mode to manual, `IDBSCH=1`, and records an OPNEW activity 2209). Repeat
-the card to schedule several outbreaks. The outbreak fires in whichever cycle contains the
+the card to schedule several outbreaks. The outbreak occurs in the cycle that contains the
 date; whether *this* stand is affected then depends on `MANSTART`/`RANSTART`.
 
 **Parameters:**
 
-- `date`(1) — outbreak date: calendar year (fires in the cycle whose window contains it), 1-based cycle number (1–40), or `0` (every cycle). Default `1` (cycle 1).
+- `date`(1) — outbreak date: calendar year (the outbreak occurs in the cycle that contains it), 1-based cycle number (1–40), or `0` (every cycle). Default `1` (cycle 1).
 
 **Example:**
 ```text
@@ -135,10 +135,10 @@ MANSCHED       2015.
 
 #### RANSCHED
 **What it does:** Auto-schedules regional outbreaks (`IDBSCH=2`, the default scheduling mode).
-Before the cycle loop, `DFBSCH` walks the `DFBRAN` stream (seeded at `ORSEED`) treating each
-draw as one year and firing an outbreak whenever a draw falls under the annual event
-probability, then waiting the minimum period before the next — snapping each outbreak to the
-enclosing FVS cycle. The generated outbreak cycles are what the per-cycle gate then matches.
+Before the cycle loop, `DFBSCH` reads the `DFBRAN` stream (seeded at `ORSEED`), treating each
+draw as one year and scheduling an outbreak whenever a draw is below the annual event
+probability. The minimum period must elapse before the next outbreak, and each outbreak is assigned to the
+FVS cycle that contains it. The resulting outbreak cycles are used by the test in each cycle.
 
 **Parameters:**
 
@@ -157,9 +157,9 @@ RANSCHED         15.      0.04     1985.
 
 #### RANNSEED
 **What it does:** Sets the seed of the DFB model's own random-number generator (`DFBRAN`,
-`ORSEED`). An even seed is bumped up by 1 to force an odd seed. Changing it changes every
+`ORSEED`). An even seed is increased by 1 to obtain an odd seed. Changing it changes every
 stochastic DFB realization (the `RANSTART` inclusion draw, the `EXYRMORT` normal deviate, and
-the `RANSCHED` schedule) while leaving the rest of the projection untouched.
+the `RANSCHED` schedule) but does not affect the rest of the projection.
 
 **Parameters:**
 
@@ -214,7 +214,7 @@ OLENGTH           6.
 
 #### STOPROB
 **What it does:** Overrides the model-computed stand-outbreak probability used by the
-`RANSTART` inclusion draw with a fixed user value (`EPIPRB`, `LEPI`). A value outside 0–1, or a
+`RANSTART` inclusion draw with a fixed user-defined value (`EPIPRB`, `LEPI`). A value outside 0–1, or a
 blank field, is ignored (the model then computes the probability from the stand's DF basal-area
 share).
 
@@ -232,7 +232,7 @@ STOPROB         0.75
 *Fixes the stand's outbreak-inclusion probability at 0.75 for the RANSTART draw.*
 
 #### MORTDIS
-**What it does:** Switches the mortality-distribution method from the default DBH-weighted
+**What it does:** Changes the mortality-distribution method from the default DBH-weighted
 allocation to the **basal-area** method (`LBAMOD`): the total DF kill is apportioned to each
 ≥9″ DF record by its share of ≥9″ DF basal area instead of its share of ΣDBH.
 
@@ -249,12 +249,11 @@ MORTDIS
 
 #### CUROUTBK
 **What it does:** Declares that an outbreak is already **in progress** at the start of the run
-(`LINPRG`), so the first cycle continues an existing outbreak rather than starting a fresh one.
+(`LINPRG`), so the first cycle continues an existing outbreak instead of starting a new one.
 Field 1 is how many years the outbreak has already run (used to look up the remaining fraction
 of the 4-year kill curve); field 2, if given, is the TPA of DF already killed (the remaining
 kill is then computed deterministically). If field 2 is blank, the already-killed count is read
-from the tree list's beetle-damage codes (`LINV`) — in FVSjl the tree reader carries no such
-codes, so it stays 0 and the remaining kill is drawn.
+from the tree list's beetle-damage codes (`LINV`); without such codes it is 0 and the remaining kill is drawn.
 
 **Parameters:**
 
@@ -268,16 +267,16 @@ CUROUTBK          2.       15.
 ```yaml
 - CUROUTBK: { year_in_outbreak: 2, killed_tpa: 15 }
 ```
-*Continues an outbreak already 2 years along with 15 DF/ac already killed.*
+*Continues an outbreak that has already lasted 2 years, with 15 DF/ac already killed.*
 
 #### WINDTHR
 **What it does:** Schedules a windthrow event at a given date (OPNEW activity 2210). On that
 cycle the model blows down a proportion of the eligible large, dominant trees (those in the
 upper stand-BA percentile above a minimum height), by species susceptibility; when a regional
-outbreak is also active that cycle and enough large Douglas-fir blow down, the downed DF feed
-extra beetle mortality (`OKILL`) into the outbreak kill. When a regional outbreak is scheduled
+outbreak is also active that cycle and enough large Douglas-fir blow down, the fallen DF add
+beetle mortality (`OKILL`) to that of the outbreak. When a regional outbreak is scheduled
 and enough large Douglas-fir blow down, the windthrow itself starts the outbreak. If too few
-stems qualify, the event moves to the next cycle.
+stems are eligible, the event is postponed to the next cycle.
 
 **Parameters:**
 
@@ -292,10 +291,10 @@ WINDTHR        2010.       0.6       25.
 ```yaml
 - WINDTHR: { date: 2010, proportion: 0.6, min_stems: 25 }
 ```
-*Blows down 60 % of eligible dominant stems in 2010 if at least 25 stems/ac qualify.*
+*Blows down 60 % of eligible dominant stems in 2010 if at least 25 stems/ac are eligible.*
 
 #### DEBUG / NODEBUG
-**What it does:** `DEBUG` makes the DFB model write its debug text to the main report; `NODEBUG` turns it off. Neither
+**What it does:** `DEBUG` makes the DFB model write its debug text to the main report; `NODEBUG` disables it. Neither
 affects the projection.
 
 **Parameters:** *(none)*
@@ -337,16 +336,16 @@ DFBOUT
 
 ### Douglas-fir tussock moth (DFTM)
 
-> Rejected by current FVS (FVS11). FVSjl runs a repaired version; see "What runs" above.
+> Rejected by current FVS (FVS11). FVSjl runs a repaired version; see "Availability" above.
 
 The Douglas-fir tussock moth model (`dftm/*.f`) is a coupled population/defoliation model on
 Douglas-fir and grand/white fir. When a regional outbreak is scheduled, the model forces the
 outbreak cycle to a fixed 5-year base period, classifies the host trees into DFTM size/foliage
 classes, integrates the upper (regional) and lower (tree-class) population equations to a
 per-class percent branch-defoliation, then maps defoliation → foliage-biomass loss →
-diameter/height growth-loss, top-kill, and mortality back onto the host records. It is by far
-the most elaborate of the three models.
-The block is far larger than DFB/MPB — most sub-keywords tune the population model's internal
+diameter/height growth-loss, top-kill, and mortality back onto the host records. It is
+the most complex of the three models.
+The block is considerably larger than those of DFB and MPB. Most sub-keywords adjust the population model's internal
 coefficient arrays (B0/R0/B1) or the egg/biomass distributions; the commonly-used ones are the
 start method, the schedule, the host toggles, the report level, and the RNG seed.
 
@@ -356,7 +355,7 @@ stand. Every card up to the matching `END` is read as DFTM configuration; with n
 cards the model runs on the Blue-Mountains default coefficients (both hosts on, deterministic
 `MANSTART` start method, redistribution on, biomass method 4, report level 2).
 
-**Parameters:** *(none — a bare block opener; `END` closes the block)*
+**Parameters:** *(none; `END` closes the block)*
 
 **Example:**
 ```text
@@ -441,7 +440,7 @@ MANSCHED       2015.
 
 #### RANSCHED
 **What it does:** Auto-schedules regional outbreaks (`ITMSCH=2`): the model draws outbreak years
-off the `TMRANN` stream at the given annual probability and minimum spacing, counting forward
+from the `TMRANN` stream at the given annual probability and minimum spacing, counting forward
 from the last recorded outbreak.
 
 **Parameters:**
@@ -460,7 +459,7 @@ RANSCHED         25.      0.08     1980.
 *Auto-schedules outbreaks ≥25 years apart at 8 %/yr, counting from 1980.*
 
 #### NODFRUN
-**What it does:** Turns off simulation on **Douglas-fir** (`LDF=false`); the outbreak then acts
+**What it does:** Disables simulation on **Douglas-fir** (`LDF=false`); the outbreak then acts
 only on grand/white fir.
 
 **Parameters:** *(none)*
@@ -475,7 +474,7 @@ NODFRUN
 *Excludes Douglas-fir from the tussock-moth outbreak.*
 
 #### NOGFRUN
-**What it does:** Turns off simulation on **grand/white fir** (`LGF=false`); the outbreak acts
+**What it does:** Disables simulation on **grand/white fir** (`LGF=false`); the outbreak acts
 only on Douglas-fir.
 
 **Parameters:** *(none)*
@@ -506,7 +505,7 @@ RANNSEED      24680.
 ```yaml
 - RANNSEED: { seed: 24680 }
 ```
-*Reseeds the tussock-moth random stream to 24681 (bumped to odd).*
+*Reseeds the tussock-moth random stream to 24681 (an even seed is made odd).*
 
 #### REPORT
 **What it does:** Sets the DFTM report verbosity (`ITMREP`); higher is more detailed. Does not
@@ -603,7 +602,7 @@ PROBMETH          2.       1.0
 **What it does:** Selects the foliage-biomass assignment method (`IBMTYP`, 1–4) that gives each
 host tree its nominal-branch foliage biomass and percent-new-foliage feeding the defoliation
 integrator. Method 2 is the fully deterministic Hatch-Mika regression; methods 1/3/4 add normal
-errors drawn off the `TMRANN` stream. Out-of-range values are ignored.
+errors drawn from the `TMRANN` stream. Out-of-range values are ignored.
 
 **Parameters:**
 
@@ -637,7 +636,7 @@ DFBIOMAS       220.0      60.0      28.0      12.0
 ```yaml
 - DFBIOMAS: { biomass_mean: 220, biomass_sd: 60, pctnew_mean: 28, pctnew_sd: 12 }
 ```
-*Retunes the Douglas-fir foliage-biomass and percent-new-foliage distributions.*
+*Changes the Douglas-fir foliage-biomass and percent-new-foliage distributions.*
 
 #### RANLARVA
 **What it does:** Sets a **random** egg-mass distribution (`IEGTYP=1`) for one host: the mean,
@@ -753,8 +752,8 @@ NPV2
 *Applies the standard nucleopolyhedrosis-virus mortality override.*
 
 #### REDIST / NOREDIST
-**What it does:** Control larval redistribution across the stand. `REDIST` turns it on and sets
-its coefficient (`B0(62)`); `NOREDIST` turns it off (coefficient 0).
+**What it does:** Control larval redistribution across the stand. `REDIST` enables it and sets
+its coefficient (`B0(62)`); `NOREDIST` disables it (coefficient 0).
 
 **Parameters:** (`REDIST`)
 
@@ -772,7 +771,7 @@ NOREDIST
 #### TMPARMS
 **What it does:** Sets a single element of the population-model coefficient arrays by (row,
 column). Rows 2–12 address `B0`, rows 19–21 address `R0`, rows 22–25 address `B1`; the column
-is 1–6. A deep-tuning hook for the integrator.
+is 1–6. The keyword is intended for detailed calibration of the model.
 
 **Parameters:**
 
@@ -790,12 +789,12 @@ TMPARMS           5.        3.      0.02
 *Overrides one upper-module (B0) coefficient.*
 
 #### PUNCH
-**What it does:** Writes what each tussock moth outbreak starts from to a file: the tree classes and the model's parameters. The
-unit is that of an `OPEN` card, else the file is `fort.<unit>`. No effect on the projection.
+**What it does:** Writes the initial state of each tussock moth outbreak to a file: the tree classes and the model parameters. The
+file is the one that an `OPEN` card assigned to the unit, otherwise `fort.<unit>`. No effect on the projection.
 
 **Parameters:**
 
-- `unit`(1) — output unit number (>0 enables the dump).
+- `unit`(1) — output unit number (>0 enables the output).
 
 **Example:**
 ```text
@@ -804,7 +803,7 @@ PUNCH            30.
 ```yaml
 - PUNCH: { unit: 30 }
 ```
-*Dumps the tussock-moth parameters to unit 30.*
+*Writes the tussock-moth parameters to unit 30.*
 
 #### DATELIST
 **What it does:** Requests a date-list report of scheduled outbreaks. Report-only; no state
@@ -839,15 +838,15 @@ file. Recognized (the supplemental record is consumed), no projection effect in 
 
 The mountain pine beetle model (`lpmpb/*.f`) drives lodgepole-pine mortality. Its default path
 is the deterministic **Cole (1983) rate-of-loss** epidemic: each cycle in which an outbreak
-fires and the stand meets the minimum condition (≥1 LP record, ≥1 TPA of LP ≥4.5″), the model
+occurs and the stand meets the minimum condition (≥1 LP record, ≥1 TPA of LP ≥4.5″), the model
 bins the lodgepole by DBH size class, runs the Cole survival recursion over the outbreak years
 (initial mortality by class × a per-class Q survival raised to the running dead count), converts
 the class survival into a proportion killed, and raises each lodgepole record's periodic
-mortality accordingly.  An alternative **population-dynamics** path (`POPDYN`) models beetle
-population and tree resistance; the FVS code behind it has faults, and FVSjl follows FVS with those repaired. Many sub-keywords
+mortality accordingly. An alternative **population-dynamics** path (`POPDYN`) models beetle
+population and tree resistance; the corresponding FVS code contains faults, and FVSjl follows FVS with these faults repaired. Many sub-keywords
 belong only to the population-dynamics / pheromone-baiting model and have **no effect** on the
-default Cole mortality path — those are read (with their trailing data records) and do
-nothing there, as in FVS.
+default Cole mortality path — these are read (with their trailing data records) but
+not used, as in FVS.
 
 #### MPB
 **What it does:** Opens the mountain pine beetle block and activates the model for the stand
@@ -855,7 +854,7 @@ nothing there, as in FVS.
 cards the model runs the default Cole rate-of-loss path on its default class mortality/survival
 tables (10 size classes, up to 10 outbreak years).
 
-**Parameters:** *(none — a bare block opener; `END` closes the block)*
+**Parameters:** *(none; `END` closes the block)*
 
 **Example:**
 ```text
@@ -874,7 +873,7 @@ END
 #### MPBSTART / MANSTART
 **What it does:** Schedule a mountain-pine-beetle outbreak at a date (OPNEW activity 555,
 `MPBON=1`); the two spellings are equivalent. When the cycle containing the date arrives and the
-stand meets the minimum condition, the outbreak fires deterministically. Repeat the card for
+stand meets the minimum condition, the outbreak occurs deterministically. Repeat the card for
 several outbreaks.
 
 **Parameters:**
@@ -894,8 +893,8 @@ MPBSTART       2015.
 **What it does:** Stochastic-inclusion outbreak method (`LRANST`): starting at a given date, each
 eligible cycle the model computes the stand-outbreak probability (`MPOTPR`, a logistic in the
 lodgepole basal-area share and stand relative density, requiring average LP DBH ≥6″, ≥25 % of
-BA in LP, ≥20 % of relative density in LP, and ≥40 LP TPA) and draws `MPRANN` against it,
-firing when the draw succeeds.
+BA in LP, ≥20 % of relative density in LP, and ≥40 LP TPA) and draws `MPRANN` against it;
+the outbreak occurs if the draw succeeds.
 
 **Parameters:**
 
@@ -946,7 +945,7 @@ PRBSCALE         0.8
 
 #### RANNSEED
 **What it does:** Sets the seed of the MPB model's random-number generator (`MPRANN`, `ORSEED`);
-an even seed is bumped to odd. Governs the `RANSTART` inclusion draw (the only stochastic branch
+an even seed is increased by 1. Governs the `RANSTART` inclusion draw (the only stochastic branch
 of the default path).
 
 **Parameters:**
@@ -1014,7 +1013,7 @@ INITMORT          0.        0.     0.004     0.013     0.021     0.035      0.05
 ```yaml
 - INITMORT: { class1: 0, class2: 0, class3: 0.004, class4: 0.013, class5: 0.021, class6: 0.035, class7: 0.05 }
 ```
-*Retunes the first-year mortality fractions by lodgepole size class.*
+*Changes the first-year mortality fractions by lodgepole size class.*
 
 #### QVALUES
 **What it does:** Overrides the Cole **Q survival** values by size class (`PRNOIN`, the
@@ -1032,12 +1031,12 @@ QVALUES           1.        1.     0.994     0.982     0.965     0.909     0.743
 ```yaml
 - QVALUES: { class1: 1, class2: 1, class3: 0.994, class4: 0.982, class5: 0.965, class6: 0.909, class7: 0.743 }
 ```
-*Retunes the per-class Q survival values driving the epidemic recursion.*
+*Changes the per-class Q survival values driving the epidemic recursion.*
 
 #### CURRMORT
 **What it does:** Supplies the **current** (already-observed) mortality by size class (`CURRMR`)
 and schedules a cycle-1 outbreak, so the first-cycle Cole epidemic starts from the observed
-attack rather than the natural initial mortality. Fields 1–7 set classes 1–7; a trailing record
+attack instead of the natural initial mortality. Fields 1–7 set classes 1–7; a trailing record
 supplies classes 8–10. Sets the current-mortality mode (`LCURMR`).
 
 **Parameters:**
@@ -1051,13 +1050,13 @@ CURRMORT          0.        0.        1.        2.        3.        1.        0.
 ```yaml
 - CURRMORT: { class1: 0, class2: 0, class3: 1, class4: 2, class5: 3, class6: 1, class7: 0 }
 ```
-*Seeds the cycle-1 epidemic with observed current mortality by size class.*
+*Initializes the cycle-1 epidemic with observed current mortality by size class.*
 
 #### INVMORT
 **What it does:** Uses **inventoried** attack data from the tree list (`LINVMR`): trees flagged
 as successfully attacked (damage agent 2 / severity 3) are summed into the infested count per
-size class that seeds the cycle-1 epidemic. On stands without MPB damage codes this contributes
-nothing.
+size class that initializes the cycle-1 epidemic. On stands without MPB damage codes it has no
+effect.
 
 **Parameters:** *(none)*
 
@@ -1068,12 +1067,12 @@ INVMORT
 ```yaml
 - INVMORT: {}
 ```
-*Seeds the epidemic from inventoried lodgepole-attack codes in the tree list.*
+*Initializes the epidemic from inventoried lodgepole-attack codes in the tree list.*
 
 #### POPDYN / NOPOPDYN
 > The FVS population-dynamics code relies on unsaved local variables. FVSjl follows the code with those repaired (docs/patches/insects_mpb_popdyn.patch).
 
-**What it does:** `POPDYN` switches to the beetle **population-dynamics** path (`LPOPDY`, the
+**What it does:** `POPDYN` selects the beetle **population-dynamics** path (`LPOPDY`, the
 `MPBDRV`/`MPGR` tree-resistance epidemic) instead of the default Cole rate-of-loss.
 `NOPOPDYN` selects the rate-of-loss path (the default) and optionally the Q-value bounding
 method: field 1 ≥1 selects the Bousfield-bounded Q, 0 the simple Q.
@@ -1092,12 +1091,12 @@ NOPOPDYN          1.
 *Runs the Cole rate-of-loss path with the Bousfield-bounded Q survival.*
 
 `POPDYN` also writes the points of its plots to `fort.20`, unless `NOMPBGRF` is given: unformatted records of 11 four-byte reals (day, then the
-ten plotted quantities), each between two 4-byte record lengths as gfortran writes them. The file starts again after each printed plot, so it
-holds the last epidemic. FVSjl writes it with the main text report only.
+ten plotted quantities), each between two 4-byte record lengths as gfortran writes them. The file is rewritten after each printed plot, so it
+contains the last epidemic. FVSjl writes it with the main text report only.
 
 #### LATITUDE
 **What it does:** Sets the forest latitude (`FORLAT`) used by the population-dynamics
-resistance/emergence model. Inert on the default Cole path.
+resistance/emergence model. It has no effect on the default Cole path.
 
 **Parameters:**
 
@@ -1113,7 +1112,7 @@ LATITUDE        47.0
 *Sets the forest latitude to 47° for the population-dynamics model.*
 
 #### DEBUG / NODEBUG
-**What it does:** `DEBUG` makes the MPB model write its debug text to the main report; `NODEBUG` turns it off. Neither
+**What it does:** `DEBUG` makes the MPB model write its debug text to the main report; `NODEBUG` disables it. Neither
 affects the projection.
 
 **Parameters:** *(none)*
@@ -1134,14 +1133,14 @@ These cards are read with either mortality model, but only the population model 
 |---|---|
 | `BEETLES` | (1) beetles per acre at the start, default 500. |
 | `CRITAD` | (1) beetles per unit of bark surface that kill a tree, default 1.5. |
-| `AMP` | (1), (2) by how much a tree that sends out attractant seems larger, default 1200 and 600. |
-| `AGGTHRES` | Threshold at which beetles gather: (1) value 1.7, (2) largest 3.0, (3) smallest 1.7, (4) tolerance of the calibration 0.2. |
+| `AMP` | (1), (2) apparent size increase of a tree that emits attractant, default 1200 and 600. |
+| `AGGTHRES` | Threshold at which beetles aggregate: (1) value 1.7, (2) largest 3.0, (3) smallest 1.7, (4) tolerance of the calibration 0.2. |
 | `GENOTYPE` | (1) number of genotypes, 1–3, default 2, (2)–(4) feet each can fly, default 3000, 500, 500. |
 | `STRONG` | (1) share of beetles in the first, strong genotype, default 0.95. |
 | `HABSUIT` | (1) suitability of the habitat, default 1. |
 | `STNDSIZE` | (1) size of the stand in acres, default 640. |
 | `EMERINC` | (1) number of steps in which beetles emerge, default 10. |
-| `BETTER` | (1)–(4) weight of each tree attribute when trees are put into classes, default 1 and 4. |
+| `BETTER` | (1)–(4) weight of each tree attribute in the classification of trees, default 1 and 4. |
 | `ACTSRF` | Yearly values: bark surface actually killed, for calibration. |
 | `AGGPHERM`, `REPPHERM` | Yearly values: multipliers of the population for attracting, repelling pheromones. |
 | `PSFOUND`, `PSDBHLIM`, `PSPKILL` | Preventive spraying, yearly values: share of the target surface found and sprayed, smallest DBH treated, share of landing beetles killed. |
@@ -1173,26 +1172,26 @@ END
 
 ## Western spruce budworm (WSBW)
 
-Defoliation by the budworm lowers the growth of firs, spruces and Douglas-fir, kills trees and tops. You either give the
-defoliation (`DEFOL`) or let the population model BUDLITE compute it (`GENDEFOL`). It runs in **every variant but CS and SN**.
-There the block is left unread without a message, as in FVS (each card in it then raises FVS01). FVSjl can run it although
-the released FVS programs no longer can; see [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md).
+Defoliation by the budworm reduces the growth of firs, spruces and Douglas-fir and causes topkill and mortality. The
+defoliation is either specified (`DEFOL`) or computed by the population model BUDLITE (`GENDEFOL`). The model is available in **every variant except CS and SN**.
+In these two variants the block is not read and no message is given, as in FVS (each card in it then raises FVS01). The model is available in FVSjl although
+the released FVS programs no longer include it; see [FVS_SOURCE_BUGS.md](../../FVS_SOURCE_BUGS.md).
 
 #### WSBW
-**What it does:** Opens the block; `END` closes it. The keywords in between:
+**What it does:** Opens the block; `END` closes it. The block accepts the following keywords:
 
 | Keyword | Fields and effect |
 |---|---|
 | `DEFOL` | (1) date, (2) species, 0 = all hosts, (3) part of the crown (tree size and third), 0 = all, defoliation in percent of (4) new, (5) one year old, (6) two years old, (7) older foliage. |
-| `SETPRBIO` | Foliage at the start: (1) date, (2) species, (3) part of the crown, share still there of (4) one year old, (5) two years old, (6) older foliage, default 1. |
-| `GENDEFOL` | Defoliation comes from BUDLITE. (1) 1 = an outbreak is going on, (2) year in which the last one started, default 1950. |
-| `OBSCHED` | When outbreaks come: (1) 1 start drawn from the regional record, end when there is little defoliation left (default); 2 start and end drawn; 3 from year (2) to (3), (4) to (5), (6) to (7); 4 the first from (2), then until the end of the run. |
+| `SETPRBIO` | Foliage at the start: (1) date, (2) species, (3) part of the crown, share remaining of (4) one year old, (5) two years old, (6) older foliage, default 1. |
+| `GENDEFOL` | Defoliation is computed by BUDLITE. (1) 1 = an outbreak is in progress, (2) year in which the last one started, default 1950. |
+| `OBSCHED` | Timing of outbreaks: (1) 1 start drawn from the regional record, end when there is little defoliation left (default); 2 start and end drawn; 3 from year (2) to (3), (4) to (5), (6) to (7); 4 the first from (2), then until the end of the run. |
 | `OUTBRLOC` | (1) region of that record: 1 Southwest, 2 Northwest (default), 3 Montana; (2) seed. |
-| `WEATHER` | (1) 1 = weather varies at random (default), 2 = averages; (2) unit, default 40; (3) seed; (4) source: 1 stations of the model (default, two more records), 2 a file of your own, 3 daily RAWS data (next records: file name, first and last year); (5) station, default 20; (6) state, default 7. |
-| `PARASITE`, `FQUALDEV`, `FQUALWT` | (1) 1 = during an outbreak parasitism rises, larvae take longer, pupae weigh less (default); 2 = it stays the same. |
+| `WEATHER` | (1) 1 = weather varies at random (default), 2 = averages; (2) unit, default 40; (3) seed; (4) source: 1 stations of the model (default, two more records), 2 a user-supplied file, 3 daily RAWS data (next records: file name, first and last year); (5) station, default 20; (6) state, default 7. |
+| `PARASITE`, `FQUALDEV`, `FQUALWT` | (1) 1 = during an outbreak parasitism increases, larval development takes longer and pupal weight decreases (default); 2 = no change. |
 | `NEMULT` | (1) group of natural enemies 1–4, (2)–(4) multipliers of their effect, default 1. |
 | `BWSPRAY` | (1) 1 = in year (2), 2 = when defoliation exceeds (2) percent; (3) stage: 1 fourth, 2 fifth, 3 sixth instar; (4) percent killed; (5) greatest number per outbreak, default 1. |
-| `DAMAGE` / `NODAMAGE` | Table of the damage to each tree class / none (default). |
+| `DAMAGE` / `NODAMAGE` | Table of the damage to each tree class / no table (default). |
 | `PERDAM` / `NOPERDAM` | The same for each cycle / none (default). |
 | `BWOUTPUT` | (1)–(7) 1 = write `<stem>_WITHIN.TAB`, `_CANOPY`, `_DEFSUM`, `_PARAMS`, `_ANNUAL`, `_DEFOL`, `_DYNAMICS`. |
 | `RECOVERY` | FVS prints "under development". No effect. |

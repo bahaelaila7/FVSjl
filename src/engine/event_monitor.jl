@@ -1083,6 +1083,14 @@ function _ev_reldsp(s::StandState)::Vector{Float32}
     end
     return v
 end
+"RELDSP of the last DENSE, before this cycle's mortality: `prob` = PROB of the first records of the list."
+function _ev_reldsp(s::StandState, prob::AbstractVector{Float32})::Vector{Float32}
+    t = s.trees; n = min(length(prob), t.n); keep = t.tpa[1:t.n]
+    @inbounds for i in 1:t.n; t.tpa[i] = i <= n ? prob[i] : 0f0; end
+    v = _ev_reldsp(s)
+    copyto!(t.tpa, keep)
+    return v
+end
 
 # BCCFSP(I) / ACCFSP(I) (evldx.f MYSTR 11200/11300): the before/after-thin CCF of species I, SPGROUP −I (summed in the
 # group's member order) or all species (I = 0, summed 1..MAXSP). ACCFSP is undefined in phase 1.
@@ -1979,7 +1987,12 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     # records `ev_x.cutrecs` (in that slot order) carry every attribute the sum reads; the other slots have WK4 = 0.
     nrec = cut ? length(ex.cutrecs) : t.n
     fvscyc = Int(c.cycle) + 1
-    @inbounds for r in 1:nrec
+    # After the cuts (phase 2) the records without trees are gone: TREDEL at the entry of CUTS (cuts.f:255-275) put the last ones in their
+    # slots, which changes the order of the sum. MEASURED FVScs CS-1-45 2101: 163.2480 against SPMCDBH(1,0,0) = 163.2479 before the cuts.
+    ord2 = !cut && c.ev_phase >= 2 ? _tredel_order(t) : nothing
+    ord2 === nothing || (nrec = length(ord2))
+    @inbounds for r0 in 1:nrec
+        r = ord2 === nothing ? r0 : ord2[r0]
         if cut
             cr = ex.cutrecs[r]
             sp = Int(cr.sp); d = cr.dbh; h = cr.ht; imc = Int(cr.imc); pid = Int(cr.plot)
@@ -2046,6 +2059,19 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
     return acc
 end
 const _EV_NOF32 = Float32[]
+"The slots of the live records as TREDEL leaves them (tredel.f: the lowest vacated slot takes the highest surviving record), `nothing` = no change."
+function _tredel_order(t)
+    n = t.n; any(i -> t.tpa[i] <= 1f-10, 1:n) || return nothing
+    o = Int[]; hi = n
+    for i in 1:n
+        i > hi && break
+        t.tpa[i] > 1f-10 && (push!(o, i); continue)
+        while hi > i && t.tpa[hi] <= 1f-10; hi -= 1; end
+        hi > i || break
+        push!(o, hi); hi -= 1
+    end
+    return o
+end
 # MISGET(I,IDMR): IMIST(I) in the builds that link mistoe/misget.f, IDMR = 0 from base/exmist.f in the rest (SN/CS/LS/NE/ON
 # source lists). MEASURED FVSne_up: a .tre DMR column leaves SPMCDBH(8,…) = 0 (jl had read the input rating).
 @inline _ev_misget(s::StandState, i::Int) = _dm_report_variant(s.variant) ? Int(s.trees.dmr[i]) : 0
@@ -2383,6 +2409,8 @@ _ev_code!(s) = (x = s.control.ev_x; x.code === nothing && (x.code = EvCode()); x
 function ev_carry!(s, prev)
     x = s.control.ev_x; p = prev.control.ev_x
     x.xreg = copy(p.xreg); x.lreg = copy(p.lreg); x.xureg = copy(p.xureg)
+    grown = prev.density.sdi_cycle >= 0; x.sumprb_set = p.sumprb_set
+    x.atsdix0 = grown ? prev.density.atsdix : p.atsdix0; x.fmkod0 = grown && prev.fire !== nothing && prev.fire.active ? p.hab_kodtyp : p.fmkod0
     p.code === nothing && return
     q = p.code::EvCode; e = _ev_code!(s)
     ev_tst5!(q, prev); copyto!(e.tst5, q.tst5)

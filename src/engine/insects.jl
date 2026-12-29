@@ -66,7 +66,7 @@ function insect_gradd!(s::StandState, wk2::Vector{Float32}, fint::Float32; misto
     w = s.wsbwe; bw = w !== nothing && w.active && w.go; tm = s.dftm !== nothing && s.dftm.active && s.dftm.cyc_go
     if bw || tm
         dbg_sec!(s, :ffert)
-        fertilizer_growth!(s; fint = fint)                 # grincr.f:564 FFERT and gradd.f:79 come before TMCOUP and BWECUP
+        fertilizer_growth!(s; fint = fint, prob = prob)                 # grincr.f:564 FFERT and gradd.f:79 come before TMCOUP and BWECUP
         dbg_sec!(s, :gradd)
         gradd_dg_scale!(s, fint)
         s.control.gradd_dg_done = true

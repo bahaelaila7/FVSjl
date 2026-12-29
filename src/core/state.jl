@@ -213,6 +213,10 @@ Base.@kwdef mutable struct EvExtra
     age0::NTuple{3,Int32} = (Int32(-1), Int32(-1), Int32(0))      # landscape runs: the cycle whose row keeps the age from before the last RESETAGE; that reset's year and age (ldsum.f)
     fmmain_cycle::Int32 = Int32(-1)       # the cycle (0-based) of the last FMMAIN, which sets FIRE to 0 before anything burns (fmmain.f:57)
     rfinal::Float32 = 0f0
+    sumprb_set::Bool = false                     # metric/strp/estab.f SUMPRB is 1.1 since a tally with trees; kept from stand to stand
+    fmkod0::Int32 = Int32(0)                     # FMKOD and ATSDIX as the stand before this one left them (0 for the first): FMSDIT and GRINCR set them
+    atsdix0::Float32 = 0f0                       # in cycle 1, after SVSTART's FMCBA has read them for the first stand picture
+    firtype::Int = 0                             # FIRTYPE (COMMON /FMFCOM/): 1 active or conditional crown, 2 passive, 3 surface; FMCFIR leaves it alone without a canopy
     pottyp::NTuple{2,Float32} = (0f0, 0f0)
     org_occ::Float32 = 0f0                       # ORGANON OCC / OAHT (EXECUTE2 OCC2/OAHT2; GETORGV ⇒ ORG%CC / ORGAHT)
     org_oaht::Float32 = 0f0
@@ -236,6 +240,7 @@ Base.@kwdef mutable struct EvExtra
     ppe::Any = nothing                           # PpeLink (ppe_run.jl): this stand is one of a landscape run
     ppe_iy::Union{Nothing,Vector{Int32}} = nothing   # IY as INSTND made it from the master schedule (build_cycle_schedule! takes it over)
     ppe_dens::Union{Nothing,Tuple{Float32,Float32}} = nothing    # PDBAN, PDCCFN: what the neighbouring stands add to BA and CCF (hvnedn.f); nothing = LNEDNS false
+    notrees::Bool = false                        # INITRE's LNOTRE: NOTREES given, or no projectable tree record read (FVS08)
     timeint_all::Bool = false                    # a TIMEINT card set every cycle's length (IY(2:) no longer -1; instnd.f IUSR)
     api::Any = nothing                           # ApiCommon (src/api): a caller of the library interface drives this stand
     case_uuid::String = ""                       # CASEID, when they are to be unique (dbs_new_caseid)
@@ -749,6 +754,7 @@ mutable struct Control
     # dead record lacks a crown. Only then do cycle 1's CRNMULT activities fire at LSTART and a DUB-FLAG entry get
     # reverted by crown.f statement 60; otherwise they fire in cycle 1's own CROWN and persist (see crn_mult_band).
     crn_lstart_pass::Bool
+    crn_lstart_sp::Vector{Bool}      # species with live records in that pass (ISCT(ISPC,1) > 0): the others never reach statement 60; empty: none
     crn_left::Vector{Tuple{Float32,Float32,Float32,Bool}}   # crown.f's SAVEd CRNMLT, DLOW, DHI, ICFLG at the start of the stand (crn_left(prev)); empty: the DATA values
     # CALBSTAT (initre.f:2757-2763 option 83) fields 2/3: FNMIN (min DG observations to calibrate the large-tree DG model,
     # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
@@ -899,6 +905,7 @@ function Control()
         Any[], false, false,                                     # regen_rows, regen_tally_off, dbs_summary2
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
+        Bool[],                                                  # crn_lstart_sp
         Tuple{Float32,Float32,Float32,Bool}[],                   # crn_left
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
         false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags
@@ -1319,10 +1326,11 @@ mutable struct Density
     atsdix::Float32
     tprobac::Float32
     sdi_cycle::Int32
+    btsdix::Float32              # BTSDIX of the last GRINCR (structure_class; 0 = none yet)
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1))
+                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1), 0.0f0)
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls
@@ -1588,6 +1596,7 @@ mutable struct Establishment
     prep_ntally::Int32
     prep_idsdat::Int32            # -99999 = not yet initialised from the ESTAB keyword's IDSDAT
     tally_status::Dict{Int,Int32} # schedule index of a 427/428/429 ⇒ year done (>0) / −1 deleted
+    tally_stale::Int32            # cycle year whose user tally came more than 20 years after its disturbance (esnutr.f GOTO 300: no ESTAB)
     # Per-plot ESRANN stream position for the PLANT/NATURAL trees of THIS cycle's ESTAB call (IE/EM, estb/estab.f).
     # FVS books the keyword trees INSIDE the per-plot loop (DO 322, estab.f:975) right after that plot's ESAVE draw
     # (:967) and before the ESRNSD(ESAVE) reseed (:1075), so plot NCOUNT's planted-height BACHLO draws continue the
@@ -1697,7 +1706,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 true, true, 0.10f0, 0.30f0, 0f0, NaN32, 0f0, Int32[], Float32[], Int32[], 1f0,
                                 Dict{Int32,Float32}(), Dict{Int32,Float32}(), Int32(50),
                                 5.0f0, AddTreesActivity[], NaN32, false, Float32[], Float32[],
-                                Dict{Int,Int32}(), Set{Int32}(), Int32(0), Int32(-99999), Dict{Int,Int32}(),
+                                Dict{Int,Int32}(), Set{Int32}(), Int32(0), Int32(-99999), Dict{Int,Int32}(), Int32(-99999),
                                 Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[], Int32[], Float32[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
@@ -2022,6 +2031,8 @@ mutable struct FireState
                                        # reads the same common-block CRWDTH (ca/fmcfmd.f:230), so the NC/WS/CA selects reuse it
     pile_trmort::Float32               # this cycle's PILEBURN TRMORT (fmtret.f:138-166) still to apply at the FMMAIN seam (0 ⇒ none)
     fmtret_seam_cyc::Int32             # the cycle whose FMTRET/FMFMOV wait for the FMMAIN seam (first FFE cycle: FMCBA's load first)
+    fire_stumps::Int32                 # stumps the last fire or pile burn put into cut_log (fmkill_stumps!) …
+    stump_cyc::Int32                   # … and the cycle it was in: a fire after a pile burn books them again
     pburnyr::Int32                     # PBURNYR (FMCOM): the year of the last PILEBURN (fmtret.f:137), −1 before any (fminit.f:112)
     burnyr::Int32                      # BURNYR (FMCOM): the year of the last fire that carried with SCH > PBSCOR (fmburn.f:414, :478), −1 before any
     shrub::FMShrubState                # FMSHRUB shrub-delay model (NC/WS/CA/OC; ws/fmshrub.f)
@@ -2036,7 +2047,7 @@ FireState() = FireState(false, Int32(0), Int32(0), 0f0, 0f0, (0f0, 0f0), zeros(F
                         NTuple{7,Float32}[], SnagBinScratch(), Int32[], Int32[], 0f0, Float32[], Float32[],
                         zeros(Float32, 4, 6, 60), NTuple{7,Float32}[], 0f0, Float32[], false, (0f0, 1f0, 0f0),
                         Float32[], FFEUser(), Int32(0), 0f0, 0f0, 0f0, Dict{Int32,NTuple{5,Float32}}(), Int32(-1),
-                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(-1), Int32(-1), FMShrubState())
+                        0f0, 0f0, 0f0, false, Int32(-1), Float32[], Float32[], 0f0, Int32(-1), Int32(0), Int32(-1), Int32(-1), Int32(-1), FMShrubState())
 
 
 # ---------------------------------------------------------------------------
