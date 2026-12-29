@@ -1,6 +1,10 @@
 # Glossary, species names, keyword help and the guide, read from the files of the repository.
 
-const GUIDE = joinpath(ROOT, "docs", "guide")
+const DOCS = joinpath(ROOT, "docs")
+const GUIDE = joinpath(DOCS, "guide")
+"The documentation as a website for the address `/docs/` (`npm run app` in docs/ makes it). The released packages and the container have it."
+const SITE = joinpath(APP, "site")
+has_site() = isfile(joinpath(SITE, "index.html"))
 
 "docs/guide/GLOSSARY.md: a term is a `### ` heading, a line `*Also: …*` has other names, the first paragraph is the short explanation."
 function glossary()
@@ -104,14 +108,15 @@ function keyword_help()
     return Dict("keywords" => out, "blocks" => [Dict("id" => b, "title" => get(_BLOCK_TITLES, b, b)) for b in order])
 end
 
-"The pages of the guide with their titles."
+"All pages of the documentation with their titles; paths from docs/."
 function guide_pages()
     out = Dict{String,String}[]
-    for (dir, _, files) in walkdir(GUIDE), f in sort(files)
+    for part in ("guide", "variants", "status", "design", "testing"), (dir, _, files) in (isdir(joinpath(DOCS, part)) ? walkdir(joinpath(DOCS, part)) : ()), f in sort(files)
         endswith(f, ".md") || continue
         p = joinpath(dir, f); t = f
         for l in eachline(p); startswith(l, "# ") && (t = strip(l[3:end]); break); end
-        push!(out, Dict("path" => replace(relpath(p, GUIDE), '\\' => '/'), "title" => t))
+        push!(out, Dict("path" => replace(relpath(p, DOCS), '\\' => '/'), "title" => t))
     end
+    isfile(joinpath(DOCS, "FVS_SOURCE_BUGS.md")) && push!(out, Dict("path" => "FVS_SOURCE_BUGS.md", "title" => "Faults found in FVS"))
     return out
 end

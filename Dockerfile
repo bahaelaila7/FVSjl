@@ -18,6 +18,11 @@ RUN cd /opt/FVSjl \
  && julia --startup-file=no --project=app -e 'using Pkg; Pkg.instantiate(); using FVSjlApp' \
  && rm -rf /opt/julia-depot/registries /opt/julia-depot/logs
 
+# The documentation as a website, which the app shows at /docs/
+FROM docker.io/library/node:24-slim AS site
+COPY docs /src/docs
+RUN cd /src/docs && npm ci --no-audit --no-fund && npm run app
+
 FROM docker.io/library/julia:1.13-trixie
 LABEL org.opencontainers.image.source="https://github.com/bahaelaila7/FVSjl" \
       org.opencontainers.image.description="Forest Vegetation Simulator in Julia: web app and command line" \
@@ -25,6 +30,7 @@ LABEL org.opencontainers.image.source="https://github.com/bahaelaila7/FVSjl" \
 RUN ln -s /opt/FVSjl/bin/fvsjl /usr/local/bin/fvsjl && mkdir -p /data /work && chmod 1777 /data /work
 COPY --from=build /opt/julia-depot /opt/julia-depot
 COPY --from=build /opt/FVSjl /opt/FVSjl
+COPY --from=site /src/app/site /opt/FVSjl/app/site
 # Julia writes into the first folder of its path: one that any user may use
 ENV JULIA_DEPOT_PATH=/tmp/julia-depot:/opt/julia-depot JULIA_CPU_TARGET=generic HOME=/data FVSJL_PROJECTS=/data FVSJL_FILES=/files FVSJL_PROJECT=/opt/FVSjl/app FVSJL_PREPARE=no
 USER 1000:1000

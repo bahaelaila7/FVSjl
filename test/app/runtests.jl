@@ -51,6 +51,16 @@ end
     used = Set(filter(!isempty, [[get(f, "term", "") for a in c["activities"] for f in a["fields"]]; [get(o, "term", "") for o in c["outputs"]]; [f["term"] for f in c["stand_fields"]]])); missing_ = [t for t in used if !(lowercase(t) in names)]; @test isempty(missing_)
     k = api("GET", "/keywords"); @test length(k["keywords"]) > 600; @test count(x -> isempty(x["help"]), k["keywords"]) < 60
 end
+@testset "documentation" begin
+    g = api("GET", "/guide"); paths = [x["path"] for x in g["pages"]]; @test g["site"] == A.has_site()
+    for p in ("guide/GETTING_STARTED.md", "guide/keywords/fire.md", "variants/README.md", "status/CERTIFICATION_STATUS.md", "FVS_SOURCE_BUGS.md"); @test p in paths || !isfile(joinpath(A.DOCS, p)); end
+    @test all(p -> fails("GET", "/guidepage?path=" * HTTP.escapeuri(p)) == 200, paths); @test !any(startswith("archive"), paths)
+    site = mktempdir(); mkpath(joinpath(site, "guide")); write(joinpath(site, "index.html"), "<script>a()</script><script type=\"module\" src=\"/docs/x.js\"></script>"); write(joinpath(site, "guide", "A.html"), "A"); write(joinpath(site, "404.html"), "no"); write(joinpath(site, "x.js"), "1")
+    get_(parts, slash = false) = (r = A.site_page(String.(parts), slash; site); (r.status, String(copy(r.body)), HTTP.header(r, "Content-Security-Policy", "")))
+    s, b, c = get_([], true); @test s == 200 && occursin("'sha256-" * A.base64encode(A.sha256("a()")) * "'", c) && count("sha256-", c) == 1 && !occursin("script-src 'self' 'unsafe", c)
+    @test get_([])[1] == 303 && get_(["guide", "A"])[1:2] == (200, "A") && get_(["x.js"])[1:2] == (200, "1") && get_(["none"])[1:2] == (404, "no"); @test_throws A.Problem get_(["..", "..", "etc", "passwd"])
+    @test ask("GET", "/docs/"; headers = ["Host" => HOST])[1] == 401 && ask("GET", "/docs/")[1] == (A.has_site() ? 200 : 404)
+end
 @testset "bringing stands" begin
     up(name, text) = api("POST", "$P/upload?name=$name"; raw = text isa String ? Vector{UInt8}(text) : text)
     u = up("mine.csv", "plot,species,dbh,height\n1,DF,8.5,60\n1,PP,12,70\n2,DF,5,38\n"); @test u["kind"] == "trees" && u["count"] == 3 && u["plots"] == 2

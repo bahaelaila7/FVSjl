@@ -66,6 +66,7 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - Height growth of young trees in TT, UT and EM, and the sum of residual trees in `SPMCDBH`, agree with FVS to the last digit.
 - A run that the fire extension stops leaves its report scratch file with the same content as FVS.
 - The documentation has been revised throughout.
+- The web app contains the complete documentation: every page under Help, and in the container image also as a searchable website at `/docs/`.
 - Version 0.4.1 was not released separately; its changes are part of the next release.
 
 ## 0.4.1

@@ -17,7 +17,8 @@ The web app of FVSjl: a small server on this computer (127.0.0.1) and a page in 
 module FVSjlApp
 using HTTP, JSON, SQLite, CodecZlib, PrecompileTools
 using SQLite: DBInterface
-using Dates, Printf, Random
+using Base64, Dates, Printf, Random
+using SHA: sha256
 
 const APP = normpath(joinpath(realpath(@__DIR__), ".."))
 const ROOT = normpath(joinpath(APP, ".."))
