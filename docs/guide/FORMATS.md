@@ -220,7 +220,7 @@ the thinning cards stood for the wrong field (`species` and `plot` of `thinbba`,
 
 Any `species` field above accepts the same codes as the keywords do: an **alpha/FIA/PLANTS
 code**, `0`/`ALL` for every species, or **`−N`** to mean "every member of the *N*-th
-[species group](KEYWORDS.md#species-groups)" (first `spgroup:` = `−1`, second = `−2`, …).
+[species group](keywords/run-setup.md#species-groups)" (first `spgroup:` = `−1`, second = `−2`, …).
 
 ### Species groups (`spgroup:`) — define once, thin as a set
 
@@ -258,7 +258,7 @@ THINDBH   2015      0         99                  -2                  80
 
 `−1` in the first `THINDBH` selects every member of `OAKHIC`; `−2` in the second
 selects `SOFTWD`. (In the order-preserving keyword-stream YAML the same thing is written
-as an explicit `species_groups:` section — see [KEYWORDS.md](KEYWORDS.md#species-groups).)
+as an explicit `species_groups:` section — see [KEYWORDS.md](keywords/run-setup.md#species-groups).)
 
 ### The `raw_keywords:` escape hatch
 
@@ -428,7 +428,7 @@ The `species` field (`.tre`/`.csv` column 5) accepts any of three codes: the FVS
 FIA number, or the USDA PLANTS symbol. FVSjl turns them all into the variant's own species number. A species
 that the variant does not have is mapped to a similar one, as in FVS. Keywords that take a `species` accept the FVS code, a species
 number, `0` or `ALL` for every species, or the name or negative number of a
-[species group](KEYWORDS.md#species-groups).
+[species group](keywords/run-setup.md#species-groups).
 
 **Every variant has its own list**, from 11 species (KT) to 108 (NE). The lists are in
 `data/<variant>/species_coefficients.csv`. As an example, the 90 species of the Southern variant (SN):

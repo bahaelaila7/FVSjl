@@ -1,7 +1,11 @@
-# Every keyword of FVS has an entry in docs/guide/KEYWORDS.md, in the section of its block: a heading, or the first cell of a table row.
+# Every keyword of FVS has an entry in docs/guide/keywords/*.md, in the section of its block: a heading, or the first cell of a table row;
+# and a row in the A-Z list of docs/guide/KEYWORDS.md (tools/gen_keyword_index.py writes it).
 # test/fixtures/fvs_keywords.txt holds the option tables of the Fortran source (keywds.f and the reader of each block), read from the
 # source the oracles were built from. The tables FVSjl itself keeps must hold no keyword the list lacks.
 using Test, FVSjl
+
+const _KWDOC = joinpath(@__DIR__, "..", "..", "docs", "guide")
+_kwdoc_pages() = [joinpath(_KWDOC, "keywords", f) for f in sort(readdir(joinpath(_KWDOC, "keywords"))) if endswith(f, ".md")]
 
 @testset "every FVS keyword is documented" begin
     root = joinpath(@__DIR__, "..", "..")
@@ -15,7 +19,7 @@ using Test, FVSjl
 
     # the documented names of each "## " section
     sections = Dict{String,Set{String}}(); cur = ""; code = false
-    for l in eachline(joinpath(root, "docs", "guide", "KEYWORDS.md"))
+    for p in _kwdoc_pages(), l in eachline(p)
         startswith(l, "```") && (code = !code)
         code && continue
         if startswith(l, "## ")
@@ -26,6 +30,9 @@ using Test, FVSjl
             union!(sections[cur], (m[1] for m in eachmatch(r"`([A-Z][A-Z0-9_]*)`", split(l, '|')[2])))
         end
     end
+    # the A-Z list: every keyword, and nothing else
+    listed = Set(m[1] for l in eachline(joinpath(_KWDOC, "KEYWORDS.md")) for m in eachmatch(r"^\| \[`([A-Z][A-Z0-9_]*)`\]\(keywords/", l))
+    @test sort!([k for k in union(values(tables)...) if !(k in listed) && !(k in ("END", "COMMENT", "xSALVAGE"))]) == String[]
     sec(t) = sections[only(filter(startswith(t), collect(keys(sections))))]
     everywhere = union(values(sections)...)
     at = Dict("ESTAB" => ["Establishment & regeneration", "Establishment packet"], "DATABASE" => ["Output & database"],
@@ -53,7 +60,7 @@ end
 _doc_cards(p) = [[strip(SubString(rpad(l, 130), 1, 10)); [(t = strip(SubString(rpad(l, 130), 10i + 1, 10i + 10)); something(tryparse(Float64, t), t)) for i in 1:12]]
                  for l in map(rstrip, p)]
 
-@testset "every example of docs/guide/KEYWORDS.md and docs/guide/FORMATS.md" begin
+@testset "every example of docs/guide/keywords/*.md and docs/guide/FORMATS.md" begin
     d = mktempdir(); y = joinpath(d, "a.yaml"); k = joinpath(d, "b.key")
     function cards(block)                            # a YAML example: whole document, section list, or entries
         whole = occursin(r"^(stand|stands|format|keywords):"m, block)
@@ -61,7 +68,7 @@ _doc_cards(p) = [[strip(SubString(rpad(l, 130), 1, 10)); [(t = strip(SubString(r
         write(y, whole ? block : (section ? "stand:\n" : "stand:\n  - x:\n") * join(((section ? "  " : "      ") * l for l in split(block, '\n')), '\n'))
         FVSjl.convert_yaml_to_key(y, k); readlines(k)
     end
-    doc = read(joinpath(@__DIR__, "..", "..", "docs", "guide", "KEYWORDS.md"), String); n = 0
+    doc = join((read(p, String) for p in [_kwdoc_pages(); joinpath(_KWDOC, "YAML_KEYWORDS.md")]), "\n"); n = 0
     for m in eachmatch(r"(?:```text\n((?:(?!```).)*?)\n```\n)?```yaml\n((?:(?!```).)*?)```"s, doc)
         got = try cards(m[2]) catch e; sprint(showerror, e) end
         if got isa String || m[1] === nothing

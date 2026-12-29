@@ -101,7 +101,7 @@ Details: [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md), "Insect models".
 **Landscape runs (PPE).** The Parallel Processing Extension, which runs many stands together, was deleted from FVS after 2014. It was
 ported from the git history: every master keyword, the harvest policies with outside selection, stands split by events, pause and
 restart, the reports, and the pine beetle. Start it with `bin/fvsjl-run.jl --landscape` or `run_landscape`
-([KEYWORDS.md](../guide/KEYWORDS.md#landscape-runs-ppe-master-keywords)). [PPE_PORT.md](../design/PPE_PORT.md) lists every keyword and routine with its test.
+([KEYWORDS.md](../guide/keywords/landscape.md#landscape-runs-ppe-master-keywords)). [PPE_PORT.md](../design/PPE_PORT.md) lists every keyword and routine with its test.
 
 It was compared with programs built from the old source, whose stand model is that of 2014:
 
