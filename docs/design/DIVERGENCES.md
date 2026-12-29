@@ -8,6 +8,9 @@
 - The switch `faithful=false` described below has no effect: `control.faithful` is stored, and no code reads it.
 - "Unavoidable drift" of the math functions is gone. On Linux FVSjl calls the C library's functions, as FVS does (`src/core/fmath.jl`), and the tiered suite has no
   differences.
+- macOS and Windows have no glibc; there FVSjl uses the openlibm that comes with Julia. Measured on Linux with openlibm in place of glibc (IE, SN and TT, 1,961,958 values,
+  2026-12-29): 95.4 % of the values are the same, and nearly all others differ by at most 0.0001. In one stand of SN (238813815010854) the diameter and height of a layer in
+  `FVS_StrClass` differ by up to 6.3 inches and 3 feet: nine of its trees are exactly 95.3 feet tall and nine exactly 81.3, and their order decides which trees stand for the layer.
 - The log-linear form model (`MCFDLN`, `BFFDLN`) has a reference: with trees that have pulpwood the released programs run, and FVSjl equals them
   (`test/fixtures/kwmethods`, cases `*_formdef`, in IE, NE and CR). The entries "Volume defect/form" and "MCFDLN / BFFDLN form model" are closed.
 - The rows of "Conditionally-gated branches absent from FVSjl" are ported: `COMPRESS`, regeneration, `MORTMSB`, `TREESZCP`, `FERTILIZ`,

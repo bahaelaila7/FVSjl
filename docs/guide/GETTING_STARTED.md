@@ -25,7 +25,7 @@ The installer fetches the packages and puts the command `fvsjl` on your path. If
 instead of `fvsjl` in this folder.
 
 On Linux FVSjl uses the same math functions as FVS, so its numbers are the same to the last digit. macOS and Windows do not have them; there FVSjl uses those that come
-with Julia, and a last digit can differ. FVSjl has not been tried on these two systems yet.
+with Julia, and the last digits can differ. In rare cases a value differs by more, where the order of equally tall trees decides which tree stands for a layer. FVSjl has not been tried on these two systems yet.
 
 ## 3. Grow a forest
 
