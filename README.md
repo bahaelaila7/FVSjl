@@ -19,7 +19,7 @@ See [Attribution](#attribution) for details.
 
 ## Roadmap progress
 
-✅ done · 🔄 in progress · ⬜ not started (updated 2026-12-28; details in [docs/ROADMAP.md](docs/ROADMAP.md))
+✅ done · 🔄 in progress · ⬜ not started (updated 2026-12-29; details in [docs/ROADMAP.md](docs/ROADMAP.md))
 
 | | Phase | Status |
 |:---:|---|---|
@@ -28,8 +28,8 @@ See [Attribution](#attribution) for details.
 | ✅ | **3. Zero differences** in the tiered suite for all 24 variants | done 2026-11-09 |
 | 🔄 | **4. Certification** | in progress |
 | ✅ | 4a. Initial certification sweep of the FIA stands (72% of 2.1 million stands; stopped 2026-12-23 so that the code could be finished first) | done |
-| 🔄 | 4b. Finish the last code items. Done: what the initial sweep found, the crown fire model of BC and ON, checks of related repositories and upstream reports. FVS's main text report (`.out`), compared line by line. Added 2026-12-27 and ported since: blister rust text files, complete landscape runs (PPE), repair of the insect models that FVS switched off | in progress |
-| ⬜ | 4c. Full test suite and tiered suite on the final code | not started |
+| ✅ | 4b. Finish the last code items, 135 in all: what the initial sweep found, the main text report (`.out`) and the DEBUG trace compared line by line, blister rust text files, complete landscape runs (PPE), repaired insect models, the command line with stop points and restart, shared libraries | done 2026-12-29 |
+| 🔄 | 4c. Full test suite and tiered suite on the final code | running |
 | ⬜ | 4d. Final certification sweep of the FIA stands on that frozen code | not started |
 | ⬜ | 4e. Close what the final sweep finds, re-check the documented numerical differences, certify | not started |
 | ⬜ | **5. Refactor** to a cleaner design, with the tiered suite as the safety net | after certification |
@@ -41,7 +41,7 @@ counterparts by the tiered suite. All 24 are at zero differing cells with an emp
 built from upstream FVS and NVEL (2026-12-15 heads) with only the patches that are needed: live crashes and endless loops,
 unset-variable reads, and BC/ON build fixes. Where that makes FVSjl differ from stock FVS, it is documented in
 [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md). Certification is in progress: the code items are
-ported, followed by a revision of the final tests and one sweep of the FIA stands on the frozen engine. Latest integration on master: fields-1225 (2026-12-25). Full suite (378 files, 179,128 checks) and tiered check (all 24 variants, 2,488 cases, 0 differences) green on 2026-12-25 ([details](docs/CERTIFICATION_STATUS.md)). Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
+ported; one sweep of the FIA stands on the frozen engine follows. Latest integration on master: fields-1225 (2026-12-25). Full suite (378 files, 179,128 checks) and tiered check (all 24 variants, 2,488 cases, 0 differences) green on 2026-12-25 ([details](docs/CERTIFICATION_STATUS.md)). Per-variant numbers: **[docs/CERTIFICATION_STATUS.md](docs/CERTIFICATION_STATUS.md)**;
 remaining work and estimates: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 | Cluster | Variants |

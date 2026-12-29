@@ -31,6 +31,13 @@
 | Planted trees in SN | they also grow in cycles longer than 5 years |
 | COVER | shrubs in CI use the mapped habitat code |
 | Volume | ORGANON volumes of red alder plantations (RAP); the sawlog volume an FIAVBC stand leaves to the next stand; DBH cap and MORTMSB in every variant, r6vol1 table end; faults found through the fvs-modern repository (height-diameter inverse, site curve, DGSM, OP habitat type) |
+| DEBUG keyword | the trace text of the base model, the variants and the extensions, on the cycles and routines named on the card ([DEBUG_TRACE_EXTENSIONS.md](DEBUG_TRACE_EXTENSIONS.md)) |
+| Command line, stop points, restart | FVS's arguments, exit status, stop points 1 to 7 and a restart that loses nothing ([COMMAND_LINE.md](COMMAND_LINE.md)) |
+| Shared libraries | the routines of FVS's own library under the same names, for rFVS and Python ([LIBRARY.md](LIBRARY.md)) |
+| Answers where live FVS has none | the JB2 and Honer maple volume equations, BC trees of more than 50 logs, insect models in every variant with one of their hosts; each filed as a bug with a patch |
+| ORGANON | NUMTRIP and DGSTDEV in OC and OP |
+| Events | cards of the extension models inside IF…THEN belong to the event; cards of one date run in FVS's order, also when no card has a date (OPEXPN); two fires in one cycle |
+| Stored compiled code | the preference `precompile` keeps the compiled code of chosen variants with the package: a first run in IE takes 5 s instead of about 150 s |
 | Speed of tests | `FVSJL_DB_NOSYNC=1` writes output databases without forced disk writes |
 
 ## Phase-4 code integration of 2026-12-24/25 (`fields-1225`)

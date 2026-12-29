@@ -1,6 +1,6 @@
 # FVSjl — port status
 
-_Last checked against the code on 2026-12-28._
+_Last checked against the code on 2026-12-29._
 
 This file says what is ported, per variant and per extension, and what is not. Two other files change more often:
 [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) has the test results, [ROADMAP.md](ROADMAP.md) has the work left. The rules
@@ -14,7 +14,7 @@ the Fortran program. "Live FVS" below means the Fortran program built from the c
 ## In short
 
 - All 24 variants are ported: growth, mortality, volume, regeneration, thinning.
-- All extensions of the current FVS source are ported, except parts listed under [Known gaps](#known-gaps).
+- All extensions of the current FVS source are ported; limits that are FVS's own are listed under [Known gaps](#known-gaps).
 - In the tiered suite all 24 variants equal live FVS in every compared cell (2,488 cases, last complete run 2026-12-25).
 - FVS's main text report (`.out`) is written by `run_keyfile(…; output = :mainout)` and compared line by line with live FVS
   (`test/integration/test_report.jl`, 394 cases). It is part of the certification.

@@ -1,11 +1,10 @@
 # FVSjl — certification status
 
-_Last updated 2026-12-28. Method: [DOCTRINE.md](DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
+_Last updated 2026-12-29. Method: [DOCTRINE.md](DOCTRINE.md). What is left to do: [ROADMAP.md](ROADMAP.md). What each merge
 changed: [INTEGRATION_HISTORY.md](INTEGRATION_HISTORY.md)._
 
 **In short.** All 24 variants are ported and equal live FVS in every compared cell of the test fixtures. The main text report
-(`.out`) is ported and compared as well. No variant is certified yet: a revision of the final tests, the full test suite on the final code
-and one last sweep of the FIA (Forest Inventory and Analysis) stands come first.
+(`.out`) and the DEBUG trace are ported and compared as well. No variant is certified yet: the full test suite on the final code and one last sweep of the FIA (Forest Inventory and Analysis) stands come first.
 
 ## What "certified" means here
 
@@ -56,7 +55,7 @@ mistletoe, climate, root disease, economics, cover.
 
 Cells counted on 2026-12-20. The last complete run, on 2026-12-25, had 0 differences in all 2,488 cases.
 
-## Known open items (2026-12-28)
+## Known open items (2026-12-29)
 
 **The main text report (`.out`).** FVS prints a long report beside its data files: the echo of the keywords, the calibration factors, the
 activity log, the distribution of trees and volume by diameter, sample trees and the tables of the extensions. FVSjl writes it with
@@ -71,8 +70,9 @@ the program version are masked.
 the Fortran names ([LIBRARY.md](LIBRARY.md)). `test/integration/test_api.jl` compares 11 scripts each in IE, SN, CS and BC with the Fortran libraries: every attribute at every
 stop point, and runs in which trees, species values, event monitor variables and activities are changed. rFVS itself has not been run, because R was not available.
 
-Every code item is ported: the ones the project owner added on 2026-12-27 (blister rust text files, landscape runs, red alder plantations,
-leftover sawlog volumes, repaired insect models) are in the code. The revision of the final tests comes next.
+**Every code item is ported (135 of 135, 2026-12-29).** That includes what the project owner added since 2026-12-27: the blister rust text files, landscape runs, red alder
+plantations, leftover sawlog volumes, repaired insect models, the text of the DEBUG keyword, the command line with stop points and restart, the shared libraries, and
+repairs where live FVS has no defined answer. [TEST_MAP.md](TEST_MAP.md) names the test of each.
 
 There is no known fault that a normal run can meet. What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".

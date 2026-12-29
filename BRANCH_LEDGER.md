@@ -379,3 +379,15 @@ Done on master `b9365a10`:
 and its 16 `forest-explorer-v*` tags. Deleted here, locally and on GitHub: `forest-explorer` (1b28a1d4b), `forest-explorer-pan`
 (e354e4c11), `forest-explorer-stream` (867ca5f1c), `fia-truth` (1a7d3552b), those tags, and the worktrees `.wt-explorer` and
 `fe_stream`. This replaces every earlier "KEEP" or "hands off" note on them in this file.
+
+## Addendum 2026-12-29 — `out-1227` (all code items of phase 4)
+
+Everything below was merged into `out-1227` with `git merge --no-ff`, each branch being an ancestor of it (`git merge-base --is-ancestor`), and reaches master with it:
+
+- the main text report and tree lists: `out-1227a`, `out-1227b`, `trl-1228`, `chp-1228`, `rep-1228`, `map-1228`
+- blister rust, landscape runs, fvs-modern findings: `rust-1227`, `ppe-1227`, `fvsmodern-1227`
+- DEBUG text: `dbg-1228`, `dbg1-1228` to `dbg4-1228`
+- command line, library, insects, tripling, events, stored code: `cli-1228`, `api-1228`, `ins-1228`, `tri-1228`, `evt-1229`, `pre-1229`
+
+All of them can be deleted once master is pushed, and so can every older branch on origin, which `out-1227` contains as well. **Keep:** `rst-1228` (restart files that FVS and FVSjl can
+exchange; unfinished side project, merged on its own later), `fia-east` (the sweep's branch), `gh-pages`, `gh-pages-redirect`.
