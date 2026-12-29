@@ -370,7 +370,7 @@ function _w_dbs!(c::FvsCommon, K::KeyRun)
     x.dbs_summary2 && setval!(c, :ISUMARY, 2)
     for (kw, f) in _RST_DBS_ONLY; mr_dbonly(K.s, kw) && for g in f; val(c, g) == 1 && setval!(c, g, 2); end; end
     K.col !== nothing && K.col.dbo.met && get(K.col.dbo.done, :dm, 0) > 0 && setval!(c, :IDM2, 0)      # DBSMIS2 fails after its first row (metric/dbsqlite/dbsmis.f:450-454)
-    setstr!(c, :CFCTYPE, x.cf_cruise_type)
+    isempty(strip(x.cf_cruise_type)) || setstr!(c, :CFCTYPE, x.cf_cruise_type)                         # else GRINIT's, F or blank
     haskey(c, :IVBCSUM) && (setval!(c, :IVBCSUM, x.fvb.sumdb); setval!(c, :IVBCTRELST, x.fvb.trldb); setval!(c, :IVBCCUTLST, x.fvb.cutdb); setval!(c, :IVBCATRLST, x.fvb.atrdb))
     setval!(c, :IINDBREF, !isempty(x.dbs_in_file)); setval!(c, :IOUTDBREF, !isempty(x.dbs_out_file))
     return

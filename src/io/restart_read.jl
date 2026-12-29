@@ -30,7 +30,7 @@ function stand_cards(c::FvsCommon, v::String)::Vector{String}
     push!(L, _card("STDINFO", val(c, :KODFOR), val(c, :KODTYP)))
     val(c, :LFM) != 0 && push!(L, "FMIN", "END")
     append!(L, _cards_events(c, v in ("bc", "on")))
-    return push!(L, "PROCESS")
+    return push!(L, "NOTREES", "PROCESS")                                 # else the tree file beside the keyword file would be read
 end
 
 "The names of the files a run writes to, for the keyword file of the record."
@@ -84,7 +84,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
         K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
                           variant = variant_code(s.variant), date = K.date, time = K.time, K.col.kw...)
         _r_state!(K, c, code); _r_run!(K, c, code)
-        x.fia_nvb && _r_biomass!(c, s, prev, code); code >= 5 && x.fvb.sumdb != 0 && fiavbc_sum_capture!(s, K.run.row.year, K.run.rem.tpa > 0f0, false)
+        x.fia_nvb && _r_biomass!(c, s, prev, code)
         s.variant isa Northeast && (prev === nothing ? fill!(s.scratch.ne_ebau, 0f0) : copyto!(s.scratch.ne_ebau, prev.scratch.ne_ebau))      # EBAU of /TWIGCOM/ is not in the file
         for f in (:merch_top_bf, :merch_top_cf)                                            # HT2TD is not in the file
             a = getfield(s.trees, f)::Vector{Float32}; prev === nothing ? fill!(a, 0f0) : copyto!(a, getfield(prev.trees, f))
@@ -106,6 +106,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     e[:lecon] = val(c, :LECON) != 0; e[:lecbug] = val(c, :LECBUG) != 0; e[:josume] = 13; e[:ec_cycle] = code in 3:4 ? Int(x.cycle) : -1            # CHEAPO's unit is not in the file: blkdat.f
     x.site_from_trees = val(c, :ISISP) > 0 && val(c, :STNDSI) == 0 && c[:SITEAR][val(c, :ISISP)] != 0
     empty!(x.error_msgs); empty!(x.error_sids); x.dbs_err_done = 0; x.error_code = Int32(0); code == 7 || (K.col.dbo.done[:error] = 0)
+    code in 5:6 && x.fvb.sumdb != 0 && fiavbc_sum_capture!(s, K.run.row.year, K.run.rem.tpa > 0f0, false)                                        # DISPLY writes the row at the end of the cycle
     return K
 end
 

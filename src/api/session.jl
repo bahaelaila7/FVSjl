@@ -474,7 +474,7 @@ file was named; then those of `fvsSetStoppointCodes`. -1 marks the end of the st
 function fvsStopPoint(ses::FvsSession, code::Int)::Bool
     ses.stopstatcd = 0
     code == -1 && (ses.restartcode = 100; ses.stopstatcd = 2; return true)
-    code == 6 && restart_stumps!(ses)
+    code in (4, 6) && restart_passed!(ses, code)
     c = code == 7 ? 0 : ses.run.run.c; ctl = ses.run.s.control
     y1 = Int(cycle_year_at(ctl, c)); y2 = Int(cycle_year_at(ctl, c + 1))
     due(k, y) = k != 0 && (k < 0 || k == code) && (y <= 0 || y1 <= y < y2)

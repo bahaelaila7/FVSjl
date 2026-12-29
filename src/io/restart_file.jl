@@ -12,9 +12,10 @@ mutable struct FvsFile
     reading::Bool                           # --restart= names one
     code::Int; variant::Union{Nothing,AbstractVariant}
     stumps::Vector{CutRecord}               # ISHOOT, DSTUMP, PRBREM, JSHAGE as the stands so far have left them
+    biomass::Dict{Symbol,Float32}           # FIAVBC's totals of TSTV1 (_r_biomass!)
     nrpts::Int                              # reports of the stopped stands in the scratch file
 end
-FvsFile() = FvsFile(false, false, 0, nothing, CutRecord[], 0)
+FvsFile() = FvsFile(false, false, 0, nothing, CutRecord[], Dict{Symbol,Float32}(), 0)
 
 "--stopformat="
 function stop_format!(ses, val::AbstractString)::Bool
@@ -22,9 +23,10 @@ function stop_format!(ses, val::AbstractString)::Bool
     f in ("fvs", "fvsjl") && return true
     println(" --stopformat= is fvs or fvsjl, not ", val); ses.fvsRtnCode = 1; return false
 end
-"ESTUMP's list before ESUCKR takes it."
-function restart_stumps!(ses)
+"A run made from a file comes to stop point `code`. 4: EVMON has made the variables of after the thinning, see `getstd_fvs!`. 6: ESTUMP's list before ESUCKR takes it."
+function restart_passed!(ses, code::Int)
     r = ses.fvsfile; r.reading || return
+    code == 4 && (merge!(ses.run.s.control.ev_sumf, r.biomass); empty!(r.biomass); return)
     l = ses.run.s.control.cut_log; length(r.stumps) < length(l) && resize!(r.stumps, length(l)); copyto!(r.stumps, l); return
 end
 "Before the end of the stand: ESOUT and GENPRT print the scratch files and delete them."
@@ -76,6 +78,8 @@ function getstd_fvs!(ses, old)::Union{Nothing,KeyRun}
     (date, time) = _now(); (n, s) = old === nothing ? (1, nothing) : (old.case + 1, old.s)
     K = run_of(c, v, r.code, RestartRun(key, stem, stem2, date, time); case = n, prev = s, stumps = r.stumps)
     K.lists.fst_open = val(c, :FSTOPEN) != 0                              # FVSSTAND: the unit itself is not open any more, the rows go to fort.27 (fvsstd.f:113)
+    empty!(r.biomass)                                                     # stop points 2 and 3: EVMON makes the variables of after the thinning with OAGBIOCUR, FVS_FIAVBC_Summary is of TSTV1
+    x = (K.s::StandState).control; r.code in (2, 3) && x.fia_nvb && for f in FIAVBC_BIO_FIELDS; r.biomass[f] = x.ev_sumf[f]; x.ev_sumf[f] = s === nothing ? 0f0 : get(s.control.ev_sumf, f, 0f0); end
     _get_scratch!(K, c, stem)
     restart_svs!(K, c, r.code, stem)
     return K
