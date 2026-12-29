@@ -40,10 +40,11 @@ the dead moisture of extinction.
     # a Scott-Burgan model absent from the variant CSV (zero row of the sparse table, e.g. LS 181-185/187) is still in FMLOAD/SURFVL
     # (fminit.f "ADD IN THE 40 NEW FUEL MODELS" runs for every variant): MEASURED FVSls_tiered DEBUG FMCFMD2 DINDEX FM=181..189
     ffm = s.coef.ffe_fuel_models
-    haskey(_SB_FUEL_MODELS, Int(model)) && (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _sb_fuel_model(model)
+    known = Int(model) <= size(ffm, 1) && ffm[Int(model), 8] != 0f0
+    haskey(_SB_FUEL_MODELS, Int(model)) && !known && return _sb_fuel_model(model)
     # a model no table defines (FUELMODL accepts 1-30 / 101-109 / 121-124 / … fmusrfm.f:84-104 — e.g. 15): fminit.f:166-181
     # leaves SURFVL(I,1,2)=109, (I,1,3)=30, (I,2,·)=1500, every FMLOAD, FMDEP and MOISEX zero ⇒ FMGFMV's fatal check.
-    (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _undefined_fuel_model()
+    known || return _undefined_fuel_model(get(s.control.ev_x.fm_sav11, Int32(model), 0f0))
     return standard_fuel_model(s.coef, model)
 end
 
@@ -84,8 +85,15 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32}; ye
     return (load, sav, depth, mext)
 end
 
-function _undefined_fuel_model()
-    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4)
+"FMINIT sets every value of a fuel model that no table defines but SURFVL(I,1,1), which stays what an earlier stand's DEFULMOD or FIRECALC gave it."
+function fm_sav11_carry!(s::StandState, prev::StandState)
+    d = merge!(s.control.ev_x.fm_sav11, prev.control.ev_x.fm_sav11)
+    prev.fire === nothing || for (m, x) in prev.fire.defulmod; d[m] = x[2][1, 1]; end
+    return
+end
+
+function _undefined_fuel_model(sav11::Float32 = 0f0)
+    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4); sav[1, 1] = sav11
     sav[1, 2] = 109f0; sav[1, 3] = 30f0; sav[2, 1] = 1500f0; sav[2, 2] = 1500f0
     return (load, sav, 0f0, 0f0)
 end

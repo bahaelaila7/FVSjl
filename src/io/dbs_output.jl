@@ -2375,7 +2375,7 @@ end
 
 Write the per-cycle COMPUTE variables to the FVS_Compute table (dbscmpu.f). The schema is
 DYNAMIC — one REAL column per COMPUTE variable (`var_names`, in declaration order) — created on
-first use. `rows` is `[(year, [(name,value),…]), …]` (the `compute_collect` from `write_sum_file`);
+first use; a later stand of the run adds the columns it needs. `rows` is `[(year, [(name,value),…]), …]` (the `compute_collect` from `write_sum_file`);
 a variable not yet active in a given cycle is written NULL. Only the growing cycles get a row.
 """
 function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
@@ -2386,7 +2386,9 @@ function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
         cols = join(("\"$v\" real null" for v in var_names), ", ")
         DBInterface.execute(db, "CREATE TABLE IF NOT EXISTS FVS_Compute(" *
             "CaseID text not null, StandID text not null, Year int null, $cols);")
-        ins = "INSERT INTO FVS_Compute VALUES (" * join(fill("?", length(var_names) + 3), ",") * ")"
+        have = Set(uppercase(String(r.name)) for r in DBInterface.execute(db, "PRAGMA table_info(FVS_Compute)"))
+        foreach(v -> uppercase(v) in have || DBInterface.execute(db, "ALTER TABLE FVS_Compute ADD COLUMN \"$v\" real;"), var_names)   # dbscmpu.f:126-138
+        ins = "INSERT INTO FVS_Compute (CaseID,StandID,Year" * join(",\"$v\"" for v in var_names) * ") VALUES (" * join(fill("?", length(var_names) + 3), ",") * ")"
         stmt = DBInterface.prepare(db, ins)
         for (year, snap) in rows
             vals = Dict{String,Float32}(snap)
@@ -2758,7 +2760,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
     elseif k === :canprofile                              # DBSFMCANPR (fmpocr.f:244, FMMAIN fmmain.f:188)
         o.cprof === nothing && return
         pend = _dbs_pending(o, k, o.cprof)
-        (isempty(pend) && !once) || write_dbs_canprofile!(p, id, sid, pend)
+        (isempty(pend) && (fatal || !once)) || write_dbs_canprofile!(p, id, sid, pend)
         _dbs_mark!(o, k, o.cprof)
     elseif k === :strclass                                # DBSSTRCLASS (sstage.f:699; grincr.f:251/355, fvs.f:459)
         o.strcl === nothing && return
@@ -2807,7 +2809,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
             fy = Int(c.fatal_year); snag = k === :snagsum || k === :snagdet
             filter!(r -> r[1] < fy || (snag && r[1] == fy && c.fatal_snags), pend)
         end
-        if !isempty(pend) || (once && k !== :snagdet)
+        if !isempty(pend) || (once && !fatal && k !== :snagdet)
             k === :fuels   ? write_dbs_fuels!(p, id, sid, pend; metric = met) :
             k === :carbon  ? write_dbs_carbon!(p, id, sid, pend; metric = met) :
             k === :dwdvol  ? write_dbs_dwd_vol!(p, id, sid, pend; metric = met) :

@@ -276,10 +276,12 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
                 (zzran <= dgsd && zzran >= -dgsd) && break
             end
         end
+        mis = _mis_hg_mult(s, i)
         htg = _cr_htg_tree(imodty, sp, ssite, _CR_HTOSI[imodty, sp], d, hnow, bark,
             bau[icls] / ba, dens.point_ccf[Int(t.plot_id[i])], t.diam_growth[i], t.birth_age[i],
             agerng, ba, t.crown_ratio[i], c.htg_cor[sp], scale, xhmult, zzran;
-            mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
+            mis, dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
+        dbg_any(s) && _tr_mishgf(s, Int(i), mis)          # cr/htgf.f:326, behind the lines of GEMHT
         D && dbg_mark(s, i)
         t.temhtg[i] = htg                                 # cr/htgf.f:327 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, hnow, s.control.sp_size_cap[sp, 4])   # :331-334 SIZCAP(ISPC,4)

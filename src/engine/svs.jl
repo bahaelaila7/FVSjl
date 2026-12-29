@@ -1736,6 +1736,8 @@ _svs_place(sv::SVSState, name::AbstractString) = (d = string(sv.stem, "/"); isdi
 
 # --- the engine seams --------------------------------------------------------------------------------------------------
 
+svs_new_index(stem::AbstractString) = write(string(stem, "_index.svs"), "#TREELISTINDEX\n")
+
 """
     svs_start!(s, stem)
 
@@ -1752,7 +1754,7 @@ function svs_start!(s::StandState, stem::AbstractString; nimage0::Integer = 0, n
     common === nothing || svs_ppe_adopt!(sv, common)                     # PPE: one SVDATA/SVDEAD common for all stands
     sv.nimage = Int(nimage0)                                             # NIMAGE is never reset between stands (svout.f:172)
     s.svs = sv
-    new_index && open(string(sv.stem, "_index.svs"), "w") do f; print(f, "#TREELISTINDEX\n"); end
+    new_index && svs_new_index(sv.stem)
     svs_seed!(s.rng)                                                     # svstart.f:50
     _svgtpl!(sv, s)
     sv.nsvobj = 0; fill!(sv.iobjtp, 0)

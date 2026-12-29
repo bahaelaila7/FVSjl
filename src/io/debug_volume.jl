@@ -202,6 +202,9 @@ function dbg_vols_del!(s, thresh::Float32)
         iv >= ir && break
         slot[iv], slot[ir] = slot[ir], slot[iv]; iv += 1; ir -= 1
     end
+    e = _mrep(s).e; s.control.cycle == 0 || delete!(e, :dg_del)                                    # DG of the records deleted in cycle 1 is that of DO 220 (dgdriv.f), not yet FVSjl's
+    s.control.cycle == 0 && !dbg_lstart(s) && s.variant isa Union{Southern,CentralStates,LakeStates,Northeast} &&
+        merge!(get!(() -> Dict{Int,Float32}(), e, :dg_del)::Dict{Int,Float32}, Dict{Int,Float32}(i => eastern_do220_dg(s, slot[i]) for i in n-k+1:n))
     for i in n-k+1:min(n, 10); m[_VOL10[i]] = t.cuft_vol[slot[i]]; m[_VOL10[i+10]] = t.bdft_vol[slot[i]]; end
     return
 end

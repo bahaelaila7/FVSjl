@@ -362,6 +362,7 @@ function rd_pr!(rd::RootDiseaseState, s::StandState, yr::Integer, iage::Integer)
     lm = _rd_lmtric(s)
     minrr = Int(rd.minrr); maxrr = Int(rd.maxrr)
     firstl = true                                            # rdpr.f:83
+    rpt_on(s) && (_mrep(s).e[:rd_unit] = true)               # GETLUN (rdpr.f:113): not reached without trees (rdpr.f:81)
     tr = _rdt(rd, "RDPR")
     for idi in minrr:maxrr                                   # rdpr.f DO 5000 IRRSP = MINRR,MAXRR: one row per type
         rd.irdout && _rd_dout_text!(rd, s, idi, yr)          # rdpr.f:107 IF (IRDOUT .NE. 0) CALL RDDOUT
@@ -5492,6 +5493,7 @@ function rd_end_apply!(rd::RootDiseaseState, s::StandState, old_tpa::Vector{Floa
         prob[i] = old_tpa[i]
         wk2[i]  = (wk2_in !== nothing && i <= length(wk2_in)) ? wk2_in[i] : old_tpa[i] - t.tpa[i]   # MORTS kill already applied
     end
+    dbg_any(s) && dbg(s, "FMKILL") && (_mrep(s).e[:tr_wk2] = copy(wk2))      # FMKILL(1) comes before RDTREG (gradd.f:122, :131)
     isp_rec = Int[Int(t.species[i]) for i in 1:n]
     dbh_rec = Float32[t.dbh[i] for i in 1:n]
     # rd_end_kernel! mutates wk2 + driver PROBIU/FPROB/PROBI/PROBIT; OAKL/BBKILL≡0.

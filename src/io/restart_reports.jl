@@ -48,9 +48,9 @@ const _NO_BUF = Dict{Symbol,IOBuffer}()
 function restart_tables!(K::KeyRun)
     m = _mrep(K.s::StandState); m === nothing && return; g = get(m.e, :gen, IOBuffer[])
     z = pop!(m.e, :gen_idle, nothing); rd = (K.s::StandState).root_disease
-    fm = pop!(m.e, :gen_fm, -1); fi = (K.s::StandState).fire; (fi isa FireState && fi.active) || (fm = -1)
+    unit = pop!(m.e, :rd_unit, false)::Bool; fm = pop!(m.e, :gen_fm, -1); fi = (K.s::StandState).fire; (fi isa FireState && fi.active) || (fm = -1)
     if fm < 0 && z !== nothing && length(z) == length(g) && all(((x, b),) -> x in (-1, b.size), zip(z, g)) && all(k -> _genids(K.s)[k].size == 0, keys(get(m.e, :fm_old, _NO_BUF))) &&
-       !(rd isa RootDiseaseState && (gen_has(K.s, :pr) || !all(isempty, (rd.pr_lines, rd.det_lines, rd.bbout_lines))))          # RDPR asks for the unit in every cycle (rdpr.f:115)
+       !(rd isa RootDiseaseState && (unit || !all(isempty, (rd.pr_lines, rd.det_lines, rd.bbout_lines))))          # RDPR asks for the unit in every cycle with trees (rdpr.f:81, :113)
         delete!(m.e, :gen); delete!(m.e, :gen_later); delete!(m.e, :fm_old); delete!(m.e, :gen_at); return
     end
     z === nothing || fm == 0 || _dm_rows_lost!(K, g, z, fm)
@@ -105,7 +105,7 @@ function _put_scratch(K::KeyRun, stem::AbstractString, first::Int)
 end
 "GETSTD opens the scratch files again: their text belongs to the stand of the record `c` (ESOUT prints all of the first, GENPRT the reports up to NRPTS)."
 function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
-    e = _mrep(K.s::StandState).e; f = _scratch(stem, :regen); delete!(e, :regt); delete!(e, :gen); delete!(e, :genid)
+    e = _mrep(K.s::StandState).e; f = _scratch(stem, :regen); delete!(e, :regt); delete!(e, :gen); delete!(e, :genid); delete!(e, :rd_unit)
     K.s.control.es_iprint != 0 && isfile(f) && (b = IOBuffer(); write(b, read(f)); e[:regt] = b)
     n = Int(val(c, :NRPTS)); n > 0 || return
     g = e[:gen] = [IOBuffer() for _ in 1:n]; d = _genids(K.s); raw = false; id = 0; later = Dict{Int,IOBuffer}()

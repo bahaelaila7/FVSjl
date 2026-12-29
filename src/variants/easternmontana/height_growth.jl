@@ -116,6 +116,7 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
         if htg < 0f0
             t.ht_growth[i] = 0f0
         else
+            dbg_any(s) && _tr_mishgf0(s, i)                    # :380, also with an increment of 0
             t.temhtg[i] = htg                                  # em/htgf.f:382 TEMHTG
             t.ht_growth[i] = htgf_cap(htg, t.height[i], sc[t.species[i], 4])   # :386-389 SIZCAP(ISPC,4)
         end

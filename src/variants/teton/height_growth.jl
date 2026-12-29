@@ -144,10 +144,13 @@ function _tt_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, elev::Flo
                     (zzr <= s.control.dg_sd && zzr >= -s.control.dg_sd) && break
                 end
             end
-            return _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
+            mis = _mis_hg_mult(s, i)
+            htg = _cr_htg_tree(4, sp, ssite, 0.78f0 + 0.0023f0 * ssite, d, h, bark,
                 bautba, pccfi, t.diam_growth[i], t.birth_age[i], agerng, ba,
                 Float32(t.crown_ratio[i]), c.htg_cor[sp], scale, 1f0, zzr; tt_ncoh = true,
-                mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
+                mis, dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
+            dbg_any(s) && _tr_mishgf(s, Int(i), mis)      # tt/htgf.f:733, behind the lines of GEMHT
+            return htg
         elseif !_tt_default_ht(sp)
             # unreachable: 10, 4/11/12/13/16, 15/18 above and _tt_default_ht cover all 18 TT species
             error("TT height_growth!: species index $sp outside 1:18")

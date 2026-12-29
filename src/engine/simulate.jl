@@ -1601,7 +1601,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     dbg_grincr_sdi!(s, true)                                # grincr.f:332-338
     api_sdiac = s.control.ev_x.api_dense isa NamedTuple ? s.control.ev_x.api_dense.sdiac : NaN32
     crown_sdi = isnan(api_sdiac) ? stand_sdi_reineke(s) : api_sdiac   # SDIAC (grincr.f:333), CROWN's RELSDI: saved with them, before COMCUP's deletions / COMPRESS
-    s.density.sdiac = crown_sdi; s.density.atsdix = stand_sdimax(s); s.density.tprobac = s.density.tprob; s.density.sdi_cycle = s.control.cycle
+    s.density.sdiac = crown_sdi; s.density.atsdix = sdical_xmax(s); s.density.tprobac = s.density.tprob; s.density.sdi_cycle = s.control.cycle
     save_prev!(s.trees)                                     # grincr.f:384-390
     # comcup.f:103-140 (identical in every variant build, called from the shared grincr.f:391): when COMCUP deletes
     # records (NDEL>0) it re-runs SPESRT … DENSE, so the growth DGF reads fresh density for the moved records (TREMOV
@@ -2737,12 +2737,21 @@ svs_pictures(K::KeyRun) = max(K.svs_nimage, K.s !== nothing && K.s.svs isa SVSSt
 "ICCODE as it is now."
 run_code!(K::KeyRun) = (K.s === nothing || (K.icc = max(K.icc, K.s.control.error_code)); K.icc)
 
+svs_stem(K::KeyRun, s) = !isempty(s.control.svs_keystem) ? s.control.svs_keystem : isempty(K.keypath) ? "svs" : K.base
+"The SVS keyword makes the list of the pictures (svkey.f:92-110), so it is there also when the stand ends or pauses before its first picture."
+function svs_open_index!(K::KeyRun, s)
+    (s.control.svs_on && !K.svs_index_open) || return
+    svs_new_index(svs_stem(K, s)); K.svs_index_open = true
+    return
+end
+
 "Reads the next stand: `:stand`, `:skipped` (its keywords ended at STOP or the end of the file; there may be no stand after it) or `:end`."
 function run_next!(K::KeyRun)::Symbol
     s = next_stand!(K.reader)
     s === nothing && (K.icc = max(K.icc, K.reader.code); return :end)
     rpt_on(s) && (_mrep(s).e[:units] = K.lists)
     run_code!(K); K.svs_nimage = svs_pictures(K); K.s = s; K.run = nothing; K.col = nothing
+    svs_open_index!(K, s)
     if s.control.unprocessed                      # keywords ended at STOP/EOF: never projected (each_stand)
         rpt_on(s) && (mr_left_open!(s, K.reader.kr); write(K.rep, mr_take!(s)))
         K.case += 1
@@ -2770,6 +2779,7 @@ function run_schedule!(K::KeyRun)
         pc = prev.control
         ev_carry!(s, prev); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
         copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
+        fm_sav11_carry!(s, prev)
         cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
         copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN
         carry_tree_slots!(s.trees, prev.trees; own_tail = s.control.intree_tail >= 0)
@@ -2812,13 +2822,7 @@ function run_start!(K::KeyRun)
     # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
     # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);
     # "End of projection" follows the projection below. Only stands with an SVS keyword (svs_on) write files.
-    if s.control.svs_on
-        stem = isempty(s.control.svs_keystem) ?
-               (isempty(K.keypath) ? "svs" : K.base) :
-               s.control.svs_keystem
-        _tr_late(() -> svs_start!(s, stem; nimage0 = K.svs_nimage, new_index = !K.svs_index_open), s, :tr_svstart)
-        K.svs_index_open = true
-    end
+    s.control.svs_on && _tr_late(() -> svs_start!(s, svs_stem(K, s); nimage0 = K.svs_nimage, new_index = false), s, :tr_svstart)
     col = stand_collect!(s, stats_res; case = K.case, kwfile = K.kwfile, date = K.date, time = K.time, all_rows = K.outfmt === :csv)
     sid = strip(s.plot.stand_id)
     mid = String(strip(s.plot.mgmt_id))   # MGMID (grinit.f:212 default NONE; MGMTID initre.f:2592) — dbscase.f:272 TRIM(ADJUSTL)

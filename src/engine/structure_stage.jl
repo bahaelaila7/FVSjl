@@ -226,7 +226,7 @@ function structure_class(s::StandState; thresh = s.control.strclass_thresh, afte
     # The last report (fvs.f:450-459) has a new SDIBC but still the BTSDIX of the last cycle's GRINCR. MEASURED FVSne NE-1-64 2082: 184.3
     # against 0.30 x 615.2, not x 613.0 => class 1.
     last = !ffe && !after_cuts && s.control.cycle >= s.control.ncycle_eff && s.density.btsdix > 0f0
-    sdimx = kept ? s.density.atsdix : last ? s.density.btsdix : stand_sdimax(s)
+    sdimx = kept ? s.density.atsdix : last ? s.density.btsdix : sdical_xmax(s)
     last || ffe || after_cuts || (s.density.btsdix = sdimx)
     xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s)
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])

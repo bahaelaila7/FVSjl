@@ -92,7 +92,10 @@ end
 # IMODTY, read by CR only (cr/sitset.f:90 replaces a value outside 1-5 by DEFMT); field 3 = the forest type, every variant.
 function kw_modtype!(s::StandState, rec::KeywordRecord)
     s.variant isa CentralRockies && rec.present[1] && (s.plot.model_type = unsafe_trunc(Int32, rec.values[1]))
-    set_user_forest_type!(s, rec.present[3] ? unsafe_trunc(Int32, rec.values[3]) : s.plot.user_forest_type)
+    t = rec.present[3] ? unsafe_trunc(Int32, rec.values[3]) : s.plot.user_forest_type
+    m = _mrep(s); m === nothing && (set_user_forest_type!(s, t); return)
+    q = m.out; m.out = IOBuffer()                      # FORTYP's lines stand between the two of the echo (initre.f:3753)
+    set_user_forest_type!(s, t); m.e[:fortyp_lines] = String(take!(m.out)); m.out = q
     return
 end
 
@@ -106,11 +109,13 @@ function set_user_forest_type!(s::StandState, ifortp::Int32)
         ifortp = unsafe_trunc(Int32, (x - Float32(unsafe_trunc(Int32, x))) * 1000f0)
         p.forest_type_const = true
     end
+    dbg(s, "FORTYP", 0) && rptl(s, " IN FORTYP_1: ICYC,IXF,IFORTP = ", 0, 1, ifortp)
     if ifortp > 0 && !(ifortp in s.coef.forest_type_codes)
         rpt(s, "(/' ********   WARNING, INVALID FOREST TYPE WAS INP','UT BY USER, FOREST TYPE WILL BE CALCULATED BY MODEL')")
         ifortp = Int32(0); p.forest_type_const = false
     end
     p.user_forest_type = ifortp
+    dbg(s, "FORTYP", 0) && rptl(s, " IN FORTYP_10: FIATYP,SDIFIA,", "ISZCL,ISTCL,IIFORTP = ", Float32(ifortp), 0f0, get(_mrep(s).e, :fortyp0, (0, 0, 0))...)   # still those of the stand before
     return
 end
 
@@ -2304,7 +2309,7 @@ end
 "CRNMLT, DLOW, DHI and ICFLG of every species as the projection of `s` leaves them for the next stand of the run; empty: the DATA values."
 function crn_left(s::StandState)
     c = s.control
-    (c.cycle == 0 || !any(m -> m.kind === :crn, c.multipliers)) && return c.crn_left
+    (c.cycle == 0 || !(any(m -> m.kind === :crn, c.multipliers) || any(x -> x[4], c.crn_left))) && return c.crn_left      # x[4]: a DUB FLAG still set, which this stand's first CROWN call may have used up
     y = cycle_year_at(c, max(Int(c.ncycle_eff), 1) - 1)
     return [crn_state(c, sp, y, false, s.variant isa SoutheastAlaska ? 999f0 : 99f0) for sp in 1:MAXSP]
 end

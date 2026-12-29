@@ -576,6 +576,12 @@ function clim_sdical_xmax(s::StandState, xmax::Real, fint::Real; icyc::Integer =
     return x
 end
 
+"SDICAL(0,XMAX) in the current cycle, as GRINCR calls it for BTSDIX and ATSDIX (grincr.f:240, :322): the maximum density with the climate multiplier of CLMAXDEN."
+function sdical_xmax(s::StandState)::Float32
+    c = s.climate; x = stand_sdimax(s); (c === nothing || !c.active) && return x
+    return clim_sdical_xmax(s, x, cycle_period_at(s.control, clamp(Int(s.control.cycle), 0, max(Int(s.control.ncycle_eff) - 1, 0))))
+end
+
 """
     clim_autoestb!(s, icyc, fint)
 

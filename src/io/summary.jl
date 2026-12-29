@@ -585,11 +585,11 @@ function sum_part1!(run::SumRun)
     end
     # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
     # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
+    dbg_any(s) && tr_late_release!(s, (:tr_svstart,))         # SVSTART comes before FVSSTD (fvs.f:333-337)
     dbg_sdicls!(s)                                             # FVSSTD (fvsstd.f:80), fvs.f:344/:424
     if last                                                    # fvs.f:441-457
         dbg_icyc!(s, c + 1); dbg_sdicls!(s)
     end
-    dbg_any(s) && tr_late_release!(s, (:tr_svstart,))
     s.control.cycle == Int32(0) && (purge_inventory_dead!(s); rd_mn1_compress!(s))     # fvs.f:352, :356
     dbg_any(s) && tr_late_release!(s)
     # SETSITE and its RCON are the first thing GRINCR does (grincr.f:92-200): this cycle's SSTAGE (:251), EVMON and CUTS see
@@ -919,7 +919,9 @@ function sum_part5!(run::SumRun, wwpb_barrier)
             nothing
         end
         chook = (fire_cycle || pf_fire || cp_fire || (ffe_act && fire_this_cycle)) ? (st -> begin
-                    st.control.fatal && return nothing           # FMBURN's fatal: nothing more is written this year
+                    # FMBURN's fatal has closed the database, but FMMAIN goes on to FMSOUT and FMSSUM (fmmain.f:171-198):
+                    # the snag reports of the year are written as text only. FMPOFL then returns.
+                    st.control.fatal && (fire_cycle && _carb_push(st); return nothing)
                     # no DENSE here: BA, AVH, RELDEN and RMSQD stay those of before the fire until the next cycle's DENSE
                     fire_cycle && _carb_push(st)
                     cp_fire && push!(canprof_collect, (Int(r.year), canopy_crfill(st; fmicr = st.fire.fmicr)))
@@ -962,7 +964,7 @@ function sum_part5!(run::SumRun, wwpb_barrier)
                 seam_fuel && ffe_fuel_update!(st, per)
                 nothing
             end)
-        snaginit_pending && !fire_this_cycle && dbg_any(s) && (_mrep(s).e[:tr_inipend] = true)
+        dbg_any(s) && (_mrep(s).e[:tr_inipend] = snaginit_pending && !fire_this_cycle)
         run.gc = grow_increments!(s; fint = Float32(per), carbon_hook = chook, fmmain_hook = ffe_pass, pofl_hook = mhook,
                          fuel_period = (fire_this_cycle || r6_defer_fuel) ? per : nothing,
                          wwpb_barrier = wwpb_barrier)   # (PPE mode-2 LIVE seam)
@@ -1117,7 +1119,7 @@ function summary2_before(s::StandState, oldtpa::Float32)
     g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
     v(k) = haskey(sf, k) ? sf[k] / g : 0f0
     (tpa = oldtpa, ba = stand_ba(s), rmsqd = stand_qmd(s), dr016 = _ev_dr016(s, oldtpa),
-     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = stand_sdimax(s),
+     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = sdical_xmax(s),
      tcuft = v(:cuft_vol), mcuft = met ? 0f0 : v(:merch_cuft_vol), scuft = met ? 0f0 : v(:saw_cuft_vol),
      bdft = (s.variant isa BritishColumbia && !haskey(sf, :bdft_vol)) ? 0f0 : v(:bdft_vol))
 end
@@ -1136,7 +1138,7 @@ function summary2_after(s::StandState, rem, b)
     rv = cut ? Float32[get(sf, :rem_tpa, 0f0), get(sf, :rem_cuft, 0f0), met ? 0f0 : get(sf, :rem_mcuft, 0f0),
                        met ? 0f0 : get(sf, :rem_scuft, 0f0), get(sf, :rem_bdft, 0f0)] : zeros(Float32, 5)
     (tpa = tpa, ba = ba, ccf = ccf, avh = avh, rmsqd = rmsqd, dr016 = dr016,
-     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = stand_sdimax(s),
+     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = sdical_xmax(s),
      rem = rv, rtpa = rv[1] / g, rtcuft = rv[2] / g, rmcuft = rv[3] / g, rscuft = rv[4] / g, rbdft = rv[5] / g)
 end
 

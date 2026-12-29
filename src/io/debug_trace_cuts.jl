@@ -610,6 +610,6 @@ function dbg_cuts_close!(s, ntodo::Int)
     dbg_cuts_salv!(s, 0f0); dbg_cuts_trial!(s)
     dbg(s, "CUTS") || return
     rpt(s, "(' ','CUTS: TESTING FOR SALVAGE W/O CUT: SALVTPA=',F7.2,', TCUT=',F7.2)", dbg_saved(s)[:salvtpa], x.tcut)
-    rpt(s, "(' CUTS: PRUNE, NTODO=',I4,' ITRN=',I4)", ntodo, s.trees.n)
+    rpt(s, "(' CUTS: PRUNE, NTODO=',I4,' ITRN=',I4)", ntodo, count(i -> s.trees.tpa[i] > 1f-10, 1:s.trees.n))       # after TREDEL (cuts.f:255-275)
     return
 end

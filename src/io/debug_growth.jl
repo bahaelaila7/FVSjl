@@ -142,7 +142,8 @@ const _F_HTGF_9000 = "(' 9000 HTGF, HTG=',F8.4,' CON=',F8.4,' HTCON=',F8.4,' H2C
 function dbg_dg50(s)
     t = s.trees; e = _mrep(s).e; ls = get(e, :dbg_dg_lstart, nothing)
     dg(i) = ls !== nothing ? ls[i] : (x = s.control.cycle == 0 ? eastern_do220_dg(s, i) : t.diam_growth[i])
-    return Float32[i > t.n ? t.stale_dg[i] : dg(i) for i in 1:50]
+    del = get(e, :dg_del, nothing)
+    return Float32[i <= t.n ? dg(i) : del === nothing ? t.stale_dg[i] : get(del, i, t.stale_dg[i]) for i in 1:50]
 end
 function dbg_dg_lstart!(s, dbh::Vector{Float32})
     t = s.trees; ib = !(s.control.growth_idg in (0, 2))

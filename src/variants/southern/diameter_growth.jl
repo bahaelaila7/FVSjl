@@ -683,7 +683,8 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         (c.calib_dbh = saved_dbh)   # PN/WC dgf.f:352-370, ca/dgf.f:290-306, ws/dgf.f:506-525: the same RW/GS PRD
     # CR/TT/UT dgf.f DSTAG (stag_dstag!): the QMD / SDICAL sums read DBH(I) (current) and, while calibrating (LSTART), add
     # the IMC-7 dead records — calib_dbh non-empty is that LSTART signal (also for the DO-220 second call below).
-    (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah) && (c.calib_dbh = saved_dbh)
+    # IE and EM call SDICAL there without using its result (ie/dgf.f:431, em/dgf.f:471): for the text of DEBUG only.
+    s.variant isa Union{CentralRockies,Teton,Utah,InlandEmpire,EasternMontana} && (c.calib_dbh = saved_dbh)
     # AVH (AVHT40 top height) is NOT backdated during calibration: FVS's DENSE backdating pass
     # updates BA/point_ba/PCT at the past dbh, but the calibration DGF's relative-height term
     # reads the CURRENT-stand AVH (like the current point_ba restored at line 347 and the NE
@@ -951,7 +952,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         _sft = s.plot.forest_type; _savh = s.plot.avg_height
         s.plot.forest_type = s.plot.user_forest_type; s.plot.avg_height = _cur_avh
         # DSTAG LSTART; the RW/GS PRD reads DBH(I) on this call too
-        (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah || _dgf_point_prd(s.variant)) && (c.calib_dbh = saved_dbh)
+        (s.variant isa Union{CentralRockies,Teton,Utah,InlandEmpire,EasternMontana} || _dgf_point_prd(s.variant)) && (c.calib_dbh = saved_dbh)
         calib_dgf!(s)
         c.calib_dbh = Float32[]
         c.dub_wk2 = Float32[s.scratch.wk[2, i] for i in 1:t.n]
@@ -1022,7 +1023,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     aget = htcalc_age(bc, sp, si, hh, montane)
                     max(htcalc_incr(bc, sp, si, aget, montane), 0.1f0)
                 end
-                edh = htgr                                  # ·RHCON(=1); EDH≥0.1 already
+                edh = max(htgr * _rhcon(s, sp), 0.1f0)      # sn/regent.f:458-459, {cs,ls,ne}/regent.f:500: RHCON is READCORR's factor
                 p = t.tpa[i]
                 term = t.ht_growth[i] * scale3            # TERM = HTG·SCALE3 (regent.f:462)
                 snp += p; snx += edh * p; sny += term * p; nh += 1
@@ -1997,7 +1998,7 @@ function _eastern_regcal!(s::StandState, c, t, isct, ind1, scale3::Float32, avh:
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
-        snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
+        snx = 0f0; sny = 0f0; snp = 0f0; nh = 0; rhcon = _rhcon(s, sp)
         for k in i1:i2
             i = ind1[k]
             t.dbh[i] >= 5f0 && continue                       # IF(DBH(I).GE.5.0.OR.H.LT.0.01) GO TO 60 — before HTCALC
@@ -2013,10 +2014,10 @@ function _eastern_regcal!(s::StandState, c, t, isct, ind1, scale3::Float32, avh:
             htgr = max(htgr * gmod, 0.1f0)                    # HTGR=HTGR*GMOD; IF(HTGR.LT..1) HTGR=.1
             htgr_carry = htgr
             t.ht_growth[i] < 0.001f0 && continue              # IF(HTG(I).LT.0.001) GO TO 60 — after HTGR
-            p = t.tpa[i]                                      # EDH=MAX(HTGR·RHCON,0.1) = htgr (RHCON=1)
-            snp += p; snx += htgr * p; sny += t.ht_growth[i] * scale3 * p
+            p = t.tpa[i]; edh = max(htgr * rhcon, 0.1f0)      # EDH=HTGR*RHCON(ISPC); IF(EDH.LT.0.1) EDH=0.1 ({cs,ls,ne}/regent.f:500-501)
+            snp += p; snx += edh * p; sny += t.ht_growth[i] * scale3 * p
             nh += 1
-            tr && east_rg_cal!(s, i, sp, h, htgr, t.ht_growth[i] * scale3, htgr, scale3)
+            tr && east_rg_cal!(s, i, sp, h, edh, t.ht_growth[i] * scale3, htgr, scale3)
         end
         tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT

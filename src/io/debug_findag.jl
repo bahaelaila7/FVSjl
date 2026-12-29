@@ -344,10 +344,12 @@ function dbg_findag(s, v::Union{CentralStates,LakeStates,Northeast}, i, sp, d1, 
         rptl(s, "params: ", " MODE0,IVAR,ISPC,SITEAR(ISPC),YRS,H,AGET,HTMAX,HTG1")
         rptl(s, " values: ", 0, v isa CentralStates ? 2 : 1, sp, _dbg_si(s, sp), 10f0, h, 0f0, 0f0, 0f0)
     end
-    a, hh, hmax, g = dbg_htcalc(s, v, 0, sp, 0f0, h)
+    old = v isa Northeast ? get(dbg_statics(s), :findag_aget, 0f0) : 0f0      # ne/findag.f never clears AGET: a tree at the top height prints the last one's
+    a, hh, hmax, g = dbg_htcalc(s, v, 0, sp, old, h)
     if hmax - h <= 1f0
         h = hmax - 1.1f0; a, = dbg_htcalc(s, v, 0, sp, a, h; htg1 = g)
     end
+    v isa Northeast && (dbg_statics(s)[:findag_aget] = a)
     rpt(s, "(' FINDAG - I,ISPC,AGE,H ',2I5,2F10.2)", i, sp, a, h)
     rpt(s, "(' LEAVING SUBROUTINE FINDAG')")
 end

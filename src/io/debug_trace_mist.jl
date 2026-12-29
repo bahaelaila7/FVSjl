@@ -10,14 +10,19 @@ _tr_mis(s)::Bool = dbg_any(s) && _dm_report_variant(s.variant)       # the varia
 # misin.f:120 and :578
 function _tr_misin(s, enter::Bool)
     (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
+    p = s.plot
+    enter && !s.control.habtyp_done && (_mrep(s).e[:misin_itype] = p.rd_itype3 ? 3 : p.spctrn_itype > 0 ? Int(p.spctrn_itype) : _grinit_itype(s.variant))
     enter ? rpt(s, "(' Begin MISIN: Cycle, ITYPE = ',I5,A)", 0, "\x03"^5) :
         rpt(s, s.variant isa BritishColumbia ? "(' End MISIN: Cycle = ',I5)" : "('End MISIN: Cycle = ',I5)", 0)
 end
+"ITYPE before the first HABTYP ({v}/grinit.f; e.g. em/grinit.f:214)."
+_grinit_itype(v)::Int = v isa EasternMontana ? 29 : v isa Kootenai ? 17 : v isa Union{InlandEmpire,CentralIdaho,BritishColumbia} ? 4 : 0
 # ITYPE of that line: HABTYP has set it from the stand record that came before the card; here it is known after SITSET (BC: 4 of grinit.f, BECSET comes later)
 function _tr_misin_itype(s)
     m = _mrep(s); (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
     v = s.variant; p = s.plot
-    k = v isa BritishColumbia ? 4 : v isa CentralIdaho ? ci_itype(p, false) : v isa BlueMountains ? bm_cur_itype(p) : cur_itype(p)
+    k0 = pop!(m.e, :misin_itype, nothing)
+    k = k0 !== nothing ? k0 : v isa BritishColumbia ? 4 : v isa CentralIdaho ? ci_itype(p, false) : v isa BlueMountains ? bm_cur_itype(p) : cur_itype(p)
     o = m.sec === nothing ? m.out : m.sec.base
     x = replace(String(take!(o)), "\x03"^5 => lpad(k, 5)); write(o, x)
     return

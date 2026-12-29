@@ -882,7 +882,8 @@ function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
     m = _mrep(s); inm = pop!(m.e, :tr_morts, false)::Bool; t = s.trees
     return tr_sec(s, :fmkill2) do
         prob = firkil === nothing && !inm ? get(m.e, :tr_prob, t.tpa) : inm ? t.tpa : get(m.e, :tr_prob, t.tpa)
-        firkil === nothing && _tr_fmkill1(s, prob, basis, Float32[], Int32[])
+        w1 = pop!(m.e, :tr_wk2, basis)::AbstractVector{Float32}; length(w1) < min(t.n, length(prob)) && (w1 = basis)
+        firkil === nothing && _tr_fmkill1(s, prob, w1, Float32[], Int32[])
         d = dbg(s, "FMKILL")
         if d
             _tr_fmkill_head(s); ch = get(m.e, :tr_fmicr, Dict{Int,Int}())::Dict{Int,Int}

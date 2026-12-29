@@ -419,7 +419,8 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
     s.control.dbs_case_no = r.ncase + 1
     if r.report !== nothing                                                # LFLAG=.TRUE. (fvs.f:94): each stand starts a page
         s.control.ev_x.mrep = MainReport(r.report...)
-        prev === nothing || (e = _mrep(s).e; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(prev.plot.model_type))   # still in COMMON
+        prev === nothing || (e = _mrep(s).e; q = prev.plot; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(q.model_type);   # still in COMMON
+                             e[:fortyp0] = (Int(q.size_class), Int(q.stocking_class), Int(q.inv_forest_type)))
         s.variant isa Union{SoutheastAlaska,Klamath} && (_mrep(s).e[:jocalb] = kr.jocalb)
         prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM: no stand resets them
         kr.rep_state = s; kr.heading_done = false

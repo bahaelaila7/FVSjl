@@ -765,7 +765,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["YES"] = 1f0; d["NO"] = 0f0; d["ALL"] = 0f0
     d["CYCLE"] = Float32(fvscyc)
     d["NUMTREES"] = Float32(s.trees.n)
-    d["BSDIMAX"] = stand_sdimax(s)                                            # BTSDIX = SDICAL (grincr.f:243)
+    d["BSDIMAX"] = sdical_xmax(s)                                            # BTSDIX = SDICAL (grincr.f:243)
     d["BSDI"] = stand_sdi_reineke(s)                                           # SDIBC
     d["BRDEN"] = _ev_rden(d["BBA"], dn.rmsqd)
     d["BRDEN2"] = silvah_rdcls2(s, s.trees.tpa, 0, 0f0, 999f0) / g
@@ -872,7 +872,7 @@ function _ev_load_g2!(s::StandState, rem)
     met && (rm = 0f0; rs = 0f0)                                                # CMCUT = Σ PREM·MCFV with MCFV ≡ 0 (metric vols.f)
     d["RTPA"] = rt / g; d["RTCUFT"] = rc / g; d["RMCUFT"] = rm / g
     d["RBDFT"] = rb / g; d["RSCUFT"] = rs / g
-    d["ASDIMAX"] = stand_sdimax(s)                                            # ATSDIX (grincr.f:332)
+    d["ASDIMAX"] = sdical_xmax(s)                                            # ATSDIX (grincr.f:332)
     d["ASDI"] = stand_sdi_reineke(s)                                           # SDIAC
     d["ASDI2"] = _ev_sdi_zeide(s)                                              # SDIAC2
     d["ARDEN"] = _ev_rden(d["ABA"], dn.rmsqd)
@@ -1955,15 +1955,20 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
         jpnum = x[9] < 0f0 ? unsafe_trunc(Int, x[9] - 0.5f0) : unsafe_trunc(Int, x[9] + 0.5f0)
         jpnum < 0 && (jptgrp = -jpnum)
     end
+    if dbg_any(s)                                             # evldx.f:193-195, before the test of the point
+        L == 11 && dbg_sdicls!(s, 0, 0f0, 999f0, 1, 0); L == 14 && dbg_rdcls!(s, 0, 0f0, 999f0, 1, 0)
+    end
     if jpnum > 0                                              # inventory point ⇒ FVS sequential point (ITHNPI)
         k = _pt_seq_index(s, jpnum)
         k == 0 && return 0f0                                  # GO TO 1000 with XLDREG(1) = 0
         jpnum = k
     end
     D = dbg(s, "EVLDX"); D && rptl(s, " AFTER POINT PROCESSING JPNUM= ", jpnum)
-    ((cut || res) && c.ev_phase < 2) && return NaN32          # evldx.f:256-257 GOTO 1001
+    if (cut || res) && c.ev_phase < 2                         # evldx.f:256-257 GOTO 1001, after XLDREG(1)=0.0 (:232)
+        1 <= ex.ldx_k0 <= length(ex.xreg) && (ex.xreg[ex.ldx_k0] = 0f0)
+        return NaN32
+    end
     D |= dbg_any(s)
-    D && L == 11 && dbg_sdicls!(s, 0, 0f0, 999f0, 1, 0); D && L == 14 && dbg_rdcls!(s, 0, 0f0, 999f0, 1, 0)
     stagea = 0f0; stageb = 0f0; tfac = 0f0; dfac = 0f0
     if L == 11                                                # SDICLS(0,0.,999.,1,…) STAGE A/B over the stand
         ord = _ind1_order(s); thr = c.dbh_stage; sprob = 0f0; sdsq = 0f0
@@ -2038,7 +2043,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
                                       dead ? (s.variant isa Ontario ? 0f0 : t.prev_merch[r]) : t.merch_cuft_vol[r])
         elseif L == 10; acc += tpa * (cut ? ex.cutrecs[r].dg : _ev_dg(s, r))        # DG(I) (evldx.f:370-372)
         elseif L == 11; d < c.dbh_stage || (acc += (stagea + stageb * fpow(d, 2f0)) * tpa)
-        elseif L == 12; acc += (tpa * silvah_treerd(s, sp, d)) / g
+        elseif L == 12; D && dbg_rdsltr!(s, sp, r, d); acc += (tpa * silvah_treerd(s, sp, d)) / g
         elseif L == 13; d < c.dbh_zeide || (acc += fpow(d / 10f0, 1.605f0) * tpa)
         elseif L == 14; d < c.dbh_stage || (acc += (tfac + dfac * fpow(d, 2f0)) * tpa)
         elseif L == 15; acc += tpa * (cut ? ex.cutrecs[r].scfv : dead ? t.prev_saw[r] : t.saw_cuft_vol[r])

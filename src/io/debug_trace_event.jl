@@ -84,7 +84,8 @@ function dbg_sstage!(s, iba::Int; after_cuts::Bool = false, ffe::Bool = false, t
         if !(ns == 0 && tprob < tpamin)
             kept = ffe && s.density.sdi_cycle == s.control.cycle; xsdi = 0f0
             (ns <= 1 && ssd <= Float32(r.strdbh) < saw) && (xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s))
-            xb = kept ? s.density.atsdix : stand_sdimax(s)
+            fin = !ffe && !after_cuts && s.control.cycle >= s.control.ncycle_eff && s.density.btsdix > 0f0     # as in structure_class
+            xb = kept ? s.density.atsdix : fin ? s.density.btsdix : sdical_xmax(s)
             rpt(s, "(' IN SSTAGE. TMPSSD,TMPSAW,TMPPCT,XSDI,XBAMAX= ',F9.1,F9.1,F9.1,F9.1,F9.1)", ssd, saw, pct, xsdi, xb)
             rpt(s, "(' IN SSTAGE. TMPTPA,TMPCCM,TMPGAP= ',F9.1,F9.1,F9.1)", tpamin, ccmin, gap)
         end
@@ -405,7 +406,8 @@ function dbg_evtstv_first!(s)
     c.ev_tstv = Dict{String,Float32}(); c.ev_sumf = copy(c.ev_sumf); ex.rows = copy(ex.rows); ex.cutrecs = copy(ex.cutrecs)
     ex.dist = copy(ex.dist); ex.sstv = copy(ex.sstv)
     try
-        dbg_evtstv_open!(s, -1, 1); _ev_load_g1!(s, 1, y); dbg_evtstv_g1!(s, y)
+        dbg_evtstv_open!(s, -1, 1); _ev_load_g1!(s, 1, y); c.ev_tstv["SILVAHFT"] = 0f0      # ISILFT is 0 before GRINCR's SILFTY (grincr.f:232)
+        dbg_evtstv_g1!(s, y)
     finally
         (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.wk2cut, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age) = keep
     end

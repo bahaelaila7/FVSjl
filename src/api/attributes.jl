@@ -438,7 +438,7 @@ function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, th
         if ffe && ex.ppe === nothing                                          # FMSDIT (grincr.f:230)
             ffe_snapshot_hpct!(s); ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s)
         end
-        a.sdi = (stand_sdimax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # SDICAL, SDICLS (grincr.f:245-246)
+        a.sdi = (sdical_xmax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # SDICAL, SDICLS (grincr.f:245-246)
         _ev_scan_uses!(s); _ev_sstage!(s, 1)
         _api_reldsp!(s); _wk6_ptbal!(a.wk6, s)
         c.cycle == 0 && for i in 1:n; a.wk6[i] = reinterpret(Float32, s.trees.plot_id[i]); end       # ESFLTR (esfltr.f:50 EQUIVALENCE (WK6,IPLOT), :62)
@@ -446,7 +446,7 @@ function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, th
     elseif stop == 3
         thinned && (_api_reldsp!(s); _wk6_ptbal!(a.wk6, s))
         _wk6_sstage!(a.wk6, s)
-        a.sdi = (stand_sdimax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # grincr.f:332-333
+        a.sdi = (sdical_xmax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s))     # grincr.f:332-333
         _ev_sstage!(s, 2)
     elseif stop == 5
         a.flive1 = nothing; a.cfv5 = s.trees.cuft_vol[1:n]

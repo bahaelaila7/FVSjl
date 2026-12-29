@@ -195,10 +195,10 @@ end
 _dbg_ieqn(s) = (_mrep(s).dbstk::DbStack).ieqn                             # a SAVEd local of SDICAL, shared by its entry points
 
 "RDSLTR (sdical.f:604-634): the relative density of one tree."
-function dbg_rdsltr!(s, sp::Int, i::Int)
+function dbg_rdsltr!(s, sp::Int, i::Int, d::Float32 = s.trees.dbh[i])
     dbg(s, "RDSLTR") || return
     rptl(s, " ENTERING RDSLTR (ENTRY PT IN SDICAL)")
-    d = s.trees.dbh[i]; (s.variant isa Northeast && d >= 1f0) || return
+    (s.variant isa Northeast && d >= 1f0) || return
     e = Int(_SILVAH_MAPNE[sp]); _dbg_ieqn(s)[] = e
     rptl(s, " LEAVING RDSLTR  - IEQN,JSPEC,IT,DBH,", " TREERD= ", e, sp, i, d, max(0f0, _silvah_poly(_SILVAH_MAPNE[sp], d)))
     return

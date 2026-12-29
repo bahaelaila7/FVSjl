@@ -388,7 +388,7 @@ const _RST_TR = (:TRTPA, :TRTCUFT, :TRMCUFT, :TRSCUFT, :TRBDFT)      # disply.f:
 function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; m = _mrep(s); n = Int(s.trees.n); d = s
     code == 7 || _rst_copy!(c[:WK2], 1 < code < 5 ? Float32[_ev_wk2(s, i) for i in 1:n] : s.trees.mort_pa, n)      # before growth: the dead of the last cycle (evldx.f:310)
-    code in (3, 4) && setval!(c, :ATSDIX, stand_sdimax(s))                              # grincr.f:332, before the stop point
+    code in (3, 4) && setval!(c, :ATSDIX, sdical_xmax(s))                              # grincr.f:332, before the stop point
     if code == 6                                    # DENSE after UPDATE: FVSjl has the points' density of before
         d = deepcopy(s); d.control.ev_x.mrep = nothing; compute_density!(d); dt = d.trees; dd = d.density
         for (f, a) in ((:PCT, dt.crown_ratio), (:PTBALT, dd.point_bal)); _rst_copy!(c[f], a, n); end
@@ -442,7 +442,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s.control.fia_nvb && for (i, f) in enumerate(FIAVBC_BIO_FIELDS); c[:TSTV1][50+i] = (get(sf, f, 0f0) / s.plot.gross_space) / 2000f0; end             # evtstv.f:271-278
     for (k, f) in enumerate(_RST_TR); setval!(c, f, run.s2tr[k]); end
     # SDICAL, SDICLS before and after CUTS
-    x = stand_sdimax(d); setval!(c, :BTSDIX, s2b === nothing ? x : s2b.sdimax); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
+    x = sdical_xmax(d); setval!(c, :BTSDIX, s2b === nothing ? x : s2b.sdimax); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
     if code == 6 && K.run.gc isa GrowCycle          # what CUTS left: PDBH and PROB of before growth
         nl = min(K.run.gc.nlive, length(K.run.gc.old_tpa)); d.trees.n = nl; copyto!(d.trees.dbh, 1, s.trees.prev_dbh, 1, nl); copyto!(d.trees.tpa, 1, K.run.gc.old_tpa, 1, nl)
         species_sort!(d)

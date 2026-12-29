@@ -496,6 +496,7 @@ end
 _ech!("MODTYPE") do c                                                    # opt 106
     p = c.s.plot
     c.s.variant isa CentralRockies && (c(10430, c.kw, p.model_type); c(10450))
+    print(_mrep(c.s).out, pop!(_mrep(c.s).e, :fortyp_lines, ""))
     c(10455, c.kw, p.user_forest_type)
     _on(c) && c(10440)
 end
