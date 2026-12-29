@@ -47,11 +47,12 @@ const _NO_BUF = Dict{Symbol,IOBuffer}()
 function restart_tables!(K::KeyRun)
     m = _mrep(K.s::StandState); m === nothing && return; g = get(m.e, :gen, IOBuffer[])
     z = pop!(m.e, :gen_idle, nothing); rd = (K.s::StandState).root_disease
-    if z !== nothing && length(z) == length(g) && all(((x, b),) -> x in (-1, b.size), zip(z, g)) && all(k -> _genids(K.s)[k].size == 0, keys(get(m.e, :fm_old, _NO_BUF))) &&
+    fm = pop!(m.e, :gen_fm, -1); fi = (K.s::StandState).fire; (fi isa FireState && fi.active) || (fm = -1)
+    if fm < 0 && z !== nothing && length(z) == length(g) && all(((x, b),) -> x in (-1, b.size), zip(z, g)) && all(k -> _genids(K.s)[k].size == 0, keys(get(m.e, :fm_old, _NO_BUF))) &&
        !(rd isa RootDiseaseState && !all(isempty, (rd.pr_lines, rd.det_lines, rd.bbout_lines)))
         delete!(m.e, :gen); delete!(m.e, :gen_later); delete!(m.e, :fm_old); delete!(m.e, :gen_at); return
     end
-    z === nothing || _dm_rows_lost!(K, g, z)
+    z === nothing || fm == 0 || _dm_rows_lost!(K, g, z, fm)
     # A report that got its number after the restart: the lines a later stand of the file has under the same number come first.
     for (i, t) in pop!(m.e, :gen_later, ()); i <= length(g) && (b = take!(g[i]); print(g[i], t); write(g[i], b)); end
     old = pop!(m.e, :fm_old, nothing); old === nothing && return
@@ -60,11 +61,12 @@ function restart_tables!(K::KeyRun)
 end
 # After a restart MISPRT writes its rows (NYEAR = IY(ICYC+1)) without asking for the file (misprt.f, FSTMIS), so that they go to fort.93 until
 # another report opens it. It runs after TREGRO, before RDPR (fvs.f:410-414): what the cycle's other reports write is before its row.
-function _dm_rows_lost!(K::KeyRun, g::Vector{IOBuffer}, z::Vector{Int})
+# With the fire model it is open from the first FMMAIN on, before MISPRT: `fm` is the year of the row that is lost before that, if positive.
+function _dm_rows_lost!(K::KeyRun, g::Vector{IOBuffer}, z::Vector{Int}, fm::Int)
     d = _genids(K.s); at = pop!(_mrep(K.s).e, :gen_at); on = [d[k] for k in (:dm1, :dm2, :dm3, :dm4) if haskey(d, k) && any(x -> x === d[k], g)]
     (isempty(on) || !any(==(-1), z)) && return                                                      # the first row itself asks for it
     yr(l) = (m = match(r"^\s*(\d{4})\b", l); m === nothing ? 0 : parse(Int, m[1]))
-    x = (K.s::StandState).control; iy = [cycle_year_at(x, i) for i in 0:Int(x.ncycle)]; upto = typemax(Int); rd = K.s.root_disease
+    x = (K.s::StandState).control; iy = [cycle_year_at(x, i) for i in 0:Int(x.ncycle)]; upto = fm > 0 ? fm : typemax(Int); rd = K.s.root_disease
     for (k, b) in d
         any(q -> q === b, on) && continue
         i = findfirst(q -> q === b, g); t = String(b.data[1:b.size]); i !== nothing && i <= length(z) && (t = t[z[i]+1:end])
@@ -120,6 +122,8 @@ function _get_scratch!(K::KeyRun, c::FvsCommon, stem::AbstractString)
     # FVS opens the file when a report asks for its unit (GETLUN), which MISPRT does only once: a stand in which none does it any more loses the
     # text. So it is lost when no report but MISPRT's grows after the restart.
     dm = [d[k] for k in (:dm1, :dm2, :dm3, :dm4) if haskey(d, k)]; e[:gen_idle] = [any(x -> x === b, dm) ? -1 : b.size for b in g]; e[:gen_at] = [b.size for b in g]
+    # The fire model asks for the unit in every cycle (FMMAIN calls FMDOUT, FMCRBOUT and FMCHRVOUT): from the first one after the restart on.
+    ic = Int(val(c, :ICYC)); e[:gen_fm] = K.run isa SumRun && K.run.part >= 6 ? (ic < val(c, :NCYC) ? Int(c[:IY][ic+1]) : -1) : 0
     return
 end
 "ESOUT and GENPRT delete them when they have printed them. ESOUT leaves the first alone after OUTPUT 0 (IPRINT, esout.f)."

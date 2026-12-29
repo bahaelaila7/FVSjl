@@ -453,7 +453,7 @@ function _take_run!(ses::FvsSession, K::KeyRun, old::Union{Nothing,KeyRun}, name
         merge!(K.cover_mem, old.cover_mem)
         K.svs_index_open |= old.svs_index_open; K.case = max(K.case, old.case); npic = max(npic, svs_pictures(old))
     end
-    K.svs_nimage = npic; K.s.svs isa SVSState && (K.s.svs.nimage = npic)
+    npic = K.svs_nimage = max(npic, K.svs_nimage); K.s.svs isa SVSState && (K.s.svs.nimage = npic)
     (K.date, K.time) = _now()
     s = K.s::StandState
     m = _mrep(s); m.date = K.date; m.time = K.time

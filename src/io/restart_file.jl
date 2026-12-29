@@ -69,5 +69,6 @@ function getstd_fvs!(ses, old)::Union{Nothing,KeyRun}
     (date, time) = _now(); (n, s) = old === nothing ? (1, nothing) : (old.case + 1, old.s)
     K = run_of(c, v, r.code, RestartRun(key, stem, stem2, date, time); case = n, prev = s, stumps = r.stumps)
     _get_scratch!(K, c, stem)
+    restart_svs!(K, c, r.code, stem)
     return K
 end

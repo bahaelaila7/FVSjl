@@ -184,7 +184,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     end
     code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
     code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
-    _w_fire!(c, K, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s)
+    _w_fire!(c, K, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, s, code); _w_econ!(c, s); _w_organon!(c, s); _w_ak!(c, s); _w_svs!(c, s, code)
     return c
 end
 
