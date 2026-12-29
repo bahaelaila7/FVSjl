@@ -57,7 +57,7 @@ function wwpb_table_due!(s, k::Int)
     c = s.control; n = Int(c.cycle) + 1; y1, y2 = Int(c.cycle_year[n]), Int(c.cycle_year[n+1]); r = nothing
     for q in s.wwpb.outreqs
         q.myact == 2700 + k || continue
-        d = 1 <= q.idt <= c.ncycle_eff ? Int(c.cycle_year[q.idt]) : Int(q.idt)
+        d = q.idt > c.ncycle_eff && q.idt <= MAXCYC ? Int(q.idt) : expn_date(c, q.idt)
         (y1 <= d < y2 && (r === nothing || d < r[1])) && (r = (d, Float32(q.nyears), Float32(q.incr)))
     end
     return r
@@ -160,24 +160,24 @@ end
 
 "MSTRPT. LBDSET has given the groups without a label the stand's labels by then."
 function ppe_template_store!(P::PpeRun, s::StandState)
-    c = s.control; x = c.ev_x; fs = s.fire
+    c = s.control; x = c.ev_x
     P.template = deepcopy((
         lists = map(v -> v === nothing ? nothing : copy(v), _ev_containers(s)),
         conds = c.conditionals, names = c.compute_names, vars = c.compute_vars, ag = [g === nothing || isempty(g) ? c.stand_labels : g for g in c.ag_groups], lbsets = c.lbsets, labels = c.stand_labels,
         seq = c.acts.seq, uses = x.uses, ievt = x.ievt, code = x.code, op = _mrep(s).op, ctstv5 = get(_mrep(s).e, :ctstv5, nothing),
-        ffe = fs === nothing ? nothing : fs.user.acts, econ = s.econ === nothing || s.econ.calc === nothing ? nothing : s.econ.calc.events))
+        econ = s.econ === nothing || s.econ.calc === nothing ? nothing : s.econ.calc.events))
     return
 end
 
 """
-MSTRGT, before the stand's keywords are read. Activities of extensions (fire, climate, economics) are put in by `ppe_template_merge!`
+MSTRGT, before the stand's keywords are read. Activities of extensions (`_EV_EXT` and economics) are put in by `ppe_template_merge!`
 when the keywords are read, if the stand uses the extension: FVS keeps them in the same store, but nothing looks at them otherwise.
 """
 function ppe_template_load!(P::PpeRun, s::StandState)
     P.template === nothing && return nothing
     tm = deepcopy(P.template); c = s.control; x = c.ev_x
     for (k, v, w) in zip(_EV_KINDS, _ev_containers(s), tm.lists)
-        (k in (:fire, :climate) || v === nothing || w === nothing) || append!(v, w)
+        (k in _EV_EXT || v === nothing || w === nothing) || append!(v, w)
     end
     append!(c.conditionals, tm.conds); append!(c.compute_names, tm.names); merge!(c.compute_vars, tm.vars)
     append!(c.ag_groups, tm.ag); c.lbsets = tm.lbsets; c.stand_labels = tm.labels
@@ -187,14 +187,16 @@ function ppe_template_load!(P::PpeRun, s::StandState)
 end
 function ppe_template_merge!(s::StandState, tm)
     tm === nothing && return
-    i = findfirst(==(:fire), _EV_KINDS); j = findfirst(==(:climate), _EV_KINDS)
-    fs = s.fire
-    if fs !== nothing
-        tm.lists[i] === nothing || prepend!(fs.fire_schedule, tm.lists[i])
-        tm.ffe === nothing || prepend!(fs.user.acts, tm.ffe)
-        _fire_sync!(fs)
+    for (k, v, w) in zip(_EV_KINDS, _ev_containers(s), tm.lists)
+        (k in _EV_EXT && v !== nothing && w !== nothing) || continue
+        prepend!(v, w)
+        k === :fire && _fire_sync!(s.fire)
+        k === :rd && (fill!(resize!(s.root_disease.act_done, length(v)), false); opexpn_acts!(s, v, s.root_disease.act_done))
+        if k === :dftm
+            append!(s.dftm.acts, [(Int(expn_date(s.control, y)), 810, false) for y in w if y > 0]); sort!(s.dftm.acts; by = first, alg = MergeSort)
+        end
+        k === :wpbr && (fill!(resize!(s.wpbr.act_done, length(v)), false); opexpn_acts!(s, v, s.wpbr.act_done))
     end
-    (s.climate === nothing || tm.lists[j] === nothing) || prepend!(s.climate.acts, tm.lists[j])
     (s.econ === nothing || s.econ.calc === nothing || tm.econ === nothing) || prepend!(s.econ.calc.events, tm.econ)
     return
 end

@@ -2527,7 +2527,7 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
                 end
                 continue
             end
-            a.kw == "FMODLIST" || op_parms!(s, a.args, vals)          # fmcfmd2.f reads it only when a fire needs a model
+            a.kw == "FMODLIST" || op_parms!(s, a.args, vals)          # fmcfmd2.f reads it only with FIRECALC 1
             # the activity keeps its own year (OPGET's IDT)
             _parms_store!(s, a.kw, sp[2], a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt, vals; pos = a.pos, seq = a.seq)
         end
@@ -2750,6 +2750,24 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
     elseif k === :econ
         ec = s.econ.calc
         push!(ec.events, EconEvent(x.code, Int32(run_dated(yr + x.date)), Int32(length(ec.events) + 1), copy(x.params), Int32(0)))
+    elseif k === :ffe;      ffe_schedule!(s, x.code, run_dated(yr + x.date), x.params)
+    elseif k === :snaginit; cc.cycle == 0 && push!(s.fire.snaginit, x)      # fmsnag.f: OPFIND in the first year only
+    elseif k === :rd || k === :wpbr
+        m = k === :rd ? s.root_disease : s.wpbr
+        push!(k === :rd ? m.acts : m.activities, (Int(run_dated(yr + x[1])), x[2], copy(x[3]))); push!(m.act_done, false)
+    elseif k === :dfb;      push!(s.dfb.mansched_years, run_dated(yr + x))
+    elseif k === :dfbwin;   push!(s.dfb.windthr, (run_dated(yr + x[1]), x[2], x[3]))
+    elseif k === :dftm      # DFTMGO's OPGET2 wants them by date
+        a = s.dftm.acts; y = Int(run_dated(yr + x)); insert!(a, searchsortedlast(a, (y, 810, false); by = first) + 1, (y, 810, false))
+    elseif k === :mpb;      push!(s.mpb.outbreak_years, run_dated(yr + x))
+    elseif k === :defol;    push!(s.wsbwe.defol_sched, (Float32(run_dated(yr + trunc(Int32, x[1]))), Base.tail(x)...))
+    elseif k === :setprbio; push!(s.wsbwe.setprb, (Float32(run_dated(yr + trunc(Int32, x[1]))), Base.tail(x)...))
+    elseif k === :bwspray;  push!(s.wsbwe.com.sprayw, (Float32(run_dated(yr + trunc(Int32, x[1]))), x[2], x[3]))
+    elseif k === :wwpb;     push!(s.wwpb.outreqs, WwpbOutReq(x.myact, run_dated(yr + x.idt), x.nyears, x.incr))
+    elseif k === :cover;    push!(s.cover.idts, run_dated(yr + x))
+    elseif k === :newmist
+        a = s.mistletoe.acts
+        push!(a, DMActivity(run_dated(yr + x.date), x.code, x.p1, x.p2, Int32(maximum(q -> Int(q.seq), a; init = 0) + 1)))
     else
         error("event monitor: no scheduler for activity store $k")
     end

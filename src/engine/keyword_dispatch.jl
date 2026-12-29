@@ -5256,9 +5256,26 @@ _ev_containers(s::StandState) = (
     s.control.fertilize_events, s.control.volume_events, s.control.list_acts, s.control.compute_defs,
     s.fire === nothing ? nothing : s.fire.fire_schedule, s.estab.addtrees, s.control.mistpinf, s.control.mistpref,
     s.control.ev_x.parms_acts, s.control.acts.fixcw, s.control.acts.permafrost, s.control.acts.resage, s.control.acts.ccadj,
-    s.control.acts.mismod, s.climate === nothing ? nothing : s.climate.acts)
+    s.control.acts.mismod, s.climate === nothing ? nothing : s.climate.acts,
+    # the extension models: what they look for with OPFIND in a cycle
+    s.fire === nothing ? nothing : s.fire.user.acts, s.fire === nothing ? nothing : s.fire.snaginit,
+    s.root_disease isa RootDiseaseState ? s.root_disease.acts : nothing, s.wpbr isa WpbrState ? s.wpbr.activities : nothing,
+    s.dfb isa DfbState ? s.dfb.mansched_years : nothing, s.dfb isa DfbState ? s.dfb.windthr : nothing,
+    s.dftm isa DftmState ? s.dftm.mansched_years : nothing, s.mpb isa MpbState ? s.mpb.outbreak_years : nothing,
+    s.wsbwe isa WsbweState ? s.wsbwe.defol_sched : nothing, s.wsbwe isa WsbweState ? s.wsbwe.setprb : nothing,
+    s.wsbwe isa WsbweState ? s.wsbwe.com.sprayw : nothing, s.wwpb isa WwpbState ? s.wwpb.outreqs : nothing,
+    s.cover isa CoverState ? s.cover.idts : nothing, s.mistletoe isa MistletoeState ? s.mistletoe.acts : nothing)
 const _EV_KINDS = (:schedule, :multipliers, :htgstp, :fixmort, :fertilize, :volume, :lists, :compute, :fire, :addtrees,
-                   :mistpinf, :mistpref, :parms, :fixcw, :permafrost, :resage, :ccadj, :mismod, :climate)
+                   :mistpinf, :mistpref, :parms, :fixcw, :permafrost, :resage, :ccadj, :mismod, :climate,
+                   :ffe, :snaginit, :rd, :wpbr, :dfb, :dfbwin, :dftm, :mpb, :defol, :setprbio, :bwspray, :wwpb, :cover, :newmist)
+# Those that live in the state of an extension, which a stand has once its keyword block is read.
+const _EV_EXT = (:fire, :climate, :ffe, :snaginit, :rd, :wpbr, :dfb, :dfbwin, :dftm, :mpb, :defol, :setprbio, :bwspray, :wwpb, :cover, :newmist)
+"The root disease and blister rust lists have their OPDONE flags beside them."
+function _ev_done_flags!(s::StandState)
+    r = s.root_disease; r isa RootDiseaseState && resize!(r.act_done, length(r.acts))
+    w = s.wpbr; w isa WpbrState && resize!(w.act_done, length(w.activities))
+    return
+end
 # Keywords whose handlers append to a container but that FVS does not schedule under LOPEVN: the volume specifications apply
 # to the whole run (initre.f VOLUME/BFVOLUME: placement between THEN and ENDIF is ignored with FVS55).
 const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
@@ -5266,7 +5283,11 @@ const _EV_NOCAPTURE = ("VOLUME", "BFVOLUME")
 function _ev_capture!(f, s::StandState, kw::AbstractString)
     ev = s.control.ev_open
     lens = map(c -> c === nothing ? 0 : length(c), _ev_containers(s))
+    # the fuels of the input database were scheduled when it was read, not by the event whose FMIN card starts the fire model
+    first_fmin = ev isa EvOpen && kw == "FMIN" && s.fire === nothing
+    s.control.ev_x.fmin_in_event = first_fmin
     r = f()
+    s.control.ev_x.fmin_in_event = false
     ev isa EvOpen || return r
     kw in _EV_NOCAPTURE && return r
     for (k, c, n) in zip(_EV_KINDS, _ev_containers(s), lens)
@@ -5279,6 +5300,8 @@ function _ev_capture!(f, s::StandState, kw::AbstractString)
         end
         k === :fire && _fire_sync!(s.fire)
     end
+    _ev_done_flags!(s)
+    first_fmin && ffe_schedule_db_fuels!(s)
     # ECON (ecin.f addEvent under OPMODE LMODE): PRETEND/SPECCST/SPECRVN/STRTECON field 1 is the wait — captured by
     # `_ec_add_event!` into `if_capture`.
     if s.econ !== nothing && s.econ.calc !== nothing && s.econ.calc.if_capture !== nothing

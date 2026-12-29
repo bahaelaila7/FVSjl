@@ -111,6 +111,7 @@ mutable struct DftmState <: AbstractDftmState
     b1::Vector{Float32}  # B1(36)  /LOWER/ — lower-module params
     # --- scheduling (TMCOM1) ---
     mansched_years::Vector{Int32}  # MANSCHED IDT dates (OPNEW 810)
+    dated::Vector{Int32}           # TMYRS: the dates above 40 (dftmin.f:205-208), those of an event's cards too
     # --- TMRANN LCG state (COMMON in tmrann.f) ---
     rng_s0::Float64      # S0 — current generator state (double, exact mod)
     rng_ss::Float32      # SS — the reseed default (TMRNSD LSET=false resets to it)
@@ -152,7 +153,7 @@ function dftm_defaults!(variant)
         (213.8f0, 64.2f0), (227.0f0, 63.7f0),   # dffbio, gffbio
         (26.9f0, 12.6f0), (35.2f0, 7.3f0),      # dfpnew, gfpnew
         copy(DFTM_B0_DEFAULT), copy(DFTM_R0_DEFAULT), copy(DFTM_B1_DEFAULT),
-        Int32[],                                # mansched_years
+        Int32[], Int32[],                       # mansched_years, dated
         Float64(DFTM_DEFAULT_SEED), DFTM_DEFAULT_SEED,     # rng_s0, rng_ss
         Tuple{Int,Int,Bool}[], zeros(Float32, MAXCYC), zeros(Int, MAXCYC), fill(false, MAXCYC),
         false, (0, 0), Float32[], Float32[], 0f0, (0f0, 0f0), InsectRpt(),
@@ -499,6 +500,7 @@ function kw_dftmin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "MANSCHED"
             idt = p[1] ? _ifix(v[1]) : 1
             d.itmsch = Int32(1); push!(d.mansched_years, Int32(idt)); op_new!(s, idt, 810)
+            idt > MAXCYC && push!(d.dated, Int32(idt))
             e(1610, nm, idt)
         elseif k == "DEBUG"                                                            # the report goes straight to the main output
             d.tmdebu = true; d.itmrep = Int32(2); e(900, nm)
@@ -1222,7 +1224,7 @@ regional outbreaks of RANSCHED; then the option table. The outbreak activities a
 function dftm_ops!(s::StandState)
     d = s.dftm
     (d === nothing || !d.active) && return
-    c = s.control; years = Int[y for y in d.mansched_years if y > MAXCYC]; sort!(years)       # TMYRS, IQRSRT
+    c = s.control; years = Int[y for y in d.dated]; sort!(years)       # TMYRS, IQRSRT
     acts = Tuple{Int,Int}[(Int(y), 810) for y in d.mansched_years]
     invyr = Int(c.cycle_year[1]); last = Int(c.cycle_year[Int(c.ncycle_eff)+1]); i1 = 1; ipast = Int(d.tmpast); m = 0
     n0 = Int(c.ncycle_eff)

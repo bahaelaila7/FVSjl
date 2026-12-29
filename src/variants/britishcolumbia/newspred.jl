@@ -889,6 +889,7 @@ function dm_opts!(s::StandState, ms::MistletoeState)
         for a in due
             a.p1 != -999f0 && (ms.dmalph = a.p1)
             a.p2 != -999f0 && (ms.dmbeta = a.p2)
+            op_act!(s, 2009, (a.p1, a.p2), Int(current_cycle_year(s)); rank = 80)      # the report's OPDONE
         end
         _dm_acts_done!(ms, due)
         dm_compute_sf!(ms)                          # DMNAC(DMALPH,DMBETA)
@@ -897,6 +898,7 @@ function dm_opts!(s::StandState, ms::MistletoeState)
     if !isempty(due)
         for a in due
             ms.dmclmp = a.p1
+            op_act!(s, 2008, (a.p1,), Int(current_cycle_year(s)); rank = 80)
         end
         _dm_acts_done!(ms, due)
     elseif s.plot.points_inv > 1

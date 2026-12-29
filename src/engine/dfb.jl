@@ -92,6 +92,7 @@ mutable struct DfbState <: AbstractDfbState
     linv::Bool          # LINV    — mortality-in-progress data comes from the treelist
     # scheduled manual outbreaks (MANSCHED IDT, OPNEW activity 2209) — matched by dfb_outbreak_due.
     mansched_years::Vector{Int32}
+    ndated::Int                    # IDFBYR(41): MANSCHED dates above 40 read so far, those of an event's cards too
     windthr::Vector{Tuple{Int32,Float32,Float32}}   # WINDTHR activities 2210: (IDT, PRPWIN, MINDEN), each with its own parameters
     go::Bool                       # LDFBGO — this cycle's outbreak decision (DFBGO, grincr.f:418; DFBWIN may still set it)
     badf9::Float32                 # BADF9 / BA9 as DFBER left them at the DFBGO call (DFBMOD and DFBMRT read them after growth)
@@ -140,6 +141,7 @@ function dfb_defaults!()
         false,          # linprg
         false,          # linv
         Int32[],        # mansched_years
+        0,              # ndated
         Tuple{Int32,Float32,Float32}[],   # windthr
         false,          # go
         0.0f0,          # badf9
@@ -834,7 +836,7 @@ function kw_dfbin!(s::StandState, rec, kr::KeywordReader)
             idt = p[1] ? _ifix(v[1]) : Int32(1)
             d.idbsch = Int32(1)
             push!(d.mansched_years, idt)
-            k = count(>(MAXCYC), d.mansched_years)                      # dfbin.f:315-319: the k-th date after 40 is noted at cycle k (DFBGO writes over it)
+            k = idt > MAXCYC ? (d.ndated += 1) : 0                      # dfbin.f:315-319: the k-th date after 40 is noted at cycle k (DFBGO writes over it)
             (idt > MAXCYC && k <= MAXCYC) && (d.out.year[k] = idt)
             op_new!(s, idt, 2209)
             xe(s, b, 1910, nm, idt)
