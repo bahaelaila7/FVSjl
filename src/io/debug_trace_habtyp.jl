@@ -39,7 +39,7 @@ function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::
     r = nothing; msg = UInt8[]
     work() = (h = take!(m.out); r = f(); msg = take!(m.out); write(m.out, h))            # the report lines of HABTYP itself
     a10(x) = first(rpad(x, 10), 10); a8(x) = first(rpad(x, 8), 8)
-    kf = v isa Southern ? Int(s.plot.user_forest_code) : Int(get(e, :kodfor, 0)); ic = dbg_icyc(s); cpr = cpvref == "" && ic == 0 ? String(strip(s.plot.pv_ref)) : cpvref
+    kf = v isa Southern ? Int(s.plot.user_forest_code) : Int(get(e, :kodfor, 0)); ic = dbg_icyc(s); cpr = cpvref == "" && ic == 0 && !haskey(e, :hab_setsite) ? String(strip(s.plot.pv_ref)) : cpvref
     cp = a10(cpr == "" ? "" : lpad(cpr, 10))                             # CPVREF is still set at the call of PROCESS (initre.f:384)
     pc0 = a8(String(get(e, :hab_pcom, "\0"^8)))                         # nothing sets PCOM ahead of the first HABTYP
     k10 = a10(kard2); ref = !isempty(cpvref); a2 = array2; k2 = k10; k = strip(kard2)

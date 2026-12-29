@@ -136,7 +136,7 @@ function _tr_fmscro(s, i::Int, sp::Int, dbh::Float32, cw, oc, dsnags::Float32, d
     fs = s.fire
     dcx = get(fs.params.snag_decayx_ovr, Int32(sp), s.variant isa SouthCentralOregon && !fs.params.so_snag_set ? -1f0 : coef_col(s.coef, :snag_decayx)[sp])
     tsoft = _snag_dktime(s, sp, dbh, dcx)
-    trf(s, "(' FMSCRO CYCLE=',I2,' TSOFT=',F10.1,' KODFOR=',I5,' VARACD=',A2)", dbg_icyc(s), tsoft, Int(s.plot.user_forest_code), variant_code(s.variant))
+    trf(s, "(' FMSCRO CYCLE=',I2,' TSOFT=',F10.1,' KODFOR=',I5,' VARACD=',A2)", dbg_icyc(s), tsoft, s.variant isa BritishColumbia ? 0 : Int(s.plot.user_forest_code), variant_code(s.variant))   # canada/bc/forkod.f: KODFOR = 0
     for sz in 0:5
         rlife = min(fm_tfall(s, sp, sz), tsoft); il = unsafe_trunc(Int, rlife)
         (Float32(il) < rlife || il <= 0) && (il += 1); rlife = Float32(il)

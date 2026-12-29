@@ -46,9 +46,9 @@ function nvel_formclass(s::StandState, sp::Int, d::Float32)::Int
     v isa InlandEmpire       && return ie_formcl(sp, ifor, d; frmcls = f)
     v isa BlueMountains      && return bm_formcl(sp, bm_kodfor_remap(Int(s.plot.user_forest_code)) % 100, d; frmcls = f)
     if v isa OregonCoast
-        return r6_voleq_oc_op(s, sp) === nothing ? oc_formcl(sp, ifor; frmcls = f) : ca_formcl(sp, ifor, d; frmcls = f)
+        return r6_voleq_oc_op(s, sp) === nothing && ifor > 7 ? oc_formcl(sp, ifor; frmcls = f) : ca_formcl(sp, ifor, d; frmcls = f)
     elseif v isa Olympic
-        return r6_voleq_oc_op(s, sp) === nothing ? op_formcl(sp, ifor; frmcls = f) : pn_formcl(sp, ifor, d; frmcls = f)
+        return r6_voleq_oc_op(s, sp) === nothing && ifor > 3 ? op_formcl(sp, ifor; frmcls = f) : pn_formcl(sp, ifor, d; frmcls = f)
     elseif v isa Klamath && !(f > 0f0)
         ifor == 4 && return nc_siskfc(sp, d; frmcls = f)
         ifor == 7 && return trunc(Int, NC_BLM712_FC[sp])

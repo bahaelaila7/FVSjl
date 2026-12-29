@@ -312,6 +312,13 @@ function dbg_inventory!(s)
     s.cover !== nothing && s.cover.active || dbg_stats_head!(s)      # with COVER, CVCNOP's own lines come first (sum_begin)
     return
 end
+"With COVER traced, the text of STATS (`f`) waits for the lines of CVCNOP, which come before it (fvs.f:305-317): `put_stats!`."
+function hold_stats(f, s)
+    (dbg_any(s) && s.cover !== nothing && s.cover.active) || return f()
+    m = _mrep(s); p = m.out.size; r = f(); b = take!(m.out); write(m.out, view(b, 1:p)); m.e[:stats_text] = b[p+1:end]
+    return r
+end
+put_stats!(s) = (m = _mrep(s); m === nothing || write(m.out, pop!(m.e, :stats_text, UInt8[])); nothing)
 dbg_stats_head!(s) = (dbg_any(s) && dbg(s, "MAIN", 0) && rpt(s, "(' CALLING STATS, CYCLE = ',I2)", 0); nothing)      # fvs.f:315
 # DEBUG in GRINCR and GRADD
 dbg_head(s)::Bool = s !== nothing && (m = _mrep(s); m !== nothing && m.sec !== nothing && (m.sec::DbgSections).head)

@@ -528,8 +528,9 @@ mr_msb_eff!(s, eff::Float32, temeff::Float32, b::String) =
 mr_fiavbc_warn!(s) = (_mrep(s) !== nothing && s.control.fvb.sumdb != 0 && !s.control.fia_nvb) && _errgro_report(s, 52, 0, 0, 0)
 
 # fire/{v}/fmcba.f: a stand without basal area in the first year gets a default cover type.
-function mr_fmcba_warn!(s)
+function mr_fmcba_warn!(s; once::Bool = false)
     m = _mrep(s); m === nothing && return
+    once && (get(m.e, :fmcba_told, false)::Bool && return; m.e[:fmcba_told] = true)         # the trace runs FMMAIN's first year on a copy as well
     haskey(m.e, :displayed) || (m.e[:fmcba] = true; return)               # SVSTART (fvs.f:343) and FMMAIN come after the inventory's DISPLY
     v = s.variant
     east = v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast || v isa Ontario      # ON links ls/fmcba.f

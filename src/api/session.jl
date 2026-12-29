@@ -383,6 +383,7 @@ _put_frame(io, K::KeyRun, blob) =
 "PUTSTD: the stand that has just stopped at stop point `code`, for which `year` was asked."
 function _putstd!(ses::FvsSession, code::Int, year::Int)
     ses.fvsfile.write && code == 7 && !isempty(ses.run.s.control.error_msgs) && dbs_flush_case!(ses.run.s)      # DBSERROR has written them by now (errgro.f:651)
+    ses.fvsfile.write && code != 7 && ses.run.col !== nothing && dbs_write!(ses.run.col.dbo, (:error,))
     ses.fvsfile.write && (putstd_fvs!(ses, code, year); return crn_at_stop!(ses.run.s, code))
     K = ses.run::KeyRun; s = K.s::StandState; io = ses.jstash::IOStream; kr = K.reader.kr
     if ses.firstWrite

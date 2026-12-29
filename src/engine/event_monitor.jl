@@ -779,8 +779,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     d["CENDYEAR"] = Float32(cycle_year_at(c, Int(c.cycle) + 1) - 1)
     d["EVPHASE"] = 1f0
     d["HABTYPE"] = ev_icl5(s)                                                   # TSTV1(26) = ICL5 (evtstv.f:310)
-    # TSTV1(35) = STNDSI if ISISP > 0 — STNDSI = SITEAR(ISISP) (initre.f:470 after SITSET; grincr.f:196 SETSITE)
-    d["SITE"] = (!s.control.site_from_trees && 1 <= p.site_species <= length(p.sp_site_index)) ? p.sp_site_index[p.site_species] : 0f0
+    d["SITE"] = stndsi(s)                                                       # TSTV1(35)
     d["CUT"] = 0f0
     d["FORTYP"] = Float32(p.forest_type); d["SIZCLS"] = Float32(p.size_class); d["STKCLS"] = Float32(p.stocking_class)
     d["PROPSTK"] = 1f0 / g
@@ -1073,6 +1072,14 @@ end
 _ev_iosum_cur(r) = r === nothing ? ntuple(_ -> 0, 22) :
     ntuple(j -> j == 1 ? r.year : j == 3 ? r.tpa : j == 4 ? r.cuft : j == 5 ? r.mcuft : j == 6 ? r.bdft :
                 j == 18 ? r.fortype : j == 19 ? r.sizecls : j == 20 ? r.stockcls : j == 21 ? r.scuft : 0, 22)
+
+_sitear_isisp(s::StandState)::Float32 = (p = s.plot; 1 <= p.site_species <= length(p.sp_site_index) ? p.sp_site_index[p.site_species] : 0f0)
+"""
+STNDSI, the Event Monitor's SITE: SITEAR(ISISP) as SITSET (initre.f:444) or the last SETSITE (grincr.f:193) left it. CRATET of BC, CI, IE, TT and
+UT then changes SITEAR to a base age of 50 years (ut/cratet.f:125-147) without computing it again; 0 while ISISP comes from MBACAL.
+"""
+stndsi(s::StandState)::Float32 = s.control.site_from_trees ? 0f0 :
+    s.variant isa Union{BritishColumbia,CentralIdaho,InlandEmpire,Teton,Utah} ? (s.plot.site_species >= 1 ? s.plot.site_index : 0f0) : _sitear_isisp(s)
 
 # RELDSP(1:MAXSP) (dense.f:151-199): Σ CCFCAL by species, IND1 order — EVTSTV copies it to BCCFSP (phase 1) / ACCFSP (2).
 function _ev_reldsp(s::StandState; upto::Int = Int(s.trees.n))::Vector{Float32}

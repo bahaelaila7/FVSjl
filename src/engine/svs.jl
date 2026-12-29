@@ -312,7 +312,7 @@ _fmt_fixed(v::Float64, d::Integer)::String =
 end
 
 function _svs_full!(s; start::Bool = false)
-    start && rpt_on(s) ? (_mrep(s).e[:svsfull] = true) :                # SVSTART (fvs.f:343) follows the inventory DISPLY
+    start && rpt_on(s) && !dbg_any(s) ? (_mrep(s).e[:svsfull] = true) : # SVSTART (fvs.f:343) follows the inventory DISPLY; with DEBUG its text is held back (:tr_svstart)
         rpt(s, "(//'********   STAND VISUALIZATION ERROR: TOO MANY OBJECTS')")
     rcdset!(s, 2)
 end
@@ -2165,7 +2165,7 @@ function _svs_with_fmcba_cwd(f::Function, s::StandState, sv::SVSState)
         pc = s.fire.percov; tba = s.fire.fmtba
         f()
     finally
-        m === nothing || delete!(m.e, :fmcba_svstart)
+        m === nothing || (delete!(m.e, :fmcba_svstart); delete!(m.e, :fmcba_told))       # FMMAIN's FMCBA warns again
         s.fire = saved
         s.control.schedule = sched
         x.hab_kodtyp, de.sdiac, de.atsdix, de.tprobac, de.sdi_cycle = keep

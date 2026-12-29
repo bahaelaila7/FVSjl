@@ -1834,7 +1834,7 @@ function apply_setsite!(s::StandState)::Bool
         (si > 0f0 || sdimax > 0f0) && dbg_setsite_table!(s)
         applied = true
     end
-    applied && (s.control.site_from_trees = false; setsite_rcon!(s))                 # :195-200 STNDSI = SITEAR(ISISP)
+    applied && (s.control.site_from_trees = false; p.site_index = _sitear_isisp(s); setsite_rcon!(s))                 # :195-200 STNDSI = SITEAR(ISISP)
     return applied
 end
 

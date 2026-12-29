@@ -147,6 +147,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
         ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees; ver = op_organon_version(s)), 3)
     err && (g = organon_common_growth(c, buf, isp_fvs, op_organon_dds))
     D = dbg(s, "DGDRIV")
+    D && dbg_mdg_hold!(s)
     D && dbg_organon_dgdriv!(s, buf, wk2, stage, bhage, cyclg, th, err, op_organon_dds, op_organon_version(s))
     # Fold the ORGANON DGRO→DDS into WK2 for the IORG=1 trees (op/dgdriv.f:432-441).
     if g !== nothing

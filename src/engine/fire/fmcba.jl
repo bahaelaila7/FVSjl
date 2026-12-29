@@ -292,7 +292,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     tr && east && trl(s, "PERCOV = ", (1f0 - fexp(-totcra / 43560f0)) * 100f0)       # {cs,ls,ne,sn}/fmcba.f, before the warning
     if covtyp == 0
         # fmcba.f "NO INITIAL BASAL AREA" (IYR = IY(1): jl's first FMCBA has no previous cover type) ⇒ RCDSET(2,.TRUE.)
-        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && (rcdset!(s, 2); mr_fmcba_warn!(s))
+        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && (rcdset!(s, 2); mr_fmcba_warn!(s; once = true))
         # IE/KT/EM/BC keep no OLDCOVTYP: the habitat default applies in every bare cycle (ie/fmcba.f:279, kt:228, em:289-303,
         # canada/fire/bc:261).
         covtyp = (fs.covtyp != Int32(0) &&

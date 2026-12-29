@@ -59,6 +59,7 @@ function setup_calibrate!(s::StandState)
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
     crn_lstart_species!(s)
     dbg_sec!(s, :sitear)
+    s.plot.site_index = _sitear_isisp(s)              # initre.f:444, before CRATET changes SITEAR
     s.variant isa Utah && ut_cratet_site_adjust!(s)   # ut/cratet.f:99-150 50-yr-base SITEAR (TEMCCF on NOTRE-expanded PROB)
     s.variant isa Teton && tt_cratet_site_adjust!(s)  # tt/cratet.f:99-148 the same conversion, same NOTRE-expanded TEMCCF
     s.variant isa CentralIdaho && ci_cratet_site_adjust!(s)   # ci/cratet.f:127-168 WB/LM/PY, same TEMCCF
@@ -2835,7 +2836,7 @@ function run_start!(K::KeyRun)
     # STATS (fvs.f:317): inventory cruise statistics on the post-VOLS tree list. BC and ON have
     # their own stats.f: 4 characteristics, metric units, no biomass.
     dbg_inventory!(s)
-    stats_res = inventory_stats(s)
+    stats_res = hold_stats(() -> inventory_stats(s), s)
     # SVSTART seam (fvs.f:343, gated JSVOUT≠0): object placement + the "Inventory conditions" picture at the
     # inventory state (post-setup, pre-growth). The engine then drives every later SVS seam (svs.jl header);
     # "End of projection" follows the projection below. Only stands with an SVS keyword (svs_on) write files.

@@ -222,7 +222,7 @@ D < DGMIN(sp), the HTDBH-curve diameter step (oc_regent_dg) from DG(K) = `dg`. R
     if !org
         htg = oc_regent_htg(sp, d0, h_old, t.crown_pct[i], t.crown_ratio[i],
                             s.plot.basal_area, s.plot.avg_height, s.plot.sp_site_index[sp], s.calib.htg_cor_small[sp], htg, yrscale,
-                            active_multiplier(s.control, :regh, sp, current_cycle_year(s)), zz)   # regent.f:121,164 XRHGRO
+                            active_multiplier(s.control, :regh, sp, current_cycle_year(s)), zz; rhcon = _rhcon(s, sp))   # regent.f:121,164 XRHGRO
     end
     htg < 0.1f0 && (htg = 0.1f0)
     if (h_old + htg) > sizcap[sp, 4]
@@ -291,6 +291,7 @@ function _organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int =
     err && (g = organon_common_growth(s.calib, buf, isp_fvs, oc_organon_dds))
     D = dbg(s, "DGDRIV"); dgd = D ? zeros(Float32, t.n) : Float32[]; wkd = D ? zeros(Float32, t.n) : Float32[]
     dbd = D ? Float32[t.dbh[i] for i in 1:t.n] : Float32[]; htd = D ? Float32[t.height[i] for i in 1:t.n] : Float32[]
+    D && dbg_mdg_hold!(s)
     D && dbg_organon_dgdriv!(s, buf, wk2, stage, bhage, cyclg, th, err, oc_organon_dds, 1)
     fscale = fint/5f0
     yrscale = fint/5f0                               # SCALE=FINT/YR (htgf.f:63, regent.f:197), YR=5 for the ORGANON variants

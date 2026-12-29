@@ -611,9 +611,10 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         tcut_pos && (rem = _cuts_pctile_removals!(s))   # ONTREM(7)/OCVREM(7)/OMCREM(7)/OSCREM(7)/OBFREM(7) (cuts.f:1772-1786)
         if rem.tpa > 0f0                            # TREDEL (+RDTDEL, +FMKILL crown carry): swap-from-end (oracle's exact post-thin layout)
             svs_tdel!(s, 0f0); dl = _dub_stash_live(s)
-            n0 = s.trees.n
+            n0 = s.trees.n; pct = s.variant isa SouthCentralOregon ? _cuts_pct_left(s) : nothing
             dbg_vols_del!(s, 0f0)
             tredel_compact!(s.trees; onmove = dbg_any(s) ? _dbg_wk4_hook(s, _record_move_hook(s)) : _record_move_hook(s))
+            pct === nothing || for i in s.trees.n+1:n0; s.trees.stale_pct[i] = pct[i]; end       # so/smhtgf.f:234 reads PCT(27) of an empty slot
             _dub_stash_trim!(s, dl)                 # cycle-1 thin: the DO-220 DG follows its record (EXTRA, ttsp1)
             s.trees.n < n0 && (s.density.ind_resorted = true)   # cuts.f:1839-1840 IND re-sort after an IVAC>0 TREDEL
             mr_residual!(s, s.trees.n < n0)
@@ -1001,6 +1002,17 @@ function _cuts_pctile_removals!(s::StandState)
     dbg_wk4!(s, i -> i <= length(wk3) ? wk3[i] : 0f0, 3000)                     # grincr.f:306-308
     ev_cut_records!(s, wk3)                         # SPMCDBH cut option: WK4 = WK3 on the post-TREDEL slots (grincr.f:306)
     return (tpa = a, cuft = b, mcuft = m, scuft = sc, bdft = bf)
+end
+
+"PCT as the last PCTILE of a removal leaves it (cuts.f:1772-1807), which TREDEL does not clear in the slots it empties."
+function _cuts_pct_left(s::StandState)::Vector{Float32}
+    t = s.trees; n = t.n; w = s.control.ev_wk3; k = s.control.cuts; pct = Vector{Float32}(undef, n); n == 1 && (pct[1] = 100f0); n <= 1 && return pct
+    x(i) = s.control.fia_nvb ? w[i] * t.foliage_carb[i] : k.bfcut > 0f0 ? _cut_prem2(s, i, w[i]) * t.bdft_vol[i] :
+           k.cmcut > 0f0 ? _cut_prem2(s, i, w[i]) * t.saw_cuft_vol[i] : w[i] * t.cuft_vol[i]
+    ind = _mr_ind(s); a = 0f0
+    for j in n:-1:1; a += x(Int(ind[j])); pct[ind[j]] = a; end
+    a <= 0f0 || (q = a / 100f0; for i in 1:n; pct[i] /= q; end; pct[ind[1]] = 100f0)
+    return pct
 end
 
 "WK6 as FVS leaves it, kept only for a caller of the library interface (src/api/attributes.jl), else `nothing`."

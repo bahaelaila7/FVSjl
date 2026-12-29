@@ -74,9 +74,9 @@ end
 function dbg_cuts_trial!(s)
     x = _dbg_cuts(s); (x === nothing || x.trial) && return
     x.trial = true; D = dbg(s, "CUTS"); t = s.trees; n = t.n; c = s.control; on = s.variant isa Ontario
-    codes = on ? filter(v -> v != 206 && v != 237, _MYACTS) : _MYACTS; m = length(codes)
+    codes = _MYACTS; m = length(codes)
     yr = Int(current_cycle_year(s))
-    lnoaut = op_find!(s, codes[on ? 6 : 7]:237...) > 0
+    lnoaut = op_find!(s, codes[7]:237...) > 0
     ntodo = op_find!(s, codes[2:m-1]...)
     todo = [op_get(s, i) for i in 1:ntodo]
     D && rpt(s, "(' IN CUTS:  NTODO=',I4,'; MYACTS=',22I5)", ntodo, codes[2:end]...)

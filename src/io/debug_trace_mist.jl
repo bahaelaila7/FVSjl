@@ -78,7 +78,8 @@ end
 @inline _tr_mdg(s, i::Integer, m::Float32)::Float32 = (dbg_any(s) && _tr_misdgf(s, Int(i), m); m)
 function _tr_misdgf(s, i::Int, m::Float32)
     (_tr_mis(s) && dbg(s, "MISDGF")) || return
-    ic = dbg_icyc(s); t = s.trees
+    ic = dbg_icyc(s); t = s.trees; q = get(_mrep(s).e, :mdg_hold, nothing)
+    q === nothing || return push!(get!(() -> Float32[], q::Dict{Int,Vector{Float32}}, i), m)
     rpt(s, "(' Begin MISDGF: Cycle = ',I5)", ic)
     rpt(s, "(' End MISDGF: Cycle, Tree record, IMIST, SPC, MISDGF = ',I5,I7,I3,I5,F6.2)", ic, i, t.dmr[i], t.species[i], m)
 end

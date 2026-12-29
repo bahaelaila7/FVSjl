@@ -324,7 +324,8 @@ end
 function _setsite_habtyp_rpt(s::StandState, field::AbstractString, array2::Real)::Float32
     rpt_on(s) || return ev_setsite_prm1(s, field, array2)
     e = _mrep(s).e; old = Dict(k => e[k] for k in (:hab_kard2, :hab_pcom) if haskey(e, k)); kod = _ev_ifix(array2)
-    _, kod = _ev_habtyp_rpt(s, String(field), "", Float32(array2), kod, kod)
+    e[:hab_setsite] = true                                                 # initre.f:5878 CPVREF = ' '
+    _, kod = _ev_habtyp_rpt(s, String(field), "", Float32(array2), kod, kod); delete!(e, :hab_setsite)
     for k in (:hab_kard2, :hab_pcom); haskey(old, k) ? (e[k] = old[k]) : delete!(e, k); end
     e[:setsite_kodtyp] = kod
     return Float32(kod)

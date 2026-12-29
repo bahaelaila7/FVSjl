@@ -105,8 +105,13 @@ end
 # Locals of a Fortran routine that a trace shows before the routine has set them for this tree. The western and ON programs are built with
 # -fno-automatic: such a local starts at 0 and keeps its value from call to call and from stand to stand (`dbg_statics_carry!`).
 dbg_statics(s)::Dict{Symbol,Float32} = get!(() -> Dict{Symbol,Float32}(), _mrep(s).e, :dbg_static)
-dbg_statics_carry!(s, prev) = (a = _mrep(s); b = _mrep(prev); a === nothing || b === nothing || !haskey(b.e, :dbg_static) ||
-    (a.e[:dbg_static] = b.e[:dbg_static]); nothing)
+function dbg_statics_carry!(s, prev)
+    a = _mrep(s); b = _mrep(prev); (a === nothing || b === nothing) && return
+    haskey(b.e, :dbg_static) && (a.e[:dbg_static] = b.e[:dbg_static])
+    s.variant isa Olympic && dbg_any(s) && dbg_any(prev) && haskey(dbg_saved(prev), :sitset_si) && (dbg_saved(s)[:sitset_si] = dbg_saved(prev)[:sitset_si])
+    s.variant isa Union{BritishColumbia,Ontario} && dbg_any(s) && !dbg(prev, "VOLS") && (dbg_statics(s)[:obfcur7] = _obfcur7(prev))
+    return
+end
 
 # ut/dgfasp.f:73 (the file BM, CI, EM, IE, SO, TT and UT link); DEBUG is DGF's
 function dbg_dgfasp(s, d::Float32, cr::Float32, bark::Float32, si::Float32, rmsqd::Float32, ba::Float32, aspdg::Float32)
@@ -557,9 +562,12 @@ function dbg_organon_dgdriv!(s, buf, wk2, stage::Int, bhage::Int, cyclg::Int, th
     end
     return
 end
+"Ahead of the growth of an ORGANON stand whose DGDRIV is traced: keep the MISDGF lines for `dbg_organon_dgdriv_end!`."
+dbg_mdg_hold!(s) = (_mrep(s).e[:mdg_hold] = Dict{Int,Vector{Float32}}(); nothing)
 "DGDRIV after label 262: `wk2` LN(DDS), `dg` DG(I) after DGBND, `dbh` the diameters before growth; `frm(sp)` FRM, FRU, FRL when it triples."
 function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Float32}, cw, sfint::Float32, stash = nothing, frm = nothing, frv = nothing)
     t = s.trees; k = s.control; c = s.calib; y = current_cycle_year(s); xm(sp) = active_multiplier(k, :bai, sp, y)
+    mis = pop!(_mrep(s).e, :mdg_hold, nothing)                             # MISDGF is called tree by tree, behind the head of the species (op/dgdriv.f:550)
     _dbg_dgdriv_head!(s, xm, sfint); species_sort!(s); tab = k.sp_count_tab
     for sp in 1:nspecies(s.variant)
         tab[sp, 1] == 0 && continue
@@ -568,6 +576,7 @@ function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Fl
         for j in tab[sp, 1]:tab[sp, 2]
             i = Int(s.scratch.idx1[j]); d = dbh[i] * variant_bratio(s, sp, dbh[i], ht[i])
             q = fexp(wk2[i] + flog(xm(sp))) * (cw === nothing ? 1f0 : cw[i])
+            mis === nothing || for m in get(mis, i, Float32[]); _tr_misdgf(s, i, m); end
             if stash === nothing
                 rpt(s, _F_DGD_TREE, i, sp, d, ht[i], sqrt(d * d + q) - d, dg[i], frv === nothing ? 1f0 : frv[i])
             else

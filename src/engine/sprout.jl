@@ -898,6 +898,10 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
     # The IND1 gradd.f:192 DENSE walked (BAAA/OVER for the ESTAB that follows): the SPESRT below re-sorts it. Not kept
     # across the room ESCPRS (the records it merges no longer index that DENSE).
     _dense_ind1 = (itrnrm >= 1 && t.n + itrnrm <= maxtre) ? collect(_ind1_order(s)) : Int32[]
+    if itrnrm >= 1 && t.n == 0                         # that DENSE had no tree: BAAA, OVER, BA, AVH and RMSQD are 0 for ESTAB, not those of the sprouts
+        s.estab.dense_snap = EstabDenseSnap(Int32[], Float32[], Float32[], Int32[], Int32[], 0f0, 0f0, 0f0,
+                                            s.variant isa Northeast ? zeros(Float32, 50) : Float32[], s.variant isa Olympic ? zeros(Float32, length(s.density.point_ba)) : Float32[])
+    end
     t.n + itrnrm > maxtre && escprs!(s, max(maxtre - itrnrm, trunc(Int, Float32(maxtre) * 0.4f0)); rank = 115, debug = tr0)
     tr && rpt(s, string("('", met, "IN ESUCKR: OPTS NTODO,ITRNRM=',I2,2X,", _estb_build(s.variant) ? "I2)" : "I4)"), length(ovr), itrnrm)
     mxrr = _rdescp(s)                                  # esuckr.f:193 RDESCP(MAXTRE, MXRR)

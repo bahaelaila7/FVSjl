@@ -112,11 +112,11 @@ function height_growth!(s::StandState, ::EasternMontana; scale::Float32 = 1.0f0)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k
         htg = _em_htg_large(s, i, scale, avh, relden, iage, iy1, cur_year, icyc, ll_htcon, ll_h2cof, ll_hdgcof, D)
-        D && htg >= 0f0 && dbg_mark(s, i)
         if htg < 0f0
             t.ht_growth[i] = 0f0
         else
             dbg_any(s) && _tr_mishgf0(s, i)                    # :380, also with an increment of 0
+            D && dbg_mark(s, i)
             t.temhtg[i] = htg                                  # em/htgf.f:382 TEMHTG
             t.ht_growth[i] = htgf_cap(htg, t.height[i], sc[t.species[i], 4])   # :386-389 SIZCAP(ISPC,4)
         end

@@ -1280,7 +1280,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             tr && rpt(s, _EA_9992, sp, snp, snx, sny)
             sm_cal_skip!(s, sp, nh) && continue   # NCALHT
             snx /= snp; sny /= snp
-            cornew = snx > 0f0 ? sny / snx : 1f0
+            cornew = snx != 0f0 ? sny / snx : 1f0
             cornew <= 0f0 && (cornew = 1f-4)
             cornew = sm_cal_trap!(s, sp, nh, cornew)
             c.htg_cor_init[sp] = flog(cornew)              # ut/regent.f:755 HCOR(ISPC)=ALOG(CORNEW) → glibc logf

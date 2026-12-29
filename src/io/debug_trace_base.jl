@@ -422,7 +422,7 @@ function dbg_fortyp!(s)
     (dbg(s, "FORTYP") || dbg(s, "STKVAL")) || return
     p = s.plot; m = _mrep(s); keep = (p.forest_type, p.size_class, p.stocking_class, haskey(m.e, :fortyp))
     F = dbg(s, "FORTYP"); n = dbg_icyc(s)
-    F && rptl(s, " IN FORTYP_1: ICYC,IXF,IFORTP = ", n, 2, get(dbg_saved(s), :ifortp, p.forest_type))
+    F && rptl(s, " IN FORTYP_1: ICYC,IXF,IFORTP = ", n, 2, get(dbg_saved(s), :ifortp, p.forest_type == 0 ? p.user_forest_type : p.forest_type))   # MODTYPE's until FORTYP finds one
     F && rptl(s, " IN FORTYP_2: CALLING STKVAL ...")
     dbg_stkval!(s)
     c0 = s.control.cycle; ls = n == 0

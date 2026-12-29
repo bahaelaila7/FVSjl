@@ -136,10 +136,10 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
     pl = p.pct_sdimax_mort_lo > 0f0 ? p.pct_sdimax_mort_lo : 0.55f0; pu = _dbg_pmsdiu(s)
     bk(i) = variant_bratio(s, t.species[i], t.dbh[i], t.height[i])
     gr(i) = (t.diam_growth[i] / bk(i)) * (fint / yr)
-    T = 0f0; sq0 = 0f0; sq1 = 0f0; r0 = 0f0; r1 = 0f0
+    T = 0f0; sq0 = 0f0; sq1 = 0f0; r0 = 0f0; r1 = 0f0; g1 = 0f0
     for i in ord
         d = t.dbh[i]; lo(d) && continue
-        g = gr(i); pr = t.tpa[i]
+        g = gr(i); pr = t.tpa[i]; g1 = g
         sq1 += pr * (d * d + (2f0 * d * g + g * g)); sq0 += pr * fpow(d, 2f0)
         z && (r1 += pr * fpow(d + g, 1.605f0); r0 += pr * fpow(d, 1.605f0))
         T += pr
@@ -234,7 +234,7 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         rn = 1f0 - fpow(1f0 - ((T - tn10) / T), 1f0 / fint)
         rptl(s, "TESTMORTS, RN=", rn, "T=", T, "TN10=", tn10)
         oc && rptl(s, " IN MORTS SMORMT= ", smo)
-        k = 1; g = 0f0; reld = 0f0
+        k = 1; g = g1; reld = 0f0                                  # G of the last tree above (em/morts.f:322) until a tree sets it
         while k <= n
             sp = Int(t.species[ord[k]]); b0 = b0v[sp]; b1 = b1v[sp]
             while k <= n && Int(t.species[ord[k]]) == sp

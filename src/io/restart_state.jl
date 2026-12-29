@@ -140,8 +140,7 @@ end
 "What activities carried out have left: IAGE after a RESETAGE (resage.f:38), the site index of the stand, and the limits of the last THINAUTO carried out (cuts.f:549), which hold for the cycles that follow."
 function _w_from_acts!(c::FvsCommon, s::StandState, code::Int)
     x = s.control; x.age_reset_year >= 0 && setval!(c, :IAGE, x.age_reset_age - x.age_reset_year + x.cycle_year[1])
-    q = s.plot; i = Int(q.site_species)                                                                      # initre.f:470, grincr.f:196
-    setval!(c, :STNDSI, !x.site_from_trees && 1 <= i <= length(q.sp_site_index) ? q.sp_site_index[i] : 0f0)
+    setval!(c, :STNDSI, code == 7 && !x.site_from_trees ? _sitear_isisp(s) : stndsi(s))                                                    # initre.f:470, grincr.f:196
     code == 7 && return
     to = cycle_year_at(x, Int(x.cycle) + (code >= 3)); best = nothing; key = (typemin(Int), false)
     for a in x.schedule
@@ -187,7 +186,8 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
         q[9] = max(q[9], 0.01f0)
     end
     code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
-    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
+    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v))
+    _w_reports!(c, K, nrpts)                                                         # at stop point 7: the reports the keywords have asked for (GETID in fmin.f)
     _w_fire!(c, K, code); _w_tstv4!(c, s, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s, code); _w_ak!(c, s); _w_svs!(c, s, code)
     return c
 end
@@ -262,6 +262,7 @@ end
 function _r_estab!(c::FvsCommon, s::StandState)
     e = s.estab; np = max(Int(e.eshap.nptids), 1); n = np * estab_idup(np, e.minrep)
     e.es_nstore = Int32.(c[:NSTORE][1:n]); e.es_pnn = c[:PNN][1:n]; e.es_xstore = copy(c[:XSTORE]); e.es_ipprep = Int32[q for (_, q) in _rst_plots(s)]
+    dbg_estab_restart!(s, c)
     (val(c, :LSTART) != 0 || !haskey(c, :ESB)) && return                                          # stop point 7: the calibration is still to come
     e.inv_point_baaold = c[:BAAINV][1:max(maximum(e.eshap.iptids[1:np]), np)]; e.inv_baaold = e.inv_point_baaold[max(e.eshap.iptids[1], 1)]
     b = val(c, :ESB); e.esb_value = b; e.esb1_scalar = c[:ESB1][1]; e.esb_shift = b - e.esb1_scalar

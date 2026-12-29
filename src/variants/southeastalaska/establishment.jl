@@ -437,7 +437,7 @@ function _ak_dense_stats(s::StandState, st, nofspe::Int)
         # MEASURED FVSak_g16 10709344010497 simfire 2016: DENSE BAAA 111.172951 (REASS order) vs 111.172935 (ascending).
         @inbounds for i in (isempty(st.dense_ind1) ? _ind1_order(s) : st.dense_ind1)
             ip = Int(t.plot_id[i]); (1 <= ip <= AK_ES_MAXPLT) || continue
-            (st.dense_n > 0 && i > st.dense_n) && continue   # sprouts ESUCKR added after the gradd.f:192 DENSE are not in BAAA/PTPAA/PRDA
+            i > st.dense_n && continue   # sprouts ESUCKR added after the gradd.f:192 DENSE are not in BAAA/PTPAA/PRDA
             d = t.dbh[i]; pr = t.tpa[i]; sp = Int(t.species[i])
             pccf[ip] += ak_tree_ccf(sp, d) * pr * pi_f / gross
             d < AK_ES_REGNBK && continue
