@@ -573,7 +573,7 @@ end
 function _echosum!(s, josum::Int)
     lu = _list_units(s); lu === nothing && return
     m = _mrep(s); p = s.plot; b = IOBuffer(); w = p.sample_weight
-    write_sum_header(b, length(m.sumrows), rpad(first(strip(p.stand_id), 26), 26), rpad(first(p.mgmt_id, 4), 4), w <= 0f0 ? 1f0 : w, variant_code(s.variant), m.date, m.time, Int(p.pi); rev = FVS_VERSION_DATE)
+    write_sum_header(b, length(m.sumrows), rpad(first(strip(p.stand_id), 26), 26), rpad(first(p.mgmt_id, 4), 4), w <= 0f0 ? 1f0 : w, variant_code(s.variant), m.date, m.time, Int(p.pi))
     for r in m.sumrows; write_sum_row(b, r; metric = _metric_variant(s.variant)); end
     josum in (6, 16, _joregt(s)) || _input_unit(lu.kr, josum) || get!(lu.kr.units, josum, lu.base * ".sum")
     unit_w!(s, josum, "(A)", rstrip(String(take!(b)), '\n'))

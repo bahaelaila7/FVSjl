@@ -2,7 +2,7 @@
 #
 #   docker build -t fvsjl .                                          the variants below
 #   docker build -t fvsjl --build-arg VARIANTS="IE" .                other ones; each takes a few minutes and about 0.7 GB of memory more
-#   docker run --rm -p 127.0.0.1:8425:8425 -v fvsjl:/data fvsjl      the web app; projects stay in the volume "fvsjl"
+#   mkdir -p ~/FVSjl-projects && docker run --rm --user "$(id -u):$(id -g)" -p 127.0.0.1:8425:8425 -v ~/FVSjl-projects:/data fvsjl      the web app
 #   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" fvsjl run stand.key --variant IE
 #
 # Any variant runs; one that is not named here is compiled at each start. docs/guide/DOCKER.md has more.

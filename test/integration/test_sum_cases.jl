@@ -8,7 +8,7 @@ using Test, FVSjl
 @testset "summaries of small keyword files" begin
     fix = joinpath(@__DIR__, "..", "fixtures", "sum_cases")
     # the heading of a stand without the version, date and time at its end
-    rows(t) = [startswith(l, "-999") ? first(l, 45) : rstrip(l) for l in split(t, '\n') if !isempty(strip(l))]
+    rows(t) = [startswith(l, "-999") ? l[1:59] * l[80:end] : rstrip(l) for l in split(t, '\n') if !isempty(strip(l))]
     for f in filter(endswith(".key"), readdir(fix))
         c = f[1:end-4]; d = mktempdir()
         for x in ("key", "tre"); p = joinpath(fix, "$c.$x"); isfile(p) && cp(p, joinpath(d, "$c.$x")); end

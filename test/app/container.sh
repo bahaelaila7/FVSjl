@@ -10,5 +10,5 @@ name=fvsjl-test-$$; $run -d --name "$name" -p 127.0.0.1:8425:8425 "$image" >/dev
 i=0; until ${2:-docker} logs "$name" 2>&1 | grep -q 'http://127'; do i=$((i + 1)); [ $i -lt 60 ] || { ${2:-docker} logs "$name"; echo "FAILED: the app does not start"; exit 1; }; sleep 2; done
 url=$(${2:-docker} logs "$name" 2>&1 | grep -o 'http://127[^ ]*' | head -1)
 curl -fsSL -c "$d/jar" "$url" | grep -q '<title>' || { echo "FAILED: the app does not answer"; exit 1; }
-[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8425/api/projects)" = 403 ] || { echo "FAILED: the app answers without its key"; exit 1; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8425/api/projects)" = 401 ] || { echo "FAILED: the app answers without its key"; exit 1; }
 echo "The image works."

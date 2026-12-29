@@ -6,10 +6,17 @@ With Docker (or Podman) you need no Julia and compile nothing: the image holds t
 ## The web app
 
 ```bash
-docker run --rm -p 127.0.0.1:8425:8425 -v fvsjl:/data ghcr.io/bahaelaila7/fvsjl
+mkdir -p ~/FVSjl-projects
+docker run --rm --user "$(id -u):$(id -g)" -p 127.0.0.1:8425:8425 -v ~/FVSjl-projects:/data ghcr.io/bahaelaila7/fvsjl
 ```
 
-Open the address it prints, with the key at its end. Your projects stay in the volume `fvsjl` when the container is gone. Stop it with Ctrl-C.
+Open the address it prints, with the key at its end. Stop it with Ctrl-C.
+
+**Your files.** A container sees only the folders you give it with `-v`:
+
+- Projects are ordinary files in `FVSjl-projects` in your home folder, with their keyword files, reports and result databases (`FVSOut.db`). They stay when the
+  container is gone, and the app without Docker uses the same folder.
+- “Bring a file” takes files from anywhere on your computer, and “Save” puts results into your download folder. Both go through the browser, as on any web page.
 
 Keep `127.0.0.1` in the command. Without it, other computers in your network can reach the app.
 
@@ -20,6 +27,9 @@ Go to the folder of your files. The container sees this folder only, and writes 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/bahaelaila7/fvsjl run stand.key --variant IE
 ```
+
+If the keyword file names a file in another folder, such as a database (`DSNIN`), give the container that folder under the same name, here for reading only:
+`-v /my/data:/my/data:ro`.
 
 All [commands](TOOLS.md) of `fvsjl` work this way. To type less, make a short form of it for this terminal:
 

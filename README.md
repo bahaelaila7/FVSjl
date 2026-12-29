@@ -83,7 +83,8 @@ This fetches the packages and puts the command `fvsjl` on your path. All variant
 **With Docker** you need neither Julia nor the repository. This starts the web app; open the address it prints. [More about the container](docs/guide/DOCKER.md)
 
 ```bash
-docker run --rm -p 127.0.0.1:8425:8425 -v fvsjl:/data ghcr.io/bahaelaila7/fvsjl
+mkdir -p ~/FVSjl-projects
+docker run --rm --user "$(id -u):$(id -g)" -p 127.0.0.1:8425:8425 -v ~/FVSjl-projects:/data ghcr.io/bahaelaila7/fvsjl
 ```
 
 ## Run
