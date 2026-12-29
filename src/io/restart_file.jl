@@ -68,6 +68,7 @@ function getstd_fvs!(ses, old)::Union{Nothing,KeyRun}
     c = try; read_common(io, lowercase(variant_code(v))); catch e; e isa EOFError || rethrow(); return nothing; end
     (date, time) = _now(); (n, s) = old === nothing ? (1, nothing) : (old.case + 1, old.s)
     K = run_of(c, v, r.code, RestartRun(key, stem, stem2, date, time); case = n, prev = s, stumps = r.stumps)
+    K.lists.fst_open = val(c, :FSTOPEN) != 0                              # FVSSTAND: the unit itself is not open any more, the rows go to fort.27 (fvsstd.f:113)
     _get_scratch!(K, c, stem)
     restart_svs!(K, c, r.code, stem)
     return K

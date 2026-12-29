@@ -21,8 +21,9 @@ const _RST_LABEL = (:LCVOLS => :do_cuft_vol, :LBVOLS => :do_bdft_vol, :LMORT => 
 
 function _w_keys!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; x = s.control; a = c[:IACT]; ic = Int(val(c, :ICYC)); y0 = c[:IY][ic]; y1 = c[:IY][ic+1]
-    for i in 1:Int(val(c, :IMGL))-1                                                       # SETSITE, PRMFROST: at the top of GRINCR, done before the first stop point
-        a[i, 1] in (120, 445) && a[i, 4] == 0 && y0 <= c[:IDATE][i] < y1 && (a[i, 4] = y0)
+    for k in (120, 445), i in Int.(c[:IOPSRT][1:Int(val(c, :IMGL))-1])                    # SETSITE, PRMFROST: at the top of GRINCR, done before the first stop point
+        a[i, 1] == k && a[i, 4] == 0 && y0 <= c[:IDATE][i] < y1 || continue
+        a[i, 4] = y0; setval!(c, :ISEQDN, val(c, :ISEQDN) + 1); c[:ISEQ][i] = val(c, :ISEQDN)            # OPDONE
     end
     for (f, g) in _RST_LABEL; setval!(c, f, getfield(x, g)); end
     b = x.lbamax ? x.ba_max : x.sdical_bamax; b > 0f0 && setval!(c, :BAMAX, b)                      # sdical.f:203
@@ -48,6 +49,16 @@ function _w_keys!(c::FvsCommon, K::KeyRun, code::Int)
         a.mis_dmmmlt === nothing || copyto!(c[:DMMMLT], view(a.mis_dmmmlt, 1:ns)); a.mis_dgp === nothing || copyto!(c[:DGPDMR], permutedims(view(a.mis_dgp, :, 1:ns))); a.mis_hgp === nothing || copyto!(c[:HGPDMR], permutedims(view(a.mis_hgp, :, 1:ns)))
         ic = Int(val(c, :ICYC)); for i in 1:(code >= 5 ? ic : ic - 1), j in 1:2; c[:MISCYC][j, i] = 1; end
     end
+    return
+end
+
+"The next stand of the run finds CRNMLT and the like of crown.f as they are now, at stop point `code`, not as the end of the projection leaves them (`crn_left`)."
+function crn_at_stop!(s::StandState, code::Int)
+    c = s.control; (code == 7 || !any(m -> m.kind === :crn, c.multipliers)) && return
+    q = Int(c.cycle) - (code == 6 ? 0 : 1); hi = s.variant isa SoutheastAlaska ? 999f0 : 99f0               # CROWN comes before stop point 6 (gradd.f:250)
+    if q >= 0; c.crn_left = [crn_state(c, sp, cycle_year_at(c, q), false, hi) for sp in 1:MAXSP]
+    elseif c.crn_lstart_pass; c.crn_left = [(x = crn_state(c, sp, cycle_year_at(c, 0), true, hi); x[4] ? (1f0, x[2], x[3], false) : x) for sp in 1:MAXSP]; end
+    filter!(m -> m.kind !== :crn, c.multipliers)
     return
 end
 

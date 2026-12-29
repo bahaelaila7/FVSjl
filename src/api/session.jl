@@ -370,7 +370,7 @@ _put_frame(io, K::KeyRun, blob) =
 
 "PUTSTD: the stand that has just stopped at stop point `code`, for which `year` was asked."
 function _putstd!(ses::FvsSession, code::Int, year::Int)
-    ses.fvsfile.write && return putstd_fvs!(ses, code, year)
+    ses.fvsfile.write && (putstd_fvs!(ses, code, year); return crn_at_stop!(ses.run.s, code))
     K = ses.run::KeyRun; s = K.s::StandState; io = ses.jstash::IOStream; kr = K.reader.kr
     if ses.firstWrite
         write(io, _RESTART_MAGIC)
@@ -388,7 +388,7 @@ function _putstd!(ses::FvsSession, code::Int, year::Int)
     finally
         (K.prev, K.reader.last, kr.rep_state, kr.io, kr.streams) = keep
     end
-    _put_frame(io, K, take!(b)); flush(io)
+    _put_frame(io, K, take!(b)); flush(io); crn_at_stop!(s, code)
     return
 end
 

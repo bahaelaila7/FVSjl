@@ -173,7 +173,7 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     # the periods of the growth measured; FINT is the length of the cycle from GRINCR on (`_w_density!`)
     if code == 7; f = inventory_fint(s); setval!(c, :FINT, f); setval!(c, :IFINT, inventory_ifint(s)); end
     s.control.growth_finth > 0f0 && setval!(c, :FINTH, s.control.growth_finth); s.control.growth_fintm > 0f0 && setval!(c, :FINTM, s.control.growth_fintm)
-    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 0) > 0); setval!(c, :LECON, _lecon(s)); setval!(c, :LECBUG, get(_mrep(s).e, :lecbug, false)); setval!(c, :LOAD, s.estab.load)
+    setval!(c, :LSTART, code == 7); setval!(c, :LSUMRY, get(_mrep(s).e, :josum, 0) > 0); setval!(c, :LECON, _lecon(s)); setval!(c, :FSTOPEN, K.lists isa ListUnits && K.lists.fst_open); setval!(c, :LECBUG, get(_mrep(s).e, :lecbug, false)); setval!(c, :LOAD, s.estab.load)
     _w_site!(c, s); _w_strings!(c, K); _w_order!(c, s, code); _w_rows!(c, K, code); _w_dbs!(c, K); _w_events!(c, s); _w_random!(c, s)
     if code in (5, 6) && s.fire !== nothing                            # fmkill.f:94: the crown the fire left, negative until CROWN
         for (i, y) in enumerate(s.fire.crown_bypass); y != 0 && i <= s.trees.n && (c[:ICR][i] = -y); end

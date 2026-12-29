@@ -20,6 +20,7 @@ What the last column says:
 | Arguments, questions for file names, exit status, names of the output files | api/session.jl `fvsSetCmdLine`, `_filopn!`, `fvs_main` | test_cmdline.jl: command \* | compares with live |
 | Stop points 1 to 7 and -1, restart file | api/session.jl; io/summary.jl `sum_part1!` to `sum_part7!`; engine/simulate.jl `KeyRun` | test_cmdline.jl: stop \* | compares with live |
 | Pause without a file, a stand read twice, a wrong restart file | api/session.jl | test_cmdline.jl: the session | compares with the run without a stop |
+| Restart files of the Fortran program, reading and writing (`--stopformat=fvs`) | io/restart_\*.jl; data/restart | test_restart_fvs.jl | compares with live, both directions |
 | SCREEN | io/report_screen.jl | test_cmdline.jl: run of \* | compares with live |
 
 ## Main text report (.out)

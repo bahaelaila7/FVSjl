@@ -68,6 +68,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
     run_next!(K) === :stand || error("restart file: the stand cannot be made")
     s = K.s::StandState; _exact_acts!(c, s); x = s.control
+    prev === nothing || (x.crn_left = crn_left(prev))                                            # CRNMLT and the like of crown.f stay from stand to stand
     x.dbs_out_file = ""
     _r_state!(K, c, code); run_schedule!(K); _r_state!(K, c, code)
     if code == 7; _case_of_file!(x)

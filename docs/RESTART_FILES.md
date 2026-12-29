@@ -24,7 +24,7 @@ It is a translation at the point where a stop file is written or read. The model
 |---|---|
 | restart_file.jl | The session's side: header, stands one after the other |
 | restart_layout.jl | Bytes ⇄ named arrays in the shape COMMON has them |
-| restart_state.jl, restart_fire.jl, _climate, _cover, _econ, _rd, _organon, _ak, _bc, _keys | FVSjl's state ⇄ those arrays, for the stand and for each extension |
+| restart_state.jl, restart_fire.jl, _climate, _cover, _econ, _rd, _organon, _ak, _bc, _svs, _keys | FVSjl's state ⇄ those arrays, for the stand and for each extension |
 | restart_events.jl | Expressions and events of the Event Monitor ⇄ the operation codes of FVS |
 | restart_rcon.jl | Constants of the site that FVS keeps in COMMON and FVSjl does not |
 | restart_reports.jl | The scratch file on which FVS collects the tables of the report |
@@ -41,6 +41,34 @@ julia --project tools/restart/make_init.jl <programs> <scratch folder>          
 
 ## What a restarted run lacks
 
-The Fortran file does not hold the whole state, so a run that goes on from it can differ from the same run without a stop. That is so in FVS, and FVSjl gives what FVS gives there. The list is in
-[FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "pg/putstd.f, getstd.f"; the main points are the stumps that sprout, the insect models, the tables of the report printed before the stop, the heights to the top diameters,
-and the ecological unit in SN. To lose nothing, use FVSjl's own format.
+The Fortran file does not hold the whole state, so a run that goes on from it can differ from the same run without a stop. That is so in FVS, and FVSjl reading the file gives what FVS gives there,
+apart from the places in the next section. To lose nothing, use FVSjl's own format. The Fortran lines are in [FVS_SOURCE_BUGS.md](FVS_SOURCE_BUGS.md), "pg/putstd.f, getstd.f".
+
+| Lost at the stop | Effect afterwards |
+|---|---|
+| Stumps cut before the stop | They do not sprout |
+| State of the insect models | FVS goes on without them and gives no message |
+| Dead trees of the inventory (stop point 7) | Not in the file; see the next section |
+| CRNMULT done before the stop | No effect on later cycles |
+| Summary rows from about cycle 11 on | The last ones are cut short |
+| Height to the top diameter (HT2TD) | 0 or the value of another stand in the tree lists |
+| SN: the ecological unit (PCOM) | Other site constants, also after a later SETSITE |
+| NE: basal area by diameter class (EBAU), stop points 5 and 6 | Trees planted in that cycle grow as if they had no competition |
+| Period of the growth measurement, stop points 1 to 4 of the first cycle | The serial correlation of growth takes the length of the cycle |
+| Ecological region, and the biomass totals of FIAVBC | Not stored |
+| Parts of the report on the scratch file | Not printed when no later table asks for them |
+
+## Where FVSjl goes on otherwise than FVS
+
+In these places FVS stops, or loses a value that FVSjl has. FVSjl does not imitate that.
+
+| Case | FVS after a restart from its own file | FVSjl |
+|---|---|---|
+| Dead trees in the inventory, stop point 7 | Stops with a floating-point exception in most variants; goes on with species 0 in the others | Goes on without those trees |
+| AK, stop point 6, establishment | PTPAA is 0, so other trees are established | Computes PTPAA from the trees of the file |
+| BC, root disease, stop points 2 and 3 | Stops, or does not end | Goes on |
+| AK, EM, ON: sprouts of suckering species | Stops: `esuckr.f` divides by ASTPAR, which is not stored | Goes on |
+| WC, stop point 6, no living trees | Stops at `morts.f:463` | Goes on |
+| COVER, stop point 6 | The row of that cycle's end is all 0: LCVATV is lost, `gradd.f:261` | Writes the row |
+
+Other stops of FVS on its own file have been seen in single cases (cuts of the mistletoe and Climate-FVS fixtures); FVSjl goes on there too.

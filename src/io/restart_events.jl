@@ -130,6 +130,7 @@ function _w_tstv4!(c::FvsCommon, s::StandState, code::Int)
         v = copy(e.sstv); code == 1 && (_ev_sstv!(s, 1); e.sstv[:, 2] .= NaN32); code == 3 && _ev_sstv!(s, 2)      # SSTAGE before stop points 1 and 3 (grincr.f:251, 355)
         for (i, ks) in enumerate(_RST_SST), j in 1:2; set!(ks[j], e.sstv[i, j]); end
         copyto!(e.sstv, v)
+        o = copy(e.ostrst); code in (1, 3) && _ev_ostrst!(s, code == 1 ? 1 : 2); _rst_copy!(c[:OSTRST], e.ostrst); copyto!(e.ostrst, o)
     end
     if e.trem !== nothing && haskey(c, :PREMST)                         # fmevmon.f:376-424
         setval!(c, :LREMT, true); setval!(c, :ICYCRM, Int(e.trem.cyc) + 1); setval!(c, :ITRNL, length(e.trem.recs))
@@ -150,6 +151,7 @@ end
 
 function _r_tstv4!(c::FvsCommon, s::StandState, code::Int)
     x = s.control; e = x.ev_x; code == 7 && return
+    x.strclass_on && copyto!(e.ostrst, c[:OSTRST])
     x.strclass_on && for (i, ks) in enumerate(_RST_SST), j in 1:2; e.sstv[i, j] = c[:LTSTV4][ks[j]] != 0 ? c[:TSTV4][ks[j]] : NaN32; end
     if code in (3, 4) && haskey(c, :SALVSPA) && (n = Int(val(c, :NSNAGSALV))) > 0 && e.salv === nothing
         _ev_scan_uses!(s)

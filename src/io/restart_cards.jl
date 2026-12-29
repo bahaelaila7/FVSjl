@@ -176,18 +176,6 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     return out
 end
 
-"The activities whose handler stored something else than the record has: (place, code, date, what the record has, what the handler stored)."
-function _check_cards(c::FvsCommon, s::StandState)
-    o = _opcom(s); r = Any[]; p(P, A, i) = A[i, 2] > 0 ? P[Int(A[i, 2]):Int(A[i, 3])] : Float32[]
-    ev = (Int(val(c, :IEPT))+1):size(c[:IACT], 1)
-    n = Int(val(c, :IMGL)) - 1; (o.imgl - 1 == n && o.iept == val(c, :IEPT)) || push!(r, (:count, (n, Int(val(c, :IEPT))), (o.imgl - 1, o.iept)))
-    for i in Iterators.flatten((1:min(n, o.imgl - 1), max(o.iept + 1, first(ev)):last(ev)))
-        a = p(c[:PARMS], c[:IACT], i); b = p(o.parms, o.iact, i); k = c[:IACT][i, 1]; k == 33 && (a = a[2:2]; b = b[2:2])
-        (k == o.iact[i, 1] && c[:IDATE][i] == o.idate[i] && isequal(a, b)) || push!(r, (i, Int(k), Int(c[:IDATE][i]), a, Int(o.iact[i, 1]), Int(o.idate[i]), b))
-    end
-    return r
-end
-
 "The malformed expressions of COMPUTE and IF."
 function _exact_exprs!(c::FvsCommon, s::StandState)
     x = s.control; a = c[:IACT]; P = c[:PARMS]; k = 0
