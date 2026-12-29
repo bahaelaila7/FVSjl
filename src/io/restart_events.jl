@@ -24,6 +24,8 @@ function _w_expr!(c::FvsCommon, s::StandState, nodes, last::Int = 0)::Int
     end
     function var(v::String)
         haskey(nm, v) && return put(nm[v])
+        a = _ev_alpha_const(v, s)                                                # algspp.f, algptg.f: -species, -(1000 + group), -(2000 + group of points)
+        a === nothing || return put(a > 0f0 ? -Int(a) : Int(a) - (rstrip(v) in s.control.sp_group_names ? 1000 : 2000))
         i = findfirst(==(v), usr); put(i === nothing ? 112 : 500 + i)
     end
     function walk(n)

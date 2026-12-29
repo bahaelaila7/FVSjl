@@ -42,7 +42,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
                 STMP sp_stump_ht  SCFMIND sp_scf_dbhmin  SCFTOPD sp_scf_topd  SCFSTMP sp_scf_stump  BFMIND sp_bf_dbhmin  BFTOPD sp_bf_topd
                 BFSTMP sp_bf_stump  CFDEFT sp_cf_defect  BFDEFT sp_bf_defect  CFLA0 sp_cf_form0  CFLA1 sp_cf_form1  BFLA0 sp_bf_form0
                 BFLA1 sp_bf_form1  IPLGEM svs_iplgem  IGRID svs_igrid  IMETRIC svs_imetric  IRPOLES svs_irpoles  IDPLOTS svs_idplots
-                ICOLIDX svs_icolidx  JRAN dm_jran  DMRMIN dmrmin",
+                ICOLIDX svs_icolidx  JRAN dm_jran  DMRMIN dmrmin  ITHNPA ithnpa  ITHNPI ithnpi  ITHNPN ithnpn",
         't' => "DBH dbh  HT height  PROB tpa  ISP species  ICR crown_pct  IDTREE tree_id  DG diam_growth  HTG ht_growth  PCT crown_ratio
                 CRWDTH crown_width  CFV cuft_vol  MCFV merch_cuft_vol  SCFV saw_cuft_vol  BFV bdft_vol  OLDRN old_random  OLDPCT old_crown_pct
                 ABIRTH birth_age  WK1 wk1  PDBH prev_dbh  PHT prev_ht  ITRE plot_id  IMC mort_code  PTOCFV prev_cuft  PMRCFV prev_merch
@@ -188,6 +188,29 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
     return c
 end
 
+# The equations of the user: CWEQN (/CWDCOM/), and CFVOLEQU and BFVOLEQU of the metric variants (/CUBRDS/), a species a column of FVSjl's.
+const _RST_CWEQN = (:CWTDBH, :CWDS0, :CWDS1, :CWDS2, :CWDS3, :CWDL0, :CWDL1, :CWDL2, :CWDL3)
+const _RST_VOLEQU = ((:cfvolequ, :ICTRAN, :CTRAN, :CFVEQS, :CFVEQL), (:bfvolequ, :IBTRAN, :BTRAN, :BFVEQS, :BFVEQL))
+function _w_equations!(c::FvsCommon, s::StandState)
+    x = s.control; n = Int(nspecies(s.variant))
+    for sp in 1:n; x.cweqn_on[sp] || continue; c[:LSPCWE][sp] = 1; for (k, f) in enumerate(_RST_CWEQN); c[f][sp] = x.cweqn_coef[k, sp]; end; end
+    for (g, i, t, a, b) in _RST_VOLEQU
+        q = getfield(x, g); isempty(q) && continue
+        for sp in 1:n; c[i][sp] = trunc(Int, q[1, sp]); c[t][sp] = q[2, sp]; for k in 1:7; c[a][k, sp] = q[2+k, sp]; c[b][k, sp] = q[9+k, sp]; end; end
+    end
+    return
+end
+function _r_equations!(c::FvsCommon, s::StandState)
+    x = s.control; n = Int(nspecies(s.variant))
+    for sp in 1:n; x.cweqn_on[sp] = c[:LSPCWE][sp] != 0; for (k, f) in enumerate(_RST_CWEQN); x.cweqn_coef[k, sp] = c[f][sp]; end; end
+    _metric_variant(s.variant) || return
+    for (g, i, t, a, b) in _RST_VOLEQU
+        any(!iszero, c[a]) || any(!iszero, c[b]) || continue
+        setfield!(x, g, vcat(Float32.(c[i][1:n])', c[t][1:n]', c[a][:, 1:n], c[b][:, 1:n]))
+    end
+    return
+end
+
 # Habitat, forest, sample points.
 function _w_site!(c::FvsCommon, s::StandState)
     x = s.control; h = s.estab.eshap; e = s.estab
@@ -200,6 +223,7 @@ function _w_site!(c::FvsCommon, s::StandState)
         (h1, h2) = eastern_wykoff_ht12(s); _rst_copy!(c[:HT1], h1); _rst_copy!(c[:HT2], h2)
     end
     s.variant isa EasternMontana && setval!(c, :IEMTYP, s.plot.habitat_code)
+    _w_equations!(c, s)
     s.variant isa CentralRockies && 3 <= s.plot.model_type <= 5 && for sp in _CR_BARK_MT345_ZERO; c[:BARK1][sp] = c[:BARK2][sp] = 0f0; end          # cr/sitset.f:294
     s.variant isa CentralIdaho && (setval!(c, :ICINDX, s.plot.habitat_input); setval!(c, :ITYPE, ci_itype(s.plot, s.plot.rcon_itype3)))
     s.variant isa BlueMountains && setval!(c, :ITYPE, bm_cur_itype(s.plot))
@@ -255,6 +279,7 @@ function _w_strings!(c::FvsCommon, K::KeyRun)
     setstr!(c, :DBCN, something(x.case_cn, x.stand_cn))
     for (i, g) in enumerate(x.sp_group_names); setstr!(c, :NAMGRP, g, i); end
     for (i, g) in enumerate(x.ptg_names); i <= size(c[:PTGNAME], 2) && setstr!(c, :PTGNAME, g, i); end
+    copyto!(c[:IPTGRP], x.ptgroup_assign); setval!(c, :NPTGRP, x.n_ptgroups)
     for (i, g) in enumerate(x.sp_groups); m = c[:ISPGRP]; m[i, 1] = length(g); m[i, 2:length(g)+1] .= g; end
     setval!(c, :NSPGRP, length(x.sp_groups))
     a = [x.dbs_in_file, x.dbs_out_file, _keyfn(K.kwfile)]
@@ -339,7 +364,8 @@ end
 # The density as the last DENSE before the stop point left it, and the values GRINCR keeps of the stand before and after CUTS.
 function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; m = _mrep(s); n = Int(s.trees.n); d = s
-    code >= 5 && _rst_copy!(c[:WK2], s.trees.mort_pa, n)
+    code == 7 || _rst_copy!(c[:WK2], code < 5 ? Float32[_ev_wk2(s, i) for i in 1:n] : s.trees.mort_pa, n)      # before growth: the dead of the last cycle (evldx.f:310)
+    code in (3, 4) && setval!(c, :ATSDIX, stand_sdimax(s))                              # grincr.f:332, before the stop point
     if code == 6                                    # DENSE after UPDATE: FVSjl has the points' density of before
         d = deepcopy(s); d.control.ev_x.mrep = nothing; compute_density!(d); dt = d.trees; dd = d.density
         for (f, a) in ((:PCT, dt.crown_ratio), (:PTBALT, dd.point_bal)); _rst_copy!(c[f], a, n); end

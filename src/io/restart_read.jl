@@ -115,6 +115,7 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
         _rst_load!(_rst_part(K, p), g, c[f])
     end
     met && _rst_load!(t, :merch_cuft_vol, c[:WK1])
+    _r_equations!(c, s)
     # DGCONS has run again with SITEAR as CRATET left it, which CRATET's conversion to an age of 50 years has changed once more
     code != 7 && s.variant isa Union{BlueMountains,EasternMontana,Teton,Utah} && (_rst_load!(s.calib, :dg_ccf, c[:DGCCF]); _rst_load!(s.calib, :dg_dsq, c[:DGDSQ]))
     htcons!(s, s.variant)                                                                 # HTCON of READCORH and REUSCORH
@@ -167,6 +168,7 @@ function _r_strings!(c::FvsCommon, K::KeyRun)
     n = Int(val(c, :NSPGRP)); g = c[:ISPGRP]
     empty!(x.sp_group_names); append!(x.sp_group_names, [fstr(c, :NAMGRP, i) for i in 1:n])
     empty!(x.sp_groups); append!(x.sp_groups, [Int32.(g[i, 2:g[i, 1]+1]) for i in 1:n])
+    x.n_ptgroups = val(c, :NPTGRP); copyto!(x.ptgroup_assign, c[:IPTGRP]); for i in 1:Int(x.n_ptgroups); x.ptg_names[i] = rpad(fstr(c, :PTGNAME, i), 10); end
     x.dbs_in_file = fstr(c, :DSNIN); x.dbs_out_file = fstr(c, :DSNOUT); x.dbs_caseid = fstr(c, :CASEID); x.case_snap = nothing
     return
 end
@@ -223,7 +225,7 @@ function _r_density!(c::FvsCommon, s::StandState, code::Int)
         for i in 1:min(length(g), length(k.htg_cor_init)); k.htg_cor_init[i] = _minus_inv(dh[i], g[i]); end
         fill!(k.dg_cor_present, false)                                          # COR is already the one for the next DGF
     end
-    if code >= 5; copyto!(s.trees.mort_pa, 1, c[:WK2], 1, n); end
+    copyto!(s.trees.mort_pa, 1, c[:WK2], 1, n)
     q(a, b) = b > 0f0 ? a / b : 0f0; y = q(c[:OCVREM][7], c[:OCVCUR][7]); z = c[:ONTREM][7]                            # esnutr.f:271-274
     code >= 3 && push!(s.control.years_cut, Int32(current_cycle_year(s)))                                              # CUTS is done
     s.control.total_removal = code >= 3 ? z : 0f0

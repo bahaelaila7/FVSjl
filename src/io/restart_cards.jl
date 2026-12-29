@@ -32,7 +32,8 @@ function _expr_text(c::FvsCommon, k::Int)::String
     pop(n) = (n <= length(st) || error("restart file: the event monitor's code at $k"); a = st[end-n+1:end]; resize!(st, length(st) - n); a)
     while (i = Int(cod[k])) != 0
         k += 1
-        if i == 1; push!(st, "(NOT " * pop(1)[1] * ")")
+        if i < 0; push!(st, i > -1000 ? string(-i) : string("(", i + (i > -2000 ? 1000 : 2000), ")"))      # a species, a group of species or points (algevl.f:112-122)
+        elseif i == 1; push!(st, "(NOT " * pop(1)[1] * ")")
         elseif i == 16; push!(st, "(-" * pop(1)[1] * ")")
         elseif haskey(_EV_OPTEXT, i); (a, b) = pop(2); push!(st, string("(", a, _EV_OPTEXT[i], b, ")"))
         elseif 22 <= i <= 34; push!(st, string(nm[i], "(", pop(1)[1], ")"))
@@ -106,6 +107,7 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
     end
     q = _act_prm(c, i, met); f = Any[date; q]
     if k == 216 || k == 215; f = Any[date; q[1:min(end, 6)]]                        # MCDEFECT, BFDEFECT
+    elseif k == 120 && !isempty(q) && q[1] == 0f0; f[2] = ""                         # SETSITE without a habitat type: a 0 on the card is a code
     elseif k == 2607 || k == 2608; f = Any[date, "", q[1]]                           # SPECCST, SPECRVN: field 2 is a text
     elseif k == 2538                                                                # FUELMODL: the fourth model in a second record
         q = [q; zeros(Float32, 8 - min(8, length(q)))]; return (b, [_card(kw, date, q[1:6]...), rstrip(join(lpad(_num(p, 10), 10) for p in q[7:8]))])
