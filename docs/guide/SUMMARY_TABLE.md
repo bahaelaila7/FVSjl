@@ -11,7 +11,7 @@ FVS writes it without headings, for other programs to read:
 For the same table with headings, ask for `--output csv` and open it in a spreadsheet:
 
 ```bash
-julia --project bin/fvsjl-run.jl mystands/grow.yaml --output csv -o mystands/grow.csv.txt
+julia --project bin/fvsjl-run.jl mystands/grow.yaml --output csv -o mystands/grow_result.csv
 ```
 
 ## The columns
