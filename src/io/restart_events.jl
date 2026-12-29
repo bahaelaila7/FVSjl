@@ -44,11 +44,29 @@ function _w_expr!(c::FvsCommon, s::StandState, nodes, last::Int = 0)::Int
     return i0
 end
 
+"""
+For each event of /OPCOM/ its place in `conditionals`, 0 for one whose expression EVCOMP has rejected: FVSjl does not keep that. It is found by the number of
+activities in the groups; of several alike the last is taken for the rejected one.
+"""
+function _events_of(o::OpCom, q)::Vector{Int}
+    n = Int(o.ievt) - 1; n == length(q) && return collect(1:n)
+    shape(e) = [r[3] == 0 ? 0 : Int(r[3] - r[4]) + 1 for r in o.ievact if r[1] == e]
+    r = zeros(Int, n); k = 1
+    for e in 1:n
+        k > length(q) && break
+        (length(q) - k == n - e || shape(e) == [length(l.items) for l in q[k].legs]) && (r[e] = k; k += 1)
+    end
+    return r
+end
+
 "/OPCOM/ beyond what the activity store has (opcom.jl): the events, the expressions, the test variables."
 function _w_events!(c::FvsCommon, s::StandState)
     x = s.control; o = _opcom(s); ex = x.ev_x; nm = _ev_names()
     # the events (IEVNTS) and their groups of activities (IEVACT)
-    for (i, e) in enumerate(x.conditionals)
+    evc = _events_of(o, x.conditionals)
+    for i in eachindex(evc)
+        evc[i] == 0 && (c[:IEVNTS][i, 1] = val(c, :ICOD); c[:IEVNTS][i, 2] = -1; c[:IEVNTS][i, 3] = 1; continue)          # no codes: those of the next expression begin there
+        e = x.conditionals[evc[i]]
         c[:IEVNTS][i, 1] = _w_expr!(c, s, (e.cond,)); c[:IEVNTS][i, 2] = e.posted; c[:IEVNTS][i, 3] = e.iwait
         lab = e.aglabel
         lab === nothing || i > length(c[:LENAGL]) || (t = join(lab, ", "); setstr!(c, :AGLSET, t, i); c[:LENAGL][i] = length(t))
@@ -57,7 +75,7 @@ function _w_events!(c::FvsCommon, s::StandState)
     for i in 1:min(g, length(o.ievact))
         (ev, _, a, b) = o.ievact[i]; leg = ev == ev0 ? leg + 1 : 1; ev0 = ev
         c[:IEVACT][i, 1] = ev; c[:IEVACT][i, 3] = leg; c[:IEVACT][i, 4] = a; c[:IEVACT][i, 5] = b
-        ev <= length(x.conditionals) && x.conditionals[ev].posted >= 0 && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
+        ev <= length(evc) && evc[ev] > 0 && x.conditionals[evc[ev]].posted >= 0 && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
         c[:LENAGL][i] == 0 && (c[:LENAGL][i] = -1)
     end
     # ISEQ: the running numbers in the order in which FVS reaches the consumers, as mr_oplist! gives them out for the summary
@@ -93,8 +111,8 @@ function _w_events!(c::FvsCommon, s::StandState)
     for i in 1:Int(o.imgl)-1; iact[i, 1] == 33 && iact[i, 2] > 0 && compute!(i, x.compute_defs); end
     sql!(1:Int(o.imgl)-1, x.compute_defs)
     for i in 1:min(g, length(o.ievact))
-        (ev, _, a, b) = o.ievact[i]; (a == 0 || ev > length(x.conditionals)) && continue
-        empty!(seen); defs = [y for leg in x.conditionals[ev].legs for (k, y) in leg.items if k === :compute]
+        (ev, _, a, b) = o.ievact[i]; (a == 0 || ev > length(evc) || evc[ev] == 0) && continue
+        empty!(seen); defs = [y for leg in x.conditionals[evc[ev]].legs for (k, y) in leg.items if k === :compute]
         for r in Int(a):-1:Int(b); iact[r, 1] == 33 && iact[r, 2] > 0 && compute!(r, defs); end
         sql!(Int(a):-1:Int(b), defs)
     end

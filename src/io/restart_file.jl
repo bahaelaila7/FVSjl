@@ -30,12 +30,19 @@ end
 "Before the end of the stand: ESOUT and GENPRT print the scratch files and delete them."
 restart_ends!(ses) = (ses.fvsfile.reading && (restart_tables!(ses.run); _drop_scratch(ses.run)); ses.fvsfile.nrpts = 0; nothing)
 
+"Models with a state that PUTSTD does not store."
+const _RST_LOST = (:dfb => "Douglas-fir beetle", :dftm => "Douglas-fir tussock moth", :mpb => "mountain pine beetle", :wsbwe => "western spruce budworm", :wwpb => "westwide pine beetle",
+                   :wpbr => "white pine blister rust")
+
 "PUTSTD: the stand of the session, stopped at `code`, for which `year` was asked."
 function putstd_fvs!(ses, code::Int, year::Int)
     K = ses.run; io = ses.jstash; n = ses.fvsfile.nrpts
     ses.firstWrite && (write_header(io, RstHeader(code, year, ses.keywordfile)); ses.firstWrite = false)
     t = get!(() -> zeros(Int, 5), _mrep(K.s).e, :itable)                    # putstd.f:144
     t[2] == 0 && (t[2] = 1; println(" FVS turned off the example tree table output."))
+    for (f, name) in _RST_LOST
+        getfield(K.s, f) === nothing || println(" The restart file of FVS has no place for the ", name, " model: a run that goes on from it is without that model.")
+    end
     _flush_out!(ses)
     write_common(io, common_of(K, code, n)); flush(io); _put_scratch(K, K.base, n)
     ses.fvsfile.nrpts = n + length(get(_mrep(K.s).e, :gen, ()))

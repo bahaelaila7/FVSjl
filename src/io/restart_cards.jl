@@ -167,7 +167,8 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     done()
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for e in 1:Int(val(c, :IEVT))-1
-        push!(out, _card("IF", c[:IEVNTS][e, 3])); append!(out, _wrap(_expr_text(c, Int(c[:IEVNTS][e, 1])))); leg = 0
+        push!(out, _card("IF", c[:IEVNTS][e, 3])); k0 = Int(c[:IEVNTS][e, 1])
+        append!(out, c[:IEVCOD][k0] == 0 ? ["1 EQ 2"] : _wrap(_expr_text(c, k0))); leg = 0            # no codes: `_exact_exprs!`
         while g <= ng && c[:IEVACT][g, 1] == e
             leg += 1; push!(out, leg == 1 ? "THEN" : "ALSOTRY")
             n = Int(c[:LENAGL][g]); n > 0 && append!(out, ["AGPLABEL"; _wrap(first(fstr(c, :AGLSET, g), n))])
@@ -190,7 +191,8 @@ function _exact_exprs!(c::FvsCommon, s::StandState)
     end
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for (e, q) in enumerate(x.conditionals)
-        y = _malformed(c, Int(c[:IEVNTS][e, 1])); y === nothing || (q.cond = y); leg = 0
+        k0 = Int(c[:IEVNTS][e, 1]); y = c[:IEVCOD][k0] == 0 ? EvBad(2) : _malformed(c, k0)      # 0: what EVCOMP has rejected was behind ICOD, which the file ends with
+        y === nothing || (q.cond = y); leg = 0
         while g <= ng && c[:IEVACT][g, 1] == e
             leg += 1; l = Int(c[:IEVACT][g, 4]) > 0 && leg <= length(q.legs) ? Int(c[:IEVACT][g, 4]) + 1 : 0
             l > 0 && for (j, (kind, z)) in enumerate(q.legs[leg].items)

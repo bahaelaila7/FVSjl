@@ -50,7 +50,7 @@ function restart_tables!(K::KeyRun)
     z = pop!(m.e, :gen_idle, nothing); rd = (K.s::StandState).root_disease
     fm = pop!(m.e, :gen_fm, -1); fi = (K.s::StandState).fire; (fi isa FireState && fi.active) || (fm = -1)
     if fm < 0 && z !== nothing && length(z) == length(g) && all(((x, b),) -> x in (-1, b.size), zip(z, g)) && all(k -> _genids(K.s)[k].size == 0, keys(get(m.e, :fm_old, _NO_BUF))) &&
-       !(rd isa RootDiseaseState && !all(isempty, (rd.pr_lines, rd.det_lines, rd.bbout_lines)))
+       !(rd isa RootDiseaseState && (gen_has(K.s, :pr) || !all(isempty, (rd.pr_lines, rd.det_lines, rd.bbout_lines))))          # RDPR asks for the unit in every cycle (rdpr.f:115)
         delete!(m.e, :gen); delete!(m.e, :gen_later); delete!(m.e, :fm_old); delete!(m.e, :gen_at); return
     end
     z === nothing || fm == 0 || _dm_rows_lost!(K, g, z, fm)

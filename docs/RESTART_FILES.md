@@ -46,8 +46,9 @@ apart from the places in the next section. To lose nothing, use FVSjl's own form
 
 | Lost at the stop | Effect afterwards |
 |---|---|
+| The code of an IF whose expression FVS has rejected (FVS12) | FVS21 in every cycle after the restart, status 20 |
 | Stumps cut before the stop | They do not sprout |
-| State of the insect models | FVS goes on without them and gives no message |
+| State of the insect models and of the white pine blister rust model | The run goes on without them. FVS gives no message; FVSjl names the model when it writes the file |
 | Dead trees of the inventory (stop point 7) | Not in the file; see the next section |
 | CRNMULT done before the stop | No effect on later cycles |
 | Summary rows from about cycle 11 on | The last ones are cut short |
@@ -69,6 +70,7 @@ In these places FVS stops, or loses a value that FVSjl has. FVSjl does not imita
 | BC, root disease, stop points 2 and 3 | Stops, or does not end | Goes on |
 | AK, BC, EM, IE, ON: sprouts of suckering species | Stops: `esuckr.f` divides by ASTPAR, which is not stored | Goes on |
 | WC, stop point 6, no living trees | Stops at `morts.f:463` | Goes on |
+| A stand without RDIN after one with root disease | Goes on with the root disease of the stand before: `getstd.f:841` reads the model's data for a stand that has some and does not clear it for one that has none | Goes on without root disease |
 | COVER, stop point 6 | The row of that cycle's end is all 0: LCVATV is lost, `gradd.f:261` | Writes the row |
 
 Other stops of FVS on its own file have been seen in single cases (cuts of the mistletoe and Climate-FVS fixtures); FVSjl goes on there too.

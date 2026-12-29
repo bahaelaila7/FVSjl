@@ -359,11 +359,16 @@ const _RST_DBS = (:ISUMARY => :dbs_summary, :ICOMPUTE => :dbs_compute, :ITREELIS
     :IRD3 => :dbs_rd_bbmort, :ICALIB => :dbs_calibstats, :ISTATS1 => :dbs_invstats, :ISTATS2 => :dbs_invstats, :IREG1 => :dbs_regrepts, :IREG2 => :dbs_regrepts,
     :IREG3 => :dbs_regrepts, :IREG4 => :dbs_regrepts, :IREG5 => :dbs_regrepts)
 const _RST_DBS_MODE = (:ITREELIST => :dbs_treelist_mode, :ICUTLIST => :dbs_cutlist_mode, :IATRTLIST => :dbs_atrtlist_mode)
+# Field 1 = 2, the table in the database only (dbsin.f): the keyword and its variables.
+const _RST_DBS_ONLY = ("POTFIRDB" => (:IPOTFIRE, :IPOTFIREC), "FUELSOUT" => (:IFUELS,), "MISRPTS" => (:IDM1, :IDM2, :IDM3), "FUELREDB" => (:IFUELC,), "BURNREDB" => (:IBURN,),
+    "MORTREDB" => (:IMORTF,), "SNAGSUDB" => (:ISSUM,), "SNAGOUDB" => (:ISDET,), "STRCLSDB" => (:ISTRCLAS,), "PPBMMAIN" => (:IBMMAIN,), "PPBMTREE" => (:IBMTREE,),
+    "PPBMBKP" => (:IBMBKP,), "PPBMVOL" => (:IBMVOL,), "CARBREDB" => (:ICMRPT, :ICHRPT), "DWDVLDB" => (:IDWDVOL,), "DWDCVDB" => (:IDWDCOV,))
 function _w_dbs!(c::FvsCommon, K::KeyRun)
     x = (K.s::StandState).control
     for (f, g) in _RST_DBS; setval!(c, f, getfield(x, g)); end
     for (f, g) in _RST_DBS_MODE; val(c, f) == 1 && setval!(c, f, getfield(x, g)); end
     x.dbs_summary2 && setval!(c, :ISUMARY, 2)
+    for (kw, f) in _RST_DBS_ONLY; mr_dbonly(K.s, kw) && for g in f; val(c, g) == 1 && setval!(c, g, 2); end; end
     K.col !== nothing && K.col.dbo.met && get(K.col.dbo.done, :dm, 0) > 0 && setval!(c, :IDM2, 0)      # DBSMIS2 fails after its first row (metric/dbsqlite/dbsmis.f:450-454)
     setstr!(c, :CFCTYPE, x.cf_cruise_type)
     haskey(c, :IVBCSUM) && (setval!(c, :IVBCSUM, x.fvb.sumdb); setval!(c, :IVBCTRELST, x.fvb.trldb); setval!(c, :IVBCCUTLST, x.fvb.cutdb); setval!(c, :IVBCATRLST, x.fvb.atrdb))
@@ -444,10 +449,11 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     end
     code >= 3 && (setval!(c, :SDIAC, a); setval!(c, :SDIAC2, b))
     code >= 5 && setval!(c, :LFIRE, s.cover isa CoverState && s.cover.active ? s.cover.lfire : run.fire_now)                  # FMMAIN; DENSE after it takes OLDBA
-    code == 5 && (setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi);
+    code >= 5 && (K.run::SumRun).gc isa GrowCycle && (setval!(c, :SDIAC, (K.run::SumRun).gc.crown_sdi);         # before COMCUP (grincr.f:333)
         m.ontrem <= 0f0 && setval!(c, :SDIBC, val(c, :SDIAC)))
-    if code >= 5 && m.ontrem <= 0f0 && s.control.zeide_sdi && r !== nothing && trunc(Int, b / gs + 0.5f0) != r.sdi                                  # root disease has killed trees since: the row's value, rounded
-        setval!(c, :SDIBC2, Float32(r.sdi) * gs); setval!(c, :SDIAC2, Float32(r.sdi) * gs)
+    if code >= 5 && m.ontrem <= 0f0 && r !== nothing                                  # root disease has killed trees since: the row's value, rounded
+        z = s.control.zeide_sdi; y = Float32(r.sdi) * gs
+        if trunc(Int, (z ? b : a) / gs + 0.5f0) != r.sdi; for f in (z ? (:SDIBC2, :SDIAC2) : (:SDIBC, :SDIAC)); setval!(c, f, y); end; end
     end
     for f in (:PMSDIL, :PMSDIU); y = val(c, f); y > 1f0 && setval!(c, f, y / 100f0); end                  # sdical.f
     setval!(c, :ICL6, 1)

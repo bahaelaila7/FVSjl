@@ -70,6 +70,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     prev === nothing || (x.crn_left = crn_left(prev))                                            # CRNMLT and the like of crown.f stay from stand to stand
     x.dbs_out_file = ""
     _r_state!(K, c, code); run_schedule!(K); _r_state!(K, c, code)
+    _r_voleq!(c, s)
     if code == 7; _case_of_file!(x)
     else
         x.cal_fnmin = 1f9; x.cal_ncalht = 10^9                                              # no calibration with the trees of the stop; the file has its results
@@ -187,10 +188,23 @@ function _r_opcom!(c::FvsCommon, s::StandState)
     return
 end
 
+"VOLEQNUM: a card for each equation of VEQNNC and VEQNNB that is not the one SITSET gives the species."
+function _r_voleq!(c::FvsCommon, s::StandState)
+    q = _sitset_copy(s); x = s.control
+    for sp in 1:Int(nspecies(s.variant)), board in (false, true)
+        !board && x.fia_nvb && continue
+        y = fstr(c, board ? :VEQNNB : :VEQNNC, sp); (isempty(y) || y == _veqnn(q, sp, board)) && continue
+        known = s.variant isa BritishColumbia || first(voleqnum_check(s.variant, voleqnum_region(s), y, true))
+        push!(x.voleqnum_cards, (Int32[sp], board ? "" : y, board ? y : "", known))
+    end
+    return
+end
+
 function _r_dbs!(c::FvsCommon, s::StandState)
     x = s.control
     for (f, g) in _RST_DBS; setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
     for (f, g) in _RST_DBS_MODE; val(c, f) == 0 || setfield!(x, g, _rst_from(fieldtype(typeof(x), g), val(c, f))); end
+    for (kw, f) in _RST_DBS_ONLY; haskey(c, f[1]) && mr_dbonly!(s, kw, val(c, f[1]) == 2); end
     x.dbs_summary2 = val(c, :ISUMARY) == 2; x.dbs_summary = val(c, :ISUMARY) == 1
     x.cf_cruise_type = fstr(c, :CFCTYPE)
     if x.fia_nvb                                                                       # FIAVBC: its equations are made, its standards are in DBHMIN to SCFSTMP
