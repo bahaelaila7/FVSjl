@@ -196,6 +196,7 @@ function small_tree_growth!(s::StandState, stash, ::CentralRockies; fint::Float3
             direct = small_d && (h + htg) <= 4.5f0
             dbhk = direct ? d + 0.001f0 * (h + htg) : d
             direct && (dg = 0f0)
+            small_d && (dg = dg_bound(nothing, nothing, sp, dbhk, dg, s.control.sp_size_cap))     # regent.f:426 DGBND (TREESZCP)
             if l == 0
                 t.ht_growth[i] = htg
                 small_d && (t.diam_growth[i] = dg)

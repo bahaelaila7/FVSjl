@@ -1090,7 +1090,7 @@ function esuckr_report!(s::StandState, countr, tpasum, htave, tpatot::Base.RefVa
         push!(lines, (i, tp, hh))
         db && push!(c.regen_rows, (:sprout, (sp = i, iyear = iyear, tpa = Int(round(tp, RoundNearestTiesAway)), ht = hh)))
     end
-    wt = wt / tt
+    wt = tt == 0f0 ? 0f0 : wt / tt                     # strp/esuckr.f:369-373
     tp, hh = met ? (tt / acr, wt * ftm) : (tt, wt)
     mr_sprout_report!(s, iyear, lines, tp)
     db && push!(c.regen_rows, (:sprout, (sp = 0, iyear = iyear, tpa = Int(round(tp, RoundNearestTiesAway)), ht = hh)))

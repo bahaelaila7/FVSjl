@@ -82,7 +82,8 @@ function cratet_findag_dub!(s::StandState, ::CentralCalifornia)
     _findag_dub_each!((sp, d, h, si) -> ca_findag(sp, h, si, ifor)[1], s)
 end
 cratet_findag_dub!(s::StandState, ::OregonCoast) =
-    _findag_dub_each!((sp, d, h, si) -> oc_findag(sp, si, h)[1], s)
+    (ifor = Int(s.plot.forest_idx);                   # ca/findag.f: the curves and the greatest age of region 5 for IFOR ≤ 5
+     _findag_dub_each!((sp, d, h, si) -> ifor <= 5 ? ca_findag(sp, h, si, ifor)[1] : oc_findag(sp, si, h)[1], s))
 # ws/findag.f GB (21) reads BAU(ICLS)/BA; WS never calls BADIST, so the GGCOM BAU stays 0 ⇒ BAUTBA=0.
 function cratet_findag_dub!(s::StandState, ::WestSierra)
     ifor = Int(s.plot.forest_idx)

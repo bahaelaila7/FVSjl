@@ -29,6 +29,10 @@ runs on. Faults that the sweep finds are fixed in 0.4.1, 0.4.2 and so on.
 - Stand pictures: no more writing outside of memory when seedlings are added, and trees removed after a cut in a stand with root disease no longer stay in the picture.
 - ON: the mortality of a stand that is dying out ends as in FVS when a rounding gives the root of a negative number.
 - `IF` with an expression that does not compile, after a `COMPUTE` function with more than 99 arguments: the event is evaluated as in FVS.
+- CR: `TREESZCP` also limits the diameter growth of small trees, and the fuel model of an oak stand uses the same tree heights as FVS.
+- OC: the ages of the inventory trees on the forests of region 5 use the site curves and the age limit of that region.
+- A stand with dead trees only: their percentile in the tree list is 0 in the eastern variants too.
+- `FVS_Regen_Ingrow` is made only when there is ingrowth, and the mean height of sprouts is 0 when none came up.
 
 ## 0.4.1
 

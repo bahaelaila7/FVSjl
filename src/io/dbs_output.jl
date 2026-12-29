@@ -686,6 +686,7 @@ DBSINGROW (dbsingrow.f): `rows` = the stand's `(KDT, TTOTTP, [(species, TOTTPA).
 species (TOTTPA > 0, species order). Codes JSP / PLNJSP / FIAJSP of the species whose JSP equals NSP(M,1)(1:2).
 """
 function write_dbs_regen_ingrow!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString, rows, coef)
+    all(r -> isempty(r[3]), rows) && return dbpath    # DBSINGROW is called for a species with trees only (estab.f:1628)
     db = _dbs_out_db(dbpath)
     try
         _ensure_table!(db, _FVS_REGEN_INGROW_CREATE)

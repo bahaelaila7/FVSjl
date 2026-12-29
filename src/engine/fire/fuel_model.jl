@@ -978,17 +978,21 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             eqwt[5] = 1f0
         else
             p2t = _FM_P2T; v2t = coef_col(s.coef, :v2t)
-            # X = BA(FMPROB)-weighted avg height of oak species (23–27). NOTE: live uses a buggy IND1(J)
-            # index (species-sort-order dependent) that in dominant-oak stands reads oak trees anyway; we
-            # compute the INTENDED avg oak height. In mixed stands with Y>50 (the only X-dependent path)
-            # this can diverge from live's buggy X — a documented bounded residual (rare dead-oak case).
+            # X: the mean height of the oaks (UT species 13, CR 23-27; TT has none: GO TO 60 with X = 0), over IND1. FVS bug, kept: the
+            # CR loop takes IND1(J) with J the species (ut/fmcfmd.f:446), one tree of the list for all trees of that species. Behind the
+            # end of the list, where IND1 is left from before, FVSjl takes the oak itself.
             xh = 0f0; psum = 0f0; bl = 0f0; bd = 0f0
+            if !(s.variant isa Teton)
+                ut = s.variant isa Utah; ind1 = _ind1_order(s)
+                @inbounds for i in ind1
+                    j = Int(t.species[i]); (ut ? j == 13 : 23 <= j <= 27) || continue
+                    k = ut || j > length(ind1) ? i : ind1[j]
+                    xh += t.height[k] * t.tpa[k]; psum += t.tpa[k]
+                end
+            end
             @inbounds for i in 1:t.n
                 t.tpa[i] > 0f0 || continue
                 spi = Int(t.species[i]); dd = t.dbh[i]; hh2 = t.height[i]; pr = t.tpa[i]
-                # oak species for X (tt/ut/cr fmcfmd.f OBCT): UT sp 13, CR 23-27, TT has no oak (GO TO 60 ⇒ X=0)
-                _oak = s.variant isa Utah ? spi == 13 : s.variant isa Teton ? false : (23 <= spi <= 27)
-                _oak && (xh += hh2 * pr; psum += pr)
                 xv = _ffe_crownw(s, i, spi, dd, hh2, Int(t.crown_pct[i]))   # BL over ALL trees (NO USHT filter)
                 bl += xv[1] * pr * p2t
                 for j in 2:6
@@ -1176,9 +1180,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     end                                            # end GOTO-111 loopback loop
     # ALL CR cover-type fuel-model rules are now ported: OBCT/PJCT/PPCT(both PERCOV branches)/WSCT/SFCT/
     # LPCT/MCCT/ASCT(dominant + LCUNDR-COVOLP + MCCT/OBCT/PJCT loopback), plus the GOTO-111 loopback infra
-    # (PPCT FWIND>7 Y≤50 → USCT OBCT/PJCT; ASCT → MCCT/OBCT/PJCT). Bounded residuals (documented): the OBCT
-    # FWIND>7 buggy-IND1(J) avg-oak-height X (only affects the rare Y>50 mixed-stand blend; dominant-oak
-    # agrees). SFCT/WSCT residuals near the model-8-vs-10 boundary track the F3 down-wood-fuel
+    # (PPCT FWIND>7 Y≤50 → USCT OBCT/PJCT; ASCT → MCCT/OBCT/PJCT). SFCT/WSCT residuals near the model-8-vs-10 boundary track the F3 down-wood-fuel
     # magnitude (jl cwd pools), not these rules.
     # Post-activity window (cr/fmcfmd.f:1033-1039) and the always-added natural-fuel candidates (:1045-1046).
     afwt = _ffe_afwt!(s, eqwt)
