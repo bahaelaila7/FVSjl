@@ -781,11 +781,12 @@ function fia_tree_records(rows::Vector{Dict{String,Any}}; one_plot::Bool = false
         dmg = (Int32(_fia_colint(d, "DAMAGE1", 0)), Int32(_fia_colint(d, "SEVERITY1", 0)),
                Int32(_fia_colint(d, "DAMAGE2", 0)), Int32(_fia_colint(d, "SEVERITY2", 0)),
                Int32(_fia_colint(d, "DAMAGE3", 0)), Int32(_fia_colint(d, "SEVERITY3", 0)))
+        ith = _fia_colint(d, "HISTORY", 1)
         rec = TreeRecord(
             Int32(_plot(d)),                            # plot (ITREI) → subplot/IPVEC
             Int32(_fia_colint(d, "TREE_ID", 0)),        # id (IDTREE)
             _fia_f32(d, "TREE_COUNT", 0f0),             # tpa (raw PROB, 0 without a value: dbstreesin.f:100; notre! makes it 1 and expands)
-            Int32(_fia_colint(d, "HISTORY", 1)),        # history (ITH; 1 = live default)
+            Int32(ith),                                 # history (ITH; 1 = live default)
             _fia_spcode(_fia_str(d, "SPECIES", "OT")),  # species_code (FIA 3-digit / alpha / PLANTS)
             dbh,                                         # dbh
             _fia_f32(d, "DG", 0f0),                     # diam_growth (PAST dbh when IDG=1)
@@ -794,7 +795,7 @@ function fia_tree_records(rows::Vector{Dict{String,Any}}; one_plot::Bool = false
             _fia_f32(d, "HTG", 0f0),                    # ht_growth
             Int32(_fia_colint(d, "CRRATIO", 0)),        # crown_pct (ICR)
             dmg,
-            Int32(_fia_colint(d, "TREEVALUE", 0)),      # mort_code (IMC1)
+            Int32(ith in (6, 7) ? 7 : ith in (8, 9) ? 9 : _fia_colint(d, "TREEVALUE", 0)),   # mort_code (IMC1); a dead tree gets 7 or 9 (dbstreesin.f:241-247)
             Int32(_fia_colint(d, "PRESCRIPTION", 0)),   # cut_code (KUTKOD)
             (Int32(_fia_colint(d, "SLOPE", 0)), Int32(_fia_colint(d, "ASPECT", 0)),      # plot_vars (dbstreesin.f:189-207)
              Int32(_fia_colint(d, "HABITAT|PV_CODE", 0)), Int32(_fia_colint(d, "TOPOCODE", 0)),

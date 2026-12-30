@@ -245,10 +245,10 @@ function dbg_stop!(s, p::Int)
     m.out = q
     return
 end
-"A stand read from a restart file: WK4 and IIFORTP are not in it, and it is a new object."
+"A stand read from a restart file: WK4 and IIFORTP are not in it (IIFORTP is in AK's, ak/varput.f:45), and it is a new object."
 function dbg_restored!(s)
     dbg_any(s) || return
-    dbg_wk4!(s, _ -> 0f0, 3000); dbg_saved(s)[:iifortp] = 0; dbg_cuts_rekey!(s)
+    dbg_wk4!(s, _ -> 0f0, 3000); s.variant isa SoutheastAlaska || (dbg_saved(s)[:iifortp] = 0); dbg_cuts_rekey!(s)
     fill!(s.trees.stale_dg, 0f0); m = dbg_statics(s); for i in s.trees.n+1:10; delete!(m, _VOL10[i]); delete!(m, _VOL10[i+10]); end
     return
 end

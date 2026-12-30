@@ -213,6 +213,7 @@ mutable struct RootDiseaseState <: AbstractRootDiseaseState
     ianplt::Matrix{Int32}     # IANPLT(ITOTRR,50): PLOTINF sub-plot ids
     plprop::Matrix{Float32}   # PLPROP(ITOTRR,50): PLOTINF proportion infected per sub-plot
     iprfl::Vector{Int32}      # IPRFL(record) from RDDAM (live 1..n, dead n+1..n+ndead)
+    dead_ht::Vector{Float32}  # height of the dead records at PROCESS, when DAMPRO calls RDDAM (initre.f:298), before CRATET fills in the missing ones
     idplot::Vector{Int32}     # IDPLOT(record) from RDDAM (PLOTINF)
     rowibp2::Float32          # ROWIBP(·,2): 1 (rdinit.f:508) until RDOWI (RDOAGM cycle 1) sets ROWIBP(·,1)/Σ_MAXSP ROWIBP(·,1)
     stread_pend::Vector{Any}  # STREAD stumps (IDI, IS, ISL, IST, DEN, DIAM, ROTD, JRAGED) replayed into the driver at RDSETP
@@ -259,7 +260,7 @@ function rd_init_defaults!(rd::RootDiseaseState)
     rd.mc_tree = zeros(Int32, RD_ITOTRR, 50); rd.sprqmd = zeros(Float32, RD_ITOTRR, 50)
     rd.anuinf = zeros(Float32, RD_ITOTRR, 50); rd.infisd = zeros(Int32, RD_ITOTRR, 50); rd.fringe = zeros(Float32, RD_ITOTRR); rd.stread_pend = Any[]; rd.rowibp2 = 1.0f0
     rd.lplinf = false; rd.ianplt = zeros(Int32, RD_ITOTRR, 50); rd.plprop = zeros(Float32, RD_ITOTRR, 50)
-    rd.iprfl = Int32[]; rd.idplot = Int32[]
+    rd.iprfl = Int32[]; rd.idplot = Int32[]; rd.dead_ht = Float32[]
     rd.iroot  = Int32(0)
     rd.rrman  = false
     rd.rrtinv = false
@@ -2614,7 +2615,7 @@ function rd_dam!(rd::RootDiseaseState, s::StandState)
         c = ntuple(j -> Int32(t.damage[j, ii]), 6)
         ism(x) = x == RD_IDAMC[irrsp] || x == RD_IDAMC[5] || x == RD_IFIADAM[irrsp] || x == RD_IFIADAM[5]
         if ii > t.n                                              # IMC 7/9: inventory dead (history 6-9)
-            if ism(c[1]) || ism(c[3]) || ism(c[5]) || (t.height[ii] > 0 && t.height[ii] <= 1.5f0)
+            if ism(c[1]) || ism(c[3]) || ism(c[5]) || 0 < (ht = isempty(rd.dead_ht) ? t.height[ii] : rd.dead_ht[ii-t.n]) <= 1.5f0
                 rd.iprfl[ii] = Int32(4)
             end
         else
@@ -5677,7 +5678,7 @@ function root_disease_mn2!(s::StandState, fint::Real)
     s.trees.n == 0 && return nothing
     rd.mn2_cyc == s.control.cycle && return nothing          # already run this cycle (ahead of the driver's CUTS)
     rd.mn2_cyc = s.control.cycle
-    rd.icyc += Int32(1)
+    rd.icyc = Int32(s.control.cycle) + Int32(1)
     # rdmn2.f:59 IYEAR = IYEAR + INT(XFINT), XFINT = OLDFNT (grincr.f:225): the length of the cycle BEFORE, in cycle 1 its own (grincr.f:63-67)
     _ic = Int(s.control.cycle) + 1
     rd.iyear += Int32(_ic > 1 ? cycle_year_at(s.control, _ic - 1) - cycle_year_at(s.control, _ic - 2) : trunc(Int, Float32(fint)))
@@ -5711,6 +5712,7 @@ function root_disease_treg!(s::StandState, fint::Real)
     dbg_any(s) && rd_extension_linked(s.variant) && _tr_rdtreg(s, true)
     rd_linked(rd) || return nothing
     rd.driver === nothing && return nothing
+    rd.icyc = Int32(s.control.cycle) + Int32(1)             # ICYC of the simulation: RDMN2 returns without trees (rdmn2.f:49), RDIOUT still writes its head in cycle 1
     _tr_rd_hold(() -> rd_control!(rd, s, fint), s)
     return nothing
 end

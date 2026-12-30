@@ -16,6 +16,10 @@ each compared with FVS in every table, report, tree list and picture.
 - **Thinning:** `THINRDEN`, `THINRDSL`, `THINSDI` and `THINCC` together with `SETPTHIN`, if the stand as a whole has nothing to remove; `THINCC` by points with `CCADJ`; a `MINHARV` minimum for merchantable or sawlog
   volume in BC and ON, where FVS keeps no such volume and cancels the cut.
 - **Thinning:** a `THINPT` after a `SETPTHIN` whose point does not exist is cancelled, and one after a `SETPTHIN` for all points starts at the first point, as in FVS.
+- **Thinning:** `THINDBH` and `THINHT` with a proportion of 0 and no residual remove nothing and are cancelled, as in FVS; FVSjl used the default efficiency.
+- **Tree data from a database:** a dead tree with the tree value 8 no longer makes its plot nonstockable; as in FVS, dead trees get the value 7 or 9 when they are read.
+- **Root disease:** a dead tree with a missing height is no longer read as an infected stump, and the year in the table of the initial simulations is right for stands without trees.
+- **Establishment:** the habitat type in the `.es1` file is the code of the keyword or the stand data.
 - **Site:** stand data that are read a second time without a habitat type keep the one of the first read (BM, EM, IE, PN, WC).
 - **Site:** the mean annual increment of the site species stays as it was at the start of the run after a `SETSITE` (BM, EM, IE, TT, UT).
 - **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
@@ -29,6 +33,7 @@ each compared with FVS in every table, report, tree list and picture.
 - **Stop and restart:** the mean annual increment in SO, undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.
 - **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects.
 - **Library interface:** `fvsStandID` returns the control number of the stand.
+- **Reports (AK):** stump volume and inventory forest type in the `DEBUG` text.
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
 
 ### Corrected faults of FVS

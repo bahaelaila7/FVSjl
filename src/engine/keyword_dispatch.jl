@@ -5708,6 +5708,7 @@ function _process_errgro!(s::StandState, notrees::Bool)
         s.control.lstknt = Int32(0); s.control.nstknt = Int32(0)     # :291-292 LSTKNT=1 (IPTKNT 0), NSTKNT=0
     end
     dbg_any(s) && _tr_dampro(s)                            # initre.f:298 DAMPRO
+    s.root_disease isa RootDiseaseState && (n = s.trees.n; s.root_disease.dead_ht = s.trees.height[n+1:n+Int(s.trees.ndead)])      # for RDDAM
     rpt_on(s) && rpt_brsor(s)                              # initre.f:305 TRESOR
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
     (rpt_on(s) && !s.control.fatal) ? rpt_default1(s, () -> _process_location!(s)) : _process_location!(s)

@@ -19,12 +19,14 @@ UNSET = [(m, re.compile(r, re.M)) for m, r, _ in (l.rstrip("\n").split("\t") for
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
-def plain(text):
-    """The lines without what must differ: date, time, version, case number."""
+def plain(text, seen=None):
+    """The lines without what must differ: date, time, version, case number. seen: gets what each rule of unset.tsv has matched."""
     text = UUID.sub("<case>", text)
     text = re.sub(r"\d\d-\d\d-\d{4}(S?) +\d\d:\d\d:\d\d(\.\d+)?", r"<time>\1", text)          # TT's head line has a letter of the title behind the date
     for mark, r in UNSET:
-        if mark in text: text = r.sub(lambda m: "".join(m.groups()), text)
+        if mark not in text: continue
+        if seen is not None: seen[mark.strip()] = [m.group() for m in r.finditer(text)]
+        text = r.sub(lambda m: "".join(m.groups()), text)
     return [re.sub(r"VERSION +(ON +\()?[0-9a-f]{8} *(\) *)?(--)?", r"VERSION \1 ", l).rstrip() for l in text.replace("\r", "").split("\n")]
 
 
@@ -83,11 +85,59 @@ def list_units(key):
     return {float(l[20:30]) if re.fullmatch(r" *\d+\.?\d* *", l[20:30]) else 3.0 for l in key.split("\n") if l[:8].strip().upper() in ("TREELIST", "CUTLIST", "ATRTLIST")}
 
 
-def compare(a, b):
-    """The places where two folders differ: [(file or table, column or kind, number, example)]."""
-    out = []; key = open(a + "/s.key").read(); skip = {"s.trl"} if len(list_units(key)) > 1 else set(); fa, fb = ({f for f in os.listdir(d) if f not in ("s.key", "s.tre", "stands.db", "jl_error.txt", "stop.rst") and f not in skip and (f == "fort.13" or not f.startswith("fort."))} for d in (a, b))
-    fa = {f for f in fa if f in fb or not (f.endswith(("_RegenRpt.txt", "_genrpt.txt")) and os.path.getsize(f"{a}/{f}") == 0)}      # a scratch file without a line that FVS leaves behind when the keywords end ahead of PROCESS
-    if os.path.exists(b + "/stop.rst"): fa.discard("s_genrpt.txt"); fb.discard("s_genrpt.txt")                          # the scratch file of the reports, kept from the first part of a stopped run: its reports are in s.out
+LOOSE = {"FMSVOL": " FMSVOL ISPC=",                     # SALVVOL prints these when FMEVSAL's DEBUG, never set (fmevmon.f:312), happens to be true: in the report, or before it is open in fort.1
+         "HABTYP": " LEAVING HABTYP KODTYP"}             # DEBUG of the Region 6 HABTYP is not set when PVREF6 finds an error (ec/habtyp.f:87-111)
+
+
+def scratch(l):
+    """The scratch file of the reports, left behind by a stopped run, as GENPRT reads it (genrpt.f:77-93): each report's lines behind its number."""
+    out = {}; block = False; n = 0
+    for x in l:
+        if block:
+            if x.rstrip() == "$#*%": block = False
+            else: out.setdefault(n, []).append(x.rstrip())
+            continue
+        n = int(x[1:6]) if x[1:6].strip().isdigit() else 0; t = x[7:].rstrip()
+        if t == "$#*%": block = True
+        elif n > 0: out.setdefault(n, []).append(t)
+    return [f"{k} {t}" for k in sorted(out) for t in out[k]]
+
+
+def lines(d, f, key, code="utf-8", seen=None):
+    """What counts of a text file of the run in folder d."""
+    with open(f"{d}/{f}", "rb") as h: l = plain(h.read().decode(code, "replace"), seen)
+    if f.endswith("_genrpt.txt"): return scratch(l)
+    if "\nDEBUG" in key.upper(): return l
+    if seen is not None: seen.update({n: [x for x in l if x.startswith(m)] for n, m in LOOSE.items()})
+    return [x for x in l if not x.startswith(tuple(LOOSE.values()))]
+
+
+def outputs(d, key):
+    """The files that the run in folder d has left. s.trl with two units for one file is compared in a run of its own (one_unit)."""
+    return {f for f in os.listdir(d) if f not in {"s.key", "s.tre", "stands.db", "jl_error.txt", "stop.rst"} and not (f == "s.trl" and len(list_units(key)) > 1)}
+
+
+def excused(d, f, key):
+    """The rule by which the FVS run in folder d may have the file f and FVSjl not; None if there is none. A file that only FVSjl has, or both with different text, always counts."""
+    if f == "fort.16": return "fort.16"                                                       # written to the unit of the report after a fatal error or a stop has closed it (cmdline.f FILCLOSE); FVSjl ends there
+    if os.path.exists(d + "/stop.rst") and f in ("s_genrpt.txt", "fort.93"): return f         # the scratch file of the reports, kept from the first part of a stopped run (its reports are in s.out), and the mistletoe
+    if f.startswith("fort.") and f != "fort.13" and not any(x.strip() for x in lines(d, f, key)): return "empty fort file"      # tables that FVS writes to a unit that is not open (misprt.f:675-682). Empty: FVS has read from a unit that is not open
+    if f.endswith(("_RegenRpt.txt", "_genrpt.txt")) and os.path.getsize(f"{d}/{f}") == 0: return "empty scratch file"           # left behind when the keywords end ahead of PROCESS
+    return None
+
+
+def one_unit(key):
+    """The keywords with every tree list card on unit 3. With two units for one file FVS writes over its own text (gfortran keeps a place for each unit), FVSjl keeps all of it."""
+    return "\n".join(l[:20] + "         3" + l[30:] if l[:8].strip().upper() in ("TREELIST", "CUTLIST", "ATRTLIST") and re.fullmatch(r" *\d+\.?\d* *", l[20:30]) else l for l in key.split("\n"))
+
+
+def compare(a, b, used=None, only=None):
+    """The places where two folders differ, a from FVS and b from FVSjl: [(file or table, column or kind, number, example)]. used: a set that gets the rules without which there would be a difference."""
+    used = set() if used is None else used; out = []; key = open(a + "/s.key").read(); fa, fb = outputs(a, key), outputs(b, key)
+    if only: fa &= {only}; fb &= {only}
+    for f in sorted(fa - fb):
+        r = excused(a, f, key)
+        if r: used.add(r); fa.discard(f)
     for f in sorted(fa ^ fb): out.append((f, "only in " + ("live" if f in fa else "FVSjl"), 1, str(os.path.getsize(f"{a if f in fa else b}/{f}"))))
     for f in sorted(fa & fb):
         if f.endswith(".db"):
@@ -102,9 +152,8 @@ def compare(a, b):
                     bad = [(x[j], y[j]) for x, y in zip(ra, rb) if x[j] != y[j]]
                     if bad: out.append((t, col, len(bad), f"{bad[0][0]} {bad[0][1]}"))
         else:
-            la, lb = (plain(open(f"{d}/{f}", errors="replace").read()) for d in (a, b))
-            if f == "s.out" and "\nDEBUG" not in key.upper(): la = [l for l in la if not l.startswith(" FMSVOL ISPC=")]       # SALVVOL prints these when FMEVSAL's DEBUG, never set (fmevmon.f:312), happens to be true
-            if f == "s.out" and "\nDEBUG" not in key.upper(): la = [l for l in la if not l.startswith(" LEAVING HABTYP KODTYP")]       # DEBUG of the Region 6 HABTYP is not set when PVREF6 finds an error (ec/habtyp.f:87-111)
+            sa, sb = {}, {}; la, lb = lines(a, f, key, seen=sa), lines(b, f, key, seen=sb)
+            used |= {r for r in {*sa, *sb} if sa.get(r, []) != sb.get(r, [])}
             bad = [(x, y) for x, y in zip(la, lb) if x != y]
             if len(la) != len(lb): out.append((f, "lines", abs(len(la) - len(lb)), f"{len(la)} {len(lb)}"))
             if bad: out.append((f, "text", len(bad), f"{bad[0][0].strip()[:110]} | {bad[0][1].strip()[:110]}"))
@@ -114,17 +163,17 @@ def compare(a, b):
 def one(x, w, folder, k, limit, keep):
     ds = {n: f"{folder}/w{k}/{n}" for n in ("live", "jl", "repaired")}; v = x["variant"]
 
-    def fresh(n):
+    def fresh(n, key=x["key"]):
         d = ds[n]; shutil.rmtree(d, ignore_errors=True); os.makedirs(d); os.link(x.get("db", folder + "/stands.db"), d + "/stands.db")
-        for f, t in dict(x.get("files", {}), **{"s.key": x["key"]}).items(): open(f"{d}/{f}", "w").write(t)
+        for f, t in dict(x.get("files", {}), **{"s.key": key}).items(): open(f"{d}/{f}", "w").write(t)
         return d
 
     def against(n, rc):
-        diff = compare(ds[n], ds["jl"])
+        u = rules[n] = set(); diff = compare(ds[n], ds["jl"], u)
         if rc != rj: diff.insert(0, ("exit status", f"{rc} {rj}", 1, ""))
         return diff[:40]
 
-    ins = x.get("insects"); live, second = (f"{INSECTS}/FVS{v.lower()}",) * 2 if ins else (f"{ORACLES}/FVS{v.lower()}_up", f"{REPAIRED}/FVS{v.lower()}")
+    rules = {}; ins = x.get("insects"); live, second = (f"{INSECTS}/FVS{v.lower()}",) * 2 if ins else (f"{ORACLES}/FVS{v.lower()}_up", f"{REPAIRED}/FVS{v.lower()}")
     t = time.time(); rc, why = fvs(live, fresh("live"), x, limit); tl = time.time() - t; by = "insects" if ins else "live"
     r2, why2 = (rc, why) if ins else fvs(second, fresh("repaired"), x, limit)
     rj, tj = w.run(v, fresh("jl"), x, limit); jl = isinstance(rj, int) and rj != 99
@@ -139,7 +188,12 @@ def one(x, w, folder, k, limit, keep):
     err = open(ds["jl"] + "/jl_error.txt").read() if os.path.exists(ds["jl"] + "/jl_error.txt") else ""
     if not jl: r.update(state="FVSjl stops" if rc is not None else "both stop", error=(err or str(rj))[:1500], why=why)
     elif rc is None: r.update(state="FVS stops", why=why)
-    else: r.update(state="different" if diff else "equal", by=by, diff=diff, why=why)
+    else:
+        if len(list_units(x["key"])) > 1:                                                 # the tree lists of the same case with one unit
+            n = "live" if by in ("live", "insects") else "repaired"; key = one_unit(x["key"]); rules[n].add("s.trl, one unit")
+            fvs(live if n == "live" else second, fresh(n, key), x, limit); w.run(v, fresh("jl", key), x, limit); diff += compare(ds[n], ds["jl"], only="s.trl")
+        r["rules"] = sorted(rules["live" if by in ("live", "insects") else "repaired"])
+        r.update(state="different" if diff else "equal", by=by, diff=diff, why=why)
     if keep and r["state"] in ("different", "FVSjl stops"): shutil.rmtree(f"{folder}/diff/{x['id']}", ignore_errors=True); shutil.copytree(f"{folder}/w{k}", f"{folder}/diff/{x['id']}")
     return r
 

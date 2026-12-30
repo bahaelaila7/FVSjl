@@ -904,6 +904,9 @@ function _nv_stumpdib(o::NvelOut, eq::AbstractString, a::NvelArg, tp, r9)::Float
     (d < 1f0 || h < 5f0) && return 0f0
     mdl = SubString(eq, 4, 6)
     tp isa NvelTaper && return tp.dib(st)
+    if mdl == "CUR" || mdl == "DEM"                                                   # calcdia.f:110-150: R10TAP after R10VOL too
+        return _nvel_taper_cap(_r10tap_dib(eq == "A16CURW351" ? R10_RA : _r10_kind(SubString(eq, 8, 10)), d, h, st), d)
+    end
     if mdl == "CLK"
         return r9 isa _R9State ? _nv_dib(r9, eq[1] == '8', st) : r9 === nothing ? 0f0 : r9(st)
     elseif mdl == "BEH"

@@ -775,8 +775,8 @@ function _thindbh!(s::StandState, act::ScheduledActivity; wk4ext::Union{Nothing,
     # REMOVE budget (=cstock−residual). With a residual target the budget binds, so the uniform
     # `remove/cstock` reaches the same total (the partial last record lands on it). With NO
     # residual (CTPA=CBA=0) the budget is all of cstock, so CUTEFF (< 1) is what bounds the cut —
-    # there the input efficiency caps it (blank field ⇒ the global CUTEFF, default 1.0).
-    eff_cap = (ctpa + cba) > 0f0 ? 1f0 : (_eff > 0f0 ? _eff : s.control.cut_eff)
+    # there the input efficiency caps it (initre.f:1235 has filled a blank field with EFF; an explicit 0 cuts nothing).
+    eff_cap = (ctpa + cba) > 0f0 ? 1f0 : _eff
     cuteff = min(eff_cap, remove / cstock)
     (wk4ext === nothing && (ctpa + cba) > 0f0) && (s.control.cuts.chpr = cuteff)      # cuts.f:754 OPCHPR (PRMS(3))
 
@@ -1878,7 +1878,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; pst::Union{Nothing,_P
             ctpa_t = qfatar <= 0 ? 0f0 : clstar2[i]
             cba_t  = qfatar <= 0 ? clstar2[i] : 0f0
             _thindbh!(s, ScheduledActivity(act.year, Int32(8),
-                                           (dlo, dhi, 0f0, Float32(ispcut), ctpa_t, cba_t)); wk4ext = wk4, jpnum = jp)
+                                           (dlo, dhi, 1f0, Float32(ispcut), ctpa_t, cba_t)); wk4ext = wk4, jpnum = jp)
         else
             _thin_sdi!(s, ScheduledActivity(act.year, Int32(10),          # CUTEF1 = CUTEFF = 1, LSPECL (cuts.f label 350)
                                             (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4,

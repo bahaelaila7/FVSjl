@@ -202,7 +202,7 @@ function write_es1(s::StandState, path::AbstractString, sid::AbstractString, ipy
         println(io, lpad(strip(String(sid)), 30))              # (1) StandID (A30)
         println(io, lpad(string(ipyr), 30))                    # (2) planting year IPYR (I30)
         println(io, lpad(string(Int(iyr1)), 30))               # (3) ADDTREES fld2 (I30)
-        println(io, lpad(string(Int(p.habitat_code)), 30))     # (4) hab code KODTYP
+        println(io, lpad(string(Int(s.control.ev_x.hab_kodtyp)), 30))     # (4) hab code KODTYP: as HABTYP leaves it, in KT the Inland Empire type
         println(io, lpad(string(Int(p.slope_raw)), 30))        # (5) slope ISLOP
         println(io, lpad(string(Int(p.aspect_deg)), 30))       # (6) aspect IASPEC
         _es1_f(io, p.elevation * 100f0)                        # (7) elev*100

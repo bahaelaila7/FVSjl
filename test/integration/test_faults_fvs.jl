@@ -23,7 +23,7 @@ function differences(n, v, gold)
     try
         cd(() -> redirect_stdio(() -> FVSjl.fvs_main(["--keywordfile=s.key"]; variant = FVSjl.variant_from_code(v)); stdout = devnull), d)
         db = isfile(joinpath(d, "out.db")) ? SQLite.DB(joinpath(d, "out.db")) : nothing
-        for (t, h) in gold; (startswith(t, "s.") ? text_hash(joinpath(d, t)) : db === nothing ? "absent" : table_hash(db, t)) == h || push!(bad, t); end
+        for (t, h) in gold; (occursin('.', t) ? text_hash(joinpath(d, t)) : db === nothing ? "absent" : table_hash(db, t)) == h || push!(bad, t); end
         db === nothing || close(db)
         isempty(bad) || !haskey(ENV, "FAULTS_KEEP") || cp(d, joinpath(mkpath(ENV["FAULTS_KEEP"]), n); force = true)
     finally
