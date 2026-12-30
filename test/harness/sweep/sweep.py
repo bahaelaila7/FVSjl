@@ -121,6 +121,7 @@ def outputs(d, key):
 
 def excused(d, f, key):
     """The rule by which the FVS run in folder d may have the file f and FVSjl not; None if there is none. A file that only FVSjl has, or both with different text, always counts."""
+    if f == "fort.97" and os.path.exists(d + "/added.kcp"): key += "\n" + open(d + "/added.kcp", encoding="latin-1").read()      # the cards behind ADDFILE (cases.py)
     if f == "fort.97" and re.search(r"(?im)^DFTM *$", key): return "fort.97"                      # the scratch file of the tussock moth (unit 10, dftmin.f:91): the insect reference has it on unit 97, which nothing opens; TMOUT copies it into the report
     if f == "fort.16": return "fort.16"                                                       # written to the unit of the report after a fatal error or a stop has closed it (cmdline.f FILCLOSE); FVSjl ends there
     if os.path.exists(d + "/stop.rst") and f in ("s_genrpt.txt", "fort.93"): return f         # the scratch file of the reports, kept from the first part of a stopped run (its reports are in s.out), and the mistletoe

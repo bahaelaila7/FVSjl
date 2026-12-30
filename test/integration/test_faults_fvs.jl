@@ -41,3 +41,18 @@ end
         @test (n, FaultsFVS.differences(n, v, gold[n])) == (n, String[])
     end
 end
+
+# A keyword file cannot give the shares that the cut code -1 of THINPRSC stands for (fvsCutNow does). FVS cuts by what its work array WK6 holds
+# (IE, this stand: 150 trees per acre), FVSjl selects no tree. With a calling program: case cut_then of test_api.jl.
+@testset "THINPRSC with cut code -1 in a keyword file selects no tree" begin
+    head = "STDIDENT\n177571935020004\nDATABASE\nDSNIN\nstands.db\nSTANDSQL\nSELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nENDSQL\n" *
+           "TREESQL\nSELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nENDSQL\nEND\nNUMCYCLE         5.0\nNOAUTOES\n"
+    rows(card) = mktempdir() do d
+        cp(joinpath(FaultsFVS.DIR, "stands_ie.db"), joinpath(d, "stands.db")); write(joinpath(d, "s.key"), head * card * "ECHOSUM\nPROCESS\nSTOP\n")
+        cd(() -> redirect_stdio(() -> FVSjl.fvs_main(["--keywordfile=s.key"]; variant = FVSjl.variant_from_code("IE")); stdout = devnull), d)
+        ([rstrip(l) for l in eachline(joinpath(d, "s.sum")) if occursin(r"^\d{4} ", l)], read(joinpath(d, "s.out"), String))
+    end
+    plain, _ = rows(""); cut, report = rows("THINPRSC         2.0       1.0      -1.0\n"); some, _ = rows("THINPRSC         2.0       0.5       0.0\n")
+    @test length(plain) == 6 && cut == plain && some != plain
+    @test occursin(r"THINPRSC +\d+ +DELETED OR CANCELED", report)
+end

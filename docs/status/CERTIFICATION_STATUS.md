@@ -79,8 +79,18 @@ repairs where live FVS has no defined answer. [TEST_MAP.md](../testing/TEST_MAP.
 been traced: the faults of FVSjl are repaired, and the remaining differences are values that FVS never sets, or faults of FVS (listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md)). 52 of the stands are now a permanent test
 (`test/integration/test_pilot_cases.jl`). All 2,400 have not yet been repeated on the final code.
 
-**Trial of the final sweep (2026-12-29).** 2,491 stands with new combinations, in all variants, with the 0.4.2 code: 2,288 are equal in every output file, 136 differ, 12 stop only in FVSjl, 50 stop only in FVS and 5 in both.
-The findings are being corrected on the branch `final-sweep` and are not part of version 0.4.2. The sweep begins when no unexplained difference is left.
+**Trial of the final sweep (2026-12-30).** 4,291 runs with new random combinations of stands, keywords, reports and extensions, in all variants, compared in every output file:
+
+| Result | Runs |
+|---|---:|
+| Equal to the official FVS programs | 3,220 |
+| Equal to FVS with the corrections of [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md) | 960 |
+| FVS stops, FVSjl does not | 97 |
+| Both stop | 6 |
+| Different | 8 |
+
+Each of the 8 differences was traced to what causes it in the input: a landscape keyword that no FVS program of today has linked (3), a `PARMS( )` list with too few values (2), a root disease type that does not exist (1),
+a stopped run with two stands, in which FVS gives up the second stand after the restart, while each of the two alone is equal (1), and a sprout with an impossible diameter at the end of its height curve (1). The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl; the corrections are in version 0.4.4.
 
 There is no known fault that a normal run can meet. What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".

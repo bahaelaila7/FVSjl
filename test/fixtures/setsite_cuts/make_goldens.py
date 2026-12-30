@@ -13,8 +13,8 @@ Three case families (key files are written here first):
     sdi_*  SDIMAX field 6 (PMSDIU, a percent) with a user BAMAX, whose SDIDEF = BAMAX/(0.5454154*PMSDIU/100) ({v}/sitset.f)
 Writes <case>.key, <case>.sum.save, tables.sha256 (`case table hash`: SHA-256 over every column but CaseID/StandID in rowid order,
 encoded as in ../rdin_kw/make_goldens.py; every table the oracle wrote but FVS_Cases) and cases.map (`case variant tree-file`).
-Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
-setsite_habitat_group, setsite_card_habitat_index, esuckr_ht2td_unset."""
+The goldens come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up). It decides setsite_habitat_group,
+setsite_card_habitat_index, esuckr_ht2td_unset, on_dgf_bark and on_grinit_cccoef here; without the last one FVSon stops in every THINSDI (cut_on_sdi*)."""
 import hashlib, os, shutil, sqlite3, struct, subprocess, sys, tempfile
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))
@@ -82,9 +82,6 @@ CUT = {'SN': '157577477010854 mid dup', 'ie': 'eff_rd eff3_rd half_rd small_rd e
        'sn': '156207237010854 half small sdi auto', 'cs': '1813567613290487 eff3 minh auto', 'ne': '17955726010661 two yard',
        'ak': '10706662010497 small auto', 'on': '1803293564290487 eff eff3 half two',
        'ON': '21769405010661 sdi sdi0 sdi1 sdi2'}
-# canada/on/grinit.f never sets CCCOEF/CCCOEF2, so every ON THINSDI divides by zero at vbase/cuts.f:860 in FVSon_up (docs/FVS_SOURCE_BUGS.md).
-# These cases come from a private build whose only change is `IF(CCC.EQ.0.)CCC=1.` after cuts.f:851 (docs/patches/livecrash_on_thinsdi_ccc_zero.patch).
-PRIVATE = {c: '/workspace/.fvsup/tmp/oncccoef1225/bin/FVSon_guard' for c in ('cut_on_sdi', 'cut_on_sdi0', 'cut_on_sdi1', 'cut_on_sdi2')}
 def cut_key(v, name, form, stand=None):
     if stand:
         base = open(os.path.join(fix, 'tiered', v, f'{stand}_thinbba.key')).read()
@@ -143,7 +140,7 @@ if __name__ == '__main__':
             open(os.path.join(td, 's.key'), 'w').write(txt)
             if tre == '-': shutil.copy(os.path.join(fix, 'tiered', v, 'stands.db'), td)
             else: shutil.copy(os.path.join(fix, 'rdin_kw', tre + '.tre'), os.path.join(td, 's.tre'))
-            r = subprocess.run(f'ulimit -c 0; timeout 300 {PRIVATE.get(name, f'{ORA}/FVS{v}_up')} --keywordfile=s.key', shell=True, cwd=td,
+            r = subprocess.run(f'ulimit -c 0; timeout 300 {ORA}/FVS{v}_up --keywordfile=s.key', shell=True, cwd=td,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if r.returncode not in (0, 10, 20) or not os.path.exists(os.path.join(td, 's.sum')):
                 sys.exit(f'{name}: oracle rc {r.returncode}')

@@ -18,8 +18,8 @@ ORACLE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 GUARDED = os.environ.get('FVS_GUARDED', '/workspace/.fvsup/tmp/rep1228')
 # PFCOMP2 (ak/dgf.f) and CON (canada/bc/htgf.f, version 3) are printed before any statement sets them; the repaired reference
 # (test/harness/sweep/reference) has 0 there, as FVSjl has. The other lines of both reports are those of the stock programs.
-REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref8')
-PRIVATE = {'ak_g': REPAIRED + '/FVSak', 'bc_g': REPAIRED + '/FVSbc', 'ie_jb': GUARDED + '/FVSie_vol', 'ie_jb2': GUARDED + '/FVSie_vol', 'sn_ck3': GUARDED + '/FVSsn_vol'}
+REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref11')
+PRIVATE = {'ie_jb': GUARDED + '/FVSie_vol', 'ie_jb2': GUARDED + '/FVSie_vol', 'sn_ck3': GUARDED + '/FVSsn_vol'}
 
 def key(src, v, cyc, ncyc, names):
     s = open(os.path.join(FIX, src), encoding='latin1').read().replace('\r', '').replace('@OUT@', 'out.db').replace('@DB@', 'stands.db')
@@ -61,7 +61,7 @@ def main():
             shutil.copy(os.path.join(FIX, 'tiered', v, 'stands.db'), d)
             own = os.path.join(FIX, src.split('.')[0] + '.stand.db')
             if os.path.exists(own): shutil.copy(own, d)
-            r = subprocess.run(['bash', '-c', f'ulimit -c 0; ulimit -f 400000; timeout 100 {PRIVATE.get(case, f"{ORACLE}/FVS{v}_up")} --keywordfile=t.key'], cwd=d,
+            r = subprocess.run(['bash', '-c', f'ulimit -c 0; ulimit -f 400000; timeout 100 {PRIVATE.get(case, f"{REPAIRED}/FVS{v}")} --keywordfile=t.key'], cwd=d,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             stop = b'Backtrace' in r.stdout or b'untime error' in r.stdout
             a = norm(open(os.path.join(d, 't.out'), encoding='latin1').read())

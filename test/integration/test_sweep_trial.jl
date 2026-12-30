@@ -61,12 +61,12 @@ end
             given = Set(["s.key", "s.tre", "stands.db", "stop.rst", "out.db", (f[length(c)+2:end-3] for f in readdir(_STR_DIR) if startswith(f, c * ".") && endswith(f, ".in"))...])
             @test (c, sort([f for f in readdir(run) if !(f in given || any(g -> first(split(g[1], '/')) == f, _STR_GOLD[c]))])) == (c, String[])     # no file that FVS does not write
             for (t, h) in _STR_GOLD[c]
-                (h == "units" || h == "excused" && !isfile(joinpath(run, t))) && continue
+                (h == "units" || startswith(h, "excused:") && !isfile(joinpath(run, t))) && continue      # a file that FVSjl may lack (sweep.py, excused)
                 other = split(t, '/')                                          # <file>.db/<table>: a table of another file than out.db
                 got = t == "exit" ? string(rc) : startswith(t, "FVS_") ? rg_table_hash(db, t) : !isfile(joinpath(run, other[1])) ? "no file" :
                       length(other) == 2 ? (o = SQLite.DB(joinpath(run, other[1])); r = rg_table_hash(o, other[2]); SQLite.close(o); r) :
                       bytes2hex(sha256((endswith(t, "_genrpt.txt") ? _str_scratch : identity)(_str_plain(read(joinpath(run, t), String), occursin("\nDEBUG", key)))))
-                @test (c, t, got) == (c, t, h)
+                @test (c, t, got) == (c, t, replace(h, "excused:" => ""))
             end
             db === nothing || SQLite.close(db)
         end

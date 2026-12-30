@@ -21,8 +21,8 @@ dates and sizes. The generator prefers the keywords that it has used least.
 **Varied data** (`cases.py`, `varied_data`): in three stands of ten the inventory data are changed as well: dead, damaged, topkilled or missing trees, mistletoe, missing heights and crowns, defects, tree values, site
 species and index, maximum density, fuel models and loads, missing stand columns.
 
-**Values at the edge** (`edges.py`): an explicit 0, an empty field, a low and a high value. One card in seven is a card with one such field; in one stand of ten one column of the stand or of a third of its trees has such a
-value. Before the sweep each field of each keyword, each column of the two tables and each field of a tree file was tried once at each of these values, 16,286 cases over the 24 variants.
+**Values at the edge** (`edges.py`): an explicit 0, an empty field, a low and a high value. Each field of each keyword, each column of the two tables and each field of a tree file was tried once at each of these values before
+the sweep, 16,286 cases over the 24 variants. They were also part of the trial. The rehearsal and the sweep do not have them: they test ordinary use (`cases.py --edges` adds them).
 
 ## What is compared
 
@@ -38,6 +38,7 @@ value. Before the sweep each field of each keyword, each column of the two table
 **The repaired reference.** FVSjl does not repeat the faults of FVS listed in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). A case that differs from live FVS, or in which live FVS stops, is therefore run again with a build of the
 same source plus the patches in `docs/patches`, and nothing else that changes a result. Three settings of that build keep it comparable: the insect models write to units 97, 98 and 99 instead of units that other parts use;
 the DMBCA card is refused as in live FVS; the CHEAPO report keeps its unit. The two results are counted apart, "equal to live FVS" and "equal to the repaired FVS", and each case of the second kind has the name of the patch.
+The goldens of the test suite come from the same build wherever live FVS has a corrected fault; the generators (`make_goldens.py` in each folder of `test/fixtures`) take its folder in `FVS_REPAIRED`. A golden never comes from FVSjl.
 
 A case ends in one of these ways, and each case has a row, none is skipped: **equal** (to live or to the repaired FVS); **different**; **FVS stops** (both builds crash or do not end within the time limit); **FVSjl stops**;
 **both stop**. A file or line may be left out only by a rule in `sweep.py` (`excused`, `LOOSE`, `unset.tsv`): files that FVS leaves behind after a stop, and values that FVS prints from memory it never set. A rule works one way

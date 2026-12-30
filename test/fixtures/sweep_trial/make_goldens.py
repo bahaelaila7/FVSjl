@@ -34,12 +34,12 @@ def run(c):
         key = open(d + '/s.key').read()
         if os.path.exists(d + '/s.trl') and 's.trl' not in sweep.outputs(d, key): out.append(f'{case} s.trl units')
         for f in sorted(sweep.outputs(d, key) - given):
-            if sweep.excused(d, f, key): out.append(f'{case} {f} excused'); continue
             if f.endswith('.db'):
                 c = sqlite3.connect(f'{d}/{f}'); c.text_factory = lambda b: b.decode('latin-1')
                 for x in sorted({r[0] for r in c.execute("select name from sqlite_master where type='table'")} - {'FVS_Cases'}): out.append(f'{case} {f}/{x} {table_hash(c, x)}')
                 c.close(); continue
-            out.append(f"{case} {f} {hashlib.sha256(chr(10).join(sweep.lines(d, f, key, 'latin-1')).encode('latin-1')).hexdigest()}")
+            free = 'excused:' if sweep.excused(d, f, key) else ''                       # FVSjl may lack this file; if it has it, the text counts
+            out.append(f"{case} {f} {free}{hashlib.sha256(chr(10).join(sweep.lines(d, f, key, 'latin-1')).encode('latin-1')).hexdigest()}")
         if os.path.exists(d + '/out.db'):
             c = sqlite3.connect(d + '/out.db'); c.text_factory = lambda b: b.decode('latin-1')
             for t in sorted({r[0] for r in c.execute("select name from sqlite_master where type='table'")} - {'FVS_Cases'}): out.append(f'{case} {t} {table_hash(c, t)}')

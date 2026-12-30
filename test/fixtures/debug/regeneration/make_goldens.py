@@ -11,9 +11,9 @@ never set: HTG1 in ls/htcalc.f, ITRE(0) in vwc/smhgdg.f), so their trap request 
 import hashlib, os, re, shutil, sqlite3, subprocess, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__)); T = os.path.join(H, '../../tiered')
 ORACLES = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
-# FVS_REPAIRED (FVS with the corrections of docs/patches that FVSjl has) for on_* and ws_mix2, which a repaired fault changes; not for UT, whose REGENT
+# FVS_REPAIRED (FVS with the corrections of docs/patches that FVSjl has) for all variants but UT, whose REGENT
 # prints a J that it never sets (ut/regent.f:638): the committed lines are those of FVS_ORACLES
-REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref4')
+REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref11')
 NOTRAP = ('cs', 'ls', 'ne', 'op', 'oc', 'pn', 'wc')
 NAMES = 'REGENT ESTAB ESSUBH ESPSUM ESGENT ESNUTR ESUCKR ESADDT ESIN ESPLT2'
 HEAD = """STDIDENT
@@ -73,7 +73,7 @@ def run(c, d):
     if c['v'] in NOTRAP:
         so = os.path.join(d, 'notrap.so'); env['LD_PRELOAD'] = so
         subprocess.run(['gcc', '-shared', '-fPIC', '-x', 'c', '-', '-o', so], input=b'void _gfortran_set_fpe(int e) { (void)e; }', check=True)
-    exe = f"{REPAIRED}/FVS{c['v']}" if c['v'] in ('on', 'ws') else f"{ORACLES}/FVS{c['v']}_up"
+    exe = f"{REPAIRED}/FVS{c['v']}" if c['v'] != 'ut' else f"{ORACLES}/FVS{c['v']}_up"
     p = subprocess.run(f"ulimit -c 0; ulimit -f 1000000; exec timeout 100 {exe} --keywordfile=s.key", shell=True, cwd=d, env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if p.returncode not in (0, 10, 20): sys.exit(f"{c}: exit code {p.returncode}")

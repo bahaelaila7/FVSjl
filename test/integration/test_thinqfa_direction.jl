@@ -2,7 +2,7 @@
 # Stock FVS reads that direction (cuts.f:894, ICUT; docs/patches/cuts_thinqfa_icut_unset.patch). Goldens: the repaired reference, test/fixtures/thinqfa_sdi/make_goldens.py.
 using Test, FVSjl
 @testset "THINQFA with an SDI target after another thinning" begin
-    fx = joinpath(@__DIR__, "..", "fixtures"); dir = joinpath(fx, "thinqfa_sdi"); gold = readlines(joinpath(dir, "rows.txt")); keys = sort(filter(endswith(".key"), readdir(dir))); @test length(keys) == 16
+    fx = joinpath(@__DIR__, "..", "fixtures"); dir = joinpath(fx, "thinqfa_sdi"); gold = readlines(joinpath(dir, "rows.txt")); keys = sort(filter(endswith(".key"), readdir(dir))); @test length(keys) == 20
     for f in keys
         n = replace(f, ".key" => "")
         mktempdir() do td

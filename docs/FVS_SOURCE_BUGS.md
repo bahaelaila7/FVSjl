@@ -2503,6 +2503,7 @@ THINQFA cuts to a number of trees, a basal area or an SDI (target types 1, 0 and
 
 Measured in IE: THINSDI with a target of 9999, which cuts nothing, followed by THINQFA 2 with SDI 60 on grand fir. Live FVS removes 8390 cubic feet with direction 0 in the THINSDI card and 8363
 with 1 or 2; corrected, 8390 in all cases. THINSDI to 150 from below and then THINQFA 2 with SDI 60: 8529 live, 8591 with the first correction, 8577 with both.
+The same card twice in one cycle (test/fixtures/thinqfa_sdi, `ie_twice`, 60 SDI) removes 426 trees per acre without cutqfa_sdi_after_cuts.patch and 420 with it.
 Patches: [cuts_thinqfa_icut_unset.patch](patches/cuts_thinqfa_icut_unset.patch), [cutqfa_sdi_after_cuts.patch](patches/cutqfa_sdi_after_cuts.patch). Upstream draft: fvs-60.
 Tests: test_thinqfa_direction.jl (IE and NE, goldens of the repaired reference), test_thin_species.jl (ie_qfa_sdi, ie_sdi_then_qfa).
 
@@ -2915,7 +2916,7 @@ test_ppe_beetle_runs.jl. Upstream drafts: fvs-90 (SVIMAGES), fvs-91 (SVS), fvs-9
 The card is filed with `CALL OPNEW (KODE,IDT,81,5,ARRAY(2))`, and only then follows `IF (ARRAY(5) .LE. 0.0) ARRAY(5)=99.0`. The activity therefore has 0, and only the echo of the card shows 99. crown.f takes a limit above 0 only
 (`IF(PRM(4) .GT. 0.0)DHI(ISPCC)=PRM(4)`), so a blank field leaves the limit as it was: the start value (99, in AK 999) or that of an earlier card for the species. Measured in LS (stand 103337570010661), a first card with a limit
 of 8 inches and, 20 years later, a second one with a blank limit: all crown ratios are those of a second card with 8, not of one with 99. Whether 99 was meant for the activity, too, is not clear. FVSjl does the same as FVS
-(until 0.4.3 it filed 99).
+(test/fixtures/crnmult, ls_103337570010661).
 
 ## canada/on/crown.f:234, metric/base/cwidth.f:133 — two DEBUG lines that stop the run (ON, BC; 2026-12-28, patch not applied to the shared oracles)
 
@@ -3485,8 +3486,8 @@ Measured in BC (test M-BC-51-10): two `THINQFA` cards of the same cycle with the
 Correction: the request is cancelled if no class has an excess. `LDELQFA`, the flag for a cancelled request, is only cleared at the start of CUTS (cuts.f:320, unlike `LQFA`, :471), so that one cancelled `THINQFA` cancels every
 later one of the cycle; the correction clears it for each request.
 
-Measured in IE (test/fixtures/thinqfa_sdi), a target of 60 SDI on grand fir: one card removes 418 trees per acre, the same card twice 426 in live FVS. A first card with a target of 9999, above the stock, followed by the same card:
-live FVS removes nothing; corrected, 418 trees as with one card. Tests: test_thinqfa_direction.jl (`*_twice`, `*_cancelled_first`), test_sweep_trial.jl (M-BC-51-10).
+Measured in IE (test/fixtures/thinqfa_sdi), a target of 60 SDI on grand fir: one card removes 418 trees per acre. A first card with a target of 9999, above the stock, followed by the same card:
+live FVS removes nothing; corrected, 418 trees as with one card. Tests: test_thinqfa_direction.jl (`*_cancelled_first`), test_sweep_trial.jl (M-BC-51-10).
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: a second `THINQFA` of a cycle, and any `THINQFA` on a stand that is at its target. Correction for FVS: [cutqfa_no_excess.patch](patches/cutqfa_no_excess.patch).
 

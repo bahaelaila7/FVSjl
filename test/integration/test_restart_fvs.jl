@@ -27,7 +27,7 @@ end
     gold = rg_gold(joinpath(_RF_DIR, "tables.sha256")); re = Regex(get(ENV, "RESTART_FVS", "."))
     names = Dict(first(split(l)) => split(l)[2:end] for l in eachline(joinpath(_RF_DIR, "names.txt")))
     cases = [split(l) for l in eachline(joinpath(_RF_DIR, "cases.in")) if !startswith(l, "#")]
-    @test length(cases) == length(names) == 37 && Set(c[1] for c in cases) == Set(FVSjl._RST_VARIANTS)
+    @test length(cases) == length(names) == 38 && Set(c[1] for c in cases) == Set(FVSjl._RST_VARIANTS)
     @testset "$(v)_$(regime)_$code$dy" for (v, stand, regime, code, dy) in cases
         case = "$(v)_$(regime)_$code$dy"; occursin(re, case) || continue
         T = joinpath(_RF_DIR, "..", "tiered", v); d = mktempdir(); f = joinpath(d, "st.fvs")

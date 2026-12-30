@@ -167,6 +167,11 @@ VQ_ORA['ak'] = '/workspace/.fvsup/tmp/volrest1225/FVSak_vol'
 # ie, em, kt and ci: that patch as it is now, with the grand fir's coefficients for 100JB2W019
 VQ_ORA.update({v: f'/workspace/.fvsup/tmp/rep1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci', 'cs', 'ls', 'ne', 'sn')})
 VQ_ORA.update({v: f'/workspace/.fvsup/tmp/ins1228/FVS{v}_vol' for v in ('ie', 'em', 'kt', 'ci')})
+# VQ_REF=<folder with FVS<v>_up>: all cases from it instead of the private builds. Since 0.4.4 the values are those of the repaired reference
+# (test/harness/sweep/reference), which has the guards named above, too.
+if os.environ.get('VQ_REF'):
+    VQ_ORA = {v: f"{os.environ['VQ_REF']}/FVS{v}_up" for v in 'ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws'.split()}
+    ECON = {k: x[:3] + (None,) for k, x in ECON.items()}; FFE_ORA = {}
 # stock regent.f traps on the unrealistic sizes of these species' synthetic trees
 VQ_SKIP = {'ut': 'PI WJ GO PM RM UJ GB NC FC MC BI BE OH OS'.split(), 'tt': 'PM UJ RM BI MM NC MC OH OS'.split()}
 # (variant, LOCATION, region, all chunks?)
@@ -522,8 +527,12 @@ def vq_run(case, v, loc, ncyc, species, pre, cards, tail, setl, td):
     cn = vq_db(os.path.join(td, 'stands.db'), v, loc, species, setl)
     open(os.path.join(td, f'{case}.key'), 'w').write(
         vq_key(case, cn, ncyc, pre, cards, tail).replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
-    r = subprocess.run(f'ulimit -c 0; timeout 600 {VQ_ORA.get(v) or os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key',
-                       shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    cmd = f'{VQ_ORA.get(v) or os.path.join(ORA, f"FVS{v}_up")} --keywordfile={case}.key'
+    r = subprocess.run('ulimit -c 0; timeout 600 ' + cmd, shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if v == 'sn' and r.returncode == 136 and os.environ.get('VQ_REF'):      # the powers of the 8g8CLKE taper underflow near the tip: again without this trap
+        open(td + '/nu.c', 'w').write('#define _GNU_SOURCE\n#include <dlfcn.h>\nvoid _gfortran_set_fpe(int e) { ((void (*)(int)) dlsym(RTLD_NEXT, "_gfortran_set_fpe"))(e & ~18); }\n')
+        subprocess.run(['gcc-16', '-shared', '-fPIC', '-o', 'nu.so', 'nu.c', '-ldl'], cwd=td, check=True); os.remove(os.path.join(td, f'{case}.out.db')); print('no underflow trap:', case)
+        r = subprocess.run(f'ulimit -c 0; LD_PRELOAD={td}/nu.so timeout 600 ' + cmd, shell=True, cwd=td, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return r.returncode, sqlite3.connect(os.path.join(td, f'{case}.out.db'))
 
 def vq_species(v, loc):
@@ -573,6 +582,7 @@ def vq_main(only):
         if only and not any(fnmatch.fnmatch(c[0], p + '*') for p in only.split(',')): continue
         with tempfile.TemporaryDirectory() as td:
             rc, db = vq_run(c[0], c[1], c[2], c[3], c[4].split(), *c[5:], td)
+            if not os.path.exists(os.path.join(td, f'{c[0]}.sum')): print('STOPPED', c[0], rc); res[c[0]] = f'{c[0]} {rc} stopped'; continue
             rows = [l for l in open(os.path.join(td, f'{c[0]}.sum')).read().split('\n') if re.match(r'(19|20)\d\d ', l)]
             mt = lambda t: {'FVS_TreeList': 'FVS_TreeList_East_Metric', 'FVS_InvReference': 'FVS_InvReference'}.get(t, t + '_Metric') if c[1] == 'on' else t
             tabs = [(mt(t), 'Year,TreeIndex' if t == 'FVS_TreeList' else 'rowid')

@@ -5,7 +5,7 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 
 ## Not yet released
 
-FVSjl 0.4.4 corrects the differences from FVS that the trial of the final certification sweep found: 2,491 stands with random combinations of keywords, reports and extensions in all 24 variants,
+FVSjl 0.4.4 corrects the differences from FVS that the trial of the final certification sweep found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants,
 each compared with FVS in every table, report, tree list and picture.
 
 ### Growth in ON, BC, CS, LS, PN, WC and OP differs from official FVS
@@ -75,7 +75,6 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **Fire and carbon (BC):** the fate of harvested wood in `FVS_Hrv_Carbon` for stands with forest code 621 from a database.
 - **Fire:** the burn conditions report lists only fuel models with a weight, as in FVS.
 - **Crown cover (0.4.2 and 0.4.3):** a `CCADJ` in a run with 40 cycles no longer stops the program after the last cycle.
-- **Crown ratio (0.4.2 and 0.4.3):** a blank upper diameter on a `CRNMULT` card leaves the limit of an earlier card for the species as it is, as in FVS; FVSjl set it to 99 inches, in AK also with a single card.
 - **Fire (LS, ON; 0.4.2 and 0.4.3):** the live fuels of a stand that has lost all its trees, with a forest type given by `MODTYPE`, are those of the smallest size class, as in FVS.
 - **Stop and restart (0.4.2 and 0.4.3):** a run that is stopped before the year of an `ADDTREES` card runs its command after the restart. The command of `ADDTREES` goes to the shell, as in FVS, so that it can contain quotes
   and redirections.
@@ -107,7 +106,7 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
   - A latitude or longitude of 0 in the stand table means a missing value: the value of the forest is used. FVS treats a 0 so itself (`IF(TLAT.EQ.0)`, forkod.f), but dbsstandin.f:558-566 writes the 0 over it afterwards.
   - A tree of more than 20 logs, above about 333 feet, has a volume in the Region 4 equations (CI, TT, UT and Region 4 forests). In FVS it has none: its arrays have 20 places (r4vol.f:18-23, 324).
   - `FIXMORT` with a rate above 1 and an option code above 3 kills the trees of a record, and no more are listed. FVS limits the options 0 to 3 (morts.f:790-798, 1039-1048) and the living trees (update.f:73-76), but
-    lists more dead trees and snags than the record had, and with them more carbon.
+    lists more dead trees than the record had, and has more snags and carbon from them. In a cycle without a fire FVSjl still has the snags and the carbon of FVS.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
@@ -148,7 +147,7 @@ intention is not clear is still the same as in FVS.
 - **Fire and fuels:** crowns pruned with `PRUNE` enter the fuels for all trees of the record; `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel models of spruce and larch stands (EC); fuel model 106; the snag and fuel cards for a species group; moisture columns of
   `FVS_PotFire_Cond_Metric` (BC, ON).
 - **Stop and restart:** a stop in the first cycle no longer changes the growth measurement period, and with it diameter growth and mortality.
-- **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning; `CRNMULT` and `CALBSTAT` act only on their
+- **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning, and in a keyword file, where only a calling program could give the shares, it selects no tree; `CRNMULT` and `CALBSTAT` act only on their
   own stand; the year of spore infections in the root disease model.
 - **Cover:** foliage biomass and crown shapes of the species of AK and NC, and of redwood in CA and OC, which took the coefficients of other species; codes of `SHRUBS` outside their range.
 - **Mistletoe (BC):** the diameter classes of the report; the spread model no longer stops the run on a value that was never set.

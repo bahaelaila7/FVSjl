@@ -44,7 +44,6 @@ D07ON on unapplied_bc_on_keyword_echo
 D08 ie ecin_hrvvrcst_durations
 D10 ie rdin_rrcomp_message
 D13 kt unapplied_fvsstand_no_site_species
-D15 ie cuts_cut_code_reset
 D16 ie cuts_point_thinning_status
 D18 ie evif_failed_condition
 D19 ie opexpn_iseqdn

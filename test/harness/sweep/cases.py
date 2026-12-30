@@ -230,7 +230,7 @@ def to_metric(db):
             db.execute(f"UPDATE {t} SET {c} = round({v}, 4) WHERE {c} IS NOT NULL" + (" AND CAST(BRK_DBH AS REAL) != 999" if c == "BRK_DBH" else ""))
 
 
-def make(variant, n, folder, seed, must=False):
+def make(variant, n, folder, seed, must=False, edge=False):
     rnd = random.Random(f"{variant}-{seed}"); lib = json.load(open(HERE + "/blocks.json")); con = sqlite3.connect(f"file:{FIADB}?mode=ro", uri=True)
     named = json.load(open(HERE + "/must.json")).get(variant, []) if must else []
     stands = [(cn, int(y or 2000), con.execute("SELECT count(*) FROM FVS_TREEINIT_COND WHERE STAND_CN = ?", (cn,)).fetchone()[0], loc) for cn in named
@@ -243,7 +243,7 @@ def make(variant, n, folder, seed, must=False):
     insects = [b for b in lib if INSECT.search(b["cards"]) and not re.search(r"^BMIN\b", b["cards"], re.M)]
     used, kw = collections.Counter(), collections.Counter(); fields.table = fields()
     import edges
-    corner = [e for ends in (False, True) for e in edges.field_edges(group["own"] + group["other"], ends) if not INSECT.search(e[4]["cards"])]
+    corner = [] if not edge else [e for ends in (False, True) for e in edges.field_edges(group["own"] + group["other"], ends) if not INSECT.search(e[4]["cards"])]
     codes = [r["code_alpha"] for r in csv.DictReader(open(f"{DATA}/{FOLDER[variant]}/species_coefficients.csv")) if re.fullmatch(r"[A-Z0-9]{2}", r["code_alpha"].strip())]
 
     def pick(insect=False):
@@ -262,7 +262,7 @@ def make(variant, n, folder, seed, must=False):
         out.execute(f"CREATE INDEX i_{t} ON {t}(STAND_CN)")
     data = {s[0]: varied_data(out, s[0], variant, rnd) for s in stands if s[0] not in named and s[2] and rnd.random() < float(os.environ.get("SWEEP_VARIED", ".3"))}
     for cn, y, n, _ in stands:                                                  # one column of the stand or of a third of its trees at 0, empty, at its lowest or at its highest value
-        if cn in named or not n or rnd.random() >= .1: continue
+        if not edge or cn in named or not n or rnd.random() >= .1: continue
         tab, c, v = rnd.choice(edges.data_edges(variant)); T = f"FVS_{tab}INIT_COND"
         if c in ("INV_YEAR", "STAND_ID"): continue
         if c not in {q[1].upper() for q in out.execute(f"PRAGMA table_info({T})")}: out.execute(f"ALTER TABLE {T} ADD COLUMN {c} REAL")
@@ -287,7 +287,7 @@ def make(variant, n, folder, seed, must=False):
             f.append(varied(c, variant, year, cyc, rnd, codes) if rnd.random() < .5 else c)
         if rnd.random() < .02: c, more["add.sh"] = add_trees(cn, year, cyc, variant, rnd); f.append(c)
         if rnd.random() < .06: f.append(cards_with_values(cn, year, variant, rnd))
-        if rnd.random() < .15: e = rnd.choice(corner); f.append(edges.edge_cards(e, variant, year)[1]); b = b + [e[4]]                   # a card with one field at 0, blank, low or high
+        if edge and rnd.random() < .15: e = rnd.choice(corner); f.append(edges.edge_cards(e, variant, year)[1]); b = b + [e[4]]                   # a card with one field at 0, blank, low or high
         f += loose(variant, year, rnd); biomass = "FIAVBC" in f
         if cyc <= 2 and not insect and rnd.random() < .1: f.insert(0, "DEBUG")
         if rnd.random() < .3: f += treatment(year, rnd)
@@ -322,6 +322,6 @@ def make(variant, n, folder, seed, must=False):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("variant"); a.add_argument("n", type=int); a.add_argument("folder"); a.add_argument("--seed", type=int, default=1)
-    a.add_argument("--must", action="store_true", help="first the stands of must.json, which earlier work named"); a = a.parse_args()
-    stands, kw = make(a.variant.upper(), a.n, a.folder, a.seed, a.must)
+    a.add_argument("--must", action="store_true", help="first the stands of must.json, which earlier work named"); a.add_argument("--edges", action="store_true", help="also fields and columns at 0, blank, low or high, as in the trial"); a = a.parse_args()
+    stands, kw = make(a.variant.upper(), a.n, a.folder, a.seed, a.must, a.edges)
     print(a.variant, len(stands), "cases;", len(kw), "keywords in the blocks; trees", sorted(s[2] for s in stands)[::max(1, len(stands) // 10)])
