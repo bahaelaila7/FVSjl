@@ -1172,11 +1172,11 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         # FMKILL(1) reads FIRKIL itself (clamped ≤ PROB, fmkill.f:75) and WK2 = MAX(WK2,FIRKIL) is MortPA — not the
         # PROB−survivor difference, which rounds (akffe 2013 FVS_TreeList MortPA 1.6238010 live vs 1.6238011).
         akfk && (fk = min(s.fire.firkil[j], pre[j]))
-        t.tpa[j] = pre[j] - max(mk[j], fk)                     # WK2 = MAX(MORTS, fire), per fmkill.f:86
+        t.tpa[j] = max(0f0, pre[j] - max(mk[j], fk))           # WK2 = MAX(MORTS, fire), per fmkill.f:86; limited to PROB in UPDATE (update.f:73-76)
         extra[j] = max(0f0, mk[j] - fk)                        # regular snags = WK2 − FIRKIL (fmkill.f:135)
         fkv[j] = fk
         m = akfk ? max(mk[j], fk) : pre[j] - t.tpa[j]
-        mort += m * t.cuft_vol[j]                              # OMORT on the cycle-start per-record CFV
+        mort += min(m, pre[j]) * t.cuft_vol[j]                 # OMORT on the cycle-start per-record CFV
         t.mort_pa[j] = m                                       # FVS_TreeList MortPA (post-TRIPLE)
     end
     # WPBR BRTREG (gradd.f:126) follows FMKILL(1) (:122): on a FIRE tripling cycle it runs here, on the tripled

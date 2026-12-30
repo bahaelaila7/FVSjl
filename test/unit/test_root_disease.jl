@@ -1464,3 +1464,12 @@ TREEDATA
     end
 
 end
+
+@testset "rdcloc: no center" begin          # rdcloc.f:80 DO 100 II=1,NCENTS does nothing for 0 and for a negative number on the RRINIT card
+    for n in (0, -5)
+        rd = FVSjl.RootDiseaseState(); rd.irrsp = 1; rd.ncents[1] = n; rd.sarea = 10f0; rd.parea[1] = 2f0; rd.lonect[1] = 0
+        p = copy(rd.pcents); q = deepcopy(rd)
+        @test FVSjl.rd_cloc!(rd) === rd
+        @test rd.pcents == p && rd.dimen == sqrt(10f0) * 208.7f0 && FVSjl.rd_rann!(rd) === FVSjl.rd_rann!(q)     # no center, no random number
+    end
+end
