@@ -134,6 +134,7 @@ const _EV_KEYNAME = Dict(v => k for (k, v) in sort!(collect(_ALGKEY); rev = true
 # ALGKEY for a token, after EVMKV has made an unknown name a variable
 function _dbg_token(s, tok::AbstractString)::Int
     k = get(_ALGKEY, tok, 0); k == 0 || return k
+    s.control.ev_x.ppe !== nothing && haskey(_EV_PPE4, tok) && return 400 + Int(_EV_PPE4[tok])
     v = _ev_alpha_const(tok, s)
     if v !== nothing
         n = Int(v); return n > 0 ? -n : -n <= length(s.control.sp_group_names) && s.control.sp_group_names[-n] == tok ? -1000 + n : -2000 + n
@@ -148,16 +149,25 @@ ALGCMP (algcmp.f) with its instructions, constants and lines (`D` = the DEBUG it
 up to the error if there is one. With the report on they are also kept for ALGEVL's text under each of `nodes`, the compiled expression; the constants take their places in PARMS. Called after `ev_compile`, whose result
 the engine uses.
 """
-function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
+function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...; tab = nothing, names = s)
     o = _opcom(s); e = _ev_code!(s); out = Int[]
-    c = collect(uppercase(expr)); n = length(c); st = Int[]; lstone = true; i = 1; top0 = e.itoprm; loc = e.icod
-    put!() = (for (j, x) in enumerate(out); loc + j - 1 <= _OP_MAXCOD && (e.cod[loc+j-1] = x); end)
-    fail() = (e.itoprm = top0; o === nothing || (o.itoprm = top0); put!(); 0)
+    c = collect(uppercase(expr)); n = length(c); st = Int[]; lstone = true; i = 1; top0 = e.itoprm; loc = tab === nothing ? e.icod : tab.icod
+    maxcod = tab === nothing ? _OP_MAXCOD : 300; con0 = tab === nothing ? 0 : length(tab.con)
+    put!() = tab !== nothing ? nothing : (for (j, x) in enumerate(out); loc + j - 1 <= _OP_MAXCOD && (e.cod[loc+j-1] = x); end)
+    fail() = tab !== nothing ? (resize!(tab.con, con0); 0) : (e.itoprm = top0; o === nothing || (o.itoprm = top0); put!(); 0)
     function token!(tok, num::Bool)
         D && rpt(s, "(A20)", rpad(tok, 20))
         if num
             '.' in tok || (tok *= ".")
             v = tryparse(Float32, tok); v === nothing && return false
+            if tab !== nothing                                           # PPE's tables (hvin.f): constants from the first place on, 8001…
+                length(tab.con) >= 200 && return false
+                nc = findfirst(==(v), tab.con); nc === nothing && (push!(tab.con, v); nc = length(tab.con))
+                push!(st, 8000 + nc)
+                D && rpt(s, "(' ILCONS=',I4,'; ITCONS=',I4,'; CONSTS(',I4,') = ',E15.7,'; CTOK= ',A20,'; ISTACK(',I4,')=',I7)", length(tab.con) + 1, -1, nc, v,
+                         rpad(tok, 20), length(st), st[end])
+                lstone = false; return true
+            end
             o !== nothing && o.impl > e.itoprm && return false
             k = findfirst(j -> e.con[j] == v, _OP_MAXPRM:-1:e.itoprm+1)
             if k === nothing
@@ -170,8 +180,8 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
                      rpad(tok, 20), length(st), st[end])
             lstone = false
         else
-            k = _dbg_token(s, tok)                                       # 500: no number here
-            k == 500 && !_ev_known(s, tok) && return false               # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
+            k = _dbg_token(names, tok)                                       # 500: no number here
+            k == 500 && !_ev_known(names, tok) && return false               # EVMKV: its table is full (algcmp.f:414, GOTO 470); SELECTED and the like are known
             push!(st, k); lstone = 1 <= k <= 9
         end
         return true
@@ -244,11 +254,14 @@ function algcmp_code!(s, D::Bool, expr::AbstractString, lif::Bool, nodes...)
     end
     length(tmp) > 50 && return fail()
     for j in length(tmp):-1:1; tmp[j] == -10001 && return fail(); emit!(tmp[j]); end
-    (nc > 0 || loc + length(out) > _OP_MAXCOD) && return fail()
+    (nc > 0 || loc + length(out) > maxcod) && return fail()
     push!(out, 0)
     lif && count(x -> 4 <= x <= 9, out) - 1 != count(x -> 2 <= x <= 3, out) && return fail()
     D && rpt(s, "(/,'LEAVING ALGCMP, IOPCOD(',I5,' TO',I5,') ='/((10I7)))", loc, loc + length(out) - 1, out...)
-    loc + length(out) > _OP_MAXCOD && return fail()    # algcmp.f:730
+    loc + length(out) > maxcod && return fail()    # algcmp.f:730
+    if tab !== nothing
+        tab.icod = loc + length(out); foreach(x -> tab.codes[x] = (loc, out), nodes); return loc
+    end
     put!(); e.icod = loc + length(out)
     o === nothing || (o.icod = e.icod; for x in nodes; o.codes[x] = (loc, out); end)
     return loc
@@ -286,7 +299,7 @@ _dbg_instr(t::DbgAlg) = t.pc <= length(t.codes) ? t.codes[t.pc] : 0
 function dbg_ldx_in!(m, nx::Int)
     t = m.tr::DbgAlg; t.ldx || return
     k = _dbg_instr(t); rpt(t.s, "(/' IN EVLDX, INSTR=',I6,'; NXLDX=',I3)", k, nx)
-    if 1000 < k < 9000
+    if 1000 < k < 7000
         rptl(t.s, "IN EVLDX, XLDREG(1)=PARMS(", k - 1000, ")", _opcom(t.s).parms[k-1000])
     elseif k < 1000
         rpt(t.s, "(' IN EVLDX, I, J=',2I4)", k % 100, k ÷ 100)

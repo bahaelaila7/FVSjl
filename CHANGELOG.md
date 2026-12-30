@@ -16,6 +16,9 @@ each compared with FVS in every table, report, tree list and picture.
 - **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
 - **Volume:** `BFVOLUME` methods and board foot equations of `VOLEQNUM` together with `FIAVBC`; `FIXDG` and `FIXHTG` in OC.
 - **Fire:** `STATFUEL` in CA, NC, OC and WS; the crown ratio after a fire in the structure class; the shrub cover after two fires.
+- **Landscape runs:** the weight of an alternative without a number, ties between stands of equal priority in a harvest policy, the age in the summary after `RESETAGE`, and fire intensity and wind in the beetle
+  model, which the FVS code truncates to whole numbers.
+- **Landscape runs:** `MSPOLICY` with a value in field 5 writes the trace of the harvest policy, as in FVS.
 - **Root disease:** very large areas of infection no longer take minutes.
 - **Several stands in one run:** values that FVS keeps from one stand to the next (structure class settings, species codes, fuels, snags of the stand pictures) are kept in the same way.
 - **Stop and restart:** undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.

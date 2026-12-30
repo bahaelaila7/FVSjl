@@ -1011,7 +1011,8 @@ function sum_part7!(run::SumRun, wwpb_barrier)
         gr = grow_establish!(s, run.gc::GrowCycle)                   # advances cycle
         dbg_flush!(s)
         dbg(s, "MAIN", 0) && rpt(s, "(/,' CALLING DISPLY, CYCLE = ',I4)", dbg_icyc(s))        # fvs.f:399
-        mr_cycle!(s, Int(r.year) + per, per, Int(r.age))             # EXTREE, DISPLY (fvs.f:398-405)
+        # a landscape stored the row of this year ahead of RESAGE, STOPRT comes behind it (ppbase/grcend.f:44-49)
+        mr_cycle!(s, Int(r.year) + per, per, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year)))             # EXTREE, DISPLY (fvs.f:398-405)
         r.accretion = _acc_mort(gr.accretion)
         r.mortality = _acc_mort(gr.mortality)
         if s2_on                                   # disply.f:346-352 TRTPA… += ONTREM(7)… (IKNT ≤ NCYC)

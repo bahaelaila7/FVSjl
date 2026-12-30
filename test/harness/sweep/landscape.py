@@ -18,7 +18,7 @@ one = lambda r, *f: r.choice(f)()
 
 def expression(r, own):
     """An expression of a policy over the variables of the stands, sometimes with a variable that the stands define."""
-    v = lambda: r.choice(["BBA", "BTPA", "ABA", "ATPA", "RBA", "RTPA", "BCCF", "BSDI", "AGE", "BTOPHT", "BADBH"] + (["XA"] if own else []))
+    v = lambda: r.choice(["BBA", "BTPA", "ABA", "ATPA", "RBDFT", "RTPA", "BCCF", "BSDI", "AGE", "BTOPHT", "BADBH"] + (["XA"] if own else []))
     return one(r, lambda: v(), lambda: f"{v()}-{v()}", lambda: f"{v()}+{v()}*{r.choice(['.5', '2', '.1'])}", lambda: f"MAX({v()},{v()})", lambda: f"10-{v()}/50")
 
 
@@ -56,7 +56,7 @@ def harvest(v, r):
     for i, lab in enumerate(labels if len(labels) > 1 else ["ALL"] * r.choice([0, 1, 1, 1, 1]), 1):
         k += [card("MSPOLICY", i, r.choice([1, 1, 1, 2]), *r.choice([[], [], ["1.0"], ["7.0"]])), f"MSPLABEL= {lab}", "TARGET= " + r.choice([str(r.choice([20, 60, 120, 250, 700])), "120+OLDTARG*.1", "AVBBA*.5", "AVBTPA*.05+AVBBA", "TOTALWT/10+MSPERIOD/2"])]
         if r.random() < .8: k += ["PRIORITY= " + expression(r, own)]
-        if r.random() < .8: k += ["CREDIT= " + r.choice(["BBA-ABA", "RTPA", "RBA", "SELECTED * BBA", expression(r, own)])]
+        if r.random() < .8: k += ["CREDIT= " + r.choice(["BBA-ABA", "RTPA", "RTCUFT", "SELECTED * BBA", expression(r, own)])]
         k += ["END"]
     for i, s in enumerate(names):
         k += [card("ADDSTAND", *r.choice([[], [], [], ["3.0"]]))] + (["REWIND           2.0"] if i else []) + ["STDIDENT", f"{s:<26} case", "NOAUTOES"] + (["NOTRIPLE"] if r.random() < .6 else [])

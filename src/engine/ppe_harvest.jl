@@ -55,7 +55,7 @@ function hvsel!(status::AbstractVector{<:Integer},
                 border = nothing,
                 ihvext::Bool = false,
                 isnsrt::Union{Nothing,AbstractVector{Int32}} = nothing, lodsrt::Bool = true,
-                units = nothing, policy1 = nothing, on_split = identity, on_cntg_error = nothing)
+                units = nothing, policy1 = nothing, on_split = identity, on_cntg_error = nothing, tr = nothing)
     n = length(status)
     hvpart = 0.0f0
     # hvin.f:153-157 — external selection (IHVEXT=1) forces the EXACT partial-cut off.
@@ -80,6 +80,8 @@ function hvsel!(status::AbstractVector{<:Integer},
 
     # HVSEL:110-113 — if the target is already reached (or ≤0), nothing is CUT: every
     # status-±1 candidate drops to 2 (its thinning still counts downstream).
+    say(f, x...) = tr === nothing || pw(tr[1], f, x...)                # LHVDEB
+    say("(/' IN HVSEL: IHV,THNYLD,TRGETS',I4,2E15.5)", something(tr, (0, 0))[2], thnyld, target)
     if thnyld >= target || target <= 0.0f0
         @inbounds for ist in 1:n
             if abs(status[ist]) == 1
@@ -91,9 +93,10 @@ function hvsel!(status::AbstractVector{<:Integer},
         # harvest yield until the target is met.
         # `units` (LHVUNT, the CMUNIT option): the management ids; stands with the id of the one selected go with it.
         # `policy1` (LHIER): IHVSTA(:,1) when this is a later policy; a stand selected under policy 1 is not available.
-        lmore = true
+        lmore = true; f2 = "(' IN HVSEL 2: IHV,IST1=',2I4,' IHVSTA,HVYLDS,HRVYLD=',I4,2E15.5)"
         for ii in 1:n
             ist1 = Int(isnsrt[ii])
+            say("(/' IN HVSEL 1: IHV,IST1=',2I4,' IHVSTA,HVYLDS,HRVYLD=',I4,2E15.5)", something(tr, (0, 0))[2], ist1, status[ist1], yield_sel[ist1], hrvyld)
             # HVSEL:126 — skip stands whose status is not ±1.
             abs(status[ist1]) != 1 && continue
             if policy1 !== nothing && abs(policy1[ist1]) == 3
@@ -115,6 +118,7 @@ function hvsel!(status::AbstractVector{<:Integer},
                 end
                 if !lmore
                     status[ist] = 2                                  # HVSEL:262 — past the target
+                    say(f2, something(tr, (0, 0))[2], ist1, status[ist1], yield_sel[ist], hrvyld)
                     continue
                 end
                 # HVSEL:185-188 — if the selected-yield is ~0, don't cut it: mark 2.
@@ -128,7 +132,7 @@ function hvsel!(status::AbstractVector{<:Integer},
                 # do NOT select it: mark 2 and skip. Non-clearcut candidates (+1) return
                 # contig 0 from hvcntg and are never vetoed. (HVCNTG gets II, not JJ.)
                 if lhvmxc
-                    contig = hvcntg(ii, isnsrt, status, areas, border)
+                    contig = hvcntg(ii, isnsrt, status, areas, border; tr)
                     if isnan(contig)                                 # an area is missing: the constraint is dropped
                         on_cntg_error === nothing || on_cntg_error(); lhvmxc = false
                     elseif contig > hvmxcc
@@ -138,6 +142,7 @@ function hvsel!(status::AbstractVector{<:Integer},
                 end
                 # HVSEL:209 — proportion of THIS stand needed to meet the target.
                 pneed = (target - (thnyld + hrvyld)) / yield_sel[ist]
+                say("(' IN HVSEL: IHV,IST=',2I4,' PNEED=',E15.5)", something(tr, (0, 0))[2], ist, pneed)
                 if pneed >= 0.999f0 || (!lprtct && pneed > 0.5f0)
                     # HVSEL:217-224 — need (at least) the whole stand: select it (±3),
                     # add its harvest yield, remove its thinning yield from the pool.
@@ -153,6 +158,7 @@ function hvsel!(status::AbstractVector{<:Integer},
                     status[ist] = 2
                 end
                 pneed >= 0.999f0 || (lmore = false)                  # target reached
+                say(f2, something(tr, (0, 0))[2], ist1, status[ist1], yield_sel[ist], hrvyld)
             end
         end
     end
@@ -219,15 +225,21 @@ subject plus every already-selected would-be-clearcut stand (`status == -3`) at 
 priority (positions `1:ii-1`) — and runs `spcntg!`.
 """
 function hvcntg(ii::Integer, isnsrt::AbstractVector, status::AbstractVector{<:Integer},
-                areas, border)
-    ist = Int(isnsrt[ii])
-    status[ist] != -1 && return 0.0f0
-    isdwk1 = Int[ist]
-    @inbounds for k in 1:(ii-1)
-        s = Int(isnsrt[k])
-        status[s] == -3 && push!(isdwk1, s)
+                areas, border; tr = nothing)
+    ist = Int(isnsrt[ii]); isdwk1 = Int[]; contig = 0.0f0; nneig = 0
+    if status[ist] == -1
+        push!(isdwk1, ist)
+        @inbounds for k in 1:(ii-1)
+            s = Int(isnsrt[k])
+            status[s] == -3 && push!(isdwk1, s)
+        end
+        contig, nneig = spcntg!(isdwk1, areas, border)
     end
-    contig, _ = spcntg!(isdwk1, areas, border)
+    if tr !== nothing
+        P = tr[1]; id(i) = P.st[i].stdid
+        pw(P, "(/' IN HVCNTG, SUBJECT STAND=',A,' CONTIG=',F8.2,' NLST=',I5,' NNEIG=',I5,' IRC=',I2)", id(ist), isnan(contig) ? 0f0 : contig, length(isdwk1), nneig, isnan(contig) ? 1 : 0)
+        pw(P, "(' IN HVCNTG, CLEAR CUT STAND SET (FIRST',I3,' ARE CONTIGUOUS)...'/((4(2X,A26))))", nneig, id.(isdwk1)...)
+    end
     return contig
 end
 

@@ -3161,3 +3161,19 @@ give, does the same behind the arrays; IE stops with 100. The copies are strp/es
 
 **Divergence from stock FVS:** the request is cancelled, as FVS does with requests for which a plot has no room, and the activity summary says so. Changed: the totals of the regeneration summary and the status of
 such a card. Correction for FVS: [estab_species_range.patch](patches/estab_species_range.patch).
+
+## ppbase/ppevmi.f:260 — a copy of a stand made in the first cycle takes the length of the cycle for the growth measurement period (landscape program of 2014; 2026-12-30)
+
+When an event has alternatives (ALSOTRY), or a policy takes a part of a stand, PPEVMI stores the copies with PUTSTD. It is called from GRINCR, which has already done, for ICYC = 1, `OLDFNT = FINT` and then
+`FINT = IFINT` (base/grincr.f:57-63). The main program sends each copy through GRINCR once more in the same cycle, and there `OLDFNT = FINT` gives the length of the cycle, for example 5, not the measurement
+period of the growth sample, 10. OLDFNT is the period before the cycle in the serial correlation of the diameter growth (AUTCOR) and in the mortality of trees with little growth (MORTS).
+
+- **Intent.** From the second cycle on `OLDFNT = IY(ICYC)-IY(ICYC-1)`, which gives the same number however often GRINCR runs. In the first cycle the first alternative, which is not stored, has the measurement period, and
+  so has each alternative when it is the only one, in this program and in FVS of today.
+- **For FVS.** A copy could be meant to be a stand with a past of its own; but it has not grown since the store, and copies made from the second cycle on keep the period of the original.
+- **Run** (BM, inventory of 2005, cycles of 5 years, `THINBBA` or `THINATA` after 5 years by ALSOTRY). The second alternative has 69.477 sq ft in 2010; alone it has 69.504, in the landscape program and in FVS of today. The
+  random draws are the same, their factor differs (1.1640 and 1.1745 for the first tree). With the patch the policy trace of three landscapes (999, 2,391 and 5,537 lines) equals FVSjl in every line.
+
+**Divergence from stock FVS:** FVSjl gives copies the measurement period, as it always has. Changed: growth of the second and further alternatives of an event in the first cycle of a landscape run, when the cycle is not as long as
+the measurement period. Runs of single stands do not reach it. Correction for the program of 2014: [ppevmi_growth_period.patch](patches/ppevmi_growth_period.patch); FVS of today has no landscape part.
+

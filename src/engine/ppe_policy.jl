@@ -23,7 +23,7 @@ Base.@kwdef mutable struct PpeHarvest
     iunlab::Vector{Int} = zeros(Int, PPE_MXHRVP)
     axx::NTuple{3,Float32} = (0f0, 0f0, 0f0)                             # AXXBA, AXXHT, AXXCCF
     more::Union{Nothing,Vector{String}} = nothing; imore::Int = 1        # PPE_MoreActivities.txt and the place reading has reached
-    x::Dict{Symbol,Any} = Dict{Symbol,Any}()
+    x::Dict{Any,Any} = Dict{Any,Any}()
 end
 "HVPRI, HVYLDS, HVTHIN of a stand, and HVDBA, HVDAHT, HVDCCF without and with the harvest."
 struct PpeHvStand
@@ -87,6 +87,7 @@ function ppe_hvin!(P::PpeRun, r, k)
             kode == 1 && pw(P, "(/' ******** ERROR: MSPLABEL WAS TOO LONG; THE LABEL NOW READS:'/T13,'MSPLABEL = ',A)", rpad(lab, 40))
             kode == 2 && (errgro!(ms, 2; irecnt = kr.record_count); throw(PpeStop()))
             h.plab[n] = lab
+            h.lhvdeb && pw(P, "(' IN HVIN: HVPLAB=',A,' LNHPLB(.,1:2)=',2I5)", rpad(lab, 40), length(lab), length(_plab2(h, n)))
             continue
         end
         slot = key == "TARGET  " ? h.target : key == "PRIORITY" ? h.priority : key in ("CREDIT  ", "UNITS   ") ? h.credit : nothing
@@ -97,9 +98,10 @@ function ppe_hvin!(P::PpeRun, r, k)
         ast, irc, leaves = ev_compile(String(cex); s = ms)
         link = names.control.ev_x.ppe; names.control.ev_x.ppe = something(link, PpeLink(P, 0))
         for l in leaves; _ev_register_unknown!(names, l); end
+        code = _tr_hvcode(P, h, ms, names, String(cex))
         names.control.ev_x.ppe = link
         irc > 0 ? (_algcmp_rpt(ms, ast); errgro!(ms, 12); slot[n] = nothing) :
-                  (slot[n] = _ppe_slots(_ev_resolve_consts(ms, ast), names.control.compute_names))
+                  (slot[n] = _ppe_slots(_ev_resolve_consts(ms, ast), names.control.compute_names); h.x[(:code, objectid(slot), n)] = code)
     end
     ppe_hvalid!(P, n)
     h.ixhrvp = something(findlast(!=(nothing), h.target), 0)
@@ -133,7 +135,7 @@ _ppe_bind(ast, s) = _ppe_walk(ast) do n
     k = parse(Int, n.name[2:end])
     return EvVar(k <= length(s.control.compute_names) ? s.control.compute_names[k] : n.name)
 end
-_ppe_eval(s, ast) = eval_event_rc(_ppe_bind(ast, s), EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s); compute = true)
+_ppe_eval(s, ast; tr = nothing) = eval_event_rc(_ppe_bind(ast, s), EventCtx(Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s); compute = true, tr)
 
 const _PPE_AFTER = Set(["ATPA", "ATCUFT", "AMCUFT", "ABDFT", "ABA", "ACCF", "ATOPHT", "AADBH", "RTPA", "RTCUFT", "RMCUFT", "RBDFT", "ASDIMAX", "ASDI",
                         "ARDEN", "ADBHWTBA", "AHTWTBA", "ARDEN2", "ASCUFT", "RSCUFT", "ASDI2", "ASAWBIO", "ASAWCRB", "AMERBIO", "AMERCRB", "AABVBIO",
@@ -141,6 +143,7 @@ const _PPE_AFTER = Set(["ATPA", "ATCUFT", "AMCUFT", "ABDFT", "ABA", "ACCF", "ATO
 "HVALID: the checks at the end of a MSPOLICY block."
 function ppe_hvalid!(P::PpeRun, n::Int)
     h = P.hv; ok = true
+    h.lhvdeb && pw(P, "(/' IN HVALID, NHRVP=',I3)", n)
     if isempty(h.plab[n])
         ok = false; pw(P, "(/' MSPLABEL IS BLANK.')")
     else
@@ -228,16 +231,20 @@ function hvaloc!(P::PpeRun)
     fill!(h.trgets, 0f0); h.trgsts[1:8, :] .= 0f0
     (mi == 2 && h.lhier && count(!=(nothing), h.target) <= 1) && (h.lhier = false)
     ext && ppe_hvext_open!(P)
-    pnote(P, "(/' Note: MSPolicy logic is starting.')")
+    pnote(P, "(/' Note: MSPolicy logic is starting.')"); tr = h.lhvdeb
+    tr && pw(P, "(/' IN HVALOC, NOSTND=',I5,' MICYC=',I3)", nostnd(P), mi)
     mem = nothing
     for (ist, t) in enumerate(P.st)
         P.istnd = ist; hs = ppe_hvs(t)
         pnote(P, "(' Note: MSPolicy processing stand',I7,' (ID: ',A,') of',I7)", ist, rstrip(t.stdid), nostnd(P))
+        tr && pw(P, "(' IN HVALOC, ISTND=',I6,' ID= ',A)", ist, t.stdid)
         ppe_getstd!(P, t); mem = t.s
         if mi == 2
             for k in 1:nx; t.ihvsta[k] = (h.target[k] !== nothing && _plab2(h, k) in _ppe_slset(t)) ? 1 : 0; end
         end
-        any(!=(0), @view t.ihvsta[1:nx]) || continue
+        more = any(!=(0), @view t.ihvsta[1:nx])
+        tr && pw(P, "(/' IN HVALOC, ISTND=',I6,' LMORE=',L2,' ICYC=',I3,' IHVSTA(ISTND,1:15)=',15I2)", ist, more, t.icyc, t.ihvsta[1:nx]...)
+        more || continue
         # the trial thinning: the priorities are worked out before SELECTED is set to 0
         mem = _ppe_trial(P, t) do s, ph
             if ph == 1
@@ -245,7 +252,7 @@ function hvaloc!(P::PpeRun)
                 for k in 1:nx
                     hs.pri[k] = 0f0
                     t.ihvsta[k] == 0 && continue
-                    x, irc = _ppe_eval(s, h.priority[k])
+                    x, irc = _ppe_eval(s, h.priority[k]; tr = _tr_hvalg(P, h.priority, k, s))
                     if irc < 1
                         hs.pri[k] = x
                     elseif !ext
@@ -253,7 +260,10 @@ function hvaloc!(P::PpeRun)
                     end
                     for (i, nm) in enumerate(("BTPA", "BTCUFT", "BMCUFT", "BBDFT", "BBA", "ACC", "MORT")); h.trgsts[i, k] += v(nm) * w; end
                     h.trgsts[8, k] += w
+                    tr && pw(P, "(/' IN HVALOC, IHV=',I3,' IRC=',I2,' IHVSTA=',I4,' WEIGHT=',E15.7,' HVPRI=',E15.7/'   TRGSTS(1:8,IHV)=',8E14.7)", k, irc, t.ihvsta[k], w,
+                             hs.pri[k], h.trgsts[1:8, k]...)
                 end
+                tr && pw(P, "(/' IN HVALOC CALLING HVTHN1')")
                 ev_set4!(s, 9, 0f0)
                 h.lhier && (s.control.stand_labels = _ppe_lbrnls(something(s.control.stand_labels, String[]), [_plab2(h, 1)]))
                 _ppe_evmon1!(s)
@@ -262,18 +272,22 @@ function hvaloc!(P::PpeRun)
                 for k in 1:nx
                     hs.thin[k] = 0f0
                     (h.target[k] === nothing || t.ihvsta[k] == 0) && continue
-                    x, irc = _ppe_eval(s, h.credit[k])
+                    x, irc = _ppe_eval(s, h.credit[k]; tr = _tr_hvalg(P, h.credit, k, s))
                     if irc > 0
                         pw(P, "(/' COMPUTING CREDIT FAILED.')"); errgro!(s, 21); rcdset!(ms, 3); t.ihvsta[k] = 0
                     else
                         hs.thin[k] = x
                     end
+                    tr && pw(P, "(/' IN HVTHN1: ISTND=',I4,' IHV=',I2,' IRC=',I2,' HVTHIN=',E15.7)", ist, k, irc, hs.thin[k])
                 end
                 h.lnedng && _ppe_dens!(hs, 1, s)
+                tr && h.lnedng && pw(P, "(/' IN HVTHN1: ISTND=',I4,' BA=',F8.2,'; AVH=',F8.2,'; RELDEN=',F8.2)", ist, hs.ba[1], hs.aht[1], hs.ccf[1])
                 ext && ppe_hvproj!(P, t, s, 1)
             end
         end
+        tr && pw(P, "(/' IN HVALOC CALLING GETSTD')")
         P.pdebug && _tr_econ(P, ist, t.s, t.icyc, "ECNGET")                    # the stand is read again (hvaloc.f:245)
+        tr && pw(P, "(/' IN HVALOC CALLING HVHRV1')")
         mem = _ppe_hvhrv1!(P, t, hs, mem)
     end
     P.lptst1 = true
@@ -284,16 +298,20 @@ function hvaloc!(P::PpeRun)
         P.ptstv1[8] = h.trgsts[8, k]; P.ptstv1[9] = h.trgsts[9, k]
         for i in 1:7; P.ptstv1[i] = P.ptstv1[8] > 0f0 ? h.trgsts[i, k] / P.ptstv1[8] : 0f0; end
         mem.control.cycle_year[1] = P.miy[1]                              # ALGEVL (…, MIY(1), MIY(MICYC-1))
-        x, irc = eval_event_rc(_ppe_bind(h.target[k], mem), EventCtx(Int(mem.control.cycle) + 1, P.miy[mi-1], mem); compute = true)
+        x, irc = eval_event_rc(_ppe_bind(h.target[k], mem), EventCtx(Int(mem.control.cycle) + 1, P.miy[mi-1], mem); compute = true,
+                               tr = _tr_hvalg(P, h.target, k, mem; iy = (P.miy[1], P.miy[mi-1])))
         if irc >= 1
             rcdset!(ms, 3); errgro!(ms, 21); h.trgets[k] = 0f0
         else
             h.trgets[k] = x < 1f-20 ? 0f0 : x
         end
         h.trgsts[9, k] = h.trgets[k]
+        tr && pw(P, "(/' IN HVALOC, IHV=',I3,' IRC=',I3,' TRGETS(IHV)=',E14.5)", k, irc, h.trgets[k])
     end
     ext && ppe_hvext_priority!(P)
+    tr && pw(P, "(/' IN HVALOC CALLING HVSEL')")
     ppe_hvsel!(P)
+    tr && pw(P, "(/' IN HVALOC CALLING HVDNSL')")
     ppe_hvdnsl!(P)
     return
 end
@@ -306,6 +324,7 @@ function _ppe_hvhrv1!(P::PpeRun, t::PpeStand, hs::PpeHvStand, mem)
     for k in 1:nx
         h.iunlab[k] = h.target[k] === nothing ? 0 : something(findfirst(i -> h.plab[i] != "" && _plab2(h, i) == _plab2(h, k), 1:k), k)
     end
+    tr = h.lhvdeb; ist = P.istnd; tr && pw(P, "(/' IN HVHRV1, IUNLAB=',15I3)", h.iunlab[1:nx]...)
     done = fill(false, nx); iapply = 0
     for q in 1:nx
         (h.iunlab[q] <= 0 || done[q]) && continue
@@ -317,34 +336,41 @@ function _ppe_hvhrv1!(P::PpeRun, t::PpeStand, hs::PpeHvStand, mem)
         (iapply > 0 && P.pdebug) && _tr_econ(P, P.istnd, t.s, t.icyc, "ECNGET")     # and for each further policy (hvhrv1.f:98)
         iapply = h.iunlab[q]
         lab = _ppe_slset(t)
+        tr && pw(P, "(' IN HVHRV1: INQ=',I3,' IAPPLY=',I3,' ISTND=',I5,' CISNUM= ',A10,' HVPLAB=',A/T13,'SLSET=',A)", q, iapply, ist, t.cisn, h.plab[q], _ppe_lab(lab))
         for k in 1:nx; h.iunlab[k] == iapply || (lab = _ppe_lbrnls(lab, isempty(h.plab[k]) ? String[] : [_plab2(h, k)])); end
+        tr && pw(P, "(' IN HVHRV1: NEW SLSET=',A)", _ppe_lab(lab))
         mem = _ppe_trial(P, t; labels = lab, selected = 1f0) do s, ph
             ph == 1 && return _ppe_no_econ!(s)
             d = s.control.ev_tstv
             icc = hvccut(Float32(get(d, "ATPA", 0f0)), Float32(get(d, "ATOPHT", 0f0)), h.dctpa, h.dctop)
+            tr && pw(P, "(' IN HVCCUT, TSTV2(1&7)=',2F10.3,' DCTPA,DCTOP=',2F10.3,' IMCCUT=',I2)", Float32(get(d, "ATPA", 0f0)), Float32(get(d, "ATOPHT", 0f0)), h.dctpa,
+                     h.dctop, icc)
             for k in q:nx
                 if t.ihvsta[k] == 0
                     hs.yld[k] = 0f0
                 elseif !done[k] && h.iunlab[k] == iapply
-                    x, irc = _ppe_eval(s, h.credit[k])
+                    x, irc = _ppe_eval(s, h.credit[k]; tr = _tr_hvalg(P, h.credit, k, s))
                     if irc > 0
                         rcdset!(ms, 3); errgro!(s, 21); hs.yld[k] = 0f0
                     else
                         hs.yld[k] = x; t.ihvsta[k] = icc
                     end
                     done[k] = true
+                    tr && pw(P, "(/' IN HVHRV1: ISTND=',I4,' IHV=',I2,'; IRC=',I2,'; IHVSTA=',I4,'; HVYLDS=',E15.7)", ist, k, irc, t.ihvsta[k], hs.yld[k])
                 end
             end
             h.lnedng && _ppe_dens!(hs, 2, s)
             h.ihvext == 1 && ppe_hvproj!(P, t, s, 2)
         end
     end
+    tr && h.lnedng && pw(P, "(/' IN HVHRV1: ISTND=',I4,' BA=',F8.2,'; AVH=',F8.2,'; RELDEN=',F8.2)", ist, hs.ba[2], hs.aht[2], hs.ccf[2])
     return mem
 end
 
 "HVSEL: the selection for each policy and its report."
 function ppe_hvsel!(P::PpeRun)
     h = P.hv; n = nostnd(P); nx = h.ixhrvp; ms = P.ms; st = P.st
+    h.lhvdeb && pw(P, "(/' IN HVSEL: LHIER,LHVMXC,LHVUNT=',3L2)", h.lhier, h.lhvmxc, h.lhvunt)
     y = _metric_variant(P.variant) ? FT3PACRE_TO_M3PHA : 1f0                # metric/ppbase/hvsel.f: every credit is printed as cubic metres per hectare
     f10 = "(/' ********  ERROR: MAX CONTIGUOUS CLEARCUT " * (y == 1f0 ? "ACRES" : "HECTARES") * " CONSTRAINT NO LONGER BEING USED.  ',A,' DATA ERROR.')"
     if h.lhvmxc
@@ -364,7 +390,9 @@ function ppe_hvsel!(P::PpeRun)
                                    border = (i, j) -> something(ppe_spnbbd(P.sp, i, j), -1f0), ihvext = h.ihvext == 1, isnsrt = ord, lodsrt = lod,
                                    units = h.lhvunt ? [t.mgmid for t in st] : nothing,
                                    policy1 = (h.lhier && k > 1) ? [t.ihvsta[1] for t in st] : nothing, on_split = i -> (icprt = i),
-                                   on_cntg_error = () -> (pw(P, f10, "AREAS OR NEIGHBORS"); rcdset!(ms, 2); h.lhvmxc = false))
+                                   on_cntg_error = () -> (pw(P, f10, "AREAS OR NEIGHBORS"); rcdset!(ms, 2); h.lhvmxc = false),
+                                   tr = h.lhvdeb ? (P, k) : nothing)
+        h.lhvdeb && pw(P, "(/' IN HVSEL: IHV=',I3,' NOSTND=',I4,' LHVOUT(IHV)=',L1)", k, n, h.lhvout[k])
         lod = false; h.hvpart[k] = part
         for i in 1:n; st[i].ihvsta[k] = sta[i]; end
         P.isnsrt = Int.(ord)
@@ -412,12 +440,15 @@ end
 function ppe_hvdnsl!(P::PpeRun)
     h = P.hv; h.lnedng || return
     a = b = c = 0f0
-    for t in P.st
+    for (i, t) in enumerate(P.st)
         hs = ppe_hvs(t)
+        h.lhvdeb && pw(P, "(' IN HVDNSL, I=',I4,'; IHVSTA(I,1)=',I3,'; HVDBA(I,1:2)=',2F8.2,'; HVDAHT(I,1:2)=',2F8.2,'; HVDCCF(I,1:2)=',2F8.2)", i, t.ihvsta[1],
+                       hs.ba[1], hs.ba[2], hs.aht[1], hs.aht[2], hs.ccf[1], hs.ccf[2])
         t.ihvsta[1] == 3 && (hs.ba[1] = hs.ba[2]; hs.aht[1] = hs.aht[2]; hs.ccf[1] = hs.ccf[2])
         a += hs.ba[1]; b += hs.aht[1]; c += hs.ccf[1]
     end
     f = Float32(nostnd(P)); h.axx = (a / f, b / f, c / f)
+    h.lhvdeb && pw(P, "(' IN HVDNSL, AXXBA=',F8.2,'; AXXHT=',F8.2,'; AXXCCF=',F8.2,'; NOSTND=',I6)", h.axx..., nostnd(P))
     return
 end
 
@@ -440,7 +471,9 @@ function ppe_hvnedn!(P::PpeRun, t::PpeStand, ist::Int)
         wh = max(0f0, aht - aht0)
         eff = ((1 - fpow(10f0, -wh / r)) * sx) * ((0.2f0 + b) + (b * dir)) * 0.166667f0
         pc += eff * ccf; pb += eff * ba
+        h.lhvdeb && pw(P, "(' IN HVNEDN, ISTND=',I4,'; NEIPTR=',I4,'; XXBA=',F8.2,'; XXCCF=',F8.2,'; XXWH=',F8.2,'; EFF=',F8.4)", ist, q, ba, ccf, wh, eff)
     end
+    h.lhvdeb && pw(P, "(' IN HVNEDN, ISTND=',I4,'; PDCCFN=',F8.2,'; PDBAN=',F8.2)", ist, pc, pb)
     x.ppe_dens = (pb, pc)
     return
 end
@@ -449,6 +482,8 @@ end
 "HVUPST: IHVSTA of a new branch from the stand it came from and its own labels."
 function hvupst!(P::PpeRun, iorg::Int, inew::Int)
     h = P.hv; a = P.st[iorg].ihvsta; t = P.st[inew]; lab = something(t.labels, String[])
+    tr = h.lhvdeb; tr && pw(P, "(/' IN HVUPST, LHIER= ',L2,' IORGST=',I5,' INEWST=',I5)", h.lhier, iorg, inew)
+    tr && pw(P, "(' IN HVUPST.1 IHVSTA=',15I3)", a[1:h.ixhrvp]...)
     for k in 1:h.ixhrvp
         v = h.target[k] === nothing ? 0 : a[k]
         if v != 0 && (!h.lhier || k > 1)
@@ -456,12 +491,15 @@ function hvupst!(P::PpeRun, iorg::Int, inew::Int)
         end
         t.ihvsta[k] = v
     end
+    tr && pw(P, "(' IN HVUPST.2 IHVSTA=',15I3)", t.ihvsta[1:h.ixhrvp]...)
     return
 end
 
 "HVSTSL: SELECTED for the coming cycles."
 function ppe_hvstsl!(P::PpeRun, t::PpeStand, ist::Int)
     h = P.hv; v = t.ihvsta; nx = h.ixhrvp; s = t.s
+    tr(k) = h.lhvdeb && pw(P, (k == 1 ? "(/' IN HVSTSL.1" : "(' IN HVSTSL.2") * " LHIER= ',L2,' ISTND=',I5,' IHVSTA(ISTND,1:15)=',15I2)", h.lhier, ist, v[1:nx]...)
+    tr(1)
     if h.lhier
         if v[1] == 3
             ev_set4!(s, 9, 1f0)
@@ -478,6 +516,7 @@ function ppe_hvstsl!(P::PpeRun, t::PpeStand, ist::Int)
         k === nothing ? ev_unset4!(s, 9) : ev_set4!(s, 9, v[k] == 2 ? 0f0 : 1f0)
         for i in 1:nx; v[i] >= 2 && (v[i] = 1); end
     end
+    tr(2)
     ppe_hvnedn!(P, t, ist)
     return
 end
@@ -485,17 +524,22 @@ end
 "HVREPS: a stand selected in part, or under some policies and not under others, is split."
 function hvreps!(P::PpeRun, t0::PpeStand)
     h = P.hv; nx = h.ixhrvp; ist0 = P.istnd; v0 = t0.ihvsta
-    cnt = zeros(Int, 4); ntot = 0; node = 0
+    cnt = zeros(Int, 4); ntot = 0; node = 0; tr = h.lhvdeb
+    final(i) = (tr && pw(P, "(' IN HVREPS: NTOTRS=',I4,' ISTND=',I4)", ntot, i); ppe_hvstsl!(P, t0, ist0))
+    tr && pw(P, "(/' IN HVREPS: LHIER,ISTND=',L2,I5,' NPLT=',A8/T13,'SLSET=',A)", h.lhier, ist0, first(rpad(t0.stdid, 8), 8), _ppe_lab(something(t0.labels, _ppe_slset(t0))))
     while true
         fill!(cnt, 0)
         for k in (h.lhier ? 2 : 1):nx
             (h.target[k] !== nothing && 0 < v0[k] <= 4) && (cnt[v0[k]] += 1)
         end
+        tr && pw(P, "(' IN HVREPS: NHVRPS(1:4)=',4I4,' IHVSTA(',I5,',1:15)=',15I2)", cnt..., ist0, v0[1:nx]...)
         cnt[1] > 0 && (ev_unset4!(t0.s, 9); return)
         ntot = (cnt[2] > 0) + (cnt[3] > 0) + cnt[4] * 2
+        tr && pw(P, "(' IN HVREPS: NTOTRS=',I4)", ntot)
         (h.lhier && ntot == 1) && break
-        ntot <= 1 && return ppe_hvstsl!(P, t0, ist0)
+        ntot <= 1 && return final(ist0)
         node = ppe_ritcol(t0.cisn[5:11])
+        tr && pw(P, "(' IN HVREPS: NOSTND=',I5,' NODE=',I5,' LPRTCT=',L2)", nostnd(P), node, h.lprtct)
         (nostnd(P) + ntot - 1 > PPE_MXSTND || ntot > 9 || node >= 7) || break
         pw(P, "(/' REQUESTED REPS (MAX IS 9)=',I3,' TARGET STAND COUNT (MAX IS ',I4,')=',I4,' NODE COUNT (MAX IS 7)=',I2)", ntot, PPE_MXSTND,
            nostnd(P) + ntot - 1, node)
@@ -521,7 +565,9 @@ function hvreps!(P::PpeRun, t0::PpeStand)
             push!(P.st, u); push!(P.isnsrt, nostnd(P)); push!(pnt, nostnd(P)); ppe_link(u.s).istnd = nostnd(P)
         end
     end
+    tr && pw(P, "(' IN HVREPS: IRPNT(1:',I3,')=',9I7)", ntot, pnt...)
     for itr in 2:4
+        tr && pw(P, "(' IN HVREPS: NHVRPS(',I2,')=',I4)", itr, cnt[itr])
         cnt[itr] == 0 && continue
         last = 0; k = 0; skip = false
         while (k += 1) <= nx && !skip
@@ -529,6 +575,7 @@ function hvreps!(P::PpeRun, t0::PpeStand)
             while true                                                   # 110
                 nrp += 1; nrp > ntot && (nrp = 1)
                 ist = last = pnt[nrp]; t = P.st[ist]; v = t.ihvsta
+                tr && pw(P, "(' IN HVREPS: NRP,ISTND=',2I5)", nrp, ist)
                 if itr == 4
                     if v[k] != 4
                         nrp -= 1; break                                  # GOTO 190: the next policy
@@ -537,6 +584,7 @@ function hvreps!(P::PpeRun, t0::PpeStand)
                     if irp4 > 1                                          # 180: the part that is not selected
                         t.brchwt *= 1f0 - h.hvpart[k]
                         v[1:nx] .= 0; v[k] = 2
+                        tr && pw(P, "(' IN HVREPS: ISTND=',I4,' I4ST1=',I4)", ist, i4)
                         _ppe_setlab!(t, copy(_ppe_slset(P.st[i4]))); ist == ist0 || _tr_putstd(P, ist, t)
                         skip = true; last = 0                            # GOTO 220
                         break
@@ -546,6 +594,9 @@ function hvreps!(P::PpeRun, t0::PpeStand)
                 else
                     del = [v[j] <= 1 ? 0 : v[j] == itr ? -j : j for j in 1:nx]
                 end
+                if tr
+                    pw(P, "(' IN HVREPS: ITRPS,IHV=',2I3,' IDELAB(1:',I2,')=',15I3)", itr, k, nx, del...); pw(P, "(T13,'IUNLAB(1:',I2,')=',15I3)", nx, h.iunlab[1:nx]...)
+                end
                 gone = (h.lhier && itr == 2 && v[1] == 2) ? [1] : Int[]
                 for q in 1:nx
                     del[q] > 0 || continue
@@ -554,7 +605,13 @@ function hvreps!(P::PpeRun, t0::PpeStand)
                 end
                 lab = copy(lab0)
                 for g in gone; lab = _ppe_lbrnls(lab, [_plab2(h, g)]); end
-                _ppe_setlab!(t, lab); ist == ist0 || _tr_putstd(P, ist, t)
+                _ppe_setlab!(t, lab)
+                if tr
+                    pw(P, "(' IN HVREPS: NDLB=',I2)", length(gone)); isempty(gone) || pw(P, "(T13,'IDLB(1:NDLB)=',9I4)", gone...)
+                    pw(P, "(' IN HVREPS: SLSETS(ISTND)=',A)", _ppe_lab(lab)); pw(P, "(' IN HVREPS: SLSET=',A)", _ppe_lab(lab))
+                    pw(P, "(' IN HVREPS: BRCHWT=',F10.6)", t.brchwt); pw(P, "(' IN HVREPS: HVPART=',F10.6)", h.hvpart[k])
+                end
+                ist == ist0 || _tr_putstd(P, ist, t)
                 itr == 4 || (skip = true; break)                         # GOTO 200
                 t.brchwt *= h.hvpart[k]
                 v[1:nx] .= 0; v[k] = 3
@@ -567,16 +624,20 @@ function hvreps!(P::PpeRun, t0::PpeStand)
         else
             for j in 1:nx; v[j] == itr || (v[j] = 0); end
         end
+        tr && pw(P, "( ' IN HVREPS: ISTND=',I5,' IHVSTA(ISTND,1:15)=',15I2)", last, v[1:nx]...)
     end
     ntot > 1 && ppe_sort!(P)
-    ppe_hvstsl!(P, t0, ist0)
+    final(ist0)
     return
 end
 
 "HVFXLB: with a hierarchy, the labels a stand lost for this master cycle are given back."
 function hvfxlb!(P::PpeRun, ist::Int)
-    h = P.hv; h.lhier || return
+    h = P.hv
     t = P.st[ist]; v = t.ihvsta; lab = _ppe_slset(t)
+    tr(f) = h.lhvdeb && (pw(P, f * " LHIER= ',L2/T14,'SLSET=',A)", h.lhier, _ppe_lab(lab)); pw(P, "(T14,'IHVSTA=',15I3)", v[1:h.ixhrvp]...))
+    tr("(/' IN HVFXLB.1")
+    h.lhier || return
     function add(k)
         u = _lb_union(copy(lab), [_plab2(h, k)])
         _plab2(h, k) in u ? (lab = u) :                                  # LBUNIN ran out of space
@@ -589,6 +650,7 @@ function hvfxlb!(P::PpeRun, ist::Int)
         for k in 2:h.ixhrvp; v[k] == 1 && add(k); end
         v[1] = 1
     end
+    tr("(' IN HVFXLB.2")
     _ppe_setlab!(t, lab)
     return
 end

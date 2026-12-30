@@ -9,13 +9,15 @@ land_rows(t, ix) = [split(l)[ix] for l in split(t, '\n') if !isempty(strip(l)) &
 land_upto(t, col) = [l for l in split(t, '\n') if (y = tryparse(Int, strip(rpad(l, col.stop)[col]))) === nothing || y < 2010]
 
 """
-What has changed since 2014 without being part of the landscape: volumes (STNDTABS also takes the labels of the sample trees from them, GETPRT; the mistletoe
-table has them and their shares), the density index in the summary (Reineke's then) and the code of a species of IE.
+What has changed since 2014 without being part of the landscape, shown stand by stand with landscape_alone.py: volumes (in IE and KT
+merchantable cubic feet and board feet, in EC, BM and SO the total too), the density index of the summary (Reineke's then) (STNDTABS also takes the labels of the sample trees from the volumes, GETPRT; the mistletoe table has them, their shares and the
+basal area of the mortality, STBAM = BA / STVOL * STVOLM),
+and the code of a species of IE.
 """
 function land_mask(l)
     occursin(r"(CUFT|BDFT)(/YR)? +\d+\.% ", l) && return "VOLUME"
     f = split(l)
-    (startswith(l, "ROW ") && length(f) == 18) && return join(f[[1:5; 7:8; 10:11; 13; 15; 17:18]], ' ')
+    (startswith(l, "ROW ") && length(f) == 18) && return join(f[[1:5; 7:8; 10; 13; 15; 17:18]], ' ')
     (startswith(l, "ROW ") && length(f) == 16) && return join(f[[1:5; 7:11; 13:16]], ' ')
     l = replace(l, r"\bPM(?= *(=|  | [A-Z]{2}\b))" => "PI")
     return replace(l, r"^( {8,9}\d{1,3} {5})\S{2,3} +(?=\d+\.\d\d +\d+\.\d\d )" => s"\1")
@@ -25,13 +27,13 @@ function land_alike(a, b)
     a == b && return true
     x = split(a); y = split(b); length(x) == length(y) || return false
     near(p, q) = (u = tryparse(Float64, p); v = tryparse(Float64, q); u !== nothing && v !== nothing && occursin('.', p) && abs(u - v) <= max(2e-5 * abs(u), startswith(a, "ACT ") ? 0.0101 : 0.0))
-    whole(p, q) = startswith(a, "ROW ") && (u = tryparse(Int, p); v = tryparse(Int, q); u !== nothing && v !== nothing && abs(u - v) <= 1)      # rounded
-    return all(((p, q),) -> p == q || near(p, q) || whole(p, q), zip(x, y))
+    return all(((p, q),) -> p == q || near(p, q), zip(x, y))
 end
-"The same report, with numbers up to 0.2 % apart in the lines of the policies: from the second master cycle on the stands carry the growth of 2014, which differs in the last places."
-land_growth(x) = length(x) <= 10 && all(x) do (_, a, b)
-    f, g = split(a), split(b)
-    length(f) == length(g) && all(((p, q),) -> p == q || (u = tryparse(Float64, p); v = tryparse(Float64, q); u !== nothing && v !== nothing && abs(u - v) <= max(2e-3 * abs(u), 0.1001 * !occursin('E', p))), zip(f, g))
+"Lines that differ by one unit in the last of the four digits printed: the density index of 2014 (BSDI) is summed otherwise; FVSjl has the one of today bit for bit (landscape_alone.py)."
+function land_digit(a, b)
+    x = split(a); y = split(b); length(x) == length(y) || return false
+    unit(p) = (m = match(r"^-?0\.\d{4}E([+-]\d\d)$", p); m === nothing ? 0.0 : 1.01e-4 * 10.0^parse(Int, m[1]))
+    return all(((p, q),) -> p == q || (unit(p) > 0 && unit(q) > 0 && abs(parse(Float64, p) - parse(Float64, q)) <= unit(p)), zip(x, y))
 end
 land_report(t) = land_mask.(ppe_norm(t))
 land_unlike(a, b) = [x for x in ppe_land_diff(a, b) if !land_alike(x[2], x[3])]
@@ -53,7 +55,7 @@ function land_case(d)
         a = land_report(land_file(joinpath(d, "repaired"), "e.out")); x = land_unlike(a, b)
         length(a) == length(b) && isempty(x) && return "repaired"
     end
-    length(a) == length(b) && land_growth(x) && return "equal but for the growth of 2014: $(length(x)) lines"
+    length(a) == length(b) && all(((_, p, q),) -> land_digit(p, q), x) && return "equal but for the last digit: $(length(x)) lines"
     return "different: $(length(a)) $(length(b)) lines, $(length(x)) unlike; " * (isempty(x) ? "" : "$(x[1][1]): $(first(strip(x[1][2]), 90)) | $(first(strip(x[1][3]), 90))")
 end
 
