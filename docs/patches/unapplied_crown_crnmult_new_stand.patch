@@ -1,5 +1,5 @@
 diff --git a/ak/crown.f b/ak/crown.f
-index 7ae2b99..c7c5550 100644
+index 9cf0582..78a3190 100644
 --- a/ak/crown.f
 +++ b/ak/crown.f
 @@ -521,5 +521,16 @@ C  CRNMULT PARAMETERS
@@ -20,7 +20,7 @@ index 7ae2b99..c7c5550 100644
        END
  
 diff --git a/bm/crown.f b/bm/crown.f
-index b8ebd50..e6f447e 100644
+index 558283a..e590863 100644
 --- a/bm/crown.f
 +++ b/bm/crown.f
 @@ -452,4 +452,15 @@ C
@@ -40,7 +40,7 @@ index b8ebd50..e6f447e 100644
 +      RETURN
        END
 diff --git a/ca/crown.f b/ca/crown.f
-index 9ec978d..1c7b04a 100644
+index 8d045c9..3252449 100644
 --- a/ca/crown.f
 +++ b/ca/crown.f
 @@ -522,4 +522,15 @@ C----------
@@ -60,7 +60,7 @@ index 9ec978d..1c7b04a 100644
 +      RETURN
        END
 diff --git a/canada/bc/crown.f b/canada/bc/crown.f
-index 1f44e1c..b8e1789 100644
+index 48d3f38..396da53 100644
 --- a/canada/bc/crown.f
 +++ b/canada/bc/crown.f
 @@ -723,6 +723,17 @@ C
@@ -82,7 +82,7 @@ index 1f44e1c..b8e1789 100644
  
  C     PRIVATE SUBROUTINE TO CALCULATE CROWN PROPORTION
 diff --git a/canada/bc/initre.f b/canada/bc/initre.f
-index 3834650..c0e1505 100644
+index d027832..0fda86d 100644
 --- a/canada/bc/initre.f
 +++ b/canada/bc/initre.f
 @@ -186,6 +186,7 @@ C----------
@@ -94,7 +94,7 @@ index 3834650..c0e1505 100644
        CALL DFBINT
        CALL TMINIT
 diff --git a/canada/on/crown.f b/canada/on/crown.f
-index a1a1526..6a503b3 100644
+index 77a6da6..6a4339c 100644
 --- a/canada/on/crown.f
 +++ b/canada/on/crown.f
 @@ -285,4 +285,15 @@ C
@@ -154,7 +154,7 @@ index 4433d2a..080429f 100644
 +      RETURN
        END
 diff --git a/cs/crown.f b/cs/crown.f
-index eec41e8..e50cbad 100644
+index 9f24d1e..24d51bc 100644
 --- a/cs/crown.f
 +++ b/cs/crown.f
 @@ -291,4 +291,15 @@ C
@@ -194,7 +194,7 @@ index 3471684..85692fe 100644
 +      RETURN
        END
 diff --git a/em/crown.f b/em/crown.f
-index 6341cc5..60ec4de 100644
+index 213e019..75786f4 100644
 --- a/em/crown.f
 +++ b/em/crown.f
 @@ -685,4 +685,15 @@ C
@@ -214,7 +214,7 @@ index 6341cc5..60ec4de 100644
 +      RETURN
        END
 diff --git a/ie/crown.f b/ie/crown.f
-index 1ce9ee7..2948beb 100644
+index ae0393e..96739e3 100644
 --- a/ie/crown.f
 +++ b/ie/crown.f
 @@ -757,4 +757,15 @@ C
@@ -234,7 +234,7 @@ index 1ce9ee7..2948beb 100644
 +      RETURN
        END
 diff --git a/kt/crown.f b/kt/crown.f
-index 1617500..e2a86be 100644
+index f0fd7d6..e5c071d 100644
 --- a/kt/crown.f
 +++ b/kt/crown.f
 @@ -424,4 +424,15 @@ C----------
@@ -254,7 +254,7 @@ index 1617500..e2a86be 100644
 +      RETURN
        END
 diff --git a/ls/crown.f b/ls/crown.f
-index eb22837..56435d2 100644
+index d6bcd1a..7d61f35 100644
 --- a/ls/crown.f
 +++ b/ls/crown.f
 @@ -286,4 +286,15 @@ C
@@ -274,7 +274,7 @@ index eb22837..56435d2 100644
 +      RETURN
        END
 diff --git a/metric/vbase/initre.f b/metric/vbase/initre.f
-index 7d93918..6d2fb09 100644
+index e7e39f5..e2af7fc 100644
 --- a/metric/vbase/initre.f
 +++ b/metric/vbase/initre.f
 @@ -182,6 +182,7 @@ C----------
@@ -306,7 +306,7 @@ index 20f3bb5..58f7e20 100644
 +      RETURN
        END
 diff --git a/ne/crown.f b/ne/crown.f
-index 2af4579..f9e36ea 100644
+index 11d5864..7c780aa 100644
 --- a/ne/crown.f
 +++ b/ne/crown.f
 @@ -283,4 +283,15 @@ C
@@ -365,8 +365,23 @@ index 2cc6f31..d4bd83c 100644
 +      ENDDO
 +      RETURN
        END
+diff --git a/pg/getstd.f b/pg/getstd.f
+index efdeef0..5d4ee35 100644
+--- a/pg/getstd.f
++++ b/pg/getstd.f
+@@ -150,6 +150,10 @@ C
+       CALL IFREAD (WK3,IPNT,ILIMIT,INTS,   MXI,    1)
+       call fvsGetRtnCode(I)
+       if (I.ne.0) return
++C
++C     THE CRNMULT CARDS OF THE STAND READ BEFORE ARE NOT FOR THIS ONE.
++C
++      CALL CRNINI
+ 
+       IAGE     =  INTS ( 1)
+       IASPEC   =  INTS ( 2)
 diff --git a/pn/crown.f b/pn/crown.f
-index 458784b..69fbf1e 100644
+index ca56d57..b82581a 100644
 --- a/pn/crown.f
 +++ b/pn/crown.f
 @@ -532,4 +532,15 @@ C
@@ -386,7 +401,7 @@ index 458784b..69fbf1e 100644
 +      RETURN
        END
 diff --git a/sn/crown.f b/sn/crown.f
-index aeafba8..92e0a14 100644
+index 29668a3..22ee0b4 100644
 --- a/sn/crown.f
 +++ b/sn/crown.f
 @@ -625,4 +625,15 @@ C
@@ -406,7 +421,7 @@ index aeafba8..92e0a14 100644
 +      RETURN
        END
 diff --git a/so/crown.f b/so/crown.f
-index f73a70c..8a6bb66 100644
+index feb54ef..05a1d66 100644
 --- a/so/crown.f
 +++ b/so/crown.f
 @@ -435,4 +435,15 @@ C
@@ -426,7 +441,7 @@ index f73a70c..8a6bb66 100644
 +      RETURN
        END
 diff --git a/tt/crown.f b/tt/crown.f
-index e1be2fd..0bbf687 100644
+index 2af0ca2..fd4f6ac 100644
 --- a/tt/crown.f
 +++ b/tt/crown.f
 @@ -511,5 +511,16 @@ C
@@ -447,7 +462,7 @@ index e1be2fd..0bbf687 100644
        END
  
 diff --git a/ut/crown.f b/ut/crown.f
-index 7131307..99a989c 100644
+index e706714..e97cda2 100644
 --- a/ut/crown.f
 +++ b/ut/crown.f
 @@ -498,5 +498,16 @@ C
@@ -468,7 +483,7 @@ index 7131307..99a989c 100644
        END
  
 diff --git a/vbase/initre.f b/vbase/initre.f
-index c63ce9a..c79c897 100644
+index 9911d45..121cd13 100644
 --- a/vbase/initre.f
 +++ b/vbase/initre.f
 @@ -180,6 +180,7 @@ C----------
@@ -480,7 +495,7 @@ index c63ce9a..c79c897 100644
        CALL DFBINT
        CALL TMINIT
 diff --git a/wc/crown.f b/wc/crown.f
-index 24ae1af..1b3f195 100644
+index fbd524b..63e95e0 100644
 --- a/wc/crown.f
 +++ b/wc/crown.f
 @@ -518,4 +518,15 @@ C

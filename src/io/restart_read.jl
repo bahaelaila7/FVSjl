@@ -102,7 +102,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
         for (k, (f, j)) in _GEN_ID; haskey(c, f) && c[f][j] > 0 && gen_id!(s, k); end
         K.col = stand_collect!(s, inventory_stats(s); case = K.case, kwfile = K.kwfile, date = K.date, time = K.time)
         x.dbs_out_file = out; K.col.dbo.path = out; K.sio = IOBuffer(); o = K.col.dbo
-        o.met && o.dm !== nothing && isempty(o.dm) && val(c, :IDM1) != 0 && val(c, :IDM2) == 0 && (push!(o.dm, ()); o.done[:dm] = 1)    # DBSMIS2 has failed before the stop
+        o.met && val(c, :IDM1) != 0 && val(c, :IDM2) == 0 && (o.done[:dm_stnd_off] = 1)    # a program without docs/patches/metric_dbsmis_begin.patch has switched the table off
         K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
                           variant = variant_code(s.variant), date = K.date, time = K.time, K.col.kw...)
         _r_state!(K, c, code); _r_run!(K, c, code)

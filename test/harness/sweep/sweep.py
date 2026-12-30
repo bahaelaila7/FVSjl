@@ -53,7 +53,7 @@ class Worker:
         self.file = f"{self.trace}-{self.starts}.jl" if self.trace else None
         self.p = subprocess.Popen(["julia", "-O1", "--startup-file=no", f"--project={ROOT}"] + ([f"--trace-compile={self.file}"] if self.file else []) + [HERE + "/worker.jl"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env)
-        self.warm = 0
+        self.warm = collections.Counter()
 
     def new(self):
         """The number of functions compiled since the last call."""
@@ -64,10 +64,10 @@ class Worker:
     def run(self, variant, d, x, limit):
         if self.p is None or self.p.poll() is not None: self.start()
         self.p.stdin.write("\t".join([variant, d, "\x1e".join("\x1f".join(a) for a in commands(x, "--stopformat=fvs"))]) + "\n"); self.p.stdin.flush()
-        ok, _, _ = select.select([self.p.stdout], [], [], limit if self.warm > 20 else limit + 600)       # the first cases compile
+        ok, _, _ = select.select([self.p.stdout], [], [], limit if self.warm[variant] > 20 else limit + 600)       # the first cases of a variant compile
         l = self.p.stdout.readline() if ok else ""
         if not l.startswith("R "): self.p.kill(); self.p.wait(); self.p = None; return ("no end" if not ok else "process ended"), limit
-        self.warm += 1; _, rc, t = l.split(); return int(rc), float(t)
+        self.warm[variant] += 1; _, rc, t = l.split(); return int(rc), float(t)
 
 
 def tables(path):

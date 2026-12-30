@@ -368,7 +368,7 @@ function _w_dbs!(c::FvsCommon, K::KeyRun)
     for (f, g) in _RST_DBS_MODE; val(c, f) == 1 && setval!(c, f, getfield(x, g)); end
     x.dbs_summary2 && setval!(c, :ISUMARY, 2)
     for (kw, f) in _RST_DBS_ONLY; mr_dbonly(K.s, kw) && for g in f; val(c, g) == 1 && setval!(c, g, 2); end; end
-    K.col !== nothing && K.col.dbo.met && get(K.col.dbo.done, :dm, 0) > 0 && setval!(c, :IDM2, 0)      # DBSMIS2 fails after its first row (metric/dbsqlite/dbsmis.f:450-454)
+    K.col !== nothing && haskey(K.col.dbo.done, :dm_stnd_off) && setval!(c, :IDM2, 0)                  # restart_read.jl: switched off by the program that wrote the file
     isempty(strip(x.cf_cruise_type)) || setstr!(c, :CFCTYPE, x.cf_cruise_type)                         # else GRINIT's, F or blank
     haskey(c, :IVBCSUM) && (setval!(c, :IVBCSUM, x.fvb.sumdb); setval!(c, :IVBCTRELST, x.fvb.trldb); setval!(c, :IVBCCUTLST, x.fvb.cutdb); setval!(c, :IVBCATRLST, x.fvb.atrdb))
     setval!(c, :IINDBREF, !isempty(x.dbs_in_file)); setval!(c, :IOUTDBREF, !isempty(x.dbs_out_file))
@@ -437,6 +437,9 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     for (k, f) in enumerate(_RST_TR); setval!(c, f, run.s2tr[k]); end
     # SDICAL, SDICLS before and after CUTS
     x = sdical_xmax(d); setval!(c, :BTSDIX, s2b === nothing ? x : s2b.sdimax); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
+    if code == 5                                    # MORTS sets SDIMAX (grincr.f:545) after REGENT has changed the diameters of the small trees
+        y = d.trees.dbh[1:Int(d.trees.n)]; copyto!(d.trees.dbh, 1, c[:DBH], 1, length(y)); setval!(c, :SDIMAX, sdical_xmax(d)); copyto!(d.trees.dbh, y)
+    end
     if code == 6 && K.run.gc isa GrowCycle          # what CUTS left: PDBH and PROB of before growth
         nl = min(K.run.gc.nlive, length(K.run.gc.old_tpa)); d.trees.n = nl; copyto!(d.trees.dbh, 1, s.trees.prev_dbh, 1, nl); copyto!(d.trees.tpa, 1, K.run.gc.old_tpa, 1, nl)
         species_sort!(d)

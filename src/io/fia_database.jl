@@ -286,7 +286,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # into BM_PCOML by habtyp/HBDECD. Without it, bm_sitset! gets no ECOCLS row ⇒ SDIDEF=0 ⇒ stand_sdimax=0 ⇒
     # bm/morts.f's "SDIMAX<5 ⇒ kill ALL trees" fires and the stand COLLAPSES to 0 TPA at cycle 1 (cycle-0-only
     # sweeps never caught this). Match live FVSbm, which reads PV_CODE and HBDECDs it to the PCOML index.
-    if s.variant isa BlueMountains
+    # A row without a PV_CODE (dbsstandin.f:577 skips HABTYP) keeps the habitat of STDINFO or of an earlier read; the default is given by
+    # initre.f:384-388, only while KODTYP is 0. So a second STANDSQL or STANDIN with a few columns does not touch it.
+    hab_keep = s.control.habtyp_done && isempty(strip(_fia_present(d, "PV_CODE") ? _fia_str(d, "PV_CODE", "") : ""))
+    if s.variant isa BlueMountains && !hab_keep
         pv = _fia_present(d, "PV_CODE") ? String(strip(_fia_str(d, "PV_CODE", ""))) : ""
         # bm/habtyp.f: when PV_REF_CODE is present, PVREF6 crosswalks (PV_CODE, PV_REF_CODE) → the canonical
         # PCOML code BEFORE the HBDECD/PCOML match (e.g. "CJG111"/622 → "CPG111"). A raw FIA PV code not in
@@ -410,7 +413,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # stands; cyc0/ref-stand sweeps never caught it — the ref stands' habitat resolves to a benign default).
     # Match live FVSpn/FVSwc, which read PV_CODE and PVREF6/HBDECD it to the PCOML index.
     # OP (op/habtyp.f == pn/habtyp.f, op/pvref6.f == pn/pvref6.f byte-identical): same PCOML/PVREF6 decode as PN.
-    if s.variant isa PacificNorthwest || s.variant isa WestCascades || s.variant isa Olympic
+    if (s.variant isa PacificNorthwest || s.variant isa WestCascades || s.variant isa Olympic) && !hab_keep
         pv = _fia_present(d, "PV_CODE") ? String(strip(_fia_str(d, "PV_CODE", ""))) : ""
         pvref = ""
         if _fia_present(d, "PV_REF_CODE")
@@ -449,7 +452,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             p.habitat_code = Int32(itype > 0 ? TT_R4HABT_CODE[itype] : 0)
         end
     end
-    if s.variant isa EasternMontana || s.variant isa InlandEmpire
+    if (s.variant isa EasternMontana || s.variant isa InlandEmpire) && !hab_keep
         hc = 0
         isie = s.variant isa InlandEmpire
         pvref = _fia_present(d, "PV_REF_CODE") ? Int(round(_fia_f32(d, "PV_REF_CODE", 0f0))) : 0

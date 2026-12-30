@@ -2606,7 +2606,8 @@ cycle number where that cycle has begun, or the run starts in 1000 or later; any
 ## {v}/crown.f — CRNMULT stays on for the later stands of the run (all variants; 2026-12-28, repaired in 0.4.4)
 
 CROWN keeps the multiplier, its two diameter limits and the dub flag of each species in local arrays with DATA values (`ie/crown.f:750-753`). They are saved, and no stand
-sets them back, so a CRNMULT card also acts on every stand after it. docs/patches/unapplied_crown_crnmult_new_stand.patch adds an entry that INITRE calls for each stand; private builds
+sets them back, so a CRNMULT card also acts on every stand after it. The same happens to the later stands of a restart file, which GETSTD reads without INITRE (BM, two stands stopped in 2017:
+merchantable volume of the second in 2035 is 5870 ft3 after the first one, 5860 alone and in a run without a stop). docs/patches/unapplied_crown_crnmult_new_stand.patch adds an entry that INITRE and GETSTD call for each stand; private builds
 of IE, AK, NC and BC, three stands each: the later stands then equal a run without the first one.
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: crown change of the stands after one with a CRNMULT card (all variants, several stands in one run). Correction for FVS: [unapplied_crown_crnmult_new_stand.patch](patches/unapplied_crown_crnmult_new_stand.patch).
@@ -2662,8 +2663,9 @@ the features could not be run at all; they are marked (repaired).
 
 **Wrong numbers or text (reproduced)**
 
-- `evtact.f`: the expression for the weight of an alternative (IEVACT(,6)) is never reset, so a stand can use the expression of the stand before.
-  *Not* reproduced: FVSjl uses the weight that the card gives.
+- `evtact.f:109-136`: the weight of an alternative (IEVACT(,6)) is set only when the card has one, so a stand can use the weight of the stand before.
+  *Not* reproduced: FVSjl uses the weight that the card gives. Patch: [`patches/evtact_branch_weight.patch`](patches/evtact_branch_weight.patch).
+  **Divergence from stock FVS:** landscape runs with ALSOTRY where a card without a weight follows a stand with one; no other run was found to change.
 - `hvinit.f` clears TRGSTS(8), MSPOLICY field 3 sets TRGSTS(9).
 - `hvproj.f`/`fmpphv.f`: NYRS is never set in the trial, so from the second cycle each trial year decays the fuels by the length of the cycle before,
   and FMCADD divides by it. FMSDIT does not run before CUTS in the trial, so the crowns of the cut trees are those of the cycle before (0 in the
@@ -2765,6 +2767,10 @@ FVSjl up to 0.4.2 did the same (`_cut_share`; test_api.jl, cut_then). Upstream d
 
 **Divergence from stock FVS (0.4.4):** FVSjl has the corrected result since 0.4.4. Changed: the thinning that follows a THINPRSC with cut code -1 (all variants). Correction for FVS: [cuts_cut_code_reset.patch](patches/cuts_cut_code_reset.patch).
 
+In a keyword file, without a calling program, the code -1 has no meaning: WK6 is a work array and holds what the last pass left there, so FVS cuts by
+numbers that belong to something else. IE stand 177571935020004, `THINPRSC 2 1.0 -1`: FVS removes 150 trees per acre.
+**Divergence from stock FVS:** FVSjl selects no tree with the code -1 unless fvsCutNow has set the shares, and the keyword is listed as deleted or canceled.
+
 ## pg/putstd.f, getstd.f — a stop with a restart file loses part of the stand (all variants; 2026-12-28, not patched)
 
 `--stoppoint=code,year,file` stores COMMON with PUTSTD and `--restart=file` reads it with GETSTD. Compared with the same run without a stop (FVS{ie,sn,cs,bc}_up):
@@ -2845,14 +2851,14 @@ IDM2 = 0, and no later year is written. The first row is there, since SQLite sto
   **Divergence:** FVSjl leaves the loop and asks for the file name.
 - The exit status is 0 when the keyword file or the restart file cannot be opened: fvsRtnCode is 1, but main.f90 looks only at ICCODE. Ported.
 - The keyword file's name is cut at the first ".k" anywhere in it: `my.kit/s.key` gives my.out, my.sum and so on in the folder above, and the trees are looked for in my.tre. Ported.
-- A name without ".k" loses its last character in openIfClosed (`keywrdfn(:I-1)` with I = its length): `plain` gives plain.out, but plai.trl and plai.sum, and reads plai.tre. Ported.
+- A name without ".k" loses its last character in openIfClosed (base/filopn.f:296), INTREE (base/intree.f:170) and SUMOUT (vbase/sumout.f:102), and in the metric copies (`keywrdfn(:I-1)` with I = its length): `plain` gives plain.out, but plai.trl and plai.sum, and plai.tre is read, so a run with plain.tre has no trees. Repaired in 0.4.4.
 - `--stoppoint=2` or `--stoppoint=2,20x` ends with a Fortran run-time error, exit status 2. FVSjl gives a message and the same status.
 - The heading before the questions for the file names prints two zero bytes for the variant, because VARACD is not set before GRINIT (IE, BC, CR; ON prints it). **Divergence:** FVSjl prints the variant.
 - fvsRestart returns without setting its argument when the return code is not 0; FVS looks at the return code first, so nothing follows from it.
 
 Upstream draft: fvs-79.
 
-**Divergence from stock FVS (0.4.4):** FVSjl has the corrected result since 0.4.4. Changed: names of output files, if the keyword file is given without its extension (all variants). Correction for FVS: [filopn_name_without_extension.patch](patches/filopn_name_without_extension.patch).
+**Divergence from stock FVS (0.4.4):** FVSjl has the corrected result since 0.4.4. Changed: names of output files and of the tree data file that is read, if the keyword file is given without its extension (all variants). Correction for FVS: [filopn_name_without_extension.patch](patches/filopn_name_without_extension.patch).
 
 ## Undefined memory in the stand pictures and the landscape beetle model (all variants with SVS; PPE 2014; 2026-12-28, not patched but for the first)
 
@@ -3202,3 +3208,11 @@ ECIN receives the table of the species groups as an argument and declares it wit
 
 **Divergence from stock FVS:** the cards act on the species of the group. Changed: revenue, harvest value and biomass weights of `HRVRVN` and `LBSCFV` cards for a species group (all variants, ECON). Correction for FVS:
 [ecin_species_group_table.patch](patches/ecin_species_group_table.patch).
+
+## canada/newmist/dmtreg.f:417 — the spread of mistletoe adds to an array that was never set (BC; 2026-12-30, repaired in the reference)
+
+DMADLV adds to two arrays, SprFld and IntFld. In the loop for the spread only SprFld is cleared (:373); IntFld is cleared later, at :460, for the
+loop of intensification. The sums of the first loop are not used, but if the memory holds a denormal number, FVS stops with a floating point exception
+in dmadlv.f:287. Test case bc_7_ev_newmist reaches it once the cards of an event act in BC (metric_evldx_constants.patch).
+
+**Divergence from stock FVS:** none in results; FVSjl starts both arrays with zeros and does not stop. Correction for FVS: [bc_dmtreg_intfld_unset.patch](patches/bc_dmtreg_intfld_unset.patch).

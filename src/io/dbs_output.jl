@@ -2770,7 +2770,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         o.dm === nothing && return
         pend = _dbs_pending(o, k, o.dm)
         if !isempty(pend)
-            write_dbs_dm_stndsum!(p, id, sid, pend; metric = met)
+            haskey(o.done, :dm_stnd_off) || write_dbs_dm_stndsum!(p, id, sid, pend; metric = met)
             write_dbs_dm_sppsum!(p, id, sid, pend, s.coef; metric = met)
             c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend; metric = met)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
         end
