@@ -20,7 +20,7 @@ const AK_JFOR = Int[1004, 1005, 703, 713, 720, 7400, 7401, 7402, 7403, 7404, 740
                     7406, 7407, 7408, 8134, 8135, 8112]
 
 "ak/forkod.f — KODFOR → IFOR (1..17); default Tongass (IFOR 2 / 1005) when unrecognized or 0."
-function ak_forkod!(p; geo::Bool = true)
+function ak_forkod!(p)
     kod = Int(p.user_forest_code)
     ifor = 2                                   # grinit default IFOR=2 (Tongass 1005)
     if kod == 1002 || kod == 1003              # old Tongass area codes → Tongass
@@ -35,14 +35,14 @@ function ak_forkod!(p; geo::Bool = true)
     p.user_forest_code = Int32(AK_JFOR[ifor])  # KODFOR = JFOR(IFOR)
     # ak/forkod.f:121-193 SET DEFAULT TLAT, TLONG, AND ELEV BY FOREST — each only when still 0 (ak/grinit.f:178,231-232
     # start all three at 0). FVS runs FORKOD at STDINFO (vbase/initre.f:889, then STDINFO field 6 ELEV>0 overrides) /
-    # dbsstandin.f:543-556 (then DB LATITUDE/LONGITUDE/ELEV>0 override) / PROCESS (initre.f:383, KODFOR=0), and so does
-    # FVSjl (`_forkod_defaults!`); each fill touches only zero fields. TLAT feeds the ESTAB
+    # dbsstandin.f:543-556 (then DB LATITUDE/LONGITUDE/ELEV>0 override) / PROCESS (initre.f:383, KODFOR=0); jl applies
+    # it at the DB FORKOD (io/fia_database.jl) and here (setup); each fill touches only zero fields. TLAT feeds the ESTAB
     # occurrence models (ak/espadv.f:66 B6·TLAT): with TLAT=0 a 1005 stand's PADV saturated at 1.0 for YC/LP/RC/WH/RA
     # (MEASURED FVSak_up ESTAB DEBUG, synthetic 1005 tally: PADV(3)=0.243, PADV(11)=0.890 vs jl 1.0/1.0).
     d = AK_FORKOD_LOC[ifor]
-    geo && p.latitude  == 0f0 && (p.latitude  = d[1])
-    geo && p.longitude == 0f0 && (p.longitude = d[2])
-    geo && p.elevation == 0f0 && (p.elevation = d[3])
+    p.latitude  == 0f0 && (p.latitude  = d[1])
+    p.longitude == 0f0 && (p.longitude = d[2])
+    p.elevation == 0f0 && (p.elevation = d[3])
     return ifor
 end
 
@@ -92,7 +92,7 @@ function ak_sitset!(s::StandState)
 end
 
 function site_setup!(s::StandState, ::SoutheastAlaska)
-    ak_forkod!(s.plot; geo = !s.control.forkod_ran)      # FORKOD has filled them already
+    ak_forkod!(s.plot)
     ak_sitset!(s)
     return s
 end

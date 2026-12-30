@@ -1466,8 +1466,7 @@ end
     _forkod_defaults!(s)
 
 The end of every FORKOD: TLAT, TLONG and ELEV of the forest where they are still 0. It runs at each FORKOD of FVS (STDINFO,
-the stand table, PROCESS) and not again at site setup: a 0 that LOCATE or the stand table gives AFTER it stays 0
-(vdbsqlite/dbsstandin.f:543-566; initre.f option 113).
+the stand table, PROCESS: vdbsqlite/dbsstandin.f:543-566).
 """
 function _forkod_defaults!(s::StandState)
     p = s.plot

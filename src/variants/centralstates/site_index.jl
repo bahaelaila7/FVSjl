@@ -81,7 +81,7 @@ unrecognized/absent code keeps the grinit default `IFOR=1` (Mark Twain — 37.95
 map by the forkod.f CASE table (`_CS_FORKOD_RES`; 7509 → IFOR 2 Shawnee — MEASURED FVScs_up cs_allsp STDINFO 7509: jl
 ran it as the default Mark Twain, every .sum row off). Finally KODFOR = JFOR(IFOR) (forkod.f end).
 """
-function cs_forkod_defaults!(s::StandState; geo::Bool = true)
+function cs_forkod_defaults!(s::StandState)
     p = s.plot
     code = Int32(p.user_forest_code)
     ifor = 1                                              # cs/grinit.f:186 default
@@ -90,14 +90,14 @@ function cs_forkod_defaults!(s::StandState; geo::Bool = true)
     ifor == 4 && (ifor = 3)                               # Wayne-Hoosier (911) → Hoosier (912)
     p.user_forest_code = _CS_JFOR[ifor]                   # forkod.f: KODFOR = JFOR(IFOR)
     lat0, long0, elev0 = _CS_FOR_DEFAULTS[ifor]
-    geo && p.latitude  == 0f0 && (p.latitude  = lat0)
-    geo && p.longitude == 0f0 && (p.longitude = long0)
-    geo && p.elevation == 0f0 && (p.elevation = elev0)
+    p.latitude  == 0f0 && (p.latitude  = lat0)
+    p.longitude == 0f0 && (p.longitude = long0)
+    p.elevation == 0f0 && (p.elevation = elev0)
     p.forest_idx = Int32(ifor)
     return s
 end
 
 function site_setup!(s::StandState, ::CentralStates)
-    cs_forkod_defaults!(s; geo = !s.control.forkod_ran)      # FORKOD has filled them already
+    cs_forkod_defaults!(s)
     cs_site_index_setup!(s)
 end

@@ -193,8 +193,9 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # large-tree DG EM_DGEL·elev + EM_DGEL2·elev² terms. CR grinit ELEV=0 (cr sitset defaults it); SN uses forest_location.)
     # LATITUDE/LONGITUDE (TLAT/TLONG, dbsstandin.f:254-259) — feed the Hopkins bioclimatic
     # index in the eastern crown-width models.
-    _fia_present(d, "LATITUDE")  && (p.latitude  = _fia_f32(d, "LATITUDE", p.latitude))
-    _fia_present(d, "LONGITUDE") && (p.longitude = _fia_f32(d, "LONGITUDE", p.longitude))
+    # a 0 means missing: the value of the forest stays (FVS takes the 0)
+    x = _fia_f32(d, "LATITUDE", 0f0);  x == 0f0 || (p.latitude  = x)
+    x = _fia_f32(d, "LONGITUDE", 0f0); x == 0f0 || (p.longitude = x)
     # STATE/COUNTY (ISTATE/ICNTY, dbsstandin.f:388-395 / 833-840; grinit.f:223-224 default 0) — read by FORTYP's
     # California mixed-conifer test (fortyp.f:1121-1131). jl never read them (both stayed 0).
     _fia_present(d, "STATE")  && (p.state  = Int32(_fia_int(d, "STATE", 0)))

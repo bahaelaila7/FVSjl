@@ -90,7 +90,7 @@ variant default `IFOR=2` (White Mtn — 43.53/71.47/20), matching grinit.f's `IF
 Hopkins index (used by the crown-width CCF) needs a real lat/long, so this must run even when a
 stand carries no STDINFO/LOCATION keyword (e.g. net01).
 """
-function ne_forkod_defaults!(s::StandState; geo::Bool = true)
+function ne_forkod_defaults!(s::StandState)
     p = s.plot
     code = Int32(p.user_forest_code)
     ifor = _NE_DEFAULT_IFOR
@@ -101,14 +101,14 @@ function ne_forkod_defaults!(s::StandState; geo::Bool = true)
     ifor == 7 && (ifor = 4)                 # Finger Lakes (930) → Green Mtn (920)
     p.user_forest_code = _NE_JFOR[ifor]     # forkod.f: KODFOR = JFOR(IFOR)
     lat0, long0, elev0 = _NE_FOR_DEFAULTS[ifor]
-    geo && p.latitude  == 0f0 && (p.latitude  = lat0)
-    geo && p.longitude == 0f0 && (p.longitude = long0)
-    geo && p.elevation == 0f0 && (p.elevation = elev0)
+    p.latitude  == 0f0 && (p.latitude  = lat0)
+    p.longitude == 0f0 && (p.longitude = long0)
+    p.elevation == 0f0 && (p.elevation = elev0)
     p.forest_idx = Int32(ifor)     # NE: stash IFOR for the IFOR-dependent merch rules (ne/sitset.f)
     return s
 end
 
 function site_setup!(s::StandState, ::Northeast)
-    ne_forkod_defaults!(s; geo = !s.control.forkod_ran)      # FORKOD has filled them already
+    ne_forkod_defaults!(s)
     ne_site_index_setup!(s)
 end

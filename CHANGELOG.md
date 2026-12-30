@@ -43,7 +43,7 @@ numbers are from FVS with and without the correction, in the random test cases, 
   `PARMS( )` is listed as not done in a cycle without cuts.
 - **Reports (0.4.2 and 0.4.3):** output directed to unit 0 or 6 goes to the terminal, as in FVS, not to a file `fort.0` or `fort.6`; the moistures of `POTFMOIS` have the last digit of FVS in FVS_PotFire_Cond; a budworm keyword error inside an added file names the unit of that file.
 - **Site (EM, 0.4.2 and 0.4.3):** the habitat code 999 takes the diameter growth constants of an unknown code, as in FVS.
-- **Stand data (0.4.2 and 0.4.3):** a latitude or longitude of 0 stays 0 when the location is given, as in FVS, and the location code of the region and forest columns keeps its defaults when a `LOCATION` follows.
+- **Stand data (0.4.2 and 0.4.3):** the location code of the region and forest columns keeps its defaults when a `LOCATION` follows, as in FVS.
 - **Point density (AK, CA, NC, OC, OP, PN, WC, WS; 0.4.2 and 0.4.3):** with a number of plots of 0 the points have no density of their own, as in FVS.
 - **Regeneration (CI, EM, IE, KT; 0.4.2 and 0.4.3):** the number of species that can regenerate is counted before the probabilities are scaled, and they are added in the order of FVS; at the limits of the elevation
   another species could be chosen.
@@ -92,6 +92,8 @@ numbers are from FVS with and without the correction, in the random test cases, 
   values.
 - **Logs wider than 120 inches (CS, LS, NE, SN):** FVS reads behind the end of its Scribner table and stops or prints arbitrary board feet. FVSjl uses the last entry of the table.
 - **`TALLYONE` and `TALLYTWO` with a disturbance year far outside the projection:** the activity summary of FVS shows a value from outside its table of years.
+- **Known differences:** FVSjl does not copy the limits of FVS where the input can be used:
+  - A latitude or longitude of 0 in the stand table means a missing value: the value of the forest is used. FVS treats a 0 so itself (`IF(TLAT.EQ.0)`, forkod.f), but dbsstandin.f:558-566 writes the 0 over it afterwards.
 
 ### Corrected faults of FVS
 
