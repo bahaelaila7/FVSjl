@@ -17,7 +17,9 @@ and the ECON cases (ECON dict below: <v>_e*, 10 cycles, FVS_EconSummary/FVS_Econ
 Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save, <case>.rc (the oracle's exit status) and tables.sha256
 (SHA-256 per table, every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL
 'N'; '|'-joined, '\\n'-ended): FVS_TreeList ordered by Year,TreeIndex and FVS_InvReference by rowid.
-test/integration/test_legacyvol.jl hashes FVSjl alike."""
+test/integration/test_legacyvol.jl hashes FVSjl alike.
+The values are those of the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up): nvel_honer_species_row
+changes the DVE equations of CS, LS and NE, unapplied_cwcalc_knobcone the crown widths of CA, PN and WC."""
 import fnmatch, hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

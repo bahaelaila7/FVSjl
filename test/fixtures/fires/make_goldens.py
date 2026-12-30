@@ -2,7 +2,9 @@
 """Regenerate the goldens of test/integration/test_fires.jl (several SIMFIREs, PILEBURN + SIMFIRE, FUELMODL / DEFULMOD records).
 Run from this directory:  python3 make_goldens.py [oracle dir]     (default: the strict oracles FVS<v>_up)
 Each case <name>.key.in (variant = the name's prefix) runs with so_stands.db here or ../kwmethods/<v>_stands.db; @OUT@ is the output
-database. Writes <case>.sum.save and tables.sha256 in the format of ../cfim/make_goldens.py."""
+database. Writes <case>.sum.save and tables.sha256 in the format of ../cfim/make_goldens.py.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+esuckr_ht2td_unset, fmkill_sprout_age, so_first_cycle_decayx."""
 import hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

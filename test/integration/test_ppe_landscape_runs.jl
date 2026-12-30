@@ -37,12 +37,11 @@ isdefined(@__MODULE__, :PPE_LAND) || include(joinpath(@__DIR__, "..", "ppe_land_
     a, b = ppe_land_pair("example_harvest"; key = x * ".key", tre = x * ".tre")
     @test length(a) == length(b)
     @test ppe_land_diff(a, b) == []
-    # p5: the weight of a branch by an expression. FVS keeps the expression of the stand before (IEVACT(,6) is never reset, evtact.f), so
-    # a weight of 200 appears where none was given, and the composite (total weight 204) follows (docs/FVS_SOURCE_BUGS.md).
+    # p5: the weight of a branch by an expression. FVS keeps the expression of the stand before (IEVACT(,6) is never reset, evtact.f) and gives a
+    # weight of 200 where none was given; the reference has that corrected (docs/FVS_SOURCE_BUGS.md)
     a, b = ppe_land_pair("p5")
     @test length(a) == length(b)
-    d = ppe_land_diff(a, b)
-    @test length(d) == PPE_P5_LINES && all(x -> occursin("0.2000000E+03", x[2]) || (startswith(x[2], "CMP") && occursin(" 204 ", x[2])), d)
+    @test ppe_land_diff(a, b) == []
     # q1: a policy on volumes: the numbers that come from volumes differ, the order of the report does not
     a, b = ppe_land_pair("q1")
     @test length(a) == length(b)

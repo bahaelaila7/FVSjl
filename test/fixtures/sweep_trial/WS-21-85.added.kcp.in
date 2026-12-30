@@ -1,0 +1,23 @@
+TIMEINT          1.0       2.0
+TIMEINT          2.0       1.0
+TIMEINT          3.0       2.0
+TIMEINT          4.0      20.0
+TIMEINT          5.0      10.0
+IF
+BBA + 1
+THEN
+THINBBA            0       60.
+ENDIF
+IF
+YEAR GT 1
+THEN
+
+ENDIF
+SETSITE         2018                                      80         0
+TREELIST           0
+STRCLASS
+ESTAB           1989
+INGROW
+END
+NOHTDREG           0         1.
+PROCESS

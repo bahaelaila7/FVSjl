@@ -10,7 +10,9 @@ The three input routes (src/engine/plotdata.jl):
 Writes <case>.key.in (@OUT@ = output database, @DB@ = the tiered input database), <case>.tre / <case>.plt where the case has them,
 and tables.sha256: `<case> rc <code>` and per case one line for each FVS_* table except FVS_Cases (`<case> <table> <sha256>`;
 rows in rowid order, every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N',
-'|'-joined, '\\n'-ended). test/integration/test_plotdata.jl hashes FVSjl's output alike."""
+'|'-joined, '\\n'-ended). test/integration/test_plotdata.jl hashes FVSjl's output alike.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+setsite_habitat_group, setsite_card_habitat_index, plotinfo_card_order."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

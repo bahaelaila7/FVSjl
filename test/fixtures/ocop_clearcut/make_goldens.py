@@ -4,7 +4,8 @@
 Writes <case>.sum.save and tables.sha256: one line per case x table with the SHA-256 over the table's rows (FVS_TreeList
 by Year,TreeId,TreeIndex; FVS_StrClass by Year), every column but CaseID; REAL as big-endian IEEE-754 double hex, INTEGER
 decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows '\\n'-terminated. test/integration/test_ocop_clearcut.jl hashes
-FVSjl the same way."""
+FVSjl the same way.
+occc2s is a value of the repaired reference (test/harness/sweep/reference; oc_morts_organon_limit)."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 DGD = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/tmp/dgdlog'

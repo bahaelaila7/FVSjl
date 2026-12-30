@@ -136,6 +136,7 @@ What the last column says:
 | Efficiency written back into the activity | engine/cuts.jl (OPCHPR) | test_whole_runs.jl: \*-th; test_ppe_landscape_runs.jl | compares with live; 2014 program |
 | Cut code of a reused slot | engine/establishment.jl; engine/sprout.jl; variants/\*/establishment.jl | test_whole_runs.jl: \*_prscnt | compares with live; fails when the line is broken |
 | YARDLOSS alone, cancelled thinnings | engine/cuts.jl; io/main_report.jl `mr_cuts_cancel!` | test_tree_lists.jl: ie_yard; test_report.jl | compares with live |
+| SETPTHIN and THINPT: status, place in the activity summary, a point or group that does not exist | engine/cuts.jl `_setpthin!`, `_thinpt_dispatch!` | test_point_status.jl | compares with live, 2 lines with the repaired reference; fails when the change is taken back |
 
 ## Planting and regeneration
 
@@ -164,6 +165,7 @@ What the last column says:
 | FVS35, a stand without stockable plots | engine/standstats.jl | test_plotdata.jl; test_kwmethods.jl: ws_rejslot | compares with live; fails when the line is broken |
 | The slot after a rejected last record, every value | core/trees.jl `carry_tree_slots!` | unit/test_undefined_memory.jl | unit value |
 | Unknown species codes, unused species slots | engine/treeinput.jl; engine/species_translation.jl | unit/test_fvsmodern.jl; test_kwfin_misc.jl | compares with live; fails when the line is broken |
+| A second read of the stand data keeps the habitat | io/fia_database.jl | test_stand_second_read.jl | compares with live; fails when the change is taken back |
 
 ## Root disease
 

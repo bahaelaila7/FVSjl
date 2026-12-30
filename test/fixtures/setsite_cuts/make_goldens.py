@@ -12,7 +12,9 @@ Three case families (key files are written here first):
            leaves the common BAMAX 0.4636 (or 46.36, PMSDIU still a percent), the RELSDI = BA/BAMAX of ci/crown.f:219
     sdi_*  SDIMAX field 6 (PMSDIU, a percent) with a user BAMAX, whose SDIDEF = BAMAX/(0.5454154*PMSDIU/100) ({v}/sitset.f)
 Writes <case>.key, <case>.sum.save, tables.sha256 (`case table hash`: SHA-256 over every column but CaseID/StandID in rowid order,
-encoded as in ../rdin_kw/make_goldens.py; every table the oracle wrote but FVS_Cases) and cases.map (`case variant tree-file`)."""
+encoded as in ../rdin_kw/make_goldens.py; every table the oracle wrote but FVS_Cases) and cases.map (`case variant tree-file`).
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+setsite_habitat_group, setsite_card_habitat_index, esuckr_ht2td_unset."""
 import hashlib, os, shutil, sqlite3, struct, subprocess, sys, tempfile
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

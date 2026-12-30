@@ -4,9 +4,11 @@ file FVS<v>_up makes but .out (kept where the name ends in _out) and .fst, with 
 Run from this directory:  python3 make_goldens.py <dir of FVS*_up> [cases]
 <v>_cal: four stands of ../tiered/<v>/stands.db in every variant, with the measured growth that measured.sql makes up for them (BC keeps its own;
 UT also keeps its species). The other cases use the stands as they are: units and files over several stands, OPEN and CLOSE, stands without
-trees or with dead ones only, units of FVS itself (2, 3, 4, 17), long ids, each kind of cut, activities, RESETAGE, fire, the debug output, NOCALIB, KT's site species, a run from year 0."""
+trees or with dead ones only, units of FVS itself (2, 3, 4, 17), long ids, each kind of cut, activities, RESETAGE, fire, the debug output, NOCALIB, KT's site species, a run from year 0.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+metric_evldx_constants, unapplied_on_regent_calib_htmax, unapplied_grinit_jocalb."""
 import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
-here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1]); tiered = here + '/../tiered'
+here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1]); tiered = here + '/../tiered'; LIVE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 SKIP = ('s.key', 's.fst', 'fort.1')       # fort.1: debug lines of BC's FMSVOL
 
 def mask(t): return '\n'.join(re.sub(r'\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON \()?[0-9a-f]{8}|\b20\d{6} ', '#', l).rstrip() for l in t.split('\n'))
@@ -98,7 +100,8 @@ for c, key in CASES.items():
     with tempfile.TemporaryDirectory() as td:
         shutil.copyfile(f'{tiered}/{v}/stands.db', td + '/stands.db'); open(f'{td}/s.key', 'w').write(key)
         if c.endswith('_cal'): measured(v, td + '/stands.db')
-        r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 100 {odir}/FVS{v}_up --keywordfile=s.key', shell=True, cwd=td, capture_output=True)
+        exe = LIVE if c in ('ie_unit2', TRE) else odir           # the reference refuses unit 2, FVS and FVSjl write fort.2
+        r = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 100 {exe}/FVS{v}_up --keywordfile=s.key', shell=True, cwd=td, capture_output=True)
         assert r.returncode in (0, 10, 20), (c, r.returncode, r.stderr[-400:])
         fs = [f for f in sorted(os.listdir(td)) if not (f.endswith('.db') or f in SKIP or (f == 's_RegenRpt.txt' and os.path.getsize(td + '/' + f) == 0) or (f == 's.out' and not c.endswith('_out')))]
         txt = ''.join(f'==== {f}\n' + mask(open(f'{td}/{f}', encoding='latin1').read()) for f in fs)

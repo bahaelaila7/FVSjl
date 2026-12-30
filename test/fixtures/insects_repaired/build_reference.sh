@@ -1,8 +1,8 @@
 #!/bin/bash
 # build_reference.sh <v>: today's FVS<v> with the insect models linked as at bebb2771 and docs/patches/insects_*.patch
 # applied, static locals -> $INSREP/bin/FVS<v>_S. CR also gets the Douglas-fir beetle and KT every model, from the files written for NI, whose species KT has. Every other model that
-# a variant has hosts for is linked with the block data host_blockdata.py makes from data/insect_hosts.csv. It needs the FVS sources and objects of the strict build ($T), read only.
-v=$1; here=$(cd "$(dirname "$0")" && pwd); H=${INSREP:-/workspace/.fvsup/tmp/insrep}; T=/workspace/.fvsup/tmp/strict; W=$H/w_$v; SRC=$H/fix
+# a variant has hosts for is linked with the block data host_blockdata.py makes from data/insect_hosts.csv. It needs the FVS sources and objects of a build ($STRICT, or the strict one), read only.
+v=$1; here=$(cd "$(dirname "$0")" && pwd); H=${INSREP:-/workspace/.fvsup/tmp/insrep}; T=${STRICT:-/workspace/.fvsup/tmp/strict}; W=$H/w_$v; SRC=$H/fix
 rm -rf $W; mkdir -p $W/inc $W/obj $H/bin
 if [ ! -d $SRC ]; then
   mkdir -p $SRC/lpmpb $SRC/dftm $SRC/wsbwe $SRC/dfb; for d in lpmpb dftm wsbwe dfb; do cp $T/fvs/$d/*.* $SRC/$d/; done; mkdir $SRC/base; cp $T/fvs/base/fvs.f $SRC/base/

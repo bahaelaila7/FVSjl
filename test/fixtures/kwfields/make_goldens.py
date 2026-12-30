@@ -6,7 +6,9 @@ Each case <v>_<name>.key.in runs with <case>.tre or else the shared <v>.tre, <ca
 table (every table the oracle writes but FVS_Cases, and FVS_Error) with the SHA-256 over the table's rows ordered by every
 column (CaseID excluded) - FVS_Error in its INSERT (rowid) order; REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT
 verbatim, NULL 'N'; fields '|'-joined, rows newline-terminated; 'absent' when the case writes no such table.
-test/integration/test_kwfields.jl hashes FVSjl the same way. Oracle exit codes 0/10/20 (warnings / FVS01) are kept."""
+test/integration/test_kwfields.jl hashes FVSjl the same way. Oracle exit codes 0/10/20 (warnings / FVS01) are kept.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+so_smhtgf_percentile, morts_mortmult_species_group, opexpn_iseqdn."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

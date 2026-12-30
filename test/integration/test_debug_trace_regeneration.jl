@@ -20,7 +20,7 @@ using Test, FVSjl, SHA, SQLite
 
     # as mask() of make_goldens.py
     function mask(t)
-        for (a, b) in (r"(\n  HTMAX) +-?\d\.\d+(E[-+]\d+)? *(?=\n)" => s"\1 #",
+        for (a, b) in (r"(\n  HTMAX) +-?\d+\.\d+(E[-+]\d+)? *(?=\n  (?:HTMAX|JOSTND) )" => s"\1 #",
                        r"(ESTAB: IDT=)(\s+0|[3-9]\d{3}|\d{5}|-\d+|\*+);" => s"\1 #;",
                        r"(IN ESSUBH \(1\) DELAY=.{10,20}? N=) *-?\d+" => s"\1 #",
                        r"(LOOPING BY NTIMES.*ITPP=) *-?\d+" => s"\1 #",

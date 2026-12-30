@@ -7,11 +7,14 @@ PBURNYR = -1 sprouts trip on BC; build.sh beside them).
 
 Every oracle runs with `ulimit -c 0`. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256
 (sha256 over every output table but FVS_Cases, CaseID dropped, rows by rowid; floats as big-endian IEEE-754 doubles).
-Usage: python3 make_goldens.py [oracle_dir] [fix_dir]"""
+Usage: python3 make_goldens.py [oracle_dir] [fix_dir]
+Since 0.4.4 all of them come from the program with the corrections of docs/patches (docs/testing/FINAL_SWEEP.md), which has these guards, too; the sprout ages are
+those of docs/patches/fmkill_sprout_age.patch. LOG50=<program> replaces the third one.
+The values that fmkill_sprout_age changes are those of the repaired reference (test/harness/sweep/reference)."""
 import hashlib, os, shutil, sqlite3, struct, subprocess, sys, tempfile
 
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
-LOG50 = '/workspace/.fvsup/tmp/rep1228/bc/FVSbc_log50'    # FVSbc_fm140 + docs/patches/divergence_bc_log_over50.patch (build.sh beside it)
+LOG50 = os.environ.get('LOG50', '/workspace/.fvsup/tmp/rep1228/bc/FVSbc_log50')    # FVSbc_fm140 + docs/patches/divergence_bc_log_over50.patch (build.sh beside it)
 FIX = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/tmp/fm140'
 here = os.path.dirname(os.path.abspath(__file__))
 STANDS = {'ie': '3356357010690', 'bc': 'YSM029-265'}

@@ -5,7 +5,8 @@ Run from this directory:  python3 make_goldens.py [regular expression of cases]
 Reference: FVS<v>_up. Some cases need a repaired program, built from copies of the sources with the patches named (REF below):
 on_fire (docs/patches/on_plantation_fire.patch), oc_2000, op_2000 (organon_maxtre.patch), oc_ntrip, op_ntrip (organon_maxtre.patch and
 organon_tripling.patch, ../ocop_numtrip/build_oracle.sh); FVSon_up, FVSoc_up and FVSop_up stop with SIGFPE or write past their arrays.
-Writes <case>.txt.gz, the main report with version, date and time masked, and tables.sha256 as in ../insects."""
+Writes <case>.txt.gz, the main report with version, date and time masked, and tables.sha256 as in ../insects.
+The values of CA, OC and OP are those of the repaired reference (test/harness/sweep/reference)."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 UP = '/workspace/.fvsup/oracles/FVS%s_up'; REP = '/workspace/.fvsup/tmp/ins1228/rep129/'

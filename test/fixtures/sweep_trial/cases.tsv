@@ -1,0 +1,144 @@
+# case	variant	reference	stop point
+AK-21-14	AK	live	3,2015
+AK-21-84	AK	live	
+AK-21-96	AK	live	
+BC-21-58	BC	ref	
+BC-21-8	BC	live	1,2012
+BC-21-87	BC	ref	
+BC-21-89	BC	ref	
+BC-21-98	BC	ref	
+BM-21-17	BM	live	
+BM-21-19	BM	live	
+BM-21-27	BM	ref	6,2031
+BM-21-28	BM	live	2,2024
+BM-21-35	BM	ref	
+BM-21-51	BM	live	
+BM-21-66	BM	live	
+BM-21-68	BM	ref	
+BM-21-82	BM	live	
+BM-21-93	BM	live	
+BM-21-94	BM	live	
+CA-21-22	CA	live	
+CA-21-37	CA	live	
+CA-21-55	CA	live	
+CA-21-7	CA	live	
+CI-21-14	CI	live	4,2004
+CI-21-33	CI	ref	3,2024
+CI-21-41	CI	live	
+CI-21-75	CI	ref	3,1986
+CI-21-84	CI	live	
+CI-21-87	CI	live	
+CI-21-90	CI	live	
+CI-21-97	CI	live	1,2026
+CR-21-103	CR	ref	
+CR-21-106	CR	ref	
+CR-21-152	CR	live	
+CR-21-158	CR	ref	
+CR-21-173	CR	live	
+CR-21-2	CR	ref	
+CR-21-34	CR	live	
+CR-21-5	CR	ref	
+CR-21-68	CR	ref	
+CR-21-83	CR	ref	2,2006
+CR-21-86	CR	live	2,2004
+CR-21-99	CR	ref	4,2005
+CS-21-16	CS	live	
+CS-21-47	CS	live	
+CS-21-5	CS	live	
+EC-21-11	EC	live	
+EC-21-21	EC	ref	
+EC-21-25	EC	live	
+EC-21-27	EC	live	7,2003
+EC-21-3	EC	ref	1,2013
+EC-21-34	EC	live	
+EC-21-53	EC	live	2,2029
+EC-21-61	EC	ref	1,2024
+EC-21-70	EC	live	
+EC-21-75	EC	live	
+EC-21-81	EC	live	
+EC-21-87	EC	live	
+EC-21-93	EC	live	
+EC-21-96	EC	live	
+EM-21-104	EM	live	
+EM-21-23	EM	ref	
+EM-21-47	EM	live	
+EM-21-65	EM	live	
+EM-21-7	EM	live	4,2024
+EM-21-78	EM	live	
+IE-21-32	IE	live	
+IE-21-51	IE	live	
+IE-21-56	IE	live	
+IE-21-72	IE	live	
+IE-21-93	IE	live	
+KT-21-10	KT	live	
+KT-21-56	KT	ref	
+KT-21-63	KT	live	5,2012
+KT-21-72	KT	live	
+LS-21-0	LS	ref	3,2023
+LS-21-23	LS	live	
+LS-21-28	LS	live	
+LS-21-44	LS	live	3,2016
+LS-21-73	LS	live	
+NC-21-21	NC	live	
+NC-21-25	NC	ref	
+NC-21-60	NC	live	5,2020
+NC-21-61	NC	ref	3,-1
+NC-21-72	NC	live	
+NC-21-95	NC	live	
+NE-21-11	NE	live	7,2002
+NE-21-37	NE	live	
+NE-21-42	NE	ref	
+NE-21-44	NE	live	
+NE-21-48	NE	live	
+NE-21-74	NE	ref	7,2003
+NE-21-90	NE	ref	
+OC-21-13	OC	live	
+OC-21-27	OC	live	
+OC-21-39	OC	ref	3,-1
+OC-21-60	OC	live	5,2023
+OC-21-81	OC	ref	
+ON-21-20	ON	ref	2,2032
+ON-21-34	ON	live	
+ON-21-4	ON	live	
+ON-21-51	ON	ref	6,1992
+ON-21-85	ON	ref	
+OP-21-17	OP	live	
+OP-21-21	OP	live	
+OP-21-3	OP	ref	
+OP-21-33	OP	ref	1,2016
+OP-21-62	OP	live	6,2020
+PN-21-31	PN	ref	2,2018
+PN-21-49	PN	ref	
+PN-21-67	PN	ref	
+SN-21-28	SN	live	
+SN-21-79	SN	ref	
+SO-21-66	SO	ref	
+SO-21-71	SO	ref	
+TT-21-14	TT	live	5,2022
+TT-21-21	TT	live	
+TT-21-3	TT	live	
+TT-21-41	TT	ref	1,-1
+UT-21-11	UT	live	
+UT-21-59	UT	live	
+UT-21-73	UT	live	
+UT-21-83	UT	ref	
+WC-21-44	WC	ref	
+WC-21-45	WC	ref	6,2024
+WC-21-60	WC	ref	
+WC-21-70	WC	live	
+WC-21-78	WC	ref	
+WC-21-96	WC	ref	
+WS-21-14	WS	live	
+WS-21-20	WS	live	
+WS-21-30	WS	live	
+WS-21-36	WS	live	
+WS-21-37	WS	live	
+WS-21-5	WS	live	
+WS-21-53	WS	live	
+WS-21-66	WS	live	
+WS-21-7	WS	live	
+WS-21-71	WS	live	
+WS-21-73	WS	live	7,2017
+WS-21-80	WS	ref	
+WS-21-85	WS	ref	
+WS-21-93	WS	live	

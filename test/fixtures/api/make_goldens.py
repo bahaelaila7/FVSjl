@@ -4,7 +4,9 @@
     python3 make_goldens.py <dir of FVS<v>.so> [case ...]
 
 Writes <v>_{a,f,m}.key, scripts/<script>.txt (the calls; build/library/api_driver.py says what they mean) and <v>_<script>.txt.gz: what
-the calls returned and what the run wrote, in the short form of `shorten`. The libraries are those of the FVS makefile (bin/makefile, FVS<v>.so)."""
+the calls returned and what the run wrote, in the short form of `shorten`. The libraries are those of the FVS makefile (bin/makefile, FVS<v>.so).
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference), built as the libraries FVS<v>.so:
+htgf_size_cap_copies, metric_evldx_constants, unapplied_apisubs_small_faults, cuts_cut_code_reset."""
 
 import gzip
 import hashlib
@@ -133,6 +135,8 @@ def run_case(v, s, lib, d):
     sh = f"ulimit -c 0; ulimit -f 400000; exec timeout 900 {sys.executable} {DRIVER} {lib} script.txt"
     r = subprocess.run(["bash", "-c", sh], cwd=d, stdout=open(f"{d}/trace", "wb"), stderr=subprocess.PIPE)
     trace = Path(d, "trace").read_text("latin-1").splitlines()
+    if not trace:
+        raise SystemExit(f"{v} {s}: the driver did not run: {r.stderr.decode()[-300:]}")
     return "\n".join([*map(shorten, trace), *([] if r.returncode == 0 else [f"rc {r.returncode}"]), *files(d)]) + "\n"
 
 

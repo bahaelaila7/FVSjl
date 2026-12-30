@@ -531,8 +531,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         # only CUTS methods here; establishment (427/430/431), the SPECPREF (201) and
         # SETPTHIN (248) modifiers are consumed elsewhere.
         if ic == Int32(248)                                 # SETPTHIN (cuts.f:490-528), in activity order
-            _setpthin!(s, act, pst)
-            mr_cut_done!(s, ops, ai, act, yr, pst.jpnum != 0 || pst.lptall)
+            mr_cut_done!(s, ops, ai, act, yr, _setpthin!(s, act, pst))
             continue
         end
         # The modifiers take effect in activity order (cuts.f:1409-1430): one filed after a thin of the same cycle misses
@@ -551,8 +550,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         applied = true
         last_ic = ic
         ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true; icut = unsafe_trunc(Int32, act.params[6]))   # cuts.f:791, :797
-        # cuts.f:1001-1014: with all points (or more points of the group) to come, the request is marked as done before anything is found to cut
-        done1 = pst.lptall || (pst.lptgroup && pst.jpt < Int(s.control.ptgroup_assign[pst.grp, 1])); k.goon = done1
+        # cuts.f:1001-1014: with all points (or more points of the group) to come, the request is marked as done before anything is found to cut.
+        # JPNUM is 0 there; a THINPT is at its first point by then (label 475), and its passes set the mark themselves (`_pt_more`)
+        done1 = ic != Int32(15) && (pst.lptall || (pst.lptgroup && pst.jpt < Int(s.control.ptgroup_assign[pst.grp, 1]))); k.goon = done1
         # each method makes its trial cut (DO 1100) on the WK4 the previous ones left; nothing is removed until DO 1700
         (ic == Int32(8) || ic == Int32(12)) ? _thindbh!(s, act) : # DBH-class / HT-class residual
             (ic == Int32(7) || ic == Int32(9)) ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
@@ -2019,28 +2019,35 @@ function _pt_seq_index(s::StandState, jp::Integer)::Int
 end
 
 # SETPTHIN activity (cuts.f:490-528): JPNUM = NINT(PRMS(1)); 0 ⇒ LPTALL; negative ⇒ point group −JPNUM (LPTGROUP, JPT=1,
-# JPNUM = its first point). The point is mapped to its sequential index; unmatched ⇒ OPDEL1 (nothing changes). Otherwise
-# ITHNPN = IFIX(PRMS(1)) when PRMS(1) ≥ 0 and ITHNPA = IFIX(PRMS(2)) when > 0 — both persist across cycles.
-function _setpthin!(s::StandState, act::ScheduledActivity, pst::_PtState)
+# JPNUM = its first point). The point is mapped to its sequential index; unmatched ⇒ OPDEL1 and `false`, but JPNUM keeps the number that was
+# not found (and LPTGROUP its value), so a THINPT of the same cycle finds no tree at it. Otherwise ITHNPN = IFIX(PRMS(1)) when PRMS(1) ≥ 0
+# and ITHNPA = IFIX(PRMS(2)) when > 0 — both persist across cycles. A group that no PTGROUP defines has no points and first point 0 (IPTGRP
+# is 0, grinit.f), which IPVEC may hold; a group above 30 lies outside IPTGRP and is cancelled.
+function _setpthin!(s::StandState, act::ScheduledActivity, pst::_PtState)::Bool
     c = s.control
     p1 = act.params[1]; p2 = act.params[2]
     jp = p1 >= 0f0 ? unsafe_trunc(Int, p1 + 0.5f0) : unsafe_trunc(Int, p1 - 0.5f0)   # IFIX(PRMS(1)±.5)
+    pst.jpnum = jp
     if jp == 0
         pst.lptall = true
     else
         if jp < 0
             g = -jp
-            (1 <= g <= Int(c.n_ptgroups)) || return
+            g <= size(c.ptgroup_assign, 1) || return false
             pst.lptgroup = true; pst.jpt = 1; pst.grp = g
-            jp = Int(c.ptgroup_assign[g, 2])
+            pst.jpnum = jp = Int(c.ptgroup_assign[g, 2])
         end
-        k = _pt_seq_index(s, jp)
-        k == 0 && return                                    # OPDEL1(KUT)
-        pst.jpnum = k
+        if c.ithnpi == Int32(1)
+            k = _pt_seq_index(s, jp)
+            k == 0 && return false                          # OPDEL1(KUT)
+            pst.jpnum = k
+        else
+            jp <= Int(s.plot.points_inv) || return false
+        end
     end
     p1 >= 0f0 && (c.ithnpn = unsafe_trunc(Int32, p1))
     p2 > 0f0 && (c.ithnpa = unsafe_trunc(Int32, p2))
-    return
+    return true
 end
 
 # THINPT (cuts.f:947-981, label 475): cancelled when no point (ITHNPN 0 without LPTALL) or no attribute (ITHNPA 0) is in force —
@@ -2139,7 +2146,10 @@ function _thin_pt!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithnpa::Int
     ithnpa == 3 && return _thin_sdi!(s, act; pts = ps)    # SDI (cuts.f ITHNPA 3, label 425/955)
     ithnpa == 5 && return _thin_pt_rd!(s, act, ps)        # Lu Curtis RD (cuts.f ITHNPA 5)
     ithnpa == 6 && return _thin_rdsl!(s, act; pts = ps)   # SILVAH RD (cuts.f ITHNPA 6)
-    return nothing                                    # ITHNPA 7: label 400 with no attribute branch ⇒ nothing
+    # ITHNPA 7: label 400 has no branch for it, REMOVE stays 0 at every point; marked as done while points are to come, then cancelled
+    length(ps.points) > 1 && (s.control.cuts.opdone = true)
+    ps.n_done = length(ps.points); ps.gone = true
+    return nothing
 end
 
 # THINPT attribute 5 (ICFLAG 15, ITHNPA 5): Lu et al. Curtis relative density, cuts.f label 425 (:827-831 / :912-916) +

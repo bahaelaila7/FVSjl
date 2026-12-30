@@ -1909,6 +1909,8 @@ oracles are unchanged. Regenerating the 134 older cs/ls/ne/sn cases with them ch
 | honer.f:227-318 | CxxDVEE: the other SpeciesIndex values count groups, not the rows of the 29-row tables (white pine reads black spruce) | none, emulated | nvel-14 |
 | r8vol2.f:889-893 (TOTHT) | `THT = 47.49` for a tree of 47.5 ft and more, thinner than the 4-, 7- or 9-inch class top and with a low form class (47.5-57 ft by species). THT is the caller's height by reference, so VOLS and FMSVOL go on with 47.49: board call, CFTOPK, BFVOL, BFTOPK, FMSVOL's floor. Only 8x4, 8x7, 8x9CLKE and 8xxDVEE. Measured: BdFt 5 where the real height gives 10, TCuFt + 3 % on a broken top | none, reproduced (`natcrs_h`, r8vol.jl) | |
 
+The patch files, in the order of the table: [livecrash_nvel_jb2_dib_unset.patch](patches/livecrash_nvel_jb2_dib_unset.patch), [livecrash_nvel_hahn_top.patch](patches/livecrash_nvel_hahn_top.patch), [livecrash_nvel_r8clark_old.patch](patches/livecrash_nvel_r8clark_old.patch), [livecrash_nvel_r8vol1_table.patch](patches/livecrash_nvel_r8vol1_table.patch), [livecrash_nvel_r2oldv_aspen_top.patch](patches/livecrash_nvel_r2oldv_aspen_top.patch), [livecrash_nvel_honer_maples.patch](patches/livecrash_nvel_honer_maples.patch), [livecrash_nvel_r10hts_cedar_search.patch](patches/livecrash_nvel_r10hts_cedar_search.patch).
+
 The FVSsn private build does not trap underflow: the 8x8CLKE taper powers underflow close to the tip.
 
 **Divergence from stock FVS:** FVSjl completes the runs of rows 1 and 3 to 6 and equals the patched build; stock stops there. In runs that
@@ -2393,7 +2395,7 @@ CFIMdebug.txt is written as FVS writes it (golden cfimdebug.save).
 
 In BC, LMERCHIN receives the argument meant for the crown ratio. FMSCUT gets merchantable volume where it asks for total (Biomass_Removed,
 Total_Removed_Carbon too small); FMSALV passes 0 and gets total volume where it asks for merchantable (salvage products too large). FVSjl up to 0.4.2 did the same
-(`_fmscut_total`, carbon.jl; `lmerch`, snag.jl). Patch: `docs/patches/bc_fmsvl2_arguments.patch` (a full cut of 70 t/ha becomes 79). Tests: test/fixtures/cfim,
+(`_fmscut_total`, carbon.jl; `lmerch`, snag.jl). Patch: `docs/patches/fmsvl2_arguments.patch` (a full cut of 70 t/ha becomes 79). Tests: test/fixtures/cfim,
 cases `bc_bare`, `bc_salvage`. Upstream draft fvs-39 (not posted).
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: FVS_Carbon_Metric, FVS_Fuels_Metric, down wood and the fire results of a stand with cut or fire-killed trees (BC with the fire extension). Correction for FVS: [fmsvl2_arguments.patch](patches/fmsvl2_arguments.patch).
@@ -2771,7 +2773,7 @@ In a keyword file, without a calling program, the code -1 has no meaning: WK6 is
 numbers that belong to something else. IE stand 177571935020004, `THINPRSC 2 1.0 -1`: FVS removes 150 trees per acre.
 **Divergence from stock FVS:** FVSjl selects no tree with the code -1 unless fvsCutNow has set the shares, and the keyword is listed as deleted or canceled.
 
-## pg/putstd.f, getstd.f — a stop with a restart file loses part of the stand (all variants; 2026-12-28, not patched)
+## pg/putstd.f, getstd.f — a stop with a restart file loses part of the stand (all variants; 2026-12-28, two parts patched)
 
 `--stoppoint=code,year,file` stores COMMON with PUTSTD and `--restart=file` reads it with GETSTD. Compared with the same run without a stop (FVS{ie,sn,cs,bc}_up):
 
@@ -2791,6 +2793,9 @@ numbers that belong to something else. IE stand 177571935020004, `THINPRSC 2 1.0
 - **CHEAPO and CALBSTAT.** LECON is stored (pg/putstd.f:388), but not the unit JOSUME, nor JOCALB: the restarted run writes the CHEAPO records to unit 13 whatever the card said, and the calibration
   statistics to none.
 - The files of OPEN cards are not opened again, and an ECHOSUM file that a stand without a stop has written is replaced by the restarted run.
+
+Patches: [restart_snag_parameters.patch](patches/restart_snag_parameters.patch) (SVS without FFE) and [restart_dead_trees.patch](patches/restart_dead_trees.patch) (dead trees of the inventory: after a restart from stop point 7 they are not counted, as their records are
+not stored). The other parts have no patch.
 
 Found while FVS's file was being translated (see [RESTART_FILES.md](guide/RESTART_FILES.md)). Read in the source, and seen in runs only where it says so:
 
@@ -2860,7 +2865,7 @@ Upstream draft: fvs-79.
 
 **Divergence from stock FVS (0.4.4):** FVSjl has the corrected result since 0.4.4. Changed: names of output files and of the tree data file that is read, if the keyword file is given without its extension (all variants). Correction for FVS: [filopn_name_without_extension.patch](patches/filopn_name_without_extension.patch).
 
-## Undefined memory in the stand pictures and the landscape beetle model (all variants with SVS; PPE 2014; 2026-12-28, not patched but for the first)
+## Undefined memory in the stand pictures and the landscape beetle model (all variants with SVS; PPE 2014; 2026-12-28, patches for the first and for svsnad.f)
 
 FVS reads a value that nothing has set, or writes outside an array. What happens then depends on the build. FVSjl used to stop there; it now goes on with
 the value given here. Only SVIMAGES 1 was seen to stop FVS; the others were found by reading.
@@ -2878,6 +2883,8 @@ the value given here. Only SVIMAGES 1 was seen to stop FVS; the others were foun
 | wwpb/bmfmrt.f:203 | IQPTYP 0 (no host type in the stand): SDWP(ISTD,0,..) | Type 1, as bmcwin.f does |
 | wwpb/bmppin.f:479-484, :447, :733 | BMPARM with a tree species that does not exist, BMHIST and REPRODN with a beetle type above 3 | The value is ignored; REPRODN takes the nearest type, as ATTRACT does |
 | wwpb: BMPARM type 4, "both" | Read as an index into arrays of three beetle types. Only bmsdit.f, bmkill.f and bmslsh.f know a type 4: hosts of type 1 or of type 2, the smaller ISCMIN | One population with those hosts and that size class; the mean of the two types for the other parameters (equal unless cards change them) |
+
+Patches for base/svsnad.f: [livecrash_svsnad_snag_index.patch](patches/livecrash_svsnad_snag_index.patch) (:503-532) and [svsnad_iback.patch](patches/svsnad_iback.patch) (:624).
 
 **Divergence from stock FVS:** as in the table; everything FVS defines is unchanged. Tests: test_undefined_memory.jl, test_svs_engine.jl (kt/simfire_1),
 test_ppe_beetle_runs.jl. Upstream drafts: fvs-90 (SVIMAGES), fvs-91 (SVS), fvs-93 (beetles).
@@ -3074,7 +3081,7 @@ Patch: `docs/patches/livecrash_on_sqrt.patch` (MORTS ends its loop as for TN = 0
 |---|---|
 | rd/rdspor.f:249-250 | ISDATE is shifted inside the loops over type, class and size, 20 times in all, so from the second pass on the 0 just written is copied: the year of the spore infection is lost |
 | fire/vut/fmcfmd.f:450 (CR, oaks) | The loop over the oaks counts with J2 but reads `IND1(J)`, J being the species: the average height of the oaks is that of one or two other trees |
-| nc/logs.f:151-155 | The board feet of a log with a small end of 9 inches or less come from the table SF(4,2) at INT(DU+.5) - 5. A small end under 5.5 inches gives index 0 or less, outside the table |
+| nc/logs.f:151-155 | The board feet of a log with a small end of 9 inches or less come from the table SF(4,2) at INT(DU+.5) - 5. A small end under 5.5 inches gives index 0 or less, outside the table ([nc_logs_small_end.patch](patches/nc_logs_small_end.patch)) |
 | fire/base/fmfint.f:112 | The heat content is 9000 for fuel model 106. The test reads FMOD(1), also in the call that computes model 10 for the crown fire: with 106 as the first model of the stand, model 10 gets 9000 too |
 | fire/so/fmcfmd.f:370 | The share of lodgepole pine is summed over the trees J, but the test is on `ISP(I)`, I being the species of the outer loop |
 | so/adjmai.f:71 | The search for a species ends at entry 32 of a table of 36: the codes 21, 22, 211 and 212 (red fir, noble fir, redwood, giant sequoia) are "illegal" and get no adjusted yield |
@@ -3103,19 +3110,18 @@ Patch: `docs/patches/livecrash_on_sqrt.patch` (MORTS ends its loop as for TN = 0
 
 | Where | What FVS does | FVSjl |
 |---|---|---|
-| dbsqlite/dbssprt.f:69-75, dbstally.f:95-101, :205-211 (also metric/dbsqlite) | The species columns of FVS_Regen_Sprouts and FVS_Regen_Tally are found by comparing the FVS code with JSP. After `SPCODES` JSP has the codes of the user, no species is found, and the three columns contain what is in memory | The codes of the species |
+| dbsqlite/dbssprt.f:69-75, dbstally.f:95-101, :205-211 (also metric/dbsqlite) | The species columns of FVS_Regen_Sprouts and FVS_Regen_Tally are found by comparing the FVS code with JSP. After `SPCODES` JSP has the codes of the user, no species is found, and the three columns contain what is in memory | The codes of the species ([dbs_regen_species_codes.patch](patches/dbs_regen_species_codes.patch)) |
 | base/svsnad.f:624 | IBACK of a snag without an object is never set in this call. The value left by an earlier call removes an object that has nothing to do with it. Needs more than 1,000 dead trees in the pictures | No object is removed |
 | fire/vut/fmcfmd.f:450 (CR, oaks) | `IND1(J)`, J being the species, lies behind the end of the tree list when there are fewer trees than J; IND1 has the entries of an earlier list there | The oak itself; within the list as FVS |
-| so/smhtgf.f:234 | PCT is read with the species number as its index, so the height growth of small trees depends on the percentile of tree record 27, also when that record is empty and has the value of a deleted tree | Same as FVS |
-| canada/fire/bc: fmcwd.f:285, fmscut.f:107, :139, :167, fmcrbout.f:128 | More calls of FMSVL2 with ten arguments for eight: the crown ratio arrives as LMERCHIN, so the merchantable volume is used where the total volume is meant (yarding losses, harvested carbon) | Same as FVS |
+| so/smhtgf.f:234 | PCT is read with the species number as its index, so the height growth of small trees depends on the percentile of tree record 27, also when that record is empty and has the value of a deleted tree | Repaired in 0.4.4 ([so_smhtgf_percentile.patch](patches/so_smhtgf_percentile.patch)) |
+| canada/fire/bc: fmcwd.f:285, fmscut.f:107, :139, :167, fmcrbout.f:128 | More calls of FMSVL2 with ten arguments for eight: the crown ratio arrives as LMERCHIN, so the merchantable volume is used where the total volume is meant (yarding losses, harvested carbon) | Repaired in 0.4.4 ([fmsvl2_arguments.patch](patches/fmsvl2_arguments.patch)) |
 | op/morts.f:340, bc/htgf.f:1647, bc/regent.f:1407 | With DEBUG, RELDBH, CON and LSPPOK are written although nothing has set them for this tree | Written; the sweep does not compare these three values |
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: height growth of trees below 3 inches (SO). Correction for FVS: [so_smhtgf_percentile.patch](patches/so_smhtgf_percentile.patch).
 
-**The second reference of the sweep.** `docs/patches/sweep_reference.patch` applies FVSjl's rule to live FVS in these three places, in the logs of nc/logs.f:155 (see "Small faults seen in the sweep pilot")
-and in two faults of the restart files: the parameters of the snags are stored whenever there are stand pictures, not only with FFE (pg/putstd.f:868, getstd.f:856), and the dead trees of the inventory,
-whose records are not stored, are also not counted after a restart from stop point 7 (getstd.f, end). A case of the sweep that differs from live FVS counts as equal only if every output file
-agrees with this program.
+**The second reference of the sweep** is upstream FVS with the single patches that test/harness/sweep/reference lists (base_patches.txt, patches.txt), among them those of the places
+above, of nc/logs.f:155 (see "Small faults seen in the sweep pilot") and of the restart files. A case of the sweep that differs from live FVS counts as equal only if every output file agrees
+with this program.
 
 ## metric/base/evldx.f:77 — numbers in Event Monitor expressions have no value (BC, ON; 2026-12-30, repaired in 0.4.4)
 
@@ -3216,3 +3222,15 @@ loop of intensification. The sums of the first loop are not used, but if the mem
 in dmadlv.f:287. Test case bc_7_ev_newmist reaches it once the cards of an event act in BC (metric_evldx_constants.patch).
 
 **Divergence from stock FVS:** none in results; FVSjl starts both arrays with zeros and does not stop. Correction for FVS: [bc_dmtreg_intfld_unset.patch](patches/bc_dmtreg_intfld_unset.patch).
+
+## Patches without a section of their own
+
+Each keeps FVS from stopping. The two for calls with too few arguments also give a value to arguments that had none.
+
+| Patch | What it does |
+|---|---|
+| [livecrash_organon_quad_underflow.patch](patches/livecrash_organon_quad_underflow.patch) | organon/mortality.f, QUAD1 and QUAD2: after a heavy thinning EXP gets an exponent below -87 and the build traps the underflow; the term is then far below the last digit of the sum and is left out |
+| [livecrash_on_fmdout_fmsvl2.patch](patches/livecrash_on_fmdout_fmsvl2.patch) | metric/fire/base/fmdout.f and canada/on/vols.f: calls of FMSVL2 and CFTOPK with fewer arguments than the routines have (ON) |
+| [livecrash_bc_dbstreesin_cftopk.patch](patches/livecrash_bc_dbstreesin_cftopk.patch) | the same kind of fault in BC: the calls of DBSTREESIN and CFTOPK |
+| [livecrash_cr_woodland_bio_log0.patch](patches/livecrash_cr_woodland_bio_log0.patch) | volume/NVEL/fia_rm.f: the logarithm of a stem biomass of 0 for woodland species (CR) |
+| [livecrash_varmrt_div0.patch](patches/livecrash_varmrt_div0.patch) | the first guard of the VARMRT search (division by a TEMSUM of 0, when no tree is left to kill; CS, LS, NE, SN); replaced by the guards of the VARMRT sections above |

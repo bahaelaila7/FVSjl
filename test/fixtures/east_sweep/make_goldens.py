@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Recheck <base>.live.sum of ../east_sweep and ../west_sweep against the strict FVS<v>_up oracles:  python3 make_goldens.py [oracle dir]
 Runs the key file test/unit/test_east_sweep_mort.jl builds and rewrites a golden only when a data row changed (the header line carries
-the run's date). <base> = <variant>_<STAND_CN>[@regime]; <base>.kw = the regime's keyword block."""
+the run's date). <base> = <variant>_<STAND_CN>[@regime]; <base>.kw = the regime's keyword block.
+so_644959130126144 (so_smhtgf_percentile) and ws_7689598010901 (ws_htgf_mahogany_copies) come from the repaired reference (test/harness/sweep/reference; pass a
+folder with its programs as FVS<v>_up)."""
 import glob, os, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
