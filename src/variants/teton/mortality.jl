@@ -243,13 +243,15 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     # pass's PP projection (:273-293) reads the true T while TN10/RN/SUMTRE (and every later pass) read the capped T
     # (FIA TT 750162680290487: T 36525 → 35000, TOKILL 7712.887 not 9237.887).
     tt_raw = tt
-    tt > 35000f0 && (tt = 35000f0)
+    sdimax >= 5f0 && tt > 35000f0 && (tt = 35000f0)      # a maximum below 5 goes on at label 271 with TN10 = 0 (:376)
     for ipass in 1:10
         tmd10 = const_ * fpow(d10, -1.605f0); tmd10 > 35000f0 && (tmd10 = 35000f0)
         t85d10 = tmd10 * pmsdiu; t55d10 = tmd10 * pmsdil
         # TN10 target (morts.f 200-271): the SDI mature-stand-boundary self-thinning.
         local tn10::Float32
-        if tt > t85d0
+        if sdimax < 5f0
+            tn10 = 0f0
+        elseif tt > t85d0
             tn10 = t85d10                                              # kill to the 85% line
         elseif tt > t55d0
             tn10 = abs(t85d0 - tt) <= 5f0 ? t85d10 :
@@ -285,7 +287,6 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
                 rip == rn && (x = 1f0)
                 wki = pr * (1f0 - fpow(1f0 - rip, fint)) * x
                 wki > pr && (wki = pr)
-                sdimax < 5f0 && (wki = pr)
                 killed[i] = wki
             else
                 # tt/morts.f CASE(10) — PP from the CI variant. RIP logistic → REIN(IP) potential rate;
@@ -361,7 +362,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
         d10n <= dia0 && break                                          # QMD fell below DIA0 — take current kill
         d10 = d10n
     end
-    sdimax >= 5f0 && msb_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> tt_bratio(sp, d), const_, d10, pmsdiu, dbhz)   # tt/morts.f:735-803
+    msb_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> tt_bratio(sp, d), const_, d10, pmsdiu, dbhz)   # tt/morts.f:735-803
     size_cap_mortality!(killed, s, n, fint, 10f0, (sp, d, h) -> tt_bratio(sp, d))      # tt/morts.f:804-821
     # BAMAX residual-BA cap (tt/morts.f BA-check, tt/morts.f:823-852 — runs AFTER TTMRT redistribution + the
     # SIZCAP loop). When the user did not set BAMAX, residual BA is capped at BAMAX = SDIMAX·0.5454154·PMSDIU
@@ -370,7 +371,7 @@ function mortality!(s::StandState, ::Teton; fint::Float32 = 10.0f0, book_snags::
     # shared southern/mortality.jl + NC/UT have it). Inert (immediate break) whenever residual BA ≤ BAMAX, so it
     # cannot regress ttt01 or below-cap stands. BA uses tt_bratio (== tt/morts.f BRATIO) and g=diam_growth/bark.
     let bamax = s.control.lbamax ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu
-        if sdimax >= 5f0 && bamax > 0f0
+        if bamax > 0f0
             for _ in 1:100
                 banew = 0f0; badead = 0f0
                 @inbounds for i in 1:n

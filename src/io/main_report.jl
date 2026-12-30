@@ -593,6 +593,20 @@ function _oplist_key(v::AbstractVariant, code::Int)
     return d !== nothing && uppercase(variant_code(v)) in d[2] ? (k[1], d[1]) : k
 end
 
+"""
+    parms_to_us!(vals, code or keyword)
+
+metric/base/opfind.f:102-128 and oprdat.f:60: the values of PARMS( ) and of an `.es2` file are metric in BC and ON; they are multiplied
+by 1/X of MCNVRT, the factors with which OPLIST prints the activity. MCDEFECT (215) has the factors of the THINQFA case there
+(metric/base/mcnvrt.f:104); its seventh value is that of the list. SIMFIRE's temperature gets the factor 0.554 without the 32 degrees.
+"""
+function parms_to_us!(vals::Vector{Float32}, code::Integer)
+    x = get(_OPLIST_METRIC_X, code == 215 && length(vals) >= 7 && vals[7] > 1f0 ? -215 : Int(code), nothing); x === nothing && return vals
+    for j in 1:min(length(x), length(vals)); vals[j] *= 1f0 / x[j]; end
+    return vals
+end
+parms_to_us!(vals::Vector{Float32}, kw::AbstractString) = parms_to_us!(vals, _parms_code(kw))
+
 function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
     m = _mrep(s); m === nothing && return
     o = m.op; io = m.out; met = _metric_variant(s.variant); b = met ? " " : ""
@@ -815,6 +829,7 @@ function mr_op_plants!(s)
         (_, idt, p) = op_get(s, i)
         ((length(p) >= 2 ? p[2] : 0f0) <= 0.001f0 || (length(p) >= 3 ? p[3] : 0f0) <= 0.001f0) && (op_del!(s, i); continue)
         mode = true; k = Int(o.iptodo[i])
+        1f0 <= p[1] < nspecies(s.variant) + 1 || (op_del!(s, i); continue)       # estab.f:438 no such species: cancelled
         push!(ops, (k, Int(o.iseq[k]), o.phase[k], unsafe_trunc(Int, p[1])))
         op_done!(s, i, idt)
     end

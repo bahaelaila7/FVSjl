@@ -87,9 +87,9 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
     tt < 1f0 && @goto morts45
     dr10 = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt); dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)   # ut/morts.f:242-256
     if dia0 < 0.3f0; dr10 = 0.3f0 + dr10 - dia0; dia0 = 0.3f0; end
-    tt > 35000f0 && (tt = 35000f0)          # ut/morts.f:337 `IF(T .GT. 35000.) T=35000.` (after the DIA0<0.3 reset; DR0/DR10 use the true T)
     sdimax0 = stand_sdimax(s)                             # SDICAL XMAX before CLMAXDEN (BAMAX is set from this)
     sdimax = clim_sdical_xmax(s, sdimax0, fint)   # morts.f:323 SDICAL (+ sdical.f:216 CLMAXDEN under CLIMATE)
+    sdimax >= 5f0 && tt > 35000f0 && (tt = 35000f0)   # ut/morts.f `IF(T .GT. 35000.) T=35000.` (after the DIA0<0.3 reset; DR0/DR10 use the true T; a maximum below 5 goes on at 271)
     pmsdiu = p.pct_sdimax_mort_hi > 0f0 ? p.pct_sdimax_mort_hi : 0.85f0
     pmsdil = p.pct_sdimax_mort_lo > 0f0 ? p.pct_sdimax_mort_lo : 0.55f0
     const_ = sdimax / 0.02483133f0
@@ -102,18 +102,16 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
     # [D1,D2], X=1 when the density rate is in effect).
     cur_year = current_cycle_year(s)
     bg_tokill = 0f0
-    @inbounds for i in 1:n
-        pr = t.tpa[i]; pr <= 0f0 && continue
-        sp = Int(t.species[i]); d = t.dbh[i]
-        ri = 0.5f0 * (1f0 / (1f0 + fexp(UT_PMSC[sp] + UT_PMD[sp] * d)))
-        x = active_mort_mult(s.control, sp, cur_year, d)         # MORTMULT (background only)
-        bg_tokill += min(pr * (1f0 - fpow(1f0 - min(ri, 1f0), fint)) * x, pr)
+    @inline function bg_kill(i)
+        local pr = t.tpa[i]; pr <= 0f0 && return 0f0
+        local sp = Int(t.species[i]); local d = t.dbh[i]
+        local ri = 0.5f0 * (1f0 / (1f0 + fexp(UT_PMSC[sp] + UT_PMD[sp] * d)))
+        local x = active_mort_mult(s.control, sp, cur_year, d)         # MORTMULT (background only)
+        return min(pr * (1f0 - fpow(1f0 - min(ri, 1f0), fint)) * x, pr)
     end
+    @inbounds for i in 1:n; bg_tokill += bg_kill(i); end
 
-    if sdimax < 5f0
-        # Climate shifted enough that the site can no longer support trees — kill everything (ut/morts.f:331).
-        @inbounds for i in 1:n; killed[i] = t.tpa[i]; end
-    else
+    let                                                          # a maximum below 5 makes TN10 = 0 (morts.f:316/331, GO TO 271)
         # MORTS QMD-convergence iteration (ut/morts.f:257-603, label 10 … GO TO 10): for the assumed end-of-cycle
         # Reineke diameter d10, solve TN10 (self-thin target), distribute the excess T−TN10 (or the background
         # total) by UTMRT, recompute the post-mortality d10n, and re-iterate with d10=d10n until it converges
@@ -125,7 +123,9 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
             t85d10 = tmd10 * pmsdiu; t55d10 = tmd10 * pmsdil
             t85d0  = tmd0  * pmsdiu; t55d0  = tmd0  * pmsdil
             local tn10::Float32
-            if tt > t85d0
+            if sdimax < 5f0
+                tn10 = 0f0
+            elseif tt > t85d0
                 tn10 = t85d10
             elseif tt > t55d0
                 tn10 = abs(t85d0 - tt) <= 5f0 ? t85d10 :
@@ -144,12 +144,11 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
                 tokill = density_on ? max(tt - tn10, 0f0) : bg_tokill
                 _varmrt!(killed, efftr, temwk2, s, s.variant, t, n, tokill)
             else
-                # Whole-stand kill (TN10<0.1): morts.f skips UTMRT and keeps the uniform per-tree WK2 (RN≈1).
+                # TN10<0.1: morts.f skips UTMRT and keeps WK2 of the trees (RN = 1, or the background rate).
                 fill!(killed, 0f0)
                 @inbounds for i in 1:n
                     pr = t.tpa[i]; pr <= 0f0 && continue
-                    killed[i] = pr * (1f0 - fpow(1f0 - min(rn, 1f0), fint))
-                    killed[i] > pr && (killed[i] = pr)
+                    killed[i] = density_on ? min(pr * (1f0 - fpow(1f0 - min(rn, 1f0), fint)), pr) : bg_kill(i)
                 end
             end
             # NO early exit on a background pass: morts.f runs the IPASS QMD-convergence test after every pass, and a
@@ -177,7 +176,7 @@ function mortality!(s::StandState, ::Utah; fint::Float32 = 10.0f0, book_snags::B
     # (ADJFAC, iterated ≤100×) until residual BA ≤ BAMAX — the QMD≥10"/high-BA regime beyond the Zeide self-thin.
     # With UTMRT's small-tree-concentrated kill it removes little BA per tree ⇒ drives residual TPA far below the
     # uniform result (the mature over-max-SDI TPA fix). Inert (immediate break) when residual BA ≤ BAMAX.
-    if sdimax >= 5f0
+    let
         bamax = s.control.ba_max > 0f0 ? s.control.ba_max : sdimax0 * 0.5454154f0 * pmsdiu   # sdical.f:204 BAMAX = XMAX·0.5454154·PMSDIU is set BEFORE :216 CLMAXDEN adjusts XMAX ⇒ pre-climate XMAX
         for _ in 1:100
             banew = 0f0; badead = 0f0

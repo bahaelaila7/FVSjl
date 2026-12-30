@@ -2436,7 +2436,7 @@ Live stops:
   without END hangs the program and fills the disk. The other readers return. FVSjl ends the run with FVS02.
 
 - estb/estab.f:1484-1485 and strp/estab.f: a PLANT or NATURAL card whose PARMS expression gives a species number above MAXSP writes `IPLANT(species)` past its
-  end. IE stops with species 100. FVSjl plants nothing for that card.
+  end. IE stops with species 100. FVSjl plants nothing for that card; see the section on estab.f:438 for species 0 and the correction.
 - fire/base/fmcwd.f:117: `LOG(1-DKR)` with a decay rate of 1 or more. In SO, CA and OC a FUELMULT multiplier is applied without the cap of 1 of the other variants,
   so a large one (30 in the test) stops there. FVSjl moves all of the hard wood of that class to soft.
 
@@ -3113,6 +3113,33 @@ and in two faults of the restart files: the parameters of the snags are stored w
 whose records are not stored, are also not counted after a restart from stop point 7 (getstd.f, end). A case of the sweep that differs from live FVS counts as equal only if every output file
 agrees with this program.
 
+## metric/base/evldx.f:77 — numbers in Event Monitor expressions have no value (BC, ON; 2026-12-30, repaired in 0.4.3)
+
+The numbers of a `COMPUTE` or `IF` expression are stored from the top of PARMS down and addressed with the codes 8999, 8998 and so on. base/evldx.f:74 loads codes up to 8999. The copy of the
+routine for the metric variants still ends at 6999, the limit before the capacity for activities was raised (changeNotes/2025.04.18_ldavid.txt, "Variants affected: All"; commit 86463e16 changed
+base/evldx.f only). So an expression with a number in it is undefined in BC and ON: message FVS21, no value for the variable, and the activities of the `IF` are not carried out. Seen in a private build
+of ON: `INSTR= 8999`, FVS21, and a `THINBTA` under `IF` that does not take place. In BC and ON nearly every keyword file with an expression is affected.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.3. Changed: the values of COMPUTE variables, and the activities under IF, when the expression contains a number (BC and ON).
+Correction for FVS: [metric_evldx_constants.patch](patches/metric_evldx_constants.patch).
+
+## fire/vbase/fmburn.f:114, canada/fire/bc/fmburn.f:116 — DROUGHT overwrites the dryness class of the habitat type (IE, KT, BC; 2026-12-30, repaired in 0.4.3)
+
+In these variants FMCBA keeps the dryness class of the habitat type (0, 1 or 2) in IDRYB ("UNUSED IN THIS VARIANT, SO REUSED TO HOLD THIS CATEGORY", fmcba.f:423-436), and FMCFMD chooses the fuel models
+with it. FMBURN stores the first year of a `DROUGHT` in the same variable. After that no class fits, and the models of the default class are used for the rest of the run, also after the drought. The comment
+in FMBURN says that a drought affects the fuel model in UT, CR and LS. Seen in IE, stand 4761324010690, `DROUGHT` in 2014: IDRYB is 2 up to 2009 and 2016 from 2014 to 2049; flame length 0.656 instead of 3.087 feet.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.3. Changed: fuel models, potential fires and simulated fires after a DROUGHT card (IE, KT and BC). Correction for FVS:
+[drought_dry_class.patch](patches/drought_dry_class.patch).
+
+## econ/ecinit.f — prices of an earlier stand hide the price for all species (all variants with ECON; 2026-12-30, repaired in 0.4.3)
+
+A `HRVRVN` card for all species fills in the species without a price of their own; hasRevAmt marks those that have one (ecin.f:255). ECINIT clears the prices for every stand, but not these marks. In the second
+stand of a run, the species that had a price in the first stand are left out and bring no revenue. Seen in EM, two stands with the same cards: 3 rows instead of 6 in FVS_EconHarvestValue of the second stand.
+
+**Divergence from stock FVS:** FVSjl has always started each stand without these marks. Changed: revenue and harvest value of the stands after the first (all variants, ECON with HRVRVN for all species). Correction for FVS:
+[econ_revenue_marks.patch](patches/econ_revenue_marks.patch).
+
 ## Comparing the stands on which live stops: the traps-off rerun
 
 When a shared oracle stops with SIGFPE, the sweep reruns the stand on the same binary with the traps off: `LD_PRELOAD=/workspace/.fvsup/tmp/notrap/notrap.so`
@@ -3124,3 +3151,13 @@ All 106 stands known to stop (67 AK, 8 LS, 2 NC, 2 NE, 20 PN, 7 SN) match FVSjl 
 - SN: the NaN becomes a fuel model weight and FVS_PotFire is wrong for that year, so the SN wrapper runs the patched build instead.
 - PN: the loop runs on to its limit of 100 passes, and could kill trees below the minimum DBH on the way. The 20 stands give the same tables as the
   patched build. FVSjl leaves the loop (westcascades/mortality.jl), like the patch.
+
+## strp/estab.f:438 — a PLANT or NATURAL card without a species (all variants; 2026-12-30, repaired in 0.4.3)
+
+SPDECD accepts `ALL`, a blank field and a species group for PLANT and NATURAL, and ESTAB takes the result, 0 or a negative number, as the species of the new trees: `IPNSPE=IFIX(PRMS(1))`. It
+then uses the element 0 (or a negative one) of ISCT, JSPIN, TOTTPA, PASTPA, BESTPA, NSP and IPLANT, and the records get ISP = 0. Seen in a run of CR (stand 2672471010690, `PLANT 1998 0 200`): the
+regeneration summary and FVS_Regen_Tally have a total of 200 trees per acre without a line for any species, and no tree of the planting appears in the stand. A number above MAXSP, which PARMS( ) can
+give, does the same behind the arrays; IE stops with 100. The copies are strp/estab.f, estb/estab.f, ls/estab.f, ak/estab.f and those of BC and ON.
+
+**Divergence from stock FVS:** the request is cancelled, as FVS does with requests for which a plot has no room, and the activity summary says so. Changed: the totals of the regeneration summary and the status of
+such a card. Correction for FVS: [estab_species_range.patch](patches/estab_species_range.patch).

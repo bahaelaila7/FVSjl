@@ -715,7 +715,7 @@ function rpt_lbdset(s)
     k = s.control; k.lbsets || return
     told(j) = j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
     j = count(g -> g === nothing || isempty(g), k.ag_groups)             # LENAGL ≤ 0 (lbdset.f:58-65)
-    k.stand_labels === nothing || return told(j)                         # an SPLABEL card: LENSLS ≥ 0
+    (k.stand_labels === nothing || get(_mrep(s).e, :lbdset_default, false)) || return told(j)      # an SPLABEL card: LENSLS ≥ 0
     set = String[]
     for g in k.ag_groups                                                 # LENAGL/AGLSET of every activity group
         g === nothing && continue
@@ -859,6 +859,7 @@ function rpt_sitset(s)
         s.control.lbamax ? rpt(s, "(/1X,'MAXIMUM BASAL AREA FOR THIS STAND ' 'HAS BEEN CHANGED BY KEYWORD TO:', F6.1, ' SQ M/HA.')", b) :
             rpt(s, "(/1X,'MAXIMUM BASAL AREA FOR ',A,'IS SET BY DEFAULT TO:', F6.1, ' SQ M/HA.')", _becname(s), b)
     end
+    v isa Union{Northeast,LakeStates,CentralStates} && fiavbc_sitset!(s)      # {ne,ls,cs}/sitset.f:572/:402/:239 the ecoregion is checked before this table
     v isa Southern || for j in 1:10:n
         k = j:min(j + 9, n)
         rpt(s, met ? "(/' SPECIES ',5X,10(A2,6X))" : "(/'SPECIES ',5X,10(A2,6X))", [_cnsp(s, i) for i in k])

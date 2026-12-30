@@ -6,7 +6,7 @@
 writes <folder>/stands.db (the chosen FIA stands with their trees) and <folder>/cases.jsonl, one case a line: id, stand, output level, blocks, keyword file. The same arguments give the
 same cases. The inventory database is opened read-only (FIADB, or /workspace/fia_restore/FIADB_FVS.db).
 """
-import argparse, collections, json, os, random, re, shutil, sqlite3, subprocess
+import argparse, collections, csv, json, os, random, re, shutil, sqlite3, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
@@ -20,7 +20,11 @@ REPORTS = ["TREELIST         0.0", "CUTLIST          0.0", "ATRTLIST         0.0
 DATABASE = "DATABASE\nDSNOUT\nout.db\nDSNIN\nstands.db\nSTANDSQL\nSELECT * FROM FVS_STANDINIT_COND WHERE STAND_CN = '%StandID%'\nENDSQL\nTREESQL\nSELECT * FROM FVS_TREEINIT_COND WHERE STAND_CN = '%StandID%'\nENDSQL\nEND"
 
 
-INSECT = re.compile(r"^(DFB|MPB|DFTM|WSBW|BRUST|BMIN)\b", re.M)      # FVSjl has these models also where the FVS programs were built without them: nothing to compare
+INSECT = re.compile(r"^(DFB|MPB|DFTM|WSBW|BRUST|BMIN)\b", re.M)      # today's FVS programs are built without these models: the cases with them have a reference of their own (sweep.py)
+DATA = os.path.abspath(HERE + "/../../../data")
+FOLDER = dict(AK="southeastalaska", BC="britishcolumbia", BM="bluemountains", CA="centralcalifornia", CI="centralidaho", CR="centralrockies", CS="centralstates", EC="eastcascades", EM="easternmontana",
+              IE="inlandempire", KT="kootenai", LS="lakestates", NC="klamath", NE="northeast", OC="oregoncoast", ON="ontario", OP="olympic", PN="pacificnorthwest", SN="southern", SO="southcentraloregon",
+              TT="teton", UT="utah", WC="westcascades", WS="westsierra")
 
 
 def card(k, *f):
@@ -69,6 +73,58 @@ def fitted(cards, variant):
         if l[:8] == "MISTHMOD": out.append("      1.00      0.98      0.97      0.85      0.80      0.52")
         if l[:8] == "DMCRTHRD" and variant == "BC": out += [f"{a:10d}{b:10d}{c:10d}" for a, b, c in ((0, 0, 1), (0, 1, 1), (1, 1, 1), (1, 1, 2), (1, 2, 2))]
     return "\n".join(out)
+
+
+def fields():
+    """{keyword: {field: name}} of data/keyword_parameters.csv; field 1 is "date" where the card has one."""
+    out = collections.defaultdict(dict)
+    for r in csv.DictReader(open(DATA + "/keyword_parameters.csv")):
+        n = r["name"]; out[r["keyword"]].setdefault(int(r["field"]), "date" if n == "year" else n)
+        if n == "date": out[r["keyword"]][int(r["field"])] = "date"
+    return {k: v for k, v in out.items() if k not in KEEP}
+
+
+KEEP = set("NUMCYCLE TIMEINT CYCLEAT INVYEAR STDINFO OPEN CLOSE ADDFILE PLOTINFO SPGROUP TREEFMT DESIGN CUTEFF RANNSEED ADDTREES OUTPUT MAXYEARS MISTHMOD DMCRTHRD SVIMAGES SVS".split())   # their values decide how the next cards or files are read, or have a draw of their own
+WRAPPERS = {"FMIN", "ESTAB", "MISTOE", "END"}
+
+
+def varied(cards, variant, year, cyc, rnd, codes):
+    """The block with other values: numbers around those of the block, blank fields, species by number, code or group, dates before, at and after the first and the last cycle; the values of an activity as
+    PARMS( ), or the activity on a condition. Where FVS then refuses a card, FVSjl has to refuse it as well."""
+    out = []; spec = fields.table; group = None; last = year + 10 * cyc; L = cards.split("\n"); names = [l[:8].strip() for l in L if re.match(r"[A-Z]", l)]
+    for l in L:
+        k = l[:10].strip(); f = l[10:80]; t = [f[i:i + 10] for i in range(0, 70, 10)]
+        if k not in spec or l[10:] != f or not all(re.fullmatch(r" *-?[\d.]* *", x) for x in t): out.append(l); continue
+        date = spec[k].get(1) == "date"
+        for n, name in spec[k].items():
+            if n > 7 or name in ("unit", "dsn", "debug") or rnd.random() > .4: continue
+            v = t[n - 1].strip(); x = float(v) if re.fullmatch(r"-?(\d+\.?\d*|\.\d+)", v) else None
+            if name == "date": new = rnd.choice([year - 5, year, year + 1, year + 7, (year + last) // 2, last, last + 10, 0, 1, 2, cyc, cyc + 1, None])
+            elif name == "species":
+                new = rnd.choice([0, None, "ALL", rnd.randint(1, MAXSP[variant]), rnd.randint(1, MAXSP[variant]), rnd.choice(codes), rnd.choice(codes), "GRPX"])
+                if new == "GRPX": group = " ".join(rnd.sample(codes, 3))
+            elif re.search(r"_min$|_lo$", name): new = rnd.choice([None, 0, 1, 5, 10, x])
+            elif re.search(r"_max$|_hi$", name): new = rnd.choice([None, 0, 6, 15, 999, x])
+            elif re.search(r"units|method|type|flag|print|headings|scenario|direction|class$", name): new = rnd.choice([None, 0, 1, 2, x])
+            elif re.search(r"mult|prob|prop|eff|value|scale", name): new = rnd.choice([None, 0, .1, .5, .85, 1, 1.3, 2, x])
+            else: new = rnd.choice([None, 0, 1, x and x * .5, x and x * .9, x and x * 1.5, x and x * 3])
+            t[n - 1] = " " * 10 if new is None else f"{new:>10}" if isinstance(new, str) else f"{new:10.0f}" if float(new).is_integer() else f"{new:10.3f}"
+        l = (f"{k:<10}" + "".join(t)).rstrip()
+        if date and rnd.random() < .12 and re.search(r"\d", "".join(t[1:])):          # values as expressions; all of them, since OPGET leaves missing ones unset
+            last_n = max([i for i, x in enumerate(t) if x.strip()] + [n - 1 for n in spec[k] if n <= 7]); v = [x.strip() or "0" for x in t[1:last_n + 1]]
+            if all(re.fullmatch(r"-?[\d.]+", x) for x in v): l = f"{k:<10}{t[0]}  PARMS({', '.join(v)})"
+        out.append(l)
+    if group: out[:0] = ["SPGROUP   GRPX", group]
+    if names and rnd.random() < .12 and all(k in WRAPPERS or spec.get(k, {}).get(1) == "date" for k in names) and set(names) - WRAPPERS and not group:
+        c = rnd.choice(["BBA GT 60", "CYCLE EQ 2", "YEAR GE %d" % (year + 15), "BTPA GT 200 AND CYCLE LE 4", "MOD(CYCLE,2) EQ 0"])
+        out = ["IF", c, "THEN"] + [l[:10] + f"{rnd.choice([0, 0, 3, 10]):10d}" + l[20:] if l[:10].strip() not in WRAPPERS else l for l in out] + ["ENDIF"]
+    return "\n".join(out)
+
+
+def add_trees(cn, year, cyc, variant, rnd):
+    """ADDTREES with a program that answers with a planting: (the cards, the program). FVS gives it the name of its question file."""
+    y = year + rnd.choice([0, 5, 10, 20]); a = [430, y + rnd.randint(1, 9), 6, rnd.randint(1, MAXSP[variant]), rnd.choice([50, 200, 400]), rnd.choice([60, 100]), rnd.randint(1, 3), rnd.choice([0, 1, 3]), 0]
+    return f"ESTAB     {y:10d}\nADDTREES  {y:10d}{rnd.choice([0, 1, 5]):10d}{1:10d}\nsh add.sh\nEND", f"printf '%s\\n' '         1' '{cn}' '{''.join(f'{v:10d}' for v in a)}' 'End' > \"${{1%.es1}}.es2\"\n"
 
 
 def cards_with_values(cn, year, variant, rnd):
@@ -136,10 +192,12 @@ def make(variant, n, folder, seed, must=False):
     state = [("own" if variant in b["variants"] else "other") if variant in a["accepts"] else "crash" if variant in a["crashes"] else "refused" for b in lib for a in [acc.get(b["cards"], dict(accepts=[variant], crashes=[]))]]
     group = {k: [b for b, t in zip(lib, state) if t == k and not (k in ("refused", "crash") and INSECT.search(b["cards"]))] for k in ("own", "other", "refused", "crash")}
     group = {k: [b for b in v if not re.search(r"^BMIN\b", b["cards"], re.M)] for k, v in group.items()}        # the FVS programs are built without the beetle model of the landscape program and stop at its cards
-    used, kw = collections.Counter(), collections.Counter()
+    insects = [b for b in lib if INSECT.search(b["cards"]) and not re.search(r"^BMIN\b", b["cards"], re.M)]
+    used, kw = collections.Counter(), collections.Counter(); fields.table = fields()
+    codes = [r["code_alpha"] for r in csv.DictReader(open(f"{DATA}/{FOLDER[variant]}/species_coefficients.csv")) if re.fullmatch(r"[A-Z0-9]{2}", r["code_alpha"].strip())]
 
-    def pick():
-        pool = group[rnd.choices(["own", "other", "refused", "crash"], [40, 58, 1.5, .5])[0]] or group["other"]
+    def pick(insect=False):
+        pool = insects if insect else group[rnd.choices(["own", "other", "refused", "crash"], [40, 58, 1.5, .5])[0]] or group["other"]
         c = rnd.sample(pool, min(12, len(pool)))
         return min(c, key=lambda b: (min(kw[k] for k in b["keywords"]), used[b["cards"]]))
 
@@ -156,9 +214,9 @@ def make(variant, n, folder, seed, must=False):
     form = {s[0]: rnd.choices(list(FORMS), FORMS.values())[0] for s in stands}
     files = exported(variant, folder, [cn for cn in form if form[cn] == "files"])
 
-    def stand(cn, year, form, cyc, level):
+    def stand(cn, year, form, cyc, level, insect=False):
         """The cards of one stand up to PROCESS, its blocks, and other files that they need."""
-        b = [pick() for _ in range(rnd.choice([0, 1, 1, 2, 2, 3, 3, 4, 5]))]; f = [card("NUMCYCLE", cyc)]; r = rnd.random(); more = {}
+        b = [pick() for _ in range(rnd.choice([0, 1, 1, 2, 2, 3, 3, 4, 5]))] + [pick(True) for _ in range(rnd.choice([1, 1, 2, 3]) if insect else 0)]; f = [card("NUMCYCLE", cyc)]; r = rnd.random(); more = {}
         if r < .25: f.append(card("TIMEINT", 0, 5))
         elif r < .35: f += [card("TIMEINT", c, rnd.choice([1, 2, 5, 7, 10, 20])) for c in range(1, min(cyc, 6) + 1)]
         elif r < .45: f.append(card("CYCLEAT", year + rnd.randint(2, 40)))
@@ -166,10 +224,12 @@ def make(variant, n, folder, seed, must=False):
         if rnd.random() < .35: f.append("NOAUTOES")
         if rnd.random() < .15: f.append(card("RANNSEED", rnd.randrange(1, 99999, 2)))
         for x in b:
-            used[x["cards"]] += 1; kw.update(x["keywords"]); f.append(move_years(fitted(re.sub(r"(?m)^PROCESS *\n?", "", x["cards"]) if form == "stopped" else x["cards"], variant), year - (x["year"] or 1990)))
+            used[x["cards"]] += 1; kw.update(x["keywords"]); c = move_years(fitted(re.sub(r"(?m)^PROCESS *\n?", "", x["cards"]) if form == "stopped" else x["cards"], variant), year - (x["year"] or 1990))
+            f.append(varied(c, variant, year, cyc, rnd, codes) if rnd.random() < .5 else c)
+        if rnd.random() < .02: c, more["add.sh"] = add_trees(cn, year, cyc, variant, rnd); f.append(c)
         if rnd.random() < .06: f.append(cards_with_values(cn, year, variant, rnd))
         f += loose(variant, year, rnd); biomass = "FIAVBC" in f
-        if cyc <= 2 and rnd.random() < .1: f.insert(0, "DEBUG")
+        if cyc <= 2 and not insect and rnd.random() < .1: f.insert(0, "DEBUG")
         if rnd.random() < .3: f += treatment(year, rnd)
         if form == "added" and len(f) > 1:                                    # the cards after NUMCYCLE come from a file of their own
             n = 1 + (f[0] == "DEBUG"); more["added.kcp"] = "\n".join(f[n:]) + "\n"; f = [*f[:n], card("OPEN", 31), "added.kcp", card("ADDFILE", 31), card("CLOSE", 31)]
@@ -185,10 +245,14 @@ def make(variant, n, folder, seed, must=False):
         for i, (cn, year, trees, loc) in enumerate(stands):
             level = rnd.choices(["sum", "out", "all"], [3, 3, 4])[0]; cyc = rnd.choice([1, 2, 3, 5, 5, 8, 10, 10, 10, 15, 20, 40]); fo = form[cn]
             if fo == "files" and cn not in files: fo = "database"
-            cards, b, more = stand(cn, year, fo, cyc, level); key = cards + ["PROCESS"]; case = dict(id=f"{variant}-{seed}-{i}", variant=variant, stand=cn, form=fo, trees=trees, year=year, level=level)
+            insect = fo != "stopped" and rnd.random() < .12                     # the restart file of FVS does not hold the data of the insect models
+            cards, b, more = stand(cn, year, fo, cyc, level, insect); key = cards + ["PROCESS"]; case = dict(id=f"{variant}-{seed}-{i}", variant=variant, stand=cn, form=fo, trees=trees, year=year, level=level)
             if fo == "several":
                 for cn2, y2, *_ in rnd.sample(stands, min(len(stands), rnd.choice([1, 1, 2, 3]))):
                     c2, b2, _ = stand(cn2, y2, "several", rnd.choice([1, 3, 5, 10]), level); key += c2 + ["PROCESS"]; b = b + b2
+            if fo == "files" and rnd.random() < .3:                              # the same trees again, with other cards
+                c2, b2, m2 = stand(cn, year, "files", rnd.choice([1, 3, 5, 10]), level); key += [card("REWIND", 2)] + c2 + ["PROCESS"]; b = b + b2; more.update(m2)
+            if insect: case["insects"] = True
             if fo == "stopped": case["stop"] = [rnd.randint(1, 7), rnd.choice([-1, 0]) if rnd.random() < .1 else year + rnd.choice([0, 1, 5, 10, 10, 20, 20, 30])]
             if more: case["files"] = more
             json.dump(dict(case, blocks=[x["source"] for x in b], keywords=sorted({k for x in b for k in x["keywords"]}), key="\n".join(key + ["STOP", ""])), h); h.write("\n")

@@ -1,0 +1,135 @@
+--- a/ak/estab.f
++++ b/ak/estab.f
+@@ -1696,6 +1696,12 @@ C     FTEMP IS PLOT BASAL AREA
+       IF(DEBUG) WRITE (JOSTND,*)'PLANT/NATURAL KEYWORD #',IDO,':',
+      >PRMS(1),PRMS(2),PRMS(3),PRMS(4),PRMS(5),PRMS(6)
+       IPNSPE=INT(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=1.0
+--- a/canada/bc/estab.f
++++ b/canada/bc/estab.f
+@@ -413,6 +413,12 @@ C
+          GO TO 322
+       ENDIF
+       IPNSPE=IFIX(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=2.0
+--- a/estb/estab.f
++++ b/estb/estab.f
+@@ -983,6 +983,12 @@ C
+          GO TO 322
+       ENDIF
+       IPNSPE=IFIX(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=2.0
+--- a/ls/estab.f
++++ b/ls/estab.f
+@@ -436,6 +436,12 @@ C
+          GO TO 322
+       ENDIF
+       IPNSPE=IFIX(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=2.0
+--- a/metric/ak/estab.f
++++ b/metric/ak/estab.f
+@@ -942,6 +942,12 @@ C
+          GO TO 322
+       ENDIF
+       IPNSPE=IFIX(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=2.0
+--- a/metric/estb/estab.f
++++ b/metric/estb/estab.f
+@@ -950,6 +950,12 @@ C
+          GO TO 322
+       ENDIF
+       IPNSPE=IFIX(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=2.0                          
+--- a/metric/ls/estab.f
++++ b/metric/ls/estab.f
+@@ -435,6 +435,12 @@ C
+          GO TO 322
+       ENDIF
+       IPNSPE=IFIX(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=2.0
+--- a/metric/strp/estab.f
++++ b/metric/strp/estab.f
+@@ -441,6 +441,12 @@ C
+          GO TO 322
+       ENDIF
+       IPNSPE=IFIX(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=2.0
+--- a/strp/estab.f
++++ b/strp/estab.f
+@@ -431,6 +431,12 @@ C
+          GO TO 322
+       ENDIF
+       IPNSPE=IFIX(PRMS(1))
++C     NO SUCH SPECIES (0 = ALL, A GROUP, OR A NUMBER ABOVE MAXSP): CANCEL
++      IF (IPNSPE.LT.1 .OR. IPNSPE.GT.MAXSP) THEN
++         CALL OPDEL1(IDO)
++         ITODO=ITODO-1
++         GO TO 322
++      ENDIF
+       PTREE=(PRMS(2)*(PRMS(3)/100.0)) /DUPNPT
+       TRAGE=PRMS(4)
+       IF(TRAGE.LT.0.5) TRAGE=2.0

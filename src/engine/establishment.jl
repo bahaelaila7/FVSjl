@@ -178,7 +178,7 @@ const _OP_ES_HHTMAX = Float32[fill(20f0, 21)..., 50f0, fill(20f0, 17)...]
 # BM (Blue Mountains) estab-model species → SUMSP slot map (esaddt.f:150-167): the .es1 payload
 # reports per-species TPA<1" for these eight species. Non-BM variants just report 0 in every slot
 # (the payload only matters to a real external BM model; the bridge's A/B rides on the .es2).
-const _ES_ADDT_BMMAP = Dict{Int,Int}(4=>1, 9=>2, 2=>3, 7=>4, 1=>5, 8=>6, 10=>7, 5=>8)
+const _ES_ADDT_BMMAP = Dict{Int,Int}(4=>1, 9=>2, 2=>3, 7=>4, 1=>5, 8=>6, 10=>7)
 
 # esaddt.f:126-176 — write the `.es1` stand summary the external regeneration model reads. The
 # header (stand id, planting year IPYR, ADDTREES field-2 offset) is exact; the density block is a
@@ -188,11 +188,13 @@ function write_es1(s::StandState, path::AbstractString, sid::AbstractString, ipy
     t = s.trees; p = s.plot
     grospc = p.gross_space > 0f0 ? p.gross_space : 1f0
     sumsp = zeros(Float32, 8); sum1 = 0f0
+    # the copy of the strip-establishment variants (strp/esaddt.f:166) counts species 3 as PSME, that of the others (estb/esaddt.f:165) species 5
+    psme = variant_code(s.variant) in ("AK", "CI", "EM", "IE", "KT") ? 5 : 3
     @inbounds for i in 1:t.n
         if t.dbh[i] > 1f0
             sum1 += t.tpa[i]
         else
-            slot = get(_ES_ADDT_BMMAP, Int(t.species[i]), 0)
+            slot = Int(t.species[i]) == psme ? 8 : get(_ES_ADDT_BMMAP, Int(t.species[i]), 0)
             slot > 0 && (sumsp[slot] += t.tpa[i])
         end
     end
@@ -206,7 +208,7 @@ function write_es1(s::StandState, path::AbstractString, sid::AbstractString, ipy
         _es1_f(io, p.elevation * 100f0)                        # (7) elev*100
         _es1_f(io, p.sdi_before_cut / grospc)                  # (8) bsdi
         _es1_f(io, p.sdi_after_cut / grospc)                   # (9) asdi
-        _es1_f(io, p.old_ba / grospc)                          # (10) ba
+        _es1_f(io, (s.control.itrn_grincr_cycle == s.control.cycle ? s.control.grincr_oldba : p.old_ba) / grospc)      # (10) ba: OLDBA (grincr.f:293)
         _es1_f(io, p.at_ba / grospc)                           # (11) aba
         _es1_f(io, sum1)                                       # (12) stand TPA >1"
         for k in 1:8; _es1_f(io, sumsp[k]); end                # (13-20) spp TPA <1"
@@ -240,6 +242,7 @@ function read_es2!(s::StandState, path::AbstractString, sid::AbstractString)::Tu
                     if iactk !== nothing && idt !== nothing && nprms !== nothing
                         prms = Float32[something(tryparse(Float32, toks[3+j]), 0f0)
                                        for j in 1:min(nprms, length(toks) - 3)]
+                        _metric_variant(s.variant) && parms_to_us!(prms, iactk)
                         # oprdat.f:55 IF (IDT.GE.IY(ICYC)): the dates are years; OPADD refuses one below 1
                         if idt >= icyc_year && idt > 0
                             pr = ntuple(k -> k <= length(prms) ? prms[k] : 0f0, 6)
@@ -870,8 +873,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     fvscyc = Int(s.control.cycle) + 1
     due = [a for a in s.control.schedule
            if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-              (opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)) &&
-              _estab_species_ok(s, a)]
+              opexpn_due(s.control, Int(a.year), yr, yr + per, fvscyc)]
     sort!(due; by = a -> act_year(s, a.year), alg = MergeSort)              # OPFIND's list is in date order, not in card order
 
     # NPTIDS (esplt2.f): the establishment points (normally IPTINV − NONSTK), not the raw plot count. Driving
@@ -1079,6 +1081,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
     itrnin = use_ps ? Int(s.estab.itrnin) : t.n + 1
     compressed = false
     T = strp ? estab_trace_open!(s, strp_nt > 0 ? strp_nt : 1, per, Int(yr), nptids, idup, ncard, length(due)) : nothing
+    filter!(a -> _estab_species_ok(s, a), due)
     trE = dbg(s, "ESTAB")
     @inbounds for nn in 1:nptids, rep in 1:idup
         # strp/estab.f:562-568 (ls/estab.f:566-572, metric/strp :572-578): before this plot's PLANT/NATURAL records are
@@ -2222,7 +2225,7 @@ function estab_plants_done!(s::StandState; ncan::Int = 0)
         (a.icflag == Int32(430) || a.icflag == Int32(431)) || continue
         d = _prep_date(s, a); opcycl_hit(d, y1, y2, Int(s.control.cycle) + 1) || continue
         ncan == 0 && haskey(st, i) && continue
-        (a.params[2] <= 0.001f0 || a.params[3] <= 0.001f0) ? (st[i] = Int32(-1)) : push!(due, (d, i))
+        (a.params[2] <= 0.001f0 || a.params[3] <= 0.001f0 || !_estab_species_ok(s, a)) ? (st[i] = Int32(-1)) : push!(due, (d, i))
     end
     sort!(due)
     for (k, (d, i)) in enumerate(due); st[i] = k > length(due) - ncan ? Int32(-1) : Int32(d); end
@@ -2383,9 +2386,9 @@ function esnutr_escprs!(s::StandState; ov = nothing)::Bool
 end
 
 "IE/EM with the AUTOES tally switched off: the PLANT/NATURAL catch-all ESTAB call is NTALLY=99 (estb esnutr.f:355)."
-# A PARMS expression can give any species number. Above MAXSP live writes IPLANT(species) past its end (estab.f:1484-1485) and stops;
-# FVSjl plants nothing for that card.
-_estab_species_ok(s::StandState, a)::Bool = isempty(a.params) || a.params[1] < nspecies(s.variant) + 1
+# A PLANT or NATURAL card can name all species (0) or a group (< 0), a PARMS expression any number. Live makes trees of that number and
+# writes before and past the ends of its species arrays (IPLANT, TOTTPA …: strp/estab.f:438-691); FVSjl cancels the request.
+_estab_species_ok(s::StandState, a)::Bool = isempty(a.params) || 1f0 <= a.params[1] < nspecies(s.variant) + 1
 
 function estab_prep_npnats_estb!(s::StandState)
     any(a -> a.icflag == Int32(491) || a.icflag == Int32(493), s.control.schedule) || return

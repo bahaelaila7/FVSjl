@@ -14,6 +14,9 @@ each compared with FVS in every table, report, tree list and picture.
 - **Growth and mortality:** calibration with `READCORR` in SN, the eastern variants and OC; the site index of small aspen in BM, CI, EM, TT and UT after another stand; mortality limits of `SDIMAX` in WS, BC
   and OP; sprouts after a stand without trees; percentiles after a cut in SO; last digits of root disease sums and of some volume equations.
 - **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
+- **Volume:** `BFVOLUME` methods and board foot equations of `VOLEQNUM` together with `FIAVBC`; `FIXDG` and `FIXHTG` in OC.
+- **Fire:** `STATFUEL` in CA, NC, OC and WS; the crown ratio after a fire in the structure class; the shrub cover after two fires.
+- **Root disease:** very large areas of infection no longer take minutes.
 - **Several stands in one run:** values that FVS keeps from one stand to the next (structure class settings, species codes, fuels, snags of the stand pictures) are kept in the same way.
 - **Stop and restart:** undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.
 - **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects.
@@ -25,14 +28,16 @@ From this version on, FVSjl no longer reproduces errors of FVS whose cause and c
 [Faults found in the FVS source](docs/FVS_SOURCE_BUGS.md) has the evidence, the variants and the patch of each. Results of FVSjl and FVS differ in these cases, and only in these. Behaviour whose
 intention is not clear is still the same as in FVS.
 
-- **Growth and mortality:** height growth below 3 inches (SO); mean annual increment with Shasta red fir, noble fir, redwood or giant sequoia as site species; mortality multipliers for a species group; the
+- **Growth and mortality:** the height cap of `TREESZCP` for tripled trees; height growth below 3 inches (SO); mean annual increment with Shasta red fir, noble fir, redwood or giant sequoia as site species; mortality multipliers for a species group; the
   diameter cap with a proportion (AK, OP, PN, WC); snags of long ORGANON cycles (OC); calibration near the maximum height (ON); height growth of tripled mountain-mahogany (WS) and very large junipers (IE,
   EM); diameters of slender small trees (AK, NC); age of sprouts after a fire with `SNAGPBN`.
 - **Volume and biomass:** western ponderosa pine in subregion 23 (EC); Honer equations for species with a row of their own; `FIAVBC` columns of tripled trees, of OC and OP, and of stands after a stand with `FIAVBC`;
   the red alder plantation version of ORGANON.
 - **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3.
-- **Establishment and site:** `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees.
-- **Fire and fuels:** carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel model 106; the snag and fuel cards for a species group; moisture columns of
+- **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees.
+- **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
+- **Economics:** a price for all species in the stands after the first.
+- **Fire and fuels:** `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel model 106; the snag and fuel cards for a species group; moisture columns of
   `FVS_PotFire_Cond_Metric` (BC, ON).
 - **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning; `CRNMULT` and `CALBSTAT` act only on their
   own stand; the year of spore infections in the root disease model.

@@ -207,7 +207,7 @@ dbg_sitset_org!(s, when::String, a::Int, b::Int) = dbg(s, "SITSET") &&
 function dbg_sitset_sn!(s, i::Int, x::Float32, lo::Float32, hi::Float32)
     (i <= nspecies(s.variant) && dbg(s, "SITSET")) || return
     rptl(s, "I, SITEAR= ", i, "  ", x)
-    f = "('*** WARNING - THE SITE SPECIES (',A4,F5.1,')SITE INDEX WAS OUTSIDE OF THE ALLOWABLE RANGE, THE VALUE USED WAS ',F5.1)"
+    f = "('*** WARNING - THE SITE SPECIES (',A4,F5.1,')SITE INDEX   WAS OUTSIDE OF THE ALLOWABLE RANGE, THE VALUE USED WAS ',F5.1)"
     a = rpad(strip(s.species.alpha[i]), 4)
     x <= lo && (rpt(s, f, a, x, lo); x = lo)
     x >= hi && rpt(s, f, a, x, hi)

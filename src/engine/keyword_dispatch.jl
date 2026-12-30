@@ -209,8 +209,8 @@ end
 kw_carbrept!(s::StandState, ::KeywordRecord) = (s.control.carbon_report_on = true; nothing)
 function kw_carbcalc!(s::StandState, rec::KeywordRecord)
     # FLD1 method (0=FFE*, 1=Jenkins), FLD2 units (0=US t/ac*, 1=metric t/ha, 2=metric t/ac). fmin.f opt 46.
-    length(rec.present) >= 1 && rec.present[1] && (s.control.carbon_method = Int32(clamp(round(Int, rec.values[1]), 0, 1)))
-    length(rec.present) >= 2 && rec.present[2] && (s.control.carbon_units  = Int32(clamp(round(Int, rec.values[2]), 0, 2)))
+    length(rec.present) >= 1 && rec.present[1] && (s.control.carbon_method = clamp(unsafe_trunc(Int32, rec.values[1]), Int32(0), Int32(1)))
+    length(rec.present) >= 2 && rec.present[2] && (s.control.carbon_units  = clamp(unsafe_trunc(Int32, rec.values[2]), Int32(0), Int32(2)))
     return
 end
 
@@ -222,9 +222,9 @@ end
 # enter through the tree reader and the LSTART calibration (dgdriv.f:330).
 function kw_growth!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
-    pr[1] && (s.control.growth_idg = nint(v[1]))
+    pr[1] && (s.control.growth_idg = unsafe_trunc(Int32, v[1]))
     pr[2] && v[2] > 0f0 && (s.control.growth_fint = Float32(v[2]); s.control.growth_dg_set = true)
-    pr[3] && (s.control.growth_ihtg = nint(v[3]))
+    pr[3] && (s.control.growth_ihtg = unsafe_trunc(Int32, v[3]))
     pr[4] && v[4] > 0f0 && (s.control.growth_finth = Float32(v[4]))
     pr[5] && v[5] > 0f0 && (s.control.growth_fintm = Float32(v[5]))
     # canada/bc/initre.f:2300 (and ON's metric/vbase/initre.f:832-838) keep the INTEGER periods vbase comments out:
@@ -367,7 +367,7 @@ no default to 1, initre.f:10000-10020); `mults_managed!` applies it.
 """
 function kw_managed!(s::StandState, rec::KeywordRecord)
     v = rec.values; p = rec.present
-    idt = p[1] ? nint(v[1]) : Int32(0)
+    idt = p[1] ? unsafe_trunc(Int32, v[1]) : Int32(0)
     if idt > 0
         push!(s.control.schedule, ScheduledActivity(idt, Int32(82), (p[2] ? Float32(v[2]) : 0f0, 0f0, 0f0, 0f0, 0f0, 0f0), 0f0))
         return
@@ -959,6 +959,7 @@ function apply_label_sets!(s::StandState)
     sl === nothing && return
     rpt_on(s) && (_mrep(s).e[:events] = copy(c.conditionals); _mrep(s).e[:slset] = sl)
     if c.ev_x.ppe !== nothing                       # PPE: EVMON tests the labels each time, and a stand's set can change
+        c.stand_labels === nothing && rpt_on(s) && (_mrep(s).e[:lbdset_default] = true)      # lbdset.f:37 LENSLS=-1: its echo is still to come
         c.stand_labels = sl
         for cd in c.conditionals, l in cd.legs; (l.label === nothing || isempty(l.label)) && (l.label = copy(sl)); end
         return
@@ -1367,7 +1368,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
             # BC: STDINFO field 2 (+1) is the BEC site-series STRING (KARD(1)//KARD(2), initre.f:889), parsed
             # by HABTYP into Zone/SubZone/Series. Keep the raw concat in eco_unit; bc_becset parses it (default
             # ICHmw2/01 when no Region). habitat_code (numeric) stays for the legacy ITYPE path.
-            p.habitat_code = nint(val[2])
+            p.habitat_code = unsafe_trunc(Int32, val[2])
             f1 = length(rec.fields) >= 1 ? String(rec.fields[1]) : ""
             bc_habtyp(f1 * String(rec.fields[2])) === nothing || (p.eco_unit = f1 * String(rec.fields[2]))   # habtyp.f:170 BEC=TMP only when it decodes
         elseif v isa EastCascades
@@ -1398,7 +1399,7 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
         elseif v isa InlandEmpire || v isa Kootenai || v isa EasternMontana ||
                v isa Teton || v isa BlueMountains || v isa CentralIdaho ||
                v isa Olympic || v isa Utah
-            p.habitat_code = nint(val[2])                      # OP: numeric plant-association index (op/habtyp.f)
+            p.habitat_code = unsafe_trunc(Int32, val[2])                      # OP: numeric plant-association index (op/habtyp.f)
         else
             p.eco_unit = rpad(resolve_eco_unit(rec.fields[2], rec.values[2]), 10)
         end
@@ -1941,7 +1942,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
     # reverts CRNMLT to 1 after the LSTART dub). Only CRNMULT reads a 6th field.
     oneshot = kind === :crn && length(pr) >= 6 && pr[6] && Float32(v[6]) > 0f0
     push!(s.control.multipliers,
-          GrowthMultiplier(kind, Int32(nint(v[1])), Int32(nint(v[spfield])), Float32(v[valfield]),
+          GrowthMultiplier(kind, unsafe_trunc(Int32, v[1]), unsafe_trunc(Int32, v[spfield]), Float32(v[valfield]),
                            d1, d2, oneshot))
     return
 end
@@ -4420,7 +4421,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # other code (0, or out-of-range like the 9 in fire_fuel9) it is a NO-OP, leaving the
             # moisture at its last value. Kept as the sentinel 0 and resolved at the burn (fire_burn_moisture):
             # the per-cycle PotFire MODERATE pass (FMOIS=3) in a later cycle, the never-set zeros in the first.
-            fmois    = r.present[3] ? (local fc = Int32(nint(v[3])); (Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)) : Int32(1)
+            fmois    = r.present[3] ? (local fc = unsafe_trunc(Int32, Float32(v[3])); (Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)) : Int32(1)
             atemp    = r.present[4] ? Float32(trunc(met ? Float32(v[4]) * 1.8f0 + 32f0 : Float32(v[4]))) : 70f0   # ATEMP = INT(PRMS(3))
             mortcode = r.present[5] ? clamp(Int32(nint(v[5])), Int32(0), Int32(1)) : Int32(1)   # MKODE = PRMS(4)
             psburn   = r.present[6] ? clamp(Float32(v[6]), 0f0, 100f0) : 100f0      # PSBURN = PRMS(5)
@@ -4461,8 +4462,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.control.dbs_canprofile = true
             xe(s, :fmin, 4710, r.name)
         elseif k == "CARBCALC"                             # FLD1 method 0=FFE*/1=Jenkins, FLD2 units 0=US-t/ac*/1=t-ha/2=t-ac
-            r.present[1] && (s.control.carbon_method = Int32(clamp(nint(r.values[1]), 0, 1)))
-            r.present[2] && (s.control.carbon_units  = Int32(clamp(nint(r.values[2]), 0, 2)))
+            r.present[1] && (s.control.carbon_method = clamp(unsafe_trunc(Int32, r.values[1]), Int32(0), Int32(1)))
+            r.present[2] && (s.control.carbon_units  = clamp(unsafe_trunc(Int32, r.values[2]), Int32(0), Int32(2)))
             r.present[3] && (fs.user.crdcay = max(0f0, min(1f0, Float32(r.values[3]))))               # CRDCAY (fmin.f:2105)
             if r.present[4] || r.present[5]                                                           # CDBRK(1:2) (fmin.f:2106-2107)
                 c1, c2 = fs.user.cdbrk

@@ -549,6 +549,8 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         applied = true
         last_ic = ic
         ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true; icut = unsafe_trunc(Int32, act.params[6]))   # cuts.f:791, :797
+        # cuts.f:1001-1014: with all points (or more points of the group) to come, the request is marked as done before anything is found to cut
+        done1 = pst.lptall || (pst.lptgroup && pst.jpt < Int(s.control.ptgroup_assign[pst.grp, 1]))
         # each method makes its trial cut (DO 1100) on the WK4 the previous ones left; nothing is removed until DO 1700
         (ic == Int32(8) || ic == Int32(12)) ? _thindbh!(s, act) : # DBH-class / HT-class residual
             (ic == Int32(7) || ic == Int32(9)) ? _thinprsc!(s, act) :                     # prescription (cut-code marked)
@@ -563,7 +565,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
         ic == Int32(15) || _points_after!(s, act, pst)
-        mr_cut_done!(s, ops, ai, act, yr, k.cutall > 0f0, k.chpr, k.opdone)
+        mr_cut_done!(s, ops, ai, act, yr, k.cutall > 0f0, k.chpr, k.opdone || done1)
     end
     # label 1400 on: the trial cuts are complete. WK4 = what they left, PROB back in place for the MINHARV test and DO 1700.
     t = s.trees; prob0 = k.prob0

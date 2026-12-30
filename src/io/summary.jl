@@ -449,6 +449,26 @@ function _carb_row!(st::StandState, r, carbon_collect::Vector; vtrip::Bool = fal
 end
 
 """
+    sum_misprt!(run, s, year, c)
+
+MISPRT at the inventory (fvs.f:337) and after each cycle (fvs.f:410), here at the top of step `c`. A landscape writes the rows before a policy splits
+the stand between two steps (`hvreps`), so that its parts share the one table; `:misprt` holds the year written then.
+"""
+function sum_misprt!(run::SumRun, s::StandState, year::Int, c::Int)
+    (; dm_collect, dm_top4) = run.kw
+    ((dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)) || return
+    m = _mrep(s); m !== nothing && pop!(m.e, :misprt, nothing) == year && return
+    _density_report!(s)
+    # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
+    # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
+    perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
+    rep = mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = stand_age_at(s, year))
+    dm_collect === nothing || push!(dm_collect, (year, rep))
+    mr_mistletoe!(s, year, rep, dm_top4; lstart = c == 0)
+    return
+end
+
+"""
     sum_step!(run, c; wwpb_barrier) -> Bool
 
 Cycle `c` of the stand (0 = the inventory row): see `SumRun`. `false` when a fatal error ended the projection.
@@ -575,16 +595,7 @@ function sum_part1!(run::SumRun)
     # mortality columns project the cycle's mortality (MISMRT) over this cycle's length. NAGE advances
     # with the report year (IAGE + year − inventory year). Collected only on DM-infected stands.
     dbg_any(s) && _tr_misprt(s, c == 0)
-    if (dm_collect !== nothing || rpt_on(s)) && _dm_report_active(s)
-        _density_report!(s)
-        nage = stand_age_at(s, r.year)
-        # MISMRT projects the mortality over the FINT then in COMMON: at the inventory (fvs.f:337, before any GRINCR) the GROWTH /
-        # DG_MEASURE period or grinit's default, later (fvs.f:410, after TREGRO) the length of the cycle just grown.
-        perdm = c == 0 ? inventory_fint(s) : cycle_period_at(s.control, c - 1)
-        rep = mistletoe_report(s; fint = Float32(perdm), top4 = dm_top4, nage = nage)
-        dm_collect === nothing || push!(dm_collect, (Int(r.year), rep))
-        mr_mistletoe!(s, Int(r.year), rep, dm_top4; lstart = c == 0)
-    end
+    sum_misprt!(run, s, Int(r.year), c)
     # RDMN1(2) and RDPR (fvs.f:356, before the cycle loop): RD's COMPRS (+ the manual RDSETP) precedes everything of cycle 1:
     # SSTAGE, EVMON, RDMN2 and CUTS (grow_cycle!'s own call is then a no-op).
     dbg_any(s) && tr_late_release!(s, c == 0 ? (:tr_svstart,) : (:tr_rdpr, :tr_br))      # before FVSSTD: SVSTART (fvs.f:333-337), after a cycle RDPR and BRPR (:404-417)
@@ -1048,7 +1059,8 @@ function sum_part7!(run::SumRun, wwpb_barrier)
     rout = met ? metric_sumout(r) : r
     write_sum_row(io, rout; metric = met)
     _mrep(s) === nothing || push!(_mrep(s).sumrows, rout)
-    last && (mr_final!(s, Int(r.age)); dbg_sstage_out!(s))
+    # a landscape's last STOPRT comes behind RESAGE (grcend.f:49, groend.f:49), its summary row was stored ahead of it
+    last && (mr_final!(s, Int(ppe_link(s) === nothing ? r.age : stand_age_at(s, r.year))); dbg_sstage_out!(s))
     mr_screen_row!(s, r)
     # the final DISPLY (fvs.f:439-454): OLDTPA/OLDBA/ORMSQD/ODR016/SDIBC/SDIBC2 of the projected stand, BTSDIX the last
     # GRINCR's, the volumes OCVCUR(7)…, no removals; the classes are this row's (its FORTYP ran at the previous DISPLY).

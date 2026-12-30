@@ -33,7 +33,9 @@ end
 PpeHvStand() = PpeHvStand(zeros(Float32, PPE_MXHRVP), zeros(Float32, PPE_MXHRVP), zeros(Float32, PPE_MXHRVP), zeros(Float32, 2), zeros(Float32, 2),
                           zeros(Float32, 2))
 ppe_hvs(t::PpeStand) = get!(PpeHvStand, t.hv, :hvs)::PpeHvStand
-_ppe_hvcopy(hv) = (d = copy(hv); haskey(d, :hvs) && (o = d[:hvs]; n = PpeHvStand(); copyto!(n.pri, o.pri); d[:hvs] = n); d)
+# `pri`: HVREPS gives a copy the priorities of its stand (hvreps.f:138), PPEVMI does not (ppevmi.f): they stay 0, which decides the order
+# of equal priorities in RDPSRT
+_ppe_hvcopy(hv; pri::Bool = true) = (d = copy(hv); haskey(d, :hvs) && (o = d[:hvs]; n = PpeHvStand(); pri && copyto!(n.pri, o.pri); d[:hvs] = n); d)
 _plab2(h::PpeHarvest, k::Int) = (i = findfirst('.', h.plab[k]); (i === nothing || i <= 1) ? h.plab[k] : h.plab[k][1:i-1])
 
 # ── MSPOLICY ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -510,6 +512,7 @@ function hvreps!(P::PpeRun, t0::PpeStand)
     if h.lhier && ntot == 1
         v0[1] == 3 && (cnt[3] = 1; cnt[2] = 0)
     else
+        ppe_misprt!(P, t0)
         nrp = 1; node += 1
         cisn = t0.cisn = ppe_add1(t0.cisn, node); t0.phase = 0
         for _ in 2:ntot

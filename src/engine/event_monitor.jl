@@ -2526,6 +2526,7 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
                 end
                 continue
             end
+            _metric_variant(s.variant) && parms_to_us!(vals, a.kw)
             a.kw == "FMODLIST" || op_parms!(s, a.args, vals)          # fmcfmd2.f reads it only with FIRECALC 1
             # the activity keeps its own year (OPGET's IDT)
             _parms_store!(s, a.kw, sp[2], a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt, vals; pos = a.pos, seq = a.seq)

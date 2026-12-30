@@ -143,7 +143,7 @@ function estb_trace!(s, ba::Float32, fint::Float32)
         end
     end
     acts = sort!([a for a in s.control.schedule if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                  opexpn_due(s.control, Int(a.year), iy0, kdt + 1, icyc) && _estab_species_ok(s, a)]; by = a -> act_year(s, a.year), alg = MergeSort)
+                  opexpn_due(s.control, Int(a.year), iy0, kdt + 1, icyc)]; by = a -> act_year(s, a.year), alg = MergeSort)
     tr && rpt(s, "('# OF PLANT & NATURAL=',I4)", length(acts))
     filter!(a -> a.params[2] > 0.001f0 && a.params[3] > 0.001f0, acts); mode = !isempty(acts)
     b = estab_dense_baaa(s); baaa = Float32[i <= length(b) ? b[i] : 0f0 for i in 1:MAXPLT]; over = estab_dense_over(s); q.baaa = baaa; q.over = over

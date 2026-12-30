@@ -1334,6 +1334,7 @@ function latch_itrn_grincr!(s::StandState)
     if c.itrn_grincr_cycle != c.cycle
         c.itrn_grincr = Int32(s.trees.n); c.itrn_grincr_cycle = c.cycle
         c.grincr_oldba = s.plot.basal_area; c.grincr_reldm1 = s.plot.relative_density   # grincr.f:293-294
+        isempty(s.estab.addtrees) || (s.plot.sdi_before_cut = stand_sdi_reineke(s))      # grincr.f:244 SDIBC, for ESADDT
         # bc/grincr.f:288 OLDTPA=TPROB, just before CUTS: BC NISI DMSHAP reads TPA = MAX(TPROB, OLDTPA) (dmshap.f:209), so a
         # thinned cycle keeps the PRE-thin density. Latched here, not in grow_cycle!, because the .sum driver runs CUTS ahead
         # of grow_cycle! — MEASURED FVSbc_up YSM029-265 THINBTA 2 150: cycle-2 DMSHAP TPROB 60.70, OLDTPA 284.16 (jl had
@@ -1611,6 +1612,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     (rem.tpa > 0f0 && !api_stale) && compute_density!(s)
     es_at_avh = s.plot.avg_height; es_at_ba = s.plot.basal_area; es_at_relden = s.plot.relative_density
     s.plot.at_avg_ht = es_at_avh; s.plot.at_ba = es_at_ba
+    isempty(s.estab.addtrees) || (s.plot.sdi_after_cut = stand_sdi_reineke(s))          # grincr.f:333 SDIAC
     dbg_any(s) && (_mrep(s).e[:rg_at] = (es_at_ba, es_at_relden, es_at_avh))           # for REGENT's trace
     cover_on && rem.tpa > 0f0 && (k0 = dbg_sec!(s, :cvcut); cover_post_thin!(s.cover, s, rem.cuft, fint); dbg_sec!(s, k0))     # grincr.f:334-339, behind SILFTY
     dbg_grincr_sdi!(s, true)                                # grincr.f:332-338

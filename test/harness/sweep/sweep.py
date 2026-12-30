@@ -12,6 +12,7 @@ import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subp
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
 ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.postswap/sweep-final/ref2")
+INSECTS = os.environ.get("FVS_INSECTS", "/workspace/.postswap/sweep-final/ref4ins")   # the repaired reference with the models of insects and blister rust, which FVS is built without today
 UNLIKE = {"FVS_Cases": {"CaseID", "Version", "RunDateTime"}}                      # columns that hold the time or the program
 # What DEBUG prints of variables that FVS has not set (unset.tsv). Each value is dropped on both sides; every other value of the line counts.
 UNSET = [(m, re.compile(r, re.M)) for m, r, _ in (l.rstrip("\n").split("\t") for l in open(HERE + "/unset.tsv") if not l.startswith("#"))]
@@ -123,12 +124,13 @@ def one(x, w, folder, k, limit, keep):
         if rc != rj: diff.insert(0, ("exit status", f"{rc} {rj}", 1, ""))
         return diff[:40]
 
-    t = time.time(); rc, why = fvs(f"{ORACLES}/FVS{v.lower()}_up", fresh("live"), x, limit); tl = time.time() - t; by = "live"
-    r2, why2 = fvs(f"{REPAIRED}/FVS{v.lower()}", fresh("repaired"), x, limit)
+    ins = x.get("insects"); live, second = (f"{INSECTS}/FVS{v.lower()}",) * 2 if ins else (f"{ORACLES}/FVS{v.lower()}_up", f"{REPAIRED}/FVS{v.lower()}")
+    t = time.time(); rc, why = fvs(live, fresh("live"), x, limit); tl = time.time() - t; by = "insects" if ins else "live"
+    r2, why2 = (rc, why) if ins else fvs(second, fresh("repaired"), x, limit)
     rj, tj = w.run(v, fresh("jl"), x, limit); jl = isinstance(rj, int) and rj != 99
     r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=rc, ref=r2, jl=rj, tl=round(tl, 2), tj=round(tj, 2), new=w.new())
     diff = against("live", rc) if jl and rc is not None else None
-    if r2 is not None and jl:                                                # the reference is FVS with the repairs that FVSjl has too; "first": what live FVS has instead
+    if r2 is not None and jl and not ins:                                                # the reference is FVS with the repairs that FVSjl has too; "first": what live FVS has instead
         d2 = against("repaired", r2)
         if diff or diff is None: r["first"] = diff[:6] if diff else why; by = "repaired"
         elif d2: by = "live, not repaired"                                   # equal to live FVS where the reference is not: a repair is missing in FVSjl

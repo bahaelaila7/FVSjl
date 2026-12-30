@@ -385,7 +385,7 @@ function ppe_instnd!(P::PpeRun)
     d = kr.dbstk::Union{Nothing,DbStack}                                 # GRINIT: DBINIT; each stand keeps its own /DBSTK/ (putstd.f, chput.f)
     d === nothing || (kr.dbstk = DbStack(copy(d.subnam), 0, d.wk4, d.sdi, d.ieqn, d.itodo, d.saved))      # the SAVEd locals are the program's
     reason = initialize!(s, kr, P.base; inherited_format = prev === nothing ? "" : prev.control.tree_format,
-                         inherited_seed = prev === nothing ? nothing : prev.rng.ss, inherited_jsp = prev === nothing ? nothing : prev.coef.code_alpha)
+                         inherited_seed = prev === nothing ? nothing : prev.rng.ss, inherited_jsp = prev === nothing ? nothing : prev.coef.code_alpha, expand = false)
     ppe_template_merge!(s, tm)
     rcdset!(P.ms, Int(c.error_code))
     kr.rep_state = P.ms
@@ -403,6 +403,7 @@ function ppe_instnd!(P::PpeRun)
     P.ltmpad = false
     iy, ncyc, t.incyc = ppe_schedule!(P, s)
     ppe_set_years!(s, iy, ncyc)
+    opexpn!(s)                                                           # behind SCHED: the master may add cycles to those of the stand
     notre!(s); setup_growth!(s); compute_volumes!(s)
     crn_keep!(P, s, Int(cycle_year_at(c, 0)), true)
     t.cisn = lpad(ist, 4) * "0000000"
@@ -453,6 +454,7 @@ function ppe_begin!(P::PpeRun, t::PpeStand)
                          all_pf = P.hv.ihvext == 1)                      # external selection wants FMPOFL's kill also without the report
     t.run = sum_begin(devnull, s; period = 10, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
                       variant = variant_code(s.variant), date = P.date, time = P.time, header = false, col.kw...)
+    ppe_misprt!(P, t)                                                    # before the copies of ADDSTAND n and of a policy
     return
 end
 
@@ -536,6 +538,13 @@ function ppe_cycle_lists!(P::PpeRun, t::PpeStand)
     r2.kw = merge(r2.kw, (ncyc = t.icyc - 1,))
     sum_step!(r2, t.icyc - 1)
     inv ? (e[:inv_lists_out] = true) : mr_lists_written!(t.s)
+    return
+end
+"MISPRT of the cycle that is complete (grcend.f:53, instnd.f:334), for a stand that is split before its next step."
+function ppe_misprt!(P::PpeRun, t::PpeStand)
+    c = t.icyc - 1; y = Int(cycle_year_at(t.s.control, c))
+    _dm_report_active(t.s) || return
+    sum_misprt!(t.run, t.s, y, c); _mrep(t.s).e[:misprt] = y
     return
 end
 "A copy of the stand whose reports and rows go nowhere."

@@ -182,9 +182,19 @@ function _grinit_location!(s::StandState)
     return s
 end
 
+"OPEXPN (fvs.f:155, ppbase instnd.f): what has no date gets one for each cycle, once the cycles are known."
+function opexpn!(s::StandState)
+    opexpn_copies!(s)                              # the every-cycle copies, where something is scheduled during the run
+    opexpn_fire!(s)                                # SIMFIRE dated ≤ 0 ⇒ one per cycle
+    opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
+    s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
+    s.root_disease === nothing || opexpn_acts!(s, s.root_disease.acts, s.root_disease.act_done)
+    opexpn_econ!(s)
+end
+
 function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString;
                      inherited_format::AbstractString = "", inherited_seed::Union{Nothing,Float32} = nothing,
-                     inherited_jsp::Union{Nothing,Vector{String}} = nothing)
+                     inherited_jsp::Union{Nothing,Vector{String}} = nothing, expand::Bool = true)
     load_species_coefficients!(s, s.variant)      # BLOCK DATA (species, TREFMT, RNG seed)
     (inherited_jsp === nothing || inherited_jsp == s.coef.code_alpha) || set_jsp!(s, inherited_jsp)     # JSP is COMMON: what SPCODES made of it stays
     _init_merch_specs!(s)                         # grinit.f per-variant merch-spec defaults (before keywords)
@@ -271,12 +281,7 @@ function initialize!(s::StandState, kr::KeywordReader, base_path::AbstractString
     finalize_design!(s)                            # INITRE end: PI:=IPTINV, GROSPC
     build_cycle_schedule!(s)                       # fvs.f:103-135 IY, NCYC
     _tr_late(dftm_ops!, s, :tr_tmops, s; on = s.dftm !== nothing && rpt_on(s))          # fvs.f:145 TMOPS
-    opexpn_copies!(s)                              # the every-cycle copies, where something is scheduled during the run
-    opexpn_fire!(s)                                # fvs.f:155 OPEXPN: SIMFIRE dated ≤ 0 ⇒ one per cycle
-    opexpn_estab!(s)                               # … and TALLY*/STOCKADJ/SPECMULT/HTADJ dated ≤ 0
-    s.wpbr isa WpbrState && opexpn_acts!(s, s.wpbr.activities, s.wpbr.act_done)
-    s.root_disease === nothing || opexpn_acts!(s, s.root_disease.acts, s.root_disease.act_done)
-    opexpn_econ!(s)
+    expand && opexpn!(s)
     # initre.f:331 FVS38 is fatal: INITRE runs on into closed files, then fvs.f:100-101 RETURNs before the projection.
     s.control.fatal && return :fatal
     rpt_sitset_model(s)
