@@ -75,7 +75,9 @@ SPCTRN crosswalk. Ported from intree.f:240-263.
 function resolve_species(code::AbstractString, variant::AbstractVariant,
                          sp::SpeciesData, coef::SpeciesCoefficients)
     c = uppercase(strip(code))
-    isempty(c) && (c = "OT")
+    # base/intree.f reads a blank as OT; metric/base/intree.f:237-252 does not, so there it is the first species without a code of
+    # one of the three kinds (ON: 44, CH, which has no FIA code), else SPCTRN's default
+    isempty(c) && !(variant isa Union{Ontario,BritishColumbia}) && (c = "OT")
     # Numeric FIA codes arrive zero-padded to 3 chars from the FIA-DB reader ("72"→"072"),
     # but the variant coef stores them UNPADDED ("72"). Compare leading-zero-normalized so a
     # tree whose FIA code IS one of the variant's own species direct-matches here (intree.f:240)

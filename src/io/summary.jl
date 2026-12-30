@@ -363,10 +363,7 @@ function sum_begin(io::IO, s::StandState; period::Int = 5,
     # is the non-stockable expansion used for per-acre normalization below; SAMWT is the
     # stand's sampling weight, which FVS prints in the -999 header — e.g. 11, not 1.1.)
     sw = sample_wt === nothing ? s.plot.sample_weight : sample_wt
-    # FVS SAMWT default is 1.0 (a blank DESIGN sample-weight field ⇒ 1.0). When the points_inv
-    # fallback can't fire (points_inv 0), sample_weight stays 0; emit the 1.0 default so the
-    # header matches FVS.
-    sw <= 0f0 && (sw = 1f0)
+    sw < 0f0 && (sw = 1f0)              # not set and no points; a weight of 0 from the stand table stays 0 (dbsstandin.f:677, initre.f:337)
     tmoth = s.dftm isa DftmState && s.dftm.active       # it may change the number of cycles: write_sum_file writes the header last
     dest = header && tmoth ? (io, stand_id, mgmt_id, sw, variant, date, time) : nothing
     dest === nothing || (io = IOBuffer())

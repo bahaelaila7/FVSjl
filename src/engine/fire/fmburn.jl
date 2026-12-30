@@ -89,7 +89,7 @@ function fire_burn_moisture(s::StandState, fmois::Integer)::Matrix{Float32}
     s.control.cycle == 0 || return _fm_mois_moderate(s)
     return s.control.fm_mois[1] < 0f0 ? zeros(Float32, 2, 5) : copy(s.control.fm_mois)
 end
-_fm_mois_moderate(s) = (m = s.fire.params.potf[2].mois; m[1] >= 0f0 ? _moisture_matrix(m) : fuel_moisture(3, s.variant))
+_fm_mois_moderate(s) = (m = s.fire.params.potf[2].mois; potf_set(m[1]) ? _moisture_matrix(m) : fuel_moisture(3, s.variant))
 "MOIS as the stand leaves it to the next one of the run: FMPOFL's moderate pass once a cycle has run with FFE."
 fm_mois_left(s::StandState) = s.fire !== nothing && s.fire.active && s.control.cycle > 0 ? _fm_mois_moderate(s) : s.control.fm_mois
 
@@ -440,8 +440,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         if !s.control.cfim.on && Int(year) > cycle_year_at(s.control, 0) && !(s.variant isa SouthCentralOregon) &&
            Int(fs.pburnyr) != Int(year)
             pc = fs.params.potf[2]
-            _, prduf = fmcons_prburn(fs, pc.mois[1] >= 0f0 ? _moisture_matrix(pc.mois) : fuel_moisture(3, s.variant))
-            fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (pc.pab >= 0f0 ? pc.pab : 100f0) / 100f0
+            _, prduf = fmcons_prburn(fs, potf_set(pc.mois[1]) ? _moisture_matrix(pc.mois) : fuel_moisture(3, s.variant))
+            fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (potf_set(pc.pab) ? pc.pab : 100f0) / 100f0
         end
         (; burned = pile, exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = psmoke .* _FM_P2T,
            released = 0f0, totcon = 0f0)

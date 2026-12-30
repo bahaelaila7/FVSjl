@@ -40,7 +40,7 @@ function ffe_schedule_db_fuels!(s::StandState)
     isempty(p.ffe_fuel_photo) || (ffe_schedule!(s, 2548, 1, p.ffe_fuel_photo); p.ffe_fuel_photo = Float32[])   # :1055
     isempty(p.ffe_fuel_hard) || (ffe_schedule!(s, 2521, 1, p.ffe_fuel_hard); p.ffe_fuel_hard = Float32[])
     isempty(p.ffe_fuel_soft) || (ffe_schedule!(s, 2553, 1, p.ffe_fuel_soft); p.ffe_fuel_soft = Float32[])
-    p.fuel_model_input >= 0 && (ffe_schedule!(s, 2538, 1, Float32[p.fuel_model_input]); p.fuel_model_input = Int32(-1))        # :1082 FUELMODL
+    p.fuel_model_input == typemin(Int32) || (ffe_schedule!(s, 2538, 1, Float32[p.fuel_model_input]); p.fuel_model_input = typemin(Int32))        # :1082 FUELMODL
     return nothing
 end
 
@@ -129,6 +129,32 @@ function _fmusrfm_update!(s::StandState)
     return
 end
 
+"fmburn.f:127-228: one DEFULMOD activity into the fuel model table; false when one of its checks fails and nothing changes."
+function _defulmod_due!(s::StandState, fs::FireState, a)::Bool
+    p = a.params                                             # PRMS(1:13): model, SAV(3), live-woody SAV, loads, depth, mext, herb SAV/load
+    ifmd = Int(trunc(p[1]))
+    (1 <= ifmd <= 256) || return false                     # MXDFMD
+    load0, sav0, depth0, mext0 = fuel_model_resolved(s, ifmd)
+    xsur = zeros(Float32, 2, 3); xfml = zeros(Float32, 2, 3)
+    for i in 2:4; xsur[1, i - 1] = p[i] < 0f0 ? sav0[1, i - 1] : p[i]; end
+    xsur[2, 1] = p[5] < 0f0 ? sav0[2, 1] : p[5]
+    xsur[2, 2] = p[12] < 0f0 ? sav0[2, 2] : p[12]
+    sum(xsur) <= 0.0001f0 && return false                        # LOK = FALSE ⇒ OPDEL1
+    for i in 6:8; xfml[1, i - 5] = p[i] < 0f0 ? load0[1, i - 5] : p[i]; end
+    xfml[2, 1] = p[9] < 0f0 ? load0[2, 1] : p[9]
+    xfml[2, 2] = p[13] < 0f0 ? load0[2, 2] : p[13]
+    indd = count(>(0f0), xfml[1, :]); inl = count(>(0f0), xfml[2, :])
+    (indd <= 0 && inl <= 0) && return false
+    xdep = p[10] < 0f0 ? depth0 : p[10]; xdep < 0f0 && return false
+    xext = p[11] < 0f0 ? mext0 : p[11]; (xext < 0f0 || xext > 1f0) && return false
+    load = copy(load0); sav = copy(sav0)
+    for j in 1:3; sav[1, j] = Float32(trunc(Int, xsur[1, j])); load[1, j] = xfml[1, j]; end    # SURFVL is INTEGER (fmburn.f:225)
+    sav[2, 1] = Float32(trunc(Int, xsur[2, 1])); sav[2, 2] = Float32(trunc(Int, xsur[2, 2]))
+    load[2, 1] = xfml[2, 1]; load[2, 2] = xfml[2, 2]
+    fs.defulmod[Int32(ifmd)] = (load, sav, xdep, xext)
+    return true
+end
+
 # FMBURN's per-cycle activity handling that runs whether or not a fire is scheduled (fmburn.f:88-249): DROUGHT (2529) → IDRYB/IDRYE
 # (the FIRST one of the cycle only, fmburn.f:123 GOTO 406) and DEFULMOD (2539) → the SURFVL/FMLOAD/FMDEP/MOISEX table entries.
 function _fmburn_acts!(s::StandState)
@@ -143,28 +169,7 @@ function _fmburn_acts!(s::StandState)
         break
     end
     for a in ffe_find(s, 2539)
-        p = a.params                                             # PRMS(1:13): model, SAV(3), live-woody SAV, loads, depth, mext, herb SAV/load
-        ifmd = Int(trunc(p[1]))
-        ffe_done!(s, a)
-        (1 <= ifmd <= 256) || continue                     # MXDFMD
-        load0, sav0, depth0, mext0 = fuel_model_resolved(s, ifmd)
-        xsur = zeros(Float32, 2, 3); xfml = zeros(Float32, 2, 3)
-        for i in 2:4; xsur[1, i - 1] = p[i] < 0f0 ? sav0[1, i - 1] : p[i]; end
-        xsur[2, 1] = p[5] < 0f0 ? sav0[2, 1] : p[5]
-        xsur[2, 2] = p[12] < 0f0 ? sav0[2, 2] : p[12]
-        sum(xsur) <= 0.0001f0 && continue                        # LOK = FALSE ⇒ OPDEL1
-        for i in 6:8; xfml[1, i - 5] = p[i] < 0f0 ? load0[1, i - 5] : p[i]; end
-        xfml[2, 1] = p[9] < 0f0 ? load0[2, 1] : p[9]
-        xfml[2, 2] = p[13] < 0f0 ? load0[2, 2] : p[13]
-        indd = count(>(0f0), xfml[1, :]); inl = count(>(0f0), xfml[2, :])
-        (indd <= 0 && inl <= 0) && continue
-        xdep = p[10] < 0f0 ? depth0 : p[10]; xdep < 0f0 && continue
-        xext = p[11] < 0f0 ? mext0 : p[11]; (xext < 0f0 || xext > 1f0) && continue
-        load = copy(load0); sav = copy(sav0)
-        for j in 1:3; sav[1, j] = Float32(trunc(Int, xsur[1, j])); load[1, j] = xfml[1, j]; end    # SURFVL is INTEGER (fmburn.f:225)
-        sav[2, 1] = Float32(trunc(Int, xsur[2, 1])); sav[2, 2] = Float32(trunc(Int, xsur[2, 2]))
-        load[2, 1] = xfml[2, 1]; load[2, 2] = xfml[2, 2]
-        fs.defulmod[Int32(ifmd)] = (load, sav, xdep, xext)
+        ffe_done!(s, a; ok = _defulmod_due!(s, fs, a))           # fmburn.f:222-227 OPDONE, or OPDEL1 when a check fails
     end
     return
 end

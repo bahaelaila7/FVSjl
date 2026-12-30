@@ -393,11 +393,11 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
     rfk = Float32[0f0, 0f0]
     for (k, fmois) in enumerate((1, 3))
         pc = fs.params.potf[k]
-        mois = pc.mois[1] >= 0f0 ? _moisture_matrix(pc.mois) : fuel_moisture(fmois, s.variant)
-        prewnd = pc.wind >= 0f0 ? pc.wind : env[2k - 1]
-        potemp = pc.temp >= 0f0 ? pc.temp : env[2k]
-        burnseas = pc.season > 0 ? Int(pc.season) : 1
-        psburn = pc.pab >= 0f0 ? pc.pab : 100f0
+        mois = potf_set(pc.mois[1]) ? _moisture_matrix(pc.mois) : fuel_moisture(fmois, s.variant)
+        prewnd = potf_set(pc.wind) ? pc.wind : env[2k - 1]
+        potemp = potf_set(pc.temp) ? pc.temp : env[2k]
+        burnseas = potf_set(pc.season) ? Int(pc.season) : 1
+        psburn = potf_set(pc.pab) ? pc.pab : 100f0
         swind = unsafe_trunc(Int, prewnd)                                             # SWIND = INT(PREWND)
         fwind = Float32(swind) * wmult
         # fmpofl.f:125-136 sets the common FWIND = SWIND(FMOIS)·WMULT before CALL FMCFMD, so the dynamic fuel-model logic

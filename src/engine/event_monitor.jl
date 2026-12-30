@@ -1767,7 +1767,7 @@ function ev_fm_snap!(s::StandState, crb, released::Float32, hrv; vtrip::Bool = f
     cv = zeros(Float32, 17)
     if crb !== nothing
         cv[1] = crb.aboveground; cv[2] = crb.merch; cv[3] = crb.belowground
-        cv[4] = (fs !== nothing ? fs.user.crdcay : _FM_CRDCAY) > 0f0 ? crb.belowground_dead : -1f0   # fmcrbout.f:181
+        cv[4] = crb.belowground_dead
         cv[5] = crb.standing_dead; cv[6] = crb.down_wood; cv[7] = crb.forest_floor; cv[8] = crb.shrub_herb
         cv[9] = crb.total; cv[10] = crb.removed; cv[11] = released
     end

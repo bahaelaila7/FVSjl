@@ -102,6 +102,7 @@ function _dbs_forkod!(s::StandState, kod::Integer)
     prev = s.plot.user_forest_code; ran = s.control.forkod_ran
     kod != 0 && (s.plot.user_forest_code = Int32(kod))
     forkod_errgro!(s, kod)
+    s.variant isa Southern && (s.plot.user_forest_code = Int32(kod); sn_forkod!(s.plot, ran ? prev : 0))
     ran && kod != 0 && _forkod_keep!(s, prev)
     return
 end
@@ -126,8 +127,8 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         haskey(d, "STAND_ID") && ke(s, "(T12,'STAND_ID: ',A)", rstrip(p.stand_id))
     end
     # INV_YEAR (IY(1)) → first-cycle (start) year
-    iy = _fia_int(d, "INV_YEAR", 0); iy > 0 && (c.cycle_year[1] = Int32(iy))
-    _dbi(d, "INV_YEAR") === nothing || _dbl(s, "INV_YEAR: ", "T34,I6", _dbi(d, "INV_YEAR"))
+    iy = _dbi(d, "INV_YEAR")
+    iy === nothing || (c.cycle_year[1] = Int32(iy); _dbl(s, "INV_YEAR: ", "T34,I6", iy))
     rpt_on(s) && rpt_dbs_stand1(s, d)
     # KODFOR (dbsstandin.f:525-556; metric/vdbsqlite/dbsstandin.f:602-631 the same): the REGION*100+FOREST composite
     # when both are present — KT/WS/SN widen it to RFFDD (×100 + DISTRICT) and KT further to RFFDDCCC (×1000 +
@@ -153,7 +154,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # NC Uwharrie 81110 (region 8) — forkod runs for every stand, incl. DB input. Without it VOLEQDEF sees
     # region 7 ⇒ no R8 Clark equation ⇒ zero volume. (Shared with kw_stdinfo!.)
     rpt_on(s) && rpt_dbs_stand2(s, d)
-    s.variant isa Southern && sn_forkod!(p)   # full sn/forkod.f (remap + district normalization / default trap)
+    s.variant isa Southern && p.user_forest_code == 0 && sn_forkod!(p)   # no code at all; `_dbs_forkod!` has done the others
     # AGE (IAGE)
     _fia_present(d, "AGE") && (p.stand_age = Int32(_fia_int(d, "AGE", 0)))
     # ASPECT degrees → radians (TRNASP ×0.0174533); SLOPE percent → fraction (PLOT.F77)
@@ -667,7 +668,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
                 fj = strip(sp.fia[j])
                 if strip(sp.alpha[j]) == cc || fj == cc || strip(sp.plants[j]) == cc ||
                    (!isempty(ccn) && all(isdigit, fj) && lstrip(fj, '0') == ccn)
-                    isp = j; break
+                    isp = j; d["*SITE_SPECIES"] = j; break                       # for the echo: ISISP may come from HABTYP as well (BC)
                 end
             end
         end
@@ -756,8 +757,8 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         lfoto = ref != 4 && ref != 10 && 1 <= ref <= 32
         k = findfirst(==('\0'), code); k === nothing || (code = code[1:prevind(code, k)])
         code = lstrip(code, ' ')
-        if lfoto && !isempty(rstrip(code, ' '))
-            fkod = fmphotocode(ref, code)
+        if !isempty(rstrip(code, ' '))                         # looked up without a reference too
+            fkod = lfoto ? fmphotocode(ref, code) : -1
             dbg_any(s) && _tr_fmphotocode(s, ref, fkod, fmphoto_squeeze(code))
             fkod != -1 ? (p.ffe_fuel_photo = Float32[ref, fkod]) : rcdset!(s, 2)   # fmphotocode.f:647-651 RCDSET 2
         end
@@ -765,8 +766,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
     # FVS_StandInit FUEL_MODEL (dbsstandin.f:460): a fixed surface fuel model, scheduled as a FUELMODL activity of cycle 1
     # (fmusrfm.f LUSRFM). Missing ⇒ none; 0 is scheduled too (:1143) and stands for no fixed model.
     if _fia_present(d, "FUEL_MODEL")
-        fm = _fia_int(d, "FUEL_MODEL", -1)
-        fm >= 0 && (p.fuel_model_input = Int32(fm))
+        p.fuel_model_input = Int32(_fia_int(d, "FUEL_MODEL", 0))
     end
     ffe_schedule_db_fuels!(s)
     rpt_on(s) && rpt_dbs_stand3(s, d, hcols, hard, scols, soft)

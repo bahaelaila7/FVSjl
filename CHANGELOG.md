@@ -23,6 +23,14 @@ each compared with FVS in every table, report, tree list and picture.
 - **Data from a database (0.4.2 and 0.4.3):** a tree age of 0 is a known age and is written to the tree lists; a table with a `DBH` and a `DIAMETER` column is read from `DBH`; numbers stored as text are read up to
   the first other character; `MODEL_TYPE` sets the ORGANON version in OC and OP.
 - **Fire (0.4.2 and 0.4.3):** a `FUELMODL` list with a model 0 keeps the other models and their weights. FVSjl ended the list there.
+- **Fire (0.4.2 and 0.4.3):** an explicit 0 on `SNAGDCAY` leaves the snags of the ordinary mortality hard until the year after their death; a root decay rate of 0 on `CARBCALC` is reported as in FVS; a season,
+  wind speed, temperature or burned share of 0 or below on the `POTF...` keywords is used instead of the default.
+- **Fire (0.4.2 and 0.4.3):** a `DEFULMOD` whose values fail a check is listed as cancelled in the activity summary, as in FVS.
+- **Establishment (0.4.2 and 0.4.3):** `MECHPREP` and `BURNPREP` with the date 0 apply in every cycle. FVSjl applied them in the first cycle only.
+- **Root disease (0.4.2 and 0.4.3):** a stand that is tripled while its only root disease is in stumps waiting for spores no longer stops the program (seen in NC with two thinnings).
+- **OP (0.4.2 and 0.4.3):** a maximum stand density index above 1000 leaves the calibration of ORGANON at 1.00, as in FVS; OP and OC count the missing heights of trees with a broken top that ORGANON fills.
+- **Stand data (0.4.2 and 0.4.3):** a sampling weight of 0 stays 0; a photo code without a photo reference is reported and sets the exit code 20; in SN, an unknown location code keeps the forest of the code
+  before it; in ON, a tree without a species code is read as species 44, as in FVS.
 - **Expressions (0.4.2 and 0.4.3):** a `PARMS( )` list with fewer values than a fire keyword reads no longer stops the run; the missing values are 0. FVS takes them from memory that nothing has set.
 - **Root disease:** a dead tree with a missing height is no longer read as an infected stump, and the year in the table of the initial simulations is right for stands without trees.
 - **Establishment:** the habitat type in the `.es1` file is the code of the keyword or the stand data.

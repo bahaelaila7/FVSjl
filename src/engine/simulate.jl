@@ -51,10 +51,15 @@ function setup_calibrate!(s::StandState)
     rg_cratet_bare(s)
     dbg_findag_note!(s)
     s.calib.cal_sp_order = _cratet_iref(s)            # the order of the rows of FVS_CalibStats (dbscalib.f:124)
-    mr_calibration_open!(s)                           # its counts of missing heights and crowns include those PREPARE fills (KNTOHT/KNTOCR)
-    dbg_sec!(s, :sitear)                              # the text of PREPARE stands ahead of the calibration table
-    s.variant isa OregonCoast && oc_organon_prepare!(s)
-    s.variant isa Olympic && op_organon_prepare!(s)   # OP ORGANON NWO PREPARE (op/cratet.f) — dub valid-ORGANON HT/CR + ACALIB
+    if s.variant isa OregonCoast || s.variant isa Olympic                     # PREPARE and its text stand ahead of the calibration table
+        ht0 = copy(s.trees.height); cr0 = copy(s.trees.crown_pct)             # the counts of missing ones include those PREPARE fills
+        dbg_sec!(s, :sitear)
+        s.variant isa OregonCoast ? oc_organon_prepare!(s) : op_organon_prepare!(s)     # {oc,op}/cratet.f: dub HT/CR of the ORGANON trees + ACALIB
+        dbg_sec!(s, :cratet)
+        mr_calibration_open!(s, ht0, cr0)
+    else
+        mr_calibration_open!(s)
+    end
     (s.variant isa OregonCoast || s.variant isa Olympic) && (dbg_sec!(s, :heights); dbg_prepare_crowns!(s))
     s.control.crn_lstart_pass = cr_any_missing_crown(s)   # cratet.f MISSCR (live + cycle-0 dead ICR≤0), after PREPARE, before any dub
     crn_lstart_species!(s)

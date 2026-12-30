@@ -635,7 +635,7 @@ function stand_carbon_report(s::StandState; vtrip::Bool = false)
         v1 *= _TITOTM; v2 *= _TITOTM; v3 *= _TITOTM; v4 *= _TITOTM; v5 *= _TITOTM; v6 *= _TITOTM; v7 *= _TITOTM; v8 *= _TITOTM
     end
     total = v1 + v3 + v5 + v6 + v7 + v8
-    (s.fire !== nothing ? s.fire.user.crdcay : _FM_CRDCAY) > 0f0 && (total = total + v4)   # LDCAY (dead-root decay on, CRDCAY>0)
+    (s.fire !== nothing ? s.fire.user.crdcay : _FM_CRDCAY) > 0f0 ? (total = total + v4) : (v4 = -1f0)   # LDCAY (dead-root decay on, CRDCAY>0); fmcrbout.f:178-182
     return (; aboveground = v1, merch = v2, belowground = v3, belowground_dead = v4,
             standing_dead = v5, down_wood = v6, forest_floor = v7, shrub_herb = v8, total = total)
 end

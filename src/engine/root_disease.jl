@@ -1996,7 +1996,8 @@ function rd_in_rrinit!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader
         v[4] >= 0f0 && (rd.prun[idi]   = lmtric ? v[4] / f : v[4])
     end
     (pr[5] && 0f0 <= v[5] <= 1f0) && (rd.rrincs[idi] = v[5])
-    ln(assigned ? 551 : 541, r.name, _RD_DISTYP[idi+1])
+    # rdin.f:574 takes a disease type of 0, prints DISTYP(0) for it and stores its numbers in front of arrays that start at 1; here type 1
+    ln(assigned ? 551 : 541, r.name, _RD_DISTYP[(pr[7] && trunc(Int, v[7]) == 0 ? 0 : idi) + 1])
     if linit
         lmtric ? ln(572, nc, rd.prkill[idi] / ACRE_TO_HA, rd.prun[idi] / ACRE_TO_HA) : ln(542, nc, rd.prkill[idi], rd.prun[idi])
     else
@@ -6080,9 +6081,11 @@ function rd_triple_driver!(rd::RootDiseaseState, nlive::Int)
     nlive <= 0 && return
     tparea = 0.0f0
     @inbounds for idi in Int(rd.minrr):Int(rd.maxrr); tparea += rd.parea[idi]; end
-    tparea == 0.0f0 && return                       # rdtrip.f TPAREA gate
     istep = Int(rd.istep)
     newn  = 3 * nlive
+    # RDTRIP's TPAREA gate: the copies get nothing, their slots keep what was in them. RDTREG may still run on them (LSPFLG, stumps
+    # that spores can reach), so the arrays must have the size of the list. MEASURED NC 449720296489998, two thinnings and 3 trees left.
+    tparea == 0.0f0 && (rd.driver = _rd_resize_driver!(rd, d, newn); return)
     dn = rd_build_driver!(rd, newn)
     # Copy the parent records (1..nlive) intact + all center/stump (non-record) arrays.
     m = min(nlive, d.n)

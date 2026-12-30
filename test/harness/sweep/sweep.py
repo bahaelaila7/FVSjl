@@ -151,6 +151,9 @@ def compare(a, b, used=None, only=None):
                 for j, col in enumerate(ca):
                     if col == "CaseID" or col in UNLIKE.get(t, ()): continue
                     bad = [(x[j], y[j]) for x, y in zip(ra, rb) if x[j] != y[j]]
+                    if bad and t.startswith("FVS_Stats_Species") and col.startswith("Species") and "SPCODES" in key.upper():      # dbsstats.f compares two letters: for a code of three or four its three names are not set
+                        k = cb.index("SpeciesFVS"); left = [(x[j], y[j]) for x, y in zip(ra, rb) if x[j] != y[j] and len(str(y[k]).strip()) <= 2]
+                        if len(left) < len(bad): used.add("names of a long species code"); bad = left
                     if bad: out.append((t, col, len(bad), f"{bad[0][0]} {bad[0][1]}"))
         else:
             sa, sb = {}, {}; la, lb = lines(a, f, key, seen=sa), lines(b, f, key, seen=sb)

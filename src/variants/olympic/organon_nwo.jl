@@ -888,7 +888,7 @@ ACALIB(2,·) (crown — consumed by CROWGRO). `si_1`/`si_2` are the RAW site ind
 function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vector{Float32},
         cr0::Vector{Float32}, expan0::Vector{Float32}, ntrees::Int, npts::Int, stage::Int,
         bhage::Int, si_1::Float32, si_2::Float32; acalib0::Union{Nothing,Matrix{Float32}}=nothing, ieven::Int=1,
-        radgro::Union{Nothing,Vector{Float32}}=nothing, ver::Int = 2)
+        radgro::Union{Nothing,Vector{Float32}}=nothing, ver::Int = 2, msdi::NTuple{3,Float32} = (0f0, 0f0, 0f0))
     ib = 3; nspn = 11
     dbh = copy(dbh0); ht = copy(ht0); cr = copy(cr0); expan = copy(expan0)
     spgrp = Vector{Int32}(undef, ntrees)
@@ -900,11 +900,11 @@ function op_prepare_nwo(species::Vector{Int32}, dbh0::Vector{Float32}, ht0::Vect
     end
     # EDIT stand/tree errors (op prepare.f:197-276, == the OC/SWO block in organon_prepare_swo): any SERROR/TERROR ⇒
     # PREPARE returns at once with TMPCAL = 1 and HT/CR as passed (no ORGANON dub). SERROR(6) EVEN ∧ BHAGE≤0 is the
-    # young even-aged stand (op/cratet.f:249 BHAGE = STAGE−6). SERROR 9 (MSDI > 1000) is not checked: the NWO
-    # PREPARE here is not handed MSDI (RVARS(3-5) = SDIDEF, which never exceeds 1000).
+    # young even-aged stand (op/cratet.f:249 BHAGE = STAGE−6). SERROR(9), organon/prepare.f:220-223: a maximum SDI
+    # above 1000 (`msdi` = RVARS(3-5)), which SDIMAX or the MAX_SDI column of the stand table can give.
     even0 = ieven == 1
     berr = ntrees < 1 || ntrees > MAXTRE || npts <= 0 || (si_1 <= 0f0 && si_2 <= 0f0) ||
-           (even0 && bhage <= 0) || (!even0 && bhage > 0) || (even0 && (stage - bhage) <= 1)
+           (even0 && bhage <= 0) || (!even0 && bhage > 0) || (even0 && (stage - bhage) <= 1) || any(>(1000f0), msdi)
     if !berr
         @inbounds for i in 1:ntrees
             if dbh[i] <= 0.09f0 || (ht[i] > 0f0 && ht[i] <= 4.5f0) || cr[i] > 1f0 || expan[i] < 0f0

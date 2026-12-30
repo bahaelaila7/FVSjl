@@ -1052,7 +1052,7 @@ function PlotData()
         zeros(Float32,MAXSP), zeros(Float32,MAXSP), zeros(Float32,MAXSP),
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
         Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
-        Int32(-1),                      # fuel_model_input (FVS_StandInit FUEL_MODEL; -1 = none)
+        typemin(Int32),                 # fuel_model_input (FVS_StandInit FUEL_MODEL; typemin = none)
         false, false,                    # rd_itype3, rcon_itype3
         Int32(0), false, Int32(-1),     # user_forest_type, forest_type_const, forkod_model_type
     )
@@ -1758,10 +1758,11 @@ mutable struct SnagList
     pbfris::Vector{Float32}       # PBFRIS/PBFRIH — the post-burn soft/hard fall rates FMSNAG stores per record in the
     pbfrih::Vector{Float32}       # burn year and the year after (fmsnag.f:182-190) and reuses through PBTIME
     softened::Vector{Bool}        # HARD(I) already .FALSE. when ITYPE last changed (`snag_latch_hard!`)
+    late::Vector{Bool}            # FMSADD ITYP 4, the ordinary mortality: added after FMSNAG had run for the year YRDEAD (fmkill.f:140-142)
     latch_year::Int32             # the first year FMSNAG ran with the current ITYPE (0 = ITYPE never changed)
 end
 SnagList() = SnagList(Int32[], Float32[], Float32[], Float32[], Float32[], Int32[], Int32[], Float32[], Float32[], Float32[], Float32[],
-                      Float32[], Float32[], Float32[], Bool[], Int32(0))
+                      Float32[], Float32[], Float32[], Bool[], Bool[], Int32(0))
 
 """
 Preallocated, reused work buffers for `book_mortality_snags!`'s FMSADD snag-record binning (fire path only).
@@ -1793,13 +1794,14 @@ POTFTEMP/POTFSEAS/POTFPAB) for the SEVERE and MODERATE scenarios of the FVS_PotF
 A field of −1 (moisture/wind/temp/pab) or 0 (season) means "use the hardcoded scenario default".
 """
 mutable struct PotFireCond
-    mois::NTuple{7,Float32}   # 7 fuel-moisture fractions (1hr/10hr/100hr/3+/duff/woody/herb); −1 = default
-    wind::Float32             # 20-ft wind (mi/h); −1 = default
-    temp::Float32             # air temperature (°F); −1 = default
-    season::Int32             # burn season 1-4; 0 = default
-    pab::Float32              # percent area burned; −1 = default
+    mois::NTuple{7,Float32}   # 7 fuel-moisture percents (1hr/10hr/100hr/3+/duff/woody/herb); −Inf = default
+    wind::Float32             # 20-ft wind (mi/h); −Inf = default, here and below: every number of a card counts
+    temp::Float32             # air temperature (°F)
+    season::Int32             # burn season 1-4; typemin = default
+    pab::Float32              # percent area burned
 end
-PotFireCond() = PotFireCond(ntuple(_ -> -1f0, 7), -1f0, -1f0, Int32(0), -1f0)
+PotFireCond() = PotFireCond(ntuple(_ -> -Inf32, 7), -Inf32, -Inf32, typemin(Int32), -Inf32)
+potf_set(x) = x isa Int32 ? x != typemin(Int32) : x > -Inf32
 
 """
 Overridable FFE (Fire & Fuels Extension) model parameters — the scalar coefficients that

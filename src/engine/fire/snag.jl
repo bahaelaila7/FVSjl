@@ -115,7 +115,7 @@ non-positive density.
 """
 function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, year::Integer;
                    bolevol::Float32 = 0f0, height::Float32 = 0f0, yrdead::Integer = year,
-                   htcur::Float32 = -1f0, fallvol::Float32 = -1f0, slot::Int = 0)
+                   htcur::Float32 = -1f0, fallvol::Float32 = -1f0, slot::Int = 0, late::Bool = false)
     density > 0f0 || return
     sn = fs.snags
     if slot > 0                                    # FMSADD reuses an emptied record (fmsadd.f:47-56, see fmsadd_bin!)
@@ -127,7 +127,7 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
         sn.bolevol[slot] = bolevol; sn.fallvol[slot] = fallvol >= 0f0 ? fallvol : bolevol
         sn.height[slot] = height; sn.htcur[slot] = htcur > 0f0 ? htcur : height
         sn.htcur_soft[slot] = sn.htcur[slot]            # HTIS = HTIH at creation (fmsadd.f:414-417, :433-436)
-        sn.pbfris[slot] = 0f0; sn.pbfrih[slot] = 0f0; sn.softened[slot] = false
+        sn.pbfris[slot] = 0f0; sn.pbfrih[slot] = 0f0; sn.softened[slot] = false; sn.late[slot] = late
         return
     end
     # SNAGPSFT: a PSOFT fraction of the new snags is soft at creation (default 0 ⇒ all hard).
@@ -144,7 +144,7 @@ function add_snag!(fs::FireState, sp::Integer, dbh::Float32, density::Float32, y
     push!(sn.den_hard, hard);  push!(sn.den_soft, soft)
     push!(sn.origden, density);  push!(sn.year, Int32(year)); push!(sn.yrdead, Int32(yrdead))
     push!(sn.bolevol, bolevol);  push!(sn.fallvol, fv);  push!(sn.height, height); push!(sn.htcur, hc); push!(sn.htcur_soft, hc)
-    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false)
+    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false); push!(sn.late, late)
     return
 end
 
@@ -154,7 +154,7 @@ function add_empty_snag!(fs::FireState, sp::Integer, year::Integer; yrdead::Inte
     push!(sn.sp, Int32(sp)); push!(sn.dbh, 0f0); push!(sn.den_hard, 0f0); push!(sn.den_soft, 0f0)
     push!(sn.origden, 0f0); push!(sn.year, Int32(year)); push!(sn.yrdead, Int32(yrdead))
     push!(sn.bolevol, 0f0); push!(sn.fallvol, 0f0); push!(sn.height, 0f0); push!(sn.htcur, 0f0); push!(sn.htcur_soft, 0f0)
-    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false)
+    push!(sn.pbfris, 0f0); push!(sn.pbfrih, 0f0); push!(sn.softened, false); push!(sn.late, false)
     return
 end
 
@@ -240,7 +240,7 @@ function fmsadd_bin!(s::StandState, items, year::Integer; yrdead::Integer = year
         end
         bv, fv = bolefn(k[1], r[2], r[3])
         add_snag!(fs, k[1], r[2], r[1], year; bolevol = bv, fallvol = fv, height = r[3],
-                  htcur = ityp == 3 ? r[4] : r[3], yrdead = yrdead, slot = j)
+                  htcur = ityp == 3 ? r[4] : r[3], yrdead = yrdead, slot = j, late = ityp == 4)
         j == 0 && push!(ctx.taken, length(fs.snags.sp))
     end
     recno === nothing || _tr_fmsadd_recs(s, keys3, recno)
@@ -581,6 +581,7 @@ function _snag_hard_flag(s::StandState, i::Int, iyr::Integer)::Bool
     sn = s.fire.snags
     sn.softened[i] && return false
     (iyr - 1) >= max(Int(s.control.cycle_year[1]), Int(sn.latch_year)) || return true
+    sn.late[i] && iyr - 1 <= sn.yrdead[i] && return true       # no FMSNAG since it was added: shows with a decay time of 0 (SNAGDCAY 0)
     sp = Int(sn.sp[i])
     dcx = get(s.fire.params.snag_decayx_ovr, Int32(sp), coef_col(s.coef, :snag_decayx)[sp])
     return Float32(iyr - 1 - Int(sn.yrdead[i])) < _snag_dktime(s, sp, sn.dbh[i], dcx)

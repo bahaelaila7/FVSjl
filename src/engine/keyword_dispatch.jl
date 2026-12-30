@@ -1198,9 +1198,13 @@ function _sn_forkod_kodist(ifordi::Int, d::Int)::Int
     ifordi == 812 ? ((d < 1 || d == 4 || d > 5) ? 1 : d) :
                     ((d < 1 || d == 2 || d == 5 || d == 6 || d > 8) ? 3 : d)   # 813 (forkod.f:503-505 ELSE)
 end
-function sn_forkod!(p)
+# `prev`: the code that the FORKOD before this one left (0: none ran). An unknown forest keeps its IFOR and KODIST: JFOR(20) = 701.
+function sn_forkod!(p, prev::Integer = 0)
+    ix = p.forest_idx
+    ix == 20 && p.user_forest_code == 81110 && return     # Fort Bragg (forkod.f CASE 701) already final
+    ix in (14, 15, 20) && (p.forest_idx = Int32(0))
     sn_forkod_remap!(p)
-    p.forest_idx == 20 && return                          # Fort Bragg (forkod.f CASE 701) already final
+    p.forest_idx == 20 && return
     k = Int(p.user_forest_code)
     ifordi = div(k, 100)
     if k in (905, 908)                                    # forkod.f CASE (905,908) (after the :183-188 collapse of 905xx/908xx):
@@ -1211,7 +1215,8 @@ function sn_forkod!(p)
     if 801 <= ifordi <= 813
         p.user_forest_code = Int32(ifordi * 100 + _sn_forkod_kodist(ifordi, k - ifordi * 100))
     else
-        p.user_forest_code = Int32(80106)                 # FORFOUND=.FALSE. ⇒ JFOR(1)*100 + KODIST 6
+        p.user_forest_code = prev == 0 ? Int32(80106) : ix == 20 ? Int32(70110) : Int32(prev)      # FORFOUND=.FALSE. ⇒ JFOR(IFOR)*100 + KODIST; at the start IFOR 1, KODIST 6
+        prev == 0 || (p.forest_idx = ix)
     end
     return
 end
@@ -1437,19 +1442,19 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # SN: the full FORKOD (pseudo-code remap + final evaluation: district normalization and the FORFOUND=.FALSE.
     # trap ⇒ 80106 Talladega for a blank/foreign code such as sn.key's KODFOR=0 or 118 — live-stamp-confirmed
     # 841CLKE, same as snt01). Other variants keep the bare pseudo-code remap (forest 701 ⇒ NC Uwharrie 81110).
-    fk && _stdinfo_forkod!(s)    # no FORKOD for a blank forest field (initre.f:887, see above)
+    fk && _stdinfo_forkod!(s, ran ? prev : 0)    # no FORKOD for a blank forest field (initre.f:887, see above)
     rpt_on(s) && _echo_stdinfo(s, rec)
     return
 end
 
 # The FORKOD that STDINFO runs on a non-blank forest field (initre.f:889) and that PROCESS runs when KODFOR is still 0
 # (initre.f:383 `IF(KODFOR .EQ. 0)CALL FORKOD`, e.g. sn.key's blank-forest STDINFO ⇒ FVS03 + KODFOR 80106).
-function _stdinfo_forkod!(s::StandState)
+function _stdinfo_forkod!(s::StandState, prev::Integer = 0)
     p = s.plot
     # SN's own FORKOD only — every other variant runs its own forkod.f (its xx_forkod! at site setup). The SN pseudo-code
     # remap used to run for all of them: AK STDINFO 701 (forkod CASE → British Columbia) became SN's Fort Bragg 81110
     # (MEASURED FVSak_up ak_htgmult STDINFO 701: every .sum row off).
-    s.variant isa Southern && sn_forkod!(p)
+    s.variant isa Southern && sn_forkod!(p, prev)
     # canada/bc/forkod.f is `KODFOR = 0` (BC locates by BEC, not forest): STDINFO's field 1 never survives (MEASURED FVSbc_up
     # STDINFO 701.0: FVS_InvReference LocationCode 0).
     s.variant isa BritishColumbia && (p.user_forest_code = 0)
@@ -3467,7 +3472,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             (0f0 <= pct <= 100f0) || (rpt_keydmp(s, kr, r); errgro!(s, 4); continue)
             op_new!(s, yr, ic, (pct,))
             rpt(s, "(/A8,'   DATE/CYCLE=',I5,'; % PLOTS=',F6.1)", r.name, yr, pct)
-            push!(sched, ScheduledActivity(max(Int32(1), yr), ic, (Float32(yr), pct, 0f0, 0f0, 0f0, 0f0)))
+            push!(sched, ScheduledActivity(yr, ic, (Float32(yr), pct, 0f0, 0f0, 0f0, 0f0)))      # 0 = every cycle (`opexpn_estab!`)
         elseif k == "NOINGROW"                                # esin.f opt 22: disable automatic ingrowth
             s.estab.lingrw = false                            # (FVS parses these INSIDE the ESTAB packet, not top-level)
             estb && xe(s, b, 3110, r.name, "INGROWTH", " NOT ")
@@ -4223,12 +4228,13 @@ function opexpn_fire!(s::StandState)
 end
 
 # OPEXPN (base/opexpn.f, fvs.f:155) for the establishment activities whose ESNUTR consumers walk the schedule by date and
-# keep a per-activity done/deleted status: TALLY/TALLYONE/TALLYTWO (427-429), STOCKADJ (440), SPECMULT (95), HTADJ (442), SPROUT (450).
+# keep a per-activity done/deleted status: TALLY/TALLYONE/TALLYTWO (427-429), STOCKADJ (440), SPECMULT (95), HTADJ (442), SPROUT (450),
+# BURNPREP and MECHPREP (491, 493).
 # An activity dated ≤ 0 is removed and copied once per cycle, dated IY(ICYC), appended after every keyword-time activity
 # (STEP04-05: the copies take ISEQ beyond the originals, so OPSORT puts them after a same-year dated card), cycle by
 # cycle in the originals' (date, input) order. MEASURED FVSie_up: STOCKADJ 0 0.3 + STOCKADJ 2017 0.9 ⇒ 0.3 every cycle;
 # TALLY 0 2000 ⇒ "DONE IN 2016", the 2017 copy "DELETED OR CANCELED", tallies at 2026 and 2036.
-const _OPEXPN_ESTAB = (Int32(95), Int32(427), Int32(428), Int32(429), Int32(440), Int32(442), Int32(450))
+const _OPEXPN_ESTAB = (Int32(95), Int32(427), Int32(428), Int32(429), Int32(440), Int32(442), Int32(450), Int32(491), Int32(493))
 function opexpn_estab!(s::StandState)
     at = s.estab.addtrees; undated = [a for a in at if a.idt <= 0]            # ADDTREES
     filter!(a -> a.idt > 0, at)
@@ -4796,8 +4802,7 @@ function _potf_echo(s::StandState, r::KeywordRecord, fmt::Int, fld::Symbol, f)
     rpt_on(s) || return
     env = potfire_env(s.variant)
     d = fld === :wind ? (env[1], env[3]) : fld === :temp ? (env[2], env[4]) : fld === :season ? (1, 1) : (100f0, 100f0)
-    unset = fld === :season ? 0 : -1
-    xe(s, :fmin, fmt, r.name, [f((q = getfield(s.fire.params.potf[k], fld); q == unset ? d[k] : q)) for k in 1:2])
+    xe(s, :fmin, fmt, r.name, [f((q = getfield(s.fire.params.potf[k], fld); potf_set(q) ? q : d[k])) for k in 1:2])
     return
 end
 

@@ -940,7 +940,7 @@ end
 # the PLANTS list was met.
 function rpt_species_note(s, noted::Vector{String}, code, idx::Int, fmt::Int)
     c = uppercase(strip(code)); isempty(c) && !_metric_variant(s.variant) && (c = "OT"); sp = s.species     # base/intree.f:383; metric/base has no such line
-    nz(x) = !isempty(x) && all(isdigit, x) ? lstrip(x, '0') : x
+    nz(x) = !isempty(x) && all(isdigit, x) ? something(findfirst(!=('0'), x), 0) == 0 ? "0" : lstrip(x, '0') : x      # "0" is not a blank FIA code
     idx in 1:length(sp.alpha) && (c == strip(s.coef.code_alpha[idx]) || nz(c) == nz(strip(sp.fia[idx]))) && return
     if idx in 1:length(sp.alpha) && c == strip(sp.plants[idx])
         _mrep(s).e[:lfia] = true; return
@@ -970,7 +970,11 @@ function rpt_forkod!(s, k::Int, known::Bool)
         i = div(k, 100); i in (905, 908, 836, 824, 860, 835, 701) && (k = i)
         if haskey(m.code, k); rpt(s, m.code[k][2])
         elseif k in (905, 908); rpt(s, m.miss, k, 1)
-        elseif !known; errgro!(s, 3); rpt(s, m.miss, jfor(e[:ifor]), 6)
+        elseif !known; errgro!(s, 3); rpt(s, m.miss, jfor(e[:ifor]), get(e, :kodist, 6))
+        end
+        if known
+            kk = get(_SN_FORKOD_REMAP, k, k); f = div(kk, 100)
+            e[:ifor], e[:kodist] = k == 701 ? (20, 10) : k == 905 ? (14, 1) : k == 908 ? (15, 1) : (f - 800, _sn_forkod_kodist(f, kk - 100 * f))
         end
         return
     elseif v isa Kootenai
@@ -1138,7 +1142,7 @@ function rpt_dbs_stand3(s, d, hcols, hard, scols, soft)
     sc = uppercase(strip(_fia_coltext(d, "SITE_SPECIES", 10)))
     if !isempty(sc)
         length(sc) == 2 && all(isdigit, sc) && (sc = "0" * sc)
-        if is > 0; ke(s, "(T12,'SITE_SPECIES: ',T30,A,' MAPPED TO INTERNAL CODE: ',A)", _adjr(sc, 10), nsp1(is))
+        if haskey(d, "*SITE_SPECIES"); ke(s, "(T12,'SITE_SPECIES: ',T30,A,' MAPPED TO INTERNAL CODE: ',A)", _adjr(sc, 10), nsp1(d["*SITE_SPECIES"]::Int))
         else; rpt(s, "(T12,'SITE_SPECIES: ',T30,A,' WAS NOT RECOGNIZED')", _adjr(sc, 10)); end
     end
     if (si = _dbr(d, "SITE_INDEX")) !== nothing
@@ -1166,7 +1170,7 @@ function rpt_dbs_stand3(s, d, hcols, hard, scols, soft)
     foto = p.ffe_fuel_photo
     if !isempty(strip(code))
         isempty(foto) && rpt(s, "(/1X,'*** FFE MODEL WARNING: INCORRECT ','PHOTO REFERENCE OR PHOTO CODE ENTERED.',/1X)")
-        ref in 1:32 && ref != 4 && ref != 10 && (code = fmphoto_squeeze(code) * (length(code) > 13 ? code[14:end] : ""))      # FMPHOTOCODE rewrites CFOTOCODE(1:13)
+        code = fmphoto_squeeze(code) * (length(code) > 13 ? code[14:end] : "")      # FMPHOTOCODE rewrites CFOTOCODE(1:13)
         ke(s, "(T12,'PHOTO_CODE:',T26,A:' CONVERTED TO CODE: ',I4)", _adjr(code, 15), isempty(foto) ? -1 : _ifx(foto[2]))
     end
     isempty(foto) ? ((ref !== nothing || !isempty(strip(code))) &&

@@ -93,8 +93,8 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     for (k, y) in fs.params.snag_htx, j in 1:4; 1 <= k <= size(c[:HTX], 1) && (c[:HTX][k, j] = y[j]); end
     s.variant isa SouthCentralOregon && fs.fuels_init && _w_sngcoe_so!(c)
     for (i, q) in enumerate(fs.params.potf)
-        q.mois[1] < 0f0 || (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j] * 0.01f0; end)
-        q.wind < 0f0 || (c[:PREWND][i] = q.wind); q.temp < 0f0 || (c[:POTEMP][i] = q.temp); q.season == 0 || (c[:POTSEAS][i] = q.season); q.pab < 0f0 || (c[:POTPAB][i] = q.pab)
+        potf_set(q.mois[1]) && (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j] * 0.01f0; end)
+        potf_set(q.wind) && (c[:PREWND][i] = q.wind); potf_set(q.temp) && (c[:POTEMP][i] = q.temp); potf_set(q.season) && (c[:POTSEAS][i] = q.season); potf_set(q.pab) && (c[:POTPAB][i] = q.pab)
     end
     for (k, (load, sav, dep, mext)) in fs.defulmod                          # DEFULMOD
         for i in 1:2, j in 1:4; c[:FMLOAD][k, i, j] = load[i, j]; c[:SURFVL][k, i, j] = _rst_cv(Int32, unsafe_trunc(Int32, sav[i, j])); end
@@ -151,7 +151,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     # snags; the volumes of the stems as FMSADD's trees had them
     sn = fs.snags; m = Int(val(c, :NSNAG)); bole = _r6_snag_bolefn(s)
     for (f, g) in _RST_SNAG; y = getfield(sn, g); resize!(y, m); copyto!(y, 1, c[f], 1, m); end
-    sn.year = copy(sn.yrdead); sn.softened = [c[:HARD][i] == 0 for i in 1:m]; sn.latch_year = Int32(_fm_next_year(s, code)); resize!(sn.bolevol, m); resize!(sn.fallvol, m)
+    sn.year = copy(sn.yrdead); sn.softened = [c[:HARD][i] == 0 for i in 1:m]; sn.late = fill(false, m); sn.latch_year = Int32(_fm_next_year(s, code)); resize!(sn.bolevol, m); resize!(sn.fallvol, m)
     for i in 1:m; (sn.bolevol[i], sn.fallvol[i]) = vol && sn.origden[i] > 0f0 ? bole(Int(sn.sp[i]), sn.dbh[i], sn.height[i]) : (0f0, 0f0); end
     fs.o_large = val(c, :LARGE); fs.o_small = val(c, :SMALL)                                # fmtret.f:372: OLARGE and OSMALL of the next FMTRET
     w = c[:CWD]; for j in 1:11, k in 1:2, l in 1:4; fs.cwd[j, k, l] = w[1, j, k, l] + w[2, j, k, l]; end
