@@ -2442,7 +2442,7 @@ function evmon!(s::StandState)
     s.control.evmon_cycle == Int32(fvscyc) && return
     conds = s.control.conditionals
     (isempty(conds) && isempty(s.control.compute_defs) && isempty(s.control.ev_x.parms_acts) && s.control.ev_x.ppe === nothing &&
-     s.control.ev_x.api === nothing) && !_dbg_evtstv_on(s) && (mr_op_setsite!(s); return)   # LEVUSE
+     s.control.ev_x.api === nothing) && !dbg_any(s) && (mr_op_setsite!(s); return)   # LEVUSE
     s.control.evmon_cycle = Int32(fvscyc)
     yr = Int(current_cycle_year(s))
     ev_opeval!(s, :grincr)                              # PARMS SETSITE/PRMFROST: OPGET at the top of GRINCR (grincr.f:92/206)

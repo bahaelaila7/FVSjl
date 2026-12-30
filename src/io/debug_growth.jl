@@ -276,17 +276,8 @@ _dbg_htgf_mults!(s) = rptl(s, "HTGF- IY(ICYC),XHMULT= ", Int(current_cycle_year(
 dbg_rmai(s)::Float32 = (m = _mrep(s); m === nothing || s.variant isa SouthCentralOregon ? s.plot.mai_adj : get!(() -> _dbg_maical(s, s.variant), m.e, :dbg_rmai))
 function dbg_rmai_set!(s)
     dbg_any(s) || return
-    e = _mrep(s).e; e[:dbg_rmai] = _dbg_maical(s, s.variant); s.trees.n > 0 && (e[:dbg_ndgf] = 0)
+    e = _mrep(s).e; e[:dbg_rmai] = _dbg_maical(s, s.variant)
     return
-end
-"""
-PFCOMP2 of ak/dgf.f as a call of DGF finds it: the routine sets it for a species with a permafrost equation only, and it is not a static. The
-program as built finds 2.10752307E+11 there, and 0 at the second call of the calibration (the same over all stands and runs compared).
-"""
-function dbg_ak_pf2(s)::Float32
-    e = _mrep(s).e; haskey(e, :dbg_ndgf) || return 2.10752307f11
-    e[:dbg_ndgf] += 1
-    return e[:dbg_ndgf] == 2 && dbg_icyc(s) == 1 ? 0f0 : 2.10752307f11
 end
 _dbg_maical(s, v) = s.plot.mai_adj
 _dbg_maical(s, ::BlueMountains) = bm_rmai(s.plot)

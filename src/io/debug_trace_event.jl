@@ -286,7 +286,7 @@ _dbg_instr(t::DbgAlg) = t.pc <= length(t.codes) ? t.codes[t.pc] : 0
 function dbg_ldx_in!(m, nx::Int)
     t = m.tr::DbgAlg; t.ldx || return
     k = _dbg_instr(t); rpt(t.s, "(/' IN EVLDX, INSTR=',I6,'; NXLDX=',I3)", k, nx)
-    if 1000 < k < (_metric_variant(t.s.variant) ? 7000 : 9000)
+    if 1000 < k < 9000
         rptl(t.s, "IN EVLDX, XLDREG(1)=PARMS(", k - 1000, ")", _opcom(t.s).parms[k-1000])
     elseif k < 1000
         rpt(t.s, "(' IN EVLDX, I, J=',2I4)", k % 100, k ÷ 100)
@@ -358,11 +358,12 @@ function dbg_evtstv_open!(s, iuserv::Int, phase::Int)
 end
 _dbg_t(d, j::Int, n::Int) = Float32[get(d, _DBG_TSTV[j][i], 0f0) for i in 1:n]
 function dbg_evtstv_g1!(s, yr::Int)
-    dbg(s, "EVTSTV") || return
+    dbg_any(s) || return
+    on = dbg(s, "EVTSTV")                                                                            # AGELST and the like live on in cycles without DEBUG
     c = s.control; d = c.ev_tstv; ic = dbg_icyc(s); y1 = Int(c.cycle_year[1]); iage = stand_iage(s); sv = dbg_saved(s)
     t = _dbg_t(d, 1, 50); t[19] = t[45] = t[47] = t[36] = 0f0
     ic < 1 && (t[13] = t[15] = t[16] = t[50] = 0f0)
-    rpt(s, "(' TSTV1='/10(I3,E11.3))", Iterators.flatten(enumerate(t))...)
+    on && rpt(s, "(' TSTV1='/10(I3,E11.3))", Iterators.flatten(enumerate(t))...)
     ic < 1 && return
     ios(j, i) = _ev_iosum(s, ic, i, j); age = d["AGE"]; mai = get(d, "MAI", 0f0)
     if ic == 1                                                                                       # evtstv.f:360-381
@@ -372,20 +373,20 @@ function dbg_evtstv_g1!(s, yr::Int)
     end
     last = get(sv, :agelst, 0f0)::Float32; tot = get(sv, :totrem, 0f0)::Float32; new = get(sv, :newstd, 0)::Int; flg = get(sv, :maiflg, 0)::Int
     zero_ = age - Float32(yr - Int(cycle_year_at(c, ic - 2))); age < last && (tot = 0f0)
-    rptl(s, " AGE,AGELST,TOTREM= ", age, last, tot)
-    rptl(s, " ICYC,IAGE,MAIFLG,NEWSTD,VARACD= ", ic, iage, flg, new, c.variant_code)
+    on && rptl(s, " AGE,AGELST,TOTREM= ", age, last, tot)
+    on && rptl(s, " ICYC,IAGE,MAIFLG,NEWSTD,VARACD= ", ic, iage, flg, new, c.variant_code)
     if zero_ == 0f0 || (flg == 1 && new != 1)
         new == 0 && (flg = 1)
     else
         cv = Float32(ios(5, ic)); age > last && (tot = Float32(ios(9, ic - 1)) + tot)
-        rptl(s, " CURVOL,TOTREM,AGE,BCYMAI= ", cv, tot, age, mai)
+        on && rptl(s, " CURVOL,TOTREM,AGE,BCYMAI= ", cv, tot, age, mai)
     end
     t2 = get(sv, :tstv2, zeros(Float32, 14))::Vector{Float32}
-    rptl(s, " TSTV205,TSTV206,TSTV214,TSTV209= ", t2[5], t2[6], t2[14], t2[9])
+    on && rptl(s, " TSTV205,TSTV206,TSTV214,TSTV209= ", t2[5], t2[6], t2[14], t2[9])
     t2[5] == 0f0 && t2[6] == 0f0 && t2[14] == 0f0 && t2[9] > 0f0 && (new = 1; tot = 0f0)
     zero_ == 0f0 && d["BTPA"] == 0f0 && (new = 1)
     sv[:agelst] = age; sv[:totrem] = tot; sv[:newstd] = new; sv[:maiflg] = flg
-    rpt(s, "(' TSTV3(1/12)=',12E10.3)", _dbg_t(d, 3, 12)...)
+    on && rpt(s, "(' TSTV3(1/12)=',12E10.3)", _dbg_t(d, 3, 12)...)
     return
 end
 function dbg_evtstv_g2!(s)

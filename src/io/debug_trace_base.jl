@@ -419,8 +419,13 @@ _stkval_2(st, ss5, dmax, cf, t51, g5, tot) = (rptl(st, " IN STKVAL_2: DMXSS,DMAX
 
 "FORTYP as DISPLY calls it (disply.f: IXF = 2): the classification again, for its text; the stand keeps what it had."
 function dbg_fortyp!(s)
-    (dbg(s, "FORTYP") || dbg(s, "STKVAL")) || return
+    dbg_any(s) || return
     p = s.plot; m = _mrep(s); keep = (p.forest_type, p.size_class, p.stocking_class, haskey(m.e, :fortyp))
+    if !(dbg(s, "FORTYP") || dbg(s, "STKVAL"))                           # a later cycle's text starts from this IFORTP
+        compute_forest_type!(s; ls = dbg_icyc(s) == 0); dbg_saved(s)[:ifortp] = p.forest_type
+        p.forest_type, p.size_class, p.stocking_class = keep[1:3]; keep[4] || delete!(m.e, :fortyp)
+        return
+    end
     F = dbg(s, "FORTYP"); n = dbg_icyc(s)
     F && rptl(s, " IN FORTYP_1: ICYC,IXF,IFORTP = ", n, 2, get(dbg_saved(s), :ifortp, p.forest_type == 0 ? p.user_forest_type : p.forest_type))   # MODTYPE's until FORTYP finds one
     F && rptl(s, " IN FORTYP_2: CALLING STKVAL ...")

@@ -1085,19 +1085,19 @@ function rd_area!(rd::RootDiseaseState, lstart::Bool)
             ix1 = itrn0(cx - cr, scl); ix2 = itrn1(cx + cr, scl)
             iy1 = itrn0(cy - cr, scl); iy2 = itrn1(cy + cr, scl)
             if !(iyc <= 0 || iyc > igrid)
-                for ix in ix1:ix2
-                    (ix > 0 && ix <= igrid) && (lmem[ix, iyc] = true)
+                for ix in max(ix1, 1):min(ix2, igrid)
+                    lmem[ix, iyc] = true
                 end
             end
             if !(ixc <= 0 || ixc > igrid)
-                for iyy in iy1:iy2
-                    (iyy > 0 && iyy <= igrid) && (lmem[ixc, iyy] = true)
+                for iyy in max(iy1, 1):min(iy2, igrid)
+                    lmem[ixc, iyy] = true
                 end
             end
             ix1b = ixc + 1; ix3 = ix2 - 1
             if ix1b <= ix2
-                for ix in ix1b:ix3
-                    ixx = ixc + ixc - ix
+                for ix in ix1b:min(ix3, max(igrid, ixc + ixc - 1))        # further out both IX and IXX are off the grid: a target
+                    ixx = ixc + ixc - ix                                  # larger than the stand makes circles of 10^5 cells
                     x = Float32(ix - ixc) / scl
                     x > cr && continue
                     y2 = sqrt((cr * cr) - (x * x))
@@ -1105,8 +1105,7 @@ function rd_area!(rd::RootDiseaseState, lstart::Bool)
                     iy1b = iyc - itrn1(y2, scl)
                     iy1b <= 0 && (iy1b = 1)
                     iy1b > iy2b && continue
-                    for iyr in iy1b:iy2b
-                        iyr > igrid && continue
+                    for iyr in iy1b:min(iy2b, igrid)
                         (ix  >= 1 && ix  <= igrid) && (lmem[ix,  iyr] = true)
                         (ixx >= 1 && ixx <= igrid) && (lmem[ixx, iyr] = true)
                     end

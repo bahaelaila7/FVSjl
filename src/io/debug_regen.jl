@@ -1253,6 +1253,7 @@ function nc_rw_line!(s, sp, h)
 end
 function nc_rg_htg!(s, i, sp, h, ba, relht, cr, con, xrhgro)
     si = s.plot.sp_site_index[sp]; xba = ba <= 0f0 ? 0.1f0 : ba; nc_rw_line!(s, sp, h)
+    NC_HG_IMETH[sp] == 2 && (xba = max(xba, 5f0))                          # htgr5.f:39 raises its argument
     rptl(s, "AFTER HTGR5 I,ISPC,XSITE,XBA,HTGR,", "RELHT,CR,CON,XRHGRO=", i, sp, si, xba, nc_htgr5(sp, si, ba, relht, cr, h), relht, cr, h, con, xrhgro)
 end
 

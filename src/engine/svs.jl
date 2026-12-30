@@ -1869,6 +1869,26 @@ function svs_cut_record!(s::StandState, i::Integer, prem::Float32)
     return nothing
 end
 
+"svcuts.f:54-97: drop the objects of the records that the cut emptied (IND2(I) < 0, cuts.f:1601-1640: PROB is 0), and IOBJTP 0."
+function _svcuts_drop!(sv::SVSState, t)
+    n = t.n
+    any(i -> t.tpa[i] <= 0f0, 1:n) || return                              # IVAC = 0
+    iput = 0
+    for k in 1:sv.nsvobj
+        tp = sv.iobjtp[k]
+        ldrop = tp != 4 && (tp == 0 || (tp == 1 && 0 < sv.is2f[k] <= n && t.tpa[sv.is2f[k]] <= 0f0))
+        if ldrop
+            iput == 0 && (iput = k)
+        elseif iput > 0 && iput < k
+            sv.is2f[iput] = sv.is2f[k]; sv.xsloc[iput] = sv.xsloc[k]; sv.ysloc[iput] = sv.ysloc[k]
+            sv.iobjtp[iput] = sv.iobjtp[k]
+            iput += 1
+        end
+    end
+    iput > 0 && (sv.nsvobj = iput - 1)
+    return
+end
+
 """
     svs_svcuts!(s)
 
@@ -1879,7 +1899,10 @@ IOBJTP 0 left over (:54-80). Clears this CUTS's SSNG/DSNG/CTCRWN.
 function svs_svcuts!(s::StandState)
     sv = s.svs
     if !(sv isa SVSState)
-        dbg_any(s) && (_tr_svrmov_head(s, 4); _tr_svout_head(s, Int(current_cycle_year(s)), 2, "Post cutting"))
+        if dbg_any(s)                                                    # the objects of an earlier stand are dropped by this stand's cut
+            _tr_svrmov_head(s, 4); _tr_svout_head(s, Int(current_cycle_year(s)), 2, "Post cutting")
+            old = _tr_svold(s); old === nothing || _svcuts_drop!(old, s.trees)
+        end
         return nothing
     end
     t = s.trees; n = t.n
@@ -1889,22 +1912,7 @@ function svs_svcuts!(s::StandState)
     wk3 = s.control.ev_wk3; dbg_any(s) && length(wk3) >= n && (_mrep(s).e[:tr_wk3] = wk3)      # REMOVE, which only the trace reads
     _svrmov!(s, sv, prob, zeros(Float32, n), 4, yr)                      # svcuts.f:48
     _svout!(s, sv, yr, 2, "Post cutting"; icyc = Int(s.control.cycle) + 1)   # :52
-    ivac = count(i -> t.tpa[i] <= 0f0, 1:n)                              # IND2(I) < 0 ⇔ the cut zeroed PROB (cuts.f:1601-1640)
-    if ivac > 0
-        iput = 0
-        for k in 1:sv.nsvobj
-            tp = sv.iobjtp[k]
-            ldrop = tp != 4 && (tp == 0 || (tp == 1 && 0 < sv.is2f[k] <= n && t.tpa[sv.is2f[k]] <= 0f0))
-            if ldrop
-                iput == 0 && (iput = k)
-            elseif iput > 0 && iput < k
-                sv.is2f[iput] = sv.is2f[k]; sv.xsloc[iput] = sv.xsloc[k]; sv.ysloc[iput] = sv.ysloc[k]
-                sv.iobjtp[iput] = sv.iobjtp[k]
-                iput += 1
-            end
-        end
-        iput > 0 && (sv.nsvobj = iput - 1)
-    end
+    _svcuts_drop!(sv, t)
     fill!(sv.ssng, 0f0); fill!(sv.dsng, 0f0); fill!(sv.ctcrwn, 0f0)
     return nothing
 end

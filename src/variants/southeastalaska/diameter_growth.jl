@@ -88,7 +88,7 @@ function dgf!(s::StandState, ::SoutheastAlaska)
         rpt(s, "(/11(1X,F10.5))", view(c.dg_const, 1:23)..., zeros(Float32, 23)..., AK_DGLD..., AK_DGLNCR..., AK_DGDBAL...)
     end
     dbg_any(s) && dbg_dgf_calls!(s; zrd = D ? zrd : nothing)
-    sp0 = 0; dpf2 = D ? dbg_ak_pf2(s) : 0f0
+    sp0 = 0; dpf2 = 0f0                       # (unset in FVS until a species with a permafrost equation comes)
     @inbounds for k in 1:t.n
         i = D ? Int(ord[k]) : k
         d = t.dbh[i]
