@@ -66,7 +66,7 @@ function setup_calibrate!(s::StandState)
     dbg_any(s) && dbg_maical!(s)
     s.variant isa BritishColumbia && bc_cratet_site_adjust!(s)   # canada/bc cratet.f:70-110 PY 50-yr-base SITEAR
     dbg_sec!(s, :heights)
-    dbg_rmai_set!(s)                                  # MAICAL, after the site conversions
+    maical!(s)                                        # after the site conversions
     dub_missing_heights!(s)              # CRATET — dub HT=0 / resolve broken-top NORMHT
     apply_growth_input_types!(s)         # GROWTH IDG/IHTG=1/3 — past DBH/HT field ⇒ increment
     dbg_cratet_dense!(s)
@@ -188,7 +188,7 @@ function setup_calibrate!(s::StandState)
         dbg_sec!(s, :sitear)
         ie_cratet_site_adjust!(s)         # ie/cratet.f:80-118 LM/PY 50-yr-base SITEAR (TEMCCF from the tree list), once
         dbg_sec!(s, :rcon)
-        dbg_rmai_set!(s)
+        maical!(s)
         rcon_dgcons!(s, s.variant)                     # IE DGCON (DGHAB+DGFOR+MAPDSQ/MAPCCF+elev/slope-aspect+site adj), ATTEN=OBSERV
         compute_density!(s)               # current-stand density for the crown dub
         dbg_sec!(s, :crown)
@@ -358,7 +358,6 @@ function setup_calibrate!(s::StandState)
         dbg_sec!(s, :dgdriv)
         calibrate_diameter_growth!(s; scale = dgscale)
     elseif s.variant isa SouthCentralOregon
-        s.plot.mai_adj = _so_rmai(s)                   # so/cratet.f:86/129 MAICAL — CRATET only (RCON does not rerun it)
         dbg_sec!(s, :rcon)
         rcon_dgcons!(s, s.variant)                     # SO DGCON (33-species uncompressed; RMAI/maical + DGSIC/DGMAI Prognosis terms) — chunk 3
         dbg_sec!(s, :crown)

@@ -246,9 +246,7 @@ function _dbg_maical_in!(s, v, p, i)
 end
 function _dbg_maical_out!(s, v, p)
     if !(v isa CentralRockies)
-        r = v isa InlandEmpire ? _ie_rmai(s) : v isa EasternMontana ? _em_rmai(s) : v isa BlueMountains ? bm_rmai(p) :
-            v isa SouthCentralOregon ? _so_rmai(s) : v isa Teton ? _tt_rmai(s) : _ut_rmai(s)
-        rpt(s, "(' LEAVING SUBROUTINE MAICAL  CYCLE =',I5,5X,'RMAI =',F10.3)", dbg_icyc(s), r)
+        rpt(s, "(' LEAVING SUBROUTINE MAICAL  CYCLE =',I5,5X,'RMAI =',F10.3)", dbg_icyc(s), _maical(s, v))
     end
 end
 

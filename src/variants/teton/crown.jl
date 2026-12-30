@@ -165,7 +165,7 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
     # as-read at LSTART) — shared crown_isort, see crown_init.jl.
     isort = crown_isort(s; lstart = lstart)
     p_pccf = s.density.point_ccf
-    rmai = lstart ? _tt_rmai(s) : 0f0                    # RMAI stand constant, only used by the lstart dub
+    rmai = lstart ? p.mai_adj : 0f0                    # RMAI stand constant, only used by the lstart dub
     # #158 dead-heavy over-growth ROOT: FVS crown.f dubs missing crowns in SPECIES-MAJOR order
     # (`DO 70 ISPC=1,MAXSP; DO 60 I3=I1,I2; I=IND1(I3)`), so e.g. AS(sp6) is DUBSCR'd before LP(sp7). The
     # DUBSCR FCR=BACHLO(0,CRSD) draw is REJECTION-sampled with a SPECIES-specific SD, so the tree PROCESSING
@@ -281,7 +281,7 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
             end
             tpccf = (1 <= iitre <= length(pccf)) ? pccf[iitre] : 0f0
             iitre = Int(t.plot_id[i])
-            icri_round(_tt_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, _tt_rmai(s), s.control.dg_sd, s))
+            icri_round(_tt_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, s.plot.mai_adj, s.control.dg_sd, s))
         end
     end
     return s

@@ -300,7 +300,7 @@ function dgf!(s::StandState, ::EasternMontana)
                   EM_DGPCC1[sp] * dum1 * pccf +                   # em/dgf.f:559-560 two separate terms
                   EM_DGPCC2[sp] * dum2 * pccf
             D && rpt(s, "(/,' IN DGF AT LINE 178',9F12.5,/,' ',8F12.5,/,' ',5F12.5,//)", c.dg_const[sp], c.dg_cor[sp], c.dg_ccf[sp], relden,
-                     EM_DGLCCF[sp], _em_rmai(s), conspp, EM_DGLD[sp], ald, EM_DGBAL[sp], bal, cr, EM_DGCR[sp], EM_DGCRSQ[sp], c.dg_dsq[sp], d,
+                     EM_DGLCCF[sp], s.plot.mai_adj, conspp, EM_DGLD[sp], ald, EM_DGBAL[sp], bal, cr, EM_DGCR[sp], EM_DGCRSQ[sp], c.dg_dsq[sp], d,
                      EM_DGDBAL[sp], EM_DGPCCF[sp], pccf, dds, EM_DGLCCF[sp], alccf)
             dds < -9.21f0 && (dds = -9.21f0)
             wk2[i] = dds

@@ -3,9 +3,9 @@
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
 runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 
-## 0.4.3
+## Not yet released
 
-FVSjl 0.4.3 corrects the differences from FVS that the trial of the final certification sweep found: 2,491 stands with random combinations of keywords, reports and extensions in all 24 variants,
+FVSjl 0.4.4 corrects the differences from FVS that the trial of the final certification sweep found: 2,491 stands with random combinations of keywords, reports and extensions in all 24 variants,
 each compared with FVS in every table, report, tree list and picture.
 
 ### Changes that can affect results
@@ -13,6 +13,9 @@ each compared with FVS in every table, report, tree list and picture.
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
 - **Growth and mortality:** calibration with `READCORR` in SN, the eastern variants and OC; the site index of small aspen in BM, CI, EM, TT and UT after another stand; mortality limits of `SDIMAX` in WS, BC
   and OP; sprouts after a stand without trees; percentiles after a cut in SO; last digits of root disease sums and of some volume equations.
+- **Thinning:** `THINRDEN`, `THINRDSL`, `THINSDI` and `THINCC` together with `SETPTHIN`, if the stand as a whole has nothing to remove; `THINCC` by points with `CCADJ`; a `MINHARV` minimum for merchantable or sawlog
+  volume in BC and ON, where FVS keeps no such volume and cancels the cut.
+- **Site:** the mean annual increment of the site species stays as it was at the start of the run after a `SETSITE` (BM, EM, IE, TT, UT).
 - **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
 - **Volume:** `BFVOLUME` methods and board foot equations of `VOLEQNUM` together with `FIAVBC`; `FIXDG` and `FIXHTG` in OC.
 - **Fire:** `STATFUEL` in CA, NC, OC and WS; the crown ratio after a fire in the structure class; the shrub cover after two fires.
@@ -21,8 +24,9 @@ each compared with FVS in every table, report, tree list and picture.
 - **Landscape runs:** `MSPOLICY` with a value in field 5 writes the trace of the harvest policy, as in FVS.
 - **Root disease:** very large areas of infection no longer take minutes.
 - **Several stands in one run:** values that FVS keeps from one stand to the next (structure class settings, species codes, fuels, snags of the stand pictures) are kept in the same way.
-- **Stop and restart:** undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.
+- **Stop and restart:** the mean annual increment in SO, undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.
 - **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects.
+- **Library interface:** `fvsStandID` returns the control number of the stand.
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
 
 ### Corrected faults of FVS
@@ -47,6 +51,8 @@ intention is not clear is still the same as in FVS.
 - **Tables and reports:** `FVS_Climate` and `FVS_DM_Stnd_Sum_Metric` contain all cycles; `STANDIN`, `%FVSCASE%`, Event Monitor names and long commands in user SQL; status of point thinnings; several echo lines; names of output
   files when the keyword file is given without its extension.
 - **Library interface:** the attributes `agmd`, `plotsize` and `bapctile`, and plot size and cutting code of added trees.
+
+## 0.4.3
 
 ### Corrections in the web app
 

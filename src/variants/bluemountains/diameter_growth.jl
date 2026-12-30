@@ -88,7 +88,7 @@ function dgf!(s::StandState, ::BlueMountains)
     relden = p.relative_density
     ba = p.basal_area
     alba = ba > 0f0 ? flog(ba) : 0f0                              # dgf.f:370 ALOG(BA)
-    rmai = bm_rmai(p)                                           # maical.f RMAI=ADJMAI(ISPNUM(ISISP),SITEAR(ISISP),10) ≤128 (CRATET) — WP(sp1) DDSL term (dgf.f:417)
+    rmai = p.mai_adj                                            # maical.f RMAI=ADJMAI(ISPNUM(ISISP),SITEAR(ISISP),10) ≤128 (CRATET) — WP(sp1) DDSL term (dgf.f:417)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
     if D

@@ -107,7 +107,7 @@ function crown_ratio_update!(s::StandState, ::Utah; fint::Float32 = 10.0f0, lsta
     # as-read at LSTART) — shared crown_isort, see crown_init.jl.
     isort = crown_isort(s; lstart = lstart)
     p_pccf = s.density.point_ccf
-    rmai = lstart ? _ut_rmai(s) : 0f0
+    rmai = lstart ? p.mai_adj : 0f0
     # crown.f DO 70 ISPC … I=IND1(I3): SPECIES-MAJOR — the DUBSCR/RANN draws follow this order, not storage.
     cur_year = current_cycle_year(s)   # ut/crown.f CRNMULT block overwrites CRNMLT/DLOW/DHI per species
     @inbounds for i in species_major_order(s)
@@ -204,7 +204,7 @@ function crown_ratio_update!(s::StandState, ::Utah; fint::Float32 = 10.0f0, lsta
         end
         pt = Int(t.plot_id[i])
         tpccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
-        icri_round(_ut_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, _ut_rmai(s), s))
+        icri_round(_ut_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, s.plot.mai_adj, s))
     end
     return s
 end

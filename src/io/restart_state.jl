@@ -99,14 +99,6 @@ function rst_init(v::AbstractString)::FvsCommon
 end
 
 # ── writer ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-# RMAI, what MAICAL (<variant>/maical.f) leaves; the variants without a use for it have the value of GRINIT
-_rmai(s, _) = s.plot.mai_adj
-_rmai(s, ::BlueMountains) = bm_rmai(s.plot)
-_rmai(s, ::EasternMontana) = _em_rmai(s)
-_rmai(s, ::InlandEmpire) = _ie_rmai(s)
-_rmai(s, ::Teton) = _tt_rmai(s)
-_rmai(s, ::Utah) = _ut_rmai(s)
-
 "At stop point 7 SITSET and NOTRE have run; FVSjl settles the volume equations and standards of SITSET when the projection starts, so take them off a copy of the stand."
 function _common_of_7(K::KeyRun, nrpts::Int)::FvsCommon
     s = K.s::StandState; q = _sitset_copy(s); q.control.ev_x.mrep = s.control.ev_x.mrep; K.s = q
@@ -469,7 +461,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     x = s.control; setval!(c, :LTRIP, val(c, :ICYC) <= x.icl4 && n <= c.layout.par[:MAXTRE] ÷ 3 && !x.no_tripling)               # grincr.f:77
     ic = Int(val(c, :ICYC)); iy = c[:IY]; ic >= 1 && setval!(c, :OLDFNT, ic >= 2 ? iy[ic] - iy[ic-1] : inventory_fint(s))
     ic >= 1 && (setval!(c, :IFINT, iy[ic+1] - iy[ic]); setval!(c, :FINT, iy[ic+1] - iy[ic]))                                      # grincr.f:68
-    setval!(c, :RMAI, _rmai(s, s.variant))
+    setval!(c, :RMAI, s.plot.mai_adj)
     # The metric builds have the merchantable volume in WK1 only (canada/{bc,on}/vols.f): MCFV and SCFV stay zero.
     if _metric_variant(s.variant); fill!(c[:MCFV], 0f0); fill!(c[:SCFV], 0f0); code in (5, 7) || _rst_copy!(c[:WK1], s.trees.merch_cuft_vol, n)          # bc/grincr.f:381 takes PMRCFV from it
         s.variant isa Ontario && (fill!(c[:PMRCFV], 0f0); fill!(c[:PSCFV], 0f0)); end                       # MCFV of the cycle before (base/grincr.f:386)

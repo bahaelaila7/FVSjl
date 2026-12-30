@@ -299,7 +299,7 @@ _dbg_instr(t::DbgAlg) = t.pc <= length(t.codes) ? t.codes[t.pc] : 0
 function dbg_ldx_in!(m, nx::Int)
     t = m.tr::DbgAlg; t.ldx || return
     k = _dbg_instr(t); rpt(t.s, "(/' IN EVLDX, INSTR=',I6,'; NXLDX=',I3)", k, nx)
-    if 1000 < k < 7000
+    if 1000 < k < 9000
         rptl(t.s, "IN EVLDX, XLDREG(1)=PARMS(", k - 1000, ")", _opcom(t.s).parms[k-1000])
     elseif k < 1000
         rpt(t.s, "(' IN EVLDX, I, J=',2I4)", k % 100, k ÷ 100)
@@ -481,8 +481,10 @@ function dbg_evmon_sched!(s, i::Int, ien::Int, link::Int, ng::Int, k::Int, label
     rpt(s, "(' IN EVMON: IEVLST(1:3,',I3,')= ',3I4)", i, ien, link, ng)
     skip && return
     if link > 0 && c.lbsets
-        sl = something(c.stand_labels, String[]); set = join(sl, ", "); rpt(s, "(/' IN EVMON: LENSLS=',I5,' SLSET= ',A)", length(set), set)
-        if label !== nothing
+        sl = something(c.stand_labels, get(_mrep(s).e, :slset, nothing), String[]); set = join(sl, ", ")
+        label = label === nothing || isempty(label) ? sl : label                          # LBDSET gave it the stand's labels (lbdset.f:86-92)
+        rpt(s, "(/' IN EVMON: LENSLS=',I5,' SLSET= ',A)", length(set), set)
+        if !isempty(label)
             rpt(s, "(' IN EVMON: IALNK=',I3,' AGLSET=',A)", link, join(label, ", "))
             any(in(sl), label) || return
         end

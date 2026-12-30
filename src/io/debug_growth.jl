@@ -272,20 +272,20 @@ end
 _dbg_htgf_begin!(s) = rptl(s, "IN HTGF AT BEGINNING,HTCON=", _dbg_htcon1(s), "RMAI=", dbg_rmai(s), "ELEV=", s.plot.elevation)
 _dbg_xhmult(s) = Float32[active_multiplier(s.control, :htg, sp, current_cycle_year(s)) for sp in 1:nspecies(s.variant)]
 _dbg_htgf_mults!(s) = rptl(s, "HTGF- IY(ICYC),XHMULT= ", Int(current_cycle_year(s)), _dbg_xhmult(s))
-"RMAI: MAICAL sets it in CRATET (`dbg_rmai_set!`); kt/maical.f, which the other variants link, does nothing and leaves grinit.f's value."
-dbg_rmai(s)::Float32 = (m = _mrep(s); m === nothing || s.variant isa SouthCentralOregon ? s.plot.mai_adj : get!(() -> _dbg_maical(s, s.variant), m.e, :dbg_rmai))
-function dbg_rmai_set!(s)
-    dbg_any(s) || return
-    e = _mrep(s).e; e[:dbg_rmai] = _dbg_maical(s, s.variant)
-    return
-end
-_dbg_maical(s, v) = s.plot.mai_adj
-_dbg_maical(s, ::BlueMountains) = bm_rmai(s.plot)
-_dbg_maical(s, ::EasternMontana) = _em_rmai(s)
-_dbg_maical(s, ::InlandEmpire) = _ie_rmai(s)
-_dbg_maical(s, ::Teton) = _tt_rmai(s)
-_dbg_maical(s, ::Utah) = _ut_rmai(s)
-function _dbg_maical(s, ::SoutheastAlaska)                                     # ak/maical.f
+dbg_rmai(s)::Float32 = s.plot.mai_adj
+"""
+MAICAL ({v}/maical.f): RMAI, the adjusted mean annual increment of the site species. Only CRATET calls it, so a later SETSITE leaves it as it is, and
+a restarted run has it from the file. kt/maical.f, which the other variants link, does nothing and leaves grinit.f's value.
+"""
+maical!(s::StandState) = (s.plot.mai_adj = _maical(s, s.variant); nothing)
+_maical(s, ::SouthCentralOregon) = _so_rmai(s)
+_maical(s, v) = s.plot.mai_adj
+_maical(s, ::BlueMountains) = bm_rmai(s.plot)
+_maical(s, ::EasternMontana) = _em_rmai(s)
+_maical(s, ::InlandEmpire) = _ie_rmai(s)
+_maical(s, ::Teton) = _tt_rmai(s)
+_maical(s, ::Utah) = _ut_rmai(s)
+function _maical(s, ::SoutheastAlaska)                                     # ak/maical.f
     k = Int(s.plot.site_species); k == 0 && (k = 11); x = s.plot.sp_site_index[k]; x == 0f0 && (x = 80f0)
     return min(_adjmai((11, 19, 42, 71, 94, 94, 95, 98, 108, 242, 263, 264, 298, 350, 351, 375, 376, 741, 746, 747, 920, 928, 998)[k], x, 10f0), 128f0)
 end

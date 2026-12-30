@@ -540,7 +540,7 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
         tr && rptl(s, "AFTER 16 NIVAR,TTVAR,UTVAR,CRVAR= ", tsp in (1:12..., 14, 23), tsp in (13, 17), tsp in (15, 16, 18, 20, 21), tsp in (19, 22))
     end
     # ---- assembly (regent.f DO 30 ISPC / DO 25 I3, :683-1047) ----
-    rmai_v = _ie_rmai(s)
+    rmai_v = s.plot.mai_adj
     scale30 = Float32(ntyr) / yr                       # DO-30 SCALE = NTYR/YR (every group)
     ltrip = !lestb && stash !== nothing                # regent.f:1026 no tripling from ESTAB
     tsp = 0

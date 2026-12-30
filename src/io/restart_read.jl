@@ -271,7 +271,7 @@ const _RST_SUMF = (:cuft_vol => :OCVCUR, :merch_cuft_vol => :OMCCUR, :bdft_vol =
 const _RST_SUMF_REM = (:rem_tpa => :ONTREM, :rem_cuft => :OCVREM, :rem_mcuft => :OMCREM, :rem_scuft => :OSCREM, :rem_bdft => :OBFREM)
 function _r_density!(c::FvsCommon, s::StandState, code::Int)
     p = s.plot; d = s.density; n = Int(s.trees.n); k = s.calib; m = _mrep(s)
-    p.basal_area = val(c, :BA); p.relative_density = val(c, :RELDEN); p.avg_height = val(c, :AVH); p.qmd = val(c, :RMSQD)
+    p.mai_adj = val(c, :RMAI); p.basal_area = val(c, :BA); p.relative_density = val(c, :RELDEN); p.avg_height = val(c, :AVH); p.qmd = val(c, :RMSQD)
     m.before = Tuple(val(c, f) for f in (:ORMSQD, :OLDTPA, :OLDBA, :OLDAVH, :RELDM1)); m.after = Tuple(val(c, f) for f in (:ATAVD, :ATTPA, :ATBA, :ATAVH, :ATCCF))
     # OLDBA, RELDM1 (grincr.f:293-294): FVSjl has the pair of this cycle from the end of the last one on
     p.old_ba = code <= 2 ? p.basal_area : val(c, :OLDBA); p.relative_density_prev = code <= 2 ? p.relative_density : val(c, :RELDM1)

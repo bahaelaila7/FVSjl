@@ -181,12 +181,12 @@ function crown_ratio_update!(s::StandState, ::BlueMountains; fint::Float32 = 10.
     n = t.n
     if n == 0
         # bm/crown.f:112 IF((ITRN.LE.0).AND.(IREC2.LT.MAXTP1)) GO TO 74: an all-dead inventory still dubs the dead records' crowns.
-        lstart && _bm_dead_crown_dub!(s, bm_rmai(p))
+        lstart && _bm_dead_crown_dub!(s, p.mai_adj)
         return s
     end
     relden = p.relative_density; sdiac = crown_sdi
     p_pccf = s.density.point_ccf
-    rmai = lstart ? bm_rmai(p) : 0f0                        # maical RMAI (stand scalar) for the DUBSCR crown dub
+    rmai = lstart ? p.mai_adj : 0f0                        # maical RMAI (stand scalar) for the DUBSCR crown dub
     # bm/crown.f:136-170 — the CRNMULT keyword (a scheduled activity) overwrites CRNMLT/DLOW/DHI per
     # species; the CSV columns are the blkdat DATA defaults (1.0 / 0.0 / 99.0) it starts from.
     cur_year = current_cycle_year(s)
