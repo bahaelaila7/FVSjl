@@ -79,6 +79,8 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **Fire (LS, ON; 0.4.2 and 0.4.3):** the live fuels of a stand that has lost all its trees, with a forest type given by `MODTYPE`, are those of the smallest size class, as in FVS.
 - **Stop and restart (0.4.2 and 0.4.3):** a run that is stopped before the year of an `ADDTREES` card runs its command after the restart. The command of `ADDTREES` goes to the shell, as in FVS, so that it can contain quotes
   and redirections.
+- **Stop files in the format of FVS (BC, ON; 0.4.2 and 0.4.3):** the values a stand starts with are those of the corrected FVS: the height growth of trees with mistletoe (BC), the crown cover (ON), and the fire data of
+  four species (ON). FVS had 0 for them, and used it after a restart from a file written by FVSjl.
 - **Reports (BC, ON; 0.4.2 and 0.4.3):** after `CFVOLEQU` and `BFVOLEQU` the volumes in the report have the label of volumes that the user has changed, as in FVS.
 - **User SQL (0.4.2 and 0.4.3):** `%FVSCASE%` stands for the identifier of the case (`CaseID` of `FVS_Cases`), as in FVS. FVSjl gave the control number of the stand.
 - **Computed variables (0.4.2 and 0.4.3):** the row of `FVS_Compute` for a `COMPUTE` with the date 0 has the year 1, as in FVS.

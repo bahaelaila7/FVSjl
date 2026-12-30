@@ -36,8 +36,11 @@ The tables in data/restart are generated from the Fortran source. After a change
 python3 tools/restart/make_layout.py  <Fortran source>                         # layout.txt, dims.txt
 python3 tools/restart/make_rcon.py    <Fortran source> data/restart/rcon.txt
 python3 tools/restart/make_evnames.py <Fortran source> data/restart/evnames.txt
-julia --project tools/restart/make_init.jl <programs> <scratch folder>          # init.txt, from the live programs FVS<v>_up
+julia --project tools/restart/make_init.jl <programs> <scratch folder>          # init.txt, from FVS with the corrections (below)
 ```
+
+`<programs>` holds the reference programs (test/harness/sweep/reference) under the names FVS<v>_up, so that a stand continued by FVS has the corrected
+starting values. OC and OP are built without organon_maxtre.patch: its larger arrays change the layout of the file.
 
 ## Information lost in a restart
 
