@@ -3449,7 +3449,7 @@ FVS: [cover_species_maps.patch](patches/cover_species_maps.patch).
 ## metric/base/intree.f:229, 369 — a tree without a species code becomes commercial hardwood (ON; 2026-12-30, repaired in 0.4.4)
 
 base/intree.f turns a blank species code into OT at both places where it looks for the species (lines 235 and 383). The metric copy of the routine lacks the two lines. The blank is then compared with the codes of
-each species, and in ON it equals the first empty place of the FIA codes, number 44, commercial hardwood (FIAJSP, canada/on/blkdat.f:113-124). With OT the code is translated as in the other variants. In BC every
+each species, and in ON it equals the first empty place of the FIA codes, number 44, commercial hardwood (FIAJSP, canada/on/blkdat.f:113-124). With OT it is number 49, non-commercial hardwood. In BC every
 species has a code of each kind, and a blank gets the species of OT.
 
 **Divergence from stock FVS:** stands in ON with trees that have no species code. Correction for FVS: [metric_intree_blank_species.patch](patches/metric_intree_blank_species.patch).

@@ -114,7 +114,7 @@ intention is not clear is still the same as in FVS.
 - **Reports:** the order of cancelled thinnings by point groups in the activity summary of a stand without trees.
 - **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3; limber pine with a very high site index (CI, IE);
   dead trees (TT); tripled small trees (BM, SO).
-- **Tree data (ON):** a tree without a species code is other species, not commercial hardwood.
+- **Tree data (ON):** a tree without a species code is read like the code `OT`, as in the other variants: non-commercial hardwood (49), not commercial hardwood (44).
 - **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees;
   the best trees of the last point; site limits of other conifers in the Kamloops region (BC).
 - **Event Monitor:** a function whose last argument is undefined has no value.

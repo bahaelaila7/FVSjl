@@ -113,7 +113,7 @@ end
     # a blank code is OT in the metric variants too, not the first species without an FIA code
     for v in (FVSjl.Ontario(), FVSjl.BritishColumbia())
         s = StandState(v); init_blockdata!(s, s.variant); r(c) = resolve_species(c, s.variant, s.species, s.coef)
-        @test r("") == r("OT") && !isempty(strip(s.species.fia[r("")[1]]))
+        @test r("") == r("OT") == ((v isa FVSjl.Ontario ? Int32(49) : Int32(14)), Int32(1))
     end
     # every western variant ships the full 442-row table (empties/subsets are the bug)
     for v in (FVSjl.BlueMountains(), FVSjl.CentralCalifornia(), FVSjl.CentralIdaho(),
