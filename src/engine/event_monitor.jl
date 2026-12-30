@@ -820,7 +820,7 @@ end
 function _ev_sstage!(s::StandState, k::Int)
     ex = s.control.ev_x; on = s.control.strclass_on
     (on && :STRSTAT in ex.uses) && _ev_ostrst!(s, k)
-    if :SSTAGEVAR in ex.uses
+    if :SSTAGEVAR in ex.uses || ex.api !== nothing           # a caller of the library can ask for them at any stop
         k == 1 && @views fill!(ex.sstv[:, 2], NaN32)
         on && _ev_sstv!(s, k)
     end

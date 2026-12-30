@@ -99,7 +99,8 @@ def varied(cards, variant, year, cyc, rnd, codes):
         for n, name in spec[k].items():
             if n > 7 or name in ("unit", "dsn", "debug") or rnd.random() > .4: continue
             v = t[n - 1].strip(); x = float(v) if re.fullmatch(r"-?(\d+\.?\d*|\.\d+)", v) else None
-            if name == "date": new = rnd.choice([year - 5, year, year + 1, year + 7, (year + last) // 2, last, last + 10, 0, 1, 2, cyc, cyc + 1, None])
+            if k == "RRINIT" and n == 7: new = rnd.choice([None, 1, 2, 3, 4])               # the disease type, an index: another number reads outside the arrays of FVS
+            elif name == "date": new = rnd.choice([year - 5, year, year + 1, year + 7, (year + last) // 2, last, last + 10, 0, 1, 2, cyc, cyc + 1, None])
             elif name == "species":
                 new = rnd.choice([0, None, "ALL", rnd.randint(1, MAXSP[variant]), rnd.randint(1, MAXSP[variant]), rnd.choice(codes), rnd.choice(codes), "GRPX"])
                 if new == "GRPX": group = " ".join(rnd.sample(codes, 3))

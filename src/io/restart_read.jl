@@ -159,8 +159,8 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
     code == 7 ? (for i in 1:n; t.sort_key[i] = Float64(i); end) : for k in 1:n; i = c[:IND1][k]; 1 <= i <= n && (t.sort_key[i] = Float64(k)); end
     code != 5 && s.variant isa Union{Kootenai,InlandEmpire,Teton,CentralIdaho,EasternMontana} && copyto!(t.dg_prev, 1, t.diam_growth, 1, n)   # WK1=DG (dgdriv.f:142)
     # The periods of the growth measured (GROWTH, the input database). FINT is the length of the cycle from GRINCR on (grincr.f:68), OLDFNT has it in cycle 1.
-    # FVS enters GRINCR from the top when it restarts at 1 to 4 (grincr.f:63-68, before the branch at :83): OLDFNT is then the length of cycle 1.
-    f = code == 7 ? val(c, :FINT) : s.control.cycle == 0 ? val(c, code <= 4 ? :FINT : :OLDFNT) : inventory_fint(s)
+    # FVS enters GRINCR from the top when it restarts at 1 to 4 and takes the length of cycle 1 for OLDFNT there (grincr.f:63-68), a fault: docs/patches/grincr_restart_growth_period.patch.
+    f = code == 7 ? val(c, :FINT) : s.control.cycle == 0 ? val(c, :OLDFNT) : inventory_fint(s)
     f > 0f0 && f != inventory_fint(s) && (s.control.growth_fint = f; s.control.growth_dg_set = true)
     code == 7 && haskey(c, :IFINT) && (s.control.dbs_ifint = val(c, :IFINT)); s.control.growth_finth = val(c, :FINTH); s.control.growth_fintm = val(c, :FINTM)
     if s.control.cycle == 0 && code < 5                                  # cycle 1 takes DG(I) and OLDPCT(I) from the calibration, `_cycle1_do220_dg`

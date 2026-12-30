@@ -118,7 +118,8 @@ end
                      parse(Float64, f[6]), parse(Int, f[7]), parse(Float64, f[8]), parse(Float64, f[9])))
     end
     @test length(jl) == length(live)
-    @test count(r -> r[1] == 2000 && r[2] > 1200 && r[5] < 1 && r[8] > 0, live) == 41   # fixture exercises the stale-slot path
+    @test count(r -> r[1] == 2000 && r[2] > 1200 && r[5] < 1, live) >= 41               # new records in reused places,
+    @test count(r -> r[1] == 2000 && r[2] > 1200 && r[5] < 1 && r[8] > 0, live) == 0    # which no longer have the Ht2TDCF of the record before (docs/patches/esuckr_ht2td_unset.patch)
     for (a, b) in zip(live, jl)
         @test b == a
     end
@@ -146,8 +147,9 @@ end
                      parse(Int, f[10]), parse(Float64, f[11]), parse(Float64, f[12])))
     end
     @test length(jl) == length(live)
-    # the fixture exercises both paths: reused-slot HT2TD on new 2012 records, and the pre-crossing PP plants' 2022 MortPA
-    @test count(r -> r[1] == 2012 && startswith(r[3], "ES01") && r[11] > 0, live) > 0
+    # the fixture exercises both paths: new 2012 records in reused places (their HT2TD is 0, docs/patches/esuckr_ht2td_unset.patch), and the pre-crossing PP plants' 2022 MortPA
+    @test count(r -> r[1] == 2012 && startswith(r[3], "ES01"), live) > 0
+    @test count(r -> r[1] == 2012 && startswith(r[3], "ES01") && r[11] > 0, live) == 0
     @test count(r -> r[1] == 2022 && r[3] in ("ES012880", "ES012889", "ES012898") && r[6] > 1, live) == 3
     for (a, b) in zip(live, jl)
         @test b == a

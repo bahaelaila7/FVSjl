@@ -2795,9 +2795,7 @@ Found while FVS's file was being translated (see [RESTART_FILES.md](guide/RESTAR
 - **The insect models.** Nothing of them is stored; the restarted run goes on without them and says nothing.
 - **The fire model** stores whole arrays, but the places above ITRN hold what the stand in memory before has left.
 - **Restarts that stop (seen):** FVSne from its own file at stop points 4, 5 and 6 and FVSak at 4 and 6, both SIGFPE; FVSie and FVStt with some stands of the root disease model.
-- **A restart in the first cycle (seen in CS):** at stop points 1 to 4 GRINCR runs again from its top (base/grincr.f:63-68) and sets OLDFNT, the period of the measured growth, to FINT, which is by then
-  the length of the cycle. The serial correlation of growth (AUTCOR) then uses the wrong period. A stand with growth measured over 8 years and a cycle of 10 ends with 711.4 trees per acre, and with 713.4
-  when it is not stopped. It shows only where the two periods differ.
+- **A restart in the first cycle:** see the section on base/grincr.f:63.
 - **Stop point 7 with dead trees in the inventory (seen):** those trees are not stored. In most variants the restart stops with SIGFPE; in CS, LS, NE, KT and ON it goes on with trees of species 0 and
   reads and writes outside its arrays.
 
@@ -3156,11 +3154,26 @@ All 106 stands known to stop (67 AK, 8 LS, 2 NC, 2 NE, 20 PN, 7 SN) match FVSjl 
 
 SPDECD accepts `ALL`, a blank field and a species group for PLANT and NATURAL, and ESTAB takes the result, 0 or a negative number, as the species of the new trees: `IPNSPE=IFIX(PRMS(1))`. It
 then uses the element 0 (or a negative one) of ISCT, JSPIN, TOTTPA, PASTPA, BESTPA, NSP and IPLANT, and the records get ISP = 0. Seen in a run of CR (stand 2672471010690, `PLANT 1998 0 200`): the
-regeneration summary and FVS_Regen_Tally have a total of 200 trees per acre without a line for any species, and no tree of the planting appears in the stand. A number above MAXSP, which PARMS( ) can
+FVS_Regen_Tally has a total of 200 trees per acre without a line for any species, and with five cycles FVS stops with a floating point exception in the next one. A number above MAXSP, which PARMS( ) can
 give, does the same behind the arrays; IE stops with 100. The copies are strp/estab.f, estb/estab.f, ls/estab.f, ak/estab.f and those of BC and ON.
 
 **Divergence from stock FVS:** the request is cancelled, as FVS does with requests for which a plot has no room, and the activity summary says so. Changed: the totals of the regeneration summary and the status of
 such a card. Correction for FVS: [estab_species_range.patch](patches/estab_species_range.patch).
+
+## base/grincr.f:63 — a stop in the first cycle changes the growth measurement period (all variants; 2026-12-30, repaired in 0.4.4)
+
+GRINCR begins with `OLDFNT = FINT` in the first cycle, and sets FINT to the length of the cycle after that (base/grincr.f:63-68, canada/bc/grincr.f:60-65). After a stop at the points 1 to 4 the program enters GRINCR
+again from its top, before it branches on the restart code (:83). FINT is then the length of the cycle, and so is OLDFNT, which should be the period of the measured growth. The serial correlation of diameter growth
+(AUTCOR) and the mortality of trees with little growth (MORTS) use OLDFNT.
+
+- **Intent.** OLDFNT is stored with the stand and read back (pg/putstd.f:492, pg/getstd.f:485), and then overwritten. From the second cycle on the same lines give the same number however often GRINCR is entered.
+- **For FVS.** Nothing found that speaks for a new period after a stop.
+- **Runs.** SN (stand 159742802010854, cycles of 5 years) with the shared library, stopped at point 3 of the first cycle and continued without any change: 54 of 75 diameter increments and all mortality rates differ from
+  the run without the stop. Stopped in the second cycle nothing differs. CS from the restart file, growth measured over 8 years, cycles of 10: 711.4 trees per acre at the end, 713.4 without the stop. With the patch
+  the runs with and without the stop are equal, and equal to FVSjl.
+
+**Divergence from stock FVS:** a stop in the first cycle, from the command line or through the interface (rFVS), does not change the growth. Changed: diameter growth and mortality of runs that stop at the points 1 to 4 of
+the first cycle, in all variants, when the length of that cycle is not the measurement period. Correction for FVS: [grincr_restart_growth_period.patch](patches/grincr_restart_growth_period.patch).
 
 ## ppbase/ppevmi.f:260 — a copy of a stand made in the first cycle takes the length of the cycle for the growth measurement period (landscape program of 2014; 2026-12-30)
 

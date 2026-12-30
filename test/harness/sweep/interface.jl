@@ -5,11 +5,22 @@ isdefined(@__MODULE__, :api_trace) || include(joinpath(@__DIR__, "..", "..", "he
 iface_plain(t) = [rstrip(replace(l, r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON \()?[0-9a-f]{8}" => "#")) for l in split(t, '\n')]
 iface_lines(p) = filter(l -> l != " Not yet implemented" && !isempty(l), iface_plain(String(Char.(read(p)))))
 
+"What the calls returned, without the table that a SCREEN card prints, and without bapctile at stop point 7, where FVS still has the percentiles of the stand before (FVSjl: 0)."
+function iface_calls(p)
+    at7 = false; out = String[]
+    for l in iface_lines(p)
+        occursin(r"^[>a-z]", l) || continue
+        startswith(l, "fvs ") && (at7 = split(l)[5] == "7")
+        at7 && startswith(l, "tree bapctile") || push!(out, l)
+    end
+    return out
+end
+
 function iface_case(d)
     ref = joinpath(d, "ref"); st = read(joinpath(ref, "status"), String); v = read(joinpath(d, "variant"), String)
     got = try; cd(() -> api_trace(FVSjl.variant_from_code(v), readlines("script.txt")), d)
     catch e; return st == "0" ? "FVSjl stops: $(first(sprint(showerror, e), 200))" : "both stop ($st)"; end
-    write(joinpath(d, "trace.txt"), join(got, '\n') * "\n"); a = iface_lines(joinpath(ref, "trace.txt")); b = iface_lines(joinpath(d, "trace.txt")); n = min(length(a), length(b)); i = findfirst(k -> a[k] != b[k], 1:n)
+    write(joinpath(d, "trace.txt"), join(got, '\n') * "\n"); a = iface_calls(joinpath(ref, "trace.txt")); b = iface_calls(joinpath(d, "trace.txt")); n = min(length(a), length(b)); i = findfirst(k -> a[k] != b[k], 1:n)
     st == "0" || return "FVS stops ($st), " * (i === nothing || i >= n ? "equal up to there" : "different before it: line $i $(first(a[i], 60))")
     if i !== nothing || length(a) != length(b)
         j = something(i, n); k = something(findlast(l -> startswith(l, ">"), a[1:j]), 1)

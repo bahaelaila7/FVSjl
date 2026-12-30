@@ -459,7 +459,7 @@ function api_stop!(a::ApiCommon, s::StandState, stop::Int; ffe::Bool = false, th
         s.density = d0; copyto!(s.trees.crown_ratio, 1, pct, 1, n)
         p.basal_area, p.avg_height, p.qmd, p.relative_density, p.site_species, c.site_from_trees = keep
     elseif stop == -1
-        empty!(a.pct6); empty!(a.pbal6); _api_reldsp!(s)
+        empty!(a.pct6); empty!(a.pbal6); _api_reldsp!(s); _ev_sstage!(s, 1)          # SSTAGE(1) after the last cycle (fvs.f:458)
     end
     return
 end
@@ -673,7 +673,7 @@ fvsFFEAttrsC(x, name::AbstractString, action::AbstractString, attr::AbstractVect
 function fvsStandID(x)
     s = api_view(x).s
     s === nothing && return (stand_id = "", stand_cn = "", mgmt_id = "", case_id = "")
-    return (stand_id = String(rstrip(s.plot.stand_id)), stand_cn = String(rstrip(s.plot.db_control)),
+    return (stand_id = String(rstrip(s.plot.stand_id)), stand_cn = String(rstrip(s.control.stand_cn)),
             mgmt_id = String(rstrip(first(s.plot.mgmt_id, 4))), case_id = _api_caseid(s, api_view(x).stop))
 end
 function _api_caseid(s::StandState, stop::Int)
