@@ -618,12 +618,12 @@ function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
         trf(c, "(' IN FMMAIN IYR BURNYR= ',2I5)", iyr, Int(fs.burnyr))
     end
     length(fs.firkil) == t.n || (resize!(fs.firkil, t.n); fill!(fs.firkil, 0f0)); empty!(fs.fmicr)
-    seam = fs.fmtret_seam_cyc == Int32(c.control.cycle)
+    seam = fs.fmtret_seam_cyc == Int32(c.control.cycle); first = !fs.fuels_init          # FMCBA loads the first down wood, which the fire of this cycle burns
     _tr_fmcba_run(c)
     seam && apply_pileburn!(c)
     lfl = _tr_fmtret(c, iyr, fint)
     seam && (apply_fuelmove!(c); fmfmov_slchng!(c))
-    (seam || !fs.fuels_init) && (fs.fire_smlg = _small_large_fuel(fs))
+    (seam || first) && (fs.fire_smlg = _small_large_fuel(fs))
     dbg(c, "FMFMO") && trf(c, "(' ENTERING ',A,' CYCLE = ',I2)", "FMFMOV", ic)
     _tr_fmburn(c, iyr, fint, lfl)
     c.control.fatal && return String(take!(io))
@@ -687,6 +687,7 @@ function _tr_fmburn(c, iyr::Int, fint::Float32, lfl::Bool)
         lfl || _tr_fmfout(c, iyr, 0f0, 0, -1, "  NONE  ")
         return
     end
+    _tr_pofl_reselects(c) && (_mrep(c).e[:tr_fmd] = _tr_fmd(c, iyr; fire = true))         # FMD of the fire: FMCFMD3 leaves it (vbase/fmcfmd2.f:521-664)
     _maybe_burn!(c, fint; fmcba = false)
     return
 end
@@ -707,9 +708,9 @@ function _tr_fmpofl(c, iyr::Int, per::Int, burnt::Bool)
     return
 end
 # FMMAIN's FMD where FMPOFL starts: in the variants whose FMCFMD waits for the fire (FMCFMD3 does not call it) it is still 0 without one
-_tr_pofl_fmd(c, iyr::Int, burnt::Bool) = !burnt && c.fire.user.iflogic == 0 && !c.fire.user.lusrfm && (_pofl_reselect(c.variant) || c.variant isa Ontario) ?
-                                         0 : _tr_fmd(c, iyr)
-_tr_fmd(c, iyr::Int) = (m = tr_sub(x -> tr_mute(() -> select_fuel_models(x, fuel_moisture(1, x.variant); fire_basis = Int(x.fire.burnyr) == iyr, year = iyr, shrub_phase = 1), x), c);
+_tr_pofl_reselects(c) = c.fire.user.iflogic == 0 && !c.fire.user.lusrfm && (_pofl_reselect(c.variant) || c.variant isa Ontario)
+_tr_pofl_fmd(c, iyr::Int, burnt::Bool) = _tr_pofl_reselects(c) ? (burnt ? get(_mrep(c).e, :tr_fmd, 0) : 0) : _tr_fmd(c, iyr)
+_tr_fmd(c, iyr::Int; fire::Bool = Int(c.fire.burnyr) == iyr) = (m = tr_sub(x -> tr_mute(() -> select_fuel_models(x, fuel_moisture(1, x.variant); fire_basis = fire, year = iyr, shrub_phase = 1), x), c);
                         isempty(m) ? 0 : Int(m[1][1]))
 # fmdout.f:52-388 and fmcrbout.f:48-128 (its live boles with CARBCALC 0)
 function _tr_fmdout(c, iyr::Int)

@@ -3,15 +3,15 @@
 
   python3 test/harness/sweep/sweep.py <folder> [--processes N] [--only ID ...] [--keep] [--stop-at 100] [--trace]
 
-Every case gets a line in <folder>/results.jsonl: equal, different (with the places), or which program stopped. A run that was interrupted goes on where it was. The first
-reference is live FVS. If it crashes, or FVSjl differs from it, the build with the repairs of docs/patches (sweep_reference.patch and those before it) is the second one (FVS_REPAIRED): a case that agrees with that is equal, "by" says
-"repaired", and "first" keeps what was different from live FVS. --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
+Every case gets a line in <folder>/results.jsonl: equal, different (with the places), or which program stopped. A run that was interrupted goes on where it was. Two
+references run: live FVS, and FVS with the repairs of docs/patches that FVSjl has as well (FVS_REPAIRED). A case is equal when FVSjl agrees with the second one; "by" says whether live FVS gives the
+same ("live") or not ("repaired"; "first" keeps what live FVS has instead). --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
 compiled, and in each result how many of them the case was the first to need ("new").
 """
 import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subprocess, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
-ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.postswap/sweep-final/ref")
+ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.postswap/sweep-final/ref2")
 UNLIKE = {"FVS_Cases": {"CaseID", "Version", "RunDateTime"}}                      # columns that hold the time or the program
 # What DEBUG prints of variables that FVS has not set (unset.tsv). Each value is dropped on both sides; every other value of the line counts.
 UNSET = [(m, re.compile(r, re.M)) for m, r, _ in (l.rstrip("\n").split("\t") for l in open(HERE + "/unset.tsv") if not l.startswith("#"))]
@@ -123,17 +123,17 @@ def one(x, w, folder, k, limit, keep):
         if rc != rj: diff.insert(0, ("exit status", f"{rc} {rj}", 1, ""))
         return diff[:40]
 
-    shutil.rmtree(ds["repaired"], ignore_errors=True)
     t = time.time(); rc, why = fvs(f"{ORACLES}/FVS{v.lower()}_up", fresh("live"), x, limit); tl = time.time() - t; by = "live"
+    r2, why2 = fvs(f"{REPAIRED}/FVS{v.lower()}", fresh("repaired"), x, limit)
     rj, tj = w.run(v, fresh("jl"), x, limit); jl = isinstance(rj, int) and rj != 99
-    r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=rc, jl=rj, tl=round(tl, 2), tj=round(tj, 2), new=w.new())
+    r = dict(id=x["id"], stand=x["stand"], form=x["form"], level=x["level"], live=rc, ref=r2, jl=rj, tl=round(tl, 2), tj=round(tj, 2), new=w.new())
     diff = against("live", rc) if jl and rc is not None else None
-    if rc is None or diff or not jl:                                         # live FVS crashed, or is it a fault of FVS that FVSjl does not have?
-        r2, why2 = fvs(f"{REPAIRED}/FVS{v.lower()}", fresh("repaired"), x, limit)
-        if r2 is not None and jl:
-            d2 = against("repaired", r2)
-            if not d2 or diff is None: r["first"] = diff[:6] if diff else why; diff, by, rc = d2, "repaired", r2
-        elif rc is None: rc = r2; why += " | " + why2
+    if r2 is not None and jl:                                                # the reference is FVS with the repairs that FVSjl has too; "first": what live FVS has instead
+        d2 = against("repaired", r2)
+        if diff or diff is None: r["first"] = diff[:6] if diff else why; by = "repaired"
+        elif d2: by = "live, not repaired"                                   # equal to live FVS where the reference is not: a repair is missing in FVSjl
+        diff, rc = d2, r2
+    elif rc is None: rc = r2; why += " | " + why2
     err = open(ds["jl"] + "/jl_error.txt").read() if os.path.exists(ds["jl"] + "/jl_error.txt") else ""
     if not jl: r.update(state="FVSjl stops" if rc is not None else "both stop", error=(err or str(rj))[:1500], why=why)
     elif rc is None: r.update(state="FVS stops", why=why)

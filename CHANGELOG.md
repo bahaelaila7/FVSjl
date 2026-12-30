@@ -19,6 +19,27 @@ each compared with FVS in every table, report, tree list and picture.
 - **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects.
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
 
+### Corrected faults of FVS
+
+From this version on, FVSjl no longer reproduces errors of FVS whose cause and correction are proven. Each one was read in the source, shown in a run of FVS, and corrected in FVSjl and in a patch for FVS;
+[Faults found in the FVS source](docs/FVS_SOURCE_BUGS.md) has the evidence, the variants and the patch of each. Results of FVSjl and FVS differ in these cases, and only in these. Behaviour whose
+intention is not clear is still the same as in FVS.
+
+- **Growth and mortality:** height growth below 3 inches (SO); mean annual increment with Shasta red fir, noble fir, redwood or giant sequoia as site species; mortality multipliers for a species group; the
+  diameter cap with a proportion (AK, OP, PN, WC); snags of long ORGANON cycles (OC); calibration near the maximum height (ON); height growth of tripled mountain-mahogany (WS) and very large junipers (IE,
+  EM); diameters of slender small trees (AK, NC); age of sprouts after a fire with `SNAGPBN`.
+- **Volume and biomass:** western ponderosa pine in subregion 23 (EC); Honer equations for species with a row of their own; `FIAVBC` columns of tripled trees, of OC and OP, and of stands after a stand with `FIAVBC`;
+  the red alder plantation version of ORGANON.
+- **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3.
+- **Establishment and site:** `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees.
+- **Fire and fuels:** carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel model 106; the snag and fuel cards for a species group; moisture columns of
+  `FVS_PotFire_Cond_Metric` (BC, ON).
+- **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning; `CRNMULT` and `CALBSTAT` act only on their
+  own stand; the year of spore infections in the root disease model.
+- **Tables and reports:** `FVS_Climate` and `FVS_DM_Stnd_Sum_Metric` contain all cycles; `STANDIN`, `%FVSCASE%`, Event Monitor names and long commands in user SQL; status of point thinnings; several echo lines; names of output
+  files when the keyword file is given without its extension.
+- **Library interface:** the attributes `agmd`, `plotsize` and `bapctile`, and plot size and cutting code of added trees.
+
 ## 0.4.2
 
 FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support for FVS restart files, eleven new tutorials, and the complete documentation in the web app. It is recommended for all users.

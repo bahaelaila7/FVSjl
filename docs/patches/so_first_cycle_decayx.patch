@@ -1,35 +1,58 @@
-diff --git a/fire/vbase/fmsngdk.f b/fire/vbase/fmsngdk.f
-index 1ab2a1e..1d7bc35 100644
---- a/fire/vbase/fmsngdk.f
-+++ b/fire/vbase/fmsngdk.f
-@@ -42,7 +42,7 @@ COMMONS
- C
-       CHARACTER VAR*2
-       INTEGER JADJ, JSML, JYRSOFT, KSP
--      REAL    D, DKTIME, XMOD
-+      REAL    D, DKTIME, XMOD, DKX
+diff --git a/fire/base/fmsdit.f b/fire/base/fmsdit.f
+index 0b4eff8..89b2eda 100644
+--- a/fire/base/fmsdit.f
++++ b/fire/base/fmsdit.f
+@@ -127,6 +127,13 @@ C     cycle because it depends mostly on ht and dbh.
  
+       CALL FMCROW
  
- C----------
-@@ -68,12 +68,19 @@ C----------
-           CALL FMR6SDCY(KSP, D, JYRSOFT, JADJ, JSML)
-           DKTIME = JYRSOFT * DECAYX(KSP)
-         CASE('SO')
-+C
-+C         THE DEFAULTS OF DECAYX ARE SET IN THE FIRST CALL OF **FMCBA**. THE
-+C         CUTS OF THE FIRST CYCLE COME BEFORE IT.
-+C
-+          DKX = DECAYX(KSP)
-           SELECT CASE (KODFOR)
-           CASE (601,602,620,799)                     !OREGON
-+            IF (DKX .LT. 0.0) DKX = 1.0
-             CALL FMR6SDCY(KSP, D, JYRSOFT, JADJ, JSML)
--            DKTIME = JYRSOFT * DECAYX(KSP)
-+            DKTIME = JYRSOFT * DKX
-           CASE DEFAULT                               !CALIFORNIA
--            DKTIME = (1.24 * DECAYX(KSP) * D) + (13.82 * DECAYX(KSP))
-+            IF (DKX .LT. 0.0) DKX = 999.0
-+            DKTIME = (1.24 * DKX * D) + (13.82 * DKX)
-             DKTIME = DKTIME * XMOD
-           END SELECT
-         CASE DEFAULT
++C     The SO variant sets the defaults of the snag decay and of the
++C     time to fall of dead crowns in **FMCBA**, which runs after the
++C     inventory snags are added and after the cuts of the first cycle.
++C     Set them here.
++
++      IF (VARACD .EQ. 'SO' .AND. ICYC .EQ. 1) CALL SNGCOE
++
+ C     If this is the first year of the simulation, add in the
+ C     snags that are picked up during the inventory.  Set the year
+ C     of death equal to the mortality measurement period.  These
+diff --git a/fire/so/fmcba.f b/fire/so/fmcba.f
+index 1010769..c1d0eb3 100644
+--- a/fire/so/fmcba.f
++++ b/fire/so/fmcba.f
+@@ -69,7 +69,7 @@ COMMONS
+ 
+ C VARIABLE DECLARATIONS.
+ 
+-      LOGICAL DEBUG
++      LOGICAL DEBUG,LSNG
+       INTEGER COVRINI(6,218)
+       INTEGER MYACT(3), IDUM(1)
+       INTEGER ILOGMOD, ISSX, ISPX, IFMST
+@@ -876,10 +876,16 @@ C     IF FUELMULT WAS USED, USE THE MULTIPLIER WITH THE DEFAULT RATES.
+           ENDDO
+         ENDIF
+ 
++        LSNG = .FALSE.
++        GO TO 900
++
+         ENTRY SNGCOE
++        LSNG = .TRUE.
++  900   CONTINUE
+ 
+ C       ENTRY POINT FOR SETTING SNAGFALL/DECAY PARAMETERS WHEN FFE
+-C       IS NOT ACTIVE. CALLED FROM SVSTART.
++C       IS NOT ACTIVE. CALLED FROM SVSTART, AND FROM FMSDIT IN
++C       THE FIRST CYCLE.
+ 
+ C       *** SPECIAL CODE FOR SO-FFE SNAG DYNAMICS ***
+ C       *** NORMALLY IN *FMVINIT*                 ***
+@@ -1101,6 +1107,8 @@ C         TFALL(I,3) CANNOT BE < TFALL(I,2)
+ C       *** END OF SPECIAL SO-FFE INITIALIZATION ***
+ C       *** SECTION                              ***
+         
++        IF (LSNG) RETURN
++
+ C       CHANGE THE INITIAL FUEL LEVELS BASED ON PHOTO SERIES INFO INPUT
+ 
+         CALL OPFIND(1,MYACT(2),J)

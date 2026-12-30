@@ -193,7 +193,7 @@ function _op_rip_mortality!(killed::AbstractVector{Float32}, s::StandState, n::I
         wki = pr * (1f0 - fpow(1f0 - rip, fint)) * x
         rows === nothing || rptl(s, "IN MORTS EQ I,XCHECK,X,P,RIP,FINT,WKI= ", i, xc, x, pr, rip, fint, wki)
         # SIZCAP up-cap (morts.f:480-488): G on the CURRENT DG and the stale-IS bark; inert at default 999.
-        bark = op_bratio(sp, dd)
+        bark = op_bratio(ispc, dd)
         g = (t.diam_growth[i] / bark) * fscale
         idmflg = round(Int, sizcap[ispc, 3])
         if (dd + g) >= sizcap[ispc, 1] && idmflg != 1

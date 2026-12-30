@@ -471,7 +471,7 @@ function ClimateState(v::AbstractVariant, invyr::Integer)
     return ClimateState(false, ClimateData(String[], Int[], zeros(Float32, 0, 0)), resolve_climate_indices(String[]),
                         climate_plant_symbols(v), ones(Float32, ns), ones(Float32, ns), ones(Float32, ns), Int(invyr),
                         FFEAct[], 1f0, 40f0, 500f0, Int32(4), false,
-                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing, false)
+                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing)
 end
 
 """

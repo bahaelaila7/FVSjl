@@ -310,9 +310,9 @@ end
 function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false, burnt::Bool = false)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
-    fl = fs.flive
-    tr_mute(() -> fmcba!(s; vtrip = vtrip), s, dbg_any(s))
-    (burnt && s.control.ev_x.api !== nothing) && (fs.flive = fl)              # FMCBA runs once, before the fire: what a caller sees until the next FMMAIN
+    # FMCBA runs once per cycle, before the fire (fmmain.f:139; SN again after it, vbase/fmburn.f:589): the cover, FMTBA and FLIVE of the
+    # stand before the fire stay until the next FMMAIN, which keeps FMTBA when no tree is left (fuel model rules, LPPDOM).
+    burnt && !(s.variant isa Southern) || tr_mute(() -> fmcba!(s; vtrip = vtrip), s, dbg_any(s))
     # FVS FMMAIN year-loop ORDER: FMSNAG (snag fall → bole into down wood) → FMCWD (decay) → FMCADD
     # (cwd2b crown fall + litterfall + woody breakage + crown-lift). The snag falldown MUST precede the
     # decay so the freshly-fallen bole is decayed in the same year it falls (else it over-accumulates by

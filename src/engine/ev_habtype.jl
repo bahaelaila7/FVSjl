@@ -212,15 +212,15 @@ function _ev_habtyp(::Kootenai, s, kard2, cpvref, array2, icl5, kod)
 end
 
 # ut/habtyp.f:150-240 (linked by TT and UT) and ws/habtyp.f:157-247: KODTYP = ITYPE = the R4HABT/R5HABT index (CRDECD
-# on a ≥2-character code, else the IHB ≤ NR sequence number); ICL5 = KODTYP when non-zero, else ICL5 = 0.
+# on a ≥2-character code, else the IHB ≤ NR sequence number); ICL5 = KODTYP when non-zero, else ICL5 = 0.  PCOM = UNKNOWN with it (ut:233, ws:240, cr:384).
 function _ev_habtyp(::Union{Teton,Utah}, s, kard2, cpvref, array2, icl5, kod)
     k, _ = r4_habitat_itype(kard2, cpvref, array2)
-    k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN") : _hab_msg(s, _HAB_HT, R4_HABT_TEXT[k]; kard2 = R4_HABT_TEXT[k])
+    k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN", pcom = "UNKNOWN") : _hab_msg(s, _HAB_HT, R4_HABT_TEXT[k]; kard2 = R4_HABT_TEXT[k])
     return (k, k)
 end
 function _ev_habtyp(::WestSierra, s, kard2, cpvref, array2, icl5, kod)
     k, _, _ = _ws_habtyp_errs(kard2, cpvref, _ev_ifix(array2))
-    k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN") : (h = _r5habt(WS_DATADIR)[k]; _hab_msg(s, _HAB_HT, h; kard2 = h))
+    k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN", pcom = "UNKNOWN") : (h = _r5habt(WS_DATADIR)[k]; _hab_msg(s, _HAB_HT, h; kard2 = h))
     return (k, k)
 end
 
@@ -254,7 +254,7 @@ function _ev_habtyp(::CentralRockies, s, kard2, cpvref, array2, icl5, kod)
     kf = _ev_kodfor(s, _cr_forkod!)
     k, it, _ = cr_habtyp(kard2, cpvref, kod, kf)
     if _hab_rpt(s)
-        k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN") :
+        k == 0 ? _hab_msg(s, ""; kard2 = "UNKNOWN", pcom = "UNKNOWN") :
             200 <= kf < 300 ? _hab_msg(s, ""; kard2 = _cr_habt("r2habt.csv")[it]) :
             kf >= 300 ? _hab_msg(s, ""; kard2 = _cr_habt("r3habt.csv")[it]) : nothing
     end

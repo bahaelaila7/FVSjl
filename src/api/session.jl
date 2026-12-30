@@ -384,7 +384,7 @@ _put_frame(io, K::KeyRun, blob) =
 function _putstd!(ses::FvsSession, code::Int, year::Int)
     ses.fvsfile.write && code == 7 && !isempty(ses.run.s.control.error_msgs) && dbs_flush_case!(ses.run.s)      # DBSERROR has written them by now (errgro.f:651)
     ses.fvsfile.write && code != 7 && ses.run.col !== nothing && dbs_write!(ses.run.col.dbo, code in (5, 6) ? (:error, :rd_beetle) : (:error,))      # RDTREG (gradd.f:131) has written its rows
-    ses.fvsfile.write && (putstd_fvs!(ses, code, year); return crn_at_stop!(ses.run.s, code))
+    ses.fvsfile.write && (putstd_fvs!(ses, code, year); return)
     K = ses.run::KeyRun; s = K.s::StandState; io = ses.jstash::IOStream; kr = K.reader.kr
     if ses.firstWrite
         write(io, _RESTART_MAGIC)
@@ -402,7 +402,7 @@ function _putstd!(ses::FvsSession, code::Int, year::Int)
     finally
         (K.prev, K.reader.last, kr.rep_state, kr.io, kr.streams) = keep
     end
-    _put_frame(io, K, take!(b)); flush(io); crn_at_stop!(s, code)
+    _put_frame(io, K, take!(b)); flush(io)
     return
 end
 
