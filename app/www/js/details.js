@@ -1,6 +1,6 @@
 // Everything a run gives: tables, own charts, trees by size, the text report, files. For those who want more than the main page.
 import { h, add, fill, icon, api, post, put, qs, num, toast, guard, oops, busy, empty, later, uid, tabs, saveXlsx, save, csv, prompt, menu } from "./util.js";
-import { S, P, Q, openPlan, unit, isMetric, speciesOf, variant } from "./state.js";
+import { S, P, Q, recheck, openPlan, unit, isMetric, speciesOf, variant } from "./state.js";
 import { plot, PALETTE } from "./charts.js";
 import { term, hint } from "./gloss.js";
 
@@ -8,7 +8,7 @@ const TITLES = { FVS_Summary2: "Summary: the stand in every period", FVS_Summary
 export const tableTitle = n => TITLES[n] || TITLES[n.replace(/_(East|Metric)$/, "")] || n;
 const last = {};
 export async function detailsPage(main, id, tab) {
-  if (!S.plans.some(p => p.id === id)) { location.replace("#/plan/"); return; } if (S.plan?.id !== id) await openPlan(id); if (S.plan.state?.state !== "done" && !["running", "waiting"].includes(S.run?.state)) return fill(main, h("div.empty", {}, h("h1", {}, S.plan.title), h("p", {}, "There are no results yet."), h("a.button.main", { href: "#/plan/" + id }, "To the plan")));
+  if (!S.plans.some(p => p.id === id)) { location.replace("#/plan/"); return; } await recheck(id); if (S.plan?.id !== id) await openPlan(id); if (S.plan.state?.state !== "done" && !["running", "waiting"].includes(S.run?.state)) return fill(main, h("div.empty", {}, h("h1", {}, S.plan.title), h("p", {}, "There are no results yet."), h("a.button.main", { href: "#/plan/" + id }, "To the plan")));
   const src = new Map([[id + "|plan", true]]); const pick = h("div.row.wrap", { style: { "margin-bottom": "1rem" } }), key = (p, of) => `${p}|${of}`; const lists = S.plans.filter(p => p.state?.state === "done"); const sources = () => [...src.keys()].map(k => { const [plan, of] = k.split("|"); return { plan, of, label: of === "untreated" ? "Left alone" : S.plans.find(p => p.id === plan).title }; });
   const redraw = () => t.go(now); let now; const box = (k, label) => h("label.check", {}, h("input", { type: "checkbox", checked: src.has(k), onchange: e => { e.target.checked ? src.set(k, true) : src.delete(k); if (!src.size) { src.set(k, true); e.target.checked = true; } redraw(); } }), label); fill(pick, h("span.quiet", {}, "Results of"), box(key(id, "untreated"), "Left alone"), lists.map(p => box(key(p.id, "plan"), p.title)));
   fill(main, h("div.pagehead", {}, h("div", {}, h("p", {}, h("a", { href: "#/plan/" + id }, S.plan.title)), h("h1", {}, "All results")), h("div.row", {}, h("a.button", { href: "/api" + Q("/zip") }, icon("save", 18), "Save everything (.zip)")))); if (S.plan.state?.stale) main.append(h("p.note", {}, icon("info", 18), h("span", {}, "The plan was changed after this run. ", h("a", { href: "#/plan/" + id }, "Run it again")))); main.append(pick);

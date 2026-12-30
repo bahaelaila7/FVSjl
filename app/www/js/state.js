@@ -27,6 +27,11 @@ export async function openPlan(id) {
   await flush(); S.plan = await api(P("/plans/" + id)); S.history = []; S.trouble = null; S.run = S.plan.state; tell("plan"); const st = S.plan.state;
   if (st.state === "done") await loadOutcome(id); if (st.state === "waiting" || st.state === "running") return watch(id); if (st.state !== "done" || st.stale) { if (small()) runPlan().catch(oops); else tell("run"); }
 }
+/** Opens the plan anew if the data of its stands were changed since it was last seen. */
+export async function recheck(id) {
+  if (S.plan?.id !== id || ["running", "waiting"].includes(S.run?.state)) return; await flush().catch(() => {}); if (["running", "waiting"].includes(S.run?.state) || S.plan?.state?.stale) return;
+  const s = await api(Q("/run", id)).catch(() => null); if (s?.stale && S.plan?.id === id && !S.plan.state?.stale && !pending) S.plan = null;
+}
 export const small = () => S.plan.mode !== "keywords" && S.auto && S.plan.stands.length > 0 && S.plan.stands.reduce((n, s) => n + (s.copies || 1), 0) <= 8;
 export async function loadOutcome(id) { const in_ = S.project.id, o = await api(Q("/outcome", id)); if (S.project.id !== in_) return o; S.outcomes.set(id, o); tell("outcome"); return o; }
 /** Change the plan: f(plan). It is saved, and run again when it is small. */

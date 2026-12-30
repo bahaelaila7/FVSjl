@@ -1,7 +1,7 @@
 // The main page: a stand, what is done to it, and what comes of it, next to the same stand left alone.
 import { h, fill, icon, qs, num, plural, dialog, menu, confirm, prompt, toast, guard, oops, api, post, del, store, save, busy, uid, add, copy, later, tabs } from "./util.js";
 import { term, glossed, hint } from "./gloss.js";
-import { S, P, Q, listen, tell, change, undo, openPlan, refreshPlans, runPlan, stopRun, loadOutcome, newPlan, variant, activityKind, periods, unit, isMetric, stands, speciesOf, small, flush, firstPlanFor, standsNamed, together } from "./state.js";
+import { S, P, Q, recheck, listen, tell, change, undo, openPlan, refreshPlans, runPlan, stopRun, loadOutcome, newPlan, variant, activityKind, periods, unit, isMetric, stands, speciesOf, small, flush, firstPlanFor, standsNamed, together } from "./state.js";
 import { chooseActivity, editActivity, addActivity, whenText, firstYear } from "./activity.js";
 import { describe, field, form, segments } from "./fields.js";
 import { standMap, asker, world, fiaNote } from "./standmap.js";
@@ -27,7 +27,7 @@ const colorOf = id => PALETTE[2 + S.plans.filter(p => p.id !== S.plan.id).findIn
 
 export async function planPage(main, id) {
   if (!S.plans.length) return noPlans(main); if (!S.plans.some(p => p.id === id)) { location.replace(`#/plan/${S.plans.some(p => p.id === store.get("plan")) ? store.get("plan") : S.plans[0].id}`); return; }
-  if (S.plan?.id !== id) { V.left = "untreated"; V.more = []; fill(main, busy("Opening the plan…")); S.first = null; S.members = []; store.set("plan", id); const open = openPlan(id).catch(oops); while (S.plan?.id !== id) { await new Promise(r => setTimeout(r, 20)); if (S.plan === null && !S.plans.some(p => p.id === id)) return; } void open; }
+  await recheck(id); if (S.plan?.id !== id) { V.left = "untreated"; V.more = []; fill(main, busy("Opening the plan…")); S.first = null; S.members = []; store.set("plan", id); const open = openPlan(id).catch(oops); while (S.plan?.id !== id) { await new Promise(r => setTimeout(r, 20)); if (S.plan === null && !S.plans.some(p => p.id === id)) return; } void open; }
   const root = h("div.planpage"); const bar = h("div.planbar"), intro = h("div.intro"), stage = h("section.stage", { "aria-label": "Pictures of the stand" }), story = h("section.story", { "aria-label": "What happens" }), facts = h("section.facts", { "aria-label": "What it changes", "aria-live": "off" }), charts = h("section.charts", { "aria-label": "Over time" }), foot = h("section.planfoot");
   add(root, [bar, h("div.cols", {}, h("div.left", {}, intro, story), h("div.right", {}, stage, facts)), charts, foot]); fill(main, root);
   const all = () => { drawBar(bar); drawIntro(intro); drawStage(stage); drawStory(story); drawFacts(facts); drawCharts(charts); drawFoot(foot); }; await members(); if (S.plan?.id !== id || !root.isConnected) return; all();
