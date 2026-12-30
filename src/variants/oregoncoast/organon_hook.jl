@@ -501,10 +501,8 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
         end
     end
     few = tt < 1f0
-    # oc/morts.f:499 sets WK2(I)=MORTEXP(I)*(FINT/5.) UNclamped (only the local WKI is capped at PROB, :500) and nothing later
-    # clamps it unless SIZCAP applies (:713-714); update.f:72-73 caps the kill, dbstrls.f:158 prints WK2 itself. `wk2_raw`
-    # keeps that value for FVS_TreeList MortPA via s.scratch.mort_killed (a record with 5-yr MORTEXP·FINT/5 > PROB reports MortPA > TPA).
-    wk2_raw = fill(-1f0, n)
+    # (oc/morts.f:499-500 limits WKI to PROB but not WK2, which UPDATE limits and the tree list and the snags do not:
+    # docs/patches/oc_morts_organon_limit.patch.)
     # oc/morts.f:493-504: ORGANON ran ⇒ WK2(I)=MORTEXP(I)·(FINT/5) for every record (the per-record ORGANON kill
     # MORTEXP stashed by the DG driver, fscale already applied). [No-big-6 stands (SMORMT=0) took the FVS-native SDI
     # path, oc/morts.f:506-546 + VARMRT, through the shared driver above.]
@@ -514,7 +512,6 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
             wki = c.op_mortexp[i]
             wki > p && (wki = p)
             killed[i] = wki
-            wk2_raw[i] = c.op_mortexp[i]
         end
     end
     # SIZCAP size-limit mortality (oc/morts.f:704-717, reached by the ORGANON path too — it precedes `IF(SMORMT.GT.0.)GO TO 45`): a tree whose
@@ -532,7 +529,6 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
                 kc = (p * sizcap[sp, 2] * fint) / 5f0
                 killed[i] < kc && (killed[i] = kc)
                 killed[i] > p && (killed[i] = p)
-                wk2_raw[i] = -1f0                                      # morts.f:714 WK2 capped at P
             end
         end
     end
@@ -543,12 +539,10 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
         apply_climate_mort!(s, killed, Float32(current_cycle_year(s)) + fint / 2f0, fint)
     # FIXMORT (oc/morts.f:808), after ORGANON's kill as after FVS's own, on the pre-UPDATE DBH
     if !isempty(s.control.fixmort_events)
-        k0 = copy(killed)
         dend = length(d0v) == n ? t.dbh[1:n] : Float32[]
         isempty(dend) || copyto!(t.dbh, 1, d0v, 1, n)
         apply_fixmort!(s, killed, n, fint)
         isempty(dend) || copyto!(t.dbh, 1, dend, 1, n)
-        @inbounds for i in 1:n; killed[i] == k0[i] || (wk2_raw[i] = -1f0); end
     end
     # MISMRT (gradd.f:96 MISTOE → mistoe.f:522 → mismrt.f:185-191, misintoc.f APMC) MAX-combines the dwarf-mistletoe
     # kill WK2=MAX(WK2,PROB·rate) on the pre-UPDATE DBH (the OC DG driver grew DBH inline; a cycle that triples does it after TRIPLE).
@@ -559,12 +553,9 @@ function mortality!(s::StandState, ::OregonCoast; fint::Float32 = 5f0, book_snag
         ie_dm_mortality_combine!(killed, s, fint, n)
         isempty(dg_end) || @inbounds(for i in 1:n; t.dbh[i] = dg_end[i]; end)
     end
-    # FMKILL(2) books WK2 itself (fmkill.f:115): more snags than the record had trees where MORTEXP·FINT/5 > PROB (reproduced).
-    # MEASURED FVSoc (OC-1-30, 2066): SP 7 PROB 0.0678, snags 0.1088.
-    book_snags && book_mortality_snags!(s, Float32[max(killed[i], wk2_raw[i]) for i in 1:n], n, fint)
+    book_snags && book_mortality_snags!(s, Float32[killed[i] for i in 1:n], n, fint)
     @inbounds for i in 1:n
         t.tpa[i] = max(0f0, t.tpa[i] - killed[i])
-        wk2_raw[i] > killed[i] && (killed[i] = wk2_raw[i])   # WK2: grow_cycle!'s _morts_wk2 reads this buffer for MortPA/OMORT
         t.mort_pa[i] = killed[i]
     end
     return s

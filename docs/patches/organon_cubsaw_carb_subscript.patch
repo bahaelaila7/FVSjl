@@ -1,0 +1,13 @@
+diff --git a/organon/vols.f b/organon/vols.f
+index 08e5448..c417e26 100644
+--- a/organon/vols.f
++++ b/organon/vols.f
+@@ -349,7 +349,7 @@ C------- MAKE SURE TREE(I) GETS ASSIGNED A VALUE
+          MERCH_BIO(I) = 0
+          MERCH_CARB(I) = 0
+          CUBSAW_BIO(I) = 0
+-         CUBSAW_CARB = 0
++         CUBSAW_CARB(I) = 0
+ 
+          IF(LIVEDEAD.EQ.'L' .AND. DECAYCD(I).GT.0) DECAYCD(I) = 0
+          IF(DECAYCD(I).GT.0) THEN

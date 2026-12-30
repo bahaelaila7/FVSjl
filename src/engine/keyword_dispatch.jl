@@ -1346,7 +1346,6 @@ function kw_stdinfo!(s::StandState, rec::KeywordRecord)
     # initre.f:2402-2412: CPVREF = field 7 (I10) or blank; a non-blank field 2 runs HABTYP (its ERRGRO branches).
     p.pv_ref = rec.present[7] ? string(trunc(Int, val[7])) : ""
     if rec.present[2]
-        p.spctrn_itype = 0                                 # HABTYP writes ITYPE (tree records read before this card)
         # R5/R6 habtyp.f's text loop sees KARD(2) as typed (see `_r56_habtyp_errs`); the other ports take it stripped
         r56 = v isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}
         dbg_hab_mark!(s)
@@ -1770,7 +1769,6 @@ function kw_setsite!(s::StandState, rec::KeywordRecord)
         _setsite_habtyp_errors!(s, rec.fields[2], v[2])
         prm1 = _setsite_habtyp_rpt(s, rec.fields[2], v[2])
         s.variant isa BritishColumbia && bc_habtyp(rec.fields[1] * rec.fields[2]) === nothing && errgro!(s, 3)   # canada/bc/habtyp.f:173
-        _setsite_card_index!(s, s.variant, _ev_ifix(v[2]))
     end
     bamax  = pr[3] ? Float32(v[3]) : 0f0
     pr[2] && (v[2] = prm1)                                      # initre.f:5716: SPDECD's KEYDMP shows it
@@ -2147,12 +2145,9 @@ The MORTMULT multiplier in effect for species `sp` at cycle `year`, applied only
 the tree's `dbh` falls in the keyword's DBH window [d1, d2) (morts.f:316). Outside the
 window — or when no MORTMULT applies — returns 1.0. morts.f:257-275 processes activity 94 every cycle exactly as
 MULTS does (OPFIND order, each card overwriting XMMULT/XMDIA1/XMDIA2 of its species, persisting in COMMON), so the
-winning card is chosen by the same schedule as `active_multiplier` (`_mults_active_index`) — except that morts.f
-has no SPGROUP fan-out: `ISPCC=IFIX(PRM(1))` < 0 indexes XMMULT/XMDIA1/XMDIA2(ISPCC) out of bounds (every variant's
-morts.f), which writes into the preceding /MULTCM/ arrays (XMDIA2/XHMULT/XMDIA1 of species MAXSP+ISPCC, `_multcm_alias`)
-and never touches the group's members. So a group card does not apply to its members here (MEASURED FVSie_up, kwgap errgro/
-ie_errs: with `MORTMULT 2000 CONIF 0.5`, SPGROUP CONIF = DF LP, live equals a run applying no MORTMULT; the group
-fan-out drifted 2010+ by 17 TPA).
+winning card is chosen by the same schedule as `active_multiplier` (`_mults_active_index`). A card for a species group applies to each
+species of the group, as mults.f:46-63 does it for the other multipliers; every variant's morts.f stores it in XMMULT(-group), before the
+array: docs/patches/morts_mortmult_species_group.patch.
 """
 function active_mort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
     if c.ev_x.api_mult !== nothing                         # set by the caller of the API (src/api)
@@ -2161,44 +2156,10 @@ function active_mort_mult(c::Control, sp::Integer, year::Integer, dbh::Real)
         return (d1 <= dbh < d2) ? _api_multiplier(c, :mort, :value, sp, qc, 1f0) : 1f0
     end
     isempty(c.multipliers) && return 1f0
-    if _mort_group_card(c)
-        qc = _mults_cycle(c, Int(year))
-        d1 = _multcm_mort(c, 3, sp, qc, 0f0)[1]; d2 = _multcm_mort(c, 4, sp, qc, 99999f0)[1]
-        return (d1 <= dbh < d2) ? _multcm_mort(c, 5, sp, qc, 1f0)[1] : 1f0
-    end
-    k = _mults_active_index(c, :mort, sp, year; groups = false)
+    k = _mults_active_index(c, :mort, sp, year)
     k == 0 && return 1f0                                   # grinit.f:95-97 XMMULT=1, XMDIA1=0, XMDIA2=99999
     m = c.multipliers[k]
     return (m.d1 <= dbh < m.d2) ? m.value : 1f0            # morts.f:316 IF(D.GE.D1 .AND. D.LT.D2) X=XMORT
-end
-
-_mort_group_card(c::Control) = any(m -> m.kind === :mort && m.species < 0, c.multipliers)
-
-# /MULTCM/ (MULTCM.F77): XDMULT, XHMULT, XMDIA1, XMDIA2, XMMULT, XRDMLT, XRHMLT = arrays 1-7 of MAXSP species, one after the
-# other. The parameter a MORTMULT group card (ISPCC = -group) writes into element `sp` of array `arr` as morts.f stores
-# XMMULT/XMDIA1/XMDIA2(ISPCC) (arrays 5, 3, 4); `nothing` when it writes elsewhere. MEASURED FVSkt_up, four groups: `MORTMULT
-# 1990 G4 0.5` leaves species 7 (LP) no height growth from the second cycle on (XHMULT(7) = the blank lower DBH).
-function _multcm_alias(c::Control, m::GrowthMultiplier, arr::Int, sp::Int)::Union{Nothing,Float32}
-    maxsp = Int(c.acts.maxsp)
-    for (a, prm) in ((5, m.value), (3, m.d1), (4, m.d2))
-        (a - 1) * maxsp + Int(m.species) == (arr - 1) * maxsp + sp && return prm
-    end
-    return nothing
-end
-# Element `sp` of the /MULTCM/ array `arr` after the MORTMULT cards of the cycles up to `qc`, and the cycle of its last write
-# (-1: none, `default`).
-function _multcm_mort(c::Control, arr::Int, sp::Integer, qc::Int, default::Float32)::Tuple{Float32,Int}
-    val = default; best = _NOT_DUE
-    qc < 0 && return val, -1
-    for (k, m) in enumerate(c.multipliers)
-        m.kind === :mort || continue
-        v = m.species < 0 ? _multcm_alias(c, m, arr, Int(sp)) :
-            !(m.species == 0 || m.species == sp) ? nothing : arr == 5 ? m.value : arr == 3 ? m.d1 : arr == 4 ? m.d2 : nothing
-        v === nothing && continue
-        key = _mults_key(c, Int(m.year), k, qc)
-        key > best && (val = v; best = key)
-    end
-    return val, best[1]
 end
 
 """
@@ -2233,14 +2194,15 @@ Returned as a TRIPLE rather than a single multiplier because `crown.f` uses them
 but the two `ICRI < 10` floor bumps are gated on `CRNMLT(ISPC) .EQ. 1.0` itself — the raw
 per-species value, whatever this tree's diameter is.
 
-The four are SAVEd in `crown.f` and no stand sets them back: a stand starts with what the stand before it left (`crn_left`). In a landscape run the
-stands take turns, and each CROWN call finds what the last call for any stand left (`PpeRun.crn`, `crn_keep!`); there only the cycle's own cards are applied here.
+The four are SAVEd in `crown.f`, and FVS does not set them back for the next stand; FVSjl does (docs/patches/unapplied_crown_crnmult_new_stand.patch).
+In a landscape run the stands take turns, and each CROWN call finds what the last call for any stand left, as in the program of 2014 (`PpeRun.crn`,
+`crn_keep!`); there only the cycle's own cards are applied here.
 """
 crn_mult_band(c::Control, sp::Integer, year::Integer; lstart::Bool = false, def_dhi::Float32 = 99f0) =
     crn_state(c, sp, year, lstart, def_dhi)[1:3]
 function crn_state(c::Control, sp::Integer, year::Integer, lstart::Bool, def_dhi::Float32)::Tuple{Float32,Float32,Float32,Bool}
-    l = c.ev_x.ppe; left = l === nothing ? c.crn_left : l.P.crn::Vector{Tuple{Float32,Float32,Float32,Bool}}
-    mult, dlow, dhi, icflg = isempty(left) ? (1f0, 0f0, def_dhi, false) : left[sp]
+    l = c.ev_x.ppe; mult, dlow, dhi, icflg = 1f0, 0f0, def_dhi, false
+    l === nothing || isempty(l.P.crn) || ((mult, dlow, dhi, icflg) = (l.P.crn::Vector{Tuple{Float32,Float32,Float32,Bool}})[sp])
     isempty(c.multipliers) && !icflg && return (mult, dlow, dhi, icflg)
     anycrn = false
     @inbounds for m in c.multipliers
@@ -2294,7 +2256,7 @@ end
 _crn_at_start(c::Control, sp::Integer) = sp <= length(c.crn_lstart_sp) && c.crn_lstart_sp[sp]
 function crn_lstart_species!(s::StandState)
     v = s.control.crn_lstart_sp
-    any(m -> m.kind === :crn, s.control.multipliers) || !isempty(s.control.crn_left) || s.control.ev_x.ppe !== nothing || return empty!(v)
+    any(m -> m.kind === :crn, s.control.multipliers) || s.control.ev_x.ppe !== nothing || return empty!(v)
     fill!(resize!(v, MAXSP), false)
     @inbounds for i in 1:s.trees.n
         s.trees.species[i] > 0 && (v[s.trees.species[i]] = true)
@@ -2309,14 +2271,6 @@ function crn_keep!(P, s::StandState, year::Integer, lstart::Bool)
     P.crn = lstart ? [i && _crn_at_start(c, sp) ? (1f0, lo, hi, false) : (m, lo, hi, i) for (sp, (m, lo, hi, i)) in enumerate(x)] : x                       # crown.f statement 60
     return
 end
-"CRNMLT, DLOW, DHI and ICFLG of every species as the projection of `s` leaves them for the next stand of the run; empty: the DATA values."
-function crn_left(s::StandState)
-    c = s.control
-    (c.cycle == 0 || !(any(m -> m.kind === :crn, c.multipliers) || any(x -> x[4], c.crn_left))) && return c.crn_left      # x[4]: a DUB FLAG still set, which this stand's first CROWN call may have used up
-    y = cycle_year_at(c, max(Int(c.ncycle_eff), 1) - 1)
-    return [crn_state(c, sp, y, false, s.variant isa SoutheastAlaska ? 999f0 : 99f0) for sp in 1:MAXSP]
-end
-
 """
     apply_fix_scalers!(s, stash, kind, fint)
 
@@ -3028,11 +2982,6 @@ function active_multiplier(c::Control, kind::Symbol, sp::Integer, year::Integer)
     c.ev_x.api_mult === nothing || return _api_multiplier(c, kind, :value, sp, _mults_cycle(c, Int(year)), 1f0)      # src/api
     isempty(c.multipliers) && return 1f0
     k = _mults_active_index(c, kind, sp, year)
-    if (kind === :htg || kind === :bai) && _mort_group_card(c)     # an earlier cycle's MORTS may have overwritten XHMULT / XDMULT
-        qc = _mults_cycle(c, Int(year))
-        v, cyc = _multcm_mort(c, kind === :bai ? 1 : 2, sp, qc - 1, 1f0)
-        cyc >= 0 && (k == 0 || cyc >= _mults_key(c, Int(c.multipliers[k].year), k, qc)[1]) && return v
-    end
     return k == 0 ? 1f0 : c.multipliers[k].value
 end
 const _NOT_DUE = (-1, typemin(Int), 0, 0)
@@ -3894,12 +3843,11 @@ function _snagfall!(s::StandState, rec::KeywordRecord)
     has_fx = rec.present[2]; has_ad = rec.present[3]
     fx = max(Float32(rec.values[2]), 0.001f0); ad = max(Float32(rec.values[3]), 0f0)
     if rpt_on(s)                                                    # fmin.f:489, JSP=1 after the loop over all species
-        sp = Int32(isp == 0 ? 1 : isp); u = s.variant isa SouthCentralOregon ? -1f0 : nothing    # SO: unset until FMCBA
-        cur(d, c) = sp < 0 ? 0f0 : get(d, sp, u === nothing ? coef_col(s.coef, c)[sp] : u)
+        sp = _spdecd_first(s, isp); u = s.variant isa SouthCentralOregon ? -1f0 : nothing    # SO: unset until FMCBA
+        cur(d, c) = get(d, sp, u === nothing ? coef_col(s.coef, c)[sp] : u)
         xe(s, :fmin, 915, rec.name, spkard(s, rec.fields[1], isp), has_fx ? fx : max(cur(p.snag_fallx_ovr, :snag_fallx), 0.001f0),
            has_ad ? ad : max(cur(p.snag_alldwn_ovr, :snag_alldwn), 0f0))
     end
-    isp < 0 && return                                               # a group: no effect (see _ffe_group_psoft! above SNAGBRK)
     (has_fx || has_ad) || return
     setone(sp) = @inbounds begin
         (1 <= sp <= length(s.species.class_codes[:, 1])) || return
@@ -3920,12 +3868,11 @@ function _snagdcay!(s::StandState, rec::KeywordRecord)
     isp = _spdecd_field(s, rec, 1); isp === nothing && return       # SPDECD −999 ⇒ the card is dropped
     dx = max(Float32(rec.values[2]), 0f0)
     if rpt_on(s)                                                    # fmin.f:649
-        sp = Int32(isp == 0 ? 1 : isp)
-        xe(s, :fmin, 1115, rec.name, spkard(s, rec.fields[1], isp), rec.present[2] ? dx : isp < 0 ? 0f0 :
+        sp = _spdecd_first(s, isp)
+        xe(s, :fmin, 1115, rec.name, spkard(s, rec.fields[1], isp), rec.present[2] ? dx :
            max(get(p.snag_decayx_ovr, sp, s.variant isa SouthCentralOregon ? -1f0 : coef_col(s.coef, :snag_decayx)[sp]), 0f0))
     end
     rec.present[2] || return
-    isp < 0 && return                                               # a group: no effect (see _ffe_group_psoft! above SNAGBRK)
     setone(sp) = @inbounds begin
         (1 <= sp <= length(s.species.class_codes[:, 1])) || return
         p.snag_decayx_ovr[Int32(sp)] = dx
@@ -3934,32 +3881,14 @@ function _snagdcay!(s::StandState, rec::KeywordRecord)
     return
 end
 
-# A species GROUP on SNAGBRK / FUELPOOL / SNAGPSFT / SNAGFALL / SNAGDCAY: fmin.f tests only `JSP .NE. 0`, so JSP = −g indexes the
-# per-species array itself and stores before its first element; the species of the group keep their values. /FMCOM/
-# (FMCOM.F77:326-350) fixes what is hit:
-#   SNAGPSFT  PSOFT(−g)  = PRDUFF(45−g), the array before PRSNAG and PSOFT (g ≤ 11: decay class 4, size 12−g)
-#   FUELPOOL  DKRCLS(−g) = DKR(44−g), an INTEGER 1-4 stored in a REAL (a decay rate of about 0)
-#   SNAGBRK   HTX(−g,1)  = HTR1 for g = 1, an unused HTIS slot for g > 1; HTX(−g,k) = HTX(MAXSP−g,k−1) for k = 2-4
-#   SNAGFALL  FALLX(−g)  = DSPDBH(MAXSP−g,19), which FMSADD skips (MAXHT = 0) and clears; ALLDWN(−g) is before the common
-#   SNAGDCAY  DECAYX(−g) = DBHS(2000−g), a snag slot in use only with more than 1970 snag records
-_ffe_group_psoft!(s::StandState, p::FFEParams, g::Int, v::Float32) = (_ensure_prduff!(p, s.variant)[45 - g] = v; nothing)
-_ffe_group_dkrcls!(s::StandState, p::FFEParams, g::Int, v::Int32) = (_ensure_dkr!(s, p)[44 - g] = reinterpret(Float32, v); nothing)
-_snag_htr1(s::StandState) = (fs = s.fire; fs === nothing || isnan(fs.params.htr1) ? _snag_htr1(s.variant) : fs.params.htr1)
-# HTX(JSP,k) as fmin.f reads and stores it (JSP < 0 ⇒ the elements above). An element no one has set is SO's −1, else 0.
+# A species group on SNAGBRK / FUELPOOL / SNAGPSFT / SNAGFALL / SNAGDCAY applies to its species. FVS (fmin.f) stores the values in front
+# of its arrays: docs/patches/fmin_snag_keywords_species_group.patch.
+"The species whose values fmin.f prints after a card for `isp` (the first of the group, species 1 for all)."
+_spdecd_first(s::StandState, isp::Integer)::Int32 = isp == 0 ? Int32(1) : isp > 0 ? Int32(isp) : Int32(first(s.control.sp_groups[-isp]))
+# HTX(sp,k) as fmin.f reads and stores it. An element no one has set is SO's −1, else 0.
 _htx_unset(s::StandState) = s.variant isa SouthCentralOregon ? -1f0 : 0f0
-function _fm_htx(s::StandState, p::FFEParams, sp::Int, k::Int)::Float32
-    u = _htx_unset(s)
-    if sp < 0
-        k == 1 && return sp == -1 ? _snag_htr1(s) : 0f0
-        sp += nspecies(s.variant); k -= 1
-    end
-    return get(p.snag_htx, Int32(sp), (u, u, u, u))[k]
-end
+_fm_htx(s::StandState, p::FFEParams, sp::Int, k::Int)::Float32 = (u = _htx_unset(s); get(p.snag_htx, Int32(sp), (u, u, u, u))[k])
 function _fm_htx!(s::StandState, p::FFEParams, sp::Int, k::Int, v::Float32)
-    if sp < 0
-        k == 1 && (sp == -1 && (p.htr1 = v); return)
-        sp += nspecies(s.variant); k -= 1
-    end
     u = _htx_unset(s)
     p.snag_htx[Int32(sp)] = Base.setindex(get(p.snag_htx, Int32(sp), (u, u, u, u)), v, k)
     return
@@ -3983,12 +3912,12 @@ function _snagbrk!(s::StandState, rec::KeywordRecord)
     isp = _spdecd_field(s, rec, 1); isp === nothing && return       # SPDECD −999 ⇒ the card is dropped
     # LOG(0.5)/LOG(1 − MIN(0.9, HTX·HTR·HTXSFT)): the years a field left blank stands for
     yrs(r, h) = flog(r) / flog(1f0 - min(0.9f0, h))
-    function setone(sp)                                              # HTR1 is read afresh: `SNAGBRK -1` changes it half-way
+    function setone(sp)
         # initially HARD snags (fmin.f:539-557)
         if rec.present[2]
-            _fm_htx!(s, p, sp, 1, (1f0 - fpow(0.5f0, 1f0 / y50[1])) / _snag_htr1(s))
+            _fm_htx!(s, p, sp, 1, (1f0 - fpow(0.5f0, 1f0 / y50[1])) / _snag_htr1(s.variant))
         else
-            h = _fm_htx(s, p, sp, 1); y50[1] = h != 0f0 ? yrs(0.5f0, h * _snag_htr1(s)) : 999f0
+            h = _fm_htx(s, p, sp, 1); y50[1] = h != 0f0 ? yrs(0.5f0, h * _snag_htr1(s.variant)) : 999f0
         end
         if rec.present[4]
             y30[1] <= y50[1] && (y30[1] = y50[1] + 0.001f0)
@@ -3998,9 +3927,9 @@ function _snagbrk!(s::StandState, rec::KeywordRecord)
         end
         # initially SOFT snags
         if rec.present[3]
-            _fm_htx!(s, p, sp, 3, (1f0 - fpow(0.5f0, 1f0 / y50[2])) / (_snag_htr1(s) * HTXSFT))
+            _fm_htx!(s, p, sp, 3, (1f0 - fpow(0.5f0, 1f0 / y50[2])) / (_snag_htr1(s.variant) * HTXSFT))
         else
-            h = _fm_htx(s, p, sp, 3); y50[2] = h != 0f0 ? yrs(0.5f0, h * _snag_htr1(s) * HTXSFT) : 999f0
+            h = _fm_htx(s, p, sp, 3); y50[2] = h != 0f0 ? yrs(0.5f0, h * _snag_htr1(s.variant) * HTXSFT) : 999f0
         end
         if rec.present[5]
             y30[2] <= y50[2] && (y30[2] = y50[2] + 0.001f0)
@@ -4009,7 +3938,7 @@ function _snagbrk!(s::StandState, rec::KeywordRecord)
             h = _fm_htx(s, p, sp, 4); y30[2] = h != 0f0 ? y50[2] + yrs(0.6f0, h * HTR2 * HTXSFT) : 999f0
         end
     end
-    isp < 0 ? setone(isp) : _each_spdecd(setone, s, isp)
+    isp < 0 ? foreach(sp -> setone(Int(sp)), sort(unique(s.control.sp_groups[-isp]))) : _each_spdecd(setone, s, isp)   # DO JSP=1,MAXSP
     rpt_on(s) && xe(s, :fmin, 1005, rec.name, spkard(s, rec.fields[1], isp), _ifix(y50[1]), _ifix(y50[2]), _ifix(y30[1]), _ifix(y30[2]))
     return
 end
@@ -4608,9 +4537,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             sel = _spdecd_field(s, r, 1); sel === nothing && continue          # fmin.f:1675
             ps = clamp(Float32(r.values[2]), 0f0, 1f0)
             xe(s, :fmin, 3705, r.name, spkard(s, r.fields[1], sel), r.present[2] ? ps :
-               sel < 0 ? _ensure_prduff!(fs.params, s.variant)[45 + sel] : get(fs.params.psoft_ovr, Int32(max(sel, 1)), 0f0))
-            r.present[2] && (sel < 0 ? _ffe_group_psoft!(s, fs.params, -sel, ps) :
-                             _each_spdecd(sp -> (fs.params.psoft_ovr[Int32(sp)] = ps), s, sel))
+               get(fs.params.psoft_ovr, _spdecd_first(s, sel), 0f0))
+            r.present[2] && _each_spdecd(sp -> (fs.params.psoft_ovr[Int32(sp)] = ps), s, sel)
         elseif k == "SALVAGE"                              # remove snags (fmin.f:993, opt 20, act 2520)
             # field 1 = date, 2-7 = min DBH / max DBH / max age / OKSOFT (0=all,1=hard,2=soft) / PROP
             # (fraction removed) / PROPLV (proportion left → down-wood). Defaults match fmin.f:1023-1028.
@@ -4643,8 +4571,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             prm = zeros(Float32, 8)
             for i in 1:6; prm[i] = r.present[i + 1] ? Float32(v[i + 1]) : 0f0; end
             sup = read_f10_err!(kr, 2)                                        # READ(IREAD,'(2F10.0)',ERR=3801) PRMS(7),PRMS(8)
-            if sup === nothing                                                # label 3801: ERRGRO(.TRUE.,4), the card is dropped;
-                kr.record_count -= 1                                          # the jump skips IRECNT = IRECNT + 1 (fmin.f:1731)
+            if sup === nothing                                                # label 3801: ERRGRO(.TRUE.,4), the card is dropped
                 _fmkeydmp(s, r, kr); errgro!(s, 4); continue
             end
             prm[7] = sup[1]; prm[8] = sup[2]
@@ -4763,8 +4690,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             (sel === nothing || !r.present[2]) && continue
             idec = _ifix(r.values[2]); (1 <= idec <= 4) || continue
             xe(s, :fmin, 1905, r.name, spkard(s, r.fields[1], sel), idec)
-            sel < 0 ? _ffe_group_dkrcls!(s, fs.params, -sel, Int32(idec)) :
-                      _each_spdecd(sp -> (fs.params.dkrcls_ovr[Int32(sp)] = Int32(idec)), s, sel)
+            _each_spdecd(sp -> (fs.params.dkrcls_ovr[Int32(sp)] = Int32(idec)), s, sel)
         elseif k == "SVIMAGES"                             # fmin.f:216-218 (opt 3): NFMSVPX = IFIX(field 1), blank keeps it
             r.present[1] && (s.control.svs_nfmsvpx = unsafe_trunc(Int32, Float32(r.values[1])))
             xe(s, :fmin, 310, r.name, s.control.svs_nfmsvpx)
@@ -5835,7 +5761,6 @@ function _process_location!(s::StandState)
     s.control.forkod_ran || forkod_errgro!(s, 0)           # its FVS03
     if !s.control.habtyp_done
         dbg_hab_mark!(s)
-        s.plot.spctrn_itype = 0                            # HABTYP writes ITYPE after the tree records did
         if !s.control.ev_x.habtyp_2ndpass; habtyp_errors!(s, "", strip(s.plot.pv_ref), 0)   # PCOMX = '2NDPASS ' after a SETSITE card
         elseif s.variant isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon}; _r56_habtyp_pass2!(s); end
         # sn/habtyp.f:135-144: that call also leaves PCOM = SNECU(122), 231DD (its DG, site and fuel terms)

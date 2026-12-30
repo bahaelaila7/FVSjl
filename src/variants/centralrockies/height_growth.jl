@@ -252,7 +252,6 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
     # cr/htgf.f DO 400 ISPC / DO 300 I3 / I=IND1(I3): the ZZRAN draws below follow IND1 (species-major, lineage order).
     # PROB≤0 and small (→ REGENT) records reach label 161 with HTG=0 (cr/htgf.f:145-154), so TEMHTG and the size cap
     # (:327-357) apply to every record (one above the cap leaves HTGF with HTG=0.1).
-    last = 0
     D = dbg(s, "HTGF")
     D && rpt(s, "( ' HTGF MULT=',F10.3,'SCALE=',F10.3)", _dbg_xhmult(s)..., scale)
     @inbounds for i in species_major_order(s)
@@ -263,7 +262,6 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
             D && dbg_mark(s, i)
             continue
         end
-        last = i
         ssite = p.sp_site_index[sp]
         icls = trunc(Int, d + 1.0f0); icls > 41 && (icls = 41)
         bark = cr_bratio(sd, sp, d, imodty)
@@ -285,12 +283,6 @@ function height_growth!(s::StandState, ::CentralRockies; scale::Float32 = 1.0f0)
         D && dbg_mark(s, i)
         t.temhtg[i] = htg                                 # cr/htgf.f:327 TEMHTG (copies: htgf_triple_cap!)
         t.ht_growth[i] = htgf_cap(htg, hnow, s.control.sp_size_cap[sp, 4])   # :331-334 SIZCAP(ISPC,4)
-    end
-    if last > 0
-        # cr/htgf.f:194-203 has GEMHT's direct-estimate flag in IHTG of COMMON /CONTRL/, where the GROWTH card's height type was:
-        # the last record's value stays, and FVSSTAND reads it (fvsstd.f:263)
-        sp = Int(t.species[last]); d = t.dbh[last]
-        s.control.growth_ihtg = Int32(cr_gemht(imodty, p.sp_site_index[sp], d, t.height[last], sp, ba, 50f0, 0.5f0, 100f0, 1f0, cr_bratio(sd, sp, d, imodty))[3])
     end
     return s
 end

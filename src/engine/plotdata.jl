@@ -173,12 +173,16 @@ function esplt2!(s::StandState)
     elseif e.ipinfo == 1                                      # :97-165 match the PLOTINFO ids with the tree plots
         ids = e.iptids[1:Int(e.nptids)]
         new = Int32[]
+        prep, phys, phab, slo, asp = (v[eachindex(ids)] for v in (e.ipprep, e.iphys, e.iphab, e.pslo, e.pasp))
         for j in 1:iptknt
             me = c.ipvec[j]
             if !(me in ids)
                 me in e.nsid || push!(non, Int32(j))
-            elseif e.ipprep[j] != -1                          # :129 tests the slot of the TREE plot, not of its card
+            else                                              # the data of the card go to the place of the plot (:129 reads them
+                i = findfirst(==(me), ids)                    # with J, the number of the tree plot: docs/patches/plotinfo_card_order.patch)
+                prep[i] == -1 && continue
                 push!(new, Int32(j))
+                e.ipprep[j] = prep[i]; e.iphys[j] = phys[i]; e.iphab[j] = phab[i]; e.pslo[j] = slo[i]; e.pasp[j] = asp[i]
             end
         end
         if !isempty(new)

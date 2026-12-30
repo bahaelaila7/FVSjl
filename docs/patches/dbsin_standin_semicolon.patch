@@ -1,0 +1,28 @@
+diff --git a/dbsqlite/dbsin.f b/dbsqlite/dbsin.f
+index 0f38634..bc883fc 100644
+--- a/dbsqlite/dbsin.f
++++ b/dbsqlite/dbsin.f
+@@ -261,6 +261,9 @@ C                        OPTION NUMBER 7 -- STANDIN
+       IF (KODE.EQ.0.AND.LEN(TRIM(STNDKODS)).GT.0) THEN
+ 
+ C       CREATE QUERY STRING
++C       (DBSIN_GETCMD ENDS THE COLUMN NAMES WITH A SEMICOLON)
++        STRLEN = INDEX(STNDKODS,';')
++        IF (STRLEN.GT.0) STNDKODS(STRLEN:) = ' '
+         !CREATE THE COLNAMES STRING FOR THE SQL QUERY
+         COLNAMES = ''
+         DO WHILE(LEN(TRIM(STNDKODS)).GT.0)
+diff --git a/metric/dbsqlite/dbsin.f b/metric/dbsqlite/dbsin.f
+index 41467b5..d84178c 100644
+--- a/metric/dbsqlite/dbsin.f
++++ b/metric/dbsqlite/dbsin.f
+@@ -295,6 +295,9 @@ C                        OPTION NUMBER 7 -- STANDIN
+       IF (KODE.EQ.0.AND.LEN(TRIM(STNDKODS)).GT.0) THEN
+ 
+ C       CREATE QUERY STRING
++C       (DBSIN_GETCMD ENDS THE COLUMN NAMES WITH A SEMICOLON)
++        STRLEN = INDEX(STNDKODS,';')
++        IF (STRLEN.GT.0) STNDKODS(STRLEN:) = ' '
+         !CREATE THE COLNAMES STRING FOR THE SQL QUERY
+         COLNAMES = ''
+         DO WHILE(LEN(TRIM(STNDKODS)).GT.0)

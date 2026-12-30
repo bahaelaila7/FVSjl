@@ -240,9 +240,9 @@ function em_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     @inbounds for i in 1:nl
         u = nl + 2i - 1
         if Int(t.species[i]) == 6 && t.tpa[i] > 0f0
-            # RM juniper (em/htgf.f:231 GO TO 30): HTG(ITFN)/HTG(ITFN+1) are never written, so REGENT's XWT blend
-            # (em/regent.f) and TRIPLE read what the slots held — TREDEL's leftover HTG, 0 for a slot never used.
-            stash.htgU[i] = t.stale_htg[u]; stash.htgL[i] = t.stale_htg[u + 1]; stash.htg_copy[i] = true
+            # RM juniper (em/htgf.f:231 GO TO 30): REGENT gives the height growth; HTGF leaves HTG(I) = 0, and here the copies too (FVS
+            # does not set them: docs/patches/ie_em_htgf_juniper_copies.patch).
+            stash.htgU[i] = 0f0; stash.htgL[i] = 0f0; stash.htg_copy[i] = true
             continue
         end
         (Int(t.species[i]) == 5 && t.tpa[i] > 0f0) || continue

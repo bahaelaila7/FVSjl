@@ -76,11 +76,11 @@ end
 @testset "the slot after a rejected last tree record" begin
     for own in (false, true)
         p = FVSjl.TreeList(20); t = FVSjl.TreeList(20); p.n = 6; t.n = 3
-        p.height[1:6] .= 50f0; p.ht_growth[1:6] .= 2f0; p.dbh[1:6] .= 9f0; p.crown_pct[1:6] .= 40; p.cut_code[1:6] .= 1
-        t.stale_ht[4] = 31f0; t.stale_htg[4] = 0.5f0; t.stale_dbh[4] = 4f0; t.stale_icr[4] = 25; t.stale_cut[4] = 0
+        p.height[1:6] .= 50f0; p.dbh[1:6] .= 9f0; p.crown_pct[1:6] .= 40; p.cut_code[1:6] .= 1
+        t.stale_ht[4] = 31f0; t.stale_dbh[4] = 4f0; t.stale_icr[4] = 25; t.stale_cut[4] = 0
         FVSjl.carry_tree_slots!(t, p; own_tail = own)
-        slot(k) = (t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k], Int(t.stale_icr[k]), Int(t.stale_cut[k]))
-        @test slot(4) == (own ? (31f0, 0.5f0, 4f0, 25, 0) : (50f0, 2f0, 9f0, 40, 1))
-        @test slot(5) == (50f0, 2f0, 9f0, 40, 1)
+        slot(k) = (t.stale_ht[k], t.stale_dbh[k], Int(t.stale_icr[k]), Int(t.stale_cut[k]))
+        @test slot(4) == (own ? (31f0, 4f0, 25, 0) : (50f0, 9f0, 40, 1))
+        @test slot(5) == (50f0, 9f0, 40, 1)
     end
 end

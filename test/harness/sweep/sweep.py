@@ -13,20 +13,8 @@ import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subp
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
 ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.postswap/sweep-final/ref")
 UNLIKE = {"FVS_Cases": {"CaseID", "Version", "RunDateTime"}}                      # columns that hold the time or the program
-# What DEBUG prints of variables that FVS has not set, or not for this line. Each value is dropped on both sides; every other value of the line counts.
-UNSET = [("HTTYPE,H,I1 = ", re.compile(r"(HTTYPE,H,I1 = .*?) +-?\d+ *$", re.M)),                                   # fvsvol.f:202, :371: the statement that sets I1 is a comment
-         ("ENTERING NATCRS", re.compile(r"(ENTERING NATCRS .*?) [TF] [TF]( +-?\d+ *)$", re.M)),                       # vols.f:183: CTKFLG and BTKFLG come from NATCRS, printed at its entry
-         ("LEAVING VOLS, I", re.compile(r"(LEAVING VOLS, I,CFV,BFV= +\d+) .*$", re.M)),                               # vols.f:502: ten places, also those without a tree ("IN VOLS" has the values of the trees)
-         ("PFCOMP2", re.compile(r"( PFCOMP2) +\d\.\d+E\+(?:09|[1-3]\d) ")),                                               # ak/dgf.f:517: a local that only the species with a permafrost equation set
-         ("MAP=", re.compile(r"(  TEMPH= .*? MAP=) +-?\d+ ")),                                                                # wc/htgf.f:409: MAPPHD is never set
-         ("ENTERING FMPOFL", re.compile(r"(ENTERING FMPOFL CYCLE = *\d+ IYR= *\d+ FMD=)(?:\*{4}|   0)(?= *$)", re.M)),                        # fmpofl.f:138: FMD before the first FMCFMD of the run
-         ("CALLING ESTAB: IDT=", re.compile(r"(CALLING ESTAB: IDT=)(?: *0|\d{5}|-\d+|\*+)(?=;)", re.M)),                              # esnutr.f: IDT is set only by a disturbance or a tally of this call
-         ("-K = ", re.compile(r"((?:1ST|2ND)-K =) +(?:0|\d{7,}) ")),                                                         # wc/regent.f:528: K is not set in the calibration
-         ("PROB(I),WK4(I)=", re.compile(r"(IN SDICLS I,IWHO,DBHSTAGE,PROB\(I\),WK4\(I\)= +\d+ +1 +\S+ +\S+) +\S+ *$", re.M))]  # sdicls.f: IWHO 1 does not use WK4
-UNSET[-1:] = [UNSET[-1],
-         ("IN MORTS I,ISPC,D,WK2,IORG=", re.compile(r"(IN MORTS, I=.*?RELDBH=) *[\d.*]+", re.M)),                                # op/morts.f:340: RELDBH1 is not set for a tree with ORGANON's mortality
-         ("LV2ATV F", re.compile(r"( 9000 HTGF, HTG= *[\d.*]+ CON=) *[-\d.*]+", re.M)),                                        # bc/htgf.f:1647, regent.f:1407: of the version 2 equations
-         ("LV2ATV F", re.compile(r"(REGENT: LSPPOK) [TF]", re.M))]
+# What DEBUG prints of variables that FVS has not set (unset.tsv). Each value is dropped on both sides; every other value of the line counts.
+UNSET = [(m, re.compile(r, re.M)) for m, r, _ in (l.rstrip("\n").split("\t") for l in open(HERE + "/unset.tsv") if not l.startswith("#"))]
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 

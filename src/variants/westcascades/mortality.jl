@@ -87,7 +87,6 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
     @inbounds for i in 1:n; wprob += t.tpa[i]; dsum += t.dbh[i] * t.tpa[i]; end
     aved = wprob > 0f0 ? dsum / wprob : 0.0001f0
     # --- per-tree base kill WK2 ---
-    is_last = Int(t.species[n])
     if dbg_any(s)
         dbg_sdical!(s, 0); dbg_morts_vwc_head!(s, fint, s.control.lbamax ? s.control.ba_max : stand_sdimax(s) * 0.5454154f0 * _dbg_pmsdiu(s), sdimax, g1)
     end
@@ -115,9 +114,9 @@ function _wcpn_mortality!(s::StandState, v; fint::Float32 = 10.0f0, book_snags::
         wki = pr * (1.0f0 - fpow((1.0f0 - rip), fint)) * x
         rows === nothing || rptl(s, "IN MORTS EQ I,XCHECK,X,P,RIP,FINT,WKI= ", i, xc, x, pr, rip, fint, wki)
         # morts.f:428-436 SIZE CAP: a tree growing past SIZCAP(1) dies at least at SIZCAP(2)·FINT/10 per cycle
-        # (unless SIZCAP(3)=1). G = DG/BARK·FINT/10 on the floored D; :432 BARK=BRATIO(IS,D,HT(I)) takes IS as DO 20 (:240)
-        # left it, the LAST record's species (live bug, reproduced; op/morts.f:481 and ak/morts.f:345 the same).
-        gsc = (t.diam_growth[i] / wc_bratio(sd, is_last, d)) * (fint / 10.0f0)
+        # (unless SIZCAP(3)=1). G = DG/BARK·FINT/10 on the floored D; BARK is that of the tree's
+        # species; :432 takes IS, the species of the last record: docs/patches/unapplied_morts_sizecap_bark.patch.
+        gsc = (t.diam_growth[i] / wc_bratio(sd, sp, d)) * (fint / 10.0f0)
         if (d + gsc) >= s.control.sp_size_cap[sp, 1] && trunc(Int, s.control.sp_size_cap[sp, 3]) != 1
             wki = max(wki, pr * s.control.sp_size_cap[sp, 2] * fint / 10.0f0)
             rows === nothing || _morts_cap(s, i, sp, d, pr, s.control.sp_size_cap, wki)

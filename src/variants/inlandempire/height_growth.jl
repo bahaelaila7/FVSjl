@@ -171,9 +171,9 @@ function ie_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         sp = Int(t.species[i])
         u = nlive + 2i - 1
         if sp == 15 || sp == 16
-            # PI/JU (ie/htgf.f:155-157 GO TO 30): HTG(ITFN)/HTG(ITFN+1) are never written, so REGENT's blend and TRIPLE
-            # read what the slots held — TREDEL's leftover HTG, 0 for a slot never used.
-            htgU[i] = t.stale_htg[u]; htgL[i] = t.stale_htg[u + 1]; htg_copy[i] = true
+            # PI/JU (ie/htgf.f:155-157 GO TO 30): REGENT gives the height growth; HTGF leaves HTG(I) = 0, and here the copies too (FVS
+            # does not set them: docs/patches/ie_em_htgf_juniper_copies.patch).
+            htgU[i] = 0f0; htgL[i] = 0f0; htg_copy[i] = true
             continue
         end
         # NI-section only (htgf.f: sp13/17-22 → TEMHTG copies, htgf_triple_cap!).

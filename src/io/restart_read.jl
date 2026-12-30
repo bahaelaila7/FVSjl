@@ -90,7 +90,6 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
     run_next!(K) === :stand || error("restart file: the stand cannot be made")
     s = K.s::StandState; _exact_acts!(c, s); _r_codes!(c, s, prev); x = s.control
-    prev === nothing || (x.crn_left = crn_left(prev))                                            # CRNMLT and the like of crown.f stay from stand to stand
     x.dbs_out_file = ""
     _r_state!(K, c, code); run_schedule!(K); _r_state!(K, c, code)
     _r_voleq!(c, s)
@@ -185,7 +184,7 @@ function _r_site!(c::FvsCommon, s::StandState)
     s.variant isa Kootenai && (p.forest_idx = val(c, :KOTFOR); p.habitat_code = val(c, :KKTYPE))
     s.variant isa Southern && (p.eco_unit = " "^10)                                       # PCOM is not in the file: no ecological unit after a restart
     s.variant isa EasternMontana && (p.habitat_code = val(c, :IEMTYP))                      # em/habtyp.f: the number in JTYPE
-    s.variant isa CentralIdaho && (p.habitat_input = val(c, :ICINDX); p.ci_itype = val(c, :ITYPE))
+    s.variant isa CentralIdaho && (p.habitat_input = val(c, :ICINDX))
     p.forest_type = val(c, :IFORTP); p.size_class = val(c, :ISZCL); p.stocking_class = val(c, :ISTCL); p.computed_age = val(c, :ICAGE)
     p.forest_type_const = val(c, :LFLAGV) != 0; p.forest_type_const && (p.user_forest_type = p.forest_type)            # MODTYPE with a forest type for the whole run
     _r_estab!(c, s)

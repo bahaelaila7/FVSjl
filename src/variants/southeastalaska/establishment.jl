@@ -1013,9 +1013,10 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                     if tr
                         rpt(s, _AE_7005, sumup); rptl(s, " ITPP=", itpp, " NOFSPE=", nofspe, " J=", itpp + nofspe)
                     end
+                    fill!(note, 0)                            # ak/estab.f clears 1..ITPP+NOFSPE only: docs/patches/estab_best_tree_flags.patch
                     for i in 1:(itpp + nofspe)
                         i > 99 && break
-                        note[i] = 0; icode[i] = 0; iasep[i] = 0; height[i] = 0f0; esprob[i] = 0f0; htimlt[i] = 1f0
+                        icode[i] = 0; iasep[i] = 0; height[i] = 0f0; esprob[i] = 0f0; htimlt[i] = 1f0
                     end
                     n = 0
                     for i in 1:nofspe
@@ -1370,11 +1371,7 @@ function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::
     t.cull[n] = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
     zero_prev!(t, n); zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
     t.trunc[n] = Int32(0); t.defect[n] = Int32(0); t.special[n] = Int32(0); t.norm_ht[n] = Int32(0)
-    if clear_ht2td                                       # ak/estab.f:2028-2029 (block :2004 only)
-        t.merch_top_bf[n] = 0f0; t.merch_top_cf[n] = 0f0
-    else                                                 # :2122/:2220 leave the slot's HT2TD (TREDEL leftover; 0 if unused)
-        t.merch_top_bf[n] = t.stale_ht2bf[n]; t.merch_top_cf[n] = t.stale_ht2cf[n]
-    end
+    t.merch_top_bf[n] = 0f0; t.merch_top_cf[n] = 0f0     # ak/estab.f:2122, :2220 do not set HT2TD: docs/patches/esuckr_ht2td_unset.patch
     t.mort_pa[n] = 0f0                                   # estab.f:2050/2169/2266 WK2(ITRN)=0 (TreeList MortPA)
     t.tpa[n] = prob
     t.dbh[n] = 0.1f0

@@ -1,0 +1,71 @@
+diff --git a/dbsqlite/dbstrls.f b/dbsqlite/dbstrls.f
+index 991a053..d36007e 100644
+--- a/dbsqlite/dbstrls.f
++++ b/dbsqlite/dbstrls.f
+@@ -317,6 +317,7 @@ C
+       ENDIF
+ 
+       DO I=IREC2,MAXTRE
++        IF (ISP(I).EQ.0) CYCLE
+ 
+         P =(PROB(I) / GROSPC) / (FINT/FINTM)
+         WRITE(TID,'(I8)') IDTREE(I)
+diff --git a/metric/dbsqlite/dbstrls.f b/metric/dbsqlite/dbstrls.f
+index 208af9c..b61bdf3 100644
+--- a/metric/dbsqlite/dbstrls.f
++++ b/metric/dbsqlite/dbstrls.f
+@@ -396,6 +396,7 @@ C
+       ENDIF
+ 
+       DO I=IREC2,MAXTRE
++        IF (ISP(I).EQ.0) CYCLE
+ 
+         P =(PROB(I) / GROSPC) / (FINT/FINTM)
+         WRITE(TID,'(I8)') IDTREE(I)
+diff --git a/metric/vbase/prtrls.f b/metric/vbase/prtrls.f
+index 1f490f9..4ad49ed 100644
+--- a/metric/vbase/prtrls.f
++++ b/metric/vbase/prtrls.f
+@@ -508,6 +508,7 @@ C
+       IF((IREC2.GE.MAXTP1).OR.(ITPLAB.EQ.3).OR.(ICYC.GE.1))GO TO 200
+ C
+       DO 150 I=IREC2,MAXTRE
++      IF (ISP(I).EQ.0) GO TO 150
+ C----------
+ C  WRITE HEADER FOR CASE WHERE NO LIVE TREES IN INVENTORY
+ C----------
+diff --git a/pg/getstd.f b/pg/getstd.f
+index f912e61..b894605 100644
+--- a/pg/getstd.f
++++ b/pg/getstd.f
+@@ -96,6 +96,7 @@ C
+ C
+ C
+       INCLUDE 'SVDATA.F77'
++      INCLUDE 'GLBLCNTL.F77'
+ C
+ C
+       INCLUDE 'SVDEAD.F77'
+@@ -896,5 +897,10 @@ C
+         ENDIF
+       ENDIF
+ 
++      IF (originalRestartCode.EQ.7 .AND.
++     >    IREC2.LT.MAXTP1) THEN
++        IREC2 = MAXTP1
++        CALL SPESRT
++      ENDIF
+       RETURN
+       END
+diff --git a/vbase/prtrls.f b/vbase/prtrls.f
+index c12f3b0..0e64048 100644
+--- a/vbase/prtrls.f
++++ b/vbase/prtrls.f
+@@ -437,6 +437,7 @@ C
+       IF((IREC2.GE.MAXTP1).OR.(ITPLAB.EQ.3).OR.(ICYC.GE.1))GO TO 200
+ C
+       DO 150 I=IREC2,MAXTRE
++      IF (ISP(I).EQ.0) GO TO 150
+ C----------
+ C  WRITE HEADER FOR CASE WHERE NO LIVE TREES IN INVENTORY
+ C----------

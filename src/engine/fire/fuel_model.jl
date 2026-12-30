@@ -993,16 +993,14 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             eqwt[5] = 1f0
         else
             p2t = _FM_P2T; v2t = coef_col(s.coef, :v2t)
-            # X: the mean height of the oaks (UT species 13, CR 23-27; TT has none: GO TO 60 with X = 0), over IND1. FVS bug, kept: the
-            # CR loop takes IND1(J) with J the species (ut/fmcfmd.f:446), one tree of the list for all trees of that species. Behind the
-            # end of the list, where IND1 is left from before, FVSjl takes the oak itself.
+            # X: the mean height of the oaks (UT species 13, CR 23-27; TT has none: GO TO 60 with X = 0), over IND1. CR's loop
+            # has IND1(J) with J the species (vut/fmcfmd.f:450): docs/patches/cr_fmcfmd_oak_height.patch.
             xh = 0f0; psum = 0f0; bl = 0f0; bd = 0f0
             if !(s.variant isa Teton)
                 ut = s.variant isa Utah; ind1 = _ind1_order(s)
                 @inbounds for i in ind1
                     j = Int(t.species[i]); (ut ? j == 13 : 23 <= j <= 27) || continue
-                    k = ut || j > length(ind1) ? i : ind1[j]
-                    xh += t.height[k] * t.tpa[k]; psum += t.tpa[k]
+                    xh += t.height[i] * t.tpa[i]; psum += t.tpa[i]
                 end
             end
             @inbounds for i in 1:t.n

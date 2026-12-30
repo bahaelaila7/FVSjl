@@ -1032,14 +1032,11 @@ end
 
 # The common per-tree tail for the kernel builds: NVBC cubic + merch height + biomass, then the vols.f defect block.
 # `scfv0` (OC/OP, organon/vols.f): SCFV(I) keeps the value it held before VOLS (the cubic section never assigns it),
-# MCFV takes no cubic defect under LFIANVB (:452), SCFV the board defect unconditionally (:537/:540), and the
-# unsubscripted `CUBSAW_CARB = 0` (:357) zeroes the whole array at every record, so only the last record VOLS
-# processes keeps its sawlog carbon.
+# MCFV takes no cubic defect under LFIANVB (:452), SCFV the board defect unconditionally (:537/:540).
+# (`CUBSAW_CARB = 0` without a subscript, :357: docs/patches/organon_cubsaw_carb_subscript.patch.)
 function _fiavbc_override!(s::StandState; east::Bool, ecl = nothing, snap = nothing, scfv0 = nothing)
     t = s.trees; c = s.control
     organon = scfv0 !== nothing
-    last = 0
-    inv = c.fvb.nvols == 1                                     # the inventory VOLS (fvs.f:352 purges IREC2 after it)
     iregn = _natcrs_iregn(s)
     bio = zeros(Float32, 15)
     lft = ecl === nothing ? nothing : NTuple{2,Float32}[]
@@ -1072,14 +1069,6 @@ function _fiavbc_override!(s::StandState; east::Bool, ecl = nothing, snap = noth
         end
         mcf, bf = _fiavbc_defect!(s, i, sp, d, tcf, mcf, scf, bf, east, lbv; organon = organon)
         ecl === nothing || _fiavbc_ecvol!(ecl, snap, i, bf, east ? scf : mcf, lft)
-        # Fortran order: live 1..ITRN, then the dead IREC2..MAXTRE = jl's dead partition reversed ⇒ the last record
-        # processed is the live one when no dead record has PROB > 0, else the lowest-index dead one. FVS's dead pass
-        # exists only at the inventory (fvs.f:352 IREC2 = MAXTP1 purges them; jl keeps its dead partition).
-        (i <= t.n || (last <= t.n && inv)) && (last = i)
-    end
-    if organon && last > 0                                     # organon/vols.f:357 CUBSAW_CARB = 0 (every element)
-        keep = t.cubsaw_carb[last]
-        fill!(t.cubsaw_carb, 0f0); t.cubsaw_carb[last] = keep
     end
     return s
 end

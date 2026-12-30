@@ -18,10 +18,8 @@ const SO_SMHT_WFGRP = (4, 12)      # WF/GF (·1.2)
 const SO_SMHT_PYGRP = (20, 21, 23, 25, 26, 28, 29, 30, 31, 33)  # WC PY-form
 
 # so/smhtgf.f — 5/10-yr small-tree height increment (ft). `cr1` = ICR (integer percent, 0..100).
-# so/smhtgf.f:234 CASE(27) WO: BAL=((100−PCT(I))/100)·BA with I the SPECIES index ⇒ PCT of tree SLOT 27, not of the tree
-# being grown: record 27's PCT when slot 27 is live (≤ n), else what the slot last held (t.stale_pct; 0 if never used).
-# FIA SO 644959130126144 (3 records): live POTHTG 5.46800 = BAL=BA (PCT(27)=0), jl used the tree's own PCT.
-@inline so_pct_slot27(t, n::Int, pct::AbstractVector{Float32}) = 27 <= n ? pct[27] : t.stale_pct[27]
+# CASE(27) WO: BAL=((100−PCT)/100)·BA with the percentile of the tree. so/smhtgf.f:234 reads PCT(I) with I the SPECIES number,
+# the percentile of record 27: docs/patches/so_smhtgf_percentile.patch.
 
 function so_smhtgf(sp::Int, d::Float32, h::Float32, cr1::Float32, dtime::Float32, mode::Int;
                    si::Float32, ba::Float32, pct::Float32, avh::Float32)::Float32
@@ -246,7 +244,7 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
             htgr *= 2.40f0; htgr *= 0.75f0                 # Dixon 8-27-92 −25%
         else
             pothtg = so_smhtgf(sp, d, h, icr, 10f0, 1; si = si_raw, ba = ba,
-                               pct = so_pct_slot27(t, t.n, t.crown_ratio), avh = avh)
+                               pct = t.crown_ratio[i], avh = avh)
             htgr = (sp == 9 || sp == 27) ? pothtg*con : pothtg*pctred*vigor*con  # SH/WO skip PCTRED·VIGOR
         end
         xmn = SO_RG_XMIN[sp]; xmx = SO_RG_XMAX[sp]
@@ -344,7 +342,7 @@ function so_regent_hcor_init!(s::StandState, isct::AbstractMatrix, ind1::Abstrac
                 edh *= 2.4f0; edh *= 0.75f0
                 edh < 0f0 && (edh = 0f0)
             else
-                pct = so_pct_slot27(t, min(t.n, length(c.cratet_pct)), c.cratet_pct)
+                pct = i <= length(c.cratet_pct) ? c.cratet_pct[i] : t.crown_ratio[i]
                 pothtg = so_smhtgf(sp, saved_dbh[i], h, icr, 10f0, 1; si = si_raw, ba = ba, pct = pct, avh = avh)
                 edh = (sp == 9 || sp == 27) ? pothtg * rhcon : pothtg * pctred * vigor * rhcon
                 tr && smhtgf_trace!(s, s.variant, sp, pothtg, 10f0; h = h, cr1 = icr, avh = avh)
@@ -388,7 +386,6 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
                     pccf_pre::Vector{Float32} = Float32[])
     p, t, c = s.plot, s.trees, s.calib
     nstart >= t.n && return s
-    pct27 = isnan(s.estab.pct27) ? so_pct_slot27(t, t.n, t.crown_ratio) : s.estab.pct27
     sd = s.coef.species
     lskiph = fint <= 5f0
     fnt = lskiph ? fint : fint - 5f0
@@ -448,7 +445,7 @@ function so_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, atavh::F
             else
                 # ESTAB's new records carry PCT=0 (estab.f:647, esuckr.f:320) until the next DENSE.
                 pothtg = so_smhtgf(sp, d, h, icr, 10f0, 1; si = si_raw, ba = ba_pre,
-                                   pct = pct27,
+                                   pct = 0f0,
                                    avh = avh_pre)
                 htgr = (sp == 9 || sp == 27) ? pothtg*con : pothtg*pctred*vigor*con
             end

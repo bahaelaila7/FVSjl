@@ -236,19 +236,17 @@ function structure_class(s::StandState; thresh = s.control.strclass_thresh, afte
     # CROWN-AREA cover (WK6 = CW²·TPA·π/4 in REAL, `st.crarea32`), NOT the stratum DBHNOM. Checked BEFORE the
     # stratification (so it fires even when the lone tree forms no OK stratum). Cover < CCMIN% of an acre
     # (435.6 = 0.01·43560 sq ft) ⇒ class 0 (or SI=1 if TPA≥TPAMIN); else SSD→1, SAW→2 (SE→SI demote when the
-    # stand SDI < 0.01·PCTSMX·MaxSDI), else 5. The SDI is SDIAC even before the cuts, when it is still the last cycle's
-    # (sstage.f:252; fvs.f:451 sets it to SDIBC for the last report).
+    # stand SDI < 0.01·PCTSMX·MaxSDI), else 5. sstage.f:252 takes SDIAC even before the cuts, when it is still
+    # the last cycle's: docs/patches/unapplied_sstage_one_tree_sdi.patch.
     if st.n == 1
         wk6 = st.crarea32[1]; tpa1 = st.tpa[1]; dbh1 = st.dbh[1]
         tpamin = Float64(th[5])
-        old = !ffe && !after_cuts && s.density.sdi_cycle >= 0 && s.control.cycle < s.control.ncycle_eff
-        sdi1 = old ? s.density.sdiac : xsdi
         cls = if wk6 < 435.60f0 * Float32(th[4])                 # sstage.f:245 WK6 .LT. 435.60*TMPCCM (REAL)
             tpa1 >= tpamin ? 1 : 0
         elseif dbh1 < ssdbh
             1
         elseif dbh1 < sawdbh
-            (sdi1 < (0.01f0 * Float32(th[6])) * sdimx) ? 1 : 2   # :252 SDIAC .LT. .01*TMPPCT*XBAMAX (REAL)
+            (xsdi < (0.01f0 * Float32(th[6])) * sdimx) ? 1 : 2   # :252 SDIAC .LT. .01*TMPPCT*XBAMAX (REAL)
         else
             5
         end

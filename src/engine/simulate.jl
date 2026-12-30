@@ -1356,8 +1356,6 @@ belongs to the live records: MEASURED FVSca_up, 981 live + 73 inventory dead rec
 function purge_inventory_dead!(s::StandState)
     t = s.trees
     if t.ndead > 0
-        top = length(t.stale_saw) + 1                      # SCFV stays in the vacated slots IREC2..MAXTRE
-        @inbounds for k in 1:t.ndead; t.stale_saw[top - k] = t.saw_cuft_vol[t.n + k]; end
         s.density.inv_dead = true; t.ndead = 0
     end
     return s
@@ -1388,9 +1386,9 @@ volumes to be present in `trees.cuft_vol` (run `compute_volumes!` once at setup)
 function _morts_wk2(s::StandState, old_tpa::Vector{Float32}, nlive::Int)::Vector{Float32}
     t = s.trees; kb = s.scratch.mort_killed
     w = Vector{Float32}(undef, nlive)
-    # ON VARMRT can leave WK2 > PROB (varmrt.f exhaustion); OC ORGANON path WK2=MORTEXP·FINT/5 is never capped (oc/morts.f:499; OP caps it, op/morts.f:554);
+    # ON VARMRT can leave WK2 > PROB (varmrt.f exhaustion);
     # WK2 is reported unclamped (dbstrls.f:158 DP=WK2/GROSPC)
-    on = s.variant isa Ontario || s.variant isa OregonCoast
+    on = s.variant isa Ontario
     @inbounds for i in 1:nlive
         k = i <= length(kb) ? (on ? kb[i] : min(kb[i], old_tpa[i])) : -1f0
         w[i] = (k >= 0f0 && t.tpa[i] == max(0f0, old_tpa[i] - k)) ? k : old_tpa[i] - t.tpa[i]
@@ -2405,11 +2403,6 @@ function grow_establish!(s::StandState, gc::GrowCycle)
                 s.variant isa BritishColumbia                        # BC: bc_esgent! (strp/esgent.f → canada/bc/regent.f)
     es_st_relden_pre, es_st_ba_pre, es_st_avh_pre = _strp_esg ? (stand_ccf(s), stand_ba(s), stand_top_height(s)) :
                                                     (0f0, 0f0, 0f0)
-    # so/smhtgf.f:234 (WO) reads PCT(27) — tree slot 27 — of that same DENSE, carried through any ESCPRS (comprs.f:899 merges
-    # PCT); new records hold 0. establish! latches it (estab.pct27) before it recomputes PCT with the new regen.
-    if s.variant isa SouthCentralOregon
-        stand_pct!(s); s.estab.pct27 = NaN32
-    end
     # AK ESTAB reads BAAA/PTPAA/PRDA of the gradd.f:192 DENSE — they do not hold ESUCKR's sprouts (FVSak_g16 10709344010497
     # simfire: DENSE ITRN 396 / PTPAA 200.54 vs 432 / 210.06 at ESTAB entry; ESTOCK XTPA 200.54).
     if s.variant isa SoutheastAlaska

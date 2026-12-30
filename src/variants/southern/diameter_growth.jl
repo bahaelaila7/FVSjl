@@ -1918,7 +1918,6 @@ function triple_records!(s::StandState, stash)
     @inbounds for k in t.ndead:-1:1
         move_dead_record!(t, 3 * nlive + k, nlive + k)   # the slot keeps its stale FMOLDC fields (FVS: dead at MAXTRE)
     end
-    nlive >= 2 && triple_fvb6_slot!(t, nlive, nlive - 1)   # triple.f:94-99 (see the loop): before the loop, same result
     @inbounds for i in 1:nlive
         # FVS TRIPLE (triple.f:18) appends BOTH new records per parent contiguously:
         # itfn = ITRN+2i-1 (weight .25), itfn+1 = ITRN+2i (weight .15). This interleaved
@@ -1927,9 +1926,7 @@ function triple_records!(s::StandState, stash)
         u = nlive + 2 * i - 1; l = nlive + 2 * i
         copy_tree!(t, u, i); copy_tree!(t, l, i)
         dbg_any(s) && (_tr_misput(s); _tr_misput(s))             # triple.f:111 MISPUT
-        # base/triple.f:94-99 FOLI_BIO … CARB_FRAC(ITRN) = …(I) (an FVS slot defect, docs/FVS_SOURCE_BUGS.md): the copies keep
-        # their slots' stale values; slot ITRN ends with record ITRN−1's (written last before I = ITRN copies it onto itself).
-        triple_fvb6_slot!(t, u, 0); triple_fvb6_slot!(t, l, 0)
+        # base/triple.f:94-99 stores FOLI_BIO … CARB_FRAC in slot ITRN; the copies get them here (docs/patches/triple_biomass_slot.patch)
         t.slot_lbirth[u] = t.slot_lbirth[l] = t.slot_lbirth[i]   # triple.f:82 LBIRTH(ITFN)=LBIRTH(I)
         # REGENT's per-copy sub-4.5' DBH(K)=D+0.001*HK (BM; see stash dbh0): copies start from the central
         # record's PRE-REGENT DBH plus their own bump, not the central's already-bumped DBH.

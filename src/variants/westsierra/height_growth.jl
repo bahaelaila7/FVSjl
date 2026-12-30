@@ -464,10 +464,9 @@ ws/htgf.f:921-956 (CASE DEFAULT, LTRIP): each tripled copy's large-tree HTG is t
 (pre-SIZCAP) times the copy's spread DG over the central's, HTG(ITFN)=TEMHTG·DG(ITFN)/DGI (DGI=MAX(DG(I),0.01)),
 then re-capped at label 131 by HTMAX from the COPY's DG (EXP(MXHTG1+MXHTG2/(DBH+DG(ITFN)+1))+4.5, oaks squared;
 floor 0.1) and SIZCAP against HT(ITFN) — the copy's future slot, stale until TRIPLE writes it. GB and the
-CA-surrogate branches give the copies TEMHTG (htgf_triple_cap!). MC (CASE(41),
-htgf.f:503-626) falls from label 161 to END SELECT without touching HTG(ITFN)/HTG(ITFN+1): the copies (and REGENT's
-blend for D in [XMIN,XMAX)) read the slot's stale HTG — `t.stale_htg`, 0 for a slot never used (FIA WS 7689598010901
-2016: every large MC copy HtG 0 live vs the central's 0.55-1.12 in jl).
+CA-surrogate branches give the copies TEMHTG (htgf_triple_cap!). MC (CASE(41), htgf.f:503-626) falls from label 161 to
+END SELECT without setting HTG(ITFN) and HTG(ITFN+1); here the copies get the tree's own
+(docs/patches/ws_htgf_mahogany_copies.patch).
 Deterministic (no draws). Runs after height_growth!, before small_tree_growth! (HTGF → REGENT).
 """
 function ws_triple_htg!(s::StandState, stash)
@@ -476,7 +475,7 @@ function ws_triple_htg!(s::StandState, stash)
     nl = stash.nlive
     @inbounds for i in 1:nl
         if Int(t.species[i]) == 41
-            stash.htgU[i] = t.stale_htg[nl + 2i - 1]; stash.htgL[i] = t.stale_htg[nl + 2i]
+            stash.htgU[i] = stash.htgL[i] = t.ht_growth[i]
             stash.htg_copy[i] = true
             continue
         end

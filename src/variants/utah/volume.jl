@@ -31,7 +31,7 @@ function compute_volumes_ut!(s::StandState)
         # It sets the merch top MTOPS=TOPD [×BARK until FVS abe179c7] (fvsvol.f:172) — e.g. PP D9.90 (D_start 8.30) merch 5.1 → live 5.4.
         bark = (i <= t.n && t.vol_bark[i] > 0f0) ? t.vol_bark[i] : ut_bratio(s.coef.species, sp, d)
         dbhmin = c.sp_dbh_min[sp]; bfmind = c.sp_bf_dbhmin[sp]
-        bfok = west_bf_ok(c, sp, d, i)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d)                  # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         # Top-killed trees: full cubic (VMAX) uses the NORMAL height (norm_ht), then r4_topkill trims (see TT).
         hv = (h >= 4.5f0 && t.trunc[i] > 0 && t.norm_ht[i] > 0) ? Float32(t.norm_ht[i]) / 100f0 : h
         if mdl == "MAT"

@@ -260,10 +260,10 @@ the bole ends at, `nothing` for a whole tree; `dead`: LIVEDEAD, which counts und
 """
 function dbg_fmsvol!(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; dead::Bool = true)
     v = s.variant; f = s.control.fia_nvb; m = s.control.sp_methc[sp]
-    v isa Ontario && return
     k = xht !== nothing; it = m == 6 || m == 10 ? -1 : 0
     t = VolTree(it, sp, d, h, k, variant_bratio(s, sp, d, h), unsafe_trunc(Int, (k ? xht : h) * 100f0), !(f && dead), f ? (dead ? "D" : "L") : " ", 0)
     v isa BritishColumbia && return dbg_min!(s, t)
+    v isa Ontario && return _dbg_on_fmsvol!(s, t, m)
     it == -1 ? dbg_natcrs!(s, t; ctk = k, btk = false) : m == 5 || m == 8 ? _dbg_ocfvol!(s, t, k) : dbg_cfvol!(s, t)
     return
 end
@@ -454,6 +454,16 @@ function _dbg_gvrvol!(s, t::VolTree)
     end
     rptl(s, " TOTCU=", tot, " SAWCU=", saw, " SAWBF=", bf)
     rptl(s, " RETURNING VN,VMAX,VM,BBFV= ", tot, tot, saw, bf)
+end
+
+"The volume call of FMSVOL in Ontario (fire/base/fmsvol.f:132-141): record 0, whose IMC is `ocfvol_imc0`."
+function _dbg_on_fmsvol!(s, t::VolTree, m)
+    V = dbg(s, "VARVOL")
+    (m == 6 || m == 10) && return (V && _dbg_on_natcrs!(s, t); nothing)
+    m == 5 || m == 8 || return (dbg_cfvol!(s, t); nothing)
+    V && rptl(s, "IN VARVOL, OCFVOL")
+    m == 5 ? (V && _dbg_gvrvol!(s, t)) : t.d < s.control.sp_dbh_min[t.sp] || _dbg_on_kernel!(s, V, dbg(s, "VOLONT"), t, ocfvol_imc0(s), "")
+    return
 end
 
 "The volume calls of canada/on/vols.f for one tree. Returns the VN that the closing line prints."

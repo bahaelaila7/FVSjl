@@ -306,12 +306,6 @@ function legacy_vols_west!(s::StandState)
             t.cuft_vol[i] = 0f0; t.merch_cuft_vol[i] = 0f0
             (!lvb && gate && !lv_veqnnc_blank(s, sp)) || (t.merch_top_cf[i] = 0f0)
         end
-        # below the board gate with sawlog volume left over from a FIAVBC stand (GO TO 100, ie/vols.f:361): the board volume of the cubic NATCRS
-        # call, which the kernel has stored; none after a legacy cubic method or with a blank VEQNNB
-        if lvb && !lvc && !gate && west_bf_ok(c, sp, d, i)
-            lv_veqnnb_blank(s, sp) && (t.bdft_vol[i] = 0f0; t.merch_top_bf[i] = 0f0)
-            continue
-        end
         if lvb
             (lvc || lv_veqnnb_blank(s, sp)) && (t.merch_top_bf[i] = 0f0)   # the cubic NATCRS makes the board call too
             bf = gate ? bfvol_legacy(s, sp, d, h) : 0f0

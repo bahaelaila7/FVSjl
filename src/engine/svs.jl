@@ -639,7 +639,7 @@ function _svs_fmsnght(s::StandState, sv::SVSState, ksp::Integer, htd::Float32, h
     end
     htx = _svs_htx(s, ksp)
     i1, i2, sftmult = ihrd == 1 ? (1, 2, 1f0) : (3, 4, _snag_htxsft(s.variant))
-    htr1 = _snag_htr1(s); htr2 = _snag_htr2(s.variant)
+    htr1 = _snag_htr1(s.variant); htr2 = _snag_htr2(s.variant)
     nyrs = sv.nyrs
     if r6 !== :none                                                      # fmsnght.f:74-89 / :91-108
         i = htcurr > 0.5f0 * htd ? i1 : i2

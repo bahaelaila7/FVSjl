@@ -1030,10 +1030,7 @@ function esuckr!(s::StandState; fint::Float32 = 5f0)::Bool
             t.diam_growth[n] = 0f0; t.ht_growth[n] = 0f0; zero_prev!(t, n)
             t.cuft_vol[n]    = 0f0; t.merch_cuft_vol[n] = 0f0
             t.saw_cuft_vol[n] = 0f0; t.bdft_vol[n] = 0f0
-            # HT2TD(ITRN,·) is never written by esuckr.f (strp, estb): the slot keeps the 0 of the last VOLS (vols.f:86-104; MEASURED
-            # FVSoc_tiered 24061836010900) or, after an ESCPRS of this ESUCKR, what the TREDEL swap left there (MEASURED FVSls_up
-            # 1536031362290487, three SIMFIREs: 2052 QA suckers with Ht2TDCF up to 71 ft on 1.9 inch stems).
-            t.merch_top_cf[n] = t.stale_ht2cf[n]; t.merch_top_bf[n] = t.stale_ht2bf[n]
+            t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0     # no esuckr.f sets HT2TD: docs/patches/esuckr_ht2td_unset.patch
             t.defect[n]      = Int32(0); t.special[n] = Int32(0)
             t.cut_code[n]    = t.stale_cut[n]      # KUTKOD(ITRN) is not set: the slot's old code
             t.cull[n]        = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)

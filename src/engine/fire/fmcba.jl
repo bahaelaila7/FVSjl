@@ -143,6 +143,16 @@ function _so_htx_fill!(p::FFEParams, k::Int32, d::NTuple{4,Float32})
     p.snag_htx[k] = ntuple(j -> h[j] < 0f0 ? d[j] : h[j], Val(4))
     return
 end
+"""
+DECAYX of species `sp`: the SNAGDCAY card, else the default. SO sets the defaults in the first FMCBA (999 for the forests of California,
+so/fmcba.f:931-982), after the cuts of the first cycle, which FVS computes with -1: docs/patches/so_first_cycle_decayx.patch.
+"""
+function _snag_decayx(s::StandState, sp::Integer)::Float32
+    p = s.fire.params
+    haskey(p.snag_decayx_ovr, Int32(sp)) && return p.snag_decayx_ovr[Int32(sp)]
+    s.variant isa SouthCentralOregon && !p.so_snag_set && !_so_oregon_dk(Int(s.plot.user_forest_code)) && return 999f0
+    return coef_col(s.coef, :snag_decayx)[sp]
+end
 function _so_snag_params!(s::StandState)
     p = s.fire.params
     kodfor = Int(s.plot.user_forest_code)

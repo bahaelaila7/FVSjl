@@ -241,7 +241,7 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
                 i = ord[k]; k += 1; pr = t.tpa[i]; wk2[i] = 0f0; pr <= 0f0 && continue
                 d = t.dbh[i]; wki = 0f0
                 if oc && smo > 0f0
-                    wk2[i] = s.calib.op_mortexp[i]; wki = min(wk2[i], pr)
+                    wki = min(s.calib.op_mortexp[i], pr); wk2[i] = wki
                     rptl(s, " IN MORTS I,ISPC,D,WK2,IORG= ", i, sp, d, wk2[i], s.calib.op_iorg[i])
                 elseif (em && !_em_orig_species(sp)) || (tt_ && sp == 10)
                     d, g, reld, wki, rip = dbg_ham_rate(s, v, ham, i, sp, b0, aved, rz, bamax, ic, fint)

@@ -67,7 +67,7 @@ function _pofl_fmcfir(s::StandState, models, mois::AbstractMatrix{Float32}, f, s
     # FM10 at FWIND = SWIND·0.4 (fmcfir.f:122-143: FMFINT(…,2,HPA2,1) ⇒ FMGFMV(IYR,10), no interpolation)
     dbg_any(s) && _tr_fmfint(s, models, mois, Float32(swind) * 0.4f0, dpmod, 2, 1)
     load, sav, depth, mext = _fm10(s); depth *= dpmod            # FMGFMV(IYR,10) too applies DEPTH = DEPTH*DPMOD (fmgfmv.f:138)
-    r10 = rothermel_surface_fire(load, sav, depth, mext, mois; wind = Float32(swind) * 0.4f0, slope_tan = s.plot.slope, lhv = _fm10_lhv(s, models))
+    r10 = rothermel_surface_fire(load, sav, depth, mext, mois; wind = Float32(swind) * 0.4f0, slope_tan = s.plot.slope, lhv = _fm_lhv(s, 10))
     b = 0.02526f0 * fpow(f.ssigma, 0.54f0)                                            # fmcfir.f:146
     oact = 0f0
     if r10.xio < 1f0                                                                   # `IF (SIRXI(2) .LT. 00001)` — integer 1
@@ -472,12 +472,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
              ntuple(i -> i <= length(m) ? Float64(unsafe_trunc(Int, m[i][2] * 100f0 + 0.5f0)) : 0.0, 4))
     smod, swt = mw(filter(x -> x[2] > 1f-6, sc[1].models)); fmod, fwt = mw(sc[2].models)
     s.control.ev_x.rfinal = rfin
-    # FVS_PotFire_Cond moistures: the metric FMPOFL (:324, BC and ON) tests PRESVL(IDPL,1) with the IDPL the scenario loop left, 2:
-    # both rows take the POTFMOIS values only when the moderate scenario has some, else the default moistures.
-    cmois = !_metric_variant(s.variant) ? (sc[1].mois, sc[2].mois) :
-            fs.params.potf[2].mois[1] >= 0f0 ?
-            ntuple(k -> fs.params.potf[k].mois[1] >= 0f0 ? sc[k].mois : zeros(Float32, size(sc[k].mois)), 2) :
-            (fuel_moisture(1, s.variant), fuel_moisture(3, s.variant))
+    cmois = (sc[1].mois, sc[2].mois)      # FVS_PotFire_Cond; metric FMPOFL (:324): docs/patches/metric_fmpofl_cond_moisture.patch
     row = (; surf_sev = sc[1].surf, surf_mod = sc[2].surf, tot_sev = sc[1].pflam, tot_mod = sc[2].pflam,
             type_sev = sc[1].cftype, type_mod = sc[2].cftype, ptorch_sev = 0f0, ptorch_mod = 0f0,
             torch_index = sc[1].oinit, crown_index = sc[1].oact, canopy_ht = Int(cf.actcbh), cbd = cf.cbd,

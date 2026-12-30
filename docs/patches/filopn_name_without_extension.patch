@@ -1,0 +1,26 @@
+diff --git a/base/filopn.f b/base/filopn.f
+index d95fa93..2b4011f 100644
+--- a/base/filopn.f
++++ b/base/filopn.f
+@@ -293,7 +293,7 @@ C
+         IF (keywrdfn.NE.' ') THEN
+           I = index(keywrdfn,".k")
+           IF (I == 0) I=index(keywrdfn,".K")
+-          IF (I == 0) I=len_trim(keywrdfn)
++          IF (I == 0) I=len_trim(keywrdfn)+1
+           keywrdfn=TRIM(keywrdfn(:I-1))//"."//trim(sufx)
+ 
+           OPEN(UNIT=ifileref,FILE=TRIM(keywrdfn),
+diff --git a/metric/base/filopn.f b/metric/base/filopn.f
+index e8a5a5f..1422138 100644
+--- a/metric/base/filopn.f
++++ b/metric/base/filopn.f
+@@ -293,7 +293,7 @@ C
+         IF (keywrdfn.NE.' ') THEN
+           I = index(keywrdfn,".k")
+           IF (I == 0) I=index(keywrdfn,".K")
+-          IF (I == 0) I=len_trim(keywrdfn)
++          IF (I == 0) I=len_trim(keywrdfn)+1
+           keywrdfn=TRIM(keywrdfn(:I-1))//"."//trim(sufx)
+ 
+           OPEN(UNIT=ifileref,FILE=TRIM(keywrdfn),

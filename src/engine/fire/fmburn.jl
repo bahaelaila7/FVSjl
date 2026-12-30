@@ -308,14 +308,11 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # serial-correlation deviates, making the survivors grow wrong (the kill stays bit-exact — same draws
         # — but the next cycle's growth drifts, ~4.4% Bdft by the 3rd post-fire cycle). D15.
         _fire_rng_save = rannget(s.rng)                   # RANNGET(SAVESO)
-        # FMKILL(1) sprout age (fmkill.f:60-64): ISHAG = IY(ICYC+1)−BURNYR when that is ≤ IFINT, else IY(ICYC+1)−PBURNYR.
-        # BURNYR/PBURNYR are cycle-start years (FMMAIN IYR=IFMYR1, fmmain.f:96), so the first branch holds exactly when this
-        # fire set BURNYR. A fire whose SCH ≤ PBSCOR (SNAGPBN field 5; or T > 140 °F ⇒ SCH < 0) falls through to PBURNYR — −1
-        # with no PILEBURN ⇒ ISHAG = IY(ICYC+1)+1. MEASURED FVSie_up 3356357010690 SIMFIRE 2 at 141 °F (SCH −32069 ft): the
-        # fire-killed MM sprouts are 1184-1482 ft tall in 2022 (jl's old fixed ISHAG = IFINT gave 6-7 ft); SNAGPBN PBSCOR 1000
-        # at the default 70 °F, same fallback (.sum 2022 differs from the run with a same-cycle PILEBURN).
+        # The sprouts of the killed trees are as old as the time from the fire to the next cycle. FMKILL (fmkill.f:60-64) takes the year
+        # from BURNYR, which FMBURN sets only for a scorch height above PBSCOR, else from PBURNYR, -1 without a PILEBURN:
+        # docs/patches/fmkill_sprout_age.patch.
         _ifint = round(Int, cyclen)
-        _ishag = Int32(burn_sets_byr ? _ifint : Int(year) + _ifint - Int(fs.pburnyr))
+        _ishag = Int32(_ifint)
         _fire_pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; _fire_idx = Int[]
         # FMICR = ICR for every record at the fire (fmmain.f:111); FMEFF shortens it below for scorched
         # survivors and FMKILL hands it back to FVS as ICR=-FMICR (see mortality_and_fire!).

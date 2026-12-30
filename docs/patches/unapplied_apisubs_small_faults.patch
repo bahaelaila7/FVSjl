@@ -1,24 +1,8 @@
+diff --git a/base/apisubs.f b/base/apisubs.f
+index 876c114..3f741cb 100644
 --- a/base/apisubs.f
 +++ b/base/apisubs.f
-@@ -129,7 +129,7 @@
- 
-       rtnCode = 0
-       if (ntrees > MAXTRE) then
--        attr = 0
-+        if (action=="get") attr = 0
-         rtnCode = 2
-         return
-       endif
-@@ -141,7 +141,7 @@
-       endif
-       
-       if (ntrees /= ntest) then
--        attr = 0
-+        if (action=="get") attr = 0
-         rtnCode = 3
-         return
-       endif
-@@ -203,10 +203,10 @@
+@@ -203,10 +203,10 @@ c
          if (action=="set") imc(:ntrees) = int(attr,4)
        case ("plotsize")
          if (action=="get") attr = pltsiz(:ntrees)
@@ -31,16 +15,7 @@
        case ("crownwt0")
          if (action=="get") attr = crownw(:ntrees,0)
          if (action=="set") crownw(:ntrees,0) = real(attr,4)
-@@ -239,7 +239,7 @@
-         if (action=="set") wk6(:ntrees) = real(attr,4)   
-       case default
-         rtnCode = 1
--        attr = 0
-+        if (action=="get") attr = 0
-       end select
- 
-       return
-@@ -693,7 +693,7 @@
+@@ -644,7 +644,7 @@ c
        case ("rfolcrb")
          iv=237
        case ("agmd")
@@ -49,7 +24,7 @@
        case ("acc")
          iv=301
        case ("mort")
-@@ -910,6 +910,8 @@
+@@ -861,6 +861,8 @@ c                 or when ntrees is zero
          cfv(itrn)=0.0
          itrunc(itrn)=0
          normht(itrn)=0

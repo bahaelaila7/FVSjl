@@ -1,0 +1,26 @@
+diff --git a/metric/rd/rdin.f b/metric/rd/rdin.f
+index 8e00cfd..1779e4c 100644
+--- a/metric/rd/rdin.f
++++ b/metric/rd/rdin.f
+@@ -1846,7 +1846,7 @@ C
+       GOTO 1920
+ 
+  1910 CONTINUE
+-      WRITE(JOSTND,1911) ARRAY(1)
++      WRITE(JOSTND,1911) KEYWRD,ARRAY(1)
+  1911 FORMAT (/1X,A8,'   *** ERROR, COMPRESSION TARGET READ AS ',F5.0,
+      &        '.', /, T13, 'VALUE IS OUT OF BOUNDS. SET TO 400.')
+       IRCOMP = 400
+diff --git a/rd/rdin.f b/rd/rdin.f
+index 18ebdc5..035685b 100644
+--- a/rd/rdin.f
++++ b/rd/rdin.f
+@@ -1884,7 +1884,7 @@ C
+       GOTO 1920
+ 
+  1910 CONTINUE
+-      WRITE(JOSTND,1911) ARRAY(1)
++      WRITE(JOSTND,1911) KEYWRD,ARRAY(1)
+  1911 FORMAT (/A8,'   *** ERROR, COMPRESSION TARGET READ AS ',F5.0,
+      &        '.', /, T12, 'VALUE IS OUT OF BOUNDS. SET TO 400.')
+       IRCOMP = 400

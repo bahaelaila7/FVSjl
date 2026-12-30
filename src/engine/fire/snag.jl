@@ -660,7 +660,7 @@ function ffe_snag_height_loss!(s::StandState, nyears::Integer;
     # HTR1 (first-50%-height loss rate) is VARIANT-specific (fmvinit.f): SN/CS 0.01, NE 0.015, LS 0.1. HTR2
     # (after-50%) = 0.01 all four. jl formerly hardcoded 0.1 (the LS value) — inert for NE (snag_htx empty)
     # but a latent cross-variant bug; NE now populates snag_htx (=1.0), so its HTR1 must be its own 0.015.
-    HTR1 = _snag_htr1(s); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
+    HTR1 = _snag_htr1(s.variant); HTR2 = _snag_htr2(s.variant); HTXSFT = _snag_htxsft(s.variant)
     ci75 = s.variant isa CentralIdaho
     # PN/WC/BM/EC/OP (+ SO's Oregon forests) FMSNGHT call FMR6HTLS (fmsnght.f:74-93) on EVERY call — one RANN per
     # FMSNGHT, i.e. per snag record per non-empty hard/soft pool — and use its SNHTLS loss whenever the pool's HTX is
@@ -1185,13 +1185,12 @@ function _fmsalv!(s::StandState)::Bool
                 # NATCRS at (DBHS, HTDEAD) then CFTOPK at INT(XHT·100) ⇒ VOL2HT = the trimmed MCF (fmsvol.f:152-153, no
                 # cone floor). jl booked no western salvage products: MEASURED FVSut_up 2402179010690 SALVAGE 2013
                 # FVS_Hrv_Carbon 2013 Products 0.0028948 live / 0 jl.
-                # BC's 8-argument FMSVL2 (see _fmscut_total) takes the 0 passed for ICR as LMERCH: the TOTAL volume.
-                lmerch = !(s.variant isa BritishColumbia)
+                # (BC's own FMSVL2 has 8 arguments for these 10: docs/patches/fmsvl2_arguments.patch.)
                 sp_i = Int(sn.sp[i])
                 isoftv2 = cutdis > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur_soft[i];
-                                                              always = true, merch = lmerch) : 0f0
+                                                              always = true, merch = true) : 0f0
                 ihardv2 = cutdih > 0f0 ? ffe_west_snag_vol_at(s, sp_i, sn.dbh[i], sn.height[i], sn.htcur[i];
-                                                              always = true, merch = lmerch) : 0f0
+                                                              always = true, merch = true) : 0f0
                 accrue_harvest_carbon!(s, sp_i, sn.dbh[i],
                                        (cutdis * isoftv2 + cutdih * ihardv2) * (v2t[sp_i] / 2000f0) * (1f0 - proplv), yr)
             end

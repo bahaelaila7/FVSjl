@@ -178,7 +178,6 @@ Base.@kwdef mutable struct FiaVbc
     nvols::Int = 0                               # VOLS calls under LFIANVB so far (1st = the inventory: IREC2 dead pass)
     bf_mtops::Vector{Float32} = Float32[]        # TOPD(1:MAXSP) while raw_bf: the board call's MTOPS (fvsvol.f:191)
     raw_bf::Bool = false                         # set around FIAVBC's kernel board call: no vols.f BFMIND/BFTOPD gate
-    left_saw::Vector{Float32} = Float32[]        # SCFV an earlier FIAVBC stand left in this stand's records, during VOLS (west_bf_ok)
 end
 
 """
@@ -237,7 +236,6 @@ Base.@kwdef mutable struct EvExtra
     mrep::Any = nothing                          # MainReport (io/main_report.jl) when the .out report is requested
     trem::Any = nothing                          # FMTREM's removed-tree list (PREMST/PREMCR, ICYCRM) of the last CUTS, for TREEBIO
     hab_icl5::Int32 = typemin(Int32)             # the common ICL5 (HABTYPE, evtstv.f:310); typemin = grinit default (ev_habtype.jl)
-    setsite_hab::Int32 = Int32(0)                # IEMTYP / KKTYPE / ICINDX (EM / KT / CI) a SETSITE card's HABTYP left; 0 = none
     habtyp_2ndpass::Bool = false                 # PCOMX = '2NDPASS ' after a SETSITE card whose habitat HABTYP did not know
     hab_kodtyp::Int32 = Int32(0)                 # the common KODTYP (initre.f:384 PROCESS test, grincr.f:104 SETSITE)
     hab_forkod::Bool = false                     # a FORKOD has run (KODFOR ≠ 0 from then on: STDINFO field 1, DB, PROCESS)
@@ -759,7 +757,6 @@ mutable struct Control
     # reverted by crown.f statement 60; otherwise they fire in cycle 1's own CROWN and persist (see crn_mult_band).
     crn_lstart_pass::Bool
     crn_lstart_sp::Vector{Bool}      # species with live records in that pass (ISCT(ISPC,1) > 0): the others never reach statement 60; empty: none
-    crn_left::Vector{Tuple{Float32,Float32,Float32,Bool}}   # crown.f's SAVEd CRNMLT, DLOW, DHI, ICFLG at the start of the stand (crn_left(prev)); empty: the DATA values
     # CALBSTAT (initre.f:2757-2763 option 83) fields 2/3: FNMIN (min DG observations to calibrate the large-tree DG model,
     # default 5, grinit.f) and NCALHT (min HTG observations to calibrate the small-tree HTG model, default 5), each floored at 3.
     cal_fnmin::Float32
@@ -789,7 +786,6 @@ mutable struct Control
     intree_npts::Int32
     intree_tail::Int8
     cw_regen::Bool                # records were added in this cycle's GRADD: see _cwcalc_species
-    bc_crlnccf::Vector{Float32}   # canada/bc/crown.f CRLNCCF (COMMON /CRCOEFFS/) as an earlier stand left it: CRCONS sets it for BEC version 3 only; empty = zeros
     ev_x::EvExtra                   # event-monitor function state (IOSUM rows, BCCFSP/ACCFSP, deleted COMPUTEs, FFE values)
     acts::OpActs                    # activity stores of OPNEW keywords consumed by their own subroutine (FIXCW, PRMFROST, …)
     # ORGANON INPFILE (vorganon/orin.f:400-318): LORGPREP — the trees came from a prepared ORGANON .INP file, so CRATET skips
@@ -910,10 +906,9 @@ function Control()
         false,                                                   # lbamax (LBAMAX)
         true,                                                    # crn_lstart_pass (MISSCR; set by setup_growth!)
         Bool[],                                                  # crn_lstart_sp
-        Tuple{Float32,Float32,Float32,Bool}[],                   # crn_left
         5f0, 5,                                                  # cal_fnmin (FNMIN), cal_ncalht (NCALHT) — grinit.f
         false, false, false, false, Int32(0), false,             # forkod_ran, ak_forfound, unprocessed, fatal, fatal_year, fatal_snags
-        zeros(Int32, MAXPLT), Int32(0), Int8(-1), false, Float32[],   # ipvec, intree_npts, intree_tail, cw_regen, bc_crlnccf
+        zeros(Int32, MAXPLT), Int32(0), Int8(-1), false,   # ipvec, intree_npts, intree_tail, cw_regen
         EvExtra(),                                               # ev_x
         OpActs(),                                                # acts
         false,                                                   # lorgprep (INPFILE)
@@ -1031,8 +1026,6 @@ mutable struct PlotData
     # KODTYP / ICL5 / ICINDX that go with it) stay HABTYP's; these two say who sees the 3:
     rd_itype3::Bool                 # /PLOT/ ITYPE is 3 now: its per-cycle readers (estab.f:369, fmr6sdcy.f, fmcba.f) — `cur_itype`
     rcon_itype3::Bool               # it was 3 when RCON last ran (a SETSITE after it, grincr.f:197) — `con_itype`
-    spctrn_itype::Int32             # OP: the ITYPE a tree code of `spctrn_no_target` left there, 0 = none — `cur_itype`
-    ci_itype::Int32                 # CI: the ITYPE that no longer is NIHMAP(ICINDX) after a SETSITE card (`_setsite_card_index!`); 0 = it is
     # The user's forest type (MODTYPE field 3, StandInit FOREST_TYPE): IFORTP as INITRE leaves it, 0 = none. `forest_type` is IFORTP now.
     user_forest_type::Int32
     forest_type_const::Bool         # the input was > 999: that type in every cycle (LFLAGV)
@@ -1054,7 +1047,7 @@ function PlotData()
         zeros(Float32,MAXSP), zeros(Float32,MAXSTR,6),
         Float32[], Float32[], Float32[],  # ffe_fuel_hard, ffe_fuel_soft, ffe_fuel_photo
         Int32(-1),                      # fuel_model_input (FVS_StandInit FUEL_MODEL; -1 = none)
-        false, false, Int32(0), Int32(0),   # rd_itype3, rcon_itype3, spctrn_itype, ci_itype
+        false, false,                    # rd_itype3, rcon_itype3
         Int32(0), false, Int32(-1),     # user_forest_type, forest_type_const, forkod_model_type
     )
 end
@@ -1064,7 +1057,7 @@ end
 
 /PLOT/ ITYPE as it is now, for the readers FVS runs every cycle (fire model, establishment). CI's ITYPE: `ci_itype`.
 """
-cur_itype(p::PlotData)::Int = p.rd_itype3 ? 3 : p.spctrn_itype > 0 ? Int(p.spctrn_itype) : Int(p.habitat_input)
+cur_itype(p::PlotData)::Int = p.rd_itype3 ? 3 : Int(p.habitat_input)
 
 """
     con_itype(p::PlotData) -> Int
@@ -1661,7 +1654,6 @@ mutable struct Establishment
     itrnin::Int32
     # true while a MID-ESTAB ESGENT runs (estab.f:1185 before ESCPRS): the closing DO 230 loop (ABIRTH+=GENTIM, CRWDTH,
     # estab.f:1496-1505 / strp :699-708) runs only after the final ESGENT, over the post-ESCPRS ITRNIN..ITRN.
-    pct27::Float32                # SO: PCT(27) ahead of establish!'s density refresh (so/smhtgf.f:234); NaN = not latched
     esgent_mid::Bool
     # The DENSE-common inputs as gradd.f:192 DENSE saw them, kept when ESNUTR compresses before ESTAB (esnutr.f:391):
     # COMPRS never re-runs DENSE, so ESTAB's BAAA/OVER/BAT (dense.f:179-214) predate the merge. nothing otherwise.
@@ -1714,7 +1706,7 @@ Establishment() = Establishment(false, Int32(-9999), Int32(0), 0f0, Set{Int32}()
                                 Float64[], Float32[], Int32(-1), Int32(0), Int32[], Float32[], Int32(0), Int32(-99), Int[], Int32[], Float32[],
                                 Matrix{Float32}(undef, 0, 0), 0f0, Int32(-1), Int32(0), Int32(-1), nothing,
                                 NaN32, NaN32, Float32[], Matrix{Float32}(undef, 0, 0), false,
-                                EsPointInputs[], Int32(1), NaN32, false, nothing, Int32[], nothing,
+                                EsPointInputs[], Int32(1), false, nothing, Int32[], nothing,
                                 NTuple{2,Int32}[], ((0f0, 0f0), (0f0, 0f0), (0f0, 0f0)), 0f0, 0f0,
                                 ESETPR_NONE, Int32(-1), false, 0f0, 0f0, nothing, EshapPlots())
 
@@ -1852,13 +1844,12 @@ mutable struct FFEParams
     # elements still < 0. Empty (0×0) ⇒ every element is -1.
     setdecay::Matrix{Float32}
     so_snag_set::Bool     # SO: the first FMCBA has set ALLDWN/DECAYX/FALLX (−1 until then, so/fmvinit.f:227-229)
-    htr1::Float32         # HTR1 after a `SNAGBRK -1` card (_ffe_group_store!); NaN = the variant's fmvinit.f value
 end
 FFEParams() = FFEParams((0f0, 12f0, 18f0, 24f0, 30f0, 36f0), 1.0f0, 0.9f0, 12.0f0, 7.0f0, 0.0f0, Dict{Int32,Float32}(), Dict{Int32,Float32}(),
                         Matrix{Float32}(undef, 0, 0), Matrix{Float32}(undef, 0, 0),
                         Dict{Int32,Int32}(), (PotFireCond(), PotFireCond()), Dict{Int32,Float32}(),
                         Dict{Int32,Float32}(), Dict{Int32,NTuple{4,Float32}}(),
-                        Matrix{Float32}(undef, 0, 0), false, NaN32)
+                        Matrix{Float32}(undef, 0, 0), false)
 
 """
 One scheduled FFE activity (fmin.f OPNEW codes 2505 MOISTURE, 2507 FLAMEADJ, 2525 FUELTRET, 2529 DROUGHT, 2538 FUELMODL,

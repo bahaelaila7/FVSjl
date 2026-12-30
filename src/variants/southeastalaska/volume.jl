@@ -862,7 +862,7 @@ function compute_volumes_ak!(s::StandState)
             t.merch_top_cf[i] = d >= m.dbhmin ? htb[1] : 0f0
             t.merch_top_bf[i] = d >= m.bfmind ? htb[2] : 0f0
         end
-        bfok = (1 <= sp <= 23) && west_bf_ok(s.control, sp, d, i)   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = (1 <= sp <= 23) && west_bf_ok(s.control, sp, d)   # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bfok || (bf = 0f0)
         if tkill && tcf > 0f0 && 1 <= sp <= 23
             bark = bk > 0f0 ? bk : ak_bratio(sp, d)          # vols.f:150 BARK=BRATIO(ISPC,D,H)

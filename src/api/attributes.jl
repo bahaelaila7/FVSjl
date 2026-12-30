@@ -382,7 +382,7 @@ function _api_multiplier(c::Control, kind::Symbol, field::Symbol, sp::Integer, q
     base = b === nothing ? nothing : get(b.val, (kind, field), nothing)
     val = default; from = -1
     if qc >= 0 && !isempty(c.multipliers)
-        k = _mults_active_index(c, kind, sp, cycle_year_at(c, qc); groups = kind !== :mort)
+        k = _mults_active_index(c, kind, sp, cycle_year_at(c, qc))
         if k > 0
             m = c.multipliers[k]; val = field === :value ? m.value : field === :d1 ? m.d1 : m.d2
             from = _mults_key(c, Int(m.year), k, Int(qc))[1]

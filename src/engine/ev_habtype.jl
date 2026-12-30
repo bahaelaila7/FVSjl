@@ -280,7 +280,6 @@ function ev_hab_input!(s::StandState, kard2::AbstractString, array2::Real, cpvre
     icl5, kod = _ev_habtyp_rpt(s, String(kard2), String(strip(cpvref)), Float32(array2), kod, kod)
     icl5 <= 0 && (icl5 = kod)
     _ev_hab_store!(s, icl5, kod)
-    s.control.ev_x.setsite_hab = Int32(0)                                        # this HABTYP rewrites IEMTYP / KKTYPE / ICINDX
     return nothing
 end
 
@@ -299,7 +298,6 @@ function ev_hab_process!(s::StandState)
     if x.hab_kodtyp == 0 && !(s.variant isa BritishColumbia)
         icl5, kod = _ev_habtyp_rpt(s, "", String(strip(s.plot.pv_ref)), 0f0, _ev_cur_icl5(s), 0)   # CPVREF may stand from the database: ICL5 = 0
         _ev_hab_store!(s, icl5, kod)
-        s.variant isa CentralIdaho || (x.setsite_hab = Int32(0))                 # em:122 / kt:113 set the index; ci:80 leaves ICINDX
     end
     if (s.variant isa CentralCalifornia || s.variant isa OregonCoast) && _ev_cur_icl5(s) == 0
         q = deepcopy(s.plot); ca_forkod!(q)
@@ -360,15 +358,11 @@ function setsite_habitat!(s::StandState, prm1::Float32)
     prm1 > 0f0 || return nothing
     ev_hab_setsite!(s, prm1)                               # the Event Monitor's HABTYPE and the common KODTYP
     snag_latch_hard!(s, Int(current_cycle_year(s)))
-    s.plot.spctrn_itype = 0
     s.plot.rd_itype3 = false                               # HABTYP rewrites an ITYPE the WRD carryover had overwritten
     _setsite_habitat!(s, s.variant, _ev_ifix(prm1))
-    # grincr.f:105-107 sets every IPHAB(I) = ITYPE — the plots with their own habitat too. ITYPE is the 1-30 growth habitat index
-    # where ESPLT2 had put the 1-16 habitat group that estab.f:491 indexes the 16-row estb tables with. ITYPE 17
-    # reads row 17 (`_ihtser_coef`, inlandempire/establishment.jl); ITYPE 18-30 crash FVS (docs/FVS_SOURCE_BUGS.md) and take the
-    # group of the new habitat code here.
-    itype = s.variant isa CentralIdaho ? ci_itype(s.plot, false) : Int(s.plot.habitat_input)
-    fill!(esplt2!(s).estab.eshap.iphab, 1 <= itype <= 17 ? Int32(itype) : estab_habitat_group(esplt2_icl5(s)))
+    # The habitat group of every plot, the plots with their own habitat too. grincr.f:105-107 stores ITYPE there, the 1-30 growth
+    # habitat index, where ESPLT2 has put the 1-16 group that estab.f:491 indexes its tables with: docs/patches/setsite_habitat_group.patch.
+    fill!(esplt2!(s).estab.eshap.iphab, estab_habitat_group(esplt2_icl5(s)))
     return nothing
 end
 _setsite_habitat!(s::StandState, ::AbstractVariant, k::Int) = nothing
@@ -393,7 +387,7 @@ function _setsite_habitat!(s::StandState, ::EasternMontana, k::Int)
 end
 function _setsite_habitat!(s::StandState, ::CentralIdaho, k::Int)                # ICINDX; ICL5 = KODTYP = ICITYP(ICINDX)
     ic = first(ci_habtyp(k)); 1 <= ic <= 130 || return nothing
-    s.plot.habitat_input = Int32(ic); s.plot.habitat_code = Int32(CI_ICITYP[ic]); s.plot.ci_itype = Int32(0)
+    s.plot.habitat_input = Int32(ic); s.plot.habitat_code = Int32(CI_ICITYP[ic])
     return nothing
 end
 _setsite_habitat!(s::StandState, ::BlueMountains, k::Int) = (s.plot.habitat_code = Int32(bm_itype(k)); nothing)
@@ -433,18 +427,5 @@ function _setsite_habtyp_errors!(s::StandState, field::AbstractString, array2::R
     return nothing
 end
 
-# INITRE puts ICL5, ITYPE, KODTYP, CPVREF and PCOM back after that HABTYP (initre.f:5708-5721), but not the variant commons it also
-# wrote: IEMTYP (EMCOM), KKTYPE (KOTCOM), ICINDX (CICOM). So a SETSITE card with a habitat replaces them for the whole projection,
-# whatever its date: EM's SDIDEF, DGCON and fuel models, KT's DGCON and RHCON, CI's BAMAX, SDIDEF, DGCON and fuels
-# (docs/FVS_SOURCE_BUGS.md). `site_setup!` takes the index kept here over the one it maps from the stand's own habitat code.
-_setsite_card_index!(s::StandState, ::AbstractVariant, k::Int) = nothing
-function _setsite_card_index!(s::StandState, ::EasternMontana, k::Int)
-    # em/habtyp.f:122 IEMTYP=ITYPE for a code the table does not know (ITYPE = the stand's, em/grinit.f 29 by default)
-    known = k >= EM_JTYPE[1] && k < EM_JTYPE[118]
-    hc = Int(s.plot.habitat_code)
-    s.control.ev_x.setsite_hab = Int32(known ? em_habtyp(k)[1] : hc > 0 ? em_habtyp(hc)[2] : 29)
-    return nothing
-end
-_setsite_card_index!(s::StandState, ::Kootenai, k::Int) = (s.control.ev_x.setsite_hab = Int32(kt_habtyp(k)[1]); nothing)
-_setsite_card_index!(s::StandState, ::CentralIdaho, k::Int) =
-    (10 <= k <= 999 && (s.control.ev_x.setsite_hab = Int32(clamp(ci_habtyp(k)[1], 1, 130))); nothing)   # ci/habtyp.f:80
+# INITRE puts ICL5, ITYPE, KODTYP, CPVREF and PCOM back after that HABTYP (initre.f:5708-5721). IEMTYP (EMCOM), KKTYPE (KOTCOM) and
+# ICINDX (CICOM) stay those of the card in FVS, from the start of the projection: docs/patches/setsite_card_habitat_index.patch.

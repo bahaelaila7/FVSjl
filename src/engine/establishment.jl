@@ -1542,12 +1542,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
                 # filled by next cycle's compute_volumes!.
                 t.cuft_vol[n]       = 0f0; t.merch_cuft_vol[n] = 0f0
                 t.saw_cuft_vol[n]   = 0f0; t.bdft_vol[n]       = 0f0
-                if _estb_estab(s.variant)                   # estb/estab.f DO 35 (:1383-1440) never writes HT2TD: the slot's
-                    t.merch_top_cf[n] = t.stale_ht2cf[n]     # TREDEL/ESCPRS leftover (0 after a VOLS, ie/vols.f:86-90)
-                    t.merch_top_bf[n] = t.stale_ht2bf[n]
-                else
-                    t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0   # strp/estab.f:621-622, ls/estab.f:625-626
-                end
+                t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0        # estb/estab.f DO 35 does not set HT2TD: docs/patches/esuckr_ht2td_unset.patch
                 created = true
             end
         end
@@ -1608,7 +1603,6 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         @inbounds for i in 1:t.n
             t.sort_key[i] = Float64(i)
         end
-        s.variant isa SouthCentralOregon && (s.estab.pct27 = so_pct_slot27(t, t.n, t.crown_ratio))
         compute_density!(s)
     end
     compressed && (s.estab.itrnin = Int32(itrnin))     # estab.f:1188 ITRNIN=ITRN+1 ⇒ the closing ESGENT's (simulate.jl) nstart

@@ -53,16 +53,6 @@ function _w_keys!(c::FvsCommon, K::KeyRun, code::Int)
     return
 end
 
-"The next stand of the run finds CRNMLT and the like of crown.f as they are now, at stop point `code`, not as the end of the projection leaves them (`crn_left`)."
-function crn_at_stop!(s::StandState, code::Int)
-    c = s.control; (code == 7 || !any(m -> m.kind === :crn, c.multipliers)) && return
-    q = Int(c.cycle) - 1; hi = s.variant isa SoutheastAlaska ? 999f0 : 99f0                    # CROWN comes after stop point 6 (gradd.f:210, 250)
-    if q >= 0; c.crn_left = [crn_state(c, sp, cycle_year_at(c, q), false, hi) for sp in 1:MAXSP]
-    elseif c.crn_lstart_pass; c.crn_left = [(x = crn_state(c, sp, cycle_year_at(c, 0), true, hi); x[4] ? (1f0, x[2], x[3], false) : x) for sp in 1:MAXSP]; end
-    filter!(m -> m.kind !== :crn, c.multipliers)
-    return
-end
-
 function _r_keys!(c::FvsCommon, s::StandState, code::Int)
     x = s.control; e = s.estab; ic = Int(val(c, :ICYC))
     for (f, g) in _RST_LABEL; setfield!(x, g, val(c, f) != 0); end

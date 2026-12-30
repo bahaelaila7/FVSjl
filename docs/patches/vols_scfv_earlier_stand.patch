@@ -1,0 +1,17 @@
+diff --git a/ie/vols.f b/ie/vols.f
+index 2357e1a..2df1efe 100644
+--- a/ie/vols.f
++++ b/ie/vols.f
+@@ -198,7 +198,11 @@ C----------
+ !      WK1(I)=VM
+        MCFV(I)=MCF
+        IF(VARACD.EQ.'CS' .OR. VARACD.EQ.'LS' .OR. VARACD.EQ.'NE' .OR.
+-     > VARACD.EQ.'SN' .OR. LFIANVB) SCFV(I)=SCF
++     > VARACD.EQ.'SN' .OR. LFIANVB) THEN
++         SCFV(I)=SCF
++       ELSE
++         SCFV(I)=0.
++       ENDIF
+ 
+        IF(LFIANVB) THEN
+          READ(FIAJSP(ISPC),'(I4)')IFIASP

@@ -76,13 +76,12 @@ const _BM_ADJ_IMAP = Int32[fill(Int32(1),12); fill(Int32(2),6); Int32(3); fill(I
     return a
 end
 
-# adjmai.f DO 2 I=1,32 — only the first 32 ISP entries are searched (a live quirk: codes 21,22,211,212 as SITE
-# species fall through to illegal ⇒ ADJMAI=0). Replicated faithfully.
+# so/adjmai.f:71 searches the first 32 of the 36 codes only (021, 022, 211, 212 are not found): docs/patches/so_adjmai_search_end.patch.
 @inline function bm_adjmai(inspec::Integer, sindex::Real)::Float32
     si = Float32(sindex)
     inspec >= 300 && return _bm_adjmai_group(8, si)
     grp = 0
-    @inbounds for i in 1:32
+    @inbounds for i in eachindex(_BM_ADJ_ISP)
         if inspec == _BM_ADJ_ISP[i]; grp = Int(_BM_ADJ_IMAP[i]); break; end
     end
     grp == 0 && return 0f0

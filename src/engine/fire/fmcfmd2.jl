@@ -243,9 +243,7 @@ function select_iflogic_models(s::StandState)
     return fmcfmd2_select(s)
 end
 
-# fmfint.f:108-115 heat content: model 106 (GR6) 9000, else ULHV under IFLOGIC=2, else 8000 BTU/lb
+# fmfint.f:108-115 heat content: model 106 (GR6) 9000, else ULHV under IFLOGIC=2, else 8000 BTU/lb. For the crowning index FVS
+# computes model 10 with that of the stand's first model: docs/patches/fmfint_model_10_heat.patch.
 _fm_lhv(s::StandState, fm::Integer)::Float32 =
     fm == 106 ? 9000f0 : (s.fire !== nothing && s.fire.user.iflogic == 2 ? s.fire.user.ulhv : 8000f0)
-# Its FTYP = 2, ICALL = 1 call computes model 10, but the test on 106 reads FMOD(INB), INB = 1: with 106 as the stand's first
-# model, model 10 gets 9000 as well.
-_fm10_lhv(s::StandState, models)::Float32 = _fm_lhv(s, isempty(models) ? 10 : Int(first(models)[1]))

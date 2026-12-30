@@ -1,0 +1,90 @@
+diff --git a/base/grincr.f b/base/grincr.f
+index b517f2b..83a5792 100644
+--- a/base/grincr.f
++++ b/base/grincr.f
+@@ -99,8 +99,9 @@ C
+           CPVREF= '          '
+           CALL HABTYP (KARD,PRM(1))
+           IF(KODTYP .GT. 0)ICL5=KODTYP
++          CALL ESPLTH (ICL5,IGRP)
+           DO 4 I=1,MAXPLT
+-          IPHAB(I)=ITYPE
++          IPHAB(I)=IGRP
+     4     CONTINUE
+           IF(DEBUG)WRITE(JOSTND,*)' IN GRINCR PROCESSING SETSITE HABITA'
+      &    ,'T TYPE: KODTYP,ICL5,ITYPE= ',KODTYP,ICL5,ITYPE
+diff --git a/canada/bc/grincr.f b/canada/bc/grincr.f
+index 22aad25..920e4d5 100644
+--- a/canada/bc/grincr.f
++++ b/canada/bc/grincr.f
+@@ -96,8 +96,9 @@ C
+           CPVREF= '          '
+           CALL HABTYP (KARD,PRM(1))
+           IF(KODTYP .GT. 0)ICL5=KODTYP
++          CALL ESPLTH (ICL5,IGRP)
+           DO 4 I=1,MAXPLT
+-          IPHAB(I)=ITYPE
++          IPHAB(I)=IGRP
+     4     CONTINUE
+           IF(DEBUG)WRITE(JOSTND,*)' IN GRINCR PROCESSING SETSITE HABITA'
+      &    ,'T TYPE: KODTYP,ICL5,ITYPE= ',KODTYP,ICL5,ITYPE
+diff --git a/estb/esplt2.f b/estb/esplt2.f
+index 3a06ec2..59867f1 100644
+--- a/estb/esplt2.f
++++ b/estb/esplt2.f
+@@ -26,6 +26,7 @@ C
+ COMMONS
+ C
+       LOGICAL DEBUG
++      INTEGER ICODE,IGRP
+ C
+ C     WARNING: ESB1 AND SUMPRB ARE BOTH MEMBERS OF /ESHAP2/ ... THEY
+ C              ARE BEING USED TO PASS DATA FROM ESPLT1 TO ESPLT2.
+@@ -287,4 +288,17 @@ C
+   200    CONTINUE
+       ENDIF
+       RETURN
++C
++C     MAP A HABITAT CODE TO THE HABITAT GROUP (1-16) OF THE REGENERATION
++C     MODEL; CALLED BY GRINCR FOR THE SETSITE KEYWORD.
++C
++      ENTRY ESPLTH (ICODE,IGRP)
++      IGRP=16
++      DO 300 I=1,33
++      IF (ICODE.GT.IEND(I)) GO TO 300
++      IGRP=MYGRUP(I)
++      GO TO 310
++  300 CONTINUE
++  310 CONTINUE
++      RETURN
+       END
+diff --git a/strp/esplt2.f b/strp/esplt2.f
+index 12bc5f3..bfb26d9 100644
+--- a/strp/esplt2.f
++++ b/strp/esplt2.f
+@@ -26,6 +26,7 @@ C
+ COMMONS
+ C
+       LOGICAL DEBUG
++      INTEGER ICODE,IGRP
+ C
+ C     WARNING: ESB1 AND SUMPRB ARE BOTH MEMBERS OF /ESHAP2/ ... THEY
+ C              ARE BEING USED TO PASS DATA FROM ESPLT1 TO ESPLT2.
+@@ -287,4 +288,17 @@ C
+   200    CONTINUE
+       ENDIF
+       RETURN
++C
++C     MAP A HABITAT CODE TO THE HABITAT GROUP (1-16) OF THE REGENERATION
++C     MODEL; CALLED BY GRINCR FOR THE SETSITE KEYWORD.
++C
++      ENTRY ESPLTH (ICODE,IGRP)
++      IGRP=16
++      DO 300 I=1,33
++      IF (ICODE.GT.IEND(I)) GO TO 300
++      IGRP=MYGRUP(I)
++      GO TO 310
++  300 CONTINUE
++  310 CONTINUE
++      RETURN
+       END

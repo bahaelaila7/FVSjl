@@ -134,7 +134,7 @@ function _tr_fmscro(s, i::Int, sp::Int, dbh::Float32, cw, oc, dsnags::Float32, d
     _tr_fmsngdk(s, sp, dbh)
     dbg(s, "FMSCRO") || return
     fs = s.fire
-    dcx = get(fs.params.snag_decayx_ovr, Int32(sp), s.variant isa SouthCentralOregon && !fs.params.so_snag_set ? -1f0 : coef_col(s.coef, :snag_decayx)[sp])
+    dcx = _snag_decayx(s, sp)
     tsoft = _snag_dktime(s, sp, dbh, dcx)
     trf(s, "(' FMSCRO CYCLE=',I2,' TSOFT=',F10.1,' KODFOR=',I5,' VARACD=',A2)", dbg_icyc(s), tsoft, s.variant isa BritishColumbia ? 0 : Int(s.plot.user_forest_code), variant_code(s.variant))   # canada/bc/forkod.f: KODFOR = 0
     for sz in 0:5
@@ -243,7 +243,7 @@ function _tr_fmfint(s, models, mois, fwind::Float32, dpmod::Float32, ftyp::Int, 
         dg && trf(s, "(' FMGFMV, ND=',I2,' NL=',I2,' SUMPS=',F10.3,'DEPTH=',F7.3)", nd, nl, Float32(sum(trunc(Int, x) for x in view(sav, 1:2, 1:4))), depth)
         s.control.fatal && return
         depth *= dpmod
-        r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = one ? _fm10_lhv(s, models) : _fm_lhv(s, fm))
+        r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
         byram += r.byram * w; ssig += r.sigma * w; sxir += r.xir * w
         d || continue
         mps, isize = _rg_class_order!(load, sav, noclas)
@@ -534,26 +534,25 @@ end
 # FMSVOL/FMSVL2's line (fire/base/fmsvol.f:160; BC's own copy has no VOL2HT). `xht` = the height the bole ends at (LTKIL), nothing
 # for a whole tree. LCONE stays .FALSE.: the volume routines set it only where the volume is a cone.
 # DEBUG asks for the text of the volume routines, which FMSVOL and FMSVL2 call each time
-_tr_vol_on(s) = dbg(s, "FVSVOL") || dbg(s, "CFVOL")
+_tr_vol_on(s) = dbg(s, "FVSVOL") || dbg(s, "CFVOL") || s.variant isa Ontario && (dbg(s, "VARVOL") || dbg(s, "VOLONT"))
 dbgr_vol(s, by::String = "")::Bool = dbg_any(s) && _tr_on(s) && (_tr_vol_on(s) || (by != "" && dbg(s, by)))      # and in the replay
 # fmevmon.f:213, :243 (FMEVSNG): a snag of the list; :311, :326 (FMEVSAL), :606, :616 (FMEVTBM): a salvaged one
 _tr_evsng(s, i::Int, h::Float32) = (sn = s.fire.snags; i <= length(sn.sp) && _tr_fmsvol(s, Int(sn.sp[i]), sn.dbh[i], sn.height[i], h; own = false, out = _mrep(s).out); nothing)
 function _tr_evsal(s, sv, i::Int, own::Bool)
     for (p, h) in ((sv.spa1[i], sv.hh[i]), (sv.spa2[i], sv.hs[i]))
-        p > 0f0 && _tr_fmsvol(s, Int(sv.sp[i]), sv.dbh[i], sv.hd[i], h; own, shifted = true, out = _mrep(s).out)
+        p > 0f0 && _tr_fmsvol(s, Int(sv.sp[i]), sv.dbh[i], sv.hd[i], h; own, out = _mrep(s).out)
     end
     return
 end
-function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; merch::Bool = false, dead::Bool = true, own::Bool = true, shifted::Bool = false, out::IO = _tr_out(s))
+function _tr_fmsvol(s, sp::Int, d::Float32, h::Float32, xht::Union{Nothing,Float32} = nothing; merch::Bool = false, dead::Bool = true, own::Bool = true, out::IO = _tr_out(s))
     v = s.variant
     if _tr_vol_on(s)                                                        # the volume routine it calls (`own`: FMSVOL's DEBUG)
         m = _mrep(s); q = m.out; m.out = out
         try dbg_fmsvol!(s, sp, d, h, xht; dead) finally m.out = q end
     end
     own || return
-    v isa BritishColumbia && shifted && return                              # two arguments too many (ICR, 'L'): LMERCH is taken as the unit, the line goes to fort.0 or fort.1
     if v isa BritishColumbia
-        vn = xht === nothing ? ffe_west_nocut(s, sp, d, h)[merch ? 2 : 1] : ffe_west_snag_vol_at(s, sp, d, h, xht; merch = merch)
+        vn = xht === nothing ? ffe_west_nocut(s, sp, d, h)[1] : ffe_west_snag_vol_at(s, sp, d, h, xht; merch = false)   # VN, also with LMERCH
         return (ffmt(out, "(' FMSVOL ISPC=',I3,' D=',F7.3,' H=',F7.3,' LCONE=',L2,' VN=',F7.3)", sp, d, h, false, vn); nothing)
     end
     x = 0.005454154f0 * h; lc = false                                       # LCONE: BEHPRM sets it, in CFTOPK
@@ -753,7 +752,7 @@ function _tr_fmdout(c, iyr::Int)
     if dc || vo || dbg(c, "FMCBIO")
         for i in 1:t.n
             _tr_fmcbio(c)
-            c.control.carbon_method == 1 || !(dc || vo) || _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; merch = _ffe_lvwest(v), dead = false, own = dc, shifted = true)
+            c.control.carbon_method == 1 || !(dc || vo) || _tr_fmsvol(c, Int(t.species[i]), t.dbh[i], t.height[i]; merch = _ffe_lvwest(v), dead = false, own = dc)
         end
     end
     return
@@ -833,7 +832,7 @@ function _tr_fmscut(s)
     d && rpt(s, "(' ENTERING FMSCUT CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), lf)
     lf || return
     t = s.trees; fs = s.fire; acc = fs.cut_acc; bc = s.variant isa BritishColumbia
-    fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = bc && Int(round(t.crown_pct[i])) != 0, dead = false, own = d, shifted = true)
+    fmsvl(i) = _tr_fmsvol(s, Int(t.species[i]), t.dbh[i], t.height[i]; merch = false, dead = false, own = d)
     vo = _tr_vol_on(s)
     tr_real(s) do
         (d || vo || dbg(s, "FMCBIO")) && for i in 1:t.n
@@ -842,7 +841,7 @@ function _tr_fmscut(s)
             d && _tr_fmssee(s, i, sp, t.dbh[i], t.height[i], ssng, 0)
             dsng > 0f0 && _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; own = false)                      # CWD3, fmcwd.f:285
             fmsvl(i); _tr_fmcbio(s)
-            (s.control.carbon_method == 1 || !((wk3 - ssng) - dsng > 0f0)) || _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; merch = _ffe_lvwest(s.variant), dead = false, own = d, shifted = true)
+            (s.control.carbon_method == 1 || !((wk3 - ssng) - dsng > 0f0)) || _tr_fmsvol(s, sp, t.dbh[i], t.height[i]; merch = _ffe_lvwest(s.variant), dead = false, own = d)
         end
         yr = Int(current_cycle_year(s)); _tr_fmsadd_head(s, yr, 2)
         recs = [i for i in 1:t.n if haskey(acc, i) && acc[i][2] > 0f0]

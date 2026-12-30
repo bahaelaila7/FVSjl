@@ -95,13 +95,6 @@ end
 # The rest of a unit, one READ at a time: the reader stops at the -999 record, and the unit stays just after it.
 _unit_lines(next!) = Iterators.takewhile(!isnothing, (next!() for _ in Iterators.countfrom()))
 
-"OP: a tree code without a crosswalk target overwrites ITYPE with the code format (`spctrn_no_target`); the last one stays."
-@inline function spctrn_itype!(s::StandState, code, idx::Integer, fmt::Integer)
-    s.variant isa Olympic && idx == other_species(s.variant) || return nothing
-    spctrn_no_target(isempty(strip(code)) ? "OT" : code, s.variant, s.species, s.coef) && (s.plot.spctrn_itype = Int32(fmt))
-    return nothing
-end
-
 """
     ingest_tree_records!(s, records; metric, db, irdplv, org) -> Int
 
@@ -126,15 +119,15 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     live_seq = Int32[]; seqc = Int32(0)   # intree read order of the KEPT records (see Calibration.input_seq)
     tail = Int8(-1)               # LBIRTH left in slot IREC1+1 by the records after the last live one (Control.intree_tail)
 
-    # (ICR, HT, HTG, DBH) left in that slot: a rejected record's own values, 0 after a dead one (intree.f:591-610)
+    # (ICR, HT, DBH) left in that slot: a rejected record's own values, 0 after a dead one (intree.f:591-610)
     slot = nothing
     function reject!(rec; site = false)
         icr = rec.crown_pct
         (site || icr <= 0) || (icr = icr < 10 ? icr * Int32(10) - Int32(5) : min(icr, Int32(99)))   # label 34
-        d, h, hg = rec.dbh, rec.height, rec.ht_growth
-        (metric && !site) && (d *= 0.3937f0; h *= 3.28084f0; hg *= 3.28084f0)
+        d, h = rec.dbh, rec.height
+        (metric && !site) && (d *= 0.3937f0; h *= 3.28084f0)
         (!site && rec.mort_code != 8 && h > 0f0 && h < 4.5f0 && d == 0f0) && (d = 0.1f0)
-        return (Int32(icr), h, hg, d, Int32(rec.cut_code))
+        return (Int32(icr), h, d, Int32(rec.cut_code))
     end
 
     # intree.f:149-161: the DECAYCD correction follows DBSTREESIN, which for a tree FILE returns at once (dbstreesin.f:38-41)
@@ -186,7 +179,6 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
                 k = Int(p.n_site_trees)
                 sidx, sfmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)   # intree.f:235-260 (JSPIN/JSPINDEF)
                 p.sp_format[sidx] = sfmt
-                spctrn_itype!(s, rec.species_code, sidx, sfmt)
                 p.sp_format_default <= 0 && (p.sp_format_default = sfmt)
                 p.site_trees[k, 1] = Float32(sidx); p.site_trees[k, 2] = rec.dbh
                 p.site_trees[k, 3] = rec.height;    p.site_trees[k, 4] = rec.birth_age
@@ -224,7 +216,6 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
 
         idx, fmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)
         p.sp_format[idx] = fmt
-        spctrn_itype!(s, rec.species_code, idx, fmt)
         p.sp_format_default <= 0 && (p.sp_format_default = fmt)
         rpt_on(s) && rpt_species_note(s, noted, rec.species_code, Int(idx), Int(fmt))
 
@@ -247,7 +238,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         if 6 <= rec.history <= 9
             push!(dead, (rec, idx, Int32(pj), seqc, dub01, dec, rec_first))
             tail = Int8(0)                  # intree.f:609 LBIRTH(I)=.FALSE. after moving the record to IREC2
-            slot = (Int32(0), 0f0, 0f0, 0f0, Int32(0))
+            slot = (Int32(0), 0f0, 0f0, Int32(0))
             room() || (errgro_fatal!(s, 13; irecrd = irecrd, irec1 = npt0 + length(plot_ids)); return t.n - n0)
             continue
         end
@@ -274,7 +265,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
     tr && dbg_intree_last!(s, db, org, org ? rows[end] : length(records))
     if tail >= 0 && slot !== nothing && t.n < length(t.dbh)
         k = t.n + 1
-        t.stale_icr[k], t.stale_ht[k], t.stale_htg[k], t.stale_dbh[k], t.stale_cut[k] = slot
+        t.stale_icr[k], t.stale_ht[k], t.stale_dbh[k], t.stale_cut[k] = slot
     end
     # append the dead records after the live ones (indices n+1 : n+ndead)
     isempty(records) || (hold > 0 && for k in 1:ndead0; move_dead_record!(t, t.n + k, hold + k); end)

@@ -1,0 +1,12 @@
+diff --git a/canada/bc/crown.f b/canada/bc/crown.f
+index 1f44e1c..6872502 100644
+--- a/canada/bc/crown.f
++++ b/canada/bc/crown.f
+@@ -652,6 +652,7 @@ C  V3: LOCATE ZONE; DEFAULTS TO ICH (IZN=1) IF NO MATCH
+           ICRHAB  = MAPHAB(ITYPE,I)
+           CRCON(I)= CRHAB(ICRHAB,I)
+           CRSD(I) = 6.35 ! copied from GED comment
++          CRLNCCF(I) = 0.0
+         ENDDO
+       ELSE
+         IZN = 0

@@ -1,0 +1,32 @@
+diff --git a/em/htgf.f b/em/htgf.f
+index f179348..db31c5b 100644
+--- a/em/htgf.f
++++ b/em/htgf.f
+@@ -229,6 +229,11 @@ C  SKIP THIS SECTION FOR JUNIPER BECAUSE JUNIPER GETS ALL HEIGHT GROWTH
+ C  CALCULATED IN REGENT.
+ C----------
+       ELSEIF(ISPC.EQ.6)THEN
++        IF(LTRIP)THEN
++          ITFN=ITRN+2*I-1
++          HTG(ITFN)=HTG(I)
++          HTG(ITFN+1)=HTG(I)
++        ENDIF
+         GO TO 30
+ C----------
+ C  EQUATIONS FROM UT AND TT VARIANTS, USED FOR EM SPECIES 4, 11-17, & 19
+diff --git a/ie/htgf.f b/ie/htgf.f
+index 89b1edc..4bf7a9b 100644
+--- a/ie/htgf.f
++++ b/ie/htgf.f
+@@ -154,6 +154,11 @@ C----------
+ C  SKIP THIS SECTION FOR PI AND JU
+ C----------
+       ELSEIF(ISPC.EQ.15 .OR. ISPC.EQ.16)THEN
++        IF(LTRIP)THEN
++          ITFN=ITRN+2*I-1
++          HTG(ITFN)=HTG(I)
++          HTG(ITFN+1)=HTG(I)
++        ENDIF
+         GO TO 30
+ C----------
+ C  EQUATIONS FROM UT AND TT VARIANTS

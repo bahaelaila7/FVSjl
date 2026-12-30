@@ -1,0 +1,14 @@
+diff --git a/nc/logs.f b/nc/logs.f
+index 670cd14..98be063 100644
+--- a/nc/logs.f
++++ b/nc/logs.f
+@@ -152,7 +152,8 @@ C----------
+             IDU = IDU - 5
+             N = 1
+             IF(S1.LT.SLN)N=2
+-            TBV = SF(IDU,N) * S1
++            IDU = MIN(MAX(IDU+4*(N-1),1),8)
++            TBV = SF(MOD(IDU-1,4)+1,(IDU-1)/4+1) * S1
+           ELSE
+             TBV=((.79*DU -2)*DU -4.)*FRAC
+           ENDIF

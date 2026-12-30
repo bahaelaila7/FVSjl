@@ -137,11 +137,7 @@ to the down-wood pool as it falls. `xv` is the `crown_biomass` tuple (foliage, w
 """
 function fmscro!(s::StandState, sp::Integer, dbh::Float32, xv, density::Float32, dkcl::Integer; icall::Int = 1)
     fs = s.fire; coef = s.coef
-    dcx = get(fs.params.snag_decayx_ovr, Int32(sp), coef_col(coef, :snag_decayx)[sp])  # SNAGDCAY override
-    # so/fmvinit.f:228 leaves DECAYX = −1 until the first FMCBA (so/fmcba.f:931-982), which runs after the first cycle's CUTS:
-    # there TSOFT, ILIFE and ANNUAL are negative and FMSCRO books nothing — the crowns of a first-cycle cut's standing loss
-    # vanish, except for a species with a SNAGDCAY card. MEASURED FVSso_up sot01 FFE stand 1993 Standing_Snag_lt3 0.0186.
-    s.variant isa SouthCentralOregon && !fs.params.so_snag_set && !haskey(fs.params.snag_decayx_ovr, Int32(sp)) && return s
+    dcx = _snag_decayx(s, sp)
     # FMSNGDK (fmscro.f:99): the R6 variants' JYRSOFT·DECAYX (_snag_dktime); others the (1.24·D+13.82)·DECAYX form.
     tsoft = _snag_dktime(s, Int(sp), dbh, dcx)   # FMSNGDK (fmscro.f:99): fmsngdk.f's exact per-variant form/association
     @inbounds for sz in 0:5

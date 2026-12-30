@@ -1,0 +1,14 @@
+diff --git a/base/svsnad.f b/base/svsnad.f
+index 8b51ee4..f3e79b5 100644
+--- a/base/svsnad.f
++++ b/base/svsnad.f
+@@ -521,6 +521,9 @@ C
+      >           'DEADOBJECTS=',IX
+          ENDIF
+ 
++         DO IDEAD=1,MXDEAD
++            IBACK(IDEAD)=0
++         ENDDO
+          DO ISVOBJ=1,NSVOBJ
+             IF (IOBJTP(ISVOBJ) .EQ. 2) THEN
+                IBACK(IS2F(ISVOBJ))=ISVOBJ

@@ -91,7 +91,6 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     size(fs.params.setdecay, 1) == 11 && copyto!(c[:SETDECAY], fs.params.setdecay)
     for (f, g) in _RST_FMSP, (k, y) in getfield(fs.params, g); 1 <= k <= length(c[f]) && (c[f][k] = y); end
     for (k, y) in fs.params.snag_htx, j in 1:4; 1 <= k <= size(c[:HTX], 1) && (c[:HTX][k, j] = y[j]); end
-    isnan(fs.params.htr1) || setval!(c, :HTR1, fs.params.htr1)
     s.variant isa SouthCentralOregon && fs.fuels_init && _w_sngcoe_so!(c)
     for (i, q) in enumerate(fs.params.potf)
         q.mois[1] < 0f0 || (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j] * 0.01f0; end)
@@ -130,7 +129,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     for i in 1:n; g = c[:GROW][i]; t.ffe_grow[i] = code <= 2 && g < 1 ? g - 1 : g; end          # FMCROW runs again after stop point 2
     # rates
     s.control.cfim.nfmods = val(c, :NFMODS)
-    fs.params.dkr = copy(c[:DKR]); fs.params.prduff = copy(c[:PRDUFF]); fs.params.setdecay = copy(c[:SETDECAY]); fs.params.htr1 = val(c, :HTR1); unset = _dkr_unset(v) && !fs.fuels_init
+    fs.params.dkr = copy(c[:DKR]); fs.params.prduff = copy(c[:PRDUFF]); fs.params.setdecay = copy(c[:SETDECAY]); unset = _dkr_unset(v) && !fs.fuels_init
     unset && all(==(-1f0), fs.params.dkr) && (fs.params.dkr = Matrix{Float32}(undef, 0, 0))
     for (f, g) in _RST_FMSP
         d = getfield(fs.params, g); empty!(d); T = valtype(d)

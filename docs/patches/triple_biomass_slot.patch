@@ -1,0 +1,23 @@
+diff --git a/base/triple.f b/base/triple.f
+index cfc26f4..0041d83 100644
+--- a/base/triple.f
++++ b/base/triple.f
+@@ -91,12 +91,12 @@ C----------
+       ABVGRD_BIO(ITFN) = ABVGRD_BIO(I)
+       MERCH_BIO(ITFN) = MERCH_BIO(I)
+       CUBSAW_BIO(ITFN) = CUBSAW_BIO(I)
+-      FOLI_BIO(ITRN) = FOLI_BIO(I)
+-      ABVGRD_CARB(ITRN) = ABVGRD_CARB(I)
+-      MERCH_CARB(ITRN) = MERCH_CARB(I)
+-      CUBSAW_CARB(ITRN) = CUBSAW_CARB(I)
+-      FOLI_CARB(ITRN) = FOLI_CARB(I)
+-      CARB_FRAC(ITRN) = CARB_FRAC(I)
++      FOLI_BIO(ITFN) = FOLI_BIO(I)
++      ABVGRD_CARB(ITFN) = ABVGRD_CARB(I)
++      MERCH_CARB(ITFN) = MERCH_CARB(I)
++      CUBSAW_CARB(ITFN) = CUBSAW_CARB(I)
++      FOLI_CARB(ITFN) = FOLI_CARB(I)
++      CARB_FRAC(ITFN) = CARB_FRAC(I)
+ C----------
+ C  START ORGANON
+ C

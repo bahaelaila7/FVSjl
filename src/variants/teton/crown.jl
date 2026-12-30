@@ -105,7 +105,7 @@ function _adjmai(inspec::Integer, si::Float32, points::Float32)::Float32   # bas
     if inspec >= 300
         inum = 8                                         # FIA ≥300 ⇒ hardwood group 8
     else
-        for i in 1:32                                    # adjmai.f DO 2 I=1,32 (positions 33-36 unsearched)
+        for i in eachindex(_ADJMAI_ISP)                  # so/adjmai.f:71 ends at 32 of the 36: docs/patches/so_adjmai_search_end.patch
             if _ADJMAI_ISP[i] == inspec; inum = _ADJMAI_IMAP[i]; break; end
         end
         inum == 0 && return 0f0                          # illegal site species → no MAI

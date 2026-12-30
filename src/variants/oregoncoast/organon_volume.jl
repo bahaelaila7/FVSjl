@@ -152,7 +152,7 @@ function compute_volumes_oc!(s::StandState)
             d >= c.sp_dbh_min[sp]   && (t.merch_top_cf[i] = htb[1])
             d >= c.sp_bf_dbhmin[sp] && (t.merch_top_bf[i] = htb[2])
             mcf = d >= c.sp_dbh_min[sp]  ? v4 : 0f0
-            bfok = west_bf_ok(c, sp, d, i)                 # organon/vols.f:473-477 (else BFV = 0, no BFTOPK)
+            bfok = west_bf_ok(c, sp, d)                 # organon/vols.f:473-477 (else BFV = 0, no BFTOPK)
             bf  = (d >= c.sp_bf_dbhmin[sp] && bfok) ? v2 : 0f0
             if tkill && tcf > 0f0
                 vmax = tcf

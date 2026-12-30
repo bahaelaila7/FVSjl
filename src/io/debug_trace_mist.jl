@@ -11,7 +11,7 @@ _tr_mis(s)::Bool = dbg_any(s) && _dm_report_variant(s.variant)       # the varia
 function _tr_misin(s, enter::Bool)
     (_tr_mis(s) && dbg(s, "MISIN", 0)) || return
     p = s.plot
-    enter && !s.control.habtyp_done && (_mrep(s).e[:misin_itype] = p.rd_itype3 ? 3 : p.spctrn_itype > 0 ? Int(p.spctrn_itype) : _grinit_itype(s.variant))
+    enter && !s.control.habtyp_done && (_mrep(s).e[:misin_itype] = p.rd_itype3 ? 3 : _grinit_itype(s.variant))
     enter ? rpt(s, "(' Begin MISIN: Cycle, ITYPE = ',I5,A)", 0, "\x03"^5) :
         rpt(s, s.variant isa BritishColumbia ? "(' End MISIN: Cycle = ',I5)" : "('End MISIN: Cycle = ',I5)", 0)
 end

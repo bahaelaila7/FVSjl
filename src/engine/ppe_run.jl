@@ -389,7 +389,6 @@ function ppe_instnd!(P::PpeRun)
     s = StandState(P.variant; faithful = P.faithful); c = s.control
     if prev !== nothing
         c.ak_forfound = prev.control.ak_forfound; c.dbs_out_file = prev.control.dbs_out_file; c.dbs_inited = prev.control.dbs_inited
-        s.variant isa BritishColumbia && (c.bc_crlnccf = bc_crlnccf_left(prev))
     end
     m = MainReport(P.date, P.time); m.out = ppo(P); c.ev_x.mrep = m
     prev === nothing || (m.e[:ipvec] = prev.control.ipvec; m.e[:imodty] = Int(prev.plot.model_type))    # still in COMMON, as in next_stand!

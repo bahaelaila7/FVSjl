@@ -43,7 +43,6 @@ function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, bo
     # morts.f DO 50/40 (species-major): logistic survival RIP, MORTMULT window, the ESTAB best-tree IESTAT guard,
     # the size-cap mortality, then WKI ≤ P and SDIMAX<5 ⇒ kill all.
     killed = @view s.scratch.mort_killed[1:n]; fill!(killed, 0f0)
-    is_last = Int(t.species[n])
     dbg_any(s) && (dbg_sdical!(s, 0); dbg_morts_vwc_head!(s, fint, bamax, sdimax, g1)); D = dbg(s, "MORTS")
     @inbounds for i in species_major_order(s)
         pr = t.tpa[i]
@@ -60,8 +59,8 @@ function mortality!(s::StandState, ::SoutheastAlaska; fint::Float32 = 10.0f0, bo
         rip < 0.001f0 && (rip = 0f0)
         wki = pr * (1f0 - fpow(rip, fint)) * x                        # RIP**FINT (REAL**REAL = powf)
         D && rptl(s, "IN MORTS EQ I,X,P,RIP,FINT,WKI= ", i, x, pr, rip, fint, wki)
-        # ak/morts.f:345 BARK=BRATIO(IS,D,HT(I)): IS is what DO 20 (:226) left, the LAST record's species (live bug, reproduced)
-        g = (t.diam_growth[i] / ak_bratio(is_last, d)) * (fint / 10f0)
+        # the bark of the tree's species; ak/morts.f:345 takes IS, the species of the last record: docs/patches/unapplied_morts_sizecap_bark.patch
+        g = (t.diam_growth[i] / ak_bratio(sp, d)) * (fint / 10f0)
         cap = s.control.sp_size_cap
         if (d + g) >= cap[sp, 1] && unsafe_trunc(Int, cap[sp, 3]) != 1
             wki = max(wki, pr * cap[sp, 2] * fint / 10f0)

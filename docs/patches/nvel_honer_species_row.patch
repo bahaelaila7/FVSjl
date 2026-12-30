@@ -1,0 +1,17 @@
+diff --git a/volume/NVEL/honer.f b/volume/NVEL/honer.f
+index 34e1a86..e9c9f34 100644
+--- a/volume/NVEL/honer.f
++++ b/volume/NVEL/honer.f
+@@ -319,7 +319,11 @@ C     'USING ALL HARDWOODS
+ 
+ C              'Print #6, "Equation n/a"; iSpc
+       END SELECT
+-C     'If ispc = 315 Or ispc = 318 Then j = 7.5 'Maple Spp
++C     THE ROW OF THE TABLES IS THAT OF THE SPECIES IN HonerIspecies.
++C     A CODE THAT IS NOT IN THE LIST KEEPS THE ROW GIVEN ABOVE.
++      DO J=1,29
++        IF(HonerIspecies(J).EQ.ispc) SpeciesIndex=J
++      ENDDO
+ 
+       B(1) = HonerTotalCUFT1(SpeciesIndex)
+       B(2) = HonerTotalCUFT2(SpeciesIndex)

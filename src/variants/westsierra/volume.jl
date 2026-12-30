@@ -63,7 +63,7 @@ function compute_volumes_ws!(s::StandState)
         d >= dbhmin && (t.merch_top_cf[i] = htb[1])
         d >= bfmind && (t.merch_top_bf[i] = htb[2])
         d >= dbhmin || (mcf = 0f0)
-        bfok = west_bf_ok(c, sp, d, i)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         (d >= bfmind && bfok) || (bf = 0f0)
         # vols.f CFTOPK/BFTOPK: a broken/killed top's NORMHT volume is trimmed back to the break. It was missing
         # (measured vs FVSws_g16 treelist: DF trc49 D16.7 jl 53.8 vs live 42.5 cuft; SP trc56 50.0 vs 43.1).

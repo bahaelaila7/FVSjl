@@ -1,0 +1,35 @@
+diff --git a/fire/vbase/fmsngdk.f b/fire/vbase/fmsngdk.f
+index d91f6c6..2672a33 100644
+--- a/fire/vbase/fmsngdk.f
++++ b/fire/vbase/fmsngdk.f
+@@ -42,7 +42,7 @@ COMMONS
+ C
+       CHARACTER VAR*2
+       INTEGER JADJ, JSML, JYRSOFT, KSP
+-      REAL    D, DKTIME, XMOD
++      REAL    D, DKTIME, XMOD, DKX
+ 
+ 
+ C----------
+@@ -68,12 +68,19 @@ C----------
+           CALL FMR6SDCY(KSP, D, JYRSOFT, JADJ, JSML)
+           DKTIME = JYRSOFT * DECAYX(KSP)
+         CASE('SO')
++C
++C         THE DEFAULTS OF DECAYX ARE SET IN THE FIRST CALL OF **FMCBA**. THE
++C         CUTS OF THE FIRST CYCLE COME BEFORE IT.
++C
++          DKX = DECAYX(KSP)
+           SELECT CASE (KODFOR)
+           CASE (601,602,620,799)                     !OREGON
++            IF (DKX .LT. 0.0) DKX = 1.0
+             CALL FMR6SDCY(KSP, D, JYRSOFT, JADJ, JSML)
+-            DKTIME = JYRSOFT * DECAYX(KSP)
++            DKTIME = JYRSOFT * DKX
+           CASE DEFAULT                               !CALIFORNIA
+-            DKTIME = (1.24 * DECAYX(KSP) * D) + (13.82 * DECAYX(KSP))
++            IF (DKX .LT. 0.0) DKX = 999.0
++            DKTIME = (1.24 * DKX * D) + (13.82 * DKX)
+             DKTIME = DKTIME * XMOD
+           END SELECT
+         CASE DEFAULT

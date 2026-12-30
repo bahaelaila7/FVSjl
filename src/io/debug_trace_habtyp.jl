@@ -229,18 +229,13 @@ function dbg_sitset_voleq!(s, q)
 end
 
 "MAICAL (ie em bm so tt ut cr; the others link kt/maical.f or ak/maical.f, which write nothing)."
-# ADJMAI's search ends at entry 32 of its 36 codes (so/adjmai.f:74), so that code 21 as site species is not found
-_adjmai_illegal(s) = (i = Int(s.plot.site_species); (s.variant isa Union{EasternMontana,BlueMountains} && i == 9) || (s.variant isa SouthCentralOregon && i == 13))
-_adjmai_warn!(s) = rpt(s, "(/,' ******** WARNING:  ILLEGAL SITE INDEX SPECIES (',I3,') WAS DETECTED FOR RECORD NUMBER ',I5,'.'/T21,'NO ADJUSTED MAI WAS CALCULATED.')", 21, 1)
 function dbg_maical!(s)
     v = s.variant; v isa Union{InlandEmpire,EasternMontana,BlueMountains,SouthCentralOregon,Teton,Utah,CentralRockies} || return
     p = s.plot; i = Int(p.site_species)
-    ill = _adjmai_illegal(s)
-    dbg(s, "MAICAL") || ill || return
+    dbg(s, "MAICAL") || return
     k = dbg_sec!(s, :maical)
-    dbg(s, "MAICAL") && _dbg_maical_in!(s, v, p, i)
-    ill && _adjmai_warn!(s)
-    dbg(s, "MAICAL") && _dbg_maical_out!(s, v, p)
+    _dbg_maical_in!(s, v, p, i)
+    _dbg_maical_out!(s, v, p)
     dbg_sec!(s, k)
     return
 end
@@ -262,7 +257,7 @@ end
 function _dbg_itype(s, k::Int)::Int
     v = s.variant
     v isa InlandEmpire ? something(findfirst(==(k), IE_MTYPE), 4) : v isa Kootenai ? something(findfirst(==(k), KT_MTYPE), 17) :
-    v isa EasternMontana ? em_habtyp(k)[2] : v isa CentralIdaho ? Int(s.plot.ci_itype) :
+    v isa EasternMontana ? em_habtyp(k)[2] : v isa CentralIdaho ? Int(CI_NIHMAP[clamp(first(ci_habtyp(k)), 1, 130)]) :
     v isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon} ? (k > 406 ? k - 406 : k) :
     v isa CentralRockies ? (n = length(_cr_habt("r2habt.csv")); k > n ? k - n : k) :
     v isa BritishColumbia ? 4 : v isa Union{SoutheastAlaska,CentralStates,Northeast,Ontario} ? 0 : k
