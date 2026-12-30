@@ -257,7 +257,7 @@ function kw_sitecode!(s::StandState, rec::KeywordRecord)
     is = _spdecd_field(s, rec, 1)
     is === nothing && return                                   # :9603 IS=-999 ⇒ GOTO 10
     if is < 0                                                  # :9605-9612 species group
-        grp = s.control.sp_groups[-is]
+        grp = _spgrp(s, is)
         (p.site_species == 0 && !isempty(grp)) && (p.site_species = grp[1])
         if pr[2] && v[2] > 5f0
             for sp in grp; p.sp_site_index[sp] = v[2]; end
@@ -696,7 +696,7 @@ function kw_volequ!(s::StandState, rec::KeywordRecord, kr::KeywordReader, board:
     end
     v(k) = rec.present[k] ? Float32(rec.values[k]) : 0f0
     col = vcat(Float32(trunc(v(2))), v(3), small, large)
-    for sp in (isp == 0 ? (1:n) : isp > 0 ? (isp:isp) : c.sp_groups[-isp]); q[:, sp] = col; end
+    for sp in (isp == 0 ? (1:n) : isp > 0 ? (isp:isp) : _spgrp(s, isp)); q[:, sp] = col; end
     if rpt_on(s)
         k = _a8(rec.name)
         isp == 0 ? ke(s, board ? 9958 : 9908, k) : ke(s, (board || isp < 0) ? 9968 : 9918, k, _kl(s, rec, 1, isp), isp)
@@ -1633,6 +1633,9 @@ function _spdecd_field(s::StandState, rec::KeywordRecord, k::Int)
     return is
 end
 
+# The species of SPGROUP -isp. A field can name a group that was never defined: ISPGRP(-isp,1) is 0 then, so no species.
+_spgrp(s::StandState, isp::Integer)::Vector{Int32} = -isp <= length(s.control.sp_groups) ? s.control.sp_groups[-isp] : Int32[]
+
 # The three-way species loop of every SPDECD caller: IS = 0 ⇒ all species, IS > 0 ⇒ that one, IS < 0 ⇒ the members of
 # SPGROUP −IS. `nsp` bounds the "all" loop (the Fortran loops 1..MAXSP; slots past the variant's species are unused).
 function _each_spdecd(f::F, s::StandState, isp::Integer, nsp::Integer = nspecies(s.variant)) where {F}
@@ -1837,7 +1840,7 @@ function apply_setsite!(s::StandState)::Bool
         bamax = prm[2]; isp = unsafe_trunc(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
         bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
         bamax > 0f0 && dbg_head(s) && rptl(s, " IN GRINCR PROCESSING SETSITE BASAL AREA MAXIMUM = ", bamax, "  LBAMAX = ", true)
-        isp < 0 && p.site_species == 0 && !isempty(s.control.sp_groups[-isp]) && (p.site_species = s.control.sp_groups[-isp][1])   # :128
+        isp < 0 && p.site_species == 0 && !isempty(_spgrp(s, isp)) && (p.site_species = _spgrp(s, isp)[1])   # :128
         @inbounds for sp in 1:MAXSP
             sp_field_matches(s.control, isp, sp) || continue
             if siflag == 0f0
@@ -2445,7 +2448,7 @@ function kw_treeszcp!(s::StandState, rec::KeywordRecord)
         kerr!(s, 4); return
     end
     sc = s.control.sp_size_cap
-    rng = isp < 0 ? s.control.sp_groups[-isp] : isp == 0 ? (1:size(sc, 1)) : (isp:isp)
+    rng = isp < 0 ? _spgrp(s, isp) : isp == 0 ? (1:size(sc, 1)) : (isp:isp)
     @inbounds for sp in rng
         sc[sp, 1] = cap; sc[sp, 2] = mrate; sc[sp, 3] = flag; sc[sp, 4] = htcap
     end
@@ -3382,7 +3385,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             isp === nothing && (s.control.lsprut = false; continue)
             issp = coef_col(s.coef, :is_sprouting)
             _sprouter(sp) = 1 <= sp <= length(issp) && issp[sp] == 1f0
-            if !(isp == 0 || (isp > 0 ? _sprouter(isp) : all(sp -> _sprouter(Int(sp)), s.control.sp_groups[-isp])))
+            if !(isp == 0 || (isp > 0 ? _sprouter(isp) : all(sp -> _sprouter(Int(sp)), _spgrp(s, isp))))
                 rpt_keydmp(s, kr, _spdecd_card(s, r, 2, isp)); errgro!(s, 4)      # esin.f:703-705
                 s.control.lsprut = false; continue
             end
@@ -3920,7 +3923,7 @@ end
 # A species group on SNAGBRK / FUELPOOL / SNAGPSFT / SNAGFALL / SNAGDCAY applies to its species. FVS (fmin.f) stores the values in front
 # of its arrays: docs/patches/fmin_snag_keywords_species_group.patch.
 "The species whose values fmin.f prints after a card for `isp` (the first of the group, species 1 for all)."
-_spdecd_first(s::StandState, isp::Integer)::Int32 = isp == 0 ? Int32(1) : isp > 0 ? Int32(isp) : Int32(first(s.control.sp_groups[-isp]))
+_spdecd_first(s::StandState, isp::Integer)::Int32 = isp == 0 ? Int32(1) : isp > 0 ? Int32(isp) : (g = _spgrp(s, isp); isempty(g) ? Int32(0) : g[1])
 # HTX(sp,k) as fmin.f reads and stores it. An element no one has set is SO's −1, else 0.
 _htx_unset(s::StandState) = s.variant isa SouthCentralOregon ? -1f0 : 0f0
 _fm_htx(s::StandState, p::FFEParams, sp::Int, k::Int)::Float32 = (u = _htx_unset(s); get(p.snag_htx, Int32(sp), (u, u, u, u))[k])
@@ -3974,7 +3977,7 @@ function _snagbrk!(s::StandState, rec::KeywordRecord)
             h = _fm_htx(s, p, sp, 4); y30[2] = h != 0f0 ? y50[2] + yrs(0.6f0, h * HTR2 * HTXSFT) : 999f0
         end
     end
-    isp < 0 ? foreach(sp -> setone(Int(sp)), sort(unique(s.control.sp_groups[-isp]))) : _each_spdecd(setone, s, isp)   # DO JSP=1,MAXSP
+    isp < 0 ? foreach(sp -> setone(Int(sp)), sort(unique(_spgrp(s, isp)))) : _each_spdecd(setone, s, isp)   # DO JSP=1,MAXSP
     rpt_on(s) && xe(s, :fmin, 1005, rec.name, spkard(s, rec.fields[1], isp), _ifix(y50[1]), _ifix(y50[2]), _ifix(y30[1]), _ifix(y30[2]))
     return
 end

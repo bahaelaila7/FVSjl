@@ -60,3 +60,4 @@ B26 ie cutqfa_sdi_after_cuts
 D12 nc unapplied_grinit_jocalb
 D32 bm comprs_no_class_index
 D33 op cvin_shrub_codes
+C10 ak cover_species_maps

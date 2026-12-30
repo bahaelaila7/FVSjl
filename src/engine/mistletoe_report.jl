@@ -36,7 +36,9 @@ function _dm_report_active(s::StandState)::Bool
     @inbounds for i in 1:t.n
         t.dmr[i] > 0 && (any = true; break)
     end
-    s.control.cycle == 0 && (s.control.dm_flag = any)                  # misprt.f:266-375; it stays when MISTOE leaves early (ITRN = 0)
+    # misprt.f:266-375: cleared in cycle 0, set in every cycle by a rated tree of any species, host or not. MISTOE clears it at its next call, but
+    # leaves early without trees (mistoe.f:189): the row after a clearcut is printed then.
+    (any || s.control.cycle == 0) && (s.control.dm_flag = any)
     return any
 end
 

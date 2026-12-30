@@ -549,7 +549,7 @@ end
 # are processed grouped by prep type (DO 202 ITYPEP), so replicate slot k of a point takes the k-th smallest prep of its
 # block (ie_esetpr_sample). Only TT's PP essubh reads it (UPRE(IPREP), tt/essubh.f:57,123).
 function _strp_estab_rng!(s::StandState, ntally::Integer, nptids::Integer, idup::Integer, yr::Integer, per::Integer)
-    ntally == 1 && (s.estab.es_seed = floor(esrann!(s.rng) * 100000f0 + 0.5f0))
+    ntally == 1 && (s.estab.es_seed = trunc(esrann!(s.rng) * 100000f0 + 0.5f0))
     esd = s.estab.es_seed
     (esd % 2f0 == 0f0) && (esd += 1f0)                                   # ESRNSD odd-force (esrann.f:56)
     s.rng.es0 = Float64(esd)
@@ -915,7 +915,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
             T = estab_trace_open!(s, strp_nt, per, Int(yr), nptids, idup, ncard, 0)
             for k in 1:(nptids * idup)                               # estab.f:394-417 EMSQR ×2, ESAVE, then :528 reseed
                 _e1 = esrann!(s.rng); _e2 = esrann!(s.rng)
-                _esave = floor(esrann!(s.rng) * 100000f0 + 0.5f0)
+                _esave = trunc(esrann!(s.rng) * 100000f0 + 0.5f0)
                 if T !== nothing
                     ip = _es_iprep(s, k); nn = (k - 1) ÷ idup + 1
                     estab_trace_plot!(s, T, nn, ip, (k - 1) % idup == 0 || ip != _es_iprep(s, k - 1), _e1 < 0.5f0 ? -_e2 : _e2)
@@ -1034,7 +1034,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         else
             s.estab.ntally += Int32(1)
             if s.estab.ntally == Int32(1)
-                s.estab.es_seed = floor(esrann!(s.rng) * 100000f0 + 0.5f0)   # fresh ESDRAW (NTALLY==1)
+                s.estab.es_seed = trunc(esrann!(s.rng) * 100000f0 + 0.5f0)   # fresh ESDRAW (NTALLY==1)
             end
             esd = s.estab.es_seed
             (esd % 2f0 == 0f0) && (esd += 1f0)                               # ESRNSD odd-force (esrann.f:56)
@@ -1111,7 +1111,7 @@ function establish!(s::StandState; fint::Float32 = 5f0, pccf_pre::Union{Nothing,
         # essubh disp stays 0 (#143-entangled, .sum-inert on cit01). The essubh MEAN (PN) is bit-exact vs live.
         _emd1 = esrann!(s.rng); _emd2 = esrann!(s.rng)
         _emsqr = (_emd1 < 0.5f0 ? -1f0 : 1f0) * _emd2          # estab.f:646-650 (consumed here whether or not used)
-        esdraw = floor(esrann!(s.rng) * 100000f0 + 0.5f0)
+        esdraw = trunc(esrann!(s.rng) * 100000f0 + 0.5f0)
         if use_ps                                              # plot NCOUNT = (nn-1)·IDUP + rep (estab.f NCOUNT order)
             ncount = (nn - 1) * idup + rep
             s.rng.es0 = es_ps[ncount]; _emsqr = s.estab.es_plot_emsqr[ncount]

@@ -264,7 +264,7 @@ function _echo_sdefln!(c, b0, b1)
     s = c.s; is = _is(c, 1); t = "(T13,'SPECIES= ',A,' (CODE= ',I2,'); B0=',F8.5,'; B1=',F8.5)"
     rpt(s, "(/1X,A8,'   COEFFICIENTS FOR LOG-LINEAR FORM AND',' DEFECT CORRECTION EQUATION')", c.kw)
     if is < 0
-        g = Int(last(s.control.sp_groups[-is])); rpt(s, t, _kl(c, 1), is, b0[g], b1[g])
+        g = _spgrp(s, is); rpt(s, t, _kl(c, 1), is, isempty(g) ? 0f0 : b0[g[end]], isempty(g) ? 0f0 : b1[g[end]])
     elseif is == 0
         rpt(s, "(T13,'FOR ALL SPECIES THE FOLLOWING COEFFICIENTS HAVE ','BEEN SPECIFIED:')")
         for i in 2:3; c.p[i] && rpt(s, "(T23,'B',I1,'= ',F8.5)", i - 2, c.a[i]); end
@@ -323,7 +323,7 @@ function _merch(s)::Matrix{Float32}                                      # (stan
         m
     end
 end
-_kspp(s, is::Int) = is < 0 ? Int.(s.control.sp_groups[-is]) : is == 0 ? collect(1:nspecies(s.variant)) : [is]
+_kspp(s, is::Int) = is < 0 ? Int.(_spgrp(s, is)) : is == 0 ? collect(1:nspecies(s.variant)) : [is]
 _ech!("VOLUME") do c                                                     # opt 43
     s = c.s; s.control.fia_nvb && return
     a = c.a; is = _is(c, 2); m = _merch(s); fc = s.control.sp_form_class; v = s.variant; east = _eastv(v)
@@ -1190,10 +1190,10 @@ rpt_dbs_treecols(s, cols) = for c in cols; ke(s, "(T12,A,T30,' WAS ',A)", c, c i
 function _echo_fiavbc(s, rec, isp::Int)
     f = s.control.fvb; c = EchoCard(s, rec)
     isp == 0 && return c(14730, c.kw, c.a[4:9])
-    for sp in (isp > 0 ? (isp,) : s.control.sp_groups[-isp])
+    for sp in (isp > 0 ? (isp,) : _spgrp(s, isp))
         v = zeros(Float32, 6)
         for (i, card) in f.merch_cards
-            (i == 0 || i == sp || (i < 0 && sp in s.control.sp_groups[-i])) || continue
+            (i == 0 || i == sp || (i < 0 && sp in _spgrp(s, i))) || continue
             for k in 1:6; isnan(card[k]) || (v[k] = card[k]); end
         end
         c(14740, c.kw, _kl(s, rec, 2, isp), sp, v)

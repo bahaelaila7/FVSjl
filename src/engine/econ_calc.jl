@@ -269,7 +269,7 @@ end
 The species of group `g` (ISPGRP, ecin.f:269 and :341). ecin.f:43 declares the table with (10,52) and CONTRL.F77:27 with (30,92), so FVS
 prices other species there (upstream issue 115): docs/patches/ecin_species_group_table.patch.
 """
-_ec_group_members(s::StandState, g::Int) = Int.(s.control.sp_groups[g])
+_ec_group_members(s::StandState, g::Int) = Int.(_spgrp(s, -g))
 
 # ---------------------------------------------------------------------------------------------
 # Activity table helpers (OPFIND/OPGET/OPDONE, OPGET2/OPDON2, OPSTUS/OPGET3 semantics)

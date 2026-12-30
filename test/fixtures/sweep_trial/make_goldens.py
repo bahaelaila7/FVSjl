@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the goldens of the stands on which the trial of the final sweep (December 2026) found a fault of FVSjl.
 Run from this directory:  python3 make_goldens.py [regular expression of cases]
-cases.tsv has for each case its variant, the reference (live: the shared oracle; ref: the program with the patches of test/harness/sweep/reference, see test/harness/sweep/sweep.py)
+cases.tsv has for each case its variant, the reference (live: the shared oracle; ref: the program with the patches of test/harness/sweep/reference, see test/harness/sweep/sweep.py; ins: the same with the insect models, FVS_INSECTS)
 and the stop point, if the run is stopped and restarted. <case>.key.in is the keyword file, <case>.<name>.in another input file, stands.db.gz the stands.
 Writes digests.sha256: a line for each table of out.db, or of another <file>.db/ (the rows sorted, without CaseID), and each other file that sweep.outputs names, with the lines that sweep.lines keeps; "excused" for a file that FVSjl need not write (sweep.excused), "units" for the tree lists of two units in one file (sweep.one_unit)."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, sys, tempfile
@@ -29,7 +29,7 @@ def run(c):
             if f.startswith(case + '.') and f.endswith('.in'): n = f[len(case) + 1:-3]; shutil.copy(f'{here}/{f}', f"{d}/{'s.key' if n == 'key' else n}")
         given = set(os.listdir(d)) | INPUT
         with gzip.open(f'{here}/stands.db.gz') as g, open(f'{d}/stands.db', 'wb') as f: shutil.copyfileobj(g, f)
-        exe = (sweep.ORACLES + '/FVS%s_up' if ref == 'live' else sweep.REPAIRED + '/FVS%s') % v.lower()
+        exe = (sweep.ORACLES + '/FVS%s_up' if ref == 'live' else (sweep.INSECTS if ref == 'ins' else sweep.REPAIRED) + '/FVS%s') % v.lower()
         rc, why = sweep.fvs(exe, d, dict(stop=[int(x) for x in stop.split(',')]) if stop else {}, 60); assert rc is not None, (case, why); out.append(f'{case} exit {rc}')
         key = open(d + '/s.key').read()
         if os.path.exists(d + '/s.trl') and 's.trl' not in sweep.outputs(d, key): out.append(f'{case} s.trl units')

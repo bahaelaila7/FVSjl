@@ -8,6 +8,18 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 FVSjl 0.4.4 corrects the differences from FVS that the trial of the final certification sweep found: 2,491 stands with random combinations of keywords, reports and extensions in all 24 variants,
 each compared with FVS in every table, report, tree list and picture.
 
+### Growth in ON, BC, CS, LS, PN, WC and OP differs from official FVS
+
+Four faults of FVS in the growth equations are corrected in FVSjl (see "Corrected faults of FVS"). Ordinary projections of these variants therefore differ from the official FVS programs. The
+numbers are from FVS with and without the correction, in the random test cases, at the end of the projection.
+
+- **ON: large differences.** FVS applies one bark factor to all trees of a species in place of the factor of each tree. The basal area changed in 23 of 85 stands: by more than 5 percent in 14 and more than
+  10 percent in 8 of them, with extremes of -71 and +27 percent. The median of the changes is close to 0. The merchantable volume changed in 56 of 77 stands.
+- **BC: large differences in stands with dwarf mistletoe.** In FVS the height of an infected large tree does not grow. In 9 of 10 stands whose tree data have mistletoe codes, the top height after 50 years is
+  1 to 14 m higher and the merchantable volume 6 to 135 percent larger (median 27 percent). Stands without mistletoe do not change.
+- **CS, LS, PN and WC: small differences in a minority of the stands.** The basal area changed in 10 of 175 stands in CS, 6 of 178 in LS, 17 of 162 in PN and 16 of 151 in WC, mostly by less than 5 percent; the
+  largest changes are 4, 14, 13 and 10 percent. In OP no basal area or volume changed.
+
 ### Changes that can affect results
 
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
@@ -47,6 +59,12 @@ each compared with FVS in every table, report, tree list and picture.
 - **Stand data (0.4.2 and 0.4.3):** a sampling weight of 0 stays 0; a photo code without a photo reference is reported and sets the exit code 20; in SN, an unknown location code keeps the forest of the code
   before it; in ON, a tree without a species code is read as species 44, as in FVS.
 - **Expressions (0.4.2 and 0.4.3):** a `PARMS( )` list with fewer values than a fire keyword reads no longer stops the run; the missing values are 0. FVS takes them from memory that nothing has set.
+- **Volume (CI, TT, UT and Region 4 forests, 0.4.2 and 0.4.3):** a tree of more than 20 logs, above about 333 feet, has no volume in the Region 4 equations, as in FVS.
+- **Species groups (0.4.2 and 0.4.3):** a negative species number of a group that was not defined with `SPGROUP` no longer stops the run; as in FVS, it stands for no species.
+- **Regeneration (0.4.2 and 0.4.3):** a negative seed on `ESRANSD` gives the same random numbers as FVS.
+- **Snags (0.4.2 and 0.4.3):** a `SNAGINIT` card without an age: the snags fall from the first year on, as in FVS. FVSjl started a year later.
+- **Reports (0.4.2 and 0.4.3):** a snag list (`SNAGOUT`) sent to unit 0 or 6 goes to the terminal in the first year and to the file `.sng` in the later years, as in FVS.
+- **Mistletoe tables (0.4.2 and 0.4.3):** after a clearcut the tables have one more row, with zeros, as in FVS.
 - **Root disease:** a dead tree with a missing height is no longer read as an infected stump, and the year in the table of the initial simulations is right for stands without trees.
 - **Establishment:** the habitat type in the `.es1` file is the code of the keyword or the stand data.
 - **Site:** stand data that are read a second time without a habitat type keep the one of the first read (BM, EM, IE, PN, WC).
@@ -64,6 +82,13 @@ each compared with FVS in every table, report, tree list and picture.
 - **Library interface:** `fvsStandID` returns the control number of the stand.
 - **Reports (AK):** stump volume and inventory forest type in the `DEBUG` text.
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
+
+### Known limitations
+
+- **`PARMS` with fewer values than the keyword has fields:** FVS takes the missing values from what an earlier activity left in memory, so that its result depends on the other keywords. FVSjl takes 0. Give all
+  values.
+- **Logs wider than 120 inches (CS, LS, NE, SN):** FVS reads behind the end of its Scribner table and stops or prints arbitrary board feet. FVSjl uses the last entry of the table.
+- **`TALLYONE` and `TALLYTWO` with a disturbance year far outside the projection:** the activity summary of FVS shows a value from outside its table of years.
 
 ### Corrected faults of FVS
 

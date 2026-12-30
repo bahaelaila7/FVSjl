@@ -1071,7 +1071,7 @@ function ffe_add_snaginit!(s::StandState)
         fallvol = tcuft * v2t[sp] / 2000f0
         # each SNAGINIT is its own FMSADD(YEAR,-JDO) call (fmsnag.f:99): it may reuse an emptied record
         slot = _fmsadd_slot!(fs, _fmsadd_ctx(fs))
-        add_snag!(fs, sp, d, den, yr; bolevol = bolevol, fallvol = fallvol, height = h, htcur = htc, slot = slot)
+        add_snag!(fs, sp, d, den, min(yr, invyr); yrdead = yr, bolevol = bolevol, fallvol = fallvol, height = h, htcur = htc, slot = slot)    # a blank age is -1: dead next year, falls from this one
         x = slot == 0 ? length(fs.snags.sp) : slot
         fs.snags.htcur[x] = fs.snags.htcur_soft[x] = htc     # also -1 (blank field 4), which add_snag! takes as "not given"
         tr && dbg(s, "FMCBIO", 1) && ffmt(io, "(' ENTERING FMCBIO CYCLE = ',I2)", 1)

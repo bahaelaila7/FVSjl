@@ -2525,7 +2525,7 @@ function ie_autoes_establish!(s::StandState; fint::Float32, esg::Union{Nothing,N
         # is the previously-validated 43303 chain (no regression). The post-tally ESAVE is written back so the NEXT
         # cycle's esuckr!/tally continue the same stream (both directions of the ESS0 ↔ ESUCKR coupling).
         dr = esrann!(s.rng)                                                   # estab.f:291 — advances shared ESS0
-        seed0 = floor(Int, dr * 100000f0 + 0.5f0)
+        seed0 = trunc(Int, dr * 100000f0 + 0.5f0)
         est.es_seed = Float32(seed0)                                          # save for the continuation
     else
         seed0 = round(Int, est.es_seed)                                       # continuation reuses seed0

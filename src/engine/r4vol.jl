@@ -84,6 +84,7 @@ function r4vol_volumes(voleq::AbstractString, dbhob::Float32, httot::Float32, mt
     totlgs = toplen < 16.5f0 ? Float32(_fint(totlgs) + 1) : Float32(_fint(totlgs))
     merlen = (totlgs - 1f0) * 16.5f0 + toplen
     numlgs = _fint(totlgs)
+    numlgs > 20 && return (0f0, 0f0)                                # r4vol.f:324-331: ERRFLAG = 12, VOL(1:15) = 0 (trees above about 333 ft)
     @inline dsm_at(hcut) = Float32(_fint(stumpd * fpow((tht - hcut) / tht, b) + 0.499f0))
     @inline logcf(dlg, dsm, len) = Float32(_fint(0.002727f0 * (dlg * dlg + dsm * dsm) * len * 10f0 + 0.499f0)) / 10f0
     cfgrs = 0f0
@@ -123,6 +124,7 @@ function r4vol_board(voleq::AbstractString, dbhob::Float32, httot::Float32, mtop
     # `logs` ← ECVOL board pairs: LOGVOL(1,NUM) = BFSCR·10 from the M=1 pass, on LOGDIA(NUM+1,1) = the SAME call's
     # M=3 (cubic, MTOPP) DSM — r4vol.f fills LOGDIA after DO 500 M=1,3, so a board log past the cubic bucking is
     # never visited by ECVOL's LOGDIA>0 loop, and a cubic log past the board bucking carries LOGVOL(1)=0.
+    httot > 333f0 && r4vol_volumes(voleq, dbhob, httot, mtopp, ht1prd) == (0f0, 0f0) && return 0f0      # more than 20 logs in the cubic pass
     if logs !== nothing
         bv = Float32[]
         bf = _r4vol_board(voleq, dbhob, httot, mtopp, ht1prd, bv, intl)

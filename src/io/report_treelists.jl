@@ -44,10 +44,12 @@ function list_write!(s, unit::Int, sufx::String, txt::AbstractString; close::Boo
         print(_mrep(s).out, txt); return
     elseif lu === nothing
         return
-    elseif unit in (0, 6)                                                   # connected from the start: the terminal
-        print(unit == 6 ? stdout : stderr, txt); return
     end
     kr = lu.kr
+    if unit in (0, 6) && !("closed $unit" in kr.written)                    # connected from the start: the terminal, until FMSOUT closes the unit
+        close && push!(kr.written, "closed $unit")
+        print(unit == 6 ? stdout : stderr, txt); return
+    end
     path = get(kr.units, unit, nothing)
     if path === nothing
         path = string(lu.base, ".", sufx)
