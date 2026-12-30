@@ -173,6 +173,7 @@ Base.@kwdef mutable struct FiaVbc
     trlrows::Vector{Any} = Any[]                 # FVS_FIAVBC_TreeList rows (DBS_FIAVBC_TRLS)
     cutrows::Vector{Any} = Any[]                 # FVS_FIAVBC_CutList rows (DBS_FIAVBC_CUTLST)
     atrrows::Vector{Any} = Any[]                 # FVS_FIAVBC_ATRTList rows (DBS_FIAVBC_ATRTLS)
+    called::Set{Symbol} = Set{Symbol}()          # the list writers that ran: FVS makes the table before it looks for a tree
     last_ith::Int32 = Int32(0)                   # intree.f's SAVEd ITH after this stand's last tree read (carried)
     first_slot::Int = 0                          # tree slot of this stand's first record read from a FILE (0 = none)
     nvols::Int = 0                               # VOLS calls under LFIANVB so far (1st = the inventory: IREC2 dead pass)

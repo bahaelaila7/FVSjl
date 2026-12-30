@@ -2,7 +2,7 @@
 HTTYPE,H,I1 = 	(HTTYPE,H,I1 = .*?) +-?\d+ *$	fvsvol.f:202, :371: the statement that sets I1 is a comment
 ENTERING NATCRS	(ENTERING NATCRS .*?) [TF] [TF]( +-?\d+ *)$	vols.f:183: CTKFLG and BTKFLG come from NATCRS, printed at its entry
 LEAVING VOLS, I	(LEAVING VOLS, I,CFV,BFV= +\d+) .*$	vols.f:502: ten places, also those without a tree ("IN VOLS" has the values of the trees)
-PFCOMP2	( PFCOMP2) +\d\.\d+E\+(?:09|[1-3]\d) 	ak/dgf.f:517: a local that only the species with a permafrost equation set
+PFCOMP2	( PFCOMP2) +-?\d*\.\d+(?:E[+-]\d\d)? 	ak/dgf.f:517: a local that only the species with a permafrost equation set
 MAP=	(  TEMPH= .*? MAP=) +-?\d+ 	wc/htgf.f:409: MAPPHD is never set
 ENTERING FMPOFL	(ENTERING FMPOFL CYCLE = *\d+ IYR= *\d+ FMD=)(?:\*{4}|   0)(?= *$)	fmpofl.f:138: FMD before the first FMCFMD of the run
 CALLING ESTAB: IDT=	(CALLING ESTAB: IDT=)(?: *0|\d{5}|-\d+|\*+)(?=;)	esnutr.f: IDT is set only by a disturbance or a tally of this call
@@ -17,4 +17,3 @@ IN REGENT SI,RELSI,X,ISPC,J = 	(IN REGENT SI,RELSI,X,ISPC,J = .*?) +-?\d+ *$	ut/
  HTMAX  	( HTMAX) +\S+ *$	on/regent.f:191-192: printed ahead of the call that sets it
 DBH INCREMENT= 	(IN MORTS, I=.*?RELDBH=) *[\d.*]+	em/morts.f:662: RELDBH is not set for the species of the other branch
 IN HTGF 100F HTCON,ITLAT	(IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE= *-?[\d.]+) +-?\d+ 	ws/htgf.f:309: a local set in the entry HTCONS, kept until here only if the compiler saves it
-  PF MODIFIER, PFCON=	(PF MODIFIER, PFCON=.*?PFCOMP1 +\S+ +PFCOMP2) +\S+	ak/dgf.f:515: PFCOMP2 is not set for a species without a permafrost term

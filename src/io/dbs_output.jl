@@ -2749,7 +2749,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         f = c.fvb
         src, tbl = k === :fiavbc_trl ? (f.trlrows, "FVS_FIAVBC_TreeList") : k === :fiavbc_sum ? (f.sumrows, "FVS_FIAVBC_Summary") :
                    k === :fiavbc_cut ? (f.cutrows, "FVS_FIAVBC_CutList") : (f.atrrows, "FVS_FIAVBC_ATRTList")
-        write_dbs_fiavbc!(p, id, sid, tbl, _dbs_pending(o, k, src))
+        write_dbs_fiavbc!(p, id, sid, tbl, _dbs_pending(o, k, src); called = k in f.called)
         _dbs_mark!(o, k, src)
     elseif k === :climate                                 # DBSCLSUM (clauestb.f:204-214, gradd.f:223)
         o.clim === nothing && return

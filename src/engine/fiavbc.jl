@@ -1277,6 +1277,7 @@ function fiavbc_trl_capture!(s::StandState, year::Integer, cycle::Integer)
     f = s.control.fvb
     f.trldb == 0 && return
     s.control.fia_nvb || (errgro!(s, 52); return)                 # dbs_fiavbc_trls.f:52-55
+    push!(f.called, :fiavbc_trl)
     t = s.trees; g = s.plot.gross_space
     for i in _ind1_order(s)
         i = Int(i)
@@ -1307,6 +1308,7 @@ function fiavbc_cut_capture!(s::StandState, prob0::AbstractVector{Float32}, yr::
         if !s.control.fia_nvb
             errgro!(s, 52)
         else
+            push!(f.called, :fiavbc_cut)
             for i in _ind1_order(s)
                 i = Int(i)
                 i <= length(prob0) || continue
@@ -1320,6 +1322,7 @@ function fiavbc_cut_capture!(s::StandState, prob0::AbstractVector{Float32}, yr::
         if !s.control.fia_nvb
             errgro!(s, 52)
         else
+            push!(f.called, :fiavbc_atr)
             for i in _ind1_order(s)
                 i = Int(i)
                 p = t.tpa[i] / g
@@ -1346,17 +1349,18 @@ const _FIAVBC_SUM_CREATE = "CREATE TABLE FVS_FIAVBC_Summary (CaseID text not nul
 """
     write_dbs_fiavbc!(dbpath, caseid, standid, tbl, rows)
 
-Append `rows` to one of FVS_FIAVBC_TreeList / _Summary / _CutList / _ATRTList (created on its first row, in the DDL of
-its Fortran writer). Each is written when FVS calls its writer (dbs_write!: DBS_FIAVBC_TRLS fvs.f:339/423, DBS_FIAVBC_CUTLST/
+Append `rows` to one of FVS_FIAVBC_TreeList / _Summary / _CutList / _ATRTList (created with the first call of its Fortran
+writer, trees or not, in that writer's DDL). Each is written when FVS calls its writer (dbs_write!: DBS_FIAVBC_TRLS fvs.f:339/423, DBS_FIAVBC_CUTLST/
 ATRTLS cuts.f:1739/1741, DBSCARBBIOSUMRY disply.f:428).
 """
 function write_dbs_fiavbc!(dbpath::AbstractString, caseid::AbstractString, standid::AbstractString,
-                           tbl::AbstractString, rows::AbstractVector)
-    isempty(rows) && return dbpath
+                           tbl::AbstractString, rows::AbstractVector; called::Bool = false)
+    isempty(rows) && !called && return dbpath
     db = _dbs_out_db(dbpath)
     try
         ddl = tbl == "FVS_FIAVBC_Summary" ? _FIAVBC_SUM_CREATE : "CREATE TABLE $tbl " * _FIAVBC_LIST_COLS
         _ensure_table!(db, replace(ddl, "CREATE TABLE " => "CREATE TABLE IF NOT EXISTS "; count = 1))
+        isempty(rows) && return dbpath
         n = length(first(rows)) + 2
         stmt = DBInterface.prepare(db, "INSERT INTO $tbl VALUES (" * join(fill("?", n), ",") * ")")
         for r in rows

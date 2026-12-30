@@ -34,13 +34,6 @@ struct EventCtx
     state             # StandState, for stand variables (BBA/SDI/TPA/…)
 end
 
-# True when the IF condition contains a comparison / logical operator (EQ NE GT GE LT LE AND OR) — the operators whose ALGEVL result the
-# canada/on (metric) build reports as an error (FVS21; MEASURED FVSon_tiered kwcov_on eventmon: every IF with a comparison, `(CYCLE EQ 2)`,
-# `(BBA GT 10)`, `(1 EQ 1)`, `(A AND B)`, errors twice per cycle and never fires; `IF (BBA)` and COMPUTE evaluate normally).
-_ev_has_cmp(n::EvNode)::Bool = n isa EvCall ? any(_ev_has_cmp, n.args) : n isa EvBin ? (n.op in (:gt, :ge, :lt, :le, :eq, :ne, :and, :or) || _ev_has_cmp(n.a) || _ev_has_cmp(n.b)) :
-                               n isa EvUn ? _ev_has_cmp(n.a) : n isa EvFun ? (_ev_has_cmp(n.a) || _ev_has_cmp(n.b)) :
-                               n isa EvTime ? any(_ev_has_cmp, n.args) : n isa EvPostfix ? any(_ev_has_cmp, n.items) : false
-
 # --- evaluator (single recursive function, no closures) ---------------------
 # ALGEVL (algevl.f) keeps a status bit per stack value: an UNDEFINED value (a variable not known yet, a function's EVLDX
 # GOTO 1001, a division by zero) propagates through arithmetic, and DECADE/TIME/INDEX may pick a defined argument past an
@@ -141,18 +134,15 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
         throw(EvAbort(2))
     elseif n isa EvNum
         # A literal is a PARMS constant: ALGCMP files it from the top of the pool down (ITCONS = ITOPRM = MAXPRM = 7999,
-        # algcmp.f:392-395; opinit.f:26), so its load code is 1000+slot ≥ 7000. The metric builds (ON, BC) link
-        # metric/base/evldx.f, whose constant load stops at INSTR < 7000 (evldx.f:77; base: < 9000) — every literal falls
-        # through to `IF (INSTR.LE.10000) GOTO 1002`, an argument error (MEASURED instrumented FVSon_up: codes 8995-8999 all
-        # IRC=2). So in ON/BC any expression that loads a number is in error: a COMPUTE is left undefined, an IF is FVS21.
-        met = ctx.state !== nothing && _metric_variant(ctx.state.variant)
+        # algcmp.f:392-395; opinit.f:26), so its load code is 1000+slot ≥ 7000. metric/base/evldx.f:77 (ON, BC) still stops at 7000,
+        # the limit of a pool of 5999, and makes an argument error of it: a fault, corrected here and in
+        # docs/patches/metric_evldx_constants.patch.
         if m.tr !== nothing
             dbg_alg!(m)
             if _dbg_instr(m.tr) > 0
-                dbg_ldx_in!(m, 1); _ev_grow!(m, m.ix + 1); dbg_ldx_out!(m, met ? 2 : 0, met ? m.x[m.ix+1] : n.v)
+                dbg_ldx_in!(m, 1); _ev_grow!(m, m.ix + 1); dbg_ldx_out!(m, 0, n.v)
             end
         end
-        met && (_ev_grow!(m, m.ix + 1); m.xu[m.ix+1] = true; throw(EvAbort(2)))      # algevl.f:351 sets the flag first
         _ev_pushx!(m, n.v)
     elseif n isa EvAlpha
         m.tr === nothing || dbg_alg!(m)
@@ -445,8 +435,7 @@ const _EV_METRIC_VAR = Dict{String,Symbol}(
     "ACC" => :v3, "MORT" => :v3, "PAI" => :v3, "DTPA" => :ha, "DBA" => :b2,
     # TSTV4 (codes 401-428)
     "BSTRDBH" => :cm, "ASTRDBH" => :cm, "CROWNIDX" => :m)
-# The PPE constants AVBTPA…MSPERIOD (algkey.f codes 7001-7010) load through the PARMS branch in base/evldx.f (< 9000); the
-# metric branch ends at 7000, so in ON/BC they are argument errors (GOTO 1002).
+# The PPE constants AVBTPA…MSPERIOD (algkey.f codes 7001-7010) load through the PARMS branch of evldx.f.
 const _EV_PPE7 = ("AVBTPA", "AVBTCUFT", "AVBMCUFT", "AVBBDFT", "AVBBA", "AVACC", "AVMORT", "TOTALWT", "OLDTARG", "MSPERIOD")
 
 @inline function _ev_metric_cv(k::Symbol, v::Float32)::Float32
@@ -466,7 +455,6 @@ function _event_var(name::AbstractString, ctx::EventCtx)::Float32
     (st === nothing || !_metric_variant(st.variant)) && return v
     cv = st.control.compute_vars                    # a user variable (TSTV5) is loaded as stored
     ((!isempty(cv) && haskey(cv, name)) || name in st.control.compute_names) && return v
-    name in _EV_PPE7 && throw(EvAbort(2))
     k = get(_EV_METRIC_VAR, name, :none)
     return k === :none ? v : _ev_metric_cv(k, v)
 end
