@@ -12,7 +12,7 @@ export const activityKind = id => S.cat.activities.find(a => a.id === id);
 export async function speciesOf(code) { if (!code) return []; if (!S.species.has(code)) S.species.set(code, api("/species/" + code)); return S.species.get(code); }
 
 // ---- units -------------------------------------------------------------------------------------------------------------------------------------------
-const METRIC = { "sq ft/acre": ["m²/ha", .2296], "trees/acre": ["trees/ha", 2.471], in: ["cm", 2.54], ft: ["m", .3048], "cu ft/acre": ["m³/ha", .06997], "bd ft/acre": ["m³/ha", .06997], acre: ["ha", 1], "tons/acre": ["t/ha", 2.242], "$/acre": ["$/ha", 2.471], mph: ["km/h", 1.609], "°F": ["°C", 1] };
+const METRIC = { "sq ft/acre": ["m²/ha", .2296], "trees/acre": ["trees/ha", 2.471], in: ["cm", 2.54], ft: ["m", .3048], "cu ft/acre": ["m³/ha", .06997], "bd ft/acre": ["m³/ha", .06997], acre: ["ha", 1], "tons/acre": ["t/ha", 2.242], "$/acre": ["$/ha", 2.471], mph: ["km/h", 1.609], "°F": ["°C", 1], SDI: ["SDI", 2.471], "relative density": ["relative density", .1441] };
 export const isMetric = (v = S.plan?.variant) => !!variant(v).metric;
 export const unit = (u, m = isMetric()) => m && METRIC[u] ? METRIC[u][0] : u;
 /** The default of a field in the units of the region, rounded. */

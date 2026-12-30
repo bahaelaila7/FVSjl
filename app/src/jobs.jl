@@ -81,7 +81,9 @@ end
 function close!(J::Jobs)
     lock(J.lock) do; J.closed = true; for w in J.workers; kill(w.process, Base.SIGKILL); end; empty!(J.workers); end
 end
-"Ask a worker and wait for the answer (conversions of files)."
+"Convert a file: by a worker that has nothing to do, else by one more, so that nobody waits for a long run."
+convert_file(app::App, what) = ask(lock(() -> isempty(app.jobs.queue) && any(w -> w.ready && w.job === nothing, app.jobs.workers), app.jobs.lock) ? app.jobs : app.converter, what)
+"Ask a worker and wait for the answer."
 function ask(J::Jobs, what; seconds = 120)
     j = submit!(J, "ask-" * randstring(8), what); t = Timer(_ -> cancel!(J, j.id), seconds); wait(j.done); close(t)
     lock(() -> delete!(J.all, j.id), J.lock)
@@ -107,7 +109,7 @@ function start_run(app::App, dir, id; agreed = false)
     end
     j0 = read_json(joinpath(pd, "plan.json")); of, on = fingerprint(j0), data_print(dir, j0); steps = String[]; prepare = Any[]; ud = joinpath(pd, "untreated")
     if !own
-        plain, _ = keyword_text(dir, plan; depth = 3, untreated = true); data = string(mtime(data_db(dir)))
+        plain, _ = keyword_text(dir, plan; depth = 3, untreated = true); data = on
         old = joinpath(ud, "run.key"); known = isfile(old) && isfile(joinpath(ud, "done")) && read(joinpath(ud, "done"), String) == data && read(old, String) == plain
         known || push!(prepare, () -> (rm(ud; recursive = true, force = true); mkpath(ud); write(old, plain); push!(steps, "untreated|" * ud)))
     end
@@ -121,7 +123,7 @@ function start_run(app::App, dir, id; agreed = false)
     rm(joinpath(pd, "status.json"); force = true)
     submit!(app.jobs, "run:" * pd, Dict("op" => "run", "variant" => variant, "steps" => join(steps, "||"), "stands" => stands, "cycles" => cycles), j -> begin
         s = Dict{String,Any}("state" => j.state, "of" => of, "data" => on, "seconds" => get(j.info, "seconds", 0), "when" => stamp(), "message" => get(j.info, "message", ""))
-        put_json(joinpath(pd, "status.json"), s); j.state == "done" && isfile(joinpath(ud, "run.key")) && write(joinpath(ud, "done"), string(mtime(data_db(dir))))
+        put_json(joinpath(pd, "status.json"), s); j.state == "done" && isfile(joinpath(ud, "run.key")) && write(joinpath(ud, "done"), on)                 # the data at the start, not those at the end
     end)
     return job_state(app, dir, id)
 end

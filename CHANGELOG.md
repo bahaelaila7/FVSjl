@@ -13,6 +13,18 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 - **Trees by size** added up all stands of a plan although the unit is trees per acre. It now shows their mean.
 - **Results are calculated again when the data of a stand change.** Before, the results of the earlier data remained without a notice.
 - **Links in the help pages** that led to missing pages.
+- **Thinnings limited by species or size.** With some settings the keyword line was longer than FVS reads, and nothing was cut. The line is now continued on the next one.
+- **British Columbia and Ontario.** Stand density index and relative density are entered per hectare, as in the results. The first look at a stand uses metric units. Costs and income, which FVS does not offer there, are no longer shown.
+- **Weights.** A weight entered in a plan was ignored if the stand had one of its own.
+- **“Left alone”** kept earlier results if a stand was changed during a run.
+- **Import.** Databases with single plots (`FVS_PlotInit`) can be added. Trees are no longer doubled when a stand is imported again, “Replace all” removes all earlier stands, FIA numbers in Excel files are read as names, and text files in UTF-16 are recognized. A zip file with a keyword file and its trees is read as such.
+- **Names.** Plans follow when a stand is renamed. Rows without a name and names that occur twice are reported.
+- **Long runs** no longer block the app while a tree file is imported. Two browser windows can work on two projects.
+- **A damaged project** no longer prevents the app from starting.
+
+### Security
+
+- Keyword files can start programs and open files, and the app asks before it runs such a file. Some of these lines were not noticed, for example behind a comment that contains the word “If”, and the consent was saved with the project, so that a person who opened the project was not asked. Both are corrected. Until this version is installed, run only keyword files and saved projects from sources you trust.
 
 ## 0.4.2
 

@@ -41,6 +41,6 @@ addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLower
 /** Open a project and go to its first plan. */
 export async function enter(id, go = "#/plan/") { await openProject(id, true); store.set("project", id); header(); if (location.hash === go) route(); else location.hash = go; }
 async function start() {
-  initTips(); if (location.search) history.replaceState(null, "", location.pathname + location.hash); [S.cat] = await Promise.all([api("/catalog"), loadGlossary()]); const list = await api("/projects"); const last = store.get("project"), p = list.find(p => p.id === last) || list[0]; if (p) { await openProject(p.id); store.set("project", p.id); } header(); addEventListener("hashchange", () => route()); if (!p) { location.hash = "#/projects"; } await route();
+  initTips(); if (location.search) history.replaceState(null, "", location.pathname + location.hash); [S.cat] = await Promise.all([api("/catalog"), loadGlossary()]); const list = (await api("/projects")).filter(p => !p.broken); const last = store.get("project"), p = list.find(p => p.id === last) || list[0]; if (p) { await openProject(p.id); store.set("project", p.id); } header(); addEventListener("hashchange", () => route()); if (!p) { location.hash = "#/projects"; } await route();
 }
 start().catch(e => fill($("main"), h("div.empty", {}, h("h1", {}, "The app does not answer"), h("p", {}, e.message), h("button.main", { onclick: () => location.reload() }, "Try again"))));

@@ -83,7 +83,7 @@ end
     api("POST", "$P/groups"; body = Dict("ids" => ["MINE"], "add" => ["New"])); @test [x["id"] for x in api("GET", "$P/stands?groups=New")["stands"]] == ["MINE"]
     @test api("GET", "$P/stands?q=" * HTTP.escapeuri("MINE, BEAR_CREEK,nobody"))["total"] == 2
     db = api("GET", "$P/data"); @test up("copy.db", db)["kind"] == "data"; x = A.xlsx_bytes(["FVS_StandInit" => (["Stand_ID", "Variant", "Inv_Year"], [["FROM_XLSX", "IE", 2020]]), "FVS_TreeInit" => (["Stand_ID", "Species", "DBH"], [["FROM_XLSX", "DF", 9.5]])])
-    u = up("book.xlsx", x); @test u["kind"] == "data"; r = api("POST", "$P/import"; body = Dict("kind" => "data", "token" => u["token"], "file" => u["file"])); @test r == Dict("stands" => 1, "skipped" => 0); @test api("GET", "$P/stand?id=FROM_XLSX")["look"]["live"] == 1
+    u = up("book.xlsx", x); @test u["kind"] == "data"; r = api("POST", "$P/import"; body = Dict("kind" => "data", "token" => u["token"], "file" => u["file"])); @test r["stands"] == 1 && r["skipped"] == 0; @test api("GET", "$P/stand?id=FROM_XLSX")["look"]["live"] == 1
     @test fails("POST", "$P/upload?name=x.accdb"; raw = UInt8[1]) == 415; @test fails("POST", "$P/upload?name=x.csv"; raw = Vector{UInt8}("a,b\n1,2\n")) == 400; api("DELETE", "$P/stand?id=FROM_XLSX"); @test fails("GET", "$P/stand?id=FROM_XLSX") == 404
     c = up("clim.csv", "Stand,Scenario,Year,mat,map\nMINE,CGCM3_A2,1990,3.7,876\nMINE,CGCM3_A2,2030,4.9,860\n"); @test c["kind"] == "climate" && c["scenarios"] == ["CGCM3_A2"]; api("POST", "$P/import"; body = Dict("kind" => "climate", "token" => c["token"], "file" => c["file"])); @test api("GET", P)["climates"] == ["CGCM3_A2"]
     @test occursin("../../FVS_Climate.csv", api("POST", "$P/keywords"; body = plan(act("climate", Dict("scenario" => "CGCM3_A2"))))["text"])
@@ -130,7 +130,7 @@ function read_until(token, o); r = api("POST", "$P/source/$token"; body = o); wh
         # the stands of the project, by the same questions
         r = read_until("project", Dict("op" => "map", "table" => T, "filter" => Dict("q" => "S1"), "box" => [0, 0, 1, 1], "cell" => 1)); @test r["result"]["fit"] == 2 && sums(r["result"]) == 2; @test fails("POST", "$P/source/project"; body = Dict("op" => "copy", "table" => T)) == 400; api("DELETE", "$P/source/project")
         # with an index; named stands come with or without trees; a wrong choice; what is there already stays
-        tk = take("sub/quick.db")["token"]; r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("names" => ["S1", "S2", "S6"])))["result"]; @test r == Dict("stands" => 3, "trees" => 6, "bare" => 1); @test api("POST", "$P/import"; body = Dict("kind" => "data", "token" => tk, "file" => "chosen.db")) == Dict("stands" => 2, "skipped" => 1)
+        tk = take("sub/quick.db")["token"]; r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("names" => ["S1", "S2", "S6"])))["result"]; @test r == Dict("stands" => 3, "trees" => 6, "bare" => 1); @test api("POST", "$P/import"; body = Dict("kind" => "data", "token" => tk, "file" => "chosen.db")) == Dict("stands" => 2, "skipped" => 1, "nameless" => 0, "doubled" => 0)
         tk = take("sub/quick.db")["token"]; @test read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("variant" => "IE", "limit" => 7)))["result"]["trees"] == 21; r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("variant" => "XX"))); @test r["state"] == "failed" && r["message"] == "No stand fits."
         @test fails("POST", "$P/source/$tk"; body = Dict("op" => "copy", "table" => "sqlite_master", "filter" => Dict())) == 400; @test fails("POST", "$P/source/../x"; body = Dict("op" => "list")) in (400, 404)
         api("DELETE", "$P/source/$tk"); @test fails("GET", "$P/source/$tk") == 404 && isempty(app.reader.workers) && !isdir(joinpath(APP_ROOT, P[4:end], "uploads", tk))                                                                              # stopped, nothing left
@@ -199,4 +199,4 @@ end
     _, r, _ = run_plan(plan()); @test r["state"] == "done"                                                                                # the model runs again after a stop
 end
 end
-A.close!(app.jobs); A.close!(app.reader); close(server)
+A.close!(app.jobs); A.close!(app.converter); A.close!(app.reader); close(server)

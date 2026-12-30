@@ -47,7 +47,7 @@ Ctrl-C stops the app.
   read in place, without a copy. Stands can be filtered by region, state, county, forest type, year, group or name, and selected on a map or in a list; a selection in
   one is also shown in the other. Only the selected stands and their trees are added to the project (at most 5000 at a time). “Choose another stand” in a plan offers the same map.
 - **Several tables of stands.** FIA stands are kept in a table of their own (`FVS_StandInit_Cond` or `FVS_StandInit_Plot`), beside stands entered by hand (`FVS_StandInit`). **Table** above the list selects one. The map shows the stands of the list.
-- **Plans for several stands** show the mean of the stands, weighted by their sampling weight. Stands measured in different years first grow to the latest of these years. Results are calculated again when the plan or the data of its stands change.
+- **Plans for several stands** show the mean of the stands, weighted by their sampling weight. Stands measured in different years first grow to the latest of these years. Results are calculated again when the plan or the data of its stands change. A weight entered in the plan replaces the one of the stand (`Sam_Wt`).
 - **All results** (below the charts): all tables, user-defined charts, trees by size, the text report of FVS and all files.
 - **Keyword file**: the plan as FVS keywords. It can be edited further by hand; the original plan is retained.
 - **Search** (Ctrl-K) finds activities, terms, keywords, stands and pages.
@@ -99,6 +99,7 @@ activities, conditions and outputs. The page in `www/` has no build step. Tests:
 
 ```bash
 julia --project=app test/app/runtests.jl                      # the server side, with real runs
+julia --project=app test/app/review.jl                        # the server side, second part; can run at the same time
 node test/app/browser.mjs "<address with key>" <folder> <files>  # clicks through the page; needs playwright-core and a Chrome (CHROME=path); <files> is the folder of --files
 ```
 

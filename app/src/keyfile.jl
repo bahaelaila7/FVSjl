@@ -6,6 +6,7 @@ mutable struct Writer
     head::Vector{String}                              # cards that must stand before the activities
     known::Set{String}                                # species codes of the variant
     delay::Any                                        # date → later date
+    metric::Bool
 end
 function pick_species(w::Writer, list)
     l = unique(String[uppercase(strip(string(x))) for x in list]); isempty(l) && return "ALL"
@@ -19,13 +20,13 @@ end
 Base.getproperty(w::Writer, s::Symbol) = s === :species ? (l -> pick_species(w, l)) : s === :formula ? (x -> "formula" => x) : s === :later ? (n -> getfield(w, :delay)(n)) : getfield(w, s)
 
 "The value of a field: what the user entered, checked, or the default."
-function field_value(f, given)
+function field_value(f, given, metric = false)
     n = f["name"]; v = haskey(given, n) ? given[n] : f["default"]; t = f["type"]
     if t in ("number", "slider")
         v = v isa AbstractString ? (isempty(strip(v)) ? nothing : num(v)) : v
         v === nothing && return get(given, n, "") isa AbstractString && !isempty(strip(get(given, n, ""))) ? throw(Problem(400, "“$(f["label"])” must be a number."; field = n)) : nothing
         v isa Real && isfinite(v) || throw(Problem(400, "“$(f["label"])” must be a number."; field = n))
-        haskey(f, "min") && v < f["min"] && throw(Problem(400, "“$(f["label"])” must be at least $(shown(f["min"]))."; field = n))
+        haskey(f, "min") && (low = metric && get(f, "unit", "") == "relative density" ? round(f["min"] * _RD_METRIC; sigdigits = 1) : f["min"]; v < low) && throw(Problem(400, "“$(f["label"])” must be at least $(shown(low))."; field = n))
         t == "number" && haskey(f, "max") && v > f["max"] && throw(Problem(400, "“$(f["label"])” must be at most $(shown(f["max"]))."; field = n))
     elseif t == "choice"
         any(o -> o["value"] == string(v), f["options"]) || throw(Problem(400, "“$(f["label"])” has a value that does not exist."; field = n)); v = string(v)
@@ -35,14 +36,14 @@ function field_value(f, given)
     get(f, "required", false) && (v === nothing || v == "" || v == []) && throw(Problem(400, "Fill in “$(f["label"])”."; field = n))
     return v
 end
-reader(fields, given) = name -> (i = findfirst(f -> f["name"] == name, fields); i === nothing ? nothing : field_value(fields[i], given))
+reader(fields, given, metric = false) = name -> (i = findfirst(f -> f["name"] == name, fields); i === nothing ? nothing : field_value(fields[i], given, metric))
 
 activity(kind) = (i = findfirst(a -> a.id == kind, ACTIVITIES); i === nothing ? throw(Problem(400, "There is no activity “$(kind)”.")) : ACTIVITIES[i])
 whole(x, what) = (v = num(x); v === nothing || v != round(v) || abs(v) > 1e6 ? throw(Problem(400, "$what must be a whole number.")) : Int(v))
 
 "The lines of one activity of the plan."
 function activity_lines(w::Writer, a, last_year)
-    d = activity(get(a, "kind", "")); given = something(get(a, "values", nothing), Dict{String,Any}()); p = reader(d.fields, given)
+    d = activity(get(a, "kind", "")); given = something(get(a, "values", nothing), Dict{String,Any}()); p = reader(d.fields, given, w.metric)
     write_(date, later) = (setfield!(w, :delay, later); d.cards(p, date, w))
     d.timed || return write_(nothing, n -> n)
     w_ = something(get(a, "when", nothing), Dict{String,Any}()); t = get(w_, "type", "year")
@@ -55,7 +56,8 @@ function activity_lines(w::Writer, a, last_year)
         return out
     elseif t == "condition"
         i = findfirst(c -> c.id == get(w_, "condition", ""), CONDITIONS); i === nothing && throw(Problem(400, "Choose the condition of “$(d.title)”.")); c = CONDITIONS[i]
-        text = c.text(reader(c.fields, something(get(w_, "values", nothing), Dict{String,Any}()))); isempty(strip(text)) && throw(Problem(400, "The condition of “$(d.title)” is empty."))
+        text = c.text(reader(c.fields, something(get(w_, "values", nothing), Dict{String,Any}()), w.metric)); isempty(strip(text)) && throw(Problem(400, "The condition of “$(d.title)” is empty."))
+        w.metric && c.id == "rd" && (text = replace(text, "BRDEN GT" => "BBA/SQRT(BADBH) GT"))           # there BRDEN is neither the one nor the other
         wait = whole(something(get(w_, "wait", nothing), c.wait), "The years to wait"); delay = whole(something(get(w_, "delay", nothing), 0), "The delay")
         n = length(w.head); lines = write_(delay, x -> delay + Int(round(x)))
         return [card("IF", wait); split_formula(text); "THEN"; lines; "ENDIF"]
@@ -97,9 +99,9 @@ function keyword_text(dir, plan; depth = 2, untreated = false)
     for s in chosen
         id = string(s["id"]); st = get(rows, id, nothing); st === nothing && throw(Problem(400, "The stand “$(id)” of this plan is no longer in the project."))
         st["variant"] == variant || throw(Problem(400, "All stands of a plan must be of one region. “$(st["name"])” is of $(st["variant"]), the plan of $variant."))
-        y0 = num(st["year"]); y0 === nothing && throw(Problem(400, "The stand “$(st["name"])” has no year of measurement.")); ys = period_years(Int(y0), time)
+        y0 = num(st["year"]); y0 !== nothing && isinteger(y0) && 1 <= y0 <= 9999 || throw(Problem(400, "The stand “$(st["name"])” has no valid year of measurement (Inv_Year).")); ys = period_years(Int(y0), time)
         for copy_ in 1:clamp(whole(something(get(s, "copies", nothing), 1), "The number of repeats"), 1, 100)
-            w = Writer(Pair{Vector{String},String}[], String[], codes, n -> n); body = Tuple{Any,Vector{String}}[]
+            w = Writer(Pair{Vector{String},String}[], String[], codes, n -> n, variant in METRIC); body = Tuple{Any,Vector{String}}[]
             for a in acts
                 to = something(get(a, "to", nothing), "all"); to == "all" || to == "stand:" * id || (startswith(to, "group:") && to[7:end] in st["groups"]) || continue
                 push!(body, (a, activity_lines(w, a, ys[end])))
@@ -109,11 +111,11 @@ function keyword_text(dir, plan; depth = 2, untreated = false)
             on(o) = get(outputs, o.id, o.on) === true
             get(plan, "seedlings", true) === false && puts("NOAUTOES"); get(plan, "sprouting", true) === false && puts("NOSPROUT")
             seed = num(get(plan, "seed", nothing)); (seed !== nothing || copy_ > 1) && puts(card("RANNSEED", 2 * Int(round(something(seed, 27644.0) / 2)) + 2copy_ - 1))
-            if (wt = num(get(s, "weight", nothing))) !== nothing; puts(card("DESIGN", nothing, nothing, nothing, nothing, nothing, wt)); end
             for l in ("DATABASE", "DSNOUT", "FVSOut.db", "SUMMARY            2", "COMPUTDB           0         1"); puts(l); end
             for o in OUTPUTS; on(o) && foreach(puts, o.db); end
             any(a -> a["kind"] == "money", acts) && puts("ECONRPTS           2"); puts("END")
             for l in ("DATABASE", "DSNIN", "../"^depth * "FVS_Data.db", "STANDSQL", "SELECT * FROM $(src[1]) WHERE $(src[3]) = '$(replace(id, "'" => "''"))'", "ENDSQL", "TREESQL", "SELECT * FROM $(src[2]) WHERE $(src[3]) = '$(replace(id, "'" => "''"))'", "ENDSQL", "END"); puts(l); end
+            if (wt = num(get(s, "weight", nothing))) !== nothing; wt > 0 || throw(Problem(400, "The weight of “$(st["name"])” must be greater than 0. Take the stand out of the plan if it should not count.")); puts(card("DESIGN", nothing, nothing, nothing, nothing, nothing, wt)); end           # after the database, whose Sam_Wt it replaces
             for o in OUTPUTS; on(o) && foreach(l -> puts(variant in METRIC ? replace(l, "CARBCALC           0         0" => "CARBCALC           0         1") : l), o.stand); end   # metric regions: tonnes per hectare
             get(outputs, "text", true) === false && foreach(k -> puts(card("DELOTAB", k)), (1, 2, 4))
             foreach(puts, w.head)
@@ -139,26 +141,34 @@ const _REACHES_OUT = Dict("ADDTREES" => "runs the program or command written in 
     "STANDSQL" => "runs an SQL command that is more than one SELECT", "TREESQL" => "runs an SQL command that is more than one SELECT", "READHIST" => "reads another file", "CLIMDATA" => "reads another file", "WEATHER" => "reads another file")
 
 """
-Lines of a keyword file that reach beyond the plan: other files, commands of the system, SQL. The user must agree before they run.
-Also lines whose first word is no keyword.
+Lines of a keyword file that reach beyond the plan: other files, commands of the system, SQL. The user must agree before they run. Every line is
+looked at by itself, wherever it stands: a comment, a format or a condition without its end must not hide one. Also lines whose first word is no keyword.
 """
 function inspect(text, dir = nothing)
-    out = Dict{String,Any}[]; odd = Dict{String,Any}[]; lines = split(replace(text, "\r" => ""), '\n'); blocks, _ = keyword_blocks(); all_ = Set(Iterators.flatten(values(blocks))); i = 0
-    warn(k, n, t) = push!(out, Dict("keyword" => k, "line" => n, "text" => first(strip(t), 120), "does" => _REACHES_OUT[k]))
-    next() = i < length(lines) ? strip(lines[i+1]) : ""
-    while i < length(lines)
-        i += 1; l = lines[i]; m = match(r"^\s*([A-Za-z][A-Za-z0-9]*)", first(l, 80)); (m === nothing || startswith(strip(l), r"[*!]")) && continue; k = uppercase(first(m[1], 8))
-        if k in ("STDIDENT", "MGMTID", "STANDCN"); i += 1
-        elseif k in ("DSNOUT", "DSNIN")
-            f = next(); ok = k == "DSNOUT" ? occursin(r"^[\w. -]+$", f) && !startswith(f, ".") : occursin(r"^[\w. -]+$", f) || (occursin(r"^(\.\./){2,3}FVS_Data\.db$", f)); ok || warn(k, i, f); i += 1
+    out = Dict{String,Any}[]; odd = Dict{String,Any}[]; lines = String.(split(replace(text, "\r\n" => "\n", "\r" => "\n"), '\n')); blocks, _ = keyword_blocks(); all_ = Set(Iterators.flatten(values(blocks)))
+    warn(k, n, t) = push!(out, Dict("keyword" => k, "line" => n, "text" => first(strip(t), 120), "does" => _REACHES_OUT[k])); at(i) = i <= length(lines) ? strip(lines[i]) : ""
+    word(l) = (m = match(r"^\s*([A-Za-z][A-Za-z0-9]*)", first(l, 80)); m === nothing ? "" : uppercase(first(m[1], 8)))
+    for (i, l) in enumerate(lines)
+        k = word(l); haskey(_REACHES_OUT, k) || continue
+        k != "ADDTREES" && i > 1 && occursin(r"^(STDIDENT|MGMTID|STANDCN)\s*$"i, lines[i-1]) && continue          # the name of a stand
+        if k in ("DSNOUT", "DSNIN"); f = at(i + 1); (occursin(r"^[\w. -]+$", f) && !startswith(f, ".")) || (k == "DSNIN" && occursin(r"^(\.\./){2,3}FVS_Data\.db$", f)) || warn(k, i, f)
         elseif k in ("STANDSQL", "TREESQL", "SQLOUT", "SQLIN")
-            from = i; sql = String[]; while i < length(lines) && !occursin(r"^\s*ENDSQL"i, lines[i+1]); i += 1; push!(sql, lines[i]); end; i += 1; s = strip(join(sql, " "))
-            (k in ("SQLOUT", "SQLIN") || !occursin(r"^SELECT\s"i, s) || occursin(';', rstrip(s, [';', ' ']))) && warn(k, from, s)
-        elseif k in ("IF", "COMPUTE"); while i < length(lines) && !occursin(k == "IF" ? r"^\s*THEN"i : r"^\s*END\b"i, lines[i+1]); i += 1; end; i += 1
-        elseif k == "CLIMDATA"; i += 1; f = next(); i += 1; f == "*" || occursin(r"^(\.\./){2,3}FVS_Climate\.csv$", f) || warn(k, i, f)
-            while f == "*" && i < length(lines) && !startswith(strip(lines[i]), "-999"); i += 1; end
-        elseif k == "ADDTREES" || k == "OPEN" || k == "ADDFILE" || k == "INPFILE" || k == "READHIST" || k == "WEATHER"; warn(k, i, next() == "" ? l : next())
-        elseif !(k in all_ || k in ("STOP", "COMMENT", "THEN", "ENDIF", "END")) && startswith(l, r"[A-Za-z]{3}") && !occursin('=', l); push!(odd, Dict("line" => i, "text" => first(strip(l), 60)))
+            j = something(findnext(x -> occursin(r"^\s*ENDSQL"i, x), lines, i + 1), length(lines) + 1); s = strip(join(lines[i+1:j-1], " "))
+            (k in ("SQLOUT", "SQLIN") || !occursin(r"^SELECT\s"i, s) || occursin(';', rstrip(s, [';', ' ']))) && warn(k, i, s)
+        elseif k == "CLIMDATA"; f = at(i + 2); f == "*" || occursin(r"^(\.\./){2,3}FVS_Climate\.csv$", f) || warn(k, i, f)
+        else warn(k, i, isempty(at(i + 1)) ? l : at(i + 1)); end
+    end
+    i = 0; past(r) = (j = findnext(x -> occursin(r, x), lines, i + 1); j === nothing || (i = j))                    # a block without its end is not skipped
+    while i < length(lines)
+        i += 1; l = lines[i]; k = word(l); (isempty(k) || startswith(strip(l), r"[*!]")) && continue
+        if k in ("STDIDENT", "MGMTID", "STANDCN", "DSNOUT", "DSNIN"); i += 1
+        elseif k == "TREEFMT"; i += 2
+        elseif k == "COMMENT"; past(r"^END\s*$"i)
+        elseif k in ("STANDSQL", "TREESQL", "SQLOUT", "SQLIN"); past(r"^\s*ENDSQL"i)
+        elseif k == "IF"; past(r"^\s*THEN"i)
+        elseif k == "COMPUTE"; past(r"^\s*END\b"i)
+        elseif k == "CLIMDATA"; i += 2; at(i) == "*" && past(r"^\s*-999")
+        elseif !(k in all_ || haskey(_REACHES_OUT, k) || k in ("STOP", "THEN", "ENDIF", "END")) && startswith(l, r"[A-Za-z]{3}") && !occursin('=', l); push!(odd, Dict("line" => i, "text" => first(strip(l), 60)))
         end
     end
     return Dict("reaches" => out, "unknown" => odd)

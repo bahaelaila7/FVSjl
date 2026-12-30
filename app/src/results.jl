@@ -51,10 +51,12 @@ function sum_file(p)
     end
     return out
 end
+"A weight of 0 leaves a stand out of the mean, unless no stand has a weight."
+weights(w) = (w = max.(Float64.(w), 0.0); any(>(0), w) ? w : fill(1.0, length(w)))
 "The mean of the stands, weighted, for the years all of them have. The mean diameter follows from the mean trees and basal area."
 function mean_course(cases)
     isempty(cases) && return []; length(cases) == 1 && return cases[1]["rows"]
-    years = sort!(collect(intersect((Set(r["year"] for r in c["rows"]) for c in cases)...))); out = Dict{String,Any}[]; w = [c["weight"] > 0 ? c["weight"] : 1.0 for c in cases]
+    years = sort!(collect(intersect((Set(r["year"] for r in c["rows"]) for c in cases)...))); out = Dict{String,Any}[]; w = weights([c["weight"] for c in cases])
     for y in years
         cut = any(c -> any(r -> r["year"] == y && r["stage"] == 2, c["rows"]), cases)
         for stage in (cut ? (1, 2) : (0,))
@@ -127,7 +129,7 @@ end
 function by_size(rd; width = 2.0, largest = 0.0, metric = false)
     f = joinpath(rd, "FVSOut.db"); isfile(f) || return []; out = Dict{String,Any}[]; 0.1 <= width <= 50 || throw(Problem(400, "The width of a class must lie between 0.1 and 50."))
     open_db(f) do db
-        runs = Dict{String,Tuple{Int,Float64}}(); for c in query(db, "SELECT StandID, SamplingWt FROM FVS_Cases")[2]; s = strip(string(c[1])); w = something(num(c[2]), 1.0); k = get(runs, s, (0, 0.0)); runs[s] = (k[1] + 1, k[2] + (w > 0 ? w : 1.0)); end
+        runs = Dict{String,Tuple{Int,Float64}}(); cs = query(db, "SELECT StandID, SamplingWt FROM FVS_Cases")[2]; for (c, w) in zip(cs, weights([something(num(c[2]), 1.0) for c in cs])); s = strip(string(c[1])); k = get(runs, s, (0, 0.0)); runs[s] = (k[1] + 1, k[2] + w); end
         for (what, name) in (("standing", "FVS_TreeList"), ("cut", "FVS_CutList"))
             t = out_table(db, name); t === nothing && continue; have = [c[1] for c in db_columns(db, t)]; col(ns...) = (i = _first(have, ns...); i === nothing ? "0" : ident(have[i]))
             sp, n, d, dead = col("SpeciesFVS", "Species"), col("TPA", "TPH"), col("DBH"), col("MortPA", "MortPH"); cls = "CAST(($d + 0.0001) / ? AS INTEGER) * ?"; largest > 0 && (cls = "min($cls, $largest)"); k = metric ? 0.00007854 : 0.005454154
