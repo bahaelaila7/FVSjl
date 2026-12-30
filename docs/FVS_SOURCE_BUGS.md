@@ -2112,10 +2112,10 @@ Two of these cards stop the trapping build (SIGFPE), and FVSjl goes on with the 
 
 ## FIAVBC and ECON defects reported upstream by others (#111, #113, #115; 2026-12-27)
 
-- econ/ecin.f:43 declares `ISPGRP(10,52)`; the array is (30,92). An HRVRVN card for a group prices other species (#115). FVSjl reproduces it. Patch:
-  docs/patches/up1227_ecin_carbfactor.patch (first hunk).
+- econ/ecin.f:43 declares `ISPGRP(10,52)`; the array is (30,92). An HRVRVN card for a group prices other species (#115). Repaired in 0.4.4: section
+  econ/ecin.f:43.
 - CARBFACTOR is a local that is never set for a species without a carbon factor (#111), and gradd.f DO 160 multiplies the biomass arrays in stands without
-  FIAVBC (second hunk of the same patch).
+  FIAVBC. Patch: [up1227_ecin_carbfactor.patch](patches/up1227_ecin_carbfactor.patch), second hunk.
 - organon/vols.f: no sawlog carbon for most OC and OP trees (#113), described above.
 
 **Divergence from stock FVS:** CarbFrac, MerchCarb and SawCarb of a species without a carbon factor: live prints what is in memory, FVSjl uses 0.475.
@@ -3190,3 +3190,15 @@ period of the growth sample, 10. OLDFNT is the period before the cycle in the se
 **Divergence from stock FVS:** FVSjl gives copies the measurement period, as it always has. Changed: growth of the second and further alternatives of an event in the first cycle of a landscape run, when the cycle is not as long as
 the measurement period. Runs of single stands do not reach it. Correction for the program of 2014: [ppevmi_growth_period.patch](patches/ppevmi_growth_period.patch); FVS of today has no landscape part.
 
+## econ/ecin.f:43 — prices and weights for a species group go to other species (all variants with ECON; 2026-12-30, repaired in 0.4.4)
+
+ECIN receives the table of the species groups as an argument and declares it with (10,52). The array of the common block, which INITRE passes, is (30,92) (common/CONTRL.F77:27). `HRVRVN` and `LBSCFV` cards for a group
+(:269, :341) take the right number of species, but the species are numbers from other places of the table: counts of other groups, their members, or zeros. A zero reads and writes in front of the arrays.
+
+- **Intent.** CONTRL.F77:168-175 describes the table, and the comment on the declaration in ECIN refers to it. Every other routine reads the table through the common block. Reported upstream by others (issue 115).
+- **For FVS.** Nothing found.
+- **Runs.** IE, test case `ie_ecgrp`: Douglas-fir 4,107 dollars per acre in 2004, 411 with the patch; 254 rows in FVS_EconHarvestValue, 231 with the patch. In six cases with groups FVS with only this patch equals FVSjl; the 61
+  other cases of the set that no repaired fault concerns are the same.
+
+**Divergence from stock FVS:** the cards act on the species of the group. Changed: revenue, harvest value and biomass weights of `HRVRVN` and `LBSCFV` cards for a species group (all variants, ECON). Correction for FVS:
+[ecin_species_group_table.patch](patches/ecin_species_group_table.patch).

@@ -43,7 +43,7 @@ intention is not clear is still the same as in FVS.
 - **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3.
 - **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees.
 - **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
-- **Economics:** a price for all species in the stands after the first.
+- **Economics:** a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species.
 - **Fire and fuels:** `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel model 106; the snag and fuel cards for a species group; moisture columns of
   `FVS_PotFire_Cond_Metric` (BC, ON).
 - **Stop and restart:** a stop in the first cycle no longer changes the growth measurement period, and with it diameter growth and mortality.

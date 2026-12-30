@@ -1,0 +1,11 @@
+--- a/econ/ecin.f
++++ b/econ/ecin.f
+@@ -40,7 +40,7 @@
+      &           spId, spGrp, units, IRTNCD
+       integer, intent(in out) :: ICYC, IREAD, IRECNT, JOSTND
+       integer, dimension (MAX_RATES)        :: tmpDurations
+-      integer, intent(in), dimension(10,52) :: ISPGRP                    !See CONTRL.F77 for description & array dimensions
++      integer, intent(in), dimension(30,92) :: ISPGRP                    !See CONTRL.F77 for description & array dimensions
+       integer, parameter :: badCycle    =1, badUoM      =2, badValue=3,
+      &                      maxKeyWds   =4, revMaxKeyWds=5,
+      &                      revDuplicate=6, lbsDupSp    =7

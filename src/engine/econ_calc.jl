@@ -203,9 +203,7 @@ function econ_keyword!(s::StandState, k::AbstractString, r, kr)
             any_set || return dup()
         elseif isp < 0
             for i in _ec_group_members(s, -isp)
-                # member 0: lbsFt3Amt(0) is the storage of isEconToBe (.TRUE.), so it counts as set; live stops on that
-                # compare (SIGFPE, denormal trap), its builds without traps go on
-                (i == 0 || c.lbs_ft3[i] > 0f0) && (dup(); continue)
+                c.lbs_ft3[i] > 0f0 && (dup(); continue)
                 c.lbs_ft3[i] = f(1); any_set = true
             end
             any_set || return
@@ -233,10 +231,8 @@ function _ec_hrvrvn!(s::StandState, c::EconCalc, r, kr, err, okunit)
     bad(m, fmt) = (xw(s, :ecin, fmt, _EC_WARN, r.name, _nsp2(s, m), _EC_UNITS[u0], dia,
                       kr.record_count); rcdset!(s, 1); false)
     last = (0, 0); k = 0                                            # (spId, units) of the last card stored; the DO variable k
-    # member 0: hrvRev*(0,units,·) and hasRevAmt(0,units) are the storage of (MAXSP,units-1,·)
-    slot(m) = m == 0 ? (nsp, u0 - 1) : (m, u0)
     function add!(m)
-        i, u = slot(m); v = c.rev[i, u]
+        i, u = m, u0; v = c.rev[i, u]
         length(v) >= ECON_MAX_KEYWORDS && return bad(m, 827)
         isp == 0 && c.has_rev_amt[i, u] && return false
         j = findfirst(x -> x.dia == dia, v)
@@ -250,7 +246,6 @@ function _ec_hrvrvn!(s::StandState, c::EconCalc, r, kr, err, okunit)
         for i in 1:nsp; add!(i); end
     elseif isp < 0
         for m in _ec_group_members(s, -isp)
-            m == 0 && u0 == 1 && continue        # unit 1: outside the array; live stops (SIGSEGV in rdpsrt.f)
             add!(m)
         end
     else
@@ -275,15 +270,10 @@ end
 """
     _ec_group_members(s, g)
 
-The members ECIN takes for species group `g`. CONTRL.F77:27 declares ISPGRP(30,92), ecin.f:43 `dimension(10,52) :: ISPGRP`, so
-ISPGRP(g,l) there is element (l-1)*10+g of the 30-row table: the count is right, the "members" are group counts, zeros and the
-members of other groups (upstream issue 115).
+The species of group `g` (ISPGRP, ecin.f:269 and :341). ecin.f:43 declares the table with (10,52) and CONTRL.F77:27 with (30,92), so FVS
+prices other species there (upstream issue 115): docs/patches/ecin_species_group_table.patch.
 """
-function _ec_group_members(s::StandState, g::Int)
-    gr = s.control.sp_groups; ng = length(gr)
-    at(k) = (j = (k - 1) % 30 + 1; c = (k - 1) ÷ 30 + 1; j > ng ? 0 : c == 1 ? length(gr[j]) : c - 1 <= length(gr[j]) ? Int(gr[j][c-1]) : 0)
-    return [at((l - 1) * 10 + g) for l in 2:at(g)+1]
-end
+_ec_group_members(s::StandState, g::Int) = Int.(s.control.sp_groups[g])
 
 # ---------------------------------------------------------------------------------------------
 # Activity table helpers (OPFIND/OPGET/OPDONE, OPGET2/OPDON2, OPSTUS/OPGET3 semantics)
