@@ -188,7 +188,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
                 (sev == 1 || sev == 2) && (p.site_trees[k, 6] = 1f0)
                 if sev == 3 || sev == 4
                     p.site_trees[k, 6] = 2f0
-                    tail = Int8(rec.birth_age > 0f0)          # LBIRTH(I) of the slot the next record overwrites
+                    tail = Int8(rec.has_age)          # LBIRTH(I) of the slot the next record overwrites
                     slot = reject!(rec; site = true)
                     continue
                 end
@@ -212,7 +212,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         pj += npt0
 
         # IMC1 == 8 marks a non-stockable plot record — not a tree (intree.f:358-362 NSTKNT=NSTKNT+1)
-        rec.mort_code == 8 && (s.control.nstknt += Int32(1); tail = Int8(rec.birth_age > 0f0); slot = reject!(rec); continue)
+        rec.mort_code == 8 && (s.control.nstknt += Int32(1); tail = Int8(rec.has_age); slot = reject!(rec); continue)
 
         idx, fmt = resolve_species(rec.species_code, s.variant, s.species, s.coef)
         p.sp_format[idx] = fmt
@@ -229,7 +229,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         c = s.control
         lincl = sp_field_matches(c, c.scrn_sp, idx)
         (dq < 0.0001f0 || (lincl && (dq < c.scrn_lo || dq >= c.scrn_hi))) &&
-            (dq >= 0.0001f0 && (iscrn += 1); tail = Int8(rec.birth_age > 0f0); slot = reject!(rec); continue)
+            (dq >= 0.0001f0 && (iscrn += 1); tail = Int8(rec.has_age); slot = reject!(rec); continue)
 
         # Dead trees (history/ITH 6-9) are partitioned out of the live stand (intree.f:516):
         # collected here, stored after the live records so live stats use 1:n but the dead
@@ -283,7 +283,7 @@ function ingest_tree_records!(s::StandState, records::Vector{TreeRecord}; metric
         push!(dead_seq, sq)
     end
     for (k, (rec,)) in enumerate(dead)                          # intree.f:544-564 LBIRTH(IREC2), filled from MAXTRE down
-        k < length(t.slot_lbirth) - t.n && (t.slot_lbirth[end + 1 - k] = rec.birth_age > 0f0)
+        k < length(t.slot_lbirth) - t.n && (t.slot_lbirth[end + 1 - k] = rec.has_age)
     end
     # intree.f:544-546: the first dead record read goes to IREC2 = MAXTRE (IREC2 restarts at MAXTP1 for every read,
     # intree.f:88), so IDTREE(MAXTRE) = its id — kept until another load files a dead record there.
@@ -430,7 +430,7 @@ function _store_tree!(t::TreeList, i::Int, rec, idx::Integer, pj::Int32; metric:
     t.crown_ratio[i] = Float32(icr)        # PCT (working crown ratio, percent)
 
     # birth-age flag (intree.f:190)
-    if rec.birth_age <= 0f0
+    if !rec.has_age
         t.birth_age[i] = 0f0; t.age_known[i] = false; t.lbirth[i] = false
     else
         t.birth_age[i] = rec.birth_age; t.age_known[i] = true; t.lbirth[i] = true

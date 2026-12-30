@@ -58,10 +58,11 @@ function _fia_rows(db::SQLite.DB, sql::AbstractString)
     return out
 end
 
-_fia_present(d, k) = haskey(d, k) && d[k] !== missing && d[k] !== nothing
+_fia_present(d, k) = haskey(d, k) && d[k] !== missing && d[k] !== nothing && d[k] != ""          # fsql3_colisnull (fvsqlite3.c:706): an empty text is no value
 # Some FVS-ready columns are TEXT-typed but hold numbers (e.g. TREEINIT.SEVERITY3 = "2.0"); live FVS parses
-# them. `_fia_num` accepts a real OR a numeric string (tryparse → nothing if unparseable → caller uses dv).
-_fia_num(x) = x isa AbstractString ? tryparse(Float64, strip(x)) : Float64(x)
+# them with sscanf("%f") (fsql3_colreal), which stops at the first character that is no part of a number; nothing ⇒ the caller's default.
+_fia_num(x) = Float64(x)
+_fia_num(x::AbstractString) = (m = match(r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)", x); m === nothing ? nothing : tryparse(Float64, m[1]))
 _fia_f32(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? Float32(v) : dv
 _fia_int(d, k, dv) = (_fia_present(d, k) && (v = _fia_num(d[k])) !== nothing) ? trunc(Int, v) : dv      # fsql3_colint: (int) of a REAL cell
 _fia_str(d, k, dv) = _fia_present(d, k) ? strip(string(d[k])) : dv
@@ -94,7 +95,7 @@ end
 # tables key on the 3-digit FIA code ("071"). Zero-pad a purely-numeric 1–2 char code to 3
 # digits (dbstreesin.f:353-360 auto-pads a 2-char numeric code with a leading '0'); leave
 # alpha codes untouched. Without this, every FIA code < 100 mis-resolves to Other-Hardwood.
-_fia_spcode(c::AbstractString) = (s = strip(c); (!isempty(s) && all(isdigit, s) && length(s) <= 2) ? lpad(s, 3, '0') : String(s))
+_fia_spcode(c::AbstractString) = (s = strip(c); (!isempty(s) && all(isdigit, s) && length(s) == 2) ? "0" * s : String(s))
 
 # KODFOR = kod; CALL FORKOD: a code it does not know leaves the forest of the call before
 function _dbs_forkod!(s::StandState, kod::Integer)
@@ -707,7 +708,10 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         p.forkod_model_type = p.model_type
         imodty = _fia_colint(d, "MODEL_TYPE", typemin(Int32))
         imodty == typemin(Int32) || (p.model_type = Int32(imodty))
+    elseif (imodty = _fia_colint(d, "MODEL_TYPE", typemin(Int32))) != typemin(Int32)      # all variants: UT reads it in FMCFMD, OC and OP as the ORGANON version
+        s.variant isa Union{OregonCoast,Olympic} ? (c.org_imodty = Int32(imodty)) : (p.model_type = Int32(imodty))
     end
+    _fia_present(d, "PHYSIO_REGION") && (p.physio_region = Int32(_fia_int(d, "PHYSIO_REGION", 0)))      # IPHREG (:806-810)
     ifortp = _fia_colint(d, "FOREST_TYPE", typemin(Int32))
     ifortp == typemin(Int32) || set_user_forest_type!(s, Int32(ifortp))
     # FFE initial dead surface fuels from the FVS_STANDINIT FUEL_* columns (dbsstandin.f:396-458 → RSTANDDATA(39:50) hard,
@@ -777,17 +781,17 @@ function fia_tree_records(rows::Vector{Dict{String,Any}}; one_plot::Bool = false
     # Plot_ID, no NUM_PLOTS: FVS_TreeList_Metric PtIndex 0 on every record.)
     _plot(d) = one_plot ? 1 : _fia_colint(d, "PLOT_ID", 0)
     for d in rows
-        dbh = _fia_present(d, "DIAMETER") ? _fia_f32(d, "DIAMETER", 0f0) : _fia_f32(d, "DBH", 0f0)
+        dbh = _fia_f32(d, "DBH", 0f0); dbh == 0f0 && (dbh = _fia_f32(d, "DIAMETER", 0f0))      # dbstreesin.f:239
         dmg = (Int32(_fia_colint(d, "DAMAGE1", 0)), Int32(_fia_colint(d, "SEVERITY1", 0)),
                Int32(_fia_colint(d, "DAMAGE2", 0)), Int32(_fia_colint(d, "SEVERITY2", 0)),
                Int32(_fia_colint(d, "DAMAGE3", 0)), Int32(_fia_colint(d, "SEVERITY3", 0)))
-        ith = _fia_colint(d, "HISTORY", 1)
+        ith = _fia_colint(d, "HISTORY", 0)
         rec = TreeRecord(
             Int32(_plot(d)),                            # plot (ITREI) → subplot/IPVEC
             Int32(_fia_colint(d, "TREE_ID", 0)),        # id (IDTREE)
             _fia_f32(d, "TREE_COUNT", 0f0),             # tpa (raw PROB, 0 without a value: dbstreesin.f:100; notre! makes it 1 and expands)
-            Int32(ith),                                 # history (ITH; 1 = live default)
-            _fia_spcode(_fia_str(d, "SPECIES", "OT")),  # species_code (FIA 3-digit / alpha / PLANTS)
+            Int32(ith),                                 # history (ITH)
+            _fia_spcode(_fia_coltext(d, "SPECIES", 8)),  # species_code (FIA 3-digit / alpha / PLANTS)
             dbh,                                         # dbh
             _fia_f32(d, "DG", 0f0),                     # diam_growth (PAST dbh when IDG=1)
             _fia_f32(d, "HT", 0f0),                     # height
@@ -804,6 +808,7 @@ function fia_tree_records(rows::Vector{Dict{String,Any}}; one_plot::Bool = false
             _fia_f32(d, "CULL", 0f0),                   # cull (dbstreesin.f:216 fsql3_colreal)
             Int32(_fia_colint(d, "DECAYCD", 0)),        # decay (dbstreesin.f:220)
             Int32(_fia_colint(d, "WDLND_STEMS", 0)),    # wdld_stems (dbstreesin.f:224)
+            _fia_present(d, "AGE"),                     # has_age
         )
         push!(recs, rec)
     end

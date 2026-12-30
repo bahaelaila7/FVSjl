@@ -1858,6 +1858,21 @@ FFEParams() = FFEParams((0f0, 12f0, 18f0, 24f0, 30f0, 36f0), 1.0f0, 0.9f0, 12.0f
                         Matrix{Float32}(undef, 0, 0), false)
 
 """
+The values of an activity. A list PARMS( ) may have fewer than the routine of the activity reads; OPGET (opfind.f:45-70) then leaves the rest of the
+caller's PRMS as it was, which nothing has set: here such a value is 0.
+"""
+struct ActParams <: AbstractVector{Float32}
+    v::Vector{Float32}
+end
+Base.size(p::ActParams) = size(p.v)
+Base.IndexStyle(::Type{ActParams}) = IndexLinear()
+Base.getindex(p::ActParams, i::Int) = i <= length(p.v) ? p.v[i] : 0f0
+Base.setindex!(p::ActParams, x, i::Int) = (p.v[i] = x)
+Base.copy(p::ActParams) = ActParams(copy(p.v))
+Base.convert(::Type{ActParams}, v::Vector{Float32}) = ActParams(v)
+Base.convert(::Type{Vector{Float32}}, p::ActParams) = p.v
+
+"""
 One scheduled FFE activity (fmin.f OPNEW codes 2505 MOISTURE, 2507 FLAMEADJ, 2525 FUELTRET, 2529 DROUGHT, 2538 FUELMODL,
 2539 DEFULMOD, 2549 FIRECALC …): the keyword's date (1..40 = a CYCLE number, opexpn.f:40-44), its parameter vector
 (PRMS) and a done flag (OPDONE). `ffe_find` is OPFIND: the not-done activities whose date falls in the CURRENT cycle, in
@@ -1868,7 +1883,7 @@ mutable struct FFEAct
     date::Int32
     seq::Int32
     dcyc::Int32            # cycle (0-based) in which OPDONE last marked it; −1 = never. A date ≤ 0 repeats every cycle (opexpn.f).
-    params::Vector{Float32}
+    params::ActParams
 end
 
 """
