@@ -40,8 +40,14 @@ card(kw, f...) = rstrip(rpad(kw, 10) * join(lpad(shown(x), 10) for x in f))
 "A card one of whose fields is a formula: FVS then reads all fields but the first from PARMS()."
 function card_f(kw, date, f...)
     any(x -> x isa Pair, f) || return [card(kw, date, f...)]
-    return [rpad(kw, 10) * lpad(shown(date), 10) * "     PARMS(" * join((x isa Pair ? x[2] : isempty(shown(x)) ? "0" : shown(x) for x in f), ", ") * ")"]
+    s = rpad(kw, 10) * lpad(shown(date), 10) * "     PARMS(" * join((x isa Pair ? x[2] : isempty(shown(x)) ? "0" : shown(x) for x in f), ", ") * ")"; out = String[]
+    while length(s) > 80                                                  # FVS reads 80 columns; after a "&" it reads on in the next line (opnewc.f)
+        i = something(findprev(c -> c in "+-*/,", s, 79), 79); push!(out, s[1:i] * "&"); s = String(lstrip(s[i+1:end]))
+    end
+    return push!(out, s)
 end
+"The metric builds of FVS compare a stand density index and Curtis' relative density per acre (cuts.f) although their results are per hectare."
+const _SDI_HA = 2.471; const _RD_METRIC = 0.2296 / sqrt(2.54)
 block(name, lines...; date = "") = [card(name, date); collect(Iterators.flatten(l isa AbstractString ? (l,) : l for l in lines)); "END"]
 pct(x) = x === nothing ? nothing : x / 100
 or(x, d) = x === nothing ? d : x
@@ -59,6 +65,8 @@ _amount() = [fd("measure", "How much", "choice", "share"; options = _MEASURE, te
     fd("rd", "Leave", "slider", 35; unit = "relative density", min = 5, max = 100, step = 5, when = ("measure", ["rd", "silvah"]), help = "Basal area divided by the square root of the quadratic mean diameter.")]
 "Basal area (attribute 2) or trees (1) per acre of the trees that may be cut, as an expression of the event monitor."
 _present(k, sp, lo, hi) = sp == "ALL" && lo <= 0 && hi >= 999 ? ("BTPA", "BBA")[k] : "SPMCDBH($k,$sp,0,$(shown(lo)),$(shown(hi)))"
+"A limit of size inside `PARMS(...)`: the metric builds of FVS turn the fields of a card into inches, feet and acres, but not what stands in PARMS (initre.f, opnewc.f)."
+_raw(c, x, k) = c.metric && x < 999 ? x / k : x
 "Thin to a density. `dir`: 0 all sizes alike, 1 from below, 2 from above."
 function thin(p, date, c, dir)
     lo, hi = or(p("dmin"), 0), or(p("dmax"), 999); eff = pct(or(p("efficiency"), 100)); m = p("measure"); out = String[]
@@ -68,14 +76,14 @@ function thin(p, date, c, dir)
         k = m == "tpa" ? 1 : 2; now_ = _present(k, dir == 0 ? sp : "ALL", lo, hi)
         if dir == 0
             cut = m == "share" ? pct(p("share")) : c.formula("MAX(0,1-$(shown(p(m)))/MAX(0.01,$now_))")
-            append!(out, card_f("THINDBH", date, lo, hi, cut, sp, 0, 0))
+            f = cut isa Pair; append!(out, card_f("THINDBH", date, f ? _raw(c, lo, 2.54) : lo, f ? _raw(c, hi, 2.54) : hi, cut, sp, 0, 0))
         else
-            goal = m == "share" ? c.formula("$now_*$(shown(1 - pct(p("share"))))") : p(m)
-            append!(out, card_f(m == "tpa" ? ("THINBTA", "THINATA")[dir] : ("THINBBA", "THINABA")[dir], date, goal, eff, lo, hi, or(p("hmin"), 0), or(p("hmax"), 999)))
+            goal = m == "share" ? c.formula("$now_*$(shown((1 - pct(p("share"))) / (c.metric ? 0.2296 : 1)))") : p(m); f = goal isa Pair; d(x) = f ? _raw(c, x, 2.54) : x; ft(x) = f ? _raw(c, x, 0.3048) : x
+            append!(out, card_f(m == "tpa" ? ("THINBTA", "THINATA")[dir] : ("THINBBA", "THINABA")[dir], date, goal, eff, d(lo), d(hi), ft(or(p("hmin"), 0)), ft(or(p("hmax"), 999))))
         end
     else
-        goal = m == "maxsdi" ? c.formula("BSDIMAX*$(shown(pct(p("maxsdi"))))") : p(m == "silvah" ? "rd" : m)
-        append!(out, card_f(Dict("sdi" => "THINSDI", "maxsdi" => "THINSDI", "cover" => "THINCC", "rd" => "THINRDEN", "silvah" => "THINRDSL")[m], date, goal, eff, sp, lo, hi, dir))
+        goal = m == "maxsdi" ? c.formula("BSDIMAX*$(shown(pct(p("maxsdi")) / (c.metric ? _SDI_HA : 1)))") : p(m == "silvah" ? "rd" : m); c.metric && m == "sdi" && (goal /= _SDI_HA); c.metric && m == "rd" && (goal /= _RD_METRIC)
+        append!(out, card_f(Dict("sdi" => "THINSDI", "maxsdi" => "THINSDI", "cover" => "THINCC", "rd" => "THINRDEN", "silvah" => "THINRDSL")[m], date, goal, eff, sp, goal isa Pair ? _raw(c, lo, 2.54) : lo, goal isa Pair ? _raw(c, hi, 2.54) : hi, dir))
     end
     return out
 end
@@ -140,7 +148,7 @@ act("auto_thin", "cut", "Thin whenever it gets too dense", "THINAUTO", "repeat",
 act("thin_points", "cut", "Thin each sample plot by itself", "SETPTHIN, THINPT", "grid", "Cuts down to the same density on every plot, so that no part is left crowded or bare.",
     fd("metric", "Measure", "choice", "2"; options = opt(1 => "trees per acre", 2 => "basal area", 3 => "stand density index", 4 => "canopy cover", 5 => "relative density (Curtis)")), fd("leave", "Leave", "number", 80; min = 0),
     fd("dir", "Which trees first", "choice", "1"; options = opt(1 => "small ones", 2 => "big ones", 0 => "every size")), fd("point", "Only plot number", "number"; min = 0, help = "Empty = every plot.", more = true), of_species(; more = true), dbh_from(; more = true), dbh_to(; more = true);
-    level = 2) do p, date, c; [card("SETPTHIN", date, or(p("point"), 0), p("metric")), card("THINPT", date, p("leave"), 1, c.species(p("species")), or(p("dmin"), 0), or(p("dmax"), 999), p("dir"))]; end
+    level = 2) do p, date, c; [card("SETPTHIN", date, or(p("point"), 0), p("metric")), card("THINPT", date, p("leave") / (c.metric ? get(Dict("1" => _SDI_HA, "2" => 0.2296, "3" => _SDI_HA, "5" => _RD_METRIC), p("metric"), 1) : 1), 1, c.species(p("species")), or(p("dmin"), 0), or(p("dmax"), 999), p("dir"))]; end
 act("cut_marked", "cut", "Cut the trees that were marked", "THINPRSC", "mark", "Cuts the trees whose “mark for cutting” in the tree list is 2 or more.", fd("share", "Cut", "slider", 100; unit = "% of them", min = 5, max = 100, step = 5); level = 2) do p, date, c
     [card("THINPRSC", date, pct(p("share")))]; end
 act("which_first", "cut", "Which trees go first", "SPECPREF, SPLEAVE, TCONDMLT", "order", "Species that all later cuts take first, leave for last, or never touch.",
@@ -169,7 +177,8 @@ act(_origin("PLANT"), "plant", "grow", "Plant trees", "ESTAB, PLANT", "plant", "
 act(_origin("NATURAL"), "seedlings", "grow", "Seedlings come up by themselves", "ESTAB, NATURAL", "seedling", "Seed falls from trees nearby. You say which species and how many come up.", _new_trees(200, 70)...)
 act("sprouts", "grow", "How stumps sprout", "ESTAB, SPROUT", "sprout", "More, fewer, taller or no shoots from the stumps of cut trees.", fd("on", "Stumps sprout", "choice", "yes"; options = opt("yes" => "yes", "no" => "no"), term = "Stump sprout"),
     of_species(; when = ("on", ["yes"])), fd("number", "Number of shoots, times", "number", 1; min = 0, step = 0.1, when = ("on", ["yes"])), fd("height", "Height, times", "number", 1; min = 0, step = 0.1, when = ("on", ["yes"])), dbh_from(; when = ("on", ["yes"])), dbh_to(; when = ("on", ["yes"])); level = 2) do p, date, c
-    block("ESTAB", p("on") == "no" ? "NOSPROUT" : card("SPROUT", date, isempty(p("species")) ? 0 : c.species(p("species")), p("number"), p("height"), or(p("dmin"), 0), or(p("dmax"), 999)); date); end
+    sp = isempty(p("species")) ? [0] : [c.species([s]) for s in p("species")]      # one card each: FVS ignores a card for a species that does not sprout
+    block("ESTAB", p("on") == "no" ? "NOSPROUT" : [card("SPROUT", date, s, p("number"), p("height"), or(p("dmin"), 0), or(p("dmax"), 999)) for s in sp]; date); end
 act("seed_rate", "grow", "More or fewer wild seedlings", "ESTAB, STOCKADJ", "scale", "Changes how many seedlings the model adds by itself, in regions where it does so (IE, KT, EM, CI, AK and others with automatic seedlings).",
     fd("times", "Seedlings, times", "number", 1; min = 0, step = 0.1, help = "0 = none, 2 = twice as many."); level = 2) do p, date, c; block("ESTAB", card("STOCKADJ", date, p("times")); date); end
 act("fertilize", "grow", "Fertilize", "FERTILIZ", "fertilizer", "Spreads 200 lb of nitrogen per acre. Trees grow faster for about ten years. Works for Douglas-fir in the West.",
@@ -213,7 +222,8 @@ act("mistletoe_cut", "trouble", "Cut trees with dwarf mistletoe", "THINMIST", "m
     fd("rating", "Cut trees with", "choice", "0"; options = opt(0 => "any infection", 1 => "rating 1", 2 => "rating 2", 3 => "rating 3", 4 => "rating 4", 5 => "rating 5", 6 => "rating 6, the worst"), term = "Dwarf mistletoe"), dbh_from(), dbh_to(), fd("share", "Cut", "slider", 100; unit = "% of them", min = 5, max = 100, step = 5);
     level = 2) do p, date, c; [card("THINMIST", date, p("rating"), or(p("dmin"), 0), or(p("dmax"), 999), pct(p("share")))]; end
 act("mistletoe_first", "trouble", "Trees with mistletoe go first", "MISTOE, MISTPREF", "mistletoe", "All later cuts take infected trees before healthy ones.", of_species(), fd("weight", "How strongly", "number", 100; min = 0, help = "Added to the priority for each step of the rating."); level = 2) do p, date, c
-    block("MISTOE", card("MISTPREF", date, isempty(p("species")) ? 0 : c.species(p("species"))), join((Int(round(p("weight") * i)) for i in 1:6), " ")); end
+    sp = isempty(p("species")) ? [0] : [c.species([s]) for s in p("species")]; points = join((Int(round(p("weight") * i)) for i in 1:6), " ")       # this keyword knows no groups of species
+    block("MISTOE", (l for s in sp for l in (card("MISTPREF", date, s), points))...); end
 act("root_disease", "trouble", "Root disease is in the stand", "RDIN, RRTYPE, RRINIT, SAREA", "roots", "A fungus lives in the roots, spreads from tree to tree and kills them. The forest left alone has it too.",
     fd("kind", "Which one", "choice", "3"; options = opt("3" => "Armillaria root rot", "4" => "Laminated root rot (Phellinus)", "1" => "Annosus of pines", "2" => "Annosus of firs and spruces"), term = "Root disease"), fd("centers", "Number of infected places", "slider", 5; min = 1, max = 100, step = 1),
     fd("sick", "Sick trees there", "number", 20; unit = "trees/acre", min = 0), fd("sound", "Healthy trees there", "number", 50; unit = "trees/acre", min = 0), fd("roots", "Share of their roots that is infected", "slider", 10; unit = "%", min = 1, max = 100, step = 1, more = true),
@@ -253,7 +263,7 @@ act("products", "assume", "What counts as usable wood", "VOLUME, BFVOLUME", "log
 act("money", "money", "Count costs and income", "ECON, STRTECON, HRVRVN, HRVVRCST, HRVFXCST, ANNUCST, PLANTCST", "money", "Adds what the plan costs and earns, in today's dollars per acre.",
     fd("rate", "Interest", "number", 4; unit = "% a year", min = 0, max = 30, step = 0.5, term = "Present value"), fd("price", "Price of sawlogs", "number", 300; unit = "\$ per 1000 bd ft", min = 0, term = "Board foot"), fd("pdmin", "for trees from", "number", 9; unit = "in", min = 0, more = true),
     fd("cost", "Cutting and hauling", "number", 150; unit = "\$ per 1000 bd ft", min = 0), fd("fixed", "Cost of each harvest", "number", 50; unit = "\$/acre", min = 0), fd("plant", "Planting", "number"; unit = "\$ per 1000 trees", min = 0), fd("yearly", "Every year", "number", 3; unit = "\$/acre", min = 0),
-    fd("sev", "Work out the value of the bare land", "choice", "no"; options = opt("no" => "no", "yes" => "yes"), more = true); timed = false) do p, date, c
+    fd("sev", "Work out the value of the bare land", "choice", "no"; options = opt("no" => "no", "yes" => "yes"), more = true); timed = false, variants = [v[1] for v in VARIANTS if !(v[1] in METRIC)]) do p, date, c
     # FVS counts harvests only when PCTSPEC says what a cut without sale is: here nearly none
     l = [card("STRTECON", nothing, p("rate"), nothing, p("sev") == "yes" ? 1 : nothing), card("PCTSPEC", 0.1, 3, 0.001)]; p("yearly") === nothing || push!(l, card("ANNUCST", p("yearly"))); p("fixed") === nothing || append!(l, [card("HRVFXCST", p("fixed")), card("PCTFXCST", p("fixed"))])
     p("cost") === nothing || push!(l, card("HRVVRCST", p("cost"), 2, 0, 999)); p("price") === nothing || push!(l, card("HRVRVN", p("price"), 2, or(p("pdmin"), 0), "ALL")); p("plant") === nothing || push!(l, card("PLANTCST", p("plant"), 7)); block("ECON", l); end
@@ -280,9 +290,9 @@ const ACTIVITY_GROUPS = [("cut", "Cut some trees"), ("harvest", "Harvest"), ("gr
 "Conditions under which an activity happens: the text of the FVS expression, and the years to wait until it may happen again."
 const CONDITIONS = [
     (id = "crowded", title = "the stand is crowded", keyword = "BBA GT …", fields = [fd("ba", "Basal area above", "number", 150; unit = "sq ft/acre", term = "Basal area")], wait = 20, text = p -> "BBA GT $(shown(p("ba")))"),
-    (id = "sdi", title = "the density index is high", keyword = "BSDI GT …", fields = [fd("sdi", "Density index above", "number", 300; term = "Stand density index"), fd("kind", "Way to count", "choice", "BSDI"; options = opt("BSDI" => "Reineke", "BSDI2" => "Zeide"), more = true)], wait = 20, text = p -> "$(p("kind")) GT $(shown(p("sdi")))"),
+    (id = "sdi", title = "the density index is high", keyword = "BSDI GT …", fields = [fd("sdi", "Density index above", "number", 300; unit = "SDI", term = "Stand density index"), fd("kind", "Way to count", "choice", "BSDI"; options = opt("BSDI" => "Reineke", "BSDI2" => "Zeide"), more = true)], wait = 20, text = p -> "$(p("kind")) GT $(shown(p("sdi")))"),
     (id = "maxsdi", title = "it is close to the most the ground can carry", keyword = "BSDI/BSDIMAX", fields = [fd("share", "Above this share of the maximum", "slider", 60; unit = "%", min = 10, max = 100, term = "Maximum stand density index")], wait = 20, text = p -> "BSDI GT BSDIMAX*$(shown(p("share") / 100))"),
-    (id = "rd", title = "the relative density is high", keyword = "BRDEN GT …", fields = [fd("rd", "Relative density above", "number", 50)], wait = 20, text = p -> "BRDEN GT $(shown(p("rd")))"),
+    (id = "rd", title = "the relative density is high", keyword = "BRDEN GT …", fields = [fd("rd", "Relative density above", "number", 50; unit = "relative density")], wait = 20, text = p -> "BRDEN GT $(shown(p("rd")))"),
     (id = "big", title = "the trees are big enough", keyword = "BADBH GE …", fields = [fd("d", "Mean diameter at least", "number", 14; unit = "in", term = "Quadratic mean diameter")], wait = 100, text = p -> "BADBH GE $(shown(p("d")))"),
     (id = "age", title = "the stand has a certain age", keyword = "AGE", fields = [fd("from", "From", "number", 80; unit = "years", term = "Stand age"), fd("to", "to below", "number", 999; unit = "years")], wait = 100, text = p -> "AGE GE $(shown(p("from"))) AND AGE LT $(shown(p("to")))"),
     (id = "mai", title = "growth has passed its peak", keyword = "PAI LT MAI", fields = [fd("share", "This period's growth is below", "slider", 100; unit = "% of the average growth", min = 50, max = 150, term = "Mean annual increment")], wait = 50, text = p -> "AGE GT 0 AND PAI LT $(shown(p("share") / 100))*MAI"),

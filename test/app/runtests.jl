@@ -83,7 +83,7 @@ end
     api("POST", "$P/groups"; body = Dict("ids" => ["MINE"], "add" => ["New"])); @test [x["id"] for x in api("GET", "$P/stands?groups=New")["stands"]] == ["MINE"]
     @test api("GET", "$P/stands?q=" * HTTP.escapeuri("MINE, BEAR_CREEK,nobody"))["total"] == 2
     db = api("GET", "$P/data"); @test up("copy.db", db)["kind"] == "data"; x = A.xlsx_bytes(["FVS_StandInit" => (["Stand_ID", "Variant", "Inv_Year"], [["FROM_XLSX", "IE", 2020]]), "FVS_TreeInit" => (["Stand_ID", "Species", "DBH"], [["FROM_XLSX", "DF", 9.5]])])
-    u = up("book.xlsx", x); @test u["kind"] == "data"; r = api("POST", "$P/import"; body = Dict("kind" => "data", "token" => u["token"], "file" => u["file"])); @test r == Dict("stands" => 1, "skipped" => 0); @test api("GET", "$P/stand?id=FROM_XLSX")["look"]["live"] == 1
+    u = up("book.xlsx", x); @test u["kind"] == "data"; r = api("POST", "$P/import"; body = Dict("kind" => "data", "token" => u["token"], "file" => u["file"])); @test r["stands"] == 1 && r["skipped"] == 0; @test api("GET", "$P/stand?id=FROM_XLSX")["look"]["live"] == 1
     @test fails("POST", "$P/upload?name=x.accdb"; raw = UInt8[1]) == 415; @test fails("POST", "$P/upload?name=x.csv"; raw = Vector{UInt8}("a,b\n1,2\n")) == 400; api("DELETE", "$P/stand?id=FROM_XLSX"); @test fails("GET", "$P/stand?id=FROM_XLSX") == 404
     c = up("clim.csv", "Stand,Scenario,Year,mat,map\nMINE,CGCM3_A2,1990,3.7,876\nMINE,CGCM3_A2,2030,4.9,860\n"); @test c["kind"] == "climate" && c["scenarios"] == ["CGCM3_A2"]; api("POST", "$P/import"; body = Dict("kind" => "climate", "token" => c["token"], "file" => c["file"])); @test api("GET", P)["climates"] == ["CGCM3_A2"]
     @test occursin("../../FVS_Climate.csv", api("POST", "$P/keywords"; body = plan(act("climate", Dict("scenario" => "CGCM3_A2"))))["text"])
@@ -130,7 +130,7 @@ function read_until(token, o); r = api("POST", "$P/source/$token"; body = o); wh
         # the stands of the project, by the same questions
         r = read_until("project", Dict("op" => "map", "table" => T, "filter" => Dict("q" => "S1"), "box" => [0, 0, 1, 1], "cell" => 1)); @test r["result"]["fit"] == 2 && sums(r["result"]) == 2; @test fails("POST", "$P/source/project"; body = Dict("op" => "copy", "table" => T)) == 400; api("DELETE", "$P/source/project")
         # with an index; named stands come with or without trees; a wrong choice; what is there already stays
-        tk = take("sub/quick.db")["token"]; r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("names" => ["S1", "S2", "S6"])))["result"]; @test r == Dict("stands" => 3, "trees" => 6, "bare" => 1); @test api("POST", "$P/import"; body = Dict("kind" => "data", "token" => tk, "file" => "chosen.db")) == Dict("stands" => 2, "skipped" => 1)
+        tk = take("sub/quick.db")["token"]; r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("names" => ["S1", "S2", "S6"])))["result"]; @test r == Dict("stands" => 3, "trees" => 6, "bare" => 1); @test api("POST", "$P/import"; body = Dict("kind" => "data", "token" => tk, "file" => "chosen.db")) == Dict("stands" => 2, "skipped" => 1, "nameless" => 0, "doubled" => 0)
         tk = take("sub/quick.db")["token"]; @test read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("variant" => "IE", "limit" => 7)))["result"]["trees"] == 21; r = read_until(tk, Dict("op" => "copy", "table" => T, "filter" => Dict("variant" => "XX"))); @test r["state"] == "failed" && r["message"] == "No stand fits."
         @test fails("POST", "$P/source/$tk"; body = Dict("op" => "copy", "table" => "sqlite_master", "filter" => Dict())) == 400; @test fails("POST", "$P/source/../x"; body = Dict("op" => "list")) in (400, 404)
         api("DELETE", "$P/source/$tk"); @test fails("GET", "$P/source/$tk") == 404 && isempty(app.reader.workers) && !isdir(joinpath(APP_ROOT, P[4:end], "uploads", tk))                                                                              # stopped, nothing left
@@ -140,7 +140,10 @@ function read_until(token, o); r = api("POST", "$P/source/$token"; body = o); wh
     finally foreach(d -> chmod(d, 0o755), (FILES, joinpath(FILES, "sub"))) end
     u = api("POST", "$P/upload?name=quick.db"; raw = read(joinpath(FILES, "sub", "quick.db"))); @test u["all"] && !haskey(u, "place") && read_until(u["token"], Dict("op" => "fit", "table" => "FVS_StandInit_Cond", "filter" => Dict("state" => 13)))["result"]["fit"] == 1000           # the same choice for an upload
     mv(joinpath(FILES, "wal.db"), joinpath(FILES, "busy.db")); write(joinpath(FILES, "busy.db-wal"), "x"); @test fails("POST", "$P/take"; body = Dict("path" => "busy.db")) in (400, 409)
-    for (x, _) in [(x["id"], 0) for x in api("GET", "$P/stands?table=FVS_StandInit_Cond")["stands"]]; api("DELETE", "$P/stand?id=$x&table=FVS_StandInit_Cond"); end
+    # stands of a second table: found by number in the order asked for, taken out one by one or together, with their trees; the other table stays
+    F = "FVS_StandInit_Cond"; l = api("GET", "$P/stands?table=$F")["stands"]; own = api("GET", "$P/stands")["total"]; ids = [x["id"] for x in l]; @test length(ids) >= 12
+    named(ids) = [x["id"] for x in api("POST", "$P/stands/named"; body = Dict("table" => F, "ids" => ids))["stands"]]; @test named([ids[5], "nobody", ids[2]]) == ids[[5, 2]] && isempty(named([]))
+    api("DELETE", "$P/stand?id=$(ids[1])&table=$F"); @test named(ids) == ids[2:end]; @test api("POST", "$P/stands/delete"; body = Dict("table" => F, "ids" => ids))["deleted"] == length(ids) - 1; @test api("GET", "$P/stands?table=$F")["total"] == 0 && api("GET", "$P/table?name=FVS_TreeInit_Cond")["total"] == 0 && api("GET", "$P/stands")["total"] == own
     old = app.files; app.files = joinpath(FILES, "gone"); @test isempty(api("GET", "/files")) && api("GET", "/catalog")["files"] == "" && refuse_all(); app.files = nothing; @test isempty(api("GET", "/files")) && refuse_all(); app.files = old
 end
 @testset "plans become keyword files" begin
@@ -164,6 +167,25 @@ end
     _, _, o = run_plan(plan(act("wildfire"))); @test last(rows(o))["tpa"] < last(rows(o, "untreated"))["tpa"]; @test any(p -> p["stage"] == "fire", o["plan"]["pictures"])
     _, _, o = run_plan(plan(act("money"), act("clearcut"))); @test maximum(something(get(r, "income", nothing), 0) for r in rows(o)) > 0
     _, _, o = run_plan(plan(act("thin_below", Dict("measure" => "ba", "ba" => 60); to = "stand:MOOSE_RIDGE"); stands = [Dict("id" => "BEAR_CREEK"), Dict("id" => "MOOSE_RIDGE", "copies" => 2)])); c = o["plan"]["cases"]; @test length(c) == 3; @test [any(r -> r["stage"] == 1, q["rows"]) for q in c] == [false, true, true]
+    # measured in different years: they begin together in the latest one, so that there is a mean
+    api("POST", "$P/stand"; body = Dict("id" => nothing, "values" => Dict("Stand_ID" => "LATER", "Variant" => "IE", "Inv_Year" => 2031, "Num_Plots" => 1, "Basal_Area_Factor" => 0, "Inv_Plot_Size" => 1, "Brk_DBH" => 999))); api("POST", "$P/table"; body = Dict("table" => "FVS_TreeInit", "add" => [Dict("Stand_ID" => "LATER", "Plot_ID" => 1, "Tree_Count" => 200, "Species" => "DF", "DBH" => 9)]))
+    two = [Dict("id" => "BEAR_CREEK"), Dict("id" => "LATER")]; id, _, o = run_plan(plan(; stands = two, time = Dict("end" => 2071, "step" => 10))); @test [r["year"] for r in rows(o)] == [2031, 2041, 2051, 2061, 2071]; c = o["plan"]["cases"]; acres = sum(q["weight"] for q in c); @test rows(o)[1]["ba"] ≈ sum(q["weight"] * only(r for r in q["rows"] if r["year"] == 2031)["ba"] for q in c) / acres
+    # trees by size: the mean of the runs of a stand, and the weights for the mean of the stands
+    z = [r for r in api("GET", "$P/plans/$id/sizes?width=2") if r["what"] == "standing" && r["year"] == 2041]; @test sum(r["tpa"] * r["weight"] for r in z) / acres ≈ rows(o)[2]["tpa"] rtol = 0.01
+    id, _, o = run_plan(plan(; stands = [Dict("id" => "LATER", "copies" => 3)])); z = [r for r in api("GET", "$P/plans/$id/sizes?width=2") if r["what"] == "standing" && r["year"] == 2041]; @test length(o["plan"]["cases"]) == 3 && all(r -> r["weight"] == 3, z); @test sum(r["tpa"] for r in z) ≈ only(r for r in rows(o) if r["year"] == 2041)["tpa"] rtol = 0.01
+    # species written as FIA number or PLANTS symbol
+    @test [A.code_of(A.species_codes("IE"), x) for x in ("202", "0202", " psme", "DF", "999")] == ["DF", "DF", "DF", "DF", "999"]
+    _, _, o = run_plan(plan(; stands = two, time = Dict("end" => 2071, "step" => 10, "start" => 2041))); @test [r["year"] for r in rows(o)] == [2041, 2051, 2061, 2071]; api("DELETE", "$P/stand?id=LATER")
+end
+@testset "results of changed data are old" begin
+    api("POST", "$P/stand"; body = Dict("id" => nothing, "values" => Dict("Stand_ID" => "EDITED", "Variant" => "IE", "Inv_Year" => 2025, "Num_Plots" => 1, "Basal_Area_Factor" => 0, "Inv_Plot_Size" => 10, "Brk_DBH" => 999)))
+    api("POST", "$P/table"; body = Dict("table" => "FVS_TreeInit", "add" => [Dict("Stand_ID" => "EDITED", "Plot_ID" => 1, "Tree_ID" => 1, "Tree_Count" => 20, "Species" => "DF", "DBH" => 9)]))
+    id, r, o = run_plan(plan(; stands = [Dict("id" => "EDITED")])); old() = api("GET", "$P/plans/$id")["state"]["stale"]; @test r["state"] == "done" && !old()
+    api("POST", "$P/table"; body = Dict("table" => "FVS_TreeInit", "add" => [Dict("Stand_ID" => "CEDAR_HOLLOW", "Plot_ID" => 1, "Tree_ID" => 9999, "Tree_Count" => 1, "Species" => "DF", "DBH" => 9)])); @test !old()       # another stand
+    row = api("GET", "$P/stand?id=EDITED")["trees"]["rows"][1][1]; api("POST", "$P/table"; body = Dict("table" => "FVS_TreeInit", "set" => [Dict("row" => row, "column" => "DBH", "value" => 20)])); @test old()
+    r = api("POST", "$P/plans/$id/run"; body = Dict()); while r["state"] in ("waiting", "running"); sleep(0.05); r = api("GET", "$P/plans/$id/run"); end; @test !old(); q = api("GET", "$P/plans/$id/outcome"); @test rows(q)[1]["qmd"] > rows(o)[1]["qmd"] + 5
+    f = joinpath(A.plan_dir(joinpath(APP_ROOT, basename(P)), id), "status.json"); j = JSON.parsefile(f); delete!(j, "data"); write(f, JSON.json(j)); @test !old()                                 # results of release 0.4.2
+    api("DELETE", "$P/stand?id=EDITED")
 end
 @testset "keyword files by hand" begin
     k = api("POST", "$P/keywords"; body = plan())["text"]; bad = replace(k, "PROCESS" => "DATABASE\nSQLOUT\nDROP TABLE FVS_Cases\nENDSQL\nEND\nPROCESS"; count = 1); id = api("POST", "$P/plans"; body = Dict("title" => "h", "mode" => "keywords", "keywords" => bad, "variant" => "IE", "stands" => []))["id"]
@@ -177,4 +199,4 @@ end
     _, r, _ = run_plan(plan()); @test r["state"] == "done"                                                                                # the model runs again after a stop
 end
 end
-A.close!(app.jobs); A.close!(app.reader); close(server)
+A.close!(app.jobs); A.close!(app.converter); A.close!(app.reader); close(server)

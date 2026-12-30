@@ -88,3 +88,27 @@ To run a stand in the current folder:
 ```bash
 podman run --rm --userns=keep-id -v "$PWD:/work:Z" ghcr.io/bahaelaila7/fvsjl run stand.key --variant IE
 ```
+
+### FIA databases with Podman
+
+The web app with a folder of databases, for example the state files of the [FIA DataMart](https://research.fs.usda.gov/products/dataandtools/fia-datamart), in `~/FIA`:
+
+```bash
+podman run --rm --userns=keep-id --security-opt label=disable -p 127.0.0.1:8425:8425 \
+  -v ~/FVSjl-projects:/data -v ~/FIA:/files:ro ghcr.io/bahaelaila7/fvsjl
+```
+
+`--security-opt label=disable` replaces `:Z` here: the container can read the databases without a change to the SELinux labels of their folder. The files must be in the folder itself or in its
+subfolders; links to files elsewhere are not followed. In the app, select **Stands** and **Bring a file**; the databases are listed below “Or take a file from your folder”. A project takes up to 5,000 stands
+at a time.
+
+## “403 Forbidden” or “denied” during the download
+
+The image is public, and downloading it requires no login. Docker and Podman nevertheless send a login for `ghcr.io` if one is saved, and GitHub refuses the download if that login has expired.
+Remove the saved login with `docker logout ghcr.io` or `podman logout ghcr.io`. Podman also reads the logins saved by Docker in `~/.docker/config.json`, which `podman logout` does not remove. The following
+commands download the image without using any saved login:
+
+```bash
+echo '{}' > /tmp/noauth.json
+podman pull --authfile /tmp/noauth.json ghcr.io/bahaelaila7/fvsjl
+```

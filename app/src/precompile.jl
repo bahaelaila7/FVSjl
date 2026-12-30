@@ -1,6 +1,6 @@
 # Compile what the first visit needs, so that the page answers at once. Only when Julia builds the package.
 function first_visit(root)
-    app = App(realpath(root), ReentrantLock(), Jobs(1), 0, "k"^32, Dict{String,Any}(), Jobs(1; script = "reader.jl", least = 0), root); id = sample_project(app); app.port = 1; answers = Int[]
+    app = App(realpath(root), ReentrantLock(), Jobs(1), 0, "k"^32, Dict{String,Any}(), Jobs(1; least = 0), Jobs(1; script = "reader.jl", least = 0), root); id = sample_project(app); app.port = 1; answers = Int[]
     ask_(method, target, body = nothing) = begin
         h = ["Host" => "127.0.0.1:1", "Cookie" => "fvsjl_key_1=" * app.key, "X-FVSjl" => "app", "Content-Type" => "application/json"]
         r = handle(app, HTTP.Request(method, target, h, body === nothing ? UInt8[] : Vector{UInt8}(JSON.json(body)))); push!(answers, r.status); r

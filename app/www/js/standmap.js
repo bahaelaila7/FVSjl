@@ -2,11 +2,17 @@
 import { h, fill, icon, api, post, num, plural, busy, later, oops } from "./util.js";
 import { P, variant } from "./state.js";
 
-let data; export const places = () => data ??= fetch("/map.json").then(r => r.json()).then(d => ({ ...d, types: new Map(d.type), counties: new Map(d.county.map(c => [c[0] * 1000 + c[1], c[2]])), names: new Map(d.state.filter(s => s[0]).map(s => [s[0], s[1]])) })).catch(e => { data = undefined; throw e; });
+let data; export const places = () => data ??= fetch("/map.json").then(r => r.json()).then(d => ({ ...d, types: new Map(d.type), countyNames: new Map(d.county.map(c => [c[0] * 1000 + c[1], c[2]])), names: new Map(d.state.filter(s => s[0]).map(s => [s[0], s[1]])) })).catch(e => { data = undefined; throw e; });
 const wx = o => (o + 180) / 360, wy = a => (1 - Math.asinh(Math.tan(a * Math.PI / 180)) / Math.PI) / 2; export const world = (lat, lon) => ({ x: wx(lon), y: wy(lat) });
 let shapes; const paths = async () => shapes ??= places().then(d => {
   const path = lines => { const p = new Path2D(); for (const l of lines) { let x = l[0], y = l[1]; p.moveTo(wx(x / 1000), wy(y / 1000)); for (let i = 2; i < l.length; i += 2) { x += l[i]; y += l[i + 1]; p.lineTo(wx(x / 1000), wy(y / 1000)); } } return p; };
   const label = (n, x, y) => ({ n, x: wx(x / 1000), y: wy(y / 1000) }); return { land: path(d.land), states: path(d.states), counties: path(d.counties), state: d.state.map(s => label(s[1], s[2], s[3])), county: d.county.filter(c => c.length > 3).map(c => label(c[2], c[3], c[4])) };
+});
+
+let traced; /** The same outlines as lists of points between 0 and 1, each with its box [west, north, east, south]: for the map of the project, which is drawn as SVG. */
+export const outlines = async () => traced ??= Promise.all([places(), paths()]).then(([d, names]) => {
+  const line = l => { const p = [], b = [9, 9, -9, -9]; let x = 0, y = 0; for (let i = 0; i < l.length; i += 2) { x += l[i]; y += l[i + 1]; const q = [wx(x / 1000), wy(y / 1000)]; p.push(q); b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } return { p, b }; };
+  return { land: d.land.map(line), states: d.states.map(line), counties: d.counties.map(line), state: names.state, county: names.county };
 });
 
 /** Questions about the stands of a database, one after the other, because one process answers them. `filter()` gives what to look for. */
@@ -48,7 +54,7 @@ export function standMap({ ask, marks, take, leave, chosen, most, with_trees = (
   }
   const radius = n => n === 1 ? 6.5 : 11 + 3 * Math.log10(n);
   let known; places().then(d => { known = d; words(); }).catch(() => 0);
-  const and = l => l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0], where = () => { const p = got.places.filter(q => q[0] > 0); if (!known || !p.length || p.length > 59) return ""; const st = [...new Set(p.map(q => q[0]))], s = c => known.names.get(c) || "state " + c; return " in " + (st.length === 1 && p.length <= 3 && p.every(q => q[1] > 0) ? `${and(p.map(q => known.counties.get(q[0] * 1000 + q[1]) || "county " + q[1]))}, ${s(st[0])}` : st.length <= 4 ? and(st.map(s)) : "") + (st.length > 4 ? plural(st.length, "state") : ""); };
+  const and = l => l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0], where = () => { const p = got.places.filter(q => q[0] > 0); if (!known || !p.length || p.length > 59) return ""; const st = [...new Set(p.map(q => q[0]))], s = c => known.names.get(c) || "state " + c; return " in " + (st.length === 1 && p.length <= 3 && p.every(q => q[1] > 0) ? `${and(p.map(q => known.countyNames.get(q[0] * 1000 + q[1]) || "county " + q[1]))}, ${s(st[0])}` : st.length <= 4 ? and(st.map(s)) : "") + (st.length > 4 ? plural(st.length, "state") : ""); };
   const words = () => { if (!got || mode) return; const one = got.groups.filter(g => g[2] === 1).length, more = got.groups.length - one, m = marks().length; says.textContent = (got.view ? `In view: ${plural(got.view, "stand")}${where()}${more ? `, shown as ${plural(more, "group")}${one ? ` and ${plural(one, "single point")}` : ""}` : ""}.` : got.fit ? "No stand in this part of the map." : "No stand fits.") + (got.none ? ` ${plural(got.none, "stand has", "stands have")} no position and ${got.none === 1 ? "is" : "are"} only in the list.` : "") + (m ? ` ${num(m)} chosen.` : ""); };
   async function load() {
     if (!v || !W || !el.isConnected) return; const me = ++serial, [w, n] = back(-40, -40), [e, s] = back(W + 40, H + 40); wait.hidden = false;

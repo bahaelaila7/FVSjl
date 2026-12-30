@@ -16,6 +16,7 @@ mutable struct App
     port::Int
     key::String                        # known only to the user who started the app, see server.jl
     cache::Dict{String,Any}
+    converter::Any                     # converts files while the jobs run, see jobs.jl
     reader::Any                        # reads large databases, see source.jl
     files::Union{Nothing,String}       # folder of the user that the app may read
 end
@@ -27,11 +28,11 @@ function safe_name(s)
     return String(s)
 end
 "A folder name made from a title, not used in `dir` yet."
-function new_name(dir, title, default)
+function new_name(dir, title, default; ext = "")
     plain = replace(Base.Unicode.normalize(String(title); stripmark = true), r"[^A-Za-z0-9]+" => "-")
     b = lowercase(String(strip(first(plain, 40), '-'))); (occursin(_NAME, b) && !occursin(r"^(con|prn|aux|nul|com\d|lpt\d)$", b)) || (b = default)
     n = b; k = 2
-    while ispath(joinpath(dir, n)); n = "$b-$k"; k += 1; end
+    while ispath(joinpath(dir, n * ext)); n = "$b-$k"; k += 1; end
     return n
 end
 
@@ -65,7 +66,9 @@ function project_info(app::App, id)
     return Dict("id" => id, "title" => get(j, "title", id), "note" => get(j, "note", ""), "stands" => isfile(data_db(d)) ? stand_count(d) : 0, "plans" => length(plans),
         "changed" => isempty(t) ? get(j, "created", "") : maximum(t), "folder" => d, "climates" => isfile(climate_file(d)) ? climate_scenarios(parse_csv(read(climate_file(d), String))) : String[])
 end
-project_list(app::App) = sort!([project_info(app, n) for n in readdir(app.root) if occursin(_NAME, n) && isfile(joinpath(app.root, n, "project.json"))]; by = x -> x["changed"], rev = true)
+"A project that is damaged is listed too; it must not keep the user from the others."
+listed(app, n) = try project_info(app, n) catch e; @warn "The project $n cannot be read" exception = e; Dict("id" => n, "title" => n, "note" => "", "stands" => 0, "plans" => 0, "changed" => "", "folder" => joinpath(app.root, n), "climates" => String[], "broken" => true) end
+project_list(app::App) = sort!([listed(app, n) for n in readdir(app.root) if occursin(_NAME, n) && isfile(joinpath(app.root, n, "project.json"))]; by = x -> x["changed"], rev = true)
 
 function create_project(app::App, title; note = "")
     title = String(strip(String(title))); isempty(title) && throw(Problem(400, "Give the project a name."))
@@ -108,14 +111,32 @@ function plan_list(dir)
     end
     return sort!(out; by = x -> x["created"])
 end
-"What is known about the results: `never`, `done`, `failed`, `cancelled`; `stale` when the plan was changed afterwards."
+"What is known about the results: `never`, `done`, `failed`, `cancelled`; `stale` when the plan or the data of its stands were changed afterwards."
 function plan_state(pd, j = read_json(joinpath(pd, "plan.json")))
     f = joinpath(pd, "status.json"); s = isfile(f) ? (try read_json(f) catch; Dict{String,Any}("state" => "never") end) : Dict{String,Any}("state" => "never")
-    s["stale"] = get(s, "of", "") != fingerprint(j)
+    s["stale"] = get(s, "of", "") != fingerprint(j) || (haskey(s, "data") && s["data"] != data_print(dirname(dirname(pd)), j))        # results of an older release do not say on which data they rest
     return s
 end
 "Changes when anything changes that the results depend on."
 fingerprint(j) = string(hash(JSON.json([k => j[k] for k in sort!(collect(keys(j))) if !(k in ("changed", "created", "title", "note", "id", "state"))])); base = 16)
+
+"Changes when the stands of the plan or their trees change. A keyword file by hand may read any stand: there it is the time of the last change."
+const _PRINTS = Dict{Tuple{String,UInt64},Tuple{Float64,Int,String}}(); const _PRINTS_LOCK = ReentrantLock()
+function data_print(dir, j)
+    f = data_db(dir); isfile(f) || return ""; t, n = mtime(f), filesize(f); get(j, "mode", "plan") == "keywords" && return string(t)
+    table = something(get(j, "table", nothing), "FVS_StandInit"); ids = sort!(unique!(String[string(s["id"]) for s in get(j, "stands", [])])); k = (String(f), hash(ids, hash(string(table))))
+    old = lock(() -> get(_PRINTS, k, nothing), _PRINTS_LOCK); old !== nothing && old[1] == t && old[2] == n && return old[3]
+    p = open_db(f) do db
+        h = UInt64(0); src = stand_source(table); wanted = JSON.json(ids)
+        for name in src[1:2]
+            has_table(db, name) || continue; q = db_table(db, name); c = findfirst(x -> lowercase(x[1]) == lowercase(src[3]), db_columns(db, q)); c === nothing && continue; key = ident(db_columns(db, q)[c][1])
+            cols, rows = query(db, "SELECT * FROM $(ident(q)) WHERE CAST($key AS TEXT) IN (SELECT value FROM json_each(?)) ORDER BY rowid", [wanted]); h = hash(cols, h)
+            for r in rows, x in r; h = x === nothing || x === missing ? hash(0x7f, h) : hash(x, h); end
+        end
+        string(h; base = 16)
+    end
+    lock(() -> (length(_PRINTS) > 500 && empty!(_PRINTS); _PRINTS[k] = (t, n, p)), _PRINTS_LOCK); return p
+end
 
 function new_plan(dir, j)
     mkpath(joinpath(dir, "plans")); id = new_name(joinpath(dir, "plans"), get(j, "title", "Plan"), "plan"); mkpath(joinpath(dir, "plans", id))

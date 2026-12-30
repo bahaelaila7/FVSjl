@@ -4,6 +4,12 @@
 > current state see [CERTIFICATION_STATUS.md](CERTIFICATION_STATUS.md) and [ROADMAP.md](ROADMAP.md). Moved here unchanged from
 > those two files on 2026-12-27.
 
+## Review of the web app, 2026-12-30 (`release-publish`)
+
+After the report that FIA stands of the list were not shown on the map, the whole web app was reviewed: every page in the browser, and the server side by a second reader. About 40 faults were corrected (see the change log).
+Tests: 170 checks of the server side and 56 new ones for the faults found (`test/app/review.jl`), 50 of the browser walk, 1,204 links of the help pages. Thinnings in British Columbia were measured with the repair of
+`metric/base/evldx.f` in place, which comes with the final sweep; until then conditions and thinnings that are written as a formula have no effect in BC and ON, as in FVS.
+
 ## Version 0.4.2 of 2026-12-29 (`sweep-0.4`, `rst-1228`, `sweep-text`, `app-docs`)
 
 The pilot of the final sweep: 2,400 stands with random mixes of keywords, reports and extensions, 100 in each variant, compared with FVS in all output files. The faults of FVSjl that it showed are

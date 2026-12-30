@@ -31,6 +31,7 @@ has_table(db, name) = any(x -> lowercase(x) == lowercase(name), db_tables(db))
 function db_column(db, t, name)
     c = db_columns(db, t); i = findfirst(x -> lowercase(x[1]) == lowercase(String(name)), c); i === nothing && throw(Problem(404, "The table $t has no column $name.")); return c[i][1]
 end
+column_or(db, t, name) = (c = db_columns(db, t); i = findfirst(x -> lowercase(x[1]) == lowercase(String(name)), c); i === nothing ? nothing : c[i][1])
 function transaction(f, db)
     exec(db, "BEGIN IMMEDIATE")
     try r = f(); exec(db, "COMMIT"); return r catch; exec(db, "ROLLBACK"); rethrow() end
@@ -111,7 +112,7 @@ function stand_list(dir; table = "", q = "", variant = "", groups = String[], al
         src = stand_source(table); has_table(db, src[1]) || return none
         t = db_table(db, src[1]); cols = Dict(lowercase(c[1]) => c[1] for c in db_columns(db, t)); key = get(cols, lowercase(src[3]), nothing); key === nothing && return none
         pick(c) = haskey(cols, lowercase(c)) ? ident(cols[lowercase(c)]) : "NULL"
-        cond = String[]; args = Any[]
+        cond = String["$(ident(key)) IS NOT NULL AND $(ident(key)) <> ''"]; args = Any[]                # a row without a name is no stand
         if occursin(',', q)                                        # a list of names
             names = unique(filter(!isempty, strip.(split(q, ',')))); length(names) > 5000 && throw(Problem(400, "At most 5000 names at once.")); marks = join(fill("?", length(names)), ",")
             push!(cond, "($(ident(key)) IN ($marks) OR $(pick("Stand_ID")) IN ($marks))"); append!(args, String.(names)); append!(args, String.(names)); q = ""
@@ -128,13 +129,13 @@ function stand_list(dir; table = "", q = "", variant = "", groups = String[], al
         tt = has_table(db, src[2]) ? db_table(db, src[2]) : nothing
         joined = tt !== nothing && any(c -> lowercase(c[1]) == lowercase(src[3]), db_columns(db, tt))
         trees = joined ? "(SELECT count(*) FROM $(ident(tt)) x WHERE x.$(ident(src[3])) = s.$(ident(key)))" : "NULL"
-        _, rows = query(db, "SELECT $(ident(key)), $(pick("Stand_ID")), upper(trim($(pick("Variant")))), $(pick("Inv_Year")), $(pick("Groups")), $(pick("Age")), $(pick("Latitude")), $(pick("Longitude")), $(pick("Sam_Wt")), $trees FROM $(ident(t)) s$filter_ ORDER BY rowid LIMIT ? OFFSET ?", [args; limit; offset])
+        _, rows = query(db, "SELECT $(ident(key)), $(startswith(src[3], "StandPlot") ? "coalesce($(pick("StandPlot_ID")), $(pick("Stand_ID")))" : pick("Stand_ID")), upper(trim($(pick("Variant")))), $(pick("Inv_Year")), $(pick("Groups")), $(pick("Age")), $(pick("Latitude")), $(pick("Longitude")), $(pick("Sam_Wt")), $trees FROM $(ident(t)) s$filter_ ORDER BY rowid LIMIT ? OFFSET ?", [args; limit; offset])
         gs = Dict{String,Int}()
         haskey(cols, "groups") && for r in query(db, "SELECT $(ident(cols["groups"])), count(*) FROM $(ident(t)) GROUP BY 1")[2], g in groups_of(r[1]); gs[g] = get(gs, g, 0) + r[2]; end
         vs = haskey(cols, "variant") ? query(db, "SELECT upper(trim($(ident(cols["variant"])))), count(*) FROM $(ident(t)) GROUP BY 1 ORDER BY 1")[2] : []
         return Dict("table" => src[1], "tables" => have, "total" => total, "variants" => [Dict("code" => something(v[1], ""), "count" => v[2]) for v in vs],
             "groups" => [Dict("name" => g, "count" => gs[g]) for g in sort!(collect(keys(gs)))],
-            "stands" => [Dict("id" => string(r[1]), "name" => string(something(r[2], r[1])), "variant" => something(r[3], ""), "year" => r[4], "groups" => groups_of(r[5]), "age" => r[6], "lat" => r[7], "lon" => r[8],
+            "stands" => [Dict("id" => string(r[1]), "name" => string(something(r[2], r[1], "")), "variant" => something(r[3], ""), "year" => r[4], "groups" => groups_of(r[5]), "age" => r[6], "lat" => r[7], "lon" => r[8],
                 "weight" => r[9], "trees" => r[10], "table" => src[1]) for r in rows])
     end
 end
@@ -152,22 +153,35 @@ function stand_detail(dir, id; table = "FVS_StandInit")
         return Dict("id" => id, "stand" => stand, "table" => t, "trees" => Dict("table" => src[2], "columns" => tc, "rows" => tr), "look" => first_look(stand, tc, tr))
     end
 end
+"The code of the region for a species that is written as code, FIA number or PLANTS symbol; an unknown one stays as it is."
+const _CODES = Dict{String,Dict{String,String}}(); const _CODES_LOCK = ReentrantLock()
+function species_codes(variant)
+    known_variant(variant) || return Dict{String,String}()
+    lock(_CODES_LOCK) do; get!(_CODES, variant) do
+        d = Dict{String,String}(); l = species(variant)
+        for k in ("plants", "fia", "code"), s in l; d[uppercase(string(s[k]))] = s["code"]; end        # the code last: it counts most
+        d
+    end; end
+end
+code_of(codes, x) = (s = uppercase(strip(string(x))); n = tryparse(Int, s); get(codes, s, n === nothing ? s : get(codes, string(n), s)))
 num(x) = x isa Real ? Float64(x) : x isa AbstractString ? tryparse(Float64, strip(x)) : nothing
 function first_look(stand, tc, tr)
     s = Dict(lowercase(k) => v for (k, v) in stand); ix = Dict(lowercase(c) => i for (i, c) in enumerate(tc)); g(r, n) = haskey(ix, n) ? r[ix[n]] : nothing
     sv(k, default) = something(num(get(s, k, nothing)), default)
-    baf = sv("basal_area_factor", 40.0); size = sv("inv_plot_size", 300.0); brk = sv("brk_dbh", 5.0); plots = max(sv("num_plots", Float64(length(unique(g(r, "plot_id") for r in tr)))), 1.0)
+    v_ = uppercase(strip(string(something(get(s, "variant", nothing), "")))); metric = v_ in METRIC; kb = metric ? 0.00007854 : 0.005454154; step = metric ? 5 : 2        # cm, m²/ha
+    baf, size, brk = sv.(("basal_area_factor", "inv_plot_size", "brk_dbh"), metric ? (40 * 0.2296, 300 * 2.471, 5 * 2.54) : (40.0, 300.0, 5.0)); plots = max(sv("num_plots", Float64(length(unique(g(r, "plot_id") for r in tr)))), 1.0)
+    codes = species_codes(v_)
     classes = Dict{Tuple{Int,String},Vector{Float64}}(); tpa = ba = 0.0; live = 0; dead = 0; trees = Dict{String,Any}[]
     for r in tr
         d = something(num(haskey(ix, "diameter") ? g(r, "diameter") : g(r, "dbh")), 0.0); n = something(num(g(r, "tree_count")), 1.0); n <= 0 && (n = 1.0)
         something(num(g(r, "history")), 1.0) >= 6 && (dead += 1; continue)
-        live += 1; sp = strip(string(something(g(r, "species"), "?")))
-        e = d < brk || baf == 0 ? n * size / plots : baf < 0 ? n * -baf / plots : n * baf / (0.005454154 * d^2) / plots
-        a = 0.005454154 * d^2 * e; tpa += e; ba += a
-        v = get!(() -> [0.0, 0.0], classes, (d <= 0 ? 0 : floor(Int, d / 2) * 2, sp)); v[1] += e; v[2] += a
+        live += 1; sp = code_of(codes, something(g(r, "species"), "?"))
+        e = d < brk || baf == 0 ? n * size / plots : baf < 0 ? n * -baf / plots : n * baf / (kb * d^2) / plots
+        a = kb * d^2 * e; tpa += e; ba += a
+        v = get!(() -> [0.0, 0.0], classes, (d <= 0 ? 0 : floor(Int, d / step) * step, sp)); v[1] += e; v[2] += a
         push!(trees, Dict("sp" => sp, "d" => d, "h" => num(g(r, "ht")), "n" => e))
     end
-    return Dict("tpa" => tpa, "ba" => ba, "qmd" => tpa > 0 ? sqrt(ba / tpa / 0.005454154) : 0.0, "live" => live, "dead" => dead, "trees" => first(trees, 2000),
+    return Dict("tpa" => tpa, "ba" => ba, "qmd" => tpa > 0 ? sqrt(ba / tpa / kb) : 0.0, "step" => step, "live" => live, "dead" => dead, "trees" => first(trees, 2000),
         "classes" => [Dict("from" => k[1], "species" => k[2], "tpa" => v[1], "ba" => v[2]) for (k, v) in sort!(collect(classes); by = first)])
 end
 
@@ -186,7 +200,7 @@ end
 
 "Save the form of a stand. `id`: its present name, `nothing` for a new one."
 function save_stand(dir, id, values)
-    v = Dict{String,Any}(values)
+    known_ = Dict(lowercase(f[1]) => f[1] for f in STAND_FIELDS); v = Dict{String,Any}(get(known_, lowercase(k), k) => x for (k, x) in values)      # an imported table may write them otherwise
     if id !== nothing                                                # only what changed was sent: the rest stays
         old = Dict(lowercase(k) => x for (k, x) in stand_detail(dir, id)["stand"])
         for k in ("Stand_ID", "Variant", "Inv_Year", "Groups"); haskey(v, k) || (v[k] = get(old, lowercase(k), nothing)); end
@@ -194,7 +208,7 @@ function save_stand(dir, id, values)
     text(k) = strip(string(something(get(v, k, nothing), ""))); name = String(text("Stand_ID"))
     occursin(r"^[^\s'\"%][^'\"%\r\n]{0,25}$", name) || throw(Problem(400, "The stand needs a name of 1 to 26 characters, without quotes and percent signs."; field = "Stand_ID"))
     variant = uppercase(text("Variant")); known_variant(variant) || throw(Problem(400, "Choose the region of the stand."; field = "Variant"))
-    y = num(get(v, "Inv_Year", nothing)); y !== nothing && 1800 <= y <= 2200 || throw(Problem(400, "Give the year in which the trees were measured."; field = "Inv_Year"))
+    y = num(get(v, "Inv_Year", nothing)); y !== nothing && isinteger(y) && 1800 <= y <= 2200 || throw(Problem(400, "Give the year in which the trees were measured."; field = "Inv_Year"))
     v["Stand_ID"] = name; v["Variant"] = variant; haskey(v, "Groups") || (v["Groups"] = "All_Stands")
     kinds = Dict(f[1] => f[2] for f in STAND_FIELDS)
     for (k, x) in v
@@ -214,16 +228,34 @@ function save_stand(dir, id, values)
             if id === nothing
                 exec(db, "INSERT INTO $(ident(t)) (" * join(names, ", ") * ") VALUES (" * join(fill("?", length(ks)), ", ") * ")", vals)
             else
-                exec(db, "UPDATE $(ident(t)) SET " * join((n * " = ?" for n in names), ", ") * " WHERE Stand_ID = ?", [vals; id])
-                id != name && has_table(db, "FVS_TreeInit") && exec(db, "UPDATE FVS_TreeInit SET Stand_ID = ? WHERE Stand_ID = ?", [name, id])
+                exec(db, "UPDATE $(ident(t)) SET " * join((n * " = ?" for n in names), ", ") * " WHERE rowid = (SELECT min(rowid) FROM $(ident(t)) WHERE Stand_ID = ?)", [vals; id])      # of several rows with one name the page shows the first
+                n_ = one(db, "SELECT count(*) FROM $(ident(t)) WHERE Stand_ID = ?", [id]); id != name && n_ == 0 && has_table(db, "FVS_TreeInit") && exec(db, "UPDATE FVS_TreeInit SET Stand_ID = ? WHERE Stand_ID = ?", [name, id])
             end
         end
     end
-    return name
+    id === nothing || id == name || rename_in_plans(dir, id, name); return name
 end
-delete_stand(dir, id) = open_db(data_db(dir); write = true) do db
-    transaction(db) do
-        exec(db, "DELETE FROM FVS_StandInit WHERE Stand_ID = ?", [id]); has_table(db, "FVS_TreeInit") && exec(db, "DELETE FROM FVS_TreeInit WHERE Stand_ID = ?", [id])
+"Plans name their stands: they follow when a stand gets another name."
+function rename_in_plans(dir, old, new)
+    r = joinpath(dir, "plans"); isdir(r) || return
+    for n in readdir(r)
+        f = joinpath(r, n, "plan.json"); isfile(f) || continue; j = try read_json(f) catch; continue end; lowercase(string(something(get(j, "table", nothing), "FVS_StandInit"))) == "fvs_standinit" || continue; hit = false
+        for s in something(get(j, "stands", nothing), []); s isa AbstractDict && string(get(s, "id", "")) == old && (s["id"] = new; hit = true); end
+        for a in something(get(j, "activities", nothing), []); a isa AbstractDict && get(a, "to", "") == "stand:" * old && (a["to"] = "stand:" * new; hit = true); end
+        hit && put_json(f, j)
+    end
+end
+"Take stands of one table and their trees out of the project; gives how many stands that were."
+function delete_stands(dir, table, ids)
+    src = stand_source(table)
+    open_db(data_db(dir); write = true) do db
+        has_table(db, src[1]) || throw(Problem(404, "The project has no table $(src[1]).")); t = db_table(db, src[1]); key = db_column(db, t, src[3]); n = one(db, "SELECT count(*) FROM $(ident(t))")
+        tt = has_table(db, src[2]) ? db_table(db, src[2]) : nothing; tk = tt === nothing ? nothing : findfirst(c -> lowercase(c[1]) == lowercase(src[3]), db_columns(db, tt)); from = [(tt, tk === nothing ? "" : db_columns(db, tt)[tk][1]), (t, key)]; tk === nothing && popfirst!(from)
+        spare = tk === nothing ? "" : join((" AND NOT (" * ident(k2) * " IS NOT NULL AND " * ident(k2) * " IN (SELECT " * ident(db_column(db, db_table(db, o[1]), o[3])) * " FROM " * ident(db_table(db, o[1])) * "))" for o in STAND_TABLES if o[2] == src[2] && o[1] != src[1] && has_table(db, o[1]) for k2 in [column_or(db, tt, o[3])] if k2 !== nothing && column_or(db, db_table(db, o[1]), o[3]) !== nothing))      # plots and their subplots have the same trees
+        transaction(db) do
+            for (a, k) in from, part in Iterators.partition(ids, 500); exec(db, "DELETE FROM $(ident(a)) WHERE $(ident(k)) IN (" * join(fill("?", length(part)), ",") * ")" * (a == t ? "" : spare), collect(Any, part)); end
+        end
+        return n - one(db, "SELECT count(*) FROM $(ident(t))")
     end
 end
 
@@ -326,12 +358,12 @@ end
 "Changes of a table: `set` (row, column, value), `add` (rows), `delete` (rowids), all or nothing."
 function change_table(dir, table, set, add, del)
     open_db(data_db(dir); write = true) do db
-        t = db_table(db, table); kinds = Dict(db_columns(db, t)); col(c) = haskey(kinds, c) ? c : throw(Problem(400, "The table $t has no column $c."))
+        t = db_table(db, table); kinds = Dict(db_columns(db, t)); col(c) = (x = column_or(db, t, c); x === nothing ? throw(Problem(400, "The table $t has no column $c.")) : x)
         transaction(db) do
-            for s in set; exec(db, "UPDATE $(ident(t)) SET $(ident(col(s["column"]))) = ? WHERE rowid = ?", [typed(kinds[s["column"]], s["value"]), Int(s["row"])]); end
+            for s in set; exec(db, "UPDATE $(ident(t)) SET $(ident(col(s["column"]))) = ? WHERE rowid = ?", [typed(kinds[col(s["column"])], s["value"]), Int(s["row"])]); end
             for r in add
                 ks = [col(k) for k in keys(r)]; isempty(ks) && continue
-                exec(db, "INSERT INTO $(ident(t)) (" * join(ident.(ks), ", ") * ") VALUES (" * join(fill("?", length(ks)), ", ") * ")", [typed(kinds[k], r[k]) for k in ks])
+                exec(db, "INSERT INTO $(ident(t)) (" * join(ident.(ks), ", ") * ") VALUES (" * join(fill("?", length(ks)), ", ") * ")", [typed(kinds[col(k)], r[k]) for k in keys(r)])
             end
             for i in del; exec(db, "DELETE FROM $(ident(t)) WHERE rowid = ?", [Int(i)]); end
         end

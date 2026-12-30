@@ -14,7 +14,7 @@ For this tutorial, the example folder contains a small extract: `fia_sample.db`,
 protect the plots.
 
 ::: tip Without programming
-The [web app](06-web-app.md) opens these databases directly and shows the stands on a map.
+The [web app](06-web-app.md) opens these databases directly and shows the stands on a map. The [container guide](../DOCKER.md) describes how a folder with databases is made available to the container.
 :::
 
 ## Selecting stands
