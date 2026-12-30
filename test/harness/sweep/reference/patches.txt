@@ -87,3 +87,7 @@ metric_misprt_dbh_class
 livecrash_eccalc_pv_overflow
 ne_autstk_group4
 fmprun_trees_per_acre
+dgf_qmd_bound_by_species
+dgf_atten_species_index
+on_dgf_bark
+misintbc_height_growth

@@ -3305,6 +3305,49 @@ The number of trees per acre is missing.
 
 **Divergence from stock FVS:** fuels, and the fires and carbon that depend on them, after PRUNE with the fire model. Correction for FVS: [fmprun_trees_per_acre.patch](patches/fmprun_trees_per_acre.patch).
 
+## cs/dgf.f:460-478, ls/dgf.f:383-390 — the limit of the stand diameter for one species stays for the others (CS, LS; 2026-12-30, repaired in 0.4.4)
+
+DGF calculates the quadratic mean diameter of the trees of 5 inches and larger (QMDGE5) once for the stand. Inside the loop over the trees it limits this value for some species by assigning to the variable itself. All species with a higher number then get the limited
+value.
+
+- **Intent.** The comment reads "BOUND QMD FOR SOME SPECIES"; the crown ratio, which is limited in the same block, is set again for each tree; species further on have higher limits of their own.
+- **For FVS.** The coefficients could have been fitted with this behavior. But it depends on whether a species with a lower number is in the stand, which the fit of one species cannot contain.
+- Size, all trial cases of the variant, reference with this repair alone against the reference without it: a result changes in 35 of 159 cases in CS and in 15 of 161 in LS. At the end of the run the basal area (rounded to 1 sq ft) differs in 10 of 175 stands in CS, median 0.8 percent, at most 4.0,
+and in 6 of 178 in LS, median 3.4 percent, at most 13.6, always upward; the merchantable cubic volume in 32 of 178 (median 0.2 percent, at most 4.4) and 12 of 179 (median 0.4, at most 9.3).
+
+**Divergence from stock FVS:** diameter growth, and all that follows from it, of mixed stands in CS and LS with a species whose limit is below the stand value. Correction for FVS: [dgf_qmd_bound_by_species.patch](patches/dgf_qmd_bound_by_species.patch).
+
+## pn/dgf.f:537, wc/dgf.f:522, op/dgf.f:543 — the number of observations is stored by equation and read by species (PN, WC, OP; 2026-12-30, repaired in 0.4.4)
+
+DGCONS stores the number of observations behind the diameter growth equation as `ATTEN(JSPC)`, with the number of the equation. DGDRIV reads `ATTEN(ISPC)`, with the number of the species, to weight the model against the measured growth of the stand.
+Most species get the number of another one. Species 21 to 39 (WC 20 to 39), and 17 in PN and OP, get none: no statement assigns their value, which is 0 as COMMON starts with zeros, so the model has no weight for them.
+
+- **Intent.** CA and OC, which group species in the same way, have `ATTEN(ISPC)=OBSERV(JSPC)`; the neighboring lines store their constants by ISPC.
+- Size, all trial cases of the variant, reference with this repair alone against the reference without it: a result changes in 46 of 164 cases in PN, 67 of 164 in WC and 4 of 155 in OP. At the end of the run the basal area (rounded to 1 sq ft) differs in 17 of 162 stands in PN and 16 of 151 in WC, median 0.9 percent in both,
+at most 13.2 and 10.0; the merchantable cubic volume in 35 of 162 (median 0.3 percent, at most 20.9) and 37 of 145 (median 0.1, at most 33.0). Both directions occur. In OP no summary changes.
+
+**Divergence from stock FVS:** the calibration of diameter growth in PN, WC and OP, for stands with measured growth, and the random part of the growth (DGSTDEV). Correction for FVS: [dgf_atten_species_index.patch](patches/dgf_atten_species_index.patch).
+
+## canada/on/dgf.f:562 — the diameter growth of every tree uses the bark factor of the last tree (ON; 2026-12-30, repaired in 0.4.4)
+
+DGF first calculates the grown diameter of each tree and its bark factor, `BARK=BRATIO(ISPC,D,HT(I))`. The conversion to DDS was moved to a second loop, which uses `BARK` as the first loop left it: the value of the last tree of the species with the highest number.
+
+- **Intent.** The former statement is still there as a comment, in the first loop, where the factor belongs to the tree. DGDRIV converts DDS back with the factor of the tree.
+- **Run.** Jack pine, white pine, black spruce and sugar maple: the DEBUG text shows BARK 0.93721 for all 16 trees. Corrected, a white pine that grows from 4.72 to 5.66 inches has 0.92927, the value of BRATIO at the grown diameter, as in the former statement.
+- Size, all trial cases, reference with this repair alone against the reference without it: a result changes in 134 of 154 cases. At the end of the run the basal area (rounded to 1 square metre per hectare) differs in 23 of 85 stands, median 9.1 percent, more than 10 percent in 8; the merchantable volume in 56 of 77 stands, median 5.3 percent,
+more than 10 percent in 20. Both directions occur equally often. The largest changes, over 50 percent, occur where the self-thinning of a dense stand comes one cycle earlier or later.
+
+**Divergence from stock FVS:** diameter growth, and all that follows from it, of stands in ON with more than one species, or with a species whose bark factor depends on the diameter. Correction for FVS: [on_dgf_bark.patch](patches/on_dgf_bark.patch).
+
+## mistoe/misintbc.f:110-125 — infected trees do not grow in height (BC; 2026-12-30, repaired in 0.4.4)
+
+MISHGF returns `HGPDMR(ISPC,IDMR+1)` as the factor of the height growth of an infected tree. The initialization routines of the other variants set it to 1.0, that is, no effect. MISINTBC does not set it, so the factor is 0. The mistletoe model is active by default: damage codes
+30 to 34 in the tree data are sufficient.
+
+- Size: none of the 182 trial cases of BC changes. In the stand of the test 481 of 523 rows of the tree list and the summary change.
+
+**Divergence from stock FVS:** height growth of large infected trees in BC, and all that follows from it. A card MISTHMOD, which gives the factors, has the same result in both programs. Correction for FVS: [misintbc_height_growth.patch](patches/misintbc_height_growth.patch).
+
 ## base/algevl.f:472 — the last argument of an Event Monitor function is not tested (all variants; 2026-12-30, repaired in 0.4.4)
 
 A function with an undefined argument has no value; the comment at the loop says that all arguments must be defined. The loop tests all but the last. LININT, MIN, MAX, BOUND and MININDEX have loops of their own that test all, and TIME and

@@ -42,6 +42,9 @@ intention is not clear is still the same as in FVS.
   EM); diameters of slender small trees (AK, NC); age of sprouts after a fire with `SNAGPBN`.
 - **Volume and biomass:** western ponderosa pine in subregion 23 (EC); Honer equations for species with a row of their own; `FIAVBC` columns of tripled trees, of OC and OP, and of stands after a stand with `FIAVBC`;
   the red alder plantation version of ORGANON.
+- **Diameter growth:** the bark factor of each tree in ON; the limit of the stand diameter for some species in CS and LS; the weight of the growth model in the calibration in PN, WC and OP. In ON most
+  projections of mixed stands change; [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md) gives the size of the changes.
+- **Height growth (BC):** large trees infected with mistletoe grow in height.
 - **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3; limber pine with a very high site index (CI, IE);
   dead trees (TT); tripled small trees (BM, SO).
 - **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees;

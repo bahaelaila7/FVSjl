@@ -35,6 +35,12 @@ CASES['lm_site_ie'] = ('ie', stand('LMSITE', '     118.0     530.0      60.0    
 CASES['lm_site_ci'] = ('ci', stand('LMSITE', '     402.0     530.0      60.0       0.0      30.0      50.0', lm(['LM', 'WB', 'PY']), card('SITECODE', 'LM', 230), TL), ('FVS_TreeList', 'FVS_Summary'))
 ev = (card('THINBBA', 2000, 70) + 'COMPUTE            0\nTALL = SPMCDBH(5,0,0,0,999,0,ABTA)\nNUM = SPMCDBH(1,0,0,0,999,0,ATTA)\nEND\n').replace('ABTA', 'ATOPHT').replace('ATTA', 'ABA')
 CASES['evt_last'] = ('sn', stand('EVLAST', '     80106   231BA        60.0       0.0       5.0       6.0', MIX(['LP', 'SU', 'WO'], [3, 5, 7, 9, 12, 15], tpa=20.0), ev, 'COMPUTDB           0\n', cycles=4), ('FVS_Compute',))
+CASES['qmd_ls'] = ('ls', stand('QMDLS', '     903.0                60.0       0.0       5.0      10.0', MIX(['JP', 'WP', 'WS', 'QA'], [9, 13, 17, 21], tpa=9.0), '', TL), ('FVS_TreeList', 'FVS_Summary'))
+CASES['qmd_cs'] = ('cs', stand('QMDCS', '     905.0                60.0       0.0       5.0      10.0', MIX(['SP', 'SO', 'PO', 'HK'], [9, 13, 17, 21], tpa=9.0), '', TL), ('FVS_TreeList', 'FVS_Summary'))
+dg = lambda i: 0.6 + 0.23 * (i * 7 % 11)
+for v, info, sps in (('pn', '     612.0       52.0      60.0       0.0      30.0      15.0', ['DF', 'RC', 'NF']), ('wc', '     606.0       52.0      60.0       0.0      30.0      25.0', ['DF', 'RC', 'NF']), ('op', '     612.0       52.0      60.0       0.0      30.0      15.0', ['SF', 'ES', 'NF'])):
+    CASES['atten_' + v] = (v, stand('ATTEN', info, MIX(sps, [6, 8, 10, 12, 14, 16, 18, 20], dg=dg), card('GROWTH', 0) + (card('DGSTDEV', 2) if v == 'op' else ''), TL), ('FVS_TreeList', 'FVS_Summary'))
+CASES['bark_on'] = ('on', stand('ONBARK', '     915.0                60.0       0.0       5.0     300.0', MIX(['PJ', 'PW', 'SB', 'MH'], [12, 18, 25, 33], tpa=20.0), '', TL), ('FVS_TreeList_East_Metric', 'FVS_Summary_East_Metric'))
 CASES['tt_dead'] = ('tt', stand('TTDEAD', '     403.0       450.0     60.0       0.0      30.0      70.0', [tree(1 + i % 3, i + 1, (4.0, 30.0, 90.0)[i % 3], 'DF' if i % 2 else 'LP', 4.0 + i * 0.5, cr=4) for i in range(18)]
     + [tree(1 + i % 3, 40 + i, 12.0, 'LM' if i % 2 else 'AS', 2.0 + 0.5 * i, h=12 + 2 * i, hist=8) for i in range(9)], '', TL, points=3), ('FVS_TreeList', 'FVS_Summary'))
 for v, info in (('bm', '     616.0                60.0       0.0      30.0      60.0'), ('so', '     601.0                60.0       0.0      30.0      60.0')):
@@ -67,6 +73,7 @@ STOP
 '''
 CASES['bc_oc'] = ('bc', BC, ('FVS_TreeList_Metric', 'FVS_Summary_Metric'))
 MB = BC.replace("'OC' AS Species,", "'PL' AS Species, 30 AS Damage1,\n4 AS Severity1,").replace('DBH > 30 LIMIT 60', 'DBH > 10 LIMIT 40')
+CASES['mist_bc'] = ('bc', MB, ('FVS_TreeList_Metric', 'FVS_Summary_Metric'))
 # MISTHMOD gives the factors that FVS does not set in BC, so this case shows the diameter classes alone
 CASES['classes_bc'] = ('bc', MB.replace('NUMCYCLE ', 'MISTOE\nMISTPRT\n' + card('MISTHMOD', 2020, 0) + ''.join(f'{1.0:10.1f}' for _ in range(6)) + '\nEND\nNUMCYCLE ').replace('TREELIDB\n', 'TREELIDB\nMISRPTS\n'),
     ('FVS_DM_Sz_Sum_Metric',))
