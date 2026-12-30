@@ -3,6 +3,17 @@
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
 runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 
+## Not yet released
+
+### Corrections in the web app
+
+- **Map of the stands.** The map showed only the first table of the project. FIA stands that were added to a project with other stands did not appear. It now shows the stands of the list, with county boundaries and zoom.
+- **Stands of FIA databases** can be marked together, removed from the project and found with the search. Their species, which are stored as FIA numbers, now have names and colors.
+- **Plans for stands that were measured in different years** showed no charts. The stands now first grow to the latest of these years.
+- **Trees by size** added up all stands of a plan although the unit is trees per acre. It now shows their mean.
+- **Results are calculated again when the data of a stand change.** Before, the results of the earlier data remained without a notice.
+- **Links in the help pages** that led to missing pages.
+
 ## 0.4.2
 
 FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support for FVS restart files, eleven new tutorials, and the complete documentation in the web app. It is recommended for all users.

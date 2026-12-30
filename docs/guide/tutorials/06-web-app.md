@@ -53,6 +53,11 @@ Databases with many stands, such as those of the [national forest inventory](17-
 
 ![Selection of stands on a map](../../images/app-map.png)
 
+**Map** on the page **Stands** shows where the stands of the project are. It shows the same stands as the list: the table, the search text and the filters chosen there also apply to the map. After a run, the points can be colored by results such as
+the wood in the stand.
+
+To run many stands together, select **Mark all** in the list and then **One plan for all**. The values shown are then the mean of the stands. If the stands were measured in different years, each first grows to the latest of these years, and the comparison begins there.
+
 ## Step 5: save the results
 
 | Function | Location |
