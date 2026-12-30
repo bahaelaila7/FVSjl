@@ -11,6 +11,7 @@ A complete Julia implementation of the USDA Forest Service **Forest Vegetation S
 Compatible input files and matching results for 24 regional variants, from Alaska to Florida.
 
 [![Version 0.4.2](https://img.shields.io/badge/version-0.4.2-2c8f5f)](CHANGELOG.md)
+[![DOI 10.5281/zenodo.25774267](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25774267-2c8f5f)](https://doi.org/10.5281/zenodo.25774267)
 [![MIT license](https://img.shields.io/badge/license-MIT-2c8f5f)](LICENSE)
 [![Julia 1.13](https://img.shields.io/badge/Julia-1.13-9558b2)](https://julialang.org)
 [![24 variants](https://img.shields.io/badge/variants-24-8dbb2c)](docs/variants/)
@@ -92,6 +93,13 @@ The script installs the required packages and adds the `fvsjl` command to the pa
 ```bash
 mkdir -p ~/FVSjl-projects
 docker run --rm --user "$(id -u):$(id -g)" -p 127.0.0.1:8425:8425 -v ~/FVSjl-projects:/data ghcr.io/bahaelaila7/fvsjl
+```
+
+With Podman:
+
+```bash
+mkdir -p ~/FVSjl-projects
+podman run --rm --userns=keep-id -p 127.0.0.1:8425:8425 -v ~/FVSjl-projects:/data:Z ghcr.io/bahaelaila7/fvsjl
 ```
 
 ## Usage
@@ -233,14 +241,12 @@ reported) as the underlying models.
 ### Acknowledgements
 
 - **[fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern)**, the modernized Fortran fork of FVS led by
-  Aaron R. Weiskittel, University of Maine ([doi:10.5281/zenodo.19802673](https://doi.org/10.5281/zenodo.19802673)). A
-  review of its issues and pull requests led to several fixes in FVSjl. Its
-  [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157) guards the height-to-diameter inverse in the
-  western variants too, and the mortality search when a pass removes nothing. Its
-  [PR 20](https://github.com/advanced-forestry-systems/fvs-modern/pull/20) raised the species translation fault that
-  overwrites the habitat type. Verifying these reports against FVS revealed further faults. Each is documented, with its
-  source, in [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
-- **Dr. Aaron Weiskittel**, University of Maine, also alerted us to the fault in the mortality search (VARMRT).
+  Aaron R. Weiskittel, University of Maine ([doi:10.5281/zenodo.19802673](https://doi.org/10.5281/zenodo.19802673)). Its
+  issues and pull requests drew our attention to the height-to-diameter inverse in the western variants, a further case in
+  the mortality search ([PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157)) and a missing check in
+  the species translation ([PR 20](https://github.com/advanced-forestry-systems/fvs-modern/pull/20)). Details are given in
+  [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+- **Dr. Aaron Weiskittel**, University of Maine, also alerted us to faults in the mortality search (VARMRT).
 
 ## Citation
 
@@ -252,9 +258,13 @@ Citation metadata is provided in [CITATION.cff](CITATION.cff) and through GitHub
   title   = {{FVSjl}: a {Julia} port of the {Forest Vegetation Simulator}},
   year    = {2026},
   version = {0.4.2},
+  doi     = {10.5281/zenodo.25774267},
   url     = {https://github.com/bahaelaila7/FVSjl}
 }
 ```
+
+The DOI [10.5281/zenodo.25774267](https://doi.org/10.5281/zenodo.25774267) always refers to the newest version. Each release also has a DOI of its own, listed on
+that page; for version 0.4.2 it is [10.5281/zenodo.25774268](https://doi.org/10.5281/zenodo.25774268).
 
 Please state the version used, and cite FVS (and NVEL where volumes are reported) as the underlying models.
 

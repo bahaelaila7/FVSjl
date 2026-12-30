@@ -9,6 +9,13 @@ mkdir -p ~/FVSjl-projects
 docker run --rm --user "$(id -u):$(id -g)" -p 127.0.0.1:8425:8425 -v ~/FVSjl-projects:/data ghcr.io/bahaelaila7/fvsjl
 ```
 
+With Podman:
+
+```bash
+mkdir -p ~/FVSjl-projects
+podman run --rm --userns=keep-id -p 127.0.0.1:8425:8425 -v ~/FVSjl-projects:/data:Z ghcr.io/bahaelaila7/fvsjl
+```
+
 Open the printed address, including the key at its end. Ctrl-C stops the app.
 
 **Files.** A container has access only to the folders specified with `-v`:
@@ -70,4 +77,14 @@ can be left out. Of the operating system the image contains only the C library a
 
 ## Podman
 
-Use `podman` instead of `docker`. To run a stand in the current folder, use `--userns=keep-id` instead of `--user …`, and on Fedora, RHEL and openSUSE `-v "$PWD:/work:Z"`.
+Use `podman` instead of `docker`, with two differences:
+
+- `--userns=keep-id` replaces `--user "$(id -u):$(id -g)"`. Without it, the container cannot write to the folders of the user who starts it.
+- `:Z` at the end of a folder (`-v "$PWD:/work:Z"`) gives the container access to it on systems with SELinux, such as Fedora, RHEL and openSUSE. It changes the SELinux label of the
+  folder and everything in it, so use it only for folders that hold projects or input files, not for the home folder itself. On other systems it has no effect.
+
+To run a stand in the current folder:
+
+```bash
+podman run --rm --userns=keep-id -v "$PWD:/work:Z" ghcr.io/bahaelaila7/fvsjl run stand.key --variant IE
+```

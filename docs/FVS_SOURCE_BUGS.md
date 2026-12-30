@@ -2003,7 +2003,7 @@ Reproduce: `ie_idg2.key.in` or `ie_fint7.key.in` of that directory on FVSie_up (
 **Credit.** fvs-modern, by Aaron R. Weiskittel and contributors, University of Maine:
 https://github.com/advanced-forestry-systems/fvs-modern, doi:10.5281/zenodo.19802673 (base: FVS b183c10f). We went through its issues, pull
 requests and converted sources. The Credit line of each entry says which of these holds: raised by their PR; found by us while checking their PR
-or source; found by us independently. Their PR 157 in turn credits FVSjl (docs/patches) for the eastern faults it covers. All patches and Julia code
+or source; found by us independently. All patches and Julia code
 here are our own; none was taken from their files. Fixture and
 test for all of them: `test/fixtures/fvsmodern`, `test/unit/test_fvsmodern.jl`. The shared oracles are not rebuilt with these patches.
 
@@ -2019,7 +2019,7 @@ Patch: `docs/patches/livecrash_htdbh_inverse_west.patch` returns D = -1 there. E
 and uses its rule of thumb (DG = 0.2·HTG·BARK). The eastern clamp to 0.9999·P2 is no use in the west: DK became 1e24 for CA willow, and whole stands died.
 FVSjl: `curtis_arney_dbh` (src/engine/volume.jl), one function for all variants. With the patched Fortran no stand stops and no other one changes;
 FVSjl matches it on all 388 stands at the asymptote.
-Credit: raised by their [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157). The eastern fault was reported from FVSjl, as the PR says; the PR extended the guard to the western
+Credit: raised by their [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157). The PR extended the guard to the western
 htdbh.f copies, canada/on and the CI, TT and UT regent.f. The measurements and the patch are ours.
 **Divergence from stock FVS:** only where stock stops.
 
