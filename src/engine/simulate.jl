@@ -1172,11 +1172,11 @@ function _mortality_and_fire!(s::StandState; fint::Float32 = 5f0,
         # FMKILL(1) reads FIRKIL itself (clamped ≤ PROB, fmkill.f:75) and WK2 = MAX(WK2,FIRKIL) is MortPA — not the
         # PROB−survivor difference, which rounds (akffe 2013 FVS_TreeList MortPA 1.6238010 live vs 1.6238011).
         akfk && (fk = min(s.fire.firkil[j], pre[j]))
-        t.tpa[j] = max(0f0, pre[j] - max(mk[j], fk))           # WK2 = MAX(MORTS, fire), per fmkill.f:86; limited to PROB in UPDATE (update.f:73-76)
+        t.tpa[j] = pre[j] - max(mk[j], fk)                     # WK2 = MAX(MORTS, fire), per fmkill.f:86
         extra[j] = max(0f0, mk[j] - fk)                        # regular snags = WK2 − FIRKIL (fmkill.f:135)
         fkv[j] = fk
         m = akfk ? max(mk[j], fk) : pre[j] - t.tpa[j]
-        mort += min(m, pre[j]) * t.cuft_vol[j]                 # OMORT on the cycle-start per-record CFV
+        mort += m * t.cuft_vol[j]                              # OMORT on the cycle-start per-record CFV
         t.mort_pa[j] = m                                       # FVS_TreeList MortPA (post-TRIPLE)
     end
     # WPBR BRTREG (gradd.f:126) follows FMKILL(1) (:122): on a FIRE tripling cycle it runs here, on the tripled
@@ -1397,10 +1397,11 @@ volumes to be present in `trees.cuft_vol` (run `compute_volumes!` once at setup)
 function _morts_wk2(s::StandState, old_tpa::Vector{Float32}, nlive::Int)::Vector{Float32}
     t = s.trees; kb = s.scratch.mort_killed
     w = Vector{Float32}(undef, nlive)
-    # WK2 can be above PROB (ON's VARMRT; FIXMORT with a rate above 1 and an option code from 4 on, morts.f:787-798): UPDATE limits what it
-    # takes off, while the tree lists (prtrls.f:307, dbstrls.f:158 DP=WK2/GROSPC) and the snags (fmkill.f:135) have WK2 itself
+    # ON VARMRT can leave WK2 > PROB (varmrt.f exhaustion);
+    # WK2 is reported unclamped (dbstrls.f:158 DP=WK2/GROSPC)
+    on = s.variant isa Ontario
     @inbounds for i in 1:nlive
-        k = i <= length(kb) ? kb[i] : -1f0
+        k = i <= length(kb) ? (on ? kb[i] : min(kb[i], old_tpa[i])) : -1f0
         w[i] = (k >= 0f0 && t.tpa[i] == max(0f0, old_tpa[i] - k)) ? k : old_tpa[i] - t.tpa[i]
     end
     return w
