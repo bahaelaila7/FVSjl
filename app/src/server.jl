@@ -132,6 +132,10 @@ route("POST", "/api/p/:project/clear") do app, r                                
 end
 
 # stands
+route("POST", "/api/p/:project/stands/named") do app, r        # the stands of a plan, in the order of the plan
+    b = body(r); ids = unique(string.(b["ids"])); length(ids) > 5000 && throw(Problem(400, "At most 5000 stands at once.")); isempty(ids) && return as_json(Dict("stands" => []))
+    l = stand_list(dir(app, r); table = string(get(b, "table", "")), ids, limit = 5000)["stands"]; have = Dict(s["id"] => s for s in l); as_json(Dict("stands" => [have[i] for i in ids if haskey(have, i)]))
+end
 route("GET", "/api/p/:project/stands") do app, r
     as_json(stand_list(dir(app, r); table = get(r.q, "table", ""), q = get(r.q, "q", ""), variant = get(r.q, "variant", ""), groups = filter(!isempty, String.(split(get(r.q, "groups", ""), ','))), all_groups = get(r.q, "all", "") == "1", limit = clamp(int(r, "limit", 200), 1, 5000), offset = int(r, "offset", 0)))
 end
@@ -140,7 +144,8 @@ route("GET", "/api/p/:project/stand/sketch.svg") do app, r
     s = stand_detail(dir(app, r), get(r.q, "id", ""); table = get(r.q, "table", "FVS_StandInit")); v = uppercase(strip(string(something(get(s["stand"], "Variant", nothing), get(s["stand"], "VARIANT", nothing), "")))); reply(200, "image/svg+xml", draw(app, sketch(s["look"]), known_variant(v) ? v : ""; plain = true))
 end
 route((app, r) -> (b = body(r); ok(id = save_stand(dir(app, r), get(b, "id", nothing), b["values"]))), "POST", "/api/p/:project/stand")
-route((app, r) -> (delete_stand(dir(app, r), get(r.q, "id", "")); ok(done = true)), "DELETE", "/api/p/:project/stand")
+route((app, r) -> (delete_stands(dir(app, r), get(r.q, "table", "FVS_StandInit"), [get(r.q, "id", "")]); ok(done = true)), "DELETE", "/api/p/:project/stand")
+route((app, r) -> (b = body(r); ok(deleted = delete_stands(dir(app, r), get(b, "table", "FVS_StandInit"), string.(b["ids"])))), "POST", "/api/p/:project/stands/delete")
 route((app, r) -> (b = body(r); ok(changed = change_groups(dir(app, r), get(b, "table", "FVS_StandInit"), list(b["ids"]), list(get(b, "add", [])), list(get(b, "remove", []))))), "POST", "/api/p/:project/groups")
 route((app, r) -> as_json(data_tables(dir(app, r))), "GET", "/api/p/:project/tables")
 route((app, r) -> as_json(table_page(dir(app, r), get(r.q, "name", ""); q = get(r.q, "q", ""), offset = int(r, "offset", 0), limit = clamp(int(r, "limit", 50), 1, 1000))), "GET", "/api/p/:project/table")

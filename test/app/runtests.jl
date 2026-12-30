@@ -140,7 +140,10 @@ function read_until(token, o); r = api("POST", "$P/source/$token"; body = o); wh
     finally foreach(d -> chmod(d, 0o755), (FILES, joinpath(FILES, "sub"))) end
     u = api("POST", "$P/upload?name=quick.db"; raw = read(joinpath(FILES, "sub", "quick.db"))); @test u["all"] && !haskey(u, "place") && read_until(u["token"], Dict("op" => "fit", "table" => "FVS_StandInit_Cond", "filter" => Dict("state" => 13)))["result"]["fit"] == 1000           # the same choice for an upload
     mv(joinpath(FILES, "wal.db"), joinpath(FILES, "busy.db")); write(joinpath(FILES, "busy.db-wal"), "x"); @test fails("POST", "$P/take"; body = Dict("path" => "busy.db")) in (400, 409)
-    for (x, _) in [(x["id"], 0) for x in api("GET", "$P/stands?table=FVS_StandInit_Cond")["stands"]]; api("DELETE", "$P/stand?id=$x&table=FVS_StandInit_Cond"); end
+    # stands of a second table: found by number in the order asked for, taken out one by one or together, with their trees; the other table stays
+    F = "FVS_StandInit_Cond"; l = api("GET", "$P/stands?table=$F")["stands"]; own = api("GET", "$P/stands")["total"]; ids = [x["id"] for x in l]; @test length(ids) >= 12
+    named(ids) = [x["id"] for x in api("POST", "$P/stands/named"; body = Dict("table" => F, "ids" => ids))["stands"]]; @test named([ids[5], "nobody", ids[2]]) == ids[[5, 2]] && isempty(named([]))
+    api("DELETE", "$P/stand?id=$(ids[1])&table=$F"); @test named(ids) == ids[2:end]; @test api("POST", "$P/stands/delete"; body = Dict("table" => F, "ids" => ids))["deleted"] == length(ids) - 1; @test api("GET", "$P/stands?table=$F")["total"] == 0 && api("GET", "$P/table?name=FVS_TreeInit_Cond")["total"] == 0 && api("GET", "$P/stands")["total"] == own
     old = app.files; app.files = joinpath(FILES, "gone"); @test isempty(api("GET", "/files")) && api("GET", "/catalog")["files"] == "" && refuse_all(); app.files = nothing; @test isempty(api("GET", "/files")) && refuse_all(); app.files = old
 end
 @testset "plans become keyword files" begin
@@ -164,6 +167,15 @@ end
     _, _, o = run_plan(plan(act("wildfire"))); @test last(rows(o))["tpa"] < last(rows(o, "untreated"))["tpa"]; @test any(p -> p["stage"] == "fire", o["plan"]["pictures"])
     _, _, o = run_plan(plan(act("money"), act("clearcut"))); @test maximum(something(get(r, "income", nothing), 0) for r in rows(o)) > 0
     _, _, o = run_plan(plan(act("thin_below", Dict("measure" => "ba", "ba" => 60); to = "stand:MOOSE_RIDGE"); stands = [Dict("id" => "BEAR_CREEK"), Dict("id" => "MOOSE_RIDGE", "copies" => 2)])); c = o["plan"]["cases"]; @test length(c) == 3; @test [any(r -> r["stage"] == 1, q["rows"]) for q in c] == [false, true, true]
+    # measured in different years: they begin together in the latest one, so that there is a mean
+    api("POST", "$P/stand"; body = Dict("id" => nothing, "values" => Dict("Stand_ID" => "LATER", "Variant" => "IE", "Inv_Year" => 2031, "Num_Plots" => 1, "Basal_Area_Factor" => 0, "Inv_Plot_Size" => 1, "Brk_DBH" => 999))); api("POST", "$P/table"; body = Dict("table" => "FVS_TreeInit", "add" => [Dict("Stand_ID" => "LATER", "Plot_ID" => 1, "Tree_Count" => 200, "Species" => "DF", "DBH" => 9)]))
+    two = [Dict("id" => "BEAR_CREEK"), Dict("id" => "LATER")]; id, _, o = run_plan(plan(; stands = two, time = Dict("end" => 2071, "step" => 10))); @test [r["year"] for r in rows(o)] == [2031, 2041, 2051, 2061, 2071]; c = o["plan"]["cases"]; @test rows(o)[1]["ba"] ≈ sum(only(r for r in q["rows"] if r["year"] == 2031)["ba"] for q in c) / 2
+    # trees by size: the mean of the runs of a stand, and the weights for the mean of the stands
+    z = [r for r in api("GET", "$P/plans/$id/sizes?width=2") if r["what"] == "standing" && r["year"] == 2041]; @test sum(r["tpa"] * r["weight"] for r in z) / 2 ≈ rows(o)[2]["tpa"] rtol = 0.01
+    id, _, o = run_plan(plan(; stands = [Dict("id" => "LATER", "copies" => 3)])); z = [r for r in api("GET", "$P/plans/$id/sizes?width=2") if r["what"] == "standing" && r["year"] == 2041]; @test length(o["plan"]["cases"]) == 3 && all(r -> r["weight"] == 3, z) && sum(r["tpa"] for r in z) ≈ only(r for r in rows(o) if r["year"] == 2041)["tpa"] rtol = 0.01
+    # species written as FIA number or PLANTS symbol
+    @test [A.code_of(A.species_codes("IE"), x) for x in ("202", "0202", " psme", "DF", "999")] == ["DF", "DF", "DF", "DF", "999"]
+    _, _, o = run_plan(plan(; stands = two, time = Dict("end" => 2071, "step" => 10, "start" => 2041))); @test [r["year"] for r in rows(o)] == [2041, 2051, 2061, 2071]; api("DELETE", "$P/stand?id=LATER")
 end
 @testset "keyword files by hand" begin
     k = api("POST", "$P/keywords"; body = plan())["text"]; bad = replace(k, "PROCESS" => "DATABASE\nSQLOUT\nDROP TABLE FVS_Cases\nENDSQL\nEND\nPROCESS"; count = 1); id = api("POST", "$P/plans"; body = Dict("title" => "h", "mode" => "keywords", "keywords" => bad, "variant" => "IE", "stands" => []))["id"]

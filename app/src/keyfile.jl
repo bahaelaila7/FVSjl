@@ -88,7 +88,10 @@ function keyword_text(dir, plan; depth = 2, untreated = false)
     table = String(get(plan, "table", "FVS_StandInit")); src = stand_source(table); codes = Set(s["code"] for s in species(variant))
     rows = Dict{String,Any}(); for part in Iterators.partition(unique(string(s["id"]) for s in chosen), 500), s in stand_list(dir; table, ids = collect(part), limit = 500)["stands"]; rows[s["id"]] = s; end
     out = IOBuffer(); line = 0; spans = Dict{String,Tuple{Int,Int}}(); puts(l) = (l = replace(l, "@PROJECT/" => "../"^depth); println(out, l); line += 1 + count('\n', l))
-    time = something(get(plan, "time", nothing), Dict{String,Any}()); outputs = something(get(plan, "outputs", nothing), Dict{String,Any}()); mgmt = untreated ? "NONE" : first(rpad(replace(uppercase(string(get(plan, "mgmt", "PLAN"))), r"[^A-Z0-9]" => ""), 4), 4)
+    time = something(get(plan, "time", nothing), Dict{String,Any}()); outputs = something(get(plan, "outputs", nothing), Dict{String,Any}())
+    began = unique(y for y in (num(s["year"]) for s in values(rows)) if y !== nothing)      # measured in different years: all grow to the latest first, else they would have no year in common
+    length(began) > 1 && something(get(time, "start", nothing), "") == "" && (time = merge(Dict{String,Any}(time), Dict("start" => Int(maximum(began)))))
+    mgmt = untreated ? "NONE" : first(rpad(replace(uppercase(string(get(plan, "mgmt", "PLAN"))), r"[^A-Z0-9]" => ""), 4), 4)
     acts = [a for a in something(get(plan, "activities", nothing), []) if get(a, "on", true) && !(untreated && !background(activity(get(a, "kind", ""))))]
     isempty(strip(mgmt)) && (mgmt = "PLAN"); title = first(one_line(get(plan, "title", "")), 72)
     for s in chosen

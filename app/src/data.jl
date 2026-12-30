@@ -152,16 +152,28 @@ function stand_detail(dir, id; table = "FVS_StandInit")
         return Dict("id" => id, "stand" => stand, "table" => t, "trees" => Dict("table" => src[2], "columns" => tc, "rows" => tr), "look" => first_look(stand, tc, tr))
     end
 end
+"The code of the region for a species that is written as code, FIA number or PLANTS symbol; an unknown one stays as it is."
+const _CODES = Dict{String,Dict{String,String}}(); const _CODES_LOCK = ReentrantLock()
+function species_codes(variant)
+    known_variant(variant) || return Dict{String,String}()
+    lock(_CODES_LOCK) do; get!(_CODES, variant) do
+        d = Dict{String,String}(); l = species(variant)
+        for k in ("plants", "fia", "code"), s in l; d[uppercase(string(s[k]))] = s["code"]; end        # the code last: it counts most
+        d
+    end; end
+end
+code_of(codes, x) = (s = uppercase(strip(string(x))); n = tryparse(Int, s); get(codes, s, n === nothing ? s : get(codes, string(n), s)))
 num(x) = x isa Real ? Float64(x) : x isa AbstractString ? tryparse(Float64, strip(x)) : nothing
 function first_look(stand, tc, tr)
     s = Dict(lowercase(k) => v for (k, v) in stand); ix = Dict(lowercase(c) => i for (i, c) in enumerate(tc)); g(r, n) = haskey(ix, n) ? r[ix[n]] : nothing
     sv(k, default) = something(num(get(s, k, nothing)), default)
     baf = sv("basal_area_factor", 40.0); size = sv("inv_plot_size", 300.0); brk = sv("brk_dbh", 5.0); plots = max(sv("num_plots", Float64(length(unique(g(r, "plot_id") for r in tr)))), 1.0)
+    codes = species_codes(uppercase(strip(string(something(get(s, "variant", nothing), "")))))
     classes = Dict{Tuple{Int,String},Vector{Float64}}(); tpa = ba = 0.0; live = 0; dead = 0; trees = Dict{String,Any}[]
     for r in tr
         d = something(num(haskey(ix, "diameter") ? g(r, "diameter") : g(r, "dbh")), 0.0); n = something(num(g(r, "tree_count")), 1.0); n <= 0 && (n = 1.0)
         something(num(g(r, "history")), 1.0) >= 6 && (dead += 1; continue)
-        live += 1; sp = strip(string(something(g(r, "species"), "?")))
+        live += 1; sp = code_of(codes, something(g(r, "species"), "?"))
         e = d < brk || baf == 0 ? n * size / plots : baf < 0 ? n * -baf / plots : n * baf / (0.005454154 * d^2) / plots
         a = 0.005454154 * d^2 * e; tpa += e; ba += a
         v = get!(() -> [0.0, 0.0], classes, (d <= 0 ? 0 : floor(Int, d / 2) * 2, sp)); v[1] += e; v[2] += a
@@ -221,9 +233,16 @@ function save_stand(dir, id, values)
     end
     return name
 end
-delete_stand(dir, id) = open_db(data_db(dir); write = true) do db
-    transaction(db) do
-        exec(db, "DELETE FROM FVS_StandInit WHERE Stand_ID = ?", [id]); has_table(db, "FVS_TreeInit") && exec(db, "DELETE FROM FVS_TreeInit WHERE Stand_ID = ?", [id])
+"Take stands of one table and their trees out of the project; gives how many stands that were."
+function delete_stands(dir, table, ids)
+    src = stand_source(table)
+    open_db(data_db(dir); write = true) do db
+        has_table(db, src[1]) || throw(Problem(404, "The project has no table $(src[1]).")); t = db_table(db, src[1]); key = db_column(db, t, src[3]); n = one(db, "SELECT count(*) FROM $(ident(t))")
+        tt = has_table(db, src[2]) ? db_table(db, src[2]) : nothing; tk = tt === nothing ? nothing : findfirst(c -> lowercase(c[1]) == lowercase(src[3]), db_columns(db, tt)); from = [(t, key)]; tk === nothing || push!(from, (tt, db_columns(db, tt)[tk][1]))
+        transaction(db) do
+            for (a, k) in from, part in Iterators.partition(ids, 500); exec(db, "DELETE FROM $(ident(a)) WHERE $(ident(k)) IN (" * join(fill("?", length(part)), ",") * ")", collect(Any, part)); end
+        end
+        return n - one(db, "SELECT count(*) FROM $(ident(t))")
     end
 end
 

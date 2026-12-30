@@ -124,7 +124,7 @@ function finish_import(app::App, dir, id, o)
             for s in (length(many) > 1 ? many : [string(get(stand, "Stand_ID", ""))])
                 own = length(many) > 1 ? filter(r -> string(get(r, "Stand_ID", "")) == s, t) : t; v = merge(stand, Dict("Stand_ID" => s))
                 num(get(v, "Num_Plots", nothing)) === nothing && (v["Num_Plots"] = plots(own)); n = save_stand(dir, nothing, v)
-                try add_trees(dir, n, own) catch; delete_stand(dir, n); rethrow() end; push!(done, n)
+                try add_trees(dir, n, own) catch; delete_stands(dir, "FVS_StandInit", [n]); rethrow() end; push!(done, n)
             end
         end
         r = Dict("stands" => done)
