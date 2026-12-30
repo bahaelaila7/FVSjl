@@ -136,7 +136,9 @@ function _fmburn_acts!(s::StandState)
     u = fs.user
     for a in ffe_find(s, 2529)
         d = act_card_date(s, 2529, Int(act_year(s, a.date)), a.params)      # JYR
-        u.idryb = Int32(d); u.idrye = Int32(trunc(Float32(d) + a.params[1] - 1f0))
+        if !(s.variant isa Union{InlandEmpire,Kootenai,BritishColumbia})     # there IDRYB holds the dryness class of the habitat, which
+            u.idryb = Int32(d); u.idrye = Int32(trunc(Float32(d) + a.params[1] - 1f0))      # FVS overwrites: docs/patches/drought_dry_class.patch
+        end
         ffe_done!(s, a)
         break
     end

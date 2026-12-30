@@ -2714,7 +2714,8 @@ function _rd_rdel!(rd::RootDiseaseState, s::StandState, extra::AbstractVector{Fl
     end
     ivac == 0 && return 0
     h = _record_move_hook(s)
-    mv = (iv, ir) -> (h === nothing || h(iv, ir); for v in extra; (ir <= length(v) && iv <= length(v)) && (v[iv] = v[ir]); end)
+    dk = dbg_any(s)
+    mv = (iv, ir) -> (h === nothing || h(iv, ir); dk && _tr_fmkill_move!(s, iv, ir); for v in extra; (ir <= length(v) && iv <= length(v)) && (v[iv] = v[ir]); end)
     dbg_vols_del!(s, -0.5f0)
     svs_tdel!(s, -0.5f0)                                      # SVTDEL (tredel.f:73): their pictures' objects go
     tredel_compact!(t; thresh = -0.5f0, onmove = mv)

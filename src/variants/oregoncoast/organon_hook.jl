@@ -286,7 +286,7 @@ function _organon_apply_growth!(s::StandState; msdi::Float32 = 0f0, cyclg::Int =
                        stor=s.calib.organon_stor, babt=th[11], bart=th[6:10], yt=th[1:5],
                        mort=s.control.org_inds[9] == 1, resubmax=organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
     organon_common_store!(s.calib, g, t.n; ran = g !== nothing, nobig6 = !buf.runs && s.control.lorganon)
-    (g !== nothing && _ev_wants_org(s)) &&
+    g !== nothing &&
         ev_organon_sog!(s, buf, g.spgrp, oc_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees), 5)
     err && (g = organon_common_growth(s.calib, buf, isp_fvs, oc_organon_dds))
     D = dbg(s, "DGDRIV"); dgd = D ? zeros(Float32, t.n) : Float32[]; wkd = D ? zeros(Float32, t.n) : Float32[]

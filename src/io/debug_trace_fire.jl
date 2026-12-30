@@ -882,6 +882,13 @@ function _tr_fmkill1!(s, prob, wk2, firkil, fmicr)
     end
     return
 end
+# RDRDEL's TREDEL (gradd.f:131) moves record `ir` to `iv` between the two calls: PROB and the crown that FMKILL(1) has set go with it.
+function _tr_fmkill_move!(s, iv::Int, ir::Int)
+    e = _mrep(s).e; p = get(e, :tr_prob, nothing); ch = get(e, :tr_fmicr, nothing)
+    p === nothing || max(iv, ir) > length(p::Vector{Float32}) || (p[iv] = p[ir])
+    ch === nothing || (haskey(ch::Dict{Int,Int}, ir) ? (ch[iv] = ch[ir]) : delete!(ch, iv))
+    return
+end
 # The booking of the period's snags with the text of FMKILL(1) (not in a fire cycle: it has gone before) and FMKILL(2).
 function _tr_fmkill_book!(s, basis, n::Int, firkil, yr, yrdead)
     m = _mrep(s); inm = pop!(m.e, :tr_morts, false)::Bool; t = s.trees

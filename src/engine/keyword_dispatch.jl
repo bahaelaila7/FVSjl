@@ -2330,6 +2330,14 @@ function apply_fix_scalers!(s::StandState, stash, kind::Symbol, fint::Float32)
     return s
 end
 
+"FIXDG, then FIXHTG. They test the DBH before UPDATE, which OC has applied already: it is redone from the scaled increments."
+function apply_fixes!(s::StandState, stash, fint::Float32)
+    both() = (apply_fix_scalers!(s, stash, :fixdg, fint); apply_fix_scalers!(s, stash, :fixhtg, fint))
+    any(m -> _fix_fires(s, m, :fixdg) || _fix_fires(s, m, :fixhtg), s.control.multipliers) || return
+    s.variant isa OregonCoast ? oc_pest_stage!(both, s, fint) : both()
+    return
+end
+
 # SPGROUP (vbase/initre.f:4726): define a species group. The keyword-line field is the group
 # name (optional → auto "GROUPnn"); the NEXT record lists the member species (alpha or numeric
 # codes, space-separated, ALL/0/dups skipped, max 90, `&` continues). Groups

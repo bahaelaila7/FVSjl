@@ -516,6 +516,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
             _rates = ((500 <= _kf < 600) || _kf == 701) ? so_california_dkr() : so_adjusted_dkr(_ity)
             fs.params.dkr = _udkr === nothing ? _rates : _dkr_working(_udkr, _rates)
         end
+        s.variant isa Union{InlandEmpire,Kootenai,BritishColumbia} && (fs.user.idryb = ie_dry_class(s))
         fs.fuels_init = true
         # First FMMAIN: FMFMOV follows FMCBA's load (X=0 ⇒ SLCHNG=0; OLARGE/OSMALL seeded). With a PILEBURN or FUELMOVE due in
         # this cycle, FMTRET and FMFMOV come between (fmmain.f:139, :158, :162), and the caller seeds from what they leave.

@@ -143,7 +143,7 @@ function diameter_growth!(s::StandState, ::Olympic; sfint::Float32 = 5f0,
                         mort = s.control.org_inds[9] == 1, ver = op_organon_version(s),
                         resubmax = organon_resubmax(s)) : nothing   # MORT = INDS(9) (execute2.f:116)
     organon_common_store!(c, g, n; ran = g !== nothing, nobig6 = !buf.runs && s.control.lorganon)
-    (g !== nothing && _ev_wants_org(s)) &&
+    g !== nothing &&
         ev_organon_sog!(s, buf, g.spgrp, op_crnclo(g.spgrp, buf.dbh1, buf.ht1or, buf.cr1, buf.expan1, buf.ntrees; ver = op_organon_version(s)), 3)
     err && (g = organon_common_growth(c, buf, isp_fvs, op_organon_dds))
     D = dbg(s, "DGDRIV")

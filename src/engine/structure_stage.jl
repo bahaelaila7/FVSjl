@@ -136,10 +136,13 @@ function _cuts_entry_order(t::TreeList)
     return resize!(ord, count(>(1f-10), view(t.tpa, 1:t.n)))
 end
 
+"FMICR of record `i`: ICR (fmmain.f:111), after a burn the crown that the fire has left (fmeff.f:513). FMSSTAGE gets it (sstage.f:138)."
+fm_icr(s::StandState, i::Int) = s.fire !== nothing && length(s.fire.fmicr) == s.trees.n ? s.fire.fmicr[i] : s.trees.crown_pct[i]
+
 # Build the working tree list (live, HT>0, raw PROB, per-tree crown area) and the canopy
 # stratification (sstage.f:166-465): up to 3 height-gap strata, each with its cover range
 # (incl. gap trees) and OK flag (> CCMIN). Shared by `structure_class` and `structure_report`.
-function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false, tprobac::Float32 = NaN32)
+function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false, tprobac::Float32 = NaN32, ffe::Bool = false)
     t = s.trees; p = s.plot; co = s.coef
     cccoef = Float32(s.control.cc_coef)
     gappct = Float64(thresh[1]); ccmin = Float64(thresh[4])
@@ -155,7 +158,7 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
         n += 1; push!(ht, Float64(t.height[i])); push!(dbh, Float64(t.dbh[i]))
         push!(tpa, pa)
         push!(crarea32, ((Float32(cw) * Float32(cw)) * Float32(pa)) * 0.785398f0)   # WK6 in REAL (sstage.f:275-276)
-        push!(species, Int(t.species[i])); push!(icr, Float64(t.crown_pct[i]))
+        push!(species, Int(t.species[i])); push!(icr, Float64(ffe ? fm_icr(s, i) : t.crown_pct[i]))
     end
     data = (; n, ht, dbh, tpa, crarea32, species, icr, cccoef)
     n == 0 && return (data..., ord = Int[], strata = NTuple{4,Int}[], oks = Bool[],
@@ -230,7 +233,7 @@ function structure_class(s::StandState; thresh = s.control.strclass_thresh, afte
     last || ffe || after_cuts || (s.density.btsdix = sdimx)
     xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s)
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])
-    st = _ss_strata(s; thresh = thresh, after_cuts, tprobac = kept ? s.density.tprobac : NaN32)
+    st = _ss_strata(s; thresh = thresh, after_cuts, tprobac = kept ? s.density.tprobac : NaN32, ffe)
     st.n == 0 && return (class = 0, nstr = 0, cover = 0.0, strdbh = 0.0)
     # Single-canopy-tree path (sstage.f:234-268): a stand with only ONE canopy tree is classified by its
     # CROWN-AREA cover (WK6 = CW²·TPA·π/4 in REAL, `st.crarea32`), NOT the stratum DBHNOM. Checked BEFORE the

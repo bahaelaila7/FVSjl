@@ -696,7 +696,6 @@ function ev_organon_sog!(s::StandState, buf, spgrp::AbstractVector{Int32}, cch::
     ex.org_occ = 100f0 * (1f0 - expf(-0.01f0 * cch[1]))
     return
 end
-_ev_wants_org(s::StandState) = !isempty(s.control.conditionals) || !isempty(s.control.compute_defs)
 
 _ev_getorgv(s::StandState) = (s.variant isa OregonCoast || s.variant isa Olympic) ?
                              (s.control.ev_x.org_occ, s.control.ev_x.org_oaht) : (0f0, 0f0)

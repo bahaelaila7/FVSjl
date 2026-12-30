@@ -30,13 +30,14 @@ function dbg_sstage!(s, iba::Int; after_cuts::Bool = false, ffe::Bool = false, t
     t = s.trees; gap, ssd, saw, ccmin, tpamin, pct = Float32.(thresh); cc = Float32(s.control.cc_coef)
     rpt(s, "(' IN SSTAGE, IBA, ICYCLE=',2I5)", iba, dbg_icyc(s))
     list = after_cuts ? _cuts_entry_order(t) : collect(1:t.n); n = length(list)
-    prb = Float32[t.tpa[i] for i in list]; ht = Float32[t.height[i] for i in list]; dbh = Float32[t.dbh[i] for i in list]; icr = [Int(t.crown_pct[i]) for i in list]
+    prb = Float32[t.tpa[i] for i in list]; ht = Float32[t.height[i] for i in list]; dbh = Float32[t.dbh[i] for i in list]; icr = [Int(ffe ? fm_icr(s, i) : t.crown_pct[i]) for i in list]
     idx = Int[]; tprob = 0f0
     for i in 1:n
         tprob += prb[i]; prb[i] > 0.00001f0 && push!(idx, i)
         rpt(s, "(' IN SSTAGE. I, DBH, HT, TMPICR, TMPPRB= ',I4,F9.3,F9.3,I4,F9.5)", i, dbh[i], ht[i], icr[i], prb[i])
     end
     r = structure_class(s; thresh, after_cuts, ffe, trace = false)
+    ffe && s.density.sdi_cycle == s.control.cycle && (tprob = s.density.tprobac)      # DENSE's TPROB, as in structure_class
     last() = ffe || rpt(s, "(' IN SSTAGE. ISTRCL & DBHDOM= ',I2,F9.1)", r.class, r.strdbh)
     nt = length(idx); nt == 0 && return last()
     wk6 = zeros(Float32, n)
