@@ -8,6 +8,7 @@ on:
   workflow_call:              # docker.yml runs it before a release
     inputs:
       os: { type: string, required: false }
+      ref: { type: string, required: false }
 
 permissions:
   contents: read
@@ -22,6 +23,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
