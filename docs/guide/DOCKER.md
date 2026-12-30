@@ -88,3 +88,14 @@ To run a stand in the current folder:
 ```bash
 podman run --rm --userns=keep-id -v "$PWD:/work:Z" ghcr.io/bahaelaila7/fvsjl run stand.key --variant IE
 ```
+
+## “403 Forbidden” or “denied” during the download
+
+The image is public, and downloading it requires no login. Docker and Podman nevertheless send a login for `ghcr.io` if one is saved, and GitHub refuses the download if that login has expired.
+Remove the saved login with `docker logout ghcr.io` or `podman logout ghcr.io`. Podman also reads the logins saved by Docker in `~/.docker/config.json`, which `podman logout` does not remove. The following
+commands download the image without using any saved login:
+
+```bash
+echo '{}' > /tmp/noauth.json
+podman pull --authfile /tmp/noauth.json ghcr.io/bahaelaila7/fvsjl
+```
