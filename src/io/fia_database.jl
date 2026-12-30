@@ -708,7 +708,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         p.forkod_model_type = p.model_type
         imodty = _fia_colint(d, "MODEL_TYPE", typemin(Int32))
         imodty == typemin(Int32) || (p.model_type = Int32(imodty))
-    elseif (imodty = _fia_colint(d, "MODEL_TYPE", typemin(Int32))) != typemin(Int32)      # all variants: UT reads it in FMCFMD, OC and OP as the ORGANON version
+    elseif (imodty = _fia_colint(d, "MODEL_TYPE", typemin(Int32))) != typemin(Int32)      # IMODTY of the other variants: OC and OP take it as the ORGANON version
         s.variant isa Union{OregonCoast,Olympic} ? (c.org_imodty = Int32(imodty)) : (p.model_type = Int32(imodty))
     end
     _fia_present(d, "PHYSIO_REGION") && (p.physio_region = Int32(_fia_int(d, "PHYSIO_REGION", 0)))      # IPHREG (:806-810)

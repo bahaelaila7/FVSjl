@@ -2880,6 +2880,14 @@ function run_finish!(K::KeyRun)::Bool
     # no report lines). They are rendered into `rep`, returned by output = :out.
     (fatal || carb_rows === nothing || rpt_on(s)) ||
         write_carbon_report_block(K.rep, carb_rows; stand_id = String(sid), mgmt_id = mid)
+    if s.root_disease isa RootDiseaseState
+        rd = s.root_disease
+        # RDIOUT (ISDOUT), RDPR's RRECHO records (IRGEN(2)) and RDSOUT (IMCOUT) went straight to their units as they
+        # were written, so ahead of COVER's records on the same unit (24 by default for both); a unit stays connected across stands
+        for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
+            isempty(lines) || write_unit(path, join(l * "\n" for l in lines))
+        end
+    end
     if !fatal && s.cover !== nothing && s.cover.active     # CVOUT: CVNOHD's records, then the report on JOSHRB
         cv = s.cover::CoverState; cio = isempty(cv.rep_path) ? K.rep : IOBuffer()
         cover_run_rows!(K.cover_mem, cv, s.control.cycle_year[1:Int(s.control.ncycle_eff)+1]); cover_run_ind!(K.cover_ind, cv)
@@ -2897,11 +2905,6 @@ function run_finish!(K::KeyRun)::Bool
         fatal || for g in rd.genrpt
             io = rpton ? gen_open!(s, g) : K.rep
             for l in (g === :det ? rd.det_lines : g === :pr ? rd.pr_lines : rd.bbout_lines); println(io, l); end
-        end
-        # RDIOUT (ISDOUT), RDPR's RRECHO records (IRGEN(2)) and RDSOUT (IMCOUT) went straight to their units as they
-        # were written; a unit stays connected across stands
-        for (path, lines) in ((rd.isd_path, rd.isd_lines), (rd.rrecho_path, rd.rrecho_lines), (rd.smc_path, rd.smc_lines))
-            isempty(lines) || write_unit(path, join(l * "\n" for l in lines))
         end
     end
     for (x, report) in ((s.mpb, mr_mpb!), (s.dfb, mr_dfb!), (s.dftm, mr_dftm!))   # fvs.f:467-469 MPBOUT, DFBOUT, TMOUT

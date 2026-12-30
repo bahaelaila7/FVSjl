@@ -43,6 +43,7 @@ function dbg_cuts_open!(s, text::Bool = true)
     rpt(s, "(/' IN CUTS: VALUES OF PROB (15/LINE):'/)")
     rpt(s, "(1X,12F10.4)", view(t.tpa, 1:n)...)
     n > 0 && rpt(s, "(/' IN CUTS, TOTALLY DEAD TREES=',I5,'; TOT TREES=',I5)", count(i -> t.tpa[i] <= 1f-10, 1:n), n)
+    any(<=(1f-10), view(t.tpa, 1:n)) && (evmon!(s); cuts_entry_tredel!(s; save_ptbal = true))      # cuts.f:274 TREDEL, with its text, follows here
     rptl(s, "ECON PRETEND MODE= ", _ec_cut_on(s) && s.econ.calc.is_pretend_active)
     return
 end

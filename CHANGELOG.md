@@ -16,8 +16,14 @@ each compared with FVS in every table, report, tree list and picture.
 - **Thinning:** `THINRDEN`, `THINRDSL`, `THINSDI` and `THINCC` together with `SETPTHIN`, if the stand as a whole has nothing to remove; `THINCC` by points with `CCADJ`; a `MINHARV` minimum for merchantable or sawlog
   volume in BC and ON, where FVS keeps no such volume and cancels the cut.
 - **Thinning:** a `THINPT` after a `SETPTHIN` whose point does not exist is cancelled, and one after a `SETPTHIN` for all points starts at the first point, as in FVS.
-- **Thinning:** `THINDBH` and `THINHT` with a proportion of 0 and no residual remove nothing and are cancelled, as in FVS; FVSjl used the default efficiency.
-- **Tree data from a database:** a dead tree with the tree value 8 no longer makes its plot nonstockable; as in FVS, dead trees get the value 7 or 9 when they are read.
+- **Thinning (0.4.2 and 0.4.3):** a proportion of 0 on `THINDBH` or `THINHT`, without a residual, removes nothing and cancels the cut, as in FVS. FVSjl treated the 0 as an empty field and cut with the
+  default efficiency of 1.
+- **Tree data from a database (0.4.2 and 0.4.3):** a dead tree with the tree value 8 no longer makes its plot nonstockable; as in FVS, dead trees get the value 7 or 9 when they are read. FVSjl expanded
+  the trees of such stands to too few stockable plots.
+- **Data from a database (0.4.2 and 0.4.3):** a tree age of 0 is a known age and is written to the tree lists; a table with a `DBH` and a `DIAMETER` column is read from `DBH`; numbers stored as text are read up to
+  the first other character; `MODEL_TYPE` sets the ORGANON version in OC and OP.
+- **Fire (0.4.2 and 0.4.3):** a `FUELMODL` list with a model 0 keeps the other models and their weights. FVSjl ended the list there.
+- **Expressions (0.4.2 and 0.4.3):** a `PARMS( )` list with fewer values than a fire keyword reads no longer stops the run; the missing values are 0. FVS takes them from memory that nothing has set.
 - **Root disease:** a dead tree with a missing height is no longer read as an infected stump, and the year in the table of the initial simulations is right for stands without trees.
 - **Establishment:** the habitat type in the `.es1` file is the code of the keyword or the stand data.
 - **Site:** stand data that are read a second time without a habitat type keep the one of the first read (BM, EM, IE, PN, WC).

@@ -18,3 +18,4 @@ IN REGENT SI,RELSI,X,ISPC,J = 	(IN REGENT SI,RELSI,X,ISPC,J = .*?) +-?\d+ *$	ut/
 DBH INCREMENT= 	(IN MORTS, I=.*?RELDBH=) *[\d.*]+	em/morts.f:662: RELDBH is not set for the species of the other branch
 IN HTGF 100F HTCON,ITLAT	(IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE= *-?[\d.]+) +-?\d+ 	ws/htgf.f:309: a local set in the entry HTCONS, kept until here only if the compiler saves it
  LOOPING BY NTIMES (DO LOOP 30).	( LOOPING BY NTIMES \(DO LOOP 30\)\..*? INGRO= +0 +MATCH= +0 +ITPP=) +-?\d+	ak/estab.f:1017: ITPP is set at :904 or :1000 only for ingrowth or a matched plot
+FIXMORT PROCESSING, ITODO=	(FIXMORT PROCESSING, ITODO= *) *-?\d+ *$	{v}/morts.f: printed ahead of the loop that sets ITODO (bc :721, base the same)
