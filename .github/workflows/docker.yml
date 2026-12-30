@@ -1,72 +1,109 @@
-# A version tag makes the release: v0.4.2 → the short test on Linux and Windows, then the container image as ghcr.io/<owner>/fvsjl (0.4.2, 0.4, latest),
-# then the release on GitHub with the text of that version in CHANGELOG.md. If a step fails, the steps after it do not run and there is no release.
-# Started by hand it only tests, and builds and tries the image.
+# A version tag makes the release: v0.4.2 → the short test on Linux and Windows and, at the same time, the container image; then the image is published as
+# ghcr.io/<owner>/fvsjl (0.4.2, 0.4, latest), then the release on GitHub with the text of that version in CHANGELOG.md. If a step fails, the steps after it
+# do not run and there is no release. "Re-run failed jobs" repeats only what failed: the built image is kept for a week.
+# Started by hand with a tag it makes the release of that tag, with the steps of this file; without a tag it only tests, and builds and tries the image.
 name: Container image
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release, for example v0.4.2 (empty: only test and build)'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
+env:
+  TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+
 jobs:
   version:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
       - name: The tag, Project.toml, CITATION.cff and CHANGELOG.md name the same version
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          TAG: ${{ github.ref_name }}
+        id: tag
         run: |
+          [ -n "$TAG" ] || exit 0
           v=${TAG#v}
           for f in Project.toml app/Project.toml; do grep -qxF "version = \"$v\"" $f; done
           grep -qxF "version: $v" CITATION.cff
           grep -qxF "## $v" CHANGELOG.md
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   test:
     needs: version
     uses: ./.github/workflows/test.yml
     with:                       # without macOS: GitHub often has no Mac free, and a release would wait for it
       os: '["ubuntu-latest", "windows-latest"]'
+      ref: ${{ needs.version.outputs.tag && format('refs/tags/{0}', needs.version.outputs.tag) || github.ref }}
 
   image:
-    needs: test
-    permissions:
-      contents: read
-      packages: write
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.tag && format('refs/tags/{0}', needs.version.outputs.tag) || github.ref }}
       - name: Build
         run: docker build -t fvsjl .
       - name: Test
         run: sh test/app/container.sh fvsjl docker
+      - name: Save
+        if: needs.version.outputs.tag
+        run: docker save fvsjl:latest -o fvsjl.tar
+      - uses: actions/upload-artifact@v7
+        if: needs.version.outputs.tag
+        with:
+          name: image
+          path: fvsjl.tar
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: [version, test, image]
+    if: needs.version.outputs.tag
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+      # Not "docker push": it takes layers that GitHub's machine has from images of other projects ("Mounted from ..."), and ghcr.io then refuses the image.
       - name: Publish
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
           ACTOR: ${{ github.actor }}
-          TAG: ${{ github.ref_name }}
         run: |
           image=ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/fvsjl; v=${TAG#v}
-          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          for t in "$v" "${v%.*}" latest; do docker tag fvsjl "$image:$t"; docker push "$image:$t"; done
+          echo "$TOKEN" | skopeo login ghcr.io -u "$ACTOR" --password-stdin
+          push() { skopeo copy --retry-times 3 docker-archive:fvsjl.tar "docker://$image:$1"; }
+          for t in "$v" "${v%.*}" latest; do push "$t" || { sleep 20; push "$t"; }; done
 
   release:
-    needs: image
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, publish]
+    if: needs.version.outputs.tag
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.version.outputs.tag }}
       - env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           awk -v v="## ${TAG#v}" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md |
             sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/#g" > notes.md
