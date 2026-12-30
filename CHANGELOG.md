@@ -58,7 +58,7 @@ numbers are from FVS with and without the correction, in the random test cases, 
 - **Root disease (0.4.2 and 0.4.3):** a stand that is tripled while its only root disease is in stumps waiting for spores no longer stops the program (seen in NC with two thinnings).
 - **OP (0.4.2 and 0.4.3):** a maximum stand density index above 1000 leaves the calibration of ORGANON at 1.00, as in FVS; OP and OC count the missing heights of trees with a broken top that ORGANON fills.
 - **Stand data (0.4.2 and 0.4.3):** a sampling weight of 0 stays 0; a photo code without a photo reference is reported and sets the exit code 20; in SN, an unknown location code keeps the forest of the code
-  before it; in ON, a tree without a species code is read as species 44, as in FVS.
+  before it, as in FVS.
 - **Expressions (0.4.2 and 0.4.3):** a `PARMS( )` list with fewer values than a fire keyword reads no longer stops the run; the missing values are 0. FVS takes them from memory that nothing has set.
 - **Species groups (0.4.2 and 0.4.3):** a negative species number of a group that was not defined with `SPGROUP` no longer stops the run; as in FVS, it stands for no species.
 - **Regeneration (0.4.2 and 0.4.3):** a negative seed on `ESRANSD` gives the same random numbers as FVS.
@@ -114,6 +114,7 @@ intention is not clear is still the same as in FVS.
 - **Reports:** the order of cancelled thinnings by point groups in the activity summary of a stand without trees.
 - **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3; limber pine with a very high site index (CI, IE);
   dead trees (TT); tripled small trees (BM, SO).
+- **Tree data (ON):** a tree without a species code is other species, not commercial hardwood.
 - **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees;
   the best trees of the last point; site limits of other conifers in the Kamloops region (BC).
 - **Event Monitor:** a function whose last argument is undefined has no value.

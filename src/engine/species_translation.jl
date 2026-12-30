@@ -84,9 +84,7 @@ SPCTRN crosswalk. Ported from intree.f:240-263.
 function resolve_species(code::AbstractString, variant::AbstractVariant,
                          sp::SpeciesData, coef::SpeciesCoefficients)
     c = uppercase(strip(code))
-    # base/intree.f reads a blank as OT; metric/base/intree.f:237-252 does not. In ON it is then species 44 (CH), the first one without a
-    # FIA code; BC has a code of each kind for every species, and SPCTRN gives what it gives for OT.
-    isempty(c) && !(variant isa Ontario) && (c = "OT")
+    isempty(c) && (c = "OT")
     @inbounds for j in 1:MAXSP
         strip(sp.alpha[j]) == "__" && continue       # an unused slot: JSP, FIAJSP and PLNJSP are blank (pn,wc/blkdat.f)
         strip(coef.code_alpha[j]) == c && return (Int32(j), Int32(1))         # JSP, which SPCODES changes
