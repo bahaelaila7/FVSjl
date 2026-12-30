@@ -50,6 +50,19 @@ To be filled in before the rehearsal: keywords and output tables reached by vari
 
 A case that differs is repeated with fewer blocks until only those are left that are needed for the difference, and then sorted by table and column. This says which cases have the same cause.
 
+## Known differences
+
+Found in the trials, traced, and not changed for 0.4.4. None of them is a different projection of a stand.
+
+- **The sampling weight after a restart (BC, ON).** FVS starts these variants with a weight of -1E25 (canada/on/grinit.f:274, canada/bc/grinit.f:233). An error message before `PROCESS` writes the row of `FVS_Cases` at once
+  (dbsqlite/dbscase.f:275). The other variants correct the row with `CALL DBSCASE(2)` (vbase/initre.f:342); metric/vbase/initre.f and canada/bc/initre.f have no such call, so `SamplingWt` stays -1E25. FVSjl does the same, but after a stop and
+  a restart it writes the real weight (case ON-1312-14).
+- **`FIAVBC` in BC and ON, stopped and restarted.** The keyword readers of these variants have no branch for it (the computed GO TO in canada/bc/initre.f:228 and metric/vbase/initre.f:225
+  ends before option 147), so the card acts as `PROCESS`, and the cards after it make a second, empty stand. After the restart FVS reports FVS19 for that stand and writes no `.sum` file;
+  FVSjl writes its report (BC-1312-16, ON-1230-51). The place in FVS is not known.
+- **`MPBECHO` without a file name.** FVS takes the next card as the name and leaves an empty file with that name; FVSjl makes no file (lpmpb/mpbin.f:376-400; BC-1312-17).
+- **A scorch height of 0 in a fire above 60 °C** is printed as -0.0 by FVS and as 0.0 by FVSjl (fire/vbase/fmburn.f:471; ON-1312-13).
+
 ## Order of work
 
 1. **Pilot**: about 100 cases in each variant. It tests the harness. Faults of FVSjl found here are repaired (0.4.2 and 0.4.4).

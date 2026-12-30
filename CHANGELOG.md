@@ -55,6 +55,8 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **Expressions (0.4.2 and 0.4.3):** a card with `PARMS( )` keeps its place among the cards of the same date, as in FVS. FVSjl applied it after the plain cards of `FIXMORT`, the growth and mortality
   multipliers, `FIXDG`, `FIXHTG`, `HTGSTOP`, `TOPKILL`, `FERTILIZ`, the defect keywords, `FIXCW`, `PRMFROST`, `SEVSTART` and the fire keywords.
 - **Fire (0.4.2 and 0.4.3):** a fuel model below 0 (`FUELMODL`, or `FUEL_MODEL` of the stand table) gives model 8 and return code 20, as in FVS.
+- **Fire (0.4.2 and 0.4.3):** the snags of the trees that a `PILEBURN` with `PARMS( )` kills are in the reports of the same year and fall and decay from then on, as in FVS. FVSjl added them after the
+  reports and the fuel changes of that cycle, so that the snag list, the fuels and the carbon differed from that year on. A `PILEBURN` with plain values was right.
 - **Fire (0.4.2 and 0.4.3):** a `DEFULMOD` whose values fail a check is listed as cancelled in the activity summary, as in FVS.
 - **Establishment (0.4.2 and 0.4.3):** `MECHPREP` and `BURNPREP` with the date 0 apply in every cycle. FVSjl applied them in the first cycle only.
 - **Root disease (0.4.2 and 0.4.3):** a stand that is tripled while its only root disease is in stumps waiting for spores no longer stops the program (seen in NC with two thinnings).

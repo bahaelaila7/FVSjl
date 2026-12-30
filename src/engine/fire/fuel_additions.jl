@@ -470,8 +470,11 @@ function _fmtret_at_seam(s::StandState)::Bool
     (fs === nothing || !fs.active) && return false
     cyc = Int32(s.control.cycle)
     fs.fmtret_seam_cyc == cyc && return true
-    (fs.fuels_init || isempty(s.control.schedule)) && return false
-    due = _due_pileburn(s) !== nothing || any(a -> a.icflag == Int32(2530) && act_due(s, a.year), s.control.schedule)
+    # A PILEBURN with PARMS( ) has its values only when FMTRET fetches it (fmtret.f:70 OPGET): whether it kills trees is not known
+    # before, so FMTRET waits for the seam in every cycle.
+    pa = s.control.ev_x.parms_acts
+    due = any(a -> (a.kw == "PILEBURN" || (a.kw == "FUELMOVE" && !fs.fuels_init)) && act_due(s, a.idt), pa)
+    due = due || !fs.fuels_init && (_due_pileburn(s) !== nothing || any(a -> a.icflag == Int32(2530) && act_due(s, a.year), s.control.schedule))
     due && (fs.fmtret_seam_cyc = cyc)
     return due
 end

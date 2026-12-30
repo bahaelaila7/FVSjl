@@ -89,6 +89,9 @@ been traced: the faults of FVSjl are repaired, and the remaining differences are
 | Both stop | 6 |
 | Different | 8 |
 
+These numbers are from one version of the code (3f3184848): of the 4,188 runs that both programs completed, 4,180 are equal. The 2,357 cases that the corrections after that version touch were run again on 36dc9c7d5: 2,280 are equal,
+69 stop, and 8 differ, the same eight as before.
+
 Each of the 8 differences was traced to what causes it in the input: a landscape keyword that no FVS program of today has linked (3), a `PARMS( )` list with too few values (2), a root disease type that does not exist (1),
 a stopped run with two stands, in which FVS gives up the second stand after the restart, while each of the two alone is equal (1), and a sprout with an impossible diameter at the end of its height curve (1). The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl; the corrections are in version 0.4.4.
 
