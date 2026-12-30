@@ -26,8 +26,9 @@ function course(rd)
         end
         add("FVS_Carbon", "carbon" => "Total_Stand_Carbon"); add("FVS_Hrv_Carbon", "stored" => "Merch_Carbon_Stored"); add("FVS_PotFire", "flame" => "Tot_Flame_Sev", "torch" => "Torch_Index", "fire_deaths" => "Mortality_BA_Sev"); add("FVS_PotFire", "flame" => "Flame_Len_Sev")
         add("FVS_EconSummary", "pnv" => "PNV", "cost" => "Undiscounted_Cost", "income" => "Undiscounted_Revenue")
+        by_case = Dict{Any,Vector{Any}}(); for x in rows; push!(get!(() -> Any[], by_case, x[id]), x); end
         for c in cs
-            mine = [merge(Dict{String,Any}("year" => x[y], "age" => a === nothing ? nothing : x[a], "stage" => x[r]), Dict{String,Any}(k => i === nothing ? nothing : x[i] for (k, i) in ix), get(extra, (c[1], x[y]), Dict{String,Any}())) for x in rows if x[id] == c[1]]
+            mine = [merge(Dict{String,Any}("year" => x[y], "age" => a === nothing ? nothing : x[a], "stage" => x[r]), Dict{String,Any}(k => i === nothing ? nothing : x[i] for (k, i) in ix), get(extra, (c[1], x[y]), Dict{String,Any}())) for x in get(by_case, c[1], Any[])]
             push!(cases, Dict("case" => c[1], "stand" => strip(string(c[2])), "mgmt" => c[3], "weight" => something(num(c[4]), 1.0), "variant" => c[5], "rows" => mine))
         end
         if has_table(db, "FVS_Error"); append!(notes, unique(strip(string(x[1])) for x in query(db, "SELECT Message FROM FVS_Error")[2])); end
@@ -50,10 +51,12 @@ function sum_file(p)
     end
     return out
 end
+"A weight of 0 leaves a stand out of the mean, unless no stand has a weight."
+weights(w) = (w = max.(Float64.(w), 0.0); any(>(0), w) ? w : fill(1.0, length(w)))
 "The mean of the stands, weighted, for the years all of them have. The mean diameter follows from the mean trees and basal area."
 function mean_course(cases)
     isempty(cases) && return []; length(cases) == 1 && return cases[1]["rows"]
-    years = sort!(collect(intersect((Set(r["year"] for r in c["rows"]) for c in cases)...))); out = Dict{String,Any}[]; w = [c["weight"] > 0 ? c["weight"] : 1.0 for c in cases]
+    years = sort!(collect(intersect((Set(r["year"] for r in c["rows"]) for c in cases)...))); out = Dict{String,Any}[]; w = weights([c["weight"] for c in cases])
     for y in years
         cut = any(c -> any(r -> r["year"] == y && r["stage"] == 2, c["rows"]), cases)
         for stage in (cut ? (1, 2) : (0,))
@@ -122,15 +125,16 @@ function result_rows(sources, table; columns = String[], filters = Dict{String,A
     cols === nothing && throw(Problem(404, "None of these results has the table $table."))
     return Dict("columns" => ["Plan"; cols], "rows" => rows, "cut_off" => more)
 end
-"Trees, basal area and volume per acre by species and diameter class, from the list of all trees: standing, cut, dead."
+"Trees, basal area and volume per acre by species and diameter class, from the list of all trees: standing, cut, dead. For a stand that runs several times it is the mean of its runs; `weight` is its weight in the mean of the stands."
 function by_size(rd; width = 2.0, largest = 0.0, metric = false)
     f = joinpath(rd, "FVSOut.db"); isfile(f) || return []; out = Dict{String,Any}[]; 0.1 <= width <= 50 || throw(Problem(400, "The width of a class must lie between 0.1 and 50."))
     open_db(f) do db
+        runs = Dict{String,Tuple{Int,Float64}}(); cs = query(db, "SELECT StandID, SamplingWt FROM FVS_Cases")[2]; for (c, w) in zip(cs, weights([something(num(c[2]), 1.0) for c in cs])); s = strip(string(c[1])); k = get(runs, s, (0, 0.0)); runs[s] = (k[1] + 1, k[2] + w); end
         for (what, name) in (("standing", "FVS_TreeList"), ("cut", "FVS_CutList"))
             t = out_table(db, name); t === nothing && continue; have = [c[1] for c in db_columns(db, t)]; col(ns...) = (i = _first(have, ns...); i === nothing ? "0" : ident(have[i]))
             sp, n, d, dead = col("SpeciesFVS", "Species"), col("TPA", "TPH"), col("DBH"), col("MortPA", "MortPH"); cls = "CAST(($d + 0.0001) / ? AS INTEGER) * ?"; largest > 0 && (cls = "min($cls, $largest)"); k = metric ? 0.00007854 : 0.005454154
             _, rows = query(db, "SELECT StandID, Year, trim($sp), $cls, sum($n), sum($n * $d * $d * $k), sum($n * $(col("TCuFt", "TCuM"))), sum($n * $(col("MCuFt", "MCuM"))), sum($n * $(col("BdFt", "NABdM", "NCuM"))), sum($dead) FROM $(ident(t)) GROUP BY 1, 2, 3, 4", [width, width])
-            for r in rows; push!(out, Dict(zip(("what", "stand", "year", "species", "class", "tpa", "ba", "volume", "merch", "board", "deaths"), Any[what; r]))); end
+            for r in rows; k = get(runs, strip(string(r[1])), (1, 1.0)); push!(out, Dict(zip(("what", "stand", "year", "species", "class", "tpa", "ba", "volume", "merch", "board", "deaths", "weight"), Any[what; r[1:4]; [x === nothing ? 0.0 : x / k[1] for x in r[5:10]]; k[2]]))); end
         end
     end
     return out

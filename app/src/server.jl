@@ -12,9 +12,10 @@ reply(status, type, body; more = []) = HTTP.Response(status, [["Content-Type" =>
 as_json(x; status = 200) = reply(status, "application/json", JSON.json(x; allownan = true, nan = "null", inf = "null", ninf = "null"))
 download(name, bytes) = reply(200, get(_TYPES, lowercase(splitext(name)[2]), "application/octet-stream"), bytes; more = ["Content-Disposition" => "attachment; filename=\"$(plain_file(name))\""])
 
-const ROUTES = Tuple{String,Vector{String},Function}[]
-"`route(f, \"GET\", \"/api/p/:project\")`: `f(app, r)` with `r.at` (parts of the path), `r.q` (after the `?`), `r.body()` (JSON) and `r.bytes`."
-route(f, method, path) = push!(ROUTES, (method, split(path, '/'; keepempty = false), f))
+const ROUTES = Tuple{String,Vector{String},Function,Bool}[]
+"`route(f, \"GET\", \"/api/p/:project\")`: `f(app, r)` with `r.at` (parts of the path), `r.q` (after the `?`), `r.body()` (JSON) and `r.bytes`.
+Requests that change something are answered one after the other; `alone = false`: this one only writes a folder of its own, and may take long."
+route(f, method, path; alone = true) = push!(ROUTES, (method, split(path, '/'; keepempty = false), f, alone && method != "GET"))
 struct Ask; at::Dict{String,String}; q::Dict{String,String}; bytes::Vector{UInt8}; end
 body(r::Ask) = (d = try JSON.parse(String(copy(r.bytes)); dicttype = Dict{String,Any}) catch; throw(Problem(400, "The request cannot be read.")) end; d isa Dict ? d : throw(Problem(400, "The request cannot be read.")))
 int(r::Ask, k, default) = (v = get(r.q, k, ""); isempty(v) ? default : something(tryparse(Int, v), default))
@@ -22,11 +23,12 @@ dir(app, r) = project_dir(app, r.at["project"])
 ok(; kw...) = as_json(Dict(String(k) => v for (k, v) in kw))
 list(x) = x isa AbstractVector ? String.(string.(x)) : String[]
 
-allowed_hosts(app::App) = ("127.0.0.1:$(app.port)", "localhost:$(app.port)")
+"Names of this computer. The port may differ: a container can be published on another one."
+is_host(h) = occursin(r"^(127\.0\.0\.1|localhost)(:\d{1,5})?$", h)
 function guard(app::App, req)
     h(n) = something(HTTP.header(req, n, ""), ""); host = isempty(h("Host")) ? something(req.host, "") : h("Host")
-    host in allowed_hosts(app) || throw(Problem(403, "This address does not belong to the app.")); o = h("Origin")
-    isempty(o) || o in ("http://" .* allowed_hosts(app)) || throw(Problem(403, "Another web page may not use the app."))
+    is_host(host) || throw(Problem(403, "This address does not belong to the app.")); o = h("Origin")
+    isempty(o) || o == "http://" * host || throw(Problem(403, "Another web page may not use the app."))
     h("Sec-Fetch-Site") in ("", "same-origin", "none") || throw(Problem(403, "Another web page may not use the app."))
     req.method in ("GET", "HEAD") || h("X-FVSjl") == "app" || throw(Problem(403, "Requests that change something must come from the page of the app."))
 end
@@ -72,11 +74,11 @@ function handle(app::App, req)
             f = inside(joinpath(APP, "www"), isempty(parts) ? "index.html" : joinpath(parts...)); isfile(f) || throw(Problem(404, "There is no such page.")); return reply(200, get(_TYPES, lowercase(splitext(f)[2]), "application/octet-stream"), read(f))
         end
         other = false
-        for (method, pattern, f) in ROUTES
+        for (method, pattern, f, alone) in ROUTES
             length(pattern) == length(parts) && all(i -> startswith(pattern[i], ":") || pattern[i] == parts[i], eachindex(parts)) || continue
             method == req.method || (other = true; continue)
             at = Dict{String,String}(pattern[i][2:end] => parts[i] for i in eachindex(parts) if startswith(pattern[i], ":")); b = bytes_of(req.body)
-            r = Ask(at, q, b); return req.method == "GET" ? Base.invokelatest(f, app, r) : lock(() -> Base.invokelatest(f, app, r), app.lock)
+            r = Ask(at, q, b); return !alone ? Base.invokelatest(f, app, r) : lock(() -> Base.invokelatest(f, app, r), app.lock)
         end
         throw(Problem(other ? 405 : 404, "The app does not know this request."))
     catch e
@@ -132,6 +134,10 @@ route("POST", "/api/p/:project/clear") do app, r                                
 end
 
 # stands
+route("POST", "/api/p/:project/stands/named") do app, r        # the stands of a plan, in the order of the plan
+    b = body(r); ids = unique(string.(b["ids"])); length(ids) > 5000 && throw(Problem(400, "At most 5000 stands at once.")); isempty(ids) && return as_json(Dict("stands" => []))
+    l = stand_list(dir(app, r); table = string(get(b, "table", "")), ids, limit = 5000)["stands"]; have = Dict(s["id"] => s for s in l); as_json(Dict("stands" => [have[i] for i in ids if haskey(have, i)]))
+end
 route("GET", "/api/p/:project/stands") do app, r
     as_json(stand_list(dir(app, r); table = get(r.q, "table", ""), q = get(r.q, "q", ""), variant = get(r.q, "variant", ""), groups = filter(!isempty, String.(split(get(r.q, "groups", ""), ','))), all_groups = get(r.q, "all", "") == "1", limit = clamp(int(r, "limit", 200), 1, 5000), offset = int(r, "offset", 0)))
 end
@@ -140,17 +146,18 @@ route("GET", "/api/p/:project/stand/sketch.svg") do app, r
     s = stand_detail(dir(app, r), get(r.q, "id", ""); table = get(r.q, "table", "FVS_StandInit")); v = uppercase(strip(string(something(get(s["stand"], "Variant", nothing), get(s["stand"], "VARIANT", nothing), "")))); reply(200, "image/svg+xml", draw(app, sketch(s["look"]), known_variant(v) ? v : ""; plain = true))
 end
 route((app, r) -> (b = body(r); ok(id = save_stand(dir(app, r), get(b, "id", nothing), b["values"]))), "POST", "/api/p/:project/stand")
-route((app, r) -> (delete_stand(dir(app, r), get(r.q, "id", "")); ok(done = true)), "DELETE", "/api/p/:project/stand")
+route((app, r) -> (delete_stands(dir(app, r), get(r.q, "table", "FVS_StandInit"), [get(r.q, "id", "")]); ok(done = true)), "DELETE", "/api/p/:project/stand")
+route((app, r) -> (b = body(r); ok(deleted = delete_stands(dir(app, r), get(b, "table", "FVS_StandInit"), string.(b["ids"])))), "POST", "/api/p/:project/stands/delete")
 route((app, r) -> (b = body(r); ok(changed = change_groups(dir(app, r), get(b, "table", "FVS_StandInit"), list(b["ids"]), list(get(b, "add", [])), list(get(b, "remove", []))))), "POST", "/api/p/:project/groups")
 route((app, r) -> as_json(data_tables(dir(app, r))), "GET", "/api/p/:project/tables")
 route((app, r) -> as_json(table_page(dir(app, r), get(r.q, "name", ""); q = get(r.q, "q", ""), offset = int(r, "offset", 0), limit = clamp(int(r, "limit", 50), 1, 1000))), "GET", "/api/p/:project/table")
 route((app, r) -> (b = body(r); change_table(dir(app, r), b["table"], get(b, "set", []), get(b, "add", []), get(b, "delete", [])); ok(done = true)), "POST", "/api/p/:project/table")
 route((app, r) -> (d = dir(app, r); download("FVS_Data.db", read(data_db(d)))), "GET", "/api/p/:project/data")
-route((app, r) -> as_json(take_file(app, dir(app, r), get(r.q, "name", "file"), r.bytes; token = get(r.q, "token", nothing), format = get(r.q, "format", ""))), "POST", "/api/p/:project/upload")
-route((app, r) -> (b = body(r); as_json(take_from_folder(app, dir(app, r), get(b, "path", ""); token = get(b, "token", nothing), format = get(b, "format", "")))), "POST", "/api/p/:project/take")
+route((app, r) -> as_json(take_file(app, dir(app, r), get(r.q, "name", "file"), r.bytes; token = get(r.q, "token", nothing), format = get(r.q, "format", ""))), "POST", "/api/p/:project/upload"; alone = false)
+route((app, r) -> (b = body(r); as_json(take_from_folder(app, dir(app, r), get(b, "path", ""); token = get(b, "token", nothing), format = get(b, "format", "")))), "POST", "/api/p/:project/take"; alone = false)
 route((app, r) -> as_json(read_stands(app, dir(app, r), r.at["token"], body(r))), "POST", "/api/p/:project/source/:token")
-route((app, r) -> (dir(app, r); as_json(reading(app, r.at["token"]))), "GET", "/api/p/:project/source/:token")
-route((app, r) -> (cancel_reading(app); r.at["token"] == "project" || rm(upload_dir(dir(app, r), r.at["token"]); recursive = true, force = true); ok(done = true)), "DELETE", "/api/p/:project/source/:token")
+route((app, r) -> as_json(reading(app, dir(app, r), r.at["token"])), "GET", "/api/p/:project/source/:token")
+route((app, r) -> (cancel_reading(app, dir(app, r)); r.at["token"] == "project" || rm(upload_dir(dir(app, r), r.at["token"]); recursive = true, force = true); ok(done = true)), "DELETE", "/api/p/:project/source/:token")
 route((app, r) -> as_json(finish_import(app, dir(app, r), r.at["project"], body(r))), "POST", "/api/p/:project/import")
 route("GET", "/api/p/:project/maps") do app, r
     d = joinpath(dir(app, r), "map"); isdir(d) || return as_json([]); as_json([Dict("id" => f[1:end-8], "data" => read_json(joinpath(d, f))) for f in readdir(d) if endswith(f, ".geojson")])
@@ -201,7 +208,7 @@ route("GET", "/api/p/:project/plans/:plan/zip") do app, r
     rd = plan_dir(dir(app, r), r.at["plan"]); download(r.at["plan"] * ".zip", zip_bytes([r.at["plan"] * "/" * f["name"] => read(joinpath(rd, f["name"])) for f in result_files(rd)]))
 end
 route("GET", "/api/p/:project/plans/:plan/yaml") do app, r
-    d = dir(app, r); t, _ = plan_keywords(d, load_plan(d, r.at["plan"])); tmp = mktempdir(d; prefix = "jl_"); try write(joinpath(tmp, "run.key"), t); ask(app.jobs, Dict("op" => "convert", "dir" => tmp, "from" => "run.key", "to" => "run.yaml")); return download(r.at["plan"] * ".yaml", read(joinpath(tmp, "run.yaml"))) finally rm(tmp; recursive = true, force = true) end
+    d = dir(app, r); t, _ = plan_keywords(d, load_plan(d, r.at["plan"])); tmp = mktempdir(d; prefix = "jl_"); try write(joinpath(tmp, "run.key"), t); convert_file(app, Dict("op" => "convert", "dir" => tmp, "from" => "run.key", "to" => "run.yaml")); return download(r.at["plan"] * ".yaml", read(joinpath(tmp, "run.yaml"))) finally rm(tmp; recursive = true, force = true) end
 end
 route("POST", "/api/p/:project/rows") do app, r
     b = body(r); d = dir(app, r); src = [string(s["label"]) => result_dir(d, s["plan"], get(s, "of", "plan")) for s in b["sources"]]
@@ -221,7 +228,7 @@ function user_key(root)
     k = randstring(RandomDevice(), vcat('a':'z', '0':'9'), 32); touch(f); chmod(f, 0o600); write(f, k); return k
 end
 function open_app(; projects = get(ENV, "FVSJL_PROJECTS", joinpath(homedir(), "FVSjl-projects")), port = 8425, workers = 1, listen = "127.0.0.1", files = get(ENV, "FVSJL_FILES", nothing))
-    root = abspath(expanduser(projects)); mkpath(root); app = App(realpath(root), ReentrantLock(), Jobs(clamp(workers, 1, 16)), 0, user_key(root), Dict{String,Any}(), Jobs(1; script = "reader.jl", least = 0), files === nothing || isempty(files) ? nothing : abspath(expanduser(files)))
+    root = abspath(expanduser(projects)); mkpath(root); app = App(realpath(root), ReentrantLock(), Jobs(clamp(workers, 1, 16)), 0, user_key(root), Dict{String,Any}(), Jobs(1; least = 0), Jobs(1; script = "reader.jl", least = 0), files === nothing || isempty(files) ? nothing : abspath(expanduser(files)))
     isempty(project_list(app)) && sample_project(app)
     server = nothing
     for p in port:port+20
@@ -243,5 +250,5 @@ function main(; browser = true, kw...)
     app, server = fetch(Threads.@spawn :default open_app(; kw...)); url = address(app)
     println("\n  FVSjl is ready. Open this address in your browser:\n\n    ", url, "\n\n  Projects are in ", app.root, "\n  Press Ctrl-C to stop.\n"); flush(stdout)
     browser && show_browser(url); Base.exit_on_sigint(false)
-    try while isopen(server); sleep(0.25); end catch e; e isa InterruptException || rethrow() finally close!(app.jobs); close!(app.reader); HTTP.forceclose(server) end       # an open page keeps its connection: close(server) would wait for it
+    try while isopen(server); sleep(0.25); end catch e; e isa InterruptException || rethrow() finally close!(app.jobs); close!(app.converter); close!(app.reader); HTTP.forceclose(server) end       # an open page keeps its connection: close(server) would wait for it
 end

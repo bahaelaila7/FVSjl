@@ -1,5 +1,5 @@
 // The page around the pages: header, addresses, search.
-import { $, h, fill, icon, api, post, menu, dialog, store, oops, busy, toast, guard } from "./util.js";
+import { $, h, fill, icon, api, post, menu, dialog, store, oops, busy, toast, guard, qs } from "./util.js";
 import { loadGlossary, initTips, allTerms } from "./gloss.js";
 import { S, P, openProject, tell, listen, change } from "./state.js";
 import { planPage, settings } from "./plan.js";
@@ -17,7 +17,7 @@ function header() {
 
 let turn = 0;
 async function route() {
-  const me = ++turn, main = $("main"); let [, page = "", ...rest] = location.hash.split("/"); rest = rest.map(decodeURIComponent); if (!PAGES[page]) { location.replace("#/plan/"); return; } document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  const me = ++turn, main = $("main"); let [, page = "", ...rest] = location.hash.split("/"); rest = rest.map(decodeURIComponent); if (!PAGES[page]) { location.replace("#/plan/"); return; } if (!S.project && !["projects", "guide", "glossary", "keywords"].includes(page)) { location.replace("#/projects"); return; } document.querySelectorAll("dialog[open]").forEach(d => d.close());
   for (const a of document.querySelectorAll("header nav a")) { const on = { details: "plan", keywordfile: "plan", stand: "stands", map: "stands", data: "stands", glossary: "guide", keywords: "guide" }[page] || page; a.dataset.p === on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }
   document.title = `${PAGES[page].title} · FVSjl`; const box = h("div"); fill(main, box); const wait = setTimeout(() => box.childNodes.length || fill(box, busy()), 150); try { await PAGES[page].run(box, ...rest); } catch (e) { if (me === turn) { fill(box, h("div.empty", {}, h("h1", {}, "This did not work"), h("p", {}, e.message), h("a.button", { href: "#/plan/" }, "Back to the plans"))); console.error(e); } } clearTimeout(wait); if (me === turn && moved) { scrollTo(0, 0); $("main").focus({ preventScroll: true }); } moved = true;
 }
@@ -25,7 +25,7 @@ let moved = false;
 
 /** Everything in one search: what can happen, words, keywords, stands, pages. */
 async function search() {
-  if ($("dialog.palette")) return; let kw = { keywords: [], blocks: [] }, block = {}, stands = [], again = () => {}; keywordHelp().then(k => { kw = k; block = Object.fromEntries(k.blocks.map(b => [b.id, b.title])); again(); }).catch(() => {}); if (S.project) api(P("/stands?limit=500")).then(r => { stands = r.stands; again(); }).catch(() => {}); const onPlan = S.plan && S.plan.mode !== "keywords";
+  if ($("dialog.palette")) return; let kw = { keywords: [], blocks: [] }, block = {}, stands = [], again = () => {}; keywordHelp().then(k => { kw = k; block = Object.fromEntries(k.blocks.map(b => [b.id, b.title])); again(); }).catch(() => {}); if (S.project) api(P("/stands?limit=2000")).then(async r => { stands = r.stands; again(); for (const t of r.tables) if (t.count > 0 && t.table !== r.table) { stands = [...stands, ...(await api(P("/stands") + qs({ table: t.table, limit: 2000 }))).stands]; again(); } }).catch(() => {}); const onPlan = S.plan && S.plan.mode !== "keywords";
   const all = () => [["Pages", [["Plans", "#/plan/", "forest", "compare results"], ["Stands", "#/stands", "forest", "add import trees"], ["Projects", "#/projects", "folder", "open new restore"], ["Glossary", "#/glossary", "book", "words"], ["All keywords", "#/keywords", "code", ""], ["User guide", "#/guide", "book", "help tutorial"], ["Data tables", "#/data", "table", "database sql"], ["Map", "#/map", "map", "geojson"], ...(S.plan ? [["All results of this plan", `#/details/${S.plan.id}`, "table", "tables size class report files chart"], ["Keyword file of this plan", `#/keywordfile/${S.plan.id}`, "code", "key yaml"]] : [])].map(([t, go, i, w]) => ({ t, i, w, run: () => location.hash = go }))],
     onPlan && ["Add to the plan", S.cat.activities.map(a => ({ t: a.title, s: a.summary, i: a.icon, w: a.keywords, run: async () => { if (!location.hash.startsWith("#/plan")) location.hash = "#/plan/" + S.plan.id; addActivity(a.id, firstYear() + 10); } }))], onPlan && ["Settings of the plan", [{ t: "Years, tables and seedlings", i: "settings", w: "cycle length end sprout random seed output", run: settings }, ...S.cat.outputs.map(o => ({ t: "Table: " + o.title, s: o.help, i: "table", w: (o.db || []).join(" "), run: settings }))]],
     ["Stands", stands.map(s => ({ t: s.name, i: "forest", w: s.groups.join(" "), run: () => location.hash = `#/stand/${encodeURIComponent(s.id)}/${s.table}` }))], ["Words", allTerms().map(t => ({ t: t.term, s: t.paragraphs[0]?.slice(0, 110), i: "book", w: t.also.join(" "), run: () => location.hash = "#/glossary/" + encodeURIComponent(t.term) }))], ["Keywords", kw.keywords.map(k => ({ t: k.name, s: block[k.block], i: "code", w: k.fields.map(f => f.name).join(" ") + " " + k.help.slice(0, 300), kw: true, run: () => location.hash = `#/keywords/${k.name}/${k.block}` }))]].filter(Boolean);
@@ -39,8 +39,8 @@ async function search() {
 addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search().catch(oops); } });
 
 /** Open a project and go to its first plan. */
-export async function enter(id, go = "#/plan/") { S.project = null; await openProject(id); store.set("project", id); header(); if (location.hash === go) route(); else location.hash = go; }
+export async function enter(id, go = "#/plan/") { await openProject(id, true); store.set("project", id); header(); if (location.hash === go) route(); else location.hash = go; }
 async function start() {
-  initTips(); if (location.search) history.replaceState(null, "", location.pathname + location.hash); [S.cat] = await Promise.all([api("/catalog"), loadGlossary()]); const list = await api("/projects"); const last = store.get("project"), p = list.find(p => p.id === last) || list[0]; if (p) { await openProject(p.id); store.set("project", p.id); } header(); addEventListener("hashchange", () => route()); if (!p) { location.hash = "#/projects"; } await route();
+  initTips(); if (location.search) history.replaceState(null, "", location.pathname + location.hash); [S.cat] = await Promise.all([api("/catalog"), loadGlossary()]); const list = (await api("/projects")).filter(p => !p.broken); const last = store.get("project"), p = list.find(p => p.id === last) || list[0]; if (p) { await openProject(p.id); store.set("project", p.id); } header(); addEventListener("hashchange", () => route()); if (!p) { location.hash = "#/projects"; } await route();
 }
 start().catch(e => fill($("main"), h("div.empty", {}, h("h1", {}, "The app does not answer"), h("p", {}, e.message), h("button.main", { onclick: () => location.reload() }, "Try again"))));

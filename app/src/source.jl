@@ -118,7 +118,7 @@ function fitting(l::Listing, f)
 end
 "Rows whose name holds a text (for the stands of a project, which are not many)."
 rows_like(l::Listing, q) = read_source(l.of[1]) do db
-    s = stand_source(l.of[2]); t = db_table(db, s[1]); n = db_column(db, t, "Stand_ID"); c = ident(db_column(db, t, s[3])); a = "%$(like(q))%"
+    s = stand_source(l.of[2]); t = db_table(db, s[1]); n = column_or(db, t, "Stand_ID"); c = ident(db_column(db, t, s[3])); a = "%$(like(q))%"
     return Int64[r[1] for r in query(db, "SELECT rowid FROM $(ident(t)) WHERE $c LIKE ? ESCAPE '\\'" * (n === nothing ? "" : " OR $(ident(n)) LIKE ? ESCAPE '\\'"), n === nothing ? [a] : [a, a])[2]]
 end
 
@@ -158,8 +158,8 @@ end
 function described(l::Listing, at)
     isempty(at) && return []
     read_source(l.of[1]) do db
-        src = stand_source(l.of[2]); t = db_table(db, src[1]); key = ident(db_column(db, t, src[3])); n = db_column(db, t, "Stand_ID"); n = n === nothing ? key : ident(n); tt = has_table(db, src[2]) ? db_table(db, src[2]) : nothing; quick = false
-        tt === nothing || (k = db_column(db, tt, src[3]); quick = k !== nothing && (indexed(db, tt, src[3]) || something(last_row(db, tt), 10^9) < 200_000)); from = last_row(db, t) === nothing ? "(SELECT row_number() OVER () AS row_, * FROM $(ident(t)))" : "(SELECT rowid AS row_, * FROM $(ident(t)))"
+        src = stand_source(l.of[2]); t = db_table(db, src[1]); key = ident(db_column(db, t, src[3])); n = column_or(db, t, "Stand_ID"); n = n === nothing ? key : ident(n); tt = has_table(db, src[2]) ? db_table(db, src[2]) : nothing; quick = false
+        tt === nothing || (k = column_or(db, tt, src[3]); quick = k !== nothing && (indexed(db, tt, src[3]) || something(last_row(db, tt), 10^9) < 200_000)); from = last_row(db, t) === nothing ? "(SELECT row_number() OVER () AS row_, * FROM $(ident(t)))" : "(SELECT rowid AS row_, * FROM $(ident(t)))"
         q = Dict{Int64,Any}(); for p in Iterators.partition(at, 500), r in query(db, "SELECT row_, $key, $n FROM $from WHERE row_ IN (" * join((l.rows[i] for i in p), ",") * ")")[2]; q[r[1]] = (r[2], r[3]); end
         number(k) = !quick || k === nothing ? nothing : one(db, "SELECT count(*) FROM $(ident(tt)) WHERE $(ident(db_column(db, tt, src[3]))) = ?", [k]); given(x) = x < 0 ? nothing : Int(x)
         return [(k = get(q, l.rows[i], (nothing, nothing)); Dict("row" => l.rows[i], "id" => plain(k[1]), "name" => plain(something(k[2], k[1], "")), "trees" => number(k[1]), "variant" => l.variants[l.variant[i]], "year" => given(l.year[i]), "age" => given(l.age[i]), "type" => given(l.type[i]),
@@ -285,7 +285,7 @@ end
 function take_from_folder(app::App, dir, way; token = nothing, format = "")
     p = folder_file(app, way); name = plain_file(basename(way))
     if lowercase(splitext(name)[2]) in SQLITE_FILES
-        cancel_reading(app); token, d = new_upload(dir); kinds = JSON.parse(ask(app.reader, Dict("op" => "look", "path" => p))["result"]); put_json(joinpath(d, "source.json"), Dict("folder" => way))
+        cancel_reading(app, dir); token, d = new_upload(dir); kinds = JSON.parse(ask(app.reader, Dict("op" => "look", "path" => p))["result"]); put_json(joinpath(d, "source.json"), Dict("folder" => way))
         return Dict("kind" => "data", "token" => token, "name" => name, "place" => true, "kinds" => kinds, "all" => filesize(p) < 2_000_000_000 && sum(k["count"] for k in kinds) <= MAX_STANDS)
     end
     filesize(p) > MAX_UPLOAD && throw(Problem(413, "This file is too large.")); f = take_file(app, dir, name, read(p); token, format)
@@ -305,14 +305,16 @@ end
 function read_stands(app::App, dir, token, o)
     d, p = source_path(app, dir, token); op = get(o, "op", ""); op in ("list", "fit", "page", "map", "area") || op == "copy" && token != "project" || throw(Problem(400, "The app does not know this request."))
     all_ = op == "copy" && get(o, "all", false) === true; what = Dict{String,Any}("op" => op, "path" => p, "out" => joinpath(d, "chosen.db"), "filter" => JSON.json(something(get(o, "filter", nothing), Dict())), "all" => all_ ? "yes" : "no", "ask" => JSON.json(Dict(k => o[k] for k in ("box", "cell", "area", "offset", "limit", "with_trees") if haskey(o, k))), "keep" => token == "project" ? "" : joinpath(app.root, ".lists"), "table" => all_ ? "" : stand_source(get(o, "table", ""))[1])
-    j = submit!(app.reader, "read:" * token, what); timedwait(() -> j.state in ("done", "failed", "cancelled"), 0.3; pollint = 0.01); return reading(app, token)
+    j = submit!(app.reader, reading_id(dir, token), what); timedwait(() -> j.state in ("done", "failed", "cancelled"), 0.3; pollint = 0.01); return reading(app, dir, token)
 end
-function reading(app::App, token)
-    J = app.reader; j = lock(() -> get(J.all, "read:" * token, nothing), J.lock); j === nothing && throw(Problem(404, "Nothing is being read."))
+"Two pages can read for two projects at once."
+reading_id(dir, token) = "read:" * dir * ":" * token
+function reading(app::App, dir, token)
+    J = app.reader; j = lock(() -> get(J.all, reading_id(dir, token), nothing), J.lock); j === nothing && throw(Problem(404, "Nothing is being read."))
     r = Dict{String,Any}("state" => j.state, "done" => get(j.info, "part", 0.0), "text" => get(j.info, "text", "Opening the database"), "message" => get(j.info, "message", ""), "seconds" => round(time() - j.started; digits = 1)); j.state == "done" && (r["result"] = JSON.parse(j.info["result"])); return r
 end
 "Stop what is being read and end the process: it holds the list of stands."
-function cancel_reading(app::App)
-    J = app.reader; for k in lock(() -> collect(keys(J.all)), J.lock); cancel!(J, k; quiet = true); end
-    lock(J.lock) do; empty!(J.all); for w in J.workers; w.job === nothing && kill(w.process, Base.SIGKILL); end; filter!(w -> w.job !== nothing, J.workers); end
+function cancel_reading(app::App, dir)
+    J = app.reader; mine = lock(() -> filter(startswith(reading_id(dir, "")), collect(keys(J.all))), J.lock); for k in mine; cancel!(J, k; quiet = true); end
+    lock(J.lock) do; foreach(k -> delete!(J.all, k), mine); for w in J.workers; w.job === nothing && kill(w.process, Base.SIGKILL); end; filter!(w -> w.job !== nothing, J.workers); end
 end

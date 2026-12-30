@@ -100,3 +100,4 @@ dialog input[type="search"] + .row { margin-top: .6rem; } .standlist { margin: .
 .choose2 { display: grid; gap: 0 1.6rem; } .standlist h3 { margin: 1rem 0 .2rem; } .standmap { margin-top: .7rem; }
 @media (min-width: 900px) { .choose2 { grid-template-columns: 250px minmax(0, 1fr); } .choose2 .formgrid.narrow { grid-template-columns: 1fr 1fr; } .choose2 .formgrid.narrow .field { grid-column: 1 / -1; } .choose2 .field:has(#src-from), .choose2 .field:has(#src-to) { grid-column: auto; } }
 #pick-view { margin-top: .8rem; }
+p.hint code, p code { overflow-wrap: anywhere; }
