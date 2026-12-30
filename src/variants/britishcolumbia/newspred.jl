@@ -1828,5 +1828,3 @@ function dm_nb(rq::Int, d::Float32, dmclmp::Float32)
     end
     return (cnb, topend)
 end
-_seq_get(x::DMActivity) = Int(x.seq)
-_seq_put(x::DMActivity, q) = DMActivity(x.date, x.code, x.p1, x.p2, Int32(q))

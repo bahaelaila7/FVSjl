@@ -202,7 +202,6 @@ Base.@kwdef mutable struct EvExtra
     lreg::Vector{Bool} = Bool[]                      # LREG from its first place up (the logical stack), and from its last place down (XREG's undefined flags)
     xureg::Vector{Bool} = Bool[]
     code::Any = nothing                              # EvCode (event_monitor.jl): IEVCOD and the constants of the expressions
-    sql_rval::Float32 = 0f0                      # DBSPRSSQL's RVAL (dbs_sql.jl), carried from stand to stand
     sstv::Matrix{Float32} = fill(NaN32, 6, 2)     # SSTAGE EVSET4 16-19/24-25/40-45: class, DBHDOM, ICOVR, IHTLS, IHTSS, NSTR (B, A)
     dist::Matrix{Float32} = zeros(Float32, 7, 13)
     cut::Bool = false
@@ -225,7 +224,6 @@ Base.@kwdef mutable struct EvExtra
     tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
     cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
     wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
-    act_undated::Bool = false                    # no card has a date: `_op_order!`
     parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
     fmin_in_event::Bool = false                  # the FMIN block being read starts the fire model inside an event
     fm_sav11::Dict{Int32,Float32} = Dict{Int32,Float32}()   # SURFVL(I,1,1) of fuel models no table defines: FMINIT leaves the last stand's (fminit.f:166-181)
@@ -266,11 +264,12 @@ mutable struct CutsTrial
     ptpa::Vector{Float32}
     lpdbh::Bool                  # LPDBH: the priority's size term is DBH (else HT)
     this::Float32                # THIS: what the current pass has cut (cuts.f:1146)
+    cutall::Float32              # what the activity has cut in all its passes
     chpr::Float32                # OPCHPR: the efficiency written back into the activity (NaN = none)
     opdone::Bool                 # the pass reached cuts.f:1014 OPDONE (REMOVE > 0), whatever it cut then
-    wk2_share::Bool              # KUTNOW = -1 (cuts.f:649): from here to the end of CUTS every method cuts WK4*WK2
+    wk2_share::Bool              # KUTNOW = -1 (cuts.f:649): the activity cuts WK4*WK2
 end
-CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, NaN32, false, false)
+CutsTrial() = CutsTrial(0f0, 0f0, 0f0, 0f0, 0f0, 0f0, Float32[], Int32[], Float32[], Float32[], Float32[], true, 0f0, 0f0, NaN32, false, false)
 
 "The COMMON /CFIMCOM/ (FMFCOM.F77) and the C++ static of the CFIM crown fire initiation model (USECFIM / CFIMCALC, BC and ON; fire/cfim.jl)."
 mutable struct CfimState

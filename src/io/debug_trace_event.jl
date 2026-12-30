@@ -260,8 +260,6 @@ mutable struct DbgAlg
     codes::Vector{Int}; loc::Int; pc::Int
 end
 _dbg_lreg(s) = (l = s.control.ev_x.lreg; while length(l) < 400; push!(l, false); end; l)     # LREG (COMMON /OPCOM/)
-"The code that the event of a failed IF runs, for the lines of ALGEVL and EVMON."
-dbg_left_codes!(s, n::EvLeft) = (o = _opcom(s); o === nothing || (o.codes[n] = (n.loc, push!(_ev_left_codes(s, n.loc), 0))); nothing)
 
 "The trace of one ALGEVL call for the expression `n`, or nothing; `alg` = the DEBUG argument."
 function dbg_algevl_open!(s, n, alg::Bool)

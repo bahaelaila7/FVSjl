@@ -190,7 +190,7 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     return out
 end
 
-"The place of the codes of each COMPUTE and IF, and the malformed expressions: an IF without a proper one runs what stands in IEVCOD (`EvLeft`)."
+"The place of the codes of each COMPUTE and IF, and the malformed expressions: an IF without a proper one never happens (`EvLeft`)."
 function _exact_exprs!(c::FvsCommon, s::StandState)
     x = s.control; a = c[:IACT]; P = c[:PARMS]; k = 0; cod = _opcom(s).codes
     function expr(i, d)
@@ -203,7 +203,7 @@ function _exact_exprs!(c::FvsCommon, s::StandState)
     end
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for (e, q) in enumerate(x.conditionals)
-        k0 = Int(c[:IEVNTS][e, 1]); (q.cond isa EvLeft || c[:IEVCOD][k0] == 0 || _malformed(c, k0) !== nothing) && (q.cond = EvLeft(k0)); leg = 0      # 0: what EVCOMP has rejected was behind ICOD, where the file ends
+        k0 = Int(c[:IEVNTS][e, 1]); (q.cond isa EvLeft || c[:IEVCOD][k0] == 0 || _malformed(c, k0) !== nothing) && (q.cond = EvLeft(k0); c[:IEVNTS][e, 2] = q.posted = _EV_NEVER); leg = 0      # 0: what EVCOMP has rejected was behind ICOD, where the file ends
         cod[q.cond] = (k0, _codes_at(c, k0))
         while g <= ng && c[:IEVACT][g, 1] == e
             leg += 1; l = Int(c[:IEVACT][g, 4]) > 0 && leg <= length(q.legs) ? Int(c[:IEVACT][g, 4]) + 1 : 0

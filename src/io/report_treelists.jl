@@ -194,15 +194,14 @@ function fvsstd_write!(s, iwho::Int, icyc::Int)
     end
     iba = _nint32((met ? ba * FT2PACRE_TO_M2PHA : ba) / g)
     sdi = stand_sdi_reineke(s); ksdi = unsafe_trunc(Int32, (met ? sdi / ACRE_TO_HA : sdi) / g + 0.5f0)
-    isisp = Int(s.plot.site_species)                                          # 0 in a KT stand that never had trees: SITEAR(0) is SDIMAX (grinit.f 555.),
-    site = isisp > 0 ? s.plot.sp_site_index[isisp] : 555f0                    # FIAJSP(0) is ECOREG, their neighbours in COMMON
+    isisp = Int(s.plot.site_species); site = isisp > 0 ? s.plot.sp_site_index[isisp] : 0f0      # none in a KT stand that never had trees
     isite = unsafe_trunc(Int32, met ? site * FT_TO_M : site)
     kage = icyc == 0 ? Int(s.plot.stand_age) : stand_age_at(s, jyr)              # IAGE as RESAGE left it
     kodfor = v isa Kootenai ? stand_kodfor(s) ÷ 100000 : stand_kodfor(s)
     samwt, cisn = _list_weight(s)
     ffmt(io, "(' -999',3I5,3(1X,A),5X,3(1X,A),I3,E14.7,2(1X,A),5X,I4,12X,I9,1X,A3,I5,I2,I3,I5)", ip, icyc, jyr, rpad(first(strip(s.plot.stand_id), 26), 26), rpad(first(s.plot.mgmt_id, 4), 4), vara, dat, tim,
          iwho == 1 ? "T" : "C", _list_ifint(s, iwho, icyc), samwt, FVS_VERSION_DATE, cisn, kage, kodfor,
-         isisp > 0 ? _fiajsp3(s.coef.code_fia[isisp]) : first(_ecoreg(s), 3), isite, Int(s.plot.points_inv), iba, ksdi)
+         isisp > 0 ? _fiajsp3(s.coef.code_fia[isisp]) : "   ", isite, Int(s.plot.points_inv), iba, ksdi)
     function line(r, i, tid, p, dp, dg, bal, pd, ph)
         x = _trl_values(s, r, i, tid, p, dp, dg, bal, met); k = met ? FT3_TO_M3 : 1f0
         nm = met ? _nint32(Float32(t.norm_ht[i] + 5) * 0.01f0 * FT_TO_M) : (Int(t.norm_ht[i]) + 5) ÷ 100

@@ -2791,7 +2791,7 @@ function run_schedule!(K::KeyRun)
     prev === nothing || dbg_statics_carry!(s, prev)
     if prev !== nothing                       # COMMON carried from the previous stand of the run
         pc = prev.control
-        ev_carry!(s, prev); s.control.ev_x.sql_rval = pc.ev_x.sql_rval    # OPCOM XREG (algevl.f), dbsprssql.f RVAL
+        ev_carry!(s, prev)    # OPCOM XREG (algevl.f)
         copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
         fm_sav11_carry!(s, prev)
         cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp

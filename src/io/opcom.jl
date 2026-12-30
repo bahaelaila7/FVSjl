@@ -165,7 +165,7 @@ function op_expand!(s, ncyc::Integer, iy::AbstractVector)
                 k = (ic - 1) * n + ip; k > _OP_MAXACT && break
                 _op_copy!(o, k, ip, Int(iy[ic]))
             end
-            o.imgl = min(ncyc * n, _OP_MAXACT) + 1
+            o.imgl = min(ncyc * n, _OP_MAXACT) + 1; o.iseqdn = o.imgl           # docs/patches/opexpn_iseqdn.patch
         elseif nz > 0                                                   # :70-330
             k = n
             for ic in 1:ncyc, i in 1:nz
@@ -228,7 +228,6 @@ function op_incr!(s, iy, icyc::Integer, ncyc::Integer)                  # OPINCR
     o = _opcom(s); o === nothing && return
     _op_sort!(o, o.iopsrt, o.imgl - 1); _op_cycl!(o, ncyc, iy); op_cset!(s, icyc)
     isempty(o.moved) || ppe_redate!(s)
-    _op_order!(s)
     return
 end
 

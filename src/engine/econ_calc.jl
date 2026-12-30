@@ -13,8 +13,6 @@
 #    cost/revenue is ever accrued (live FVS confirmed: Undiscounted_Cost = annual cost only).
 #  * VAR_PCT costs in valueHarvest read the varHrv* arrays indexed by the PCTVRCST counter
 #    (eccalc.f:227-241), while sevHrvCosts reads varPct* (with varHrvUnits(kw)).
-#  * HRVVRCST writes its supplemental DURATIONS into fixHrvDur(fixHrvCnt,:) (ecin.f:203-205), so
-#    varHrvDur stays 0 (no appreciation) and the last HRVFXCST's durations are overwritten/zeroed.
 # =============================================================================
 
 const ECON_TPA_U = 1; const ECON_BF_U = 2; const ECON_FT3_U = 3; const ECON_BFLOG_U = 4; const ECON_FT3LOG_U = 5
@@ -135,12 +133,8 @@ function econ_keyword!(s::StandState, k::AbstractString, r, kr)
         (!r.present[1] || f(1) < 0f0) && return err(:value)
         u = Int(_ifix(f(2))); okunit(u) || return err(:uom)
         sc = rd(5); hi = f(4) > 0f0 ? f(4) : 999f0
-        # ecin.f:203-205: rates → varHrvRate(varHrvCnt,:), DURATIONS → fixHrvDur(fixHrvCnt,:) (always
-        # re-zeroed by ratesAndDurations). varHrvDur stays 0 ⇒ variable harvest costs never appreciate.
-        push!(c.var_hrv, EconVarKw(f(1), Int32(u), f(3), hi, EconSched(copy(sc.rates), zeros(Int32, ECON_MAX_RATES))))
-        isempty(c.fix_hrv) || (c.fix_hrv[end].sched.durs = copy(sc.durs))
-        xe(s, :ecin, 208, r.name, f(1), _EC_UNITS[u], f(3), hi)
-        _ec_rates_echo(s, 142, sc.rates, zeros(Int32, ECON_MAX_RATES), count(>(0), sc.durs))
+        push!(c.var_hrv, EconVarKw(f(1), Int32(u), f(3), hi, sc))      # (ecin.f:205 stores the durations of another card: docs/patches/ecin_hrvvrcst_durations.patch)
+        xe(s, :ecin, 208, r.name, f(1), _EC_UNITS[u], f(3), hi); _ec_rates_echo(s, 142, sc)
     elseif k == "PCTVRCST"
         length(c.var_pct) == ECON_MAX_KEYWORDS && return err(:maxkw)
         f(1) <= 0f0 && return err(:value)

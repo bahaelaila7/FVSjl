@@ -397,12 +397,6 @@ Base.IteratorSize(::Type{StandReader}) = Base.SizeUnknown()
 Base.eltype(::Type{StandReader}) = StandState
 Base.iterate(r::StandReader, _ = nothing) = (s = next_stand!(r); s === nothing ? nothing : (s, nothing))
 
-"Whether an IF card may follow (in this file or in one that ADDFILE names)."
-function _has_events(kr::KeywordReader)
-    p = position(kr.io); f = any(l -> occursin(r"^\s*(IF|ADDFILE)\b"i, l), eachline(kr.io)); seek(kr.io, p)
-    return f
-end
-
 "The next stand of the keyword file, or `nothing` after the last one."
 function next_stand!(r::StandReader)::Union{Nothing,StandState}
     r.done && return nothing
@@ -421,12 +415,9 @@ function next_stand!(r::StandReader)::Union{Nothing,StandState}
         s.control.ev_x.mrep = MainReport(r.report...)
         prev === nothing || (e = _mrep(s).e; q = prev.plot; e[:ipvec] = prev.control.ipvec; e[:imodty] = Int(q.model_type);   # still in COMMON
                              e[:fortyp0] = (Int(q.size_class), Int(q.stocking_class), Int(q.inv_forest_type)))
-        s.variant isa Union{SoutheastAlaska,Klamath} && (_mrep(s).e[:jocalb] = kr.jocalb)
         prev === nothing || for u in (:joregt, :josum1, :lscrn, :joscrn, :hab_pcom, :sitset_si); haskey(_mrep(prev).e, u) && (_mrep(s).e[u] = _mrep(prev).e[u]); end      # JOREGT, JOSUM, PCOM: no stand resets them
         kr.rep_state = s; kr.heading_done = false
         dbg_new_stand!(s, kr)
-    elseif _has_events(kr)                                                 # nothing is printed; `opexpn_copies!` says whether its numbers are needed
-        s.control.ev_x.mrep = MainReport("", ""); _mrep(s).e[:silent] = true
     end
     kr.icl1 = 0                                     # ICL1=0 (fvs.f:92); IREAD stays as the last stand left it
     prev === nothing || copyto!(s.control.ipvec, prev.control.ipvec)      # IPVEC is COMMON: a stand without trees prints the number left in it (intree.f:346)

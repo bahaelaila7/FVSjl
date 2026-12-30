@@ -3685,14 +3685,12 @@ function kw_database!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             _dbs_openable(dbs_in) || rpt(s, "(T12,'********   ERROR: INPUT OPEN FAILED FOR DSN:',A)", dbs_in)
         elseif k == "STANDIN"
             # dbsin.f option 7 (:252-283): DBSIN_GETCMD reads blank-separated column names (DBSPRS, CHARACTER*20 each) and
-            # builds "SELECT c1,c2,… FROM FVS_StandInit WHERE Stand_ID = 'NPLT' AND Inv_Year = IY(1)" for DBSSTANDIN. GETCMD
-            # always appends ';' to the list, so the last column carries it and the prepared statement ends before FROM —
-            # MEASURED FVSsn_up "SELECT ELEVFT,ASPECT; FROM …" ⇒ "no such column", SQL COMMAND FAILED, which returns
-            # before DBSCASE (vdbsqlite/dbsstandin.f:199-216): no effect. A prepare that does succeed feeds DBSSTANDIN.
+            # builds "SELECT c1,c2,… FROM FVS_StandInit WHERE Stand_ID = 'NPLT' AND Inv_Year = IY(1)" for DBSSTANDIN. (FVS leaves the ';'
+            # that ends the list in front of FROM, and the command always fails: docs/patches/dbsin_standin_semicolon.patch.)
             ke(s, "(/A8,' STANDIN COMMAND FOR INPUT DATA BASE: ',A)", _a8(r.name), isempty(dbs_in) ? "FVS_Data.db" : dbs_in)      # dbsblkd.f DSNIN
             cols = _read_dbs_sql!(kr, s)
             if cols !== nothing && !isempty(strip(cols)) && !isempty(dbs_in)
-                q = " SELECT " * join((first(c, 20) for c in split(cols)), ',') * " FROM FVS_StandInit WHERE Stand_ID = '" *
+                q = " SELECT " * join((first(c, 20) for c in split(first(split(cols, ';')))), ',') * " FROM FVS_StandInit WHERE Stand_ID = '" *
                     rstrip(s.plot.stand_id) * "' AND Inv_Year = " * lpad(Int(s.control.cycle_year[1]), 12)       # WRITE(STNDSQL,*)
                 fia_standsql!(s, dbs_in, q)
             end
@@ -4151,22 +4149,15 @@ run: an activity dated ≤ 0 is taken out and copied once per cycle, dated IY(IC
 scheduled later is appended (OPSCHD, OPADD: ISEQDN+1) and so follows the copies of its date. (Without either the consumers treat a
 date ≤ 0 as an activity of every cycle behind the dated ones, which is the same.)
 
-If no activity at all has a date, FVS sets ISEQDN before it makes the copies (opexpn.f:47 against :243): the copies of cycle `q`
-have ISEQ (q-1)·n + ip, `ip` the place among the `n` activities of the keyword file, and what the run schedules counts on from n+1.
-OPDONE and OPADD count there too, so an event's activity comes before copies of its date only if earlier activities were not done
-(fire cards without a fire). The report store (io/opcom.jl) has these numbers and FVS's sort; `_op_order!` puts the engine's lists in its order.
+If no activity at all has a date, FVS sets ISEQDN before it makes the copies (opexpn.f:47 against :243), and an activity of an event can come before
+the copies of its date: docs/patches/opexpn_iseqdn.patch.
 """
 function opexpn_copies!(s::StandState)
     c = s.control; ex = c.ev_x
-    silent = _mrep(s) !== nothing && haskey(_mrep(s).e, :silent)
-    (isempty(c.conditionals) && ex.api === nothing) && (silent && (ex.mrep = nothing); return)
+    (isempty(c.conditionals) && ex.api === nothing) && return
     S = _act_stores(s); pa = ex.parms_acts; sched = c.schedule
     dated(x) = trunc(Int, x) > 0
     ncyc = Int(c.ncycle_eff)
-    lone = !any(st -> any(x -> dated(st.date(x)), st.v), S) && !any(a -> a.idt > 0, pa) &&
-           !(s.dftm isa DftmState && any(>(0), s.dftm.mansched_years)) && !(s.mpb isa MpbState && any(>(0), s.mpb.outbreak_years)) &&
-           (s.fire === nothing || isempty(s.fire.snaginit)) && !(s.wwpb isa WwpbState && any(r -> r.idt > 0, s.wwpb.outreqs))      # (SNAGINIT is dated cycle 1)
-    silent && !lone && (ex.mrep = nothing)
     L0 = length(sched); isund = [a.year <= 0 for a in sched]
     if !isempty(pa)                                                      # `pos`: the cards read before it, now in the new order of the schedule
         nd = count(!, isund); nu = L0 - nd; d(p) = count(i -> !isund[i], 1:min(p, L0)); u(p) = count(i -> isund[i], 1:min(p, L0))
@@ -4189,61 +4180,6 @@ function opexpn_copies!(s::StandState)
         end
         c.acts.seq = max(c.acts.seq, oftype(c.acts.seq, k0))
     end
-    ex.act_undated = lone
-    return
-end
-
-_seq_get(x::Union{FFEAct,ListActivity,EconEvent}) = Int(x.seq)
-_seq_put(x::Union{FFEAct,EconEvent}, q) = (x.seq = Int32(q); x)
-_seq_put(x::ListActivity, q) = ListActivity(x.code, x.idt, x.params, Int32(q))
-_seq_get(x::ScheduledActivity) = Int(x.params[2])                         # RESETAGE, CCADJ
-_seq_put(x::ScheduledActivity, q) = ScheduledActivity(x.year, x.icflag, (x.params[1], Float32(q), x.params[3:6]...), x.aux)
-
-"""
-    _op_order!(s)
-
-After an OPSORT of a file in which no card has a date (`opexpn_copies!`): the entries of one date in each of the engine's lists come in the order that
-IOPSRT has them in, those of the lists that keep a number of their own (`seq`) get their numbers in it. Numbers can be equal, and then the order is what
-FVS's sort makes of it. An entry is found by its code, its date and the most equal parameters.
-"""
-function _op_order!(s::StandState)
-    s.control.ev_x.act_undated || return
-    o = _opcom(s); o === nothing && return
-    c = s.control; now = Int(cycle_year_at(c, Int(c.cycle)))
-    days = Dict{Int,Vector{Int}}()                                        # date => its activities as sorted
-    for p in 1:o.imgl-1
-        k = Int(o.iopsrt[p]); d = Int(o.idate[k])
-        (d >= now && o.iact[k, 4] >= 0 && o.iact[k, 2] >= 0) && push!(get!(() -> Int[], days, d), k)      # (a PARMS card has no entry before its evaluation)
-    end
-    for S in _act_stores(s)
-        v = S.v; at = Dict{Int,Vector{Int}}()
-        for (i, x) in enumerate(v)
-            d = trunc(Int, S.date(x)); (d > 0 && any(!=(0), S.code(x))) && push!(get!(() -> Int[], at, Int(expn_date(c, d))), i)
-        end
-        num = !isempty(v) && (applicable(_seq_get, v[1]) && !(v[1] isa ScheduledActivity) || v === c.acts.resage || v === c.acts.ccadj)
-        num = num || (!isempty(v) && s.mistletoe isa MistletoeState && v === s.mistletoe.acts)
-        for (d, is) in at
-            (length(is) > 1 && haskey(days, d)) || continue
-            left = copy(is); ord = Int[]
-            for k in days[d]
-                best = 0; top = -1; i1 = Int(o.iact[k, 2]); prm = i1 == 0 ? Float32[] : view(o.parms, i1:Int(o.iact[k, 3]))
-                for (j, i) in enumerate(left)
-                    Int(o.iact[k, 1]) in S.code(v[i]) || continue
-                    n = count(((a, b),) -> isequal(Float32(a), b), zip(S.prm(v[i]), prm))
-                    n > top && (best = j; top = n)
-                end
-                best > 0 && push!(ord, popat!(left, best))
-            end
-            to = sort(ord); to == ord && !num && continue
-            if num
-                q = sort!([_seq_get(v[i]) for i in ord])
-                for (i, n) in zip(ord, q); v[i] = _seq_put(v[i], n); end
-            else
-                v[to] = v[ord]; S.flags === nothing || (S.flags[to] = S.flags[ord])
-            end
-        end
-    end
-    s.fire === nothing || _fire_sync!(s.fire)
     return
 end
 
@@ -5307,7 +5243,8 @@ function _ev_close!(s::StandState, kwd::AbstractString = "")
     end
     for (l, g) in zip(ev.legs, ev.leg_labels); l.label = g; end
     push!(s.control.conditionals,
-          ConditionalActivity(ev.ast, ev.acts, ev.cond, ev.leg_labels[1], ev.items, ev.iwait, Int32(-1), ev.legs))
+          ConditionalActivity(ev.ast, ev.acts, ev.cond, ev.leg_labels[1], ev.items,
+                              ev.ast isa EvLeft ? Int32(0) : ev.iwait, ev.ast isa EvLeft ? _EV_NEVER : Int32(-1), ev.legs))
     return
 end
 
@@ -5516,8 +5453,7 @@ function _kw_dispatch!(s::StandState, rec::KeywordRecord, kr::KeywordReader, bas
         rec.present[1] && (kr.josume = Int(_ifx(rec.values[1])))
         rpt_on(s) && (e = _mrep(s).e; e[:josume] = kr.josume; e[:lecon] = true; e[:lecbug] = rec.present[6])
     elseif kw == "CALBSTAT"                            # initre.f:2757-2763 opt 83: JOCALB, FNMIN, NCALHT
-        kr.jocalb = rec.present[1] ? Int(_ifx(rec.values[1])) : kr.josume
-        rpt_on(s) && (_mrep(s).e[:jocalb] = kr.jocalb)
+        rpt_on(s) && (_mrep(s).e[:jocalb] = rec.present[1] ? Int(_ifx(rec.values[1])) : kr.josume)
         rec.present[2] && (s.control.cal_fnmin = Float32(rec.values[2]))   # FNMIN (large-tree DG calibration minimum)
         s.control.cal_fnmin < 3f0 && (s.control.cal_fnmin = 3f0)
         rec.present[3] && (s.control.cal_ncalht = trunc(Int, Float32(rec.values[3])))   # NCALHT=IFIX(ARRAY(3))

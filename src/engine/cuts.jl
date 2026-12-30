@@ -199,7 +199,7 @@ end
         k.bfcut += prem * y * t.bdft_vol[it]
         k.sccut += prem * y * t.saw_cuft_vol[it]
         k.bacut += prem * d * d * 0.005454154f0
-        k.tcut  += prem; k.this += prem
+        k.tcut  += prem; k.this += prem; k.cutall += prem
     end
     return nothing
 end
@@ -543,7 +543,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             cc.thin_ba_wt = w(3); cc.thin_ccf_wt = w(4); cc.thin_tpa_wt = w(5)
         end
         ic in _CUT_METHOD_FLAGS || (mr_cut_done!(s, ops, ai, act, yr, true); continue)
-        k.this = 0f0; k.chpr = NaN32; k.opdone = false
+        k.this = 0f0; k.cutall = 0f0; k.wk2_share = false; k.chpr = NaN32; k.opdone = false      # KUTNOW, CUTALL: docs/patches/cuts_cut_code_reset.patch, cuts_point_thinning_status.patch
         _yardloss_in_force!(s, acts, ai, yr)                # YARDLOSS (203) processed before this method (cuts.f:1457)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
@@ -563,7 +563,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
         ic == Int32(15) || _points_after!(s, act, pst)
-        mr_cut_done!(s, ops, ai, act, yr, k.this > 0f0, k.chpr, k.opdone)
+        mr_cut_done!(s, ops, ai, act, yr, k.cutall > 0f0, k.chpr, k.opdone)
     end
     # label 1400 on: the trial cuts are complete. WK4 = what they left, PROB back in place for the MINHARV test and DO 1700.
     t = s.trees; prob0 = k.prob0
@@ -809,7 +809,7 @@ function _thinprsc!(s::StandState, act::ScheduledActivity)
     nps = act.params[3] >= 2f0 ? 2 : 1
     kutnow = trunc(Int32, act.params[2])
     api = s.control.ev_x.api; wk6 = (api === nothing ? Float32[] : api.wk6)::Vector{Float32}; share = nps == 2 && kutnow == Int32(-1)
-    nps == 2 && (s.control.cuts.wk2_share = share)                       # KUTNOW, kept for the methods that follow (_cut_share)
+    nps == 2 && (s.control.cuts.wk2_share = share)
     (share && isempty(wk6)) && return nothing
     s.control.cuts.opdone = true
     wk4 = Float32[t.tpa[i] for i in 1:n]
@@ -1086,8 +1086,7 @@ end
 """
     _cut_share(s, it, icut, cuteff) -> Float32
 
-The part of WK4 that a method takes from record `it` (cuts.f:1201-1205): CUTEFF, but WK2(IT) once a THINPRSC of this CUTS call had the cut code -1
-(fvsCutNow; KUTNOW is not reset). WK2 is 1 for the methods in record order (`icut` 0) and the sorting priority for the others (1 from below, 2 from above).
+The part of WK4 that a method takes from record `it` (cuts.f:1201-1205): CUTEFF, but WK2(IT) for a THINPRSC with the cut code -1 (fvsCutNow). WK2 is 1 for the methods in record order (`icut` 0) and the sorting priority for the others (1 from below, 2 from above).
 """
 @inline _cut_share(s::StandState, it::Integer, icut::Integer, cuteff::Float32)::Float32 =
     !s.control.cuts.wk2_share ? cuteff : icut == 0 ? 1f0 : _cut_key(s, it, icut == 1)
@@ -2261,8 +2260,7 @@ end
 
 Label 1350 (cuts.f:1500-1524) comes after every cut method, not only THINPT: with all points (SETPTHIN 0) or a point group still set, the method
 goes back to label 400 for each point, as if it were a density thinning. For THINSDI, THINCC, THINRDEN and THINRDSL that cuts every point to the
-same target once more. For the others SDIC is not computed: nothing is removed, and with THIS = 0 the activity is deleted although its first pass
-has cut. MEASURED FVSnc pilot NC-1-81: SETPTHIN 0, then THINBTA 300 cuts and is "DELETED OR CANCELED".
+same target once more. For the others SDIC is not computed: nothing is removed.
 """
 function _points_after!(s::StandState, act::ScheduledActivity, pst::_PtState)
     any(_points_set(s, pst)) || return nothing

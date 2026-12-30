@@ -22,7 +22,7 @@ struct EvUn  <: EvNode; op::Symbol; a::EvNode; end
 struct EvBin <: EvNode; op::Symbol; a::EvNode; b::EvNode; end
 struct EvFun <: EvNode; name::Symbol; a::EvNode; b::EvNode; end   # one-argument intrinsic (b unused)
 struct EvAlpha <: EvNode; v::Float32; end                         # a species, SPGROUP or PTGROUP name (a negative instruction, algevl.f:119-131: no EVLDX)
-struct EvLeft <: EvNode; loc::Int; end                              # the condition of an IF that did not compile: what stands in IEVCOD from `loc` on
+struct EvLeft <: EvNode; loc::Int; end        # the condition of an IF that did not compile, `loc` its place in IEVCOD: the event never happens
 struct EvTime <: EvNode; args::Vector{EvNode}; end                # TIME(v0,y1,v1,…) variadic year-step fn
 struct EvCall <: EvNode; name::Symbol; args::Vector{EvNode}; end
 struct EvSql <: EvNode; act::Int32; sql::String; end                # a scheduled SQLIN (101) / SQLOUT (102) — dbsevm.f, run by EVTSTV   # functions of several arguments (algevl.f 300-410, evldx.f)
@@ -1192,7 +1192,7 @@ function _ev_scan_uses!(s::StandState)
     s.control.ev_x.api === nothing || push!(u, :SSTAGEVAR, :SPMCDBH)             # fvsEvmonAttr and fvsTreeAttr can ask for them
     for (_, _, ast) in s.control.compute_defs; _ev_collect!(u, ast); end
     for c in s.control.conditionals
-        _ev_collect!(u, _ev_cond(s, c.cond))
+        _ev_collect!(u, c.cond)
         for (k, x) in c.items; k === :compute && _ev_collect!(u, x[3]); end
     end
     return u
@@ -1511,7 +1511,7 @@ function _ev_ffe_vars_used(s::StandState)
            n isa EvFun ? (f(n.a); f(n.b)) : n isa EvTime ? foreach(f, n.args) : n isa EvPostfix ? foreach(f, n.items) : nothing
     for (_, _, ast) in s.control.compute_defs; f(ast); end
     for c in s.control.conditionals
-        f(_ev_cond(s, c.cond))
+        f(c.cond)
         for (k, x) in c.items; k === :compute && f(x[3]); end
     end
     return hit[]
@@ -2405,63 +2405,30 @@ function ev_compile(expr::AbstractString; lif::Bool = false, s = nothing)
 end
 
 """
-IEVCOD and the constants among PARMS as ALGCMP leaves them (`algcmp_code!`), for the IF whose expression does not compile. EVIF gives the
-event its place in IEVCOD before the expression is compiled (evif.f:65) and nothing takes the event back, so EVMON evaluates what stands
-there: what ALGCMP had written before the error, or the code of the next expressions, which start at the same place; behind those the code
-of the stands before, as OPINIT does not clear the array. `_EVC_NONE` (NaN in `con`) = a place this stand has not written yet.
+IEVCOD and the constants among PARMS as ALGCMP leaves them (`algcmp_code!`). `_EVC_NONE` (NaN in `con`) = a place this stand has not written yet.
 """
 mutable struct EvCode
     cod::Vector{Int32}; con::Vector{Float32}
     icod::Int; itoprm::Int
-    tst5::Vector{Float32}                              # TSTV5 of the stands before (NaN: undefined), for the places this stand has no name for
 end
 const _EVC_NONE = typemin(Int32)
-EvCode() = EvCode(fill(_EVC_NONE, _OP_MAXCOD), fill(NaN32, _OP_MAXPRM), 1, _OP_MAXPRM, fill(NaN32, _EV_MXTST5))
+EvCode() = EvCode(fill(_EVC_NONE, _OP_MAXCOD), fill(NaN32, _OP_MAXPRM), 1, _OP_MAXPRM)
 _ev_code!(s) = (x = s.control.ev_x; x.code === nothing && (x.code = EvCode()); x.code::EvCode)
 
-"What the stand `s` finds of `prev`, the stand before it, in COMMON /OPCOM/: the registers of ALGEVL and the compiled code."
+"What the stand `s` finds of `prev`, the stand before it, in COMMON /OPCOM/: the registers of ALGEVL."
 function ev_carry!(s, prev)
     x = s.control.ev_x; p = prev.control.ev_x
     x.xreg = copy(p.xreg); x.lreg = copy(p.lreg); x.xureg = copy(p.xureg)
     grown = prev.density.sdi_cycle >= 0; x.sumprb_set = p.sumprb_set
     x.atsdix0 = grown ? prev.density.atsdix : p.atsdix0; x.fmkod0 = grown && prev.fire !== nothing && prev.fire.active ? p.hab_kodtyp : p.fmkod0
-    p.code === nothing && return
-    q = p.code::EvCode; e = _ev_code!(s)
-    ev_tst5!(q, prev); copyto!(e.tst5, q.tst5)
-    ev_code_fill!(e, q)
     return
 end
-function ev_code_fill!(e::EvCode, q::EvCode)
-    for i in eachindex(e.cod); e.cod[i] == _EVC_NONE && (e.cod[i] = q.cod[i]); end
-    for i in eachindex(e.con); isnan(e.con[i]) && (e.con[i] = q.con[i]); end
-    return
-end
-ev_tst5!(e::EvCode, s) = (for (i, nm) in enumerate(s.control.compute_names); i <= _EV_MXTST5 && (e.tst5[i] = get(s.control.compute_vars, nm, NaN32)); end)
-
-"The instructions that stand in IEVCOD from `loc` up to the first 0."
-function _ev_left_codes(s, loc::Int)
-    c = _ev_code!(s).cod; j = loc
-    while j <= _OP_MAXCOD && c[j] != 0 && c[j] != _EVC_NONE; j += 1; end
-    return Int.(view(c, loc:j-1))
-end
-"The condition of an event as EVMON evaluates it."
-_ev_cond(s, n::EvNode) = n isa EvLeft ? _ev_decode(s, _ev_left_codes(s, n.loc)) : n
-function _ev_decode(s, codes::Vector{Int})
-    h = EvHole(); names = s.control.compute_names; e = _ev_code!(s)
-    fv(x) = isnan(x) ? 0f0 : x
-    return EvPostfix(EvNode[
-        k < 0 ? EvAlpha(Float32(k < -2000 ? k + 2000 : -2000 < k < -1000 ? k + 1000 : -k)) :
-        k == 1 ? EvUn(:not, h) : k == 16 ? EvUn(:neg, h) : k <= 15 ? EvBin(_ALG_BINSYM[k], h, h) :
-        k <= 34 ? EvFun(_EV_FUN[_EV_KEYNAME[k]], h, EvNum(0f0)) :
-        500 < k < 900 ? (k - 500 <= length(names) ? EvVar(names[k-500]) : EvAlpha(e.tst5[k-500])) :
-        k > 10000 ? (nm = _EV_KEYNAME[k÷100*100]; a = EvNode[h for _ in 1:k%100]; nm == "TIME" ? EvTime(a) : EvCall(_EV_CALL[nm], a)) :
-        haskey(_EV_KEYNAME, k) ? EvVar(_EV_KEYNAME[k]) : EvNum(fv(e.con[k-1000])) for k in codes])
-end
+"IEVNTS(·,2) of an event whose expression did not compile, as in docs/patches/evif_failed_condition.patch: a year that EVAGE does not reach. (FVS
+runs whatever code stands at its place.)"
+const _EV_NEVER = Int32(99999)
 "EVMON's ALGEVL for the event `c` (evmon.f:98): LREG(1) as 1 or 0, and IRC."
 function _ev_test(s, c, ctx::EventCtx, D::Bool)
-    n = c.cond
-    n isa EvLeft && D && dbg_left_codes!(s, n)
-    return eval_event_rc(_ev_cond(s, n), ctx; event = true, tr = D ? dbg_algevl_open!(s, n, dbg(s, "ALGEVL")) : nothing)
+    return eval_event_rc(c.cond, ctx; event = true, tr = D ? dbg_algevl_open!(s, c.cond, dbg(s, "ALGEVL")) : nothing)
 end
 
 "Compile an event-monitor expression (ALGCMP) into an `EvNode`; a compile error gives `EvBad`."
@@ -2573,7 +2540,6 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             # the activity keeps its own year (OPGET's IDT)
             _parms_store!(s, a.kw, sp[2], a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt, vals; pos = a.pos, seq = a.seq)
         end
-        _op_order!(s)
     finally
         s.control.cycle = c0
     end

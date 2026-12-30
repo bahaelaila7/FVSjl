@@ -343,7 +343,7 @@ _ech!("VOLUME") do c                                                     # opt 4
         for sp in sps; put(c, sp); end
         c(4520, c.kw)
         c.p[3] && c(4521, _xcm(c, a[3]))
-        c.p[4] && (v isa BritishColumbia ? c(4528) : c(4522, _xcm(c, a[4])))
+        c.p[4] && c(4522, _xcm(c, a[4]))
         c.p[5] && c(4523, _met(c) ? a[5] * 30.48f0 : a[5])
         c.p[6] && c(v isa SoutheastAlaska ? 4526 : 4524, a[6])
         c.p[7] && c(4525, _met(c) ? a[7] : Float32(s.control.sp_methc[1]))   # ARRAY(7), 6 when the method was replaced
@@ -450,7 +450,7 @@ end
 _ech!("SDIMAX") do c                                                     # opt 89
     a = c.a; is = _is(c, 1); p = c.s.plot
     c(9101, c.kw)
-    a[2] > 0f0 && (is == 0 ? c(9104, _xha(c, a[2])) : c(9108, _kl(c, 1), is, _on(c) && is < 0 ? a[2] : _xha(c, a[2])))
+    a[2] > 0f0 && (is == 0 ? c(9104, _xha(c, a[2])) : c(9108, _kl(c, 1), is, _xha(c, a[2])))
     pc(x) = round(x * 100f0; digits = 3)
     c(9109, p.pct_sdimax_mort_lo > 0f0 ? pc(p.pct_sdimax_mort_lo) : 55f0, p.pct_sdimax_mort_hi > 0f0 ? pc(p.pct_sdimax_mort_hi) : 85f0)   # GRINIT 55., 85.
     c.p[7] || return

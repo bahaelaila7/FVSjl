@@ -187,11 +187,11 @@ const _API_TREE = Dict{String,Tuple{Function,Function}}(
     "bdft" => _api_field(:bdft_vol), "defect" => _api_ifield(:defect),
     "ptbalt" => ((v, i) -> Float64((isempty(v.common.pbal6) ? v.s.density.point_bal : v.common.pbal6)[i]), (v, i, x) -> _api_set_dense!(v, i, x, true)),
     "mgmtcd" => _api_ifield(:mort_code),
-    # PLTSIZ and PCT are REAL, and the set goes through INT (apisubs.f:203, :206): the fraction is lost
-    "plotsize" => (_api_field(:plot_size)[1], (v, i, x) -> (v.s.trees.plot_size[i] = Float32(_api_int(x)))),
+    # (apisubs.f:203, :206 set PLTSIZ and PCT through INT: docs/patches/unapplied_apisubs_small_faults.patch)
+    "plotsize" => (_api_field(:plot_size)[1], (v, i, x) -> (v.s.trees.plot_size[i] = Float32(x))),
     # (before CRATET's DENSE, crown_ratio is the engine's own)
     "bapctile" => ((v, i) -> v.stop == 7 ? 0.0 : Float64((isempty(v.common.pct6) ? v.s.trees.crown_ratio : v.common.pct6)[i]),
-                   (v, i, x) -> _api_set_dense!(v, i, Float32(_api_int(x)), false)),
+                   (v, i, x) -> _api_set_dense!(v, i, Float32(x), false)),
     "crownwt0" => _api_crown(0), "crownwt1" => _api_crown(1), "crownwt2" => _api_crown(2), "crownwt3" => _api_crown(3),
     "crownwt4" => _api_crown(4), "crownwt5" => _api_crown(5), "id" => _api_ifield(:tree_id), "special" => _api_ifield(:special),
     "kutkod" => _api_ifield(:cut_code),
@@ -274,7 +274,7 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
         s.density.point_bal[n] = 0f0
         isempty(v.common.pct6) || (push!(v.common.pct6, 0f0); push!(v.common.pbal6, 0f0))
         s.density.ptbal_stale_n == n - 1 > 0 && (s.density.ptbal_stale[n] = 0f0; s.density.ptbal_stale_n = n; push!(s.density.pct_stale, 0f0))
-        t.cut_code[n] = t.stale_cut[n]                                    # KUTKOD, PLTSIZ and HT2TD are not set: the slot keeps them
+        t.cut_code[n] = 0; t.plot_size[n] = 0f0; t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0      # (apisubs.f:849-866 sets none of them)
         t.crown_width[n] = cwcalc_crwdth(s, Int(t.species[n]), t.dbh[n], t.height[n], t.crown_pct[n])
         v.grow === nothing || push!(prob, t.tpa[n])
     end
@@ -394,8 +394,8 @@ end
 
 # ── event monitor ────────────────────────────────────────────────────────────
 
-# The variables of groups 1 to 3 (TSTV1, TSTV2, TSTV3) that fvsEvmonAttr knows, by the event monitor's name. "agmd" is there with
-# RFOLCRB's code, 237, for 238 (apisubs.f:739-742): it reads and sets RFOLCRB.
+# The variables of groups 1 to 3 (TSTV1, TSTV2, TSTV3) that fvsEvmonAttr knows, by the event monitor's name. (apisubs.f:739-742 gives
+# "agmd" the code of RFOLCRB: docs/patches/unapplied_apisubs_small_faults.patch.)
 const _API_EV123 = Set{String}(["year", "age", "btpa", "btcuft", "bmcuft", "bbdft", "bba", "bccf", "btopht", "badbh", "yes", "no",
     "cycle", "numtrees", "bsdimax", "bsdi", "brden", "brden2", "bhtwtba", "bscuft", "habtype", "slope", "aspect", "elev", "sampwt",
     "invyear", "cendyear", "evphase", "smr", "site", "cut", "lat", "long", "state", "county", "fortyp", "sizcls", "stkcls", "propstk",
@@ -537,7 +537,6 @@ function fvsEvmonAttr(x, name::AbstractString, action::AbstractString, value::Re
     end
     up = uppercase(nm)
     if nm in _API_EV123
-        nm == "agmd" && (up = "RFOLCRB")
         if act === :get
             s === nothing || api_tstv!(v.common, s)
             val = Float64(get(v.common.tstv, up, 0f0))

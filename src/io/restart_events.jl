@@ -54,7 +54,7 @@ function _w_events!(c::FvsCommon, s::StandState)
     # the events (IEVNTS) and their groups of activities (IEVACT)
     evc = _events_of(o, x.conditionals)
     for i in eachindex(evc)
-        evc[i] == 0 && (c[:IEVNTS][i, 1] = val(c, :ICOD); c[:IEVNTS][i, 2] = -1; c[:IEVNTS][i, 3] = 1; continue)          # no codes: those of the next expression begin there
+        evc[i] == 0 && (c[:IEVNTS][i, 1] = val(c, :ICOD); c[:IEVNTS][i, 2] = _EV_NEVER; c[:IEVNTS][i, 3] = 0; continue)          # no codes: those of the next expression begin there
         e = x.conditionals[evc[i]]
         c[:IEVNTS][i, 1] = at(e.cond); c[:IEVNTS][i, 2] = e.posted; c[:IEVNTS][i, 3] = e.iwait
     end
@@ -66,7 +66,7 @@ function _w_events!(c::FvsCommon, s::StandState)
     for i in 1:min(g, length(o.ievact))
         (ev, _, a, b) = o.ievact[i]; leg = ev == ev0 ? leg + 1 : 1; ev0 = ev
         c[:IEVACT][i, 1] = ev; c[:IEVACT][i, 3] = leg; c[:IEVACT][i, 4] = a; c[:IEVACT][i, 5] = b
-        ev <= length(evc) && evc[ev] > 0 && x.conditionals[evc[ev]].posted >= 0 && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
+        ev <= length(evc) && evc[ev] > 0 && 0 <= x.conditionals[evc[ev]].posted < _EV_NEVER && (c[:IEVACT][i, 2] = leg == 1 ? 2 : 1)
         lab = i <= length(x.ag_groups) ? x.ag_groups[i] : nothing; lab === nothing && x.lbsets && (lab = sl)       # LBDSET: a group without labels has the stand's
         lab === nothing ? (c[:LENAGL][i] = -1) : (t = join(lab, ", "); setstr!(c, :AGLSET, t, i); c[:LENAGL][i] = length(t))
     end

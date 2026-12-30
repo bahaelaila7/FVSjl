@@ -272,13 +272,13 @@ _bytes_line(line) = String(rstrip(first(String(Char.(codeunits(String(line)))), 
 _unbytes(s) = String(UInt8[UInt8(c) for c in s])
 
 # ── filopn.f ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-"KWDFIL and the name `openIfClosed` starts from: up to the first \".k\", else the first \".K\"; without either, the latter loses its last character."
+"KWDFIL and the name `openIfClosed` starts from: up to the first \".k\", else the first \".K\". (Without either FVS loses the last character: docs/patches/filopn_name_without_extension.patch.)"
 function _kwd_stems(name::String)
     for t in (".k", ".K")
         r = findfirst(t, name); r === nothing || (n = name[1:prevind(name, first(r))]; return n, n)
     end
     lowercase(splitext(name)[2]) in (".yaml", ".yml") && (n = first(splitext(name)); return n, n)     # FVSjl's own input
-    return name, chop(name)
+    return name, name
 end
 _now() = (Base.Libc.strftime("%m-%d-%Y", Base.time()), Base.Libc.strftime("%H:%M:%S", Base.time()))
 _openable(f) = try; open(close, f, "a"); true; catch e; e isa SystemError || rethrow(); false; end

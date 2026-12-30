@@ -68,7 +68,6 @@ mutable struct ClimateState <: AbstractClimateState
     # The FVS_Climate rows for the current cycle, snapshotted where FVS writes them: CLAUESTB (gradd.f:223) — after
     # growth, mortality and the ABIRTH aging, BEFORE this cycle's ESNUTR/ESTAB. `nothing` until taken.
     pending_report::Union{Nothing,Vector{NamedTuple}}
-    dbs_stop::Bool            # ICLIM = 0 after a "--" row (_clim_db_rows!)
 end
 
 """
@@ -697,17 +696,6 @@ function climate_report(s::StandState; report_year::Real, fint::Real)
     isempty(out) && push!(out, (sp = 0, viab = 0f0, ba = 0f0, tpa = 0f0, mort1 = 0f0, mort2 = 0f0, gmult = 0f0, sitgm = 0f0,
                                 mxden = mxden, potestab = 0f0))                  # clauestb.f:216-224 the "--" row
     return out
-end
-
-"""
-    _clim_db_rows!(c, rep) -> rows for FVS_Climate
-
-DBSCLSUM (dbsqlite/dbsclsum.f:56-79) finds no species for the "--" row and builds its INSERT from three names it never set: the
-statement fails and ICLIM = 0 stops the table for the rest of the stand (MEASURED FVSie_up, test_report_climate).
-"""
-function _clim_db_rows!(c::ClimateState, rep::Vector{NamedTuple})
-    c.dbs_stop |= any(r -> r.sp == 0, rep)
-    return c.dbs_stop ? NamedTuple[] : rep
 end
 
 # POTESTAB(I) per species (clauestb.f:80-113), with the AUTOESTB values in force (clinit.f's defaults without a card) — clauestb

@@ -1659,7 +1659,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
             v1 = r.present[1] ? r.values[1] : 0f0
             if v1 > 400f0 || v1 <= 0f0
                 rd.ircomp = Int32(400)
-                xw(s, :rdin, 1911, v1)          # the list lacks KEYWRD: A8 gets ARRAY(1)'s bytes and the record ends at F5.0
+                xw(s, :rdin, 1911, r.name, v1)
             else
                 rd.ircomp = Int32(trunc(Int, v1))
                 xe(s, :rdin, 1921, r.name, rd.ircomp)
@@ -4771,9 +4771,7 @@ function rd_spor!(rd::RootDiseaseState, d, cyear::Int32)
             st[k, idi, i, j, ispint + 1] = st[k, idi, i, j, ispint]
             st[k, idi, i, j, ispint] = 0.0f0
         end
-        # rdspor.f:249-250 stand inside the loops over the classes: the second of the 20 passes copies the 0 of the first, so an aged cohort
-        # has the date 0 and is released at the next call, however short the cycle.
-        rd.isdate[ispint + 1] = Int32(0); rd.isdate[ispint] = Int32(0)
+        rd.isdate[ispint + 1] = rd.isdate[ispint]; rd.isdate[ispint] = Int32(0)      # (rdspor.f:249 loses it: docs/patches/rdspor_infection_year.patch)
         rd.lspflg[ispint + 1] = rd.lspflg[ispint]
         rd.lspflg[ispint] = false
     end

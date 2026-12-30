@@ -886,7 +886,8 @@ function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
             for r in rep
                 sp = r.sp
                 DBInterface.execute(stmt, (caseid, standid, Int(yr),
-                    _jsp(coef, sp), strip(coef.code_plants[sp]), _fiajsp3(coef.code_fia[sp]),
+                    # no viable species: "--" (dbsclsum.f leaves the names unset: docs/patches/dbsclsum_no_viable_species.patch)
+                    (sp == 0 ? ("--", "--", "--") : (_jsp(coef, sp), strip(coef.code_plants[sp]), _fiajsp3(coef.code_fia[sp])))...,
                     # dbsclsum.f:66-76 builds the INSERT with a list-directed WRITE(SQLStmtStr,*): each REAL*4 reaches
                     # SQLite as 9-significant-digit text (e.g. 0.775909066), not a bound double (jl stored the exact
                     # Float32, 0.7759090662002563 — every FVS_Climate real cell off). _r9 = that text through the
@@ -952,10 +953,8 @@ function write_dbs_dm_stndsum!(dbpath::AbstractString, caseid::AbstractString,
         t(x) = metric ? Float32(x) / 0.4046945f0 : x
         b(x) = metric ? Float32(x) * 0.2295643f0 : x
         v(x) = metric ? Float32(x) * 0.0699713f0 : x
-        # metric DBSMIS2 (metric/dbsqlite/dbsmis.f:450-454) ends with `Commit` but never opened a transaction (its non-metric
-        # twin's Begin is gone) ⇒ the exec fails ⇒ IDM2=0 after the FIRST row: FVS_DM_Stnd_Sum_Metric holds only the
-        # first reported year (MEASURED FVSbc_dbfix tiered mistletoe regime, every stand).
-        for (yr, rep) in (metric ? rows[1:min(end, 1)] : rows)
+        # (metric/dbsqlite/dbsmis.f:450 stops after one row: docs/patches/metric_dbsmis_begin.patch)
+        for (yr, rep) in rows
             st = rep.stand
             DBInterface.execute(stmt, (caseid, standid, Int(yr), Int(rep.nage),
                 ni(t(st.sttpat)), ni(b(st.ba)), ni(v(st.stvol)),

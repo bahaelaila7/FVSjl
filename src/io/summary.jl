@@ -1026,7 +1026,7 @@ function sum_part7!(run::SumRun, wwpb_barrier)
         # just populated by grow_cycle!'s apply_climate_mort!.
         if (climate_collect !== nothing || mr_climrept(s)) && s.climate !== nothing && s.climate.active
             rep = something(s.climate.pending_report, climate_report(s; report_year = Int(r.year), fint = per))
-            climate_collect === nothing || push!(climate_collect, (Int(r.year), _clim_db_rows!(s.climate, rep)))
+            climate_collect === nothing || push!(climate_collect, (Int(r.year), rep))
             mr_climate!(s, Int(r.year), rep)
         end
         if ffe_on                                   # crown-lift from THIS growth (FMSDIT) + FMOLDC snapshot
