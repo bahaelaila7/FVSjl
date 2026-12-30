@@ -241,14 +241,18 @@ reported) as the underlying models.
 ### Acknowledgements
 
 - **[fvs-modern](https://github.com/advanced-forestry-systems/fvs-modern)**, the modernized Fortran fork of FVS led by
-  Aaron R. Weiskittel, University of Maine ([doi:10.5281/zenodo.19802673](https://doi.org/10.5281/zenodo.19802673)). A
-  review of its issues and pull requests led to several fixes in FVSjl. Its
-  [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157) guards the height-to-diameter inverse in the
-  western variants too, and the mortality search when a pass removes nothing. Its
-  [PR 20](https://github.com/advanced-forestry-systems/fvs-modern/pull/20) raised the species translation fault that
-  overwrites the habitat type. Verifying these reports against FVS revealed further faults. Each is documented, with its
-  source, in [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
-- **Dr. Aaron Weiskittel**, University of Maine, also alerted us to the fault in the mortality search (VARMRT).
+  Aaron R. Weiskittel, University of Maine ([doi:10.5281/zenodo.19802673](https://doi.org/10.5281/zenodo.19802673)). The
+  two projects have exchanged corrections in both directions:
+  - *From FVSjl to fvs-modern:* [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157) brings corrections
+    of FVS faults found by FVSjl into fvs-modern, and credits them to FVSjl: the mortality search, the height-to-diameter
+    inverse, the volume of very tall eastern trees, and calls with missing arguments in the Canadian variants.
+  - *From fvs-modern to FVSjl:* the same PR extended the guard of the height-to-diameter inverse to the western variants and
+    pointed out one more case in the mortality search. [PR 20](https://github.com/advanced-forestry-systems/fvs-modern/pull/20)
+    drew attention to a missing check in the species translation, which in the OP variant overwrites the habitat type. FVSjl
+    has its own corrections or records for these, and checking them against FVS revealed further faults.
+
+  The source of each finding is given in [docs/FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md).
+- **Dr. Aaron Weiskittel**, University of Maine, also alerted us to faults that remained in the mortality search (VARMRT).
 
 ## Citation
 

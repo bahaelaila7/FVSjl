@@ -1978,7 +1978,9 @@ Reproduce: `ie_idg2.key.in` or `ie_fint7.key.in` of that directory on FVSie_up (
 **Credit.** fvs-modern, by Aaron R. Weiskittel and contributors, University of Maine:
 https://github.com/advanced-forestry-systems/fvs-modern, doi:10.5281/zenodo.19802673 (base: FVS b183c10f). We went through its issues, pull
 requests and converted sources. The Credit line of each entry says which of these holds: raised by their PR; found by us while checking their PR
-or source; found by us independently. Their PR 157 in turn credits FVSjl (docs/patches) for the eastern faults it covers. All patches and Julia code
+or source; found by us independently. Their PR 157 itself is based on FVSjl: it brings the
+corrections of docs/patches for the mortality search, the height-to-diameter inverse, r9clark and the argument lists of BC and ON into fvs-modern and credits them to
+FVSjl. The entries below concern only what that PR added, and what we found while checking it. All patches and Julia code
 here are our own; none was taken from their files. Fixture and
 test for all of them: `test/fixtures/fvsmodern`, `test/unit/test_fvsmodern.jl`. The shared oracles are not rebuilt with these patches.
 
