@@ -53,11 +53,13 @@ _fueltret_dpmod(s::StandState, year::Int)::Float32 = (s.fire === nothing ? 1f0 :
 
 # Build the 2×5 fuel-moisture matrix (dead 1hr/10hr/100hr/1000hr/duff in row 1; live woody/herb in row 2)
 # from the 7 MOISTURE % values, converting % → fraction (fmburn.f:373-380 MOIS(i,j)=MPRMS·.01).
-function _moisture_matrix(pr::NTuple{7,Float32})::Matrix{Float32}
+_moisture_matrix(pr::NTuple{7,Float32})::Matrix{Float32} = _presvl_matrix(pr .* 0.01f0)
+
+"MOIS(2,5) from seven fractions, as POTFMOIS keeps them in PRESVL(IFIRE,2:8) (fmpofl.f:115-122)."
+function _presvl_matrix(pr::NTuple{7,Float32})::Matrix{Float32}
     m = zeros(Float32, 2, 5)
-    m[1, 1] = pr[1] * 0.01f0; m[1, 2] = pr[2] * 0.01f0; m[1, 3] = pr[3] * 0.01f0
-    m[1, 4] = pr[4] * 0.01f0; m[1, 5] = pr[5] * 0.01f0
-    m[2, 1] = pr[6] * 0.01f0; m[2, 2] = pr[7] * 0.01f0
+    for j in 1:5; m[1, j] = pr[j]; end
+    m[2, 1] = pr[6]; m[2, 2] = pr[7]
     return m
 end
 
@@ -89,7 +91,7 @@ function fire_burn_moisture(s::StandState, fmois::Integer)::Matrix{Float32}
     s.control.cycle == 0 || return _fm_mois_moderate(s)
     return s.control.fm_mois[1] < 0f0 ? zeros(Float32, 2, 5) : copy(s.control.fm_mois)
 end
-_fm_mois_moderate(s) = (m = s.fire.params.potf[2].mois; potf_set(m[1]) ? _moisture_matrix(m) : fuel_moisture(3, s.variant))
+_fm_mois_moderate(s) = (m = s.fire.params.potf[2].mois; potf_set(m[1]) ? _presvl_matrix(m) : fuel_moisture(3, s.variant))
 "MOIS as the stand leaves it to the next one of the run: FMPOFL's moderate pass once a cycle has run with FFE."
 fm_mois_left(s::StandState) = s.fire !== nothing && s.fire.active && s.control.cycle > 0 ? _fm_mois_moderate(s) : s.control.fm_mois
 
@@ -125,7 +127,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     tr && dbg(s, "FMBURN") && trf(s, "(' FMBURN, SWIND=',F7.3,' FWIND=',F7.3,' WMULT=',F7.3,' PERCOV=',F7.3)", wind, fwind, fire_wind_reduction(fs.percov), fs.percov)
     byram = 0f0
     # FMFINT loops over the selected fuel models and sets FLAG(1) = 1 for a model whose dead fuel is too moist to spread flame
-    # (MDCSA(1) <= 0, here byram = 0), but it clears FLAG(1) at the head of every model (fmfint.f:185): the LAST model with a
+    # (MDCSA(1) <= 0; a fuel without heat content burns with a flame of 0), but it clears FLAG(1) at the head of every model (fmfint.f:185): the LAST model with a
     # weight decides. FLAG(1) = 1 skips FMEFF and FMCONS (fmburn.f:493); flame and scorch are still reported.
     # MEASURED FVSbc_up, 1-hr moisture 16 %, models 11 (91 %) and 8 (9 %): 11 is over its 15 % extinction, 8 burns: a fire.
     fire_carries = true
@@ -138,7 +140,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
         depth *= dpmod
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
-        fire_carries = r.byram > 0f0
+        fire_carries = r.carries
         byram += r.byram * w
     end
     # FMBURN flame / crown logic (fire/vbase/fmburn.f:327-562). FLAMEADJ (fmburn.f:337-351): FLMULT, user FLAME (USRFL =
@@ -440,7 +442,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         if !s.control.cfim.on && Int(year) > cycle_year_at(s.control, 0) && !(s.variant isa SouthCentralOregon) &&
            Int(fs.pburnyr) != Int(year)
             pc = fs.params.potf[2]
-            _, prduf = fmcons_prburn(fs, potf_set(pc.mois[1]) ? _moisture_matrix(pc.mois) : fuel_moisture(3, s.variant))
+            _, prduf = fmcons_prburn(fs, potf_set(pc.mois[1]) ? _presvl_matrix(pc.mois) : fuel_moisture(3, s.variant))
             fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (potf_set(pc.pab) ? pc.pab : 100f0) / 100f0
         end
         (; burned = pile, exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = psmoke .* _FM_P2T,

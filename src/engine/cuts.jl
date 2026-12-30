@@ -1908,7 +1908,7 @@ function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithn
     t = s.trees; n = t.n
     csdi0, cutef1, spec_f, dbhlo, dbhhi_p, dir_f = act.params
     ispcut = Int(round(spec_f)); icut = Int(round(dir_f))
-    valmin = dbhlo; valmax = dbhhi_p <= dbhlo ? 999f0 : dbhhi_p
+    valmin = dbhlo; valmax = dbhhi_p
     grps = s.control.sp_groups
     pins = Float32(s.plot.points_inv) - Float32(s.plot.nonstockable)   # PI − NONSTK
     pinv = Int(s.plot.points_inv)
@@ -2165,7 +2165,7 @@ function _thin_pt_rd!(s::StandState, act::ScheduledActivity, ps::PtSeq)
     t = s.trees; n = t.n
     target, cutef1, ispcut_f, dbhlo, dbhhi_p, icut_f = act.params
     ispcut = Int(round(ispcut_f)); icut = Int(round(icut_f))
-    valmin = dbhlo; valmax = dbhhi_p <= dbhlo ? 999f0 : dbhhi_p
+    valmin = dbhlo; valmax = dbhhi_p
     lspecl = icut == 0
     grps = s.control.sp_groups
     pins = Float32(s.plot.points_inv) - Float32(s.plot.nonstockable)

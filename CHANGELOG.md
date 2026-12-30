@@ -25,6 +25,21 @@ each compared with FVS in every table, report, tree list and picture.
 - **Fire (0.4.2 and 0.4.3):** a `FUELMODL` list with a model 0 keeps the other models and their weights. FVSjl ended the list there.
 - **Fire (0.4.2 and 0.4.3):** an explicit 0 on `SNAGDCAY` leaves the snags of the ordinary mortality hard until the year after their death; a root decay rate of 0 on `CARBCALC` is reported as in FVS; a season,
   wind speed, temperature or burned share of 0 or below on the `POTF...` keywords is used instead of the default.
+- **Root disease (0.4.2 and 0.4.3):** `PLREAD` and `PLOTINF` with a disease type outside 1-4 no longer stop the run.
+- **Reports (0.4.2 and 0.4.3):** output directed to unit 0 or 6 goes to the terminal, as in FVS, not to a file `fort.0` or `fort.6`; the moistures of `POTFMOIS` have the last digit of FVS in FVS_PotFire_Cond; a budworm keyword error inside an added file names the unit of that file.
+- **Site (EM, 0.4.2 and 0.4.3):** the habitat code 999 takes the diameter growth constants of an unknown code, as in FVS.
+- **Stand data (0.4.2 and 0.4.3):** a latitude or longitude of 0 stays 0 when the location is given, as in FVS, and the location code of the region and forest columns keeps its defaults when a `LOCATION` follows.
+- **Point density (AK, CA, NC, OC, OP, PN, WC, WS; 0.4.2 and 0.4.3):** with a number of plots of 0 the points have no density of their own, as in FVS.
+- **Regeneration (CI, EM, IE, KT; 0.4.2 and 0.4.3):** the number of species that can regenerate is counted before the probabilities are scaled, and they are added in the order of FVS; at the limits of the elevation
+  another species could be chosen.
+- **Tree files (0.4.2 and 0.4.3):** an FIA species code without its leading zero ("19" for 019) is not the species of that code, as in FVS: it is read as other species. In a database FVS adds the zero, and so does FVSjl.
+- **Thinning (0.4.2 and 0.4.3):** an upper diameter of 0 in a `PARMS( )` list of `THINSDI`, `THINCC`, `THINRDEN`, `THINRDSL` or `THINPT` is an empty class, as in FVS: nothing is cut. FVSjl cut all diameters.
+- **Tussock moth (0.4.2 and 0.4.3):** the probability of an outbreak is computed after `COMPRESS`, as in FVS.
+- **Fire (0.4.2 and 0.4.3):** a fuel with a heat content of 0 (`FIRECALC`) burns with a flame of 0 and consumes fuel, as in FVS; FVSjl reported no fire.
+- **Expressions (0.4.2 and 0.4.3):** a card with `PARMS( )` keeps its place among the cards of the same date, as in FVS. FVSjl applied it after the plain cards of `FIXMORT`, the growth and mortality
+  multipliers, `FIXDG`, `FIXHTG`, `HTGSTOP`, `TOPKILL`, `FERTILIZ`, the defect keywords, `FIXCW`, `PRMFROST`, `SEVSTART` and the fire keywords.
+- **Mortality (0.4.2 and 0.4.3):** `FIXMORT` with a rate above 1 lists the mortality as FVS does, above the number of trees; all trees of the record die.
+- **Fire (0.4.2 and 0.4.3):** a fuel model below 0 (`FUELMODL`, or `FUEL_MODEL` of the stand table) gives model 8 and return code 20, as in FVS.
 - **Fire (0.4.2 and 0.4.3):** a `DEFULMOD` whose values fail a check is listed as cancelled in the activity summary, as in FVS.
 - **Establishment (0.4.2 and 0.4.3):** `MECHPREP` and `BURNPREP` with the date 0 apply in every cycle. FVSjl applied them in the first cycle only.
 - **Root disease (0.4.2 and 0.4.3):** a stand that is tripled while its only root disease is in stumps waiting for spores no longer stops the program (seen in NC with two thinnings).
@@ -78,12 +93,13 @@ intention is not clear is still the same as in FVS.
   `THINAUTO` in NE with paper birch.
 - **Blister rust:** the canker status of all host species; `DEVFACT` and `STOCK` for the second host; the smallest diameter of a dated `EXSPECS`; the diameter classes of the
   report; the trees per acre of tripled records.
-- **Stand Visualization:** the number of logs from trees that a fire killed, with tripled records.
+- **Stand Visualization:** the number of logs from trees that a fire killed, with tripled records; trees removed by `COMPRESS` with 0 records leave the picture.
 - **Fire and fuels:** crowns pruned with `PRUNE` enter the fuels for all trees of the record; `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel models of spruce and larch stands (EC); fuel model 106; the snag and fuel cards for a species group; moisture columns of
   `FVS_PotFire_Cond_Metric` (BC, ON).
 - **Stop and restart:** a stop in the first cycle no longer changes the growth measurement period, and with it diameter growth and mortality.
 - **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning; `CRNMULT` and `CALBSTAT` act only on their
   own stand; the year of spore infections in the root disease model.
+- **Cover:** foliage biomass and crown shapes of the species of AK and NC, and of redwood in CA and OC, which took the coefficients of other species; codes of `SHRUBS` outside their range.
 - **Mistletoe (BC):** the diameter classes of the report; the spread model no longer stops the run on a value that was never set.
 - **Tables and reports:** `FVS_Climate` and `FVS_DM_Stnd_Sum_Metric` contain all cycles; `STANDIN`, `%FVSCASE%`, Event Monitor names and long commands in user SQL; status of point thinnings; several echo lines; names of output
   files, and of the tree data file that is read, when the keyword file is given without its extension.

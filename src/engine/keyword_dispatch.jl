@@ -1458,6 +1458,19 @@ function _stdinfo_forkod!(s::StandState, prev::Integer = 0)
     # canada/bc/forkod.f is `KODFOR = 0` (BC locates by BEC, not forest): STDINFO's field 1 never survives (MEASURED FVSbc_up
     # STDINFO 701.0: FVS_InvReference LocationCode 0).
     s.variant isa BritishColumbia && (p.user_forest_code = 0)
+    _forkod_defaults!(s)
+    return
+end
+
+"""
+    _forkod_defaults!(s)
+
+The end of every FORKOD: TLAT, TLONG and ELEV of the forest where they are still 0. It runs at each FORKOD of FVS (STDINFO,
+the stand table, PROCESS) and not again at site setup: a 0 that LOCATE or the stand table gives AFTER it stays 0
+(vdbsqlite/dbsstandin.f:543-566; initre.f option 113).
+"""
+function _forkod_defaults!(s::StandState)
+    p = s.plot
     # FORKOD phase 3: default lat/long/elev from the forest code, only for fields still 0 (sn/forkod.f:540-546; the
     # SN-only forest_location table). NE/CS/LS/AK run their own forkod.f per-IFOR defaults at this FORKOD too — a field
     # filled here (or at the DB read) is kept by any later FORKOD (MEASURED FVSne_up STDINFO-forest CrWidth, fia_database.jl).
@@ -4169,8 +4182,8 @@ end
 """
     opexpn_copies!(s)
 
-OPEXPN (base/opexpn.f:50-243) for every activity store, when events or a caller of the library may schedule activities during the
-run: an activity dated ≤ 0 is taken out and copied once per cycle, dated IY(ICYC), behind the dated ones, as FVS does. What is
+OPEXPN (base/opexpn.f:50-243) for every activity store, when events, a PARMS card without a date or a caller of the library may add
+activities during the run: an activity dated ≤ 0 is taken out and copied once per cycle, dated IY(ICYC), behind the dated ones, as FVS does. What is
 scheduled later is appended (OPSCHD, OPADD: ISEQDN+1) and so follows the copies of its date. (Without either the consumers treat a
 date ≤ 0 as an activity of every cycle behind the dated ones, which is the same.)
 
@@ -4179,17 +4192,24 @@ the copies of its date: docs/patches/opexpn_iseqdn.patch.
 """
 function opexpn_copies!(s::StandState)
     c = s.control; ex = c.ev_x
-    (isempty(c.conditionals) && ex.api === nothing) && return
-    S = _act_stores(s); pa = ex.parms_acts; sched = c.schedule
+    pa = ex.parms_acts; sched = c.schedule
+    (isempty(c.conditionals) && ex.api === nothing && !any(a -> a.idt <= 0, pa)) && return
+    S = _act_stores(s)
     dated(x) = trunc(Int, x) > 0
     ncyc = Int(c.ncycle_eff)
     L0 = length(sched); isund = [a.year <= 0 for a in sched]
     if !isempty(pa)                                                      # `pos`: the cards read before it, now in the new order of the schedule
         nd = count(!, isund); nu = L0 - nd; d(p) = count(i -> !isund[i], 1:min(p, L0)); u(p) = count(i -> isund[i], 1:min(p, L0))
-        und = [a for a in pa if a.idt <= 0]; rest = [merge(a, (pos = d(a.pos),)) for a in pa if a.idt > 0]
+        V = _parms_vecs(s); dt(x) = Int(x isa Union{FFEAct,EconEvent} ? x.date : x.year)
+        W = map(v -> [dt(x) <= 0 for x in v], V)                         # … and `at`, the same for the other stores
+        place(a, q) = NamedTuple{keys(V)}(map(keys(V)) do k
+            w = W[k]; m = 1:min(a.at[k], length(w))
+            q == 0 ? count(i -> !w[i], m) : count(!, w) + (q - 1) * count(w) + count(i -> w[i], m)
+        end)
+        und = [a for a in pa if a.idt <= 0]; rest = [merge(a, (pos = d(a.pos), at = place(a, 0))) for a in pa if a.idt > 0]
         empty!(pa); append!(pa, rest)
         for q in 1:ncyc, a in und
-            push!(pa, merge(a, (idt = Int32(run_dated(cycle_year_at(c, q - 1))), pos = nd + (q - 1) * nu + u(a.pos))))
+            push!(pa, merge(a, (idt = Int32(run_dated(cycle_year_at(c, q - 1))), pos = nd + (q - 1) * nu + u(a.pos), at = place(a, q))))
         end
     end
     for st in S
@@ -4688,13 +4708,10 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             ifire = r.present[1] ? clamp(Int(trunc(v[1])), 1, 2) : 1
             def = fuel_moisture(ifire == 1 ? 1 : 3, s.variant)        # severe→model 1, moderate→model 3
             copyto!(s.control.fm_mois, def)
-            dpct = (def[1,1], def[1,2], def[1,3], def[1,4], def[1,5], def[2,1], def[2,2]) .* 100f0
-            m = Float32[r.present[i+1] ? Float32(v[i+1]) : dpct[i] for i in 1:7]
-            r.present[8] || (m[7] = m[6])                  # herb defaults to woody (fmin.f:1421)
-            fs.params.potf[ifire].mois = (m[1],m[2],m[3],m[4],m[5],m[6],m[7])
-            # PRESVL(IFIRE,2:8)*100.0, stored as fractions (fmin.f:1398-1422)
+            # PRESVL(IFIRE,2:8), stored as fractions (fmin.f:1412-1425); the echo prints them *100.0
             e = Float32[r.present[i+1] ? Float32(v[i+1]) * 0.01f0 : (def[1,1], def[1,2], def[1,3], def[1,4], def[1,5], def[2,1], 0f0)[i] for i in 1:7]
-            r.present[8] || (e[7] = e[6])
+            r.present[8] || (e[7] = e[6])                  # herb defaults to woody (fmin.f:1421)
+            fs.params.potf[ifire].mois = NTuple{7,Float32}(e)
             xe(s, :fmin, 3050, r.name, ifire == 1 ? "SEVERE" : "MODERATE", e .* 100f0)
         elseif k == "POTFWIND"                             # PotFire wind (fmin.f:1658, opt 35) — sev/mod
             r.present[1] && (fs.params.potf[1].wind = Float32(r.values[1]))
@@ -5418,7 +5435,7 @@ function kw_parms!(s::StandState, rec::KeywordRecord, kr::KeywordReader, kw::Abs
     rpt_on(s) && op_newc!(s, idt, _parms_code(kw), ast.args)
     s.control.acts.seq += 1
     push!(s.control.ev_x.parms_acts, (kw = String(kw), idt = idt, args = ast.args, seq = Int(s.control.acts.seq),
-                                      pos = length(s.control.schedule)))
+                                      pos = length(s.control.schedule), at = _parms_at(s)))
     if kw == "SIMFIRE"
         # The SIMFIRE activity exists (dated) from now on — the cycle's fire bookkeeping sees it before FMBURN's OPGET
         # evaluates its PRMS: a placeholder (NaN wind, the PARMS sequence number) that `_parms_store!` fills.
@@ -5716,7 +5733,8 @@ function _process_errgro!(s::StandState, notrees::Bool)
     s.root_disease isa RootDiseaseState && (n = s.trees.n; s.root_disease.dead_ht = s.trees.height[n+1:n+Int(s.trees.ndead)])      # for RDDAM
     rpt_on(s) && rpt_brsor(s)                              # initre.f:305 TRESOR
     finalize_plot_counts!(s)                               # FVS38 / FVS09 (initre.f:330-334), also ahead of the FVS14
-    (rpt_on(s) && !s.control.fatal) ? rpt_default1(s, () -> _process_location!(s)) : _process_location!(s)
+    s.control.fatal && return                              # ERRGRO(.FALSE.,38) has closed the files: nothing of what follows is written
+    rpt_on(s) ? rpt_default1(s, () -> _process_location!(s)) : _process_location!(s)
     return
 end
 function _process_location!(s::StandState)

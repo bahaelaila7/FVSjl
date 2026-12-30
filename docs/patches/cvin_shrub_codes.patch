@@ -1,0 +1,18 @@
+--- a/covr/cvin.f
++++ b/covr/cvin.f
+@@ -227,6 +227,7 @@
+       IF ((IPHYS.EQ.5).AND.LKECHO)WRITE(JOSTND,4005) IPHYS
+  4005 FORMAT (T12,'PHYSIOGRAPHY TYPE = ',I3,' (RIDGE)')
+  1260 CONTINUE
++      IF (IPHYS.LT.1 .OR. IPHYS.GT.5) IPHYS = 2
+ C
+       IDIST = 1
+       IF (.NOT. LNOTBK(4)) GO TO 1270
+@@ -240,6 +241,7 @@
+       IF ((IDIST.EQ.4).AND.LKECHO)WRITE(JOSTND,4014) IDIST
+  4014 FORMAT (T12,'DISTURBANCE TYPE = ',I3,' (ROAD)')
+  1270 CONTINUE
++      IF (IDIST.LT.1 .OR. IDIST.GT.4) IDIST = 1
+       GO TO 10
+  1300 CONTINUE
+ C========== OPTION NUMBER  4: SHRBLAYR ====================

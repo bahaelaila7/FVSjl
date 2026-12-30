@@ -139,6 +139,7 @@ Base.@kwdef mutable struct OpActs
     seq::Int32 = Int32(0)                                        # input order of the activities that need it (OPSORT ties)
     done::Set{Tuple{Int,Int}} = Set{Tuple{Int,Int}}()            # (seq, FVS cycle) of the CCADJ activities OPDONE'd
     parms_ins::Vector{Int} = Int[]                               # schedule positions PARMS cut activities were inserted at
+    parms_at::Dict{Symbol,Vector{Int}} = Dict{Symbol,Vector{Int}}()   # the same for the other stores (`_parms_put!`)
     prune_cycle::Int32 = Int32(0)
     grincr_cycle::Int32 = Int32(0)                               # the FVS cycle whose top-of-GRINCR PARMS were evaluated
     # MISTMORT / MISTHMOD / MISTGMOD (mistoe/misin.f opts 5/2/7 → OPNEW activities 2003/2004/2005): params =
@@ -1794,7 +1795,7 @@ POTFTEMP/POTFSEAS/POTFPAB) for the SEVERE and MODERATE scenarios of the FVS_PotF
 A field of −1 (moisture/wind/temp/pab) or 0 (season) means "use the hardcoded scenario default".
 """
 mutable struct PotFireCond
-    mois::NTuple{7,Float32}   # 7 fuel-moisture percents (1hr/10hr/100hr/3+/duff/woody/herb); −Inf = default
+    mois::NTuple{7,Float32}   # 7 fuel moistures as fractions, PRESVL(IFIRE,2:8) (1hr/10hr/100hr/3+/duff/woody/herb); −Inf = default
     wind::Float32             # 20-ft wind (mi/h); −Inf = default, here and below: every number of a card counts
     temp::Float32             # air temperature (°F)
     season::Int32             # burn season 1-4; typemin = default

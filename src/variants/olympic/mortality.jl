@@ -220,7 +220,7 @@ function mortality!(s::StandState, ::Olympic; fint::Float32 = 5.0f0, book_snags:
         dbg_sdical!(s, 0)
         dbg_morts_vwc_head!(s, fint, s.control.lbamax ? s.control.ba_max : stand_sdimax(s) * 0.5454154f0 * _dbg_pmsdiu(s), clim_sdical_xmax(s, stand_sdimax(s), fint), Float32[t.diam_growth[i] / op_bratio(Int(t.species[i]), t.dbh[i]) for i in 1:n])
         if dbg(s, "MORTS")
-            sm = c.op_org_ran && length(c.op_mortexp) == n ? sum(view(c.op_mortexp, 1:n)) : 0f0
+            sm = c.op_org_ran && length(c.op_mortexp) == n ? _sum_in_order(view(c.op_mortexp, 1:n)) : 0f0
             rptl(s, " IN MORTS SMORMT= ", sm)
             sm > 0f0 && for i in _ind1_order(s)
                 w = c.op_mortexp[i] * (fint / 5f0); t.tpa[i] <= 0f0 && continue

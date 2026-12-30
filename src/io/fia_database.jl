@@ -104,6 +104,7 @@ function _dbs_forkod!(s::StandState, kod::Integer)
     forkod_errgro!(s, kod)
     s.variant isa Southern && (s.plot.user_forest_code = Int32(kod); sn_forkod!(s.plot, ran ? prev : 0))
     ran && kod != 0 && _forkod_keep!(s, prev)
+    _forkod_defaults!(s)       # of this forest, before the row's own values; a later FORKOD keeps what is not 0
     return
 end
 
@@ -149,12 +150,14 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         _dbs_forkod!(s, kod)
     end
     _fia_present(d, "LOCATION") && (kod = _fia_int(d, "LOCATION", 0); _dbl(s, "LOCATION: ", "T32,I8", kod); _dbs_forkod!(s, kod))
-    s.control.forkod_ran || forkod_errgro!(s, 0)
+    first_forkod = !s.control.forkod_ran                      # :556 IF(KODFOR.EQ.0) CALL FORKOD
+    first_forkod && forkod_errgro!(s, 0)
     # Fort Bragg (forkod.f CASE 701): a region-7/forest-1 FIA code (composite LOCATION=701) is remapped to
     # NC Uwharrie 81110 (region 8) — forkod runs for every stand, incl. DB input. Without it VOLEQDEF sees
     # region 7 ⇒ no R8 Clark equation ⇒ zero volume. (Shared with kw_stdinfo!.)
     rpt_on(s) && rpt_dbs_stand2(s, d)
     s.variant isa Southern && p.user_forest_code == 0 && sn_forkod!(p)   # no code at all; `_dbs_forkod!` has done the others
+    first_forkod && _forkod_defaults!(s)
     # AGE (IAGE)
     _fia_present(d, "AGE") && (p.stand_age = Int32(_fia_int(d, "AGE", 0)))
     # ASPECT degrees → radians (TRNASP ×0.0174533); SLOPE percent → fraction (PLOT.F77)
@@ -555,37 +558,6 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
         hc == 0 && isie && (hc = 260)
         hc != 0 && (p.habitat_code = Int32(hc))
     end
-    # FORKOD phase-3 default (forkod.f:540-546, mirrored from kw_stdinfo!): fill any geo field the
-    # DB left at 0 from the national-forest table. FVS runs forkod BEFORE the DB overrides, and the
-    # DB overrides elevation ONLY when >0 (dbsstandin.f:647) — so a null/≤0 ELEVATION keeps the
-    # forest default (e.g. LOCATION 80215 → forest 802 → 12.0 hundred-ft, live-confirmed). That
-    # elevation drives the Hopkins index for hardwood open-grown crowns, so without it HI (and the
-    # reported CCF) drift. Southern-gated: the SN forest_location table is keyed by KODFOR÷100 the
-    # same way kw_stdinfo! keys it; NE/CS/LS use a different forkod keying (left as a follow-up).
-    # ON (canada/on/forkod.f, called by dbsstandin.f:618 BEFORE the DB LATITUDE/LONGITUDE overrides): a code outside
-    # JFOR keeps the grinit.f IFOR=9 (⇒ KODFOR=JFOR(9)=915); KODFOR 915/916 sets TLAT=46.78, TLONG=92.11, ELEV=16 where
-    # still 0. The FVSDataHardwood LD3001 stand (Region 9, Forest 15) has LATITUDE but no LONGITUDE ⇒ live TLONG=92.11
-    # (Hopkins index of the open-grown hardwood crown width ⇒ CCF); jl left 0.
-    if s.variant isa Ontario && (Int(p.user_forest_code) in (915, 916) ||
-                                 !(Int(p.user_forest_code) in (902, 903, 904, 906, 907, 909, 910, 913, 924)))
-        p.latitude  == 0f0 && (p.latitude  = 46.78f0)
-        p.longitude == 0f0 && (p.longitude = 92.11f0)
-        p.elevation == 0f0 && (p.elevation = 16f0)
-    end
-    if s.variant isa Southern
-        lat0, long0, elev0 = forest_location(s.coef, div(Int(p.user_forest_code), 100))
-        p.latitude  == 0f0 && (p.latitude  = lat0)
-        p.longitude == 0f0 && (p.longitude = long0)
-        p.elevation == 0f0 && (p.elevation = elev0)
-    end
-    # NE/CS/LS/AK: the same dbsstandin.f:543-556 FORKOD fill from the DB forest's defaults. It must happen HERE, not only at
-    # site setup with the final KODFOR: a later STDINFO's FORKOD (initre.f:887-890) finds the fields non-zero and keeps them.
-    # MEASURED FVSne_up 17955726010661 (LOCATION 922, NULL elevation) + STDINFO 919: ELEV = 922's 20, not 919's 17 — the
-    # Hopkins index of the open-grown crown width (ls/cwcalc.f:95) ⇒ every CrWidth (jl had 17). Each fill touches only
-    # zero fields, so the site-setup call that follows is then a no-op for them.
-    v = s.variant
-    v isa Northeast ? ne_forkod_defaults!(s) : v isa CentralStates ? cs_forkod_defaults!(s) :
-        v isa LakeStates ? ls_forkod_defaults!(s) : v isa SoutheastAlaska ? ak_forkod!(p) : nothing
     # Sampling design (DESIGN card): BAF / FPA / BRK / IPTINV / NONSTK / SAMWT / GROSPC
     # ON (canada/on dbsstandin.f:357-376, METRIC reader): BASAL_AREA_FACTOR <0 (inverse fixed-plot size, per ha) is
     # /HAtoACR, ≥0 (m²/ha) is *M2pHAtoFT2pACR; INV_PLOT_SIZE /HAtoACR; BRK_DBH (cm) *CMtoIN — so notre.f expands the
@@ -654,20 +626,9 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             # regional crosswalk that resolve_species falls through to for trees.
             # An unrecognized site species ⇒ ISISP=0 ⇒ SITE_INDEX applied to ALL
             # species (dbsstandin.f:776-779), which the `isp<1` branch below does.
-            # NUMERIC codes: `_fia_spcode` zero-pads the input to 3 chars ("93"→"093")
-            # but the variant coef stores FIA codes UNPADDED ("93"), so a strict `==`
-            # here MISSED a 2-digit FIA site species (e.g. ES=093 vs table "93") ⇒ ISISP
-            # fell to 0 ⇒ SITE_INDEX wrongly filled ALL species, freezing SITSET's
-            # per-species interpolation (aspen SITEAR 86 vs live's interpolated 60.67 ⇒
-            # RSIMOD 0.9 vs 0.719 ⇒ TT small-tree aspen height over-grows in dense
-            # woodland). Normalize leading zeros the same way resolve_species does for
-            # trees (but WITHOUT its SPCTRN fallthrough — the strict own-code match stands).
             cc = uppercase(code); sp = s.species
-            ccn = all(isdigit, cc) ? lstrip(cc, '0') : ""
             @inbounds for j in 1:nspecies(s.variant)
-                fj = strip(sp.fia[j])
-                if strip(sp.alpha[j]) == cc || fj == cc || strip(sp.plants[j]) == cc ||
-                   (!isempty(ccn) && all(isdigit, fj) && lstrip(fj, '0') == ccn)
+                if strip(sp.alpha[j]) == cc || fia3(sp.fia[j]) == cc || strip(sp.plants[j]) == cc
                     isp = j; d["*SITE_SPECIES"] = j; break                       # for the echo: ISISP may come from HABTYP as well (BC)
                 end
             end

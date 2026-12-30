@@ -66,6 +66,15 @@ function _spctrn(code::AbstractString, variant::AbstractVariant, sp::SpeciesData
 end
 
 """
+    fia3(code) -> String
+
+A species' FIA code as in FIAJSP (blkdat.f of each variant), where it always has three digits; the species tables here hold it without the
+leading zeros. The comparison with a tree's code is exact in FVS: "19" in a tree file is not 019. (DBSTREESIN and DBSSTANDIN put the zero
+in front of two digits themselves, `_fia_spcode`.)
+"""
+fia3(code::AbstractString) = (c = strip(code); isempty(c) || !all(isdigit, c) ? String(c) : lpad(c, 3, '0'))
+
+"""
     resolve_species(code, variant, sp, coef) -> (index::Int32, format::Int32)
 
 Resolve a raw tree-record species code to a species index: first try a direct
@@ -75,22 +84,13 @@ SPCTRN crosswalk. Ported from intree.f:240-263.
 function resolve_species(code::AbstractString, variant::AbstractVariant,
                          sp::SpeciesData, coef::SpeciesCoefficients)
     c = uppercase(strip(code))
-    # base/intree.f reads a blank as OT; metric/base/intree.f:237-252 does not, so there it is the first species without a code of
-    # one of the three kinds (ON: 44, CH, which has no FIA code), else SPCTRN's default
-    isempty(c) && !(variant isa Union{Ontario,BritishColumbia}) && (c = "OT")
-    # Numeric FIA codes arrive zero-padded to 3 chars from the FIA-DB reader ("72"→"072"),
-    # but the variant coef stores them UNPADDED ("72"). Compare leading-zero-normalized so a
-    # tree whose FIA code IS one of the variant's own species direct-matches here (intree.f:240)
-    # instead of falling through to the SPCTRN "unknown species" crosswalk — which folds
-    # variant-distinct species into a coarser set (e.g. IE subalpine larch 072→WL, RM juniper
-    # 066→OS) built for variants that lack them. All-digit only; non-numeric codes are exact-matched.
-    cnum = (!isempty(c) && all(isdigit, c)) ? lstrip(c, '0') : ""
+    # base/intree.f reads a blank as OT; metric/base/intree.f:237-252 does not. In ON it is then species 44 (CH), the first one without a
+    # FIA code; BC has a code of each kind for every species, and SPCTRN gives what it gives for OT.
+    isempty(c) && !(variant isa Ontario) && (c = "OT")
     @inbounds for j in 1:MAXSP
         strip(sp.alpha[j]) == "__" && continue       # an unused slot: JSP, FIAJSP and PLNJSP are blank (pn,wc/blkdat.f)
         strip(coef.code_alpha[j]) == c && return (Int32(j), Int32(1))         # JSP, which SPCODES changes
-        fj = strip(sp.fia[j])
-        (fj == c || (!isempty(cnum) && all(isdigit, fj) && lstrip(fj, '0') == cnum)) &&
-            return (Int32(j), Int32(2))
+        fia3(sp.fia[j]) == c && return (Int32(j), Int32(2))
         strip(sp.plants[j]) == c && return (Int32(j), Int32(3))
     end
     return translate_species(c, variant, sp, coef)

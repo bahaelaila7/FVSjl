@@ -43,7 +43,7 @@ _dbg_pmsdiu(s)::Float32 = (p = s.plot.pct_sdimax_mort_hi; p > 0f0 ? p : 0.85f0)
 function dbg_sdical!(s, iwho::Int = 0; dead::Bool = false)
     D = dbg(s, "SDICAL"); (D || dbg(s, "CLMAXDEN")) || return
     m = _mrep(s); out = m.out; D || (m.out = IOBuffer())                    # the name CLMAXDEN alone: only the text of that call
-    t = s.trees; p = s.plot; nd = dead ? Int(t.ndead) : 0; nsp = nspecies(s.variant); i2 = dbg_irec2(s); ls = dbg_lstart(s)
+    t = s.trees; p = s.plot; nd = dead && t.n > 0 ? Int(t.ndead) : 0; nsp = nspecies(s.variant); i2 = dbg_irec2(s); ls = dbg_lstart(s)
     rpt(s, "(' ENTERING SUBROUTINE SDICAL CYCLE =',I4,' ITRN=',I4,' IREC1=',I4,' IREC2=',I4)", dbg_icyc(s), t.n + nd, t.n, i2)
     np = trunc(Int, p.pi); ba = zeros(Float32, nsp); bap = zeros(Float32, nsp, max(np + 10, 1)); tot = 0f0
     if t.n + nd > 0
@@ -95,7 +95,7 @@ _dbg_incl(s, jsp::Int, sp::Int)::Bool = jsp < 0 ? (!s.control.leave_species[sp] 
 "SDICLS (sdical.f:230-347). `wk`: the caller's WK4 of the records (IWHO = 2), else what is in the array."
 function dbg_sdicls!(s, jsp::Int = 0, dlo::Float32 = 0f0, dhi::Float32 = 999f0, iwho::Int = 1, jp::Int = 0; dead::Bool = false, wk = nothing, prob = s.trees.tpa)
     dbg(s, "SDICLS") || return
-    t = s.trees; n = t.n + (dead ? Int(t.ndead) : 0); c = s.control
+    t = s.trees; n = t.n == 0 ? 0 : t.n + (dead ? Int(t.ndead) : 0); c = s.control            # setup.f:27: ITRN = 0 without a live record
     rpt(s, "(' ENTERING SDICLS (ENTRY PT IN SDICAL) CYCLE =',I4,' ITRN=',I4,' IREC1=',I4,' IREC2=',I4)", dbg_icyc(s), n, t.n, dbg_irec2(s))
     n <= 0 && return
     w = wk === nothing ? dbg_wk4(s) : wk; ord = filter(<=(t.n), _dbg_ind1(s, dead)); stage = c.dbh_stage

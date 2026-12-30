@@ -677,14 +677,14 @@ function climate_report(s::StandState; report_year::Real, fint::Real)
     icyc = Int(s.control.cycle) + 1
     mxden = clim_sdical_xmax(s, 1f0, fint; icyc = icyc, cyear = report_year)
     potestab = _climate_potestab(s, c, cd, ty, fint, icyc)
-    tba = sum(spba); ttpa = sum(sptpa)
+    tba = _sum_in_order(spba); ttpa = _sum_in_order(sptpa)      # clauestb.f:187-192
     spimp = zeros(Float32, ns)
     @inbounds for sp in 1:ns
         b = tba > 0f0 ? spba[sp] / tba : 0f0
         p = ttpa > 0f0 ? sptpa[sp] / ttpa : 0f0
         spimp[sp] = b + p
     end
-    si = sum(spimp); si > 0f0 && (spimp ./= si)
+    si = _sum_in_order(spimp); si > 0f0 && (spimp ./= si)
     out = NamedTuple[]
     @inbounds for sp in 1:ns
         (spimp[sp] > 0.05f0 || spviab[sp] > 0.4f0) && (findfirst(==(c.plant_symbols[sp]), cd.labels) !== nothing) || continue

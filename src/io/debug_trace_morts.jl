@@ -164,7 +164,7 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
     ham = em || tt_ ? dbg_ham(s, v) : nothing
     treeit = 0f0; knt = 0; ipass = 0; tn = 0f0; cepmsb = 0f0; cst = 0f0; q1n = 0f0; dr1n = 0f0
     qmsb = c.msb_slope != 0f0 ? c.msb_qmd : 999f0; slm = c.msb_slope; b0v, b1v = _morts_pm(s, v)
-    smo = oc && s.calib.op_org_ran && length(s.calib.op_mortexp) == n ? sum(view(s.calib.op_mortexp, 1:n)) : 0f0
+    smo = oc && s.calib.op_org_ran && length(s.calib.op_mortexp) == n ? _sum_in_order(view(s.calib.op_mortexp, 1:n)) : 0f0
     bamax = 0f0; rip = 0f0; rn = 0f0; tn10 = 0f0; dlast = 0f0; sx = 0f0
     while true
         delt = 0.005454154f0 * d10 * d10 * T - ba

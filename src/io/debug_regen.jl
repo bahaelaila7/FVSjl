@@ -24,8 +24,6 @@ function _rg_tem(s, ba::Float32, relden::Float32)
     return a[1] <= 0f0 ? ba : a[1], a[2] <= 0f0 ? relden : a[2], a[3]
 end
 
-# {v}/cratet.f:129-138: without a live record CRATET calls REGENT ahead of its headings, and once more after them if there are dead ones.
-rg_cratet_bare(s) = (s.trees.n == 0 && s.trees.ndead > 0 && dbg(s, "REGENT")) ? rg_head(s, s.variant, 0f0, 0f0) : nothing
 rg_head(s, ::AbstractVariant, ba, relden) = nothing
 
 # ---- ESNUTR, ESUCKR, ESCPRS ----------------------------------------------------------------------------------------------

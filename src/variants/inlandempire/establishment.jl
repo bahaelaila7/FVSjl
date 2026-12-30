@@ -1015,8 +1015,10 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
                                    Float32(elev), b609.sqregt, b609.sqbwaf, b609.bwb4,
                                    occ_q, over_p)) :
                  zeros(Float32, 10)
-            sb = zeros(Float32, nsp); sb[1:10] .= pa .+ ps; sb ./= sum(sb)
-            (sb, px, count(>(1f-4), sb), padv_raw, ps_full)
+            sb = zeros(Float32, nsp); sb[1:10] .= pa .+ ps
+            nz = count(>(1f-4), sb)                                          # NSPNZ: before the division by SUM (estab.f:726-735)
+            tsb = _sum_in_order(sb); tsb > 0f0 && (sb ./= tsb)
+            (sb, px, nz, padv_raw, ps_full)
         end
     end
     sumup_base, pxcs, nspnz, padv_raw, psub_raw = _prep_tables(1, iprep)   # default (point 1); loop recomputes per point
@@ -1235,14 +1237,14 @@ function ie_autoes_tally(; seed0::Integer, nplots::Integer, ihab::Integer, iser:
         for i in 1:numspe
             iplot += 1; j = ie_estab_pick_species(wk6s[i], su); _c = esprob(iplot) * scale
             tally[j] += _c; _fillpt && (tally_pt[j, _ptof(n)] += _c); ibest[j] = 1
-            su[j] = 0f0; t = sum(su); t > 0 && (su ./= t)
+            su[j] = 0f0; t = _sum_in_order(su); t < 0.0001f0 || (su ./= t)       # estab.f:752-758
         end
         we = zeros(Float32, nsp)
         for i in 1:10
             we[i] = pxcs[i] * ibest[i]; (ibest[i] == 1 && we[i] < 0.0001f0) && (we[i] = 0.0001f0)
         end
         wk6 === nothing || copyto!(wk6, 1, we, 1, nsp)                       # DO 141, before the division by SUM
-        twe = sum(we); twe > 0 && (we ./= twe)
+        twe = _sum_in_order(we); twe > 0 && (we ./= twe)
         # ADV/SUBS + heights (estab.f DO 63 ICHOI[nsp] + DO 122 WK6[2·nsp]). Draw them in-order (identical RNG
         # consumption to the prior bulk discard), then — for the emit path — reproduce ESADVH/ESSUBH per best
         # species: ICHOI (advance if draw ≤ PADV/(PADV+PSUB)) → ESDLAY delay → ESADVH/ESSUBH height + STOMLT.

@@ -28,6 +28,8 @@ delete_old_lists!(u::ListUnits) = (for x in (".trl", ".fst", ".sng"); rm(u.base 
 
 "A file stays connected between writes: the run's first write (or the first one after an OPEN card) replaces what it held."
 function unit_write!(kr::KeywordReader, path::AbstractString, txt)
+    path == "fort.0" && return print(stderr, txt)           # units 0 and 6 are connected from the start: the terminal
+    path == "fort.6" && return print(stdout, txt)
     open(io -> print(io, txt), path, path in kr.written ? "a" : "w"); push!(kr.written, path)
     return
 end

@@ -70,6 +70,7 @@ function point_zeide!(s::StandState)
     totba = 0f0
     pifac = p.pi - Float32(p.nonstockable)      # (PI − NONSTK)
     dbhzeide = s.control.dbh_zeide
+    nzrd = min(npt, trunc(Int, p.pi))           # DO I1 = 1, INT(PI): with fewer plots than the trees name (NUM_PLOTS 0 ⇒ 1) ZRD of the rest stays 0
     @inbounds for i in ord
         d = dbharr[i]; sp = Int(t.species[i]); ip = Int(t.plot_id[i])
         treeba = 0.0054542f0 * d * d * t.tpa[i]                  # TREEBA = 0.0054542*DBH(I)*DBH(I)*PROB(I)
@@ -77,7 +78,7 @@ function point_zeide!(s::StandState)
         totba += treeba
         1 <= ip <= npt && (baxpsp[sp, ip] += treeba)
         # SDICLS: TPACRE = PROB·(PI−NONSTK); SDIC2 += TPACRE·(DBH/10.)**1.605 (REAL**REAL = powf) for D ≥ DBHZEIDE
-        (1 <= ip <= npt && d >= dbhzeide) && (zrd[ip] += t.tpa[i] * pifac * fpow(d / 10f0, 1.605f0))
+        (1 <= ip <= nzrd && d >= dbhzeide) && (zrd[ip] += t.tpa[i] * pifac * fpow(d / 10f0, 1.605f0))
     end
     local xmax::Float32
     if totba <= 0f0

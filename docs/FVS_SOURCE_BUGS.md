@@ -4,7 +4,7 @@ This file records faults in FVS itself that were found while checking FVSjl agai
 The entries are in the order they were found. Each names the Fortran file and line, how the fault shows, how it was measured,
 and, where there is one, the patch in [patches/](patches/).
 
-**What FVSjl does.** FVSjl gives the same result as live FVS, with two exceptions, for which the entry has a line "Divergence from stock FVS":
+**What FVSjl does.** FVSjl reproduces live FVS except in two kinds of cases. Each such entry has a line "Divergence from stock FVS" that says which results change, and in which variants:
 
 1. *Runs that FVS cannot finish properly*, because it crashes, never ends, or uses memory that it has not set or that lies outside an array. FVSjl completes the run.
 2. *Proven errors in the logic* (since 0.4.4). FVSjl has the corrected result, and a patch with the same correction for FVS is in [patches/](patches/). An error counts as proven only if the whole path was
@@ -1115,9 +1115,7 @@ stays under PBSCOR is still a simulated fire this cycle, so the fallback is a bu
 FVSjl up to 0.4.2 ported the STOCK rule (fmburn.jl `_ishag`), so it matches FVSie_up (test_fm140 cases ie_s141, ie_pbs, ie_pbspile,
 ie_fadj), and on BC it matches the guarded FVSbc_fm140 (bc_pbs, bc_s606).
 
-DECISION (coordinator, user rule "upstream + only the patches needed to stop a crash"): FMKILL is NOT patched, because any fix
-(e.g. ISHAG = IFINT when neither BURNYR nor PBURNYR is this cycle) also changes non-trapping US outputs. Only the BC traps
-it leads to are guarded (next section). The FMKILL fallback stays OPEN upstream.
+The reference programs used for testing up to 0.4.3 leave FMKILL as it is and only guard the stops it leads to in BC (next section).
 
 **Divergence from stock FVS (0.4.4):** FVSjl has the corrected result since 0.4.4. Changed: age, and through it height growth, of sprouts of trees that die in the cycle of a fire with SNAGPBN (all variants with the fire extension). Correction for FVS: [fmkill_sprout_age.patch](patches/fmkill_sprout_age.patch).
 
@@ -2030,7 +2028,7 @@ whatever is on the stack: 0 in NC in every cycle looked at; in AK the integer IC
 (6 of 20 constructed stands).
 FVSjl up to 0.4.2 did the same, starting each call at 0; it used the rule of thumb in NC before. All 20 NC stands and all 20 AK stands (6 with the traps off) match. In
 two NC stands the wrong value is over 1,000 inches; dgbnd.f then holds the tree at the default DBH cap, 999 in, and morts.f kills it.
-Proposed fix, not applied: set DGSM in that branch (`docs/patches/unapplied_regent_dgsm.patch`, upstream report fvs-46).
+Correction: set DGSM in that branch (`docs/patches/unapplied_regent_dgsm.patch`, upstream report fvs-46).
 Credit: found by us while checking their [PR 157](https://github.com/advanced-forestry-systems/fvs-modern/pull/157).
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: diameter growth of small trees for which the height-diameter relation gives a negative diameter (NC and AK). Correction for FVS: [unapplied_regent_dgsm.patch](patches/unapplied_regent_dgsm.patch).
 ### vie/spctrn.f:1354: OP tree codes WA and PB overwrite the stand's habitat type (repaired in 0.4.4)
@@ -2038,15 +2036,14 @@ The OP column of the crosswalk sends FIA 352 and 360 (M, ARBUT, ALRH2) to `WA` a
 neither, so ISPC1 = 0 and `JSPIN(ISPC1)=IJSPIN` writes the word ahead of JSPIN in COMMON /PLOT/: ITYPE becomes 1, 2 or 3 (alpha, FIA, PLANTS code). The tree itself
 becomes OT. The OP fire model reads ITYPE (op/fmcba.f:428-465, 623-629, fmr6sdcy.f:611, fmr6fall.f:834). Stand on forest 708, habitat 40: 2005 fuel below 3 in
 2.13 tons/acre with the code WA and 2.43 with OT; growth and volume are the same. No other variant's column has a target it lacks.
-FVSjl ignored this; it now does the same (`spctrn_no_target`, `spctrn_itype`), and FVS_Fuels is bit-identical. Fix, checked on a private build (WA = OT), not
-applied: store JSPIN after the `ISPC1.EQ.0` test (`docs/patches/unapplied_spctrn_jspin_zero.patch`, upstream report fvs-44).
+FVSjl up to 0.4.2 did the same, and FVS_Fuels was bit-identical. Correction, checked on a private build (WA = OT): store JSPIN after the `ISPC1.EQ.0` test (`docs/patches/unapplied_spctrn_jspin_zero.patch`, upstream report fvs-44).
 Credit: the missing guard on JSPIN(0) was raised by their [PR 20](https://github.com/advanced-forestry-systems/fvs-modern/pull/20), for unknown species in their ACD build; its effect in OP was found by us
 while checking it.
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: fuels and snag fall of stands with the tree codes for madrone and birch, which no longer overwrite the habitat type (OP). Correction for FVS: [unapplied_spctrn_jspin_zero.patch](patches/unapplied_spctrn_jspin_zero.patch).
 ### vie/cwcalc.f:1516-1517: knobcone pine crown width, `*` twice across a continuation reads as `**` (repaired in 0.4.4)
 CASE('10305'): the first line ends in `(CL**0.13143)*` and the continuation starts with `*(EXP(EL)**(-0.00842))`, so CL is raised to a power of a power. The ELSE
 branch is right. PN, forest 612: 11.00 ft for an 8 in, 40 ft tree against 9.86 ft with the extra `*` removed, 16.42 against 14.84 at 14 in. Used for knobcone pine in CA, OC, OP,
-PN, WC and WS, and for the other entries mapped to 10305. Old (already in b183c10f). FVSjl already reproduced it (national_crown_width.jl). Not applied: `docs/patches/unapplied_cwcalc_knobcone.patch`, upstream report fvs-45.
+PN, WC and WS, and for the other entries mapped to 10305. Old (already in b183c10f). FVSjl up to 0.4.2 reproduced it. Correction: `docs/patches/unapplied_cwcalc_knobcone.patch`, upstream report fvs-45.
 Credit: found by us while comparing their converted source (src-converted/vie/cwcalc.f90, where this expression has one `*`) with stock. No issue or PR of
 theirs names it.
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: crown width, CCF and canopy cover of knobcone pine (CA, OC, SO, WC, PN and the other variants with the species). Correction for FVS: [unapplied_cwcalc_knobcone.patch](patches/unapplied_cwcalc_knobcone.patch).
@@ -2054,8 +2051,8 @@ theirs names it.
 `BARK=BRATIO(IS,D,HT(I))` is inside the species loop on ISPC; IS keeps what the DO 20 loop left, the species of the last record. The other variants set IS in the
 loop. BARK turns the diameter growth into the growth that is compared with the DBH cap, so which trees are killed depends on the order of the tree list. AK, eight
 Sitka spruce of 11 to 11.7 in, cap 12 in, proportion 0.4: 137 trees/acre are left after ten years if a redcedar is the last record, 130 with the species' own
-ratio. Only runs with a DBH cap (TREESZCP field 2). FVSjl had the species' ratio in AK, PN and WC; it now does the same as live.
-Not applied: `docs/patches/unapplied_morts_sizecap_bark.patch`, upstream report fvs-49.
+ratio. Only runs with a DBH cap (TREESZCP field 2). FVSjl up to 0.4.2 did the same as live.
+Correction: `docs/patches/unapplied_morts_sizecap_bark.patch`, upstream report fvs-49.
 Credit: found by us independently, while testing the DBH cap.
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: which trees a diameter cap kills (AK, PN and WC with a TREESZCP card that has a proportion). Correction for FVS: [unapplied_morts_sizecap_bark.patch](patches/unapplied_morts_sizecap_bark.patch).
 ### volume/NVEL/r6vol1.f: a log of more than 120 in leaves its part of the Scribner table (reproduced up to 126 in)
@@ -2154,7 +2151,7 @@ table (data/centralrockies/nvb/ecoprov.csv) holds what the search finds. **Diver
 
 For a stand with a single tree record the test on stand density reads SDIAC (sstage.f:252). GRINCR computes SDIAC after CUTS, so the row
 before the cuts uses the value of the cycle before; with more records the routine uses SDIBC (sstage.f:544-548). A stand of one 5.5-inch
-record in SN changes from SI to SE between the two rows of 1999 although nothing is cut. Patch (not applied):
+record in SN changes from SI to SE between the two rows of 1999 although nothing is cut. Patch:
 `docs/patches/unapplied_sstage_one_tree_sdi.patch`; upstream draft fvs-54. Test: test/fixtures/whole_runs, sn_1_one and sn_2_one.
 
 The FFE's calls (FMSSTAGE) read SDIAC and ATSDIX as stored after the cuts, all cycle long. After a fire the structural stage behind the
@@ -2436,7 +2433,8 @@ Live stops:
   so a large one (30 in the test) stops there. FVSjl moves all of the hard wood of that class to soft.
 
 Live reads outside its tables: a SHRUBS card (covr/cvin.f:218, :232) takes any physiography and disturbance code, and cvscon.f:492 uses it as an index.
-For a code outside the table FVSjl uses that of a blank field (lower slope, no disturbance).
+For a code outside the table FVSjl uses that of a blank field (lower slope, no disturbance). Correction for FVS:
+[cvin_shrub_codes.patch](patches/cvin_shrub_codes.patch).
 
 Live goes on, FVSjl up to 0.4.2 gave the same:
 
@@ -3424,6 +3422,29 @@ The site limits of the last species, which should be those of Douglas-fir ("OTHE
 The class is IVAL/5+MOD(IVAL,5), adapted from the report with classes of 2 inches. A tree of 7 cm is counted in the class 10-15 cm, one of 9 cm in 20-25 cm.
 
 **Divergence from stock FVS:** the table of the mistletoe report by diameter classes (FVS_DM_Sz_Sum_Metric); growth is not touched. Correction for FVS: [metric_misprt_dbh_class.patch](patches/metric_misprt_dbh_class.patch).
+
+## base/comprs.f:1007 — COMPRESS with a target of 0 records (all variants; 2026-12-30, repaired in 0.4.4)
+
+The loop that marks the merged records with a minus sign runs over the classes. With a target of 0 there is no class, so TREDEL gets the list without a mark. SVTDEL takes `II=-INDEX(I)` as the number of the
+record and writes in front of the array WORK1; the trees leave the tree list but stay in the picture of the stand. Run of FVSbm, 2026-12-30: 0 trees in the summary, 302 trees in the picture; with the patch none.
+
+**Divergence from stock FVS:** the stand pictures (SVS) after `COMPRESS` with 0 records; no other table or report. Correction for FVS: [comprs_no_class_index.patch](patches/comprs_no_class_index.patch).
+
+## vcovr/cvcbms.f:98, 224, vcovr/cvshap.f:164, 290 — COVER takes the coefficients of other species (AK, NC, CA, OC; 2026-12-30, repaired in 0.4.4)
+
+Foliage biomass and crown shape have coefficients for 11 species; a list for each variant gives every species one of them. The comment above the lists says that they must be adjusted "if variant species number or
+order changes", and the comments in each list name the pairs.
+
+- AK: the list is the one of the variant with 13 species (WS=ES, RC=RC, SF=GF, ...). The variant now has 23 in another order, so Pacific silver fir gets the values of spruce, western hemlock those of larch, and so
+  on. Species 14 to 23, the hardwoods, have the entry 0, and the program reads in front of its tables.
+- NC takes the list of North Idaho (`CASE('KT','NC')`), of which only the entry for redwood was added for it: sugar pine gets the values of larch, madrone those of western hemlock, black oak those of lodgepole pine.
+- CA and OC: the list has 49 places, redwood is species 50, and the program reads behind the list.
+
+The lists of the other variants agree with the order of their species. The corrected lists use the pairs of those lists (spruces = ES, larches and hardwoods = WL, other softwoods = MH, redwood = RC like giant sequoia).
+FVSjl up to 0.4.3 had the lists of FVS for the first 13 species of AK and for NC.
+
+**Divergence from stock FVS:** foliage biomass, crown shape, and the crown profile area and volume of the COVER reports in AK and NC, and for redwood in CA and OC; growth and volume are not touched. Correction for
+FVS: [cover_species_maps.patch](patches/cover_species_maps.patch).
 
 ## Patches without a section of their own
 

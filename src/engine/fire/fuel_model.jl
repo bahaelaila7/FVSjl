@@ -324,12 +324,12 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
         rdpsrt!(4, fw, indx, true)
         mods = [(Int(u.fmdusr[indx[i]]), fw[indx[i]]) for i in 1:4]
         out = Tuple{Int,Float32}[]
-        if !(mods[1][2] > 1f-6)
+        if !(mods[1][2] > 1f-6) || mods[1][1] < 0
             push!(out, (8, 1f0)); rcdset!(s, 2)                   # FMD < 0 ⇒ model 8 + RCDSET(2) (fmusrfm.f:162-171)
         else
             for (m, w) in mods
                 w > 1f-6 || break                                 # NFMODS (:175-180) goes by the weight: a model 0 (its blank weight is 1) stays in
-                push!(out, (m, w))
+                push!(out, (max(m, 0), w))                       # below 0 and not the heaviest: FVS reads in front of its tables
             end
         end
         u.ldynfm || (out = [(out[1][1], 1f0)])

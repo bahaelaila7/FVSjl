@@ -204,7 +204,7 @@ const _DBG_STEPS = (
     (:dense2, "(' CALLING DENSE, CYCLE=',I2)"), (:crown, "(' CALLING CROWN, CYCLE=',I2,'  NPLT= ',A)"), (:cwidth, ""), (:cvcnop, ""), (:tregro, ""))
 
 # The same for fvs.f:167-215, CRATET above all. No headings: CRATET's DEBUG lines are written where they belong.
-const _DBG_SETUP = ((:setup, ""), (:sdicls, ""), (:sitear, ""), (:cratet, ""), (:mbacal, ""), (:maical, ""), (:rcon, ""), (:dense_bk, ""), (:dead, ""), (:dub, ""), (:heights, ""), (:crown, ""),
+const _DBG_SETUP = ((:setup, ""), (:sdicls, ""), (:sitear, ""), (:bare, ""), (:cratet, ""), (:mbacal, ""), (:maical, ""), (:rcon, ""), (:dense_bk, ""), (:dead, ""), (:dub, ""), (:heights, ""), (:crown, ""),
     (:missing_cr, ""), (:ages, ""), (:dgdriv, ""), (:ages2, ""), (:regent, ""), (:dense, ""), (:miscnt, ""), (:esfltr, ""), (:cwidth, ""), (:vols, ""))
 
 mutable struct DbgSections
@@ -303,7 +303,7 @@ function dbg_sec!(s, k::Symbol)::Symbol
 end
 "fvs.f:296-316, ahead of STATS; the end of what `dbg_setup!` started."
 function dbg_inventory!(s)
-    dbg_any(s) && (dbg_flush!(s); dbg_icyc!(s, 0))
+    dbg_any(s) && (dbg_cratet_bare!(s); dbg_flush!(s); dbg_icyc!(s, 0))
     d = dbg_any(s) && dbg(s, "MAIN", 0)
     d && rpt(s, "(' CALLING CVBROW, CYCLE=',I2)", 0)
     cover_habitat!(s)

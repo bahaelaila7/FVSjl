@@ -393,7 +393,7 @@ function fmpofl_report(s::StandState, year::Integer; cyclen::Real = 5, fire_basi
     rfk = Float32[0f0, 0f0]
     for (k, fmois) in enumerate((1, 3))
         pc = fs.params.potf[k]
-        mois = potf_set(pc.mois[1]) ? _moisture_matrix(pc.mois) : fuel_moisture(fmois, s.variant)
+        mois = potf_set(pc.mois[1]) ? _presvl_matrix(pc.mois) : fuel_moisture(fmois, s.variant)
         prewnd = potf_set(pc.wind) ? pc.wind : env[2k - 1]
         potemp = potf_set(pc.temp) ? pc.temp : env[2k]
         burnseas = potf_set(pc.season) ? Int(pc.season) : 1

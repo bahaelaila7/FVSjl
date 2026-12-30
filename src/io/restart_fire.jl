@@ -93,7 +93,7 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     for (k, y) in fs.params.snag_htx, j in 1:4; 1 <= k <= size(c[:HTX], 1) && (c[:HTX][k, j] = y[j]); end
     s.variant isa SouthCentralOregon && fs.fuels_init && _w_sngcoe_so!(c)
     for (i, q) in enumerate(fs.params.potf)
-        potf_set(q.mois[1]) && (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j] * 0.01f0; end)
+        potf_set(q.mois[1]) && (c[:PRESVL][i, 1] = 1f0; for j in 1:7; c[:PRESVL][i, j+1] = q.mois[j]; end)
         potf_set(q.wind) && (c[:PREWND][i] = q.wind); potf_set(q.temp) && (c[:POTEMP][i] = q.temp); potf_set(q.season) && (c[:POTSEAS][i] = q.season); potf_set(q.pab) && (c[:POTPAB][i] = q.pab)
     end
     for (k, (load, sav, dep, mext)) in fs.defulmod                          # DEFULMOD
@@ -137,7 +137,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     end
     h = c[:HTX]; empty!(fs.params.snag_htx); for k in 1:Int(nspecies(v)); q = (h[k, 1], h[k, 2], h[k, 3], h[k, 4]); (any(!iszero, q) || fmvinit_snag_htx(v, s.coef, k) !== nothing) && (fs.params.snag_htx[Int32(k)] = q); end
     for (i, q) in enumerate(fs.params.potf)
-        c[:PRESVL][i, 1] == 1f0 && (q.mois = ntuple(j -> _percent(c[:PRESVL][i, j+1]), 7))
+        c[:PRESVL][i, 1] == 1f0 && (q.mois = ntuple(j -> c[:PRESVL][i, j+1], 7))
         q.wind = c[:PREWND][i]; q.temp = c[:POTEMP][i]; q.season = c[:POTSEAS][i]; q.pab = c[:POTPAB][i]
     end
     d0 = rst_init(lowercase(variant_code(v))); empty!(fs.defulmod); L = c[:FMLOAD]; S = c[:SURFVL]
@@ -171,5 +171,3 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     fs.cwrec = t.crown_width[1:n]; code >= 3 && (fs.salv_year = Int32(current_cycle_year(s)))
     return
 end
-"The percentage POTFMOIS had for the fraction `f` of PRESVL."
-_percent(f::Float32) = (p = f * 100f0; for q in (p, nextfloat(p), prevfloat(p)); q * 0.01f0 == f && return q; end; p)

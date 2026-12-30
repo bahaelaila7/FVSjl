@@ -110,10 +110,13 @@ const _CV_BINT2  = Float32[2.666072,1.756537,2.705866,3.115084,2.654572,3.059351
 # Variant → original-11-species maps (vcovr/cvshap.f DATA MAP** ≡ vcovr/cvcbms.f DATA MAP**, identical in
 # both routines), indexed by variant species number (1-based).  Transcribed mechanically from the Fortran
 # DATA blocks (trailing zeros dropped).  Dispatch = the cvshap.f/cvcbms.f SELECT CASE (VARACD) block.
-const _CV_MAP_NI = Int[1,2,3,4,5,6,7,8,9,10,11,6]                                       # KT, NC
-# AK's list is the one of the 13-species variant and CA's and OC's ends at 49 (redwood is 50): beyond it FVS has 0 (AK) or reads past the end and takes
-# coefficients from outside its tables. Repaired here: AK 14-23 are hardwoods = WL (2), redwood = RC (6) like giant sequoia.
-const _CV_MAP_AK = Int[8,6,4,11,5,6,7,8,9,2,2,2,11, 2,2,2,2,2,2,2,2,2,2]                # AK
+const _CV_MAP_NI = Int[1,2,3,4,5,6,7,8,9,10,11]                                         # KT
+# FVS has AK's list in the order of the 13-species variant and 0 from 14 on, gives NC the list of North Idaho, and ends CA's and OC's at 49
+# (redwood is 50). Corrected here and in docs/patches/cover_species_maps.patch, with the pairs that the other lists use (docs/FVS_SOURCE_BUGS.md).
+#                      SF AF YC TA WS LS BE SS LP RC WH MH OS  AD RA PB AB BA AS CW WI SU OH
+const _CV_MAP_AK = Int[4, 9, 6, 2, 8, 8, 8, 8, 7, 6, 5, 11,11, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+#                      OS SP DF WF MA IC BO TO RF PP OH RW
+const _CV_MAP_NC = Int[11,1, 3, 4, 2, 6, 2, 2, 9, 10,2, 6]
 const _CV_MAP_BM = Int[1,2,3,4,11,6,7,8,9,10,1,1,5,6,2,2,11,2]                         # BM (18 sp)
 const _CV_MAP_CA = Int[6,6,6,4,9,9,3,5,11,1,10,7,10,1,10,1,1,10,10,10,6,8,6,5,11,
                        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,6]               # CA, OC
@@ -135,7 +138,8 @@ const _CV_MAP_WS = Int[1,3,4,6,6,10,9,10,7,1,1,10,4,10,10,10,1,10,10,10,1,3,6,11
 # (→ default map-to-1, matching cvshap.f CASE DEFAULT) for the eastern/other variants.
 function _cover_spmap(varcode::AbstractString)
     varcode == "EM" && return _CV_MAP_EM
-    (varcode == "KT" || varcode == "NC") && return _CV_MAP_NI
+    varcode == "KT" && return _CV_MAP_NI
+    varcode == "NC" && return _CV_MAP_NC
     varcode == "AK" && return _CV_MAP_AK
     varcode == "BM" && return _CV_MAP_BM
     (varcode == "CA" || varcode == "OC") && return _CV_MAP_CA

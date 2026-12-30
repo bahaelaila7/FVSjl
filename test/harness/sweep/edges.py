@@ -93,6 +93,13 @@ def with_field(b, n, f, new):
     return "\n".join(L)
 
 
+def edge_cards(e, variant, year):
+    """(kind, cards) of an entry of `field_edges`: z = 0, b = blank, p = PARMS( ), l and h = a low and a high value; the dates moved to `year`."""
+    at, k, f, new, b, l = e; kind = "b" if not new.strip() else {"P": "p", "<": "l", ">": "h"}.get(new[0], "z"); new = new.replace("MAXSP", str(C.MAXSP[variant])); new = f"{new[1:]:>10}" if kind in "lh" else new
+    cards = with_field(b, l, f, new); cards = cards if "PROCESS" in b["cards"].split("\n")[:l] else re.sub(r"(?m)^PROCESS *\n?", "", cards)
+    return kind, C.move_years(C.fitted(cards, variant), year - (b["year"] or 1990))
+
+
 def typical(con, variant, rnd, n=1):
     """Stands with 15 to 45 trees and a diameter growth or not, as the inventory has them."""
     cns = [r[0] for r in con.execute("SELECT STAND_CN FROM FVS_STANDINIT_COND WHERE VARIANT = ? ORDER BY STAND_CN", (C.NEIGHBOUR.get(variant, variant),))]; out = []
@@ -129,8 +136,7 @@ def fields_cases(variant, folder, part, ends=False):
     lib = [b for b in lib if not re.search(r"^BMIN\b", b["cards"], re.M)]; E = [e for j, e in enumerate(field_edges(lib, ends)) if e[4]["accepts"] and sorted(e[4]["accepts"])[(j * 7 + i) % len(e[4]["accepts"])] == variant]; cn, year, t = typical(con, variant, rnd)[0]; database(folder, con, [(cn, cn)]).commit()
     with open(folder + "/cases.jsonl", "w") as h:
         for at, k, f, new, b, l in E:
-            kind = "b" if not new.strip() else {"P": "p", "<": "l", ">": "h"}.get(new[0], "z"); new = new.replace("MAXSP", str(C.MAXSP[variant])); new = f"{new[1:]:>10}" if kind in "lh" else new
-            cards = C.move_years(C.fitted(re.sub(r"(?m)^PROCESS *\n?", "", with_field(b, l, f, new)) if "PROCESS" not in b["cards"].split("\n")[:l] else with_field(b, l, f, new), variant), year - (b["year"] or 1990))
+            kind, cards = edge_cards((at, k, f, new, b, l), variant, year)
             c = dict(id=f"F-{variant}-{at + '.' if at else ''}{k}-{f}{kind}", variant=variant, stand=cn, form="database", trees=t, year=year, level="all", blocks=[b["source"]], keywords=[k], key=frame(cn, year, 6, cards + "\n" + ALL))
             if C.INSECT.search(c["key"]): c["insects"] = True
             h.write(json.dumps(c) + "\n")
@@ -173,7 +179,7 @@ def text_cases(variant, folder):
         for i, (name, w, lo, hi) in enumerate(TEXT):
             for v in values(lo, hi):
                 R = [[v if j == i and k % 3 == 0 else x for j, x in enumerate(r)] for k, r in enumerate(rows)]
-                tre = "".join("".join((" " + str("" if x is None else x if isinstance(x, str) else f"{x:03d}")[:8].ljust(8)) if q[0] == "SPECIES" else text(x, q[1]) if q[1] > 2 else (" " * 2 if x is None else f"{int(x):2d}") for x, q in zip(r, TEXT)) + "\n" for r in R)
+                tre = "".join("".join((" " + str("" if x is None else x if isinstance(x, str) and not re.fullmatch(r"\d\d", x) else f"{int(x):03d}")[:8].ljust(8)) if q[0] == "SPECIES" else text(x, q[1]) if q[1] > 2 else (" " * 2 if x is None else f"{int(x):2d}") for x, q in zip(r, TEXT)) + "\n" for r in R)
                 key = "\n".join(["STDIDENT", cn, head, C.card("NUMCYCLE", 3), REST, "ECHOSUM", "PROCESS", "STOP", ""]); n += 1
                 h.write(json.dumps(dict(id=f"X-{variant}-{name}-{'empty' if v is None else str(v)[:6]}", variant=variant, stand=cn, form="files", trees=t, year=year, level="all", blocks=[], keywords=[], data=[name], files={"s.tre": tre}, key=key)) + "\n")
     print(variant, "text", n)

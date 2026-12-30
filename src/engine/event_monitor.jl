@@ -2494,7 +2494,7 @@ OPGET → OPEVAL (opfind.f:83-86, opeval.f) for the PARMS activities due in cycl
 values and the activity is stored as its keyword's OPNEW would have stored those PRMS (`_parms_store!`); otherwise (an
 undefined or erroneous argument) the activity is deleted with FVS21 (opeval.f:72-77). A PRMS beyond NP reads 0 (FVS reads
 the consumer's uninitialised local — the strict oracles trap on it; keyfiles should supply every parameter). An activity
-dated ≤ 0 (every cycle, opexpn.f) is evaluated afresh each cycle.
+dated ≤ 0 (every cycle, opexpn.f) is one per cycle since `opexpn_copies!`.
 """
 function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle, every::Bool = true)
     pa = s.control.ev_x.parms_acts
@@ -2527,7 +2527,7 @@ function ev_opeval!(s::StandState, phase::Symbol; cyc::Integer = s.control.cycle
             _metric_variant(s.variant) && parms_to_us!(vals, a.kw)
             a.kw == "FMODLIST" || op_parms!(s, a.args, vals)          # fmcfmd2.f reads it only with FIRECALC 1
             # the activity keeps its own year (OPGET's IDT)
-            _parms_store!(s, a.kw, sp[2], a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt, vals; pos = a.pos, seq = a.seq)
+            _parms_store!(s, a.kw, sp[2], a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt, vals; pos = a.pos, seq = a.seq, at = a.at)
         end
     finally
         s.control.cycle = c0
@@ -2562,10 +2562,39 @@ function ev_stale_ctx(s::StandState)
     return EventCtx(tc >= 1 ? tc : Int(s.control.cycle) + 1, Int(current_cycle_year(s)), s)
 end
 
+# The stores besides the cut schedule in which an evaluated PARMS activity takes the place of its card: OPSORT orders the activities of
+# a date by ISEQ, the order of the keywords, and an activity keeps its number when OPEVAL fills in its parameters (opfind.f:83-86).
+function _parms_vecs(s::StandState)
+    c = s.control; a = c.acts
+    return (; mult = c.multipliers, htgstp = c.htgstp_events, fixmort = c.fixmort_events, fertilize = c.fertilize_events,
+            volume = c.volume_events, fixcw = a.fixcw, permafrost = a.permafrost,
+            ffe = s.fire === nothing ? FFEAct[] : s.fire.user.acts, econ = s.econ === nothing || s.econ.calc === nothing ? EconEvent[] : s.econ.calc.events)
+end
+"The number of entries of each store now, those that PARMS cards inserted not counted."
+_parms_at(s::StandState) = (V = _parms_vecs(s); d = s.control.acts.parms_at;
+                            NamedTuple{keys(V)}(map(k -> length(V[k]) - (haskey(d, k) ? length(d[k]) : 0), keys(V))))
+"`x` goes into the store `key` at the place of its card, behind the `n0` entries read before it."
+function _parms_put!(s::StandState, key::Symbol, x, n0::Int)
+    v = _parms_vecs(s)[key]; ins = get!(Vector{Int}, s.control.acts.parms_at, key)
+    k = min(n0 + count(<=(n0), ins) + 1, length(v) + 1); push!(ins, n0)
+    if x isa Union{FFEAct,EconEvent}                      # ordered by `seq`
+        if k <= length(v)
+            x.seq = sort!([y.seq for y in v])[k]
+            for y in v; y.seq >= x.seq && (y.seq += Int32(1)); end
+        else
+            x.seq = maximum(y -> y.seq, v; init = Int32(0)) + Int32(1)
+        end
+        push!(v, x)
+    else
+        insert!(v, k, x)
+    end
+    return
+end
+
 # The activity a PARMS keyword's evaluated PRMS(1..NP) make, in the store its non-PARMS form fills.
 function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vector{Float32}; pos::Int = typemax(Int),
-                       seq::Int = 0)
-    c = s.control
+                       seq::Int = 0, at = _parms_at(s))
+    c = s.control; put!(key, x) = _parms_put!(s, key, x, at[key])
     p(i) = i <= length(vals) ? vals[i] : 0f0
     idt = Int32(idt)
     if tag isa Int32                                      # a CUTS activity (ICFLAG): PRMS(1..6) + PRMS(7)
@@ -2579,10 +2608,9 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
     elseif tag isa Tuple && tag[1] === :clim              # a Climate-FVS activity
         s.climate === nothing || push!(s.climate.acts, FFEAct(tag[2], idt, Int32(seq), Int32(-1), vals))
     elseif tag isa Tuple && tag[1] === :econ
-        ev = s.econ.calc.events
-        push!(ev, EconEvent(tag[2], idt, Int32(length(ev) + 1), Float32[p(1)], Int32(0)))
+        put!(:econ, EconEvent(tag[2], idt, Int32(0), Float32[p(1)], Int32(0)))
     elseif tag isa Tuple                                  # (:ffe, code): an FFE activity, PRMS(1..NP) raw
-        ffe_schedule!(s, tag[2], idt, vals)
+        put!(:ffe, FFEAct(tag[2], idt, Int32(0), Int32(-1), copy(vals)))
     elseif tag === :simfire                               # fmburn.f:285-291 SWIND, INT, INT, NINT, PSBURN, NINT
         fc = unsafe_trunc(Int32, p(2))
         fs = s.fire; k = _simfire_slot(fs, seq)
@@ -2593,34 +2621,34 @@ function _parms_store!(s::StandState, kw::String, tag, idt::Integer, vals::Vecto
         k === nothing ? push!(fs.fire_schedule, ev) : (fs.fire_schedule[k] = ev)
         _fire_sync!(fs)
     elseif tag === :fmortmlt                              # fmmain.f:79-90 PRMS = (multiplier, species IFIX, DBH lo, DBH hi)
-        push!(c.multipliers, GrowthMultiplier(:fmort, idt, unsafe_trunc(Int32, p(2)), p(1), p(3), p(4), false))
+        put!(:mult, GrowthMultiplier(:fmort, idt, unsafe_trunc(Int32, p(2)), p(1), p(3), p(4), false))
     elseif tag === :mort
-        push!(c.multipliers, GrowthMultiplier(:mort, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), false))
+        put!(:mult, GrowthMultiplier(:mort, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), false))
     elseif tag === :fixdg || tag === :fixhtg              # grincr.f:463-525 reads PRM(1..4)
-        push!(c.multipliers, GrowthMultiplier(tag, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4)))
+        put!(:mult, GrowthMultiplier(tag, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4)))
     elseif tag === :crn                                   # crown.f:114-145 reads PRM(1..5)
-        push!(c.multipliers, GrowthMultiplier(:crn, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), p(5) > 0f0))
+        put!(:mult, GrowthMultiplier(:crn, idt, unsafe_trunc(Int32, p(1)), p(2), p(3), p(4), p(5) > 0f0))
     elseif tag === :fixmort                               # morts.f:785 OPGET(…,6,…,NP,PRM): NP = the argument count
-        push!(c.fixmort_events, ScheduledActivity(idt, Int32(97), ntuple(p, 6), Float32(length(vals))))
+        put!(:fixmort, ScheduledActivity(idt, Int32(97), ntuple(p, 6), Float32(length(vals))))
     elseif tag === :htgstop || tag === :topkill           # htgstp.f OPGET(…,6,…,WK6)
-        push!(c.htgstp_events, ScheduledActivity(idt, Int32(tag === :htgstop ? 110 : 111), ntuple(p, 6)))
+        put!(:htgstp, ScheduledActivity(idt, Int32(tag === :htgstop ? 110 : 111), ntuple(p, 6)))
     elseif tag === :fertiliz                              # ffert.f:73 OPGET(NTODO,4,…,FFPRMS): N, P, K, efficacy
-        push!(c.fertilize_events, ScheduledActivity(idt, Int32(260), (p(4), 0f0, 0f0, 0f0, 0f0, 0f0)))
+        put!(:fertilize, ScheduledActivity(idt, Int32(260), (p(4), 0f0, 0f0, 0f0, 0f0, 0f0)))
     elseif tag === :mcdefect || tag === :bfdefect         # volkey.f:59-67 OPGET(I,12,…): NP < 6 ⇒ OPDEL1
-        length(vals) >= 6 && push!(c.volume_events,
+        length(vals) >= 6 && put!(:volume,
             ScheduledActivity(idt, Int32(tag === :mcdefect ? 215 : 216), ntuple(p, 6), 0f0))
     elseif tag === :fixcw                                 # cwidth.f OPGET(…,4,…,PRM)
-        push!(c.acts.fixcw, ScheduledActivity(idt, Int32(90), (p(1), p(2), p(3), p(4), 0f0, 0f0)))
+        put!(:fixcw, ScheduledActivity(idt, Int32(90), (p(1), p(2), p(3), p(4), 0f0, 0f0)))
     elseif tag === :setsite                               # grincr.f:95 OPGET(…,6,…,PRM); PRM(1) is HABTYP's own code
         push!(c.schedule, ScheduledActivity(idt, Int32(120), ntuple(p, 6), p(1)))
     elseif tag === :prmfrost                              # grincr.f:209 OPGET(…,1,…,PRM)
-        push!(c.acts.permafrost, ScheduledActivity(idt, Int32(445), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0)))
+        put!(:permafrost, ScheduledActivity(idt, Int32(445), (p(1), 0f0, 0f0, 0f0, 0f0, 0f0)))
     elseif tag === :resage                                # resage.f IAGE = IFIX(PRMS(1)) − IDT + IY(1)
         push!(c.acts.resage, ScheduledActivity(idt, Int32(443), (p(1), Float32(seq), 0f0, 0f0, 0f0, 0f0), Float32(length(vals))))
     elseif tag === :ccadj                                 # sstage.f UPDATECCCOEF OPGET(…,1,…,NP,PRM)
         push!(c.acts.ccadj, ScheduledActivity(idt, Int32(444), (p(1), Float32(seq), 0f0, 0f0, 0f0, 0f0), length(vals) == 1 ? 1f0 : 0f0))      # OPGET(…,1,…): NP < 0 when there are more
     else                                                  # MULTS: PRM(1) species, PRM(2) value
-        push!(c.multipliers, GrowthMultiplier(tag, idt, unsafe_trunc(Int32, p(1)), p(2)))
+        put!(:mult, GrowthMultiplier(tag, idt, unsafe_trunc(Int32, p(1)), p(2)))
     end
     return
 end
@@ -2753,7 +2781,7 @@ function _ev_put!(s::StandState, k::Symbol, x, yr::Int32)
         push!(s.estab.addtrees, AddTreesActivity(run_dated(yr + x.idt), x.iyr1, x.cmdln, false))
     elseif k === :parms
         push!(cc.ev_x.parms_acts, (kw = x.kw, idt = run_dated(yr + x.idt), args = x.args, seq = x.kw == "SIMFIRE" ? x.seq : Int((cc.acts.seq += Int32(1))),      # (its number leads to its place among the fires)
-                                   pos = x.pos))
+                                   pos = x.pos, at = _parms_at(s)))
     elseif k === :econ
         ec = s.econ.calc
         push!(ec.events, EconEvent(x.code, Int32(run_dated(yr + x.date)), maximum(y -> Int(y.seq), ec.events; init = 0) + 1, copy(x.params), Int32(0)))

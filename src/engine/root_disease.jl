@@ -2313,21 +2313,24 @@ function rd_in_inoclife!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = 
     return nothing
 end
 
+"DISTYP(0:4); blank for a type outside it."
+_rd_distyp(i::Integer) = 0 <= i <= RD_ITOTRR ? _RD_DISTYP[i+1] : ""
+
 # rdin.f option 26 PLREAD :2139-2181: field 1 the disease type (blank ⇒ MINRR); LONECT = 2; diseased sub-plot ids are read
 # list-directed, one READ per id (the rest of each record is skipped), until −999. RDSETP counts the non-zero ids (NDPLTS).
 function rd_in_plread!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
     idi = r.present[1] ? trunc(Int, r.values[1]) : Int(rd.minrr)
-    rd.lonect[idi] = Int32(2)
-    k = 0
+    ok = 1 <= idi <= RD_ITOTRR                  # FVS takes any type and writes in front of or behind LONECT and IRDPLT
+    ok && (rd.lonect[idi] = Int32(2))
+    k = 0; p = Int32[]
     while !eof(kr.io)
         v = _rd_listread!(kr, 1)[1]
         id = v === nothing ? 0 : trunc(Int, v)
         id == -999 && break
         k += 1
-        k <= 50 && (rd.irdplt[idi, k] = Int32(id))
+        k <= 50 && (push!(p, Int32(id)); ok && (rd.irdplt[idi, k] = Int32(id)))
     end
-    p = rd.irdplt[idi, 1:min(k, 50)]
-    xe(s, :rdin, 2611, r.name, _RD_DISTYP[idi+1], p[1:min(k, 25)])
+    xe(s, :rdin, 2611, r.name, _rd_distyp(idi), p[1:min(k, 25)])
     k > 25 && (xe(s, :rdin, 2612); xe(s, :rdin, 2613, p[26:end]))
     return nothing
 end
@@ -2572,20 +2575,22 @@ end
 # and dropped). RDDAM marks the trees on those plots (IDPLOT); RDSETP infects them by RDIPRP per plot.
 function rd_in_plotinf!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader)
     idi = r.present[1] ? trunc(Int, r.values[1]) : Int(rd.minrr)
-    rd.lonect[idi] = Int32(2); rd.lplinf = true
-    k = 0
+    ok = 1 <= idi <= RD_ITOTRR                  # as PLREAD
+    ok && (rd.lonect[idi] = Int32(2)); rd.lplinf = true
+    k = 0; ids = Int32[]; prps = Float32[]
     while !eof(kr.io)
         line = rpad(readline(kr.io), 9)
         id = trunc(Int, _rd_fread(line[1:4], 0)); prp = _rd_fread(line[5:9], 2)
         (id == -999 || k == 50) && break
         k += 1
-        rd.ianplt[idi, k] = Int32(id); rd.plprop[idi, k] = prp
+        push!(ids, Int32(id)); push!(prps, prp)
+        ok && (rd.ianplt[idi, k] = Int32(id); rd.plprop[idi, k] = prp)
     end
     m = min(k, 25)
-    xe(s, :rdin, 3611, r.name, _RD_DISTYP[idi+1], rd.ianplt[idi, 1:m])
-    k > 25 && (xe(s, :rdin, 3612); xe(s, :rdin, 3613, rd.ianplt[idi, 26:k]))
-    xe(s, :rdin, 3621, rd.plprop[idi, 1:m])
-    k > 25 && (xe(s, :rdin, 3622); xe(s, :rdin, 3633, rd.plprop[idi, 26:k]))
+    xe(s, :rdin, 3611, r.name, _rd_distyp(idi), ids[1:m])
+    k > 25 && (xe(s, :rdin, 3612); xe(s, :rdin, 3613, ids[26:k]))
+    xe(s, :rdin, 3621, prps[1:m])
+    k > 25 && (xe(s, :rdin, 3622); xe(s, :rdin, 3633, prps[26:k]))
     return nothing
 end
 

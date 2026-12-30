@@ -226,6 +226,8 @@ def make(variant, n, folder, seed, must=False):
     group = {k: [b for b in v if not re.search(r"^BMIN\b", b["cards"], re.M)] for k, v in group.items()}        # the FVS programs are built without the beetle model of the landscape program and stop at its cards
     insects = [b for b in lib if INSECT.search(b["cards"]) and not re.search(r"^BMIN\b", b["cards"], re.M)]
     used, kw = collections.Counter(), collections.Counter(); fields.table = fields()
+    import edges
+    corner = [e for ends in (False, True) for e in edges.field_edges(group["own"] + group["other"], ends) if not INSECT.search(e[4]["cards"])]
     codes = [r["code_alpha"] for r in csv.DictReader(open(f"{DATA}/{FOLDER[variant]}/species_coefficients.csv")) if re.fullmatch(r"[A-Z0-9]{2}", r["code_alpha"].strip())]
 
     def pick(insect=False):
@@ -243,6 +245,13 @@ def make(variant, n, folder, seed, must=False):
             if rows: out.executemany(f"INSERT INTO {t} VALUES ({','.join('?' * len(rows[0]))})", rows)
         out.execute(f"CREATE INDEX i_{t} ON {t}(STAND_CN)")
     data = {s[0]: varied_data(out, s[0], variant, rnd) for s in stands if s[0] not in named and s[2] and rnd.random() < float(os.environ.get("SWEEP_VARIED", ".3"))}
+    for cn, y, n, _ in stands:                                                  # one column of the stand or of a third of its trees at 0, empty, at its lowest or at its highest value
+        if cn in named or not n or rnd.random() >= .1: continue
+        tab, c, v = rnd.choice(edges.data_edges(variant)); T = f"FVS_{tab}INIT_COND"
+        if c in ("INV_YEAR", "STAND_ID"): continue
+        if c not in {q[1].upper() for q in out.execute(f"PRAGMA table_info({T})")}: out.execute(f"ALTER TABLE {T} ADD COLUMN {c} REAL")
+        ids = [q[0] for q in out.execute(f"SELECT rowid FROM {T} WHERE STAND_CN = ? ORDER BY rowid", (cn,))]
+        out.executemany(f"UPDATE {T} SET {c} = ? WHERE rowid = ?", [(v, i) for i in (ids if tab == "STAND" else ids[::3])]); data[cn] = [*data.get(cn, []), f"{c}={v}"]
     out.commit(); out.close()
     form = {s[0]: rnd.choices(list(FORMS), FORMS.values())[0] for s in stands}
     files = exported(variant, folder, [cn for cn in form if form[cn] == "files"])
@@ -261,6 +270,7 @@ def make(variant, n, folder, seed, must=False):
             f.append(varied(c, variant, year, cyc, rnd, codes) if rnd.random() < .5 else c)
         if rnd.random() < .02: c, more["add.sh"] = add_trees(cn, year, cyc, variant, rnd); f.append(c)
         if rnd.random() < .06: f.append(cards_with_values(cn, year, variant, rnd))
+        if rnd.random() < .15: e = rnd.choice(corner); f.append(edges.edge_cards(e, variant, year)[1]); b = b + [e[4]]                   # a card with one field at 0, blank, low or high
         f += loose(variant, year, rnd); biomass = "FIAVBC" in f
         if cyc <= 2 and not insect and rnd.random() < .1: f.insert(0, "DEBUG")
         if rnd.random() < .3: f += treatment(year, rnd)

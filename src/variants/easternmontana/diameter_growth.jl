@@ -40,7 +40,7 @@ function em_dgcons!(s::StandState)
     jdtype = Int(p.habitat_code); jdtype > 117 && (jdtype = 30); jdtype < 1 && (jdtype = 1)
     if ctl.icl5 > 0                      # rcon.f:26-31 — IDTYPE from ICL5 (set by the FIA PV-ref path)
         k = findfirst(==(Int(ctl.icl5)), EM_IHCODE)
-        jdtype = k === nothing ? 30 : k  # IDTYPE 118 ⇒ JDTYPE 30 (dgf.f:625)
+        jdtype = k === nothing || k > 117 ? 30 : k  # IDTYPE 118 ⇒ JDTYPE 30 (dgf.f:625); 999, the last of the list, is not searched (rcon.f:82)
     end
     itype  = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)
     ifor   = Int(p.forest_idx);    (ifor < 1 || ifor > 7) && (ifor = 1)

@@ -550,7 +550,7 @@ function dfb_win!(s::StandState, prob::AbstractVector{Float32}, wk2::AbstractVec
         if df9kil >= 1.0f0
             if !d.go && dfb_outbreak_due(d, s)
                 d.go = true; d.out.work[cyc+1] = true
-                dfb_acts_done!(s, cycle_year_at(c, cyc))
+                dfb_acts_done!(s, cycle_year_at(c, cyc); rank = 78)
             end
             d.go && (d.okill = df9kil)
         end
@@ -744,9 +744,9 @@ function _dfb_go!(s::StandState, d::DfbState)
 end
 
 "OPDONE of the regional outbreak found (dfbgo.f, dfbwin.f): RANSCHED's 2208, else MANSCHED's 2209; the last one found."
-function dfb_acts_done!(s::StandState, year::Integer)
+function dfb_acts_done!(s::StandState, year::Integer; rank::Integer = 58)
     n = op_find!(s, 2208); n == 0 && (n = op_find!(s, 2209))
-    n == 0 || op_done!(s, n, year)
+    n == 0 || op_done!(s, n, year; rank = rank)
     return nothing
 end
 

@@ -107,7 +107,7 @@ FORKOD (ls/forkod.f): map the user forest code to an LS forest index (`IFOR`) an
 default TLAT/TLONG/ELEV for that forest when the stand has none. A code matching JFOR(i)
 maps to IFOR=i; an unrecognized/absent code keeps the grinit default IFOR=5.
 """
-function ls_forkod_defaults!(s::StandState)
+function ls_forkod_defaults!(s::StandState; geo::Bool = true)
     p = s.plot
     code = Int32(p.user_forest_code)
     ifor = 5                                          # ls/grinit.f:186 default
@@ -117,14 +117,14 @@ function ls_forkod_defaults!(s::StandState)
     p.user_forest_code = _LS_JFOR[ifor]               # forkod.f: KODFOR = JFOR(IFOR)
     d = get(_LS_FOR_DEFAULTS, ifor, (0f0, 0f0, 0f0))   # unmapped IFOR (e.g. 9) ⇒ no default, matches FVS fall-through
     lat0, long0, elev0 = d
-    p.latitude  == 0f0 && (p.latitude  = lat0)
-    p.longitude == 0f0 && (p.longitude = long0)
-    p.elevation == 0f0 && (p.elevation = elev0)
+    geo && p.latitude  == 0f0 && (p.latitude  = lat0)
+    geo && p.longitude == 0f0 && (p.longitude = long0)
+    geo && p.elevation == 0f0 && (p.elevation = elev0)
     p.forest_idx = Int32(ifor)
     return s
 end
 
 function site_setup!(s::StandState, ::LakeStates)
-    ls_forkod_defaults!(s)
+    ls_forkod_defaults!(s; geo = !s.control.forkod_ran)      # FORKOD has filled them already
     ls_site_index_setup!(s)
 end
