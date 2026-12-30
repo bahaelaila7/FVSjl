@@ -132,7 +132,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     dpmod = _fueltret_dpmod(s, Int(year))                # FUELTRET fuel-bed depth multiplier (1.0 if none)
     tr && !(sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0) && _tr_fmfint(s, models, mois, fwind, dpmod, 1, 1; year = Int(year))
     for (fm, w) in models
-        w <= 0f0 && continue                             # fmfint.f:130
+        (fm == 0 || w <= 0f0) && continue                # fmfint.f:130
         load, sav, depth, mext = fmgfmv(s, fm, mois; year = Int(year))
         # fmgfmv.f:130 ERRGRO(.FALSE.,4) ⇒ FMFINT returns, fmburn.f's IRTNCD test RETURNs: no fire effects, no burn report
         s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)

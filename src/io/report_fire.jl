@@ -23,7 +23,7 @@ function _fm_burn!(io, s, burns)
     println(io, "-"^113)
     for b in burns
         m = b.mois
-        fm = isempty(b.models) || Int(b.models[1][1]) == 0 ? [(0, 100)] : [(Int(x[1]), _ffix(Float32(x[2]) * 100f0 + 0.5f0)) for x in b.models]
+        fm = isempty(b.models) || length(b.models) == 1 && Int(b.models[1][1]) == 0 ? [(0, 100)] : [(Int(x[1]), _ffix(Float32(x[2]) * 100f0 + 0.5f0)) for x in b.models]
         ffmt(io, "(I4,5F5.0,F6.0,1X,F6.0,1X,F5.1,I6,2F7.1,2X,A,T82,8(1X,I3))", b.year, (m[1, k] * 100f0 for k in 1:5)..., m[2, 1] * 100f0, m[2, 2] * 100f0,
              b.wind * mik, _ffix(Float32(b.slope) * 100f0), b.flame * ftm, b.scorch * ftm, String(b.fire_type), ((x...,) for x in fm)...)
     end

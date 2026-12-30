@@ -328,7 +328,7 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
             push!(out, (8, 1f0)); rcdset!(s, 2)                   # FMD < 0 ⇒ model 8 + RCDSET(2) (fmusrfm.f:162-171)
         else
             for (m, w) in mods
-                m == 0 && break
+                w > 1f-6 || break                                 # NFMODS (:175-180) goes by the weight: a model 0 (its blank weight is 1) stays in
                 push!(out, (m, w))
             end
         end
