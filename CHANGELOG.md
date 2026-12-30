@@ -45,6 +45,8 @@ intention is not clear is still the same as in FVS.
 - **Diameter growth:** the bark factor of each tree in ON; the limit of the stand diameter for some species in CS and LS; the weight of the growth model in the calibration in PN, WC and OP. In ON most
   projections of mixed stands change; [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md) gives the size of the changes.
 - **Height growth (BC):** large trees infected with mistletoe grow in height.
+- **Heights:** missing heights of small and dead trees in KT and of dead trees in ON stands without living trees; stands with dead trees only run in KT and WS, where FVS stops.
+- **Reports:** the order of cancelled thinnings by point groups in the activity summary of a stand without trees.
 - **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3; limber pine with a very high site index (CI, IE);
   dead trees (TT); tripled small trees (BM, SO).
 - **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees;

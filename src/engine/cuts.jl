@@ -548,6 +548,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
         last_ic = ic
+        s.trees.n == 0 && ic != Int32(1) && (mr_cut_done!(s, ops, ai, act, yr, false); continue)                 # cuts.f:560 no living trees: OPDEL1, before the points
         ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true)   # cuts.f:797
         # cuts.f:1001-1014: with all points (or more points of the group) to come, the request is marked as done before anything is found to cut.
         # JPNUM is 0 there; a THINPT is at its first point by then (label 475), and its passes set the mark themselves (`_pt_more`)

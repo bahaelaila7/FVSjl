@@ -1,0 +1,12 @@
+--- a/kt/smhtrg.f
++++ b/kt/smhtrg.f
+@@ -46,7 +46,8 @@
+ C----------
+ C  CHECK TO SEE IF STAND IS COMPRISED OF TREES 3 INCHES DBH AND LESS
+ C----------
+-      DO 50 I=1,ITRN
++      IF (IREC1 .LE. 0) RETURN
++      DO 50 I=1,IREC1
+       IF (DBH(I) .GE. 3.0) THEN
+          RETURN
+       ENDIF

@@ -353,6 +353,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
     include("integration/test_repairs1230.jl")   # faults of FVS (economics, growth, crowns, best trees) vs the repaired reference
+    include("integration/test_faults_fvs.jl")              # one run for each fault of FVS that FVSjl corrects
     include("integration/test_ec_fuel_qmd.jl")  # EC: the fuel model of spruce and larch stands uses the quadratic mean diameter
     include("integration/test_thinqfa_direction.jl")  # THINQFA with an SDI target after another thinning of the cycle, against the repaired reference
     include("integration/test_brust.jl")        # BRUST (white pine blister rust) options in IE / CR / SO vs the wpbr-linked strict oracle

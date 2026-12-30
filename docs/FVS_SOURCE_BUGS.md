@@ -3344,9 +3344,39 @@ more than 10 percent in 20. Both directions occur equally often. The largest cha
 MISHGF returns `HGPDMR(ISPC,IDMR+1)` as the factor of the height growth of an infected tree. The initialization routines of the other variants set it to 1.0, that is, no effect. MISINTBC does not set it, so the factor is 0. The mistletoe model is active by default: damage codes
 30 to 34 in the tree data are sufficient.
 
-- Size: none of the 182 trial cases of BC changes. In the stand of the test 481 of 523 rows of the tree list and the summary change.
+- Size: none of the 182 trial cases of BC changes, because none of their stands is infected. In the 10 stands of the tiered suite, which have the damage codes and no mistletoe card, 9 change: after 50 years the top height is 1 to 14 m higher and the merchantable volume 6 to 135 percent larger (median 27 percent). In the stand of the test 481 of 523 rows of the tree list and the summary change.
 
 **Divergence from stock FVS:** height growth of large infected trees in BC, and all that follows from it. A card MISTHMOD, which gives the factors, has the same result in both programs. Correction for FVS: [misintbc_height_growth.patch](patches/misintbc_height_growth.patch).
+
+## kt/smhtrg.f:49 — a stand without living trees counts as a stand of small trees: heights of 0 and 4.5 feet, stop in CWCALC (KT; 2026-12-30, repaired in 0.4.4)
+
+SMHTRG fits the heights of a stand in which every tree is below 3 inches. Its test is a loop over the trees: `DO 50 I=1,ITRN ... IF(DBH(I).GE.3.0) RETURN`. Without living trees ITRN is 0, the loop has no pass, and the flag ISPFL is set for every species although nothing is fitted.
+CRATET then takes the fitted height HTKEEP, which is 0, instead of the height that it has calculated for the dead tree: 4.5 feet, or 0 for a tree of 0.1 inch or less. For the latter CWCALC takes the logarithm of 0 (`vie/cwcalc.f:1914`, `:1969`) and the program stops.
+With living trees the loop also reads the elements between the last living record and ITRN, which counts the dead records too. These belong to no tree of the stand; after another stand in the same run they can contain its diameters.
+
+- **Intent.** The header: "IF ALL OF THE TREES IN A STAND ARE LESS THAN 3 INCHES DBH"; the comment in the loop over the species: "IF THERE ARE LESS THAN THREE OBSERVATIONS ... DUB HEIGHTS USING DEFAULT COEFFICIENTS". CRATET calculates this default height and discards it. No other variant does.
+- **For FVS.** None found: a dead tree of 16 inches is 4.5 feet high only because no living tree is there.
+- **Run.** Three stands of KT with dead trees only stop with signal 8; with the correction they run to the end.
+
+**Divergence from stock FVS:** missing heights of dead trees in KT stands without living trees, and the snags, fuels and crown widths that follow from them; stands of small trees after another stand in the same run. Correction for FVS: [kt_smhtrg_live_trees.patch](patches/kt_smhtrg_live_trees.patch).
+
+FVSjl had the default height already. It left the dead trees out of the regression of a stand of small trees, where FVS includes them; this is corrected.
+
+## ws/cratet.f:606-613 — missing height of a dead tree: site class of another species, or unset (WS; 2026-12-30, repaired in 0.4.4)
+
+R5SI, SC and the coefficients AHATR5, BHATR5 and CHATR5 are set in the loop over the species after `IF(I1.LE.0) GO TO 141`. For a species without living trees the loop over the dead trees at label 141 uses the values of the last species that had living trees.
+If there was none the variables have no value, and the comparison `R5SI .LE. 0.0` stops the program.
+
+- **Intent.** R5SI is `SITEAR(ISPC)`, the site index of the species; the loop over the living trees uses it in this way.
+- **Run.** Two stands of WS with dead trees only and missing heights stop with signal 8; with the correction they run to the end.
+
+**Divergence from stock FVS:** missing heights of dead trees above 3 inches in WS, if the species has no living tree in the stand. FVSjl always used the site index of the species. Correction for FVS: [livecrash_ws_cratet_site_class.patch](patches/livecrash_ws_cratet_site_class.patch).
+
+## base/svsnage.f:434 — DEBUG prints a fall rate that is not set (all variants; 2026-12-30, repaired in 0.4.4)
+
+FALRATE is set in the loop over the years. For a snag of the current year the loop has no pass, and the DEBUG line prints the variable without a value; a run with DEBUG and SVS can stop there with signal 8. FVSjl prints 0.
+
+**Divergence from stock FVS:** one number in the DEBUG text. Correction for FVS: [livecrash_svsnage_debug_falrate.patch](patches/livecrash_svsnage_debug_falrate.patch).
 
 ## base/algevl.f:472 — the last argument of an Event Monitor function is not tested (all variants; 2026-12-30, repaired in 0.4.4)
 

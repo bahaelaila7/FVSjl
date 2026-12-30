@@ -97,7 +97,7 @@ def varied(cards, variant, year, cyc, rnd, codes):
         if k not in spec or l[10:] != f or not all(re.fullmatch(r" *-?[\d.]* *", x) for x in t): out.append(l); continue
         date = spec[k].get(1) == "date"
         for n, name in spec[k].items():
-            if n > 7 or name in ("unit", "dsn", "debug") or rnd.random() > .4: continue
+            if n > 7 or name in ("unit", "dsn", "debug") or (k, n) == ("RRINIT", 1) or rnd.random() > .4: continue      # RRINIT 1: 1 announces records with the centers
             v = t[n - 1].strip(); x = float(v) if re.fullmatch(r"-?(\d+\.?\d*|\.\d+)", v) else None
             if k == "RRINIT" and n == 7: new = rnd.choice([None, 1, 2, 3, 4])               # the disease type, an index: another number reads outside the arrays of FVS
             elif name == "date": new = rnd.choice([year - 5, year, year + 1, year + 7, (year + last) // 2, last, last + 10, 0, 1, 2, cyc, cyc + 1, None])
@@ -113,7 +113,8 @@ def varied(cards, variant, year, cyc, rnd, codes):
         l = (f"{k:<10}" + "".join(t)).rstrip()
         if date and rnd.random() < .12 and re.search(r"\d", "".join(t[1:])):          # values as expressions; all of them, since OPGET leaves missing ones unset
             last_n = max([i for i, x in enumerate(t) if x.strip()] + [n - 1 for n in spec[k] if n <= 7]); v = [x.strip() or "0" for x in t[1:last_n + 1]]
-            if all(re.fullmatch(r"-?[\d.]+", x) for x in v): l = f"{k:<10}{t[0]}  PARMS({', '.join(v)})"
+            ok = all(float(v[n - 2]) <= MAXSP[variant] for n, name in spec[k].items() if name == "species" and n - 2 < len(v) and re.fullmatch(r"-?[\d.]+", v[n - 2]))      # FVS checks a species number on the card, not in PARMS( )
+            if ok and all(re.fullmatch(r"-?[\d.]+", x) for x in v): l = f"{k:<10}{t[0]}  PARMS({', '.join(v)})"
         out.append(l)
     if group: out[:0] = ["SPGROUP   GRPX", group]
     if names and rnd.random() < .12 and all(k in WRAPPERS or spec.get(k, {}).get(1) == "date" for k in names) and set(names) - WRAPPERS and not group:
@@ -148,7 +149,7 @@ def loose(variant, year, rnd):
     if rnd.random() < .10: f.append("FIAVBC")
     if rnd.random() < .04: f.append(card("SITECODE", sp(), rnd.choice([30, 55, 80, 110]), rnd.choice([0, 1])))
     if rnd.random() < .03: f.append(card("DESIGN", rnd.choice([None, 20, 40, -10]), rnd.choice([None, 100, 300]), rnd.choice([None, 5]), None, None, None, rnd.choice([None, .8])))
-    if rnd.random() < .02: f.append(card(rnd.choice(["CFVOLEQU", "BFVOLEQU"]), sp(), rnd.randint(1, 10)))
+    if rnd.random() < .02: f += [card(rnd.choice(["CFVOLEQU", "BFVOLEQU"]), sp(), rnd.randint(1, 10)), "%10.2f%10.4f%10.1f%10.1f%10.1f%10.1f%10.1f" % (rnd.uniform(-2, 2), rnd.uniform(.001, .003), 0, 0, 0, 0, 0), "%10.2f%10.4f%10.1f%10.1f%10.1f%10.1f%10.1f" % (rnd.uniform(-2, 2), rnd.uniform(.001, .003), 0, 0, 0, 0, rnd.choice([0, 6, 9]))]
     if rnd.random() < .02: f.append(card("CCADJ", year if rnd.random() < .5 else 0, rnd.choice([0, .33, .7, 1])))
     if rnd.random() < .02: f.append(rnd.choice(["REUSCORD", "REUSCORH", "REUSCORR"]))
     if rnd.random() < .02: f.append("CHEAPO")
@@ -183,6 +184,36 @@ def choose_stands(con, variant, n, rnd):
     return out
 
 
+def varied_data(db, cn, variant, rnd):
+    """Tree and stand data that the inventory does not have: damage codes of FVS, stands with dead or small trees only, missing measurements, and the columns that are always empty."""
+    q = lambda sql, *a: db.execute(sql.replace("TREES", "FVS_TREEINIT_COND").replace("STAND ", "FVS_STANDINIT_COND "), a); ids = [r[0] for r in q("SELECT rowid FROM TREES WHERE STAND_CN = ? ORDER BY rowid", cn)]; done = []
+    some = lambda p: [i for i in ids if rnd.random() < p]
+    def tree(name, p, f):
+        done.append(name)
+        for i in some(p): c = f(); q(f"UPDATE TREES SET {', '.join(k + ' = ?' for k in c)} WHERE rowid = ?", *c.values(), i)
+    def site(name, c): done.append(name); q(f"UPDATE STAND SET {', '.join(k + ' = ?' for k in c)} WHERE STAND_CN = ?", *c.values(), cn)
+    r = rnd.randint
+    if rnd.random() < .5: tree("mistletoe", rnd.choice([.1, .3, .8]), lambda: dict(DAMAGE1=rnd.choice([30, 30, 31, 32, 33, 34]), SEVERITY1=r(1, 6)))
+    if rnd.random() < .3: tree("damage", rnd.choice([.1, .4]), lambda: dict(DAMAGE2=rnd.choice([1, 2, 3, 4, 5, 10, 25, 26, 27, 36, 55, 60, 61, 62, 63, 64, 65, 96, 97]), SEVERITY2=r(1, 4)))
+    k = rnd.random()
+    if k < .08: tree("dead only", 1.1, lambda: dict(HISTORY=r(6, 9)))
+    elif k < .16: tree("small trees", 1.1, lambda: dict(DIAMETER=round(rnd.uniform(.1, 2.9), 1), HT=None if rnd.random() < .5 else r(2, 20), HTTOPK=None, DG=None, HTG=None))
+    elif k < .3: tree("dead", rnd.choice([.1, .5]), lambda: dict(HISTORY=r(6, 9)))
+    if rnd.random() < .3: tree("no heights", rnd.choice([.3, .8, 1.1]), lambda: dict(HT=None))
+    if rnd.random() < .3: tree("no crowns", rnd.choice([.3, .8, 1.1]), lambda: dict(CRRATIO=None))
+    if rnd.random() < .15: tree("top kill", .2, lambda: dict(HTTOPK=r(5, 60)))
+    if rnd.random() < .2: tree("defect", .4, lambda: dict(DEFECT_CUBIC=r(0, 99), DEFECT_BOARD=r(0, 99)))
+    if rnd.random() < .2: tree("tree value", .5, lambda: dict(TREEVALUE=r(0, 9), PRESCRIPTION=r(0, 3)))
+    if rnd.random() < .1: tree("plot data", 1.1, lambda: dict(SLOPE=r(0, 90), ASPECT=r(0, 360), TOPOCODE=r(1, 5), SITEPREP=r(1, 4)))
+    if rnd.random() < .2: site("site", dict(SITE_SPECIES=rnd.choice([None, *[str(x[0]) for x in q("SELECT DISTINCT SPECIES FROM TREES WHERE STAND_CN = ? AND SPECIES IS NOT NULL ORDER BY 1", cn)]]), SITE_INDEX=r(20, 130)))
+    if rnd.random() < .15: site("maximum density", rnd.choice([dict(MAX_BA=r(80, 400)), dict(MAX_SDI=r(150, 900))]))
+    if rnd.random() < .1: site("fuel model", dict(FUEL_MODEL=r(1, 13)))
+    if rnd.random() < .1: site("fuels", dict(FUEL_0_1=rnd.uniform(0, 4), FUEL_1_3_H=rnd.uniform(0, 5), FUEL_3_6_H=rnd.uniform(0, 9), FUEL_6_12_S=rnd.uniform(0, 9), FUEL_LITTER=rnd.uniform(0, 3)))
+    if rnd.random() < .15: site("sample", dict(NONSTK_PLOTS=r(0, max(0, min(2, int(q("SELECT NUM_PLOTS FROM STAND WHERE STAND_CN = ?", cn).fetchone()[0] or 1) - 1))), SAM_WT=r(1, 900), STK_PCNT=r(20, 100)))
+    if rnd.random() < .1: site("missing", {c: None for c in rnd.sample(["AGE", "SLOPE", "ASPECT", "ELEVFT", "LATITUDE", "LONGITUDE", "PV_CODE", "PV_FIA_HABTYPCD1", "LOCATION", "ECOREGION"], r(1, 4))})
+    return done
+
+
 def make(variant, n, folder, seed, must=False):
     rnd = random.Random(f"{variant}-{seed}"); lib = json.load(open(HERE + "/blocks.json")); con = sqlite3.connect(f"file:{FIADB}?mode=ro", uri=True)
     named = json.load(open(HERE + "/must.json")).get(variant, []) if must else []
@@ -211,6 +242,7 @@ def make(variant, n, folder, seed, must=False):
             rows = con.execute(f"SELECT * FROM {t} WHERE STAND_CN = ? ORDER BY rowid", (cn,)).fetchall()
             if rows: out.executemany(f"INSERT INTO {t} VALUES ({','.join('?' * len(rows[0]))})", rows)
         out.execute(f"CREATE INDEX i_{t} ON {t}(STAND_CN)")
+    data = {s[0]: varied_data(out, s[0], variant, rnd) for s in stands if s[0] not in named and s[2] and rnd.random() < float(os.environ.get("SWEEP_VARIED", ".3"))}
     out.commit(); out.close()
     form = {s[0]: rnd.choices(list(FORMS), FORMS.values())[0] for s in stands}
     files = exported(variant, folder, [cn for cn in form if form[cn] == "files"])
@@ -254,6 +286,7 @@ def make(variant, n, folder, seed, must=False):
             if fo == "files" and rnd.random() < .3:                              # the same trees again, with other cards
                 c2, b2, m2 = stand(cn, year, "files", rnd.choice([1, 3, 5, 10]), level); key += [card("REWIND", 2)] + c2 + ["PROCESS"]; b = b + b2; more.update(m2)
             if insect: case["insects"] = True
+            if cn in data: case["data"] = data[cn]
             if fo == "stopped": case["stop"] = [rnd.randint(1, 7), rnd.choice([-1, 0]) if rnd.random() < .1 else year + rnd.choice([0, 1, 5, 10, 10, 20, 20, 30])]
             if more: case["files"] = more
             json.dump(dict(case, blocks=[x["source"] for x in b], keywords=sorted({k for x in b for k in x["keywords"]}), key="\n".join(key + ["STOP", ""])), h); h.write("\n")

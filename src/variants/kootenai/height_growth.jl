@@ -141,16 +141,18 @@ function kt_dub_missing_heights!(s::StandState)
     t = s.trees; n = t.n; nd = Int(t.ndead); lhtdrg = s.control.ht_drag_sp
     order = species_major_order(s)                   # IND1 (live)
     htkeep = zeros(Float32, n + nd); nsp = length(KT_SMA); ispfl = zeros(Int, nsp)   # KT MAXSP=11
-    # ---- SMHTRG (cratet.f:156): only when EVERY live record is under 3" ----
+    # ---- SMHTRG (cratet.f:156): only when EVERY live record is under 3". IND1/ISCT still hold the dead records of the inventory here (they
+    # leave the sort at cratet.f:190-215), so these enter the regression and get a HTKEEP too. Without live trees FVS sets every flag and gives
+    # the dead trees 4.5 ft, or 0 below 0.1", where CWCALC stops: docs/patches/kt_smhtrg_live_trees.patch, which also ends the test loop at IREC1.
     if n > 0 && all(i -> t.dbh[i] < 3f0, 1:n)
-        fill!(ispfl, 1)
+        fill!(ispfl, 1); iseq = s.calib.input_seq
+        members(sp) = (m = Int[i for i in 1:n+nd if Int(t.species[i]) == sp]; length(iseq) == n + nd && sort!(m; by = i -> iseq[i]); m)
         D = dbg(s, "CRATET", 1); k0 = dbg_sec!(s, :dense_bk)
         sv = D ? get!(() -> Dict{Symbol,Float32}(:xn => 0f0, :den => 0f0, :aa => 0f0, :bb => 0f0), dbg_saved(s), :smhtrg)::Dict{Symbol,Float32} : Dict{Symbol,Float32}()
         aa = 0f0; bb = 0f0                           # statics: a K1<3 species leaves them from the previous one
         for sp in 1:nsp
             k1 = 0; syy = 0f0; sxx = 0f0; sxy = 0f0; sx2 = 0f0; ind2 = Int[]
-            for i in order
-                Int(t.species[i]) == sp || continue
+            for i in members(sp)
                 h = t.height[i]; d = t.dbh[i]
                 if h > 0f0
                     k1 += 1; syy += h; sxx += d; sxy += d * h; sx2 += d * d
@@ -158,7 +160,7 @@ function kt_dub_missing_heights!(s::StandState)
                 (h > 0f0 && t.norm_ht[i] == 0) && continue
                 push!(ind2, i)
             end
-            any(i -> Int(t.species[i]) == sp, order) || continue       # ISCT(sp,1)≤0 ⇒ GO TO 500
+            isempty(members(sp)) && continue                           # ISCT(sp,1)≤0 ⇒ GO TO 500
             D && rptl(s, " SMSMYY=", syy, " SMSMXX=", sxx, " SMSMXY=", sxy, " SMSMX2=", sx2, " K2=", length(ind2))
             if k1 < 3 || !lhtdrg[sp]
                 ispfl[sp] = 0
@@ -176,11 +178,11 @@ function kt_dub_missing_heights!(s::StandState)
             end
             D && rptl(s, " XN=", sv[:xn], " BB=", sv[:bb], " AA=", sv[:aa], " ISPC=", sp, " DEN=", sv[:den], " ISPFL=", ispfl[sp])
             for i in ind2                                               # DO 400
-                D && rptl(s, " H=", t.height[i], " BB=", sv[:bb], " DEN=", sv[:den], " I=", i, " ISPC=", sp)
+                D && rptl(s, " H=", t.height[i], " BB=", sv[:bb], " DEN=", sv[:den], " I=", _dbg_rec(s, i), " ISPC=", sp)
                 ispfl[sp] == 0 && continue
                 t.height[i] > 0f0 && continue
                 d = t.dbh[i]; h = aa + bb * d
-                D && rptl(s, " I=", i, " D=", d, " H=", h)
+                D && rptl(s, " I=", _dbg_rec(s, i), " D=", d, " H=", h)
                 if h < 1f0 || h > 20f0 * d
                     ispfl[sp] = 0
                 elseif d > 0.1f0 && h < 4.5f0
