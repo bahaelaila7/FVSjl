@@ -62,7 +62,6 @@ numbers are from FVS with and without the correction, in the random test cases, 
 - **Stand data (0.4.2 and 0.4.3):** a sampling weight of 0 stays 0; a photo code without a photo reference is reported and sets the exit code 20; in SN, an unknown location code keeps the forest of the code
   before it; in ON, a tree without a species code is read as species 44, as in FVS.
 - **Expressions (0.4.2 and 0.4.3):** a `PARMS( )` list with fewer values than a fire keyword reads no longer stops the run; the missing values are 0. FVS takes them from memory that nothing has set.
-- **Volume (CI, TT, UT and Region 4 forests, 0.4.2 and 0.4.3):** a tree of more than 20 logs, above about 333 feet, has no volume in the Region 4 equations, as in FVS.
 - **Species groups (0.4.2 and 0.4.3):** a negative species number of a group that was not defined with `SPGROUP` no longer stops the run; as in FVS, it stands for no species.
 - **Regeneration (0.4.2 and 0.4.3):** a negative seed on `ESRANSD` gives the same random numbers as FVS.
 - **Snags (0.4.2 and 0.4.3):** a `SNAGINIT` card without an age: the snags fall from the first year on, as in FVS. FVSjl started a year later.
@@ -94,6 +93,7 @@ numbers are from FVS with and without the correction, in the random test cases, 
 - **`TALLYONE` and `TALLYTWO` with a disturbance year far outside the projection:** the activity summary of FVS shows a value from outside its table of years.
 - **Known differences:** FVSjl does not copy the limits of FVS where the input can be used:
   - A latitude or longitude of 0 in the stand table means a missing value: the value of the forest is used. FVS treats a 0 so itself (`IF(TLAT.EQ.0)`, forkod.f), but dbsstandin.f:558-566 writes the 0 over it afterwards.
+  - A tree of more than 20 logs, above about 333 feet, has a volume in the Region 4 equations (CI, TT, UT and Region 4 forests). In FVS it has none: its arrays have 20 places (r4vol.f:18-23, 324).
 
 ### Corrected faults of FVS
 
