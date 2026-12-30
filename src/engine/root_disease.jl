@@ -1019,6 +1019,7 @@ function rd_cloc!(rd::RootDiseaseState)
         P[irrsp,1,2] = 0.5f0 * dimen
         return rd
     end
+    nc < 1 && return rd                              # rdcloc.f:80 DO 100 II=1,NCENTS: none, also with a negative number on the card
     ax1 = zeros(Float32, nc); ax2 = zeros(Float32, nc)
     ay1 = zeros(Float32, nc); ay2 = zeros(Float32, nc)
     r0  = sqrt(rd.parea[irrsp] / (3.14159f0 * nc)) * 208.7f0

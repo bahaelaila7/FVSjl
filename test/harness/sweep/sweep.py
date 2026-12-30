@@ -5,7 +5,7 @@
 
 Every case gets a line in <folder>/results.jsonl: equal, different (with the places), or which program stopped. A run that was interrupted goes on where it was. Two
 references run: live FVS, and FVS with the repairs of docs/patches that FVSjl has as well (FVS_REPAIRED). A case is equal when FVSjl agrees with the second one; "by" says whether live FVS gives the
-same ("live") or not ("repaired"; "first" keeps what live FVS has instead). --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
+same ("live") or not ("repaired"; "first" keeps what live FVS has instead). A third one (FVS_CLEAN) decides where FVS uses a variable that it has not set ("locals at 0"). --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
 compiled, and in each result how many of them the case was the first to need ("new").
 """
 import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subprocess, threading, time, traceback
@@ -13,17 +13,19 @@ import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subp
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
 ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.postswap/sweep-final/ref2")
 INSECTS = os.environ.get("FVS_INSECTS", "/workspace/.postswap/sweep-final/ref4ins")   # the repaired reference with the models of insects and blister rust, which FVS is built without today
+CLEAN = os.environ.get("FVS_CLEAN", "/workspace/.postswap/sweep-final/refclean")          # the repaired reference with all locals at 0 at the start of every call: nothing in it is undefined
 UNLIKE = {"FVS_Cases": {"CaseID", "Version", "RunDateTime"}}                      # columns that hold the time or the program
 # What DEBUG prints of variables that FVS has not set (unset.tsv). Each value is dropped on both sides; every other value of the line counts.
 UNSET = [(m, re.compile(r, re.M)) for m, r, _ in (l.rstrip("\n").split("\t") for l in open(HERE + "/unset.tsv") if not l.startswith("#"))]
+MARKS = {m.strip() for m, _ in UNSET} | {"FMSVOL", "HABTYP"}; ALWAYS = os.environ.get("FVS_CLEAN_ALL") == "1"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
-def plain(text, seen=None):
-    """The lines without what must differ: date, time, version, case number. seen: gets what each rule of unset.tsv has matched."""
+def plain(text, seen=None, strict=False):
+    """The lines without what must differ: date, time, version, case number. seen: gets what each rule of unset.tsv has matched. strict: without these rules."""
     text = UUID.sub("<case>", text)
     text = re.sub(r"\d\d-\d\d-\d{4}(S?) +\d\d:\d\d:\d\d(\.\d+)?", r"<time>\1", text)          # TT's head line has a letter of the title behind the date
-    for mark, r in UNSET:
+    for mark, r in () if strict else UNSET:
         if mark not in text: continue
         if seen is not None: seen[mark.strip()] = [m.group() for m in r.finditer(text)]
         text = r.sub(lambda m: "".join(m.groups()), text)
@@ -40,7 +42,7 @@ def fvs(exe, d, x, limit):
     rc = None
     for args in commands(x):
         if args[0].startswith("--restart") and not os.path.exists(d + "/stop.rst"): break           # the stop point was not reached
-        p = subprocess.run(["sh", "-c", f'ulimit -c 0; ulimit -f 200000; exec timeout {limit} {exe} "$@"', "sh", *args], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
+        p = subprocess.run(["sh", "-c", f'ulimit -c 0; ulimit -f 200000; {"ulimit -s unlimited; " if exe.startswith(CLEAN) else ""}exec timeout {limit} {exe} "$@"', "sh", *args], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
         if p.returncode not in (0, 10, 20, 30, 40, 50):
             where = " < ".join(m for m in re.findall(r" in (?:master\.0\.)?(\w+)", p.stderr)[:6] if m not in ("master", "main")); return None, f"{'no end' if p.returncode == 124 else p.returncode} {where}"
         rc = p.returncode
@@ -103,11 +105,11 @@ def scratch(l):
     return [f"{k} {t}" for k in sorted(out) for t in out[k]]
 
 
-def lines(d, f, key, code="utf-8", seen=None):
+def lines(d, f, key, code="utf-8", seen=None, strict=False):
     """What counts of a text file of the run in folder d."""
-    with open(f"{d}/{f}", "rb") as h: l = plain(h.read().decode(code, "replace"), seen)
+    with open(f"{d}/{f}", "rb") as h: l = plain(h.read().decode(code, "replace"), seen, strict)
     if f.endswith("_genrpt.txt"): return scratch(l)
-    if "\nDEBUG" in key.upper(): return l
+    if "\nDEBUG" in key.upper() or strict: return l
     if seen is not None: seen.update({n: [x for x in l if x.startswith(m)] for n, m in LOOSE.items()})
     return [x for x in l if not x.startswith(tuple(LOOSE.values()))]
 
@@ -132,7 +134,7 @@ def one_unit(key):
     return "\n".join(l[:20] + "         3" + l[30:] if l[:8].strip().upper() in ("TREELIST", "CUTLIST", "ATRTLIST") and re.fullmatch(r" *\d+\.?\d* *", l[20:30]) else l for l in key.split("\n"))
 
 
-def compare(a, b, used=None, only=None):
+def compare(a, b, used=None, only=None, strict=False):
     """The places where two folders differ, a from FVS and b from FVSjl: [(file or table, column or kind, number, example)]. used: a set that gets the rules without which there would be a difference."""
     used = set() if used is None else used; out = []; key = open(a + "/s.key").read(); fa, fb = outputs(a, key), outputs(b, key)
     if only: fa &= {only}; fb &= {only}
@@ -156,7 +158,7 @@ def compare(a, b, used=None, only=None):
                         if len(left) < len(bad): used.add("names of a long species code"); bad = left
                     if bad: out.append((t, col, len(bad), f"{bad[0][0]} {bad[0][1]}"))
         else:
-            sa, sb = {}, {}; la, lb = lines(a, f, key, seen=sa), lines(b, f, key, seen=sb)
+            sa, sb = {}, {}; la, lb = lines(a, f, key, seen=sa, strict=strict), lines(b, f, key, seen=sb, strict=strict)
             used |= {r for r in {*sa, *sb} if sa.get(r, []) != sb.get(r, [])}
             bad = [(x, y) for x, y in zip(la, lb) if x != y]
             if len(la) != len(lb): out.append((f, "lines", abs(len(la) - len(lb)), f"{len(la)} {len(lb)}"))
@@ -198,6 +200,14 @@ def one(x, w, folder, k, limit, keep):
             fvs(live if n == "live" else second, fresh(n, key), x, limit); w.run(v, fresh("jl", key), x, limit); diff += compare(ds[n], ds["jl"], only="s.trl")
         r["rules"] = sorted(rules["live" if by in ("live", "insects") else "repaired"])
         r.update(state="different" if diff else "equal", by=by, diff=diff, why=why)
+    # Where a variable that FVS has not set may be the cause, the program in which every local starts at 0 decides, without the rules of unset.tsv. "clean": equal, or what is different there.
+    if not ins and jl and os.path.exists(f"{CLEAN}/FVS{v.lower()}") and (ALWAYS or r["state"] == "different" or MARKS & set(r.get("rules", ()))):
+        if len(list_units(x["key"])) > 1: w.run(v, fresh("jl"), x, limit)
+        r3, why3 = fvs(f"{CLEAN}/FVS{v.lower()}", fresh("repaired"), x, limit)
+        d3 = compare(ds["repaired"], ds["jl"], strict=True) if r3 is not None else [("stops", why3, 1, "")]
+        if r3 is not None and r3 != rj: d3.insert(0, ("exit status", f"{r3} {rj}", 1, ""))
+        r["clean"] = d3[:12] or "equal"
+        if r["state"] == "different" and not d3: r.update(state="equal", by="locals at 0")
     if keep and r["state"] in ("different", "FVSjl stops"): shutil.rmtree(f"{folder}/diff/{x['id']}", ignore_errors=True); shutil.copytree(f"{folder}/w{k}", f"{folder}/diff/{x['id']}")
     return r
 

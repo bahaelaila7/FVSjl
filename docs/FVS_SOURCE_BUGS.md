@@ -3328,7 +3328,7 @@ at most 13.2 and 10.0; the merchantable cubic volume in 35 of 162 (median 0.3 pe
 
 ## canada/on/dgf.f:562 — the diameter growth of every tree uses the bark factor of the last tree (ON; 2026-12-30, repaired in 0.4.4)
 
-DGF first calculates the grown diameter of each tree and its bark factor, `BARK=BRATIO(ISPC,D,HT(I))`. The conversion to DDS was moved to a second loop, which uses `BARK` as the first loop left it: the value of the last tree of the species with the highest number.
+DGF first calculates the grown diameter of each tree and its bark factor, `BARK=BRATIO(ISPC,D,HT(I))`. The conversion to DDS was moved to a second loop, which uses `BARK` as the first loop left it. That loop runs over all species, so it is the value of the last tree of the species with the highest number in the stand, for all trees of the stand.
 
 - **Intent.** The former statement is still there as a comment, in the first loop, where the factor belongs to the tree. DGDRIV converts DDS back with the factor of the tree.
 - **Run.** Jack pine, white pine, black spruce and sugar maple: the DEBUG text shows BARK 0.93721 for all 16 trees. Corrected, a white pine that grows from 4.72 to 5.66 inches has 0.92927, the value of BRATIO at the grown diameter, as in the former statement.

@@ -1838,7 +1838,7 @@ function apply_setsite!(s::StandState)::Bool
         setsite_habitat!(s, a.aux)
         a.aux > 0f0 && dbg_setsite_hab!(s)
         bamax = prm[2]; isp = unsafe_trunc(Int, prm[3]); si = prm[4]; siflag = prm[5]; sdimax = prm[6]
-        bamax > 0f0 && (s.control.ba_max = bamax; s.control.lbamax = true)    # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX
+        bamax > 0f0 && (s.control.ba_max = bamax; s.control.sdical_bamax = bamax; s.control.lbamax = true)   # grincr.f:112-114 SETSITE BAMAX ⇒ LBAMAX; one BAMAX, CI's CROWN reads it too
         bamax > 0f0 && dbg_head(s) && rptl(s, " IN GRINCR PROCESSING SETSITE BASAL AREA MAXIMUM = ", bamax, "  LBAMAX = ", true)
         isp < 0 && p.site_species == 0 && !isempty(_spgrp(s, isp)) && (p.site_species = _spgrp(s, isp)[1])   # :128
         @inbounds for sp in 1:MAXSP
@@ -2439,6 +2439,7 @@ function kw_treeszcp!(s::StandState, rec::KeywordRecord)
     v = rec.values; pr = rec.present
     isp = _spdecd_field(s, rec, 1)
     isp === nothing && return                                   # :12295 ISPC=-999 ⇒ GOTO 10
+    s.control.mort_on = true                                    # initre.f:4396 LMORT, also when a value is refused below
     on = s.variant isa Ontario
     cap   = pr[2] ? Float32(v[2]) : on ? 999f0 * _ON_CMtoIN : 999f0
     mrate = pr[3] ? Float32(v[3]) : 1f0
@@ -5457,13 +5458,13 @@ mutable struct _KwFlags
 end
 
 # LCVOLS / LBVOLS / LMORT (initre.f): the user changed the cubic volumes, the board volumes, the mortality — "USER ..." labels
-# of the main report. MCFDLN, MCDEFECT and VOLUME stop before it under FIAVBC; SDIMAX and TREESZCP after a bad species.
+# of the main report. MCFDLN, MCDEFECT and VOLUME stop before it under FIAVBC; SDIMAX and TREESZCP (`kw_treeszcp!`) after a bad species.
 function _label_flags!(s::StandState, kw::AbstractString, erred::Bool)
     c = s.control
     if kw == "MCFDLN" || kw == "MCDEFECT" || kw == "VOLUME"; c.fia_nvb || (c.do_cuft_vol = true)
     elseif kw == "BFFDLN" || kw == "BFDEFECT" || kw == "BFVOLUME"; c.do_bdft_vol = true
     elseif kw == "MORTMULT" || kw == "BAMAX" || kw == "FIXMORT"; c.mort_on = true
-    elseif (kw == "SDIMAX" || kw == "TREESZCP") && !erred; c.mort_on = true
+    elseif kw == "SDIMAX" && !erred; c.mort_on = true
     end
     return
 end

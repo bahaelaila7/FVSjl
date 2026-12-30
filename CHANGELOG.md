@@ -13,7 +13,7 @@ each compared with FVS in every table, report, tree list and picture.
 Four faults of FVS in the growth equations are corrected in FVSjl (see "Corrected faults of FVS"). Ordinary projections of these variants therefore differ from the official FVS programs. The
 numbers are from FVS with and without the correction, in the random test cases, at the end of the projection.
 
-- **ON: large differences.** FVS applies one bark factor to all trees of a species in place of the factor of each tree. The basal area changed in 23 of 85 stands: by more than 5 percent in 14 and more than
+- **ON: large differences.** FVS applies one bark factor, that of the last tree of the stand, to all trees in place of the factor of each tree. The basal area changed in 23 of 85 stands: by more than 5 percent in 14 and more than
   10 percent in 8 of them, with extremes of -71 and +27 percent. The median of the changes is close to 0. The merchantable volume changed in 56 of 77 stands.
 - **BC: large differences in stands with dwarf mistletoe.** In FVS the height of an infected large tree does not grow. In 9 of 10 stands whose tree data have mistletoe codes, the top height after 50 years is
   1 to 14 m higher and the merchantable volume 6 to 135 percent larger (median 27 percent). Stands without mistletoe do not change.
@@ -38,6 +38,9 @@ numbers are from FVS with and without the correction, in the random test cases, 
 - **Fire (0.4.2 and 0.4.3):** an explicit 0 on `SNAGDCAY` leaves the snags of the ordinary mortality hard until the year after their death; a root decay rate of 0 on `CARBCALC` is reported as in FVS; a season,
   wind speed, temperature or burned share of 0 or below on the `POTF...` keywords is used instead of the default.
 - **Root disease (0.4.2 and 0.4.3):** `PLREAD` and `PLOTINF` with a disease type outside 1-4 no longer stop the run.
+- **Site (CI, 0.4.2 and 0.4.3):** a basal area maximum of a `SETSITE` card also applies to the crown ratios, as in FVS.
+- **Reports (0.4.2 and 0.4.3):** a `TREESZCP` card with a value that is refused marks the mortality as changed by the user; in the activity summary a `PRUNE` stands after the cuts of its year, and a `SPROUT` with
+  `PARMS( )` is listed as not done in a cycle without cuts.
 - **Reports (0.4.2 and 0.4.3):** output directed to unit 0 or 6 goes to the terminal, as in FVS, not to a file `fort.0` or `fort.6`; the moistures of `POTFMOIS` have the last digit of FVS in FVS_PotFire_Cond; a budworm keyword error inside an added file names the unit of that file.
 - **Site (EM, 0.4.2 and 0.4.3):** the habitat code 999 takes the diameter growth constants of an unknown code, as in FVS.
 - **Stand data (0.4.2 and 0.4.3):** a latitude or longitude of 0 stays 0 when the location is given, as in FVS, and the location code of the region and forest columns keeps its defaults when a `LOCATION` follows.
