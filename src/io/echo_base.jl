@@ -940,7 +940,7 @@ end
 # the PLANTS list was met.
 function rpt_species_note(s, noted::Vector{String}, code, idx::Int, fmt::Int)
     c = uppercase(strip(code)); isempty(c) && !_metric_variant(s.variant) && (c = "OT"); sp = s.species     # base/intree.f:383; metric/base has no such line
-    idx in 1:length(sp.alpha) && (c == strip(s.coef.code_alpha[idx]) || c == fia3(sp.fia[idx])) && return
+    idx in 1:length(sp.alpha) && (c == strip(s.coef.code_alpha[idx]) || same_fia(c, strip(sp.fia[idx]))) && return
     if idx in 1:length(sp.alpha) && c == strip(sp.plants[idx])
         _mrep(s).e[:lfia] = true; return
     end

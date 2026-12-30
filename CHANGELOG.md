@@ -47,7 +47,6 @@ numbers are from FVS with and without the correction, in the random test cases, 
 - **Point density (AK, CA, NC, OC, OP, PN, WC, WS; 0.4.2 and 0.4.3):** with a number of plots of 0 the points have no density of their own, as in FVS.
 - **Regeneration (CI, EM, IE, KT; 0.4.2 and 0.4.3):** the number of species that can regenerate is counted before the probabilities are scaled, and they are added in the order of FVS; at the limits of the elevation
   another species could be chosen.
-- **Tree files (0.4.2 and 0.4.3):** an FIA species code without its leading zero ("19" for 019) is not the species of that code, as in FVS: it is read as other species. In a database FVS adds the zero, and so does FVSjl.
 - **Thinning (0.4.2 and 0.4.3):** an upper diameter of 0 in a `PARMS( )` list of `THINSDI`, `THINCC`, `THINRDEN`, `THINRDSL` or `THINPT` is an empty class, as in FVS: nothing is cut. FVSjl cut all diameters.
 - **Tussock moth (0.4.2 and 0.4.3):** the probability of an outbreak is computed after `COMPRESS`, as in FVS.
 - **Fire (0.4.2 and 0.4.3):** a fuel with a heat content of 0 (`FIRECALC`) burns with a flame of 0 and consumes fuel, as in FVS; FVSjl reported no fire.
@@ -95,6 +94,7 @@ numbers are from FVS with and without the correction, in the random test cases, 
   - A tree of more than 20 logs, above about 333 feet, has a volume in the Region 4 equations (CI, TT, UT and Region 4 forests). In FVS it has none: its arrays have 20 places (r4vol.f:18-23, 324).
   - `FIXMORT` with a rate above 1 and an option code above 3 kills the trees of a record, and no more are listed. FVS limits the options 0 to 3 (morts.f:790-798, 1039-1048) and the living trees (update.f:73-76), but
     lists more dead trees and snags than the record had.
+  - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
 ### Corrected faults of FVS
 

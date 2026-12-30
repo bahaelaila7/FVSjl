@@ -66,13 +66,13 @@ function _spctrn(code::AbstractString, variant::AbstractVariant, sp::SpeciesData
 end
 
 """
-    fia3(code) -> String
+    same_fia(code, fia) -> Bool
 
-A species' FIA code as in FIAJSP (blkdat.f of each variant), where it always has three digits; the species tables here hold it without the
-leading zeros. The comparison with a tree's code is exact in FVS: "19" in a tree file is not 019. (DBSTREESIN and DBSSTANDIN put the zero
-in front of two digits themselves, `_fia_spcode`.)
+Whether `code` is the FIA code `fia` of a species. The tables here hold it without the leading zeros of FIAJSP (blkdat.f), and a tree file may
+do so too: "19" and "019" are the same species. (FVS compares the text and reads "19" in a tree file as other species.)
 """
-fia3(code::AbstractString) = (c = strip(code); isempty(c) || !all(isdigit, c) ? String(c) : lpad(c, 3, '0'))
+same_fia(code::AbstractString, fia::AbstractString) = code == fia ||
+    (!isempty(code) && !isempty(fia) && all(isdigit, code) && all(isdigit, fia) && lstrip(code, '0') == lstrip(fia, '0'))
 
 """
     resolve_species(code, variant, sp, coef) -> (index::Int32, format::Int32)
@@ -90,7 +90,7 @@ function resolve_species(code::AbstractString, variant::AbstractVariant,
     @inbounds for j in 1:MAXSP
         strip(sp.alpha[j]) == "__" && continue       # an unused slot: JSP, FIAJSP and PLNJSP are blank (pn,wc/blkdat.f)
         strip(coef.code_alpha[j]) == c && return (Int32(j), Int32(1))         # JSP, which SPCODES changes
-        fia3(sp.fia[j]) == c && return (Int32(j), Int32(2))
+        same_fia(c, strip(sp.fia[j])) && return (Int32(j), Int32(2))
         strip(sp.plants[j]) == c && return (Int32(j), Int32(3))
     end
     return translate_species(c, variant, sp, coef)

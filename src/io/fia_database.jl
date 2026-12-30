@@ -629,7 +629,7 @@ function apply_fia_stand!(s::StandState, d::Dict{String,Any})
             # species (dbsstandin.f:776-779), which the `isp<1` branch below does.
             cc = uppercase(code); sp = s.species
             @inbounds for j in 1:nspecies(s.variant)
-                if strip(sp.alpha[j]) == cc || fia3(sp.fia[j]) == cc || strip(sp.plants[j]) == cc
+                if strip(sp.alpha[j]) == cc || same_fia(cc, strip(sp.fia[j])) || strip(sp.plants[j]) == cc
                     isp = j; d["*SITE_SPECIES"] = j; break                       # for the echo: ISISP may come from HABTYP as well (BC)
                 end
             end

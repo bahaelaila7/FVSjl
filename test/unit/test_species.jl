@@ -33,6 +33,8 @@ end
     @test resolve_species("131", v, sp, co)   == (Int32(13), Int32(2))
     # SPCTRN crosswalk: "BF" (balsam fir, not an SN species) → SN target FR → idx 1
     @test resolve_species("BF", v, sp, co)[1]    == Int32(1)
+    # the FIA code without its leading zero
+    @test resolve_species("10", v, sp, co)    == (Int32(1), Int32(2))
     # PLANTS "2TREE" → SN target OT → idx 90 (catch-all other)
     @test resolve_species("2TREE", v, sp, co)[1] == Int32(90)
     # blank code → OT
