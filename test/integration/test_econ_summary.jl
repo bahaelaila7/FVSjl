@@ -9,6 +9,7 @@
 # RE-BLESSED 2026-12-20 from the upstream-1220 oracles /workspace/.fvsup/oracles/FVS{sn,bm}_up. Changed values: SN board
 # (NVEL R8 TRIM 0.3: strtecon 2000 BdFt 75, AB 43/$13, SK 6/$2; u5 AB/SK $24/$4) and BM merch tops no longer ×BARK
 # (bm_logs 1990 MCuFt 1110, WL 427, LP 376). FVS{sn,bm}_ctl (old source) reproduce every previous row.
+# 2026-12-30: the FVS_EconSummary rows come from the repaired reference (test/harness/sweep/reference): without PCTSPEC a harvest is valued too (D28), PCTVRCST counts (D29); FVS<v>_up gives the rows before.
 # The FVS table-writer quirks are part of the contract: HarvestValue's prepared INSERT keeps the previous row's
 # bindings for columns FVS does not re-bind (<0), and values are REAL→REAL*8 widened.
 using SQLite, DBInterface
@@ -49,7 +50,7 @@ const M = missing
             _check_rows(_econ_rows(db, "FVS_EconSummary"), [
                 (1990, 5, "NO ", 15.0, 0.0, 13.637852668762207, 0.0, -13.637852668762207, M, 0.0, M, M, M, M, 0, 0, 5.0, M),
                 (1995, 10, "NO ", 30.0, 0.0, 24.323471069335938, 0.0, -24.323471069335938, M, 0.0, M, M, M, M, 0, 0, 5.0, M),
-                (2000, 15, "NO ", 45.0, 0.0, 32.6959342956543, 0.0, -32.6959342956543, M, 0.0, M, M, M, M, 0, 75, 5.0, M)], 2)
+                (2000, 15, "NO ", 45.0, 22.430042266845703, 32.6959342956543, 13.114388465881348, -19.581546783447266, -2.7018541004508734e-05, 0.4011014997959137, -1.2039542198181152, M, M, M, 0, 75, 5.0, M)], 2)
             _check_rows(_econ_rows(db, "FVS_EconHarvestValue"), [
                 (2000, "SM", "ACSA3", "318", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 16, 5, 5),
                 (2000, "HI", "CARYA", "400", 10.0, 999.9000244140625, M, M, M, M, M, M, M, 9, 3, 3),
@@ -63,7 +64,7 @@ const M = missing
             @test_skip "econ_u5 fixture not available"
         else
             _check_rows(_econ_rows(db, "FVS_EconSummary", "WHERE Year = 2000"), [
-                (2000, 15, "NO ", 45.0, 0.0, 32.6959342956543, 0.0, -32.6959342956543, M, 0.0, M, M, M, M, 14, 0, 5.0, M)], 2)
+                (2000, 15, "NO ", 45.0, 43.37261962890625, 32.6959342956543, 25.359086990356445, -7.336847305297852, -2.7018541004508734e-05, 0.7756036520004272, 3.2361865043640137, M, M, M, 14, 0, 5.0, M)], 2)
             _check_rows(_econ_rows(db, "FVS_EconHarvestValue"), [
                 (2000, "SM", "ACSA3", "318", 10.0, 999.9000244140625, M, M, M, M, M, 3, 10, M, M, 10),
                 (2000, "HI", "CARYA", "400", 10.0, 999.9000244140625, M, M, M, M, M, 2, 5, M, M, 5),
@@ -77,12 +78,9 @@ const M = missing
             @test_skip "econ_bm_rich fixture not available"
         else
             _check_rows(_econ_rows(db, "FVS_EconSummary", "WHERE Year <= 2010"), [
-                (1990, 10, "NO ", 82.84915161132812, 15.0, 77.5325927734375, 12.166346549987793, -65.36624908447266,
-                 -1.025473466143012e-05, 0.15691912174224854, -13.582658767700195, -267.1967468261719, M, M, 0, 0, 4.0, M),
-                (2000, 20, "NO ", 182.7735595703125, 30.0, 136.45059204101562, 20.385494232177734, -116.06509399414062,
-                 -1.025473466143012e-05, 0.14939835667610168, -5.430608749389648, -237.3234100341797, M, M, 0, 0, 4.0, M),
-                (2010, 30, "NO ", 279.8040771484375, 45.0, 173.80516052246094, 25.938058853149414, -147.86709594726562,
-                 -1.025473466143012e-05, 0.14923641085624695, -2.3896634578704834, -211.9961395263672, M, M, 0, 0, 4.0, M)], 2)
+                (1990, 10, "NO ", 5531.9404296875, 15.0, 5526.6240234375, 12.166346549987793, -5514.45751953125, -1.025473466143012e-05, 0.002201406517997384, -43.596858978271484, -16416.8125, M, M, 0, 0, 4.0, M),
+                (2000, 20, "NO ", 5631.86572265625, 30.0, 5585.54296875, 20.385494232177734, -5565.15771484375, -1.025473466143012e-05, 0.0036496890243142843, -21.45001220703125, -9875.63671875, M, M, 0, 0, 4.0, M),
+                (2010, 30, "NO ", 5728.89697265625, 45.0, 5622.8974609375, 25.938058853149414, -5596.95947265625, -1.025473466143012e-05, 0.004612934775650501, -13.070762634277344, -7787.03466796875, M, M, 0, 0, 4.0, M)], 2)
         end
     end
     @testset "BM econ_bm_logs (R6 FW2 per-log ECVOL grades)" begin
@@ -91,7 +89,7 @@ const M = missing
             @test_skip "econ_bm_logs fixture not available"
         else
             _check_rows(_econ_rows(db, "FVS_EconSummary", "WHERE Year = 1990"), [
-                (1990, 10, "NO ", 30.0, 0.0, 30.0, 0.0, -30.0, M, 0.0, M, M, M, M, 0, 1110, 0.0, M)], 2)
+                (1990, 10, "NO ", 133.2608184814453, 31.444869995117188, 133.2608184814453, 31.444869995117188, -101.81594848632812, -0.009999999776482582, 0.23596486449241638, -13.446479797363281, M, M, M, 0, 1110, 0.0, M)], 2)
             _check_rows(_econ_rows(db, "FVS_EconHarvestValue", "WHERE Year = 1990"), [
                 (1990, "WL", "LAOC", "073", 4.0, 10.0, M, M, M, M, M, M, M, 427, 9, 9),
                 (1990, "DF", "PSME", "202", 6.0, 10.0, M, M, M, M, M, M, M, 308, 15, 15),

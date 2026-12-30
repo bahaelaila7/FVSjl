@@ -20,7 +20,7 @@ def hashes(d):
             cols = [r[1] for r in c.execute(f'pragma table_info("{t}")') if r[1].lower() != 'caseid']; h = hashlib.sha256()
             for r in c.execute('select ' + ','.join(f'"{x}"' for x in cols) + f' from "{t}" order by rowid'): h.update(('|'.join(map(field, r)) + '\n').encode())
             o[t] = h.hexdigest()
-    for f in ('s.out', 's.sum', 's.trl', 's.fst'):
+    for f in ('s.out', 's.sum', 's.trl', 's.fst', 'fort.13'):
         if os.path.exists(f'{d}/{f}'): o[f] = hashlib.sha256('\n'.join(l.rstrip() for l in mask(open(f'{d}/{f}', encoding='latin-1').read()).rstrip('\n').split('\n')).encode()).hexdigest()
     return o
 def run(exe, n, v):

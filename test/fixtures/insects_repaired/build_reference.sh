@@ -15,6 +15,7 @@ L=$(grep -E '/(dfb|dftm|lpmpb|wsbwe|wpbr)/' $W/x.txt | sed 's#^\.\./##; s#/src/#
 xl(){ git -C /workspace/ForestVegetationSimulator show bebb2771:bin/FVS$1x_sourceList.txt | tr -d '\r' | grep -E "/$2/" | sed 's#^\.\./##; s#/src/#/#'; }
 [ $v = cr ] && L="$L $(xl ie dfb | sed 's/dfblkdie/dfblkdcr/')"
 [ $v = kt ] && L="$L $(xl ie '(dfb|dftm|wpbr)' | sed 's/blkdie/blkd/') $(xl ci wsbwe | sed 's/bwebkci/bwebk/; s/bwebmsci/bwebms/')"
+[ $v = bc ] && L="$L $(xl ie dfb | sed 's/dfblkdie/dfblkdbc/; s,dfb/dfbin.f,metric/dfb/dfbin.f,') $(xl ci wsbwe | sed 's/bwebkci/bwebkbc/; s/bwebmsci/bwebmsbc/')"                     # the program of 2012 had it
 n=$(tr -d '\r' < $W/inc/PRGPRM.F77 | sed -n 's/.*(MAXSP *= *\([0-9]*\).*/\1/p' | head -1)
 for f in $(python3 $here/host_blockdata.py $SRC:$T/fvs $v $n $W/new); do                       # the models FVS has no block data for
   case $f in dfb/*) L="$L $(xl ie dfb | sed "s/dfblkdie/dfblkd$v/")";; dftm/*) L="$L $(xl ie dftm | sed "s/tminit/tminit$v/")";; lpmpb/*) L="$L $(xl ie lpmpb | sed "s/mpblkdie/mpblkd$v/")";;

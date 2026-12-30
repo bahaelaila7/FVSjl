@@ -56,3 +56,5 @@ E03 nc nc_logs_small_end
 A14 ie drought_dry_class
 A15 em econ_revenue_marks
 B24 cr estab_species_range
+B26 ie cutqfa_sdi_after_cuts
+D12 nc unapplied_grinit_jocalb

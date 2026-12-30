@@ -1,4 +1,4 @@
-# FVSon_g16 (live) ont_all NUMCYCLE 5 FVS_TreeList_East_Metric (TREELIDB); exact REAL*8 binds (repr)
+# FVSon (make_goldens.py) ont_all NUMCYCLE 5 FVS_TreeList_East_Metric (TREELIDB); exact REAL*8 binds (repr)
 Year,TreeIndex,Species,TPH,MortPH,DBH,Ht
 2004,1,PJ,850.2992299894236,0.0,24.999948501586914,18.0
 2004,2,PS,850.2992299894236,0.0,24.999948501586914,18.0

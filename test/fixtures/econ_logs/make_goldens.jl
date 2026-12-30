@@ -1,5 +1,6 @@
 # Regenerate the ECON per-log goldens (<case>.golden.txt) by running each case's ORACLE on <case>.key/.tre.
-# so.golden.txt comes from the repaired reference (so_smhtgf_percentile; test/harness/sweep/reference): FVS_ORACLES=<folder with its programs as FVS<v>_up>.
+# The goldens come from the repaired reference (test/harness/sweep/reference), which counts harvests without PCTSPEC and the cost PCTVRCST (D28, D29 in
+# docs/FVS_SOURCE_BUGS.md) and has SO's height growth percentiles (so_smhtgf_percentile): FVS_ORACLES=<folder with its programs as FVS<v>_up>.
 #   julia --project=<repo> test/fixtures/econ_logs/make_goldens.jl [case ...]
 # Oracle per case = cases.toml `oracle` (default /workspace/.fvsup/oracles/FVS<variant>_up). Private patched oracles are
 # used only where the stock build crashes on the case (see cases.toml notes + docs/FVS_SOURCE_BUGS.md).

@@ -27,6 +27,20 @@ function _str_plain(t, debug)
     return join((rstrip(replace(l, r"VERSION +(ON +\()?[0-9a-f]{8} *(\) *)?(--)?" => s"VERSION \1 ")) for l in lines), '\n')
 end
 
+"`scratch` of sweep.py: the scratch file of the reports as GENPRT reads it (genrpt.f:77-93), each report's lines behind its number."
+function _str_scratch(t)
+    out = Dict{Int,Vector{String}}(); block = false; n = 0
+    for l in split(t, '\n')
+        c = collect(l); x = rstrip(String(c[8:end]))
+        if block
+            rstrip(l) == "\$#*%" ? (block = false) : push!(get!(Vector{String}, out, n), rstrip(l)); continue
+        end
+        k = strip(String(c[2:min(6, end)])); n = !isempty(k) && all(isdigit, k) ? parse(Int, k) : 0
+        x == "\$#*%" ? (block = true) : n > 0 && push!(get!(Vector{String}, out, n), x)
+    end
+    return join(("$k $l" for k in sort!(collect(keys(out))) for l in out[k]), '\n')
+end
+
 @testset "stands of the sweep trial vs FVS{v}" begin
     @test sort(collect(keys(_STR_GOLD))) == sort([String(c[1]) for c in _STR_CASES])
     for (c, v, _, stop) in _STR_CASES
@@ -51,7 +65,7 @@ end
                 other = split(t, '/')                                          # <file>.db/<table>: a table of another file than out.db
                 got = t == "exit" ? string(rc) : startswith(t, "FVS_") ? rg_table_hash(db, t) : !isfile(joinpath(run, other[1])) ? "no file" :
                       length(other) == 2 ? (o = SQLite.DB(joinpath(run, other[1])); r = rg_table_hash(o, other[2]); SQLite.close(o); r) :
-                      bytes2hex(sha256(_str_plain(read(joinpath(run, t), String), occursin("\nDEBUG", key))))
+                      bytes2hex(sha256((endswith(t, "_genrpt.txt") ? _str_scratch : identity)(_str_plain(read(joinpath(run, t), String), occursin("\nDEBUG", key)))))
                 @test (c, t, got) == (c, t, h)
             end
             db === nothing || SQLite.close(db)
