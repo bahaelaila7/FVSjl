@@ -10,7 +10,7 @@
 A complete Julia implementation of the USDA Forest Service **Forest Vegetation Simulator** (FVS).<br>
 Compatible input files and matching results for 24 regional variants, from Alaska to Florida.
 
-[![Version 0.4.2](https://img.shields.io/badge/version-0.4.2-2c8f5f)](CHANGELOG.md)
+[![Version 0.4.3](https://img.shields.io/badge/version-0.4.3-2c8f5f)](CHANGELOG.md)
 [![DOI 10.5281/zenodo.25774267](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25774267-2c8f5f)](https://doi.org/10.5281/zenodo.25774267)
 [![MIT license](https://img.shields.io/badge/license-MIT-2c8f5f)](LICENSE)
 [![Julia 1.13](https://img.shields.io/badge/Julia-1.13-9558b2)](https://julialang.org)
@@ -257,7 +257,7 @@ Citation metadata is provided in [CITATION.cff](CITATION.cff) and through GitHub
   author  = {AlAila, BahaaEddin},
   title   = {{FVSjl}: a {Julia} port of the {Forest Vegetation Simulator}},
   year    = {2026},
-  version = {0.4.2},
+  version = {0.4.3},
   doi     = {10.5281/zenodo.25774267},
   url     = {https://github.com/bahaelaila7/FVSjl}
 }

@@ -1,9 +1,17 @@
 # Change log
 
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
-runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
+runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4 and so on.
 
-## Not yet released
+## 0.4.3
+
+FVSjl 0.4.3 corrects the web app. The update is recommended for all users of the web app and of the container, because it also closes two gaps in the question that the app asks before a keyword file starts a program.
+
+The simulation itself is unchanged: runs from the command line, from Julia and through the shared library give the same results as version 0.4.2. In the web app, results can differ where one of the corrections below applies. The corrections found by the trials of the final sweep will follow in version 0.4.4.
+
+### Security
+
+- Keyword files can start programs and open files, and the app asks before it runs such a file. Some of these lines were not noticed, for example behind a comment that contains the word “If”, and the consent was saved with the project, so that a person who opened the project was not asked. Both are corrected. With version 0.4.2 or earlier, run only keyword files and saved projects from sources you trust.
 
 ### Corrections in the web app
 
@@ -22,9 +30,14 @@ runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
 - **Long runs** no longer block the app while a tree file is imported. Two browser windows can work on two projects.
 - **A damaged project** no longer prevents the app from starting.
 
-### Security
+### Known limitation
 
-- Keyword files can start programs and open files, and the app asks before it runs such a file. Some of these lines were not noticed, for example behind a comment that contains the word “If”, and the consent was saved with the project, so that a person who opened the project was not asked. Both are corrected. Until this version is installed, run only keyword files and saved projects from sources you trust.
+- **British Columbia and Ontario:** treatments that are carried out only under a condition, and thinnings by a share of the stand, have no effect. The cause is an error in FVS that FVSjl reproduces in this version. It will be corrected in 0.4.4.
+
+### Updating
+
+- Installation from source: `fvsjl update`
+- Container: `docker pull ghcr.io/bahaelaila7/fvsjl:0.4.3`
 
 ## 0.4.2
 
@@ -32,7 +45,7 @@ FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support f
 
 Before this release, 2,400 stands with random combinations of keywords, reports and extensions were run in all 24 variants and compared with FVS in every output file. The differences traced to FVSjl are corrected in this version, and the corrections were checked on 57 selected stands. The complete comparison will be repeated for the final certification of the variants, which is still in progress ([status](docs/status/CERTIFICATION_STATUS.md)).
 
-A further trial with 2,491 other combinations is being evaluated. 2,288 (92%) are equal to FVS in every output file; 148 differ or stop only in FVSjl, and the others stop in FVS itself. These combinations are deliberately unusual. The corrections will follow in version 0.4.3.
+A further trial with 2,491 other combinations is being evaluated. 2,288 (92%) are equal to FVS in every output file; 148 differ or stop only in FVSjl, and the others stop in FVS itself. These combinations are deliberately unusual. The corrections will follow in version 0.4.4.
 
 Version 0.4.1 was not published; its changes are included here.
 
