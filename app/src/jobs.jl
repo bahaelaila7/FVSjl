@@ -105,7 +105,7 @@ function start_run(app::App, dir, id; agreed = false)
         agreed && (plan["agreed"] = mark; save_plan(dir, id, plan))
         get(plan, "agreed", "") == mark || throw(Problem(409, "This keyword file reaches beyond the plan. Run it only if you trust it."; reaches = look))
     end
-    of = fingerprint(read_json(joinpath(pd, "plan.json"))); steps = String[]; prepare = Any[]; ud = joinpath(pd, "untreated")
+    j0 = read_json(joinpath(pd, "plan.json")); of, on = fingerprint(j0), data_print(dir, j0); steps = String[]; prepare = Any[]; ud = joinpath(pd, "untreated")
     if !own
         plain, _ = keyword_text(dir, plan; depth = 3, untreated = true); data = string(mtime(data_db(dir)))
         old = joinpath(ud, "run.key"); known = isfile(old) && isfile(joinpath(ud, "done")) && read(joinpath(ud, "done"), String) == data && read(old, String) == plain
@@ -120,7 +120,7 @@ function start_run(app::App, dir, id; agreed = false)
     stands = max(1, count(l -> occursin(r"^\s*PROCESS"i, l), split(text, '\n'))); cycles = something(tryparse(Int, something(match(r"^NUMCYCLE\s+(\d+)"im, text), ("1",))[1]), 1)
     rm(joinpath(pd, "status.json"); force = true)
     submit!(app.jobs, "run:" * pd, Dict("op" => "run", "variant" => variant, "steps" => join(steps, "||"), "stands" => stands, "cycles" => cycles), j -> begin
-        s = Dict{String,Any}("state" => j.state, "of" => of, "seconds" => get(j.info, "seconds", 0), "when" => stamp(), "message" => get(j.info, "message", ""))
+        s = Dict{String,Any}("state" => j.state, "of" => of, "data" => on, "seconds" => get(j.info, "seconds", 0), "when" => stamp(), "message" => get(j.info, "message", ""))
         put_json(joinpath(pd, "status.json"), s); j.state == "done" && isfile(joinpath(ud, "run.key")) && write(joinpath(ud, "done"), string(mtime(data_db(dir))))
     end)
     return job_state(app, dir, id)

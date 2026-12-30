@@ -177,6 +177,16 @@ end
     @test [A.code_of(A.species_codes("IE"), x) for x in ("202", "0202", " psme", "DF", "999")] == ["DF", "DF", "DF", "DF", "999"]
     _, _, o = run_plan(plan(; stands = two, time = Dict("end" => 2071, "step" => 10, "start" => 2041))); @test [r["year"] for r in rows(o)] == [2041, 2051, 2061, 2071]; api("DELETE", "$P/stand?id=LATER")
 end
+@testset "results of changed data are old" begin
+    api("POST", "$P/stand"; body = Dict("id" => nothing, "values" => Dict("Stand_ID" => "EDITED", "Variant" => "IE", "Inv_Year" => 2025, "Num_Plots" => 1, "Basal_Area_Factor" => 0, "Inv_Plot_Size" => 10, "Brk_DBH" => 999)))
+    api("POST", "$P/table"; body = Dict("table" => "FVS_TreeInit", "add" => [Dict("Stand_ID" => "EDITED", "Plot_ID" => 1, "Tree_ID" => 1, "Tree_Count" => 20, "Species" => "DF", "DBH" => 9)]))
+    id, r, o = run_plan(plan(; stands = [Dict("id" => "EDITED")])); old() = api("GET", "$P/plans/$id")["state"]["stale"]; @test r["state"] == "done" && !old()
+    api("POST", "$P/table"; body = Dict("table" => "FVS_TreeInit", "add" => [Dict("Stand_ID" => "CEDAR_HOLLOW", "Plot_ID" => 1, "Tree_ID" => 9999, "Tree_Count" => 1, "Species" => "DF", "DBH" => 9)])); @test !old()       # another stand
+    row = api("GET", "$P/stand?id=EDITED")["trees"]["rows"][1][1]; api("POST", "$P/table"; body = Dict("table" => "FVS_TreeInit", "set" => [Dict("row" => row, "column" => "DBH", "value" => 20)])); @test old()
+    r = api("POST", "$P/plans/$id/run"; body = Dict()); while r["state"] in ("waiting", "running"); sleep(0.05); r = api("GET", "$P/plans/$id/run"); end; @test !old(); q = api("GET", "$P/plans/$id/outcome"); @test rows(q)[1]["qmd"] > rows(o)[1]["qmd"] + 5
+    f = joinpath(A.plan_dir(joinpath(APP_ROOT, basename(P)), id), "status.json"); j = JSON.parsefile(f); delete!(j, "data"); write(f, JSON.json(j)); @test !old()                                 # results of release 0.4.2
+    api("DELETE", "$P/stand?id=EDITED")
+end
 @testset "keyword files by hand" begin
     k = api("POST", "$P/keywords"; body = plan())["text"]; bad = replace(k, "PROCESS" => "DATABASE\nSQLOUT\nDROP TABLE FVS_Cases\nENDSQL\nEND\nPROCESS"; count = 1); id = api("POST", "$P/plans"; body = Dict("title" => "h", "mode" => "keywords", "keywords" => bad, "variant" => "IE", "stands" => []))["id"]
     s, b, _ = ask("POST", "/api$P/plans/$id/run"; body = Dict()); @test s == 409 && b["reaches"][1]["keyword"] == "SQLOUT"                                          # asks first
