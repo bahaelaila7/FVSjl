@@ -102,3 +102,5 @@ on_grinit_cccoef
 cutqfa_no_excess
 bc_thinqfa_target_units
 metric_fvsstd_tem
+livecrash_voleqns_exp_underflow
+livecrash_on_crown_crnmult_species

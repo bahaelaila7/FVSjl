@@ -1470,7 +1470,7 @@ probe (KAM-SBSmm/03 and KAM-SBSdk/01 × GROWTH FINT 5/10 × FINTH 5/6/10) traps 
 all 12 trap at htgf.f:2106 (bug 2); with (1)+(2) all 12 complete; the measured-HTG-only SBS15h variants (12 × 4 stands)
 complete on stock. The EP/OH garbage-DDS trap at dgf.f:1987-1988 (bug 3) is the nearest match.
 
-PATCH: docs/patches/livecrash_bc_calib.patch (on top of livecrash_bc_sthgzone.patch and the fm140 htgf.f guard).
+PATCH: docs/patches/livecrash_bc_calib.patch. Apply docs/patches/livecrash_bc_htgf_sproutage.patch before it: the htgf.f hunk includes its guard. Built with livecrash_bc_sthgzone.patch, too.
 Private oracle: /workspace/.fvsup/tmp/bc_calib/FVSbc_calib, sha256
 8f849ae0c251d580b377146d7df31c67ca70a60568db326925c041f7c3b7291b. `build.sh` there relinks FVSbc_up's objects (the untouched
 relink is sha-identical to FVSbc_up) and recompiles, with the stock strict flags, the four bc_sthgzone units (fmburn, fmpofl,
@@ -2155,6 +2155,13 @@ The FFE's calls (FMSSTAGE) read SDIAC and ATSDIX as stored after the cuts, all c
 fuel model is therefore judged with the density before the fire. That may be intended; FVSjl up to 0.4.2 did the same (cr_1_u-fi there).
 
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: the structure class before the cuts of a stand with one tree record (all variants, STRCLASS). Correction for FVS: [unapplied_sstage_one_tree_sdi.patch](patches/unapplied_sstage_one_tree_sdi.patch).
+
+## organon/voleqns.f:341, 441, 542, 844 — underflow of EXP in the ORGANON volumes (OC, OP with ORGVOLS; filed 2026-12-30)
+
+**Symptom.** A build that traps underflow stops with SIGFPE in SCRIB_VOL (:844) for a tall, slender tree, or in the cubic volumes (:341, :441, :542) for a cedar of more than about 22 inches.
+**Cause.** The argument of EXP is below -87.3, so that the result is smaller than the smallest normal number. It is then multiplied and added to a much larger number, or subtracted from 1, and has no effect.
+**Divergence from stock FVS:** none on a run that FVS completes: the guard gives the number that the arithmetic gives without the trap. FVSjl needs no guard. Correction for FVS:
+[livecrash_voleqns_exp_underflow.patch](patches/livecrash_voleqns_exp_underflow.patch). Test: test/fixtures/econ_logs, `oporg`. Upstream draft fvs-17.
 
 ## organon/voleqns.f RAP_CCFV — the species tables are read one row off (OC with ORGVOLS and an INPFILE of model type 4; 2026-12-27, repaired in 0.4.4)
 
@@ -2892,16 +2899,23 @@ Patches for base/svsnad.f: [livecrash_svsnad_snag_index.patch](patches/livecrash
 **Divergence from stock FVS:** as in the table; everything FVS defines is unchanged. Tests: test_undefined_memory.jl, test_svs_engine.jl (kt/simfire_1),
 test_ppe_beetle_runs.jl. Upstream drafts: fvs-90 (SVIMAGES), fvs-91 (SVS), fvs-93 (beetles).
 
-## Four more places that use a variable nothing has set (found by the DEBUG and FIXMORT/CRNMULT runs, 2026-12-28, not patched)
+## Four more places that use a variable nothing has set (found by the DEBUG and FIXMORT/CRNMULT runs, 2026-12-28; CRNMULT in ON patched)
 
 | Where | What happens (MEASURED, FVS<v>_up) | FVSjl |
 |---|---|---|
-| canada/on/crown.f:60-84, CRNMULT | ISPCC is never set; ls/crown.f has `ISPCC=IFIX(PRM(1))`. ON ignores the card at the start and stops with SIGSEGV in cycle 2 | Applies the card as LS does |
+| canada/on/crown.f:113-150, CRNMULT | ISPCC, the species of the card, is never set; ls/crown.f:119 and the crown.f of every other variant have `ISPCC=INT(PRM(1))`. ON ignores the card at the start and stops with SIGSEGV in cycle 2 | Applies the card as LS does. Correction for FVS: [livecrash_on_crown_crnmult_species.patch](patches/livecrash_on_crown_crnmult_species.patch) |
 | ak/morts.f:448-487, FIXMORT | The loop over the cards ends before the kill, so of two cards in one cycle only the last one acts. Without a card KPOINT, KBIG and ITODO are unset | The last card only, as FVS |
 | vbase/cuts.f:63, :887 | CCCDIF is declared and written with DEBUG, but never set: SIGFPE with THINSDI, THINCC, THINRDEN or THINPT | Writes the line without stopping |
 | op/sitset.f:164 | With DEBUG, SI is written before HTCALC has set it: SIGFPE | Writes the line without stopping |
 
-**Divergence from stock FVS:** only where stock stops. Upstream draft: fvs-94.
+**Divergence from stock FVS:** only where stock stops, and `CRNMULT` in ON. Upstream draft: fvs-94.
+
+## vbase/initre.f, option 96 (also metric/vbase and canada/bc) — the default of the upper diameter on a CRNMULT card is set too late (not patched, 2026-12-30)
+
+The card is filed with `CALL OPNEW (KODE,IDT,81,5,ARRAY(2))`, and only then follows `IF (ARRAY(5) .LE. 0.0) ARRAY(5)=99.0`. The activity therefore has 0, and only the echo of the card shows 99. crown.f takes a limit above 0 only
+(`IF(PRM(4) .GT. 0.0)DHI(ISPCC)=PRM(4)`), so a blank field leaves the limit as it was: the start value (99, in AK 999) or that of an earlier card for the species. Measured in LS (stand 103337570010661), a first card with a limit
+of 8 inches and, 20 years later, a second one with a blank limit: all crown ratios are those of a second card with 8, not of one with 99. Whether 99 was meant for the activity, too, is not clear. FVSjl does the same as FVS
+(until 0.4.3 it filed 99).
 
 ## canada/on/crown.f:234, metric/base/cwidth.f:133 — two DEBUG lines that stop the run (ON, BC; 2026-12-28, patch not applied to the shared oracles)
 

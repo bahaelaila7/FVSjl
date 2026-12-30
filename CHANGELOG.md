@@ -74,6 +74,14 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
 - **Fire and carbon (BC):** the fate of harvested wood in `FVS_Hrv_Carbon` for stands with forest code 621 from a database.
 - **Fire:** the burn conditions report lists only fuel models with a weight, as in FVS.
+- **Crown cover (0.4.2 and 0.4.3):** a `CCADJ` in a run with 40 cycles no longer stops the program after the last cycle.
+- **Crown ratio (0.4.2 and 0.4.3):** a blank upper diameter on a `CRNMULT` card leaves the limit of an earlier card for the species as it is, as in FVS; FVSjl set it to 99 inches, in AK also with a single card.
+- **Fire (LS, ON; 0.4.2 and 0.4.3):** the live fuels of a stand that has lost all its trees, with a forest type given by `MODTYPE`, are those of the smallest size class, as in FVS.
+- **Stop and restart (0.4.2 and 0.4.3):** a run that is stopped before the year of an `ADDTREES` card runs its command after the restart. The command of `ADDTREES` goes to the shell, as in FVS, so that it can contain quotes
+  and redirections.
+- **Reports (BC, ON; 0.4.2 and 0.4.3):** after `CFVOLEQU` and `BFVOLEQU` the volumes in the report have the label of volumes that the user has changed, as in FVS.
+- **User SQL (0.4.2 and 0.4.3):** `%FVSCASE%` stands for the identifier of the case (`CaseID` of `FVS_Cases`), as in FVS. FVSjl gave the control number of the stand.
+- **Computed variables (0.4.2 and 0.4.3):** the row of `FVS_Compute` for a `COMPUTE` with the date 0 has the year 1, as in FVS.
 - **Volume:** `BFVOLUME` methods and board foot equations of `VOLEQNUM` together with `FIAVBC`; `FIXDG` and `FIXHTG` in OC.
 - **Fire:** `STATFUEL` in CA, NC, OC and WS; the crown ratio after a fire in the structure class; the shrub cover after two fires.
 - **Landscape runs:** the weight of an alternative without a number, ties between stands of equal priority in a harvest policy, the age in the summary after `RESETAGE`, and fire intensity and wind in the beetle
@@ -130,6 +138,7 @@ intention is not clear is still the same as in FVS.
   in the search for the rate of return.
 - **Thinning:** `THINCC` in ON cuts to its target (FVS cuts nothing); a `THINQFA` target in trees or basal area in BC is per hectare, as in ON; `THINQFA` on a stand that is at its target already cuts nothing;
   `THINQFA` with an SDI target after another thinning of the same cycle takes an equal share of each class and counts the trees that are left; `THINAUTO` in NE with paper birch.
+- **Crown ratio (ON):** `CRNMULT` applies to the species of the card; in FVS the species is never set, and the card is ignored, acts on another species or stops the run.
 - **Structure class (ON):** the canopy cover of the strata, which is 0 in FVS, and the structure class that depends on it.
 - **Blister rust:** the canker status of all host species; `DEVFACT` and `STOCK` for the second host; the smallest diameter of a dated `EXSPECS`; the diameter classes of the
   report; the trees per acre of tripled records.

@@ -1,0 +1,110 @@
+--- a/organon/voleqns.f
++++ b/organon/voleqns.f
+@@ -252,7 +252,7 @@
+       INTEGER*4 SPGRP
+       REAL*4  DBH,HT,CR,DIB,DIB1FT,CFTD,CFSH,VALU,CCVPAR(8,8),
+      1        CMVPAR(8,6),A1,A2,A3,A4,A5,EQNO1,B1,B2,B3,B4,B5,B6,B7,
+-     2        EQNO2,X1,X2,X3,VABH,VBBH,PI,HCB,CRABH,RAT,DIBD,SDIB
++     2        EQNO2,X1,X2,X3,VABH,VBBH,PI,HCB,CRABH,RAT,DIBD,SDIB,TEXP
+ C
+ C  CUBIC VOLUME - CONIFERS (8 parameters)
+ C
+@@ -338,7 +338,16 @@
+       ELSE
+          RAT=1.0-EXP(A1*(1.0-CFTD/DIB)**A2)*(CFTD/DIB)**(A3+A4*CR**A5)
+       ENDIF
+-      X1=((HT-4.5)/DBH)**(B2*(1.0-EXP(B3*DBH**B4))**EQNO2)
++C  Guard the EXP underflow: B3*DBH**B4 is below -87.3 for a large
++C  cedar (IC/RC/PY: B3=-0.639, B4=1.586, DBH > ~22 in.) and the
++C  -ffpe-trap=underflow build SIGFPEs. 1.0-EXP() is then exactly 1.0
++C  in REAL*4, so X1=(..)**B2 is what the untrapped arithmetic gives.
++      TEXP=B3*DBH**B4
++      IF(TEXP .LT. -87.0) THEN
++        X1=((HT-4.5)/DBH)**B2
++      ELSE
++        X1=((HT-4.5)/DBH)**(B2*(1.0-EXP(TEXP))**EQNO2)
++      ENDIF
+       X2=EXP(B5*CRABH**B6)
+       X3=DBH**B7
+       VABH=RAT*(B1*X1*X2*X3*DBH**2*(HT-4.5))
+@@ -367,7 +376,7 @@
+       INTEGER*4 SPGRP
+       REAL*4  DBH,HT,CR,DIB,DIB1FT,CFTD,CFSH,VALU,CCVPAR(5,8),
+      1        CMVPAR(5,6),A1,A2,A3,A4,A5,EQNO1,B1,B2,B3,B4,B5,B6,B7,
+-     2        EQNO2,X1,X2,X3,VABH,VBBH,PI,HCB,CRABH,RAT,DIBD,SDIB
++     2        EQNO2,X1,X2,X3,VABH,VBBH,PI,HCB,CRABH,RAT,DIBD,SDIB,TEXP
+ C
+ C  CUBIC VOLUME - CONIFERS (8 parameters)
+ C
+@@ -438,7 +447,16 @@
+       ELSE
+          RAT=1.0-EXP(A1*(1.0-CFTD/DIB)**A2)*(CFTD/DIB)**(A3+A4*CR**A5)
+       ENDIF
+-      X1=((HT-4.5)/DBH)**(B2*(1.0-EXP(B3*DBH**B4))**EQNO2)
++C  Guard the EXP underflow: B3*DBH**B4 is below -87.3 for a large
++C  cedar (IC/RC/PY: B3=-0.639, B4=1.586, DBH > ~22 in.) and the
++C  -ffpe-trap=underflow build SIGFPEs. 1.0-EXP() is then exactly 1.0
++C  in REAL*4, so X1=(..)**B2 is what the untrapped arithmetic gives.
++      TEXP=B3*DBH**B4
++      IF(TEXP .LT. -87.0) THEN
++        X1=((HT-4.5)/DBH)**B2
++      ELSE
++        X1=((HT-4.5)/DBH)**(B2*(1.0-EXP(TEXP))**EQNO2)
++      ENDIF
+       X2=EXP(B5*CRABH**B6)
+       X3=DBH**B7
+       VABH=RAT*(B1*X1*X2*X3*DBH**2*(HT-4.5))
+@@ -467,7 +485,7 @@
+       INTEGER*4 SPGRP,ISPGRP
+       REAL*4  DBH,HT,CR,DIB,DIB1FT,CFTD,CFSH,VALU,CCVPAR(3,8),
+      1        CMVPAR(3,6),A1,A2,A3,A4,A5,EQNO1,B1,B2,B3,B4,B5,B6,B7,
+-     2        EQNO2,X1,X2,X3,VABH,VBBH,PI,HCB,CRABH,RAT,DIBD,SDIB
++     2        EQNO2,X1,X2,X3,VABH,VBBH,PI,HCB,CRABH,RAT,DIBD,SDIB,TEXP
+ C
+ C  CUBIC VOLUME - CONIFERS (3 parameters)
+ C
+@@ -539,7 +557,16 @@
+       ELSE
+          RAT=1.0-EXP(A1*(1.0-CFTD/DIB)**A2)*(CFTD/DIB)**(A3+A4*CR**A5)
+       ENDIF
+-      X1=((HT-4.5)/DBH)**(B2*(1.0-EXP(B3*DBH**B4))**EQNO2)
++C  Guard the EXP underflow: B3*DBH**B4 is below -87.3 for a large
++C  cedar (IC/RC/PY: B3=-0.639, B4=1.586, DBH > ~22 in.) and the
++C  -ffpe-trap=underflow build SIGFPEs. 1.0-EXP() is then exactly 1.0
++C  in REAL*4, so X1=(..)**B2 is what the untrapped arithmetic gives.
++      TEXP=B3*DBH**B4
++      IF(TEXP .LT. -87.0) THEN
++        X1=((HT-4.5)/DBH)**B2
++      ELSE
++        X1=((HT-4.5)/DBH)**(B2*(1.0-EXP(TEXP))**EQNO2)
++      ENDIF
+       X2=EXP(B5*CRABH**B6)
+       X3=DBH**B7
+       VABH=RAT*(B1*X1*X2*X3*DBH**2*(HT-4.5))
+@@ -809,7 +836,7 @@
+       REAL*4  LOGTD,LOGSH,LOGTA,LOGML,DOB,HT,CR,VALU
+       REAL*4  D,TLL,EX,HCB,HABH,PDIB,AA1,AA2,A3,A4,ALP,WLT,PP1,PP2,H,
+      1        DI,VOLG,NL(40,4),LVOL(40,4),TOTS(2,4),A,B,C,ROOT,MH,HM1,
+-     2        HM2
++     2        HM2,TEXP
+ C
+       D=0.0
+       TLL=0.0
+@@ -841,7 +868,16 @@
+            CALL RAP_TAPER(SPGRP,AA1,AA2,A3,A4,ALP)
+       ENDSELECT
+       WLT=(ALP*HCB-4.5)/HABH
+-      PP1=AA1+AA2*EXP(A3*(HABH/DOB)**2)
++C  Guard the EXP underflow: for a tall, slender tree A3*(HABH/DOB)**2
++C  is below -87.3 (EXP < FLT_MIN) and the -ffpe-trap=underflow build
++C  SIGFPEs. AA2*EXP() is then far below one ULP of AA1, so dropping it
++C  gives the same PP1 the untrapped arithmetic gives.
++      TEXP=A3*(HABH/DOB)**2
++      IF(TEXP .LT. -87.0) THEN
++        PP1=AA1
++      ELSE
++        PP1=AA1+AA2*EXP(TEXP)
++      ENDIF
+       PP2=A4
+       IF(PDIB.LE.LOGTD) GO TO 10
+ C

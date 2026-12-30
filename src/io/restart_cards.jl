@@ -100,10 +100,12 @@ function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
     return q
 end
 
+"The string from CACT(k) to the next zero byte (opcact.f)."
+_cact(c::FvsCommon, k::Int)::String = (a = vec(c[:CACT]); String(a[k:findnext(iszero, a, k)-1]))
 "The SQL command from CACT(k) on, in records of at most 120 characters."
 function _sql_lines(c::FvsCommon, k::Int)::Vector{String}
     k > 0 || return [";"]
-    a = vec(c[:CACT]); t = String(a[k:findnext(iszero, a, k)-1]); r = String[]
+    t = _cact(c, k); r = String[]
     while length(t) > 120
         i = findprev(i -> t[i] == ' ' && t[i-1] != ' ' && t[i+1] != ' ', 2:119, 118); i === nothing && break
         push!(r, t[1:i]); t = t[i+2:end]
@@ -127,7 +129,9 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
         t = _expr_text(c, -a); r = _wrap(t, 60)
         return (b, [rpad(rpad(kw, 10) * lpad(date, 10), 20) * r[1]; r[2:end]])
     end
+    k == 432 && c[:IACT][i, 5] == 0 && return ("", String[])                          # ADDTREES: its command line on the next record
     q = _act_prm(c, i, met); f = Any[date; q]
+    k == 432 && return (b, [_card(kw, f...), _cact(c, Int(c[:IACT][i, 5]))])
     if k == 216 || k == 215; f = Any[date; q[1:min(end, 6)]]                        # MCDEFECT, BFDEFECT
     elseif k == 120 && !isempty(q) && q[1] == 0f0; f[2] = ""                         # SETSITE without a habitat type: a 0 on the card is a code
     elseif k in _CARD_NODATE; f = Any[q...]

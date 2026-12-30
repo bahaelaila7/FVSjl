@@ -60,6 +60,7 @@ function _r_keys!(c::FvsCommon, s::StandState, code::Int)
     # CRNMULT: CRNMLT and the like are DATA of crown.f and not in the file, so what was carried out before the stop is without effect after it.
     i = [i for i in _act_order(c) if c[:IACT][i, 1] == 81]; j = [j for (j, m) in enumerate(x.multipliers) if m.kind in (:crn, :crn_done)]
     for (p, q) in zip(i, j); m = x.multipliers[q]; c[:IACT][p, 4] > 0 && (x.multipliers[q] = GrowthMultiplier(:crn_done, m.year, m.species, m.value, m.d1, m.d2, m.oneshot)); end
+    for (p, a) in zip((i for i in _act_order(c) if c[:IACT][i, 1] == 432 && c[:IACT][i, 5] != 0), e.addtrees); a.fired = c[:IACT][p, 4] != 0; end          # ADDTREES
     # SPECMULT, HTADJ: only what differs from the start values
     haskey(c, :XESMLT) && (empty!(e.spec_mult); for (i, q) in enumerate(c[:XESMLT]); q == 1f0 || (e.spec_mult[i] = q); end)
     haskey(c, :HTADJ) && (empty!(e.ht_adj); for (i, q) in enumerate(c[:HTADJ]); q == 0f0 || (e.ht_adj[i] = q); end)

@@ -2395,7 +2395,7 @@ function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
         end
         for (year, snap) in rows
             vals = Dict{String,Float32}(snap); names = [v for v in var_names if haskey(vals, v)]
-            bare("INSERT INTO FVS_Compute (CaseID,StandID,Year" * join(",$v" for v in names) * ") VALUES (?,?,?" * ",?"^length(names) * ")", Any[caseid, standid, Int(year), (Float64(vals[v]) for v in names)...])
+            bare("INSERT INTO FVS_Compute (CaseID,StandID,Year" * join(",$v" for v in names) * ") VALUES (?,?,?" * ",?"^length(names) * ")", Any[caseid, standid, year == 0 ? 1 : Int(year), (Float64(vals[v]) for v in names)...])      # OPDONE has 1 for the year 0 (opfind.f)
         end
     finally
         _dbs_close(db)

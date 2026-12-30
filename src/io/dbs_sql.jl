@@ -48,8 +48,8 @@ function dbsprssql(s::StandState, orig::AbstractString, lsched::Bool; ctx = noth
             elseif t == "VARIANT"
                 newstr *= variant_code(s.variant); kode = 1
             elseif t == "FVSCASE"
-                dbs_force_case!(s)                                   # DBSCASE(1); CASEID is a run-time UUID
-                newstr *= " " * string(s.control.case_cn); kode = 1
+                dbs_force_case!(s); c = s.control                    # DBSCASE(1); CASEID stays blank if the database cannot be opened
+                newstr *= " " * (!c.dbs_caseid_set ? "" : isempty(c.dbs_caseid) ? dbs_new_caseid(s, c.dbs_case_no) : c.dbs_caseid); kode = 1
             elseif lsched
                 ctok = first(t, 20)
                 rv, irc = 0f0, 1

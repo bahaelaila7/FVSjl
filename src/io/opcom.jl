@@ -37,10 +37,11 @@ mutable struct OpCom
     codes::IdDict{Any,Tuple{Int,Vector{Int}}}
     ifloc::Vector{Int}             # IEVNTS(·,1)
     icact::Int                     # ICACT, the next free place in CACT
+    cstr::Dict{Int,String}         # CACT: the string at a place (IACT(I,5))
 end
 OpCom() = OpCom(zeros(Int32, _OP_MAXACT, 5), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT),
                 zeros(Int32, _OP_MAXACT), zeros(Int32, MAXCYC, 2), zeros(Float32, _OP_MAXPRM), Any[], Int32[], 0,
-                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false, 1, IdDict{Any,Tuple{Int,Vector{Int}}}(), Int[], 1)
+                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false, 1, IdDict{Any,Tuple{Int,Vector{Int}}}(), Int[], 1, Dict{Int,String}())
 
 @inline _opcom(s) = (m = s.control.ev_x.mrep; m === nothing ? nothing : m.op::OpCom)
 
@@ -75,7 +76,8 @@ function op_cact!(s, str::AbstractString)
     c = rstrip(str, ' '); n = ncodeunits(c)
     dbg(s, "OPCACT") && rpt(s, "(' IN OPCACT: ICACT=',I4,' MXCACT=',I6,' LOPEVN=',L2,' IMPL=',I4,' IEPT=',I5,' CSTR=',A)",
                             o.icact, 10000, o.lopevn, o.impl, o.iept, c)
-    n + o.icact > 10000 || (o.icact += n + 1)
+    n + o.icact > 10000 && return
+    o.iact[o.lopevn ? o.iept + 1 : o.imgl - 1, 5] = o.icact; o.cstr[o.icact] = c; o.icact += n + 1
     return
 end
 

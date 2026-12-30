@@ -432,15 +432,16 @@ cycle is applied again by the next SSTAGE call). Then ICYC > 1, IBA = 2 and CCCO
 function update_cccoef!(s::StandState, iba::Integer)
     c = s.control; acts = c.acts
     icyc = Int(c.cycle) + 1
+    cyc = min(icyc, max(Int(c.ncycle_eff), 1)) - 1    # fvs.f:459, after the last cycle: no OPCSET, so OPFIND has the list of the last cycle still
     iba == 1 && mr_op_cycle!(s)                       # OPCSET (grincr.f:73) comes first
     if !(isempty(acts.ccadj) && !any(a -> a.kw == "CCADJ", c.ev_x.parms_acts))
         yrof(d) = act_year(s, d)
         todo = Any[]
         for a in acts.ccadj
-            (act_due(s, a.year) && !((Int(a.params[2]), icyc) in acts.done)) && push!(todo, ((yrof(a.year), Int(a.params[2])), a))
+            (act_due(s, a.year, cyc) && !((Int(a.params[2]), cyc + 1) in acts.done)) && push!(todo, ((yrof(a.year), Int(a.params[2])), a))
         end
         for a in c.ev_x.parms_acts
-            (a.kw == "CCADJ" && act_due(s, a.idt)) && push!(todo, ((yrof(a.idt), a.seq), a))
+            (a.kw == "CCADJ" && act_due(s, a.idt, cyc)) && push!(todo, ((yrof(a.idt), a.seq), a))
         end
         sort!(todo; by = first)
         op_find!(s, 444)
@@ -458,7 +459,7 @@ function update_cccoef!(s::StandState, iba::Integer)
                     push!(vals, x)
                 end
                 if bad
-                    errgro!(s, 21); push!(acts.done, (key[2], icyc)); op_parms!(s, a.args, nothing); continue
+                    errgro!(s, 21); push!(acts.done, (key[2], cyc + 1)); op_parms!(s, a.args, nothing); continue
                 end
                 e = ScheduledActivity(Int32(a.idt <= 0 ? run_dated(current_cycle_year(s)) : a.idt), Int32(444),
                                       (isempty(vals) ? 0f0 : vals[1], Float32(key[2]), 0f0, 0f0, 0f0, 0f0), length(vals) == 1 ? 1f0 : 0f0)
@@ -467,7 +468,7 @@ function update_cccoef!(s::StandState, iba::Integer)
                 v = vals[1]
             end
             (icyc > 1 && iba == 1) ? (c.cc_coef2 = v) : (c.cc_coef = v)
-            push!(acts.done, (todo[1][1][2], icyc))          # OPDONE(1,IDATE): the list's FIRST activity
+            push!(acts.done, (todo[1][1][2], cyc + 1))       # OPDONE(1,IDATE): the list's FIRST activity
             k == 1 && op_find!(s, 444) > 0 && op_done!(s, 1, key[1]; rank = iba == 1 ? 6 : 52)
         end
     end
@@ -1952,12 +1953,11 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         return
     end
     d1 = (windowed && pr[4]) ? Float32(v[4]) : 0f0
-    # CRNMULT's upper-DBH default is 99.0, NOT "no limit": initre.f:3439 (option 96) does
-    # `IF (ARRAY(5) .LE. 0.0) ARRAY(5)=99.0` before OPNEW stores it, so a blank or non-positive
-    # field-5 caps the band at 99 inches — trees above that get NO multiplier. The other windowed
-    # kinds (MORTMULT/FIXDG/FIXHTG/FMORTMLT) keep the open 99999 default.
+    # CRNMULT: a blank or non-positive upper DBH is filed as it is, and crown.f leaves DHI as it was then (PRM(4) > 0): the DATA
+    # value 99 (AK 999), or the limit of an earlier card. `ARRAY(5)=99.0` (vbase/initre.f, option 96) comes after OPNEW and is
+    # only echoed. The other windowed kinds (MORTMULT/FIXDG/FIXHTG/FMORTMLT) keep the open 99999 default.
     d2 = (windowed && pr[5] && Float32(v[5]) > 0f0) ? Float32(v[5]) :
-         (kind === :crn ? 99f0 : 99999f0)
+         (kind === :crn ? 0f0 : 99999f0)
     # CRNMULT field 6 = ARRAY(6), the "DUB FLAG" crown.f turns into ICFLG(ISPC) (a one-shot that
     # reverts CRNMLT to 1 after the LSTART dub). Only CRNMULT reads a 6th field.
     oneshot = kind === :crn && length(pr) >= 6 && pr[6] && Float32(v[6]) > 0f0
@@ -5463,6 +5463,8 @@ function _label_flags!(s::StandState, kw::AbstractString, erred::Bool)
     c = s.control
     if kw == "MCFDLN" || kw == "MCDEFECT" || kw == "VOLUME"; c.fia_nvb || (c.do_cuft_vol = true)
     elseif kw == "BFFDLN" || kw == "BFDEFECT" || kw == "BFVOLUME"; c.do_bdft_vol = true
+    elseif kw == "CFVOLEQU" && s.variant isa Union{BritishColumbia,Ontario}; c.do_cuft_vol = true          # canada/bc/initre.f:3287, metric/vbase/initre.f:3313; taken out in vbase/initre.f
+    elseif kw == "BFVOLEQU" && s.variant isa Union{BritishColumbia,Ontario}; c.do_bdft_vol = true          # :3363, :3389
     elseif kw == "MORTMULT" || kw == "BAMAX" || kw == "FIXMORT"; c.mort_on = true
     elseif kw == "SDIMAX" && !erred; c.mort_on = true
     end

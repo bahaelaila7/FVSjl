@@ -80,7 +80,7 @@ function _w_events!(c::FvsCommon, s::StandState)
         setstr!(c, :CTSTV5, v, i); y = get(x.compute_vars, v, nothing)
         y === nothing || isnan(y) || (c[:TSTV5][i] = y; c[:LTSTV5][i] = 1)          # NaN: not defined
     end
-    iact = c[:IACT]
+    iact = c[:IACT]; acts = Iterators.flatten((1:Int(o.imgl)-1, Int(o.iept)+1:size(iact, 1))); at5 = iact[:, 5]; iact[:, 5] .= 0
     # SQLIN, SQLOUT (101, 102): the command in CACT from IACT(I,5) to a zero byte (opcact.f)
     # A command that failed is not done; the report's store marks the first of its kind instead (`mr_op_compute!`).
     function sql!(r, defs)
@@ -104,8 +104,14 @@ function _w_events!(c::FvsCommon, s::StandState)
         defs = [y for leg in x.conditionals[evc[ev]].legs for (k, y) in leg.items if k === :compute]
         sql!(Int(a):-1:Int(b), defs)
     end
+    # ADDTREES (432): its command line
+    for i in acts
+        iact[i, 1] == 432 && at5[i] > 0 || continue
+        q = Int(val(c, :ICACT)); t = codeunits(o.cstr[at5[i]]); q + length(t) < length(c[:CACT]) || break
+        iact[i, 5] = q; copyto!(c[:CACT], q, t, 1, length(t)); c[:CACT][q+length(t)] = 0x00; setval!(c, :ICACT, q + length(t) + 1)
+    end
     # PARMS( ) as the parameters of an activity: IACT(I,2) = - the place of the codes
-    for i in Iterators.flatten((1:Int(o.imgl)-1, Int(o.iept)+1:size(iact, 1)))
+    for i in acts
         iact[i, 2] < 0 && (iact[i, 2] = -at(o.exprs[-iact[i, 2]]))
     end
     setval!(c, :LEVUSE, true)                                          # also without events: EVTSTV makes the mean annual increment

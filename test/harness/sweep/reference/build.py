@@ -9,6 +9,7 @@ The patched files go to <folder>/f, the programs to <folder>/FVS<v>. Only varian
 import sys,os,re,subprocess
 R=os.environ.get('BASE','/workspace/.fvsup/tmp/repaired1229'); T='/workspace/.fvsup/tmp/strict'; P=os.path.abspath(os.path.dirname(os.path.abspath(__file__))+'/../../../../docs/patches')+'/'
 H,vs,ps=sys.argv[1],sys.argv[2],sys.argv[3:]
+LIST={('on','fire/base/fmsvol.f'):'canada/on/fmsvol.f'}      # changes of bin/FVS<v>_sourceList.txt (livecrash_on_nvel_call_args.patch)
 V='ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws'.split()
 os.makedirs(H+'/f',exist_ok=True); touched=set()
 for p in ps:
@@ -28,7 +29,9 @@ for v in (V if vs=='all' else vs.split(',')):
     src=open(f'{T}/fvs/bin/FVS{v}_sourceList.txt').read().split(); a=[]
     for r in src:
         p=os.path.normpath('bin/'+r)
-        if p in touched: a+=[p,f'{H}/f/{p}']
+        q=LIST.get((v,p),p)
+        if q in touched: a+=[p,f'{H}/f/{q}']
+        elif q!=p: a+=[p,f'{R}/src/{q}']
     if not a:
         print(v,'not touched'); continue
     r=subprocess.run(['bash',os.path.dirname(os.path.abspath(__file__))+'/dbg.sh',v]+a,capture_output=True,text=True)

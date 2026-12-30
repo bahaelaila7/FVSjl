@@ -1,5 +1,5 @@
-# fu-1224 (2026-12-24): private FVSbc_calib guards, applied ON TOP of livecrash_bc_sthgzone.patch (+ the fm140 htgf.f V3HTG
-# guard, which the htgf.f hunk's context includes). See docs/FVS_SOURCE_BUGS.md, sections dated 2026-12-24 fu-1224.
+# fu-1224 (2026-12-24): guards for BC calibration runs. Apply livecrash_bc_htgf_sproutage.patch first: the context of the htgf.f hunk
+# includes the guard of that patch. The other files have no such condition. See docs/FVS_SOURCE_BUGS.md, sections dated 2026-12-24 fu-1224.
 diff -ru a/canada/bc/dgf.f b/canada/bc/dgf.f
 --- a/canada/bc/dgf.f
 +++ b/canada/bc/dgf.f

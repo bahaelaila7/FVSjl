@@ -212,6 +212,7 @@ function _r_opcom!(c::FvsCommon, s::StandState)
     for (i, e) in zip([i for i in axes(o.iact, 1) if o.iact[i, 2] < 0], ex)                                         # PARMS( ): FVSjl's number of the expressions
         k = -Int(o.iact[i, 2]); o.iact[i, 2] = e; o.codes[o.exprs[-e]] = (k, _codes_at(c, k))
     end
+    for i in axes(o.iact, 1); o.iact[i, 1] == 432 && (k = Int(o.iact[i, 5])) > 0 && (o.cstr[k] = _cact(c, k)); end
     return
 end
 

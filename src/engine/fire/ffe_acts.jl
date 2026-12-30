@@ -6,9 +6,9 @@
 # bucketed into the cycle that contains it (opcycl.f:58-64); a date before the first cycle belongs to cycle 1. Activities are
 # returned in date order, ties in keyword order (OPSORT), and a done one (OPDONE) is not returned again.
 
-"True when the activity date `date` falls in the current cycle of `s` (`opexpn_due`)."
-function act_due(s::StandState, date::Integer)::Bool
-    c = s.control; cyc = Int(c.cycle)
+"True when the activity date `date` falls in the current cycle of `s`, or in cycle `cyc` (0-based) (`opexpn_due`)."
+function act_due(s::StandState, date::Integer, cyc::Int = Int(s.control.cycle))::Bool
+    c = s.control
     cs = cycle_year_at(c, cyc); ce = cycle_year_at(c, cyc + 1); ce <= cs && (ce = cs + 1)
     return opexpn_due(c, date, cs, ce, cyc + 1)
 end

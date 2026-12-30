@@ -296,7 +296,7 @@ function addtrees_bridge!(s::StandState, yr::Int32, per::Int; trace::Bool = true
         # esaddt.f:116-124,177 — the command is the CMDLN with the .es1 filename appended, then SYSTEM.
         cmd = string(at.cmdln, " ", es1)
         try
-            run(pipeline(Cmd(String.(split(cmd))); stdout=devnull, stderr=devnull))
+            run(pipeline(Cmd(Sys.iswindows() ? ["cmd", "/C", cmd] : ["/bin/sh", "-c", cmd]); stdout=devnull, stderr=devnull))      # CALL SYSTEM: the command goes to the shell
         catch
             # A failed external command mirrors FVS's CALL SYSTEM returning nonzero: the .es2 may be
             # absent (nothing scheduled). Do not abort the run.
