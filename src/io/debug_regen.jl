@@ -793,7 +793,7 @@ function bm_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pctred, vigor
     end
     hk = h + htg
     (d >= (sp == 6 ? 99f0 : 3f0) || hk <= 4.5f0) && return
-    lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); icr = Float32(_rg_icr(s, i, k))
+    lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); icr = Float32(s.trees.crown_pct[i])
     if sp == 6
         dk = max((hk - 4.5f0) * 10f0 / (site - 4.5f0), 0.1f0); dkk = h < 4.5f0 ? d : max((h - 4.5f0) * 10f0 / (site - 4.5f0), 0.1f0)
     elseif sp == 11
@@ -1087,7 +1087,7 @@ function so_rg_tree!(s, i, k, sp, d, h, lestb::Bool, lskiph::Bool, pot, htgr0, c
     end
     hk = h + htg
     (d >= (sp == 11 ? 99f0 : 3f0) || hk <= 4.5f0) && return
-    lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); crk = Float32(_rg_icr(s, i, k)); hw = sp in SO_RG_HARDWOOD; bark = so_bratio(sd, sp, d)
+    lh = s.control.ht_drag_sp[sp]; ib = Int(c.ht_dbh_iabflg[sp]); crk = Float32(s.trees.crown_pct[i]); hw = sp in SO_RG_HARDWOOD; bark = so_bratio(sd, sp, d)
     if sp == 10
         dk = (hk - 8.31485f0 + 0.59200f0 * 7f0) / 3.03659f0; dkk = (h - 8.31485f0 + 0.59200f0 * 7f0) / 3.03659f0
     elseif sp == 11

@@ -50,7 +50,7 @@ apart from the cases in the next section. The FVSjl format preserves the complet
 | Stumps cut before the stop | The stumps do not sprout |
 | State of the insect models and of the white pine blister rust model | The run continues without these models. FVS gives no message; FVSjl names the model when it writes the file |
 | Dead trees of the inventory (stop point 7) | Not in the file; see the next section |
-| CRNMULT carried out before the stop | No effect on later cycles |
+| CRNMULT carried out before the stop | No effect on later cycles. A keyword file given with the restart is not read, so prepare the run before the stop: give CRNMULT with date 0, which acts in every cycle, or a second dated card for a cycle after the stop |
 | Summary rows from about cycle 11 on | The last rows are truncated |
 | Height to the top diameter (HT2TD) | 0 or the value of another stand in the tree lists |
 | SN: the ecological unit (PCOM) | Other site constants, also after a later SETSITE |

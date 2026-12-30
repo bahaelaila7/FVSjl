@@ -209,6 +209,15 @@ end
     end
 end
 
+@testset "PPE alternatives in the first cycle keep the growth measurement period" begin
+    # Cycles of 5 years, measurement of 10: a copy of the stand made in the first cycle must not take the 5 years for it (D22, ppbase/ppevmi.f:260;
+    # reference with docs/patches/ppevmi_growth_period.patch). The variant and the columns are those of the test above.
+    num(l) = (w = split(l); length(w) == 16 ? join(w[[1:5; 7:11; 13:16]], ' ') : length(w) == 18 ? join(w[[1:5; 7:8; 10; 13; 15; 17:18]], ' ') : l)
+    a, b = ppe_land_pair("v_bm_alt"; variant = variant_from_code("BM"), tre = "bmpp.tre")
+    f(x) = [num(l) for l in x if startswith(l, "ROW ")]
+    @test length(f(b)) >= 20 && f(a) == f(b)
+end
+
 @testset "PPDGF and PPREGT of CI, call by call" begin
     # CI stands grow differently now than in 2014 (other mortality), so its two routines are compared alone: the calls the program of 2014 made
     s = StandState(CentralIdaho()); h(x) = reinterpret(Float32, parse(UInt32, x; base = 16)); t = s.trees; t.n = 1

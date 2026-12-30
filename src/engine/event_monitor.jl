@@ -61,8 +61,7 @@ that is the last value that sat at the bottom of the register stack). `event=tru
 tests: an expression without a logical result leaves there what an earlier evaluation did.
 
 XREG is COMMON (OPCOM.F77): its values persist from one evaluation to the next, and an undefined operand leaves its
-register's old value in place (EVLDX GOTO 1001 does not store). That stale value is what an EVLDX function receives for
-an undefined LAST argument — algevl.f:223 checks the definedness of arguments 1..J−1 only (FVS bug, kept). The stand's
+register's old value in place (EVLDX GOTO 1001 does not store). The stand's
 register file is `ev_x.xreg`, which run_keyfile copies on to the next stand; LREG (`ev_x.lreg`, `ev_x.xureg`) likewise.
 """
 function eval_event_rc(n::EvNode, ctx::EventCtx; compute::Bool = false, event::Bool = false, tr = nothing)::Tuple{Float32,Int}
@@ -187,10 +186,10 @@ function _ev_push!(m::_EvMach, n::EvNode, ctx::EventCtx)
         k0 = m.ix - j + 1
         x = Float32[m.xu[k] ? NaN32 : m.x[k] for k in k0:m.ix]
         ctx.state === nothing || (ctx.state.control.ev_x.ldx_k0 = k0)   # EVLDX(XREG(IXSTK),…): XLDREG(k) = XREG(k0+k−1)
-        ldx = m.tr !== nothing && _dbg_isldx(_dbg_instr(m.tr)) && !any(k -> m.xu[k], k0:m.ix-1)
+        ldx = m.tr !== nothing && _dbg_isldx(_dbg_instr(m.tr)) && !any(k -> m.xu[k], k0:m.ix)
         ldx && dbg_ldx_in!(m, 400 - k0 + 1)
         r = try
-            n isa EvTime ? _ev_time(x, ctx.year) : _ev_call(n.name, x, ctx, m.x[m.ix])
+            n isa EvTime ? _ev_time(x, ctx.year) : _ev_call(n.name, x, ctx)
         catch e
             e isa EvAbort && e.irc == 2 && (m.xu[k0] = true)
             ldx && dbg_ldx_out!(m, 2, m.x[k0]); rethrow()
@@ -268,7 +267,7 @@ end
 
 # Functions of more than one argument (algevl.f:300-410; EVLDX for the stand/extension functions) on their evaluated
 # arguments (NaN32 = undefined; postfix order), deciding how undefined arguments propagate.
-function _ev_call(nm::Symbol, x::Vector{Float32}, ctx::EventCtx, xlast::Float32 = x[end])::Float32
+function _ev_call(nm::Symbol, x::Vector{Float32}, ctx::EventCtx)::Float32
     j = length(x)
     if nm === :MOD                                            # 301: AMOD; undefined argument or divisor 0 ⇒ undefined
         (j < 2 || isnan(x[1]) || isnan(x[2]) || x[2] == 0f0) && return NaN32
@@ -313,10 +312,9 @@ function _ev_call(nm::Symbol, x::Vector{Float32}, ctx::EventCtx, xlast::Float32 
         k = clamp(unsafe_trunc(Int, x[1] + 0.5f0), 1, j - 1)
         return x[k + 1]
     end
-    # 340 (algevl.f:222-227): EVLDX runs unless one of arguments 1..J−1 is undefined; the LAST argument is not checked
-    # (FVS bug, kept) and arrives as its register's stale value.
-    for k in 1:j-1; isnan(x[k]) && return NaN32; end
-    x[j] = xlast
+    # 340 (algevl.f:222-227): all the arguments must be defined, else the function is not
+    # (docs/patches/algevl_last_argument.patch: FVS leaves out the last one).
+    for k in 1:j; isnan(x[k]) && return NaN32; end
     return _ev_evldx(nm, ctx, x)
 end
 

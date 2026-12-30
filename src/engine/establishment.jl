@@ -414,8 +414,8 @@ ascending Quickersort ≡ RDPSRT on the negated key, so equal plots keep its par
 each plot are NOTEd, and up to four "best" are chosen — the two tallest (NULLing their species), then the tallest of every
 other species present, then the tallest remaining until four (or all) are chosen; height ties go to the later tree
 (`IF (HEIGHT.LT.CHEK) skip`). IESTAT = IDSDAT+20 for a chosen tree, 0 for the others noted; morts.f then exempts it from
-mortality until IY(ICYC) ≥ IESTAT. Faithful quirks: a group is processed only when the next plot starts, or at the last
-record when that record is itself noted (or the group is full) — a final record with DBH ≥ REGNBK skips the last plot.
+mortality until IY(ICYC) ≥ IESTAT. A plot is worked out when the next one starts, the last one at the last record, whatever
+its diameter (docs/patches/esfltr_last_plot.patch: in FVS a last record with DBH ≥ REGNBK leaves out the last plot).
 """
 # morts.f "FROM HERE TO STATEMENT 29 IS ESTABLISHMENT MODEL CODE" — the ESFLTR best trees (IESTAT = disturbance date + 20)
 # are immune: IESTAT is cleared once IY(ICYC) reaches it, else X = X·(1−XCHECK), XCHECK = clamp((IESTAT−IY(ICYC))/FINT, 0, 1).
@@ -459,10 +459,7 @@ function esfltr_best_trees!(s::StandState)
             end
             ibgin = Int(t.plot_id[rec])
         end
-        if nn <= 29                                         # label 190
-            t.dbh[rec] >= regnbk && continue                # GO TO 200 (skips the last-record test at 195)
-            nn += 1; note[nn] = rec
-        end
+        nn <= 29 && t.dbh[rec] < regnbk && (nn += 1; note[nn] = rec)      # label 190
         (iii == n && nn > 0) &&                             # 195: IFLAG=1, GO TO 62 → 63-181
             (sv = _esfltr_choose!(t, note, ichois, null, itall, tall, nn, nsp, idsdat, sv))
     end

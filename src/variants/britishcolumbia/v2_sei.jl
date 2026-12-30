@@ -51,8 +51,8 @@ const BC_SEI_LKOK = (Bool[false, false, false, false, false, false],
     Bool[false, false, false, false, false, false],
     Bool[false, false, false, false, false, false],
     Bool[false, false, false, false, false, false],
-    fill(false, 6),
-    Bool[false, false, false, false, false, false])   # [sp][IBECY] KAM/CAR; OC: becset.f:731 initialises LKFD twice and never LKOC ⇒ all .FALSE. (measured)
+    Bool[false, true, true, true, false, false],
+    Bool[false, false, false, false, false, false])   # [sp][IBECY] KAM/CAR; OC = FD (docs/patches/becset_other_conifer.patch: becset.f:731 names LKFD again)
 const BC_SEI_LNOK = (Bool[false, false, false, false, false, false, false, false, true],
     Bool[false, false, true, false, false, false, false, false, false],
     Bool[false, true, true, true, false, false, false, false, false],

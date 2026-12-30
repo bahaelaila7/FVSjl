@@ -1,0 +1,11 @@
+--- a/wpbr/brtreg.f
++++ b/wpbr/brtreg.f
+@@ -180,7 +180,7 @@
+ 
+   120       CONTINUE
+             IF(DEBUG) WRITE(JOSTND,*) ' EXSPECS: PRMS=',PRMS
+-            EXDMIN=PRMS(1)
++            EXDMIN=PRMS(1)*2.54
+             HTMAX(2)=PRMS(2)*30.48
+             GIRMAX=PRMS(3)
+             GIRMRT=PRMS(4)

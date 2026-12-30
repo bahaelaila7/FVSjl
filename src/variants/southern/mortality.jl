@@ -378,6 +378,30 @@ function msb_mortality!(killed, s::StandState, n::Int, fint::Float32, yr::Float3
 end
 
 """
+    _mort_bg_kill(s, v, t, i, ri_scale, b0, b1, fint, year) -> Float32
+
+Trees per acre that the background rate takes from record `i` (morts.f:520-525). A function of its own: as a closure of `mortality!` it holds the
+tree list in a box, which costs some 400 KB in each cycle (test_allocation.jl).
+"""
+@inline function _mort_bg_kill(s::StandState, v::AbstractVariant, t, i::Int, ri_scale::Float32, mort_b0::Vector{Float32}, mort_b1::Vector{Float32},
+                               fint::Float32, cur_year::Int)::Float32
+    @inbounds begin
+        pr = t.tpa[i]; pr <= 0f0 && return 0f0
+        sp = t.species[i]
+        # morts.f background-mortality rate: EXP(B0+B1·D) and (1-RI)**FINT are gfortran transcendentals — route
+        # via the C library (doctrine #8), not native openlibm, so bg_tokill matches FVS bit-for-bit.
+        ri = ri_scale / (1f0 + fexp(mort_b0[sp] + mort_b1[sp] * t.dbh[i]))   # NE halves the rate (morts.f:504)
+        # ws/morts.f:560-563, ca/morts.f:486-489: the redwood / giant-sequoia RI is floored at 0.0001 BEFORE the 0.5
+        # halving (RI=1/(1+EXP(B0+B1·D)); IF(RI.LT.0.0001) RI=0.0001; RI=0.5·RI). ri_scale is a power of two, so
+        # ri_scale/x == ri_scale·(1/x) bitwise and the floor can be applied on the unscaled rate here.
+        mort_ri_floor_sp(v, Int(sp)) && (ri / ri_scale < 0.0001f0) && (ri = ri_scale * 0.0001f0)
+        ri > 1f0 && (ri = 1f0)
+        xmort = active_mort_mult(s.control, sp, cur_year, t.dbh[i])  # 1 outside the DBH window
+        return min(pr * (1f0 - fpow(1f0 - ri, fint)) * xmort, pr)
+    end
+end
+
+"""
     mortality!(state, ::Southern; fint=5f0)
 
 Compute and apply periodic mortality, reducing `trees.tpa`. Combines background
@@ -461,21 +485,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # (morts.f:520-525: X=XMORT in [D1,D2], X=1 when the density rate is in effect).
     cur_year = current_cycle_year(s)   # IY schedule (TIMEINT/CYCLEAT-aware)
     bg_tokill = 0f0
-    @inline function bg_kill(i)
-        local pr = t.tpa[i]; pr <= 0f0 && return 0f0
-        local sp = t.species[i]
-        # morts.f background-mortality rate: EXP(B0+B1·D) and (1-RI)**FINT are gfortran transcendentals — route
-        # via the C library (doctrine #8), not native openlibm, so bg_tokill matches FVS bit-for-bit.
-        local ri = ri_scale / (1f0 + fexp(mort_b0[sp] + mort_b1[sp] * t.dbh[i]))   # NE halves the rate (morts.f:504)
-        # ws/morts.f:560-563, ca/morts.f:486-489: the redwood / giant-sequoia RI is floored at 0.0001 BEFORE the 0.5
-        # halving (RI=1/(1+EXP(B0+B1·D)); IF(RI.LT.0.0001) RI=0.0001; RI=0.5·RI). ri_scale is a power of two, so
-        # ri_scale/x == ri_scale·(1/x) bitwise and the floor can be applied on the unscaled rate here.
-        mort_ri_floor_sp(v, Int(sp)) && (ri / ri_scale < 0.0001f0) && (ri = ri_scale * 0.0001f0)
-        ri > 1f0 && (ri = 1f0)
-        local xmort = active_mort_mult(s.control, sp, cur_year, t.dbh[i])  # 1 outside the DBH window
-        return min(pr * (1f0 - fpow(1f0 - ri, fint)) * xmort, pr)
-    end
-    @inbounds for i in 1:n; bg_tokill += bg_kill(i); end
+    @inbounds for i in 1:n; bg_tokill += _mort_bg_kill(s, v, t, i, ri_scale, mort_b0, mort_b1, fint, cur_year); end
 
     msb_d10 = d10   # the converged self-thinning QMD the MSB block reads as FVS's D10 (morts.f:618)
     # MORTS QMD-convergence iteration (morts.f:184-481): solve tn10 for the
@@ -496,7 +506,7 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
         if tn10 >= 0.1f0
             _varmrt!(killed, efftr, temwk2, s, v, t, n, density_on ? max(tt - tn10, 0f0) : bg_tokill)
         else                                                         # morts.f:559: no VARMRT, the rates of the trees stay
-            for i in 1:n; killed[i] = density_on ? t.tpa[i] : bg_kill(i); end
+            for i in 1:n; killed[i] = density_on ? t.tpa[i] : _mort_bg_kill(s, v, t, i, ri_scale, mort_b0, mort_b1, fint, cur_year); end
         end
         # NO early exit when the density rate is off: morts.f runs the IPASS QMD-convergence test after EVERY
         # pass, background or density. A background pass (RN=0 ⇒ TN10=T) still recomputes D10N and, when

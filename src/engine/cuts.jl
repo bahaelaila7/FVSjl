@@ -360,9 +360,9 @@ function _cuts_prune!(s::StandState)
     return
 end
 
-# FMPRUN (fire/base/fmprun.f, every build): with FFE on, each record's pruned crown CROWNW(I,0:5)·CTCRWN(I)·P2T enters the
-# category-2 down wood of its species' decay class (foliage → litter 10, sizes 1-5) — CTCRWN is the pruned crown FRACTION
-# and FVS does not weight it by PROB(I) (kept) — then FMCROW recomputes CROWNW for the new crown ratios.
+# FMPRUN (fire/base/fmprun.f, every build): with FFE on, each record's pruned crown CROWNW(I,0:5)·CTCRWN(I)·PROB(I)·P2T enters the
+# category-2 down wood of its species' decay class (foliage → litter 10, sizes 1-5) — CTCRWN is the pruned crown FRACTION,
+# and FVS leaves PROB(I) out (docs/patches/fmprun_trees_per_acre.patch) — then FMCROW recomputes CROWNW for the new crown ratios.
 function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
     fs = s.fire; d = dbg_any(s) && dbg(s, "FMPRUN")
     d && rpt(s, "(' ENTERING FMPRUN CYCLE = ',I2,' LFMON=',L2)", dbg_icyc(s), _tr_lfmon(s))
@@ -371,7 +371,7 @@ function _fmprun!(s::StandState, ctcrwn::Vector{Float32})
     @inbounds for i in 1:t.n
         sp = Int(t.species[i])
         xv = _ffe_crownw(s, i, sp, t.dbh[i], t.height[i], Int(t.crown_pct[i]))
-        idc = ffe_dkr_cls(s, sp); x = ctcrwn[i] * _FM_P2T
+        idc = ffe_dkr_cls(s, sp); x = ctcrwn[i] * t.tpa[i] * _FM_P2T
         fs.cwd[10, 2, idc] += xv[1] * x
         for isz in 1:5; fs.cwd[isz, 2, idc] += xv[isz + 1] * x; end
         d && rpt(s, "(' I=',I4,' CTCRWN=',F5.3,' DBH=',F7.2,' ISP=',I3,' IDC=',I2,' X=',E10.4,' CROWNW=',6F9.2)", i, ctcrwn[i], t.dbh[i], sp, idc, x, xv...)
@@ -518,7 +518,6 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     rem = _NO_REMOVAL
     applied = false
     last_ic = Int32(0)                                      # ICFLAG of the last cut method processed (cuts.f:535)
-    icut = Int32(0)                                         # ICUT of the last SDI, cover or density thinning (cuts.f:791)
     # cuts.f:460 TREES=ONTCUR(7): the stand TPA before any thinning, as PCTILE summed it (smallest DBH first) — not the record-
     # order sum (MEASURED FVSie_up rdin_kw ie_o_vanish THINBTA 2003 0: TREES 41B4FC79, record order 41B4FC75 = TCUT ⇒ REMTPA 0
     # and the label-1400 rule never fired in jl).
@@ -549,7 +548,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
         ic == Int32(15) || (pst.jpnum = 0)                  # cuts.f:536 IF(ICFLAG .NE. 15) JPNUM=0
         applied = true
         last_ic = ic
-        ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true; icut = unsafe_trunc(Int32, act.params[6]))   # cuts.f:791, :797
+        ic in (Int32(10), Int32(11), Int32(14), Int32(15), Int32(16)) && (k.lpdbh = true)   # cuts.f:797
         # cuts.f:1001-1014: with all points (or more points of the group) to come, the request is marked as done before anything is found to cut.
         # JPNUM is 0 there; a THINPT is at its first point by then (label 475), and its passes set the mark themselves (`_pt_more`)
         done1 = ic != Int32(15) && (pst.lptall || (pst.lptgroup && pst.jpt < Int(s.control.ptgroup_assign[pst.grp, 1]))); k.goon = done1
@@ -562,7 +561,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
             ic == Int32(13) ? _thin_mist!(s, act) :                    # THINMIST (dwarf-mistletoe rating)
             ic == Int32(1)  ? _thin_auto!(s, act) :                    # THINAUTO (auto to normal stocking)
             ic == Int32(11) ? _thin_cc!(s, act) :                      # THINCC (crown cover)
-            ic == Int32(17) ? _thin_qfa!(s, act; icut, pst) :                     # THINQFA (Q-factor distribution)
+            ic == Int32(17) ? _thin_qfa!(s, act; pst) :                           # THINQFA (Q-factor distribution)
             ic == Int32(15) ? _thinpt_dispatch!(s, act, pst) :            # THINPT (point / all points / point group)
             (ic in (Int32(3), Int32(4), Int32(5), Int32(6))) ? _thin_sorted!(s, act) :  # BTA/ATA/BBA/ABA
             nothing
@@ -1208,7 +1207,7 @@ _pt_goes_on(s, ps::PtSeq, k::Int, jp::Int, pinv::Int) = ps.mode === :stand ? s.c
 # whose A/B move with every removal, the old Zeide-only loop over- or under-cut (IE FIA stand 3356357010690 THINSDI
 # from below: live removes 467 TPA, the old jl 462).
 function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,PtSeq} = nothing,
-                    wk4ext::Union{Nothing,Vector{Float32}} = nothing, icut0::Integer = 0)
+                    wk4ext::Union{Nothing,Vector{Float32}} = nothing)
     t = s.trees; n = t.n
     n == 0 && return nothing
     target, prm2, ispcut_f, dbhlo, dbhhi_p, icut_f = act.params
@@ -1240,7 +1239,7 @@ function _thin_sdi!(s::StandState, act::ScheduledActivity; pts::Union{Nothing,Pt
                 cuteff > 1f0 && (cuteff = 1f0)
                 if cutef1 < cuteff                                    # cuts.f:890-895
                     cutef1 = s.control.cuts.chpr = max(0f0, cuteff)
-                elseif !lspecl || icut0 > 0
+                elseif !lspecl
                     cuteff = cutef1
                 end
             else
@@ -1686,8 +1685,8 @@ end
 # ne/cutstk.f ENTRY AUTSTK (acd/cutstk.f is the same file): Solomon's NE stocking. Species → 8 groups (JJSP, :44-45; group 8
 # = the "other" species); SPTPA(g) = Σ PROB in record order; the group-8 TPA is spread over groups 1-7 in proportion to
 # their TPA (:81-84, only when Σ1..7 > 0) AND then again equally (·.14286, :89-93 — FVS falls through label 50 either
-# way); TPRED(g) = 10**(B0(g) − 1.605·LOG10(ORMSQD)) (1.0 for an empty group); RSD = Σ SPTPA/TPRED with group 4 divided by
-# TPRED(3) (:111, as written); FSTOCK = (100/RSD)·OLDTPA. ORMSQD/OLDTPA = grincr.f:291/295 (RMSQD/TPROB of the last DENSE);
+# way); TPRED(g) = 10**(B0(g) − 1.605·LOG10(ORMSQD)) (1.0 for an empty group); RSD = Σ SPTPA/TPRED (FVS divides group 4
+# by TPRED(3): docs/patches/ne_autstk_group4.patch); FSTOCK = (100/RSD)·OLDTPA. ORMSQD/OLDTPA = grincr.f:291/295 (RMSQD/TPROB of the last DENSE);
 # THINAUTO runs only when no other thinning is due (cuts.f:397-398 LNOAUT), so PROB, TPROB and RMSQD are still the pre-CUTS
 # values here. FVS BUG: SPTPA(1:8)/SPATOT are automatic locals never zeroed — the strict (stock-flag) FVSne_up dies with
 # SIGFPE at :71 on the stack garbage; the corrected semantics (zeroed per call, private oracle
@@ -1713,7 +1712,7 @@ function _autstk_ne(s::StandState, t::TreeList, n)
     @inbounds for g in 1:7; sptpa[g] = sptpa[g] + 0.14286f0 * spatot; end
     ormsqd = s.plot.old_qmd                                    # ORMSQD (COMMON, grincr.f:295)
     tpred = ntuple(g -> sptpa[g] == 0f0 ? 1f0 : powf(10f0, _NE_AUTSTK_B0[g] - 1.605f0 * log10f(ormsqd)), 7)   # :97-106
-    rsd = ((((((sptpa[1] / tpred[1] + sptpa[2] / tpred[2]) + sptpa[3] / tpred[3]) + sptpa[4] / tpred[3]) +
+    rsd = ((((((sptpa[1] / tpred[1] + sptpa[2] / tpred[2]) + sptpa[3] / tpred[3]) + sptpa[4] / tpred[4]) +
               sptpa[5] / tpred[5]) + sptpa[6] / tpred[6]) + sptpa[7] / tpred[7])                         # :110-113
     return (100f0 / rsd) * s.plot.old_tpa                              # :114-115
 end
@@ -1783,9 +1782,9 @@ _thin_cc!(s::StandState, act::ScheduledActivity) = s.trees.n == 0 ? nothing : _t
 # yielding a residual target per class (clstar2); then thins each class that has excess
 # down to its residual via the validated per-class residual path (_thindbh! for TPA/BA,
 # _thin_sdi! for SDI). aux carries QFATAR (0=BA, 1=TPA, 2=SDI).
-# `icut`: cuts.f never sets ICUT for a THINQFA (label 350 on), and the SDI target reads it (:894): the direction of the last THINSDI,
-# THINCC, THINRDEN, THINRDSL or THINPT of this call stays in force. Without one ICUT is unset (docs/FVS_SOURCE_BUGS.md) and taken as 0.
-function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0, pst::Union{Nothing,_PtState} = nothing)
+# An SDI target takes the same share of every tree of the class, as the other two do. cuts.f never sets ICUT for a THINQFA (label 350 on) but
+# reads it at :894, so in stock FVS the direction of an earlier THINSDI, THINCC, THINRDEN, THINRDSL or THINPT counts: docs/patches/cuts_thinqfa_icut_unset.patch.
+function _thin_qfa!(s::StandState, act::ScheduledActivity; pst::Union{Nothing,_PtState} = nothing)
     t = s.trees; n = t.n
     n == 0 && return nothing
     valmin, valmax_p, spec_f, qfac, diacw, tarqfa_p = act.params
@@ -1881,7 +1880,7 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; icut::Integer = 0, ps
                                            (dlo, dhi, 0f0, Float32(ispcut), ctpa_t, cba_t)); wk4ext = wk4, jpnum = jp)
         else
             _thin_sdi!(s, ScheduledActivity(act.year, Int32(10),          # CUTEF1 = CUTEFF = 1, LSPECL (cuts.f label 350)
-                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4, icut0 = icut,
+                                            (clstar2[i], 1f0, Float32(ispcut), dlo, dhi, 0f0)); wk4ext = wk4,
                        pts = jp == 0 ? nothing : PtSeq([jp], :one, 0, Int[], 0, false))
         end
         if pst !== nothing && any(k -> (tpacls1[k] * clstar1[k] - clstar2[k]) > 1f-5, i+1:ndcls)

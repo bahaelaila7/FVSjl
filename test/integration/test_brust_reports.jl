@@ -20,7 +20,7 @@ function _brr_key(id)                        # as key() of make_report_goldens.p
 end
 
 @testset "BRUST text reports vs the wpbr-linked strict oracle" begin
-    @test length(_BRR_GOLD) == 79
+    @test length(_BRR_GOLD) == 82
     given = filter(f -> endswith(f, ".db") || endswith(f, ".can"), readdir(_BRR_DIR))
     pick = Regex(get(ENV, "BRUST_CASES", "."))
     for id in sort!(collect(keys(_BRR_GOLD)); by = x -> (split(x, '/')[2], x))

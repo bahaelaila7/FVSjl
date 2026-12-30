@@ -42,16 +42,25 @@ intention is not clear is still the same as in FVS.
   EM); diameters of slender small trees (AK, NC); age of sprouts after a fire with `SNAGPBN`.
 - **Volume and biomass:** western ponderosa pine in subregion 23 (EC); Honer equations for species with a row of their own; `FIAVBC` columns of tripled trees, of OC and OP, and of stands after a stand with `FIAVBC`;
   the red alder plantation version of ORGANON.
-- **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3.
-- **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees.
+- **Crowns:** crown width of knobcone pine; crown ratios of BC stands with version 2 zones after a stand with version 3; limber pine with a very high site index (CI, IE);
+  dead trees (TT); tripled small trees (BM, SO).
+- **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees;
+  the best trees of the last point; site limits of other conifers in the Kamloops region (BC).
+- **Event Monitor:** a function whose last argument is undefined has no value.
 - **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
-- **Economics:** a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species.
-- **Fire and fuels:** `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel model 106; the snag and fuel cards for a species group; moisture columns of
+- **Economics:** harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
+  in the search for the rate of return.
+- **Thinning:** `THINQFA` with an SDI target after another thinning of the same cycle takes an equal share of each class and counts the trees that are left;
+  `THINAUTO` in NE with paper birch.
+- **Blister rust:** the canker status of all host species; `DEVFACT` and `STOCK` for the second host; the smallest diameter of a dated `EXSPECS`; the diameter classes of the
+  report; the trees per acre of tripled records.
+- **Stand Visualization:** the number of logs from trees that a fire killed, with tripled records.
+- **Fire and fuels:** crowns pruned with `PRUNE` enter the fuels for all trees of the record; `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel models of spruce and larch stands (EC); fuel model 106; the snag and fuel cards for a species group; moisture columns of
   `FVS_PotFire_Cond_Metric` (BC, ON).
 - **Stop and restart:** a stop in the first cycle no longer changes the growth measurement period, and with it diameter growth and mortality.
 - **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning; `CRNMULT` and `CALBSTAT` act only on their
   own stand; the year of spore infections in the root disease model.
-- **Mistletoe (BC):** the spread model no longer stops the run on a value that was never set.
+- **Mistletoe (BC):** the diameter classes of the report; the spread model no longer stops the run on a value that was never set.
 - **Tables and reports:** `FVS_Climate` and `FVS_DM_Stnd_Sum_Metric` contain all cycles; `STANDIN`, `%FVSCASE%`, Event Monitor names and long commands in user SQL; status of point thinnings; several echo lines; names of output
   files, and of the tree data file that is read, when the keyword file is given without its extension.
 - **Library interface:** the attributes `agmd`, `plotsize` and `bapctile`, and plot size and cutting code of added trees.

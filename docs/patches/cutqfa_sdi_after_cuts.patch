@@ -1,0 +1,11 @@
+--- a/base/cutqfa.f
++++ b/base/cutqfa.f
+@@ -131,7 +131,7 @@
+ C
+       ELSE
+         CALL SDICLS (ISPCUT,DCLS(I)-DIACW/2.,DCLS(I)+DIACW/2.,
+-     &               1,SDIC,SDIC2,A,B,0)
++     &               2,SDIC,SDIC2,A,B,0)
+         IF(LZEIDE)THEN
+           IF(TPACLS(I,1).GT.0)THEN
+             CLSTAR(I,1)=SDIC2/TPACLS(I,1)

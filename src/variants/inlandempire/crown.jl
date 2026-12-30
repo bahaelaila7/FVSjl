@@ -35,10 +35,10 @@ end
 end
 
 # ie/crown.f:177-180 RMAIAS/RMAILM — stand MAI constants for the UTTVAR (aspen-group) DUBSCR TMAI term.
-# RMAIAS = min(ADJMAI(746, SITEAR(18), 10), 128); RMAILM = ADJMAI(101, SITEAR(13), 10). (crown.f's RMAILM>128
-# guard is the well-known `RMAI=128` typo — it never caps RMAILM — so RMAILM is left uncapped, faithfully.)
+# RMAIAS = min(ADJMAI(746, SITEAR(18), 10), 128); RMAILM = min(ADJMAI(101, SITEAR(13), 10), 128)
+# (docs/patches/crown_lm_mai_limit.patch: crown.f:180 stores the limit in RMAI).
 _ie_rmai_as(s::StandState)::Float32 = (r = _adjmai(746, s.plot.sp_site_index[18], 10f0); r > 128f0 ? 128f0 : r)
-_ie_rmai_lm(s::StandState)::Float32 = _adjmai(101, s.plot.sp_site_index[13], 10f0)
+_ie_rmai_lm(s::StandState)::Float32 = (r = _adjmai(101, s.plot.sp_site_index[13], 10f0); r > 128f0 ? 128f0 : r)
 
 """
     crown_ratio_update!(s, ::InlandEmpire; fint, lstart, crown_sdi, ...)

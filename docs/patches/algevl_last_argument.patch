@@ -1,0 +1,11 @@
+--- a/base/algevl.f
++++ b/base/algevl.f
+@@ -469,7 +469,7 @@
+ C
+ C     ALL THE ARGUMENTS MUST BE DEFINED.
+ C
+-      DO 345 NDC=(IXSTK+1),(IXSTK+J-1)
++      DO 345 NDC=(IXSTK+1),(IXSTK+J)
+       LREG(MXL-IXSTK+1)=LREG(MXL-NDC+2)
+       IF (LREG(MXL-IXSTK+1)) GOTO 1000
+   345 CONTINUE

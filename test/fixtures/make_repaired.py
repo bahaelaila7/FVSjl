@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Goldens of the older fixtures that have no make_goldens.py of their own, from the repaired reference (FVS with the corrections of docs/patches that FVSjl has; docs/testing/FINAL_SWEEP.md).
 Run from this directory:  FVS_REPAIRED=<folder of FVS<v>> python3 make_repaired.py [set ...]
-Every set runs its key files as the test does and rewrites a golden only if a row changed: timeint5, svs_engine, treeszcp, kwgap, westside_volume, escprs, tiered_ti10, mainout."""
+Every set runs its key files as the test does and rewrites a golden only if a row changed: timeint5, svs_engine, treeszcp, kwgap, westside_volume, escprs, tiered_ti10, mainout;
+and cells:<folder>[:<cases>] for the folders of the tiered suite and of the keyword cases (see `cells`)."""
 import csv, glob, os, re, shutil, sqlite3, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref4'); PROJECT = os.path.abspath(HERE + '/../..')
 
@@ -64,6 +65,23 @@ def tiered_ti10():
         if v == 'oc': subprocess.run(['julia', '--startup-file=no', f'--project={PROJECT}', '-e', j], check=True)
         for c in sorted(glob.glob(s + '.*.csv')): v == 'oc' and put(c, text(f"{d}/{c.split('.')[-2]}.csv"))
 
+def cells(folder, pattern='.'):
+    """cells:<folder>[:<regular expression>], for example cells:tiered/bc:mistletoe or cells:kwcov_on/on: the .live.sum and the tables of each key file."""
+    v = os.path.basename(folder); base = f'{HERE}/{folder}'; w = tempfile.mkdtemp(); done = {}
+    for k in sorted(glob.glob(base + '/*.key')):
+        s = os.path.basename(k)[:-4]
+        if not re.search(pattern, s) or not os.path.exists(f'{base}/{s}.live.sum') or text(f'{base}/{s}.live.sum').startswith('#'): continue
+        done[s] = run(v, text(k), [f for f in (base + '/stands.db', f'{base}/{s}.tre', f'{base}/{s}.trl') if os.path.exists(f)])
+        put(f'{base}/{s}.live.sum', '\n'.join(rows(text(done[s] + '/s.sum'))) + '\n', key=rows)
+    open(w + '/list', 'w').write(''.join(f'{s}\t{d}\n' for s, d in done.items()))
+    j = f'''include("{HERE}/../harness/tiered/tiered_common.jl"); for l in eachline("{w}/list"); s, d = split(l, '\\t'); isfile("$d/out.db") || continue
+        for x in db_tables("$d/out.db"); h, r = db_table_rows("$d/out.db", x); write_csv("$d/$x.csv", h, r); end; end'''
+    subprocess.run(['julia', '--startup-file=no', f'--project={PROJECT}', '-e', j], check=True)
+    for s, d in done.items():
+        for c in sorted(glob.glob(f'{base}/{s}.*.csv')):
+            n = c.split('.')[-2]; put(c, text(f'{d}/{n}.csv')) if os.path.exists(f'{d}/{n}.csv') else print(s, n, 'not in the reference')
+        shutil.rmtree(d)
+
 OTHER = r'(br|df|mp|bw|tm|cf|un)\d$'                # blister rust, insects, CFIM and the like: from the programs that echo_ext/make_golden.py names
 
 def mainout():
@@ -93,4 +111,4 @@ def mainout():
             open(g, 'w', encoding='latin-1', newline='').write(old)
 
 if __name__ == '__main__':
-    for s in sys.argv[1:] or ['timeint5', 'svs_engine', 'treeszcp', 'kwgap', 'westside_volume', 'escprs', 'tiered_ti10', 'mainout']: print('==', s); globals()[s]()
+    for s in sys.argv[1:] or ['timeint5', 'svs_engine', 'treeszcp', 'kwgap', 'westside_volume', 'escprs', 'tiered_ti10', 'mainout']: print('==', s); f, *a = s.split(':'); globals()[f](*a)

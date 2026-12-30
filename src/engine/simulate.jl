@@ -590,8 +590,8 @@ end
 Recompute the per-cycle stand density quantities the growth models read:
 basal area, average dominant height (AVH), and per-point basal area (PTBAA).
 """
-function compute_density!(s::StandState; cratet_ind::Bool = false)
-    mbacal!(s)
+function compute_density!(s::StandState; cratet_ind::Bool = false, site::Bool = true)
+    site && mbacal!(s)
     s.plot.basal_area = stand_ba(s)
     s.plot.avg_height = stand_top_height(s; cratet_ind = cratet_ind)
     # RMSQD (stand quadratic mean diameter, inches) — DENSE computes it into COMMON (dense.f:250) and the growth models read

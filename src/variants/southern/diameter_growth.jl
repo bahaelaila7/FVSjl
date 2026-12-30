@@ -560,7 +560,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     _ht_swap = _cratet_predub_ccf(s.variant) && length(s.calib.cratet_ht_in) == t.n
     _ht_saved = _ht_swap ? t.height[1:t.n] : Float32[]
     _ht_swap && @inbounds(for i in 1:t.n; t.height[i] = s.calib.cratet_ht_in[i]; end)
-    compute_density!(s)                       # past-stand BA/AVH/point_ba/PCT
+    compute_density!(s; site = nlive > 0)     # past-stand BA/AVH/point_ba/PCT; MBACAL (mbacal.f:47, :54) counts living trees only
     _ht_swap && @inbounds(for i in 1:t.n; t.height[i] = _ht_saved[i]; end)
     # TT REGCAL: TEMBA/TEMCCF (=BA/RELDEN) and PCCF of tt/cratet.f:243's backdating DENSE (AVH is AVHT40's, :653)
     _tt_cal && (_tt_bd_ba = s.plot.basal_area; _tt_bd_ccf = stand_ccf(s); _tt_bd_pccf = copy(s.density.point_ccf))

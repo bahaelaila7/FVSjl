@@ -1,31 +1,3 @@
-diff --git a/base/triple.f b/base/triple.f
---- a/base/triple.f
-+++ b/base/triple.f
-@@ -136,7 +136,7 @@
- C----------
- C     CALL BLISTER RUST SUBROUTINE TO TRIPLE BLISTER RUST TREELIST.
- C----------
--      CALL BRTRIP (ITFN,I,0.6)
-+      CALL BRTRIP (I,I,0.6)
- C----------
- C     CALL BEETLE MODEL TO TRIPLE BEETLE MODEL PARAMETERS
- C----------
-diff --git a/wpbr/brcsta.f b/wpbr/brcsta.f
---- a/wpbr/brcsta.f
-+++ b/wpbr/brcsta.f
-@@ -116,9 +116,9 @@
- 
-       IF(DEBUG) WRITE(JOSTND,*) ' IN BRCSTA: PROCESSING SPECIES: ',I3
- 
--      I1=ISCT(1,1)
-+      I1=ISCT(I3,1)
-       IF(I1.EQ.0) GO TO 475
--      I2=ISCT(1,2)
-+      I2=ISCT(I3,2)
- 
- C.... Top of tree loop.
- 
-diff --git a/wpbr/brin.f b/wpbr/brin.f
 --- a/wpbr/brin.f
 +++ b/wpbr/brin.f
 @@ -892,7 +892,7 @@
@@ -100,7 +72,18 @@ diff --git a/wpbr/brin.f b/wpbr/brin.f
        ELSE
           IF(LKECHO)WRITE(JOSTND,1320) NSP(KSP,1)(1:2), (PRMS(I),I=2,5)
        ENDIF
-@@ -1172,16 +1172,16 @@
+@@ -1162,6 +1162,10 @@
+       IF(LNOTBK(1)) IDT=INT(ARRAY(1))
+       ITSP=IFIX(ARRAY(2))
+       ICLS=IFIX(ARRAY(3))
++      IF(ITSP.LT.1 .OR. ITSP.GT.MAXSP) THEN
++         ITSP=1
++         ICLS=0
++      ENDIF
+       IF(ICLS.GE.1 .AND. ICLS.LE.4 .AND. BRSPM(ITSP).NE.0) THEN
+          CONTINUE
+       ELSE
+@@ -1172,16 +1176,16 @@
  
        PRMS(1)=ARRAY(2)
        PRMS(2)=ARRAY(3)
@@ -121,27 +104,3 @@ diff --git a/wpbr/brin.f b/wpbr/brin.f
              PRMS(4)=ARRAY(5)
           ENDIF
        ELSE
-diff --git a/wpbr/brstat.f b/wpbr/brstat.f
---- a/wpbr/brstat.f
-+++ b/wpbr/brstat.f
-@@ -118,7 +118,7 @@
- 
-          J=IND1(K)
-          PROBJ=PROB(J)
--         CURDBH=DBH(K)
-+         CURDBH=DBH(J)
- 
-          IF(DEBUG) WRITE(JOSTND,*) 'IN BRSTAT: J=',J,
-      &   ' BRSPC=',BRSPC(I4),' PROBJ=',PROBJ,' CURDBH =',CURDBH,
-diff --git a/wpbr/brtreg.f b/wpbr/brtreg.f
---- a/wpbr/brtreg.f
-+++ b/wpbr/brtreg.f
-@@ -180,7 +180,7 @@
- 
-   120       CONTINUE
-             IF(DEBUG) WRITE(JOSTND,*) ' EXSPECS: PRMS=',PRMS
--            EXDMIN=PRMS(1)
-+            EXDMIN=PRMS(1)*2.54
-             HTMAX(2)=PRMS(2)*30.48
-             GIRMAX=PRMS(3)
-             GIRMRT=PRMS(4)

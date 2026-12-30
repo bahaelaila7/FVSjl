@@ -1,0 +1,89 @@
+--- a/bm/regent.f
++++ b/bm/regent.f
+@@ -457,14 +457,14 @@
+           IF(TPCCF.GT.300.0) TPCCF=300.0
+           IF(TPCCF.LT.25.0) TPCCF=25.0
+ C
+-          CR = REAL(ICR(K))
++          CR = REAL(ICR(I))
+           HLESS4 = H - 4.5
+           DLESS3 = 0.000231*HLESS4*CR - 0.00005 * HLESS4 * TPCCF
+      &     + 0.001711 * CR + 0.17023 * HLESS4
+           DKK = DLESS3 + 0.3
+ C
+           IF(DEBUG)WRITE(JOSTND,*)'SMDGF CALL PARMS- ,I,ISPC,H,CR,',
+-     &    'TPCCF,DKK= ',I,ISPC,H,REAL(ICR(K)),TPCCF,DKK
++     &    'TPCCF,DKK= ',I,ISPC,H,REAL(ICR(I)),TPCCF,DKK
+ C----------
+ C  PPCCF IS A PROPORTIONAL ADJUSTMENT FOR POINT CCF VALUES BASED ON
+ C  CHANGE IN STAND CCF FOR THE SUBCYCLE.
+@@ -475,7 +475,7 @@
+           DK = DLESS3 + 0.3
+ 
+           IF(DEBUG)WRITE(JOSTND,*)'SMDGF CALL PARMS- ,I,ISPC,HK,CR,',
+-     &    'PCCF(IPCCF),DKK= ',I,ISPC,HK,REAL(ICR(K)),PCCF(IPCCF),DK
++     &    'PCCF(IPCCF),DKK= ',I,ISPC,HK,REAL(ICR(I)),PCCF(IPCCF),DK
+ C----------
+ C  SPECIES FROM WC VARIANT
+ C  SET DDUM = 1 IF THIS IS A MANAGED STAND
+@@ -489,7 +489,7 @@
+ C      DKK  = DIAMETER AT THE START OF THE PROJECTION
+ C   DAT45  = DIAMETER AT 4.5 FEET PREDICTED FROM EQUATION.
+ C----------
+-          CRCODE = REAL(ICR(K))/10.0
++          CRCODE = REAL(ICR(I))/10.0
+           ALHT = ALOG(H)
+           ALHK = ALOG(HK)
+           SELECT CASE (ISPC)
+--- a/so/regent.f
++++ b/so/regent.f
+@@ -490,32 +490,32 @@
+           IF(TPCCF.GT.300.0) TPCCF=300.0
+           IF(TPCCF.LT.25.0) TPCCF=25.0
+ C
+-C         USES WB EQ FROM EM/SMDGF(1,H,REAL(ICR(K)),TPCCF,DKK)
++C         USES WB EQ FROM EM/SMDGF(1,H,REAL(ICR(I)),TPCCF,DKK)
+ C
+           HLESS4 = H - 4.5
+-          DLESS3 = 0.000231 * HLESS4*REAL(ICR(K))
++          DLESS3 = 0.000231 * HLESS4*REAL(ICR(I))
+      &     - 0.00005 * HLESS4 * TPCCF
+-     &     + 0.001711 * REAL(ICR(K))
++     &     + 0.001711 * REAL(ICR(I))
+      &     + 0.17023 * HLESS4
+           DKK = DLESS3 + 0.3
+ C
+           IF(DEBUG)WRITE(JOSTND,*)'I,ISPC,H,CR,TPCCF,DKK= ',
+-     &     I,ISPC,H,REAL(ICR(K)),TPCCF,DKK
++     &     I,ISPC,H,REAL(ICR(I)),TPCCF,DKK
+ C----------
+ C  PPCCF IS A PROPORTIONAL ADJUSTMENT FOR POINT CCF VALUES BASED ON
+ C  CHANGE IN STAND CCF FOR THE SUBCYCLE.
+ C----------
+-C         USES WB EQ FROM EM/CALL SMDGF(1,HK,REAL(ICR(K)),TPCCF,DK)
++C         USES WB EQ FROM EM/CALL SMDGF(1,HK,REAL(ICR(I)),TPCCF,DK)
+ C
+           HLESS4 = HK - 4.5
+-          DLESS3 = 0.000231 * HLESS4*REAL(ICR(K))
++          DLESS3 = 0.000231 * HLESS4*REAL(ICR(I))
+      &     - 0.00005 * HLESS4 * TPCCF
+-     &     + 0.001711 * REAL(ICR(K))
++     &     + 0.001711 * REAL(ICR(I))
+      &     + 0.17023 * HLESS4
+           DK = DLESS3 + 0.3
+ C
+           IF(DEBUG)WRITE(JOSTND,*)'SMDGF CALL PARMS- ,I,ISPC,HK,CR,
+-     &    PCCF(IPCCF),DKK= ',I,ISPC,HK,REAL(ICR(K)),PCCF(IPCCF),DK
++     &    PCCF(IPCCF),DKK= ',I,ISPC,HK,REAL(ICR(I)),PCCF(IPCCF),DK
+ C
+         CASE(15,19:23,25,26,28:31,33)
+ C----------
+@@ -530,7 +530,7 @@
+ C      DKK  = DIAMETER AT THE START OF THE PROJECTION
+ C   DAT45  = DIAMETER AT 4.5 FEET PREDICTED FROM EQUATION.
+ C----------
+-          CRCODE = REAL(ICR(K))/10.0
++          CRCODE = REAL(ICR(I))/10.0
+           ALHT = ALOG(H)
+           ALHK = ALOG(HK)
+           DAT45 = RDCON(ISPC) + RDCR(ISPC)*CRCODE

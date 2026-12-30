@@ -1,0 +1,11 @@
+--- a/metric/newmist/misprt.f
++++ b/metric/newmist/misprt.f
+@@ -489,7 +489,7 @@
+ C        other models; 0-2.9, 3.0-4.9, etc.
+ 
+          IVAL = IFIX(DBH(ITREE)*INtoCM)
+-         IDBH = IVAL / 5 + MOD(IVAL,5)
++         IDBH = IVAL / 5 + 1
+          IDBH = MAX(1,MIN(20,IDBH))
+          P    = PROB(ITREE)
+          IDMR = IMIST(ITREE)

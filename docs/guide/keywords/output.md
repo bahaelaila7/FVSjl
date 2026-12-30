@@ -309,7 +309,7 @@ Input and user-defined SQL:
 | `DSNOUT` / `DSNIN` | Next record: name of the output / input database. The output name cannot be changed once a table has been opened. |
 | `STANDSQL`, `TREESQL` | Next records, up to `ENDSQL`: the query that gives the stand, the trees. Column names are those of `FVS_StandInit` and `FVS_TreeInit`. |
 | `SQLOUT`, `SQLIN` | Next records, up to `ENDSQL`: a command for the output / input database. (1) blank = run now, otherwise the date at which it runs. A query of the input database sets Event Monitor variables with the names of its columns. |
-| `STANDIN` | Next records, up to `ENDSQL`: names of columns to read from `FVS_StandInit` for this stand and inventory year. In stock FVS the generated query never succeeds, so the keyword has no effect; FVSjl behaves in the same way. |
+| `STANDIN` | Next records, up to `ENDSQL`: names of columns to read from `FVS_StandInit` for this stand and inventory year. In stock FVS the generated query never succeeds and the keyword has no effect; FVSjl carries it out. |
 | `DRIVERS`, `DSNESTAB` | No longer supported by FVS. No effect. |
 
 ```text

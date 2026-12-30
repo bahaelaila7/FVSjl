@@ -70,6 +70,7 @@ cases('ak', 'persist'); cases('nc', 'persist', 'nocal_out')
 CASES['ie_dead'] = st('303115495489998', CA + CH + K('THINAUTO', 2, 0), 4)                        # dead trees only: DGDRIV is called twice; then FULSTK 0
 SI = 'COMPUTE            0\nWHERE = SITE\nEND\nIF\nSITE GT 50\nTHEN\n' + K('THINBBA', 0, 60) + 'ENDIF\n'
 SG = 'SPGROUP   PINES\nLP PP\n'
+CASES['kt_dead'] = st('3021216010690', CA, 3).replace('SELECT * FROM FVS_TREEINIT_COND', 'SELECT STAND_CN, PLOT_ID, TREE_ID, TREE_COUNT, 8 AS HISTORY,\nSPECIES, DIAMETER, HT, CRRATIO FROM FVS_TREEINIT_COND')   # dead trees only: no site species before the calibration
 CASES['kt_site_out'] = (st('196396140020004', CA + K('SITECODE', 0, 90) + SI, 3) + st('3021216010690', CA + K('SITECODE', 0, 90.6) + SI + K('SETSITE', 2, None, None, 0, 80), 4)
                         + bare('BARE', CA + SG + SI + K('SETSITE', 2, None, None, 'PINES', 70) + 'ESTAB\n' + K('PLANT', 1, 2, 300) + 'END\n', 4)
                         + bare('BARE2', CA + SG + SI + K('SETSITE', 1, None, None, 'PINES', 70) + 'ESTAB\n' + K('PLANT', 2, 2, 300) + 'END\n', 4))   # MBACAL's site species

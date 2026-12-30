@@ -1430,9 +1430,9 @@ in object order. No-op for ≤ 1 object.
 """
 function svs_svtrip!(s::StandState, nlive::Integer)
     sv = s.svs; sv isa SVSState || return nothing
-    @inbounds for i in 1:nlive                                           # FMTRIP (triple.f:116 ×.25, ×.15, then :147
-        sv.fmprob[nlive + 2i - 1] = sv.fmprob[i] * 0.25f0                # passes ITFN not I: the LOWER copy gets ×.6
-        sv.fmprob[nlive + 2i] = sv.fmprob[i] * 0.6f0                     # and the central record keeps all of it)
+    @inbounds for i in 1:nlive                                           # FMTRIP: 0.25, 0.15, and 0.6 for the original. Stock triple.f:147 names the
+        sv.fmprob[nlive + 2i - 1] = sv.fmprob[i] * 0.25f0                # lower copy for the 0.6: docs/patches/triple_central_record.patch
+        sv.fmprob[nlive + 2i] = sv.fmprob[i] * 0.15f0; sv.fmprob[i] *= 0.6f0
     end
     for i in 1:nlive
         itr = (i, nlive + 2i - 1, nlive + 2i)

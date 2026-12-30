@@ -133,7 +133,7 @@ end
 # jump to 23 after their XDWT blend (no DGBND). DBH(K)=D for every slot (dgdriv.f tripling copies DBH(I)).
 function _so_regent_dg(s::StandState, sp::Int, ifor::Int, d::Float32, h::Float32, htg::Float32, icr::Float32,
                        si_raw::Float32, bkpt::Float32, scale::Float32, scale2::Float32, dgmx::Float32,
-                       dglt::Float32, xrdgro::Float32, i::Int, icr_i::Float32)
+                       dglt::Float32, xrdgro::Float32, i::Int)
     t = s.trees; sd = s.coef.species
     d >= bkpt && return (-1f0, dglt)
     hk = h + htg
@@ -156,7 +156,7 @@ function _so_regent_dg(s::StandState, sp::Int, ifor::Int, d::Float32, h::Float32
         hlk = hk - 4.5f0
         dk = 0.000231f0*hlk*icr - 0.00005f0*hlk*tpccf + 0.001711f0*icr + 0.17023f0*hlk + 0.3f0
     elseif ht_calibrated(s, sp)                        # NOHTDREG with a fitted AA (IABFLG=0)
-        dk, dkk = _so_calibrated_dk_dkk(s, sp, d, h, hk, icr_i)   # JCR comes from ICR(I) for every slot (regent.f:296)
+        dk, dkk = _so_calibrated_dk_dkk(s, sp, d, h, hk, icr)   # JCR comes from ICR(I) for every slot (regent.f:296)
     elseif sp == 24                                    # AS — HT1(24)/HT2(24) ln-form (GOTO 300, no override)
         dk = (SO_RG_HT2_24/(flog(hk - 4.5f0) - SO_RG_HT1_24)) - 1f0
         dkk = h <= 4.5f0 ? d : (SO_RG_HT2_24/(flog(h - 4.5f0) - SO_RG_HT1_24)) - 1f0
@@ -272,13 +272,9 @@ function small_tree_growth!(s::StandState, stash, ::SouthCentralOregon; fint::Fl
             htg = htgr*(1f0 - xwt) + xwt*lthg
             htg < 0.1f0 && (htg = 0.1f0)
             (h + htg > cap) && (htg = max(cap - h, 0.1f0))
-            # WB DK/DKK read ICR(K) (so/regent.f:494-512). A tripled copy K = ITRN+2I−2+L is the copy's FUTURE slot, which
-            # TRIPLE fills only later ⇒ FVS reads that slot's current contents: 0 if never used, else what TREDEL left
-            # (t.stale_icr) — the same quirk as bm/regent.f (MEASURED FVSso_g16 15184869010497 2020 WB K=416: ICR 0).
-            icrk = l == 0 ? icr : Float32(t.stale_icr[n + 2i - 2 + l])
             tr && so_rg_tree!(s, i, l == 0 ? i : n + 2i - 2 + l, sp, d, h, false, false, pothtg, htgr0, con, xrhgro, xrdgro, fnt, zzran, lthg, dglt, htg,
                               s.density.point_ccf[Int(t.plot_id[i])], avh)
-            dbhk, dg = _so_regent_dg(s, sp, ifor, d, h, htg, icrk, si_raw, bkpt, scale, scale2, dgmx, dglt, xrdgro, i, icr)
+            dbhk, dg = _so_regent_dg(s, sp, ifor, d, h, htg, icr, si_raw, bkpt, scale, scale2, dgmx, dglt, xrdgro, i)
             if l == 0
                 t.ht_growth[i] = htg; t.diam_growth[i] = dg
                 dbhk >= 0f0 && (t.dbh[i] = dbhk)

@@ -134,8 +134,8 @@ mutable struct TreeList
     ffe_oldcrw::Matrix{Float32}  # 5 woody crown-lift sizes                (OLDCRW)
     # Per-SLOT (not per-record; never copied by copy_tree!) shadow of FVS's ICR storage ABOVE ITRN: the value
     # a vacated live slot keeps after TREDEL (tredel.f moves the last live record into a hole; the end slot's old
-    # contents stay), 0 for a slot never used. bm/regent.f reads ICR(K) of a tripled copy's FUTURE slot K before
-    # TRIPLE fills it (see small_tree_growth!(::BlueMountains)).
+    # contents stay), 0 for a slot never used. The DEBUG lines of REGENT print ICR(K) of a tripled copy's
+    # FUTURE slot K, before TRIPLE fills it.
     stale_icr::Vector{Int32}
     # Same per-SLOT shadow for HT: the DEBUG lines of REGENT print HT(K) of a tripled copy's FUTURE slot, i.e. the height
     # TREDEL left there (0 if never used).
@@ -361,7 +361,7 @@ stand starts (initre.f:479 clears DEFECT only), so every slot this stand has not
 stand left there: its record's value for a slot ≤ its final ITRN, else its own leftover. The per-slot shadows (`stale_*`)
 start with that. `own_tail`: INTREE used slot ITRN+1 for a last record that did not stay live, and left there (`ingest_tree_records!`)
 0 for a dead one (intree.f:591-610), a rejected one's own HT, ICR and DBH (GO TO 30).
-Readers: rd/rdpr.f:215 (WK1), dbstrls.f's dead rows (PCT), {bm,so}/regent.f (ICR), htgf.f's SIZCAP
+Readers: rd/rdpr.f:215 (WK1), dbstrls.f's dead rows (PCT), {ci,kt,tt,ut}/regent.f's DEBUG lines (ICR), htgf.f's SIZCAP
 test (HT); fmcba's DBH(14).
 """
 function carry_tree_slots!(t::TreeList, prev::TreeList; own_tail::Bool = false)

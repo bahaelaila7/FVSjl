@@ -95,12 +95,12 @@ function _tr_ibrtid(s, i::Int)::Int
     return id >= 10_000_000 || id in s.wpbr.cankid ? id : 0
 end
 
-# brcsta.f:105-117, :297: the cankers as BRCSTA leaves them; the trees are those of species 1, once for each host species (sic).
+# brcsta.f:105-117, :297: the cankers as BRCSTA leaves them, by host species.
 function _tr_brcsta(s, w, prht::Float32, exht::Float32)
-    t = s.trees; a = [i for i in 1:t.n if t.species[i] == 1]; sort!(a; by = i -> t.sort_key[i])
+    t = s.trees
     for sp in eachindex(w.brspm)
         w.brspm[sp] == 0 && continue
-        rptl(s, " IN BRCSTA: PROCESSING SPECIES: ", sp)
+        rptl(s, " IN BRCSTA: PROCESSING SPECIES: ", sp); a = [i for i in 1:t.n if t.species[i] == sp]; sort!(a; by = i -> t.sort_key[i])
         for i in a
             r = i <= length(w.slots) ? w.slots[i] : nothing; r === nothing && continue
             ph = min(_wf(_wf(w.htprpr * t.height[i]) * 30.48f0), prht)

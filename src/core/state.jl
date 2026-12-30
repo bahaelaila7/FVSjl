@@ -2112,7 +2112,7 @@ mutable struct EconCalc
     no_output_tables::Bool     # noOutputTables (NOTABLE 1)
     no_log_stock_table::Bool   # noLogStockTable (NOTABLE 1/2)
     pct_min_dbh::Float32       # pctMinDbh (PCTSPEC)
-    pct_min_units::Int32       # pctMinUnits (PCTSPEC; 0 ⇒ harvests are NOT valued, eccalc.f:210)
+    pct_min_units::Int32       # pctMinUnits (PCTSPEC; 0: none, every harvest is a commercial one)
     pct_min_volume::Float32    # pctMinVolume
     is_first_econ::Bool        # isFirstEcon
     ann_cost::Vector{EconAmtKw}

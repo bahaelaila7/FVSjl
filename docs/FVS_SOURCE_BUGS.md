@@ -419,7 +419,7 @@ read at :83/:90 for the same reason.
 **Fix** — `docs/patches/livecrash_ne_autstk_uninit.patch` (`patch -p1`-clean on upstream-1220; applies to acd/cutstk.f with the
 path changed): zero `SPTPA(1:8)` and `SPATOT` at the ENTRY, next to the existing TPRED loop. Nothing else is changed — in
 particular the group-8 TPA is still spread twice (proportionally at :81-84 and then equally at :89-93, because label 50 is
-fallen through) and group 4 is still divided by `TPRED(3)` (:111); both are as written and are reproduced.
+fallen through) which is as written and is reproduced. The divisor of group 4 (:111) has a patch and a section of its own since 2026-12-30.
 
 **Private oracle.** `/workspace/.fvsup/tmp/ne_autstk/FVSne_autstk` (sha256 5d32c29a…), built by
 `/workspace/.fvsup/tmp/ne_autstk/build.sh ne` from the FVSne_up objects: the unchanged relink reproduces FVSne_up's sha256,
@@ -2255,15 +2255,8 @@ FVS behaviour that FVSjl reproduces as is:
   BWEEST (bweest.f) takes the minimum over all three. The establishment model then sees an outbreak whatever the DEFOL percentages are.
 - BWEPDM's PCTK = ITRUNC/NORMHT is an integer division, so it is 0 for every tree with top kill.
 - The CURRMORT, QVALUES and INITMORT cards of MPB have a second record for classes 8-10.
-- Blister rust: an EXSPECS minimum DBH scheduled as an activity is used as centimetres without conversion from inches (brtreg.f:183).
-- Blister rust: DEVFACT and STOCK index the two-host arrays DFACT(KSP,·), PRPSTK and RESIST by FVS species number (brin.f:912-947, 1175-1184), so
-  a card for a species above 2 writes elsewhere in the common block.
-- Blister rust: BRCSTA always walks the trees of species 1 (`I1=ISCT(1,1)`, brcsta.f:119), whichever host it is processing.
-- Blister rust: BRSTAT takes the DBH for the table by DBH class from `DBH(K)`, K being the place in IND1, not the record (brstat.f:121). The
-  cankers per tree and the proportion infected land in the class of another tree. Only that table of the report is affected.
-- Blister rust: TRIPLE calls `BRTRIP(ITFN,I,0.6)` (triple.f:139) after ITFN already holds the lower record, so that record is written twice and
-  the original keeps its values.
-  (Patch for these five, not applied: `docs/patches/unapplied_wpbr_indices_and_units.patch`; upstream draft fvs-55.)
+
+Five further faults of the blister rust code, reproduced until 0.4.3, are repaired: see [the section on them](#wpbr-and-basetriplef--five-wrong-indices-or-units-in-the-blister-rust-model-variants-with-brust-2026-12-30-repaired-in-044).
 
 Where the blister rust code stops, FVSjl goes on: PIMAX underflows when DFACT(1,1) is 0 (brtreg.f:322); RUSTINDX 3 underflows far from the peak
 age (brical.f:60). From reading only, not run: RUSTINDX 4 takes the LOG of a non-positive number up to the peak age (brical.f:63), and
@@ -2495,17 +2488,24 @@ with error FVS02. An `ADDFILE` of a unit that was already read to its end, witho
 
 **Divergence from stock FVS:** in the second case only. FVSjl finds the file empty and goes on. The first case is reproduced (test_addfile.jl).
 
-## vbase/cuts.f:894 — THINQFA with an SDI target reads ICUT, which it never sets (every variant; 2026-12-27, patch not applied to the shared oracles)
+## vbase/cuts.f:894, base/cutqfa.f:133 — THINQFA with an SDI target after another thinning of the cycle (every variant; repaired in 0.4.4)
 
-`ICUT` (the cutting direction) is set at label 400, for THINSDI, THINCC, THINRDEN, THINRDSL and THINPT. THINQFA (label 350) with target type 2 jumps
-to label 425, past it, and then tests `IF(ICUT.GT.0)CUTEFF = CUTEF1`. `ICUT` is a local variable without a value there. If it happens to be positive, a
-diameter class is cut tree by tree in record order; if not, every tree of the class loses the same share, which is what THINQFA does for its TPA and
-BA targets. Measured on IE stand 3356357010690 (THINQFA 2, SDI 60 on GF): FVSie_up finds 17 in it and removes 8,363 cubic feet; a build with
-`-fno-automatic` or with the patch removes 8,390. After a THINSDI from below in the same cycle, `ICUT` is still 1, in every build.
-Patch: docs/patches/cuts_thinqfa_icut_unset.patch (`ICUT=0` at label 350).
+THINQFA cuts to a number of trees, a basal area or an SDI (target types 1, 0 and 2). For an SDI two things depend on the thinnings before it.
 
-**Divergence from stock FVS:** without an earlier directional thinning in the same cycle FVSjl takes 0, the value the patch sets. With one, FVSjl keeps
-that direction, as live does (test_thin_species.jl: ie_qfa_sdi, ie_sdi_then_qfa).
+1. `ICUT`, the cutting direction, is set at label 400, for THINSDI, THINCC, THINRDEN, THINRDSL and THINPT. THINQFA (label 350) jumps past it to label 425 and then tests
+   `IF(ICUT.GT.0)CUTEFF = CUTEF1`. With an earlier directional thinning in the cycle ICUT is that direction; alone, it has no value at all. If it is positive, a diameter class is cut
+   tree by tree; if not, every tree of the class loses the same share, which is what THINQFA does for its other targets and what `LSPECL=.TRUE.` at label 350 stands for (comment at :132).
+   THINQFA has no field for a direction. Correction: `ICUT=0` at label 350.
+2. CUTQFA computes the SDI per tree of a class as the SDI from SDICLS divided by the trees per acre from CLSSTK. CLSSTK counts the trees that the earlier cuts have left (WK4). SDICLS is
+   called with IWHO=1 and sums the trees before the cuts (PROB). The four calls of SDICLS in cuts.f have IWHO=2, and so has the correction.
+
+Measured in IE: THINSDI with a target of 9999, which cuts nothing, followed by THINQFA 2 with SDI 60 on grand fir. Live FVS removes 8390 cubic feet with direction 0 in the THINSDI card and 8363
+with 1 or 2; corrected, 8390 in all cases. THINSDI to 150 from below and then THINQFA 2 with SDI 60: 8529 live, 8591 with the first correction, 8577 with both.
+Patches: [cuts_thinqfa_icut_unset.patch](patches/cuts_thinqfa_icut_unset.patch), [cutqfa_sdi_after_cuts.patch](patches/cutqfa_sdi_after_cuts.patch). Upstream draft: fvs-60.
+Tests: test_thinqfa_direction.jl (IE and NE, goldens of the repaired reference), test_thin_species.jl (ie_qfa_sdi, ie_sdi_then_qfa).
+
+**Divergence from stock FVS:** the trees removed by a THINQFA with target type 2 when a THINSDI, THINCC, THINRDEN, THINRDSL or THINPT with a direction, or any thinning that cut trees, comes before it in
+the same cycle; and one without an earlier thinning, where stock FVS uses what is in memory.
 
 ## base/evtact.f:43 — every ALSOTRY stops live (every variant; 2026-12-27, patch not applied to the shared oracles, ported)
 
@@ -3222,6 +3222,135 @@ loop of intensification. The sums of the first loop are not used, but if the mem
 in dmadlv.f:287. Test case bc_7_ev_newmist reaches it once the cards of an event act in BC (metric_evldx_constants.patch).
 
 **Divergence from stock FVS:** none in results; FVSjl starts both arrays with zeros and does not stop. Correction for FVS: [bc_dmtreg_intfld_unset.patch](patches/bc_dmtreg_intfld_unset.patch).
+
+## fire/ec/fmcfmd.f:172 — the quadratic mean diameter is the diameter of record 14 (EC; 2026-12-30, repaired in 0.4.4)
+
+The loop over the trees, `DO J = 1,ITRN`, sums `FMPROB(I) * DBH(I) * DBH(I)`. I is left over from the loop before and is 14. The result is the diameter of record 14, or 0 in a stand with fewer records.
+The diameter decides between the fuel models of a cover of spruce or larch, and in part of the other covers. The fuel models of SO and CR
+had the same kind of mistake (so_fmcfmd_lodgepole_mortality.patch, cr_fmcfmd_oak_height.patch).
+
+Run: three stands of spruce or larch, POTFIRE each year of the cycle. 6 of 24 rows of FVS_PotFire change; in stand 171244159020004 the severe surface flame length is 5.59 instead of 7.60 feet, with
+models 5 and 8 in equal parts instead of model 5 alone. Patch: [ec_fmcfmd_qmd.patch](patches/ec_fmcfmd_qmd.patch). Test: test_ec_fuel_qmd.jl. Upstream draft: fvs-135.
+
+**Divergence from stock FVS:** fuel model, flame length and mortality of fires in EC stands, mainly those of spruce and larch.
+
+## wpbr and base/triple.f — five wrong indices or units in the blister rust model (variants with BRUST; 2026-12-30, repaired in 0.4.4)
+
+No current source list links the folder wpbr, so no released program is affected. The programs of the tests link it again (test/fixtures/brust/build_oracle.sh).
+
+1. **base/triple.f:135-147.** A tripled record keeps 0.6 of its trees and gives 0.25 and 0.15 to two copies. For the last step the calls of the extensions use ITFN, which is the lower copy:
+   `CALL BRTRIP (ITFN,I,0.6)`. The lower copy gets 0.6 instead of 0.15, and the record keeps everything. The header of BRTRIP says that for the central record both numbers are the same, and RDTRIP
+   corrects its number itself (`IF (WEIGHT .EQ. 0.6) ITFN = I`). RDTRIP changes ITFN of its caller too, so with active root disease the calls after it are right; without it RDTRIP returns before that line.
+   FMTRIP has the same fault: in the Stand Visualization files the trees killed by fire that become logs have the wrong number per acre.
+   [triple_central_record.patch](patches/triple_central_record.patch).
+2. **wpbr/brcsta.f:119.** The status of the cankers is computed for every host species from the trees of species 1 (`ISCT(1,1)` instead of `ISCT(I3,1)`). In CR species 1 is no host, so nothing is computed.
+   [wpbr_brcsta_host_species.patch](patches/wpbr_brcsta_host_species.patch).
+3. **wpbr/brstat.f:121.** `CURDBH=DBH(K)`: K is the place in the species order, the tree is J=IND1(K). A tree is counted in the diameter class of another.
+   [wpbr_brstat_dbh.patch](patches/wpbr_brstat_dbh.patch).
+4. **wpbr/brin.f:912-947, 1175-1184.** DEVFACT and STOCK use the FVS species number as index of DFACT, PRPSTK and RESIST, which have two rows, one for each host species (BRCOM.F77:50, 76, 80: `DFACT(NBRSP,4)`, NBRSP=2). A number above 2 writes into other
+   variables. The index is BRSPM(species), as wherever else these arrays are used. [wpbr_card_species_index.patch](patches/wpbr_card_species_index.patch).
+5. **wpbr/brtreg.f:183.** The smallest diameter of a dated EXSPECS stays in inches and is compared with centimetres. The undated card and the other field are converted.
+   [wpbr_exspecs_units.patch](patches/wpbr_exspecs_units.patch).
+
+Runs with and without each patch, 52 cases in IE, CR and SO: (1) 25 cases, in lines of the report; (2) cr_can and so_canf, with up to 1799 rows of the tree list; (3) the class report (cases ie_b1, so_b1);
+(4) cr_dev2, cr_stk2, ie_dev3; (5) ie_exdm. The goldens of test_brust.jl and test_brust_reports.jl come from the programs with all five. Upstream drafts: fvs-55, and fvs-136 for triple.f.
+
+**Divergence from stock FVS:** runs with BRUST in all variants; with SVS after a fire in all variants the number of logs from trees killed by the fire.
+
+## econ/eccalc.f:210 — without PCTSPEC no harvest has a cost or a revenue (all variants with ECON; 2026-12-30, repaired in 0.4.4)
+
+ECCALC sorts each harvest: below the limits of the PCTSPEC card it is precommercial and only costs, otherwise it is commercial. The commercial part stands in the `else` of the inner of two nested tests; the outer one asks whether
+there are limits at all. Without a PCTSPEC card there are none, and the harvest is passed over.
+
+- **Intent.** Until the commit 7208c919 (2016-03-01) the two tests were one, `pctMinUnits > 0 .and. (...)`, and the commercial harvest was its `else`. ECNCOM.F77:282-290 describes the limits as those below which a harvest is precommercial.
+- **For FVS.** The card might be required; but no message says so, and 14 of the examples in tests/FVSie/econ have harvest cards without PCTSPEC.
+- **Run.** tests/FVSie/econ/Example1A.key, 2004: the stored output has a cost of 1181 and a revenue of 1407 dollars, FVS now gives 30 and 0, corrected 1170 and 1396.
+
+**Divergence from stock FVS:** costs, revenues and all values that follow from them, in every stand with ECON, a harvest and no PCTSPEC card. Correction for FVS: [eccalc_no_pctspec.patch](patches/eccalc_no_pctspec.patch).
+
+## econ/eccalc.f:229-240 — the costs of PCTVRCST are not used (all variants with ECON; 2026-12-30, repaired in 0.4.4)
+
+The branch of the precommercial harvest computes the variable costs from the arrays of HRVVRCST (varHrv*). ECIN stores the PCTVRCST cards in arrays of their own (varPct*, ecin.f:464-473), and sevHrvCosts prices the same harvest with
+these (:1133-1140). With PCTVRCST cards alone the cost is 0.
+
+**Divergence from stock FVS:** the costs of precommercial thinnings, and the values that follow from them, in stands with PCTVRCST or HRVVRCST. Correction for FVS: [eccalc_pct_costs.patch](patches/eccalc_pct_costs.patch).
+
+## econ/eccalc.f:999 — present values over long times stop the run (all variants with ECON; 2026-12-30, repaired in 0.4.4)
+
+The search for the internal rate of return raises the rate up to 0.51 and calculates `amt / (1 + rate)**time` for each year. After about 210 years the result is below the smallest single-precision number, and later the power exceeds the largest.
+With the trapping flags of the FVS makefiles the run stops with a floating-point exception. The amounts concerned are many orders of magnitude below the sum to which they belong.
+
+**Divergence from stock FVS:** such a present value is 0 and the run continues (stands with ECON for more than about 200 years whose revenues exceed the costs at every rate). Correction for FVS: [livecrash_eccalc_pv_overflow.patch](patches/livecrash_eccalc_pv_overflow.patch).
+
+## ne/cutstk.f:111 — THINAUTO divides the paper birch by the stocking of another species group (NE; 2026-12-30, repaired in 0.4.4)
+
+AUTSTK adds the trees of each species group divided by the number of trees that this group has at full stocking (TPRED). The term of group 4, paper birch, has TPRED(3), the value of upland oak. TPRED(4) is calculated and not used.
+
+- **Intent.** The comment at :52-57 defines TPRED by category with one coefficient for each; the other six terms, and all terms in CS, LS and ON, use the value of their own group. A group without trees has TPRED = 1.0 as a placeholder for a term that is 0;
+  without upland oak in the stand the birch is divided by this placeholder.
+- **For FVS.** Birch could have been given the line of upland oak on purpose; but then its own coefficient would have that value.
+- **Run.** Paper birch, red oak and red maple with THINAUTO in 2000: FVS removes 404 of 537 trees per acre, corrected the stand is below the limit and is not thinned.
+
+**Divergence from stock FVS:** THINAUTO in NE where species of group 4 (or species of the miscellaneous group, which are distributed over all groups) are present. Correction for FVS: [ne_autstk_group4.patch](patches/ne_autstk_group4.patch).
+
+## fire/base/fmprun.f:40 — pruned crowns enter the fuels without the number of trees (all variants with the fire model; 2026-12-30, repaired in 0.4.4)
+
+For PRUNE, CTCRWN is the part of the crown that is pruned, between 0 and 1. FMPRUN multiplies it with the crown weight in pounds per tree and the conversion to tons and adds the result to the down wood, which is in tons per acre.
+The number of trees per acre is missing.
+
+- **Intent.** FMCOM.F77 gives the units (:19 pounds of each live tree, :24 tons per acre). FMSCUT has the same statements with a CTCRWN in trees per acre, and cuts.f:243-245 states that the array holds a proportion in the pruning segment. FMCADD multiplies
+  the same weights with the trees per acre.
+- **For FVS.** The proportion could already contain the trees; cuts.f:2017 calculates it from the crown bases alone.
+- **Run.** 212 trees per acre, half of each crown pruned in 2000: litter 2.48 and wood below 3 inches 2.62 tons per acre in FVS, corrected 4.92 and 7.66.
+
+**Divergence from stock FVS:** fuels, and the fires and carbon that depend on them, after PRUNE with the fire model. Correction for FVS: [fmprun_trees_per_acre.patch](patches/fmprun_trees_per_acre.patch).
+
+## base/algevl.f:472 — the last argument of an Event Monitor function is not tested (all variants; 2026-12-30, repaired in 0.4.4)
+
+A function with an undefined argument has no value; the comment at the loop says that all arguments must be defined. The loop tests all but the last. LININT, MIN, MAX, BOUND and MININDEX have loops of their own that test all, and TIME and
+DECADE, the only functions that may ignore an undefined argument (:20-21), do not come here.
+
+**Divergence from stock FVS:** COMPUTE and IF expressions whose function (SPMCDBH, DBHDIST, SNAGS, FUELLOAD, POTFLEN and others) has an undefined last argument: they are undefined, where FVS uses what is in the place of the
+argument. Correction for FVS: [algevl_last_argument.patch](patches/algevl_last_argument.patch).
+
+## ie/crown.f:180, ci/crown.f:116 — the limit of the mean annual increment of limber pine (IE, CI; 2026-12-30, repaired in 0.4.4)
+
+RMAIAS is computed for limber pine, and the next line limits RMAI, the value of the site species, to 128. MAICAL has limited RMAI already. RMAIAS passes 128 with a site index above about 217 on a SITECODE card, which FVS accepts.
+
+**Divergence from stock FVS:** crown ratios, and growth after them, of limber pine and the species that use its equation with such a site index; no other stand. Correction for FVS: [crown_lm_mai_limit.patch](patches/crown_lm_mai_limit.patch).
+
+## tt/crown.f:405 — the crown of a dead tree uses the point of the tree before it (TT; 2026-12-30, repaired in 0.4.4)
+
+In the loop over the dead trees of the inventory the density PCCF(IITRE) is read one line before IITRE is set. The other variants with this loop have the lines in the other order.
+
+**Divergence from stock FVS:** missing crown ratios of dead trees in TT stands with more than one point, and the fuels from these crowns. Correction for FVS: [tt_crown_dead_point.patch](patches/tt_crown_dead_point.patch).
+
+## bm/regent.f:460-492, so/regent.f:493-533 — the crown of a tripled copy that is not there yet (BM, SO; 2026-12-30, repaired in 0.4.4)
+
+The diameter growth of small trees reads ICR(K), K being the place of the copy. TRIPLE stores the crown there later (base/triple.f:71), so the value is 0 or that of a tree that was removed. The same routines take the
+crown of the record, ICR(I), everywhere else.
+
+**Divergence from stock FVS:** diameter growth of the copies of small whitebark pine and of the species with the equations of WC, in BM and SO, in cycles with tripling. Correction for FVS: [regent_copy_crown.patch](patches/regent_copy_crown.patch).
+
+## estb/esfltr.f:192, strp/esfltr.f:186 — no best trees on the last point (all variants with establishment; 2026-12-30, repaired in 0.4.4)
+
+ESFLTR chooses the best trees of a point when the next point begins, and those of the last point after the last record. A large tree jumps past the statement for the last record. If the last record of the sorted list is a large tree, no best
+trees are chosen on the last point; with the same trees in another order they are.
+
+**Divergence from stock FVS:** the number and the marks of the best trees, and the regeneration that depends on them, in stands whose last record is a tree at or above the breakpoint diameter. Correction for FVS:
+[esfltr_last_plot.patch](patches/esfltr_last_plot.patch).
+
+## canada/bc/becset.f:731 — other conifers in the Kamloops region (BC; 2026-12-30, repaired in 0.4.4)
+
+The site limits of the last species, which should be those of Douglas-fir ("OTHER CONIFER (OC=FD)"), are stored under the name LKFD a second time; LKOC is never set.
+
+**Divergence from stock FVS:** growth of species OC in BC stands with version 2 zones in the Kamloops region. Correction for FVS: [becset_other_conifer.patch](patches/becset_other_conifer.patch).
+
+## metric/newmist/misprt.f:492 — diameter classes of the mistletoe report (BC; 2026-12-30, repaired in 0.4.4)
+
+The class is IVAL/5+MOD(IVAL,5), adapted from the report with classes of 2 inches. A tree of 7 cm is counted in the class 10-15 cm, one of 9 cm in 20-25 cm.
+
+**Divergence from stock FVS:** the table of the mistletoe report by diameter classes (FVS_DM_Sz_Sum_Metric); growth is not touched. Correction for FVS: [metric_misprt_dbh_class.patch](patches/metric_misprt_dbh_class.patch).
 
 ## Patches without a section of their own
 

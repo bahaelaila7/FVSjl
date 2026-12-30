@@ -758,15 +758,12 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
     return s
 end
 
-# ie/maical.f RMAI (MAI of the site species, capped 128) — the DUBSCR TMAI argument of REGENT. ie/crown.f:180
-# has `IF(RMAILM .GT. 128.0)RMAI=128.0` (it caps the COMMON RMAI, not RMAILM), which CROWN runs in CRATET after
-# MAICAL, so an LM site giving RMAILM>128 leaves RMAI=128.
+# ie/maical.f RMAI (MAI of the site species, capped 128) — the DUBSCR TMAI argument of REGENT.
 function _ie_rmai(s::StandState)::Float32
     isisp = Int(s.plot.site_species); isisp == 0 && (isisp = 3)
     (isisp < 1 || isisp > 23) && (isisp = 3)
     sssi = s.plot.sp_site_index[isisp]; sssi == 0f0 && (sssi = 140f0)
     r = _adjmai(IE_MAI_ISPNUM[isisp], sssi, 10f0); r > 128f0 && (r = 128f0)
-    _adjmai(101, s.plot.sp_site_index[13], 10f0) > 128f0 && (r = 128f0)
     return r
 end
 const IE_MAI_ISPNUM = Int[119, 73, 202, 17, 263, 242, 108, 93, 19, 122, 264,

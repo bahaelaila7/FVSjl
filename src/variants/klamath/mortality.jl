@@ -36,6 +36,17 @@ function _varmrt_efftr!(efftr, s, ::Klamath, t::TreeList, n::Int)
     return pass1
 end
 
+# Trees per acre that the background rate takes from record `i`; a function of its own, see `_mort_bg_kill`.
+@inline function _nc_bg_kill(s::StandState, t, i::Int, fint::Float32, cur_year::Int)::Float32
+    @inbounds pr = t.tpa[i]; pr <= 0f0 && return 0f0
+    @inbounds sp = Int(t.species[i]); d = t.dbh[i]
+    ri = 1f0 / (1f0 + fexp(NC_PMSC[sp] + NC_PMD[sp] * d))
+    sp == 12 && ri < 0.0001f0 && (ri = 0.0001f0)             # RW floor (morts.f:480-484)
+    ri = 0.5f0 * ri                                          # morts.f:488
+    x = active_mort_mult(s.control, sp, cur_year, d)         # MORTMULT (background only)
+    return min(pr * (1f0 - fpow(1f0 - ri, fint)) * x, pr)
+end
+
 function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags::Bool = true)
     p, t = s.plot, s.trees
     dbg_any(s) && dbg_morts!(s, s.variant, fint)
@@ -93,16 +104,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
     # background rate (morts.f:504-508: X=XMORT in [D1,D2], X=1 when the density rate is in effect).
     cur_year = current_cycle_year(s)
     bg_tokill = 0f0
-    @inline function bg_kill(i)
-        local pr = t.tpa[i]; pr <= 0f0 && return 0f0
-        local sp = Int(t.species[i]); local d = t.dbh[i]
-        local ri = 1f0 / (1f0 + fexp(NC_PMSC[sp] + NC_PMD[sp] * d))
-        sp == 12 && ri < 0.0001f0 && (ri = 0.0001f0)             # RW floor (morts.f:480-484)
-        ri = 0.5f0 * ri                                          # morts.f:488
-        local x = active_mort_mult(s.control, sp, cur_year, d)         # MORTMULT (background only)
-        return min(pr * (1f0 - fpow(1f0 - ri, fint)) * x, pr)
-    end
-    @inbounds for i in 1:n; bg_tokill += bg_kill(i); end
+    @inbounds for i in 1:n; bg_tokill += _nc_bg_kill(s, t, i, fint, cur_year); end
 
     let                                                          # a maximum below 5 makes TN10 = 0 (morts.f:316/331, GO TO 271)
         # MORTS QMD-convergence iteration (morts.f:242-598, label 10 … GO TO 10): for the assumed end-of-cycle
@@ -141,7 +143,7 @@ function mortality!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, book_snags
                 fill!(killed, 0f0)
                 @inbounds for i in 1:n
                     pr = t.tpa[i]; pr <= 0f0 && continue
-                    killed[i] = density_on ? min(pr * (1f0 - fpow(1f0 - min(rn, 1f0), fint)), pr) : bg_kill(i)
+                    killed[i] = density_on ? min(pr * (1f0 - fpow(1f0 - min(rn, 1f0), fint)), pr) : _nc_bg_kill(s, t, i, fint, cur_year)
                 end
             end
             # NO early exit on a background pass: morts.f runs the IPASS QMD-convergence test after every pass, and a

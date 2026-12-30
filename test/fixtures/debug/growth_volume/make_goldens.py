@@ -16,7 +16,10 @@ ORACLE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 # FVSie_up stops at the first tree of these cases (profile.f:1403): FVSie with docs/patches/livecrash_nvel_jb2_dib_unset.patch
 # and FVSsn_up in sn_ck3 (r8vol2.f:1806): FVSsn with livecrash_nvel_r8clark_old.patch
 GUARDED = os.environ.get('FVS_GUARDED', '/workspace/.fvsup/tmp/rep1228')
-PRIVATE = {'ie_jb': GUARDED + '/FVSie_vol', 'ie_jb2': GUARDED + '/FVSie_vol', 'sn_ck3': GUARDED + '/FVSsn_vol'}
+# PFCOMP2 (ak/dgf.f) and CON (canada/bc/htgf.f, version 3) are printed before any statement sets them; the repaired reference
+# (test/harness/sweep/reference) has 0 there, as FVSjl has. The other lines of both reports are those of the stock programs.
+REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref8')
+PRIVATE = {'ak_g': REPAIRED + '/FVSak', 'bc_g': REPAIRED + '/FVSbc', 'ie_jb': GUARDED + '/FVSie_vol', 'ie_jb2': GUARDED + '/FVSie_vol', 'sn_ck3': GUARDED + '/FVSsn_vol'}
 
 def key(src, v, cyc, ncyc, names):
     s = open(os.path.join(FIX, src), encoding='latin1').read().replace('\r', '').replace('@OUT@', 'out.db').replace('@DB@', 'stands.db')
