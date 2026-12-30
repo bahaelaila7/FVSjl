@@ -3081,9 +3081,10 @@ function kw_thinqfa!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     tarqfa = pr[7] ? Float32(v[7]) : 0f0
     iset   = something(tryparse(Int, first(read_raw_line!(kr), 1)), 0)   # 2nd record: READ(IREAD,'(I1)') ISETQFA — column 1 only
     qfatar = iset <= 0 ? 0f0 : (iset <= 1 ? 1f0 : 2f0)
-    # metric/vbase/initre.f THINQFA (canada/bc/initre.f passes field 7 as it is): the target's unit follows the 2nd record — BA ×M2pHAtoFT2pACR, TPA /HAtoACR, SDI /ACRtoHA
-    if s.variant isa Ontario && pr[7]
-        tarqfa = iset <= 0 ? tarqfa * _ON_M2pHA : (iset <= 1 ? tarqfa / _ON_HAtoACR : tarqfa / 0.4046945f0)
+    # metric/vbase/initre.f THINQFA: the target's unit follows the 2nd record — BA ×M2pHAtoFT2pACR, TPA /HAtoACR, SDI /ACRtoHA. canada/bc/initre.f converts none:
+    # docs/patches/bc_thinqfa_target_units.patch (BA and TPA; the unit of an SDI is open in both variants).
+    if s.variant isa Union{Ontario,BritishColumbia} && pr[7]
+        tarqfa = iset <= 0 ? tarqfa * _ON_M2pHA : iset <= 1 ? tarqfa / _ON_HAtoACR : s.variant isa Ontario ? tarqfa / 0.4046945f0 : tarqfa
     end
     push!(s.control.schedule,
           ScheduledActivity(Int32(yr), Int32(17), (valmin, valmax, spec, qfac, diacw, tarqfa), qfatar))

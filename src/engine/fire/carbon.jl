@@ -310,7 +310,7 @@ _faprop(::Union{CentralCalifornia,Klamath,OregonCoast,WestSierra}) = _FAPROP_CA
 function _fm_ichabt(s::StandState)::Int
     kod = Int(s.plot.user_forest_code); v = s.variant
     v isa Southern && return (kod ÷ 100) in (803, 805, 808, 811, 812) ? 2 : 1
-    (v isa InlandEmpire || v isa Kootenai || v isa BritishColumbia) && return kod == 621 ? 2 : 1
+    (v isa InlandEmpire || v isa Kootenai) && return kod == 621 ? 2 : 1
     v isa SouthCentralOregon && return ((500 <= kod < 600) || kod == 701) ? 2 : 1
     return 1
 end

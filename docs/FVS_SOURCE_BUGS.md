@@ -1811,22 +1811,19 @@ cleared stand are 2.4941 with a 2052 SETSITE card and 2.6985 without it. FVSjl u
 
 Suggested upstream fix: save and restore the three variables with the others. Upstream draft fvs-27.
 
-## canada/on/grinit.f never initialises CCCOEF / CCCOEF2 — an ON THINSDI crashes at vbase/cuts.f:860 (2026-12-25, private oracle)
+## canada/on/grinit.f never initialises CCCOEF / CCCOEF2 — THINCC cuts nothing and THINSDI stops FVS (ON; repaired in 0.4.4)
 
-Every other variant's GRINIT sets the CCADJ canopy-cover coefficients `CCCOEF=1.0`, `CCCOEF2=1.0` (e.g. ie/grinit.f:271-272);
-canada/on/grinit.f and acd/grinit.f do not, so they stay 0. CUTS takes `CCC=CCCOEF2` = 0 and evaluates
-`CCCSDI = ((ALOG(1+(-CCT/100)))/(CCC/100)*(-1))`, a division by zero. MEASURED FVSon_up: SIGFPE in all 21 THINSDI runs on the 7 tiered
-ON stands with trees to thin. The same zero CCCOEF reaches the SSTAGE cover, so stock FVS_StrClass_Metric covers are wrong without a crash.
+CCCOEF and CCCOEF2 say how much the crowns of a stand overlap (`CCADJ` card). GRINIT sets both to 1.0 in every other variant, among them LS, from which ON is derived (ls/grinit.f:264-265), and BC
+(canada/bc/grinit.f:275-276). canada/on/grinit.f does not, so they stay 0 as long as a stand has no `CCADJ` card. With 0:
 
-**Private oracle.** `/workspace/.fvsup/tmp/oncccoef1225/bin/FVSon_guard`: `docs/patches/livecrash_on_thinsdi_ccc_zero.patch`, one line,
-`IF(CCC.EQ.0.)CCC=1.` after cuts.f:851. It acts only where stock divides by zero: the 60 tiered ON keys give identical .sum files and tables,
-and FVSjl matches it on 30 of 30 THINSDI runs. Goldens: test/fixtures/setsite_cuts `cut_on_sdi*`. The shared FVSon_up is unchanged.
+- CUTS divides by the coefficient (cuts.f:846-884). `THINCC` compares the stand with an infinite cover and cuts nothing. `THINSDI` stops with a division by zero in a build that traps it.
+- COVOLP multiplies the crown areas with it (covolp.f:46). Every cover in `FVS_StrClass_Metric` is 0, and the structure class is judged with a cover of 0.
 
-**Divergence from stock FVS:** FVSjl completes an ON THINSDI (CCC = 1); stock crashes. FVSjl keeps stock's zero coefficient in the structure
-cover, so its FVS_StrClass_Metric equals stock's.
+Measured: FVSon stopped in all 21 `THINSDI` runs on 7 stands. With the correction 14 of 60 test cases of ON have other covers and structure classes in `FVS_StrClass_Metric`, and `THINCC` cuts to its target.
 
-Suggested upstream fix: set both coefficients in the two GRINITs. That also corrects the structure cover (it changes FVS_StrClass_Metric in
-14 of the 60 tiered ON keys). Upstream draft fvs-25.
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `THINCC`, and cover and structure class, in ON stands without a `CCADJ` card. Correction for FVS: [on_grinit_cccoef.patch](patches/on_grinit_cccoef.patch).
+The earlier [livecrash_on_thinsdi_ccc_zero.patch](patches/livecrash_on_thinsdi_ccc_zero.patch), a guard in CUTS, only avoids the division; with the initialisation it is not needed. Tests: test_setsite_cuts.jl (`cut_on_sdi*`),
+test_sweep_trial.jl (M-ON-32-4, M-ON-32-38), the tiered cases of ON. Upstream draft fvs-25.
 
 ## {estb,strp}/esplt2.f:97-134 — PLOTINFO site data follow the card order, not the plot id (2026-12-25, repaired in 0.4.4)
 
@@ -2731,6 +2728,14 @@ end of the `.trl` file.
 **Divergence from stock FVS:** in FVSjl the file has all lists, in the order they were written, as in a build with docs/patches/unapplied_openifclosed_connected_file.patch (compared: IE with three and
 with six units). A list for unit 4, 8 or 15 goes to the `.trl` file, alone. Upstream draft: fvs-72.
 
+## metric/vbase/fvsstd.f:391 — a field that the FVSSTAND card does not have (BC, ON; 2026-12-30)
+
+For the dead trees of the inventory, FVSSTD prints the diameter growth WORK1 (0 for them) if TEM(6) is 0, else DG as it was read. TEM is a local array, OPGET fills the two fields of the card, and nothing sets TEM(6).
+vbase/fvsstd.f, the version of all other variants, sets the array to 0 first (:73-75). The metric version prints what the memory held: the shared programs of BC give 0.00, the same sources compiled with other
+corrections gave the measured growth (test/fixtures/tree_lists, bc_ddg7: tree 153, 0.00 and 1.40).
+
+**Divergence from stock FVS:** none. FVSjl prints 0.00, as the other variants do. Correction for FVS: [metric_fvsstd_tem.patch](patches/metric_fvsstd_tem.patch).
+
 ## vbase/fvsstd.f:180-192 — SITEAR(0) and FIAJSP(0) in a KT stand without trees (2026-12-28, repaired in 0.4.4)
 
 KT sets no default site species; MBACAL (base/mbacal.f) takes the species with the most basal area once there are trees. FVSSTAND in a stand that never had any prints element 0 of the two arrays:
@@ -3332,8 +3337,8 @@ DGF first calculates the grown diameter of each tree and its bark factor, `BARK=
 
 - **Intent.** The former statement is still there as a comment, in the first loop, where the factor belongs to the tree. DGDRIV converts DDS back with the factor of the tree.
 - **Run.** Jack pine, white pine, black spruce and sugar maple: the DEBUG text shows BARK 0.93721 for all 16 trees. Corrected, a white pine that grows from 4.72 to 5.66 inches has 0.92927, the value of BRATIO at the grown diameter, as in the former statement.
-- Size, all trial cases, reference with this repair alone against the reference without it: a result changes in 134 of 154 cases. At the end of the run the basal area (rounded to 1 square metre per hectare) differs in 23 of 85 stands, median 9.1 percent, more than 10 percent in 8; the merchantable volume in 56 of 77 stands, median 5.3 percent,
-more than 10 percent in 20. Both directions occur equally often. The largest changes, over 50 percent, occur where the self-thinning of a dense stand comes one cycle earlier or later.
+- Size: mostly small, large in a few stands. 151 stands from the Lake States with their data converted to metric units, projection without treatments, live FVS with this repair alone against live FVS. After 50 years the basal area changes by a median of 0.2 percent, by more than 5 percent in 8 stands and by more than 10 percent in 7;
+the merchantable volume by a median of 0.5 percent and by more than 5 percent in 10. After 100 years the basal area changes by a median of 0.4 percent and by more than 5 percent in 17 stands, the merchantable volume by a median of 0.6 percent and by more than 5 percent in 22. There is no direction: the median of the signed changes is 0.
 
 **Divergence from stock FVS:** diameter growth, and all that follows from it, of stands in ON with more than one species, or with a species whose bark factor depends on the diameter. Correction for FVS: [on_dgf_bark.patch](patches/on_dgf_bark.patch).
 
@@ -3453,6 +3458,33 @@ each species, and in ON it equals the first empty place of the FIA codes, number
 species has a code of each kind, and a blank gets the species of OT.
 
 **Divergence from stock FVS:** stands in ON with trees that have no species code. Correction for FVS: [metric_intree_blank_species.patch](patches/metric_intree_blank_species.patch).
+
+## base/cutqfa.f:277 — THINQFA on a stand that is at its target already (every variant; 2026-12-30, repaired in 0.4.4)
+
+CUTQFA computes for each diameter class what is to stay. CYCQFA then looks for the next class with an excess and gives CUTS its limits and its target. If no class has an excess, CYCQFA leaves its loop (label 700) without
+setting either: the target is 0, and the limits are those of an earlier request, or undefined. CUTS then removes all trees between them.
+
+Evidence that this is not intended: CUTQFA cancels a request if the stand has less than the target ("CHECK TO SEE IF THERE IS ENOUGH INVENTORY", :173-181), so a stand that has exactly the target must not lose trees; and
+CYCQFA itself tests each class for an excess above 0.00001 before it names it for a cut. A target of 0, which does ask for all trees, is not affected: there every class with trees has an excess.
+
+Measured in BC (test M-BC-51-10): two `THINQFA` cards of the same cycle with the same target of 150 trees. The first leaves 150.0. The second has nothing to cut, but removes the 7.5 trees of the largest class.
+Correction: the request is cancelled if no class has an excess. `LDELQFA`, the flag for a cancelled request, is only cleared at the start of CUTS (cuts.f:320, unlike `LQFA`, :471), so that one cancelled `THINQFA` cancels every
+later one of the cycle; the correction clears it for each request.
+
+Measured in IE (test/fixtures/thinqfa_sdi), a target of 60 SDI on grand fir: one card removes 418 trees per acre, the same card twice 426 in live FVS. A first card with a target of 9999, above the stock, followed by the same card:
+live FVS removes nothing; corrected, 418 trees as with one card. Tests: test_thinqfa_direction.jl (`*_twice`, `*_cancelled_first`), test_sweep_trial.jl (M-BC-51-10).
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: a second `THINQFA` of a cycle, and any `THINQFA` on a stand that is at its target. Correction for FVS: [cutqfa_no_excess.patch](patches/cutqfa_no_excess.patch).
+
+## canada/bc/initre.f:5836 — the target of THINQFA is not converted (BC; 2026-12-30, repaired in 0.4.4)
+
+The keywords of BC are in metric units. `THINQFA` converts its diameters and prints its target as `TARGET TPH=` (trees per hectare; the comment above says the same) or `TARGET BA=`, but stores the number as it is. CUTS reads it as trees or
+square feet per acre. A target of 150 trees per hectare leaves 150 trees per acre, 371 per hectare; a target of 20 m2 per hectare leaves 4.6. The same keyword in ON converts the target (metric/vbase/initre.f, option 141), and so do
+the other thinning keywords of BC that have a number of trees or a basal area (`THINBTA`, `THINATA`, `THINBBA`, `THINABA`, `THINDBH`, `THINHT`, `THINRDEN`). Correction: the conversion of ON.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `THINQFA` in BC with a target in trees or basal area. Correction for FVS: [bc_thinqfa_target_units.patch](patches/bc_thinqfa_target_units.patch).
+Tests: test_report (bc_kw_qf2, bc_kw_wqf3). Not changed: an SDI as target. `THINSDI` and `SDIMAX` do not convert an SDI in ON and BC, the reports print it per hectare, and `THINQFA` in ON divides it by 0.4047 where the
+number of trees is divided by 2.471; which unit is meant is not clear.
 
 ## Patches without a section of their own
 

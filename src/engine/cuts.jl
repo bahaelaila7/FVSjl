@@ -1771,9 +1771,7 @@ function _ind1_order(s::StandState)
     return view(buf, 1:k)
 end
 
-# CCC = CCCOEF (CCADJ), or CCCOEF2 when set (cuts.f:846-884): 1 by default (grinit.f), but canada/on/grinit.f never sets it, so ON runs with
-# CCC = 0: CCCSDI = +Inf, CRADIF = Inf, SDIC+CRADIF > CSDI holds, RSTOCK = CSDI+CRADIF = Inf and REMOVE = -Inf: no tree is ever cut (MEASURED
-# FVSon_tiered DEBUG CUTS kwcov_on thincc: CCCOEF 0, CRADIF Infinity, RTPA 0).
+# CCC = CCCOEF (CCADJ), or CCCOEF2 when set (cuts.f:846-884): 1 by default (grinit.f; canada/on/grinit.f leaves it 0: docs/patches/on_grinit_cccoef.patch).
 _thin_cc!(s::StandState, act::ScheduledActivity) = s.trees.n == 0 ? nothing : _thin_pt_linear!(s, act, _pt_stand(), Int32(4))
 
 # THINQFA (cuts.f label_350, ICFLAG 17): Q-factor diameter-distribution thin. Ported from
@@ -1833,7 +1831,6 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; pst::Union{Nothing,_P
     dinom = 0f0
     for i in 1:ndcls; dinom += clstar1[i] / fpowi(qfac, i-1); end
     dinom <= 0f0 && return nothing
-    s.control.cuts.opdone = true
     tpa1 = ctar0 / dinom
     ctar = ctar0
     for _iter in 1:200
@@ -1864,6 +1861,9 @@ function _thin_qfa!(s::StandState, act::ScheduledActivity; pst::Union{Nothing,_P
         ctar -= sumtar
         abs(tpa1) <= 0.1f0 && break
     end
+    # The stand is at its target already: nothing to cut. Stock FVS cuts a whole class of an earlier request here: docs/patches/cutqfa_no_excess.patch.
+    any(i -> tpacls1[i] * clstar1[i] - clstar2[i] > 1f-5, 1:ndcls) || return nothing
+    s.control.cuts.opdone = true
 
     # thin each excess class down to its residual target (per-class residual path). cuts.f only lowers WK4 per class
     # (CYCQFA re-enters label 352 → 355/550 → DO 1100); the removals are applied and ESTUMP-logged by ONE DO 1700 pass

@@ -11,10 +11,12 @@ each compared with FVS in every table, report, tree list and picture.
 ### Growth in ON, BC, CS, LS, PN, WC and OP differs from official FVS
 
 Four faults of FVS in the growth equations are corrected in FVSjl (see "Corrected faults of FVS"). Ordinary projections of these variants therefore differ from the official FVS programs. The
-numbers are from FVS with and without the correction, in the random test cases, at the end of the projection.
+numbers are from FVS with and without the correction: for ON and BC in projections without treatments, for the others in the random test cases at the end of the projection.
 
-- **ON: large differences.** FVS applies one bark factor, that of the last tree of the stand, to all trees in place of the factor of each tree. The basal area changed in 23 of 85 stands: by more than 5 percent in 14 and more than
-  10 percent in 8 of them, with extremes of -71 and +27 percent. The median of the changes is close to 0. The merchantable volume changed in 56 of 77 stands.
+- **ON: mostly small differences, large in a few stands.** FVS applies one bark factor, that of the last tree of the stand, to all trees in place of the factor of each tree. In 151 stands from the Lake States, with
+  their data in metric units, the basal area after 50 years changed by a median of 0.2 percent, by more than 5 percent in 8 stands and by more than 10 percent in 7. The merchantable volume changed by a median
+  of 0.5 percent and by more than 5 percent in 10 stands. After 100 years the basal area changed by more than 5 percent in 17 stands (median 0.4) and the merchantable volume in 22 (median 0.6). Changes in both
+  directions are equally frequent.
 - **BC: large differences in stands with dwarf mistletoe.** In FVS the height of an infected large tree does not grow. In 9 of 10 stands whose tree data have mistletoe codes, the top height after 50 years is
   1 to 14 m higher and the merchantable volume 6 to 135 percent larger (median 27 percent). Stands without mistletoe do not change.
 - **CS, LS, PN and WC: small differences in a minority of the stands.** The basal area changed in 10 of 175 stands in CS, 6 of 178 in LS, 17 of 162 in PN and 16 of 151 in WC, mostly by less than 5 percent; the
@@ -70,6 +72,8 @@ numbers are from FVS with and without the correction, in the random test cases, 
 - **Site:** stand data that are read a second time without a habitat type keep the one of the first read (BM, EM, IE, PN, WC).
 - **Site:** the mean annual increment of the site species stays as it was at the start of the run after a `SETSITE` (BM, EM, IE, TT, UT).
 - **Fire and fuels (BC, SO):** woody material left on the ground by yarding, and the fire report after a stand-ending error.
+- **Fire and carbon (BC):** the fate of harvested wood in `FVS_Hrv_Carbon` for stands with forest code 621 from a database.
+- **Fire:** the burn conditions report lists only fuel models with a weight, as in FVS.
 - **Volume:** `BFVOLUME` methods and board foot equations of `VOLEQNUM` together with `FIAVBC`; `FIXDG` and `FIXHTG` in OC.
 - **Fire:** `STATFUEL` in CA, NC, OC and WS; the crown ratio after a fire in the structure class; the shrub cover after two fires.
 - **Landscape runs:** the weight of an alternative without a number, ties between stands of equal priority in a harvest policy, the age in the summary after `RESETAGE`, and fire intensity and wind in the beetle
@@ -93,8 +97,11 @@ numbers are from FVS with and without the correction, in the random test cases, 
   - A latitude or longitude of 0 in the stand table means a missing value: the value of the forest is used. FVS treats a 0 so itself (`IF(TLAT.EQ.0)`, forkod.f), but dbsstandin.f:558-566 writes the 0 over it afterwards.
   - A tree of more than 20 logs, above about 333 feet, has a volume in the Region 4 equations (CI, TT, UT and Region 4 forests). In FVS it has none: its arrays have 20 places (r4vol.f:18-23, 324).
   - `FIXMORT` with a rate above 1 and an option code above 3 kills the trees of a record, and no more are listed. FVS limits the options 0 to 3 (morts.f:790-798, 1039-1048) and the living trees (update.f:73-76), but
-    lists more dead trees and snags than the record had.
+    lists more dead trees and snags than the record had, and with them more carbon.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
+
+- **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
+- **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
 ### Corrected faults of FVS
 
@@ -108,7 +115,7 @@ intention is not clear is still the same as in FVS.
 - **Volume and biomass:** western ponderosa pine in subregion 23 (EC); Honer equations for species with a row of their own; `FIAVBC` columns of tripled trees, of OC and OP, and of stands after a stand with `FIAVBC`;
   the red alder plantation version of ORGANON.
 - **Diameter growth:** the bark factor of each tree in ON; the limit of the stand diameter for some species in CS and LS; the weight of the growth model in the calibration in PN, WC and OP. In ON most
-  projections of mixed stands change; [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md) gives the size of the changes.
+  projections of mixed stands change, mostly by less than 1 percent; [FVS_SOURCE_BUGS.md](docs/FVS_SOURCE_BUGS.md) gives the size of the changes.
 - **Height growth (BC):** large trees infected with mistletoe grow in height.
 - **Heights:** missing heights of small and dead trees in KT and of dead trees in ON stands without living trees; stands with dead trees only run in KT and WS, where FVS stops.
 - **Reports:** the order of cancelled thinnings by point groups in the activity summary of a stand without trees.
@@ -121,8 +128,9 @@ intention is not clear is still the same as in FVS.
 - **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
 - **Economics:** harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
   in the search for the rate of return.
-- **Thinning:** `THINQFA` with an SDI target after another thinning of the same cycle takes an equal share of each class and counts the trees that are left;
-  `THINAUTO` in NE with paper birch.
+- **Thinning:** `THINCC` in ON cuts to its target (FVS cuts nothing); a `THINQFA` target in trees or basal area in BC is per hectare, as in ON; `THINQFA` on a stand that is at its target already cuts nothing;
+  `THINQFA` with an SDI target after another thinning of the same cycle takes an equal share of each class and counts the trees that are left; `THINAUTO` in NE with paper birch.
+- **Structure class (ON):** the canopy cover of the strata, which is 0 in FVS, and the structure class that depends on it.
 - **Blister rust:** the canker status of all host species; `DEVFACT` and `STOCK` for the second host; the smallest diameter of a dated `EXSPECS`; the diameter classes of the
   report; the trees per acre of tripled records.
 - **Stand Visualization:** the number of logs from trees that a fire killed, with tripled records; trees removed by `COMPRESS` with 0 records leave the picture.

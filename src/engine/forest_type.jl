@@ -134,7 +134,7 @@ hardwoods) from the per-group stocking array, and store it in `plot.forest_type`
 """
 function compute_forest_type!(st::StandState; trace::Bool = false, ls::Bool = false)
     dbg_any(st) && get!(dbg_saved(st), :ifortp, st.plot.forest_type == 0 ? st.plot.user_forest_type : st.plot.forest_type)      # IFORTP before DISPLY's first FORTYP
-    KODFOR = st.variant isa BritishColumbia ? 0 : Int(st.plot.user_forest_code)      # canada/bc/forkod.f:20 KODFOR = 0
+    KODFOR = Int(st.plot.user_forest_code)
     # VARACD gates the FORTYP upland SN-vs-else split (fortyp.f:841 SELECT CASE(VARACD): CASE('SN') routes
     # beech/birch to OAK-HICKORY; CASE DEFAULT routes them to MAPLE-BEECH-BIRCH). Was hardcoded "SN" ⇒ NE/CS
     # northern-hardwood stands mis-typed as oak-hickory (D37). Use the actual variant (doctrine-6: don't harden).

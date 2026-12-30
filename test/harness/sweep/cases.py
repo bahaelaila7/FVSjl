@@ -214,6 +214,22 @@ def varied_data(db, cn, variant, rnd):
     return done
 
 
+# BC and ON read the database, the tree records and the cards in metric units (metric/vdbsqlite/dbsstandin.f, metric/base/intree.f): the inventory's columns, with the factor of each.
+METRIC = dict(FVS_STANDINIT_COND=dict(SITE_INDEX=.3048, INV_PLOT_SIZE=2.4710538, MAX_SDI=2.4710538, BRK_DBH=2.54, MAX_BA=.2295684, BASAL_AREA_FACTOR=.2295684),
+              FVS_TREEINIT_COND=dict(DIAMETER=2.54, DBH=2.54, DG=2.54, HT=.3048, HTG=.3048, HTTOPK=.3048, HTBOLE=.3048, HTSAW=.3048, HT_TO_CROWN_BASE=.3048))
+
+
+def to_metric(db):
+    """The stands and trees of the inventory in metric units. A break diameter of 999 is no diameter; a negative basal area factor is a number of plots per acre; ELEVFT is in feet in every variant."""
+    for t, f in METRIC.items():
+        have = {r[1].upper() for r in db.execute(f"PRAGMA table_info({t})")}
+        if t == "FVS_STANDINIT_COND": f = {**f, **{c: 2.2417 for c in have if c.startswith("FUEL_") and c != "FUEL_MODEL"}}
+        for c, x in f.items():
+            if c not in have: continue
+            v = f"CASE WHEN {c} < 0 THEN {c} * 2.4710538 ELSE {c} * {x} END" if c == "BASAL_AREA_FACTOR" else f"{c} * {x}"
+            db.execute(f"UPDATE {t} SET {c} = round({v}, 4) WHERE {c} IS NOT NULL" + (" AND CAST(BRK_DBH AS REAL) != 999" if c == "BRK_DBH" else ""))
+
+
 def make(variant, n, folder, seed, must=False):
     rnd = random.Random(f"{variant}-{seed}"); lib = json.load(open(HERE + "/blocks.json")); con = sqlite3.connect(f"file:{FIADB}?mode=ro", uri=True)
     named = json.load(open(HERE + "/must.json")).get(variant, []) if must else []
@@ -252,6 +268,7 @@ def make(variant, n, folder, seed, must=False):
         if c not in {q[1].upper() for q in out.execute(f"PRAGMA table_info({T})")}: out.execute(f"ALTER TABLE {T} ADD COLUMN {c} REAL")
         ids = [q[0] for q in out.execute(f"SELECT rowid FROM {T} WHERE STAND_CN = ? ORDER BY rowid", (cn,))]
         out.executemany(f"UPDATE {T} SET {c} = ? WHERE rowid = ?", [(v, i) for i in (ids if tab == "STAND" else ids[::3])]); data[cn] = [*data.get(cn, []), f"{c}={v}"]
+    if variant in ("BC", "ON"): to_metric(out)
     out.commit(); out.close()
     form = {s[0]: rnd.choices(list(FORMS), FORMS.values())[0] for s in stands}
     files = exported(variant, folder, [cn for cn in form if form[cn] == "files"])

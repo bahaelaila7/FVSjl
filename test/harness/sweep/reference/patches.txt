@@ -98,3 +98,7 @@ comprs_no_class_index
 cvin_shrub_codes
 cover_species_maps
 metric_intree_blank_species
+on_grinit_cccoef
+cutqfa_no_excess
+bc_thinqfa_target_units
+metric_fvsstd_tem

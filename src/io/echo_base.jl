@@ -745,7 +745,7 @@ function _echo_thinqfa(s, rec, is::Int, pr)                              # opt 1
     is != 0 ? c(41114, " SPECIES= ", _kl(c, 4), is, "IS") : c(41114, " ALL", " SPECIES", is, "ARE")
     t = pr[7] == 0f0 ? "TARGET BA=" : pr[7] == 1f0 ? (met ? "TARGET TPH=" : "TARGET TPA=") : "TARGET SDI="
     c.p[7] && (_mrep(s).e[:qfa_x] = c.a[7])                              # ON prints X, which a card with a blank field 7 leaves alone
-    c(41117, pr[4], _xcm(c, pr[5]), rpad(t, 11), _on(c) ? get(_mrep(s).e, :qfa_x, 0f0) : pr[6])
+    c(41117, pr[4], _xcm(c, pr[5]), rpad(t, 11), _on(c) ? get(_mrep(s).e, :qfa_x, 0f0) : met && c.p[7] ? c.a[7] : pr[6])
     return
 end
 
@@ -939,7 +939,7 @@ end
 # INTREE's note on a code that is not one of the variant's own (base/intree.f:408-428), once per code and read; LFIA = a code of
 # the PLANTS list was met.
 function rpt_species_note(s, noted::Vector{String}, code, idx::Int, fmt::Int)
-    c = uppercase(strip(code)); isempty(c) && !_metric_variant(s.variant) && (c = "OT"); sp = s.species     # base/intree.f:383; metric/base has no such line
+    c = uppercase(strip(code)); isempty(c) && (c = "OT"); sp = s.species     # base/intree.f:383, and with metric_intree_blank_species.patch metric/base/intree.f too
     idx in 1:length(sp.alpha) && (c == strip(s.coef.code_alpha[idx]) || same_fia(c, strip(sp.fia[idx]))) && return
     if idx in 1:length(sp.alpha) && c == strip(sp.plants[idx])
         _mrep(s).e[:lfia] = true; return
@@ -947,7 +947,6 @@ function rpt_species_note(s, noted::Vector{String}, code, idx::Int, fmt::Int)
     k = _a8(c); k in noted && return
     isempty(noted) && rpt(s, "(/)")
     push!(noted, k)
-    isempty(c) && return                                              # ANOSPC(1) is blank: a blank code (metric) counts as noted already
     rpt(s, _metric_variant(s.variant) ? "(T12,'NOTE: INPUT SPECIES CODE (',A8,') WAS SET TO (',A4,') FOR THIS PROJECTION.')" :
         "(T12,'NOTE: INPUT SPECIES CODE (',A8,')WAS SET TO (',A4,') FOR THIS PROJECTION.')", k, idx > 0 ? _jsp4(s, idx) : "    ")
     return

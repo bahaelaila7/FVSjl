@@ -31,6 +31,6 @@ for v in (V if vs=='all' else vs.split(',')):
         if p in touched: a+=[p,f'{H}/f/{p}']
     if not a:
         print(v,'not touched'); continue
-    r=subprocess.run(['bash',f'{R}/dbg.sh',v]+a,capture_output=True,text=True)
+    r=subprocess.run(['bash',os.path.dirname(os.path.abspath(__file__))+'/dbg.sh',v]+a,capture_output=True,text=True)
     if r.returncode: print(v,'FAILED',' '.join(l for l in (r.stdout+r.stderr).split('\n') if 'rror' in l or '.f:' in l)[:300]); continue
     subprocess.run(['cp',f'{R}/dbg/FVS{v}',f'{H}/FVS{v}'],check=True); print(v,len(a)//2,'files',flush=True)

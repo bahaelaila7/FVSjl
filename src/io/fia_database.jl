@@ -104,6 +104,7 @@ function _dbs_forkod!(s::StandState, kod::Integer)
     forkod_errgro!(s, kod)
     s.variant isa Southern && (s.plot.user_forest_code = Int32(kod); sn_forkod!(s.plot, ran ? prev : 0))
     ran && kod != 0 && _forkod_keep!(s, prev)
+    s.variant isa BritishColumbia && (s.plot.user_forest_code = 0)      # canada/bc/forkod.f:20 KODFOR = 0
     _forkod_defaults!(s)       # of this forest, before the row's own values; a later FORKOD keeps what is not 0
     return
 end
