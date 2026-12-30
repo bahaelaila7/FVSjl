@@ -1314,7 +1314,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
             regch = bc_v2_regch(s.plot.aspect, s.plot.slope)
             @inbounds for sp in 1:MAXSP
-                _rgt && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")
+                _rgt && t.n > 0 && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")      # regent.f:1705 (no trees)
                 i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
                 _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, s.calib.bc_stg_ip[sp] > 0)
                 i2 = isct[sp, 2]
@@ -1366,7 +1366,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
             asp = s.plot.aspect; slp = s.plot.slope
             @inbounds for sp in 1:min(MAXSP, length(ipst))
-                _rgt && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")
+                _rgt && t.n > 0 && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")      # regent.f:1705 (no trees)
                 i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
                 ipst[sp] < 1 && continue                          # :1779 .NOT. STG%FIT(ISPC) ⇒ GO TO 90
                 _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, true)
@@ -1877,10 +1877,10 @@ end
 
 The LTRIP block that closes every variant's large-tree HTGF record (sn/htgf.f:282-307, ut/htgf.f:736-762,
 ie/htgf.f:299-347, nc/htgf.f:277-302, bm/htgf.f:546-571, …): `TEMHTG=HTG(I)` is taken BEFORE the central's size cap,
-then `ITFN=ITRN+2*I-1; HTG(ITFN)=TEMHTG` and `HTG(ITFN+1)=TEMHTG`, each capped against `HT(ITFN)` / `HT(ITFN+1)` — the
-copies' FUTURE slots, which TRIPLE (grincr.f:543, triple.f:64 `HT(ITFN)=HT(I)`) has not written yet, so the test reads
-the height TREDEL left in the slot (`t.stale_ht`, 0 for a slot never used): a copy usually escapes the cap that holds
-its central record. Each variant's height_growth! stores TEMHTG in `t.temhtg[i]` (−1 ⇒ the record never reached
+then `ITFN=ITRN+2*I-1; HTG(ITFN)=TEMHTG` and `HTG(ITFN+1)=TEMHTG`, each capped on the height of the
+record, which is the height the copies get (triple.f:64 `HT(ITFN)=HT(I)`). FVS caps them on `HT(ITFN)` / `HT(ITFN+1)`, which
+TRIPLE (grincr.f:543) has not written yet, so a copy escapes the cap that holds its record: a fault, corrected here and in
+docs/patches/htgf_size_cap_copies.patch. Each variant's height_growth! stores TEMHTG in `t.temhtg[i]` (−1 ⇒ the record never reached
 the LTRIP block); this pass turns it into the copies' increments (`stash.htgU/htgL`, `htg_copy`), which REGENT's
 blends read as HTG(K), FIXHTG scales with the central (grincr.f:516-521) and triple_records! hands to the copies.
 Variants whose copies take a per-copy increment from their own DG (IE/CI/KT/EM NI section, WS) overwrite them after.
@@ -1893,8 +1893,8 @@ function htgf_triple_cap!(s::StandState, stash)
         g < 0f0 && continue
         cap = sc[t.species[i], 4]
         u = nlive + 2i - 1
-        stash.htgU[i] = htgf_cap(g, t.stale_ht[u], cap)
-        stash.htgL[i] = htgf_cap(g, t.stale_ht[u + 1], cap)
+        stash.htgU[i] = htgf_cap(g, t.height[i], cap)
+        stash.htgL[i] = htgf_cap(g, t.height[i], cap)
         stash.htg_copy[i] = true
     end
     return s

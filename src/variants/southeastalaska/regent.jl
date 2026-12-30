@@ -280,7 +280,7 @@ function ak_esgent!(s::StandState, nstart::Int; fint::Float32 = 10.0f0, pccf_pre
         con = _ak_rg_con(s, sp)
         htgr0 = lskiph ? 0f0 : ak_regent_htgr(sp, xsite, h)
         htg, dbhs, dg, dgset = _ak_regent_slot(s, sp, h, d, bark, htgr0, 0f0, t.diam_growth[i], d, con, scale1,
-                                               scale2, true, lskiph, xrhgro, xrdgro, Ref(0f0), tr ? i : 0, i)
+                                               scale2, true, lskiph, xrhgro, xrdgro, tr ? i : 0, i)
         if dgset
             isnan(dbhs) || (t.dbh[i] = dbhs)
             t.diam_growth[i] = dg

@@ -13,6 +13,7 @@ ROOT = os.environ.get("FVSJL_ROOT", os.path.abspath(HERE + "/../../.."))
 FIADB = os.environ.get("FIADB", "/workspace/fia_restore/FIADB_FVS.db")
 NEIGHBOUR = dict(KT="IE", BC="IE", OC="CA", OP="PN", ON="LS")                  # variants without FIA stands of their own
 TABLES = "SUMMARY COMPUTDB TREELIDB CUTLIDB ATRTLIDB CARBREDB FUELREDB FUELSOUT BURNREDB MORTREDB SNAGSUDB SNAGOUDB STRCLSDB POTFIRDB DWDVLDB DWDCVDB CALBSTDB INVSTATS REGREPTS CLIMREDB MISRPTS ECONRPTS RDSUM RDDETAIL RDBBMORT".split()
+BIOMASS = ["VBCSUMDB", "VBCTRLDB", "VBCCUTDB", "VBCATRDB"]      # with the FIAVBC card
 REPORTS = ["TREELIST         0.0", "CUTLIST          0.0", "ATRTLIST         0.0", "STRCLASS         1.0", "CALBSTAT", "SVS              0.0", "STATS",
            "FMIN\nPOTFIRE\nFUELOUT\nFUELREPT\nCARBREPT\nCARBCUT\nSNAGSUM\nSNAGOUT\nMORTREPT\nBURNREPT\nDWDVLOUT\nDWDCVOUT\nCANFPROF\nEND", "ECON\nEND"]
 
@@ -84,6 +85,21 @@ def cards_with_values(cn, year, variant, rnd):
     return "\n".join(["CLIMATE"] + more + ["CLIMDATA", "CGCM3_A2", "*", c["header"]] + rows + ["-999", "END"])
 
 
+def loose(variant, year, rnd):
+    """Cards that no test of the project has inside a scenario of its own, each with a small chance."""
+    n = MAXSP[variant]; f = []; sp = lambda: rnd.choice([0, rnd.randint(1, n)])
+    if rnd.random() < .10: f.append("FIAVBC")
+    if rnd.random() < .04: f.append(card("SITECODE", sp(), rnd.choice([30, 55, 80, 110]), rnd.choice([0, 1])))
+    if rnd.random() < .03: f.append(card("DESIGN", rnd.choice([None, 20, 40, -10]), rnd.choice([None, 100, 300]), rnd.choice([None, 5]), None, None, None, rnd.choice([None, .8])))
+    if rnd.random() < .02: f.append(card(rnd.choice(["CFVOLEQU", "BFVOLEQU"]), sp(), rnd.randint(1, 10)))
+    if rnd.random() < .02: f.append(card("CCADJ", year if rnd.random() < .5 else 0, rnd.choice([0, .33, .7, 1])))
+    if rnd.random() < .02: f.append(rnd.choice(["REUSCORD", "REUSCORH", "REUSCORR"]))
+    if rnd.random() < .02: f.append("CHEAPO")
+    if rnd.random() < .01: f.append("NOSUM")
+    if variant == "AK" and rnd.random() < .1: f.append(card("PRMFROST", rnd.choice([0, year + 10]), rnd.choice([0, 1])))
+    return f
+
+
 def exported(variant, folder, cns):
     """The stands as keyword and tree files: {CN: (key, tre)}."""
     if not cns: return {}
@@ -119,6 +135,7 @@ def make(variant, n, folder, seed, must=False):
     acc = json.load(open(HERE + "/accepts.json")) if os.path.exists(HERE + "/accepts.json") else {}
     state = [("own" if variant in b["variants"] else "other") if variant in a["accepts"] else "crash" if variant in a["crashes"] else "refused" for b in lib for a in [acc.get(b["cards"], dict(accepts=[variant], crashes=[]))]]
     group = {k: [b for b, t in zip(lib, state) if t == k and not (k in ("refused", "crash") and INSECT.search(b["cards"]))] for k in ("own", "other", "refused", "crash")}
+    group = {k: [b for b in v if not re.search(r"^BMIN\b", b["cards"], re.M)] for k, v in group.items()}        # the FVS programs are built without the beetle model of the landscape program and stop at its cards
     used, kw = collections.Counter(), collections.Counter()
 
     def pick():
@@ -151,12 +168,13 @@ def make(variant, n, folder, seed, must=False):
         for x in b:
             used[x["cards"]] += 1; kw.update(x["keywords"]); f.append(move_years(fitted(re.sub(r"(?m)^PROCESS *\n?", "", x["cards"]) if form == "stopped" else x["cards"], variant), year - (x["year"] or 1990)))
         if rnd.random() < .06: f.append(cards_with_values(cn, year, variant, rnd))
+        f += loose(variant, year, rnd); biomass = "FIAVBC" in f
         if cyc <= 2 and rnd.random() < .1: f.insert(0, "DEBUG")
         if rnd.random() < .3: f += treatment(year, rnd)
         if form == "added" and len(f) > 1:                                    # the cards after NUMCYCLE come from a file of their own
             n = 1 + (f[0] == "DEBUG"); more["added.kcp"] = "\n".join(f[n:]) + "\n"; f = [*f[:n], card("OPEN", 31), "added.kcp", card("ADDFILE", 31), card("CLOSE", 31)]
         if level != "sum": f += [x for x in [y for y in REPORTS if variant != "ON" or not y.startswith("ECON")] + ([] if variant in ("SN", "NE", "CS", "LS", "ON") else ["MISTOE\nMISTPRT\nEND"]) if level == "all" or rnd.random() < .3]
-        if level == "all": f.append("\n".join(["DATABASE"] + [t if rnd.random() < .8 else card(t, 2) for t in TABLES] + ["END"]))
+        if level == "all": f.append("\n".join(["DATABASE"] + [t if rnd.random() < .8 else card(t, 2) for t in TABLES + (BIOMASS if biomass else [])] + ["END"]))
         if form == "files":
             key, more["s.tre"] = files[cn]; head = key.split("\n"); k = next(n for n, l in enumerate(head) if l.startswith("TREEFMT") or l.startswith("TREEDATA") or l.startswith("NOTREES"))
             head = [l for l in head[:k] if not re.match(r"NUMCYCLE|ECHOSUM", l)] + ["DATABASE\nDSNOUT\nout.db\nEND"] + f + ["ECHOSUM"] + [l for l in head[k:] if not re.match(r"NUMCYCLE|ECHOSUM|PROCESS|STOP", l) and l]

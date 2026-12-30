@@ -517,7 +517,9 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
             fs.params.dkr = _udkr === nothing ? _rates : _dkr_working(_udkr, _rates)
         end
         fs.fuels_init = true
-        fmfmov_slchng!(s)   # first FMMAIN: FMFMOV runs right after FMCBA's load (X=0 ⇒ SLCHNG=0; OLARGE/OSMALL seeded)
+        # First FMMAIN: FMFMOV follows FMCBA's load (X=0 ⇒ SLCHNG=0; OLARGE/OSMALL seeded). With a PILEBURN or FUELMOVE due in
+        # this cycle, FMTRET and FMFMOV come between (fmmain.f:139, :158, :162), and the caller seeds from what they leave.
+        fs.fmtret_seam_cyc == Int32(s.control.cycle) || fmfmov_slchng!(s)
     end
     return s
 end

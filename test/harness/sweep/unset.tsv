@@ -12,3 +12,9 @@ IN MORTS I,ISPC,D,WK2,IORG=	(IN MORTS, I=.*?RELDBH=) *[\d.*]+	op/morts.f:340: RE
 LV2ATV F	( 9000 HTGF, HTG= *[\d.*]+ CON=) *[-\d.*]+	bc/htgf.f:1647, regent.f:1407: of the version 2 equations
 LV2ATV F	(REGENT: LSPPOK) [TF]	
 PROD,VOLEQ,ERRFLAG= SN	(PROD,VOLEQ,ERRFLAG= SN .*?) +-?\d+ *$	sn/sitset.f:640: ERRFLAG is set only when no equation is found (voleqdef.f, R8_CEQN)
+IN REGENT SI,RELSI,X,ISPC,J = 	(IN REGENT SI,RELSI,X,ISPC,J = .*?) +-?\d+ *$	ut/regent.f:638: J is never set
+ IN ESSUBH (1)	( IN ESSUBH \(1\) DELAY= +\S+ +N=) +-?\d+ 	ak/essubh.f:86: N is set after this line
+ HTMAX  	( HTMAX) +\S+ *$	on/regent.f:191-192: printed ahead of the call that sets it
+DBH INCREMENT= 	(IN MORTS, I=.*?RELDBH=) *[\d.*]+	em/morts.f:662: RELDBH is not set for the species of the other branch
+IN HTGF 100F HTCON,ITLAT	(IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE= *-?[\d.]+) +-?\d+ 	ws/htgf.f:309: a local set in the entry HTCONS, kept until here only if the compiler saves it
+  PF MODIFIER, PFCON=	(PF MODIFIER, PFCON=.*?PFCOMP1 +\S+ +PFCOMP2) +\S+	ak/dgf.f:515: PFCOMP2 is not set for a species without a permafrost term

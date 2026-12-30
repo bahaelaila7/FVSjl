@@ -1,5 +1,5 @@
 diff --git a/base/apisubs.f b/base/apisubs.f
-index 876c114..3f741cb 100644
+index 6484554..2d4e41d 100644
 --- a/base/apisubs.f
 +++ b/base/apisubs.f
 @@ -203,10 +203,10 @@ c
@@ -15,7 +15,7 @@ index 876c114..3f741cb 100644
        case ("crownwt0")
          if (action=="get") attr = crownw(:ntrees,0)
          if (action=="set") crownw(:ntrees,0) = real(attr,4)
-@@ -644,7 +644,7 @@ c
+@@ -693,7 +693,7 @@ c
        case ("rfolcrb")
          iv=237
        case ("agmd")
@@ -24,12 +24,14 @@ index 876c114..3f741cb 100644
        case ("acc")
          iv=301
        case ("mort")
-@@ -861,6 +861,8 @@ c                 or when ntrees is zero
+@@ -910,6 +910,10 @@ c                 or when ntrees is zero
          cfv(itrn)=0.0
          itrunc(itrn)=0
          normht(itrn)=0
 +        kutkod(itrn)=0
 +        pltsiz(itrn)=0.
++        ht2td(itrn,1)=0.
++        ht2td(itrn,2)=0.
          crdum = icr(itrn)
          call cwcalc(isp(itrn),prob(itrn),dbh(itrn),ht(itrn),crdum,
       &              icr(itrn),cw,0,jostnd)

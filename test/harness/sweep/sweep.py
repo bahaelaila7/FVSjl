@@ -84,8 +84,8 @@ def list_units(key):
 
 def compare(a, b):
     """The places where two folders differ: [(file or table, column or kind, number, example)]."""
-    out = []; key = open(a + "/s.key").read(); skip = {"s.trl"} if len(list_units(key)) > 1 else set(); fa, fb = ({f for f in os.listdir(d) if f not in ("s.key", "s.tre", "stands.db", "jl_error.txt", "stop.rst") and f not in skip and not f.startswith("fort.")} for d in (a, b))
-    fa = {f for f in fa if f in fb or not (f.endswith("_RegenRpt.txt") and os.path.getsize(f"{a}/{f}") == 0)}      # a scratch file without a line that FVS leaves behind when the keywords end ahead of PROCESS
+    out = []; key = open(a + "/s.key").read(); skip = {"s.trl"} if len(list_units(key)) > 1 else set(); fa, fb = ({f for f in os.listdir(d) if f not in ("s.key", "s.tre", "stands.db", "jl_error.txt", "stop.rst") and f not in skip and (f == "fort.13" or not f.startswith("fort."))} for d in (a, b))
+    fa = {f for f in fa if f in fb or not (f.endswith(("_RegenRpt.txt", "_genrpt.txt")) and os.path.getsize(f"{a}/{f}") == 0)}      # a scratch file without a line that FVS leaves behind when the keywords end ahead of PROCESS
     if os.path.exists(b + "/stop.rst"): fa.discard("s_genrpt.txt"); fb.discard("s_genrpt.txt")                          # the scratch file of the reports, kept from the first part of a stopped run: its reports are in s.out
     for f in sorted(fa ^ fb): out.append((f, "only in " + ("live" if f in fa else "FVSjl"), 1, str(os.path.getsize(f"{a if f in fa else b}/{f}"))))
     for f in sorted(fa & fb):

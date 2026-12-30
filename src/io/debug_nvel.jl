@@ -651,6 +651,7 @@ function _nv_dve!(o::NvelOut, eq::AbstractString, a::NvelArg)
         w = Ref((0f0, 0f0)); nc_r5harv_vol(eq, d, h, o.mtopp; split = w)
         v[4], v[7] = w[]; v[6] = v[4] / 90f0
     elseif c1 == '4' || c1 == 'A'
+        c1 == 'A' && d <= 1f0 && (o.ierr = 3)                                         # r10d2h.f:30
         v[6] = v[4] / 90f0
     elseif c1 == '6'
         v[3] = v[2]

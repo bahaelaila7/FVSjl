@@ -78,16 +78,20 @@ end
 
 MOIS at a SIMFIRE burn without a MOISTURE override. fmburn.f:285/386 `FMOIS=INT(CPRMS(2)); CALL FMMOIS(FMOIS,MOIS)`,
 and fmmois.f loads only codes 1..4 — any other code (stored as the sentinel 0) leaves MOIS as last set. The
-previous cycle's last FMPOFL pass is the MODERATE one (FMOIS=3), so a later-cycle fire burns at model 3 (fire_fuel9,
-code 9 in 2005). A FIRST-cycle fire runs before any FMPOFL (fmmain: FMBURN precedes FMPOFL), so MOIS is the
-never-set zero array — MEASURED FVSie_up FIA 11855985010690 SIMFIRE moisture 0 in cycle 1: FMMOIS debug
+previous cycle's last FMPOFL pass is the MODERATE one (FMOIS=3, or the POTFMOIS values for it, fmpofl.f:105-125), so a
+later-cycle fire burns at those (fire_fuel9, code 9 in 2005). A FIRST-cycle fire runs before any FMPOFL (fmmain: FMBURN
+precedes FMPOFL), so MOIS is what a POTFMOIS card or the stand before left (`control.fm_mois`, KT), else the never-set zero array — MEASURED FVSie_up FIA 11855985010690 SIMFIRE moisture 0 in cycle 1: FMMOIS debug
 "MOIS= 0.000 …" at the burn; FMCONS PRDUF=83.7 ⇒ EXPOSR=BurnPrep 66.27% (jl at model 3: 18.39%) ⇒ the post-fire
 AUTOES tally's IPPREP mix and every established height differed.
 """
 function fire_burn_moisture(s::StandState, fmois::Integer)::Matrix{Float32}
     1 <= fmois <= 4 && return fuel_moisture(fmois, s.variant)
-    return s.control.cycle == 0 ? zeros(Float32, 2, 5) : fuel_moisture(3, s.variant)
+    s.control.cycle == 0 || return _fm_mois_moderate(s)
+    return s.control.fm_mois[1] < 0f0 ? zeros(Float32, 2, 5) : copy(s.control.fm_mois)
 end
+_fm_mois_moderate(s) = (m = s.fire.params.potf[2].mois; m[1] >= 0f0 ? _moisture_matrix(m) : fuel_moisture(3, s.variant))
+"MOIS as the stand leaves it to the next one of the run: FMPOFL's moderate pass once a cycle has run with FFE."
+fm_mois_left(s::StandState) = s.fire !== nothing && s.fire.active && s.control.cycle > 0 ? _fm_mois_moderate(s) : s.control.fm_mois
 
 function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmois::Integer = 1,
                  psburn::Float32 = 100f0, mortcode::Integer = 1, burnseas::Integer = 1,

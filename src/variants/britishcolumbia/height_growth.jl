@@ -41,7 +41,7 @@ function height_growth!(s::StandState, ::BritishColumbia; scale::Float32 = 1.0f0
         d = t.dbh[i]; hti = t.height[i]
         if ip[sp] >= 1 && d > 0f0 && hti > 0f0                   # V3HTG = 0 for LTH%FIT false (htgf.f:2094-2095)
             dg = t.diam_growth[i]
-            mlt = ctl.htg_cor2[sp] > 0f0 ? ctl.htg_cor2[sp] : 1f0    # LTH%MLT = HCOR2 (htgf.f:1810)
+            mlt = ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0 ? ctl.htg_cor2[sp] : 1f0    # LTH%MLT = HCOR2 (htgf.f:1809)
             v3  = bc_v3_htg(sp, ip[sp], hti, d, dg; mlt = mlt)
             xht = active_multiplier(ctl, :htg, sp, cur_year)         # XHMULT (HTGMULT keyword)
             y = scale * xht; y = y * mis_hg_mult(s, i)               # htgf.f:1612-1617 Y=SCALE*XHT; Y=Y*MISHGF(I,ISPC)
@@ -81,7 +81,7 @@ function bc_v2_height_growth!(s::StandState; scale::Float32 = 1.0f0)
     htcon = zeros(Float32, nsp)
     @inbounds for sp in 1:nsp
         htcon[sp] = hghch + BC_HGSC[sp]
-        ctl.htg_cor2[sp] > 0f0 && (htcon[sp] += flog(ctl.htg_cor2[sp]))   # LHCOR2 calib (htgf.f:1800)
+        ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0 && (htcon[sp] += flog(ctl.htg_cor2[sp]))   # LHCOR2 calib (htgf.f:1800)
     end
     D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
     if dbg_any(s)

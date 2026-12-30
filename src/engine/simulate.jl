@@ -1770,7 +1770,7 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     dbg_sec!(s, :htgf)
     height_growth!(s, s.variant; scale = fint / htg_period(s.variant))   # HTG scaled to cycle (YR: SN=5, NE=10)
     dbg_any(s) && _tr_mishgf_end(s)
-    htgf_triple_cap!(s, stash)   # htgf.f LTRIP: copies take TEMHTG capped against their future slot's stale HT
+    htgf_triple_cap!(s, stash)   # htgf.f LTRIP: copies take TEMHTG under the size cap of their record
     # IE htgf.f (317-347) recomputes each TRIPLED large-tree copy's HTG from the copy's spread DG (the
     # NI-section species); height_growth! only computed the central record's HTG, leaving the copies flat.
     # Deterministic (no RNG) ⇒ stream untouched. Restores the copy height spread the oracle produces.
@@ -2793,6 +2793,7 @@ function run_schedule!(K::KeyRun)
         pc = prev.control
         ev_carry!(s, prev)    # OPCOM XREG (algevl.f)
         copyto!(s.control.fm_tcwd, pc.fm_tcwd)        # FMCOM TCWD (fmcons.f:268)
+        s.control.fm_mois[1] < 0f0 && copyto!(s.control.fm_mois, fm_mois_left(prev))
         fm_sav11_carry!(s, prev)
         cfim_carry!(s.control.cfim, pc.cfim, s.variant)   # /CFIMCOM/ (ON) and the plume path length of cfim.cpp
         copyto!(s.control.svs_shplot, pc.svs_shplot); copyto!(s.control.svs_shdbh, pc.svs_shdbh)   # ITRE/DBH > ITRN

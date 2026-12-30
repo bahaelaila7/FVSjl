@@ -463,7 +463,7 @@ end
 ws/htgf.f:921-956 (CASE DEFAULT, LTRIP): each tripled copy's large-tree HTG is the central's scaled TEMHTG
 (pre-SIZCAP) times the copy's spread DG over the central's, HTG(ITFN)=TEMHTG·DG(ITFN)/DGI (DGI=MAX(DG(I),0.01)),
 then re-capped at label 131 by HTMAX from the COPY's DG (EXP(MXHTG1+MXHTG2/(DBH+DG(ITFN)+1))+4.5, oaks squared;
-floor 0.1) and SIZCAP against HT(ITFN) — the copy's future slot, stale until TRIPLE writes it. GB and the
+floor 0.1) and SIZCAP against the height of the record (FVS: HT(ITFN), not written yet). GB and the
 CA-surrogate branches give the copies TEMHTG (htgf_triple_cap!). MC (CASE(41), htgf.f:503-626) falls from label 161 to
 END SELECT without setting HTG(ITFN) and HTG(ITFN+1); here the copies get the tree's own
 (docs/patches/ws_htgf_mahogany_copies.patch).
@@ -493,7 +493,7 @@ function ws_triple_htg!(s::StandState, stash)
                           fexp(WS_MXHTG1[isp] + WS_MXHTG2[isp] / (d + dgc + 1f0)) + 4.5f0
             (h + hc) > htmax && (hc = htmax - h)
             hc < 0.1f0 && (hc = 0.1f0)
-            hc = htgf_cap(hc, t.stale_ht[nl + 2i - 2 + l], cap)    # :937-940 / :951-954 SIZCAP vs HT(ITFN): the copy's future slot
+            hc = htgf_cap(hc, t.height[i], cap)    # :937-940 / :951-954 SIZCAP, on the record's height
             l == 1 ? (stash.htgU[i] = hc) : (stash.htgL[i] = hc)
         end
         stash.htg_copy[i] = true

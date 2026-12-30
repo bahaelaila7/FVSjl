@@ -582,7 +582,7 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
         cap = s.control.sp_size_cap[sp, 4]
         # the large-tree HTG(K) each record blends toward (regent.f:842 XWT·HTG(K)): central = its htgf value; a copy =
         # HTGF's value for its slot (ie/htgf.f:317-347: the NI species' own-DG increment — ie_triple_htg! — or TEMHTG,
-        # each capped against the slot's stale HT; PI/JU the slot's stale HTG).
+        # each under the size cap of its record).
         large0 = t.ht_growth[i]
         largeU = (ltrip && stash.htg_copy[i]) ? stash.htgU[i] : large0
         largeL = (ltrip && stash.htg_copy[i]) ? stash.htgL[i] : large0

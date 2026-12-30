@@ -220,6 +220,7 @@ Base.@kwdef mutable struct EvExtra
     org_oaht::Float32 = 0f0
     fmcons_year::Int32 = Int32(-1)               # IYR of the last FMCONS(ICALL=0) burn — the IE/SO/BC fmcons EVSET4 20/23
     minsoil::Float32 = -1f0                      # its EXPOSR (EVSET4 21 MINSOIL; FMSDIT's −1 until then)
+    compute_seq::Int32 = Int32(0)                # ISEQDN of the COMPUTEs done (opfind.f:178): FVS_Compute takes them in this order
     salv::Any = nothing                          # FMSALV's salvage snag list (SALVSPA…) of this cycle's CUTS, for SALVVOL
     tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
     cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
@@ -647,6 +648,9 @@ mutable struct Control
     # FMCONS — a fire that carries or a PILEBURN): COMMON, never reset, so a fire picture's #PRE_FIRE_LOAD (fmsvfl.f:46,
     # written by FMEFF before that fire's own FMCONS) shows the previous consuming FMCONS of the RUN, an earlier stand's included.
     fm_tcwd::Vector{Float32}
+    # FMFCOM MOIS(2,5) as it stands before this stand's first fire: the defaults a POTFMOIS card reads (fmin.f:1390), else what the
+    # stand before left (fm_mois_left), -1 when nothing in the run has set it (zeros). Read by a SIMFIRE with moisture code 0.
+    fm_mois::Matrix{Float32}
     # ITRE/DBH as the COMMON arrays hold them in slots 1..MXDEAD (SVDEAD.F77:9) ABOVE ITRN, which SVESTB/SVRMOV's overlap
     # test reads through a SNAG slot (svestb.f:326-333, svrmov.f:452-459): what TREDEL left there (tredel.f:79-107 fills
     # holes from the end and never clears the vacated top slots) — in this stand or, as the arrays are never cleared
@@ -701,7 +705,7 @@ mutable struct Control
     ev_row::Any                     # this cycle's SummaryRow (IOSUM/BCYMAI of ICYC)
     ev_prev_row::Any                # the previous cycle's SummaryRow (IOSUM(·,ICYC−1), IOLDBA, IBTCCF)
     ev_sumf::Dict{Symbol,Float32}   # this cycle's raw PCTILE totals (OCVCUR(7)…, before /GROSPC)
-    compute_done::Dict{Int,Tuple{Int32,Float32}}   # COMPUTE def k ⇒ (FVS cycle it was done, value) — OPDONE
+    compute_done::Dict{Int,Tuple{Int32,Float32,Int32}}   # COMPUTE def k ⇒ (FVS cycle it was done, value, order of completion) — OPDONE
     ev_wk3::Vector{Float32}         # CUTS WK3: per-record removed TPA of this CUTS call (PCTILE ⇒ ONTREM(7)…, cuts.f:1772)
     ev_dsng::Vector{Float32}        # CUTS DSNG(IT)/SSNG(IT): this CUTS call's per-record yarding-loss pools, each method's
     ev_ssng::Vector{Float32}        # DO-1100 PREM·PRLOST split by PRDSNG (cuts.f:1382-1385); DO 1700 PREM2 = PREM−DSNG−SSNG
@@ -886,6 +890,7 @@ function Control()
         false,                                                   # oldpct_preseeded
         false,                                                   # cr_ispmap13_bh
         zeros(Float32, 6),                                       # fm_tcwd
+        fill(-1f0, 2, 5),                                        # fm_mois
         zeros(Int32, 1000), zeros(Float32, 1000),                # svs_shplot, svs_shdbh (MXDEAD = 1000)
         false, false,                                            # iptinv_set, nonstk_set
         true,                                                    # misflg (misin0.f:83)
@@ -895,7 +900,7 @@ function Control()
         "", nothing, nothing, false, Union{Nothing,Vector{String}}[],  # stand_cn, case_cn, stand_labels, lbsets, ag_groups
         false, nothing, Int32(-1), Int32(-1), String[],          # lopevn, ev_open, evmon_cycle, setsite_cycle, compute_names
         Int32(1), Dict{String,Float32}(), Int32(-1), nothing, nothing, Dict{Symbol,Float32}(),
-        Dict{Int,Tuple{Int32,Float32}}(), Float32[], Float32[], Float32[],   # ev_phase … compute_done, ev_wk3, ev_dsng, ev_ssng
+        Dict{Int,Tuple{Int32,Float32,Int32}}(), Float32[], Float32[], Float32[],   # ev_phase … compute_done, ev_wk3, ev_dsng, ev_ssng
         Int32[1,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], true, false, Int32(0),   # org_inds, lorganon, lorgvols, org_imodty
         0f0, 0f0, 0f0, 6f0, 8f0, 0.5f0, 32f0, 8f0,              # org_cftd … org_logml (grinit.f:412-419)
         CutsTrial(),                                             # cuts

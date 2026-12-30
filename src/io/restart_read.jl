@@ -336,7 +336,8 @@ function _r_computes!(K::KeyRun, c::FvsCommon, ic::Int)
     for i in _act_order(c)
         a = c[:IACT]; a[i, 1] in (33, 101, 102) || continue; k += 1; a[i, 4] == 0 && continue
         a[i, 4] < 0 && (x.ev_x.deleted[k] = Int32(ic); continue)
-        x.compute_done[k] = (Int32(count(<=(a[i, 4]), view(iy, 1:ic))), a[i, 1] == 33 ? c[:PARMS][Int(a[i, 2])] : NaN32)
+        x.compute_done[k] = (Int32(count(<=(a[i, 4]), view(iy, 1:ic))), a[i, 1] == 33 ? c[:PARMS][Int(a[i, 2])] : NaN32, Int32(c[:ISEQ][i]))
+        x.ev_x.compute_seq = max(x.ev_x.compute_seq, Int32(c[:ISEQ][i]))
     end
     q = K.col.kw.compute_collect; q === nothing && return
     for i in 1:ic-1; p = snapshot_compute!(s, iy[i], i - 1); isempty(p) || push!(q, (Int(iy[i]), p)); end

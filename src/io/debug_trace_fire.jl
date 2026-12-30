@@ -48,7 +48,7 @@ function _tr_r6fall(s, code::Symbol, ksp::Int, dbh::Float32)
     it = _r6_itype(s); kod = Int(s.plot.user_forest_code)
     trf(s, "(' FMR6FALL CYCLE=',I2,' KSP=',I5,' VARACD=',A2,' ITYPE=',I5)", dbg_icyc(s), ksp, variant_code(s.variant), it)
     j = _r6_washington(kod) ? 2 : 1
-    trf(s, "(' FMR6FALL KODFOR=',I5,' J=',I2)", kod, j)
+    trf(s, "(' FMR6FALL KODFOR=',I5,' J=',I2)", _tr_kodfor(s), j)
     _, jadj, sml = r6_sdcy(code, ksp, dbh, it)
     spg, mois, otsh, otrt =
         code === :EC ? (k = _r6_clamp(it, 155); (_R6FL_ECSPEC[ksp, j], _R6FL_ECWMD[k], _R6FL_ECOTSH[k], _R6FL_ECOTRT[k])) :
@@ -66,7 +66,7 @@ function _tr_fmsfall(s, iyr::Int, ksp::Int, dbh::Float32, denttl::Float32, fallx
     code = r6_ffe_code(s.variant); code === :none && return
     dbg_any(s) && _tr_on(s) || return
     kod = Int(s.plot.user_forest_code); so = code === :SO; d = dbg(s, "FMSFALL")
-    so && d && trf(s, "(' ','IN FMSFALL, IYR=',I4,', BURNYR=',I4,', KODFOR=',I4)", iyr, _svs_burnyr(s), kod)
+    so && d && trf(s, "(' ','IN FMSFALL, IYR=',I4,', BURNYR=',I4,', KODFOR=',I4)", iyr, _svs_burnyr(s), _tr_kodfor(s))
     (denttl <= 0f0 || (so && _so_california_fall(kod))) && return
     _tr_r6sdcy(s, code, ksp, dbh); _tr_r6fall(s, code, ksp, dbh)
     d || return
@@ -136,7 +136,7 @@ function _tr_fmscro(s, i::Int, sp::Int, dbh::Float32, cw, oc, dsnags::Float32, d
     fs = s.fire
     dcx = _snag_decayx(s, sp)
     tsoft = _snag_dktime(s, sp, dbh, dcx)
-    trf(s, "(' FMSCRO CYCLE=',I2,' TSOFT=',F10.1,' KODFOR=',I5,' VARACD=',A2)", dbg_icyc(s), tsoft, s.variant isa BritishColumbia ? 0 : Int(s.plot.user_forest_code), variant_code(s.variant))   # canada/bc/forkod.f: KODFOR = 0
+    trf(s, "(' FMSCRO CYCLE=',I2,' TSOFT=',F10.1,' KODFOR=',I5,' VARACD=',A2)", dbg_icyc(s), tsoft, s.variant isa BritishColumbia ? 0 : _tr_kodfor(s), variant_code(s.variant))   # canada/bc/forkod.f: KODFOR = 0
     for sz in 0:5
         rlife = min(fm_tfall(s, sp, sz), tsoft); il = unsafe_trunc(Int, rlife)
         (Float32(il) < rlife || il <= 0) && (il += 1); rlife = Float32(il)
@@ -603,6 +603,8 @@ function tr_fmmain!(s::StandState, stash, fint::Float32)
     tr_sec(() -> print(_mrep(s).out, first), s, :fmmain); tr_keep!(s, rest)
     return true
 end
+# KODFOR as FORKOD leaves it (a forest that is mapped to another one)
+_tr_kodfor(s) = s.variant isa Southern ? Int(s.plot.user_forest_code) : Int(get(_mrep(s).e, :kodfor, s.plot.user_forest_code))
 function _tr_fmmain(c::StandState, fint::Float32, ini::Bool)::String
     iyr = Int(current_cycle_year(c)); ic = dbg_icyc(c); io = _tr_out(c); dm = dbg(c, "FMMAIN")
     lf = _tr_lfmon(c)

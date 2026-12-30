@@ -2901,6 +2901,17 @@ stream matches FVS when the event is stochastic.
 """
 function htgstp!(s::StandState; fint::Float32 = 5f0)
     isempty(s.control.htgstp_events) && return s
+    (s.variant isa OregonCoast && oc_inline(s)) || return _htgstp!(s)
+    # HTGSTP reads and cuts the heights before UPDATE (gradd.f:158, :180); OC has applied UPDATE and the ORGANON crown already, so
+    # both are redone from what it leaves. A crown that the fire model has set stays (crown.f:229-236).
+    isempty(_cycle_acts(s, s.control.htgstp_events)) && return s
+    held = s.fire === nothing ? Int32[] : s.fire.crown_bypass; t = s.trees
+    fc = [i for i in 1:min(length(held), t.n) if held[i] > 0]; cr = t.crown_pct[fc]
+    oc_pest_stage!(() -> _htgstp!(s), s, fint)
+    t.crown_pct[fc] = cr
+    return s
+end
+function _htgstp!(s::StandState)
     t = s.trees
     species_sort!(s)
     isct = s.control.sp_count_tab; ind1 = s.scratch.idx1
@@ -4661,6 +4672,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             v = r.values
             ifire = r.present[1] ? clamp(Int(trunc(v[1])), 1, 2) : 1
             def = fuel_moisture(ifire == 1 ? 1 : 3, s.variant)        # severe→model 1, moderate→model 3
+            copyto!(s.control.fm_mois, def)
             dpct = (def[1,1], def[1,2], def[1,3], def[1,4], def[1,5], def[2,1], def[2,2]) .* 100f0
             m = Float32[r.present[i+1] ? Float32(v[i+1]) : dpct[i] for i in 1:7]
             r.present[8] || (m[7] = m[6])                  # herb defaults to woody (fmin.f:1421)

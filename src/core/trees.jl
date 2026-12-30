@@ -137,8 +137,8 @@ mutable struct TreeList
     # contents stay), 0 for a slot never used. bm/regent.f reads ICR(K) of a tripled copy's FUTURE slot K before
     # TRIPLE fills it (see small_tree_growth!(::BlueMountains)).
     stale_icr::Vector{Int32}
-    # Same per-SLOT shadow for HT: htgf.f:292-307 caps a tripled copy's HTG against HT(ITFN) of its FUTURE slot
-    # ITFN=ITRN+2I-1 before TRIPLE (grincr.f:543) writes it — i.e. the height TREDEL left there (0 if never used).
+    # Same per-SLOT shadow for HT: the DEBUG lines of REGENT print HT(K) of a tripled copy's FUTURE slot, i.e. the height
+    # TREDEL left there (0 if never used).
     stale_ht::Vector{Float32}
     # Same per-SLOT shadow for HTG: ws/htgf.f CASE(41) (MC) never writes HTG(ITFN)/HTG(ITFN+1), so REGENT's blend and
     # TRIPLE's copies read what the slot held — TREDEL's leftover, 0 if never used.
@@ -150,7 +150,7 @@ mutable struct TreeList
     # ... and for HT2TD(·,1/2) (merch_top_bf/cf): ak/estab.f's excess (:2122) and DO 24 (:2220) record blocks never write
     # HT2TD, so a reused slot reports its old occupant's FVS_TreeList Ht2TDBF/Ht2TDCF until the next VOLS.
     # Per-SLOT scratch: the UNCAPPED HTGF increment (htgf.f TEMHTG) of central record I, which htgf.f hands to both
-    # tripled copies before capping each against its own stale slot height (consumed by triple_records!).
+    # tripled copies before capping each (consumed by triple_records!).
     temhtg::Vector{Float32}
     # FFE GROW flag + persistent CROWNW(0:5) (fmcrow.f:114-119, fmeff.f:494-506): a fire-scorched survivor keeps its
     # reduced crown TCROWN·(1−PROPCR) with GROW=−1; each FMSDIT→FMCROW increments GROW and recomputes CROWNW only once

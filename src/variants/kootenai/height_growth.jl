@@ -93,11 +93,10 @@ function kt_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         con = htcon + h2cof * hti * hti + KT_HGLD[sp] * flog(d) + KT_HGLH * flog(hti)
         xht = active_multiplier(ctl, :htg, sp, cur_year)
         cap = ctl.sp_size_cap[sp, 4]
-        u = stash.nlive + 2i - 1
-        # htgf.f:141-143 / :152-154, each capped (:147-150 / :158-161) against HT(ITFN) — the copy's future slot, stale
-        # until TRIPLE writes it
-        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, KT_HTBIAS, scale, xht, true), t.stale_ht[u], cap)
-        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, KT_HTBIAS, scale, xht, false), t.stale_ht[u + 1], cap)
+        # htgf.f:141-143 / :152-154, each capped (:147-150 / :158-161) against
+        # the height of its record (FVS reads HT(ITFN), not written yet: docs/patches/htgf_size_cap_copies.patch)
+        htgU[i] = htgf_cap(ni_copy_htg(dgU[i], con, hdgcof, KT_HTBIAS, scale, xht, true), t.height[i], cap)
+        htgL[i] = htgf_cap(ni_copy_htg(dgL[i], con, hdgcof, KT_HTBIAS, scale, xht, false), t.height[i], cap)
         htg_copy[i] = true
     end
     return s

@@ -336,15 +336,18 @@ _ev_iyr1(ctx::EventCtx) = ctx.state === nothing ? ctx.year : Int(ctx.state.contr
 """
     snapshot_compute!(s, year, cycle) -> Vector{Tuple{String,Float32}}
 
-The COMPUTE definitions DONE in this cycle (EVTSTV OPDONE, in EVMON phase 1 or 2) with the values computed then, in
-declaration order — the per-cycle row for the DBS FVS_Compute table (dbscmpu.f). `cycle` is the 0-based FVSjl cycle.
+The COMPUTE definitions DONE in this cycle (EVTSTV OPDONE, in EVMON phase 1 or 2) with the values computed then, in the
+order in which they were done (OPDONE gives a new ISEQ, opfind.f:178, and OPLIST sorts by it ahead of DBSCMPU, oplist.f:152-157: of
+two definitions of one variable the one done last is reported) — the per-cycle row for the DBS FVS_Compute table (dbscmpu.f). `cycle` is the 0-based FVSjl cycle.
 """
 function snapshot_compute!(s::StandState, year::Integer, cycle::Integer)
     defs = s.control.compute_defs
     isempty(defs) && return Tuple{String,Float32}[]
     fvscyc = Int32(Int(cycle) + 1)
     snap = Tuple{String,Float32}[]
-    for (k, (_, nm, ast)) in enumerate(defs)
+    order = sort!(collect(eachindex(defs)); by = k -> get(s.control.compute_done, k, (Int32(0), 0f0, Int32(0)))[3])
+    for k in order
+        _, nm, ast = defs[k]
         ast isa EvSql && continue                         # SQLIN/SQLOUT activities are not COMPUTEs (dbscmpu.f IACT 33)
         d = get(s.control.compute_done, k, nothing)
         (d !== nothing && d[1] == fvscyc) && push!(snap, (nm, d[2]))
@@ -2685,14 +2688,14 @@ function _ev_computes!(s::StandState, ctx::EventCtx, fvscyc::Int, yr::Int; only_
         (only_year > 0 && act_year(s, cd) != only_year) && continue
         E && rpt(s, "(' IN EVTSTV: ITODO=',I4,' IACTK=',I4)", it, ast isa EvSql ? ast.act : 33)
         if ast isa EvSql                                # evtstv.f:640-641 → dbsevm.f: run it, OPDONE when IRC 0
-            dbsexecsql!(s, ast.act, ast.sql, true; ctx = ctx) == 0 && (done[k] = (Int32(fvscyc), NaN32); mr_op_compute!(s, ast.act, k, yr, NaN32; fm = only_year > 0))
+            dbsexecsql!(s, ast.act, ast.sql, true; ctx = ctx) == 0 && (done[k] = (Int32(fvscyc), NaN32, s.control.ev_x.compute_seq += Int32(1)); mr_op_compute!(s, ast.act, k, yr, NaN32; fm = only_year > 0))
             continue
         end
         v, irc = eval_event_rc(ast, ctx; compute = true, tr = D ? dbg_algevl_open!(s, ast, dbg(s, "ALGEVL")) : nothing)
         s.control.compute_vars[nm] = v
         E && dbg_evtstv_var!(s, nm, ast, v, irc)
         if irc == 0
-            done[k] = (Int32(fvscyc), v); mr_op_compute!(s, 33, k, only_year > 0 ? only_year : yr, v; fm = only_year > 0)
+            done[k] = (Int32(fvscyc), v, s.control.ev_x.compute_seq += Int32(1)); mr_op_compute!(s, 33, k, only_year > 0 ? only_year : yr, v; fm = only_year > 0)
         elseif irc > 1
             dele[k] = Int32(fvscyc); mr_op_compute!(s, 33, k, nothing, v)
         end

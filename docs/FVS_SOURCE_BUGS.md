@@ -54,40 +54,23 @@ Faults of an older machine translation of FVS to Julia, not of FVS, are in [ORAC
 
 ---
 
-### D37 — htgf.f height-cap on TRIPLED records reads UNINITIALIZED array memory (`HT(ITFN)` before TRIPLE/SVTRIP sets it)
-- **Live Fortran:** `htgf.f:297` caps a tripled satellite record's height growth via
-  `IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4)) HTG(ITFN)=SIZCAP(ISPC,4)-HT(ITFN)`, where
-  `ITFN=ITRN+2*I−1` (`htgf.f:292`) is a **not-yet-created** record slot (beyond the live count `ITRN`).
-  `HTGF` is `CALL`'d at `grincr.f:443`; `TRIPLE` — whose `SVTRIP` is what actually sets `HT(ITFN)=HT(I)`
-  for the new satellite records — is `CALL`'d LATER, at `grincr.f:543`. So at cap time `HT(ITFN)` holds
-  **stale/uninitialized array memory** (leftover from a prior compacted record), and the tripled record
-  escapes the height cap by a memory-dependent amount.
-- **FVSjl:** CORRECT / deterministic — jl caps each satellite record faithfully against the parent height
-  it inherits (`copy_tree!`), so its capped tall trees sit ~3 ft lower than the live memory-dependent ones.
-- **Evidence it's a bug:** the live TopHt spread among the tripled top trees is **72.0 AND 73.7** (only
-  ~1.7 ft apart) — NEITHER a clean `HT(ITFN)=0` full-escape NOR a full cap. A deterministic algorithm on
-  the same records would give a single uniform capped height; the non-uniform escape is the fingerprint of
-  reading uninitialized memory. `NOTRIPLE` runs are BIT-EXACT vs live (the divergence appears ONLY on the
-  tripling path), confirming it is not a growth/mortality logic difference.
-- **Impact / how found:** found 2026-07-06 (tolerance-closure campaign, `test_treeszcp.jl:100`). Scope: the
-  TREESZCP size-cap × tripling path; TopHt drift ≤3–4 ft. It is **not deterministically reproducible** —
-  matching FVS here would mean emulating an uninitialized-array read (undefined behavior). Left as a
-  documented `@test_broken` (accepted-irreducible, more fundamentally irreducible than the COMPRESS
-  eigensolver, since it is not even a well-defined value).
-- **Disposition:** 📌 jl stays correct; NOT replicated. Accepted as a terminal genuinely-irreducible item
-  for `TOLERANCE_COMPLETE` (user decision 2026-07-06). **Upstream-reportable to FVS maintainers — confirm
-  the `HT(ITFN)` read-before-`SVTRIP`-write with the FVS developer** (likely a real UB bug: the cap should
-  run after TRIPLE sets `HT(ITFN)=HT(I)`, or use `HT(I)` directly).
+### D37 — htgf.f: the height cap of TREESZCP is tested on a tripled copy with a height that is not there yet (repaired in 0.4.3)
 
----
+HTGF gives the two copies of a tripled tree their height growth in the places ITFN and ITFN+1 and then applies the size cap
+of the TREESZCP card: `IF((HT(ITFN)+HTG(ITFN)).GT.SIZCAP(ISPC,4))` (sn/htgf.f:297-307, ec/htgf.f:434-444, three places in
+ws/htgf.f, and the same lines in every variant except BC). TRIPLE writes HT(ITFN) only afterwards (called at grincr.f:543,
+triple.f:64). The place holds 0, or the height of a tree that left the list earlier, so the copies usually escape the cap that
+holds the tree itself. The cap works as documented in REGENT, which uses the height of the tree for all three records, and with
+NOTRIPLE. canada/bc/htgf.f:1630 has a comment by the developers that HT(ITFN) is not defined at this point and that HT(I) is to
+be used.
 
-- **UPDATE 2026-09-19 (FVSjl now reproduces it bit-exactly):** the read is of a **stale, not uninitialized**,
-  value and is fully deterministic. `HT` is a static COMMON array (zero at load, `-fno-automatic`); slot
-  `ITFN > ITRN` holds exactly what the last swap-from-end TREDEL left there (the height of the record that last
-  occupied that slot), or 0 if the slot was never used. FVSjl keeps that shadow per slot (`t.stale_ht`, captured
-  in `tredel_compact!`) and caps each copy's UNCAPPED `TEMHTG` against it (`triple_records!`, SN). Result:
-  `treeszcp_htcap` TopHt bit-exact every cycle (was "≤3–4 ft drift, irreducible UB"). It remains an FVS source
-  defect in intent (the cap uses the wrong height), but it is not undefined behaviour and not a corner.
+Seen in EC (stand 171244159020004, cap of 9 ft): the tree of 84 ft grows 0.1 ft, its two copies 8.1 ft. Accretion of the cycle is 43
+cubic feet per acre and year, 37 with the correction. Found in 2026-07 with test_treeszcp.jl; FVSjl reproduced the leftover height
+from 2026-09-19 to 0.4.2.
+
+**Divergence from stock FVS:** FVSjl has the corrected result since 0.4.3. Changed: runs with a height cap on the TREESZCP card and
+tripling (all variants except BC): heights of the copies, and volumes with them. Correction for FVS:
+[htgf_size_cap_copies.patch](patches/htgf_size_cap_copies.patch).
 
 ### D38 — SN volume init (R9 Clark `r9ht`) SIGFPE-crashes on real FIA stands with short trees (≤17.3 ft: invalid-op; just >17.3 ft: FE_UNDERFLOW — `r9ht` is missing the underflow guard `r9cuft` already has at `r9clark.f:1015`)
 

@@ -961,7 +961,7 @@ know, then the mapping of the forest number itself. IFOR and KODFOR = JFOR(IFOR)
 """
 function rpt_forkod!(s, k::Int, known::Bool)
     v = s.variant; e = _mrep(s).e
-    if v isa BritishColumbia; known || errgro!(s, 3); e[:kodfor] = k; return; end
+    if v isa BritishColumbia; known || errgro!(s, 3); e[:kodfor] = 0; return; end      # canada/bc/forkod.f:20
     m = _FORKOD_MSG[v isa OregonCoast ? "ca" : v isa Olympic ? "pn" : lowercase(variant_code(v))]
     get!(e, :ifor, v isa OregonCoast ? 9 : v isa Olympic ? 4 : m.ifor0)
     jfor(i) = 1 <= i <= length(m.jfor) ? m.jfor[i] : 0

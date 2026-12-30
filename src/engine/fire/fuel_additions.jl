@@ -170,24 +170,6 @@ is `snag_bole_carbon`.
 snag_crown_carbon(s::StandState)::Float32 =
     (s.fire === nothing ? 0f0 : (sum(s.fire.cwd2b) + sum(s.fire.cwd2b2)) * _FM_P2T) * 0.5f0   # fmdout.f:173 CWD2B+CWD2B2
 
-# One year of CWD2B falldown → the down-wood pools (FMCADD, fmcadd.f:122-135): the year-1 pool of each
-# crown size flows to cwd (foliage size-0 → litter cwd[10]; woody 1-5 → cwd[1-5]) at P2T, then shift.
-function _cwd2b_fall!(fs::FireState)
-    c2 = fs.cwd2b
-    @inbounds for dkcl in 1:4, sz in 0:5
-        down = c2[dkcl, sz + 1, 1]
-        down > 0f0 || continue
-        fs.cwd[sz == 0 ? 10 : sz, 2, dkcl] += down * _FM_P2T
-    end
-    @inbounds for dkcl in 1:4, sz in 1:6
-        for yr in 1:59
-            c2[dkcl, sz, yr] = c2[dkcl, sz, yr + 1]
-        end
-        c2[dkcl, sz, 60] = 0f0
-    end
-    return fs
-end
-
 """
     compute_crown_lift!(s, cyclen) -> StandState
 
@@ -376,7 +358,7 @@ function fmcadd!(s::StandState; vtrip::Bool = false, nyrs::Int = 1)
     @inbounds for dkcl in 1:4
         for sz in 0:5
             down = c2[dkcl, sz + 1, 1] / nyrs          # PDOWN·CWD2B(DKCL,SIZE,1)/NYRS, NYRS=1 in the annual loop (not in PPE's trials)
-            down > 0f0 && (cwd[sz == 0 ? 10 : sz, 2, dkcl] += down / 2000f0)
+            cwd[sz == 0 ? 10 : sz, 2, dkcl] += down / 2000f0       # can be a rounding below 0 after a crown fire took the pool (FMEFF)
         end
     end
     _tr_fmcadd_pools(s, true)

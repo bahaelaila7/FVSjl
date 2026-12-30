@@ -238,7 +238,6 @@ function em_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
     cur_year = current_cycle_year(s)
     nl = stash.nlive
     @inbounds for i in 1:nl
-        u = nl + 2i - 1
         if Int(t.species[i]) == 6 && t.tpa[i] > 0f0
             # RM juniper (em/htgf.f:231 GO TO 30): REGENT gives the height growth; HTGF leaves HTG(I) = 0, and here the copies too (FVS
             # does not set them: docs/patches/ie_em_htgf_juniper_copies.patch).
@@ -252,9 +251,9 @@ function em_triple_htg!(s::StandState, stash; scale::Float32 = 1.0f0)
         xht = active_multiplier(ctl, :htg, 5, cur_year)
         cap = ctl.sp_size_cap[5, 4]
         # :394-396 / :409-411 (the lower copy scales before its 0.1 floor), then :403-406 / :418-421 SIZCAP against
-        # HT(ITFN) — the copy's future slot (stale until TRIPLE writes it)
-        stash.htgU[i] = htgf_cap(ni_copy_htg(stash.dgU[i], con, hdgcof, 0.4809f0, scale, xht, true), t.stale_ht[u], cap)
-        stash.htgL[i] = htgf_cap(ni_copy_htg(stash.dgL[i], con, hdgcof, 0.4809f0, scale, xht, false), t.stale_ht[u + 1], cap)
+        # the height of its record (FVS reads HT(ITFN), not written yet: docs/patches/htgf_size_cap_copies.patch)
+        stash.htgU[i] = htgf_cap(ni_copy_htg(stash.dgU[i], con, hdgcof, 0.4809f0, scale, xht, true), t.height[i], cap)
+        stash.htgL[i] = htgf_cap(ni_copy_htg(stash.dgL[i], con, hdgcof, 0.4809f0, scale, xht, false), t.height[i], cap)
         stash.htg_copy[i] = true
     end
     return s
