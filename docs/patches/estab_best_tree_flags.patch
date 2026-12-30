@@ -1,8 +1,8 @@
 diff --git a/ak/estab.f b/ak/estab.f
-index 87c41a8..a58b191 100644
+index c9c0d51..928a11d 100644
 --- a/ak/estab.f
 +++ b/ak/estab.f
-@@ -1497,6 +1497,9 @@ C     DETERMINE SPECIES OF EXCESS TREE RECORDS.
+@@ -1499,6 +1499,9 @@ C     DETERMINE SPECIES OF EXCESS TREE RECORDS.
        ENDIF
        IF(DEBUG) WRITE (JOSTND,7005) (SUMUP(I),I=1,NOFSPE)
        ITP=ITPP
@@ -27,7 +27,7 @@ index 2decdcc..5946226 100644
        DO 144 I=1,J
        NOTE(I)=0
 diff --git a/metric/ak/estab.f b/metric/ak/estab.f
-index 07499c8..a92599e 100644
+index 3f51fef..996ae4f 100644
 --- a/metric/ak/estab.f
 +++ b/metric/ak/estab.f
 @@ -841,6 +841,9 @@ C
@@ -41,7 +41,7 @@ index 07499c8..a92599e 100644
        DO 144 I=1,J
        NOTE(I)=0
 diff --git a/metric/estb/estab.f b/metric/estb/estab.f
-index 257d9ed..5496698 100644
+index 2fca6c1..d2b5602 100644
 --- a/metric/estb/estab.f
 +++ b/metric/estb/estab.f
 @@ -843,6 +843,9 @@ C

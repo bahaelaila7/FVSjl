@@ -1,5 +1,5 @@
 diff --git a/dbs/dbsprssql.f b/dbs/dbsprssql.f
-index 4edfcf8..a275c0b 100644
+index b8c8c9c..b3b478a 100644
 --- a/dbs/dbsprssql.f
 +++ b/dbs/dbsprssql.f
 @@ -97,7 +97,7 @@ C               CHECK AGAINST COMPUTES AND OTHER EVENT MONITOR VARS
@@ -12,7 +12,7 @@ index 4edfcf8..a275c0b 100644
                    KODE = 1
                    IF(FLOAT(IFIX(RVAL(1))).NE.RVAL(1)) THEN
 diff --git a/dbsqlite/dbsprssql.f b/dbsqlite/dbsprssql.f
-index 191c8ef..81bd9cc 100644
+index 43102c1..9e38b62 100644
 --- a/dbsqlite/dbsprssql.f
 +++ b/dbsqlite/dbsprssql.f
 @@ -97,7 +97,7 @@ C               CHECK AGAINST COMPUTES AND OTHER EVENT MONITOR VARS

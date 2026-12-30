@@ -1,5 +1,5 @@
 diff --git a/fire/base/fmfint.f b/fire/base/fmfint.f
-index 145559f..0b05904 100644
+index f8af161..5f25895 100644
 --- a/fire/base/fmfint.f
 +++ b/fire/base/fmfint.f
 @@ -109,7 +109,9 @@ C     Start the loop for the fire models defined in fmcfmd

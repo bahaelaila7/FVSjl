@@ -1,5 +1,5 @@
 diff --git a/fire/vut/fmcfmd.f b/fire/vut/fmcfmd.f
-index 10788a9..d42a9d6 100644
+index ba2437e..e6dbf83 100644
 --- a/fire/vut/fmcfmd.f
 +++ b/fire/vut/fmcfmd.f
 @@ -447,7 +447,7 @@ C----------

@@ -1,8 +1,8 @@
 diff --git a/ak/estab.f b/ak/estab.f
-index 87c41a8..8b576e1 100644
+index c9c0d51..d2fd393 100644
 --- a/ak/estab.f
 +++ b/ak/estab.f
-@@ -2142,6 +2142,8 @@ C     FOR EACH RECORD.
+@@ -2144,6 +2144,8 @@ C     FOR EACH RECORD.
        DEFECT(ITRN)=0
        ISPECL(ITRN)=0
        NORMHT(ITRN)=0
@@ -11,7 +11,7 @@ index 87c41a8..8b576e1 100644
        XCSMAX=EXCESS(I)/BRKUP
        FTEMP=PASMAX/BRKUP
        IF(XCSMAX.GT.FTEMP) XCSMAX=FTEMP
-@@ -2240,6 +2242,8 @@ C     PASS TREES FROM 'PLANT' AND 'NATURAL' KEYWORDS.  EXIT = STMT 227
+@@ -2242,6 +2244,8 @@ C     PASS TREES FROM 'PLANT' AND 'NATURAL' KEYWORDS.  EXIT = STMT 227
        DEFECT(ITRN)=0
        ISPECL(ITRN)=0
        NORMHT(ITRN)=0
@@ -21,7 +21,7 @@ index 87c41a8..8b576e1 100644
        FTEMP2=FTEMP/BRKUP
        PROB(ITRN)=FTEMP2
 diff --git a/ca/esuckr.f b/ca/esuckr.f
-index 0f17d19..d962675 100644
+index df2e891..3131f46 100644
 --- a/ca/esuckr.f
 +++ b/ca/esuckr.f
 @@ -236,6 +236,8 @@ C
@@ -34,7 +34,7 @@ index 0f17d19..d962675 100644
        SCFV(ITRN)=0.0
  C
 diff --git a/ci/esuckr.f b/ci/esuckr.f
-index d3ff9f9..9ee5819 100644
+index 8a49bc8..1e939c7 100644
 --- a/ci/esuckr.f
 +++ b/ci/esuckr.f
 @@ -265,6 +265,8 @@ C
@@ -47,7 +47,7 @@ index d3ff9f9..9ee5819 100644
        SCFV(ITRN)=0.0
  C
 diff --git a/cr/esuckr.f b/cr/esuckr.f
-index 4dda1df..986ce34 100644
+index e020fe4..1cdf072 100644
 --- a/cr/esuckr.f
 +++ b/cr/esuckr.f
 @@ -256,6 +256,8 @@ C
@@ -60,7 +60,7 @@ index 4dda1df..986ce34 100644
        SCFV(ITRN)=0.0
  C
 diff --git a/em/esuckr.f b/em/esuckr.f
-index 1d16fb0..4fe5014 100644
+index b2676c6..3bd1ac8 100644
 --- a/em/esuckr.f
 +++ b/em/esuckr.f
 @@ -211,6 +211,8 @@ C
@@ -108,7 +108,7 @@ index 7210d66..672ec73 100644
        SCFV(ITRN)=0.
  C
 diff --git a/metric/ak/estab.f b/metric/ak/estab.f
-index 07499c8..8f8261e 100644
+index 3f51fef..09c79b1 100644
 --- a/metric/ak/estab.f
 +++ b/metric/ak/estab.f
 @@ -1227,6 +1227,8 @@ C
@@ -130,7 +130,7 @@ index 07499c8..8f8261e 100644
        FTEMP2=FTEMP/BRKUP
        PROB(ITRN)=FTEMP2
 diff --git a/metric/cr/esuckr.f b/metric/cr/esuckr.f
-index 890491d..ffa748f 100644
+index 30f2a18..0d64424 100644
 --- a/metric/cr/esuckr.f
 +++ b/metric/cr/esuckr.f
 @@ -259,6 +259,8 @@ C
@@ -143,7 +143,7 @@ index 890491d..ffa748f 100644
        NORMHT(ITRN)=0
  C----------
 diff --git a/metric/estb/estab.f b/metric/estb/estab.f
-index 257d9ed..b3630dc 100644
+index 2fca6c1..35a1cc1 100644
 --- a/metric/estb/estab.f
 +++ b/metric/estb/estab.f
 @@ -1255,6 +1255,8 @@ C
@@ -165,7 +165,7 @@ index 257d9ed..b3630dc 100644
        FTEMP2=FTEMP/BRKUP
        PROB(ITRN)=FTEMP2
 diff --git a/metric/estb/esuckr.f b/metric/estb/esuckr.f
-index dbde654..c46860a 100644
+index 57814ee..5111e85 100644
 --- a/metric/estb/esuckr.f
 +++ b/metric/estb/esuckr.f
 @@ -190,6 +190,8 @@ C
@@ -178,7 +178,7 @@ index dbde654..c46860a 100644
        NORMHT(ITRN)=0
  C
 diff --git a/metric/strp/esuckr.f b/metric/strp/esuckr.f
-index 595e84d..28ffa09 100644
+index 94694e8..c76d589 100644
 --- a/metric/strp/esuckr.f
 +++ b/metric/strp/esuckr.f
 @@ -263,6 +263,8 @@ C----------
@@ -191,7 +191,7 @@ index 595e84d..28ffa09 100644
        NORMHT(ITRN)=0
  C----------
 diff --git a/metric/wc/esuckr.f b/metric/wc/esuckr.f
-index 9140a02..5901b40 100644
+index 3a292fe..8346dc3 100644
 --- a/metric/wc/esuckr.f
 +++ b/metric/wc/esuckr.f
 @@ -227,6 +227,8 @@ C
@@ -217,7 +217,7 @@ index 1f8f608..6454128 100644
        SCFV(ITRN)=0.0
  C
 diff --git a/tt/esuckr.f b/tt/esuckr.f
-index 76b5034..4ba6074 100644
+index 916e38d..d4cde10 100644
 --- a/tt/esuckr.f
 +++ b/tt/esuckr.f
 @@ -245,6 +245,8 @@ C
@@ -230,7 +230,7 @@ index 76b5034..4ba6074 100644
        SCFV(ITRN)=0.0
  C
 diff --git a/ut/esuckr.f b/ut/esuckr.f
-index ad72fae..655bb5b 100644
+index 5cd6a6f..05d33f3 100644
 --- a/ut/esuckr.f
 +++ b/ut/esuckr.f
 @@ -225,6 +225,8 @@ C
@@ -243,7 +243,7 @@ index ad72fae..655bb5b 100644
        SCFV(ITRN)=0.
  C
 diff --git a/wc/esuckr.f b/wc/esuckr.f
-index b1ce3c3..9e22bf5 100644
+index 36a8cb3..1f7fb8a 100644
 --- a/wc/esuckr.f
 +++ b/wc/esuckr.f
 @@ -224,6 +224,8 @@ C

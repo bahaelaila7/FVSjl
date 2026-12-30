@@ -1,5 +1,5 @@
 diff --git a/dbsqlite/dbsclsum.f b/dbsqlite/dbsclsum.f
-index 042bf92..4278e45 100644
+index f647bb8..ec1db9a 100644
 --- a/dbsqlite/dbsclsum.f
 +++ b/dbsqlite/dbsclsum.f
 @@ -55,6 +55,11 @@ C     MAKE SURE WE HAVE AN UP TO DATE CASEID
@@ -15,7 +15,7 @@ index 042bf92..4278e45 100644
          IF (SP .EQ. JSP(I)) THEN
            CSP1 = JSP(I)
 diff --git a/metric/dbsqlite/dbsclsum.f b/metric/dbsqlite/dbsclsum.f
-index 80a37ab..29181a3 100644
+index 8f69679..264c633 100644
 --- a/metric/dbsqlite/dbsclsum.f
 +++ b/metric/dbsqlite/dbsclsum.f
 @@ -101,6 +101,11 @@ C     MAKE SURE WE HAVE AN UP TO DATE CASEID

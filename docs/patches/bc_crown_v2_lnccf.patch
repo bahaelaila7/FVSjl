@@ -1,5 +1,5 @@
 diff --git a/canada/bc/crown.f b/canada/bc/crown.f
-index 1f44e1c..6872502 100644
+index 48d3f38..b507a9b 100644
 --- a/canada/bc/crown.f
 +++ b/canada/bc/crown.f
 @@ -652,6 +652,7 @@ C  V3: LOCATE ZONE; DEFAULTS TO ICH (IZN=1) IF NO MATCH

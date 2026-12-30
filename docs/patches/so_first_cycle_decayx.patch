@@ -1,5 +1,5 @@
 diff --git a/fire/vbase/fmsngdk.f b/fire/vbase/fmsngdk.f
-index d91f6c6..2672a33 100644
+index 1ab2a1e..1d7bc35 100644
 --- a/fire/vbase/fmsngdk.f
 +++ b/fire/vbase/fmsngdk.f
 @@ -42,7 +42,7 @@ COMMONS

@@ -1,5 +1,5 @@
 diff --git a/dbsqlite/dbsin.f b/dbsqlite/dbsin.f
-index 0f38634..bc883fc 100644
+index f58a168..c5333c0 100644
 --- a/dbsqlite/dbsin.f
 +++ b/dbsqlite/dbsin.f
 @@ -261,6 +261,9 @@ C                        OPTION NUMBER 7 -- STANDIN
@@ -13,7 +13,7 @@ index 0f38634..bc883fc 100644
          COLNAMES = ''
          DO WHILE(LEN(TRIM(STNDKODS)).GT.0)
 diff --git a/metric/dbsqlite/dbsin.f b/metric/dbsqlite/dbsin.f
-index 41467b5..d84178c 100644
+index ebd001f..68eab69 100644
 --- a/metric/dbsqlite/dbsin.f
 +++ b/metric/dbsqlite/dbsin.f
 @@ -295,6 +295,9 @@ C                        OPTION NUMBER 7 -- STANDIN

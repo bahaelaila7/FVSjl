@@ -1,8 +1,8 @@
 diff --git a/ie/vols.f b/ie/vols.f
-index 2357e1a..2df1efe 100644
+index 32276da..e80143f 100644
 --- a/ie/vols.f
 +++ b/ie/vols.f
-@@ -198,7 +198,11 @@ C----------
+@@ -205,7 +205,11 @@ C----------
  !      WK1(I)=VM
         MCFV(I)=MCF
         IF(VARACD.EQ.'CS' .OR. VARACD.EQ.'LS' .OR. VARACD.EQ.'NE' .OR.

@@ -1,5 +1,5 @@
 diff --git a/dbsqlite/dbsprssql.f b/dbsqlite/dbsprssql.f
-index 191c8ef..52168b5 100644
+index 43102c1..da775b6 100644
 --- a/dbsqlite/dbsprssql.f
 +++ b/dbsqlite/dbsprssql.f
 @@ -88,6 +88,7 @@ C         REPLACE KEYWORD WITH VALUE

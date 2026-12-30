@@ -1,5 +1,5 @@
 diff --git a/ci/habtyp.f b/ci/habtyp.f
-index eedecfa..6606b3d 100644
+index f381bfb..934ee59 100644
 --- a/ci/habtyp.f
 +++ b/ci/habtyp.f
 @@ -24,6 +24,8 @@ C
@@ -28,7 +28,7 @@ index eedecfa..6606b3d 100644
  C----------
        LPVREF=.FALSE.
 diff --git a/em/habtyp.f b/em/habtyp.f
-index 9ec0bd0..e515dae 100644
+index cb82e7a..06c61db 100644
 --- a/em/habtyp.f
 +++ b/em/habtyp.f
 @@ -31,6 +31,8 @@ C----------
@@ -57,7 +57,7 @@ index 9ec0bd0..e515dae 100644
  C----------
        RDANUW = ARRAY2
 diff --git a/kt/habtyp.f b/kt/habtyp.f
-index c35ff03..65f1d40 100644
+index 9a76e2c..59732f1 100644
 --- a/kt/habtyp.f
 +++ b/kt/habtyp.f
 @@ -29,6 +29,8 @@ C----------
@@ -86,10 +86,10 @@ index c35ff03..65f1d40 100644
  C----------
        RDANUW = ARRAY2
 diff --git a/vbase/initre.f b/vbase/initre.f
-index c63ce9a..b0d47cb 100644
+index 9911d45..19c1250 100644
 --- a/vbase/initre.f
 +++ b/vbase/initre.f
-@@ -5907,6 +5907,12 @@ C
+@@ -5715,6 +5715,12 @@ C
          CALL HABTYP (KARD(2),ARRAY(2))
          ARRAY(2)=FLOAT(KODTYP)
          IHAB=KODTYP

@@ -1,5 +1,5 @@
 diff --git a/metric/rd/rdin.f b/metric/rd/rdin.f
-index 8e00cfd..1779e4c 100644
+index 2c036cd..1c03403 100644
 --- a/metric/rd/rdin.f
 +++ b/metric/rd/rdin.f
 @@ -1846,7 +1846,7 @@ C
@@ -12,7 +12,7 @@ index 8e00cfd..1779e4c 100644
       &        '.', /, T13, 'VALUE IS OUT OF BOUNDS. SET TO 400.')
        IRCOMP = 400
 diff --git a/rd/rdin.f b/rd/rdin.f
-index 18ebdc5..035685b 100644
+index 0205fea..4076508 100644
 --- a/rd/rdin.f
 +++ b/rd/rdin.f
 @@ -1884,7 +1884,7 @@ C

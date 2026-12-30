@@ -1,5 +1,5 @@
 diff --git a/metric/dbsqlite/dbsmis.f b/metric/dbsqlite/dbsmis.f
-index f6d752d..3f8fafe 100644
+index c831c9c..75eb6da 100644
 --- a/metric/dbsqlite/dbsmis.f
 +++ b/metric/dbsqlite/dbsmis.f
 @@ -386,6 +386,7 @@ C     DOUBLE PRECISION COPIES OF SINGLE PRECISION INPUTS

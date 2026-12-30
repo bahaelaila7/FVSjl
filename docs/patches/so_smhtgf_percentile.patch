@@ -1,5 +1,5 @@
 diff --git a/so/essubh.f b/so/essubh.f
-index fb95fec..3dc6227 100644
+index 870fdcc..a83fc3f 100644
 --- a/so/essubh.f
 +++ b/so/essubh.f
 @@ -82,7 +82,7 @@ C  CR IS ONLY USED FOR SP NO. 9 IN SMHTGF, SO IS SET =0.
@@ -34,7 +34,7 @@ index f80a510..fb4dce2 100644
        END SELECT
  C----------
 diff --git a/so/smhtgf.f b/so/smhtgf.f
-index b7d7d0f..d7741b3 100644
+index c77ef23..5058cd3 100644
 --- a/so/smhtgf.f
 +++ b/so/smhtgf.f
 @@ -1,4 +1,5 @@

@@ -1,5 +1,5 @@
 diff --git a/econ/ecin.f b/econ/ecin.f
-index b9bedf3..2f29772 100644
+index d1f24f3..69d46c2 100644
 --- a/econ/ecin.f
 +++ b/econ/ecin.f
 @@ -202,7 +202,7 @@ C  Author Fred Martin, WA DNR,

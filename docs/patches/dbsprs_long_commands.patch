@@ -1,5 +1,5 @@
 diff --git a/dbsqlite/dbsprs.f b/dbsqlite/dbsprs.f
-index 9819fcf..580f46b 100644
+index 848eeba..924558d 100644
 --- a/dbsqlite/dbsprs.f
 +++ b/dbsqlite/dbsprs.f
 @@ -15,7 +15,7 @@ C             DELIMSTR - THE DELIMITER THAT THE STRING IS TOKENIZED ON

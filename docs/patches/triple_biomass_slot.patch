@@ -1,5 +1,5 @@
 diff --git a/base/triple.f b/base/triple.f
-index cfc26f4..0041d83 100644
+index c542531..a9de7a4 100644
 --- a/base/triple.f
 +++ b/base/triple.f
 @@ -91,12 +91,12 @@ C----------

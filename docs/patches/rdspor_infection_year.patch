@@ -1,5 +1,5 @@
 diff --git a/rd/rdspor.f b/rd/rdspor.f
-index 6687040..4dfc223 100644
+index 58dde03..8e90615 100644
 --- a/rd/rdspor.f
 +++ b/rd/rdspor.f
 @@ -246,14 +246,13 @@ C....       infected stumps within their arrays.

@@ -1,5 +1,5 @@
 diff --git a/canada/fire/bc/fmburn.f b/canada/fire/bc/fmburn.f
-index 0561ccd..925d3bf 100644
+index bca8fec..bbb19e5 100644
 --- a/canada/fire/bc/fmburn.f
 +++ b/canada/fire/bc/fmburn.f
 @@ -413,7 +413,13 @@ C     TO THE FIRE EFFECTS CALCULATIONS.
@@ -33,7 +33,7 @@ index 0561ccd..925d3bf 100644
  C  DETERMINE THE TYPE OF FIRE AND THE AMOUNT OF CROWN BURNING
  C  (IF NOT USER ASSIGNED).
 diff --git a/fire/vbase/fmburn.f b/fire/vbase/fmburn.f
-index c767d94..a97b6de 100644
+index 69cc17e..2498735 100644
 --- a/fire/vbase/fmburn.f
 +++ b/fire/vbase/fmburn.f
 @@ -411,7 +411,13 @@ C     TO THE FIRE EFFECTS CALCULATIONS.
