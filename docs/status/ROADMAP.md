@@ -22,7 +22,7 @@ _The README shows this table as a checklist ("Roadmap progress"): change both to
 | 5 | Refactor to a cleaner design (jl-vs-jl bit-identity snapshots + oracle fast tier + coverage + mutation + thread-determinism as the net) | after phase 4. Includes code that Julia can compile completely in advance (`--trim`), for a library of a few MB: 506 places are to be changed |
 
 **Versions.** 0.4.0 is phase 4: the first release, made from master before the final sweep. 0.4.1 was not published. 0.4.2 contains the corrections from the pilot of the final sweep, FVS restart files,
-the map of FIA stands and a build without a Fortran compiler. Each round of corrections during the sweep raises the last number (0.4.3, 0.4.4, …). Changes are listed in [CHANGELOG.md](../../CHANGELOG.md).
+the map of FIA stands and a build without a Fortran compiler. 0.4.3 contains corrections of the web app only. Each round of corrections during the sweep raises the last number (0.4.4, 0.4.5, …). Changes are listed in [CHANGELOG.md](../../CHANGELOG.md).
 
 ## Phase 4 — remaining work, in order
 
@@ -47,7 +47,7 @@ fix; it is not certification evidence, because the code has changed since.
    and whether breaking the source line on purpose made it fail.
 3. **Final merge** (done 2026-12-29): one uninterrupted full suite and the tiered suite for all variants, docs, master.
 4. **Pilot of the sweep** (done 2026-12-29): 2,400 stands with random mixes of keywords in all variants; the faults it found are repaired.
-5. **One final certification sweep** of the FIA stands on that frozen engine. A trial with 2,491 stands was completed on 2026-12-29; its findings are being corrected for version 0.4.3. The runs also record which functions they compile: this gives the list for the compiled library and the container, and the smallest
+5. **One final certification sweep** of the FIA stands on that frozen engine. A trial with 2,491 stands was completed on 2026-12-29; its findings are being corrected for version 0.4.4. The runs also record which functions they compile: this gives the list for the compiled library and the container, and the smallest
    set of stands that reaches every one of them, as a short test suite. A stand that times out or crashes is a dig item, not a skip:
    the VARMRT endless loops had been recorded as timeouts.
 6. Close what the sweep finds, re-check the corner entries, and certify.

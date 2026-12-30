@@ -39,7 +39,7 @@ version = "1.11.0"
 deps = ["DBInterface", "Libdl", "Parsers", "PrecompileTools", "Printf", "SQLite", "Serialization", "WeakRefStrings", "YAML"]
 path = "."
 uuid = "f5d3a1c2-9b4e-4a7d-8c61-2e0f7b9a4d33"
-version = "0.4.2"
+version = "0.4.3"
 
 [[deps.InlineStrings]]
 git-tree-sha1 = "8f3d257792a522b4601c24a577954b0a8cd7334d"
