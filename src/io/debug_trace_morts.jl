@@ -404,7 +404,7 @@ function dbg_morts_vwc_head!(s, fint::Float32, bamax::Float32, sdimax::Float32, 
     rptl(s, "IN MORTS DSUM,WPROB,AVED= ", e, w, e / w); dbg_saved(s)[:aved] = e / w
     return
 end
-dbg_reldbh(s)::Vector{Float32} = get!(() -> zeros(Float32, 3000), dbg_saved(s), :reldbh)
+dbg_reldbh(s)::Vector{Float32} = get!(() -> zeros(Float32, variant_maxtre(s.variant)), dbg_saved(s), :reldbh)
 dbg_xcheck(s, e::Integer, y::Integer, fint::Float32)::Float32 =            # XCHECK stays from the tree that last set it
     e > 0 ? (dbg_saved(s)[:xcheck] = clamp(Float32((y >= e ? 0 : e) - y) / fint, 0f0, 1f0)) : get(dbg_saved(s), :xcheck, 0f0)
 # the equation lines of vwc/morts.f:376-405 and op/morts.f; `rip`: the rate of the equations

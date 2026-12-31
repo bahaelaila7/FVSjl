@@ -17,6 +17,9 @@ Web app: 170 and 88 checks passed on the merged version. They showed that the ap
 
 Released with known differences by decision of the project owner; they are listed in the change log and in [FINAL_SWEEP.md](../testing/FINAL_SWEEP.md#known-differences) and are to be settled in 0.4.5.
 
+**Added before the release:** in ON and BC a stand of more than 3,000 tree records stopped the library interface, and any run with `DEBUG`: three arrays had 3,000 or 3,001 places, the variants allow 6,000 and 4,000 records.
+Found by comparing 696 ordinary runs with and without `DEBUG`. Checked with 1,200 inventory trees in each variant (library, command line, both with `DEBUG`: the same `.sum`; in BC equal to FVS) and 18 test files.
+
 ## Review of the web app, 2026-12-30 (`release-publish`)
 
 After the report that FIA stands of the list were not shown on the map, the whole web app was reviewed: every page in the browser, and the server side by a second reader. About 40 faults were corrected (see the change log).

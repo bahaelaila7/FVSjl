@@ -46,6 +46,8 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **Site (CI, 0.4.2 and 0.4.3):** a basal area maximum of a `SETSITE` card also applies to the crown ratios, as in FVS.
 - **Reports (0.4.2 and 0.4.3):** a `TREESZCP` card with a value that is refused marks the mortality as changed by the user; in the activity summary a `PRUNE` stands after the cuts of its year, and a `SPROUT` with
   `PARMS( )` is listed as not done in a cycle without cuts.
+- **Large stands (ON, BC; 0.4.2 and 0.4.3):** a stand with more than 3,000 tree records no longer stops the run when FVSjl is used as a library (rFVS), or with `DEBUG`. FVSjl reaches that number from about
+  1,000 inventory trees.
 - **Reports (0.4.2 and 0.4.3):** output directed to unit 0 or 6 goes to the terminal, as in FVS, not to a file `fort.0` or `fort.6`; the moistures of `POTFMOIS` have the last digit of FVS in FVS_PotFire_Cond; a budworm keyword error inside an added file names the unit of that file.
 - **Site (EM, 0.4.2 and 0.4.3):** the habitat code 999 takes the diameter growth constants of an unknown code, as in FVS.
 - **Stand data (0.4.2 and 0.4.3):** the location code of the region and forest columns keeps its defaults when a `LOCATION` follows, as in FVS.
@@ -125,8 +127,8 @@ In a few rare cases FVSjl and FVS differ and it is not settled which one is righ
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
 - **Several stands in one run that is stopped and restarted:** if the second stand has no stand data, FVSjl writes the report of an empty stand, where FVS writes an error message.
 - **OC, a fire that kills every tree:** the tree list prints other crown ratios for the dead trees than FVS. The summary is the same (examined in one stand).
-- **`DEBUG`:** in ON and BC, a run with `DEBUG` stops with an error when the stand has more than 3,000 tree records, and so does a run with `DEBUG` whose `TALLYONE` gives a disturbance year after the tally. Run without
-  `DEBUG`. When another program changes trees at a stop point, `DEBUG` can also change results.
+- **`DEBUG`:** a run with `DEBUG` whose `TALLYONE` gives a disturbance year after the tally stops with an error. When another program changes trees at a stop point, `DEBUG` can
+  change results. Run without `DEBUG`.
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
 ### Corrected faults of FVS
