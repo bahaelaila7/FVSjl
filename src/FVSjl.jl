@@ -374,6 +374,7 @@ include("engine/species_translation.jl")
 include("engine/plotdata.jl")            # plot site data (ESPLT1/ESPLT2, PLOTINFO)
 include("engine/treeinput.jl")
 include("engine/organon_intree.jl")
+include("engine/metric_cards.jl")        # the units of the cards in BC and ON
 include("engine/keyword_dispatch.jl")
 include("engine/root_disease.jl")        # Western Root Disease (WRD) — Chunk −1 infra + reader + inert seam
 include("engine/insect_hosts.jl")         # host tables of the insect and rust models where FVS has none (data/insect_hosts.csv)

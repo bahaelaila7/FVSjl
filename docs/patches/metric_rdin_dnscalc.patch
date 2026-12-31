@@ -1,0 +1,23 @@
+--- a/rd/rdin.f
++++ b/rd/rdin.f
+@@ -2523,7 +2523,6 @@
+          IF (REINEK(I) .NE. 0) REINEK(I) = 1
+  3300 CONTINUE
+ 
+-      IF (LMTRIC) ARRAY(4) = (ARRAY(4) / HAtoACR) / CMTOIN
+       IF (LNOTBK(4) .AND. ARRAY(4) .LE. -0.5 .AND. ARRAY(4) .GE. -2.5)
+      &    REINEK(4) = ARRAY(4)
+ 
+@@ -2553,11 +2552,7 @@
+       ENDIF
+ 
+       IF (REINEK(1) .NE. 0) THEN
+-         IF (LMTRIC) THEN
+-            IF(LKECHO)WRITE(JOSTND, 3306) (REINEK(4) / ACRtoHA) / INTOCM
+-         ELSE
+-            IF(LKECHO)WRITE(JOSTND, 3306) REINEK(4)
+-         ENDIF
++         IF(LKECHO)WRITE(JOSTND, 3306) REINEK(4)
+       ENDIF   
+ 
+  3302 FORMAT (/A8, '  DNSCALC (REINEKE) OPTIONS:')

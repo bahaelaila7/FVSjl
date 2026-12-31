@@ -1,0 +1,27 @@
+--- a/vbase/cuts.f
++++ b/vbase/cuts.f
+@@ -41,6 +41,9 @@
+ C
+ C
+       INCLUDE 'ESHOOT.F77'
++C
++C
++      INCLUDE 'METRIC.F77'
+ C
+ C
+ COMMONS
+@@ -781,6 +784,14 @@
+       ENDIF
+ C----------
+       CSDI = PRMS(1)
++C----------
++C  BC AND ON: THINPT GIVES TREES OR BASAL AREA (M2) PER HECTARE. WHICH
++C  OF THEM IS KNOWN ONLY HERE, WITH THE ATTRIBUTE OF SETPTHIN.
++C----------
++      IF(ICFLAG.EQ.15.AND.(VARACD.EQ.'BC' .OR. VARACD.EQ.'ON'))THEN
++        IF(ITHNPA.EQ.1)CSDI=CSDI/HAtoACR
++        IF(ITHNPA.EQ.2)CSDI=CSDI*M2pHAtoFT2pACR
++      ENDIF
+       IF(CSDI.LT.0.)CSDI=0.
+       CUTEF1 = PRMS(2)
+       ISPCUT = INT(PRMS(3))

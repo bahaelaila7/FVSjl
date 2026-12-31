@@ -1,0 +1,15 @@
+--- a/metric/base/mcnvrt.f
++++ b/metric/base/mcnvrt.f
+@@ -409,6 +409,12 @@
+       X(4)  = MtoFT
+       X(5)  = MtoFT
+       X(6)  = M2toFT2/KGtoLB
++      X(7)  = M2toFT2/KGtoLB
++      X(8)  = M2toFT2/KGtoLB
++      X(9)  = M2toFT2/KGtoLB
++      X(10) = FTtoM
++      X(12) = MtoFT
++      X(13) = M2toFT2/KGtoLB
+       GO TO 61
+ 
+  5849 CONTINUE                    ! FIRECALC 2549

@@ -340,9 +340,6 @@ end
 # the CORINF/EXPINF/PRINF accumulators. Validated bit-exact-or-cornered vs FVSkt_clean (11-row rdsum_oracle).
 # -----------------------------------------------------------------------------
 const _RD_ACRtoHA        = 0.4046945f0    # base/PRGPRM.F77 PARAMETERs
-const _RD_HAtoACR        = 2.471f0        # METRIC.F77 HAtoACR (rdin.f LMTRIC keyword-field conversions)
-const _RD_MtoFT          = 3.28084f0      # METRIC.F77 MtoFT  (rdin.f SPREAD static rates)
-const _RD_CMtoIN         = 0.3937f0       # METRIC.F77 CMtoIN (rdin.f SPORE/BORATE minimum DBH)
 const _RD_FTtoM          = 0.3048f0
 const _RD_FT2pACRtoM2pHA = 0.2295643f0
 const _RD_FT3pACRtoM3pHA = 0.0699713f0
@@ -1647,6 +1644,7 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
+        metric_card!(s, kr, r)
         if k == "END"
             rd_in_end!(rd, s, r)            # rd/rdin.f option 9 (END)
             break
@@ -1732,12 +1730,12 @@ function kw_rdin!(s::StandState, rec, kr::KeywordReader)
         elseif k == "INFCOLO"               # rd/rdin.f option 29 :2213-2299
             rd_in_infcolo!(rd, s, r, kr)
         elseif k == "DNSCALC"               # rd/rdin.f option 33 :2510-2567
-            rd_in_dnscalc!(rd, s, r; lmtric = _rd_lmtric(s))
+            rd_in_dnscalc!(rd, s, r)
         elseif k == "SDIRMULT"              # rd/rdin.f option 37 :2705-2736: SDNORM/SDISLP reset to 369/−0.0033, then fields
             lm = _rd_lmtric(s)
             rd.sdnorm = 369.0f0; rd.sdislp = -0.0033f0
-            r.values[1] > 0f0 && (rd.sdnorm = lm ? r.values[1] / _RD_HAtoACR : r.values[1])
-            r.present[2] && (rd.sdislp = lm ? r.values[2] * _RD_HAtoACR : r.values[2])
+            r.values[1] > 0f0 && (rd.sdnorm = r.values[1])
+            r.present[2] && (rd.sdislp = r.values[2])
             lm ? xe(s, :rdin, 3701, r.name, rd.sdnorm / ACRE_TO_HA, rd.sdislp * ACRE_TO_HA) : xe(s, :rdin, 3701, r.name, rd.sdnorm, rd.sdislp)
         elseif k == "TIMEDEAD"              # rd/rdin.f option 38 :2738-2770: DEDAGE(1:5) — read only by RDPRIN (RRTREIN)
             for j in 1:5; r.present[j] && (rd.dedage[j] = Int32(trunc(Int, r.values[j]))); end
@@ -1882,8 +1880,8 @@ function rd_in_spread!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = fa
         xe(s, :rdin, 102, r.name, idt, _ifix(prms[4]))
     else
         rd.irspty = Int32(0)
-        pr[3] && (prms[2] = lmtric ? v[3] * _RD_MtoFT : v[3])
-        pr[4] && (prms[3] = lmtric ? v[4] * _RD_MtoFT : v[4])
+        pr[3] && (prms[2] = v[3])
+        pr[4] && (prms[3] = v[4])
         u = lmtric ? FT_TO_M : 1f0
         xe(s, :rdin, 100, r.name, idt)
         if irmin == irmax
@@ -1903,7 +1901,6 @@ function rd_in_spore!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = fal
     idi = trunc(Int, pr[6] ? v[6] : 0f0); idi != 2 && (idi = 1)
     prms = Float32[rd.spinf[idi], rd.spdbh[idi], rd.spytk[idi], rd.sptran[idi], idi]
     pr[2] && (prms[1] = v[2]); pr[3] && (prms[2] = v[3]); pr[4] && (prms[3] = v[4]); pr[5] && (prms[4] = v[5])
-    (lmtric && pr[3]) && (prms[2] = v[3] * _RD_CMtoIN)
     _rd_opnew!(rd, s, r, 2431, prms)
     xe(s, :rdin, 3100, r.name, pr[1] ? trunc(Int, v[1]) : 1, prms[1], lmtric ? prms[2] * IN_TO_CM : prms[2], prms[3:5])
     return nothing
@@ -1916,7 +1913,6 @@ function rd_in_borate!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = fa
     v = r.values; pr = r.present
     prms = Float32[rd.botrt, rd.bodbh]
     pr[2] && (prms[1] = v[2]); pr[3] && (prms[2] = v[3])
-    (lmtric && pr[3]) && (prms[2] = v[3] * _RD_CMtoIN)
     _rd_opnew!(rd, s, r, 2430, prms)
     xe(s, :rdin, 3010, r.name, pr[1] ? trunc(Int, v[1]) : 1, prms[1], lmtric ? prms[2] * IN_TO_CM : prms[2])
     rd.lborax[1] = true
@@ -1975,7 +1971,7 @@ function rd_in_rrinit!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader
     if assigned                                             # rdin.f:591-634: a (3F7.1) record per center: X, Y, radius
         for ic in 1:nc
             line = rpad(eof(kr.io) ? "" : readline(kr.io), 21)
-            for k in 1:3; rd.pcents[idi, ic, k] = _rd_fread(line[7k-6:7k], 1) * (lmtric ? _RD_MtoFT : 1f0); end
+            for k in 1:3; rd.pcents[idi, ic, k] = _rd_fread(line[7k-6:7k], 1) * (lmtric ? M_TO_FT : 1f0); end
             for k in 1:2
                 rd.pcents[idi, ic, k] <= rd.dimen && continue
                 xw(s, :rdin, k == 1 ? 507 : 508, ic, rd.dimen); rd.pcents[idi, ic, k] = rd.dimen
@@ -1984,17 +1980,17 @@ function rd_in_rrinit!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader
         rd.parea[idi] = -1f0; rd.lparea[idi] = true; rd.ipcflg[idi] = Int32(1)
     else
         if pr[6]
-            rd.parea[idi] = lmtric ? v[6] * _RD_HAtoACR : v[6]   # rdin.f:651-655
+            rd.parea[idi] = v[6]                           # rdin.f:651-655
             rd.lparea[idi] = true
         end
         rd.ipcflg[idi] = Int32(0)
         (nc == 1 && rd.parea[idi] == rd.sarea) && (rd.lonect[idi] = Int32(1))
     end
-    # rdin.f:670-679: PRKILL/PRUN only when BOTH fields are given (LINIT); metric trees/ha ÷ HAtoACR.
-    linit = pr[3] && pr[4]; f = lmtric ? _RD_HAtoACR : 1f0
+    # rdin.f:670-679: PRKILL/PRUN only when BOTH fields are given (LINIT)
+    linit = pr[3] && pr[4]
     if linit
-        v[3] >= 0f0 && (rd.prkill[idi] = lmtric ? v[3] / f : v[3])
-        v[4] >= 0f0 && (rd.prun[idi]   = lmtric ? v[4] / f : v[4])
+        v[3] >= 0f0 && (rd.prkill[idi] = v[3])
+        v[4] >= 0f0 && (rd.prun[idi]   = v[4])
     end
     (pr[5] && 0f0 <= v[5] <= 1f0) && (rd.rrincs[idi] = v[5])
     # rdin.f:574 takes a disease type of 0, prints DISTYP(0) for it and stores its numbers in front of arrays that start at 1; here type 1
@@ -2022,7 +2018,7 @@ end
 # rd/rdin.f option 10 — SAREA: stand area (acres). DIMEN = sqrt(SAREA)*208.7.
 function rd_in_sarea!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
     if r.present[1] && r.values[1] > 0.0f0
-        rd.sarea = lmtric ? Float32(r.values[1]) * _RD_HAtoACR : Float32(r.values[1])   # rdin.f:1344-1345 (ha → acres)
+        rd.sarea = Float32(r.values[1])
         rd.dimen = sqrt(rd.sarea) * 208.7f0
         lmtric ? xe(s, :rdin, 1012, r.name, rd.sarea * ACRE_TO_HA) : xe(s, :rdin, 1002, r.name, rd.sarea)
     else
@@ -2288,23 +2284,17 @@ function rd_in_rrhosts!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReade
 end
 
 # rdin.f option 40 INOCLIFE :2877-2958: field 7 the disease type; fields 1-6 = DECFN(·,1,1), DECFN(·,2,1), RSITFN(·,1),
-# RSITFN(·,2), YRSITF(·,1,1), YRSITF(·,2,1) when given, fields 1, 2, 5, 6 also to the DBH > 12 class (·,·,2). Metric
-# builds convert: ×MTOFT, ×MTOFT/CMTOIN, ÷CMTOIN.
+# RSITFN(·,2), YRSITF(·,1,1), YRSITF(·,2,1) when given, fields 1, 2, 5, 6 also to the DBH > 12 class (·,·,2).
 function rd_in_inoclife!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
     irmin, irmax = _rd_irange(rd, r.present[7], r.values[7], () -> (xw(s, :rdin, 4010); xw(s, :rdin, 4020)))
     v = r.values; pr = r.present
-    a2 = lmtric ? v[2] * _RD_MtoFT : v[2]
-    a3 = lmtric ? v[3] * _RD_MtoFT / _RD_CMtoIN : v[3]
-    a4 = lmtric ? v[4] * _RD_MtoFT : v[4]
-    a5 = lmtric ? v[5] / _RD_CMtoIN : v[5]
-    a6 = lmtric ? v[6] * _RD_MtoFT : v[6]
     for idi in irmin:irmax
         pr[1] && (rd.decfn[idi, 1, 1] = v[1]; rd.decfn[idi, 1, 2] = v[1])
-        pr[2] && (rd.decfn[idi, 2, 1] = a2; rd.decfn[idi, 2, 2] = a2)
-        pr[3] && (rd.rsitfn[idi, 1] = a3)
-        pr[4] && (rd.rsitfn[idi, 2] = a4)
-        pr[5] && (rd.yrsitf[idi, 1, 1] = a5; rd.yrsitf[idi, 1, 2] = a5)
-        pr[6] && (rd.yrsitf[idi, 2, 1] = a6; rd.yrsitf[idi, 2, 2] = a6)
+        pr[2] && (rd.decfn[idi, 2, 1] = v[2]; rd.decfn[idi, 2, 2] = v[2])
+        pr[3] && (rd.rsitfn[idi, 1] = v[3])
+        pr[4] && (rd.rsitfn[idi, 2] = v[4])
+        pr[5] && (rd.yrsitf[idi, 1, 1] = v[5]; rd.yrsitf[idi, 1, 2] = v[5])
+        pr[6] && (rd.yrsitf[idi, 2, 1] = v[6]; rd.yrsitf[idi, 2, 2] = v[6])
     end
     for idi in irmin:irmax
         e = Float32[rd.decfn[idi, 1, 2], rd.decfn[idi, 2, 2], rd.rsitfn[idi, 1], rd.rsitfn[idi, 2], rd.yrsitf[idi, 1, 2], rd.yrsitf[idi, 2, 2]]
@@ -2337,20 +2327,20 @@ function rd_in_plread!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader
 end
 
 # DNSCALC, rdin.f option 33 :2510-2567: REINGO; fields 1-3 (when given) set REINEK(1:3), each then 0 or 1 (method SDI /
-# outside-patch space / living + dead); field 4 the SDI slope when given and in [−2.5, −0.5] (metric ÷HAtoACR÷CMTOIN).
-function rd_in_dnscalc!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = false)
+# outside-patch space / living + dead); field 4 the SDI slope when given and in [−2.5, −0.5]: an exponent,
+# without a unit (BC: docs/patches/metric_rdin_dnscalc.patch).
+function rd_in_dnscalc!(rd::RootDiseaseState, s::StandState, r)
     for i in 1:3
         r.present[i] && (rd.reinek[i] = r.values[i])
         rd.reinek[i] != 0f0 && (rd.reinek[i] = 1f0)
     end
-    a4 = lmtric ? (r.values[4] / _RD_HAtoACR) / _RD_CMtoIN : r.values[4]
-    (r.present[4] && a4 <= -0.5f0 && a4 >= -2.5f0) && (rd.reinek[4] = a4)
+    (r.present[4] && -2.5f0 <= r.values[4] <= -0.5f0) && (rd.reinek[4] = r.values[4])
     q = rd.reinek; rd.reingo = true
     xe(s, :rdin, 3302, r.name)
     xe(s, :rdin, 3303, q[1] == 0f0 ? "TREES/ACRE" : "REINEKE STAND DENSITY INDEX (SDI)")
     xe(s, :rdin, 3303, q[2] == 0f0 ? "ENTIRE STAND" : "ONLY CLEAN (OUTSIDE DISEASE PATCHES)")
     xe(s, :rdin, 3303, q[3] == 0f0 ? "ONLY LIVING TREES" : "ALL TREES (LIVING AND STANDING DEAD)")
-    q[1] != 0f0 && xe(s, :rdin, 3306, lmtric ? (q[4] / ACRE_TO_HA) / IN_TO_CM : q[4])
+    q[1] != 0f0 && xe(s, :rdin, 3306, q[4])
     return nothing
 end
 
@@ -2364,8 +2354,8 @@ function rd_in_bbtype2!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = f
     rd.bb2go = true
     kd, isp = _rd_bb_species!(s, r, 2, prms)
     pr[5] && (prms[4] = v[5]); pr[6] && (prms[5] = v[6])
-    pr[3] && (prms[2] = lmtric ? v[3] * _RD_CMtoIN : v[3])
-    pr[4] && (prms[3] = lmtric ? v[4] / _RD_HAtoACR : v[4])
+    pr[3] && (prms[2] = v[3])
+    pr[4] && (prms[3] = v[4])
     _rd_opnew!(rd, s, idt, 2416, prms)
     xe(s, :rdin, lmtric ? 1611 : 1601, r.name, idt, kd, isp, lmtric ? prms[2] * IN_TO_CM : prms[2],
        lmtric ? prms[3] / ACRE_TO_HA : prms[3], prms[4])
@@ -2382,7 +2372,7 @@ function rd_in_windthr!(rd::RootDiseaseState, s::StandState, r)
     pr[2] && (prms[1] = v[2]); pr[3] && (prms[2] = v[3])
     rd.wingo = true
     _rd_opnew!(rd, s, idt, 2414, prms)
-    xe(s, :rdin, 1401, r.name, idt, prms)
+    xe(s, :rdin, 1401, r.name, idt, prms[1], _rd_lmtric(s) ? prms[2] / ACRE_TO_HA : prms[2])      # BC: docs/patches/metric_rdin_windthr.patch
     return nothing
 end
 
@@ -2394,7 +2384,7 @@ function rd_in_pstump!(rd::RootDiseaseState, s::StandState, r; lmtric::Bool = fa
     idt = pr[1] ? trunc(Int, v[1]) : 1
     prms = Float32[1, 0]
     (v[2] <= 1f0 && v[2] > 0f0) && (prms[1] = v[2])
-    (v[3] > 0f0 && v[3] <= 999f0) && (prms[2] = lmtric ? v[3] * _RD_CMtoIN : v[3])
+    (v[3] > 0f0 && v[3] <= (lmtric ? 999f0 * CM_TO_IN : 999f0)) && (prms[2] = v[3])
     _rd_opnew!(rd, s, idt, 2403, prms)
     if v[2] <= 1f0 && v[2] > 0f0
         xe(s, :rdin, lmtric ? 304 : 303, r.name, idt, prms[1], lmtric ? prms[2] * IN_TO_CM : prms[2])
@@ -2777,8 +2767,8 @@ function rd_in_bbtype!(rd::RootDiseaseState, s::StandState, r, kr::KeywordReader
         rd.bb1go = true
         pr[5] && (prms[4] = v[5]); pr[6] && (prms[5] = v[6])
     end
-    pr[3] && (prms[2] = lmtric ? v[3] * _RD_CMtoIN : v[3])
-    pr[4] && (prms[3] = lmtric ? v[4] / _RD_HAtoACR : v[4])
+    pr[3] && (prms[2] = v[3])
+    pr[4] && (prms[3] = v[4])
     if typ == 3
         pr[5] && (prms[5] = v[5]); pr[6] && (prms[6] = v[6]); pr[7] && (prms[4] = v[7])
     elseif typ == 4

@@ -77,26 +77,17 @@ const _CARD_BLOCK = Dict("ESTB" => "ESTAB", "FIRE" => "FMIN", "MIST" => "MISTOE"
 
 "Extension and keyword of the activity `k`."
 _act_key(met::Bool, k::Int) = get(met ? _OPLIST_KEY_METRIC : _OPLIST_KEY, k) do; get(_OPLIST_KEY, k, ("BASE", "*UNKNOWN")); end
-"The number on a card that the conversion `g` of the keyword makes `q` of."
-function _card_value(q::Float32, g)::Float32
-    y = q == 0f0 ? q : q / Float32(g(1f0)); q < 0f0 && Float32(g(q)) == q && return q
-    for d in (0, 1, -1, 2, -2, 3, -3); x = d >= 0 ? nextfloat(y, d) : prevfloat(y, -d); Float32(g(x)) == q && return x; end
+"The number on a card with the unit `u` that becomes `q` in the model."
+function _card_value(q::Float32, u::CardUnit)::Float32
+    y = (q - u.add) * u.div / u.mul
+    for d in (0, 1, -1, 2, -2, 3, -3); x = d >= 0 ? nextfloat(y, d) : prevfloat(y, -d); to_model(u, x) == q && return x; end
     return y
 end
-# Keywords whose handlers convert by themselves: SPROUT, FLAMEADJ, SALVAGE of the fire model, DEFULMOD
-_card_sav(x) = x / M_TO_FT; _card_load(x) = x * FT2_TO_M2 / LB_TO_KG; _card_depth(x) = x * M_TO_FT
-const _CARD_METRIC = Dict(450 => (5 => _on_cm, 6 => _on_cm), 2507 => (3 => _on_m, 5 => _on_m), 2520 => (2 => _on_cm, 3 => _on_cm),
-    2539 => (3 => _card_sav, 4 => _card_sav, 5 => _card_sav, 6 => _card_sav, 7 => _card_load, 8 => _card_load, 9 => _card_load, 10 => _card_load, 11 => _card_depth, 13 => _card_sav, 14 => _card_load))
-const _CARD_NODATE = (2521, 2522, 2548, 2553)                             # FUELINIT, SNAGINIT, FUELFOTO, FUELSOFT have no date (fmin.f, IDT = 1)
 "The parameters of activity `i` in the units of the card."
 function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
     a = Int(c[:IACT][i, 2]); b = Int(c[:IACT][i, 3]); (a > 0 && b >= a) || return Float32[]
     q = c[:PARMS][a:b]; k = Int(c[:IACT][i, 1]); met || return q
-    k == 2506 && length(q) >= 3 && return Float32[q[1] / 0.6214f0; q[2]; (q[3] - 32f0) / 1.8f0; q[4:end]]      # SIMFIRE: kilometres per hour and degrees Celsius
-    # The conversions of the keywords, not those of the activity summary (metric/base/mcnvrt.f), which has other columns for some
-    conv = haskey(_CARD_METRIC, k) ? _CARD_METRIC[k] : get(_ON_KW_METRIC, strip(_act_key(met, k)[2]), ())
-    o = k in _CARD_NODATE ? 0 : 1
-    for (f, g) in conv; o < f <= length(q) + o && (q[f-o] = _card_value(q[f-o], g)); end
+    for (j, u) in activity_units(k, q); j <= length(q) && (q[j] >= 0f0 || !(k in _CARD_NODATE)) && (q[j] = _card_value(q[j], u)); end
     return q
 end
 
@@ -142,7 +133,7 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
         length(q) >= 13 || return ("", String[])
         return (b, [_card(kw, date, q[1:6]...), join(lpad(_num(p, 10), 10) for p in q[7:13])])
     elseif k == 237                                                                 # THINQFA: a second record says what the target is
-        met && !haskey(c, Symbol("BEC%REGION")) && (f[7] = _card_value(q[6], q[7] <= 0f0 ? _on_m2 : q[7] <= 1f0 ? _on_ha : x -> x / 0.4046945f0))
+        met && q[7] > 1f0 && !haskey(c, Symbol("BEC%REGION")) && (f[7] = _card_value(q[6], qfa_unit(q[7], true)))
         return (b, [_card(kw, f[1:7]...), string(Int(q[7]))])
     elseif k == 2002 || k == 2004 || k == 2005                                      # MISTPREF, MISTHMOD, MISTGMOD: six values in a second record
         return (b, [_card(kw, f[1:2]...), join((_num(q[j]) for j in 2:7), ' ')])

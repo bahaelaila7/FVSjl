@@ -1,0 +1,39 @@
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -1317,8 +1317,8 @@
+ C  ==========  OPTION NUMBER 35:  THINHT  ===========================THINHT
+ C
+  4050 CONTINUE
+-      ARRAY(2)=ARRAY(2)*CMtoIN
+-      ARRAY(3)=ARRAY(3)*CMtoIN
++      ARRAY(2)=ARRAY(2)*MtoFT
++      ARRAY(3)=ARRAY(3)*MtoFT
+       ARRAY(6)=ARRAY(6)/HAtoACR
+       ARRAY(7)=ARRAY(7)*M2pHAtoFT2pACR
+       ICFLAG=232
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -1287,8 +1287,8 @@
+ C  ==========  OPTION NUMBER 35:  THINHT  ===========================THINHT
+ C
+  4050 CONTINUE
+-      ARRAY(2)=ARRAY(2)*CMtoIN
+-      ARRAY(3)=ARRAY(3)*CMtoIN
++      ARRAY(2)=ARRAY(2)*MtoFT
++      ARRAY(3)=ARRAY(3)*MtoFT
+       ARRAY(6)=ARRAY(6)/HAtoACR
+       ARRAY(7)=ARRAY(7)*M2pHAtoFT2pACR
+       ICFLAG=232
+--- a/metric/base/mcnvrt.f
++++ b/metric/base/mcnvrt.f
+@@ -123,8 +123,8 @@
+       GO TO 61
+ 
+  1035 CONTINUE                    ! THINHT 232
+-      X(1)=INtoCM
+-      X(2)=INtoCM
++      X(1)=FTtoM
++      X(2)=FTtoM
+       X(5)=1.0/ACRtoHA
+       X(6)=FT2pACRtoM2pHA
+       GO TO 61

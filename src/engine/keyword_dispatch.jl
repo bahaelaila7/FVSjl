@@ -1494,89 +1494,6 @@ function _forkod_defaults!(s::StandState)
     return
 end
 
-# ON (canada/on/initre.f, METRIC build): the keyword fields are read in metric units and converted IN PLACE on ARRAY
-# before the option's (shared) imperial processing — e.g. THINBTA `ARRAY(2)=ARRAY(2)/HAtoACR` (residual TPH→TPA),
-# THINBBA `ARRAY(2)=ARRAY(2)*M2pHAtoFT2pACR`, DBH limits `*CMtoIN`, heights `*MtoFT`. A blank field is 0 on ARRAY, so
-# converting only the present fields is exact (the handler's own blank default then applies, as FVS's does). The
-# per-option (field, op) table below transcribes every ARRAY-level conversion of initre.f's ON options that jl
-# dispatches (STDINFO's elevation is converted in kw_stdinfo!). Quirks kept verbatim: THINHT converts its HEIGHT
-# limits with CMtoIN, THINSDI/THINPT leave the SDI residual unconverted.
-const _ON_CMtoIN = 0.3937f0; const _ON_HAtoACR = 2.471f0; const _ON_MtoFT = 3.28084f0; const _ON_CMtoFT = 0.0328084f0
-const _ON_M2pHA = 4.3560773f0; const _ON_M3pHA = 14.291564f0; const _ON_KGtoLB = 2.2046226f0
-_on_tha(x) = x > 0f0 ? (x * 1.102311f0) / _ON_HAtoACR : x     # TMtoTI/HAtoACR (tonnes/ha -> tons/ac)
-_on_tha0(x) = x >= 0f0 ? (x * 1.102311f0) / _ON_HAtoACR : x
-_on_cm(x) = x * _ON_CMtoIN; _on_ha(x) = x / _ON_HAtoACR; _on_m(x) = x * _ON_MtoFT; _on_m2(x) = x * _ON_M2pHA
-const _ON_KW_METRIC = Dict{String,Vector{Pair{Int,Function}}}(
-    "DESIGN"   => [1 => (x -> x < 0f0 ? x / _ON_HAtoACR : x * _ON_M2pHA), 2 => _on_ha, 3 => _on_cm],
-    "TFIXAREA" => [1 => (x -> x * _ON_HAtoACR)],
-    "THINBTA"  => [2 => _on_ha, 4 => _on_cm, 5 => _on_cm, 6 => _on_m, 7 => _on_m],
-    "THINATA"  => [2 => _on_ha, 4 => _on_cm, 5 => _on_cm, 6 => _on_m, 7 => _on_m],
-    "THINBBA"  => [2 => _on_m2, 4 => _on_cm, 5 => _on_cm, 6 => _on_m, 7 => _on_m],
-    "THINABA"  => [2 => _on_m2, 4 => _on_cm, 5 => _on_cm, 6 => _on_m, 7 => _on_m],
-    "THINDBH"  => [2 => _on_cm, 3 => _on_cm, 6 => _on_ha, 7 => _on_m2],
-    "THINHT"   => [2 => _on_cm, 3 => _on_cm, 6 => _on_ha, 7 => _on_m2],
-    "THINSDI"  => [5 => _on_cm, 6 => _on_cm],
-    "THINPT"   => [5 => _on_cm, 6 => _on_cm],
-    "THINCC"   => [5 => _on_cm, 6 => _on_cm],
-    "THINRDEN" => [2 => _on_m2, 5 => _on_cm, 6 => _on_cm],
-    "THINRDSL" => [2 => _on_m2, 5 => _on_cm, 6 => _on_cm],
-    "THINQFA"  => [2 => _on_cm, 3 => _on_cm, 6 => _on_cm],
-    "THINMIST" => [3 => _on_cm, 4 => _on_cm],
-    "TOPKILL"  => [3 => _on_m, 4 => _on_m],
-    "HTGSTOP"  => [3 => _on_m, 4 => _on_m],
-    "FERTILIZ" => [2 => (x -> x * _ON_KGtoLB / _ON_HAtoACR), 3 => (x -> x * _ON_KGtoLB / _ON_HAtoACR),
-                   4 => (x -> x * _ON_KGtoLB / _ON_HAtoACR)],
-    "VOLUME"   => [3 => _on_cm, 4 => _on_cm, 5 => (x -> x * _ON_CMtoFT)],
-    "BFVOLUME" => [3 => _on_cm, 4 => _on_cm, 5 => (x -> x * _ON_CMtoFT)],
-    "MINHARV"  => [2 => (x -> x * _ON_M3pHA), 4 => _on_m2, 5 => (x -> x * _ON_M3pHA)],
-    "MORTMULT" => [4 => _on_cm, 5 => _on_cm],
-    "FIXMORT"  => [4 => _on_cm, 5 => _on_cm],
-    "CRNMULT"  => [4 => _on_cm, 5 => _on_cm],
-    "FIXDG"    => [4 => _on_cm, 5 => _on_cm],
-    "FIXHTG"   => [4 => _on_cm, 5 => _on_cm],
-    "FIXCW"    => [4 => _on_cm, 5 => _on_cm],
-    "PRUNE"    => [3 => _on_m, 6 => _on_cm, 7 => _on_cm],
-    "BAMAX"    => [1 => _on_m2],
-    # metric/estb/esin.f:204-205 / :252-253 / :503 (the ESTAB block; BC and ON both link it): PLANT/NATURAL trees per
-    # ha ÷ HAtoACR and height m × MtoFT, HTADJ height m × MtoFT.
-    "PLANT"    => [3 => _on_ha, 6 => _on_m],
-    "NATURAL"  => [3 => _on_ha, 6 => _on_m],
-    "HTADJ"    => [3 => _on_m],
-    "SDIMAX"   => [2 => _on_ha],
-    "SITECODE" => [2 => _on_m],
-    "SDICALC"  => [1 => _on_cm, 2 => _on_cm],
-    "DATASCRN" => [1 => _on_cm, 2 => _on_cm],
-    "TREEDATA" => [3 => _on_cm, 4 => _on_cm],             # metric initre.f TREEDATA SDLO/SDHI = ARRAY×CMtoIN (bc :619-620)
-    "TREESZCP" => [2 => _on_cm, 5 => _on_m],
-    "CWEQN"    => [2 => _on_cm],                          # TC = ARRAY(2)*CMtoIN
-    "STRCLASS" => [3 => _on_cm, 4 => _on_cm, 6 => _on_ha],   # metric/base/ksstag.f:49-71
-    "MORTMSB"  => [1 => _on_cm, 4 => _on_cm, 5 => _on_cm],
-    # canada/fire (metric fmin.f) FFE keywords. TMtoTI/HAtoACR evaluated left to right in REAL*4 (fmin.f:1120, 1608-1641, 2530),
-    # applied only to the loads a card actually carries (>0 / >=0 per the option's own test).
-    "FUELINIT" => [i => _on_tha for i in 1:12],
-    "FUELSOFT" => [i => _on_tha for i in 1:9],
-    "FUELMOVE" => [4 => _on_tha0, 6 => _on_tha0, 7 => _on_tha0],
-    "MORTCLAS" => [i => _on_cm for i in 1:7],                                   # fmin.f:1476 LOWDBH = ARRAY*CMtoIN
-    "SNAGCLAS" => [i => _on_cm for i in 1:6],                                   # fmin.f:713  SNPRCL = ARRAY*CMtoIN
-    "SNAGINIT" => [2 => (x -> x > 0f0 ? x * _ON_CMtoIN : x), 3 => (x -> x > 0f0 ? x * _ON_MtoFT : x),
-                   4 => (x -> x > 0f0 ? x * _ON_MtoFT : x), 6 => (x -> x > 0f0 ? x / _ON_HAtoACR : x)],   # fmin.f:1165-1168
-    "SNAGPBN"  => [4 => _on_cm, 5 => _on_m],                                    # fmin.f:1255-1256
-    "POTFWIND" => [1 => (x -> x * 0.6214f0), 2 => (x -> x * 0.6214f0)],         # fmin.f:1673-1674 KMtoMI
-    "POTFTEMP" => [1 => (x -> x * 1.8f0 + 32f0), 2 => (x -> x * 1.8f0 + 32f0)], # fmin.f:1686-1687 CtoF1/CtoF2
-    "FIRECALC" => [4 => (x -> max(0f0, x) / 0.3048f0), 5 => (x -> max(0f0, x) / 0.3048f0), 6 => (x -> max(0f0, x) / 0.3048f0),
-                   7 => (x -> max(0f0, x) * 2.2046226f0 / 35.314455f0), 8 => (x -> max(0f0, x) * 2.2046226f0 / 35.314455f0),
-                   9 => (x -> max(0f0, x) * 0.9478171f0 / 2.2046226f0)],        # fmin.f:2373-2378
-)
-function _on_metric_decode!(rec::KeywordRecord)
-    conv = get(_ON_KW_METRIC, strip(rec.name), nothing)
-    conv === nothing && return rec
-    v = rec.values; pr = rec.present
-    for (k, f) in conv
-        (k <= length(v) && k <= length(pr) && pr[k]) && (v[k] = Float32(f(v[k])))
-    end
-    return rec
-end
-
 # Thinning/harvest keyword → CUTS method code (icflag). Extended per method as the
 # cuts! port lands; THINDBH is the first (milestone 1). (cuts.f label dispatch.)
 const _THIN_ICFLAG = Dict("THINBTA" => Int32(3), "THINATA" => Int32(4),
@@ -1869,30 +1786,20 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
     # multiplier), whereas MORTMULT etc. are (date, species, multiplier). It is also DBH-windowed.
     windowed = kind === :mort || kind === :fixdg || kind === :fixhtg || kind === :crn || kind === :fmort
     spfield, valfield = kind === :fmort ? (3, 2) : (2, 3)
-    if kind === :fmort && _metric_variant(s.variant)
-        # metric/fire/base/fmin.f:2549-2586 (METRIC FMORTMLT, BC and ON): `PRMS(1) = 1.0` is hard-wired — the multiplier field is only
-        # echoed — so the activity can never change a kill; `IF (ARRAY(4) .GE. ARRAY(5))` rejects the card (ERRGRO 4, nothing scheduled)
-        # when the DBH limits are blank/inverted (a blank upper limit is 0 there). MEASURED FVSon_tiered kwcov_on ffe_fmortmlt.
-        isp = _spdecd_field(s, rec, 3); isp === nothing && return
-        idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-        (Float32(v[4]) >= Float32(v[5])) && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, _spdecd_card(s, rec, 3, isp)); return)
-        op_new!(s, idt, 2554, (1f0, isp, pr[4] ? 0f0 : Float32(v[4]) * CM_TO_IN, pr[5] ? 999f0 : Float32(v[5]) * CM_TO_IN))
-        xe(s, :fmin, 5410, rec.name, idt, Float32(v[2]), spkard(s, rec.fields[3], isp), isp, Float32(v[4]) * IN_TO_CM, Float32(v[5]) * IN_TO_CM)
-        push!(s.control.multipliers, GrowthMultiplier(kind, idt, Int32(isp), 1f0, 0f0, 99999f0, false))
-        return
-    end
     if kind === :fmort
         # fire/base/fmin.f:2490-2526 (opt 54, act 2554): IDT=1 unless field 1 (IFIX); species by SPDECD(3) (undecodable ⇒
         # card dropped), ARRAY(3)=JSP; blank DBH limits 0 / 999; ARRAY(4) ≥ ARRAY(5) ⇒ FVS04, nothing scheduled;
         # OPNEW(IDT, 2554, 4, ARRAY(2..5)) — the multiplier ARRAY(2) as read (blank = 0).
+        # BC and ON: docs/patches/metric_fmortmlt_fields.patch.
         isp = _spdecd_field(s, rec, 3)
         isp === nothing && return
         lo = pr[4] ? Float32(v[4]) : 0f0
         hi = pr[5] ? Float32(v[5]) : 999f0
-        lo >= hi && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, _spdecd_card(s, rec, 3, isp)); return)
+        lo >= hi && (errgro!(s, 4); rpt_on(s) && kr !== nothing && rpt_keydmp(s, kr, _spdecd_card(s, _metric_variant(s.variant) ? _mrep(s).e[:card][1] : rec, 3, isp)); return)   # the card as read
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
         op_new!(s, idt, 2554, (v[2], isp, lo, hi))
-        xe(s, :fmin, 5410, rec.name, idt, Float32(v[2]), spkard(s, rec.fields[3], isp), isp, lo, hi)
+        cm = _metric_variant(s.variant) ? IN_TO_CM : 1f0
+        xe(s, :fmin, 5410, rec.name, idt, Float32(v[2]), spkard(s, rec.fields[3], isp), isp, lo * cm, hi * cm)
         push!(s.control.multipliers, GrowthMultiplier(:fmort, idt, Int32(isp), pr[2] ? Float32(v[2]) : 0f0, lo, hi, false))
         return
     end
@@ -1918,7 +1825,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
         d1m = pr[4] ? Float32(v[4]) : 0f0
-        d2m = pr[5] ? Float32(v[5]) : (s.variant isa Ontario ? 999f0 * _ON_CMtoIN : 999f0)
+        d2m = pr[5] ? Float32(v[5]) : (s.variant isa Ontario ? 999f0 * CM_TO_IN : 999f0)
         d1m >= d2m && (errgro!(s, 4); _kdmp!(s); return)                 # (this one writes KEYDMP second)
         push!(s.control.multipliers,
               GrowthMultiplier(kind, idt, Int32(isp), pr[valfield] ? Float32(v[valfield]) : 1f0, d1m, d2m, false))
@@ -1943,7 +1850,7 @@ function kw_mult!(s::StandState, rec::KeywordRecord, kind::Symbol; kr = nothing)
         # OPNEW and only feeds the echo, so a blank upper DBH reaches crown.f as 0 and leaves DHI as it was (PRM(4)>0
         # rule). A blank multiplier is 0 (crown.f applies PRM(2) when ≥ 0). Field 6 = the DUB FLAG (ICFLG when > 0).
         # (BC/ON: fields 4-5 arrive already cm→in — canada/bc/initre.f:3242-3243, metric/vbase/initre.f:3267-3268 via
-        # _ON_KW_METRIC in the dispatch loop.)
+        # METRIC_CARDS in the dispatch loop.)
         isp = _spdecd_field(s, rec, spfield)
         isp === nothing && return
         idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
@@ -2431,7 +2338,7 @@ end
 # SPDECD (0/blank/ALL = all, group code = SPGROUP members, undecodable ⇒ card dropped), 2 = cap DBH (SIZCAP[1], blank
 # 999), 3 = mortality proportion for trees at the cap (SIZCAP[2], blank 1), 4 = DBH use code IDMFLG (SIZCAP[3], blank 0),
 # 5 = height cap (SIZCAP[4], blank 999 — a 0 is a real cap). Proportion outside [0,1], negative DBH/height or a code
-# outside [0,2] ⇒ KEYDMP + ERRGRO(.TRUE.,4), card ignored. Metric BC/ON fields arrive converted (_on_cm/_on_m). The cap
+# outside [0,2] ⇒ KEYDMP + ERRGRO(.TRUE.,4), card ignored. Metric BC/ON fields arrive converted (METRIC_CARDS). The cap
 # then governs diameter growth (dgbnd), height growth (htgf: HT+HTG > SIZCAP(,4) ⇒ HTG = max(cap−HT, 0.1)) and a
 # size-cap mortality floor (morts). No date field — the cap holds for the whole projection.
 function kw_treeszcp!(s::StandState, rec::KeywordRecord)
@@ -2440,10 +2347,10 @@ function kw_treeszcp!(s::StandState, rec::KeywordRecord)
     isp === nothing && return                                   # :12295 ISPC=-999 ⇒ GOTO 10
     s.control.mort_on = true                                    # initre.f:4396 LMORT, also when a value is refused below
     on = s.variant isa Ontario
-    cap   = pr[2] ? Float32(v[2]) : on ? 999f0 * _ON_CMtoIN : 999f0
+    cap   = pr[2] ? Float32(v[2]) : on ? 999f0 * CM_TO_IN : 999f0
     mrate = pr[3] ? Float32(v[3]) : 1f0
     flag  = pr[4] ? Float32(v[4]) : 0f0
-    htcap = pr[5] ? Float32(v[5]) : on ? 999f0 * _ON_MtoFT : 999f0
+    htcap = pr[5] ? Float32(v[5]) : on ? 999f0 * M_TO_FT : 999f0
     if mrate < 0f0 || mrate > 1f0 || cap < 0f0 || htcap < 0f0 || flag < 0f0 || flag > 2f0
         kerr!(s, 4); return
     end
@@ -2463,7 +2370,7 @@ function kw_fixcw!(s::StandState, rec::KeywordRecord)
     isp === nothing && return
     f(i, d) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : d
     idt = pr[1] ? unsafe_trunc(Int32, Float32(v[1])) : Int32(1)
-    push!(s.control.acts.fixcw, ScheduledActivity(idt, Int32(90), (Float32(isp), f(3, 1f0), f(4, 0f0), f(5, _metric_variant(s.variant) ? 999f0 * _ON_CMtoIN : 999f0), 0f0, 0f0)))
+    push!(s.control.acts.fixcw, ScheduledActivity(idt, Int32(90), (Float32(isp), f(3, 1f0), f(4, 0f0), f(5, _metric_variant(s.variant) ? 999f0 * CM_TO_IN : 999f0), 0f0, 0f0)))
     return
 end
 
@@ -2475,7 +2382,7 @@ function kw_prune!(s::StandState, rec::KeywordRecord)
     f(i) = (length(pr) >= i && pr[i]) ? Float32(v[i]) : 0f0
     meth = f(2); meth <= 0f0 && (meth = 2f0)
     prop = f(4); prop <= 0f0 && (prop = 0.5f0); prop > 1f0 && (prop = 1f0)
-    dhi = f(7); dhi <= 0f0 && (dhi = _metric_variant(s.variant) ? 99f0 * _ON_CMtoIN : 99f0)   # 99. ahead of the metric conversion
+    dhi = f(7); dhi <= 0f0 && (dhi = _metric_variant(s.variant) ? 99f0 * CM_TO_IN : 99f0)   # 99. ahead of the metric conversion
     v[2], v[4], v[7] = meth, prop, dhi                                   # ahead of SPDECD, whose KEYDMP shows them
     isp = _spdecd_field(s, rec, 5)
     isp === nothing && return
@@ -3081,11 +2988,7 @@ function kw_thinqfa!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     tarqfa = pr[7] ? Float32(v[7]) : 0f0
     iset   = something(tryparse(Int, first(read_raw_line!(kr), 1)), 0)   # 2nd record: READ(IREAD,'(I1)') ISETQFA — column 1 only
     qfatar = iset <= 0 ? 0f0 : (iset <= 1 ? 1f0 : 2f0)
-    # metric/vbase/initre.f THINQFA: the target's unit follows the 2nd record — BA ×M2pHAtoFT2pACR, TPA /HAtoACR, SDI /ACRtoHA. canada/bc/initre.f converts none:
-    # docs/patches/bc_thinqfa_target_units.patch (BA and TPA; the unit of an SDI is open in both variants).
-    if s.variant isa Union{Ontario,BritishColumbia} && pr[7]
-        tarqfa = iset <= 0 ? tarqfa * _ON_M2pHA : iset <= 1 ? tarqfa / _ON_HAtoACR : s.variant isa Ontario ? tarqfa / 0.4046945f0 : tarqfa
-    end
+    (_metric_variant(s.variant) && pr[7]) && (tarqfa = to_model(qfa_unit(iset, s.variant isa Ontario), tarqfa))      # BC: docs/patches/bc_thinqfa_target_units.patch
     push!(s.control.schedule,
           ScheduledActivity(Int32(yr), Int32(17), (valmin, valmax, spec, qfac, diacw, tarqfa), qfatar))
     rpt_on(s) && _echo_thinqfa(s, rec, isp, (valmin, valmax, spec, qfac, diacw, tarqfa, qfatar))
@@ -3158,13 +3061,12 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                 (rpt_on(s) && rpt_echo(s)) && _climdata_echo(s, cl, cd)
             end
         elseif linked && haskey(code_of, k)
-            code = code_of[k]; v = r.values; pr = r.present
+            code = code_of[k]; code == 2802 && metric_card!(s, kr, r); v = r.values; pr = r.present
             jsp(i) = _jsp4(s, i)
             if r.parms_field > 0 && !(code == 2802 && !pr[1])              # (AUTOESTB looks for a date first)
                 kw_parms!(s, r, kr, "CL" * k)
                 s.control.fatal && return s
             else
-                _metric_variant(s.variant) && code == 2802 && (v[3] /= ACRE_TO_HA)    # metric/clim/clin.f:404/429
                 idt = unsafe_trunc(Int32, v[1]); prms = nothing
                 if code == 2802
                     if pr[1]
@@ -3174,7 +3076,7 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                         pr[2] && (cl.aestock = v[2]); pr[3] && (cl.aesntrees = v[3])
                         pr[4] && (cl.nespecies = min(unsafe_trunc(Int32, v[4]), Int32(nspecies(s.variant))))
                         cl.laestb = true
-                        xe(s, :clin, 410, r.name, cl.aestock, cl.aesntrees, cl.nespecies)
+                        xe(s, :clin, 410, r.name, cl.aestock, _metric_variant(s.variant) ? cl.aesntrees / ACRE_TO_HA : cl.aesntrees, cl.nespecies)
                     end
                 elseif code == 2804
                     if pr[1]
@@ -3206,7 +3108,7 @@ function kw_climate!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
                     push!(cl.acts, FFEAct(Int32(code), idt, (s.control.acts.seq += Int32(1)), Int32(-1), prms))
                     op_new!(s, idt, code, prms)
                     if code == 2801;     xe(s, :clin, 325, r.name, idt, _ifix(prms[1]), kard, prms[2], prms[3])
-                    elseif code == 2802; xe(s, :clin, 425, r.name, idt, prms[1], _metric_variant(s.variant) ? prms[2] * ACRE_TO_HA : prms[2], _ifix(prms[3]))
+                    elseif code == 2802; xe(s, :clin, 425, r.name, idt, prms[1], _metric_variant(s.variant) ? prms[2] / ACRE_TO_HA : prms[2], _ifix(prms[3]))
                     elseif code == 2803; xe(s, :clin, 525, r.name, idt, _ifix(prms[1]), kard, prms[2])
                     else;                xe(s, :clin, 620, r.name, idt, prms[1])
                     end
@@ -3296,7 +3198,7 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         r.status == KW_EOF && break
         k = strip(r.name)
         isempty(k) && continue
-        _metric_variant(s.variant) && _on_metric_decode!(r)    # metric/estb/esin.f field conversions
+        _metric_variant(s.variant) && metric_card!(r)
         if r.status == KW_PARMS && haskey(_ESTAB_PARMS, k) && (estb || k != "STOCKADJ")    # esin.f OPNEWC branches
             k == "NATURAL" && (s.estab.lautal = false; s.estab.lingrw = false; s.estab.stoadj = 0f0)
             kw_parms!(s, r, kr, k; anyfield = true)
@@ -3374,7 +3276,6 @@ function kw_estab!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             s.control.lsprut = true
             idt = r.present[1] ? unsafe_trunc(Int32, r.values[1]) : Int32(1)
             met = _metric_variant(s.variant)
-            if met; r.values[5] *= CM_TO_IN; r.values[6] *= CM_TO_IN; end
             if r.present[7]                                   # esin.f:662-666
                 rpt_keydmp(s, kr, r); errgro!(s, 4); continue
             end
@@ -4133,7 +4034,7 @@ function _firecalc!(s::StandState, r::KeywordRecord)
         r.present[k] && (prm[j] = max(0f0, Float32(v[k])))
     end
     # metric fmin.f:2380-2383 prints them back in metric units
-    e = _metric_variant(s.variant) ? Float32[prm[3] / M_TO_FT, prm[4] / M_TO_FT, prm[5] / M_TO_FT, prm[6] * (LB_TO_KG / FT3_TO_M3),
+    e = _metric_variant(s.variant) ? Float32[prm[3] * M_TO_FT, prm[4] * M_TO_FT, prm[5] * M_TO_FT, prm[6] * (LB_TO_KG / FT3_TO_M3),
                                              prm[7] * (LB_TO_KG / FT3_TO_M3), prm[8] / (BTU_TO_KJ / LB_TO_KG)] : prm[3:8]
     xe(s, :fmin, 4910, r.name, idt, _ifix(prm[1]), _ifix(prm[2]), e)
     _fmin_opnew!(s, 2549, idt, prm)
@@ -4162,14 +4063,13 @@ function _defulmod!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
     # PRMS(2:6): the card's value, else the model's CURRENT table value at keyword time (fmin.f:1862-1888)
     # BC and ON enter S/V per metre, loads in kg/m² and the depth in metres (metric/fire/base/fmin.f:1845-1915)
     met = _metric_variant(s.variant)
-    usav(x) = met ? x / M_TO_FT : x; uload(x) = met ? x * FT2_TO_M2 / LB_TO_KG : x; udep(x) = met ? x * M_TO_FT : x
-    for i in 2:4; p[i] = rec.present[i + 1] ? usav(Float32(v[i + 1])) : sav[1, i - 1]; end
-    p[5] = rec.present[6] ? usav(Float32(v[6])) : sav[2, 1]
-    p[6] = rec.present[7] ? uload(Float32(v[7])) : load[1, 1]
+    met && for (f, u) in METRIC_CARDS["DEFULMOD"]; f > 7 && sup[f-7] >= 0f0 && (sup[f-7] = to_model(u, sup[f-7])); end
+    for i in 2:4; p[i] = rec.present[i + 1] ? Float32(v[i + 1]) : sav[1, i - 1]; end
+    p[5] = rec.present[6] ? Float32(v[6]) : sav[2, 1]
+    p[6] = rec.present[7] ? Float32(v[7]) : load[1, 1]
     # PRMS(7:13) of the record; a negative or blank one is the model's current value (fmin.f:1864-1895)
     cur = (load[1, 2], load[1, 3], load[2, 1], depth, mext, sav[2, 2], load[2, 2])
-    conv = (uload, uload, uload, udep, identity, usav, uload)
-    for j in 1:7; p[6 + j] = sup[j] < 0f0 ? cur[j] : conv[j](sup[j])::Float32; end
+    for j in 1:7; p[6 + j] = sup[j] < 0f0 ? cur[j] : sup[j]; end
     # fmin.f:1899-1925: S/V ≥ 0, some fuel, depth > 0, 0 ≤ moisture of extinction ≤ 1, else ERRGRO 4 and no activity
     ok = !any(<(0f0), @view p[2:5])
     ok = ok && !(p[6] + p[7] + p[8] + p[9] + p[13] < 0.0001f0)
@@ -4418,10 +4318,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         blk_stop!(s, kr, r) && continue
         r.status == KW_EOF && break
         k = strip(r.name)
-        # canada metric fmin.f (metric/fire/base/fmin.f — linked by BOTH ON and BC): tonnes/ha, cm, m, km/h, degC fields ->
-        # imperial in place. BC was missing: MEASURED FVSbc_up YSM029-265 POTFTEMP 59.9 (°C ⇒ 139.82 °F): FVS_PotFire_Cond_Metric
-        # and FVS_PotFire_Metric differ from jl's unconverted 59.9 °F.
-        _metric_variant(s.variant) && (_rpt_card!(s, kr, deepcopy(r)); _on_metric_decode!(r))     # KEYDMP shows ARRAY as read
+        metric_card!(s, kr, r)
         isempty(k) && continue
         if r.status == KW_PARMS && haskey(_FMIN_PARMS, k)  # fmin.f OPNEWC branches
             kw_parms!(s, r, kr, k)                         # (inside IF…THEN the enclosing FMIN capture takes it)
@@ -4443,21 +4340,19 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # Between a THEN and its ENDIF the field is the delay after the event (OPNEW under LOPEVN — no OPEXPN conversion).
             fyear = idt                                    # (opexpn_fire! turns a cycle number into its year)
             # Resolve each condition with the FVS default (fmin.f:325-330 PRMS preset), overridden when present.
-            # metric builds (BC/ON link metric/fire/base/fmin.f:334-336): the wind field is km/h (PRMS(1)=ARRAY(2)·KMtoMI)
-            # and the temperature °C (PRMS(3)=ARRAY(4)·CtoF1+CtoF2); the blank-field presets stay 20 mi/h / 70 °F.
-            met = _metric_variant(s.variant)
-            swind    = r.present[2] ? (met ? Float32(v[2]) * 0.6214f0 : Float32(v[2])) : 20f0   # SWIND  = PRMS(1)
+            swind    = r.present[2] ? Float32(v[2]) : 20f0                          # SWIND  = PRMS(1)
             # FMOIS = INT(PRMS(2)). FVS's FMMOIS only sets the moisture for codes 1..4; for any
             # other code (0, or out-of-range like the 9 in fire_fuel9) it is a NO-OP, leaving the
             # moisture at its last value. Kept as the sentinel 0 and resolved at the burn (fire_burn_moisture):
             # the per-cycle PotFire MODERATE pass (FMOIS=3) in a later cycle, the never-set zeros in the first.
             fmois    = r.present[3] ? (local fc = unsafe_trunc(Int32, Float32(v[3])); (Int32(1) <= fc <= Int32(4)) ? fc : Int32(0)) : Int32(1)
-            atemp    = r.present[4] ? Float32(trunc(met ? Float32(v[4]) * 1.8f0 + 32f0 : Float32(v[4]))) : 70f0   # ATEMP = INT(PRMS(3))
+            atemp    = r.present[4] ? Float32(trunc(Float32(v[4]))) : 70f0   # ATEMP = INT(PRMS(3))
             mortcode = r.present[5] ? clamp(Int32(nint(v[5])), Int32(0), Int32(1)) : Int32(1)   # MKODE = PRMS(4)
             psburn   = r.present[6] ? clamp(Float32(v[6]), 0f0, 100f0) : 100f0      # PSBURN = PRMS(5)
             burnseas = r.present[7] ? clamp(Int32(nint(v[7])), Int32(1), Int32(4)) : Int32(1)   # BURNSEAS = PRMS(6)
-            prm = (swind, r.present[3] ? Float32(v[3]) : 1f0, r.present[4] ? (met ? Float32(v[4]) * 1.8f0 + 32f0 : Float32(v[4])) : 70f0,
+            prm = (swind, r.present[3] ? Float32(v[3]) : 1f0, r.present[4] ? Float32(v[4]) : 70f0,
                    r.present[5] ? clamp(Float32(v[5]), 0f0, 1f0) : 1f0, psburn, r.present[7] ? clamp(Float32(v[7]), 1f0, 4f0) : 1f0)
+            met = _metric_variant(s.variant)
             xe(s, :fmin, 610, r.name, idt, met ? prm[1] * MI_TO_KM : prm[1], prm[2], met ? prm[3] * 0.554f0 + -17.7f0 : prm[3], prm[4:6])
             op_new!(s, idt, 2506, prm)
             push!(fs.fire_schedule, (Float32(fyear), swind, Float32(fmois), atemp,
@@ -4468,11 +4363,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             idt = r.present[1] ? _ifix(v[1]) : 1
             prm = Float32[1f0, -1f0, -1f0, -1f0]; np = 3
             r.present[2] && (prm[1] = Float32(v[2]))              # PRMS(1) flame-length multiplier
-            # metric/fire/base/fmin.f (BC/ON): FLAME and SCH are read in metres and multiplied by MtoFT (3.28084)
-            mtf = _metric_variant(s.variant) ? 3.28084f0 : 1f0
-            r.present[3] && (prm[2] = Float32(v[3]) * mtf)         # PRMS(2) flame length (ft), −1 = computed
+            r.present[3] && (prm[2] = Float32(v[3]))         # PRMS(2) flame length (ft), −1 = computed
             r.present[4] && (prm[3] = Float32(v[4]))              # PRMS(3) % crowning, −1 = modelled
-            r.present[5] && (prm[4] = Float32(v[5]) * mtf; np = 4)   # PRMS(4) scorch height (ft)
+            r.present[5] && (prm[4] = Float32(v[5]); np = 4)   # PRMS(4) scorch height (ft)
             prm[1] < 0f0 && (prm[1] = 1f0)
             prm[2] < 0f0 && (prm[2] = -1f0)
             prm[3] < 0f0 && (prm[3] = -1f0)
@@ -4497,9 +4390,9 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             r.present[3] && (fs.user.crdcay = max(0f0, min(1f0, Float32(r.values[3]))))               # CRDCAY (fmin.f:2105)
             if r.present[4] || r.present[5]                                                           # CDBRK(1:2) (fmin.f:2106-2107)
                 c1, c2 = fs.user.cdbrk
-                cm = _metric_variant(s.variant) ? CM_TO_IN : 1f0                                       # metric fmin.f:2106-2107
-                r.present[4] && (c1 = max(0f0, min(999f0, Float32(r.values[4]))) * cm)
-                r.present[5] && (c2 = max(0f0, min(999f0, Float32(r.values[5]))) * cm)
+                lim = _metric_variant(s.variant) ? 999f0 * CM_TO_IN : 999f0                             # the limit is one of the card
+                r.present[4] && (c1 = max(0f0, min(lim, Float32(r.values[4]))))
+                r.present[5] && (c2 = max(0f0, min(lim, Float32(r.values[5]))))
                 fs.user.cdbrk = (c1, c2)
             end
             xe(s, :fmin, 4610, r.name, s.control.carbon_method, s.control.carbon_units, fs.user.crdcay,
@@ -4530,10 +4423,8 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
             # (fraction removed) / PROPLV (proportion left → down-wood). Defaults match fmin.f:1023-1028.
             v = r.values
             date  = r.present[1] ? Int32(_ifix(v[1])) : Int32(1)
-            # metric fmin.f:1032-1033: the DBH limits are cm (PRMS(1:2)=ARRAY(2:3)·CMtoIN); the blank presets 0/999 stay.
-            _cm = _metric_variant(s.variant) ? 0.3937f0 : 1f0
-            mindb = r.present[2] ? Float32(v[2]) * _cm : 0f0
-            maxdb = r.present[3] ? Float32(v[3]) * _cm : 999f0
+            mindb = r.present[2] ? Float32(v[2]) : 0f0
+            maxdb = r.present[3] ? Float32(v[3]) : 999f0
             maxag = r.present[4] ? Float32(v[4]) : 5f0
             oksft = r.present[5] ? Float32(_ifix(v[5])) : 1f0                  # fmin.f:1029-1032
             (oksft > 2f0 || oksft < 0f0) && (oksft = 0f0)
@@ -4660,8 +4551,7 @@ function kw_fmin!(s::StandState, rec::KeywordRecord, kr::KeywordReader)
         elseif k == "CANCALC"                              # fmin.f:1972 (opt 40): canopy base height / bulk density options
             u = fs.user
             r.present[1] && (u.icbhmt = Int32(trunc(r.values[1])))
-            # metric/fire/base/fmin.f:2009 (BC/ON): CANMHT = ARRAY(2)*MtoFT (the minimum tree height is read in metres)
-            r.present[2] && (u.canmht = Float32(r.values[2]) * (_metric_variant(s.variant) ? 3.28084f0 : 1f0))
+            r.present[2] && (u.canmht = Float32(r.values[2]))
             r.present[3] && (u.icansp = Int32(trunc(r.values[3])))
             r.present[4] && (u.cbhcut = Float32(r.values[4]))
             r.present[5] && (u.folmc = Float32(r.values[5]))
@@ -5843,9 +5733,7 @@ function process_keywords!(s::StandState, kr::KeywordReader, base_path::Abstract
             (isletter(first(kw))) && push!(s.control.unrecognized_keywords, kw)
             fndkey_miss!(s, rec, kr); continue
         end
-        # canada/on/initre.f and canada/bc/initre.f carry the same in-place metric ARRAY conversions (diffed statement by
-        # statement: BC's set equals ON's, THINQFA included) — e.g. BC THINBBA ARRAY(2)·M2pHAtoFT2pACR (bc initre.f:3602).
-        _metric_variant(s.variant) && _on_metric_decode!(rec)
+        _metric_variant(s.variant) && metric_card!(rec)                    # BC and ON convert the same fields in place on ARRAY
         ev = s.control.ev_open
         disp = (rec.status == KW_PARMS && haskey(_PARMS_KW, kw)) ? () -> (_label_flags!(s, kw, false); kw_parms!(s, rec, kr, kw); :ok) :
                                                                      () -> _kw_dispatch!(s, rec, kr, base_path, kw, fl)

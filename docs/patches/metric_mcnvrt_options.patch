@@ -1,0 +1,145 @@
+--- a/metric/base/mcnvrt.f
++++ b/metric/base/mcnvrt.f
+@@ -47,19 +47,49 @@
+ 
+ C     DETERMINE THE PARAMETER MULTIPLIERS FOR THE BASE ACTIVITIES
+ 
+-   42 KEY=MOD(KEY,1000)
++   42 CONTINUE
++
++C     CARDS WHOSE OPTION NUMBER IS ABOVE 115, THE END OF THE LIST BELOW,
++C     AND THINSDI AND THINCC.
++
++      IF (IKEY .EQ. 230 .OR. IKEY .EQ. 231 .OR. IKEY .EQ. 235) THEN
++        X(4)=INtoCM               ! THINSDI, THINCC, THINPT
++        X(5)=INtoCM
++        GO TO 61
++      ELSEIF (IKEY .EQ. 233) THEN ! THINMIST
++        X(2)=INtoCM
++        X(3)=INtoCM
++        GO TO 61
++      ELSEIF (IKEY .EQ. 234 .OR. IKEY .EQ. 236) THEN
++        X(1)=FT2pACRtoM2pHA       ! THINRDEN, THINRDSL
++        X(4)=INtoCM
++        X(5)=INtoCM
++        GO TO 61
++      ELSEIF (IKEY .EQ. 237) THEN ! THINQFA (SDI: NOT CONVERTED)
++        X(1)=INtoCM
++        X(2)=INtoCM
++        X(5)=INtoCM
++        IF (P(7) .LE. 0.) THEN
++          X(6)=FT2pACRtoM2pHA
++        ELSEIF (P(7) .LE. 1.) THEN
++          X(6)=1.0/ACRtoHA
++        ENDIF
++        GO TO 61
++      ENDIF
++
++      KEY=MOD(KEY,1000)
+       GOTO (1000,1000,1003,1000,1000,1000,1000,1000,1000,1000,
+      >      1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,
+      >      1000,1000,1000,1024,1025,1026,1027,1000,1029,1000,
+      >      1000,1000,1000,1000,1035,1000,1037,1038,1000,1000,
+-     >      1041,1000,1000,1044,1000,1000,1000,1048,1000,1000,
++     >      1000,1000,1000,1000,1000,1000,1000,1048,1000,1000,
+      >      1000,1000,1000,1000,1000,1000,1000,1000,1059,1000,
+      >      1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,
+      >      1000,1000,1000,1000,1000,1000,1000,1000,1000,1000,
+      >      1000,1000,1000,1000,1000,1000,1000,1088,1000,1000,
+      >      1000,1000,1000,1000,1000,1096,1000,1000,1000,1000,
+      >      1000,1000,1000,1000,1000,1000,1000,1108,1000,1110,
+-     >      1111,1112,1000,1000,1115) KEY
++     >      1111,1000,1000,1000,1000) KEY
+ 
+  1000 CONTINUE
+       GO TO 61
+@@ -69,21 +99,12 @@
+       X(4)=INtoCM
+       GO TO 61
+ C
+-C     IT SEEMS ODD THAT BOTH THINBTA AND THINRDEN WOULD HAVE IDENTICAL
+-C     MAPPINGS.
+-C
+- 1024 CONTINUE
+-      IF (IKEY .EQ. 223) THEN     ! THINBTA 223
+-        X(1)=1.0/ACRtoHA
+-        X(3)=INtoCM
+-        X(4)=INtoCM
+-        X(5)=FTtoM
+-        X(6)=FTtoM
+-      ELSEIF (IKEY .EQ. 234) THEN ! THINRDEN 234
+-        X(1)=FT2pACRtoM2pHA
+-        X(4)=INtoCM
+-        X(5)=INtoCM
+-      ENDIF
++ 1024 CONTINUE                    ! THINBTA 223
++      X(1)=1.0/ACRtoHA
++      X(3)=INtoCM
++      X(4)=INtoCM
++      X(5)=FTtoM
++      X(6)=FTtoM
+       GO TO 61
+ 
+  1025 CONTINUE                    ! THINATA 224
+@@ -111,15 +132,10 @@
+       GO TO 61
+ 
+  1029 CONTINUE                    ! THINDBH 228
+-      IF (IKEY .EQ. 228) THEN
+-        X(1)=INtoCM
+-        X(2)=INtoCM
+-        X(5)=1.0/ACRtoHA
+-        X(6)=FT2pACRtoM2pHA
+-      ELSEIF (IKEY .EQ. 235) THEN ! THINPT 235
+-        X(3)=INtoCM
+-        X(4)=INtoCM
+-      ENDIF
++      X(1)=INtoCM
++      X(2)=INtoCM
++      X(5)=1.0/ACRtoHA
++      X(6)=FT2pACRtoM2pHA
+       GO TO 61
+ 
+  1035 CONTINUE                    ! THINHT 232
+@@ -139,24 +155,6 @@
+       X(3)=FTtoM
+       GO TO 61
+ 
+- 1041 CONTINUE                    ! THINQFA 237 ... need to know the units from PRMS(7)
+-      X(1)=INtoCM
+-      X(2)=INtoCM
+-      X(5)=INtoCM
+-      X(6)=1.
+-      if(P(7).LE.0) X(6)=FT2pACRtoM2pHA !untested
+-      if(P(7).LE.1) X(6)=HAtoACR
+-      if(P(7).GT.1) X(6)=ACRtoHA
+-      GO TO 61
+-
+- 1044 CONTINUE                    ! SPLEAVE 206
+-      IF (IKEY .EQ. 206) THEN
+-        X(2)=INtoCM
+-        X(3)=INtoCM
+-        X(4)=FTtoCM
+-      ENDIF
+-      GO TO 61
+-
+  1048 CONTINUE                    ! MINHARV 200
+       X(1)=FT3pACRtoM3pHA
+       X(3)=FT2pACRtoM2pHA
+@@ -190,16 +188,6 @@
+       GO TO 61
+ 
+  1111 CONTINUE                    ! FIXHTG 99
+-      X(3)=INtoCM
+-      X(4)=INtoCM
+-      GO TO 61
+-
+- 1112 CONTINUE                    ! THINSDI 230
+-      X(3)=INtoCM
+-      X(4)=INtoCM
+-      GO TO 61
+-
+- 1115 CONTINUE                    ! THINCC 231
+       X(3)=INtoCM
+       X(4)=INtoCM
+       GO TO 61

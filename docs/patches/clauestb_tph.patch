@@ -1,0 +1,19 @@
+--- a/metric/clim/clauestb.f
++++ b/metric/clim/clauestb.f
+@@ -201,14 +201,14 @@
+      >        SPBA(I)*FT2pACRtoM2pHA,
+      >        SPTPA(I)/ACRtoHA,
+      >        SPMORT1(I),SPMORT2(I),SPGMULT(I),
+-     >        SPSITGM(I),MXDENMLT,POTESTAB(I)
++     >        SPSITGM(I),MXDENMLT,POTESTAB(I)/ACRtoHA
+    45       FORMAT (1X,I5,1X,I4,3X,A2,F7.3,F7.2,F7.1,5F6.3,F9.1)
+           ENDIF 
+           CALL DBSCLSUM(NPLT,IY(ICYC),JSP(I),SPVIAB(I),
+      >      SPBA(I)*FT2pACRtoM2pHA,
+      >      SPTPA(I)/ACRtoHA,
+      >      SPMORT1(I),SPMORT2(I),SPGMULT(I),
+-     >      SPSITGM(I),MXDENMLT,POTESTAB(I))
++     >      SPSITGM(I),MXDENMLT,POTESTAB(I)/ACRtoHA)
+         ENDIF
+       ENDDO
+       IF (I2.EQ.0) THEN

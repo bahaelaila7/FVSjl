@@ -31,11 +31,12 @@ tree(id, n, d; kw...) = api("POST", "$P/table"; body = Dict("table" => "FVS_Tree
         p = plan(act(k, v)); @test all(l -> length(l) <= 80, split(text(p), '\n')); id = new(p); m = run_again(id)["plan"]["mean"]; @test any(r -> r["stage"] == 2, m)
     end
     id = new(plan(act("thin_even", Dict("measure" => "ba", "ba" => 20, "species" => ["DF"])))); run_again(id); z = [r for r in api("GET", "$P/plans/$id/sizes?width=2") if r["what"] == "cut"]; @test !isempty(z) && all(r -> r["species"] == "DF", z)
-    # the metric regions: PARMS and densities per acre
+    # the metric regions: diameters in centimetres in PARMS( ) too, densities per acre
     stand("M"; Variant = "BC"); tree("M", 500, 20); m(v, k = "thin_below") = text(plan(act(k, v); variant = "BC", stands = [Dict("id" => "M")]))
     @test occursin(r"THINSDI +2045 +200\b", m(Dict("measure" => "sdi", "sdi" => 494.2))) && occursin(r"THINRDEN +2045 +35(\.0+\d*)?\b|THINRDEN +2045 +34\.99", m(Dict("measure" => "rd", "rd" => 35 * A._RD_METRIC)))
     t = replace(m(Dict("measure" => "share", "share" => 30, "dmin" => 25.4, "dmax" => 50.8, "hmin" => 3.048)), "&\n" => " "); @test occursin("PARMS(SPMCDBH(2,ALL,0,25.4,50.8)*0.7, 1, 25.4, 50.8, 3.048, 999)", t)
-    @test occursin(r"THINRDEN +2045 +27\.7", m(Dict("measure" => "rd", "rd" => 4))) && occursin(r"THINPT +2045 +87\.108", text(plan(act("thin_points", Dict("metric" => "2", "leave" => 20)); variant = "BC", stands = [Dict("id" => "M")])))
+    @test occursin(r"PARMS\(BSDIMAX\*[\d.]+, 1, ALL, 25\.4, 50\.8, 1\)", replace(m(Dict("measure" => "maxsdi", "maxsdi" => 35, "dmin" => 25.4, "dmax" => 50.8)), "&\n" => " "))
+    @test occursin(r"THINRDEN +2045 +27\.7", m(Dict("measure" => "rd", "rd" => 4))) && occursin(r"THINPT +2045 +20\b", text(plan(act("thin_points", Dict("metric" => "2", "leave" => 20)); variant = "BC", stands = [Dict("id" => "M")])))
     @test occursin("BBA/SQRT(BADBH) GT 5", text(plan(act("clearcut"; when = Dict("type" => "condition", "condition" => "rd", "values" => Dict("rd" => 5))); variant = "BC", stands = [Dict("id" => "M")])))
     @test !("BC" in only(a for a in api("GET", "/catalog")["activities"] if a["id"] == "money")["variants"])
     # what the plan asks for is what is left, in the metric units of the results (a share had no effect up to 0.4.3)

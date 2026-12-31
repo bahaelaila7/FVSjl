@@ -1905,6 +1905,8 @@ end
 function _thin_pt_linear!(s::StandState, act::ScheduledActivity, ps::PtSeq, ithnpa::Int32)
     t = s.trees; n = t.n
     csdi0, cutef1, spec_f, dbhlo, dbhhi_p, dir_f = act.params
+    # Only here is it known whether THINPT's target is trees or basal area (BC, ON: docs/patches/metric_thinpt_target.patch)
+    (ps.thinpt && _metric_variant(s.variant) && ithnpa <= 2) && (csdi0 = to_model(ithnpa == 1 ? U_PHA : U_M2HA, csdi0))
     ispcut = Int(round(spec_f)); icut = Int(round(dir_f))
     valmin = dbhlo; valmax = dbhhi_p
     grps = s.control.sp_groups

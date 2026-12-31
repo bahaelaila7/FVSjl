@@ -65,8 +65,6 @@ _amount() = [fd("measure", "How much", "choice", "share"; options = _MEASURE, te
     fd("rd", "Leave", "slider", 35; unit = "relative density", min = 5, max = 100, step = 5, when = ("measure", ["rd", "silvah"]), help = "Basal area divided by the square root of the quadratic mean diameter.")]
 "Basal area (attribute 2) or trees (1) per acre of the trees that may be cut, as an expression of the event monitor."
 _present(k, sp, lo, hi) = sp == "ALL" && lo <= 0 && hi >= 999 ? ("BTPA", "BBA")[k] : "SPMCDBH($k,$sp,0,$(shown(lo)),$(shown(hi)))"
-"A limit of diameter inside the `PARMS(...)` of THINSDI. The metric builds of FVS take what stands in PARMS as metric, as in the fields of a card (metric/base/opfind.f), but their table has no THINSDI (mcnvrt.f)."
-_raw(c, x, k) = c.metric && x < 999 ? x / k : x
 "Thin to a density. `dir`: 0 all sizes alike, 1 from below, 2 from above."
 function thin(p, date, c, dir)
     lo, hi = or(p("dmin"), 0), or(p("dmax"), 999); eff = pct(or(p("efficiency"), 100)); m = p("measure"); out = String[]
@@ -83,7 +81,7 @@ function thin(p, date, c, dir)
         end
     else
         goal = m == "maxsdi" ? c.formula("BSDIMAX*$(shown(pct(p("maxsdi")) / (c.metric ? _SDI_HA : 1)))") : p(m == "silvah" ? "rd" : m); c.metric && m == "sdi" && (goal /= _SDI_HA); c.metric && m == "rd" && (goal /= _RD_METRIC)
-        append!(out, card_f(Dict("sdi" => "THINSDI", "maxsdi" => "THINSDI", "cover" => "THINCC", "rd" => "THINRDEN", "silvah" => "THINRDSL")[m], date, goal, eff, sp, goal isa Pair ? _raw(c, lo, 2.54) : lo, goal isa Pair ? _raw(c, hi, 2.54) : hi, dir))
+        append!(out, card_f(Dict("sdi" => "THINSDI", "maxsdi" => "THINSDI", "cover" => "THINCC", "rd" => "THINRDEN", "silvah" => "THINRDSL")[m], date, goal, eff, sp, lo, hi, dir))
     end
     return out
 end
@@ -148,7 +146,7 @@ act("auto_thin", "cut", "Thin whenever it gets too dense", "THINAUTO", "repeat",
 act("thin_points", "cut", "Thin each sample plot by itself", "SETPTHIN, THINPT", "grid", "Cuts down to the same density on every plot, so that no part is left crowded or bare.",
     fd("metric", "Measure", "choice", "2"; options = opt(1 => "trees per acre", 2 => "basal area", 3 => "stand density index", 4 => "canopy cover", 5 => "relative density (Curtis)")), fd("leave", "Leave", "number", 80; min = 0),
     fd("dir", "Which trees first", "choice", "1"; options = opt(1 => "small ones", 2 => "big ones", 0 => "every size")), fd("point", "Only plot number", "number"; min = 0, help = "Empty = every plot.", more = true), of_species(; more = true), dbh_from(; more = true), dbh_to(; more = true);
-    level = 2) do p, date, c; [card("SETPTHIN", date, or(p("point"), 0), p("metric")), card("THINPT", date, p("leave") / (c.metric ? get(Dict("1" => _SDI_HA, "2" => 0.2296, "3" => _SDI_HA, "5" => _RD_METRIC), p("metric"), 1) : 1), 1, c.species(p("species")), or(p("dmin"), 0), or(p("dmax"), 999), p("dir"))]; end
+    level = 2) do p, date, c; [card("SETPTHIN", date, or(p("point"), 0), p("metric")), card("THINPT", date, p("leave") / (c.metric ? get(Dict("3" => _SDI_HA, "5" => _RD_METRIC), p("metric"), 1) : 1), 1, c.species(p("species")), or(p("dmin"), 0), or(p("dmax"), 999), p("dir"))]; end
 act("cut_marked", "cut", "Cut the trees that were marked", "THINPRSC", "mark", "Cuts the trees whose “mark for cutting” in the tree list is 2 or more.", fd("share", "Cut", "slider", 100; unit = "% of them", min = 5, max = 100, step = 5); level = 2) do p, date, c
     [card("THINPRSC", date, pct(p("share")))]; end
 act("which_first", "cut", "Which trees go first", "SPECPREF, SPLEAVE, TCONDMLT", "order", "Species that all later cuts take first, leave for last, or never touch.",

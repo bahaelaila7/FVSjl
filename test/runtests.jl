@@ -352,6 +352,8 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_insects_repaired.jl")  # tussock moth, beetle POPDYN, budworm GENDEFOL and SETPRBIO vs FVS with docs/patches/insects_*.patch: reports, text files and tables
     include("integration/test_kwfields.jl")    # MODTYPE / StandInit forest + model type, CLIMATE cards, COMPRESS, MORTMULT groups, INPFILE type, SNAGCLAS/SNAGOUT, MISTPRT vs FVS{v}_up
     include("integration/test_kwmethods.jl")    # SDICALC / PARMS / slot carry-over / metric tables / COVER vs FVS{v}_up
+    include("unit/test_metric_cards.jl")          # the table of units of the cards of BC and ON: names and factors
+    include("integration/test_metric_cards.jl")   # cards of BC and ON whose units FVS gets wrong: card = PARMS( ) = sibling card = repaired reference
     include("integration/test_repairs1230.jl")   # faults of FVS (economics, growth, crowns, best trees) vs the repaired reference
     include("integration/test_faults_fvs.jl")              # one run for each fault of FVS that FVSjl corrects
     include("integration/test_ec_fuel_qmd.jl")  # EC: the fuel model of spruce and larch stands uses the quadratic mean diameter
