@@ -18,6 +18,10 @@ Web app: 170 and 88 checks passed on the merged version. They showed that the ap
 The cases that were open at that point (16, 12 of them only with scripts for the library interface) were settled before the release: 7 were faults of FVSjl, 7 of FVS, one difference is kept on purpose, and one is unclear behaviour that FVSjl shares with FVS
 ([table](../testing/FINAL_SWEEP.md#the-16-open-cases-of-the-trials)). Of the 189 scripts for the library interface, 183 are now equal, 3 differ and 3 stop FVS.
 
+**Final test run** on the frozen commit `85cd68db9`, which has all corrections named here: full suite of 419 test files and tiered suite of 24 variants, 196,113 checks passed, none failed.
+Added after the first run: the 16 cases, sprouts with root disease, the redwood crowns of NC, and two values that FVS keeps from the stand before (percentile of dead trees; crowns of ponderosa pine in CR).
+The last two were found by running every later stand of a run once more alone (275 pairs).
+
 **Added before the release:** in ON and BC a stand of more than 3,000 tree records stopped the library interface, and any run with `DEBUG`: three arrays had 3,000 or 3,001 places, the variants allow 6,000 and 4,000 records.
 Found by comparing 696 ordinary runs with and without `DEBUG`. Checked with 1,200 inventory trees in each variant (library, command line, both with `DEBUG`: the same `.sum`; in BC equal to FVS) and 18 test files.
 Stump sprouts enter the root disease model (a fault of FVS; of 82 trial runs with root disease and sprouts, 39 change). The crown ratio of redwood in NC is rounded as in FVS. In a run with several stands, a stand with only dead trees no longer shows percentiles of the stand before
