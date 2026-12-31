@@ -59,7 +59,7 @@ The economic keywords are written between `ECON` and `END`:
 | `HRVRVN` | Price, unit and smallest diameter. Unit 1 is dollars per tree, unit 3 dollars per 100 cubic feet. |
 
 ::: warning Two rules that are easily overlooked
-- **Without `PCTSPEC` no harvest is counted**, neither its costs nor its income. FVS does the same.
+- **Without `PCTSPEC` every harvest is a sale.** FVS counts no harvest without this card, neither its costs nor its income. FVSjl has corrected this since version 0.4.4 ([Faults found in the FVS source](../../FVS_SOURCE_BUGS.md)).
 - **In the eastern variants, prices per cubic foot apply to sawtimber only.** Smaller trees are therefore priced per tree here.
 :::
 

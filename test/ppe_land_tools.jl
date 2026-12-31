@@ -1,7 +1,6 @@
 # Tools of the landscape tests: run a case of test/fixtures/ppe/land, and compare its report with the reference.
 using FVSjl
 const PPE_LAND = (fix = joinpath(@__DIR__, "fixtures", "ppe", "land"), root = mktempdir(), dir = Dict{String,String}())
-const PPE_P5_LINES = 6
 
 "What 2014 FVS and today's print differently for reasons that have nothing to do with PPE."
 function ppe_norm(text::AbstractString)

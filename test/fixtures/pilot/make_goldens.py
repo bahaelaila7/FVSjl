@@ -3,12 +3,12 @@
 Run from this directory:  python3 make_goldens.py [regular expression of cases]
 <v>_<n>.key.in is one stand of stands.db.gz with a random mix of keywords; README.md names the fault each case showed.
 Reference: the program of the variant with the repairs of docs/patches, without which some of these runs stop or read unset memory
-(/workspace/.fvsup/tmp/repaired1229: apply.sh, build.sh).
+($FVS_REPAIRED, the second reference of the final sweep: docs/testing/FINAL_SWEEP.md).
 Writes <case>.txt.gz, the main report with version, date and time masked, and tables.sha256 as in ../insects."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 here = os.path.dirname(os.path.abspath(__file__))
-REF = '/workspace/.fvsup/tmp/repaired1229/FVS%s'
+REF = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref4') + '/FVS%s'
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ''
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in') and re.search(ONLY, f[:-7]))
 

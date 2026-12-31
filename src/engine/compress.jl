@@ -765,6 +765,7 @@ function apply_compress!(s::StandState)::Bool
     end
     fired = compress!(s, nclas, pn1)
     dg0 === nothing || copyto!(s.trees.dg_prev, 1, s.trees.diam_growth, 1, s.trees.n)
+    dg0 === nothing || dg_done!(s)
     if fired
         # (the caller, grow_cycle!, re-DENSEs: comcup.f:139)
         s.control.no_tripling = true                   # COMCUP sets NOTRIP=.TRUE. (comcup.f:126) — but LTRIP for

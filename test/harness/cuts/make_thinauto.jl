@@ -8,7 +8,8 @@
 # THINAUTO from cycle 1 (AUTMIN 40, AUTMAX 55); `auto` writes RTPA/RTCUFT/ATPA per cycle to FVS_Compute (not ON: its
 # event-monitor variables are per hectare, a separate gap). kt/auto_yl_ffe: THINAUTO + a YARDLOSS dated inside cycle 2
 # (the auto thin runs after the whole activity list, so it is in force) with FFE fuels (FVS_Fuels).
-# Goldens = /workspace/.fvsup/oracles/FVS<v>_up, run as cd <dir> && sh -c 'ulimit -c 0; exec FVS<v>_up --keywordfile=<case>.key'.
+# Goldens = $FVS_ORACLES/FVS<v>_up (default /workspace/.fvsup/oracles; for NE, whose stock program stops, and ON, whose stand growth FVSjl corrects,
+# the repaired reference of test/harness/sweep/reference), run as cd <dir> && sh -c 'ulimit -c 0; exec FVS<v>_up --keywordfile=<case>.key'.
 using SHA, Dates
 include(joinpath(@__DIR__, "compute_rows.jl"))
 
@@ -17,10 +18,9 @@ const TIERED = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "tiered"))
 const STAND = Dict("kt" => "196396140020004", "cr" => "46279527020004", "cs" => "66519757010661",
                    "sn" => "157577477010854", "ie" => "3285544010690", "on" => "21769405010661",
                    "ne" => "17955726010661", "ls" => "1536031362290487")
-# ne/cutstk.f AUTSTK reads SPTPA/SPATOT uninitialised: the strict FVSne_up dies with SIGFPE in every THINAUTO run, so NE's
-# goldens come from the private patched oracle (zeroed per call; docs/patches/livecrash_ne_autstk_uninit.patch).
-const ORACLE = Dict("ne" => "/workspace/.fvsup/tmp/ne_autstk/FVSne_autstk")
-oracle(v) = get(ORACLE, v, "/workspace/.fvsup/oracles/FVS$(v)_up")
+# ne/cutstk.f AUTSTK reads SPTPA/SPATOT uninitialised: the strict FVSne_up dies with SIGFPE in every THINAUTO run
+# (docs/patches/livecrash_ne_autstk_uninit.patch), and its fourth species group is wrong (docs/patches/ne_autstk_group4.patch).
+oracle(v) = get(ENV, "FVS_ORACLES", "/workspace/.fvsup/oracles") * "/FVS$(v)_up"
 
 kw(name, vals...) = rpad(name, 10) * join([lpad(string(v), 10) for v in vals])
 

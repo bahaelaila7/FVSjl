@@ -1,0 +1,11 @@
+cmd --keywordfile={v}_f.key
+stop 5 2005
+trees tpa dbh ht cratio dg htg mort
+settree dg mul 1.1 2 0
+trees tpa dbh ht cratio dg htg mort
+settree cratio const 40 3 0
+trees tpa dbh ht cratio dg htg mort
+stop 1 2010
+trees tpa dbh ht cratio dg htg mort
+finish
+summary

@@ -560,7 +560,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
     _ht_swap = _cratet_predub_ccf(s.variant) && length(s.calib.cratet_ht_in) == t.n
     _ht_saved = _ht_swap ? t.height[1:t.n] : Float32[]
     _ht_swap && @inbounds(for i in 1:t.n; t.height[i] = s.calib.cratet_ht_in[i]; end)
-    compute_density!(s)                       # past-stand BA/AVH/point_ba/PCT
+    compute_density!(s; site = nlive > 0)     # past-stand BA/AVH/point_ba/PCT; MBACAL (mbacal.f:47, :54) counts living trees only
     _ht_swap && @inbounds(for i in 1:t.n; t.height[i] = _ht_saved[i]; end)
     # TT REGCAL: TEMBA/TEMCCF (=BA/RELDEN) and PCCF of tt/cratet.f:243's backdating DENSE (AVH is AVHT40's, :653)
     _tt_cal && (_tt_bd_ba = s.plot.basal_area; _tt_bd_ccf = stand_ccf(s); _tt_bd_pccf = copy(s.density.point_ccf))
@@ -683,7 +683,8 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         (c.calib_dbh = saved_dbh)   # PN/WC dgf.f:352-370, ca/dgf.f:290-306, ws/dgf.f:506-525: the same RW/GS PRD
     # CR/TT/UT dgf.f DSTAG (stag_dstag!): the QMD / SDICAL sums read DBH(I) (current) and, while calibrating (LSTART), add
     # the IMC-7 dead records — calib_dbh non-empty is that LSTART signal (also for the DO-220 second call below).
-    (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah) && (c.calib_dbh = saved_dbh)
+    # IE and EM call SDICAL there without using its result (ie/dgf.f:431, em/dgf.f:471): for the text of DEBUG only.
+    s.variant isa Union{CentralRockies,Teton,Utah,InlandEmpire,EasternMontana} && (c.calib_dbh = saved_dbh)
     # AVH (AVHT40 top height) is NOT backdated during calibration: FVS's DENSE backdating pass
     # updates BA/point_ba/PCT at the past dbh, but the calibration DGF's relative-height term
     # reads the CURRENT-stand AVH (like the current point_ba restored at line 347 and the NE
@@ -951,7 +952,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
         _sft = s.plot.forest_type; _savh = s.plot.avg_height
         s.plot.forest_type = s.plot.user_forest_type; s.plot.avg_height = _cur_avh
         # DSTAG LSTART; the RW/GS PRD reads DBH(I) on this call too
-        (s.variant isa CentralRockies || s.variant isa Teton || s.variant isa Utah || _dgf_point_prd(s.variant)) && (c.calib_dbh = saved_dbh)
+        (s.variant isa Union{CentralRockies,Teton,Utah,InlandEmpire,EasternMontana} || _dgf_point_prd(s.variant)) && (c.calib_dbh = saved_dbh)
         calib_dgf!(s)
         c.calib_dbh = Float32[]
         c.dub_wk2 = Float32[s.scratch.wk[2, i] for i in 1:t.n]
@@ -1022,7 +1023,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
                     aget = htcalc_age(bc, sp, si, hh, montane)
                     max(htcalc_incr(bc, sp, si, aget, montane), 0.1f0)
                 end
-                edh = htgr                                  # ·RHCON(=1); EDH≥0.1 already
+                edh = max(htgr * _rhcon(s, sp), 0.1f0)      # sn/regent.f:458-459, {cs,ls,ne}/regent.f:500: RHCON is READCORR's factor
                 p = t.tpa[i]
                 term = t.ht_growth[i] * scale3            # TERM = HTG·SCALE3 (regent.f:462)
                 snp += p; snx += edh * p; sny += term * p; nh += 1
@@ -1279,7 +1280,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             tr && rpt(s, _EA_9992, sp, snp, snx, sny)
             sm_cal_skip!(s, sp, nh) && continue   # NCALHT
             snx /= snp; sny /= snp
-            cornew = snx > 0f0 ? sny / snx : 1f0
+            cornew = snx != 0f0 ? sny / snx : 1f0
             cornew <= 0f0 && (cornew = 1f-4)
             cornew = sm_cal_trap!(s, sp, nh, cornew)
             c.htg_cor_init[sp] = flog(cornew)              # ut/regent.f:755 HCOR(ISPC)=ALOG(CORNEW) → glibc logf
@@ -1313,7 +1314,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             scale3 = s.control.growth_finth > 0f0 ? 5f0 / s.control.growth_finth : 1f0
             regch = bc_v2_regch(s.plot.aspect, s.plot.slope)
             @inbounds for sp in 1:MAXSP
-                _rgt && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")
+                _rgt && t.n > 0 && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")      # regent.f:1705 (no trees)
                 i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
                 _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, s.calib.bc_stg_ip[sp] > 0)
                 i2 = isct[sp, 2]
@@ -1365,7 +1366,7 @@ function calibrate_diameter_growth!(s::StandState; scale::Float32 = 1f0, fnmin::
             sbscc1, sbscc2, sbsccf = sbs ? bc_sbs_ccf(s, t.n) : (Float32[], Float32[], 0f0)
             asp = s.plot.aspect; slp = s.plot.slope
             @inbounds for sp in 1:min(MAXSP, length(ipst))
-                _rgt && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")
+                _rgt && t.n > 0 && sp <= 15 && rptl(s, "REGENT: BEFORE GOTO 90 TEST")      # regent.f:1705 (no trees)
                 i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
                 ipst[sp] < 1 && continue                          # :1779 .NOT. STG%FIT(ISPC) ⇒ GO TO 90
                 _rgt && rptl(s, "REGENT: LHTCAL(ISPC), STG%FIT(ISPC)", true, true)
@@ -1876,10 +1877,10 @@ end
 
 The LTRIP block that closes every variant's large-tree HTGF record (sn/htgf.f:282-307, ut/htgf.f:736-762,
 ie/htgf.f:299-347, nc/htgf.f:277-302, bm/htgf.f:546-571, …): `TEMHTG=HTG(I)` is taken BEFORE the central's size cap,
-then `ITFN=ITRN+2*I-1; HTG(ITFN)=TEMHTG` and `HTG(ITFN+1)=TEMHTG`, each capped against `HT(ITFN)` / `HT(ITFN+1)` — the
-copies' FUTURE slots, which TRIPLE (grincr.f:543, triple.f:64 `HT(ITFN)=HT(I)`) has not written yet, so the test reads
-the height TREDEL left in the slot (`t.stale_ht`, 0 for a slot never used): a copy usually escapes the cap that holds
-its central record. Each variant's height_growth! stores TEMHTG in `t.temhtg[i]` (−1 ⇒ the record never reached
+then `ITFN=ITRN+2*I-1; HTG(ITFN)=TEMHTG` and `HTG(ITFN+1)=TEMHTG`, each capped on the height of the
+record, which is the height the copies get (triple.f:64 `HT(ITFN)=HT(I)`). FVS caps them on `HT(ITFN)` / `HT(ITFN+1)`, which
+TRIPLE (grincr.f:543) has not written yet, so a copy escapes the cap that holds its record: a fault, corrected here and in
+docs/patches/htgf_size_cap_copies.patch. Each variant's height_growth! stores TEMHTG in `t.temhtg[i]` (−1 ⇒ the record never reached
 the LTRIP block); this pass turns it into the copies' increments (`stash.htgU/htgL`, `htg_copy`), which REGENT's
 blends read as HTG(K), FIXHTG scales with the central (grincr.f:516-521) and triple_records! hands to the copies.
 Variants whose copies take a per-copy increment from their own DG (IE/CI/KT/EM NI section, WS) overwrite them after.
@@ -1892,8 +1893,8 @@ function htgf_triple_cap!(s::StandState, stash)
         g < 0f0 && continue
         cap = sc[t.species[i], 4]
         u = nlive + 2i - 1
-        stash.htgU[i] = htgf_cap(g, t.stale_ht[u], cap)
-        stash.htgL[i] = htgf_cap(g, t.stale_ht[u + 1], cap)
+        stash.htgU[i] = htgf_cap(g, t.height[i], cap)
+        stash.htgL[i] = htgf_cap(g, t.height[i], cap)
         stash.htg_copy[i] = true
     end
     return s
@@ -1917,7 +1918,6 @@ function triple_records!(s::StandState, stash)
     @inbounds for k in t.ndead:-1:1
         move_dead_record!(t, 3 * nlive + k, nlive + k)   # the slot keeps its stale FMOLDC fields (FVS: dead at MAXTRE)
     end
-    nlive >= 2 && triple_fvb6_slot!(t, nlive, nlive - 1)   # triple.f:94-99 (see the loop): before the loop, same result
     @inbounds for i in 1:nlive
         # FVS TRIPLE (triple.f:18) appends BOTH new records per parent contiguously:
         # itfn = ITRN+2i-1 (weight .25), itfn+1 = ITRN+2i (weight .15). This interleaved
@@ -1926,9 +1926,7 @@ function triple_records!(s::StandState, stash)
         u = nlive + 2 * i - 1; l = nlive + 2 * i
         copy_tree!(t, u, i); copy_tree!(t, l, i)
         dbg_any(s) && (_tr_misput(s); _tr_misput(s))             # triple.f:111 MISPUT
-        # base/triple.f:94-99 FOLI_BIO … CARB_FRAC(ITRN) = …(I) (an FVS slot defect, docs/FVS_SOURCE_BUGS.md): the copies keep
-        # their slots' stale values; slot ITRN ends with record ITRN−1's (written last before I = ITRN copies it onto itself).
-        triple_fvb6_slot!(t, u, 0); triple_fvb6_slot!(t, l, 0)
+        # base/triple.f:94-99 stores FOLI_BIO … CARB_FRAC in slot ITRN; the copies get them here (docs/patches/triple_biomass_slot.patch)
         t.slot_lbirth[u] = t.slot_lbirth[l] = t.slot_lbirth[i]   # triple.f:82 LBIRTH(ITFN)=LBIRTH(I)
         # REGENT's per-copy sub-4.5' DBH(K)=D+0.001*HK (BM; see stash dbh0): copies start from the central
         # record's PRE-REGENT DBH plus their own bump, not the central's already-bumped DBH.
@@ -1966,6 +1964,7 @@ function triple_records!(s::StandState, stash)
         kk = t.sort_key[i]
         t.sort_key[u] = 3 * kk; t.sort_key[i] = 3 * kk + 1; t.sort_key[l] = 3 * kk + 2
     end
+    s.variant isa BritishColumbia && dbg_line!(s, :triple, "(' CALLING REASS, CYCLE=',I2)", dbg_icyc(s))      # behind the MISPUT of the copies
     t.n = 3 * nlive
     s.wpbr === nothing || wpbr_brtrip!(s, nlive)   # triple.f BRTRIP (WPBR per-slot state; inert w/o BRUST)
     organon_orgtrip!(s, nlive)                     # triple.f:103 ORGTRIP (OC, OP)
@@ -1997,7 +1996,7 @@ function _eastern_regcal!(s::StandState, c, t, isct, ind1, scale3::Float32, avh:
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]; (i1 == 0 || !_lhtcal(s, sp)) && continue
         i2 = isct[sp, 2]
-        snx = 0f0; sny = 0f0; snp = 0f0; nh = 0
+        snx = 0f0; sny = 0f0; snp = 0f0; nh = 0; rhcon = _rhcon(s, sp)
         for k in i1:i2
             i = ind1[k]
             t.dbh[i] >= 5f0 && continue                       # IF(DBH(I).GE.5.0.OR.H.LT.0.01) GO TO 60 — before HTCALC
@@ -2013,10 +2012,10 @@ function _eastern_regcal!(s::StandState, c, t, isct, ind1, scale3::Float32, avh:
             htgr = max(htgr * gmod, 0.1f0)                    # HTGR=HTGR*GMOD; IF(HTGR.LT..1) HTGR=.1
             htgr_carry = htgr
             t.ht_growth[i] < 0.001f0 && continue              # IF(HTG(I).LT.0.001) GO TO 60 — after HTGR
-            p = t.tpa[i]                                      # EDH=MAX(HTGR·RHCON,0.1) = htgr (RHCON=1)
-            snp += p; snx += htgr * p; sny += t.ht_growth[i] * scale3 * p
+            p = t.tpa[i]; edh = max(htgr * rhcon, 0.1f0)      # EDH=HTGR*RHCON(ISPC); IF(EDH.LT.0.1) EDH=0.1 ({cs,ls,ne}/regent.f:500-501)
+            snp += p; snx += edh * p; sny += t.ht_growth[i] * scale3 * p
             nh += 1
-            tr && east_rg_cal!(s, i, sp, h, htgr, t.ht_growth[i] * scale3, htgr, scale3)
+            tr && east_rg_cal!(s, i, sp, h, edh, t.ht_growth[i] * scale3, htgr, scale3)
         end
         tr && rpt(s, _EA_9992, sp, snp, snx, sny)
         sm_cal_skip!(s, sp, nh) && continue   # NCALHT

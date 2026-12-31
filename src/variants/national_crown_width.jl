@@ -101,12 +101,12 @@ function _cwcalc_national(eqn::AbstractString, d::Float32, h::Float32, cr::Float
     elseif eqn == "11605";      _em_r6m2(4.0217f0*bf,0.66815f0,-0.11346f0,0.09689f0,-0.06360f0,0f0, d,h,cl,ba1,el,-9.9f9,9.9f9,39f0)
     elseif eqn == "11705";      _em_r6m2(3.5930f0*bf,0.63503f0,-0.22766f0,0.17827f0,0.04267f0,-0.00290f0, d,h,cl,ba1,el,5f0,75f0,56f0)
     elseif eqn == "10305"       # cwcalc.f CASE('10305'), EL∈[12,49], cap 46. ⚠ The D≥OMIND line ends `(CL**0.13143)*` and its
-        #   continuation starts `&*(EXP(EL)…`, so gfortran reads `**`: CL-term RAISED to EXP(EL)**(-0.00842). The
-        #   D<OMIND branch multiplies. Reproduced as written.
+        #   continuation starts `&*(EXP(EL)…`, which Fortran reads as `**`. The D<OMIND branch and all other equations multiply, and so
+        #   does this one: docs/patches/unapplied_cwcalc_knobcone.patch.
         elc = el < 12f0 ? 12f0 : (el > 49f0 ? 49f0 : el)
         ex = _emcw_pow(_emcw_exp(elc), -0.00842f0)
         v = if d >= 1f0
-            4.0069f0*bf * _emcw_pow(d, 0.84628f0) * _emcw_pow(h, -0.29035f0) * _emcw_pow(_emcw_pow(cl, 0.13143f0), ex)
+            4.0069f0*bf * _emcw_pow(d, 0.84628f0) * _emcw_pow(h, -0.29035f0) * _emcw_pow(cl, 0.13143f0) * ex
         else
             (4.0069f0*bf * _emcw_pow(1f0, 0.84628f0) * _emcw_pow(h, -0.29035f0) * _emcw_pow(cl, 0.13143f0) * ex) * d
         end

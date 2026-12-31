@@ -310,7 +310,7 @@ _faprop(::Union{CentralCalifornia,Klamath,OregonCoast,WestSierra}) = _FAPROP_CA
 function _fm_ichabt(s::StandState)::Int
     kod = Int(s.plot.user_forest_code); v = s.variant
     v isa Southern && return (kod ÷ 100) in (803, 805, 808, 811, 812) ? 2 : 1
-    (v isa InlandEmpire || v isa Kootenai || v isa BritishColumbia) && return kod == 621 ? 2 : 1
+    (v isa InlandEmpire || v isa Kootenai) && return kod == 621 ? 2 : 1
     v isa SouthCentralOregon && return ((500 <= kod < 600) || kod == 701) ? 2 : 1
     return 1
 end
@@ -490,11 +490,6 @@ end
     return max(_fm_xfloor(s, sp, d, h), _ffe_stem_mcf(s, Int(i), sp, d, h))
 end
 
-# FMSVL2 as FMSCUT calls it for LVSNBM and TONRMH (LMERCH = .FALSE.). BC's own fmsvol.f still has the 8-argument FMSVL2 where
-# FMSCUT passes 10: its LMERCHIN receives ICR(I), so a tree with a crown ratio gets the MERCH volume (docs/FVS_SOURCE_BUGS.md).
-_fmscut_total(s, i, sp, d, h) = s.variant isa BritishColumbia && Int(round(s.trees.crown_pct[i])) != 0 ?
-                                ffe_west_nocut(s, sp, d, h)[2] : _fmsvl2_live_total(s, i, sp, d, h)
-
 """
     fmscut_removal!(s)
 
@@ -537,7 +532,7 @@ function fmscut_removal!(s::StandState)
             tkcrbm = tkcrbm + xv[isz + 1] * y
             lvcrwn = lvcrwn + xv[isz + 1] * z
         end
-        x = _fmscut_total(s, i, sp, d, h)
+        x = _fmsvl2_live_total(s, i, sp, d, h)
         lvsnbm = lvsnbm + x * (v2t[sp] / 2000f0) * (ssng + dsng)
         abio, mbio, rbio = jenkins_biomass(s.coef, sp, d; dbhmin = _jenkins_dbhmin(s, sp))
         fs.bioroot = fs.bioroot + rbio * (wk3 - ssng)                 # fmscut.f:119
@@ -585,7 +580,7 @@ function fmscut_removal!(s::StandState)
     tonrmh = 0f0
     @inbounds for i in recs
         sp = Int(t.species[i])
-        x = _fmscut_total(s, i, sp, t.dbh[i], t.height[i])
+        x = _fmsvl2_live_total(s, i, sp, t.dbh[i], t.height[i])
         tonrmh = tonrmh + x * (v2t[sp] / 2000f0) * acc[i][1]
     end
     fs.tonrmh = (tonrmh - lvsnbm) + tkcrbm
@@ -640,7 +635,7 @@ function stand_carbon_report(s::StandState; vtrip::Bool = false)
         v1 *= _TITOTM; v2 *= _TITOTM; v3 *= _TITOTM; v4 *= _TITOTM; v5 *= _TITOTM; v6 *= _TITOTM; v7 *= _TITOTM; v8 *= _TITOTM
     end
     total = v1 + v3 + v5 + v6 + v7 + v8
-    (s.fire !== nothing ? s.fire.user.crdcay : _FM_CRDCAY) > 0f0 && (total = total + v4)   # LDCAY (dead-root decay on, CRDCAY>0)
+    (s.fire !== nothing ? s.fire.user.crdcay : _FM_CRDCAY) > 0f0 ? (total = total + v4) : (v4 = -1f0)   # LDCAY (dead-root decay on, CRDCAY>0); fmcrbout.f:178-182
     return (; aboveground = v1, merch = v2, belowground = v3, belowground_dead = v4,
             standing_dead = v5, down_wood = v6, forest_floor = v7, shrub_herb = v8, total = total)
 end

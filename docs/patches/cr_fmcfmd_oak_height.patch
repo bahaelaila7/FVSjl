@@ -1,0 +1,13 @@
+diff --git a/fire/vut/fmcfmd.f b/fire/vut/fmcfmd.f
+index ba2437e..e6dbf83 100644
+--- a/fire/vut/fmcfmd.f
++++ b/fire/vut/fmcfmd.f
+@@ -447,7 +447,7 @@ C----------
+               I2=ISCT(J,2)
+               IF(J.GE.23 .AND. J.LE.27)THEN
+                 DO J2=I1,I2
+-                  I = IND1(J)
++                  I = IND1(J2)
+                   X = X + HT(I) * FMPROB(I)
+                   PSUM = PSUM + FMPROB(I)
+                 ENDDO

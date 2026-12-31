@@ -39,6 +39,20 @@ end
 _estb(s) = get!(() -> EstbTrace(0f0, 0f0, -99, 0f0, 0f0, 0f0, 0f0, zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), zeros(Float32, MAXPLT),
     zeros(Int, MAXPLT), zeros(Float32, MAXPLT), ones(Int, MAXPLT), zeros(Float32, MAXPLT), String[], 1, 0f0, Float32[], zeros(Float32, 0, 0)), _mrep(s).e, :estb)::EstbTrace
 
+"After a restart: what ESTAB's trace keeps from the tallies before the stop (putstd.f:357, 479-545, 640, 715)."
+function dbg_estab_restart!(s, c)
+    (_mrep(s) !== nothing && haskey(c, :ESDRAW)) || return
+    z = _et_z(s); z[1] = val(c, :ZMECH); z[2] = val(c, :ZBURN)
+    _estb_estab(s.variant) || return
+    q = _estb(s); q.zmech = z[1]; q.zburn = z[2]; q.esdraw = val(c, :ESDRAW); q.kdtold = Int(val(c, :KDTOLD))
+    for (k, f) in ((:ESB, :esb), (:ESA, :esa), (:TPACRE, :tpacre)); haskey(c, k) && setfield!(q, f, Float32(val(c, k))); end
+    for (k, f) in ((:ESB1, :esb1), (:PNN, :pnn), (:PLPROB, :plprob), (:NSTORE, :nstore), (:XSTORE, :xstore), (:PROB1, :prob1))
+        haskey(c, k) || continue
+        a = getfield(q, f); for i in 1:min(length(a), length(c[k])); a[i] = c[k][i]; end
+    end
+    return
+end
+
 "Print the plots up to `k`: ahead of the ESGENT and ESCPRS that make room on plot `k` (:1183-1189)."
 function estb_trace_flush!(s, k::Int)
     dbg_any(s) || return
@@ -129,7 +143,7 @@ function estb_trace!(s, ba::Float32, fint::Float32)
         end
     end
     acts = sort!([a for a in s.control.schedule if (a.icflag == Int32(430) || a.icflag == Int32(431)) &&
-                  opexpn_due(s.control, Int(a.year), iy0, kdt + 1, icyc) && _estab_species_ok(s, a)]; by = a -> act_year(s, a.year), alg = MergeSort)
+                  opexpn_due(s.control, Int(a.year), iy0, kdt + 1, icyc)]; by = a -> act_year(s, a.year), alg = MergeSort)
     tr && rpt(s, "('# OF PLANT & NATURAL=',I4)", length(acts))
     filter!(a -> a.params[2] > 0.001f0 && a.params[3] > 0.001f0, acts); mode = !isempty(acts)
     b = estab_dense_baaa(s); baaa = Float32[i <= length(b) ? b[i] : 0f0 for i in 1:MAXPLT]; over = estab_dense_over(s); q.baaa = baaa; q.over = over

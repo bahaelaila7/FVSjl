@@ -14,7 +14,9 @@ Cases (<case>.key.in, @DB@ = the SN tiered stands.db, @OUT@ = the output DB), st
   sn_parms  a name that nothing defines in PARMS: ALGCMP enters it like a COMPUTE's, so FVS_Compute has a column for it, NULL.
 Writes tables.sha256 (SHA-256 over FVS_Compute / UserT / FVS_Summary rows, every column but CaseID; REAL
 big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-ended). test/integration/
-test_dbssql.jl hashes FVSjl alike."""
+test_dbssql.jl hashes FVSjl alike.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+dbsprssql_event_monitor_names, dbsin_standin_semicolon."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

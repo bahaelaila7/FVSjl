@@ -102,9 +102,8 @@ const _NWO_CMVPAR = _orgv_tab("""
  3.0 1.0 0.0 2.0 2.0
  1.0 1.0 0.0 1.0 1.0""", 5, 6)
 
-# RAP_CCFV CCVPAR(3,8), CMVPAR(3,6): rows DF, WH, RC. sic: voleqns.f:526-539 index them with SPGRP (2, 3, 4), not with the
-# ISPGRP = SPGRP-1 it computes: Douglas-fir gets the hemlock row, hemlock the redcedar row, and redcedar reads past the rows, which
-# stops FVS (a negative number to a power; FVS_SOURCE_BUGS.md). Redcedar gets its own row here.
+# RAP_CCFV CCVPAR(3,8), CMVPAR(3,6): rows DF, WH, RC, for SPGRP 2, 3, 4. voleqns.f:526-539 reads them with SPGRP instead of the
+# ISPGRP = SPGRP-1 it computes; the row of the species is used here (docs/patches/unapplied_voleqns_rap_species_index.patch).
 const _RAP_CCVPAR = _orgv_tab("""
  1.24485628 1.168 0.90763281  0.346490193 0.265430 0.34284673  -0.56574969 0.0 -0.63865388  0.632239239 0.0 1.5857204
  -0.152406551 0.0 0.0  4.55802463 1.0 1.0  -0.051186711 0.0 0.0  1.0 0.0 1.0""", 3, 8)
@@ -208,7 +207,7 @@ function _orgv_ccfv(vers::Int, g::Int, dbh::Float32, ht::Float32, cr::Float32, d
                     cftd::Float32, cfsh::Float32)
     cm = vers == 1 ? _SWO_CMVPAR : vers == 4 ? _RAP_CMVPAR : _NWO_CMVPAR
     cc = vers == 1 ? _SWO_CCVPAR : vers == 4 ? _RAP_CCVPAR : _NWO_CCVPAR
-    vers == 4 && (g = min(g, 3))                                     # see _RAP_CCVPAR
+    vers == 4 && (g -= 1)                                            # see _RAP_CCVPAR
     a1 = cm[g, 1]; a2 = cm[g, 2]; a3 = cm[g, 3]; a4 = cm[g, 4]; a5 = cm[g, 5]; eqno1 = cm[g, 6]
     b1 = cc[g, 1] / 1000f0; b2 = cc[g, 2]; b3 = cc[g, 3]; b4 = cc[g, 4]; b5 = cc[g, 5]; b6 = cc[g, 6]; b7 = cc[g, 7]
     eqno2 = cc[g, 8]

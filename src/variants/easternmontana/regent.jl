@@ -623,7 +623,7 @@ function small_tree_growth!(s::StandState, stash, ::EasternMontana; fint::Float3
         tr && rptl(s, "AFTER 16 NIVAR,TTVAR,UTVAR,CRVAR,EMVAR= ", _rg_kinds(_em_rg_kind(tsp))..., _em_rg_kind(tsp) == 1)
     end
     # ---- assembly (regent.f DO 30 ISPC / DO 25 I3, :686-1050) ----
-    rmai_v = _em_rmai(s)
+    rmai_v = s.plot.mai_adj
     ltrip = !lestb && stash !== nothing                # regent.f:1041 no tripling from ESTAB
     tsp = 0
     @inbounds for i in order

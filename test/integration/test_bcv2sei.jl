@@ -124,12 +124,12 @@ const _V2S_SPP = ["PW", "LW", "FD", "BG", "HW", "CW", "PL", "SE", "BL", "PY", "E
 @testset "BC V2 SEI: BECSET resolution (becset.f case tables, LLTDGOK, JBECY, ITYPE)" begin
     # (ecoregion, ITYPE, JBECY = index into BC_SEI_SZN with 0 = not parameterised, species NOT available)
     for (eco, itype, jbecy, na) in (
-            ("KAM-MSxk/01", 4, 6, "PW,HW,CW,PY,EP,AT,AC,OC,OH"),
-            ("KAM-MSdk/03", 11, 6, "PW,HW,CW,PY,EP,AT,AC,OC,OH"),
+            ("KAM-MSxk/01", 4, 6, "PW,HW,CW,PY,EP,AT,AC,OH"),
+            ("KAM-MSdk/03", 11, 6, "PW,HW,CW,PY,EP,AT,AC,OH"),
             ("NEL-ESSFwm/01", 19, 5, "PW,LW,FD,HW,CW,PL,PY,EP,AT,AC,OC,OH"),
             ("CAR-ESSFdc1/03", 27, 0, "PW,LW,FD,BG,HW,CW,PL,SE,BL,PY,EP,AT,AC,OC,OH"),
             ("NEL-MSdm1/05", 4, 6, "PW,HW,CW,PY,EP,AT,AC,OH"),
-            ("KAM-MSdk/01", 21, 6, "PW,HW,CW,PY,EP,AT,AC,OC,OH"))
+            ("KAM-MSdk/01", 21, 6, "PW,HW,CW,PY,EP,AT,AC,OH"))
         s = FVSjl.StandState(FVSjl.BritishColumbia())
         s.plot.eco_unit = eco; s.plot.elevation = 12f0; s.plot.slope = 0.3f0; s.plot.aspect = 1f0
         c = FVSjl.bc_v2_bec!(s)

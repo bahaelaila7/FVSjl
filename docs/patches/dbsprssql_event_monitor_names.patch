@@ -1,0 +1,26 @@
+diff --git a/dbs/dbsprssql.f b/dbs/dbsprssql.f
+index b8c8c9c..b3b478a 100644
+--- a/dbs/dbsprssql.f
++++ b/dbs/dbsprssql.f
+@@ -97,7 +97,7 @@ C               CHECK AGAINST COMPUTES AND OTHER EVENT MONITOR VARS
+ C                 FOUND THE TOKEN
+                   CALL EVLDX(RVAL,1,IRETVAL,IRC)
+                 ENDIF
+-                IF(IRETVAL.EQ.0) THEN
++                IF(IRC.EQ.0) THEN
+ C                 THE VALUE IS DEFINED SO GRAB VALUE TO REPLACE STRIPPED TOKEN
+                   KODE = 1
+                   IF(FLOAT(IFIX(RVAL(1))).NE.RVAL(1)) THEN
+diff --git a/dbsqlite/dbsprssql.f b/dbsqlite/dbsprssql.f
+index 43102c1..9e38b62 100644
+--- a/dbsqlite/dbsprssql.f
++++ b/dbsqlite/dbsprssql.f
+@@ -97,7 +97,7 @@ C               CHECK AGAINST COMPUTES AND OTHER EVENT MONITOR VARS
+ C                 FOUND THE TOKEN
+                   CALL EVLDX(RVAL,1,IRETVAL,IRC)
+                 ENDIF
+-                IF(IRETVAL.EQ.0) THEN
++                IF(IRC.EQ.0) THEN
+ C                 THE VALUE IS DEFINED SO GRAB VALUE TO REPLACE STRIPPED TOKEN
+                   KODE = 1
+                   IF(FLOAT(IFIX(RVAL(1))).NE.RVAL(1)) THEN

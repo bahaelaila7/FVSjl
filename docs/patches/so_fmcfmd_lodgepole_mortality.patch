@@ -1,0 +1,13 @@
+diff --git a/fire/so/fmcfmd.f b/fire/so/fmcfmd.f
+index ee52488..f8ee339 100644
+--- a/fire/so/fmcfmd.f
++++ b/fire/so/fmcfmd.f
+@@ -367,7 +367,7 @@ C
+                   XMLP = 0.0
+                   DO J = 1,ITRN
+                     XA = WK2(J) * DBH(J)**2
+-                    IF (ISP(I) .EQ. 7) XMLP = XMLP + XA
++                    IF (ISP(J) .EQ. 7) XMLP = XMLP + XA
+                     XM = XM + XA
+                   ENDDO
+ 

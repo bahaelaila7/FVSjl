@@ -163,13 +163,14 @@ struct TreeRecord
     cull::Float32            # percent cull (DB CULL column)  (CULL)
     decay::Int32             # decay class (DB DECAYCD)       (DECAYCD)
     wdld_stems::Int32        # woodland stems (DB WDLND_STEMS) (WDLDSTEM)
+    has_age::Bool            # the record has an age (LBIRTH): in a tree file one above 0 (intree.f:190-195), in a database any that is not empty (dbstreesin.f:209-213)
 end
 # The tree-file / CSV / ORGANON readers carry no CULL/DECAYCD/WDLND_STEMS: dbstreesin.f zeroes them (RCULL=0, …) and only
 # a DATABASE tree table fills them.
 TreeRecord(plot, id, tpa, history, species_code, dbh, diam_growth, height, top_height, ht_growth, crown_pct, damage,
            mort_code, cut_code, plot_vars, birth_age) =
     TreeRecord(plot, id, tpa, history, species_code, dbh, diam_growth, height, top_height, ht_growth, crown_pct, damage,
-               mort_code, cut_code, plot_vars, birth_age, 0f0, Int32(0), Int32(0))
+               mort_code, cut_code, plot_vars, birth_age, 0f0, Int32(0), Int32(0), birth_age > 0f0)
 
 """
     parse_tree_record(fields, line) -> TreeRecord | nothing

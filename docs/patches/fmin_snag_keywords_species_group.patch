@@ -1,0 +1,324 @@
+diff --git a/fire/base/fmin.f b/fire/base/fmin.f
+index 57aed5f..14af1b0 100644
+--- a/fire/base/fmin.f
++++ b/fire/base/fmin.f
+@@ -24,6 +24,8 @@ C
+ C
+ COMMONS
+ C
++      INTEGER    ISG
++      LOGICAL FMINGR
+       INTEGER    KWCNT
+       PARAMETER (KWCNT = 54)
+ 
+@@ -466,7 +468,9 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999) GOTO 10
+-      IF (JSP .NE. 0 ) THEN
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
++      IF (JSP .GT. 0) THEN
+ 
+          IF (LNOTBK(2)) FALLX(JSP) = ARRAY(2)
+          IF (FALLX(JSP) .LT. 0.001) FALLX(JSP) = 0.001
+@@ -477,12 +481,14 @@ C
+       ELSE
+ 
+          Do JSP=1,MAXSP
++            IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+             IF (LNOTBK(2)) FALLX(JSP) = ARRAY(2)
+             IF (FALLX(JSP) .LT. 0.001) FALLX(JSP) = 0.001
+             IF (LNOTBK(3)) ALLDWN(JSP) = ARRAY(3)
+             IF (ALLDWN(JSP) .LT. 0.0) ALLDWN(JSP) = 0.0
+          ENDDO
+          JSP=1
++         IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+ 
+       ENDIF
+ 
+@@ -515,6 +521,8 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999) GOTO 10
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
+ 
+       YRS50(1) = INT(ARRAY(2))
+       IF (YRS50(1) .LT. 1) YRS50(1) = 1
+@@ -526,7 +534,7 @@ C
+       YRS30(2) = INT(ARRAY(5))
+       IF (YRS30(2) .LT. 1) YRS30(2) = 1
+ 
+-      IF (JSP .NE. 0 ) THEN
++      IF (JSP .GT. 0) THEN
+ C        DO THE CALCULATIONS FOR INITIALLY HARD SNAGS
+          IF (LNOTBK(2)) THEN
+             HTX(JSP,1) = (1. - 0.5**(1./YRS50(1))) / HTR1
+@@ -569,6 +577,7 @@ C        AND INITIALLY SOFT SNAGS
+ 
+       ELSE
+          DO JSP=1,MAXSP
++            IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+ C           DO THE CALCULATIONS FOR INITIALLY HARD SNAGS
+             IF (LNOTBK(2)) THEN
+                HTX(JSP,1) = (1. - 0.5**(1./YRS50(1))) / HTR1
+@@ -610,6 +619,7 @@ C           AND INITIALLY SOFT SNAGS
+ 
+          ENDDO
+          JSP=1
++         IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+ 
+       ENDIF
+ 
+@@ -632,17 +642,21 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999) GOTO 10
+-      IF (JSP .NE. 0 ) THEN
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
++      IF (JSP .GT. 0) THEN
+ 
+          IF (LNOTBK(2)) DECAYX(JSP) = ARRAY(2)
+          IF (DECAYX(JSP) .LT. 0.0) DECAYX(JSP) = 0.0
+       ELSE
+ 
+          Do JSP=1,MAXSP
++            IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+             IF (LNOTBK(2)) DECAYX(JSP) = ARRAY(2)
+             IF (DECAYX(JSP) .LT. 0.0) DECAYX(JSP) = 0.0
+          ENDDO
+          JSP=1
++         IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+ 
+       ENDIF
+ 
+@@ -963,16 +977,20 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999 .OR. .NOT.LNOTBK(2)) GOTO 10
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
+       IDEC = INT(ARRAY(2))
+       IF (IDEC .LT. 1 .OR. IDEC .GT. 4) GOTO 10
+ 
+-      IF (JSP .NE. 0) THEN
++      IF (JSP .GT. 0) THEN
+          DKRCLS(JSP) = IDEC
+       ELSE
+          Do JSP=1,MAXSP
++            IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+             DKRCLS(JSP) = IDEC
+          ENDDO
+          JSP=1
++         IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+       ENDIF
+ 
+       IF(LKECHO)WRITE(JOSTND,1905) KEYWRD, KARD(1)(1:3), DKRCLS(JSP)
+@@ -1675,7 +1693,9 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999) GOTO 10
+-      IF (JSP .NE. 0 ) THEN
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
++      IF (JSP .GT. 0) THEN
+         IF (LNOTBK(2)) THEN
+           PSOFT(JSP) = ARRAY(2)
+           IF (PSOFT(JSP) .LT. 0.0) PSOFT(JSP) = 0.0
+@@ -1683,11 +1703,13 @@ C
+         ENDIF
+       ELSE
+         DO JSP = 1,MAXSP
++           IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+           IF (LNOTBK(2)) PSOFT(JSP) = ARRAY(2)
+           IF (PSOFT(JSP) .LT. 0.0) PSOFT(JSP) = 0.0
+           IF (PSOFT(JSP) .GT. 1.0) PSOFT(JSP) = 1.0
+         ENDDO
+         JSP=1
++        IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+       ENDIF
+ 
+       IF(LKECHO)WRITE(JOSTND,3705) KEYWRD, KARD(1)(1:3), PSOFT(JSP)
+@@ -2699,3 +2721,18 @@ C
+       IF ( LDEBUG ) CALL FMKEYDMP (IOUT,IRECNT,KEYWRD,ARRAY,KARD,NVALS)
+       RETURN
+       END
++
++C     IS SPECIES JSP IN THE SPECIES GROUP ISG? .TRUE. IF ISG IS 0 (ALL).
++
++      LOGICAL FUNCTION FMINGR (ISG,JSP)
++      IMPLICIT NONE
++      INCLUDE 'PRGPRM.F77'
++      INCLUDE 'CONTRL.F77'
++      INTEGER ISG,JSP,I
++      FMINGR = ISG .EQ. 0
++      IF (FMINGR) RETURN
++      DO I = 2,ISPGRP(ISG,1)+1
++        IF (ISPGRP(ISG,I) .EQ. JSP) FMINGR = .TRUE.
++      ENDDO
++      RETURN
++      END
+diff --git a/metric/fire/base/fmin.f b/metric/fire/base/fmin.f
+index e8d1617..abadc16 100644
+--- a/metric/fire/base/fmin.f
++++ b/metric/fire/base/fmin.f
+@@ -25,6 +25,8 @@ C
+ C
+ COMMONS
+ C
++      INTEGER    ISG
++      LOGICAL FMINGR
+       INTEGER    KWCNT
+       PARAMETER (KWCNT = 56)
+ 
+@@ -467,7 +469,9 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999) GOTO 10
+-      IF (JSP .NE. 0 ) THEN
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
++      IF (JSP .GT. 0) THEN
+ 
+          IF (LNOTBK(2)) FALLX(JSP) = ARRAY(2)
+          IF (FALLX(JSP) .LT. 0.001) FALLX(JSP) = 0.001
+@@ -478,12 +482,14 @@ C
+       ELSE
+ 
+          Do JSP=1,MAXSP
++            IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+             IF (LNOTBK(2)) FALLX(JSP) = ARRAY(2)
+             IF (FALLX(JSP) .LT. 0.001) FALLX(JSP) = 0.001
+             IF (LNOTBK(3)) ALLDWN(JSP) = ARRAY(3)
+             IF (ALLDWN(JSP) .LT. 0.0) ALLDWN(JSP) = 0.0
+          ENDDO
+          JSP=1
++         IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+ 
+       ENDIF
+ 
+@@ -516,6 +522,8 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999) GOTO 10
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
+ 
+       YRS50(1) = INT(ARRAY(2))
+       IF (YRS50(1) .LT. 1) YRS50(1) = 1
+@@ -527,7 +535,7 @@ C
+       YRS30(2) = INT(ARRAY(5))
+       IF (YRS30(2) .LT. 1) YRS30(2) = 1
+ 
+-      IF (JSP .NE. 0 ) THEN
++      IF (JSP .GT. 0) THEN
+ C        DO THE CALCULATIONS FOR INITIALLY HARD SNAGS
+          IF (LNOTBK(2)) THEN
+             HTX(JSP,1) = (1. - 0.5**(1./YRS50(1))) / HTR1
+@@ -570,6 +578,7 @@ C        AND INITIALLY SOFT SNAGS
+ 
+       ELSE
+          DO JSP=1,MAXSP
++            IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+ C           DO THE CALCULATIONS FOR INITIALLY HARD SNAGS
+             IF (LNOTBK(2)) THEN
+                HTX(JSP,1) = (1. - 0.5**(1./YRS50(1))) / HTR1
+@@ -611,6 +620,7 @@ C           AND INITIALLY SOFT SNAGS
+ 
+          ENDDO
+          JSP=1
++         IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+ 
+       ENDIF
+ 
+@@ -633,17 +643,21 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999) GOTO 10
+-      IF (JSP .NE. 0 ) THEN
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
++      IF (JSP .GT. 0) THEN
+ 
+          IF (LNOTBK(2)) DECAYX(JSP) = ARRAY(2)
+          IF (DECAYX(JSP) .LT. 0.0) DECAYX(JSP) = 0.0
+       ELSE
+ 
+          Do JSP=1,MAXSP
++            IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+             IF (LNOTBK(2)) DECAYX(JSP) = ARRAY(2)
+             IF (DECAYX(JSP) .LT. 0.0) DECAYX(JSP) = 0.0
+          ENDDO
+          JSP=1
++         IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+ 
+       ENDIF
+ 
+@@ -966,16 +980,20 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999 .OR. .NOT.LNOTBK(2)) GOTO 10
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
+       IDEC = INT(ARRAY(2))
+       IF (IDEC .LT. 1 .OR. IDEC .GT. 4) GOTO 10
+ 
+-      IF (JSP .NE. 0) THEN
++      IF (JSP .GT. 0) THEN
+          DKRCLS(JSP) = IDEC
+       ELSE
+          Do JSP=1,MAXSP
++            IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+             DKRCLS(JSP) = IDEC
+          ENDDO
+          JSP=1
++         IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+       ENDIF
+ 
+       IF(LKECHO)WRITE(JOSTND,1905) KEYWRD, KARD(1)(1:3), DKRCLS(JSP)
+@@ -1688,7 +1706,9 @@ C
+       CALL SPDECD (1,JSP,NSP(1,1),JOSTND,IRECNT,KEYWRD,
+      &             ARRAY,KARD)
+       IF (JSP .EQ. -999) GOTO 10
+-      IF (JSP .NE. 0 ) THEN
++      ISG = 0
++      IF (JSP .LT. 0) ISG = -JSP
++      IF (JSP .GT. 0) THEN
+         IF (LNOTBK(2)) THEN
+           PSOFT(JSP) = ARRAY(2)
+           IF (PSOFT(JSP) .LT. 0.0) PSOFT(JSP) = 0.0
+@@ -1696,11 +1716,13 @@ C
+         ENDIF
+       ELSE
+         DO JSP = 1,MAXSP
++           IF (.NOT.FMINGR(ISG,JSP)) CYCLE
+           IF (LNOTBK(2)) PSOFT(JSP) = ARRAY(2)
+           IF (PSOFT(JSP) .LT. 0.0) PSOFT(JSP) = 0.0
+           IF (PSOFT(JSP) .GT. 1.0) PSOFT(JSP) = 1.0
+         ENDDO
+         JSP=1
++        IF (ISG .GT. 0) JSP=ISPGRP(ISG,2)
+       ENDIF
+ 
+       IF(LKECHO)WRITE(JOSTND,3705) KEYWRD, KARD(1)(1:3), PSOFT(JSP)
+@@ -2863,3 +2885,18 @@ C
+       IF ( LDEBUG ) CALL FMKEYDMP (IOUT,IRECNT,KEYWRD,ARRAY,KARD,NVALS)
+       RETURN
+       END
++
++C     IS SPECIES JSP IN THE SPECIES GROUP ISG? .TRUE. IF ISG IS 0 (ALL).
++
++      LOGICAL FUNCTION FMINGR (ISG,JSP)
++      IMPLICIT NONE
++      INCLUDE 'PRGPRM.F77'
++      INCLUDE 'CONTRL.F77'
++      INTEGER ISG,JSP,I
++      FMINGR = ISG .EQ. 0
++      IF (FMINGR) RETURN
++      DO I = 2,ISPGRP(ISG,1)+1
++        IF (ISPGRP(ISG,I) .EQ. JSP) FMINGR = .TRUE.
++      ENDDO
++      RETURN
++      END

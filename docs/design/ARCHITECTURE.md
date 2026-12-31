@@ -120,7 +120,7 @@ tests the type (`s.variant isa …`). A new variant can therefore need changes i
 
 ## Where FVSjl differs from FVS on purpose
 
-FVSjl also reproduces FVS's faults, so that the numbers agree. It departs only where live FVS crashes, never ends, or uses a variable that was never set.
+FVSjl follows FVS, including behaviour whose intent is unclear, so that the numbers agree. It departs where live FVS crashes, never ends, or uses a variable that was never set, and where the source shows beyond doubt that a statement is a mistake.
 Each such place has a "Divergence from stock FVS" line in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
 
 `run_keyfile` and `StandState` accept `faithful = true/false`. The value is stored in `control.faithful`, but no code reads it, so

@@ -37,10 +37,11 @@ mutable struct OpCom
     codes::IdDict{Any,Tuple{Int,Vector{Int}}}
     ifloc::Vector{Int}             # IEVNTS(·,1)
     icact::Int                     # ICACT, the next free place in CACT
+    cstr::Dict{Int,String}         # CACT: the string at a place (IACT(I,5))
 end
 OpCom() = OpCom(zeros(Int32, _OP_MAXACT, 5), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT), zeros(Int32, _OP_MAXACT),
                 zeros(Int32, _OP_MAXACT), zeros(Int32, MAXCYC, 2), zeros(Float32, _OP_MAXPRM), Any[], Int32[], 0,
-                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false, 1, IdDict{Any,Tuple{Int,Vector{Int}}}(), Int[], 1)
+                1, 1, _OP_MAXPRM, _OP_MAXACT, 0, 0, 0, false, 1, 1, 0, NTuple{4,Int32}[], 0, Int32(0), fill((Int32(0), Int32(0)), _OP_MAXACT), Dict{Int,Int}(), Set{Int}(), false, 1, IdDict{Any,Tuple{Int,Vector{Int}}}(), Int[], 1, Dict{Int,String}())
 
 @inline _opcom(s) = (m = s.control.ev_x.mrep; m === nothing ? nothing : m.op::OpCom)
 
@@ -75,7 +76,8 @@ function op_cact!(s, str::AbstractString)
     c = rstrip(str, ' '); n = ncodeunits(c)
     dbg(s, "OPCACT") && rpt(s, "(' IN OPCACT: ICACT=',I4,' MXCACT=',I6,' LOPEVN=',L2,' IMPL=',I4,' IEPT=',I5,' CSTR=',A)",
                             o.icact, 10000, o.lopevn, o.impl, o.iept, c)
-    n + o.icact > 10000 || (o.icact += n + 1)
+    n + o.icact > 10000 && return
+    o.iact[o.lopevn ? o.iept + 1 : o.imgl - 1, 5] = o.icact; o.cstr[o.icact] = c; o.icact += n + 1
     return
 end
 
@@ -165,7 +167,7 @@ function op_expand!(s, ncyc::Integer, iy::AbstractVector)
                 k = (ic - 1) * n + ip; k > _OP_MAXACT && break
                 _op_copy!(o, k, ip, Int(iy[ic]))
             end
-            o.imgl = min(ncyc * n, _OP_MAXACT) + 1
+            o.imgl = min(ncyc * n, _OP_MAXACT) + 1; o.iseqdn = o.imgl           # docs/patches/opexpn_iseqdn.patch
         elseif nz > 0                                                   # :70-330
             k = n
             for ic in 1:ncyc, i in 1:nz
@@ -228,7 +230,6 @@ function op_incr!(s, iy, icyc::Integer, ncyc::Integer)                  # OPINCR
     o = _opcom(s); o === nothing && return
     _op_sort!(o, o.iopsrt, o.imgl - 1); _op_cycl!(o, ncyc, iy); op_cset!(s, icyc)
     isempty(o.moved) || ppe_redate!(s)
-    _op_order!(s)
     return
 end
 
@@ -316,7 +317,7 @@ op_get(s, i::Integer) = (o = _opcom(s); k = Int(o.iptodo[i]);
 const _OP_OWN = -100                                     # the rank of the activity's code; the places before cycle 1 (fvs.f:207-356) are negative
 const _OP_RANK = Dict{Int,Int32}(
     120 => 1, 445 => 2, 444 => 6, 33 => 10, 101 => 10, 102 => 10, 2605 => 12, 2609 => 12, 2804 => 15,   # GRINCR … EVMON, ECSTATUS
-    2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 249 => 24, 199 => 25, 198 => 25, 250 => 55, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, DGDRIV
+    2501 => 20, 2520 => 20, 200 => 21, 2002 => 22, 199 => 25, 198 => 25, 249 => 26, 250 => 55, 555 => 57, 2208 => 58, 2209 => 58, 2210 => 78, 82 => 60, 91 => 61, 2803 => 62, 2005 => 63,    # CUTS, COMCUP, MPBGO, DFBGO (grincr.f:405-408), DFBWIN (gradd.f:72), DGDRIV
     92 => 64, 2004 => 65, 93 => 66, 96 => 67, 98 => 68, 99 => 69, 94 => 70, 2801 => 71, 97 => 72, 260 => 73,                  # HTGF, REGENT, MORTS, FFERT
     2001 => 80, 2006 => 81, 2003 => 82, 2150 => 83, 2151 => 83, 2153 => 83, 2157 => 83, 2554 => 84, 2521 => 85, 2548 => 85, 2553 => 85, 2523 => 86, 2530 => 87,               # MISTOE, FMMAIN
     2549 => 88, 2538 => 89, 2525 => 90, 2529 => 91, 2539 => 92, 2550 => 93, 2506 => 94, 2507 => 95, 2505 => 96, 2512 => 98, 2522 => 100,

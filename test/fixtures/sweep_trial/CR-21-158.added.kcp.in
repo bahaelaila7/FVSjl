@@ -1,0 +1,33 @@
+THINDBH         2014         0       999       1.0        ES         0         0
+RDIN
+RRTYPE             1
+RRINIT             0        10        10        20       0.1        10         3
+SPREAD          2024         2                             5
+SAREA            100
+BBCLEAR
+END
+TREELIST       0
+
+MODTYPE           2.
+Screen
+YARDLOSS                    .5        .7        .5        1.
+THINDBH                               3.
+FMIn
+SNAGINIT        10.      11.       50.        40.     2.    50.
+SNAGBRK
+FLAMEADJ        2024         1      0.00     1.000
+SIMFIRE         2024     10.00         1      50.0
+SALVAGE         2024
+DEFULMOD          1.       20.   2000.    300.     80.      2000.      .07
+.5        .2        .3         2.       .1
+SNAGPSFT          1.      10.        10.       10.     10.
+PotFIRE         2014     200.0      1.00         1
+POTFTEMP
+SNAGOUT
+SOILHEAT
+BurnRept        2014     200.0         1
+FuelOut         2014     200.0         1       1.0
+FuelRept        2014     200.0         1
+MortRept        2014     200.0         1         0
+End
+TIMEINT                      5

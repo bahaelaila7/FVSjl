@@ -272,13 +272,13 @@ _bytes_line(line) = String(rstrip(first(String(Char.(codeunits(String(line)))), 
 _unbytes(s) = String(UInt8[UInt8(c) for c in s])
 
 # ── filopn.f ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-"KWDFIL and the name `openIfClosed` starts from: up to the first \".k\", else the first \".K\"; without either, the latter loses its last character."
+"KWDFIL and the name `openIfClosed` starts from: up to the first \".k\", else the first \".K\". (Without either FVS loses the last character: docs/patches/filopn_name_without_extension.patch.)"
 function _kwd_stems(name::String)
     for t in (".k", ".K")
         r = findfirst(t, name); r === nothing || (n = name[1:prevind(name, first(r))]; return n, n)
     end
     lowercase(splitext(name)[2]) in (".yaml", ".yml") && (n = first(splitext(name)); return n, n)     # FVSjl's own input
-    return name, chop(name)
+    return name, name
 end
 _now() = (Base.Libc.strftime("%m-%d-%Y", Base.time()), Base.Libc.strftime("%H:%M:%S", Base.time()))
 _openable(f) = try; open(close, f, "a"); true; catch e; e isa SystemError || rethrow(); false; end
@@ -382,7 +382,9 @@ _put_frame(io, K::KeyRun, blob) =
 
 "PUTSTD: the stand that has just stopped at stop point `code`, for which `year` was asked."
 function _putstd!(ses::FvsSession, code::Int, year::Int)
-    ses.fvsfile.write && (putstd_fvs!(ses, code, year); return crn_at_stop!(ses.run.s, code))
+    ses.fvsfile.write && code == 7 && !isempty(ses.run.s.control.error_msgs) && dbs_flush_case!(ses.run.s)      # DBSERROR has written them by now (errgro.f:651)
+    ses.fvsfile.write && code != 7 && ses.run.col !== nothing && dbs_write!(ses.run.col.dbo, code in (5, 6) ? (:error, :rd_beetle) : (:error,))      # RDTREG (gradd.f:131) has written its rows
+    ses.fvsfile.write && (putstd_fvs!(ses, code, year); return)
     K = ses.run::KeyRun; s = K.s::StandState; io = ses.jstash::IOStream; kr = K.reader.kr
     if ses.firstWrite
         write(io, _RESTART_MAGIC)
@@ -400,7 +402,7 @@ function _putstd!(ses::FvsSession, code::Int, year::Int)
     finally
         (K.prev, K.reader.last, kr.rep_state, kr.io, kr.streams) = keep
     end
-    _put_frame(io, K, take!(b)); flush(io); crn_at_stop!(s, code)
+    _put_frame(io, K, take!(b)); flush(io)
     return
 end
 
@@ -475,6 +477,7 @@ function _take_run!(ses::FvsSession, K::KeyRun, old::Union{Nothing,KeyRun}, name
     dbg_restored!(s)
     s.control.error_code = Int32(0); K.icc = Int32(0)                       # ICCODE is not stored
     K.lists.screen = ses.screen
+    old === nothing && rpt_on(K.s) && (_mrep(K.s).e[:svs_closed] = true)      # NIMAGE is counted when the index is opened again, by the first picture (svout.f:134)
     ses.run = K; ses.variant = s.variant
     return
 end

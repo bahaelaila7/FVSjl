@@ -5,7 +5,9 @@ For each <v>.key.in (gen_stands.py; @OUT@ = output DB, tree data <v>.tre) run FV
 line per variant x table: SHA-256 over the table rows ordered by Year,TreeId,TreeIndex (FVS_TreeList, BC
 FVS_TreeList_Metric) / Year (FVS_Summary, BC FVS_Summary_Metric), every column but CaseID; REAL as big-endian IEEE-754
 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined, rows '\\n'-terminated.
-test/integration/test_grinit_location.jl hashes FVSjl the same way."""
+test/integration/test_grinit_location.jl hashes FVSjl the same way.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+so_smhtgf_percentile, ws_htgf_mahogany_copies."""
 import glob, hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

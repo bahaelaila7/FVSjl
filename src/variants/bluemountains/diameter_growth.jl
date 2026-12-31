@@ -88,7 +88,7 @@ function dgf!(s::StandState, ::BlueMountains)
     relden = p.relative_density
     ba = p.basal_area
     alba = ba > 0f0 ? flog(ba) : 0f0                              # dgf.f:370 ALOG(BA)
-    rmai = bm_rmai(p)                                           # maical.f RMAI=ADJMAI(ISPNUM(ISISP),SITEAR(ISISP),10) ≤128 (CRATET) — WP(sp1) DDSL term (dgf.f:417)
+    rmai = p.mai_adj                                            # maical.f RMAI=ADJMAI(ISPNUM(ISISP),SITEAR(ISISP),10) ≤128 (CRATET) — WP(sp1) DDSL term (dgf.f:417)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
     if D
@@ -159,7 +159,7 @@ function dgf!(s::StandState, ::BlueMountains)
                 si = p.sp_site_index[sp]
                 rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration
                 aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
-                cor2 = (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) ? s.control.dg_cor2[sp] : 1f0
+                cor2 = s.control.dg_cor2[sp] > 0f0 ? s.control.dg_cor2[sp] : 1f0        # ALOG(COR2) whether READCORD is of this stand or an earlier one (LDCOR2 is not asked)
                 dds = aspdg + flog(cor2) + c.dg_cor[sp]                   # dgf.f:504
                 if D
                     dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
@@ -209,6 +209,7 @@ function bm_cycle0_dg(s::StandState)
     t, c = s.trees, s.calib
     sd = s.coef.species
     n = t.n
+    length(c.dub_wk2) == n && all(==(DG_DONE), c.dub_wk2) && return t.diam_growth[1:n]
     isct_s = copy(s.control.sp_count_tab); ind1_s = copy(s.scratch.idx1)
     wk2_s = s.scratch.wk[2, :]; cor_s = copy(c.dg_cor)
     @inbounds for sp in eachindex(c.dg_cor)

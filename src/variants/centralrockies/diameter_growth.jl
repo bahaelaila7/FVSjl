@@ -283,10 +283,10 @@ function stag_dstag!(s::StandState)::Float32
             baxsp[t.species[i]] += tb; totba += tb
         end
         if lstart
-            fr = s.control.growth_fint / s.control.growth_fintm
-            @inbounds for i in (t.n + 1):(t.n + t.ndead)       # DO II = IREC2,MAXTRE
+            fr = dead_fintr(s)
+            @inbounds for i in (t.n + t.ndead):-1:(t.n + 1)    # DO II = IREC2,MAXTRE
                 t.mort_code[i] == Int32(7) || continue
-                d = t.dbh[i]; dpr = t.tpa[i] / fr
+                d = t.dbh[i]; dpr = dead_prob(s, i, t.n) / fr   # DPROB=PROB(II)/(FINT/FINTM), tt/dgf.f:472; `t.tpa` has the factor already
                 sumd2 += d * d * dpr; sumtre += dpr
                 tb = 0.0054542f0 * d * d * dpr
                 baxsp[t.species[i]] += tb; totba += tb

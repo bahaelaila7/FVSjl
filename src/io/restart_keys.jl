@@ -53,16 +53,6 @@ function _w_keys!(c::FvsCommon, K::KeyRun, code::Int)
     return
 end
 
-"The next stand of the run finds CRNMLT and the like of crown.f as they are now, at stop point `code`, not as the end of the projection leaves them (`crn_left`)."
-function crn_at_stop!(s::StandState, code::Int)
-    c = s.control; (code == 7 || !any(m -> m.kind === :crn, c.multipliers)) && return
-    q = Int(c.cycle) - 1; hi = s.variant isa SoutheastAlaska ? 999f0 : 99f0                    # CROWN comes after stop point 6 (gradd.f:210, 250)
-    if q >= 0; c.crn_left = [crn_state(c, sp, cycle_year_at(c, q), false, hi) for sp in 1:MAXSP]
-    elseif c.crn_lstart_pass; c.crn_left = [(x = crn_state(c, sp, cycle_year_at(c, 0), true, hi); x[4] ? (1f0, x[2], x[3], false) : x) for sp in 1:MAXSP]; end
-    filter!(m -> m.kind !== :crn, c.multipliers)
-    return
-end
-
 function _r_keys!(c::FvsCommon, s::StandState, code::Int)
     x = s.control; e = s.estab; ic = Int(val(c, :ICYC))
     for (f, g) in _RST_LABEL; setfield!(x, g, val(c, f) != 0); end
@@ -70,9 +60,11 @@ function _r_keys!(c::FvsCommon, s::StandState, code::Int)
     # CRNMULT: CRNMLT and the like are DATA of crown.f and not in the file, so what was carried out before the stop is without effect after it.
     i = [i for i in _act_order(c) if c[:IACT][i, 1] == 81]; j = [j for (j, m) in enumerate(x.multipliers) if m.kind in (:crn, :crn_done)]
     for (p, q) in zip(i, j); m = x.multipliers[q]; c[:IACT][p, 4] > 0 && (x.multipliers[q] = GrowthMultiplier(:crn_done, m.year, m.species, m.value, m.d1, m.d2, m.oneshot)); end
+    for (p, a) in zip((i for i in _act_order(c) if c[:IACT][i, 1] == 432 && c[:IACT][i, 5] != 0), e.addtrees); a.fired = c[:IACT][p, 4] != 0; end          # ADDTREES
     # SPECMULT, HTADJ: only what differs from the start values
     haskey(c, :XESMLT) && (empty!(e.spec_mult); for (i, q) in enumerate(c[:XESMLT]); q == 1f0 || (e.spec_mult[i] = q); end)
     haskey(c, :HTADJ) && (empty!(e.ht_adj); for (i, q) in enumerate(c[:HTADJ]); q == 0f0 || (e.ht_adj[i] = q); end)
+    _mrep(s).e[:esn] = EsnTrace(val(c, :IDSDAT), val(c, :NTALLY), val(c, :IYRLRM), 0, 0, false, false, 0)               # ESNUTR's trace goes on
     if !_own_esnutr(s.variant) && (ic > 1 || code == 6); e.prep_idsdat = val(c, :IDSDAT); e.prep_ntally = val(c, :NTALLY); end
     # What became of the tallies and site preparations: the cards made one entry of the schedule of every activity, in their order.
     for ks in ((427, 428, 429), (430, 431), (491, 493))

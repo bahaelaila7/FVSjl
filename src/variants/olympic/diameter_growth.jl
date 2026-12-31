@@ -222,8 +222,8 @@ const OP_DG_SIGMAR = Float32[
     0.3690,0.3222,0.5494,0.5494,0.3222,0.2679,0.6178,0.3625,0.3402,0.3751,
     0.5107,0.3328,0.5357,0.5357,0.5357,0.5357,0.5357,0.2360,0.5357,0.4842,
     0.4842,0.4842,0.4842,0.5357,0.5357,0.5357,0.5357,0.5357,0.5357]
-# op/dgf.f DATA OBSERV(20) — the underlying-model observation count per JSPC group. op/dgf.f DGCONS sets
-# ATTEN(JSPC)=OBSERV(JSPC); dgdriv.f reads ATTEN(ISPC) ⇒ effectively ATTEN[sp]=OBSERV[sp] for sp≤20, else 0.
+# op/dgf.f DATA OBSERV(20) — the underlying-model observation count per JSPC group. DGCONS sets
+# ATTEN(ISPC)=OBSERV(JSPC) (docs/patches/dgf_atten_species_index.patch; op/dgf.f:543 stores it under the equation's number).
 const OP_DG_OBSERV = Float32[
     622.,1487.,747.,1467.,596.,2482.,11563.,1192.,4293.,2848.,
     475.,78.,1369.,220.,112.,759.,542.,502.,2144.,8928.]
@@ -232,8 +232,7 @@ const OP_DG_OBSERV = Float32[
     op_dgcons!(s)
 
 op/dgf.f ENTRY DGCONS over the stand — fill `s.calib.dg_const[ispc]` = DGCON for every FVS-native
-species (op_dgcon), and `s.calib.atten[ispc]` = ATTEN (dgf.f:543 ATTEN(JSPC)=OBSERV(JSPC) ⇒ ATTEN[sp]=
-OBSERV[sp] for sp≤20, else 0) for the large-tree DG calibration empirical-Bayes prior. ORGANON species
+species (op_dgcon), and `s.calib.atten[ispc]` = ATTEN (the OBSERV of the species' equation) for the large-tree DG calibration empirical-Bayes prior. ORGANON species
 (GF/DF/…) are grown by the NWO engine; their dg_const is inert (but ATTEN still feeds calibration).
 """
 function op_dgcons!(s::StandState)
@@ -244,7 +243,7 @@ function op_dgcons!(s::StandState)
         si = ispc <= length(p.sp_site_index) ? p.sp_site_index[ispc] : 0f0
         si <= 0f0 && (si = 1f0)
         c.dg_const[ispc] = op_dgcon(ispc, ifor, elev, slope, asp, si)
-        c.atten[ispc] = ispc <= 20 && ispc in OP_DG_MAPSPC ? OP_DG_OBSERV[ispc] : 0f0      # no species has equation 17: ATTEN(17), redwood, stays 0
+        c.atten[ispc] = OP_DG_OBSERV[OP_DG_MAPSPC[ispc]]
     end
     if dbg(s, "DGF")
         for isp in 1:39

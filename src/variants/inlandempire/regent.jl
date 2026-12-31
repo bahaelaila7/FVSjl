@@ -540,7 +540,7 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
         tr && rptl(s, "AFTER 16 NIVAR,TTVAR,UTVAR,CRVAR= ", tsp in (1:12..., 14, 23), tsp in (13, 17), tsp in (15, 16, 18, 20, 21), tsp in (19, 22))
     end
     # ---- assembly (regent.f DO 30 ISPC / DO 25 I3, :683-1047) ----
-    rmai_v = _ie_rmai(s)
+    rmai_v = s.plot.mai_adj
     scale30 = Float32(ntyr) / yr                       # DO-30 SCALE = NTYR/YR (every group)
     ltrip = !lestb && stash !== nothing                # regent.f:1026 no tripling from ESTAB
     tsp = 0
@@ -582,7 +582,7 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
         cap = s.control.sp_size_cap[sp, 4]
         # the large-tree HTG(K) each record blends toward (regent.f:842 XWT·HTG(K)): central = its htgf value; a copy =
         # HTGF's value for its slot (ie/htgf.f:317-347: the NI species' own-DG increment — ie_triple_htg! — or TEMHTG,
-        # each capped against the slot's stale HT; PI/JU the slot's stale HTG).
+        # each under the size cap of its record).
         large0 = t.ht_growth[i]
         largeU = (ltrip && stash.htg_copy[i]) ? stash.htgU[i] : large0
         largeL = (ltrip && stash.htg_copy[i]) ? stash.htgL[i] : large0
@@ -758,15 +758,12 @@ function small_tree_growth!(s::StandState, stash, ::InlandEmpire; fint::Float32 
     return s
 end
 
-# ie/maical.f RMAI (MAI of the site species, capped 128) — the DUBSCR TMAI argument of REGENT. ie/crown.f:180
-# has `IF(RMAILM .GT. 128.0)RMAI=128.0` (it caps the COMMON RMAI, not RMAILM), which CROWN runs in CRATET after
-# MAICAL, so an LM site giving RMAILM>128 leaves RMAI=128.
+# ie/maical.f RMAI (MAI of the site species, capped 128) — the DUBSCR TMAI argument of REGENT.
 function _ie_rmai(s::StandState)::Float32
     isisp = Int(s.plot.site_species); isisp == 0 && (isisp = 3)
     (isisp < 1 || isisp > 23) && (isisp = 3)
     sssi = s.plot.sp_site_index[isisp]; sssi == 0f0 && (sssi = 140f0)
     r = _adjmai(IE_MAI_ISPNUM[isisp], sssi, 10f0); r > 128f0 && (r = 128f0)
-    _adjmai(101, s.plot.sp_site_index[13], 10f0) > 128f0 && (r = 128f0)
     return r
 end
 const IE_MAI_ISPNUM = Int[119, 73, 202, 17, 263, 242, 108, 93, 19, 122, 264,

@@ -40,10 +40,11 @@ the dead moisture of extinction.
     # a Scott-Burgan model absent from the variant CSV (zero row of the sparse table, e.g. LS 181-185/187) is still in FMLOAD/SURFVL
     # (fminit.f "ADD IN THE 40 NEW FUEL MODELS" runs for every variant): MEASURED FVSls_tiered DEBUG FMCFMD2 DINDEX FM=181..189
     ffm = s.coef.ffe_fuel_models
-    haskey(_SB_FUEL_MODELS, Int(model)) && (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _sb_fuel_model(model)
+    known = Int(model) <= size(ffm, 1) && ffm[Int(model), 8] != 0f0
+    haskey(_SB_FUEL_MODELS, Int(model)) && !known && return _sb_fuel_model(model)
     # a model no table defines (FUELMODL accepts 1-30 / 101-109 / 121-124 / … fmusrfm.f:84-104 — e.g. 15): fminit.f:166-181
     # leaves SURFVL(I,1,2)=109, (I,1,3)=30, (I,2,·)=1500, every FMLOAD, FMDEP and MOISEX zero ⇒ FMGFMV's fatal check.
-    (Int(model) > size(ffm, 1) || ffm[Int(model), 8] == 0f0) && return _undefined_fuel_model()
+    known || return _undefined_fuel_model(get(s.control.ev_x.fm_sav11, Int32(model), 0f0))
     return standard_fuel_model(s.coef, model)
 end
 
@@ -84,8 +85,20 @@ function fmgfmv(s::StandState, model::Integer, mois::AbstractMatrix{Float32}; ye
     return (load, sav, depth, mext)
 end
 
-function _undefined_fuel_model()
-    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4)
+"FMINIT sets every value of a fuel model that no table defines but SURFVL(I,1,1), which stays what an earlier stand's DEFULMOD or FIRECALC gave it."
+function fm_sav11_carry!(s::StandState, prev::StandState)
+    d = merge!(s.control.ev_x.fm_sav11, prev.control.ev_x.fm_sav11)
+    prev.fire === nothing || for (m, x) in prev.fire.defulmod; d[m] = x[2][1, 1]; end
+    # FMTBA (FMCOM), too: FMCBA fills it only when there are tree records (ws/fmcba.f:417-434), so FMCFMD of a stand without
+    # trees goes by the species of the stand before it.
+    e = s.control.ev_x; e.fmtba = prev.fire === nothing || isempty(prev.fire.fmtba) ? prev.control.ev_x.fmtba : copy(prev.fire.fmtba)
+    s.fire === nothing || !isempty(s.fire.fmtba) || (s.fire.fmtba = copy(e.fmtba))
+    e.rfinal = prev.control.ev_x.rfinal                                       # RFINAL (FMFCOM): FMCFIR sets it only where there is a canopy
+    return
+end
+
+function _undefined_fuel_model(sav11::Float32 = 0f0)
+    load = zeros(Float32, 2, 4); sav = zeros(Float32, 2, 4); sav[1, 1] = sav11
     sav[1, 2] = 109f0; sav[1, 3] = 30f0; sav[2, 1] = 1500f0; sav[2, 2] = 1500f0
     return (load, sav, 0f0, 0f0)
 end
@@ -311,12 +324,12 @@ function select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}; fire_b
         rdpsrt!(4, fw, indx, true)
         mods = [(Int(u.fmdusr[indx[i]]), fw[indx[i]]) for i in 1:4]
         out = Tuple{Int,Float32}[]
-        if !(mods[1][2] > 1f-6)
+        if !(mods[1][2] > 1f-6) || mods[1][1] < 0
             push!(out, (8, 1f0)); rcdset!(s, 2)                   # FMD < 0 ⇒ model 8 + RCDSET(2) (fmusrfm.f:162-171)
         else
             for (m, w) in mods
-                m == 0 && break
-                push!(out, (m, w))
+                w > 1f-6 || break                                 # NFMODS (:175-180) goes by the weight: a model 0 (its blank weight is 1) stays in
+                push!(out, (max(m, 0), w))                       # below 0 and not the heaviest: FVS reads in front of its tables
             end
         end
         u.ldynfm || (out = [(out[1][1], 1f0)])
@@ -951,6 +964,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
     uttt = s.variant isa Teton || s.variant isa Utah
     # tt/ut fmcfmd.f:381-383: UT/TT call FMSSTAGE with the common TPAMIN/CCMIN/PCTSMX/SAWDBH/SSDBH/GAPPCT (the
     # STRCLASS/KSSTAG values), only CR hard-codes the Oct-04 workshop set (:388-398).
+    dbgr(s, "FMCFMD") && trf(s, "(' IN FMCFMD, ICT,LCUNDR=',I3,L2,' CTBA=',8F6.2/' USBA=',8F6.2)", ict, lcundr, ctba, usba)   # fmcfmd.f:371, ahead of FMSSTAGE
     ifmst = uttt ? structure_class(s; ffe = true).class :
                    structure_class(s; ffe = true, thresh = (20f0, 5f0, sawdbh, 5f0, 200f0, 30f0)).class
     tiny = 0f0                                     # TINY: set on a loopback into PJCT when SMALL ≤ 0
@@ -964,7 +978,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
         end
     end
     if dbgr(s, "FMCFMD")
-        trf(s, "(' IN FMCFMD, ICT,LCUNDR=',I3,L2,' CTBA=',8F6.2/' USBA=',8F6.2)", ict, lcundr, ctba, usba); trl(s, "IFMST=", ifmst)
+        trl(s, "IFMST=", ifmst)
     end
     eqwt = zeros(Float32, _FMD_ICLSS)
     # GOTO-111 loopback (fmcfmd.f:407): some cover-type rules reassign ICT and re-dispatch.
@@ -979,16 +993,14 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             eqwt[5] = 1f0
         else
             p2t = _FM_P2T; v2t = coef_col(s.coef, :v2t)
-            # X: the mean height of the oaks (UT species 13, CR 23-27; TT has none: GO TO 60 with X = 0), over IND1. FVS bug, kept: the
-            # CR loop takes IND1(J) with J the species (ut/fmcfmd.f:446), one tree of the list for all trees of that species. Behind the
-            # end of the list, where IND1 is left from before, FVSjl takes the oak itself.
+            # X: the mean height of the oaks (UT species 13, CR 23-27; TT has none: GO TO 60 with X = 0), over IND1. CR's loop
+            # has IND1(J) with J the species (vut/fmcfmd.f:450): docs/patches/cr_fmcfmd_oak_height.patch.
             xh = 0f0; psum = 0f0; bl = 0f0; bd = 0f0
             if !(s.variant isa Teton)
                 ut = s.variant isa Utah; ind1 = _ind1_order(s)
                 @inbounds for i in ind1
                     j = Int(t.species[i]); (ut ? j == 13 : 23 <= j <= 27) || continue
-                    k = ut || j > length(ind1) ? i : ind1[j]
-                    xh += t.height[k] * t.tpa[k]; psum += t.tpa[k]
+                    xh += t.height[i] * t.tpa[i]; psum += t.tpa[i]
                 end
             end
             @inbounds for i in 1:t.n
@@ -1004,7 +1016,7 @@ function cr_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm:
             end
             x = psum > 1f-6 ? xh / psum : 0f0
             bd += _fmcfmd_snag_bd(s, Inf32)                                # snags (NO height filter for OBCT)
-            bd += lg + sm                                                   # + LARGE + SMALL down-wood
+            bd = bd + lg + sm                                               # + LARGE + SMALL down-wood
             y = (bd + bl) > 1f-6 ? 100f0 * bd / (bd + bl) : 0f0
             if x <= 2f0 || y <= 50f0
                 eqwt[5] = 1f0
@@ -1197,6 +1209,20 @@ const _IE_MAPDRY = Dict{Int,Int}(
     161 => 2, 170 => 2, 171 => 2, 172 => 2, 180 => 2, 181 => 2, 182 => 2,   # dry shrubby (PIPO/PSME shrub)
     310 => 2, 311 => 2, 312 => 2, 313 => 2)
 
+"""
+    ie_dry_class(s)
+
+IE, KT and BC, {ie,kt,bc}/fmcba.f, first year: the dryness class of the stand's habitat, kept in IDRYB. A SETSITE later on does not
+change it. FMKOD = KODTYP at FMSDIT (fmsdit.f:70), and ie/kt habtyp.f end with KODTYP = MTYPE(ITYPE) (ie:147, kt:121): the
+representative habitat code of the stand's ITYPE group, NOT the input code (jl kept the KT KKTYPE index 41 where the live FMKOD is
+310: KT 4718785010690 fuel model 8 vs live 9). BC's KODTYP is IBEC (becset.f:1100)."""
+function ie_dry_class(s::StandState)::Int32
+    it = Int(s.plot.habitat_input)
+    fmkod = s.variant isa Kootenai && 1 <= it <= length(KT_MTYPE) ? Int(KT_MTYPE[it]) :
+            s.variant isa InlandEmpire && 1 <= it <= length(IE_MTYPE) ? Int(IE_MTYPE[it]) : Int(s.plot.habitat_code)
+    return Int32(get(_IE_MAPDRY, fmkod, 0))
+end
+
 """IE-family FMCFMD candidate selection (ie/fmcfmd.f): MAPDRY habitat→dryness class → a base fuel model
 weighted by canopy cover, plus the always-added natural-fuel candidates {10,12,13}. FMDYN then resolves
 the (SMALL,LARGE) down-wood point among the weighted models. Activity fuels (models 11/14 via
@@ -1204,13 +1230,7 @@ AFWT/SLCHNG/LATFUEL) come from `_ffe_afwt!` — natural stands take LATFUEL=fals
 function ie_select_fuel_models(s::StandState, mois::AbstractMatrix{Float32}, sm::Float32, lg::Float32)
     percov = s.fire.percov
     eqwt = zeros(Float32, _FMD_ICLSS)
-    # FMKOD = KODTYP at FMSDIT (fmsdit.f:70), and ie/kt habtyp.f end with KODTYP = MTYPE(ITYPE) (ie:147, kt:121) — the
-    # representative habitat code of the stand's ITYPE group, NOT the input code (jl kept the KT KKTYPE index 41 where the
-    # live FMKOD is 310: KT 4718785010690 fuel model 8 vs live 9). BC's KODTYP is IBEC (becset.f:1100).
-    it = Int(s.plot.habitat_input)
-    fmkod = s.variant isa Kootenai && 1 <= it <= length(KT_MTYPE) ? Int(KT_MTYPE[it]) :
-            s.variant isa InlandEmpire && 1 <= it <= length(IE_MTYPE) ? Int(IE_MTYPE[it]) : Int(s.plot.habitat_code)
-    idry = get(_IE_MAPDRY, fmkod, 0)                             # FMKOD → IDRY (fmcba.f MAPDRY)
+    idry = s.fire.user.idryb                                     # NIFMHAB: the class FMCBA found in its first year (`ie_dry_class`)
     # Canopy-cover split: ALGSLP(PERCOV, X=[30,50], Y=[0,1]) — high-cover weight → model 9 (fmcfmd.f:61-77).
     wt9 = _fm_algslp2(percov, 30f0, 50f0, 0f0, 1f0)   # ALGSLP: Y1+((Y2-Y1)/(X2-X1))*(XX-X1) = (1/20)·(PERCOV−30), not /20
     wt_lo = 1f0 - wt9

@@ -34,18 +34,10 @@ function translate_species(code::AbstractString, variant::AbstractVariant,
     return (idx == 0 ? other_species(variant) : idx, fmt)       # vie/spctrn.f:1359 IF(ISPC1.EQ.0)ISPC1=MAXSP
 end
 
-"""
-    spctrn_no_target(code, variant, sp, coef) -> Bool
-
-The crosswalk sends `code` to a target that is not a species of the variant. Only OP has such targets: its column 21 says
-WA (FIA 352, 360, PLANTS M) and PB (FIA 370, 375, 378), which are PN codes. SPCTRN then stores the code format with
-ISPC1 = 0 (vie/spctrn.f:1354 `JSPIN(ISPC1)=IJSPIN`), and the word ahead of JSPIN in COMMON /PLOT/ (PLOT.F77) is ITYPE, the
-habitat index that the fire model reads: see `spctrn_itype` in PlotData. fvs-modern PR 20 raised the missing guard.
-"""
-spctrn_no_target(code::AbstractString, variant::AbstractVariant, sp::SpeciesData, coef::SpeciesCoefficients) =
-    first(_spctrn(uppercase(strip(code)), variant, sp, coef)) == 0
-
-# SPCTRN up to label 300: the index is 0 when the crosswalk's target is not one of the variant's species.
+# SPCTRN up to label 300: the index is 0 when the crosswalk's target is not one of the variant's species. Only OP has such targets: its
+# column 21 says WA (FIA 352, 360, PLANTS M) and PB (FIA 370, 375, 378), which are PN codes. The code format belongs to the species taken
+# instead, MAXSP; vie/spctrn.f:1354 stores it as JSPIN(0), which is ITYPE in COMMON /PLOT/ (docs/patches/unapplied_spctrn_jspin_zero.patch;
+# fvs-modern PR 20 raised the missing guard).
 function _spctrn(code::AbstractString, variant::AbstractVariant, sp::SpeciesData, coef::SpeciesCoefficients)
     c   = rstrip(code)
     col = spctrn_column(variant)
@@ -74,6 +66,15 @@ function _spctrn(code::AbstractString, variant::AbstractVariant, sp::SpeciesData
 end
 
 """
+    same_fia(code, fia) -> Bool
+
+Whether `code` is the FIA code `fia` of a species. The tables here hold it without the leading zeros of FIAJSP (blkdat.f), and a tree file may
+do so too: "19" and "019" are the same species. (FVS compares the text and reads "19" in a tree file as other species.)
+"""
+same_fia(code::AbstractString, fia::AbstractString) = code == fia ||
+    (!isempty(code) && !isempty(fia) && all(isdigit, code) && all(isdigit, fia) && lstrip(code, '0') == lstrip(fia, '0'))
+
+"""
     resolve_species(code, variant, sp, coef) -> (index::Int32, format::Int32)
 
 Resolve a raw tree-record species code to a species index: first try a direct
@@ -84,19 +85,10 @@ function resolve_species(code::AbstractString, variant::AbstractVariant,
                          sp::SpeciesData, coef::SpeciesCoefficients)
     c = uppercase(strip(code))
     isempty(c) && (c = "OT")
-    # Numeric FIA codes arrive zero-padded to 3 chars from the FIA-DB reader ("72"→"072"),
-    # but the variant coef stores them UNPADDED ("72"). Compare leading-zero-normalized so a
-    # tree whose FIA code IS one of the variant's own species direct-matches here (intree.f:240)
-    # instead of falling through to the SPCTRN "unknown species" crosswalk — which folds
-    # variant-distinct species into a coarser set (e.g. IE subalpine larch 072→WL, RM juniper
-    # 066→OS) built for variants that lack them. All-digit only; non-numeric codes are exact-matched.
-    cnum = (!isempty(c) && all(isdigit, c)) ? lstrip(c, '0') : ""
     @inbounds for j in 1:MAXSP
         strip(sp.alpha[j]) == "__" && continue       # an unused slot: JSP, FIAJSP and PLNJSP are blank (pn,wc/blkdat.f)
         strip(coef.code_alpha[j]) == c && return (Int32(j), Int32(1))         # JSP, which SPCODES changes
-        fj = strip(sp.fia[j])
-        (fj == c || (!isempty(cnum) && all(isdigit, fj) && lstrip(fj, '0') == cnum)) &&
-            return (Int32(j), Int32(2))
+        same_fia(c, strip(sp.fia[j])) && return (Int32(j), Int32(2))
         strip(sp.plants[j]) == c && return (Int32(j), Int32(3))
     end
     return translate_species(c, variant, sp, coef)

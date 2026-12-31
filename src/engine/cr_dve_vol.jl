@@ -390,7 +390,7 @@ function compute_volumes_cr!(s::StandState)
         scf = 0f0                              # CR is region 2/3: fvsvol.f sets SCF only for region 8/9
         # BdFt = BBFV = TVOL(2) Scribner for CR (METHB=6≠9), gated D≥BFMIND. DVE/NVB/FW2 all fill VOL(2).
         bf  = d >= bfmind ? (mdl == "DVE" ? cr_dve_vol(eq, d, h; unt = 1, fclass = nvel_formclass(s, sp, d))[2] : v[2]) : 0f0
-        bfok = west_bf_ok(c, sp, d, i)                    # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d)                    # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         bfok || (bf = 0f0)
         # CFTOPK/BFTOPK (vols.f:145-196,394): broken-top trees (TKILL = H≥4.5 & ITRUNC=trunc>0) get their
         # FULL-height cubic + board volumes reduced to the standing broken stem via the Behre taper. VMAX=full

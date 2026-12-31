@@ -437,7 +437,7 @@ function _ak_dense_stats(s::StandState, st, nofspe::Int)
         # MEASURED FVSak_g16 10709344010497 simfire 2016: DENSE BAAA 111.172951 (REASS order) vs 111.172935 (ascending).
         @inbounds for i in (isempty(st.dense_ind1) ? _ind1_order(s) : st.dense_ind1)
             ip = Int(t.plot_id[i]); (1 <= ip <= AK_ES_MAXPLT) || continue
-            (st.dense_n > 0 && i > st.dense_n) && continue   # sprouts ESUCKR added after the gradd.f:192 DENSE are not in BAAA/PTPAA/PRDA
+            i > st.dense_n && continue   # sprouts ESUCKR added after the gradd.f:192 DENSE are not in BAAA/PTPAA/PRDA
             d = t.dbh[i]; pr = t.tpa[i]; sp = Int(t.species[i])
             pccf[ip] += ak_tree_ccf(sp, d) * pr * pi_f / gross
             d < AK_ES_REGNBK && continue
@@ -1013,9 +1013,10 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                     if tr
                         rpt(s, _AE_7005, sumup); rptl(s, " ITPP=", itpp, " NOFSPE=", nofspe, " J=", itpp + nofspe)
                     end
+                    fill!(note, 0)                            # ak/estab.f clears 1..ITPP+NOFSPE only: docs/patches/estab_best_tree_flags.patch
                     for i in 1:(itpp + nofspe)
                         i > 99 && break
-                        note[i] = 0; icode[i] = 0; iasep[i] = 0; height[i] = 0f0; esprob[i] = 0f0; htimlt[i] = 1f0
+                        icode[i] = 0; iasep[i] = 0; height[i] = 0f0; esprob[i] = 0f0; htimlt[i] = 1f0
                     end
                     n = 0
                     for i in 1:nofspe
@@ -1268,7 +1269,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                         ftemp = pasmax / brkup
                         xcsmax > ftemp && (xcsmax = ftemp)
                         pr = (ftemp2 * expand * xcsmax) / dupnpt
-                        k = _ak_new_record!(s, i, nnid, hht, pr, 2, agexc[i], stomlt[i], Int32(0), itmp; clear_ht2td = false)
+                        k = _ak_new_record!(s, i, nnid, hht, pr, 2, agexc[i], stomlt[i], Int32(0), itmp)
                         k == 0 && break
                         pastpa[i] += pr; tcrop2 += pr
                         if tr
@@ -1298,7 +1299,7 @@ function ak_estab!(s::StandState, kdt::Integer; fint::Float32 = 10.0f0, dense = 
                         imc = (note[itpp + jj] != 1 && stoadj > 0f0) ? 2 : 1
                         for ii in 1:ibrkup
                             k = _ak_new_record!(s, i, nnid, height[itpp + jj], ftemp / brkup, imc, agepl[itpp + jj],
-                                                htimlt[itpp + jj], Int32(0), itmp; clear_ht2td = false)
+                                                htimlt[itpp + jj], Int32(0), itmp)
                             k == 0 && break
                             tr && rptl(s, "IN LOOP 24 CHECKING VALUES FOR TREE", " RECORD (PLANT/NATURAL) - (1)", " ITRN=", k, " II=", ii, " ISP=", i, " IDTREE=", t.tree_id[k],
                                        " PROB=", t.tpa[k], " ABIRTH=", t.birth_age[k], " ITPP=", itpp, " HTIMLT=", htimlt[itpp + jj])
@@ -1352,14 +1353,9 @@ end
 
 @inline maxint(v) = maximum(v)
 
-"""Append one ESTAB record (estab.f:2002-2063 / 2120-2177 / 2218-2278). Returns its index (0 if the list is full).
-
-`clear_ht2td`: only the advance/subsequent block zeroes HT2TD (ak/estab.f:2028-2029); the excess (DO 226, :2122) and
-DO 24 (:2220) blocks set every other per-record array but not HT2TD, so a slot reused after an ESCPRS/TREDEL keeps the
-previous occupant's FVS_TreeList Ht2TDCF/Ht2TDBF until the next VOLS (MEASURED FVSak_up escprs ak_t1 2000: 41 such
-reused-slot records, e.g. slot 1205 WS Ht2TDCF 44.47 live, jl 0)."""
+"""Append one ESTAB record (estab.f:2002-2063 / 2120-2177 / 2218-2278). Returns its index (0 if the list is full)."""
 function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::Float32, imc::Int, abirth::Float32,
-                         wk4::Float32, iestat::Int32, itmp::Int; clear_ht2td::Bool = true)::Int
+                         wk4::Float32, iestat::Int32, itmp::Int)::Int
     t = s.trees
     n = t.n + 1
     n + Int(t.ndead) > length(t.dbh) && return 0
@@ -1370,11 +1366,7 @@ function _ak_new_record!(s::StandState, sp::Int, nnid::Int, hht::Float32, prob::
     t.cull[n] = 0f0; t.decay_code[n] = Int32(0); t.woodland_stems[n] = Int32(0)
     zero_prev!(t, n); zero_fiavbc_bio!(t, n)   # estab.f:1216-1224 / esuckr.f: ABVGRD_BIO … FOLI_CARB, CARB_FRAC = 0
     t.trunc[n] = Int32(0); t.defect[n] = Int32(0); t.special[n] = Int32(0); t.norm_ht[n] = Int32(0)
-    if clear_ht2td                                       # ak/estab.f:2028-2029 (block :2004 only)
-        t.merch_top_bf[n] = 0f0; t.merch_top_cf[n] = 0f0
-    else                                                 # :2122/:2220 leave the slot's HT2TD (TREDEL leftover; 0 if unused)
-        t.merch_top_bf[n] = t.stale_ht2bf[n]; t.merch_top_cf[n] = t.stale_ht2cf[n]
-    end
+    t.merch_top_bf[n] = 0f0; t.merch_top_cf[n] = 0f0     # ak/estab.f:2122, :2220 do not set HT2TD: docs/patches/esuckr_ht2td_unset.patch
     t.mort_pa[n] = 0f0                                   # estab.f:2050/2169/2266 WK2(ITRN)=0 (TreeList MortPA)
     t.tpa[n] = prob
     t.dbh[n] = 0.1f0

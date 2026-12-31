@@ -1,6 +1,8 @@
+diff --git a/ak/crown.f b/ak/crown.f
+index 9cf0582..78a3190 100644
 --- a/ak/crown.f
 +++ b/ak/crown.f
-@@ -521,5 +521,16 @@
+@@ -521,5 +521,16 @@ C  CRNMULT PARAMETERS
        DATA DHI/MAXSP*999.0/
  
        RETURN
@@ -17,9 +19,11 @@
 +      RETURN
        END
  
+diff --git a/bm/crown.f b/bm/crown.f
+index 558283a..e590863 100644
 --- a/bm/crown.f
 +++ b/bm/crown.f
-@@ -452,4 +452,15 @@
+@@ -452,4 +452,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -35,9 +39,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/ca/crown.f b/ca/crown.f
+index 8d045c9..3252449 100644
 --- a/ca/crown.f
 +++ b/ca/crown.f
-@@ -522,4 +522,15 @@
+@@ -522,4 +522,15 @@ C----------
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -53,9 +59,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/canada/bc/crown.f b/canada/bc/crown.f
+index 48d3f38..396da53 100644
 --- a/canada/bc/crown.f
 +++ b/canada/bc/crown.f
-@@ -723,6 +723,17 @@
+@@ -723,6 +723,17 @@ C
        ENDIF
  
        RETURN
@@ -73,9 +81,11 @@
        END
  
  C     PRIVATE SUBROUTINE TO CALCULATE CROWN PROPORTION
+diff --git a/canada/bc/initre.f b/canada/bc/initre.f
+index d027832..0fda86d 100644
 --- a/canada/bc/initre.f
 +++ b/canada/bc/initre.f
-@@ -186,6 +186,7 @@
+@@ -186,6 +186,7 @@ C----------
        CALL OPINIT
        CALL RANSED(.FALSE.,WK6(1))
        CALL ESINIT
@@ -83,9 +93,11 @@
        CALL MPBINT
        CALL DFBINT
        CALL TMINIT
+diff --git a/canada/on/crown.f b/canada/on/crown.f
+index 77a6da6..6a4339c 100644
 --- a/canada/on/crown.f
 +++ b/canada/on/crown.f
-@@ -285,4 +285,15 @@
+@@ -285,4 +285,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -101,9 +113,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/ci/crown.f b/ci/crown.f
+index 5d4aac6..a195fcd 100644
 --- a/ci/crown.f
 +++ b/ci/crown.f
-@@ -554,4 +554,15 @@
+@@ -554,4 +554,15 @@ C
        DATA DHI/MAXSP*99.0/
  C
        RETURN
@@ -119,9 +133,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/cr/crown.f b/cr/crown.f
+index 4433d2a..080429f 100644
 --- a/cr/crown.f
 +++ b/cr/crown.f
-@@ -274,4 +274,15 @@
+@@ -274,4 +274,15 @@ C----------
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -137,9 +153,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/cs/crown.f b/cs/crown.f
+index 9f24d1e..24d51bc 100644
 --- a/cs/crown.f
 +++ b/cs/crown.f
-@@ -291,4 +291,15 @@
+@@ -291,4 +291,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -155,9 +173,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/ec/crown.f b/ec/crown.f
+index 3471684..85692fe 100644
 --- a/ec/crown.f
 +++ b/ec/crown.f
-@@ -489,4 +489,15 @@
+@@ -489,4 +489,15 @@ C
        DATA DHI/MAXSP*99.0/
  C
        RETURN
@@ -173,9 +193,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/em/crown.f b/em/crown.f
+index 213e019..75786f4 100644
 --- a/em/crown.f
 +++ b/em/crown.f
-@@ -685,4 +685,15 @@
+@@ -685,4 +685,15 @@ C
     80 CONTINUE
  C
        RETURN
@@ -191,9 +213,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/ie/crown.f b/ie/crown.f
+index ae0393e..96739e3 100644
 --- a/ie/crown.f
 +++ b/ie/crown.f
-@@ -757,4 +757,15 @@
+@@ -757,4 +757,15 @@ C
        CRCON(ISPC)=CRHAB(ICRHAB,ISPC)
     80 CONTINUE
        RETURN
@@ -209,9 +233,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/kt/crown.f b/kt/crown.f
+index f0fd7d6..e5c071d 100644
 --- a/kt/crown.f
 +++ b/kt/crown.f
-@@ -424,4 +424,15 @@
+@@ -424,4 +424,15 @@ C----------
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -227,9 +253,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/ls/crown.f b/ls/crown.f
+index d6bcd1a..7d61f35 100644
 --- a/ls/crown.f
 +++ b/ls/crown.f
-@@ -286,4 +286,15 @@
+@@ -286,4 +286,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -245,9 +273,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/metric/vbase/initre.f b/metric/vbase/initre.f
+index e7e39f5..e2af7fc 100644
 --- a/metric/vbase/initre.f
 +++ b/metric/vbase/initre.f
-@@ -182,6 +182,7 @@
+@@ -182,6 +182,7 @@ C----------
        CALL OPINIT
        CALL RANSED(.FALSE.,WK6(1))
        CALL ESINIT
@@ -255,9 +285,11 @@
        CALL MPBINT
        CALL DFBINT
        CALL TMINIT
+diff --git a/nc/crown.f b/nc/crown.f
+index 20f3bb5..58f7e20 100644
 --- a/nc/crown.f
 +++ b/nc/crown.f
-@@ -511,4 +511,15 @@
+@@ -511,4 +511,15 @@ C
        DATA DLOW/12*0.0/
        DATA DHI/12*99.0/
        RETURN
@@ -273,9 +305,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/ne/crown.f b/ne/crown.f
+index 11d5864..7c780aa 100644
 --- a/ne/crown.f
 +++ b/ne/crown.f
-@@ -283,4 +283,15 @@
+@@ -283,4 +283,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -291,9 +325,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/oc/crown.f b/oc/crown.f
+index f92a6db..a0dac6d 100644
 --- a/oc/crown.f
 +++ b/oc/crown.f
-@@ -557,4 +557,15 @@
+@@ -557,4 +557,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -309,9 +345,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/op/crown.f b/op/crown.f
+index 2cc6f31..d4bd83c 100644
 --- a/op/crown.f
 +++ b/op/crown.f
-@@ -554,4 +554,15 @@
+@@ -554,4 +554,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -327,9 +365,26 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/pg/getstd.f b/pg/getstd.f
+index efdeef0..5d4ee35 100644
+--- a/pg/getstd.f
++++ b/pg/getstd.f
+@@ -150,6 +150,10 @@ C
+       CALL IFREAD (WK3,IPNT,ILIMIT,INTS,   MXI,    1)
+       call fvsGetRtnCode(I)
+       if (I.ne.0) return
++C
++C     THE CRNMULT CARDS OF THE STAND READ BEFORE ARE NOT FOR THIS ONE.
++C
++      CALL CRNINI
+ 
+       IAGE     =  INTS ( 1)
+       IASPEC   =  INTS ( 2)
+diff --git a/pn/crown.f b/pn/crown.f
+index ca56d57..b82581a 100644
 --- a/pn/crown.f
 +++ b/pn/crown.f
-@@ -532,4 +532,15 @@
+@@ -532,4 +532,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -345,9 +400,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/sn/crown.f b/sn/crown.f
+index 29668a3..22ee0b4 100644
 --- a/sn/crown.f
 +++ b/sn/crown.f
-@@ -625,4 +625,15 @@
+@@ -625,4 +625,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -363,9 +420,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/so/crown.f b/so/crown.f
+index feb54ef..05a1d66 100644
 --- a/so/crown.f
 +++ b/so/crown.f
-@@ -435,4 +435,15 @@
+@@ -435,4 +435,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -381,9 +440,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/tt/crown.f b/tt/crown.f
+index 2af0ca2..fd4f6ac 100644
 --- a/tt/crown.f
 +++ b/tt/crown.f
-@@ -511,5 +511,16 @@
+@@ -511,5 +511,16 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -400,9 +461,11 @@
 +      RETURN
        END
  
+diff --git a/ut/crown.f b/ut/crown.f
+index e706714..e97cda2 100644
 --- a/ut/crown.f
 +++ b/ut/crown.f
-@@ -498,5 +498,16 @@
+@@ -498,5 +498,16 @@ C
        DATA DHI/MAXSP*99.0/
  C
        RETURN
@@ -419,9 +482,11 @@
 +      RETURN
        END
  
+diff --git a/vbase/initre.f b/vbase/initre.f
+index 9911d45..121cd13 100644
 --- a/vbase/initre.f
 +++ b/vbase/initre.f
-@@ -180,6 +180,7 @@
+@@ -180,6 +180,7 @@ C----------
        CALL OPINIT
        CALL RANSED(.FALSE.,WK6(1))
        CALL ESINIT
@@ -429,9 +494,11 @@
        CALL MPBINT
        CALL DFBINT
        CALL TMINIT
+diff --git a/wc/crown.f b/wc/crown.f
+index fbd524b..63e95e0 100644
 --- a/wc/crown.f
 +++ b/wc/crown.f
-@@ -518,4 +518,15 @@
+@@ -518,4 +518,15 @@ C
        DATA DLOW/MAXSP*0.0/
        DATA DHI/MAXSP*99.0/
        RETURN
@@ -447,9 +514,11 @@
 +      ENDDO
 +      RETURN
        END
+diff --git a/ws/crown.f b/ws/crown.f
+index 29fb30b..835edc5 100644
 --- a/ws/crown.f
 +++ b/ws/crown.f
-@@ -704,4 +704,15 @@
+@@ -704,4 +704,15 @@ C----------
        DATA DHI/MAXSP*99.0/
  C
        RETURN

@@ -2,7 +2,7 @@
 """Regenerate the BC NEWSPRED (NISI) dwarf-mistletoe goldens: the base NEWSPRED run on four tiered BC stands and the
 tuning keywords of metric/newmist/misin.f options 13-30 (DMCRTHRD DMSED DMOPAQ DMKTUNE DMSTUNE DMITUNE DMETUNE DMLIGHT
 DMDEATH DMCAP DMCLUMP DMAUTO DMOPQMLT DMFLOWER DMBCI). Run from anywhere:
-    python3 make_goldens.py [/path/to/oracles]
+    python3 make_goldens.py [/path/to/oracles or /path/to/the repaired reference]
 Each case = a stand of test/fixtures/tiered/bc/stands.db with MISTOE + NEWSPRED + the cards below. Writes <case>.key.in
 (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256: one line per case x table, SHA-256 over the rows (every
 column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; '|'-joined,
@@ -13,10 +13,13 @@ growth ULP drift that flips a rounded .sum volume on opqmlt/flower/autoyr/lightp
 cap0 and bci come from the private FVSbc_dmfix (/workspace/.fvsup/tmp/bcdm/fix/build.sh; docs/patches/
 livecrash_bc_dmcap_dmbci.patch): stock FVSbc traps on DMCAP 0 (-1/0 at dmcycl.f:510) and dies on any valid DMBCI
 (misin.f:1361 echo WRITE has no item for its I2 edit). FVSbc_dmfix = FVSbc_up on every other case (checked).
+The goldens in the repository come from the repaired reference (FVSbc of test/harness/sweep/reference): FVS_DM_Stnd_Sum_Metric
+has the unit and the rows that metric_dbsmis_begin.patch corrects. The strict program, or the reference without that patch, gives the older hashes of this table alone.
 FVS_TreeList_Metric is not hashed (BC per-tree projected values carry an open 1-ULP drift)."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 FIX = '/workspace/.fvsup/tmp/bcdm/fix2/FVSbc_dmfix'
+REF = os.path.join(ORA, 'FVSbc')
 here = os.path.dirname(os.path.abspath(__file__))
 TABLES = [('FVS_DM_Stnd_Sum_Metric', 'Year'), ('FVS_DM_Spp_Sum_Metric', 'Year,SpeciesFVS'), ('FVS_Error', 'rowid')]
 
@@ -112,7 +115,7 @@ if __name__ == '__main__':
         with tempfile.TemporaryDirectory() as td:
             shutil.copy(os.path.join(here, '..', 'tiered', 'bc', 'stands.db'), os.path.join(td, 'stands.db'))
             open(os.path.join(td, f'{case}.key'), 'w').write(txt.replace('@DB@', 'stands.db').replace('@OUT@', f'{case}.out.db'))
-            exe = FIX if ora == 'fix' else os.path.join(ORA, 'FVSbc_up')
+            exe = REF if os.path.exists(REF) else FIX if ora == 'fix' else os.path.join(ORA, 'FVSbc_up')
             subprocess.run(f'ulimit -c 0; {exe} --keywordfile={case}.key', shell=True, cwd=td,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             shutil.copy(os.path.join(td, f'{case}.sum'), os.path.join(here, f'{case}.sum.save'))

@@ -1,0 +1,19 @@
+diff --git a/ws/htgf.f b/ws/htgf.f
+index 3913a94..9e772a3 100644
+--- a/ws/htgf.f
++++ b/ws/htgf.f
+@@ -626,6 +626,14 @@ C
+   161   CONTINUE
+         IF(DEBUG)WRITE(JOSTND,*)
+      &  ' I,SCALE,HTG,HTMAX, H= ',I,SCALE,HTG(I),HTMAX,H
++C----------
++C  THE TWO TRIPLED RECORDS HAVE THE HEIGHT GROWTH OF THEIR TREE.
++C----------
++        IF(LTRIP)THEN
++          ITFN=ITRN+2*I-1
++          HTG(ITFN)=HTG(I)
++          HTG(ITFN+1)=HTG(I)
++        ENDIF
+ C
+ C
+ C----------

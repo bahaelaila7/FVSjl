@@ -1,5 +1,5 @@
 # data/restart/init.txt: what the variables of the restart file are when a stand starts (BLOCK DATA, GRINIT and the like), for every variant, from
-# the programs themselves: the record of a stand without trees at stop point 7.
+# the programs themselves (those of the reference, test/harness/sweep/reference): the record of a stand without trees at stop point 7.
 #
 #   julia --project=. tools/restart/make_init.jl <directory with FVS<v>_up> <scratch directory>
 #

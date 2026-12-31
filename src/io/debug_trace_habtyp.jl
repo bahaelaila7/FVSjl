@@ -25,7 +25,13 @@ end
 "HABTYP(KARD2,ARRAY2) with its DEBUG lines; `f()` does the work and gives (ICL5, KODTYP)."
 function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::Int)
     v = s.variant
-    (dbg(s, "HABTYP") && _dbg_habtyp_has(v)) || return f()
+    early = v isa Union{BlueMountains,EastCascades}                                      # PVREF6 stands before DBCHK there: after its errors
+    if !(dbg(s, "HABTYP") && _dbg_habtyp_has(v))                                         # DEBUG still has the value of the last call
+        early && dbg_any(s) || return f()
+        x = take!(_mrep(s).out); write(_mrep(s).out, x); n0 = something(pop!(dbg_saved(s), :hab_mark, nothing), length(x))
+        occursin(r"FVS3[234]", String(x[min(n0, length(x))+1:end])) || (dbg_statics(s)[:hab_debug] = 0f0)
+        return f()
+    end
     m = _mrep(s); e = m.e; sv = dbg_saved(s); all = take!(m.out); n0 = min(something(pop!(sv, :hab_mark, nothing), length(all)), length(all))
     errs = all[n0+1:end]; write(m.out, view(all, 1:n0))                                  # ERRGRO's text of this call
     pv = occursin(r"FVS3[234]", String(copy(errs)))                                      # LPVXXX: no match in PVREF
@@ -33,7 +39,7 @@ function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::
     r = nothing; msg = UInt8[]
     work() = (h = take!(m.out); r = f(); msg = take!(m.out); write(m.out, h))            # the report lines of HABTYP itself
     a10(x) = first(rpad(x, 10), 10); a8(x) = first(rpad(x, 8), 8)
-    kf = v isa Southern ? Int(s.plot.user_forest_code) : Int(get(e, :kodfor, 0)); ic = dbg_icyc(s); cpr = cpvref == "" && ic == 0 ? String(strip(s.plot.pv_ref)) : cpvref
+    kf = v isa Southern ? Int(s.plot.user_forest_code) : Int(get(e, :kodfor, 0)); ic = dbg_icyc(s); cpr = cpvref == "" && ic == 0 && !haskey(e, :hab_setsite) ? String(strip(s.plot.pv_ref)) : cpvref
     cp = a10(cpr == "" ? "" : lpad(cpr, 10))                             # CPVREF is still set at the call of PROCESS (initre.f:384)
     pc0 = a8(String(get(e, :hab_pcom, "\0"^8)))                         # nothing sets PCOM ahead of the first HABTYP
     k10 = a10(kard2); ref = !isempty(cpvref); a2 = array2; k2 = k10; k = strip(kard2)
@@ -42,26 +48,29 @@ function dbg_habtyp!(f, s, kard2::String, cpvref::String, array2::Float32, kod::
         v isa Union{CentralRockies,Teton,Utah,WestSierra} ? rptl(s, "ENTERING HABTYP CYCLE,KODTYP,KODFOR,KARD2,ARRAY2,CPVREF= ", ic, kod, kf, k10, array2, cp) :
         rptl(s, "ENTERING HABTYP CYCLE,KODTYP,KODFOR,KARD2,ARRAY2= ", ic, kod, kf, k10, array2)
     if v isa Union{Southern,BlueMountains,EastCascades,PacificNorthwest,Olympic,WestCascades,LakeStates}
-        early = v isa Union{BlueMountains,EastCascades}                                  # PVREF6 stands before DBCHK there
         tab, _ = v isa Southern ? (SNECU, 122) : _ev_r6_table(v)
         ref = ref && !(v isa Southern)
         early || first_line()
         if ref
             k2 = a10(_ev_r6_pvref(v, String(k), cpvref)); (isempty(strip(k2)) && !(v isa LakeStates)) || (a2 = 0f0)
-            v isa Union{WestCascades,LakeStates} && rptl(s, "AFTER PVREF KARD2,ARRAY2= ", k2, a2)
+            for _ in 1:(v isa WestCascades ? 2 : v isa Union{LakeStates,PacificNorthwest,Olympic} ? 1 : 0)      # wc/habtyp.f:89, :92; in front of the errors
+                rptl(s, "AFTER PVREF KARD2,ARRAY2= ", k2, a2)
+            end
         end
         pv && say(errs)
         if !pv
             ref && early && (kod = 0; k10 = k2; array2 = a2)
             early && first_line()
-            ref && v isa Union{PacificNorthwest,Olympic,WestCascades} && rptl(s, "AFTER PVREF KARD2,ARRAY2= ", k2, a2)
             i, k2, a2 = _dbg_hbdecd(k2, a2, tab)
             rptl(s, "AFTER HAB DECODE,KODTYP= ", i)
             i <= 0 && rptl(s, "EXAMINING FOR INDEX, ARRAY2= ", a2)
             say(errs)
         end
         work(); say(msg); t = tab[r[2]]
-        pv && early && return r                                                          # DEBUG has no value yet
+        if early                                                                         # DEBUG is a saved local: after an error it is that of the last call
+            pv || (dbg_statics(s)[:hab_debug] = 1f0)
+            get(dbg_statics(s), :hab_debug, 0f0) == 0f0 && return r
+        end
         rptl(s, "LEAVING HABTYP KODTYP,ITYPE,ICL5,KARD2 PCOM =", r[2], r[2], r[1], a10(t), a8(t))
         return r
     end
@@ -179,17 +188,16 @@ function dbg_sitset_ws!(s, isisp::Int, sindx::Float32, siage, si)
 end
 "ec pn wc op: the DO 30 loop; `h` = SI as HTCALC returns it, `x` = after the reductions; nothing for a species with a site index."
 function dbg_sitset_sp!(s, isisp::Int, isp::Int, ag::Float32, h::Union{Nothing,Float32}, x::Float32)
+    s.variant isa Olympic && h !== nothing && rpt_on(s) && (last = get(_mrep(s).e, :sitset_si, 0f0)::Float32; _mrep(s).e[:sitset_si] = x)      # SI, a static: also of a stand without DEBUG
     dbg(s, "SITSET") || return
     v = s.variant; sit = s.plot.sp_site_index[isisp]
     rptl(s, "IN SITSET ISISP,ISPC,SITEAR =", isisp, isp, sit)
     h === nothing && return
     v isa EastCascades && isp in EC_NATIVE_SP && return _dbg_sit_htcalc(s, isisp, sit, ag)
-    last = v isa Olympic ? get(dbg_saved(s), :sitset_si, 0f0)::Float32 : 0f0                      # op/sitset.f prints SI before it is set to 0
-    rptl(s, "CALLING HTCALC SINDX,ISISP,AG,SI=", sit, isisp, ag, last)
+    rptl(s, "CALLING HTCALC SINDX,ISISP,AG,SI=", sit, isisp, ag, v isa Olympic ? last : 0f0)              # op/sitset.f prints SI before it is set to 0
     _dbg_sit_htcalc(s, isisp, sit, ag)
     rptl(s, "RETURN FROM HTCALC,SINDX,ISISP,AG,SI=", sit, isisp, ag, h)
     v isa Union{PacificNorthwest,WestCascades} && rptl(s, "AFTER SITE ADJUSTMENT FACTORS,ISPC,SI=", isp, x)
-    v isa Olympic && (dbg_saved(s)[:sitset_si] = x)
     return
 end
 "oc, op: the ORGANON site indices (Douglas-fir and its partner) before and after the conversion."
@@ -199,7 +207,7 @@ dbg_sitset_org!(s, when::String, a::Int, b::Int) = dbg(s, "SITSET") &&
 function dbg_sitset_sn!(s, i::Int, x::Float32, lo::Float32, hi::Float32)
     (i <= nspecies(s.variant) && dbg(s, "SITSET")) || return
     rptl(s, "I, SITEAR= ", i, "  ", x)
-    f = "('*** WARNING - THE SITE SPECIES (',A4,F5.1,')SITE INDEX WAS OUTSIDE OF THE ALLOWABLE RANGE, THE VALUE USED WAS ',F5.1)"
+    f = "('*** WARNING - THE SITE SPECIES (',A4,F5.1,')SITE INDEX   WAS OUTSIDE OF THE ALLOWABLE RANGE, THE VALUE USED WAS ',F5.1)"
     a = rpad(strip(s.species.alpha[i]), 4)
     x <= lo && (rpt(s, f, a, x, lo); x = lo)
     x >= hi && rpt(s, f, a, x, hi)
@@ -221,18 +229,13 @@ function dbg_sitset_voleq!(s, q)
 end
 
 "MAICAL (ie em bm so tt ut cr; the others link kt/maical.f or ak/maical.f, which write nothing)."
-# ADJMAI's search ends at entry 32 of its 36 codes (so/adjmai.f:74), so that code 21 as site species is not found
-_adjmai_illegal(s) = (i = Int(s.plot.site_species); (s.variant isa Union{EasternMontana,BlueMountains} && i == 9) || (s.variant isa SouthCentralOregon && i == 13))
-_adjmai_warn!(s) = rpt(s, "(/,' ******** WARNING:  ILLEGAL SITE INDEX SPECIES (',I3,') WAS DETECTED FOR RECORD NUMBER ',I5,'.'/T21,'NO ADJUSTED MAI WAS CALCULATED.')", 21, 1)
 function dbg_maical!(s)
     v = s.variant; v isa Union{InlandEmpire,EasternMontana,BlueMountains,SouthCentralOregon,Teton,Utah,CentralRockies} || return
     p = s.plot; i = Int(p.site_species)
-    ill = _adjmai_illegal(s)
-    dbg(s, "MAICAL") || ill || return
+    dbg(s, "MAICAL") || return
     k = dbg_sec!(s, :maical)
-    dbg(s, "MAICAL") && _dbg_maical_in!(s, v, p, i)
-    ill && _adjmai_warn!(s)
-    dbg(s, "MAICAL") && _dbg_maical_out!(s, v, p)
+    _dbg_maical_in!(s, v, p, i)
+    _dbg_maical_out!(s, v, p)
     dbg_sec!(s, k)
     return
 end
@@ -243,9 +246,7 @@ function _dbg_maical_in!(s, v, p, i)
 end
 function _dbg_maical_out!(s, v, p)
     if !(v isa CentralRockies)
-        r = v isa InlandEmpire ? _ie_rmai(s) : v isa EasternMontana ? _em_rmai(s) : v isa BlueMountains ? bm_rmai(p) :
-            v isa SouthCentralOregon ? _so_rmai(s) : v isa Teton ? _tt_rmai(s) : _ut_rmai(s)
-        rpt(s, "(' LEAVING SUBROUTINE MAICAL  CYCLE =',I5,5X,'RMAI =',F10.3)", dbg_icyc(s), r)
+        rpt(s, "(' LEAVING SUBROUTINE MAICAL  CYCLE =',I5,5X,'RMAI =',F10.3)", dbg_icyc(s), _maical(s, v))
     end
 end
 
@@ -254,7 +255,7 @@ end
 function _dbg_itype(s, k::Int)::Int
     v = s.variant
     v isa InlandEmpire ? something(findfirst(==(k), IE_MTYPE), 4) : v isa Kootenai ? something(findfirst(==(k), KT_MTYPE), 17) :
-    v isa EasternMontana ? em_habtyp(k)[2] : v isa CentralIdaho ? Int(s.plot.ci_itype) :
+    v isa EasternMontana ? em_habtyp(k)[2] : v isa CentralIdaho ? Int(CI_NIHMAP[clamp(first(ci_habtyp(k)), 1, 130)]) :
     v isa Union{CentralCalifornia,OregonCoast,Klamath,SouthCentralOregon} ? (k > 406 ? k - 406 : k) :
     v isa CentralRockies ? (n = length(_cr_habt("r2habt.csv")); k > n ? k - n : k) :
     v isa BritishColumbia ? 4 : v isa Union{SoutheastAlaska,CentralStates,Northeast,Ontario} ? 0 : k

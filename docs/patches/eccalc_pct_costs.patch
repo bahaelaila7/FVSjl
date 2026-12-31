@@ -1,0 +1,46 @@
+--- a/econ/eccalc.f
++++ b/econ/eccalc.f
+@@ -226,7 +226,7 @@
+                   end do
+                   do i = 1, varPctCnt                                       !Variable PCT costs are by dbh class
+                      amt  = 0.0
+-                     select case(varHrvUnits(i))
++                     select case(varPctUnits(i))
+                         case (TPA)
+                            amt = pctTpa(i)
+                            units = 1.0
+@@ -237,8 +237,8 @@
+                            amt = pctFt3(i)
+                            units = 100.0
+                      end select
+-                     cost = calcAppreAmt(varHrvAmt(i), varHrvRate(i,:),
+-     &                              varHrvDur(i,:), time, done) / units
++                     cost = calcAppreAmt(varPctAmt(i), varPctRate(i,:),
++     &                              varPctDur(i,:), time, done) / units
+                      if (amt > 0.0 .and. cost > 0.0) then
+                         pctCst = pctCst + amt * cost
+                         if (doSev) then
+@@ -1119,7 +1119,6 @@
+             kw       = hrvCstKeywd(i)
+             evntTime = hrvCstTime(i)
+             amt      = hrvCstAmt(i)
+-            units    = varHrvUnits(kw)
+             select case(hrvCstTyp(i))
+                case (FIX_PCT)
+                   cost = calcAppreSev(amt, fixPctAmt(kw),
+@@ -1128,6 +1127,7 @@
+                   cost = calcAppreSev(amt, fixHrvAmt(kw),
+      &                      fixHrvRate(kw,:), fixHrvDur(kw,:), evntTime)
+                case (VAR_PCT)
++                  units = varPctUnits(kw)
+                   select case(units)
+                      case (TPA)
+                         cost = calcAppreSev(amt, varPctAmt(kw),
+@@ -1140,6 +1140,7 @@
+      &                      varPctRate(kw,:), varPctDur(kw,:), evntTime)
+                   end select
+                case (VAR_HRV)
++                  units = varHrvUnits(kw)
+                   select case(units)
+                      case (TPA)
+                         cost = calcAppreSev(amt, varHrvAmt(kw),

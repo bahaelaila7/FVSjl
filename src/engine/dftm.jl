@@ -1273,14 +1273,14 @@ function dftm_ops!(s::StandState)
     return
 end
 
-"TMOTPR (tmotpr.f) for the stand as it is now."
-function _dftm_stand_prob(s::StandState, d::DftmState)::Float32
-    p = s.plot; idf = Int(d.idfcod); igf = Int(d.igfcod); t = s.trees; db = d.tmdebu && rpt_on(s)
+"TMOTPR (tmotpr.f) for the stand `s`; its DEBUG lines go to the report of `o`."
+function _dftm_stand_prob(s::StandState, d::DftmState, o::StandState = s)::Float32
+    p = s.plot; idf = Int(d.idfcod); igf = Int(d.igfcod); t = s.trees; db = d.tmdebu && rpt_on(o)
     if d.iprbmt == 1
         isempty(_dftm_go_records(s, idf)) && return 0f0
         if db                                                          # tmotpr.f:90
             a = mpb_lp_ccf(s, idf); b = mpb_lp_ccf(s, igf); r = p.relative_density
-            rpt(s, "(//,' SUBROUTINE TMOTPR:  ELEV     SLOPE     ASPECT    TOPO      HOST      AVCRDI    TPROB     RELDEN   RELDSP(DF)RELDSP(GF)'" *
+            rpt(o, "(//,' SUBROUTINE TMOTPR:  ELEV     SLOPE     ASPECT    TOPO      HOST      AVCRDI    TPROB     RELDEN   RELDSP(DF)RELDSP(GF)'" *
                    ",/,T17,10F10.4)", p.elevation, p.slope, p.aspect, d.topo, ((a + b) / r) * 100f0,
                 2f0 * sqrt((435.6f0 * (r / s.density.tprob)) / 3.141593f0), s.density.tprob, r, a, b)
         end
@@ -1291,13 +1291,28 @@ function _dftm_stand_prob(s::StandState, d::DftmState)::Float32
     pgfba = 0f0
     for i in _dftm_go_records(s, igf); pgfba = pgfba + 0.005454154f0 * t.dbh[i]^2 * t.tpa[i]; end
     pr = dftm_otpr(d.iprbmt, d.topo, d.tmashd; ba = p.basal_area, pgfba = pgfba / p.basal_area)
-    db && rpt(s, "(//,' SUBROUTINE TMOTPR:  PROTBK   IPRBMT    TOPO      TMASHD    PGFBA     BA',/,T17,F10.4,I10,4F10.4)", pr, d.iprbmt,
+    db && rpt(o, "(//,' SUBROUTINE TMOTPR:  PROTBK   IPRBMT    TOPO      TMASHD    PGFBA     BA',/,T17,F10.4,I10,4F10.4)", pr, d.iprbmt,
               d.topo, d.tmashd, pgfba / p.basal_area, p.basal_area)
     return pr
 end
 
 # DFTMGO comes after COMCUP (grincr.f:391), which `grow_cycle!` runs later: the records that COMCUP will delete do not count.
 _dftm_go_records(s::StandState, sp::Int) = filter!(i -> s.trees.tpa[i] > 1f-5, insect_sp_records(s, sp))
+
+"""
+    _dftm_comcup(s) -> StandState
+
+The stand as DFTMGO sees it (grincr.f:391, 415): COMCUP has deleted the records of 1E-5 trees or less, carried out COMPRESS and, if it did
+either, computed the density again. `grow_cycle!` does this later, so it is done here on a copy; `s` itself when COMCUP changes nothing.
+"""
+function _dftm_comcup(s::StandState)
+    t = s.trees; del = any(<=(1f-5), view(t.tpa, 1:Int(t.n)))
+    due = any(a -> a.icflag == Int32(250) && act_due(s, a.year) && unsafe_trunc(Int, a.params[1]) < Int(t.n), s.control.schedule)
+    (del || due) || return s
+    q = deepcopy(s); q.control.ev_x.mrep = nothing; q.svs = nothing
+    comcup!(q.trees); apply_compress!(q); compute_density!(q)
+    return q
+end
 
 """
     dftm_go!(s)
@@ -1307,10 +1322,10 @@ shorter cycles are cancelled.
 """
 function dftm_go!(s::StandState)
     d = s.dftm; d.cyc_go = false
-    c = s.control; t = s.trees; icyc = Int(c.cycle) + 1; iy = Int(c.cycle_year[icyc])
+    c = s.control; icyc = Int(c.cycle) + 1; iy = Int(c.cycle_year[icyc])
     species_sort!(s)
     db = d.tmdebu; db && rptl(s, "*** IN SUBROUTINE DFTMGO ")
-    prob = _dftm_stand_prob(s, d)
+    q = _dftm_comcup(s); prob = _dftm_stand_prob(q, d, s)
     k = something(findfirst(a -> !a[3] && a[2] == 810 && iy - 2 <= a[1] <= iy + 2, d.acts),
                   findfirst(a -> !a[3] && a[2] == 811 && iy - 2 <= a[1] <= iy + 2, d.acts), 0)          # OPGET2
     prob = prob * d.prbscl
@@ -1323,7 +1338,7 @@ function dftm_go!(s::StandState)
         db && rptl(s, "*** LEAVING SUBROUTINE DFTMGO")
         return done(-1)
     end
-    count(sp) = (r = _dftm_go_records(s, sp); (length(r), foldl((x, i) -> x + t.tpa[i], r; init = 0f0)))
+    count(sp) = (r = _dftm_go_records(q, sp); (length(r), foldl((x, i) -> x + q.trees.tpa[i], r; init = 0f0)))
     (idf, cntdf) = d.ldf ? count(Int(d.idfcod)) : (0, 0f0)
     d.ldf && (d.ldf = idf >= 1 && d.nclas[1] > 0 && cntdf >= 0.01f0)
     (igf, cntgf) = d.lgf ? count(Int(d.igfcod)) : (0, 0f0)

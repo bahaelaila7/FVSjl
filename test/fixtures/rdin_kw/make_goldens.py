@@ -14,7 +14,9 @@ Writes <v>_<case>.key, <v>_<case>.sum.save and tables.sha256: SHA-256 per table 
 FVS_RD_Det and the BC/ON *_Metric four)
 over every column but CaseID/StandID (so a case and its control compare) in rowid order (REAL big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N';
 '|'-joined, '\\n'-ended); 'absent' when the oracle did not create the table. test/integration/test_rdin_keywords.jl hashes
-FVSjl's FVSOut.db alike."""
+FVSjl's FVSOut.db alike.
+The values of IE are those of the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+rd_nonhost_parea0_hht_wk1, livecrash_rd_pkills0 and esuckr_ht2td_unset change them."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

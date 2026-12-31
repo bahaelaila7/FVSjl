@@ -82,14 +82,14 @@ function ppe_sndtbs!(P::PpeRun)
         sort!(list; by = i -> (h[i].cyc, h[i].cisn, i))
         cyc = sort!(unique(h[i].cyc for i in list))
         byc = [[i for i in list if h[i].cyc == c] for c in cyc]
+        ipts[a0:j] = list; brk = a0 .+ cumsum([0; length.(byc)])         # IPTS and ICBRK
         if pd && length(byc) > 1                                         # sndtbs.f:108
-            ipts[a0:j] = list
             pw(P, "(/' IN SNDTBS: JISN=',I4,'; NCYC2=',I4,'; NRPTS=',I4,' -- IPTS, ICYCS, THEN ICBRK')", nst, length(byc), length(byc[end-1]))
             pw(P, "(1X,20I6)", ipts); pw(P, "(1X,20I6)", [x.cyc for x in h]); pw(P, "(1X,20I6)", a0 - 1 .+ cumsum(length.(byc)))
         end
         length(byc) < 2 && continue                                      # (FVS reads before ICBRK(1) here)
         for r in 1:length(byc[end-1])                                    # NRPTS: the entries of the last grown cycle
-            path = ppe_onerpt(P, h, byc, r)
+            path = ppe_onerpt(P, h, ipts, brk, r)
             pd && path !== nothing && pw(P, "(/' IN SNDTBS, IONER: ',22I5/19X,22I5)", path)
             path === nothing && return
             e = h[path[end]]
@@ -102,35 +102,29 @@ function ppe_sndtbs!(P::PpeRun)
     return
 end
 
-# ONERPT: the entries of report `r`, traced back from its last cycle through the branch digits.
-function ppe_onerpt(P::PpeRun, h, byc, r::Int)
-    nc = length(byc); path = zeros(Int, nc)
-    r <= length(byc[nc]) || (pperrp!(P, true, 13); return nothing)
-    path[nc] = byc[nc][r]; path[nc-1] = byc[nc-1][r]
-    cold = h[path[nc-1]].cisn[5:11]; ircl = -1; coldl = "       "
+# ONERPT: the entries of report `r`, traced back from its last cycle through the branch digits. `ipts`: the places in `h`, `brk[c]` the first of
+# cycle c (ICBRK). A stand with fewer branches in an earlier cycle is looked for from the entry IFR+IRPT-1 on, which then belongs to a later cycle.
+function ppe_onerpt(P::PpeRun, h, ipts::Vector{Int}, brk::Vector{Int}, r::Int)
+    nc = length(brk) - 1; path = zeros(Int, nc); br(ip) = h[ip].cisn[5:11]
+    lost(nob) = (pw(P, "(/' IN ONERPT: IRPT=',I4,'; NCYC2=',I4,'; NOB=',I4)", r, nc, nob); pperrp!(P, true, 13); nothing)
+    brk[nc] + r - 1 <= length(ipts) || return lost(nc)                   # (FVS reads past the list)
+    path[nc] = ipts[brk[nc]+r-1]; path[nc-1] = ipts[brk[nc-1]+r-1]
+    cold = br(path[nc-1]); ircl = -1; coldl = "       "
     zero_at(s, i) = i < 1 ? s : s[1:i-1] * "0" * s[i+1:end]
     for nob in nc-2:-1:1
-        l = byc[nob]
-        length(l) == 1 && (path[nob] = l[1]; continue)
-        r <= length(l) || (pperrp!(P, true, 13); return nothing)
-        cnew = h[l[r]].cisn[5:11]
-        cnew != cold && (path[nob] = l[r]; continue)
+        ifr = brk[nob]; ib = ifr + r - 1
+        brk[nob+1] - ifr == 1 && (path[nob] = ipts[ifr]; continue)
+        ib <= length(ipts) || return lost(nob)
+        cnew = br(ipts[ib])
+        cnew != cold && (path[nob] = ipts[ib]; continue)
         if ircl < 0
             ircl = ppe_ritcol(cold); coldl = zero_at(cold, ircl); ircl -= 1
         elseif ircl > 0
             coldl = zero_at(coldl, ircl); ircl -= 1
         end
-        found = false
-        for i in r:-1:1
-            c = h[l[i]].cisn[5:11]
-            (c == cold || c == coldl) || continue
-            path[nob] = l[i]; cold = c; found = true
-            break
-        end
-        if !found
-            pw(P, "(/' IN ONERPT: IRPT=',I4,'; NCYC2=',I4,'; NOB=',I4)", r, nc, nob); pperrp!(P, true, 13)
-            return nothing
-        end
+        k = findlast(i -> (c = br(ipts[i]); c == cold || c == coldl), ifr:ib)
+        k === nothing && return lost(nob)
+        path[nob] = ipts[ifr+k-1]; cold = br(path[nob])
     end
     return path
 end

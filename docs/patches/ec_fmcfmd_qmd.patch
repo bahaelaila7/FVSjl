@@ -1,0 +1,13 @@
+--- a/fire/ec/fmcfmd.f
++++ b/fire/ec/fmcfmd.f
+@@ -169,8 +169,8 @@
+       X1 = 0.0
+       Y1 = 0.0
+       DO J = 1,ITRN
+-        X1 = X1 + FMPROB(I) * DBH(I) * DBH(I)
+-        Y1 = Y1 + FMPROB(I)
++        X1 = X1 + FMPROB(J) * DBH(J) * DBH(J)
++        Y1 = Y1 + FMPROB(J)
+       ENDDO
+       QMD = 0.0
+       IF (Y1 .GT. 0.0) QMD = SQRT(X1/Y1)

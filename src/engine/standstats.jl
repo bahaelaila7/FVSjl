@@ -98,6 +98,7 @@ function notre!(s::StandState)
         vp = 0f0; fp2 = -p.baf / p.pi
     end
     brk = p.min_dbh_var_plot; mark = rpt_on(s) ? position(_mrep(s).out) : 0
+    big = Int[]
     # expand live records and the dead partition (n+1:n+ndead) alike — dead trees
     # carry their expanded TPA into the backdated calibration BA.
     @inbounds for i in Iterators.flatten((1:t.n, t.n+Int(t.ndead):-1:t.n+1))      # DO 40 I=IREC2,MAXTRE: the last dead record read first
@@ -108,13 +109,16 @@ function notre!(s::StandState)
         pr <= 0f0 && (pr = 9.0f-25)
         t.tpa[i] = pr * p.gross_space
         i > t.n && (s.calib.notre_dead_prob[i - t.n] = t.tpa[i]; fintr != 1f0 && (t.tpa[i] /= fintr))   # tpa = PROB/(FINT/FINTM)
-        if pr > 1000f0                                    # notre.f:75-80 (P before GROSPC)
-            errgro!(s, 40)
-            rpt(s, "(/,'********   FVS40 WARNING:  TREE_ID=',I6,' TREE INDEX=',I4,' SPECIES=',I3,' DIAMETER=',F5.1,' TPA=',F8.2)",
-                t.tree_id[i], i <= t.n ? i : variant_maxtre(s.variant) + 1 - (i - t.n), t.species[i], d, pr * p.gross_space)
-        end
+        pr > 1000f0 && push!(big, i)                      # notre.f:75-80 (P before GROSPC)
     end
-    dbg_any(s) && _tr_rdprin(s)
+    # The warning of a record stands before the record's RDPRIN trace (notre.f:75-87).
+    warn(i) = if i in big
+        errgro!(s, 40)
+        rpt(s, "(/,'********   FVS40 WARNING:  TREE_ID=',I6,' TREE INDEX=',I4,' SPECIES=',I3,' DIAMETER=',F5.1,' TPA=',F8.2)",
+            t.tree_id[i], i <= t.n ? i : variant_maxtre(s.variant) + 1 - (i - t.n), t.species[i], t.dbh[i],
+            i <= t.n ? t.tpa[i] : s.calib.notre_dead_prob[i - t.n])
+    end
+    (dbg_any(s) && _tr_rdprin(warn, s)) || foreach(warn, big)
     if rpt_on(s)                                          # NOTRE's warnings follow OPLIST in FVS (fvs.f:166-170): mr_schedule! prints them
         o = _mrep(s).out; seekstart(o); b = read(o); truncate(o, mark); seekend(o); _mrep(s).e[:notre] = b[mark+1:end]
     end

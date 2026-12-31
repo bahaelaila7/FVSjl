@@ -19,6 +19,11 @@ REPAIRED = {'ie_treedata2': '/workspace/.fvsup/tmp/intree2/FVSie_intree',   # un
             'on_brust_end': '/workspace/.fvsup/tmp/ins1228/ref/bin/FVSon_S',   # insects_repaired/build_reference.sh: live has no rust or budworm model
             'on_wsbw_end': '/workspace/.fvsup/tmp/ins1228/ref/bin/FVSon_S',
             'ie_d_e_orbb': '/workspace/.fvsup/tmp/rdwk1225/FVSie_rdp'}      # rd_nonhost_parea0_hht_wk1.patch
+# FVS_REPAIRED (folder of FVS<v>: the source with every repair of docs/patches that FVSjl has) and FVS_INSECTS (the same with the insect and rust
+# models) take the place of these private builds; the committed values come from them (docs/testing/FINAL_SWEEP.md)
+if os.environ.get('FVS_REPAIRED'):
+    CFIM, INS = os.environ['FVS_REPAIRED'], os.environ['FVS_INSECTS']
+    REPAIRED = {k: f"{INS if k in ('em_cards2', 'cr_cards2', 'on_brust_end', 'on_wsbw_end') else CFIM}/FVS{k[:2]}" for k in REPAIRED}
 here = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(here)
 SKIP = ('.save', '.csv', '.py', '.key', '.key.in', '.sha256', '.gz')
 
@@ -36,7 +41,7 @@ def run(l):
         if os.path.lexists(q): os.remove(q)
         os.symlink(f, q)
     t = open(os.path.join(R, key), 'rb').read()
-    exe = f'{CFIM}/FVS{v}_cfim' if b'USECFIM' in t.upper() else f'{ODIR}/FVS{v}_up'
+    exe = CFIM + (f'/FVS{v}' if os.environ.get('FVS_REPAIRED') else f'/FVS{v}_cfim') if b'USECFIM' in t.upper() else f'{ODIR}/FVS{v}_up'
     if name.startswith('repaired~'): exe = REPAIRED[name[9:]]
     open(os.path.join(d, 'zz.key'), 'wb').write(t.replace(b'@OUT@', b'out.db').replace(b'@OUTDB@', b'out.db').replace(b'@DB@', b'stands.db').replace(b'@IN@', b'stands.db'))
     rc = subprocess.run(f'ulimit -c 0; ulimit -f 200000; exec timeout 120 {exe} --keywordfile=zz.key', shell=True, cwd=d,

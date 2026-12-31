@@ -1162,7 +1162,7 @@ const _BWEERR = Dict(1 => "(/,'********   ','BWM01 ERROR:  INVALID KEYWORD WAS S
 
 "`CALL BWEERR` (bweerr.f): the budworm reader's own messages, which are not in FVS_Error. A last one (`stop`) ends the run, STOP 20."
 function bweerr!(s, kr, n::Int; stop::Bool = false)
-    _xon(s) && rpt(s, _BWEERR[n], 15, kr.record_count)
+    _xon(s) && rpt(s, _BWEERR[n], kr.iread, kr.record_count)
     rcdset!(s, 2)
     stop && (s.control.fatal = true)
     return

@@ -90,7 +90,6 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     K = KeyRun(rd, lists, r.key, r.stem, r.stem, :mainout; date = r.date, time = r.time); K.case = case - 1; K.prev = prev
     run_next!(K) === :stand || error("restart file: the stand cannot be made")
     s = K.s::StandState; _exact_acts!(c, s); _r_codes!(c, s, prev); x = s.control
-    prev === nothing || (x.crn_left = crn_left(prev))                                            # CRNMLT and the like of crown.f stay from stand to stand
     x.dbs_out_file = ""
     _r_state!(K, c, code); run_schedule!(K); _r_state!(K, c, code)
     _r_voleq!(c, s)
@@ -103,7 +102,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
         for (k, (f, j)) in _GEN_ID; haskey(c, f) && c[f][j] > 0 && gen_id!(s, k); end
         K.col = stand_collect!(s, inventory_stats(s); case = K.case, kwfile = K.kwfile, date = K.date, time = K.time)
         x.dbs_out_file = out; K.col.dbo.path = out; K.sio = IOBuffer(); o = K.col.dbo
-        o.met && o.dm !== nothing && isempty(o.dm) && val(c, :IDM1) != 0 && val(c, :IDM2) == 0 && (push!(o.dm, ()); o.done[:dm] = 1)    # DBSMIS2 has failed before the stop
+        o.met && val(c, :IDM1) != 0 && val(c, :IDM2) == 0 && (o.done[:dm_stnd_off] = 1)    # a program without docs/patches/metric_dbsmis_begin.patch has switched the table off
         K.run = sum_begin(K.sio, s; period = K.period, stand_id = String(strip(s.plot.stand_id)), mgmt_id = String(strip(s.plot.mgmt_id)),
                           variant = variant_code(s.variant), date = K.date, time = K.time, K.col.kw...)
         _r_state!(K, c, code); _r_run!(K, c, code)
@@ -160,12 +159,12 @@ function _r_state!(K::KeyRun, c::FvsCommon, code::Int)
     code == 7 ? (for i in 1:n; t.sort_key[i] = Float64(i); end) : for k in 1:n; i = c[:IND1][k]; 1 <= i <= n && (t.sort_key[i] = Float64(k)); end
     code != 5 && s.variant isa Union{Kootenai,InlandEmpire,Teton,CentralIdaho,EasternMontana} && copyto!(t.dg_prev, 1, t.diam_growth, 1, n)   # WK1=DG (dgdriv.f:142)
     # The periods of the growth measured (GROWTH, the input database). FINT is the length of the cycle from GRINCR on (grincr.f:68), OLDFNT has it in cycle 1.
-    # FVS enters GRINCR from the top when it restarts at 1 to 4 (grincr.f:63-68, before the branch at :83): OLDFNT is then the length of cycle 1.
-    f = code == 7 ? val(c, :FINT) : s.control.cycle == 0 ? val(c, code <= 4 ? :FINT : :OLDFNT) : inventory_fint(s)
+    # FVS enters GRINCR from the top when it restarts at 1 to 4 and takes the length of cycle 1 for OLDFNT there (grincr.f:63-68), a fault: docs/patches/grincr_restart_growth_period.patch.
+    f = code == 7 ? val(c, :FINT) : s.control.cycle == 0 ? val(c, :OLDFNT) : inventory_fint(s)
     f > 0f0 && f != inventory_fint(s) && (s.control.growth_fint = f; s.control.growth_dg_set = true)
     code == 7 && haskey(c, :IFINT) && (s.control.dbs_ifint = val(c, :IFINT)); s.control.growth_finth = val(c, :FINTH); s.control.growth_fintm = val(c, :FINTM)
     if s.control.cycle == 0 && code < 5                                  # cycle 1 takes DG(I) and OLDPCT(I) from the calibration, `_cycle1_do220_dg`
-        k = s.calib; k.dub_wk2 = fill(-100f0, n); k.dub_wk3 = t.dbh[1:n]; k.cratet_pct = t.old_crown_pct[1:n]
+        k = s.calib; dg_done!(s); k.cratet_pct = t.old_crown_pct[1:n]
         o = Vector{Int32}(undef, n); n > 0 && _rdpsrt!(view(t.dbh, 1:n), o)      # CRATET sorts anew when it has dead trees, else from IND1 (cratet.f)
         s.density.inv_dead = o == view(c[:IND], 1:n); s.density.ind_resorted = code >= 3 && c[:ONTREM][7] > 0f0
     else; empty!(s.calib.dub_wk2); empty!(s.calib.dub_wk3); end
@@ -185,7 +184,7 @@ function _r_site!(c::FvsCommon, s::StandState)
     s.variant isa Kootenai && (p.forest_idx = val(c, :KOTFOR); p.habitat_code = val(c, :KKTYPE))
     s.variant isa Southern && (p.eco_unit = " "^10)                                       # PCOM is not in the file: no ecological unit after a restart
     s.variant isa EasternMontana && (p.habitat_code = val(c, :IEMTYP))                      # em/habtyp.f: the number in JTYPE
-    s.variant isa CentralIdaho && (p.habitat_input = val(c, :ICINDX); p.ci_itype = val(c, :ITYPE))
+    s.variant isa CentralIdaho && (p.habitat_input = val(c, :ICINDX))
     p.forest_type = val(c, :IFORTP); p.size_class = val(c, :ISZCL); p.stocking_class = val(c, :ISTCL); p.computed_age = val(c, :ICAGE)
     p.forest_type_const = val(c, :LFLAGV) != 0; p.forest_type_const && (p.user_forest_type = p.forest_type)            # MODTYPE with a forest type for the whole run
     _r_estab!(c, s)
@@ -213,12 +212,17 @@ function _r_opcom!(c::FvsCommon, s::StandState)
     for (i, e) in zip([i for i in axes(o.iact, 1) if o.iact[i, 2] < 0], ex)                                         # PARMS( ): FVSjl's number of the expressions
         k = -Int(o.iact[i, 2]); o.iact[i, 2] = e; o.codes[o.exprs[-e]] = (k, _codes_at(c, k))
     end
+    for i in axes(o.iact, 1); o.iact[i, 1] == 432 && (k = Int(o.iact[i, 5])) > 0 && (o.cstr[k] = _cact(c, k)); end
     return
 end
 
 "VOLEQNUM: a card for each equation of VEQNNC and VEQNNB that is not the one SITSET gives the species."
 function _r_voleq!(c::FvsCommon, s::StandState)
-    q = _sitset_copy(s); x = s.control
+    x = s.control
+    for sp in 1:Int(nspecies(s.variant))                                              # ECOREG is not in the file; NVBEQDEF's equations (METHC 10) have its division
+        y = fstr(c, :VEQNNC, sp); startswith(y, "NVB") && length(y) >= 7 && (s.plot.ecoregion = y[4:7]; break)
+    end
+    q = _sitset_copy(s)
     for sp in 1:Int(nspecies(s.variant)), board in (false, true)
         !board && x.fia_nvb && continue
         y = fstr(c, board ? :VEQNNB : :VEQNNC, sp); (isempty(y) || y == _veqnn(q, sp, board)) && continue
@@ -268,7 +272,7 @@ const _RST_SUMF = (:cuft_vol => :OCVCUR, :merch_cuft_vol => :OMCCUR, :bdft_vol =
 const _RST_SUMF_REM = (:rem_tpa => :ONTREM, :rem_cuft => :OCVREM, :rem_mcuft => :OMCREM, :rem_scuft => :OSCREM, :rem_bdft => :OBFREM)
 function _r_density!(c::FvsCommon, s::StandState, code::Int)
     p = s.plot; d = s.density; n = Int(s.trees.n); k = s.calib; m = _mrep(s)
-    p.basal_area = val(c, :BA); p.relative_density = val(c, :RELDEN); p.avg_height = val(c, :AVH); p.qmd = val(c, :RMSQD)
+    p.mai_adj = val(c, :RMAI); p.basal_area = val(c, :BA); p.relative_density = val(c, :RELDEN); p.avg_height = val(c, :AVH); p.qmd = val(c, :RMSQD)
     m.before = Tuple(val(c, f) for f in (:ORMSQD, :OLDTPA, :OLDBA, :OLDAVH, :RELDM1)); m.after = Tuple(val(c, f) for f in (:ATAVD, :ATTPA, :ATBA, :ATAVH, :ATCCF))
     # OLDBA, RELDM1 (grincr.f:293-294): FVSjl has the pair of this cycle from the end of the last one on
     p.old_ba = code <= 2 ? p.basal_area : val(c, :OLDBA); p.relative_density_prev = code <= 2 ? p.relative_density : val(c, :RELDM1)
@@ -333,7 +337,8 @@ function _r_computes!(K::KeyRun, c::FvsCommon, ic::Int)
     for i in _act_order(c)
         a = c[:IACT]; a[i, 1] in (33, 101, 102) || continue; k += 1; a[i, 4] == 0 && continue
         a[i, 4] < 0 && (x.ev_x.deleted[k] = Int32(ic); continue)
-        x.compute_done[k] = (Int32(count(<=(a[i, 4]), view(iy, 1:ic))), a[i, 1] == 33 ? c[:PARMS][Int(a[i, 2])] : NaN32)
+        x.compute_done[k] = (Int32(count(<=(a[i, 4]), view(iy, 1:ic))), a[i, 1] == 33 ? c[:PARMS][Int(a[i, 2])] : NaN32, Int32(c[:ISEQ][i]))
+        x.ev_x.compute_seq = max(x.ev_x.compute_seq, Int32(c[:ISEQ][i]))
     end
     q = K.col.kw.compute_collect; q === nothing && return
     for i in 1:ic-1; p = snapshot_compute!(s, iy[i], i - 1); isempty(p) || push!(q, (Int(iy[i]), p)); end

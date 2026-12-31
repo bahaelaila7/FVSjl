@@ -4,7 +4,8 @@
 cases.txt holds the keyword files ('== name variant program'); the stands are those of ../tiered/<variant>/stands.db. Program `stock` is the
 shared FVS<v>_up, `patched` the build of build_oracle.sh (docs/patches/organon_tripling.patch): stock FVS loses ORGANON's results for the
 copies of a tree, so it is the reference only where no ORGANON tree triples.
-Writes sums.txt (.sum rows), tables.txt (table, rows, SHA-256 of the rows as test_ocop_numtrip.jl makes it) and <case>.txt.gz, the DEBUG text."""
+Writes sums.txt (.sum rows), tables.txt (table, rows, SHA-256 of the rows as test_ocop_numtrip.jl makes it) and <case>.txt.gz, the DEBUG text.
+oc1r_ti10 and oc5r_size are values of the repaired reference (test/harness/sweep/reference; oc_morts_organon_limit, htgf_size_cap_copies)."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 UP = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 PT = sys.argv[2] if len(sys.argv) > 2 else '/workspace/.fvsup/tmp/orgt1228'

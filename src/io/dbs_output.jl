@@ -508,11 +508,9 @@ Absent species/strata are stored as "--" / 0 (matching the Fortran emitter).
 """
 function write_dbs_strclass!(dbpath::AbstractString, caseid::AbstractString,
                              standid::AbstractString, rows::AbstractVector, coef; metric::Bool = false)
-    fvs(i)    = i > 0 ? _jsp(coef, i)  : "--"
-    # dbsstrclass.f:204-240 looks the 2-letter code up in JSP without leaving the loop: the LAST species with it (ON WI: 66)
-    lastsp(i) = something(findlast(==(coef.code_alpha[i]), coef.code_alpha), i)
-    plants(i) = i > 0 ? String(strip(coef.code_plants[lastsp(i)])) : "--"
-    fia(i)    = i > 0 ? String(_fiajsp3(coef.code_fia[lastsp(i)]))     : "--"
+    # dbsstrclass.f:204-240 looks the first two letters up in JSP without leaving the loop: the LAST species with them (ON WI: 66); without one the text stays "--"
+    codes(i) = i > 0 && _last_by_label(coef, first(coef.code_alpha[i], 2)) > 0 ? _codes_by_label(coef, first(coef.code_alpha[i], 2), i) : ("--", "--", "--")
+    fvs(i) = codes(i)[1]; plants(i) = codes(i)[2]; fia(i) = codes(i)[3]
     db = _dbs_out_db(dbpath)
     try
         # metric/dbsqlite/dbsstrclass.f (BC/ON): FVS_StrClass_Metric; metric/base/sstage.f:700-720 passes DBHS·INtoCM
@@ -831,10 +829,15 @@ function _regen_sp_codes(s::StandState, sp::Int)
     sp == 0 && return ("ALL", "ALL", "ALL")
     return _codes_by_label(s.coef, _nsp2(s, sp), sp)             # CSP = NSP(I,1), which SPCODES leaves, sought among JSP, which it changes
 end
+"The last species whose JSP is the two-character `label`, or 0. JSP is blank in the unused places (`__`) and where a SPCODES card left it blank."
+function _last_by_label(coef, label)::Int
+    key = rstrip(label); key == "__" && (key = "")
+    n = something(findlast(x -> !isempty(strip(x)), coef.code_plants), length(coef.code_alpha))          # MAXSP of the variant
+    return something(findlast(j -> _jsp(coef, j) == key, 1:n), 0)
+end
 "JSP, PLNJSP and FIAJSP of the last species whose JSP is the two-character `label`; without one (unset memory in FVS) those of species `sp`."
 function _codes_by_label(coef, label, sp::Int)
-    key = rstrip(label)
-    j = something(findlast(x -> rstrip(String(x)) == key, coef.code_alpha), sp)
+    j = _last_by_label(coef, label); j == 0 && (j = sp)
     return (_jsp(coef, j), String(strip(coef.code_plants[j])), String(_fiajsp3(coef.code_fia[j])))
 end
 
@@ -883,7 +886,8 @@ function write_dbs_climate!(dbpath::AbstractString, caseid::AbstractString,
             for r in rep
                 sp = r.sp
                 DBInterface.execute(stmt, (caseid, standid, Int(yr),
-                    _jsp(coef, sp), strip(coef.code_plants[sp]), _fiajsp3(coef.code_fia[sp]),
+                    # no viable species: "--" (dbsclsum.f leaves the names unset: docs/patches/dbsclsum_no_viable_species.patch)
+                    (sp == 0 ? ("--", "--", "--") : (_jsp(coef, sp), strip(coef.code_plants[sp]), _fiajsp3(coef.code_fia[sp])))...,
                     # dbsclsum.f:66-76 builds the INSERT with a list-directed WRITE(SQLStmtStr,*): each REAL*4 reaches
                     # SQLite as 9-significant-digit text (e.g. 0.775909066), not a bound double (jl stored the exact
                     # Float32, 0.7759090662002563 — every FVS_Climate real cell off). _r9 = that text through the
@@ -949,10 +953,8 @@ function write_dbs_dm_stndsum!(dbpath::AbstractString, caseid::AbstractString,
         t(x) = metric ? Float32(x) / 0.4046945f0 : x
         b(x) = metric ? Float32(x) * 0.2295643f0 : x
         v(x) = metric ? Float32(x) * 0.0699713f0 : x
-        # metric DBSMIS2 (metric/dbsqlite/dbsmis.f:450-454) ends with `Commit` but never opened a transaction (its non-metric
-        # twin's Begin is gone) ⇒ the exec fails ⇒ IDM2=0 after the FIRST row: FVS_DM_Stnd_Sum_Metric holds only the
-        # first reported year (MEASURED FVSbc_dbfix tiered mistletoe regime, every stand).
-        for (yr, rep) in (metric ? rows[1:min(end, 1)] : rows)
+        # (metric/dbsqlite/dbsmis.f:450 stops after one row: docs/patches/metric_dbsmis_begin.patch)
+        for (yr, rep) in rows
             st = rep.stand
             DBInterface.execute(stmt, (caseid, standid, Int(yr), Int(rep.nage),
                 ni(t(st.sttpat)), ni(b(st.ba)), ni(v(st.stvol)),
@@ -2375,7 +2377,7 @@ end
 
 Write the per-cycle COMPUTE variables to the FVS_Compute table (dbscmpu.f). The schema is
 DYNAMIC — one REAL column per COMPUTE variable (`var_names`, in declaration order) — created on
-first use. `rows` is `[(year, [(name,value),…]), …]` (the `compute_collect` from `write_sum_file`);
+first use; a later stand of the run adds the columns it needs. `rows` is `[(year, [(name,value),…]), …]` (the `compute_collect` from `write_sum_file`);
 a variable not yet active in a given cycle is written NULL. Only the growing cycles get a row.
 """
 function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
@@ -2383,18 +2385,17 @@ function write_dbs_compute!(dbpath::AbstractString, caseid::AbstractString,
     isempty(var_names) && return dbpath
     db = _dbs_out_db(dbpath)
     try
-        cols = join(("\"$v\" real null" for v in var_names), ", ")
-        DBInterface.execute(db, "CREATE TABLE IF NOT EXISTS FVS_Compute(" *
-            "CaseID text not null, StandID text not null, Year int null, $cols);")
-        ins = "INSERT INTO FVS_Compute VALUES (" * join(fill("?", length(var_names) + 3), ",") * ")"
-        stmt = DBInterface.prepare(db, ins)
+        # The names stand bare in the statements, as in dbscmpu.f:113-126, 138 and 226-233: a name that is no column name for SQLite
+        # ("&", TO, …) means no table at all, or (in a table made before) none of the rows which have it.
+        bare(sql, x = ()) = try DBInterface.execute(db, sql, x); true catch e; e isa SQLite.SQLiteException || rethrow(); false end
+        if isempty([1 for _ in DBInterface.execute(db, "SELECT name FROM sqlite_master WHERE name = 'FVS_Compute'")])
+            bare("CREATE TABLE FVS_Compute(CaseID text not null, StandID text not null, Year int null" * join(", $v real null" for v in var_names) * ");") || return dbpath
+        else
+            for v in var_names; bare("SELECT $v FROM FVS_Compute LIMIT 0;") || bare("ALTER TABLE FVS_Compute ADD COLUMN $v real;"); end      # dbscmpu.f:126-138
+        end
         for (year, snap) in rows
-            vals = Dict{String,Float32}(snap)
-            row = Any[caseid, standid, Int(year)]
-            for v in var_names
-                push!(row, haskey(vals, v) ? Float64(vals[v]) : missing)
-            end
-            DBInterface.execute(stmt, row)
+            vals = Dict{String,Float32}(snap); names = [v for v in var_names if haskey(vals, v)]
+            bare("INSERT INTO FVS_Compute (CaseID,StandID,Year" * join(",$v" for v in names) * ") VALUES (?,?,?" * ",?"^length(names) * ")", Any[caseid, standid, year == 0 ? 1 : Int(year), (Float64(vals[v]) for v in names)...])      # OPDONE has 1 for the year 0 (opfind.f)
         end
     finally
         _dbs_close(db)
@@ -2748,7 +2749,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         f = c.fvb
         src, tbl = k === :fiavbc_trl ? (f.trlrows, "FVS_FIAVBC_TreeList") : k === :fiavbc_sum ? (f.sumrows, "FVS_FIAVBC_Summary") :
                    k === :fiavbc_cut ? (f.cutrows, "FVS_FIAVBC_CutList") : (f.atrrows, "FVS_FIAVBC_ATRTList")
-        write_dbs_fiavbc!(p, id, sid, tbl, _dbs_pending(o, k, src))
+        write_dbs_fiavbc!(p, id, sid, tbl, _dbs_pending(o, k, src); called = k in f.called)
         _dbs_mark!(o, k, src)
     elseif k === :climate                                 # DBSCLSUM (clauestb.f:204-214, gradd.f:223)
         o.clim === nothing && return
@@ -2758,7 +2759,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
     elseif k === :canprofile                              # DBSFMCANPR (fmpocr.f:244, FMMAIN fmmain.f:188)
         o.cprof === nothing && return
         pend = _dbs_pending(o, k, o.cprof)
-        (isempty(pend) && !once) || write_dbs_canprofile!(p, id, sid, pend)
+        (isempty(pend) && (fatal || !once)) || write_dbs_canprofile!(p, id, sid, pend)
         _dbs_mark!(o, k, o.cprof)
     elseif k === :strclass                                # DBSSTRCLASS (sstage.f:699; grincr.f:251/355, fvs.f:459)
         o.strcl === nothing && return
@@ -2769,8 +2770,7 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
         o.dm === nothing && return
         pend = _dbs_pending(o, k, o.dm)
         if !isempty(pend)
-            # metric DBSMIS2 fails after its first row (IDM2=0, write_dbs_dm_stndsum!): only the stand's first call writes
-            (met && get(o.done, k, 0) > 0) || write_dbs_dm_stndsum!(p, id, sid, pend; metric = met)
+            haskey(o.done, :dm_stnd_off) || write_dbs_dm_stndsum!(p, id, sid, pend; metric = met)
             write_dbs_dm_sppsum!(p, id, sid, pend, s.coef; metric = met)
             c.mistprt_on && write_dbs_dm_szsum!(p, id, sid, pend; metric = met)   # the by-DBH-class table also needs MISTPRT (PRTMIS)
         end
@@ -2801,13 +2801,13 @@ function _dbs_write!(o::DbsStandOut, k::Symbol, final::Bool)
              k === :dwdcov ? c.dbs_dwdcov : k === :snagsum ? (c.dbs_snagsum && c.ffe_snagsum) : (c.dbs_snagdet && c.ffe_snagout)
         on || return
         pend = _dbs_pending(o, k, o.carb)
-        if final && fatal
+        if fatal
             # A projection fatal in FMMAIN's year fy (fmmain.f:196-198 FMPOFL's FMGFMV ERRGRO) comes after that year's FMSOUT/
             # FMSSUM but before FMDOUT/FMCRBOUT: its snag rows were written, its fuel/carbon rows never.
             fy = Int(c.fatal_year); snag = k === :snagsum || k === :snagdet
             filter!(r -> r[1] < fy || (snag && r[1] == fy && c.fatal_snags), pend)
         end
-        if !isempty(pend) || (once && k !== :snagdet)
+        if !isempty(pend) || (once && !fatal && k !== :snagdet)
             k === :fuels   ? write_dbs_fuels!(p, id, sid, pend; metric = met) :
             k === :carbon  ? write_dbs_carbon!(p, id, sid, pend; metric = met) :
             k === :dwdvol  ? write_dbs_dwd_vol!(p, id, sid, pend; metric = met) :

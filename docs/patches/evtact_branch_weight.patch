@@ -1,0 +1,12 @@
+diff --git a/base/evtact.f b/base/evtact.f
+index 54cb694..ff632dd 100644
+--- a/base/evtact.f
++++ b/base/evtact.f
+@@ -110,6 +110,7 @@ C
+       IEVACT(IEVA,2)=0
+       IEVACT(IEVA,3)=ILGNUM
+       IEVACT(IEVA,4)=IEPT
++      IEVACT(IEVA,6)=0
+ C
+ C     WRITE INITIAL KEYWORD MESSAGE.
+ C

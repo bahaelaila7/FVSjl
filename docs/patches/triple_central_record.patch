@@ -1,0 +1,10 @@
+--- a/base/triple.f
++++ b/base/triple.f
+@@ -126,6 +126,7 @@
+ C  THE PROB AND WK2 (MORTALITY) FOR THE ORIGINAL RECORD.
+ C----------
+    20 CONTINUE
++      ITFN=I
+       WK2(I) = WK2(I)*.6
+       PROB(I)=PROB(I)*0.60
+ C----------

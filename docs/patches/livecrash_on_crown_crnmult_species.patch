@@ -1,0 +1,13 @@
+ON, CRNMULT: canada/on/crown.f never sets ISPCC, the species of the card; ls/crown.f:119 has ISPCC=INT(PRM(1)) after the CALL OPDONE.
+With what the memory holds, the card is without effect, acts on another species, or the run stops with SIGSEGV in CROWN.
+
+--- a/canada/on/crown.f
++++ b/canada/on/crown.f
+@@ -116,6 +116,7 @@
+       CALL OPGET(I,5,IDATE,IACTK,NP,PRM)
+       IDT=IDATE
+       CALL OPDONE(I,IDT)
++      ISPCC=INT(PRM(1))
+ C----------
+ C  ISPCC<0 CHANGE FOR ALL SPECIES IN THE SPECIES GROUP
+ C  ISPCC=0 CHANGE FOR ALL SPEICES

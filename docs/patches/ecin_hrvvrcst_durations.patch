@@ -1,0 +1,13 @@
+diff --git a/econ/ecin.f b/econ/ecin.f
+index d1f24f3..69d46c2 100644
+--- a/econ/ecin.f
++++ b/econ/ecin.f
+@@ -202,7 +202,7 @@ C  Author Fred Martin, WA DNR,
+ 
+             call ratesAndDurations(charFields(5), MAX_RATES, rateCnt,
+      &                             varHrvRate(varHrvCnt, 1:MAX_RATES),
+-     &                             fixHrvDur(fixHrvCnt, 1:MAX_RATES))
++     &                             varHrvDur(varHrvCnt, 1:MAX_RATES))
+ 
+             if (LKECHO) then
+                write (JOSTND,'(/a8, "   HARVEST COST: $", f5.0,

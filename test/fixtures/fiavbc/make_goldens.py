@@ -9,7 +9,9 @@ IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'; fields '|'-joined
 when the case writes no such table. test/integration/test_fiavbc.jl hashes FVSjl the same way.
 Oracle exit codes 0/10 (warnings) are kept (20 for the BC/ON FVS01 cases and ie_m, ie_m2).
 The NOTRAP cases (several stands in one run, FIAVBC in some of them) stop the trapping oracle (SIGFPE in gradd.f, cuts.f, stats.f
-or fvs.f), so they run with the traps off: LD_PRELOAD of a library whose _gfortran_set_fpe does nothing ($NOTRAP)."""
+or fvs.f), so they run with the traps off: LD_PRELOAD of a library whose _gfortran_set_fpe does nothing ($NOTRAP).
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+triple_biomass_slot, organon_cubsaw_carb_subscript, vols_scfv_earlier_stand, so_smhtgf_percentile, so_first_cycle_decayx, opexpn_iseqdn."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 # Every variant, BC included, uses the strict FVS<v>_up (FVSbc_up writes the metric DB tables; the old private

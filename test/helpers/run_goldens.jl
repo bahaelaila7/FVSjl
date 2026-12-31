@@ -10,8 +10,9 @@ rg_field(::Missing) = "N"
 function rg_table_hash(d, table)
     cols = [String(r.name) for r in SQLite.DBInterface.execute(d, "pragma table_info($table)") if r.name != "CaseID"]
     isempty(cols) && return "absent"
+    q = join(("\"$c\"" for c in cols), ',')                             # a name can begin with a digit
     ctx = SHA.SHA256_CTX()
-    for r in SQLite.DBInterface.execute(d, "select $(join(cols, ',')) from $table order by $(join(cols, ','))")
+    for r in SQLite.DBInterface.execute(d, "select $q from $table order by $q")
         SHA.update!(ctx, Vector{UInt8}(join((rg_field(getproperty(r, Symbol(c))) for c in cols), '|') * "\n"))
     end
     return bytes2hex(SHA.digest!(ctx))

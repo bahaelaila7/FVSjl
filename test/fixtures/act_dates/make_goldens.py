@@ -4,7 +4,9 @@ report, .sum and every other text file FVS<v>_up makes, with dates and times mas
 Run from this directory:  python3 make_goldens.py <dir of FVS*_up> [cases]     (INSECT_BIN: the FVS<v>s of ../insects/build_reference.sh, for *_insect)
 <v>_y0_*: runs without an inventory year, which start in year 0, with activities in years such as 50 and 60, and activities that events and
 fires add in years below 41. <v>_early_*: runs with an inventory year and the dates 41 and 100, which are years before it, and cycle numbers past
-the last cycle. <v>_zero_*: undated cards beside dated ones, and cards that act on the stands after them."""
+the last cycle. <v>_zero_*: undated cards beside dated ones, and cards that act on the stands after them.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+unapplied_crown_crnmult_new_stand."""
 import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1]); tiered = here + '/../tiered'
 ibin = os.environ.get('INSECT_BIN', '/workspace/.fvsup/tmp/insref/bin')

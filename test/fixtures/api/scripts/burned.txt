@@ -1,0 +1,13 @@
+cmd --keywordfile={v}_f.key
+stop 5 2010
+trees cratio
+settree cratio const 45 2 0
+trees cratio
+stop 6 2010
+trees cratio
+settree cratio mul 0.9 3 1
+trees cratio
+stop 1 2020
+trees cratio dbh
+finish
+summary

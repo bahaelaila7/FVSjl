@@ -43,7 +43,7 @@ _dbg_pmsdiu(s)::Float32 = (p = s.plot.pct_sdimax_mort_hi; p > 0f0 ? p : 0.85f0)
 function dbg_sdical!(s, iwho::Int = 0; dead::Bool = false)
     D = dbg(s, "SDICAL"); (D || dbg(s, "CLMAXDEN")) || return
     m = _mrep(s); out = m.out; D || (m.out = IOBuffer())                    # the name CLMAXDEN alone: only the text of that call
-    t = s.trees; p = s.plot; nd = dead ? Int(t.ndead) : 0; nsp = nspecies(s.variant); i2 = dbg_irec2(s); ls = dbg_lstart(s)
+    t = s.trees; p = s.plot; nd = dead && t.n > 0 ? Int(t.ndead) : 0; nsp = nspecies(s.variant); i2 = dbg_irec2(s); ls = dbg_lstart(s)
     rpt(s, "(' ENTERING SUBROUTINE SDICAL CYCLE =',I4,' ITRN=',I4,' IREC1=',I4,' IREC2=',I4)", dbg_icyc(s), t.n + nd, t.n, i2)
     np = trunc(Int, p.pi); ba = zeros(Float32, nsp); bap = zeros(Float32, nsp, max(np + 10, 1)); tot = 0f0
     if t.n + nd > 0
@@ -95,7 +95,7 @@ _dbg_incl(s, jsp::Int, sp::Int)::Bool = jsp < 0 ? (!s.control.leave_species[sp] 
 "SDICLS (sdical.f:230-347). `wk`: the caller's WK4 of the records (IWHO = 2), else what is in the array."
 function dbg_sdicls!(s, jsp::Int = 0, dlo::Float32 = 0f0, dhi::Float32 = 999f0, iwho::Int = 1, jp::Int = 0; dead::Bool = false, wk = nothing, prob = s.trees.tpa)
     dbg(s, "SDICLS") || return
-    t = s.trees; n = t.n + (dead ? Int(t.ndead) : 0); c = s.control
+    t = s.trees; n = t.n == 0 ? 0 : t.n + (dead ? Int(t.ndead) : 0); c = s.control            # setup.f:27: ITRN = 0 without a live record
     rpt(s, "(' ENTERING SDICLS (ENTRY PT IN SDICAL) CYCLE =',I4,' ITRN=',I4,' IREC1=',I4,' IREC2=',I4)", dbg_icyc(s), n, t.n, dbg_irec2(s))
     n <= 0 && return
     w = wk === nothing ? dbg_wk4(s) : wk; ord = filter(<=(t.n), _dbg_ind1(s, dead)); stage = c.dbh_stage
@@ -195,10 +195,10 @@ end
 _dbg_ieqn(s) = (_mrep(s).dbstk::DbStack).ieqn                             # a SAVEd local of SDICAL, shared by its entry points
 
 "RDSLTR (sdical.f:604-634): the relative density of one tree."
-function dbg_rdsltr!(s, sp::Int, i::Int)
+function dbg_rdsltr!(s, sp::Int, i::Int, d::Float32 = s.trees.dbh[i])
     dbg(s, "RDSLTR") || return
     rptl(s, " ENTERING RDSLTR (ENTRY PT IN SDICAL)")
-    d = s.trees.dbh[i]; (s.variant isa Northeast && d >= 1f0) || return
+    (s.variant isa Northeast && d >= 1f0) || return
     e = Int(_SILVAH_MAPNE[sp]); _dbg_ieqn(s)[] = e
     rptl(s, " LEAVING RDSLTR  - IEQN,JSPEC,IT,DBH,", " TREERD= ", e, sp, i, d, max(0f0, _silvah_poly(_SILVAH_MAPNE[sp], d)))
     return
@@ -419,10 +419,15 @@ _stkval_2(st, ss5, dmax, cf, t51, g5, tot) = (rptl(st, " IN STKVAL_2: DMXSS,DMAX
 
 "FORTYP as DISPLY calls it (disply.f: IXF = 2): the classification again, for its text; the stand keeps what it had."
 function dbg_fortyp!(s)
-    (dbg(s, "FORTYP") || dbg(s, "STKVAL")) || return
+    dbg_any(s) || return
     p = s.plot; m = _mrep(s); keep = (p.forest_type, p.size_class, p.stocking_class, haskey(m.e, :fortyp))
+    if !(dbg(s, "FORTYP") || dbg(s, "STKVAL"))                           # a later cycle's text starts from this IFORTP
+        compute_forest_type!(s; ls = dbg_icyc(s) == 0); dbg_saved(s)[:ifortp] = p.forest_type
+        p.forest_type, p.size_class, p.stocking_class = keep[1:3]; keep[4] || delete!(m.e, :fortyp)
+        return
+    end
     F = dbg(s, "FORTYP"); n = dbg_icyc(s)
-    F && rptl(s, " IN FORTYP_1: ICYC,IXF,IFORTP = ", n, 2, get(dbg_saved(s), :ifortp, p.forest_type))
+    F && rptl(s, " IN FORTYP_1: ICYC,IXF,IFORTP = ", n, 2, get(dbg_saved(s), :ifortp, p.forest_type == 0 ? p.user_forest_type : p.forest_type))   # MODTYPE's until FORTYP finds one
     F && rptl(s, " IN FORTYP_2: CALLING STKVAL ...")
     dbg_stkval!(s)
     c0 = s.control.cycle; ls = n == 0

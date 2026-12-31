@@ -1,0 +1,12 @@
+diff --git a/metric/dbsqlite/dbsmis.f b/metric/dbsqlite/dbsmis.f
+index c831c9c..75eb6da 100644
+--- a/metric/dbsqlite/dbsmis.f
++++ b/metric/dbsqlite/dbsmis.f
+@@ -386,6 +386,7 @@ C     DOUBLE PRECISION COPIES OF SINGLE PRECISION INPUTS
+      -  'VALUES (''',CASEID,''',''',TRIM(NPLT),
+      -  ''',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);'
+ 
++      iRet = fsql3_exec(IoutDBref,"Begin;"//CHAR(0))
+       iRet=fsql3_prepare(IoutDBref, trim(SQLStmtStr)//CHAR(0))
+       IF (iRet .NE. 0) THEN
+          IDM2 = 0

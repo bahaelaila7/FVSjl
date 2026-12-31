@@ -6,7 +6,9 @@ Each case = a tiered FIA stand (test/fixtures/tiered/<v>/stands.db) with MISTOE 
 DMR 3) plus the keyword cards below. Writes <case>.key.in (@DB@/@OUT@ placeholders), <case>.sum.save and tables.sha256:
 one line per case x table, SHA-256 over the rows (every column but CaseID; REAL big-endian IEEE-754 double hex, INTEGER
 decimal, TEXT verbatim, NULL 'N'; '|'-joined, '\\n'-terminated) in the ORDER below. test/integration/test_mistmod.jl
-hashes FVSjl alike."""
+hashes FVSjl alike.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+metric_dbsmis_begin."""
 import hashlib, os, sqlite3, struct, subprocess, sys, tempfile, shutil
 ORA = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

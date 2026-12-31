@@ -378,6 +378,30 @@ function msb_mortality!(killed, s::StandState, n::Int, fint::Float32, yr::Float3
 end
 
 """
+    _mort_bg_kill(s, v, t, i, ri_scale, b0, b1, fint, year) -> Float32
+
+Trees per acre that the background rate takes from record `i` (morts.f:520-525). A function of its own: as a closure of `mortality!` it holds the
+tree list in a box, which costs some 400 KB in each cycle (test_allocation.jl).
+"""
+@inline function _mort_bg_kill(s::StandState, v::AbstractVariant, t, i::Int, ri_scale::Float32, mort_b0::Vector{Float32}, mort_b1::Vector{Float32},
+                               fint::Float32, cur_year::Int)::Float32
+    @inbounds begin
+        pr = t.tpa[i]; pr <= 0f0 && return 0f0
+        sp = t.species[i]
+        # morts.f background-mortality rate: EXP(B0+B1·D) and (1-RI)**FINT are gfortran transcendentals — route
+        # via the C library (doctrine #8), not native openlibm, so bg_tokill matches FVS bit-for-bit.
+        ri = ri_scale / (1f0 + fexp(mort_b0[sp] + mort_b1[sp] * t.dbh[i]))   # NE halves the rate (morts.f:504)
+        # ws/morts.f:560-563, ca/morts.f:486-489: the redwood / giant-sequoia RI is floored at 0.0001 BEFORE the 0.5
+        # halving (RI=1/(1+EXP(B0+B1·D)); IF(RI.LT.0.0001) RI=0.0001; RI=0.5·RI). ri_scale is a power of two, so
+        # ri_scale/x == ri_scale·(1/x) bitwise and the floor can be applied on the unscaled rate here.
+        mort_ri_floor_sp(v, Int(sp)) && (ri / ri_scale < 0.0001f0) && (ri = ri_scale * 0.0001f0)
+        ri > 1f0 && (ri = 1f0)
+        xmort = active_mort_mult(s.control, sp, cur_year, t.dbh[i])  # 1 outside the DBH window
+        return min(pr * (1f0 - fpow(1f0 - ri, fint)) * xmort, pr)
+    end
+end
+
+"""
     mortality!(state, ::Southern; fint=5f0)
 
 Compute and apply periodic mortality, reducing `trees.tpa`. Combines background
@@ -449,8 +473,6 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     dia0 = sdi_mean_dbh(zeide, sdq0, sumdr0, tt)   # (Σ..)**(1/1.605) → C library
     d10  = sdi_mean_dbh(zeide, sd2sq, sumdr10, tt)
     dia0 < 0.3f0 && (d10 = 0.3f0 + d10 - dia0; dia0 = 0.3f0)
-    tt > 35000f0 && (tt = 35000f0)
-
     sdimax0 = stand_sdimax(s)                             # SDICAL XMAX before CLMAXDEN (BAMAX is set from this)
     sdimax = clim_sdical_xmax(s, sdimax0, fint)   # morts.f SDICAL (+ sdical.f:216 CLMAXDEN under CLIMATE)
     # preallocated VARMRT work buffers (sliced to the live count; no per-cycle allocation in the hot path)
@@ -463,75 +485,63 @@ function mortality!(s::StandState, v::AbstractVariant; fint::Float32 = 5f0, book
     # (morts.f:520-525: X=XMORT in [D1,D2], X=1 when the density rate is in effect).
     cur_year = current_cycle_year(s)   # IY schedule (TIMEINT/CYCLEAT-aware)
     bg_tokill = 0f0
-    @inbounds for i in 1:n
-        pr = t.tpa[i]; pr <= 0f0 && continue
-        sp = t.species[i]
-        # morts.f background-mortality rate: EXP(B0+B1·D) and (1-RI)**FINT are gfortran transcendentals — route
-        # via the C library (doctrine #8), not native openlibm, so bg_tokill matches FVS bit-for-bit.
-        ri = ri_scale / (1f0 + fexp(mort_b0[sp] + mort_b1[sp] * t.dbh[i]))   # NE halves the rate (morts.f:504)
-        # ws/morts.f:560-563, ca/morts.f:486-489: the redwood / giant-sequoia RI is floored at 0.0001 BEFORE the 0.5
-        # halving (RI=1/(1+EXP(B0+B1·D)); IF(RI.LT.0.0001) RI=0.0001; RI=0.5·RI). ri_scale is a power of two, so
-        # ri_scale/x == ri_scale·(1/x) bitwise and the floor can be applied on the unscaled rate here.
-        mort_ri_floor_sp(v, Int(sp)) && (ri / ri_scale < 0.0001f0) && (ri = ri_scale * 0.0001f0)
-        ri > 1f0 && (ri = 1f0)
-        xmort = active_mort_mult(s.control, sp, cur_year, t.dbh[i])  # 1 outside the DBH window
-        bg_tokill += min(pr * (1f0 - fpow(1f0 - ri, fint)) * xmort, pr)
-    end
+    @inbounds for i in 1:n; bg_tokill += _mort_bg_kill(s, v, t, i, ri_scale, mort_b0, mort_b1, fint, cur_year); end
 
     msb_d10 = d10   # the converged self-thinning QMD the MSB block reads as FVS's D10 (morts.f:618)
-    if sdimax < 5f0
-        _varmrt!(killed, efftr, temwk2, s, v, t, n, bg_tokill)
-    else
-        # MORTS QMD-convergence iteration (morts.f:184-481): solve tn10 for the
-        # assumed end-of-cycle QMD d10, distribute the excess (t − tn10) by VARMRT,
-        # recompute the post-mortality QMD d10n, and re-iterate with d10=d10n until it
-        # converges (|d10−d10n|≤0.1) or the QMD would fall below dia0. The self-
-        # thinning line is solved once (persisted in s.density) and reused each pass.
-        const_v = sdimax / PRETZSCH_SDIK
-        d10cur = d10
-        @inbounds for ipass in 1:10
-            tn10 = _pretzsch_tn10(s.density, tt, dia0, d10cur, const_v, pmsdil, pmsdiu)
-            tn10 = clamp(tn10, 0f0, tt); tn10 < 0.1f0 && (tn10 = 0f0)
-            rn = 1f0 - fpow(1f0 - (tt - tn10) / tt, 1f0 / fint)          # morts.f:468 **(1./FINT) → gfortran powf
-            tem_v2 = min(const_v * fpow(d10cur, SDI_EXP), 35000f0) * pmsdil   # morts.f:514 D10**(-1.605)
-            density_on = !(tt <= tem_v2 || rn <= 0f0)
-            tokill = density_on ? max(tt - tn10, 0f0) : bg_tokill
-            _varmrt!(killed, efftr, temwk2, s, v, t, n, tokill)
-            # NO early exit when the density rate is off: morts.f runs the IPASS QMD-convergence test after EVERY
-            # pass, background or density. A background pass (RN=0 ⇒ TN10=T) still recomputes D10N and, when
-            # |D10-D10N|>0.1, re-enters the loop with D10=D10N — a larger D10 can switch the density rate on in the
-            # next pass (live FVSls_new, LS 18406903010661 cycle 2: 10-pass bg/density limit cycle, final state = pass 10).
-            # recompute the post-mortality QMD (d10n) from the surviving TPA
-            ttn = 0f0; sdr = 0f0
-            for i in 1:n
-                d = t.dbh[i]; d < dthresh && continue
-                pr = t.tpa[i] - killed[i]; pr <= 0f0 && continue
-                bark = _mbark(t.species[i], d, t.height[i])
-                # morts.f:583 — the post-mortality QMD recompute uses the SAME linear
-                # FINT-extrapolated 5-yr G as the entry d10 (line 223). Using the raw
-                # sqrt fint-year growth here instead understates d10n on a 10-yr cycle
-                # (d10n drops below d10), forcing a spurious extra QMD iteration that FVS
-                # does not do (verified vs an instrumented morts.f: FVS cycle-1 = ONE pass,
-                # tn10=516.50). Identical to the old form at fint=5 (both = dg/bark), so
-                # snt01 and every 5-yr scenario stay bit-exact.
-                g = _mort_g(t.diam_growth[i], bark, fint, yr)
-                if zeide
-                    sdr += pr * fpow(d + g, 1.605f0)                    # morts.f:588 (D+G)**(1.605)
-                else
-                    sdr += pr * (d * d + (2f0 * d * g + g * g))        # morts.f:585-586 D*D+CIOBDS
-                end
-                ttn += pr
-            end
-            d10n = ttn <= 0f0 ? 0f0 : sdi_mean_dbh(zeide, sdr, sdr, ttn)   # morts.f:590/593
-            # morts.f:599 `IF(IPASS .EQ. 10) GO TO 35` precedes the convergence test: the 10th pass keeps its INPUT D10
-            ipass == 10 && break
-            (abs(d10cur - d10n) <= 0.1f0 || d10n <= dia0) && break
-            d10cur = d10n
+    # MORTS QMD-convergence iteration (morts.f:184-481): solve tn10 for the
+    # assumed end-of-cycle QMD d10, distribute the excess (t − tn10) by VARMRT,
+    # recompute the post-mortality QMD d10n, and re-iterate with d10=d10n until it
+    # converges (|d10−d10n|≤0.1) or the QMD would fall below dia0. The self-
+    # thinning line is solved once (persisted in s.density) and reused each pass.
+    # A maximum below 5 (climate, or a small BAMAX) makes TN10 = 0 and passes the 35000 limit by (morts.f:343-349).
+    const_v = sdimax / PRETZSCH_SDIK
+    sdimax >= 5f0 && tt > 35000f0 && (tt = 35000f0)
+    d10cur = d10
+    @inbounds for ipass in 1:10
+        tn10 = sdimax < 5f0 ? 0f0 : _pretzsch_tn10(s.density, tt, dia0, d10cur, const_v, pmsdil, pmsdiu)
+        tn10 = clamp(tn10, 0f0, tt); tn10 < 0.1f0 && (tn10 = 0f0)
+        rn = 1f0 - fpow(1f0 - (tt - tn10) / tt, 1f0 / fint)          # morts.f:468 **(1./FINT) → gfortran powf
+        tem_v2 = min(const_v * fpow(d10cur, SDI_EXP), 35000f0) * pmsdil   # morts.f:514 D10**(-1.605)
+        density_on = !(tt <= tem_v2 || rn <= 0f0)
+        if tn10 >= 0.1f0
+            _varmrt!(killed, efftr, temwk2, s, v, t, n, density_on ? max(tt - tn10, 0f0) : bg_tokill)
+        else                                                         # morts.f:559: no VARMRT, the rates of the trees stay
+            for i in 1:n; killed[i] = density_on ? t.tpa[i] : _mort_bg_kill(s, v, t, i, ri_scale, mort_b0, mort_b1, fint, cur_year); end
         end
-        msb_d10 = d10cur                # FVS keeps D10 = the converged input (not the survivor D10N)
+        # NO early exit when the density rate is off: morts.f runs the IPASS QMD-convergence test after EVERY
+        # pass, background or density. A background pass (RN=0 ⇒ TN10=T) still recomputes D10N and, when
+        # |D10-D10N|>0.1, re-enters the loop with D10=D10N — a larger D10 can switch the density rate on in the
+        # next pass (live FVSls_new, LS 18406903010661 cycle 2: 10-pass bg/density limit cycle, final state = pass 10).
+        # recompute the post-mortality QMD (d10n) from the surviving TPA
+        ttn = 0f0; sdr = 0f0
+        for i in 1:n
+            d = t.dbh[i]; d < dthresh && continue
+            pr = t.tpa[i] - killed[i]; pr <= 0f0 && continue
+            bark = _mbark(t.species[i], d, t.height[i])
+            # morts.f:583 — the post-mortality QMD recompute uses the SAME linear
+            # FINT-extrapolated 5-yr G as the entry d10 (line 223). Using the raw
+            # sqrt fint-year growth here instead understates d10n on a 10-yr cycle
+            # (d10n drops below d10), forcing a spurious extra QMD iteration that FVS
+            # does not do (verified vs an instrumented morts.f: FVS cycle-1 = ONE pass,
+            # tn10=516.50). Identical to the old form at fint=5 (both = dg/bark), so
+            # snt01 and every 5-yr scenario stay bit-exact.
+            g = _mort_g(t.diam_growth[i], bark, fint, yr)
+            if zeide
+                sdr += pr * fpow(d + g, 1.605f0)                    # morts.f:588 (D+G)**(1.605)
+            else
+                sdr += pr * (d * d + (2f0 * d * g + g * g))        # morts.f:585-586 D*D+CIOBDS
+            end
+            ttn += pr
+        end
+        d10n = ttn <= 0f0 ? 0f0 : sdi_mean_dbh(zeide, sdr, sdr, ttn)   # morts.f:590/593
+        # morts.f:599 `IF(IPASS .EQ. 10) GO TO 35` precedes the convergence test: the 10th pass keeps its INPUT D10
+        ipass == 10 && break
+        (abs(d10cur - d10n) <= 0.1f0 || d10n <= dia0) && break
+        d10cur = d10n
     end
+    msb_d10 = d10cur                # FVS keeps D10 = the converged input (not the survivor D10N)
 
-    sdimax >= 5f0 && msb_mortality!(killed, s, n, fint, yr, _mbark, const_v, msb_d10, pmsdiu, dthresh)   # sn/morts.f:613-681
+    msb_mortality!(killed, s, n, fint, yr, _mbark, const_v, msb_d10, pmsdiu, dthresh)   # sn/morts.f:613-681
     size_cap_mortality!(killed, s, n, fint, yr, _mbark)      # sn/morts.f:685-699, after VARMRT and before BAMAX
 
     # BAMAX enforcement (morts.f:555-615): if the residual basal area exceeds the

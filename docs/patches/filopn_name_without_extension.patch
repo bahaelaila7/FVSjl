@@ -1,0 +1,78 @@
+diff --git a/base/filopn.f b/base/filopn.f
+index 6c8b903..9eca1f0 100644
+--- a/base/filopn.f
++++ b/base/filopn.f
+@@ -293,7 +293,7 @@ C
+         IF (keywrdfn.NE.' ') THEN
+           I = index(keywrdfn,".k")
+           IF (I == 0) I=index(keywrdfn,".K")
+-          IF (I == 0) I=len_trim(keywrdfn)
++          IF (I == 0) I=len_trim(keywrdfn)+1
+           keywrdfn=TRIM(keywrdfn(:I-1))//"."//trim(sufx)
+ 
+           OPEN(UNIT=ifileref,FILE=TRIM(keywrdfn),
+diff --git a/base/intree.f b/base/intree.f
+index 7aee52c..9a5b87b 100644
+--- a/base/intree.f
++++ b/base/intree.f
+@@ -167,7 +167,7 @@ C  MAKE CORRECTIONS TO DECAY CODE IF NECESSARY
+           IF (RECORD.EQ.' ') GOTO 900
+           II=index(RECORD,".k")
+           IF (II == 0) II=index(RECORD,".K")
+-          IF (II == 0) II=len_trim(RECORD)
++          IF (II == 0) II=len_trim(RECORD)+1
+           RECORD=TRIM(RECORD(:II-1))//".TRE"
+           INQUIRE(FILE=TRIM(RECORD),exist=LCONN)
+           IF (.NOT.LCONN) THEN
+diff --git a/metric/base/filopn.f b/metric/base/filopn.f
+index 3a9507c..97bc68c 100644
+--- a/metric/base/filopn.f
++++ b/metric/base/filopn.f
+@@ -293,7 +293,7 @@ C
+         IF (keywrdfn.NE.' ') THEN
+           I = index(keywrdfn,".k")
+           IF (I == 0) I=index(keywrdfn,".K")
+-          IF (I == 0) I=len_trim(keywrdfn)
++          IF (I == 0) I=len_trim(keywrdfn)+1
+           keywrdfn=TRIM(keywrdfn(:I-1))//"."//trim(sufx)
+ 
+           OPEN(UNIT=ifileref,FILE=TRIM(keywrdfn),
+diff --git a/metric/base/intree.f b/metric/base/intree.f
+index cc88463..5b1ad0a 100644
+--- a/metric/base/intree.f
++++ b/metric/base/intree.f
+@@ -162,7 +162,7 @@ C----------
+           IF (RECORD.EQ.' ') GOTO 900
+           II=index(RECORD,".k")
+           IF (II == 0) II=index(RECORD,".K")
+-          IF (II == 0) II=len_trim(RECORD)
++          IF (II == 0) II=len_trim(RECORD)+1
+           RECORD=TRIM(RECORD(:II-1))//".TRE"
+           INQUIRE(FILE=TRIM(RECORD),exist=LCONN)
+           IF (.NOT.LCONN) THEN
+diff --git a/metric/vbase/sumout.f b/metric/vbase/sumout.f
+index a29cb4b..71420ea 100644
+--- a/metric/vbase/sumout.f
++++ b/metric/vbase/sumout.f
+@@ -105,7 +105,7 @@ C
+           IF (RECORD.NE.' ') THEN
+             II=index(RECORD,".k")
+             IF (II == 0) II=index(RECORD,".K")
+-            IF (II == 0) II=len_trim(RECORD)
++            IF (II == 0) II=len_trim(RECORD)+1
+             RECORD=TRIM(RECORD(:II-1))//".sum"
+             OPEN(UNIT=JSUM2,FILE=TRIM(RECORD),STATUS='replace')
+           ENDIF
+diff --git a/vbase/sumout.f b/vbase/sumout.f
+index 5bd1e61..c8bed4d 100644
+--- a/vbase/sumout.f
++++ b/vbase/sumout.f
+@@ -99,7 +99,7 @@ C
+           IF (RECORD.NE.' ') THEN
+             II=index(RECORD,".k")
+             IF (II == 0) II=index(RECORD,".K")
+-            IF (II == 0) II=len_trim(RECORD)
++            IF (II == 0) II=len_trim(RECORD)+1
+             RECORD=TRIM(RECORD(:II-1))//".sum"
+             OPEN(UNIT=JSUM2,FILE=TRIM(RECORD),STATUS='replace')
+           ENDIF

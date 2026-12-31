@@ -105,7 +105,7 @@ function _adjmai(inspec::Integer, si::Float32, points::Float32)::Float32   # bas
     if inspec >= 300
         inum = 8                                         # FIA ≥300 ⇒ hardwood group 8
     else
-        for i in 1:32                                    # adjmai.f DO 2 I=1,32 (positions 33-36 unsearched)
+        for i in eachindex(_ADJMAI_ISP)                  # so/adjmai.f:71 ends at 32 of the 36: docs/patches/so_adjmai_search_end.patch
             if _ADJMAI_ISP[i] == inspec; inum = _ADJMAI_IMAP[i]; break; end
         end
         inum == 0 && return 0f0                          # illegal site species → no MAI
@@ -165,7 +165,7 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
     # as-read at LSTART) — shared crown_isort, see crown_init.jl.
     isort = crown_isort(s; lstart = lstart)
     p_pccf = s.density.point_ccf
-    rmai = lstart ? _tt_rmai(s) : 0f0                    # RMAI stand constant, only used by the lstart dub
+    rmai = lstart ? p.mai_adj : 0f0                    # RMAI stand constant, only used by the lstart dub
     # #158 dead-heavy over-growth ROOT: FVS crown.f dubs missing crowns in SPECIES-MAJOR order
     # (`DO 70 ISPC=1,MAXSP; DO 60 I3=I1,I2; I=IND1(I3)`), so e.g. AS(sp6) is DUBSCR'd before LP(sp7). The
     # DUBSCR FCR=BACHLO(0,CRSD) draw is REJECTION-sampled with a SPECIES-specific SD, so the tree PROCESSING
@@ -264,13 +264,10 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
         icri > 95 && (icri = 95); (cmult == 1f0 && icri < 10) && (icri = 10); icri < 1 && (icri = 1)
         t.crown_pct[i] = Int32(icri)
     end
-    # tt/crown.f:387-420 DO 79 — cycle-0 dead records. CASE(15,18) crown-length form; else DUBSCR. FVS reads
-    # `TPCCF=PCCF(IITRE)` BEFORE `IITRE=ITRE(I)`, so each record uses the PREVIOUS record's point: the first dead
-    # record the last tree of the species-major live loop (crown.f:217 sets IITRE for every tree), then the prior
-    # dead record's. Reproduced as FVS runs it.
+    # tt/crown.f:387-420 DO 79 — cycle-0 dead records. CASE(15,18) crown-length form; else DUBSCR. TPCCF is
+    # that of the record's own point (docs/patches/tt_crown_dead_point.patch; crown.f:405 reads PCCF(IITRE) before it sets IITRE).
     @label dead79
     if lstart && t.ndead > 0
-        iitre = isempty(order) ? 0 : Int(t.plot_id[order[end]])
         pccf = s.density.point_ccf
         dub_dead_crowns!(s) do i
             sp = Int(t.species[i]); h = t.height[i]
@@ -279,9 +276,9 @@ function crown_ratio_update!(s::StandState, ::Teton; fint::Float32 = 10.0f0, lst
                 cl < 1f0 && (cl = 1f0); cl > h && (cl = h)
                 (k = trunc(Int, (cl / h) * 100f0 + 0.5f0); dbg_any(s) && dbg_crown_hdead!(s, i, cl, k); return k)
             end
-            tpccf = (1 <= iitre <= length(pccf)) ? pccf[iitre] : 0f0
             iitre = Int(t.plot_id[i])
-            icri_round(_tt_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, _tt_rmai(s), s.control.dg_sd, s))
+            tpccf = (1 <= iitre <= length(pccf)) ? pccf[iitre] : 0f0
+            icri_round(_tt_dubscr(s.rng, sp, t.dbh[i], h, s.plot.basal_area, tpccf, s.plot.avg_height, s.plot.mai_adj, s.control.dg_sd, s))
         end
     end
     return s

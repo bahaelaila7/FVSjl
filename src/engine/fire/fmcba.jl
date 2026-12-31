@@ -143,6 +143,16 @@ function _so_htx_fill!(p::FFEParams, k::Int32, d::NTuple{4,Float32})
     p.snag_htx[k] = ntuple(j -> h[j] < 0f0 ? d[j] : h[j], Val(4))
     return
 end
+"""
+DECAYX of species `sp`: the SNAGDCAY card, else the default. SO sets the defaults in the first FMCBA (999 for the forests of California,
+so/fmcba.f:931-982), after the cuts of the first cycle, which FVS computes with -1: docs/patches/so_first_cycle_decayx.patch.
+"""
+function _snag_decayx(s::StandState, sp::Integer)::Float32
+    p = s.fire.params
+    haskey(p.snag_decayx_ovr, Int32(sp)) && return p.snag_decayx_ovr[Int32(sp)]
+    s.variant isa SouthCentralOregon && !p.so_snag_set && !_so_oregon_dk(Int(s.plot.user_forest_code)) && return 999f0
+    return coef_col(s.coef, :snag_decayx)[sp]
+end
 function _so_snag_params!(s::StandState)
     p = s.fire.params
     kodfor = Int(s.plot.user_forest_code)
@@ -292,7 +302,7 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
     tr && east && trl(s, "PERCOV = ", (1f0 - fexp(-totcra / 43560f0)) * 100f0)       # {cs,ls,ne,sn}/fmcba.f, before the warning
     if covtyp == 0
         # fmcba.f "NO INITIAL BASAL AREA" (IYR = IY(1): jl's first FMCBA has no previous cover type) ⇒ RCDSET(2,.TRUE.)
-        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && (rcdset!(s, 2); mr_fmcba_warn!(s))
+        (fs.covtyp == Int32(0) && _fmcba_bare_warns(s)) && (rcdset!(s, 2); mr_fmcba_warn!(s; once = true))
         # IE/KT/EM/BC keep no OLDCOVTYP: the habitat default applies in every bare cycle (ie/fmcba.f:279, kt:228, em:289-303,
         # canada/fire/bc:261).
         covtyp = (fs.covtyp != Int32(0) &&
@@ -506,8 +516,11 @@ function fmcba!(s::StandState; load_dead::Bool = true, vtrip::Bool = false)
             _rates = ((500 <= _kf < 600) || _kf == 701) ? so_california_dkr() : so_adjusted_dkr(_ity)
             fs.params.dkr = _udkr === nothing ? _rates : _dkr_working(_udkr, _rates)
         end
+        s.variant isa Union{InlandEmpire,Kootenai,BritishColumbia} && (fs.user.idryb = ie_dry_class(s))
         fs.fuels_init = true
-        fmfmov_slchng!(s)   # first FMMAIN: FMFMOV runs right after FMCBA's load (X=0 ⇒ SLCHNG=0; OLARGE/OSMALL seeded)
+        # First FMMAIN: FMFMOV follows FMCBA's load (X=0 ⇒ SLCHNG=0; OLARGE/OSMALL seeded). With a PILEBURN or FUELMOVE due in
+        # this cycle, FMTRET and FMFMOV come between (fmmain.f:139, :158, :162), and the caller seeds from what they leave.
+        fs.fmtret_seam_cyc == Int32(s.control.cycle) || fmfmov_slchng!(s)
     end
     return s
 end

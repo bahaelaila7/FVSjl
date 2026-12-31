@@ -7,14 +7,8 @@
 # State = EconCalc (core/state.jl: /ECNCOM/ + /ECONSAVE/). Float32 throughout (Fortran REAL);
 # REAL**INTEGER uses the libgcc __powisf2 square-and-multiply (`_ec_powi`), REAL**REAL glibc powf.
 #
-# FVS quirks reproduced deliberately (faithful, not "fixed"):
-#  * valueHarvest (eccalc.f:207-332) values a harvest ONLY when PCTSPEC set pctMinUnits>0 — the
-#    commercial-harvest branch is nested inside `if (pctMinUnits>0)`; with no PCTSPEC no harvest
-#    cost/revenue is ever accrued (live FVS confirmed: Undiscounted_Cost = annual cost only).
-#  * VAR_PCT costs in valueHarvest read the varHrv* arrays indexed by the PCTVRCST counter
-#    (eccalc.f:227-241), while sevHrvCosts reads varPct* (with varHrvUnits(kw)).
-#  * HRVVRCST writes its supplemental DURATIONS into fixHrvDur(fixHrvCnt,:) (ecin.f:203-205), so
-#    varHrvDur stays 0 (no appreciation) and the last HRVFXCST's durations are overwritten/zeroed.
+# Two faults of FVS are corrected in the valuation of a harvest (docs/FVS_SOURCE_BUGS.md): without PCTSPEC every harvest is a commercial
+# one (docs/patches/eccalc_no_pctspec.patch), and the costs of PCTVRCST are its own (docs/patches/eccalc_pct_costs.patch).
 # =============================================================================
 
 const ECON_TPA_U = 1; const ECON_BF_U = 2; const ECON_FT3_U = 3; const ECON_BFLOG_U = 4; const ECON_FT3LOG_U = 5
@@ -135,12 +129,8 @@ function econ_keyword!(s::StandState, k::AbstractString, r, kr)
         (!r.present[1] || f(1) < 0f0) && return err(:value)
         u = Int(_ifix(f(2))); okunit(u) || return err(:uom)
         sc = rd(5); hi = f(4) > 0f0 ? f(4) : 999f0
-        # ecin.f:203-205: rates → varHrvRate(varHrvCnt,:), DURATIONS → fixHrvDur(fixHrvCnt,:) (always
-        # re-zeroed by ratesAndDurations). varHrvDur stays 0 ⇒ variable harvest costs never appreciate.
-        push!(c.var_hrv, EconVarKw(f(1), Int32(u), f(3), hi, EconSched(copy(sc.rates), zeros(Int32, ECON_MAX_RATES))))
-        isempty(c.fix_hrv) || (c.fix_hrv[end].sched.durs = copy(sc.durs))
-        xe(s, :ecin, 208, r.name, f(1), _EC_UNITS[u], f(3), hi)
-        _ec_rates_echo(s, 142, sc.rates, zeros(Int32, ECON_MAX_RATES), count(>(0), sc.durs))
+        push!(c.var_hrv, EconVarKw(f(1), Int32(u), f(3), hi, sc))      # (ecin.f:205 stores the durations of another card: docs/patches/ecin_hrvvrcst_durations.patch)
+        xe(s, :ecin, 208, r.name, f(1), _EC_UNITS[u], f(3), hi); _ec_rates_echo(s, 142, sc)
     elseif k == "PCTVRCST"
         length(c.var_pct) == ECON_MAX_KEYWORDS && return err(:maxkw)
         f(1) <= 0f0 && return err(:value)
@@ -209,9 +199,7 @@ function econ_keyword!(s::StandState, k::AbstractString, r, kr)
             any_set || return dup()
         elseif isp < 0
             for i in _ec_group_members(s, -isp)
-                # member 0: lbsFt3Amt(0) is the storage of isEconToBe (.TRUE.), so it counts as set; live stops on that
-                # compare (SIGFPE, denormal trap), its builds without traps go on
-                (i == 0 || c.lbs_ft3[i] > 0f0) && (dup(); continue)
+                c.lbs_ft3[i] > 0f0 && (dup(); continue)
                 c.lbs_ft3[i] = f(1); any_set = true
             end
             any_set || return
@@ -239,10 +227,8 @@ function _ec_hrvrvn!(s::StandState, c::EconCalc, r, kr, err, okunit)
     bad(m, fmt) = (xw(s, :ecin, fmt, _EC_WARN, r.name, _nsp2(s, m), _EC_UNITS[u0], dia,
                       kr.record_count); rcdset!(s, 1); false)
     last = (0, 0); k = 0                                            # (spId, units) of the last card stored; the DO variable k
-    # member 0: hrvRev*(0,units,·) and hasRevAmt(0,units) are the storage of (MAXSP,units-1,·)
-    slot(m) = m == 0 ? (nsp, u0 - 1) : (m, u0)
     function add!(m)
-        i, u = slot(m); v = c.rev[i, u]
+        i, u = m, u0; v = c.rev[i, u]
         length(v) >= ECON_MAX_KEYWORDS && return bad(m, 827)
         isp == 0 && c.has_rev_amt[i, u] && return false
         j = findfirst(x -> x.dia == dia, v)
@@ -256,7 +242,6 @@ function _ec_hrvrvn!(s::StandState, c::EconCalc, r, kr, err, okunit)
         for i in 1:nsp; add!(i); end
     elseif isp < 0
         for m in _ec_group_members(s, -isp)
-            m == 0 && u0 == 1 && continue        # unit 1: outside the array; live stops (SIGSEGV in rdpsrt.f)
             add!(m)
         end
     else
@@ -281,15 +266,10 @@ end
 """
     _ec_group_members(s, g)
 
-The members ECIN takes for species group `g`. CONTRL.F77:27 declares ISPGRP(30,92), ecin.f:43 `dimension(10,52) :: ISPGRP`, so
-ISPGRP(g,l) there is element (l-1)*10+g of the 30-row table: the count is right, the "members" are group counts, zeros and the
-members of other groups (upstream issue 115).
+The species of group `g` (ISPGRP, ecin.f:269 and :341). ecin.f:43 declares the table with (10,52) and CONTRL.F77:27 with (30,92), so FVS
+prices other species there (upstream issue 115): docs/patches/ecin_species_group_table.patch.
 """
-function _ec_group_members(s::StandState, g::Int)
-    gr = s.control.sp_groups; ng = length(gr)
-    at(k) = (j = (k - 1) % 30 + 1; c = (k - 1) ÷ 30 + 1; j > ng ? 0 : c == 1 ? length(gr[j]) : c - 1 <= length(gr[j]) ? Int(gr[j][c-1]) : 0)
-    return [at((l - 1) * 10 + g) for l in 2:at(g)+1]
-end
+_ec_group_members(s::StandState, g::Int) = Int.(_spgrp(s, -g))
 
 # ---------------------------------------------------------------------------------------------
 # Activity table helpers (OPFIND/OPGET/OPDONE, OPGET2/OPDON2, OPSTUS/OPGET3 semantics)
@@ -547,7 +527,11 @@ function _ec_appre(amt::Float32, sc::EconSched, t::Integer)
 end
 
 "computePV (eccalc.f:991)."
-@inline _ec_pv(amt::Float32, t::Integer, rate::Float32) = amt <= 0f0 ? 0f0 : amt / _ec_powi(1f0 + rate, t)
+@inline function _ec_pv(amt::Float32, t::Integer, rate::Float32)
+    amt <= 0f0 && return 0f0
+    r = amt / _ec_powi(1f0 + rate, t)
+    return r < floatmin(Float32) ? 0f0 : r          # FVS stops there (docs/patches/livecrash_eccalc_pv_overflow.patch)
+end
 
 "computePNV (eccalc.f:1006) over years 1..endTime."
 function _ec_pnv(c::EconCalc, rate::Float32, endtime::Int)
@@ -586,13 +570,12 @@ function _ec_sev_hrv_costs(c::EconCalc, endtime::Int)
     tot = 0f0
     for (tm, typ, kwf, amt) in c.hrv_cst
         kw = Int(kwf); evnt = Int(tm); cost = 0f0
-        units = kw <= length(c.var_hrv) ? Int(c.var_hrv[kw].units) : 0     # varHrvUnits(kw)
         if typ == ECON_FIX_PCT
             k = c.fix_pct[kw]; cost = _ec_appre_sev(c, amt, k.amt, k.sched, evnt, endtime)
         elseif typ == ECON_FIX_HRV
             k = c.fix_hrv[kw]; cost = _ec_appre_sev(c, amt, k.amt, k.sched, evnt, endtime)
         elseif typ == ECON_VAR_PCT || typ == ECON_VAR_HRV
-            k = typ == ECON_VAR_PCT ? c.var_pct[kw] : c.var_hrv[kw]
+            k = typ == ECON_VAR_PCT ? c.var_pct[kw] : c.var_hrv[kw]; units = Int(k.units)
             a = units == ECON_TPA_U ? amt : units == ECON_BF_U ? amt / 1000f0 :
                 units == ECON_FT3_U ? amt / 100f0 : NaN32
             isnan(a) || (cost = _ec_appre_sev(c, a, k.amt, k.sched, evnt, endtime))
@@ -708,67 +691,63 @@ function econ_calc!(s::StandState, icyc::Int)
         if c.harvest[ECON_TPA_U] > 0f0
             t = begin_year - Int(c.econ_start_year) + 1
             evnt = begin_time
-            if c.pct_min_units > 0
-                if (c.harvest[c.pct_min_units] < c.pct_min_volume) ||
-                   (sqrt(c.dbh_sq / c.harvest[ECON_TPA_U]) < c.pct_min_dbh)       # PCT
-                    is_pct = true
-                    for (i, k) in enumerate(c.fix_pct)
-                        cost, _ = _ec_appre(k.amt, k.sched, t)
-                        pct_cst = pct_cst + cost
-                        c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_FIX_PCT), Float32(i), 1f0)); cst_cnt += 1)
-                    end
-                    for i in 1:length(c.var_pct)
-                        # eccalc.f:227-241: VAR_PCT reads varHrvUnits(i)/varHrvAmt(i)/varHrvRate/Dur(i) (FVS quirk)
-                        vh = i <= length(c.var_hrv) ? c.var_hrv[i] :
-                             EconVarKw(0f0, Int32(0), 0f0, 999f0, EconSched())
-                        amt = 0f0; units = 1f0
-                        vh.units == ECON_TPA_U && (amt = c.pct_tpa[i]; units = 1f0)
-                        vh.units == ECON_BF_U  && (amt = c.pct_bf[i];  units = 1000f0)
-                        vh.units == ECON_FT3_U && (amt = c.pct_ft3[i]; units = 100f0)
-                        cv, _ = _ec_appre(vh.amt, vh.sched, t)
-                        cost = cv / units
-                        if amt > 0f0 && cost > 0f0
-                            pct_cst = pct_cst + amt * cost
-                            c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_VAR_PCT), Float32(i), amt)); cst_cnt += 1)
-                        end
-                    end
-                    ev_set4!(s, 36, pct_cst)                                     # eccalc.f:254 EV_PCTCOST
-                    c.undisc_cost[begin_time] = c.undisc_cost[begin_time] + pct_cst
-                else                                                              # commercial harvest
-                    for (i, k) in enumerate(c.fix_hrv)
-                        cost, _ = _ec_appre(k.amt, k.sched, t)
-                        harv_cst = harv_cst + cost
-                        c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_FIX_HRV), Float32(i), 1f0)); cst_cnt += 1)
-                    end
-                    for (i, k) in enumerate(c.var_hrv)
-                        amt = 0f0; cost = 0f0
-                        cv, _ = _ec_appre(k.amt, k.sched, t)
-                        if k.units == ECON_TPA_U
-                            amt = c.hrv_cost_tpa[i]; cost = cv
-                        elseif k.units == ECON_BF_U
-                            amt = c.hrv_cost_bf[i]; cost = cv / 1000f0
-                        elseif k.units == ECON_FT3_U
-                            amt = c.hrv_cost_ft3[i]; cost = cv / 100f0
-                        end
-                        if amt > 0f0
-                            harv_cst = harv_cst + amt * cost
-                            c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_VAR_HRV), Float32(i), amt)); cst_cnt += 1)
-                        end
-                    end
-                    ev_set4!(s, 33, harv_cst)                                    # eccalc.f:304 EV_HARVCOST
-                    for i in axes(c.rev, 1), j in 1:ECON_MAX_REV_UNITS, k in 1:length(c.rev[i, j])
-                        rv = c.rev_volume[i, j, k]
-                        if rv > 0f0
-                            r = c.rev[i, j][k]
-                            price, _ = _ec_appre(r.price, r.sched, t)
-                            harv_rvn = harv_rvn + rv * price
-                            c.do_sev && (push!(c.hrv_rvn, (Float32(evnt), Float32(i), Float32(j), Float32(k), rv)); rvn_cnt += 1)
-                        end
-                    end
-                    ev_set4!(s, 34, harv_rvn)                                    # eccalc.f:327 EV_HARVREVN
-                    c.undisc_cost[begin_time] = c.undisc_cost[begin_time] + harv_cst
-                    c.undisc_rev[begin_time] = c.undisc_rev[begin_time] + harv_rvn
+            is_pct = c.pct_min_units > 0 && (c.harvest[c.pct_min_units] < c.pct_min_volume ||
+                                             sqrt(c.dbh_sq / c.harvest[ECON_TPA_U]) < c.pct_min_dbh)
+            if is_pct
+                for (i, k) in enumerate(c.fix_pct)
+                    cost, _ = _ec_appre(k.amt, k.sched, t)
+                    pct_cst = pct_cst + cost
+                    c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_FIX_PCT), Float32(i), 1f0)); cst_cnt += 1)
                 end
+                for i in 1:length(c.var_pct)
+                    vh = c.var_pct[i]            # eccalc.f:229-240 reads the costs of HRVVRCST (docs/patches/eccalc_pct_costs.patch)
+                    amt = 0f0; units = 1f0
+                    vh.units == ECON_TPA_U && (amt = c.pct_tpa[i]; units = 1f0)
+                    vh.units == ECON_BF_U  && (amt = c.pct_bf[i];  units = 1000f0)
+                    vh.units == ECON_FT3_U && (amt = c.pct_ft3[i]; units = 100f0)
+                    cv, _ = _ec_appre(vh.amt, vh.sched, t)
+                    cost = cv / units
+                    if amt > 0f0 && cost > 0f0
+                        pct_cst = pct_cst + amt * cost
+                        c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_VAR_PCT), Float32(i), amt)); cst_cnt += 1)
+                    end
+                end
+                ev_set4!(s, 36, pct_cst)                                     # eccalc.f:254 EV_PCTCOST
+                c.undisc_cost[begin_time] = c.undisc_cost[begin_time] + pct_cst
+            else                                                              # commercial harvest
+                for (i, k) in enumerate(c.fix_hrv)
+                    cost, _ = _ec_appre(k.amt, k.sched, t)
+                    harv_cst = harv_cst + cost
+                    c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_FIX_HRV), Float32(i), 1f0)); cst_cnt += 1)
+                end
+                for (i, k) in enumerate(c.var_hrv)
+                    amt = 0f0; cost = 0f0
+                    cv, _ = _ec_appre(k.amt, k.sched, t)
+                    if k.units == ECON_TPA_U
+                        amt = c.hrv_cost_tpa[i]; cost = cv
+                    elseif k.units == ECON_BF_U
+                        amt = c.hrv_cost_bf[i]; cost = cv / 1000f0
+                    elseif k.units == ECON_FT3_U
+                        amt = c.hrv_cost_ft3[i]; cost = cv / 100f0
+                    end
+                    if amt > 0f0
+                        harv_cst = harv_cst + amt * cost
+                        c.do_sev && (push!(c.hrv_cst, (Float32(evnt), Float32(ECON_VAR_HRV), Float32(i), amt)); cst_cnt += 1)
+                    end
+                end
+                ev_set4!(s, 33, harv_cst)                                    # eccalc.f:304 EV_HARVCOST
+                for i in axes(c.rev, 1), j in 1:ECON_MAX_REV_UNITS, k in 1:length(c.rev[i, j])
+                    rv = c.rev_volume[i, j, k]
+                    if rv > 0f0
+                        r = c.rev[i, j][k]
+                        price, _ = _ec_appre(r.price, r.sched, t)
+                        harv_rvn = harv_rvn + rv * price
+                        c.do_sev && (push!(c.hrv_rvn, (Float32(evnt), Float32(i), Float32(j), Float32(k), rv)); rvn_cnt += 1)
+                    end
+                end
+                ev_set4!(s, 34, harv_rvn)                                    # eccalc.f:327 EV_HARVREVN
+                c.undisc_cost[begin_time] = c.undisc_cost[begin_time] + harv_cst
+                c.undisc_rev[begin_time] = c.undisc_rev[begin_time] + harv_rvn
             end
         end
         if c.do_sev && (!isempty(c.hrv_rvn) || !isempty(c.hrv_cst))

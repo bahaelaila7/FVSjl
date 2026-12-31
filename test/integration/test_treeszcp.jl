@@ -39,9 +39,9 @@ _col(r, c) = parse(Float64, r[c])
     #   * The SIZCAP kill P*SIZCAP*FINT/5.0 is 1 ULP BELOW P on some records in FVS (left-to-right Float32), so
     #     a capped record survives with ~2e-7 TPA and is deleted by COMCUP (≤1E-5), not the CUTS-entry TREDEL
     #     (≤1E-10) — the record-order effect that made the endpoint shift once deletion timing was made faithful.
-    #   * htgf.f:292-307 caps each TRIPLED copy's uncapped TEMHTG against HT(ITFN) of its future slot BEFORE
-    #     TRIPLE writes it ⇒ FVS reads what TREDEL left in that static COMMON slot (deterministic, not UB): jl
-    #     keeps that shadow in t.stale_ht.
+    #   * htgf.f:292-307 caps each TRIPLED copy against HT(ITFN) of its future slot BEFORE TRIPLE writes it, so the copy
+    #     escapes the cap. Corrected in FVSjl and in docs/patches/htgf_size_cap_copies.patch; the reference of
+    #     treeszcp_htcap comes from the corrected program.
     for nm in ("treeszcp_nomort", "treeszcp_cap", "treeszcp_htcap")
         if !have(nm); @test_skip "$nm scenario not available"; continue; end
         @testset "$nm" begin
@@ -65,7 +65,7 @@ _col(r, c) = parse(Float64, r[c])
     if have("treeszcp_htcap")
         jl, ft = runjl("treeszcp_htcap")
         @test _col(jl[end], 7) <= 50                # TopHt held well below the uncapped ≈ 79
-        # TopHt every cycle — bit-exact via the stale-slot HT(ITFN) cap (htgf.f:292-307; t.stale_ht).
+        # TopHt every cycle: the copies stay under the cap of their record.
         @test all(_col(jl[i], 7) == _col(ft[i], 7) for i in 1:length(jl))
     end
 end

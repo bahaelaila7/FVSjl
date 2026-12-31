@@ -1,0 +1,11 @@
+--- a/canada/bc/becset.f
++++ b/canada/bc/becset.f
+@@ -728,7 +728,7 @@
+      &            0.0,
+      &            0.0  /
+ 
+-      DATA LKFD / .FALSE.,
++      DATA LKOC / .FALSE.,
+      &            .TRUE.,
+      &            .TRUE.,
+      &            .TRUE.,

@@ -130,7 +130,8 @@ function r9_hahn_nc250(spn::Int, d::Float32, h::Float32, prod01::Bool, mtopp::Fl
 end
 
 # ---- VOLEQ_HONER (honer.f) ---------------------------------------------------------------------------------------------
-# HonerTotalCUFT1/2, HonerMerchCUFT1:3 by SpeciesIndex 1-16
+# HonerTotalCUFT1/2, HonerMerchCUFT1:3, a row for each species of HonerIspecies
+const _HONER_SPECIES = (12, 71, 94, 95, 97, 105, 125, 129, 241, 261, 315, 316, 317, 318, 330, 371, 375, 379, 531, 541, 543, 742, 743, 746, 762, 833, 951, 990, 999)
 const _HONER = (
     (2.139f0, 301.634f0, 0.9352f0, -0.0395f0, -0.8147f0),
     (2.139f0, 301.634f0, 0.9352f0, -0.0395f0, -0.8147f0),
@@ -147,14 +148,29 @@ const _HONER = (
     (1.046f0, 383.972f0, 0.9057f0, -0.0708f0, -0.8375f0),
     (1.046f0, 383.972f0, 0.9057f0, -0.0708f0, -0.8375f0),
     (1.046f0, 383.972f0, 0.9057f0, -0.0708f0, -0.8375f0),
-    (1.449f0, 344.754f0, 0.8778f0, -0.2417f0, -0.5247f0),)
+    (1.449f0, 344.754f0, 0.8778f0, -0.2417f0, -0.5247f0),
+    (2.222f0, 300.373f0, 0.9087f0, -0.3049f0, -0.5107f0),
+    (2.222f0, 300.373f0, 0.9087f0, -0.3049f0, -0.5107f0),
+    (0.959f0, 334.829f0, 0.9057f0, -0.0708f0, -0.8375f0),
+    (0.033f0, 393.336f0, 0.9057f0, -0.0708f0, -0.8375f0),
+    (0.033f0, 393.336f0, 0.9057f0, -0.0708f0, -0.8375f0),
+    (-0.312f0, 436.683f0, 0.9354f0, 0.0957f0, -1.1613f0),
+    (-0.312f0, 436.683f0, 0.9354f0, 0.0957f0, -1.1613f0),
+    (-0.312f0, 436.683f0, 0.9354f0, 0.0957f0, -1.1613f0),
+    (0.033f0, 393.336f0, 0.9057f0, -0.0708f0, -0.8375f0),
+    (1.512f0, 336.972f0, 0.9057f0, -0.0708f0, -0.8375f0),
+    (0.948f0, 401.456f0, 0.9057f0, -0.0708f0, -0.8375f0),
+    (1.046f0, 383.972f0, 0.9057f0, -0.0708f0, -0.8375f0),
+    (1.046f0, 383.972f0, 0.9057f0, -0.0708f0, -0.8375f0),)
 
-# The SELECT CASE. 315 and 318 leave SpeciesIndex unset (honer.f:270), so stock reads the tables at whatever the stack holds; FVSjl takes
-# their rows of the 29-row tables, 11 (striped maple) and 14 (hard maple), which hold the same coefficients
-# (docs/patches/livecrash_nvel_honer_maples.patch).
-_honer_index(s::Int) = s == 12 ? 1 : 89 <= s <= 100 ? 2 : s == 105 ? 3 : s == 129 ? 4 : s == 241 ? 5 : s == 261 ? 6 :
-    s == 316 ? 7 : s == 371 ? 8 : s == 375 ? 9 : s == 531 ? 10 : 540 <= s <= 545 ? 12 : 740 <= s <= 747 ? 13 : s == 762 ? 14 :
-    s in (751, 990, 999) ? 16 : (s == 315 || s == 318) ? 11 : 15
+# The row of the species. A code that is not in HonerIspecies keeps the row of the SELECT CASE (honer.f:227-318). The SELECT CASE numbers
+# groups of species, not the rows of the tables, and FVS uses its number for all codes (315 and 318 have none there, :270):
+# docs/patches/nvel_honer_species_row.patch.
+function _honer_index(s::Int)
+    k = findfirst(==(s), _HONER_SPECIES)
+    k === nothing || return k
+    return 89 <= s <= 100 ? 2 : 540 <= s <= 545 ? 12 : 740 <= s <= 747 ? 13 : s == 751 ? 16 : 15
+end
 
 "Honer 1967, number CxxDVEE."
 function nvel_honer(eq::AbstractString, spp::Int, d::Float32, h::Float32, mtopp::Float32, mtops::Float32)::R9Dvee

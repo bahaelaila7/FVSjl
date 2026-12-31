@@ -1,0 +1,19 @@
+NOTRIPLE
+COMPUTE            0
+A1 = RTPA
+A2 = RTCUFT
+A3 = ATPA
+END
+THINAUTO        2025
+YARDLOSS        2038       0.4       0.5       0.7
+FMIn
+End
+SCREEN
+STATS
+CRNMULT            0       ALL       0.7       0.0      20.0       1.0
+CRNMULT         2013       ALL       1.5       5.0       0.0
+SVS              2.0       0.0
+FMIN
+SVIMAGES         4.0
+SIMFIRE         2035      10.0         1      50.0
+END

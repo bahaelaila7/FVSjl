@@ -426,7 +426,7 @@ function mr_inventory!(s, year::Int, ifint::Int)
     m.before = (d[1], d[2], d[3], _mr_avh(s, ind), d[5])
     (get(m.e, :ppe, false)::Bool || _table_off(s, 1)) || mr_gheads_stand(m.out, s)
     mr_display!(s, year, ifint, 0; lstart = true)
-    pop!(m.e, :fortyp, false) && ffmt(m.out, "(/' ********   WARNING, INITIAL USER INPUT FOREST TYPE DOES NOT MATCH FOREST TYPE CALCULATED BY MODEL')")      # fortyp.f:1146-1153, from DISPLY
+    (told = pop!(m.e, :fortyp_told, false); pop!(m.e, :fortyp, false) && !told) && ffmt(m.out, _FORTYP_WARN)      # fortyp.f:1146-1153, from DISPLY
     pop!(m.e, :svsfull, false) && rpt(s, "(//'********   STAND VISUALIZATION ERROR: TOO MANY OBJECTS')")
     mr_op_inventory!(s)
     m.e[:displayed] = true; pop!(m.e, :fmcba, false) && mr_fmcba_warn!(s)
@@ -441,7 +441,7 @@ function mr_stats_species!(s, species, npt::Int)
     met ? ffmt(io, "(/2X,'SPECIES',T18,'NMV (CU M)',T31,'GTV (CU M)',T52,'TREES',T61,'BASAL AREA',/,'" * "-"^73 * "')") :
           ffmt(io, "(/2X,'SPECIES',T23,'TREES',T35,'BASAL AREA',T52,'CUBIC FEET',T69,'BOARD FEET',T86,'ABOVE GROUND BIOMASS',T113,'ABOVE GROUND CARBON'/,'" * "-"^131 * "')")
     for (sp, tpa, ba, cf, bf, bio, carb) in species
-        nm = (rpad(strip(s.coef.code_alpha[sp]), 4), _nsp2(s, sp))
+        nm = (_jsp4(s, sp), _nsp2(s, sp))
         # NMV is TOTBF taken as cubic feet, where FVS_Stats_Species gets TOTBF*0.
         met ? ffmt(io, "(1X,A4,'=',A4,T18,F10.1,T31,F10.1,T47,F10.1,T61,F10.1)", nm..., bf * FT3PACRE_TO_M3PHA, cf * FT3PACRE_TO_M3PHA, tpa / ACRE_TO_HA, ba * FT2PACRE_TO_M2PHA) :
               ffmt(io, "(1X,A4,'=',A4,T18,F10.1,T35,F10.1,T52,F10.1,T68,F10.1,T96,F10.1,T122,F10.1)", nm..., tpa, ba, cf, bf, bio, carb)
@@ -528,8 +528,9 @@ mr_msb_eff!(s, eff::Float32, temeff::Float32, b::String) =
 mr_fiavbc_warn!(s) = (_mrep(s) !== nothing && s.control.fvb.sumdb != 0 && !s.control.fia_nvb) && _errgro_report(s, 52, 0, 0, 0)
 
 # fire/{v}/fmcba.f: a stand without basal area in the first year gets a default cover type.
-function mr_fmcba_warn!(s)
+function mr_fmcba_warn!(s; once::Bool = false)
     m = _mrep(s); m === nothing && return
+    once && (get(m.e, :fmcba_told, false)::Bool && return; m.e[:fmcba_told] = true)         # the trace runs FMMAIN's first year on a copy as well
     haskey(m.e, :displayed) || (m.e[:fmcba] = true; return)               # SVSTART (fvs.f:343) and FMMAIN come after the inventory's DISPLY
     v = s.variant
     east = v isa Southern || v isa CentralStates || v isa LakeStates || v isa Northeast || v isa Ontario      # ON links ls/fmcba.f
@@ -573,7 +574,7 @@ end
 function _echosum!(s, josum::Int)
     lu = _list_units(s); lu === nothing && return
     m = _mrep(s); p = s.plot; b = IOBuffer(); w = p.sample_weight
-    write_sum_header(b, length(m.sumrows), rpad(first(strip(p.stand_id), 26), 26), rpad(first(p.mgmt_id, 4), 4), w <= 0f0 ? 1f0 : w, variant_code(s.variant), m.date, m.time, Int(p.pi))
+    write_sum_header(b, length(m.sumrows), rpad(first(strip(p.stand_id), 26), 26), rpad(first(p.mgmt_id, 4), 4), w < 0f0 ? 1f0 : w, variant_code(s.variant), m.date, m.time, Int(p.pi))
     for r in m.sumrows; write_sum_row(b, r; metric = _metric_variant(s.variant)); end
     josum in (6, 16, _joregt(s)) || _input_unit(lu.kr, josum) || get!(lu.kr.units, josum, lu.base * ".sum")
     unit_w!(s, josum, "(A)", rstrip(String(take!(b)), '\n'))
@@ -591,6 +592,20 @@ function _oplist_key(v::AbstractVariant, code::Int)
     d = get(_OPLIST_DUMMY, k[1], nothing)
     return d !== nothing && uppercase(variant_code(v)) in d[2] ? (k[1], d[1]) : k
 end
+
+"""
+    parms_to_us!(vals, code or keyword)
+
+metric/base/opfind.f:102-128 and oprdat.f:60: the values of PARMS( ) and of an `.es2` file are metric in BC and ON; they are multiplied
+by 1/X of MCNVRT, the factors with which OPLIST prints the activity. MCDEFECT (215) has the factors of the THINQFA case there
+(metric/base/mcnvrt.f:104); its seventh value is that of the list. SIMFIRE's temperature gets the factor 0.554 without the 32 degrees.
+"""
+function parms_to_us!(vals::Vector{Float32}, code::Integer)
+    x = get(_OPLIST_METRIC_X, code == 215 && length(vals) >= 7 && vals[7] > 1f0 ? -215 : Int(code), nothing); x === nothing && return vals
+    for j in 1:min(length(x), length(vals)); vals[j] *= 1f0 / x[j]; end
+    return vals
+end
+parms_to_us!(vals::Vector{Float32}, kw::AbstractString) = parms_to_us!(vals, _parms_code(kw))
 
 function mr_oplist!(s, lfirst::Bool, iy = _op_iy(s), ncyc::Int = _op_ncyc(s))
     m = _mrep(s); m === nothing && return
@@ -781,7 +796,7 @@ end
 function mr_op_crown!(s)
     _mrep(s) === nothing && return
     # mistoe.f:522 `IF(DMFLAG) CALL MISMRT`: a MISTMORT card due while no host is infected is neither done nor taken
-    (get(_mrep(s).e, :mistoe, -1) == Int(s.control.cycle) && (s.control.dm_flag || (s.variant isa BritishColumbia && !_bc_newsi(s)))) &&
+    (get(_mrep(s).e, :mistoe, -1) == Int(s.control.cycle) && s.control.dm_flag) &&
         op_done_all!(s, Int(current_cycle_year(s)), 2003)
     t = s.trees; live = t.n > 0 && any(i -> t.tpa[i] > 0f0, 1:t.n)         # crown.f returns first when ITRN = 0 or TPROB ≤ 0
     live && for i in 1:op_find!(s, 81); op_done!(s, i, op_get(s, i)[2]); end
@@ -814,6 +829,7 @@ function mr_op_plants!(s)
         (_, idt, p) = op_get(s, i)
         ((length(p) >= 2 ? p[2] : 0f0) <= 0.001f0 || (length(p) >= 3 ? p[3] : 0f0) <= 0.001f0) && (op_del!(s, i); continue)
         mode = true; k = Int(o.iptodo[i])
+        1f0 <= p[1] < nspecies(s.variant) + 1 || (op_del!(s, i); continue)       # estab.f:438 no such species: cancelled
         push!(ops, (k, Int(o.iseq[k]), o.phase[k], unsafe_trunc(Int, p[1])))
         op_done!(s, i, idt)
     end

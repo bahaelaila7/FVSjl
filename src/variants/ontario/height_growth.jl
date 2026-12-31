@@ -192,6 +192,7 @@ function on_cratet_dead_density(s::StandState; converted::Bool = false)
         converted || _convert_dg_input!(s); _backdate_dbh!(s)
         wk3, t.dbh[1:n] = t.dbh[1:n], wk3; t.diam_growth[1:n] = dg_in
     end
+    n == 0 && empty!(ord)                          # no living trees: SETUP leaves ITRN at 0 (setup.f:26) and DENSE passes over the dead records too
     tsumd2 = 0f0; tprob = 0f0; bat = 0f0
     @inbounds for j in ord
         p = j > n ? dead_prob(s, j, n) : t.tpa[j]

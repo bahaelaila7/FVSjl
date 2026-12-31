@@ -144,12 +144,11 @@ function wc_dgcons!(s::StandState)
                                       WC_DGSITE[j]), sasp, x)
         end
     end
-    # wc/dgf.f DGCONS: `ATTEN(JSPC)=OBSERV(JSPC)` — written at the GROUP index, but dgdriv.f:364 reads
-    # XNOB=ATTEN(ISPC) by SPECIES. So species isp pooling weight = OBSERV(isp) iff isp is some group's
-    # index, else the never-written COMMON 0. Faithful to that indexing (it is what FVS runs). ATTEN pools the
-    # calibrated DG residual SD with the base SIGMAR (dgdriv.f:554); absent, SIGMA was the raw sample SD.
+    # ATTEN(ISPC)=OBSERV(JSPC), the number of observations behind the species' equation, as ca/dgf.f and oc/dgf.f have it and
+    # dgdriv.f:364 reads it (docs/patches/dgf_atten_species_index.patch; wc/dgf.f:522 stores it under the equation's number).
+    # It weighs the base SIGMAR against the stand's own residuals (dgdriv.f:554).
     @inbounds for isp in 1:39
-        c.atten[isp] = isp in WC_MAPSPC ? WC_OBSERV[isp] : 0f0
+        c.atten[isp] = WC_OBSERV[WC_MAPSPC[isp]]
     end
     apply_ldcor2_dgcon!(s, (17,))   # wc/dgf.f:534-540: READCORD/REUSCORD (LDCOR2) ⇒ DGCON += ALOG(COR2)
     return s

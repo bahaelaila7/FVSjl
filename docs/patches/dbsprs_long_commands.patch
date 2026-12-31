@@ -1,0 +1,13 @@
+diff --git a/dbsqlite/dbsprs.f b/dbsqlite/dbsprs.f
+index 848eeba..924558d 100644
+--- a/dbsqlite/dbsprs.f
++++ b/dbsqlite/dbsprs.f
+@@ -15,7 +15,7 @@ C             DELIMSTR - THE DELIMITER THAT THE STRING IS TOKENIZED ON
+ C
+ 
+       CHARACTER(LEN=*) SOURCE,TOKEN,DELIMSTR
+-      CHARACTER*1000 SAVESTR
++      CHARACTER(LEN=LEN(SOURCE)) SAVESTR
+       INTEGER ISTART,ILEN,IDLEN,IBEGPOS,IENDPOS
+ 
+       TOKEN=' '

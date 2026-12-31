@@ -588,7 +588,7 @@ end
 @inline _dm_effects_variant(v)::Bool = _ie_mis_variant(v) || v isa BritishColumbia
 # BC: misin0.f:86 MISFLG=.TRUE. by default (only MISTOFF clears it), so misdam.f:63-79 loads IMIST from damage codes
 # 30-34 with no MISTOE/NEWSPRED keyword, and MISHGF/MISDGF/MISMRT act on it. MEASURED FVSbc (DB relink, tiered
-# YSM029-265 none): every DM-damaged Pl's 2028 HtG is 0 live (misintbc.f never sets HGPDMR ⇒ MISHGF 0), undamaged exact.
+# YSM029-265 none).
 # The base mistoe.f MISTOE (DMR spread + MISINF + MISMRT) runs for the N-Rockies Wykoff group and for BC: canada/bc's
 # mistoe.f is the base one plus a NEWSI branch (NEWSI = NEWMOD .AND. MISFLG ⇒ DMTREG/DMMDMR replace the spread, DMFLAG
 # stays .FALSE. ⇒ no MISMRT). So BC without NEWSPRED runs the base spread/MISMRT on the damage-code DMR.
@@ -650,9 +650,9 @@ variants whose live HGPDMR is not all 1.0 carry an HGP table (_mis_hgp); everyon
     m = @inbounds hgp[dmr + 1, sp]
     return m > 1f0 ? 1f0 : (m < 0f0 ? 0f0 : m)
 end
-# BC: canada/bc misintbc.f loads MISFIT/DGPDMR/PMCSP only — HGPDMR (COMMON, zero-initialized) is never set, so
-# mishgf.f:… MISHGF = HGPDMR(ISPC,IDMR+1) = 0 for every infected record: an infected BC tree gets no large-tree HTG.
-const BC_MIS_HGP = zeros(Float32, 7, 15)
+# BC: 1.0 for every species, as in the other variants (docs/patches/misintbc_height_growth.patch: FVS leaves the table at 0,
+# so an infected tree gets no height growth).
+const BC_MIS_HGP = ones(Float32, 7, 15)
 @inline _mis_hgp(v) = v isa WestSierra ? WS_MIS_HGP : v isa CentralCalifornia ? CA_MIS_HGP :
                       v isa BritishColumbia ? BC_MIS_HGP : v isa OregonCoast ? OC_MIS_HGP : nothing
 

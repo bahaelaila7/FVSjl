@@ -1,0 +1,682 @@
+diff --git a/acd/morts.f b/acd/morts.f
+index 80e98a3..9fb1616 100644
+--- a/acd/morts.f
++++ b/acd/morts.f
+@@ -76,6 +76,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       REAL PRM(6)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL PMSC(4),PMD(4)
+       INTEGER IMAPCS(96),IMAPLS(68),IMAPNE(108)
+@@ -149,6 +150,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/ak/morts.f b/ak/morts.f
+index bc768a7..f6caa3a 100644
+--- a/ak/morts.f
++++ b/ak/morts.f
+@@ -98,6 +98,7 @@ C----------
+       REAL WKIT2,G1(MAXTRE)
+       REAL BAA,TA,SD2SQA,SUMDR10A,DQ10A,SDIA,CIOBDS1(MAXTRE)
+       REAL WKII(MAXTRE),PTBAL
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2),PASS
+       INTEGER NTODO,I,NP,IACTK,IDATE,ISPCC,IS,ISPC,I1,I2,I3,IP
+       INTEGER IDMFLG,ITODO,KPOINT,KBIG,IGRP,IULIM,IG,IX,J
+@@ -177,6 +178,18 @@ C---------
+           CALL OPDONE(I,IY(ICYC))
+           ISPCC=IFIX(PRM(1))
+           IF (ISPCC.EQ.0) GOTO 2
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 9
++      ENDIF
+           XMMULT(ISPCC)=PRM(2)
+           XMDIA1(ISPCC)=PRM(3)
+           XMDIA2(ISPCC)=PRM(4)
+diff --git a/bm/morts.f b/bm/morts.f
+index fd5132c..13f74bb 100644
+--- a/bm/morts.f
++++ b/bm/morts.f
+@@ -90,6 +90,7 @@ C----------
+ C
+       LOGICAL DEBUG,LINCL
+ C
++      INTEGER KGR,KSPG
+       INTEGER I,I1,I2,I3,IACTK,IDATE,IDMFLG,IG,IGRP,IP,IPASS,IPATH,IS
+       INTEGER ISPC,ISPCC,ITODO,IULIM,IX,J,KBIG,KNT,KNT2,KPOINT
+       INTEGER NP,NTODO
+@@ -163,6 +164,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=INT(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/ca/morts.f b/ca/morts.f
+index 736ef45..a4f636e 100644
+--- a/ca/morts.f
++++ b/ca/morts.f
+@@ -76,6 +76,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       REAL PRM(6)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL PMSC(7),PMD(7)
+       INTEGER IBGMAP(MAXSP)
+@@ -147,6 +148,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/canada/bc/morts.f b/canada/bc/morts.f
+index 5837036..e510ce1 100644
+--- a/canada/bc/morts.f
++++ b/canada/bc/morts.f
+@@ -78,6 +78,7 @@ C
+ C     P_MD  - NUMBER OF SETS OF SITE SERIES COEFFICIENTS
+ C     P_SS  - MAXIMUM NUMBER OF SITE SERIES PER COEFFICIENT SET
+ C
++      INTEGER KGR,KSPG
+       INTEGER   P_MD,P_SS
+       PARAMETER (P_MD  =  1)
+       PARAMETER (P_SS  = 30)
+@@ -401,6 +402,18 @@ C---------
+         CALL OPDONE(I,IY(ICYC))
+         ISPCC = IFIX(PRM(1))
+         IF (ISPCC.EQ.0) GOTO 2
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 9
++      ENDIF
+         XMMULT(ISPCC) = PRM(2)
+         XMDIA1(ISPCC) = PRM(3)
+         XMDIA2(ISPCC) = PRM(4)
+diff --git a/canada/on/morts.f b/canada/on/morts.f
+index cdd3960..ec68716 100644
+--- a/canada/on/morts.f
++++ b/canada/on/morts.f
+@@ -83,6 +83,7 @@ C           OF TREE MORTALITY (TREES/ACRE).
+ 
+       LOGICAL DEBUG,LINCL
+ 
++      INTEGER KGR,KSPG
+       INTEGER I,IACTK,IDATE,IDMFLG,IG,IGRP,INDX,INDX_BA
+       INTEGER IP,IPASS,IPATH,IS,ISPC,ISPCC,ITODO,IULIM,IX,I1,I2,I3
+       INTEGER J,KBIG,KNT,KNT2,KPOINT
+@@ -193,6 +194,18 @@ C     PROCESS MORTMULT KEYWORD.
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/ci/morts.f b/ci/morts.f
+index bd9e4ef..8a9df27 100644
+--- a/ci/morts.f
++++ b/ci/morts.f
+@@ -70,6 +70,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       LOGICAL DEBUG,LINCL
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2),IPDG(30,11),IPDG2(30,11),MAPFOR(6),MIFOR
+       INTEGER I1,I2,I3,IP,IDMFLG,ITODO,KPOINT,KBIG,IGRP,IULIM,IG
+       INTEGER IX,IPT,IPT2,ISPC,J,I,NTODO,NP,IACTK,IDATE,ISPCC,IS
+@@ -215,6 +216,18 @@ C---------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC.EQ.0) GOTO 2
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 9
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/cr/morts.f b/cr/morts.f
+index 50b489b..14d24be 100644
+--- a/cr/morts.f
++++ b/cr/morts.f
+@@ -74,6 +74,7 @@ C        P -- NUMBER OF TREES PER ACRE REPRESENTED BY A TREE.
+ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2),IBGMAP(MAXSP),J,IX,IG,IULIM,IGRP,KBIG,KPOINT
+       INTEGER IP,ITODO,KNT2,IDMFLG,KSPC,IPATH,IS,I1,I2,I3,ISPC
+       INTEGER KNT,NTODO,I,NP,IACTK,IDATE,ISPCC,IPASS
+@@ -148,6 +149,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/ec/morts.f b/ec/morts.f
+index 5ca6700..9ff2941 100644
+--- a/ec/morts.f
++++ b/ec/morts.f
+@@ -75,6 +75,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       LOGICAL DEBUG,LINCL
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       INTEGER IDMFLG,KNT,NTODO,I,NP,IACTK,IDATE,ISPCC,IPASS
+       INTEGER I1,I2,I3,IS,IPATH,KNT2,ISPC,ITODO,IP
+@@ -213,6 +214,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/em/morts.f b/em/morts.f
+index 0836d25..dd3a912 100644
+--- a/em/morts.f
++++ b/em/morts.f
+@@ -86,6 +86,7 @@ C      RN   = TREES/ACRE LOSS EXPRESSED AS PER YEAR LOSS
+ C----------
+       LOGICAL DEBUG,LINCL
+       REAL PRM(6),BA10,TB,TTB,RZ,DSUM,WPROB,AVED,RELDBH,DGT,POTENT,RIPP
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL PMSC(MAXSP),PMD(MAXSP),PMDSQ(MAXSP)
+       REAL T85D0,T55D0,T55D10,TMD10,TN10,TEM,D55M,T55M,D85M,T85M
+@@ -264,6 +265,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/ie/morts.f b/ie/morts.f
+index a6ac91e..bbc94c6 100644
+--- a/ie/morts.f
++++ b/ie/morts.f
+@@ -74,6 +74,7 @@ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       LOGICAL DEBUG,LINCL
+       REAL PMSC(MAXSP),PRM(6)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL POT(54)
+       INTEGER IPDG(30,11),IPDG2(30,11)
+@@ -164,6 +165,18 @@ C---------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC.EQ.0) GOTO 2
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 9
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/kt/morts.f b/kt/morts.f
+index 61972f3..a09b9b3 100644
+--- a/kt/morts.f
++++ b/kt/morts.f
+@@ -68,6 +68,7 @@ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       LOGICAL DEBUG,LINCL
+       REAL PMSC(MAXSP),PRM(6)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL POT(54)
+       INTEGER IPDG(30,11),IPDG2(30,11)
+@@ -159,6 +160,18 @@ C---------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC.EQ.0) GOTO 2
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 9
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/nc/morts.f b/nc/morts.f
+index 169247d..f87ea4a 100644
+--- a/nc/morts.f
++++ b/nc/morts.f
+@@ -76,6 +76,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       REAL PRM(6)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL PMSC(MAXSP),PMD(MAXSP)
+       INTEGER J,IX,IG,IULIM,IGRP,KBIG,KPOINT,IP,ITODO,KNT2,IDMFLG
+@@ -140,6 +141,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/oc/morts.f b/oc/morts.f
+index 89c61d3..fae262f 100644
+--- a/oc/morts.f
++++ b/oc/morts.f
+@@ -90,6 +90,7 @@ C     TN10 -- PREDICTED TREES/ACRE AT THE END OF THE CYCLE
+ C       RN -- TREES/ACRE LOSS EXPRESSED AS PER YEAR LOSS
+ C----------
+       LOGICAL DEBUG,LINCL
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       INTEGER IBGMAP(MAXSP)
+       INTEGER IDMFLG,KNT,NTODO,I,NP,IACTK,IDATE,ISPCC,IPASS
+@@ -152,6 +153,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/op/morts.f b/op/morts.f
+index c99b7ad..12a33be 100644
+--- a/op/morts.f
++++ b/op/morts.f
+@@ -87,6 +87,7 @@ C----------
+       LOGICAL DEBUG,LINCL
+       REAL PMSC(MAXSP),PRM(6),PSP(MAXSP),BM0(MAXSP)
+       REAL BM1(MAXSP),BM2(MAXSP),BM3(MAXSP),BM4(MAXSP),BM5(MAXSP)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2),MORTMAP(39),PASS,MCLASS(MAXSP),ACLASS
+       REAL CREDIT,TEMP,XMORE,VLOS,PRES,XCHECK,X,RIP
+       REAL DGT,RELDBH,WKI,D1,D2,XMORT,AVED,WPROB,DSUM
+@@ -215,6 +216,18 @@ C---------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC.EQ.0) GOTO 2
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 9
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/sn/morts.f b/sn/morts.f
+index 4301988..99d8e54 100644
+--- a/sn/morts.f
++++ b/sn/morts.f
+@@ -76,6 +76,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       REAL PRM(6)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL PMSC(MAXSP),PMD(MAXSP)
+       REAL CREDIT,TEMP,XMORE,ADJFAC,QMDNEW,BANEW,TNEW,DQ10N,SD2SQN
+@@ -166,6 +167,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/so/morts.f b/so/morts.f
+index 16d389d..8e3158e 100644
+--- a/so/morts.f
++++ b/so/morts.f
+@@ -81,6 +81,7 @@ C 21=WA, 22=RA, 23=BM, 24=AS, 25=CW, 26=CH, 27=WO, 28=WI, 29=GC,  30=MC,
+ C 31=MB, 32=OS, 33=OH
+ C----------
+       REAL PRM(6),PMSC(MAXSP),PMD(MAXSP)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       INTEGER IDMFLG,KNT,NTODO,I,NP,IACTK,IDATE,ISPCC,IPASS
+       INTEGER I1,I2,I3,IS,IPATH,KNT2,ISPC,ITODO,IP
+@@ -149,6 +150,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/tt/morts.f b/tt/morts.f
+index 0a91736..8e1dec8 100644
+--- a/tt/morts.f
++++ b/tt/morts.f
+@@ -78,6 +78,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       LOGICAL DEBUG,LINCL
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       INTEGER KNT,NTODO,I,NP,IACTK,IDATE,ISPCC,IPASS,ISPC,I1
+       INTEGER I2,I3,IS,IPATH,IDMFLG,KNT2,ITODO,KPOINT,KBIG,IGRP,IULIM
+@@ -168,6 +169,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/ut/morts.f b/ut/morts.f
+index 7f7f882..04fbe84 100644
+--- a/ut/morts.f
++++ b/ut/morts.f
+@@ -77,6 +77,7 @@ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       LOGICAL DEBUG,LINCL
+       REAL PRM(6)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL PMSC(MAXSP),PMD(MAXSP)
+       REAL TMD0,T85D0,T55D0,TMD10,T85D10,T55D10,TN10,TEM,D55M,T55M
+@@ -155,6 +156,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/vls/morts.f b/vls/morts.f
+index 8ebd5c0..cc34e10 100644
+--- a/vls/morts.f
++++ b/vls/morts.f
+@@ -76,6 +76,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       REAL PRM(6)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       REAL PMSC(4),PMD(4)
+       INTEGER IMAPCS(96),IMAPLS(68),IMAPNE(108)
+@@ -147,6 +148,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/vwc/morts.f b/vwc/morts.f
+index 2218e7b..ccdeb5e 100644
+--- a/vwc/morts.f
++++ b/vwc/morts.f
+@@ -77,6 +77,7 @@ C----------
+       LOGICAL DEBUG,LINCL
+       REAL PMSC(MAXSP),PRM(6),PSP(MAXSP),BM0(MAXSP)
+       REAL BM1(MAXSP),BM2(MAXSP),BM3(MAXSP),BM4(MAXSP),BM5(MAXSP)
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2),MORTMAP(39),PASS,MCLASS(MAXSP),ACLASS
+       REAL CREDIT,TEMP,XMORE,VLOS,PRES,XCHECK,X,RIP
+       REAL DGT,RELDBH,WKI,D1,D2,XMORT,AVED,WPROB,DSUM
+@@ -199,6 +200,18 @@ C---------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC.EQ.0) GOTO 2
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 9
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)
+diff --git a/ws/morts.f b/ws/morts.f
+index 9b83faf..48e7464 100644
+--- a/ws/morts.f
++++ b/ws/morts.f
+@@ -76,6 +76,7 @@ C      WKI -- SCALAR USED FOR CALCULATION AND TEMPORARY STORAGE
+ C             OF TREE MORTALITY (TREES/ACRE).
+ C----------
+       LOGICAL DEBUG,LINCL
++      INTEGER KGR,KSPG
+       INTEGER MYACTS(2)
+       INTEGER IDMFLG,KNT,NTODO,I,NP,IACTK,IDATE,ISPCC,IPASS
+       INTEGER I1,I2,I3,IS,IPATH,KNT2,ISPC,ITODO,IP
+@@ -221,6 +222,18 @@ C-----------
+       CALL OPDONE(I,IY(ICYC))
+       ISPCC=IFIX(PRM(1))
+       IF(ISPCC .EQ. 0)GO TO 21
++      IF(ISPCC .LT. 0)THEN
++C----------
++C  A SPECIES GROUP: EACH SPECIES OF THE GROUP.
++C----------
++        DO KGR=2,ISPGRP(-ISPCC,1)+1
++          KSPG=ISPGRP(-ISPCC,KGR)
++          XMMULT(KSPG)=PRM(2)
++          XMDIA1(KSPG)=PRM(3)
++          XMDIA2(KSPG)=PRM(4)
++        ENDDO
++        GO TO 24
++      ENDIF
+       XMMULT(ISPCC)=PRM(2)
+       XMDIA1(ISPCC)=PRM(3)
+       XMDIA2(ISPCC)=PRM(4)

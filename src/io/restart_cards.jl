@@ -100,10 +100,12 @@ function _act_prm(c::FvsCommon, i::Int, met::Bool)::Vector{Float32}
     return q
 end
 
+"The string from CACT(k) to the next zero byte (opcact.f)."
+_cact(c::FvsCommon, k::Int)::String = (a = vec(c[:CACT]); String(a[k:findnext(iszero, a, k)-1]))
 "The SQL command from CACT(k) on, in records of at most 120 characters."
 function _sql_lines(c::FvsCommon, k::Int)::Vector{String}
     k > 0 || return [";"]
-    a = vec(c[:CACT]); t = String(a[k:findnext(iszero, a, k)-1]); r = String[]
+    t = _cact(c, k); r = String[]
     while length(t) > 120
         i = findprev(i -> t[i] == ' ' && t[i-1] != ' ' && t[i+1] != ' ', 2:119, 118); i === nothing && break
         push!(r, t[1:i]); t = t[i+2:end]
@@ -127,7 +129,9 @@ function _act_cards(c::FvsCommon, i::Int, met::Bool)::Tuple{String,Vector{String
         t = _expr_text(c, -a); r = _wrap(t, 60)
         return (b, [rpad(rpad(kw, 10) * lpad(date, 10), 20) * r[1]; r[2:end]])
     end
+    k == 432 && c[:IACT][i, 5] == 0 && return ("", String[])                          # ADDTREES: its command line on the next record
     q = _act_prm(c, i, met); f = Any[date; q]
+    k == 432 && return (b, [_card(kw, f...), _cact(c, Int(c[:IACT][i, 5]))])
     if k == 216 || k == 215; f = Any[date; q[1:min(end, 6)]]                        # MCDEFECT, BFDEFECT
     elseif k == 120 && !isempty(q) && q[1] == 0f0; f[2] = ""                         # SETSITE without a habitat type: a 0 on the card is a code
     elseif k in _CARD_NODATE; f = Any[q...]
@@ -173,6 +177,7 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     done() = put("", String[])
     for i in 1:Int(val(c, :IMGL))-1; put(_act_cards(c, i, met)...); end
     done()
+    val(c, :LBSETS) != 0 && Int(val(c, :LENSLS)) > 0 && append!(out, ["SPLABEL"; _wrap(first(fstr(c, :SLSET), Int(val(c, :LENSLS))))])
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for e in 1:Int(val(c, :IEVT))-1
         push!(out, _card("IF", c[:IEVNTS][e, 3])); k0 = Int(c[:IEVNTS][e, 1])
@@ -189,7 +194,7 @@ function _cards_events(c::FvsCommon, met::Bool)::Vector{String}
     return out
 end
 
-"The place of the codes of each COMPUTE and IF, and the malformed expressions: an IF without a proper one runs what stands in IEVCOD (`EvLeft`)."
+"The place of the codes of each COMPUTE and IF, and the malformed expressions: an IF without a proper one never happens (`EvLeft`)."
 function _exact_exprs!(c::FvsCommon, s::StandState)
     x = s.control; a = c[:IACT]; P = c[:PARMS]; k = 0; cod = _opcom(s).codes
     function expr(i, d)
@@ -202,7 +207,7 @@ function _exact_exprs!(c::FvsCommon, s::StandState)
     end
     g = 1; ng = Int(val(c, :IEVA)) - 1
     for (e, q) in enumerate(x.conditionals)
-        k0 = Int(c[:IEVNTS][e, 1]); (q.cond isa EvLeft || c[:IEVCOD][k0] == 0 || _malformed(c, k0) !== nothing) && (q.cond = EvLeft(k0)); leg = 0      # 0: what EVCOMP has rejected was behind ICOD, where the file ends
+        k0 = Int(c[:IEVNTS][e, 1]); (q.cond isa EvLeft || c[:IEVCOD][k0] == 0 || _malformed(c, k0) !== nothing) && (q.cond = EvLeft(k0); c[:IEVNTS][e, 2] = q.posted = _EV_NEVER); leg = 0      # 0: what EVCOMP has rejected was behind ICOD, where the file ends
         cod[q.cond] = (k0, _codes_at(c, k0))
         while g <= ng && c[:IEVACT][g, 1] == e
             leg += 1; l = Int(c[:IEVACT][g, 4]) > 0 && leg <= length(q.legs) ? Int(c[:IEVACT][g, 4]) + 1 : 0
@@ -230,7 +235,7 @@ function _exact_acts!(c::FvsCommon, s::StandState)
         end
         a[i, 1] == 2506 && s.fire !== nothing && for (k, e) in enumerate(s.fire.fire_schedule); e[1] == d && (s.fire.fire_schedule[k] = map(exact, e)); end
         a[i, 1] == 2538 && s.fire !== nothing && for (k, e) in enumerate(s.fire.fuelmodl); e[1] == d && (s.fire.fuelmodl[k] = (e[1], [(m, exact(w)) for (m, w) in e[2]])); end
-        s.fire !== nothing && for e in s.fire.user.acts; e.code == a[i, 1] && e.date == d && all(near(z, w) || z == w for (z, w) in zip(e.params, q)) && (for j in 1:min(length(q), length(e.params)); e.params[j] = q[j]; end); end
+        s.fire !== nothing && for e in s.fire.user.acts; e.code == a[i, 1] && (e.date == d || e.code in _CARD_NODATE) && all(near(z, w) || z == w for (z, w) in zip(e.params, q)) && (for j in 1:min(length(q), length(e.params)); e.params[j] = q[j]; end); end
         length(q) >= 2 && for (k, e) in enumerate(x.multipliers)
             (e.year == d && e.species == trunc(Int32, q[1]) && (near(e.value, q[2]) || length(q) >= 4 && (near(e.d1, q[3]) || near(e.d2, q[4])))) || continue
             x.multipliers[k] = GrowthMultiplier(e.kind, e.year, e.species, near(e.value, q[2]) ? q[2] : e.value, length(q) >= 4 && near(e.d1, q[3]) ? q[3] : e.d1, length(q) >= 4 && near(e.d2, q[4]) ? q[4] : e.d2, e.oneshot)

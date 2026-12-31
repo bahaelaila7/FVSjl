@@ -136,10 +136,10 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
     pl = p.pct_sdimax_mort_lo > 0f0 ? p.pct_sdimax_mort_lo : 0.55f0; pu = _dbg_pmsdiu(s)
     bk(i) = variant_bratio(s, t.species[i], t.dbh[i], t.height[i])
     gr(i) = (t.diam_growth[i] / bk(i)) * (fint / yr)
-    T = 0f0; sq0 = 0f0; sq1 = 0f0; r0 = 0f0; r1 = 0f0
+    T = 0f0; sq0 = 0f0; sq1 = 0f0; r0 = 0f0; r1 = 0f0; g1 = 0f0
     for i in ord
         d = t.dbh[i]; lo(d) && continue
-        g = gr(i); pr = t.tpa[i]
+        g = gr(i); pr = t.tpa[i]; g1 = g
         sq1 += pr * (d * d + (2f0 * d * g + g * g)); sq0 += pr * fpow(d, 2f0)
         z && (r1 += pr * fpow(d + g, 1.605f0); r0 += pr * fpow(d, 1.605f0))
         T += pr
@@ -164,7 +164,7 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
     ham = em || tt_ ? dbg_ham(s, v) : nothing
     treeit = 0f0; knt = 0; ipass = 0; tn = 0f0; cepmsb = 0f0; cst = 0f0; q1n = 0f0; dr1n = 0f0
     qmsb = c.msb_slope != 0f0 ? c.msb_qmd : 999f0; slm = c.msb_slope; b0v, b1v = _morts_pm(s, v)
-    smo = oc && s.calib.op_org_ran && length(s.calib.op_mortexp) == n ? sum(view(s.calib.op_mortexp, 1:n)) : 0f0
+    smo = oc && s.calib.op_org_ran && length(s.calib.op_mortexp) == n ? _sum_in_order(view(s.calib.op_mortexp, 1:n)) : 0f0
     bamax = 0f0; rip = 0f0; rn = 0f0; tn10 = 0f0; dlast = 0f0; sx = 0f0
     while true
         delt = 0.005454154f0 * d10 * d10 * T - ba
@@ -183,8 +183,8 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         end
         nul = _mrep(s).out; _mrep(s).out = io; dbg_sdical!(s, 0); _mrep(s).out = nul
         bamax = bm0; sx = clim_sdical_xmax(s, sx0, fint); cst = sx / 0.02483133f0
+        v isa EastCascades && rptl(s, "SDIMAX,BAMAX= ", sx, bamax)              # ec/morts.f:387
         rptl(s, "SDIMAX,CONST,BAMAX= ", sx, cst, bamax)
-        v isa EastCascades && rptl(s, "SDIMAX,BAMAX= ", sx, bamax)
         if sx < 5f0
             tn10 = 0f0
         else
@@ -234,14 +234,14 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         rn = 1f0 - fpow(1f0 - ((T - tn10) / T), 1f0 / fint)
         rptl(s, "TESTMORTS, RN=", rn, "T=", T, "TN10=", tn10)
         oc && rptl(s, " IN MORTS SMORMT= ", smo)
-        k = 1; g = 0f0; reld = 0f0
+        k = 1; g = g1; reld = 0f0                                  # G of the last tree above (em/morts.f:322) until a tree sets it
         while k <= n
             sp = Int(t.species[ord[k]]); b0 = b0v[sp]; b1 = b1v[sp]
             while k <= n && Int(t.species[ord[k]]) == sp
                 i = ord[k]; k += 1; pr = t.tpa[i]; wk2[i] = 0f0; pr <= 0f0 && continue
                 d = t.dbh[i]; wki = 0f0
                 if oc && smo > 0f0
-                    wk2[i] = s.calib.op_mortexp[i]; wki = min(wk2[i], pr)
+                    wki = min(s.calib.op_mortexp[i], pr); wk2[i] = wki
                     rptl(s, " IN MORTS I,ISPC,D,WK2,IORG= ", i, sp, d, wk2[i], s.calib.op_iorg[i])
                 elseif (em && !_em_orig_species(sp)) || (tt_ && sp == 10)
                     d, g, reld, wki, rip = dbg_ham_rate(s, v, ham, i, sp, b0, aved, rz, bamax, ic, fint)
@@ -283,7 +283,7 @@ function _dbg_morts!(s, v, fint::Float32, D::Bool, io::IOBuffer)
         tn = 0f0; s1 = 0f0; sr = 0f0; ipass += 1
         for i in 1:n
             d = t.dbh[i]; lo(d) && continue
-            g_ = gr(i); x = t.tpa[i] - wk2[i]
+            g_ = gr(i); x = t.tpa[i] - wk2[i]; g1 = g_
             s1 += x * (d * d + (2f0 * d * g_ + g_ * g_)); z && (sr += x * fpow(d + g_, 1.605f0)); tn += x
         end
         tn == 0f0 && break

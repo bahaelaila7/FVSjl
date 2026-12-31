@@ -264,7 +264,7 @@ function _echo_sdefln!(c, b0, b1)
     s = c.s; is = _is(c, 1); t = "(T13,'SPECIES= ',A,' (CODE= ',I2,'); B0=',F8.5,'; B1=',F8.5)"
     rpt(s, "(/1X,A8,'   COEFFICIENTS FOR LOG-LINEAR FORM AND',' DEFECT CORRECTION EQUATION')", c.kw)
     if is < 0
-        g = Int(last(s.control.sp_groups[-is])); rpt(s, t, _kl(c, 1), is, b0[g], b1[g])
+        g = _spgrp(s, is); rpt(s, t, _kl(c, 1), is, isempty(g) ? 0f0 : b0[g[end]], isempty(g) ? 0f0 : b1[g[end]])
     elseif is == 0
         rpt(s, "(T13,'FOR ALL SPECIES THE FOLLOWING COEFFICIENTS HAVE ','BEEN SPECIFIED:')")
         for i in 2:3; c.p[i] && rpt(s, "(T23,'B',I1,'= ',F8.5)", i - 2, c.a[i]); end
@@ -323,7 +323,7 @@ function _merch(s)::Matrix{Float32}                                      # (stan
         m
     end
 end
-_kspp(s, is::Int) = is < 0 ? Int.(s.control.sp_groups[-is]) : is == 0 ? collect(1:nspecies(s.variant)) : [is]
+_kspp(s, is::Int) = is < 0 ? Int.(_spgrp(s, is)) : is == 0 ? collect(1:nspecies(s.variant)) : [is]
 _ech!("VOLUME") do c                                                     # opt 43
     s = c.s; s.control.fia_nvb && return
     a = c.a; is = _is(c, 2); m = _merch(s); fc = s.control.sp_form_class; v = s.variant; east = _eastv(v)
@@ -343,7 +343,7 @@ _ech!("VOLUME") do c                                                     # opt 4
         for sp in sps; put(c, sp); end
         c(4520, c.kw)
         c.p[3] && c(4521, _xcm(c, a[3]))
-        c.p[4] && (v isa BritishColumbia ? c(4528) : c(4522, _xcm(c, a[4])))
+        c.p[4] && c(4522, _xcm(c, a[4]))
         c.p[5] && c(4523, _met(c) ? a[5] * 30.48f0 : a[5])
         c.p[6] && c(v isa SoutheastAlaska ? 4526 : 4524, a[6])
         c.p[7] && c(4525, _met(c) ? a[7] : Float32(s.control.sp_methc[1]))   # ARRAY(7), 6 when the method was replaced
@@ -450,7 +450,7 @@ end
 _ech!("SDIMAX") do c                                                     # opt 89
     a = c.a; is = _is(c, 1); p = c.s.plot
     c(9101, c.kw)
-    a[2] > 0f0 && (is == 0 ? c(9104, _xha(c, a[2])) : c(9108, _kl(c, 1), is, _on(c) && is < 0 ? a[2] : _xha(c, a[2])))
+    a[2] > 0f0 && (is == 0 ? c(9104, _xha(c, a[2])) : c(9108, _kl(c, 1), is, _xha(c, a[2])))
     pc(x) = round(x * 100f0; digits = 3)
     c(9109, p.pct_sdimax_mort_lo > 0f0 ? pc(p.pct_sdimax_mort_lo) : 55f0, p.pct_sdimax_mort_hi > 0f0 ? pc(p.pct_sdimax_mort_hi) : 85f0)   # GRINIT 55., 85.
     c.p[7] || return
@@ -496,6 +496,7 @@ end
 _ech!("MODTYPE") do c                                                    # opt 106
     p = c.s.plot
     c.s.variant isa CentralRockies && (c(10430, c.kw, p.model_type); c(10450))
+    print(_mrep(c.s).out, pop!(_mrep(c.s).e, :fortyp_lines, ""))
     c(10455, c.kw, p.user_forest_type)
     _on(c) && c(10440)
 end
@@ -714,7 +715,7 @@ function rpt_lbdset(s)
     k = s.control; k.lbsets || return
     told(j) = j > 0 && rpt(s, "(/'********   WARNING: ',I2,' ACTIVITY GROUP(S) HAD ','NO LABEL AND WERE ASSIGNED THE STAND POLICY ','LABEL SET.')", j)
     j = count(g -> g === nothing || isempty(g), k.ag_groups)             # LENAGL ≤ 0 (lbdset.f:58-65)
-    k.stand_labels === nothing || return told(j)                         # an SPLABEL card: LENSLS ≥ 0
+    (k.stand_labels === nothing || get(_mrep(s).e, :lbdset_default, false)) || return told(j)      # an SPLABEL card: LENSLS ≥ 0
     set = String[]
     for g in k.ag_groups                                                 # LENAGL/AGLSET of every activity group
         g === nothing && continue
@@ -744,7 +745,7 @@ function _echo_thinqfa(s, rec, is::Int, pr)                              # opt 1
     is != 0 ? c(41114, " SPECIES= ", _kl(c, 4), is, "IS") : c(41114, " ALL", " SPECIES", is, "ARE")
     t = pr[7] == 0f0 ? "TARGET BA=" : pr[7] == 1f0 ? (met ? "TARGET TPH=" : "TARGET TPA=") : "TARGET SDI="
     c.p[7] && (_mrep(s).e[:qfa_x] = c.a[7])                              # ON prints X, which a card with a blank field 7 leaves alone
-    c(41117, pr[4], _xcm(c, pr[5]), rpad(t, 11), _on(c) ? get(_mrep(s).e, :qfa_x, 0f0) : pr[6])
+    c(41117, pr[4], _xcm(c, pr[5]), rpad(t, 11), _on(c) ? get(_mrep(s).e, :qfa_x, 0f0) : met && c.p[7] ? c.a[7] : pr[6])
     return
 end
 
@@ -858,6 +859,7 @@ function rpt_sitset(s)
         s.control.lbamax ? rpt(s, "(/1X,'MAXIMUM BASAL AREA FOR THIS STAND ' 'HAS BEEN CHANGED BY KEYWORD TO:', F6.1, ' SQ M/HA.')", b) :
             rpt(s, "(/1X,'MAXIMUM BASAL AREA FOR ',A,'IS SET BY DEFAULT TO:', F6.1, ' SQ M/HA.')", _becname(s), b)
     end
+    v isa Union{Northeast,LakeStates,CentralStates} && fiavbc_sitset!(s)      # {ne,ls,cs}/sitset.f:572/:402/:239 the ecoregion is checked before this table
     v isa Southern || for j in 1:10:n
         k = j:min(j + 9, n)
         rpt(s, met ? "(/' SPECIES ',5X,10(A2,6X))" : "(/'SPECIES ',5X,10(A2,6X))", [_cnsp(s, i) for i in k])
@@ -937,18 +939,16 @@ end
 # INTREE's note on a code that is not one of the variant's own (base/intree.f:408-428), once per code and read; LFIA = a code of
 # the PLANTS list was met.
 function rpt_species_note(s, noted::Vector{String}, code, idx::Int, fmt::Int)
-    c = uppercase(strip(code)); isempty(c) && !_metric_variant(s.variant) && (c = "OT"); sp = s.species     # base/intree.f:383; metric/base has no such line
-    nz(x) = !isempty(x) && all(isdigit, x) ? lstrip(x, '0') : x
-    idx in 1:length(sp.alpha) && (c == strip(s.coef.code_alpha[idx]) || nz(c) == nz(strip(sp.fia[idx]))) && return
+    c = uppercase(strip(code)); isempty(c) && (c = "OT"); sp = s.species     # base/intree.f:383, and with metric_intree_blank_species.patch metric/base/intree.f too
+    idx in 1:length(sp.alpha) && (c == strip(s.coef.code_alpha[idx]) || same_fia(c, strip(sp.fia[idx]))) && return
     if idx in 1:length(sp.alpha) && c == strip(sp.plants[idx])
         _mrep(s).e[:lfia] = true; return
     end
     k = _a8(c); k in noted && return
     isempty(noted) && rpt(s, "(/)")
     push!(noted, k)
-    isempty(c) && return                                              # ANOSPC(1) is blank: a blank code (metric) counts as noted already
     rpt(s, _metric_variant(s.variant) ? "(T12,'NOTE: INPUT SPECIES CODE (',A8,') WAS SET TO (',A4,') FOR THIS PROJECTION.')" :
-        "(T12,'NOTE: INPUT SPECIES CODE (',A8,')WAS SET TO (',A4,') FOR THIS PROJECTION.')", k, idx > 0 ? rpad(strip(s.coef.code_alpha[idx]), 4) : "    ")
+        "(T12,'NOTE: INPUT SPECIES CODE (',A8,')WAS SET TO (',A4,') FOR THIS PROJECTION.')", k, idx > 0 ? _jsp4(s, idx) : "    ")
     return
 end
 
@@ -960,7 +960,7 @@ know, then the mapping of the forest number itself. IFOR and KODFOR = JFOR(IFOR)
 """
 function rpt_forkod!(s, k::Int, known::Bool)
     v = s.variant; e = _mrep(s).e
-    if v isa BritishColumbia; known || errgro!(s, 3); e[:kodfor] = k; return; end
+    if v isa BritishColumbia; known || errgro!(s, 3); e[:kodfor] = 0; return; end      # canada/bc/forkod.f:20
     m = _FORKOD_MSG[v isa OregonCoast ? "ca" : v isa Olympic ? "pn" : lowercase(variant_code(v))]
     get!(e, :ifor, v isa OregonCoast ? 9 : v isa Olympic ? 4 : m.ifor0)
     jfor(i) = 1 <= i <= length(m.jfor) ? m.jfor[i] : 0
@@ -968,7 +968,11 @@ function rpt_forkod!(s, k::Int, known::Bool)
         i = div(k, 100); i in (905, 908, 836, 824, 860, 835, 701) && (k = i)
         if haskey(m.code, k); rpt(s, m.code[k][2])
         elseif k in (905, 908); rpt(s, m.miss, k, 1)
-        elseif !known; errgro!(s, 3); rpt(s, m.miss, jfor(e[:ifor]), 6)
+        elseif !known; errgro!(s, 3); rpt(s, m.miss, jfor(e[:ifor]), get(e, :kodist, 6))
+        end
+        if known
+            kk = get(_SN_FORKOD_REMAP, k, k); f = div(kk, 100)
+            e[:ifor], e[:kodist] = k == 701 ? (20, 10) : k == 905 ? (14, 1) : k == 908 ? (15, 1) : (f - 800, _sn_forkod_kodist(f, kk - 100 * f))
         end
         return
     elseif v isa Kootenai
@@ -1136,7 +1140,7 @@ function rpt_dbs_stand3(s, d, hcols, hard, scols, soft)
     sc = uppercase(strip(_fia_coltext(d, "SITE_SPECIES", 10)))
     if !isempty(sc)
         length(sc) == 2 && all(isdigit, sc) && (sc = "0" * sc)
-        if is > 0; ke(s, "(T12,'SITE_SPECIES: ',T30,A,' MAPPED TO INTERNAL CODE: ',A)", _adjr(sc, 10), nsp1(is))
+        if haskey(d, "*SITE_SPECIES"); ke(s, "(T12,'SITE_SPECIES: ',T30,A,' MAPPED TO INTERNAL CODE: ',A)", _adjr(sc, 10), nsp1(d["*SITE_SPECIES"]::Int))
         else; rpt(s, "(T12,'SITE_SPECIES: ',T30,A,' WAS NOT RECOGNIZED')", _adjr(sc, 10)); end
     end
     if (si = _dbr(d, "SITE_INDEX")) !== nothing
@@ -1164,7 +1168,7 @@ function rpt_dbs_stand3(s, d, hcols, hard, scols, soft)
     foto = p.ffe_fuel_photo
     if !isempty(strip(code))
         isempty(foto) && rpt(s, "(/1X,'*** FFE MODEL WARNING: INCORRECT ','PHOTO REFERENCE OR PHOTO CODE ENTERED.',/1X)")
-        ref in 1:32 && ref != 4 && ref != 10 && (code = fmphoto_squeeze(code) * (length(code) > 13 ? code[14:end] : ""))      # FMPHOTOCODE rewrites CFOTOCODE(1:13)
+        code = fmphoto_squeeze(code) * (length(code) > 13 ? code[14:end] : "")      # FMPHOTOCODE rewrites CFOTOCODE(1:13)
         ke(s, "(T12,'PHOTO_CODE:',T26,A:' CONVERTED TO CODE: ',I4)", _adjr(code, 15), isempty(foto) ? -1 : _ifx(foto[2]))
     end
     isempty(foto) ? ((ref !== nothing || !isempty(strip(code))) &&
@@ -1185,10 +1189,10 @@ rpt_dbs_treecols(s, cols) = for c in cols; ke(s, "(T12,A,T30,' WAS ',A)", c, c i
 function _echo_fiavbc(s, rec, isp::Int)
     f = s.control.fvb; c = EchoCard(s, rec)
     isp == 0 && return c(14730, c.kw, c.a[4:9])
-    for sp in (isp > 0 ? (isp,) : s.control.sp_groups[-isp])
+    for sp in (isp > 0 ? (isp,) : _spgrp(s, isp))
         v = zeros(Float32, 6)
         for (i, card) in f.merch_cards
-            (i == 0 || i == sp || (i < 0 && sp in s.control.sp_groups[-i])) || continue
+            (i == 0 || i == sp || (i < 0 && sp in _spgrp(s, i))) || continue
             for k in 1:6; isnan(card[k]) || (v[k] = card[k]); end
         end
         c(14740, c.kw, _kl(s, rec, 2, isp), sp, v)

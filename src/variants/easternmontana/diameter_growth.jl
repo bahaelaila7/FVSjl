@@ -40,7 +40,7 @@ function em_dgcons!(s::StandState)
     jdtype = Int(p.habitat_code); jdtype > 117 && (jdtype = 30); jdtype < 1 && (jdtype = 1)
     if ctl.icl5 > 0                      # rcon.f:26-31 — IDTYPE from ICL5 (set by the FIA PV-ref path)
         k = findfirst(==(Int(ctl.icl5)), EM_IHCODE)
-        jdtype = k === nothing ? 30 : k  # IDTYPE 118 ⇒ JDTYPE 30 (dgf.f:625)
+        jdtype = k === nothing || k > 117 ? 30 : k  # IDTYPE 118 ⇒ JDTYPE 30 (dgf.f:625); 999, the last of the list, is not searched (rcon.f:82)
     end
     itype  = con_itype(p); (itype < 1 || itype > 30) && (itype = 1)
     ifor   = Int(p.forest_idx);    (ifor < 1 || ifor > 7) && (ifor = 1)
@@ -263,7 +263,7 @@ function dgf!(s::StandState, ::EasternMontana)
             rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration
             aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
             D && dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
-            cor2 = (s.control.dg_cor2_on && s.control.dg_cor2[sp] > 0f0) ? s.control.dg_cor2[sp] : 1f0
+            cor2 = s.control.dg_cor2[sp] > 0f0 ? s.control.dg_cor2[sp] : 1f0        # ALOG(COR2) whether READCORD is of this stand or an earlier one (LDCOR2 is not asked)
             dds = aspdg + flog(cor2) + c.dg_cor[sp]
             dds < -9.21f0 && (dds = -9.21f0)
             wk2[i] = dds
@@ -300,7 +300,7 @@ function dgf!(s::StandState, ::EasternMontana)
                   EM_DGPCC1[sp] * dum1 * pccf +                   # em/dgf.f:559-560 two separate terms
                   EM_DGPCC2[sp] * dum2 * pccf
             D && rpt(s, "(/,' IN DGF AT LINE 178',9F12.5,/,' ',8F12.5,/,' ',5F12.5,//)", c.dg_const[sp], c.dg_cor[sp], c.dg_ccf[sp], relden,
-                     EM_DGLCCF[sp], _em_rmai(s), conspp, EM_DGLD[sp], ald, EM_DGBAL[sp], bal, cr, EM_DGCR[sp], EM_DGCRSQ[sp], c.dg_dsq[sp], d,
+                     EM_DGLCCF[sp], s.plot.mai_adj, conspp, EM_DGLD[sp], ald, EM_DGBAL[sp], bal, cr, EM_DGCR[sp], EM_DGCRSQ[sp], c.dg_dsq[sp], d,
                      EM_DGDBAL[sp], EM_DGPCCF[sp], pccf, dds, EM_DGLCCF[sp], alccf)
             dds < -9.21f0 && (dds = -9.21f0)
             wk2[i] = dds

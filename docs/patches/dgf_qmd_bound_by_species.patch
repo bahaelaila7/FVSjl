@@ -1,0 +1,105 @@
+--- a/cs/dgf.f
++++ b/cs/dgf.f
+@@ -127,7 +127,7 @@
+ C
+       REAL BAGE5,BAL,BARK,BRATIO,CONSPP,CR,D,DDS,DIAGRO,DIAGRI
+       REAL D1,D2,D3,D4,D5,D6,D7,D8,D9,D10,D11
+-      REAL P,QMDGE5,RELDBH,RELDBHSQ,SDQGE5,T
++      REAL P,QMDGE5,QMDSP,RELDBH,RELDBHSQ,SDQGE5,T
+ C
+       REAL BALC(MAXSP),CRSQC(MAXSP),CRWNC(MAXSP),DBHC(MAXSP),
+      &     DBH2C(MAXSP),DIAM(MAXTRE),INTERC(MAXSP),
+@@ -457,23 +457,24 @@
+ C----------
+ C  BOUND QMD FOR SOME SPECIES
+ C----------
++      QMDSP=QMDGE5
+       SELECT CASE (ISPC)
+         CASE(50)                                ! BO
+-          IF(QMDGE5 .GT. 12.) QMDGE5=12.
++          IF(QMDSP .GT. 12.) QMDSP=12.
+         CASE(3,10:13)                           ! SP,TL,TS,WT,BG
+-          IF(QMDGE5 .GT. 13.) QMDGE5=13.
++          IF(QMDSP .GT. 13.) QMDSP=13.
+         CASE(14:17,28,53:56)                    ! HS,SH,SL,MH,EC,CK,SW,BR,SN
+-          IF(QMDGE5 .GT. 25.) QMDGE5=25.
++          IF(QMDSP .GT. 25.) QMDSP=25.
+         CASE(24)                                ! AB
+-          IF(QMDGE5 .GT. 40.) QMDGE5=40.
++          IF(QMDSP .GT. 40.) QMDSP=40.
+         CASE(51)                                ! SO
+-          IF(QMDGE5 .GT. 11.) QMDGE5=11.
++          IF(QMDSP .GT. 11.) QMDSP=11.
+         CASE(44:46, 59)                         ! AS,WA,GA,CO
+-          IF(QMDGE5 .GT. 20.) QMDGE5=20.
++          IF(QMDSP .GT. 20.) QMDSP=20.
+         CASE(48:49)                             ! RO,SK
+-          IF(QMDGE5 .GT. 30.) QMDGE5=30.
++          IF(QMDSP .GT. 30.) QMDSP=30.
+         CASE(91)                                ! OO
+-          IF(QMDGE5 .GT. 17.) QMDGE5=17.
++          IF(QMDSP .GT. 17.) QMDSP=17.
+         CASE DEFAULT
+       END SELECT
+ C----------
+@@ -497,12 +498,12 @@
+ C----------
+       RELDBH = 0.0
+       RELDBHSQ = 0.0
+-      IF(QMDGE5.GT.0.0) RELDBH=D/QMDGE5
+-      IF(QMDGE5.GT.0.0) RELDBHSQ=D*D/QMDGE5
++      IF(QMDSP.GT.0.0) RELDBH=D/QMDSP
++      IF(QMDSP.GT.0.0) RELDBHSQ=D*D/QMDSP
+ C
+       IF(DEBUG) WRITE(JOSTND,*) 'IN DGF-I= ',I,' D=',D,
+      &' RELDBH= ',RELDBH,' SI= ',SITEAR(ISPC),
+-     &'BAGE5=',BAGE5,'CR=',CR,' QMDGE5= ',QMDGE5,
++     &'BAGE5=',BAGE5,'CR=',CR,' QMDGE5= ',QMDSP,
+      &' BAL= ',BAL,' CONSPP= ',CONSPP
+ C----------
+ C  CALCULATION OF DDS FOR CENTRAL STATES VARIANT
+--- a/ls/dgf.f
++++ b/ls/dgf.f
+@@ -121,7 +121,7 @@
+ C
+       REAL BAGE5,BAL,BARK,BRATIO,CONSPP,CR,D,DDS,DIAGRO,DIAGRI
+       REAL D1,D2,D3,D4,D5,D6,D7,D8,D9,D10,D11
+-      REAL P,QMDGE5,RELDBH,RELDBHSQ,SDQGE5,T
++      REAL P,QMDGE5,QMDSP,RELDBH,RELDBHSQ,SDQGE5,T
+ C
+       REAL BALC(MAXSP),CRSQC(MAXSP),CRWNC(MAXSP),DBHC(MAXSP),
+      &     DBH2C(MAXSP),DIAM(MAXTRE),INTERC(MAXSP),
+@@ -379,13 +379,14 @@
+ C----------
+ C  BOUND QMD FOR SOME SPECIES
+ C----------
++      QMDSP=QMDGE5
+       SELECT CASE (ISPC)
+         CASE(1,2,10,37:39,59)                        ! SC,JP,TA,BH,PH,SH,BG
+-          IF(QMDGE5 .GT. 13.) QMDGE5=13.
++          IF(QMDSP .GT. 13.) QMDSP=13.
+         CASE(11)                                     ! WC
+-          IF(QMDGE5 .GT. 15.) QMDGE5=15.
++          IF(QMDSP .GT. 15.) QMDSP=15.
+         CASE(17,30:33)                               ! EC,WO,SW,BR,CK
+-          IF(QMDGE5 .GT. 25.) QMDGE5=25.
++          IF(QMDSP .GT. 25.) QMDSP=25.
+         CASE DEFAULT
+       END SELECT
+ C----------
+@@ -403,12 +404,12 @@
+ C----------
+       RELDBH = 0.0
+       RELDBHSQ = 0.0
+-      IF(QMDGE5.GT.0.0) RELDBH=D/QMDGE5
+-      IF(QMDGE5.GT.0.0) RELDBHSQ=D*D/QMDGE5
++      IF(QMDSP.GT.0.0) RELDBH=D/QMDSP
++      IF(QMDSP.GT.0.0) RELDBHSQ=D*D/QMDSP
+ C
+       IF(DEBUG) WRITE(JOSTND,*) 'IN DGF-I= ',I,' D=',D,
+      &' RELDBH= ',RELDBH,' SI= ',SITEAR(ISPC),
+-     &'BAGE5=',BAGE5,'CR=',CR,' QMDGE5= ',QMDGE5,
++     &'BAGE5=',BAGE5,'CR=',CR,' QMDGE5= ',QMDSP,
+      &' BAL= ',BAL,' CONSPP= ',CONSPP
+ C----------
+ C  CALCULATION OF DDS FOR LAKE STATES VARIANT

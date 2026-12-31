@@ -1,0 +1,11 @@
+--- a/econ/eccalc.f
++++ b/econ/eccalc.f
+@@ -995,6 +995,8 @@
+ 
+          if (amt <= 0.0) then
+             computePV = 0.0
++         else if (time*log(1.0+rate) > min(88.0, log(amt)+87.0)) then    !below the smallest number
++            computePV = 0.0
+          else
+             computePV = amt / (1.0 + rate)**time
+          end if

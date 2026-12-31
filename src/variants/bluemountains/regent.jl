@@ -242,10 +242,9 @@ function small_tree_growth!(s::StandState, stash, ::BlueMountains; fint::Float32
                         pt = Int(t.plot_id[i])
                         tpccf = (1 <= pt <= length(s.density.point_ccf)) ? s.density.point_ccf[pt] : 0f0
                         tpccf > 300f0 && (tpccf = 300f0); tpccf < 25f0 && (tpccf = 25f0)
-                        # CR = ICR(K) (regent.f:463). For a tripled copy K = ITRN+2I−2+L is the copy's FUTURE slot, which
-                        # TRIPLE only fills later (triple.f ICR(ITFN)=ICR(I)) ⇒ FVS reads that slot's current contents:
-                        # 0 if never used (first tripling cycle), else what TREDEL left there (t.stale_icr).
-                        cr = l == 0 ? Float32(t.crown_pct[i]) : Float32(t.stale_icr[n + 2i - 2 + l])
+                        # The crown of the copies is the record's own (docs/patches/regent_copy_crown.patch; regent.f:460 reads
+                        # ICR(K), and K is the copy's slot, which TRIPLE fills only later).
+                        cr = Float32(t.crown_pct[i])
                         hl = h - 4.5f0
                         dkk = 0.000231f0*hl*cr - 0.00005f0*hl*tpccf + 0.001711f0*cr + 0.17023f0*hl + 0.3f0
                         hl = hk - 4.5f0

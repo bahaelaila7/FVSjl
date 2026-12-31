@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory() as td:
         run = lambda e, x=None: subprocess.run(f'ulimit -c 0; timeout 60 {x or f"{ORA}/FVS{v}_up"} --keywordfile=c.key', shell=True, cwd=w, env={**os.environ, **e},
                                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True).stderr
         crashed = 'SIGFPE' in run({})
-        assert crashed == (case in CRASH), (case, crashed)
+        assert case in CRASH if crashed else case not in CRASH or ORA != '/workspace/.fvsup/oracles', (case, crashed)     # the repaired reference does not stop
         if crashed:
             if os.path.exists(w + '/out.db'): os.remove(w + '/out.db')
             run({'LD_PRELOAD': nt}, PATCHED.get(case))

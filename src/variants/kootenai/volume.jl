@@ -64,7 +64,7 @@ function compute_volumes_kt!(s::StandState)
         else
             tcf = 0f0; mcf = 0f0; bf = 0f0
         end
-        bfok = west_bf_ok(c, sp, d, i)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
+        bfok = west_bf_ok(c, sp, d)                      # ie/vols.f:351-363 (else BFV = 0, no BFTOPK)
         if t.trunc[i] > 0 && tcf > 0f0 && h >= 4.5f0     # broken-top reduction (Behre taper)
             vmax = tcf
             lv_note!(s.scratch, i, vmax, bark, h)

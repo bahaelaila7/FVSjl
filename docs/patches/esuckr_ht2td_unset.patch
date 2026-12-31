@@ -1,24 +1,257 @@
-diff --git a/strp/esuckr.f b/strp/esuckr.f
---- a/strp/esuckr.f
-+++ b/strp/esuckr.f
-@@ -260,6 +260,8 @@
+diff --git a/ak/estab.f b/ak/estab.f
+index c9c0d51..d2fd393 100644
+--- a/ak/estab.f
++++ b/ak/estab.f
+@@ -2144,6 +2144,8 @@ C     FOR EACH RECORD.
+       DEFECT(ITRN)=0
+       ISPECL(ITRN)=0
+       NORMHT(ITRN)=0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       XCSMAX=EXCESS(I)/BRKUP
+       FTEMP=PASMAX/BRKUP
+       IF(XCSMAX.GT.FTEMP) XCSMAX=FTEMP
+@@ -2242,6 +2244,8 @@ C     PASS TREES FROM 'PLANT' AND 'NATURAL' KEYWORDS.  EXIT = STMT 227
+       DEFECT(ITRN)=0
+       ISPECL(ITRN)=0
+       NORMHT(ITRN)=0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       ITRE(ITRN)=NNID
+       FTEMP2=FTEMP/BRKUP
+       PROB(ITRN)=FTEMP2
+diff --git a/ca/esuckr.f b/ca/esuckr.f
+index df2e891..3131f46 100644
+--- a/ca/esuckr.f
++++ b/ca/esuckr.f
+@@ -236,6 +236,8 @@ C
        ISP(ITRN)=ISSP
        ITRE(ITRN)=IPLOT
        CFV(ITRN)=0.0
-+      HT2TD(ITRN,1)=0.0
-+      HT2TD(ITRN,2)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
        MCFV(ITRN)=0.0
        SCFV(ITRN)=0.0
  C
-diff --git a/estb/esuckr.f b/estb/esuckr.f
---- a/estb/esuckr.f
-+++ b/estb/esuckr.f
-@@ -264,6 +264,8 @@
+diff --git a/ci/esuckr.f b/ci/esuckr.f
+index 8a49bc8..1e939c7 100644
+--- a/ci/esuckr.f
++++ b/ci/esuckr.f
+@@ -265,6 +265,8 @@ C
        ISP(ITRN)=ISSP
        ITRE(ITRN)=IPLOT
        CFV(ITRN)=0.0
-+      HT2TD(ITRN,1)=0.0
-+      HT2TD(ITRN,2)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       MCFV(ITRN)=0.0
+       SCFV(ITRN)=0.0
+ C
+diff --git a/cr/esuckr.f b/cr/esuckr.f
+index e020fe4..1cdf072 100644
+--- a/cr/esuckr.f
++++ b/cr/esuckr.f
+@@ -256,6 +256,8 @@ C
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       MCFV(ITRN)=0.0
+       SCFV(ITRN)=0.0
+ C
+diff --git a/em/esuckr.f b/em/esuckr.f
+index b2676c6..3bd1ac8 100644
+--- a/em/esuckr.f
++++ b/em/esuckr.f
+@@ -211,6 +211,8 @@ C
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       MCFV(ITRN)=0.0
+       SCFV(ITRN)=0.0
+ C
+diff --git a/estb/estab.f b/estb/estab.f
+index 2decdcc..40a40ad 100644
+--- a/estb/estab.f
++++ b/estb/estab.f
+@@ -1315,6 +1315,8 @@ C
+       DEFECT(ITRN)=0
+       ISPECL(ITRN)=0
+       NORMHT(ITRN)=0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       XCSMAX=EXCESS(I)/BRKUP
+       FTEMP=PASMAX/BRKUP
+       IF(XCSMAX.GT.FTEMP) XCSMAX=FTEMP
+@@ -1406,6 +1408,8 @@ C
+       DEFECT(ITRN)=0
+       ISPECL(ITRN)=0
+       NORMHT(ITRN)=0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       ITRE(ITRN)=NNID
+       FTEMP2=FTEMP/BRKUP
+       PROB(ITRN)=FTEMP2
+diff --git a/estb/esuckr.f b/estb/esuckr.f
+index 7210d66..672ec73 100644
+--- a/estb/esuckr.f
++++ b/estb/esuckr.f
+@@ -264,6 +264,8 @@ C----------
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
        MCFV(ITRN)=0.
        SCFV(ITRN)=0.
+ C
+diff --git a/metric/ak/estab.f b/metric/ak/estab.f
+index 3f51fef..09c79b1 100644
+--- a/metric/ak/estab.f
++++ b/metric/ak/estab.f
+@@ -1227,6 +1227,8 @@ C
+       DEFECT(ITRN)=0.
+       ISPECL(ITRN)=0
+       NORMHT(ITRN)=0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       XCSMAX=EXCESS(I)/BRKUP
+       FTEMP=PASMAX/BRKUP
+       IF(XCSMAX.GT.FTEMP) XCSMAX=FTEMP
+@@ -1300,6 +1302,8 @@ C
+       DEFECT(ITRN)=0.
+       ISPECL(ITRN)=0
+       NORMHT(ITRN)=0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       ITRE(ITRN)=NNID
+       FTEMP2=FTEMP/BRKUP
+       PROB(ITRN)=FTEMP2
+diff --git a/metric/cr/esuckr.f b/metric/cr/esuckr.f
+index 30f2a18..0d64424 100644
+--- a/metric/cr/esuckr.f
++++ b/metric/cr/esuckr.f
+@@ -259,6 +259,8 @@ C
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       ITRUNC(ITRN)=0
+       NORMHT(ITRN)=0
+ C----------
+diff --git a/metric/estb/estab.f b/metric/estb/estab.f
+index 2fca6c1..35a1cc1 100644
+--- a/metric/estb/estab.f
++++ b/metric/estb/estab.f
+@@ -1255,6 +1255,8 @@ C
+       DEFECT(ITRN)=0.
+       ISPECL(ITRN)=0
+       NORMHT(ITRN)=0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       XCSMAX=EXCESS(I)/BRKUP
+       FTEMP=PASMAX/BRKUP
+       IF(XCSMAX.GT.FTEMP) XCSMAX=FTEMP
+@@ -1332,6 +1334,8 @@ C
+       DEFECT(ITRN)=0.
+       ISPECL(ITRN)=0
+       NORMHT(ITRN)=0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       ITRE(ITRN)=NNID
+       FTEMP2=FTEMP/BRKUP
+       PROB(ITRN)=FTEMP2
+diff --git a/metric/estb/esuckr.f b/metric/estb/esuckr.f
+index 57814ee..5111e85 100644
+--- a/metric/estb/esuckr.f
++++ b/metric/estb/esuckr.f
+@@ -190,6 +190,8 @@ C
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       ITRUNC(ITRN)=0
+       NORMHT(ITRN)=0
+ C
+diff --git a/metric/strp/esuckr.f b/metric/strp/esuckr.f
+index 94694e8..c76d589 100644
+--- a/metric/strp/esuckr.f
++++ b/metric/strp/esuckr.f
+@@ -263,6 +263,8 @@ C----------
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       ITRUNC(ITRN)=0
+       NORMHT(ITRN)=0
+ C----------
+diff --git a/metric/wc/esuckr.f b/metric/wc/esuckr.f
+index 3a292fe..8346dc3 100644
+--- a/metric/wc/esuckr.f
++++ b/metric/wc/esuckr.f
+@@ -227,6 +227,8 @@ C
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       ITRUNC(ITRN)=0
+       NORMHT(ITRN)=0
+ C
+diff --git a/strp/esuckr.f b/strp/esuckr.f
+index 1f8f608..6454128 100644
+--- a/strp/esuckr.f
++++ b/strp/esuckr.f
+@@ -260,6 +260,8 @@ C----------
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       MCFV(ITRN)=0.0
+       SCFV(ITRN)=0.0
+ C
+diff --git a/tt/esuckr.f b/tt/esuckr.f
+index 916e38d..d4cde10 100644
+--- a/tt/esuckr.f
++++ b/tt/esuckr.f
+@@ -245,6 +245,8 @@ C
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       MCFV(ITRN)=0.0
+       SCFV(ITRN)=0.0
+ C
+diff --git a/ut/esuckr.f b/ut/esuckr.f
+index 5cd6a6f..05d33f3 100644
+--- a/ut/esuckr.f
++++ b/ut/esuckr.f
+@@ -225,6 +225,8 @@ C
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       MCFV(ITRN)=0.
+       SCFV(ITRN)=0.
+ C
+diff --git a/wc/esuckr.f b/wc/esuckr.f
+index 36a8cb3..1f7fb8a 100644
+--- a/wc/esuckr.f
++++ b/wc/esuckr.f
+@@ -224,6 +224,8 @@ C
+       ISP(ITRN)=ISSP
+       ITRE(ITRN)=IPLOT
+       CFV(ITRN)=0.0
++      HT2TD(ITRN,1)=0.
++      HT2TD(ITRN,2)=0.
+       MCFV(ITRN)=0.0
+       SCFV(ITRN)=0.0
  C

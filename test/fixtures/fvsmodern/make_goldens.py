@@ -10,8 +10,10 @@ The case in NOTRAP stops on the stock build's trap for a denormal operand (ak/re
 the live oracle's with the traps off: NOTRAP_SO=<library with an empty _gfortran_set_fpe>, preloaded.
 The cases in TABLE_END finish on the live oracle, but r6vol1.f reads past its table and the board feet are `******`; their golden
 comes from PATCHED/FVS<v> with docs/patches/livecrash_r6vol1_table_end.patch as well.
-All other goldens are the live oracle's.
-"""
+The goldens are those of PATCHED, the second reference of the final sweep (docs/testing/FINAL_SWEEP.md): some cases of AK, CA, NC, OP and PN reach
+faults that FVSjl has corrected since 0.4.3 (docs/FVS_SOURCE_BUGS.md); in all others it gives the same as the live oracle.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+unapplied_cwcalc_knobcone, livecrash_htdbh_inverse_west, unapplied_regent_dgsm, unapplied_spctrn_jspin_zero."""
 import os, random, shutil, sqlite3, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -145,6 +147,7 @@ if __name__ == '__main__':
         if name in TABLE_END:
             assert '******' in open(f'{d}/{name}.sum').read(), (name, 'expected a board-foot overflow on the live oracle')
             d, rc = run(f'{PATCHED}/FVS{var}', name, work)
+        if PATCHED: d, rc = run(f'{PATCHED}/FVS{var}', name, work)          # the program with all corrections that FVSjl has
         assert rc in (0, 10, 20, 30), (name, rc)
         for e in ('key', 'tre'): shutil.copy(f'{d}/{name}.{e}', HERE)
         body = [l for l in open(f'{d}/{name}.sum') if not l.startswith('-999')]     # the header carries the date

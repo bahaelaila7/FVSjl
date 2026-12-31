@@ -3,7 +3,7 @@
 
   make_goldens.py [case ...]      (all cases of cases.txt without arguments)
 
-Runs the live programs FVS<v>_up (read only) on the key files that cases.txt names, with DEBUG cards for the names of the case and the cards of
+Runs the programs FVS<v> of the repaired reference ($FVS_REPAIRED) on the key files that cases.txt names, with DEBUG cards for the names of the case and the cards of
 cards/<cards>.txt ahead of PROCESS, and writes <case>.gold: the number of lines of the report after `norm`, "stop" where the program ended with a
 run-time error inside the trace (then only the lines up to there count), and the first 8 digits of the SHA-256 of every 100 lines.
 
@@ -15,7 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); FIX = os.path.normpath(os.pat
 ORACLE = os.environ.get('FVS_ORACLES', '/workspace/.fvsup/oracles')
 
 # canada/on/crown.f stops at its own FORMAT 9030, metric/base/cwidth.f at a PRM(5) that nothing sets: programs built with docs/patches/debug_on_crown_9030.patch
-REPAIRED = {k: os.environ.get('FVS_REPAIRED', '/workspace/.fvsup/tmp/on_crown9030') for k in ('on_cr9', 'bc_cw')}
+# and other cases meet faults that FVSjl does not have: all cases run in the repaired reference (test/harness/sweep/reference)
+REPAIRED = os.environ.get('FVS_REPAIRED', '/workspace/.postswap/sweep-final/ref11')
 
 def key(src, cyc, ncyc, cards, names):
     s = open(os.path.join(FIX, src), encoding='latin1').read().replace('\r', '').replace('@OUT@', 'out.db').replace('@DB@', 'stands.db')
@@ -58,7 +59,7 @@ def main():
             shutil.copy(os.path.join(FIX, 'tiered', v, 'stands.db'), d)
             for x in ('.inp',):                                      # cards/<cards>.inp: the file an INPFILE card names
                 if os.path.exists(os.path.join(HERE, 'cards', cards + x)): shutil.copy(os.path.join(HERE, 'cards', cards + x), d)
-            r = subprocess.run(['bash', '-c', f'ulimit -c 0; ulimit -f 400000; timeout 100 {REPAIRED.get(case, ORACLE)}/FVS{v}_up --keywordfile=t.key'], cwd=d,
+            r = subprocess.run(['bash', '-c', f'ulimit -c 0; ulimit -f 400000; timeout 100 {REPAIRED}/FVS{v} --keywordfile=t.key'], cwd=d,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             stop = any(x in r.stdout for x in (b'Backtrace', b'untime error', b'loating point exception'))
             text = open(os.path.join(d, 't.out'), encoding='latin1').read(); a = norm(text)

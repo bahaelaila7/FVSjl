@@ -91,9 +91,12 @@ function _ut_htg_large(s::StandState, i::Int, sp::Int, scale::Float32, zon::Bool
                     (zzr <= dgsd && zzr >= -dgsd) && break
                 end
             end
-            return _ut_htg_crsurr(sp, ssite, d, h, t.diam_growth[i], bark, bautba,
+            mis = _mis_hg_mult(s, i)
+            htg = _ut_htg_crsurr(sp, ssite, d, h, t.diam_growth[i], bark, bautba,
                 t.birth_age[i], agerng, ba, Float32(t.crown_ratio[i]), c.htg_cor[sp], scale,
-                zzr, xht; mis = mis_hg_mult(s, i), dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
+                zzr, xht; mis, dstag = c.istagf[sp] != 0 ? c.dstag : nothing, T = D ? s : nothing, i)
+            dbg_any(s) && _tr_mishgf(s, Int(i), mis)      # ut/htgf.f:735, behind the lines of GEMHT
+            return htg
         elseif sp == 20 || sp == 21
             # ut/htgf.f CASE(20,21) small gate = DEFAULT: DBH<1.0 → REGENT (HTG stays 0).
             d < 1.0f0 && return 0f0

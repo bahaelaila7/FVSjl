@@ -1,0 +1,26 @@
+TIMEINT          1.0       1.0
+TIMEINT          2.0       5.0
+TIMEINT          3.0       5.0
+TIMEINT          4.0       5.0
+TIMEINT          5.0       1.0
+TIMEINT          6.0      20.0
+NOAUTOES
+FMIN
+SNAGFALL         ALL       2.0       0.8
+SIMFIRE         2033        15         2        70         1       100         2
+FUELOUT
+FUELREPT
+MORTREPT
+BURNREPT
+POTFIRE
+SNAGSUM
+SNAGOUT
+CARBREPT
+DWDVLOUT
+DWDCVOUT
+END
+ESTAB
+STOCKADJ      2040.0       0.0
+PLANT         2040.0       7.0     100.0      50.0       2.0       1.0
+SPROUT        2040.0       0.0       2.0
+END

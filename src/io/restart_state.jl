@@ -53,7 +53,7 @@ const _RST_MAP = let m = Tuple{Symbol,Char,Symbol}[]
         'k' => "AA ht_dbh_aa  IABFLG ht_dbh_iabflg  ATTEN atten  DGCON dg_const  SIGMA sigma  VARDG vardg  VMLT vmlt  WCI dg_cor_goal
                 COR dg_cor  HCOR htg_cor_small   SMCON sm_const  ISTAGF istagf",
         'd' => "SLPMRT mort_slope  CEPMRT mort_intercept  TPAMRT tpa_mort  PTBAA point_ba  PTBALT point_bal  PCCF point_ccf  PTPA point_tpa
-                SDIAC sdiac  ATSDIX atsdix  TPROB tprob",
+                SDIAC sdiac  ATSDIX atsdix  BTSDIX btsdix  TPROB tprob",
         'e' => "IDSDAT idsdat  NTALLY ntally  LAUTAL lautal  LINGRW lingrw  THRES1 thres1  THRES2 thres2  STOADJ stoadj  MINREP minrep
                 KDTOLD kdtold  INADV inadv  NSTORE es_nstore  PNN es_pnn  CONFID pasmax  ZMECH zmech  ZBURN zburn  XSTORE es_xstore  ESDRAW es_seed",
         'h' => "IPINFO ipinfo  NPTIDS nptids  IPTIDS iptids  PSLO pslo  PASP pasp  IPHAB iphab  IPHYS iphys  IPPREP ipprep",
@@ -99,14 +99,6 @@ function rst_init(v::AbstractString)::FvsCommon
 end
 
 # ── writer ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-# RMAI, what MAICAL (<variant>/maical.f) leaves; the variants without a use for it have the value of GRINIT
-_rmai(s, _) = s.plot.mai_adj
-_rmai(s, ::BlueMountains) = bm_rmai(s.plot)
-_rmai(s, ::EasternMontana) = _em_rmai(s)
-_rmai(s, ::InlandEmpire) = _ie_rmai(s)
-_rmai(s, ::Teton) = _tt_rmai(s)
-_rmai(s, ::Utah) = _ut_rmai(s)
-
 "At stop point 7 SITSET and NOTRE have run; FVSjl settles the volume equations and standards of SITSET when the projection starts, so take them off a copy of the stand."
 function _common_of_7(K::KeyRun, nrpts::Int)::FvsCommon
     s = K.s::StandState; q = _sitset_copy(s); q.control.ev_x.mrep = s.control.ev_x.mrep; K.s = q
@@ -140,8 +132,7 @@ end
 "What activities carried out have left: IAGE after a RESETAGE (resage.f:38), the site index of the stand, and the limits of the last THINAUTO carried out (cuts.f:549), which hold for the cycles that follow."
 function _w_from_acts!(c::FvsCommon, s::StandState, code::Int)
     x = s.control; x.age_reset_year >= 0 && setval!(c, :IAGE, x.age_reset_age - x.age_reset_year + x.cycle_year[1])
-    q = s.plot; i = Int(q.site_species)                                                                      # initre.f:470, grincr.f:196
-    setval!(c, :STNDSI, !x.site_from_trees && 1 <= i <= length(q.sp_site_index) ? q.sp_site_index[i] : 0f0)
+    setval!(c, :STNDSI, code == 7 && !x.site_from_trees ? _sitear_isisp(s) : stndsi(s))                                                    # initre.f:470, grincr.f:196
     code == 7 && return
     to = cycle_year_at(x, Int(x.cycle) + (code >= 3)); best = nothing; key = (typemin(Int), false)
     for a in x.schedule
@@ -187,7 +178,8 @@ function _common_of(K::KeyRun, code::Int, nrpts::Int)::FvsCommon
         q[9] = max(q[9], 0.01f0)
     end
     code == 7 && s.variant isa BritishColumbia && (_w_bec!(c, s); setval!(c, :DMRMIN, 0f0))                    # misin0.f sets DMRMIN later
-    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v); _w_reports!(c, K, nrpts))
+    code == 7 || (_w_density!(c, K, code); _w_dist!(c, s, code); _w_site_constants!(c, s, v))
+    _w_reports!(c, K, nrpts)                                                         # at stop point 7: the reports the keywords have asked for (GETID in fmin.f)
     _w_fire!(c, K, code); _w_tstv4!(c, s, code); _w_keys!(c, K, code); _w_rd!(c, K, code); _w_climate!(c, K, code); _w_cover!(c, K, code); _w_econ!(c, s); _w_organon!(c, s, code); _w_ak!(c, s); _w_svs!(c, s, code)
     return c
 end
@@ -262,6 +254,7 @@ end
 function _r_estab!(c::FvsCommon, s::StandState)
     e = s.estab; np = max(Int(e.eshap.nptids), 1); n = np * estab_idup(np, e.minrep)
     e.es_nstore = Int32.(c[:NSTORE][1:n]); e.es_pnn = c[:PNN][1:n]; e.es_xstore = copy(c[:XSTORE]); e.es_ipprep = Int32[q for (_, q) in _rst_plots(s)]
+    dbg_estab_restart!(s, c)
     (val(c, :LSTART) != 0 || !haskey(c, :ESB)) && return                                          # stop point 7: the calibration is still to come
     e.inv_point_baaold = c[:BAAINV][1:max(maximum(e.eshap.iptids[1:np]), np)]; e.inv_baaold = e.inv_point_baaold[max(e.eshap.iptids[1], 1)]
     b = val(c, :ESB); e.esb_value = b; e.esb1_scalar = c[:ESB1][1]; e.esb_shift = b - e.esb1_scalar
@@ -375,7 +368,7 @@ function _w_dbs!(c::FvsCommon, K::KeyRun)
     for (f, g) in _RST_DBS_MODE; val(c, f) == 1 && setval!(c, f, getfield(x, g)); end
     x.dbs_summary2 && setval!(c, :ISUMARY, 2)
     for (kw, f) in _RST_DBS_ONLY; mr_dbonly(K.s, kw) && for g in f; val(c, g) == 1 && setval!(c, g, 2); end; end
-    K.col !== nothing && K.col.dbo.met && get(K.col.dbo.done, :dm, 0) > 0 && setval!(c, :IDM2, 0)      # DBSMIS2 fails after its first row (metric/dbsqlite/dbsmis.f:450-454)
+    K.col !== nothing && haskey(K.col.dbo.done, :dm_stnd_off) && setval!(c, :IDM2, 0)                  # restart_read.jl: switched off by the program that wrote the file
     isempty(strip(x.cf_cruise_type)) || setstr!(c, :CFCTYPE, x.cf_cruise_type)                         # else GRINIT's, F or blank
     haskey(c, :IVBCSUM) && (setval!(c, :IVBCSUM, x.fvb.sumdb); setval!(c, :IVBCTRELST, x.fvb.trldb); setval!(c, :IVBCCUTLST, x.fvb.cutdb); setval!(c, :IVBCATRLST, x.fvb.atrdb))
     setval!(c, :IINDBREF, !isempty(x.dbs_in_file)); setval!(c, :IOUTDBREF, !isempty(x.dbs_out_file))
@@ -388,7 +381,7 @@ const _RST_TR = (:TRTPA, :TRTCUFT, :TRMCUFT, :TRSCUFT, :TRBDFT)      # disply.f:
 function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; m = _mrep(s); n = Int(s.trees.n); d = s
     code == 7 || _rst_copy!(c[:WK2], 1 < code < 5 ? Float32[_ev_wk2(s, i) for i in 1:n] : s.trees.mort_pa, n)      # before growth: the dead of the last cycle (evldx.f:310)
-    code in (3, 4) && setval!(c, :ATSDIX, stand_sdimax(s))                              # grincr.f:332, before the stop point
+    code in (3, 4) && setval!(c, :ATSDIX, sdical_xmax(s))                              # grincr.f:332, before the stop point
     if code == 6                                    # DENSE after UPDATE: FVSjl has the points' density of before
         d = deepcopy(s); d.control.ev_x.mrep = nothing; compute_density!(d); dt = d.trees; dd = d.density
         for (f, a) in ((:PCT, dt.crown_ratio), (:PTBALT, dd.point_bal)); _rst_copy!(c[f], a, n); end
@@ -407,6 +400,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
         end
         d = deepcopy(s); d.control.ev_x.mrep = nothing
         n == 3nl && (d.trees.n = nl)
+        copyto!(d.trees.dbh, 1, s.trees.prev_dbh, 1, Int(d.trees.n)); copyto!(d.trees.height, 1, s.trees.prev_ht, 1, Int(d.trees.n))      # DENSE came before REGENT changes DBH
         for i in 1:Int(d.trees.n); d.trees.tpa[i] = n == 3nl && length(g.old_tpa) >= nl ? g.old_tpa[i] : p[i]; end
         compute_density!(d)
         for (f, a) in ((:PCT, d.trees.crown_ratio), (:PTBALT, d.density.point_bal)); for i in 1:n; c[f][i] = a[parent(i)]; end; end
@@ -442,7 +436,10 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s.control.fia_nvb && for (i, f) in enumerate(FIAVBC_BIO_FIELDS); c[:TSTV1][50+i] = (get(sf, f, 0f0) / s.plot.gross_space) / 2000f0; end             # evtstv.f:271-278
     for (k, f) in enumerate(_RST_TR); setval!(c, f, run.s2tr[k]); end
     # SDICAL, SDICLS before and after CUTS
-    x = stand_sdimax(d); setval!(c, :BTSDIX, s2b === nothing ? x : s2b.sdimax); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
+    x = sdical_xmax(d); setval!(c, :BTSDIX, s2b === nothing ? x : s2b.sdimax); setval!(c, :SDIMAX, x); code >= 3 && val(c, :ATSDIX) == 0f0 && setval!(c, :ATSDIX, x)
+    if code == 5                                    # MORTS sets SDIMAX (grincr.f:545) after REGENT has changed the diameters of the small trees
+        y = d.trees.dbh[1:Int(d.trees.n)]; copyto!(d.trees.dbh, 1, c[:DBH], 1, length(y)); setval!(c, :SDIMAX, sdical_xmax(d)); copyto!(d.trees.dbh, y)
+    end
     if code == 6 && K.run.gc isa GrowCycle          # what CUTS left: PDBH and PROB of before growth
         nl = min(K.run.gc.nlive, length(K.run.gc.old_tpa)); d.trees.n = nl; copyto!(d.trees.dbh, 1, s.trees.prev_dbh, 1, nl); copyto!(d.trees.tpa, 1, K.run.gc.old_tpa, 1, nl)
         species_sort!(d)
@@ -467,7 +464,7 @@ function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     x = s.control; setval!(c, :LTRIP, val(c, :ICYC) <= x.icl4 && n <= c.layout.par[:MAXTRE] ÷ 3 && !x.no_tripling)               # grincr.f:77
     ic = Int(val(c, :ICYC)); iy = c[:IY]; ic >= 1 && setval!(c, :OLDFNT, ic >= 2 ? iy[ic] - iy[ic-1] : inventory_fint(s))
     ic >= 1 && (setval!(c, :IFINT, iy[ic+1] - iy[ic]); setval!(c, :FINT, iy[ic+1] - iy[ic]))                                      # grincr.f:68
-    setval!(c, :RMAI, _rmai(s, s.variant))
+    setval!(c, :RMAI, s.plot.mai_adj)
     # The metric builds have the merchantable volume in WK1 only (canada/{bc,on}/vols.f): MCFV and SCFV stay zero.
     if _metric_variant(s.variant); fill!(c[:MCFV], 0f0); fill!(c[:SCFV], 0f0); code in (5, 7) || _rst_copy!(c[:WK1], s.trees.merch_cuft_vol, n)          # bc/grincr.f:381 takes PMRCFV from it
         s.variant isa Ontario && (fill!(c[:PMRCFV], 0f0); fill!(c[:PSCFV], 0f0)); end                       # MCFV of the cycle before (base/grincr.f:386)

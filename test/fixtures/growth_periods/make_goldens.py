@@ -8,7 +8,9 @@ height loss, dbscalib.f:180 LOG(1)/0) the case runs on a private build with thos
 (GUARD below); dbscalib's 0/0 then stores NULL in FVS_CalibStats.ReadCorMult, where FVSjl writes the 1.0 the formula has for
 an uncorrected species: hashed as 1.0 here.
 Writes <case>.sum.save and tables.sha256: one line per case x output table with the SHA-256 over the rows ordered by every column
-(CaseID excluded); REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'."""
+(CaseID excluded); REAL as big-endian IEEE-754 double hex, INTEGER decimal, TEXT verbatim, NULL 'N'.
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+so_smhtgf_percentile, ws_htgf_mahogany_copies, oc_morts_organon_limit."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 GUARD = '/workspace/.fvsup/tmp'     # grow1225/FVS{tt,em,ut} (patched), guarded/FVS<v> (shared oracle), both with notrap.so

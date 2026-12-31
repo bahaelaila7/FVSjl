@@ -3,14 +3,18 @@
 
     python3 make_goldens.py <dir of FVS<v>.so> [case ...]
 
-Writes <v>_{a,f,m}.key, scripts/<script>.txt (the calls; build/library/api_driver.py says what they mean) and <v>_<script>.txt.gz: what
-the calls returned and what the run wrote, in the short form of `shorten`. The libraries are those of the FVS makefile (bin/makefile, FVS<v>.so)."""
+Writes <v>_{a,f,m,s}.key, scripts/<script>.txt (the calls; build/library/api_driver.py says what they mean) and <v>_<script>.txt.gz: what
+the calls returned and what the run wrote, in the short form of `shorten`. The libraries are those of the FVS makefile (bin/makefile, FVS<v>.so).
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference), built as the libraries FVS<v>.so:
+htgf_size_cap_copies, metric_evldx_constants, unapplied_apisubs_small_faults, cuts_cut_code_reset."""
 
 import gzip
 import hashlib
 import os
 import re
 import shutil
+import sqlite3
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -19,11 +23,12 @@ HERE = Path(__file__).resolve().parent
 DRIVER = HERE.parents[2] / "build" / "library" / "api_driver.py"
 NOT_API = {"fvsbrucedemars_", "fvshannbare_", "fvsoldfst_", "fvsoldgro_", "fvsoldsec_", "fvssierralog_", "fvsstd_", "fvsvol_"}  # routines of FVS and NVEL
 
-# ── the stands: a (two stands, thinned), f (fire, SVS), m (tree lists, multiplier cards, a conditional thin)
+# ── the stands: a (two stands, thinned), f (fire, SVS), m (tree lists, multiplier cards, a conditional thin), s (SVS, FVS_Summary2)
 SITE = {"ie": ["STDINFO        118.0     570.0      60.0     315.0      30.0      34.0"],
         "sn": ["SITECODE          63      60.", "STDINFO        80106   231Dd        60.0     315.0      30.0       7.0"],
         "cs": ["STDINFO          905                60.0     315.0      30.0      10.0       40.", "SITECODE          19        60"],
-        "bc": ["STDINFO        101.0       1.0       0.0     315.0      30.0      45.0"]}
+        "bc": ["STDINFO        101.0       1.0       0.0     315.0      30.0      45.0"],
+        "oc": ["STDINFO        711.0     452.0      60.0     315.0      30.0      35.0"]}
 FMT = ["TREEFMT", "(T24,I4,T1,I4,T31,F2.0,I1,A3,F3.1,F2.1,T45,F3.0,T63,F3.0,T60,F3.1,T48,I1,", "T52,I2,T66,5I1,T54,7I1,T75,F3.0)"]
 EV = ["COMPUTE            0", "MYBBA = BBA", "MYABA = ABA", "MYTPA = BTPA", "END"]
 
@@ -39,11 +44,16 @@ def stand(v, name, extra, first=True, ncyc=4):
 
 def keys(v):
     thin = [kw("THINBBA", "2000.0", "80.0")]
+    if v == "oc":                                                           # without tripling, where OC grows its trees in ORGANON's own step
+        return {"m": ["NOAUTOES"] + stand(v, "S248112  API MULT", ["NOTRIPLE", kw("TIMEINT", "3", "10.0"), "TREELIST           0", "ECHOSUM"]) + ["STOP"],
+                "f": ["NOAUTOES"] + stand(v, "S248112  API FIRE", ["NOTRIPLE", "TREELIST           0", "ECHOSUM", "FMIN", kw("SIMFIRE", "2005", "4.0", "3", "60.0", "1", "60.0"), "END"]) + ["STOP"]}
     return {"a": ["NOAUTOES"] + stand(v, "S248112  API ONE", EV + thin + ["STRCLASS           1", "ECHOSUM"])
             + stand(v, "S248113  API TWO", ["ECHOSUM", "NOTRIPLE"], False, 3) + ["STOP"],
             "f": ["NOAUTOES"] + stand(v, "S248112  API FIRE", EV + thin + ["ECHOSUM", "SVS                1", "FMIN", "SIMFIRE         2010", "END"]) + ["STOP"],
             "m": ["NOAUTOES"] + stand(v, "S248112  API MULT", EV + ["TREELIST           0", "ECHOSUM", "CUTLIST            0", kw("BAIMULT", "2000.0", "0.0", "1.2"),
-                  kw("MORTMULT", "2010.0", "0.0", "1.5", "0.0", "30.0"), "IF", "MYFLAG GT 0", "THEN", kw("THINBBA", "0.0", "60.0"), "ENDIF"]) + ["STOP"]}
+                  kw("MORTMULT", "2010.0", "0.0", "1.5", "0.0", "30.0"), "IF", "MYFLAG GT 0", "THEN", kw("THINBBA", "0.0", "60.0"), "ENDIF"]) + ["STOP"],
+            "s": ["NOAUTOES"] + stand(v, "S248112  API SUM2", ["ECHOSUM", "SVS                1", "FMIN", "END", kw("THINBBA", "2010.0", "60.0"),
+                  "DATABASE", "DSNOUT", "out.db", "SUMMARY            2", "END"]) + ["STOP"]}
 
 
 # ── the calls
@@ -93,7 +103,27 @@ SCRIPTS = {
     "cut_then": ["cmd --keywordfile={v}_m.key", "stop 2 1990", "settree wk6 const 0", "settree wk6 const 0.5 3 0", "addact 1990 227 1 -1",
                  "addact 1990 223 200 1 0 999 0 999", "stop 3 1990", *LOOK, "stop 2 2000", "settree wk6 const 0", "settree wk6 const 0.2 3 0", "addact 2000 227 1 -1",
                  "addact 2000 228 8 12 0.5 0 0 0", "addact 2000 224 150 1 0 999 0 999", "stop 3 2000", *LOOK, "finish", "summary"]}
-CASES = [(v, s) for v in SITE for s in SCRIPTS]
+CASES = [(v, s) for v in SITE if v != "oc" for s in SCRIPTS]
+# What the caller changes at a stop point against what FVS still has there. "kept": BGMD, AGMD, the row before thinning of FVS_Summary2 and FMPROB (SVS) are
+# of the last DENSE, SDICLS and FMSDIT. "first_cut": WK2 after a cut in the first cycle. "burned": FMKILL's negative ICR, which a new crown
+# ratio replaces. "oc_growth" and "oc_burned": at stop point 5 UPDATE and CROWN are to come.
+GROW, GROW6 = "trees tpa dbh ht cratio dg htg mort", "trees tpa dbh ht dg htg mort"      # (6: docs/testing/FINAL_SWEEP.md, known differences)
+LATE = {
+    "kept": ["cmd --keywordfile={v}_s.key", "stop 1 2000", "settree tpa mul 1.2 3 1", "settree dbh add 0.5 2 0", "stop 2 2000", "evmon bgmd bba btpa", "stop 3 2000",
+             "evmon agmd aba", "stop 1 2010", "addtrees 5", "stop 2 2010", "evmon bgmd bba", "stop 3 2010", "evmon agmd aba", "svs cwdwt", "stop 1 2020",
+             "evmon bgmd", "addtrees 3", "stop 3 2020", "svs cwdwt", "finish", "summary"],
+    "first_cut": ["cmd --keywordfile={v}_m.key", "stop 2 1990", "trees mort", "addact 1990 228 0 5 1", "stop 3 1990", "trees mort tpa dg", "stop 4 1990", "trees mort",
+                  "stop 5 1990", "trees mort", "finish", "summary"],
+    "burned": ["cmd --keywordfile={v}_f.key", "stop 5 2010", "trees cratio", "settree cratio const 45 2 0", "trees cratio", "stop 6 2010", "trees cratio",
+               "settree cratio mul 0.9 3 1", "trees cratio", "stop 1 2020", "trees cratio dbh", "finish", "summary"]}
+OC = {
+    "oc_growth": ["cmd --keywordfile={v}_m.key", "stop 5 1990", GROW, "settree dg mul 1.25 3 0", "settree cratio const 45 4 1", GROW, "stop 6 1990", GROW6, "stop 5 2000",
+                  "settree ht add 1 6 2", "settree dbh add 0.2 5 0", "settree dg mul 1.1 4 3", "settree htg add 0.5 2 1", GROW, "stop 6 2000", GROW6, "stop 1 2010", GROW,
+                  "stop 5 2010", "addtrees 3", GROW, "settree dg mul 1.2 2 0", GROW, "stop 6 2010", GROW6, "finish", "summary"],
+    "oc_burned": ["cmd --keywordfile={v}_f.key", "stop 5 2005", GROW, "settree dg mul 1.1 2 0", GROW, "settree cratio const 40 3 0", GROW, "stop 1 2010", GROW,
+                  "finish", "summary"]}
+CASES += [(v, s) for v in SITE if v != "oc" for s in LATE] + [("oc", s) for s in OC]
+SCRIPTS |= LATE | OC
 
 
 # ── running and shortening
@@ -123,7 +153,17 @@ def files(d):
         t = re.sub(r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON \()?[0-9a-f]{8}", "#", p.read_text("latin-1"))
         ls = [x.rstrip() for x in t.split("\n")]
         out += [f"file {p.name} {len(ls)} {sha(chr(10).join(ls))}"] + (ls if p.suffix == ".sum" else [])
-    return out
+    return out + summary2(f"{d}/out.db")
+
+
+def summary2(db):
+    """The rows of FVS_Summary2, its numbers as the bits of a double."""
+    if not os.path.isfile(db):
+        return []
+    con = sqlite3.connect(db)
+    names = [r[0] for r in con.execute("select name from sqlite_master where name like 'FVS_Summary2%' and type = 'table'")]
+    f = lambda x: x if isinstance(x, str) else "null" if x is None else struct.pack(">d", float(x)).hex()
+    return [" ".join([n, *map(f, r[1:])]) for n in names for r in con.execute(f"select * from {n} order by rowid")]
 
 
 def run_case(v, s, lib, d):
@@ -133,6 +173,8 @@ def run_case(v, s, lib, d):
     sh = f"ulimit -c 0; ulimit -f 400000; exec timeout 900 {sys.executable} {DRIVER} {lib} script.txt"
     r = subprocess.run(["bash", "-c", sh], cwd=d, stdout=open(f"{d}/trace", "wb"), stderr=subprocess.PIPE)
     trace = Path(d, "trace").read_text("latin-1").splitlines()
+    if not trace:
+        raise SystemExit(f"{v} {s}: the driver did not run: {r.stderr.decode()[-300:]}")
     return "\n".join([*map(shorten, trace), *([] if r.returncode == 0 else [f"rc {r.returncode}"]), *files(d)]) + "\n"
 
 

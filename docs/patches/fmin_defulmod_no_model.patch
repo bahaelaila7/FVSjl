@@ -1,7 +1,8 @@
 diff --git a/fire/base/fmin.f b/fire/base/fmin.f
+index 57aed5f..61bc58a 100644
 --- a/fire/base/fmin.f
 +++ b/fire/base/fmin.f
-@@ -1727,8 +1727,8 @@
+@@ -1727,8 +1727,8 @@ C
        DO I=1,6
           PRMS(I)=ARRAY(I+1)
        ENDDO
@@ -11,7 +12,30 @@ diff --git a/fire/base/fmin.f b/fire/base/fmin.f
  
  C     FIND OUT HOW MANY VALID FUEL MODELS YOU HAVE.
  
-@@ -1833,6 +1833,8 @@
+@@ -1833,6 +1833,8 @@ C
+         ELSE
+           LOK = .FALSE.
+         ENDIF
++      ELSE
++        LOK = .FALSE.
+       ENDIF
+ C
+ C     IF THE MODEL NUMBER IS VALID, READ THE REMAINING 10 PARAMETERS
+diff --git a/metric/fire/base/fmin.f b/metric/fire/base/fmin.f
+index e8d1617..914dd34 100644
+--- a/metric/fire/base/fmin.f
++++ b/metric/fire/base/fmin.f
+@@ -1740,8 +1740,8 @@ C
+       DO I=1,6
+          PRMS(I)=ARRAY(I+1)
+       ENDDO
+-      READ(IREAD,'(2F10.0)',ERR=3801) PRMS(7),PRMS(8)
+       IRECNT = IRECNT + 1
++      READ(IREAD,'(2F10.0)',ERR=3801) PRMS(7),PRMS(8)
+ 
+ C     FIND OUT HOW MANY VALID FUEL MODELS YOU HAVE.
+ 
+@@ -1846,6 +1846,8 @@ C
          ELSE
            LOK = .FALSE.
          ENDIF

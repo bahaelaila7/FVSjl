@@ -105,8 +105,12 @@ end
 # Locals of a Fortran routine that a trace shows before the routine has set them for this tree. The western and ON programs are built with
 # -fno-automatic: such a local starts at 0 and keeps its value from call to call and from stand to stand (`dbg_statics_carry!`).
 dbg_statics(s)::Dict{Symbol,Float32} = get!(() -> Dict{Symbol,Float32}(), _mrep(s).e, :dbg_static)
-dbg_statics_carry!(s, prev) = (a = _mrep(s); b = _mrep(prev); a === nothing || b === nothing || !haskey(b.e, :dbg_static) ||
-    (a.e[:dbg_static] = b.e[:dbg_static]); nothing)
+function dbg_statics_carry!(s, prev)
+    a = _mrep(s); b = _mrep(prev); (a === nothing || b === nothing) && return
+    haskey(b.e, :dbg_static) && (a.e[:dbg_static] = b.e[:dbg_static])
+    s.variant isa Union{BritishColumbia,Ontario} && dbg_any(s) && !dbg(prev, "VOLS") && (dbg_statics(s)[:obfcur7] = _obfcur7(prev))
+    return
+end
 
 # ut/dgfasp.f:73 (the file BM, CI, EM, IE, SO, TT and UT link); DEBUG is DGF's
 function dbg_dgfasp(s, d::Float32, cr::Float32, bark::Float32, si::Float32, rmsqd::Float32, ba::Float32, aspdg::Float32)
@@ -142,7 +146,8 @@ const _F_HTGF_9000 = "(' 9000 HTGF, HTG=',F8.4,' CON=',F8.4,' HTCON=',F8.4,' H2C
 function dbg_dg50(s)
     t = s.trees; e = _mrep(s).e; ls = get(e, :dbg_dg_lstart, nothing)
     dg(i) = ls !== nothing ? ls[i] : (x = s.control.cycle == 0 ? eastern_do220_dg(s, i) : t.diam_growth[i])
-    return Float32[i > t.n ? t.stale_dg[i] : dg(i) for i in 1:50]
+    del = get(e, :dg_del, nothing)
+    return Float32[i <= t.n ? dg(i) : del === nothing ? t.stale_dg[i] : get(del, i, t.stale_dg[i]) for i in 1:50]
 end
 function dbg_dg_lstart!(s, dbh::Vector{Float32})
     t = s.trees; ib = !(s.control.growth_idg in (0, 2))
@@ -267,29 +272,20 @@ end
 _dbg_htgf_begin!(s) = rptl(s, "IN HTGF AT BEGINNING,HTCON=", _dbg_htcon1(s), "RMAI=", dbg_rmai(s), "ELEV=", s.plot.elevation)
 _dbg_xhmult(s) = Float32[active_multiplier(s.control, :htg, sp, current_cycle_year(s)) for sp in 1:nspecies(s.variant)]
 _dbg_htgf_mults!(s) = rptl(s, "HTGF- IY(ICYC),XHMULT= ", Int(current_cycle_year(s)), _dbg_xhmult(s))
-"RMAI: MAICAL sets it in CRATET (`dbg_rmai_set!`); kt/maical.f, which the other variants link, does nothing and leaves grinit.f's value."
-dbg_rmai(s)::Float32 = (m = _mrep(s); m === nothing || s.variant isa SouthCentralOregon ? s.plot.mai_adj : get!(() -> _dbg_maical(s, s.variant), m.e, :dbg_rmai))
-function dbg_rmai_set!(s)
-    dbg_any(s) || return
-    e = _mrep(s).e; e[:dbg_rmai] = _dbg_maical(s, s.variant); s.trees.n > 0 && (e[:dbg_ndgf] = 0)
-    return
-end
+dbg_rmai(s)::Float32 = s.plot.mai_adj
 """
-PFCOMP2 of ak/dgf.f as a call of DGF finds it: the routine sets it for a species with a permafrost equation only, and it is not a static. The
-program as built finds 2.10752307E+11 there, and 0 at the second call of the calibration (the same over all stands and runs compared).
+MAICAL ({v}/maical.f): RMAI, the adjusted mean annual increment of the site species. Only CRATET calls it, so a later SETSITE leaves it as it is, and
+a restarted run has it from the file. kt/maical.f, which the other variants link, does nothing and leaves grinit.f's value.
 """
-function dbg_ak_pf2(s)::Float32
-    e = _mrep(s).e; haskey(e, :dbg_ndgf) || return 2.10752307f11
-    e[:dbg_ndgf] += 1
-    return e[:dbg_ndgf] == 2 && dbg_icyc(s) == 1 ? 0f0 : 2.10752307f11
-end
-_dbg_maical(s, v) = s.plot.mai_adj
-_dbg_maical(s, ::BlueMountains) = bm_rmai(s.plot)
-_dbg_maical(s, ::EasternMontana) = _em_rmai(s)
-_dbg_maical(s, ::InlandEmpire) = _ie_rmai(s)
-_dbg_maical(s, ::Teton) = _tt_rmai(s)
-_dbg_maical(s, ::Utah) = _ut_rmai(s)
-function _dbg_maical(s, ::SoutheastAlaska)                                     # ak/maical.f
+maical!(s::StandState) = (s.plot.mai_adj = _maical(s, s.variant); nothing)
+_maical(s, ::SouthCentralOregon) = _so_rmai(s)
+_maical(s, v) = s.plot.mai_adj
+_maical(s, ::BlueMountains) = bm_rmai(s.plot)
+_maical(s, ::EasternMontana) = _em_rmai(s)
+_maical(s, ::InlandEmpire) = _ie_rmai(s)
+_maical(s, ::Teton) = _tt_rmai(s)
+_maical(s, ::Utah) = _ut_rmai(s)
+function _maical(s, ::SoutheastAlaska)                                     # ak/maical.f
     k = Int(s.plot.site_species); k == 0 && (k = 11); x = s.plot.sp_site_index[k]; x == 0f0 && (x = 80f0)
     return min(_adjmai((11, 19, 42, 71, 94, 94, 95, 98, 108, 242, 263, 264, 298, 350, 351, 375, 376, 741, 746, 747, 920, 928, 998)[k], x, 10f0), 128f0)
 end
@@ -381,6 +377,7 @@ function dbg_oc_htgf!(s)
         else
             _dbg_ca_htgf!(s, r.i, r.sp, r.d, r.h, r.dg, r.icr, r.bark, r.scale)
         end
+        _tr_mishgf_of!(s, r.i)
     end
     dbg_mark_last!(s)
     _dbg_htgf_leave!(s)
@@ -556,9 +553,12 @@ function dbg_organon_dgdriv!(s, buf, wk2, stage::Int, bhage::Int, cyclg::Int, th
     end
     return
 end
+"Ahead of the growth of an ORGANON stand whose DGDRIV is traced: keep the MISDGF lines for `dbg_organon_dgdriv_end!`."
+dbg_mdg_hold!(s) = (_mrep(s).e[:mdg_hold] = Dict{Int,Vector{Float32}}(); nothing)
 "DGDRIV after label 262: `wk2` LN(DDS), `dg` DG(I) after DGBND, `dbh` the diameters before growth; `frm(sp)` FRM, FRU, FRL when it triples."
 function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Float32}, cw, sfint::Float32, stash = nothing, frm = nothing, frv = nothing)
     t = s.trees; k = s.control; c = s.calib; y = current_cycle_year(s); xm(sp) = active_multiplier(k, :bai, sp, y)
+    mis = pop!(_mrep(s).e, :mdg_hold, nothing)                             # MISDGF is called tree by tree, behind the head of the species (op/dgdriv.f:550)
     _dbg_dgdriv_head!(s, xm, sfint); species_sort!(s); tab = k.sp_count_tab
     for sp in 1:nspecies(s.variant)
         tab[sp, 1] == 0 && continue
@@ -567,6 +567,7 @@ function dbg_organon_dgdriv_end!(s, dbh, ht, wk2::Vector{Float32}, dg::Vector{Fl
         for j in tab[sp, 1]:tab[sp, 2]
             i = Int(s.scratch.idx1[j]); d = dbh[i] * variant_bratio(s, sp, dbh[i], ht[i])
             q = fexp(wk2[i] + flog(xm(sp))) * (cw === nothing ? 1f0 : cw[i])
+            mis === nothing || for m in get(mis, i, Float32[]); _tr_misdgf(s, i, m); end
             if stash === nothing
                 rpt(s, _F_DGD_TREE, i, sp, d, ht[i], sqrt(d * d + q) - d, dg[i], frv === nothing ? 1f0 : frv[i])
             else

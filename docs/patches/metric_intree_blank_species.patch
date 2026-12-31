@@ -1,0 +1,18 @@
+--- a/metric/base/intree.f
++++ b/metric/base/intree.f
+@@ -227,6 +227,7 @@
+       IF(IHIT1.GT.0 .OR. IHIT2.GT.0 .OR. IHIT3.GT.0)THEN
+         NSITET = NSITET + 1
+         IF(NSITET .GT. MAXSTR)GO TO 34
++        IF(CSPI .EQ. '        ') CSPI = 'OT      '
+         CSPI=ADJUSTL(CSPI)
+         DO IUP=1,8
+           CALL UPCASE(CSPI(IUP:IUP))
+@@ -367,6 +368,7 @@
+ C  SET SPECIES DATA BASE TABLE OUTPUT FORMAT ARRAY
+ C  JSPIN BASED ON INPUT SPECIES CODE FORMAT
+ C----------
++      IF(CSPI .EQ. '        ') CSPI = 'OT      '
+       CSPI=ADJUSTL(CSPI)
+       DO IUP=1,8
+       CALL UPCASE(CSPI(IUP:IUP))

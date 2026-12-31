@@ -102,10 +102,8 @@ Ontario large-tree DG hook (canada/on/dgf.f). Faithful two-pass transcription:
     BALM = (1−PCT/100)·BAM (PCT lives in `crown_ratio`, FVS convention), HTM = HT·FTtoM.
 
  2. final loop (dgf.f DO 303): DDS = DIAGR·(2·DBH·BARK + DIAGR) then WK2 = ln(DDS)+COR.
-    FAITHFUL QUIRK: the FVS DDS term reuses the SCALAR `BARK` left over from the LAST tree of
-    the last species processed in pass 1 (dgf.f never re-indexes BARK in DO 303), NOT each
-    tree's own bark. `barklast` reproduces this bit-for-bit (measured: fort.772 dumps BARK =
-    beech 0.94 for every tree in ont01). The LHYBRID maple/beech stand adjustment is hard-
+    BARK is that of the tree (docs/patches/on_dgf_bark.patch: dgf.f:562 uses the one that the last
+    tree of pass 1 left). The LHYBRID maple/beech stand adjustment is hard-
     disabled in dgf.f (LHYBRID=.FALSE. at dgf.f:402, "Temporarily disabled for BlueSource"),
     so it is intentionally not ported.
 
@@ -130,8 +128,8 @@ function dgf!(s::StandState, ::Ontario)
         wk2[i]  = 0f0
     end
 
-    # --- Pass 1 (dgf.f DO 20 / DO 10): per-tree DIAGR, tracking the leftover BARK scalar ---
-    barklast = 0.93f0
+    # --- Pass 1 (dgf.f DO 20 / DO 10): per-tree DIAGR and BARK ---
+    tbark = zeros(Float32, t.n)
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]
         i1 == 0 && continue
@@ -157,13 +155,13 @@ function dgf!(s::StandState, ::Ontario)
             dgrown = dbhm_final * ON_CMtoIN
             bark = on_bratio(sp, dgrown, t.height[i])   # BRATIO uses the GROWN diameter (dgf.f:361-362)
             temd[i] = (dgrown - d) * bark
-            barklast = bark
+            tbark[i] = bark
         end
     end
 
     D = dbg(s, "DGF")
     D && _dbg_dgf_enter!(s)
-    # --- Pass 2 (dgf.f DO 303): DDS with the leftover BARK, then WK2 = ln(DDS)+COR ---
+    # --- Pass 2 (dgf.f DO 303): DDS, then WK2 = ln(DDS)+COR ---
     @inbounds for sp in 1:MAXSP
         i1 = isct[sp, 1]
         i1 == 0 && continue
@@ -173,15 +171,15 @@ function dgf!(s::StandState, ::Ontario)
         cor2 = cor2on ? ctl.dg_cor2[sp] : 0f0
         for i3 in i1:i2
             i = ind1[i3]
-            diagr = temd[i]
-            D && rptl(s, " I,DIAM,DIAGR,BARK= ", i, t.dbh[i], diagr, barklast)
+            diagr = temd[i]; bark = tbark[i]
+            D && rptl(s, " I,DIAM,DIAGR,BARK= ", i, t.dbh[i], diagr, bark)
             (cor2on && cor2 > 0f0) && (diagr *= cor2)
             diagr <= 0.0001f0 && (diagr = 0.0001f0)
             d = t.dbh[i]
-            dds = diagr * (2f0 * d * barklast + diagr)
+            dds = diagr * (2f0 * d * bark + diagr)
             if D
                 rptl(s, " I,ISPC,COR2,DIAGR,LDCOR2= ", i, sp, ctl.dg_cor2[sp], diagr, cor2on)
-                rptl(s, " I,DIAGR,DIAM(I),BARK,DDS= ", i, diagr, d, barklast, dds)
+                rptl(s, " I,DIAGR,DIAM(I),BARK,DDS= ", i, diagr, d, bark, dds)
             end
             dds > 0f0 && (wk2[i] = on_logf(dds) + cor)
         end

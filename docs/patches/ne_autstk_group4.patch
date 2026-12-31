@@ -1,0 +1,22 @@
+--- a/ne/cutstk.f
++++ b/ne/cutstk.f
+@@ -108,7 +108,7 @@
+ C  CALCULATE RELATIVE STAND DENSITY
+ C----------
+        RSD = ((SPTPA(1)/TPRED(1))+(SPTPA(2)/TPRED(2))+
+-     &              (SPTPA(3)/TPRED(3))+(SPTPA(4)/TPRED(3))+
++     &              (SPTPA(3)/TPRED(3))+(SPTPA(4)/TPRED(4))+
+      &              (SPTPA(5)/TPRED(5))+(SPTPA(6)/TPRED(6))+
+      &              (SPTPA(7)/TPRED(7)))
+        TPAPRD = (100.0/RSD)*OLDTPA
+--- a/acd/cutstk.f
++++ b/acd/cutstk.f
+@@ -108,7 +108,7 @@
+ C  CALCULATE RELATIVE STAND DENSITY
+ C----------
+        RSD = ((SPTPA(1)/TPRED(1))+(SPTPA(2)/TPRED(2))+
+-     &              (SPTPA(3)/TPRED(3))+(SPTPA(4)/TPRED(3))+
++     &              (SPTPA(3)/TPRED(3))+(SPTPA(4)/TPRED(4))+
+      &              (SPTPA(5)/TPRED(5))+(SPTPA(6)/TPRED(6))+
+      &              (SPTPA(7)/TPRED(7)))
+        TPAPRD = (100.0/RSD)*OLDTPA

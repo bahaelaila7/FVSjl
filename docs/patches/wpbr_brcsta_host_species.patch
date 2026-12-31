@@ -1,0 +1,14 @@
+--- a/wpbr/brcsta.f
++++ b/wpbr/brcsta.f
+@@ -116,9 +116,9 @@
+ 
+       IF(DEBUG) WRITE(JOSTND,*) ' IN BRCSTA: PROCESSING SPECIES: ',I3
+ 
+-      I1=ISCT(1,1)
++      I1=ISCT(I3,1)
+       IF(I1.EQ.0) GO TO 475
+-      I2=ISCT(1,2)
++      I2=ISCT(I3,2)
+ 
+ C.... Top of tree loop.
+ 

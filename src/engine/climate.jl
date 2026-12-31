@@ -68,7 +68,6 @@ mutable struct ClimateState <: AbstractClimateState
     # The FVS_Climate rows for the current cycle, snapshotted where FVS writes them: CLAUESTB (gradd.f:223) — after
     # growth, mortality and the ABIRTH aging, BEFORE this cycle's ESNUTR/ESTAB. `nothing` until taken.
     pending_report::Union{Nothing,Vector{NamedTuple}}
-    dbs_stop::Bool            # ICLIM = 0 after a "--" row (_clim_db_rows!)
 end
 
 """
@@ -472,7 +471,7 @@ function ClimateState(v::AbstractVariant, invyr::Integer)
     return ClimateState(false, ClimateData(String[], Int[], zeros(Float32, 0, 0)), resolve_climate_indices(String[]),
                         climate_plant_symbols(v), ones(Float32, ns), ones(Float32, ns), ones(Float32, ns), Int(invyr),
                         FFEAct[], 1f0, 40f0, 500f0, Int32(4), false,
-                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing, false)
+                        Float32[], zeros(Float32, ns), zeros(Float32, ns), ones(Float32, ns), nothing)
 end
 
 """
@@ -576,6 +575,12 @@ function clim_sdical_xmax(s::StandState, xmax::Real, fint::Real; icyc::Integer =
     return x
 end
 
+"SDICAL(0,XMAX) in the current cycle, as GRINCR calls it for BTSDIX and ATSDIX (grincr.f:240, :322): the maximum density with the climate multiplier of CLMAXDEN."
+function sdical_xmax(s::StandState)::Float32
+    c = s.climate; x = stand_sdimax(s); (c === nothing || !c.active) && return x
+    return clim_sdical_xmax(s, x, cycle_period_at(s.control, clamp(Int(s.control.cycle), 0, max(Int(s.control.ncycle_eff) - 1, 0))))
+end
+
 """
     clim_autoestb!(s, icyc, fint)
 
@@ -672,14 +677,14 @@ function climate_report(s::StandState; report_year::Real, fint::Real)
     icyc = Int(s.control.cycle) + 1
     mxden = clim_sdical_xmax(s, 1f0, fint; icyc = icyc, cyear = report_year)
     potestab = _climate_potestab(s, c, cd, ty, fint, icyc)
-    tba = sum(spba); ttpa = sum(sptpa)
+    tba = _sum_in_order(spba); ttpa = _sum_in_order(sptpa)      # clauestb.f:187-192
     spimp = zeros(Float32, ns)
     @inbounds for sp in 1:ns
         b = tba > 0f0 ? spba[sp] / tba : 0f0
         p = ttpa > 0f0 ? sptpa[sp] / ttpa : 0f0
         spimp[sp] = b + p
     end
-    si = sum(spimp); si > 0f0 && (spimp ./= si)
+    si = _sum_in_order(spimp); si > 0f0 && (spimp ./= si)
     out = NamedTuple[]
     @inbounds for sp in 1:ns
         (spimp[sp] > 0.05f0 || spviab[sp] > 0.4f0) && (findfirst(==(c.plant_symbols[sp]), cd.labels) !== nothing) || continue
@@ -691,17 +696,6 @@ function climate_report(s::StandState; report_year::Real, fint::Real)
     isempty(out) && push!(out, (sp = 0, viab = 0f0, ba = 0f0, tpa = 0f0, mort1 = 0f0, mort2 = 0f0, gmult = 0f0, sitgm = 0f0,
                                 mxden = mxden, potestab = 0f0))                  # clauestb.f:216-224 the "--" row
     return out
-end
-
-"""
-    _clim_db_rows!(c, rep) -> rows for FVS_Climate
-
-DBSCLSUM (dbsqlite/dbsclsum.f:56-79) finds no species for the "--" row and builds its INSERT from three names it never set: the
-statement fails and ICLIM = 0 stops the table for the rest of the stand (MEASURED FVSie_up, test_report_climate).
-"""
-function _clim_db_rows!(c::ClimateState, rep::Vector{NamedTuple})
-    c.dbs_stop |= any(r -> r.sp == 0, rep)
-    return c.dbs_stop ? NamedTuple[] : rep
 end
 
 # POTESTAB(I) per species (clauestb.f:80-113), with the AUTOESTB values in force (clinit.f's defaults without a card) — clauestb

@@ -163,20 +163,35 @@ end
 "cratet.f DO 50: the records dead when the stand was read."
 function dbg_cratet_dead!(s)
     _dbg_cr(s) || return
-    t = s.trees; b = s.variant isa Ontario ? " " : ""
+    t = s.trees; b = s.variant isa Union{Ontario,BritishColumbia} ? " " : ""
     for i in t.n+Int(t.ndead):-1:t.n+1
         rpt(s, "('$(b)IN CRATET: DEAD TREE RECORD:  I=',I4,',  IMC=',I2,',  SPECIES=',I2,' (9003 CRATET)')", _dbg_rec(s, i), t.mort_code[i], t.species[i])
     end
     return
 end
 
+"""
+Without a live record (ITRN = 0, setup.f:27) CRATET calls MAICAL, RCON, DENSE, DGDRIV and REGENT ahead of its headings ({v}/cratet.f:80-92). A stand
+with dead records comes to its headings and to the same calls again: what they wrote stands in the text twice.
+"""
+function dbg_cratet_bare!(s)
+    m = _mrep(s); (m === nothing || m.sec === nothing || s.trees.n > 0 || s.trees.ndead == 0) && return
+    d = m.sec::DbgSections; d.steps === _DBG_SETUP || return
+    text(k) = String(copy(view(d.text[_dbg_step(d, k)].data, 1:Int(d.text[_dbg_step(d, k)].size))))
+    k0 = dbg_sec!(s, :bare)
+    print(m.out, text(:maical), text(:rcon)); dbg_dense!(s, Int32[])
+    print(m.out, replace(text(:dgdriv), r"^ ?CALL DGDRIV FROM CRATET SECOND TIME *\n"m => ""), text(:regent))
+    dbg_sec!(s, k0)
+    return
+end
+
 "The CALL DENSE of cratet.f with LBKDEN = IDG.LT.2, on the live and the cycle-0 dead records and the heights as read."
 function dbg_cratet_dense!(s)
     dbg_any(s) || return
-    t = s.trees; nt = t.n + Int(t.ndead); k0 = dbg_sec!(s, :dense_bk)
+    t = s.trees; nt = t.n == 0 ? 0 : t.n + Int(t.ndead); k0 = dbg_sec!(s, :dense_bk)
     s.variant isa SoutheastAlaska && nt > 0 && dbg_sdical!(s, 0; dead = true)                        # ak/cratet.f:186
     ht = length(s.calib.cratet_ht_in) == nt ? s.calib.cratet_ht_in : t.height[1:nt]
-    dbg_dense!(s, nt == 0 ? Int32[] : bm_cratet166_ind(s, view(t.dbh, 1:nt), t.n, nt); lbkden = nt > 0 && s.control.growth_idg < 2, dead = true, ht)
+    dbg_dense!(s, nt == 0 ? Int32[] : bm_cratet166_ind(s, view(t.dbh, 1:nt), t.n, nt); lbkden = t.n + Int(t.ndead) > 0 && s.control.growth_idg < 2, dead = nt > 0, ht)
     dbg_sec!(s, k0)
     return
 end
@@ -262,7 +277,8 @@ end
 function dbg_prepare_crowns!(s)
     _dbg_cr(s) || return
     haskey(dbg_saved(s), :kntocr) || return
-    t = s.trees; ord = _mrep(s).e[:iref]::Vector{Int}; k = zeros(Int, 72)
+    ord = get(_mrep(s).e, :iref, nothing); ord === nothing && return           # a stand without trees: CRATET has jumped over all of this
+    t = s.trees; k = zeros(Int, 72)
     # KNT2 is indexed by IPTR when it is added up and by ISPC when it is printed.
     for (j, sp) in enumerate(ord); k[j] = count(i -> t.species[i] == sp && t.crown_pct[i] <= 0, 1:t.n); end
     for sp in 1:nspecies(s.variant)

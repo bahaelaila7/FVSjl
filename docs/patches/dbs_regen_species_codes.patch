@@ -1,0 +1,76 @@
+diff --git a/dbsqlite/dbssprt.f b/dbsqlite/dbssprt.f
+index 4c54cd5..84c0988 100644
+--- a/dbsqlite/dbssprt.f
++++ b/dbsqlite/dbssprt.f
+@@ -67,7 +67,8 @@ C     ASSIGN FVS, PLANTS AND FIA SPECIES CODES
+         CSP3="ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+diff --git a/dbsqlite/dbstally.f b/dbsqlite/dbstally.f
+index 135b37c..c1326c6 100644
+--- a/dbsqlite/dbstally.f
++++ b/dbsqlite/dbstally.f
+@@ -93,7 +93,8 @@ C
+         CSP3 = "ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+@@ -204,7 +205,8 @@ C
+         CSP3 = "ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+diff --git a/metric/dbsqlite/dbssprt.f b/metric/dbsqlite/dbssprt.f
+index 6254bc4..e3108e0 100644
+--- a/metric/dbsqlite/dbssprt.f
++++ b/metric/dbsqlite/dbssprt.f
+@@ -115,7 +115,8 @@ C     ASSIGN FVS, PLANTS AND FIA SPECIES CODES
+         CSP3="ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+diff --git a/metric/dbsqlite/dbstally.f b/metric/dbsqlite/dbstally.f
+index 0c3d5e4..a8d3a24 100644
+--- a/metric/dbsqlite/dbstally.f
++++ b/metric/dbsqlite/dbstally.f
+@@ -137,7 +137,8 @@ C
+         CSP3 = "ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)
+@@ -249,7 +250,8 @@ C
+         CSP3 = "ALL"
+       ELSE
+         DO I = 1,MAXSP
+-          IF (CSP(1:2) .EQ. JSP(I)) THEN
++          IF (CSP(1:2) .EQ. JSP(I) .OR.
++     >        CSP(1:2) .EQ. NSP(I,1)(1:2)) THEN
+             CSP1 = JSP(I)
+             CSP2 = PLNJSP(I)
+             CSP3 = FIAJSP(I)

@@ -53,11 +53,13 @@ _fueltret_dpmod(s::StandState, year::Int)::Float32 = (s.fire === nothing ? 1f0 :
 
 # Build the 2×5 fuel-moisture matrix (dead 1hr/10hr/100hr/1000hr/duff in row 1; live woody/herb in row 2)
 # from the 7 MOISTURE % values, converting % → fraction (fmburn.f:373-380 MOIS(i,j)=MPRMS·.01).
-function _moisture_matrix(pr::NTuple{7,Float32})::Matrix{Float32}
+_moisture_matrix(pr::NTuple{7,Float32})::Matrix{Float32} = _presvl_matrix(pr .* 0.01f0)
+
+"MOIS(2,5) from seven fractions, as POTFMOIS keeps them in PRESVL(IFIRE,2:8) (fmpofl.f:115-122)."
+function _presvl_matrix(pr::NTuple{7,Float32})::Matrix{Float32}
     m = zeros(Float32, 2, 5)
-    m[1, 1] = pr[1] * 0.01f0; m[1, 2] = pr[2] * 0.01f0; m[1, 3] = pr[3] * 0.01f0
-    m[1, 4] = pr[4] * 0.01f0; m[1, 5] = pr[5] * 0.01f0
-    m[2, 1] = pr[6] * 0.01f0; m[2, 2] = pr[7] * 0.01f0
+    for j in 1:5; m[1, j] = pr[j]; end
+    m[2, 1] = pr[6]; m[2, 2] = pr[7]
     return m
 end
 
@@ -78,16 +80,20 @@ end
 
 MOIS at a SIMFIRE burn without a MOISTURE override. fmburn.f:285/386 `FMOIS=INT(CPRMS(2)); CALL FMMOIS(FMOIS,MOIS)`,
 and fmmois.f loads only codes 1..4 — any other code (stored as the sentinel 0) leaves MOIS as last set. The
-previous cycle's last FMPOFL pass is the MODERATE one (FMOIS=3), so a later-cycle fire burns at model 3 (fire_fuel9,
-code 9 in 2005). A FIRST-cycle fire runs before any FMPOFL (fmmain: FMBURN precedes FMPOFL), so MOIS is the
-never-set zero array — MEASURED FVSie_up FIA 11855985010690 SIMFIRE moisture 0 in cycle 1: FMMOIS debug
+previous cycle's last FMPOFL pass is the MODERATE one (FMOIS=3, or the POTFMOIS values for it, fmpofl.f:105-125), so a
+later-cycle fire burns at those (fire_fuel9, code 9 in 2005). A FIRST-cycle fire runs before any FMPOFL (fmmain: FMBURN
+precedes FMPOFL), so MOIS is what a POTFMOIS card or the stand before left (`control.fm_mois`, KT), else the never-set zero array — MEASURED FVSie_up FIA 11855985010690 SIMFIRE moisture 0 in cycle 1: FMMOIS debug
 "MOIS= 0.000 …" at the burn; FMCONS PRDUF=83.7 ⇒ EXPOSR=BurnPrep 66.27% (jl at model 3: 18.39%) ⇒ the post-fire
 AUTOES tally's IPPREP mix and every established height differed.
 """
 function fire_burn_moisture(s::StandState, fmois::Integer)::Matrix{Float32}
     1 <= fmois <= 4 && return fuel_moisture(fmois, s.variant)
-    return s.control.cycle == 0 ? zeros(Float32, 2, 5) : fuel_moisture(3, s.variant)
+    s.control.cycle == 0 || return _fm_mois_moderate(s)
+    return s.control.fm_mois[1] < 0f0 ? zeros(Float32, 2, 5) : copy(s.control.fm_mois)
 end
+_fm_mois_moderate(s) = (m = s.fire.params.potf[2].mois; potf_set(m[1]) ? _presvl_matrix(m) : fuel_moisture(3, s.variant))
+"MOIS as the stand leaves it to the next one of the run: FMPOFL's moderate pass once a cycle has run with FFE."
+fm_mois_left(s::StandState) = s.fire !== nothing && s.fire.active && s.control.cycle > 0 ? _fm_mois_moderate(s) : s.control.fm_mois
 
 function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmois::Integer = 1,
                  psburn::Float32 = 100f0, mortcode::Integer = 1, burnseas::Integer = 1,
@@ -121,20 +127,20 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
     tr && dbg(s, "FMBURN") && trf(s, "(' FMBURN, SWIND=',F7.3,' FWIND=',F7.3,' WMULT=',F7.3,' PERCOV=',F7.3)", wind, fwind, fire_wind_reduction(fs.percov), fs.percov)
     byram = 0f0
     # FMFINT loops over the selected fuel models and sets FLAG(1) = 1 for a model whose dead fuel is too moist to spread flame
-    # (MDCSA(1) <= 0, here byram = 0), but it clears FLAG(1) at the head of every model (fmfint.f:185): the LAST model with a
+    # (MDCSA(1) <= 0; a fuel without heat content burns with a flame of 0), but it clears FLAG(1) at the head of every model (fmfint.f:185): the LAST model with a
     # weight decides. FLAG(1) = 1 skips FMEFF and FMCONS (fmburn.f:493); flame and scorch are still reported.
     # MEASURED FVSbc_up, 1-hr moisture 16 %, models 11 (91 %) and 8 (9 %): 11 is over its 15 % extinction, 8 burns: a fire.
     fire_carries = true
     dpmod = _fueltret_dpmod(s, Int(year))                # FUELTRET fuel-bed depth multiplier (1.0 if none)
     tr && !(sch_user > -1f0 && flame_user > -1f0 && crburn > -1f0) && _tr_fmfint(s, models, mois, fwind, dpmod, 1, 1; year = Int(year))
     for (fm, w) in models
-        w <= 0f0 && continue                             # fmfint.f:130
+        (fm == 0 || w <= 0f0) && continue                # fmfint.f:130
         load, sav, depth, mext = fmgfmv(s, fm, mois; year = Int(year))
         # fmgfmv.f:130 ERRGRO(.FALSE.,4) ⇒ FMFINT returns, fmburn.f's IRTNCD test RETURNs: no fire effects, no burn report
         s.control.fatal && return FireResult(0f0, 0f0, 0f0, 0f0, 0f0)
         depth *= dpmod
         r = rothermel_surface_fire(load, sav, depth, mext, mois; wind = fwind, slope_tan = s.plot.slope, lhv = _fm_lhv(s, fm))
-        fire_carries = r.byram > 0f0
+        fire_carries = r.carries
         byram += r.byram * w
     end
     # FMBURN flame / crown logic (fire/vbase/fmburn.f:327-562). FLAMEADJ (fmburn.f:337-351): FLMULT, user FLAME (USRFL =
@@ -200,7 +206,7 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # fmburn.f:495-510 gates FMCFIR on VARACD alone: every variant but SN/CS runs it. LS/ON were missing from the old
         # explicit variant list ⇒ CRBURN 0 ⇒ no crowning kill (MEASURED FVSls_up 445333529489998 SIMFIRE 2025: CRBURN 0.1517,
         # OH CURKIL 954.57 = PMORT·FMPROB 919.54 + CRBURN·(FMPROB−919.54); jl 919.54 ⇒ 2035 TPA 556 vs 654).
-        if fire_carries && (byram > 0f0 || ci !== nothing) && !(s.variant isa Union{CentralStates,Southern})
+        if fire_carries && !(s.variant isa Union{CentralStates,Southern})      # also with an intensity of 0
             cf2 = ci === nothing ? canopy_bulk_density(s) : cfc
             # No canopy (CBD ≤ 0: no species counted in the canopy) ⇒ FMCFIR returns at once with CRBURN 0 and RFINAL as it
             # was (FFE COMMON); a user CRBURN then still takes the FINTEN branch below, on that RFINAL — a flame of 0 when no
@@ -308,14 +314,11 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         # serial-correlation deviates, making the survivors grow wrong (the kill stays bit-exact — same draws
         # — but the next cycle's growth drifts, ~4.4% Bdft by the 3rd post-fire cycle). D15.
         _fire_rng_save = rannget(s.rng)                   # RANNGET(SAVESO)
-        # FMKILL(1) sprout age (fmkill.f:60-64): ISHAG = IY(ICYC+1)−BURNYR when that is ≤ IFINT, else IY(ICYC+1)−PBURNYR.
-        # BURNYR/PBURNYR are cycle-start years (FMMAIN IYR=IFMYR1, fmmain.f:96), so the first branch holds exactly when this
-        # fire set BURNYR. A fire whose SCH ≤ PBSCOR (SNAGPBN field 5; or T > 140 °F ⇒ SCH < 0) falls through to PBURNYR — −1
-        # with no PILEBURN ⇒ ISHAG = IY(ICYC+1)+1. MEASURED FVSie_up 3356357010690 SIMFIRE 2 at 141 °F (SCH −32069 ft): the
-        # fire-killed MM sprouts are 1184-1482 ft tall in 2022 (jl's old fixed ISHAG = IFINT gave 6-7 ft); SNAGPBN PBSCOR 1000
-        # at the default 70 °F, same fallback (.sum 2022 differs from the run with a same-cycle PILEBURN).
+        # The sprouts of the killed trees are as old as the time from the fire to the next cycle. FMKILL (fmkill.f:60-64) takes the year
+        # from BURNYR, which FMBURN sets only for a scorch height above PBSCOR, else from PBURNYR, -1 without a PILEBURN:
+        # docs/patches/fmkill_sprout_age.patch.
         _ifint = round(Int, cyclen)
-        _ishag = Int32(burn_sets_byr ? _ifint : Int(year) + _ifint - Int(fs.pburnyr))
+        _ishag = Int32(_ifint)
         _fire_pend = Tuple{Int,Float32,Float32,Float32,Float32,Float32,Float32}[]; _fire_idx = Int[]
         # FMICR = ICR for every record at the fire (fmmain.f:111); FMEFF shortens it below for scorched
         # survivors and FMKILL hands it back to FVS as ICR=-FMICR (see mortality_and_fire!).
@@ -439,8 +442,8 @@ function fmburn!(s::StandState; atemp::Float32 = 70f0, wind::Float32 = 20f0, fmo
         if !s.control.cfim.on && Int(year) > cycle_year_at(s.control, 0) && !(s.variant isa SouthCentralOregon) &&
            Int(fs.pburnyr) != Int(year)
             pc = fs.params.potf[2]
-            _, prduf = fmcons_prburn(fs, pc.mois[1] >= 0f0 ? _moisture_matrix(pc.mois) : fuel_moisture(3, s.variant))
-            fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (pc.pab >= 0f0 ? pc.pab : 100f0) / 100f0
+            _, prduf = fmcons_prburn(fs, potf_set(pc.mois[1]) ? _presvl_matrix(pc.mois) : fuel_moisture(3, s.variant))
+            fs.exposr_last = (prduf < 10f0 ? 0f0 : (-8.98f0 + 0.899f0 * prduf)) * (potf_set(pc.pab) ? pc.pab : 100f0) / 100f0
         end
         (; burned = pile, exposr = fs.exposr_last, burnlv = (0f0, 0f0), smoke = psmoke .* _FM_P2T,
            released = 0f0, totcon = 0f0)

@@ -41,15 +41,15 @@ function height_growth!(s::StandState, ::BritishColumbia; scale::Float32 = 1.0f0
         d = t.dbh[i]; hti = t.height[i]
         if ip[sp] >= 1 && d > 0f0 && hti > 0f0                   # V3HTG = 0 for LTH%FIT false (htgf.f:2094-2095)
             dg = t.diam_growth[i]
-            mlt = ctl.htg_cor2[sp] > 0f0 ? ctl.htg_cor2[sp] : 1f0    # LTH%MLT = HCOR2 (htgf.f:1810)
+            mlt = ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0 ? ctl.htg_cor2[sp] : 1f0    # LTH%MLT = HCOR2 (htgf.f:1809)
             v3  = bc_v3_htg(sp, ip[sp], hti, d, dg; mlt = mlt)
             xht = active_multiplier(ctl, :htg, sp, cur_year)         # XHMULT (HTGMULT keyword)
             y = scale * xht; y = y * mis_hg_mult(s, i)               # htgf.f:1612-1617 Y=SCALE*XHT; Y=Y*MISHGF(I,ISPC)
             t.ht_growth[i] = v3 * y                                  # htgf.f:1630 HTG(I)=V3HTG(...)*Y
         end
-        if D                                                     # htgf.f:1647: HTCON, H2COF and HDGCOF belong to V2, here what the last V2 stand left; CON is not set (stack)
+        if D                                                     # htgf.f:1647: CON, HTCON, H2COF and HDGCOF belong to V2: 0, or what the last V2 stand left
             m = dbg_statics(s); g(k) = get(m, k, 0f0)
-            rpt(s, _F_HTGF_9000, t.ht_growth[i], 1.0744f0, g(Symbol(:htgf_htcon, sp)), g(:htgf_h2cof), d, t.dg_prev[i], BC_HTG_HGLH,
+            rpt(s, _F_HTGF_9000, t.ht_growth[i], g(:htgf_con), g(Symbol(:htgf_htcon, sp)), g(:htgf_h2cof), d, t.dg_prev[i], BC_HTG_HGLH,
                 hti + t.ht_growth[i], g(:htgf_hdgcof), i, sp)
             dbg_mark(s, i)
         end
@@ -81,7 +81,7 @@ function bc_v2_height_growth!(s::StandState; scale::Float32 = 1.0f0)
     htcon = zeros(Float32, nsp)
     @inbounds for sp in 1:nsp
         htcon[sp] = hghch + BC_HGSC[sp]
-        ctl.htg_cor2[sp] > 0f0 && (htcon[sp] += flog(ctl.htg_cor2[sp]))   # LHCOR2 calib (htgf.f:1800)
+        ctl.htg_cor2_on && ctl.htg_cor2[sp] > 0f0 && (htcon[sp] += flog(ctl.htg_cor2[sp]))   # LHCOR2 calib (htgf.f:1800)
     end
     D = dbg(s, "HTGF"); ord = dbg_ord(s, D)
     if dbg_any(s)

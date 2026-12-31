@@ -6,7 +6,9 @@ Cases: <v>_all, all four cards in every variant over one or two thinned stands (
 measured growth on live and dead trees; then the other fields (cycle 0 or 1 off, dead trees, no heading, unformatted), lists in the main report, units
 and names by OPEN and CLOSE, two lists in one file, the table alone, YARDLOSS, GROWTH types, COMPRESS, planting, a bare stand, only dead trees, a fire, a KT stand without a site species, RESETAGE.
 land_*.key are landscape runs; FVSppe, the program of 2014 (see ../ppe/land/make_goldens.py), gives land_*.txt: the lists with a first record in their order,
-as stand number, cycle, kind and tree numbers, those of the harvest trials included; after them the ones of FVSSTAND. Run that part alone with  python3 make_goldens.py <dir of FVS*_up> land"""
+as stand number, cycle, kind and tree numbers, those of the harvest trials included; after them the ones of FVSSTAND. Run that part alone with  python3 make_goldens.py <dir of FVS*_up> land
+Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
+unapplied_cr_htgf_ihtg, unapplied_fvsstand_no_site_species."""
 import gzip, os, re, shutil, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); odir = os.path.abspath(sys.argv[1])
 def card(k, *f): return (k.ljust(10) + ''.join(('' if x == '' else str(x)).rjust(10) for x in f)).rstrip() + '\n'

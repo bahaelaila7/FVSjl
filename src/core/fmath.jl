@@ -15,6 +15,7 @@ const _LIBM = Sys.islinux() ? "libm.so.6" : Base.Math.libm
 # REAL*4 EXP, ALOG and REAL**REAL. powf takes a negative base with a whole exponent, as in the R4D2H woodland cubic `(a+b·D2H^⅓)**3.`, and gives NaN for others.
 @inline fexp(x::Float32) = ccall((:expf, _LIBM), Float32, (Float32,), x)
 @inline flog(x::Float32) = ccall((:logf, _LIBM), Float32, (Float32,), x)
+_sum_in_order(v)::Float32 = foldl(+, v; init = 0f0)          # a REAL*4 sum as a DO loop or SUM() makes it (`sum` regroups 16 terms and more)
 @inline fpow(x::Float32, p::Float32) = ccall((:powf, _LIBM), Float32, (Float32, Float32), x, p)
 
 # SIN/COS of REAL*4: gfortran calls glibc sinf/cosf (libm), which can differ from Julia's native Float32

@@ -11,10 +11,11 @@ variant and model and two with fire. In them, in cr_[34]_dfb* and in kt_[245]_* 
 in cycles 1 and 3, fx the same with the fuel, snag, burn and carbon reports, t5 a 5-year first cycle, t5a 5-year cycles. The budworm's weather files are synthetic: w.dat (statistics and 25 years),
 raws.fwx.gz (daily records), state.dat (stands in for the station files that FVS looks for in c:/fvsbin).
 Writes <case>.txt.gz, the main report and every other text file of the run with version, date and time masked, and tables.sha256 as in
-../insects; its lines `<case> fort.20 <hash>` are the unformatted file of POPDYN's plot points, byte for byte."""
+../insects; its lines `<case> fort.20 <hash>` are the unformatted file of POPDYN's plot points, byte for byte.
+The programs FVS<v>_S are built on the sources of the repaired reference (test/harness/sweep/reference)."""
 import gzip, os, re, shutil, sqlite3, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
-BIN = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/tmp/ins1228/ref/bin'
+BIN = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.postswap/sweep-final/ref4insS'
 import hashlib, struct
 ONLY = sys.argv[2] if len(sys.argv) > 2 else ''
 CASES = sorted(f[:-7] for f in os.listdir(here) if f.endswith('.key.in') and re.search(ONLY, f[:-7]))
@@ -48,7 +49,7 @@ for case in CASES:
         rc = subprocess.run(f'ulimit -c 0; ulimit -f 200000; timeout 100 {BIN}/FVS{v}_S --keywordfile=s.key', shell=True, cwd=f'{td}/run',
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
         assert rc in (0, 10, 20), f'{case}: reference rc {rc}'
-        skip = {'s.key', 's.db', 'out.db', 'c:', 's.sum', 's.trl', 'fort.20'}
+        skip = {'s.key', 's.db', 'out.db', 'c:', 's.sum', 's.trl', 'fort.20', 'fort.97'}   # fort.97: the scratch file of the tussock moth, visible only because this build has it on unit 97 instead of 10
         txt = ''.join(f'==== {f}\n' + mask(open(f'{td}/run/{f}', errors='replace').read()) for f in ['s.out'] + sorted(set(os.listdir(f'{td}/run')) - skip - {'s.out'}))
         with open(f'{here}/{case}.txt.gz', 'wb') as f:
             with gzip.GzipFile(fileobj=f, mode='wb', mtime=0, filename='') as g: g.write(txt.encode())

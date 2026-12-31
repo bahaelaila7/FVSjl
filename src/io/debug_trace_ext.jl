@@ -43,7 +43,7 @@ end
 function tr_sub(f, s::StandState)
     io = _tr_out(s); delete!(_mrep(s).e, :trace)
     c = _tr_copy(s)
-    _mrep(s).e[:trace] = io; _mrep(c).e[:trace] = io
+    _mrep(s).e[:trace] = io; _mrep(c).e[:trace] = io; _mrep(c).out = io                      # (the routines' own messages too)
     return f(c)
 end
 # Within a replay: run `f` without trace (when `q`).

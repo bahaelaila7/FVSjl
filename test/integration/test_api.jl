@@ -1,8 +1,9 @@
-# test_api.jl — the functions of base/apisubs.f (src/api) against the shared libraries of Fortran FVS: IE, SN, CS and BC. Each script of
+# test_api.jl — the functions of base/apisubs.f (src/api) against the shared libraries of Fortran FVS: IE, SN, CS, BC and OC. Each script of
 # test/fixtures/api/scripts is a sequence of API calls (test/helpers/api_script.jl); the golden <v>_<script>.txt.gz has what the calls returned
 # and what the run wrote (make_goldens.py).
 using Test, FVSjl
 using SHA: sha1
+import SQLite, DBInterface
 include(joinpath(@__DIR__, "..", "helpers", "api_script.jl"))
 
 const _API_FX = joinpath(@__DIR__, "..", "fixtures", "api")
@@ -17,6 +18,12 @@ function _api_files(d)
         ls = String.(rstrip.(isspace, split(t, '\n')))
         push!(out, "file $f $(length(ls)) $(_api_sha(String(UInt8.(collect(join(ls, '\n'))))))"); endswith(f, ".sum") && append!(out, ls)
     end
+    db = joinpath(d, "out.db"); isfile(db) || return out                    # the rows of FVS_Summary2, its numbers as the bits of a double
+    con = SQLite.DB(db); w(x) = x isa AbstractString ? String(x) : x === missing ? "null" : string(reinterpret(UInt64, Float64(x)); base = 16, pad = 16)
+    for n in [String(r.name) for r in DBInterface.execute(con, "select name from sqlite_master where name like 'FVS_Summary2%' and type = 'table'")]
+        append!(out, [join((n, (w(x) for x in collect(r)[2:end])...), ' ') for r in DBInterface.execute(con, "select * from $n order by rowid")])
+    end
+    close(con)
     return out
 end
 function _api_case(v, script)
@@ -35,10 +42,11 @@ _api_keep(l) = l != " Not yet implemented" && !isempty(l)
 @testset "API: attributes, activities and added trees against FVS<v>.so" begin
     FVSjl._CASE_UUID[] = true                                             # CaseID in the form FVS gives it, as in the shared library
     try
-        for v in ("ie", "sn", "cs", "bc"), f in sort(readdir(joinpath(_API_FX, "scripts")))
-            sc = splitext(f)[1]
+        cases = [Tuple(split(f[1:end-7], '_'; limit = 2)) for f in readdir(_API_FX) if endswith(f, ".txt.gz")]     # <v>_<script>.txt.gz
+        @test length(cases) == 4 * 14 + 2
+        for (v, sc) in cases
             want = filter(_api_keep, split(read(`gzip -dc $(joinpath(_API_FX, "$(v)_$sc.txt.gz"))`, String), '\n'))
-            got = filter(_api_keep, _api_case(v, sc))
+            got = filter(_api_keep, _api_case(String(v), sc))
             @testset "$v $sc" begin
                 @test length(got) == length(want)
                 bad = [(w, g) for (w, g) in zip(want, got) if w != g]

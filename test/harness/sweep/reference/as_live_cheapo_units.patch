@@ -1,0 +1,117 @@
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -2546,15 +2546,7 @@
+ C  ==========  OPTION NUMBER 63: CHEAPO  ============================CHEAPO
+ C
+  6500 CONTINUE
+-      IF (LNOTBK(1)) THEN
+-        I=IFIX(ARRAY(1))
+-        IF (I.EQ.IREAD.OR.I.EQ.ISTDAT.OR.I.EQ.JOTREE) THEN
+-          CALL KEYDMP (JOSTND,IRECNT,KEYWRD,ARRAY,KARD)
+-          CALL ERRGRO (.TRUE.,4)
+-          GO TO 10
+-        ENDIF
+-        JOSUME=I
+-      ENDIF
++      IF ( LNOTBK(1) ) JOSUME = IFIX(ARRAY(1))
+       LECBUG = LNOTBK(6)
+       LECON =.TRUE.
+       IF(LKECHO)WRITE(JOSTND,1410) KEYWRD,JOSUME
+@@ -2789,17 +2781,8 @@
+ C  ==========  OPTION NUMBER 83:  CALBSTAT ==========================CALBSTAT
+ C
+  8500 CONTINUE
+-      IF (LNOTBK(1)) THEN
+-        I=IFIX(ARRAY(1))
+-        IF (I.EQ.IREAD.OR.I.EQ.ISTDAT.OR.I.EQ.JOTREE) THEN
+-          CALL KEYDMP (JOSTND,IRECNT,KEYWRD,ARRAY,KARD)
+-          CALL ERRGRO (.TRUE.,4)
+-          GO TO 10
+-        ENDIF
+-        JOCALB=I
+-      ELSE
+-        JOCALB=JOSUME
+-      ENDIF
++      JOCALB=JOSUME
++      IF (LNOTBK(1)) JOCALB=IFIX(ARRAY(1))
+       IF (LNOTBK(2)) FNMIN=ARRAY(2)
+       IF (FNMIN.LT.3.)FNMIN=3.
+       IF (LNOTBK(3)) NCALHT=IFIX(ARRAY(3))
+--- a/metric/vbase/initre.f
++++ b/metric/vbase/initre.f
+@@ -2571,15 +2571,7 @@
+ C  ==========  OPTION NUMBER 63: CHEAPO  ============================CHEAPO
+ C
+  6500 CONTINUE
+-      IF (LNOTBK(1)) THEN
+-        I=IFIX(ARRAY(1))
+-        IF (I.EQ.IREAD.OR.I.EQ.ISTDAT.OR.I.EQ.JOTREE) THEN
+-          CALL KEYDMP (JOSTND,IRECNT,KEYWRD,ARRAY,KARD)
+-          CALL ERRGRO (.TRUE.,4)
+-          GO TO 10
+-        ENDIF
+-        JOSUME=I
+-      ENDIF
++      IF ( LNOTBK(1) ) JOSUME = IFIX(ARRAY(1))
+       LECBUG = LNOTBK(6)
+       LECON =.TRUE.
+       IF(LKECHO)WRITE(JOSTND,1410) KEYWRD,JOSUME
+@@ -2814,17 +2806,8 @@
+ C  ==========  OPTION NUMBER 83:  CALBSTAT ==========================CALBSTAT
+ C
+  8500 CONTINUE
+-      IF (LNOTBK(1)) THEN
+-        I=IFIX(ARRAY(1))
+-        IF (I.EQ.IREAD.OR.I.EQ.ISTDAT.OR.I.EQ.JOTREE) THEN
+-          CALL KEYDMP (JOSTND,IRECNT,KEYWRD,ARRAY,KARD)
+-          CALL ERRGRO (.TRUE.,4)
+-          GO TO 10
+-        ENDIF
+-        JOCALB=I
+-      ELSE
+-        JOCALB=JOSUME
+-      ENDIF
++      JOCALB=JOSUME
++      IF (LNOTBK(1)) JOCALB=IFIX(ARRAY(1))
+       IF (LNOTBK(2)) FNMIN=ARRAY(2)
+       IF (FNMIN.LT.3.)FNMIN=3.
+       IF (LNOTBK(3)) NCALHT=IFIX(ARRAY(3))
+--- a/vbase/initre.f
++++ b/vbase/initre.f
+@@ -2523,15 +2523,7 @@
+ C  ==========  OPTION NUMBER 63: CHEAPO  ============================CHEAPO
+ C
+  6500 CONTINUE
+-      IF (LNOTBK(1)) THEN
+-        I=IFIX(ARRAY(1))
+-        IF (I.EQ.IREAD.OR.I.EQ.ISTDAT.OR.I.EQ.JOTREE) THEN
+-          CALL KEYDMP (JOSTND,IRECNT,KEYWRD,ARRAY,KARD)
+-          CALL ERRGRO (.TRUE.,4)
+-          GO TO 10
+-        ENDIF
+-        JOSUME=I
+-      ENDIF
++      IF ( LNOTBK(1) ) JOSUME = IFIX(ARRAY(1))
+       LECBUG = LNOTBK(6)
+       LECON =.TRUE.
+       IF(LKECHO)WRITE(JOSTND,1410) KEYWRD,JOSUME
+@@ -2765,17 +2757,8 @@
+ C  ==========  OPTION NUMBER 83:  CALBSTAT ==========================CALBSTAT
+ C
+  8500 CONTINUE
+-      IF (LNOTBK(1)) THEN
+-        I=IFIX(ARRAY(1))
+-        IF (I.EQ.IREAD.OR.I.EQ.ISTDAT.OR.I.EQ.JOTREE) THEN
+-          CALL KEYDMP (JOSTND,IRECNT,KEYWRD,ARRAY,KARD)
+-          CALL ERRGRO (.TRUE.,4)
+-          GO TO 10
+-        ENDIF
+-        JOCALB=I
+-      ELSE
+-        JOCALB=JOSUME
+-      ENDIF
++      JOCALB=JOSUME
++      IF (LNOTBK(1)) JOCALB=IFIX(ARRAY(1))
+       IF (LNOTBK(2)) FNMIN=ARRAY(2)
+       IF (FNMIN.LT.3.)FNMIN=3.
+       IF (LNOTBK(3)) NCALHT=IFIX(ARRAY(3))

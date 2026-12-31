@@ -350,10 +350,8 @@ end
 #   ie/vols.f:351-363         D < BFMIND .OR. D ≤ BFTOPD ⇒ BFV = 0 (GO TO 150: no BFTOPK, no board defect)
 #   ie/cftopk.f / base/bftopk.f  CFTOPK on STMP/TOPD, BFTOPK on BFSTMP/BFTOPD.
 @inline west_bf_ok(c, sp::Integer, d::Float32) = !(d < c.sp_bf_dbhmin[sp] || d <= c.sp_bf_topd[sp])
-# … but with SCFV(I) > 0 the record goes to label 100 with the cubic NATCRS call's BBFV, set for D ≥ BFMIND only: record `i` of a
-# stand after a FIAVBC one (`left_saw`, _compute_volumes_all!). FIAVBC itself: _fiavbc_override!.
-@inline west_bf_ok(c, sp::Integer, d::Float32, i::Integer) = west_bf_ok(c, sp, d) ||
-    (i <= length(c.fvb.left_saw) && c.fvb.left_saw[i] > 0f0 && d >= c.sp_bf_dbhmin[sp])
+# (With SCFV(I) > 0 the record goes to label 100: FIAVBC only, _fiavbc_override!. FVS leaves the SCFV of an earlier FIAVBC stand in
+# the later ones; FVSjl does not: docs/patches/vols_scfv_earlier_stand.patch.)
 
 """
     west_fw2_natcrs(eq, d, h, c, sp, htb; bark, iregn, board_cor, merch_opt, lbf, lft) -> (tcf, mcf, bf, htcf, htbf)
@@ -1224,10 +1222,6 @@ record (e.g. a record MSBMRT or a fire killed outright) gets its prior volumes b
 """
 function compute_volumes!(s::StandState)
     t = s.trees
-    # Every vols.f zeroes HT2TD over all MAXTRE slots first (ie/vols.f:86-90, organon/vols.f:102-106, canada/bc|on), so what a
-    # TREDEL/ESCPRS left above ITRN (read by the ESUCKR and estb/ESTAB records, which never write HT2TD) lasts until the next
-    # VOLS (MEASURED FVSak_up escprs ak_t1: cycle-1 reused slots report the compress leftover, cycle-2 ones 0).
-    fill!(t.stale_ht2cf, 0f0); fill!(t.stale_ht2bf, 0f0)
     k0 = 0
     @inbounds for i in 1:t.n
         t.tpa[i] > 0f0 || (k0 += 1)
@@ -1261,19 +1255,13 @@ function _compute_volumes_all!(s::StandState)
     lvw = lv && !east && !_lorgvols(s)
     lvw && fill!(s.scratch.lv_vmax, 0f0)
     west = !east && !_lorgvols(s)
-    # ie/vols.f:207-208, organon/vols.f: SCFV(I) is never assigned here ⇒ the slot's value from an earlier FIAVBC stand
-    # stays (0 in any other run); the kernels write 0. ON/BC have their own vols.f, no FIAVBC.
-    t = s.trees; m = t.n + t.ndead
-    scfv = west && !(s.variant isa Ontario || s.variant isa BritishColumbia) && any(!iszero, view(t.saw_cuft_vol, 1:m)) ?
-           t.saw_cuft_vol[1:m] : nothing
-    scfv === nothing || (s.control.fvb.left_saw = scfv)
+    # ie/vols.f:207-208 assigns SCFV only with FIAVBC; the kernels write 0 (docs/patches/vols_scfv_earlier_stand.patch).
     r = _compute_volumes_kernel!(s)
     west && natcrs_any(s) && natcrs_west!(s, econ_log_capture(s))      # METHB 9 (nvel_natcrs.jl)
     if lvw
         legacy_vols_west!(s)
         legacy_vols_econ!(s, econ_log_capture(s))
     end
-    scfv === nothing || (copyto!(t.saw_cuft_vol, scfv); s.control.fvb.left_saw = Float32[])
     # The 20 western vols.f builds + OC/OP + BC apply the volume defect after the variant kernel (see west_vols_defect!);
     # SN/NE/CS/LS apply it inside their kernels (_apply_tree_defect) and ON inside compute_volumes_on!.
     # OC/OP under ORGVOLS: the LORGVOLS branch jumps past the defect block and the DEFECT repack (organon/vols.f:236).

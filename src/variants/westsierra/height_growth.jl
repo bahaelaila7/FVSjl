@@ -243,7 +243,7 @@ function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
         t.ht_growth[i] = 0f0
         if D && Int(t.species[i]) != hdr
             hdr = Int(t.species[i])
-            rpt(s, "(' IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE=',F10.4,I5,2F10.4,F6.0)", c.htg_cor[hdr], 0, p.elevation, p.slope, p.sp_site_index[hdr])
+            rpt(s, "(' IN HTGF 100F HTCON,ITLAT,ELEV,SLOPE,SITE=',F10.4,I5,2F10.4,F6.0)", c.htg_cor[hdr], round(Int, p.latitude, RoundNearestTiesAway), p.elevation, p.slope, p.sp_site_index[hdr])      # ITLAT: HTCONS (ws/htgf.f:1087)
         end
         t.tpa[i] <= 0f0 && continue
         isp = Int(t.species[i]); d = t.dbh[i]; h = t.height[i]; dg = t.diam_growth[i]
@@ -463,11 +463,10 @@ end
 ws/htgf.f:921-956 (CASE DEFAULT, LTRIP): each tripled copy's large-tree HTG is the central's scaled TEMHTG
 (pre-SIZCAP) times the copy's spread DG over the central's, HTG(ITFN)=TEMHTG·DG(ITFN)/DGI (DGI=MAX(DG(I),0.01)),
 then re-capped at label 131 by HTMAX from the COPY's DG (EXP(MXHTG1+MXHTG2/(DBH+DG(ITFN)+1))+4.5, oaks squared;
-floor 0.1) and SIZCAP against HT(ITFN) — the copy's future slot, stale until TRIPLE writes it. GB and the
-CA-surrogate branches give the copies TEMHTG (htgf_triple_cap!). MC (CASE(41),
-htgf.f:503-626) falls from label 161 to END SELECT without touching HTG(ITFN)/HTG(ITFN+1): the copies (and REGENT's
-blend for D in [XMIN,XMAX)) read the slot's stale HTG — `t.stale_htg`, 0 for a slot never used (FIA WS 7689598010901
-2016: every large MC copy HtG 0 live vs the central's 0.55-1.12 in jl).
+floor 0.1) and SIZCAP against the height of the record (FVS: HT(ITFN), not written yet). GB and the
+CA-surrogate branches give the copies TEMHTG (htgf_triple_cap!). MC (CASE(41), htgf.f:503-626) falls from label 161 to
+END SELECT without setting HTG(ITFN) and HTG(ITFN+1); here the copies get the tree's own
+(docs/patches/ws_htgf_mahogany_copies.patch).
 Deterministic (no draws). Runs after height_growth!, before small_tree_growth! (HTGF → REGENT).
 """
 function ws_triple_htg!(s::StandState, stash)
@@ -476,7 +475,7 @@ function ws_triple_htg!(s::StandState, stash)
     nl = stash.nlive
     @inbounds for i in 1:nl
         if Int(t.species[i]) == 41
-            stash.htgU[i] = t.stale_htg[nl + 2i - 1]; stash.htgL[i] = t.stale_htg[nl + 2i]
+            stash.htgU[i] = stash.htgL[i] = t.ht_growth[i]
             stash.htg_copy[i] = true
             continue
         end
@@ -494,7 +493,7 @@ function ws_triple_htg!(s::StandState, stash)
                           fexp(WS_MXHTG1[isp] + WS_MXHTG2[isp] / (d + dgc + 1f0)) + 4.5f0
             (h + hc) > htmax && (hc = htmax - h)
             hc < 0.1f0 && (hc = 0.1f0)
-            hc = htgf_cap(hc, t.stale_ht[nl + 2i - 2 + l], cap)    # :937-940 / :951-954 SIZCAP vs HT(ITFN): the copy's future slot
+            hc = htgf_cap(hc, t.height[i], cap)    # :937-940 / :951-954 SIZCAP, on the record's height
             l == 1 ? (stash.htgU[i] = hc) : (stash.htgL[i] = hc)
         end
         stash.htg_copy[i] = true

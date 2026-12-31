@@ -7,7 +7,9 @@ For each line of cases.in (<case> = variant_regime_stop+years, or +year):
   tables.sha256          the output tables of that run (as in ../whole_runs)
   names.txt              the variables of the restart file that differ in the one FVSjl writes at the same stop. FVS<v> goes on from FVSjl's file, too,
                          and must leave the same report, summary and tables; if it does not, this script fails. So nothing of the run depends on them.
-With WORK=<folder> the runs stay there, and the files FVSjl has written there before are taken again."""
+With WORK=<folder> the runs stay there, and the files FVSjl has written there before are taken again.
+The values are those of the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up), in OC and OP those of live FVS:
+organon_maxtre enlarges the common blocks of ORGANON there, so the corrected programs write files of another layout. No repair changes the results of these two cases."""
 import gzip, hashlib, os, re, shutil, sqlite3, struct, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 BIN = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'

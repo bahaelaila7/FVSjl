@@ -136,10 +136,13 @@ function _cuts_entry_order(t::TreeList)
     return resize!(ord, count(>(1f-10), view(t.tpa, 1:t.n)))
 end
 
+"FMICR of record `i`: ICR (fmmain.f:111), after a burn the crown that the fire has left (fmeff.f:513). FMSSTAGE gets it (sstage.f:138)."
+fm_icr(s::StandState, i::Int) = s.fire !== nothing && length(s.fire.fmicr) == s.trees.n ? s.fire.fmicr[i] : s.trees.crown_pct[i]
+
 # Build the working tree list (live, HT>0, raw PROB, per-tree crown area) and the canopy
 # stratification (sstage.f:166-465): up to 3 height-gap strata, each with its cover range
 # (incl. gap trees) and OK flag (> CCMIN). Shared by `structure_class` and `structure_report`.
-function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false, tprobac::Float32 = NaN32)
+function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cuts::Bool = false, tprobac::Float32 = NaN32, ffe::Bool = false)
     t = s.trees; p = s.plot; co = s.coef
     cccoef = Float32(s.control.cc_coef)
     gappct = Float64(thresh[1]); ccmin = Float64(thresh[4])
@@ -155,7 +158,7 @@ function _ss_strata(s::StandState; thresh = s.control.strclass_thresh, after_cut
         n += 1; push!(ht, Float64(t.height[i])); push!(dbh, Float64(t.dbh[i]))
         push!(tpa, pa)
         push!(crarea32, ((Float32(cw) * Float32(cw)) * Float32(pa)) * 0.785398f0)   # WK6 in REAL (sstage.f:275-276)
-        push!(species, Int(t.species[i])); push!(icr, Float64(t.crown_pct[i]))
+        push!(species, Int(t.species[i])); push!(icr, Float64(ffe ? fm_icr(s, i) : t.crown_pct[i]))
     end
     data = (; n, ht, dbh, tpa, crarea32, species, icr, cccoef)
     n == 0 && return (data..., ord = Int[], strata = NTuple{4,Int}[], oks = Bool[],
@@ -226,29 +229,27 @@ function structure_class(s::StandState; thresh = s.control.strclass_thresh, afte
     # The last report (fvs.f:450-459) has a new SDIBC but still the BTSDIX of the last cycle's GRINCR. MEASURED FVSne NE-1-64 2082: 184.3
     # against 0.30 x 615.2, not x 613.0 => class 1.
     last = !ffe && !after_cuts && s.control.cycle >= s.control.ncycle_eff && s.density.btsdix > 0f0
-    sdimx = kept ? s.density.atsdix : last ? s.density.btsdix : stand_sdimax(s)
+    sdimx = kept ? s.density.atsdix : last ? s.density.btsdix : sdical_xmax(s)
     last || ffe || after_cuts || (s.density.btsdix = sdimx)
     xsdi = kept ? s.density.sdiac : stand_sdi_reineke(s)
     ssdbh = Float64(th[2]); sawdbh = Float64(th[3]); pctsmx = Float64(th[6])
-    st = _ss_strata(s; thresh = thresh, after_cuts, tprobac = kept ? s.density.tprobac : NaN32)
+    st = _ss_strata(s; thresh = thresh, after_cuts, tprobac = kept ? s.density.tprobac : NaN32, ffe)
     st.n == 0 && return (class = 0, nstr = 0, cover = 0.0, strdbh = 0.0)
     # Single-canopy-tree path (sstage.f:234-268): a stand with only ONE canopy tree is classified by its
     # CROWN-AREA cover (WK6 = CW²·TPA·π/4 in REAL, `st.crarea32`), NOT the stratum DBHNOM. Checked BEFORE the
     # stratification (so it fires even when the lone tree forms no OK stratum). Cover < CCMIN% of an acre
     # (435.6 = 0.01·43560 sq ft) ⇒ class 0 (or SI=1 if TPA≥TPAMIN); else SSD→1, SAW→2 (SE→SI demote when the
-    # stand SDI < 0.01·PCTSMX·MaxSDI), else 5. The SDI is SDIAC even before the cuts, when it is still the last cycle's
-    # (sstage.f:252; fvs.f:451 sets it to SDIBC for the last report).
+    # stand SDI < 0.01·PCTSMX·MaxSDI), else 5. sstage.f:252 takes SDIAC even before the cuts, when it is still
+    # the last cycle's: docs/patches/unapplied_sstage_one_tree_sdi.patch.
     if st.n == 1
         wk6 = st.crarea32[1]; tpa1 = st.tpa[1]; dbh1 = st.dbh[1]
         tpamin = Float64(th[5])
-        old = !ffe && !after_cuts && s.density.sdi_cycle >= 0 && s.control.cycle < s.control.ncycle_eff
-        sdi1 = old ? s.density.sdiac : xsdi
         cls = if wk6 < 435.60f0 * Float32(th[4])                 # sstage.f:245 WK6 .LT. 435.60*TMPCCM (REAL)
             tpa1 >= tpamin ? 1 : 0
         elseif dbh1 < ssdbh
             1
         elseif dbh1 < sawdbh
-            (sdi1 < (0.01f0 * Float32(th[6])) * sdimx) ? 1 : 2   # :252 SDIAC .LT. .01*TMPPCT*XBAMAX (REAL)
+            (xsdi < (0.01f0 * Float32(th[6])) * sdimx) ? 1 : 2   # :252 SDIAC .LT. .01*TMPPCT*XBAMAX (REAL)
         else
             5
         end
@@ -345,7 +346,7 @@ N-Strata, Tot-Cov, and the class label. `cd` is the removal code (0 = before-thi
 """
 structure_report_row(s::StandState, year::Integer, cd::Integer) = structure_report_row(structure_report(s), s.coef, year, cd)
 function structure_report_row(r::NamedTuple, co, year::Integer, cd::Integer; metric::Bool = false)
-    spcode(i) = i > 0 ? rpad(strip(co.code_alpha[i]), 3) : "-- "
+    spcode(i) = i > 0 ? rpad(first(co.code_alpha[i], 3), 3) : "-- "              # JSP(1:3), as a SPCODES card gave it
     mh(x) = metric ? unsafe_trunc(Int, Float32(round(Int, x)) * 0.3048f0) : round(Int, x)             # INT(IHTS*FTtoM)
     md(x) = metric ? Float32(x) * 2.54f0 : x
     f5(x) = (t = @sprintf("%5.1f", x); length(t) > 5 ? "*****" : t)                                   # F5.1 (trees past 1000 cm: BC)

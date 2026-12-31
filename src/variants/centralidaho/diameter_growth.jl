@@ -109,7 +109,7 @@ function dgf!(s::StandState, ::CentralIdaho)
             cr = Float32(t.crown_pct[i]); bark = ci_bratio(sd, sp, d)
             aspdg = ci_dgfasp(d, cr, bark, si, rmsqd, ba)
             D && dbg_dgfasp(s, d, cr, bark, si, rmsqd, ba, aspdg)
-            cor2 = (ctl.dg_cor2_on && ctl.dg_cor2[sp] > 0f0) ? ctl.dg_cor2[sp] : 1f0
+            cor2 = ctl.dg_cor2[sp] > 0f0 ? ctl.dg_cor2[sp] : 1f0
             dds = aspdg + flog(cor2) + c.dg_cor[sp]
         elseif sp == 14
             bark = ci_bratio(sd, sp, d)

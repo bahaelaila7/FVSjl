@@ -137,11 +137,7 @@ to the down-wood pool as it falls. `xv` is the `crown_biomass` tuple (foliage, w
 """
 function fmscro!(s::StandState, sp::Integer, dbh::Float32, xv, density::Float32, dkcl::Integer; icall::Int = 1)
     fs = s.fire; coef = s.coef
-    dcx = get(fs.params.snag_decayx_ovr, Int32(sp), coef_col(coef, :snag_decayx)[sp])  # SNAGDCAY override
-    # so/fmvinit.f:228 leaves DECAYX = −1 until the first FMCBA (so/fmcba.f:931-982), which runs after the first cycle's CUTS:
-    # there TSOFT, ILIFE and ANNUAL are negative and FMSCRO books nothing — the crowns of a first-cycle cut's standing loss
-    # vanish, except for a species with a SNAGDCAY card. MEASURED FVSso_up sot01 FFE stand 1993 Standing_Snag_lt3 0.0186.
-    s.variant isa SouthCentralOregon && !fs.params.so_snag_set && !haskey(fs.params.snag_decayx_ovr, Int32(sp)) && return s
+    dcx = _snag_decayx(s, sp)
     # FMSNGDK (fmscro.f:99): the R6 variants' JYRSOFT·DECAYX (_snag_dktime); others the (1.24·D+13.82)·DECAYX form.
     tsoft = _snag_dktime(s, Int(sp), dbh, dcx)   # FMSNGDK (fmscro.f:99): fmsngdk.f's exact per-variant form/association
     @inbounds for sz in 0:5
@@ -173,24 +169,6 @@ is `snag_bole_carbon`.
 """
 snag_crown_carbon(s::StandState)::Float32 =
     (s.fire === nothing ? 0f0 : (sum(s.fire.cwd2b) + sum(s.fire.cwd2b2)) * _FM_P2T) * 0.5f0   # fmdout.f:173 CWD2B+CWD2B2
-
-# One year of CWD2B falldown → the down-wood pools (FMCADD, fmcadd.f:122-135): the year-1 pool of each
-# crown size flows to cwd (foliage size-0 → litter cwd[10]; woody 1-5 → cwd[1-5]) at P2T, then shift.
-function _cwd2b_fall!(fs::FireState)
-    c2 = fs.cwd2b
-    @inbounds for dkcl in 1:4, sz in 0:5
-        down = c2[dkcl, sz + 1, 1]
-        down > 0f0 || continue
-        fs.cwd[sz == 0 ? 10 : sz, 2, dkcl] += down * _FM_P2T
-    end
-    @inbounds for dkcl in 1:4, sz in 1:6
-        for yr in 1:59
-            c2[dkcl, sz, yr] = c2[dkcl, sz, yr + 1]
-        end
-        c2[dkcl, sz, 60] = 0f0
-    end
-    return fs
-end
 
 """
     compute_crown_lift!(s, cyclen) -> StandState
@@ -314,9 +292,9 @@ end
 function ffe_fuel_update!(s::StandState, nyrs::Integer; vtrip::Bool = false, burnt::Bool = false)
     fs = s.fire
     (fs === nothing || !fs.active) && return s
-    fl = fs.flive
-    tr_mute(() -> fmcba!(s; vtrip = vtrip), s, dbg_any(s))
-    (burnt && s.control.ev_x.api !== nothing) && (fs.flive = fl)              # FMCBA runs once, before the fire: what a caller sees until the next FMMAIN
+    # FMCBA runs once per cycle, before the fire (fmmain.f:139; SN again after it, vbase/fmburn.f:589): the cover, FMTBA and FLIVE of the
+    # stand before the fire stay until the next FMMAIN, which keeps FMTBA when no tree is left (fuel model rules, LPPDOM).
+    burnt && !(s.variant isa Southern) || tr_mute(() -> fmcba!(s; vtrip = vtrip), s, dbg_any(s))
     # FVS FMMAIN year-loop ORDER: FMSNAG (snag fall → bole into down wood) → FMCWD (decay) → FMCADD
     # (cwd2b crown fall + litterfall + woody breakage + crown-lift). The snag falldown MUST precede the
     # decay so the freshly-fallen bole is decayed in the same year it falls (else it over-accumulates by
@@ -380,7 +358,7 @@ function fmcadd!(s::StandState; vtrip::Bool = false, nyrs::Int = 1)
     @inbounds for dkcl in 1:4
         for sz in 0:5
             down = c2[dkcl, sz + 1, 1] / nyrs          # PDOWN·CWD2B(DKCL,SIZE,1)/NYRS, NYRS=1 in the annual loop (not in PPE's trials)
-            down > 0f0 && (cwd[sz == 0 ? 10 : sz, 2, dkcl] += down / 2000f0)
+            cwd[sz == 0 ? 10 : sz, 2, dkcl] += down / 2000f0       # can be a rounding below 0 after a crown fire took the pool (FMEFF)
         end
     end
     _tr_fmcadd_pools(s, true)
@@ -492,8 +470,11 @@ function _fmtret_at_seam(s::StandState)::Bool
     (fs === nothing || !fs.active) && return false
     cyc = Int32(s.control.cycle)
     fs.fmtret_seam_cyc == cyc && return true
-    (fs.fuels_init || isempty(s.control.schedule)) && return false
-    due = _due_pileburn(s) !== nothing || any(a -> a.icflag == Int32(2530) && act_due(s, a.year), s.control.schedule)
+    # A PILEBURN with PARMS( ) has its values only when FMTRET fetches it (fmtret.f:70 OPGET): whether it kills trees is not known
+    # before, so FMTRET waits for the seam in every cycle.
+    pa = s.control.ev_x.parms_acts
+    due = any(a -> (a.kw == "PILEBURN" || (a.kw == "FUELMOVE" && !fs.fuels_init)) && act_due(s, a.idt), pa)
+    due = due || !fs.fuels_init && (_due_pileburn(s) !== nothing || any(a -> a.icflag == Int32(2530) && act_due(s, a.year), s.control.schedule))
     due && (fs.fmtret_seam_cyc = cyc)
     return due
 end
@@ -656,6 +637,7 @@ function ffe_pile_kill!(s::StandState, cyclen::Float32; fmcba::Bool = true)::Boo
         _, _, rbio = jenkins_biomass(coef, sp, d)
         fs.bioroot += rbio * trkil                                                 # fmsadd.f:320 (XDCAY 1)
     end
+    s.svs isa SVSState && (_svs_fmprob_set!(s.svs, t.tpa, t.n); s.svs.fire_cycle = Int(s.control.cycle))     # the FMPROB which SVCWD reads at the end of the cycle
     _tr_fmsadd_head(s, yr, 1)
     isempty(pend) || fmsadd_bin!(s, pend, yr; ityp = 1, bolefn = _r6_snag_bolefn(s), idx = idx, firkil = fs.firkil)   # FMSADD(IYR,1) (fmtret.f:166)
     fmkill_stumps!(s, round(Int32, cyclen))                                       # PBURNYR = IYR (fmtret.f:137) ⇒ ISHAG = the cycle length

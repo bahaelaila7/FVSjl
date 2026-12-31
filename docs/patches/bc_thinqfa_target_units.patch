@@ -1,0 +1,26 @@
+--- a/canada/bc/initre.f
++++ b/canada/bc/initre.f
+@@ -5833,11 +5833,14 @@
+       ISETQFA=0
+       READ(IREAD,'(I1)')ISETQFA
+       IRECNT=IRECNT+1
++      X=PRMS(6)
+ C
+       IF(ISETQFA.LE.0)THEN                  ! BA TARGET
++        PRMS(6)=X*M2pHAtoFT2pACR
+         CTARGET='TARGET BA='
+         PRMS(7)=0
+       ELSEIF(ISETQFA.LE.1)THEN              ! TPA TARGET (TPH)
++        PRMS(6)=X/HAtoACR
+         CTARGET='TARGET TPH='
+         PRMS(7)=1
+       ELSEIF(ISETQFA.GT.1)THEN              ! SDI TARGET
+@@ -5862,7 +5865,7 @@
+          IF(LKECHO)WRITE(JOSTND,41114) ' ALL',' SPECIES',IS,'ARE'
+       ENDIF
+       IF(LKECHO)WRITE(JOSTND,41117)PRMS(4),PRMS(5)*INtoCM,CTARGET,
+-     >   PRMS(6)
++     >   X
+ 41117 FORMAT(T12,'Q FACTOR= ',F8.3,/
+      >       T12,'DIA. CLASS WIDTH= ',F6.1,/
+      >       T12,A,F6.1)
