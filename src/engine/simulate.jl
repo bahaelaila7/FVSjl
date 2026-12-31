@@ -883,12 +883,6 @@ _tr_fmm_late(s, fint::Float32) = (dbg_any(s) && _oc_with_pre_dims(() -> tr_fmmai
 # FMKILL's ICR=-FMICR travels with the record in FVS (the sign is part of ICR). jl keeps the kept crown %
 # in s.fire.crown_bypass, so a COMCUP swap-from-end must carry it too (composed with the RDTDEL hook).
 function _record_move_hook(s::StandState)
-    h = _record_move_hook0(s)
-    ex = s.control.ev_x
-    ex.wk2cut === nothing && return h
-    return (iv, ir) -> (h === nothing || h(iv, ir); ev_wk2_move!(ex, iv, ir))
-end
-function _record_move_hook0(s::StandState)
     h = _record_move_hook1(s)
     (dbg_any(s) && s.variant isa BritishColumbia && dbg(s, "MISPUT")) || return h
     return (iv, ir) -> (_tr_misput(s); _tr_misput(s); h === nothing || h(iv, ir))        # tremov.f:194-195 MISPUT
@@ -967,6 +961,8 @@ function crown_ratio_update_fvs!(s::StandState; kwargs...)
     bare = !any(i -> t.tpa[i] > 0f0, 1:t.n)
     bare && push!(s.control.ev_x.crn_bare, Int(s.control.cycle))
     if t.n > 0 && bare
+        c = s.calib                                       # OC has taken the ORGANON crown already in a cycle that triples nothing: ICR is still that of before
+        s.variant isa OregonCoast && oc_inline(s) && length(c.oc_cr0) == t.n && copyto!(t.crown_pct, 1, c.oc_cr0, 1, t.n)
         if byp !== nothing && !isempty(byp)
             @inbounds for j in 1:min(length(byp), t.n); byp[j] != 0 && (t.crown_pct[j] = byp[j]); end
             empty!(byp)
@@ -1325,6 +1321,13 @@ function _seed_cycle1_oldpct!(s::StandState)::Bool
     return true
 end
 
+# … while the records are still those of CRATET: before CUTS, and before a caller adds trees (their OLDPCT is 0).
+function _preseed_oldpct!(s::StandState)
+    c = s.control; rd = s.root_disease
+    c.cycle == Int32(0) && !c.oldpct_preseeded && !(rd isa RootDiseaseState && rd.setp_deferred) && (c.oldpct_preseeded = _seed_cycle1_oldpct!(s))
+    return nothing
+end
+
 # Cycle-1 OLDBA/RELDM1 for the IE-family crown backdating: grincr.f:293-294 latches them from the last DENSE just
 # before CUTS. The .sum driver runs CUTS ahead of grow_cycle! (after latch_itrn_grincr!), so a cycle-1 thin must not
 # leak into them: MEASURED FVSkt_up 196396140020004 THINBTA 2012 150 — the post-thin BA here gave every 2022 ICR 1-2
@@ -1342,7 +1345,7 @@ function latch_itrn_grincr!(s::StandState)
         # thinned cycle keeps the PRE-thin density. Latched here, not in grow_cycle!, because the .sum driver runs CUTS ahead
         # of grow_cycle! — MEASURED FVSbc_up YSM029-265 THINBTA 2 150: cycle-2 DMSHAP TPROB 60.70, OLDTPA 284.16 (jl had
         # 60.70/60.70 ⇒ a different crown-shape score, DMINF off from cycle 2, 2048 .sum Ht/MCuFt off).
-        s.plot.old_tpa = stand_tprob(s); s.plot.old_qmd = s.plot.qmd                    # grincr.f:291/295 OLDTPA=TPROB, ORMSQD=RMSQD
+        s.plot.old_tpa = stand_oldtpa(s); s.plot.old_qmd = s.plot.qmd                    # grincr.f:291/295 OLDTPA=TPROB, ORMSQD=RMSQD
         _bc_newsi(s) && dm_oldtpa!(s)
         # Cycle 1's OLDPCT (cratet.f OLDPCT=PCT) is a per-record value CUTS/COMCUP then MOVE (TREMOV), so it is put on the
         # records here, while they are still in inventory order. (Not ahead of a pending RDMN1 compression, which runs
@@ -1350,9 +1353,7 @@ function latch_itrn_grincr!(s::StandState)
         # leaving oldpct_preseeded set — or, for a variant with no backdated OLDPCT, _seed_cycle1_oldpct! is a no-op.)
         # Cycle 1's WK1 (the DO-220 DG) needs no pre-seed: its stash follows the records (_record_move_hook) and
         # grow_cycle! seeds it.
-        rd = s.root_disease
-        pre = c.cycle == Int32(0) && !(rd isa RootDiseaseState && rd.setp_deferred)
-        c.oldpct_preseeded = c.oldpct_preseeded || (pre && _seed_cycle1_oldpct!(s))
+        _preseed_oldpct!(s)
     end
     return c.itrn_grincr
 end
@@ -1520,9 +1521,9 @@ function grow_increments!(s::StandState; fint::Float32 = 5f0,
     # The driver's CUTS-entry TREDEL (cuts!, activities due) compacted the list without a following DENSE: FVS's cycle then reads
     # the last DENSE's PTBALT by slot (TREMOV does not move it), not this fresh recomputation over the compacted records.
     let d = s.density
-        d.ptbal_stale_n > 0 || empty!(d.dense_stale)         # a thin removed trees: DENSE ran again
-        if d.ptbal_stale_n > 0
-            copyto!(d.point_bal, 1, d.ptbal_stale, 1, d.ptbal_stale_n); d.ptbal_stale_n = 0
+        d.ptbal_stale_n >= 0 || empty!(d.dense_stale)         # a thin removed trees: DENSE ran again
+        if d.ptbal_stale_n >= 0
+            copyto!(d.point_bal, 1, d.ptbal_stale, 1, d.ptbal_stale_n); d.ptbal_stale_n = -1
             # ... and its PCT, summed over the uncompacted list (another order among equal diameters ⇒ 1 ULP)
             ((s.control.cycle > 0 || s.control.ev_x.api_dense !== nothing) && length(d.pct_stale) == s.trees.n) && copyto!(s.trees.crown_ratio, 1, d.pct_stale, 1, s.trees.n)
         end
@@ -2333,10 +2334,11 @@ function grow_update!(s::StandState, gc::GrowCycle)
     ev_dd && ev_accmort_dists!(s, upd_ind, ev_dbh0, wk5, wk6)
     mr_accmort_comp!(s, wk5, wk6); mr_vols_comp!(s)
     gc.acc_tot = acc_tot; gc.mort_tot = mort_tot
+    _grow_dense!(s, gc.cover_on)
     return
 end
 
-"DENSE and CVBROW (gradd.f:192-196), ahead of ESNUTR; `dbg_stop!` calls it ahead of stop point 6, where its text belongs."
+"DENSE and CVBROW (gradd.f:192-200), ahead of stop point 6."
 function _grow_dense!(s::StandState, cover_on::Bool)
     dbg_sec!(s, :dense); dbg_any(s) && dbg_dense!(s, _ev_dbh_order(s))
     dbg_sec!(s, :cvbrow)
@@ -2363,7 +2365,6 @@ function grow_establish!(s::StandState, gc::GrowCycle)
     # (establish!'s own call is then a no-op: each 432 carries a `fired` guard.)
     (isempty(s.estab.addtrees) && !dbg_any(s)) || addtrees_bridge!(s, Int32(current_cycle_year(s)), round(Int, fint))
     n_es0 = Int(s.trees.n)
-    (dbg_any(s) && pop!(dbg_saved(s), :dense6, false)::Bool) || _grow_dense!(s, cover_on)
     # IE REGENT(LESTB) height growth reads RDNEXT/BANEXT = RELDEN/BA of the gradd.f:192 DENSE (regent.f:288-295 with
     # NTYR=5 ⇒ RDNEXT(1)=RELDEN): post-growth, BEFORE ESNUTR adds sprouts/AUTOES/PLANT (post-regen DENSE is :244).
     # establish! recomputes density WITH the new cohort, so snapshot it here (same pattern as BM below).

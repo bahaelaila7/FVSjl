@@ -149,7 +149,7 @@ function dgf!(s::StandState, ::CentralCalifornia)
             # ca/dgf.f:386-387 DDS = DDS + DGPCCF·PCCF + DGHAH·RELHT + DGLBA·ALOG(BA) + DGBAL·BAL — left to right from
             # DDS, not DDS + (Σ terms) (jl `+=` summed the four terms first: 23742358010900 cycle-1 WK2 1 ULP off).
             dds = dds + CA_DGPCCF[jspc] * pccf + CA_DGHAH[jspc] * relht +
-                  CA_DGLBA[jspc] * flog(ba) + CA_DGBAL[jspc] * bal
+                  CA_DGLBA[jspc] * flog0(ba) + CA_DGBAL[jspc] * bal
         end
         isp == 42 && (dds = flog(fexp(dds) * 2f0))                    # TANOAK: 5-yr → 10-yr basis
         dds < -9.21f0 && (dds = -9.21f0)

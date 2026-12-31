@@ -77,7 +77,7 @@ mutable struct FvsSession
 end
 FvsSession(; variant::AbstractVariant = Southern(), faithful::Bool = true, screen::Bool = true, ask::Union{Nothing,IO} = nothing, api::Bool = true) =
     FvsSession(variant, faithful, screen, "", "", "", -1, nothing, nothing, FvsFile(), 0, 0, 0, 0, -1, 0, 0, 0, true, -1, nothing, "", true, 0, ask,
-               api ? ApiCommon() : nothing)
+               api ? ApiCommon(variant) : nothing)
 
 "The stand as the attribute functions see it."
 function api_view(ses::FvsSession)
@@ -478,7 +478,7 @@ function _take_run!(ses::FvsSession, K::KeyRun, old::Union{Nothing,KeyRun}, name
     s.control.error_code = Int32(0); K.icc = Int32(0)                       # ICCODE is not stored
     K.lists.screen = ses.screen
     old === nothing && rpt_on(K.s) && (_mrep(K.s).e[:svs_closed] = true)      # NIMAGE is counted when the index is opened again, by the first picture (svout.f:134)
-    ses.run = K; ses.variant = s.variant
+    ses.run = K; ses.variant = s.variant; ses.api === nothing || _api_fit!(ses.api, s.variant)
     return
 end
 
@@ -552,9 +552,6 @@ function _fvs!(ses::FvsSession)::Int
         if r.c == r.kw.ncyc && r.part == 1
             ses.api === nothing || api_stop!(ses.api::ApiCommon, K.s, -1)
             fvsStopPoint(ses, -1)
-        end
-        if r.part == 1 && r.c < r.kw.ncyc && dbg_any(K.s) && any(q -> any(_stops_due(ses, r.c, q)[2:3]), 1:2)
-            _mrep(K.s).e[:stop12] = true
         end
         p = sum_advance!(r)
         (p > 0 && ses.api !== nothing) && api_stop!(ses.api::ApiCommon, K.s, p; ffe = r.kw.ffe_on, thinned = p == 3 && r.rem.tpa > 0f0)

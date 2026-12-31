@@ -122,7 +122,7 @@ function crown_ratio_update!(s::StandState, ::EasternMontana; fint::Float32 = 10
     itype = con_itype(p); it = (1 <= itype <= 30) ? itype : 1   # CRCONS (em/crown.f:678), RCON-time
     crcon = EM_CRHAB[clamp(EM_CR_MAPHAB[it], 1, 14)]
     ba = p.basal_area; relden = p.relative_density
-    lnba = ba > 0f0 ? flog(ba) : 0f0; lnrd = relden > 0f0 ? flog(relden) : 0f0
+    lnba = flog0(ba); lnrd = flog0(relden)
     reldm1 = p.relative_density_prev; oba = p.old_ba
     if reldm1 < 100f0; oba = ba; reldm1 = relden; end
     x1 = (!lstart && oba > 0f0) ? flog(oba) : 0f0

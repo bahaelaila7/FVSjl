@@ -360,6 +360,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_whole_runs.jl")  # main report and tables of 45 runs vs FVS{v}_up: when FVS updates what it keeps between routines; RDTOUT; SCFV left over
     include("integration/test_brust_reports.jl")  # its text reports: BROUT, BRTLST, BRCLST, CANFMT
     include("integration/test_api.jl")        # base/apisubs.f: attributes, activities, added trees, stop points vs the shared libraries FVS{ie,sn,cs,bc}.so, 44 cases
+    include("integration/test_api_stops.jl")  # values read and trees changed or added at the stop points, vs the shared libraries of the repaired FVS, 41 cases
     include("integration/test_tree_lists.jl") # TREELIST, CUTLIST, ATRTLIST (.trl) and FVSSTAND (.fst) text files: every variant, all fields, units and OPEN, several stands, metric lists
     include("integration/test_snag_list.jl")  # FMIN SNAGOUT text file: names, units, years, metric
     include("integration/test_cheapo_files.jl")  # CHEAPO and CALBSTAT text files in all 24 variants: units, OPEN/CLOSE, cuts, activities
@@ -419,12 +420,13 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_export.jl")       # fvsjl export: files from an inventory database
     include("unit/test_precompile_units.jl")  # stored code of single variants: codes, UUIDs, errors
     include("integration/test_debug_trace_base.jl")     # DEBUG text of the base routines (docs/testing/DEBUG_TRACE_BASE.md) vs FVS{v}_up
+    include("integration/test_debug_neutral.jl")  # DEBUG for all routines changes no result, 24 variants, with fire, root disease, COVER, planting and changes at every stop point
     include("integration/test_debug_trace_regeneration.jl")  # DEBUG text of REGENT, ESTAB and sprouting (docs/testing/DEBUG_TRACE_REGENERATION.md) vs FVS<v>_up, 24 variants
     include("integration/test_debug_stop.jl")           # DEBUG text of runs that stop at points 1-6 and go on from the restart file vs FVS{ie,sn}_up
     include("integration/test_cmdline.jl")              # command line, stop points 1-7 and restart (cmdline.f, fvs.f) vs FVS{ie,sn,cs,bc}_up
     include("integration/test_stand_second_read.jl")    # stand data read twice, the second time without the habitat (dbsstandin.f:577) vs FVS{ie,bm,pn,wc}_up
     include("integration/test_point_status.jl")         # SETPTHIN / THINPT: status and place in the activity summary vs FVS{ie,bm}_up
-    include("integration/test_sweep_trial.jl")          # 143 stands on which the sweep trial found a fault, every table and output file, vs FVS{v}_up or the repaired reference
+    include("integration/test_sweep_trial.jl")          # 214 stands on which the sweep trial found a fault, every table and output file, vs FVS{v}_up or the repaired reference
     include("integration/test_restart_fvs.jl")          # restart files exchanged with the Fortran programs, both ways, 24 variants (pg/putstd.f, getstd.f)
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up

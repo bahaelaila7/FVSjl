@@ -407,17 +407,12 @@ end
 # _dm_ensure_capacity! + _dm_triple_carry! at the next DMTREG.
 # TPROB of the last DENSE (dense.f:182, IND1 order) — the cycle-start one (grincr.f:291 OLDTPA=TPROB), or the post-CUTS /
 # post-COMCUP one; DMSHAP's stand TPA is MAX(TPROB, OLDTPA) (dmshap.f:344).
-function _dm_tprob(s::StandState)
-    t = s.trees; x = 0f0
-    @inbounds for i in _dense_order(s); x += t.tpa[i]; end
-    return x
-end
-dm_oldtpa!(s::StandState) = (s.plot.old_tpa = _dm_tprob(s); s.plot.total_tpa = s.plot.old_tpa; s)
+dm_oldtpa!(s::StandState) = (s.plot.old_tpa = stand_oldtpa(s); s.plot.total_tpa = s.plot.old_tpa; s)
 
 function dm_sync_rows!(s::StandState)
     ms = s.mistletoe
     (ms isa MistletoeState && _dm_newsi(s, ms)) || return
-    s.plot.total_tpa = _dm_tprob(s)
+    s.plot.total_tpa = stand_oldtpa(s)
     n = s.trees.n
     length(ms.dmr) > n || return
     ms.dmr = ms.dmr[1:n]

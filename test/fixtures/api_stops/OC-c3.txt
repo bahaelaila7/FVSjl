@@ -1,0 +1,15 @@
+cmd --keywordfile=s.key
+stop 6 2014
+trees cratio dbh
+stop 6 2044
+trees cratio dbh
+settree cratio const 45 2 0
+trees cratio
+stop 1 2054
+trees cratio dbh
+stop 6 2064
+trees cratio
+settree dbh add 0.5 3 0
+run
+finish
+summary

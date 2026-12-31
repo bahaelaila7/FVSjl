@@ -1,0 +1,17 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop 2 2024
+trees tpa dbh ht cratio dg htg mort
+ffe
+addtrees 7
+stop 4 2024
+setevmon mpbprob 1
+dims
+trees special mgmtcd crwdth mcuft plotsize dbh
+dims
+trees tpa mort dbh cratio bdft special
+evmon
+finish
+summary

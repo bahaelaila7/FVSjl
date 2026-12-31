@@ -5682,9 +5682,9 @@ function root_disease_mn2!(s::StandState, fint::Real)
     rd_linked(rd) || return nothing
     d = rd.driver
     d === nothing && return nothing
-    s.trees.n == 0 && return nothing
     rd.mn2_cyc == s.control.cycle && return nothing          # already run this cycle (ahead of the driver's CUTS)
     rd.mn2_cyc = s.control.cycle
+    s.trees.n == 0 && (rd.oldtpa = rd.ormsqd = 0f0; return nothing)      # rdmn2.f:49: not in this cycle, also when a caller adds trees later in it
     rd.icyc = Int32(s.control.cycle) + Int32(1)
     # rdmn2.f:59 IYEAR = IYEAR + INT(XFINT), XFINT = OLDFNT (grincr.f:225): the length of the cycle BEFORE, in cycle 1 its own (grincr.f:63-67)
     _ic = Int(s.control.cycle) + 1

@@ -155,7 +155,7 @@ function dgf!(s::StandState, ::Teton)
     relden = p.relative_density
     ba = p.basal_area
     ba100 = ba / 100f0
-    logba = ba > 0f0 ? flog(ba) : 0f0   # PP CONSPP term uses raw ALOG(BA) (dgf.f:520; TEMBA clamp is dead code)
+    logba = flog0(ba)   # PP CONSPP term uses raw ALOG(BA) (dgf.f:520; TEMBA clamp is dead code)
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #191: current RMSQD during calibration
     bau = any(j -> (sp = Int(t.species[j]); sp == 15 || sp == 18), 1:t.n) ? _tt_badist_bau(t) : nothing
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
@@ -184,7 +184,7 @@ function dgf!(s::StandState, ::Teton)
             cr = Float32(t.crown_pct[i])                       # aspen: raw crown pct (÷10 inside DGFASP)
             bark = tt_bratio(sp, d)                           # tt/dgf.f:545 BARK=BRATIO(ISPC,D,HT)
             si = p.sp_site_index[sp]
-            aspdg = _tt_dgfasp(d, cr, bark, si, rmsqd, ba)
+            aspdg = dgfasp(d, cr, bark, si, rmsqd, ba)
             D && dbg_dgfasp(s, d, cr, bark, si, rmsqd, ba, aspdg)
             cor2 = s.control.dg_cor2[sp] > 0f0 ? s.control.dg_cor2[sp] : 1f0        # ALOG(COR2) whether READCORD is of this stand or an earlier one (LDCOR2 is not asked)
             dds = aspdg + flog(cor2) + c.dg_cor[sp]
@@ -265,16 +265,3 @@ function dgf!(s::StandState, ::Teton)
     return s
 end
 
-# bin/FVStt_buildDir/dgfasp.f (shared ut/) — large aspen DG → ln(DDS).
-@inline function _tt_dgfasp(d::Float32, cr::Float32, bark::Float32, si::Float32, rmsqd::Float32, ba::Float32)::Float32
-    rel = rmsqd > 0f0 ? d / rmsqd : 0f0
-    aspcr = cr / 10f0
-    pot = (0.4755f0 - 3.8336f-6 * fpow(d, 4.1488f0)) + (4.510f-2 * aspcr * fpow(d, 0.67266f0))
-    pot <= 0f0 && (pot = 0.01f0)
-    fofr = 1.07528f0 * (1f0 - fexp(-1.89022f0 * rel))
-    gofad = 2.1963f-1 * fpow(rmsqd + 1f0, 0.73355f0)
-    baact = ba >= 310f0 ? 305f0 : ba
-    valmod = 1f0 - fexp(-fofr * gofad * fpow((310f0 - baact) / 310f0, 0.5f0))
-    predgr = pot * valmod * (0.48630f0 + 0.01258f0 * si)
-    return flog(2f0 * d * bark * predgr + predgr * predgr)
-end

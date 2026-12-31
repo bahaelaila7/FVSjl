@@ -13,9 +13,6 @@ function _w_rd!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; rd = s.root_disease
     (rd isa RootDiseaseState && (rd.rrman || rd.rrtinv) && haskey(c, :IROOT)) || return            # rdatv.f: without an initialization there is no part
     setval!(c, :LWRD, true)
-    if code != 7 && rd.driver !== nothing && rd.mn2_cyc != s.control.cycle                 # RDMN2 comes before stop point 1 (grincr.f:225), in FVSjl after it
-        s = deepcopy(s); rd = s.root_disease::RootDiseaseState; root_disease_mn2!(s, Float32(cycle_period_at(s.control, Int(s.control.cycle))))
-    end
     for (f, k) in _rd_fields(c, RootDiseaseState)
         x = getfield(rd, f)
         x isa Union{Number,Bool} ? setval!(c, k, x) : x isa Tuple ? copyto!(c[k], collect(x)) : _rst_copy!(c[k], x)

@@ -57,10 +57,6 @@ function _w_fire!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; for (k, f) in pairs(_FM_PAS); f === :ISNGSM || _fm_text(s, k) === nothing && !(k in get(_mrep(s).e, :fm_headed, ())) || setval!(c, f, 1); end
     # FMPOFL notes the heading as printed without the report, too; with DEBUG its FMMOIS writes a line (fmpofl.f:325)
     (dbg_any(s) && !gen_has(s, :pot) && s.fire isa FireState && s.fire.active && s.control.cycle >= (code >= 5 ? 0 : 1)) && setval!(c, :IPFPAS, 1)
-    # FMSDIT comes before stop point 1: FMPROB, FMCROW. A library session and a run with DEBUG have done it there (`api_stop!`, `sum_part1!`).
-    if code <= 2 && s.fire isa FireState && s.fire.active && s.control.ev_x.api === nothing && !get(_mrep(s).e, :rdmn2_done, false)
-        s = deepcopy(s); s.control.ev_x.mrep = nothing; ffe_fmsdit_fmprob!(s); ffe_fmcrow!(s)
-    end
     fs = s.fire; on = fs isa FireState && fs.active; setval!(c, :LFM, on); setval!(c, :LFMON, on); on || return
     n = Int(s.trees.n); t = s.trees; x = s.control
     for (f, p, g) in _RST_FIRE
@@ -126,7 +122,7 @@ function _r_fire!(c::FvsCommon, s::StandState, code::Int; vol::Bool)
     fs.oldict_top2 = (Float32(val(c, :OLDICT2)), c[:OLDICTWT][1], c[:OLDICTWT][2]); fs.biorem1 = c[:BIOREM][1]
     for (f, g) in _RST_FMREP; setfield!(x, g, val(c, f) > 0); end
     x.ffe_snagsum = val(c, :ISNGSM) >= 0; _mrep(s).e[:fm_headed] = Set{Symbol}(k for (k, f) in pairs(_FM_PAS) if val(c, f) > 0)
-    for i in 1:n; g = c[:GROW][i]; t.ffe_grow[i] = code <= 2 && g < 1 ? g - 1 : g; end          # FMCROW runs again after stop point 2
+    for i in 1:n; t.ffe_grow[i] = c[:GROW][i]; end
     # rates
     s.control.cfim.nfmods = val(c, :NFMODS)
     fs.params.dkr = copy(c[:DKR]); fs.params.prduff = copy(c[:PRDUFF]); fs.params.setdecay = copy(c[:SETDECAY]); unset = _dkr_unset(v) && !fs.fuels_init

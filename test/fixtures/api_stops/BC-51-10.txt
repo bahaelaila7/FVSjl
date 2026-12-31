@@ -1,0 +1,31 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop 4 2014
+svsdims
+svs
+ffe
+settree dg mul 1.25 3 1
+stop 4 2024
+settree cratio const 45 1 1
+ffe
+evmon
+evmon
+setffe fallyrs1 mul 0.5 2 0
+stop 3 2024
+svsdims
+svs
+setevmon agmd 4.5
+stop -1 -1
+evmon
+addact 2004 97 0 0.5 0 999 0
+addact 2064 430 3 200 90
+ffe
+stop 2 2024
+trees tpa dbh ht cratio dg htg mort
+settree kutkod const 2 1 1
+settree mort mul 2 1 1
+species mcmind mctopd mortmult spsiteindx
+finish
+summary

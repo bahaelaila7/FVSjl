@@ -20,7 +20,7 @@ mutable struct DbStack
     itodo::Base.RefValue{Int}             # ITODO of morts.f
     saved::Dict{Symbol,Any}               # other SAVEd locals
 end
-DbStack() = DbStack(zeros(UInt8, 255), 0, zeros(Float32, 6001), zeros(Float32, 3), Ref(0), Ref(0), Dict{Symbol,Any}())
+DbStack(v::AbstractVariant) = DbStack(zeros(UInt8, 255), 0, zeros(Float32, variant_maxtre(v) + 1), zeros(Float32, 3), Ref(0), Ref(0), Dict{Symbol,Any}())
 const _DB_ALLSUB = "\$**SUB"              # ALLSUB (dbinit.f)
 
 _db_ch2(icyc::Int) = 0 <= icyc <= 99 || -9 <= icyc < 0 ? lpad(string(icyc), 2) : "**"      # ch2num.f: I2
@@ -146,7 +146,7 @@ function _kw_debug!(s, rec, kr)
     rec.present[3] && mr_unit!(s, Int(_ifx(rec.values[3])))
     k = Int(_ifx(rec.values[1])); (k < 0 || k > MAXCYC) && (k = 0)
     k == 0 ? ke(s, 3010, _a8(rec.name)) : ke(s, 3020, _a8(rec.name), k)
-    m = _mrep(s); kr.dbstk === nothing && (kr.dbstk = DbStack()); d = kr.dbstk::DbStack
+    m = _mrep(s); kr.dbstk === nothing && (kr.dbstk = DbStack(s.variant)); d = kr.dbstk::DbStack
     if !rec.present[2]                                      # DBALL
         k == 0 && (d.itop = 0)
         _dbadd!(d, _DB_ALLSUB, k)
@@ -238,7 +238,6 @@ function dbg_stop!(s, p::Int)
     m = _mrep(s); (m === nothing || !(m.sec isa DbgSections)) && return
     d = m.sec::DbgSections; z = _dbg_step(d, _DBG_STOPS[p]); q = m.out
     p in (3, 4) && (dbg_grincr_sdi!(s, true); dbg_saved(s)[:sdi_after] = true)       # `grow_cycle!` writes it after stop point 4
-    p == 6 && dbg_any(s) && (_grow_dense!(s, s.cover !== nothing && s.cover.active); dbg_saved(s)[:dense6] = true)
     m.out = d.base
     _dbg_steps!(s, d, 1:z); d.skip = 1:z
     p >= 5 && _dbg_end_tregro(s)                                          # GRADD returns; TREGRO does not look why
@@ -248,7 +247,7 @@ end
 "A stand read from a restart file: WK4 and IIFORTP are not in it (IIFORTP is in AK's, ak/varput.f:45), and it is a new object."
 function dbg_restored!(s)
     dbg_any(s) || return
-    dbg_wk4!(s, _ -> 0f0, variant_maxtre(s.variant)); s.variant isa SoutheastAlaska || (dbg_saved(s)[:iifortp] = 0); dbg_cuts_rekey!(s)
+    dbg_wk4!(s, _ -> 0f0); s.variant isa SoutheastAlaska || (dbg_saved(s)[:iifortp] = 0); dbg_cuts_rekey!(s)
     fill!(s.trees.stale_dg, 0f0); m = dbg_statics(s); for i in s.trees.n+1:10; delete!(m, _VOL10[i]); delete!(m, _VOL10[i+10]); end
     return
 end

@@ -128,7 +128,7 @@ function crown_ratio_update!(s::StandState, ::Kootenai; fint::Float32 = 10.0f0, 
     end
     itype = con_itype(p); it = (1 <= itype <= 30) ? itype : 1   # CRCONS (kt/crown.f:419), RCON-time
     ba = p.basal_area; relden = p.relative_density
-    lnba = ba > 0f0 ? flog(ba) : 0f0; lnrd = relden > 0f0 ? flog(relden) : 0f0
+    lnba = flog0(ba); lnrd = flog0(relden)
     reldm1 = p.relative_density_prev; oba = p.old_ba
     if reldm1 < 100f0; oba = ba; reldm1 = relden; end
     x1 = (!lstart && oba > 0f0) ? flog(oba) : 0f0

@@ -50,7 +50,7 @@ function dgf!(s::StandState, ::Kootenai)
     relden = p.relative_density        # RELDEN = stand CCF, set by compute_density!/DENSE (backdated-inclusive
                                        # during calibration at t.n=nlive+ndead, live-only during growth)
     ba = p.basal_area
-    lnba = ba > 0f0 ? flog(ba) : 0f0
+    lnba = flog0(ba)
     managed = p.managed == Int32(1)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)

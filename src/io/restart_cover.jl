@@ -15,10 +15,6 @@ const _RST_CVSHRV = (:ISSP => :issp, :SCV => :scv, :SHT => :sht, :SPB => :spb, :
 
 function _w_cover!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; q = s.cover; (q isa CoverState && q.active && haskey(c, :COVOPT)) || return
-    if code == 6                                                                         # CVBROW of the end of the cycle comes before the stop point (gradd.f:200), in FVSjl after it
-        d = deepcopy(s); q = d.cover::CoverState; (dbg_any(s) && get(dbg_saved(s), :dense6, false)) || cover_cvbrow!(q, d, stand_ba(d), stand_ccf(d))
-        a = _opcom(d).iact; for i in axes(a, 1); a[i, 1] == 900 && i <= size(c[:IACT], 1) && c[:IACT][i, 1] == 900 && (c[:IACT][i, 4] = a[i, 4]); end
-    end
     setval!(c, :LCVGO, true); setval!(c, :IP1, Int(val(c, :ICYC)) + 1); for (f, g) in _RST_CVS; setval!(c, f, getfield(q, g)); end
     k = q.calib; for (f, g) in _RST_CVCAL; setval!(c, f, getfield(k, g)); end
     for (f, g) in _RST_CVCALV; copyto!(c[f], getfield(k, g)); end
@@ -57,6 +53,14 @@ function _cover_row(c::FvsCommon, q::CoverState, i::Int, j::Int, shrub::Bool)::C
                     (c[f][i, j] for f in (:TRETOT, :TPCTCV, :TPROAR, :TCVOL, :TOTBMS, :STDHT, :SDIAM))..., c[:ICVAGE][i], w(:TRSH))
 end
 
+"At stop point 6: CVBROW, which FVS has called before it (gradd.f:200), once more for the shrubs that CVCNOP reads. FVS without
+docs/patches/cover_after_stop_point_6.patch leaves CVCNOP out (gradd.f:261)."
+function _r_cvbrow!(s::StandState)
+    m = s.control.ev_x.mrep; s.control.ev_x.mrep = nothing
+    cover_cvbrow!(s.cover, s, stand_ba(s), stand_ccf(s)); s.control.ev_x.mrep = m
+    return
+end
+
 function _r_cover!(c::FvsCommon, K::KeyRun, code::Int)
     haskey(c, :LCVGO) && val(c, :LCVGO) != 0 || return
     s = K.s::StandState; q = s.cover; q isa CoverState || (q = s.cover = CoverState()); q.active = true
@@ -74,7 +78,7 @@ function _r_cover!(c::FvsCommon, K::KeyRun, code::Int)
         push!(q.rows, _cover_row(c, q, i, j, q.lbrow && c[:TIMESD][i, j] <= 40f0))
     end
     q.tsd = Float32[c[:TIMESD][i, 1] for i in 1:ic]; q.timesd = c[:LTHIND][ic] != 0 ? c[:TIMESD][ic, 2] : q.tsd[ic]; q.iage = val(c, :IAGE); q.shrubs = nothing; q.lfire = val(c, :LFIRE) != 0
-    code == 6 && (q.sage -= c[:IY][ic+1] - c[:IY][ic])      # CVBROW, which FVS has called before this stop point, comes again with its CVCNOP. FVS leaves that out: LCVATV is lost (gradd.f:261)
+    code == 6 && (q.sage -= c[:IY][ic+1] - c[:IY][ic])      # `_r_cvbrow!`
     (q.oldtpa, q.ormsqd, q.ocvcur) = (val(c, :OLDTPA), val(c, :ORMSQD), c[:OCVCUR][7]); q.grincr_cyc = code >= 3 ? ic : 0
     return
 end

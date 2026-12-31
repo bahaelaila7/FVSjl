@@ -385,7 +385,7 @@ function ie_espadv(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
                    occ::AbstractVector, over::AbstractVector)::NTuple{10,Float32}
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     ba = Float32(baa); el = Float32(elev); rg = Float32(regt); bw = Float32(bwaf); b4 = Float32(bwb4)
-    basq = ba*ba; elsq = el*el; baln = ba > 0f0 ? flog(ba) : 0f0
+    basq = ba*ba; elsq = el*el; baln = flog0(ba)
     ch(i) = (1 <= ihab <= 16) ? _IE_CHAB[ihab, i] : 0f0
     cp(i) = (1 <= iprep <= 4) ? _IE_CPRE[iprep, i] : 0f0
     ov(i) = over[i] > 9.95f0
@@ -498,7 +498,7 @@ function ie_espxcs(ihab::Integer, iprep::Integer, ifo::Integer, iphy::Integer, x
                    occ::AbstractVector, over::AbstractVector)::NTuple{10,Float32}
     xc = Float32(xcos); xs = Float32(xsin); sl = Float32(slo); tm = Float32(time)
     ba = Float32(baa); el = Float32(elev); rg = Float32(regt); bw = Float32(bwaf); b4 = Float32(bwb4)
-    basq = ba*ba; elsq = el*el; baln = ba > 0f0 ? flog(ba) : 0f0
+    basq = ba*ba; elsq = el*el; baln = flog0(ba)
     fh(i) = (1 <= ihab <= 16) ? _IE_FHAB[ihab, i] : 0f0
     fp(i) = (1 <= iprep <= 4) ? _IE_FPRE[iprep, i] : 0f0
     ov(i) = over[i] > 9.95f0

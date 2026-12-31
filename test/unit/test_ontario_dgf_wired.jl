@@ -15,6 +15,7 @@
 # s.variant, so the container is irrelevant to the code path under test.
 
 using Test
+using FVSjl
 
 @testset "ON — wired dgf! WK2 bit-exact vs FVSon_g16 (ont01 cyc0)" begin
     _h2f(h) = reinterpret(Float32, parse(UInt32, h; base = 16))

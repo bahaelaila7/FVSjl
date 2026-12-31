@@ -147,7 +147,7 @@ end
 function small_tree_growth!(s::StandState, stash, ::Klamath; fint::Float32 = 10.0f0)
     p, t = s.plot, s.trees
     dens = s.density; sd = s.coef.species
-    ba = p.basal_area; avh = p.avg_height
+    ba = p.basal_area > 0f0 ? p.basal_area : 0.1f0; avh = p.avg_height      # nc/regent.f:185-186 XBA
     scale = fint / NC_REGYR
     scale2 = NC_REGYR / fint         # regent.f:126 SCALE2=YR/FNT (=1 for the native 5-yr NC cycle)
     bark_a = s.calib.bark_a; bark_b = s.calib.bark_b

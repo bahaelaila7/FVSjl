@@ -172,7 +172,7 @@ function dgf!(s::StandState, ::OregonCoast)
                   cr*(OC_DGF_DGCR[jspc] + cr*OC_DGF_DGCRSQ[jspc]) +
                   c.dg_dsq[sp]*d*d + OC_DGF_DGDBAL[jspc]*bal/flog(d + 1f0)
             dds = dds + OC_DGF_DGPCCF[jspc]*pccf + OC_DGF_DGHAH[jspc]*relht +
-                  OC_DGF_DGLBA[jspc]*flog(ba) + OC_DGF_DGBAL[jspc]*bal
+                  OC_DGF_DGLBA[jspc]*flog0(ba) + OC_DGF_DGBAL[jspc]*bal
         end
         sp == 42 && (dds = flog(fexp(dds)*2f0))                  # tanoak 5→10yr
         dds = flog(fexp(dds)/2f0)                                # 10→5yr

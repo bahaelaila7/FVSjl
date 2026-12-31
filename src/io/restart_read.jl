@@ -58,17 +58,14 @@ end
 function _r_debug!(K::KeyRun, c::FvsCommon, prev::Union{Nothing,StandState}, code::Int)
     s = K.s::StandState; m = _mrep(s); d = prev === nothing ? nothing : _mrep(prev).dbstk; top = Int(val(c, :ITOP))
     top == 0 && d === nothing && return
-    d isa DbStack || (d = DbStack())
+    d isa DbStack || (d = DbStack(s.variant))
     top > 0 && copyto!(d.subnam, 1, codeunits(rpad(fstr(c, :SUBNAM), top)), 1, top); d.itop = top; m.dbstk = K.reader.kr.dbstk = d
     (dbg_any(s) && code != 7) || return
     rd_tr!(s.root_disease, s); m.e[:rg_at] = (val(c, :ATBA), val(c, :ATCCF), val(c, :ATAVH)); copyto!(d.sdi, Float32[val(c, :BTSDIX), val(c, :SDIBC), val(c, :SDIBC2)])
     v = d.saved; v[:agelst] = Float32(val(c, :AGELST)); v[:totrem] = Float32(val(c, :TOTREM)); v[:newstd] = Int(val(c, :NEWSTD) != 0); v[:maiflg] = Int(val(c, :MAIFLG) != 0); v[:tstv2] = Float32.(c[:TSTV2][1:14])
     dbg_icyc!(s, val(c, :ICYC)); z = findfirst(q -> q[1] === _DBG_STOPS[code], _DBG_STEPS)
     m.sec = DbgSections(m.out, _DBG_STEPS, [IOBuffer() for _ in _DBG_STEPS], dbg(s, "TREGRO"), 1:z, 0); dbg_sec!(s, _DBG_STOPS[code])
-    code <= 2 && (m.e[:rdmn2_done] = true); code in (3, 4) && (d.saved[:sdi_after] = true); code == 6 && (d.saved[:dense6] = true)
-    if code == 6 && s.cover isa CoverState && s.cover.active                                     # CVBROW comes again (`_r_cover!`), without its text
-        s.control.ev_x.mrep = nothing; cover_cvbrow!(s.cover, s, stand_ba(s), stand_ccf(s)); s.control.ev_x.mrep = m
-    end
+    code in (3, 4) && (d.saved[:sdi_after] = true)
     dbg_statics(s)[:vol_ctk] = dbg_statics(s)[:vol_btk] = 1f0                                    # locals of VOLS that nobody sets (debug_volume.jl): T after live's restart
     if 3 <= code <= 6                                                                            # CUTS is done: `cuts!` runs again, without text
         s.control.acts.prune_cycle = Int32(dbg_icyc(s)); get!(d.saved, :salvtpa, 0f0); dbg_wk4_cuts!(s); dbg_cuts_open!(s, false); m.e[:tr_salvcyc] = m.e[:tr_miscpf] = dbg_icyc(s); m.e[:tr_svgr] = Int(s.control.cycle)
@@ -130,6 +127,7 @@ function run_of(c::FvsCommon, variant::AbstractVariant, code::Int, r::RestartRun
     x.site_from_trees = val(c, :ISISP) > 0 && val(c, :STNDSI) == 0 && c[:SITEAR][val(c, :ISISP)] != 0
     empty!(x.error_msgs); empty!(x.error_sids); x.dbs_err_done = 0; x.error_code = Int32(0); code == 7 || (K.col.dbo.done[:error] = 0)
     code in 5:6 && x.fvb.sumdb != 0 && fiavbc_sum_capture!(s, K.run.row.year, K.run.rem.tpa > 0f0, false)                                        # DISPLY writes the row at the end of the cycle
+    code == 6 && s.cover isa CoverState && s.cover.active && _r_cvbrow!(s)
     _r_debug!(K, c, prev, code)
     return K
 end

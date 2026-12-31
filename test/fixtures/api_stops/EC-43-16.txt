@@ -1,0 +1,41 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop -1 -1
+addtrees 1
+settree dg mul 1.25 1 1
+dims
+trees ht cratio ptbalt special plot htg
+addact 2040 97 0 0.5 0 999 0
+ffe
+settree wk6 const 0
+settree wk6 const 0.5 3 1
+addact 2030 227 1 -1
+stop 6 2030
+setffe fallyrs4 mul 0.5 3 1
+dims
+trees bdft ptbalt cratio kutkod age mgmtcd
+stop 2 2040
+species htgmult bftopd maxdbh maxht
+trees tpa dbh ht cratio dg htg mort
+addact 2030 98 0 1.2
+settree wk6 const 0
+settree wk6 const 0.5 2 0
+addact 2040 227 1 -1
+stop -1 -1
+addact 2020 98 0 1.2
+addtrees 1
+settree wk6 const 0
+settree wk6 const 0.5 1 1
+addact 2040 227 1 -1
+stop 2 2040
+settree special const 7 1 0
+settree special const 7 2 1
+stand
+codes
+setspecies minmort const 0.4 1 1
+svsdims
+svs
+finish
+summary

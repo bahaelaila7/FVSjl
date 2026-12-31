@@ -226,7 +226,6 @@ Base.@kwdef mutable struct EvExtra
     salv::Any = nothing                          # FMSALV's salvage snag list (SALVSPA…) of this cycle's CUTS, for SALVVOL
     tstv4::Dict{Int,Float32} = Dict{Int,Float32}()  # TSTV4(I) with LTSTV4(I) (evtstv.f:649-660 EVSET4/EVUST4): the extension-set vars
     cutrecs::Vector{Any} = Any[]                 # this cycle's cut records in post-TREDEL slot order with WK4 (grincr.f:306), SPMCDBH cut
-    wk2cut::Union{Nothing,Vector{Float32}} = nothing   # WK2 after a CUTS thinning (removal priorities, cuts.f:1017-1102)
     parms_acts::Vector{Any} = Any[]              # PARMS activities (OPNEWC, IACT(I,2) < 0) awaiting OPEVAL: (kw, idt, args)
     fmin_in_event::Bool = false                  # the FMIN block being read starts the fire model inside an event
     fm_sav11::Dict{Int32,Float32} = Dict{Int32,Float32}()   # SURFVL(I,1,1) of fuel models no table defines: FMINIT leaves the last stand's (fminit.f:166-181)
@@ -1309,7 +1308,7 @@ mutable struct Density
     # grow_cycle! (see `cuts_entry_tredel!`): FVS's TREMOV does not move PTBALT and no DENSE follows a removal-free CUTS
     # (grincr.f:305-312 DENSE only when ONTREM(7)>0), so the cycle's DGDRIV/MORTS read the old value of each SLOT.
     ptbal_stale::Vector{Float32}
-    ptbal_stale_n::Int           # 0 = none saved
+    ptbal_stale_n::Int           # -1 = none saved (0: saved of a stand without trees)
     # CUTS re-sorted IND this cycle (cuts.f:301-302 / :1839-1840 `RDPSRT(ITRN,DBH,IND,.TRUE.)` after a TREDEL that deleted
     # records): the first cycle's DENSEs then no longer read CRATET's IND (bm_cratet_ind!). Cleared by grow_cycle!.
     ind_resorted::Bool
@@ -1334,7 +1333,7 @@ mutable struct Density
 end
 Density(maxtre::Int = MAXTRE) = Density(0.0f0, zeros(Float32, MAXPLT), zeros(Float32, maxtre),
                     zeros(Float32, MAXPLT), zeros(Float32, MAXPLT), 0.0f0, 0.0f0, 0.0f0, Int32(0),
-                    zeros(Float32, maxtre), 0, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1), 0.0f0)
+                    zeros(Float32, maxtre), -1, false, false, Int32[], Float32[], Float32[], 0.0f0, 0.0f0, 0.0f0, 0.0f0, Int32(-1), 0.0f0)
 
 # ---------------------------------------------------------------------------
 # OutputState — COMMON /OUTCOM/ + /SUMTAB/ : summary table & output controls

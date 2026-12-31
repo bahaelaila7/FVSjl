@@ -1,0 +1,26 @@
+TIMEINT          0.0       5.0
+NOAUTOES
+FMIN
+SIMFIRE         2017        10         2        20         1       100         2
+MOISTURE        2017         7         8        10        13        60        85       110
+FUELOUT
+FUELREPT
+MORTREPT
+BURNREPT
+POTFIRE
+SNAGSUM
+SNAGOUT
+CARBREPT
+DWDVLOUT
+DWDCVOUT
+END
+THINMIST        2010
+MGMTID
+A'B
+MODTYPE                           1201
+NOTREES
+IF
+ACCF GE 100
+THEN
+THINDBH          0.0       9.0     999.0       1.0       0.0       0.0      30.0
+ENDIF

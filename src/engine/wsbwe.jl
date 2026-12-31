@@ -807,7 +807,7 @@ function wsbwe_sit!(s::StandState, w::WsbweState, prob::AbstractVector{Float32},
     rptl(s, "ENTER BWESIT: ICYC = ", icyc)
     _wsbwe_sit!(s, w, prob, fint, ifint)
     c = w.com; e = _mrep(s).e; f = get(x, :folnh, get(e, :tr_folnh, zeros(Float32, 9))); e[:tr_folnh] = f      # FOLNH: the last one computed
-    rptl(s, "IN BWESIT: WK6=", x[:wk6], zeros(Float32, MAXTRE - 3)); rptl(s, "IN BWESIT: FOLPOT=", c.folpot); rptl(s, "IN BWESIT: POFPOT=", w.pofpot)
+    rptl(s, "IN BWESIT: WK6=", x[:wk6], zeros(Float32, variant_maxtre(s.variant) - 3)); rptl(s, "IN BWESIT: FOLPOT=", c.folpot); rptl(s, "IN BWESIT: POFPOT=", w.pofpot)
     rptl(s, "IN BWESIT: FOLADJ=", c.foladj); rptl(s, "IN BWESIT: FOLNH=", f); rptl(s, "IN BWESIT: BWTPHA=", c.bwtpha)
     rptl(s, "IN BWESIT: HTT=", x[:htt]); rptl(s, "IN BWESIT: CRT=", x[:crt]); rptl(s, "EXIT BWESIT: ICYC = ", icyc)
     c.dump = nothing

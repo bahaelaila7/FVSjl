@@ -168,8 +168,8 @@ function dgf!(s::StandState, ::Klamath)
     wk2 = view(s.scratch.wk, 2, :)
     ba = p.basal_area; avh = p.avg_height
     relden = p.relative_density
-    alrd = relden > 0f0 ? flog(relden) : 0f0
-    alba = ba > 0f0 ? flog(ba) : 0f0
+    alrd = flog0(relden)
+    alba = flog0(ba)
     slope = p.slope; asp = p.aspect
     ifor = Int(p.forest_idx); (ifor < 1 || ifor > 7) && (ifor = 1)
     # nc/dgf.f:274-294: SDICAL(IWHO=2) loads XMAXPT, then per-point SDICLS (all species, DBH 0-500, IWHO=1) loads ZRD —
@@ -222,7 +222,7 @@ function dgf!(s::StandState, ::Klamath)
         else                                           # DEFAULT — NO TDDS/2 (nc/dgf.f has none here)
             dgdsq = NC_DGDS[sp, NC_MAPDSQ[sp, ifor]]
             conspp = c.dg_const[sp] + cor + NC_DGCCFA[sp] * alrd + NC_DGBA[sp] * alba
-            hoavh = avh > 0f0 ? min(t.height[i] / avh, 1.5f0) : 1f0
+            hoavh = min(t.height[i] / avh, 1.5f0)
             dds = conspp + NC_DGLD[sp] * ald + cr * (NC_DGCR[sp] + cr * NC_DGCRSQ[sp]) +
                   dgdsq * d * d + NC_DGDBAL[sp] * bal / flog(d + 1f0) +
                   NC_DGPCCF[sp] * pccf + NC_DGHAH[sp] * hoavh

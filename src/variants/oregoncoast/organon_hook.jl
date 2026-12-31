@@ -79,6 +79,37 @@ organon_rvars(s::StandState) =
     return site1 - 4.5f0, site2 - 4.5f0
 end
 
+# oc/crown.f:281-288,368-380,426-433 for an IORG=1 tree with the ICR `icr_old`: CRNEW=ANINT(CR2·100), CHG=CRNEW-ICR, CRNEW=ICR+CHG, ICRI=INT(CRNEW+.5), then
+# (ICR>0) the CRMAX cap CRMAX=(HT·ICR/100+HTG)/(HT+HTG)·100 on the UPDATEd HT, ICRI>CRMAX ⇒ INT(CRMAX+.5) — ORGANON trees included —
+# then ICRI ≤ 95 and ≥ 1 (LORGANON=.TRUE. ⇒ no <10 bump). MEASURED FVSoc_tiered 645182389126144 econ MA 2033: ICR 1,
+# CR2 0.02507 ⇒ ICRI 3, HT 7.954158, HTG 0.12111 ⇒ CRMAX 2.4846 ⇒ ICRI 2 live (jl wrote 3).
+# CRNMULT (oc/crown.f:353-363): in the DLOW/DHI band on the UPDATEd DBH, CRNEW = ICR + CHG·CRNMLT, and an ICR=0
+# record's ICRI is then ×CRNMLT (9052).
+function _oc_org_crown(s::StandState, i::Int, sp::Int, icr_old::Int, htg::Float32, crnew_org::Float32)::Int32
+    t = s.trees
+    cmult, cdlow, cdhi = crn_mult_band(s.control, sp, current_cycle_year(s))
+    inband = cdlow <= t.dbh[i] <= cdhi
+    chg_o = crnew_org - Float32(icr_old)
+    icri = trunc(Int, (Float32(icr_old) + (inband ? chg_o * cmult : chg_o)) + 0.5f0)
+    (icr_old == 0 && inband) && (icri = trunc(Int, Float32(icri) * cmult))
+    if icr_old != 0
+        crln = t.height[i] * Float32(icr_old) / 100f0
+        crmax = (crln + htg) / (t.height[i] + htg) * 100f0
+        Float32(icri) > crmax && (icri = trunc(Int, crmax + 0.5f0))
+    end
+    return Int32(clamp(icri, 1, 95))
+end
+
+"The ORGANON crowns again, after a caller of the library has changed trees at stop point 6, where CROWN is still to come."
+function oc_recrown!(s::StandState)
+    t = s.trees; c = s.calib; byp = s.fire === nothing ? Int32[] : s.fire.crown_bypass
+    c.op_org_ran && for i in 1:min(Int(t.n), length(c.oc_cr0), length(c.oc_crnew), length(c.op_iorg))
+        (c.op_iorg[i] == 1 && c.oc_cr0[i] >= 0 && c.oc_dbh0[i] > 0f0 && !(i <= length(byp) && byp[i] != 0)) || continue
+        t.crown_pct[i] = _oc_org_crown(s, i, Int(t.species[i]), Int(c.oc_cr0[i]), t.ht_growth[i], c.oc_crnew[i])
+    end
+    return
+end
+
 # UPDATE (update.f:65-67,115) + the IORG=1 CROWN (oc/crown.f) of one record, applied inline by `organon_apply_growth!` and redone
 # by `organon_ffert_update!` when FFERT changed DG/HTG. `dg` is the YR-basis DG, `d0`/`h_old`/`nh0`/`icr_old` the pre-UPDATE
 # DBH/HT/NORMHT/ICR, `bark` = oc_bratio(D_start), `dbh_direct` REGENT's own DBH(K) (oc/regent.f:285-345) or nothing.
@@ -101,27 +132,7 @@ end
         end
     end
     t.dbh[i] = dbh_direct === nothing ? d0 + dg_upd/bark : dbh_direct     # update.f:115 DBH=DBH+DG/BRATIO
-    if orgcrown && icr_old32 >= 0      # (a negative ICR is an insect model's own crown, which crown.f:229-236 keeps)
-        # oc/crown.f:281-288,368-380,426-433 for an IORG=1 tree: CRNEW=ANINT(CR2·100), CHG=CRNEW-ICR, CRNEW=ICR+CHG, ICRI=INT(CRNEW+.5), then
-        # (ICR>0) the CRMAX cap CRMAX=(HT·ICR/100+HTG)/(HT+HTG)·100 on the UPDATEd HT, ICRI>CRMAX ⇒ INT(CRMAX+.5) — ORGANON trees included —
-        # then ICRI ≤ 95 and ≥ 1 (LORGANON=.TRUE. ⇒ no <10 bump). MEASURED FVSoc_tiered 645182389126144 econ MA 2033: ICR 1,
-        # CR2 0.02507 ⇒ ICRI 3, HT 7.954158, HTG 0.12111 ⇒ CRMAX 2.4846 ⇒ ICRI 2 live (jl wrote 3).
-        # CRNMULT (oc/crown.f:353-363): in the DLOW/DHI band on the UPDATEd DBH, CRNEW = ICR + CHG·CRNMLT, and an ICR=0
-        # record's ICRI is then ×CRNMLT (9052). Computed here, after the DBH update above it in FVS order.
-        icr_old = Int(icr_old32)
-        cmult, cdlow, cdhi = crn_mult_band(s.control, sp, current_cycle_year(s))
-        inband = cdlow <= t.dbh[i] <= cdhi
-        chg_o = crnew_org - Float32(icr_old)
-        icri = trunc(Int, (Float32(icr_old) + (inband ? chg_o * cmult : chg_o)) + 0.5f0)
-        (icr_old == 0 && inband) && (icri = trunc(Int, Float32(icri) * cmult))
-        if icr_old != 0
-            crln = t.height[i] * Float32(icr_old) / 100f0
-            crmax = (crln + htg) / (t.height[i] + htg) * 100f0
-            Float32(icri) > crmax && (icri = trunc(Int, crmax + 0.5f0))
-        end
-        icri > 95 && (icri = 95); icri < 1 && (icri = 1)
-        t.crown_pct[i] = Int32(icri)
-    end
+    orgcrown && icr_old32 >= 0 && (t.crown_pct[i] = _oc_org_crown(s, i, sp, Int(icr_old32), htg, crnew_org))      # (a negative ICR is an insect model's own crown, which crown.f:229-236 keeps)
     # Broken/dead-top trees: grow the NORMAL (NORMHT) height by the same increment as the standing
     # height (update.f:65-67 `NORMHT=INT(REAL(NORMHT)+(HTG*100.+.5))`; op order matched exactly).
     t.norm_ht[i] = nh0 > 0 ? trunc(Int32, Float32(nh0) + (htg*100f0 + 0.5f0)) : nh0
