@@ -1,0 +1,13 @@
+diff --git a/base/apisubs.f b/base/apisubs.f
+index 6484554..1cd1fa0 100644
+--- a/base/apisubs.f
++++ b/base/apisubs.f
+@@ -954,6 +954,8 @@ c
+         pdbh(itrn)=0.
+         pht(itrn)=0.
+         zrand(itrn)=-999.
++c       enter the tree into the root disease model, as ESTAB does.
++        call rdestb(itrn,prob(itrn))
+       enddo
+ 
+ c     set the value of irec1 to point to the last location in the

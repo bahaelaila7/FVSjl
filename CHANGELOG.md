@@ -1,14 +1,14 @@
 # Change log
 
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
-runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4, 0.4.5 and so on.
+runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4 and so on.
 
 ## 0.4.4
 
 FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,
 tree list and picture. Of the 4,188 runs that both programs completed, 4,180 are equal. The update is recommended for all users. Results can change; please read the next two sections before you compare them with earlier runs.
 
-**Not certified yet.** This version comes before the final certification sweep, which tests all functions of FVS on a frozen version. Faults that the sweep finds will be corrected in 0.4.5.
+**Not certified yet.** This version comes before the final certification sweep, which tests all functions of FVS on a frozen version. Faults that the sweep finds will be corrected in the next versions.
 [CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md) has the numbers.
 
 ### Growth in ON, BC, CS, LS, PN, WC and OP differs from official FVS
@@ -28,6 +28,10 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 ### Changes that can affect results
 
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
+- **OC (0.4.2 and 0.4.3):** after a fire that kills every tree, in a cycle that does not triple the tree records, the tree lists have the crown ratios and crown widths of before the cycle, as in FVS. The summary is the same.
+- **`DEBUG` (0.4.2 and 0.4.3):** a run with `DEBUG` gives the same results as one without. With root disease, the fire model or `COVER`, and trees that a caller of the library changed at stop point 1, 2 or 6, it gave other numbers, because three steps
+  of the cycle (the start values of the root disease model, the crown weights of the fire model and the shrub cover) ran at the place FVS has them only when `DEBUG` was on. `DEBUG` also no longer stops runs in OC, and runs with a `TALLYONE` or `TALLYTWO`
+  date before the disturbance (CI, EM, IE, KT).
 - **Growth and mortality:** calibration with `READCORR` in SN, the eastern variants and OC; the site index of small aspen in BM, CI, EM, TT and UT after another stand; mortality limits of `SDIMAX` in WS, BC
   and OP; sprouts after a stand without trees; percentiles after a cut in SO; last digits of root disease sums and of some volume equations.
 - **Thinning:** `THINRDEN`, `THINRDSL`, `THINSDI` and `THINCC` together with `SETPTHIN`, if the stand as a whole has nothing to remove; `THINCC` by points with `CCADJ`; a `MINHARV` minimum for merchantable or sawlog
@@ -102,14 +106,17 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **Library interface:** `fvsStandID` returns the control number of the stand.
 - **Library interface, values at the stop points (0.4.2 and 0.4.3):** they are those that FVS has there. In OC at stop point 5 the diameters, heights and crown ratios are those before the growth of the cycle,
   and changes made there have their effect; a crown ratio that a fire has reduced is negative at stop points 5 and 6, and a new value replaces it; after a change of the trees `BGMD`, `AGMD`, the row before
-  thinning of `FVS_Summary2` and the weight of the down wood in the stand pictures keep the values of the last density calculation; `mort` after a cut in the first cycle is what the cut has left in this field: the volume cut from the record, 0 where nothing was cut.
+  thinning of `FVS_Summary2` and the weight of the down wood in the stand pictures keep the values of the last density calculation. `fisherin` and `silvahft` at stop point 1 of the first cycle and the crown ratios of OC at stop point 6 are those of FVS.
+- **Library interface, trees added by a caller** (`fvsAddTrees`; 0.4.2 and 0.4.3): to a stand without trees they no longer stop the run (BM, CA, PN, SO) and grow with the density FVS gives them, also a large aspen in CI, EM, IE and TT; to a stand with root
+  disease they enter the root disease model at once, as established trees do, and the clock of that model no longer runs ahead by one cycle in a stand without trees; in BC, IE, EM and KT their crown ratios are those of FVS.
+- **Library interface, trees changed by a caller (0.4.2 and 0.4.3):** after a change of a crown ratio or a height, the tree lists have the crown width of before the change until FVS computes it again. After trees are added or changed before a thinning, the trees
+  per acre before the cut, which `COVER` (foliage biomass and crown shape) and the dwarf mistletoe model of BC use, are those of the last density calculation, as in FVS.
 - **Reports (AK):** stump volume and inventory forest type in the `DEBUG` text.
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
 
 ### Known limitations
 
-In a few rare cases FVSjl and FVS differ and it is not settled which one is right: 16 of about 5,000 test cases, 12 of them only when another program controls FVSjl. They are among the points below or, with the test cases, under
-[Known differences](docs/testing/FINAL_SWEEP.md#known-differences), and are to be settled in 0.4.5.
+The 16 cases in which FVSjl still differed from FVS at the end of the trials are settled: the [table](docs/testing/FINAL_SWEEP.md#the-16-open-cases-of-the-trials) names the program that had the fault.
 
 - **`PARMS` with fewer values than the keyword has fields:** FVS takes the missing values from what an earlier activity left in memory, so that its result depends on the other keywords. FVSjl takes 0. Give all
   values.
@@ -122,13 +129,7 @@ In a few rare cases FVSjl and FVS differ and it is not settled which one is righ
     lists more dead trees than the record had, and has more snags and carbon from them. In a cycle without a fire FVSjl still has the snags and the carbon of FVS.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
-- **Library interface (rFVS):** the results may differ from FVS after trees are added (`fvsAddTrees`) to a stand without trees or to a stand with the root disease model: FVS grows the new trees with a density of 0,
-  and with root disease hardly at all. After a change of the crown ratio or height of a tree, FVSjl prints the crown width that belongs to the new values, FVS the one from before the change. Two values that are read at a stop point and that nothing else uses differ (`mort`, `fallyrs0`), and in one case with root disease a small part of the growth.
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
-- **Several stands in one run that is stopped and restarted:** if the second stand has no stand data, FVSjl writes the report of an empty stand, where FVS writes an error message.
-- **OC, a fire that kills every tree:** the tree list prints other crown ratios for the dead trees than FVS. The summary is the same (examined in one stand).
-- **`DEBUG`:** a run with `DEBUG` whose `TALLYONE` gives a disturbance year after the tally stops with an error. When another program changes trees at a stop point, `DEBUG` can
-  change results. Run without `DEBUG`.
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
 ### Corrected faults of FVS
@@ -153,6 +154,8 @@ intention is not clear is still the same as in FVS.
 - **Establishment and site:** `PLANT` and `NATURAL` cards without a single species are cancelled; `SETSITE` with a habitat code; `PLOTINFO` cards in another order than the tree data; tree value class of planted trees;
   the best trees of the last point; site limits of other conifers in the Kamloops region (BC).
 - **Event Monitor:** a function whose last argument is undefined has no value.
+- **Event Monitor:** `SPMCDBH` with option 1, the trees that died, in a `COMPUTE` or `IF` that is evaluated after a thinning. FVS gives thinning priorities (negative numbers) or the removed volume of the cut trees there, and FVSjl gave the removed volume; it
+  is now the trees that died in the last cycle.
 - **Event Monitor (BC, ON):** expressions that contain a number, in `COMPUTE` and `IF`, have a value.
 - **Economics:** harvests count without a `PCTSPEC` card; the costs of `PCTVRCST`; a price for all species in the stands after the first; prices and weights for a species group, which FVS gives to other species; runs of several hundred years no longer stop
   in the search for the rate of return.
@@ -165,14 +168,17 @@ intention is not clear is still the same as in FVS.
 - **Stand Visualization:** the number of logs from trees that a fire killed, with tripled records; trees removed by `COMPRESS` with 0 records leave the picture.
 - **Fire and fuels:** crowns pruned with `PRUNE` enter the fuels for all trees of the record; `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel models of spruce and larch stands (EC); fuel model 106; the snag and fuel cards for a species group; moisture columns of
   `FVS_PotFire_Cond_Metric` (BC, ON).
-- **Stop and restart:** a stop in the first cycle no longer changes the growth measurement period, and with it diameter growth and mortality.
+- **Stop and restart:** a stop in the first cycle no longer changes the growth measurement period, and with it diameter growth and mortality; the stand after a restarted one no longer stops with the error FVS19.
+- **Root disease:** the infections of cycle 40 no longer pass to the next stand of 40 cycles.
 - **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning, and in a keyword file, where only a calling program could give the shares, it selects no tree; `CRNMULT` and `CALBSTAT` act only on their
   own stand; the year of spore infections in the root disease model.
-- **Cover:** foliage biomass and crown shapes of the species of AK and NC, and of redwood in CA and OC, which took the coefficients of other species; codes of `SHRUBS` outside their range.
+- **Cover:** foliage biomass and crown shapes of the species of AK and NC, and of redwood in CA and OC, which took the coefficients of other species; codes of `SHRUBS` outside their range; the canopy cover rows of a cycle that was stopped at stop point 6, which were 0.
 - **Mistletoe (BC):** the diameter classes of the report; the spread model no longer stops the run on a value that was never set.
-- **Tables and reports:** `FVS_Climate` and `FVS_DM_Stnd_Sum_Metric` contain all cycles; `STANDIN`, `%FVSCASE%`, Event Monitor names and long commands in user SQL; status of point thinnings; several echo lines; names of output
+- **Tables and reports:** `FVS_Climate` and `FVS_DM_Stnd_Sum_Metric` contain all cycles; `STANDIN`, `%FVSCASE%`, Event Monitor names and long commands in user SQL; status of point thinnings; several echo lines; two `TREELIST` units on one `.trl` file (BC, ON); names of output
   files, and of the tree data file that is read, when the keyword file is given without its extension.
-- **Library interface:** the attributes `agmd`, `plotsize` and `bapctile`, and plot size and cutting code of added trees.
+- **Library interface:** the attributes `agmd`, `plotsize` and `bapctile`, and plot size and cutting code of added trees; trees added to a stand without trees, which grew by 990 inches in ten years or not at all (ten variants: the logarithm of a basal area of 0);
+  trees added to a stand with root disease, which had the infections of an earlier tree or stood outside all disease centers; `mort` at the stop points 3 and 4, which gave thinning priorities (negative numbers) or removed volume; the tree and Event Monitor values
+  at stop point 7 of the second and later stands, which were those of the stand before; the fall times of dead crowns (`fallyrs0` to `fallyrs5`) in SO, which FVS forgot when they were set before the growth of the first cycle.
 
 ### Web app
 

@@ -73,8 +73,8 @@ the Fortran names ([LIBRARY.md](../guide/LIBRARY.md)). `test/integration/test_ap
 stop point, and runs in which trees, species values, event monitor variables and activities are changed. rFVS itself has not been run, because R was not available.
 
 **Scripts that change trees during a run (2026-12-31).** 164 scripts with random calls to the library (stop points, changed, added and removed trees, activities, event monitor values), in all variants, were compared with
-shared libraries built from the corrected FVS: 143 are equal, 18 differ, and in 3 the FVS library stops. 25 further scripts: 21 equal, 4 differ. The differences are listed under
-[Known differences](../testing/FINAL_SWEEP.md#known-differences); they are to be settled for 0.4.5.
+shared libraries built from the corrected FVS, and 25 further scripts: of the 189, 183 are equal, 3 differ, and in 3 the FVS library stops. The 3 differences are listed under
+[Known differences](../testing/FINAL_SWEEP.md#known-differences); [another table](../testing/FINAL_SWEEP.md#the-16-open-cases-of-the-trials) has the cases that were open at the end of the trials, and which program had the fault.
 
 **Every code item is ported (135 of 135, 2026-12-29).** That includes what the project owner added since 2026-12-27: the blister rust text files, landscape runs, red alder
 plantations, leftover sawlog volumes, repaired insect models, the text of the DEBUG keyword, the command line with stop points and restart, the shared libraries, and
@@ -100,8 +100,7 @@ These numbers are from one version of the code (3f3184848): of the 4,188 runs th
 Each of the 8 differences was traced to what causes it in the input: a landscape keyword that no FVS program of today has linked (3), a `PARMS( )` list with too few values (2), a root disease type that does not exist (1),
 a stopped run with two stands, in which FVS gives up the second stand after the restart, while each of the two alone is equal (1), and a sprout with an impossible diameter at the end of its height curve (1). The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl; the corrections are in version 0.4.4.
 
-Known faults that a normal run can meet, all planned for 0.4.5: the diameter of sprouts at the end of their height curve (as in FVS, see above); in OC, the crown ratios that the tree list prints for the dead trees after a fire
-that kills every tree (the summary is the same; examined in one stand); and a second stand without stand data in a run that is stopped and restarted. All others that were found are under
+Of the 8, the stopped run with two stands is settled (a fault of FVS: with the correction both programs are equal). One known fault that a normal run can meet remains: the diameter of sprouts at the end of their height curve (as in FVS, see above). All others that were found are under
 [Known differences](../testing/FINAL_SWEEP.md#known-differences). What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".
 

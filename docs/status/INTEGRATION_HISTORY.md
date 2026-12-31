@@ -9,13 +9,14 @@
 The trials of the final sweep: 4,291 runs with random mixes of stands, keywords, reports and extensions, 4,180 of the 4,188 that both programs completed are equal. 2,357 of them were repeated with the later corrections: 2,280 equal and the same 8
 different. New cases in BC and ON: 114 of 118 equal. A search over the limits of every input field (16,286 runs) is closed and will not be repeated.
 
-From this version on, proven faults of FVS are corrected instead of reproduced: 72, each with a patch for FVS, a run with only that patch left out, and a section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). The reference for these cases is FVS
+From this version on, proven faults of FVS are corrected instead of reproduced: 80, each with a patch for FVS, a run with only that patch left out, and a section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). The reference for these cases is FVS
 with the patches. The expected results of the tests that these corrections change were made again with that reference and compared by a second program (704 cases, about 5,300 files, all equal).
 
 Tests on the frozen commit `decdf6b47`: full suite of 417 test files and tiered suite of 24 variants (2,488 cases, 12,484,547 values, 0 differences): 195,813 checks passed, none failed. Scripts for the library interface: 143 of 164 equal (131 before the last corrections), 18 different, 3 stops of FVS.
 Web app: 170 and 88 checks passed on the merged version. They showed that the app converted the target of a thinning by share twice in BC and ON, which had been hidden by a fault of FVS; corrected in the app.
 
-Released with known differences by decision of the project owner; they are listed in the change log and in [FINAL_SWEEP.md](../testing/FINAL_SWEEP.md#known-differences) and are to be settled in 0.4.5.
+The cases that were open at that point (16, 12 of them only with scripts for the library interface) were settled before the release: 7 were faults of FVSjl, 7 of FVS, one difference is kept on purpose, and one is unclear behaviour that FVSjl shares with FVS
+([table](../testing/FINAL_SWEEP.md#the-16-open-cases-of-the-trials)). Of the 189 scripts for the library interface, 183 are now equal, 3 differ and 3 stop FVS.
 
 **Added before the release:** in ON and BC a stand of more than 3,000 tree records stopped the library interface, and any run with `DEBUG`: three arrays had 3,000 or 3,001 places, the variants allow 6,000 and 4,000 records.
 Found by comparing 696 ordinary runs with and without `DEBUG`. Checked with 1,200 inventory trees in each variant (library, command line, both with `DEBUG`: the same `.sum`; in BC equal to FVS) and 18 test files.

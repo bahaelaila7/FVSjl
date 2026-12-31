@@ -1,0 +1,57 @@
+diff --git a/fire/so/fmcba.f b/fire/so/fmcba.f
+index 1010769..24b1012 100644
+--- a/fire/so/fmcba.f
++++ b/fire/so/fmcba.f
+@@ -86,6 +86,7 @@ C VARIABLE DECLARATIONS.
+       REAL    DKRT(MXFLCL,4), PRDUFFT(MXFLCL,4), FOTOVAL(MXFLCL)
+       INTEGER SOHMC(92),SOWMD(92), TEMP, MOIST
+       REAL DKRADJ(3,3,3)
++      REAL TFALLU(MAXSP,0:5)
+ 
+ C     EACH SO HABITAT CODE (in R6) MAPS TO EITHER HOT (1), MODERATE (2)
+ C     OR COLD (3).  (FROM FMR6SDCY)
+@@ -1029,6 +1030,15 @@ C       **FMPARM.F77** MUST BE ADJUSTED TO EQUAL THE NEW VALUE, AND LOOPS
+ C       INVOLVING THE VALUE (SEE FMSCRO) MUST BE RE-EXAMINED TO INSURE
+ C       THAT THEY BEHAVE PROPERLY.
+ 
++C       KEEP THE VALUES THAT HAVE BEEN SET BY A CALLER (FVSFFEATTRS).
++C       A NEGATIVE VALUE IS THE UNSET STATE (FMVINIT).
++
++        DO I = 1, MAXSP
++          DO J = 0,5
++            TFALLU(I,J) = TFALL(I,J)
++          ENDDO
++        ENDDO
++
+ C       FINE DEAD FOLIAGE DIFFERS BETWEEN CA AND OR
+ 
+         IF ((KODFOR .GE. 500 .AND. KODFOR .LT. 600)
+@@ -1098,6 +1108,12 @@ C         TFALL(I,3) CANNOT BE < TFALL(I,2)
+ 
+         ENDDO
+ 
++        DO I = 1, MAXSP
++          DO J = 0,5
++            IF (TFALLU(I,J) .GE. 0.0) TFALL(I,J) = TFALLU(I,J)
++          ENDDO
++        ENDDO
++
+ C       *** END OF SPECIAL SO-FFE INITIALIZATION ***
+ C       *** SECTION                              ***
+         
+diff --git a/fire/so/fmvinit.f b/fire/so/fmvinit.f
+index 22f1361..48afe12 100644
+--- a/fire/so/fmvinit.f
++++ b/fire/so/fmvinit.f
+@@ -230,6 +230,11 @@ C
+         DO J= 1,4
+           HTX(I,J) =  -1.0
+         ENDDO
++C       TFALL: NEGATIVE IS UNSET.  ABOVE -1, SO THAT FMSCRO TAKES AN
++C       UNSET VALUE AS 0 (IT DIVIDES BY INT(TFALL)+1).
++        DO J= 0,5
++          TFALL(I,J) = -0.5
++        ENDDO
+         LSW(I) = .FALSE.
+       ENDDO
+ C
