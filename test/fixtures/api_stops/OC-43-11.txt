@@ -1,0 +1,38 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop 5 2005
+settree kutkod const 2 2 0
+addact 2045 250 0 1 2 3
+trees tpa dbh ht cratio dg htg mort
+addact 2005 250 0 1 2 3
+stop 6 -1
+stand
+codes
+setspecies maxdbh const 20 2 0
+addact 2005 250 0 1 2 3
+ffe
+run
+svsdims
+svs
+ffe
+svsdims
+svs
+run
+species bfmind baimult mortdia2 htgmult
+addact 2005 98 0 1.2
+svsdims
+svs
+settree wk6 const 0
+settree wk6 const 0.5 2 1
+addact 2025 227 1 -1
+stop 3 2025
+evmon
+addact 2005 98 0 1.2
+settree kutkod const 2 3 1
+settree tpa mul 1.2 3 0
+species scfmind mortdia2 bftopd spsiteindx
+species mctopd regdmult maxdbh baimult
+finish
+summary

@@ -21,7 +21,7 @@ A script has one call on a line (# starts a comment):
     settree <name> <op> <x> [k r]   get, change the items i with mod(i,k) == r (from 0), set; op is add, mul or const
     setspecies ... | setffe ... | setsvs ...    likewise
     setevmon <name> <value>
-    addtrees <n>                    fvsAddTrees with n made-up trees
+    addtrees <n> [sp]               fvsAddTrees with n made-up trees, of several species or all of species sp
     addact <year> <code> [p ...]    fvsAddActivity
     speciescodes                    fvsSpeciesCode for indices 0 to maxspecies+1
     units                           fvsUnitConversion for every name
@@ -205,7 +205,10 @@ def run(a: Api, script: list[str], out) -> None:
             p("set", w[0], a.attr("fvsevmonattr", w[0], "set", None, byref(c_double(float(w[1])))))
         elif op == "addtrees":
             d, n = a.dims(), int(w[0])
-            cols = [(c_double * max(n, 1))(*c) for c in made_up_trees(n, d[4], d[2])]
+            made = made_up_trees(n, d[4], d[2])
+            if len(w) > 1:
+                made[1] = [float(w[1])] * n
+            cols = [(c_double * max(n, 1))(*c) for c in made]
             rc = c_int(-9)
             a.f("fvsaddtrees", *cols, byref(c_int(n)), byref(rc))
             p("addtrees", rc.value)

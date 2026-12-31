@@ -2733,8 +2733,12 @@ write over each other: three TREELIST cards for units 3, 51 and 52 gave 258 of 5
 Unit numbers that FVS uses itself give other surprises: with 15 the list is written into the keyword file, with 8 the run stops (a scratch file), with 4 the summary of ECHOSUM lands at the
 end of the `.trl` file.
 
-**Divergence from stock FVS:** in FVSjl the file has all lists, in the order they were written, as in a build with docs/patches/unapplied_openifclosed_connected_file.patch (compared: IE with three and
-with six units). A list for unit 4, 8 or 15 goes to the `.trl` file, alone. Upstream draft: fvs-72.
+Could the lists be meant for a file per unit? No: the name has nothing of the unit in it (keyword file and suffix, base/filopn.f:291-297), and the file is opened with `POSITION='append'`, so that a list goes behind what is there.
+
+Measured in BC (BC-51-10, two TREELIST cards for units 0 and 2): 28 lists in the file, 56 with the correction, and then the file is equal to that of FVSjl.
+
+**Divergence from stock FVS:** in FVSjl the file has all lists, in the order they were written. Corrections for FVS: [unapplied_openifclosed_connected_file.patch](patches/unapplied_openifclosed_connected_file.patch) for base/filopn.f and
+[metric_openifclosed_connected_file.patch](patches/metric_openifclosed_connected_file.patch) for metric/base/filopn.f, the copy of BC and ON (compared: IE with three and with six units, BC with two). A list for unit 4, 8 or 15 goes to the `.trl` file, alone. Upstream draft: fvs-72.
 
 ## metric/vbase/fvsstd.f:391 — a field that the FVSSTAND card does not have (BC, ON; 2026-12-30)
 
@@ -2835,8 +2839,7 @@ Found while FVS's file was being translated (see [RESTART_FILES.md](guide/RESTAR
   trees left, WC in vwc/morts.f:463, which divides by TA = 0.
 - **The leftovers above ITRN.** OLDCRW, the crowns of the year before, and the tree arrays are stored for ITRN records only (pg/fmppput.f:250). Without a stop the trees that ESTAB plants after a cut take
   over what the cut trees left there; after a restart they start with 0. Seen in IE: live wood below 3 inches 0.03203 instead of 0.03206 tons per acre.
-- **COVER after stop point 6.** LCVATV, whether the cover model runs, is a local variable that TREGRO sets to false (base/tregro.f:28) and CVGO sets before the stop (base/gradd.f:197). A restart enters
-  below that, at label 97, so CVCNOP is not called (gradd.f:261): the row for the end of that cycle in the canopy cover table is all 0.
+- **COVER after stop point 6.** See the section "base/gradd.f:216 — the canopy cover table after stop point 6" below.
 - **Root disease of the stand before (seen).** RDATV (rd/rdatv.f) answers RRTINV .OR. RRMAN. For a stand without RDIN that is false, so putstd.f:416 and 853 store nothing of the root disease model for it, and
   getstd.f:841 reads nothing and clears nothing. After a restart such a stand goes on with the disease of the stand before it in the run: a third stand without RDIN, stopped at point 5 in 2022, has no
   rows in FVS_RD_Sum in the ordinary run and four (2032 to 2062) after the restart, and its trees grow differently. FVSjl goes on without the disease.
@@ -3500,6 +3503,188 @@ the other thinning keywords of BC that have a number of trees or a basal area (`
 **Divergence from stock FVS:** FVSjl has the corrected result since 0.4.4. Changed: `THINQFA` in BC with a target in trees or basal area. Correction for FVS: [bc_thinqfa_target_units.patch](patches/bc_thinqfa_target_units.patch).
 Tests: test_report (bc_kw_qf2, bc_kw_wqf3). Not changed: an SDI as target. `THINSDI` and `SDIMAX` do not convert an SDI in ON and BC, the reports print it per hectare, and `THINQFA` in ON divides it by 0.4047 where the
 number of trees is divided by 2.471; which unit is meant is not clear.
+
+## bm/dgf.f:528 and the same line of 9 other variants — trees added to a stand without trees grow by 990 inches or not at all (2026-12-31, repaired in 0.4.4)
+
+The diameter growth equations have the term `DGLBA*ALOG(BA)`. A caller of the library can add trees (`fvsAddTrees`) to a stand that has none. The density of the stand is computed again only at the next DENSE, so the added
+trees grow in a stand with BA = 0. `ALOG(0.)` is minus infinity: with a negative coefficient the growth is limited to 990 inches in ten years, with a coefficient of 0 the product is NaN.
+
+Lines without a guard: bm/dgf.f:528, ca/dgf.f:387, ci/dgf.f:490, kt/dgf.f:343, oc/dgf.f:385, op/dgf.f:470, pn/dgf.f:470, so/dgf.f:719, tt/dgf.f:520, wc/dgf.f:437; cr/dgf.f:184 divides by the basal area; ws/dgf.f takes the logarithm of the
+relative height `HOAVH` with an average height of 0.
+
+Evidence that this is not intended: the same term has the guard `ALBA=0.0`, `IF(BA.GT.0.0)ALBA=ALOG(BA)` in bm/dgf.f:370 (the other equations of the same routine), nc/dgf.f:307, ws/dgf.f:632 and ws/htgf.f:293. So a stand without basal area
+was foreseen, and the term is to be 0 there. That the added trees see the density of the last DENSE is not a fault and stays: every tree that is added does.
+
+Measured with six trees added at stop point 2 to an empty stand, 24 variants: diameters of 995.1 inches (CA, CI, KT) and 993.4 (OC, TT); NaN in BM, CA, CI, KT, OC, OP, PN, SO and WC; OC and OP stop in the next cycle; CR gives one tree a DDS of -9.21.
+Corrected, all have ordinary growth, and FVSjl gives the same numbers.
+
+**Divergence from stock FVS:** trees added by a caller to a stand without trees. FVSjl up to 0.4.3 stopped with an error in BM, CA, PN and SO. Correction for FVS: [dgf_zero_stand_density.patch](patches/dgf_zero_stand_density.patch).
+
+## pg/putstd.f:144, vbase/disply.f:60 — the stand after a stored stand stops with FVS19 (all variants; 2026-12-31, repaired in 0.4.4)
+
+DISPLY writes the example trees to a scratch file, and PRTEXM prints them at the end of the stand and rewinds the file. When a stand is stored for a restart, PUTSTD turns the table off (`itable(2) = 1`, "FVS turned off the example tree
+table output."). The records that the stand has written until then stay in the file, and PRTEXM is not called. The next stand of the run has its table on (GRINIT sets `ITABLE` to 0 for each stand) and writes its records behind them.
+At its end PRTEXM reads the file from the start: it prints the trees of the stored stand under the title of that stand, meets the heading of the second stand where it expects trees, and stops with
+"FVS19 ERROR: INCORRECT RECORD TYPE OR END OF DATA FOUND WHILE READING SAMPLE TREE SCRATCH FILE." The stand has no `.sum` file and no rows in FVS_Summary.
+
+Could the table be meant to go on in the next stand? No: PRTEXM takes the first record as the one heading of the file (vbase/prtexm.f:69-75) and accepts only the types 1, 2 and 4 after it (:78, :114). A file with two stands always ends in FVS19.
+
+Measured in EC, BC and ON (stop and restart, a second stand behind the stored one): error without the correction, complete output with it, equal to FVSjl.
+Correction: DISPLY rewinds the file before it writes the heading of a stand, as PRTEXM does behind each stand (vbase/disply.f and metric/vbase/disply.f).
+
+**Divergence from stock FVS:** runs with a restart file in which another stand follows the stored one. Correction for FVS: [stop_example_trees_rewind.patch](patches/stop_example_trees_rewind.patch).
+
+## vbase/cuts.f:1074, :1604, :1686 — SPMCDBH takes thinning priorities or removed volume for dead trees (all variants; 2026-12-31, repaired in 0.4.4)
+
+The option 1 of the Event Monitor function `SPMCDBH` asks for the trees that died in the last cycle. EVLDX takes them from WK2 (base/evldx.f:312, metric/base/evldx.f), where MORTS has put them. CUTS uses the same array for its own work: the removal
+priority of each tree during a trial thinning (vbase/cuts.f:1055-1127), then 0 for every tree (:1604) and the removed cubic volume (:1686). It does not give the mortality back. An expression that is evaluated after the thinning (one that also has a
+variable of after the thinning, such as `ATPA`) then reads priorities or cubic feet as trees per acre. Before the thinning the same expression is right. The attribute `mort` of `fvsTreeAttr` at the stop points 3 and 4, and WK2 in a restart file of these stop points, are wrong in the
+same way.
+
+Evidence that this is not intended: EVLDX puts the value in the variable TPA and multiplies it with diameter, basal area or volume (:330 and after), and a priority is a diameter or height, with a minus sign when the thinning is from below, plus preference weights (vbase/cuts.f:1069-1075); for the trees that are cut there is an array of its own, which GRINCR
+fills after CUTS for just this function (base/grincr.f:306, "STORE THE REMOVED TPA IN WK4 FOR USE IN THE SECOND CALL TO THE EVENT MONITOR (SPMCDBH INVOLVING CUT TREES)").
+Could the option be meant for expressions before the thinning only? No: EVLDX refuses the options for cut and residual trees before the thinning (:257-258), and has no such line for the dead ones. Which trees count after it is decided in the same place: the loop ends at ITRN
+for the dead trees and at MAXTRE for the cut ones (:259-260), so the dead of a record that is cut entirely leave the sum with the record.
+The same holds, with or without a thinning, for a record whose trees have all died: CUTS deletes it first (vbase/cuts.f:274), so after CUTS its dead are missing from the sum. An expression that wants all dead trees must be evaluated before the thinning. This is not changed.
+
+Readers of WK2 between CUTS and the next MORTS: EVLDX, `fvsTreeAttr`, and PUTSTD (pg/putstd.f:763); all three want the mortality. COMCUP sets it to 0 before it compresses the tree list (base/comcup.f:113), and DGF, which writes the array anew, is the next one after it.
+TREMOV moves the value with its tree.
+
+Measured with one expression, evaluated before and after a thinning in 2032 (trees per acre that died in 2020 to 2030):
+
+|  | no thinning | thinning rejected (`MINHARV`), FVS | corrected | thinning that cuts, FVS | corrected |
+|---|---|---|---|---|---|
+| SN | 21.5 | -2982.8 | 21.5 | 2.0 | 0.1 |
+| IE | 25.0 | -2368.5 | 25.0 | 7.8 | 1.2 |
+| OC | 8.1 | -303.7 | 8.1 | 35.9 | 0.2 |
+| SO | 9.8 | -2446.6 | 9.8 | 2.2 | 0.2 |
+| BC | 20.4 | -5721.3 | 20.4 | 160.8 | 1.1 |
+| ON | 17.1 | -4751.2 | 17.1 | 0.0 | 3.6 |
+
+BC and ON in trees per hectare. FVSjl gives the corrected values in all 18 runs, and all 14 or 15 tables of a run, the summary and the tree lists are equal to those of the corrected FVS.
+
+Correction: CUTS keeps the values and gives them back before it deletes the records of the trees that are cut, so that a tree's value goes with it (vbase/cuts.f and canada/on/cuts.f).
+
+**Divergence from stock FVS:** `SPMCDBH` with option 1 in an expression that is evaluated after a thinning, and `mort` at the stop points 3 and 4. FVSjl up to 0.4.3 gave the mortality after a thinning that cuts nothing, and the removed volume of FVS after one that cuts. Correction for FVS:
+[cuts_mortality_after_cuts.patch](patches/cuts_mortality_after_cuts.patch).
+
+## base/apisubs.f:868 — trees added by a caller have the root disease of an earlier tree, or none in the disease centers (variants with the root disease model; 2026-12-31, repaired in 0.4.4)
+
+ESTAB enters every tree that it makes into the root disease model (`CALL RDESTB (ITRN,PROB(ITRN))`, estb/estab.f:1247, :1336, :1426, strp/estab.f:642 and the copies of AK, LS, BC and metric): no infected trees, and its share of trees inside the centers. `fvsAddTrees` sets the
+same fields of a new tree but does not call RDESTB. PROBI, PROBIU, WK22 and RROOTT of the record are then what the place holds: 0 in a new place, or the infections of a tree that was deleted from it. With 0 the model has the new trees outside the
+disease centers only, and RDTREG puts their full number there (`FPROB=(PROB*SAREA-PROBIU-PROBIT)/DIFF`, rd/rdtreg.f:158).
+
+Evidence that this is not intended: the guide of the model says so (Frankel 1998, User's Guide to the Western Root Disease Model, Version 3.0, PSW-GTR-165, section 4.3 "Regeneration", p. 128): "In the Root Disease Model, when new trees are added (as part of FVS), all the
+trees are uninfected. They are placed both inside and outside of centers in proportion to the size of the relative areas."
+Which tree had the place before has nothing to do with the new tree; `fvsAddTrees` is the block of ESTAB, field by field, and has its call for dwarf mistletoe (`MISPUTZ`); and RDESTB is there "for putting regeneration onto root disease
+patches" (rd/rdestb.f:7).
+Could trees of a caller be meant to stand outside the centers? No: their plots are those of the whole stand, and in a place that is used again they are not outside. The call has nothing to choose: the number of the record and its trees per acre.
+
+Measured in NC, centers over most of the stand, five trees added in 2021, values of 2041: the largest has 11.81 inches and 52.4 feet, corrected 11.98 and 53.1; 1.82 trees per acre of the first are left, corrected 1.92.
+
+Correction: the call of ESTAB at the end of the block. Without root disease in the run it returns at once.
+
+**Divergence from stock FVS:** trees added with `fvsAddTrees` to a stand with root disease. FVSjl never had the fault. Correction for FVS: [addtrees_root_disease.patch](patches/addtrees_root_disease.patch).
+
+## strp/esuckr.f:326 and 14 copies — stump sprouts have the root disease of an earlier tree, or none in the disease centers (variants with the root disease model; 2026-12-31, repaired in 0.4.4)
+
+The same fault as in the section before, and here in ordinary runs. ESUCKR makes the stump and root sprouts after a cut or a fire as full tree records. It has the call for dwarf mistletoe (`MISPUTZ`) that ESTAB has, but not the one for root disease, `RDESTB`: strp/esuckr.f,
+estb/esuckr.f, the copies of BC, CA, CI, CR, EM, ON, TT, UT and WC, and those of metric. The number of trees outside the centers is then `PROB*SAREA-PROBIU-PROBIT` (rd/rdtreg.f, loop 843) with what the place of the record holds: 0 in a new place, so that all sprouts stand
+outside the centers, or the infected and uninfected trees of a tree that was deleted from it.
+
+Evidence that this is not intended: the guide of the model says so (Frankel 1998, User's Guide to the Western Root Disease Model, Version 3.0, PSW-GTR-165, section 4.3 "Regeneration", p. 128): "In the Root Disease Model, when new trees are added (as part of FVS), all the
+trees are uninfected. They are placed both inside and outside of centers in proportion to the size of the relative areas."
+That is what RDESTB does, and the guide names no exception. ESUCKR counts on the model taking its trees: it calls RDESCP before it makes them, so that "the space required is below that needed by the root disease model" (strp/esuckr.f:187-193).
+
+Could sprouts be left out on purpose, because the model counts their stumps already? No. They are not left out: RDTREG and RDEND go through all records, so the sprouts are in the model, all of them outside the centers, where the density is then too high. The list of stumps holds
+the roots of cut trees as a source of infection (RDSTR, RDSADD); a planted tree stands beside the same stumps and is entered. No line of rd/ mentions sprouts. Should a sprout take over the infection of its stump? Not in this model: all new trees are uninfected, and ESTUMP keeps
+species, diameter, plot, number and age of a stump, but no infection. The sprouts can be infected from the stumps in the cycles that follow.
+
+Measured in TT (test_rd_sprout.jl), all aspen cut in 2002: in 2012 the stand has 353 trees per acre, and the root disease model 30.2 uninfected and 14.5 infected trees per acre inside the centers; corrected 324.6 and 14.5. In NC with a clearcut in 2020 there are 461 sprouts per acre: none inside
+the centers in 2030 and 2040, and the centers stay at 34.95 acres; corrected 461 per acre inside the centers too, the centers grow, and new infections appear in 2050. 900 planted trees per acre in the same stand are inside the centers without the correction.
+In a used place (NC-21-6, 100 acres): a record of 14.8 sprouts has 2.7 infected and 24.9 uninfected trees inside the centers, 27.6 in all. Trees per acre in 2036 and 2041: 689 and 524, corrected 692 and 526.
+Among 4,291 runs with random keywords 82 have root disease and sprouts; the correction changes a table or report in 39 of them, the summary in 34 (in 27 the `.sum` file, in 7 only the table with its further digits). The volume changes by less than 4 percent in 23 of the 26 with other trees per acre,
+basal area or volume in the `.sum` file. The largest change: in NC-21-8, where the centers cover the whole stand, a record of 1.2 sprouts had 19.6 trees of an earlier one inside the centers; 382 trees per acre in 2028, corrected 901. In 31 of the 82, 163 of 3,499 records of sprouts began with the infections of another tree.
+
+Correction: `CALL RDESTB (ITRN,PROB(ITRN))` before `CALL MISPUTZ`, as in ESTAB. Without root disease in the run it returns at once.
+
+**Divergence from stock FVS:** runs with root disease in which stumps sprout after a cut or a fire. FVSjl up to 0.4.3 did what FVS does. Correction for FVS: [esuckr_root_disease.patch](patches/esuckr_root_disease.patch).
+
+## fire/cr/fmcrow.f:106 — CR: after a Black Hills stand, ponderosa pine of every later stand has the crowns of the Black Hills (2026-12-31, repaired in 0.4.4)
+
+FMCROW computes the crown fuels of a tree with the equations of its crown group, `ISPMAP(ISP(I))`. In the forests 203 (Black Hills) and 207 (Nebraska) ponderosa pine has a group of its own: `IF ((KODFOR .EQ. 203) .OR. (KODFOR .EQ. 207)) ISPMAP(13) = 25`.
+ISPMAP has a DATA statement, so it keeps the 25 after the call. No line sets it back to 13, and every stand of another forest that comes later in the run has the crowns of the Black Hills, and with them other fuels, another fire and other mortality.
+
+Evidence that this is not intended: the comment above the line, "MAKE CHANGE FOR PONDEROSA PINE IN THE BLACK HILLS OR NEBRASKA NF", and the species table in the header, "13 = PONDEROSA PINE  -  13/25". Could the change be meant for the whole run? No: with the
+stands in the other order the first one has group 13. It is the only assignment of this kind in the FMCROW of all variants.
+
+Measured with 24 stands dominated by ponderosa pine, each with a fire in the tenth year, once behind a Black Hills stand and once alone: the summary differs in 20. The largest change is in stand 3561480010690: after the fire 3 trees and 1,451 board feet per acre in the run, 46 trees and 23,408
+board feet alone. With the correction none of the 24 differs. Test: latch_pp and pp in test_cr_simfire1.jl (7 and 12 trees per acre after the fire; corrected 12 in both).
+
+Correction: `ISPMAP(13) = 13` before the IF.
+
+**Divergence from stock FVS:** CR runs with the fire model in which a stand of another forest comes after one of forest 203 or 207. FVSjl up to 0.4.3 did what FVS does. Correction for FVS: [cr_fmcrow_black_hills_crowns.patch](patches/cr_fmcrow_black_hills_crowns.patch).
+
+## fire/so/fmcba.f:1012 — SO forgets the fall times of dead crowns that a caller has set (2026-12-31, repaired in 0.4.4)
+
+`fvsFFEAttrs` lets a caller read and set `fallyrs0` to `fallyrs5`, the years that dead foliage and dead branches take to fall (TFALL). In every other variant FMVINIT loads the table, when the stand is set up, and a value that a caller sets later stays.
+SO loads it in FMCBA, because it depends on the forest code. The call in the first cycle comes after the stop points 1 to 4, and writes over what a caller has set there. The call returns 0 (no error), and `get` gives the new value until the cycle is run.
+
+Evidence that this is not intended: the comment of the block names its proper place, "SPECIAL CODE FOR SO-FFE DEAD CROWN DYNAMICS, NORMALLY IN *FMVINIT*", and the reason why nothing is kept, "THIS VARIABLE IS NOT UNDER USER-CONTROL BUT MIGHT BE SOMEDAY" (:1009-1013); with
+`fvsFFEAttrs` (base/apisubs.f) it is. The other tables that this routine loads late, for the decay of down wood and the fall and decay of snags, are filled only where the user has set nothing: FMVINIT marks them with -1 and FMCBA tests for it (`IF (ALLDWN(I) .LT. 0.0)`, `IF (DKR(I,J) .LT. 0.0)`).
+Could the table be meant to win? No: a value set at stop point 5 of the first cycle or later is kept in SO too, and nothing tells a caller that one set earlier is lost.
+
+Measured in SO, all fall times set to 20 years at stop point 1 of 2010: at stop point 1 of 2020 FVS has 5 years again for the finest branches, and every value of the fuel table is that of the run without the change. Corrected, `fallyrs1` is 20, and in 2030 there are 3.13 tons per acre
+of down wood below 3 inches in place of 3.21, and 1.70 tons of litter in place of 1.68. In EC the same calls change the fuels in FVS as it is.
+
+Correction: the mark and the test that the other tables have. The mark is -0.5 and not -1, because FMSCRO divides by INT(TFALL)+1 when it finds no positive value (fire/base/fmscro.f:124-161): a cut in the first cycle comes before the table is loaded.
+
+**Divergence from stock FVS:** fall times that a caller sets in SO before the growth of the first cycle. FVSjl never had the fault. Correction for FVS: [so_fall_times_of_caller.patch](patches/so_fall_times_of_caller.patch).
+
+## vbase/initre.f:179 — tree values of the stand before: percentile of dead trees in the tree list, and all values at stop point 7 (all variants; 2026-12-31, repaired in 0.4.4)
+
+At stop point 7 the keywords and the trees of a stand are read, but nothing is computed. The arrays PCT, PTBALT, CRWDTH, WK2, CFV, MCFV, SCFV, BFV and RELDSP get their first values later, in CRATET and DENSE. In the first stand of a run they are 0. In
+every later stand they still hold the values of the stand before, and `fvsTreeAttr` returns them as `bapctile`, `ptbalt`, `crwdth`, `mort`, `tcuft`, `mcuft`, `scuft` and `bdft` of the new trees, `fvsSpeciesAttr` as `spccf`.
+The same holds for the Event Monitor variables of the groups 1 to 3 (TSTV1, TSTV2, TSTV3) that `fvsEvmonAttr` returns: OPINIT clears the groups 4 and 5 for each stand (base/opinit.f), but not these. Only year, age and cycle are set for stop point 7 (base/fvs.f:189-191).
+No call tells a caller that these numbers belong to other trees.
+
+Measured in BC (test BC-51-11): the first three trees of the second stand have the percentiles 11.7, 56.4 and 76.8 at stop point 7, where none has been computed. Correction: they are
+set to 0 where INITRE sets up a stand (behind `CALL GRINIT`), and the variables in OPINIT, as in the first stand. After the last stand, where INITRE finds `STOP`, the values stay and can still be read.
+The projection does not change: all of them are computed before the model reads them.
+
+The tree lists of an ordinary run change in one place. When a stand has only dead trees in its inventory, DENSE computes no percentile (`IF (ITRN.LE.0) GOTO 6`, base/dense.f:63), and nothing else sets it. The tree list of the first year (`.trl`, FVS_TreeList) then prints for each
+dead tree the percentile of an unrelated tree of the stand before. In NC-21-72 a dead Douglas-fir has the percentile 44.58 as part of a run, and 0 when its stand is run alone; corrected it is 0 in both. The other arrays of the list are computed for dead trees too (CWIDTH, VOLS), or
+set to 0 when there are no live trees (PTBAL). Tests: NC-21-72 and EC-21-81 in test_sweep_trial, ci_carrypct in test_kwmethods.
+
+**Divergence from stock FVS:** the values above at stop point 7 of the second and later stands, and the percentile of dead trees in the first tree list of a second or later stand without live trees. FVSjl up to 0.4.3 printed what FVS prints there. Correction for FVS: [fvs_tree_values_of_earlier_stand.patch](patches/fvs_tree_values_of_earlier_stand.patch).
+
+## rd/rdinit.f:557, rd/rdinitca.f:574 — infections of the last cycle pass to the next stand (variants with the root disease model; 2026-12-31, repaired in 0.4.4)
+
+PROBI and PROPI hold the infected trees and the infected part of their roots for each step at which they were infected: `PROBI(IRRTRE,41,2)` (rd/RDARRY.F77:7). RDINIT clears them for each stand, but only for the steps 1 to 40 (`DO 3400 J=1,40`).
+A stand of 40 cycles uses step 41 (RDMN2 adds one to ISTEP, which starts with 1). The infections of its last cycle stay, and the next stand of 40 cycles finds them in its own last cycle.
+
+Evidence that this is not intended: the loop clears all the values of a stand, and the other arrays by step in the same routine are cleared to 41 (rd/rdinit.f:485).
+
+Measured in SO (two equal stands of 40 cycles in one run): infected trees 0.4207 in the last cycle of the first stand and 0.4723 in that of the second; the diameters differ in the fifth digit, the percentiles and one crown ratio more. Corrected,
+both stands are the same.
+
+**Divergence from stock FVS:** the last cycle of a stand with 40 cycles and root disease that follows another such stand. FVSjl never had the fault. Correction for FVS:
+[rd_infection_last_cycle.patch](patches/rd_infection_last_cycle.patch).
+
+## base/gradd.f:216 — the canopy cover table after stop point 6 (all variants with COVER; 2026-12-31, repaired in 0.4.4)
+
+LCVATV says whether the cover model runs. It is a local variable of TREGRO, which sets it to `.FALSE.` at every call (base/tregro.f:28). In a cycle without a stop GRADD sets it with `CALL CVGO (LCVATV)` (base/gradd.f:197), calls CVBROW with it (:200) and
+later CVCNOP (:261). Stop point 6 lies between the two calls. After it the program enters TREGRO again and goes on at label 97 of GRADD, below the call of CVGO: LCVATV is false and CVCNOP is not called. The rows for the end of that cycle in the
+canopy cover tables are all 0. This happens with a call of the library that stops there and goes on, and with a restart file.
+
+Evidence that this is not intended: the shrub half of the same row, from CVBROW, is there; every other stop point gives the complete row; and PUTSTD (pg/putstd.f:382) and the main program (base/fvs.f:298) call CVGO anew before they use its answer.
+Could the row be left out on purpose, because the caller may have changed the trees? No: the table then has a row, with 0 trees and 0 cover for a stand that has trees, and after a change at stop point 5 it is computed.
+CVGO gives the same answer as before the stop: it asks whether the cover model is on or has an activity in the schedule, and counts activities that are done (base/opstus.f).
+
+Measured in CI and KT (CI-43-10, KT-43-21), with one stop at stop point 6: canopy cover 0 percent without the correction; with it 39 percent in 2046 and 48 percent in 2028, and the main report is equal to that of FVSjl. Nothing but this table changes.
+Correction: `CALL CVGO (LCVATV)` behind label 97.
+
+**Divergence from stock FVS:** the canopy cover rows of a cycle with a stop at stop point 6. FVSjl never had the fault. Correction for FVS: [cover_after_stop_point_6.patch](patches/cover_after_stop_point_6.patch).
 
 ## Patches without a section of their own
 

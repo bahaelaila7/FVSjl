@@ -7,8 +7,8 @@
 #    (Keyser & Smith foliage/1-hr, fire/base/fmcroww.f:1105-1109, 1194-1201) ⇒ CBD/CBH ⇒ PASSIVE crowning;
 #  * bh_snagbd: the PPCT fuel-model BD term reads each snag's CURRENT broken height (vut/fmcfmd.f:588-600), so an
 #    inventory snag whose top broke below USHT selects model 5, not 2;
-#  * latch / nonbh: ISPMAP is DATA (static) — a non-Black-Hills stand run after a Black Hills one keeps group 25;
-#    latch_empty: even when the Black Hills stand has no trees (the switch precedes FMCROW's ITRN=0 return).
+#  * latch / nonbh, latch_pp / pp: a stand of another forest after a Black Hills one, and alone: its ponderosa has group 13 in both. latch_empty: the Black Hills
+#    stand has no trees. FVS keeps group 25 there (ISPMAP is DATA), so these three come from FVS with docs/patches/cr_fmcrow_black_hills_crowns.patch: FVS_REPAIRED=<folder of build.py>.
 # Goldens: .sum data rows + the FVS_BurnReport/Mortality/Fuels/PotFire rows (cr_fire_dump.jl) from
 # /workspace/.fvsup/oracles/FVScr_up, run as cd <dir> && sh -c 'ulimit -c 0; exec FVScr_up --keywordfile=<case>.key'.
 # stands.db = the four stands copied read-only from the FIA master (FIA_MASTER, default below).
@@ -16,9 +16,9 @@ using SHA, Dates
 include(joinpath(@__DIR__, "cr_fire_dump.jl"))
 
 const ROOT = normpath(joinpath(@__DIR__, "..", "..", "fixtures", "cr_simfire1"))
-const ORACLE = "/workspace/.fvsup/oracles/FVScr_up"
+const ORACLE = haskey(ENV, "FVS_REPAIRED") ? ENV["FVS_REPAIRED"] * "/FVScr" : "/workspace/.fvsup/oracles/FVScr_up"
 const MASTER = get(ENV, "FIA_MASTER", "/workspace/fia_restore/FIADB_FVS.db")
-const STANDS = ("86134784010661", "77916881020004", "965570860290487", "11683209010690")
+const STANDS = ("86134784010661", "77916881020004", "965570860290487", "11683209010690", "3518398010690")
 # A crafted stand: 77916881020004 (its inventory snag breaks 34 → 23 ft, under USHT) + one 2.1-in, 12.5-ft live
 # ponderosa (TREE_ID 900) in the understory, so the fuel-model BL ≈ BD.
 const M5_STAND = "77916881020004M5"
@@ -36,8 +36,7 @@ function block(stand; ncyc = "3.0", notrees = false, wind = "10.00", treelist = 
           (treelist ? [kw("TREELIST", "0.0")] : String[])..., "ECHOSUM", "PROCESS"], "\n")
 end
 key(stands...) = join([block(s) for s in stands], "\n") * "\nSTOP\n"
-# A Black Hills stand with no tree records ahead of a non-Black-Hills one: FMCROW still sets ISPMAP(13)=25 (cr/fmcrow.f:106
-# precedes the ITRN.EQ.0 RETURN at :115), so the second stand's ponderosa uses group 25.
+# A Black Hills stand with no tree records ahead of a non-Black-Hills one (cr/fmcrow.f:106 comes before the ITRN.EQ.0 RETURN at :115).
 key_empty_first(a, b) = block(a; notrees = true) * "\n" * block(b) * "\nSTOP\n"
 
 const CASES = Dict(
@@ -46,6 +45,8 @@ const CASES = Dict(
     "bh_207"    => key("965570860290487"),
     "nonbh"     => key("11683209010690"),
     "latch"     => key("86134784010661", "11683209010690"),
+    "pp"        => key("3518398010690"),
+    "latch_pp"  => key("86134784010661", "3518398010690"),
     "latch_empty" => key_empty_first("86134784010661", "11683209010690"),
     # 40-mph SIMFIRE ⇒ midflame FWIND 9.52 > 7 ⇒ the PPCT Y = 100·BD/(BD+BL) ≤ 50 test (vut/fmcfmd.f:604-618) picks model
     # 5 vs 6. BL 0.2128 (the added 2.1"/12.5' PP) sits between BD on the top-killed snag (0.2021, FMSVOL to HTIH 23 ft)

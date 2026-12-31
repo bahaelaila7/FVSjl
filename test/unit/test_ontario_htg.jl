@@ -8,6 +8,7 @@
 # DG (which carries the DGSD=2.0 OLDRN #206 straddle shared by every western variant).
 
 using Test
+using FVSjl
 
 @testset "ON — large-tree height growth htgf.f/htont.f (ont01 cyc0→cyc1) bit-exact vs FVSon_g16" begin
     _h2f(h) = reinterpret(Float32, parse(UInt32, h; base=16))

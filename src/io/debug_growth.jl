@@ -236,7 +236,7 @@ function _dbg_dgf_sumd2!(s, dbh, lstart::Bool)
     if lstart
         fr = s.control.growth_fint / s.control.growth_fintm
         for i in t.n+t.ndead:-1:t.n+1
-            k = MAXTRE + 1 - (i - t.n); pr = dead_prob(s, i, t.n) / fr
+            k = variant_maxtre(s.variant) + 1 - (i - t.n); pr = dead_prob(s, i, t.n) / fr
             rptl(s, " II,ISPC,IMC,DBH,DPROB= ", k, t.species[i], t.mort_code[i], t.dbh[i], pr)
             t.mort_code[i] == 7 || continue
             a += t.dbh[i] * t.dbh[i] * pr; b += pr

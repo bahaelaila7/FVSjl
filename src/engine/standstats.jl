@@ -188,6 +188,8 @@ function stand_tprob(s::StandState)
     @inbounds for i in _dense_order(s); tprob += s.trees.tpa[i]; end
     return tprob
 end
+"OLDTPA (grincr.f:291): the TPROB that the last DENSE left. A caller of the API may have changed the trees since."
+stand_oldtpa(s::StandState)::Float32 = (x = s.control.ev_x.api_dense) isa NamedTuple ? x.tprob : stand_tprob(s)
 
 "`stand_qmd(state)`: quadratic mean diameter, inches."
 function stand_qmd(s::StandState)
@@ -580,33 +582,16 @@ the `SDI = SPROB·A + B·SDSQ` Taylor form over `D ≥ DBHSTAGE` (sdical.f:281-3
 # disply.f:332-338 reports SDIC2 when LZEIDE else SDIC. DBH**2.0 / **1.605 are gfortran powf. CROWN's SDIAC is the
 # same SDIC pass (`stand_sdi_reineke`), whatever LZEIDE.
 "`stand_sdi(state)`: stand density index, by the method of the variant."
-function stand_sdi(s::StandState)
-    t = s.trees
-    t.n == 0 && return 0f0
-    ord = _ind1_order(s)
-    if s.control.zeide_sdi
-        thr = s.control.dbh_zeide; sdi2 = 0f0
-        @inbounds for i in ord
-            d = t.dbh[i]
-            d >= thr && (sdi2 += t.tpa[i] * fpow(d / 10f0, 1.605f0))
-        end
-        return sdi2
-    end
-    thr = s.control.dbh_stage; sdsq = 0f0; sprob = 0f0
-    @inbounds for i in ord
-        d = t.dbh[i]; d < thr && continue
-        sdsq += fpow(d, 2f0) * t.tpa[i]; sprob += t.tpa[i]
-    end
-    sprob == 0f0 && return 0f0
-    k10 = fpow(10f0, -1.605f0)                     # == gfortran's folded 10.0**(-1.605) (3CCB6B13, verified)
-    a = k10 * (1f0 - 1.605f0 / 2f0) * fpow(sdsq / sprob, 1.605f0 / 2f0)
-    b = k10 * (1.605f0 / 2f0) * fpow(sdsq / sprob, 1.605f0 / 2f0 - 1f0)
-    sdic = 0f0
-    @inbounds for i in ord
+stand_sdi(s::StandState) = s.control.zeide_sdi ? stand_sdi_zeide(s) : stand_sdi_reineke(s)
+
+"SDICLS(0,0.,999.,1,…,SDIC2,…): the sum of Zeide."
+function stand_sdi_zeide(s::StandState)
+    t = s.trees; thr = s.control.dbh_zeide; z = 0f0
+    @inbounds for i in _ind1_order(s)
         d = t.dbh[i]
-        d >= thr && (sdic += (a + b * fpow(d, 2f0)) * t.tpa[i])
+        d >= thr && (z += t.tpa[i] * fpow(d / 10f0, 1.605f0))
     end
-    return sdic
+    return z
 end
 
 """

@@ -13,6 +13,7 @@
 #       (site/crown/mort/htg/vol) are downstream chunks.
 
 using Test
+using FVSjl
 
 @testset "ON — growth wiring: species table+translation + coefficients + DDS→DG on_bratio (ont01 cyc0)" begin
     _h2f(h) = reinterpret(Float32, parse(UInt32, h; base = 16))

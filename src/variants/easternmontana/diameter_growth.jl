@@ -191,28 +191,13 @@ end
     return dg_bound(dlo, dhi, sp, d, dub, s.control.sp_size_cap)
 end
 
-# em/dgfasp.f (Utah aspen large-tree DG) — ASPDG = ln(DDS-equiv). Identical to ie_dgfasp/_tt_dgfasp
-# (the shared UT form). cr = raw crown pct (÷10 → ASPCR inside). rmsqd = stand QMD.
-@inline function _em_dgfasp(d::Float32, cr::Float32, bark::Float32, si::Float32, rmsqd::Float32, ba::Float32)::Float32
-    rel = rmsqd > 0f0 ? d / rmsqd : 0f0
-    aspcr = cr / 10f0
-    pot = (0.4755f0 - 3.8336f-6 * fpow(d, 4.1488f0)) + (4.510f-2 * aspcr * fpow(d, 0.67266f0))
-    pot <= 0f0 && (pot = 0.01f0)
-    fofr = 1.07528f0 * (1f0 - fexp(-1.89022f0 * rel))
-    gofad = 2.1963f-1 * fpow(rmsqd + 1f0, 0.73355f0)
-    baact = ba >= 310f0 ? 305f0 : ba
-    valmod = 1f0 - fexp(-fofr * gofad * fpow((310f0 - baact) / 310f0, 0.5f0))
-    predgr = pot * valmod * (0.48630f0 + 0.01258f0 * si)
-    return flog(2f0 * d * bark * predgr + predgr * predgr)
-end
-
 # em/dgf.f main body — per-tree WK2 = DDS (outside-bark). emt01 exercises only the MAIN Wykoff path;
 # RM(6)/aspen(12,17)/CO-hardwood(11,13-16,19) are the non-conifer DIAGR + DGFASP forms (this chunk).
 function dgf!(s::StandState, ::EasternMontana)
     p, t, c, dens = s.plot, s.trees, s.calib, s.density
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density
-    alccf = relden > 0f0 ? flog(relden) : 0f0
+    alccf = flog0(relden)
     ba = p.basal_area
     managed = p.managed == Int32(1)
     dum1 = managed ? 1f0 : 0f0; dum2 = managed ? 0f0 : 1f0
@@ -261,7 +246,7 @@ function dgf!(s::StandState, ::EasternMontana)
             bark = em_bratio(sp, d)
             si = p.sp_site_index[sp]
             rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration
-            aspdg = _em_dgfasp(d, cr_raw, bark, si, rmsqd, ba)
+            aspdg = dgfasp(d, cr_raw, bark, si, rmsqd, ba)
             D && dbg_dgfasp(s, d, cr_raw, bark, si, rmsqd, ba, aspdg)
             cor2 = s.control.dg_cor2[sp] > 0f0 ? s.control.dg_cor2[sp] : 1f0        # ALOG(COR2) whether READCORD is of this stand or an earlier one (LDCOR2 is not asked)
             dds = aspdg + flog(cor2) + c.dg_cor[sp]

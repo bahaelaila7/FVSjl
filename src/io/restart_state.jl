@@ -380,7 +380,7 @@ const _RST_TR = (:TRTPA, :TRTCUFT, :TRMCUFT, :TRSCUFT, :TRBDFT)      # disply.f:
 # The density as the last DENSE before the stop point left it, and the values GRINCR keeps of the stand before and after CUTS.
 function _w_density!(c::FvsCommon, K::KeyRun, code::Int)
     s = K.s::StandState; m = _mrep(s); n = Int(s.trees.n); d = s
-    code == 7 || _rst_copy!(c[:WK2], 1 < code < 5 ? Float32[_ev_wk2(s, i) for i in 1:n] : s.trees.mort_pa, n)      # before growth: the dead of the last cycle (evldx.f:310)
+    code == 7 || _rst_copy!(c[:WK2], s.trees.mort_pa, n)                                # before growth: the dead of the last cycle (evldx.f:310)
     code in (3, 4) && setval!(c, :ATSDIX, sdical_xmax(s))                              # grincr.f:332, before the stop point
     if code == 6                                    # DENSE after UPDATE: FVSjl has the points' density of before
         d = deepcopy(s); d.control.ev_x.mrep = nothing; compute_density!(d); dt = d.trees; dd = d.density

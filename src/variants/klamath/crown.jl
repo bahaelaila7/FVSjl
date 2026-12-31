@@ -125,7 +125,7 @@ function crown_ratio_update!(s::StandState, ::Klamath; fint::Float32 = 10.0f0, l
             xl = -1.021064f0 + 0.309296f0 * flog(hdr) + 0.869720f0 * _prd(pt) - 0.116274f0 * (d / _qmdplt(pt))
             x = 1f0 / (1f0 + fexp(xl))
             x < 0.05f0 && (x = 0.05f0); x > 0.95f0 && (x = 0.95f0)
-            crnew = x * 100f0
+            crnew = x * 10f0 * 10f0                       # two steps as in nc/crown.f:303, :314: at 34.5 the last digit decides
             dbg_any(s) && (dbg_crown_rw!(s, i, _prd(pt), _qmdplt(pt)); dbg_crown_x!(s, i, x, x * 10f0, icr, lstart))
         else
             acrnew = NC_CRC0[sp] + NC_CRC1[sp] * relsdi * 100f0

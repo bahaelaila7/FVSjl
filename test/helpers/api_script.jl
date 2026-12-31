@@ -80,7 +80,7 @@ function api_trace(variant, script::Vector{String})
             p("set", w[1], FVSjl.fvsEvmonAttr(ses, w[1], "set", parse(Float64, w[2]))[1])
         elseif op == "addtrees"
             n = parse(Int, w[1]); d = dims()
-            p("addtrees", FVSjl.fvsAddTrees(ses, [0.5 + 1.7 * (i % 11) for i in 0:n-1], [1.0 + (3i) % d[5] for i in 0:n-1],
+            p("addtrees", FVSjl.fvsAddTrees(ses, [0.5 + 1.7 * (i % 11) for i in 0:n-1], [length(w) > 1 ? parse(Float64, w[2]) : 1.0 + (3i) % d[5] for i in 0:n-1],
                 [5.0 + 6.5 * (i % 11) for i in 0:n-1], [Float64(20 + 7 * (i % 9)) for i in 0:n-1], [1.0 + i % max(d[3], 1) for i in 0:n-1],
                 [2.0 + 0.75 * (i % 5) for i in 0:n-1]))
         elseif op == "addact"

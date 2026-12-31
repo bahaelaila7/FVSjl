@@ -34,7 +34,7 @@ using Serialization
 
 # --- core (order matters: parameters → rng/units/trees → variant → state) ----
 include("core/fmath.jl")                       # exp/log/pow of the C library, as in FVS (doctrine #8)
-using .FMath: _sum_in_order, fexp, flog, fpow, fpowi, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
+using .FMath: _sum_in_order, fexp, flog, flog0, fpow, fpowi, dexp, dlog, dpow, dlog10, dsin, dcos, dtan, fsin, fcos,
     ftan, fatan, fasin, facos, expf, logf, powf, log10f
 include("core/datadir.jl")                     # where the data files are
 include("core/parameters.jl")

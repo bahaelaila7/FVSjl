@@ -1,0 +1,34 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop 6 2007
+settree cratio const 45 2 0
+settree cratio const 45 3 0
+evmon
+trees tpa dbh ht cratio dg htg mort
+stop 4 2027
+dims
+trees special species bdft ht defect crwdth
+settree dbh add 0.3 2 1
+settree htg mul 1.25 3 0
+trees tpa dbh ht cratio dg htg mort
+setevmon agmd 4.5
+settree wk6 const 0
+settree wk6 const 0.5 2 0
+addact 2027 227 1 -1
+stop 2 -1
+addact 2087 77777
+addact 2397 98 0 1.2
+species minmort mctopd maxht mcmind
+stop 6 2027
+addact 2217 94 0 1.5
+ffe
+trees tpa dbh ht cratio dg htg mort
+evmon
+stand
+codes
+dims
+trees plot mort crwdth ht dg scuft
+finish
+summary

@@ -1,0 +1,16 @@
+cmd --keywordfile=s.key
+stop 1 2016
+trees tpa dbh species mort
+settree tpa mul 0.5 2 0
+addtrees 3
+stop 5 2016
+trees tpa dbh dg htg mort
+stop 1 2021
+trees tpa dbh species
+settree tpa mul 0.7 3 1
+addtrees 3
+evmon
+stop 6 2021
+trees tpa dbh ht cratio mort
+finish
+summary

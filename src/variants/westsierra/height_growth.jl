@@ -231,7 +231,7 @@ end
 function height_growth!(s::StandState, ::WestSierra; scale::Float32 = 1.0f0)
     p, t, c = s.plot, s.trees, s.calib
     ba = p.basal_area
-    alba = ba > 0f0 ? flog(ba) : 0f0
+    alba = flog0(ba)
     ctl = s.control
     cor2on = ctl.htg_cor2_on
     sd = s.coef.species; ifor = Int(p.forest_idx); avh = p.avg_height; pccf = s.density.point_ccf

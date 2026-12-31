@@ -11,7 +11,7 @@ The NOTRAP cases stop the trapping oracle (SIGFPE: an underflow in SNAGBRK, fmin
 integer in a REAL array, fmcwd.f / fmcba.f), so they run with the traps off: LD_PRELOAD of a library whose
 _gfortran_set_fpe does nothing ($NOTRAP).  docs/FVS_SOURCE_BUGS.md, "Species groups on the fire model's snag keywords".
 Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
-fmsvl2_arguments, ws_htgf_mahogany_copies, fmin_snag_keywords_species_group, metric_dbsmis_begin, opexpn_iseqdn."""
+fmsvl2_arguments, ws_htgf_mahogany_copies, fmin_snag_keywords_species_group, metric_dbsmis_begin, opexpn_iseqdn, fvs_tree_values_of_earlier_stand (ci_carrypct)."""
 import hashlib, os, re, sqlite3, struct, subprocess, sys, tempfile, shutil
 ODIR = sys.argv[1] if len(sys.argv) > 1 else '/workspace/.fvsup/oracles'
 here = os.path.dirname(os.path.abspath(__file__))

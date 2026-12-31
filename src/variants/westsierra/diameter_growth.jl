@@ -243,7 +243,7 @@ function dgf!(s::StandState, ::WestSierra)
         bal = pctfrac * ba
         ald = flog(d)
         hoavh = avh > 0f0 ? t.height[i] / avh : 0f0
-        alba = ba > 0f0 ? flog(ba) : 0f0
+        alba = flog0(ba)
         cor = c.dg_cor[isp]
         si = p.sp_site_index[isp]
         conspp = (isp == 4 || isp == 23) ? c.dg_const[isp] : c.dg_const[isp] + cor

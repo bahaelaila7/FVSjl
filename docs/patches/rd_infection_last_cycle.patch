@@ -1,0 +1,26 @@
+diff --git a/rd/rdinit.f b/rd/rdinit.f
+index 76cd0a6..325cdb7 100644
+--- a/rd/rdinit.f
++++ b/rd/rdinit.f
+@@ -554,7 +554,7 @@ C.... dimension of 2 is not related between the 3 arrays.)
+             XMTH(J,I)  = -1.0
+  3300    CONTINUE
+ 
+-         DO 3400 J=1,40
++         DO 3400 J=1,41
+             PROBI(I,J,1) = 0.0
+             PROPI(I,J,1) = 0.0
+             PROBI(I,J,2) = 0.0
+diff --git a/rd/rdinitca.f b/rd/rdinitca.f
+index a518ab9..a7685bc 100644
+--- a/rd/rdinitca.f
++++ b/rd/rdinitca.f
+@@ -571,7 +571,7 @@ C.... dimension of 2 is not related between the 3 arrays.)
+             XMTH(J,I)  = -1.0
+  3300    CONTINUE
+ 
+-         DO 3400 J=1,40
++         DO 3400 J=1,41
+             PROBI(I,J,1) = 0.0
+             PROPI(I,J,1) = 0.0
+             PROBI(I,J,2) = 0.0

@@ -1,0 +1,19 @@
+cmd --keywordfile=s.key
+stop 2 2020
+trees tpa dbh ht
+addtrees 6
+dims
+trees tpa dbh ht cratio crwdth ptbalt bapctile
+evmon
+stop 5 2020
+trees dg htg mort cratio
+stop 1 2030
+trees tpa dbh ht cratio dg htg ptbalt bapctile
+evmon
+species minmort mortmult bftopd maxdbh
+stop 6 2030
+addtrees 2
+trees tpa dbh ht cratio ptbalt bapctile
+run
+finish
+summary

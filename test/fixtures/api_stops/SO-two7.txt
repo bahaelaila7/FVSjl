@@ -1,0 +1,16 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species age plot tcuft mcuft scuft bdft defect ptbalt mgmtcd plotsize bapctile crownwt0 crownwt1 crownwt2 crownwt3 crownwt4 crownwt5 special kutkod
+species spccf spsiteindx spsdi bfmind bftopd bfstmp frmcls bfmeth mcmind mctopd mcstmp mcmeth scfmind scftopd scfstmp baimult htgmult mortmult mortdia1 mortdia2 regdmult reghmult maxdbh minmort maxdbhcd maxht
+evmon
+ffe
+run
+run
+dims
+trees tpa mort dbh dg ht htg crwdth cratio species age plot tcuft mcuft scuft bdft defect ptbalt mgmtcd plotsize bapctile crownwt0 crownwt1 crownwt2 crownwt3 crownwt4 crownwt5 special kutkod
+species spccf spsiteindx spsdi bfmind bftopd bfstmp frmcls bfmeth mcmind mctopd mcstmp mcmeth scfmind scftopd scfstmp baimult htgmult mortmult mortdia1 mortdia2 regdmult reghmult maxdbh minmort maxdbhcd maxht
+evmon
+ffe
+finish
+summary

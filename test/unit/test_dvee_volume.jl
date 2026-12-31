@@ -1,5 +1,6 @@
 # R9 Gevorkiantz '90xDVEE' kernels (volume/NVEL r9vol.f R9VOL, r9init.f R9_MHTS, voleqdef.f R9_EQN). End-to-end coverage vs the
 # strict oracles is test/integration/test_dvee.jl; these pin the kernels' own branches.
+using Test, FVSjl
 @testset "DVEE (R9 Gevorkiantz) kernels" begin
     # R9_EQN binary search (voleqdef.f:2250-2310): identity, surrogate (CS 057→068, NE 998→004), and a code missing from
     # the table ⇒ ERRFLAG + the LAST entry (CS 999, LS 999, NE 999).

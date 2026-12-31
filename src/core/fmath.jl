@@ -15,6 +15,12 @@ const _LIBM = Sys.islinux() ? "libm.so.6" : Base.Math.libm
 # REAL*4 EXP, ALOG and REAL**REAL. powf takes a negative base with a whole exponent, as in the R4D2H woodland cubic `(a+b·D2H^⅓)**3.`, and gives NaN for others.
 @inline fexp(x::Float32) = ccall((:expf, _LIBM), Float32, (Float32,), x)
 @inline flog(x::Float32) = ccall((:logf, _LIBM), Float32, (Float32,), x)
+"""
+`ln(x)`, and 0 where there is nothing yet: a stand without basal area or density, to which a caller has added trees. FVS has this guard in bm/dgf.f:370,
+nc/dgf.f:307, ws/dgf.f:632 and ws/htgf.f:293. It has none in bm/dgf.f:528, ca:387, ci:490, kt:343, oc:385, op:470, pn:470, so:719, tt:520 and wc:437, and
+computes with -Infinity there: growth of 990 inches or NaN (docs/FVS_SOURCE_BUGS.md).
+"""
+@inline flog0(x::Float32) = x > 0f0 ? flog(x) : 0f0
 _sum_in_order(v)::Float32 = foldl(+, v; init = 0f0)          # a REAL*4 sum as a DO loop or SUM() makes it (`sum` regroups 16 terms and more)
 @inline fpow(x::Float32, p::Float32) = ccall((:powf, _LIBM), Float32, (Float32, Float32), x, p)
 

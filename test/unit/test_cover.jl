@@ -13,6 +13,7 @@
 #   cover_cvsum_g16_dump.txt  CVSUMHC icyc ip1 ithn j TXHT PCXHT PROXHT VOLXHT CFBXHT
 
 using Test
+using FVSjl
 
 const _COVER_HERE = @__DIR__
 _cover_parse_e22(s) = Float32(parse(Float64, replace(strip(s), "E" => "e")))

@@ -1,0 +1,28 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+run
+addact 2112 223 40 1 0 999 0 999
+addact 2062 77777
+species htgmult baimult regdmult maxdbh
+run
+addact 2112 77777
+addact 2052 226 60 1 0 99 0 99
+dims
+trees bdft cratio bapctile age tpa mgmtcd
+stop -1 -1
+setevmon myflag 1
+setevmon agmd 4.5
+dims
+trees species mcuft defect age bapctile ptbalt
+stop -1 -1
+ffe
+addact 2062 430 3 200 90
+addtrees 7
+settree wk6 const 0
+settree wk6 const 0.5 2 0
+addact 2072 227 1 -1
+evmon
+finish
+summary

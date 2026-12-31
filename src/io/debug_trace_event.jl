@@ -415,16 +415,14 @@ _dbg_evtstv_on(s) = dbg_any(s) && any(x -> dbg(s, x), ("EVTSTV", "FISHER", "RDCL
 function dbg_evtstv_first!(s)
     _dbg_evtstv_on(s) || return
     c = s.control; ex = c.ev_x; p = s.plot; y = Int(c.cycle_year[1])
-    keep = (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.wk2cut, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age)
+    keep = (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age)
     c.ev_tstv = Dict{String,Float32}(); c.ev_sumf = copy(c.ev_sumf); ex.rows = copy(ex.rows); ex.cutrecs = copy(ex.cutrecs)
     ex.dist = copy(ex.dist); ex.sstv = copy(ex.sstv)
-    fs = s.fire; snags = fs === nothing ? nothing : fs.snags; fs === nothing || (fs.snags = SnagList())      # NSNAG is 0 until GRINCR's FMSDIT (fmsdit.f:135)
     try
-        dbg_evtstv_open!(s, -1, 1); _ev_load_g1!(s, 1, y); c.ev_tstv["SILVAHFT"] = 0f0      # ISILFT is 0 before GRINCR's SILFTY (grincr.f:232)
+        dbg_evtstv_open!(s, -1, 1); _ev_load_first!(s)
         dbg_evtstv_g1!(s, y)
     finally
-        (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.wk2cut, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age) = keep
-        fs === nothing || (fs.snags = snags)
+        (c.ev_tstv, c.ev_tstv_cycle, c.ev_sumf, ex.rows, ex.cur, ex.ifmyr1, ex.salv, ex.cutrecs, ex.bccfsp, ex.cut, ex.dist, ex.sstv, p.computed_age) = keep
     end
     return
 end

@@ -157,7 +157,7 @@ function estb_trace!(s, ba::Float32, fint::Float32)
     # ---- the plots (:446-1461) ----
     first = fill(0.1f0, 2, nsp); gentim = max(fint - 5f0, 0f0); ncount = 0; esb1p = q.esb1; delay = 0f0
     tall = zeros(Float32, nsp); stomlt = ones(Float32, nsp); sumup = zeros(Float32, max(nsp, 6)); itemp = 0; prob1 = q.prob1
-    bw(iev, k2, tm) = es_estime(hist, iev, k2, tm)
+    bw(iev, k2, tm) = es_estime(hist, iev, k2, tm < 0f0 ? NaN32 : tm)      # a disturbance after the tally: FVS stops there (SQRT, estime.f)
     line20(w) = tr && rpt(s, _EB_7020, w.bwb4, w.bwaf, w.regt, w.sqregt, w.sqbwaf)
     since(ip) = ip == 2 ? (unsafe_trunc(Int, q.zmech), q.zmech) : ip == 3 ? (unsafe_trunc(Int, q.zburn), q.zburn) : (idsdat, zharv)
     itpp = 0; newtpp = 0

@@ -196,7 +196,7 @@ function dgf!(s::StandState, ::WestCascades)
             dgdsq = WC_DGDS[jspc, WC_MAPDSQ[jspc, wc_jfor(Int(p.forest_idx))]]
             dds = conspp + WC_DGLD[jspc] * flog(d) + cr * (WC_DGCR[jspc] + cr * WC_DGCRSQ[jspc]) +
                   dgdsq * d * d + WC_DGDBAL[jspc] * bal / flog(d + 1f0) +
-                  WC_DGPCCF[jspc] * pccf + WC_DGHAH[jspc] * relht + WC_DGLBA[jspc] * flog(ba) +
+                  WC_DGPCCF[jspc] * pccf + WC_DGHAH[jspc] * relht + WC_DGLBA[jspc] * flog0(ba) +
                   WC_DGBAL[jspc] * bal + WC_DGBA[jspc] * ba
         end
         dds < -9.21f0 && (dds = -9.21f0)               # shared final clamp (wc/dgf.f:445)

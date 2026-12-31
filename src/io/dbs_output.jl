@@ -1807,9 +1807,7 @@ function _treelist_row(s::StandState, i::Integer, tpa::Float64, mortpa::Float64;
                        cuts1::Bool = false)
     t = s.trees; c = s.coef; pbal = s.density.point_bal
     sp = Int(t.species[i])
-    cw = (_blank_slot(s, sp) && !_has_forest_crwdth(s.variant)) ? t.crown_width[i] :
-         tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i])   # CW = CRWDTH(I) (dbstrls.f/dbscuts.f): forest-grown
-    cw = fixcw_crwdth(s, sp, t.dbh[i], cw)                            # … as the last CWIDTH call's FIXCW left it
+    cw = stored_crwdth(s, i)                                         # CW = CRWDTH(I) (dbstrls.f, dbscuts.f): of the last CWIDTH, whatever has changed since
     # cwidth.f IWHO=0 for EVERY variant (live FVSsn CutList/TreeList CrWidth == forest-grown; the open-grown value was wrong)
     # FVS_TreeList metadata columns (dbstrls.f binds): TreeVal=IMC (mort_code), SSCD=ISPECL (special),
     # PtIndex=ITRE (point), MistCD=IDMR (MISGET; 0 on variants without the MISTOE model), MDefect/BDefect=decoded DEFECT

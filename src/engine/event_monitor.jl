@@ -558,16 +558,6 @@ function _ev_wtba(s::StandState, ba::Float32)
     return (ok ? tad / ba : 0f0, ok ? tah / ba : 0f0)
 end
 
-# SDIBC2/SDIAC2 (sdical.f ZSDI): the Zeide summation Σ (D/10)**1.605·PROB over D ≥ DBHZEIDE, IND1 order.
-function _ev_sdi_zeide(s::StandState)
-    t = s.trees; thr = s.control.dbh_zeide; z = 0f0
-    @inbounds for i in _ind1_order(s)
-        d = t.dbh[i]
-        d >= thr && (z += t.tpa[i] * fpow(d / 10f0, 1.605f0))
-    end
-    return z
-end
-
 # DR016 (dense.f:166-251): Zeide's generalized mean diameter (ΣPROB·D^1.605 over D ≥ DBHSDI, species-major IND1
 # order) / TPROB, ^(1/1.605); 0 with no trees or TPROB 0.
 function _ev_dr016(s::StandState, tprob::Float32)::Float32
@@ -723,6 +713,13 @@ function _ev_icage!(s::StandState)
     return
 end
 
+"EVTSTV(-1) (fvs.f:369), ahead of the first cycle: NSNAG is 0 until GRINCR's FMSDIT (fmsdit.f:135), ISILFT until its SILFTY (grincr.f:232)."
+function _ev_load_first!(s::StandState)
+    fs = s.fire; snags = fs === nothing ? nothing : fs.snags; fs === nothing || (fs.snags = SnagList())
+    try _ev_load_g1!(s, 1, Int(s.control.cycle_year[1])) finally fs === nothing || (fs.snags = snags) end
+    s.control.ev_tstv["SILVAHFT"] = 0f0
+    return
+end
 function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     c = s.control; p = s.plot; g = p.gross_space
     d = c.ev_tstv
@@ -775,7 +772,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     fvscyc == 1 && _ev_icage!(s)
     d["AGECMP"] = Float32(p.computed_age)
     d["SILVAHFT"] = Float32(silvah_forest_type(s))
-    d["BSDI2"] = _ev_sdi_zeide(s)                                              # SDIBC2
+    d["BSDI2"] = stand_sdi_zeide(s)                                              # SDIBC2
     d["BGMD"] = _ev_dr016(s, dn.tprob)                                         # TSTV1(59) = DR016
     d["FISHERIN"] = _ev_fisher(s, dn.tprob)                                   # TSTV1(49) = FISHER(FINDX)
     d["SMR"] = _ev_smr(s)                                                      # TSTV1(34)
@@ -791,7 +788,7 @@ function _ev_load_g1!(s::StandState, fvscyc::Int, yr::Int)
     _ev_scan_uses!(s)
     ex.ifmyr1 = Int32(-1)                                                      # FMSDIT (grincr.f:230): IFMYR1 = −1
     ex.salv = nothing                                                          # this cycle's CUTS runs FMSALV afresh
-    empty!(ex.cutrecs); ex.wk2cut = nothing                                    # cuts.f:356-357 WK3 = 0 at every CUTS
+    empty!(ex.cutrecs)                                                          # cuts.f:356-357 WK3 = 0 at every CUTS
     :BCCFSP in ex.uses && (ex.bccfsp = _ev_reldsp(s))
     ex.cut = false                                                             # cuts.f:324 zeroes the removal dists
     @views fill!(ex.dist[:, 7:11], 0f0); @views fill!(ex.dist[:, 13], 0f0)
@@ -862,7 +859,7 @@ function _ev_load_g2!(s::StandState, rem)
     d["RBDFT"] = rb / g; d["RSCUFT"] = rs / g
     d["ASDIMAX"] = sdical_xmax(s)                                            # ATSDIX (grincr.f:332)
     d["ASDI"] = stand_sdi_reineke(s)                                           # SDIAC
-    d["ASDI2"] = _ev_sdi_zeide(s)                                              # SDIAC2
+    d["ASDI2"] = stand_sdi_zeide(s)                                              # SDIAC2
     d["ARDEN"] = _ev_rden(d["ABA"], dn.rmsqd)
     haskey(sf, :cuft_vol)       && (d["ATCUFT"] = (sf[:cuft_vol] - rc) / g)
     haskey(sf, :merch_cuft_vol) && (d["AMCUFT"] = (sf[:merch_cuft_vol] - rm) / g)
@@ -2021,7 +2018,7 @@ function _ev_spmcdbh(ctx::EventCtx, x::Vector{Float32})::Float32
         (jp > 0 && jp != pid) && (lincl = false)
         (lincl && (K == 0 || K == imc) && d >= xldbh && d < xhdbh && h >= xlht && h < xhht) || continue
         # evldx.f:306-318: TPA = PROB, or WK2 (dead; 0 in cycle 1), WK4 (cut), PROB of a DMR > 0 record (infected)
-        tpa = cut ? ex.cutrecs[r].tpa : dead ? (fvscyc <= 1 ? 0f0 : _ev_wk2(s, r)) : t.tpa[r]
+        tpa = cut ? ex.cutrecs[r].tpa : dead ? (fvscyc <= 1 ? 0f0 : t.mort_pa[r]) : t.tpa[r]
         idmi && (cut ? ex.cutrecs[r].dmr : _ev_misget(s, r)) == 0 && (tpa = 0f0)
         jp > 0 && (tpa = tpa * pins)
         sump += tpa
@@ -2112,29 +2109,6 @@ function ev_cut_records!(s::StandState, wk3::AbstractVector{Float32})
     end
     return
 end
-
-# CUTS's WK2 (cuts.f:1604/1686): each DO 1700 pass zeroes it and stores PREM·CFV of every record it cuts; TREMOV carries
-# it through CUTS's TREDEL, and the phase-2 SPMCDBH dead option reads it as "TPA" (evldx.f:309-313). MEASURED FVSsn_up:
-# SPMCDBH(1,…,1) forced into phase 2 in a THINBBA year = 36.34 vs 46.43 in phase 1. `nothing` unless SPMCDBH is used.
-function ev_wk2cut_start!(s::StandState)
-    ex = s.control.ev_x
-    :SPMCDBH in ex.uses || return nothing
-    w = ex.wk2cut
-    w === nothing && (w = ex.wk2cut = Float32[])
-    resize!(w, s.trees.n); fill!(w, 0f0)
-    return w
-end
-
-# TREMOV (tremov.f:111-114,154-157) swaps WK2 of the moved and the deleted record.
-function ev_wk2_move!(ex, iv::Int, ir::Int)
-    w = ex.wk2cut
-    (w !== nothing && iv <= length(w) && ir <= length(w)) && ((w[iv], w[ir]) = (w[ir], w[iv]))
-    return
-end
-
-# WK2(I) as SPMCDBH's dead option reads it (evldx.f:309-313): the previous cycle's per-record mortality (MortPA),
-# or — after this cycle's CUTS ran a thinning — the removal priorities CUTS left in WK2 (cuts.f:1017-1102).
-_ev_wk2(s::StandState, i::Int) = (w = s.control.ev_x.wk2cut; w === nothing ? s.trees.mort_pa[i] : (i <= length(w) ? w[i] : 0f0))
 
 # One-argument intrinsics (algkey.f opcodes 22-34) and the functions of several arguments (opcodes 101NN-135NN; NN = the
 # argument count ALGCMP counts). RANN (opcode 900) is a variable: a fresh draw each time it is loaded.

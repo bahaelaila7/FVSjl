@@ -192,7 +192,9 @@ end
     return cw
 end
 
-"The CRWDTH(I) a consumer reads: the stored CWIDTH value when set, else computed from the record's current dims."
-@inline stored_crwdth(s::StandState, i::Integer) =
-    s.trees.crown_width[i] > 0f0 ? s.trees.crown_width[i] :
-    tree_crwdth(s, Int(s.trees.species[i]), s.trees.dbh[i], s.trees.height[i], s.trees.crown_pct[i])
+"The CRWDTH(I) a consumer reads: the stored CWIDTH value when set, else computed from the record's current dims (0 with a FIXCW multiplier of 0)."
+@inline function stored_crwdth(s::StandState, i::Integer)
+    t = s.trees; t.crown_width[i] > 0f0 && return t.crown_width[i]
+    sp = Int(t.species[i])
+    return fixcw_crwdth(s, sp, t.dbh[i], tree_crwdth(s, sp, t.dbh[i], t.height[i], t.crown_pct[i]))
+end

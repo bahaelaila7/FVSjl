@@ -14,6 +14,7 @@
 # only through glibc logf/expf/powf and gfortran's (x²)² integer-fourth-power rounding.
 
 using Test
+using FVSjl
 
 @testset "ON — per-tree volume (ZAK/HONER + Mowraski) dump-replay bit-exact vs FVSon_g16" begin
     _h2f(h) = reinterpret(Float32, parse(UInt32, h; base = 16))

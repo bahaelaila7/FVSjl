@@ -1,0 +1,41 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop 2 -1
+svsdims
+svs
+settree dg mul 1.25 2 0
+stop 4 2044
+addact 2124 98 0 1.2
+setspecies bftopd const 8 1 0
+stand
+codes
+stop 5 2044
+setspecies scfmind const 11 2 1
+addact 2104 430 3 200 90
+stop 2 -1
+svsdims
+svs
+stand
+codes
+addact 2094 224 60 0.9 0 999 0 999
+stop 3 2064
+addact 2074 223 40 1 0 999 0 999
+settree tpa mul 0.8 2 1
+setspecies spsiteindx const 70 1 1
+addtrees 7
+stop 1 2074
+settree cratio const 45 2 1
+trees tpa dbh ht cratio dg htg mort
+evmon
+stand
+codes
+stop 2 -1
+dims
+trees id bapctile mort tcuft ht species
+addact 2124 228 0 5 1 0 0 0
+addact 2104 228 8 20 0.5 0 0 0
+trees tpa dbh ht cratio dg htg mort
+finish
+summary

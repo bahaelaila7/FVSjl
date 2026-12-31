@@ -1,0 +1,33 @@
+cmd --keywordfile=s.key
+stop 7 -1
+dims
+codes
+stop -1 -1
+addact 2075 430 3 200 90
+settree dbh add 0.3 2 0
+addtrees 3
+stand
+codes
+setspecies bftopd const 8 1 0
+stop 4 2025
+stand
+codes
+stop 4 2035
+addact 2075 77777
+dims
+trees age ht htg defect bdft plotsize
+trees tpa dbh ht cratio dg htg mort
+stop 4 2045
+stand
+codes
+addact 2085 224 150 0.9 0 999 0 999
+stop 4 2055
+evmon
+ffe
+settree wk6 const 0
+settree wk6 const 0.5 2 1
+addact 2055 227 1 -1
+dims
+trees kutkod age species bapctile scuft special
+finish
+summary

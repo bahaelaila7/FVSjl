@@ -1,0 +1,180 @@
+diff --git a/ca/esuckr.f b/ca/esuckr.f
+index df2e891..714625d 100644
+--- a/ca/esuckr.f
++++ b/ca/esuckr.f
+@@ -301,6 +301,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/canada/bc/esuckr.f b/canada/bc/esuckr.f
+index 9bf12fa..78c4d05 100644
+--- a/canada/bc/esuckr.f
++++ b/canada/bc/esuckr.f
+@@ -273,6 +273,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/canada/on/esuckr.f b/canada/on/esuckr.f
+index 7947529..dca8dc9 100644
+--- a/canada/on/esuckr.f
++++ b/canada/on/esuckr.f
+@@ -278,6 +278,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/ci/esuckr.f b/ci/esuckr.f
+index 8a49bc8..8b4289a 100644
+--- a/ci/esuckr.f
++++ b/ci/esuckr.f
+@@ -338,6 +338,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/cr/esuckr.f b/cr/esuckr.f
+index e020fe4..02bdb68 100644
+--- a/cr/esuckr.f
++++ b/cr/esuckr.f
+@@ -320,6 +320,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/em/esuckr.f b/em/esuckr.f
+index b2676c6..d854ef7 100644
+--- a/em/esuckr.f
++++ b/em/esuckr.f
+@@ -277,6 +277,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/estb/esuckr.f b/estb/esuckr.f
+index 7210d66..8f5a93a 100644
+--- a/estb/esuckr.f
++++ b/estb/esuckr.f
+@@ -330,6 +330,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/metric/cr/esuckr.f b/metric/cr/esuckr.f
+index 30f2a18..1a49616 100644
+--- a/metric/cr/esuckr.f
++++ b/metric/cr/esuckr.f
+@@ -307,6 +307,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/metric/estb/esuckr.f b/metric/estb/esuckr.f
+index 57814ee..f35994b 100644
+--- a/metric/estb/esuckr.f
++++ b/metric/estb/esuckr.f
+@@ -237,6 +237,7 @@ C
+       IESTAT(ITRN)=0
+ 	PTBALT(ITRN)=0.
+ 	IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+ 	CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/metric/strp/esuckr.f b/metric/strp/esuckr.f
+index 94694e8..d86e28a 100644
+--- a/metric/strp/esuckr.f
++++ b/metric/strp/esuckr.f
+@@ -313,6 +313,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/metric/wc/esuckr.f b/metric/wc/esuckr.f
+index 3a292fe..f8a4f87 100644
+--- a/metric/wc/esuckr.f
++++ b/metric/wc/esuckr.f
+@@ -277,6 +277,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/strp/esuckr.f b/strp/esuckr.f
+index 1f8f608..c2c491e 100644
+--- a/strp/esuckr.f
++++ b/strp/esuckr.f
+@@ -326,6 +326,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/tt/esuckr.f b/tt/esuckr.f
+index 916e38d..335c69d 100644
+--- a/tt/esuckr.f
++++ b/tt/esuckr.f
+@@ -317,6 +317,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/ut/esuckr.f b/ut/esuckr.f
+index 5cd6a6f..50ed12f 100644
+--- a/ut/esuckr.f
++++ b/ut/esuckr.f
+@@ -290,6 +290,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG
+diff --git a/wc/esuckr.f b/wc/esuckr.f
+index 36a8cb3..bef3d32 100644
+--- a/wc/esuckr.f
++++ b/wc/esuckr.f
+@@ -290,6 +290,7 @@ C
+       IESTAT(ITRN)=0
+       PTBALT(ITRN)=0.
+       IDTREE(ITRN)=10000000+ICYC*10000+ITRN
++      CALL RDESTB (ITRN,PROB(ITRN))
+       CALL MISPUTZ(ITRN,0)
+ C
+       ABIRTH(ITRN)=ISHAG

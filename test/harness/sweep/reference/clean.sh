@@ -5,6 +5,7 @@
 # clean_guards.patch: places that FVS reads outside an array (a disease type or an index on a card that is out of range), and WK6 as HTGSTP finds it.
 # FVSjl has to be equal to this program without the rules of unset.tsv. For the comparison only. Run it with `ulimit -s unlimited`.
 H=$(realpath "$1"); O=$(realpath -m "$2"); shift 2; HERE=$(cd "$(dirname "$0")" && pwd); D=${BASE:-/workspace/.fvsup/tmp/repaired1229}; T=/workspace/.fvsup/tmp/strict; mkdir -p $O; ulimit -c 0
+[ ! -f $O/patches.txt ] || cmp -s $H/patches.txt $O/patches.txt || { echo "$O has programs with other patches: use a new folder"; exit 1; }; cp $H/patches.txt $O/ || exit 1
 G=$(mktemp -d)
 for p in $(sed -n 's#^+++ b/##p' $HERE/clean_guards.patch); do mkdir -p $G/$(dirname $p); if [ -f $H/f/$p ]; then tr -d '\r' < $H/f/$p; else tr -d '\r' < $D/src/$p; fi > $G/$p; done
 patch -s -p1 -d $G < $HERE/clean_guards.patch || exit 1

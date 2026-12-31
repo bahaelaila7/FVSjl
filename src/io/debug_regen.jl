@@ -328,7 +328,7 @@ function estab_trace_plot!(s, T::EstabTrace, nn::Int, iprep::Int, new::Bool, ems
         rptl(s, _ld(T, "XESMLT = "), _xesmlt(s))
     end
     z = _et_z(s); d = iprep == 2 ? z[1] : iprep == 3 ? z[2] : Float32(T.idsdat)
-    T.time = Float32(T.kdt) + 1f0 - d; iev = unsafe_trunc(Int, d); w = es_estime(s.estab.bw_hist, iev, T.kdt, T.time)
+    T.time = Float32(T.kdt) + 1f0 - d; iev = unsafe_trunc(Int, d); w = es_estime(s.estab.bw_hist, iev, T.kdt, T.time < 0f0 ? NaN32 : T.time)      # a disturbance after the tally: FVS stops here (SQRT, estime.f)
     rpt(s, _et(T, _ET_7010), T.time, iev)
     rpt(s, _et(T, _ET_7020), w.bwb4, w.bwaf, w.regt, w.sqregt, w.sqbwaf)
     rpt(s, _et(T, _ET_7015), emsqr)

@@ -2,30 +2,10 @@
 # test/fixtures/api/scripts is a sequence of API calls (test/helpers/api_script.jl); the golden <v>_<script>.txt.gz has what the calls returned
 # and what the run wrote (make_goldens.py).
 using Test, FVSjl
-using SHA: sha1
-import SQLite, DBInterface
 include(joinpath(@__DIR__, "..", "helpers", "api_script.jl"))
+include(joinpath(@__DIR__, "..", "helpers", "api_goldens.jl"))
 
 const _API_FX = joinpath(@__DIR__, "..", "fixtures", "api")
-_api_sha(t) = first(bytes2hex(sha1(codeunits(t))), 10)
-_api_short(l) = (w = split(l, ' '); length(w) <= 8 ? String(l) : join((w[1:3]..., length(w) - 3, _api_sha(join(w[4:end], ' '))), ' '))
-function _api_files(d)
-    out = String[]
-    for f in sort(readdir(d))
-        splitext(f)[2] in (".sum", ".out", ".trl") || continue
-        t = String(Char.(read(joinpath(d, f))))
-        t = replace(t, r"\d\d-\d\d-\d{4}|\d\d:\d\d:\d\d|RV:\S+|VERSION (?:ON \()?[0-9a-f]{8}" => "#")
-        ls = String.(rstrip.(isspace, split(t, '\n')))
-        push!(out, "file $f $(length(ls)) $(_api_sha(String(UInt8.(collect(join(ls, '\n'))))))"); endswith(f, ".sum") && append!(out, ls)
-    end
-    db = joinpath(d, "out.db"); isfile(db) || return out                    # the rows of FVS_Summary2, its numbers as the bits of a double
-    con = SQLite.DB(db); w(x) = x isa AbstractString ? String(x) : x === missing ? "null" : string(reinterpret(UInt64, Float64(x)); base = 16, pad = 16)
-    for n in [String(r.name) for r in DBInterface.execute(con, "select name from sqlite_master where name like 'FVS_Summary2%' and type = 'table'")]
-        append!(out, [join((n, (w(x) for x in collect(r)[2:end])...), ' ') for r in DBInterface.execute(con, "select * from $n order by rowid")])
-    end
-    close(con)
-    return out
-end
 function _api_case(v, script)
     mktempdir() do d
         for f in readdir(_API_FX)
@@ -37,8 +17,6 @@ function _api_case(v, script)
         end
     end
 end
-_api_keep(l) = l != " Not yet implemented" && !isempty(l)
-
 @testset "API: attributes, activities and added trees against FVS<v>.so" begin
     FVSjl._CASE_UUID[] = true                                             # CaseID in the form FVS gives it, as in the shared library
     try

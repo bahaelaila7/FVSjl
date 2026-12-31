@@ -60,23 +60,6 @@ default (D cap 19); most species a constant BARK1; sp19/22 BARK1+BARK2/D. Clampe
     return br
 end
 
-"""IE aspen large-tree diameter growth (ie/dgfasp.f, Utah). Returns ASPDG = ln(DDS-equivalent)."""
-@inline function ie_dgfasp(d::Float32, cr::Float32, bark::Float32, si::Float32, rmsqd::Float32, ba::Float32)
-    xsite = si
-    rel = d / rmsqd
-    aspcr = cr / 10f0
-    # gfortran single-precision libm throughout: real-exponent ** ⇒ powf (incl. **0.5 — measured: gfortran-16 -O0
-    # emits powf, not sqrtf), EXP ⇒ expf, ALOG ⇒ logf (FMath fpow/fexp/flog).
-    pot = (0.4755f0 - 3.8336f-6 * fpow(d, 4.1488f0)) + (4.510f-2 * aspcr * fpow(d, 0.67266f0))
-    pot <= 0f0 && (pot = 0.01f0)
-    fofr = 1.07528f0 * (1f0 - fexp(-1.89022f0 * rel))
-    gofad = 2.1963f-1 * fpow(rmsqd + 1f0, 0.73355f0)
-    baact = ba >= 310f0 ? 305f0 : ba
-    valmod = 1f0 - fexp(-fofr * gofad * fpow((310f0 - baact) / 310f0, 0.5f0))
-    predgr = pot * valmod * (0.48630f0 + 0.01258f0 * xsite)
-    return flog(2f0 * d * bark * predgr + predgr * predgr)
-end
-
 """IE per-stand DG setup (ie/dgf.f ENTRY DGCONS): fill calib.dg_const (DGCON) + calib.atten (ATTEN)."""
 function ie_dgcons!(s::StandState)
     c = s.calib; ctl = s.control; p = s.plot
@@ -178,7 +161,7 @@ function dgf!(s::StandState, ::InlandEmpire)
             # aspen logic from Utah (DGFASP)
             bark = ie_bratio(sp, d)
             cr = Float32(t.crown_pct[i])                 # NOTE: ICR (percent), NOT *0.01
-            aspdg = ie_dgfasp(d, cr, bark, si, rmsqd, ba)
+            aspdg = dgfasp(d, cr, bark, si, rmsqd, ba)
             D && dbg_dgfasp(s, d, cr, bark, si, rmsqd, ba, aspdg)
             xcr = cr
             dds = aspdg + flog(ctl.dg_cor2[sp]) + c.dg_cor[sp]

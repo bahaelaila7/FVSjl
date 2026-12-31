@@ -13,21 +13,6 @@
 
 const CI_NSP = 19
 
-"""CI aspen large-tree DG (ci/dgfasp.f, shared Utah form — identical to `_em_dgfasp`).
-Returns ASPDG = ln(DDS-equivalent). `cr` = raw crown pct (÷10 → ASPCR inside); `rmsqd` = stand QMD."""
-@inline function ci_dgfasp(d::Float32, cr::Float32, bark::Float32, si::Float32, rmsqd::Float32, ba::Float32)
-    rel = rmsqd > 0f0 ? d / rmsqd : 0f0
-    aspcr = cr / 10f0
-    pot = (0.4755f0 - 3.8336f-6 * fpow(d, 4.1488f0)) + (4.510f-2 * aspcr * fpow(d, 0.67266f0))
-    pot <= 0f0 && (pot = 0.01f0)
-    fofr = 1.07528f0 * (1f0 - fexp(-1.89022f0 * rel))
-    gofad = 2.1963f-1 * fpow(rmsqd + 1f0, 0.73355f0)
-    baact = ba >= 310f0 ? 305f0 : ba
-    valmod = 1f0 - fexp(-fofr * gofad * fpow((310f0 - baact) / 310f0, 0.5f0))
-    predgr = pot * valmod * (0.48630f0 + 0.01258f0 * si)
-    return flog(2f0 * d * bark * predgr + predgr * predgr)
-end
-
 function ci_dgcons!(s::StandState)
     c = s.calib; ctl = s.control; p = s.plot
     icindx = Int(p.habitat_input); ifor = Int(p.forest_idx)
@@ -85,7 +70,7 @@ function dgf!(s::StandState, ::CentralIdaho)
     wk2 = view(s.scratch.wk, 2, :)
     relden = p.relative_density
     ba = p.basal_area
-    logba = ba > 0f0 ? flog(ba) : 0f0
+    logba = flog0(ba)
     rmsqd = s.calib.cur_rmsqd >= 0f0 ? s.calib.cur_rmsqd : p.qmd   # DENSE RMSQD (dense.f:250); #195: current RMSQD during DGSCOR calibration (aspen DGFASP)
     nb = ppe_dds(s, s.variant)                    # PPE NBDENEFF (ppe_density.jl)
     D = dbg(s, "DGF"); ord = dbg_ord(s, D)
@@ -107,7 +92,7 @@ function dgf!(s::StandState, ::CentralIdaho)
         pbal = (1f0 - t.crown_ratio[i] / 100f0) * ptba
         if sp == 13
             cr = Float32(t.crown_pct[i]); bark = ci_bratio(sd, sp, d)
-            aspdg = ci_dgfasp(d, cr, bark, si, rmsqd, ba)
+            aspdg = dgfasp(d, cr, bark, si, rmsqd, ba)
             D && dbg_dgfasp(s, d, cr, bark, si, rmsqd, ba, aspdg)
             cor2 = ctl.dg_cor2[sp] > 0f0 ? ctl.dg_cor2[sp] : 1f0
             dds = aspdg + flog(cor2) + c.dg_cor[sp]

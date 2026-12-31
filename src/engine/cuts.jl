@@ -158,7 +158,7 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     t = s.trees; d = s.density
     # The driver's early compaction (cuts!, ahead of grow_cycle!'s start-of-cycle DENSE emulation): remember the slot-indexed
     # PTBALT of the last DENSE, which FVS leaves untouched by TREDEL/TREMOV (grow_cycle! restores it after its own density).
-    if save_ptbal && d.ptbal_stale_n == 0
+    if save_ptbal && d.ptbal_stale_n < 0
         n = t.n; any = false
         @inbounds for i in 1:n; t.tpa[i] <= 1f-10 && (any = true; break); end
         if any && n <= length(d.point_bal)
@@ -177,7 +177,7 @@ function cuts_entry_tredel!(s::StandState; save_ptbal::Bool = false)
     _dub_stash_trim!(s, dl)                                  # the DO-220 stash follows its records (_record_move_hook)
     _trim_crown_bypass!(s)
     t.n < n0 && mr_ifst!(s)                                  # cuts.f:276
-    if save_ptbal && d.ptbal_stale_n > 0 && t.n < n0
+    if save_ptbal && d.ptbal_stale_n >= 0 && t.n < n0
         resize!(d.pct_stale, t.n); copyto!(d.pct_stale, 1, t.crown_ratio, 1, t.n)
     end
     t.n < n0 && (d.ind_resorted = true)                      # cuts.f:301-302 IND re-sort after an IVAC>0 TREDEL
@@ -1006,7 +1006,7 @@ function _cuts_pctile_removals!(s::StandState)
     s.control.fia_nvb && fiavbc_removals!(s, ind, wk3, prem2)   # cuts.f:1694-1701 WK8-WK15 + :1792-1808 PCTILE
     mr_cut_comp!(s, wk3, prem2)
     _ev_removal_dists!(s, ind, wk3, prem2)          # DBHDIST attributes 7-10, 13 (cuts.f:1772-1820) from the same WK5/WK7/WK6
-    dbg_wk4!(s, i -> i <= length(wk3) ? wk3[i] : 0f0, 3000)                     # grincr.f:306-308
+    dbg_wk4!(s, i -> i <= length(wk3) ? wk3[i] : 0f0)                     # grincr.f:306-308
     ev_cut_records!(s, wk3)                         # SPMCDBH cut option: WK4 = WK3 on the post-TREDEL slots (grincr.f:306)
     return (tpa = a, cuft = b, mcuft = m, scuft = sc, bdft = bf)
 end
@@ -1025,7 +1025,6 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
     wk3 = s.control.ev_wk3
     wk6 = api_wk6(s)
     wk6 === nothing || pretend || fill!(view(wk6, 1:Int(t.n)), 0f0)      # cuts.f:1606
-    wk2 = ev_wk2cut_start!(s)                              # DO 1700 zeroes WK2(IT) for every record (cuts.f:1604)
     @inbounds for i in eachindex(order)
         it = Int(order[i])
         prob = t.tpa[it]
@@ -1044,7 +1043,6 @@ function _cuts_do1700!(s::StandState, wk4::Vector{Float32}; pretend::Bool = fals
         pretend && continue                               # cuts.f:1675
         t.yard_loss[it] = prem <= 0f0 ? 0f0 : t.yard_loss[it] / prem   # cuts.f:1680-1684
         it <= length(wk3) && (wk3[it] = prem)             # WK3 (cuts.f:1688)
-        wk2 === nothing || (wk2[it] = prem * t.cuft_vol[it])   # WK2(IT)=PREM*CFV(IT) (cuts.f:1686), SPMCDBH dead in phase 2
         wk6 === nothing || (wk6[it] = _cut_prem2(s, it, prem) * t.bdft_vol[it])   # cuts.f:1685, :1691
         _log_cut!(s, t, it, prem)                         # ESTUMP (cuts.f:1713), in removal order
         dbg_cuts_tree!(s, it)
