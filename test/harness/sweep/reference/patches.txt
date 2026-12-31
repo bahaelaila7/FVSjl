@@ -130,3 +130,6 @@ metric_autoestb_units
 metric_dbssumry_east_insert
 clauestb_tph
 dbsclsum_metric_insert
+vols_merch_volume_bc_on
+evtstv_on_mai
+cuts_minharv_bc_on

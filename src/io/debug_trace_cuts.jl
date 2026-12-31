@@ -113,13 +113,13 @@ function _dbg_cuts_loop!(s, x::DbgCuts, todo, trees::Float32, D::Bool)
 end
 "cuts.f:1535-1564"
 function _dbg_cuts_min!(s, x::DbgCuts, q::_CutsLoc, trees::Float32, D::Bool)
-    x.tcut = q.tcut; t = s.trees; c = s.control; n = t.n; met = _metric_variant(s.variant)      # MCFV = SCFV = 0 there
+    x.tcut = q.tcut; t = s.trees; c = s.control; n = t.n
     if q.tcut > 0f0
         rem = trees - q.tcut
         if rem > 0f0 && rem < 0.01f0
             for i in 1:n
                 w = x.wk4[i]; w > 0f0 || continue
-                q.cfcut += w * t.cuft_vol[i]; met || (q.cmcut += w * t.merch_cuft_vol[i]; q.sccut += w * t.saw_cuft_vol[i]); q.bfcut += w * t.bdft_vol[i]
+                q.cfcut += w * t.cuft_vol[i]; q.cmcut += w * t.merch_cuft_vol[i]; q.sccut += w * t.saw_cuft_vol[i]; q.bfcut += w * t.bdft_vol[i]
                 q.bacut += w * t.dbh[i] * t.dbh[i] * _BA_PER_TREE; q.tcut += w; x.wk4[i] = 0f0
             end
         end
@@ -487,7 +487,7 @@ function _dbg_cuts_1100!(s, x::DbgCuts, q::_CutsLoc, icflag::Int, ctc, wk2, lno,
         end
         wk4[it] -= prem; x.yrd[it] += prem * q.prlost
         q.cfcut += prem * t.cuft_vol[it]; q.bfcut += prem * y * t.bdft_vol[it]
-        _metric_variant(s.variant) || (q.cmcut += prem * y * t.merch_cuft_vol[it]; q.sccut += prem * y * t.saw_cuft_vol[it])
+        q.cmcut += prem * y * t.merch_cuft_vol[it]; q.sccut += prem * y * t.saw_cuft_vol[it]
         q.bacut += prem * d * d * _BA_PER_TREE; q.tcut += prem; this += prem
         D && rpt(s, "(' IT=',I4,' TOTCUT=',F10.3,' CUT=',F10.3,' WK4(IT)=',F8.3,' CUTEFF=',F8.3,' PREM=',F8.3,' PRLOST=',F5.3,' PRDSNG=',F5.3/8X," *
                     "' CFCUT=',F9.2,' BFCUT=',F9.2,' DSNG=',F7.2,' SSNG=',F7.2,' CTCRWN=',F7.2,' YRDLOS=',F10.5)",

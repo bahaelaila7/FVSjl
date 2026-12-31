@@ -209,7 +209,7 @@ function fvsstd_write!(s, iwho::Int, icyc::Int)
     function line(r, i, tid, p, dp, dg, bal, pd, ph)
         x = _trl_values(s, r, i, tid, p, dp, dg, bal, met); k = met ? FT3_TO_M3 : 1f0
         nm = met ? _nint32(Float32(t.norm_ht[i] + 5) * 0.01f0 * FT_TO_M) : (Int(t.norm_ht[i]) + 5) ÷ 100
-        a, b = east ? (t.prev_merch[i], t.prev_saw[i]) : (t.prev_cuft[i], v isa Ontario ? 0f0 : t.prev_merch[i])     # ON's VOLS leaves MCFV 0: the merchantable volume is WK1
+        a, b = east ? (t.prev_merch[i], t.prev_saw[i]) : (t.prev_cuft[i], t.prev_merch[i])
         vol = met ? x[19:21] : east ? x[20:22] : (x[19] * k, x[20] * k, x[22])
         ffmt(io, p < 9999.9995f0 && dp < 9999.9995f0 ? _FST_FMT : _FST_FMT_BIG, x[1:6]..., r[8], x[8:18]..., vol..., x[end-2:end]..., met ? pd * IN_TO_CM : pd,
              met ? ph * FT_TO_M : ph, a * k, b * k, met ? t.prev_bdft[i] * FT3_TO_M3 : t.prev_bdft[i], x[end-2], x[end-1], t.yard_loss[i], nm, t.birth_age[i], r[28])

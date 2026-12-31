@@ -146,7 +146,6 @@ function mr_ontcur!(s, ind, prob = s.trees.tpa)
 end
 
 # VOLS' species sums of the current volumes (vols.f, record order): total and merchantable cubic, sawlog cubic, board feet.
-# BC/ON: MCFV and SCFV are never loaded; their merchantable sum is Σ WK1·P (canada/{bc,on}/vols.f).
 function mr_vols_comp!(s)
     m = _mrep(s); m === nothing && return
     t = s.trees; n = t.n; ord = s.control.lorgvols ? (1:0) : (1:n)          # DO 200 I=ILOW,IHI; organon/vols.f:277: ORGVOLS trees skip the species sums
@@ -176,9 +175,8 @@ function mr_cut_comp!(s, wk3::AbstractVector{Float32}, prem2::AbstractVector{Flo
     m.comp[:tt] = _comp(s, _spsum(i -> wk3[i], s, cut), n)
     m.comp[:tv] = _comp(s, _spsum(i -> wk3[i] * t.cuft_vol[i], s, cut), n)
     m.comp[:br] = _comp(s, _spsum(i -> prem2[i] * t.bdft_vol[i], s, cut), n)
-    met = _metric_variant(s.variant)                                      # MCFV and SCFV stay 0 in the metric builds
-    m.comp[:mr] = _comp(s, _spsum(i -> met ? 0f0 : prem2[i] * t.merch_cuft_vol[i], s, cut), n)
-    m.comp[:sr] = _comp(s, _spsum(i -> met ? 0f0 : prem2[i] * t.saw_cuft_vol[i], s, cut), n)
+    m.comp[:mr] = _comp(s, _spsum(i -> prem2[i] * t.merch_cuft_vol[i], s, cut), n)
+    m.comp[:sr] = _comp(s, _spsum(i -> prem2[i] * t.saw_cuft_vol[i], s, cut), n)
     m.comp[:rt_sum] = _NO_COMP
     m.samp = _spsum(i -> t.tpa[i], s, ord)                                # SPCRES, used after TREDEL (cuts.f:1848)
     return
@@ -206,12 +204,12 @@ end
 # The current volume distributions (fvs.f:244-251, gradd.f:316-323: OCVCUR, OBFCUR, OMCCUR, OSCCUR), then EXTREE.
 function mr_volcur!(s, ind)
     m = _mrep(s); m === nothing && return
-    t = s.trees; n = t.n; met = _metric_variant(s.variant)
+    t = s.trees; n = t.n
     v(f) = Float32[f[i] * t.tpa[i] for i in 1:n]
     _dist!(s, 4, n, ind, v(t.cuft_vol), t.dbh)
     _dist!(s, 6, n, ind, v(t.bdft_vol), t.dbh)
-    _dist!(s, 5, n, ind, met ? zeros(Float32, n) : v(t.merch_cuft_vol), t.dbh)
-    _dist!(s, 12, n, ind, met ? zeros(Float32, n) : v(t.saw_cuft_vol), t.dbh)
+    _dist!(s, 5, n, ind, v(t.merch_cuft_vol), t.dbh)
+    _dist!(s, 12, n, ind, v(t.saw_cuft_vol), t.dbh)
     return
 end
 

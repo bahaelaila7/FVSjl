@@ -1,0 +1,11 @@
+--- a/metric/vbase/disply.f
++++ b/metric/vbase/disply.f
+@@ -540,7 +540,7 @@
+       IF (ITABLE(3).EQ.1) J=0
+       CALL GROHED (JOSTND)
+       CALL LBSPLW (JOSTND)
+-      CALL SUMOUT (IOSUM,20,0,JOSTND,J,I,IKNT,MGMID,NPLT,SAMWT,
++      CALL SUMOUT (IOSUM,22,0,JOSTND,J,I,IKNT,MGMID,NPLT,SAMWT,
+      &ITITLE,IPTINV)
+       CALL OPLIST (.FALSE.,NPLT,MGMID,ITITLE)
+ C----------

@@ -195,10 +195,8 @@ end
     @inbounds begin
         d = t.dbh[it]
         k.cfcut += prem * t.cuft_vol[it]
-        if !_metric_variant(s.variant)                  # bc/vols.f:167, on/vols.f: the merchantable volume is WK1; MCFV and SCFV stay 0
-            k.cmcut += prem * y * t.merch_cuft_vol[it]
-            k.sccut += prem * y * t.saw_cuft_vol[it]
-        end
+        k.cmcut += prem * y * t.merch_cuft_vol[it]
+        k.sccut += prem * y * t.saw_cuft_vol[it]
         k.bfcut += prem * y * t.bdft_vol[it]
         k.bacut += prem * d * d * 0.005454154f0
         k.tcut  += prem; k.this += prem; k.cutall += prem
@@ -480,7 +478,9 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     # PASS 1 — MINHARV (cuts.f:400), which CUTS reads before its DO 1400 loop.
     cc = s.control
     @inbounds for act in acts
-        if act.icflag == Int32(200)        # MINHARV (cuts.f:400): set the harvest-minimum thresholds
+        if act.icflag == Int32(200) && _metric_variant(s.variant)       # the card of BC and ON has four fields in this order (docs/patches/cuts_minharv_bc_on.patch)
+            (cc.cf_min, cc.bf_min, cc.ba_min, cc.tcf_min) = act.params
+        elseif act.icflag == Int32(200)    # MINHARV (cuts.f:400): set the harvest-minimum thresholds
             cc.ba_min = act.params[1]; cc.tcf_min = act.params[2]; cc.cf_min = act.params[3]
             if s.variant isa Union{Southern,CentralStates,LakeStates,Northeast} || cc.fia_nvb      # SCFMIN stays 0 elsewhere
                 cc.scf_min = act.params[4]
@@ -575,7 +575,7 @@ function _cuts!(s::StandState; fint::Float32 = 5f0)
     @inbounds for i in eachindex(prob0); t.tpa[i] = prob0[i]; end
     tcut_pos = k.tcut > 0f0                                 # cuts.f:1531 IF(TCUT.LE.0.0) GO TO 1950
     if tcut_pos
-        _cuts_trivial_remainder!(k, t, wk4, trees0, _metric_variant(s.variant))         # cuts.f:1532-1553
+        _cuts_trivial_remainder!(k, t, wk4, trees0)         # cuts.f:1532-1553
         # MINHARV (cuts.f:1566-1591): the CUTS-wide trial sums against the harvest minimums (0 by default); short of any of
         # them the whole cut is canceled. ECON PRETEND always takes the cancel branch, and only when the minimums ARE met
         # enters DO 1700, where every record jumps to 1640 (:1623) → ECHARV on PREM=PROB−WK4 → 1700 (:1675) WITHOUT being
@@ -1000,7 +1000,7 @@ function _cuts_pctile_removals!(s::StandState)
     end
     # cuts.f:1777-1783: OSCREM is computed behind OMCREM's CMCUT > 0 test ⇒ a cut without merchantable cubic books no
     # sawlog cubic, although SCFV can be > 0 (what an earlier FIAVBC stand left; ec01 FFE stand, THINDBH to 3").
-    s.control.cuts.cmcut > 0f0 || _metric_variant(s.variant) || (sc = 0f0)
+    s.control.cuts.cmcut > 0f0 || (sc = 0f0)
     sf = s.control.ev_sumf
     sf[:rem_tpa] = a; sf[:rem_cuft] = b; sf[:rem_mcuft] = m; sf[:rem_scuft] = sc; sf[:rem_bdft] = bf
     s.control.fia_nvb && fiavbc_removals!(s, ind, wk3, prem2)   # cuts.f:1694-1701 WK8-WK15 + :1792-1808 PCTILE
@@ -1075,14 +1075,14 @@ end
 # WK4 joins the cut, so DO 1700 removes the whole stand. The yarding pools (CTCRWN/DSNG/SSNG/YRDLOS) are not touched
 # ("ADDITIONAL YARDING LOSSES ARE IGNORED", :1537). MEASURED FVSie_up DEBUG CUTS clim_iet THN1 cyc 12: "TOTALLY CUT TREES= 133";
 # and rdin_kw ie_o_vanish THINBTA 2003 0: the last record's WK4 = 7.6E-6 → 0 ⇒ RDSTR gets PREPRB = PREM (rdstr.f:84 TP = 0).
-function _cuts_trivial_remainder!(k::CutsTrial, t::TreeList, wk4::Vector{Float32}, trees0::Float32, metric::Bool)
+function _cuts_trivial_remainder!(k::CutsTrial, t::TreeList, wk4::Vector{Float32}, trees0::Float32)
     remtpa = trees0 - k.tcut
     (remtpa > 0f0 && remtpa < 0.01f0) || return nothing
     @inbounds for i in eachindex(wk4)
         w = wk4[i]; w > 0f0 || continue
         d = t.dbh[i]
         k.cfcut += w * t.cuft_vol[i]
-        metric || (k.cmcut += w * t.merch_cuft_vol[i]; k.sccut += w * t.saw_cuft_vol[i])
+        k.cmcut += w * t.merch_cuft_vol[i]; k.sccut += w * t.saw_cuft_vol[i]
         k.bfcut += w * t.bdft_vol[i]; k.bacut += w * d * d * 0.005454154f0
         k.tcut += w; wk4[i] = 0f0
     end
