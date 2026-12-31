@@ -1834,7 +1834,8 @@ function svs_grincr!(s::StandState)
     sv isa SVSState || (dbg_any(s) && _tr_svout_grincr(s, cyc); return nothing)
     (cyc >= 1 && sv.grincr_cycle != cyc) || return nothing
     sv.grincr_cycle = cyc
-    _svs_fmprob_set!(sv, s.trees.tpa, s.trees.n)                         # FMSDIT (grincr.f:230) precedes this SVOUT
+    # FMSDIT (grincr.f:230) precedes this SVOUT; and stop points 1 and 2, where the API may have changed PROB since
+    _svs_fmprob_set!(sv, s.control.ev_x.api_dense === nothing ? s.trees.tpa : s.trees.fm_prob, s.trees.n)
     _svout!(s, sv, Int(current_cycle_year(s)), 1, "Beginning of cycle"; icyc = cyc + 1)
     return nothing
 end

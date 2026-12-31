@@ -571,7 +571,8 @@ end
 # DR016 (dense.f:166-251): Zeide's generalized mean diameter (ΣPROB·D^1.605 over D ≥ DBHSDI, species-major IND1
 # order) / TPROB, ^(1/1.605); 0 with no trees or TPROB 0.
 function _ev_dr016(s::StandState, tprob::Float32)::Float32
-    t = s.trees; thr = s.control.dbh_zeide; z = 0f0
+    t = s.trees; thr = s.control.dbh_zeide; z = 0f0; x = s.control.ev_x.api_dense
+    x === nothing || return x.dr016                                            # the API has changed the trees since DENSE (evtstv.f:288, :526)
     (t.n > 0 && tprob > 0f0) || return 0f0
     @inbounds for i in _ind1_order(s)
         d = t.dbh[i]

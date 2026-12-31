@@ -1130,8 +1130,10 @@ _metric_variant(v) = v isa BritishColumbia || v isa Ontario
 function summary2_before(s::StandState, oldtpa::Float32)
     g = s.plot.gross_space; sf = s.control.ev_sumf; met = _metric_variant(s.variant)
     v(k) = haskey(sf, k) ? sf[k] / g : 0f0
-    (tpa = oldtpa, ba = stand_ba(s), rmsqd = stand_qmd(s), dr016 = _ev_dr016(s, oldtpa),
-     sdi = stand_sdi_reineke(s), sdi2 = _ev_sdi_zeide(s), sdimax = sdical_xmax(s),
+    x = s.control.ev_x.api_dense                                               # the API has changed the trees since DENSE, SDICAL and SDICLS (grincr.f:243-246)
+    sdi = x === nothing ? (sdical_xmax(s), stand_sdi_reineke(s), _ev_sdi_zeide(s)) : (s.control.ev_x.api::ApiCommon).sdi
+    (tpa = oldtpa, ba = x === nothing ? stand_ba(s) : x.ba::Float32, rmsqd = x === nothing ? stand_qmd(s) : x.rmsqd::Float32, dr016 = _ev_dr016(s, oldtpa),
+     sdi = sdi[2], sdi2 = sdi[3], sdimax = sdi[1],
      tcuft = v(:cuft_vol), mcuft = met ? 0f0 : v(:merch_cuft_vol), scuft = met ? 0f0 : v(:saw_cuft_vol),
      bdft = (s.variant isa BritishColumbia && !haskey(sf, :bdft_vol)) ? 0f0 : v(:bdft_vol))
 end

@@ -52,7 +52,7 @@ A case that differs is repeated with fewer blocks until only those are left that
 
 ## Known differences
 
-Found in the trials, traced, and not changed for 0.4.4. None of them is a different projection of a stand.
+Found in the trials, traced, and not changed for 0.4.4. None of the first four is a different projection of a stand.
 
 - **The sampling weight after a restart (BC, ON).** FVS starts these variants with a weight of -1E25 (canada/on/grinit.f:274, canada/bc/grinit.f:233). An error message before `PROCESS` writes the row of `FVS_Cases` at once
   (dbsqlite/dbscase.f:275). The other variants correct the row with `CALL DBSCASE(2)` (vbase/initre.f:342); metric/vbase/initre.f and canada/bc/initre.f have no such call, so `SamplingWt` stays -1E25. FVSjl does the same, but after a stop and
@@ -62,6 +62,24 @@ Found in the trials, traced, and not changed for 0.4.4. None of them is a differ
   FVSjl writes its report (BC-1312-16, ON-1230-51). The place in FVS is not known.
 - **`MPBECHO` without a file name.** FVS takes the next card as the name and leaves an empty file with that name; FVSjl makes no file (lpmpb/mpbin.f:376-400; BC-1312-17).
 - **A scorch height of 0 in a fire above 60 °C** is printed as -0.0 by FVS and as 0.0 by FVSjl (fire/vbase/fmburn.f:471; ON-1312-13).
+
+Found with scripts of calls to the library interface (stop points, changed and added trees), compared with the shared libraries of FVS:
+
+- **Trees added to a stand without trees** (PN-43-19, NE-43-19, WS-43-16). `fvsAddTrees` computes no density (base/apisubs.f:868), so FVS grows the trees with a density and percentile of 0; FVSjl computes the density
+  here. In stands with trees both are the same. In WS the FVS library then has undefined numbers and loses the trees.
+- **Trees added to a stand with root disease** (NC-43-3, NC-43-11, EC-43-16, BC-51-11). FVS does not tell the root disease model of them, as establishment does (strp/estab.f:642), and gives them a growth of 0.0001
+  (rd/rdgrow.f:93-95). FVSjl grows them. Whether this is a fault of FVS is not yet proven with a corrected FVS.
+- **Crown width after a change of the crown ratio or height** (AK-43-17, EM-43-0). The tree lists of FVS have the width of before the change (prtrls.f:350, dbsatrtls.f:181), those of FVSjl the width of the changed tree.
+- **`COVER` after a stop at stop point 6** (CI-43-10, KT-43-21, OC-43-1) and **two `TREELIST` units on one file** (BC-51-10): faults of FVS, see [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
+- **`MORTMULT` added with two of its four values** (CA-43-10). FVS takes the diameter limits from what an earlier activity left in memory (ca/morts.f:151-152). With all four values both are the same.
+- **Trees of 999 inches and more** (CS-43-3) are not in the stand density index of FVS (base/fvs.f:450, base/grincr.f:244).
+- **Crown ratios of OC at stop point 6.** CROWN follows this stop point (base/gradd.f:210, :250), but FVSjl has the crown ratios of ORGANON by then: `cratio` is that of after the update, and a new value stays, where FVS
+  computes it again. Only in a cycle that does not triple the trees.
+- **Crown ratios of OC after a fire that kills every tree.** FVS leaves CROWN early without living trees (oc/crown.f:129) and prints the crown ratios of before the cycle; FVSjl prints those of ORGANON for these trees, which have 0
+  trees per acre. Also without the library interface, in a cycle that does not triple the trees. No other result differs.
+- **Values read at a stop point that nothing uses:** `mort` after a thinning in the first cycle that cuts nothing (ON-43-21), `fallyrs0` without the fire model in SO (SO-43-22), `fisherin` at stop point 1 of the first
+  cycle (WS-43-16), and the event monitor values before the first cycle of a second stand (BC-51-11).
+- **Not explained:** changed diameters at stop point 1 of the first cycle in a stand with root disease give another last digit of the growth (SO-43-3).
 
 ## Order of work
 

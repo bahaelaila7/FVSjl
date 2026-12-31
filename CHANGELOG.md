@@ -95,6 +95,9 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 - **Stop and restart:** the mean annual increment in SO, undated activities, tree labels, ORGANON increments, root disease and mistletoe values and the snags of the stand pictures are the same after a restart as in FVS.
 - **Stand pictures:** numbers and positions of dead trees in stands with more deaths than trees in a record, and after a stand with too many objects.
 - **Library interface:** `fvsStandID` returns the control number of the stand.
+- **Library interface, values at the stop points (0.4.2 and 0.4.3):** they are those that FVS has there. In OC at stop point 5 the diameters, heights and crown ratios are those before the growth of the cycle,
+  and changes made there have their effect; a crown ratio that a fire has reduced is negative at stop points 5 and 6, and a new value replaces it; after a change of the trees `BGMD`, `AGMD`, the row before
+  thinning of `FVS_Summary2` and the weight of the down wood in the stand pictures keep the values of the last density calculation; `mort` after a cut in the first cycle is what the cut has left in this field: the volume cut from the record, 0 where nothing was cut.
 - **Reports (AK):** stump volume and inventory forest type in the `DEBUG` text.
 - **Reports:** order and content of several `DEBUG` lines, `CALIBRATION STATISTICS`, `COVER` and `FVS_Compute` columns.
 
@@ -111,6 +114,8 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
     lists more dead trees than the record had, and has more snags and carbon from them. In a cycle without a fire FVSjl still has the snags and the carbon of FVS.
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
+- **Library interface (rFVS):** the results may differ from FVS after trees are added (`fvsAddTrees`) to a stand without trees or to a stand with the root disease model: FVS grows the new trees with a density of 0,
+  and with root disease hardly at all. After a change of the crown ratio or height of a tree, FVSjl prints the crown width that belongs to the new values, FVS the one from before the change.
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 

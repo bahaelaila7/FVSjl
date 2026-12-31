@@ -158,7 +158,8 @@ _api_dg(v::ApiView, i::Int)::Float32 = (t = v.s.trees; v.s.control.cycle == 0 &&
 # WK2(I) is the mortality from MORTS on; before it, what the calibration (cycle 1) or CUTS (cuts.f:1604) has left there
 function _api_wk2(v::ApiView, i::Int)::Float32
     s = v.s; w = s.calib.dub_wk2
-    (s.control.cycle == 0 && 1 <= v.stop <= 4 && length(w) == s.trees.n) && return w[i]
+    cut = v.stop >= 3 && s.control.ev_x.wk2cut !== nothing                      # CUTS has cut trees in this cycle
+    (s.control.cycle == 0 && 1 <= v.stop <= 4 && !cut && length(w) == s.trees.n) && return w[i]
     return v.stop == 3 || v.stop == 4 ? _ev_wk2(s, i) : s.trees.mort_pa[i]
 end
 function _api_set_wk2!(v::ApiView, i::Int, x::Real)
@@ -166,6 +167,23 @@ function _api_set_wk2!(v::ApiView, i::Int, x::Real)
     v.s.trees.mort_pa[i] = Float32(x)
     ((v.stop == 3 || v.stop == 4) && w !== nothing && i <= length(w)) && (w[i] = Float32(x))
     return
+end
+# ICR(I) after the fire model and before CROWN: negative where FMKILL has set it (fire/base/fmkill.f:92-94), which CROWN then keeps (crown.f,
+# "ICR(I) WAS CALCULATED ELSEWHERE"). The engine holds that crown in `crown_bypass`; a positive value of the caller takes the mark away.
+_api_burned(v::ApiView, i::Int) = (f = v.s.fire; (v.stop == 5 || v.stop == 6) && f !== nothing && i <= length(f.crown_bypass) && f.crown_bypass[i] != 0)
+_api_icr(v::ApiView, i::Int) = Float64(_api_burned(v, i) ? -v.s.fire.crown_bypass[i] : v.s.trees.crown_pct[i])
+function _api_set_icr!(v::ApiView, i::Int, x::Real)
+    k = _api_int(x); b = _api_burned(v, i)
+    b && (v.s.fire.crown_bypass[i] = max(-k, Int32(0)))
+    v.s.trees.crown_pct[i] = b ? abs(k) : k
+    return
+end
+# At stop point 5 UPDATE and CROWN are still to come (base/gradd.f:170, :180, :250). OC has applied them already where it triples nothing: `f`, which
+# reads or sets the trees, gets the values of before, and with `set` both are done again from what it leaves.
+function _api_before_update(f, v::ApiView, set::Bool)
+    s = v.s
+    (v.stop == 5 && s isa StandState && s.variant isa OregonCoast && oc_inline(s)) || return f()
+    return set ? oc_pest_stage!(f, s, 5f0) : _oc_with_pre_dims(f, s)             # (DG is that of the whole cycle by now: base/gradd.f:67-90)
 end
 # MCFV and SCFV are never loaded by the metric vols.f (canada/on, canada/bc)
 _api_mvol(f::Symbol) = (g = _api_field(f); ((v, i) -> _metric_variant(v.variant) ? 0.0 : g[1](v, i), g[2]))
@@ -181,7 +199,7 @@ const _API_TREE = Dict{String,Tuple{Function,Function}}(
     "tpa" => ((v, i) -> Float64(_api_prob(v, i)), (v, i, x) -> (v.s.trees.tpa[i] = Float32(x))),
     "mort" => ((v, i) -> Float64(_api_wk2(v, i)), _api_set_wk2!), "dbh" => _api_field(:dbh),
     "dg" => ((v, i) -> Float64(_api_dg(v, i)), _api_field(:diam_growth)[2]), "ht" => _api_field(:height),
-    "htg" => _api_field(:ht_growth), "crwdth" => _api_field(:crown_width), "cratio" => _api_ifield(:crown_pct),
+    "htg" => _api_field(:ht_growth), "crwdth" => _api_field(:crown_width), "cratio" => (_api_icr, _api_set_icr!),
     "species" => _api_ifield(:species), "age" => _api_field(:birth_age), "plot" => _api_ifield(:plot_id),
     "tcuft" => _api_field(:cuft_vol), "mcuft" => _api_mvol(:merch_cuft_vol), "scuft" => _api_mvol(:saw_cuft_vol),
     "bdft" => _api_field(:bdft_vol), "defect" => _api_ifield(:defect),
@@ -218,14 +236,14 @@ function fvsTreeAttr(x, name::AbstractString, action::AbstractString, attr::Abst
     f === nothing && (fill!(attr, 0.0); return 1)
     (act === :none || v.s === nothing) && return 0
     if act === :get
-        for i in eachindex(attr); attr[i] = f[1](v, i); end
+        _api_before_update(() -> for i in eachindex(attr); attr[i] = f[1](v, i); end, v, false)
         return 0
     end
     api_keep_dense!(v)
     late = v.grow !== nothing && nm in ("tpa", "mort")
     prob = late ? (nm == "tpa" ? Float32.(attr) : _api_probs(v)) : Float32[]
     if !(late && nm == "tpa")
-        for i in eachindex(attr); f[2](v, i, attr[i]); end
+        _api_before_update(() -> for i in eachindex(attr); f[2](v, i, attr[i]); end, v, nm in ("dbh", "ht", "cratio", "dg", "htg", "species"))
     end
     late && _api_take_mort!(v, prob)
     return 0
@@ -277,6 +295,11 @@ function fvsAddTrees(x, dbh::AbstractVector, species::AbstractVector, ht::Abstra
         t.cut_code[n] = 0; t.plot_size[n] = 0f0; t.merch_top_cf[n] = 0f0; t.merch_top_bf[n] = 0f0      # (apisubs.f:849-866 sets none of them)
         t.crown_width[n] = cwcalc_crwdth(s, Int(t.species[n]), t.dbh[n], t.height[n], t.crown_pct[n])
         v.grow === nothing || push!(prob, t.tpa[n])
+        c = s.calib                                                       # OC at stop point 5: these are the values before UPDATE (`_api_before_update`)
+        if v.stop == 5 && s.variant isa OregonCoast && oc_inline(s) && length(c.oc_dbh0) == length(c.oc_direct) == n - 1
+            push!(c.oc_dbh0, t.dbh[n]); push!(c.oc_ht0, reinterpret(Int32, t.height[n])); push!(c.oc_nh0, Int32(0)); push!(c.oc_cr0, t.crown_pct[n])
+            push!(c.oc_direct, false); push!(c.oc_crnew, 0f0)
+        end
     end
     v.stop == 6 && (s.plot.basal_area = ba)
     v.grow === nothing || (v.grow.old_tpa = prob)
@@ -500,7 +523,7 @@ function api_keep_dense!(v::ApiView)
     q = _ev_dense(s; cycle0 = s.control.cycle == 0)
     ind = Vector{Int32}(undef, n)                                              # IND: setting DBH does not sort it again
     s.control.cycle == 0 && _fvs_ind_lifecycle(s.variant) && !d.ind_resorted ? bm_cratet_ind!(s, ind) : _rdpsrt!(view(t.dbh, 1:n), ind)
-    ex.api_dense = (q..., ind = ind, sdiac = v.stop >= 3 ? (ex.api::ApiCommon).sdi[2] : NaN32)
+    ex.api_dense = (q..., dr016 = _ev_dr016(s, q.tprob), ind = ind, sdiac = v.stop >= 3 ? (ex.api::ApiCommon).sdi[2] : NaN32)
     if d.ptbal_stale_n == 0
         copyto!(d.ptbal_stale, 1, d.point_bal, 1, n); d.ptbal_stale_n = n
         d.pct_stale = t.crown_ratio[1:n]
