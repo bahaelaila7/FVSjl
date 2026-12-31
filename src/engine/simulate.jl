@@ -2799,7 +2799,6 @@ end
 "The stand up to stop point 7: what COMMON carries over from the stand before it, NOTRE and the schedule."
 function run_schedule!(K::KeyRun)
     s = K.s::StandState; prev = K.prev
-    prev === nothing || (s.control.cr_ispmap13_bh |= prev.control.cr_ispmap13_bh)
     prev === nothing || dbg_statics_carry!(s, prev)
     if prev !== nothing                       # COMMON carried from the previous stand of the run
         pc = prev.control

@@ -9,7 +9,7 @@
 The trials of the final sweep: 4,291 runs with random mixes of stands, keywords, reports and extensions, 4,180 of the 4,188 that both programs completed are equal. 2,357 of them were repeated with the later corrections: 2,280 equal and the same 8
 different. New cases in BC and ON: 114 of 118 equal. A search over the limits of every input field (16,286 runs) is closed and will not be repeated.
 
-From this version on, proven faults of FVS are corrected instead of reproduced: 80, each with a patch for FVS, a run with only that patch left out, and a section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). The reference for these cases is FVS
+From this version on, proven faults of FVS are corrected instead of reproduced: 82, each with a patch for FVS, a run with only that patch left out, and a section in [FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). The reference for these cases is FVS
 with the patches. The expected results of the tests that these corrections change were made again with that reference and compared by a second program (704 cases, about 5,300 files, all equal).
 
 Tests on the frozen commit `decdf6b47`: full suite of 417 test files and tiered suite of 24 variants (2,488 cases, 12,484,547 values, 0 differences): 195,813 checks passed, none failed. Scripts for the library interface: 143 of 164 equal (131 before the last corrections), 18 different, 3 stops of FVS.
@@ -20,6 +20,8 @@ The cases that were open at that point (16, 12 of them only with scripts for the
 
 **Added before the release:** in ON and BC a stand of more than 3,000 tree records stopped the library interface, and any run with `DEBUG`: three arrays had 3,000 or 3,001 places, the variants allow 6,000 and 4,000 records.
 Found by comparing 696 ordinary runs with and without `DEBUG`. Checked with 1,200 inventory trees in each variant (library, command line, both with `DEBUG`: the same `.sum`; in BC equal to FVS) and 18 test files.
+Stump sprouts enter the root disease model (a fault of FVS; of 82 trial runs with root disease and sprouts, 39 change). The crown ratio of redwood in NC is rounded as in FVS. In a run with several stands, a stand with only dead trees no longer shows percentiles of the stand before
+(a fault of FVS that FVSjl had copied), and in CR a stand after one of the Black Hills has its own crown equations again. Found by running the later stands of 208 runs once more alone. The clean reference of the sweep, with all local variables at 0, now has the same patches as the corrected FVS; the scripts compare the two lists.
 
 ## Review of the web app, 2026-12-30 (`release-publish`)
 

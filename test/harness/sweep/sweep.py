@@ -5,7 +5,7 @@
 
 Every case gets a line in <folder>/results.jsonl: equal, different (with the places), or which program stopped. A run that was interrupted goes on where it was. Two
 references run: live FVS, and FVS with the repairs of docs/patches that FVSjl has as well (FVS_REPAIRED). A case is equal when FVSjl agrees with the second one; "by" says whether live FVS gives the
-same ("live") or not ("repaired"; "first" keeps what live FVS has instead). A third one (FVS_CLEAN) decides where FVS uses a variable that it has not set ("locals at 0"). --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
+same ("live") or not ("repaired"; "first" keeps what live FVS has instead). A third one (FVS_CLEAN) decides where FVS uses a variable that it has not set ("locals at 0"); it must have the same patches as the second one (patches.txt in both folders), or it is not used: FVSjl could be equal to it because a repair is missing in both. --keep leaves the folders of the cases that differ in <folder>/diff. --trace records in <folder>/trace which functions Julia
 compiled, and in each result how many of them the case was the first to need ("new").
 """
 import argparse, collections, json, os, queue, re, select, shutil, sqlite3, subprocess, threading, time, traceback
@@ -14,6 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.environ.get("FVSJL_
 ORACLES = os.environ.get("FVS_ORACLES", "/workspace/.fvsup/oracles"); REPAIRED = os.environ.get("FVS_REPAIRED", "/workspace/.postswap/sweep-final/ref2")
 INSECTS = os.environ.get("FVS_INSECTS", "/workspace/.postswap/sweep-final/ref4ins")   # the repaired reference with the models of insects and blister rust, which FVS is built without today
 CLEAN = os.environ.get("FVS_CLEAN", "/workspace/.postswap/sweep-final/refclean")          # the repaired reference with all locals at 0 at the start of every call: nothing in it is undefined
+_patches = lambda d: open(d + "/patches.txt").read() if os.path.exists(d + "/patches.txt") else None
+CLEAN_OK = _patches(CLEAN) is not None and _patches(CLEAN) == _patches(REPAIRED)
 UNLIKE = {"FVS_Cases": {"CaseID", "Version", "RunDateTime"}}                      # columns that hold the time or the program
 # What DEBUG prints of variables that FVS has not set (unset.tsv). Each value is dropped on both sides; every other value of the line counts.
 UNSET = [(m, re.compile(r, re.M)) for m, r, _ in (l.rstrip("\n").split("\t") for l in open(HERE + "/unset.tsv") if not l.startswith("#"))]
@@ -202,7 +204,7 @@ def one(x, w, folder, k, limit, keep):
         r["rules"] = sorted(rules["live" if by in ("live", "insects") else "repaired"])
         r.update(state="different" if diff else "equal", by=by, diff=diff, why=why)
     # Where a variable that FVS has not set may be the cause, the program in which every local starts at 0 decides, without the rules of unset.tsv. "clean": equal, or what is different there.
-    if not ins and jl and os.path.exists(f"{CLEAN}/FVS{v.lower()}") and (ALWAYS or r["state"] == "different" or MARKS & set(r.get("rules", ()))):
+    if not ins and jl and CLEAN_OK and os.path.exists(f"{CLEAN}/FVS{v.lower()}") and (ALWAYS or r["state"] == "different" or MARKS & set(r.get("rules", ()))):
         if len(list_units(x["key"])) > 1: w.run(v, fresh("jl"), x, limit)
         r3, why3 = fvs(f"{CLEAN}/FVS{v.lower()}", fresh("repaired"), x, limit)
         d3 = compare(ds["repaired"], ds["jl"], strict=True) if r3 is not None else [("stops", why3, 1, "")]
@@ -221,6 +223,7 @@ if __name__ == "__main__":
     for x in map(json.loads, open(folder + "/cases.jsonl")):
         if (x["id"] in a.only) if a.only else (x["id"] not in done): q.put(x)
     total = q.qsize()
+    if not CLEAN_OK: print(f"{CLEAN} is not used: its patches.txt is missing or not that of {REPAIRED}", flush=True)
     if a.trace: os.makedirs(folder + "/trace", exist_ok=True)
 
     def lane(k):

@@ -6012,7 +6012,8 @@ end
 """
     rd_estb_sync!(s)
 
-ESTAB calls RDESTB for each record as it books it (estb/estab.f:1247/1336/1426, strp/estab.f:640): enter the records
+ESTAB calls RDESTB for each record as it books it (estb/estab.f:1247/1336/1426, strp/estab.f:640), and ESUCKR for each stump
+sprout (docs/patches/esuckr_root_disease.patch): enter the records
 booked since the driver was last sized (rows d.n+1:ITRN, WK1=0 as estab.f sets) before a mid-ESTAB ESCPRS, so RDCMPR
 merges their disease state the way the oracle's COMMON holds it. jl otherwise applies RDESTB lazily at the next sizing.
 """
@@ -6024,27 +6025,6 @@ function rd_estb_sync!(s::StandState)
     d.n < n || return
     @inbounds for i in (d.n + 1):min(n, length(rd.wk1)); rd.wk1[i] = 0f0; end
     rd.driver = _rd_resize_driver!(rd, d, n, s)
-    return
-end
-
-"""
-    rd_sprout_sync!(s)
-
-ESUCKR (estb/strp esuckr.f) books its stump/root sprouts WITHOUT calling RDESTB — only ESTAB's record blocks do
-(estb estab.f:1247/1336/1426, strp :640, ak, ls, canada/bc) — so a sprout is never entered into the disease area as
-uninfected-in-patch: its PROBIU/FPROB/FFPROB/PROBI/WK22 are whatever its slot already holds (the fixed-size RD COMMON;
-0 in a never-used slot). Size the driver over the sprouts booked so far WITHOUT the RDESTB reset, so a later
-rd_estb_sync!/resize does not treat them as ESTAB records; RDCMPR in a following ESCPRS then merges them as FVS does.
-WK1 of a sprout is 0 (esuckr.f:326).
-"""
-function rd_sprout_sync!(s::StandState)
-    rd = s.root_disease
-    (rd isa RootDiseaseState && rd_linked(rd) && rd.driver !== nothing) || return
-    d = rd.driver::RDDriver
-    n = s.trees.n
-    d.n < n || return
-    @inbounds for i in (d.n + 1):min(n, length(rd.wk1)); rd.wk1[i] = 0f0; end
-    rd.driver = _rd_resize_driver!(rd, d, n, nothing)       # s = nothing ⇒ no RDESTB on rows d.n+1:n
     return
 end
 

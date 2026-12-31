@@ -221,7 +221,7 @@ EC-32-18	EC	few	several	repaired	repaired	repaired	repaired
 EC-21-70	EC	woodland	added	live	live	live	live
 EC-21-41	EC	seedling	database	live	live	live	live
 EC-21-62	EC	small	database	live	live	live	live
-EC-21-81	EC	medium	several	different	live	live	locals at 0
+EC-21-81	EC	medium	several	different	live	live	repaired
 EC-21-56	EC	bare	database	live	live	live	live
 EC-21-61	EC	medium	stopped+stop	repaired	repaired	repaired	repaired
 EC-21-91	EC	dense	several	live	live	repaired	repaired
@@ -369,18 +369,18 @@ NC-21-69	NC	dense	database	live	live	live	live
 NC-32-27	NC	bare	database	live	live	live	live
 NC-21-95	NC	seedling	database	different	live	live	live
 NC-21-10	NC	medium	stopped+stop	live	live	live	live
-NC-21-72	NC	few	several	different	live	live	locals at 0
+NC-21-72	NC	few	several	different	live	live	repaired
 NC-21-16	NC	dense	database	live	live	repaired	repaired
 NC-21-33	NC	bare	database	FVS stops	FVS stops	FVS stops	FVS stops
 NC-21-83	NC	medium	several	live	live	repaired	repaired
 NC-32-37	NC	small	added	live	live	live	live
-NC-21-49	NC	medium	files	live	live	live	live
+NC-21-49	NC	medium	files	live	live	live	repaired
 NC-43-22	NC	seedling	database	different	live	repaired	repaired
 NC-21-44	NC	few	database	live	live	live	live
 NC-21-5	NC	dense	several	live	live	live	live
 NC-21-54	NC	medium	database	live	live	live	live
 NC-21-101	NC	small	stopped+stop	live	live	live	live
-NC-21-52	NC	medium	database	live	live	live	live
+NC-21-52	NC	medium	database	live	live	live	repaired
 NC-21-20	NC	bare	database	live	live	live	live
 NC-21-22	NC	small	added	live	live	live	live
 NC-21-62	NC	medium	stopped+stop	live	live	live	live
@@ -621,7 +621,7 @@ TT-43-22	TT	few	files	live	live	live	live
 TT-21-98	TT	dense	database	live	live	repaired	repaired
 TT-21-34	TT	medium	database	live	live	repaired	repaired
 TT-21-54	TT	medium	database	live	live	live	live
-TT-21-97	TT	woodland	database	live	live	live	live
+TT-21-97	TT	woodland	database	live	live	live	repaired
 TT-43-18	TT	bare	database	different	live	live	live
 TT-21-10	TT	dense	several	live	live	repaired	repaired
 TT-21-65	TT	few	added	live	live	live	live
@@ -702,12 +702,12 @@ WS-43-22	WS	woodland	added	live	live	live	live
 WS-32-32	WS	few	several	live	live	live	live
 WS-43-9	WS	woodland	several	live	live	repaired	repaired
 WS-32-38	WS	medium	files	live, not repaired	repaired	repaired	repaired
-WS-21-65	WS	dense	several	live	live	live	live
+WS-21-65	WS	dense	several	live	live	live	repaired
 WS-21-76	WS	small	database	live	live	live	live
 WS-21-77	WS	medium	several	live	different	live	live
 WS-21-86	WS	bare	stopped+stop	live	live	live	live
 WS-21-85	WS	woodland	added	different	repaired	repaired	repaired
-WS-21-43	WS	medium	stopped+stop	live	live	live	live
+WS-21-43	WS	medium	stopped+stop	live	live	live	repaired
 WS-21-55	WS	medium	several	live	live	live	live
 WS-32-30	WS	dense	database	live	live	repaired	repaired
 WS-21-36	WS	seedling	several	different	live	live	live

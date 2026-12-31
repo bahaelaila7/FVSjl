@@ -643,9 +643,6 @@ mutable struct Control
     grincr_oldba::Float32
     grincr_reldm1::Float32
     oldpct_preseeded::Bool       # cycle 1's OLDPCT (cratet.f OLDPCT=PCT) likewise put on the records before CUTS
-    # cr/fmcrow.f:106 `IF (KODFOR.EQ.203 .OR. KODFOR.EQ.207) ISPMAP(13) = 25` rewrites a DATA (static) array: once a
-    # Black Hills stand's FMCROW has run, ponderosa stays crown group 25 for every later stand of the run.
-    cr_ispmap13_bh::Bool
     # FMCOM TCWD(6) (fire/ie/fmcons.f:268-287, so/fmcons.f:300-319, canada/fire/bc/fmcons.f:288; set by every consuming
     # FMCONS — a fire that carries or a PILEBURN): COMMON, never reset, so a fire picture's #PRE_FIRE_LOAD (fmsvfl.f:46,
     # written by FMEFF before that fire's own FMCONS) shows the previous consuming FMCONS of the RUN, an earlier stand's included.
@@ -890,7 +887,6 @@ function Control()
         Int32(0), Int32(-1),                                     # itrn_grincr, itrn_grincr_cycle
         0f0, 0f0,                                                # grincr_oldba, grincr_reldm1
         false,                                                   # oldpct_preseeded
-        false,                                                   # cr_ispmap13_bh
         zeros(Float32, 6),                                       # fm_tcwd
         fill(-1f0, 2, 5),                                        # fm_mois
         zeros(Int32, 1000), zeros(Float32, 1000),                # svs_shplot, svs_shdbh (MXDEAD = 1000)

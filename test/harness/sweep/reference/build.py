@@ -5,13 +5,17 @@
 BASE is FVS (upstream 5fa2d247, with the guards of the shared programs FVS<v>_up) with the patches of base_patches.txt, in this order. patches.txt are the
 patches of docs/patches added on top. The two as_live_* files take out two corrections of base_patches.txt for which more than one correction is possible: there
 FVSjl follows FVS (docs/FVS_SOURCE_BUGS.md). "Reversed (or previously applied)" says that BASE has the hunk already; any other message has to be looked at.
-The patched files go to <folder>/f, the programs to <folder>/FVS<v>. Only variants that compile a touched file are built (with 'all')."""
-import sys,os,re,subprocess
+The patched files go to <folder>/f, the programs to <folder>/FVS<v>, the names of the patches with their SHA-256 to <folder>/patches.txt (sweep.py compares it with that of
+the clean reference). Only variants that compile a touched file are built (with 'all'); with 'none' only the files are written."""
+import sys,os,re,subprocess,hashlib
 R=os.environ.get('BASE','/workspace/.fvsup/tmp/repaired1229'); T='/workspace/.fvsup/tmp/strict'; P=os.path.abspath(os.path.dirname(os.path.abspath(__file__))+'/../../../../docs/patches')+'/'
 H,vs,ps=sys.argv[1],sys.argv[2],sys.argv[3:]
 LIST={('on','fire/base/fmsvol.f'):'canada/on/fmsvol.f'}      # changes of bin/FVS<v>_sourceList.txt (livecrash_on_nvel_call_args.patch)
 V='ak bc bm ca ci cr cs ec em ie kt ls nc ne oc on op pn sn so tt ut wc ws'.split()
 os.makedirs(H+'/f',exist_ok=True); touched=set()
+lst=''.join(f"{os.path.basename(p)} {hashlib.sha256(open(os.path.join(P,p)+'.patch','rb').read()).hexdigest()}\n" for p in ps); own=H+'/patches.txt'
+if os.path.exists(own) and open(own).read()!=lst: sys.exit(f'{H} has programs with other patches: use a new folder')
+open(own,'w').write(lst)
 for p in ps:
     t=open(os.path.join(P,p)+'.patch',encoding='latin-1',newline='').read().replace('\r\n','\n')
     for part in re.split(r'(?m)^(?=diff --git |--- a/)',t):

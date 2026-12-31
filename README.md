@@ -61,8 +61,8 @@ example shows one stand without management:
 
 
 - **Results that match FVS.** The test suite compares 2,488 cases with 12.5 million values against programs built from the Fortran source and finds no
-  differences. Known faults of FVS are reproduced so that results agree. FVSjl departs from FVS only where FVS crashes, does not terminate or reads
-  uninitialized values; [these cases are documented](docs/FVS_SOURCE_BUGS.md).
+  differences. FVSjl departs from FVS only where FVS crashes, does not terminate, reads uninitialized values, or has a proven fault; from version 0.4.4 on
+  such faults are corrected. [Each case is documented](docs/FVS_SOURCE_BUGS.md), with a patch for FVS.
 - **Drop-in replacement.** FVSjl reads FVS keyword and tree files and writes the same summary, database tables and reports. It supports
   [the FVS command line](docs/guide/COMMAND_LINE.md), including stop points and restart, and provides [shared libraries](docs/guide/LIBRARY.md) for rFVS and Python.
 - **Additional input formats.** Stands can also be defined in [YAML and CSV](docs/guide/FORMATS.md).

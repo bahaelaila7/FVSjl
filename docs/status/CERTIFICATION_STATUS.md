@@ -138,9 +138,9 @@ models. These are compared with private builds, not with a released program; eac
 
 ## Where FVSjl differs from stock FVS
 
-FVSjl reproduces live FVS, faults included, with one exception: where live crashes, never ends, or reads a variable that was
-never set, FVSjl completes the run. Each such place has a "Divergence from stock FVS" line in
-[FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md).
+FVSjl gives the results of live FVS, with two exceptions. Where live crashes, never ends, or reads a variable that was never set, FVSjl completes the run. Where a fault of FVS is proven, FVSjl has the corrected
+result (since 0.4.4: 82 faults, each with a patch for FVS and a run with and without it). Each such place has a "Divergence from stock FVS" line in
+[FVS_SOURCE_BUGS.md](../FVS_SOURCE_BUGS.md). Behavior whose intention is not clear is that of FVS.
 
 ## Oracles
 
@@ -154,8 +154,7 @@ compiler flags and only the patches that are needed:
   disease radius guard (`fvs-21`).
 
 The build script is `/workspace/.fvsup/tmp/strict/build_strict.sh`. Faults found later are patched only in private builds; the
-patches are in [patches/](../patches/) and the bug file names each build. Patch files named `unapplied_*` are proposals for
-faults that FVSjl reproduces.
+patches are in [patches/](../patches/) and the bug file names each build. Patch files named `unapplied_*` are not in the shared programs.
 
 Some test cases stop the shared oracle on a floating-point trap although its result is usable. Those references come from the
 same program with the traps switched off; each `make_goldens.py` lists them by name (`NOTRAP`).

@@ -11,7 +11,7 @@ Run from this directory:  python3 make_goldens.py [regular expression of cases]
 Writes <case>.gold: the number of lines of the main report ("stop": the reference stops there), then one hash for each 100 lines (version, date and time masked). The landscape programs
 are older than the FVS that FVSjl follows: their whole report is kept, <case>.ref.gz, and the test leaves out what has changed since.
 Values that these corrections change come from the repaired reference (test/harness/sweep/reference; pass a folder with its programs as FVS<v>_up):
-fmsvl2_arguments, metric_evldx_constants."""
+fmsvl2_arguments, metric_evldx_constants, esuckr_root_disease (ie_rd0)."""
 import gzip, hashlib, os, re, shutil, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__)); fix = os.path.realpath(f'{here}/../..')
 E = os.environ.get

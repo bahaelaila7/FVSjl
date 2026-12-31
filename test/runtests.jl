@@ -392,7 +392,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("unit/test_upstream_1220.jl")   # Dec 2026 upstream reconcile (FVS 5fa2d247 + NVEL 3d9780d): tiered cases, keyfiles and the NSVB kernel grid vs the NEW oracles
     # Live-oracle regressions (FVS{v}_up) that were written but never registered (checklist (h), 2026-12-22):
     include("unit/test_fire1.jl")                      # SIMFIRE in cycle 1, end to end, one FIA stand per variant (bm/ca/cs)
-    include("unit/test_rd_sprout_no_rdestb.jl")        # ESUCKR sprouts get no RDESTB entry (esuckr.f vs estab.f)
+    include("unit/test_rd_sprout.jl")                  # stump sprouts enter the root disease model as established trees do (RDESTB)
     include("unit/test_tally_dsdat_live.jl")           # TALLY/TALLYONE/TALLYTWO date of disturbance (esin.f, esnutr.f)
     include("unit/test_besttree_immunity_live.jl")     # OP/BC ESFLTR best-tree mortality immunity + BC MORTMULT window
     include("unit/test_climate_abirth_live.jl")        # Climate-FVS BIRTHYR from ABIRTH (ESTAB/ESCPRS/COMCUP FINDAG dub) vs FVSie_up
@@ -426,7 +426,7 @@ include("integration/test_r8_intl_board.jl")# D11: R8 International 1/4in board 
     include("integration/test_cmdline.jl")              # command line, stop points 1-7 and restart (cmdline.f, fvs.f) vs FVS{ie,sn,cs,bc}_up
     include("integration/test_stand_second_read.jl")    # stand data read twice, the second time without the habitat (dbsstandin.f:577) vs FVS{ie,bm,pn,wc}_up
     include("integration/test_point_status.jl")         # SETPTHIN / THINPT: status and place in the activity summary vs FVS{ie,bm}_up
-    include("integration/test_sweep_trial.jl")          # 214 stands on which the sweep trial found a fault, every table and output file, vs FVS{v}_up or the repaired reference
+    include("integration/test_sweep_trial.jl")          # 216 stands on which the sweep trial found a fault, every table and output file, vs FVS{v}_up or the repaired reference
     include("integration/test_restart_fvs.jl")          # restart files exchanged with the Fortran programs, both ways, 24 variants (pg/putstd.f, getstd.f)
     include("integration/test_ci_stocktally_live.jl")  # CI stocked tally: STOCKADJ on IFORCD forests 117/402/412 (+ 413/414 controls) vs FVSci_up: .sum + TreeList/Summary SHA-256
     include("integration/test_ak_xstore_live.jl")      # AK cross-stand XSTORE (ak/estab.f:1121-1122): no-stock TALLYONE skips the draw write; continuation reads the previous stand's vs FVSak_up

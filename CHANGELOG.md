@@ -28,6 +28,7 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 ### Changes that can affect results
 
 - **CI:** the fuel conditions of 43 habitat types are assigned as in FVS.
+- **NC (0.4.2 and 0.4.3):** the crown ratio of a redwood could differ from FVS by 1 percentage point, if its value was close to the limit of rounding.
 - **OC (0.4.2 and 0.4.3):** after a fire that kills every tree, in a cycle that does not triple the tree records, the tree lists have the crown ratios and crown widths of before the cycle, as in FVS. The summary is the same.
 - **`DEBUG` (0.4.2 and 0.4.3):** a run with `DEBUG` gives the same results as one without. With root disease, the fire model or `COVER`, and trees that a caller of the library changed at stop point 1, 2 or 6, it gave other numbers, because three steps
   of the cycle (the start values of the root disease model, the crown weights of the fire model and the shrub cover) ran at the place FVS has them only when `DEBUG` was on. `DEBUG` also no longer stops runs in OC, and runs with a `TALLYONE` or `TALLYTWO`
@@ -130,6 +131,8 @@ The 16 cases in which FVSjl still differed from FVS at the end of the trials are
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
+- **Runs with several stands:** some values of a later stand can come from the stand before it, as in FVS: the merchantable volume in the first row of `FVS_RD_Sum`, the age (`TreeAge`) and the point number (`ActPt`) of some new trees in the tree tables, and the fuel model
+  of a stand without trees, on which its fuels and potential fire depend. Growth and summary are not affected. Run the stand alone to get values that do not depend on other stands.
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
 ### Corrected faults of FVS
@@ -169,6 +172,12 @@ intention is not clear is still the same as in FVS.
 - **Fire and fuels:** crowns pruned with `PRUNE` enter the fuels for all trees of the record; `DROUGHT` no longer replaces the dryness class of the habitat type (BC, IE, KT); carbon and fuels of cut trees (BC); first-cycle cuts and lodgepole pine (SO); oaks (CR); fuel models of spruce and larch stands (EC); fuel model 106; the snag and fuel cards for a species group; moisture columns of
   `FVS_PotFire_Cond_Metric` (BC, ON).
 - **Stop and restart:** a stop in the first cycle no longer changes the growth measurement period, and with it diameter growth and mortality; the stand after a restarted one no longer stops with the error FVS19.
+- **Root disease with stump sprouts; this changes ordinary runs:** sprouts after a cut or a fire enter the root disease model as planted trees do, uninfected, and inside and outside the disease centers by their areas. In FVS they stand outside all centers or have the infections of an
+  earlier tree. Of 82 test runs with root disease and sprouts, results change in 39, and the summary in 34. Most changes are small (volume by less than 4 percent), but
+  they can be large: in one stand in NC 901 trees per acre in place of 382.
+- **CR, runs with several stands and the fire model; this changes ordinary runs:** ponderosa pine has the crowns of the Black Hills only in the forests 203 and 207. In FVS every stand that comes after such a stand has them too, and with them other
+  fires and mortality. Of 24 stands of ponderosa pine with a fire behind a Black Hills stand the summary changes in 20, in one from 3 trees per acre after the fire to 46.
+- **Tree lists:** in a run with several stands, a stand whose inventory has only dead trees no longer shows percentiles of the stand before. FVS prints there the percentile of an unrelated tree; it is 0 now, as when the stand is run alone.
 - **Root disease:** the infections of cycle 40 no longer pass to the next stand of 40 cycles.
 - **Cards:** an `IF` with an error is no longer evaluated; an activity of an event takes precedence over one without a date; `THINPRSC` with cut code -1 no longer affects the next thinning, and in a keyword file, where only a calling program could give the shares, it selects no tree; `CRNMULT` and `CALBSTAT` act only on their
   own stand; the year of spore infections in the root disease model.
