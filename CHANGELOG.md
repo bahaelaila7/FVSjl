@@ -125,6 +125,8 @@ In a few rare cases FVSjl and FVS differ and it is not settled which one is righ
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
 - **Several stands in one run that is stopped and restarted:** if the second stand has no stand data, FVSjl writes the report of an empty stand, where FVS writes an error message.
 - **OC, a fire that kills every tree:** the tree list prints other crown ratios for the dead trees than FVS. The summary is the same (examined in one stand).
+- **`DEBUG`:** in ON and BC, a run with `DEBUG` stops with an error when the stand has more than 3,000 tree records, and so does a run with `DEBUG` whose `TALLYONE` gives a disturbance year after the tally. Run without
+  `DEBUG`. When another program changes trees at a stop point, `DEBUG` can also change results.
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
 ### Corrected faults of FVS
