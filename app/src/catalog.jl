@@ -65,7 +65,7 @@ _amount() = [fd("measure", "How much", "choice", "share"; options = _MEASURE, te
     fd("rd", "Leave", "slider", 35; unit = "relative density", min = 5, max = 100, step = 5, when = ("measure", ["rd", "silvah"]), help = "Basal area divided by the square root of the quadratic mean diameter.")]
 "Basal area (attribute 2) or trees (1) per acre of the trees that may be cut, as an expression of the event monitor."
 _present(k, sp, lo, hi) = sp == "ALL" && lo <= 0 && hi >= 999 ? ("BTPA", "BBA")[k] : "SPMCDBH($k,$sp,0,$(shown(lo)),$(shown(hi)))"
-"A limit of size inside `PARMS(...)`: the metric builds of FVS turn the fields of a card into inches, feet and acres, but not what stands in PARMS (initre.f, opnewc.f)."
+"A limit of diameter inside the `PARMS(...)` of THINSDI. The metric builds of FVS take what stands in PARMS as metric, as in the fields of a card (metric/base/opfind.f), but their table has no THINSDI (mcnvrt.f)."
 _raw(c, x, k) = c.metric && x < 999 ? x / k : x
 "Thin to a density. `dir`: 0 all sizes alike, 1 from below, 2 from above."
 function thin(p, date, c, dir)
@@ -76,10 +76,10 @@ function thin(p, date, c, dir)
         k = m == "tpa" ? 1 : 2; now_ = _present(k, dir == 0 ? sp : "ALL", lo, hi)
         if dir == 0
             cut = m == "share" ? pct(p("share")) : c.formula("MAX(0,1-$(shown(p(m)))/MAX(0.01,$now_))")
-            f = cut isa Pair; append!(out, card_f("THINDBH", date, f ? _raw(c, lo, 2.54) : lo, f ? _raw(c, hi, 2.54) : hi, cut, sp, 0, 0))
+            append!(out, card_f("THINDBH", date, lo, hi, cut, sp, 0, 0))
         else
-            goal = m == "share" ? c.formula("$now_*$(shown((1 - pct(p("share"))) / (c.metric ? 0.2296 : 1)))") : p(m); f = goal isa Pair; d(x) = f ? _raw(c, x, 2.54) : x; ft(x) = f ? _raw(c, x, 0.3048) : x
-            append!(out, card_f(m == "tpa" ? ("THINBTA", "THINATA")[dir] : ("THINBBA", "THINABA")[dir], date, goal, eff, d(lo), d(hi), ft(or(p("hmin"), 0)), ft(or(p("hmax"), 999))))
+            goal = m == "share" ? c.formula("$now_*$(shown(1 - pct(p("share"))))") : p(m)
+            append!(out, card_f(m == "tpa" ? ("THINBTA", "THINATA")[dir] : ("THINBBA", "THINABA")[dir], date, goal, eff, lo, hi, or(p("hmin"), 0), or(p("hmax"), 999)))
         end
     else
         goal = m == "maxsdi" ? c.formula("BSDIMAX*$(shown(pct(p("maxsdi")) / (c.metric ? _SDI_HA : 1)))") : p(m == "silvah" ? "rd" : m); c.metric && m == "sdi" && (goal /= _SDI_HA); c.metric && m == "rd" && (goal /= _RD_METRIC)

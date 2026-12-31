@@ -10,7 +10,7 @@
 A complete Julia implementation of the USDA Forest Service **Forest Vegetation Simulator** (FVS).<br>
 Compatible input files and matching results for 24 regional variants, from Alaska to Florida.
 
-[![Version 0.4.2](https://img.shields.io/badge/version-0.4.2-2c8f5f)](CHANGELOG.md)
+[![Version 0.4.4](https://img.shields.io/badge/version-0.4.4-2c8f5f)](CHANGELOG.md)
 [![DOI 10.5281/zenodo.25774267](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25774267-2c8f5f)](https://doi.org/10.5281/zenodo.25774267)
 [![MIT license](https://img.shields.io/badge/license-MIT-2c8f5f)](LICENSE)
 [![Julia 1.13](https://img.shields.io/badge/Julia-1.13-9558b2)](https://julialang.org)
@@ -186,7 +186,7 @@ are implemented as methods of common functions rather than as copies of source f
 | 🔄 | **4. Certification** | in progress |
 | ✅ | 4a. Initial certification sweep of the FIA stands (72% of 2.1 million stands; stopped 2026-12-23 to complete the code first) | done |
 | ✅ | 4b. Completion of the remaining 135 code items: findings of the initial sweep, the main text report (`.out`) and the DEBUG trace compared line by line, blister rust text files, complete landscape runs (PPE), repaired insect models, the command line with stop points and restart, shared libraries | done 2026-12-29 |
-| ✅ | 4c. Full test suite and tiered suite on the final code | done 2026-12-29 |
+| ✅ | 4c. Full test suite and tiered suite on the final code | done 2026-12-29; again for 0.4.4 on 2026-12-31 |
 | ✅ | 4d. Pilot of the final sweep: 2,400 stands with random mixes of keywords in all variants; its findings are repaired | done 2026-12-29 |
 | 🔄 | 4e. Final certification sweep of the FIA stands on the frozen code | trial with 4,291 runs completed, its findings are corrected in 0.4.4 |
 | ⬜ | 4f. Resolution of the findings, review of the documented numerical differences, certification | not started |
@@ -257,7 +257,7 @@ Citation metadata is provided in [CITATION.cff](CITATION.cff) and through GitHub
   author  = {AlAila, BahaaEddin},
   title   = {{FVSjl}: a {Julia} port of the {Forest Vegetation Simulator}},
   year    = {2026},
-  version = {0.4.2},
+  version = {0.4.4},
   doi     = {10.5281/zenodo.25774267},
   url     = {https://github.com/bahaelaila7/FVSjl}
 }

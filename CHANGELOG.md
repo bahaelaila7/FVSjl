@@ -1,12 +1,15 @@
 # Change log
 
 The version number follows the [roadmap](docs/status/ROADMAP.md): 0.4 is phase 4, the complete port that the certification sweep
-runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.3 and so on.
+runs on. Faults found by the sweep are corrected in 0.4.2, 0.4.4, 0.4.5 and so on.
 
-## Not yet released
+## 0.4.4
 
-FVSjl 0.4.4 corrects the differences from FVS that the trial of the final certification sweep found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants,
-each compared with FVS in every table, report, tree list and picture.
+FVSjl 0.4.4 corrects the differences from FVS that a large trial found: 4,291 runs with random combinations of stands, keywords, reports and extensions in all 24 variants, each compared with FVS in every table, report,
+tree list and picture. Of the 4,188 runs that both programs completed, 4,180 are equal. The update is recommended for all users. Results can change; please read the next two sections before you compare them with earlier runs.
+
+**Not certified yet.** This version comes before the final certification sweep, which tests all functions of FVS on a frozen version. Faults that the sweep finds will be corrected in 0.4.5.
+[CERTIFICATION_STATUS.md](docs/status/CERTIFICATION_STATUS.md) has the numbers.
 
 ### Growth in ON, BC, CS, LS, PN, WC and OP differs from official FVS
 
@@ -103,6 +106,9 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
 
 ### Known limitations
 
+In a few rare cases FVSjl and FVS differ and it is not settled which one is right: 16 of about 5,000 test cases, 12 of them only when another program controls FVSjl. They are among the points below or, with the test cases, under
+[Known differences](docs/testing/FINAL_SWEEP.md#known-differences), and are to be settled in 0.4.5.
+
 - **`PARMS` with fewer values than the keyword has fields:** FVS takes the missing values from what an earlier activity left in memory, so that its result depends on the other keywords. FVSjl takes 0. Give all
   values.
 - **Logs wider than 120 inches (CS, LS, NE, SN):** FVS reads behind the end of its Scribner table and stops or prints arbitrary board feet. FVSjl uses the last entry of the table.
@@ -115,14 +121,16 @@ numbers are from FVS with and without the correction: for ON and BC in projectio
   - An FIA species code without its leading zero in a tree file ("19" for 019) is read as the species. FVS reads it as other species; its database readers add the zero (dbstreesin.f:123, dbsstandin.f:736).
 
 - **Library interface (rFVS):** the results may differ from FVS after trees are added (`fvsAddTrees`) to a stand without trees or to a stand with the root disease model: FVS grows the new trees with a density of 0,
-  and with root disease hardly at all. After a change of the crown ratio or height of a tree, FVSjl prints the crown width that belongs to the new values, FVS the one from before the change.
+  and with root disease hardly at all. After a change of the crown ratio or height of a tree, FVSjl prints the crown width that belongs to the new values, FVS the one from before the change. Two values that are read at a stop point and that nothing else uses differ (`mort`, `fallyrs0`), and in one case with root disease a small part of the growth.
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
+- **Several stands in one run that is stopped and restarted:** if the second stand has no stand data, FVSjl writes the report of an empty stand, where FVS writes an error message.
+- **OC, a fire that kills every tree:** the tree list prints other crown ratios for the dead trees than FVS. The summary is the same (examined in one stand).
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
 ### Corrected faults of FVS
 
 From this version on, FVSjl no longer reproduces errors of FVS whose cause and correction are proven. Each one was read in the source, shown in a run of FVS, and corrected in FVSjl and in a patch for FVS;
-[Faults found in the FVS source](docs/FVS_SOURCE_BUGS.md) has the evidence, the variants and the patch of each. Results of FVSjl and FVS differ in these cases, and only in these. Behaviour whose
+[Faults found in the FVS source](docs/FVS_SOURCE_BUGS.md) has the evidence, the variants and the patch of each. Results of FVSjl and FVS differ in these cases and in those under Known limitations. Behaviour whose
 intention is not clear is still the same as in FVS.
 
 - **Growth and mortality:** the height cap of `TREESZCP` for tripled trees; height growth below 3 inches (SO); mean annual increment with Shasta red fir, noble fir, redwood or giant sequoia as site species; mortality multipliers for a species group; the
@@ -162,7 +170,26 @@ intention is not clear is still the same as in FVS.
   files, and of the tree data file that is read, when the keyword file is given without its extension.
 - **Library interface:** the attributes `agmd`, `plotsize` and `bapctile`, and plot size and cutting code of added trees.
 
+### Web app
+
+- **British Columbia and Ontario:** treatments that are carried out only under a condition, and thinnings by a share of the stand, now have an effect (known limitation of 0.4.3). For the thinnings, the app also converted
+  the target to other units although FVS does this itself.
+
+### Updating
+
+- Installation from source: `fvsjl update`
+- Container: `docker pull ghcr.io/bahaelaila7/fvsjl:0.4.4`
+- Results of projects in the web app are those of the version that calculated them. Run a plan again to get the results of 0.4.4.
+
 ## 0.4.3
+
+FVSjl 0.4.3 corrects the web app. The update is recommended for all users of the web app and of the container, because it also closes two gaps in the question that the app asks before a keyword file starts a program.
+
+The simulation itself is unchanged: runs from the command line, from Julia and through the shared library give the same results as version 0.4.2. In the web app, results can differ where one of the corrections below applies. The corrections found by the trials of the final sweep will follow in version 0.4.4.
+
+### Security
+
+- Keyword files can start programs and open files, and the app asks before it runs such a file. Some of these lines were not noticed, for example behind a comment that contains the word “If”, and the consent was saved with the project, so that a person who opened the project was not asked. Both are corrected. With version 0.4.2 or earlier, run only keyword files and saved projects from sources you trust.
 
 ### Corrections in the web app
 
@@ -181,9 +208,14 @@ intention is not clear is still the same as in FVS.
 - **Long runs** no longer block the app while a tree file is imported. Two browser windows can work on two projects.
 - **A damaged project** no longer prevents the app from starting.
 
-### Security
+### Known limitation
 
-- Keyword files can start programs and open files, and the app asks before it runs such a file. Some of these lines were not noticed, for example behind a comment that contains the word “If”, and the consent was saved with the project, so that a person who opened the project was not asked. Both are corrected. Until this version is installed, run only keyword files and saved projects from sources you trust.
+- **British Columbia and Ontario:** treatments that are carried out only under a condition, and thinnings by a share of the stand, have no effect. The cause is an error in FVS that FVSjl reproduces in this version. It will be corrected in 0.4.4.
+
+### Updating
+
+- Installation from source: `fvsjl update`
+- Container: `docker pull ghcr.io/bahaelaila7/fvsjl:0.4.3`
 
 ## 0.4.2
 
@@ -191,7 +223,7 @@ FVSjl 0.4.2 is a maintenance release with improved agreement with FVS, support f
 
 Before this release, 2,400 stands with random combinations of keywords, reports and extensions were run in all 24 variants and compared with FVS in every output file. The differences traced to FVSjl are corrected in this version, and the corrections were checked on 57 selected stands. The complete comparison will be repeated for the final certification of the variants, which is still in progress ([status](docs/status/CERTIFICATION_STATUS.md)).
 
-A further trial with 2,491 other combinations is being evaluated. 2,288 (92%) are equal to FVS in every output file; 148 differ or stop only in FVSjl, and the others stop in FVS itself. These combinations are deliberately unusual. The corrections will follow in version 0.4.3.
+A further trial with 2,491 other combinations is being evaluated. 2,288 (92%) are equal to FVS in every output file; 148 differ or stop only in FVSjl, and the others stop in FVS itself. These combinations are deliberately unusual. The corrections will follow in version 0.4.4.
 
 Version 0.4.1 was not published; its changes are included here.
 
