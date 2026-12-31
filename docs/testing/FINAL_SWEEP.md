@@ -76,7 +76,7 @@ Found with scripts of calls to the library interface (stop points, changed and a
 - **Crown ratios of OC at stop point 6.** CROWN follows this stop point (base/gradd.f:210, :250), but FVSjl has the crown ratios of ORGANON by then: `cratio` is that of after the update, and a new value stays, where FVS
   computes it again. Only in a cycle that does not triple the trees.
 - **Crown ratios of OC after a fire that kills every tree.** FVS leaves CROWN early without living trees (oc/crown.f:129) and prints the crown ratios of before the cycle; FVSjl prints those of ORGANON for these trees, which have 0
-  trees per acre. Also without the library interface, in a cycle that does not triple the trees. No other result differs.
+  trees per acre. Also without the library interface, in a cycle that does not triple the trees. The summary is the same (examined in one stand).
 - **Values read at a stop point that nothing uses:** `mort` after a thinning in the first cycle that cuts nothing (ON-43-21), `fallyrs0` without the fire model in SO (SO-43-22), `fisherin` at stop point 1 of the first
   cycle (WS-43-16), and the event monitor values before the first cycle of a second stand (BC-51-11).
 - **Not explained:** changed diameters at stop point 1 of the first cycle in a stand with root disease give another last digit of the growth (SO-43-3).

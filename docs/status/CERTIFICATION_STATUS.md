@@ -100,7 +100,7 @@ Each of the 8 differences was traced to what causes it in the input: a landscape
 a stopped run with two stands, in which FVS gives up the second stand after the restart, while each of the two alone is equal (1), and a sprout with an impossible diameter at the end of its height curve (1). The first trial, with version 0.4.2 on 2,491 stands, had 148 runs that differed or stopped only in FVSjl; the corrections are in version 0.4.4.
 
 Known faults that a normal run can meet, all planned for 0.4.5: the diameter of sprouts at the end of their height curve (as in FVS, see above); in OC, the crown ratios that the tree list prints for the dead trees after a fire
-that kills every tree (no other result differs); and a second stand without stand data in a run that is stopped and restarted. All others that were found are under
+that kills every tree (the summary is the same; examined in one stand); and a second stand without stand data in a run that is stopped and restarted. All others that were found are under
 [Known differences](../testing/FINAL_SWEEP.md#known-differences). What is left out, and what could not be compared with a reference program, is listed under
 "What is not covered".
 

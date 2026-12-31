@@ -124,7 +124,7 @@ In a few rare cases FVSjl and FVS differ and it is not settled which one is righ
   and with root disease hardly at all. After a change of the crown ratio or height of a tree, FVSjl prints the crown width that belongs to the new values, FVS the one from before the change. Two values that are read at a stop point and that nothing else uses differ (`mort`, `fallyrs0`), and in one case with root disease a small part of the growth.
 - **SDI as a target in ON and BC:** `THINSDI`, `SDIMAX` and `THINQFA` do not take an SDI in the unit of the reports (per hectare). FVSjl does the same as FVS.
 - **Several stands in one run that is stopped and restarted:** if the second stand has no stand data, FVSjl writes the report of an empty stand, where FVS writes an error message.
-- **OC, a fire that kills every tree:** the tree list prints other crown ratios for the dead trees than FVS. No other result differs.
+- **OC, a fire that kills every tree:** the tree list prints other crown ratios for the dead trees than FVS. The summary is the same (examined in one stand).
 - **Sprouts close to the maximum height of their species:** the diameter that belongs to the height becomes impossibly large, as in FVS, because the height curve ends there. It needs a very high site index.
 
 ### Corrected faults of FVS
